@@ -1065,14 +1065,7 @@
       "mode": "touch"
     }
   ],
-  "robots": [
-    {
-      "x": 1160,
-      "y": 1400,
-      "left": 790,
-      "right": 1210
-    }
-  ],
+  "robots": [],
   "courseDoors": [
     {
       "id": "dispatch-door",
@@ -1176,10 +1169,10 @@
   ],
   "texts": [
     {
-      "x": 857.5,
-      "y": 875,
-      "w": 285,
-      "h": 45,
+      "x": 785,
+      "y": 155,
+      "w": 430,
+      "h": 290,
       "text": "L.A.B.\nexperiments",
       "fontSize": 28,
       "align": "center",

@@ -63,17 +63,16 @@ function drawBusStop(ctx: CanvasRenderingContext2D, busX: number, ground: number
   const stop = busX - 164
   ctx.fillStyle = '#697a6d'; ctx.fillRect(stop - 2, ground - 128, 4, 128)
   ctx.save(); ctx.translate(stop, ground - 143)
-  ctx.fillStyle = '#e7e5d8'; ctx.beginPath(); ctx.roundRect(-19, 0, 38, 44, 3); ctx.fill()
+  ctx.fillStyle = '#e7e5d8'; ctx.beginPath(); ctx.roundRect(-19, 0, 38, 40, 3); ctx.fill()
   ctx.strokeStyle = '#456359'; ctx.lineWidth = 1.5; ctx.stroke()
-  // A front-facing bus pictogram carries the meaning even when the label is
-  // too small to read: windshield, headlights, and two distinct wheels.
+  // A front-facing bus pictogram carries the meaning without a label:
+  // windshield, headlights, and two distinct wheels.
   ctx.fillStyle = '#456359'; ctx.beginPath(); ctx.roundRect(-11, 6, 22, 25, 4); ctx.fill()
   ctx.fillRect(-8, 29, 4, 5); ctx.fillRect(4, 29, 4, 5)
   ctx.fillStyle = '#e7e5d8'; ctx.fillRect(-8, 10, 16, 10)
   ctx.fillStyle = '#456359'; ctx.fillRect(-.7, 10, 1.4, 10)
   ctx.fillStyle = '#e7e5d8'
   for (const x of [-7, 7]) { ctx.beginPath(); ctx.arc(x, 26, 1.5, 0, Math.PI * 2); ctx.fill() }
-  ctx.fillStyle = '#456359'; ctx.font = '6px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('BUS STOP', 0, 40)
   ctx.restore()
   if (bench) {
     ctx.fillStyle = '#798174'; ctx.fillRect(stop - 110, ground - 23, 67, 6)

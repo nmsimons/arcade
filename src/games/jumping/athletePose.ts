@@ -111,7 +111,15 @@ function equippedArmPose(p: Player, pose: AthletePose, presentation = false): At
  * Contacts, obstruction queries and fresh shots use the selected direction. */
 export function presentedAthletePose(p: Player): AthletePose {
   if (bodySize(p) !== 1) return inSizeFrame(p, () => presentedAthletePose(p), true)
-  return withinRigLimits(p, withTerrainQueries(() => reachingForRope(p, articulateAnkles(p, shovingPose(p, equippedArmPose(p, baseAthletePose(p), true))))))
+  return turningHead(p, withinRigLimits(p, withTerrainQueries(() => reachingForRope(p, articulateAnkles(p, shovingPose(p, equippedArmPose(p, baseAthletePose(p), true)))))))
+}
+
+/** A turn's head, swinging round through the camera, seen from the facing the body is drawn with. */
+function turningHead(p: Player, pose: AthletePose): AthletePose {
+  const yaw = p.anim.dryTurn?.head?.yaw
+  if (yaw === undefined) return pose
+  const view = (p.facing > 0 ? yaw : Math.PI - yaw) / (Math.PI / 2)
+  return view > .001 ? { ...pose, faceView: Math.min(2, view) } : pose
 }
 
 /** Flying at a hanging rope, the hands reach out for the point of it the catch will take, so the catch

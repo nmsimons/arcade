@@ -60,7 +60,8 @@ const NECK_JOINT = 4
  * the chin the other way and leans the neck, like a sign spinning on a post. */
 export function glancePose(pose: AthletePose, glance: Glance): AthletePose {
   const from = pose.headTilt ?? 0, to = from + glance.tilt
-  return { ...pose, faceView: glance.face, headTilt: to,
+  // A head already turning (a turn swinging it round) is drawn toward the camera by the glance as well.
+  return { ...pose, faceView: (pose.faceView ?? 0) + (1 - (pose.faceView ?? 0)) * glance.face, headTilt: to,
     head: [pose.head[0] + (Math.sin(to) - Math.sin(from)) * NECK_JOINT, pose.head[1] - (Math.cos(to) - Math.cos(from)) * NECK_JOINT] }
 }
 interface Watch { since: number | null; released: { time: number; glance: Glance } | null; time: number }

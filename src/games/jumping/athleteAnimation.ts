@@ -186,8 +186,10 @@ export function captureDryTurn(p: Player, input: JumpInput, frameDirection = 1):
     return { get pose() { return athletePose(source) }, facing: p.facing, grip: false, step }
   }
   if (grip && !departing) return null
+  // Standing or crouching still on support turns through depth too: without a
+  // captured rig the reversal mirrored the whole figure in one frame.
   const reversing = Math.abs(input.move) > .01 && Math.sign(input.move) !== p.facing
-    && (Math.abs(p.vx) > 5 || (p.anim.gait?.moving ?? 0) > .2 || p.freeFall?.recovery != null || !!p.contacts?.push?.hands && !!p.pushing?.palms)
+    && (p.grounded || Math.abs(p.vx) > 5 || (p.anim.gait?.moving ?? 0) > .2 || p.freeFall?.recovery != null || !!p.contacts?.push?.hands && !!p.pushing?.palms)
   const slide = !!(p.sliding || p.anim.slideEntry)
   if (p.anim.dryTurn || departing || reversing) return { pose: athletePose(p), facing: p.facing, grip, ledgeDrop, slide, pushing: !!p.contacts?.push?.hands && !!p.pushing?.palms }
   if (p.grounded) return null
@@ -244,7 +246,9 @@ export function advanceDryTurn(p: Player, input: JumpInput, dt: number, before?:
   const braking = input.move * p.vx < -1
   const approach = !p.grounded && (p.pushing?.ready ?? 0) > 0 && p.pushing?.effort === 0
   const direction = contactTurn ? push!.direction : approach ? p.pushing!.direction : dryTurnDirection(p, input, before)
-  if (motion.target !== direction) { motion.target = direction; motion.time = 0; motion.goal = undefined }
+  const yaw = (facing: number) => facing > 0 ? 0 : Math.PI
+  motion.head ??= { from: yaw(previousFacing), yaw: yaw(previousFacing) }
+  if (motion.target !== direction) { motion.target = direction; motion.time = 0; motion.goal = undefined; motion.head.from = motion.head.yaw }
   motion.time += dt
   const gait = p.anim.gait && { ...p.anim.gait, run: braking ? 0 : p.anim.gait.run }
   const incoming = motion.step && p.pushing ? { ...p.pushing, amount: Math.max(p.pushing.amount, p.pushing.ready ?? 0) } : p.pushing
@@ -277,6 +281,8 @@ export function advanceDryTurn(p: Player, input: JumpInput, dt: number, before?:
     for (const name of ['frontLeg','backLeg'] as const) if (pinned(name)) from[name].end = target[name].end
   }
   const duration = motion.step ? .1 : motion.slide ? .16 : .14
+  // The head swings round through the camera with the body, rather than flipping profile on the first frame.
+  motion.head.yaw = lerp(motion.head.from, yaw(direction), smooth(motion.time / duration))
   const fraction = Math.min(1, dt / Math.max(dt, duration - motion.time + dt))
   const depth = Math.sin(Math.PI * smooth(motion.time / duration))
   const prop = push?.collider.prop

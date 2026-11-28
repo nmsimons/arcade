@@ -383,6 +383,25 @@ or `Player.anim`.
   both eyes round (`androidEyes`). A head with its back to the camera
   (`backView`) shows only its skull.
 
+## After the split: turning round
+
+Steering flips `p.facing` on the tick the direction is pressed; the drawn body
+follows over a dry turn (`advanceDryTurn`, about 0.14 seconds), bending its
+limbs through depth from the mirrored outgoing pose (November 28, 2026).
+
+- A reversal on support turns this way whether or not the body is moving:
+  standing still or crouching, `captureDryTurn` captures the outgoing rig as it
+  does for a running reversal. Before, a turn from rest captured nothing and
+  the whole figure mirrored in one frame (13 units standing, 27 crouching).
+- The head turns with it, through the camera: `dryTurn.head` holds a world yaw
+  that eases from the visible facing it had toward the turn's direction on the
+  body's timing. `presentedAthletePose` shows it as `faceView`, which runs past
+  full face (1) to the opposite profile (2); `paintHead` draws a view past 1 as
+  the mirror of `2 - view`. While a running reversal brakes, the head keeps
+  looking the way the body still faces, then comes round with it.
+- An idle glance under way when the turn starts blends with it
+  (`glancePose`), so a robot looking at the camera turns from there.
+
 ## After the split: the weightless float
 
 A free body in lasting weightlessness is drawn floating (`floatingFree` in

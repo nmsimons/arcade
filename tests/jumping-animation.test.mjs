@@ -74,7 +74,8 @@ test('crouch walking uses a full pushing stride with low feet and grounded knees
 test('crouch walking moves the head and upper body with each step without rising above the still crouch', () => {
   for (const direction of [-1, 1]) {
     const floor = { x: 0, y: 620, w: 5000, h: 40 }
-    const p = createPlayer(); p.x = 2500; p.y = 620
+    // Already facing the walk: turning round from the crouch is covered in jumping-dry-turn.test.mjs.
+    const p = createPlayer(); p.x = 2500; p.y = 620; p.facing = direction
     for (let i = 0; i < 120; i++) stepPlayer(p, { ...NEUTRAL_INPUT, descend: true }, STEP, [floor])
     const still = athletePose(p)
     const range = { head: [Infinity, -Infinity], shoulder: [Infinity, -Infinity], arm: [Infinity, -Infinity] }

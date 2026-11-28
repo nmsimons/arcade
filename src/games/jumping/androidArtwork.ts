@@ -198,7 +198,8 @@ const SPREAD = Math.atan(.6)
 const EYES = { radius: 1.55, reach: 3.4 / Math.cos(SPREAD), spread: SPREAD, y: -.5 }
 /** Each visible eye in the head's own units: its centre and its half width, for a face turned `front` to the camera. */
 export function androidEyes(front = 0): { x: number; y: number; rx: number; ry: number }[] {
-  const toward = Math.PI / 2 * (1 - Math.max(0, Math.min(1, front)))
+  // Past full face (up to 2) the head has come round to look the other way.
+  const toward = Math.PI / 2 * (1 - Math.max(0, Math.min(2, front)))
   return [-1, 1].flatMap(side => {
     const angle = toward + side * EYES.spread, facing = Math.cos(angle)
     return facing > .02 ? [{ x: Math.sin(angle) * EYES.reach, y: EYES.y, rx: EYES.radius * Math.min(1, facing / Math.cos(EYES.spread)), ry: EYES.radius }] : []
@@ -208,6 +209,8 @@ export function androidEyes(front = 0): { x: number; y: number; rx: number; ry: 
 function paintHead(ctx: CanvasRenderingContext2D, head: Point, tilt: number, materials: AndroidMaterials, width: number, scale: number, back: number, front: number, lights: boolean) {
   if (lights && (!materials.eye || back >= 1)) return
   ctx.save(); ctx.translate(...head); ctx.rotate(tilt); ctx.scale(scale, scale)
+  // Turned past full face, the head is the mirror of one turned as far from the other profile.
+  if (front > 1) { ctx.scale(-1, 1); front = Math.max(0, 2 - front) }
   const outer = shape(path => headShell(path, [0, 0], 0, width))
   if (back >= 1) { ctx.fillStyle = materials.cranial; ctx.fill(outer); ctx.restore(); return }
   let face: Path2D
@@ -237,7 +240,7 @@ function paintHead(ctx: CanvasRenderingContext2D, head: Point, tilt: number, mat
   ctx.restore()
 }
 /** `back` turns the head away from the camera, where 1 shows only the back of the skull; `front` turns it to
- * face the camera, where 1 shows the whole faceplate and both eyes. */
+ * face the camera, where 1 shows the whole faceplate and both eyes, and 2 the profile facing the other way. */
 export function drawAndroidHead(ctx: CanvasRenderingContext2D, head: Point, tilt: number, materials: AndroidMaterials, width = 1, scale = 1, back = 0, front = 0) {
   reportHead(ctx.canvas, () => ctx.getTransform(), head, ctx.globalAlpha, materials.face)
   paintHead(ctx, head, tilt, materials, width, scale, back, front, false)

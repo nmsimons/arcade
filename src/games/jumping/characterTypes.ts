@@ -24,7 +24,10 @@ export interface JumpInput { move: number; jump: boolean; jumpStrength?: number;
 export interface CharacterAnimation {
   dryTurn: { pose: AthletePose; facing: number; target: number; time: number; departure: boolean; slide?: boolean; pushing?: boolean; reaching?: boolean; step?: boolean; recoil?: boolean
     /** The joints of the pose the turn was heading for on its last step, to tell the target's own motion from catching up. */
-    goal?: number[][] } | null
+    goal?: number[][]
+    /** The head's turn about its neck, as a world yaw: 0 looks right, π left, π/2 at the camera. It swings round
+     * through the camera from the visible facing it had (`from`) toward the turn's direction. Drawing only. */
+    head?: { from: number; yaw: number } } | null
   slideEntry: { pose: AthletePose; facing: number; time: number; landing?: boolean } | null
   footwork: Footwork | null
   stride: number

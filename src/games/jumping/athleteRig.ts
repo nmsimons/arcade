@@ -15,8 +15,8 @@ export type AthletePose = {
   headScale?: number
   /** Cosmetic width of the chest plate at the shoulders; the waist keeps its width. */
   chestScale?: number
-  /** How far the head alone has turned to face the camera, from profile (0) to full face (1). Drawing sets it;
-   * no solved pose carries it. */
+  /** How far the head alone has turned to face the camera, from profile (0) to full face (1), and on round to
+   * profile facing the other way (2), as a turn swings it. Drawing sets it; no solved pose carries it. */
   faceView?: number
 }
 export const TAU = Math.PI * 2

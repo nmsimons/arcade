@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createPlayer, stepPlayer, NEUTRAL_INPUT, STEP, TUNING, respawn, gaitPose } from '../src/games/jumping/model.ts'
 import { athletePose, handOutline } from '../src/games/jumping/athlete.ts'
+import { presentedAthletePose } from '../src/games/jumping/athletePose.ts'
 import { createRun, stepRun } from './helpers/jumping-active-run.mjs'
 import { blankTrial } from '../src/games/jumping/level.ts'
 import { nearestBoundary, pointInside } from '../src/games/jumping/geometry.ts'
@@ -80,6 +81,43 @@ test('walking, partial input, repeated reversals and stop-turns retain their con
         previous = head
       }
     }
+  }
+})
+
+test('turning round while standing or crouching still turns through depth rather than mirroring in one frame', () => {
+  // Regression: a reversal from rest captured no turn, so the figure mirrored at
+  // once (about 13 units standing, 27 crouching, in a single tick).
+  // Joints about the root in screen orientation, so walking off is not counted.
+  const joints = (p, pose) => [pose.hip, pose.waist, pose.shoulder, pose.head,
+    ...[pose.frontArm, pose.backArm, pose.frontLeg, pose.backLeg].flatMap(limb => [limb.joint, limb.end])].map(([x, y]) => [x * p.facing, y])
+  for (const crouch of [false, true]) for (const direction of [-1, 1]) for (const taps of [1, 3, 30]) {
+    const p = createPlayer({ x: 500, y: 1400 }), floor = [{ x: -2000, y: 1400, w: 10000, h: 100 }]
+    const input = move => ({ ...NEUTRAL_INPUT, move, ...(crouch ? { descend: true, drop: true } : {}) })
+    for (let i = 0; i < 120; i++) stepPlayer(p, input(direction), STEP, floor)
+    for (let i = 0; i < 120; i++) stepPlayer(p, input(0), STEP, floor)
+    assert.equal(p.facing, direction); assert.equal(p.crouching, crouch); assert.equal(p.vx, 0)
+    let previous = joints(p, athletePose(p)), view = presentedAthletePose(p).faceView ?? 0, frontal = 0
+    assert.equal(view, 0)
+    for (let i = 0; i < 40; i++) {
+      stepPlayer(p, input(i < taps ? -direction : 0), STEP, floor)
+      if (i === 0) {
+        assert.equal(p.facing, -direction, 'steering still changes facing at once')
+        assert.ok(p.anim.dryTurn, `the reversal from rest is drawn as a turn (crouch ${crouch})`)
+      }
+      // The head swings round through the camera: 2 is the old profile seen from the new facing, 0 the new one.
+      const face = presentedAthletePose(p).faceView ?? 0
+      assert.ok(Math.abs(face - (i === 0 ? 2 : view)) < .25, `crouch ${crouch}, taps ${taps}, tick ${i}: the head turned from ${view} to ${face}`)
+      frontal = Math.max(frontal, 1 - Math.abs(face - 1)); view = face
+      const pose = athletePose(p), now = joints(p, pose)
+      // The reversing tick itself moves little; after it, nothing moves faster
+      // than a running stride's own limbs (up to about 6.6 units a tick).
+      const jump = Math.max(...now.map((point, k) => distance(point, previous[k])))
+      assert.ok(jump < (i === 0 ? 3 : 7), `crouch ${crouch}, direction ${direction}, taps ${taps}, tick ${i}: a joint moved ${jump.toFixed(2)}`)
+      bones(pose); soles(p, pose); previous = now
+    }
+    assert.equal(p.anim.dryTurn, null, 'the turn hands back to the ordinary pose')
+    assert.ok(frontal > .9, 'the face comes round to the camera on the way')
+    assert.equal(view, 0, 'the head ends in the new profile')
   }
 })
 

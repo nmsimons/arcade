@@ -4,11 +4,13 @@
  * and shadows (`shadowBlur` glows). Each is drawn once at the device scale and
  * kept while it is in use.
  *
- * Text is drawn at its position's fraction of a device pixel, to a quarter
- * pixel, and placed on whole device pixels, so it lands as crisply as Canvas
- * draws it. A glow is blurred anyway: it is drawn once and placed exactly,
- * between pixels, as Canvas places a cached glow. The shape casting it is
- * drawn by WebGL over it.
+ * Text is drawn once with its origin on a whole device pixel, as Canvas draws
+ * glyphs, and the sprite is placed at the text's exact position, fraction of a
+ * pixel included (filtered). Placed on whole pixels, it would jump a pixel at a
+ * time while the wall behind it slides smoothly, and visibly shift against it
+ * as the camera moved. A glow is blurred anyway: it is drawn once and placed
+ * exactly, between pixels, as Canvas places a cached glow. The shape casting it
+ * is drawn by WebGL over it.
  */
 import type { Matrix } from './artPath.ts'
 import type { Box, Shadow, StrokeStyle } from './recorder.ts'
@@ -31,6 +33,13 @@ const surface = (width: number, height: number): Surface => {
 }
 const reach = (shadow: Shadow | null) => shadow ? Math.ceil(shadow.blur * 1.5) + 2 + Math.ceil(Math.max(Math.abs(shadow.offsetX), Math.abs(shadow.offsetY))) : 0
 
+/**
+ * Where a text sprite goes, its top-left corner in device pixels: the sprite holds the text with its origin `x`, `y`
+ * pixels in from that corner's negation, so placing it at the origin's exact position plus that offset puts the
+ * text exactly where it was drawn, a fraction of a pixel included. Exported for tests.
+ */
+export const textPlacement = (offset: { x: number; y: number }, tx: number, ty: number) => ({ x: tx + offset.x, y: ty + offset.y })
+
 export class SpriteCache {
   private sprites = new Map<string, Sprite>()
   private measure?: Context
@@ -47,19 +56,13 @@ export class SpriteCache {
 
   /** Text drawn through `device` (text space to device pixels), or null when it draws nothing. */
   text(spec: TextSpec, device: Matrix): Placed | null {
+    // Where the text's origin lands, in device pixels: the sprite is placed there exactly (textPlacement).
     const tx = device.a * spec.x + device.c * spec.y + device.e, ty = device.b * spec.x + device.d * spec.y + device.f
-    // Whole pixels place the sprite; the remaining fraction is drawn into it, as Canvas positions glyphs:
-    // level text across to the nearest quarter pixel with its baseline on the nearest whole one, other text to quarters.
-    const level = Math.abs(device.b) < 1e-9 && Math.abs(device.c) < 1e-9
-    let ix = Math.floor(tx), iy = level ? Math.round(ty) : Math.floor(ty)
-    let qx = Math.round((tx - ix) * 4) / 4, qy = level ? 0 : Math.round((ty - iy) * 4) / 4
-    if (qx === 1) { qx = 0; ix++ }
-    if (qy === 1) { qy = 0; iy++ }
     const linear = `${device.a.toFixed(6)},${device.b.toFixed(6)},${device.c.toFixed(6)},${device.d.toFixed(6)}`
     const s = spec.shadow, k = spec.stroke
     // Text drawn while fonts load may use a fallback; once they settle it is drawn again, as Canvas would.
     const fonts = typeof document === 'undefined' ? '' : document.fonts?.status ?? ''
-    const key = `t\u0000${fonts}\u0000${spec.text}\u0000${spec.font}\u0000${spec.align}\u0000${spec.baseline}\u0000${spec.direction}\u0000${spec.color}\u0000${spec.maxWidth ?? ''}\u0000${linear}\u0000${qx},${qy}`
+    const key = `t\u0000${fonts}\u0000${spec.text}\u0000${spec.font}\u0000${spec.align}\u0000${spec.baseline}\u0000${spec.direction}\u0000${spec.color}\u0000${spec.maxWidth ?? ''}\u0000${linear}`
       + (s ? `\u0000${s.blur},${s.color},${s.offsetX},${s.offsetY}` : '') + (k ? `\u0000${k.width},${k.cap},${k.join},${k.miterLimit},${k.dash.join()},${k.dashOffset}` : '')
     let entry = this.sprites.get(key)
     if (!entry) {
@@ -81,7 +84,7 @@ export class SpriteCache {
       const width = Math.ceil(x1) - fx + pad + 1, height = Math.ceil(y1) - fy + pad + 1
       if (width > 4096 || height > 4096) return null
       const canvas = surface(width, height), g = canvas.getContext('2d') as Context
-      g.setTransform(device.a, device.b, device.c, device.d, qx - fx, qy - fy)
+      g.setTransform(device.a, device.b, device.c, device.d, -fx, -fy)
       g.font = spec.font; g.textAlign = spec.align; g.textBaseline = spec.baseline; g.direction = spec.direction
       if (s) { g.shadowBlur = s.blur; g.shadowColor = s.color; g.shadowOffsetX = s.offsetX; g.shadowOffsetY = s.offsetY }
       if (k) {
@@ -92,8 +95,7 @@ export class SpriteCache {
       this.add(key, entry)
     }
     entry.used = this.frame
-    const offset = entry as Sprite & { x: number; y: number }
-    return { sprite: entry, x: ix + offset.x, y: iy + offset.y }
+    return { sprite: entry, ...textPlacement(entry as Sprite & { x: number; y: number }, tx, ty) }
   }
 
   /**

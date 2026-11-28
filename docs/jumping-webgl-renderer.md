@@ -74,7 +74,7 @@ from these parts:
 | Clips | Ground cover inside its rock and outside its occluders; doorways; levels' bounds | Built: the stencil's high four bits count how many clips a sample is inside, the low four count winding, so clips nest and even-odd works; a clip off screen skips everything inside it |
 | Compositing | Multiply, lighter, destination-in and the other modes the lighting uses | Blend functions where one exists; otherwise a pass in the lighting composite |
 | Glow | `shadowBlur` | Built: Canvas draws each glowing shape's shadow once into a cached sprite, placed between pixels as Canvas places its cached glows; WebGL draws the shape over it |
-| Text | Wall texts, display glyphs, placards | Built: Canvas draws each text into a cached sprite at its position's fraction of a pixel, as Canvas positions glyphs (a quarter pixel across, the baseline on a whole pixel), placed on whole pixels |
+| Text | Wall texts, display glyphs, placards | Built: Canvas draws each text into a cached sprite with its origin on a whole pixel, and the sprite is placed at the text's exact position, fraction of a pixel included, so lettering moves with its wall instead of a pixel at a time |
 | Lighting | The day and night composite | Daylight built: one exposure per draw, from the field read at its pixel; night, lamps and environments in phase 3 |
 
 It targets WebGL 2 for its reach; WebGPU can follow later behind the same
@@ -370,10 +370,11 @@ drawn wrongly: it is left to Canvas, and the reason is counted.
   multisampled into a texture with the same formula as the GPU field
   (`1 − (1 − a) × coverage`).
 - **Text and glows.** Canvas draws them into small sprites (`sprites.ts`),
-  cached. Text is drawn at its position's fraction of a pixel as Canvas places
-  glyphs (a quarter pixel across, the baseline on a whole pixel, measured in
-  Chromium and Edge) and placed on whole pixels, so it lands as crisply as
-  Canvas draws it. A glow (`shadowBlur`) is drawn once and placed between
+  cached. Text is drawn with its origin on a whole pixel and placed at its exact
+  position, fraction of a pixel included (filtered). Placed on whole pixels, as
+  it once was, it jumped a pixel at a time and shifted against the wall behind
+  it as the camera moved; the Canvas renderer does the same through
+  `subpixelRaster.ts`. A glow (`shadowBlur`) is drawn once and placed between
   pixels, as Canvas places its cached glows; WebGL draws the shape over it.
 - **Paths.** The robots, pickups, gravity water and the L.A.B. stamp build
   `ArtPath`s, which now also read SVG path data and draw `roundRect`; the
@@ -440,9 +441,9 @@ The largest blocks have two causes, both small:
   terrain and the robot's surroundings, so elsewhere such artwork is 5% brighter
   until the camera stops. WebGL always draws Canvas's resting value, so a door
   no longer brightens and dims as the camera starts and stops.
-- **Glyphs on a quarter-pixel boundary.** Canvas places each glyph at its own
-  quarter pixel; a sprite starts from the string's, so the odd glyph lands a
-  quarter pixel over.
+- **Text between pixels.** Text is placed at its exact sub-pixel position and
+  filtered, so at a half-pixel offset it is very slightly softer than Canvas
+  would draw it on a whole pixel; in exchange it never jumps against its wall.
 
 **Measured.** Full Tilt, one build on both renderers, interleaved, at DPR 1.5:
 WebGL holds 56.5 to 56.7 fps (the display's 57 Hz) with 0 or 1 missed frames in

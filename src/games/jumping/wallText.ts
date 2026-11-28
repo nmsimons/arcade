@@ -2,6 +2,7 @@ import type { NamedObject } from './objectNames.ts'
 import { drawLabStamp } from '../../branding/lab.ts'
 import { DIGITAL_GREEN, drawDigitalHousing } from './digitalDisplay.ts'
 import { paintNormally } from './worldPaint.ts'
+import { drawSubpixelRaster } from './subpixelRaster.ts'
 import { labStampWear } from './stampWear.ts'
 import { wallWear, type WallWear } from './wallWear.ts'
 import { clearGraffitiMarks, GRAFFITI_FADED, GRAFFITI_THINNEST, graffitiMarks, type GraffitiMarks } from './graffitiWear.ts'
@@ -16,7 +17,9 @@ export interface WallText extends NamedObject {
 export const WALL_TEXT_COLOR = '#718074'
 export const OFFICIAL_FONT = 'UJG Official'
 export const WALL_TEXT_FONT = `"${OFFICIAL_FONT}", sans-serif`
-export const MESSAGE_SCREEN_FONT = 'ui-monospace, monospace'
+/** Message screens, the evaluation board and placards letter in a bundled monospace (Share Tech Mono). */
+export const SCREEN_FONT = 'UJG Screen'
+export const MESSAGE_SCREEN_FONT = `"${SCREEN_FONT}", ui-monospace, monospace`
 export const GRAFFITI_FONT = 'UJG Graffiti'
 export const GRAFFITI_COLOR = '#94433f'
 export const NIGHT_GRAFFITI_COLOR = '#f4d35e'
@@ -136,48 +139,14 @@ export function drawWallTexts(ctx: CanvasRenderingContext2D, texts: readonly Wal
     else paint(ctx, 0, () => drawPrintedWallTexts(ctx, [text], nightMode, undefined, false, wear))
   }
 }
-/** A stamp's or graffiti piece's raster, kept while it is drawn with the same transform, ink and artwork (a still camera). */
-const rasters = new WeakMap<WallText, { key: string; art: object | null; cpu: boolean; canvas: HTMLCanvasElement }>()
-/** Larger areas on screen (in device pixels) are drawn directly. */
-const MOST_RASTER_PIXELS = 4_000_000
-
 /**
- * Wall art with paths in it (an L.A.B. stamp, or graffiti's drips and worn ink), with the transform already at its
- * area's top-left corner. On an HTML canvas it is rasterized on its own canvas, holding the whole area, then
- * copied in at a whole-pixel offset. Chrome rasterizes small paths (lettering, a dashed border, a clip's cut-outs)
- * differently when a clip cuts them, by up to a fifth of their ink deep inside the clip, and the daylight cache
- * redraws a clipped patch around moving actors over a frame drawn whole (jumpingExposureCorrection.dev.spec). A
- * copied raster is the same under any clip. Plain text glyphs and `fillRect` do not need this; a WebGL recording
- * and the unit tests' contexts take the paths directly. `key` and `art` name everything else the drawing depends
- * on: when either changes, the raster is redrawn.
+ * Wall art (an L.A.B. stamp, lettering, or graffiti with its drips and worn ink), with the transform already at its
+ * area's top-left corner, drawn through a cached raster placed at its exact sub-pixel position
+ * (subpixelRaster.ts), so it moves with the wall rather than a pixel at a time. `key` and `art` name everything
+ * else the drawing depends on: when either changes, the raster is redrawn.
  */
 function drawRastered(ctx: CanvasRenderingContext2D, text: WallText, key: string, art: object | null, paint: (target: CanvasRenderingContext2D) => void) {
-  if (typeof HTMLCanvasElement === 'undefined' || !(ctx.canvas instanceof HTMLCanvasElement)) { paint(ctx); return }
-  const m = ctx.getTransform()
-  const xs = [m.e, m.a * text.w + m.e, m.c * text.h + m.e, m.a * text.w + m.c * text.h + m.e]
-  const ys = [m.f, m.b * text.w + m.f, m.d * text.h + m.f, m.b * text.w + m.d * text.h + m.f]
-  // A pixel of margin keeps every edge's antialiasing inside the raster.
-  const left = Math.floor(Math.min(...xs)) - 1, top = Math.floor(Math.min(...ys)) - 1
-  const w = Math.ceil(Math.max(...xs)) + 1 - left, h = Math.ceil(Math.max(...ys)) + 1 - top
-  if (!(w > 0 && h > 0) || w * h > MOST_RASTER_PIXELS) { paint(ctx); return }
-  // A context read back on the CPU gets a CPU raster, so the copy never crosses between CPU and GPU memory.
-  const cpu = !!ctx.getContextAttributes?.().willReadFrequently
-  const full = `${m.a}:${m.b}:${m.c}:${m.d}:${m.e - left}:${m.f - top}:${w}:${h}:${text.w}:${text.h}:${key}`
-  let raster = rasters.get(text)
-  if (raster?.key !== full || raster.art !== art || raster.cpu !== cpu) {
-    // A context keeps the attributes it was first made with, so a mode change needs a new canvas. A moving
-    // camera redraws the raster every frame: keep its size when it fits, rather than reallocating it.
-    const canvas = raster?.cpu === cpu ? raster.canvas : ctx.canvas.ownerDocument.createElement('canvas')
-    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h }
-    const target = canvas.getContext('2d', { willReadFrequently: cpu })!
-    target.save(); target.resetTransform(); target.clearRect(0, 0, w, h)
-    target.setTransform(m.a, m.b, m.c, m.d, m.e - left, m.f - top)
-    paint(target)
-    target.restore()
-    raster = { key: full, art, cpu, canvas }
-    rasters.set(text, raster)
-  }
-  ctx.save(); ctx.resetTransform(); ctx.drawImage(raster.canvas, 0, 0, w, h, left, top, w, h); ctx.restore()
+  drawSubpixelRaster(ctx, text, 'art', { x: 0, y: 0, w: text.w, h: text.h }, key, art, paint)
 }
 
 /** An L.A.B. stamp, worn with the room (`labStampWear`). */
@@ -216,11 +185,10 @@ function drawPrintedWallTexts(ctx: CanvasRenderingContext2D, texts: readonly Wal
       drawStamp(ctx, text, nightMode ? NIGHT_GRAFFITI_COLOR : GRAFFITI_COLOR, wear)
       ctx.restore(); continue
     }
-    ctx.beginPath(); ctx.rect(0, 0, text.w, text.h); ctx.clip()
     const graffiti = text.style === 'graffiti'
     const transform = ctx.getTransform(), scale = Math.hypot(transform.c, transform.d) || 1
     const font = graffiti ? `400 ${text.fontSize * scale}px "${GRAFFITI_FONT}", cursive`
-      : `${screen ? 500 : 400} ${text.fontSize * scale}px ${screen ? MESSAGE_SCREEN_FONT : WALL_TEXT_FONT}`
+      : `400 ${text.fontSize * scale}px ${screen ? MESSAGE_SCREEN_FONT : WALL_TEXT_FONT}`
     ctx.font = font
     ctx.fillStyle = ink ?? (graffiti ? nightMode ? NIGHT_GRAFFITI_COLOR : GRAFFITI_COLOR : WALL_TEXT_COLOR); ctx.textAlign = text.align; ctx.textBaseline = 'alphabetic'
     let layout = layouts.get(text)
@@ -248,10 +216,14 @@ function drawPrintedWallTexts(ctx: CanvasRenderingContext2D, texts: readonly Wal
     if (graffiti && !ink) {
       const marks = graffitiMarks(text, { w: text.w, h: text.h, fontSize: text.fontSize, align: text.align, lines, baseline, font: `"${GRAFFITI_FONT}", cursive` },
         lineHeight, wear)
-      ctx.restore(); ctx.save()
-      ctx.translate(text.x + text.w / 2, text.y + text.h / 2); ctx.rotate((text.rotation ?? 0) * Math.PI / 180); ctx.translate(-text.w / 2, -text.h / 2)
       drawRastered(ctx, text, `${fill}:${font}:${baseline}`, marks, target => paintGraffiti(target, text, String(fill), marks, letter))
-    } else letter(ctx)
+    } else {
+      // Signs and screen messages too: drawn straight in, Canvas would put each line's baseline on the pixel grid.
+      drawRastered(ctx, text, `${fill}:${font}:${baseline}:${lines.join('\n')}`, null, target => {
+        target.beginPath(); target.rect(0, 0, text.w, text.h); target.clip()
+        letter(target)
+      })
+    }
     ctx.restore()
   }
 }

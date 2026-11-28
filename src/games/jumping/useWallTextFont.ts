@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { clearWallTextLayouts, GRAFFITI_FONT, OFFICIAL_FONT } from './wallText'
+import { clearWallTextLayouts, GRAFFITI_FONT, OFFICIAL_FONT, SCREEN_FONT } from './wallText'
 
 let ready = false, loading: Promise<void> | undefined
 export function loadWallTextFonts() {
@@ -7,6 +7,7 @@ export function loadWallTextFonts() {
     await Promise.all([
       [GRAFFITI_FONT, new URL('./fonts/PermanentMarker-Regular.ttf', import.meta.url).href],
       [OFFICIAL_FONT, new URL('./fonts/AllertaStencil-Regular.ttf', import.meta.url).href],
+      [SCREEN_FONT, new URL('./fonts/ShareTechMono-Regular.ttf', import.meta.url).href],
     ].map(async ([family, url]) => {
       const font = new FontFace(family, `url("${url}")`)
       document.fonts.add(font)

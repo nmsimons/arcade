@@ -7,6 +7,7 @@ import type { BusEnding, EndingCamera, busCabin } from './busEnding.ts'
 import { drawAthlete } from './athleteDraw.ts'
 import { presentedAthletePose } from './athletePose.ts'
 import { busPassengerPose } from './poses/passengerPose.ts'
+import { MESSAGE_SCREEN_FONT } from './wallText.ts'
 
 const path = (ctx: CanvasRenderingContext2D, points: number[][]) => {
   ctx.beginPath(); points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.fill()
@@ -48,7 +49,7 @@ function drawBusRear(ctx: CanvasRenderingContext2D, door: number, passenger?: { 
   ctx.beginPath(); ctx.moveTo(0, -141); ctx.lineTo(0, -83); ctx.stroke()
   ctx.fillStyle = '#b3c6bf55'; path(ctx, [[-56, -139], [-22, -139], [-56, -119]])
   ctx.fillStyle = '#405448'; ctx.fillRect(-34, -158, 68, 9)
-  ctx.fillStyle = '#e2e0c4'; ctx.font = '6px monospace'; ctx.textAlign = 'center'; ctx.fillText('OUTBOUND', 0, -151)
+  ctx.fillStyle = '#e2e0c4'; ctx.font = `6px ${MESSAGE_SCREEN_FONT}`; ctx.textAlign = 'center'; ctx.fillText('OUTBOUND', 0, -151)
   ctx.fillStyle = '#9b6557'; ctx.fillRect(-64, -50, 11, 17); ctx.fillRect(53, -50, 11, 17)
   ctx.fillStyle = '#bd9a68'; ctx.fillRect(-64, -56, 11, 5); ctx.fillRect(53, -56, 11, 5)
   ctx.fillStyle = '#aab0a0'; ctx.fillRect(-17, -40, 34, 10)

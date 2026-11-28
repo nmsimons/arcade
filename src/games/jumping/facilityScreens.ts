@@ -2,6 +2,7 @@ import { LAB_LOGO_HEIGHT, LAB_LOGO_WIDTH, drawLabLogo } from '../../branding/lab
 import { DIGITAL_GREEN } from './digitalDisplay.ts'
 import { generator, hash } from './stampWear.ts'
 import { MESSAGE_SCREEN_FONT } from './wallText.ts'
+import { drawSubpixelRaster } from './subpixelRaster.ts'
 import { dryLength, stainOpacity, steps, type StainLevel, type WallWear } from './wallWear.ts'
 import type { WorldPaint } from './worldPaint.ts'
 
@@ -250,7 +251,7 @@ const text = (ctx: CanvasRenderingContext2D, value: string, x: number, y: number
   // Draw the pixel-sized font, as wall text does, so hinting matches at every zoom.
   const transform = ctx.getTransform(), scale = Math.hypot(transform.c, transform.d) || 1
   ctx.save(); ctx.scale(1 / scale, 1 / scale)
-  ctx.font = `500 ${size * scale}px ${MESSAGE_SCREEN_FONT}`; ctx.textAlign = align; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = ink
+  ctx.font = `400 ${size * scale}px ${MESSAGE_SCREEN_FONT}`; ctx.textAlign = align; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = ink
   ctx.fillText(value, x * scale, y * scale)
   ctx.restore()
 }
@@ -267,7 +268,7 @@ function drawBurnIn(ctx: CanvasRenderingContext2D, b: BoardBox, f: Frame = BOARD
 /** The lit parts: each row's phosphor and each wing's lamp. */
 function drawReadout(ctx: CanvasRenderingContext2D, b: BoardBox, layout: Layout) {
   const glass = screenOf(b), left = glass.x + layout.pad, right = glass.x + glass.w - layout.pad, size = layout.size
-  ctx.save(); ctx.beginPath(); ctx.rect(glass.x, glass.y, glass.w, glass.h); ctx.clip()
+  ctx.beginPath(); ctx.rect(glass.x, glass.y, glass.w, glass.h); ctx.clip()
   ctx.shadowColor = DIGITAL_GREEN; ctx.shadowBlur = 2
   for (const { row, y } of layout.rows) {
     const base = y + size
@@ -279,7 +280,6 @@ function drawReadout(ctx: CanvasRenderingContext2D, b: BoardBox, layout: Layout)
   }
   ctx.shadowBlur = 0
   if (layout.rule >= 0) { ctx.fillStyle = RULE; ctx.fillRect(left, layout.rule, right - left, 1) }
-  ctx.restore()
 }
 
 /** A lamp: a dark ring and an unlit lens, then lit amber while its wing or course is open, and green once complete. */
@@ -320,7 +320,12 @@ export function drawEvaluationBoard(ctx: CanvasRenderingContext2D, board: BoardB
     drawLampHousings(ctx, layout)
     drawBurnIn(ctx, b)
   }, true, art)
-  if (lines.length) paint(ctx, .65, () => { drawReadout(ctx, b, layout); drawLitLamps(ctx, layout) }, true, { x: 0, y: 0, w: b.w, h: b.h })
+  // The readout goes through a raster placed at its exact sub-pixel position (subpixelRaster.ts), so its lettering
+  // moves with the cabinet instead of a pixel at a time.
+  if (lines.length) paint(ctx, .65, () => {
+    drawSubpixelRaster(ctx, board, 'readout', screenOf(b), `${b.w}x${b.h}:${JSON.stringify(layout)}`, null, target => drawReadout(target, b, layout))
+    drawLitLamps(ctx, layout)
+  }, true, { x: 0, y: 0, w: b.w, h: b.h })
   ctx.restore()
 }
 
@@ -342,10 +347,11 @@ export function drawPlacard(ctx: CanvasRenderingContext2D, placard: BoardBox & {
     drawBurnIn(ctx, b, f, false)
   }, true, { x: 0, y: 0, w: b.w, h: b.h })
   if (lines.length) paint(ctx, .65, () => {
-    ctx.save(); ctx.beginPath(); ctx.rect(glass.x, glass.y, glass.w, glass.h); ctx.clip()
-    ctx.shadowColor = DIGITAL_GREEN; ctx.shadowBlur = 2
-    lines.forEach((line, i) => text(ctx, line, glass.x + pad, glass.y + pad + i * size * 1.3 + size, size, 'left', DIGITAL_GREEN))
-    ctx.restore()
+    drawSubpixelRaster(ctx, `placard:${placard.id}`, 'lines', glass, `${b.w}x${b.h}:${size}:${lines.join('\n')}`, null, target => {
+      target.beginPath(); target.rect(glass.x, glass.y, glass.w, glass.h); target.clip()
+      target.shadowColor = DIGITAL_GREEN; target.shadowBlur = 2
+      lines.forEach((line, i) => text(target, line, glass.x + pad, glass.y + pad + i * size * 1.3 + size, size, 'left', DIGITAL_GREEN))
+    })
     litLamp(ctx, lamp, passed ? 'complete' : 'open')
   }, true, { x: 0, y: 0, w: b.w, h: b.h })
   ctx.restore()

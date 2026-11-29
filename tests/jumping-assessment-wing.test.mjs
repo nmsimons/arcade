@@ -15,9 +15,13 @@ const [spelunk, world, escapade] = ['6d8b4937-8eb9-489f-9990-569cd1f9e59f', 'doo
 const dropped = run => run.player.ropes.map(rope => !rope.definition.end)
 const settle = run => { for (let i = 0; i < 2; i++) stepRun(run, NEUTRAL_INPUT) }
 
-test('every Assessment door is open from the start', () => {
-  assert.equal(assessment.courseDoors.length, 4)
-  assert.ok(assessment.courseDoors.every(door => door.power === undefined), 'no door waits on another')
+test('every Assessment course door is open from the start; the dispatch door at the top waits on all four', () => {
+  const courses = assessment.courseDoors.filter(door => !door.dispatch), dispatch = assessment.courseDoors.filter(door => door.dispatch)
+  assert.equal(courses.length, 4)
+  assert.ok(courses.every(door => door.power === undefined), 'no course door waits on another')
+  assert.equal(dispatch.length, 1)
+  assert.deepEqual([dispatch[0].power, dispatch[0].switchLogic], ['switched', 'and'])
+  assert.ok(courses.every(door => door.targets?.includes(dispatch[0].id)), 'each course feeds it')
 })
 
 test('the tower’s ropes drop as its courses are passed', () => {

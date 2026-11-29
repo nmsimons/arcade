@@ -122,7 +122,8 @@ your judgement. They are ranked by how much a player would feel them.
    a hunter. An F returns the robot to the dispatch door, so failing Exit I
    means replaying Ascent I and II. The canon's payoff is leaving the evaluation
    behind. Consider making the escape untimed, or restarting the same level on
-   an F.
+   an F. *Addressed November 29 (see [Escape route](#escape-route-november-29)):
+   Ascent II and Exit I are untimed, Ascent I stays the final graded course.*
 2. **The campaign is one fixed line, though the canon promises a choice.** Every
    wing opens only the next (a deliberate choice in acbaeb6), but
    `jumping-campaign.md` still says the order "is theirs". Either restore one
@@ -155,18 +156,77 @@ your judgement. They are ranked by how much a player would feel them.
     graffiti (three sentences, the game's only profanity, "the way out") sits
     against the canon. About 34 of 47 timed courses have no verified
     fresh-start medal route, so most D deadlines are unmeasured.
-12. **Missing wall clocks** in Range, EVA and Ascent II, all timed.
+12. **Missing wall clocks** in Range and EVA, both timed. (Ascent II is untimed now.)
 
 Smaller copy notes: "Don't over think it" (overthink), "Just a Jump." (stray
 capital), and Orientation's first required action (the rope out of the pit) has
 no hint near it. Worth watching a new player there.
 
-Doc and data disagree in a few more places: the dispatch door is wired only
-from Assessment, not "from every wing"; Gravity's door list omits Which Way Is
-Down; the escape is named Ascent I, Ascent II, Spelunk, Exit in the docs but
-the files are Exit I and Exit II; the wall finish table is stale; Wake, the
+Doc and data disagree in a few more places: Gravity's door list omits Which Way Is
+Down; the wall finish table is stale; Wake, the
 tutorials and Company are said to stay in the collection but are gone; and the
 concourse's Playground door and the 0 to 6 wing numbers are undocumented.
+
+## Escape route (November 29)
+
+Built from Nick's direction on November 29: Ascent I stays the final graded
+course and the escape after it is untimed, with physical pressure instead of
+the clock. Details are in the facility doc's release section.
+
+- **Dispatch door at the top of the Assessment tower.** It moved off the
+  concourse onto the tower's top slab, reached by a new ladder from floor 3
+  (about 4 seconds). It opens once all four Assessment courses are passed, with
+  a spotlight. The concourse balcony keeps a sealed door. `areaComplete` now
+  skips the dispatch door, so a wing that holds it is complete without it.
+- **Ascent II.** Untimed. The flood is the deadline: a float at the exit sill
+  seals the exit at about 50 seconds (the old D). The same float opens a hatch
+  at the foot of the shaft; its Drain button stops the fill and drains (at a new
+  separate drain speed, 10% a second against 1.9% filling) only until the sill
+  is dry, then holds, and the robot swims back up. A lamp lights the hatch from
+  the start.
+- **Exit I.** Untimed, no clock. The two detour coins became latching switches
+  (the pocket above the rope, the floor below the Rbot's ledge) and the exit
+  shows three lamps: pocket, floor, ball plate. The third coin was not on any
+  needed route and went. Ladder 2455 now reaches the ramp, so Up grabs it from
+  standing.
+- **Water drain speed** is its own setting (`waterDrainRate`, studio Drain
+  speed); unset, it follows the fill speed, so other levels are unchanged.
+
+Evidence, all headless with normal controls from a fresh start
+(`tests/jumping-escape-route.test.mjs` replays the three routes):
+
+| Route | Frames | Result |
+| --- | --- | --- |
+| Ascent II climb | 5378 (44.8 s) | Out 5.3 s before the seal at 50.1 s; a skilled route is 1.2 s quicker |
+| Ascent II flood recovery | 17452 (145 s) | Sealed, swim down, Drain, exit reopens, swim up and out |
+| Exit I | 4379 (36.5 s) | Buttons, Floor, Pocket, ball, door |
+
+Found while recording, not changed:
+
+1. **Rbot presses Exit I's Floor switch.** Left alone, it latched the switch
+   about 48 seconds in, so a patient player can skip that detour, and its lamp
+   can light while the player is elsewhere. A low roof that only the robot fits
+   under (75 against the Rbot's 84) worked against the Rbot but wedged the
+   robot in the 20-unit slot beside T16, and every other roof sealed the area
+   off, so it was taken out. Options: accept it as the hunter's doing, move the
+   switch out of its range (x 1867 to 3264 in the bottom right), or rework the
+   floor there.
+2. **Exit I may now be simple** once the trick of bracing on the ball is found:
+   the plate's drag always centres the ball. What carries it is the button
+   logic, the double wall jump to the pocket and getting back west past the
+   Rbot, which spoiled 4 of 10 delayed replays (knocking the robot off ladder
+   2455, camping the ramp foot, blocking the climb out), all recoverable.
+3. **Rolling Exit I's ball early** is recoverable only by an unhinted sequence
+   (jump it, push it back under T0, jump onto it, up to T0).
+4. **Ascent II's T11 to T12** (360 high) needs the water: every route waits
+   about 10 seconds there. T12 to T13 has an easy dry bypass over the island
+   slope that may not be intended.
+5. **The Drain plate is pressed from the alcove floor**, not while swimming;
+   whether that, the opened hatch and the wait at T11 read in play is unverified.
+6. **The concourse no longer shows the way out** from the first visit, which the
+   facility canon wanted. Its balcony keeps a sealed door.
+7. **Golden traces** for the four changed levels will move with them; they were
+   already stale on main.
 
 ## Code
 

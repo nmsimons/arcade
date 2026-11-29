@@ -12,6 +12,8 @@ import { botCanReach, botNavigationGraph } from '../src/games/jumping/botNavigat
 
 // How Rbot hunts (docs/jumping-rbot-hunting.md): never standing about, predicting from the level, and fair.
 const builtin = file => parseLevel(JSON.parse(readFileSync(new URL(`../public/levels/jumping/${file}`, import.meta.url), 'utf8')))
+/** A level as captured before a revision (tests/fixtures/jumping/course-regression-levels.json). */
+const captured = file => parseLevel(structuredClone(JSON.parse(readFileSync(new URL('./fixtures/jumping/course-regression-levels.json', import.meta.url), 'utf8')).levels[file]))
 
 /** The bot's longest spell neither moving nor winding up, recovering, slumped or waking, in seconds. Holding an
  * ambush in view of the player, or standing off one pinned, is waiting on purpose (docs/jumping-rbot-hunting.md), not
@@ -174,8 +176,9 @@ test('an entrance the bot cannot reach is hunted from by the objectives, not wal
 test('on a cold trail the bot keeps watch by a coin the exit cannot open without, walking a beat about it', () => {
   // Exit I's switch needs all three coins, and the only one Rbot can get to is beside it. Having looked there once
   // and found nobody, it passed the coin over and roamed the lower caves, where the player had no reason to be: easy
-  // to ignore, though the player had to come to that coin in the end.
-  const run = createRun(builtin('exit1.jump-level.json')), bot = run.robots[0]
+  // to ignore, though the player had to come to that coin in the end. Exit I has since traded its coins for
+  // switches, so this keeps its coin layout as captured.
+  const run = createRun(captured('exit1.jump-level.json')), bot = run.robots[0]
   const coin = run.pickups.find(pickup => pickup.definition.x === 3140).definition
   let farthest = 0
   const idle = longestIdle(run, 20)

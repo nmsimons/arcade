@@ -1066,17 +1066,7 @@
     }
   ],
   "robots": [],
-  "courseDoors": [
-    {
-      "id": "dispatch-door",
-      "x": 1000,
-      "y": 760,
-      "course": "5d45678a-5104-43be-9647-2a2bbd6ff932",
-      "power": "switched",
-      "switchLogic": "and",
-      "dispatch": true
-    }
-  ],
+  "courseDoors": [],
   "bulkheads": [
     {
       "id": "concourse-to-opening",
@@ -1151,10 +1141,7 @@
       "y": 1080,
       "to": "facility-assessment",
       "power": "switched",
-      "switchLogic": "and",
-      "targets": [
-        "dispatch-door"
-      ]
+      "switchLogic": "and"
     }
   ],
   "evaluationBoards": [
@@ -1249,6 +1236,12 @@
       "x": 1665,
       "y": 760,
       "condition": "boarded",
+      "frame": "bulkhead"
+    },
+    {
+      "x": 1000,
+      "y": 760,
+      "condition": "sealed",
       "frame": "bulkhead"
     }
   ],

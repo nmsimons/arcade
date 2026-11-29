@@ -1,0 +1,1259 @@
+{
+  "version": 1,
+  "jumpModel": "tap-hold",
+  "recorded": "2026-11-29",
+  "runs": [
+    {
+      "level": "d52a327a-3f29-4c04-b501-3ee77d6e2e42",
+      "route": "climb",
+      "note": "Ascent II from a fresh start, riding the flood: out before the exit seals.",
+      "finished": true,
+      "frames": 5378,
+      "trace": [
+        {
+          "frames": 26,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 20,
+          "input": {}
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": -1,
+            "jump": true,
+            "climb": true
+          }
+        },
+        {
+          "frames": 193,
+          "input": {
+            "move": -1,
+            "climb": true
+          }
+        },
+        {
+          "frames": 43,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 81,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": 1,
+            "jump": true
+          }
+        },
+        {
+          "frames": 44,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 61,
+          "input": {}
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": -1,
+            "jump": true,
+            "climb": true
+          }
+        },
+        {
+          "frames": 148,
+          "input": {
+            "move": -1,
+            "climb": true
+          }
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": 0.3048780487804878,
+            "jump": true
+          }
+        },
+        {
+          "frames": 178,
+          "input": {
+            "move": -1,
+            "climb": true
+          }
+        },
+        {
+          "frames": 47,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 18,
+          "input": {}
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": -0.3048780487804878,
+            "jump": true
+          }
+        },
+        {
+          "frames": 191,
+          "input": {
+            "move": 1,
+            "climb": true
+          }
+        },
+        {
+          "frames": 18,
+          "input": {
+            "move": -0.3048780487804878
+          }
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": -0.3048780487804878,
+            "jump": true
+          }
+        },
+        {
+          "frames": 201,
+          "input": {
+            "move": 1,
+            "climb": true
+          }
+        },
+        {
+          "frames": 47,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 18,
+          "input": {}
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": 0.3048780487804878,
+            "jump": true
+          }
+        },
+        {
+          "frames": 193,
+          "input": {
+            "move": -1,
+            "climb": true
+          }
+        },
+        {
+          "frames": 28,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 18,
+          "input": {}
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": 0.3048780487804878,
+            "jump": true
+          }
+        },
+        {
+          "frames": 60,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 9,
+          "input": {}
+        },
+        {
+          "frames": 30,
+          "input": {
+            "move": 0.3048780487804878
+          }
+        },
+        {
+          "frames": 55,
+          "input": {
+            "move": -0.3048780487804878
+          }
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": -0.3048780487804878,
+            "jump": true
+          }
+        },
+        {
+          "frames": 86,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 15,
+          "input": {}
+        },
+        {
+          "frames": 26,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 18,
+          "input": {}
+        },
+        {
+          "frames": 54,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": 1,
+            "jump": true
+          }
+        },
+        {
+          "frames": 66,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 25,
+          "input": {}
+        },
+        {
+          "frames": 74,
+          "input": {
+            "move": -0.3048780487804878
+          }
+        },
+        {
+          "frames": 1177,
+          "input": {}
+        },
+        {
+          "frames": 76,
+          "input": {
+            "move": -0.3048780487804878
+          }
+        },
+        {
+          "frames": 240,
+          "input": {}
+        },
+        {
+          "frames": 24,
+          "input": {
+            "jump": true
+          }
+        },
+        {
+          "frames": 64,
+          "input": {
+            "move": 1,
+            "climb": true
+          }
+        },
+        {
+          "frames": 7,
+          "input": {}
+        },
+        {
+          "frames": 8,
+          "input": {
+            "move": -0.3048780487804878
+          }
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": -0.3048780487804878,
+            "jump": true
+          }
+        },
+        {
+          "frames": 120,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 59,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": 1,
+            "jump": true,
+            "climb": true
+          }
+        },
+        {
+          "frames": 194,
+          "input": {
+            "move": 1,
+            "climb": true
+          }
+        },
+        {
+          "frames": 13,
+          "input": {
+            "move": -0.3048780487804878
+          }
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": -0.3048780487804878,
+            "jump": true
+          }
+        },
+        {
+          "frames": 60,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 5,
+          "input": {}
+        },
+        {
+          "frames": 41,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": -1,
+            "jump": true,
+            "climb": true
+          }
+        },
+        {
+          "frames": 194,
+          "input": {
+            "move": -1,
+            "climb": true
+          }
+        },
+        {
+          "frames": 105,
+          "input": {
+            "move": -0.3048780487804878
+          }
+        },
+        {
+          "frames": 6,
+          "input": {}
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": 0.3048780487804878,
+            "jump": true
+          }
+        },
+        {
+          "frames": 187,
+          "input": {
+            "move": -1,
+            "climb": true
+          }
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": 1,
+            "jump": true,
+            "climb": true
+          }
+        },
+        {
+          "frames": 233,
+          "input": {
+            "move": 1,
+            "climb": true
+          }
+        },
+        {
+          "frames": 90,
+          "input": {
+            "climb": true
+          }
+        }
+      ]
+    },
+    {
+      "level": "d52a327a-3f29-4c04-b501-3ee77d6e2e42",
+      "route": "flood",
+      "note": "Ascent II: wait near the top until the flood seals the exit, swim down into the opened hatch, press Drain, swim back up on the lowered water and leave.",
+      "finished": true,
+      "frames": 17452,
+      "trace": [
+        {
+          "frames": 26,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 20,
+          "input": {}
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": -1,
+            "jump": true,
+            "climb": true
+          }
+        },
+        {
+          "frames": 193,
+          "input": {
+            "move": -1,
+            "climb": true
+          }
+        },
+        {
+          "frames": 43,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 81,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": 1,
+            "jump": true
+          }
+        },
+        {
+          "frames": 44,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 61,
+          "input": {}
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": -1,
+            "jump": true,
+            "climb": true
+          }
+        },
+        {
+          "frames": 148,
+          "input": {
+            "move": -1,
+            "climb": true
+          }
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": 0.3048780487804878,
+            "jump": true
+          }
+        },
+        {
+          "frames": 178,
+          "input": {
+            "move": -1,
+            "climb": true
+          }
+        },
+        {
+          "frames": 47,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 18,
+          "input": {}
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": -0.3048780487804878,
+            "jump": true
+          }
+        },
+        {
+          "frames": 191,
+          "input": {
+            "move": 1,
+            "climb": true
+          }
+        },
+        {
+          "frames": 18,
+          "input": {
+            "move": -0.3048780487804878
+          }
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": -0.3048780487804878,
+            "jump": true
+          }
+        },
+        {
+          "frames": 201,
+          "input": {
+            "move": 1,
+            "climb": true
+          }
+        },
+        {
+          "frames": 47,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 18,
+          "input": {}
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": 0.3048780487804878,
+            "jump": true
+          }
+        },
+        {
+          "frames": 193,
+          "input": {
+            "move": -1,
+            "climb": true
+          }
+        },
+        {
+          "frames": 28,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 18,
+          "input": {}
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": 0.3048780487804878,
+            "jump": true
+          }
+        },
+        {
+          "frames": 60,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 9,
+          "input": {}
+        },
+        {
+          "frames": 30,
+          "input": {
+            "move": 0.3048780487804878
+          }
+        },
+        {
+          "frames": 55,
+          "input": {
+            "move": -0.3048780487804878
+          }
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": -0.3048780487804878,
+            "jump": true
+          }
+        },
+        {
+          "frames": 86,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 15,
+          "input": {}
+        },
+        {
+          "frames": 26,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 18,
+          "input": {}
+        },
+        {
+          "frames": 54,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": 1,
+            "jump": true
+          }
+        },
+        {
+          "frames": 66,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 25,
+          "input": {}
+        },
+        {
+          "frames": 74,
+          "input": {
+            "move": -0.3048780487804878
+          }
+        },
+        {
+          "frames": 1177,
+          "input": {}
+        },
+        {
+          "frames": 76,
+          "input": {
+            "move": -0.3048780487804878
+          }
+        },
+        {
+          "frames": 240,
+          "input": {}
+        },
+        {
+          "frames": 24,
+          "input": {
+            "jump": true
+          }
+        },
+        {
+          "frames": 64,
+          "input": {
+            "move": 1,
+            "climb": true
+          }
+        },
+        {
+          "frames": 7,
+          "input": {}
+        },
+        {
+          "frames": 8,
+          "input": {
+            "move": -0.3048780487804878
+          }
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": -0.3048780487804878,
+            "jump": true
+          }
+        },
+        {
+          "frames": 120,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 59,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": 1,
+            "jump": true,
+            "climb": true
+          }
+        },
+        {
+          "frames": 194,
+          "input": {
+            "move": 1,
+            "climb": true
+          }
+        },
+        {
+          "frames": 13,
+          "input": {
+            "move": -0.3048780487804878
+          }
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": -0.3048780487804878,
+            "jump": true
+          }
+        },
+        {
+          "frames": 60,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 5,
+          "input": {}
+        },
+        {
+          "frames": 41,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": -1,
+            "jump": true,
+            "climb": true
+          }
+        },
+        {
+          "frames": 194,
+          "input": {
+            "move": -1,
+            "climb": true
+          }
+        },
+        {
+          "frames": 105,
+          "input": {
+            "move": -0.3048780487804878
+          }
+        },
+        {
+          "frames": 6,
+          "input": {}
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": 0.3048780487804878,
+            "jump": true
+          }
+        },
+        {
+          "frames": 187,
+          "input": {
+            "move": -1,
+            "climb": true
+          }
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": 1,
+            "jump": true,
+            "climb": true
+          }
+        },
+        {
+          "frames": 193,
+          "input": {
+            "move": 1,
+            "climb": true
+          }
+        },
+        {
+          "frames": 762,
+          "input": {}
+        },
+        {
+          "frames": 603,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 2812,
+          "input": {
+            "drop": true,
+            "descend": true,
+            "crouch": true
+          }
+        },
+        {
+          "frames": 240,
+          "input": {
+            "drop": true,
+            "descend": true,
+            "crouch": true,
+            "move": -1
+          }
+        },
+        {
+          "frames": 1618,
+          "input": {
+            "drop": true,
+            "descend": true,
+            "crouch": true
+          }
+        },
+        {
+          "frames": 292,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 67,
+          "input": {
+            "drop": true,
+            "descend": true,
+            "crouch": true
+          }
+        },
+        {
+          "frames": 50,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 243,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 83,
+          "input": {
+            "climb": true,
+            "move": -1
+          }
+        },
+        {
+          "frames": 1486,
+          "input": {
+            "climb": true
+          }
+        },
+        {
+          "frames": 227,
+          "input": {
+            "climb": true,
+            "move": 1
+          }
+        },
+        {
+          "frames": 2654,
+          "input": {
+            "climb": true
+          }
+        },
+        {
+          "frames": 173,
+          "input": {
+            "drop": true,
+            "descend": true,
+            "crouch": true
+          }
+        },
+        {
+          "frames": 442,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 40,
+          "input": {}
+        },
+        {
+          "frames": 188,
+          "input": {
+            "climb": true
+          }
+        },
+        {
+          "frames": 20,
+          "input": {}
+        },
+        {
+          "frames": 24,
+          "input": {
+            "jump": true
+          }
+        },
+        {
+          "frames": 90,
+          "input": {
+            "move": -1,
+            "climb": true
+          }
+        },
+        {
+          "frames": 90,
+          "input": {
+            "climb": true
+          }
+        }
+      ]
+    },
+    {
+      "level": "13b9b9d7-7937-4989-bc03-21238e7e58f2",
+      "route": "switches",
+      "note": "Exit I: buttons 2 and 4, the Floor switch, the Pocket switch by two wall jumps and the rope, the ball onto its plate, then the door.",
+      "finished": true,
+      "frames": 4379,
+      "trace": [
+        {
+          "frames": 91,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": 1,
+            "jump": true
+          }
+        },
+        {
+          "frames": 235,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": 1,
+            "jump": true
+          }
+        },
+        {
+          "frames": 277,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": 1,
+            "jump": true
+          }
+        },
+        {
+          "frames": 66,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 113,
+          "input": {}
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": 1,
+            "jump": true
+          }
+        },
+        {
+          "frames": 62,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 74,
+          "input": {}
+        },
+        {
+          "frames": 83,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 107,
+          "input": {}
+        },
+        {
+          "frames": 47,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 11,
+          "input": {
+            "move": -0.3048780487804878
+          }
+        },
+        {
+          "frames": 67,
+          "input": {}
+        },
+        {
+          "frames": 65,
+          "input": {
+            "move": 0.3048780487804878
+          }
+        },
+        {
+          "frames": 67,
+          "input": {}
+        },
+        {
+          "frames": 27,
+          "input": {
+            "move": 0.3048780487804878
+          }
+        },
+        {
+          "frames": 20,
+          "input": {}
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": -1,
+            "jump": true
+          }
+        },
+        {
+          "frames": 180,
+          "input": {
+            "move": -1,
+            "climb": true
+          }
+        },
+        {
+          "frames": 179,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 35,
+          "input": {}
+        },
+        {
+          "frames": 99,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 10,
+          "input": {}
+        },
+        {
+          "frames": 450,
+          "input": {
+            "climb": true
+          }
+        },
+        {
+          "frames": 43,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": -1,
+            "jump": true
+          }
+        },
+        {
+          "frames": 211,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 20,
+          "input": {}
+        },
+        {
+          "frames": 74,
+          "input": {
+            "move": -0.3048780487804878
+          }
+        },
+        {
+          "frames": 10,
+          "input": {}
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": -1,
+            "jump": true
+          }
+        },
+        {
+          "frames": 47,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": -1,
+            "jump": true
+          }
+        },
+        {
+          "frames": 27,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 24,
+          "input": {
+            "move": 1,
+            "jump": true
+          }
+        },
+        {
+          "frames": 310,
+          "input": {
+            "climb": true
+          }
+        },
+        {
+          "frames": 18,
+          "input": {
+            "move": 0.3048780487804878
+          }
+        },
+        {
+          "frames": 20,
+          "input": {}
+        },
+        {
+          "frames": 40,
+          "input": {
+            "move": -0.3048780487804878
+          }
+        },
+        {
+          "frames": 110,
+          "input": {}
+        },
+        {
+          "frames": 241,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 56,
+          "input": {
+            "move": -0.3048780487804878
+          }
+        },
+        {
+          "frames": 28,
+          "input": {}
+        },
+        {
+          "frames": 10,
+          "input": {
+            "drop": true,
+            "descend": true,
+            "crouch": true
+          }
+        },
+        {
+          "frames": 29,
+          "input": {}
+        },
+        {
+          "frames": 240,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 264,
+          "input": {
+            "move": 1,
+            "climb": true
+          }
+        }
+      ]
+    }
+  ]
+}

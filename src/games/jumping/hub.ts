@@ -52,8 +52,9 @@ export const coursePassed = (grade: Grade | null) => gradePoints(grade) > 0
 export type CourseGrade = (course: string) => Grade | null
 /** What a facility area's switches read from the save: courses' best grades, and which areas are complete. */
 export interface FacilityRecords { grade: CourseGrade; complete: (area: string) => boolean }
-/** An area is complete once every level door in it is passed; one with no level doors has nothing left to pass. */
-export const areaComplete = (area: { courseDoors?: readonly CourseDoor[] }, grade: CourseGrade) => (area.courseDoors ?? []).every(door => coursePassed(grade(door.course)))
+/** An area is complete once every level door in it is passed; one with no level doors has nothing left to pass. The
+ * dispatch door is the facility's way out, not one of its area's courses, so a wing that holds it is complete without it. */
+export const areaComplete = (area: { courseDoors?: readonly CourseDoor[] }, grade: CourseGrade) => (area.courseDoors ?? []).every(door => door.dispatch || coursePassed(grade(door.course)))
 export function gradeGateActive(gate: GradeGate, doors: readonly CourseDoor[], grade: CourseGrade) {
   const inputs = gate.doors.flatMap(id => doors.filter(door => door.id === id))
   const active = inputs.length > 0 && inputs.reduce((sum, door) => sum + gradePoints(grade(door.course)), 0) / inputs.length >= gradePoints(gate.grade.toUpperCase() as Grade) - 1e-9

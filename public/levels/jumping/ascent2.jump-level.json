@@ -86,8 +86,20 @@
           4000
         ],
         [
-          120,
+          240,
           4000
+        ],
+        [
+          240,
+          3900
+        ],
+        [
+          100,
+          3900
+        ],
+        [
+          100,
+          3860
         ],
         [
           40,
@@ -273,7 +285,10 @@
     "y": 255,
     "leadsTo": {
       "level": "13b9b9d7-7937-4989-bc03-21238e7e58f2"
-    }
+    },
+    "id": "exit",
+    "power": "switched",
+    "switchReversed": true
   },
   "times": {
     "a": 30,
@@ -282,8 +297,34 @@
     "d": 50
   },
   "props": [],
-  "mechanisms": [],
-  "triggers": [],
+  "mechanisms": [
+    {
+      "id": "drain-hatch",
+      "name": "Drain hatch",
+      "kind": "gate",
+      "x": 1320,
+      "y": 3900,
+      "w": 20,
+      "h": 100,
+      "travel": 100
+    }
+  ],
+  "triggers": [
+    {
+      "name": "Drain",
+      "mode": "touch",
+      "behavior": "switch",
+      "facing": "left",
+      "x": 1460,
+      "y": 3920,
+      "w": 60,
+      "targets": [
+        "e9d9be61-f37e-4924-8b7e-12e91aabb395:fill",
+        "e9d9be61-f37e-4924-8b7e-12e91aabb395:drain",
+        "drain-hatch"
+      ]
+    }
+  ],
   "robots": [],
   "timers": [],
   "pickups": [],
@@ -298,16 +339,20 @@
     {
       "id": "e9d9be61-f37e-4924-8b7e-12e91aabb395",
       "x": 0,
-      "y": 300,
+      "y": 100,
       "w": 1620,
-      "h": 3700,
+      "h": 3900,
       "gravity": -1,
       "effect": "water",
       "waterLevel": 1,
       "waterMinLevel": 1,
-      "waterRate": 2,
+      "waterRate": 1.9,
       "fill": {
         "switchReversed": true
+      },
+      "waterDrainRate": 10,
+      "drain": {
+        "switchLogic": "and"
       }
     }
   ],
@@ -447,6 +492,19 @@
         "56a221d8-742d-44f9-9c8e-0575baa17ffb"
       ],
       "flipX": true
+    },
+    {
+      "id": "exit-sill",
+      "name": "Exit sill",
+      "x": 1100,
+      "y": 270,
+      "armLength": 100,
+      "size": 40,
+      "targets": [
+        "exit",
+        "drain-hatch",
+        "e9d9be61-f37e-4924-8b7e-12e91aabb395:drain"
+      ]
     }
   ],
   "lighting": {
@@ -505,6 +563,15 @@
         "intensity": 100,
         "direction": 135,
         "spread": 160,
+        "power": "always"
+      },
+      {
+        "id": "lamp-drain",
+        "x": 1270,
+        "y": 3810,
+        "intensity": 100,
+        "direction": 50,
+        "spread": 70,
         "power": "always"
       }
     ]
@@ -594,5 +661,6 @@
         }
       ]
     }
-  ]
+  ],
+  "timing": "untimed"
 }

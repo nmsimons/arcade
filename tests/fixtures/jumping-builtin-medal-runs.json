@@ -74,10 +74,6 @@
       "reason": "The finale edit relocates Rbot to the entrance deck, adds a ledge under the rope and revises the lower cargo/water encounter. The former B route no longer reaches the exit."
     },
     {
-      "level": "13b9b9d7-7937-4989-bc03-21238e7e58f2",
-      "reason": "Studio revisions moved the exit, rewired a control, removed a float switch, and moved a light. The former recording no longer powers the doorway; a fresh completion and timing audit are required."
-    },
-    {
       "level": "ujg-turnaround-v2",
       "reason": "More capable Rbot traversal changes the captured encounter and interrupts the former fixed-input route. Retain this trace and its captured map for comparison; the revised live encounter needs a fresh completion."
     },
@@ -92,10 +88,6 @@
     {
       "level": "5d45678a-5104-43be-9647-2a2bbd6ff932",
       "reason": "Ascent I was revised after its recorded completion and an Rbot was added. The earlier trace is retained as superseded evidence; the live layout needs a fresh completion and medal timing audit."
-    },
-    {
-      "level": "d52a327a-3f29-4c04-b501-3ee77d6e2e42",
-      "reason": "New authored Ascent II layout. A completed fresh-start player route and medal timing audit are pending."
     },
     {
       "level": "7fdfaebe-18c3-431e-b9f4-3faba6b18cfe",

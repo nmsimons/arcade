@@ -560,7 +560,7 @@
           900
         ],
         [
-          0,
+          80,
           900
         ],
         [
@@ -851,7 +851,7 @@
       {
         "x": 2455,
         "top": 1630,
-        "bottom": 1870,
+        "bottom": 1940,
         "platform": -1,
         "side": 1
       },
@@ -1381,17 +1381,6 @@
   ],
   "triggers": [
     {
-      "x": 1585,
-      "y": 1880,
-      "w": 120,
-      "targets": [
-        "7c314bf7-c34b-4898-8c6a-6b9b02cabecd"
-      ],
-      "mode": "coins",
-      "threshold": 3,
-      "display": "digital"
-    },
-    {
       "name": "1",
       "x": 2720,
       "y": 960,
@@ -1444,9 +1433,35 @@
       "y": 2020,
       "w": 100,
       "targets": [
-        "7c314bf7-c34b-4898-8c6a-6b9b02cabecd"
+        "7c314bf7-c34b-4898-8c6a-6b9b02cabecd",
+        "lamp-ball"
       ],
-      "mode": "touch"
+      "mode": "touch",
+      "name": "Ball plate"
+    },
+    {
+      "name": "Pocket",
+      "mode": "touch",
+      "behavior": "switch",
+      "x": 1620,
+      "y": 1000,
+      "w": 80,
+      "targets": [
+        "7c314bf7-c34b-4898-8c6a-6b9b02cabecd",
+        "lamp-pocket"
+      ]
+    },
+    {
+      "name": "Floor",
+      "mode": "touch",
+      "behavior": "switch",
+      "x": 3080,
+      "y": 2020,
+      "w": 80,
+      "targets": [
+        "7c314bf7-c34b-4898-8c6a-6b9b02cabecd",
+        "lamp-floor"
+      ]
     }
   ],
   "robots": [
@@ -1458,29 +1473,8 @@
       "kind": "repulsor"
     }
   ],
-  "timers": [
-    {
-      "x": 1445,
-      "y": 1880
-    }
-  ],
-  "pickups": [
-    {
-      "x": 1680,
-      "y": 920,
-      "kind": "coin"
-    },
-    {
-      "x": 2440,
-      "y": 1080,
-      "kind": "coin"
-    },
-    {
-      "x": 3140,
-      "y": 1980,
-      "kind": "coin"
-    }
-  ],
+  "timers": [],
+  "pickups": [],
   "texts": [
     {
       "x": 2785,
@@ -1512,6 +1506,21 @@
       "id": "0e80c53f-ab38-47db-9429-4e58e256a132",
       "x": 1265,
       "y": 1955
+    },
+    {
+      "id": "lamp-pocket",
+      "x": 1585,
+      "y": 1895
+    },
+    {
+      "id": "lamp-floor",
+      "x": 1625,
+      "y": 1895
+    },
+    {
+      "id": "lamp-ball",
+      "x": 1665,
+      "y": 1895
     }
   ],
   "logicRelays": [
@@ -1696,5 +1705,6 @@
         "power": "always"
       }
     ]
-  }
+  },
+  "timing": "untimed"
 }

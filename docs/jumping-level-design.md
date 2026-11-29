@@ -71,6 +71,20 @@ red graffiti comes from people who worked there. Keep the cause and date of the
 collapse unresolved. The robot's decision to leave and its eventual escape must
 be clear without reading every wall.
 
+The escape route after the final course is untimed, and course equipment
+(coins, coin switches, clocks, time pickups) stays out of it. Keep its pressure
+physical. A hazard can set the pace in place of the clock: Ascent II's rising
+flood seals the exit at its sill, about where its old deadline fell. Make failing
+such a hazard cost effort in the world, not a restart: when the flood wins, a
+drain at the foot of the shaft lowers it, faster than it rose, and the long
+swim down and back up is the penalty, not a wait. Undo only as much as the
+failure did: Ascent II's climb needs the water, so its drain stops once the
+exit's sill is dry; emptying the shaft stranded the robot on the floor. Keep the
+recovery out of reach until it is needed (a hatch the same float opens), so it
+never becomes a way to skip the challenge. A
+coin lock becomes switches where the coins forced a detour, with a lamp for each
+condition beside what they open.
+
 The first full outdoor landscape belongs to the finale. Earlier daylight,
 plants, or a restricted glimpse can foreshadow it, but reserve the broad sky,
 open horizon, and playable natural ground for the

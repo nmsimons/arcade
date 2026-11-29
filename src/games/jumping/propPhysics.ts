@@ -30,7 +30,14 @@ const { Bodies, Body, Bounds, Collision, Composite, Engine, Events, Query, Sleep
 /** A weightless contact that began this step: its normal, the contact point, the closing speed across it before the
  * solve (Matter's units) and the share of it to send back. */
 interface Impact { a: Matter.Body; b: Matter.Body; nx: number; ny: number; x: number; y: number; closing: number; bounce: number }
-interface PropWorld { impacts: Impact[]; engine: Matter.Engine; bodies: Map<Prop, Matter.Body>; terrain: Matter.Body[]; mechanisms: Matter.Body[]; fields: Map<ForceFieldState, Matter.Body>; gravity: Map<Matter.Body, number>; floatDrag: Map<Matter.Body, number>; waterStrength: Map<Matter.Body, number>; floatQuiet: Map<Matter.Body, number>; driven: Set<Matter.Body> }
+/**
+ * The hardest contact a prop began in the last physics step, for its sound (audioState.ts): the speed it closed at
+ * across the contact before the solve (units/s) and what it struck. Read from the same new contacts that rebound a
+ * weightless prop, so a crate meets a floor, a wall, a ceiling or another prop alike, whichever way its weight pulls
+ * or with none at all. Presentation only: nothing in the simulation reads it.
+ */
+export interface PropStrike { speed: number; platform?: Platform; prop?: Prop; machine?: boolean }
+interface PropWorld { impacts: Impact[]; strikes: Map<Prop, PropStrike>; engine: Matter.Engine; bodies: Map<Prop, Matter.Body>; terrain: Matter.Body[]; mechanisms: Matter.Body[]; fields: Map<ForceFieldState, Matter.Body>; gravity: Map<Matter.Body, number>; floatDrag: Map<Matter.Body, number>; waterStrength: Map<Matter.Body, number>; floatQuiet: Map<Matter.Body, number>; driven: Set<Matter.Body> }
 const worlds = new WeakMap<Run, PropWorld>()
 const approach = (from: number, to: number, delta: number) => from + Math.max(-delta, Math.min(delta, to - from))
 const material = { friction: .55, frictionStatic: 1.4, frictionAir: 0, restitution: 0, slop: .0001 }
@@ -42,6 +49,9 @@ const slickBodies = new WeakSet<Matter.Body>()
 const slickProps = new WeakSet<Prop>()
 /** The prop each Matter body stands for. */
 const propOf = new WeakMap<Matter.Body, Prop>()
+/** The terrain each static Matter body was cut from, and the bodies that are machinery: gates, lifts and field beams. */
+const platformOf = new WeakMap<Matter.Body, Platform>()
+const machineBodies = new WeakSet<Matter.Body>()
 /** Without weight a prop meets a surface or another prop as the player's legs do (docs/jumping-zero-g-objects.md): a
  * hit closing faster than WEIGHTLESS_STICK (px/s) rebounds at this share of its speed, a slower one stays. Under any
  * weight every contact keeps restitution 0, so no gravity puzzle changes. */
@@ -90,6 +100,7 @@ function contactProbe(body: Matter.Body, padding = .001): Matter.Body {
 }
 
 function terrainBodies(s: Platform, run: Run) {
+  const platform = s
   // Bound the room's half-spaces to keep the solver's broad phase well-scaled.
   if (s.w > 1e6 || s.h > 1e6) {
     const x = Math.max(-2048, s.x), y = Math.max(-2048, s.y)
@@ -101,6 +112,7 @@ function terrainBodies(s: Platform, run: Run) {
     // Matter pairs take the lower friction of two bodies, so a slick piece slides anything on it.
     // Making a body static resets its friction to 1, so this is set after creation.
     if (s.frictionless) { body.friction = 0; body.frictionStatic = 0; slickBodies.add(body) }
+    platformOf.set(body, platform)
     return body
   })
 }
@@ -126,6 +138,7 @@ function syncForceFieldBodies(run: Run, world: PropWorld) {
     if (field.active && !body) {
       const { x, y, w, h } = field.platform
       const beam = Bodies.rectangle(x + w / 2, y + h / 2, w, h, { ...material, isStatic: true })
+      machineBodies.add(beam)
       world.fields.set(field, beam); Composite.add(world.engine.world, beam); changed = true
     } else if (!field.active && body) {
       Composite.remove(world.engine.world, body); world.fields.delete(field); changed = true
@@ -141,25 +154,36 @@ function worldFor(run: Run) {
   engine.gravity.y = 1; engine.gravity.scale = TUNING.gravity / 1e6
   const terrain = run.terrain.flatMap(s => terrainBodies(s, run))
   const mechanisms = run.mechanisms.map(m => Bodies.rectangle(m.x + m.definition.w / 2, m.y + m.definition.h / 2, m.definition.w, m.definition.h, { ...material, isStatic: true }))
+  for (const body of mechanisms) machineBodies.add(body)
   const bodies = new Map(run.props.map(b => { b.waterImmersion = propWaterStrength(run.gravityField, b); const body = makeProp(b); propOf.set(body, b); return [b, body] as const }))
   Composite.add(engine.world, [...terrain, ...mechanisms, ...bodies.values(),
     ...[...bodies].flatMap(([prop, body]) => prop.floatSwitch ? [floatSwitchConstraint(body, prop.floatSwitch)] : [])])
-  const world: PropWorld = { impacts: [], engine, terrain, mechanisms, bodies, fields: new Map(), gravity: new Map(), floatDrag: new Map(), waterStrength: new Map(), floatQuiet: new Map(), driven: new Set() }; worlds.set(run, world)
+  const world: PropWorld = { impacts: [], strikes: new Map(), engine, terrain, mechanisms, bodies, fields: new Map(), gravity: new Map(), floatDrag: new Map(), waterStrength: new Map(), floatQuiet: new Map(), driven: new Set() }; worlds.set(run, world)
   syncForceFieldBodies(run, world)
-  // A new contact between weightless props, or with terrain, rebounds if it closes fast enough (applied after the solve:
-  // Matter's own restitution reaches a box's two-cornered contact only weakly). Every body keeps restitution 0.
+  // Every new contact a prop makes is noted for its sound. One between weightless props, or with terrain, also
+  // rebounds if it closes fast enough (applied after the solve: Matter's own restitution reaches a box's two-cornered
+  // contact only weakly). Every body keeps restitution 0.
+  const strike = (body: Matter.Body, other: Matter.Body, speed: number) => {
+    const prop = propOf.get(body)
+    if (!prop || (world.strikes.get(prop)?.speed ?? 0) >= speed) return
+    world.strikes.set(prop, { speed, platform: platformOf.get(other), prop: propOf.get(other), machine: machineBodies.has(other) })
+  }
   Events.on(engine, 'collisionStart', ({ pairs }) => {
     for (const pair of pairs) {
       const a = pair.collision.parentA, b = pair.collision.parentB
-      if (pair.isSensor || [a, b].some(body => propOf.has(body) && !weightlessProp(world, body))) continue
-      const bounce = Math.max(...[a, b].map(body => propOf.has(body) ? WEIGHTLESS_BOUNCE[propOf.get(body)!.kind === 'ball' ? 'ball' : 'box'] : 0))
-      if (!bounce) continue
       const supports = pair.collision.supports.filter(Boolean)
+      if (pair.isSensor || !propOf.has(a) && !propOf.has(b) || !supports.length) continue
       const x = supports.reduce((sum, point) => sum + point.x, 0) / supports.length, y = supports.reduce((sum, point) => sum + point.y, 0) / supports.length
       // A contact just begun is closing; turn the normal so that closing counts negative along it.
       const speed = normalSpeed(a, b, pair.collision.normal.x, pair.collision.normal.y, x, y), sign = speed > 0 ? -1 : 1
       const nx = pair.collision.normal.x * sign, ny = pair.collision.normal.y * sign, closing = Math.abs(speed)
-      if (closing * 60 > WEIGHTLESS_STICK) world.impacts.push({ a, b, nx, ny, x, y, closing, bounce })
+      // Two props meeting make one knock, the faster one's, in the other's material.
+      if (!propOf.has(a) || !propOf.has(b)) { strike(a, b, closing * 60); strike(b, a, closing * 60) }
+      else if (Body.getSpeed(a) >= Body.getSpeed(b)) strike(a, b, closing * 60)
+      else strike(b, a, closing * 60)
+      if ([a, b].some(body => propOf.has(body) && !weightlessProp(world, body))) continue
+      const bounce = Math.max(...[a, b].map(body => propOf.has(body) ? WEIGHTLESS_BOUNCE[propOf.get(body)!.kind === 'ball' ? 'ball' : 'box'] : 0))
+      if (bounce && closing * 60 > WEIGHTLESS_STICK) world.impacts.push({ a, b, nx, ny, x, y, closing, bounce })
     }
   })
   // Adjust field gravity and water resistance after Matter's sleeping decision,
@@ -368,6 +392,11 @@ export function firstPropCollider(run: Pick<Run, 'terrain' | 'mechanisms' | 'lev
 
 /** Rigid corners, angular momentum and Coulomb contact friction are resolved
  * together for terrain, moving platforms, balls and boxes. */
+/** The contacts each prop began over the last run step's substeps (PropStrike); none before the first. */
+export const propStrikes = (run: Run): ReadonlyMap<Prop, PropStrike> | undefined => worlds.get(run)?.strikes
+/** Forget the last run step's strikes before its substeps begin (challenge.ts). */
+export const clearPropStrikes = (run: Run) => worlds.get(run)?.strikes.clear()
+
 export function stepPropPhysics(run: Run, playerContact: PlayerContacts, dt: number, powered = !powerOut(run)) {
   const world = worldFor(run), push = playerContact.push
   syncForceFieldBodies(run, world)

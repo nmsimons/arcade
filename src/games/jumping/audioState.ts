@@ -5,13 +5,16 @@ import type { Player } from './model.ts'
 import { airBoostStrength } from './model.ts'
 import { pressurePlatePosition } from './pressurePlateMount.ts'
 import { playerSwimStrength, propWaterStrength } from './gravity.ts'
-import { robotDrive, robotPlatforms } from './robotPhysics.ts'
+import { robotDrive, robotPlatforms, robotSize } from './robotPhysics.ts'
+import { propStrikes } from './propPhysics.ts'
+import type { PropStrike } from './propPhysics.ts'
 import { chargingBayOpening } from './goal.ts'
 import { triggerToggleGroup } from './toggleGroups.ts'
 import { powerOut } from './power.ts'
 import { powerDownWarning } from './powerDownWarning.ts'
 import { landingDustStrength, PROP_TICK_STRENGTH, recordWorldEffect, splashEnergy, splashEntrySpeed } from './worldEffects.ts'
 import type { WorldEffectKind } from './worldEffects.ts'
+import type { Platform } from './model.ts'
 import type { PlayerCollider } from './playerContacts.ts'
 import { levelAmbience, listenerUnderwater, runningPumps, underOpenSky } from './ambience.ts'
 import type { Ambience } from './ambience.ts'
@@ -21,8 +24,8 @@ import { goalEase } from './goal.ts'
 import { openAirAt } from './environment.ts'
 import { levelGaugeMarks } from './levelGauge.ts'
 
-export type LoopKind = 'ball' | 'box' | 'gate-open' | 'gate-close' | 'elevator' | 'booster' | 'shovebot' | 'robot-servo' | 'pump'
-export type CueKind = 'footstep' | 'robot-footstep' | 'landing' | 'robot-landing' | 'box-impact' | 'ball-impact' | 'water-entry' | 'switch' | 'timer-paused' | 'time-penalty' | 'coin' | 'emp' | 'power-down' | 'power-warning' | 'emp-shot' | 'repulsor' | 'tractor' | 'shove'
+export type LoopKind = 'ball' | 'box' | 'gate-open' | 'gate-close' | 'elevator' | 'booster' | 'shovebot' | 'robot-servo' | 'pump' | 'slide' | 'slide-ice'
+export type CueKind = 'footstep' | 'robot-footstep' | 'landing' | 'robot-landing' | 'box-impact' | 'ball-impact' | 'gadget-impact' | 'clunk' | 'water-entry' | 'switch' | 'timer-paused' | 'time-penalty' | 'coin' | 'emp' | 'power-down' | 'power-warning' | 'emp-shot' | 'repulsor' | 'tractor' | 'shove'
   | 'relay' | 'drip' | 'bubble' | 'bird-whistle' | 'bird-trill' | 'bird-chirp' | 'air-brake' | 'rope-snap'
 /** What a step or landing comes down on, which colours its sound (sound.ts). */
 export type Surface = 'stone' | 'earth' | 'grass' | 'metal' | 'wood' | 'rubber'
@@ -36,19 +39,36 @@ export interface SoundLoop { id: string; kind: LoopKind; volume: number; pan: nu
 export interface SoundFrame { loops: SoundLoop[]; cues: SoundCue[]; ambience?: Ambience; underwater?: number }
 const clamp = (n: number, min = 0, max = 1) => Math.max(min, Math.min(max, n))
 
-/**
- * The surface of a supporting solid: a crate is wood and a ball rubber; machinery, the bus and robots are
- * metal; terrain is its material, with any ground cover over it sounding as grass. Chalk sounds as stone.
- */
-export function surfaceOf(collider: PlayerCollider | undefined): Surface | undefined {
-  if (!collider) return undefined
-  if (collider.prop) return collider.prop.kind === 'box' ? 'wood' : 'rubber'
-  if (collider.robot || collider.id === 'player' || collider.id === 'bus' || collider.id.startsWith('mechanism:')) return 'metal'
-  if (collider.id.startsWith('force-field:')) return undefined
-  const { material, groundCover } = collider.platform
+/** A crate is wood, a ball rubber and a carried tool (gadgets.ts) metal. */
+const propSurface = (prop: Pick<Prop, 'kind' | 'gadget'>): Surface => prop.gadget ? 'metal' : prop.kind === 'box' ? 'wood' : 'rubber'
+/** Terrain is its material, with any ground cover over it sounding as grass. Chalk sounds as stone. */
+function terrainSurface({ material, groundCover }: Platform): Surface {
   if (groundCover && groundCover !== 'none') return 'grass'
   return material === 'steel' ? 'metal' : material === 'earth' ? 'earth' : 'stone'
 }
+
+/** The surface of a supporting solid: a prop's own (propSurface); machinery, the bus and robots are metal; terrain its own. */
+export function surfaceOf(collider: PlayerCollider | undefined): Surface | undefined {
+  if (!collider) return undefined
+  if (collider.prop) return propSurface(collider.prop)
+  if (collider.robot || collider.id === 'player' || collider.id === 'bus' || collider.id.startsWith('mechanism:')) return 'metal'
+  if (collider.id.startsWith('force-field:')) return undefined
+  return terrainSurface(collider.platform)
+}
+/** The surface a prop struck (propPhysics.ts): another prop, machinery or terrain. A force field's beam has none. */
+const struckSurface = (strike: PropStrike): Surface | undefined => strike.prop ? propSurface(strike.prop) : strike.platform ? terrainSurface(strike.platform) : undefined
+
+/**
+ * How fast a body was falling toward what it now stands on, along its own weight: down to a floor, up to a ceiling
+ * or sideways onto a wall (wallFrame.ts).
+ */
+const fallSpeed = (actor: Pick<Player, 'wall' | 'inverted'>, vx: number, vy: number) =>
+  actor.wall ? vx * (actor.wall === 'right' ? 1 : -1) : vy * (actor.inverted ? -1 : 1)
+/** How hard a prop meeting something at this closing speed (units/s) knocks: nothing at a nudge, full at about a long drop. */
+const PROP_KNOCK_SPEED = 60
+const propKnock = (speed: number) => speed > PROP_KNOCK_SPEED ? .2 + clamp((speed - PROP_KNOCK_SPEED) / 740) * .8 : 0
+/** A gate or lift arriving at the end of its travel stops dead, and clunks, from at least this speed (units/s). */
+const MECHANISM_CLUNK_SPEED = 30
 
 /**
  * The surface a crate or ball strikes: what lies just past its lowest point, in the direction of its weight.
@@ -86,7 +106,8 @@ function snapshot(p: Player, run: Run | null) {
     fieldRevision: run?.gravityField.revision ?? 0,
     feet: p.anim.footwork?.feet.map(f => f.planted) ?? [],
     robots: run?.robots.map(robot => ({ robot, x: robot.x, y: robot.y, grounded: robot.actor?.grounded ?? false,
-      vy: robot.actor?.vy ?? 0, feet: robot.actor?.anim.footwork?.feet.map(f => f.planted) ?? [],
+      vx: robot.actor?.vx ?? 0, vy: robot.actor?.vy ?? 0, fall: robot.fallVelocity,
+      water: robot.actor ? playerSwimStrength(run.gravityField, robot.actor) : 0, feet: robot.actor?.anim.footwork?.feet.map(f => f.planted) ?? [],
       climbable: robot.actor?.climbing?.rope ?? robot.actor?.climbing?.ladder, climbDistance: robot.actor?.climbing?.distance,
       mantle: robot.actor?.mantle, mantleTime: robot.actor?.mantle?.time, awakening: robot.awakening?.elapsed ?? 0 })) ?? [],
     props: run?.props.map(b => ({ x: b.x, y: b.y, vx: b.vx, vy: b.vy, water: propWaterStrength(run.gravityField, b), grounded: b.grounded, angle: b.angle, angularVelocity: b.angularVelocity })) ?? [],
@@ -163,6 +184,11 @@ export class JumpingAudioState {
   private impacts: { angle: number; excursion: number; cooldown: number }[] = []
   private playerWater: WaterContact = waterContact(0)
   private propWater: WaterContact[] = []
+  private robotWater: WaterContact[] = []
+  /** A falling shovebot's fastest fall so far (units/s): a landing takes the speed it brought, which the contact removes. */
+  private robotFalls: number[] = []
+  /** Each mechanism's speed in the step before, so one stopping dead at the end of its travel clunks once. */
+  private mechanismSpeeds: number[] = []
   /** Where the ambience is heard from, read once per drawn frame rather than every step. */
   private listening: { run: Run | null; listener: Player } | null = null
   /** How far under water the listener's head is (listenerUnderwater). */
@@ -181,6 +207,8 @@ export class JumpingAudioState {
     this.loops = []; this.cues = []; this.stepCooldown = 0; this.robotStepCooldowns = []; this.impacts = []
     this.playerWater = waterContact(this.previous.water)
     this.propWater = this.previous.props.map(b => waterContact(b.water))
+    this.robotWater = this.previous.robots.map(robot => waterContact(robot.water))
+    this.robotFalls = []; this.mechanismSpeeds = []
     this.listening = { run, listener: p }
     this.underwater = listenerUnderwater(run, p)
     const time = run?.activeTime ?? 0
@@ -220,20 +248,23 @@ export class JumpingAudioState {
     }
     const speed = p.contacts?.motion.speed ?? 0
     const plant = p.anim.footwork?.feet.some((f, i) => f.planted && before.feet[i] === false)
-    const landing = !before.grounded && p.grounded && before.vy > 80
+    // Falling onto a floor, a ceiling or a wall alike.
+    const fall = fallSpeed(p, before.vx, before.vy)
+    const landing = !before.grounded && p.grounded && fall > 80
     // Hard landings kick up dust and land with a thump of their own, louder than any step; a slide makes its
     // own grit, and the bottom of a pool none. A softer landing sounds as a step.
     const dust = continuous && !before.grounded && p.grounded && !p.sliding?.active && current.water < .02
-      ? landingDustStrength(before.vy * (p.inverted ? -1 : 1)) : 0
+      ? landingDustStrength(fall) : 0
     if (continuous && !p.sliding?.active && !p.hang && !p.climbing && !p.mantle && this.stepCooldown === 0
       && (landing || p.grounded && !(p.freeFall?.amount && p.freeFall.recovery !== null) && speed > 8 && plant)) {
       const surface = surfaceOf(p.contacts?.support?.collider)
       if (landing && dust > 0) cue('landing', p.x, p.y, .45 + .55 * dust, undefined, surface)
-      else cue('footstep', p.x, p.y, landing ? .5 + clamp(before.vy / 800) * .5 : .3 + clamp(speed / 350) * .5, undefined, surface)
+      else cue('footstep', p.x, p.y, landing ? .5 + clamp(fall / 800) * .5 : .3 + clamp(speed / 350) * .5, undefined, surface)
       this.stepCooldown = .09
     }
     if (dust > 0) effect('landing', p.x, p.y, dust, 60, p.groundAngle, p.inverted ? -1 : 1)
     this.loops = []
+    if (continuous) this.slide(p, 'player', p)
     const boost = airBoostStrength(p)
     if (continuous && !run?.exit && boost >= .01) {
       this.loops.push({ id: 'player:booster', kind: 'booster', volume: boost, pan: 0, pace: boost, size: 0 })
@@ -245,14 +276,24 @@ export class JumpingAudioState {
       for (const [i, robot] of run.robots.entries()) if ((robot.shots ?? 0) > (before.robotShots[i] ?? 0)) cue('repulsor', robot.x, robot.y)
       for (const [i, robot] of run.robots.entries()) if ((robot.rams ?? 0) > (before.robotRams[i] ?? 0)) cue('shove', robot.x, robot.y - 20)
       for (const [i, robot] of run.robots.entries()) {
-        const old = before.robots[i], actor = robot.actor
+        const old = before.robots[i], actor = robot.actor, now = current.robots[i]
         this.robotStepCooldowns[i] = Math.max(0, (this.robotStepCooldowns[i] ?? 0) - dt)
-        if (!old || old.robot !== robot) { this.robotStepCooldowns[i] = 0; continue }
-        const distance = Math.hypot(robot.x - old.x, robot.y - old.y)
-        if (distance >= 80 || powerOut(run) || robot.deactivated || run.gadgets.disabled.has(robot)) continue
+        const distance = old?.robot === robot ? Math.hypot(robot.x - old.x, robot.y - old.y) : Infinity
+        if (!old || old.robot !== robot || distance >= 80) {
+          this.robotStepCooldowns[i] = 0; this.robotWater[i] = waterContact(now.water); delete this.robotFalls[i]; continue
+        }
+        // Without power a robot neither steps nor drives, but it still comes down and goes into water with a sound.
+        const unpowered = powerOut(run) || robot.deactivated || run.gadgets.disabled.has(robot)
         if (actor) {
+          const size = 60 * robotSize(robot)
+          if (fieldChanged) this.robotWater[i] = waterContact(now.water)
+          else if (enteredWater(this.robotWater[i] ??= waterContact(old.water), now.water, dt)) {
+            const strength = splashEnergy(Math.max(splashEntrySpeed(old.vx, old.vy), splashEntrySpeed(actor.vx, actor.vy)), size)
+            if (strength > 0) cue('water-entry', robot.x, robot.y, Math.min(1, strength), size)
+            if (splashes && strength > 0) effect('splash', robot.x, waterline(run, robot.x, robot.y), strength, size)
+          }
           const waking = robot.awakening?.elapsed ?? 0
-          if (waking > old.awakening && waking > 1 && waking < 3.3) {
+          if (!unpowered && waking > old.awakening && waking > 1 && waking < 3.3) {
             const opening = chargingBayOpening(waking) > chargingBayOpening(old.awakening)
             const mix = soundPosition(robot.definition.x, robot.definition.y - 45, p)
             this.loops.push({ id: `robot:${i}:pod`, kind: opening ? 'gate-open' : 'robot-servo', ...mix,
@@ -260,16 +301,19 @@ export class JumpingAudioState {
           }
           const speed = actor.contacts?.motion.speed ?? 0
           const plant = actor.anim.footwork?.feet.some((foot, footIndex) => foot.planted && old.feet[footIndex] === false)
-          const landing = !old.grounded && actor.grounded && old.vy * (actor.inverted ? -1 : 1) > 80
-          const dust = !old.grounded && actor.grounded && !actor.sliding?.active ? landingDustStrength(old.vy * (actor.inverted ? -1 : 1)) : 0
+          const fall = fallSpeed(actor, old.vx, old.vy)
+          const landing = !old.grounded && actor.grounded && fall > 80
+          const dust = !old.grounded && actor.grounded && !actor.sliding?.active && now.water < .02 ? landingDustStrength(fall) : 0
           if (!actor.sliding?.active && !actor.hang && !actor.climbing && !actor.mantle && !this.robotStepCooldowns[i]
-            && (landing || actor.grounded && !(actor.freeFall?.amount && actor.freeFall.recovery !== null) && speed > 8 && plant)) {
+            && (landing || !unpowered && actor.grounded && !(actor.freeFall?.amount && actor.freeFall.recovery !== null) && speed > 8 && plant)) {
             const surface = surfaceOf(actor.contacts?.support?.collider)
             if (landing && dust > 0) cue('robot-landing', robot.x, robot.y, .7 + .3 * dust, undefined, surface)
-            else cue('robot-footstep', robot.x, robot.y, landing ? .7 + clamp(Math.abs(old.vy) / 800) * .3 : .5 + clamp(speed / 350) * .4, undefined, surface)
+            else cue('robot-footstep', robot.x, robot.y, landing ? .7 + clamp(fall / 800) * .3 : .5 + clamp(speed / 350) * .4, undefined, surface)
             this.robotStepCooldowns[i] = .11
           }
           if (dust > 0) effect('landing', robot.x, robot.y, dust, 60, actor.groundAngle, actor.inverted ? -1 : 1)
+          this.slide(actor, `robot:${i}`, p)
+          if (unpowered) continue
           // Material grip travel excludes idle rope swing. Pull-ups publish root
           // positions rather than velocities, so follow their advancing pose.
           const climb = actor.climbing
@@ -282,7 +326,15 @@ export class JumpingAudioState {
             this.loops.push({ id: `robot:${i}:servo`, kind: 'robot-servo', ...mix,
               volume: mix.volume * clamp(travel / 90), pace: clamp(travel / 240), size: 0 })
           }
-        } else if (robot.fallVelocity === undefined && robotDrive(robot)) {
+        } else {
+          // A shovebot knocked off a ledge comes down with a thump as hard as its fall.
+          if (robot.fallVelocity !== undefined) this.robotFalls[i] = Math.max(this.robotFalls[i] ?? 0, robot.fallVelocity)
+          else if (old.fall !== undefined) {
+            const fell = this.robotFalls[i] ?? 0
+            delete this.robotFalls[i]
+            if (fell > 80) cue('robot-landing', robot.x, robot.y, .45 + .55 * clamp((fell - 80) / 900))
+          }
+          if (unpowered || robot.fallVelocity !== undefined || !robotDrive(robot)) continue
           // Solved horizontal travel rejects blocked wheels and carried bodies.
           const speed = Math.min(Math.abs(robot.x - old.x) / dt, Math.abs(robot.vx))
           if (speed <= 5) continue
@@ -291,6 +343,7 @@ export class JumpingAudioState {
             volume: mix.volume * clamp(speed / 90), pace: clamp(speed / 540), size: 0 })
         }
       }
+      const strikes = propStrikes(run)
       for (let i = 0; i < run.props.length; i++) {
         const b = run.props[i], old = before.props[i]
         if (!old) { this.propWater[i] = waterContact(current.props[i].water); continue }
@@ -306,10 +359,11 @@ export class JumpingAudioState {
         }
         const contact = this.impacts[i] ??= { angle: old.angle, excursion: 0, cooldown: 0 }
         contact.cooldown = Math.max(0, contact.cooldown - dt)
-        // Ground contact includes terrain, elevators and supported props. Read
-        // the incoming fall speed, before the solver removes it on landing.
-        const landed = !old.grounded && b.grounded && old.vy > 60
-        let strength = landed ? .2 + clamp((old.vy - 60) / 740) * .8 : 0
+        // Ground contact includes terrain, elevators and supported props. Read the incoming fall speed, along the
+        // prop's own weight, before the solver removes it on landing.
+        const down = (b.gravity ?? 1) < 0 ? -1 : 1
+        const landed = !old.grounded && b.grounded && old.vy * down > PROP_KNOCK_SPEED
+        let strength = landed ? propKnock(old.vy * down) : 0
         if (b.kind === 'box') {
           contact.excursion = Math.max(contact.excursion, Math.abs(b.angle - contact.angle))
           // Each new edge hitting its support abruptly slows the tumble, even
@@ -317,9 +371,14 @@ export class JumpingAudioState {
           const impact = (Math.abs(old.angularVelocity) - Math.abs(b.angularVelocity)) * b.size / 2
           if (b.grounded && impact > 18 && contact.excursion > .12) strength = Math.max(strength, .25 + clamp((impact - 18) / 160) * .7)
         }
+        // Coming down on its support, above, sounds what lies under it and raises dust. Anything else it struck this
+        // step sounds what it struck: a wall, a ceiling, another prop, or anything at all without weight.
+        const support = strength > 0, strike = strikes?.get(b)
+        if (strike) strength = Math.max(strength, propKnock(strike.speed))
         if (strength > 0 && contact.cooldown === 0) {
-          cue(b.kind === 'box' ? 'box-impact' : 'ball-impact', b.x, b.y, strength, b.size, surfaceUnder(run, b))
-          if (strength >= PROP_TICK_STRENGTH && current.props[i].water < .02) {
+          cue(b.gadget ? 'gadget-impact' : b.kind === 'box' ? 'box-impact' : 'ball-impact', b.x, b.y, strength, b.size,
+            support || !strike ? surfaceUnder(run, b) : struckSurface(strike))
+          if (support && down > 0 && strength >= PROP_TICK_STRENGTH && current.props[i].water < .02) {
             // A tilted box rests on its lowest corner, below its upright base.
             const half = b.size / 2, contactY = b.kind === 'box' ? b.y - half + half * (Math.abs(Math.cos(b.angle)) + Math.abs(Math.sin(b.angle))) : b.y
             effect(b.kind === 'box' ? 'box-impact' : 'ball-impact', b.x, contactY, strength, b.size)
@@ -340,7 +399,10 @@ export class JumpingAudioState {
       for (let i = 0; i < run.mechanisms.length; i++) {
         const m = run.mechanisms[i], old = before.mechanisms[i], d = m.definition
         if (!old) continue
-        const speed = Math.hypot(m.x - old.x, m.y - old.y) / dt
+        const speed = Math.hypot(m.x - old.x, m.y - old.y) / dt, was = this.mechanismSpeeds[i] ?? 0
+        this.mechanismSpeeds[i] = speed
+        // Stopping dead, at the end of its travel or against something in its way, it clunks.
+        if (speed < 1 && was >= MECHANISM_CLUNK_SPEED) cue('clunk', m.x + d.w / 2, m.y + d.h / 2, clamp(was / 130), Math.max(d.w, d.h))
         if (speed < 1) continue
         const opening = Math.hypot(m.x - d.x, m.y - d.y) > Math.hypot(old.x - d.x, old.y - d.y)
         const kind = d.kind === 'lift' ? 'elevator' : opening ? 'gate-open' : 'gate-close'
@@ -420,6 +482,20 @@ export class JumpingAudioState {
     } else this.underwater = 0
     this.listening = { run, listener: p }
     this.previous = current
+  }
+
+  /**
+   * A body sliding on its feet down a face too steep to stand on, a gritty scrape, or gliding on ice (slickTerrain.ts),
+   * a thin hiss, whether it slipped there or stands on it and lets the ice carry it.
+   */
+  private slide(actor: Player, id: string, listener: Player) {
+    const sliding = actor.sliding?.active ? actor.sliding : null, speed = Math.hypot(actor.vx, actor.vy)
+    const ice = sliding ? !!sliding.slick : !!actor.contacts?.support?.platform.frictionless
+    // A slide is in contact with its face throughout; a glide only while standing on the ice.
+    if (!sliding && !(ice && actor.grounded) || speed < 20) return
+    const mix = soundPosition(actor.x, actor.y, listener)
+    this.loops.push({ id: `${id}:slide`, kind: ice ? 'slide-ice' : 'slide', ...mix,
+      volume: mix.volume * clamp((speed - 20) / 260), pace: clamp(speed / 700), size: 0 })
   }
 
   /** Now and then a drop falls into a pool within earshot, at a random place along its surface. Not outdoors. */

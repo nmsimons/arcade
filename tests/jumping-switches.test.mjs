@@ -220,5 +220,6 @@ for (const behavior of ['switch', 'toggle']) test(`${behavior} off emits one swi
   audio.reset(run.player, run); audio.step(run.player, run, STEP); assert.deepEqual(audio.drain().cues, [])
   step(run, 24); audio.step(run.player, run, STEP)
   assert.deepEqual(audio.drain().cues.map(c => c.kind), ['switch'])
-  step(run, 60); audio.step(run.player, run, STEP); assert.deepEqual(audio.drain().cues, [])
+  // The gate it drove comes to rest with its own clunk; no switch cue plays again.
+  step(run, 60); audio.step(run.player, run, STEP); assert.deepEqual(audio.drain().cues.filter(c => c.kind !== 'clunk'), [])
 })

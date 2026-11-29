@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { JumpingAudioState, soundPosition, surfaceOf } from '../src/games/jumping/audioState.ts'
 import { loopTone } from '../src/games/jumping/sound.ts'
 import { createRun, stepRun } from './helpers/jumping-active-run.mjs'
+import { repulseProp } from '../src/games/jumping/propPhysics.ts'
 import { blankTrial } from '../src/games/jumping/level.ts'
 import { NEUTRAL_INPUT, STEP } from '../src/games/jumping/model.ts'
 
@@ -454,4 +455,140 @@ test('running out of time plays one power-down sound, and the switched exit anno
   assert.equal(kinds.filter(kind => kind === 'power-down').length, 1, JSON.stringify(kinds))
   assert.equal(kinds.filter(kind => kind === 'emp').length, 0, JSON.stringify(kinds))
   assert.equal(kinds.filter(kind => kind === 'switch').length, 1, JSON.stringify(kinds))
+})
+
+/** Every impact cue a level makes over these frames, with the frame it came on. */
+function impactsOver(change, frames, before = () => {}) {
+  const { run, step } = setup(change)
+  run.started = true; before(run)
+  const cues = []
+  for (let i = 0; i < frames; i++) for (const cue of step().cues) if (cue.kind.endsWith('-impact')) cues.push({ ...cue, frame: i })
+  return { run, cues }
+}
+
+test('a crate or ball strikes whatever it meets, whichever way its weight pulls or with none: ceilings, walls and in zero g', () => {
+  for (const kind of ['box', 'ball']) {
+    // Falling up onto a ceiling, under an inverted plate.
+    const up = impactsOver(l => {
+      l.platforms = [{ x: 300, y: 300, w: 400, h: 20 }]
+      l.gravityPlates = [{ id: 'up', x: 300, y: 320, w: 400, h: 500, gravity: -1, power: 'always' }]
+      l.props = [{ kind, x: 450, y: 700, size: 68 }]
+    }, 300)
+    assert.equal(up.cues.length, 1, `${kind}: one knock on the ceiling`); assert.equal(up.cues[0].kind, `${kind}-impact`)
+    // Pulled sideways into a steel wall by a wall emitter.
+    const side = impactsOver(l => {
+      l.platforms = [{ x: 620, y: 300, w: 40, h: 600, material: 'steel' }]
+      l.gravityPlates = [{ id: 'side', x: 120, y: 300, w: 500, h: 400, gravity: 1, power: 'always', facing: 'left' }]
+      l.props = [{ kind, x: 250, y: 500, size: 68 }]
+    }, 120)
+    assert.equal(side.cues.length, 1, `${kind}: one knock on the wall`)
+    assert.equal(side.cues[0].surface, 'metal', `${kind}: the wall's own material`)
+    assert.ok(side.cues[0].strength > .8, 'a long sideways fall strikes hard')
+    // Without weight, sent into a wall.
+    const zero = impactsOver(l => {
+      l.platforms = [{ x: 700, y: 200, w: 40, h: 600 }]
+      l.gravityPlates = [{ id: 'zero', x: 100, y: 100, w: 600, h: 800, gravity: 0, power: 'always' }]
+      l.props = [{ kind, x: 400, y: 500, size: 68 }]
+    }, 200, run => repulseProp(run, run.props[0], [1, 0]))
+    assert.ok(zero.cues.length >= 1, `${kind}: a weightless prop knocks on the wall it reaches`)
+    assert.ok(zero.cues.every(cue => cue.surface === 'stone'))
+  }
+})
+
+test('two props meeting knock once, in the struck one\'s material', () => {
+  const { cues } = impactsOver(l => {
+    l.gravityPlates = [{ id: 'zero', x: 100, y: 100, w: 1000, h: 700, gravity: 0, power: 'always' }]
+    l.props = [{ kind: 'ball', x: 300, y: 500, size: 68 }, { kind: 'box', x: 700, y: 520, size: 68 }]
+  }, 120, run => repulseProp(run, run.props[0], [1, 0]))
+  const meeting = cues.filter(cue => cue.frame === cues[0]?.frame)
+  assert.equal(meeting.length, 1, JSON.stringify(cues))
+  assert.deepEqual([meeting[0].kind, meeting[0].surface], ['ball-impact', 'wood'])
+})
+
+test('a dropped tool clatters as metal and is metal underfoot', () => {
+  const FLOOR = blankTrial().entrance.y
+  const { cues } = impactsOver(l => { l.props = [{ kind: 'box', gadget: 'repulsor', size: 40, x: 600, y: FLOOR - 300 }] }, 300)
+  assert.deepEqual(cues.map(cue => cue.kind), ['gadget-impact'])
+  assert.equal(surfaceOf({ id: 'prop:0', platform: { x: 0, y: 0, w: 10, h: 10 }, prop: { kind: 'box', gadget: 'emp' } }), 'metal')
+})
+
+test('the player lands with a thump on a ceiling or a wall, as on a floor', () => {
+  const thumps = (change, input = NEUTRAL_INPUT) => {
+    const { step } = setup(change), cues = []
+    for (let i = 0; i < 300; i++) cues.push(...step(input).cues.filter(c => c.kind === 'landing' || c.kind === 'footstep'))
+    return cues
+  }
+  const ceiling = thumps(l => {
+    l.platforms = [{ x: 300, y: 200, w: 600, h: 40 }]
+    l.gravityPlates = [{ id: 'up', x: 300, y: 240, w: 600, h: 680, gravity: -1, power: 'always' }]
+    l.entrance = { x: 600, y: 920 }
+  })
+  assert.equal(ceiling[0]?.kind, 'landing', JSON.stringify(ceiling))
+  const wall = thumps(l => {
+    l.platforms = [{ x: 1000, y: 200, w: 40, h: 720 }]
+    l.gravityPlates = [{ id: 'side', x: 300, y: 200, w: 700, h: 600, gravity: 1, power: 'always', facing: 'left' }]
+    l.entrance = { x: 400, y: 920 }
+  }, { ...NEUTRAL_INPUT, jump: true })
+  assert.equal(wall[0]?.kind, 'landing', JSON.stringify(wall))
+})
+
+test('a shovebot knocked off a ledge lands with one thump', () => {
+  const { run, step } = setup(level => {
+    level.platforms = [{ x: 600, y: 600, w: 300, h: 40 }]
+    level.robots = [{ x: 750, y: 600, left: 620, right: 880 }]
+  })
+  run.started = true
+  const robot = run.robots[0]
+  robot.y = 400; robot.fallVelocity = 0; robot.x = 1100
+  const thumps = []
+  for (let i = 0; i < 240; i++) thumps.push(...step().cues.filter(c => c.kind === 'robot-landing'))
+  assert.equal(robot.fallVelocity, undefined, 'it came to rest')
+  assert.equal(thumps.length, 1)
+  assert.ok(thumps[0].strength > .6, 'a 500-unit fall lands hard')
+})
+
+test('Rbot going into water splashes, as the player does', () => {
+  const { run, step } = setup(level => {
+    level.gravityPlates = [{ id: 'pool', x: 900, y: 720, w: 600, h: 200, gravity: 1, effect: 'water', power: 'always' }]
+    level.robots = [{ kind: 'repulsor', x: 1200, y: 920, left: 26, right: 1774 }]
+  })
+  run.started = true
+  const actor = run.robots[0].actor
+  for (const body of [actor, run.robots[0]]) { body.y = 400 }
+  actor.grounded = false; actor.vy = 0
+  const splashes = []
+  for (let i = 0; i < 240; i++) splashes.push(...step().cues.filter(c => c.kind === 'water-entry'))
+  assert.equal(splashes.length, 1, JSON.stringify(splashes))
+  assert.ok(splashes[0].size > 60, 'Rbot is larger than the player')
+})
+
+test('slipping down a steep face scrapes and gliding on ice hisses; walking does neither', () => {
+  const slides = (change, input = NEUTRAL_INPUT, frames = 240) => {
+    const { step } = setup(change), kinds = new Set()
+    for (let i = 0; i < frames; i++) for (const loop of step(input).loops) if (loop.kind.startsWith('slide')) kinds.add(loop.kind)
+    return [...kinds]
+  }
+  assert.deepEqual(slides(l => {
+    l.platforms = [{ x: 600, y: 420, w: 350, h: 500, polygon: [[0, 0], [350, 500], [0, 500]] }]
+    l.entrance = { x: 620, y: 400 }
+  }), ['slide'])
+  assert.deepEqual(slides(l => { l.platforms = [{ x: 200, y: 880, w: 1200, h: 40, frictionless: true }]; l.entrance = { x: 300, y: 880 } },
+    { ...NEUTRAL_INPUT, move: 1 }), ['slide-ice'])
+  assert.deepEqual(slides(l => { l.entrance = { x: 300, y: 920 } }, { ...NEUTRAL_INPUT, move: 1 }), [])
+})
+
+test('a gate or lift stopping dead at the end of its travel clunks once', () => {
+  for (const mechanism of [{ id: 'gate', kind: 'gate', x: 500, y: 720, w: 20, h: 200, travel: 200 },
+    { id: 'lift', kind: 'lift', x: 900, y: 900, w: 100, h: 20, travel: 100, power: 'always' }]) {
+    const { run, step } = setup(l => {
+      l.mechanisms = [mechanism]
+      // The player starts on a plate that opens the gate.
+      if (mechanism.kind === 'gate') l.triggers = [{ id: 'plate', x: 120, y: 920, w: 80, mode: 'touch', targets: ['gate'] }]
+    })
+    run.started = true
+    const clunks = []
+    for (let i = 0; i < 400; i++) clunks.push(...step().cues.filter(c => c.kind === 'clunk'))
+    assert.ok(Math.abs(run.mechanisms[0].y - (mechanism.y - mechanism.travel)) < 1, `the ${mechanism.kind} reached the end of its travel`)
+    assert.equal(clunks.length, 1, mechanism.kind)
+  }
 })

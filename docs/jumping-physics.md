@@ -2126,6 +2126,23 @@ crate or ball that strikes something takes its character the same way, from the
 solid just past its lowest point (`surfaceUnder`). Every surface stays within
 1.5 dB of stone. Coverage lives in `tests/jumping-audio.test.mjs` and
 `tests/browser/jumpingAudio.dev.spec.mjs`.
+Impacts follow each body's own weight, not the screen's down. A landing's
+strength is its fall speed toward what it lands on: up onto a ceiling, or
+sideways onto a wall in a wall field (`fallSpeed`, `audioState.ts`). A crate or
+ball also knocks on anything else it meets, read from the new contacts the prop
+solver begins in each run step (`propStrikes`, `propPhysics.ts`, the same
+contacts that rebound a weightless prop): a wall it is thrown or pulled into, a
+ceiling, another prop, and anything at all in zero g. It knocks from a closing
+speed of 60 units/second, full at about a long drop, and takes the character of
+what it struck. Two props meeting make one knock, the faster one's, in the
+other's material. Only a prop coming down on its support raises dust. A carried
+tool clatters as light metal rather than knocking as a crate, and is metal
+underfoot. A shovebot knocked off a ledge lands with a thump as hard as its
+fall, Rbot going into water splashes as the player does, and a robot without
+power still lands and splashes with a sound, though it neither steps nor
+drives. A body slipping down a face too steep to stand on scrapes, and one
+gliding on ice hisses faintly. A gate or lift that stops dead, at the end of its
+travel or against something in its way, clunks once.
 Water remains visible and physical regardless of switches or EMP. The studio
 adds a selection outline. Water shares the 16-region field limit,
 existing overlap averaging and field compiler. Regression

@@ -24,7 +24,7 @@ import { gradeFor, gradeTimes } from './grading.ts'
 import type { Grade } from './grading.ts'
 export { gradeFor } from './grading.ts'
 import type { PickupState } from './pickups.ts'
-import { planMechanismMotion, prepareProps, propBlocksMechanism, reactToPushOffs, stepPropPhysics } from './propPhysics.ts'
+import { clearPropStrikes, planMechanismMotion, prepareProps, propBlocksMechanism, reactToPushOffs, stepPropPhysics } from './propPhysics.ts'
 import { ballShape, boxShape, propLoadsPlate } from './propGeometry.ts'
 import { followPropGrip, playerContacts, translatePlayer } from './playerContacts.ts'
 import { advanceFootwork } from './footwork.ts'
@@ -326,6 +326,7 @@ function stepProps(run: Run, contacts: PlayerContacts, dt: number, powered: bool
   const travel = Math.max(175, ...run.props.map(b => Math.hypot(b.vx, b.vy) + Math.abs(b.angularVelocity) * b.size
     + TUNING.gravity * (run.gravityField.maxMultiplier + Math.abs(1 / propWeightScale(b) - 1) * (run.gravityField.maxPropLift ?? 0)) * dt)) * dt
   const steps = Math.max(1, Math.ceil(dt * 240), Math.ceil(travel / (Math.min(...run.props.map(b => b.size)) * .15))), h = dt / steps
+  clearPropStrikes(run)
   for (let step = 0; step < steps; step++) stepPropPhysics(run, contacts, h, powered)
 }
 /** Without weight a floor or ceiling plate is pressed by contact, as a wall plate is: feet, head or hands held against

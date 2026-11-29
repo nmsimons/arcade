@@ -73,14 +73,23 @@ in development builds only. What exists:
   concourse bulkhead, opening once Gravity and Security are complete, but
   nothing waits on it: Assessment and the dispatch door no longer need it, and
   its courses never count toward the evaluation or the release certificate
-  (`"optional": true`, [level files](jumping-levels.md)). How the facility
-  signals that it is optional is still to design. It holds Waterline I,
-  Buoyancy, Waterline II and Locks, each door opening once the one before it is
+  (`"optional": true`, [level files](jumping-levels.md)). For now its
+  entrance label reads NOT ASSESSED; a fuller signal is still to design. It holds Waterline I,
+  Buoyancy, Waterline II, Locks and Loopholes, each door opening once the one before it is
   passed; more puzzles are being designed for it. Four Lamps, One or the Other
   and Handoff left the campaign because they solved by trial and error or by
   their own wall text, and were removed from the collection on November 23, 2026.
-  Most wings are still flat corridors that make the campaign playable end to
-  end, not designed wings.
+  Its area (November 28, 2026) is the pump hall: five terraces climbing 150 at a
+  time across four 520-wide tiled basins, too wide to jump while dry. Passing a
+  course switches on the next basin's Fill pump (`basin-N:fill`), its light and
+  the next door's spotlight, so the robot watches the water rise, then leaps in and
+  springs out onto the next terrace. A depth gauge's lamp lights when its basin is
+  full, and pipes run from the pump room at the top along the ceiling into each
+  basin. A ladder under each lip climbs out of a dry basin, and leaping down
+  catches the lower lip, so the cascade is its own way back: about 17 seconds
+  from the bulkhead to the last door and 15 back with normal controls.
+  Security and Assessment are still flat corridors that make the campaign
+  playable end to end, not designed wings.
 - Direct links ([Routes](#engineering-notes)): `/lab/levels/built-in/<file>` plays a
   course whose door is open, and finishing or leaving it returns the robot to
   that door. A locked course, a facility area or a missing file opens the
@@ -680,6 +689,13 @@ first wing ships.
   the shortcut open, every door within 30 seconds of the concourse. Both are
   measured with automated normal-control routes.
 - **Loops.** Every wing's far end opens a shortcut back to the concourse.
+  Where the way back is already quick, as down the Puzzles cascade, the route
+  itself is the loop.
+- **Progress changes the room.** What a passed course switches is something the
+  robot sees in the wing, in the wing's own machinery: Boot Camp's force fields
+  switch off, Gravity's door spotlights come on, the Puzzles basins fill. A
+  locked door's surroundings stay dark or idle until then, so the next door
+  reads as next before its placard is read.
 - **Machines, not hunters.** Shovebots and other working machines can keep their
   narrow jobs in wings. Hunting Repulsorbots belong in courses, where their
   pressure is the exercise.

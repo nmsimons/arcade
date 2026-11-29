@@ -278,7 +278,8 @@ not establish that an average B requirement is fair after control changes.
 
 The Puzzles wing (November 21, 2026) is the first optional area. It is reached
 from the concourse through an ordinary bulkhead rather than a certification
-door, and how the facility signals that it is optional is still to design.
+door. Its entrance label reads NOT ASSESSED; a fuller signal that it is
+optional is still to design.
 Puzzle courses there are deliberately hard: the solution must be reasoned out,
 not found by stepping on every switch, and no wall text gives it away. They have
 no enemies, and their C and D deadlines are generous, so a player who solves a

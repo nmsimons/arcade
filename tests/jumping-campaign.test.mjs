@@ -203,6 +203,10 @@ test('the built-in Puzzles wing is optional, entered from the concourse, and not
   assert.deepEqual(ways.map(([area]) => area), ['Concourse'])
   // Neither entering nor completing Puzzles switches anything outside it, so Assessment and the dispatch door never wait on it.
   assert.ok(!ways.some(([, bulkhead]) => bulkhead.targets?.length), 'the way into Puzzles switches nothing')
-  const own = new Set([...puzzles.courseDoors, ...puzzles.bulkheads].map(d => d.id))
+  // Its doors may switch its own doors, pumps and lamps (the pump hall fills a basin per passed course).
+  const pools = (puzzles.gravityPlates ?? []).filter(plate => plate.effect === 'water')
+  const own = new Set([...puzzles.courseDoors, ...puzzles.bulkheads, ...puzzles.lighting?.lights ?? []].map(d => d.id)
+    .concat(pools.flatMap(pool => [`${pool.id}:fill`, `${pool.id}:drain`])))
+  assert.ok(pools.length && puzzles.courseDoors.some(door => door.targets?.some(id => id.endsWith(':fill'))), 'passing a course fills a basin')
   assert.deepEqual([...puzzles.courseDoors, ...puzzles.bulkheads].flatMap(d => d.targets ?? []).filter(id => !own.has(id)), [])
 })

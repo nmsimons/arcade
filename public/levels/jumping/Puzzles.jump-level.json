@@ -1,73 +1,207 @@
 {
-  "version": 1,
+  "version": 2,
   "id": "facility-water",
   "name": "Puzzles",
-  "width": 2865,
-  "height": 720,
-  "platforms": [],
+  "width": 4950,
+  "height": 1200,
+  "platforms": [
+    {
+      "x": 0,
+      "y": 900,
+      "w": 820,
+      "h": 300,
+      "material": "stone"
+    },
+    {
+      "x": 820,
+      "y": 900,
+      "w": 60,
+      "h": 40,
+      "material": "stone"
+    },
+    {
+      "x": 1400,
+      "y": 750,
+      "w": 420,
+      "h": 450,
+      "material": "stone"
+    },
+    {
+      "x": 1820,
+      "y": 750,
+      "w": 60,
+      "h": 40,
+      "material": "stone"
+    },
+    {
+      "x": 2400,
+      "y": 600,
+      "w": 420,
+      "h": 600,
+      "material": "stone"
+    },
+    {
+      "x": 2820,
+      "y": 600,
+      "w": 60,
+      "h": 40,
+      "material": "stone"
+    },
+    {
+      "x": 3400,
+      "y": 450,
+      "w": 420,
+      "h": 750,
+      "material": "stone"
+    },
+    {
+      "x": 3820,
+      "y": 450,
+      "w": 60,
+      "h": 40,
+      "material": "stone"
+    },
+    {
+      "x": 4400,
+      "y": 300,
+      "w": 550,
+      "h": 900,
+      "material": "stone"
+    },
+    {
+      "x": 1820,
+      "y": 1050,
+      "w": 580,
+      "h": 150,
+      "material": "stone"
+    },
+    {
+      "x": 2820,
+      "y": 900,
+      "w": 580,
+      "h": 300,
+      "material": "stone"
+    },
+    {
+      "x": 3820,
+      "y": 750,
+      "w": 580,
+      "h": 450,
+      "material": "stone"
+    }
+  ],
   "entrance": {
     "name": "Water entrance",
     "x": 200,
-    "y": 720
+    "y": 900
   },
   "checkpoints": [],
   "climbables": {
-    "ladders": [],
+    "ladders": [
+      {
+        "x": 850,
+        "top": 885,
+        "bottom": 1200,
+        "platform": -1,
+        "side": 1
+      },
+      {
+        "x": 1850,
+        "top": 735,
+        "bottom": 1050,
+        "platform": -1,
+        "side": 1
+      },
+      {
+        "x": 2850,
+        "top": 585,
+        "bottom": 900,
+        "platform": -1,
+        "side": 1
+      },
+      {
+        "x": 3850,
+        "top": 435,
+        "bottom": 750,
+        "platform": -1,
+        "side": 1
+      }
+    ],
     "ropes": []
   },
   "timing": "untimed",
   "wallFinish": "tile",
-  "floor": 720,
+  "stains": "light",
+  "floor": 1200,
   "kind": "hub",
   "optional": true,
-  "props": [],
+  "props": [
+    {
+      "kind": "ball",
+      "x": 3069.5,
+      "y": 875,
+      "size": 49
+    }
+  ],
   "mechanisms": [],
   "triggers": [],
   "robots": [],
   "courseDoors": [
     {
       "id": "door-waterline-i",
-      "x": 870,
-      "y": 720,
+      "x": 520,
+      "y": 900,
       "course": "ecbb07bd-b1dd-476c-b09b-82eb321515e9",
       "targets": [
-        "882e2de3-b389-4a8e-834d-abafcfd56a32"
-      ]
-    },
-    {
-      "id": "door-waterline-ii",
-      "x": 1500,
-      "y": 720,
-      "course": "b2cb32ac-d5fd-4e76-bcc3-d07b2fc6cf6a",
-      "power": "switched",
-      "targets": [
-        "door-locks"
-      ]
-    },
-    {
-      "id": "door-locks",
-      "x": 1795,
-      "y": 720,
-      "course": "5dcc2db5-5496-43dc-8d5a-ef487d4f6475",
-      "power": "switched",
-      "targets": [
-        "86a4e6f8-8529-4e33-b8d2-d1be95992f75"
+        "882e2de3-b389-4a8e-834d-abafcfd56a32",
+        "basin-2:fill",
+        "lamp-basin-2",
+        "lamp-door-2"
       ]
     },
     {
       "id": "882e2de3-b389-4a8e-834d-abafcfd56a32",
-      "x": 1195,
-      "y": 720,
+      "x": 1580,
+      "y": 750,
       "course": "7fdfaebe-18c3-431e-b9f4-3faba6b18cfe",
       "power": "switched",
       "targets": [
-        "door-waterline-ii"
+        "door-waterline-ii",
+        "basin-3:fill",
+        "lamp-basin-3",
+        "lamp-door-3"
+      ]
+    },
+    {
+      "id": "door-waterline-ii",
+      "x": 2580,
+      "y": 600,
+      "course": "b2cb32ac-d5fd-4e76-bcc3-d07b2fc6cf6a",
+      "power": "switched",
+      "targets": [
+        "door-locks",
+        "basin-4:fill",
+        "lamp-basin-4",
+        "lamp-door-4"
+      ]
+    },
+    {
+      "id": "door-locks",
+      "x": 3580,
+      "y": 450,
+      "course": "5dcc2db5-5496-43dc-8d5a-ef487d4f6475",
+      "power": "switched",
+      "targets": [
+        "86a4e6f8-8529-4e33-b8d2-d1be95992f75",
+        "basin-5:fill",
+        "lamp-basin-5",
+        "lamp-door-5"
       ]
     },
     {
       "id": "86a4e6f8-8529-4e33-b8d2-d1be95992f75",
-      "x": 2060,
-      "y": 720,
+      "x": 4580,
+      "y": 300,
       "course": "92ed8a0f-d309-4b8f-b9ea-4174b8599b60",
       "power": "switched"
     }
@@ -76,10 +210,340 @@
     {
       "id": "water-to-concourse",
       "x": 200,
-      "y": 720,
+      "y": 900,
       "to": "facility-concourse"
     }
   ],
   "evaluationBoards": [],
-  "texts": []
+  "texts": [
+    {
+      "x": 500,
+      "y": 720,
+      "w": 40,
+      "h": 105,
+      "text": "1",
+      "fontSize": 54,
+      "align": "center"
+    },
+    {
+      "x": 1560,
+      "y": 570,
+      "w": 40,
+      "h": 105,
+      "text": "2",
+      "fontSize": 54,
+      "align": "center"
+    },
+    {
+      "x": 2560,
+      "y": 420,
+      "w": 40,
+      "h": 105,
+      "text": "3",
+      "fontSize": 54,
+      "align": "center"
+    },
+    {
+      "x": 3560,
+      "y": 270,
+      "w": 40,
+      "h": 105,
+      "text": "4",
+      "fontSize": 54,
+      "align": "center"
+    },
+    {
+      "x": 4560,
+      "y": 120,
+      "w": 40,
+      "h": 105,
+      "text": "5",
+      "fontSize": 54,
+      "align": "center"
+    },
+    {
+      "x": 250,
+      "y": 625,
+      "w": 260,
+      "h": 40,
+      "text": "PUZZLES",
+      "fontSize": 24,
+      "align": "left",
+      "style": "official"
+    },
+    {
+      "x": 250,
+      "y": 663,
+      "w": 360,
+      "h": 24,
+      "text": "PUMP HALL · 5 COURSES · NOT ASSESSED",
+      "fontSize": 12,
+      "align": "left",
+      "style": "official"
+    }
+  ],
+  "wallDoors": [],
+  "pipes": [
+    {
+      "points": [
+        [
+          2320,
+          40
+        ],
+        [
+          2325,
+          1030
+        ]
+      ],
+      "size": "large"
+    },
+    {
+      "points": [
+        [
+          3320,
+          40
+        ],
+        [
+          3320,
+          880
+        ]
+      ],
+      "size": "large"
+    },
+    {
+      "points": [
+        [
+          4320,
+          40
+        ],
+        [
+          4320,
+          730
+        ]
+      ],
+      "size": "large"
+    },
+    {
+      "points": [
+        [
+          4835,
+          305
+        ],
+        [
+          4835,
+          40
+        ],
+        [
+          1320,
+          40
+        ],
+        [
+          1315,
+          1180
+        ]
+      ],
+      "size": "large"
+    },
+    {
+      "points": [
+        [
+          4825,
+          120
+        ],
+        [
+          4775,
+          120
+        ],
+        [
+          4775,
+          300
+        ]
+      ],
+      "size": "medium"
+    }
+  ],
+  "loosePanels": [
+    {
+      "x": 1815,
+      "y": 405,
+      "hang": "left",
+      "leak": true
+    },
+    {
+      "x": 4010,
+      "y": 170,
+      "contents": "pipes",
+      "leak": true
+    },
+    {
+      "x": 180,
+      "y": 180
+    }
+  ],
+  "gravityPlates": [
+    {
+      "id": "basin-2",
+      "x": 820,
+      "y": 910,
+      "w": 580,
+      "h": 290,
+      "gravity": -1,
+      "effect": "water",
+      "waterLevel": 15,
+      "waterMinLevel": 15,
+      "waterRate": 25
+    },
+    {
+      "id": "basin-3",
+      "x": 1820,
+      "y": 760,
+      "w": 580,
+      "h": 290,
+      "gravity": -1,
+      "effect": "water",
+      "waterLevel": 15,
+      "waterMinLevel": 15,
+      "waterRate": 25
+    },
+    {
+      "id": "basin-4",
+      "x": 2820,
+      "y": 610,
+      "w": 580,
+      "h": 290,
+      "gravity": -1,
+      "effect": "water",
+      "waterLevel": 15,
+      "waterMinLevel": 15,
+      "waterRate": 25
+    },
+    {
+      "id": "basin-5",
+      "x": 3820,
+      "y": 460,
+      "w": 580,
+      "h": 290,
+      "gravity": -1,
+      "effect": "water",
+      "waterLevel": 15,
+      "waterRate": 25
+    }
+  ],
+  "levelGauges": [
+    {
+      "name": "Basin 2",
+      "id": "gauge-2",
+      "x": 1365,
+      "y": 910,
+      "targets": []
+    },
+    {
+      "name": "Basin 3",
+      "id": "gauge-3",
+      "x": 2365,
+      "y": 760,
+      "targets": []
+    },
+    {
+      "name": "Basin 4",
+      "id": "gauge-4",
+      "x": 3365,
+      "y": 610,
+      "targets": []
+    },
+    {
+      "name": "Basin 5",
+      "id": "gauge-5",
+      "x": 4365,
+      "y": 460,
+      "targets": []
+    }
+  ],
+  "lighting": {
+    "nightMode": true,
+    "ambient": 0,
+    "lights": [
+      {
+        "id": "lamp-basin-2",
+        "x": 1140,
+        "y": 590,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 100,
+        "power": "switched"
+      },
+      {
+        "id": "lamp-basin-3",
+        "x": 2140,
+        "y": 440,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 100,
+        "power": "switched"
+      },
+      {
+        "id": "lamp-basin-4",
+        "x": 3140,
+        "y": 290,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 100,
+        "power": "switched"
+      },
+      {
+        "id": "lamp-basin-5",
+        "x": 4140,
+        "y": 140,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 100,
+        "power": "switched"
+      },
+      {
+        "id": "lamp-door-1",
+        "x": 520,
+        "y": 695,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 70,
+        "power": "always"
+      },
+      {
+        "id": "lamp-door-2",
+        "x": 1580,
+        "y": 545,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 70,
+        "power": "switched"
+      },
+      {
+        "id": "lamp-door-3",
+        "x": 2580,
+        "y": 395,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 70,
+        "power": "switched"
+      },
+      {
+        "id": "lamp-door-4",
+        "x": 3580,
+        "y": 245,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 70,
+        "power": "switched"
+      },
+      {
+        "id": "lamp-door-5",
+        "x": 4580,
+        "y": 95,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 70,
+        "power": "switched"
+      }
+    ]
+  }
 }

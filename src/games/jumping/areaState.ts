@@ -2,6 +2,7 @@ import type { Prop, Run } from './challenge.ts'
 import { settleRun } from './challenge.ts'
 import { releaseRopeAnchor } from './climbables.ts'
 import type { JumpLevel } from './level.ts'
+import { createWaterSurface } from './waterSurface.ts'
 
 /**
  * The facility resets its timed courses after every run. Every other place is
@@ -94,6 +95,9 @@ export function restoreAreaState(run: Run, state: AreaState): boolean {
   run.water.revision++
   for (const i of state.ropes) if (ropes[i].definition.end) releaseRopeAnchor(ropes[i], run.level.climbables.ropes[i].release!.anchor)
   settleRun(run)
+  // The drawn surface follows the restored waterlines at once. A pool its pump holds full never
+  // changes level again, so without this its surface would stay where the level was authored.
+  if (run.waterEffectsEnabled) run.waterSurface = createWaterSurface(run.water.plates, run.terrain, run.player, run.props, run.gravityField, run.waterSurface)
   return true
 }
 

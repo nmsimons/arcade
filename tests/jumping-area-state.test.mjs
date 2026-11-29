@@ -40,6 +40,17 @@ test('a place’s props, float switch and water come back as they were left', ()
   assert.ok(again.props.every(prop => Number.isFinite(prop.x) && Number.isFinite(prop.y)))
 })
 
+test('a restored pool is drawn at its saved waterline, not rising from the authored one', () => {
+  // The Puzzles pump hall's basins start nearly empty and fill once their courses are passed; a full basin
+  // held there by its pump never changes level again, so nothing else would move its drawn surface.
+  const puzzles = builtIn('Puzzles.jump-level.json'), fingerprint = levelFingerprint(puzzles)
+  const left = { ...captureAreaState(fresh(puzzles), fingerprint), water: puzzles.gravityPlates.filter(p => p.effect === 'water').map(() => 100) }
+  const again = fresh(puzzles)
+  assert.equal(restoreAreaState(again, left), true)
+  const surfaces = again.waterSurface.surfaces.map(surface => surface.y).sort((a, b) => a - b)
+  assert.deepEqual(surfaces, again.water.pools.map(pool => pool.region.y).sort((a, b) => a - b))
+})
+
 test('mechanisms and switches come back, with what they drive derived again', () => {
   const run = fresh(exit), fingerprint = levelFingerprint(exit)
   // A plate held down drives its targets, and its mechanisms move partway.

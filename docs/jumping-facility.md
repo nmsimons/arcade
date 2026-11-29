@@ -56,21 +56,22 @@ in development builds only. What exists:
   Silicon, like the other facility areas.
 - Six required wings: Boot Camp (10 courses), Freight (6), Construction (7),
   Gravity (7), Security (6) and Assessment (4), for 40 required courses.
-  Boot Camp gained Range (November 24, 2026), whose door is always open, and
-  Slow is Smooth (November 25, 2026), a hill run and switchback climb under a
-  repulsorbot. Slow is Smooth's door ends Boot Camp's chain: Nine opens it, and
-  passing it switches the wing's two force fields. It stands alone at the far
+  Boot Camp gained Range (November 24, 2026) and Slow is Smooth (November 25,
+  2026), a hill run and switchback climb under a repulsorbot. Every Boot Camp
+  door opens the next: Nine opens Range, Range opens Slow is Smooth, and passing
+  Slow is Smooth ends the chain and switches the wing's two force fields. It stands alone at the far
   end of the top floor, in a fourth column added for it.
   Gravity's doors are Drain, Ramping Up, Drift, Pinball, EVA and Updraft.
   Assessment's are Spelunk III, World I, Escapade and Full Tilt; Proficiency
   (November 17, 2026) and Round Trip were removed from the collection.
-  The concourse's wiring opens them as wings are completed: Freight and
-  Construction once Boot Camp is complete; Gravity once Freight or Construction
-  is; Security once Freight, Construction and Gravity are; and Assessment once
-  the other five required wings are.
+  The concourse's wiring opens them one after another, in the order its
+  bulkheads are numbered (0 to 6): each completed wing opens the next, from
+  Boot Camp to Freight, Construction, Gravity, Security and Assessment, and
+  Assessment's completion opens the dispatch door. (An earlier wiring opened
+  Freight and Construction together; the concourse was chained since.)
 - One optional wing, Puzzles (November 21, 2026), for hard puzzle courses with
   no enemies and generous C and D deadlines. Its bulkhead is an ordinary
-  concourse bulkhead, opening once Gravity and Security are complete, but
+  concourse bulkhead, opening once Boot Camp is complete, but
   nothing waits on it: Assessment and the dispatch door no longer need it, and
   its courses never count toward the evaluation or the release certificate
   (`"optional": true`, [level files](jumping-levels.md)). For now its

@@ -185,7 +185,13 @@ export function captureDryTurn(p: Player, input: JumpInput, frameDirection = 1):
     const step = p.mantle, source = snapshotDryPlayer(p)
     return { get pose() { return athletePose(source) }, facing: p.facing, grip: false, step }
   }
-  if (grip && !departing) return null
+  if (grip && !departing) {
+    // A grip can also end unasked: stepping off a ladder sideways, finishing a rope climb onto a slope with Up, or
+    // a moving solid knocking the body off a hang. Keep a cheap snapshot, solved only if the grip does end, so the
+    // body blends from the grip it left (advanceDryTurn) rather than leaping to its next pose in one frame.
+    const source = snapshotDryPlayer(p)
+    return { get pose() { return athletePose(source) }, facing: p.facing, grip }
+  }
   // Standing or crouching still on support turns through depth too: without a
   // captured rig the reversal mirrored the whole figure in one frame.
   const reversing = Math.abs(input.move) > .01 && Math.sign(input.move) !== p.facing
@@ -382,6 +388,7 @@ function snapshotDryPlayer(p: Player): Player {
     palms: preparation.hands.palms?.map(palm => ({ ...palm })) as typeof preparation.hands.palms } }
   const mantle = p.mantle && { ...p.mantle, step: p.mantle.step && { ...p.mantle.step, returnPreparation } }
   return { ...p, mantle, anim: { ...p.anim, footwork }, sliding: p.sliding && { ...p.sliding }, freeFall: p.freeFall && { ...p.freeFall },
+    climbing: p.climbing && { ...p.climbing }, hang: p.hang && { ...p.hang },
     wallBrace: p.wallBrace && { ...p.wallBrace, hands: [...p.wallBrace.hands], feet: [...p.wallBrace.feet],
       ...(p.wallBrace.normal ? { normal: [...p.wallBrace.normal] } : {}) } }
 }

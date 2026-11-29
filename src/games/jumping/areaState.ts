@@ -1,7 +1,11 @@
 import type { Prop, Run } from './challenge.ts'
 import { settleRun } from './challenge.ts'
-import { releaseRopeAnchor } from './climbables.ts'
+import type { RopeState } from './climbables.ts'
+import { createRope, releaseRopeAnchor } from './climbables.ts'
 import type { JumpLevel } from './level.ts'
+import { ropeTerrain } from './level.ts'
+import { prepareRope } from './ropeLayout.ts'
+import { initRopeSleep } from './ropeSleep.ts'
 import { createWaterSurface } from './waterSurface.ts'
 
 /**
@@ -93,12 +97,25 @@ export function restoreAreaState(run: Run, state: AreaState): boolean {
     pool.previousY = pool.region.y; pool.pending = 0; pool.rise = 0
   })
   run.water.revision++
-  for (const i of state.ropes) if (ropes[i].definition.end) releaseRopeAnchor(ropes[i], run.level.climbables.ropes[i].release!.anchor)
+  for (const i of state.ropes) if (ropes[i].definition.end) {
+    releaseRopeAnchor(ropes[i], run.level.climbables.ropes[i].release!.anchor)
+    hangAtRest(ropes[i], run.level)
+  }
   settleRun(run)
   // The drawn surface follows the restored waterlines at once. A pool its pump holds full never
   // changes level again, so without this its surface would stay where the level was authored.
   if (run.waterEffectsEnabled) run.waterSurface = createWaterSurface(run.water.plates, run.terrain, run.player, run.props, run.gravityField, run.waterSurface)
   return true
+}
+
+/**
+ * A rope that let go on an earlier visit already hangs from its other anchor. Released here, it would start where
+ * it was tied and fall all over again, so it is laid straight into its hanging rest, as an authored rope starts.
+ */
+function hangAtRest(rope: RopeState, level: JumpLevel) {
+  const rested = createRope(prepareRope(rope.definition, ropeTerrain(level)))
+  rope.definition = rested.definition; rope.nodes = rested.nodes; rope.bends = rested.bends
+  initRopeSleep(rope, true)
 }
 
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)

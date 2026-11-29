@@ -287,7 +287,8 @@ them. Each untimed level saves, by its level ID:
 - mechanism positions, triggers and toggle groups, and so every switch they
   drive;
 - float switches and water levels;
-- tied ropes that have let go of an anchor.
+- tied ropes that have let go of an anchor, which come back already hanging
+  from the other one rather than falling again.
 
 Robots go back to their posts and the player's robot resumes at its door, as
 the place autosave says; neither is saved. The state saves when the robot

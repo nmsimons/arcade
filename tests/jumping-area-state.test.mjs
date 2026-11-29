@@ -105,6 +105,25 @@ test('a tied rope that let go of an anchor stays released, even with its switch 
   assert.deepEqual([again.player.ropes[0].definition.x, again.player.ropes[0].definition.y], [1100, 500], 'hanging from the other anchor')
 })
 
+test('a rope that let go on an earlier visit is hanging when the robot comes back, not falling again', () => {
+  // The Assessment tower's first rope is tied up under floor 3 until the basement and ground-floor courses pass.
+  const tower = builtIn('Assessment.jump-level.json'), fingerprint = levelFingerprint(tower), index = 0
+  const passed = tower.courseDoors.filter(door => door.targets?.includes(tower.climbables.ropes[index].release.id)).map(door => door.course)
+  const visit = () => { const run = fresh(tower); for (const course of passed) run.hub.grades.set(course, 'B'); return run }
+  const first = visit()
+  for (let i = 0; i < 240; i++) stepRun(first, NEUTRAL_INPUT)
+  const left = captureAreaState(first, fingerprint)
+  assert.deepEqual(left.ropes, [index])
+  const again = visit()
+  assert.equal(restoreAreaState(again, left), true)
+  const rope = again.player.ropes[index], anchor = rope.nodes[0], tip = () => rope.nodes.at(-1)
+  assert.equal(rope.definition.end, undefined, 'released')
+  assert.ok(tip().y - anchor.y > rope.definition.length * .95, `hanging its full length from the first frame (tip at ${tip().y.toFixed(0)})`)
+  const before = { ...tip() }
+  for (let i = 0; i < 30; i++) stepRun(again, NEUTRAL_INPUT)
+  assert.ok(Math.hypot(tip().x - before.x, tip().y - before.y) < 1, 'and it stays there')
+})
+
 test('a state that does not fit the level changes nothing', () => {
   const run = fresh(concourse), left = captureAreaState(run, levelFingerprint(concourse))
   const again = fresh(concourse), before = captureAreaState(again, 'x')

@@ -180,7 +180,7 @@ export function levelPlayer(level: JumpLevel, preview = false) {
   return p
 }
 /** Always-on red beams support the initial rope path, just like fixed terrain. */
-function ropeTerrain(level: JumpLevel) {
+export function ropeTerrain(level: JumpLevel) {
   return [...levelTerrain(level), ...(level.forceFields ?? []).filter(f => f.mode === 'objects' && f.power !== 'switched')
     .map(({ x, y, w, h }) => ({ x, y, w, h }))]
 }

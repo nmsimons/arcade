@@ -121,11 +121,10 @@ function drawMessageScreen(ctx: CanvasRenderingContext2D, text: WallText, paint:
   ctx.beginPath(); ctx.rect(0, 0, text.w, text.h); ctx.clip()
   paint(ctx, 0, () => drawDigitalHousing(ctx, text.w, text.h), true, { x: 0, y: 0, w: text.w, h: text.h })
   const content = messageScreenContent(text)
-  paint(ctx, .65, () => {
-    ctx.save(); ctx.shadowColor = MESSAGE_SCREEN_COLOR; ctx.shadowBlur = 2
-    drawPrintedWallTexts(ctx, [content], false, MESSAGE_SCREEN_COLOR, true)
-    ctx.restore()
-  }, true, { x: content.x, y: content.y, w: content.w, h: content.h })
+  // The phosphor glow is painted into the lettering's raster (see drawPrintedWallTexts), never as a shadow on the
+  // copied image: WebGL draws no shadowed images and would hand the whole frame to Canvas.
+  paint(ctx, .65, () => drawPrintedWallTexts(ctx, [content], false, MESSAGE_SCREEN_COLOR, true),
+    true, { x: content.x, y: content.y, w: content.w, h: content.h })
   ctx.restore()
 }
 
@@ -219,8 +218,10 @@ function drawPrintedWallTexts(ctx: CanvasRenderingContext2D, texts: readonly Wal
       drawRastered(ctx, text, `${fill}:${font}:${baseline}`, marks, target => paintGraffiti(target, text, String(fill), marks, letter))
     } else {
       // Signs and screen messages too: drawn straight in, Canvas would put each line's baseline on the pixel grid.
-      drawRastered(ctx, text, `${fill}:${font}:${baseline}:${lines.join('\n')}`, null, target => {
+      drawRastered(ctx, text, `${fill}:${font}:${baseline}:${screen}:${lines.join('\n')}`, null, target => {
         target.beginPath(); target.rect(0, 0, text.w, text.h); target.clip()
+        // A screen's lettering glows. The raster is drawn at device scale, so the blur is in device pixels, as before.
+        if (screen) { target.shadowColor = String(fill); target.shadowBlur = 2 }
         letter(target)
       })
     }

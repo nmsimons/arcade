@@ -65,10 +65,11 @@ test('WebGL layers draw the backdrop and terrain as Canvas does, and report the 
 
 // The whole frame drawn by WebGL on its own canvas, exposure included: daylight levels with coins, ropes,
 // ladders, wall text, displays and water; lamps by day (Tower) and at night, with their beams and glow
-// (escapade); a cave's regions at night (Exit I); and a landscape's sky (Exit II). Edges anti-alias
+// (escapade); a cave's regions at night (Exit I); a landscape's sky (Exit II); and a message screen's glowing
+// lettering beside Orientation's charging pod, which once sent the whole frame to Canvas. Edges anti-alias
 // differently; whole objects may not.
 // The finale levels go by their durable ids (tests/helpers/jumping-builtin-levels.mjs), since their files were renamed.
-const frames = [...['fulltilt', 'Quarantine II', 'scaffold4', 'buoyancy', 'Tower', 'escapade'].map(name => [name, `${name}.jump-level.json`]),
+const frames = [...['fulltilt', 'Quarantine II', 'scaffold4', 'buoyancy', 'Tower', 'escapade', 'Orientation'].map(name => [name, `${name}.jump-level.json`]),
   ['Exit I', builtinLevelFile('13b9b9d7-7937-4989-bc03-21238e7e58f2')], ['Exit II', builtinLevelFile('b42dcd81-427a-4c2b-9c9b-a231874bef5b')]]
 for (const [title, file] of frames) test(`the WebGL frame draws ${title} as Canvas does`, async ({ page }, info) => {
   await page.goto('/lab/lighting-lab')

@@ -65,8 +65,8 @@
     "ladders": [
       {
         "name": "Return to first takeoff",
-        "x": 250,
-        "top": 425,
+        "x": 270,
+        "top": 410,
         "bottom": 650,
         "platform": -1,
         "side": 1
@@ -74,15 +74,15 @@
       {
         "name": "Rejoin the middle",
         "x": 800,
-        "top": 425,
+        "top": 410,
         "bottom": 650,
         "platform": -1,
         "side": 1
       },
       {
         "name": "Exit recovery",
-        "x": 1400,
-        "top": 425,
+        "x": 1340,
+        "top": 410,
         "bottom": 650,
         "platform": -1,
         "side": 1
@@ -90,7 +90,7 @@
       {
         "name": "Left floor return",
         "x": 125,
-        "top": 650,
+        "top": 635,
         "bottom": 900,
         "platform": -1,
         "side": 1
@@ -98,7 +98,7 @@
       {
         "name": "Right floor return",
         "x": 1475,
-        "top": 650,
+        "top": 635,
         "bottom": 900,
         "platform": -1,
         "side": 1
@@ -169,7 +169,7 @@
     },
     {
       "x": 800,
-      "y": 390,
+      "y": 375,
       "kind": "coin"
     },
     {

@@ -84,7 +84,7 @@
       {
         "name": "First takeoff return",
         "x": 350,
-        "top": 425,
+        "top": 410,
         "bottom": 850,
         "platform": -1,
         "side": 1
@@ -92,7 +92,7 @@
       {
         "name": "Middle return",
         "x": 850,
-        "top": 425,
+        "top": 410,
         "bottom": 850,
         "platform": -1,
         "side": 1
@@ -100,15 +100,7 @@
       {
         "name": "Third landing return",
         "x": 1430,
-        "top": 475,
-        "bottom": 850,
-        "platform": -1,
-        "side": 1
-      },
-      {
-        "name": "Ordinary exit access",
-        "x": 1940,
-        "top": 650,
+        "top": 460,
         "bottom": 850,
         "platform": -1,
         "side": 1
@@ -116,7 +108,7 @@
       {
         "name": "Left floor return",
         "x": 125,
-        "top": 850,
+        "top": 835,
         "bottom": 1000,
         "platform": -1,
         "side": 1
@@ -124,7 +116,7 @@
       {
         "name": "Right floor return",
         "x": 2025,
-        "top": 850,
+        "top": 635,
         "bottom": 1000,
         "platform": -1,
         "side": 1

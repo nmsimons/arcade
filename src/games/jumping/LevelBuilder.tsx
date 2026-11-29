@@ -1164,7 +1164,8 @@ export function LevelBuilder({ active, onPlay, onClose, levels, initialFile, onF
         const dx = event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0
         const dy = event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0
         const node = (chosen || editingWall || pipe) && selectedNode !== null ? shapePoints(level, selection)?.[selectedNode] : null
-        const origin = node ? { x: node[0], y: node[1] } : light ?? wallLight ?? logicRelay ?? gradeGate ?? bounds
+        // Snap the item's own anchor, as dragging does, rather than its bounds.
+        const origin = node ? { x: node[0], y: node[1] } : light ?? wallLight ?? floatSwitch ?? gaugeAnchor ?? logicRelay ?? gradeGate ?? bounds
         const shiftX = snap && !event.shiftKey && origin && dx ? quantize(origin.x + dx, grid) - origin.x : dx
         const shiftY = snap && !event.shiftKey && origin && dy ? quantizeY(origin.y + dy, grid) - origin.y : dy
         commit(node ? moveShapeVertex(history.present, selection, selectedNode!, shiftX, shiftY)

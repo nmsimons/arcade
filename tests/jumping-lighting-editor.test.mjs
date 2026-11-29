@@ -9,6 +9,7 @@ import { lightBounds } from '../src/games/jumping/lightingDefinition.ts'
 import { copyForEditing } from '../src/games/jumping/puzzleEditor.ts'
 import { createRun, stepRun } from './helpers/jumping-active-run.mjs'
 import { LightingState } from '../src/games/jumping/lightingModel.ts'
+import { copySelections, pasteSelections } from '../src/games/jumping/editorSelection.ts'
 import { NEUTRAL_INPUT } from '../src/games/jumping/model.ts'
 
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/jumping/lighting-prototype.json', import.meta.url)))
@@ -64,6 +65,9 @@ test('twenty spotlights round-trip and switch independently; authoring rejects a
   assert.deepEqual(sources.map(source => source.fade), [...Array(19).fill(0), 1])
   assert.equal(duplicateItem(level, selection).level.lighting.lights.length, 20)
   assert.equal(duplicateItem(full, selection), null)
+  // The studio's Duplicate and Paste go through the clipboard, and stop at the same twenty.
+  assert.equal(pasteSelections(level, copySelections(level, [selection]), 40, 0).level.lighting.lights.length, 20)
+  assert.throws(() => pasteSelections(full, copySelections(full, [selection]), 40, 0), /no room/)
   assert.throws(() => addItem(full, 'light', { x: 400, y: 200 }, { x: 400, y: 300 }), /already has 20 lights/)
   const tooMany = { ...full, lighting: { ...full.lighting, lights: [...full.lighting.lights, { ...lamp, id: 'lamp21' }] } }
   assert.throws(() => parseLevel(tooMany), /Invalid lighting/)

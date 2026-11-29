@@ -7,6 +7,11 @@ import { MAX_WALL_PIPES } from './wallPipes.ts'
 import { MAX_WALL_STRIPES } from './hazardStripes.ts'
 import { MAX_LOOSE_PANELS } from './wallLoosePanels.ts'
 import { MAX_LEVEL_GAUGES, shiftLevelGauge } from './levelGauge.ts'
+import { MAX_LIGHTS } from './lightingDefinition.ts'
+import { MAX_LOGIC_RELAYS } from './logicRelay.ts'
+import { MAX_FLOAT_SWITCHES } from './floatSwitch.ts'
+import { MAX_GRAVITY_PLATES } from './gravity.ts'
+import { MAX_FORCE_FIELDS } from './forceField.ts'
 import type { JumpLevel } from './level.ts'
 import { asTrial } from './puzzleEditor.ts'
 import { lineBlocked, polygonIntersects, polygonPoints } from './geometry.ts'
@@ -216,7 +221,7 @@ export function copySelections(level: JumpLevel, selections: readonly Selection[
   return { level: copyLevel(level), selections: validSelections(level, selections).filter(copyableSelection) }
 }
 const limits: Partial<Record<Selection['kind'], number>> = { platform: 160, rope: 40, ladder: 40, checkpoint: 30, prop: 80,
-  robot: 30, mechanism: 40, trigger: 40, timer: 40, text: 80, pickup: 80, light: 16, 'back-wall': 40, 'wall-light': 40, 'logic-relay': 40, 'float-switch': 16, 'level-gauge': MAX_LEVEL_GAUGES, 'gravity-plate': 16, 'force-field': 40,
+  robot: 30, mechanism: 40, trigger: 40, timer: 40, text: 80, pickup: 80, light: MAX_LIGHTS, 'back-wall': 40, 'wall-light': 40, 'logic-relay': MAX_LOGIC_RELAYS, 'float-switch': MAX_FLOAT_SWITCHES, 'level-gauge': MAX_LEVEL_GAUGES, 'gravity-plate': MAX_GRAVITY_PLATES, 'force-field': MAX_FORCE_FIELDS,
   'course-door': MAX_COURSE_DOORS, bulkhead: MAX_BULKHEADS, 'evaluation-board': MAX_EVALUATION_BOARDS, 'wall-door': MAX_WALL_DOORS, 'grade-gate': MAX_GRADE_GATES, pipe: MAX_WALL_PIPES, 'wall-stripes': MAX_WALL_STRIPES, 'loose-panel': MAX_LOOSE_PANELS }
 
 export function pasteSelections(level: JumpLevel, clipboard: EditorClipboard, dx = 40, dy = 40): { level: JumpLevel; selections: Selection[] } {

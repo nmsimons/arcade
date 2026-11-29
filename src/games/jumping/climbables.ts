@@ -797,6 +797,7 @@ function solveRope(rope: RopeState, dt: number, platforms: readonly Platform[], 
   const wallSupported = load?.wall && (load.wall.x - load.wall.side * wallGap - nodes[loaded].x) * load.wall.side < 0
   const tensionStrength = load?.body ? 1 - Math.max(rappelWeight(load.body.climb), load.body.climb.surfaceSupport ?? 0) : Number(!wallSupported)
   const passes = Math.max(32, Math.ceil(nodes.length / 8) * 8)
+  let scaledBodyTerrain: Platform[] | undefined, scaledNearby: Platform[] | undefined
   for (let pass = 0; pass < passes; pass++) {
     nodes[0].x = definition.x; nodes[0].y = definition.y
     if (end) { nodes[last].x = nodes[last].oldX = end.x; nodes[last].y = nodes[last].oldY = end.y }
@@ -869,9 +870,10 @@ function solveRope(rope: RopeState, dt: number, platforms: readonly Platform[], 
       const rider = load.body.rider, size = rider ? bodySize(rider) : 1
       if (size === 1 || !rider?.climbing) constrainRopeBody(load.body.climb, load.body.from, load.body.facing, bodyTerrain, nearby)
       else {
-        const frame = enterSizeFrame(rider, size); rider.size = 1
-        try { constrainRopeBody(rider.climbing, [rider.x, rider.y], rider.facing, bodyTerrain.map(b => scaledPlatform(b, size)), nearby.map(b => scaledPlatform(b, size))) }
-        finally { rider.size = size; leaveSizeFrame(rider, frame) }
+        scaledBodyTerrain ??= bodyTerrain.map(b => scaledPlatform(b, size)); scaledNearby ??= nearby.map(b => scaledPlatform(b, size))
+        const frame = enterSizeFrame(rider, size, false, undefined, true); rider.size = 1
+        try { constrainRopeBody(rider.climbing, [rider.x, rider.y], rider.facing, scaledBodyTerrain, scaledNearby) }
+        finally { rider.size = size; leaveSizeFrame(rider, frame, false, undefined, true) }
       }
     }
   }

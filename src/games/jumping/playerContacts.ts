@@ -158,6 +158,11 @@ function propContactNormal(p: Player, collider: PlayerCollider, normal: Vec, poi
  * and bots. The locomotion root lies below the feet during a folded hang. */
 export function playerContactBody(p: Player, swimmingOutline = false): { x: number; y: number; height: number; outline?: Vec[] } {
   const size = bodySize(p)
+  if (size !== 1 && !p.hang && (!p.mantle || p.mantle.step) && !p.wall && !p.inverted && !(swimmingOutline && p.waterMotion && p.waterMotion.amount > 0 && !p.jumpLift && !p.waterJump && !p.grounded && !p.climbing && !p.releaseTurn && !p.waterMotion.landing)) {
+    // The plain standing hull needs nothing else of the body's state: the same arithmetic as its frame, without the walk.
+    const height = p.crouching ? TUNING.crouchHeight : TUNING.height, outline = bodyPolygon(0, 0, height, 1, playerTurnAngle(p))
+    return { x: p.x / size * size, y: p.y / size * size, height: height * size, outline: outline.map(([x, y]) => [x * size, y * size] as Vec) }
+  }
   if (size !== 1) {
     // A larger body's envelope is the player's, solved in its frame and scaled back into the world. Its outline is
     // always explicit: the default hull's width is the player's, and would not grow with the body.
@@ -334,6 +339,9 @@ export function playerContacts(p: Player, input: JumpInput, world: ContactWorld,
       const passive = b.kind === 'ball' && b.vx * direction > Math.abs(input.move) * 90 + .1
       candidates.push({ collider: c, direction, effort: passive ? 0 : drive, wallX, hands, ...(passive ? { passive: true } : {}) })
     } else {
+      // A face is taken only 11.9 to 38 ahead, and lies within its solid's box: skip solids wholly outside that reach.
+      const near = direction > 0 ? p.x + 10.9 : p.x - 39, far = direction > 0 ? p.x + 39 : p.x - 10.9
+      if (c.platform.x > far || c.platform.x + c.platform.w < near) continue
       for (const wallX of exposedWallFaces(world.platforms, c.platform, direction, p.y - 44.1, p.y - 43.9)) {
         const gap = (wallX - p.x) * direction
         if (gap < 11.9 || gap > 38) continue

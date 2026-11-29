@@ -204,7 +204,7 @@ function syncPlatforms(run: Run): ContactWorld {
   run.platforms = colliders.map(c => c.platform)
   const objectFields = forceFieldPlatforms(run.forceFields, 'objects')
   const supports = objectFields.length ? [...run.platforms, ...objectFields] : run.platforms
-  for (const collider of colliders) if (collider.prop && !canHangFromBox(collider.prop, supports.filter(b => b !== collider.platform))) disablePlatformLedges(collider.platform)
+  for (const collider of colliders) if (collider.prop && !canHangFromBox(collider.prop, supports, collider.platform)) disablePlatformLedges(collider.platform)
   // Keep the bots out of their own navigation geometry and prop solver. The
   // player receives their full hulls with stable identities and drive velocity.
   for (const [i, robot] of run.robots.entries()) for (const [piece, platform] of robotPlatforms(robot).entries()) {
@@ -246,11 +246,12 @@ function stepMechanisms(run: Run, dt: number, contacts: PlayerContacts) {
     const rider = onProp || support?.id === `mechanism:${index}` || gripping
     // Mechanisms stepped earlier in this loop have already moved. Meet them where they are
     // now: a stale shape let one leaf carry its rider into another that had just arrived.
-    const obstacles = [...run.platforms.flatMap((b, i) => i === platformIndex || b === support?.platform ? []
+    let obstacleList: Platform[] | undefined, solidList: Platform[] | undefined
+    const obstacles = () => obstacleList ??= [...run.platforms.flatMap((b, i) => i === platformIndex || b === support?.platform ? []
       : [i >= run.terrain.length && i < run.terrain.length + run.mechanisms.length ? mechanismShape(run.mechanisms[i - run.terrain.length]) : b]),
       ...forceFieldPlatforms(run.forceFields)]
-    const solids = [...run.terrain, ...run.mechanisms.filter(other => other !== m).map(mechanismShape), ...objectFields]
-    const passengerBlocked = (dx: number, dy: number) => passengers.some(b => solids.some(s => propBlocksMechanism(b, s, { ...s, x: s.x - dx, y: s.y - dy })))
+    const solids = () => solidList ??= [...run.terrain, ...run.mechanisms.filter(other => other !== m).map(mechanismShape), ...objectFields]
+    const passengerBlocked = (dx: number, dy: number) => passengers.some(b => solids().some(s => propBlocksMechanism(b, s, { ...s, x: s.x - dx, y: s.y - dy })))
     if (m.safetyHold != null && m.x === open.x && m.y === open.y) {
       // After reversing, wait for the whole closing path to clear. A small pause
       // gives the player time to step out instead of trapping them on each retry.
@@ -271,13 +272,13 @@ function stepMechanisms(run: Run, dt: number, contacts: PlayerContacts) {
     let dx = x - m.x, dy = y - m.y
     const nextShape = { ...def, x, y }
     const liftHull = def.kind === 'lift' ? polygonPoints(nextShape) : null
-    const terrainBlocked = liftHull && solids.some(s => x < s.x + s.w && x + def.w > s.x && y < s.y + s.h && y + def.h > s.y
+    const terrainBlocked = liftHull && solids().some(s => x < s.x + s.w && x + def.w > s.x && y < s.y + s.h && y + def.h > s.y
       && polygonIntersects(liftHull, s, .01)) || objectFields.some(s => polygonIntersects(polygonPoints(nextShape), s, .01))
     // A rising top can meet airborne feet between player steps. Board it just
     // like a landing; side/underside contact can still obstruct the mechanism.
     const boarding = def.kind === 'lift' && !p.inverted && !p.wall && !rider && dy < 0 && p.y <= m.y + .01 && bodyOverlap(p, nextShape)
     const cargoBlocked = passengerBlocked(dx, dy)
-    const carryBlocked = (rider || boarding) && obstacles.some(b => bodyOverlap({ ...p, x: p.x + dx }, b, boarding ? y - p.y : dy)) || cargoBlocked
+    const carryBlocked = (rider || boarding) && obstacles().some(b => bodyOverlap({ ...p, x: p.x + dx }, b, boarding ? y - p.y : dy)) || cargoBlocked
     const playerBlocked = !rider && !boarding && bodyOverlap(p, nextShape)
     const propsBlocked = run.props.some(b => !passengers.includes(b) && propBlocksMechanism(b, before, nextShape))
     const needsMotion = !terrainBlocked && !playerBlocked && (carryBlocked || propsBlocked) && (def.kind === 'lift' || !propsBlocked)

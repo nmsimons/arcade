@@ -116,7 +116,7 @@ type Visit = {
   /** A rope's particles: their x, y, oldX and oldY are lengths, handled together (see NodeRecord). */
   nodes: (nodes: RopeState['nodes']) => void
 }
-function walk(p: Player, visit: Visit, allRopes: boolean, mapContacts: boolean, maps: { platform: (b: Platform) => Platform; ladder: (l: Ladder) => Ladder; rope: (r: Rope) => Rope; collider?: (c: PlayerCollider) => PlayerCollider }) {
+function walk(p: Player, visit: Visit, allRopes: boolean, mapContacts: boolean, maps: { platform: (b: Platform) => Platform; ladder: (l: Ladder) => Ladder; rope: (r: Rope) => Rope; collider?: (c: PlayerCollider) => PlayerCollider }, gripOnly = false) {
   const seen = new Set<object>(), measured = new Map<object, Set<string>>()
   const once = (value: object | null | undefined) => !!value && !seen.has(value) && !!seen.add(value)
   // One object can hang from two places (a rope grip's wall is also its wall pose): each value scales once.
@@ -199,6 +199,7 @@ function walk(p: Player, visit: Visit, allRopes: boolean, mapContacts: boolean, 
     lengths(value.motion, 'x', 'y', 'speed')
   }
 
+  if (gripOnly) { lengths(p, 'x', 'y'); if (p.climbing) climb(p.climbing); return }
   lengths(p, 'x', 'y', 'vx', 'vy', 'spawnX', 'spawnY', 'jumpStart', 'jumpHeight', 'bestHeight')
   for (const palm of p.shove?.contact ?? []) if (once(palm)) lengths(palm, 'x', 'y')
   lengths(p.sliding, 'x', 'y', 'balanceSpeed')
@@ -243,7 +244,7 @@ const NODE_KEYS = ['x', 'y', 'oldX', 'oldY'] as const
 export interface SizeFrame { size: number; entered: Map<object, Map<string, { original: unknown; entered: unknown }>>; nodes: Map<RopeState['nodes'], NodeRecord> }
 
 /** Scale a body's state into its frame: divided by its size, its references swapped for the frame's copies. */
-export function enterSizeFrame(p: Player, size: number, allRopes = false, world?: ContactWorld): SizeFrame {
+export function enterSizeFrame(p: Player, size: number, allRopes = false, world?: ContactWorld, gripOnly = false): SizeFrame {
   const frame: SizeFrame = { size, entered: new Map(), nodes: new Map() }
   const record = (target: object, key: string, value: unknown) => {
     const values = frame.entered.get(target) ?? new Map()
@@ -264,7 +265,7 @@ export function enterSizeFrame(p: Player, size: number, allRopes = false, world?
       frame.nodes.set(list, { nodes: list.slice(), original, entered })
     },
   }, allRopes, !!world, { platform: b => scaledPlatform(b, size), ladder: l => scaledLadder(l, size), rope: r => scaledRope(r, size),
-    collider: c => byId?.get(c.id) ?? c })
+    collider: c => byId?.get(c.id) ?? c }, gripOnly)
   if (p.anim.pending) throw new Error('A sized body animates every step; its deferred animation would hold world references.')
   return frame
 }
@@ -282,7 +283,7 @@ export function restoreSizeFrame(frame: SizeFrame) {
  * Leave the frame after a step: what the step left alone returns exactly; what it changed or made is
  * multiplied back into the world, and its references return to the world's own objects.
  */
-export function leaveSizeFrame(p: Player, frame: SizeFrame, allRopes = false, world?: ContactWorld) {
+export function leaveSizeFrame(p: Player, frame: SizeFrame, allRopes = false, world?: ContactWorld, gripOnly = false) {
   const { size } = frame
   const byId = world && new Map(world.colliders.map(c => [c.id, c]))
   const restore = (target: object, key: string, convert: (value: unknown) => unknown) => {
@@ -307,7 +308,7 @@ export function leaveSizeFrame(p: Player, frame: SizeFrame, allRopes = false, wo
         }
       }
     },
-  }, allRopes, !!world, { platform: worldPlatform, ladder: worldLadder, rope: worldRope, collider: c => byId?.get(c.id) ?? c })
+  }, allRopes, !!world, { platform: worldPlatform, ladder: worldLadder, rope: worldRope, collider: c => byId?.get(c.id) ?? c }, gripOnly)
 }
 
 /** Run a read-only query on a sized body in its frame; its state is untouched afterward. */

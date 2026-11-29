@@ -19,9 +19,9 @@ export function flatBoxSupport(b: Prop, solids: readonly Platform[], allowRestin
   return flat(left) && flat(right) && Math.abs(left.y - right.y) < heightTolerance ? left.y : null
 }
 
-export function canHangFromBox(b: Prop, solids: readonly Platform[]) {
+export function canHangFromBox(b: Prop, solids: readonly Platform[], own?: Platform) {
   const flatAngle = Math.round(b.angle / (Math.PI / 2)) * (Math.PI / 2)
   return b.kind === 'box' && !b.gadget && b.size >= TUNING.hangReach + 4 && b.grounded
     && Math.abs(b.angle - flatAngle) <= BOX_RESTING_ANGLE_TOLERANCE && Math.abs(b.angularVelocity) < .01
-    && Math.abs(b.vy) < 2 && flatBoxSupport(b, solids, true) !== null
+    && Math.abs(b.vy) < 2 && flatBoxSupport(b, own ? solids.filter(s => s !== own) : solids, true) !== null
 }

@@ -1320,7 +1320,8 @@ function stepMotion(p: Player, input: JumpInput, dt: number, platforms: readonly
   if (climbables.ropes.length) {
     p.ropes ??= climbables.ropes.map(createRope)
     // A rider's body is held off terrain, not off other moving bodies, which only stop its climbing.
-    const ropeRiderTerrain = ropeBodyTerrain(platforms, world)
+    let riderTerrain: readonly Platform[] | undefined
+    const ropeRiderTerrain = () => riderTerrain ??= ropeBodyTerrain(platforms, world)
     if (options.advanceRopes !== false) for (const [i, rope] of p.ropes.entries()) {
       const rider = p.climbing?.kind === 'rope' && p.climbing.index === i ? p
         : options.ropeRiders?.find(r => r.climbing?.kind === 'rope' && r.climbing.index === i && !!r.inverted === !!p.inverted)
@@ -1329,7 +1330,7 @@ function stepMotion(p: Player, input: JumpInput, dt: number, platforms: readonly
       const scale = grip && rider ? bodySize(rider) : 1
       stepRope(rope, dt, world.ropePlatforms ?? platforms, grip && rider ? { distance: grip.distance, move: grip.wall ? 0 : grip.swing,
         wall: grip.wall, bracing: ease(grip.time / .25),
-        body: { climb: grip, from: [rider.x, rider.y], facing: rider.facing, rider, ...(world.ropePlatforms ? { platforms: rider === p ? ropeRiderTerrain : rider.terrain?.filter(b => !terrainBodies.get(rider)?.has(b)) ?? ropeRiderTerrain } : {}) },
+        body: { climb: grip, from: [rider.x, rider.y], facing: rider.facing, rider, ...(world.ropePlatforms ? { platforms: rider === p ? ropeRiderTerrain() : rider.terrain?.filter(b => !terrainBodies.get(rider)?.has(b)) ?? ropeRiderTerrain() } : {}) },
         gravity: (rider.gravity ?? gravity) * 1400 / TUNING.gravity * scale } : null, gravityField, frameDirection, scale)
     }
   }
@@ -2072,9 +2073,11 @@ function stepMotion(p: Player, input: JumpInput, dt: number, platforms: readonly
     ledges: for (let index = 0; index < platforms.length; index++) for (const ledge of platformLedges(platforms[index])) {
       // Sideways swimming pushes loose objects; Up deliberately reaches for
       // their ledge. Automatic pool-bank catches remain terrain contacts.
-      if (p.waterMotion && !input.climb && world.colliders.some(c => c.platform === platforms[index] && c.prop)) continue
       const side = p.facing
-      if (ledge.side !== side || !ledgeExposed(platforms, ledge)) continue
+      // Both a reach and a catch need the ledge ahead, 10 to 55 units out: test cheaply before scanning every solid.
+      if (ledge.side !== side || !(side === 1 ? p.x <= ledge.edgeX - 10 : p.x >= ledge.edgeX + 10) || (ledge.edgeX - p.x) * side >= 55) continue
+      if (p.waterMotion && !input.climb && world.colliders.some(c => c.platform === platforms[index] && c.prop)) continue
+      if (!ledgeExposed(platforms, ledge)) continue
       const edge = ledge.edgeX, edgeY = ledge.edgeY
       const handY = p.y - TUNING.hangReach
       // A swimmer can reach forward from neck depth as well as overhead.

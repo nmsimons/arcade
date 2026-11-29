@@ -110,8 +110,8 @@
       "material": "earth"
     },
     {
-      "x": 125,
-      "y": 540,
+      "x": 1740,
+      "y": 889,
       "w": 130,
       "h": 180,
       "zIndex": 13,
@@ -152,8 +152,8 @@
       ]
     },
     {
-      "x": 125,
-      "y": 530,
+      "x": 1740,
+      "y": 879,
       "w": 130,
       "h": 10,
       "zIndex": 14,
@@ -866,7 +866,7 @@
           "y": 0
         },
         "rest": {
-          "key": "7:077cb3aea328f338",
+          "key": "7:bc7c302849581c90",
           "points": [
             [
               1760,
@@ -1055,14 +1055,15 @@
   "mechanisms": [],
   "triggers": [
     {
-      "x": 140,
-      "y": 530,
-      "w": 100,
+      "x": 1740,
+      "y": 995,
+      "w": 65,
       "targets": [
         "78a04f3b-b631-4064-8bfd-4240e349c2ea:fill",
         "78a04f3b-b631-4064-8bfd-4240e349c2ea:drain"
       ],
-      "mode": "touch"
+      "mode": "touch",
+      "facing": "left"
     }
   ],
   "robots": [],
@@ -1118,8 +1119,8 @@
     },
     {
       "id": "concourse-to-water",
-      "x": 345,
-      "y": 760,
+      "x": 1665,
+      "y": 1080,
       "to": "facility-water",
       "power": "switched",
       "switchLogic": "and"
@@ -1137,8 +1138,8 @@
     },
     {
       "id": "concourse-to-assessment",
-      "x": 1665,
-      "y": 1080,
+      "x": 1000,
+      "y": 760,
       "to": "facility-assessment",
       "power": "switched",
       "switchLogic": "and"
@@ -1194,13 +1195,15 @@
       "align": "center"
     },
     {
-      "x": 1450,
-      "y": 815,
-      "w": 425,
-      "h": 105,
-      "text": "6",
-      "fontSize": 96,
-      "align": "center"
+      "x": 1325,
+      "y": 905,
+      "w": 265,
+      "h": 70,
+      "text": "OPTIONAL",
+      "fontSize": 40,
+      "align": "center",
+      "style": "graffiti",
+      "rotation": -90
     },
     {
       "x": 130,
@@ -1228,33 +1231,28 @@
       "text": "1",
       "fontSize": 96,
       "align": "center"
-    }
-  ],
-  "wallDoors": [
-    {
-      "name": "Playground",
-      "x": 1665,
-      "y": 760,
-      "condition": "boarded",
-      "frame": "bulkhead"
     },
     {
-      "x": 1000,
-      "y": 760,
-      "condition": "sealed",
-      "frame": "bulkhead"
+      "x": 1450,
+      "y": 815,
+      "w": 425,
+      "h": 105,
+      "text": "6",
+      "fontSize": 96,
+      "align": "center"
     }
   ],
+  "wallDoors": [],
   "pipes": [
     {
       "points": [
         [
-          0,
-          690
+          1870,
+          1025
         ],
         [
-          130,
-          690
+          2000,
+          1025
         ]
       ],
       "size": "large"
@@ -1262,22 +1260,35 @@
     {
       "points": [
         [
-          40,
-          700
+          2000,
+          860
         ],
         [
-          40,
-          850
+          1960,
+          860
         ],
         [
-          0,
-          850
+          1960,
+          1015
         ]
       ],
       "size": "large"
+    },
+    {
+      "points": [
+        [
+          1870,
+          915
+        ],
+        [
+          1950,
+          915
+        ]
+      ]
     }
   ],
   "loosePanels": [],
+  "stripes": [],
   "gravityPlates": [
     {
       "id": "3fbedf4b-3491-4110-a52b-f29de3be3126",
@@ -1299,8 +1310,8 @@
     },
     {
       "id": "78a04f3b-b631-4064-8bfd-4240e349c2ea",
-      "x": 135,
-      "y": 565,
+      "x": 1750,
+      "y": 914,
       "w": 110,
       "h": 145,
       "gravity": -1,
@@ -1340,8 +1351,8 @@
   "floatSwitches": [
     {
       "id": "efd50260-6c3d-497e-bfb4-5b54c2897dfe",
-      "x": 155,
-      "y": 625,
+      "x": 1770,
+      "y": 974,
       "armLength": 65,
       "size": 40,
       "targets": [],

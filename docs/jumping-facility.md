@@ -122,7 +122,7 @@ in development builds only. What exists:
   course whose door is open, and finishing or leaving it returns the robot to
   that door. A locked course, a facility area or a missing file opens the
   facility instead, paused with the reason.
-- The concourse, with a bulkhead to every wing and the evaluation board (the total, then each wing's passes or SEALED). Its balcony keeps a sealed door where the dispatch door stood until November 29, 2026.
+- The concourse, with a bulkhead to every wing and the evaluation board (the total, then each wing's passes or SEALED). The Assessment bulkhead stands on its balcony, where the dispatch door stood until November 29, 2026, so the way to the last wing, and the Exit at the top of its tower, is the hall's centrepiece. The Water (Puzzles) bulkhead took Assessment's old place, marked OPTIONAL in graffiti.
 - Cloud saves carry the autosaved place to other devices. The facility waits
   briefly for an account's first cloud check before placing the robot, and a
   device whose only unsynced change is the place takes newer cloud saves without
@@ -211,8 +211,8 @@ work on next. Progress opens access; it never changes what the robot can do.
 The central hall. It holds the evaluation board and wall maps. Until November
 29, 2026 it also held the sealed exterior dispatch door, the Exit, visible from
 the first visit so the goal was always in view; the Exit now stands at the top of
-the Assessment tower, where the evaluation ends, and the concourse balcony keeps
-a sealed door in its place. Whether the concourse should still show the way out
+the Assessment tower, where the evaluation ends, and the Assessment bulkhead
+took its place on the concourse balcony. Whether the concourse should still show the way out
 from the first visit is an open decision. The Exit is the facility's one way out, so it is drawn as a
 bulkhead built bigger and heavier rather than a level door (`exitGate.ts`): a
 112-by-136 opening, a frame twice as thick and a deeper striped lintel, with

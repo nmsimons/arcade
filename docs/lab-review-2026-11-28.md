@@ -165,7 +165,7 @@ no hint near it. Worth watching a new player there.
 Doc and data disagree in a few more places: Gravity's door list omits Which Way Is
 Down; the wall finish table is stale; Wake, the
 tutorials and Company are said to stay in the collection but are gone; and the
-concourse's Playground door and the 0 to 6 wing numbers are undocumented.
+concourse's 0 to 6 wing numbers are undocumented (the boarded Playground door was removed November 29).
 
 ## Escape route (November 29)
 
@@ -176,7 +176,7 @@ the clock. Details are in the facility doc's release section.
 - **Dispatch door at the top of the Assessment tower.** It moved off the
   concourse onto the tower's top slab, reached by a new ladder from floor 3
   (about 4 seconds). It opens once all four Assessment courses are passed, with
-  a spotlight. The concourse balcony keeps a sealed door. `areaComplete` now
+  a spotlight. Nick put the Assessment bulkhead on the concourse balcony in its place. `areaComplete` now
   skips the dispatch door, so a wing that holds it is complete without it.
 - **Ascent II.** Untimed. The flood is the deadline: a float at the exit sill
   seals the exit at about 50 seconds (the old D). The same float opens a hatch
@@ -223,7 +223,9 @@ Found while recording, not changed:
 5. **The Drain plate is pressed from the alcove floor**, not while swimming;
    whether that, the opened hatch and the wait at T11 read in play is unverified.
 6. **The concourse no longer shows the way out** from the first visit, which the
-   facility canon wanted. Its balcony keeps a sealed door.
+   facility canon wanted. Its balcony now holds the Assessment bulkhead, the
+   way to the last wing and the Exit above it. The painted 6 still hangs over
+   the old Assessment spot, which now leads to Water (Puzzles, optional).
 7. **Golden traces** for the four changed levels will move with them; they were
    already stale on main.
 

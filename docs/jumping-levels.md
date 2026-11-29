@@ -947,8 +947,8 @@ it.
 
 `wallDoors: [{ name?, x, y, condition, frame?, flipX? }]` paints doors that
 never open into the back wall, in any level: a passage the robot can see but
-not use, such as Orientation's jammed exits. `condition` is `"sealed"` (shut,
-with a dead lamp), `"jammed"` (the panel stuck partway down over a dark gap),
+not use, such as Orientation's jammed exits. `condition` is `"sealed"` (shut),
+`"jammed"` (the panel stuck partway down over a dark gap),
 `"boarded"` (planks nailed across) or `"caved-in"` (rubble piled into the
 doorway and spilling past the frame). `"frame": "bulkhead"` gives the heavy
 striped frame of a bulkhead; `flipX` mirrors the artwork. Like a real door, `x`

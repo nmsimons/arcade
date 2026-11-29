@@ -51,8 +51,6 @@ export function drawWallDoor(ctx: CanvasRenderingContext2D, door: WallDoor) {
   if (door.condition === 'sealed') {
     ctx.fillStyle = panel; ctx.fillRect(b.x, b.y, b.w, b.h)
     ctx.fillStyle = '#00000030'; ctx.fillRect(b.x + b.w / 2 - .5, b.y, 1, b.h)
-    // A dead indicator above the frame.
-    ctx.beginPath(); ctx.arc(door.x, b.y - f - 6, 3, 0, Math.PI * 2); ctx.fillStyle = '#5a2b27'; ctx.fill()
   } else if (door.condition === 'jammed') {
     // The panel stuck partway down at an angle, over a dark gap.
     drawDoorway(ctx, b, 1)

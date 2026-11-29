@@ -389,23 +389,23 @@ and ignore Up. Keep ladders and ropes clear of door fronts so Up is never
 ambiguous.
 
 **Placard states.** The placard is a dynamic phosphor display, the same
-hardware as the evaluation board in miniature (`facilityScreens.ts`): a small
-steel cabinet with corner bolts, a recessed screen with an older ruled box burnt
-in, and one lamp in its top rail. It ages with the room as the board does. Its
-screen and lit lamp are emissive; the cabinet takes the room's light. It is
-reserved for the course's data; the name is lettered above the door and stays
-while the door is shut:
+hardware as the evaluation board in miniature (`facilityScreens.ts`): a plain
+steel frame around dark glass, with one lamp in its top rail. Its screen and
+lit lamp are emissive; the cabinet takes the room's light. It is reserved for
+the course's data; the name is lettered above the door and stays while the door
+is shut. It shows **at most two lines**, so its lettering stays at full size
+rather than shrinking to fit; a third line is never drawn:
 
 | State | Placard |
 | --- | --- |
 | Locked | Dark. No grade or time. Lamp unlit. |
 | Unlocked, not run | NO RECORD and its D deadline. Lamp amber. |
 | Unlocked, run but not passed | BEST with the run's time and F, and its D deadline. Lamp amber. |
-| Passed | BEST with the best time, and GRADE with the best grade. Lamp green. |
+| Passed | BEST with the best time and its grade, e.g. "BEST 0:35.00 B". Lamp green. |
 | Untimed | UNTIMED (lamp amber), or COMPLETE once finished (lamp green). |
 | Improved just now | The new time and grade roll in; "PERSONAL BEST" on a new best. |
 | Certification door | Source group, completion count and points, e.g. "CERTIFICATION 5 / 6", with the source courses' best grades. |
-| Tried | Below any of the above, TRIALS with the number of tries logged there (see [Trials](#trials)). |
+| Tried | Once passed, or on an untimed course, TRIALS with the number of tries logged there as the second line (see [Trials](#trials)). Until a timed course is passed, the D deadline takes that line. |
 
 Standing at a placard with the camera settled may show the A/B/C/D targets that
 the result dialog shows today. Placards are drawn behind terrain and actors,

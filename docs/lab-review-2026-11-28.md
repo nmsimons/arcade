@@ -208,9 +208,8 @@ Found while recording, not changed:
    can light while the player is elsewhere. A low roof that only the robot fits
    under (75 against the Rbot's 84) worked against the Rbot but wedged the
    robot in the 20-unit slot beside T16, and every other roof sealed the area
-   off, so it was taken out. Options: accept it as the hunter's doing, move the
-   switch out of its range (x 1867 to 3264 in the bottom right), or rework the
-   floor there.
+   off, so it was taken out. *Decided November 29: leave it as is, the
+   hunter's doing.*
 2. **Exit I may now be simple** once the trick of bracing on the ball is found:
    the plate's drag always centres the ball. What carries it is the button
    logic, the double wall jump to the pocket and getting back west past the

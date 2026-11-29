@@ -186,7 +186,7 @@ test('doors are lettered with where they lead; a level door’s placard shows it
   assert.equal(opening.signs.get('wake-to-hall'), 'CONCOURSE')
   const wing = hubPresentation(campaign, progress(['m1']), levels.get('m-hub'), levels, best)
   assert.deepEqual([wing.signs.get('door-m1'), wing.signs.get('door-m2')], ['HOP SKIP JUMP I', 'A BIGGER SWING'])
-  assert.deepEqual(wing.placards.get('door-m1'), ['BEST 0:12.50', 'GRADE B'])
+  assert.deepEqual(wing.placards.get('door-m1'), ['BEST 0:12.50 B'])
   assert.deepEqual(wing.placards.get('door-m2'), ['BEST 1:39.00 F', 'D 1:15'], 'a run past the deadline is not a pass')
   assert.deepEqual(hubPresentation(campaign, progress([]), levels.get('m-hub'), levels, () => null).placards.get('door-m1'), ['NO RECORD', 'D 1:15'])
   // A switched door is left to the area's wiring: the run opens it while its switches are on, and its placard is dark while shut.

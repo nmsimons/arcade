@@ -1,14 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { BOARD_FRAME, PLACARD_FRAME, boardLayout, boardRows, drawEvaluationBoard, drawPlacard, placardLamp, screenOf } from '../src/games/jumping/facilityScreens.ts'
+import { BOARD_FRAME, PLACARD_FRAME, PLACARD_LINES, boardLayout, boardRows, drawEvaluationBoard, drawPlacard, placardLamp, screenOf } from '../src/games/jumping/facilityScreens.ts'
 import { DIGITAL_GREEN } from '../src/games/jumping/digitalDisplay.ts'
-import { wallWear } from '../src/games/jumping/wallWear.ts'
 
 // The facility's screens (facilityScreens.ts): the evaluation board, a cabinet with a screen of rows and a lamp per
-// wing, and level doors' placards, small cabinets with one lamp. Both age with their room.
+// wing, and level doors' placards, small cabinets with one lamp and two lines of data. Both are plain steel.
 const LINES = ['EVALUATION 14 / 33', 'BOOT CAMP 8/8', 'FREIGHT 5/6', 'CONSTRUCTION 1/4', 'GRAVITY SEALED', 'SECURITY SEALED', 'PUZZLES SEALED', 'ASSESSMENT SEALED']
 const BOARD = { id: 'evaluation', x: 770, y: 950, w: 460, h: 250 }
-const RUST = ['rgba(104,66,36,.3)', '#6d5039', '#6c6150']
 
 function recorder() {
   const calls = []
@@ -24,10 +22,9 @@ function recorder() {
   const paint = (_ctx, level, draw) => { const before = exposure; exposure = level; draw(); exposure = before }
   return { ctx, calls, paint }
 }
-const draw = (lines = LINES, level = { id: 'Concourse' }, board = BOARD) => {
-  const r = recorder(); drawEvaluationBoard(r.ctx, board, lines, wallWear(level), r.paint); return r.calls
+const draw = (lines = LINES, board = BOARD) => {
+  const r = recorder(); drawEvaluationBoard(r.ctx, board, lines, r.paint); return r.calls
 }
-const colours = calls => new Set(calls.filter(c => c[0] === 'fillRect' || c[0] === 'fill').map(c => c[2]))
 
 test('the board reads the facility\'s lines as a heading, a row per wing with its lamp, and notes', () => {
   assert.deepEqual(boardRows(LINES).slice(0, 5), [
@@ -68,27 +65,24 @@ test('the screen and lit lamps are emissive; the cabinet and the wall under it t
   assert.equal(draw([]).filter(c => c[1] === .65).length, 0)
 })
 
-test('a board ages the same on every visit, differently in each room, and as much as its room is stained', () => {
-  assert.deepEqual(draw(), draw())
-  assert.notDeepEqual(draw(LINES, { id: 'Concourse' }), draw(LINES, { id: 'Boot Camp wing' }))
-  const clean = colours(draw(LINES, { id: 'Concourse', stains: 'none' })), heavy = colours(draw(LINES, { id: 'Concourse' }))
-  for (const rust of RUST) assert.ok(!clean.has(rust), `no ${rust} in a spotless room`)
-  assert.ok(RUST.some(rust => heavy.has(rust)), 'a stained room rusts its board')
-  const marks = level => draw(LINES, level).filter(c => c[0] === 'fillRect' && c[1] === 0).length
-  assert.ok(marks({ id: 'Concourse', stains: 'none' }) < marks({ id: 'Concourse', stains: 'light' }))
-  assert.ok(marks({ id: 'Concourse', stains: 'light' }) < marks({ id: 'Concourse' }))
-})
-
-test('rust and run-off from the board stop at water below it', () => {
-  const bottom = BOARD.y + BOARD.h, water = { x: 0, y: bottom + 6, w: 2000, h: 400, effect: 'water' }
-  const below = calls => calls.filter(c => c[0] === 'fillRect' && c[3].y >= bottom - 1)
-  assert.ok(below(draw(LINES, { id: 'Concourse' })).some(c => c[3].y + c[3].h > bottom + 6), 'it runs further on a dry wall')
-  for (const c of below(draw(LINES, { id: 'Concourse', gravityPlates: [water] }))) assert.ok(c[3].y + c[3].h <= water.y + 1e-9)
+test('a board is a plain cabinet: nothing drawn outside it, and the same whatever its id', () => {
+  assert.deepEqual(draw(), draw(LINES, { ...BOARD, id: 'other' }))
+  for (const c of draw().filter(c => c[0] === 'fillRect')) {
+    const { x, y, w, h } = c[3]
+    // Drawn from the board's top-left: no ears, conduit or stains on the wall around it.
+    assert.ok(x >= 0 && y >= 0 && x + w <= BOARD.w + 1e-9 && y + h <= BOARD.h + 1e-9, `${JSON.stringify(c[3])} is inside the board`)
+  }
+  // No outlines, as doors and terrain have none: the frame and the glass are two flat fills, and lamps are lenses alone.
+  const unlit = calls => calls.filter(c => c[1] === 0)
+  assert.deepEqual(unlit(draw()).filter(c => c[0] === 'fillRect').map(c => c[2]), ['#69746d', '#0a100d'])
+  assert.deepEqual(unlit(placard([], false)).filter(c => c[0] === 'fillRect').map(c => c[2]), ['#69746d', '#0a100d'])
+  assert.equal(unlit(draw()).filter(c => c[0] === 'arc').length, LINES.length - 1, 'one unlit lens per wing, no ring around it')
+  assert.equal(draw().filter(c => c[0] === 'fillRect' && c[1] === .65).length, 0, 'no rule under the heading')
 })
 
 const PLACARD = { id: 'door', x: 382, y: 840, w: 120, h: 66 }
-const placard = (lines, passed, level = { id: 'Boot Camp wing' }) => {
-  const r = recorder(); drawPlacard(r.ctx, PLACARD, lines, passed, wallWear(level), r.paint); return r.calls
+const placard = (lines, passed) => {
+  const r = recorder(); drawPlacard(r.ctx, PLACARD, lines, passed, r.paint); return r.calls
 }
 
 test('a placard shows its course\'s lines on its glass, and its lamp is green once passed, amber while open, dark while the door is', () => {
@@ -104,10 +98,22 @@ test('a placard shows its course\'s lines on its glass, and its lamp is green on
   assert.ok(lamp.y + lamp.r < PLACARD_FRAME.top, 'the lamp sits in the top rail')
 })
 
-test('a placard ages with its room as the board does', () => {
-  assert.deepEqual(placard([], false), placard([], false))
-  const clean = colours(placard([], false, { id: 'Boot Camp wing', stains: 'none' }))
-  for (const rust of RUST) assert.ok(!clean.has(rust), `no ${rust} in a spotless room`)
-  const rusty = ['a', 'b', 'c', 'd', 'e', 'f'].some(id => RUST.some(rust => colours(placard([], false, { id })).has(rust)))
-  assert.ok(rusty, 'a stained room rusts its placards')
+test('a placard shows two lines at its full font size, never shrinking to fit more', () => {
+  const lit = calls => calls.filter(c => c[1] === .65 && c[0] === 'fillText')
+  const two = lit(placard(['BEST 0:31.20 B', 'TRIALS 4'], true)), three = lit(placard(['BEST 0:31.20 B', 'TRIALS 4', 'EXTRA'], true))
+  assert.equal(PLACARD_LINES, 2)
+  assert.deepEqual(three.map(c => c[3]), ['BEST 0:31.20 B', 'TRIALS 4'], 'a third line is not drawn')
+  assert.deepEqual(three, two, 'the same size and place as two lines')
+  const glass = screenOf(PLACARD, PLACARD_FRAME)
+  assert.ok(two[1][5] <= glass.y + glass.h, 'the second line fits the glass')
+  const font = placardFont(['NO RECORD']), full = placardFont(['NO RECORD', 'D 0:40'])
+  assert.equal(font, full, 'one line or two, the lettering is the same size')
+  assert.match(full, /^400 12px /)
 })
+
+function placardFont(lines) {
+  const r = recorder(), fonts = []
+  r.ctx.fillText = function () { fonts.push(this.font) }
+  drawPlacard(r.ctx, PLACARD, lines, false, r.paint)
+  return fonts[0]
+}

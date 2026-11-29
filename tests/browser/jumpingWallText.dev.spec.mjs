@@ -73,8 +73,8 @@ test('lettering moves with its wall a fraction of a pixel at a time, never a who
       graffiti: ctx => drawWallTexts(ctx, [{ ...area, style: 'graffiti', text: 'leave it' }], false, undefined, wear),
       // Screens' lettering alone: the lit layer, without the housing or cabinet.
       screen: ctx => drawWallTexts(ctx, [{ ...area, fontSize: 14, style: 'terminal', text: 'FREIGHT' }], false, lit),
-      board: ctx => drawEvaluationBoard(ctx, { id: 'board', x: 10, y: 10, w: 300, h: 110 }, ['FREIGHT'], wear, lit),
-      placard: ctx => drawPlacard(ctx, { id: 'door', x: 10, y: 10, w: 160, h: 66 }, ['NO RECORD'], false, wear, (c, exposure, draw) => {
+      board: ctx => drawEvaluationBoard(ctx, { id: 'board', x: 10, y: 10, w: 300, h: 110 }, ['FREIGHT'], lit),
+      placard: ctx => drawPlacard(ctx, { id: 'door', x: 10, y: 10, w: 160, h: 66 }, ['NO RECORD'], false, (c, exposure, draw) => {
         if (exposure !== 0) { c.save(); c.globalCompositeOperation = 'source-over'; draw(); c.restore() }
       }),
     }

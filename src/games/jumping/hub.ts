@@ -123,9 +123,8 @@ export type HubArt = { courseDoors?: CourseDoor[]; bulkheads?: Bulkhead[]; evalu
  * them, or else name the destination.
  */
 export function drawHubDoors(ctx: CanvasRenderingContext2D, level: HubArt, hub: HubState | undefined, editor: boolean, paint: WorldPaint) {
-  // Evaluation boards age with the room (facilityScreens.ts).
-  const wear = wallWear(level)
-  for (const board of level.evaluationBoards ?? []) drawEvaluationBoard(ctx, board, hub?.placards.get(board.id) ?? (editor ? [board.name ?? 'EVALUATION'] : []), wear, paint)
+  // Evaluation boards and placards are plain cabinets (facilityScreens.ts).
+  for (const board of level.evaluationBoards ?? []) drawEvaluationBoard(ctx, board, hub?.placards.get(board.id) ?? (editor ? [board.name ?? 'EVALUATION'] : []), paint)
   const doors = [...level.courseDoors ?? [], ...level.bulkheads ?? []]
   for (const door of doors) {
     const b = hubDoorBounds(door), open = editor || !!hub?.open.has(door.id), bulkhead = 'to' in door, frame = bulkhead ? 7 : 3
@@ -147,7 +146,7 @@ export function drawHubDoors(ctx: CanvasRenderingContext2D, level: HubArt, hub: 
   const sign = (door: CourseDoor | Bulkhead) => hub?.signs.get(door.id) ?? (editor ? 'course' in door ? door.course || 'NO LEVEL' : door.to || 'NOWHERE' : '')
   // Each placard is a small cabinet with a lamp: green once its course is passed (facilityScreens.ts).
   for (const door of level.courseDoors ?? []) if (!door.dispatch)
-    drawPlacard(ctx, { id: door.id, ...placardBounds(door) }, screen(door), coursePassed(hub?.grades.get(door.course) ?? null), wear, paint)
+    drawPlacard(ctx, { id: door.id, ...placardBounds(door) }, screen(door), coursePassed(hub?.grades.get(door.course) ?? null), paint)
   // A door with nowhere to lead has no lettering.
   drawWallTexts(ctx, [...(level.courseDoors ?? []).map(door => courseDoorSign(door, sign(door))), ...(level.bulkheads ?? []).map(door => bulkheadSign(door, sign(door)))].filter(text => text.text), false, paint)
 }

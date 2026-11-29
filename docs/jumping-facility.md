@@ -408,27 +408,21 @@ moments such as the final course.
 ### The evaluation board
 
 An evaluation board (`evaluationBoards: [{ id, x, y, w, h }]`, drawn by
-`facilityScreens.ts`) is the facility's scoreboard: a steel cabinet bolted to
-the wall, not a menu. Nothing on it is selectable.
+`facilityScreens.ts`) is the facility's scoreboard: a steel cabinet on the
+wall, not a menu. Nothing on it is selectable.
 
-- **Structure.** A top rail carries a riveted L.A.B. plate. Ears either side
-  bolt it to the wall, and a conduit rises from its top to a junction box. The
-  screen is recessed behind a dark bezel.
+- **Structure.** Deliberately plain: a slim flat steel frame, wider only on the
+  left where the lamps sit, around dark glass. Like doors and terrain it has no
+  outlines: no edge, bezel, lamp rings or rules, and no plate, ears, conduit,
+  bolts, wear or burn-in. The readout and lamps carry the interest.
 - **Readout.** The screen shows the heading, "EVALUATION" with the total ("14 /
-  33", or COMPLETE), over a rule, then a row per wing in campaign order: its
+  33", or COMPLETE), a gap, then a row per wing in campaign order: its
   name and its passes ("5/6"), or SEALED, dimmed. The release notice sits under
   the heading. Rows shrink to fit a smaller board. The board reads the lines the
   facility writes (`evaluationLines`), so their wording stays in one place.
 - **Lamps.** Beside each wing's row is a lamp in the frame: dark while the wing
   is sealed, amber while it is open, green once every course in it is passed.
   The screen and lit lamps are emissive; the cabinet takes the room's light.
-- **Patina.** The board ages with its room's stains (see
-  [wall wear](jumping-wall-wear.md)): paint chipped to bare steel, primer and
-  rust, scuffs and grime on the bottom rail, a corroded bottom edge, rusted
-  bolts that weep down the frame and onto the wall below, and an older ruled
-  layout burnt into the phosphor. A spotless room's board is chipped and
-  scuffed but never rusts. Wear is hashed from the board and the room, so it is
-  the same on every visit, and rust and run-off stop at water.
 
 Not built from the first proposal: a numbered lamp per required course with the
 grade letter in each passed lamp, and smaller boards at wing entrances showing
@@ -631,7 +625,7 @@ Restarting during the entrance animation logs nothing. An untimed place that
 keeps its state resumes when left, so leaving it logs nothing, while Restart
 does. Studio playtests and facility areas log no tries; a course played from
 the level library does. The log is evidence, never a penalty: it changes no
-grade, door or rating. It appears on the door placard as TRIALS, in the result
+grade, door or rating. It appears on the door placard as TRIALS once the course is passed, in the result
 announcement as the trial that set a personal best, and on the release
 certificate. Restart erases it with the course records, and it syncs with cloud
 saves as `trials.json`.

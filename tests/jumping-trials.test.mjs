@@ -34,13 +34,15 @@ test('an unreadable trial log is replaced, and malformed records are ignored', (
   assert.equal(isTrialRecord({ passes: 1, fails: 0, restarts: 0, first: 'pass', bestTry: 0 }), false, 'tries count from 1')
 })
 
-test('a door placard counts the trials run on its course once there are any', () => {
+test('a door placard counts the trials run on its course once it is passed', () => {
   const course = { ...blankTrial(), id: 'c', times: { a: 30, b: 40, c: 50, d: 60 } }
   const log = { passes: 1, fails: 2, restarts: 11, first: 'restart', bestTry: 14 }
   assert.deepEqual(courseScreen(course, null, false), ['NO RECORD', 'D 1:00'])
-  assert.deepEqual(courseScreen(course, null, false, { ...log, passes: 0, fails: 0 }), ['NO RECORD', 'D 1:00', 'TRIALS 11'])
-  assert.deepEqual(courseScreen(course, 35, true, log), ['BEST 0:35.00', 'GRADE B', 'TRIALS 14'])
-  assert.deepEqual(courseScreen(course, 70, false, log), ['BEST 1:10.00 F', 'D 1:00', 'TRIALS 14'])
+  // Two lines: the record, then the deadline until passed, then the trials.
+  assert.deepEqual(courseScreen(course, null, false, { ...log, passes: 0, fails: 0 }), ['NO RECORD', 'D 1:00'])
+  assert.deepEqual(courseScreen(course, 35, true, log), ['BEST 0:35.00 B', 'TRIALS 14'])
+  assert.deepEqual(courseScreen(course, 35, true), ['BEST 0:35.00 B'])
+  assert.deepEqual(courseScreen(course, 70, false, log), ['BEST 1:10.00 F', 'D 1:00'])
   assert.deepEqual(courseScreen({ ...course, timing: 'untimed' }, null, true, log), ['COMPLETE', 'TRIALS 14'])
 })
 

@@ -196,15 +196,16 @@ export function hubPresentation(campaign: Campaign, progress: FacilityProgress, 
   return { open, placards, signs, switched }
 }
 /**
- * A level door's placard: its course's data, since the name is lettered above the door,
- * and below it how many trials the robot has run there, so practice shows.
+ * A level door's placard: its course's data, since the name is lettered above the door, in two lines so the
+ * lettering stays full size (`PLACARD_LINES`). The first is the record: the best time with its grade. The second
+ * is the D deadline until the course is passed, then how many trials the robot has run there, so practice shows.
  */
 export function courseScreen(course: PuzzleLevel, time: number | null, passed: boolean, trials: TrialRecord | null = null) {
   const tried = trials && trialCount(trials) ? [`TRIALS ${trialCount(trials)}`] : []
   if (course.timing === 'untimed') return [passed ? 'COMPLETE' : 'UNTIMED', ...tried]
   const deadline = `D ${formatTime(gradeTimes(course).d).replace(/\.00$/, '')}`
-  if (time === null) return ['NO RECORD', deadline, ...tried]
-  return [...passed ? [`BEST ${formatTime(time)}`, `GRADE ${gradeFor(time, course)}`] : [`BEST ${formatTime(time)} F`, deadline], ...tried]
+  if (time === null) return ['NO RECORD', deadline]
+  return passed ? [`BEST ${formatTime(time)} ${gradeFor(time, course)}`, ...tried] : [`BEST ${formatTime(time)} F`, deadline]
 }
 
 /**

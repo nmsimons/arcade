@@ -54,16 +54,16 @@ in development builds only. What exists:
   inputs. Wake, the four tutorial levels and Company stay in the collection but
   leave the campaign; their direct links stay open. Orientation's golden traces await recording on Apple
   Silicon, like the other facility areas.
-- Six required wings: Boot Camp (10 courses), Freight (5), Construction (7),
-  Gravity (6), Security (6) and Assessment (5), for 39 required courses.
+- Six required wings: Boot Camp (10 courses), Freight (6), Construction (7),
+  Gravity (7), Security (6) and Assessment (4), for 40 required courses.
   Boot Camp gained Range (November 24, 2026), whose door is always open, and
   Slow is Smooth (November 25, 2026), a hill run and switchback climb under a
   repulsorbot. Slow is Smooth's door ends Boot Camp's chain: Nine opens it, and
   passing it switches the wing's two force fields. It stands alone at the far
   end of the top floor, in a fourth column added for it.
-  Gravity's doors are Drain, Ramping Up, Drift, Pinball, EVA and Updraft, and
-  Assessment adds Proficiency (November 17, 2026); Round Trip, added with it,
-  was removed from the collection on November 23, 2026.
+  Gravity's doors are Drain, Ramping Up, Drift, Pinball, EVA and Updraft.
+  Assessment's are Spelunk III, World I, Escapade and Full Tilt; Proficiency
+  (November 17, 2026) and Round Trip were removed from the collection.
   The concourse's wiring opens them as wings are completed: Freight and
   Construction once Boot Camp is complete; Gravity once Freight or Construction
   is; Security once Freight, Construction and Gravity are; and Assessment once
@@ -88,8 +88,17 @@ in development builds only. What exists:
   basin. A ladder under each lip climbs out of a dry basin, and leaping down
   catches the lower lip, so the cascade is its own way back: about 17 seconds
   from the bulkhead to the last door and 15 back with normal controls.
-  Assessment is still a flat corridor that makes the campaign playable end to
-  end, not a designed wing.
+- Assessment's area (November 28, 2026) is the assessment tower: four storeys
+  lettered like a lift, B (Spelunk III), 1 (World I), 2 (Escapade) and 3 (Full
+  Tilt), with the evaluation board on the wall between floors 2 and 3. The
+  doors are all open, but the way up is earned. The basement is a drop through
+  the ground floor or a ladder down. Floor 2 is out of reach until the basement
+  and ground-floor courses are both passed: together (Logic AND) they release
+  the end of a rope tied up under floor 3, which drops to hang beside floor 2
+  for the climb. A ladder joins floors 2 and 3, and passing floor 2's course
+  lets a second tied rope drop under the top slab. About 2 and 3 seconds from
+  the bulkhead to doors 1 and B, 10 to door 2 and 15 to door 3 with normal
+  controls; dropping floor to floor is the way back.
 - Security's area (November 28, 2026) is the containment block: six checkpoint
   decks along a steel gantry over five holding cells, each 560 wide, too wide to
   jump. Passing a course switches on the blue force field that bridges its cell
@@ -703,7 +712,7 @@ first wing ships.
 - **Progress changes the room.** What a passed course switches is something the
   robot sees in the wing, in the wing's own machinery: Boot Camp's force fields
   switch off, Gravity's door spotlights come on, the Puzzles basins fill,
-  Security's field bridges switch on. A
+  Security's field bridges switch on, Assessment's tied ropes drop. A
   locked door's surroundings stay dark or idle until then, so the next door
   reads as next before its placard is read.
 - **Machines, not hunters.** Shovebots and other working machines can keep their

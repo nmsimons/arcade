@@ -508,6 +508,17 @@ before leaning on it.
   flooded floor on a recovery route turns a short walk back into a long wade:
   the Security wing dropped its flooded cell for this. Keep standing water
   off routes a fall returns along, or make the way back short.
+- **Elevators in places.** An elevator will not come down onto a robot
+  standing under it: it stops and goes back up, so a robot waiting in its shaft
+  waits forever. One whose plate is released pauses where it is, which in an
+  untimed place can leave it out of reach on the next visit. The Assessment
+  wing dropped its freight lift for both; reach for a ladder or rope instead.
+- **Climbing speed.** Ladders and ropes climb at about 100 units per second, and
+  the pull-up at the top takes about a second more: a 420 storey is about five
+  seconds. Keep climbs short where a route is walked often.
+- **Rope swings throw far.** From a 560 rope, letting go on the first forward
+  swing lands about 540 units on, and a later release overshoots by 300 more.
+  Give a rope's landing a generous deck.
 - **Lift columns.** A full-speed run passes straight through a column 160
   wide: board at a walk, stop inside, or widen it. A column whose top is level
   with a rim wall can hold a body bobbing against that wall; top the column

@@ -122,7 +122,7 @@ test('all object types appear in menu, library and overview previews through the
     expect(has('fillRect', (a, c) => a[2] === 2.5 && a[3] === 350 && c === '#87958b')).toBe(true)
     expect(has('fillRect', (a, c) => a[0] === 86 && c === '#a0a3a4')).toBe(true)
     expect(has('fillText', a => a[0] === 'Preview')).toBe(true)
-    expect(has('roundRect', (a, c) => a[2] === 120 && a[3] === 40 && c === '#45504b')).toBe(true)
+    expect(has('fillRect', (a, c) => a[2] === 120 && a[3] === 40 && c === '#45504b')).toBe(true)
     expect(has('fill', (_, c) => c === '#a9ef82')).toBe(true)
     expect(has('fillRect', (a, c) => a[0] === 66 && a[1] === 12 && a[2] === 3 && a[3] === 3 && c === '#a9ef82')).toBe(true)
     expect(has('fill', (_, c) => c === '#ba8542')).toBe(true)

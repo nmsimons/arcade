@@ -312,7 +312,7 @@ exposure is an artistic multiplier, not an accessibility contrast certification.
 | Ladder and rope, including anchors | Ordinary; authors must illuminate important exits and catches. | No. | No. | Existing movement remains unchanged. |
 | Pressure plate and its active/inactive strip | Ordinary. Its active color is a state indicator, not a luminous surface. | No; too small to justify extra shadow noise. | No. | Existing load/activation behavior; no invented glow. |
 | Coin switch | Filled gold/green segments retain at least 65% exposure; housing, empty track and dividers receive ordinary lighting. | No. | No. | Readout remains visible and counts coins. Switching still obeys EMP and latching rules. |
-| Wall clock | Digits and status symbols retain at least 65% exposure; the dark face and frame, and the two bolted mounting ears every display housing has at mid-height, receive ordinary lighting. | No. | No. | Keeps showing the real clock and existing clock-effect states. |
+| Wall clock | Digits and status symbols retain at least 65% exposure; the dark face and the flat frame around it (two plain fills, with no outline or mounting ears) receive ordinary lighting. | No. | No. | Keeps showing the real clock and existing clock-effect states. |
 | Message screen | Green phosphor lettering retains at least 65% exposure; its dark glass and frame receive ordinary lighting. The small glyph glow stays inside the screen. | No. | No. | Its static message remains visible. |
 | Optional wall wiring | Energized wires and terminal pins are muted green with at least 65% exposure and a tight, soft halo in Night mode. Day keeps the thin crisp line. Inactive cable is lighter gray-green; it and the jack housings receive ordinary lighting. | No. | No; the halo is local artwork. | Wire and pin return to their inactive appearance; live signals reappear after EMP. |
 | Official wall text | Ordinary; receives spotlights and shadows. | No. | No. | Unchanged. |
@@ -351,7 +351,7 @@ lighting with no brightness floor. None of these items casts shadows or lights n
 The timer uses a dark digital face with green normal/finished digits, amber
 stopped digits, and red fast digits in both modes. Its status icons sit in a
 small LED bay on the left. Numeric coin counters share the housing and use gold
-digits until activated, then green. Progress meters share the same dark housing, recessed face, dim inactive LED
+digits until activated, then green. Progress meters share the same flat housing, dark face, dim inactive LED
 cells, and soft glow. Filled cells use the numeric counter's gold and active
 green, including gold when full but waiting for power.
 Daytime applies the sunlight field with its high ambient fill; night mode applies the light field with a

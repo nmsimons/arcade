@@ -14,18 +14,16 @@ export const DIGITAL_INACTIVE = '#18271e'
 export const DIGITAL_DIM = '#56645a'
 export type DigitalIcon = 'pause' | 'fast' | 'finished' | 'coin'
 
-/** How far the mounting ears reach past each side of a housing. */
-export const DIGITAL_MOUNT_REACH = 3
-/** Local artwork shared by numeric faces and slim progress meters. Two bolted
- * ears at mid-height hold the housing to the wall, just outside its sides. */
+/** The housing's frame colour, and its dark face inset `DIGITAL_FACE_INSET` inside it. */
+export const DIGITAL_FRAME = '#45504b'
+export const DIGITAL_FACE = '#090f0c'
+export const DIGITAL_FACE_INSET = 4
+/** Local artwork shared by numeric faces, slim progress meters and message screens: a flat frame around a dark
+ * face, two plain fills with no outline, rim or mounting hardware, as doors and terrain have none. */
 export function drawDigitalHousing(ctx: CanvasRenderingContext2D, w: number, h: number) {
-  const ear = Math.min(10, Math.max(4, h * .3)), top = h / 2 - ear / 2, reach = DIGITAL_MOUNT_REACH
-  ctx.fillStyle = '#56645c'; ctx.beginPath()
-  ctx.roundRect(-reach, top, reach + 2, ear, 1); ctx.roundRect(w - 2, top, reach + 2, ear, 1); ctx.fill()
-  ctx.fillStyle = '#2f3833'; ctx.fillRect(-reach + .8, h / 2 - .7, 1.4, 1.4); ctx.fillRect(w + reach - 2.2, h / 2 - .7, 1.4, 1.4)
-  ctx.fillStyle = '#45504b'; ctx.beginPath(); ctx.roundRect(0, 0, w, h, 4); ctx.fill()
-  ctx.fillStyle = '#242c28'; ctx.beginPath(); ctx.roundRect(1, 2, w - 2, h - 3, 3); ctx.fill()
-  ctx.fillStyle = '#090f0c'; ctx.beginPath(); ctx.roundRect(4, 4, w - 8, h - 8, 2); ctx.fill()
+  const inset = DIGITAL_FACE_INSET
+  ctx.fillStyle = DIGITAL_FRAME; ctx.fillRect(0, 0, w, h)
+  ctx.fillStyle = DIGITAL_FACE; ctx.fillRect(inset, inset, w - inset * 2, h - inset * 2)
 }
 
 // Seven bevelled LED segments, ordered top, upper right, lower right, bottom,
@@ -72,8 +70,6 @@ export function drawDigitalDisplay(ctx: CanvasRenderingContext2D, x: number, y: 
   paint(ctx, 0, () => {
     drawDigitalHousing(ctx, DIGITAL_DISPLAY_WIDTH, DIGITAL_DISPLAY_HEIGHT)
     ctx.fillStyle = DIGITAL_INACTIVE; drawSegments(ctx, value, false)
-    // A separate, quiet LED bay to the left of the numbers.
-    ctx.fillStyle = '#15221b'; ctx.fillRect(22, 9, 1, 22)
   })
   // Lit segments and icons glow in their own colour.
   const lit = (target: CanvasRenderingContext2D) => {

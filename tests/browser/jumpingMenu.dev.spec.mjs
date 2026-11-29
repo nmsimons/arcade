@@ -100,12 +100,20 @@ test('all object types appear in menu, library and overview previews through the
     timers: [{ x: 40, y: 90 }], texts: [{ x: 50, y: 30, w: 220, h: 40, text: 'Preview', fontSize: 24, align: 'left' }], pickups: [{ kind: 'stopwatch', x: 300, y: 180 }] }
   await page.addInitScript(() => {
     const proto = CanvasRenderingContext2D.prototype
+    // Thumbnails record their draws. So do offscreen canvases: wall text is lettered into a sub-pixel raster
+    // (subpixelRaster.ts) and placed with drawImage, so a raster's draws count for the thumbnail it lands on.
+    const recorded = canvas => canvas.classList.contains('level-thumbnail') || !canvas.isConnected
     for (const method of ['roundRect', 'arc', 'fillRect', 'fillText', 'ellipse', 'strokeRect', 'fill']) {
       const original = proto[method]
       proto[method] = function (...args) {
-        if (this.canvas.classList.contains('level-thumbnail')) (this.canvas.previewDraws ??= []).push({ method, args: args.slice(0, 4), color: this.fillStyle })
+        if (recorded(this.canvas)) (this.canvas.previewDraws ??= []).push({ method, args: args.slice(0, 4), color: this.fillStyle })
         return original.apply(this, args)
       }
+    }
+    const drawImage = proto.drawImage
+    proto.drawImage = function (source, ...args) {
+      if (source?.previewDraws && recorded(this.canvas)) (this.canvas.previewDraws ??= []).push(...source.previewDraws)
+      return drawImage.call(this, source, ...args)
     }
   })
   await open(page, false, [level])

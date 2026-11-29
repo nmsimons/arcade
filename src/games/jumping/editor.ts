@@ -600,7 +600,7 @@ export function setGravityPlateEffect(level: JumpLevel, index: number, effect: '
     delete plate.power; delete plate.ceiling; delete plate.switchLogic; delete plate.switchReversed; delete plate.relay; delete plate.targets
   } else {
     for (const action of ['fill', 'drain'] as const) removeSwitchTarget(next, waterControlId(plate.id, action))
-    delete plate.effect; delete plate.waterLevel; delete plate.waterMinLevel; delete plate.waterRate; delete plate.fill; delete plate.drain; plate.power = 'always'
+    delete plate.effect; delete plate.waterLevel; delete plate.waterMinLevel; delete plate.waterRate; delete plate.waterDrainRate; delete plate.fill; delete plate.drain; plate.power = 'always'
   }
   return next
 }

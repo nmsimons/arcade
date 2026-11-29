@@ -73,7 +73,7 @@ import { PIPE_SIZES } from './wallPipes'
 import type { PipeSize } from './wallPipes'
 import type { GroundCover } from './terrainGroundCover'
 import { switchedItems, switchSources, switchTargets, switchItemLabel, wallWiringItems } from './switchPower'
-import { waterControlId } from './waterLevel'
+import { waterControlId, waterPumpRate } from './waterLevel'
 import { drawLogicRelay } from './logicRelay'
 import { setObjectPower, setObjectSwitchLogic, setObjectSwitchReversed, setObjectRelay, setSwitchTargets, setPlateBehavior, setPressurePlateMount, flipWallPlate, setGravityPlateFacing, setPlateCeiling, setGravityPlateEffect, setWaterControl } from './editor'
 import { useLightingGeometry } from './useLightingGeometry'
@@ -1415,10 +1415,18 @@ export function LevelBuilder({ active, onPlay, onClose, levels, initialFile, onF
                   if ((plate.waterLevel ?? 100) < plate.waterMinLevel) plate.waterLevel = plate.waterMinLevel
                   return next
                 })} /></Field>
-              <Field>Fill / drain speed (% per second)<NumberField label="Water level speed" min={.1} max={100} step={1} value={gravityPlate.waterRate ?? 10}
+              <Field>Fill speed (% per second)<NumberField label="Fill speed" min={.1} max={100} step={1} value={gravityPlate.waterRate ?? 10}
                 {...numberEdit((base, value) => {
                   if (!Number.isFinite(value)) return base
                   const next = copyLevel(base); next.gravityPlates![selection.index].waterRate = clamp(value, .1, 100); return next
+                })} /></Field>
+              <Field>Drain speed (% per second)<NumberField label="Drain speed" min={.1} max={100} step={1} value={waterPumpRate(gravityPlate, false)}
+                {...numberEdit((base, value) => {
+                  if (!Number.isFinite(value)) return base
+                  const next = copyLevel(base), plate = next.gravityPlates![selection.index], rate = clamp(value, .1, 100)
+                  // Matching the fill speed stores nothing, so the two stay linked as they were before drain speeds existed.
+                  if (rate === (plate.waterRate ?? 10)) delete plate.waterDrainRate; else plate.waterDrainRate = rate
+                  return next
                 })} /></Field>
             </>}
           </>}

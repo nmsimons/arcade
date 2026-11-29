@@ -1831,8 +1831,12 @@ This is the percentage of rectangle height filled upward from the bottom,
 rather than a percentage of volume. **Low water mark** (0–100, default 0) is
 the lowest percentage Drain can reach. Initial level must be at or above this
 mark; raising the mark above the initial level also raises the initial level
-in the studio. **Fill / drain speed** is percentage points
-per second (0.1–100, default 10). Terrain inside the rectangle remains solid:
+in the studio. **Fill speed** and **Drain speed** are percentage points per
+second (0.1–100, default 10). Drain speed follows Fill speed until it is set
+to something else; setting it back to the Fill speed links them again. Files
+store `waterRate` for filling and optional `waterDrainRate` for draining,
+omitted while it matches. A flood that rises slowly and drains fast, for
+example, makes recovering from it quick without shortening the race. Terrain inside the rectangle remains solid:
 islands, slopes, concave shelves and roofs exclude the water tint, and exposed
 surface ripples stop at terrain dividers. Rising floats still collide with
 undersides; draining floats settle onto the ordinary terrain.
@@ -1864,7 +1868,8 @@ separate reservoirs, or simulate currents or pressure. A transfer is authored:
 one switch drains a source and fills a destination. Guard it with level gauges
 (through a logic relay that is on while the source gauge does not read empty and
 the destination gauge does not read full) and it conserves water exactly when
-the pools match in size and rate and the per-frame increment (rate / 120
+the pools match in size, the source's drain speed matches the destination's fill
+speed, and the per-frame increment (rate / 120
 percentage points) divides the range from the low water mark to 100%. For
 example, rate 15 with low mark 36 moves 0.125 points a frame across 512 frames,
 and a 250-tall pool with low mark 40 at rate 24 moves 0.2 a frame across 300

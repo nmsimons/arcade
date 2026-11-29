@@ -1773,8 +1773,9 @@ default 100), measured upward from its fixed bottom. `waterMinLevel` sets the
 low water mark (0–100, default 0): Drain stops there, and the authored initial
 level cannot be lower. Water itself is passive.
 Its Fill and Drain inputs operate pumps through the normal switch evaluator,
-including logic relays, OR/AND/XOR and reversal. `waterRate` sets percentage
-points per second (default 10). Both pumps off or both on hold the current level;
+including logic relays, OR/AND/XOR and reversal. `waterRate` sets the Fill
+pump's speed in percentage points per second (default 10), and `waterDrainRate`
+the Drain pump's (default: the same as `waterRate`). Both pumps off or both on hold the current level;
 one toggle can drive both ports with Drain reversed. EMP pauses pumping without
 removing water. Pause stops progress; restart restores the initial level.
 Free swimmers travel upward with each committed waterline rise before their

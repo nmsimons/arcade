@@ -14,7 +14,7 @@ import { gravityPlateActive } from './gravity.ts'
 import { goalBounds } from './goal.ts'
 import { wallLightBounds } from './wallLight.ts'
 import { WALL_TIMER_HEIGHT, WALL_TIMER_WIDTH } from './wallTimer.ts'
-import { waterControlId } from './waterLevel.ts'
+import { waterControlId, waterPumpRate } from './waterLevel.ts'
 import { pointInside } from './geometry.ts'
 import { waterAtPoint } from './gravity.ts'
 import { playerContactBody } from './playerContacts.ts'
@@ -157,6 +157,6 @@ export function runningPumps(run: Run) {
     const room = direction > 0 ? pool.level < 100 : pool.level > (pool.definition.waterMinLevel ?? 0)
     if (!direction || !room) return []
     const d = pool.definition
-    return [{ index, x: d.x + d.w / 2, y: d.y + d.h, rate: d.waterRate ?? 10, filling: direction > 0 }]
+    return [{ index, x: d.x + d.w / 2, y: d.y + d.h, rate: waterPumpRate(d, direction > 0), filling: direction > 0 }]
   })
 }

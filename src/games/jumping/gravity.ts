@@ -24,7 +24,8 @@ export interface GravityPlate extends NamedObject, SwitchSettings {
   effect?: 'water'
   waterLevel?: number // Initial waterline height, as a percentage of the reservoir.
   waterMinLevel?: number // Lowest filled height allowed by the drain pump; defaults to zero.
-  waterRate?: number // Percentage points per second for either pump.
+  waterRate?: number // Percentage points per second for the fill pump, and for the drain pump unless `waterDrainRate` is set.
+  waterDrainRate?: number // Percentage points per second for the drain pump; defaults to `waterRate`.
   fill?: Pick<SwitchSettings, 'switchLogic' | 'switchReversed'>
   drain?: Pick<SwitchSettings, 'switchLogic' | 'switchReversed'>
   gravity: number // Multiplier of ordinary gravity; negative values accelerate up.

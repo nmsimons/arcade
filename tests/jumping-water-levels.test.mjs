@@ -207,3 +207,35 @@ test('a completely drained reservoir has no water force or hidden collision volu
   assert.equal(run.player.grounded, true)
   assert.equal(bodyIntersects(run.player.x, run.player.y, { x: 400, y: 940, w: 1000, h: 100 }), false)
 })
+
+test('fill and drain pumps can run at different speeds; an unset drain speed follows the fill speed', () => {
+  const at = (plate, pumps, seconds) => {
+    const document = level(); Object.assign(document.gravityPlates[0], plate)
+    if (pumps === 'drain') document.gravityPlates[0].drain = { switchReversed: true }
+    else document.gravityPlates[0].fill = { switchReversed: true }
+    const run = createRun(parseLevel(document))
+    advance(run, seconds)
+    return run.water.pools[0].level
+  }
+  const close = (actual, expected, what) => assert.ok(Math.abs(actual - expected) < 1e-6, `${what}: ${actual} vs ${expected}`)
+  close(at({}, 'fill', 1), 45, 'fill at waterRate 20')
+  close(at({}, 'drain', 1), 5, 'drain follows waterRate when no drain speed is set')
+  close(at({ waterDrainRate: 5 }, 'drain', 1), 20, 'drain at its own, slower speed')
+  close(at({ waterDrainRate: 5 }, 'fill', 1), 45, 'a drain speed leaves filling alone')
+  close(at({ waterDrainRate: 40 }, 'drain', .5), 5, 'drain at its own, faster speed')
+  // Both pumps running still hold the level, whatever their speeds.
+  const document = level(); Object.assign(document.gravityPlates[0], { waterDrainRate: 50, fill: { switchReversed: true }, drain: { switchReversed: true } })
+  const run = createRun(parseLevel(document)); advance(run, 1)
+  assert.equal(run.water.pools[0].level, 25)
+
+  const parsed = parseLevel({ ...level(), gravityPlates: [{ ...pool, waterDrainRate: 7.5 }] })
+  assert.equal(parsed.gravityPlates[0].waterDrainRate, 7.5)
+  assert.deepEqual(parseLevel(JSON.parse(JSON.stringify(parsed))), parsed)
+  for (const waterDrainRate of [0, 101, NaN, '5'])
+    assert.throws(() => parseLevel({ ...level(), gravityPlates: [{ ...pool, waterDrainRate }] }), `rejects ${waterDrainRate}`)
+  const { effect, waterLevel, waterRate, ...field } = pool
+  assert.throws(() => parseLevel({ ...level(), triggers: [], gravityPlates: [{ ...field, power: 'always', waterDrainRate: 5 }] }), 'only water has a drain speed')
+  // Turning water back into a gravity plate drops its pump speeds with the rest of its water settings.
+  const plate = setGravityPlateEffect({ ...parsed, triggers: [] }, 0, 'gravity').gravityPlates[0]
+  assert.equal(plate.waterDrainRate, undefined)
+})

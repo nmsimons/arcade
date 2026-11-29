@@ -33,6 +33,9 @@ export function effectiveWaterLevel(pool: Pick<Pool, 'definition' | 'level' | 'p
   const requested = Math.max(minimum, Math.min(100, pool.level + pool.pending))
   return requested < minimum + 1e-8 ? minimum : requested > 100 - 1e-8 ? 100 : requested
 }
+/** Percentage points per second the pool moves while one pump runs: up for Fill, down for Drain. */
+export const waterPumpRate = (plate: Pick<GravityPlate, 'waterRate' | 'waterDrainRate'>, filling: boolean) =>
+  filling ? plate.waterRate ?? 10 : plate.waterDrainRate ?? plate.waterRate ?? 10
 /** The surface y of a pool's rectangle filled to `level` percent. */
 export const waterSurfaceY = (definition: Pick<GravityPlate, 'y' | 'h'>, level: number) => definition.y + definition.h - definition.h * level / 100
 
@@ -44,7 +47,7 @@ export function advanceWaterLevels(water: WaterLevels, switches: ReadonlyMap<str
     pool.previousY = pool.region.y; pool.rise = 0
     const direction = Number(!!switches.get(waterControlId(pool.definition.id, 'fill')))
       - Number(!!switches.get(waterControlId(pool.definition.id, 'drain')))
-    pool.pending += direction * (pool.definition.waterRate ?? 10) * dt
+    if (direction) pool.pending += direction * waterPumpRate(pool.definition, direction > 0) * dt
   }
   water.accumulator += dt
   if (water.accumulator + 1e-9 < WATER_LEVEL_STEP) return false

@@ -823,7 +823,7 @@ export function parseLevel(value: unknown): JumpLevel {
     if (p.facing !== undefined && (p.facing !== 'left' && p.facing !== 'right' || p.ceiling !== undefined || p.effect !== undefined)) return fail()
     const w = num(p.w, 40, width), h = num(p.h, 40, 6000)
     const settings = parseSwitchSettings(p, fail), water = p.effect === 'water'
-    if (!water && ['waterLevel', 'waterMinLevel', 'waterRate', 'fill', 'drain'].some(key => p[key] !== undefined)) return fail()
+    if (!water && ['waterLevel', 'waterMinLevel', 'waterRate', 'waterDrainRate', 'fill', 'drain'].some(key => p[key] !== undefined)) return fail()
     const minimum = p.waterMinLevel === undefined ? 0 : num(p.waterMinLevel, 0, 100)
     const control = (value: unknown) => {
       const input = object(value)
@@ -836,6 +836,7 @@ export function parseLevel(value: unknown): JumpLevel {
       ...(p.waterLevel === undefined ? {} : { waterLevel: num(p.waterLevel, minimum, 100) }),
       ...(p.waterMinLevel === undefined ? {} : { waterMinLevel: minimum }),
       ...(p.waterRate === undefined ? {} : { waterRate: num(p.waterRate, .1, 100) }),
+      ...(p.waterDrainRate === undefined ? {} : { waterDrainRate: num(p.waterDrainRate, .1, 100) }),
       ...(p.fill === undefined ? {} : { fill: control(p.fill) }), ...(p.drain === undefined ? {} : { drain: control(p.drain) }),
       ...(water || p.ceiling === undefined ? {} : { ceiling: p.ceiling as boolean }), ...(water || p.power === undefined ? {} : { power: p.power as PowerMode }),
       ...(p.facing === undefined ? {} : { facing: p.facing as 'left' | 'right' }) }

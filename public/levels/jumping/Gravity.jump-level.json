@@ -23,6 +23,7 @@
       "w": 300,
       "h": 300,
       "material": "steel",
+      "trim": "hazard",
       "polygon": [
         [
           0,
@@ -64,6 +65,7 @@
       "w": 300,
       "h": 300,
       "material": "steel",
+      "trim": "hazard",
       "polygon": [
         [
           300,
@@ -100,11 +102,12 @@
       ]
     },
     {
-      "x": 2340,
+      "x": 2520,
       "y": 1100,
       "w": 300,
       "h": 300,
       "material": "steel",
+      "trim": "hazard",
       "polygon": [
         [
           40,
@@ -146,6 +149,7 @@
       "w": 300,
       "h": 300,
       "material": "steel",
+      "trim": "hazard",
       "polygon": [
         [
           40,
@@ -187,6 +191,7 @@
       "w": 300,
       "h": 300,
       "material": "steel",
+      "trim": "hazard",
       "polygon": [
         [
           40,
@@ -228,6 +233,7 @@
       "w": 300,
       "h": 300,
       "material": "steel",
+      "trim": "hazard",
       "polygon": [
         [
           300,
@@ -269,6 +275,7 @@
       "w": 300,
       "h": 300,
       "material": "steel",
+      "trim": "hazard",
       "polygon": [
         [
           0,
@@ -323,8 +330,8 @@
   "props": [
     {
       "kind": "box",
-      "x": 1560,
-      "y": 890,
+      "x": 1100,
+      "y": 800,
       "size": 80
     },
     {
@@ -341,9 +348,10 @@
     },
     {
       "kind": "box",
-      "x": 1307.5,
+      "x": 1847.5,
       "y": 2060,
-      "size": 145
+      "size": 145,
+      "branded": true
     }
   ],
   "mechanisms": [],
@@ -358,7 +366,8 @@
       "targets": [
         "door-ramping-up",
         "door-drift",
-        "59236e76-a413-4d79-81c1-d1f893c95f38"
+        "59236e76-a413-4d79-81c1-d1f893c95f38",
+        "8323e6e0-0a2d-4da8-93a3-ef054b22db85"
       ]
     },
     {
@@ -366,10 +375,7 @@
       "x": 720,
       "y": 560,
       "course": "f647e38f-d47e-4628-b322-b89e98882202",
-      "power": "switched",
-      "targets": [
-        "60f08731-935d-4862-82cb-a34208c81617"
-      ]
+      "power": "switched"
     },
     {
       "id": "door-drift",
@@ -395,7 +401,7 @@
     },
     {
       "id": "door-updraft",
-      "x": 2440,
+      "x": 2620,
       "y": 1360,
       "course": "aac71758-36c3-43ab-9d28-bb4f2eed7325",
       "power": "switched"
@@ -432,7 +438,79 @@
     }
   ],
   "evaluationBoards": [],
-  "texts": [],
+  "texts": [
+    {
+      "x": 940,
+      "y": 880,
+      "w": 40,
+      "h": 105,
+      "text": "1",
+      "fontSize": 54,
+      "align": "center"
+    },
+    {
+      "x": 700,
+      "y": 380,
+      "w": 40,
+      "h": 105,
+      "text": "2",
+      "fontSize": 54,
+      "align": "center"
+    },
+    {
+      "x": 2020,
+      "y": 440,
+      "w": 40,
+      "h": 105,
+      "text": "3",
+      "fontSize": 54,
+      "align": "center"
+    },
+    {
+      "x": 2980,
+      "y": 265,
+      "w": 40,
+      "h": 105,
+      "text": "4",
+      "fontSize": 54,
+      "align": "center"
+    },
+    {
+      "x": 590,
+      "y": 1820,
+      "w": 40,
+      "h": 105,
+      "text": "5",
+      "fontSize": 54,
+      "align": "center"
+    },
+    {
+      "x": 2860,
+      "y": 1860,
+      "w": 40,
+      "h": 105,
+      "text": "6",
+      "fontSize": 54,
+      "align": "center"
+    },
+    {
+      "x": 2600,
+      "y": 1180,
+      "w": 40,
+      "h": 105,
+      "text": "7",
+      "fontSize": 54,
+      "align": "center"
+    }
+  ],
+  "stripes": [
+    {
+      "x": 175,
+      "y": 998,
+      "w": 20,
+      "h": 202
+    }
+  ],
   "gravityPlates": [
     {
       "id": "fb845d68-fa07-414c-a208-ace9d31b4a7d",
@@ -450,27 +528,26 @@
     "lights": [
       {
         "id": "8323e6e0-0a2d-4da8-93a3-ef054b22db85",
-        "x": 770,
-        "y": 200,
+        "x": 720,
+        "y": 355,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 70,
+        "power": "switched"
+      },
+      {
+        "id": "60f08731-935d-4862-82cb-a34208c81617",
+        "x": 960,
+        "y": 855,
         "intensity": 100,
         "direction": 90,
         "spread": 70,
         "power": "always"
       },
       {
-        "id": "60f08731-935d-4862-82cb-a34208c81617",
-        "x": 1025,
-        "y": 865,
-        "intensity": 100,
-        "direction": 90,
-        "spread": 70,
-        "power": "switched",
-        "switchReversed": false
-      },
-      {
         "id": "59236e76-a413-4d79-81c1-d1f893c95f38",
-        "x": 2100,
-        "y": 420,
+        "x": 2040,
+        "y": 415,
         "intensity": 100,
         "direction": 90,
         "spread": 70,
@@ -478,8 +555,8 @@
       },
       {
         "id": "7baa9721-bc22-4c5e-ac37-254577455f4a",
-        "x": 3075,
-        "y": 245,
+        "x": 3000,
+        "y": 240,
         "intensity": 100,
         "direction": 90,
         "spread": 70,
@@ -487,8 +564,8 @@
       },
       {
         "id": "befc934a-6fbe-48a3-bfc9-3a1f35147f7d",
-        "x": 2500,
-        "y": 1160,
+        "x": 2620,
+        "y": 1155,
         "intensity": 100,
         "direction": 90,
         "spread": 70,
@@ -496,8 +573,8 @@
       },
       {
         "id": "0525abea-e8f5-4d18-a54f-04c973634b1d",
-        "x": 670,
-        "y": 1800,
+        "x": 610,
+        "y": 1795,
         "intensity": 100,
         "direction": 90,
         "spread": 70,
@@ -505,8 +582,8 @@
       },
       {
         "id": "9b11d283-e38f-4972-9132-1523fa15144f",
-        "x": 2940,
-        "y": 1845,
+        "x": 2880,
+        "y": 1835,
         "intensity": 100,
         "direction": 90,
         "spread": 70,

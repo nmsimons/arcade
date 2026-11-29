@@ -503,6 +503,11 @@ before leaning on it.
 - **Force fields underfoot.** A blue field gives no automatic step-up and no
   lip to catch. Meet a walkable field with level footing at both ends, and do
   not rely on it to catch a short jump.
+- **Floors under water.** A water field is at least 40 deep, and even 40
+  slows a walk to about 110 units per second, under a third of a run. A
+  flooded floor on a recovery route turns a short walk back into a long wade:
+  the Security wing dropped its flooded cell for this. Keep standing water
+  off routes a fall returns along, or make the way back short.
 - **Lift columns.** A full-speed run passes straight through a column 160
   wide: board at a walk, stop inside, or widen it. A column whose top is level
   with a rim wall can hold a body bobbing against that wall; top the column

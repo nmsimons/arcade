@@ -1,99 +1,320 @@
 {
-  "version": 1,
+  "version": 2,
   "id": "facility-security",
   "name": "Security",
-  "width": 2850,
-  "height": 720,
-  "platforms": [],
+  "width": 6000,
+  "height": 1000,
+  "platforms": [
+    {
+      "x": 0,
+      "y": 660,
+      "w": 940,
+      "h": 340,
+      "material": "steel"
+    },
+    {
+      "x": 940,
+      "y": 660,
+      "w": 60,
+      "h": 40,
+      "material": "steel"
+    },
+    {
+      "x": 1560,
+      "y": 660,
+      "w": 300,
+      "h": 340,
+      "material": "steel"
+    },
+    {
+      "x": 1860,
+      "y": 660,
+      "w": 60,
+      "h": 40,
+      "material": "steel"
+    },
+    {
+      "x": 2480,
+      "y": 660,
+      "w": 300,
+      "h": 340,
+      "material": "steel"
+    },
+    {
+      "x": 2780,
+      "y": 660,
+      "w": 60,
+      "h": 40,
+      "material": "steel"
+    },
+    {
+      "x": 3400,
+      "y": 660,
+      "w": 300,
+      "h": 340,
+      "material": "steel"
+    },
+    {
+      "x": 3700,
+      "y": 660,
+      "w": 60,
+      "h": 40,
+      "material": "steel"
+    },
+    {
+      "x": 4320,
+      "y": 660,
+      "w": 300,
+      "h": 340,
+      "material": "steel"
+    },
+    {
+      "x": 4620,
+      "y": 660,
+      "w": 60,
+      "h": 40,
+      "material": "steel"
+    },
+    {
+      "x": 5240,
+      "y": 660,
+      "w": 760,
+      "h": 340,
+      "material": "steel"
+    },
+    {
+      "name": "Checkpoint lintel",
+      "x": 330,
+      "y": 0,
+      "w": 30,
+      "h": 520,
+      "material": "steel"
+    },
+    {
+      "name": "Bay lintel",
+      "x": 5560,
+      "y": 0,
+      "w": 40,
+      "h": 460,
+      "material": "steel"
+    },
+    {
+      "name": "Response bay plinth",
+      "x": 5690,
+      "y": 620,
+      "w": 215,
+      "h": 40,
+      "material": "steel"
+    }
+  ],
   "entrance": {
     "name": "Security entrance",
     "x": 200,
-    "y": 720
+    "y": 660
   },
   "checkpoints": [],
   "climbables": {
-    "ladders": [],
+    "ladders": [
+      {
+        "x": 970,
+        "top": 645,
+        "bottom": 1000,
+        "platform": -1,
+        "side": 1
+      },
+      {
+        "x": 1890,
+        "top": 645,
+        "bottom": 1000,
+        "platform": -1,
+        "side": 1
+      },
+      {
+        "x": 2810,
+        "top": 645,
+        "bottom": 1000,
+        "platform": -1,
+        "side": 1
+      },
+      {
+        "x": 3730,
+        "top": 645,
+        "bottom": 1000,
+        "platform": -1,
+        "side": 1
+      },
+      {
+        "x": 4650,
+        "top": 645,
+        "bottom": 1000,
+        "platform": -1,
+        "side": 1
+      }
+    ],
     "ropes": []
   },
   "timing": "untimed",
-  "floor": 720,
+  "floorMaterial": "steel",
   "wallFinish": "plate",
+  "floor": 1000,
   "kind": "hub",
   "props": [],
   "mechanisms": [],
   "triggers": [],
-  "robots": [],
+  "robots": [
+    {
+      "name": "Response unit",
+      "x": 5800,
+      "y": 620,
+      "left": 5700,
+      "right": 5900,
+      "kind": "repulsor",
+      "chargingBay": true
+    }
+  ],
   "courseDoors": [
     {
       "id": "door-lock-out-i",
-      "x": 800,
-      "y": 720,
+      "x": 820,
+      "y": 660,
       "course": "243237ee-296d-40f6-abd4-950eee0bbffc",
       "targets": [
-        "door-uninvited-company"
+        "door-uninvited-company",
+        "bridge-2",
+        "lamp-door-2",
+        "clear-1"
       ]
     },
     {
       "id": "door-uninvited-company",
-      "x": 1150,
-      "y": 720,
+      "x": 1660,
+      "y": 660,
       "course": "ujg-uninvited-company-v2",
       "power": "switched",
       "targets": [
-        "door-quarantine"
+        "door-quarantine",
+        "bridge-3",
+        "lamp-door-3",
+        "clear-2"
       ]
     },
     {
       "id": "door-quarantine",
-      "x": 1500,
-      "y": 720,
+      "x": 2580,
+      "y": 660,
       "course": "e7940f79-5502-451a-a373-9b63e4df1e11",
       "power": "switched",
       "targets": [
-        "door-lock-out-ii"
+        "door-lock-out-ii",
+        "bridge-4",
+        "lamp-door-4",
+        "clear-3"
       ]
     },
     {
       "id": "door-lock-out-ii",
-      "x": 1850,
-      "y": 720,
+      "x": 3500,
+      "y": 660,
       "course": "dbf1b51d-bf10-4c7a-aa35-0d769445c766",
       "power": "switched",
       "targets": [
-        "door-quarantine-ii"
+        "door-quarantine-ii",
+        "bridge-5",
+        "lamp-door-5",
+        "clear-4"
       ]
     },
     {
       "id": "door-quarantine-ii",
-      "x": 2200,
-      "y": 720,
+      "x": 4420,
+      "y": 660,
       "course": "8f8e6552-55a6-4b36-9fce-24a0d43619f0",
       "power": "switched",
       "targets": [
-        "door-quarantine-iii"
+        "door-quarantine-iii",
+        "bridge-6",
+        "lamp-door-6",
+        "clear-5"
       ]
     },
     {
       "id": "door-quarantine-iii",
-      "x": 2550,
-      "y": 720,
+      "x": 5345,
+      "y": 660,
       "course": "a9e72a69-c1f9-4b12-8670-4ecdafb342ee",
-      "power": "switched"
+      "power": "switched",
+      "targets": [
+        "clear-6"
+      ]
     }
   ],
   "bulkheads": [
     {
       "id": "security-to-concourse",
       "x": 200,
-      "y": 720,
+      "y": 660,
       "to": "facility-concourse"
     }
   ],
   "evaluationBoards": [],
   "texts": [
     {
-      "x": 400,
-      "y": 540,
+      "x": 800,
+      "y": 480,
+      "w": 40,
+      "h": 105,
+      "text": "1",
+      "fontSize": 54,
+      "align": "center"
+    },
+    {
+      "x": 1640,
+      "y": 480,
+      "w": 40,
+      "h": 105,
+      "text": "2",
+      "fontSize": 54,
+      "align": "center"
+    },
+    {
+      "x": 2560,
+      "y": 480,
+      "w": 40,
+      "h": 105,
+      "text": "3",
+      "fontSize": 54,
+      "align": "center"
+    },
+    {
+      "x": 3480,
+      "y": 480,
+      "w": 40,
+      "h": 105,
+      "text": "4",
+      "fontSize": 54,
+      "align": "center"
+    },
+    {
+      "x": 4400,
+      "y": 480,
+      "w": 40,
+      "h": 105,
+      "text": "5",
+      "fontSize": 54,
+      "align": "center"
+    },
+    {
+      "x": 5320,
+      "y": 480,
+      "w": 40,
+      "h": 105,
+      "text": "6",
+      "fontSize": 54,
+      "align": "center"
+    },
+    {
+      "x": 380,
+      "y": 400,
       "w": 260,
       "h": 40,
       "text": "SECURITY",
@@ -102,14 +323,330 @@
       "style": "official"
     },
     {
-      "x": 400,
-      "y": 578,
+      "x": 380,
+      "y": 438,
       "w": 320,
       "h": 24,
-      "text": "RESPONSE UNITS · FIELDS · EMP · 6 COURSES",
+      "text": "CONTAINMENT · 6 COURSES",
       "fontSize": 12,
       "align": "left",
       "style": "official"
+    },
+    {
+      "x": 5700,
+      "y": 470,
+      "w": 220,
+      "h": 24,
+      "text": "RESPONSE UNIT · BAY 2",
+      "fontSize": 12,
+      "align": "center",
+      "style": "official"
+    },
+    {
+      "x": 5400,
+      "y": 340,
+      "w": 140,
+      "h": 40,
+      "text": "let it sleep",
+      "fontSize": 20,
+      "align": "center",
+      "style": "graffiti",
+      "rotation": -6
     }
-  ]
+  ],
+  "wallDoors": [
+    {
+      "name": "Cell A",
+      "x": 1320,
+      "y": 1000,
+      "condition": "sealed"
+    },
+    {
+      "name": "Cell B",
+      "x": 2240,
+      "y": 1000,
+      "condition": "sealed"
+    },
+    {
+      "name": "Cell C",
+      "x": 3160,
+      "y": 1000,
+      "condition": "jammed"
+    },
+    {
+      "name": "Cell D",
+      "x": 4080,
+      "y": 1000,
+      "condition": "jammed"
+    },
+    {
+      "name": "Cell E",
+      "x": 5000,
+      "y": 1000,
+      "condition": "caved-in"
+    },
+    {
+      "name": "Armoury",
+      "x": 520,
+      "y": 660,
+      "condition": "sealed"
+    }
+  ],
+  "loosePanels": [
+    {
+      "x": 2350,
+      "y": 225,
+      "leak": true
+    },
+    {
+      "x": 4600,
+      "y": 380,
+      "contents": "electrical"
+    }
+  ],
+  "forceFields": [
+    {
+      "name": "Bridge to 2",
+      "id": "bridge-2",
+      "x": 1000,
+      "y": 660,
+      "w": 560,
+      "h": 12,
+      "orientation": "horizontal",
+      "power": "switched"
+    },
+    {
+      "name": "Bridge to 3",
+      "id": "bridge-3",
+      "x": 1920,
+      "y": 660,
+      "w": 560,
+      "h": 12,
+      "orientation": "horizontal",
+      "power": "switched"
+    },
+    {
+      "name": "Bridge to 4",
+      "id": "bridge-4",
+      "x": 2840,
+      "y": 660,
+      "w": 560,
+      "h": 12,
+      "orientation": "horizontal",
+      "power": "switched"
+    },
+    {
+      "name": "Bridge to 5",
+      "id": "bridge-5",
+      "x": 3760,
+      "y": 660,
+      "w": 560,
+      "h": 12,
+      "orientation": "horizontal",
+      "power": "switched"
+    },
+    {
+      "name": "Bridge to 6",
+      "id": "bridge-6",
+      "x": 4680,
+      "y": 660,
+      "w": 560,
+      "h": 12,
+      "orientation": "horizontal",
+      "power": "switched"
+    },
+    {
+      "name": "Checkpoint scanner",
+      "id": "scanner",
+      "x": 339,
+      "y": 520,
+      "w": 12,
+      "h": 140,
+      "orientation": "vertical",
+      "mode": "objects",
+      "power": "always"
+    },
+    {
+      "name": "Bay seal",
+      "id": "bay-seal",
+      "x": 5566,
+      "y": 460,
+      "w": 12,
+      "h": 200,
+      "orientation": "vertical",
+      "power": "always"
+    },
+    {
+      "name": "Bay containment",
+      "id": "bay-containment",
+      "x": 5582,
+      "y": 460,
+      "w": 12,
+      "h": 200,
+      "orientation": "vertical",
+      "mode": "objects",
+      "power": "always"
+    }
+  ],
+  "wallLights": [
+    {
+      "name": "Clearance 1",
+      "id": "clear-1",
+      "x": 770,
+      "y": 610
+    },
+    {
+      "name": "Clearance 2",
+      "id": "clear-2",
+      "x": 1610,
+      "y": 610
+    },
+    {
+      "name": "Clearance 3",
+      "id": "clear-3",
+      "x": 2530,
+      "y": 610
+    },
+    {
+      "name": "Clearance 4",
+      "id": "clear-4",
+      "x": 3450,
+      "y": 610
+    },
+    {
+      "name": "Clearance 5",
+      "id": "clear-5",
+      "x": 4370,
+      "y": 610
+    },
+    {
+      "name": "Clearance 6",
+      "id": "clear-6",
+      "x": 5290,
+      "y": 610
+    }
+  ],
+  "lighting": {
+    "nightMode": true,
+    "ambient": 0,
+    "lights": [
+      {
+        "id": "lamp-cell-1",
+        "x": 1040,
+        "y": 720,
+        "intensity": 100,
+        "direction": 70,
+        "spread": 100,
+        "power": "always"
+      },
+      {
+        "id": "lamp-cell-2",
+        "x": 1960,
+        "y": 720,
+        "intensity": 100,
+        "direction": 70,
+        "spread": 100,
+        "power": "always"
+      },
+      {
+        "id": "lamp-cell-3",
+        "x": 2880,
+        "y": 720,
+        "intensity": 100,
+        "direction": 70,
+        "spread": 100,
+        "power": "always"
+      },
+      {
+        "id": "lamp-cell-4",
+        "x": 3800,
+        "y": 720,
+        "intensity": 100,
+        "direction": 70,
+        "spread": 100,
+        "power": "always"
+      },
+      {
+        "id": "lamp-cell-5",
+        "x": 4720,
+        "y": 720,
+        "intensity": 100,
+        "direction": 70,
+        "spread": 100,
+        "power": "always"
+      },
+      {
+        "id": "lamp-checkpoint",
+        "x": 420,
+        "y": 260,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 90,
+        "power": "always"
+      },
+      {
+        "id": "lamp-bay",
+        "x": 5780,
+        "y": 300,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 100,
+        "power": "always"
+      },
+      {
+        "id": "lamp-door-1",
+        "x": 820,
+        "y": 455,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 70,
+        "power": "always"
+      },
+      {
+        "id": "lamp-door-2",
+        "x": 1660,
+        "y": 455,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 70,
+        "power": "switched"
+      },
+      {
+        "id": "lamp-door-3",
+        "x": 2580,
+        "y": 455,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 70,
+        "power": "switched"
+      },
+      {
+        "id": "lamp-door-4",
+        "x": 3500,
+        "y": 455,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 70,
+        "power": "switched"
+      },
+      {
+        "id": "lamp-door-5",
+        "x": 4420,
+        "y": 455,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 70,
+        "power": "switched"
+      },
+      {
+        "id": "lamp-door-6",
+        "x": 5340,
+        "y": 455,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 70,
+        "power": "switched"
+      }
+    ]
+  }
 }

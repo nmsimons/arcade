@@ -88,8 +88,22 @@ in development builds only. What exists:
   basin. A ladder under each lip climbs out of a dry basin, and leaping down
   catches the lower lip, so the cascade is its own way back: about 17 seconds
   from the bulkhead to the last door and 15 back with normal controls.
-  Security and Assessment are still flat corridors that make the campaign
-  playable end to end, not designed wings.
+  Assessment is still a flat corridor that makes the campaign playable end to
+  end, not a designed wing.
+- Security's area (November 28, 2026) is the containment block: six checkpoint
+  decks along a steel gantry over five holding cells, each 560 wide, too wide to
+  jump. Passing a course switches on the blue force field that bridges its cell
+  to the next deck (`bridge-N`), the next door's spotlight and its own green
+  clearance lamp beside the door (`clear-N`), so a locked door stands across a
+  dark gap with no way over. A ladder through each deck's lip climbs out of a
+  cell back to the deck before it. The robot enters through a red scanner arch
+  beside the sealed armoury. At the far end a response unit sleeps in its bay
+  behind a blue field that keeps the robot out and a red one that keeps the unit
+  and its shots in: crossing to the last door wakes it, and it watches from its
+  plinth. The cells' doors are sealed near the entrance and caved in at the
+  far end, and loose panels gather toward it. About 13 seconds from the
+  bulkhead to the last door and back with normal controls; the gantry is the
+  loop.
 - Direct links ([Routes](#engineering-notes)): `/lab/levels/built-in/<file>` plays a
   course whose door is open, and finishing or leaving it returns the robot to
   that door. A locked course, a facility area or a missing file opens the
@@ -689,16 +703,19 @@ first wing ships.
   the shortcut open, every door within 30 seconds of the concourse. Both are
   measured with automated normal-control routes.
 - **Loops.** Every wing's far end opens a shortcut back to the concourse.
-  Where the way back is already quick, as down the Puzzles cascade, the route
-  itself is the loop.
+  Where the way back is already quick, as down the Puzzles cascade or along
+  Security's gantry, the route itself is the loop.
 - **Progress changes the room.** What a passed course switches is something the
   robot sees in the wing, in the wing's own machinery: Boot Camp's force fields
-  switch off, Gravity's door spotlights come on, the Puzzles basins fill. A
+  switch off, Gravity's door spotlights come on, the Puzzles basins fill,
+  Security's field bridges switch on. A
   locked door's surroundings stay dark or idle until then, so the next door
   reads as next before its placard is read.
 - **Machines, not hunters.** Shovebots and other working machines can keep their
   narrow jobs in wings. Hunting Repulsorbots belong in courses, where their
-  pressure is the exercise.
+  pressure is the exercise. A contained one can be scenery: Security's response
+  unit is held behind a blue field and a red one, with no EMP in the wing to
+  free it, so it threatens nothing.
 - **Show the sealed building.** Staff doors and freight exits are visible and
   stay sealed. The canon's sealed access is something the robot sees, not reads.
 - **Condition worsens with depth.** A wing's entrance is its best-kept part; its

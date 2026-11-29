@@ -1,8 +1,6 @@
-import { gameCamera } from './camera.ts'
-export { LEVEL_BOTTOM_PADDING } from './camera.ts'
 import type { Platform, Player } from './model.ts'
 import { airBoostStrength } from './model.ts'
-import { LEVEL_GRID_SIZE, levelHeight, levelTerrain } from './level.ts'
+import { LEVEL_GRID_SIZE, levelHeight } from './level.ts'
 import type { JumpLevel } from './level.ts'
 import { ROPE_BREAK_SECONDS, ropeEnds, ropePath } from './climbables.ts'
 import type { ClimbableWorld, Point } from './climbables.ts'
@@ -24,12 +22,11 @@ import { drawWallDoors, wallLettering } from './wallDoor.ts'
 import { drawTerrainTrim, drawWallStripes } from './hazardStripes.ts'
 import { drawSlickTerrain } from './slickTerrain.ts'
 import { drawWallPipeRust, drawWallPipes } from './wallPipes.ts'
-import { drawChargingBay, drawChargingBayCover, ROBOT_BAY_WIDTH_SCALE } from './goal.ts'
+import { drawChargingBay, ROBOT_BAY_WIDTH_SCALE } from './goal.ts'
 import { backWallPath, drawLandscape } from './environment.ts'
 import { drawTerrainGroundCover, drawTerrainGroundCoverSurface } from './terrainGroundCover.ts'
 import { drawCaveWall } from './caveWall.ts'
 import { drawPaintedWall } from './paintedWall.ts'
-import { drawAthlete } from './athleteDraw.ts'
 import { layerSkipped } from './measureLayers.ts'
 import { reportWall } from './debugFrames.ts'
 export { drawAthlete } from './athleteDraw.ts'
@@ -201,14 +198,4 @@ export function drawCheckpointMarkers(ctx: CanvasRenderingContext2D, p: Player, 
   for (const [index, point] of level.checkpoints.entries()) {
     ctx.fillStyle = p.checkpoint >= index + 1 ? ACCENT : '#a0a3a4'; ctx.fillRect(point.x - 4, point.y - 2, 8, 2)
   }
-}
-export function drawPlayground(ctx: CanvasRenderingContext2D, width: number, height: number, p: Player, level: JumpLevel, view = gameCamera(width, height, p, level, false)) {
-  const { zoom, x, y } = view
-  ctx.save(); ctx.scale(zoom, zoom); ctx.translate(-x, -y)
-  drawLevelBackdrop(ctx, level, { x, y, w: width / zoom, h: height / zoom }, zoom)
-  drawTerrain(ctx, levelTerrain(level), level.platforms, level); drawClimbables(ctx, p, level.climbables)
-  drawCheckpointMarkers(ctx, p, level)
-  drawMovementEffects(ctx, p); drawAthlete(ctx, p)
-  if (level.entrance.kind === 'charging-bay') drawChargingBayCover(ctx, level.entrance)
-  ctx.restore()
 }

@@ -104,12 +104,25 @@ export const bulkheadSignBounds = (door: Pick<Bulkhead, 'x' | 'y'>) => ({ x: doo
 /** A level door's level is lettered above its lighter frame the same way, and the Exit's larger. */
 export const courseDoorSignBounds = (door: Pick<CourseDoor, 'x' | 'y' | 'dispatch'>) => door.dispatch ? exitSignBounds(door) : ({ x: door.x - 150, y: door.y - 109, w: 300, h: 22 })
 
+/**
+ * Each door's lettering, kept while the door stays where it is and says the same. Wall text keeps its line layout
+ * and its raster by the WallText object (wallText.ts, subpixelRaster.ts), so a sign made afresh every frame measured
+ * and drew its lettering anew every frame.
+ */
+const doorSigns = new WeakMap<object, { key: string; sign: WallText }>()
+function doorSign(door: Pick<CourseDoor, 'x' | 'y'> & { dispatch?: boolean }, kind: 'bulkhead' | 'door', text: string, make: () => WallText) {
+  const key = `${kind}:${door.x},${door.y},${!!door.dispatch}:${text}`, cached = doorSigns.get(door)
+  if (cached?.key === key) return cached.sign
+  const sign = make()
+  doorSigns.set(door, { key, sign })
+  return sign
+}
 /** Door and bulkhead lettering is painted on the wall, so it follows the room's light and stays when the door is shut. */
 export function bulkheadSign(door: Pick<Bulkhead, 'x' | 'y'>, text: string): WallText {
-  return { ...bulkheadSignBounds(door), text, fontSize: 18, align: 'center', style: 'official' }
+  return doorSign(door, 'bulkhead', text, () => ({ ...bulkheadSignBounds(door), text, fontSize: 18, align: 'center', style: 'official' }))
 }
 export function courseDoorSign(door: Pick<CourseDoor, 'x' | 'y' | 'dispatch'>, text: string): WallText {
-  return door.dispatch ? exitSign(door, text) : { ...courseDoorSignBounds(door), text, fontSize: 16, align: 'center', style: 'official' }
+  return doorSign(door, 'door', text, () => door.dispatch ? exitSign(door, text) : { ...courseDoorSignBounds(door), text, fontSize: 16, align: 'center', style: 'official' })
 }
 /** A facility area's doors and boards, and what ages them: its ID, stains and water. */
 export type HubArt = { courseDoors?: CourseDoor[]; bulkheads?: Bulkhead[]; evaluationBoards?: EvaluationBoard[] } & NonNullable<Parameters<typeof wallWear>[0]>

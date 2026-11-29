@@ -1467,30 +1467,30 @@
     {
       "name": "Pocket",
       "x": 1695,
-      "y": 920,
-      "w": 80,
+      "y": 925,
+      "w": 70,
       "targets": [
         "7c314bf7-c34b-4898-8c6a-6b9b02cabecd",
         "lamp-pocket"
       ],
       "mode": "touch",
+      "facing": "left",
       "behavior": "toggle",
-      "startsOn": false,
-      "facing": "left"
+      "startsOn": false
     },
     {
       "name": "Floor",
       "x": 3200,
-      "y": 1940,
+      "y": 1925,
       "w": 80,
       "targets": [
         "7c314bf7-c34b-4898-8c6a-6b9b02cabecd",
         "lamp-floor"
       ],
       "mode": "touch",
+      "facing": "left",
       "behavior": "toggle",
-      "startsOn": false,
-      "facing": "left"
+      "startsOn": false
     }
   ],
   "robots": [

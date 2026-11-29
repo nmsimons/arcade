@@ -79,11 +79,12 @@ test('Ascent II: left alone, the water rises to the sill, seals the exit and ope
   assert.equal(hatch.y, shut - hatch.definition.h, 'the hatch has risen clear of the alcove')
 })
 
-test('Exit I: the exit needs the pocket switch, the floor switch and the ball on its plate, each shown by its lamp', () => {
+test('Exit I: the exit needs the pocket toggle, the floor toggle and the ball on its plate, each shown by its lamp', () => {
   const exit = level(ID.exitI), names = ['Pocket', 'Floor', 'Ball plate'], lamps = ['lamp-pocket', 'lamp-floor', 'lamp-ball']
   const index = names.map(name => exit.triggers.findIndex(plate => plate.name === name))
   assert.ok(index.every(i => i >= 0))
-  assert.deepEqual(index.map(i => exit.triggers[i].behavior), ['switch', 'switch', undefined], 'the two switches latch; the ball holds its plate down')
+  assert.deepEqual(index.map(i => [exit.triggers[i].behavior, exit.triggers[i].facing]), [['toggle', 'left'], ['toggle', 'left'], [undefined, undefined]],
+    'the two switches are toggles on walls; the ball holds its plate down')
   for (let mask = 0; mask < 8; mask++) {
     const plates = exit.triggers.map((_, i) => ({ active: index.some((at, bit) => at === i && mask & (1 << bit)) }))
     const states = resolveSwitchStates(exit, plates)
@@ -105,4 +106,15 @@ for (const recording of completions.runs) test(`the recorded ${recording.route} 
   assert.equal(run.finished, true, recording.note)
   if (recording.route === 'climb') assert.deepEqual(seen, { sealed: false, drained: false, hatch: false }, 'out before the flood reaches the sill')
   if (recording.route === 'flood') assert.deepEqual(seen, { sealed: true, drained: true, hatch: true }, 'sealed, drained through the opened hatch, then out')
+})
+
+test('Exit I: left alone, the Repulsorbot never works the Floor toggle on its wall', () => {
+  // On the floor, the old latching plate was pressed by the bot about 48 seconds in, so a patient player could skip it.
+  const exit = level(ID.exitI), floor = exit.triggers.findIndex(plate => plate.name === 'Floor')
+  const run = createRun(exit)
+  for (let frame = 0; frame < 120 * 90; frame++) {
+    stepRun(run, NEUTRAL_INPUT)
+    if (frame === 120) Object.assign(run.player, { x: 2800, y: 960 }) // waiting on the button rock, out of its reach
+    assert.equal(run.triggers[floor].active, false, `at ${(frame / 120).toFixed(1)} s`)
+  }
 })

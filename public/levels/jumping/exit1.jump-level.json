@@ -10,6 +10,7 @@
       "y": 1460,
       "w": 880,
       "h": 480,
+      "zIndex": 2,
       "polygon": [
         [
           60,
@@ -86,6 +87,7 @@
       "y": 1260,
       "w": 720,
       "h": 480,
+      "zIndex": 3,
       "polygon": [
         [
           0,
@@ -158,6 +160,7 @@
       "y": 440,
       "w": 1190,
       "h": 1055,
+      "zIndex": 4,
       "polygon": [
         [
           410,
@@ -294,6 +297,7 @@
       "y": 1540,
       "w": 400,
       "h": 480,
+      "zIndex": 5,
       "polygon": [
         [
           0,
@@ -330,6 +334,7 @@
       "y": 680,
       "w": 740,
       "h": 720,
+      "zIndex": 6,
       "polygon": [
         [
           20,
@@ -402,6 +407,7 @@
       "y": 1540,
       "w": 1080,
       "h": 480,
+      "zIndex": 7,
       "polygon": [
         [
           160,
@@ -458,6 +464,7 @@
       "y": 220,
       "w": 500,
       "h": 1220,
+      "zIndex": 8,
       "polygon": [
         [
           0,
@@ -526,6 +533,7 @@
       "y": 2000,
       "w": 220,
       "h": 20,
+      "zIndex": 9,
       "polygon": [
         [
           180,
@@ -546,6 +554,7 @@
       "y": 1120,
       "w": 320,
       "h": 900,
+      "zIndex": 10,
       "polygon": [
         [
           280,
@@ -582,6 +591,7 @@
       "y": 960,
       "w": 680,
       "h": 380,
+      "zIndex": 11,
       "polygon": [
         [
           120,
@@ -630,6 +640,7 @@
       "y": 1900,
       "w": 720,
       "h": 120,
+      "zIndex": 12,
       "material": "steel",
       "polygon": [
         [
@@ -663,6 +674,7 @@
       "y": 1760,
       "w": 480,
       "h": 40,
+      "zIndex": 13,
       "material": "steel",
       "polygon": [
         [
@@ -696,6 +708,7 @@
       "y": 1620,
       "w": 520,
       "h": 60,
+      "zIndex": 14,
       "material": "steel",
       "polygon": [
         [
@@ -729,6 +742,7 @@
       "y": 1520,
       "w": 320,
       "h": 40,
+      "zIndex": 15,
       "material": "steel",
       "polygon": [
         [
@@ -762,6 +776,7 @@
       "y": 1480,
       "w": 560,
       "h": 80,
+      "zIndex": 16,
       "material": "steel",
       "polygon": [
         [
@@ -795,6 +810,7 @@
       "y": 1780,
       "w": 260,
       "h": 20,
+      "zIndex": 17,
       "material": "steel",
       "polygon": [
         [
@@ -819,7 +835,8 @@
       "x": 3200,
       "y": 1900,
       "w": 160,
-      "h": 20,
+      "h": 120,
+      "zIndex": 1,
       "material": "steel",
       "polygon": [
         [
@@ -832,13 +849,20 @@
         ],
         [
           160,
-          20
+          120
         ],
         [
           0,
-          20
+          120
         ]
       ]
+    },
+    {
+      "x": 1695,
+      "y": 920,
+      "w": 20,
+      "h": 80,
+      "material": "steel"
     }
   ],
   "entrance": {
@@ -870,7 +894,7 @@
         "length": 200,
         "segments": 25,
         "rest": {
-          "key": "7:748dc87986890a33",
+          "key": "7:adc89db1efc0b497",
           "points": [
             [
               1620,
@@ -1045,7 +1069,7 @@
           "y": 140
         },
         "rest": {
-          "key": "7:ebebec7684835d18",
+          "key": "7:17891ceebb4f5936",
           "points": [
             [
               600,
@@ -1334,6 +1358,7 @@
       }
     ]
   },
+  "timing": "untimed",
   "wallFinish": "plate",
   "floor": 2020,
   "goal": {
@@ -1429,6 +1454,7 @@
       "startsOn": false
     },
     {
+      "name": "Ball plate",
       "x": 475,
       "y": 2020,
       "w": 100,
@@ -1436,32 +1462,35 @@
         "7c314bf7-c34b-4898-8c6a-6b9b02cabecd",
         "lamp-ball"
       ],
-      "mode": "touch",
-      "name": "Ball plate"
+      "mode": "touch"
     },
     {
       "name": "Pocket",
-      "mode": "touch",
-      "behavior": "switch",
-      "x": 1620,
-      "y": 1000,
+      "x": 1695,
+      "y": 920,
       "w": 80,
       "targets": [
         "7c314bf7-c34b-4898-8c6a-6b9b02cabecd",
         "lamp-pocket"
-      ]
+      ],
+      "mode": "touch",
+      "behavior": "toggle",
+      "startsOn": false,
+      "facing": "left"
     },
     {
       "name": "Floor",
-      "mode": "touch",
-      "behavior": "switch",
-      "x": 3080,
-      "y": 2020,
+      "x": 3200,
+      "y": 1940,
       "w": 80,
       "targets": [
         "7c314bf7-c34b-4898-8c6a-6b9b02cabecd",
         "lamp-floor"
-      ]
+      ],
+      "mode": "touch",
+      "behavior": "toggle",
+      "startsOn": false,
+      "facing": "left"
     }
   ],
   "robots": [
@@ -1705,6 +1734,5 @@
         "power": "always"
       }
     ]
-  },
-  "timing": "untimed"
+  }
 }

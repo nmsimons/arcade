@@ -482,6 +482,10 @@ Give a first encounter space to retreat or get above it. Increasing aggression
 inside a cramped physics pile is rarely a good difficulty progression.
 
 Rbots can operate controls, so include their access when designing a trap.
+A floor plate on a hunter's beat gets pressed as it patrols: Exit I's floor
+switch below the Rbot's ledge was latched by the bot within a minute. A plate
+on a wall is pressed by walking into it, which a patrolling bot does not do;
+the same switch as a wall toggle went untouched for three minutes.
 A control in the hunter's approach can change state before the player reaches
 it. Place the control deliberately and test which side of the barrier contains
 the hunter when it activates. Consider a reversible control when an early seal

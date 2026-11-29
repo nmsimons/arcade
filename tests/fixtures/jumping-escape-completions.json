@@ -964,9 +964,9 @@
     {
       "level": "13b9b9d7-7937-4989-bc03-21238e7e58f2",
       "route": "switches",
-      "note": "Exit I: buttons 2 and 4, the Floor switch, the Pocket switch by two wall jumps and the rope, the ball onto its plate, then the door.",
+      "note": "Exit I: buttons 2 and 4, the Floor toggle on the wall below the Rbot ledge, the Pocket toggle on the post by two wall jumps and the rope, the ball onto its plate, then the door.",
       "finished": true,
-      "frames": 4379,
+      "frames": 4674,
       "trace": [
         {
           "frames": 91,
@@ -1071,13 +1071,23 @@
           "input": {}
         },
         {
-          "frames": 27,
+          "frames": 56,
           "input": {
-            "move": 0.3048780487804878
+            "move": 1
           }
         },
         {
           "frames": 20,
+          "input": {}
+        },
+        {
+          "frames": 66,
+          "input": {
+            "move": -0.3048780487804878
+          }
+        },
+        {
+          "frames": 10,
           "input": {}
         },
         {
@@ -1193,7 +1203,7 @@
           }
         },
         {
-          "frames": 18,
+          "frames": 49,
           "input": {
             "move": 0.3048780487804878
           }
@@ -1203,23 +1213,35 @@
           "input": {}
         },
         {
-          "frames": 40,
+          "frames": 51,
           "input": {
             "move": -0.3048780487804878
           }
         },
         {
-          "frames": 110,
+          "frames": 54,
           "input": {}
         },
         {
-          "frames": 241,
+          "frames": 142,
+          "input": {
+            "drop": true,
+            "descend": true,
+            "crouch": true
+          }
+        },
+        {
+          "frames": 79,
+          "input": {}
+        },
+        {
+          "frames": 223,
           "input": {
             "move": -1
           }
         },
         {
-          "frames": 56,
+          "frames": 57,
           "input": {
             "move": -0.3048780487804878
           }

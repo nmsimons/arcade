@@ -184,8 +184,8 @@ the clock. Details are in the facility doc's release section.
   separate drain speed, 10% a second against 1.9% filling) only until the sill
   is dry, then holds, and the robot swims back up. A lamp lights the hatch from
   the start.
-- **Exit I.** Untimed, no clock. The two detour coins became latching switches
-  (the pocket above the rope, the floor below the Rbot's ledge) and the exit
+- **Exit I.** Untimed, no clock. The two detour coins became toggles on walls
+  (a post in the pocket above the rope, the block below the Rbot's ledge) and the exit
   shows three lamps: pocket, floor, ball plate. The third coin was not on any
   needed route and went. Ladder 2455 now reaches the ramp, so Up grabs it from
   standing.
@@ -199,17 +199,17 @@ Evidence, all headless with normal controls from a fresh start
 | --- | --- | --- |
 | Ascent II climb | 5378 (44.8 s) | Out 5.3 s before the seal at 50.1 s; a skilled route is 1.2 s quicker |
 | Ascent II flood recovery | 17452 (145 s) | Sealed, swim down, Drain, exit reopens, swim up and out |
-| Exit I | 4379 (36.5 s) | Buttons, Floor, Pocket, ball, door |
+| Exit I | 4674 (39.0 s) | Buttons, Floor toggle, Pocket toggle, ball, door |
 
 Found while recording, not changed:
 
-1. **Rbot presses Exit I's Floor switch.** Left alone, it latched the switch
-   about 48 seconds in, so a patient player can skip that detour, and its lamp
-   can light while the player is elsewhere. A low roof that only the robot fits
-   under (75 against the Rbot's 84) worked against the Rbot but wedged the
-   robot in the 20-unit slot beside T16, and every other roof sealed the area
-   off, so it was taken out. *Decided November 29: leave it as is, the
-   hunter's doing.*
+1. **Rbot pressed Exit I's Floor switch.** Left alone, it latched the floor
+   plate about 48 seconds in, so a patient player could skip that detour. A low
+   roof only the robot fits under wedged the robot beside T16 and was taken
+   out. *Resolved November 29:* Nick added a post in the pocket and took the
+   T16 ledge down to the floor, and both switches are now toggles on those
+   walls. The Rbot never touched the wall toggle in three minutes alone, and a
+   test holds that.
 2. **Exit I may now be simple** once the trick of bracing on the ball is found:
    the plate's drag always centres the ball. What carries it is the button
    logic, the double wall jump to the pocket and getting back west past the

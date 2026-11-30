@@ -1480,7 +1480,8 @@
       "kind": "ball",
       "x": 535,
       "y": 1100,
-      "size": 30
+      "size": 30,
+      "weight": "heavy"
     },
     {
       "kind": "ball",

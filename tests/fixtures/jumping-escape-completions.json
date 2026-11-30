@@ -420,13 +420,13 @@
     },
     {
       "level": "d52a327a-3f29-4c04-b501-3ee77d6e2e42",
-      "route": "flood",
-      "note": "Ascent II: wait near the top until the flood seals the exit, swim down into the opened hatch, press Drain, swim back up on the lowered water and leave.",
+      "route": "drain",
+      "note": "Ascent II: wait at the top until the flood seals the exit, swim down to the Drain plate and hold it until the shaft is empty, then let go: the water rises again at once.",
       "finished": true,
       "frames": 17452,
       "trace": [
         {
-          "frames": 19,
+          "frames": 31,
           "input": {
             "move": -1
           }
@@ -672,7 +672,7 @@
           }
         },
         {
-          "frames": 1184,
+          "frames": 1172,
           "input": {}
         },
         {
@@ -682,7 +682,7 @@
           }
         },
         {
-          "frames": 240,
+          "frames": 260,
           "input": {}
         },
         {
@@ -692,18 +692,18 @@
           }
         },
         {
-          "frames": 64,
+          "frames": 71,
           "input": {
             "move": 1,
             "climb": true
           }
         },
         {
-          "frames": 7,
+          "frames": 8,
           "input": {}
         },
         {
-          "frames": 8,
+          "frames": 18,
           "input": {
             "move": -0.3048780487804878
           }
@@ -826,7 +826,7 @@
           }
         },
         {
-          "frames": 762,
+          "frames": 724,
           "input": {}
         },
         {
@@ -881,82 +881,18 @@
           }
         },
         {
-          "frames": 243,
+          "frames": 1188,
           "input": {
-            "move": -1
-          }
-        },
-        {
-          "frames": 83,
-          "input": {
-            "climb": true,
-            "move": -1
-          }
-        },
-        {
-          "frames": 1486,
-          "input": {
-            "climb": true
-          }
-        },
-        {
-          "frames": 227,
-          "input": {
-            "climb": true,
-            "move": 1
-          }
-        },
-        {
-          "frames": 2654,
-          "input": {
-            "climb": true
-          }
-        },
-        {
-          "frames": 173,
-          "input": {
+            "move": 1,
             "drop": true,
             "descend": true,
             "crouch": true
           }
         },
         {
-          "frames": 442,
+          "frames": 546,
           "input": {
             "move": -1
-          }
-        },
-        {
-          "frames": 40,
-          "input": {}
-        },
-        {
-          "frames": 188,
-          "input": {
-            "climb": true
-          }
-        },
-        {
-          "frames": 20,
-          "input": {}
-        },
-        {
-          "frames": 24,
-          "input": {
-            "jump": true
-          }
-        },
-        {
-          "frames": 90,
-          "input": {
-            "move": -1,
-            "climb": true
-          }
-        },
-        {
-          "frames": 90,
-          "input": {
-            "climb": true
           }
         }
       ]

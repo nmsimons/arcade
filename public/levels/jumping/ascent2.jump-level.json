@@ -15,7 +15,7 @@
     {
       "x": 660,
       "y": 3665,
-      "w": 250,
+      "w": 275,
       "h": 335,
       "material": "stone",
       "polygon": [
@@ -32,8 +32,8 @@
           80
         ],
         [
-          245,
-          150
+          275,
+          105
         ],
         [
           225,
@@ -316,7 +316,7 @@
     }
   ],
   "entrance": {
-    "x": 785,
+    "x": 825,
     "y": 3665,
     "kind": "hatch"
   },
@@ -345,18 +345,7 @@
     "d": 50
   },
   "props": [],
-  "mechanisms": [
-    {
-      "name": "Drain hatch",
-      "id": "drain-hatch",
-      "kind": "gate",
-      "x": 1320,
-      "y": 3900,
-      "w": 20,
-      "h": 100,
-      "travel": 100
-    }
-  ],
+  "mechanisms": [],
   "triggers": [
     {
       "name": "Drain",
@@ -365,18 +354,34 @@
       "w": 60,
       "targets": [
         "e9d9be61-f37e-4924-8b7e-12e91aabb395:fill",
-        "e9d9be61-f37e-4924-8b7e-12e91aabb395:drain",
-        "drain-hatch"
+        "e9d9be61-f37e-4924-8b7e-12e91aabb395:drain"
       ],
       "mode": "touch",
       "facing": "left",
-      "behavior": "switch"
+      "behavior": "pressure"
     }
   ],
   "robots": [],
   "timers": [],
   "pickups": [],
-  "texts": [],
+  "texts": [
+    {
+      "x": 1350,
+      "y": 3905,
+      "w": 105,
+      "h": 80,
+      "text": "DRAIN",
+      "fontSize": 28,
+      "align": "left"
+    }
+  ],
+  "wallDoors": [
+    {
+      "x": 590,
+      "y": 3455,
+      "condition": "sealed"
+    }
+  ],
   "loosePanels": [
     {
       "x": 1020,
@@ -549,9 +554,7 @@
       "armLength": 100,
       "size": 40,
       "targets": [
-        "exit",
-        "drain-hatch",
-        "e9d9be61-f37e-4924-8b7e-12e91aabb395:drain"
+        "exit"
       ]
     }
   ],
@@ -560,48 +563,30 @@
     "ambient": 0,
     "lights": [
       {
-        "id": "7a65cb91-7cfd-4d54-87c5-86f7841a8edf",
-        "x": 810,
-        "y": 2540,
-        "intensity": 100,
-        "direction": 65,
-        "spread": 150,
-        "power": "always"
-      },
-      {
         "id": "d6b4b4b3-5835-449b-bc6b-137249515b99",
         "x": 1085,
         "y": 2895,
         "intensity": 100,
         "direction": 120,
-        "spread": 90,
+        "spread": 65,
         "power": "always"
       },
       {
         "id": "66ecaa75-9a9d-4ef5-9484-d6d65041e1b6",
-        "x": 810,
-        "y": 3400,
+        "x": 595,
+        "y": 3095,
         "intensity": 100,
         "direction": 90,
-        "spread": 45,
+        "spread": 100,
         "power": "always"
       },
       {
         "id": "3925b269-79b4-4db7-8c46-4e0763f44db3",
-        "x": 1300,
-        "y": 1865,
+        "x": 1380,
+        "y": 1935,
         "intensity": 100,
         "direction": 130,
-        "spread": 90,
-        "power": "always"
-      },
-      {
-        "id": "6d4cccdc-0981-4c5b-866c-5b6e5ea98121",
-        "x": 800,
-        "y": 1050,
-        "intensity": 100,
-        "direction": 40,
-        "spread": 115,
+        "spread": 105,
         "power": "always"
       },
       {
@@ -611,15 +596,6 @@
         "intensity": 100,
         "direction": 135,
         "spread": 160,
-        "power": "always"
-      },
-      {
-        "id": "lamp-drain",
-        "x": 1270,
-        "y": 3810,
-        "intensity": 100,
-        "direction": 50,
-        "spread": 70,
         "power": "always"
       }
     ]

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRun, stepRun } from './helpers/jumping-active-run.mjs'
+import { createRun as createRawRun } from '../src/games/jumping/challenge.ts'
 import { readBuiltinLevel } from './helpers/jumping-builtin-levels.mjs'
 import { parseLevel } from '../src/games/jumping/level.ts'
 import { NEUTRAL_INPUT, STEP } from '../src/games/jumping/model.ts'
@@ -87,36 +88,31 @@ test('the escape levels after Ascent carry no course equipment: untimed, with no
   assert.notEqual(level(ID.ascent).timing, 'untimed', 'Ascent stays the final timed course')
 })
 
-test('Ascent II: the flood seals the exit at its sill, and only then opens the hatch over the drain, which lowers the water to just below the sill', () => {
+test('Ascent II: the flood seals the exit at its sill, and the Drain plate runs the drain only while it is held', () => {
   const ascent = level(ID.ascentII), sill = ascent.floatSwitches.findIndex(float => float.id === 'exit-sill')
   const drain = ascent.triggers.findIndex(plate => plate.name === 'Drain'), pool = ascent.gravityPlates.find(plate => plate.effect === 'water').id
   assert.ok(sill >= 0 && drain >= 0)
+  assert.equal(ascent.triggers[drain].behavior, 'pressure', 'a pressure plate: letting go stops the drain')
   for (const flooded of [false, true]) for (const pressed of [false, true]) {
     const floats = ascent.floatSwitches.map((_, index) => ({ active: index === sill && flooded }))
     const plates = ascent.triggers.map((_, index) => ({ active: index === drain && pressed }))
     const states = resolveSwitchStates(ascent, plates, floats)
     const what = `flooded ${flooded}, drain ${pressed}`
     assert.equal(states.get('exit'), !flooded, `the exit is open while its sill is dry (${what})`)
-    assert.equal(states.get('drain-hatch'), flooded || pressed, `the hatch opens with the flood and stays open once drained (${what})`)
-    assert.equal(states.get(`${pool}:fill`), !pressed, `the shaft fills until the drain is pressed (${what})`)
-    // The robot needs the water to climb, so the drain stops once the sill is dry rather than emptying the shaft.
-    assert.equal(states.get(`${pool}:drain`), pressed && flooded, `the drain runs only while the sill is flooded (${what})`)
+    assert.equal(states.get(`${pool}:fill`), !pressed, `the shaft fills unless the drain is held (${what})`)
+    assert.equal(states.get(`${pool}:drain`), pressed, `the drain runs while it is held (${what})`)
   }
 })
 
-test('Ascent II: left alone, the water rises to the sill, seals the exit and opens the drain hatch', () => {
-  const run = createRun(level(ID.ascentII)), hatch = run.mechanisms.find(m => m.definition.id === 'drain-hatch')
-  const shut = hatch.y
+test('Ascent II: left alone, the water rises to the sill and seals the exit', () => {
+  const run = createRun(level(ID.ascentII))
   let sealed = null
   for (let frame = 1; frame <= 120 * 70 && sealed === null; frame++) {
     stepRun(run, NEUTRAL_INPUT)
     if (!run.goalLit) sealed = frame / 120
-    else assert.equal(hatch.y, shut, 'the hatch stays shut until the flood reaches the sill')
   }
   // The flood is the level's deadline: about as long as the old D grade's 50 seconds.
   assert.ok(sealed !== null && sealed > 40 && sealed < 55, `the exit seals at ${sealed?.toFixed(1)} s`)
-  for (let frame = 0; frame < 240; frame++) stepRun(run, NEUTRAL_INPUT)
-  assert.equal(hatch.y, shut - hatch.definition.h, 'the hatch has risen clear of the alcove')
 })
 
 test('Exit I: the exit needs the pocket toggle, the floor toggle and the ball on its plate, each shown by its lamp', () => {
@@ -135,17 +131,24 @@ test('Exit I: the exit needs the pocket toggle, the floor toggle and the ball on
 
 // Completion routes recorded from a fresh start with normal controls (tests/fixtures/jumping-escape-completions.json).
 const completions = JSON.parse(readFileSync(new URL('./fixtures/jumping-escape-completions.json', import.meta.url), 'utf8'))
-for (const recording of completions.runs) test(`the recorded ${recording.route} route completes ${level(recording.level).name}`, () => {
-  const run = createRun(level(recording.level)), seen = { sealed: false, drained: false, hatch: false }
-  const hatch = run.mechanisms.find(m => m.definition.id === 'drain-hatch'), shut = hatch?.y
-  const drain = run.level.triggers.findIndex(plate => plate.name === 'Drain')
+for (const recording of completions.runs) test(`the recorded ${recording.route} route ${recording.route === 'drain' ? 'drains and refills' : 'completes'} ${level(recording.level).name}`, () => {
+  // A recording downloaded from a playtest (inputRecording.ts) starts at the entrance; the scripted ones just after it.
+  const run = recording.start === 'entrance' ? createRawRun(level(recording.level)) : createRun(level(recording.level))
+  const seen = { sealed: false, emptied: false, refilling: false }
+  const drain = run.level.triggers.findIndex(plate => plate.name === 'Drain'), pool = run.water.pools[0]
   for (const { frames, input } of recording.trace) for (let i = 0; i < frames && !run.finished; i++) {
     stepRun(run, { ...NEUTRAL_INPUT, ...input }, STEP)
-    seen.sealed ||= !run.goalLit; seen.hatch ||= !!hatch && hatch.y < shut; seen.drained ||= drain >= 0 && run.triggers[drain].active
+    seen.sealed ||= !run.goalLit
+    if (pool && drain >= 0 && run.triggers[drain].active && pool.level <= pool.definition.waterMinLevel + .01) seen.emptied = true
+    if (seen.emptied && !run.triggers[drain].active && pool.level > pool.definition.waterMinLevel + 5) seen.refilling = true
+  }
+  if (recording.route === 'drain') {
+    // Holding Drain empties the shaft; letting go starts the flood again from the floor.
+    assert.deepEqual(seen, { sealed: true, emptied: true, refilling: true }, recording.note)
+    return
   }
   assert.equal(run.finished, true, recording.note)
-  if (recording.route === 'climb') assert.deepEqual(seen, { sealed: false, drained: false, hatch: false }, 'out before the flood reaches the sill')
-  if (recording.route === 'flood') assert.deepEqual(seen, { sealed: true, drained: true, hatch: true }, 'sealed, drained through the opened hatch, then out')
+  if (recording.route === 'climb') assert.equal(seen.sealed, false, 'out before the flood reaches the sill')
 })
 
 test('Exit I: left alone, the Repulsorbot never works the Floor toggle on its wall', () => {

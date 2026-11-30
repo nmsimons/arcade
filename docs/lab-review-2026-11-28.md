@@ -354,3 +354,30 @@ distance test. The verified ones are on the branch (the last commit); the rest:
    hits off grips), which share the departure capture on this branch.
 5. Then the code clean-ups, starting with the single duplicate path and the
    object-kind registry in the studio, and the paused-redraw flag.
+
+### Ascent II's held drain (November 29, later)
+
+Nick reworked Ascent II: the drain hatch and its lamp are gone, the Drain button
+is a pressure plate always in reach, and the sill float now only seals the exit.
+While Drain is held the shaft empties (about 10 seconds from full, holding Right
+and Down so the floating robot keeps contact); as soon as it is let go, the water
+rises again at the fill rate, 74 units a second. The mound gained a ledge on its
+right side for climbing up from the floor, and the start moved to x 825.
+
+Checked headless with normal controls: the climb still completes; the exit seals
+about 50 seconds in; the recorded drain route (seal, swim down, hold Drain until
+empty, let go) shows the water rising again at once. The test now checks that
+recording instead of a completion.
+
+Found, then answered: **no scripted recovery climb after a full drain.** Nick has
+made it by hand, so it is possible and the level stays as he built it; it is
+clearly tighter than a fresh start, and the drain route test stops at the refill. Released at
+the floor with 39 units of water, the robot is swimming within a second, takes
+about 4.5 seconds to swim back to the mound, and arrives with the water over the
+mound top. From there it rides the water (rising 74 a second, swimming up 100),
+which reaches T12 about 2 seconds later than on a fresh start, and covers the
+upper platforms before they can be jumped dry; three scripted attempts reached
+the exit platform after the seal. A fresh start works because the robot stands
+dry on the mound and is about 9 seconds ahead of the water by T10. If the
+recovery proves too hard for players, options are the Drain plate on the mound,
+a lower `waterMinLevel`, or a shorter recovery.

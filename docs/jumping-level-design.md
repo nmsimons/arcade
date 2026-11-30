@@ -76,12 +76,12 @@ The escape route after the final course is untimed, and course equipment
 physical. A hazard can set the pace in place of the clock: Ascent II's rising
 flood seals the exit at its sill, about where its old deadline fell. Make failing
 such a hazard cost effort in the world, not a restart: when the flood wins, a
-drain at the foot of the shaft lowers it, faster than it rose, and the long
-swim down and back up is the penalty, not a wait. Undo only as much as the
-failure did: Ascent II's climb needs the water, so its drain stops once the
-exit's sill is dry; emptying the shaft stranded the robot on the floor. Keep the
-recovery out of reach until it is needed (a hatch the same float opens), so it
-never becomes a way to skip the challenge. A
+Drain plate at the foot of the shaft lowers it, faster than it rose, for as long
+as it is held, and the swim down and the climb back up are the penalty. Check
+that the climb back up can actually be made: after letting go, the robot must be
+able to get ahead of the water again, as a fresh start is (Ascent II's fresh
+start stands dry on a mound about 9 seconds ahead of the water by its middle).
+A
 coin lock becomes switches where the coins forced a detour, with a lamp for each
 condition beside what they open.
 

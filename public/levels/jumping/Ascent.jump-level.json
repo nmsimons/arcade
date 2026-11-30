@@ -649,7 +649,7 @@
           5
         ],
         [
-          265,
+          270,
           5
         ],
         [
@@ -1347,7 +1347,7 @@
           "y": 0
         },
         "rest": {
-          "key": "7:6b1e17bbbbddea5f",
+          "key": "7:05f137d129ebeafb",
           "points": [
             [
               520,
@@ -1557,7 +1557,7 @@
         "length": 441.6623853320343,
         "segments": 56,
         "rest": {
-          "key": "7:f97c986c8299adc4",
+          "key": "7:b94ab4c67d5582a0",
           "points": [
             [
               720,
@@ -1914,7 +1914,7 @@
         "length": 325,
         "segments": 41,
         "rest": {
-          "key": "7:55918020c55fb94a",
+          "key": "7:075022baba58d82e",
           "points": [
             [
               1440,
@@ -2189,7 +2189,7 @@
           "y": 0
         },
         "rest": {
-          "key": "7:2b1d7ef244b9d752",
+          "key": "7:4c7e925424a3eff6",
           "points": [
             [
               940,
@@ -2561,7 +2561,7 @@
         "length": 385,
         "segments": 49,
         "rest": {
-          "key": "7:57d41fdef0e580e2",
+          "key": "7:43a253e00de0e186",
           "points": [
             [
               950,
@@ -2880,7 +2880,7 @@
           "y": 4.494471898828124
         },
         "rest": {
-          "key": "7:2b036e2b56ccf199",
+          "key": "7:63b216558571a2bd",
           "points": [
             [
               448.5007968287873,
@@ -3838,6 +3838,15 @@
         "intensity": 100,
         "direction": 130,
         "spread": 125,
+        "power": "always"
+      },
+      {
+        "id": "d15d937f-1f7f-412e-b598-90ec8a12636e",
+        "x": 200,
+        "y": 610,
+        "intensity": 100,
+        "direction": -10,
+        "spread": 130,
         "power": "always"
       }
     ]

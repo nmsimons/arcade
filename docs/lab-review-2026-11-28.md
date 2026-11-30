@@ -400,3 +400,24 @@ seconds, a swim down to the floor, Drain held from 96.8 to 108.8 seconds until
 the shaft is empty, then the climb ahead of the refill and out at 144.8 seconds.
 It replays exactly too, so the recovery after a full drain is proven by a test,
 not only by hand.
+
+### Assessment's chained doors (November 30)
+
+Nick rewired the Assessment tower's doors into a chain, numbered on the walls:
+World I (1) is open from the start and opens Spelunk III (B) and Escapade (2);
+Escapade opens Full Tilt (3), and Full Tilt opens the door to Ascent (4), now
+painted 4 above it. Before, all four floor doors stood open and Ascent's door
+waited on all four (Logic AND). The ids `dispatch-door` and `lamp-dispatch`
+stay on Ascent's door and spotlight.
+
+Checked headless: the levels validate, and a truth table over all 32
+combinations of passed courses matches the chain
+(`tests/jumping-assessment-wing.test.mjs`); Ascent's door and spotlight follow
+Full Tilt alone (`tests/jumping-escape-route.test.mjs`). The tower's ropes are
+unchanged.
+
+Noted, not changed: the wiring skips Spelunk III on the way to Ascent, but the
+rope to floor 2 drops only once Spelunk III and World I are both passed, so in
+play Spelunk III still comes before Escapade. The wing stays incomplete, and
+the evaluation with it, until every one of its five courses is passed. Not yet
+played through in the browser.

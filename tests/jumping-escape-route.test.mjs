@@ -15,7 +15,7 @@ const ID = { ascent: '5d45678a-5104-43be-9647-2a2bbd6ff932', ascentII: 'd52a327a
 const level = id => parseLevel(readBuiltinLevel(id))
 const area = file => parseLevel(JSON.parse(readFileSync(new URL(`../public/levels/jumping/${file}`, import.meta.url), 'utf8')))
 
-test('the door to Ascent stands at the top of the Assessment tower and opens once its four courses are passed', () => {
+test('the door to Ascent stands at the top of the Assessment tower and opens once Full Tilt, the course below it, is passed', () => {
   const assessment = area('Assessment.jump-level.json'), concourse = area('Concourse.jump-level.json')
   // The facility has no dispatch door: Ascent is Assessment’s last course, and its hatch the way out.
   assert.deepEqual([...assessment.courseDoors, ...concourse.courseDoors].filter(door => door.dispatch), [])
@@ -26,12 +26,16 @@ test('the door to Ascent stands at the top of the Assessment tower and opens onc
   assert.ok(assessment.climbables.ladders.some(ladder => ladder.top <= top.y && ladder.bottom > top.y && ladder.x > top.x && ladder.x < top.x + top.w),
     'a ladder climbs to it')
   assert.equal(courses.length, 4)
+  const fullTilt = assessment.courseDoors.find(other => other.targets?.includes(door.id))
+  assert.deepEqual(assessment.courseDoors.filter(other => other.targets?.includes(door.id)), [fullTilt], 'one door opens it')
+  assert.equal(level(fullTilt.course).name, 'Full Tilt')
   for (let mask = 0; mask < 32; mask++) {
     const passed = new Set([...courses, door].filter((_, bit) => mask & (1 << bit)).map(door => door.course))
     const records = { grade: course => passed.has(course) ? 'C' : null, complete: () => false }
-    const states = resolveSwitchStates(assessment, [], [], records), floors = (mask & 15) === 15
-    assert.equal(states.get(door.id), floors, `courses passed ${mask.toString(2).padStart(5, '0')}`)
-    assert.equal(states.get('lamp-dispatch'), floors, 'its spotlight comes on with it')
+    // The tower's doors open in a chain (tests/jumping-assessment-wing.test.mjs); Full Tilt, on floor 3, opens this one.
+    const states = resolveSwitchStates(assessment, [], [], records), below = passed.has(fullTilt.course)
+    assert.equal(states.get(door.id), below, `courses passed ${mask.toString(2).padStart(5, '0')}`)
+    assert.equal(states.get('lamp-dispatch'), below, 'its spotlight comes on with it')
     // Ascent is one of the wing's courses: the wing is complete with it.
     assert.equal(areaComplete(assessment, records.grade), mask === 31)
   }

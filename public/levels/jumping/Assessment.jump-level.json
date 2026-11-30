@@ -138,7 +138,7 @@
           "switchLogic": "and"
         },
         "rest": {
-          "key": "7:c7103fa4d0dc8432",
+          "key": "7:c64aea0bed9c615f",
           "points": [
             [
               1275,
@@ -632,7 +632,7 @@
           "anchor": "end"
         },
         "rest": {
-          "key": "7:da8437de2b7f3384",
+          "key": "7:6ac4125ffee6eb89",
           "points": [
             [
               120,
@@ -1078,11 +1078,10 @@
       "x": 1100,
       "y": 2200,
       "course": "b582a759-5ff2-4d06-874e-2adff6d09a70",
+      "power": "switched",
       "targets": [
         "5b34652e-fa7d-42f0-a265-7a20ce2e5e68",
-        "lamp-door-2",
-        "dispatch-door",
-        "lamp-dispatch"
+        "lamp-door-2"
       ]
     },
     {
@@ -1093,8 +1092,8 @@
       "targets": [
         "5b34652e-fa7d-42f0-a265-7a20ce2e5e68",
         "lamp-door-B",
-        "dispatch-door",
-        "lamp-dispatch"
+        "6d8b4937-8eb9-489f-9990-569cd1f9e59f",
+        "6972ec19-815b-4a4c-af22-d7ff641ab4fb"
       ]
     },
     {
@@ -1102,11 +1101,11 @@
       "x": 595,
       "y": 1480,
       "course": "ab914f1b-985f-4992-9e03-44506d00cb33",
+      "power": "switched",
       "targets": [
         "6a437722-4a00-4f0b-848e-d604b7b6da05",
         "lamp-door-3",
-        "dispatch-door",
-        "lamp-dispatch"
+        "37e960c2-10fb-4dc5-83d1-4f725e2922d4"
       ]
     },
     {
@@ -1114,6 +1113,7 @@
       "x": 1100,
       "y": 1060,
       "course": "c1b4d9a2-5e7f-4a63-9b1d-7f2e8c0a4d16",
+      "power": "switched",
       "targets": [
         "lamp-gallery",
         "dispatch-door",
@@ -1180,6 +1180,15 @@
       "w": 40,
       "h": 105,
       "text": "3",
+      "fontSize": 54,
+      "align": "center"
+    },
+    {
+      "x": 330,
+      "y": 540,
+      "w": 40,
+      "h": 105,
+      "text": "4",
       "fontSize": 54,
       "align": "center"
     }

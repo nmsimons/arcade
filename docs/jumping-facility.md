@@ -67,7 +67,7 @@ in development builds only. What exists:
   The concourse's wiring opens them one after another, in the order its
   bulkheads are numbered (0 to 6): each completed wing opens the next, from
   Boot Camp to Freight, Construction, Gravity, Security and Assessment, and
-  Assessment's four courses open the door to Ascent at the top of its tower. (An earlier wiring opened
+  Assessment's doors open in a chain up its tower to the door to Ascent at the top. (An earlier wiring opened
   Freight and Construction together; the concourse was chained since.)
 - One optional wing, Puzzles (November 21, 2026), for hard puzzle courses with
   no enemies and generous C and D deadlines. Its bulkhead is an ordinary
@@ -92,7 +92,10 @@ in development builds only. What exists:
 - Assessment's area (November 28, 2026) is the assessment tower: four storeys
   lettered like a lift, B (Spelunk III), 1 (World I), 2 (Escapade) and 3 (Full
   Tilt), with the evaluation board on the wall between floors 2 and 3. The
-  doors are all open, but the way up is earned. The basement is a drop through
+  doors open in a chain (Nick, November 30, 2026; until then all four stood
+  open): World I on the ground floor is open from the start and opens Spelunk
+  III and Escapade, Escapade opens Full Tilt, and Full Tilt opens the door to
+  Ascent. The way up is earned too. The basement is a drop through
   the ground floor or a ladder down. Floor 2 is out of reach until the basement
   and ground-floor courses are both passed: together (Logic AND) they release
   the end of a rope tied up under floor 3, which drops to hang beside floor 2
@@ -102,8 +105,9 @@ in development builds only. What exists:
   controls; dropping floor to floor is the way back. Above floor 3, a ladder
   through the right end of the top slab climbs to the Ascent gallery (November
   29, 2026), about 4 seconds from floor 3: the door to Ascent, the wing's fifth
-  and last course, opens there once all four courses are passed (Logic AND over
-  their doors), and its spotlight comes on with it. Until later on November 29 it
+  and last course, painted 4, opens there once Full Tilt is passed (until
+  November 30, once all four courses were, Logic AND over their doors), and its
+  spotlight comes on with it. Until later on November 29 it
   was the dispatch door, the facility's EXIT bulkhead.
 - Security's area (November 28, 2026) is the containment block: six checkpoint
   decks along a steel gantry over five holding cells, each 560 wide, too wide to
@@ -129,7 +133,9 @@ in development builds only. What exists:
   device whose only unsynced change is the place takes newer cloud saves without
   asking ([account cloud saves](account-cloud-saves.md)).
 - The release and the escape: the door to Ascent stands at the top of the
-  Assessment tower and opens once Assessment's other four courses are passed.
+  Assessment tower and opens once Full Tilt, the course on floor 3, is passed.
+  Its wiring skips Spelunk III, a branch off World I, but the rope up to floor
+  2 still waits on it.
   Ascent, the last course, is timed and graded; passing it completes the
   evaluation, which releases the unit (there is no dispatch door). At its top
   are two ways out: the exit door, back to the Assessment tower, and a
@@ -388,7 +394,7 @@ campaign file:
   bulkheads, gates, lifts, lights or logic relays, and mix with plates and
   float switches. Most built-in wings are wired in sequence: each door after
   the first is Switched, and the door before it switches it on. Assessment's
-  doors are all always open.
+  chain branches: World I switches on both Spelunk III and Escapade.
 - A passed course's door stays open, whatever its wiring says: a pass never
   relocks, so a pass carried over from the level grid keeps its door open.
 
@@ -465,8 +471,7 @@ cache settles, so `jumpingExposureCorrection.dev.spec` has no facility room yet.
 
 **Ascent is Assessment's last course** (November 29, 2026, renamed from Ascent
 I): the facility's last test, a tall climb that suits the tower it leaves
-from. Its door stands on the gallery at the top of the tower, wired from the
-other four course doors with Logic AND, and it is an ordinary level door with
+from. Its door stands on the gallery at the top of the tower, wired from Full Tilt's door, the last in the tower's chain, and it is an ordinary level door with
 a placard: Assessment is complete, and with it the evaluation, once Ascent is
 passed. The facility has no dispatch door, so the release is the evaluation's
 completion: the board reads EVALUATION COMPLETE and UNIT RELEASED FOR DISPATCH

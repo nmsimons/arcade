@@ -107,9 +107,17 @@ function equippedArmPose(p: Player, pose: AthletePose, presentation = false): At
   return pose
 }
 
+/** Poses a drawn frame shows instead of solving, set by render interpolation (renderBlend.ts) while it draws. */
+const shownPoses = new Map<Player, AthletePose>()
+/** Show `pose` as this actor's presented pose until cleared with null. Presentation only: physics never asks. */
+export function setPresentedAthletePose(p: Player, pose: AthletePose | null) {
+  if (pose) shownPoses.set(p, pose); else shownPoses.delete(p)
+}
+
 /** Ease only presentation; the arm and its sleeve always share the same bones.
  * Contacts, obstruction queries and fresh shots use the selected direction. */
 export function presentedAthletePose(p: Player): AthletePose {
+  if (shownPoses.size) { const shown = shownPoses.get(p); if (shown) return shown }
   if (bodySize(p) !== 1) return inSizeFrame(p, () => presentedAthletePose(p), true)
   return turningHead(p, withinRigLimits(p, withTerrainQueries(() => reachingForRope(p, articulateAnkles(p, shovingPose(p, equippedArmPose(p, baseAthletePose(p), true)))))))
 }

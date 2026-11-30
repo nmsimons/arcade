@@ -1,5 +1,92 @@
 # LAB performance notes
 
+## November 30, 2026: render interpolation
+
+Physics runs in fixed 1/120 s steps, so a drawn frame used to show whichever step
+it landed on. Only a display whose frame is a whole number of steps (60 and
+120 Hz) could move evenly. At 144 Hz a frame runs no step or one, so motion
+stalled on about one frame in four and then caught up. 75 Hz, 165 Hz, variable
+refresh and missed frames were uneven in the same way.
+
+Each frame is now drawn one step behind real time, from state blended between
+the last two states the game captured (`renderBlend.ts`). The blend is presentation only:
+- `apply` writes blended values into the live run while the camera and renderers
+  read it, and `restore` writes back the exact current values.
+- It writes into the live objects, not copies. Effects, the idle glance, the
+  power-down beat and camera smoothing are keyed by the run's and the player's
+  identity.
+- Physics never sees a blended number. `tests/jumping-render-blend.test.mjs`
+  replays recorded routes at a jittery 144 Hz with blending on every frame and
+  requires the same physics and run state, bit for bit.
+
+What blends:
+- positions of the player, props, lifts, robots, rope nodes and gadget pulses;
+- the clocks that effects and pickups animate by;
+- the water surface's own 30 Hz blend.
+
+Discrete state (facing, phases, doors, switches, displays) is the current
+step's. A body snaps to its current state when it moved further than a step
+allows (a teleport or respawn), when its object changed, or when something moved
+it between steps (a restart).
+
+The drawn pose is solved at draw time and never stored, so blending it between
+two steps would cost a second pose solve. Instead, each frame that ran steps
+captures its state and solved poses, and the next frame blends from that capture
+to its own, across however many steps lie between them:
+- The shown time always falls inside that pair, so nothing is extrapolated.
+- Poses are solved once per captured frame. A frame with no new step reuses the
+  pair, and each renderer pass reads the captured pose instead of solving again
+  (`setPresentedAthletePose`).
+- A pose snaps when facing, inversion, wall or size differ between the two, or
+  when a joint jumps more than about 12 units relative to the body.
+
+Latency: a frame always shows the state one step (8.3 ms) before real time.
+Before, it showed the last completed step, 0 to 8.3 ms old (4.2 ms on average),
+so on average a frame is now about 4 ms later. `?interpolate=0`, or localStorage
+`jumping:interpolate` = `0`, draws steps as they run, for comparison.
+
+`scripts/jumping-frame-motion.mjs` drives medal routes through the loop's
+arithmetic at several refresh rates. On each frame of steady running it divides
+the drawn distance by the distance the player's speed covers in one frame, so
+even motion stays at 1.0. Its standard deviation, with no timestamp noise:
+
+| Display | Steps as run | Interpolated |
+|---|---|---|
+| 60 Hz | 0.003 | 0.028 |
+| 120 Hz | 0.000 | 0.009 |
+| 144 Hz | 0.524 (26% of frames stalled) | 0.004 |
+| 75 Hz | 0.312 | 0.024 |
+| 165 Hz | 0.671 (39% stalled) | 0.004 |
+| Variable, 7 to 14 ms | 0.301 | 0.010 |
+
+At 60 and 120 Hz, steps already matched frames and the small interpolated figure
+comes from the speed changing during the measured frame. With 0.3 ms of
+timestamp noise, steps at 60 and 120 Hz rise to 0.09 and 0.12, while
+interpolation holds about 0.08 at every rate.
+
+Cost, measured in Node on Range and Balls:
+- capture: 0.07 to 0.11 ms per frame, almost all of it the pose solve the
+  renderers would otherwise do themselves;
+- apply: 0.02 to 0.03 ms;
+- restore: 0.001 ms.
+
+In hardware Edge (production bundles of `221b53b` and of this change,
+alternating, DPR 1.5, `profile-jumping-level.mjs`), every section held 60 fps.
+Median frame CPU:
+
+| Level and renderer | Before | After |
+|---|---|---|
+| Balls, WebGL | 4.8 and 5.1 ms | 4.2 and 5.2 ms |
+| Balls, Canvas | 3.3 and 3.5 ms | 3.4 and 3.6 ms |
+| Range, WebGL, five episodes per section | 5.5 and 5.5 ms | 5.7 and 5.6 ms |
+
+These differences are within episode-to-episode spread.
+
+The frame-pacing approach (keeping each frame's step count steady) only helps
+displays whose frame is a whole number of steps. With interpolation, the step
+count per frame no longer shows in the drawing, so the loop keeps its plain
+accumulator.
+
 ## November 15, 2026: Rbot on a rope
 
 Playing Scaffold and Orientation, the game hitched whenever Rbot climbed a rope,

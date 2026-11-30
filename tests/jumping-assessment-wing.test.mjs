@@ -7,7 +7,7 @@ import { resolveSwitchStates } from '../src/games/jumping/switchPower.ts'
 import { NEUTRAL_INPUT } from '../src/games/jumping/model.ts'
 
 // The Assessment wing is a tower, and its doors open in a chain (Nick, November 30): World I (1) is open from the
-// start and opens Spelunk III (B, the basement branch) and Escapade (2); Escapade opens Full Tilt (3), and Full Tilt
+// start and opens Spelunk (B, the basement branch) and Escapade (2); Escapade opens Full Tilt (3), and Full Tilt
 // the door to Ascent (4) at the top. The way up is earned too: passing the basement and ground-floor courses
 // together lets a tied rope drop to the ground floor, the climb to floor 2, and passing floor 2's lets the next drop.
 const assessment = parseLevel(JSON.parse(readFileSync(new URL('../public/levels/jumping/Assessment.jump-level.json', import.meta.url), 'utf8')))
@@ -17,7 +17,7 @@ const [spelunk, world, escapade] = ['6d8b4937-8eb9-489f-9990-569cd1f9e59f', 'doo
 const dropped = run => run.player.ropes.map(rope => !rope.definition.end)
 const settle = run => { for (let i = 0; i < 2; i++) stepRun(run, NEUTRAL_INPUT) }
 
-test('Assessment’s doors open in a chain: World I, then Spelunk III and Escapade, then Full Tilt, then Ascent at the top', () => {
+test('Assessment’s doors open in a chain: World I, then Spelunk and Escapade, then Full Tilt, then Ascent at the top', () => {
   const ids = { world: 'door-world-i', spelunk: '6d8b4937-8eb9-489f-9990-569cd1f9e59f', escapade: '6972ec19-815b-4a4c-af22-d7ff641ab4fb',
     fullTilt: '37e960c2-10fb-4dc5-83d1-4f725e2922d4', ascent: 'dispatch-door' }
   const doors = Object.values(ids).map(id => assessment.courseDoors.find(door => door.id === id))

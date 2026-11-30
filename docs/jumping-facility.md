@@ -62,7 +62,7 @@ in development builds only. What exists:
   Slow is Smooth ends the chain and switches the wing's two force fields. It stands alone at the far
   end of the top floor, in a fourth column added for it.
   Gravity's doors are Drain, Ramping Up, Drift, Pinball, EVA and Updraft.
-  Assessment's are Spelunk III, World I, Escapade and Full Tilt; Proficiency
+  Assessment's are Spelunk, World I, Escapade and Full Tilt; Proficiency
   (November 17, 2026) and Round Trip were removed from the collection.
   The concourse's wiring opens them one after another, in the order its
   bulkheads are numbered (0 to 6): each completed wing opens the next, from
@@ -90,7 +90,7 @@ in development builds only. What exists:
   catches the lower lip, so the cascade is its own way back: about 17 seconds
   from the bulkhead to the last door and 15 back with normal controls.
 - Assessment's area (November 28, 2026) is the assessment tower: four storeys
-  lettered like a lift, B (Spelunk III), 1 (World I), 2 (Escapade) and 3 (Full
+  lettered like a lift, B (Spelunk), 1 (World I), 2 (Escapade) and 3 (Full
   Tilt), with the evaluation board on the wall between floors 2 and 3. The
   doors open in a chain (Nick, November 30, 2026; until then all four stood
   open): World I on the ground floor is open from the start and opens Spelunk
@@ -134,7 +134,7 @@ in development builds only. What exists:
   asking ([account cloud saves](account-cloud-saves.md)).
 - The release and the escape: the door to Ascent stands at the top of the
   Assessment tower and opens once Full Tilt, the course on floor 3, is passed.
-  Its wiring skips Spelunk III, a branch off World I, but the rope up to floor
+  Its wiring skips Spelunk, a branch off World I, but the rope up to floor
   2 still waits on it.
   Ascent, the last course, is timed and graded; passing it completes the
   evaluation, which releases the unit (there is no dispatch door). At its top
@@ -394,7 +394,7 @@ campaign file:
   bulkheads, gates, lifts, lights or logic relays, and mix with plates and
   float switches. Most built-in wings are wired in sequence: each door after
   the first is Switched, and the door before it switches it on. Assessment's
-  chain branches: World I switches on both Spelunk III and Escapade.
+  chain branches: World I switches on both Spelunk and Escapade.
 - A passed course's door stays open, whatever its wiring says: a pass never
   relocks, so a pass carried over from the level grid keeps its door open.
 

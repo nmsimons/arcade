@@ -23,6 +23,7 @@ import { createJumpTouch } from './jumping/touchInput'
 import { cancelGadgetInput } from './jumping/gadgets'
 import { JumpingTouchControls } from './jumping/JumpingTouchControls'
 import { cancelJumpInput, playerState, respawn, STEP, stepPlayer } from './jumping/model'
+import { RenderBlend, renderBlendEnabled } from './jumping/renderBlend'
 import { settleRun } from './jumping/challenge'
 import { setAnimationCadence } from './jumping/characterAnimation'
 import { blankTrial, copyLevel, levelProblems, isHubLevel, isPuzzleLevel, levelRules } from './jumping/level'
@@ -1016,6 +1017,10 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
     audio.current = sound
     audioState.reset(player.current, run.current)
     let width = 0, height = 0, ratio = 1, frame = 0, previous = 0, accumulator = 0, published = 0
+    // Physics steps run since this effect began. Each frame is drawn one step behind real time, blended between the
+    // last two captured states by the accumulator's leftover (renderBlend.ts); `?interpolate=0` draws steps as run.
+    let stepCount = 0
+    const blend = renderBlendEnabled() ? new RenderBlend() : null
     let lightingStats: PerformanceSnapshot['lighting'] = null
     const gameCamera = new GameCamera()
     const paint = (dt = 0) => {
@@ -1044,13 +1049,18 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
         })
         return
       }
-      const resting = gameCamera.view(viewWidth, viewHeight, player.current, level, !!run.current, dt)
-      const camera = awakeningCamera(resting, viewWidth, viewHeight, run.current?.entrance ?? playgroundEntrance.current)
-      lastCamera.current = camera
-      if (renderPauses) { skippedDt += dt; return }
-      lightingStats = worldRenderer.render(ctx, run.current ?? playgroundLightingWorld(level, player.current, playgroundEntrance.current), lightingForLevel(level),
-        { ...camera, width: canvas.width, height: canvas.height, zoom: camera.zoom * ratio, restZoom: resting.zoom * ratio }, dt + skippedDt)
-      skippedDt = 0
+      const world = run.current ?? playgroundLightingWorld(level, player.current, playgroundEntrance.current), key = run.current ?? player.current
+      // The camera and every renderer read the blended state; the exact current state is back before anything else runs.
+      if (blend) { blend.capture(key, world, stepCount); blend.apply(key, stepCount - 1 + accumulator / STEP) }
+      try {
+        const resting = gameCamera.view(viewWidth, viewHeight, player.current, level, !!run.current, dt)
+        const camera = awakeningCamera(resting, viewWidth, viewHeight, run.current?.entrance ?? playgroundEntrance.current)
+        lastCamera.current = camera
+        if (renderPauses) { skippedDt += dt; return }
+        lightingStats = worldRenderer.render(ctx, world, lightingForLevel(level),
+          { ...camera, width: canvas.width, height: canvas.height, zoom: camera.zoom * ratio, restZoom: resting.zoom * ratio }, dt + skippedDt)
+        skippedDt = 0
+      } finally { blend?.restore() }
     }
     paintFrame.current = paint
     const resize = () => {
@@ -1100,7 +1110,7 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
         accumulator += dt
         updateRobotAnimation()
         while (accumulator >= STEP) {
-          steps++
+          steps++; stepCount++
           // Preserve even a complete keyboard tap between two rendered frames.
           if (jumpQueue.current.length) {
             keyboardJump.current = jumpQueue.current.shift()!
@@ -1131,10 +1141,10 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
           if (report) console.warn('[Jumping motion] Repeated oscillation detected', report)
           audioState.step(player.current, run.current, STEP)
           accumulator -= STEP
-          if (run.current?.finished) { finishRun(); accumulator = 0; break }
+          if (run.current?.finished) { finishRun(); accumulator = 0; blend?.collapse(); break }
         }
         sound.update(audioState.drain())
-      } else { accumulator = 0; motion?.reset() }
+      } else { accumulator = 0; motion?.reset(); blend?.collapse() }
       advanceEnding(dt)
       if (screenRef.current === 'ending' && endingScene.current) sound.update(audioState.ending(endingScene.current, run.current))
       autosaveArea(now)

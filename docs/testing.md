@@ -97,8 +97,9 @@ so it does not delay them.
 
 ## Pose flickers
 
-A drawn frame shows whichever physics step it lands on, so a pose that is wrong
-for one to six steps appears only sometimes: a flicker. The hash checks above
+A drawn frame shows the state blended between the last two steps it captured
+(render interpolation, `renderBlend.ts`), so a pose that is wrong for one to six
+steps appears, partly and only on some frames: a flicker. The hash checks above
 cannot tell a flicker from an intended change, so `tests/jumping-flicker.test.mjs`
 watches the presented pose of the player and every robot on every step
 (`FlickerWatch` in `tests/helpers/jumping-flicker.mjs`). A flicker is a joint

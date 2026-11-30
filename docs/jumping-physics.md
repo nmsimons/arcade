@@ -179,7 +179,9 @@ pauses both travel and endpoint waiting.
 
 Repulsorbots (`robots[].kind: "repulsor"`) use an actual `Player` actor and
 `stepPlayer` for movement, contacts, jumps, ledge transfers, ladders, ropes,
-gravity and water. Their broader artwork retains planted foot/hand anchors.
+gravity and water. Their heavier build (`REPULSOR_BOT_BUILD`) only sizes the
+artwork's parts across their own axes, so the drawn joints, planted feet and
+palms, muzzle and shadow stay on the solved rig at Rbot's size.
 They share visible rope state; the primary player step advances each rope once,
 using a bot rider when the player is not attached. Humanoid bodies stay outside
 rope obstacle geometry throughout attachment and release, matching the player;

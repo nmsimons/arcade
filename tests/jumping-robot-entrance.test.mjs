@@ -5,7 +5,7 @@ import { blankTrial } from '../src/games/jumping/level.ts'
 import { AWAKENING_SECONDS, ENTRANCE_SECONDS, entranceVisibility } from '../src/games/jumping/goal.ts'
 import { NEUTRAL_INPUT, STEP } from '../src/games/jumping/model.ts'
 import { dynamicCasters, LightingState } from '../src/games/jumping/lightingModel.ts'
-import { repulsorBotPresentation, repulsorBotWidthScale } from '../src/games/jumping/repulsorBotRig.ts'
+import { repulsorBotPresentation } from '../src/games/jumping/repulsorBotRig.ts'
 import { athleteCasters } from '../src/games/jumping/athleteShadow.ts'
 import { botLastSighting } from '../src/games/jumping/repulsorBot.ts'
 
@@ -106,9 +106,9 @@ test('Rbot entrance artwork and shadows follow one fading actor, with its headli
   close(opacity, entranceVisibility(.2))
   const groups = dynamicCasters(run), shadows = groups.find(group => !group.player)
   close(shadows.opacity, opacity)
-  const width = repulsorBotWidthScale(actor), expected = athleteCasters(actor, pose)
-  close(shadows[0].x, actor.x + (expected[0].x - actor.x) * width)
-  close(shadows[0].w, expected[0].w * width)
+  const expected = athleteCasters(actor, pose)
+  close(shadows[0].x, expected[0].x)
+  close(shadows[0].w, expected[0].w)
   assert.equal(lights.sources(definition, run, 1)[0].fade, 0)
   stepRun(run, NEUTRAL_INPUT, ENTRANCE_SECONDS - .2)
   assert.strictEqual(repulsorBotPresentation(bot).actor, bot.actor)

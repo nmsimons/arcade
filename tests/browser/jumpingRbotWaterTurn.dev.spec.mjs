@@ -5,7 +5,7 @@ test('Rbot keeps his standing body thickness when swimming horizontally or divin
   const result = await page.evaluate(async () => {
     const { createPlayer, stepPlayer, NEUTRAL_INPUT, STEP } = await import('/src/games/jumping/model.ts')
     const { createGravityField, updateGravityField } = await import('/src/games/jumping/gravity.ts')
-    const { repulsorBotPose, repulsorBotWidthScale } = await import('/src/games/jumping/repulsorBotRig.ts')
+    const { repulsorBotPose } = await import('/src/games/jumping/repulsorBotRig.ts')
     const { androidMaterials, drawAndroidTorso, drawAndroidHead } = await import('/src/games/jumping/androidArtwork.ts')
     const dry = createPlayer(), wet = createPlayer({ x: 1500, y: 1000 }), field = createGravityField()
     wet.grounded = false
@@ -14,13 +14,13 @@ test('Rbot keeps his standing body thickness when swimming horizontally or divin
     const materials = androidMaterials('#fff'), zoom = 8
     // Read the painted cross section in the body's own frame. A transform-only
     // check misses a thin chest or a round head replacing Rbot's broader shell.
-    const measure = (pose, width, head) => {
+    const measure = (pose, head) => {
       const canvas = document.createElement('canvas'); canvas.width = canvas.height = 512
       const ctx = canvas.getContext('2d', { willReadFrequently: true })
       const center = head ? pose.head : pose.shoulder.map((v, i) => v + (pose.waist[i] - v) * .25)
-      const angle = head ? -(pose.headTilt ?? 0) : Math.PI / 2 - Math.atan2(pose.waist[1] - pose.shoulder[1], (pose.waist[0] - pose.shoulder[0]) * width)
-      ctx.translate(256, 256); ctx.scale(zoom, zoom); ctx.rotate(angle); ctx.scale(width, 1); ctx.translate(-center[0], -center[1])
-      if (head) drawAndroidHead(ctx, pose.head, pose.headTilt ?? 0, materials, pose.shellWidth)
+      const angle = head ? -(pose.headTilt ?? 0) : Math.PI / 2 - Math.atan2(pose.waist[1] - pose.shoulder[1], pose.waist[0] - pose.shoulder[0])
+      ctx.translate(256, 256); ctx.scale(zoom, zoom); ctx.rotate(angle); ctx.translate(-center[0], -center[1])
+      if (head) drawAndroidHead(ctx, pose.head, pose.headTilt ?? 0, materials, pose.headWidth, pose.headScale)
       else drawAndroidTorso(ctx, pose, false, materials)
       const pixels = ctx.getImageData(0, 0, 512, 512).data
       let cross = 0, area = 0
@@ -30,12 +30,12 @@ test('Rbot keeps his standing body thickness when swimming horizontally or divin
       return { cross: cross / zoom, area: area / zoom ** 2 }
     }
     const standing = repulsorBotPose(dry), swimming = repulsorBotPose(wet)
-    const baseline = [false, true].map(head => measure(standing, repulsorBotWidthScale(dry), head))
+    const baseline = [false, true].map(head => measure(standing, head))
     const pitches = [-Math.PI / 2, -Math.PI / 4, 0, Math.PI / 4, Math.PI / 2].map(angle => {
       const rotate = ([x, y]) => [x * Math.cos(angle) - y * Math.sin(angle), x * Math.sin(angle) + y * Math.cos(angle)]
       const pose = { ...swimming, headTilt: (swimming.headTilt ?? 0) + angle }
       for (const name of ['hip', 'waist', 'shoulder', 'head']) pose[name] = rotate(swimming[name])
-      return [false, true].map(head => measure(pose, repulsorBotWidthScale(wet), head))
+      return [false, true].map(head => measure(pose, head))
     })
     return { baseline, pitches, amount: wet.waterMotion.amount }
   })

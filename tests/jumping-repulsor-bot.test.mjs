@@ -10,7 +10,7 @@ import { botLastSighting, repulsePlayer, REPULSOR_BOT_WINDUP } from '../src/game
 import { bodyIntersects } from '../src/games/jumping/geometry.ts'
 import { createForceField } from '../src/games/jumping/forceField.ts'
 import { playerContactBody } from '../src/games/jumping/playerContacts.ts'
-import { repulsorBotPose, REPULSOR_BOT_SIZE, REPULSOR_BOT_WIDTH_SCALE } from '../src/games/jumping/repulsorBotRig.ts'
+import { repulsorBotPose, REPULSOR_BOT_SIZE } from '../src/games/jumping/repulsorBotRig.ts'
 import { presentedAthletePose } from '../src/games/jumping/athlete.ts'
 import { botCanReach, botMovement, botNavigationGraph } from '../src/games/jumping/botNavigation.ts'
 import { chooseBotTactic } from '../src/games/jumping/botTactics.ts'
@@ -236,7 +236,7 @@ for (const climb of ['ladder', 'rope']) test(`the bot finds a ${climb} route to 
   if (climb === 'rope') assert.equal(bot.actor.ropes, run.player.ropes, 'the bot uses the visible shared rope')
 })
 
-test('broader rig proportions keep the same planted ankle positions as the player rig', () => {
+test('Rbot’s heavier build keeps the same planted ankle positions as the player rig', () => {
   const file = level(); file.entrance.x = 1700; file.goal.x = 100; file.robots[0].x = 300
   file.platforms = [{ x: 1500, y: 0, w: 30, h: 920 }]
   const run = createRun(file), bot = run.robots[0]; bot.facing = 1
@@ -246,8 +246,7 @@ test('broader rig proportions keep the same planted ankle positions as the playe
     const original = presentedAthletePose(bot.actor), scaled = repulsorBotPose(bot.actor)
     for (const name of ['frontLeg', 'backLeg']) if (original[name].planted) {
       planted++
-      assert.ok(Math.abs(scaled[name].end[0] * REPULSOR_BOT_WIDTH_SCALE - original[name].end[0]) < 1e-9)
-      assert.equal(scaled[name].end[1], original[name].end[1])
+      assert.deepEqual(scaled[name].end, original[name].end)
     }
   }
   assert.ok(planted > 10)
@@ -556,10 +555,10 @@ for (const direction of [-1, 1]) for (const dt of [STEP, 1 / 30]) test(`a genuin
       ...arms.map(arm => {
         const angle = arm.handAngle ?? Math.atan2(arm.end[1] - arm.joint[1], arm.end[0] - arm.joint[0])
         return arm.hand ?? [arm.end[0] + Math.cos(angle) * 1.4, arm.end[1] + Math.sin(angle) * 1.4]
-      })].map(point => [point[0] * actor.facing * REPULSOR_BOT_WIDTH_SCALE, point[1]])
+      })].map(point => [point[0] * actor.facing, point[1]])
     if (previousPoints) for (let i = 0; i < points.length; i++) {
       assert.ok(Math.hypot(points[i][0] - previousPoints[i][0], points[i][1] - previousPoints[i][1]) < 600 * dt,
-        'the widened shell, wrists and palms turn continuously in the body frame')
+        'the shell, wrists and palms turn continuously in the body frame')
     }
     depth = Math.max(depth, ...limbs.map(limb => Math.abs(limb.jointDepth ?? 0)))
     previousPoints = points; previousFacing = actor.facing

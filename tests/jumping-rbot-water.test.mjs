@@ -7,7 +7,7 @@ import { createPlayer, NEUTRAL_INPUT, STEP, TUNING } from '../src/games/jumping/
 import { botCanReach, botNavigationGraph } from '../src/games/jumping/botNavigation.ts'
 import { botSwimClear, botWaterPosition } from '../src/games/jumping/botWaterNavigation.ts'
 import { presentedAthletePose } from '../src/games/jumping/athlete.ts'
-import { repulsorBotPose, repulsorBotWidthScale, REPULSOR_BOT_SIZE } from '../src/games/jumping/repulsorBotRig.ts'
+import { repulsorBotPose, REPULSOR_BOT_SIZE } from '../src/games/jumping/repulsorBotRig.ts'
 import { robotHeadlightPose } from '../src/games/jumping/robotHeadlight.ts'
 import { advanceWaterLevels } from '../src/games/jumping/waterLevel.ts'
 import { bodySize } from '../src/games/jumping/sizeFrame.ts'
@@ -26,15 +26,13 @@ function pool(side = 1) {
 }
 
 function assertSwimmingRig(bot) {
-  const actor = bot.actor, native = presentedAthletePose(actor), pose = repulsorBotPose(actor), width = repulsorBotWidthScale(actor)
-  for (const name of ['hip', 'waist', 'shoulder', 'head']) {
-    assert.ok(Math.abs(pose[name][0] * width - native[name][0]) < 1e-8, 'widening the shell cannot stretch a horizontal swimmer')
-  }
+  const actor = bot.actor, native = presentedAthletePose(actor), pose = repulsorBotPose(actor)
+  for (const name of ['hip', 'waist', 'shoulder']) assert.deepEqual(pose[name], native[name], 'the heavier build cannot move a swimmer’s trunk')
   for (const name of ['frontArm', 'backArm']) for (const point of ['root', 'joint', 'end']) {
-    assert.ok(Math.abs(pose[name][point][0] * width - native[name][point][0]) < 1e-8, 'both hands retain the shared solved stroke and contact targets')
+    assert.deepEqual(pose[name][point], native[name][point], 'both hands retain the shared solved stroke and contact targets')
   }
   // The pose is in Rbot's own units; its lamp is in the world, at its size.
-  assert.ok(Math.abs(robotHeadlightPose(bot).x - (bot.x + (pose.head[0] * width + 11) * bot.facing * bodySize(actor))) < 1e-8)
+  assert.ok(Math.abs(robotHeadlightPose(bot).x - (bot.x + (pose.head[0] + 11) * bot.facing * bodySize(actor))) < 1e-8)
 }
 
 for (const dt of [STEP, 1 / 30]) for (const side of [-1, 1]) test(`a submerged Rbot surfaces and jumps onto a high bank (${side}, ${dt})`, () => {
@@ -121,7 +119,7 @@ test('Quarantine II: a fresh fall commits to a bank exit while the player keeps 
     const palms = ['frontArm', 'backArm'].map(name => {
       const arm = pose[name], angle = arm.handAngle ?? Math.atan2(arm.end[1] - arm.joint[1], arm.end[0] - arm.joint[0])
       const palm = arm.hand ?? [arm.end[0] + Math.cos(angle) * 1.4, arm.end[1] + Math.sin(angle) * 1.4]
-      return [actor.x + palm[0] * actor.facing * repulsorBotWidthScale(actor), actor.y + palm[1]]
+      return [actor.x + palm[0] * actor.facing, actor.y + palm[1]]
     })
     const freeWet = !!actor.waterMotion && !actor.shove && !actor.hang && !actor.mantle && !actor.jumpLift && !actor.waterJump
     if (freeWet && previousWet) for (let i = 0; i < palms.length; i++) {

@@ -8,8 +8,8 @@ import { drawAndroidPalmPlate, handGeometry, traceAndroidHand } from './androidH
 import { footContours, handOutline } from './athleteClearance.ts'
 import { athletePose, presentedAthletePose } from './athletePose.ts'
 import { FOREARM, HEAD_RADIUS, TAU, add, lerp } from './athleteRig.ts'
-import type { AthletePose, Leg } from './athleteRig.ts'
-import { footPoint } from './footwork.ts'
+import type { AndroidBuild, AthletePose, Leg } from './athleteRig.ts'
+import { FOOT_BALL, footPoint } from './footwork.ts'
 import type { Limb, Point } from './limbPose.ts'
 import { drawSleeve } from './sleeveArtwork.ts'
 import type { Player } from './characterTypes.ts'
@@ -21,17 +21,8 @@ const NECK_ART_RADIUS = 1.5
 function fillShape(ctx: CanvasRenderingContext2D, path: Path2D, color: string) {
   ctx.fillStyle = color; ctx.fill(path)
 }
-function roundPath(center: Point, rx: number, ry = rx, angle = 0): Path2D {
-  const path = new ArtPath(); path.ellipse(...center, rx, ry, angle, 0, TAU, true); return path
-}
-function joined(parts: Path2D[]): Path2D {
-  // Every contour winds the same way, so intersecting shapes stay solid.
-  const path = new ArtPath(); for (const part of parts) path.addPath(part); return path
-}
-/** Simple connected shapes, with just enough taper to keep bent limbs readable. */
-function segmentPath(a: Point, b: Point, r0: number, r1: number, belly: number): Path2D {
-  const path = new ArtPath(); traceSegment(path, a, b, r0, r1, belly); return path
-}
+/** Simple connected shapes, with just enough taper to keep bent limbs readable. Every contour winds the same way,
+ * so intersecting shapes stay solid. */
 function traceSegment(path: AthleteOutline, a: Point, b: Point, r0: number, r1: number, belly: number) {
   const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
   const ux = (b[0] - a[0]) / length, uy = (b[1] - a[1]) / length, nx = -uy, ny = ux
@@ -43,12 +34,11 @@ function traceSegment(path: AthleteOutline, a: Point, b: Point, r0: number, r1: 
   path.quadraticCurveTo(...mid1, ...p3); path.quadraticCurveTo(a[0] - ux * r0, a[1] - uy * r0, ...p0)
   path.closePath()
 }
-function footPath(ankle: Point, angle: number, facing = 1, toeAngle = 0, profile = 1, scale = 1): Path2D {
-  const path = new ArtPath(); traceFoot(path, ankle, angle, facing, toeAngle, profile, scale); return path
-}
-function traceFoot(path: AthleteOutline, ankle: Point, angle: number, facing = 1, toeAngle = 0, profile = 1, scale = 1) {
+/** A taller foot grows up from its sole, which stays on the ground. */
+const growFromSole = (y: number, height: number) => FOOT_BALL[1] + (y - FOOT_BALL[1]) * height
+function traceFoot(path: AthleteOutline, ankle: Point, angle: number, facing = 1, toeAngle = 0, profile = 1, scale = 1, height = 1) {
   const at = (p: Point, toe: boolean): Point => {
-    const point = footPoint([p[0] * scale, p[1]], angle * facing, toeAngle * facing, toe)
+    const point = footPoint([p[0] * scale, growFromSole(p[1], height)], angle * facing, toeAngle * facing, toe)
     return [ankle[0] + point[0] * facing * profile, ankle[1] + point[1]]
   }
   for (const [toe, contours] of footContours) {
@@ -61,33 +51,50 @@ function traceFoot(path: AthleteOutline, ankle: Point, angle: number, facing = 1
     path.closePath()
   }
 }
-function drawLeg(ctx: CanvasRenderingContext2D, limb: Leg, color: string, materials: AndroidMaterials, calfScale = 1, footScale = 1, shellWidth = 1) {
-  const path = joined([segmentPath(limb.root, limb.joint, 2.2, 1.65, 2.2), roundPath(limb.joint, 1.7),
-    segmentPath(limb.joint, limb.end, 1.7, 1.25, 1.8), roundPath(limb.end, 1.3)])
-  fillShape(ctx, path, materials.joint)
-  drawAndroidLeg(ctx, limb, color, calfScale, shellWidth)
-  if (limb.rear) fillShape(ctx, roundPath(add(limb.end, [0, 1]), 2.1 * limb.rear * footScale, 1.8), materials.grip)
-  if ((limb.rear ?? 0) < 1) fillShape(ctx, footPath(limb.end, limb.footAngle, limb.footFacing, limb.toeAngle, 1 - (limb.rear ?? 0), footScale), materials.grip)
+function traceRound(path: AthleteOutline, center: Point, rx: number, ry = rx) {
+  path.ellipse(...center, rx, ry, 0, 0, TAU, true); path.closePath()
 }
-function drawArm(ctx: CanvasRenderingContext2D, limb: Limb, color: string, materials: AndroidMaterials, forearmScale = 1, handScale = 1, shellWidth = 1, rear = false) {
-  const { palm } = handGeometry(limb), hand = new ArtPath()
-  traceAndroidHand(hand, limb, handScale)
-  const wrist = Math.hypot(palm[0] - limb.end[0], palm[1] - limb.end[1]) > .01 ? [segmentPath(limb.end, palm, .75, .65, .75)] : []
-  const path = joined([roundPath(limb.root, SHOULDER_SOCKET_RADIUS), segmentPath(limb.root, limb.joint, SHOULDER_SOCKET_RADIUS, 1.35, SHOULDER_SOCKET_RADIUS), roundPath(limb.joint, 1.4),
-    segmentPath(limb.joint, limb.end, 1.4, .75, 1.3), ...wrist, hand])
+/** The dark frame of a leg, `bone` times the player's thickness: the artwork's and its shadow's. */
+function traceLegFrame(path: AthleteOutline, leg: Leg, bone = 1) {
+  traceSegment(path, leg.root, leg.joint, 2.2 * bone, 1.65 * bone, 2.2 * bone); traceRound(path, leg.joint, 1.7 * bone)
+  traceSegment(path, leg.joint, leg.end, 1.7 * bone, 1.25 * bone, 1.8 * bone); traceRound(path, leg.end, 1.3 * bone)
+}
+/** The dark frame of an arm to the wrist, `bone` times the player's thickness. The hand is traced on its own. */
+function traceArmFrame(path: AthleteOutline, arm: Limb, bone = 1) {
+  const { palm } = handGeometry(arm), socket = SHOULDER_SOCKET_RADIUS * bone
+  traceRound(path, arm.root, socket); traceSegment(path, arm.root, arm.joint, socket, 1.35 * bone, socket); traceRound(path, arm.joint, 1.4 * bone)
+  traceSegment(path, arm.joint, arm.end, 1.4 * bone, .75 * bone, 1.3 * bone)
+  if (Math.hypot(palm[0] - arm.end[0], palm[1] - arm.end[1]) > .01) traceSegment(path, arm.end, palm, .75 * bone, .65 * bone, .75 * bone)
+}
+function drawLeg(ctx: CanvasRenderingContext2D, limb: Leg, color: string, materials: AndroidMaterials, pose: AndroidBuild) {
+  const frame = new ArtPath(); traceLegFrame(frame, limb, pose.boneWidth)
+  fillShape(ctx, frame, materials.joint)
+  drawAndroidLeg(ctx, limb, color, pose)
+  const foot = new ArtPath(); traceLegFoot(foot, limb, pose.footScale, pose.footHeight)
+  fillShape(ctx, foot, materials.grip)
+}
+/** The foot, and as the body turns its back, the sole seen end on: an oval resting on the same sole line. */
+function traceLegFoot(path: AthleteOutline, leg: Leg, footScale = 1, footHeight = 1) {
+  if (leg.rear) traceRound(path, add(leg.end, [0, growFromSole(1, footHeight)]), 2.1 * leg.rear * footScale, 1.8 * footHeight)
+  if ((leg.rear ?? 0) < 1) traceFoot(path, leg.end, leg.footAngle, leg.footFacing, leg.toeAngle, 1 - (leg.rear ?? 0), footScale, footHeight)
+}
+function drawArm(ctx: CanvasRenderingContext2D, limb: Limb, color: string, materials: AndroidMaterials, pose: AndroidBuild, rear = false) {
+  const hand = new ArtPath(), path = new ArtPath()
+  traceAndroidHand(hand, limb, pose.handScale); traceArmFrame(path, limb, pose.boneWidth); path.addPath(hand)
   fillShape(ctx, path, materials.joint)
-  drawAndroidArm(ctx, limb, rear ? androidRearArmColor(materials) : color, forearmScale, shellWidth)
+  drawAndroidArm(ctx, limb, rear ? androidRearArmColor(materials) : color, pose)
   fillShape(ctx, hand, materials.grip)
-  drawAndroidPalmPlate(ctx, limb, color, handScale)
+  drawAndroidPalmPlate(ctx, limb, color, pose.handScale)
 }
-function drawTorso(ctx: CanvasRenderingContext2D, hip: Point, waist: Point, shoulder: Point, color: string) {
-  ctx.beginPath(); traceTorso(ctx, hip, waist, shoulder); ctx.fillStyle = color; ctx.fill()
+function drawTorso(ctx: CanvasRenderingContext2D, hip: Point, waist: Point, shoulder: Point, color: string, bone = 1) {
+  ctx.beginPath(); traceTorso(ctx, hip, waist, shoulder, bone); ctx.fillStyle = color; ctx.fill()
 }
-function traceTorso(ctx: AthleteOutline, hip: Point, waist: Point, shoulder: Point) {
+function traceTorso(ctx: AthleteOutline, hip: Point, waist: Point, shoulder: Point, bone = 1) {
   // A single bean-shaped body, like a clean animation construction drawing.
   const at = (p: Point, x: number, y = 0): Point => {
     const a = p === hip ? waist : shoulder, b = p === shoulder ? waist : hip
     const dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy) || 1
+    x *= bone
     return [p[0] + (dy * x + dx * y) / length, p[1] + (dy * y - dx * x) / length]
   }
   ctx.moveTo(...at(shoulder, -1.2, -.7))
@@ -112,21 +119,22 @@ function traceNeckArtwork(path: AthleteOutline, pose: AthletePose) {
   const across: Point = [down[1], -down[0]]
   if (across[0] * side[0] + across[1] * side[1] < 0) { across[0] *= -1; across[1] *= -1 }
   const seat = add(shoulder, down), at = (point: Point, normal: Point, radius: number) => add(point, [normal[0] * radius, normal[1] * radius])
-  const right = at(base, side, NECK_ART_RADIUS), left = at(base, side, -NECK_ART_RADIUS)
-  const seatRight = at(seat, across, 2.2), seatLeft = at(seat, across, -2.2)
+  const bone = pose.boneWidth ?? 1, radius = NECK_ART_RADIUS * bone
+  const right = at(base, side, radius), left = at(base, side, -radius)
+  const seatRight = at(seat, across, 2.2 * bone), seatLeft = at(seat, across, -2.2 * bone)
   // Separate the shaft from its flared seat. Their union keeps the neckline
   // intact when a folded chest rotates past it, without a crossing contour.
-  traceSegment(path, base, top, NECK_ART_RADIUS, NECK_ART_RADIUS, NECK_ART_RADIUS)
+  traceSegment(path, base, top, radius, radius, radius)
   const collar = [seatRight, right, left, seatLeft]
   const center: Point = [collar.reduce((n, point) => n + point[0], 0) / 4, collar.reduce((n, point) => n + point[1], 0) / 4]
   collar.sort((a, b) => Math.atan2(b[1] - center[1], b[0] - center[0]) - Math.atan2(a[1] - center[1], a[0] - center[0]))
   path.moveTo(...collar[0]); for (const point of collar.slice(1)) path.lineTo(...point); path.closePath()
 }
-function drawBack(ctx: CanvasRenderingContext2D, hip: Point, waist: Point, shoulder: Point, color: string, turn: number, facing = 1) {
-  ctx.beginPath(); traceBack(ctx, hip, waist, shoulder, turn, facing); ctx.fillStyle = color; ctx.fill()
+function drawBack(ctx: CanvasRenderingContext2D, hip: Point, waist: Point, shoulder: Point, color: string, turn: number, facing = 1, bone = 1) {
+  ctx.beginPath(); traceBack(ctx, hip, waist, shoulder, turn, facing, bone); ctx.fillStyle = color; ctx.fill()
 }
-function traceBack(ctx: AthleteOutline, hip: Point, waist: Point, shoulder: Point, turn: number, facing = 1) {
-  const width = lerp(1.6, 4.5, turn), hips = lerp(3.2, 4.9, turn), waistWidth = lerp(3.2, 5, turn)
+function traceBack(ctx: AthleteOutline, hip: Point, waist: Point, shoulder: Point, turn: number, facing = 1, bone = 1) {
+  const width = lerp(1.6, 4.5, turn) * bone, hips = lerp(3.2, 4.9, turn) * bone, waistWidth = lerp(3.2, 5, turn) * bone
   // Width follows the spine's normal. Screen-horizontal offsets collapse a bent torso into a strip.
   const at = (p: Point, x: number, y = 0): Point => {
     const a = p === hip ? waist : shoulder, b = p === shoulder ? waist : hip
@@ -146,35 +154,32 @@ function traceBack(ctx: AthleteOutline, hip: Point, waist: Point, shoulder: Poin
 }
 
 /** Trace the original contact skin independently of the cosmetic shell. */
-function traceAthleteSkin(path: AthleteOutline, p: Player, pose: AthletePose, includeHead: boolean, footScale = 1, handScale = 1, artwork = false) {
+function traceAthleteSkin(path: AthleteOutline, p: Player, pose: AthletePose, includeHead: boolean, artwork = false) {
   const { hip, waist, shoulder, head, backView = 0 } = pose
   const round = (center: Point, rx: number, ry = rx, angle = 0) => {
     path.ellipse(...center, rx, ry, angle, 0, TAU, true); path.closePath()
   }
+  // A build (its frame, foot and hand sizes) is artwork only: contacts keep the original rig's skin.
+  const bone = artwork ? pose.boneWidth ?? 1 : 1
   for (const leg of [pose.backLeg, pose.frontLeg]) {
-    traceSegment(path, leg.root, leg.joint, 2.2, 1.65, 2.2); round(leg.joint, 1.7)
-    traceSegment(path, leg.joint, leg.end, 1.7, 1.25, 1.8); round(leg.end, 1.3)
-    if (leg.rear) round(add(leg.end, [0, 1]), 2.1 * leg.rear * footScale, 1.8)
-    if ((leg.rear ?? 0) < 1) traceFoot(path, leg.end, leg.footAngle, leg.footFacing, leg.toeAngle, 1 - (leg.rear ?? 0), footScale)
+    traceLegFrame(path, leg, bone)
+    if (artwork) traceLegFoot(path, leg, pose.footScale, pose.footHeight)
+    else traceLegFoot(path, leg)
   }
   for (const arm of [pose.backArm, pose.frontArm]) {
-    const { palm } = handGeometry(arm)
-    // The slimmer visible socket must share its silhouette with shadows;
-    // physical clearance retains the existing shoulder and upper-arm skin.
-    const shoulderRadius = artwork ? SHOULDER_SOCKET_RADIUS : 1.65, upperRadius = artwork ? SHOULDER_SOCKET_RADIUS : 1.6
-    round(arm.root, shoulderRadius); traceSegment(path, arm.root, arm.joint, upperRadius, 1.35, upperRadius); round(arm.joint, 1.4)
     if (artwork) {
-      traceSegment(path, arm.joint, arm.end, 1.4, .75, 1.3)
-      if (Math.hypot(palm[0] - arm.end[0], palm[1] - arm.end[1]) > .01) traceSegment(path, arm.end, palm, .75, .65, .75)
-      traceAndroidHand(path, arm, handScale)
+      // The slimmer visible socket must share its silhouette with shadows.
+      traceArmFrame(path, arm, bone); traceAndroidHand(path, arm, pose.handScale)
     } else {
+      // Physical clearance retains the existing shoulder and upper-arm skin.
+      round(arm.root, 1.65); traceSegment(path, arm.root, arm.joint, 1.6, 1.35, 1.6); round(arm.joint, 1.4)
       traceSegment(path, arm.joint, arm.end, 1.4, 1.05, 1.45)
       const points = handOutline(arm)
       path.moveTo(...points[0]); for (const point of points.slice(1)) path.lineTo(...point); path.closePath()
     }
   }
-  if (p.climbing || backView > 0) traceBack(path, hip, waist, shoulder, backView, Math.sign(p.climbing?.lean ?? 0) * p.facing || 1)
-  else traceTorso(path, hip, waist, shoulder)
+  if (p.climbing || backView > 0) traceBack(path, hip, waist, shoulder, backView, Math.sign(p.climbing?.lean ?? 0) * p.facing || 1, bone)
+  else traceTorso(path, hip, waist, shoulder, bone)
   if (artwork) traceNeckArtwork(path, pose)
   else {
     const [neck, nape] = neckPoints(shoulder, head, pose.headTilt)
@@ -188,16 +193,16 @@ export function traceAthlete(path: AthleteOutline, p: Player, pose = athletePose
 }
 
 /** The shell casts light shadows without becoming part of the contact rig. */
-export function traceAthleteArtwork(path: AthleteOutline, p: Player, pose = presentedAthletePose(p)) {
-  pose = withAndroidBuild(pose)
-  traceAthleteSkin(path, p, pose, false, pose.footScale, pose.handScale, true)
+export function traceAthleteArtwork(path: AthleteOutline, p: Player, solved = presentedAthletePose(p)) {
+  const pose = withAndroidBuild(solved)
+  traceAthleteSkin(path, p, pose, false, true)
   traceAndroidShell(path, pose, !!p.climbing || (pose.backView ?? 0) > 0)
 }
 
 export const NIGHT_PLAYER_COLOR = '#e5e7e6'
 /** The android shell follows the original solved joints and contact rig. */
-export function drawAthlete(ctx: CanvasRenderingContext2D, p: Player, body: AndroidAppearance = '#686b6e', pose = presentedAthletePose(p)) {
-  pose = withAndroidBuild(pose)
+export function drawAthlete(ctx: CanvasRenderingContext2D, p: Player, body: AndroidAppearance = '#686b6e', solved = presentedAthletePose(p)) {
+  const pose = withAndroidBuild(solved)
   const { hip, waist, shoulder, head, frontArm, backArm, frontLeg, backLeg, backView = 0, headTilt } = pose
   // The pose is in the body's own units; a larger body draws its artwork at its size (sizeFrame.ts).
   const size = bodySize(p)
@@ -219,22 +224,22 @@ export function drawAthlete(ctx: CanvasRenderingContext2D, p: Player, body: Andr
   // Seen side-on on a rope, the near arm reaches up past the face, in front of the head; only with the back
   // turned to the camera do both arms reach away behind the body.
   const armsBehind = backPose && !(p.climbing?.kind === 'rope' && backView < .5)
-  drawLeg(ctx, backLeg, materials.rear, materials, pose.calfScale, pose.footScale, pose.shellWidth)
-  drawArm(ctx, backArm, materials.rear, materials, pose.forearmScale, pose.handScale, pose.shellWidth, true)
+  drawLeg(ctx, backLeg, materials.rear, materials, pose)
+  drawArm(ctx, backArm, materials.rear, materials, pose, true)
   if (p.facing < 0) sleeve(backArm)
   if (armsBehind) {
-    drawArm(ctx, frontArm, shell, materials, pose.forearmScale, pose.handScale, pose.shellWidth)
+    drawArm(ctx, frontArm, shell, materials, pose)
     if (p.facing >= 0) sleeve(frontArm)
   }
 
-  if (backPose) drawBack(ctx, hip, waist, shoulder, materials.joint, backView, Math.sign(p.climbing?.lean ?? 0) * p.facing || 1)
-  else drawTorso(ctx, hip, waist, shoulder, materials.joint)
+  if (backPose) drawBack(ctx, hip, waist, shoulder, materials.joint, backView, Math.sign(p.climbing?.lean ?? 0) * p.facing || 1, pose.boneWidth)
+  else drawTorso(ctx, hip, waist, shoulder, materials.joint, pose.boneWidth)
   const neck = new ArtPath(); traceNeckArtwork(neck, pose); fillShape(ctx, neck, materials.joint)
   drawAndroidTorso(ctx, pose, backPose, materials)
-  drawLeg(ctx, frontLeg, shell, materials, pose.calfScale, pose.footScale, pose.shellWidth)
-  drawAndroidHead(ctx, head, headTilt ?? 0, materials, pose.shellWidth, pose.headScale, backView, pose.faceView)
+  drawLeg(ctx, frontLeg, shell, materials, pose)
+  drawAndroidHead(ctx, head, headTilt ?? 0, materials, pose.headWidth, pose.headScale, backView, pose.faceView)
   if (!armsBehind) {
-    drawArm(ctx, frontArm, shell, materials, pose.forearmScale, pose.handScale, pose.shellWidth)
+    drawArm(ctx, frontArm, shell, materials, pose)
     if (p.facing >= 0) sleeve(frontArm)
   }
   ctx.restore()
@@ -251,11 +256,12 @@ export function athleteLightBounds(p: Player): PaintBounds {
 }
 /** The body's own lights, drawn over it again where light and shadow do not reach (worldPaint exposure 1), so
  * its eyes glow in the dark. Nothing is drawn where the near arm, which the body draws over its head, crosses an eye. */
-export function drawAthleteLights(ctx: CanvasRenderingContext2D, p: Player, body: AndroidAppearance = '#686b6e', pose = presentedAthletePose(p)) {
-  const materials = androidMaterials(body), backView = pose.backView ?? 0
+export function drawAthleteLights(ctx: CanvasRenderingContext2D, p: Player, body: AndroidAppearance = '#686b6e', solved = presentedAthletePose(p)) {
+  const materials = androidMaterials(body), backView = solved.backView ?? 0
   if (!materials.eye || backView >= 1) return
-  pose = withAndroidBuild(pose)
-  const tilt = pose.headTilt ?? 0, scale = pose.headScale ?? 1, width = pose.shellWidth ?? 1, cos = Math.cos(tilt), sin = Math.sin(tilt)
+  const pose = withAndroidBuild(solved)
+  const tilt = pose.headTilt ?? 0, scale = pose.headScale, width = pose.headWidth
+  const cos = Math.cos(tilt), sin = Math.sin(tilt)
   const behind = (!!p.climbing || backView > 0) && !(p.climbing?.kind === 'rope' && backView < .5)
   if (!behind) {
     const arm = pose.frontArm, reach = p.heldTool ? 7 : 4, hand = arm.hand ?? arm.end

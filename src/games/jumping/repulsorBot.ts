@@ -16,9 +16,8 @@ import { botEscapingWater, botInWater, botMovement } from './botNavigation.ts'
 import { botFloating, weightlessPoint } from './botFloatNavigation.ts'
 import { rightArmSupporting } from './armSupport.ts'
 import { createRope } from './climbables.ts'
-import { REPULSOR_BOT_SIZE, REPULSOR_BOT_WIDTH_SCALE, repulsorBotChestY, repulsorBotPoint, repulsorBotPose, repulsorBotTurn, repulsorBotWidthScale } from './repulsorBotRig.ts'
+import { REPULSOR_BOT_SIZE, repulsorBotChestY, repulsorBotPoint, repulsorBotPose, repulsorBotTurn } from './repulsorBotRig.ts'
 import { disablePlatformLedges } from './terrainLedges.ts'
-export { REPULSOR_BOT_WIDTH_SCALE } from './repulsorBotRig.ts'
 import { rememberStartState } from './botPrediction.ts'
 import { botSeesProp, chooseBotTactic, SHOT_REACH, SHOT_REACH_X, SHOT_REACH_Y, VANTAGE_REACH_X, VANTAGE_REACH_Y } from './botTactics.ts'
 import type { BotSighting, BotTactic } from './botTactics.ts'
@@ -64,15 +63,14 @@ export function createRepulsorActor(x: number, y: number) {
   return actor
 }
 
-/** The same horizontal proportion transform is used by artwork and the muzzle. */
+/** The palm the artwork draws, and the line of the arm it fires along. */
 export function repulsorBotHand(robot: RobotState) {
   // Firing decisions use the physics rig, so the robot's animation cannot steer them.
   const actor = physicsView(robot.actor!), pose = repulsorBotPose(actor, athletePose(actor)), arm = actor.facing < 0 ? pose.backArm : pose.frontArm
   const flip = actor.inverted ? -1 : 1, angle = Math.atan2((arm.end[1] - arm.joint[1]) * flip, (arm.end[0] - arm.joint[0]) * actor.facing)
-  const dx = Math.cos(angle), dy = Math.sin(angle), palm = arm.hand ?? arm.end
-  const scale = repulsorBotWidthScale(actor), length = Math.hypot(dx * scale, dy)
+  const palm = arm.hand ?? arm.end
   // On a wall the rig stands in that wall's frame, so the palm and the arm's line turn with it.
-  return { from: repulsorBotPoint(actor, palm, scale) as Vec, direction: repulsorBotTurn(actor, [dx * scale / length, dy / length]) as Vec }
+  return { from: repulsorBotPoint(actor, palm) as Vec, direction: repulsorBotTurn(actor, [Math.cos(angle), Math.sin(angle)]) as Vec }
 }
 
 function fire(run: Run, robot: RobotState) {
@@ -102,7 +100,7 @@ function fire(run: Run, robot: RobotState) {
 function hasFiringLine(run: Run, robot: RobotState, target: Vec, prop?: Run['props'][number], obstruction?: RobotState) {
   const angle = Math.atan2(target[1] - repulsorBotChestY(robot), target[0] - robot.x)
   const actor = { ...robot.actor!, facing: Math.cos(angle) < 0 ? -1 : 1,
-    armAim: { angle: Math.atan2(Math.sin(angle), Math.cos(angle) / (robot.actor!.waterMotion ? 1 : REPULSOR_BOT_WIDTH_SCALE)), aiming: true } }
+    armAim: { angle, aiming: true } }
   const { from, direction } = repulsorBotHand({ ...robot, actor })
   const solids = [...run.terrain, ...run.mechanisms.map(m => ({ ...m.definition, x: m.x, y: m.y })),
     ...forceFieldPlatforms(run.forceFields, 'objects'), ...run.props.filter(p => p !== prop && !p.gadget).map(p => p.kind === 'ball' ? ballShape(p) : boxShape(p)),
@@ -415,7 +413,7 @@ export function stepRepulsorBot(run: Run, robot: RobotState, dt: number, world: 
   // Holding an ambush, it watches the player rather than the way it last walked.
   if (plan?.kind === 'ambush' && seen && robot.phase !== 'windup' && actor.grounded && !movement.move) faceRobotToward(robot, run.player.x)
   const aiming = robot.phase === 'windup' && free
-  actor.armAim = { angle: Math.atan2(Math.sin(robot.aim ?? 0), Math.cos(robot.aim ?? 0) / (actor.waterMotion ? 1 : REPULSOR_BOT_WIDTH_SCALE)), aiming }
+  actor.armAim = { angle: robot.aim ?? 0, aiming }
   moveRepulsorActor(run, robot, dt, world, movement)
 }
 

@@ -138,7 +138,7 @@ for (const recording of completions.runs) test(`the recorded ${recording.route} 
   const drain = run.level.triggers.findIndex(plate => plate.name === 'Drain'), pool = run.water.pools[0]
   for (const { frames, input } of recording.trace) for (let i = 0; i < frames && !run.finished; i++) {
     stepRun(run, { ...NEUTRAL_INPUT, ...input }, STEP)
-    seen.sealed ||= !run.goalLit
+    seen.sealed ||= run.started && !run.goalLit
     if (pool && drain >= 0 && run.triggers[drain].active && pool.level <= pool.definition.waterMinLevel + .01) seen.emptied = true
     if (seen.emptied && !run.triggers[drain].active && pool.level > pool.definition.waterMinLevel + 5) seen.refilling = true
   }
@@ -148,7 +148,13 @@ for (const recording of completions.runs) test(`the recorded ${recording.route} 
     return
   }
   assert.equal(run.finished, true, recording.note)
+  // A downloaded recording also says where play ended; its replay must end exactly there.
+  if (recording.player) assert.deepEqual({ x: run.player.x, y: run.player.y }, recording.player, 'the replay ends where play did')
   if (recording.route === 'climb') assert.equal(seen.sealed, false, 'out before the flood reaches the sill')
+  // Draining early buys time: the water rises again from the floor, and the robot climbs out ahead of it.
+  // The recovery: sealed, drained, and out ahead of the refill.
+  if (recording.route === 'recovery') assert.deepEqual(seen, { sealed: true, emptied: true, refilling: true }, 'sealed, drained, then out ahead of the refill')
+  if (recording.route === 'drain-and-climb') assert.deepEqual(seen, { sealed: false, emptied: true, refilling: true }, 'drained, then out before the refill reaches the sill')
 })
 
 test('Exit I: left alone, the Repulsorbot never works the Floor toggle on its wall', () => {

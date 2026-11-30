@@ -193,12 +193,14 @@ the clock. Details are in the facility doc's release section.
   speed); unset, it follows the fill speed, so other levels are unchanged.
 
 Evidence, all headless with normal controls from a fresh start
-(`tests/jumping-escape-route.test.mjs` replays the three routes):
+(`tests/jumping-escape-route.test.mjs` replays these routes):
 
 | Route | Frames | Result |
 | --- | --- | --- |
 | Ascent II climb | 5378 (44.8 s) | Out 5.3 s before the seal at 50.1 s; a skilled route is 1.2 s quicker |
 | Ascent II flood recovery | 17452 (145 s) | Sealed, swim down, Drain, exit reopens, swim up and out |
+| Ascent II drain and climb (Nick, recorded) | 5888 (49.1 s) | Drain held early until empty, then climb ahead of the refill and out before the seal |
+| Ascent II recovery (Nick, recorded) | 17375 (144.8 s) | Sealed at 51.7 s, swim down, Drain held until empty, climb ahead of the refill and out |
 | Exit I | 4674 (39.0 s) | Buttons, Floor toggle, Pocket toggle, ball, door |
 
 Found while recording, not changed:
@@ -370,8 +372,9 @@ empty, let go) shows the water rising again at once. The test now checks that
 recording instead of a completion.
 
 Found, then answered: **no scripted recovery climb after a full drain.** Nick has
-made it by hand, so it is possible and the level stays as he built it; it is
-clearly tighter than a fresh start, and the drain route test stops at the refill. Released at
+made it by hand, and recorded it (below), so it is possible and the level stays
+as he built it; it is clearly tighter than a fresh start. The scripted drain
+route still stops at the refill. Released at
 the floor with 39 units of water, the robot is swimming within a second, takes
 about 4.5 seconds to swim back to the mound, and arrives with the water over the
 mound top. From there it rides the water (rising 74 a second, swimming up 100),
@@ -381,3 +384,19 @@ the exit platform after the seal. A fresh start works because the robot stands
 dry on the mound and is about 9 seconds ahead of the water by T10. If the
 recovery proves too hard for players, options are the Drain plate on the mound,
 a lower `waterMinLevel`, or a shorter recovery.
+
+Nick's first downloaded recording (`ascent-ii-2026-11-30T06-58-53-768Z`, a
+studio playtest with a gamepad, now the `drain-and-climb` route in
+`tests/fixtures/jumping-escape-completions.json`) takes the other way: down to
+the Drain plate at once, held from 7.2 to 11.1 seconds until the shaft is empty,
+then a climb ahead of the refilling water and out at 49.1 seconds, before the
+exit seals. Draining early resets the flood and buys time, so it is a second
+completion rather than a recovery after the seal. The replay ends exactly where
+play did (x 817, y 255).
+
+His second recording (`ascent-ii-2026-11-30T07-07-24-849Z`, now the `recovery`
+route) is the recovery itself: the climb until the flood seals the exit at 51.7
+seconds, a swim down to the floor, Drain held from 96.8 to 108.8 seconds until
+the shaft is empty, then the climb ahead of the refill and out at 144.8 seconds.
+It replays exactly too, so the recovery after a full drain is proven by a test,
+not only by hand.

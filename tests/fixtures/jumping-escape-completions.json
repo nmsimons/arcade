@@ -11,7 +11,7 @@
       "frames": 5378,
       "trace": [
         {
-          "frames": 26,
+          "frames": 19,
           "input": {
             "move": -1
           }
@@ -257,7 +257,7 @@
           }
         },
         {
-          "frames": 1177,
+          "frames": 1184,
           "input": {}
         },
         {
@@ -426,7 +426,7 @@
       "frames": 17452,
       "trace": [
         {
-          "frames": 26,
+          "frames": 19,
           "input": {
             "move": -1
           }
@@ -672,7 +672,7 @@
           }
         },
         {
-          "frames": 1177,
+          "frames": 1184,
           "input": {}
         },
         {

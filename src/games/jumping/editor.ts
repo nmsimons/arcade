@@ -25,6 +25,7 @@ import type { Vec } from './geometry.ts'
 import { MAX_CURVE_POINTS, cubicPoint, relativePoint, splitCubic, terrainCubic, terrainCurveOutline, terrainCurveSamples, terrainNodes } from './terrainCurves.ts'
 import type { TerrainBezier } from './terrainCurves.ts'
 import { fitTiedRope, ropeEnds, ropePath, ropeSegmentCount, tiedRopeSpan } from './climbables.ts'
+import type { LadderHatch } from './climbables.ts'
 import { chargingBayBounds, entranceBounds, GOAL_DOOR_HEIGHT, GOAL_DOOR_OFFSET, GOAL_DOOR_WIDTH, goalBounds, goalDoor, ROBOT_BAY_WIDTH_SCALE } from './goal.ts'
 import type { Destination } from './goal.ts'
 import { removeSwitchTarget, switchedItems, switchSources, wallWiringItems } from './switchPower.ts'
@@ -181,6 +182,16 @@ export function setHubDoorDestination(level: JumpLevel, selection: Selection, de
   const next = copyLevel(level), target = hubDoorAt(next, selection)!
   // A bulkhead's arrival door belongs to the area it led to before.
   if ('course' in target) target.course = destination; else { target.to = destination; delete target.arrivesAt }
+  return next
+}
+
+/** Give a ladder a hatch in the ceiling at its top, a course's second way out, or take it away (`hatch` undefined). */
+export function setLadderHatch(level: JumpLevel, index: number, hatch: LadderHatch | undefined): JumpLevel {
+  const ladder = level.climbables.ladders[index]
+  if (!ladder || isHubLevel(level) || JSON.stringify(ladder.hatch) === JSON.stringify(hatch)) return level
+  const next = copyLevel(level), copy = next.climbables.ladders[index]
+  if (hatch) copy.hatch = hatch.leadsTo ? { leadsTo: { level: hatch.leadsTo.level, ...(hatch.leadsTo.arrival ? { arrival: hatch.leadsTo.arrival } : {}) } } : {}
+  else delete copy.hatch
   return next
 }
 

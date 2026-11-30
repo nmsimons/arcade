@@ -183,10 +183,14 @@ test('the built-in campaign names valid built-in levels', () => {
   const start = builtIns.find(level => level.id === value.start)
   assert.equal(start.name, 'Orientation')
   assert.equal(isHubLevel(start), true, 'Orientation is a facility area')
-  assert.ok(value.wings.length >= 7 && value.finalCourse, 'the facility opens onto the wings and holds the dispatch door')
-  // Ascent I's exit leads through Ascent II, Exit I and Exit II, named by id so a renamed or retitled level keeps its place.
+  assert.ok(value.wings.length >= 7, 'the facility opens onto the wings')
+  // No dispatch door: Ascent is Assessment's last course, and its hatch the way out.
+  assert.equal(value.finalCourse, undefined)
+  const ascent = '5d45678a-5104-43be-9647-2a2bbd6ff932'
+  assert.equal(value.wings.find(wing => wing.courses.includes(ascent)).level, builtIns.find(level => isHubLevel(level) && level.name === 'Assessment').id)
+  // Ascent's hatch leads through Ascent II, Exit I and Exit II, named by id so a renamed or retitled level keeps its place.
   assert.deepEqual(Object.keys(value.chained), ['d52a327a-3f29-4c04-b501-3ee77d6e2e42', '13b9b9d7-7937-4989-bc03-21238e7e58f2', 'b42dcd81-427a-4c2b-9c9b-a231874bef5b'])
-  assert.ok(Object.values(value.chained).every(root => root === value.finalCourse))
+  assert.ok(Object.values(value.chained).every(root => root === ascent))
 })
 
 test('the built-in Puzzles wing is optional, entered from the concourse, and nothing required waits on it', () => {

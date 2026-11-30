@@ -16,7 +16,7 @@ import { isTwoMarkGauge, levelGaugeAnchor } from './levelGauge'
 import { setLoosePanel, setPipe, setWallStripes } from './editor'
 import { PANEL_CONTENTS, PANEL_HANGS, loosePanelRect } from './wallLoosePanels'
 import type { PanelContents, PanelHang } from './wallLoosePanels'
-import { moveTerrainHandle, setTerrainNodeMode, setFinish, setHubDoorDestination, setExitDestination, setDoorReturn, setDoorDispatch, setBulkheadArrival, setLevelType, setWallDoor, hubDoorAt, editGradeGate } from './editor'
+import { moveTerrainHandle, setTerrainNodeMode, setFinish, setHubDoorDestination, setExitDestination, setLadderHatch, setDoorReturn, setDoorDispatch, setBulkheadArrival, setLevelType, setWallDoor, hubDoorAt, editGradeGate } from './editor'
 import { GRADE_LETTERS, drawGradeGate } from './hub'
 import type { GradeLetter } from './hub'
 import { WALL_DOOR_CONDITIONS, WALL_DOOR_LABELS } from './wallDoor'
@@ -398,8 +398,12 @@ export function LevelBuilder({ active, onPlay, onClose, levels, initialFile, onF
     .map(door => ({ value: door.id, label: `${doorName(door) ?? 'Unconnected'} ${'course' in door ? 'level door' : 'bulkhead'}` })) : []
   const withMissing = (options: { value: string; label: string }[], value: string) => options.some(option => option.value === value) ? options : [...options, { value, label: `${value} (not found)` }]
   const exitTarget = exitDoor?.leadsTo ? levelsById.get(exitDoor.leadsTo.level) : undefined
-  const exitOptions = exitDoor ? withMissing([{ value: '', label: 'Back where the robot came from' },
-    ...levels.files.filter(file => file.level.id !== level.id).map(file => ({ value: file.level.id, label: isHubLevel(file.level) ? `${file.level.name} (facility area)` : file.level.name }))], exitDoor.leadsTo?.level ?? '') : []
+  const leadOptions = (current: string) => withMissing([{ value: '', label: 'Back where the robot came from' },
+    ...levels.files.filter(file => file.level.id !== level.id).map(file => ({ value: file.level.id, label: isHubLevel(file.level) ? `${file.level.name} (facility area)` : file.level.name }))], current)
+  const exitOptions = exitDoor ? leadOptions(exitDoor.leadsTo?.level ?? '') : []
+  // A ladder in a course can climb through a hatch in the ceiling at its top: the course's second way out.
+  const hatchLadder = selection?.kind === 'ladder' && !isHubLevel(level) ? level.climbables.ladders[selection.index] ?? null : null
+  const hatchTarget = hatchLadder?.hatch?.leadsTo ? levelsById.get(hatchLadder.hatch.leadsTo.level) : undefined
   const returnDoor = hubDoor && 'course' in hubDoor ? hubDoor : null
   const arrivalBulkhead = hubDoor && !('course' in hubDoor) && hubDoor.to ? hubDoor : null
   const quantize = useCallback((v: number, grid: number) => snap ? Math.round(v / grid) * grid : Math.round(v), [snap])
@@ -1284,7 +1288,7 @@ export function LevelBuilder({ active, onPlay, onClose, levels, initialFile, onF
         {hubDoor ? <p className="builder-hint">Named in the facility by where it leads.</p>
           : <Field>Name<ObjectNameField key={`${selection.kind}:${selection.index}`} value={itemName(level, selection) ?? ''}
             placeholder={defaultObjectLabel(level, selection)} onCommit={value => commit(renameItem(history.present, selection, value))} /></Field>}
-        {Boolean(editingWall || trigger || floatSwitch || levelGauge || prop || forceField || gravityPlate || switchable && objectPower || mechanism?.kind === 'lift' || pickup?.kind === 'time-bonus' || pickup?.kind === 'time-penalty' || selection.kind === 'entrance' || robot || switchedObject || hubDoor || gradeGate || exitDoor) && <BuilderInspectorSection title="Behavior">
+        {Boolean(editingWall || trigger || floatSwitch || levelGauge || prop || forceField || gravityPlate || switchable && objectPower || mechanism?.kind === 'lift' || pickup?.kind === 'time-bonus' || pickup?.kind === 'time-penalty' || selection.kind === 'entrance' || robot || switchedObject || hubDoor || gradeGate || exitDoor || hatchLadder) && <BuilderInspectorSection title="Behavior">
           {hubDoor && <BuilderSelect label="Leads to" accessibleLabel={selection.kind === 'bulkhead' ? 'Bulkhead destination' : 'Level door destination'}
             title={selection.kind === 'bulkhead' ? 'The part of the facility this bulkhead opens onto' : 'The level this door opens onto'}
             value={doorDestination} options={destinationOptions} onChange={value => commit(setHubDoorDestination(history.present, selection, value))} />}
@@ -1295,6 +1299,16 @@ export function LevelBuilder({ active, onPlay, onClose, levels, initialFile, onF
             title="The door or bulkhead the robot steps out of in that facility area" value={exitDoor.leadsTo.arrival ?? ''}
             options={withMissing([{ value: '', label: 'Its entrance' }, ...doorsIn(exitTarget)], exitDoor.leadsTo.arrival ?? '')}
             onChange={value => commit(setExitDestination(history.present, { level: exitDoor.leadsTo!.level, ...(value ? { arrival: value } : {}) }))} />}
+          {hatchLadder && <CheckField title="A hatch in the ceiling at the ladder's top. Climbing to the top and pressing Up goes through it, finishing the run as the exit does."
+            checked={!!hatchLadder.hatch} onCheckedChange={checked => commit(setLadderHatch(history.present, selection.index, checked ? {} : undefined))}>Hatch at top</CheckField>}
+          {hatchLadder?.hatch && <BuilderSelect label="Leads to" accessibleLabel="Hatch destination"
+            title="Where the hatch leads when the run passes. An F, or leaving, goes back where the robot came from."
+            value={hatchLadder.hatch.leadsTo?.level ?? ''} options={leadOptions(hatchLadder.hatch.leadsTo?.level ?? '')}
+            onChange={value => commit(setLadderHatch(history.present, selection.index, value ? { leadsTo: { level: value } } : {}))} />}
+          {hatchLadder?.hatch?.leadsTo && hatchTarget && isHubLevel(hatchTarget) && <BuilderSelect label="Arrives at" accessibleLabel="Hatch arrival"
+            title="The door or bulkhead the robot steps out of in that facility area" value={hatchLadder.hatch.leadsTo.arrival ?? ''}
+            options={withMissing([{ value: '', label: 'Its entrance' }, ...doorsIn(hatchTarget)], hatchLadder.hatch.leadsTo.arrival ?? '')}
+            onChange={value => commit(setLadderHatch(history.present, selection.index, { leadsTo: { level: hatchLadder.hatch!.leadsTo!.level, ...(value ? { arrival: value } : {}) } }))} />}
           {returnDoor && <BuilderSelect label="Returns through" accessibleLabel="Level door return"
             title="The door or bulkhead in this area the robot comes back out of after the level" value={returnDoor.returnsTo ?? ''}
             options={withMissing([{ value: '', label: 'This door' }, ...doorsIn(level, returnDoor.id)], returnDoor.returnsTo ?? '')}
@@ -1433,9 +1447,9 @@ export function LevelBuilder({ active, onPlay, onClose, levels, initialFile, onF
           {mechanism?.kind === 'lift' && <Field>{mechanism.orientation === 'horizontal' ? 'Travel distance' : 'Travel height'}<NumberField label={mechanism.orientation === 'horizontal' ? 'Travel distance' : 'Travel height'} min={60} max={1200} step={snap ? gridSize : 1} value={mechanism.travel} {...numberEdit((base, value) => changedObject(base, 'travel', value))} /></Field>}
           {(pickup?.kind === 'time-bonus' || pickup?.kind === 'time-penalty') && <Field>{pickup.kind === 'time-bonus' ? 'Seconds off' : 'Seconds added'}<NumberField label={pickup.kind === 'time-bonus' ? 'Seconds off' : 'Seconds added'} min={1} max={9} step={1} value={pickup.seconds} {...numberEdit((base, value) => setPickupSeconds(base, selection.index, value))} /></Field>}
           {selection.kind === 'entrance' && <BuilderSelect label="Entrance" accessibleLabel="Entrance style" value={level.entrance.kind ?? 'door'}
-            options={[{ value: 'door', label: 'Door' }, { value: 'charging-bay', label: 'Charging bay' }]} onChange={value => {
+            options={[{ value: 'door', label: 'Door' }, { value: 'charging-bay', label: 'Charging bay' }, { value: 'hatch', label: 'Floor hatch' }]} onChange={value => {
               const next = copyLevel(history.present)
-              if (value === 'charging-bay') next.entrance.kind = 'charging-bay'; else delete next.entrance.kind
+              if (value === 'charging-bay' || value === 'hatch') next.entrance.kind = value; else delete next.entrance.kind
               commit(next)
             }} />}
           {robot && robot.kind !== 'repulsor' && <BuilderSelect label="Mode" accessibleLabel="Shovebot mode" value={robot.mode ?? 'shove'} options={[{ value: 'shove', label: 'Shove' }, { value: 'emp', label: 'EMP + shove' }]} onChange={value => commit(setShovebotMode(history.present, selection.index, value as 'shove' | 'emp'))} />}

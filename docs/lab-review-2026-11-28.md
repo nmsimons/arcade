@@ -229,6 +229,45 @@ Found while recording, not changed:
 7. **Golden traces** for the four changed levels will move with them; they were
    already stale on main.
 
+### Ascent's hatch (November 29, later)
+
+From Nick's direction: the EXIT bulkhead at the top of the Assessment tower
+becomes an ordinary level door to Ascent (renamed from Ascent I), and the way
+out is a fortuitous escape at Ascent's top. Nick redesigned the top: the 40-coin
+switch now drops a force field into a chamber holding the exit door and a
+ladder up a steel bulkhead to a "Maintenance Hatch". He also gave Ascent II a
+stone mound for the robot to climb out of.
+
+- **Ladder hatches (new).** `hatch: { leadsTo? }` on a ladder puts a hatch in
+  the ceiling at its top. Up at the top climbs through it and finishes the run
+  with its grade, like the exit door; only the destination differs. Studio:
+  **Hatch at top** on a ladder. The campaign follows a course's exit, then its
+  hatches (`courseWaysOn`).
+- **Floor hatch entrance (new).** `entrance.kind: "hatch"`: the robot climbs a
+  short ladder under the floor and does the ladder's pull-up onto it (about 1.3
+  seconds), clipped at the sill, and the lid slides shut. Ascent II uses it.
+- **Assessment.** The gallery door is no longer the dispatch door, so Ascent is
+  the wing's fifth course and the facility has no dispatch door: passing Ascent
+  completes the evaluation and releases the unit. Ascent's exit door now goes
+  back to the tower; its hatch leads to Ascent II.
+- **Evidence.** Headless, normal controls: from the exit chamber, up onto the
+  steel slab (a 210 catch), the ladder and through the hatch (grade A from the
+  chamber), and the walk to the exit door, both in
+  `tests/jumping-escape-route.test.mjs`. Ascent II's two routes re-recorded for
+  the mound (same frame counts). A full 40-coin Ascent completion from the
+  entrance is still unrecorded, as it was before.
+
+Open:
+
+1. **A player who leaves by the exit door** has to replay Ascent and collect 40
+   coins again to reach the hatch. Whether the exit door should exist only as
+   the tempting wrong choice, or the field should stay open on a return, is
+   Nick's call.
+2. **Readability of the hatch** in play: the lid, the ladder up the steel and
+   the climb-out in Ascent II have not been judged in the browser at speed.
+3. **Ids keep their history:** the gallery door is still `dispatch-door`, its
+   lamp `lamp-dispatch`.
+
 ## Code
 
 ### Studio, facility and shell

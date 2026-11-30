@@ -3,7 +3,7 @@
 // the course before it, then the dispatch door's final course and its route on. Levels the campaign never reaches
 // come last, as they are listed.
 import type { Campaign } from './campaign.ts'
-import { exitDestination } from './campaign.ts'
+import { onwardDestination } from './campaign.ts'
 import { isHubLevel } from './level.ts'
 import type { JumpLevel } from './level.ts'
 
@@ -36,14 +36,14 @@ export function librarySections<T>(entries: readonly T[], levelOf: (entry: T) =>
     used.add(entry)
     return entry
   }
-  /** A course, then each course its exits lead on to, until a facility area, a missing level or one already listed. */
+  /** A course, then each course its way on leads to (onwardDestination), until a facility area, a missing level or one already listed. */
   const route = (id: string) => {
     const listed: T[] = []
     for (let next: string | undefined = id; next !== undefined; ) {
       const entry = byId.get(next), level = entry && levelOf(entry)
       if (!entry || !level || isHubLevel(level) || used.has(entry)) break
       listed.push(take(next)!)
-      next = exitDestination(level)?.level
+      next = onwardDestination(level)?.level
     }
     return listed
   }

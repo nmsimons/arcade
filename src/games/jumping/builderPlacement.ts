@@ -12,6 +12,7 @@ import { drawAthlete, drawClimbables, drawTerrain } from './render.ts'
 import { drawGoal, drawGoalDoor, drawMechanism, drawPressurePlate, drawProp, drawRobot, drawRobotPortal } from './challengeRender.ts'
 import { createRobotState } from './challenge.ts'
 import { drawChargingBay, drawChargingBayCover, drawDoorway, entranceDoor, ROBOT_BAY_WIDTH_SCALE } from './goal.ts'
+import { drawFloorHatch } from './hatch.ts'
 import { mechanismCornerRadii } from './mechanismAppearance.ts'
 import { drawCoinSwitch } from './coins.ts'
 import { drawPickup } from './pickups.ts'
@@ -89,7 +90,7 @@ export function drawPlacementPreview(ctx: CanvasRenderingContext2D, { level, sel
     case 'text': drawWallTexts(ctx, [level.texts![i]], false, paintNormally, wallWear(level)); break
     case 'pickup': drawPickup(ctx, { definition: level.pickups![i], collectedAge: null }); break
     case 'goal': drawGoalDoor(ctx, level.goal!, 1, true); drawGoal(ctx, level.goal!, true); break
-    case 'entrance': if (level.entrance.kind === 'charging-bay') { drawChargingBay(ctx, level.entrance); drawChargingBayCover(ctx, level.entrance) } else drawDoorway(ctx, entranceDoor(level.entrance), 1); break
+    case 'entrance': if (level.entrance.kind === 'charging-bay') { drawChargingBay(ctx, level.entrance); drawChargingBayCover(ctx, level.entrance) } else if (level.entrance.kind === 'hatch') drawFloorHatch(ctx, level.entrance); else drawDoorway(ctx, entranceDoor(level.entrance), 1); break
     case 'checkpoint': drawAthlete(ctx, createPlayer(level.checkpoints[i])); break
     case 'course-door': drawHubDoors(ctx, { courseDoors: [level.courseDoors![i]] }, undefined, true, paintNormally); break
     case 'bulkhead': drawHubDoors(ctx, { bulkheads: [level.bulkheads![i]] }, undefined, true, paintNormally); break

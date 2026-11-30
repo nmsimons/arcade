@@ -18,6 +18,7 @@ import { groundAt } from './terrain.ts'
 import { canGrip } from './friction.ts'
 import { advanceEntranceAnimation, createEntranceAnimation, entranceDuration, entranceFits, GOAL_OPEN_SECONDS, GOAL_EXIT_SECONDS, busBody, goalDoor, goalExitPosition } from './goal.ts'
 import type { EntranceAnimation, GoalExit } from './goal.ts'
+import { climbThroughHatch, hatchExit, hatchOverhead } from './hatch.ts'
 import type { BusEnding } from './busEnding.ts'
 import { stepPickups } from './pickups.ts'
 import { gradeFor, gradeTimes } from './grading.ts'
@@ -552,8 +553,15 @@ export function stepRun(run: Run, input: JumpInput, dt = STEP) {
   if (run.exit) {
     const p = run.player, from: [number, number] = [p.x, p.y]
     run.exit.elapsed = Math.min(GOAL_EXIT_SECONDS, run.exit.elapsed + dt)
-    p.x = goalExitPosition(run.exit); p.vx = (p.x - from[0]) / dt
-    finishPlayerStep(p, NEUTRAL_INPUT, dt, syncPlatforms(run), from)
+    if (run.exit.hatch) {
+      // Up the ladder, through the hatch and out of sight.
+      climbThroughHatch(p, run.exit.hatch, run.exit.elapsed / GOAL_EXIT_SECONDS)
+      if (p.climbing) p.climbing.time += dt
+      p.vx = 0; p.vy = (p.y - from[1]) / dt
+    } else {
+      p.x = goalExitPosition(run.exit); p.vx = (p.x - from[0]) / dt
+      finishPlayerStep(p, NEUTRAL_INPUT, dt, syncPlatforms(run), from)
+    }
     stepPickups(run.pickups, p, dt, false, run.failed)
     run.finished = run.exit.elapsed >= GOAL_EXIT_SECONDS
     return
@@ -630,6 +638,16 @@ export function stepRun(run: Run, input: JumpInput, dt = STEP) {
     if (run.hub) stepHubDoors(run, run.hub, input)
     return
   }
+  // At the top of a hatch ladder, Up climbs on through the ceiling: the course's other way out. Holding Up on the
+  // way there goes through on arrival, as at a door.
+  const hatch = input.climb ? hatchOverhead(p) : null
+  if (hatch !== null && p.climbing) {
+    run.exit = { elapsed: 0, fromX: p.x, toX: p.x, hatch: hatchExit(p, hatch) }
+    leaveHeldTool(run); p.vx = 0; p.vy = 0
+    cancelJumpInput(p)
+    run.grade = level.timing === 'untimed' ? null : run.failed ? 'F' : gradeFor(run.elapsed, level)
+    return
+  }
   const goal = level.goal
   if (goal.kind === 'walk-off') {
     if (!p.inverted && !p.wall && p.x >= run.level.width + TUNING.width && p.y <= goal.y + .15 && !p.hang && !p.mantle && !p.climbing) {
@@ -694,11 +712,15 @@ function openHubDoorAt(run: Run, hub: HubState) {
  */
 const standsInDoorway = (run: Run) => !run.finished && !run.exit && (run.hub ? !!openHubDoorAt(run, run.hub) : inGoalDoorway(run))
 
+/** Leaving the level, the robot leaves its held tool behind. */
+function leaveHeldTool(run: Run) {
+  run.gadgets.held = null; run.gadgets.aiming = false; delete run.player.heldTool
+}
 /** The robot steps through a doorway in the back wall, leaving its held tool. */
 function enterDoorway(run: Run, toX: number) {
   const p = run.player
   run.exit = { elapsed: 0, fromX: p.x, toX }
-  run.gadgets.held = null; run.gadgets.aiming = false; delete p.heldTool
+  leaveHeldTool(run)
   p.vx = 0; p.vy = 0; p.pushing = null; p.pushRig = null; p.wallBrace = null; p.sliding = null; p.freeFall = null; p.anim.ragdoll = null
   cancelJumpInput(p)
 }

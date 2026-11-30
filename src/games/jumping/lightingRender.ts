@@ -3,7 +3,7 @@ import { wallLettering } from './wallDoor.ts'
 import { nightModeEnabled } from './ambientLight.ts'
 import { DAY_AMBIENT_EXPOSURE, daylightShadowPolygons } from './daylight.ts'
 import { doorChevrons, drawPuzzleWorld, drawWaterBackdrop } from './challengeRender.ts'
-import { awakeningProgress, chargingBayOpening, drawChargingBayCover, drawDoorway, entranceDoor, entranceOpening, entranceVisibility, goalBounds } from './goal.ts'
+import { awakeningProgress, chargingBayOpening, drawChargingBayCover, drawDoorway, entranceDoor, entranceOpening, entranceVisibility, goalBounds, doorwayEntrance } from './goal.ts'
 import { airBoostStrength } from './model.ts'
 import { drawAthlete, drawCheckpointMarkers, drawClimbables, drawLevelBackdrop, drawMovementEffects, drawTerrain } from './render.ts'
 import { levelHeight, levelTerrain } from './level.ts'
@@ -256,7 +256,7 @@ export class LightingRenderer {
     }
     else {
       if (layer !== 'objects') drawLightFixtures(ctx, sources, ambientPaint(paint))
-      if (layer !== 'objects' && run.level.entrance.kind !== 'charging-bay' && (editor || run.entrance)) ambientPaint(paint)(ctx, 0, () =>
+      if (layer !== 'objects' && doorwayEntrance(run.level.entrance) && (editor || run.entrance)) ambientPaint(paint)(ctx, 0, () =>
         drawDoorway(ctx, entranceDoor(run.level.entrance), editor ? 1 : entranceOpening(run.entrance!.elapsed)))
       if (layer !== 'wall') {
         paint(ctx, 0, () => {

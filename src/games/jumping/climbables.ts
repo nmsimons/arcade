@@ -9,6 +9,7 @@ import { initRopeSleep, ropeCanSleep, settleRopeSleep } from './ropeSleep.ts'
 import { ropeHangOffset, ropePump } from './ropeBodyMotion.ts'
 import type { RopeBodyMotion } from './ropeBodyMotion.ts'
 import type { SwitchLogic } from './switchPower.ts'
+import type { Destination } from './goal.ts'
 
 export type Point = [number, number]
 export const ROPE_CLEARANCE = 1.5
@@ -20,7 +21,13 @@ export const ropeSegmentLength = (length: number) => length > 800 ? 12 : 8
 export const ropeSegmentCount = (length: number) => Math.ceil(length / ropeSegmentLength(length))
 /** A live rope's segment length. A copy scaled into a larger body's frame keeps the authored rope's segments (sizeFrame.ts). */
 export const ropeSpacing = (rope: Rope) => ropeSegmentLength(rope.length * (rope.frame ?? 1)) / (rope.frame ?? 1)
-export interface Ladder extends NamedObject { x: number; top: number; bottom: number; platform: number; side: number }
+/**
+ * A hatch at a ladder's top, in the ceiling it climbs to: a course's second way out (hatch.ts). Climbing to the
+ * top and pressing Up goes through it, finishing the run as the exit door does. `leadsTo` is where it leads when
+ * the run passes; without it, or after an F, the robot goes back where it came from.
+ */
+export interface LadderHatch { leadsTo?: Destination }
+export interface Ladder extends NamedObject { x: number; top: number; bottom: number; platform: number; side: number; hatch?: LadderHatch }
 /** An anchor attached to a terrain edge, in that terrain's local coordinates. */
 export interface RopeAnchor { platform: number; x: number; y: number }
 /** A tied rope's second anchor. It has the first anchor's shape so edits treat both alike. */

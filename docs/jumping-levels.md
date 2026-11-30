@@ -348,8 +348,8 @@ collection and lists it in the order the facility plays it (`libraryOrder.ts`).
 Facility areas are not tiles: each heads the row of courses it leads to. Areas
 without level doors come first, nearest the start first. The wings follow in the
 order the concourse opens them, each with its courses in the order their doors
-open. A course an exit leads into follows the course before it. The dispatch
-door's final course and the route on from it come after every wing. Levels the
+open. A course an exit or hatch leads into follows the course before it. A
+dispatch door's final course and the route on from it come after every wing. Levels the
 campaign never reaches come last, under **Not in the campaign**. In local dev,
 each area heading has **Edit**. A collection without the campaign's start, such
 as a test fixture catalog, is one plain list. **Next level** after a library run
@@ -842,6 +842,16 @@ of the open entrance, then the door closes into the wall. The entrance lasts
 1.35 seconds. The clock and physical world remain frozen during it and start
 automatically as soon as it disappears. Pause freezes the entrance too.
 
+For a climb up out of the floor, use `entrance: { x, y, kind: "hatch" }`: a
+floor hatch at the sill, whose steel lid slides aside while the robot climbs a
+short ladder under the floor and pulls itself up onto it (the ladder's own
+pull-up, viewed from behind), then slides shut. The body shows only above the
+floor. The climb takes about 1.3 seconds, measured by climbing it, plus 0.3 for
+the lid; the world waits, as for a door. It needs the doorway's flat sill and
+headroom, and validation reports a hatch the robot cannot climb out of onto its
+feet. Ascent II starts this way, from the hatch Ascent's ladder climbs through.
+**Object → Entrance → Floor hatch** chooses it.
+
 For an awakening, use `entrance: { x, y, kind: "charging-bay" }`. It keeps the
 same supported 40-by-80 footprint and placement rules. An installed capsule with a rounded shell, recessed cradle, and split glass cover
 remains on the back wall. Over 3.6 seconds, its quiet green power strips return,
@@ -868,7 +878,8 @@ clocks and time pickups stay in courses. Tools and EMP charges are allowed.
   door or bulkhead in this area. `dispatch: true` marks the dispatch door, the
   facility's Exit, to the final course: drawn as a heavier bulkhead lettered EXIT,
   released once the evaluation is complete, and not itself part of the
-  evaluation. The facility has one.
+  evaluation. A facility has at most one; the built-in facility has none
+  (since November 29, 2026), so its release is the evaluation's completion.
 - `bulkheads: [{ id, x, y, to, arrivesAt? }]`: doors to other facility areas.
   `to` is the ID of the facility area beyond it. Arriving through a bulkhead
   steps out of `arrivesAt`, a level door or bulkhead in that area, or else the
@@ -1215,6 +1226,20 @@ The rider transfers to the upper deck's lip and performs the normal ledge mantle
 viewed from behind; Down can reverse that pull-up. Intermediate floors permit
 sideways exits. Gates, props and forcefields retain their ordinary blocking
 rules. Side-mounted ladders still transfer onto nearby exposed ledges.
+
+A ladder in a course may end at a hatch in the ceiling, the course's second way
+out: `hatch: { leadsTo?: { level, arrival? } }` on the ladder. Put the ladder's
+`top` at the ceiling's underside, with no deck there for the ladder's pull-up.
+Climbing to the top and pressing Up (or holding Up on the way, as at a door)
+climbs on through it: the lid slides aside, the robot climbs up out of sight,
+and the run finishes as the exit door does, with the same grade, time and
+records. `leadsTo` works as the exit's does (see [the
+facility](jumping-facility.md#where-doors-and-exits-lead)); without it, and
+always after an F, the robot goes back where it came from, whatever the exit
+door says. A facility area has no hatches. In the studio, select the ladder and
+check **Behavior → Hatch at top**; **Leads to** and **Arrives at** choose where
+it goes. `hatch.ts` holds the rules and artwork (flat fills: a steel lid over a
+dark opening).
 Ropes contain anchor `x, y`, `length`, and `segments`. Optional
 `anchor: { platform, x, y }` binds the rope to a terrain index with local edge
 coordinates. The coordinates must lie on the terrain boundary. Editing terrain

@@ -114,22 +114,22 @@ export function campaignProblems(campaign: Campaign, levels: readonly JumpLevel[
       }
       continue
     }
-    const to = exitDestination(level)
-    if (!to) continue
-    const target = byId.get(to.level), where = `The exit of ${name(level.id)}`
-    if (!target) issues.push(`${where} leads to ${name(to.level)}, which is not in the collection.`)
-    else if (to.level === level.id) issues.push(`${where} leads back into itself.`)
-    else if (isHubLevel(target)) {
-      if (to.arrival !== undefined && !doorIn(target, to.arrival)) issues.push(`${where} arrives at a door that is not in ${name(target.id)}.`)
-    } else {
-      if (to.arrival !== undefined) issues.push(`${where} arrives at a door in ${name(target.id)}, but a course is entered only at its start.`)
-      claim(to.level, `the exit of ${name(level.id)}`)
+    for (const { to, way } of courseWaysOn(level)) {
+      const target = byId.get(to.level), where = `The ${way} of ${name(level.id)}`
+      if (!target) issues.push(`${where} leads to ${name(to.level)}, which is not in the collection.`)
+      else if (to.level === level.id) issues.push(`${where} leads back into itself.`)
+      else if (isHubLevel(target)) {
+        if (to.arrival !== undefined && !doorIn(target, to.arrival)) issues.push(`${where} arrives at a door that is not in ${name(target.id)}.`)
+      } else {
+        if (to.arrival !== undefined) issues.push(`${where} arrives at a door in ${name(target.id)}, but a course is entered only at its start.`)
+        claim(to.level, `the ${way} of ${name(level.id)}`)
+      }
     }
   }
   // Exits that lead from course to course must end somewhere.
   for (const level of byId.values()) {
     const seen = [level.id]
-    for (let next = exitDestination(level)?.level; next && byId.has(next) && !hub(next); next = exitDestination(byId.get(next)!)?.level) {
+    for (let next = onwardDestination(level)?.level; next && byId.has(next) && !hub(next); next = onwardDestination(byId.get(next)!)?.level) {
       if (seen.includes(next)) { if (next === level.id && seen.length > 1 && seen.every(id => id >= level.id)) issues.push(`The exits of ${seen.map(name).join(', ')} lead round in a loop.`); break }
       seen.push(next)
     }
@@ -141,10 +141,14 @@ export function campaignProblems(campaign: Campaign, levels: readonly JumpLevel[
     if (isHubLevel(level)) {
       for (const bulkhead of level.bulkheads) if (hub(bulkhead.to)) edge(level.id, bulkhead.to)
       // A course leads back where it came from, or on through its exits to another area.
-      for (const door of level.courseDoors) for (let course = byId.get(door.course), seen = 0; course && !isHubLevel(course) && seen < 20; seen++) {
-        const next = exitDestination(course)?.level
-        if (next && hub(next)) edge(level.id, next)
-        course = next ? byId.get(next) : undefined
+      for (const door of level.courseDoors) {
+        const courses = [door.course], seen = new Set<string>()
+        for (const id of courses) {
+          const course = byId.get(id)
+          if (!course || isHubLevel(course) || seen.has(id) || seen.size >= 40) continue
+          seen.add(id)
+          for (const { to } of courseWaysOn(course)) if (hub(to.level)) edge(level.id, to.level); else courses.push(to.level)
+        }
       }
     }
   }
@@ -160,6 +164,18 @@ export function campaignProblems(campaign: Campaign, levels: readonly JumpLevel[
 /** Where a plain exit door leads when its run passes. Overlook, walk-off and bus exits never lead on. */
 export const exitDestination = (level: JumpLevel): Destination | undefined =>
   isPuzzleLevel(level) && level.goal && !level.goal.kind ? level.goal.leadsTo : undefined
+/** Where the hatch at the top of the course's ladder `index` leads when its run passes. */
+export const hatchDestination = (level: JumpLevel, index: number): Destination | undefined =>
+  isPuzzleLevel(level) ? level.climbables.ladders[index]?.hatch?.leadsTo : undefined
+/** Each way on out of a course, its exit door's first, then its ladder hatches'. */
+export function courseWaysOn(level: JumpLevel): { to: Destination; way: 'exit' | 'hatch' }[] {
+  if (!isPuzzleLevel(level)) return []
+  const exit = exitDestination(level)
+  return [...exit ? [{ to: exit, way: 'exit' as const }] : [],
+    ...level.climbables.ladders.flatMap(ladder => ladder.hatch?.leadsTo ? [{ to: ladder.hatch.leadsTo, way: 'hatch' as const }] : [])]
+}
+/** Where a course's route goes on: by its exit door, or else by its first hatch that leads anywhere. */
+export const onwardDestination = (level: JumpLevel): Destination | undefined => courseWaysOn(level)[0]?.to
 
 /**
  * Doors, bulkheads and the evaluation board all read this one result, derived

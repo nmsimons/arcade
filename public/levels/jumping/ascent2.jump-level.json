@@ -13,11 +13,49 @@
       "material": "earth"
     },
     {
-      "x": 720,
+      "x": 660,
       "y": 3665,
-      "w": 175,
-      "h": 30,
-      "material": "earth"
+      "w": 250,
+      "h": 335,
+      "material": "stone",
+      "polygon": [
+        [
+          65,
+          0
+        ],
+        [
+          235,
+          0
+        ],
+        [
+          225,
+          80
+        ],
+        [
+          245,
+          150
+        ],
+        [
+          225,
+          235
+        ],
+        [
+          250,
+          335
+        ],
+        [
+          0,
+          335
+        ],
+        [
+          45,
+          245
+        ],
+        [
+          70,
+          115
+        ]
+      ]
     },
     {
       "x": 0,
@@ -56,6 +94,10 @@
         [
           345,
           3250
+        ],
+        [
+          330,
+          3700
         ],
         [
           295,
@@ -100,6 +142,10 @@
         [
           100,
           3860
+        ],
+        [
+          95,
+          3640
         ],
         [
           40,
@@ -270,25 +316,27 @@
     }
   ],
   "entrance": {
-    "x": 807.5,
-    "y": 3665
+    "x": 785,
+    "y": 3665,
+    "kind": "hatch"
   },
   "checkpoints": [],
   "climbables": {
     "ladders": [],
     "ropes": []
   },
+  "timing": "untimed",
   "wallFinish": "upright",
   "floor": 4000,
   "goal": {
+    "switchReversed": true,
     "x": 717,
     "y": 255,
-    "leadsTo": {
-      "level": "13b9b9d7-7937-4989-bc03-21238e7e58f2"
-    },
     "id": "exit",
     "power": "switched",
-    "switchReversed": true
+    "leadsTo": {
+      "level": "13b9b9d7-7937-4989-bc03-21238e7e58f2"
+    }
   },
   "times": {
     "a": 30,
@@ -299,8 +347,8 @@
   "props": [],
   "mechanisms": [
     {
-      "id": "drain-hatch",
       "name": "Drain hatch",
+      "id": "drain-hatch",
       "kind": "gate",
       "x": 1320,
       "y": 3900,
@@ -312,9 +360,6 @@
   "triggers": [
     {
       "name": "Drain",
-      "mode": "touch",
-      "behavior": "switch",
-      "facing": "left",
       "x": 1460,
       "y": 3920,
       "w": 60,
@@ -322,7 +367,10 @@
         "e9d9be61-f37e-4924-8b7e-12e91aabb395:fill",
         "e9d9be61-f37e-4924-8b7e-12e91aabb395:drain",
         "drain-hatch"
-      ]
+      ],
+      "mode": "touch",
+      "facing": "left",
+      "behavior": "switch"
     }
   ],
   "robots": [],
@@ -347,10 +395,10 @@
       "waterLevel": 1,
       "waterMinLevel": 1,
       "waterRate": 1.9,
+      "waterDrainRate": 10,
       "fill": {
         "switchReversed": true
       },
-      "waterDrainRate": 10,
       "drain": {
         "switchLogic": "and"
       }
@@ -494,8 +542,8 @@
       "flipX": true
     },
     {
-      "id": "exit-sill",
       "name": "Exit sill",
+      "id": "exit-sill",
       "x": 1100,
       "y": 270,
       "armLength": 100,
@@ -661,6 +709,5 @@
         }
       ]
     }
-  ],
-  "timing": "untimed"
+  ]
 }

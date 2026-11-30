@@ -348,7 +348,12 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
   function prepareExits(place: FacilityPlace) {
     const campaign = campaignNow()
     if (!campaign || place.kind === 'hub') return
-    for (const passed of [true, false]) { const next = nextPlace(campaign, place, null, levelsById, passed); if (next) preparePlace(next) }
+    // Its exit door, and the hatch at the top of any ladder that has one.
+    const hatches = levelsById.get(place.level)?.climbables.ladders.flatMap((ladder, i) => ladder.hatch ? [i] : []) ?? []
+    for (const passed of [true, false]) for (const hatch of [undefined, ...hatches]) {
+      const next = nextPlace(campaign, place, null, levelsById, passed, hatch)
+      if (next) preparePlace(next)
+    }
   }
   const lastPrepareCheck = useRef(0)
   /** In a facility area, prepare what lies behind each open door and bulkhead the robot is near. */
@@ -852,11 +857,11 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
       const trial = trials ? `, trial ${trials.bestTry}` : ''
       if (level.timing !== 'untimed') setFacilityNotice(failed ? `${level.name} not passed. ${formatTime(elapsed)}.`
         : `${level.name} passed. Grade ${grade}, ${formatTime(elapsed)}${newBest ? `, personal best${trial}` : ''}.`)
-      const next = nextPlace(campaign, place, null, levelsById, !failed)
+      const next = nextPlace(campaign, place, null, levelsById, !failed, run.current.exit?.hatch?.ladder)
       if (next) { goToPlace(next); return }
     }
     const goal = run.current.level.goal
-    if (!run.current.failed && goal && (goal.kind === 'bus' || goal.ending === 'bus')) {
+    if (!run.current.failed && !run.current.exit?.hatch && goal && (goal.kind === 'bus' || goal.ending === 'bus')) {
       endingScene.current = goal.kind === 'bus'
         ? createBusDeparture(goal, player.current, lastCamera.current)
         : createBusEnding(run.current.level.width, goal.y, player.current, lastCamera.current)
@@ -1137,7 +1142,8 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
       if (now - published > 80) {
         const p = player.current
         const entering = run.current?.entrance || playgroundEntrance.current
-        const next = { state: entering ? entering.kind === 'charging-bay' ? 'Waking up' : 'Entering the level' : run.current?.exit ? 'Entering the exit' : playerState(p),
+        const next = { state: entering ? entering.kind === 'charging-bay' ? 'Waking up' : entering.kind === 'hatch' ? 'Climbing out of the hatch' : 'Entering the level'
+          : run.current?.exit ? run.current.exit.hatch ? 'Climbing through the hatch' : 'Entering the exit' : playerState(p),
           elapsed: run.current?.elapsed ?? 0,
           ...(run.current?.level.times ? gradeClock({ times: run.current.level.times }, run.current.elapsed, run.current.failed) : { grade: 'A', remaining: 0 }),
           warning: !!warning }

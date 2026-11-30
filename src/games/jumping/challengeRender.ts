@@ -9,11 +9,12 @@ import { wallWear } from './wallWear.ts'
 import { drawHubDoors, hubDoorBounds } from './hub.ts'
 import { exitChevrons } from './exitGate.ts'
 import { drawAthlete, drawCheckpointMarkers, drawLadders, drawRopes, drawTerrain } from './render.ts'
+import { ceilingHatchOpening, drawFloorHatch, floorHatchOpening } from './hatch.ts'
 import type { Prop, RobotState, Run, MechanismState } from './challenge.ts'
 import type { Goal } from './goal.ts'
 import type { BusEnding } from './busEnding.ts'
 import { drawBusGoal } from './busEndingRender.ts'
-import { GOAL_LIGHT_HEIGHT, GOAL_OPEN_SECONDS, awakeningProgress, drawDoorChevrons, chargingBayOpening, drawChargingBayCover, drawDoorway, entranceDoor, entranceOpening, entranceVisibility, goalBounds, goalDoor, goalEase, goalPoleX, ROBOT_BAY_WIDTH_SCALE } from './goal.ts'
+import { GOAL_LIGHT_HEIGHT, GOAL_OPEN_SECONDS, awakeningProgress, drawDoorChevrons, chargingBayOpening, drawChargingBayCover, drawDoorway, entranceDoor, entranceOpening, entranceVisibility, goalBounds, goalDoor, goalEase, goalPoleX, ROBOT_BAY_WIDTH_SCALE, doorwayEntrance } from './goal.ts'
 import type { AndroidAppearance } from './androidArtwork.ts'
 import { drawWallTimer } from './wallTimer.ts'
 import { gradeClock, gradeTimes } from './grading.ts'
@@ -236,6 +237,11 @@ export function doorChevrons(run: Run, editor = false) {
   return { walls }
 }
 
+const FAR = 1e6
+/** Keep what follows above (clipAbove) or below (clipBelow) the line at `y`, as a hatch hides the body beyond it. */
+export const clipAbove = (ctx: CanvasRenderingContext2D, y: number) => { ctx.beginPath(); ctx.rect(-FAR, y - FAR, 2 * FAR, FAR); ctx.clip() }
+export const clipBelow = (ctx: CanvasRenderingContext2D, y: number) => { ctx.beginPath(); ctx.rect(-FAR, y, 2 * FAR, FAR); ctx.clip() }
+
 /** Shared world renderer for play and editor previews; wall text is drawn with the backdrop. */
 export function drawPuzzleWorld(ctx: CanvasRenderingContext2D, run: Run, editor = false, paint: WorldPaint = paintNormally, playerInk?: AndroidAppearance, lights: readonly LightSource[] = [], layer: WorldLayer = 'all', playerExposure: Exposure = 0, terrainArtwork?: (ctx: CanvasRenderingContext2D) => void) {
   const { level, player: p } = run, goal = level.goal
@@ -249,7 +255,7 @@ export function drawPuzzleWorld(ctx: CanvasRenderingContext2D, run: Run, editor 
     // Depth boards are wall art: the pool's water draws in front of them, meeting the mark.
     for (const gauge of run.levelGauges ?? []) drawLevelGauge(ctx, gauge.definition, gauge.active, paint, gauge.highActive)
     if (goal) wallPaint(ctx, 0, () => drawGoalDoor(ctx, goal, run.goalElapsed / GOAL_OPEN_SECONDS, editor))
-    if (level.entrance.kind !== 'charging-bay' && (editor || !run.started && run.entrance)) wallPaint(ctx, 0, () =>
+    if (doorwayEntrance(level.entrance) && (editor || !run.started && run.entrance)) wallPaint(ctx, 0, () =>
       drawDoorway(ctx, entranceDoor(level.entrance), editor ? 1 : entranceOpening(run.entrance!.elapsed)))
     for (const robot of run.robots) drawRobotPortal(ctx, robot, editor, paint)
     drawHubDoors(ctx, level, run.hub, editor, wallPaint)
@@ -294,7 +300,11 @@ export function drawPuzzleWorld(ctx: CanvasRenderingContext2D, run: Run, editor 
     if (editor) drawCheckpointMarkers(ctx, p, level)
     // Ladders are fixed to the wall, so props pass in front of them; ropes drape over props, so they follow.
     const climbables = !layerSkipped('climbables')
-    if (climbables) drawLadders(ctx, level.climbables)
+    // A ceiling hatch opens as the robot climbs through it; a floor hatch while it climbs up out of the floor.
+    const hatch = run.exit?.hatch
+    if (climbables) drawLadders(ctx, level.climbables, index => hatch?.ladder === index ? ceilingHatchOpening(run.exit!.elapsed) : 0)
+    if (level.entrance.kind === 'hatch')
+      drawFloorHatch(ctx, level.entrance, !editor && run.entrance?.hatch ? floorHatchOpening(run.entrance.elapsed, run.entrance.hatch.climbSeconds) : 0)
     for (const b of run.props) drawProp(ctx, b)
     if (climbables) drawRopes(ctx, p, level.climbables)
   })
@@ -311,11 +321,17 @@ export function drawPuzzleWorld(ctx: CanvasRenderingContext2D, run: Run, editor 
   }
   if (!run.started && run.entrance && !editor) {
     const entrance = run.entrance, waking = entrance.kind === 'charging-bay'
-    ctx.save(); ctx.globalAlpha *= waking ? .45 + .55 * chargingBayOpening(entrance.elapsed) : entranceVisibility(entrance.elapsed)
+    ctx.save()
+    // Climbing out of a floor hatch, the body shows only above the floor.
+    if (entrance.hatch) clipAbove(ctx, entrance.hatch.ladder.top)
+    else ctx.globalAlpha *= waking ? .45 + .55 * chargingBayOpening(entrance.elapsed) : entranceVisibility(entrance.elapsed)
     drawPlayer(entrance.player, waking ? awakeningPose(entrance.player, awakeningProgress(entrance.elapsed)) : undefined); ctx.restore()
   }
   else if (run.exit) {
-    ctx.save(); ctx.globalAlpha = 1 - goalEase((run.exit.elapsed - .25) / .5)
+    ctx.save()
+    // Through a ceiling hatch, the body shows only below the ceiling.
+    if (run.exit.hatch) clipBelow(ctx, level.climbables.ladders[run.exit.hatch.ladder]?.top ?? -Infinity)
+    else ctx.globalAlpha = 1 - goalEase((run.exit.elapsed - .25) / .5)
     drawPlayer(p); ctx.restore()
   }
   else {

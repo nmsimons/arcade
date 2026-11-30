@@ -1,5 +1,5 @@
 import type { Campaign, CampaignFile, CampaignWing, FacilityProgress } from './campaign.ts'
-import { courseAvailable, exitDestination, wingName } from './campaign.ts'
+import { courseAvailable, courseWaysOn, exitDestination, hatchDestination, wingName } from './campaign.ts'
 import { BEST_TIME_KEY, formatTime } from './challenge.ts'
 import { COMPLETION_KEY } from './completion.ts'
 import { TRIALS_KEY, trialCount } from './trials.ts'
@@ -124,17 +124,18 @@ const endsGame = (level: JumpLevel | undefined) => !!level && isPuzzleLevel(leve
 export const gameReleased = (levels: Levels, completed: (id: string) => boolean) => [...levels.values()].some(level => endsGame(level) && completed(level.id))
 
 /**
- * Where a finished run leads. A course that passes follows its exit's
- * destination, if it has one; otherwise, or after an F, the robot goes back
- * where it came from. A bus exit ends the game (null). A level door leads into
- * its course; a bulkhead to the area beyond, out of its `arrivesAt` door or
- * the bulkhead there that leads back.
+ * Where a finished run leads. A course that passes follows the destination of
+ * the way it left by, its exit door or the hatch at the top of ladder `hatch`,
+ * if it has one; otherwise, or after an F, the robot goes back where it came
+ * from. A bus exit ends the game (null). A level door leads into its course; a
+ * bulkhead to the area beyond, out of its `arrivesAt` door or the bulkhead
+ * there that leads back.
  */
-export function nextPlace(_campaign: Campaign, place: FacilityPlace, departure: HubDoor | null, levels: Levels, passed = true): FacilityPlace | null {
+export function nextPlace(_campaign: Campaign, place: FacilityPlace, departure: HubDoor | null, levels: Levels, passed = true, hatch?: number): FacilityPlace | null {
   if (place.kind === 'course') {
     const level = levels.get(place.level)
-    if (passed && endsGame(level)) return null
-    const to = passed && level ? exitDestination(level) : undefined
+    if (passed && hatch === undefined && endsGame(level)) return null
+    const to = passed && level ? hatch === undefined ? exitDestination(level) : hatchDestination(level, hatch) : undefined
     return (to && destinationPlace(levels, to, place.back)) ?? place.back
   }
   if (!departure) return null
@@ -363,14 +364,19 @@ export function resolveCampaign(file: CampaignFile, levels: Levels): Campaign {
     const area = hubLevel(levels, areas[i])!, next = depth.get(area.id)! + 1
     for (const bulkhead of area.bulkheads) visit(bulkhead.to, next)
     for (const door of area.courseDoors) {
-      // Follow the exits from this door's course; a chain ends at a facility area, a missing level or a loop.
-      for (let course = levels.get(door.course), seen = new Set<string>(); course && !isHubLevel(course) && !seen.has(course.id); ) {
+      // Follow the ways on from this door's course, its exit and hatches; each ends at a facility area, a missing
+      // level or one already followed.
+      const courses = [levels.get(door.course)], seen = new Set<string>()
+      for (const course of courses) {
+        if (!course || isHubLevel(course) || seen.has(course.id)) continue
         seen.add(course.id)
-        const to = exitDestination(course)?.level, target = to ? levels.get(to) : undefined
-        if (!target) break
-        if (isHubLevel(target)) { visit(target.id, next); break }
-        if (!seen.has(target.id) && chained[target.id] === undefined) chained[target.id] = door.course
-        course = target
+        for (const { to } of courseWaysOn(course)) {
+          const target = levels.get(to.level)
+          if (!target) continue
+          if (isHubLevel(target)) { visit(target.id, next); continue }
+          if (!seen.has(target.id) && chained[target.id] === undefined) chained[target.id] = door.course
+          courses.push(target)
+        }
       }
     }
   }

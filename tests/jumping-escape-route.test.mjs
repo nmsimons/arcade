@@ -9,34 +9,74 @@ import { resolveSwitchStates } from '../src/games/jumping/switchPower.ts'
 import { areaComplete } from '../src/games/jumping/hub.ts'
 
 // The escape route after the dispatch door (docs/jumping-facility.md): untimed levels whose challenge is physical.
-const ID = { ascentI: '5d45678a-5104-43be-9647-2a2bbd6ff932', ascentII: 'd52a327a-3f29-4c04-b501-3ee77d6e2e42',
+const ID = { ascent: '5d45678a-5104-43be-9647-2a2bbd6ff932', ascentII: 'd52a327a-3f29-4c04-b501-3ee77d6e2e42',
   exitI: '13b9b9d7-7937-4989-bc03-21238e7e58f2', exitII: 'b42dcd81-427a-4c2b-9c9b-a231874bef5b' }
 const level = id => parseLevel(readBuiltinLevel(id))
 const area = file => parseLevel(JSON.parse(readFileSync(new URL(`../public/levels/jumping/${file}`, import.meta.url), 'utf8')))
 
-test('the dispatch door stands at the top of the Assessment tower and opens once its four courses are passed', () => {
+test('the door to Ascent stands at the top of the Assessment tower and opens once its four courses are passed', () => {
   const assessment = area('Assessment.jump-level.json'), concourse = area('Concourse.jump-level.json')
-  assert.deepEqual(concourse.courseDoors.filter(door => door.dispatch), [], 'the concourse no longer holds it')
-  const dispatch = assessment.courseDoors.find(door => door.dispatch), courses = assessment.courseDoors.filter(door => !door.dispatch)
-  assert.equal(dispatch.course, ID.ascentI, 'it leads to Ascent I, the final course')
-  const top = assessment.platforms.find(platform => platform.name === 'Dispatch gallery')
-  assert.ok(top && dispatch.y === top.y && dispatch.x > top.x && dispatch.x < top.x + top.w, 'on the gallery at the top')
+  // The facility has no dispatch door: Ascent is Assessment’s last course, and its hatch the way out.
+  assert.deepEqual([...assessment.courseDoors, ...concourse.courseDoors].filter(door => door.dispatch), [])
+  const door = assessment.courseDoors.find(door => door.course === ID.ascent), courses = assessment.courseDoors.filter(other => other !== door)
+  const top = assessment.platforms.find(platform => platform.name === 'Ascent gallery')
+  assert.ok(top && door.y === top.y && door.x > top.x && door.x < top.x + top.w, 'on the gallery at the top')
   assert.ok(assessment.platforms.every(platform => platform.y >= top.y), 'nothing in the tower stands higher')
   assert.ok(assessment.climbables.ladders.some(ladder => ladder.top <= top.y && ladder.bottom > top.y && ladder.x > top.x && ladder.x < top.x + top.w),
     'a ladder climbs to it')
   assert.equal(courses.length, 4)
-  for (let mask = 0; mask < 16; mask++) {
-    const passed = new Set(courses.filter((_, bit) => mask & (1 << bit)).map(door => door.course))
+  for (let mask = 0; mask < 32; mask++) {
+    const passed = new Set([...courses, door].filter((_, bit) => mask & (1 << bit)).map(door => door.course))
     const records = { grade: course => passed.has(course) ? 'C' : null, complete: () => false }
-    const states = resolveSwitchStates(assessment, [], [], records)
-    assert.equal(states.get(dispatch.id), mask === 15, `courses passed ${mask.toString(2).padStart(4, '0')}`)
-    assert.equal(states.get('lamp-dispatch'), mask === 15, 'its spotlight comes on with it')
-    // The way out is not one of the wing's courses: the wing is complete without it.
-    assert.equal(areaComplete(assessment, records.grade), mask === 15)
+    const states = resolveSwitchStates(assessment, [], [], records), floors = (mask & 15) === 15
+    assert.equal(states.get(door.id), floors, `courses passed ${mask.toString(2).padStart(5, '0')}`)
+    assert.equal(states.get('lamp-dispatch'), floors, 'its spotlight comes on with it')
+    // Ascent is one of the wing's courses: the wing is complete with it.
+    assert.equal(areaComplete(assessment, records.grade), mask === 31)
   }
 })
 
-test('the escape levels after Ascent I carry no course equipment: untimed, with no coins, coin switches, clocks or time pickups', () => {
+test('Ascent: its exit door goes back to Assessment, and the maintenance hatch at the top of its ladder leads into Ascent II', () => {
+  const ascent = level(ID.ascent)
+  assert.equal(ascent.name, 'Ascent')
+  assert.equal(ascent.goal.leadsTo, undefined, 'the exit door goes back where the robot came from')
+  const hatches = ascent.climbables.ladders.filter(ladder => ladder.hatch)
+  assert.deepEqual(hatches.map(ladder => ladder.hatch), [{ leadsTo: { level: ID.ascentII } }])
+  // Both ways out wait behind the force field the 40-coin switch drops.
+  const field = ascent.forceFields.find(field => field.power === 'switched'), counter = ascent.triggers.find(plate => plate.targets?.includes(field.id))
+  assert.deepEqual([counter.mode, counter.threshold, field.switchReversed], ['coins', 40, true])
+  assert.ok(ascent.goal.x < field.x && hatches[0].x < field.x, 'the exit door and the ladder are on the far side of the field')
+  for (const coins of [39, 40]) {
+    const run = createRun(ascent)
+    run.coinsCollected = coins; stepRun(run, NEUTRAL_INPUT)
+    assert.equal(run.forceFields.find(state => state.definition === field).active, coins < 40, `${coins} coins`)
+  }
+})
+
+test('Ascent II: the robot climbs up out of a floor hatch, as it left Ascent', () => {
+  const ascent = level(ID.ascentII)
+  assert.equal(ascent.entrance.kind, 'hatch')
+  const run = createRun(ascent)
+  assert.deepEqual([run.player.x, run.player.y], [ascent.entrance.x, ascent.entrance.y])
+})
+
+// From Ascent's exit chamber, past the force field: up onto the steel slab, up the ladder and through the hatch, or
+// along the floor to the exit door.
+const chamber = () => parseLevel({ ...readBuiltinLevel(ID.ascent), entrance: { x: 250, y: 825 } })
+const play = (run, steps) => { for (const [frames, input, until] of steps) for (let i = 0; i < frames && !run.finished && !until?.(run.player); i++) stepRun(run, { ...NEUTRAL_INPUT, ...input }, STEP) }
+test('Ascent: from its exit chamber, the robot climbs through the hatch to Ascent II, or walks out of the exit door', () => {
+  const up = createRun(chamber())
+  play(up, [[300, { move: -1 }, p => p.x <= 95], [30, {}], [24, { move: 1, jump: true }], [300, { move: 1, climb: true }, p => p.grounded],
+    [200, { move: 1 }, p => p.x >= 280], [100, { move: .3 }, p => p.x >= 293], [1200, { climb: true }]])
+  assert.equal(up.finished, true)
+  assert.equal(up.exit.hatch?.ladder, 0)
+  const out = createRun(chamber())
+  play(out, [[400, { move: -.3 }, p => p.x <= 178], [60, {}], [300, { climb: true }]])
+  assert.equal(out.finished, true)
+  assert.equal(out.exit.hatch, undefined)
+})
+
+test('the escape levels after Ascent carry no course equipment: untimed, with no coins, coin switches, clocks or time pickups', () => {
   for (const id of [ID.ascentII, ID.exitI, ID.exitII]) {
     const escape = level(id)
     assert.equal(escape.timing, 'untimed', escape.name)
@@ -44,7 +84,7 @@ test('the escape levels after Ascent I carry no course equipment: untimed, with 
     assert.deepEqual((escape.triggers ?? []).filter(plate => plate.mode === 'coins'), [], `${escape.name} has no coin switches`)
     assert.deepEqual(escape.timers ?? [], [], `${escape.name} has no wall clocks`)
   }
-  assert.notEqual(level(ID.ascentI).timing, 'untimed', 'Ascent I stays the final timed course')
+  assert.notEqual(level(ID.ascent).timing, 'untimed', 'Ascent stays the final timed course')
 })
 
 test('Ascent II: the flood seals the exit at its sill, and only then opens the hatch over the drain, which lowers the water to just below the sill', () => {

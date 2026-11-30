@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { parseLevel, isHubLevel } from '../src/games/jumping/level.ts'
-import { parseCampaign } from '../src/games/jumping/campaign.ts'
+import { onwardDestination, parseCampaign } from '../src/games/jumping/campaign.ts'
 import { resolveCampaign } from '../src/games/jumping/facility.ts'
 import { librarySections } from '../src/games/jumping/libraryOrder.ts'
 import { builtinLevels, BUILTIN_LEVELS_ROOT } from './helpers/jumping-builtin-levels.mjs'
@@ -31,16 +31,17 @@ test('facility areas head the library, then the wings in the order the concourse
   assert.ok(kinds.indexOf('wing') > kinds.lastIndexOf('area') || !kinds.includes('area'), 'areas before wings')
 })
 
-test('the dispatch course and the courses its exits lead to come after every wing, in the order they are played', () => {
-  const dispatch = sections.find(section => section.kind === 'dispatch')
-  assert.ok(dispatch, 'a dispatch section')
-  assert.equal(dispatch.hub.level.id, campaign.dispatch.area)
-  assert.equal(ids(dispatch)[0], campaign.finalCourse)
-  for (let i = 1; i < dispatch.entries.length; i++) {
-    const before = dispatch.entries[i - 1].level
-    assert.equal(before.goal?.leadsTo?.level, dispatch.entries[i].level.id, `${before.name} leads on to ${dispatch.entries[i].level.name}`)
+test('the courses a wing course leads on to follow it in its wing, in the order they are played', () => {
+  // Ascent's hatch leads on to Ascent II, whose exit leads to Exit I, then Exit II.
+  assert.equal(sections.find(section => section.kind === 'dispatch'), undefined, 'the built-in facility has no dispatch door')
+  const assessment = sections.find(section => section.kind === 'wing' && section.hub.level.name === 'Assessment')
+  const names = assessment.entries.map(entry => entry.level.name)
+  const from = names.indexOf('Ascent')
+  assert.deepEqual(names.slice(from), ['Ascent', 'Ascent II', 'Exit I', 'Exit II'])
+  for (let i = from + 1; i < names.length; i++) {
+    const before = assessment.entries[i - 1].level
+    assert.equal(onwardDestination(before)?.level, assessment.entries[i].level.id, `${before.name} leads on to ${names[i]}`)
   }
-  assert.ok(sections.indexOf(dispatch) > sections.findLastIndex(section => section.kind === 'wing'))
 })
 
 test('every built-in level appears once, with levels the campaign never reaches last and no facility area listed as a course', () => {

@@ -23,6 +23,7 @@ import { drawTerrainTrim, drawWallStripes } from './hazardStripes.ts'
 import { drawSlickTerrain } from './slickTerrain.ts'
 import { drawWallPipeRust, drawWallPipes } from './wallPipes.ts'
 import { drawChargingBay, ROBOT_BAY_WIDTH_SCALE } from './goal.ts'
+import { drawCeilingHatch } from './hatch.ts'
 import { backWallPath, drawLandscape } from './environment.ts'
 import { drawTerrainGroundCover, drawTerrainGroundCoverSurface } from './terrainGroundCover.ts'
 import { drawCaveWall } from './caveWall.ts'
@@ -37,12 +38,14 @@ export function drawClimbables(ctx: CanvasRenderingContext2D, p: Player, world: 
   drawLadders(ctx, world); drawRopes(ctx, p, world)
 }
 /** Ladders are fixed to the wall, behind props and actors. */
-export function drawLadders(ctx: CanvasRenderingContext2D, world: Pick<ClimbableWorld, 'ladders'>) {
-  for (const ladder of world.ladders) {
+/** Ladders, and the hatch in the ceiling at the top of any that has one, open by `hatchOpening` of the ladder's index. */
+export function drawLadders(ctx: CanvasRenderingContext2D, world: Pick<ClimbableWorld, 'ladders'>, hatchOpening: (index: number) => number = () => 0) {
+  for (const [i, ladder] of world.ladders.entries()) {
     ctx.fillStyle = '#87958b'
     ctx.fillRect(ladder.x - 8, ladder.top, 2.5, ladder.bottom - ladder.top)
     ctx.fillRect(ladder.x + 5.5, ladder.top, 2.5, ladder.bottom - ladder.top)
     for (let y = ladder.top; y <= ladder.bottom; y += 14) ctx.fillRect(ladder.x - 8, y, 16, 2)
+    if (ladder.hatch) drawCeilingHatch(ctx, ladder, hatchOpening(i))
   }
 }
 /**

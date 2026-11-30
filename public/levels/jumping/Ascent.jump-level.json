@@ -1,7 +1,7 @@
 {
   "version": 2,
   "id": "5d45678a-5104-43be-9647-2a2bbd6ff932",
-  "name": "Ascent I",
+  "name": "Ascent",
   "width": 1800,
   "height": 5000,
   "platforms": [
@@ -11,6 +11,7 @@
       "y": 4835,
       "w": 310,
       "h": 105,
+      "zIndex": 1,
       "material": "stone",
       "polygon": [
         [
@@ -45,7 +46,7 @@
       "y": 4630,
       "w": 290,
       "h": 70,
-      "zIndex": 1,
+      "zIndex": 2,
       "material": "earth",
       "polygon": [
         [
@@ -72,7 +73,7 @@
       "y": 4003.3376146679657,
       "w": 700,
       "h": 996.6623853320343,
-      "zIndex": 2,
+      "zIndex": 3,
       "material": "stone",
       "polygon": [
         [
@@ -127,7 +128,7 @@
       "y": 3318.3376146679657,
       "w": 260,
       "h": 95,
-      "zIndex": 3,
+      "zIndex": 4,
       "material": "earth",
       "polygon": [
         [
@@ -158,7 +159,7 @@
       "y": 3158.3376146679657,
       "w": 330,
       "h": 176.66238533203432,
-      "zIndex": 4,
+      "zIndex": 5,
       "material": "earth",
       "polygon": [
         [
@@ -189,7 +190,7 @@
       "y": 2808.3376146679657,
       "w": 400,
       "h": 86.66238533203432,
-      "zIndex": 5,
+      "zIndex": 6,
       "material": "earth",
       "polygon": [
         [
@@ -220,7 +221,7 @@
       "y": 2375,
       "w": 240,
       "h": 420,
-      "zIndex": 6,
+      "zIndex": 7,
       "material": "stone",
       "polygon": [
         [
@@ -259,7 +260,7 @@
       "y": 1575,
       "w": 360,
       "h": 620,
-      "zIndex": 7,
+      "zIndex": 8,
       "material": "stone",
       "polygon": [
         [
@@ -306,7 +307,7 @@
       "y": 1738.3376146679657,
       "w": 130,
       "h": 56.66238533203432,
-      "zIndex": 8,
+      "zIndex": 9,
       "material": "earth",
       "polygon": [
         [
@@ -333,7 +334,7 @@
       "y": 1308.3376146679657,
       "w": 305,
       "h": 86.66238533203432,
-      "zIndex": 9,
+      "zIndex": 10,
       "material": "stone",
       "polygon": [
         [
@@ -368,11 +369,11 @@
     },
     {
       "name": "Exit perch",
-      "x": 300,
-      "y": 823.3376146679656,
-      "w": 360,
-      "h": 266.66238533203443,
-      "zIndex": 10,
+      "x": 10,
+      "y": 825,
+      "w": 625,
+      "h": 265,
+      "zIndex": 11,
       "material": "stone",
       "polygon": [
         [
@@ -380,28 +381,28 @@
           0
         ],
         [
-          360,
+          625,
           0
         ],
         [
-          335,
-          266.66238533203443
+          625,
+          265
         ],
         [
-          260,
-          100
+          550,
+          98.33761466796557
         ],
         [
-          150,
-          76.66238533203443
+          440,
+          75
         ],
         [
-          35,
-          80
+          145,
+          60
         ],
         [
-          0,
-          30
+          50,
+          190
         ]
       ]
     },
@@ -411,7 +412,7 @@
       "y": 3510,
       "w": 260,
       "h": 400,
-      "zIndex": 11,
+      "zIndex": 12,
       "material": "earth",
       "polygon": [
         [
@@ -462,7 +463,7 @@
       "y": 2638.3376146679657,
       "w": 355,
       "h": 1371.6623853320343,
-      "zIndex": 12,
+      "zIndex": 13,
       "material": "stone",
       "polygon": [
         [
@@ -529,7 +530,7 @@
       "y": 820,
       "w": 95,
       "h": 495,
-      "zIndex": 13,
+      "zIndex": 14,
       "material": "stone",
       "polygon": [
         [
@@ -560,7 +561,7 @@
       "y": 0,
       "w": 1800,
       "h": 3480,
-      "zIndex": 14,
+      "zIndex": 15,
       "material": "stone",
       "polygon": [
         [
@@ -632,7 +633,31 @@
           250
         ],
         [
+          370,
+          90
+        ],
+        [
           345,
+          90
+        ],
+        [
+          325,
+          75
+        ],
+        [
+          320,
+          5
+        ],
+        [
+          265,
+          5
+        ],
+        [
+          260,
+          80
+        ],
+        [
+          235,
           80
         ],
         [
@@ -678,7 +703,7 @@
       "y": 3453.3376146679657,
       "w": 390,
       "h": 1546.6623853320343,
-      "zIndex": 15,
+      "zIndex": 16,
       "polygon": [
         [
           0,
@@ -723,7 +748,7 @@
       "y": 2158.3376146679657,
       "w": 230,
       "h": 121.66238533203432,
-      "zIndex": 16,
+      "zIndex": 17,
       "material": "earth",
       "polygon": [
         [
@@ -769,7 +794,7 @@
       "y": 3965,
       "w": 380,
       "h": 515,
-      "zIndex": 17,
+      "zIndex": 18,
       "material": "earth",
       "polygon": [
         [
@@ -815,7 +840,7 @@
       "y": 1070,
       "w": 265,
       "h": 1415,
-      "zIndex": 18,
+      "zIndex": 19,
       "material": "earth",
       "polygon": [
         [
@@ -869,7 +894,7 @@
       "y": 4885,
       "w": 1800,
       "h": 115,
-      "zIndex": 19,
+      "zIndex": 20,
       "polygon": [
         [
           0,
@@ -924,6 +949,39 @@
           115
         ]
       ]
+    },
+    {
+      "x": 150,
+      "y": 0,
+      "w": 210,
+      "h": 645,
+      "material": "steel",
+      "polygon": [
+        [
+          0,
+          615
+        ],
+        [
+          180,
+          615
+        ],
+        [
+          180,
+          5
+        ],
+        [
+          210,
+          0
+        ],
+        [
+          210,
+          645
+        ],
+        [
+          0,
+          645
+        ]
+      ]
     }
   ],
   "entrance": {
@@ -932,7 +990,20 @@
   },
   "checkpoints": [],
   "climbables": {
-    "ladders": [],
+    "ladders": [
+      {
+        "x": 295,
+        "top": 5,
+        "bottom": 615,
+        "platform": -1,
+        "side": 1,
+        "hatch": {
+          "leadsTo": {
+            "level": "d52a327a-3f29-4c04-b501-3ee77d6e2e42"
+          }
+        }
+      }
+    ],
     "ropes": [
       {
         "name": "First ascent rope",
@@ -941,7 +1012,7 @@
         "length": 405,
         "segments": 51,
         "rest": {
-          "key": "7:0ce862b1371d1299",
+          "key": "7:31a427cb7116fab5",
           "points": [
             [
               1100,
@@ -1276,7 +1347,7 @@
           "y": 0
         },
         "rest": {
-          "key": "7:db90d11fc98098d7",
+          "key": "7:6b1e17bbbbddea5f",
           "points": [
             [
               520,
@@ -1486,7 +1557,7 @@
         "length": 441.6623853320343,
         "segments": 56,
         "rest": {
-          "key": "7:b6c1e314dc5603ae",
+          "key": "7:f97c986c8299adc4",
           "points": [
             [
               720,
@@ -1843,7 +1914,7 @@
         "length": 325,
         "segments": 41,
         "rest": {
-          "key": "7:9b38006f54f3fe8f",
+          "key": "7:55918020c55fb94a",
           "points": [
             [
               1440,
@@ -2118,7 +2189,7 @@
           "y": 0
         },
         "rest": {
-          "key": "7:00c4d5d219330bc6",
+          "key": "7:2b1d7ef244b9d752",
           "points": [
             [
               940,
@@ -2490,7 +2561,7 @@
         "length": 385,
         "segments": 49,
         "rest": {
-          "key": "7:9b80065bc8bbe729",
+          "key": "7:57d41fdef0e580e2",
           "points": [
             [
               950,
@@ -2809,7 +2880,7 @@
           "y": 4.494471898828124
         },
         "rest": {
-          "key": "7:facffe0563fd1a57",
+          "key": "7:2b036e2b56ccf199",
           "points": [
             [
               448.5007968287873,
@@ -3267,13 +3338,10 @@
   "wallFinish": "upright",
   "floor": 5000,
   "goal": {
-    "x": 415,
-    "y": 823.3376146679656,
+    "x": 75,
+    "y": 825,
     "id": "ascent-exit",
-    "power": "switched",
-    "leadsTo": {
-      "level": "d52a327a-3f29-4c04-b501-3ee77d6e2e42"
-    }
+    "power": "always"
   },
   "times": {
     "a": 45,
@@ -3286,11 +3354,11 @@
   "triggers": [
     {
       "name": "Exit coin counter",
-      "x": 440,
-      "y": 635,
+      "x": 370,
+      "y": 555,
       "w": 120,
       "targets": [
-        "ascent-exit"
+        "d1501d6b-7277-46b8-b174-0354ed63e783"
       ],
       "mode": "coins",
       "threshold": 40,
@@ -3335,8 +3403,8 @@
       "y": 2735
     },
     {
-      "x": 440,
-      "y": 685
+      "x": 370,
+      "y": 605
     }
   ],
   "pickups": [
@@ -3644,14 +3712,24 @@
   ],
   "texts": [
     {
-      "x": 180,
-      "y": 635,
+      "x": 505,
+      "y": 420,
       "w": 205,
       "h": 100,
       "text": "L.A.B.\nexperiments",
       "fontSize": 28,
       "align": "center",
       "style": "lab-stamp"
+    },
+    {
+      "x": 152.5,
+      "y": 437.5,
+      "w": 260,
+      "h": 75,
+      "text": "Maintenance Hatch",
+      "fontSize": 26,
+      "align": "center",
+      "rotation": -90
     }
   ],
   "pipes": [
@@ -3710,6 +3788,18 @@
       "effect": "water"
     }
   ],
+  "forceFields": [
+    {
+      "switchReversed": true,
+      "id": "d1501d6b-7277-46b8-b174-0354ed63e783",
+      "x": 340,
+      "y": 640,
+      "w": 12,
+      "h": 190,
+      "orientation": "vertical",
+      "power": "switched"
+    }
+  ],
   "lighting": {
     "nightMode": true,
     "ambient": 0,
@@ -3743,11 +3833,11 @@
       },
       {
         "id": "6140fea2-4e0b-44e7-b63a-0eebcbf84db7",
-        "x": 600,
-        "y": 270,
+        "x": 785,
+        "y": 455,
         "intensity": 100,
-        "direction": 90,
-        "spread": 50,
+        "direction": 130,
+        "spread": 125,
         "power": "always"
       }
     ]

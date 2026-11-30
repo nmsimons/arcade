@@ -9,8 +9,8 @@ in development builds only. What exists:
 
 - The campaign file, which names only where a new game starts (`campaign.ts`).
   Everything else is read from the levels (`resolveCampaign` in `facility.ts`):
-  the areas the robot can reach from the start, the wings, their courses, the
-  dispatch door, and where exits, level doors and bulkheads lead and arrive. All
+  the areas the robot can reach from the start, the wings, their courses, any
+  dispatch door, and where exits, hatches, level doors and bulkheads lead and arrive. All
   of it is set in the level studio and checked by `npm run levels:check`.
 - Facility areas: hub levels (`"kind": "hub"`) with level doors (`courseDoors`),
   bulkheads and evaluation boards (`hub.ts`). Up enters an open door. Every
@@ -67,12 +67,12 @@ in development builds only. What exists:
   The concourse's wiring opens them one after another, in the order its
   bulkheads are numbered (0 to 6): each completed wing opens the next, from
   Boot Camp to Freight, Construction, Gravity, Security and Assessment, and
-  Assessment's four courses open the dispatch door at the top of its tower. (An earlier wiring opened
+  Assessment's four courses open the door to Ascent at the top of its tower. (An earlier wiring opened
   Freight and Construction together; the concourse was chained since.)
 - One optional wing, Puzzles (November 21, 2026), for hard puzzle courses with
   no enemies and generous C and D deadlines. Its bulkhead is an ordinary
   concourse bulkhead, opening once Boot Camp is complete, but
-  nothing waits on it: Assessment and the dispatch door no longer need it, and
+  nothing waits on it: Assessment and Ascent no longer need it, and
   its courses never count toward the evaluation or the release certificate
   (`"optional": true`, [level files](jumping-levels.md)). For now its
   entrance label reads NOT ASSESSED; a fuller signal is still to design. It holds Waterline I,
@@ -100,10 +100,11 @@ in development builds only. What exists:
   lets a second tied rope drop under the top slab. About 2 and 3 seconds from
   the bulkhead to doors 1 and B, 10 to door 2 and 15 to door 3 with normal
   controls; dropping floor to floor is the way back. Above floor 3, a ladder
-  through the right end of the top slab climbs to the dispatch gallery (November
-  29, 2026), about 4 seconds from floor 3: the dispatch door, the Exit to Ascent
-  I, opens there once all four courses are passed (Logic AND over their doors),
-  and its spotlight comes on with it.
+  through the right end of the top slab climbs to the Ascent gallery (November
+  29, 2026), about 4 seconds from floor 3: the door to Ascent, the wing's fifth
+  and last course, opens there once all four courses are passed (Logic AND over
+  their doors), and its spotlight comes on with it. Until later on November 29 it
+  was the dispatch door, the facility's EXIT bulkhead.
 - Security's area (November 28, 2026) is the containment block: six checkpoint
   decks along a steel gantry over five holding cells, each 560 wide, too wide to
   jump. Passing a course switches on the blue force field that bridges its cell
@@ -122,20 +123,22 @@ in development builds only. What exists:
   course whose door is open, and finishing or leaving it returns the robot to
   that door. A locked course, a facility area or a missing file opens the
   facility instead, paused with the reason.
-- The concourse, with a bulkhead to every wing and the evaluation board (the total, then each wing's passes or SEALED). The Assessment bulkhead stands on its balcony, where the dispatch door stood until November 29, 2026, so the way to the last wing, and the Exit at the top of its tower, is the hall's centrepiece. The Water (Puzzles) bulkhead took Assessment's old place, marked OPTIONAL in graffiti.
+- The concourse, with a bulkhead to every wing and the evaluation board (the total, then each wing's passes or SEALED). The Assessment bulkhead stands on its balcony, where the dispatch door stood until November 29, 2026, so the way to the last wing, and Ascent at the top of its tower, is the hall's centrepiece. The Water (Puzzles) bulkhead took Assessment's old place, marked OPTIONAL in graffiti.
 - Cloud saves carry the autosaved place to other devices. The facility waits
   briefly for an account's first cloud check before placing the robot, and a
   device whose only unsynced change is the place takes newer cloud saves without
   asking ([account cloud saves](account-cloud-saves.md)).
-- The release: the dispatch door stands at the top of the Assessment tower and
-  opens once Assessment's four courses are passed, which the concourse's chain
-  makes the end of the evaluation. It leads onto Ascent I, the final course,
-  still timed and graded. Its exit leads into Ascent II, whose exit leads into
-  Exit I (once Spelunk), whose exit leads into Exit II and the bus; an F, or
-  leaving, returns to the dispatch door. After the bus departs, the release
-  screen shows the robot's release certificate and offers Return to the facility
-  (see [The release](#the-release)). Ascent II, Exit I and Exit II are untimed,
-  with no course equipment (see [The release and the escape
+- The release and the escape: the door to Ascent stands at the top of the
+  Assessment tower and opens once Assessment's other four courses are passed.
+  Ascent, the last course, is timed and graded; passing it completes the
+  evaluation, which releases the unit (there is no dispatch door). At its top
+  are two ways out: the exit door, back to the Assessment tower, and a
+  maintenance hatch at the top of a ladder, which leads into Ascent II. Ascent
+  II's exit leads into Exit I (once Spelunk), whose exit leads into Exit II and
+  the bus; an F, or leaving, returns to Ascent's door. After the bus departs, the
+  release screen shows the robot's release certificate and offers Return to the
+  facility (see [The release](#the-release)). Ascent II, Exit I and Exit II are
+  untimed, with no course equipment (see [The release and the escape
   route](#the-release-and-the-escape-route)).
 
 - Places are prepared ahead: within 300 units of an open door or bulkhead, the
@@ -199,11 +202,13 @@ work on next. Progress opens access; it never changes what the robot can do.
                         │                            │
  Orientation ─► CONCOURSE ◄─► Freight wing ──┘
          (linear)       board        ◄─► Construction wing ─┐
-                        dispatch     ◄─► Water wing         │ shortcut
-                        door         ◄─► Targets wing ◄─────┘
-                          │          ◄─► Security wing (opens later)
-                          ▼
-                  Ascent I (final course) ─► Ascent II ─► Exit I ─► Exit II
+                                     ◄─► Water wing         │ shortcut
+                                     ◄─► Targets wing ◄─────┘
+                                     ◄─► Security wing (opens later)
+                                     ◄─► Assessment wing ─► Ascent (last course)
+                                                              │ hatch
+                                                              ▼
+                                        Ascent II ─► Exit I ─► Exit II
 ```
 
 ### The concourse
@@ -212,8 +217,10 @@ The central hall. It holds the evaluation board and wall maps. Until November
 29, 2026 it also held the sealed exterior dispatch door, the Exit, visible from
 the first visit so the goal was always in view; the Exit now stands at the top of
 the Assessment tower, where the evaluation ends, and the Assessment bulkhead
-took its place on the concourse balcony. Whether the concourse should still show the way out
-from the first visit is an open decision. The Exit is the facility's one way out, so it is drawn as a
+took its place on the concourse balcony. Later that day the Exit went: the way
+out is now the maintenance hatch at the top of Ascent, the tower's last course.
+Whether the concourse should still show the way out from the first visit is an
+open decision. A dispatch door, where a facility has one, is drawn as a
 bulkhead built bigger and heavier rather than a level door (`exitGate.ts`): a
 112-by-136 opening, a frame twice as thick and a deeper striped lintel, with
 EXIT painted over it in larger lettering. Open, its chevrons rise the height of
@@ -456,31 +463,37 @@ cache settles, so `jumpingExposureCorrection.dev.spec` has no facility room yet.
 
 ### The release and the escape route
 
-The dispatch door is a level door like any other: it opens by its wiring, and
-Always open means always open. The built-in dispatch door stands on the gallery
-at the top of the Assessment tower, wired from its four course doors with Logic
-AND; Assessment is the last wing the concourse's chain opens, so the door opens
-when the last required course is passed. The dispatch door is not one of its
-area's courses: a wing that holds it is complete without it (`areaComplete`).
-The board reads EVALUATION COMPLETE once every required course is passed, and
-UNIT RELEASED FOR DISPATCH while the dispatch door is open, so it always agrees
-with the door.
+**Ascent is Assessment's last course** (November 29, 2026, renamed from Ascent
+I): the facility's last test, a tall climb that suits the tower it leaves
+from. Its door stands on the gallery at the top of the tower, wired from the
+other four course doors with Logic AND, and it is an ordinary level door with
+a placard: Assessment is complete, and with it the evaluation, once Ascent is
+passed. The facility has no dispatch door, so the release is the evaluation's
+completion: the board reads EVALUATION COMPLETE and UNIT RELEASED FOR DISPATCH
+together. (Earlier the same day the gallery held the dispatch door, an EXIT
+bulkhead, and Ascent I's exit led straight into Ascent II.) A facility may
+still mark a dispatch door (`dispatch: true`); it opens by its wiring, is not
+one of its area's courses, and the board's release notice follows it.
 
-**Ascent I is the final timed course** (settled November 29, 2026): the
-facility's last test, behind the dispatch door, a tall climb that suits the
-tower it leaves from. It keeps its coins, coin locks and clocks, and its exit
-opens into Ascent II instead of returning to a wing. That is where the dispatch
-route turns out to have collapsed. From there the levels are the robot's own
-route: untimed, with no placards or grades, each exit leading directly into the
-next level. Exit II is unchanged; the bus is the finish. After the bus departs,
-one closing screen remains (the canon's exception), the release screen, offering
-**Return to the facility** for replays, and **Back to arcade**.
+Ascent keeps its coins, coin locks and clocks. At the top, a force field the
+40-coin switch drops closes off a chamber with two ways out, which is meant to
+read as a fortuitous escape: the exit door, which goes back to the tower like
+any course's, and a ladder up the steel bulkhead to a maintenance hatch in the
+ceiling (a ladder `hatch`, [level files](jumping-levels.md)). Either finishes
+the run with its grade. The hatch leads into Ascent II, where the robot climbs
+up out of a floor hatch (`entrance.kind: "hatch"`) onto a stone mound at the
+foot of the flooding shaft: that is where the robot leaves the facility's
+route for its own. From there the levels are the robot's own route: untimed,
+with no placards or grades, each exit leading directly into the next level.
+Exit II is unchanged; the bus is the finish. After the bus departs, one closing
+screen remains (the canon's exception), the release screen, offering **Return
+to the facility** for replays, and **Back to arcade**.
 
 Making a level untimed is a redesign, not a setting:
 
 | Level | Was | Untimed now |
 | --- | --- | --- |
-| Ascent I | 58 coins; the exit opens at 40 coins; 3 wall clocks; a stopwatch and a time bonus; D 240 s | Unchanged: the final timed course. |
+| Ascent (once Ascent I) | 58 coins; the exit opens at 40 coins; 3 wall clocks; a stopwatch and a time bonus; D 240 s | Still timed: Assessment's last course. Its 40 coins drop the force field before the exit door and the hatch to Ascent II. |
 | Ascent II | No coins, clocks or pickups; a flood rising up the shaft; D 50 s | The flood is the deadline. The pool reaches above the exit, and a float switch at the sill seals the exit when the water gets there, about 50 seconds in, where the old D fell (an ordinary recorded climb leaves about 5 seconds to spare). The same float opens a hatch over an alcove at the foot of the shaft. Its Drain button (a latching wall plate, pressed from the alcove floor) stops the fill for good and drains, five times faster than the fill (`waterDrainRate`), but only while the sill is flooded (Logic AND with the float): the climb needs the water, so the drain lowers it just clear of the exit and holds it there, and the robot swims back up. Failing costs the long swim down and back up, about 95 seconds, not a restart; the hatch keeps the drain out of reach until the exit has sealed, so it cannot skip the race. |
 | Exit I (once Spelunk) | A 3-coin lock and the ball plate opened the exit; 1 wall clock; D 240 s | Two of the coins sat on detours, the pocket above the rope and the floor under the Repulsorbot's ledge; each is now a toggle on a wall there (a steel post in the pocket, the ledge's block down to the floor), and three lamps beside the exit show its three conditions (pocket, floor, ball plate). The third coin lay off the needed routes and went. No clock. |
 
@@ -509,7 +522,7 @@ Everything else comes from the levels (`resolveCampaign` in `facility.ts`):
   through bulkheads and through courses whose exits lead into another area.
   There is no fixed concourse: any area can hold level doors and bulkheads, and
   there can be as many hubs as the layout needs.
-- **The wings** are the reachable areas with level doors, other than the
+- **The wings** are the reachable areas with level doors, other than a
   dispatch door. A wing's courses are the levels behind its doors. Each wing is
   open while a bulkhead into it, from any reachable area, is open: always, or by
   its wiring when it is Switched; a wing only an exit leads into is always open.
@@ -518,8 +531,10 @@ Everything else comes from the levels (`resolveCampaign` in `facility.ts`):
 - **The order** of the board, the start screen's Progress and campaign problems
   is by how near each wing is to the start, then the order the wiring opens wings
   and courses from a new save, left to right where it opens them together.
-- **The dispatch door** is the level door marked `dispatch`, and the level
-  behind it is the final course, released once the evaluation is complete.
+- **A dispatch door**, if the facility has one, is the level door marked
+  `dispatch`, and the level behind it is the final course, released once the
+  evaluation is complete. Without one, the release is the evaluation's
+  completion. The built-in facility has none since November 29, 2026.
 - **A course outside the facility**, behind no door, is always open from its
   direct link and is not part of the evaluation.
 
@@ -535,12 +550,17 @@ and each is set on the door or exit itself in the studio:
 | Link | Default | Studio setting | File |
 | --- | --- | --- | --- |
 | A course's exit, when the run passes | Back to the level door it entered by | **Leads to** a course (entered at its start) or a facility area, and **Arrives at** a door there | `goal.leadsTo: { level, arrival? }` |
+| A course's hatch, at the top of a ladder, when the run passes | Back to the level door it entered by, whatever the exit says | The ladder's **Hatch at top**, **Leads to** and **Arrives at** | `hatch.leadsTo` on the ladder |
 | A level door, coming back from its course | Out of the same door | **Returns through** another door or bulkhead in the area | `returnsTo` |
 | A bulkhead | Out of the bulkhead on the far side that leads back | **Arrives at** a door or bulkhead in the area beyond | `arrivesAt` |
 
 - **An F, or Leave course**, always goes back, so a course must be passed to
-  move on. A course an exit led into goes back to wherever its route began: the
-  escape route returns to the dispatch door.
+  move on. A course an exit or hatch led into goes back to wherever its route
+  began: the escape route returns to Ascent's door.
+- **A hatch is a course's second way out.** Its run finishes as the exit
+  door's does, with the same grade and records; only where it leads differs.
+  The campaign follows a course's exit first, then its hatches, for chains,
+  the library's order and direct links (`courseWaysOn` in `campaign.ts`).
 - **A bus exit ends the game.** Overlook and walk-off exits cannot lead on.
 - **A course an exit leads into** opens with the course its route began at, for
   direct links and resuming. The autosave keeps the robot in it, as it did in
@@ -548,8 +568,9 @@ and each is set on the door or exit itself in the studio:
   level resumes there.
 
 `npm run levels:check` confirms that the start is a facility area; that every
-level door leads to a timed course and each course has one way in (one door or
-one exit); that the facility has one dispatch door; that exits, bulkheads and
+level door leads to a timed course and each course has one way in (one door,
+exit or hatch); that the facility has at most one dispatch door; that exits,
+hatches, bulkheads and
 their arrival doors lead somewhere real, a course being entered only at its
 start; that exits never lead round in a loop; and that every facility area can
 be reached from the start and left again. It then plays the wiring forward from
@@ -860,10 +881,12 @@ It precedes building any wing beyond Orientation.
 2. **Clearance.** Which wings open with the concourse and which open later.
 3. **Order within a wing.** The spec keeps one new door at a time within each
    wing, with freedom across wings.
-4. **Ascent I.** Settled: the final timed course, behind the dispatch door at the
-   top of the Assessment tower, leading into Ascent II. Still open: whether the
-   concourse should keep the way out in view from the first visit, now that the
-   Exit has moved.
+4. **Ascent.** Settled: Assessment's last course, timed, behind the door at the
+   top of the tower; its exit door goes back to the tower and its maintenance
+   hatch leads into Ascent II (November 29, 2026). Still open: whether the
+   concourse should keep the way out in view from the first visit, now that
+   there is no Exit door; and whether a player who left by the exit door must
+   collect Ascent's 40 coins again to reach the hatch.
 5. **A map on the pause screen.** Wall maps are adopted. A map of visited areas
    on the robot's own system display would fit the pause-screen exception.
 6. **Transit.** Built only if the layout outgrows the movement budgets.

@@ -74,7 +74,7 @@
       ]
     },
     {
-      "name": "Dispatch gallery",
+      "name": "Ascent gallery",
       "x": 0,
       "y": 720,
       "w": 700,
@@ -1126,8 +1126,7 @@
       "y": 720,
       "course": "5d45678a-5104-43be-9647-2a2bbd6ff932",
       "power": "switched",
-      "switchLogic": "and",
-      "dispatch": true
+      "switchLogic": "and"
     }
   ],
   "bulkheads": [

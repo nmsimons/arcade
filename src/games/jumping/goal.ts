@@ -1,7 +1,10 @@
 import type { NamedObject } from './objectNames.ts'
 import { bodySize, enterSizeFrame, leaveSizeFrame, scaledPlatform } from './sizeFrame.ts'
 import type { PowerMode, SwitchSettings } from './switchPower.ts'
-import { finishPlayerStep, NEUTRAL_INPUT } from './model.ts'
+import { finishPlayerStep, NEUTRAL_INPUT, STEP } from './model.ts'
+import { climbOutStep, HATCH_CLOSE_SECONDS, hatchClimbSeconds, shaftClimber, shaftLadder } from './hatch.ts'
+import type { HatchExit } from './hatch.ts'
+import type { Ladder } from './climbables.ts'
 import type { Platform, Player } from './model.ts'
 import { moveBody, polygonIntersects } from './geometry.ts'
 import { groundAt } from './terrain.ts'
@@ -30,16 +33,20 @@ export const GOAL_DOOR_HEIGHT = 80
 export const GOAL_DOOR_OFFSET = 100
 export const GOAL_OPEN_SECONDS = .3
 export const GOAL_EXIT_SECONDS = .85
-export interface GoalExit { elapsed: number; fromX: number; toX: number }
-export interface Entrance extends NamedObject { x: number; y: number; kind?: 'charging-bay' }
+/** Leaving: through a doorway, from `fromX` to `toX`, or up a ladder through its ceiling hatch (`hatch`). */
+export interface GoalExit { elapsed: number; fromX: number; toX: number; hatch?: HatchExit }
+/** The start: a doorway, a charging bay (`charging-bay`) or a floor hatch the robot climbs up out of (`hatch`). */
+export interface Entrance extends NamedObject { x: number; y: number; kind?: 'charging-bay' | 'hatch' }
 export const ENTRANCE_REVEAL_SECONDS = .35
 export const ENTRANCE_WALK_SECONDS = .7
 export const ENTRANCE_HOLD_SECONDS = 1.05
 export const ENTRANCE_SECONDS = ENTRANCE_HOLD_SECONDS + GOAL_OPEN_SECONDS
 export const AWAKENING_SECONDS = 3.6
 export const ROBOT_BAY_WIDTH_SCALE = 1.25
-export interface EntranceAnimation { elapsed: number; player: Player; fromX: number; toX: number; kind?: 'charging-bay' }
-export const entranceDuration = (entrance: Pick<EntranceAnimation, 'kind'>) => entrance.kind === 'charging-bay' ? AWAKENING_SECONDS : ENTRANCE_SECONDS
+/** `hatch`: the climb out of a floor hatch, stepped on its shaft ladder (hatch.ts), and how long it takes. */
+export interface EntranceAnimation { elapsed: number; player: Player; fromX: number; toX: number; kind?: 'charging-bay' | 'hatch'; hatch?: { ladder: Ladder; stepped: number; climbSeconds: number } }
+export const entranceDuration = (entrance: Pick<EntranceAnimation, 'kind' | 'hatch'>) => entrance.kind === 'charging-bay' ? AWAKENING_SECONDS
+  : entrance.hatch ? entrance.hatch.climbSeconds + HATCH_CLOSE_SECONDS : ENTRANCE_SECONDS
 export const awakeningPower = (elapsed: number) => goalEase((elapsed - .45) / .7)
 export const awakeningProgress = (elapsed: number) => goalEase((elapsed - 1) / 1.35)
 export const chargingBayOpening = (elapsed: number) => goalEase((elapsed - 2.25) / 1)
@@ -47,6 +54,15 @@ export const entranceVisibility = (elapsed: number) => goalEase(elapsed / ENTRAN
 export const entrancePosition = (entrance: EntranceAnimation) => entrance.fromX + (entrance.toX - entrance.fromX) * goalEase(entrance.elapsed / ENTRANCE_WALK_SECONDS)
 export function createEntranceAnimation(player: Player, platforms: readonly Platform[], entrance?: Entrance): EntranceAnimation {
   if (entrance?.kind === 'charging-bay') return { elapsed: 0, player: structuredClone(player), fromX: player.x, toX: player.x, kind: 'charging-bay' }
+  if (entrance?.kind === 'hatch') {
+    // The robot climbs the shaft ladder and pulls itself up onto the floor. Where it cannot (validation reports
+    // it), it steps out of a doorway instead.
+    const ladder = shaftLadder(entrance), climbSeconds = hatchClimbSeconds(player, entrance, platforms), actor = shaftClimber(player, ladder)
+    if (climbSeconds !== null && actor) {
+      actor.terrain = platforms
+      return { elapsed: 0, player: actor, fromX: player.x, toX: player.x, kind: 'hatch', hatch: { ladder, stepped: 0, climbSeconds } }
+    }
+  }
   const actor = structuredClone(player), from = moveBody([player.x, player.y], [player.x - player.facing * 10, player.y], platforms)
   actor.terrain = platforms
   if (!actor.anim.footwork) {
@@ -68,6 +84,12 @@ export function advanceEntranceAnimation(entrance: EntranceAnimation, dt: number
   const actor = entrance.player, from: [number, number] = [actor.x, actor.y]
   entrance.elapsed = Math.min(duration, entrance.elapsed + dt)
   if (entrance.kind === 'charging-bay') return Math.max(0, dt - remaining)
+  if (entrance.hatch) {
+    // Fixed steps of the real climb, so it ends standing at the entrance whatever the frame rate.
+    const climb = entrance.hatch, until = Math.min(entrance.elapsed, climb.climbSeconds) + 1e-9
+    while (climb.stepped + STEP <= until) { climbOutStep(actor, climb.ladder, actor.terrain ?? []); climb.stepped += STEP }
+    return Math.max(0, dt - remaining)
+  }
   actor.x = entrancePosition(entrance); actor.vx = used > 0 ? (actor.x - from[0]) / used : 0
   if (used > 0) finishPlayerStep(actor, NEUTRAL_INPUT, used, world, from)
   return Math.max(0, dt - remaining)
@@ -91,6 +113,8 @@ export function entranceFits(entrance: Pick<Entrance, 'x' | 'y'>, terrain: reado
 /** Artwork extends around the clear 40-by-80 start; it adds no collision. */
 export const chargingBayBounds = ({ x, y }: Pick<Entrance, 'x' | 'y'>, widthScale = 1) => ({ x: x - 51 * widthScale, y: y - 126, w: 102 * widthScale, h: 126 })
 export const entranceBounds = (entrance: Entrance) => entrance.kind === 'charging-bay' ? chargingBayBounds(entrance) : entranceDoor(entrance)
+/** Whether the start is drawn as a doorway in the back wall: not a charging bay or a floor hatch. */
+export const doorwayEntrance = (entrance: Pick<Entrance, 'kind'>) => !entrance.kind
 
 /** A substantial capsule shell and dark, recessed charging cradle. */
 export function drawChargingBay(ctx: CanvasRenderingContext2D, entrance: Pick<Entrance, 'x' | 'y'>, widthScale = 1) {

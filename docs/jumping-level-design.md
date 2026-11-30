@@ -85,6 +85,15 @@ never becomes a way to skip the challenge. A
 coin lock becomes switches where the coins forced a detour, with a lamp for each
 condition beside what they open.
 
+Leaving the facility's route should look like luck the robot takes, not a door
+the facility offers. Ascent's top chamber holds the ordinary exit door, back to
+the tower, and beside it a ladder to a maintenance hatch, both behind the same
+coin-dropped field: the player who earns the exit sees the other way out in the
+same glance and chooses it. Keep a second way out in view of the expected one,
+behind the same gate, so it is found rather than signposted; and arrive the way
+the robot left (a ceiling hatch out, a floor hatch in), so the next level reads
+as the other side of it.
+
 The first full outdoor landscape belongs to the finale. Earlier daylight,
 plants, or a restricted glimpse can foreshadow it, but reserve the broad sky,
 open horizon, and playable natural ground for the

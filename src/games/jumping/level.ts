@@ -8,13 +8,14 @@ import { createPlayer } from './model.ts'
 import type { Checkpoint, LevelRules, Platform } from './model.ts'
 import { createRope, fitTiedRope, tiedRopeSpan } from './climbables.ts'
 import { prepareRope } from './ropeLayout.ts'
-import type { ClimbableWorld, RopeAnchor, RopeEnd } from './climbables.ts'
+import type { ClimbableWorld, Ladder, RopeAnchor, RopeEnd } from './climbables.ts'
 import { groundAt, platformSurfaces } from './terrain.ts'
 import { advanceFootwork } from './footwork.ts'
 import { canGrip } from './friction.ts'
 import { nearestBoundary, polygonIntersects, validPolygon } from './geometry.ts'
 import { MAX_CURVE_POINTS, terrainCurveOutline } from './terrainCurves.ts'
 import { chargingBayBounds, entranceFits, goalBounds, goalDoor, goalPoleX, ROBOT_BAY_WIDTH_SCALE } from './goal.ts'
+import { hatchClimbSeconds } from './hatch.ts'
 import { MAX_SWITCH_TARGETS, parseSwitchSettings, parseWallWiring, removeSwitchTarget, switchWiringProblems, validSwitchTargetId } from './switchPower.ts'
 import type { PlateBehavior, PowerMode, SwitchSettings, WallWiringSettings } from './switchPower.ts'
 import type { Destination, Entrance, Goal } from './goal.ts'
@@ -213,6 +214,9 @@ export function snapToGround(level: JumpLevel, x: number, y: number): Checkpoint
 export function spawnProblem(level: JumpLevel): string | null {
   if (!entranceFits(level.entrance, levelTerrain(level), level.width, levelHeight(level)))
     return `Place ${objectReference(level, 'entrance')} on a continuous flat surface, with a clear doorway inside the level.`
+  // The robot climbs up out of a floor hatch with the ladder's pull-up, which needs a deck to stand on.
+  if (level.entrance.kind === 'hatch' && hatchClimbSeconds(createPlayer(level.entrance), level.entrance, levelTerrain(level)) === null)
+    return `Place ${objectReference(level, 'entrance')} where the robot can climb up out of the floor and stand.`
   return null
 }
 const loosePanelReference = (level: JumpLevel, i: number) => objectReference(level, 'loose-panel', i)
@@ -469,9 +473,13 @@ export function parseLevel(value: unknown): JumpLevel {
   const ladders = list(climbables.ladders, 40).map(item => {
     const b = object(item), platform = num(b.platform ?? -1, -1, Math.max(-1, platforms.length - 1)), side = num(b.side ?? 1, -1, 1)
     if (!Number.isInteger(platform) || Math.abs(side) !== 1 || platform >= 0 && (platforms[platform].profile || platforms[platform].polygon)) fail()
-    const ladder = { ...objectName(b), x: num(b.x, 0, width), top: num(b.top, -2000, 6000), bottom: num(b.bottom, -2000, 6000), platform, side }
+    const ladder: Ladder = { ...objectName(b), x: num(b.x, 0, width), top: num(b.top, -2000, 6000), bottom: num(b.bottom, -2000, 6000), platform, side }
     const support = platforms[platform]
     if (ladder.bottom - ladder.top < 80 || support && (ladder.top !== support.y || Math.abs(ladder.x - (side === 1 ? support.x - 16 : support.x + support.w + 16)) > .1)) fail()
+    if (b.hatch !== undefined) {
+      const hatch = object(b.hatch)
+      ladder.hatch = hatch.leadsTo === undefined ? {} : { leadsTo: destination(hatch.leadsTo) }
+    }
     return ladder
   })
   const ropes = list(climbables.ropes, 40).map(item => {
@@ -536,12 +544,12 @@ export function parseLevel(value: unknown): JumpLevel {
   // Legacy player positions become entrance doors at the same feet position.
   const entrance = point(v.entrance ?? v.spawn), checkpoints = list(v.checkpoints, 30).map(point)
   const entranceKind = object(v.entrance ?? v.spawn).kind
-  if (entranceKind !== undefined && entranceKind !== 'charging-bay') fail()
+  if (entranceKind !== undefined && entranceKind !== 'charging-bay' && entranceKind !== 'hatch') fail()
   if (v.timing !== undefined && v.timing !== 'untimed') fail()
   if (entrance.x > width || checkpoints.some(p => p.x > width)) fail()
   const level: JumpLevel = { version: v.version as 1 | 2, id: v.id as string, name: (v.name as string).trim(), width,
     ...(v.height === undefined ? {} : { height: num(v.height, 400, 6000) }),
-    platforms, entrance: { ...entrance, ...(entranceKind ? { kind: entranceKind as 'charging-bay' } : {}) }, checkpoints, climbables: { ladders, ropes },
+    platforms, entrance: { ...entrance, ...(entranceKind ? { kind: entranceKind as Entrance['kind'] } : {}) }, checkpoints, climbables: { ladders, ropes },
     ...(v.timing ? { timing: v.timing as 'untimed' } : {}) }
   if (v.toggleGroups !== undefined) level.toggleGroups = parseToggleGroups(v.toggleGroups, fail)
   if (v.floorMaterial !== undefined) {
@@ -565,6 +573,8 @@ export function parseLevel(value: unknown): JumpLevel {
   if (v.kind !== undefined && v.kind !== 'hub') fail()
   const hub = v.kind === 'hub'
   if (hub && (goal !== undefined || v.timing !== 'untimed' || v.times !== undefined)) fail()
+  // A facility area is left only through its doors; a hatch is a course's.
+  if (hub && ladders.some(ladder => ladder.hatch)) fail()
   if (!hub && ['courseDoors', 'bulkheads', 'evaluationBoards', 'gradeGates', 'optional'].some(key => v[key] !== undefined)) fail()
   if (v.optional !== undefined && v.optional !== true) fail()
   if (goal !== undefined || hub) {

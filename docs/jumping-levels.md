@@ -461,6 +461,29 @@ Movement regression tests load JSON fixtures from `tests/fixtures/jumping/`.
 Browser tests inject those files through the asset loader; none are shipped as
 hidden built-ins.
 
+### Recording a run
+
+A run played by hand can become a regression test. In development builds every
+run records the controls held at each physics step, from the moment the run is
+created at its entrance (`inputRecording.ts`). The physics steps at a fixed
+1/120 second, so replaying those controls from a fresh run reproduces the run
+exactly, to the last digit of the robot's position.
+
+In a studio playtest, the pause menu and the result screen offer **Download
+recording**. It saves `<level>-<time>.recording.json`: the level's ID and name,
+the number of steps, whether the run finished, the clock, where the robot stood
+when it was saved, and the steps as `{ frames, input }` runs, each `input` the
+controls as they differ from `NEUTRAL_INPUT`. Restart begins a new recording, so
+a file always starts at the entrance. Save and Test first, so the playtest is the
+file the test will load, and play straight through: pausing adds no steps.
+
+Replay one with `replayRecording(level, recording)` from a fresh `createRun`,
+stepping the entrance too; the recording's `player` is where the replay must
+end. `tests/jumping-escape-route.test.mjs` replays recordings marked
+`"start": "entrance"` this way, beside its scripted routes (which start just
+after the entrance). A recording stays valid only while the level and the
+physics it crossed are unchanged.
+
 ## File format
 
 The version 1 file contains `id`, `name`, `width`, `height`,

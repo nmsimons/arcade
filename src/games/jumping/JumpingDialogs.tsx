@@ -110,7 +110,7 @@ function ProgressReport({ progress }: { progress: StartProgress }) {
 
 type SystemMenuMode =
   | { mode: 'start'; fresh: boolean; opening: string; onContinue: () => void; onRestartGame: () => void }
-  | { mode: 'pause'; onResume: () => void; restartLabel: string; onRestart: () => void; leave?: { label: string; onLeave: () => void } }
+  | { mode: 'pause'; onResume: () => void; restartLabel: string; onRestart: () => void; leave?: { label: string; onLeave: () => void }; onDownloadRecording?: () => void }
   | { mode: 'ending'; onReturn: () => void }
 /**
  * The robot's system menu, opening L.A.B. and pausing it alike: the place's
@@ -178,6 +178,7 @@ function SystemMenu(props: SystemMenuMode & {
           {props.leave && <button onClick={props.leave.onLeave}>{props.leave.label}</button>}
           {progress && <button onClick={() => setView('progress')}>Progress</button>}
           <button onClick={() => setView('controls')}>Controls</button>
+          {props.onDownloadRecording && <button onClick={props.onDownloadRecording} title="Save this run's controls from the entrance, for a regression test">Download recording</button>}
         </nav>}
       </div>
       {titleScreen ? <footer className="jumping-start-footer">
@@ -198,17 +199,19 @@ function SystemMenu(props: SystemMenuMode & {
  * does, with Progress; elsewhere, as in the library and studio tests, it is a
  * panel. A facility area restarts where the robot came in: its door, or the start's pod.
  */
-export function JumpingPauseDialog({ name, reason, connected, touchControls, testing, challenge, canEdit, facility, progress = null, onResume, onRestart, onBuilder, onLevels, levelsLabel = 'Level menu', onExit }: {
+export function JumpingPauseDialog({ name, reason, connected, touchControls, testing, challenge, canEdit, facility, progress = null, onResume, onRestart, onBuilder, onLevels, levelsLabel = 'Level menu', onExit, onDownloadRecording }: {
   name: string; reason: string; connected: boolean; touchControls?: boolean; testing: boolean; challenge: boolean; canEdit: boolean
   facility?: FacilityPauseActions; progress?: StartProgress | null
   onResume: () => void; onRestart: () => void; onBuilder: () => void; onLevels: () => void; levelsLabel?: string; onExit: () => void
+  /** Development playtests: save the run's input recording. */
+  onDownloadRecording?: () => void
 }) {
   const restartLabel = facility ? facility.where === 'course' ? 'Restart course' : facility.where === 'hub' ? 'Restart area' : 'Restart from entrance' : challenge ? 'Restart level' : 'Reset position'
   const leave = !facility ? { label: levelsLabel, onLeave: onLevels }
     : facility.where === 'hub' ? undefined : { label: facility.where === 'route' ? 'Return to the facility' : 'Leave course', onLeave: facility.onLeave }
   return <SystemMenu mode="pause" name={name} reason={reason} connected={connected} touchControls={touchControls} canEdit={canEdit}
     titleScreen={!!facility} progress={facility ? progress : null} builderLabel={testing ? 'Return to builder' : 'Level studio'}
-    onBuilder={onBuilder} onExit={onExit} onResume={onResume} restartLabel={restartLabel} onRestart={onRestart} leave={leave} />
+    onBuilder={onBuilder} onExit={onExit} onResume={onResume} restartLabel={restartLabel} onRestart={onRestart} leave={leave} onDownloadRecording={onDownloadRecording} />
 }
 
 /**
@@ -239,9 +242,11 @@ export function JumpingStartDialog({ name, reason, fresh, opening, progress, con
     progress={progress} builderLabel="Level studio" onBuilder={onBuilder} onExit={onExit} fresh={fresh} opening={opening} onContinue={onContinue} onRestartGame={onRestart} />
 }
 
-export function JumpingResultDialog({ level, elapsed, grade, best, testing, saveError, canEdit, onNext, onRetry, onBuilder, onLevels, levelsLabel = 'Level menu', onExit }: {
+export function JumpingResultDialog({ level, elapsed, grade, best, testing, saveError, canEdit, onNext, onRetry, onBuilder, onLevels, levelsLabel = 'Level menu', onExit, onDownloadRecording }: {
   level: PuzzleLevel; elapsed: number; grade: string; best: number | null; testing: boolean; saveError: boolean; canEdit: boolean
   onNext?: () => void; onRetry: () => void; onBuilder: () => void; onLevels: () => void; levelsLabel?: string; onExit: () => void
+  /** Development playtests: save the finished run's input recording. */
+  onDownloadRecording?: () => void
 }) {
   const ending = level.goal.kind === 'overlook' || level.goal.kind === 'walk-off' || level.goal.kind === 'bus'
   const primary = testing && canEdit ? onBuilder : ending ? onLevels : onNext ?? onRetry
@@ -273,6 +278,7 @@ export function JumpingResultDialog({ level, elapsed, grade, best, testing, save
       <footer className="jumping-result-destinations">
         <nav className="jumping-dialog-actions" aria-label="Other destinations">
           {!ending && <button onClick={onLevels}>{levelsLabel}</button>}
+          {onDownloadRecording && <button onClick={onDownloadRecording} title="Save this run's controls from the entrance, for a regression test">Download recording</button>}
           <button onClick={onExit}>Back to arcade</button>
         </nav>
         {saveError && <p className="jumping-result-storage" role="status">{level.timing === 'untimed' ? 'Your completion is kept' : 'Your time is kept'} for this visit. Browser storage is unavailable.</p>}

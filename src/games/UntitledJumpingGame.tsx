@@ -34,6 +34,7 @@ import type { FacilityPlace, FacilitySave, SavedPlace } from './jumping/facility
 import type { HubDoor } from './jumping/hub'
 import { AREA_STATE_KEY, captureAreaState, keepsState, levelFingerprint, readAreaState, restoreAreaState, trackAreaProps, writeAreaState } from './jumping/areaState'
 import { BEST_TIME_KEY, createRun, formatTime, readBest, saveBest, setWaterEffectsEnabled, stepRun } from './jumping/challenge'
+import { createInputRecorder, inputRecording, recordingFileName, recordStep } from './jumping/inputRecording'
 import type { Run } from './jumping/challenge'
 import { advanceEntranceAnimation, createEntranceAnimation, entranceDuration } from './jumping/goal'
 import { COMPLETION_KEY, readCompleted, saveCompleted } from './jumping/completion'
@@ -472,6 +473,8 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
   const playPreparation = useRef<AbortController | null>(null), preparedStart = useRef<PreparedLevel | null>(null)
   useEffect(() => () => { playPreparation.current?.abort(); playPreparation.current = null }, [location.key])
   const screenRef = useRef<Screen>('menu')
+  // Development builds record every run's controls, so a studio playtest can download it (inputRecording.ts).
+  const inputRecorder = useRef(import.meta.env.DEV ? createInputRecorder() : null)
   const endingScene = useRef<BusEnding | null>(null), lastCamera = useRef<EndingCamera>({ x: 0, y: 0, zoom: 1 })
   const pauseReturn = useRef<'playing' | 'ending'>('playing')
   const [endingPhase, setEndingPhase] = useState('')
@@ -628,6 +631,16 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
     }
   }
   function startChallenge() { resetPosition(); changeScreen('playing') }
+  /** Save the current run's input recording as a file, for a regression test. */
+  function downloadRecording() {
+    const recorder = inputRecorder.current, recording = recorder && recorder.run === run.current ? inputRecording(recorder) : null
+    if (!recording) return
+    const url = URL.createObjectURL(new Blob([JSON.stringify(recording, null, 2) + '\n'], { type: 'application/json' }))
+    const link = document.createElement('a')
+    link.href = url; link.download = recordingFileName(recording); link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+  const recordingDownload = import.meta.env.DEV && testing && challenge ? downloadRecording : undefined
   function startFile(file: LevelFile) {
     setSelectedName(file.fileName)
     if (levelProblems(file.level).length) return
@@ -1101,7 +1114,10 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
             drop: input.drop || gesture.drop, detach: input.detach || gesture.detach, crouch: input.crouch || gesture.crouch,
             jump: input.jump || keyboardJump.current || gesture.jump,
             jumpStrength: gesture.jump ? gesture.jumpStrength : undefined }
-          if (run.current) stepRun(run.current, controls)
+          if (run.current) {
+            if (inputRecorder.current) recordStep(inputRecorder.current, run.current, controls)
+            stepRun(run.current, controls)
+          }
           else {
             let activeDt = STEP
             if (playgroundEntrance.current) {
@@ -1204,7 +1220,7 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
       connected={connected} touchControls={touchAvailable} canEdit={devEditing} onReturn={leaveCourse} onBuilder={openBuilder} onExit={onExit} />}
     {screen === 'complete' && isPuzzleLevel(trial) && !gameEnding && <JumpingResultDialog level={trial} elapsed={result.elapsed} grade={result.grade} best={best}
       testing={testing} saveError={saveError} onNext={libraryRun && !testing && result.grade !== 'F' && campaignIndex >= 0 && nextFile && unlocked.has(nextFile.fileName) ? () => playFile(nextFile) : undefined}
-      onRetry={startChallenge} onBuilder={openBuilder} canEdit={devEditing} onExit={onExit}
+      onRetry={startChallenge} onBuilder={openBuilder} canEdit={devEditing} onExit={onExit} onDownloadRecording={recordingDownload}
       {...facilityWhere === 'route' ? { onLevels: leaveCourse, levelsLabel: 'Return to the facility' } : { onLevels: showMenu, levelsLabel }} />}
     {!preparing && screen === 'paused' && startScreen && <JumpingStartDialog name={challenge ? trial.name : activeLevelName} reason={pauseReason}
       fresh={startScreen === 'fresh'} opening={levelsById.get(campaign?.start ?? '')?.name ?? 'the facility'} progress={menuProgress}
@@ -1213,7 +1229,8 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
     {!preparing && screen === 'paused' && !startScreen && <JumpingPauseDialog name={challenge ? trial.name : activeLevelName} reason={pauseReason}
       connected={connected} touchControls={touchAvailable} testing={testing} challenge={challenge} onResume={() => changeScreen(pauseReturn.current)}
       facility={facilityWhere ? { where: facilityWhere, onLeave: leaveCourse } : undefined} progress={menuProgress}
-      onRestart={() => { resetPosition(); changeScreen('playing') }} onBuilder={openBuilder} canEdit={devEditing} onLevels={showMenu} levelsLabel={levelsLabel} onExit={onExit} />}
+      onRestart={() => { resetPosition(); changeScreen('playing') }} onBuilder={openBuilder} canEdit={devEditing} onLevels={showMenu} levelsLabel={levelsLabel} onExit={onExit}
+      onDownloadRecording={recordingDownload} />}
     {/* Outside the library, the menu screen is the facility opening, or why it could not. */}
     {/* It is the robot's system display booting, in the start screen's phosphor, not a separate paper card. */}
     {!preparing && !holding && screen === 'menu' && !libraryRoute && <KeyboardDialog label={facilityError ? 'Facility unavailable' : 'Opening the facility'} focusKey="jumping-facility-status"

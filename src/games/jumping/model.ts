@@ -777,7 +777,9 @@ export function stepPlayer(p: Player, input: JumpInput, dt = STEP, platforms: re
   // before the shared presentation observes the final orientation.
   if (flightFacing !== undefined && !p.grounded && !p.hang && !p.mantle && !p.climbing
     && !p.waterMotion && !p.releaseTurn && !p.wallBrace?.active && !p.wallJump && !p.shove) {
-    p.facing = Math.abs(p.vx) > 60 ? Math.sign(p.vx) : flightFacing
+    // Steering against the flight (braking, or jumping back toward something it was carried past) is that request:
+    // the body keeps the facing it had. Turning it to the travel there faced it away for a jump and back on landing.
+    p.facing = Math.abs(p.vx) > 60 && input.move * p.vx >= 0 ? Math.sign(p.vx) : flightFacing
   }
   const impact = p.freeFall?.recovery === 0 ? p.freeFall.impact : undefined
   if (impact && impact.vy > 1000 && p.freeFall!.amount > .35 && !p.waterMotion) {

@@ -334,15 +334,17 @@ test('a shot on level ground is dodged by jumping once the aim has locked, and l
   }
 })
 
-test('a crate it cannot get over is shot out of its way, but not again and again', () => {
-  // Exit I's crate sits in a low passage: Rbot used to press on it for good, then to shoot it back and forth. With
-  // every coin needed it keeps watch by the third instead of roaming past the crate, so here the exit needs two.
+test('a crate in a low passage does not hold it up: it gets past without pressing on it for good or shooting it to and fro', () => {
+  // Exit I's crate sits in a low passage: Rbot used to press on it for good, then to shoot it back and forth. It
+  // judged every hop over it blocked, because the top of a full jump would strike the passage roof; there is room to
+  // hop it at a run, and it does. With every coin needed it keeps watch by the third instead of roaming past the
+  // crate, so here the exit needs two.
   const file = JSON.parse(readFileSync(new URL('../public/levels/jumping/exit1.jump-level.json', import.meta.url), 'utf8'))
   for (const plate of file.triggers) if (plate.mode === 'coins') plate.threshold = 2
   const run = createRun(parseLevel(file)), bot = run.robots.find(robot => robot.definition.kind === 'repulsor')
   Object.assign(run.player, { x: 590, y: 1114, vx: 0, vy: 0 })
-  const crate = run.props.find(prop => prop.kind === 'box'), times = []
-  let pulses = 0
+  const crate = run.props.find(prop => prop.kind === 'box'), times = [], start = crate.x
+  let pulses = 0, pressing = 0, longest = 0, sides = new Set()
   for (let t = 0; t < 70; t += STEP) {
     stepRun(run, NEUTRAL_INPUT)
     if (run.gadgets.pulses.length > pulses) {
@@ -350,8 +352,13 @@ test('a crate it cannot get over is shot out of its way, but not again and again
       if (Math.hypot(pulse.to[0] - crate.x, pulse.to[1] - (crate.y - 40)) < 70) times.push(t)
     }
     pulses = run.gadgets.pulses.length
+    pressing = bot.actor.contacts?.push?.collider.prop === crate ? pressing + STEP : 0
+    longest = Math.max(longest, pressing)
+    // Along the passage, at the crate's height.
+    if (Math.abs(bot.y - crate.y) < 40) sides.add(Math.sign(bot.x - start))
   }
-  assert.ok(times.length >= 1, 'it clears the crate rather than press on it')
+  assert.ok(sides.has(-1) && sides.has(1), 'it gets along the passage to both sides of the crate')
+  assert.ok(longest < 1.5, `it pressed on the crate for ${longest.toFixed(1)} s`)
   for (let i = 1; i < times.length; i++) assert.ok(times[i] - times[i - 1] >= 30, `shot the crate at ${times.map(t => t.toFixed(1))}`)
 })
 

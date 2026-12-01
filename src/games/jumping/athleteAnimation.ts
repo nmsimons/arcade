@@ -212,6 +212,20 @@ export function retainInterruptedStepPose(p: Player) {
   p.anim.dryTurn = { pose: athletePose(p), facing: p.facing, target: p.facing, time: 0, departure: false, step: true }
 }
 
+/**
+ * A facing changed outside the motor, since the body was last drawn facing `drawn` (a bot's senses or aim turning
+ * it): the motor captures its outgoing rig only as its step begins, by when the facing had already changed, so the
+ * figure mirrored in one frame. It turns through depth from the pose it was drawn in instead, as the motor's own turns
+ * do; the motor aims the turn at the new facing (advanceDryTurn), and a turn undone part way swings back the same way.
+ * A turn under way already holds the drawn pose.
+ */
+export function turnFromDrawnFacing(p: Player, drawn: number) {
+  if (drawn === p.facing || p.anim.dryTurn || (p.anim.cadence ?? 'tick') === 'off') return
+  if (p.hang || p.mantle || p.climbing || p.waterMotion || p.releaseTurn) return
+  const yaw = drawn > 0 ? 0 : Math.PI
+  p.anim.dryTurn = { pose: athletePose({ ...p, facing: drawn }), facing: drawn, target: drawn, time: 0, departure: false, head: { from: yaw, yaw } }
+}
+
 export function dryTurnDirection(p: Player, input: JumpInput, before?: DryTurnFrame | null) {
   if (p.hang || p.mantle || p.climbing || p.waterMotion || p.releaseTurn || p.freeFall?.recovery != null) return p.facing
   // A neutral ledge drop's small clearance impulse must not select a turn.

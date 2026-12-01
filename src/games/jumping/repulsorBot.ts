@@ -28,6 +28,7 @@ import { advanceShove, beginShove, BOT_SHOVE_WINDUP, canShove, SHOVE_RECOVERY, s
 import { AWAKENING_SECONDS } from './goal.ts'
 import { athletePose } from './athletePose.ts'
 import { physicsView } from './gameplayPose.ts'
+import { turnFromDrawnFacing } from './athleteAnimation.ts'
 import { bodySize, sizedBodyOutline } from './sizeFrame.ts'
 export { repulsePlayer, REPULSOR_BOT_IMPULSE } from './actorImpulse.ts'
 export { botLastHeard } from './botHearing.ts'
@@ -306,7 +307,11 @@ export function stepRepulsorBot(run: Run, robot: RobotState, dt: number, world: 
   // A climber is not led: a rope already leaves them exposed, and stopping is their only dodge.
   const climbingPlayer = !!(run.player.climbing || run.player.hang || run.player.mantle)
   const lead = climbingPlayer ? 0 : seen && robot.phase === 'windup' ? Math.max(0, REPULSOR_BOT_WINDUP - robot.time) : REPULSOR_BOT_WINDUP * .45
-  const ledTarget: Vec | undefined = playerTarget && [playerTarget[0] + Math.max(-SHOT_LEAD, Math.min(SHOT_LEAD, run.player.vx * lead)),
+  const ledX = playerTarget && playerTarget[0] + Math.max(-SHOT_LEAD, Math.min(SHOT_LEAD, run.player.vx * lead))
+  // A player coming at it is not led past it: the aim behind turned it round, its back to them, and straight back as
+  // they stopped or the sighting dropped. It aims at them where they are.
+  const playerSide = playerTarget ? Math.sign(playerTarget[0] - robot.x) : 0
+  const ledTarget: Vec | undefined = playerTarget && [playerSide && Math.sign(ledX! - robot.x) !== playerSide ? playerTarget[0] : ledX!,
     playerTarget[1] + (run.player.grounded ? 0 : Math.max(-SHOT_LEAD / 2, Math.min(SHOT_LEAD / 2, run.player.vy * lead * .5)))]
   // A rope leaves the player exposed: take an available shot before following
   // the climb route or diverting to a control, cargo, or another bot.
@@ -458,14 +463,26 @@ function moveRepulsorActor(run: Run, robot: RobotState, dt: number, world: Conta
     ...(passesThrough(actor, run.player) ? [] : [{ id: 'player', platform: playerShapeForNavigation(run.player) }])]
   const botWorld = { colliders, platforms: colliders.map(c => c.platform), ropePlatforms: world.ropePlatforms }
   followPropGrip(actor, botWorld)
+  const drawn = drawnFacings.get(actor)
+  if (drawn !== undefined) turnFromDrawnFacing(actor, drawn)
   stepPlayer(actor, repulsorSteering(actor, movement), dt, botWorld.platforms, run.level.climbables, { checkpoints: [], fallY: Infinity }, botWorld, run.gravityField,
     undefined, 1, undefined, { advanceRopes: false, ropeRiders: [run.player], airSpeedScale: BOT_AIR_SPEED_SCALE, airFacing: 'travel', water: run.water })
-  airborneFacings.set(actor, actor.facing)
+  // Only a body in flight has an outgoing flight orientation to keep.
+  if (actor.grounded) airborneFacings.delete(actor); else airborneFacings.set(actor, actor.facing)
+  drawnFacings.set(actor, actor.facing)
   // A blocked shove must not freeze an EMP-disabled body in its incoming run pose.
   if (actor.grounded && (actor.contacts?.motion.speed ?? Math.abs(actor.vx)) < .01) actor.anim.gait = gaitPose(0)
   robot.x = actor.x; robot.y = actor.y; robot.vx = actor.vx; robot.facing = actor.facing; robot.angle = actor.groundAngle
   if (actor.grounded && Math.abs(actor.vx) < 1 && Math.abs(actor.vy) < 1) actor.shoveDrift = false
 }
+
+/**
+ * The facing each Rbot body came out of its last step with: the way it was last drawn. Its senses and aim turn it
+ * outside the motor (toward a noise, a player noticed behind it, a shot it lines up), and such a turn mirrored the
+ * whole figure in one frame, and back in another when it was undone: it turns through depth instead
+ * (turnFromDrawnFacing).
+ */
+const drawnFacings = new WeakMap<Player, number>()
 
 /**
  * A larger body would cover ground in proportion to its size. Steer it at its size's share, so it keeps the

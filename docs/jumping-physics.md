@@ -276,10 +276,17 @@ the same rope again on the way past (see Rope travel).
 Ground launches check the rising body from its actual position and momentum,
 including terrain, red fields, mechanisms and loose obstacles. A blocked arc
 settles at its planned takeoff once, then chooses another approach if needed;
-it does not repeatedly jump into the ceiling. High ledge catches retain their
+it does not repeatedly jump into the ceiling. That check stops counting once the
+body has risen as high as a hop over a loose obstacle needs: a ceiling that only
+the top of a full jump would graze does not keep it pressing on a crate. A
+run-up is taken only over ground clear of loose obstacles, and ends if it presses
+into one. High ledge catches retain their
 airborne destination and brake using the remaining flight time. An unsupported
 bot faces its actual horizontal travel, retaining that heading through small
-corrections instead of flipping with each braking command or sighting.
+corrections instead of flipping with each braking command or sighting. Steering
+against the travel keeps the facing it had: a bot that lands while carried
+backward and jumps straight back toward its target does not face away for the
+jump and turn round again on landing.
 Dry flight resolves that heading once inside the motor, before advancing the
 shared turn animation. Braking and new clues cannot restart cosmetic turns;
 an actual velocity reversal passes through one continuous articulated turn.
@@ -287,6 +294,11 @@ Airborne wall braces, grips and gravity turns also retain the motor's outgoing
 facing before a new sighting is considered. Looking behind cannot mirror a
 contact-owned pose and restart its turn every frame when a red field closes
 during a jump. The ordinary wall contact and fall still resolve the blocked arc.
+Rbot's senses and aim turn it outside the motor (toward a noise, a player
+noticed behind it, a shot it lines up), after the motor would have captured the
+outgoing rig. It turns through depth from the pose it was last drawn in, as the
+motor's own turns do, so no turn mirrors the figure in one frame, and a turn
+undone part way swings back the same way.
 Descending ladder exits keep Down until the body clears the floor, then detach
 and fall through ordinary contacts rather than jumping into the underside.
 Before grabbing, local steering samples visible segments of the simulated rope

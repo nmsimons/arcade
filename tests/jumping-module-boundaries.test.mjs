@@ -42,7 +42,7 @@ const ALLOWED = {
   // The gameplay sleeve uses the physics rig; the displayed arm easing uses the animated pose.
   'gadgets.ts': { 'athletePose.ts': ['athletePose'], 'characterAnimation.ts': ['cadence'], 'gameplayPose.ts': ['gameplayPose'] },
   // The robot's palm and firing line use the physics rig.
-  'repulsorBot.ts': { 'athletePose.ts': ['athletePose'], 'gameplayPose.ts': ['physicsView'] },
+  'repulsorBot.ts': { 'athletePose.ts': ['athletePose'], 'athleteAnimation.ts': ['turnFromDrawnFacing'], 'gameplayPose.ts': ['physicsView'] },
   'repulsorBotRig.ts': { 'athletePose.ts': ['awakeningPose', 'collapsedPose', 'presentedAthletePose'] },
   // Foot contact geometry and the toe brace profile.
   'ledge.ts': { 'footwork.ts': ['wallToeBrace'] },

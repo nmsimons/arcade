@@ -105,6 +105,7 @@ these pose queries, which Phase 4 replaces:
 - `model.ts`: `athletePose`, `dryLedgeReach`, `dryLedgeReachPose` and `swimmingLedgeReach` for ledge reach.
 - `playerContacts.ts` and `propPhysics.ts`: the swimming outline and swimming push hands; `dryPreparationFacesForward` and `retainInterruptedStepPose` for push anticipation.
 - `actorImpulse.ts`: `startImpactRagdoll` when a shove or impulse knocks a body down.
+- `repulsorBot.ts`: `turnFromDrawnFacing`, so a turn its senses or aim make outside the motor (toward a noise, a player noticed behind it, a shot) turns through depth from the pose last drawn rather than mirroring the figure in one frame.
 - `model.ts`: `captureFloatEntry` (the standing rig before a weightless push-off) and `captureFloatTurn` (the unleaned float pose and lean a weightless feet-first roll starts from); see the weightless float below.
 
 The direct `model.ts` and `athlete.ts` cycle is gone. A wider runtime cycle

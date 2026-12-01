@@ -30,7 +30,9 @@ The movement and contact rules it relies on are in
   the first 0.44 s, then holds still; a jump from then on clears the line (a jump
   before that is followed), and so does dropping off a ledge or putting cover
   between. The aim leads a player running
-  or falling at a steady pace, never a climber. After a shove lands, the player
+  or falling at a steady pace, never a climber, and never past the bot itself:
+  a player walking up to it is aimed at where they are, rather than behind it,
+  which turned it round and straight back. After a shove lands, the player
   gets a moment to find their feet before the next.
 - **Never idle.** Standing still is acceptable only while winding up, recovering
   briefly from its own shot, or holding an ambush with the player in view.

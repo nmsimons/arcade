@@ -205,6 +205,8 @@ test('the sleeve follows its supporting forearm through both directions of a rop
   const level = fixture()
   level.forceFields = []
   level.climbables.ropes = [{ x: 180, y: 100, length: 450, segments: 57 }]
+  // The drawn sleeve is compared with the latest step's pose, so frames show steps as run, not blended between two.
+  await page.addInitScript(() => localStorage.setItem('jumping:interpolate', '0'))
   await open(page, level); await key(page, 'e')
   await page.keyboard.down('ArrowUp'); await page.clock.runFor(700); await page.keyboard.up('ArrowUp')
   await page.clock.runFor(400)

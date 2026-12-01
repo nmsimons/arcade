@@ -181,3 +181,22 @@ test('props blend the short way round, and a rope whose nodes change snaps', () 
   b2.capture(roped, roped, 2); b2.apply(roped, 1.5)
   assert.equal(rope.nodes[rope.nodes.length - 2].x, x0 + 3, 'a resized rope shows its current nodes'); b2.restore()
 })
+
+test('a rope whose terrain bends change between the captures snaps, so it never cuts through the corner', () => {
+  // Its drawn path runs through the current bends; nodes blended from before a bend came or went cross the corner
+  // it wraps (a rope climbed beside an open gate, jumpingRopeGate.dev.spec.mjs).
+  const roped = scripts.filter(entry => entry.key.endsWith('|medal-route')).map(entry => startRun(entry.url)).find(r => r.player.ropes?.length)
+  assert.ok(roped, 'a medal route has a rope')
+  const rope = roped.player.ropes[0], blend = new RenderBlend(), node = rope.nodes[1], x0 = node.x
+  rope.bends[0] = null
+  blend.capture(roped, roped, 0)
+  node.x += 3
+  blend.capture(roped, roped, 1); blend.apply(roped, .5)
+  assert.equal(node.x, x0 + 1.5, 'unchanged bends blend'); blend.restore()
+  node.x += 3; rope.bends[0] = [node.x - 1, node.y - 1]
+  blend.capture(roped, roped, 2); blend.apply(roped, 1.5)
+  assert.equal(node.x, x0 + 6, 'a new bend shows the current nodes'); blend.restore()
+  node.x += 3; rope.bends[0] = [node.x - 1, node.y - 1]
+  blend.capture(roped, roped, 3); blend.apply(roped, 2.5)
+  assert.equal(node.x, x0 + 9, 'a bend that moved is a change too'); blend.restore()
+})

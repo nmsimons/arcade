@@ -111,6 +111,9 @@ export function botNavigationRoute(run: Run, robot: RobotState) {
   const state = navigation.get(robot), graph = botNavigationGraph(run, bodySize(robot.actor!))
   return state && { goal: { ...state.goal }, waypoints: state.path.map(index => ({ ...graph.nodes[index] })) }
 }
+/** Loose props and other bots: in the way, though no part of the map. */
+const looseObstacles = (run: Run, robot: RobotState): Platform[] => [...run.props.filter(prop => !prop.gadget).map(prop => prop.kind === 'ball' ? ballShape(prop) : boxShape(prop)),
+  ...run.robots.filter(other => other !== robot).flatMap(robotPlatforms)]
 const barriersFor = (run: Run): Platform[] => [...forceFieldPlatforms(run.forceFields, 'objects'),
   ...run.mechanisms.map(m => ({ ...m.definition, x: m.x, y: m.y }))]
 
@@ -179,7 +182,12 @@ function dropArc(a: Node, b: Node, solids: readonly Platform[], k: number) {
 }
 
 /** Check the actual launch, including momentum, rather than only its graph sample. */
-function launchClear(actor: Player, strength: number, move: number, solids: readonly Platform[]) {
+/**
+ * Whether a jump from here rises without striking its head. Only a jump that needs no more than `rise` (a crate in
+ * the way, say) is clear once it has risen that far: a ceiling far overhead that the top of a full jump would graze
+ * is no reason not to hop a crate, and ruling it out left the bot pressing on the crate for good.
+ */
+function launchClear(actor: Player, strength: number, move: number, solids: readonly Platform[], rise = Infinity) {
   let x = actor.x, y = actor.y, vx = actor.vx
   const orientation = actor.inverted ? -1 : 1, k = bodySize(actor)
   const speed = jumpSpeedFor(strength)
@@ -190,6 +198,7 @@ function launchClear(actor: Player, strength: number, move: number, solids: read
     const sweep = moveBody([x, y], [x + vx * dt, nextY], solids, TUNING.height * k, orientation, 0, k === 1 ? undefined : sizedBodyOutline(k, TUNING.height, orientation))
     if (sweep.contacts.some(contact => contact.normal[1] * orientation > .5)) return false
     x = sweep.x; y = sweep.y
+    if ((actor.y - y) * orientation >= rise) return true
   }
   return true
 }
@@ -766,14 +775,18 @@ function steer(run: Run, robot: RobotState, dt: number, target?: Node & { invert
         }
         return true
       }
+      // A loose crate or another bot in the way leaves no room for a run: backing up into one, it pressed on it for good.
+      const room = [...solids, ...looseObstacles(run, robot)]
       const point = [100, 80, 60].map(back => ({ x: lip.x - side * back, y: lip.y, side }))
-        .find(point => walkClear(actor, point, solids, k) && level(point))
+        .find(point => walkClear(actor, point, room, k) && level(point))
       if (point) state.runup = point
     }
   }
   if (state.runup) {
     const point = state.runup, short = (actor.x - point.x) * point.side, backing = Math.max(0, -actor.vx * point.side)
-    if (!actor.grounded || changedGoal) state.runup = undefined
+    // Something loose come into the way since (a crate pushed there, another bot) ends it: it plans again from here.
+    const pressing = !!(actor.contacts?.push?.collider.prop || actor.contacts?.push?.collider.robot)
+    if (!actor.grounded || changedGoal || pressing) state.runup = undefined
     // It turns for the run while it can still stop by the point: turning only on reaching it at a run carried it a
     // body length past, off the end of the footing it had checked.
     else if (short > 4 + backing ** 2 / (2 * TUNING.acceleration * k)) return { ...NEUTRAL_INPUT, move: -point.side }
@@ -955,12 +968,11 @@ function steer(run: Run, robot: RobotState, dt: number, target?: Node & { invert
   }
   else { state.ropeDescent = undefined; state.ladderBlocked = undefined }
   const next = state.path.length > 1 ? graph.nodes[state.path[1]] : node
-  const obstacles = [...run.props.filter(prop => !prop.gadget).map(prop => prop.kind === 'ball' ? ballShape(prop) : boxShape(prop)),
-    ...run.robots.filter(other => other !== robot).flatMap(robotPlatforms)]
-  const obstacle = obstacles.some(shape => {
+  const obstacles = looseObstacles(run, robot)
+  const blocker = obstacles.find(shape => {
     const gap = Math.sign(dx) > 0 ? shape.x - actor.x - TUNING.width * k / 2 : actor.x - TUNING.width * k / 2 - shape.x - shape.w
     return gap >= -2 && gap < 75 * k && shape.y < actor.y - 15 * k && shape.y + shape.h > actor.y - TUNING.height * k
-  })
+  }), obstacle = !!blocker
   const leavingClimb = actor.climbing && state.leg?.jump && node.climb !== `${actor.climbing.kind}:${actor.climbing.index}`
   if (leavingClimb && actor.climbing?.ladder && dy > 110 * k) {
     // Leave a descending ladder below the floor instead of jumping back into
@@ -995,7 +1007,11 @@ function steer(run: Run, robot: RobotState, dt: number, target?: Node & { invert
   const canLaunch = actor.grounded || !!(state.leg?.takeoff && actor.coyote > 0)
   if ((canLaunch && needJump && !preparing || leavingClimb) && !state.jumpCooldown) {
     input.jump = true; input.jumpStrength = obstacle ? 1 : state.leg?.strength ?? 1
-    if (actor.grounded && !launchClear(actor, input.jumpStrength, input.move, [...walkingSolids, ...obstacles])) {
+    // Hopping something loose in the way needs only to rise over it, where there is room to stand on top of it. In a
+    // passage too low for that, the whole jump must be clear: it is not, and the crate is shot out of the way instead.
+    const roomOver = blocker && bodyClear(walkingSolids, blocker.x + blocker.w / 2, blocker.y - .05, k)
+    const rise = roomOver && !state.leg?.jump ? actor.y - blocker.y + 8 * k : Infinity
+    if (actor.grounded && !launchClear(actor, input.jumpStrength, input.move, [...walkingSolids, ...obstacles], rise)) {
       // The setup sample was clear, but this actual position or momentum is
       // not. Settle at that takeoff before trying another route.
       if (state.launchFrom && distance(actor, state.launchFrom) < 100 * k && walkClear(actor, state.launchFrom, walkingSolids, k)) {

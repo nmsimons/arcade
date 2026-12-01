@@ -25,8 +25,9 @@ export const REPULSOR_BOT_BUILD: AndroidBuild = {
   upperArmScale: 1.05, forearmScale: 1.5, handScale: 1.4,
   /** Lower legs that widen from a slim knee down into the boots. */
   thighScale: 1.265, shinScale: 1.15, calfScale: 2.415,
-  /** Big, tall boots that take the shins' full width: a broad foundation, not a flare over small feet. */
-  footScale: 1.45, footHeight: 1.85,
+  /** Boots that are the shins carried on into the feet: the heel continues the back of the shin, the instep rises
+   * into its front, and a low, rounded toe reaches a little past it. */
+  footScale: 1, footHeight: 1, boot: true,
 }
 /** The helmet sits this far down its neck, between the shoulders. */
 const HEAD_DROP = 2

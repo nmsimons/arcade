@@ -23,6 +23,8 @@ export interface AndroidBuild {
   thighScale: number; shinScale: number; calfScale: number
   /** The foot's length, and its height, grown upward from the sole so the sole stays where the feet stand. */
   footScale: number; footHeight: number
+  /** A boot instead of a shoe: the lower leg's outline carried down and forward into the foot. */
+  boot: boolean
 }
 export type AthletePose = Partial<AndroidBuild> & {
   hip: Point; waist: Point; shoulder: Point; head: Point; frontArm: Limb; backArm: Limb; frontLeg: Leg; backLeg: Leg

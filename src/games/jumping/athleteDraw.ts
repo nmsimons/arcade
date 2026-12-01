@@ -36,12 +36,24 @@ function traceSegment(path: AthleteOutline, a: Point, b: Point, r0: number, r1: 
 }
 /** A taller foot grows up from its sole, which stays on the ground. */
 const growFromSole = (y: number, height: number) => FOOT_BALL[1] + (y - FOOT_BALL[1]) * height
-function traceFoot(path: AthleteOutline, ankle: Point, angle: number, facing = 1, toeAngle = 0, profile = 1, scale = 1, height = 1) {
+/** A boot (AndroidBuild.boot) in the foot's own units, ankle at the origin and sole on the player's. Its top is as
+ * wide as the end of a full calf plate (calfScale 2.4) and meets it there, so the shin's outline runs on down into
+ * the foot with no cuff over the shin. The low, rounded toe bends at the ball like the shoe's. */
+const bootContours: [boolean, Point[][]][] = [
+  [false, [[[-3.85, -1.7], [-3.85, 1]], [[-3.85, 1], [-3.85, 2.8], [-2.3, 2.8]], [[-2.3, 2.8], [2.2, 2.8]],
+    [[2.2, 2.8], [2.2, -.2]], [[2.2, -.2], [3.9, -.6], [3.9, -1.7]], [[3.9, -1.7], [0, -2.1], [-3.85, -1.7]]]],
+  [true, [[[2.2, 2.8], [5.8, 2.8]], [[5.8, 2.8], [7.6, 2.8], [7.9, .4], [6.4, -.3]],
+    [[6.4, -.3], [4.2, -1], [2.2, -.2]], [[2.2, -.2], [2.2, 2.8]]]],
+]
+/** The boot's sole seen end on, as the body turns its back: as wide as the calf plate. */
+const BOOT_REAR: Point = [3.6, 1.8], SHOE_REAR: Point = [2.1, 1.8]
+type FootBuild = Partial<Pick<AndroidBuild, 'footScale' | 'footHeight' | 'boot'>>
+function traceFoot(path: AthleteOutline, ankle: Point, angle: number, facing = 1, toeAngle = 0, profile = 1, scale = 1, height = 1, shape = footContours) {
   const at = (p: Point, toe: boolean): Point => {
     const point = footPoint([p[0] * scale, growFromSole(p[1], height)], angle * facing, toeAngle * facing, toe)
     return [ankle[0] + point[0] * facing * profile, ankle[1] + point[1]]
   }
-  for (const [toe, contours] of footContours) {
+  for (const [toe, contours] of shape) {
     path.moveTo(...at(contours[0][0], toe))
     for (const contour of contours) {
       if (contour.length === 2) path.lineTo(...at(contour[1], toe))
@@ -70,13 +82,14 @@ function drawLeg(ctx: CanvasRenderingContext2D, limb: Leg, color: string, materi
   const frame = new ArtPath(); traceLegFrame(frame, limb, pose.boneWidth)
   fillShape(ctx, frame, materials.joint)
   drawAndroidLeg(ctx, limb, color, pose)
-  const foot = new ArtPath(); traceLegFoot(foot, limb, pose.footScale, pose.footHeight)
+  const foot = new ArtPath(); traceLegFoot(foot, limb, pose)
   fillShape(ctx, foot, materials.grip)
 }
 /** The foot, and as the body turns its back, the sole seen end on: an oval resting on the same sole line. */
-function traceLegFoot(path: AthleteOutline, leg: Leg, footScale = 1, footHeight = 1) {
-  if (leg.rear) traceRound(path, add(leg.end, [0, growFromSole(1, footHeight)]), 2.1 * leg.rear * footScale, 1.8 * footHeight)
-  if ((leg.rear ?? 0) < 1) traceFoot(path, leg.end, leg.footAngle, leg.footFacing, leg.toeAngle, 1 - (leg.rear ?? 0), footScale, footHeight)
+function traceLegFoot(path: AthleteOutline, leg: Leg, { footScale = 1, footHeight = 1, boot = false }: FootBuild = {}) {
+  const [rx, ry] = boot ? BOOT_REAR : SHOE_REAR
+  if (leg.rear) traceRound(path, add(leg.end, [0, growFromSole(1, footHeight)]), rx * leg.rear * footScale, ry * footHeight)
+  if ((leg.rear ?? 0) < 1) traceFoot(path, leg.end, leg.footAngle, leg.footFacing, leg.toeAngle, 1 - (leg.rear ?? 0), footScale, footHeight, boot ? bootContours : footContours)
 }
 function drawArm(ctx: CanvasRenderingContext2D, limb: Limb, color: string, materials: AndroidMaterials, pose: AndroidBuild, rear = false) {
   const hand = new ArtPath(), path = new ArtPath()
@@ -163,7 +176,7 @@ function traceAthleteSkin(path: AthleteOutline, p: Player, pose: AthletePose, in
   const bone = artwork ? pose.boneWidth ?? 1 : 1
   for (const leg of [pose.backLeg, pose.frontLeg]) {
     traceLegFrame(path, leg, bone)
-    if (artwork) traceLegFoot(path, leg, pose.footScale, pose.footHeight)
+    if (artwork) traceLegFoot(path, leg, pose)
     else traceLegFoot(path, leg)
   }
   for (const arm of [pose.backArm, pose.frontArm]) {

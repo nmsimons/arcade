@@ -39,14 +39,14 @@ export const PLAYER_BUILD: AndroidBuild = {
   chestScale: 1.18, waistScale: 1,
   upperArmScale: 1, forearmScale: 1, handScale: 1,
   thighScale: 1, shinScale: 1, calfScale: 1.85,
-  footScale: 1, footHeight: 1,
+  footScale: 1, footHeight: 1, boot: false,
 }
 const BUILD_KEYS = Object.keys(PLAYER_BUILD) as (keyof AndroidBuild)[]
 /** The pose with every build setting it does not set itself taken from the player's. */
 export function withAndroidBuild(pose: AthletePose): AthletePose & AndroidBuild {
   if (BUILD_KEYS.every(key => pose[key] !== undefined)) return pose as AthletePose & AndroidBuild
   const built = { ...pose } as AthletePose & AndroidBuild
-  for (const key of BUILD_KEYS) built[key] ??= PLAYER_BUILD[key]
+  for (const key of BUILD_KEYS) (built as Record<keyof AndroidBuild, unknown>)[key] ??= PLAYER_BUILD[key]
   return built
 }
 

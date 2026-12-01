@@ -64,7 +64,8 @@ for (const backend of ['canvas', 'gpu']) test(`${backend}: timer and numeric coi
     expect(sample.backend).toBe(backend)
     expect(sample.digits).toBeGreaterThan(20)
     expect(sample.coinDigits).toBeGreaterThan(20)
-    expect(sample.barFrames).toEqual([[36, 44, 40], [36, 44, 40]])
+    // Both bars sample the housing's flat frame (DIGITAL_FRAME, #45504b), unlit by the digits' glow.
+    expect(sample.barFrames).toEqual([[69, 80, 75], [69, 80, 75]])
     expect(sample.dayDifference).toBe(0)
     expect(sample.dayMaterialDifference).toBe(0)
     expect(sample.maxError, JSON.stringify(sample)).toBeLessThanOrEqual(2)

@@ -1020,6 +1020,9 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
     // Physics steps run since this effect began. Each frame is drawn one step behind real time, blended between the
     // last two captured states by the accumulator's leftover (renderBlend.ts); `?interpolate=0` draws steps as run.
     let stepCount = 0
+    // The fraction of a step the last running frame showed, kept while play is stopped (paused, out of focus, a
+    // dialog) so a stopped frame, and any repaint of it, shows exactly what was last drawn instead of jumping ahead.
+    let held: number | null = null
     const blend = renderBlendEnabled() ? new RenderBlend() : null
     let lightingStats: PerformanceSnapshot['lighting'] = null
     const gameCamera = new GameCamera()
@@ -1051,7 +1054,7 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
       }
       const world = run.current ?? playgroundLightingWorld(level, player.current, playgroundEntrance.current), key = run.current ?? player.current
       // The camera and every renderer read the blended state; the exact current state is back before anything else runs.
-      if (blend) { blend.capture(key, world, stepCount); blend.apply(key, stepCount - 1 + accumulator / STEP) }
+      if (blend) { blend.capture(key, world, stepCount); blend.apply(key, stepCount - 1 + (held ?? accumulator / STEP)) }
       try {
         const resting = gameCamera.view(viewWidth, viewHeight, player.current, level, !!run.current, dt)
         const camera = awakeningCamera(resting, viewWidth, viewHeight, run.current?.entrance ?? playgroundEntrance.current)
@@ -1107,6 +1110,8 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
       const dt = previous ? Math.min(.05, (now - previous) / 1000) : 0; previous = now
       const input = frameInput(now)
       if (input) {
+        // Resuming shows the current state, never the blend from the step before it, which would step back in time.
+        if (held !== null) { held = null; blend?.collapse() }
         accumulator += dt
         updateRobotAnimation()
         while (accumulator >= STEP) {
@@ -1144,7 +1149,7 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
           if (run.current?.finished) { finishRun(); accumulator = 0; blend?.collapse(); break }
         }
         sound.update(audioState.drain())
-      } else { accumulator = 0; motion?.reset(); blend?.collapse() }
+      } else { held ??= accumulator / STEP; accumulator = 0; motion?.reset() }
       advanceEnding(dt)
       if (screenRef.current === 'ending' && endingScene.current) sound.update(audioState.ending(endingScene.current, run.current))
       autosaveArea(now)

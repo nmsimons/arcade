@@ -58,12 +58,14 @@ for (const file of ['spire1.jump-level.json', '04.json', '05.json', builtinLevel
     await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') })
     await openLevelLink(page, { pauseAt: new Date('2026-01-01T01:00:00Z') })
     await expect(page.locator('canvas[tabindex="0"]')).toBeFocused()
+    // An untimed level (the escape after Ascent I) shows no clock; its entrance still runs before play is ready.
+    const timed = level.timing !== 'untimed', clock = page.getByTestId('level-time')
     await page.clock.runFor(700)
     await expect(page.locator('.jumping-state')).toHaveText('Entering the level')
-    await expect(page.getByTestId('level-time')).toHaveText('0:00.00')
+    if (timed) await expect(clock).toHaveText('0:00.00'); else await expect(clock).toHaveCount(0)
     await page.screenshot({ path: info.outputPath('revised-entrance.png') })
     await page.clock.runFor(800)
-    await expect(page.getByTestId('level-time')).not.toHaveText('0:00.00')
+    if (timed) await expect(clock).not.toHaveText('0:00.00')
     await expect(page.locator('.jumping-state')).toHaveText('Ready')
   })
 }

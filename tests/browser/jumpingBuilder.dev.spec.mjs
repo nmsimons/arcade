@@ -1416,7 +1416,8 @@ test('rope layout is resolved in the editor, saved, and reused unchanged on play
     proto.moveTo = function (x, y) { this.recordedPath?.push([x, y]); return move.call(this, x, y) }
     proto.lineTo = function (x, y) { this.recordedPath?.push([x, y]); return line.call(this, x, y) }
     proto.stroke = function (...args) {
-      if (this.strokeStyle === '#998263' && Math.abs(this.lineWidth - 2.8) < .001) this.canvas.ropePath = this.recordedPath.slice(1)
+      // The rope is one moveTo to its first point and a lineTo to each point after it: the whole drawn path.
+      if (this.strokeStyle === '#998263' && Math.abs(this.lineWidth - 2.8) < .001) this.canvas.ropePath = this.recordedPath.slice()
       return stroke.apply(this, args)
     }
   })

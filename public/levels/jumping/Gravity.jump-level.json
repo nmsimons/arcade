@@ -520,6 +520,69 @@
       "h": 2200,
       "gravity": 0,
       "power": "always"
+    },
+    {
+      "id": "128fca7c-3a6e-4bd1-a0eb-f66e80ca8573",
+      "x": 885,
+      "y": 850,
+      "w": 250,
+      "h": 210,
+      "gravity": 0.4,
+      "power": "always"
+    },
+    {
+      "id": "8f3d59f8-23a9-4d27-9de5-4b7442b51cb7",
+      "x": 665,
+      "y": 305,
+      "w": 210,
+      "h": 255,
+      "gravity": 0.4,
+      "power": "always"
+    },
+    {
+      "id": "727dc2a3-6941-471b-a951-0912b905a345",
+      "x": 1985,
+      "y": 410,
+      "w": 250,
+      "h": 210,
+      "gravity": 0.4,
+      "power": "always"
+    },
+    {
+      "id": "78def222-1c13-4267-a38d-1aac39cd4c95",
+      "x": 2925,
+      "y": 235,
+      "w": 250,
+      "h": 210,
+      "gravity": 0.4,
+      "power": "always"
+    },
+    {
+      "id": "554764bf-d32e-4a07-9520-c6500e163c86",
+      "x": 555,
+      "y": 1745,
+      "w": 210,
+      "h": 255,
+      "gravity": 0.4,
+      "power": "always"
+    },
+    {
+      "id": "1759604e-196f-4f1a-828a-ec7f1142e2a3",
+      "x": 2825,
+      "y": 1830,
+      "w": 250,
+      "h": 210,
+      "gravity": 0.4,
+      "power": "always"
+    },
+    {
+      "id": "8ec47f21-9fb2-4e7e-b132-ce7eae9eebc8",
+      "x": 2565,
+      "y": 1105,
+      "w": 210,
+      "h": 255,
+      "gravity": 0.4,
+      "power": "always"
     }
   ],
   "lighting": {

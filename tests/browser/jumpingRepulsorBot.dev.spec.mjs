@@ -137,7 +137,7 @@ test('shove poses adapt to empty space and a wall-pinned Rbot', async ({ page },
     const { createRun, stepRun } = await import('/src/games/jumping/challenge.ts')
     const { NEUTRAL_INPUT } = await import('/src/games/jumping/model.ts')
     const { drawAthlete } = await import('/src/games/jumping/athlete.ts')
-    const { repulsorBotPose, REPULSOR_BOT_WIDTH_SCALE } = await import('/src/games/jumping/repulsorBotRig.ts')
+    const { drawRepulsorBot } = await import('/src/games/jumping/repulsorBotRender.ts')
     const sheet = document.createElement('canvas'); sheet.width = 1200; sheet.height = 660
     const ctx = sheet.getContext('2d'), frames = [4, 12, 20, 28, 40, 56]
     let pure = true
@@ -157,9 +157,7 @@ test('shove poses adapt to empty space and a wall-pinned Rbot', async ({ page },
         ctx.fillStyle = '#a3aaa4'; ctx.fillRect(390, 920, 170, 8)
         if (row) {
           ctx.fillStyle = '#a3aaa4'; ctx.fillRect(462, 700, 40, 220)
-          const bot = run.robots[0], actor = bot.actor
-          ctx.save(); ctx.translate(actor.x, actor.y); ctx.scale(REPULSOR_BOT_WIDTH_SCALE, 1)
-          drawAthlete(ctx, { ...actor, x: 0, y: 0 }, '#b66d65', repulsorBotPose(actor)); ctx.restore()
+          drawRepulsorBot(ctx, run.robots[0], true, (_, __, draw) => draw())
         }
         drawAthlete(ctx, p); ctx.restore()
         ctx.fillStyle = '#303c36'; ctx.font = '12px monospace'; ctx.fillText(`${label} ${frame}f`, col * 200 + 8, row * 220 + 18)

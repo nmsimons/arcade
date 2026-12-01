@@ -1,7 +1,7 @@
 import { createRun, stepRun } from './jumping-active-run.mjs'
 import { createPlayer, NEUTRAL_INPUT, STEP } from '../../src/games/jumping/model.ts'
 import { createRepulsorActor } from '../../src/games/jumping/repulsorBot.ts'
-import { repulsorBotPose, REPULSOR_BOT_WIDTH_SCALE } from '../../src/games/jumping/repulsorBotRig.ts'
+import { repulsorBotPose } from '../../src/games/jumping/repulsorBotRig.ts'
 
 /** Recreate the observed approach in the actual Quarantine II geometry. The
  * trap starts open; the player's ordinary plate press closes it during flight. */
@@ -23,8 +23,8 @@ export function stepRbotFieldApproach(scene, dt = STEP) {
   stepRun(run, { ...NEUTRAL_INPUT, move: scene.pressing ? Math.max(-1, Math.min(1, (345 - run.player.x) / 45)) : 0 }, dt)
 }
 
-/** Visible material points in the body frame, including widened shells and
- * explicit/implicit palms. Root travel cannot mask a pose discontinuity. */
+/** Visible material points in the body frame, including explicit/implicit
+ * palms. Root travel cannot mask a pose discontinuity. */
 export function rbotFieldRigPoints(actor) {
   const pose = repulsorBotPose(actor), arms = [pose.frontArm, pose.backArm]
   const points = [pose.hip, pose.waist, pose.shoulder, pose.head,
@@ -33,5 +33,5 @@ export function rbotFieldRigPoints(actor) {
       const angle = arm.handAngle ?? Math.atan2(arm.end[1] - arm.joint[1], arm.end[0] - arm.joint[0])
       return arm.hand ?? [arm.end[0] + Math.cos(angle) * 1.4, arm.end[1] + Math.sin(angle) * 1.4]
     })]
-  return points.map(([x, y]) => [x * actor.facing * REPULSOR_BOT_WIDTH_SCALE, y * (actor.inverted ? -1 : 1)])
+  return points.map(([x, y]) => [x * actor.facing, y * (actor.inverted ? -1 : 1)])
 }

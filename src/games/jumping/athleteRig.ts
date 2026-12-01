@@ -5,16 +5,28 @@ import { limbOnBend, limbReach } from './limbPose.ts'
 import type { Limb, Point } from './limbPose.ts'
 
 export type Leg = Limb & { footAngle: number; toeAngle: number; footFacing: number; planted: boolean; rear?: number; slideContact?: boolean }
-export type AthletePose = {
+/**
+ * A body's cosmetic build: the size of each part of its artwork against the android's base drawing (1), each across
+ * its own bone or axis. Contacts, clearance and the solved joints never see it. Every setting is independent of the
+ * others. The player's is PLAYER_BUILD (androidArtwork.ts), Rbot's is REPULSOR_BOT_BUILD.
+ */
+export interface AndroidBuild {
+  /** The dark frame under the plates: limbs, joints, core and neck. */
+  boneWidth: number
+  /** The head's size about its centre, and its width across its own axis on top of that. */
+  headScale: number; headWidth: number
+  /** The chest plate's width at the shoulders, and the torso's at the waist with the pelvis plate. */
+  chestScale: number; waistScale: number
+  /** The upper arm's plate (the shoulder), the forearm plate's wrist end, and the hand. */
+  upperArmScale: number; forearmScale: number; handScale: number
+  /** The thigh's plate, and the shin plate's knee end and ankle end. */
+  thighScale: number; shinScale: number; calfScale: number
+  /** The foot's length, and its height, grown upward from the sole so the sole stays where the feet stand. */
+  footScale: number; footHeight: number
+}
+export type AthletePose = Partial<AndroidBuild> & {
   hip: Point; waist: Point; shoulder: Point; head: Point; frontArm: Limb; backArm: Limb; frontLeg: Leg; backLeg: Leg
   sideView?: number; backView?: number; headTilt?: number; waterOffset?: Point
-  forearmScale?: number; handScale?: number; calfScale?: number; footScale?: number
-  /** Cosmetic width perpendicular to each shell's own axis. */
-  shellWidth?: number
-  /** Cosmetic size of the head about its centre. */
-  headScale?: number
-  /** Cosmetic width of the chest plate at the shoulders; the waist keeps its width. */
-  chestScale?: number
   /** How far the head alone has turned to face the camera, from profile (0) to full face (1), and on round to
    * profile facing the other way (2), as a turn swings it. Drawing sets it; no solved pose carries it. */
   faceView?: number

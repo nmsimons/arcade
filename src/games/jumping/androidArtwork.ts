@@ -1,6 +1,6 @@
 import { ArtPath } from './webgl/artPath.ts'
 import type { AthleteOutline } from './athleteDraw.ts'
-import type { AthletePose } from './athleteRig.ts'
+import type { AndroidBuild, AthletePose } from './athleteRig.ts'
 import { reportHead } from './debugFrames.ts'
 
 type Point = readonly [number, number]
@@ -31,11 +31,23 @@ const night: AndroidMaterials = {
   accent: '#a9ef82', eye: '#a9ef82',
 }
 
-/** The player's build, wherever a pose does not set its own: a slightly small head, flared calves and a
- * broad chest over the same waist. Cosmetic, like the shell: contacts and clearance never see it. */
-export function withAndroidBuild(pose: AthletePose): AthletePose {
-  return pose.headScale !== undefined && pose.calfScale !== undefined && pose.chestScale !== undefined ? pose
-    : { ...pose, headScale: pose.headScale ?? .9, calfScale: pose.calfScale ?? 1.85, chestScale: pose.chestScale ?? 1.18 }
+/** The player's build (AndroidBuild): a slightly small head, a broad chest over the same waist, and calves that
+ * flare toward the ankle. */
+export const PLAYER_BUILD: AndroidBuild = {
+  boneWidth: 1,
+  headScale: .9, headWidth: 1,
+  chestScale: 1.18, waistScale: 1,
+  upperArmScale: 1, forearmScale: 1, handScale: 1,
+  thighScale: 1, shinScale: 1, calfScale: 1.85,
+  footScale: 1, footHeight: 1,
+}
+const BUILD_KEYS = Object.keys(PLAYER_BUILD) as (keyof AndroidBuild)[]
+/** The pose with every build setting it does not set itself taken from the player's. */
+export function withAndroidBuild(pose: AthletePose): AthletePose & AndroidBuild {
+  if (BUILD_KEYS.every(key => pose[key] !== undefined)) return pose as AthletePose & AndroidBuild
+  const built = { ...pose } as AthletePose & AndroidBuild
+  for (const key of BUILD_KEYS) built[key] ??= PLAYER_BUILD[key]
+  return built
 }
 
 /** Explicit diagnostic inks draw the same shell as a monochrome mask. */
@@ -96,37 +108,36 @@ function panel(path: AthleteOutline, a: Point, b: Point, from: number, to: numbe
   path.lineTo(...at(a, -from))
   path.quadraticCurveTo(a[0] - dx / length * from, a[1] - dy / length * from, ...at(a, from)); path.closePath()
 }
-function armShell(path: AthleteOutline, limb: Limb, forearmScale = 1, width = 1) {
+function armShell(path: AthleteOutline, limb: Limb, build: AndroidBuild) {
   // Cap the lower shoulder socket while leaving its articulation and the
-  // elbow visible. Bone lengths, plate widths and working hands stay fixed.
-  panel(path, along(limb.root, limb.joint, .16), along(limb.root, limb.joint, .74), 2.5 * width, 1.95 * width)
-  panel(path, along(limb.joint, limb.end, .22), along(limb.joint, limb.end, .86), 2.15 * width, 1.6 * forearmScale * width)
+  // elbow visible. Bone lengths and working hands stay fixed.
+  panel(path, along(limb.root, limb.joint, .16), along(limb.root, limb.joint, .74), 2.5 * build.upperArmScale, 1.95 * build.upperArmScale)
+  panel(path, along(limb.joint, limb.end, .22), along(limb.joint, limb.end, .86), 2.15, 1.6 * build.forearmScale)
 }
-function legShell(path: AthleteOutline, limb: Limb, calfScale = 1, width = 1) {
-  panel(path, along(limb.root, limb.joint, .04), along(limb.root, limb.joint, .8), 3 * width, 2.35 * width)
-  panel(path, along(limb.joint, limb.end, .15), along(limb.joint, limb.end, .88), 2.25 * width, 1.6 * calfScale * width)
+function legShell(path: AthleteOutline, limb: Limb, build: AndroidBuild) {
+  panel(path, along(limb.root, limb.joint, .04), along(limb.root, limb.joint, .8), 3 * build.thighScale, 2.35 * build.thighScale)
+  panel(path, along(limb.joint, limb.end, .15), along(limb.joint, limb.end, .88), 2.25 * build.shinScale, 1.6 * build.calfScale)
 }
-function torso(path: AthleteOutline, pose: AthletePose, back: boolean) {
+function torso(path: AthleteOutline, pose: AthletePose & AndroidBuild, back: boolean) {
   const { hip, waist, shoulder } = pose
   const at = (p: Point, width: number, offset = 0): Point => {
-    width *= pose.shellWidth ?? 1
     const a = p === hip ? waist : shoulder, b = p === shoulder ? waist : hip
     const dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy) || 1
     return [p[0] + (dy * width + dx * offset) / length, p[1] + (dy * offset - dx * width) / length]
   }
-  const rear = back ? pose.backView ?? 0 : 0, width = (3.8 + rear * 1.2) * (pose.chestScale ?? 1)
+  const rear = back ? pose.backView ?? 0 : 0, width = (3.8 + rear * 1.2) * pose.chestScale, girth = pose.waistScale
   // Expose the neck above a soft chest edge in profile. The back view raises
   // that edge to meet the wider shoulders without leaving a broad dark band.
   const inset = .9 + rear * .9, collar = 1 - rear * 1.3, drop = 2 + rear * .1
   path.moveTo(...at(shoulder, -width + inset, collar))
-  path.lineTo(...at(shoulder, -width, drop)); path.lineTo(...at(waist, -3.1, -.8))
-  path.quadraticCurveTo(...at(waist, 0, .8), ...at(waist, 3.1, -.8))
+  path.lineTo(...at(shoulder, -width, drop)); path.lineTo(...at(waist, -3.1 * girth, -.8))
+  path.quadraticCurveTo(...at(waist, 0, .8), ...at(waist, 3.1 * girth, -.8))
   path.lineTo(...at(shoulder, width, drop)); path.lineTo(...at(shoulder, width - inset, collar))
   path.quadraticCurveTo(...at(shoulder, 0, collar - .6), ...at(shoulder, -width + inset, collar)); path.closePath()
   // Pelvis and chest articulate independently across the original waist.
-  path.moveTo(...at(hip, -3.5, -1.6)); path.lineTo(...at(hip, -4.2, .1))
-  path.lineTo(...at(hip, -2.7, 3.5)); path.quadraticCurveTo(...at(hip, 0, 4.2), ...at(hip, 2.7, 3.5))
-  path.lineTo(...at(hip, 4.2, .1)); path.lineTo(...at(hip, 3.5, -1.6)); path.closePath()
+  path.moveTo(...at(hip, -3.5 * girth, -1.6)); path.lineTo(...at(hip, -4.2 * girth, .1))
+  path.lineTo(...at(hip, -2.7 * girth, 3.5)); path.quadraticCurveTo(...at(hip, 0, 4.2), ...at(hip, 2.7 * girth, 3.5))
+  path.lineTo(...at(hip, 4.2 * girth, .1)); path.lineTo(...at(hip, 3.5 * girth, -1.6)); path.closePath()
 }
 function headPoint(head: Point, tilt: number, width = 1) {
   return (x: number, y: number): [number, number] => [head[0] + x * width * Math.cos(tilt) - y * Math.sin(tilt), head[1] + x * width * Math.sin(tilt) + y * Math.cos(tilt)]
@@ -146,13 +157,13 @@ function headShell(path: AthleteOutline, head: Point, tilt: number, width = 1, s
 function shape(trace: (path: AthleteOutline) => void) {
   const path = new ArtPath(); trace(path); return path
 }
-export function drawAndroidArm(ctx: CanvasRenderingContext2D, limb: Limb, color: string, forearmScale = 1, width = 1) {
-  ctx.fillStyle = color; ctx.fill(shape(path => armShell(path, limb, forearmScale, width)))
+export function drawAndroidArm(ctx: CanvasRenderingContext2D, limb: Limb, color: string, build: AndroidBuild) {
+  ctx.fillStyle = color; ctx.fill(shape(path => armShell(path, limb, build)))
 }
-export function drawAndroidLeg(ctx: CanvasRenderingContext2D, limb: Limb, color: string, calfScale = 1, width = 1) {
-  ctx.fillStyle = color; ctx.fill(shape(path => legShell(path, limb, calfScale, width)))
+export function drawAndroidLeg(ctx: CanvasRenderingContext2D, limb: Limb, color: string, build: AndroidBuild) {
+  ctx.fillStyle = color; ctx.fill(shape(path => legShell(path, limb, build)))
 }
-export function drawAndroidTorso(ctx: CanvasRenderingContext2D, pose: AthletePose, back: boolean, materials: AndroidMaterials) {
+export function drawAndroidTorso(ctx: CanvasRenderingContext2D, pose: AthletePose & AndroidBuild, back: boolean, materials: AndroidMaterials) {
   const body = shape(path => torso(path, pose, back))
   ctx.fillStyle = materials.shell; ctx.fill(body)
   const spine = (from: number, to: number, width: number) =>
@@ -252,8 +263,8 @@ export function drawAndroidEyes(ctx: CanvasRenderingContext2D, head: Point, tilt
 
 /** Lighting uses the shell silhouette. Physical clearance retains the
  * separate, original traceAthlete skin and the existing locomotion hull. */
-export function traceAndroidShell(path: AthleteOutline, pose: AthletePose, back: boolean) {
-  for (const limb of [pose.backLeg, pose.frontLeg]) legShell(path, limb, pose.calfScale, pose.shellWidth)
-  for (const limb of [pose.backArm, pose.frontArm]) armShell(path, limb, pose.forearmScale, pose.shellWidth)
-  torso(path, pose, back); headShell(path, pose.head, pose.headTilt ?? 0, pose.shellWidth, pose.headScale)
+export function traceAndroidShell(path: AthleteOutline, pose: AthletePose & AndroidBuild, back: boolean) {
+  for (const limb of [pose.backLeg, pose.frontLeg]) legShell(path, limb, pose)
+  for (const limb of [pose.backArm, pose.frontArm]) armShell(path, limb, pose)
+  torso(path, pose, back); headShell(path, pose.head, pose.headTilt ?? 0, pose.headWidth, pose.headScale)
 }

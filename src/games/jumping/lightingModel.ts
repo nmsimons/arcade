@@ -11,7 +11,7 @@ import { levelHeight } from './level.ts'
 import { resolveSwitchStates } from './switchPower.ts'
 import type { JumpLevel } from './level.ts'
 import { athleteCasters } from './athleteShadow.ts'
-import { repulsorBotPresentation, repulsorBotWidthScale } from './repulsorBotRig.ts'
+import { repulsorBotPresentation } from './repulsorBotRig.ts'
 import { entranceVisibility, goalEase } from './goal.ts'
 import type { EntranceAnimation } from './goal.ts'
 import { terrainBoundary, terrainShadowsPoint } from './lightingBoundary.ts'
@@ -146,10 +146,7 @@ export function dynamicCasters(run: LightingWorld, objectShadows = true): Caster
       if (!robot.actor) return [robotPlatforms(robot).map((shape, i) => i === 0 ? roundedCaster(shape, 4) : shape)]
       const { actor, pose, opacity } = repulsorBotPresentation(robot)
       if (opacity <= 0) return []
-      const width = repulsorBotWidthScale(actor)
-      const shapes = athleteCasters(actor, pose).map(shape => ({ ...shape,
-        x: actor.x + (shape.x - actor.x) * width, w: shape.w * width,
-        polygon: shape.polygon?.map(([x, y]) => [x * width, y] as Vec) }))
+      const shapes = athleteCasters(actor, pose)
       return [robot.entrance ? Object.assign(shapes, { opacity }) : shapes]
     }) : []),
     ...(objectShadows && opacity > 0 ? [Object.assign(athleteCasters(entrance?.player ?? run.player), { player: true as const, opacity })] : [])]

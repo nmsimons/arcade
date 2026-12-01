@@ -71,11 +71,13 @@ class Capture {
   readonly values: number[] = []
   readonly index = new Map<object, number>()
   readonly poses = new Map<Player, PoseRecord>()
+  /** Each rope's terrain bends, keyed by its nodes: the corners its drawn path turns at between nodes, NaN where none. */
+  readonly bends = new Map<object, number[]>()
   water: { surface: object; accumulator: number } | null = null
 
   clear() {
     this.objects.length = 0; this.channels.length = 0; this.offsets.length = 0; this.counts.length = 0; this.values.length = 0
-    this.index.clear(); this.poses.clear(); this.water = null; this.key = null
+    this.index.clear(); this.poses.clear(); this.bends.clear(); this.water = null; this.key = null
   }
 
   add(object: unknown, channel: Channel) {
@@ -116,7 +118,11 @@ function visit(world: LightingWorld, capture: Capture) {
     capture.add(actor.heldTool, HELD_TOOL)
     capture.add(actor.heldTool?.presentation, TOOL_PRESENTATION)
     // Robot actors share the player's ropes; the capture adds each array once.
-    for (const rope of actor.ropes ?? []) capture.add(rope.nodes, NODES)
+    for (const rope of actor.ropes ?? []) {
+      if (capture.index.has(rope.nodes)) continue
+      capture.add(rope.nodes, NODES)
+      capture.bends.set(rope.nodes, rope.bends.flatMap(bend => bend ? [bend[0], bend[1]] : [NaN, NaN]))
+    }
   }
   for (const prop of world.props) capture.add(prop, PROP)
   for (const mechanism of world.mechanisms) capture.add(mechanism, XY)
@@ -215,8 +221,10 @@ export class RenderBlend {
       const p = previous.index.get(object)
       if (p === undefined || previous.channels[p] !== channel) continue
       const from = previous.offsets[p]
-      // A rope whose node count changed between the captures snaps.
+      // A rope whose node count changed between the captures snaps. So does one whose bends changed: the drawn path
+      // runs through the current bends, and blended nodes on either side of a corner that came or went cut through it.
       if (previous.counts[p] !== current.counts[i]) continue
+      if (channel.points && !sameNumbers(previous.bends.get(object), current.bends.get(object))) continue
       if (channel.points) this.blendPoints(object as unknown as Target[], channel, previous.values, from, current.values, offset, t, span)
       else this.blendFields(object, channel, previous.values, from, current.values, offset, t, span)
     }
@@ -268,6 +276,9 @@ export class RenderBlend {
     }))
   }
 }
+
+const sameNumbers = (a: number[] | undefined, b: number[] | undefined) =>
+  a === b || !!a && !!b && a.length === b.length && a.every((value, i) => Object.is(value, b[i]))
 
 const teleported = (dx: number, dy: number, limit: number) => !(Math.abs(dx) <= limit && Math.abs(dy) <= limit)
 

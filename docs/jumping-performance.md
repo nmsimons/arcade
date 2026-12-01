@@ -27,7 +27,20 @@ What blends:
 Discrete state (facing, phases, doors, switches, displays) is the current
 step's. A body snaps to its current state when it moved further than a step
 allows (a teleport or respawn), when its object changed, or when something moved
-it between steps (a restart).
+it between steps (a restart). A rope also snaps when its terrain bends changed:
+its drawn path runs through the current bends, and nodes blended from before a
+bend came or went cut through the corner it wraps.
+
+Stopping play (pause, focus loss, a dialog) holds the shown time where the last
+running frame put it, so the stopped frame, and any repaint of it on resize, is
+exactly what was last drawn. Resuming shows the current state and blends on from
+there; it never steps back to the blend before it.
+
+A blend is a straight line between two steps, so where motion turns within a
+step it can sit slightly off the path: a wheel rolling over a corner is drawn up
+to about a sixth of a unit off the surface. Browser specs that compare drawn
+geometry with a physics step's state (`jumpingGadgets.dev.spec.mjs`'s sleeve
+check) set `jumping:interpolate` to `0`.
 
 The drawn pose is solved at draw time and never stored, so blending it between
 two steps would cost a second pose solve. Instead, each frame that ran steps

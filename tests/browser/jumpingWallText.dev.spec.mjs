@@ -22,9 +22,11 @@ test('both wall-text styles keep their ink position, blank lines and clipping ac
         for (let y = 0; y < canvas.height; y++) {
           for (let x = 0; x < canvas.width; x++) if (pixels[(y * canvas.width + x) * 4 + 3] > 100) { rows.push(y); break }
         }
-        // Group the two visible lines; the explicit blank line must stay empty.
+        // Group the two visible lines; the explicit blank line must stay empty. A graffiti drip's thin stem can
+        // fall below the ink threshold for a row or two above its bead, so a short gap stays within its line: the
+        // blank line leaves a gap of well over a line's height.
         return rows.reduce((groups, y) => {
-          if (!groups.length || y > groups.at(-1).bottom + 1) groups.push({ top: y, bottom: y })
+          if (!groups.length || y > groups.at(-1).bottom + 3) groups.push({ top: y, bottom: y })
           else groups.at(-1).bottom = y
           return groups
         }, [])

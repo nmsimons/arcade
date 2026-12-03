@@ -1,0 +1,7 @@
+{
+  "name": "Glass bell",
+  "instrument": "bell",
+  "attack": 0.005,
+  "release": 2.5,
+  "brightness": 0.4
+}

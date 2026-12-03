@@ -1,0 +1,7 @@
+{
+  "name": "Round bass",
+  "instrument": "bass",
+  "attack": 0.005,
+  "release": 0.15,
+  "brightness": 0.35
+}

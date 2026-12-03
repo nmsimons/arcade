@@ -1,0 +1,41 @@
+{
+  "name": "Lo-fi",
+  "kit": {
+    "openHat": {
+      "pitch": 0,
+      "decay": 1,
+      "tone": 0.15,
+      "level": 0.7
+    },
+    "closedHat": {
+      "pitch": 0,
+      "decay": 0.9,
+      "tone": 0.15,
+      "level": 0.7
+    },
+    "clap": {
+      "pitch": 0,
+      "decay": 0.9,
+      "tone": 0.3,
+      "level": 0.9
+    },
+    "snare": {
+      "pitch": -1,
+      "decay": 0.8,
+      "tone": 0.3,
+      "level": 1
+    },
+    "rim": {
+      "pitch": -7,
+      "decay": 1,
+      "tone": 0.5,
+      "level": 0.8
+    },
+    "kick": {
+      "pitch": 0,
+      "decay": 1,
+      "tone": 0.2,
+      "level": 0.9
+    }
+  }
+}

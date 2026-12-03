@@ -1,0 +1,74 @@
+{
+  "name": "Acid",
+  "instrument": "synth",
+  "attack": 0.005,
+  "release": 0.3,
+  "brightness": 0.5,
+  "synth": {
+    "oscillators": [
+      {
+        "wave": "sawtooth",
+        "octave": 0,
+        "detune": 0,
+        "level": 1
+      },
+      {
+        "wave": "sawtooth",
+        "octave": 0,
+        "detune": 0,
+        "level": 0
+      },
+      {
+        "wave": "square",
+        "octave": -1,
+        "detune": 0,
+        "level": 0
+      }
+    ],
+    "noise": 0,
+    "cutoff": 0.22,
+    "resonance": 0.8,
+    "drive": 0.7,
+    "keyTrack": 0.4,
+    "envAmount": 4.5,
+    "filterEnv": {
+      "attack": 0.001,
+      "decay": 0.2,
+      "sustain": 0.05,
+      "release": 0.1
+    },
+    "ampEnv": {
+      "attack": 0.002,
+      "decay": 0.2,
+      "sustain": 0.7,
+      "release": 0.08
+    },
+    "glide": 0.06,
+    "mono": true,
+    "lfos": [
+      {
+        "shape": "sine",
+        "rate": 5,
+        "sync": 0
+      },
+      {
+        "shape": "triangle",
+        "rate": 0.5,
+        "sync": 0
+      }
+    ],
+    "modEnv": {
+      "attack": 0.5,
+      "decay": 1,
+      "sustain": 0,
+      "release": 0.5
+    },
+    "matrix": [
+      {
+        "source": "velocity",
+        "destination": "cutoff",
+        "amount": 0.2
+      }
+    ]
+  }
+}

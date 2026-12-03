@@ -1,0 +1,68 @@
+{
+  "name": "Pluck",
+  "instrument": "synth",
+  "attack": 0.005,
+  "release": 0.3,
+  "brightness": 0.5,
+  "synth": {
+    "oscillators": [
+      {
+        "wave": "square",
+        "octave": 0,
+        "detune": -4,
+        "level": 1
+      },
+      {
+        "wave": "sawtooth",
+        "octave": 0,
+        "detune": 4,
+        "level": 0.8
+      },
+      {
+        "wave": "sine",
+        "octave": -1,
+        "detune": 0,
+        "level": 0.5
+      }
+    ],
+    "noise": 0,
+    "cutoff": 0.25,
+    "resonance": 0.4,
+    "drive": 0.3,
+    "keyTrack": 0.5,
+    "envAmount": 4,
+    "filterEnv": {
+      "attack": 0.001,
+      "decay": 0.18,
+      "sustain": 0,
+      "release": 0.15
+    },
+    "ampEnv": {
+      "attack": 0.002,
+      "decay": 0.5,
+      "sustain": 0,
+      "release": 0.3
+    },
+    "glide": 0,
+    "mono": false,
+    "lfos": [
+      {
+        "shape": "sine",
+        "rate": 5,
+        "sync": 0
+      },
+      {
+        "shape": "triangle",
+        "rate": 0.5,
+        "sync": 0
+      }
+    ],
+    "modEnv": {
+      "attack": 0.5,
+      "decay": 1,
+      "sustain": 0,
+      "release": 0.5
+    },
+    "matrix": []
+  }
+}

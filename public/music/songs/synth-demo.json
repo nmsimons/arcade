@@ -1,0 +1,1144 @@
+{
+  "name": "Synth demo",
+  "seed": 9,
+  "tempo": 104,
+  "root": 50,
+  "scale": "dorian",
+  "chordBars": 4,
+  "volume": 0.8,
+  "reverb": {
+    "size": 3,
+    "brightness": 0.45,
+    "level": 0.45
+  },
+  "delay": {
+    "beats": 0.75,
+    "feedback": 0.45,
+    "tone": 0.4,
+    "level": 0.5
+  },
+  "parts": {
+    "drone": {
+      "level": 0,
+      "pan": 0,
+      "reverb": 0.3,
+      "delay": 0,
+      "octave": -1,
+      "brightness": 0.3,
+      "movement": 0.4,
+      "detune": 0.3
+    },
+    "pad": {
+      "level": 0,
+      "pan": 0,
+      "reverb": 0.5,
+      "delay": 0.1,
+      "octave": 0,
+      "brightness": 0.4,
+      "attack": 2.5,
+      "release": 4,
+      "detune": 0.4,
+      "color": 0.3
+    },
+    "pulse": {
+      "level": 0,
+      "pan": -0.2,
+      "reverb": 0.2,
+      "delay": 0.3,
+      "octave": -1,
+      "density": 0.35,
+      "decay": 0.25,
+      "brightness": 0.4,
+      "wave": "square"
+    },
+    "bells": {
+      "level": 0,
+      "pan": 0.25,
+      "reverb": 0.6,
+      "delay": 0.5,
+      "octave": 1,
+      "density": 0.3,
+      "decay": 3,
+      "brightness": 0.4
+    },
+    "texture": {
+      "level": 0,
+      "pan": 0,
+      "reverb": 0.4,
+      "delay": 0,
+      "color": 0.4,
+      "movement": 0.5
+    }
+  },
+  "tracks": [
+    {
+      "level": 0.5,
+      "pan": 0,
+      "reverb": 0.05,
+      "delay": 0,
+      "name": "Bass",
+      "instrument": "synth",
+      "loopBars": 4,
+      "attack": 0.005,
+      "release": 0.3,
+      "brightness": 0.5,
+      "notes": [
+        {
+          "pitch": 38,
+          "start": 0,
+          "length": 3,
+          "velocity": 0.9
+        },
+        {
+          "pitch": 50,
+          "start": 3,
+          "length": 1,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 38,
+          "start": 4,
+          "length": 2,
+          "velocity": 0.9
+        },
+        {
+          "pitch": 38,
+          "start": 7,
+          "length": 1,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 48,
+          "start": 8,
+          "length": 2,
+          "velocity": 0.9
+        },
+        {
+          "pitch": 50,
+          "start": 10,
+          "length": 2,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 38,
+          "start": 12,
+          "length": 2,
+          "velocity": 0.9
+        },
+        {
+          "pitch": 45,
+          "start": 14,
+          "length": 2,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 38,
+          "start": 16,
+          "length": 3,
+          "velocity": 0.9
+        },
+        {
+          "pitch": 50,
+          "start": 19,
+          "length": 1,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 38,
+          "start": 20,
+          "length": 2,
+          "velocity": 0.9
+        },
+        {
+          "pitch": 38,
+          "start": 23,
+          "length": 1,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 48,
+          "start": 24,
+          "length": 2,
+          "velocity": 0.9
+        },
+        {
+          "pitch": 50,
+          "start": 26,
+          "length": 2,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 38,
+          "start": 28,
+          "length": 2,
+          "velocity": 0.9
+        },
+        {
+          "pitch": 45,
+          "start": 30,
+          "length": 2,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 36,
+          "start": 32,
+          "length": 3,
+          "velocity": 0.9
+        },
+        {
+          "pitch": 48,
+          "start": 35,
+          "length": 1,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 36,
+          "start": 36,
+          "length": 2,
+          "velocity": 0.9
+        },
+        {
+          "pitch": 36,
+          "start": 39,
+          "length": 1,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 46,
+          "start": 40,
+          "length": 2,
+          "velocity": 0.9
+        },
+        {
+          "pitch": 48,
+          "start": 42,
+          "length": 2,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 36,
+          "start": 44,
+          "length": 2,
+          "velocity": 0.9
+        },
+        {
+          "pitch": 43,
+          "start": 46,
+          "length": 2,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 41,
+          "start": 48,
+          "length": 3,
+          "velocity": 0.9
+        },
+        {
+          "pitch": 53,
+          "start": 51,
+          "length": 1,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 41,
+          "start": 52,
+          "length": 2,
+          "velocity": 0.9
+        },
+        {
+          "pitch": 41,
+          "start": 55,
+          "length": 1,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 51,
+          "start": 56,
+          "length": 2,
+          "velocity": 0.9
+        },
+        {
+          "pitch": 53,
+          "start": 58,
+          "length": 2,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 41,
+          "start": 60,
+          "length": 2,
+          "velocity": 0.9
+        },
+        {
+          "pitch": 48,
+          "start": 62,
+          "length": 2,
+          "velocity": 0.7
+        }
+      ],
+      "synth": {
+        "oscillators": [
+          {
+            "wave": "sawtooth",
+            "octave": -1,
+            "detune": -6,
+            "level": 1
+          },
+          {
+            "wave": "sawtooth",
+            "octave": -1,
+            "detune": 7,
+            "level": 1
+          },
+          {
+            "wave": "square",
+            "octave": -2,
+            "detune": 0,
+            "level": 0.7
+          }
+        ],
+        "noise": 0,
+        "cutoff": 0.28,
+        "resonance": 0.3,
+        "drive": 0.5,
+        "keyTrack": 0.3,
+        "envAmount": 3,
+        "filterEnv": {
+          "attack": 0.002,
+          "decay": 0.25,
+          "sustain": 0.15,
+          "release": 0.15
+        },
+        "ampEnv": {
+          "attack": 0.003,
+          "decay": 0.3,
+          "sustain": 0.85,
+          "release": 0.12
+        },
+        "glide": 0.04,
+        "mono": true,
+        "lfos": [
+          {
+            "shape": "sine",
+            "rate": 5,
+            "sync": 0
+          },
+          {
+            "shape": "triangle",
+            "rate": 0.5,
+            "sync": 0
+          }
+        ],
+        "modEnv": {
+          "attack": 0.5,
+          "decay": 1,
+          "sustain": 0,
+          "release": 0.5
+        },
+        "matrix": [
+          {
+            "source": "velocity",
+            "destination": "cutoff",
+            "amount": 0.15
+          }
+        ]
+      },
+      "patch": "Fat bass"
+    },
+    {
+      "level": 0.4,
+      "pan": 0.15,
+      "reverb": 0.35,
+      "delay": 0.45,
+      "name": "Lead",
+      "instrument": "synth",
+      "loopBars": 4,
+      "attack": 0.005,
+      "release": 0.3,
+      "brightness": 0.5,
+      "notes": [
+        {
+          "pitch": 69,
+          "start": 0,
+          "length": 6,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 72,
+          "start": 6,
+          "length": 2,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 74,
+          "start": 8,
+          "length": 8,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 72,
+          "start": 20,
+          "length": 4,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 69,
+          "start": 24,
+          "length": 4,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 67,
+          "start": 28,
+          "length": 4,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 65,
+          "start": 32,
+          "length": 6,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 67,
+          "start": 38,
+          "length": 2,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 69,
+          "start": 40,
+          "length": 12,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 72,
+          "start": 56,
+          "length": 4,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 74,
+          "start": 60,
+          "length": 4,
+          "velocity": 0.8
+        }
+      ],
+      "synth": {
+        "oscillators": [
+          {
+            "wave": "sawtooth",
+            "octave": 0,
+            "detune": -8,
+            "level": 1
+          },
+          {
+            "wave": "sawtooth",
+            "octave": 0,
+            "detune": 8,
+            "level": 1
+          },
+          {
+            "wave": "square",
+            "octave": -1,
+            "detune": 0,
+            "level": 0.5
+          }
+        ],
+        "noise": 0,
+        "cutoff": 0.5,
+        "resonance": 0.35,
+        "drive": 0.55,
+        "keyTrack": 0.5,
+        "envAmount": 2.5,
+        "filterEnv": {
+          "attack": 0.01,
+          "decay": 0.5,
+          "sustain": 0.5,
+          "release": 0.3
+        },
+        "ampEnv": {
+          "attack": 0.01,
+          "decay": 0.2,
+          "sustain": 0.9,
+          "release": 0.3
+        },
+        "glide": 0.09,
+        "mono": true,
+        "lfos": [
+          {
+            "shape": "sine",
+            "rate": 5.5,
+            "sync": 0
+          },
+          {
+            "shape": "triangle",
+            "rate": 0.5,
+            "sync": 0
+          }
+        ],
+        "modEnv": {
+          "attack": 0.5,
+          "decay": 1,
+          "sustain": 0,
+          "release": 0.5
+        },
+        "matrix": [
+          {
+            "source": "lfo1",
+            "destination": "pitch",
+            "amount": 0.01
+          }
+        ]
+      },
+      "patch": "Lead"
+    },
+    {
+      "level": 0.35,
+      "pan": -0.15,
+      "reverb": 0.6,
+      "delay": 0.1,
+      "name": "Strings",
+      "instrument": "synth",
+      "loopBars": 4,
+      "attack": 0.005,
+      "release": 0.3,
+      "brightness": 0.5,
+      "notes": [
+        {
+          "pitch": 50,
+          "start": 0,
+          "length": 16,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 53,
+          "start": 0,
+          "length": 16,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 57,
+          "start": 0,
+          "length": 16,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 50,
+          "start": 16,
+          "length": 16,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 53,
+          "start": 16,
+          "length": 16,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 57,
+          "start": 16,
+          "length": 16,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 48,
+          "start": 32,
+          "length": 16,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 52,
+          "start": 32,
+          "length": 16,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 55,
+          "start": 32,
+          "length": 16,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 53,
+          "start": 48,
+          "length": 16,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 57,
+          "start": 48,
+          "length": 16,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 60,
+          "start": 48,
+          "length": 16,
+          "velocity": 0.7
+        }
+      ],
+      "synth": {
+        "oscillators": [
+          {
+            "wave": "sawtooth",
+            "octave": 0,
+            "detune": -12,
+            "level": 1
+          },
+          {
+            "wave": "sawtooth",
+            "octave": 0,
+            "detune": 11,
+            "level": 1
+          },
+          {
+            "wave": "triangle",
+            "octave": 1,
+            "detune": 0,
+            "level": 0.4
+          }
+        ],
+        "noise": 0,
+        "cutoff": 0.5,
+        "resonance": 0.1,
+        "drive": 0.15,
+        "keyTrack": 0.5,
+        "envAmount": 1,
+        "filterEnv": {
+          "attack": 1.2,
+          "decay": 1,
+          "sustain": 0.7,
+          "release": 1.5
+        },
+        "ampEnv": {
+          "attack": 0.9,
+          "decay": 1,
+          "sustain": 0.9,
+          "release": 1.8
+        },
+        "glide": 0,
+        "mono": false,
+        "lfos": [
+          {
+            "shape": "sine",
+            "rate": 0.3,
+            "sync": 0
+          },
+          {
+            "shape": "triangle",
+            "rate": 4.5,
+            "sync": 0
+          }
+        ],
+        "modEnv": {
+          "attack": 0.5,
+          "decay": 1,
+          "sustain": 0,
+          "release": 0.5
+        },
+        "matrix": [
+          {
+            "source": "lfo1",
+            "destination": "cutoff",
+            "amount": 0.06
+          },
+          {
+            "source": "lfo2",
+            "destination": "pitch",
+            "amount": 0.005
+          }
+        ]
+      },
+      "patch": "Strings"
+    },
+    {
+      "level": 0.45,
+      "pan": 0,
+      "reverb": 0.15,
+      "delay": 0,
+      "name": "Drums",
+      "instrument": "drums",
+      "loopBars": 4,
+      "attack": 0.005,
+      "release": 0.5,
+      "brightness": 0.7,
+      "notes": [
+        {
+          "pitch": 36,
+          "start": 0,
+          "length": 1,
+          "velocity": 1
+        },
+        {
+          "pitch": 42,
+          "start": 0,
+          "length": 1,
+          "velocity": 0.6
+        },
+        {
+          "pitch": 42,
+          "start": 2,
+          "length": 1,
+          "velocity": 0.35
+        },
+        {
+          "pitch": 39,
+          "start": 4,
+          "length": 1,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 42,
+          "start": 4,
+          "length": 1,
+          "velocity": 0.6
+        },
+        {
+          "pitch": 42,
+          "start": 6,
+          "length": 1,
+          "velocity": 0.35
+        },
+        {
+          "pitch": 36,
+          "start": 8,
+          "length": 1,
+          "velocity": 0.85
+        },
+        {
+          "pitch": 42,
+          "start": 8,
+          "length": 1,
+          "velocity": 0.6
+        },
+        {
+          "pitch": 42,
+          "start": 10,
+          "length": 1,
+          "velocity": 0.35
+        },
+        {
+          "pitch": 39,
+          "start": 12,
+          "length": 1,
+          "velocity": 0.75
+        },
+        {
+          "pitch": 42,
+          "start": 12,
+          "length": 1,
+          "velocity": 0.6
+        },
+        {
+          "pitch": 42,
+          "start": 14,
+          "length": 1,
+          "velocity": 0.35
+        },
+        {
+          "pitch": 46,
+          "start": 14,
+          "length": 2,
+          "velocity": 0.45
+        },
+        {
+          "pitch": 36,
+          "start": 16,
+          "length": 1,
+          "velocity": 1
+        },
+        {
+          "pitch": 42,
+          "start": 16,
+          "length": 1,
+          "velocity": 0.6
+        },
+        {
+          "pitch": 42,
+          "start": 18,
+          "length": 1,
+          "velocity": 0.35
+        },
+        {
+          "pitch": 39,
+          "start": 20,
+          "length": 1,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 42,
+          "start": 20,
+          "length": 1,
+          "velocity": 0.6
+        },
+        {
+          "pitch": 42,
+          "start": 22,
+          "length": 1,
+          "velocity": 0.35
+        },
+        {
+          "pitch": 36,
+          "start": 24,
+          "length": 1,
+          "velocity": 0.85
+        },
+        {
+          "pitch": 42,
+          "start": 24,
+          "length": 1,
+          "velocity": 0.6
+        },
+        {
+          "pitch": 42,
+          "start": 26,
+          "length": 1,
+          "velocity": 0.35
+        },
+        {
+          "pitch": 39,
+          "start": 28,
+          "length": 1,
+          "velocity": 0.75
+        },
+        {
+          "pitch": 42,
+          "start": 28,
+          "length": 1,
+          "velocity": 0.6
+        },
+        {
+          "pitch": 42,
+          "start": 30,
+          "length": 1,
+          "velocity": 0.35
+        },
+        {
+          "pitch": 46,
+          "start": 30,
+          "length": 2,
+          "velocity": 0.45
+        },
+        {
+          "pitch": 36,
+          "start": 32,
+          "length": 1,
+          "velocity": 1
+        },
+        {
+          "pitch": 42,
+          "start": 32,
+          "length": 1,
+          "velocity": 0.6
+        },
+        {
+          "pitch": 42,
+          "start": 34,
+          "length": 1,
+          "velocity": 0.35
+        },
+        {
+          "pitch": 39,
+          "start": 36,
+          "length": 1,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 42,
+          "start": 36,
+          "length": 1,
+          "velocity": 0.6
+        },
+        {
+          "pitch": 42,
+          "start": 38,
+          "length": 1,
+          "velocity": 0.35
+        },
+        {
+          "pitch": 36,
+          "start": 40,
+          "length": 1,
+          "velocity": 0.85
+        },
+        {
+          "pitch": 42,
+          "start": 40,
+          "length": 1,
+          "velocity": 0.6
+        },
+        {
+          "pitch": 42,
+          "start": 42,
+          "length": 1,
+          "velocity": 0.35
+        },
+        {
+          "pitch": 39,
+          "start": 44,
+          "length": 1,
+          "velocity": 0.75
+        },
+        {
+          "pitch": 42,
+          "start": 44,
+          "length": 1,
+          "velocity": 0.6
+        },
+        {
+          "pitch": 42,
+          "start": 46,
+          "length": 1,
+          "velocity": 0.35
+        },
+        {
+          "pitch": 46,
+          "start": 46,
+          "length": 2,
+          "velocity": 0.45
+        },
+        {
+          "pitch": 36,
+          "start": 48,
+          "length": 1,
+          "velocity": 1
+        },
+        {
+          "pitch": 42,
+          "start": 48,
+          "length": 1,
+          "velocity": 0.6
+        },
+        {
+          "pitch": 42,
+          "start": 50,
+          "length": 1,
+          "velocity": 0.35
+        },
+        {
+          "pitch": 39,
+          "start": 52,
+          "length": 1,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 42,
+          "start": 52,
+          "length": 1,
+          "velocity": 0.6
+        },
+        {
+          "pitch": 42,
+          "start": 54,
+          "length": 1,
+          "velocity": 0.35
+        },
+        {
+          "pitch": 36,
+          "start": 56,
+          "length": 1,
+          "velocity": 0.85
+        },
+        {
+          "pitch": 42,
+          "start": 56,
+          "length": 1,
+          "velocity": 0.6
+        },
+        {
+          "pitch": 42,
+          "start": 58,
+          "length": 1,
+          "velocity": 0.35
+        },
+        {
+          "pitch": 39,
+          "start": 60,
+          "length": 1,
+          "velocity": 0.75
+        },
+        {
+          "pitch": 42,
+          "start": 60,
+          "length": 1,
+          "velocity": 0.6
+        },
+        {
+          "pitch": 42,
+          "start": 62,
+          "length": 1,
+          "velocity": 0.35
+        },
+        {
+          "pitch": 46,
+          "start": 62,
+          "length": 2,
+          "velocity": 0.45
+        }
+      ],
+      "patch": "Standard",
+      "kit": {
+        "openHat": {
+          "pitch": 0,
+          "decay": 1,
+          "tone": 0.5,
+          "level": 1
+        },
+        "closedHat": {
+          "pitch": 0,
+          "decay": 1,
+          "tone": 0.5,
+          "level": 1
+        },
+        "clap": {
+          "pitch": 0,
+          "decay": 1,
+          "tone": 0.5,
+          "level": 1
+        },
+        "snare": {
+          "pitch": 0,
+          "decay": 1,
+          "tone": 0.5,
+          "level": 1
+        },
+        "rim": {
+          "pitch": 0,
+          "decay": 1,
+          "tone": 0.5,
+          "level": 1
+        },
+        "kick": {
+          "pitch": 0,
+          "decay": 1,
+          "tone": 0.5,
+          "level": 1
+        }
+      }
+    },
+    {
+      "level": 0.6,
+      "pan": 0,
+      "reverb": 0.3,
+      "delay": 0.1,
+      "name": "Acid",
+      "instrument": "synth",
+      "loopBars": 4,
+      "attack": 0.005,
+      "release": 0.3,
+      "brightness": 0.5,
+      "notes": [],
+      "synth": {
+        "oscillators": [
+          {
+            "wave": "sawtooth",
+            "octave": 0,
+            "detune": 0,
+            "level": 1
+          },
+          {
+            "wave": "sawtooth",
+            "octave": 0,
+            "detune": 0,
+            "level": 0
+          },
+          {
+            "wave": "square",
+            "octave": -1,
+            "detune": 0,
+            "level": 0
+          }
+        ],
+        "noise": 0,
+        "cutoff": 0.22,
+        "resonance": 0.8,
+        "drive": 0.7,
+        "keyTrack": 0.4,
+        "envAmount": 4.5,
+        "filterEnv": {
+          "attack": 0.001,
+          "decay": 0.2,
+          "sustain": 0.05,
+          "release": 0.1
+        },
+        "ampEnv": {
+          "attack": 0.002,
+          "decay": 0.2,
+          "sustain": 0.7,
+          "release": 0.08
+        },
+        "glide": 0.06,
+        "mono": true,
+        "lfos": [
+          {
+            "shape": "sine",
+            "rate": 5,
+            "sync": 0
+          },
+          {
+            "shape": "triangle",
+            "rate": 0.5,
+            "sync": 0
+          }
+        ],
+        "modEnv": {
+          "attack": 0.5,
+          "decay": 1,
+          "sustain": 0,
+          "release": 0.5
+        },
+        "matrix": [
+          {
+            "source": "velocity",
+            "destination": "cutoff",
+            "amount": 0.2
+          }
+        ]
+      },
+      "patch": "Acid"
+    },
+    {
+      "level": 0.6,
+      "pan": 0,
+      "reverb": 0.3,
+      "delay": 0.1,
+      "name": "Keys",
+      "instrument": "keys",
+      "loopBars": 4,
+      "attack": 0.005,
+      "release": 0.6,
+      "brightness": 0.5,
+      "notes": [],
+      "patch": "Electric piano"
+    },
+    {
+      "level": 0.6,
+      "pan": 0,
+      "reverb": 0.3,
+      "delay": 0.1,
+      "name": "Bells",
+      "instrument": "bell",
+      "loopBars": 4,
+      "attack": 0.005,
+      "release": 2.5,
+      "brightness": 0.4,
+      "notes": [],
+      "patch": "Glass bell"
+    },
+    {
+      "level": 0.6,
+      "pan": 0,
+      "reverb": 0.3,
+      "delay": 0.1,
+      "name": "Pad",
+      "instrument": "pad",
+      "loopBars": 4,
+      "attack": 1.2,
+      "release": 2.5,
+      "brightness": 0.45,
+      "notes": [],
+      "patch": "Soft pad"
+    }
+  ]
+}

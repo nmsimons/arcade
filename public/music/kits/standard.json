@@ -1,0 +1,41 @@
+{
+  "name": "Standard",
+  "kit": {
+    "openHat": {
+      "pitch": 0,
+      "decay": 1,
+      "tone": 0.5,
+      "level": 1
+    },
+    "closedHat": {
+      "pitch": 0,
+      "decay": 1,
+      "tone": 0.5,
+      "level": 1
+    },
+    "clap": {
+      "pitch": 0,
+      "decay": 1,
+      "tone": 0.5,
+      "level": 1
+    },
+    "snare": {
+      "pitch": 0,
+      "decay": 1,
+      "tone": 0.5,
+      "level": 1
+    },
+    "rim": {
+      "pitch": 0,
+      "decay": 1,
+      "tone": 0.5,
+      "level": 1
+    },
+    "kick": {
+      "pitch": 0,
+      "decay": 1,
+      "tone": 0.5,
+      "level": 1
+    }
+  }
+}

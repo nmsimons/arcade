@@ -1,0 +1,79 @@
+{
+  "name": "Strings",
+  "instrument": "synth",
+  "attack": 0.005,
+  "release": 0.3,
+  "brightness": 0.5,
+  "synth": {
+    "oscillators": [
+      {
+        "wave": "sawtooth",
+        "octave": 0,
+        "detune": -12,
+        "level": 1
+      },
+      {
+        "wave": "sawtooth",
+        "octave": 0,
+        "detune": 11,
+        "level": 1
+      },
+      {
+        "wave": "triangle",
+        "octave": 1,
+        "detune": 0,
+        "level": 0.4
+      }
+    ],
+    "noise": 0,
+    "cutoff": 0.5,
+    "resonance": 0.1,
+    "drive": 0.15,
+    "keyTrack": 0.5,
+    "envAmount": 1,
+    "filterEnv": {
+      "attack": 1.2,
+      "decay": 1,
+      "sustain": 0.7,
+      "release": 1.5
+    },
+    "ampEnv": {
+      "attack": 0.9,
+      "decay": 1,
+      "sustain": 0.9,
+      "release": 1.8
+    },
+    "glide": 0,
+    "mono": false,
+    "lfos": [
+      {
+        "shape": "sine",
+        "rate": 0.3,
+        "sync": 0
+      },
+      {
+        "shape": "triangle",
+        "rate": 4.5,
+        "sync": 0
+      }
+    ],
+    "modEnv": {
+      "attack": 0.5,
+      "decay": 1,
+      "sustain": 0,
+      "release": 0.5
+    },
+    "matrix": [
+      {
+        "source": "lfo1",
+        "destination": "cutoff",
+        "amount": 0.06
+      },
+      {
+        "source": "lfo2",
+        "destination": "pitch",
+        "amount": 0.005
+      }
+    ]
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "name": "Square lead",
+  "instrument": "lead",
+  "attack": 0.03,
+  "release": 0.3,
+  "brightness": 0.55
+}

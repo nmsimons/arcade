@@ -1,0 +1,138 @@
+.music-lab { --paper: #f4f2e9; --ink: #303c36; --sage: #adbaa7; --slate: #d3dcd8; --card: #e9e7dc; --accent: #a9ef82;
+  min-height: 100dvh; background: var(--paper); color: var(--ink); font: 14px/1.4 system-ui, sans-serif; }
+.music-lab header { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 20px 32px; color: var(--paper); background: var(--ink); }
+.music-lab header p { font: 12px/1.4 ui-monospace, monospace; letter-spacing: .08em; margin: 0; }
+.music-lab h1 { font-size: clamp(32px, 4vw, 52px); line-height: 1; margin: 6px 0 0; letter-spacing: -.04em; font-weight: 800; }
+.music-lab h2 { font-size: 15px; margin: 0 0 8px; }
+.music-lab h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; margin: 18px 0 6px; }
+.music-lab button, .music-lab header a { display: inline-flex; align-items: center; justify-content: center; min-height: 34px; border: 0; padding: 6px 12px; background: var(--slate); color: var(--ink); font: inherit; font-weight: 700; text-decoration: none; cursor: pointer; }
+.music-lab button:disabled { opacity: .5; cursor: default; }
+.music-lab button[aria-pressed=true], .music-lab button.is-current { background: var(--ink); color: var(--paper); }
+.music-lab-transport { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 12px 32px; background: var(--sage); }
+.music-lab-play { min-width: 96px; min-height: 44px !important; font-size: 16px !important; background: var(--ink) !important; color: var(--accent) !important; }
+.music-lab-position { min-width: 300px; font: 14px ui-monospace, monospace; }
+.music-lab-toggle { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.music-lab-transport .music-lab-slider { width: 280px; }
+.music-lab-body { display: grid; grid-template-columns: 260px 1fr; gap: 24px; padding: 24px 32px 48px; align-items: start; }
+.music-lab-presets { display: flex; flex-direction: column; gap: 8px; position: sticky; top: 88px; }
+.music-lab-presets ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.music-lab-presets li { display: flex; gap: 4px; }
+.music-lab-presets li button:first-child { flex: 1; justify-content: flex-start; }
+.music-lab-delete { min-width: 34px; }
+.music-lab-presets textarea { width: 100%; box-sizing: border-box; font: 11px ui-monospace, monospace; border: 0; padding: 8px; background: var(--card); color: var(--ink); resize: vertical; }
+.music-lab-presets select, .music-lab-name input { font: inherit; border: 0; padding: 6px 8px; background: var(--card); color: var(--ink); }
+.music-lab-name { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; font-weight: 600; }
+.music-lab-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.music-lab-hint, .music-lab-notice { margin: 0; font-size: 12px; opacity: .75; }
+.music-lab-notice { opacity: 1; }
+.music-lab-controls { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+.music-lab-card { padding: 14px 16px; background: var(--card); display: flex; flex-direction: column; gap: 4px; transition: opacity .2s; }
+.music-lab-card.is-muted { opacity: .5; }
+.music-lab-card-head { display: flex; align-items: center; gap: 6px; }
+.music-lab-card-head h2 { flex: 1; margin: 0; }
+.music-lab-card-head button { min-height: 28px; padding: 4px 10px; font-size: 12px; }
+.music-lab-slider { display: grid; grid-template-columns: 92px 1fr 76px; align-items: center; gap: 8px; min-height: 30px; }
+.music-lab-slider > span { font-weight: 600; }
+.music-lab-slider input[type=range] { width: 100%; accent-color: var(--ink); }
+.music-lab-slider select, .music-lab-slider input[type=number] { font: inherit; border: 0; padding: 4px 6px; background: var(--paper); color: var(--ink); min-width: 0; }
+.music-lab-slider output { font: 12px ui-monospace, monospace; text-align: right; }
+@media (max-width: 760px) {
+  .music-lab-body { grid-template-columns: 1fr; padding: 16px; }
+  .music-lab-presets { position: static; }
+  .music-lab header, .music-lab-transport { padding-left: 16px; padding-right: 16px; }
+}
+
+/* Tracks and the piano roll. */
+.music-lab-sequencer { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; margin-bottom: 16px; }
+.music-lab-tracks { display: flex; flex-direction: column; gap: 4px; }
+.music-lab-tracks h2 { margin: 0 0 4px; }
+.music-lab-track { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 4px; padding: 4px 4px 4px 10px; background: var(--card); cursor: pointer; }
+.music-lab-track.is-selected { background: var(--ink); color: var(--paper); }
+.music-lab-track.is-muted .music-lab-track-name { opacity: .45; }
+.music-lab-track-name { display: flex; flex-direction: column; min-width: 0; }
+.music-lab-track-name strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.music-lab-track-name small { font-size: 11px; opacity: .7; }
+.music-lab-track button { min-height: 26px !important; padding: 2px 8px !important; font-size: 11px !important; }
+.music-lab-track-settings { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 0 24px; margin-top: 12px; padding: 12px 16px; background: var(--card); }
+.music-lab-track-settings h2 { grid-column: 1 / -1; }
+.music-lab-section-title { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; margin: 8px 0 10px; }
+.music-lab-undo { display: flex; gap: 6px; margin-left: auto; }
+
+.piano-roll { display: flex; flex-direction: column; min-width: 0; background: var(--card); }
+.piano-roll-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 12px; font-size: 13px; font-weight: 600; }
+.piano-roll-toolbar label { display: flex; align-items: center; gap: 6px; }
+.piano-roll-toolbar select { font: inherit; font-weight: 400; border: 0; padding: 4px 6px; background: var(--paper); color: var(--ink); }
+.piano-roll-toolbar input[type=range] { width: 90px; accent-color: var(--ink); }
+.piano-roll-toolbar button { min-height: 28px !important; padding: 4px 10px !important; font-size: 12px !important; }
+.piano-roll-count { font-weight: 400; opacity: .7; margin-left: auto; }
+.piano-roll-scroll { height: 420px; overflow: auto; outline: none; background: #dcdace; overscroll-behavior: contain; }
+.piano-roll-scroll:focus-visible { box-shadow: inset 0 0 0 2px var(--ink); }
+.piano-roll-inner { position: relative; }
+.piano-roll-ruler { position: sticky; top: 0; z-index: 4; height: 20px; background: var(--slate); font: 11px ui-monospace, monospace; }
+.piano-roll-ruler span { position: absolute; top: 0; height: 20px; line-height: 20px; padding-left: 4px; box-sizing: border-box; border-left: 1px solid rgba(48,60,54,.45); }
+.piano-roll-corner { position: sticky; left: 0; z-index: 5; height: 20px; background: var(--slate); }
+.piano-roll-body { display: flex; }
+.piano-roll-keys { position: sticky; left: 0; z-index: 3; flex: none; display: flex; flex-direction: column; background: var(--paper); }
+.piano-roll-keys button { min-height: 0 !important; padding: 0 6px !important; justify-content: flex-end !important; font: 10px ui-monospace, monospace !important; font-weight: 400 !important; background: #f6f5ef !important; color: var(--ink) !important; box-shadow: inset 0 -1px rgba(48,60,54,.08); }
+.piano-roll-keys button.is-black { background: #3c4741 !important; color: var(--paper) !important; }
+.piano-roll-keys button.is-tonic { font-weight: 700 !important; }
+.piano-roll-lanes { position: relative; flex: none; cursor: crosshair; touch-action: none; }
+.piano-roll-row { position: absolute; left: 0; right: 0; background: #d7d5c9; }
+.piano-roll-row.is-black { background: #cdcbbf; }
+.piano-roll-row.in-scale { background: #e4e2d6; }
+.piano-roll-row.in-scale.is-black { background: #dedcd0; }
+.piano-roll-row.is-tonic { background: #d6e7cb; }
+.piano-roll-lines { position: absolute; left: 0; top: 0; pointer-events: none; }
+.piano-roll-note { position: absolute; z-index: 1; background: #4f6f5b; border-radius: 2px; cursor: grab; }
+.piano-roll-note::after { content: ''; position: absolute; right: 0; top: 0; bottom: 0; width: 6px; cursor: ew-resize; }
+.piano-roll-note.is-selected { background: #c76b2f; }
+.piano-roll-playhead { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; background: #c76b2f; z-index: 2; pointer-events: none; display: none; }
+@media (max-width: 1100px) { .music-lab-sequencer { grid-template-columns: 1fr; } }
+
+/* The Synth instrument's panel. */
+.synth-editor { grid-column: 1 / -1; margin-top: 8px; }
+.synth-editor-patches { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; font-weight: 600; }
+.synth-editor-patches span { margin-right: 6px; }
+.synth-editor-patches button { min-height: 28px !important; padding: 4px 10px !important; font-size: 12px !important; }
+.synth-editor-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.synth-editor-group { padding: 10px 12px; background: var(--paper); }
+.synth-editor-group h3 { margin: 0 0 6px; }
+.synth-editor-group .music-lab-slider { grid-template-columns: 78px 1fr 62px; }
+.synth-editor-group .music-lab-slider select { background: var(--card); }
+.synth-editor-matrix { grid-column: 1 / -1; }
+.synth-editor-route { display: grid; grid-template-columns: 110px auto 130px minmax(220px, 1fr) auto; align-items: center; gap: 8px; margin-bottom: 4px; }
+.synth-editor-route select { font: inherit; border: 0; padding: 4px 6px; background: var(--card); color: var(--ink); }
+.synth-editor-route .music-lab-slider { grid-template-columns: 56px 1fr 72px; }
+.synth-editor-route button { min-height: 28px !important; padding: 2px 10px !important; }
+.synth-editor-matrix > button { margin-top: 6px; min-height: 28px !important; padding: 4px 10px !important; font-size: 12px !important; }
+
+/* Automation under the piano roll. */
+.automation-lane { display: flex; border-top: 2px solid var(--paper); background: #dcdace; }
+.automation-lane-head { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 6px 4px; box-sizing: border-box; background: var(--paper); font-size: 11px; }
+.automation-lane-head select { font: inherit; border: 0; padding: 2px; background: var(--card); color: var(--ink); width: 100%; }
+.automation-lane-head output { font: 11px ui-monospace, monospace; min-height: 14px; }
+.automation-lane-head button { min-height: 22px !important; padding: 0 6px !important; font-size: 11px !important; }
+.automation-lane-window { position: relative; flex: 1; overflow: hidden; }
+.automation-lane-area { position: relative; cursor: crosshair; touch-action: none;
+  background-image: linear-gradient(to right, rgba(48,60,54,.45) 1px, transparent 1px), linear-gradient(to right, rgba(48,60,54,.15) 1px, transparent 1px); }
+.automation-lane-area svg { position: absolute; inset: 0; overflow: visible; }
+.automation-lane-area polyline { stroke-width: 2; }
+.automation-lane-area polyline.is-drawn { stroke: #c76b2f; }
+.automation-lane-area polyline.is-resting { stroke: rgba(48,60,54,.35); stroke-dasharray: 4 4; }
+.automation-lane-area circle { fill: #c76b2f; cursor: grab; }
+.automation-lane-area circle.is-dragged { fill: var(--ink); }
+.automation-lane-playhead { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; background: #c76b2f; opacity: .6; pointer-events: none; display: none; }
+.music-lab-empty { margin: -4px 0 10px; max-width: 760px; opacity: 1; }
+
+/* Song files, sounds and the generative parts. */
+.music-lab-file { font: 11px ui-monospace, monospace; word-break: break-all; }
+.music-lab-sound { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 6px; }
+.music-lab-sound .music-lab-slider { grid-template-columns: 92px minmax(220px, 320px) 60px; }
+.music-lab-sound .music-lab-slider select { background: var(--paper); }
+.music-lab-sound .music-lab-slider output { text-align: left; color: #c76b2f; font-weight: 700; }
+.music-lab-sound button { min-height: 30px !important; padding: 4px 10px !important; font-size: 12px !important; }
+.music-lab-generative { margin-top: 20px; }
+.music-lab-generative summary { cursor: pointer; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; font-weight: 700; margin-bottom: 8px; }
+.music-lab-generative > .music-lab-hint { margin-bottom: 12px; max-width: 760px; }
+.kit-editor { margin-top: 8px; grid-column: 1 / -1; }
+.kit-editor-play { min-height: 0 !important; padding: 0 !important; background: none !important; font-size: 12px !important; text-transform: uppercase; letter-spacing: .08em; }

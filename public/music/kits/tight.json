@@ -1,0 +1,41 @@
+{
+  "name": "Tight",
+  "kit": {
+    "openHat": {
+      "pitch": 0,
+      "decay": 0.7,
+      "tone": 0.75,
+      "level": 0.9
+    },
+    "closedHat": {
+      "pitch": 0,
+      "decay": 0.6,
+      "tone": 0.8,
+      "level": 1
+    },
+    "clap": {
+      "pitch": 0,
+      "decay": 0.7,
+      "tone": 0.6,
+      "level": 1
+    },
+    "snare": {
+      "pitch": 1,
+      "decay": 0.6,
+      "tone": 0.7,
+      "level": 1
+    },
+    "rim": {
+      "pitch": 0,
+      "decay": 0.8,
+      "tone": 0.5,
+      "level": 1
+    },
+    "kick": {
+      "pitch": 0,
+      "decay": 0.7,
+      "tone": 0.7,
+      "level": 1
+    }
+  }
+}

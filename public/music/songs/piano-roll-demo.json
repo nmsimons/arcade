@@ -1,0 +1,938 @@
+{
+  "name": "Piano roll demo",
+  "seed": 3,
+  "tempo": 88,
+  "root": 57,
+  "scale": "minor",
+  "chordBars": 4,
+  "volume": 0.8,
+  "reverb": {
+    "size": 4,
+    "brightness": 0.5,
+    "level": 0.5
+  },
+  "delay": {
+    "beats": 0.75,
+    "feedback": 0.4,
+    "tone": 0.45,
+    "level": 0.45
+  },
+  "parts": {
+    "drone": {
+      "level": 0,
+      "pan": 0,
+      "reverb": 0.3,
+      "delay": 0,
+      "octave": -1,
+      "brightness": 0.3,
+      "movement": 0.4,
+      "detune": 0.3
+    },
+    "pad": {
+      "level": 0,
+      "pan": 0,
+      "reverb": 0.5,
+      "delay": 0.1,
+      "octave": 0,
+      "brightness": 0.4,
+      "attack": 2.5,
+      "release": 4,
+      "detune": 0.4,
+      "color": 0.3
+    },
+    "pulse": {
+      "level": 0,
+      "pan": -0.2,
+      "reverb": 0.2,
+      "delay": 0.3,
+      "octave": -1,
+      "density": 0.35,
+      "decay": 0.25,
+      "brightness": 0.4,
+      "wave": "square"
+    },
+    "bells": {
+      "level": 0,
+      "pan": 0.25,
+      "reverb": 0.6,
+      "delay": 0.5,
+      "octave": 1,
+      "density": 0.3,
+      "decay": 3,
+      "brightness": 0.4
+    },
+    "texture": {
+      "level": 0,
+      "pan": 0,
+      "reverb": 0.4,
+      "delay": 0,
+      "color": 0.4,
+      "movement": 0.5
+    }
+  },
+  "tracks": [
+    {
+      "level": 0.45,
+      "pan": 0,
+      "reverb": 0.3,
+      "delay": 0.1,
+      "name": "Keys",
+      "instrument": "keys",
+      "loopBars": 4,
+      "attack": 0.005,
+      "release": 0.6,
+      "brightness": 0.5,
+      "notes": [
+        {
+          "pitch": 57,
+          "start": 0,
+          "length": 6,
+          "velocity": 0.75
+        },
+        {
+          "pitch": 60,
+          "start": 0,
+          "length": 6,
+          "velocity": 0.75
+        },
+        {
+          "pitch": 64,
+          "start": 0,
+          "length": 6,
+          "velocity": 0.75
+        },
+        {
+          "pitch": 57,
+          "start": 10,
+          "length": 6,
+          "velocity": 0.55
+        },
+        {
+          "pitch": 60,
+          "start": 10,
+          "length": 6,
+          "velocity": 0.55
+        },
+        {
+          "pitch": 64,
+          "start": 10,
+          "length": 6,
+          "velocity": 0.55
+        },
+        {
+          "pitch": 53,
+          "start": 16,
+          "length": 6,
+          "velocity": 0.75
+        },
+        {
+          "pitch": 57,
+          "start": 16,
+          "length": 6,
+          "velocity": 0.75
+        },
+        {
+          "pitch": 60,
+          "start": 16,
+          "length": 6,
+          "velocity": 0.75
+        },
+        {
+          "pitch": 53,
+          "start": 26,
+          "length": 6,
+          "velocity": 0.55
+        },
+        {
+          "pitch": 57,
+          "start": 26,
+          "length": 6,
+          "velocity": 0.55
+        },
+        {
+          "pitch": 60,
+          "start": 26,
+          "length": 6,
+          "velocity": 0.55
+        },
+        {
+          "pitch": 55,
+          "start": 32,
+          "length": 6,
+          "velocity": 0.75
+        },
+        {
+          "pitch": 60,
+          "start": 32,
+          "length": 6,
+          "velocity": 0.75
+        },
+        {
+          "pitch": 64,
+          "start": 32,
+          "length": 6,
+          "velocity": 0.75
+        },
+        {
+          "pitch": 55,
+          "start": 42,
+          "length": 6,
+          "velocity": 0.55
+        },
+        {
+          "pitch": 60,
+          "start": 42,
+          "length": 6,
+          "velocity": 0.55
+        },
+        {
+          "pitch": 64,
+          "start": 42,
+          "length": 6,
+          "velocity": 0.55
+        },
+        {
+          "pitch": 55,
+          "start": 48,
+          "length": 6,
+          "velocity": 0.75
+        },
+        {
+          "pitch": 59,
+          "start": 48,
+          "length": 6,
+          "velocity": 0.75
+        },
+        {
+          "pitch": 62,
+          "start": 48,
+          "length": 6,
+          "velocity": 0.75
+        },
+        {
+          "pitch": 55,
+          "start": 58,
+          "length": 6,
+          "velocity": 0.55
+        },
+        {
+          "pitch": 59,
+          "start": 58,
+          "length": 6,
+          "velocity": 0.55
+        },
+        {
+          "pitch": 62,
+          "start": 58,
+          "length": 6,
+          "velocity": 0.55
+        }
+      ],
+      "patch": "Electric piano"
+    },
+    {
+      "level": 0.5,
+      "pan": 0,
+      "reverb": 0.1,
+      "delay": 0,
+      "name": "Bass",
+      "instrument": "bass",
+      "loopBars": 4,
+      "attack": 0.005,
+      "release": 0.15,
+      "brightness": 0.35,
+      "notes": [
+        {
+          "pitch": 45,
+          "start": 0,
+          "length": 2,
+          "velocity": 0.9
+        },
+        {
+          "pitch": 45,
+          "start": 3,
+          "length": 2,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 57,
+          "start": 6,
+          "length": 2,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 45,
+          "start": 8,
+          "length": 2,
+          "velocity": 0.9
+        },
+        {
+          "pitch": 45,
+          "start": 11,
+          "length": 2,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 57,
+          "start": 14,
+          "length": 2,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 41,
+          "start": 16,
+          "length": 2,
+          "velocity": 0.9
+        },
+        {
+          "pitch": 41,
+          "start": 19,
+          "length": 2,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 53,
+          "start": 22,
+          "length": 2,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 41,
+          "start": 24,
+          "length": 2,
+          "velocity": 0.9
+        },
+        {
+          "pitch": 41,
+          "start": 27,
+          "length": 2,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 53,
+          "start": 30,
+          "length": 2,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 48,
+          "start": 32,
+          "length": 2,
+          "velocity": 0.9
+        },
+        {
+          "pitch": 48,
+          "start": 35,
+          "length": 2,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 60,
+          "start": 38,
+          "length": 2,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 48,
+          "start": 40,
+          "length": 2,
+          "velocity": 0.9
+        },
+        {
+          "pitch": 48,
+          "start": 43,
+          "length": 2,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 60,
+          "start": 46,
+          "length": 2,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 43,
+          "start": 48,
+          "length": 2,
+          "velocity": 0.9
+        },
+        {
+          "pitch": 43,
+          "start": 51,
+          "length": 2,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 55,
+          "start": 54,
+          "length": 2,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 43,
+          "start": 56,
+          "length": 2,
+          "velocity": 0.9
+        },
+        {
+          "pitch": 43,
+          "start": 59,
+          "length": 2,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 55,
+          "start": 62,
+          "length": 2,
+          "velocity": 0.7
+        }
+      ],
+      "patch": "Round bass"
+    },
+    {
+      "level": 0.4,
+      "pan": 0,
+      "reverb": 0.6,
+      "delay": 0.1,
+      "name": "Pad",
+      "instrument": "pad",
+      "loopBars": 4,
+      "attack": 1.2,
+      "release": 2.5,
+      "brightness": 0.45,
+      "notes": [
+        {
+          "pitch": 45,
+          "start": 0,
+          "length": 16,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 52,
+          "start": 0,
+          "length": 16,
+          "velocity": 0.6
+        },
+        {
+          "pitch": 41,
+          "start": 16,
+          "length": 16,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 48,
+          "start": 16,
+          "length": 16,
+          "velocity": 0.6
+        },
+        {
+          "pitch": 43,
+          "start": 32,
+          "length": 16,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 52,
+          "start": 32,
+          "length": 16,
+          "velocity": 0.6
+        },
+        {
+          "pitch": 43,
+          "start": 48,
+          "length": 16,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 50,
+          "start": 48,
+          "length": 16,
+          "velocity": 0.6
+        }
+      ],
+      "patch": "Soft pad"
+    },
+    {
+      "level": 0.6,
+      "pan": 0,
+      "reverb": 0.3,
+      "delay": 0.1,
+      "name": "Pluck",
+      "instrument": "pluck",
+      "loopBars": 4,
+      "attack": 0.005,
+      "release": 0.35,
+      "brightness": 0.5,
+      "notes": [],
+      "patch": "Saw pluck"
+    },
+    {
+      "level": 0.5,
+      "pan": 0,
+      "reverb": 0.6,
+      "delay": 0.5,
+      "name": "Bells",
+      "instrument": "bell",
+      "loopBars": 4,
+      "attack": 0.005,
+      "release": 2.5,
+      "brightness": 0.4,
+      "notes": [
+        {
+          "pitch": 76,
+          "start": 0,
+          "length": 4,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 72,
+          "start": 6,
+          "length": 4,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 74,
+          "start": 12,
+          "length": 4,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 72,
+          "start": 16,
+          "length": 4,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 69,
+          "start": 24,
+          "length": 6,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 67,
+          "start": 32,
+          "length": 4,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 69,
+          "start": 36,
+          "length": 4,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 72,
+          "start": 42,
+          "length": 4,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 71,
+          "start": 48,
+          "length": 6,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 74,
+          "start": 56,
+          "length": 6,
+          "velocity": 0.8
+        }
+      ],
+      "patch": "Glass bell"
+    },
+    {
+      "level": 0.6,
+      "pan": 0,
+      "reverb": 0.3,
+      "delay": 0.1,
+      "name": "Lead",
+      "instrument": "lead",
+      "loopBars": 4,
+      "attack": 0.03,
+      "release": 0.3,
+      "brightness": 0.55,
+      "notes": [],
+      "patch": "Square lead"
+    },
+    {
+      "level": 0.5,
+      "pan": 0,
+      "reverb": 0.15,
+      "delay": 0,
+      "name": "Drums",
+      "instrument": "drums",
+      "loopBars": 4,
+      "attack": 0.005,
+      "release": 0.5,
+      "brightness": 0.7,
+      "notes": [
+        {
+          "pitch": 36,
+          "start": 0,
+          "length": 1,
+          "velocity": 1
+        },
+        {
+          "pitch": 42,
+          "start": 0,
+          "length": 1,
+          "velocity": 0.6
+        },
+        {
+          "pitch": 42,
+          "start": 2,
+          "length": 1,
+          "velocity": 0.35
+        },
+        {
+          "pitch": 39,
+          "start": 4,
+          "length": 1,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 42,
+          "start": 4,
+          "length": 1,
+          "velocity": 0.6
+        },
+        {
+          "pitch": 42,
+          "start": 6,
+          "length": 1,
+          "velocity": 0.35
+        },
+        {
+          "pitch": 36,
+          "start": 8,
+          "length": 1,
+          "velocity": 0.85
+        },
+        {
+          "pitch": 42,
+          "start": 8,
+          "length": 1,
+          "velocity": 0.6
+        },
+        {
+          "pitch": 42,
+          "start": 10,
+          "length": 1,
+          "velocity": 0.35
+        },
+        {
+          "pitch": 39,
+          "start": 12,
+          "length": 1,
+          "velocity": 0.75
+        },
+        {
+          "pitch": 42,
+          "start": 12,
+          "length": 1,
+          "velocity": 0.6
+        },
+        {
+          "pitch": 42,
+          "start": 14,
+          "length": 1,
+          "velocity": 0.35
+        },
+        {
+          "pitch": 46,
+          "start": 14,
+          "length": 2,
+          "velocity": 0.45
+        },
+        {
+          "pitch": 36,
+          "start": 16,
+          "length": 1,
+          "velocity": 1
+        },
+        {
+          "pitch": 42,
+          "start": 16,
+          "length": 1,
+          "velocity": 0.6
+        },
+        {
+          "pitch": 42,
+          "start": 18,
+          "length": 1,
+          "velocity": 0.35
+        },
+        {
+          "pitch": 39,
+          "start": 20,
+          "length": 1,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 42,
+          "start": 20,
+          "length": 1,
+          "velocity": 0.6
+        },
+        {
+          "pitch": 42,
+          "start": 22,
+          "length": 1,
+          "velocity": 0.35
+        },
+        {
+          "pitch": 36,
+          "start": 24,
+          "length": 1,
+          "velocity": 0.85
+        },
+        {
+          "pitch": 42,
+          "start": 24,
+          "length": 1,
+          "velocity": 0.6
+        },
+        {
+          "pitch": 42,
+          "start": 26,
+          "length": 1,
+          "velocity": 0.35
+        },
+        {
+          "pitch": 39,
+          "start": 28,
+          "length": 1,
+          "velocity": 0.75
+        },
+        {
+          "pitch": 42,
+          "start": 28,
+          "length": 1,
+          "velocity": 0.6
+        },
+        {
+          "pitch": 42,
+          "start": 30,
+          "length": 1,
+          "velocity": 0.35
+        },
+        {
+          "pitch": 46,
+          "start": 30,
+          "length": 2,
+          "velocity": 0.45
+        },
+        {
+          "pitch": 36,
+          "start": 32,
+          "length": 1,
+          "velocity": 1
+        },
+        {
+          "pitch": 42,
+          "start": 32,
+          "length": 1,
+          "velocity": 0.6
+        },
+        {
+          "pitch": 42,
+          "start": 34,
+          "length": 1,
+          "velocity": 0.35
+        },
+        {
+          "pitch": 39,
+          "start": 36,
+          "length": 1,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 42,
+          "start": 36,
+          "length": 1,
+          "velocity": 0.6
+        },
+        {
+          "pitch": 42,
+          "start": 38,
+          "length": 1,
+          "velocity": 0.35
+        },
+        {
+          "pitch": 36,
+          "start": 40,
+          "length": 1,
+          "velocity": 0.85
+        },
+        {
+          "pitch": 42,
+          "start": 40,
+          "length": 1,
+          "velocity": 0.6
+        },
+        {
+          "pitch": 42,
+          "start": 42,
+          "length": 1,
+          "velocity": 0.35
+        },
+        {
+          "pitch": 39,
+          "start": 44,
+          "length": 1,
+          "velocity": 0.75
+        },
+        {
+          "pitch": 42,
+          "start": 44,
+          "length": 1,
+          "velocity": 0.6
+        },
+        {
+          "pitch": 42,
+          "start": 46,
+          "length": 1,
+          "velocity": 0.35
+        },
+        {
+          "pitch": 46,
+          "start": 46,
+          "length": 2,
+          "velocity": 0.45
+        },
+        {
+          "pitch": 36,
+          "start": 48,
+          "length": 1,
+          "velocity": 1
+        },
+        {
+          "pitch": 42,
+          "start": 48,
+          "length": 1,
+          "velocity": 0.6
+        },
+        {
+          "pitch": 42,
+          "start": 50,
+          "length": 1,
+          "velocity": 0.35
+        },
+        {
+          "pitch": 39,
+          "start": 52,
+          "length": 1,
+          "velocity": 0.7
+        },
+        {
+          "pitch": 42,
+          "start": 52,
+          "length": 1,
+          "velocity": 0.6
+        },
+        {
+          "pitch": 42,
+          "start": 54,
+          "length": 1,
+          "velocity": 0.35
+        },
+        {
+          "pitch": 36,
+          "start": 56,
+          "length": 1,
+          "velocity": 0.85
+        },
+        {
+          "pitch": 42,
+          "start": 56,
+          "length": 1,
+          "velocity": 0.6
+        },
+        {
+          "pitch": 42,
+          "start": 58,
+          "length": 1,
+          "velocity": 0.35
+        },
+        {
+          "pitch": 39,
+          "start": 60,
+          "length": 1,
+          "velocity": 0.75
+        },
+        {
+          "pitch": 42,
+          "start": 60,
+          "length": 1,
+          "velocity": 0.6
+        },
+        {
+          "pitch": 42,
+          "start": 62,
+          "length": 1,
+          "velocity": 0.35
+        },
+        {
+          "pitch": 46,
+          "start": 62,
+          "length": 2,
+          "velocity": 0.45
+        }
+      ],
+      "patch": "Standard",
+      "kit": {
+        "openHat": {
+          "pitch": 0,
+          "decay": 1,
+          "tone": 0.5,
+          "level": 1
+        },
+        "closedHat": {
+          "pitch": 0,
+          "decay": 1,
+          "tone": 0.5,
+          "level": 1
+        },
+        "clap": {
+          "pitch": 0,
+          "decay": 1,
+          "tone": 0.5,
+          "level": 1
+        },
+        "snare": {
+          "pitch": 0,
+          "decay": 1,
+          "tone": 0.5,
+          "level": 1
+        },
+        "rim": {
+          "pitch": 0,
+          "decay": 1,
+          "tone": 0.5,
+          "level": 1
+        },
+        "kick": {
+          "pitch": 0,
+          "decay": 1,
+          "tone": 0.5,
+          "level": 1
+        }
+      }
+    },
+    {
+      "level": 0.6,
+      "pan": 0,
+      "reverb": 0.3,
+      "delay": 0.1,
+      "name": "Pad 2",
+      "instrument": "pad",
+      "loopBars": 4,
+      "attack": 1.2,
+      "release": 2.5,
+      "brightness": 0.45,
+      "notes": [],
+      "patch": "Soft pad"
+    }
+  ]
+}

@@ -1,0 +1,153 @@
+import { test, expect } from './helpers/test.mjs'
+
+// The development music lab (docs/jumping-music.md): it plays, crossfades between songs like a level change and
+// stops; every song file, and the generative parts, render to audible audio that does not clip; and songs, patches
+// and kits are saved to and deleted from public/music through the dev server.
+test('the music lab plays, crossfades to another song, stops, and renders every song cleanly', async ({ page }) => {
+  const errors = []; page.on('pageerror', error => errors.push(error.message))
+  await page.goto('/lab/music')
+  const position = page.locator('.music-lab-position'), songs = page.locator('.music-lab-presets li button')
+  await expect(songs.first()).toBeVisible()
+  await songs.filter({ hasText: 'Piano roll demo' }).click()
+  await expect(position).toHaveText('Stopped')
+  await page.getByRole('button', { name: 'Play' }).click()
+  await expect(position).toContainText(/Bar \d+\.\d · \S+ · A minor/)
+  await songs.filter({ hasText: 'Synth demo' }).click()
+  await expect(position).toContainText('D dorian')
+  await page.getByRole('button', { name: 'Stop' }).click()
+  await expect(position).toHaveText('Stopped')
+
+  const levels = await page.evaluate(async () => {
+    const { MusicEngine } = await import('/src/games/jumping/music/musicEngine.ts')
+    const { DEFAULT_PRESET } = await import('/src/games/jumping/music/musicPreset.ts')
+    const { listMusic } = await import('/src/games/jumping/music/musicFiles.ts')
+    const library = await listMusic(), results = []
+    const generative = { ...DEFAULT_PRESET, name: 'Generative parts', parts: { ...DEFAULT_PRESET.parts, pulse: { ...DEFAULT_PRESET.parts.pulse, level: .5 } } }
+    for (const song of [...library.songs.map(s => s.data), generative]) {
+      const rate = 24000, seconds = 8, ctx = new OfflineAudioContext(2, rate * seconds, rate), engine = new MusicEngine(ctx, song)
+      engine.start(0, .3); engine.tick(seconds, true)
+      const buffer = await ctx.startRendering()
+      let peak = 0, sum = 0, bad = 0
+      for (let c = 0; c < 2; c++) for (const v of buffer.getChannelData(c).subarray(rate)) { if (!Number.isFinite(v)) bad++; peak = Math.max(peak, Math.abs(v)); sum += v * v }
+      results.push({ name: song.name, peak, rms: Math.sqrt(sum / (2 * rate * (seconds - 1))), bad })
+    }
+    return results
+  })
+  expect(levels.length).toBeGreaterThanOrEqual(3)
+  for (const { name, peak, rms, bad } of levels) {
+    expect(bad, name).toBe(0)
+    expect(peak, `${name} clips`).toBeLessThan(.99)
+    expect(20 * Math.log10(rms), `${name} is too quiet`).toBeGreaterThan(-32)
+  }
+  expect(errors).toEqual([])
+})
+
+test('songs and kits are saved to and deleted from the library as files', async ({ page }) => {
+  const errors = []; page.on('pageerror', error => errors.push(error.message))
+  const answers = []
+  page.on('dialog', dialog => dialog.accept(dialog.type() === 'prompt' ? answers.shift() : undefined))
+  const cleanUp = () => page.evaluate(async () => {
+    const { deleteMusic } = await import('/src/games/jumping/music/musicFiles.ts')
+    await deleteMusic('songs', 'zz-music-lab-test-song.json'); await deleteMusic('kits', 'zz-music-lab-test-kit.json')
+  })
+  await page.goto('/lab/music')
+  const songs = page.locator('.music-lab-presets li button')
+  await songs.filter({ hasText: 'Piano roll demo' }).click()
+  try {
+    answers.push('Zz music lab test song')
+    await page.getByRole('button', { name: 'Save as…' }).click()
+    await expect(songs.filter({ hasText: 'Zz music lab test song' })).toBeVisible()
+    await expect(page.locator('.music-lab-file')).toHaveText('public/music/songs/zz-music-lab-test-song.json · saved')
+    // Edit the drums' kick: the kit shows as edited until it is saved as a new kit.
+    await page.getByRole('listbox', { name: 'Tracks' }).getByRole('option').filter({ hasText: 'Drums' }).click()
+    const sound = page.locator('.music-lab-sound output')
+    await expect(sound).toHaveText('')
+    const kickPitch = page.locator('.kit-editor .synth-editor-group').filter({ hasText: 'Kick' }).getByRole('slider').first()
+    await kickPitch.focus(); await page.keyboard.press('ArrowRight')
+    await expect(sound).toHaveText('edited')
+    await expect(page.locator('.music-lab-file')).toContainText('unsaved changes')
+    answers.push('Zz music lab test kit')
+    await page.getByRole('button', { name: 'Save as new kit…' }).click()
+    await expect(sound).toHaveText('')
+    await expect(page.locator('.music-lab-sound select')).toHaveValue('kit:zz-music-lab-test-kit.json')
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(page.locator('.music-lab-file')).toContainText('· saved')
+    const saved = await page.evaluate(async () => (await (await fetch('/music/songs/zz-music-lab-test-song.json', { cache: 'no-store' })).json()).tracks.find(t => t.name === 'Drums'))
+    expect([saved.patch, saved.kit.kick.pitch]).toEqual(['Zz music lab test kit', 1])
+    await page.getByRole('button', { name: 'Delete from library' }).click()
+    await expect(page.locator('.music-lab-sound select option[value="kit:zz-music-lab-test-kit.json"]')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Delete', exact: true }).click()
+    await expect(songs.filter({ hasText: 'Zz music lab test song' })).toHaveCount(0)
+  } finally { await cleanUp() }
+  expect(errors).toEqual([])
+})
+
+test('the piano roll draws, moves, deletes and undoes notes on a track, and eight tracks are ready', async ({ page }) => {
+  const errors = []; page.on('pageerror', error => errors.push(error.message))
+  await page.goto('/lab/music')
+  const tracks = page.getByRole('listbox', { name: 'Tracks' }).getByRole('option')
+  await expect(tracks).toHaveCount(8)
+  await tracks.filter({ hasText: 'Pluck' }).click()
+  const count = page.locator('.piano-roll-count'), lanes = page.locator('.piano-roll-lanes'), notes = page.locator('.piano-roll-note')
+  await expect(count).toHaveText('0 notes')
+  const box = await lanes.boundingBox(), scroller = await page.locator('.piano-roll-scroll').boundingBox()
+  const y = scroller.y + scroller.height / 2
+  // Draw a note and drag it out to a beat long, then draw a second.
+  await page.mouse.move(box.x + 5, y); await page.mouse.down(); await page.mouse.move(box.x + 14 * 4 - 3, y, { steps: 4 }); await page.mouse.up()
+  await page.mouse.click(box.x + 14 * 8 + 5, y + 32)
+  await expect(count).toHaveText('2 notes')
+  const first = await notes.first().boundingBox()
+  expect(Math.round(first.width)).toBe(14 * 4 - 1)
+  // Move the first a beat later.
+  await page.mouse.move(first.x + 4, first.y + 4); await page.mouse.down(); await page.mouse.move(first.x + 4 + 14 * 4, first.y + 4, { steps: 4 }); await page.mouse.up()
+  const moved = await page.evaluate(() => JSON.parse(localStorage.getItem('arcade.jumping.music-lab.v1')).draft.tracks[3].notes)
+  expect(moved.map(n => n.start)).toEqual([4, 8])
+  // Double-click deletes a note; undo brings it back.
+  const second = await notes.nth(1).boundingBox()
+  await page.mouse.dblclick(second.x + 4, second.y + 4)
+  await expect(count).toHaveText('1 note')
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(count).toHaveText('2 notes')
+  await page.mouse.click(first.x + 4 + 14 * 4, first.y + 4)
+  // Delete the selected note from the keyboard, then undo it.
+  await page.keyboard.press('Delete')
+  await expect(count).toHaveText('1 note')
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(count).toHaveText('2 notes')
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(count).toHaveText('2 notes')
+  const undone = await page.evaluate(() => JSON.parse(localStorage.getItem('arcade.jumping.music-lab.v1')).draft.tracks[3].notes)
+  expect(undone.map(n => n.start)).toEqual([0, 8])
+  expect(errors).toEqual([])
+})
+
+test('automation lanes draw a line under the clip, and the synth matrix adds and removes routes', async ({ page }) => {
+  const errors = []; page.on('pageerror', error => errors.push(error.message))
+  await page.goto('/lab/music')
+  await page.getByRole('button', { name: 'Synth demo', exact: true }).click()
+  await page.getByLabel('Automated setting').selectOption('cutoff')
+  const area = page.locator('.automation-lane-area')
+  await area.scrollIntoViewIfNeeded()
+  const box = await area.boundingBox()
+  await page.mouse.click(box.x + 2, box.y + box.height - 10)
+  await page.mouse.click(box.x + 14 * 16, box.y + 10)
+  await expect(area.locator('circle')).toHaveCount(2)
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('arcade.jumping.music-lab.v1')).draft.tracks[0])
+  const lane = (await saved()).automation.cutoff
+  expect(lane.map(p => p.step)).toEqual([0, 16])
+  expect(lane[0].value).toBeLessThan(.2); expect(lane[1].value).toBeGreaterThan(.8)
+  await area.locator('circle').first().dblclick()
+  await expect(area.locator('circle')).toHaveCount(1)
+  // The Bass patch has one route; add and remove one.
+  const routes = page.locator('.synth-editor-route')
+  await expect(routes).toHaveCount(1)
+  await page.getByRole('button', { name: 'Add route' }).click()
+  await expect(routes).toHaveCount(2)
+  await page.getByRole('button', { name: 'Remove route 1' }).click()
+  await expect(routes).toHaveCount(1)
+  expect((await saved()).synth.matrix).toEqual([{ source: 'lfo1', destination: 'cutoff', amount: .2 }])
+  await page.getByRole('button', { name: 'Play' }).click()
+  await page.waitForTimeout(500)
+  await page.getByRole('button', { name: 'Stop' }).click()
+  expect(errors).toEqual([])
+})

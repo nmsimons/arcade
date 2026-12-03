@@ -1,0 +1,7 @@
+{
+  "name": "Soft pad",
+  "instrument": "pad",
+  "attack": 1.2,
+  "release": 2.5,
+  "brightness": 0.45
+}

@@ -1,0 +1,74 @@
+{
+  "name": "Lead",
+  "instrument": "synth",
+  "attack": 0.005,
+  "release": 0.3,
+  "brightness": 0.5,
+  "synth": {
+    "oscillators": [
+      {
+        "wave": "sawtooth",
+        "octave": 0,
+        "detune": -8,
+        "level": 1
+      },
+      {
+        "wave": "sawtooth",
+        "octave": 0,
+        "detune": 8,
+        "level": 1
+      },
+      {
+        "wave": "square",
+        "octave": -1,
+        "detune": 0,
+        "level": 0.5
+      }
+    ],
+    "noise": 0,
+    "cutoff": 0.5,
+    "resonance": 0.35,
+    "drive": 0.55,
+    "keyTrack": 0.5,
+    "envAmount": 2.5,
+    "filterEnv": {
+      "attack": 0.01,
+      "decay": 0.5,
+      "sustain": 0.5,
+      "release": 0.3
+    },
+    "ampEnv": {
+      "attack": 0.01,
+      "decay": 0.2,
+      "sustain": 0.9,
+      "release": 0.3
+    },
+    "glide": 0.09,
+    "mono": true,
+    "lfos": [
+      {
+        "shape": "sine",
+        "rate": 5.5,
+        "sync": 0
+      },
+      {
+        "shape": "triangle",
+        "rate": 0.5,
+        "sync": 0
+      }
+    ],
+    "modEnv": {
+      "attack": 0.5,
+      "decay": 1,
+      "sustain": 0,
+      "release": 0.5
+    },
+    "matrix": [
+      {
+        "source": "lfo1",
+        "destination": "pitch",
+        "amount": 0.01
+      }
+    ]
+  }
+}

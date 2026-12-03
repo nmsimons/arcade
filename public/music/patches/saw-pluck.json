@@ -1,0 +1,7 @@
+{
+  "name": "Saw pluck",
+  "instrument": "pluck",
+  "attack": 0.005,
+  "release": 0.35,
+  "brightness": 0.5
+}

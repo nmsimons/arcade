@@ -5,13 +5,14 @@ import { resolve } from 'node:path'
 import { readFileSync } from 'node:fs'
 import { devLevelsPlugin } from './scripts/dev-levels.ts'
 import { devStressLevelsPlugin } from './scripts/dev-stress-levels.ts'
+import { devMusicPlugin } from './scripts/dev-music.ts'
 
 // https://vite.dev/config/
 export default defineConfig(({ mode, isPreview }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const desktop = mode === 'desktop'
   return {
-    plugins: [react(), devStressLevelsPlugin(), ...(desktop ? [] : [devLevelsPlugin()]), ...(desktop ? [{
+    plugins: [react(), devStressLevelsPlugin(), ...(desktop ? [] : [devLevelsPlugin(), devMusicPlugin()]), ...(desktop ? [{
       name: 'desktop-entry',
       transformIndexHtml: { order: 'pre' as const, handler(html: string) { return html.replace('/src/main.tsx', '/src/main.desktop.tsx') } },
     }] : []), {

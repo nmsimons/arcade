@@ -1,8 +1,169 @@
 # L.A.B. music: one layered ambient loop
 
-**Proposed design spec, December 1, 2026. Not implemented.** Music is being
+**Proposed design spec, December 1, 2026. Not in the game.** Music is being
 composed and tried out first. This spec says what the game will expect, so the
 experiments produce material it can use, and how the game will play it.
+
+Two ways to make the music are being tried: recorded layers (most of this spec)
+and an in-game synth that composes as it plays (**The synth and the music lab**,
+below). The game-side design is the same for both: the music has its own
+channel, levels name a mix, and a level change only crossfades.
+
+## The synth and the music lab
+
+`/lab/music`, in development builds only, is a synth to experiment with. Nothing
+in it touches the game. Run the dev server (`npm run dev`) and open
+`http://localhost:5173/lab/music`.
+
+### Using it
+
+- **Play** (or Space) starts the music from the first bar; Stop fades it out.
+  Browsers start audio only after a click, so nothing sounds until the first one.
+- **Files.** Everything the lab makes is a JSON file in `public/music`, written
+  by the dev server (`scripts/dev-music.ts`, local requests only, like the
+  level studio's): **songs** (`songs/`), **patches** (`patches/`, one melodic
+  sound each) and **kits** (`kits/`, drum kits). They are checked in like any
+  other asset, and the game can load them later.
+- **Songs**, on the left: **New** starts a song with eight empty tracks, each
+  loaded with a sound from the library; **Save** writes it to
+  `songs/<name>.json` (asking for a name the first time); **Save as…** writes a
+  copy under a new name; **Delete** removes the file. The panel shows the file
+  and whether there are unsaved changes, which also survive a reload. Opening a
+  song while one plays crossfades to it over the Crossfade time, as a level
+  change would. **Download WAV** renders the song offline to a file.
+- **Tracks**: eight to start with, up to sixteen. Click a track to open its clip
+  in the piano roll. M mutes, S solos (soloing a track silences everything
+  else, generative parts included).
+- **Piano roll**: click an empty cell to draw a note (drag while drawing to set
+  its length); drag a note to move it; drag its right end to resize it;
+  Alt-drag to copy it; double-click or right-click to delete it. With a note
+  selected: the arrows move it by the grid and transpose it (Shift: an octave),
+  Delete removes it, Cmd/Ctrl+D copies it after itself, and the Velocity slider
+  sets how hard it plays. Clicking a key on the left plays that pitch. The
+  toolbar sets the clip's loop length (each clip loops on its own length, so
+  clips of different lengths drift against each other), the grid, the zoom and
+  **Fold to scale** (only the key's notes); **Duplicate loop** doubles the clip
+  with a copy of its notes. Rows in the key are lighter, its root green.
+- **Automation**, under the roll: choose a setting (● marks those already
+  drawn), click to add a point and drag to place it, drag a point to move it,
+  double-click or right-click it to remove it. The line loops with the clip and
+  holds level before its first point and after its last. Every track can
+  automate its level, pan and sends; a Synth track also its cutoff, resonance,
+  oscillator levels and noise.
+- **Track settings**, under the roll: name, **Sound**, level, pan and the reverb
+  and delay sends. **Sound** loads a patch or kit from the library onto the
+  track as the track's own copy (the notes and mixer stay). Editing it marks it
+  *edited*; **Save to “name”** writes the edits back to that library file,
+  **Save as new patch/kit…** adds a new one, and **Delete from library** removes
+  the file (tracks that loaded it keep their copies). The sound's own controls
+  follow: the full patch panel for a Synth, with the modulation matrix at its
+  foot (**Add route**, then a source, a destination and an amount, shown in
+  cents, octaves or percent); for a kit, each drum's pitch, decay, tone and
+  level (click a drum's name to hear it); for the simpler instruments, attack,
+  release and brightness.
+- **Song and effects**, further down: tempo, key and scale (which light the
+  piano roll's rows), and the reverb and delay.
+- **Generative parts**, collapsed at the foot and all off in a new song:
+  optional parts that compose their own notes as they play from the key and
+  scale, a seed and a chord length. Turn a part's level up to hear it.
+- **Under water** and **Paused** try the muffle and the duck the game would
+  apply. **Undo** and **Redo** (Cmd/Ctrl+Z, Shift+Cmd/Ctrl+Z) step back through
+  edits; a slider drag is one step.
+
+### What is in it
+
+- **Generative parts.** Five, each a layer:
+  - drone: a held root and fifth of detuned saws with a sub, under a slowly
+    moving filter;
+  - pad: the chords, held for their bars, with soft attack and release;
+  - pulse: a plucked sixteenth-note pattern on each chord's root and fifth, kept
+    for a four-bar phrase so the ear can follow it;
+  - bells: sparse two-operator FM notes, mostly the chord's own;
+  - texture: filtered noise, like air moving.
+- **Sequenced tracks** (`music/musicSequence.ts`). Each track is an instrument
+  playing a looping clip of notes (pitch, start and length in sixteenth notes,
+  velocity) through its own mixer strip, alongside the generative parts.
+  Instruments (`music/musicVoices.ts`): Synth, keys (a 1:1 FM electric piano),
+  pad, pluck, bass, lead, bell and drums (kick, rim, snare, clap, closed and
+  open hats, on their own rows).
+- **The Synth instrument** (`music/musicPatch.ts`), in the manner of the classic
+  analogue monosynths: three oscillators (wave, octave, fine tune, level) and
+  noise, mixed and driven through a saturating stage into two resonant two-pole
+  low-pass filters in series (a four-pole, 24 dB an octave slope). The filter
+  has cutoff, resonance, drive, key tracking and an envelope amount in octaves;
+  the filter and the amp each have an ADSR envelope. Mono makes a new note cut
+  off the last; glide slides into it from the last note's pitch. Eight starting
+  patches: Fat bass, Lead, Brass, Strings, Pluck, Acid, Wobble and Wind.
+- **Modulation matrix**, per patch: up to eight routes, each a source scaled by
+  an amount (-1 to +1) onto a destination. Sources: two LFOs (sine, triangle,
+  saw, square or random sample-and-hold; free in hertz or synced to the tempo,
+  a sixteenth note to four bars; restarted with each note), a third ADSR
+  envelope, and velocity. Destinations, with what a full amount does: pitch (an
+  octave), cutoff (four octaves), resonance, each oscillator's level and noise
+  (their whole range), amp (half its level) and pan (side to side). Cutoff and
+  pitch move in octaves and cents (the filters' and oscillators' `detune`), so
+  a route sounds the same at any cutoff or note.
+- **Automation** (`music/musicSequence.ts`), per clip: a line through points
+  for each automated setting, scheduled every 32nd note. Strip settings move
+  the track's own mixer channel; Synth settings run as a signal per track added
+  inside every note, as the difference from the patch's own setting, so drawing
+  a lane never edits the patch and clearing it puts the patch back.
+- **Effects.** One reverb (a generated room, its size and darkness set by the
+  preset) and one ping-pong delay timed in beats. Every part and track has its
+  own level, pan and sends to both, as on a mixing desk. A compressor and then a
+  limiter sit on the output. All native Web Audio nodes on the audio thread.
+- **Composition.** What the generative parts play is a pure function of the
+  preset's seed, key, scale and chord length, and the bar number
+  (`music/musicTheory.ts`). Each phrase of four chords starts on the tonic and
+  is played twice. A seed is a piece; a different seed is a different piece in
+  the same style. A change of mix never changes the notes, only what is heard of
+  them.
+- **The library** (`music/musicLibrary.ts`). A song (`music/musicPreset.ts`) is
+  its settings, effects, generative parts and tracks with their clips; each
+  track carries its own copy of its sound and the name of the patch or kit it
+  came from. The built-in library: 14 patches (the 8 synth patches, plus an
+  electric piano, soft pad, saw pluck, round bass, square lead and glass bell),
+  4 kits (Standard, Tight, Boom, Lo-fi) and 2 songs (Piano roll demo, Synth
+  demo). Starting points, not decisions: edit, replace or add to them.
+- **Drum kits** (`music/musicKit.ts`): six drums (kick, rim, snare, clap, closed
+  and open hat), each with its pitch in semitones, decay (a quarter to four
+  times its own), tone (for the kick, how far its pitch drops; for the snare,
+  drum against wires; for the clap and hats, how bright) and level.
+- **Levels.** Measured from offline renders: each instrument sits near -20
+  dBFS on its own at a track's default level (a per-instrument trim in
+  `musicEngine.ts`), the generative parts together about -18 to -20 dBFS, the
+  two demo songs about -15, and the four kits peak near -4 dBFS, before the game
+  sets its own music level. With every
+  level, send and oscillator at maximum, the limiter keeps peaks below full
+  scale.
+
+Measured from offline renders: each matrix destination and automation lane
+changes the sound as intended (tremolo, panning, a random cutoff, a level and a
+cutoff ramp), and a patch with every route at full amount and every level up
+still peaks below full scale.
+
+What the synth changes in the rest of this spec:
+
+- A layer is a part with settings, not a file, and a mix is a preset. Memory and
+  download size stop being constraints; the manifest becomes the set of presets.
+- Levels could also change the composition (key, density, tempo) and not only
+  the volumes. A change of key or scale takes effect at the next note while held
+  pad chords ring on in the old key, so they clash for up to a chord's length.
+  Mixes that a player moves between directly should share a key and scale, or
+  the crossfade should wait for a chord change.
+- Game state can drive any setting smoothly (a power cut closing the filters,
+  Rbot raising the pulse's density), not only layer volumes.
+- Tests: `tests/jumping-music.test.mjs` covers composition, clip looping,
+  automation lines, and reading presets, tracks, patches and routes (including
+  patches from before the matrix); `tests/jumping-music-files.test.mjs` checks
+  every library file reads back exactly as written and is named after itself,
+  the endpoint's list, write, rename, name clash and delete, what it refuses
+  (other paths, kinds, origins and sessions), and loading patches and kits onto
+  tracks; `tests/browser/jumpingMusicLab.dev.spec.mjs` plays, crossfades and
+  stops the lab, saves and deletes a song and a kit through the page, draws,
+  moves, deletes and undoes notes, draws and removes automation points, adds
+  and removes routes, and renders every song file and the generative parts
+  offline, requiring audible, unclipped audio.
 
 ## Goals
 

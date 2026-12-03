@@ -1,0 +1,79 @@
+{
+  "name": "Wind",
+  "instrument": "synth",
+  "attack": 0.005,
+  "release": 0.3,
+  "brightness": 0.5,
+  "synth": {
+    "oscillators": [
+      {
+        "wave": "sine",
+        "octave": 0,
+        "detune": 0,
+        "level": 0
+      },
+      {
+        "wave": "sine",
+        "octave": 0,
+        "detune": 0,
+        "level": 0
+      },
+      {
+        "wave": "sine",
+        "octave": 0,
+        "detune": 0,
+        "level": 0
+      }
+    ],
+    "noise": 1,
+    "cutoff": 0.55,
+    "resonance": 0.6,
+    "drive": 0,
+    "keyTrack": 1,
+    "envAmount": 1,
+    "filterEnv": {
+      "attack": 1.5,
+      "decay": 2,
+      "sustain": 0.6,
+      "release": 2
+    },
+    "ampEnv": {
+      "attack": 1.5,
+      "decay": 1,
+      "sustain": 0.8,
+      "release": 2.5
+    },
+    "glide": 0,
+    "mono": false,
+    "lfos": [
+      {
+        "shape": "sine",
+        "rate": 0.2,
+        "sync": 0
+      },
+      {
+        "shape": "random",
+        "rate": 0.7,
+        "sync": 0
+      }
+    ],
+    "modEnv": {
+      "attack": 0.5,
+      "decay": 1,
+      "sustain": 0,
+      "release": 0.5
+    },
+    "matrix": [
+      {
+        "source": "lfo1",
+        "destination": "cutoff",
+        "amount": 0.1
+      },
+      {
+        "source": "lfo2",
+        "destination": "resonance",
+        "amount": 0.15
+      }
+    ]
+  }
+}

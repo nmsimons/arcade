@@ -1,0 +1,74 @@
+{
+  "name": "Fat bass",
+  "instrument": "synth",
+  "attack": 0.005,
+  "release": 0.3,
+  "brightness": 0.5,
+  "synth": {
+    "oscillators": [
+      {
+        "wave": "sawtooth",
+        "octave": -1,
+        "detune": -6,
+        "level": 1
+      },
+      {
+        "wave": "sawtooth",
+        "octave": -1,
+        "detune": 7,
+        "level": 1
+      },
+      {
+        "wave": "square",
+        "octave": -2,
+        "detune": 0,
+        "level": 0.7
+      }
+    ],
+    "noise": 0,
+    "cutoff": 0.28,
+    "resonance": 0.3,
+    "drive": 0.5,
+    "keyTrack": 0.3,
+    "envAmount": 3,
+    "filterEnv": {
+      "attack": 0.002,
+      "decay": 0.25,
+      "sustain": 0.15,
+      "release": 0.15
+    },
+    "ampEnv": {
+      "attack": 0.003,
+      "decay": 0.3,
+      "sustain": 0.85,
+      "release": 0.12
+    },
+    "glide": 0.04,
+    "mono": true,
+    "lfos": [
+      {
+        "shape": "sine",
+        "rate": 5,
+        "sync": 0
+      },
+      {
+        "shape": "triangle",
+        "rate": 0.5,
+        "sync": 0
+      }
+    ],
+    "modEnv": {
+      "attack": 0.5,
+      "decay": 1,
+      "sustain": 0,
+      "release": 0.5
+    },
+    "matrix": [
+      {
+        "source": "velocity",
+        "destination": "cutoff",
+        "amount": 0.15
+      }
+    ]
+  }
+}

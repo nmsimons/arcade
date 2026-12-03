@@ -23,6 +23,7 @@ const UntitledJumpingGame = lazy(() => import('./games/UntitledJumpingGame').the
 const LightingLab = import.meta.env.DEV ? lazy(() => import('./games/jumping/LightingLab')) : null
 const ModelReview = import.meta.env.DEV ? lazy(() => import('./games/jumping/PlayerModelReview')) : null
 const EndingReview = import.meta.env.DEV ? lazy(() => import('./games/jumping/EndingReview')) : null
+const MusicLab = import.meta.env.DEV ? lazy(() => import('./games/jumping/MusicLab')) : null
 
 export default function App({ accountControls }: { accountControls?: ReactNode }) {
   const navigate = useNavigate()
@@ -97,6 +98,7 @@ export default function App({ accountControls }: { accountControls?: ReactNode }
       {LightingLab && <Route path={`${LAB_PATH}/lighting-lab`} element={<LightingLab />} />}
       {ModelReview && <Route path={`${LAB_PATH}/model-review`} element={<ModelReview />} />}
       {EndingReview && <Route path={`${LAB_PATH}/ending-review`} element={<EndingReview />} />}
+      {MusicLab && <Route path={`${LAB_PATH}/music`} element={<MusicLab />} />}
       <Route path={`${LAB_PATH}/*`} element={<GameViewport><UntitledJumpingGame onExit={onExit} /></GameViewport>} />
 
       {/* Back-compat redirects */}

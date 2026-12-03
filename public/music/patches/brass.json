@@ -1,0 +1,68 @@
+{
+  "name": "Brass",
+  "instrument": "synth",
+  "attack": 0.005,
+  "release": 0.3,
+  "brightness": 0.5,
+  "synth": {
+    "oscillators": [
+      {
+        "wave": "sawtooth",
+        "octave": 0,
+        "detune": -5,
+        "level": 1
+      },
+      {
+        "wave": "sawtooth",
+        "octave": 0,
+        "detune": 5,
+        "level": 1
+      },
+      {
+        "wave": "sawtooth",
+        "octave": -1,
+        "detune": 0,
+        "level": 0.6
+      }
+    ],
+    "noise": 0,
+    "cutoff": 0.32,
+    "resonance": 0.15,
+    "drive": 0.35,
+    "keyTrack": 0.5,
+    "envAmount": 3.5,
+    "filterEnv": {
+      "attack": 0.12,
+      "decay": 0.6,
+      "sustain": 0.55,
+      "release": 0.4
+    },
+    "ampEnv": {
+      "attack": 0.06,
+      "decay": 0.3,
+      "sustain": 0.85,
+      "release": 0.35
+    },
+    "glide": 0,
+    "mono": false,
+    "lfos": [
+      {
+        "shape": "sine",
+        "rate": 5,
+        "sync": 0
+      },
+      {
+        "shape": "triangle",
+        "rate": 0.5,
+        "sync": 0
+      }
+    ],
+    "modEnv": {
+      "attack": 0.5,
+      "decay": 1,
+      "sustain": 0,
+      "release": 0.5
+    },
+    "matrix": []
+  }
+}

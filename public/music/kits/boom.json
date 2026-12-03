@@ -1,0 +1,41 @@
+{
+  "name": "Boom",
+  "kit": {
+    "openHat": {
+      "pitch": 0,
+      "decay": 1.3,
+      "tone": 0.4,
+      "level": 0.85
+    },
+    "closedHat": {
+      "pitch": 0,
+      "decay": 1.2,
+      "tone": 0.4,
+      "level": 0.85
+    },
+    "clap": {
+      "pitch": -2,
+      "decay": 1.3,
+      "tone": 0.4,
+      "level": 1
+    },
+    "snare": {
+      "pitch": -3,
+      "decay": 1.4,
+      "tone": 0.35,
+      "level": 1
+    },
+    "rim": {
+      "pitch": -4,
+      "decay": 1.2,
+      "tone": 0.5,
+      "level": 1
+    },
+    "kick": {
+      "pitch": -5,
+      "decay": 2.2,
+      "tone": 0.3,
+      "level": 1
+    }
+  }
+}

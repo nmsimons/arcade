@@ -10,7 +10,15 @@ type Shot = { source: AudioBufferSourceNode; gain: GainNode; pan: StereoPannerNo
 type SurfaceSample = 'surface-metal' | 'surface-grass'
 /** The bus's diesel at three engine speeds, crossfaded as it revs (engineLoop). */
 type EngineSample = 'engine-idle' | 'engine-mid' | 'engine-high'
-type SampleKind = SoundCue['kind'] | SurfaceSample | EngineSample
+/** Rbot's steps and landings play the player's own, deeper and louder (ROBOT_STEP): they have no samples of their own. */
+type RobotStepKind = 'robot-footstep' | 'robot-landing'
+type SampleKind = Exclude<SoundCue['kind'], RobotStepKind> | SurfaceSample | EngineSample
+/**
+ * Rbot is the player's frame at 1.35 times the size: its step is the player's cushioned step, slowed to sound
+ * about four semitones deeper (which also draws it out a little) and about 3 dB louder. A synthesized metal heel
+ * strike of its own read as loud and strange beside the player's (Nick, December 2026).
+ */
+const ROBOT_STEP = { pitch: .8, level: 1.4 }
 /** The cues that take the character of what they strike. */
 const SURFACE_KINDS: ReadonlySet<SoundCue['kind']> = new Set(['footstep', 'robot-footstep', 'landing', 'robot-landing', 'box-impact', 'ball-impact', 'gadget-impact'])
 /**
@@ -254,7 +262,7 @@ export function* soundSteps(rate: number): Generator<void, SoundSamples> {
   dieselResonances(rate)
   yield
   const make = (seconds: number, sample: (time: number, noise: number) => number) => () => makeSamples(rate, seconds, sample)
-  let tool = 0, clunkBody = 0, whistle = 0, trill = 0, chirp = 0, hissLow = 0, hissBody = 0, click = 0, grain = 0, sole = 0, cushion = 0, robotSole = 0, grassHigh = 0, grassLow = 0, landGrain = 0, landSole = 0, landBody = 0, grit = 0, robotLand = 0, wood = 0, ballSurface = 0, ballBody = 0, waterSurface = 0, waterBody = 0
+  let tool = 0, clunkBody = 0, whistle = 0, trill = 0, chirp = 0, hissLow = 0, hissBody = 0, click = 0, grain = 0, sole = 0, cushion = 0, grassHigh = 0, grassLow = 0, landGrain = 0, landSole = 0, landBody = 0, grit = 0, wood = 0, ballSurface = 0, ballBody = 0, waterSurface = 0, waterBody = 0
   const softening = 1 - Math.exp(-2 * Math.PI * 500 / rate)
   const cushioning = 1 - Math.exp(-2 * Math.PI * 130 / rate)
   const landCushioning = 1 - Math.exp(-2 * Math.PI * 95 / rate)
@@ -295,14 +303,6 @@ export function* soundSteps(rate: number): Generator<void, SoundSamples> {
       return attack * (cushion * 1.8 * Math.exp(-t * 26)
         + sole * .18 * Math.exp(-t * 38)) * Math.min(1, (.17 - t) / .035)
     }),
-    'robot-footstep': make(.23, (t, noise) => {
-      // A weighty heel strike with a short metal-shell knock, not a gunshot.
-      robotSole += (noise - robotSole) * softening
-      const attack = Math.sin(Math.min(1, t / .006) * Math.PI / 2) ** 2
-      return attack * (Math.sin(2 * Math.PI * (92 * t - 45 * t * t)) * .42 * Math.exp(-t * 28)
-        + robotSole * .45 * Math.exp(-t * 48)
-        + Math.sin(2 * Math.PI * 620 * t) * .07 * Math.exp(-t * 52)) * Math.min(1, (.23 - t) / .04)
-    }),
     landing: make(.32, (t, noise) => {
       // Both feet and the body's weight: a deeper, longer cushioned thump than a step, and a short dry
       // scuff of grit as the dust kicks up.
@@ -314,14 +314,6 @@ export function* soundSteps(rate: number): Generator<void, SoundSamples> {
       return attack * (landBody * 2.6 * Math.exp(-t * 15)
         + landSole * .3 * Math.exp(-t * 30)
         + (grit - landGrain) * .05 * Math.exp(-t * 45)) * Math.min(1, (.32 - t) / .05)
-    }),
-    'robot-landing': make(.32, (t, noise) => {
-      // The heel strike with the whole frame behind it: a lower, longer knock that settles.
-      robotLand += (noise - robotLand) * softening
-      const attack = Math.sin(Math.min(1, t / .006) * Math.PI / 2) ** 2
-      return attack * (Math.sin(2 * Math.PI * (72 * t - 40 * t * t)) * .5 * Math.exp(-t * 20)
-        + robotLand * .5 * Math.exp(-t * 36)
-        + Math.sin(2 * Math.PI * 520 * t) * .06 * Math.exp(-t * 40)) * Math.min(1, (.32 - t) / .05)
     }),
     'box-impact': make(.18, (t, noise) => {
       // A short, dry wooden knock with a rounded attack and no metallic ring.
@@ -768,21 +760,22 @@ export class JumpingSound {
     const box = cue.kind === 'box-impact', ball = cue.kind === 'ball-impact', water = cue.kind === 'water-entry'
     const tool = cue.kind === 'gadget-impact', clunk = cue.kind === 'clunk'
     const defaultSize = water ? 60 : ball ? 68 : tool ? 40 : clunk ? 100 : 50
-    const rate = footstep || landing || robotLanding ? .94 + (++this.variation % 5) * .03
+    const robot = robotStep || robotLanding, sample: SampleKind = robotStep ? 'footstep' : robotLanding ? 'landing' : cue.kind as SampleKind
+    const rate = footstep || landing || robotLanding ? (.94 + (++this.variation % 5) * .03) * (robot ? ROBOT_STEP.pitch : 1)
       : box || ball || water || tool || clunk ? clamp((defaultSize / (cue.size ?? defaultSize)) ** .25, .75, 1.2)
       : cue.kind === 'drip' ? .8 + (++this.variation % 7) * .07 : cue.pitch ?? 1
     // A hard landing is an impact, clearly louder than any step: from about 5 dB over a running step at the
-    // softest that raises dust to about 12 dB at the hardest, and 3 to 6 dB over Rbot's fastest step for its own.
-    const level = clamp(cue.volume) * clamp(cue.strength) * (robotStep ? .34 : footstep ? .22 : landing ? .33 : robotLanding ? .43
+    // softest that raises dust to about 12 dB at the hardest. Rbot's are the player's, louder (ROBOT_STEP).
+    const level = clamp(cue.volume) * clamp(cue.strength) * (robot ? ROBOT_STEP.level : 1) * (footstep ? .22 : landing || robotLanding ? .33
       : box ? .28 : ball ? .32 : tool ? .24 : clunk ? .3 : water ? .5 : CUE_LEVEL[cue.kind] ?? .38)
     const surface = cue.surface && SURFACE_KINDS.has(cue.kind) ? SURFACES[cue.surface] : null
     const thump = level * (surface?.thump ?? 1), muffle = surface?.muffle
-    this.shoot(cue.kind, thump, rate, cue.pan, 0, muffle)
-    for (const [delay, echo] of surface?.echoes ?? []) this.shoot(cue.kind, thump * echo, rate, cue.pan, delay, muffle)
+    this.shoot(sample, thump, rate, cue.pan, 0, muffle)
+    for (const [delay, echo] of surface?.echoes ?? []) this.shoot(sample, thump * echo, rate, cue.pan, delay, muffle)
     if (!surface?.sample || !surface.level) return
     // The surface struck, at its level of the cue's own loudness, a little lower for a landing's weight. It
     // rings at its own pitch, not the step's: one that changed with every step would play a tune.
-    const relative = this.loudness[cue.kind] / (this.loudness[surface.sample] || 1)
+    const relative = this.loudness[sample] / (this.loudness[surface.sample] || 1)
     this.shoot(surface.sample, level * surface.level * relative, (surface.sampleRate ?? 1) * (landing || robotLanding ? .88 : 1), cue.pan)
   }
 

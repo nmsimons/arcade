@@ -70,6 +70,26 @@ test('Scaffold II: standing in the shallows at the bottom, Rbot climbs the recov
   assert.ok(moved(run, spot), `it never got the player on the base above; Rbot is at ${bot.x}, ${bot.y}`)
 })
 
+test('Scaffold II: Rbot takes one run-up for the jump off the left shelf, then jumps, rather than marching up and down it', () => {
+  const run = createRun(scaffold()), bot = run.robots[0]
+  // Easing off near the lip for the deck's catch left it short of the pace its run-up test asked, so it backed up
+  // for another run, and another: a march up and down the shelf until it fell off the end.
+  bot.actor = createRepulsorActor(420, 1025); bot.x = 420; bot.y = 1025; bot.facing = 1; bot.actor.facing = 1
+  run.player = createPlayer({ x: 900, y: 975 })
+  let turns = 0, heading = 0, frame = 0
+  for (; frame < 6 / STEP && !(bot.actor.grounded && bot.x > 750 && bot.y < 1000); frame++) {
+    tick(run)
+    const actor = bot.actor
+    if (actor.grounded && Math.abs(actor.y - 1025) < 2 && Math.abs(actor.vx) > 30) {
+      if (heading && Math.sign(actor.vx) !== heading) turns++
+      heading = Math.sign(actor.vx)
+    }
+  }
+  assert.ok(bot.x > 750 && bot.y < 1000, `it never reached the deck; Rbot is at ${bot.x}, ${bot.y}`)
+  assert.ok(frame * STEP < 5, `it took ${(frame * STEP).toFixed(1)} s to get off the shelf`)
+  assert.ok(turns <= 6, `it turned ${turns} times on the shelf`)
+})
+
 test('two bodies on one rope keep to their own stretches of it, and neither shoves the other', () => {
   // Stepped as the game steps the player and Rbot (challenge.ts, repulsorBot.ts): the player's step moves the
   // rope with its own load, Rbot rides it, and each sees the other's body unless they share the rope.

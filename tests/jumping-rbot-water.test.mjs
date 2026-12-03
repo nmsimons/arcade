@@ -213,7 +213,9 @@ test(`Quarantine III: Rbot leaves ${fill}% water from ${x} using real jumps and 
     exited = !wading && bot.actor.grounded && playerSwimStrength(run.gravityField, bot.actor) < .05
   }
   if (wading) {
-    assert.ok(!swam && bot.actor.grounded, `shallow water is ground to Rbot: ${bot.x},${bot.y}`)
+    // Footing found and never swimming is the point; where the 30 s hunt leaves it (up a ladder out of the
+    // shallows, or mid-hop) is not.
+    assert.ok(landed && !swam, `shallow water is ground to Rbot: ${bot.x},${bot.y}`)
     assert.ok(travelled > 100, 'it wades on, rather than waiting to escape water it stands in')
     return
   }

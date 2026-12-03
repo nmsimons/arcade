@@ -42,7 +42,10 @@ interface Navigation { path: number[]; age: number; jumpCooldown: number; goal: 
   idle?: number;
   // Ledges caught lately, by edge: how many times in a row, and when last.
   ledgeTries: Map<string, { count: number; time: number }>;
-  runup?: Node & { side: number };
+  runup?: Node & { side: number; from: number };
+  // The jump (from and to node) a run-up was last taken for, and where: kept until the body leaves the ground or
+  // goes well away from there.
+  ranUpFor?: { key: string; x: number };
   progress: number; distances: Map<number, number>;
   leg?: Edge;
   launchFrom?: Node;
@@ -755,8 +758,13 @@ function steer(run: Run, robot: RobotState, dt: number, target?: Node & { invert
     state.goal = target ?? state.goal; state.path = route(run, graph, actor, state.goal, left, right, state.avoided, barriers, !!state.waterExit); state.leg = undefined; state.age = 0
   }
   const launchEdge = state.path.length > 1 && graph.edges[state.path[0]].find(edge => edge.to === state!.path[1])
+  const launchKey = launchEdge ? `${state.path[0]}>${state.path[1]}` : undefined
+  if (!actor.grounded || state.ranUpFor && Math.abs(actor.x - state.ranUpFor.x) > 250 * k) state.ranUpFor = undefined
   // Any planned jump, not only one from a marked takeoff: standing at the lip of a long jump, it backs up for a run.
-  if (actor.grounded && launchEdge && (launchEdge.takeoff || launchEdge.jump) && !state.runup) {
+  // One run-up a jump, until it leaves the ground: easing off for a catch near the lip can leave it short of the
+  // pace this test asks, and a new plan for the same jump came here afresh, so backing up again each time had it
+  // marching up and down a shelf for good (Scaffold II's left shelf).
+  if (actor.grounded && launchEdge && (launchEdge.takeoff || launchEdge.jump) && !state.runup && state.ranUpFor?.key !== launchKey) {
     const lip = launchEdge.takeoff ?? graph.nodes[state.path[0]], to = graph.nodes[launchEdge.to], side = Math.sign(to.x - lip.x)
     const time = jumpFlight(lip, to, launchEdge.strength ?? 1, 0, k)
     const required = botJumpTakeoffSpeed(Math.max(0, Math.abs(to.x - lip.x) - 35 * k), time, k) + 20
@@ -777,7 +785,7 @@ function steer(run: Run, robot: RobotState, dt: number, target?: Node & { invert
       }
       // A loose crate or another bot in the way leaves no room for a run: backing up into one, it pressed on it for good.
       const room = [...solids, ...looseObstacles(run, robot)]
-      const point = [100, 80, 60].map(back => ({ x: lip.x - side * back, y: lip.y, side }))
+      const point = [100, 80, 60].map(back => ({ x: lip.x - side * back, y: lip.y, side, from: actor.x }))
         .find(point => walkClear(actor, point, room, k) && level(point))
       if (point) state.runup = point
     }
@@ -786,12 +794,16 @@ function steer(run: Run, robot: RobotState, dt: number, target?: Node & { invert
     const point = state.runup, short = (actor.x - point.x) * point.side, backing = Math.max(0, -actor.vx * point.side)
     // Something loose come into the way since (a crate pushed there, another bot) ends it: it plans again from here.
     const pressing = !!(actor.contacts?.push?.collider.prop || actor.contacts?.push?.collider.robot)
-    if (!actor.grounded || changedGoal || pressing) state.runup = undefined
+    if (!actor.grounded || changedGoal || pressing) {
+      // Once it has backed up at all, the run-up is spent, whatever plan comes next.
+      if (Math.abs(actor.x - point.from) > 10 * k && launchKey) state.ranUpFor = { key: launchKey, x: actor.x }
+      state.runup = undefined
+    }
     // It turns for the run while it can still stop by the point: turning only on reaching it at a run carried it a
     // body length past, off the end of the footing it had checked.
     else if (short > 4 + backing ** 2 / (2 * TUNING.acceleration * k)) return { ...NEUTRAL_INPUT, move: -point.side }
     else {
-      if (!backing) state.runup = undefined
+      if (!backing) { state.runup = undefined; if (launchKey) state.ranUpFor = { key: launchKey, x: actor.x } }
       return { ...NEUTRAL_INPUT, move: point.side }
     }
   }

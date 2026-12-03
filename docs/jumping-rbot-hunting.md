@@ -138,7 +138,10 @@ getting out gives way to another; and before any long planned jump it backs up
 for a run-up. It backs up only over level footing that grips, and turns for the run
 while it can still stop at the mark: turning only on reaching it at a run carried it
 off the end of Ascent I's earth deck, and a mark on a slope or on frictionless ground
-left it unable to get going again. Pressing one way while creeping the other at a
+left it unable to get going again. It takes one run-up a jump, kept through a change of
+plan, until it leaves the ground or goes well away: easing off for the catch near the
+lip left it short of the pace the run-up test asked, so it backed up again and again,
+marching up and down Scaffold II's left shelf. Pressing one way while creeping the other at a
 crawl (the slow slide back down a frictionless crest) counts as stuck, like standing
 still. Pressing Up counts as stuck only within a ladder's boarding window,
 and it walks right up to a ladder rather than easing off short of it. Three

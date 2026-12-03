@@ -29,7 +29,9 @@ test('robot footsteps and movement motors render distinct, bounded sounds and st
     return { player: measure(0, .17), robot: measure(.3, .54), motor: measure(.8, 1.2), motorRight: measure(.8, 1.2, 1),
       climb: measure(1.6, 2), climbRight: measure(1.6, 2, 1), stopped: measure(2.2, 2.49), full: measure(0, 2.5) }
   })
-  expect(result.robot.rms).toBeGreaterThan(result.player.rms * 1.5)
+  // Rbot's step is the player's, deeper and a little louder: a bigger body, not a different, distracting sound.
+  expect(result.robot.rms).toBeGreaterThan(result.player.rms * 1.15)
+  expect(result.robot.rms).toBeLessThan(result.player.rms * 1.8)
   expect(result.motor.rms).toBeGreaterThan(.003)
   expect(result.climbRight.rms).toBeGreaterThan(.002)
   expect(result.motor.rms).toBeGreaterThan(result.motorRight.rms * 1.5)

@@ -1,5 +1,5 @@
 import { DIGITAL_GREEN } from './digitalDisplay.ts'
-import { DOT_ADVANCE, DOT_ROWS, dotSize, dotTextWidth, drawDotText } from './dotText.ts'
+import { DOT_ADVANCE, DOT_LINE, DOT_ROWS, dotSize, dotTextWidth, drawDotText } from './dotText.ts'
 import type { WorldPaint } from './worldPaint.ts'
 
 /**
@@ -146,26 +146,39 @@ export function drawEvaluationBoard(ctx: CanvasRenderingContext2D, board: BoardB
   ctx.restore()
 }
 
+/**
+ * A door placard's dot, in world units. Placards are read from beside the door in passing, so they letter larger
+ * than their 12 font size gave: a level wider than the window frames the play camera at about 2.1 device pixels a
+ * unit on a Retina laptop (1512 by 860), which makes this 4 device pixels, capitals about 14 CSS pixels tall.
+ */
+export const PLACARD_DOT = 2
+/** The dots across a placard's longest usual line, a best time under ten minutes with its grade. */
+const PLACARD_WIDEST = dotTextWidth('BEST 0:00.00 A')
 /** Where a placard's lamp sits: in its top rail, toward the door's side. */
 export const placardLamp = (b: BoardBox): Lamp => ({ x: Math.round(b.w * .5), y: PLACARD_FRAME.top / 2 + .5, r: 2.4 })
 /**
  * A level door's placard: a small cabinet whose screen shows its course's data (`lines`, none while the door is
  * dark; only the first `PLACARD_LINES`) and whose lamp is dark while the door is dark, amber while its course is
- * open, and green once it is passed.
+ * open, and green once it is passed. Its lines sit a message screen's pitch apart (`DOT_LINE`), centred on the
+ * glass, so two fit at `PLACARD_DOT`; a smaller placard shrinks its dots to fit.
  */
-export function drawPlacard(ctx: CanvasRenderingContext2D, placard: BoardBox & { id: string }, lines: readonly string[], passed: boolean, paint: WorldPaint, fontSize = 12) {
+export function drawPlacard(ctx: CanvasRenderingContext2D, placard: BoardBox & { id: string }, lines: readonly string[], passed: boolean, paint: WorldPaint) {
   const b = { x: placard.x, y: placard.y, w: placard.w, h: placard.h }, f = PLACARD_FRAME, glass = screenOf(b, f), lamp = placardLamp(b)
   const shown = lines.slice(0, PLACARD_LINES)
-  const pad = Math.min(5, glass.w / 10, glass.h / 6), size = Math.max(6, Math.min(fontSize, (glass.h - pad * 2) / PLACARD_LINES / 1.3))
+  const pad = Math.min(5, glass.w / 10, glass.h / 6)
   ctx.save(); ctx.translate(b.x, b.y)
   paint(ctx, 0, () => {
     drawCabinet(ctx, b, f)
     lampHousing(ctx, lamp)
   }, true, { x: 0, y: 0, w: b.w, h: b.h })
   if (shown.length) paint(ctx, .65, () => {
-    const dot = dotSize(ctx, size * DOT_PER_SIZE, glass.w - pad * 2, Math.max(...shown.map(dotTextWidth)))
+    const rows = DOT_LINE * (shown.length - 1) + DOT_ROWS, tall = (glass.h - pad * 2) / rows
+    // Sized for the longest usual line, so every placard along a wall letters alike, whatever it shows.
+    const dot = dotSize(ctx, Math.min(PLACARD_DOT, tall), glass.w - pad * 2, Math.max(PLACARD_WIDEST, ...shown.map(dotTextWidth)))
+    const top = glass.y + (glass.h - rows * dot) / 2
     ctx.save(); ctx.beginPath(); ctx.rect(glass.x, glass.y, glass.w, glass.h); ctx.clip()
-    shown.forEach((line, i) => text(ctx, line, glass.x + pad, glass.y + pad + i * size * 1.3 + size, dot, 'left', DIGITAL_GREEN))
+    ctx.fillStyle = DIGITAL_GREEN
+    shown.forEach((line, i) => drawDotText(ctx, line, glass.x + pad, top + i * DOT_LINE * dot, dot, 'left'))
     ctx.restore()
     litLamp(ctx, lamp, passed ? 'complete' : 'open')
   }, true, { x: 0, y: 0, w: b.w, h: b.h })

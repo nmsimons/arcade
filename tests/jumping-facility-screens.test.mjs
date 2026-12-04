@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { BOARD_FRAME, PLACARD_FRAME, PLACARD_LINES, boardLayout, boardRows, drawEvaluationBoard, drawPlacard, placardLamp, screenOf } from '../src/games/jumping/facilityScreens.ts'
+import { BOARD_FRAME, PLACARD_DOT, PLACARD_FRAME, PLACARD_LINES, boardLayout, boardRows, drawEvaluationBoard, drawPlacard, placardLamp, screenOf } from '../src/games/jumping/facilityScreens.ts'
 import { DIGITAL_GREEN } from '../src/games/jumping/digitalDisplay.ts'
 import { drawDotText } from '../src/games/jumping/dotText.ts'
 
@@ -9,11 +9,11 @@ import { drawDotText } from '../src/games/jumping/dotText.ts'
 const LINES = ['EVALUATION 14 / 33', 'BOOT CAMP 8/8', 'FREIGHT 5/6', 'CONSTRUCTION 1/4', 'GRAVITY SEALED', 'SECURITY SEALED', 'PUZZLES SEALED', 'ASSESSMENT SEALED']
 const BOARD = { id: 'evaluation', x: 770, y: 950, w: 460, h: 250 }
 
-function recorder() {
+function recorder(scale = 1) {
   const calls = []
   let exposure = null
   const ctx = { fillStyle: '', strokeStyle: '', font: '', textAlign: 'left', textBaseline: 'alphabetic', shadowColor: '', shadowBlur: 0,
-    getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }) }
+    getTransform: () => ({ a: scale, b: 0, c: 0, d: scale, e: 0, f: 0 }) }
   for (const name of ['save', 'restore', 'beginPath', 'moveTo', 'lineTo', 'closePath', 'rect', 'clip', 'translate', 'scale', 'roundRect'])
     ctx[name] = (...args) => calls.push([name, exposure, ...args])
   ctx.fillRect = (x, y, w, h) => calls.push(['fillRect', exposure, ctx.fillStyle, { x, y, w, h }])
@@ -111,9 +111,10 @@ test('a board is a plain cabinet: nothing drawn outside it, and the same whateve
   assert.equal(draw().filter(c => c[0] === 'fillRect' && c[1] === .65).length, 0, 'no rule under the heading')
 })
 
-const PLACARD = { id: 'door', x: 382, y: 840, w: 120, h: 66 }
-const placard = (lines, passed) => {
-  const r = recorder(); drawPlacard(r.ctx, PLACARD, lines, passed, r.paint); return r.calls
+// As hub.ts `placardBounds` hangs one beside a level door.
+const PLACARD = { id: 'door', x: 382, y: 840, w: 180, h: 66 }
+const placard = (lines, passed, scale = 1) => {
+  const r = recorder(scale); drawPlacard(r.ctx, PLACARD, lines, passed, r.paint); return r.calls
 }
 
 test('a placard shows its course\'s lines on its glass, and its lamp is green once passed, amber while open, dark while the door is', () => {
@@ -139,4 +140,19 @@ test('a placard shows two lines at its full font size, never shrinking to fit mo
   const glass = screenOf(PLACARD, PLACARD_FRAME)
   assert.ok(two[1][4] + 7 * two[1][3] <= glass.y + glass.h, 'the second line fits the glass')
   assert.equal(lit(['NO RECORD'])[0][3], lit(['NO RECORD', 'D 0:40'])[0][3], 'one line or two, the lettering is the same size')
+})
+
+test('placards letter larger than their font size, alike whatever each shows, with their best time on one line', () => {
+  const glass = screenOf(PLACARD, PLACARD_FRAME), words = ['BEST 1:23.45 A', 'TRIALS 12', 'NO RECORD', 'D 0:40']
+  // The play camera's usual scales: a level wider than the window at about 2.1 device pixels a unit on a Retina
+  // laptop, a narrow one at about 2.5, and about 1.05 on a 1x display.
+  for (const [scale, pixels] of [[2.1, Math.round(PLACARD_DOT * 2.1)], [2.53, 4], [1.05, 2]]) {
+    const best = lettering(placard(['BEST 1:23.45 A', 'TRIALS 12'], true, scale), words), none = lettering(placard(['NO RECORD', 'D 0:40'], false, scale), words)
+    assert.deepEqual([...best, ...none].map(line => line[0]), words)
+    const dots = new Set([...best, ...none].map(line => Math.round(line[3] * scale * 1000) / 1000))
+    assert.equal(dots.size, 1, `one dot size on every placard at ${scale}`)
+    // At 2.53 a 2-unit dot rounds to 5 pixels, more than the best time's line has room for: the placard letters at 4.
+    assert.equal([...dots][0], pixels, `${pixels} device pixels a dot at ${scale}`)
+    for (const [, , , dot, top] of [...best, ...none]) assert.ok(top >= glass.y && top + 7 * dot <= glass.y + glass.h + 1e-9, `inside the glass at ${scale}`)
+  }
 })

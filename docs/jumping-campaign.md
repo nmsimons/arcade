@@ -125,6 +125,13 @@ any zoom; a long line steps its dots down a pixel at a time to fit. Lowercase
 shows as capitals. Add any new character a screen needs to the font: a missing
 one shows as a solid block.
 
+Door placards letter in 2-unit dots (`PLACARD_DOT`: 4 device pixels at the
+usual play camera on a Retina laptop, capitals about 14 CSS pixels tall), larger
+than other screens, since they are read in passing beside the door. They are 180
+units wide so a best time with its grade fits on one line at that size, and every
+placard sizes its dots for that line, so a wall of them letters alike. Terminals
+and the evaluation board letter at their authored size.
+
 The lasting exceptions are the pause screen, the controls reference, storage
 notices and arcade navigation. Present the pause screen as the robot's own
 system display, in the terminals' green phosphor, never as a facility screen.

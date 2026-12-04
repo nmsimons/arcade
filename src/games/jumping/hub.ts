@@ -98,8 +98,12 @@ export const createHubState = (): HubState => ({ open: new Set(), placards: new 
 /** Doors share the entrance's 40-by-80 doorway and its flat-sill rule. */
 export const hubDoorBounds = entranceDoor
 export const hubDoorFits = (door: Pick<CourseDoor, 'x' | 'y'>, terrain: readonly Platform[], width: number, height: number) => entranceFits(door, terrain, width, height)
-/** A placard, the screen of the level's data, hangs on the wall to the right of its level door. The Exit has none: whether it is open says everything. */
-export const placardBounds = (door: Pick<CourseDoor, 'x' | 'y'>) => ({ x: door.x + 32, y: door.y - 80, w: 120, h: 66 })
+/**
+ * A placard, the screen of the level's data, hangs on the wall to the right of its level door. The Exit has none:
+ * whether it is open says everything. It is wide enough for "BEST 1:23.45 A" at its lettering's size
+ * (facilityScreens.ts `PLACARD_DOT`) as the play camera usually frames it, and short of the next door 240 units on.
+ */
+export const placardBounds = (door: Pick<CourseDoor, 'x' | 'y'>) => ({ x: door.x + 32, y: door.y - 80, w: 180, h: 66 })
 /** A bulkhead's destination is lettered on the wall above its striped lintel, centered on the doorway. */
 export const bulkheadSignBounds = (door: Pick<Bulkhead, 'x' | 'y'>) => ({ x: door.x - 150, y: door.y - 117, w: 300, h: 24 })
 /** A level door's level is lettered above its lighter frame the same way, and the Exit's larger. */

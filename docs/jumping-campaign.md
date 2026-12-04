@@ -125,12 +125,13 @@ any zoom; a long line steps its dots down a pixel at a time to fit. Lowercase
 shows as capitals. Add any new character a screen needs to the font: a missing
 one shows as a solid block.
 
-Door placards letter in 2-unit dots (`PLACARD_DOT`: 4 device pixels at the
-usual play camera on a Retina laptop, capitals about 14 CSS pixels tall), larger
-than other screens, since they are read in passing beside the door. They are 180
-units wide so a best time with its grade fits on one line at that size, and every
-placard sizes its dots for that line, so a wall of them letters alike. Terminals
-and the evaluation board letter at their authored size.
+Door placards letter at the evaluation board's dot (`PLACARD_DOT`, the board's
+`BOARD_DOT`: 3 device pixels at the usual play camera on a Retina laptop), so the
+facility's screens read alike. Each cabinet is fitted to its lettering
+(`placardCabinet`): glass for three lines as wide as a best time, with the same
+4-dot margin on every side, on whole device pixels. Every placard is sized for
+that line, so a wall of them matches whatever each shows. `placardBounds` is the
+most room one takes; only an unusually small window shrinks the dots to stay in it.
 
 The lasting exceptions are the pause screen, the controls reference, storage
 notices and arcade navigation. Present the pause screen as the robot's own

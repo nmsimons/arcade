@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { BOARD_FRAME, PLACARD_DOT, PLACARD_FRAME, PLACARD_LINES, boardLayout, boardRows, drawEvaluationBoard, drawPlacard, placardLamp, screenOf } from '../src/games/jumping/facilityScreens.ts'
+import { BOARD_FRAME, PLACARD_FRAME, PLACARD_LINES, PLACARD_MARGIN, boardLayout, boardRows, drawEvaluationBoard, drawPlacard, placardCabinet, placardLamp, screenOf } from '../src/games/jumping/facilityScreens.ts'
 import { DIGITAL_GREEN } from '../src/games/jumping/digitalDisplay.ts'
 import { drawDotText } from '../src/games/jumping/dotText.ts'
 
@@ -25,7 +25,7 @@ function recorder(scale = 1) {
 }
 /**
  * The lettering a recording lit: each line of dot text is one path of squares (dotText.ts), read back as the string
- * whose dots, drawn at the origin, are the same squares moved. Returns [text or null, exposure, ink, dot, top].
+ * whose dots, drawn at the origin, are the same squares moved. Returns [text or null, exposure, ink, dot, top, left].
  */
 function lettering(calls, candidates) {
   const lines = []
@@ -44,7 +44,7 @@ function lettering(calls, candidates) {
         const tx = Math.min(...rects.map(r => r[0])), ty = Math.min(...rects.map(r => r[1]))
         return key(rects.map(([rx, ry, w, h]) => [rx - tx, ry - ty, w, h])) === actual
       }) ?? null
-      lines.push([text, c[1], c[2], dot, y]); open = null
+      lines.push([text, c[1], c[2], dot, y, x]); open = null
     }
   }
   return lines
@@ -111,48 +111,55 @@ test('a board is a plain cabinet: nothing drawn outside it, and the same whateve
   assert.equal(draw().filter(c => c[0] === 'fillRect' && c[1] === .65).length, 0, 'no rule under the heading')
 })
 
-// As hub.ts `placardBounds` hangs one beside a level door.
-const PLACARD = { id: 'door', x: 382, y: 840, w: 180, h: 66 }
+// As hub.ts `placardBounds` hangs one beside a level door: the most room it has.
+const PLACARD = { id: 'door', x: 382, y: 840, w: 135, h: 70 }
 const placard = (lines, passed, scale = 1) => {
   const r = recorder(scale); drawPlacard(r.ctx, PLACARD, lines, passed, r.paint); return r.calls
 }
+const cabinet = (scale = 1, lines = []) => placardCabinet(recorder(scale).ctx, PLACARD, lines)
+const WORDS = ['TIME 1:23.45', 'GRADE A', 'ATTEMPTS 12', 'TIME --', 'GRADE --', 'ATTEMPTS 0', 'EXTRA']
 
 test('a placard shows its course\'s lines on its glass, and its lamp is green once passed, amber while open, dark while the door is', () => {
   const lit = calls => calls.filter(c => c[1] === .65)
-  const glass = screenOf(PLACARD, PLACARD_FRAME), lamp = placardLamp(PLACARD)
-  const open = lit(placard(['NO RECORD', 'D 0:40'], false)), read = lettering(open, ['NO RECORD', 'D 0:40'])
-  assert.deepEqual(read.map(line => line[0]), ['NO RECORD', 'D 0:40'])
+  const { glass } = cabinet(), lamp = placardLamp(cabinet())
+  const open = lit(placard(['TIME --', 'GRADE --', 'ATTEMPTS 0'], false)), read = lettering(open, WORDS)
+  assert.deepEqual(read.map(line => line[0]), ['TIME --', 'GRADE --', 'ATTEMPTS 0'])
   // Lettered from the cabinet's corner (here at scale 1), within the glass.
   for (const [, , , dot, top] of read) assert.ok(top > glass.y && top + 7 * dot <= glass.y + glass.h, `cap top ${top}`)
   assert.deepEqual(open.filter(c => c[0] === 'arc').map(c => [c[2], c[3].x, c[3].y]), [['#e3ad48', lamp.x, lamp.y]])
-  assert.deepEqual(lit(placard(['BEST 0:31.20', 'GRADE B'], true)).filter(c => c[0] === 'arc').map(c => c[2]), [DIGITAL_GREEN])
+  assert.deepEqual(lit(placard(['TIME 0:31.20', 'GRADE B', 'ATTEMPTS 3'], true)).filter(c => c[0] === 'arc').map(c => c[2]), [DIGITAL_GREEN])
   assert.equal(lit(placard([], false)).length, 0, 'a dark door\'s placard is dark glass and an unlit lamp')
-  assert.ok(lamp.y + lamp.r < PLACARD_FRAME.top, 'the lamp sits in the top rail')
+  assert.ok(lamp.y - lamp.r > glass.y + glass.h && lamp.y + lamp.r < cabinet().h, 'the lamp sits in the bottom rail')
 })
 
-test('a placard shows two lines at its full font size, never shrinking to fit more', () => {
-  const words = ['BEST 0:31.20 B', 'TRIALS 4', 'EXTRA', 'NO RECORD', 'D 0:40']
-  const lit = lines => lettering(placard(lines, true), words)
-  const two = lit(['BEST 0:31.20 B', 'TRIALS 4']), three = lit(['BEST 0:31.20 B', 'TRIALS 4', 'EXTRA'])
-  assert.equal(PLACARD_LINES, 2)
-  assert.deepEqual(three.map(line => line[0]), ['BEST 0:31.20 B', 'TRIALS 4'], 'a third line is not drawn')
-  assert.deepEqual(three, two, 'the same size and place as two lines')
-  const glass = screenOf(PLACARD, PLACARD_FRAME)
-  assert.ok(two[1][4] + 7 * two[1][3] <= glass.y + glass.h, 'the second line fits the glass')
-  assert.equal(lit(['NO RECORD'])[0][3], lit(['NO RECORD', 'D 0:40'])[0][3], 'one line or two, the lettering is the same size')
+test('a placard shows three lines at its full size, never shrinking to fit more, in a cabinet the same whatever it shows', () => {
+  const lit = lines => lettering(placard(lines, true, 2.1), WORDS)
+  const three = lit(['TIME 1:23.45', 'GRADE A', 'ATTEMPTS 12']), four = lit(['TIME 1:23.45', 'GRADE A', 'ATTEMPTS 12', 'EXTRA'])
+  assert.equal(PLACARD_LINES, 3)
+  assert.deepEqual(four, three, 'a fourth line is not drawn')
+  assert.deepEqual(lit(['TIME --'])[0], lit(['TIME --', 'GRADE --', 'ATTEMPTS 0'])[0], 'one line or three, the lettering is the same size and place')
+  const steel = calls => calls.filter(c => c[0] === 'fillRect').map(c => c[3])
+  assert.deepEqual(steel(placard([], false, 2.1)), steel(placard(['TIME 1:23.45', 'GRADE A', 'ATTEMPTS 12'], true, 2.1)), 'a dark placard is the same size')
 })
 
-test('placards letter larger than their font size, alike whatever each shows, with their best time on one line', () => {
-  const glass = screenOf(PLACARD, PLACARD_FRAME), words = ['BEST 1:23.45 A', 'TRIALS 12', 'NO RECORD', 'D 0:40']
+test('a placard letters at the evaluation board\'s size, its glass fitted round its lines with the same margin on every side', () => {
   // The play camera's usual scales: a level wider than the window at about 2.1 device pixels a unit on a Retina
-  // laptop, a narrow one at about 2.5, and about 1.05 on a 1x display.
-  for (const [scale, pixels] of [[2.1, Math.round(PLACARD_DOT * 2.1)], [2.53, 4], [1.05, 2]]) {
-    const best = lettering(placard(['BEST 1:23.45 A', 'TRIALS 12'], true, scale), words), none = lettering(placard(['NO RECORD', 'D 0:40'], false, scale), words)
-    assert.deepEqual([...best, ...none].map(line => line[0]), words)
-    const dots = new Set([...best, ...none].map(line => Math.round(line[3] * scale * 1000) / 1000))
-    assert.equal(dots.size, 1, `one dot size on every placard at ${scale}`)
-    // At 2.53 a 2-unit dot rounds to 5 pixels, more than the best time's line has room for: the placard letters at 4.
-    assert.equal([...dots][0], pixels, `${pixels} device pixels a dot at ${scale}`)
-    for (const [, , , dot, top] of [...best, ...none]) assert.ok(top >= glass.y && top + 7 * dot <= glass.y + glass.h + 1e-9, `inside the glass at ${scale}`)
+  // laptop, a hub a little narrower at about 2.25, a narrow one at about 2.5, and about 1.05 on a 1x display.
+  for (const [scale, pixels] of [[2.1, 3], [2.25, 3], [2.53, 4], [1.05, 1]]) {
+    const passed = ['TIME 1:23.45', 'GRADE A', 'ATTEMPTS 12'], fresh = ['TIME --', 'GRADE --', 'ATTEMPTS 0']
+    const read = [...lettering(placard(passed, true, scale), WORDS), ...lettering(placard(fresh, false, scale), WORDS)]
+    assert.deepEqual(read.map(line => line[0]), [...passed, ...fresh])
+    const px = v => Math.round(v * scale * 1000) / 1000
+    assert.deepEqual([...new Set(read.map(line => px(line[3])))], [pixels], `${pixels} device pixels a dot on every placard at ${scale}`)
+    const r = recorder(scale); drawEvaluationBoard(r.ctx, BOARD, LINES, r.paint)
+    assert.equal(px(lettering(r.calls, [])[0][3]), pixels, `the board's dots match at ${scale}`)
+    const fit = cabinet(scale, passed), { glass } = fit, [first, , last] = read, margin = PLACARD_MARGIN * pixels
+    assert.ok(Number.isInteger(px(glass.x)) && Number.isInteger(px(glass.y)) && Number.isInteger(px(glass.w)) && Number.isInteger(px(glass.h)), `the glass on whole pixels at ${scale}`)
+    assert.deepEqual([px(first[5] - glass.x), px(first[4] - glass.y), px(glass.x + glass.w - (first[5] + 71 * first[3])), px(glass.y + glass.h - (last[4] + 7 * last[3]))],
+      [margin, margin, margin, margin], `left, top, right and bottom margins at ${scale}`)
+    assert.ok(fit.w <= PLACARD.w && fit.h <= PLACARD.h, `inside the placard's room at ${scale}`)
   }
+  // Where the room is short, the dot shrinks a pixel at a time and the cabinet stays inside it.
+  const tight = placardCabinet(recorder(2.1).ctx, { x: 0, y: 0, w: 110, h: 70 })
+  assert.ok(tight.w <= 110 && Math.round(tight.dot * 2.1) === 2)
 })

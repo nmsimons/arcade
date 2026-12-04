@@ -100,10 +100,11 @@ export const hubDoorBounds = entranceDoor
 export const hubDoorFits = (door: Pick<CourseDoor, 'x' | 'y'>, terrain: readonly Platform[], width: number, height: number) => entranceFits(door, terrain, width, height)
 /**
  * A placard, the screen of the level's data, hangs on the wall to the right of its level door. The Exit has none:
- * whether it is open says everything. It is wide enough for "BEST 1:23.45 A" at its lettering's size
- * (facilityScreens.ts `PLACARD_DOT`) as the play camera usually frames it, and short of the next door 240 units on.
+ * whether it is open says everything. This is the most room it takes: its cabinet fits its three lines
+ * (facilityScreens.ts `placardCabinet`), this size at a narrow hub's closer camera and about 120 by 63 at the usual
+ * one, short of the next door 240 units on and, at the Gravity hub's camera, of its rooms' walls.
  */
-export const placardBounds = (door: Pick<CourseDoor, 'x' | 'y'>) => ({ x: door.x + 32, y: door.y - 80, w: 180, h: 66 })
+export const placardBounds = (door: Pick<CourseDoor, 'x' | 'y'>) => ({ x: door.x + 32, y: door.y - 80, w: 135, h: 70 })
 /** A bulkhead's destination is lettered on the wall above its striped lintel, centered on the doorway. */
 export const bulkheadSignBounds = (door: Pick<Bulkhead, 'x' | 'y'>) => ({ x: door.x - 150, y: door.y - 117, w: 300, h: 24 })
 /** A level door's level is lettered above its lighter frame the same way, and the Exit's larger. */

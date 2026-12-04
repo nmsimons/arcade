@@ -186,9 +186,9 @@ test('doors are lettered with where they lead; a level door’s placard shows it
   assert.equal(opening.signs.get('wake-to-hall'), 'CONCOURSE')
   const wing = hubPresentation(campaign, progress(['m1']), levels.get('m-hub'), levels, best)
   assert.deepEqual([wing.signs.get('door-m1'), wing.signs.get('door-m2')], ['HOP SKIP JUMP I', 'A BIGGER SWING'])
-  assert.deepEqual(wing.placards.get('door-m1'), ['BEST 0:12.50 B'])
-  assert.deepEqual(wing.placards.get('door-m2'), ['BEST 1:39.00 F', 'D 1:15'], 'a run past the deadline is not a pass')
-  assert.deepEqual(hubPresentation(campaign, progress([]), levels.get('m-hub'), levels, () => null).placards.get('door-m1'), ['NO RECORD', 'D 1:15'])
+  assert.deepEqual(wing.placards.get('door-m1'), ['TIME 0:12.50', 'GRADE B', 'ATTEMPTS 0'])
+  assert.deepEqual(wing.placards.get('door-m2'), ['TIME 1:39.00', 'GRADE F', 'ATTEMPTS 0'], 'a run past the deadline is not a pass')
+  assert.deepEqual(hubPresentation(campaign, progress([]), levels.get('m-hub'), levels, () => null).placards.get('door-m1'), ['TIME --', 'GRADE --', 'ATTEMPTS 0'])
   // A switched door is left to the area's wiring: the run opens it while its switches are on, and its placard is dark while shut.
   const fresh = hubPresentation(campaign, progress([]), levels.get('m-hub'), levels, best)
   assert.deepEqual([...fresh.open], ['door-m1', 'm-to-hall'])
@@ -276,7 +276,7 @@ test('a passed course’s door stays open, whatever its wiring says', () => {
   // An untimed level counts once completed.
   const lounge = hub('lounge', [door('door-bus', 600, 'bus', switched)], [])
   assert.deepEqual([...hubPresentation(campaign, progress([]), lounge, levels, () => null, id => id === 'bus').open], ['door-bus'])
-  assert.deepEqual(hubPresentation(campaign, progress([]), lounge, levels, () => null, id => id === 'bus').placards.get('door-bus'), ['COMPLETE'])
+  assert.deepEqual(hubPresentation(campaign, progress([]), lounge, levels, () => null, id => id === 'bus').placards.get('door-bus'), ['TIME UNTIMED', 'GRADE PASS', 'ATTEMPTS 0'])
 })
 
 test('the start screen lists each wing’s courses, dark while locked, and a sealed wing', () => {
@@ -322,11 +322,11 @@ test('the studio names doors and bulkheads as the facility shows them, never by 
   assert.equal(shown.signs.get('hall-to-f'), 'FREIGHT WING')
   assert.deepEqual(shown.placards.get('board'), ['EVALUATION 0 / 5', 'MOVEMENT WING 0/2', 'FREIGHT WING 0/2', 'WATER WING SEALED'])
   const wing = studioPresentation(levels.get('m-hub'), levels, campaign)
-  assert.deepEqual([wing.signs.get('door-m2'), wing.placards.get('door-m2')], ['A BIGGER SWING', ['NO RECORD', 'D 1:15']])
+  assert.deepEqual([wing.signs.get('door-m2'), wing.placards.get('door-m2')], ['A BIGGER SWING', ['TIME --', 'GRADE --', 'ATTEMPTS 0']])
   // Without the campaign, each door is still lettered with where it leads; one with no destination says so.
   const draft = studioPresentation(hub('draft', [door('door-new', 600, ''), door('door-m1', 900, 'm1')], [bulkhead('to-new', 900, '')]), levels, null)
   assert.deepEqual([...draft.signs.values()], ['NO LEVEL', 'HOP SKIP JUMP I', 'NOWHERE'])
-  assert.deepEqual([...draft.placards.values()], [[], ['NO RECORD', 'D 1:15']])
+  assert.deepEqual([...draft.placards.values()], [[], ['TIME --', 'GRADE --', 'ATTEMPTS 0']])
 })
 
 test('an optional wing stays outside the evaluation, the release and the certificate', async () => {

@@ -415,22 +415,22 @@ ambiguous.
 
 **Placard states.** The placard is a dynamic phosphor display, the same
 hardware as the evaluation board in miniature (`facilityScreens.ts`): a plain
-steel frame around dark glass, with one lamp in its top rail. Its screen and
-lit lamp are emissive; the cabinet takes the room's light. It is reserved for
+steel frame around dark glass, with one lamp in its thicker bottom rail. Its
+screen and lit lamp are emissive; the cabinet takes the room's light. It is reserved for
 the course's data; the name is lettered above the door and stays while the door
-is shut. It shows **at most two lines**, so its lettering stays at full size
-rather than shrinking to fit; a third line is never drawn:
+is shut. It shows **three labelled lines**, short so the placard stands taller
+rather than wider, and its cabinet is fitted to them; a fourth line is never drawn:
 
 | State | Placard |
 | --- | --- |
 | Locked | Dark. No grade or time. Lamp unlit. |
-| Unlocked, not run | NO RECORD and its D deadline. Lamp amber. |
-| Unlocked, run but not passed | BEST with the run's time and F, and its D deadline. Lamp amber. |
-| Passed | BEST with the best time and its grade, e.g. "BEST 0:35.00 B". Lamp green. |
-| Untimed | UNTIMED (lamp amber), or COMPLETE once finished (lamp green). |
+| Unlocked, not run | TIME --, GRADE --, ATTEMPTS 0. Lamp amber. |
+| Unlocked, run but not passed | TIME with the best run's time, GRADE F, and ATTEMPTS. Lamp amber. |
+| Passed | The best time, its grade and the attempts, e.g. "TIME 0:35.00", "GRADE B", "ATTEMPTS 14". Lamp green. |
+| Untimed | TIME UNTIMED, with GRADE -- (lamp amber), or GRADE PASS once finished (lamp green). |
 | Improved just now | The new time and grade roll in; "PERSONAL BEST" on a new best. |
 | Certification door | Source group, completion count and points, e.g. "CERTIFICATION 5 / 6", with the source courses' best grades. |
-| Tried | Once passed, or on an untimed course, TRIALS with the number of tries logged there as the second line (see [Trials](#trials)). Until a timed course is passed, the D deadline takes that line. |
+| Tried | ATTEMPTS is the number of tries logged there (see [Trials](#trials)), 0 until the first. |
 
 Standing at a placard with the camera settled may show the A/B/C/D targets that
 the result dialog shows today. Placards are drawn behind terrain and actors,
@@ -678,7 +678,7 @@ Restarting during the entrance animation logs nothing. An untimed place that
 keeps its state resumes when left, so leaving it logs nothing, while Restart
 does. Studio playtests and facility areas log no tries; a course played from
 the level library does. The log is evidence, never a penalty: it changes no
-grade, door or rating. It appears on the door placard as TRIALS once the course is passed, in the result
+grade, door or rating. It appears on the door placard as ATTEMPTS, in the result
 announcement as the trial that set a personal best, and on the release
 certificate. Restart erases it with the course records, and it syncs with cloud
 saves as `trials.json`.

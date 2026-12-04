@@ -34,16 +34,17 @@ test('an unreadable trial log is replaced, and malformed records are ignored', (
   assert.equal(isTrialRecord({ passes: 1, fails: 0, restarts: 0, first: 'pass', bestTry: 0 }), false, 'tries count from 1')
 })
 
-test('a door placard counts the trials run on its course once it is passed', () => {
+test('a door placard shows its course\'s time, grade and attempts', () => {
   const course = { ...blankTrial(), id: 'c', times: { a: 30, b: 40, c: 50, d: 60 } }
   const log = { passes: 1, fails: 2, restarts: 11, first: 'restart', bestTry: 14 }
-  assert.deepEqual(courseScreen(course, null, false), ['NO RECORD', 'D 1:00'])
-  // Two lines: the record, then the deadline until passed, then the trials.
-  assert.deepEqual(courseScreen(course, null, false, { ...log, passes: 0, fails: 0 }), ['NO RECORD', 'D 1:00'])
-  assert.deepEqual(courseScreen(course, 35, true, log), ['BEST 0:35.00 B', 'TRIALS 14'])
-  assert.deepEqual(courseScreen(course, 35, true), ['BEST 0:35.00 B'])
-  assert.deepEqual(courseScreen(course, 70, false, log), ['BEST 1:10.00 F', 'D 1:00'])
-  assert.deepEqual(courseScreen({ ...course, timing: 'untimed' }, null, true, log), ['COMPLETE', 'TRIALS 14'])
+  // Three labelled lines: dashes until a run is timed, F for a run past the deadline.
+  assert.deepEqual(courseScreen(course, null, false), ['TIME --', 'GRADE --', 'ATTEMPTS 0'])
+  assert.deepEqual(courseScreen(course, null, false, { ...log, passes: 0, fails: 0 }), ['TIME --', 'GRADE --', 'ATTEMPTS 11'])
+  assert.deepEqual(courseScreen(course, 35, true, log), ['TIME 0:35.00', 'GRADE B', 'ATTEMPTS 14'])
+  assert.deepEqual(courseScreen(course, 35, true), ['TIME 0:35.00', 'GRADE B', 'ATTEMPTS 0'])
+  assert.deepEqual(courseScreen(course, 70, false, log), ['TIME 1:10.00', 'GRADE F', 'ATTEMPTS 14'])
+  assert.deepEqual(courseScreen({ ...course, timing: 'untimed' }, null, true, log), ['TIME UNTIMED', 'GRADE PASS', 'ATTEMPTS 14'])
+  assert.deepEqual(courseScreen({ ...course, timing: 'untimed' }, null, false), ['TIME UNTIMED', 'GRADE --', 'ATTEMPTS 0'])
 })
 
 test('the release certificate tallies trials beside the rating, without changing it', () => {

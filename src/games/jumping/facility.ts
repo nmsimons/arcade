@@ -197,16 +197,16 @@ export function hubPresentation(campaign: Campaign, progress: FacilityProgress, 
   return { open, placards, signs, switched }
 }
 /**
- * A level door's placard: its course's data, since the name is lettered above the door, in two lines so the
- * lettering stays full size (`PLACARD_LINES`). The first is the record: the best time with its grade. The second
- * is the D deadline until the course is passed, then how many trials the robot has run there, so practice shows.
+ * A level door's placard: its course's data, since the name is lettered above the door, as three labelled lines
+ * (`PLACARD_LINES`), short so the placard stands taller rather than wider: the best time, its grade (F for a run
+ * past the D deadline), and how many attempts the robot has made there, so practice shows. A course not yet run
+ * shows dashes, and an untimed one says so and grades PASS once finished.
  */
 export function courseScreen(course: PuzzleLevel, time: number | null, passed: boolean, trials: TrialRecord | null = null) {
-  const tried = trials && trialCount(trials) ? [`TRIALS ${trialCount(trials)}`] : []
-  if (course.timing === 'untimed') return [passed ? 'COMPLETE' : 'UNTIMED', ...tried]
-  const deadline = `D ${formatTime(gradeTimes(course).d).replace(/\.00$/, '')}`
-  if (time === null) return ['NO RECORD', deadline]
-  return passed ? [`BEST ${formatTime(time)} ${gradeFor(time, course)}`, ...tried] : [`BEST ${formatTime(time)} F`, deadline]
+  const attempts = `ATTEMPTS ${trials ? trialCount(trials) : 0}`
+  if (course.timing === 'untimed') return ['TIME UNTIMED', `GRADE ${passed ? 'PASS' : '--'}`, attempts]
+  if (time === null) return ['TIME --', 'GRADE --', attempts]
+  return [`TIME ${formatTime(time)}`, `GRADE ${passed ? gradeFor(time, course) : 'F'}`, attempts]
 }
 
 /**

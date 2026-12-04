@@ -144,6 +144,20 @@ renderer's resolution. The existing GPU allowance (64 MiB, `gpuLightingBufferByt
 extends to meshes, atlases and render targets, with the same recovery when a
 view would exceed it.
 
+December 4, 2026: the artwork and the light are drawn at different
+resolutions. WebGL draws the art at the screen's full density, up to
+`ART_PIXEL_BUDGET` (8.4 million pixels, a 4K screen at 200%; `artPixelRatio`),
+while the light field, each lamp's shadow mask and the lamps' haze stay within
+the ordinary lighting budget (2 million pixels; `lightFieldScale`). Those passes
+keep their arithmetic in the frame's device pixels and draw into a smaller
+viewport; every draw reads the field smoothly (`texture`, not `texelFetch`), so
+a full-size field reads exactly as before. The environment's ambient stays at
+the frame's size: it carries each rock's own shade with an exact silhouette,
+and stretched up it would leave a light rim on rock edges. Canvas, which keeps
+several full-size buffers per frame, keeps the lighting budget; the game asks
+`WorldRenderer.drawsWebGL` before it sizes the canvas, and a frame WebGL turns
+down at a larger size is drawn by Canvas at a whole fraction of it, scaled up.
+
 ### Tests and tools
 
 53 of LAB's browser spec files (65 counting the arcade's other games) observed

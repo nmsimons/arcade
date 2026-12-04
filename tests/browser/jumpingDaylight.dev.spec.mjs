@@ -182,7 +182,9 @@ test('existing version-1 levels receive daylight in the live game without upgrad
     const reference = document.createElement('canvas'); reference.width = canvas.width; reference.height = canvas.height
     const original = reference.getContext('2d'); original.setTransform(a, 0, 0, d, e, f)
     drawLevelBackdrop(original, legacy, { x: -e / a, y: -f / d, w: canvas.width / a, h: canvas.height / d }, a)
-    return [[710, 310], [110, 510], [1160, 650]].map(([x, y]) =>
+    // The third point is at the view's right, wherever the play camera's zoom puts it.
+    const right = Math.min(1160, (canvas.width - e) / a - 40)
+    return [[710, 310], [110, 510], [right, 650]].map(([x, y]) =>
       ({ actual: [...ctx.getImageData(Math.round(x * a + e), Math.round(y * d + f), 1, 1).data].slice(0, 3),
         original: [...original.getImageData(Math.round(x * a + e), Math.round(y * d + f), 1, 1).data].slice(0, 3) }))
   }, legacy)

@@ -31,12 +31,17 @@ export const LAB_SUBTITLE_PATH = [...'experiments'].map((letter, i) => letters[l
 ).join(' ')).join(' ')
 
 let wordmark: Path2D | undefined, subtitle: Path2D | undefined
+/** The subtitle's letter height, in logo units, and the fewest device pixels it is drawn at (drawLabLogo). */
+const LAB_SUBTITLE_LETTER = 31, LAB_SUBTITLE_LEGIBLE = 3.5
 export function drawLabLogo(ctx: CanvasRenderingContext2D, x: number, y: number, width: number, ink: string, subtitleInk = ink) {
   wordmark ??= new ArtPath(LAB_WORDMARK_PATH)
   subtitle ??= new ArtPath(LAB_SUBTITLE_PATH)
   ctx.save(); ctx.translate(x, y); ctx.scale(width / LAB_LOGO_WIDTH, width / LAB_LOGO_WIDTH)
   ctx.fillStyle = ink; ctx.fill(wordmark, 'evenodd')
-  ctx.fillStyle = subtitleInk; ctx.fill(subtitle, 'evenodd')
+  // The fine print is dropped where it would be too small to read (a crate's stencil, a distant stamp): drawn at a
+  // pixel or two it is only a dotted smear under the game's unsmoothed pixels.
+  const m = ctx.getTransform?.(), pixels = m ? Math.hypot(m.c, m.d) * LAB_SUBTITLE_LETTER : Infinity
+  if (pixels >= LAB_SUBTITLE_LEGIBLE) { ctx.fillStyle = subtitleInk; ctx.fill(subtitle, 'evenodd') }
   ctx.restore()
 }
 

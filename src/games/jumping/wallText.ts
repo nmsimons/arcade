@@ -1,3 +1,4 @@
+import { DOT_ADVANCE, DOT_LINE, dotSize, dotTextLines, drawDotText } from './dotText.ts'
 import type { NamedObject } from './objectNames.ts'
 import { drawLabStamp } from '../../branding/lab.ts'
 import { DIGITAL_GREEN, drawDigitalHousing } from './digitalDisplay.ts'
@@ -121,10 +122,26 @@ function drawMessageScreen(ctx: CanvasRenderingContext2D, text: WallText, paint:
   ctx.beginPath(); ctx.rect(0, 0, text.w, text.h); ctx.clip()
   paint(ctx, 0, () => drawDigitalHousing(ctx, text.w, text.h), true, { x: 0, y: 0, w: text.w, h: text.h })
   const content = messageScreenContent(text)
-  // The phosphor glow is painted into the lettering's raster (see drawPrintedWallTexts), never as a shadow on the
-  // copied image: WebGL draws no shadowed images and would hand the whole frame to Canvas.
-  paint(ctx, .65, () => drawPrintedWallTexts(ctx, [content], false, MESSAGE_SCREEN_COLOR, true),
-    true, { x: content.x, y: content.y, w: content.w, h: content.h })
+  // Dot lettering (dotText.ts), sharp on the pixel grid when the screen is upright.
+  paint(ctx, .65, () => drawScreenMessage(ctx, content), true, { x: content.x, y: content.y, w: content.w, h: content.h })
+  ctx.restore()
+}
+
+/**
+ * A message screen's lettering: lit dots, wrapped to the screen's width at the author's line breaks and between
+ * words, and placed as its printed lettering was (the cap top a quarter of the font size down, lines
+ * WALL_TEXT_LINE_HEIGHT apart, in whole dots).
+ */
+function drawScreenMessage(ctx: CanvasRenderingContext2D, content: WallText) {
+  const dot = dotSize(ctx, content.fontSize * .1)
+  const columns = Math.max(1, Math.floor((content.w / dot + 1) / DOT_ADVANCE))
+  const lines = dotTextLines(content.text, columns), step = Math.max(DOT_LINE, Math.round(content.fontSize * WALL_TEXT_LINE_HEIGHT / dot)) * dot
+  const x = content.align === 'center' ? content.x + content.w / 2 : content.align === 'right' ? content.x + content.w : content.x
+  // Clip a dot wider than the text area: a dot rounded onto the pixel grid may start a fraction past its edge.
+  ctx.save(); ctx.beginPath(); ctx.rect(content.x - dot, content.y - dot, content.w + dot * 2, content.h + dot * 2); ctx.clip()
+  ctx.fillStyle = MESSAGE_SCREEN_COLOR
+  const top = content.y + content.fontSize * .25
+  for (let i = 0; i < lines.length && i * step < content.h; i++) drawDotText(ctx, lines[i], x, top + i * step, dot, content.align)
   ctx.restore()
 }
 
@@ -135,7 +152,7 @@ function drawMessageScreen(ctx: CanvasRenderingContext2D, text: WallText, paint:
 export function drawWallTexts(ctx: CanvasRenderingContext2D, texts: readonly WallText[], nightMode = false, paint: WorldPaint = paintNormally, wear: WallWear = wallWear()) {
   for (const text of texts) {
     if (text.style === 'terminal') drawMessageScreen(ctx, text, paint)
-    else paint(ctx, 0, () => drawPrintedWallTexts(ctx, [text], nightMode, undefined, false, wear))
+    else paint(ctx, 0, () => drawPrintedWallTexts(ctx, [text], nightMode, undefined, wear))
   }
 }
 /**
@@ -176,7 +193,7 @@ function paintGraffiti(target: CanvasRenderingContext2D, text: WallText, ink: st
   } else paint()
 }
 
-function drawPrintedWallTexts(ctx: CanvasRenderingContext2D, texts: readonly WallText[], nightMode = false, ink?: string, screen = false, wear?: WallWear) {
+function drawPrintedWallTexts(ctx: CanvasRenderingContext2D, texts: readonly WallText[], nightMode = false, ink?: string, wear?: WallWear) {
   for (const text of texts) {
     ctx.save(); ctx.translate(text.x + text.w / 2, text.y + text.h / 2); ctx.rotate((text.rotation ?? 0) * Math.PI / 180)
     ctx.translate(-text.w / 2, -text.h / 2)
@@ -187,7 +204,7 @@ function drawPrintedWallTexts(ctx: CanvasRenderingContext2D, texts: readonly Wal
     const graffiti = text.style === 'graffiti'
     const transform = ctx.getTransform(), scale = Math.hypot(transform.c, transform.d) || 1
     const font = graffiti ? `400 ${text.fontSize * scale}px "${GRAFFITI_FONT}", cursive`
-      : `400 ${text.fontSize * scale}px ${screen ? MESSAGE_SCREEN_FONT : WALL_TEXT_FONT}`
+      : `400 ${text.fontSize * scale}px ${WALL_TEXT_FONT}`
     ctx.font = font
     ctx.fillStyle = ink ?? (graffiti ? nightMode ? NIGHT_GRAFFITI_COLOR : GRAFFITI_COLOR : WALL_TEXT_COLOR); ctx.textAlign = text.align; ctx.textBaseline = 'alphabetic'
     let layout = layouts.get(text)
@@ -217,11 +234,9 @@ function drawPrintedWallTexts(ctx: CanvasRenderingContext2D, texts: readonly Wal
         lineHeight, wear)
       drawRastered(ctx, text, `${fill}:${font}:${baseline}`, marks, target => paintGraffiti(target, text, String(fill), marks, letter))
     } else {
-      // Signs and screen messages too: drawn straight in, Canvas would put each line's baseline on the pixel grid.
-      drawRastered(ctx, text, `${fill}:${font}:${baseline}:${screen}:${lines.join('\n')}`, null, target => {
+      // Signs too: drawn straight in, Canvas would put each line's baseline on the pixel grid.
+      drawRastered(ctx, text, `${fill}:${font}:${baseline}:${lines.join('\n')}`, null, target => {
         target.beginPath(); target.rect(0, 0, text.w, text.h); target.clip()
-        // A screen's lettering glows. The raster is drawn at device scale, so the blur is in device pixels, as before.
-        if (screen) { target.shadowColor = String(fill); target.shadowBlur = 2 }
         letter(target)
       })
     }

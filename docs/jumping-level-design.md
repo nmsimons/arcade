@@ -584,7 +584,12 @@ near the difficult part if it earns its space.
 Keep text brief. Rotate it with purpose and retain legibility. Avoid scattering
 instructions across every surface or recreating a tutorial HUD on the wall.
 Check the actual camera view: wall items render behind terrain and physical
-objects, so an important sentence can become obscured.
+objects, so an important sentence can become obscured. The play camera sits
+closer than a room-fitting view (`CAMERA_ZOOM`), so a desktop window shows
+about 1,440 units across (more only in very wide windows) and 800 to 900 units
+of height, not the whole of a large room; place a hint,
+meter or clock where it is in view when it matters rather than counting on the
+room being seen whole.
 
 Use L.A.B. crate stencils and wall stamps sparingly to suggest the place's
 ordinary use. Crate branding is an opt-in appearance choice; plain crates remain

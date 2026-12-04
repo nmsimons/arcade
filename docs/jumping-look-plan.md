@@ -252,19 +252,52 @@ dark bulkhead for Security), an editor control, the schema text in
    at two million pixels, which is about 1× on a 4K display at 200% scaling.
    Measure a higher cap for daylight levels without lamps or region lighting on
    WebGL. Raise it only if rule 5 passes at DPR 2; otherwise record the figures
-   and leave it.
+   and leave it. Whatever the cap, the world draws at a whole number of device
+   pixels per canvas pixel (`crispPixelRatio`) and the canvas is shown with
+   nearest-neighbour scaling, so a capped Retina view reads as even 2×2 pixels
+   rather than a bilinear smear (December 3, 2026). Superseded for WebGL play on
+   December 4: see Progress.
 4. **Clouds.** Redraw the three cloud contours in `environment.ts` as longer,
    flatter shapes. Same colour, count, scroll rate and baseline.
 
 ## Not in this plan
 
-- The camera zoom and the robot's size on screen. They change how much of a
-  route is visible in a timed game.
 - Structures or a horizon in Exit, and the bus's head-on drawing. These are
   level authoring and art direction under D8 and `AGENTS.md`.
 - The stone-coloured surround outside small rooms. No clear fix yet.
 
 ## Progress
+
+December 3, 2026. The owner chose a closer play camera: `CAMERA_ZOOM` 1.25
+(`camera.ts`) over the room-fitting framing, after comparing 1, 1.25 and 1.4.
+It shows the robot and the art at a readable size on a desktop, at the cost of
+less of a route at once (Tower shows about three floors rather than five).
+Phones held at the 0.6 legibility floor keep their framing, since running
+look-ahead needs all of it. `?zoom=` or `jumping:zoom` previews other scales.
+
+Also December 3: the owner preferred a crisp pixel look to soft scaling. The
+world draws at a whole number of device pixels per canvas pixel
+(`crispPixelRatio`), the canvas is shown unsmoothed, and the play camera sits on
+whole canvas pixels. Under that, thin straight artwork must sit on the pixel
+grid or it reads as uneven smears: fill thin parts (ladder rails and rungs, and
+similar) with `fillSnappedRect` and stroke hairlines (the wall's fine grid)
+through `pixelCentre` (`pixelGrid.ts`); screens letter in dots (`dotText.ts`).
+Curves and diagonals keep their antialiasing. Fine print that would be drawn a
+pixel or two tall is dropped rather than smeared (the L.A.B. logo's subtitle on
+crates). Snapping allows for Chrome reporting transforms in single precision
+(`PIXEL_TOLERANCE`), so Canvas and WebGL light the same pixels.
+
+December 4, 2026. Under the 2-million-pixel cap a Retina window drew each canvas
+pixel as a 2×2 block, which the owner found read as low resolution rather than
+deliberate pixel art ("I miss the detail"), while liking the crisp screens. Play
+on WebGL now draws its art at the screen's full density and only its lighting
+under the cap: the light field, lamp masks and haze are drawn smaller and read
+back smoothly (`docs/jumping-webgl-renderer.md`, "Camera, resolution and
+memory"). On Orientation and Spelunk III at 3024×1720 that field is 62% of the
+frame's size and differs from a full-size one by a few levels along soft light
+edges. The deliberate pixel choices stay: dot-matrix screens, snapped thin parts
+and the camera on whole pixels. Canvas frames (the studio, the playground, a bus
+ending after another goal) keep the capped crisp scale.
 
 November 13, 2026. Review sheets are in `.local/look/`: `baseline/` and `after/`
 captures, `compare/` (before and after, every scene), `compare-brackets/` (D5),

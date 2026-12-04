@@ -15,6 +15,18 @@ import { environmentDitherEnabled as ditherEnabled, ENVIRONMENT_FIELD_MARGIN as 
 export { environmentBufferBytes } from './lightingBudget.ts'
 
 const DARK = .35, DAY = .95, REACH = 600
+/**
+ * Daylight through an opening is a broad source, so the shadows rock casts in it are soft where they reach far and
+ * sharp where they leave the rock, as real shadows are. Each opening casts its shadows from `DAYLIGHT_SAMPLES` points
+ * spread across up to `DAYLIGHT_SOURCE` world units either side of its middle, and the field takes the fraction of
+ * them that each point is hidden from: the penumbra starts at nothing at the rock and widens with distance. One hard
+ * wedge from the middle alone, drawn into the small field and stretched to the screen, read as a staircase of blocks
+ * beside the lamps' exact cones, and overlapping wedges left creases through the glow; a blur of the whole wedge
+ * smudged darkness round rock corners instead.
+ */
+export const DAYLIGHT_SOURCE = 40, DAYLIGHT_SAMPLES = 16
+/** Field cells, within two of a solid's own, whose brightest air the solid's cells take (see the air field build). */
+const ROCK_FILL_OFFSETS: readonly (readonly [number, number])[] = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1], [2, 0], [-2, 0], [0, 2], [0, -2]]
 type Box = { x: number; y: number; w: number; h: number }
 const gray = (n: number) => { const v = Math.round(n * 255); return `rgb(${v},${v},${v})` }
 const buffer = (software = true) => { const canvas = document.createElement('canvas'); return { canvas, ctx: canvas.getContext('2d', { willReadFrequently: software })! } }
@@ -88,7 +100,9 @@ export class EnvironmentLighting {
   private geometry?: Scene
   private fields?: { ambient: Surface; readable: Surface }
   private terrainPaths?: { level: JumpLevel; batches: TerrainBatch[] }
-  private shadowPaths?: { scene: Scene; paths: Path2D[] }
+  private shadowPaths?: { scene: Scene; solids: Path2D; shades: Path2D[][] }
+  /** The fraction of each opening's samples a point is hidden from, built per opening (see DAYLIGHT_SAMPLES). */
+  private shade?: Surface
   private air?: { scene: Scene; zoom: number; width: number; height: number; bounds: Box; smoothBands: boolean }
   private readableCrop!: Box
   private software = false
@@ -204,14 +218,22 @@ export class EnvironmentLighting {
         for (const shape of scene.solids) {
           polygonPoints(shape).forEach(([x, y], i) => i ? solids.lineTo(x, y) : solids.moveTo(x, y)); solids.closePath()
         }
-        this.shadowPaths = { scene, paths: scene.portals.map(light => {
-          const path = new Path2D(solids)
-          for (const [a, b] of scene.edges) if (isExitEdge(light, [a, b])) {
-            const points = shadowQuad(light, a, b, REACH * 3)
-            if (polygonArea(points) < 0) points.reverse()
-            points.forEach(([x, y], i) => i ? path.lineTo(x, y) : path.moveTo(x, y)); path.closePath()
-          }
-          return path
+        // Each sample's solids and shadows are one opaque union, as a single source's were: separately
+        // antialiased edges leave a partly unshadowed line at cave ceilings.
+        this.shadowPaths = { scene, solids, shades: scene.portals.map(light => {
+          const dx = light.b[0] - light.a[0], dy = light.b[1] - light.a[1], length = Math.hypot(dx, dy) || 1
+          const half = Math.min(DAYLIGHT_SOURCE, length / 2)
+          return Array.from({ length: DAYLIGHT_SAMPLES }, (_, i) => {
+            const t = -half + (i + .5) * 2 * half / DAYLIGHT_SAMPLES
+            const source = { x: light.x + dx / length * t, y: light.y + dy / length * t }
+            const path = new Path2D(solids)
+            for (const [a, b] of scene.edges) if (isExitEdge(source, [a, b])) {
+              const points = shadowQuad(source, a, b, REACH * 3)
+              if (polygonArea(points) < 0) points.reverse()
+              points.forEach(([x, y], i) => i ? path.lineTo(x, y) : path.moveTo(x, y)); path.closePath()
+            }
+            return path
+          })
         }) }
       }
       reset(fields.ambient)
@@ -248,10 +270,33 @@ export class EnvironmentLighting {
         target.fillStyle = gray(DARK); target.fillRect(0, 0, fieldWidth, fieldHeight)
         target.setTransform(zoom, 0, 0, zoom, -fieldBounds.x * zoom, -fieldBounds.y * zoom)
         drawPortalField(target, light)
-        // The solid and its shadow must share one opaque union. Separately
-        // antialiased edges leave a partly unshadowed line at cave ceilings.
-        target.fillStyle = gray(DARK); target.fill(this.shadowPaths.paths[index]); target.resetTransform()
+        target.resetTransform()
+        // Add up how many of the opening's samples each point is hidden from, as alpha, then lay night ambient
+        // through that coverage: light where every sample reaches, dark where none does, graded between.
+        const shade = this.shade ??= buffer(software)
+        reset(shade)
+        const mask = shade.ctx
+        mask.clearRect(0, 0, fieldWidth, fieldHeight)
+        mask.setTransform(zoom, 0, 0, zoom, -fieldBounds.x * zoom, -fieldBounds.y * zoom)
+        mask.globalCompositeOperation = 'lighter'; mask.fillStyle = `rgba(255, 255, 255, ${1 / DAYLIGHT_SAMPLES})`
+        for (const path of this.shadowPaths.shades[index]) mask.fill(path)
+        mask.resetTransform(); mask.globalCompositeOperation = 'source-in'; mask.fillStyle = gray(DARK); mask.fillRect(0, 0, fieldWidth, fieldHeight)
+        target.globalCompositeOperation = 'source-over'; target.drawImage(shade.canvas, 0, 0)
         ctx.globalCompositeOperation = 'lighten'; ctx.drawImage(scratch.canvas, 0, 0)
+      }
+      if (spill) {
+        // Solids are dark in each opening's shadows so that a shadow and the rock casting it join without a seam.
+        // Stretched to the screen, that darkness would blend into the lit air beside every lit rock face (a soft
+        // band of about three pixels). The rock is painted over at full resolution, so its cells may hold anything:
+        // give them the brightest air within two cells, and the stretch reads lit on both sides of a lit face, and
+        // dark on both sides of a shadowed one.
+        reset(scratch)
+        const grow = scratch.ctx
+        grow.drawImage(fields.ambient.canvas, 0, 0); grow.globalCompositeOperation = 'lighten'
+        for (const [dx, dy] of ROCK_FILL_OFFSETS) grow.drawImage(fields.ambient.canvas, dx, dy)
+        ctx.save(); ctx.setTransform(zoom, 0, 0, zoom, -fieldBounds.x * zoom, -fieldBounds.y * zoom)
+        ctx.clip(this.shadowPaths.solids); ctx.resetTransform(); ctx.globalCompositeOperation = 'source-over'
+        ctx.drawImage(scratch.canvas, 0, 0); ctx.restore()
       }
       if (spill && smoothBands) {
         this.dither(fields.ambient, fieldBounds, zoom)
@@ -324,6 +369,8 @@ export class EnvironmentLighting {
     if (this.resolved) this.resolved.canvas.width = this.resolved.canvas.height = 0
     if (this.boundedAmbient) this.boundedAmbient.canvas.width = this.boundedAmbient.canvas.height = 0
     if (this.noise) this.noise.canvas.width = this.noise.canvas.height = 0
+    if (this.shade) this.shade.canvas.width = this.shade.canvas.height = 0
+    this.shade = undefined
     this.terrainPaths = undefined
     this.shadowPaths = undefined
     this.playerAppearance = undefined

@@ -60,7 +60,7 @@ test('both wall-text styles keep their ink position, blank lines and clipping ac
   await page.locator('canvas:not(.jumping-webgl-canvas)').screenshot({ path: info.outputPath('wall-text-position.png') })
 })
 
-test('lettering moves with its wall a fraction of a pixel at a time, never a whole pixel at once', async ({ page, browserName }) => {
+test('printed lettering moves with its wall a fraction of a pixel at a time; screens\' dots stay on the pixel grid', async ({ page, browserName }) => {
   await page.goto('/tests/fixtures/jumping/lighting-prototype.json')
   const drift = await page.evaluate(async () => {
     const { drawWallTexts } = await import('/src/games/jumping/wallText.ts')
@@ -80,9 +80,10 @@ test('lettering moves with its wall a fraction of a pixel at a time, never a who
         if (exposure !== 0) { c.save(); c.globalCompositeOperation = 'source-over'; draw(); c.restore() }
       }),
     }
-    const out = {}
+    const out = {}, partial = {}
     for (const [name, draw] of Object.entries(kinds)) for (const scale of [1, 1.37]) {
       const rows = []
+      let soft = 0, inked = 0
       for (let k = 0; k <= 8; k++) {
         const shift = k / 8, canvas = document.createElement('canvas'); canvas.width = 480; canvas.height = 200
         const ctx = canvas.getContext('2d', { willReadFrequently: true })
@@ -92,15 +93,26 @@ test('lettering moves with its wall a fraction of a pixel at a time, never a who
         for (let y = 0; y < canvas.height; y++) for (let x = 0; x < canvas.width; x++) {
           const i = (y * canvas.width + x) * 4, ink = name === 'placard' ? Math.max(0, pixels[i + 1] - pixels[i]) * pixels[i + 3] : pixels[i + 3]
           sum += y * ink; weight += ink
+          if (pixels[i + 3] > 0) { inked++; if (pixels[i + 3] < 250) soft++ }
         }
         rows.push(sum / weight - shift)
       }
       out[`${name}@${scale}`] = Math.max(...rows.map(row => Math.abs(row - rows[0])))
+      partial[`${name}@${scale}`] = soft / Math.max(1, inked)
     }
-    return out
+    return { out, partial }
   })
   // Drawn straight in, Canvas text sticks to the pixel grid and drifts up to half a pixel from its wall, then jumps.
   // Chromium places the cached raster exactly; WebKit places images on its own grid of an eighth to a quarter pixel.
   const most = browserName === 'webkit' ? .3 : .05
-  for (const [kind, worst] of Object.entries(drift)) expect(worst, kind).toBeLessThan(most)
+  const screens = /^(screen|board|placard)@/
+  for (const [kind, worst] of Object.entries(drift.out)) {
+    // Screens light whole-pixel dots (dotText.ts), and the play camera sits on whole pixels, so their lettering
+    // rounds to the grid: within half a pixel of its wall (so within a pixel of where it sat before the wall
+    // moved), stepping a whole pixel at a time rather than smearing across two.
+    if (screens.test(kind)) expect(worst, kind).toBeLessThanOrEqual(1 + 1e-6)
+    else expect(worst, kind).toBeLessThan(most)
+  }
+  expect(drift.partial['screen@1'], 'a screen message\'s dots are solid').toBeLessThan(.01)
+  expect(drift.partial['screen@1.37'], 'at any zoom').toBeLessThan(.01)
 })

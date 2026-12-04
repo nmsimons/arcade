@@ -1,6 +1,5 @@
 import { DIGITAL_GREEN } from './digitalDisplay.ts'
-import { MESSAGE_SCREEN_FONT } from './wallText.ts'
-import { drawSubpixelRaster } from './subpixelRaster.ts'
+import { DOT_ADVANCE, DOT_ROWS, dotSize, dotTextWidth, drawDotText } from './dotText.ts'
 import type { WorldPaint } from './worldPaint.ts'
 
 /**
@@ -79,29 +78,34 @@ function drawCabinet(ctx: CanvasRenderingContext2D, b: BoardBox, f: Frame) {
   ctx.fillStyle = GLASS; ctx.fillRect(screen.x, screen.y, screen.w, screen.h)
 }
 
-const text = (ctx: CanvasRenderingContext2D, value: string, x: number, y: number, size: number, align: CanvasTextAlign, ink: string) => {
-  // Draw the pixel-sized font, as wall text does, so hinting matches at every zoom.
-  const transform = ctx.getTransform(), scale = Math.hypot(transform.c, transform.d) || 1
-  ctx.save(); ctx.scale(1 / scale, 1 / scale)
-  ctx.font = `400 ${size * scale}px ${MESSAGE_SCREEN_FONT}`; ctx.textAlign = align; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = ink
-  ctx.fillText(value, x * scale, y * scale)
-  ctx.restore()
+/** A dot's size for lettering of this font size: the 7-dot capitals stand about as tall as the old face's. */
+const DOT_PER_SIZE = .1
+/**
+ * A line of dot lettering with its baseline at `y`, as the old text was placed. `dot` is from `dotSize`, shared by
+ * every line on one screen so they match.
+ */
+const text = (ctx: CanvasRenderingContext2D, value: string, x: number, y: number, dot: number, align: CanvasTextAlign, ink: string) => {
+  ctx.fillStyle = ink
+  drawDotText(ctx, value, x, y - DOT_ROWS * dot, dot, align)
 }
+/** The widest row's dots: a label and its value with at least one character's gap between them. */
+const rowDots = (row: BoardRow) => row.kind === 'note' ? dotTextWidth(row.text)
+  : dotTextWidth(row.kind === 'heading' ? row.label : row.name) + DOT_ADVANCE + 1 + dotTextWidth(row.kind === 'heading' ? row.value : row.status)
 
-/** The lit parts: each row's phosphor and each wing's lamp. */
+/** The lit parts: each row's dot lettering, sharp on the pixel grid (dotText.ts), and each wing's lamp. */
 function drawReadout(ctx: CanvasRenderingContext2D, b: BoardBox, layout: Layout) {
   const glass = screenOf(b), left = glass.x + layout.pad, right = glass.x + glass.w - layout.pad, size = layout.size
-  ctx.beginPath(); ctx.rect(glass.x, glass.y, glass.w, glass.h); ctx.clip()
-  ctx.shadowColor = DIGITAL_GREEN; ctx.shadowBlur = 2
+  const dot = dotSize(ctx, size * DOT_PER_SIZE, right - left, Math.max(0, ...layout.rows.map(({ row }) => rowDots(row))))
+  ctx.save(); ctx.beginPath(); ctx.rect(glass.x, glass.y, glass.w, glass.h); ctx.clip()
   for (const { row, y } of layout.rows) {
     const base = y + size
-    if (row.kind === 'heading') { text(ctx, row.label, left, base, size, 'left', DIGITAL_GREEN); text(ctx, row.value, right, base, size, 'right', DIGITAL_GREEN) }
+    if (row.kind === 'heading') { text(ctx, row.label, left, base, dot, 'left', DIGITAL_GREEN); text(ctx, row.value, right, base, dot, 'right', DIGITAL_GREEN) }
     else if (row.kind === 'wing') {
       const ink = row.lamp === 'sealed' ? DIM : DIGITAL_GREEN
-      text(ctx, row.name, left, base, size, 'left', ink); text(ctx, row.status, right, base, size, 'right', ink)
-    } else text(ctx, row.text, left, base, size, 'left', DIGITAL_GREEN)
+      text(ctx, row.name, left, base, dot, 'left', ink); text(ctx, row.status, right, base, dot, 'right', ink)
+    } else text(ctx, row.text, left, base, dot, 'left', DIGITAL_GREEN)
   }
-  ctx.shadowBlur = 0
+  ctx.restore()
 }
 
 /** A lamp: an unlit lens, then lit amber while its wing or course is open, and green once complete. */
@@ -135,10 +139,8 @@ export function drawEvaluationBoard(ctx: CanvasRenderingContext2D, board: BoardB
     drawCabinet(ctx, b, BOARD_FRAME)
     drawLampHousings(ctx, layout)
   }, true, { x: 0, y: 0, w: b.w, h: b.h })
-  // The readout goes through a raster placed at its exact sub-pixel position (subpixelRaster.ts), so its lettering
-  // moves with the cabinet instead of a pixel at a time.
   if (lines.length) paint(ctx, .65, () => {
-    drawSubpixelRaster(ctx, board, 'readout', screenOf(b), `${b.w}x${b.h}:${JSON.stringify(layout)}`, null, target => drawReadout(target, b, layout))
+    drawReadout(ctx, b, layout)
     drawLitLamps(ctx, layout)
   }, true, { x: 0, y: 0, w: b.w, h: b.h })
   ctx.restore()
@@ -161,11 +163,10 @@ export function drawPlacard(ctx: CanvasRenderingContext2D, placard: BoardBox & {
     lampHousing(ctx, lamp)
   }, true, { x: 0, y: 0, w: b.w, h: b.h })
   if (shown.length) paint(ctx, .65, () => {
-    drawSubpixelRaster(ctx, `placard:${placard.id}`, 'lines', glass, `${b.w}x${b.h}:${size}:${shown.join('\n')}`, null, target => {
-      target.beginPath(); target.rect(glass.x, glass.y, glass.w, glass.h); target.clip()
-      target.shadowColor = DIGITAL_GREEN; target.shadowBlur = 2
-      shown.forEach((line, i) => text(target, line, glass.x + pad, glass.y + pad + i * size * 1.3 + size, size, 'left', DIGITAL_GREEN))
-    })
+    const dot = dotSize(ctx, size * DOT_PER_SIZE, glass.w - pad * 2, Math.max(...shown.map(dotTextWidth)))
+    ctx.save(); ctx.beginPath(); ctx.rect(glass.x, glass.y, glass.w, glass.h); ctx.clip()
+    shown.forEach((line, i) => text(ctx, line, glass.x + pad, glass.y + pad + i * size * 1.3 + size, dot, 'left', DIGITAL_GREEN))
+    ctx.restore()
     litLamp(ctx, lamp, passed ? 'complete' : 'open')
   }, true, { x: 0, y: 0, w: b.w, h: b.h })
   ctx.restore()

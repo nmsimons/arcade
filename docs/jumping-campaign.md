@@ -117,6 +117,14 @@ destination signs, labels and graffiti. A grid of level tiles, result dialogs
 and Next buttons present a person choosing levels at a computer, so the
 campaign does not use them. Course progress is shown where the courses are.
 
+Terminals (message screens), door placards and the evaluation board letter in
+lit 5-by-7 dots (`dotText.ts`), like a character display, not in a smooth font.
+On an upright screen each dot is a whole number of device pixels on the pixel
+grid, so the lettering stays sharp under the game's unsmoothed pixel scaling at
+any zoom; a long line steps its dots down a pixel at a time to fit. Lowercase
+shows as capitals. Add any new character a screen needs to the font: a missing
+one shows as a solid block.
+
 The lasting exceptions are the pause screen, the controls reference, storage
 notices and arcade navigation. Present the pause screen as the robot's own
 system display, in the terminals' green phosphor, never as a facility screen.

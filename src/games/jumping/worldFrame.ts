@@ -55,9 +55,16 @@ import { SceneBuilder, ShapeCache, buildScene } from './webgl/scene.ts'
 import type { Scene } from './webgl/scene.ts'
 import { SpriteCache } from './webgl/sprites.ts'
 import { GlFrame } from './webgl/glFrame.ts'
+import { lightFieldScale } from './lightingBudget.ts'
 import type { LampPlan, RegionPlan } from './webgl/glFrame.ts'
 
-export interface WorldFrameView { x: number; y: number; zoom: number; width: number; height: number; /** The zoom the camera settles at, for the retained scenes. */ restZoom?: number }
+export interface WorldFrameView {
+  x: number; y: number; zoom: number; width: number; height: number
+  /** The zoom the camera settles at, for the retained scenes. */
+  restZoom?: number
+  /** The light field's size as a fraction of the frame's; by default as large as the lighting budget allows (`lightFieldScale`). */
+  lightScale?: number
+}
 /** This frame's shadow casters (LightingRenderer.casters): daylight's structures, fixed and moving, and every group a lamp is blocked by. */
 export interface WorldFrameCasters { fixed: readonly CasterGroup[]; moving: readonly CasterGroup[]; all: readonly CasterGroup[] }
 export interface WorldFrameStats {
@@ -193,7 +200,8 @@ export class WebGLWorldFrame {
     const tessellated = performance.now()
 
     gl.render({ passes: builder.passes, textures: builder.textures, vertices: builder.vertexView }, retained.scenes, view,
-      { night, triangles: this.field, count: sun.count, shadow: ambient, ambient, lampAmbient, lamps: lamps.plans, beam, regions: regionPlan })
+      { night, triangles: this.field, count: sun.count, shadow: ambient, ambient, lampAmbient, lamps: lamps.plans, beam, regions: regionPlan,
+        scale: view.lightScale ?? lightFieldScale(view.width, view.height) })
     const drawn = performance.now()
     this.declined = null; this.frames++
     const t = this.totals, s = builder.stats

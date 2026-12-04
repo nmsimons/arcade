@@ -1,6 +1,7 @@
 /**
  * Visible consequences of impacts: dust where a body lands hard or a crate or
- * ball strikes, and a splash where something enters water. The sound
+ * ball strikes, a splash where something enters water, and the scrape where a
+ * braced body slides down a wall. The sound
  * observer (audioState.ts) reports them from the same solved contacts that make
  * its cues, so picture and sound always agree. Effects are presentation only:
  * they live beside a run, keyed by it, never on it, and nothing in the
@@ -10,7 +11,7 @@
  */
 import { TUNING } from './movementTuning.ts'
 
-export type WorldEffectKind = 'landing' | 'box-impact' | 'ball-impact' | 'splash'
+export type WorldEffectKind = 'landing' | 'box-impact' | 'ball-impact' | 'splash' | 'wall-slide' | 'step-sparks'
 export interface WorldEffect {
   kind: WorldEffectKind
   /** The contact point: the feet, the bottom of a prop, or the entry point on the waterline. */
@@ -20,22 +21,42 @@ export interface WorldEffect {
   strength: number
   /** The body's size in world units, which scales prop dust and splashes. */
   size: number
-  /** The supporting surface's angle, and -1 when the body stands on a ceiling. */
+  /** The supporting surface's angle, and -1 when the body stands on a ceiling. A wall slide's angle is the wall's
+   * outward normal, and its up is -1 when the body's weight pulls it up the wall (an inverted body). */
   angle: number; up: number
+  /** A wall slide on a hard face (stone or steel) also throws sparks, this strong (0 to 1). */
+  sparks?: number
+  /** How fast the sparks set off along the surface (units/s): for a wall slide, its speed down the face, which they
+   * carry on with as they peel away; for a running step, back along the floor, against the run. */
+  speed?: number
+  /** How fast the body that threw the sparks moves along the surface, which the view follows (default: speed). */
+  follow?: number
   /** `run.activeTime` when the impact happened. */
   time: number
 }
 
 /** Seconds each kind stays on screen, at the least (worldEffectLife). */
-export const WORLD_EFFECT_LIFE: Readonly<Record<WorldEffectKind, number>> = { landing: .5, 'box-impact': .4, 'ball-impact': .4, splash: .6 }
-/** A bounded list: a pile of crates landing together still draws a few dozen shapes. */
-export const MAX_WORLD_EFFECTS = 24
+export const WORLD_EFFECT_LIFE: Readonly<Record<WorldEffectKind, number>> = { landing: .5, 'box-impact': .4, 'ball-impact': .4, splash: .6, 'wall-slide': .45, 'step-sparks': .3 }
+/** A bounded list: a pile of crates landing together, or a wall slide's trail, still draws a few dozen shapes. */
+export const MAX_WORLD_EFFECTS = 32
 /** Landings softer than this fall speed (units/s) leave no dust: a walk, a step down or a small hop. */
 export const LANDING_DUST_SPEED = 450
 /** Fall speed at which landing dust is at its fullest. */
 export const LANDING_DUST_FULL_SPEED = 1000
 /** Prop impacts quieter than this leave no dust, so settling chatter stays still. */
 export const PROP_TICK_STRENGTH = .3
+
+/** A body braced on a wall sliding down it slower than this (units/s) leaves no trail and makes no scrape. */
+export const WALL_SLIDE_MIN_SPEED = 120
+/** Slide speed at which the scrape, its dust and its sparks are at their fullest: a fall of about two body heights. */
+export const WALL_SLIDE_FULL_SPEED = 750
+/** Sparks start once a slide on a hard face is this strong (wallSlideStrength), and grow to full with it. */
+export const WALL_SLIDE_SPARK_STRENGTH = .2
+/** Running steps at this ground speed (units/s) start to strike sparks off stone and steel, growing to full at a
+ * flat-out run: only a robot that really gets going throws them. */
+export const RUN_SPARK_SPEED = TUNING.runSpeed * .9
+/** Seconds between the scrape's puffs, which alternate between the touching hands and feet. */
+export const WALL_SLIDE_INTERVAL = 1 / 24
 
 /** Entry speed (units/s, splashEntrySpeed) at or below which a body slips into the water without a splash or a
  * sound: walking or running down a beach, or a step off a low edge at a walk. */
@@ -96,6 +117,16 @@ export function recordWorldEffect(run: object, effect: WorldEffect) {
 /** The effects recorded for this run, oldest first; finished ones may remain until the next is recorded. */
 export function worldEffects(run: object): readonly WorldEffect[] {
   return effects.get(run) ?? NONE
+}
+
+/** How hard a braced body scrapes down a wall at this slide speed (units/s along its weight): 0 for none, up to 1. */
+export function wallSlideStrength(speed: number) {
+  return Math.max(0, Math.min(1, (speed - WALL_SLIDE_MIN_SPEED) / (WALL_SLIDE_FULL_SPEED - WALL_SLIDE_MIN_SPEED)))
+}
+
+/** How hard a running step strikes sparks at this ground speed: 0 below RUN_SPARK_SPEED, up to 1 at a full run. */
+export function runSparkStrength(speed: number) {
+  return Math.max(0, Math.min(1, (speed - RUN_SPARK_SPEED) / (TUNING.runSpeed - RUN_SPARK_SPEED)))
 }
 
 /** Dust strength for a landing at this fall speed, or 0 for none. */

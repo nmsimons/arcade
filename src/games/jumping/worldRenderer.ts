@@ -4,6 +4,11 @@
  * state advances exactly once per frame, before the choice, so lamp fades and a
  * failed run's power-down run on whichever draws. WebGL draws on its own canvas,
  * placed over the Canvas one when WebGL starts and shown only while it draws.
+ *
+ * WebGL draws its artwork at the screen's full density (lightingBudget.ts `artPixelRatio`) with a smaller light
+ * field; Canvas, which keeps several full-size lighting buffers, stays within the lighting budget. The game asks
+ * `drawsWebGL` which applies before it sizes the canvas. A frame WebGL turns down at a size beyond Canvas's budget is
+ * drawn by Canvas at a whole fraction of it and scaled up, for the frame until the game sizes the canvas again.
  */
 import { LightingRenderer } from './lightingRender.ts'
 import { nightModeEnabled } from './ambientLight.ts'
@@ -12,6 +17,11 @@ import { WebGLWorldFrame } from './worldFrame.ts'
 import { framesReported } from './debugFrames.ts'
 import type { WorldFrameStats } from './worldFrame.ts'
 import type { LightingDefinition, LightingWorld } from './lightingModel.ts'
+import type { JumpLevel } from './level.ts'
+import { LIGHTING_PIXEL_BUDGET } from './lightingBudget.ts'
+
+/** The most pixels Canvas's lighting draws a frame at (it refuses a little more than its ordinary budget). */
+const CANVAS_PIXELS = LIGHTING_PIXEL_BUDGET.ordinary
 
 export type WorldRendererSetting = 'off' | 'hardware' | 'software'
 export type WorldStats = ReturnType<LightingRenderer['render']> | WorldFrameStats
@@ -34,6 +44,10 @@ export class WorldRenderer {
   readonly webgl: WebGLWorldFrame | null
   private readonly glCanvas: HTMLCanvasElement | null
   private shown = false
+  /** A level whose frames WebGL has turned down: it stays with Canvas (and Canvas's budget) until another level. */
+  private declinedLevel: JumpLevel | null = null
+  /** Where Canvas draws a frame too large for its budget, before it is scaled up. */
+  private reduced?: HTMLCanvasElement
 
   /**
    * `canvas` is the one Canvas draws on. WebGL's canvas goes after it, only
@@ -53,6 +67,11 @@ export class WorldRenderer {
     this.webgl = webgl; this.glCanvas = glCanvas
   }
 
+  /** Whether WebGL will draw `world`'s frames, so the game can size the canvas for it (see the module note). */
+  drawsWebGL(world: LightingWorld | null, editor = false) {
+    return !!world && !!this.webgl?.available && WebGLWorldFrame.covers(world, editor) && this.declinedLevel !== world.level
+  }
+
   /** Draw a frame. `view.restZoom` is the zoom the camera settles at, which WebGL builds its retained scenes for. */
   render(ctx: CanvasRenderingContext2D, world: LightingWorld, definition: LightingDefinition, view: LightingView & { restZoom?: number }, dt: number,
     editor = false, shadows: LightingShadows = 'structural'): WorldStats {
@@ -69,9 +88,20 @@ export class WorldRenderer {
         }
         return stats
       }
+      this.declinedLevel = world.level
     }
     this.show(false)
-    return this.lighting.render(ctx, world, definition, view, dt, undefined, editor, shadows, false, advanced)
+    if (view.width * view.height <= CANVAS_PIXELS) return this.lighting.render(ctx, world, definition, view, dt, undefined, editor, shadows, false, advanced)
+    // Too large for Canvas's lighting: draw at a whole fraction of the size and scale it up, unsmoothed.
+    const n = Math.ceil(Math.sqrt(view.width * view.height / CANVAS_PIXELS) - 1e-9)
+    const width = Math.ceil(view.width / n), height = Math.ceil(view.height / n)
+    const reduced = this.reduced ??= ctx.canvas.ownerDocument.createElement('canvas')
+    if (reduced.width !== width || reduced.height !== height) { reduced.width = width; reduced.height = height }
+    const small = this.lighting.drawingContext(reduced)
+    const stats = this.lighting.render(small, world, definition, { ...view, width, height, zoom: view.zoom / n }, dt, undefined, editor, shadows, false, advanced)
+    ctx.save(); ctx.resetTransform(); ctx.globalCompositeOperation = 'copy'; ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false
+    ctx.drawImage(reduced, 0, 0, width * n, height * n); ctx.restore()
+    return stats
   }
 
   /** Canvas draws whatever comes next by other means (an ending scene): stop showing WebGL's last frame. */
@@ -86,6 +116,7 @@ export class WorldRenderer {
 
   dispose() {
     this.webgl?.dispose()
+    if (this.reduced) this.reduced.width = this.reduced.height = 0
     if (!this.glCanvas) return
     // The canvas is this renderer's alone: let its context go now rather than when it is collected.
     this.glCanvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext()

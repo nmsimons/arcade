@@ -16,6 +16,28 @@ function verticalCamera(height: number, zoom: number, center: number, roomHeight
     : Math.max(-padding, Math.min(center - viewHeight / 2, roomHeight + padding - viewHeight))
 }
 
+/**
+ * How much closer the play camera sits than the room-fitting framing below: enough to show the robot and the art
+ * (about 70 CSS pixels for the standing robot in a MacBook-sized window), at the cost of seeing less of a route at
+ * once. Chosen December 3, 2026 over 1 and 1.4 (docs/jumping-look-plan.md).
+ */
+export const CAMERA_ZOOM = 1.25
+let zoomPreview: number | null = null
+/**
+ * The play camera's zoom scale: CAMERA_ZOOM, or a trial value for judging another framing, `?zoom=1.4` in the URL
+ * or `jumping:zoom` in local storage. Read once per page.
+ */
+export function cameraZoomPreview() {
+  if (zoomPreview !== null) return zoomPreview
+  zoomPreview = CAMERA_ZOOM
+  if (typeof window === 'undefined') return zoomPreview
+  try {
+    const value = Number(new URLSearchParams(window.location.search).get('zoom') ?? window.localStorage.getItem('jumping:zoom') ?? CAMERA_ZOOM)
+    if (Number.isFinite(value) && value > 0) zoomPreview = Math.max(.5, Math.min(2.5, value))
+  } catch { /* storage unavailable: the default framing */ }
+  return zoomPreview
+}
+
 /** Shared by the original and lit renderers so lighting never changes framing. */
 export function gameCamera(width: number, height: number, p: Player, level: JumpLevel, challenge: boolean, lookAhead = 0, verticalLook = 0) {
   const y = p.y + ((p.waterCamera?.y ?? p.y) - p.y) * (p.waterCamera?.amount ?? 0)
@@ -39,7 +61,8 @@ export function gameCamera(width: number, height: number, p: Player, level: Jump
   // At .42 the entire standing figure is only 26 CSS pixels high. A .6 floor
   // keeps its hands/feet legible on phones while retaining more approach view
   // than .65; normal desktop scales remain governed by the room and viewport.
-  const zoom = Math.max(.6, Math.min(1.3, height / 850, width / Math.min(1800, level.width + 80)))
+  // CAMERA_ZOOM brings a desktop view closer; a phone held at the .6 floor keeps all the route it can show.
+  const zoom = Math.max(.6, Math.min(1.3, height / 850, width / Math.min(1800, level.width + 80)) * cameraZoomPreview())
   const half = width / zoom / 2
   const leadLimit = Math.max(0, half - 72)
   const ahead = Math.max(-leadLimit, Math.min(leadLimit, lookAhead))

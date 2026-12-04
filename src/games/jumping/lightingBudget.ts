@@ -28,6 +28,40 @@ export function gpuLightingBufferBytes(view: LightingView, regional = false, ver
  * a DPR 2 profile shows it costs no frame rate (docs/jumping-look-plan.md, 6.3). */
 export const LIGHTING_PIXEL_BUDGET = { reduced: 1_000_000, ordinary: 2_000_000, plainDaylight: 4_000_000 } as const
 
+/**
+ * The backing scale to draw at, given the largest the budgets allow: the screen's own density when it fits, and
+ * otherwise the largest that covers a whole number of device pixels per canvas pixel (half of it, a third...). The
+ * canvas is shown with nearest-neighbour scaling (jumping.css), so a world drawn below the screen's density reads as
+ * crisp, even pixels rather than a bilinear smear. A fractional scale such as 1.2 on a DPR 2 screen would stretch
+ * alternate pixels unevenly; it costs more pixels than 1 and looks no sharper.
+ */
+export function crispPixelRatio(maximum: number, dpr = 1) {
+  if (maximum >= dpr - 1e-6) return dpr
+  return dpr / Math.ceil(dpr / Math.max(1e-3, maximum) - 1e-6)
+}
+
+/**
+ * The most pixels the WebGL frame draws its artwork at: a 4K screen at 200%. Its lighting does not grow with it: the
+ * light field and each lamp's shadow mask stay within the ordinary lighting budget (`lightFieldScale`), and are
+ * smoothed up to the frame, so the art keeps the screen's full detail for a fraction of the lighting's cost.
+ */
+export const ART_PIXEL_BUDGET = 8_400_000
+
+/**
+ * The backing scale for a frame WebGL draws: the screen's own density when the art budget allows, and otherwise a
+ * whole fraction of it (`crispPixelRatio`). With reduced quality it falls back to the lighting's reduced budget,
+ * as Canvas does.
+ */
+export function artPixelRatio(width: number, height: number, dpr = 1, reduced = false) {
+  if (reduced) return crispPixelRatio(lightingPixelRatio(width, height, dpr, true), dpr)
+  return crispPixelRatio(Math.min(dpr, Math.sqrt(ART_PIXEL_BUDGET / Math.max(1, width * height))), dpr)
+}
+
+/** The light field's size as a fraction of a WebGL frame `width` by `height` pixels: within the ordinary lighting budget. */
+export function lightFieldScale(width: number, height: number) {
+  return Math.min(1, Math.sqrt(LIGHTING_PIXEL_BUDGET.ordinary / Math.max(1, width * height)))
+}
+
 /** Choose the largest backing size within the ordinary pixel and GPU budgets.
  * Test rounded dimensions: rounding up each edge can otherwise exceed a cap. */
 export function lightingPixelRatio(width: number, height: number, dpr = 1, reduced = false, regionalGpu = false, plainDaylight = false) {

@@ -1,4 +1,5 @@
 import { LightingRenderer, lightingPixelRatio } from './jumping/lightingRender'
+import { artPixelRatio, crispPixelRatio } from './jumping/lightingBudget'
 import { WorldRenderer, worldRendererSetting } from './jumping/worldRenderer'
 import type { WebGLWorldFrame } from './jumping/worldFrame'
 import { LabLogo } from '../branding/LabLogo'
@@ -1026,10 +1027,22 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
     const blend = renderBlendEnabled() ? new RenderBlend() : null
     let lightingStats: PerformanceSnapshot['lighting'] = null
     const gameCamera = new GameCamera()
+    // The view sits on whole canvas pixels, as the canvas is shown unsmoothed (crispPixelRatio): the world is never
+    // resampled half a pixel off, and screens' dot lettering (dotText.ts) lands exactly on the pixel grid.
+    const onPixelGrid = <T extends { x: number; y: number; zoom: number }>(camera: T, scale: number): T => {
+      const z = camera.zoom * scale
+      return { ...camera, x: Math.round(camera.x * z) / z, y: Math.round(camera.y * z) / z }
+    }
     const paint = (dt = 0) => {
       if (!width || !height || screenRef.current === 'building' || screenRef.current === 'menu') return
       const level = run.current?.level ?? activeLevel.current
-      const nextRatio = lightingPixelRatio(width, height, window.devicePixelRatio || 1, adaptiveLighting.reduced, usesRegionLighting(level))
+      const dpr = window.devicePixelRatio || 1
+      // WebGL draws the art at the screen's density with a smaller light field; Canvas keeps its lighting budget
+      // (worldRenderer.ts). A bus ending after another goal, and the playground, are Canvas's.
+      const canvasEnding = !!endingScene.current && level.goal?.kind !== 'bus'
+      const nextRatio = !canvasEnding && worldRenderer.drawsWebGL(run.current)
+        ? artPixelRatio(width, height, dpr, adaptiveLighting.reduced)
+        : crispPixelRatio(lightingPixelRatio(width, height, dpr, adaptiveLighting.reduced, usesRegionLighting(level)), dpr)
       if (ratio !== nextRatio) { ratio = nextRatio; canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio) }
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
       // Fractional render scales round the backing dimensions to whole pixels.
@@ -1061,7 +1074,7 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
         lastCamera.current = camera
         if (renderPauses) { skippedDt += dt; return }
         lightingStats = worldRenderer.render(ctx, world, lightingForLevel(level),
-          { ...camera, width: canvas.width, height: canvas.height, zoom: camera.zoom * ratio, restZoom: resting.zoom * ratio }, dt + skippedDt)
+          { ...onPixelGrid(camera, ratio), width: canvas.width, height: canvas.height, zoom: camera.zoom * ratio, restZoom: resting.zoom * ratio }, dt + skippedDt)
         skippedDt = 0
       } finally { blend?.restore() }
     }

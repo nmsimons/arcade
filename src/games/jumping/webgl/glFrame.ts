@@ -21,6 +21,13 @@
  * and the frame places two airborne effects in its order: the beam haze behind
  * wall artwork, and the glow behind objects.
  *
+ * Light is soft, so the field (and each lamp's shadow mask and haze) may be
+ * drawn smaller than the frame, `FieldPlan.scale` of its size, and read back
+ * smoothly: the art keeps the screen's full detail while the lighting passes,
+ * one full-screen pass per lamp, cost a fraction of it. Those passes keep their
+ * shader arithmetic in the frame's device pixels and only draw into a smaller
+ * viewport; at full size every read lands on a texel's centre, exactly as before.
+ *
  * An environment's regions light a night by themselves (environmentLighting.ts):
  * its ambient field raises the light field, and artwork that receives no light
  * takes that ambient, or its readable field, at its pixel instead of one level.
@@ -55,6 +62,8 @@ export interface FieldPlan {
   night: boolean; triangles: Float32Array; count: number; shadow: number; ambient: number
   lampAmbient: number; lamps: readonly LampPlan[]; beam: number
   regions?: RegionPlan
+  /** The field's size as a fraction of the frame's, at most 1 (the whole frame) and 1 if left out. */
+  scale?: number
 }
 /**
  * An environment's light at night, as EnvironmentLighting.render draws it: the
@@ -86,13 +95,15 @@ const REGIONS = `
 uniform sampler2D regionAmbient, regionReadable;
 uniform int regions;       // 0 none; 1 an environment's ambient and readable fields; 2 its ambient, readable from the light field
 uniform vec4 crop;         // the readable field's pixels that cover the view
-uniform vec2 size;
+uniform vec2 target;       // the size in pixels of what is being drawn: the frame, or the light field
+// Where this pixel is across the view, 0 to 1, whatever the size of what is being drawn.
+vec2 across() { return gl_FragCoord.xy / target; }
 // The environment's ambient at this pixel.
-float regionAmbientHere() { return texelFetch(regionAmbient, ivec2(gl_FragCoord.xy), 0).r; }
+float regionAmbientHere() { return texture(regionAmbient, across()).r; }
 // Its readable field, smaller than the view, smoothed up to it as Canvas draws it.
 float regionReadableHere() {
-  vec2 r = vec2(textureSize(regionReadable, 0));
-  vec2 c = crop.xy + vec2(gl_FragCoord.x, size.y - gl_FragCoord.y) / size * crop.zw;
+  vec2 r = vec2(textureSize(regionReadable, 0)), t = across();
+  vec2 c = crop.xy + vec2(t.x, 1. - t.y) * crop.zw;
   return texture(regionReadable, vec2(c.x, r.y - c.y) / r).r;
 }`
 
@@ -103,7 +114,8 @@ uniform float ambient;
 ${REGIONS}
 vec3 expose(vec3 rgb) {
   if (light.z < .5) return rgb;
-  float f = texelFetch(field, ivec2(gl_FragCoord.xy), 0).r;
+  // The field may be smaller than the frame: read it smoothly (at full size, exactly its texel).
+  float f = texture(field, across()).r;
   if (light.y > .5 || light.x > .9) return rgb * max(f, light.x);
   if (regions == 0) return rgb * max(ambient, light.x);
   if (light.x < .5) return rgb * regionAmbientHere();
@@ -216,11 +228,11 @@ uniform int mode;          // 0 the beam haze, 1 the source glow, 2 the environm
 out vec4 color;
 ${REGIONS}
 void main() {
-  ivec2 p = ivec2(gl_FragCoord.xy);
+  vec2 p = across();
   // The beam: the field's light above ambient, in the haze's colour, added (or, inside the sky, taken away again).
-  if (mode == 0) color = vec4(max(texelFetch(field, p, 0).r - (regions > 0 ? regionAmbientHere() : ambient), 0.) * vec3(244., 242., 233.) / 255. * beam, 0.);
+  if (mode == 0) color = vec4(max(texture(field, p).r - (regions > 0 ? regionAmbientHere() : ambient), 0.) * vec3(244., 242., 233.) / 255. * beam, 0.);
   // The glow: the lamps' haze, over what is drawn.
-  else if (mode == 1) color = texelFetch(haze, p, 0);
+  else if (mode == 1) color = texture(haze, p);
   else color = vec4(regionAmbientHere());
 }`
 
@@ -228,11 +240,17 @@ interface Program { program: WebGLProgram; uniforms: Record<string, WebGLUniform
 interface Uploaded { buffer: WebGLBuffer; vao: WebGLVertexArrayObject }
 interface Target {
   width: number; height: number
+  /** The light field's size: the frame's, or smaller (`FieldPlan.scale`). */
+  fieldWidth: number; fieldHeight: number
   fbo: WebGLFramebuffer; color: WebGLRenderbuffer; stencil: WebGLRenderbuffer
   coverageFbo: WebGLFramebuffer; coverage: WebGLTexture
   fieldFbo: WebGLFramebuffer; fieldColor: WebGLRenderbuffer; fieldResolveFbo: WebGLFramebuffer; field: WebGLTexture
-  /** A lamp's shadow mask: the field's multisampled colour with the world's stencil, both free until the world is drawn. */
-  maskFbo: WebGLFramebuffer
+  /**
+   * A lamp's shadow mask: the field's multisampled colour with a stencil, resolved into a coverage texture the cone
+   * reads. At the frame's size it borrows the world's stencil (free until the world is drawn) and the coverage
+   * target; a smaller field's own are made the first time a lamp needs them (`maskTarget`).
+   */
+  mask?: { fbo: WebGLFramebuffer; stencil: WebGLRenderbuffer | null; coverageFbo: WebGLFramebuffer; coverage: WebGLTexture }
   /** The lamps' haze, made the first night it is needed. */
   haze?: { fbo: WebGLFramebuffer; texture: WebGLTexture }
 }
@@ -291,13 +309,13 @@ export class GlFrame {
     if (!allowSoftware && softwareRenderer(gl)) { gl.getExtension('WEBGL_lose_context')?.loseContext(); throw new Error('WebGL 2 runs in software.') }
     this.gl = gl
     this.samples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES) as number)
-    const view = ['view', 'size', 'zoom', 'field', 'light', 'ambient', 'regions', 'regionAmbient', 'regionReadable', 'crop']
+    const view = ['view', 'size', 'zoom', 'field', 'light', 'ambient', 'regions', 'regionAmbient', 'regionReadable', 'crop', 'target']
     this.main = this.program(VERTEX, FRAGMENT, [...view, 'paint', 'image', 'placement'])
     this.cover = this.program(VERTEX, COVER_FRAGMENT, [...view, 'coverage', 'tone'])
     this.fieldProgram = this.program(FIELD_VERTEX, FIELD_FRAGMENT, ['view', 'size', 'zoom', 'value'])
     this.maskProgram = this.program(DEVICE_VERTEX, MASK_FRAGMENT, ['size', 'opacity'])
     this.lampProgram = this.program(DEVICE_VERTEX, LAMP_FRAGMENT, ['size', 'mask', 'source', 'aim', 'room', 'ambient', 'fade', 'halfAngle', 'zoom', 'mode'])
-    this.effectProgram = this.program(QUAD_VERTEX, EFFECT_FRAGMENT, ['field', 'haze', 'ambient', 'beam', 'mode', 'size', 'regions', 'regionAmbient', 'regionReadable', 'crop'])
+    this.effectProgram = this.program(QUAD_VERTEX, EFFECT_FRAGMENT, ['field', 'haze', 'ambient', 'beam', 'mode', 'target', 'regions', 'regionAmbient', 'regionReadable', 'crop'])
     this.stream = this.vertexArray(null)
     const pairs = () => {
       const stream = { buffer: gl.createBuffer()!, vao: gl.createVertexArray()! }
@@ -341,25 +359,32 @@ export class GlFrame {
 
   /**
    * GPU memory this renderer holds for its targets, in bytes: multisampled
-   * colour and stencil, the multisampled field and its texture, and the coverage
-   * target. Like the lighting allowance, it leaves out the canvas's own buffers.
+   * colour and stencil and the coverage target at the frame's size; the
+   * multisampled field, its texture and the haze at the field's, with a mask
+   * stencil and coverage of its own when that is smaller. Like the lighting
+   * allowance, it leaves out the canvas's own buffers.
    */
   get targetBytes() {
     const t = this.target
-    return t ? t.width * t.height * (this.samples * 5 + this.samples + 1 + 1 + (t.haze ? 4 : 0)) + (this.regionTextures?.bytes ?? 0) : 0
+    if (!t) return 0
+    const field = t.fieldWidth * t.fieldHeight * (this.samples + 1 + (t.haze ? 4 : 0) + (t.mask?.stencil ? this.samples + 1 : 0))
+    return t.width * t.height * (this.samples * 5 + 1) + field + (this.regionTextures?.bytes ?? 0)
   }
 
-  private resize(width: number, height: number): Target {
+  private resize(width: number, height: number, fieldWidth: number, fieldHeight: number): Target {
     const gl = this.gl
-    if (this.target?.width === width && this.target.height === height) return this.target
+    const t = this.target
+    if (t?.width === width && t.height === height && t.fieldWidth === fieldWidth && t.fieldHeight === fieldHeight) return t
     this.releaseTarget()
     if (this.canvas.width !== width || this.canvas.height !== height) { this.canvas.width = width; this.canvas.height = height }
-    const storage = (format: number) => {
-      const r = gl.createRenderbuffer()!; gl.bindRenderbuffer(gl.RENDERBUFFER, r); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, this.samples, format, width, height); return r
+    const storage = (format: number, w = width, h = height) => {
+      const r = gl.createRenderbuffer()!; gl.bindRenderbuffer(gl.RENDERBUFFER, r); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, this.samples, format, w, h); return r
     }
-    const texture = (format: number) => {
-      const t = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, format, width, height)
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+    // The field and what is read from it smoothly are filtered: a smaller field is stretched over the frame.
+    const texture = (format: number, w = width, h = height, filter: number = gl.NEAREST) => {
+      const t = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, format, w, h)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
       return t
     }
     const framebuffer = (attach: (fbo: WebGLFramebuffer) => void) => {
@@ -375,26 +400,33 @@ export class GlFrame {
     const coverage = texture(gl.R8)
     const coverageFbo = framebuffer(() => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, coverage, 0))
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT)
-    const fieldColor = storage(gl.R8)
+    const fieldColor = storage(gl.R8, fieldWidth, fieldHeight)
     const fieldFbo = framebuffer(() => gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, fieldColor))
-    const field = texture(gl.R8)
+    const field = texture(gl.R8, fieldWidth, fieldHeight, gl.LINEAR)
     const fieldResolveFbo = framebuffer(() => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, field, 0))
-    const maskFbo = framebuffer(() => {
-      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, fieldColor)
-      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.STENCIL_ATTACHMENT, gl.RENDERBUFFER, stencil)
-    })
+    // At the frame's size the mask borrows the world's stencil and the coverage target (see `Target.mask`).
+    const mask = fieldWidth === width && fieldHeight === height ? {
+      fbo: framebuffer(() => {
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, fieldColor)
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.STENCIL_ATTACHMENT, gl.RENDERBUFFER, stencil)
+      }), stencil: null, coverageFbo, coverage,
+    } : undefined
     // A texture left bound while drawing into it is a feedback loop: WebGL drops the draw.
     gl.bindTexture(gl.TEXTURE_2D, null); gl.bindFramebuffer(gl.FRAMEBUFFER, null)
-    this.target = { width, height, fbo, color, stencil, coverageFbo, coverage, fieldFbo, fieldColor, fieldResolveFbo, field, maskFbo }
+    this.target = { width, height, fieldWidth, fieldHeight, fbo, color, stencil, coverageFbo, coverage, fieldFbo, fieldColor, fieldResolveFbo, field, mask }
     return this.target
   }
 
   private releaseTarget() {
     const gl = this.gl, t = this.target
     if (!t) return
-    for (const fbo of [t.fbo, t.coverageFbo, t.fieldFbo, t.fieldResolveFbo, t.maskFbo]) gl.deleteFramebuffer(fbo)
+    for (const fbo of [t.fbo, t.coverageFbo, t.fieldFbo, t.fieldResolveFbo]) gl.deleteFramebuffer(fbo)
     for (const r of [t.color, t.stencil, t.fieldColor]) gl.deleteRenderbuffer(r)
     gl.deleteTexture(t.coverage); gl.deleteTexture(t.field)
+    if (t.mask) {
+      gl.deleteFramebuffer(t.mask.fbo)
+      if (t.mask.stencil) { gl.deleteRenderbuffer(t.mask.stencil); gl.deleteFramebuffer(t.mask.coverageFbo); gl.deleteTexture(t.mask.coverage) }
+    }
     if (t.haze) { gl.deleteFramebuffer(t.haze.fbo); gl.deleteTexture(t.haze.texture) }
     this.target = undefined
   }
@@ -446,14 +478,17 @@ export class GlFrame {
   /** Draw a frame through `view`. `scenes` holds the retained layers the plan names. */
   render(plan: FramePlan, scenes: ReadonlyMap<string, Scene>, view: FrameView, field: FieldPlan) {
     if (this.gl.isContextLost()) throw new Error('Frame graphics context lost.')
-    const gl = this.gl, target = this.resize(view.width, view.height)
+    const scale = Math.min(1, Math.max(0, field.scale ?? 1))
+    const fieldWidth = Math.max(1, Math.round(view.width * scale)), fieldHeight = Math.max(1, Math.round(view.height * scale))
+    const gl = this.gl, target = this.resize(view.width, view.height, fieldWidth, fieldHeight)
     this.frame++
     if (this.frame % 120 === 0) this.sweepTextures()
     this.current = { program: null, paint: -1, texture: null, placement: null, light: '' }
     this.ambient = field.ambient; this.beam = field.beam; this.regions = field.regions
     if (field.regions) this.uploadRegions(field.regions)
     gl.disable(gl.SCISSOR_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.DEPTH_TEST); gl.disable(gl.STENCIL_TEST); gl.disable(gl.BLEND)
-    gl.viewport(0, 0, view.width, view.height)
+    // The field's passes map the frame's device pixels onto the field's own (perhaps smaller) viewport.
+    gl.viewport(0, 0, fieldWidth, fieldHeight)
 
     // The light field: by day lit everywhere but the shadows, at night the ambient; multisampled, then resolved into the texture draws read.
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.fieldFbo); gl.colorMask(true, true, true, true)
@@ -468,7 +503,7 @@ export class GlFrame {
       gl.drawArrays(gl.TRIANGLES, 0, field.count)
     }
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, target.fieldFbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, target.fieldResolveFbo)
-    gl.blitFramebuffer(0, 0, view.width, view.height, 0, 0, view.width, view.height, gl.COLOR_BUFFER_BIT, gl.NEAREST)
+    gl.blitFramebuffer(0, 0, fieldWidth, fieldHeight, 0, 0, fieldWidth, fieldHeight, gl.COLOR_BUFFER_BIT, gl.NEAREST)
     const haze = field.night && field.lamps.length ? this.hazeTarget(target) : undefined
     if (haze) { gl.bindFramebuffer(gl.FRAMEBUFFER, haze.fbo); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT) }
     if (field.lamps.length) this.lamps(field, view, target, haze)
@@ -476,12 +511,13 @@ export class GlFrame {
       // The environment's ambient raises the field, as Canvas lightens it in.
       gl.bindFramebuffer(gl.FRAMEBUFFER, target.fieldResolveFbo); gl.enable(gl.BLEND); gl.blendEquation(gl.MAX)
       this.bindRegions()
-      this.effectUniforms(view, 2)
+      this.effectUniforms(view, 2, [fieldWidth, fieldHeight])
       gl.bindVertexArray(this.quad.vao); gl.drawArrays(gl.TRIANGLES, 0, 6); gl.bindVertexArray(null)
       gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND)
     }
 
-    // The world.
+    // The world, at the frame's full size.
+    gl.viewport(0, 0, view.width, view.height)
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo)
     gl.stencilMask(0xff); gl.clearColor(0, 0, 0, this.transparent ? 0 : 1); gl.clearStencil(0); gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT)
     gl.enable(gl.STENCIL_TEST); gl.enable(gl.BLEND)
@@ -503,12 +539,34 @@ export class GlFrame {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
   }
 
+  /** A smaller field's own lamp mask stencil and coverage (`Target.mask`), made the first time a lamp needs them. */
+  private maskTarget(target: Target) {
+    if (target.mask) return target.mask
+    const gl = this.gl, w = target.fieldWidth, h = target.fieldHeight
+    const stencil = gl.createRenderbuffer()!; gl.bindRenderbuffer(gl.RENDERBUFFER, stencil)
+    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, this.samples, gl.STENCIL_INDEX8, w, h)
+    const fbo = gl.createFramebuffer()!; gl.bindFramebuffer(gl.FRAMEBUFFER, fbo)
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, target.fieldColor)
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.STENCIL_ATTACHMENT, gl.RENDERBUFFER, stencil)
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('Mask target is incomplete.')
+    const coverage = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, coverage); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, w, h)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+    gl.bindTexture(gl.TEXTURE_2D, null)
+    const coverageFbo = gl.createFramebuffer()!; gl.bindFramebuffer(gl.FRAMEBUFFER, coverageFbo)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, coverage, 0)
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('Mask coverage is incomplete.')
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT)
+    target.mask = { fbo, stencil, coverageFbo, coverage }
+    return target.mask
+  }
+
   /** The lamps' haze texture, made the first time a night frame needs it. */
   private hazeTarget(target: Target) {
     if (target.haze) return target.haze
     const gl = this.gl, texture = gl.createTexture()!
-    gl.bindTexture(gl.TEXTURE_2D, texture); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, target.width, target.height)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+    gl.bindTexture(gl.TEXTURE_2D, texture); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, target.fieldWidth, target.fieldHeight)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
     gl.bindTexture(gl.TEXTURE_2D, null)
     const fbo = gl.createFramebuffer()!
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0)
@@ -524,11 +582,11 @@ export class GlFrame {
    * light as one front) and then covers what it stamped at its opacity.
    */
   private lamps(field: FieldPlan, view: FrameView, target: Target, haze: { fbo: WebGLFramebuffer } | undefined) {
-    const gl = this.gl, mask = this.maskProgram, lamp = this.lampProgram
+    const gl = this.gl, mask = this.maskProgram, lamp = this.lampProgram, masks = this.maskTarget(target)
     gl.bindVertexArray(this.fieldStream.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.fieldStream.buffer)
     gl.enable(gl.BLEND)
     for (const light of field.lamps) {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, target.maskFbo)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, masks.fbo)
       gl.colorMask(true, true, true, true); gl.stencilMask(0xff); gl.clearColor(0, 0, 0, 0); gl.clearStencil(0)
       gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT)
       gl.bufferData(gl.ARRAY_BUFFER, light.vertices, gl.STREAM_DRAW)
@@ -547,12 +605,13 @@ export class GlFrame {
         }
         gl.disable(gl.STENCIL_TEST)
       }
-      // The mask resolved into the coverage texture (kept clear between uses), which the cone reads.
-      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, target.maskFbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, target.coverageFbo)
-      gl.blitFramebuffer(0, 0, view.width, view.height, 0, 0, view.width, view.height, gl.COLOR_BUFFER_BIT, gl.NEAREST)
+      // The mask resolved into its coverage texture (kept clear between uses), which the cone reads at its own pixel.
+      const w = target.fieldWidth, h = target.fieldHeight
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, masks.fbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, masks.coverageFbo)
+      gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST)
       gl.useProgram(lamp.program)
       const u = lamp.uniforms
-      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, target.coverage); gl.uniform1i(u.mask, 0)
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, masks.coverage); gl.uniform1i(u.mask, 0)
       gl.uniform2f(u.size, view.width, view.height); gl.uniform2f(u.source, light.x, light.y); gl.uniform2f(u.aim, light.aimX, light.aimY)
       gl.uniform1f(u.halfAngle, light.halfAngle); gl.uniform1f(u.fade, light.fade); gl.uniform1f(u.zoom, view.zoom); gl.uniform1f(u.ambient, field.lampAmbient)
       gl.uniform4f(u.room, ...light.room)
@@ -565,7 +624,7 @@ export class GlFrame {
       }
       gl.bindTexture(gl.TEXTURE_2D, null)
     }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, target.coverageFbo); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, masks.coverageFbo); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT)
     gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND)
   }
 
@@ -581,7 +640,8 @@ export class GlFrame {
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
         return texture
       }
-      t = this.regionTextures = { ambient: make(gl.NEAREST), readable: make(gl.LINEAR), revision: -1, source: null, bytes: 0 }
+      // The ambient is the frame's size and read at its texel centres in the frame; the field may sample it smaller.
+      t = this.regionTextures = { ambient: make(gl.LINEAR), readable: make(gl.LINEAR), revision: -1, source: null, bytes: 0 }
     }
     gl.activeTexture(gl.TEXTURE0); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
     gl.bindTexture(gl.TEXTURE_2D, t.ambient); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, regions.ambient)
@@ -596,19 +656,19 @@ export class GlFrame {
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, t.ambient)
     gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, t.readable)
   }
-  /** The region uniforms every program that exposes or lights shares. */
-  private regionUniforms(u: Program['uniforms'], view: FrameView) {
+  /** The region uniforms every program that exposes or lights shares; `target` is the size of what it draws into. */
+  private regionUniforms(u: Program['uniforms'], target: readonly [number, number]) {
     const gl = this.gl, r = this.regions
     gl.uniform1i(u.regions, r ? r.fromField ? 2 : 1 : 0); gl.uniform1i(u.regionAmbient, 3); gl.uniform1i(u.regionReadable, 4)
-    gl.uniform2f(u.size, view.width, view.height)
+    gl.uniform2f(u.target, target[0], target[1])
     if (r) gl.uniform4f(u.crop, r.crop.x, r.crop.y, r.crop.w, r.crop.h)
   }
-  private effectUniforms(view: FrameView, mode: number) {
+  private effectUniforms(view: FrameView, mode: number, target: readonly [number, number] = [view.width, view.height]) {
     const gl = this.gl, { program, uniforms: u } = this.effectProgram
     gl.useProgram(program); this.current.program = program
     gl.uniform1i(u.field, 1); gl.uniform1i(u.haze, 2); gl.uniform1f(u.ambient, this.ambient); gl.uniform1f(u.beam, this.beam)
     gl.uniform1i(u.mode, mode)
-    this.regionUniforms(u, view)
+    this.regionUniforms(u, target)
   }
 
   /** The beam haze (taken away again inside the sky, `unbeam`) or the source glow over the whole view, inside the clips at `depth`. */
@@ -652,7 +712,7 @@ export class GlFrame {
     const u = p.uniforms
     gl.uniform2f(u.view, view.x, view.y); gl.uniform2f(u.size, view.width, view.height); gl.uniform1f(u.zoom, view.zoom)
     gl.uniform1i(u.field, 1); gl.uniform1f(u.ambient, this.ambient)
-    this.regionUniforms(u, view)
+    this.regionUniforms(u, [view.width, view.height])
     this.current.light = ''; this.current.paint = -1; this.current.placement = null
     return true
   }

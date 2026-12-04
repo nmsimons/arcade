@@ -132,6 +132,9 @@ export function loopTone(loop: SoundLoop) {
     case 'slide': return { frequency: 60, cutoff: 900 + pace * 1500, playbackRate: .8 + pace * .5, body: 0, texture: 1, volume: .05 }
     // Gliding on ice: only a thin, airy hiss, well under a scrape.
     case 'slide-ice': return { frequency: 60, cutoff: 2600 + pace * 2400, playbackRate: 1.1 + pace * .4, body: 0, texture: .7, volume: .018 }
+    // Hands and feet sliding down a wall: a soft slide, a little duller than feet on a slope, with only a faint
+    // metal scrape under it that comes up as the slide quickens.
+    case 'wall-slide': return { frequency: 290 + pace * 140, cutoff: 650 + pace * 1000, playbackRate: .7 + pace * .35, body: .012 + pace * .018, texture: 1, volume: .045 }
   }
 }
 

@@ -111,7 +111,20 @@ Night inside their walls. Bright areas contribute a bounded, smooth transition
 through actual unobstructed openings, including a bright indoor room inside a
 dark one. Each opening emits across its full width, with a continuous distance
 falloff that eases away from the boundary. Visibility samples handle rock
-occlusion; they do not produce separate circular brightness lobes. Offscreen
+occlusion; they do not produce separate circular brightness lobes. An opening
+is a broad source, so the shadows rock casts in its spill are sharp where they
+leave the rock and soften with distance: each opening casts its shadows from
+`DAYLIGHT_SAMPLES` (16) points across up to `DAYLIGHT_SOURCE` (40) world units
+either side of its middle, and the field takes the fraction of them a point is
+hidden from. Each sample's solids and shadows remain one opaque union, so no
+seam opens at cave ceilings. One hard wedge from the middle, drawn into the
+small field and stretched to the screen, read as a staircase of blocks beside
+the lamps' exact cones, with creases where wedges overlapped; blurring whole
+wedges smudged darkness round rock corners instead (Orientation's company bay,
+December 3, 2026). Solids are dark in the field only so their shadows join
+them; once an area's spill is built, a solid's cells take the brightest air
+within two cells, so stretching the field leaves no dark fringe beside lit rock
+faces (terrain is painted over at full resolution either way). Offscreen
 openings are culled by their full extent, without dropping other authored
 openings from the level. This ambient field is separate from powered spotlights and their haze.
 The small air field retains an overscan margin for camera movement. Terrain

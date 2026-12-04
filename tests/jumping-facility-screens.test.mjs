@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { BOARD_FRAME, PLACARD_FRAME, PLACARD_LINES, boardLayout, boardRows, drawEvaluationBoard, drawPlacard, placardLamp, screenOf } from '../src/games/jumping/facilityScreens.ts'
 import { DIGITAL_GREEN } from '../src/games/jumping/digitalDisplay.ts'
+import { drawDotText } from '../src/games/jumping/dotText.ts'
 
 // The facility's screens (facilityScreens.ts): the evaluation board, a cabinet with a screen of rows and a lamp per
 // wing, and level doors' placards, small cabinets with one lamp and two lines of data. Both are plain steel.
@@ -21,6 +22,32 @@ function recorder() {
   ctx.fillText = (text, x, y) => calls.push(['fillText', exposure, ctx.fillStyle, text, x, y])
   const paint = (_ctx, level, draw) => { const before = exposure; exposure = level; draw(); exposure = before }
   return { ctx, calls, paint }
+}
+/**
+ * The lettering a recording lit: each line of dot text is one path of squares (dotText.ts), read back as the string
+ * whose dots, drawn at the origin, are the same squares moved. Returns [text or null, exposure, ink, dot, top].
+ */
+function lettering(calls, candidates) {
+  const lines = []
+  let open = null
+  for (const c of calls) {
+    if (c[0] === 'beginPath') open = []
+    else if (c[0] === 'rect' && open) open.push(c.slice(2))
+    else if (c[0] === 'clip') open = null
+    else if (c[0] === 'fill' && open?.length) {
+      const dot = Math.min(...open.map(r => r[3])), x = Math.min(...open.map(r => r[0])), y = Math.min(...open.map(r => r[1]))
+      const key = rects => rects.map(r => r.map(v => Math.round(v * 1000) / 1000).join()).sort().join('|')
+      const actual = key(open.map(([rx, ry, w, h]) => [rx - x, ry - y, w, h]))
+      const text = candidates.find(candidate => {
+        const twin = recorder(); drawDotText(twin.ctx, candidate, 0, 0, dot)
+        const rects = twin.calls.filter(t => t[0] === 'rect').map(t => t.slice(2))
+        const tx = Math.min(...rects.map(r => r[0])), ty = Math.min(...rects.map(r => r[1]))
+        return key(rects.map(([rx, ry, w, h]) => [rx - tx, ry - ty, w, h])) === actual
+      }) ?? null
+      lines.push([text, c[1], c[2], dot, y]); open = null
+    }
+  }
+  return lines
 }
 const draw = (lines = LINES, board = BOARD) => {
   const r = recorder(); drawEvaluationBoard(r.ctx, board, lines, r.paint); return r.calls
@@ -55,12 +82,16 @@ test('every row fits on the glass, shrinking to fit a small board, and the lamps
 
 test('the screen and lit lamps are emissive; the cabinet and the wall under it take the room\'s light', () => {
   const calls = draw(), lit = calls.filter(c => c[1] === .65)
-  assert.deepEqual(lit.filter(c => c[0] === 'fillText').map(c => c[3]),
-    ['EVALUATION', '14 / 33', ...LINES.slice(1).flatMap(line => { const at = line.lastIndexOf(' '); return [line.slice(0, at), line.slice(at + 1)] })])
+  const expected = ['EVALUATION', '14 / 33', ...LINES.slice(1).flatMap(line => { const at = line.lastIndexOf(' '); return [line.slice(0, at), line.slice(at + 1)] })]
+  const read = lettering(calls, expected)
+  assert.deepEqual(read.map(line => line[0]), expected)
+  assert.ok(read.every(line => line[1] === .65), 'all lettering is emissive')
+  assert.equal(new Set(read.map(line => line[3])).size, 1, 'every row in one dot size')
   // Boot Camp is complete, Freight and Construction open; sealed wings have no lit lamp.
   const lamps = lit.filter(c => c[0] === 'arc').map(c => c[2])
   assert.deepEqual(lamps, [DIGITAL_GREEN, '#e3ad48', '#e3ad48'])
-  assert.equal(calls.filter(c => c[0] === 'fillText' && c[1] !== .65).length, 0, 'no lettering outside the emissive layer')
+  assert.equal(calls.filter(c => c[0] === 'rect' && c[1] !== .65).length, 0, 'no lettering outside the emissive layer')
+  assert.equal(calls.filter(c => c[0] === 'fillText').length, 0, 'dots, not a font')
   // A board with nothing to show is dark glass.
   assert.equal(draw([]).filter(c => c[1] === .65).length, 0)
 })
@@ -88,10 +119,10 @@ const placard = (lines, passed) => {
 test('a placard shows its course\'s lines on its glass, and its lamp is green once passed, amber while open, dark while the door is', () => {
   const lit = calls => calls.filter(c => c[1] === .65)
   const glass = screenOf(PLACARD, PLACARD_FRAME), lamp = placardLamp(PLACARD)
-  const open = lit(placard(['NO RECORD', 'D 0:40'], false))
-  assert.deepEqual(open.filter(c => c[0] === 'fillText').map(c => c[3]), ['NO RECORD', 'D 0:40'])
-  // Text is drawn at the font's pixel size from the cabinet's corner (here at scale 1), within the glass.
-  for (const c of open.filter(c => c[0] === 'fillText')) assert.ok(c[5] > glass.y && c[5] <= glass.y + glass.h, `baseline ${c[5]}`)
+  const open = lit(placard(['NO RECORD', 'D 0:40'], false)), read = lettering(open, ['NO RECORD', 'D 0:40'])
+  assert.deepEqual(read.map(line => line[0]), ['NO RECORD', 'D 0:40'])
+  // Lettered from the cabinet's corner (here at scale 1), within the glass.
+  for (const [, , , dot, top] of read) assert.ok(top > glass.y && top + 7 * dot <= glass.y + glass.h, `cap top ${top}`)
   assert.deepEqual(open.filter(c => c[0] === 'arc').map(c => [c[2], c[3].x, c[3].y]), [['#e3ad48', lamp.x, lamp.y]])
   assert.deepEqual(lit(placard(['BEST 0:31.20', 'GRADE B'], true)).filter(c => c[0] === 'arc').map(c => c[2]), [DIGITAL_GREEN])
   assert.equal(lit(placard([], false)).length, 0, 'a dark door\'s placard is dark glass and an unlit lamp')
@@ -99,21 +130,13 @@ test('a placard shows its course\'s lines on its glass, and its lamp is green on
 })
 
 test('a placard shows two lines at its full font size, never shrinking to fit more', () => {
-  const lit = calls => calls.filter(c => c[1] === .65 && c[0] === 'fillText')
-  const two = lit(placard(['BEST 0:31.20 B', 'TRIALS 4'], true)), three = lit(placard(['BEST 0:31.20 B', 'TRIALS 4', 'EXTRA'], true))
+  const words = ['BEST 0:31.20 B', 'TRIALS 4', 'EXTRA', 'NO RECORD', 'D 0:40']
+  const lit = lines => lettering(placard(lines, true), words)
+  const two = lit(['BEST 0:31.20 B', 'TRIALS 4']), three = lit(['BEST 0:31.20 B', 'TRIALS 4', 'EXTRA'])
   assert.equal(PLACARD_LINES, 2)
-  assert.deepEqual(three.map(c => c[3]), ['BEST 0:31.20 B', 'TRIALS 4'], 'a third line is not drawn')
+  assert.deepEqual(three.map(line => line[0]), ['BEST 0:31.20 B', 'TRIALS 4'], 'a third line is not drawn')
   assert.deepEqual(three, two, 'the same size and place as two lines')
   const glass = screenOf(PLACARD, PLACARD_FRAME)
-  assert.ok(two[1][5] <= glass.y + glass.h, 'the second line fits the glass')
-  const font = placardFont(['NO RECORD']), full = placardFont(['NO RECORD', 'D 0:40'])
-  assert.equal(font, full, 'one line or two, the lettering is the same size')
-  assert.match(full, /^400 12px /)
+  assert.ok(two[1][4] + 7 * two[1][3] <= glass.y + glass.h, 'the second line fits the glass')
+  assert.equal(lit(['NO RECORD'])[0][3], lit(['NO RECORD', 'D 0:40'])[0][3], 'one line or two, the lettering is the same size')
 })
-
-function placardFont(lines) {
-  const r = recorder(), fonts = []
-  r.ctx.fillText = function () { fonts.push(this.font) }
-  drawPlacard(r.ctx, PLACARD, lines, false, r.paint)
-  return fonts[0]
-}

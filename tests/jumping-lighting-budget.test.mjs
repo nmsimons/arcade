@@ -32,3 +32,35 @@ test('plain daylight, with no lamps or regions to light, draws sharper on high-d
   assert.equal(lightingPixelRatio(1920,1080,2,true,false,true),lightingPixelRatio(1920,1080,2,true))
   assert.equal(lightingPixelRatio(1920,1080,2,false,true,true),lightingPixelRatio(1920,1080,2,false,true))
 })
+
+test('the world draws at a whole number of device pixels per canvas pixel, never a smeared fraction', async () => {
+  const { crispPixelRatio } = await import('../src/games/jumping/lightingBudget.ts')
+  assert.equal(crispPixelRatio(2, 2), 2, 'the screen\'s own density when the budget allows it')
+  assert.equal(crispPixelRatio(1.21, 2), 1, 'a Retina window over budget draws 2×2 device pixels per canvas pixel')
+  assert.equal(crispPixelRatio(.86, 2), 2 / 3)
+  assert.equal(crispPixelRatio(1, 1), 1)
+  assert.equal(crispPixelRatio(.86, 1), .5)
+  assert.equal(crispPixelRatio(2, 3), 1.5, 'a DPR 3 phone at the 2× cap draws 2×2 device pixels per canvas pixel')
+  assert.equal(crispPixelRatio(1.2, 1.5), .75)
+  for (const dpr of [1, 1.25, 1.5, 2, 3]) for (const maximum of [.4, .7, 1, 1.3, 2]) {
+    const ratio = crispPixelRatio(Math.min(maximum, dpr), dpr), step = dpr / ratio
+    assert.ok(ratio <= Math.min(maximum, dpr) + 1e-9, `within budget: ${dpr}, ${maximum}`)
+    assert.ok(Math.abs(step - Math.round(step)) < 1e-9, `whole device pixels: ${dpr}, ${maximum} -> ${step}`)
+  }
+})
+
+test('a WebGL frame draws its art at the screen density, with its light field inside the lighting budget', async () => {
+  const { artPixelRatio, crispPixelRatio, lightFieldScale, ART_PIXEL_BUDGET, LIGHTING_PIXEL_BUDGET } = await import('../src/games/jumping/lightingBudget.ts')
+  assert.equal(artPixelRatio(1512, 860, 2), 2, 'a Retina laptop window at full density')
+  assert.equal(artPixelRatio(1920, 1080, 2), 2, 'a 4K screen at 200%')
+  assert.equal(artPixelRatio(2560, 1440, 2), 1, 'a 5K screen at 200% exceeds the art budget: 2×2 device pixels')
+  assert.equal(artPixelRatio(1512, 860, 2, true), crispPixelRatio(lightingPixelRatio(1512, 860, 2, true), 2), 'reduced quality keeps the lighting\'s reduced budget')
+  assert.equal(artPixelRatio(390, 844, 3), 3)
+  for (const [w, h, dpr] of [[1512, 860, 2], [1920, 1080, 2], [2560, 1440, 2], [1280, 800, 1], [390, 844, 3]]) {
+    const ratio = artPixelRatio(w, h, dpr), pixels = Math.round(w * ratio) * Math.round(h * ratio)
+    assert.ok(pixels <= ART_PIXEL_BUDGET * 1.01, `art within budget at ${w}×${h}@${dpr}`)
+    const scale = lightFieldScale(Math.round(w * ratio), Math.round(h * ratio))
+    assert.ok(scale <= 1 && pixels * scale * scale <= LIGHTING_PIXEL_BUDGET.ordinary * 1.01, `field within the lighting budget at ${w}×${h}@${dpr}`)
+  }
+  assert.equal(lightFieldScale(1280, 800), 1, 'a frame inside the lighting budget keeps a full-size field')
+})

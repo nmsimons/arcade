@@ -1,3 +1,4 @@
+import { fillSnappedRect, pixelCentre, pixelGrid, snapLength, snapRect } from './pixelGrid.ts'
 import type { Platform, Player } from './model.ts'
 import { airBoostStrength } from './model.ts'
 import { LEVEL_GRID_SIZE, levelHeight } from './level.ts'
@@ -41,10 +42,16 @@ export function drawClimbables(ctx: CanvasRenderingContext2D, p: Player, world: 
 /** Ladders, and the hatch in the ceiling at the top of any that has one, open by `hatchOpening` of the ladder's index. */
 export function drawLadders(ctx: CanvasRenderingContext2D, world: Pick<ClimbableWorld, 'ladders'>, hatchOpening: (index: number) => number = () => 0) {
   for (const [i, ladder] of world.ladders.entries()) {
+    // Rails and rungs on whole pixels (pixelGrid.ts), so the rungs keep an even rhythm under the pixel look. The
+    // ladder's outer edges are snapped once and both rails and every rung fit inside them, so no rung end pokes past
+    // a rail when the two would round to different pixels.
+    const grid = pixelGrid(ctx)
+    const [left, top, width, height] = snapRect(grid, ladder.x - 8, ladder.top, 16, ladder.bottom - ladder.top)
+    const rail = snapLength(grid, 2.5)
     ctx.fillStyle = '#87958b'
-    ctx.fillRect(ladder.x - 8, ladder.top, 2.5, ladder.bottom - ladder.top)
-    ctx.fillRect(ladder.x + 5.5, ladder.top, 2.5, ladder.bottom - ladder.top)
-    for (let y = ladder.top; y <= ladder.bottom; y += 14) ctx.fillRect(ladder.x - 8, y, 16, 2)
+    ctx.fillRect(left, top, rail, height)
+    ctx.fillRect(left + width - rail, top, rail, height)
+    for (let y = ladder.top; y <= ladder.bottom; y += 14) fillSnappedRect(ctx, left, y, width, 2, grid)
     if (ladder.hatch) drawCeilingHatch(ctx, ladder, hatchOpening(i))
   }
 }
@@ -123,12 +130,18 @@ export function drawLevelBackdrop(ctx: CanvasRenderingContext2D, level: JumpLeve
 }
 function drawCourseWall(ctx: CanvasRenderingContext2D, level: JumpLevel, view: { x: number; y: number; w: number; h: number }, zoom: number) {
   ctx.fillStyle = '#f1f1ed'; ctx.fillRect(0, 0, level.width, levelHeight(level)); reportWall(ctx.canvas, () => ctx.getTransform())
-  ctx.lineWidth = 1 / zoom; ctx.strokeStyle = '#353f4810'; ctx.beginPath()
-  // Zoomed-out views omit minor lines, but every line remains on the same snap lattice.
+  const pixels = pixelGrid(ctx)
+  ctx.lineWidth = 1 / (pixels.aligned ? pixels.scale : zoom); ctx.strokeStyle = '#353f4810'; ctx.beginPath()
+  // Zoomed-out views omit minor lines, but every line remains on the same snap lattice. Each hairline is stroked
+  // through the middle of the pixel it falls in (pixelGrid.ts), so all of them read as one even pixel.
   const grid = LEVEL_GRID_SIZE * 2 ** Math.max(0, Math.ceil(Math.log2(8 / (LEVEL_GRID_SIZE * zoom))))
-  for (let x = Math.max(0, Math.floor(view.x / grid) * grid); x <= Math.min(level.width, view.x + view.w); x += grid) { ctx.moveTo(x, view.y); ctx.lineTo(x, view.y + view.h) }
+  for (let x = Math.max(0, Math.floor(view.x / grid) * grid); x <= Math.min(level.width, view.x + view.w); x += grid) {
+    const at = pixelCentre(pixels, x, 'x'); ctx.moveTo(at, view.y); ctx.lineTo(at, view.y + view.h)
+  }
   const bottom = levelHeight(level), firstY = bottom - Math.floor((bottom - Math.max(0, view.y)) / grid) * grid
-  for (let y = firstY; y <= Math.min(bottom, view.y + view.h); y += grid) { ctx.moveTo(view.x, y); ctx.lineTo(view.x + view.w, y) }
+  for (let y = firstY; y <= Math.min(bottom, view.y + view.h); y += grid) {
+    const at = pixelCentre(pixels, y, 'y'); ctx.moveTo(view.x, at); ctx.lineTo(view.x + view.w, at)
+  }
   ctx.stroke()
   const area = { x: Math.max(0, view.x), y: Math.max(0, view.y),
     w: Math.min(level.width, view.x + view.w) - Math.max(0, view.x),

@@ -2139,7 +2139,17 @@ it reads as soft dust rather than spray. These effects are presentation only
 (`worldEffects.ts`, `impactRender.ts`): they are kept beside the run, never on
 it, are drawn from gameplay time, and freeze while paused. A walk, a small hop
 or a step down draws nothing. Reduced water effects draw no splash and record
-none, so restoring them replays nothing. Coverage lives in
+none, so restoring them replays nothing.
+A body braced on a wall and sliding down it faster than 120 units/s (the wall
+brace pose, including a steep canted face whose slope the hands share) leaves a
+faint trail of dust up the face, a puff every 1/24 s from the touching feet and
+hands in turn, and on stone or steel, once the slide is quick, a few small
+sparks that peel off the hand or foot with most of its speed and wink out within
+about a quarter second. Running near full speed on stone or steel strikes two
+or three short sparks back off the floor with each footfall. Sparks are their
+own light; dust receives it. The slide plays a soft slide loop with only a faint
+scrape under it, brightening as it quickens (`wall-slide`, `sound.ts`); feet on
+a slope keep their own grit. Coverage lives in
 `tests/jumping-world-effects.test.mjs`.
 A landing that raises dust also sounds as an impact, not a step: the player's
 is a deeper cushioned thump with a little grit, about 5 dB over a running step

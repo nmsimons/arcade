@@ -1,11 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { JumpingAudioState } from '../src/games/jumping/audioState.ts'
+import { loopTone } from '../src/games/jumping/sound.ts'
+import { columnSlideLevel } from './helpers/jumpingWallSlide.mjs'
 import { createRun, stepRun, setWaterEffectsEnabled } from './helpers/jumping-active-run.mjs'
 import { blankTrial } from '../src/games/jumping/level.ts'
 import { NEUTRAL_INPUT, STEP } from '../src/games/jumping/model.ts'
-import { MAX_WORLD_EFFECTS, SPLASH_MIN_SPEED, WORLD_EFFECT_LIFE, landingDustStrength, recordWorldEffect, splashEnergy, worldEffectLife, worldEffects } from '../src/games/jumping/worldEffects.ts'
-import { IMPACT_DUST_COLOR, SPLASH_COLOR, drawImpactEffects, drawSplashes } from '../src/games/jumping/impactRender.ts'
+import { MAX_WORLD_EFFECTS, RUN_SPARK_SPEED, SPLASH_MIN_SPEED, WALL_SLIDE_FULL_SPEED, WALL_SLIDE_MIN_SPEED, WALL_SLIDE_SPARK_STRENGTH, WORLD_EFFECT_LIFE, landingDustStrength, recordWorldEffect, runSparkStrength, splashEnergy, wallSlideStrength, worldEffectLife, worldEffects } from '../src/games/jumping/worldEffects.ts'
+import { IMPACT_DUST_COLOR, SPARK_COLOR, SPLASH_COLOR, drawImpactEffects, drawSplashes, drawSparkEffects } from '../src/games/jumping/impactRender.ts'
 import { GameCamera, LANDING_SETTLE_PIXELS, LANDING_SETTLE_SECONDS, gameCamera } from '../src/games/jumping/camera.ts'
 
 const FLOOR = blankTrial().entrance.y
@@ -213,4 +215,132 @@ test('splash drops stay above the waterline and are gone within 0.6 s; reduced w
   run.waterSurface.enabled = false
   const reduced = recorder(); drawSplashes(reduced.ctx, run)
   assert.equal(reduced.calls.length, 0)
+})
+
+/** Drops the player beside a tall wall, holding toward it, with the sound observer watching as the game does. */
+function wallSlide(change = () => {}, move = 1, seconds = 1.2) {
+  const level = blankTrial()
+  level.platforms = [{ x: 700, y: 0, w: 80, h: 920 }]
+  level.entrance = { x: 700 - 13, y: 150 }
+  change(level)
+  const run = createRun(level), audio = new JumpingAudioState(), frames = []
+  audio.reset(run.player, run)
+  for (let time = 0; time < seconds; time += STEP) {
+    stepRun(run, { ...NEUTRAL_INPUT, move }); audio.step(run.player, run, STEP)
+    const loops = audio.drain().loops.filter(l => l.kind === 'wall-slide')
+    frames.push({ braced: !!run.player.wallBrace?.active, vy: run.player.vy, grounded: run.player.grounded, loops })
+  }
+  return { run, frames, scrapes: worldEffects(run).filter(e => e.kind === 'wall-slide') }
+}
+
+test('sliding down a wall in the brace scrapes: a rising rasp, a dust trail up the face, and sparks off stone or steel', () => {
+  const { run, frames, scrapes } = wallSlide()
+  assert.ok(frames.some(f => f.braced && f.vy > 400), 'the robot braces and slides down the wall')
+  // The rasp starts once the slide is moving and brightens as it quickens.
+  const scraping = frames.filter(f => f.loops.length)
+  assert.ok(scraping.length > 10, `${scraping.length} frames of scrape`)
+  assert.ok(frames.every(f => !f.loops.length || f.braced && f.vy > WALL_SLIDE_MIN_SPEED), 'only while braced and sliding down')
+  assert.ok(scraping.at(-1).loops[0].pace > scraping[0].loops[0].pace)
+  assert.equal(frames.at(-1).loops.length, 0, 'silent once landed')
+  // Puffs sit on the face, at the hands' and feet's heights in turn, shed one after another up the slide's path.
+  assert.ok(scrapes.length >= 4, `${scrapes.length} puffs`)
+  for (const e of scrapes) {
+    assert.ok(Math.abs(e.x - 700) < .2, `on the face, at ${e.x}`)
+    assert.equal(e.up, 1); assert.ok(Math.abs(Math.cos(e.angle) + 1) < 1e-9, 'facing out of the wall')
+    assert.equal(e.size, 60)
+  }
+  assert.ok(scrapes.every((e, i) => i === 0 || e.time > scrapes[i - 1].time))
+  assert.ok(scrapes.some(e => (e.sparks ?? 0) > 0), 'concrete throws sparks once the slide is quick')
+  assert.ok(scrapes.every(e => !e.sparks || e.strength > WALL_SLIDE_SPARK_STRENGTH), 'but not at a crawl')
+  const rasp = pace => loopTone({ kind: 'wall-slide', pace, size: 0, volume: 1, pan: 0 })
+  assert.ok(rasp(1).cutoff > rasp(0).cutoff && rasp(1).frequency > rasp(0).frequency, 'brighter and higher as it quickens')
+  assert.ok(rasp(.5).cutoff < loopTone({ kind: 'slide', pace: .5, size: 0, volume: 1, pan: 0 }).cutoff, 'a soft slide, no brighter than feet on a slope')
+  assert.ok(rasp(1).body < .05, 'with only a faint scrape under it')
+  assert.ok(wallSlideStrength(WALL_SLIDE_MIN_SPEED) === 0 && wallSlideStrength(WALL_SLIDE_FULL_SPEED) === 1)
+  // An earth wall scrapes and sheds dust, but has nothing hard enough to spark.
+  const earth = wallSlide(l => { l.platforms[0].material = 'earth' }).scrapes
+  assert.ok(earth.length >= 4 && earth.every(e => !e.sparks), 'no sparks off earth')
+  // The other side mirrors it.
+  const left = wallSlide(l => { l.platforms = [{ x: 300, y: 0, w: 80, h: 920 }]; l.entrance = { x: 380 + 13, y: 150 } }, -1).scrapes
+  assert.ok(left.length >= 4 && left.every(e => Math.abs(e.x - 380) < .2 && Math.abs(Math.cos(e.angle) - 1) < 1e-9))
+})
+
+test('sliding down Exit\'s steep column with the hands braced on it rasps as a wall slide, not as feet on a slope', () => {
+  for (const side of [-1, 1]) {
+    const run = createRun(columnSlideLevel(side)), audio = new JumpingAudioState(), kinds = new Set()
+    run.started = true; audio.reset(run.player, run)
+    for (let i = 0; i < 160; i++) {
+      stepRun(run, { ...NEUTRAL_INPUT, move: i < 12 ? -side : side, jump: i < 18 }); audio.step(run.player, run, STEP)
+      for (const loop of audio.drain().loops) if (loop.kind.includes('slide')) kinds.add(loop.kind)
+    }
+    assert.deepEqual([...kinds], ['wall-slide'], `side ${side}`)
+    const scrapes = worldEffects(run).filter(e => e.kind === 'wall-slide')
+    assert.ok(scrapes.length >= 3 && scrapes.every(e => Math.sign(Math.cos(e.angle)) === -side), `side ${side}: ${scrapes.length} puffs`)
+  }
+})
+
+test('falling past a wall without bracing on it leaves no scrape', () => {
+  const away = wallSlide(() => {}, 0)
+  assert.ok(away.frames.every(f => !f.loops.length) && away.scrapes.length === 0, 'not braced')
+})
+
+test('a wall scrape draws faint dust against the face, and emissive sparks over the body that throw them', () => {
+  const run = { activeTime: .05 }
+  recordWorldEffect(run, effect('wall-slide', 0, { angle: Math.PI, strength: .8, sparks: 1, speed: 900 }))
+  const dust = recorder(); drawImpactEffects(dust.ctx, run)
+  const fills = dust.calls.filter(c => c[0] === 'fill'), puffs = dust.calls.filter(c => c[0] === 'ellipse')
+  assert.ok(fills.length === 3 && fills.every(c => c[1] === IMPACT_DUST_COLOR && c[2] <= .05), `faint dust: ${fills.map(c => c[2])}`)
+  assert.ok(puffs.every(c => Math.abs(Math.abs(c[5]) - Math.PI / 2) < 1e-9), 'flattened against the face')
+  assert.ok(puffs.every(c => c[1] <= 500), 'off the wall, on the open side')
+  const exposures = [], sparks = recorder()
+  drawSparkEffects(sparks.ctx, run, (_ctx, exposure, draw) => { exposures.push(exposure); draw() })
+  assert.deepEqual(exposures, [1], 'their own light')
+  const streaks = sparks.calls.filter(c => c[0] === 'fill')
+  assert.equal(streaks.length, 4, 'a full-strength scrape throws a few')
+  assert.ok(streaks.every(c => c[1] === SPARK_COLOR))
+  assert.ok(sparks.calls.filter(c => c[0] === 'lineTo').every(c => c[1] < 500), 'thrown out from the wall')
+  assert.ok(sparks.calls.filter(c => c[0] === 'lineTo').every(c => c[2] > 400), "carried on down with the slide")
+  const again = recorder(); drawSparkEffects(again.ctx, run)
+  assert.deepEqual(again.calls, sparks.calls, 'evaluated from gameplay time, never random')
+  const plain = { activeTime: .05 }; recordWorldEffect(plain, effect('wall-slide', 0, { angle: Math.PI }))
+  const none = recorder(); drawSparkEffects(none.ctx, plain)
+  assert.equal(none.calls.length, 0, 'no sparks off a soft face')
+  run.activeTime = WORLD_EFFECT_LIFE['wall-slide'] + .01
+  const after = recorder(); drawImpactEffects(after.ctx, run); drawSparkEffects(after.ctx, run)
+  assert.equal(after.calls.length, 0, 'gone once their time is up')
+})
+
+test('a robot running flat out strikes a few sparks back off a stone or steel floor with each step; a walk or earth does not', () => {
+  const runAcross = (move, change = () => {}) => {
+    const level = blankTrial(); change(level)
+    const run = createRun(level), audio = new JumpingAudioState(), steps = []
+    audio.reset(run.player, run)
+    for (let i = 0; i < 180; i++) {
+      stepRun(run, { ...NEUTRAL_INPUT, move }); audio.step(run.player, run, STEP); audio.drain()
+      const last = worldEffects(run).filter(e => e.kind === 'step-sparks').at(-1)
+      if (last && last.time === run.activeTime) steps.push({ e: last, x: run.player.x, y: run.player.y, vx: run.player.vx })
+    }
+    return steps
+  }
+  const steps = runAcross(1)
+  assert.ok(steps.length >= 3, `${steps.length} sparking steps`)
+  for (const { e, x, y } of steps) {
+    assert.ok(Math.abs(e.x - x) < 30 && Math.abs(e.y - y) < 4, `at a foot: ${e.x - x}, ${e.y - y}`)
+    assert.ok(e.sparks > 0 && e.sparks <= .5, 'a few, smaller than a hard wall slide')
+    assert.ok(e.speed < 0 && e.follow > RUN_SPARK_SPEED, 'thrown back against the run')
+    assert.ok(Math.abs(Math.sin(e.angle) + 1) < 1e-6, 'up off the floor')
+  }
+  assert.ok(runAcross(-1).every(({ e }) => e.speed > 0), 'and the other way')
+  assert.equal(runAcross(.5).length, 0, 'not at a walk')
+  assert.equal(runAcross(1, l => { l.platforms = [{ x: 0, y: 880, w: 1800, h: 40, material: 'earth' }]; l.entrance = { x: 160, y: 880 } }).length, 0, 'not on earth')
+  assert.equal(runSparkStrength(RUN_SPARK_SPEED), 0)
+  // Drawn as sparks only, behind the running foot and above the floor.
+  const run = { activeTime: .04 }; recordWorldEffect(run, steps[0].e); run.activeTime = steps[0].e.time + .04
+  const dust = recorder(); drawImpactEffects(dust.ctx, run)
+  assert.equal(dust.calls.length, 0, 'no dust')
+  const sparks = recorder({ e: 500 - steps[0].e.x, f: 400 - steps[0].e.y }); drawSparkEffects(sparks.ctx, run)
+  const points = sparks.calls.filter(c => c[0] === 'lineTo')
+  // Each streak is a quad: tail, head, head, tail. Its tail reaches back toward the foot, as the view follows the run.
+  const heads = points.filter((_, i) => i % 3 < 2)
+  assert.ok(heads.length >= 4 && heads.every(c => c[1] < steps[0].e.x && c[2] < steps[0].e.y), JSON.stringify(heads.map(c => [c[1] - steps[0].e.x, c[2] - steps[0].e.y])))
 })

@@ -16,7 +16,10 @@ test('WebGL layers draw the backdrop and terrain as Canvas does, and report the 
     const level = parseLevel(await (await fetch('/levels/jumping/fulltilt.jump-level.json')).json())
     const run = createPreviewRun(level), definition = { nightMode: false, ambient: 0, lights: [] }
     // The opening hills: moss on earth, a chalk overhang, the steel wall and the panelled backdrop.
-    const view = { x: 40.25, y: level.height - 820.5, zoom: .7, width: 900, height: 560 }
+    // On whole canvas pixels, as the play camera always is (UntitledJumpingGame.tsx): artwork snapped to the pixel
+    // grid (pixelGrid.ts) lands on the same pixels whether drawn live or retained in a layer.
+    const onGrid = (value, zoom) => Math.round(value * zoom) / zoom
+    const view = { x: onGrid(40.25, .7), y: onGrid(level.height - 820.5, .7), zoom: .7, width: 900, height: 560 }
     const draw = renderer => {
       const canvas = document.createElement('canvas'); canvas.width = view.width; canvas.height = view.height
       const ctx = canvas.getContext('2d', { willReadFrequently: true })
@@ -60,7 +63,7 @@ test('WebGL layers draw the backdrop and terrain as Canvas does, and report the 
   expect(result.block).toBeLessThan(2)
   // The WebGL backdrop reports the same camera Canvas's wall does.
   expect(result.walls[1]).toEqual(result.walls[0])
-  expect(result.walls[0]).toEqual([.7, .7, -28.175, expect.any(Number)])
+  expect(result.walls[0]).toEqual([.7, .7, -28, expect.any(Number)])
 })
 
 // The whole frame drawn by WebGL on its own canvas, exposure included: daylight levels with coins, ropes,
@@ -80,7 +83,10 @@ for (const [title, file] of frames) test(`the WebGL frame draws ${title} as Canv
       import('/src/games/jumping/level.ts'), import('/src/games/jumping/lightingDefinition.ts')])
     await document.fonts.ready
     const level = parseLevel(await (await fetch(`/levels/jumping/${encodeURIComponent(name)}`)).json()), run = createPreviewRun(level), definition = lightingForLevel(level)
-    const width = 960, height = 600, view = { x: run.player.x - 299.63, y: run.player.y - 259.39, width, height, zoom: 1.5789 }
+    // On whole canvas pixels, as the play camera always is (UntitledJumpingGame.tsx), so pixel-snapped artwork
+    // (pixelGrid.ts) lands alike whether a layer retained it or the frame drew it live.
+    const onGrid = value => Math.round(value * 1.5789) / 1.5789
+    const width = 960, height = 600, view = { x: onGrid(run.player.x - 299.63), y: onGrid(run.player.y - 259.39), width, height, zoom: 1.5789 }
     const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height
     const ctx = canvas.getContext('2d', { willReadFrequently: true })
     const reference = new LightingRenderer({ backend: 'canvas' }), lighting = new LightingRenderer({ backend: 'canvas' })
@@ -150,6 +156,33 @@ test('the world renderer gives WebGL every frame of play, by day and by night, a
   expect(result.advanced).toBe(3)
 })
 
+// The game sizes its canvas by `drawsWebGL`: play goes to WebGL (at the screen's density), the studio and a level
+// whose frames WebGL turned down to Canvas (within its lighting budget). A frame Canvas must draw beyond that budget is
+// drawn at a whole fraction of the size and scaled up, rather than refused.
+test('the world renderer says which frames WebGL draws, and Canvas draws one too large for its budget scaled up', async ({ page }) => {
+  await page.goto('/lab/lighting-lab')
+  await expect(page.locator('.lighting-lab-study')).toBeVisible()
+  const result = await page.evaluate(async () => {
+    const [{ LightingRenderer }, { WorldRenderer }, { createPreviewRun }, { parseLevel }, { lightingForLevel }] = await Promise.all([
+      import('/src/games/jumping/lightingRender.ts'), import('/src/games/jumping/worldRenderer.ts'), import('/src/games/jumping/challenge.ts'),
+      import('/src/games/jumping/level.ts'), import('/src/games/jumping/lightingDefinition.ts')])
+    const level = parseLevel(await (await fetch('/levels/jumping/fulltilt.jump-level.json')).json()), run = createPreviewRun(level)
+    const host = document.body.appendChild(document.createElement('div'))
+    const canvas = host.appendChild(document.createElement('canvas')); canvas.width = 2400; canvas.height = 1500
+    const lighting = new LightingRenderer({ backend: 'canvas' }), renderer = new WorldRenderer(lighting, canvas, 'software')
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    try {
+      const play = renderer.drawsWebGL(run), studio = renderer.drawsWebGL(run, true), none = renderer.drawsWebGL(null)
+      const stats = renderer.render(ctx, run, lightingForLevel(level), { x: run.player.x - 600, y: run.player.y - 400, zoom: 2, width: 2400, height: 1500 }, 0, true)
+      const pixels = ctx.getImageData(0, 0, 2400, 1500).data
+      let opaque = 0
+      for (let i = 3; i < pixels.length; i += 4) if (pixels[i] === 255) opaque++
+      return { play, studio, none, backend: stats.backend, covered: opaque / (pixels.length / 4) }
+    } finally { renderer.dispose(); lighting.dispose(); host.remove() }
+  })
+  expect(result).toEqual({ play: true, studio: false, none: false, backend: expect.stringMatching(/canvas|gpu/), covered: 1 })
+})
+
 // The default: WebGL wherever the GPU runs it. A software driver, such as this headless browser's SwiftShader
 // usually is, leaves every frame to Canvas and adds no second canvas.
 test('the default draws with WebGL only on a GPU, and ?renderer=canvas turns it off', async ({ page }) => {
@@ -192,3 +225,50 @@ test('levels the layers do not cover yet stay entirely on Canvas', async ({ page
   }, builtinLevelFile('13b9b9d7-7937-4989-bc03-21238e7e58f2'))
   expect(result).toBeNull()
 })
+
+// A frame larger than the lighting budget draws its light field smaller and reads it back smoothly
+// (lightingBudget.ts `lightFieldScale`): the art keeps full detail, and the light matches a full-size field but for
+// slightly softer light and shadow edges. Lamps at night (escapade) and a cave's regions (Exit I).
+for (const [title, file, lamps] of [['escapade', 'escapade.jump-level.json', true], ['Exit I', builtinLevelFile('13b9b9d7-7937-4989-bc03-21238e7e58f2'), false]])
+  test(`a large WebGL frame of ${title} lights through a smaller field as through a full-size one`, async ({ page }) => {
+    await page.goto('/lab/lighting-lab')
+    await expect(page.locator('.lighting-lab-study')).toBeVisible()
+    const result = await page.evaluate(async name => {
+      const [{ LightingRenderer }, { WebGLWorldFrame }, { createPreviewRun }, { parseLevel }, { lightingForLevel }, { lightFieldScale }] = await Promise.all([
+        import('/src/games/jumping/lightingRender.ts'), import('/src/games/jumping/worldFrame.ts'), import('/src/games/jumping/challenge.ts'),
+        import('/src/games/jumping/level.ts'), import('/src/games/jumping/lightingDefinition.ts'), import('/src/games/jumping/lightingBudget.ts')])
+      await document.fonts.ready
+      const level = parseLevel(await (await fetch(`/levels/jumping/${encodeURIComponent(name)}`)).json()), run = createPreviewRun(level), definition = lightingForLevel(level)
+      const zoom = 2.5, width = 2400, height = 1500
+      const view = { x: Math.round((run.player.x - 480) * zoom) / zoom, y: Math.round((run.player.y - 400) * zoom) / zoom, width, height, zoom }
+      const lighting = new LightingRenderer({ backend: 'canvas' }), glCanvas = document.createElement('canvas'), frame = new WebGLWorldFrame(glCanvas, true)
+      const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height
+      const ctx = canvas.getContext('2d', { willReadFrequently: true })
+      const draw = lightScale => {
+        const advanced = lighting.advance(definition, run, 0), night = advanced.lighting.nightMode ?? false
+        const stats = frame.render(run, { ...view, lightScale }, advanced.lighting, lighting.casters(run, night), advanced.sources)
+        if (!stats) return null
+        ctx.clearRect(0, 0, width, height); ctx.drawImage(glCanvas, 0, 0)
+        return { pixels: ctx.getImageData(0, 0, width, height).data, bytes: stats.bufferBytes, lights: stats.lights }
+      }
+      try {
+        const scale = lightFieldScale(width, height), full = draw(1), small = draw(scale)
+        if (!full || !small) return { declined: frame.declined }
+        const a = full.pixels, b = small.pixels
+        let total = 0, block = 0
+        for (let i = 0; i < a.length; i += 4) for (let k = 0; k < 3; k++) total += Math.abs(a[i + k] - b[i + k])
+        for (let by = 0; by + 20 <= height; by += 20) for (let bx = 0; bx + 20 <= width; bx += 20) {
+          let sum = 0
+          for (let y = by; y < by + 20; y++) for (let x = bx; x < bx + 20; x++) for (let k = 0; k < 3; k++) { const i = (y * width + x) * 4 + k; sum += a[i] - b[i] }
+          block = Math.max(block, Math.abs(sum) / 1200)
+        }
+        return { scale, mean: total / (a.length * .75), block, lights: small.lights, saved: full.bytes - small.bytes }
+      } finally { lighting.dispose(); frame.dispose() }
+    }, file)
+    expect(result.declined).toBeUndefined()
+    expect(result.scale).toBeLessThan(.8)
+    if (lamps) expect(result.lights).toBeGreaterThan(0)
+    expect(result.saved).toBeGreaterThan(0)
+    expect(result.mean).toBeLessThan(.5)
+    expect(result.block).toBeLessThan(2)
+  })

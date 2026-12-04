@@ -12,8 +12,11 @@ import { chargingBayOpening } from './goal.ts'
 import { triggerToggleGroup } from './toggleGroups.ts'
 import { powerOut } from './power.ts'
 import { powerDownWarning } from './powerDownWarning.ts'
-import { landingDustStrength, PROP_TICK_STRENGTH, recordWorldEffect, splashEnergy, splashEntrySpeed } from './worldEffects.ts'
+import { landingDustStrength, PROP_TICK_STRENGTH, recordWorldEffect, runSparkStrength, splashEnergy, splashEntrySpeed, WALL_SLIDE_INTERVAL,
+  WALL_SLIDE_SPARK_STRENGTH, wallSlideStrength } from './worldEffects.ts'
 import type { WorldEffectKind } from './worldEffects.ts'
+import { bodySize } from './sizeFrame.ts'
+import { wallBraceSharesSlide } from './poses/slidingPose.ts'
 import type { Platform } from './model.ts'
 import type { PlayerCollider } from './playerContacts.ts'
 import { levelAmbience, listenerUnderwater, runningPumps, underOpenSky } from './ambience.ts'
@@ -24,7 +27,7 @@ import { goalEase } from './goal.ts'
 import { openAirAt } from './environment.ts'
 import { levelGaugeMarks } from './levelGauge.ts'
 
-export type LoopKind = 'ball' | 'box' | 'gate-open' | 'gate-close' | 'elevator' | 'booster' | 'shovebot' | 'robot-servo' | 'pump' | 'slide' | 'slide-ice'
+export type LoopKind = 'ball' | 'box' | 'gate-open' | 'gate-close' | 'elevator' | 'booster' | 'shovebot' | 'robot-servo' | 'pump' | 'slide' | 'slide-ice' | 'wall-slide'
 export type CueKind = 'footstep' | 'robot-footstep' | 'landing' | 'robot-landing' | 'box-impact' | 'ball-impact' | 'gadget-impact' | 'clunk' | 'water-entry' | 'switch' | 'timer-paused' | 'time-penalty' | 'coin' | 'emp' | 'power-down' | 'power-warning' | 'emp-shot' | 'repulsor' | 'tractor' | 'shove'
   | 'relay' | 'drip' | 'bubble' | 'bird-whistle' | 'bird-trill' | 'bird-chirp' | 'air-brake' | 'rope-snap'
 /** What a step or landing comes down on, which colours its sound (sound.ts). */
@@ -67,6 +70,20 @@ const fallSpeed = (actor: Pick<Player, 'wall' | 'inverted'>, vx: number, vy: num
 /** How hard a prop meeting something at this closing speed (units/s) knocks: nothing at a nudge, full at about a long drop. */
 const PROP_KNOCK_SPEED = 60
 const propKnock = (speed: number) => speed > PROP_KNOCK_SPEED ? .2 + clamp((speed - PROP_KNOCK_SPEED) / 740) * .8 : 0
+/**
+ * The face a braced hand or foot scrapes at this point, just inside the wall: its material alone, since ground cover
+ * grows on a top and not down a side. Machinery, the bus and robots are metal; a crate wood and a ball rubber.
+ */
+function wallSurface(run: Run, x: number, y: number): Surface | undefined {
+  const hit = solidColliders(run).find(c => pointInside(c.platform, x, y))
+  if (!hit) return undefined
+  return hit.id.startsWith('terrain:') ? terrainSurface({ ...hit.platform, groundCover: undefined }) : surfaceOf(hit)
+}
+/** Sliding down a steep canted wall on the feet, with the hands braced on that same face: the wall slide pose. */
+const bracedSlide = (actor: Player) => !!(actor.sliding?.active && actor.wallBrace?.active && wallBraceSharesSlide(actor))
+/** Where a braced body's feet and hands meet the wall, below its origin in body units (wallBracePose.ts). */
+const WALL_SLIDE_LIMBS = [{ y: -15, limbs: 'feet' }, { y: -44, limbs: 'hands' }] as const
+
 /** A gate or lift arriving at the end of its travel stops dead, and clunks, from at least this speed (units/s). */
 const MECHANISM_CLUNK_SPEED = 30
 
@@ -201,6 +218,8 @@ export class JumpingAudioState {
   private endingTime: number | null = null
   /** The power-down warning beat last sounded, so each beat beeps once. */
   private warningBeat: number | null = null
+  /** Each body sliding down a wall: seconds to its next puff of scrape, and the limb that sheds it (wallSlide). */
+  private wallScrapes = new Map<string, { due: number; next: number }>()
 
   reset(p: Player, run: Run | null) {
     this.previous = snapshot(p, run)
@@ -208,7 +227,7 @@ export class JumpingAudioState {
     this.playerWater = waterContact(this.previous.water)
     this.propWater = this.previous.props.map(b => waterContact(b.water))
     this.robotWater = this.previous.robots.map(robot => waterContact(robot.water))
-    this.robotFalls = []; this.mechanismSpeeds = []
+    this.robotFalls = []; this.mechanismSpeeds = []; this.wallScrapes.clear()
     this.listening = { run, listener: p }
     this.underwater = listenerUnderwater(run, p)
     const time = run?.activeTime ?? 0
@@ -261,10 +280,20 @@ export class JumpingAudioState {
       if (landing && dust > 0) cue('landing', p.x, p.y, .45 + .55 * dust, undefined, surface)
       else cue('footstep', p.x, p.y, landing ? .5 + clamp(fall / 800) * .5 : .3 + clamp(speed / 350) * .5, undefined, surface)
       this.stepCooldown = .09
+      // Flat out on stone or steel, each striking foot scuffs a few sparks back off the floor.
+      const strike = !landing && run && !p.wall && (surface === 'stone' || surface === 'metal') ? runSparkStrength(speed) : 0
+      const foot = p.anim.footwork?.feet.find((f, i) => f.planted && before.feet[i] === false)
+      if (run && strike > 0 && foot) {
+        const up = p.inverted ? -1 : 1, angle = Math.atan2(-Math.cos(p.groundAngle) * up, Math.sin(p.groundAngle) * up)
+        const along = p.vx * Math.cos(p.groundAngle) + p.vy * Math.sin(p.groundAngle), back = -Math.sign(along) || -p.facing
+        recordWorldEffect(run, { kind: 'step-sparks', x: foot.x, y: foot.y, strength: strike, size: 60, angle, up,
+          time: run.activeTime, sparks: .5 * strike, speed: back * 160, follow: along })
+      }
     }
     if (dust > 0) effect('landing', p.x, p.y, dust, 60, p.groundAngle, p.inverted ? -1 : 1)
     this.loops = []
-    if (continuous) this.slide(p, 'player', p)
+    if (continuous) { this.slide(p, 'player', p); this.wallSlide(p, 'player', p, run, dt) }
+    else this.wallScrapes.delete('player')
     const boost = airBoostStrength(p)
     if (continuous && !run?.exit && boost >= .01) {
       this.loops.push({ id: 'player:booster', kind: 'booster', volume: boost, pan: 0, pace: boost, size: 0 })
@@ -313,6 +342,7 @@ export class JumpingAudioState {
           }
           if (dust > 0) effect('landing', robot.x, robot.y, dust, 60, actor.groundAngle, actor.inverted ? -1 : 1)
           this.slide(actor, `robot:${i}`, p)
+          this.wallSlide(actor, `robot:${i}`, p, run, dt)
           if (unpowered) continue
           // Material grip travel excludes idle rope swing. Pull-ups publish root
           // positions rather than velocities, so follow their advancing pose.
@@ -491,11 +521,47 @@ export class JumpingAudioState {
   private slide(actor: Player, id: string, listener: Player) {
     const sliding = actor.sliding?.active ? actor.sliding : null, speed = Math.hypot(actor.vx, actor.vy)
     const ice = sliding ? !!sliding.slick : !!actor.contacts?.support?.platform.frictionless
-    // A slide is in contact with its face throughout; a glide only while standing on the ice.
-    if (!sliding && !(ice && actor.grounded) || speed < 20) return
+    // A slide is in contact with its face throughout; a glide only while standing on the ice. Down a steep wall
+    // with the hands braced on the same face, the slide is a wall slide, and rasps as one (wallSlide).
+    if (!sliding && !(ice && actor.grounded) || speed < 20 || bracedSlide(actor)) return
     const mix = soundPosition(actor.x, actor.y, listener)
     this.loops.push({ id: `${id}:slide`, kind: ice ? 'slide-ice' : 'slide', ...mix,
       volume: mix.volume * clamp((speed - 20) / 260), pace: clamp(speed / 700), size: 0 })
+  }
+
+  /**
+   * A body braced on a wall and sliding down it (the wall brace pose): its hands and feet scrape, a dry rasp that
+   * brightens as the slide gathers speed. Every WALL_SLIDE_INTERVAL the touching feet and hands, in turn, shed a puff
+   * of dust onto the face, so the slide leaves a trail up the wall behind it; on stone or steel a quick slide throws
+   * sparks as well (impactRender.ts). Nothing while rising or at a crawl; on its feet sliding down a slope, only when
+   * the hands brace on the same steep face (bracedSlide), and otherwise that slide grits as its own (slide).
+   */
+  private wallSlide(actor: Player, id: string, listener: Player, run: Run | null, dt: number) {
+    const brace = actor.wallBrace, size = bodySize(actor), speed = fallSpeed(actor, actor.vx, actor.vy)
+    const strength = brace?.active && !actor.grounded && (!actor.sliding?.active || bracedSlide(actor)) && !actor.hang && !actor.climbing && !actor.mantle
+      ? wallSlideStrength(speed / size) : 0
+    if (!brace || strength <= 0) { this.wallScrapes.delete(id); return }
+    const mix = soundPosition(actor.x, actor.y, listener)
+    this.loops.push({ id: `${id}:wall-slide`, kind: 'wall-slide', ...mix, volume: mix.volume * (.3 + .7 * strength), pace: strength, size: 0 })
+    // A body footed on a wall (wallFrame.ts) keeps the brace's wall line in a turned slot: it scrapes unseen.
+    if (!run || actor.wall) return
+    const touching = WALL_SLIDE_LIMBS.filter(limb => Math.max(...brace[limb.limbs]) > .5)
+    if (!touching.length) return
+    let scrape = this.wallScrapes.get(id)
+    if (!scrape) this.wallScrapes.set(id, scrape = { due: 0, next: 0 })
+    scrape.due -= dt
+    if (scrape.due > 0) return
+    scrape.due = Math.max(0, scrape.due + WALL_SLIDE_INTERVAL)
+    const limb = touching[scrape.next++ % touching.length], up = actor.inverted ? -1 : 1
+    const y = actor.y + limb.y * size * up
+    // A canted face (its outward normal) leans along its slope from the point the brace found on it.
+    const [nx, ny] = brace.normal ?? [-brace.direction, 0]
+    const x = brace.normal ? brace.wallX - ny / nx * (y - (brace.wallY ?? y)) : brace.wallX
+    const surface = wallSurface(run, x - nx * 2, y - ny * 2)
+    const sparks = surface === 'stone' || surface === 'metal'
+      ? Math.max(0, Math.min(1, (strength - WALL_SLIDE_SPARK_STRENGTH) / (1 - WALL_SLIDE_SPARK_STRENGTH) * 1.5)) : 0
+    recordWorldEffect(run, { kind: 'wall-slide', x, y, strength, size: 60 * size, angle: Math.atan2(ny, nx), up,
+      time: run.activeTime, ...sparks > 0 ? { sparks, speed } : {} })
   }
 
   /** Now and then a drop falls into a pool within earshot, at a random place along its surface. Not outdoors. */

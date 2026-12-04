@@ -48,8 +48,9 @@ import type { Player } from './characterTypes.ts'
 import { glancePose, idleGlance, robotsStir } from './idleGlance.ts'
 import { powerOut } from './power.ts'
 import { layerSkipped } from './measureLayers.ts'
-import { drawImpactEffects, drawSplashes } from './impactRender.ts'
+import { drawImpactEffects, drawSplashes, drawSparkEffects } from './impactRender.ts'
 import { drawSlabBrackets, slabBracketsPreviewed } from './slabBrackets.ts'
+import { fillSnappedRect, pixelGrid, snapLength, snapRect } from './pixelGrid.ts'
 
 const rounded = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, radius: number) => { ctx.beginPath(); ctx.roundRect(x, y, w, h, radius) }
 export const BALL_COLOR = '#8f9e98'
@@ -84,28 +85,46 @@ export function drawProp(ctx: CanvasRenderingContext2D, b: Prop) {
   const r = b.size / 2, x = b.x - r, y = b.y - b.size
   if (b.kind === 'box') {
     ctx.save(); ctx.translate(b.x, b.y - r); ctx.rotate(b.angle); ctx.translate(-b.x, -b.y + r)
+    // A crate square to the screen (at rest, physics squares it to a whole quarter turn) is drawn on whole pixels
+    // (pixelGrid.ts): its face snapped once, with a one-pixel notch at each corner for the rounding, and its bevels
+    // and seams whole pixels inside it, so its edges are hard rather than half-lit. A tumbling crate keeps the
+    // smooth shape.
+    const grid = pixelGrid(ctx), crisp = grid.square
+    const [left, top, width, height] = snapRect(grid, x, y, b.size, b.size)
+    const face = () => {
+      ctx.beginPath()
+      if (crisp) {
+        const pixel = 1 / grid.scale
+        ctx.rect(left + pixel, top, width - pixel * 2, height); ctx.rect(left, top + pixel, width, height - pixel * 2)
+      } else ctx.roundRect(x, y, b.size, b.size, 2)
+    }
     ctx.fillStyle = b.weight === 'heavy' ? '#6b777d' : '#b3a28d'
-    rounded(ctx, x, y, b.size, b.size, 2); ctx.fill()
+    face(); ctx.fill()
     ctx.save(); ctx.clip()
-    ctx.fillStyle = '#ffffff30'; ctx.fillRect(x, y, b.size, 2); ctx.fillRect(x, y, 1.5, b.size)
-    ctx.fillStyle = '#26382d24'; ctx.fillRect(x, y + b.size - 3, b.size, 3); ctx.fillRect(x + b.size - 2, y, 2, b.size)
+    const lit = snapLength(grid, 2), litSide = snapLength(grid, 1.5), shadeBottom = snapLength(grid, 3), shadeSide = snapLength(grid, 2)
+    // The bevels meet rather than overlap, so no corner doubles up into a muddier pixel: the shade runs the full
+    // bottom and right edges, and the light fills the rest of the top and left.
+    ctx.fillStyle = '#ffffff30'
+    ctx.fillRect(left, top, width - shadeSide, lit); ctx.fillRect(left, top + lit, litSide, height - lit - shadeBottom)
+    ctx.fillStyle = '#26382d24'
+    ctx.fillRect(left, top + height - shadeBottom, width, shadeBottom); ctx.fillRect(left + width - shadeSide, top, shadeSide, height - shadeBottom)
     ctx.restore()
     const seam = Math.max(1, b.size * .025), inset = b.size * .12
     if (b.weight === 'heavy') {
       ctx.fillStyle = '#4d5b62'
-      for (const fraction of [1 / 3, 2 / 3]) ctx.fillRect(x + b.size * fraction - seam, y + inset, seam * 2, b.size - inset * 2)
+      for (const fraction of [1 / 3, 2 / 3]) fillSnappedRect(ctx, left + width * fraction - seam, top + inset, seam * 2, height - inset * 2, grid)
       ctx.fillStyle = '#b6c1c5'; ctx.beginPath()
-      for (const dx of [inset, b.size - inset]) for (const dy of [inset, b.size - inset]) {
-        ctx.moveTo(x + dx + seam, y + dy); ctx.arc(x + dx, y + dy, seam, 0, Math.PI * 2)
+      for (const dx of [inset, width - inset]) for (const dy of [inset, height - inset]) {
+        ctx.moveTo(left + dx + seam, top + dy); ctx.arc(left + dx, top + dy, seam, 0, Math.PI * 2)
       }
       ctx.fill()
     } else {
       ctx.fillStyle = '#938777'
-      for (const fraction of b.branded ? [.16, .84] : [1 / 3, 2 / 3]) ctx.fillRect(x + inset, y + b.size * fraction - seam / 2, b.size - inset * 2, seam)
+      for (const fraction of b.branded ? [.16, .84] : [1 / 3, 2 / 3]) fillSnappedRect(ctx, left + inset, top + height * fraction - seam / 2, width - inset * 2, seam, grid)
     }
     if (b.branded) {
-      const width = b.size * .76, height = width * LAB_LOGO_HEIGHT / LAB_LOGO_WIDTH
-      drawLabLogo(ctx, x + (b.size - width) / 2, y + (b.size - height) / 2, width, b.weight === 'heavy' ? '#b6c1c5' : '#625746')
+      const logoWidth = width * .76, logoHeight = logoWidth * LAB_LOGO_HEIGHT / LAB_LOGO_WIDTH
+      drawLabLogo(ctx, left + (width - logoWidth) / 2, top + (height - logoHeight) / 2, logoWidth, b.weight === 'heavy' ? '#b6c1c5' : '#625746')
     }
     ctx.restore()
   } else {
@@ -342,6 +361,8 @@ export function drawPuzzleWorld(ctx: CanvasRenderingContext2D, run: Run, editor 
       drawPlayer(p, glance?.face ? glancePose(presentedAthletePose(p), glance) : undefined)
     }
   }
+  // Sparks off a wall slide fly out in front of the body that throws them.
+  if (!editor && !layerSkipped('effects')) drawSparkEffects(ctx, run, paint)
   if (level.entrance.kind === 'charging-bay')
     drawChargingBayCover(ctx, level.entrance, editor ? undefined : run.entrance?.elapsed, paint, nightModeEnabled(level.lighting))
   // Empty pods stand open, as a pod does once its robot has woken and stepped out.

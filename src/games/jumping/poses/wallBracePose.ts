@@ -9,6 +9,7 @@ import type { Limb, Point } from '../limbPose.ts'
 import { TUNING } from '../movementTuning.ts'
 import { gaitPose } from '../gait.ts'
 import type { Player } from '../characterTypes.ts'
+import { wallBraceSharesSlide } from './slidingPose.ts'
 
 export function wallBraceArm(p: Player, shoulder: Point, limb: Limb, weight: number, y: number, wallX?: number): Limb {
   const brace = p.wallBrace!, slope = brace.normal ? -brace.normal[1] / brace.normal[0] * p.facing : 0
@@ -74,7 +75,10 @@ export function wallBracePose(p: Player, free: AthletePose): AthletePose {
     }
     return result
   }
+  // Across a narrow gap, feet resting on a separate slipping face, as a ball wedged against the wall, stay on what
+  // carries the body (slidingPose) instead of climbing the wall.
+  const footing = p.sliding && !wallBraceSharesSlide(p) ? 1 - smooth(p.sliding.amount) : 1
   return { hip, waist, shoulder, head,
     frontArm: wallBraceArm(p, shoulder, free.frontArm, brace.hands[0], -43), backArm: wallBraceArm(p, shoulder, free.backArm, brace.hands[1], -46),
-    frontLeg: leg(free.frontLeg, brace.feet[0], -13), backLeg: leg(free.backLeg, brace.feet[1], -17) }
+    frontLeg: leg(free.frontLeg, brace.feet[0] * footing, -13), backLeg: leg(free.backLeg, brace.feet[1] * footing, -17) }
 }

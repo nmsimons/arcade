@@ -185,5 +185,5 @@ export function mirrorPlayerState(p: Player, allRopes = false) {
   }
   if (p.ledgeReach && !seen.has(p.ledgeReach)) { seen.add(p.ledgeReach); p.ledgeReach.y = -p.ledgeReach.y }
   if (p.stepIntent) { p.stepIntent.edgeY = -p.stepIntent.edgeY; if (p.stepIntent.slope !== undefined) p.stepIntent.slope = -p.stepIntent.slope }
-  if (p.sliding) { p.sliding.y = -p.sliding.y; p.sliding.angle = -p.sliding.angle }
+  if (p.sliding) { p.sliding.y = -p.sliding.y; p.sliding.angle = -p.sliding.angle; if (p.sliding.poseAngle !== undefined) p.sliding.poseAngle = -p.sliding.poseAngle }
 }

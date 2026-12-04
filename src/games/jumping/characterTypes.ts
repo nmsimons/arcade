@@ -97,7 +97,9 @@ export interface Player {
   shove?: { time: number; windup: number; direction: number; struck: boolean; contact?: NonNullable<PushHands['palms']> }
   stagger?: number; shoves?: number; shoveDrift?: boolean
   x: number; y: number; vx: number; vy: number; facing: number; grounded: boolean; groundAngle: number
-  sliding: { angle: number; amount: number; time: number; active: boolean; x: number; y: number; balanceSpeed?: number; /** The slide is on frictionless terrain. */ slick?: boolean } | null
+  sliding: { angle: number; amount: number; time: number; active: boolean; x: number; y: number; balanceSpeed?: number; /** The slide is on frictionless terrain. */ slick?: boolean
+    /** The face a slip held between contacts rests on, when it differs from the last contact's `angle` (model.ts slipFaceUnder). Drawing only. */
+    poseAngle?: number } | null
   coyote: number; buffer: number; jumpStrength: number | undefined; jumpHeld: boolean
   jumpLift: { elapsed: number; strength: number; entrySpeed: number; extraSpeed: number; fresh: boolean } | null
   grabCooldown: number; ladderJumpGrace: number

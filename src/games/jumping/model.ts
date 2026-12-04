@@ -185,6 +185,20 @@ function touchesWallFace(platforms: readonly Platform[], wallX: number, directio
   return platforms.some(wall => wallX >= wall.x - .15 && wallX <= wall.x + wall.w + .15
     && exposedWallFaces(platforms, wall, direction, top, bottom).some(x => Math.abs(x - wallX) < .15))
 }
+/** The steep face a body slipping in a narrow gap rests on between contacts: one a short drop of the hull would
+ * meet, too steep to grip, and leaning toward `side` (-1 left, 1 right) like the slip's own face. Presentation reads
+ * it; the motor never does. */
+function slipFaceUnder(p: Player, platforms: readonly Platform[], outline: ReturnType<typeof playerCollisionOutline>, side: number) {
+  const height = p.crouching ? TUNING.crouchHeight : TUNING.height
+  const drop = moveBody([p.x, p.y], [p.x, p.y + 2.5], platforms, height, 1, playerTurnAngle(p), outline)
+  for (const c of drop.contacts) {
+    const face = bodyContact(c.platform, p.x, p.y, c.normal, height, outline?.(c.platform)), angle = Math.atan2(face.nx, -face.ny)
+    // The contact the pose follows is the face's nearest point to the body, as the motor records it.
+    const contact = nearestBoundary(c.platform, p.x, p.y)
+    if (face.ny < -.01 && face.nx * side > 0 && !canGrip(angle, surfaceFriction(c.platform))) return { angle, x: contact.x, y: contact.y, platform: c.platform }
+  }
+  return null
+}
 type WallBraceContact = Omit<NonNullable<Player['wallBrace']>, 'active'>
 function settleWallBrace(p: Player, contact: WallBraceContact | null, dt: number) {
   if (contact) {
@@ -752,7 +766,16 @@ export function stepPlayer(p: Player, input: JumpInput, dt = STEP, platforms: re
       // moving slope briefly catches the feet in a narrow gap.
       p.grounded = false; p.coyote = 0; p.anim.footwork = null
     } else {
-      if (p.sliding) { p.sliding.active = false; p.sliding.amount = Math.max(0, p.sliding.amount - dt / .12); if (!p.sliding.amount) p.sliding = null }
+      // Braced on a wall across a narrow gap from a ball that rolls away, the body meets the ball only every few
+      // ticks as it catches up. The slip pose blends on while that face is still right under the hull, so the brace
+      // cannot take the whole rig between contacts and lift the feet off what carries the body. It starts there
+      // too, on the tick the face the feet stood on turns too steep to grip.
+      const held = p.grounded || !p.wallBrace?.active ? null : p.sliding ? slipFaceUnder(p, platforms, collisionOutline, Math.sign(p.sliding.angle))
+        : previousGround ? slipFaceUnder(p, platforms, collisionOutline, p.wallBrace.direction) : null
+      // A held slip keeps its last contact's angle and time for the motor. The pose follows the face it rests on.
+      if (held && p.sliding) Object.assign(p.sliding, { active: false, x: held.x, y: held.y, poseAngle: held.angle, amount: approach(p.sliding.amount, 1, dt / .12) })
+      else if (held && held.platform === previousGround?.platform) p.sliding = { angle: held.angle, x: held.x, y: held.y, amount: approach(0, 1, dt / .12), time: 0, active: false }
+      else if (p.sliding) { p.sliding.active = false; p.sliding.amount = Math.max(0, p.sliding.amount - dt / .12); if (!p.sliding.amount) p.sliding = null }
       // An uphill landing can have upward world velocity after the collision.
       // Support depends on separating from the surface, not on falling in world Y.
       if (ground && (!collisionOutline || !platforms.some(b => overlaps(p.x, ground!.y, b))) && canGrip(ground.angle, surfaceFriction(ground.platform)) && (p.grounded || p.vx * Math.sin(ground.angle) - p.vy * Math.cos(ground.angle) <= .1)) {

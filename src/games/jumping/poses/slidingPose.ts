@@ -62,7 +62,7 @@ export function slidingPose(p: Player, free: AthletePose): AthletePose {
   const weight = smooth(s.amount) * (1 - (brace ? smooth(brace.amount ?? Math.max(...brace.hands, ...brace.feet)) * floating : 0))
   if (!weight) return free
   const landing = anticipateSlideLanding(p), supported = p.grounded && !s.active
-  const poseAngle = supported ? p.groundAngle : landing?.angle ?? s.angle
+  const poseAngle = supported ? p.groundAngle : landing?.angle ?? s.poseAngle ?? s.angle
   const tx = Math.cos(poseAngle), ty = Math.sin(poseAngle), nx = ty, ny = -tx
   const velocity = s.balanceSpeed ?? p.vx * tx + p.vy * ty, speed = smooth(Math.abs(velocity) / 450)
   const balance = Math.tanh(velocity / 150) * p.facing, correction = Math.sin(s.time * 5.5) * speed

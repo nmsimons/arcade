@@ -1379,6 +1379,23 @@ the limbs snapping back and forth. A separate wall brace keeps its own contact
 and release blend when a slope contact starts, and both poses compose through
 their existing weights.
 
+A body wedged between a wall and a ball that rests against it, as after pressing
+back toward a crate from the ball's steep shoulder, is carried by the ball but
+meets it only every few ticks: the ball rolls away and the body falls to catch up.
+While the wall brace is active, the slide pose holds between those contacts and
+keeps blending in as long as a short drop of the hull (2.5 units) would meet a
+steep face leaning the same way. Without a brace a lapsed slide fades as usual, so
+a body that brushes a steep face and lands does not carry the slide into its
+footing. The pose follows that
+face's nearest point to the body, as a touching tick records it. The slide also
+starts from an active brace on the tick the face the feet stood on turns too
+steep under them, so the brace never shows alone first. Across the gap the brace leaves the feet on the
+slipping face: they do not climb the wall, and the hips do not swing out over
+the ball. The motor never reads the held slide: `sliding.active` stays false and
+its angle and time keep the last contact's values on held ticks, so body motion is
+unchanged. `tests/jumping-ball-wedge-pose.test.mjs`
+presses into the gap in both directions at 120/30 Hz.
+
 The blended slide trunk clears the actual terrain before the arms and legs are
 solved to their targets. A nearly vertical slip must not pull the head or torso
 through a wall that the motor hull already cleared. This correction changes

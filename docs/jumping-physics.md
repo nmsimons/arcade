@@ -1110,7 +1110,9 @@ actual bindings. Regression coverage includes the action-feedback suite and
 - Gait uses resolved travel, not requested speed or velocity before a collision.
   Support transport happens before that measurement, so riding does not make
   the player walk in place. Precision movement remains a walk; above walking
-  speed, blend into a longer jogging stride with an unloaded flight phase.
+  speed, blend into a longer jogging stride with an unloaded flight phase. The
+  blend leaves the walk at full slope, so about 155 already jogs: easing in
+  to the jog drew a hurried walking step up to about 185.
   Intermediate movement grows stride length rather than churning the walking
   steps; the established full-speed running stride remains unchanged. Planted
   footprints stay fixed to their support throughout the transition.

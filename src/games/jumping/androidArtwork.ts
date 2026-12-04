@@ -115,7 +115,9 @@ function armShell(path: AthleteOutline, limb: Limb, build: AndroidBuild) {
   panel(path, along(limb.joint, limb.end, .22), along(limb.joint, limb.end, .86), 2.15, 1.6 * build.forearmScale)
 }
 function legShell(path: AthleteOutline, limb: Limb, build: AndroidBuild) {
-  panel(path, along(limb.root, limb.joint, .04), along(limb.root, limb.joint, .8), 3 * build.thighScale, 2.35 * build.thighScale)
+  // Like the elbow and knee, the thigh plate starts a fifth of the way down so
+  // the dark hip ball shows between it and the pelvis.
+  panel(path, along(limb.root, limb.joint, .2), along(limb.root, limb.joint, .8), 3 * build.thighScale, 2.35 * build.thighScale)
   panel(path, along(limb.joint, limb.end, .15), along(limb.joint, limb.end, .88), 2.25 * build.shinScale, 1.6 * build.calfScale)
 }
 function torso(path: AthleteOutline, pose: AthletePose & AndroidBuild, back: boolean) {
@@ -134,10 +136,12 @@ function torso(path: AthleteOutline, pose: AthletePose & AndroidBuild, back: boo
   path.quadraticCurveTo(...at(waist, 0, .8), ...at(waist, 3.1 * girth, -.8))
   path.lineTo(...at(shoulder, width, drop)); path.lineTo(...at(shoulder, width - inset, collar))
   path.quadraticCurveTo(...at(shoulder, 0, collar - .6), ...at(shoulder, -width + inset, collar)); path.closePath()
-  // Pelvis and chest articulate independently across the original waist.
-  path.moveTo(...at(hip, -3.5 * girth, -1.6)); path.lineTo(...at(hip, -4.2 * girth, .1))
-  path.lineTo(...at(hip, -2.7 * girth, 3.5)); path.quadraticCurveTo(...at(hip, 0, 4.2), ...at(hip, 2.7 * girth, 3.5))
-  path.lineTo(...at(hip, 4.2 * girth, .1)); path.lineTo(...at(hip, 3.5 * girth, -1.6)); path.closePath()
+  // Pelvis and chest articulate independently across the original waist. The
+  // pelvis stops short of the hip ball's lower half so the joint reads, and its
+  // top edge (the waist line) sits halfway up to the waist joint.
+  path.moveTo(...at(hip, -3.4 * girth, -3.2)); path.lineTo(...at(hip, -4.2 * girth, .1))
+  path.lineTo(...at(hip, -2.7 * girth, 2.2)); path.quadraticCurveTo(...at(hip, 0, 2.8), ...at(hip, 2.7 * girth, 2.2))
+  path.lineTo(...at(hip, 4.2 * girth, .1)); path.lineTo(...at(hip, 3.4 * girth, -3.2)); path.closePath()
 }
 function headPoint(head: Point, tilt: number, width = 1) {
   return (x: number, y: number): [number, number] => [head[0] + x * width * Math.cos(tilt) - y * Math.sin(tilt), head[1] + x * width * Math.sin(tilt) + y * Math.cos(tilt)]
@@ -169,11 +173,15 @@ export function drawAndroidTorso(ctx: CanvasRenderingContext2D, pose: AthletePos
   const spine = (from: number, to: number, width: number) =>
     ctx.fill(shape(path => panel(path, along(pose.shoulder, pose.waist, from), along(pose.shoulder, pose.waist, to), width, width)))
   ctx.save(); ctx.clip(body)
-  if (materials.accent && back && (pose.backView ?? 0) >= .5) {
-    // Seen from behind, a cell in the signal colour sits in a dark housing on the spine.
-    ctx.fillStyle = materials.joint; spine(.26, .66, 1.9)
-    ctx.fillStyle = materials.accent; spine(.34, .58, 1.05)
-  } else { ctx.fillStyle = materials.mark; spine(.36, .58, .7) }
+  ctx.fillStyle = materials.mark; spine(.36, .58, .7)
+  // Seen from behind, a cell in the signal colour sits in a dark housing on the spine. It narrows away over the
+  // mark as the back turns from the camera, rather than swapping for it at half turned.
+  const cell = materials.accent && back ? Math.max(0, Math.min(1, ((pose.backView ?? 0) - .3) / .4)) : 0
+  if (cell > 0) {
+    const width = cell * cell * (3 - 2 * cell)
+    ctx.fillStyle = materials.joint; spine(.26, .66, 1.9 * width)
+    ctx.fillStyle = materials.accent!; spine(.34, .58, 1.05 * width)
+  }
   ctx.restore()
 }
 /** As the head turns away its face foreshortens toward the leading edge of the skull. Shared with the lit

@@ -180,3 +180,18 @@ test('passive articulation and a blocked turn keep the body and visible rig insi
     tick({ detach: true }); assert.equal(p.climbing, null, 'release remains available while blocked')
   }
 })
+test('leaning out of a back-to-camera hang brings the near arm round in front gradually, never in one frame', async () => {
+  // A switch at half turned drew the arm behind the head on one frame and across the face on the next.
+  const { nearArmFront } = await import('../src/games/jumping/athleteDraw.ts')
+  const { presentedAthletePose } = await import('../src/games/jumping/athletePose.ts')
+  for (const move of [-1, -.5, .5, 1]) {
+    const { p, tick } = scene(1)
+    const fronts = [nearArmFront(p, presentedAthletePose(p))]
+    for (let i = 0; i < 120; i++) { tick({ move }); fronts.push(nearArmFront(p, presentedAthletePose(p))) }
+    assert.equal(fronts[0], 0, 'hanging still, back to the camera, the arms are behind the head')
+    if (Math.abs(move) === 1) assert.equal(fronts.at(-1), 1, 'side-on, the near arm is in front')
+    const steps = fronts.slice(1).map((front, i) => Math.abs(front - fronts[i]))
+    assert.ok(Math.max(...steps) < .2, `move ${move}: largest step ${Math.max(...steps).toFixed(3)}`)
+    assert.ok(fronts.filter(front => front > .02 && front < .98).length >= 5, `move ${move}: it comes round over several frames`)
+  }
+})

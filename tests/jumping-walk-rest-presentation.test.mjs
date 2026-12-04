@@ -14,8 +14,10 @@ const elbowBend = arm => Math.acos(Math.max(-1, Math.min(1,
 
 test('precision walking stays a walk and rising analog speed promptly becomes a jog', () => {
   assert.equal(gaitPose(TUNING.walkSpeed).run, 0)
-  assert.ok(strideProfile(gaitPose(150).run).duty > .5, 'brisk walking retains overlapping foot support')
-  assert.ok(strideProfile(gaitPose(180).run).duty < .5, 'a slow jog introduces a brief flight phase')
+  assert.ok(strideProfile(gaitPose(135).run).duty > .5, 'a pace just above walking retains overlapping foot support')
+  // Between walking and jogging the walking step must not hurry: a little above walking pace is already a jog.
+  assert.ok(strideProfile(gaitPose(155).run).duty < .5, 'a slow jog introduces a brief flight phase')
+  assert.ok(gaitPose(150).run > .25, 'the blend leaves the walk at once rather than easing out of it')
   assert.ok(gaitPose(240).run > .7, 'most of the middle analog range no longer uses a walking stride')
   assert.equal(gaitPose(TUNING.runSpeed).run, 1)
 })

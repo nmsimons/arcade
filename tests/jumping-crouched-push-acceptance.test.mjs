@@ -81,10 +81,13 @@ test('crouch entry, loaded work and release retain the complete skin, palms and 
       }
       const points = joints(pose).map(point => worldPoint(p, point))
       // This released encounter now includes full-speed free running. Count
-      // its actual root travel separately, as in the ordinary catch checks;
-      // loaded/relaxing work keeps the original eight-unit world-space bound.
+      // its actual root travel separately, as in the ordinary catch checks,
+      // plus two units for the running arm swing: the jog starts just above
+      // walking pace, so the free hands sweep a full running arc (a smooth
+      // ramp peaking near 12 units a tick at sprint, no single-frame pop).
+      // Loaded/relaxing work keeps the original eight-unit world-space bound.
       const rootTravel = previousRoot ? Math.hypot(p.x - previousRoot[0], p.y - previousRoot[1]) : 0
-      const continuity = 8 + (escaping && !p.pushing ? rootTravel : 0)
+      const continuity = 8 + (escaping && !p.pushing ? rootTravel + 2 : 0)
       // The first physical force fixes a wrist to the real surface. The
       // supported trunk stays continuous even then; unloaded/loaded arm
       // transitions are reviewed in the paired native/browser recordings.

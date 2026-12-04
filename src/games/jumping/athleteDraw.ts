@@ -7,7 +7,7 @@ import type { AndroidAppearance, AndroidMaterials } from './androidArtwork.ts'
 import { drawAndroidPalmPlate, handGeometry, traceAndroidHand } from './androidHand.ts'
 import { footContours, handOutline } from './athleteClearance.ts'
 import { athletePose, presentedAthletePose } from './athletePose.ts'
-import { FOREARM, HEAD_RADIUS, TAU, add, lerp } from './athleteRig.ts'
+import { FOREARM, HEAD_RADIUS, TAU, add, lerp, smooth } from './athleteRig.ts'
 import type { AndroidBuild, AthletePose, Leg } from './athleteRig.ts'
 import { FOOT_BALL, footPoint } from './footwork.ts'
 import type { Limb, Point } from './limbPose.ts'
@@ -235,8 +235,9 @@ export function drawAthlete(ctx: CanvasRenderingContext2D, p: Player, body: Andr
   }
   const backPose = !!p.climbing || backView > 0
   // Seen side-on on a rope, the near arm reaches up past the face, in front of the head; only with the back
-  // turned to the camera do both arms reach away behind the body.
-  const armsBehind = backPose && !(p.climbing?.kind === 'rope' && backView < .5)
+  // turned to the camera do both arms reach away behind the body. Between the two it comes round in front
+  // gradually (nearArmFront): drawn behind, and again over the head and chest past a line that sweeps across them.
+  const front = nearArmFront(p, pose), armsBehind = front < 1
   drawLeg(ctx, backLeg, materials.rear, materials, pose)
   drawArm(ctx, backArm, materials.rear, materials, pose, true)
   if (p.facing < 0) sleeve(backArm)
@@ -251,11 +252,33 @@ export function drawAthlete(ctx: CanvasRenderingContext2D, p: Player, body: Andr
   drawAndroidTorso(ctx, pose, backPose, materials)
   drawLeg(ctx, frontLeg, shell, materials, pose)
   drawAndroidHead(ctx, head, headTilt ?? 0, materials, pose.headWidth, pose.headScale, backView, pose.faceView)
-  if (!armsBehind) {
+  if (front > 0) {
+    const sweeping = front < 1
+    if (sweeping) {
+      const ahead = new ArtPath(); ahead.rect(nearArmLine(pose, front), -1000, 2000, 2000)
+      ctx.save(); ctx.clip(ahead)
+    }
     drawArm(ctx, frontArm, shell, materials, pose)
     if (p.facing >= 0) sleeve(frontArm)
+    if (sweeping) ctx.restore()
   }
   ctx.restore()
+}
+/** How far the near arm has come round in front of the head and chest, from 0 (behind them, back to the camera)
+ * to 1 (in front, side-on). Hanging from a rope the body turns from one to the other as it leans into a swing; a
+ * switch at half turned made the arm jump across the face. */
+export function nearArmFront(p: Player, pose: AthletePose) {
+  const backView = pose.backView ?? 0
+  if (!p.climbing && backView <= 0) return 1
+  if (p.climbing?.kind !== 'rope') return 0
+  return smooth((.7 - backView) / .4)
+}
+/** The line, in the body's own frame, past which the near arm `front` of the way round is drawn over the head
+ * and chest: it sweeps from their leading edge (the face's side, where the reaching arm crosses) to the back. */
+function nearArmLine(pose: AthletePose & AndroidBuild, front: number) {
+  const head = 6 * pose.headScale * pose.headWidth, chest = 6 * pose.chestScale
+  const lead = Math.max(pose.head[0] + head, pose.shoulder[0] + chest), trail = Math.min(pose.head[0] - head, pose.shoulder[0] - chest)
+  return lerp(lead, trail, front)
 }
 
 function segmentDistance(point: Point, a: Point, b: Point) {
@@ -275,12 +298,13 @@ export function drawAthleteLights(ctx: CanvasRenderingContext2D, p: Player, body
   const pose = withAndroidBuild(solved)
   const tilt = pose.headTilt ?? 0, scale = pose.headScale, width = pose.headWidth
   const cos = Math.cos(tilt), sin = Math.sin(tilt)
-  const behind = (!!p.climbing || backView > 0) && !(p.climbing?.kind === 'rope' && backView < .5)
-  if (!behind) {
-    const arm = pose.frontArm, reach = p.heldTool ? 7 : 4, hand = arm.hand ?? arm.end
+  // An eye the near arm is drawn over (see drawAthlete) stays covered.
+  const front = nearArmFront(p, pose)
+  if (front > 0) {
+    const arm = pose.frontArm, reach = p.heldTool ? 7 : 4, hand = arm.hand ?? arm.end, line = front < 1 ? nearArmLine(pose, front) : -Infinity
     for (const eye of androidEyes(pose.faceView)) {
       const x = eye.x * width * scale, y = eye.y * scale, centre: Point = [pose.head[0] + x * cos - y * sin, pose.head[1] + x * sin + y * cos]
-      if (Math.min(segmentDistance(centre, arm.root, arm.joint), segmentDistance(centre, arm.joint, arm.end), segmentDistance(centre, arm.end, hand)) < eye.ry * scale + reach) return
+      if (centre[0] >= line && Math.min(segmentDistance(centre, arm.root, arm.joint), segmentDistance(centre, arm.joint, arm.end), segmentDistance(centre, arm.end, hand)) < eye.ry * scale + reach) return
     }
   }
   const size = bodySize(p)

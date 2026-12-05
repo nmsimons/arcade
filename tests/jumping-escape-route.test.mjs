@@ -65,20 +65,22 @@ test('Ascent II: the robot climbs up out of a floor hatch, as it left Ascent', (
   assert.deepEqual([run.player.x, run.player.y], [ascent.entrance.x, ascent.entrance.y])
 })
 
-// From Ascent's exit chamber, past the force field: up onto the steel slab, up the ladder and through the hatch, or
-// along the floor to the exit door.
+// From Ascent's exit chamber, past the force field: up onto the steel slab, up the ladder and through the hatch. The
+// exit door along the floor stays shut.
 const chamber = () => parseLevel({ ...readBuiltinLevel(ID.ascent), entrance: { x: 250, y: 825 } })
 const play = (run, steps) => { for (const [frames, input, until] of steps) for (let i = 0; i < frames && !run.finished && !until?.(run.player); i++) stepRun(run, { ...NEUTRAL_INPUT, ...input }, STEP) }
-test('Ascent: from its exit chamber, the robot climbs through the hatch to Ascent II, or walks out of the exit door', () => {
+test('Ascent: from its exit chamber, the robot climbs through the hatch to Ascent II; the exit door beside it stays shut', () => {
   const up = createRun(chamber())
   play(up, [[300, { move: -1 }, p => p.x <= 95], [30, {}], [24, { move: 1, jump: true }], [300, { move: 1, climb: true }, p => p.grounded],
     [200, { move: 1 }, p => p.x >= 280], [100, { move: .3 }, p => p.x >= 293], [1200, { climb: true }]])
   assert.equal(up.finished, true)
   assert.equal(up.exit.hatch?.ladder, 0)
+  // The exit door is switched, and nothing switches it (with a boarded door beside it, December 3, 2026): the
+  // hatch is the only way out.
+  assert.equal(readBuiltinLevel(ID.ascent).goal.power, 'switched')
   const out = createRun(chamber())
   play(out, [[400, { move: -.3 }, p => p.x <= 178], [60, {}], [300, { climb: true }]])
-  assert.equal(out.finished, true)
-  assert.equal(out.exit.hatch, undefined)
+  assert.equal(out.finished, false)
 })
 
 test('the escape levels after Ascent carry no course equipment: untimed, with no coins, coin switches, clocks or time pickups', () => {

@@ -3341,7 +3341,7 @@
     "x": 75,
     "y": 825,
     "id": "ascent-exit",
-    "power": "always"
+    "power": "switched"
   },
   "times": {
     "a": 45,
@@ -3730,6 +3730,13 @@
       "fontSize": 26,
       "align": "center",
       "rotation": -90
+    }
+  ],
+  "wallDoors": [
+    {
+      "x": 175,
+      "y": 825,
+      "condition": "boarded"
     }
   ],
   "pipes": [

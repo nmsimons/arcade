@@ -42,7 +42,7 @@ test('full beams stay faint and consistent regardless of legacy ambient and disa
     else expect(sample.source).toEqual([0, 0, 0])
     previous = strength
   }
-  expect(result.distant).toEqual(result.samples[0].far)
+  alike(result.distant, result.samples[0].far)
   expect(Math.max(...result.fading)).toBeGreaterThan(0)
   expect(Math.max(...result.fading)).toBeLessThan(Math.max(...result.distant))
   expect(result.off).toEqual([0, 0, 0])

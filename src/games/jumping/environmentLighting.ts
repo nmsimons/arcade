@@ -11,7 +11,7 @@ import { terrainRegionLighting } from './terrainRegionLighting.ts'
 import { terrainDrawOrder } from './terrainOrder.ts'
 import { androidDaylightMaterials } from './androidArtwork.ts'
 import type { AndroidMaterials } from './androidArtwork.ts'
-import { ENVIRONMENT_FIELD_MARGIN as FIELD_MARGIN, ENVIRONMENT_NOISE_SIZE as NOISE_SIZE, lightFieldScale } from './lightingBudget.ts'
+import { ENVIRONMENT_FIELD_MARGIN as FIELD_MARGIN, ENVIRONMENT_NOISE_SIZE as NOISE_SIZE, environmentFieldScale } from './lightingBudget.ts'
 export { environmentBufferBytes } from './lightingBudget.ts'
 
 const DARK = .35, DAY = .95, REACH = 600
@@ -233,7 +233,8 @@ export class EnvironmentLighting {
     this.playerAppearance = { scene, x, y, materials }
     return materials
   }
-  render(run: LightingWorld, view: LightingView, software = false) {
+  /** `fieldPixels` bounds the air field: the light field's by default, less in a Canvas renderer's frame. */
+  render(run: LightingWorld, view: LightingView, software = false, fieldPixels?: number) {
     if (this.software !== software) { this.release(); this.software = software }
     const scene = this.scene(run)
     // Doors, gates and lifts are painted into the field at their own shade, so it changes when they move.
@@ -253,7 +254,7 @@ export class EnvironmentLighting {
     // the strip it uncovers. A door or lift paints only the reach of the openings whose shadows it changes.
     // Its zoom steps by an eighth of an octave, at most the light field's, so an entrance's easing zoom rebuilds it
     // a few times rather than on every frame; the crop stretches it to the view.
-    const zoom = 2 ** (Math.floor(Math.log2(view.zoom * lightFieldScale(view.width, view.height)) * 8 + 1e-9) / 8)
+    const zoom = 2 ** (Math.floor(Math.log2(view.zoom * environmentFieldScale(view.width, view.height, fieldPixels)) * 8 + 1e-9) / 8)
     const width = Math.max(1, Math.ceil(view.width / view.zoom * zoom)), height = Math.max(1, Math.ceil(view.height / view.zoom * zoom))
     const fieldWidth = width + FIELD_MARGIN * 2, fieldHeight = height + FIELD_MARGIN * 2, border = 2
     const left = view.x * zoom, top = view.y * zoom

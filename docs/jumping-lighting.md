@@ -121,7 +121,11 @@ crisp ones, and was dropped (December 4, 2026). Before that, one hard wedge
 drawn into a field at most 512 pixels across and stretched to the screen read as
 a staircase of blocks (Orientation's company bay, December 3, 2026). The air
 field is now at the lamps' light-field resolution (`lightFieldScale`), which
-keeps a hard edge within about a pixel of the screen.
+keeps a hard edge within about a pixel of the screen, in the WebGL frame that
+plays the game. A Canvas renderer's frame (the studio, the bus endings) caps the
+field at `ENVIRONMENT_CANVAS_FIELD_PIXELS` (half a million) so it fits the 64 MiB
+budget beside Canvas's own buffers; at full resolution it took 75.8 MiB at 1789
+by 1118 and pushed regional GPU lighting below 1.2 times DPR 1.5.
 
 Each opening's shadows and the solids casting them are one opaque union, so no
 seam opens between neighbouring shadows or where a shadow leaves its rock. Rock

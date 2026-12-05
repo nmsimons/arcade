@@ -7,21 +7,31 @@ export const ENVIRONMENT_NOISE_SIZE = 64
 // allowance on pixels. Actual allocations retain the renderer's final guard.
 const GEOMETRY_RESERVE = 1024 * 1024
 
-/** The retained air field at the light field's resolution (with its margin), the scratch each opening's daylight is
- * drawn in (the GPU resolve's too, so at least the view's size), the small readable field, native ambient, and the
- * noise tile (environmentLighting.ts). */
-export function environmentBufferBytes(view: LightingView) {
-  const scale = lightFieldScale(view.width, view.height), margin = ENVIRONMENT_FIELD_MARGIN * 2
+/**
+ * The most pixels the regional air field (environmentLighting.ts) has in a Canvas renderer's frame (the studio, the
+ * bus endings): beside Canvas's own buffers a field at the light field's full resolution passed the 64 MiB budget
+ * (75.8 MiB at 1789 by 1118). The WebGL frame, which plays the game, keeps the light field's full resolution.
+ */
+export const ENVIRONMENT_CANVAS_FIELD_PIXELS = 500_000
+/** The air field's scale for a view, at most `fieldPixels` pixels: the light field's by default. */
+export const environmentFieldScale = (width: number, height: number, fieldPixels: number = LIGHTING_PIXEL_BUDGET.ordinary) =>
+  Math.min(1, Math.sqrt(fieldPixels / Math.max(1, width * height)))
+
+/** In a Canvas renderer's frame: the retained air field (with its margin), the scratch each opening's daylight is
+ * drawn in (and, with GPU lighting, its resolve, so then at least the view's size), the small readable field, native
+ * ambient, and the noise tile (environmentLighting.ts). */
+export function environmentBufferBytes(view: LightingView, gpu = false) {
+  const scale = environmentFieldScale(view.width, view.height, ENVIRONMENT_CANVAS_FIELD_PIXELS), margin = ENVIRONMENT_FIELD_MARGIN * 2
   const field = (Math.ceil(view.width * scale) + margin) * (Math.ceil(view.height * scale) + margin)
   const small = Math.min(1, 512 / Math.max(view.width, view.height))
-  return 4 * (field + Math.max(field, view.width * view.height) + Math.ceil(view.width * small) * Math.ceil(view.height * small)
+  return 4 * (field + (gpu ? Math.max(field, view.width * view.height) : field) + Math.ceil(view.width * small) * Math.ceil(view.height * small)
     + view.width * view.height + ENVIRONMENT_NOISE_SIZE * ENVIRONMENT_NOISE_SIZE)
 }
 
 /** RGBA atlas, R8 resolve, four-sample R8/stencil, and four Canvas scratch
  * surfaces. Keep this consistent with GpuLightingField's allocation counter. */
 export function gpuLightingBufferBytes(view: LightingView, regional = false, vertexBytes = GEOMETRY_RESERVE) {
-  return view.width * view.height * (8 + 1 + 4 * 2 + 16) + vertexBytes + (regional ? environmentBufferBytes(view) : 0)
+  return view.width * view.height * (8 + 1 + 4 * 2 + 16) + vertexBytes + (regional ? environmentBufferBytes(view, true) : 0)
 }
 
 /** Pixels a frame may have: reduced quality, ordinary, and plain daylight (no

@@ -25,7 +25,7 @@ import { ambientPaint, ambientSurfacePaint, emissionPaint, paintNormally } from 
 import type { WorldLayer, WorldPaint } from './worldPaint.ts'
 import { ambientExposure, angularFalloff, betweenLightAndView, dynamicCasters, lightReachesView, LightingState, shadowQuad, sourceCovered, SPOT_EDGE_WIDTH, staticCasters } from './lightingModel.ts'
 import type { CasterGroup, LightSource, LightingDefinition, LightingWorld } from './lightingModel.ts'
-import { LIGHTING_BUFFER_BUDGET as BUFFER_BUDGET, gpuLightingBufferBytes } from './lightingBudget.ts'
+import { ENVIRONMENT_CANVAS_FIELD_PIXELS, LIGHTING_BUFFER_BUDGET as BUFFER_BUDGET, gpuLightingBufferBytes } from './lightingBudget.ts'
 import { NIGHT_PLAYER_COLOR, athleteLightBounds, drawAthleteLights } from './athleteDraw.ts'
 import { awakeningPose, withAthletePose } from './athletePose.ts'
 import { powerOut } from './power.ts'
@@ -404,7 +404,7 @@ export class LightingRenderer {
       try {
         const gpu = this.gpu
         const stats = gpu.render(groups, activeSources, view, definition.ambient, run.level.width, levelHeight(run.level), !nightMode)
-        const bufferBytes = stats.bufferBytes + width * height * 16 + (regionLighting ? environmentBufferBytes(view) : 0)
+        const bufferBytes = stats.bufferBytes + width * height * 16 + (regionLighting ? environmentBufferBytes(view, true) : 0)
         if (bufferBytes > BUFFER_BUDGET) throw new Error('GPU lighting exceeds its buffer budget.')
         lighting = { ...stats, bufferBytes, backend: 'gpu', drawField: target => target.drawImage(gpu.canvas, 0, 0, width, height, 0, 0, width, height) }
       } catch {
@@ -559,7 +559,7 @@ export class LightingRenderer {
       lighting = { lights, edges, bufferBytes: width * height * 4 * (6 + Number(!nightMode) + this.staticFields.size) + environmentBytes, backend: 'canvas',
         drawField: target => target.drawImage(cacheDayField ? this.daylight!.buffer.canvas : field.canvas, 0, 0) }
     }
-    const environmentFields = regionLighting ? this.environmentLighting.render(run, view, readback) : undefined
+    const environmentFields = regionLighting ? this.environmentLighting.render(run, view, readback, ENVIRONMENT_CANVAS_FIELD_PIXELS) : undefined
     if (environmentFields) {
       if (lighting.backend === 'canvas') {
         this.canvasFields!.field.ctx.globalCompositeOperation = 'lighten'

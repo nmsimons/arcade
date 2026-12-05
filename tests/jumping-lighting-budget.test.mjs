@@ -18,9 +18,7 @@ test('normal DPR 1 and uniform-light resolution are preserved; regional mode ret
     assert.equal(lightingPixelRatio(width,height,dpr),Math.min(dpr,2,Math.sqrt(2_000_000/(width*height))))
   }
   const native=lightingPixelRatio(1280,800,1.5,false,true),reduced=lightingPixelRatio(1280,800,1.5,true,true)
-  // The regional air field holds sharp cave shadows at the light field's resolution, with a scratch beside it
-  // (environmentBufferBytes): about 1.17 here, where the small soft field allowed just over 1.2 (December 4, 2026).
-  assert.ok(native>1.15&&native<1.5)
+  assert.ok(native>1.2&&native<1.5)
   assert.ok(native>reduced)
 })
 

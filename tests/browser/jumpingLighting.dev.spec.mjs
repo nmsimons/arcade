@@ -115,13 +115,14 @@ for (const backend of ['canvas', 'gpu']) test(`${backend}: the readable night pl
       // This isolated lighting fixture has no footing. Replacing the player
       // avoids retaining the preview world's planted shoes at its old spawn.
       h.run.player = createPlayer({ x, y: 400 })
-      const { head, hip } = athletePose(h.run.player)
+      // The torso's shell, between waist and shoulder: the hip shows its dark joint ball (b077a4a, December 4, 2026).
+      const { head, waist, shoulder } = athletePose(h.run.player), chest = [(waist[0] + shoulder[0]) / 2, (waist[1] + shoulder[1]) / 2]
       for (const condition of ['unlit', 'spotlight', 'blocked', 'emp']) {
         h.run.props = condition === 'blocked' ? [box] : []
         h.run.empRemaining = condition === 'emp' ? 5 : 0
         const frame = h.render(ambient, condition === 'unlit' ? [] : [lamp], .2, undefined, nightMode)
         results.push({ ambient, nightMode, x, condition, backend: frame.stats.backend,
-          head: h.pixel(frame, x + head[0], 400 + head[1]), torso: h.pixel(frame, x + hip[0], 402 + hip[1]) })
+          head: h.pixel(frame, x + head[0], 400 + head[1]), torso: h.pixel(frame, x + chest[0], 400 + chest[1]) })
       }
     }
     h.renderer.dispose(); return results

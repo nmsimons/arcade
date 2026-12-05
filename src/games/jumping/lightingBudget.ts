@@ -6,20 +6,22 @@ export const ENVIRONMENT_NOISE_SIZE = 64
 // Leave room for retained shadow vertices rather than spending the entire
 // allowance on pixels. Actual allocations retain the renderer's final guard.
 const GEOMETRY_RESERVE = 1024 * 1024
-export const environmentDitherEnabled = (view: LightingView) => view.zoom >= .5 && view.width * view.height <= 1_500_000
 
-/** Two small fields, optional noise, native ambient and GPU-only resolve. */
-export function environmentBufferBytes(view: LightingView, gpu = false) {
-  const scale = Math.min(1, 512 / Math.max(view.width, view.height))
-  const width = Math.max(1, Math.ceil(view.width * scale)), height = Math.max(1, Math.ceil(view.height * scale))
-  return 4 * (2 * (width + ENVIRONMENT_FIELD_MARGIN * 2) * (height + ENVIRONMENT_FIELD_MARGIN * 2)
-    + view.width * view.height * (gpu ? 2 : 1) + (environmentDitherEnabled(view) ? ENVIRONMENT_NOISE_SIZE * ENVIRONMENT_NOISE_SIZE : 0))
+/** The retained air field at the light field's resolution (with its margin), the scratch each opening's daylight is
+ * drawn in (the GPU resolve's too, so at least the view's size), the small readable field, native ambient, and the
+ * noise tile (environmentLighting.ts). */
+export function environmentBufferBytes(view: LightingView) {
+  const scale = lightFieldScale(view.width, view.height), margin = ENVIRONMENT_FIELD_MARGIN * 2
+  const field = (Math.ceil(view.width * scale) + margin) * (Math.ceil(view.height * scale) + margin)
+  const small = Math.min(1, 512 / Math.max(view.width, view.height))
+  return 4 * (field + Math.max(field, view.width * view.height) + Math.ceil(view.width * small) * Math.ceil(view.height * small)
+    + view.width * view.height + ENVIRONMENT_NOISE_SIZE * ENVIRONMENT_NOISE_SIZE)
 }
 
 /** RGBA atlas, R8 resolve, four-sample R8/stencil, and four Canvas scratch
  * surfaces. Keep this consistent with GpuLightingField's allocation counter. */
 export function gpuLightingBufferBytes(view: LightingView, regional = false, vertexBytes = GEOMETRY_RESERVE) {
-  return view.width * view.height * (8 + 1 + 4 * 2 + 16) + vertexBytes + (regional ? environmentBufferBytes(view, true) : 0)
+  return view.width * view.height * (8 + 1 + 4 * 2 + 16) + vertexBytes + (regional ? environmentBufferBytes(view) : 0)
 }
 
 /** Pixels a frame may have: reduced quality, ordinary, and plain daylight (no

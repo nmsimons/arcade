@@ -194,3 +194,31 @@ test('existing version-1 levels receive daylight in the live game without upgrad
   expect(legacy.version).toBe(1); expect(legacy.lighting).toBeUndefined()
   await page.locator('.jumping-game > canvas[role="img"]').screenshot({ path: info.outputPath('daylight-live-game.png') })
 })
+
+test('a moving door rebuilds only the daylight shadows of openings within its reach', async ({ page }) => {
+  // Every opening's shadows were rebuilt from every edge in the level whenever a door or lift near any opening
+  // moved: about 160 ms a frame on Exit II while its tower door opened. Each opening's shadow is now built from
+  // the terrain within its reach, and kept until a door or lift within that reach moves.
+  await page.goto('/lab/library?renderControl=1')
+  const built = await page.evaluate(async level => {
+    const { parseLevel } = await import('/src/games/jumping/level.ts')
+    const { createRun } = await import('/src/games/jumping/challenge.ts')
+    const { EnvironmentLighting, daylightPortals } = await import('/src/games/jumping/environmentLighting.ts')
+    let paths = 0
+    const Path = window.Path2D
+    window.Path2D = class extends Path { constructor(...args) { super(...args); paths++ } }
+    const run = createRun(parseLevel(level)), lighting = new EnvironmentLighting(), view = { x: 8300, y: 2300, width: 1600, height: 1000, zoom: 1 }
+    const door = run.mechanisms.find(m => m.definition.x === 8800 && m.definition.y === 2935)
+    lighting.render(run, view, true)
+    const first = paths
+    door.y -= 10; paths = 0
+    lighting.render(run, view, true)
+    const moved = paths
+    window.Path2D = Path
+    return { first, moved, openings: daylightPortals(run.level).length }
+  }, JSON.parse(readFileSync(new URL('../../public/levels/jumping/exit2.jump-level.json', import.meta.url), 'utf8')))
+  // The first render builds every opening's; the door's move rebuilds a few openings' at most, not all of them.
+  expect(built.openings, JSON.stringify(built)).toBeGreaterThan(10)
+  expect(built.first).toBeGreaterThanOrEqual(built.openings)
+  expect(built.moved).toBeLessThan(built.first / 4)
+})

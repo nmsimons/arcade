@@ -110,39 +110,54 @@ precedence on overlaps. Existing landscape files default to Day outside and
 Night inside their walls. Bright areas contribute a bounded, smooth transition
 through actual unobstructed openings, including a bright indoor room inside a
 dark one. Each opening emits across its full width, with a continuous distance
-falloff that eases away from the boundary. Visibility samples handle rock
-occlusion; they do not produce separate circular brightness lobes. An opening
-is a broad source, so the shadows rock casts in its spill are sharp where they
-leave the rock and soften with distance: each opening casts its shadows from
-`DAYLIGHT_SAMPLES` (16) points across up to `DAYLIGHT_SOURCE` (40) world units
-either side of its middle, and the field takes the fraction of them a point is
-hidden from. Each sample's solids and shadows remain one opaque union, so no
-seam opens at cave ceilings. One hard wedge from the middle, drawn into the
-small field and stretched to the screen, read as a staircase of blocks beside
-the lamps' exact cones, with creases where wedges overlapped; blurring whole
-wedges smudged darkness round rock corners instead (Orientation's company bay,
-December 3, 2026). Solids are dark in the field only so their shadows join
-them; once an area's spill is built, a solid's cells take the brightest air
-within two cells, so stretching the field leaves no dark fringe beside lit rock
-faces (terrain is painted over at full resolution either way). Offscreen
-openings are culled by their full extent, without dropping other authored
-openings from the level. This ambient field is separate from powered spotlights and their haze.
-The small air field retains an overscan margin for camera movement. Terrain
-shades are classified once per level revision and painted through retained
-native-resolution paths in terrain layer order. Camera movement and moving
-occluders do not repeat that classification. Relevant moving occluders, level
-edits, zoom and size changes still invalidate the air field as needed.
+falloff that eases away from the boundary. Neighbouring pieces of one opening
+agree exactly; they do not produce separate circular brightness lobes.
 
-The retained air field includes a faint, world-anchored dither to break up
-8-bit brightness bands. Apply it in place only when rebuilding that small
-field, using a retained 64-by-64 GPU-backed noise tile (16 KiB). Camera frames
-keep their ordinary opaque upscale, with no new passes or readbacks. Keep the
-ordinary fast filter and preserve the gradual falloff, field resolution, cache
-reuse and final terrain silhouette.
-Enable this only at close zoom (at least 0.5 native pixels per world unit) and
-up to 1.5 million viewport pixels. Overview and larger views retain the original
-mask and buffer budget; leaving either limit releases the noise tile and
-invalidates the cached air field so noise cannot survive in the fallback.
+Rock casts **sharp** shadows in an opening's spill, as it does in a lamp's cone:
+one shadow from the middle of each opening piece, the same point that judges a
+player's or a sign's exposure. Sixteen samples across each opening once softened
+these shadows with distance; that blurred every cave shadow beside the lamps'
+crisp ones, and was dropped (December 4, 2026). Before that, one hard wedge
+drawn into a field at most 512 pixels across and stretched to the screen read as
+a staircase of blocks (Orientation's company bay, December 3, 2026). The air
+field is now at the lamps' light-field resolution (`lightFieldScale`), which
+keeps a hard edge within about a pixel of the screen.
+
+Each opening's shadows and the solids casting them are one opaque union, so no
+seam opens between neighbouring shadows or where a shadow leaves its rock. Rock
+cells then take the brightest air within two cells, read from a copy with the
+rock at night ambient: the air under a rock's edge pixels shows through terrain
+antialiasing and the field's stretch, so a lit face must read lit on both sides,
+and a shadowed face, or a face that turns to the light behind other rock, dark
+on both (otherwise a luminous rim lines a shadowed pocket's ceiling). Terrain is
+painted over at full resolution either way. Each opening's shadow is built from
+the terrain within its reach only (any ray to a point it lights stays within
+that reach) and kept until a door or lift within that reach moves: built for
+every opening from the whole level's edges, shadows cost about 160 ms a frame on
+Exit II while its tower door and lift moved (December 4, 2026). Offscreen
+openings are culled by their full extent, without dropping other authored
+openings from the level. This ambient field is separate from powered spotlights
+and their haze.
+
+The air field is retained as the camera moves. It has an overscan margin of 64
+field pixels; within it a frame only crops the field differently. Past it, the
+field scrolls by whole pixels and paints only the strip it uncovers. A moving
+door or lift repaints only where it stands, stood, or casts its shadow from the
+openings whose shadows it changed. The field's zoom steps by an eighth of an
+octave (never above the light field's), so an entrance's easing zoom rebuilds it
+a few times rather than every frame. A full rebuild of Exit II costs roughly
+15–25 ms, which is why panning and door motion must not need one: measured
+December 4, 2026 with Exit II at 3456×2100, a pan frame costs about 0.4 ms
+(as the soft, small field did) and a tower door frame about 5 ms (11 ms before).
+Terrain shades are classified once per level revision and painted through
+retained native-resolution paths in terrain layer order. Camera movement and
+moving occluders do not repeat that classification.
+
+Each opening's light carries a faint, world-anchored dither, so the stretched
+field does not show 8-bit brightness bands. It is applied to the opening's
+light only, as the field is painted, from a retained 64-by-64 noise tile:
+daylight regions and shadows stay even, and frames that paint nothing pay
+nothing.
 See the [gradient smoothing measurements](jumping-performance.md#october-27-2026-regional-gradient-smoothing).
 Terrain exposure is painted at its final silhouette, so it cannot glow onto
 the back wall beneath a rock. The earlier interpolated terrain field is recorded
@@ -161,7 +176,11 @@ determine overlap, including small regions enclosed by a large rock. Frontmost
 Day regions can cover earlier Night regions, following the same wall-layer rule
 as the back wall. Daylight spill and local lamps do not change terrain shade.
 Separate pieces can keep different shades; do not propagate the choice through
-every connected rock or cut a lighting stripe across a piece. Keep the shared
+every connected rock or cut a lighting stripe across a piece. Doors, gates and
+lifts follow the same rule where they stand, so one crossing from the sky into a
+night room is night all over, never lit half and half: Exit II's tower gates were
+(December 4, 2026). Their shade is painted into the regional field over the
+terrain, and follows them as they move. Keep the shared
 material fills and restrained grain. Player contrast uses the canonical day/night android material palettes;
 an arbitrary ink color selects a diagnostic mask and loses the normal materials.
 Regional lighting blends the shell, face, joints and markings gradually with
@@ -179,7 +198,7 @@ existing passes, with no new lighting field or framebuffer.
 The enclosing frame keeps its terrain material and one constant shade. Any
 visible Night area makes it dark; an entirely Day layout keeps a light frame.
 The frame does not sample neighboring air, daylight spill or lamps. Resolve
-the small air field inside the real room boundary before compositing; filtering
+the air field inside the real room boundary before compositing; filtering
 a clipped low-resolution field must not produce a glowing rectangular outline.
 Native terrain paths retain the exact joins with the frame. Retained ambient
 fields and the GPU resolve count toward the shared buffer budget.

@@ -404,7 +404,7 @@ export class LightingRenderer {
       try {
         const gpu = this.gpu
         const stats = gpu.render(groups, activeSources, view, definition.ambient, run.level.width, levelHeight(run.level), !nightMode)
-        const bufferBytes = stats.bufferBytes + width * height * 16 + (regionLighting ? environmentBufferBytes(view, true) : 0)
+        const bufferBytes = stats.bufferBytes + width * height * 16 + (regionLighting ? environmentBufferBytes(view) : 0)
         if (bufferBytes > BUFFER_BUDGET) throw new Error('GPU lighting exceeds its buffer budget.')
         lighting = { ...stats, bufferBytes, backend: 'gpu', drawField: target => target.drawImage(gpu.canvas, 0, 0, width, height, 0, 0, width, height) }
       } catch {
@@ -414,7 +414,6 @@ export class LightingRenderer {
       }
     }
     if (!lighting) {
-      this.environmentLighting.releaseResolve()
       const { field, lamp } = this.canvasFields ??= { field: surface(), lamp: surface() }
       const resting = this.resting.update(moving)
       // Small viewports can retain more stationary lights within the same 64 MiB

@@ -203,7 +203,7 @@ test('both studio tools have end handles, support wiring and group copy, and per
   await expect(page.getByRole('combobox',{name:'Force field mode',exact:true})).toHaveText('Red · lets player through')
   await selectBuilderOption(page,'Force field power','switched')
   await page.getByRole('group',{name:'Switched by',exact:true}).getByRole('checkbox',{name:'Pressure plate 1',exact:true}).check()
-  await board(page).focus(); await page.keyboard.press('Control+c'); await page.keyboard.press('Control+v')
+  await board(page).focus(); await page.keyboard.press('ControlOrMeta+c'); await page.keyboard.press('ControlOrMeta+v')
   const saved=await saveTestLevel(page)
   expect(saved.level.forceFields).toHaveLength(3)
   expect(saved.level.forceFields[0]).toMatchObject({orientation:'vertical',power:'switched',mode:'objects',w:12,h:Number(before)})

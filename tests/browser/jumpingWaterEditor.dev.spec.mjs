@@ -15,6 +15,9 @@ const fixture = () => ({ ...blankTrial(), id: 'water-browser', name: 'Water work
 async function recordWater(page) {
   await installCrateFaces(page)
   await page.addInitScript(() => {
+    // These hooks watch Canvas 2D draws. Where the browser has a GPU (the `chromium` channel on a Mac), the game
+    // would draw the world with WebGL instead and the frame would never be recorded, so keep it on Canvas.
+    localStorage.setItem('jumping:renderer', 'canvas')
     const proto = CanvasRenderingContext2D.prototype, rect = proto.fillRect, round = proto.roundRect, arc = proto.arc
     proto.fillRect = function (...args) {
       if (args[0] === 0 && args[1] === 0 && this.fillStyle === '#f1f1ed') this.canvas.waterFrame = { fills: [], dust: 0 }

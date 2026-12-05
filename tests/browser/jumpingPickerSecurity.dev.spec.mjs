@@ -9,8 +9,11 @@ slow.width = 4000; slow.goal.x = 3800
 slow.climbables.ropes = [{ x: 1200, y: 100, length: 2000, segments: 250 }]
 slow.platforms = Array.from({ length: 12 }, (_, i) => ({ x: 900 + i % 2 * 40, y: 200 + i * 5, w: 600, h: 20 }))
 
-async function trackWorkers(page) {
-  await page.addInitScript(() => {
+// With `stall`, the first level worker starts but never answers: how long the complex rope really takes depends
+// on the machine (a fast Mac finishes it inside LEVEL_PREPARATION_TIMEOUT), so the timeout and cancel paths are
+// forced. Later levels prepare normally.
+async function trackWorkers(page, { stall = false } = {}) {
+  await page.addInitScript(stall => {
     const NativeWorker = Worker
     window.levelWorkers = []
     window.Worker = class extends NativeWorker {
@@ -18,16 +21,21 @@ async function trackWorkers(page) {
         super(...args)
         // Thumbnails now prepare lighting too; track only playable-level work.
         if (!String(args[0]).includes('ropeLayout.worker')) return
+        if (stall && !window.levelWorkers.length) {
+          let handler = null
+          super.onmessage = event => { if ('ready' in event.data) handler?.call(this, event) }
+          Object.defineProperty(this, 'onmessage', { get: () => handler, set: value => { handler = value } })
+        }
         const entry = { terminated: false }; window.levelWorkers.push(entry)
         const terminate = this.terminate.bind(this)
         this.terminate = () => { entry.terminated = true; terminate() }
       }
     }
-  })
+  }, stall)
 }
 
 test('complex imported geometry cannot block the picker and preparation can be cancelled', async ({ page }) => {
-  await useLevelFixtures(page, [slow, FIRST_LEVEL]); await trackWorkers(page)
+  await useLevelFixtures(page, [slow, FIRST_LEVEL]); await trackWorkers(page, { stall: true })
   await unlockJumpingLevels(page, [slow, FIRST_LEVEL])
   await page.goto('/lab/library')
   const card = page.getByRole('button', { name: 'Level 1: Complex rope', exact: true })
@@ -47,7 +55,7 @@ test('complex imported geometry cannot block the picker and preparation can be c
 })
 
 test('a stalled level times out cleanly and leaves other levels playable', async ({ page }) => {
-  await useLevelFixtures(page, [slow, FIRST_LEVEL]); await trackWorkers(page)
+  await useLevelFixtures(page, [slow, FIRST_LEVEL]); await trackWorkers(page, { stall: true })
   await unlockJumpingLevels(page, [slow, FIRST_LEVEL])
   await page.goto('/lab/library')
   await page.getByRole('button', { name: 'Level 1: Complex rope', exact: true }).click()

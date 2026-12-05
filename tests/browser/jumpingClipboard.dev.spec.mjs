@@ -24,7 +24,7 @@ async function setup(page, file = 'source.json') {
   return { source, target }
 }
 async function copyGroup(page) {
-  await board(page).focus(); await page.keyboard.press('Control+a'); await page.keyboard.press('Control+c')
+  await board(page).focus(); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.press('ControlOrMeta+c')
   await expect(status(page)).toContainText('Copied 6 objects.')
 }
 async function openTargetFromLibrary(page) {
@@ -42,7 +42,7 @@ test('native copy and paste transfer a complete group through the library with o
   const text = await page.evaluate(() => navigator.clipboard.readText())
   expect(JSON.parse(text).format).toBe('lab-editor-objects')
   await openTargetFromLibrary(page)
-  await board(page).focus(); await page.keyboard.press('Control+v')
+  await board(page).focus(); await page.keyboard.press('ControlOrMeta+v')
   await expect(status(page)).toContainText('Pasted 6 objects.')
   let saved = await saveTestLevel(page)
   expect(saved.level.platforms).toHaveLength(2)
@@ -97,15 +97,15 @@ test('toolbar copies survive switching levels and reloading when clipboard acces
 test('cut is undoable and text fields retain native clipboard behavior', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await setup(page); await selectBuilderObject(page, 'platform:1')
-  await board(page).focus(); await page.keyboard.press('Control+x')
+  await board(page).focus(); await page.keyboard.press('ControlOrMeta+x')
   await expect(status(page)).toContainText('Cut selected objects.')
   expect((await saveTestLevel(page)).level.platforms).toHaveLength(1)
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
   expect((await saveTestLevel(page)).level.platforms).toHaveLength(2)
   await selectBuilderObject(page, 'platform:1')
   const field = page.getByRole('textbox', { name: 'Object name', exact: true })
-  await field.fill('Ordinary clipboard text'); await field.press('Control+a'); await field.press('Control+c')
-  await field.fill(''); await field.press('Control+v')
+  await field.fill('Ordinary clipboard text'); await field.press('ControlOrMeta+a'); await field.press('ControlOrMeta+c')
+  await field.fill(''); await field.press('ControlOrMeta+v')
   await expect(field).toHaveValue('Ordinary clipboard text')
   await field.press('Tab')
   const saved = await saveTestLevel(page)
@@ -117,7 +117,7 @@ test('unrelated or invalid system clipboard data does not paste an older geometr
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await setup(page); await copyGroup(page)
   await page.evaluate(() => navigator.clipboard.writeText('an unrelated note'))
-  await board(page).focus(); await page.keyboard.press('Control+v')
+  await board(page).focus(); await page.keyboard.press('ControlOrMeta+v')
   await expect(status(page)).toContainText('does not contain Level studio objects')
   await page.evaluate(() => navigator.clipboard.writeText('{"format":"lab-editor-objects","version":1,"level":{},"selections":[]}'))
   await page.getByRole('button', { name: 'Paste', exact: true }).click()

@@ -21,6 +21,9 @@ const PUSH_PALM_CARRY = 2
 
 /** A head nudge that turns the neck further than this from the torso folds it; turn the trunk instead (#106). */
 const NECK_FOLD = 75 * Math.PI / 180
+/** How far looking up tips the head back, in radians, and where it hinges: the top of the neck, this far below the
+ * head's centre along its own axis (athleteDraw neckPoints, idleGlance NECK_JOINT). */
+const LOOK_TILT = .42, NECK_JOINT = 4
 /** Ground and air locomotion: gait, crouch, landing, flight, reach and pushing. */
 export function locomotionPose(p: Player): AthletePose {
   // Sliding blends from the same locomotion pose on contact and release. A
@@ -92,9 +95,11 @@ export function locomotionPose(p: Player): AthletePose {
   const shoulder: Point = [waist[0] + Math.sin(chestPitch) * 10.1, waist[1] - Math.cos(chestPitch) * 10.1 + chestBob - hipBob]
   // The head leads the run while its vertical motion lags behind the shoulders.
   const head: Point = [shoulder[0] + .45 + Math.sin(chestPitch) * 2.2, shoulder[1] - 7.3 + headBob - chestBob]
-  // The round head reads as looking by leaning at the neck, without moving the body.
-  head[0] -= p.anim.look * 2
-  head[1] -= p.anim.look * (p.anim.look > 0 ? .45 : .8)
+  // Looking up tips the head back at the top of its neck, as the idle glance cocks it (idleGlance.ts), so the face
+  // and its eye lights turn up with it; the body stays put. A lean at the neck alone read as looking for the old
+  // round head, but leaves a face looking straight ahead.
+  const lookTilt = -p.anim.look * LOOK_TILT
+  head[0] += Math.sin(lookTilt) * NECK_JOINT; head[1] -= (Math.cos(lookTilt) - 1) * NECK_JOINT
   const frontStep = sampleStride(cycle, run, moving, pose.jog), backStep = sampleStride(cycle + Math.PI, run, moving, pose.jog)
   if (bodyPush) {
     // Crouching already lowers the body; do not add a second squat when pushing.
@@ -330,7 +335,7 @@ export function locomotionPose(p: Player): AthletePose {
     contacts ? contacts[0].groundY - p.y : 0, (contacts?.[0].groundAngle ?? 0) * p.facing, terrainHeight, squat, ankleFlex, frontStep.toeCurl * gait)
   const backLeg = solveLeg(add(hip, [0, 1]), backAnkle, contacts ? contacts[1].angle * backFacing : lerp(backStep.angle * (1 - squat) * moving, .12, air), p.grounded, backPlanted, backFacing, 1 - air, -1,
     contacts ? contacts[1].groundY - p.y : 0, (contacts?.[1].groundAngle ?? 0) * p.facing, terrainHeight, squat, ankleFlex, backStep.toeCurl * gait)
-  const result: AthletePose = { hip, waist, shoulder, head, frontArm, backArm, frontLeg, backLeg }
+  const result: AthletePose = { hip, waist, shoulder, head, frontArm, backArm, frontLeg, backLeg, ...(lookTilt ? { headTilt: lookTilt } : {}) }
   // The trunk meets the palms as fully as the push has formed (playerContacts.ts eases the drawn stance in on every
   // footing): from a standstill against a crate, fitting it at once leapt from standing to a full reach in a single
   // frame. Letting go, it leaves them as gradually as the release fades, so pressing again picks up the pose drawn.

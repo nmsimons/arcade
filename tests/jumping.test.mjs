@@ -3,6 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { STEP, NEUTRAL_INPUT, TUNING, cancelJumpInput, playerState, respawn } from '../src/games/jumping/model.ts'
 import { createJumpController, keyboardMovement } from '../src/games/jumping/input.ts'
+import { presentedAthletePose } from '../src/games/jumping/athletePose.ts'
 
 const floor = [{ x: 0, y: 620, w: 2600, h: 400 }]
 function advance(p, seconds, input = {}, world = floor) {
@@ -144,6 +145,21 @@ test('Down replaces looking down with a slow grounded crouch; Up still looks up'
   assert.equal(p.crouching, false); assert.equal(p.vx, TUNING.runSpeed)
   advance(p, .8, { climb: true }); assert.equal(p.anim.look, 1)
   advance(p, .8, { descend: true }); assert.equal(p.anim.look, 0)
+})
+test('looking up tips the face up at the neck, not just the head back', () => {
+  // The head has a face and eye lights: a lean at the neck alone leaves them looking ahead.
+  const p = createPlayer()
+  advance(p, .5, {})
+  const ahead = presentedAthletePose(p)
+  advance(p, .8, { climb: true })
+  const up = presentedAthletePose(p)
+  assert.equal(ahead.headTilt ?? 0, 0)
+  assert.ok(up.headTilt < -.3, `the face turns up (${up.headTilt})`)
+  // It hinges at the top of the neck: the head's centre swings back, and the body stays where it was.
+  assert.ok(up.head[0] < ahead.head[0] - 1 && Math.abs(up.head[1] - ahead.head[1]) < 1)
+  assert.deepEqual(up.shoulder, ahead.shoulder)
+  advance(p, .8, {})
+  assert.equal(presentedAthletePose(p).headTilt ?? 0, 0, 'and comes back level when Up is let go')
 })
 test('held reach raises and lowers the arms without changing running or takeoff', () => {
   const p = createPlayer(); advance(p, .3, { move: 1 })

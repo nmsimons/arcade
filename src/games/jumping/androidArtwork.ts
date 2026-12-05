@@ -100,25 +100,29 @@ const along = (a: Point, b: Point, t: number): Point => [a[0] + (b[0] - a[0]) * 
 
 /** Shell plates follow the bones but have their own width. These paths are artwork
  * only; the controller and contact rig never query them. */
-function panel(path: AthleteOutline, a: Point, b: Point, from: number, to: number) {
+function panel(path: AthleteOutline, a: Point, b: Point, from: number, to: number, startCap = 1, endCap = 1) {
   const dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy) || 1
   const at = (p: Point, width: number): Point => [p[0] - dy / length * width, p[1] + dx / length * width]
   path.moveTo(...at(a, from)); path.lineTo(...at(b, to))
-  path.quadraticCurveTo(b[0] + dx / length * to, b[1] + dy / length * to, ...at(b, -to))
+  path.quadraticCurveTo(b[0] + dx / length * to * endCap, b[1] + dy / length * to * endCap, ...at(b, -to))
   path.lineTo(...at(a, -from))
-  path.quadraticCurveTo(a[0] - dx / length * from, a[1] - dy / length * from, ...at(a, from)); path.closePath()
+  path.quadraticCurveTo(a[0] - dx / length * from * startCap, a[1] - dy / length * from * startCap, ...at(a, from)); path.closePath()
 }
 function armShell(path: AthleteOutline, limb: Limb, build: AndroidBuild) {
-  // Cap the lower shoulder socket while leaving its articulation and the
-  // elbow visible. Bone lengths and working hands stay fixed.
-  panel(path, along(limb.root, limb.joint, .16), along(limb.root, limb.joint, .74), 2.5 * build.upperArmScale, 1.95 * build.upperArmScale)
-  panel(path, along(limb.joint, limb.end, .22), along(limb.joint, limb.end, .86), 2.15, 1.6 * build.forearmScale)
+  // Cap the lower shoulder socket while leaving its articulation visible. Bone lengths and working hands stay
+  // fixed. As at the knee, both plates end nearly square close to the elbow, so it shows as a short dark band;
+  // rounded ends further off left the elbow ball looking like a loose dot in a running arm.
+  panel(path, along(limb.root, limb.joint, .16), along(limb.root, limb.joint, .89), 2.5 * build.upperArmScale, 1.95 * build.upperArmScale, 1, .3)
+  panel(path, along(limb.joint, limb.end, .125), along(limb.joint, limb.end, .86), 2.15, 1.6 * build.forearmScale, .3)
 }
 function legShell(path: AthleteOutline, limb: Limb, build: AndroidBuild) {
   // Like the elbow and knee, the thigh plate starts a fifth of the way down so
   // the dark hip ball shows between it and the pelvis.
-  panel(path, along(limb.root, limb.joint, .2), along(limb.root, limb.joint, .8), 3 * build.thighScale, 2.35 * build.thighScale)
-  panel(path, along(limb.joint, limb.end, .15), along(limb.joint, limb.end, .88), 2.25 * build.shinScale, 1.6 * build.calfScale)
+  // At the knee both plates end nearly square, about a unit either side of the joint, so the knee shows as a short
+  // dark band joining thigh and shin. Fully rounded ends further off curved away from the knee ball and left it
+  // looking like a loose dot between them.
+  panel(path, along(limb.root, limb.joint, .91), along(limb.root, limb.joint, .2), 2.35 * build.thighScale, 3 * build.thighScale, .3)
+  panel(path, along(limb.joint, limb.end, .09), along(limb.joint, limb.end, .88), 2.25 * build.shinScale, 1.6 * build.calfScale, .3)
 }
 function torso(path: AthleteOutline, pose: AthletePose & AndroidBuild, back: boolean) {
   const { hip, waist, shoulder } = pose

@@ -391,8 +391,12 @@ or `Player.anim`.
   sweeps from the face's edge to the back. The spine's signal cell narrows away
   over the same band instead of swapping for the side mark at half turned.
 - Every joint shows its dark ball between the shell plates (December 4, 2026).
-  Plates start part way down the bone: the upper arm at 16%, the forearm at
-  22%, the shin at 15% and the thigh at 20%. The pelvis plate stops 2.8 units
+  Plates start part way down the bone from the shoulder and hip (the upper arm
+  at 16%, the thigh at 20%). At the elbows and knees the plates instead end
+  nearly square about a unit either side of the joint (upper arm 89%, forearm
+  12.5%, thigh 91%, shin 9%), so a hinge shows as a short dark band, or a small
+  dark corner when bent. Fully rounded ends further off curved away from the
+  joint ball and left it looking like a loose dot between the plates. The pelvis plate stops 2.8 units
   below the hip, so it covers only the top of the hip ball. A thigh plate that
   started at the hip, under a pelvis hanging over it in the same grey, left
   the hip a hairline. The pelvis top (the waist line) sits 3.2 units above the

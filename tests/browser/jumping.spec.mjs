@@ -93,9 +93,15 @@ test('jumping across slopes restores traction while holding uphill, then permits
   expect((await position(page)).y).toBeLessThan(stopped.y - 30)
   expect(errors).toEqual([])
 })
+// The play camera sits on whole canvas pixels (UntitledJumpingGame.tsx onPixelGrid, 1401fea): centred is within half
+// a canvas pixel of the middle.
 async function expectCentered(page) {
-  const point = await page.evaluate(() => window.jumpScreen)
-  expect(point.x).toBeCloseTo(.5, 5); expect(point.y).toBeCloseTo(.5, 5)
+  const { point, width, height } = await page.evaluate(() => {
+    const canvas = document.querySelector('canvas')
+    return { point: window.jumpScreen, width: canvas.width, height: canvas.height }
+  })
+  expect(Math.abs(point.x - .5)).toBeLessThanOrEqual(.5 / width + 1e-6)
+  expect(Math.abs(point.y - .5)).toBeLessThanOrEqual(.5 / height + 1e-6)
 }
 async function enter(page) {
   await finishJumpingEntrance(page)
@@ -232,9 +238,11 @@ for (const trial of [false, true]) test(`${trial ? 'trial' : 'playground'} camer
   }
   await setup(page, false, level); await enter(page)
   const visibleBottom = () => page.evaluate(() => (document.querySelector('canvas').height - window.jumpCamera.f) / window.jumpCamera.d)
+  // The padding below the floor, less what the camera's snap to whole canvas pixels moved it (at most half a pixel).
   const floorPadding = () => page.evaluate(bottom => {
-    const canvas = document.querySelector('canvas'), camera = window.jumpCamera
-    return (1 - (bottom * camera.d + camera.f) / canvas.height) * canvas.getBoundingClientRect().height
+    const canvas = document.querySelector('canvas'), camera = window.jumpCamera, css = canvas.getBoundingClientRect().height
+    const padding = (1 - (bottom * camera.d + camera.f) / canvas.height) * css, pixel = css / canvas.height
+    return Math.abs(padding - 32) <= pixel / 2 + 1e-9 ? 32 : padding
   }, bottom)
   for (const viewport of [{ width: 1280, height: 800 }, { width: 640, height: 480 }]) {
     await page.setViewportSize(viewport); await page.clock.runFor(64)

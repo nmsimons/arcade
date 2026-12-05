@@ -50,7 +50,9 @@ async function verticalHold(page, id, direction) {
 
 test('native tap jumps once; an upward flick gives greater height and gameplay suppresses browser defaults', async ({ page, browserName }) => {
   // Allow for WebKit's software rendering at the iPhone pixel density in CI.
-  if (browserName === 'webkit') test.setTimeout(60_000)
+  // WebKit renders in software in CI, at the iPhone's full pixel density since the art draws at the screen's
+  // density (1401fea): these took 25 to 37 s before it, and over 60 s after.
+  if (browserName === 'webkit') test.setTimeout(150_000)
   const level = await open(page)
   const canvas = page.locator('.jumping-game > canvas[role="img"]')
   const styles = await canvas.evaluate(c => {
@@ -77,7 +79,9 @@ test('native tap jumps once; an upward flick gives greater height and gameplay s
 
 test('two fingers walk, run, jump and crouch without switching ownership or jumping on movement release', async ({ page, browserName }, info) => {
   // This longer sequence also needs time for WebKit software rendering at iPhone DPR.
-  if (browserName === 'webkit') test.setTimeout(60_000)
+  // WebKit renders in software in CI, at the iPhone's full pixel density since the art draws at the screen's
+  // density (1401fea): these took 25 to 37 s before it, and over 60 s after.
+  if (browserName === 'webkit') test.setTimeout(150_000)
   const level = await open(page)
   await pointer(page, 'pointerdown', 1)
   await advance(page, 120)
@@ -109,7 +113,9 @@ test('two fingers walk, run, jump and crouch without switching ownership or jump
 
 test('cancellation, lost capture, pause and rotation clear held movement and queued actions', async ({ page, browserName }, info) => {
   // Match the other long touch sequences at iPhone DPR in software WebKit.
-  if (browserName === 'webkit') test.setTimeout(60_000)
+  // WebKit renders in software in CI, at the iPhone's full pixel density since the art draws at the screen's
+  // density (1401fea): these took 25 to 37 s before it, and over 60 s after.
+  if (browserName === 'webkit') test.setTimeout(150_000)
   const level = await open(page)
   for (const cancel of ['pointercancel', 'lostpointercapture']) {
     await pointer(page, 'pointerdown', 1); await pointer(page, 'pointermove', 1, 740, 270)
@@ -155,7 +161,9 @@ test('cancellation, lost capture, pause and rotation clear held movement and que
 
 test('vertical holds climb and descend a ladder; a down flick lets go and a tap jumps away', async ({ page, browserName }, info) => {
   // Match the other long touch sequences at iPhone DPR in software WebKit.
-  if (browserName === 'webkit') test.setTimeout(60_000)
+  // WebKit renders in software in CI, at the iPhone's full pixel density since the art draws at the screen's
+  // density (1401fea): these took 25 to 37 s before it, and over 60 s after.
+  if (browserName === 'webkit') test.setTimeout(150_000)
   const level = blankTrial()
   level.climbables.ladders = [{ x: level.entrance.x, top: 600, bottom: level.entrance.y, platform: -1, side: 1 }]
   await open(page, level)

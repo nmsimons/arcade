@@ -1,4 +1,5 @@
 import { test, expect } from './helpers/test.mjs'
+import { installCrateFaces } from './helpers/crateFace.mjs'
 import { test as folderTest } from './helpers/test.mjs'
 import { blankTrial } from '../../src/games/jumping/level.ts'
 import { finishJumpingEntrance, useLevelFixtures, installBuiltInFixtures, selectBuilderObject, selectBuilderOption, saveTestLevel, reopenTestLevel, waitForBuilderPreview } from './helpers/jumpingLevels.mjs'
@@ -12,6 +13,7 @@ const fixture = () => ({ ...blankTrial(), id: 'water-browser', name: 'Water work
   gravityPlates: [{ id: 'water', x: 200, y: 400, w: 1000, h: 520, gravity: -1, effect: 'water', power: 'always' }] })
 
 async function recordWater(page) {
+  await installCrateFaces(page)
   await page.addInitScript(() => {
     const proto = CanvasRenderingContext2D.prototype, rect = proto.fillRect, round = proto.roundRect, arc = proto.arc
     proto.fillRect = function (...args) {
@@ -20,6 +22,11 @@ async function recordWater(page) {
       if (frame && this.fillStyle === '#58a9df') frame.fills.push({ args, alpha: this.globalAlpha })
       if (frame && ['#8050aa', '#e4c6ff'].includes(this.fillStyle)) frame.dust++
       return rect.apply(this, args)
+    }
+    window.onCrateFace = (ctx, x, y, w, h) => {
+      if (ctx.canvas.waterFrame && ctx.fillStyle === '#b3a28d' && Math.abs(w - 80) < 2 && Math.abs(h - 80) < 2) {
+        ctx.canvas.waterFrame.boxBottom = y + h; ctx.canvas.waterFrame.boxX = x + w / 2
+      }
     }
     proto.roundRect = function (...args) {
       if (this.canvas.waterFrame && this.fillStyle === '#b3a28d' && args[2] === 80 && args[3] === 80) {

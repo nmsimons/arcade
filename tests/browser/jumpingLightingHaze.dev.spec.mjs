@@ -23,15 +23,18 @@ test('full beams stay faint and consistent regardless of legacy ambient and disa
     const off = delta(h.render(0, [source], .1), base, 11000, 200)
     h.renderer.dispose(); return { samples, distant, fading, off }
   })
+  // The beam is read back smoothly from the smaller light field (lightFieldScale, 1401fea): two samples of the same
+  // faint beam can round a grey level apart (CI: [15, 15, 14] against [15, 14, 15]).
+  const alike = (a, b) => { a.forEach((v, i) => expect(Math.abs(v - b[i]), JSON.stringify([a, b])).toBeLessThanOrEqual(1)) }
   let previous = 18
   for (const sample of result.samples) {
     expect(sample.outside).toEqual([0, 0, 0])
-    expect(sample.near).toEqual(sample.far)
+    alike(sample.near, sample.far)
     const strength = Math.max(...sample.far)
     expect(strength).toBeLessThanOrEqual(previous)
     if (sample.nightMode) {
       expect(strength).toBeGreaterThan(0); expect(strength).toBeLessThanOrEqual(18)
-      expect(sample.far).toEqual(result.samples[0].far)
+      alike(sample.far, result.samples[0].far)
       expect(sample.source).toEqual(result.samples[0].source)
     }
     else expect(sample.far).toEqual([0, 0, 0])

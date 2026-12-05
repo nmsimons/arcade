@@ -1,4 +1,5 @@
 import { test, expect } from './helpers/test.mjs'
+import { installCrateFaces } from './helpers/crateFace.mjs'
 import { blankTrial } from '../../src/games/jumping/level.ts'
 import { finishJumpingEntrance, useLevelFixtures, installBuiltInFixtures, selectBuilderObject, selectBuilderOption, saveTestLevel, reopenTestLevel, restartFromPause } from './helpers/jumpingLevels.mjs'
 
@@ -11,6 +12,7 @@ function fixture(power = 'always') {
 }
 async function open(page, power = 'always', level = fixture(power)) {
   await useLevelFixtures(page, [level])
+  await installCrateFaces(page)
   await page.addInitScript(() => {
     const proto = CanvasRenderingContext2D.prototype, rect = proto.fillRect, round = proto.roundRect, arc = proto.arc, outline = proto.strokeRect
     proto.fillRect = function (...args) {
@@ -32,6 +34,9 @@ async function open(page, power = 'always', level = fixture(power)) {
     proto.strokeRect = function (...args) {
       if (this.canvas.gravityFrame && ['#9b7ac6', '#948a9e'].includes(this.strokeStyle)) this.canvas.gravityFrame.fieldOutline = true
       return outline.apply(this, args)
+    }
+    window.onCrateFace = (ctx, x, y, w, h) => {
+      if (ctx.canvas.gravityFrame && Math.abs(w - 60) < 2 && Math.abs(h - 60) < 2) ctx.canvas.gravityFrame.boxBottom = y + h
     }
     proto.roundRect = function (...args) {
       if (this.canvas.gravityFrame && this.fillStyle === '#b3a28d' && args[2] === 60 && args[3] === 60) this.canvas.gravityFrame.boxBottom = args[1] + 60
@@ -142,7 +147,8 @@ for (const power of ['always', 'switched']) test(`${power} rectangular gravity l
   await page.screenshot({ path: info.outputPath(`gravity-${power}-recovery.png`) })
   await restartFromPause(page, false); await page.clock.runFor(64)
   expect((await frame(page)).active).toBe(power === 'always')
-  expect((await frame(page)).boxBottom).toBeCloseTo(600, 1)
+  // A crate square to the screen is drawn on whole pixels (helpers/crateFace.mjs): within half a pixel.
+  expect((await frame(page)).boxBottom).toBeCloseTo(600, 0)
   expect((await frame(page)).ballBottom).toBeCloseTo(600, 1)
   expect(errors).toEqual([])
 })

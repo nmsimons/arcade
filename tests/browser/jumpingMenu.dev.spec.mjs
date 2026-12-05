@@ -103,7 +103,7 @@ test('all object types appear in menu, library and overview previews through the
     // Thumbnails record their draws. So do offscreen canvases: wall text is lettered into a sub-pixel raster
     // (subpixelRaster.ts) and placed with drawImage, so a raster's draws count for the thumbnail it lands on.
     const recorded = canvas => canvas.classList.contains('level-thumbnail') || !canvas.isConnected
-    for (const method of ['roundRect', 'arc', 'fillRect', 'fillText', 'ellipse', 'strokeRect', 'fill']) {
+    for (const method of ['roundRect', 'rect', 'arc', 'fillRect', 'fillText', 'ellipse', 'strokeRect', 'fill']) {
       const original = proto[method]
       proto[method] = function (...args) {
         if (recorded(this.canvas)) (this.canvas.previewDraws ??= []).push({ method, args: args.slice(0, 4), color: this.fillStyle })
@@ -123,11 +123,15 @@ test('all object types appear in menu, library and overview previews through the
     const calls = await canvas.evaluate(c => c.previewDraws ?? [])
     const has = (method, match) => calls.some(call => call.method === method && match(call.args, call.color))
     for (const [w, h, color] of [[60, 60, '#b3a28d'], [20, 120, '#8f9e98'], [140, 20, '#8f9e98'], [120, 20, '#8f9e98'], [80, 20, '#b3a28d'], [51, 34, ROBOT_PALETTE.body], [51, 34, EMP_PALETTE.body]])
-      expect(has('roundRect', (a, c) => a[2] === w && a[3] === h && c === color)).toBe(true)
+      // A crate square to the screen is drawn on whole pixels: two notched rects, the first its full height less a
+      // pixel's notch at each side (helpers/crateFace.mjs). A thumbnail's pixel is several world units.
+      expect(has('roundRect', (a, c) => a[2] === w && a[3] === h && c === color)
+        || w === h && has('rect', (a, c) => c === color && a[2] < a[3] && Math.abs(a[3] - h) <= Math.max(2, (a[3] - a[2]) / 2))).toBe(true)
     expect(has('arc', (a, c) => a[2] === 30 && c === '#8f9e98')).toBe(true)
     expect(has('arc', a => a[0] === 390 && a[1] === 100 && a[2] === 5)).toBe(true)
     expect(has('fillRect', (a, c) => a[2] === 60 && a[3] === 3 && c === '#c4a66b')).toBe(true)
-    expect(has('fillRect', (a, c) => a[2] === 2.5 && a[3] === 350 && c === '#87958b')).toBe(true)
+    // A ladder rail sits on whole pixels (pixelGrid.ts): at least a pixel wide, its ends snapped to the pixel.
+    expect(has('fillRect', (a, c) => c === '#87958b' && a[2] >= 2.5 && Math.abs(a[3] - 350) <= Math.max(2, a[2] * 2))).toBe(true)
     expect(has('fillRect', (a, c) => a[0] === 86 && c === '#a0a3a4')).toBe(true)
     expect(has('fillText', a => a[0] === 'Preview')).toBe(true)
     expect(has('fillRect', (a, c) => a[2] === 120 && a[3] === 40 && c === '#45504b')).toBe(true)

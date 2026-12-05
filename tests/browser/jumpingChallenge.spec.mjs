@@ -1,4 +1,5 @@
 import { installAthleteHeadObserver } from './helpers/athleteHead.mjs'
+import { installCrateFaces } from './helpers/crateFace.mjs'
 import { flattenFixtureEntrance } from '../helpers/jumping-entrance-bank.mjs'
 import { test, expect } from './helpers/test.mjs'
 import { hold } from './helpers/controller.mjs'
@@ -248,12 +249,18 @@ test('the simple level view remains usable on a narrow screen', async ({ page },
 })
 
 test('pushing a ball transfers motion to a box without either prop passing through the other', async ({ page }, info) => {
+  await installCrateFaces(page)
   await page.addInitScript(() => {
     const proto = CanvasRenderingContext2D.prototype, arc = proto.arc, roundRect = proto.roundRect
     window.propPositions = {}
     proto.arc = function (...args) {
       if (args[2] === 40 && this.fillStyle === '#8f9e98') window.propPositions.ball = { x: args[0], y: args[1] + 40 }
       return arc.apply(this, args)
+    }
+    window.onCrateFace = (ctx, x, y, w, h) => {
+      if (Math.abs(w - 80) > 2 || Math.abs(h - 80) > 2 || ctx.fillStyle !== '#b3a28d') return
+      const t = ctx.getTransform()
+      window.propPositions.box = { x: x + w / 2, y: y + h, angle: Math.atan2(t.b, t.a) }
     }
     proto.roundRect = function (...args) {
       if (args[2] === 80 && args[3] === 80 && this.fillStyle === '#b3a28d') {
@@ -275,7 +282,8 @@ test('pushing a ball transfers motion to a box without either prop passing throu
     const distance = Math.hypot(x - Math.max(-40, Math.min(40, x)), y - Math.max(-40, Math.min(40, y)))
     expect(distance).toBeGreaterThanOrEqual(39.95)
     expect(ball.y).toBeCloseTo(920, 1)
-    expect(box.y - 40 + 40 * (Math.abs(c) + Math.abs(s))).toBeCloseTo(920, 1)
+    // A crate square to the screen is drawn on whole pixels (helpers/crateFace.mjs): within half a pixel.
+    expect(box.y - 40 + 40 * (Math.abs(c) + Math.abs(s))).toBeCloseTo(920, s ? 1 : 0)
   }
   await page.keyboard.up('d')
   expect((await page.evaluate(() => window.propPositions.box)).x).toBeGreaterThan(500)

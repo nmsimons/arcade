@@ -1,5 +1,6 @@
 import { test, expect } from './helpers/test.mjs'
 import { blankTrial } from '../../src/games/jumping/level.ts'
+import { installCrateFaces } from './helpers/crateFace.mjs'
 import { finishJumpingEntrance, useLevelFixtures, installBuiltInFixtures, selectBuilderObject, selectBuilderOption, saveTestLevel, reopenTestLevel, restartFromPause } from './helpers/jumpingLevels.mjs'
 const board = page => page.getByRole('application', { name: 'Level canvas' })
 const player = page => page.evaluate(() => window.jumpingMotion.read().recent.at(-1))
@@ -13,7 +14,15 @@ function fixture(horizontal = false, night = false) {
     ...(night ? { version: 2, lighting: { nightMode: true, ambient: 0, lights: [] } } : {}) }
 }
 async function instrument(page) {
+  await installCrateFaces(page)
   await page.addInitScript(() => {
+    // A crate square to the screen (helpers/crateFace.mjs): its centre in world units, and its bottom.
+    window.onCrateFace = (ctx, x, y, w, h) => {
+      const camera = ctx.canvas.fieldCamera
+      if (!camera || Math.abs(w - 40) > 2 || Math.abs(h - 40) > 2) return
+      const t = ctx.getTransform()
+      ctx.canvas.fieldBoxes.push({ x: (t.a * (x + w / 2) + t.c * (y + h / 2) + t.e - camera.e) / camera.a, y: (t.b * (x + w / 2) + t.d * (y + h / 2) + t.f - camera.f) / camera.d + h / 2 })
+    }
     const proto = CanvasRenderingContext2D.prototype, fill = proto.fillRect, rounded = proto.roundRect
     proto.fillRect = function (...args) {
       if (args[0] === 0 && args[1] === 0 && this.fillStyle === '#f1f1ed') {

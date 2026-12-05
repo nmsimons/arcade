@@ -53,6 +53,7 @@ import { TerrainMaterialPicker } from './TerrainMaterialPicker'
 import { BuilderIcon } from './BuilderIcon'
 import { LevelThumbnail } from './LevelThumbnail'
 import { EnvironmentFields } from './EnvironmentFields'
+import { LevelMusicField } from './LevelMusicField'
 import { drawBackWallOutline, reorderBackWall, setBackWallKind } from './backWallEditing'
 import { usesRegionLighting } from './environment'
 import { setLightingLayout } from './environmentEditor'
@@ -1823,6 +1824,9 @@ export function LevelBuilder({ active, onPlay, onClose, levels, initialFile, onF
             <div className="builder-lighting-heading"><span>Lighting</span><CheckField title="Use spotlights against the game's dark background" checked={nightModeEnabled(level.lighting)} onCheckedChange={checked => commit(setLevelNightMode(setLightingLayout(history.present, 'uniform'), checked))}>Night mode</CheckField></div>
           </div>}
           <TerrainMaterialPicker label="Floor material" value={level.floorMaterial} onChange={floorMaterial => commit({ ...history.present, floorMaterial })} />
+        </BuilderInspectorSection>
+        <BuilderInspectorSection title="Music">
+          <LevelMusicField level={level} onChange={commit} />
         </BuilderInspectorSection>
         {isPuzzleLevel(level) && <BuilderInspectorSection title="Timing">
           {level.goal && <BuilderSelect label="Finish" value={level.goal.kind ?? 'doorway'} options={[{ value: 'doorway', label: 'Doorway' }, { value: 'overlook', label: 'Outdoor overlook (untimed)' }, { value: 'walk-off', label: 'Run off right edge (untimed)' }, { value: 'bus', label: 'Bus stop (untimed)' }]}

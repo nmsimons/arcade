@@ -76,6 +76,13 @@ import './jumping/interface.css'
 
 const DevLevelBuilder = import.meta.env.DEV ? lazy(() => import('./jumping/LevelBuilder').then(module => ({ default: module.LevelBuilder }))) : null
 
+/** Where L.A.B.'s music loads from (music/gameMusic.ts): `?music=0` turns it off, and automated browsers play
+ * without it unless `?music=1`. The music is development-only until it is ready: a production build has none. */
+function gameMusicBase() {
+  if (!import.meta.env.DEV) return null
+  const setting = new URLSearchParams(window.location.search).get('music')
+  return setting === '0' || navigator.webdriver && setting !== '1' ? null : import.meta.env.BASE_URL
+}
 type Screen = 'menu' | 'playing' | 'ending' | 'paused' | 'building' | 'complete'
 /** How long the facility waits for an account's first cloud check before using this device's saves. */
 const CLOUD_CHECK_WAIT = 8000
@@ -496,6 +503,8 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
     }
     // The bus ending plays on from the level's own sound: the bus idling as it was, then pulling away.
     if (next !== 'ending') audio.current?.silence()
+    // The music plays on through every screen (docs/jumping-music.md): down while paused, out under the bus ending.
+    audio.current?.setMusicMood(next === 'ending' || next === 'paused' && screenRef.current === 'ending' ? 'ending' : next === 'paused' ? 'paused' : 'playing')
     if (next === 'paused' && screenRef.current === 'playing' && !reason && !quiet) audio.current?.pauseCue()
     audioState.reset(player.current, run.current)
     keys.current.clear(); controller.reset(); touch.reset(); cancelJumpInput(player.current)
@@ -1001,7 +1010,8 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
     const frameWindow = window as Window & { jumpingWorldFrame?: WebGLWorldFrame }
     if (worldRenderer.webgl) frameWindow.jumpingWorldFrame = worldRenderer.webgl
     // The context itself is deferred until a pointer, keyboard or controller action.
-    const sound = new JumpingSoundSession()
+    const sound = new JumpingSoundSession(gameMusicBase())
+    sound.setMusicMood(screenRef.current === 'paused' ? 'paused' : 'playing')
     // Sampling the complete rig every physics tick is expensive near cave lips.
     const motion = new URLSearchParams(window.location.search).get('motionDebug') === '1'
       ? new JumpingMotionDiagnostics() : null
@@ -1163,6 +1173,9 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
         }
         sound.update(audioState.drain())
       } else { held ??= accumulator / STEP; accumulator = 0; motion?.reset() }
+      // The level on screen chooses the song, from its first frame, before any input unlocks audio; a change of level
+      // crossfades (docs/jumping-music.md).
+      sound.setLevelMusic((run.current?.level ?? activeLevel.current).music)
       advanceEnding(dt)
       if (screenRef.current === 'ending' && endingScene.current) sound.update(audioState.ending(endingScene.current, run.current))
       autosaveArea(now)

@@ -1,6 +1,8 @@
 import type { SoundCue, SoundFrame, SoundLoop, Surface } from './audioState.ts'
 import { AMBIENT_KINDS } from './ambience.ts'
 import type { Ambience, AmbientKind } from './ambience.ts'
+import type { GameMusic, MusicMood } from './music/gameMusic.ts'
+import { GAME_SONG, levelSong } from './music/songChoice.ts'
 
 export const MAX_LOOP_VOICES = 6
 const clamp = (n: number, min = 0, max = 1) => Math.max(min, Math.min(max, n))
@@ -834,10 +836,18 @@ let likelyRate = 48000
 export class JumpingSoundSession {
   private ctx: AudioContext | null = null
   private sound: JumpingSound | null = null
+  /** The music (music/gameMusic.ts), on its own channel: silence() leaves it playing. */
+  private music: GameMusic | null = null
+  private musicMood: MusicMood = 'playing'
+  /** The song the level plays (music/songChoice.ts), or null for none: kept until the music loads, then passed on. */
+  private song: string | null = GAME_SONG
+  private underwater = false
   private resuming = false
   private disposed = false
   private cancelPreparation = () => {}
-  constructor() { this.prepare(likelyRate) }
+  private readonly musicBase: string | null
+  /** `musicBase` is the site's base URL, to load the music from once audio unlocks; without it the game has none. */
+  constructor(musicBase: string | null = null) { this.musicBase = musicBase; this.prepare(likelyRate) }
 
   /** Make the samples in idle time, a sound at a time, so the first key press only copies them in. */
   private prepare(rate: number) {
@@ -868,6 +878,7 @@ export class JumpingSoundSession {
       if (!this.ctx) {
         this.ctx = new AudioContext(); likelyRate = this.ctx.sampleRate; this.cancelPreparation()
         this.sound = new JumpingSound(this.ctx, preparedSounds.get(this.ctx.sampleRate))
+        if (this.musicBase !== null) this.startMusic(this.ctx, this.musicBase)
       }
       if (this.ctx.state === 'suspended') {
         this.resuming = true
@@ -876,8 +887,29 @@ export class JumpingSoundSession {
     } catch { /* Audio is optional; unsupported devices can still play. */ }
   }
 
+  /** The synth loads with the song, after the first unlock, so it adds nothing to starting the game. */
+  private startMusic(ctx: AudioContext, base: string) {
+    void import('./music/gameMusic.ts').then(({ GameMusic }) => {
+      if (this.disposed || this.ctx !== ctx) return
+      this.music = new GameMusic(ctx, base, this.song)
+      this.music.setMood(this.musicMood); this.music.setUnderwater(this.underwater)
+    }).catch(() => { /* Music is optional. */ })
+  }
+
   update(frame: SoundFrame) {
     if (this.ctx?.state === 'running') this.sound?.update(frame)
+    this.underwater = (frame.underwater ?? 0) > .5
+    this.music?.setUnderwater(this.underwater)
+  }
+
+  /** How loud the music is for the screen the game is on. */
+  setMusicMood(mood: MusicMood) { this.musicMood = mood; this.music?.setMood(mood) }
+
+  /** The level's `music` (music/songChoice.ts): its own song, the game's, or none. A change crossfades. */
+  setLevelMusic(music: string | undefined) {
+    const song = levelSong(music)
+    if (song === this.song) return
+    this.song = song; this.music?.setSong(song)
   }
 
   pauseCue() {
@@ -887,8 +919,8 @@ export class JumpingSoundSession {
   silence() { this.sound?.silence() }
 
   dispose() {
-    this.disposed = true; this.cancelPreparation(); this.sound?.dispose()
+    this.disposed = true; this.cancelPreparation(); this.sound?.dispose(); this.music?.dispose()
     if (this.ctx && this.ctx.state !== 'closed') void this.ctx.close().catch(() => {})
-    this.ctx = null; this.sound = null
+    this.ctx = null; this.sound = null; this.music = null
   }
 }

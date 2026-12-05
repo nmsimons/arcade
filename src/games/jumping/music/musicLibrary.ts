@@ -46,7 +46,7 @@ export function fileName(name: string) {
   const slug = name.toLowerCase().normalize('NFKD').replace(/[^\w\s-]/g, '').trim().replace(/[\s_-]+/g, '-').slice(0, 60).replace(/^-+|-+$/g, '')
   return `${slug || 'untitled'}.json`
 }
-export const isMusicFileName = (file: string) => /^[a-z0-9]+(?:-[a-z0-9]+)*\.json$/.test(file) && file.length <= 70
+export { isMusicFileName } from './songChoice.ts'
 
 /** A track's sound as a patch file, to save to the library. */
 export function patchOf(track: Track, name: string): PatchFile {

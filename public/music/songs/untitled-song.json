@@ -1,0 +1,630 @@
+{
+  "name": "Untitled song",
+  "seed": 1,
+  "tempo": 120,
+  "root": 48,
+  "scale": "major",
+  "chordBars": 2,
+  "volume": 0.8,
+  "reverb": {
+    "size": 5,
+    "brightness": 0.5,
+    "level": 0.6
+  },
+  "delay": {
+    "beats": 0.75,
+    "feedback": 0.6,
+    "tone": 0.5,
+    "level": 0.87
+  },
+  "parts": {
+    "drone": {
+      "level": 0,
+      "pan": 0,
+      "reverb": 0.3,
+      "delay": 0,
+      "octave": -1,
+      "brightness": 0.3,
+      "movement": 0.4,
+      "detune": 0.3
+    },
+    "pad": {
+      "level": 0,
+      "pan": 0,
+      "reverb": 0.5,
+      "delay": 0.1,
+      "octave": 0,
+      "brightness": 0.4,
+      "attack": 2.5,
+      "release": 4,
+      "detune": 0.4,
+      "color": 0.3
+    },
+    "pulse": {
+      "level": 0,
+      "pan": -0.2,
+      "reverb": 0.2,
+      "delay": 0.3,
+      "octave": -1,
+      "density": 0.35,
+      "decay": 0.25,
+      "brightness": 0.4,
+      "wave": "square"
+    },
+    "bells": {
+      "level": 0,
+      "pan": 0.25,
+      "reverb": 0.6,
+      "delay": 0.5,
+      "octave": 1,
+      "density": 0.3,
+      "decay": 3,
+      "brightness": 0.4
+    },
+    "texture": {
+      "level": 0,
+      "pan": 0,
+      "reverb": 0.4,
+      "delay": 0,
+      "color": 0.4,
+      "movement": 0.5
+    }
+  },
+  "tracks": [
+    {
+      "level": 0.6,
+      "pan": 0,
+      "reverb": 1,
+      "delay": 0.27,
+      "name": "Pad",
+      "instrument": "synth",
+      "loopBars": 8,
+      "attack": 0.005,
+      "release": 0.3,
+      "brightness": 0.5,
+      "notes": [
+        {
+          "pitch": 46,
+          "start": 0,
+          "length": 64,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 50,
+          "start": 64,
+          "length": 32,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 48,
+          "start": 96,
+          "length": 32,
+          "velocity": 0.8
+        }
+      ],
+      "synth": {
+        "oscillators": [
+          {
+            "wave": "sawtooth",
+            "octave": 0,
+            "detune": -12,
+            "level": 1
+          },
+          {
+            "wave": "sawtooth",
+            "octave": 0,
+            "detune": 11,
+            "level": 1
+          },
+          {
+            "wave": "triangle",
+            "octave": 1,
+            "detune": 0,
+            "level": 0.4
+          }
+        ],
+        "noise": 0,
+        "cutoff": 0.19,
+        "resonance": 0.1,
+        "drive": 0.15,
+        "keyTrack": 0.5,
+        "envAmount": 1,
+        "filterEnv": {
+          "attack": 1.2,
+          "decay": 1,
+          "sustain": 0.7,
+          "release": 1.5
+        },
+        "ampEnv": {
+          "attack": 0.9,
+          "decay": 1,
+          "sustain": 0.9,
+          "release": 1.8
+        },
+        "glide": 0,
+        "mono": false,
+        "lfos": [
+          {
+            "shape": "sine",
+            "rate": 0.09958797539591652,
+            "sync": 0
+          },
+          {
+            "shape": "triangle",
+            "rate": 0.30170881682725814,
+            "sync": 0
+          }
+        ],
+        "modEnv": {
+          "attack": 0.5,
+          "decay": 1,
+          "sustain": 0,
+          "release": 0.5
+        },
+        "matrix": [
+          {
+            "source": "lfo1",
+            "destination": "cutoff",
+            "amount": 0.06
+          },
+          {
+            "source": "lfo2",
+            "destination": "pitch",
+            "amount": 0.005
+          }
+        ]
+      },
+      "patch": "Strings"
+    },
+    {
+      "level": 0.6,
+      "pan": 0,
+      "reverb": 0.88,
+      "delay": 0.89,
+      "name": "Track 2",
+      "instrument": "keys",
+      "loopBars": 4,
+      "attack": 0.005,
+      "release": 0.6,
+      "brightness": 0.5,
+      "notes": [
+        {
+          "pitch": 60,
+          "start": 0,
+          "length": 1,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 65,
+          "start": 8,
+          "length": 1,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 60,
+          "start": 12,
+          "length": 1,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 57,
+          "start": 16,
+          "length": 1,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 50,
+          "start": 24,
+          "length": 1,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 53,
+          "start": 24,
+          "length": 1,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 60,
+          "start": 48,
+          "length": 1,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 64,
+          "start": 48,
+          "length": 1,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 67,
+          "start": 52,
+          "length": 1,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 65,
+          "start": 56,
+          "length": 1,
+          "velocity": 0.8
+        }
+      ],
+      "synth": {
+        "oscillators": [
+          {
+            "wave": "sawtooth",
+            "octave": 0,
+            "detune": 0,
+            "level": 1
+          },
+          {
+            "wave": "sawtooth",
+            "octave": 0,
+            "detune": 0,
+            "level": 0
+          },
+          {
+            "wave": "square",
+            "octave": -1,
+            "detune": 0,
+            "level": 0
+          }
+        ],
+        "noise": 0,
+        "cutoff": 0.22,
+        "resonance": 0.8,
+        "drive": 0.7,
+        "keyTrack": 0.4,
+        "envAmount": 4.5,
+        "filterEnv": {
+          "attack": 0.001,
+          "decay": 0.2,
+          "sustain": 0.05,
+          "release": 0.1
+        },
+        "ampEnv": {
+          "attack": 0.002,
+          "decay": 0.2,
+          "sustain": 0.7,
+          "release": 0.08
+        },
+        "glide": 0.06,
+        "mono": true,
+        "lfos": [
+          {
+            "shape": "sine",
+            "rate": 5,
+            "sync": 0
+          },
+          {
+            "shape": "triangle",
+            "rate": 0.5,
+            "sync": 0
+          }
+        ],
+        "modEnv": {
+          "attack": 0.5,
+          "decay": 1,
+          "sustain": 0,
+          "release": 0.5
+        },
+        "matrix": [
+          {
+            "source": "velocity",
+            "destination": "cutoff",
+            "amount": 0.2
+          }
+        ]
+      },
+      "patch": "Electric piano"
+    },
+    {
+      "level": 0.6,
+      "pan": 0,
+      "reverb": 0.3,
+      "delay": 0.74,
+      "name": "Track 3",
+      "instrument": "keys",
+      "loopBars": 8,
+      "attack": 0.005,
+      "release": 0.6,
+      "brightness": 0.5,
+      "notes": [
+        {
+          "pitch": 81,
+          "start": 0,
+          "length": 1,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 86,
+          "start": 20,
+          "length": 1,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 84,
+          "start": 24,
+          "length": 1,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 77,
+          "start": 32,
+          "length": 1,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 76,
+          "start": 36,
+          "length": 1,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 77,
+          "start": 48,
+          "length": 1,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 79,
+          "start": 56,
+          "length": 1,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 81,
+          "start": 64,
+          "length": 1,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 86,
+          "start": 104,
+          "length": 1,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 88,
+          "start": 108,
+          "length": 1,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 84,
+          "start": 112,
+          "length": 1,
+          "velocity": 0.8
+        }
+      ],
+      "synth": {
+        "oscillators": [
+          {
+            "wave": "sine",
+            "octave": 0,
+            "detune": -8,
+            "level": 1
+          },
+          {
+            "wave": "sine",
+            "octave": 0,
+            "detune": 8,
+            "level": 1
+          },
+          {
+            "wave": "sine",
+            "octave": -1,
+            "detune": 0,
+            "level": 0.5
+          }
+        ],
+        "noise": 0,
+        "cutoff": 0.5,
+        "resonance": 0.35,
+        "drive": 0.55,
+        "keyTrack": 0.5,
+        "envAmount": 2.5,
+        "filterEnv": {
+          "attack": 0.01,
+          "decay": 0.5,
+          "sustain": 0.5,
+          "release": 0.3
+        },
+        "ampEnv": {
+          "attack": 0.01,
+          "decay": 0.2,
+          "sustain": 0.9,
+          "release": 0.3
+        },
+        "glide": 0.09,
+        "mono": true,
+        "lfos": [
+          {
+            "shape": "sine",
+            "rate": 5.5,
+            "sync": 0
+          },
+          {
+            "shape": "triangle",
+            "rate": 0.5,
+            "sync": 0
+          }
+        ],
+        "modEnv": {
+          "attack": 0.5,
+          "decay": 1,
+          "sustain": 0,
+          "release": 0.5
+        },
+        "matrix": [
+          {
+            "source": "lfo1",
+            "destination": "cutoff",
+            "amount": 0.01
+          }
+        ]
+      },
+      "patch": "Electric piano"
+    },
+    {
+      "level": 0.6,
+      "pan": 0,
+      "reverb": 1,
+      "delay": 0.1,
+      "name": "Track 4",
+      "instrument": "synth",
+      "loopBars": 16,
+      "attack": 0.005,
+      "release": 0.3,
+      "brightness": 0.5,
+      "notes": [
+        {
+          "pitch": 58,
+          "start": 0,
+          "length": 32,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 60,
+          "start": 32,
+          "length": 32,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 58,
+          "start": 64,
+          "length": 32,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 65,
+          "start": 96,
+          "length": 16,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 67,
+          "start": 112,
+          "length": 16,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 58,
+          "start": 128,
+          "length": 32,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 60,
+          "start": 160,
+          "length": 16,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 65,
+          "start": 176,
+          "length": 16,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 58,
+          "start": 192,
+          "length": 32,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 55,
+          "start": 224,
+          "length": 16,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 67,
+          "start": 224,
+          "length": 16,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 57,
+          "start": 240,
+          "length": 16,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 69,
+          "start": 240,
+          "length": 16,
+          "velocity": 0.8
+        }
+      ],
+      "synth": {
+        "oscillators": [
+          {
+            "wave": "sawtooth",
+            "octave": -1,
+            "detune": -6,
+            "level": 1
+          },
+          {
+            "wave": "sawtooth",
+            "octave": -1,
+            "detune": 7,
+            "level": 1
+          },
+          {
+            "wave": "square",
+            "octave": -2,
+            "detune": 0,
+            "level": 0.7
+          }
+        ],
+        "noise": 0,
+        "cutoff": 0.28,
+        "resonance": 0.3,
+        "drive": 0.5,
+        "keyTrack": 0.3,
+        "envAmount": 3,
+        "filterEnv": {
+          "attack": 0.002,
+          "decay": 0.25,
+          "sustain": 0.15,
+          "release": 0.15
+        },
+        "ampEnv": {
+          "attack": 0.003,
+          "decay": 0.3,
+          "sustain": 0.85,
+          "release": 0.12
+        },
+        "glide": 0.04,
+        "mono": true,
+        "lfos": [
+          {
+            "shape": "sine",
+            "rate": 5,
+            "sync": 0
+          },
+          {
+            "shape": "triangle",
+            "rate": 0.5,
+            "sync": 0
+          }
+        ],
+        "modEnv": {
+          "attack": 0.5,
+          "decay": 1,
+          "sustain": 0,
+          "release": 0.5
+        },
+        "matrix": [
+          {
+            "source": "velocity",
+            "destination": "cutoff",
+            "amount": 0.15
+          }
+        ]
+      },
+      "patch": "Fat bass"
+    }
+  ]
+}

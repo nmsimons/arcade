@@ -1,13 +1,74 @@
 # L.A.B. music: one layered ambient loop
 
-**Proposed design spec, December 1, 2026. Not in the game.** Music is being
-composed and tried out first. This spec says what the game will expect, so the
+**Design spec, December 1, 2026. Partly in the game** (**In the game now**,
+below): one song plays throughout L.A.B.; mixes, per-level music and a music
+volume are still to come. This spec says what the game will expect, so the
 experiments produce material it can use, and how the game will play it.
 
 Two ways to make the music are being tried: recorded layers (most of this spec)
 and an in-game synth that composes as it plays (**The synth and the music lab**,
 below). The game-side design is the same for both: the music has its own
 channel, levels name a mix, and a level change only crossfades.
+
+## In the game now
+
+A song from the music library plays in L.A.B., through the synth
+(`music/gameMusic.ts`), in development only (`npm run dev`): it is not ready
+for players, so a production build plays no music (`gameMusicBase` in
+`UntitledJumpingGame.tsx`), as the music lab is development-only too. Levels
+may still name their songs; production ignores them. Each level (facility areas too) may name its own in its
+optional `music` field, a file in `public/music/songs`, or `"none"` for
+silence; a level without one plays the game song,
+`public/music/songs/untitled-song.json`, named by `GAME_SONG`
+(`music/songChoice.ts`). Edit a song in the music lab and save, and the game
+plays the new version on its next load.
+
+- **Choosing a level's song.** In the level studio, Level tab, **Music**: the
+  game song (saved by leaving the field out, so the level follows the game
+  song if it changes), any song in the library, or **No music**. A song the
+  level names that the library no longer has shows as missing.
+- **A change of level** to a different song crossfades over three seconds
+  (`CROSSFADE`), starting once the new song has loaded, so the old one plays
+  on meanwhile; one that is missing or will not load leaves the music as it
+  was. Each song has its own fade into the music channel; the song going out
+  stops and is let go after its fade. Going to a level with the same song
+  changes nothing: it plays on, never restarted. A level with no music fades
+  it out over the same three seconds. Songs loaded once are kept for the
+  session, so going back to a level does not load its song again.
+- The level on screen chooses, from its first frame. The click that starts a
+  level from the library unlocks audio while the library is still showing, so
+  the game song may begin and then give way to the level's own.
+
+- It loads after the first key press, click or controller input unlocks audio,
+  with the synth itself (a separate chunk, so the game starts no slower), and
+  fades in over four seconds. Without the file the game plays without music.
+- It has its own channel in the game's audio context, straight to the output,
+  so `silence()` on a screen change leaves it alone. It plays through every
+  screen and level change without restarting: the level studio, the facility,
+  results. Pausing (and the start screen, which is a pause) turns it down to
+  30%; the bus ending fades it out over three seconds, and it comes back after.
+  Under water (the listener's head more than half under) it is dulled, as the
+  game's sound is. When the tab is hidden or another window has the focus, it
+  fades out in under half a second and stops; on coming back it starts again
+  from the top, fading in (turned down, as the game is then paused). Leaving
+  L.A.B. stops it with the rest of the audio.
+- Its level, `MUSIC_LEVEL` (0.02), puts a song from the lab near -48 dBFS:
+  about a footstep's loudness and under a coin or a switch (near -40 at their
+  loudest), measured in the game. A starting point to tune by ear.
+- `?music=0` turns it off. Automated browsers (Playwright) play without it,
+  so the game's other audio tests hear only the game, unless `?music=1`.
+- Tested in `tests/browser/jumpingMusicGame.dev.spec.mjs`: the song loads,
+  fades in and is heard, is turned down while paused and back on resuming,
+  stops while the page is out of focus and starts again on its return,
+  plays on into the studio on the same channel, and stops on leaving; and
+  without it the game makes no music channel. Also that a level naming its own
+  song plays it, and that a change of song crossfades once the new one has
+  loaded, a missing one changes nothing, and none fades out.
+  `tests/jumping-level-music.test.mjs` covers the field and checks that every
+  built-in level's song is in the library.
+
+Not yet: mixes of one song per level or wing (below), and a music volume or
+mute for players.
 
 ## The synth and the music lab
 

@@ -41,6 +41,7 @@ import { isTerrainMaterial } from './terrainMaterials.ts'
 import { isGroundCover } from './terrainGroundCover.ts'
 import type { TerrainMaterial } from './terrainMaterials.ts'
 import { wallFinish } from './wallFinish.ts'
+import { isLevelMusic } from './music/songChoice.ts'
 import type { WallFinish } from './wallFinish.ts'
 import { stainSetting, type StainSetting } from './wallWear.ts'
 import { MAX_LOOSE_PANELS, isPanelContents, isPanelHang, loosePanelRect, panelledAt } from './wallLoosePanels.ts'
@@ -102,6 +103,8 @@ export interface JumpLevel {
   wallFinish?: Exclude<WallFinish, 'course'>
   /** How much water has stained the room (wallWear.ts); omitted for Heavy. Artwork only. */
   stains?: StainSetting
+  /** The song it plays (music/songChoice.ts): a file in public/music/songs, or `"none"`; omitted for the game's song. */
+  music?: string
   times?: TimeTargets
   props?: PropDefinition[]; mechanisms?: Mechanism[]; triggers?: Trigger[]; robots?: Pusher[]
   timers?: WallTimer[]
@@ -567,6 +570,10 @@ export function parseLevel(value: unknown): JumpLevel {
     if (!stains) return fail()
     // Heavy is the default, saved by leaving the field out.
     if (stains !== 'heavy') level.stains = stains
+  }
+  if (v.music !== undefined) {
+    if (!isLevelMusic(v.music)) return fail()
+    level.music = v.music
   }
   // Existing local files use "flag". Preserve their assembly origin and export "goal".
   const goal = v.goal === undefined ? v.flag : v.goal

@@ -2406,6 +2406,15 @@ cancellable worker. Prefer one or two architecturally positioned beams per area;
 the count limit is a safety bound, not a promise that twenty overlapping beams
 will be inexpensive on every device.
 
+## Music
+
+The optional `music` names the song the level plays: a file in
+`public/music/songs` such as `"synth-demo.json"`, or `"none"` for no music.
+Leave it out for the game song. Any other value fails to load the level. In the
+studio, **Music** is its own section of the Level tab, listing the music lab's
+songs. A change of level to a different song crossfades; details in
+[jumping-music.md](jumping-music.md).
+
 ## Ambient sound
 
 A level is never silent. Its standing sound (`ambience.ts`) comes from what is in

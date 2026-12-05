@@ -365,8 +365,6 @@
       "course": "38681eca-a164-4f9a-9113-c3ba119ed3ed",
       "targets": [
         "door-ramping-up",
-        "door-drift",
-        "59236e76-a413-4d79-81c1-d1f893c95f38",
         "8323e6e0-0a2d-4da8-93a3-ef054b22db85"
       ]
     },
@@ -375,7 +373,11 @@
       "x": 720,
       "y": 560,
       "course": "f647e38f-d47e-4628-b322-b89e98882202",
-      "power": "switched"
+      "power": "switched",
+      "targets": [
+        "door-drift",
+        "59236e76-a413-4d79-81c1-d1f893c95f38"
+      ]
     },
     {
       "id": "door-drift",

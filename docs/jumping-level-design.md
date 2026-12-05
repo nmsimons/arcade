@@ -660,6 +660,22 @@ space around them. Inspect them at gameplay scale, including while moving.
 Cleanliness comes from fewer purposeful elements and disciplined use of the
 existing palette, textures, and text styles.
 
+### Wing doors open one at a time, with their clues
+
+In a facility area, wire each level door to open the next, so a fresh save sees
+exactly one unpassed door open in a wing at any time, in the order the doors are
+numbered on the wall. Everything that announces a door belongs to the same
+switch as the door: its spotlight, a bridge or rope that makes it reachable, a
+basin that fills toward it. A door that opens before its spotlight, or while
+the only way to it is still locked, reads as broken from inside and lets a
+direct link skip a course. Keep each door's spotlight and number centred over
+its doorway, and move them with it. Painted numbers follow the order the wiring
+opens doors or bulkheads; when a bulkhead moves, its number moves with it. A
+branch where one course opens two doors is a choice to make deliberately and
+note in [the facility spec](jumping-facility.md), not a side effect of rewiring.
+`tests/jumping-hub-door-order.test.mjs` plays the built-in facility from a fresh
+save and checks this.
+
 ## 6. Build more small chain reactions
 
 Rube Goldberg situations fit this game: the player sets something in motion,

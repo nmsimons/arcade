@@ -1081,7 +1081,8 @@
       "power": "switched",
       "targets": [
         "5b34652e-fa7d-42f0-a265-7a20ce2e5e68",
-        "lamp-door-2"
+        "lamp-door-2",
+        "6972ec19-815b-4a4c-af22-d7ff641ab4fb"
       ]
     },
     {
@@ -1092,13 +1093,12 @@
       "targets": [
         "5b34652e-fa7d-42f0-a265-7a20ce2e5e68",
         "lamp-door-B",
-        "6d8b4937-8eb9-489f-9990-569cd1f9e59f",
-        "6972ec19-815b-4a4c-af22-d7ff641ab4fb"
+        "6d8b4937-8eb9-489f-9990-569cd1f9e59f"
       ]
     },
     {
       "id": "6972ec19-815b-4a4c-af22-d7ff641ab4fb",
-      "x": 595,
+      "x": 600,
       "y": 1480,
       "course": "ab914f1b-985f-4992-9e03-44506d00cb33",
       "power": "switched",

@@ -61,8 +61,11 @@ in development builds only. What exists:
   door opens the next: Nine opens Range, Range opens Slow is Smooth, and passing
   Slow is Smooth ends the chain and switches the wing's two force fields. It stands alone at the far
   end of the top floor, in a fourth column added for it.
-  Gravity's doors are Drain, Ramping Up, Drift, Pinball, EVA and Updraft.
-  Assessment's are Spelunk, World I, Escapade and Full Tilt; Proficiency
+  Gravity's doors are Drain, Ramping Up, Drift, Which Way Is Down, Pinball,
+  EVA and Updraft, numbered 1 to 7 on the wall, and each opens the next with
+  its spotlight (December 5, 2026; until then Drain opened Ramping Up and
+  Drift together, and Ramping Up opened nothing).
+  Assessment's are World I, Spelunk, Escapade, Full Tilt and Ascent; Proficiency
   (November 17, 2026) and Round Trip were removed from the collection.
   The concourse's wiring opens them one after another, in the order its
   bulkheads are numbered (0 to 6): each completed wing opens the next, from
@@ -94,8 +97,9 @@ in development builds only. What exists:
   Tilt), with the evaluation board on the wall between floors 2 and 3. The
   doors open in a chain (Nick, November 30, 2026; until then all four stood
   open): World I on the ground floor is open from the start and opens Spelunk
-  III and Escapade, Escapade opens Full Tilt, and Full Tilt opens the door to
-  Ascent. The way up is earned too. The basement is a drop through
+  III, Spelunk opens Escapade, Escapade opens Full Tilt, and Full Tilt opens
+  the door to Ascent. (Until December 5, World I opened Escapade too, a step
+  before its spotlight and the rope up to it.) The way up is earned too. The basement is a drop through
   the ground floor or a ladder down. Floor 2 is out of reach until the basement
   and ground-floor courses are both passed: together (Logic AND) they release
   the end of a rope tied up under floor 3, which drops to hang beside floor 2
@@ -133,9 +137,9 @@ in development builds only. What exists:
   device whose only unsynced change is the place takes newer cloud saves without
   asking ([account cloud saves](account-cloud-saves.md)).
 - The release and the escape: the door to Ascent stands at the top of the
-  Assessment tower and opens once Full Tilt, the course on floor 3, is passed.
-  Its wiring skips Spelunk, a branch off World I, but the rope up to floor
-  2 still waits on it.
+  Assessment tower and opens once Full Tilt, the course on floor 3, is passed,
+  at the end of the tower's chain from World I through Spelunk, Escapade and
+  Full Tilt.
   Ascent, the last course, is timed and graded; passing it completes the
   evaluation, which releases the unit (there is no dispatch door). At its top
   are two ways out: the exit door, back to the Assessment tower, and a

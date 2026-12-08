@@ -21,7 +21,7 @@ export type ChannelId = PartName | `track:${number}`
 export const trackId = (index: number): ChannelId => `track:${index}`
 /** Each instrument's level on a track, so all of them sit near -20 dBFS on their own at a track's default level and
  * near the generative parts: measured from offline renders of a bar of notes (docs/jumping-music.md). */
-const TRACK_TRIM: Record<Instrument, number> = { synth: .75, keys: .65, pad: .85, pluck: 1.3, bass: .5, lead: 1.1, bell: .8, drums: .6 }
+const TRACK_TRIM: Record<Instrument, number> = { synth: .75, fm: 1, keys: .65, pad: .85, pluck: 1.3, bass: .5, lead: 1.1, bell: .8, drums: .6 }
 
 interface Channel { input: GainNode; filter: BiquadFilterNode; level: GainNode; mute: GainNode; pan: StereoPannerNode; reverb: GainNode; delay: GainNode }
 interface Drone { saws: OscillatorNode[]; fifth: OscillatorNode; sub: OscillatorNode; depth: GainNode; fade: GainNode }
@@ -283,6 +283,7 @@ export class MusicEngine implements VoiceHost {
 
   /** What a track's notes are played with: the track, the beat for synced LFOs, and its automation lanes. */
   private voiceShape(index: number, track: Track, beat: number) {
+    if (track.instrument === 'fm') return { ...track, beat }
     if (track.instrument !== 'synth') return track
     const lanes: SynthLanes = {}
     for (const [target, lane] of this.lanes.get(index) ?? []) if (track.automation?.[target]?.length) lanes[target] = lane

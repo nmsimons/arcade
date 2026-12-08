@@ -42,6 +42,38 @@ test('the music lab plays, crossfades to another song, stops, and renders every 
   expect(errors).toEqual([])
 })
 
+test('every FM patch renders on its own near the other instruments, cleanly', async ({ page }) => {
+  await page.goto('/lab/music')
+  const levels = await page.evaluate(async () => {
+    const { MusicEngine } = await import('/src/games/jumping/music/musicEngine.ts')
+    const { DEFAULT_PRESET, newTrack, readPreset } = await import('/src/games/jumping/music/musicPreset.ts')
+    const { withPatch } = await import('/src/games/jumping/music/musicLibrary.ts')
+    const { listMusic } = await import('/src/games/jumping/music/musicFiles.ts')
+    const parts = Object.fromEntries(Object.entries(DEFAULT_PRESET.parts).map(([name, part]) => [name, { ...part, level: 0 }]))
+    const results = []
+    for (const { data } of (await listMusic()).patches.filter(p => p.data.instrument === 'fm')) {
+      // A bar of arpeggiated quarter notes, dry, at a track's default level.
+      const low = /bass/i.test(data.name), notes = Array.from({ length: 8 }, (_, k) => ({ pitch: (low ? 36 : 60) + [0, 4, 7, 12][k % 4], start: k * 4, length: 4, velocity: .8 }))
+      const track = { ...withPatch(newTrack('FM', 'synth'), data), notes, loopBars: 2, reverb: 0, delay: 0 }
+      const rate = 24000, seconds = 5, ctx = new OfflineAudioContext(2, rate * seconds, rate)
+      const engine = new MusicEngine(ctx, readPreset({ ...DEFAULT_PRESET, tempo: 100, parts, tracks: [track] }))
+      engine.start(0, .1); engine.tick(seconds, true)
+      const buffer = await ctx.startRendering()
+      let peak = 0, sum = 0, bad = 0
+      for (let c = 0; c < 2; c++) for (const v of buffer.getChannelData(c).subarray(0, rate * 4.8)) { if (!Number.isFinite(v)) bad++; peak = Math.max(peak, Math.abs(v)); sum += v * v }
+      results.push({ name: data.name, peak, rms: Math.sqrt(sum / (2 * rate * 4.8)), bad })
+    }
+    return results
+  })
+  expect(levels.length).toBeGreaterThanOrEqual(15)
+  for (const { name, peak, rms, bad } of levels) {
+    expect(bad, name).toBe(0)
+    expect(peak, `${name} peaks too high`).toBeLessThan(.5)
+    expect(20 * Math.log10(rms), `${name} is out of step with the other instruments`).toBeGreaterThan(-25)
+    expect(20 * Math.log10(rms), `${name} is out of step with the other instruments`).toBeLessThan(-16)
+  }
+})
+
 test('songs and kits are saved to and deleted from the library as files', async ({ page }) => {
   const errors = []; page.on('pageerror', error => errors.push(error.message))
   const answers = []
@@ -85,6 +117,8 @@ test('songs and kits are saved to and deleted from the library as files', async 
 test('the piano roll draws, moves, deletes and undoes notes on a track, and eight tracks are ready', async ({ page }) => {
   const errors = []; page.on('pageerror', error => errors.push(error.message))
   await page.goto('/lab/music')
+  // A first visit opens the first song file; open the demo this test draws in by name.
+  await page.locator('.music-lab-presets li button').filter({ hasText: 'Piano roll demo' }).click()
   const tracks = page.getByRole('listbox', { name: 'Tracks' }).getByRole('option')
   await expect(tracks).toHaveCount(8)
   await tracks.filter({ hasText: 'Pluck' }).click()

@@ -97,6 +97,7 @@
 .synth-editor-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
 .synth-editor-group { padding: 10px 12px; background: var(--paper); }
 .synth-editor-group h3 { margin: 0 0 6px; }
+.synth-editor-group h3 small { margin-left: 6px; font-weight: 400; color: var(--slate); }
 .synth-editor-group .music-lab-slider { grid-template-columns: 78px 1fr 62px; }
 .synth-editor-group .music-lab-slider select { background: var(--card); }
 .synth-editor-matrix { grid-column: 1 / -1; }

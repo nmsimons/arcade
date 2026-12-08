@@ -111,6 +111,28 @@ test('synth patches read complete and in range, and synth tracks always carry a 
   assert.equal(keys.synth, undefined)
 })
 
+test('FM patches read complete and in range, FM tracks always carry one, and feedback 0 is a pure sine', async () => {
+  const { DEFAULT_FM_PATCH, FM_ALGORITHMS, feedbackHarmonics, readFmPatch } = await import('../src/games/jumping/music/musicFm.ts')
+  const fms = libraryFiles('patches').filter(p => p.instrument === 'fm')
+  assert.ok(fms.length >= 15)
+  for (const { name, fm } of fms) assert.deepEqual(readFmPatch(fm), fm, name)
+  assert.deepEqual(readFmPatch({}), DEFAULT_FM_PATCH)
+  const wild = readFmPatch({ algorithm: 12, operators: [{ ratio: 40, detune: 90, level: -1, velocity: 3, env: { attack: 0, sustain: 2 } }], feedback: 5, chorus: -4, lfo: { shape: 'zigzag', sync: 3, pitch: 500 } })
+  assert.equal(wild.algorithm, FM_ALGORITHMS.length); assert.equal(wild.feedback, 1); assert.equal(wild.chorus, 0)
+  assert.deepEqual(wild.operators[0], { ratio: 16, detune: 50, level: 0, velocity: 1, env: { ...DEFAULT_FM_PATCH.operators[0].env, attack: .001, sustain: 1 } })
+  assert.deepEqual(wild.operators[1], DEFAULT_FM_PATCH.operators[1])
+  assert.deepEqual(wild.lfo, { ...DEFAULT_FM_PATCH.lfo, pitch: 100 })
+  for (const a of FM_ALGORITHMS) {
+    assert.ok(a.carriers.length && a.modulates.every(([from, to]) => from > to && !a.carriers.includes(from) && a.carriers.concat(a.modulates.map(([f]) => f)).includes(to)), a.label)
+  }
+  const pure = feedbackHarmonics(0)
+  assert.ok(Math.abs(pure.imag[1] - 1) < 1e-6 && [...pure.real, ...pure.imag.slice(2)].every(v => Math.abs(v) < 1e-6))
+  const buzzing = feedbackHarmonics(1)
+  assert.ok(Math.hypot(buzzing.real[2], buzzing.imag[2]) > .2, 'strong feedback adds harmonics')
+  const [fm, synth] = readPreset({ tracks: [{ instrument: 'fm' }, { instrument: 'synth' }] }).tracks
+  assert.deepEqual(fm.fm, DEFAULT_FM_PATCH); assert.equal(synth.fm, undefined)
+})
+
 test('the modulation matrix keeps up to eight valid routes, and a patch from before it becomes LFO 1 and its routes', async () => {
   const { readPatch, MAX_ROUTES } = await import('../src/games/jumping/music/musicPatch.ts')
   const routes = readPatch({ matrix: [

@@ -15,16 +15,18 @@ import { NOTE_NAMES, SCALE_NAMES } from './music/musicTheory'
 import type { ScaleName } from './music/musicTheory'
 import { PianoRoll } from './PianoRoll'
 import { SynthEditor } from './SynthEditor'
+import { FmEditor } from './FmEditor'
 import { Choice, Slider } from './MusicLabControls'
 import { draggingSlider, seconds } from './musicLabFormat'
 import { readPatch } from './music/musicPatch'
+import { readFmPatch } from './music/musicFm'
 import './MusicLab.css'
 
 /** Development-only: try the music synth (docs/jumping-music.md). Nothing here touches the game. */
 const STORAGE_KEY = 'arcade.jumping.music-lab.v1'
 const DELAY_LABELS: Record<number, string> = { .25: '1/16', .5: '1/8', .75: 'dotted 1/8', 1: '1/4', 1.5: 'dotted 1/4', 2: '1/2' }
 const PART_LABELS: Record<PartName, string> = { drone: 'Drone', pad: 'Pad', pulse: 'Pulse', bells: 'Bells', texture: 'Texture' }
-const INSTRUMENT_LABELS: Record<Instrument, string> = { synth: 'Synth', keys: 'Keys', pad: 'Pad', pluck: 'Pluck', bass: 'Bass', lead: 'Lead', bell: 'Bell', drums: 'Drums' }
+const INSTRUMENT_LABELS: Record<Instrument, string> = { synth: 'Synth', fm: 'FM', keys: 'Keys', pad: 'Pad', pluck: 'Pluck', bass: 'Bass', lead: 'Lead', bell: 'Bell', drums: 'Drums' }
 
 /** The song being edited survives a reload, saved or not: `file` is the song file it was opened from or saved to,
  * and `savedText` what that file held, to tell unsaved changes. */
@@ -39,7 +41,7 @@ function readSession(): Session & { fresh?: boolean } {
   return { draft: readPreset({ name: 'Untitled song' }), file: null, savedText: '', fresh: true }
 }
 const SOUND_GROUPS: readonly { label: string; instruments: readonly Instrument[] }[] = [
-  { label: 'Synth patches', instruments: ['synth'] }, { label: 'Other patches', instruments: ['keys', 'pad', 'pluck', 'bass', 'lead', 'bell'] },
+  { label: 'Synth patches', instruments: ['synth'] }, { label: 'FM patches', instruments: ['fm'] }, { label: 'Other patches', instruments: ['keys', 'pad', 'pluck', 'bass', 'lead', 'bell'] },
 ]
 const download = (blob: Blob, name: string) => {
   const url = URL.createObjectURL(blob), a = document.createElement('a')
@@ -385,12 +387,13 @@ export default function MusicLab() {
             </div>
           </div>
           <StripControls strip={track} onChange={values => editTrack(trackIndex, values)} />
-          {track.instrument !== 'synth' && track.instrument !== 'drums' && <>
+          {track.instrument !== 'synth' && track.instrument !== 'fm' && track.instrument !== 'drums' && <>
             <Slider label="Attack" value={track.attack} min={RANGES.trackAttack[0]} max={RANGES.trackAttack[1]} log format={seconds} onChange={v => editTrack(trackIndex, { attack: v })} />
             <Slider label="Release" value={track.release} min={RANGES.trackRelease[0]} max={RANGES.trackRelease[1]} log format={seconds} onChange={v => editTrack(trackIndex, { release: v })} />
             <Slider label="Brightness" value={track.brightness} min={0} max={1} onChange={v => editTrack(trackIndex, { brightness: v })} />
           </>}
           {track.instrument === 'synth' && <SynthEditor patch={track.synth ?? readPatch(undefined)} onChange={synth => editTrack(trackIndex, { synth })} />}
+          {track.instrument === 'fm' && <FmEditor patch={track.fm ?? readFmPatch(undefined)} onChange={fm => editTrack(trackIndex, { fm })} />}
           {track.instrument === 'drums' && <KitEditor kit={readKit(track.kit)} onChange={kit => editTrack(trackIndex, { kit })} onPreview={pitch => ensureEngine().preview(trackIndex, pitch)} />}
         </section>
         <h2 className="music-lab-section-title">Song and effects</h2>

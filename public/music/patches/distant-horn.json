@@ -1,0 +1,71 @@
+{
+  "name": "Distant horn",
+  "instrument": "fm",
+  "attack": 0.005,
+  "release": 0.5,
+  "brightness": 0.5,
+  "fm": {
+    "algorithm": 2,
+    "operators": [
+      {
+        "ratio": 1,
+        "detune": 0,
+        "level": 0.75,
+        "velocity": 0.3,
+        "env": {
+          "attack": 0.25,
+          "decay": 1.5,
+          "sustain": 0.85,
+          "release": 0.8
+        }
+      },
+      {
+        "ratio": 1,
+        "detune": 0,
+        "level": 0.3,
+        "velocity": 0.6,
+        "env": {
+          "attack": 0.35,
+          "decay": 1.5,
+          "sustain": 0.7,
+          "release": 0.8
+        }
+      },
+      {
+        "ratio": 2,
+        "detune": 0,
+        "level": 0.15,
+        "velocity": 0.6,
+        "env": {
+          "attack": 0.4,
+          "decay": 1.5,
+          "sustain": 0.6,
+          "release": 0.8
+        }
+      },
+      {
+        "ratio": 1,
+        "detune": 0,
+        "level": 0.18,
+        "velocity": 0.6,
+        "env": {
+          "attack": 0.3,
+          "decay": 1.5,
+          "sustain": 0.6,
+          "release": 0.8
+        }
+      }
+    ],
+    "feedback": 0.25,
+    "chorus": 6,
+    "keyScale": 0.4,
+    "lfo": {
+      "shape": "sine",
+      "rate": 5,
+      "sync": 0,
+      "delay": 1,
+      "pitch": 8,
+      "amp": 0
+    }
+  }
+}

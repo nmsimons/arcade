@@ -1,0 +1,691 @@
+{
+  "name": "test",
+  "seed": 1,
+  "tempo": 66,
+  "root": 50,
+  "scale": "minor",
+  "chordBars": 4,
+  "volume": 0.55,
+  "reverb": {
+    "size": 9,
+    "brightness": 0.35,
+    "level": 0.7
+  },
+  "delay": {
+    "beats": 0.75,
+    "feedback": 0.7,
+    "tone": 0.35,
+    "level": 0.76
+  },
+  "parts": {
+    "drone": {
+      "level": 0,
+      "pan": 0,
+      "reverb": 0.3,
+      "delay": 0,
+      "octave": -1,
+      "brightness": 0.3,
+      "movement": 0.4,
+      "detune": 0.3
+    },
+    "pad": {
+      "level": 0,
+      "pan": 0,
+      "reverb": 0.5,
+      "delay": 0.1,
+      "octave": 0,
+      "brightness": 0.4,
+      "attack": 2.5,
+      "release": 4,
+      "detune": 0.4,
+      "color": 0.3
+    },
+    "pulse": {
+      "level": 0,
+      "pan": -0.2,
+      "reverb": 0.2,
+      "delay": 0.3,
+      "octave": -1,
+      "density": 0.35,
+      "decay": 0.25,
+      "brightness": 0.4,
+      "wave": "square"
+    },
+    "bells": {
+      "level": 0,
+      "pan": 0.25,
+      "reverb": 0.6,
+      "delay": 0.5,
+      "octave": 1,
+      "density": 0.3,
+      "decay": 3,
+      "brightness": 0.4
+    },
+    "texture": {
+      "level": 0,
+      "pan": 0,
+      "reverb": 0.4,
+      "delay": 0,
+      "color": 0.4,
+      "movement": 0.5
+    }
+  },
+  "tracks": [
+    {
+      "level": 0.25,
+      "pan": 0,
+      "reverb": 0.79,
+      "delay": 0.77,
+      "name": "Brass",
+      "instrument": "fm",
+      "loopBars": 8,
+      "attack": 0.005,
+      "release": 0.5,
+      "brightness": 0.5,
+      "notes": [
+        {
+          "pitch": 80,
+          "start": 0,
+          "length": 4,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 68,
+          "start": 4,
+          "length": 4,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 77,
+          "start": 24,
+          "length": 10,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 65,
+          "start": 28,
+          "length": 4,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 66,
+          "start": 32,
+          "length": 8,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 72,
+          "start": 64,
+          "length": 4,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 73,
+          "start": 68,
+          "length": 4,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 65,
+          "start": 72,
+          "length": 8,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 78,
+          "start": 76,
+          "length": 4,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 77,
+          "start": 80,
+          "length": 4,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 75,
+          "start": 96,
+          "length": 6,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 73,
+          "start": 104,
+          "length": 10,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 68,
+          "start": 116,
+          "length": 4,
+          "velocity": 0.8
+        }
+      ],
+      "fm": {
+        "algorithm": 5,
+        "operators": [
+          {
+            "ratio": 1,
+            "detune": 0,
+            "level": 1,
+            "velocity": 0.3,
+            "env": {
+              "attack": 0.12,
+              "decay": 1.2,
+              "sustain": 0.85,
+              "release": 0.5
+            }
+          },
+          {
+            "ratio": 1,
+            "detune": 0,
+            "level": 0.58,
+            "velocity": 0.7,
+            "env": {
+              "attack": 0.22,
+              "decay": 1.5,
+              "sustain": 0.7,
+              "release": 0.5
+            }
+          },
+          {
+            "ratio": 1,
+            "detune": 6,
+            "level": 0.8,
+            "velocity": 0.3,
+            "env": {
+              "attack": 0.14,
+              "decay": 1.2,
+              "sustain": 0.85,
+              "release": 0.55
+            }
+          },
+          {
+            "ratio": 1,
+            "detune": 0,
+            "level": 0.5,
+            "velocity": 0.7,
+            "env": {
+              "attack": 0.3,
+              "decay": 1.8,
+              "sustain": 0.6,
+              "release": 0.5
+            }
+          }
+        ],
+        "feedback": 0.45,
+        "chorus": 8,
+        "keyScale": 0.4,
+        "lfo": {
+          "shape": "sine",
+          "rate": 5.2,
+          "sync": 0,
+          "delay": 0.9,
+          "pitch": 10,
+          "amp": 0
+        }
+      },
+      "patch": "Neon brass"
+    },
+    {
+      "level": 0.22,
+      "pan": -0.2,
+      "reverb": 0.6,
+      "delay": 0.1,
+      "name": "Strings",
+      "instrument": "fm",
+      "loopBars": 4,
+      "attack": 0.005,
+      "release": 0.5,
+      "brightness": 0.5,
+      "notes": [],
+      "fm": {
+        "algorithm": 5,
+        "operators": [
+          {
+            "ratio": 1,
+            "detune": 0,
+            "level": 0.45,
+            "velocity": 0.2,
+            "env": {
+              "attack": 0.9,
+              "decay": 2,
+              "sustain": 0.9,
+              "release": 2.5
+            }
+          },
+          {
+            "ratio": 1,
+            "detune": 0,
+            "level": 0.42,
+            "velocity": 0.3,
+            "env": {
+              "attack": 1.2,
+              "decay": 2,
+              "sustain": 0.8,
+              "release": 2.5
+            }
+          },
+          {
+            "ratio": 1,
+            "detune": -7,
+            "level": 0.4,
+            "velocity": 0.2,
+            "env": {
+              "attack": 0.9,
+              "decay": 2,
+              "sustain": 0.9,
+              "release": 2.5
+            }
+          },
+          {
+            "ratio": 1,
+            "detune": 0,
+            "level": 0.4,
+            "velocity": 0.3,
+            "env": {
+              "attack": 1,
+              "decay": 2,
+              "sustain": 0.8,
+              "release": 2.5
+            }
+          }
+        ],
+        "feedback": 0.75,
+        "chorus": 16,
+        "keyScale": 0.4,
+        "lfo": {
+          "shape": "triangle",
+          "rate": 4.6,
+          "sync": 0,
+          "delay": 1,
+          "pitch": 6,
+          "amp": 0
+        }
+      },
+      "patch": "Night strings"
+    },
+    {
+      "level": 0.3,
+      "pan": 0,
+      "reverb": 1,
+      "delay": 0,
+      "name": "Bass",
+      "instrument": "fm",
+      "loopBars": 4,
+      "attack": 0.005,
+      "release": 0.5,
+      "brightness": 0.5,
+      "notes": [
+        {
+          "pitch": 37,
+          "start": 0,
+          "length": 32,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 42,
+          "start": 32,
+          "length": 32,
+          "velocity": 0.8
+        }
+      ],
+      "fm": {
+        "algorithm": 5,
+        "operators": [
+          {
+            "ratio": 1,
+            "detune": 0,
+            "level": 1,
+            "velocity": 0.4,
+            "env": {
+              "attack": 0.4389266204846324,
+              "decay": 1.2,
+              "sustain": 0.7,
+              "release": 0.2
+            }
+          },
+          {
+            "ratio": 1,
+            "detune": 0,
+            "level": 0.5,
+            "velocity": 0.8,
+            "env": {
+              "attack": 0.28257940857143315,
+              "decay": 0.35,
+              "sustain": 0.25,
+              "release": 0.2
+            }
+          },
+          {
+            "ratio": 0.5,
+            "detune": 0,
+            "level": 0.55,
+            "velocity": 0.4,
+            "env": {
+              "attack": 0.32922517835133436,
+              "decay": 1.5,
+              "sustain": 0.8,
+              "release": 0.2
+            }
+          },
+          {
+            "ratio": 1,
+            "detune": 0,
+            "level": 0,
+            "velocity": 0.5,
+            "env": {
+              "attack": 1.674759034427089,
+              "decay": 0.5,
+              "sustain": 0,
+              "release": 0.2
+            }
+          }
+        ],
+        "feedback": 0,
+        "chorus": 0,
+        "keyScale": 0,
+        "lfo": {
+          "shape": "sine",
+          "rate": 5,
+          "sync": 0,
+          "delay": 0.5,
+          "pitch": 0,
+          "amp": 0
+        }
+      },
+      "patch": "Deep bass"
+    },
+    {
+      "level": 0.2,
+      "pan": 0.3,
+      "reverb": 0.7,
+      "delay": 0.5,
+      "name": "Bells",
+      "instrument": "fm",
+      "loopBars": 4,
+      "attack": 0.005,
+      "release": 0.5,
+      "brightness": 0.5,
+      "notes": [],
+      "fm": {
+        "algorithm": 5,
+        "operators": [
+          {
+            "ratio": 1,
+            "detune": 0,
+            "level": 1,
+            "velocity": 0.4,
+            "env": {
+              "attack": 0.002,
+              "decay": 5,
+              "sustain": 0,
+              "release": 3
+            }
+          },
+          {
+            "ratio": 3.5,
+            "detune": 0,
+            "level": 0.4,
+            "velocity": 0.7,
+            "env": {
+              "attack": 0.002,
+              "decay": 2.5,
+              "sustain": 0,
+              "release": 2
+            }
+          },
+          {
+            "ratio": 2,
+            "detune": 0,
+            "level": 0.35,
+            "velocity": 0.4,
+            "env": {
+              "attack": 0.002,
+              "decay": 3.5,
+              "sustain": 0,
+              "release": 2.5
+            }
+          },
+          {
+            "ratio": 5.19,
+            "detune": 0,
+            "level": 0.28,
+            "velocity": 0.7,
+            "env": {
+              "attack": 0.002,
+              "decay": 1.5,
+              "sustain": 0,
+              "release": 1.5
+            }
+          }
+        ],
+        "feedback": 0,
+        "chorus": 4,
+        "keyScale": 0.5,
+        "lfo": {
+          "shape": "sine",
+          "rate": 5,
+          "sync": 0,
+          "delay": 0.5,
+          "pitch": 0,
+          "amp": 0
+        }
+      },
+      "patch": "City bells"
+    },
+    {
+      "level": 0.16,
+      "pan": -0.3,
+      "reverb": 0.4,
+      "delay": 0.9,
+      "name": "Arp",
+      "instrument": "fm",
+      "loopBars": 1,
+      "attack": 0.005,
+      "release": 0.5,
+      "brightness": 0.5,
+      "notes": [
+        {
+          "pitch": 54,
+          "start": 0,
+          "length": 1,
+          "velocity": 1
+        },
+        {
+          "pitch": 56,
+          "start": 2,
+          "length": 1,
+          "velocity": 0.35
+        },
+        {
+          "pitch": 53,
+          "start": 4,
+          "length": 1,
+          "velocity": 0.5
+        },
+        {
+          "pitch": 60,
+          "start": 8,
+          "length": 1,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 61,
+          "start": 12,
+          "length": 1,
+          "velocity": 1
+        }
+      ],
+      "fm": {
+        "algorithm": 1,
+        "operators": [
+          {
+            "ratio": 1,
+            "detune": 0,
+            "level": 1,
+            "velocity": 0.5,
+            "env": {
+              "attack": 0.002,
+              "decay": 0.6,
+              "sustain": 0,
+              "release": 0.3
+            }
+          },
+          {
+            "ratio": 1,
+            "detune": 0,
+            "level": 0.45,
+            "velocity": 0.8,
+            "env": {
+              "attack": 0.002,
+              "decay": 0.25,
+              "sustain": 0,
+              "release": 0.2
+            }
+          },
+          {
+            "ratio": 2,
+            "detune": 0,
+            "level": 0.25,
+            "velocity": 0.7,
+            "env": {
+              "attack": 0.002,
+              "decay": 0.15,
+              "sustain": 0,
+              "release": 0.15
+            }
+          },
+          {
+            "ratio": 1,
+            "detune": 0,
+            "level": 0.2,
+            "velocity": 0.7,
+            "env": {
+              "attack": 0.002,
+              "decay": 0.1,
+              "sustain": 0,
+              "release": 0.1
+            }
+          }
+        ],
+        "feedback": 0.3,
+        "chorus": 7,
+        "keyScale": 0.4,
+        "lfo": {
+          "shape": "sine",
+          "rate": 5,
+          "sync": 0,
+          "delay": 0.5,
+          "pitch": 0,
+          "amp": 0
+        }
+      },
+      "patch": "Rain pluck"
+    },
+    {
+      "level": 0.26,
+      "pan": 0,
+      "reverb": 0.55,
+      "delay": 0.3,
+      "name": "Reed",
+      "instrument": "fm",
+      "loopBars": 8,
+      "attack": 0.005,
+      "release": 0.5,
+      "brightness": 0.5,
+      "notes": [
+        {
+          "pitch": 68,
+          "start": 0,
+          "length": 4,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 56,
+          "start": 4,
+          "length": 4,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 65,
+          "start": 24,
+          "length": 4,
+          "velocity": 0.8
+        },
+        {
+          "pitch": 53,
+          "start": 28,
+          "length": 4,
+          "velocity": 0.8
+        }
+      ],
+      "fm": {
+        "algorithm": 3,
+        "operators": [
+          {
+            "ratio": 1,
+            "detune": 0,
+            "level": 0.6,
+            "velocity": 0.4,
+            "env": {
+              "attack": 0.06,
+              "decay": 1,
+              "sustain": 0.9,
+              "release": 0.35
+            }
+          },
+          {
+            "ratio": 1,
+            "detune": 0,
+            "level": 0.45,
+            "velocity": 0.7,
+            "env": {
+              "attack": 0.09,
+              "decay": 1,
+              "sustain": 0.75,
+              "release": 0.35
+            }
+          },
+          {
+            "ratio": 3,
+            "detune": 0,
+            "level": 0.22,
+            "velocity": 0.6,
+            "env": {
+              "attack": 0.12,
+              "decay": 1,
+              "sustain": 0.7,
+              "release": 0.35
+            }
+          },
+          {
+            "ratio": 1,
+            "detune": 0,
+            "level": 0.22,
+            "velocity": 0.6,
+            "env": {
+              "attack": 0.05,
+              "decay": 0.8,
+              "sustain": 0.6,
+              "release": 0.3
+            }
+          }
+        ],
+        "feedback": 0.35,
+        "chorus": 0,
+        "keyScale": 0.4,
+        "lfo": {
+          "shape": "sine",
+          "rate": 5.3,
+          "sync": 0,
+          "delay": 0.45,
+          "pitch": 18,
+          "amp": 0
+        }
+      },
+      "patch": "Smoky reed"
+    }
+  ]
+}

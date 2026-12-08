@@ -1,0 +1,71 @@
+{
+  "name": "City bells",
+  "instrument": "fm",
+  "attack": 0.005,
+  "release": 0.5,
+  "brightness": 0.5,
+  "fm": {
+    "algorithm": 5,
+    "operators": [
+      {
+        "ratio": 1,
+        "detune": 0,
+        "level": 1,
+        "velocity": 0.4,
+        "env": {
+          "attack": 0.002,
+          "decay": 5,
+          "sustain": 0,
+          "release": 3
+        }
+      },
+      {
+        "ratio": 3.5,
+        "detune": 0,
+        "level": 0.4,
+        "velocity": 0.7,
+        "env": {
+          "attack": 0.002,
+          "decay": 2.5,
+          "sustain": 0,
+          "release": 2
+        }
+      },
+      {
+        "ratio": 2,
+        "detune": 0,
+        "level": 0.35,
+        "velocity": 0.4,
+        "env": {
+          "attack": 0.002,
+          "decay": 3.5,
+          "sustain": 0,
+          "release": 2.5
+        }
+      },
+      {
+        "ratio": 5.19,
+        "detune": 0,
+        "level": 0.28,
+        "velocity": 0.7,
+        "env": {
+          "attack": 0.002,
+          "decay": 1.5,
+          "sustain": 0,
+          "release": 1.5
+        }
+      }
+    ],
+    "feedback": 0,
+    "chorus": 4,
+    "keyScale": 0.5,
+    "lfo": {
+      "shape": "sine",
+      "rate": 5,
+      "sync": 0,
+      "delay": 0.5,
+      "pitch": 0,
+      "amp": 0
+    }
+  }
+}

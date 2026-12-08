@@ -1,0 +1,71 @@
+{
+  "name": "Ghost choir",
+  "instrument": "fm",
+  "attack": 0.005,
+  "release": 0.5,
+  "brightness": 0.5,
+  "fm": {
+    "algorithm": 7,
+    "operators": [
+      {
+        "ratio": 1,
+        "detune": 0,
+        "level": 1,
+        "velocity": 0.2,
+        "env": {
+          "attack": 1.1,
+          "decay": 2,
+          "sustain": 0.9,
+          "release": 2.8
+        }
+      },
+      {
+        "ratio": 3,
+        "detune": 0,
+        "level": 0.22,
+        "velocity": 0.2,
+        "env": {
+          "attack": 1.3,
+          "decay": 2,
+          "sustain": 0.85,
+          "release": 2.8
+        }
+      },
+      {
+        "ratio": 2,
+        "detune": 0,
+        "level": 0.35,
+        "velocity": 0.2,
+        "env": {
+          "attack": 1.2,
+          "decay": 2,
+          "sustain": 0.9,
+          "release": 2.8
+        }
+      },
+      {
+        "ratio": 1,
+        "detune": 0,
+        "level": 0.25,
+        "velocity": 0.3,
+        "env": {
+          "attack": 1.4,
+          "decay": 2,
+          "sustain": 0.8,
+          "release": 2.8
+        }
+      }
+    ],
+    "feedback": 0,
+    "chorus": 14,
+    "keyScale": 0.4,
+    "lfo": {
+      "shape": "sine",
+      "rate": 5,
+      "sync": 0,
+      "delay": 0.6,
+      "pitch": 9,
+      "amp": 0.06
+    }
+  }
+}

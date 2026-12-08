@@ -1,0 +1,71 @@
+{
+  "name": "Dawn sweep",
+  "instrument": "fm",
+  "attack": 0.005,
+  "release": 0.5,
+  "brightness": 0.5,
+  "fm": {
+    "algorithm": 5,
+    "operators": [
+      {
+        "ratio": 1,
+        "detune": 0,
+        "level": 0.35,
+        "velocity": 0.2,
+        "env": {
+          "attack": 1.5,
+          "decay": 4,
+          "sustain": 0.9,
+          "release": 3
+        }
+      },
+      {
+        "ratio": 1,
+        "detune": 0,
+        "level": 0.55,
+        "velocity": 0.4,
+        "env": {
+          "attack": 3.5,
+          "decay": 4,
+          "sustain": 0.3,
+          "release": 3
+        }
+      },
+      {
+        "ratio": 1,
+        "detune": 5,
+        "level": 0.32,
+        "velocity": 0.2,
+        "env": {
+          "attack": 1.5,
+          "decay": 4,
+          "sustain": 0.9,
+          "release": 3
+        }
+      },
+      {
+        "ratio": 2,
+        "detune": 0,
+        "level": 0.4,
+        "velocity": 0.4,
+        "env": {
+          "attack": 5,
+          "decay": 5,
+          "sustain": 0.2,
+          "release": 3
+        }
+      }
+    ],
+    "feedback": 0.3,
+    "chorus": 12,
+    "keyScale": 0.4,
+    "lfo": {
+      "shape": "sine",
+      "rate": 4.8,
+      "sync": 0,
+      "delay": 1.5,
+      "pitch": 5,
+      "amp": 0
+    }
+  }
+}

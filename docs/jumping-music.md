@@ -119,7 +119,9 @@ in it touches the game. Run the dev server (`npm run dev`) and open
   the file (tracks that loaded it keep their copies). The sound's own controls
   follow: the full patch panel for a Synth, with the modulation matrix at its
   foot (**Add route**, then a source, a destination and an amount, shown in
-  cents, octaves or percent); for a kit, each drum's pitch, decay, tone and
+  cents, octaves or percent); for FM, the algorithm, feedback, chorus and key
+  scale, then each operator (its role in the algorithm beside its name) and the
+  LFO; for a kit, each drum's pitch, decay, tone and
   level (click a drum's name to hear it); for the simpler instruments, attack,
   release and brightness.
 - **Song and effects**, further down: tempo, key and scale (which light the
@@ -144,8 +146,8 @@ in it touches the game. Run the dev server (`npm run dev`) and open
 - **Sequenced tracks** (`music/musicSequence.ts`). Each track is an instrument
   playing a looping clip of notes (pitch, start and length in sixteenth notes,
   velocity) through its own mixer strip, alongside the generative parts.
-  Instruments (`music/musicVoices.ts`): Synth, keys (a 1:1 FM electric piano),
-  pad, pluck, bass, lead, bell and drums (kick, rim, snare, clap, closed and
+  Instruments (`music/musicVoices.ts`): Synth, FM, keys (a 1:1 FM electric
+  piano), pad, pluck, bass, lead, bell and drums (kick, rim, snare, clap, closed and
   open hats, on their own rows).
 - **The Synth instrument** (`music/musicPatch.ts`), in the manner of the classic
   analogue monosynths: three oscillators (wave, octave, fine tune, level) and
@@ -155,6 +157,29 @@ in it touches the game. Run the dev server (`npm run dev`) and open
   the filter and the amp each have an ADSR envelope. Mono makes a new note cut
   off the last; glide slides into it from the last note's pitch. Eight starting
   patches: Fat bass, Lead, Brass, Strings, Pluck, Acid, Wobble and Wind.
+- **The FM instrument** (`music/musicFm.ts`), in the manner of the classic
+  four-operator FM synths of the 1980s: four sine operators wired by one of
+  eight algorithms (from a single stack, 4→3→2→1, to four carriers side by
+  side). Each operator has a frequency ratio (a coarse step from ×0.5 to ×16,
+  with fine tuning between steps), a detune in cents, a level, a velocity
+  sensitivity and its own ADSR envelope. A carrier's level is how loud it is; a
+  modulator's is its modulation index (squared, up to 12), so its envelope is
+  the tone's brightness over the note, and velocity on a modulator makes harder
+  notes brighter. Operator 4 can modulate itself (**Feedback**, from a sine
+  towards a buzzing saw): a one-sample loop Web Audio cannot build from nodes,
+  so the loop is solved once per amount into a waveform the operator plays.
+  **Chorus** plays a second copy of the voice detuned by up to 30 cents and
+  spread left and right; **Key scale** backs the modulators off above middle C
+  so high notes stay sweet; the **LFO** fades in after its delay onto every
+  operator's pitch (vibrato) and the output (tremolo). FM tracks are
+  polyphonic, with no glide, matrix or automation lanes into the note.
+  Fifteen starting patches, aimed at the Vangelis-style 1980s film score:
+  Neon brass and Horizon brass (brass swells, the slower one with a late
+  vibrato), Night strings, Ghost choir, Dawn sweep (a pad that brightens over
+  seconds), Undercity drone, Tine piano, City bells, Glass chimes, Glass harp,
+  Rain pluck (for arpeggios), Smoky reed (a solo lead), Distant horn, Chapel
+  organ and Deep bass. Each sits near -20 dBFS on its own, like the other
+  instruments (an FM track's trim is in the voice, `FM_PEAK`).
 - **Modulation matrix**, per patch: up to eight routes, each a source scaled by
   an amount (-1 to +1) onto a destination. Sources: two LFOs (sine, triangle,
   saw, square or random sample-and-hold; free in hertz or synced to the tempo,
@@ -182,10 +207,13 @@ in it touches the game. Run the dev server (`npm run dev`) and open
 - **The library** (`music/musicLibrary.ts`). A song (`music/musicPreset.ts`) is
   its settings, effects, generative parts and tracks with their clips; each
   track carries its own copy of its sound and the name of the patch or kit it
-  came from. The built-in library: 14 patches (the 8 synth patches, plus an
-  electric piano, soft pad, saw pluck, round bass, square lead and glass bell),
-  4 kits (Standard, Tight, Boom, Lo-fi) and 2 songs (Piano roll demo, Synth
-  demo). Starting points, not decisions: edit, replace or add to them.
+  came from. The built-in library: 29 patches (the 8 synth patches, the 15 FM
+  patches, plus an electric piano, soft pad, saw pluck, round bass, square lead
+  and glass bell), 4 kits (Standard, Tight, Boom, Lo-fi) and 3 songs (FM demo,
+  Piano roll demo, Synth demo). FM demo is sixteen bars in D minor at 66 bpm
+  through a long, dark reverb: brass and string chords, choir, bells, an
+  arpeggio, bass and a reed melody, all FM. A first visit to the lab opens the
+  first song by name, now FM demo. Starting points, not decisions: edit, replace or add to them.
 - **Drum kits** (`music/musicKit.ts`): six drums (kick, rim, snare, clap, closed
   and open hat), each with its pitch in semitones, decay (a quarter to four
   times its own), tone (for the kick, how far its pitch drops; for the snare,
@@ -193,7 +221,7 @@ in it touches the game. Run the dev server (`npm run dev`) and open
 - **Levels.** Measured from offline renders: each instrument sits near -20
   dBFS on its own at a track's default level (a per-instrument trim in
   `musicEngine.ts`), the generative parts together about -18 to -20 dBFS, the
-  two demo songs about -15, and the four kits peak near -4 dBFS, before the game
+  three demo songs about -14 to -15, and the four kits peak near -4 dBFS, before the game
   sets its own music level. With every
   level, send and oscillator at maximum, the limiter keeps peaks below full
   scale.
@@ -216,7 +244,8 @@ What the synth changes in the rest of this spec:
   Rbot raising the pulse's density), not only layer volumes.
 - Tests: `tests/jumping-music.test.mjs` covers composition, clip looping,
   automation lines, and reading presets, tracks, patches and routes (including
-  patches from before the matrix); `tests/jumping-music-files.test.mjs` checks
+  patches from before the matrix), FM patches, their algorithms and the
+  feedback waveform; `tests/jumping-music-files.test.mjs` checks
   every library file reads back exactly as written and is named after itself,
   the endpoint's list, write, rename, name clash and delete, what it refuses
   (other paths, kinds, origins and sessions), and loading patches and kits onto
@@ -224,7 +253,8 @@ What the synth changes in the rest of this spec:
   stops the lab, saves and deletes a song and a kit through the page, draws,
   moves, deletes and undoes notes, draws and removes automation points, adds
   and removes routes, and renders every song file and the generative parts
-  offline, requiring audible, unclipped audio.
+  offline, requiring audible, unclipped audio, and every FM patch on its own,
+  requiring it within a few decibels of the other instruments.
 
 ## Goals
 

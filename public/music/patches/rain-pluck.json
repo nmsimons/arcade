@@ -1,0 +1,71 @@
+{
+  "name": "Rain pluck",
+  "instrument": "fm",
+  "attack": 0.005,
+  "release": 0.5,
+  "brightness": 0.5,
+  "fm": {
+    "algorithm": 1,
+    "operators": [
+      {
+        "ratio": 1,
+        "detune": 0,
+        "level": 1,
+        "velocity": 0.5,
+        "env": {
+          "attack": 0.002,
+          "decay": 0.6,
+          "sustain": 0,
+          "release": 0.3
+        }
+      },
+      {
+        "ratio": 1,
+        "detune": 0,
+        "level": 0.45,
+        "velocity": 0.8,
+        "env": {
+          "attack": 0.002,
+          "decay": 0.25,
+          "sustain": 0,
+          "release": 0.2
+        }
+      },
+      {
+        "ratio": 2,
+        "detune": 0,
+        "level": 0.25,
+        "velocity": 0.7,
+        "env": {
+          "attack": 0.002,
+          "decay": 0.15,
+          "sustain": 0,
+          "release": 0.15
+        }
+      },
+      {
+        "ratio": 1,
+        "detune": 0,
+        "level": 0.2,
+        "velocity": 0.7,
+        "env": {
+          "attack": 0.002,
+          "decay": 0.1,
+          "sustain": 0,
+          "release": 0.1
+        }
+      }
+    ],
+    "feedback": 0.3,
+    "chorus": 7,
+    "keyScale": 0.4,
+    "lfo": {
+      "shape": "sine",
+      "rate": 5,
+      "sync": 0,
+      "delay": 0.5,
+      "pitch": 0,
+      "amp": 0
+    }
+  }
+}

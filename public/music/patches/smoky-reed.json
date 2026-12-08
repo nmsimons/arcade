@@ -1,0 +1,71 @@
+{
+  "name": "Smoky reed",
+  "instrument": "fm",
+  "attack": 0.005,
+  "release": 0.5,
+  "brightness": 0.5,
+  "fm": {
+    "algorithm": 3,
+    "operators": [
+      {
+        "ratio": 1,
+        "detune": 0,
+        "level": 0.6,
+        "velocity": 0.4,
+        "env": {
+          "attack": 0.06,
+          "decay": 1,
+          "sustain": 0.9,
+          "release": 0.35
+        }
+      },
+      {
+        "ratio": 1,
+        "detune": 0,
+        "level": 0.45,
+        "velocity": 0.7,
+        "env": {
+          "attack": 0.09,
+          "decay": 1,
+          "sustain": 0.75,
+          "release": 0.35
+        }
+      },
+      {
+        "ratio": 3,
+        "detune": 0,
+        "level": 0.22,
+        "velocity": 0.6,
+        "env": {
+          "attack": 0.12,
+          "decay": 1,
+          "sustain": 0.7,
+          "release": 0.35
+        }
+      },
+      {
+        "ratio": 1,
+        "detune": 0,
+        "level": 0.22,
+        "velocity": 0.6,
+        "env": {
+          "attack": 0.05,
+          "decay": 0.8,
+          "sustain": 0.6,
+          "release": 0.3
+        }
+      }
+    ],
+    "feedback": 0.35,
+    "chorus": 0,
+    "keyScale": 0.4,
+    "lfo": {
+      "shape": "sine",
+      "rate": 5.3,
+      "sync": 0,
+      "delay": 0.45,
+      "pitch": 18,
+      "amp": 0
+    }
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "name": "Chapel organ",
+  "instrument": "fm",
+  "attack": 0.005,
+  "release": 0.5,
+  "brightness": 0.5,
+  "fm": {
+    "algorithm": 8,
+    "operators": [
+      {
+        "ratio": 0.5,
+        "detune": 0,
+        "level": 0.7,
+        "velocity": 0,
+        "env": {
+          "attack": 0.01,
+          "decay": 1,
+          "sustain": 1,
+          "release": 0.25
+        }
+      },
+      {
+        "ratio": 1,
+        "detune": 0,
+        "level": 1,
+        "velocity": 0,
+        "env": {
+          "attack": 0.01,
+          "decay": 1,
+          "sustain": 1,
+          "release": 0.25
+        }
+      },
+      {
+        "ratio": 2,
+        "detune": 0,
+        "level": 0.5,
+        "velocity": 0,
+        "env": {
+          "attack": 0.01,
+          "decay": 1,
+          "sustain": 1,
+          "release": 0.25
+        }
+      },
+      {
+        "ratio": 4,
+        "detune": 0,
+        "level": 0.3,
+        "velocity": 0,
+        "env": {
+          "attack": 0.01,
+          "decay": 1,
+          "sustain": 1,
+          "release": 0.25
+        }
+      }
+    ],
+    "feedback": 0.1,
+    "chorus": 4,
+    "keyScale": 0,
+    "lfo": {
+      "shape": "sine",
+      "rate": 6,
+      "sync": 0,
+      "delay": 0,
+      "pitch": 0,
+      "amp": 0.08
+    }
+  }
+}

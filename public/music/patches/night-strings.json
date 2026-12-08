@@ -1,0 +1,71 @@
+{
+  "name": "Night strings",
+  "instrument": "fm",
+  "attack": 0.005,
+  "release": 0.5,
+  "brightness": 0.5,
+  "fm": {
+    "algorithm": 5,
+    "operators": [
+      {
+        "ratio": 1,
+        "detune": 0,
+        "level": 0.45,
+        "velocity": 0.2,
+        "env": {
+          "attack": 0.9,
+          "decay": 2,
+          "sustain": 0.9,
+          "release": 2.5
+        }
+      },
+      {
+        "ratio": 1,
+        "detune": 0,
+        "level": 0.42,
+        "velocity": 0.3,
+        "env": {
+          "attack": 1.2,
+          "decay": 2,
+          "sustain": 0.8,
+          "release": 2.5
+        }
+      },
+      {
+        "ratio": 1,
+        "detune": -7,
+        "level": 0.4,
+        "velocity": 0.2,
+        "env": {
+          "attack": 0.9,
+          "decay": 2,
+          "sustain": 0.9,
+          "release": 2.5
+        }
+      },
+      {
+        "ratio": 1,
+        "detune": 0,
+        "level": 0.4,
+        "velocity": 0.3,
+        "env": {
+          "attack": 1,
+          "decay": 2,
+          "sustain": 0.8,
+          "release": 2.5
+        }
+      }
+    ],
+    "feedback": 0.75,
+    "chorus": 16,
+    "keyScale": 0.4,
+    "lfo": {
+      "shape": "triangle",
+      "rate": 4.6,
+      "sync": 0,
+      "delay": 1,
+      "pitch": 6,
+      "amp": 0
+    }
+  }
+}

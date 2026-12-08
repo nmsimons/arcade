@@ -1,0 +1,71 @@
+{
+  "name": "Tine piano",
+  "instrument": "fm",
+  "attack": 0.005,
+  "release": 0.5,
+  "brightness": 0.5,
+  "fm": {
+    "algorithm": 5,
+    "operators": [
+      {
+        "ratio": 1,
+        "detune": 0,
+        "level": 1,
+        "velocity": 0.5,
+        "env": {
+          "attack": 0.002,
+          "decay": 2.8,
+          "sustain": 0.1,
+          "release": 0.5
+        }
+      },
+      {
+        "ratio": 1,
+        "detune": 0,
+        "level": 0.38,
+        "velocity": 0.8,
+        "env": {
+          "attack": 0.002,
+          "decay": 1.4,
+          "sustain": 0.05,
+          "release": 0.5
+        }
+      },
+      {
+        "ratio": 1,
+        "detune": 4,
+        "level": 0.45,
+        "velocity": 0.5,
+        "env": {
+          "attack": 0.002,
+          "decay": 1.8,
+          "sustain": 0.05,
+          "release": 0.5
+        }
+      },
+      {
+        "ratio": 14,
+        "detune": 0,
+        "level": 0.14,
+        "velocity": 0.9,
+        "env": {
+          "attack": 0.001,
+          "decay": 0.18,
+          "sustain": 0,
+          "release": 0.2
+        }
+      }
+    ],
+    "feedback": 0,
+    "chorus": 6,
+    "keyScale": 0.5,
+    "lfo": {
+      "shape": "sine",
+      "rate": 4.5,
+      "sync": 0,
+      "delay": 0,
+      "pitch": 0,
+      "amp": 0.15
+    }
+  }
+}

@@ -6,6 +6,8 @@ import { WAVEFORMS, readPatch } from './musicPatch.ts'
 import type { SynthPatch, Waveform } from './musicPatch.ts'
 import { DRUM_SOUNDS, readKit } from './musicKit.ts'
 import type { Kit } from './musicKit.ts'
+import { readFmPatch } from './musicFm.ts'
+import type { FmPatch } from './musicFm.ts'
 export { WAVEFORMS }
 export type { Waveform }
 /** Delay times in beats: a sixteenth, an eighth, a dotted eighth, a quarter, a dotted quarter and a half. */
@@ -23,8 +25,8 @@ export type PartName = keyof MusicParts
 export const PART_NAMES: readonly PartName[] = ['drone', 'pad', 'pulse', 'bells', 'texture']
 
 /** A sequenced track's sound (musicVoices.ts). */
-export type Instrument = 'synth' | 'keys' | 'pad' | 'pluck' | 'bass' | 'lead' | 'bell' | 'drums'
-export const INSTRUMENTS: readonly Instrument[] = ['synth', 'keys', 'pad', 'pluck', 'bass', 'lead', 'bell', 'drums']
+export type Instrument = 'synth' | 'fm' | 'keys' | 'pad' | 'pluck' | 'bass' | 'lead' | 'bell' | 'drums'
+export const INSTRUMENTS: readonly Instrument[] = ['synth', 'fm', 'keys', 'pad', 'pluck', 'bass', 'lead', 'bell', 'drums']
 /** A note in a clip: its MIDI pitch, and its start and length in sixteenth-note steps from the clip's start. */
 export interface Note { pitch: number; start: number; length: number; velocity: number }
 /** A sequenced track: an instrument playing a looping clip, through its own mixer strip, alongside the generative
@@ -38,6 +40,8 @@ export interface Track extends Strip {
   notes: Note[]
   /** The Synth instrument's patch (musicPatch.ts); kept if the track changes instrument and back. */
   synth?: SynthPatch
+  /** The FM instrument's patch (musicFm.ts); kept if the track changes instrument and back. */
+  fm?: FmPatch
   /** The library patch or kit this track's sound was loaded from (musicLibrary.ts); its own copy may differ. */
   patch?: string
   /** A drums track's kit (musicKit.ts). */
@@ -60,7 +64,7 @@ export const LOOP_BARS = [1, 2, 4, 8, 16] as const
 export const DRUM_NOTES: readonly { pitch: number; name: string }[] = DRUM_SOUNDS
 /** Each instrument's starting envelope and tone, set again when a track changes instrument. */
 export const INSTRUMENT_DEFAULTS: Record<Instrument, { attack: number; release: number; brightness: number }> = {
-  synth: { attack: .005, release: .3, brightness: .5 },
+  synth: { attack: .005, release: .3, brightness: .5 }, fm: { attack: .005, release: .5, brightness: .5 },
   keys: { attack: .005, release: .6, brightness: .5 }, pad: { attack: 1.2, release: 2.5, brightness: .45 },
   pluck: { attack: .005, release: .35, brightness: .5 }, bass: { attack: .005, release: .15, brightness: .35 },
   lead: { attack: .03, release: .3, brightness: .55 }, bell: { attack: .005, release: 2.5, brightness: .4 },
@@ -69,6 +73,7 @@ export const INSTRUMENT_DEFAULTS: Record<Instrument, { attack: number; release: 
 export function newTrack(name: string, instrument: Instrument, notes: Note[] = [], patch?: SynthPatch): Track {
   const track: Track = { level: .6, pan: 0, reverb: .3, delay: .1, name, instrument, loopBars: 4, ...INSTRUMENT_DEFAULTS[instrument], notes }
   if (instrument === 'synth' || patch) track.synth = readPatch(patch)
+  if (instrument === 'fm') track.fm = readFmPatch(undefined)
   if (instrument === 'drums') track.kit = readKit(undefined)
   return track
 }
@@ -168,6 +173,7 @@ function readTrack(value: unknown, base: Track): Track {
     brightness: clamp(raw.brightness, RANGES.brightness, defaults.brightness),
     notes: notes.sort((a, b) => a.start - b.start || a.pitch - b.pitch),
     ...(instrument === 'synth' || raw.synth !== undefined ? { synth: readPatch(raw.synth ?? base.synth) } : {}),
+    ...(instrument === 'fm' || raw.fm !== undefined ? { fm: readFmPatch(raw.fm ?? base.fm) } : {}),
     ...(automation ? { automation } : {}),
     ...(typeof raw.patch === 'string' && raw.patch.trim() ? { patch: raw.patch.trim().slice(0, 60) } : {}),
     ...(instrument === 'drums' || raw.kit !== undefined ? { kit: readKit(raw.kit) } : {}),

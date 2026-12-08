@@ -6,6 +6,8 @@ import { DEFAULT_PATCH, MOD_SCALE, cutoffHz, resonanceQ } from './musicPatch.ts'
 import type { Envelope, Lfo, ModDestination, ModSource, SynthPatch } from './musicPatch.ts'
 import { DEFAULT_KIT, drumAt } from './musicKit.ts'
 import type { Kit } from './musicKit.ts'
+import { DEFAULT_FM_PATCH, FM_ALGORITHMS, feedbackHarmonics, fmIndex } from './musicFm.ts'
+import type { FmPatch } from './musicFm.ts'
 
 /** What a voice needs from the engine that plays it. */
 export interface VoiceHost {
@@ -18,7 +20,7 @@ export interface VoiceHost {
 }
 /** A note's shape: attack and release in seconds, and its tone from dark (0) to bright (1). */
 export interface VoiceShape {
-  attack: number; release: number; brightness: number; detune?: number; wave?: Waveform; synth?: SynthPatch; kit?: Kit
+  attack: number; release: number; brightness: number; detune?: number; wave?: Waveform; synth?: SynthPatch; kit?: Kit; fm?: FmPatch
   /** Seconds in a beat, for LFOs synced to the tempo. */
   beat?: number
   /** A Synth track's automation lanes (musicEngine.ts): each a signal added to the matching setting of every note. */
@@ -39,6 +41,7 @@ export const FILTERED_INSTRUMENTS: readonly Instrument[] = ['pad', 'lead']
 export function playVoice(host: VoiceHost, kind: Instrument, pitch: number, at: number, length: number, velocity: number, shape: VoiceShape, out: AudioNode, mono?: MonoState) {
   if (kind === 'drums') return drum(host, pitch, at, velocity, shape, out)
   if (kind === 'synth') return synth(host, pitch, at, length, velocity, shape.synth ?? DEFAULT_PATCH, out, shape, mono)
+  if (kind === 'fm') return fm(host, pitch, at, length, velocity, shape.fm ?? DEFAULT_FM_PATCH, out, shape)
   const f = midiToHz(pitch)
   switch (kind) {
     case 'pad': return pad(host, f, at, length, velocity, shape, out)
@@ -297,4 +300,72 @@ function synth(host: VoiceHost, pitch: number, at: number, length: number, veloc
   host.keep(tail, [mixer, shaper, ...filters, env, ...[amp, pan].filter((n): n is GainNode | StereoPannerNode => !!n), ...scaled], env,
     () => { for (const [lane, param] of laneLinks) { try { lane.disconnect(param) } catch { /* Already let go. */ } } })
   if (mono) { mono.pitch = pitch; mono.until = stop; mono.envelope = env }
+}
+
+/** Operator 4's feedback waveforms (musicFm.ts), made once per context and amount. */
+const feedbackWaves = new WeakMap<BaseAudioContext, Map<number, PeriodicWave>>()
+function feedbackWave(ctx: BaseAudioContext, feedback: number) {
+  const key = Math.round(feedback * 40) / 40
+  let waves = feedbackWaves.get(ctx)
+  if (!waves) { waves = new Map(); feedbackWaves.set(ctx, waves) }
+  let wave = waves.get(key)
+  if (!wave) { const { real, imag } = feedbackHarmonics(key); wave = ctx.createPeriodicWave(real, imag, { disableNormalization: true }); waves.set(key, wave) }
+  return wave
+}
+/** A carrier at full level and velocity: set so an FM track sits with the other instruments (docs/jumping-music.md). */
+const FM_PEAK = .2
+/** Above this pitch, the key scale backs the modulators off. */
+const MIDDLE_C = 261.63
+
+/** The four-operator FM voice (musicFm.ts): sine operators wired by the patch's algorithm, each modulator's output
+ * swinging the frequency of the operators below it by its index times its own frequency, each carrier heard through
+ * its own envelope. The chorus plays a second copy detuned and spread in stereo; the LFO fades in after its delay
+ * onto every operator's pitch and the output's level. */
+function fm(host: VoiceHost, pitch: number, at: number, length: number, velocity: number, p: FmPatch, out: AudioNode, shape: VoiceShape) {
+  const ctx = host.ctx, f = midiToHz(pitch), end = at + (Number.isFinite(length) ? length : 1), algorithm = FM_ALGORITHMS[p.algorithm - 1]
+  const stop = end + Math.max(...p.operators.map(o => o.env.release)) * 2.2 + .05
+  const carrierSum = algorithm.carriers.reduce((sum, i) => sum + p.operators[i - 1].level, 0)
+  const keyFactor = f > MIDDLE_C ? (MIDDLE_C / f) ** p.keyScale : 1
+  const master = gain(ctx, 1), nodes: AudioNode[] = [master]
+  let last: AudioNode = master
+  const lfoOn = p.lfo.pitch > 0 || p.lfo.amp > 0
+  const tremolo = p.lfo.amp > 0 ? gain(ctx, 1 - p.lfo.amp / 2) : null
+  if (tremolo) { last = last.connect(tremolo); nodes.push(tremolo) }
+  last.connect(out)
+  /** A depth that fades in over the LFO's delay. */
+  const delayed = (depth: number) => {
+    const g = ctx.createGain(); g.gain.setValueAtTime(0, at)
+    if (p.lfo.delay > 0) g.gain.setTargetAtTime(depth, at + p.lfo.delay * .3, p.lfo.delay / 3); else g.gain.setValueAtTime(depth, at)
+    nodes.push(g); return g
+  }
+  const lfo = lfoOn ? lfoSource(host, p.lfo, shape.beat, at, stop, pitch * 31 + Math.round(at * 1000)) : null
+  const vibrato = lfo && p.lfo.pitch > 0 ? delayed(p.lfo.pitch) : null
+  if (lfo && vibrato) lfo.connect(vibrato)
+  if (lfo && tremolo) lfo.connect(delayed(p.lfo.amp / 2)).connect(tremolo.gain)
+
+  const copies = p.chorus > 0 ? [[-p.chorus / 2, -.6], [p.chorus / 2, .6]] : [[0, 0]]
+  for (const [cents, side] of copies) {
+    let into: AudioNode = master
+    if (copies.length > 1) { const pan = ctx.createStereoPanner(), level = gain(ctx, .72); pan.pan.value = side; level.connect(pan).connect(master); nodes.push(pan, level); into = level }
+    const oscillators = p.operators.map((o, i) => {
+      const node = oscillator(ctx, 'sine', f * o.ratio, o.detune + cents)
+      if (i === 3 && p.feedback > 0) node.setPeriodicWave(feedbackWave(ctx, p.feedback))
+      if (vibrato) vibrato.connect(node.detune)
+      return node
+    })
+    p.operators.forEach((o, i) => {
+      const level = ctx.createGain(), strength = 1 - o.velocity + o.velocity * velocity
+      const peak = algorithm.carriers.includes(i + 1)
+        ? FM_PEAK * o.level * strength / Math.max(1, carrierSum)
+        : fmIndex(o.level) * strength * keyFactor * f * o.ratio
+      adsr(level.gain, at, end, 0, peak, o.env)
+      oscillators[i].connect(level)
+      if (algorithm.carriers.includes(i + 1)) level.connect(into)
+      for (const [from, to] of algorithm.modulates) if (from === i + 1) level.connect(oscillators[to - 1].frequency)
+      oscillators[i].start(at); oscillators[i].stop(stop); host.keep(oscillators[i], [level])
+    })
+  }
+  // The master's source: the last node to stop, which lets the shared chain go; a stop fades the master.
+  const tail = ctx.createConstantSource(); tail.offset.value = 0; tail.connect(master); tail.start(at); tail.stop(stop)
+  host.keep(tail, nodes, master)
 }

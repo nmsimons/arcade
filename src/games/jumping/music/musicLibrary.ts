@@ -6,6 +6,8 @@ import type { Instrument, MusicPreset, Track } from './musicPreset.ts'
 import { readPatch } from './musicPatch.ts'
 import type { SynthPatch } from './musicPatch.ts'
 import { readKit } from './musicKit.ts'
+import { readFmPatch } from './musicFm.ts'
+import type { FmPatch } from './musicFm.ts'
 import type { Kit } from './musicKit.ts'
 
 export type LibraryKind = 'songs' | 'patches' | 'kits'
@@ -14,10 +16,10 @@ export const LIBRARY_KINDS: readonly LibraryKind[] = ['songs', 'patches', 'kits'
 export const LIBRARY_DIRECTORY = 'music'
 export const MAX_MUSIC_FILE_BYTES = 2_000_000
 
-/** A melodic sound: an instrument and its settings. Synth patches carry the full synth panel (musicPatch.ts); the
- * simpler instruments, an envelope and tone. */
+/** A melodic sound: an instrument and its settings. Synth patches carry the full synth panel (musicPatch.ts), FM
+ * patches their four operators (musicFm.ts); the simpler instruments, an envelope and tone. */
 export type PatchInstrument = Exclude<Instrument, 'drums'>
-export interface PatchFile { name: string; instrument: PatchInstrument; attack: number; release: number; brightness: number; synth?: SynthPatch }
+export interface PatchFile { name: string; instrument: PatchInstrument; attack: number; release: number; brightness: number; synth?: SynthPatch; fm?: FmPatch }
 export interface KitFile { name: string; kit: Kit }
 export type SongFile = MusicPreset
 export interface LibraryEntry<T> { file: string; data: T }
@@ -32,7 +34,7 @@ export function readPatchFile(value: unknown): PatchFile {
   const defaults = INSTRUMENT_DEFAULTS[instrument]
   return { name: nameOf(raw.name, 'Untitled patch'), instrument,
     attack: clamp(raw.attack, .001, 4, defaults.attack), release: clamp(raw.release, .05, 8, defaults.release), brightness: clamp(raw.brightness, 0, 1, defaults.brightness),
-    ...(instrument === 'synth' ? { synth: readPatch(raw.synth) } : {}) }
+    ...(instrument === 'synth' ? { synth: readPatch(raw.synth) } : {}), ...(instrument === 'fm' ? { fm: readFmPatch(raw.fm) } : {}) }
 }
 export function readKitFile(value: unknown): KitFile {
   const raw = record(value)
@@ -50,12 +52,13 @@ export { isMusicFileName } from './songChoice.ts'
 
 /** A track's sound as a patch file, to save to the library. */
 export function patchOf(track: Track, name: string): PatchFile {
-  return readPatchFile({ name, instrument: track.instrument, attack: track.attack, release: track.release, brightness: track.brightness, synth: track.synth })
+  return readPatchFile({ name, instrument: track.instrument, attack: track.attack, release: track.release, brightness: track.brightness, synth: track.synth, fm: track.fm })
 }
 /** Load a library patch onto a track: its instrument and a copy of its settings. The notes and mixer stay. */
 export function withPatch(track: Track, patch: PatchFile): Track {
-  const { name, instrument, attack, release, brightness, synth } = readPatchFile(patch), next: Track = { ...track, instrument, attack, release, brightness, patch: name }
+  const { name, instrument, attack, release, brightness, synth, fm } = readPatchFile(patch), next: Track = { ...track, instrument, attack, release, brightness, patch: name }
   if (synth) next.synth = synth
+  if (fm) next.fm = fm
   delete next.kit
   return next
 }

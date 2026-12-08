@@ -1,5 +1,5 @@
 import { LightingRenderer, lightingPixelRatio } from './jumping/lightingRender'
-import { artPixelRatio, crispPixelRatio } from './jumping/lightingBudget'
+import { DEFAULT_ART_PIXEL_SIZE, artPixelRatio, crispPixelRatio, forcedPixelRatio, parseArtPixelSize, type ArtPixelSize } from './jumping/lightingBudget'
 import { WorldRenderer, worldRendererSetting } from './jumping/worldRenderer'
 import type { WebGLWorldFrame } from './jumping/worldFrame'
 import { LabLogo } from '../branding/LabLogo'
@@ -183,6 +183,18 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
     if (run.current) setWaterEffectsEnabled(run.current, true)
     performanceMonitor?.reset(); setPerformanceSnapshot(null)
     try { localStorage.setItem('jumping:lighting-performance-mode', String(value)) } catch { /* Keep the choice for this visit. */ }
+  }
+  // Device pixels per art pixel (lightingBudget.ts DEFAULT_ART_PIXEL_SIZE); the developer panel changes it. 0 is Auto.
+  const [artPixelSize, setArtPixelSize] = useState<ArtPixelSize>(() => {
+    try { return parseArtPixelSize(localStorage.getItem('jumping:art-pixel-size')) } catch { return DEFAULT_ART_PIXEL_SIZE }
+  })
+  const artPixelSizeRef = useRef(artPixelSize)
+  function changeArtPixelSize(value: ArtPixelSize) {
+    if (!import.meta.env.DEV) return
+    artPixelSizeRef.current = value; setArtPixelSize(value)
+    performanceMonitor?.reset(); setPerformanceSnapshot(null)
+    try { localStorage.setItem('jumping:art-pixel-size', String(value)) } catch { /* Keep the choice for this visit. */ }
+    paintFrame.current()
   }
   const [performanceSnapshot, setPerformanceSnapshot] = useState<PerformanceSnapshot | null>(null)
   function changePerformance(value: boolean) {
@@ -1050,9 +1062,9 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
       // WebGL draws the art at the screen's density with a smaller light field; Canvas keeps its lighting budget
       // (worldRenderer.ts). A bus ending after another goal, and the playground, are Canvas's.
       const canvasEnding = !!endingScene.current && level.goal?.kind !== 'bus'
-      const nextRatio = !canvasEnding && worldRenderer.drawsWebGL(run.current)
+      const nextRatio = forcedPixelRatio(!canvasEnding && worldRenderer.drawsWebGL(run.current)
         ? artPixelRatio(width, height, dpr, adaptiveLighting.reduced)
-        : crispPixelRatio(lightingPixelRatio(width, height, dpr, adaptiveLighting.reduced, usesRegionLighting(level)), dpr)
+        : crispPixelRatio(lightingPixelRatio(width, height, dpr, adaptiveLighting.reduced, usesRegionLighting(level)), dpr), dpr, artPixelSizeRef.current)
       if (ratio !== nextRatio) { ratio = nextRatio; canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio) }
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
       // Fractional render scales round the backing dimensions to whole pixels.
@@ -1375,6 +1387,7 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
       levels={builtIn} initialFile={editorFile?.file} onFileChange={builderFileChanged} /></Suspense>}
     {import.meta.env.DEV && devOpen && <JumpingDevelopmentPanel onClose={() => changeDevOpen(false)}
       showPerformance={showPerformance} onPerformanceChange={changePerformance} snapshot={performanceSnapshot}
-      performanceMode={performanceMode} onPerformanceModeChange={changePerformanceMode} reducedResolution={lightingReduced} />}
+      performanceMode={performanceMode} onPerformanceModeChange={changePerformanceMode} reducedResolution={lightingReduced}
+      artPixelSize={artPixelSize} onArtPixelSizeChange={changeArtPixelSize} />}
   </div>
 }

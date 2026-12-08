@@ -69,6 +69,28 @@ export function artPixelRatio(width: number, height: number, dpr = 1, reduced = 
   return crispPixelRatio(Math.min(dpr, Math.sqrt(ART_PIXEL_BUDGET / Math.max(1, width * height))), dpr)
 }
 
+/** Device pixels per art pixel: 0 (Auto) follows the budgets (and Performance mode) alone. */
+export const ART_PIXEL_SIZES = [0, 1, 2, 3] as const
+export type ArtPixelSize = typeof ART_PIXEL_SIZES[number]
+/**
+ * The game's look: each art pixel two device pixels wide, so thin parts read as bold, even blocks rather than
+ * hairlines (on a Retina screen, one art pixel per point). The developer panel can choose another size, kept in
+ * `jumping:art-pixel-size`; the browser specs keep Auto, which their pixel probes were written for.
+ */
+export const DEFAULT_ART_PIXEL_SIZE: ArtPixelSize = 2
+/** The size stored in `jumping:art-pixel-size`, or the default. */
+export const parseArtPixelSize = (stored: string | null): ArtPixelSize =>
+  ART_PIXEL_SIZES.find(size => String(size) === stored) ?? DEFAULT_ART_PIXEL_SIZE
+
+/**
+ * The backing scale with `size` device pixels to each art pixel: never sharper than the
+ * budgets (`budgeted`, already a crisp ratio) allow, so a forced size cannot cost more than Auto. Each candidate is a
+ * whole fraction of `dpr`, so the smaller of the two is too.
+ */
+export function forcedPixelRatio(budgeted: number, dpr: number, size: ArtPixelSize) {
+  return size > 0 ? Math.min(budgeted, dpr / size) : budgeted
+}
+
 /** The light field's size as a fraction of a WebGL frame `width` by `height` pixels: within the ordinary lighting budget. */
 export function lightFieldScale(width: number, height: number) {
   return Math.min(1, Math.sqrt(LIGHTING_PIXEL_BUDGET.ordinary / Math.max(1, width * height)))

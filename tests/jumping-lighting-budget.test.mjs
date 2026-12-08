@@ -64,3 +64,23 @@ test('a WebGL frame draws its art at the screen density, with its light field in
   }
   assert.equal(lightFieldScale(1280, 800), 1, 'a frame inside the lighting budget keeps a full-size field')
 })
+
+test('a forced art pixel size draws whole device pixels per art pixel, never sharper than the budgets allow', async () => {
+  const { forcedPixelRatio } = await import('../src/games/jumping/lightingBudget.ts')
+  assert.equal(forcedPixelRatio(2, 2, 0), 2, 'Auto keeps the budgeted ratio')
+  assert.equal(forcedPixelRatio(2, 2, 1), 2)
+  assert.equal(forcedPixelRatio(2, 2, 2), 1, 'a Retina screen at 2× draws 2×2 device pixels per art pixel')
+  assert.equal(forcedPixelRatio(2, 2, 3), 2 / 3)
+  assert.equal(forcedPixelRatio(1, 1, 2), .5)
+  assert.equal(forcedPixelRatio(2 / 3, 2, 2), 2 / 3, 'Performance mode already coarser than the forced size wins')
+  assert.equal(forcedPixelRatio(1, 2, 1), 1, 'a forced 1× cannot go past the budget')
+})
+
+test('the stored art pixel size, or the 2× default when none or an unknown one is stored', async () => {
+  const { parseArtPixelSize, DEFAULT_ART_PIXEL_SIZE } = await import('../src/games/jumping/lightingBudget.ts')
+  assert.equal(DEFAULT_ART_PIXEL_SIZE, 2)
+  assert.equal(parseArtPixelSize(null), 2)
+  assert.equal(parseArtPixelSize('0'), 0)
+  assert.equal(parseArtPixelSize('3'), 3)
+  assert.equal(parseArtPixelSize('7'), 2)
+})

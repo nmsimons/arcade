@@ -3,13 +3,18 @@ import { PerformancePanel } from './PerformancePanel'
 import type { PerformanceSnapshot } from './performanceMonitor'
 import { useNavigate } from 'react-router-dom'
 import { LAB_PATH } from '../../branding/lab'
+import { ART_PIXEL_SIZES, DEFAULT_ART_PIXEL_SIZE, type ArtPixelSize } from './lightingBudget'
 
-export function JumpingDevelopmentPanel({ onClose, showPerformance, onPerformanceChange, snapshot, performanceMode, onPerformanceModeChange, reducedResolution }: {
+const pixelSizeLabel = (size: ArtPixelSize) => `${size ? `${size}×` : 'Auto'}${size === DEFAULT_ART_PIXEL_SIZE ? ' (default)' : ''}`
+
+export function JumpingDevelopmentPanel({ onClose, showPerformance, onPerformanceChange, snapshot, performanceMode, onPerformanceModeChange, reducedResolution, artPixelSize, onArtPixelSizeChange }: {
   onClose: () => void
   showPerformance: boolean; onPerformanceChange: (value: boolean) => void; snapshot: PerformanceSnapshot | null
   performanceMode: boolean; onPerformanceModeChange: (value: boolean) => void; reducedResolution: boolean
+  artPixelSize: ArtPixelSize; onArtPixelSizeChange: (value: ArtPixelSize) => void
 }) {
   const navigate = useNavigate()
+  const nextPixelSize = ART_PIXEL_SIZES[(ART_PIXEL_SIZES.indexOf(artPixelSize) + 1) % ART_PIXEL_SIZES.length]
   return <KeyboardDialog label="Developer panel" focusKey="jumping-development" onClose={onClose} className="jumping-overlay jumping-dialog-overlay jumping-development-overlay">
     <div className="jumping-dialog-panel jumping-development" data-controller-scroll>
       <header className="jumping-dialog-heading">
@@ -25,6 +30,12 @@ export function JumpingDevelopmentPanel({ onClose, showPerformance, onPerformanc
         <p id="jumping-performance-mode-help" className="jumping-performance-mode-help">{performanceMode
           ? `${reducedResolution ? 'Rendering resolution is reduced and water surface effects are off for this run.' : 'Full quality is on. After two seconds below 35 FPS, rendering resolution drops and water surface effects turn off for this run.'} Restart or turn this mode off to restore full quality.`
           : 'Full quality. Enable to reduce rendering resolution and turn off water surface effects during sustained low frame rates.'}</p>
+        <div className="jumping-dialog-actions">
+          <button aria-label={`Pixel size: ${pixelSizeLabel(artPixelSize)}`} aria-describedby="jumping-pixel-size-help" onClick={() => onArtPixelSizeChange(nextPixelSize)}>Pixel size <span>{pixelSizeLabel(artPixelSize)}</span></button>
+        </div>
+        <p id="jumping-pixel-size-help" className="jumping-performance-mode-help">{artPixelSize
+          ? `Each art pixel is ${artPixelSize}×${artPixelSize} device pixels (or coarser, if Performance mode has reduced this run). Kept between visits on this browser.`
+          : 'Auto: the screen\'s full density, within the pixel budgets and Performance mode. Press for 1×, 2× or 3× device pixels per art pixel.'}</p>
         {showPerformance && <PerformancePanel snapshot={snapshot} paused />}
         <div className="jumping-dialog-actions"><button onClick={() => navigate(`${LAB_PATH}/model-review`)}>Player model review ↗</button></div>
       </div>

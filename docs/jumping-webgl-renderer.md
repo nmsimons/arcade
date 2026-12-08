@@ -157,6 +157,9 @@ and stretched up it would leave a light rim on rock edges. Canvas, which keeps
 several full-size buffers per frame, keeps the lighting budget; the game asks
 `WorldRenderer.drawsWebGL` before it sizes the canvas, and a frame WebGL turns
 down at a larger size is drawn by Canvas at a whole fraction of it, scaled up.
+Since December 7 the game then coarsens either scale to its default art pixel
+size, two device pixels per art pixel (`forcedPixelRatio`;
+`docs/jumping-look-plan.md`).
 
 ### Tests and tools
 

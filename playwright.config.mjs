@@ -7,8 +7,13 @@ import { readdirSync, readFileSync } from 'node:fs'
 // Canvas alone, the baseline for telling the renderer's failures from the browser's. Needs Edge and a
 // GPU, so it is a local check, not CI's.
 const webgl = process.env.JUMPING_WEBGL === '1'
-const canvasOnly = origin => ({ origin, localStorage: [{ name: 'jumping:renderer', value: 'canvas' }] })
-const canvasStorage = { cookies: [], origins: [canvasOnly('http://127.0.0.1:4175'), canvasOnly('http://127.0.0.1:4176')] }
+// LAB's pixel probes and backing-size checks were written at the screen's own density, so every project keeps the
+// Auto pixel size rather than the game's default 2× (lightingBudget.ts DEFAULT_ART_PIXEL_SIZE).
+const ORIGINS = ['http://127.0.0.1:4175', 'http://127.0.0.1:4176']
+const autoPixels = { name: 'jumping:art-pixel-size', value: '0' }
+const storage = (...extra) => ({ cookies: [], origins: ORIGINS.map(origin => ({ origin, localStorage: [autoPixels, ...extra] })) })
+const autoStorage = storage()
+const canvasStorage = storage({ name: 'jumping:renderer', value: 'canvas' })
 const edge = { channel: 'msedge', launchOptions: { args: ['--enable-gpu'] } }
 // Specs that watch the drawing by patching Canvas 2D calls (directly, or through the water-performance
 // helper) cannot see WebGL draw: they run on Canvas only, in the ordinary projects.
@@ -26,6 +31,7 @@ export default defineConfig({
     baseURL: 'http://127.0.0.1:4175',
     browserName: 'chromium',
     viewport: { width: 1280, height: 800 },
+    storageState: autoStorage,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },

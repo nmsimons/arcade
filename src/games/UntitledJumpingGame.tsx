@@ -70,6 +70,7 @@ import type { PreparedLevel } from './jumping/levelPreparation'
 import { createDevLevelRepository } from './jumping/devLevelRepository'
 import { useWallTextFont } from './jumping/useWallTextFont'
 import { gameStorage, subscribeGameStorage } from '../accounts/profileStorage'
+import { DEFAULT_MUSIC_SETTINGS, MUSIC_SETTINGS_KEY, musicGain, readMusicSettings, type MusicSettings } from './jumping/music/musicSettings'
 import './jumping/jumping.css'
 import './jumping/dialogs.css'
 import './jumping/interface.css'
@@ -183,6 +184,18 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
     if (run.current) setWaterEffectsEnabled(run.current, true)
     performanceMonitor?.reset(); setPerformanceSnapshot(null)
     try { localStorage.setItem('jumping:lighting-performance-mode', String(value)) } catch { /* Keep the choice for this visit. */ }
+  }
+  // The player's music volume and mute, from the pause menu (music/musicSettings.ts), kept on this device. Offered only
+  // where the game plays music.
+  const [hasMusic] = useState(() => gameMusicBase() !== null)
+  const [musicSettings, setMusicSettings] = useState<MusicSettings>(() => {
+    try { return readMusicSettings(localStorage.getItem(MUSIC_SETTINGS_KEY)) } catch { return DEFAULT_MUSIC_SETTINGS }
+  })
+  const musicSettingsRef = useRef(musicSettings)
+  function changeMusicSettings(next: MusicSettings) {
+    musicSettingsRef.current = next; setMusicSettings(next)
+    audio.current?.setMusicVolume(musicGain(next))
+    try { localStorage.setItem(MUSIC_SETTINGS_KEY, JSON.stringify(next)) } catch { /* Keep the choice for this visit. */ }
   }
   // Device pixels per art pixel (lightingBudget.ts DEFAULT_ART_PIXEL_SIZE); the developer panel changes it. 0 is Auto.
   const [artPixelSize, setArtPixelSize] = useState<ArtPixelSize>(() => {
@@ -1038,6 +1051,7 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
       ? { pause: () => { renderPauses++; return true }, resume: () => { if (renderPauses && !--renderPauses) paint(0) } } : undefined
     if (renderView) debugWindow.jumpingRendering = renderView
     audio.current = sound
+    sound.setMusicVolume(musicGain(musicSettingsRef.current))
     audioState.reset(player.current, run.current)
     let width = 0, height = 0, ratio = 1, frame = 0, previous = 0, accumulator = 0, published = 0
     // Physics steps run since this effect began. Each frame is drawn one step behind real time, blended between the
@@ -1283,7 +1297,7 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
       connected={connected} touchControls={touchAvailable} testing={testing} challenge={challenge} onResume={() => changeScreen(pauseReturn.current)}
       facility={facilityWhere ? { where: facilityWhere, onLeave: leaveCourse } : undefined} progress={menuProgress}
       onRestart={() => { resetPosition(); changeScreen('playing') }} onBuilder={openBuilder} canEdit={devEditing} onLevels={showMenu} levelsLabel={levelsLabel} onExit={onExit}
-      onDownloadRecording={recordingDownload} />}
+      onDownloadRecording={recordingDownload} music={hasMusic ? { ...musicSettings, onChange: changeMusicSettings } : undefined} />}
     {/* Outside the library, the menu screen is the facility opening, or why it could not. */}
     {/* It is the robot's system display booting, in the start screen's phosphor, not a separate paper card. */}
     {!preparing && !holding && screen === 'menu' && !libraryRoute && <KeyboardDialog label={facilityError ? 'Facility unavailable' : 'Opening the facility'} focusKey="jumping-facility-status"

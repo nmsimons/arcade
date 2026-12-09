@@ -90,6 +90,16 @@
   color: var(--jumping-selection-text);
 }
 .jumping-dialog-panel button > span { flex-shrink: 0; }
+/* The pause menu's music volume: a row like a button's, the slider between its name and its value. */
+.jumping-music-volume { display: flex; align-items: center; gap: 16px; min-height: 50px; padding: 0 var(--dialog-button-inset); border-radius: 2px; color: var(--jumping-ink); font-size: var(--jumping-type-normal); font-weight: 600; line-height: 1.3; }
+.jumping-music-volume > span { flex: none; }
+.jumping-music-volume input { flex: 1; min-width: 60px; margin: 0; accent-color: currentColor; cursor: pointer; }
+.jumping-music-volume input:focus { outline: none; }
+.jumping-music-volume output { flex: none; min-width: 4.5em; text-align: right; font-variant-numeric: tabular-nums; }
+.jumping-game .jumping-start .jumping-pause-menu .jumping-music-volume { min-height: 56px; font-size: clamp(17px, 1.5vw, 21px); letter-spacing: .04em; text-transform: uppercase; }
+.jumping-music-volume:hover { background: var(--jumping-soft); color: var(--jumping-hover-ink); }
+.jumping-game .jumping-dialog-overlay:not([data-input-method="pointer"]) .jumping-music-volume:has(input:focus),
+.jumping-music-volume:has(input:focus-visible) { background: var(--jumping-selection); color: var(--jumping-selection-text); }
 .jumping-dialog-icon { flex: none; width: 20px; height: 20px; }
 .jumping-game .jumping-dialog-panel kbd { border: 0; border-radius: 0; padding: 0; font: var(--jumping-type-small)/1.5 ui-monospace, monospace; color: inherit; white-space: normal; }
 .jumping-dialog-controls { padding-inline: var(--dialog-button-inset); color: var(--jumping-ink); }
@@ -255,6 +265,7 @@
   .jumping-dialog-panel.jumping-start:not(.jumping-controls-open) > .jumping-start-footer { grid-area: 4 / 1 / auto / -1; }
   .jumping-start-logo { margin-bottom: 20px; }
   .jumping-game .jumping-start .jumping-pause-menu .jumping-dialog-actions button { min-height: 46px; }
+  .jumping-game .jumping-start .jumping-pause-menu .jumping-music-volume { min-height: 46px; }
   /* The end screen's certificate takes the mark's place beside the menu. */
   .jumping-dialog-panel.jumping-ending:not(.jumping-controls-open) .jumping-start-logo { display: none; }
   .jumping-dialog-heading > .jumping-release-certificate { margin-top: 16px; }

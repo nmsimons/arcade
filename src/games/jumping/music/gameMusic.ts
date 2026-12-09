@@ -9,9 +9,12 @@ import type { SongFile } from './musicLibrary.ts'
 import { GAME_SONG } from './songChoice.ts'
 
 export { GAME_SONG }
-/** The music's level, under the game's own sound: songs from the lab sit near -15 dBFS, and the game's effects at
- * their loudest near -40 (a coin, a switch) to -48 (a footstep). This puts a song near -48, under the effects. */
-export const MUSIC_LEVEL = .02
+/** The music's level at full volume, under the game's own sound: the game's effects at their loudest sit near -40
+ * dBFS (a coin, a switch) to -48 (a footstep). The game song, main theme, renders near -25 dBFS RMS on its own, so
+ * this puts it near -42, just under a coin (raised from .02 on December 9, when it was too quiet to follow). Demo
+ * songs mixed near -13 would come out near -30, over the effects. The player turns it down from the pause menu
+ * (musicSettings.ts). */
+export const MUSIC_LEVEL = .14
 /** How loud the music is on each kind of screen, as a share of MUSIC_LEVEL. */
 export type MusicMood = 'playing' | 'paused' | 'ending'
 const MOOD_LEVEL: Record<MusicMood, number> = { playing: 1, paused: .3, ending: 0 }
@@ -22,6 +25,8 @@ const FADE_IN = 4
 export const CROSSFADE = 3
 /** Losing the focus fades the music out this fast, then stops it. */
 const AWAY_FADE = .4
+/** A change of the player's volume settles this fast. */
+const VOLUME_FADE = .2
 const TICK_MS = 25
 
 /** Where a song in the library loads from, under the site's base URL. */
@@ -49,6 +54,8 @@ export class GameMusic {
   private stopping: ReturnType<typeof setTimeout> | null = null
   private mood: MusicMood = 'playing'
   private underwater = false
+  /** The player's volume from the pause menu (musicSettings.ts `musicGain`): a share of MUSIC_LEVEL, 0 when muted. */
+  private volume = 1
   /** The tab is hidden or another window has the focus: the music stops, and starts again from the top on return. */
   private away = false
   private disposed = false
@@ -145,7 +152,7 @@ export class GameMusic {
   private fade(seconds: number) {
     if (!this.deck) return
     const now = this.ctx.currentTime, gain = this.channel.gain
-    gain.cancelScheduledValues(now); gain.setTargetAtTime(this.away ? 0 : MUSIC_LEVEL * MOOD_LEVEL[this.mood], now, seconds / 4)
+    gain.cancelScheduledValues(now); gain.setTargetAtTime(this.away ? 0 : MUSIC_LEVEL * MOOD_LEVEL[this.mood] * this.volume, now, seconds / 4)
   }
 
   get playing() { return !!this.deck?.engine.playing }
@@ -155,6 +162,12 @@ export class GameMusic {
   setMood(mood: MusicMood) {
     if (mood === this.mood) return
     this.mood = mood; this.fade(MOOD_FADE[mood])
+  }
+
+  /** The player's volume, 0 (muted) to 1: changes follow the slider quickly. */
+  setVolume(volume: number) {
+    if (volume === this.volume) return
+    this.volume = volume; this.fade(VOLUME_FADE)
   }
 
   setUnderwater(on: boolean) {

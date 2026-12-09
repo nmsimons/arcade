@@ -842,6 +842,8 @@ export class JumpingSoundSession {
   /** The song the level plays (music/songChoice.ts), or null for none: kept until the music loads, then passed on. */
   private song: string | null = GAME_SONG
   private underwater = false
+  /** The player's music volume (music/musicSettings.ts `musicGain`), kept until the music loads, then passed on. */
+  private musicVolume = 1
   private resuming = false
   private disposed = false
   private cancelPreparation = () => {}
@@ -892,7 +894,7 @@ export class JumpingSoundSession {
     void import('./music/gameMusic.ts').then(({ GameMusic }) => {
       if (this.disposed || this.ctx !== ctx) return
       this.music = new GameMusic(ctx, base, this.song)
-      this.music.setMood(this.musicMood); this.music.setUnderwater(this.underwater)
+      this.music.setMood(this.musicMood); this.music.setUnderwater(this.underwater); this.music.setVolume(this.musicVolume)
     }).catch(() => { /* Music is optional. */ })
   }
 
@@ -901,6 +903,12 @@ export class JumpingSoundSession {
     this.underwater = (frame.underwater ?? 0) > .5
     this.music?.setUnderwater(this.underwater)
   }
+
+  /** Whether this session plays music at all (development builds, without `?music=0`). */
+  get hasMusic() { return this.musicBase !== null }
+
+  /** The player's music volume, 0 (muted) to 1. */
+  setMusicVolume(volume: number) { this.musicVolume = volume; this.music?.setVolume(volume) }
 
   /** How loud the music is for the screen the game is on. */
   setMusicMood(mood: MusicMood) { this.musicMood = mood; this.music?.setMood(mood) }

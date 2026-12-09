@@ -19,7 +19,8 @@ for players, so a production build plays no music (`gameMusicBase` in
 may still name their songs; production ignores them. Each level (facility areas too) may name its own in its
 optional `music` field, a file in `public/music/songs`, or `"none"` for
 silence; a level without one plays the game song,
-`public/music/songs/untitled-song.json`, named by `GAME_SONG`
+`public/music/songs/main-theme.json` (since December 9; before it,
+`untitled-song.json`), named by `GAME_SONG`
 (`music/songChoice.ts`). Edit a song in the music lab and save, and the game
 plays the new version on its next load.
 
@@ -52,9 +53,22 @@ plays the new version on its next load.
   fades out in under half a second and stops; on coming back it starts again
   from the top, fading in (turned down, as the game is then paused). Leaving
   L.A.B. stops it with the rest of the audio.
-- Its level, `MUSIC_LEVEL` (0.02), puts a song from the lab near -48 dBFS:
-  about a footstep's loudness and under a coin or a switch (near -40 at their
-  loudest), measured in the game. A starting point to tune by ear.
+- Its level, `MUSIC_LEVEL` (0.14), puts the game song, main theme, near -42
+  dBFS at full volume: just under a coin or a switch (near -40 at their
+  loudest) and over a footstep (near -48), measured in the game. Main theme
+  renders near -25 dBFS RMS on its own, about 11 dB under the demo songs (near
+  -13), which at this level would come out near -30, over the effects. Until
+  December 9 the level was 0.02, set for the demos; with main theme that left
+  the music near -59, too quiet to follow. 0.1 was about right and the owner
+  asked for a little more. Tune by ear.
+- **The player's volume.** The pause menu has **Music volume**, a slider from
+  0 to 100% in tens (left and right on the keys or a controller's D-pad), and
+  **Mute music**, which keeps the volume for when it is turned off again;
+  moving the slider brings muted music back. The volume scales `MUSIC_LEVEL`
+  (with the pause's 30% on top) and settles in a fifth of a second. Kept on
+  this device as `jumping:music` (`music/musicSettings.ts`), not in the save
+  or the account. Only offered where the game plays music, so not in a
+  production build or with `?music=0`.
 - `?music=0` turns it off. Automated browsers (Playwright) play without it,
   so the game's other audio tests hear only the game, unless `?music=1`.
 - Tested in `tests/browser/jumpingMusicGame.dev.spec.mjs`: the song loads,
@@ -63,12 +77,14 @@ plays the new version on its next load.
   plays on into the studio on the same channel, and stops on leaving; and
   without it the game makes no music channel. Also that a level naming its own
   song plays it, and that a change of song crossfades once the new one has
-  loaded, a missing one changes nothing, and none fades out.
+  loaded, a missing one changes nothing, and none fades out. And that the
+  pause menu's slider steps the music down a tenth per press, mute silences it,
+  the setting is kept for the next visit, and without music the pause menu
+  offers neither.
   `tests/jumping-level-music.test.mjs` covers the field and checks that every
   built-in level's song is in the library.
 
-Not yet: mixes of one song per level or wing (below), and a music volume or
-mute for players.
+Not yet: mixes of one song per level or wing (below).
 
 ## The synth and the music lab
 

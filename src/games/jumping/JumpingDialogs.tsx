@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { MUSIC_VOLUME_STEP, musicVolume, type MusicSettings } from './music/musicSettings'
 import { KeyboardDialog } from '../hardVacuum/KeyboardDialog'
 import { LabLogo } from '../../branding/LabLogo'
 import { formatTime } from './challenge'
@@ -108,9 +109,29 @@ function ProgressReport({ progress }: { progress: StartProgress }) {
   </section>
 }
 
+type MusicControlsProps = MusicSettings & { onChange: (settings: MusicSettings) => void }
+
+/**
+ * The pause menu's music: a volume slider (left and right on a controller or the keys, in tens) and a mute that keeps
+ * the volume for when it is turned off. Moving the slider brings muted music back.
+ */
+function MusicControls({ volume, muted, onChange }: MusicControlsProps) {
+  const percent = Math.round(volume * 100)
+  return <>
+    <label className="jumping-music-volume">
+      <span>Music volume</span>
+      <input type="range" data-menu-range min={0} max={1} step={MUSIC_VOLUME_STEP} value={volume}
+        aria-valuetext={muted ? `${percent}%, muted` : `${percent}%`}
+        onChange={event => onChange({ volume: musicVolume(Number(event.currentTarget.value)), muted: false })} />
+      <output aria-hidden="true">{muted ? 'Muted' : `${percent}%`}</output>
+    </label>
+    <button role="switch" aria-checked={muted} onClick={() => onChange({ volume, muted: !muted })}>Mute music <span>{muted ? 'On' : 'Off'}</span></button>
+  </>
+}
+
 type SystemMenuMode =
   | { mode: 'start'; fresh: boolean; opening: string; onContinue: () => void; onRestartGame: () => void }
-  | { mode: 'pause'; onResume: () => void; restartLabel: string; onRestart: () => void; leave?: { label: string; onLeave: () => void }; onDownloadRecording?: () => void }
+  | { mode: 'pause'; onResume: () => void; restartLabel: string; onRestart: () => void; leave?: { label: string; onLeave: () => void }; onDownloadRecording?: () => void; music?: MusicControlsProps }
   | { mode: 'ending'; onReturn: () => void }
 /**
  * The robot's system menu, opening L.A.B. and pausing it alike: the place's
@@ -178,6 +199,7 @@ function SystemMenu(props: SystemMenuMode & {
           {props.leave && <button onClick={props.leave.onLeave}>{props.leave.label}</button>}
           {progress && <button onClick={() => setView('progress')}>Progress</button>}
           <button onClick={() => setView('controls')}>Controls</button>
+          {props.music && <MusicControls {...props.music} />}
           {props.onDownloadRecording && <button onClick={props.onDownloadRecording} title="Save this run's controls from the entrance, for a regression test">Download recording</button>}
         </nav>}
       </div>
@@ -199,19 +221,21 @@ function SystemMenu(props: SystemMenuMode & {
  * does, with Progress; elsewhere, as in the library and studio tests, it is a
  * panel. A facility area restarts where the robot came in: its door, or the start's pod.
  */
-export function JumpingPauseDialog({ name, reason, connected, touchControls, testing, challenge, canEdit, facility, progress = null, onResume, onRestart, onBuilder, onLevels, levelsLabel = 'Level menu', onExit, onDownloadRecording }: {
+export function JumpingPauseDialog({ name, reason, connected, touchControls, testing, challenge, canEdit, facility, progress = null, onResume, onRestart, onBuilder, onLevels, levelsLabel = 'Level menu', onExit, onDownloadRecording, music }: {
   name: string; reason: string; connected: boolean; touchControls?: boolean; testing: boolean; challenge: boolean; canEdit: boolean
   facility?: FacilityPauseActions; progress?: StartProgress | null
   onResume: () => void; onRestart: () => void; onBuilder: () => void; onLevels: () => void; levelsLabel?: string; onExit: () => void
   /** Development playtests: save the run's input recording. */
   onDownloadRecording?: () => void
+  /** The music's volume and mute, where the game plays music. */
+  music?: MusicControlsProps
 }) {
   const restartLabel = facility ? facility.where === 'course' ? 'Restart course' : facility.where === 'hub' ? 'Restart area' : 'Restart from entrance' : challenge ? 'Restart level' : 'Reset position'
   const leave = !facility ? { label: levelsLabel, onLeave: onLevels }
     : facility.where === 'hub' ? undefined : { label: facility.where === 'route' ? 'Return to the facility' : 'Leave course', onLeave: facility.onLeave }
   return <SystemMenu mode="pause" name={name} reason={reason} connected={connected} touchControls={touchControls} canEdit={canEdit}
     titleScreen={!!facility} progress={facility ? progress : null} builderLabel={testing ? 'Return to builder' : 'Level studio'}
-    onBuilder={onBuilder} onExit={onExit} onResume={onResume} restartLabel={restartLabel} onRestart={onRestart} leave={leave} onDownloadRecording={onDownloadRecording} />
+    onBuilder={onBuilder} onExit={onExit} onResume={onResume} restartLabel={restartLabel} onRestart={onRestart} leave={leave} onDownloadRecording={onDownloadRecording} music={music} />
 }
 
 /**

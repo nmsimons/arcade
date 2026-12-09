@@ -163,3 +163,16 @@ test('a placard letters at the evaluation board\'s size, its glass fitted round 
   const tight = placardCabinet(recorder(2.1).ctx, { x: 0, y: 0, w: 110, h: 70 })
   assert.ok(tight.w <= 110 && Math.round(tight.dot * 2.1) === 2)
 })
+
+test('the level studio sizes a placard as the game does, at any zoom of its own', async () => {
+  const { withDotReferenceScale } = await import('../src/games/jumping/dotText.ts')
+  // The game at 1.05 canvas pixels a unit (a Retina laptop at the 2x art pixel); the studio zoomed out and in.
+  const game = cabinet(1.05, ['BOOT CAMP', 'TIME 0:42.17'])
+  for (const studio of [.3, .55, 1.7, 3.2]) {
+    const drawn = withDotReferenceScale(1.05, () => cabinet(studio, ['BOOT CAMP', 'TIME 0:42.17']))
+    assert.equal(drawn.dot, game.dot, `dot at studio zoom ${studio}`)
+    assert.ok(Math.abs(drawn.w - game.w) < 1 && Math.abs(drawn.h - game.h) < 1, `cabinet at studio zoom ${studio}: ${drawn.w}x${drawn.h} against ${game.w}x${game.h}`)
+  }
+  // Without it, the studio's own zoom picks the dot, and the cabinet's size with it.
+  assert.notEqual(cabinet(.3).w, game.w)
+})

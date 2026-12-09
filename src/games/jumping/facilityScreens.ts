@@ -1,5 +1,5 @@
 import { DIGITAL_GREEN } from './digitalDisplay.ts'
-import { DOT_ADVANCE, DOT_LINE, DOT_ROWS, dotSize, dotTextWidth, drawDotText } from './dotText.ts'
+import { DOT_ADVANCE, DOT_LINE, DOT_ROWS, dotReferenceScale, dotSize, dotTextWidth, drawDotText } from './dotText.ts'
 import { pixelGrid, snapRect } from './pixelGrid.ts'
 import type { WorldPaint } from './worldPaint.ts'
 
@@ -173,7 +173,8 @@ export function placardCabinet(ctx: CanvasRenderingContext2D, b: BoardBox, lines
   const down = DOT_LINE * (PLACARD_LINES - 1) + DOT_ROWS + PLACARD_MARGIN * 2
   const room = Math.min((b.w - f.lamps - f.side) / across, (b.h - f.top - f.bottom) / down)
   const dot = dotSize(ctx, PLACARD_DOT, room, 1)
-  const [x, y, w, h] = snapRect(pixelGrid(ctx), f.lamps, f.top, across * dot, down * dot)
+  // Sized for the game (dotText.ts `dotReferenceScale`), the glass keeps the game's size rather than the studio's pixels.
+  const [x, y, w, h] = dotReferenceScale() !== null ? [f.lamps, f.top, across * dot, down * dot] : snapRect(pixelGrid(ctx), f.lamps, f.top, across * dot, down * dot)
   return { w: x + w + f.side, h: y + h + f.bottom, glass: { x, y, w, h }, dot }
 }
 /** Where a placard's lamp sits: in the middle of its cabinet's bottom rail. */

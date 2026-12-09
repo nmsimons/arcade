@@ -133,6 +133,15 @@ facility's screens read alike. Each cabinet is fitted to its lettering
 that line, so a wall of them matches whatever each shows. `placardBounds` is the
 most room one takes; only an unusually small window shrinks the dots to stay in it.
 
+Because the dot is whole pixels at the scale it is drawn, a placard's size, a
+screen's lettering and where a message wraps all follow that scale. The level
+studio, zoomed in or out, would otherwise show them at its own. Since December 9
+it letters every screen at the game's scale for the level in the current window
+instead (`playWorldScale`: the play camera's zoom times the backing scale at the
+art pixel size; dotText.ts `withDotReferenceScale`), so a placard is the size the
+game will draw it. In the studio those dots fall between its pixels, so the
+lettering can look uneven there; only its size has to be right.
+
 The lasting exceptions are the pause screen, the controls reference, storage
 notices and arcade navigation. Present the pause screen as the robot's own
 system display, in the terminals' green phosphor, never as a facility screen.

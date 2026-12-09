@@ -1,4 +1,6 @@
 import { ROBOT_HALF_WIDTH } from './robotPhysics.ts'
+import { withDotReferenceScale } from './dotText'
+import { playWorldScale } from './playScale'
 import { MAX_LEVEL_WIDTH } from './levelLimits'
 import { nightModeEnabled } from './ambientLight'
 import { lightingForLevel } from './lightingDefinition'
@@ -662,7 +664,10 @@ export function LevelBuilder({ active, onPlay, onClose, levels, initialFile, onF
     const canvas = canvasRef.current!, ctx = canvas.getContext('2d')!, ratio = lightingPixelRatio(size.width, size.height, devicePixelRatio || 1)
     canvas.width = Math.round(size.width * ratio); canvas.height = Math.round(size.height * ratio)
     lightingRenderer.state.reset()
-    const draw = (dt: number) => {
+    // Screens are lettered as the game draws them in this window, so a placard's cabinet is the game's size
+    // (playScale.ts); their dots fall between the studio's pixels.
+    const draw = (dt: number) => withDotReferenceScale(playWorldScale(level, window.innerWidth, window.innerHeight, devicePixelRatio || 1), () => drawFrame(dt))
+    const drawFrame = (dt: number) => {
       previewTime.current += dt
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0); ctx.fillStyle = '#eeeee6'; ctx.fillRect(0, 0, size.width, size.height)
       {

@@ -38,6 +38,11 @@ export function cameraZoomPreview() {
   return zoomPreview
 }
 
+/** The play camera's zoom, in CSS pixels per world unit, for a `width` by `height` view of `level`. */
+export function playCameraZoom(width: number, height: number, level: Pick<JumpLevel, 'width'>) {
+  return Math.max(.6, Math.min(1.3, height / 850, width / Math.min(1800, level.width + 80)) * cameraZoomPreview())
+}
+
 /** Shared by the original and lit renderers so lighting never changes framing. */
 export function gameCamera(width: number, height: number, p: Player, level: JumpLevel, challenge: boolean, lookAhead = 0, verticalLook = 0) {
   const y = p.y + ((p.waterCamera?.y ?? p.y) - p.y) * (p.waterCamera?.amount ?? 0)
@@ -62,7 +67,7 @@ export function gameCamera(width: number, height: number, p: Player, level: Jump
   // keeps its hands/feet legible on phones while retaining more approach view
   // than .65; normal desktop scales remain governed by the room and viewport.
   // CAMERA_ZOOM brings a desktop view closer; a phone held at the .6 floor keeps all the route it can show.
-  const zoom = Math.max(.6, Math.min(1.3, height / 850, width / Math.min(1800, level.width + 80)) * cameraZoomPreview())
+  const zoom = playCameraZoom(width, height, level)
   const half = width / zoom / 2
   const leadLimit = Math.max(0, half - 72)
   const ahead = Math.max(-leadLimit, Math.min(leadLimit, lookAhead))

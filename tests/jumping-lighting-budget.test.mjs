@@ -84,3 +84,13 @@ test('the stored art pixel size, or the 2× default when none or an unknown one 
   assert.equal(parseArtPixelSize('3'), 3)
   assert.equal(parseArtPixelSize('7'), 2)
 })
+
+test('the studio letters screens at the scale the game plays a level in this window', async () => {
+  const { playWorldScale } = await import('../src/games/jumping/playScale.ts')
+  const { playCameraZoom } = await import('../src/games/jumping/camera.ts')
+  // A Retina laptop window and a wide level: the play camera's zoom times the backing scale.
+  const level = { width: 3000 }, zoom = playCameraZoom(1512, 860, level)
+  assert.equal(playWorldScale(level, 1512, 860, 2, 2), zoom * 1)
+  assert.equal(playWorldScale(level, 1512, 860, 2, 0), zoom * 2)
+  assert.equal(playWorldScale(level, 1512, 860, 1, 2), zoom * .5)
+})

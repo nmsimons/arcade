@@ -93,15 +93,37 @@ export const dotTextWidth = (text: string) => text.length ? text.length * DOT_AD
 const grid = pixelGrid
 
 /**
+ * Device pixels per world unit to size dots for instead of the context's own, or null for the context's. The level
+ * studio sets it to the game's scale (playScale.ts) while it draws, so a screen's dot, and with it a placard's
+ * cabinet and where a message wraps, come out as the game draws them at the studio's zoom; the dots then fall
+ * between the studio's pixels, which is fine for editing. The scale is per world unit: screens are drawn in world
+ * units (translated and turned, never scaled).
+ */
+let referenceScale: number | null = null
+export const dotReferenceScale = () => referenceScale
+/** Draw with dots sized for `scale` (or the context's own, for null) until `draw` returns. */
+export function withDotReferenceScale<T>(scale: number | null, draw: () => T): T {
+  const previous = referenceScale
+  referenceScale = scale !== null && Number.isFinite(scale) && scale > 0 ? scale : null
+  try { return draw() } finally { referenceScale = previous }
+}
+
+/**
  * The size of a dot in the context's units, near `dot` and never wider than lets `dots` dots fit in `width`. On an
  * upright screen it is a whole number of device pixels (at least one), so every dot lands on the pixel grid.
  */
 export function dotSize(ctx: CanvasRenderingContext2D, dot: number, width = Infinity, dots = 0) {
-  const g = grid(ctx), fit = dots > 0 ? width / dots : Infinity
+  const fit = dots > 0 ? width / dots : Infinity
+  if (referenceScale !== null) return wholePixelDot(dot, fit, referenceScale)
+  const g = grid(ctx)
   if (!g.aligned) return Math.min(dot, fit)
-  let pixels = Math.max(1, Math.round(dot * g.scale))
-  while (pixels > 1 && pixels / g.scale > fit + 1e-9) pixels--
-  return pixels / g.scale
+  return wholePixelDot(dot, fit, g.scale)
+}
+/** The dot nearest `dot` that is a whole number of pixels (at least one) at `scale` pixels a unit, within `fit`. */
+function wholePixelDot(dot: number, fit: number, scale: number) {
+  let pixels = Math.max(1, Math.round(dot * scale))
+  while (pixels > 1 && pixels / scale > fit + 1e-9) pixels--
+  return pixels / scale
 }
 
 /**

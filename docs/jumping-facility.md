@@ -113,20 +113,24 @@ in development builds only. What exists:
   November 30, once all four courses were, Logic AND over their doors), and its
   spotlight comes on with it. Until later on November 29 it
   was the dispatch door, the facility's EXIT bulkhead.
-- Security's area (November 28, 2026) is the containment block: six checkpoint
-  decks along a steel gantry over five holding cells, each 560 wide, too wide to
-  jump. Passing a course switches on the blue force field that bridges its cell
-  to the next deck (`bridge-N`), the next door's spotlight and its own green
-  clearance lamp beside the door (`clear-N`), so a locked door stands across a
-  dark gap with no way over. A ladder through each deck's lip climbs out of a
-  cell back to the deck before it. The robot enters through a red scanner arch
+- Security's area (November 28, 2026) is the containment block: one steel
+  gantry floor divided into six sections by checkpoints, its doors 480 apart
+  and each checkpoint a blue force field under a steel lintel that reaches the
+  ceiling, 345 past the door before it (midway between that door's record
+  screen and the next door's lamp), like the scanner arch at the
+  entrance but blue, so it stops the robot. Passing a course switches off the
+  checkpoint into the next section (`checkpoint-N`, Reversed), switches on the
+  next door's spotlight and lights its own green clearance lamp beside the door
+  (`clear-N`), so a locked door stands behind a live field. (Until December 9,
+  2026 the doors stood 920 apart, on decks over five holding cells, each 560 wide with a
+  cell door at the bottom and a ladder out, bridged by a blue field that a
+  passed course switched on.) The robot enters through a red scanner arch
   beside the sealed armoury. At the far end a response unit sleeps in its bay
   behind a blue field that keeps the robot out and a red one that keeps the unit
   and its shots in: crossing to the last door wakes it, and it watches from its
-  plinth. The cells' doors are sealed near the entrance and caved in at the
-  far end, and loose panels gather toward it. About 13 seconds from the
-  bulkhead to the last door and back with normal controls; the gantry is the
-  loop.
+  plinth, clear of door 6's record screen. Loose panels hang high over doors 2
+  and 4, in wall panels no lintel crosses. A held run takes about 7
+  seconds from the bulkhead to the last door once every checkpoint is clear.
 - Direct links ([Routes](#engineering-notes)): `/lab/levels/built-in/<file>` plays a
   course whose door is open, and finishing or leaving it returns the robot to
   that door. A locked course, a facility area or a missing file opens the

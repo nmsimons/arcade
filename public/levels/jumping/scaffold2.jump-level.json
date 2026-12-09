@@ -123,7 +123,7 @@
       {
         "name": "Lower center ladder",
         "x": 800,
-        "top": 1175,
+        "top": 1160,
         "bottom": 1375,
         "platform": -1,
         "side": 1
@@ -131,7 +131,7 @@
       {
         "name": "Left low ladder",
         "x": 500,
-        "top": 1025,
+        "top": 1010,
         "bottom": 1175,
         "platform": -1,
         "side": 1
@@ -139,7 +139,7 @@
       {
         "name": "Right low ladder",
         "x": 1150,
-        "top": 1050,
+        "top": 1035,
         "bottom": 1175,
         "platform": -1,
         "side": -1
@@ -147,7 +147,7 @@
       {
         "name": "Left high ladder",
         "x": 300,
-        "top": 625,
+        "top": 610,
         "bottom": 825,
         "platform": -1,
         "side": 1
@@ -155,7 +155,7 @@
       {
         "name": "Right high ladder",
         "x": 1300,
-        "top": 625,
+        "top": 610,
         "bottom": 825,
         "platform": -1,
         "side": -1
@@ -163,7 +163,7 @@
       {
         "name": "Crown ladder",
         "x": 800,
-        "top": 350,
+        "top": 355,
         "bottom": 625,
         "platform": -1,
         "side": 1

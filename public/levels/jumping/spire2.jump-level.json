@@ -112,15 +112,15 @@
     "ladders": [
       {
         "x": 390,
-        "top": 485,
+        "top": 475,
         "bottom": 1300,
         "platform": -1,
         "side": 1
       },
       {
         "x": 1070,
-        "top": 485,
-        "bottom": 760,
+        "top": 475,
+        "bottom": 765,
         "platform": -1,
         "side": 1
       },

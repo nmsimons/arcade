@@ -351,7 +351,7 @@
     },
     {
       "id": "door-leaps-and-bounds-ii",
-      "x": 635,
+      "x": 640,
       "y": 800,
       "course": "e784fe84-2ab2-427c-b5a2-1d1fec663e5c",
       "power": "switched",
@@ -361,8 +361,8 @@
     },
     {
       "id": "door-hop-skip-jump-ii",
-      "x": 295,
-      "y": 600,
+      "x": 290,
+      "y": 800,
       "course": "d5e4ea37-a26f-46b9-8c84-d2b36840368b",
       "power": "switched",
       "targets": [
@@ -371,8 +371,8 @@
     },
     {
       "id": "130d698f-9e45-4774-9b0f-0c9a170633d4",
-      "x": 295,
-      "y": 800,
+      "x": 1305,
+      "y": 1000,
       "course": "06b6058e-4448-4c6a-81a2-e936a70fda0a",
       "power": "switched",
       "targets": [
@@ -382,7 +382,7 @@
     {
       "id": "dd72b75d-be0c-4b5d-b2d1-8025e39c8f97",
       "x": 1305,
-      "y": 1000,
+      "y": 800,
       "course": "be6bf80d-c9fe-42a7-9eeb-fb304e1b1878",
       "power": "switched",
       "targets": [
@@ -401,7 +401,7 @@
     },
     {
       "id": "490f28e4-44cd-4c65-99ac-2da3b34e5ec9",
-      "x": 635,
+      "x": 290,
       "y": 600,
       "course": "9369b0ce-0963-4681-bbcd-50dc5059d9df",
       "power": "switched",
@@ -411,7 +411,7 @@
     },
     {
       "id": "54b3454d-48d6-4962-9537-62ee5e05d684",
-      "x": 970,
+      "x": 640,
       "y": 600,
       "course": "573f13c3-8419-4e97-95f4-06be7e3ab03f",
       "power": "switched",
@@ -421,7 +421,7 @@
     },
     {
       "id": "39739338-a11b-4350-9e05-3ec7fbe96265",
-      "x": 1305,
+      "x": 970,
       "y": 600,
       "course": "ade313c6-a64a-48ea-a77e-85e0565acaf8",
       "power": "switched",
@@ -437,6 +437,12 @@
       "x": 295,
       "y": 1000,
       "to": "facility-concourse"
+    },
+    {
+      "id": "f3dbd06b-c966-42bb-8a94-af434cdd37ac",
+      "x": 1305,
+      "y": 600,
+      "to": "facility-concourse"
     }
   ],
   "evaluationBoards": [
@@ -448,26 +454,8 @@
       "h": 250
     }
   ],
-  "texts": [
-    {
-      "x": 1290,
-      "y": 690,
-      "w": 90,
-      "h": 45,
-      "text": "Closed",
-      "fontSize": 18,
-      "align": "left",
-      "style": "graffiti",
-      "rotation": 10
-    }
-  ],
-  "wallDoors": [
-    {
-      "x": 1305,
-      "y": 800,
-      "condition": "boarded"
-    }
-  ],
+  "texts": [],
+  "wallDoors": [],
   "forceFields": [
     {
       "switchReversed": true,

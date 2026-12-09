@@ -117,7 +117,7 @@ in it touches the game. Run the dev server (`npm run dev`) and open
   selected: the arrows move it by the grid and transpose it (Shift: an octave),
   Delete removes it, Cmd/Ctrl+D copies it after itself, and the Velocity slider
   sets how hard it plays. Clicking a key on the left plays that pitch. The
-  toolbar sets the clip's loop length (each clip loops on its own length, so
+  toolbar sets the clip's loop length, 1 to 32 bars (each clip loops on its own length, so
   clips of different lengths drift against each other), the grid, the zoom and
   **Fold to scale** (only the key's notes); **Duplicate loop** doubles the clip
   with a copy of its notes. Rows in the key are lighter, its root green.

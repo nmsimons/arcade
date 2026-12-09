@@ -87,6 +87,7 @@ test('presets get eight tracks by default, and track notes are cleaned up when r
   ] }] }).tracks
   assert.equal(read.length, 1)
   assert.equal(read[0].instrument, 'drums'); assert.equal(read[0].loopBars, DEFAULT_PRESET.tracks[0].loopBars)
+  assert.equal(readPreset({ tracks: [{ loopBars: 32 }] }).tracks[0].loopBars, 32, 'a clip may loop over 32 bars')
   assert.equal(read[0].release, .5, 'a track that changes instrument takes that instrument’s envelope')
   assert.deepEqual(read[0].notes, [
     { pitch: 38, start: 2, length: 1, velocity: .8 }, { pitch: 36, start: 9, length: 1, velocity: 1 }, { pitch: 127, start: 0, length: 4, velocity: .8 },

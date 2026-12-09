@@ -59,7 +59,8 @@ export const SYNTH_TARGETS: readonly AutomationTarget[] = ['cutoff', 'resonance'
 export type Automation = Partial<Record<AutomationTarget, AutomationPoint[]>>
 export const MAX_POINTS = 512
 export const STEPS_PER_BAR = 16, MAX_TRACKS = 16, MAX_NOTES = 2048
-export const LOOP_BARS = [1, 2, 4, 8, 16] as const
+export const LOOP_BARS = [1, 2, 4, 8, 16, 32] as const
+export const MAX_LOOP_BARS = LOOP_BARS[LOOP_BARS.length - 1]
 /** The drum kit's sounds, by the pitch that plays them, top to bottom as the piano roll lists them. */
 export const DRUM_NOTES: readonly { pitch: number; name: string }[] = DRUM_SOUNDS
 /** Each instrument's starting envelope and tone, set again when a track changes instrument. */
@@ -141,8 +142,8 @@ const integer = (value: unknown, range: readonly [number, number], fallback: num
 function readNote(value: unknown): Note | null {
   const raw = record(value)
   if (typeof raw.pitch !== 'number' || typeof raw.start !== 'number') return null
-  return { pitch: integer(raw.pitch, RANGES.pitch, 60), start: integer(raw.start, [0, 16 * STEPS_PER_BAR - 1], 0),
-    length: integer(raw.length, [1, 16 * STEPS_PER_BAR], 4), velocity: clamp(raw.velocity, RANGES.velocity, .8) }
+  return { pitch: integer(raw.pitch, RANGES.pitch, 60), start: integer(raw.start, [0, MAX_LOOP_BARS * STEPS_PER_BAR - 1], 0),
+    length: integer(raw.length, [1, MAX_LOOP_BARS * STEPS_PER_BAR], 4), velocity: clamp(raw.velocity, RANGES.velocity, .8) }
 }
 function readAutomation(value: unknown): Automation | null {
   const raw = record(value), automation: Automation = {}
@@ -152,7 +153,7 @@ function readAutomation(value: unknown): Automation | null {
     for (const point of (raw[target] as unknown[]).slice(0, MAX_POINTS)) {
       const p = record(point)
       if (typeof p.step !== 'number' || typeof p.value !== 'number') continue
-      points.set(integer(p.step, [0, 16 * STEPS_PER_BAR], 0), clamp(p.value, [0, 1], 0))
+      points.set(integer(p.step, [0, MAX_LOOP_BARS * STEPS_PER_BAR], 0), clamp(p.value, [0, 1], 0))
     }
     if (points.size) automation[target] = [...points].sort((a, b) => a[0] - b[0]).map(([step, value]) => ({ step, value }))
   }

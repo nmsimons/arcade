@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react'
-import { DRUM_NOTES, LOOP_BARS, STEPS_PER_BAR } from './music/musicPreset'
+import { DRUM_NOTES, LOOP_BARS, MAX_LOOP_BARS, STEPS_PER_BAR } from './music/musicPreset'
 import type { Note, Track } from './music/musicPreset'
 import type { MusicEngine } from './music/musicEngine'
 import { NOTE_NAMES, SCALES } from './music/musicTheory'
@@ -158,7 +158,7 @@ export function PianoRoll({ track, index, root, scale, engine, onPreview, onChan
   }
 
   const duplicateLoop = () => {
-    if (track.loopBars >= 16) return
+    if (track.loopBars >= MAX_LOOP_BARS) return
     const inLoop = track.notes.filter(n => n.start < loop)
     onChange({ loopBars: track.loopBars * 2, notes: sorted([...inLoop, ...inLoop.map(n => ({ ...n, start: n.start + loop }))]) })
   }
@@ -179,7 +179,7 @@ export function PianoRoll({ track, index, root, scale, engine, onPreview, onChan
       </select></label>
       <label>Zoom <input type="range" min={8} max={40} value={stepWidth} onChange={e => setStepWidth(Number(e.target.value))} /></label>
       {!drums && <label><input type="checkbox" checked={fold} onChange={e => setFold(e.target.checked)} /> Fold to scale</label>}
-      <button type="button" onClick={duplicateLoop} disabled={track.loopBars >= 16}>Duplicate loop</button>
+      <button type="button" onClick={duplicateLoop} disabled={track.loopBars >= MAX_LOOP_BARS}>Duplicate loop</button>
       <button type="button" onClick={() => commit([], null)} disabled={!track.notes.length}>Clear</button>
       <label className="piano-roll-velocity">Velocity <input type="range" min={.05} max={1} step={.05} disabled={selectedIndex < 0}
         value={selectedIndex >= 0 ? notes[selectedIndex].velocity : .8}

@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:keepalive": "node scripts/dev-keepalive.mjs",
     "dev:web": "vite",
     "dev:desktop": "node scripts/desktop.mjs dev",
     "prod": "vite preview",

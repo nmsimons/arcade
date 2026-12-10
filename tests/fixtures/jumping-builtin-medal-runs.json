@@ -872,8 +872,8 @@
     {
       "level": "38681eca-a164-4f9a-9113-c3ba119ed3ed",
       "jumpModel": "tap-hold",
-      "elapsed": 31.691666666665583,
-      "activeTime": 42.54999999999823,
+      "elapsed": 32.108333333332226,
+      "activeTime": 42.96666666666487,
       "coins": 60,
       "trace": [
         {
@@ -959,13 +959,17 @@
           }
         },
         {
-          "frames": 18,
+          "frames": 30,
           "input": {
             "move": 1
           }
         },
         {
-          "frames": 184,
+          "frames": 42,
+          "input": {}
+        },
+        {
+          "frames": 180,
           "input": {
             "move": -1
           }

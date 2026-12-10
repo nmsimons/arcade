@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Runs the Vite dev server and keeps it running: if Vite exits on its own (a crash, a config error, the port briefly
 // taken), it starts again after a short backoff. It stops only when it is told to (Ctrl-C, SIGTERM or SIGHUP, as the
-// Claude app's preview pane sends on Stop or quit) or when the process that started it goes away.
+// Claude app's preview pane sends on Stop or quit) or when the process that started it goes away, on macOS, Linux
+// and Windows alike.
 //
 //   node scripts/dev-keepalive.mjs [--port 5173] [extra vite args...]
 import { spawn } from 'node:child_process'
@@ -45,9 +46,14 @@ function stop(reason) {
 }
 
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => stop(signal))
-// If whatever started this goes away without signalling (the app quits or crashes), the runner is reparented to
-// launchd/init: stop rather than linger as an orphan holding the port.
+// If whatever started this goes away without signalling (the app quits or crashes), stop rather than linger as an
+// orphan holding the port. macOS and Linux reparent an orphan (so ppid changes), but Windows never does, so also ask
+// whether the parent still exists: signal 0 sends nothing and only checks, on every platform.
 const parent = process.ppid
-setInterval(() => { if (process.ppid !== parent || process.ppid === 1) stop('parent process ended') }, 2000).unref()
+function parentAlive() {
+  if (process.ppid !== parent || process.ppid === 1) return false
+  try { process.kill(parent, 0); return true } catch (error) { return error.code === 'EPERM' }
+}
+setInterval(() => { if (!parentAlive()) stop('parent process ended') }, 2000).unref()
 
 start()

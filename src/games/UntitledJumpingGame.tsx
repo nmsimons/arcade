@@ -10,7 +10,7 @@ import { AccountSurface } from '../accounts/AccountSurface'
 import { useCloudDownloads } from '../accounts/useCloudDownloads'
 import { cloudCheckPending, waitForCloudCheck } from '../accounts/runtime'
 import { playgroundLightingWorld } from './jumping/lightingModel'
-import { awakeningCamera, GameCamera } from './jumping/camera'
+import { GameCamera } from './jumping/camera'
 import { advanceBusEnding, busEndingFrame, BUS_ENDING_SECONDS, createBusDeparture, createBusEnding } from './jumping/busEnding'
 import type { BusEnding, EndingCamera } from './jumping/busEnding'
 import { drawBusEnding } from './jumping/busEndingRender'
@@ -1105,12 +1105,11 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
       // The camera and every renderer read the blended state; the exact current state is back before anything else runs.
       if (blend) { blend.capture(key, world, stepCount); blend.apply(key, stepCount - 1 + (held ?? accumulator / STEP)) }
       try {
-        const resting = gameCamera.view(viewWidth, viewHeight, player.current, level, !!run.current, dt)
-        const camera = awakeningCamera(resting, viewWidth, viewHeight, run.current?.entrance ?? playgroundEntrance.current)
+        const camera = gameCamera.view(viewWidth, viewHeight, player.current, level, !!run.current, dt)
         lastCamera.current = camera
         if (renderPauses) { skippedDt += dt; return }
         lightingStats = worldRenderer.render(ctx, world, lightingForLevel(level),
-          { ...onPixelGrid(camera, ratio), width: canvas.width, height: canvas.height, zoom: camera.zoom * ratio, restZoom: resting.zoom * ratio }, dt + skippedDt)
+          { ...onPixelGrid(camera, ratio), width: canvas.width, height: canvas.height, zoom: camera.zoom * ratio, restZoom: camera.zoom * ratio }, dt + skippedDt)
         skippedDt = 0
       } finally { blend?.restore() }
     }

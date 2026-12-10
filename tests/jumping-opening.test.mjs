@@ -5,7 +5,7 @@ import { createRun, createPreviewRun, stepRun, BEST_TIME_KEY } from '../src/game
 import { parseLevel, levelProblems } from '../src/games/jumping/level.ts'
 import { NEUTRAL_INPUT, STEP } from '../src/games/jumping/model.ts'
 import { AWAKENING_SECONDS, awakeningPower, awakeningProgress, chargingBayOpening, entranceBounds, entranceDoor, goalDoor } from '../src/games/jumping/goal.ts'
-import { awakeningCamera, gameCamera } from '../src/games/jumping/camera.ts'
+import { GameCamera, gameCamera } from '../src/games/jumping/camera.ts'
 import { itemOutline, hitItem } from '../src/games/jumping/editor.ts'
 import { awakeningPose, athletePose } from '../src/games/jumping/athlete.ts'
 import { COMPLETION_KEY, readCompleted, saveCompleted } from '../src/games/jumping/completion.ts'
@@ -46,34 +46,21 @@ test('awakening holds gameplay, preserves planted feet, then hands off automatic
   assert.deepEqual(preview, before)
 })
 
-test('the pod restores power before waking and releasing its cover; the camera hands off without a cut', () => {
+test('the pod restores power before waking and releasing its cover, in the ordinary play framing', () => {
   assert.equal(awakeningPower(0), 0)
   assert.equal(awakeningProgress(.9), 0)
   assert.equal(chargingBayOpening(2), 0)
   assert.equal(awakeningPower(2), 1)
   assert.equal(awakeningProgress(3.3), 1)
   assert.equal(chargingBayOpening(3.3), 1)
-  const run = createRun(opening()), animation = run.entrance, before = structuredClone(animation)
+  const run = createRun(opening()), pod = entranceBounds(run.level.entrance)
   for (const [width, height] of [[1280, 800], [390, 844], [844, 390]]) {
-    const base = gameCamera(width, height, run.player, run.level, true)
-    const close = awakeningCamera(base, width, height, animation)
-    assert.ok(close.zoom > base.zoom, 'the occupied pod gets a closer first view')
-    const pod = entranceBounds(run.level.entrance)
-    const left = (pod.x - close.x) * close.zoom, top = (pod.y - close.y) * close.zoom
-    assert.ok(left >= 0 && left + pod.w * close.zoom <= width, 'the complete capsule stays in view')
-    assert.ok(top >= 0 && top + pod.h * close.zoom <= height)
-    for (let frame = 0; frame < AWAKENING_SECONDS / STEP; frame++) {
-      const c = awakeningCamera(base, width, height, { ...animation, elapsed: frame * STEP })
-      assert.ok((pod.y - c.y) * c.zoom >= 0, 'the top of the pod stays visible throughout the reveal')
-      assert.ok((run.level.floor - c.y) * c.zoom < height, 'the landing floor stays visible throughout the reveal')
-    }
-    const almost = awakeningCamera(base, width, height, { ...animation, elapsed: AWAKENING_SECONDS - STEP })
-    assert.ok(Math.abs(almost.zoom - base.zoom) < .001)
-    assert.ok(Math.hypot(almost.x - base.x, almost.y - base.y) * base.zoom < .1)
-    assert.deepEqual(awakeningCamera(base, width, height, { ...animation, elapsed: AWAKENING_SECONDS }), base)
-    assert.deepEqual(awakeningCamera(base, width, height, { ...animation, kind: undefined }), base, 'ordinary entrances keep their framing')
+    const view = new GameCamera().view(width, height, run.player, run.level, true)
+    assert.deepEqual(view, gameCamera(width, height, run.player, run.level, true), 'no close-up: the awakening is seen as play is')
+    const left = (pod.x - view.x) * view.zoom, top = (pod.y - view.y) * view.zoom
+    assert.ok(left >= 0 && left + pod.w * view.zoom <= width, 'the complete capsule is in view')
+    assert.ok(top >= 0 && top + pod.h * view.zoom <= height)
   }
-  assert.deepEqual(animation, before, 'framing never advances the sequence')
 })
 
 test('the studio selects the full pod shell while its validated physical start stays the ordinary clear footprint', () => {

@@ -58,7 +58,7 @@ export function screenOf(b: BoardBox, f: Frame = BOARD_FRAME): BoardBox {
 interface Layout { size: number; pad: number; heading: number; rows: { row: BoardRow; y: number }[] }
 /**
  * Where each row sits on the glass: the heading, a gap under it, then a row per wing, shrinking to fit. `minLine`
- * spaces rows at least that far apart, for dots the one-pixel floor has made bigger than the size asks
+ * spaces rows at least that far apart, for dots that rounding to whole pixels has made bigger than the size asks
  * (dotText.ts `dotSize`); rows that then run past the glass are cut off by it rather than overlapping.
  */
 export function boardLayout(b: BoardBox, rows: readonly BoardRow[], fontSize = 14, minLine = 0): Layout {
@@ -150,7 +150,8 @@ function drawLitLamps(ctx: CanvasRenderingContext2D, layout: Layout, dot: number
 export function drawEvaluationBoard(ctx: CanvasRenderingContext2D, board: BoardBox & { id: string }, lines: readonly string[], paint: WorldPaint, fontSize = 14) {
   const b = { x: board.x, y: board.y, w: board.w, h: board.h }, rows = boardRows(lines)
   ctx.save(); ctx.translate(b.x, b.y)
-  // Far out, the one-pixel floor can make the dots bigger than the rows' size asks: space the rows for them.
+  // Rounded to whole pixels, the dots can be bigger than the rows' size asks (far out, at least one pixel; nearer, up
+  // to half a pixel more): space the rows for them.
   let layout = boardLayout(b, rows, fontSize)
   const dot = readoutDot(ctx, b, layout)
   if (DOT_LINE * dot > layout.size * 1.3) layout = boardLayout(b, rows, fontSize, DOT_LINE * dot)
@@ -166,8 +167,9 @@ export function drawEvaluationBoard(ctx: CanvasRenderingContext2D, board: BoardB
 }
 
 /**
- * A door placard's dot, in world units: the evaluation board's, so the facility's screens letter alike, at every
- * zoom (dotText.ts `dotSize`).
+ * A door placard's dot, in world units: the evaluation board's, so the facility's screens letter alike. A level
+ * wider than the window frames the play camera at about 2.1 device pixels a unit on a Retina laptop (1512 by 860),
+ * which makes this 3 device pixels.
  */
 export const PLACARD_DOT = BOARD_DOT
 /** The dots across a placard's longest usual line, a best time under ten minutes. */
@@ -179,9 +181,9 @@ export interface PlacardCabinet { w: number; h: number; glass: BoardBox; dot: nu
 /**
  * A placard's cabinet, fitted to its lettering: glass just big enough for `PLACARD_LINES` lines as wide as the
  * longest usual one (so a wall of placards matches whatever each shows) with `PLACARD_MARGIN` dots all round, in
- * its frame. The dot is `PLACARD_DOT` (dotText.ts `dotSize`), smaller only if the cabinet would outgrow `b`, the
- * most room it has (hub.ts `placardBounds`), so the cabinet is the same size at every zoom. Upright, the glass sits
- * on whole pixels, within half a pixel of that size.
+ * its frame. The dot is `PLACARD_DOT` on whole device pixels (dotText.ts `dotSize`), smaller only if the cabinet
+ * would outgrow `b`, the most room it has (hub.ts `placardBounds`). Upright, the glass sits on whole pixels too,
+ * so the margins match to the pixel.
  */
 export function placardCabinet(ctx: CanvasRenderingContext2D, b: BoardBox, lines: readonly string[] = []): PlacardCabinet {
   const f = PLACARD_FRAME, across = Math.max(PLACARD_WIDEST, ...lines.slice(0, PLACARD_LINES).map(dotTextWidth)) + PLACARD_MARGIN * 2

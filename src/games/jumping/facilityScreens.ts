@@ -56,13 +56,17 @@ export function screenOf(b: BoardBox, f: Frame = BOARD_FRAME): BoardBox {
 }
 
 interface Layout { size: number; pad: number; heading: number; rows: { row: BoardRow; y: number }[] }
-/** Where each row sits on the glass: the heading, a gap under it, then a row per wing, shrinking to fit. */
-export function boardLayout(b: BoardBox, rows: readonly BoardRow[], fontSize = 14): Layout {
+/**
+ * Where each row sits on the glass: the heading, a gap under it, then a row per wing, shrinking to fit. `minLine`
+ * spaces rows at least that far apart, for dots the one-pixel floor has made bigger than the size asks
+ * (dotText.ts `dotSize`); rows that then run past the glass are cut off by it rather than overlapping.
+ */
+export function boardLayout(b: BoardBox, rows: readonly BoardRow[], fontSize = 14, minLine = 0): Layout {
   const glass = screenOf(b), pad = Math.min(10, glass.w / 10, glass.h / 6)
   const body = rows.filter(row => row.kind !== 'heading').length, headed = rows[0]?.kind === 'heading'
   // The heading takes a line and a half (a gap under it); each other row a line.
   const lines = body + (headed ? 1.6 : 0), size = Math.max(6, Math.min(fontSize, (glass.h - pad * 2) / Math.max(1, lines) / 1.3))
-  const line = size * 1.3, top = glass.y + pad
+  const line = Math.max(size * 1.3, minLine), top = glass.y + pad
   let y = top
   const placed: Layout['rows'] = []
   for (const row of rows) {
@@ -95,13 +99,20 @@ const text = (ctx: CanvasRenderingContext2D, value: string, x: number, y: number
 const rowDots = (row: BoardRow) => row.kind === 'note' ? dotTextWidth(row.text)
   : dotTextWidth(row.kind === 'heading' ? row.label : row.name) + DOT_ADVANCE + 1 + dotTextWidth(row.kind === 'heading' ? row.value : row.status)
 
+/** The board's dot: its font size's, or smaller so the widest row fits the glass (dotText.ts `dotSize`). */
+function readoutDot(ctx: CanvasRenderingContext2D, b: BoardBox, layout: Layout) {
+  const glass = screenOf(b)
+  return dotSize(ctx, layout.size * DOT_PER_SIZE, glass.w - layout.pad * 2, Math.max(0, ...layout.rows.map(({ row }) => rowDots(row))))
+}
+/** A row's baseline: a font size under its top, or the lettering's height where its dots are bigger than that asks. */
+const rowBase = (layout: Layout, y: number, dot: number) => y + Math.max(layout.size, DOT_ROWS * dot)
+
 /** The lit parts: each row's dot lettering, sharp on the pixel grid (dotText.ts), and each wing's lamp. */
-function drawReadout(ctx: CanvasRenderingContext2D, b: BoardBox, layout: Layout) {
-  const glass = screenOf(b), left = glass.x + layout.pad, right = glass.x + glass.w - layout.pad, size = layout.size
-  const dot = dotSize(ctx, size * DOT_PER_SIZE, right - left, Math.max(0, ...layout.rows.map(({ row }) => rowDots(row))))
+function drawReadout(ctx: CanvasRenderingContext2D, b: BoardBox, layout: Layout, dot: number) {
+  const glass = screenOf(b), left = glass.x + layout.pad, right = glass.x + glass.w - layout.pad
   ctx.save(); ctx.beginPath(); ctx.rect(glass.x, glass.y, glass.w, glass.h); ctx.clip()
   for (const { row, y } of layout.rows) {
-    const base = y + size
+    const base = rowBase(layout, y, dot)
     if (row.kind === 'heading') { text(ctx, row.label, left, base, dot, 'left', DIGITAL_GREEN); text(ctx, row.value, right, base, dot, 'right', DIGITAL_GREEN) }
     else if (row.kind === 'wing') {
       const ink = row.lamp === 'sealed' ? DIM : DIGITAL_GREEN
@@ -121,14 +132,15 @@ const litLamp = (ctx: CanvasRenderingContext2D, lamp: Lamp, state: LampState) =>
   if (state === 'sealed') return
   ctx.fillStyle = LAMP[state]; ctx.beginPath(); ctx.arc(lamp.x, lamp.y, lamp.r, 0, Math.PI * 2); ctx.fill()
 }
-function lampAt(layout: Layout, y: number) {
-  return { x: BOARD_FRAME.lamps / 2 + .5, y: y + layout.size * .62, r: Math.min(4, layout.size * .3) }
+/** A wing's lamp, level with the middle of its row's lettering. */
+function lampAt(layout: Layout, y: number, dot: number) {
+  return { x: BOARD_FRAME.lamps / 2 + .5, y: rowBase(layout, y, dot) - layout.size * .38, r: Math.min(4, layout.size * .3) }
 }
-function drawLampHousings(ctx: CanvasRenderingContext2D, layout: Layout) {
-  for (const { row, y } of layout.rows) if (row.kind === 'wing') lampHousing(ctx, lampAt(layout, y))
+function drawLampHousings(ctx: CanvasRenderingContext2D, layout: Layout, dot: number) {
+  for (const { row, y } of layout.rows) if (row.kind === 'wing') lampHousing(ctx, lampAt(layout, y, dot))
 }
-function drawLitLamps(ctx: CanvasRenderingContext2D, layout: Layout) {
-  for (const { row, y } of layout.rows) if (row.kind === 'wing') litLamp(ctx, lampAt(layout, y), row.lamp)
+function drawLitLamps(ctx: CanvasRenderingContext2D, layout: Layout, dot: number) {
+  for (const { row, y } of layout.rows) if (row.kind === 'wing') litLamp(ctx, lampAt(layout, y, dot), row.lamp)
 }
 
 /**
@@ -136,23 +148,26 @@ function drawLitLamps(ctx: CanvasRenderingContext2D, layout: Layout) {
  * cabinet receives the room's light; the screen's phosphor and lit lamps are emissive.
  */
 export function drawEvaluationBoard(ctx: CanvasRenderingContext2D, board: BoardBox & { id: string }, lines: readonly string[], paint: WorldPaint, fontSize = 14) {
-  const b = { x: board.x, y: board.y, w: board.w, h: board.h }, layout = boardLayout(b, boardRows(lines), fontSize)
+  const b = { x: board.x, y: board.y, w: board.w, h: board.h }, rows = boardRows(lines)
   ctx.save(); ctx.translate(b.x, b.y)
+  // Far out, the one-pixel floor can make the dots bigger than the rows' size asks: space the rows for them.
+  let layout = boardLayout(b, rows, fontSize)
+  const dot = readoutDot(ctx, b, layout)
+  if (DOT_LINE * dot > layout.size * 1.3) layout = boardLayout(b, rows, fontSize, DOT_LINE * dot)
   paint(ctx, 0, () => {
     drawCabinet(ctx, b, BOARD_FRAME)
-    drawLampHousings(ctx, layout)
+    drawLampHousings(ctx, layout, dot)
   }, true, { x: 0, y: 0, w: b.w, h: b.h })
   if (lines.length) paint(ctx, .65, () => {
-    drawReadout(ctx, b, layout)
-    drawLitLamps(ctx, layout)
+    drawReadout(ctx, b, layout, dot)
+    drawLitLamps(ctx, layout, dot)
   }, true, { x: 0, y: 0, w: b.w, h: b.h })
   ctx.restore()
 }
 
 /**
- * A door placard's dot, in world units: the evaluation board's, so the facility's screens letter alike. A level
- * wider than the window frames the play camera at about 2.1 device pixels a unit on a Retina laptop (1512 by 860),
- * which makes this 3 device pixels.
+ * A door placard's dot, in world units: the evaluation board's, so the facility's screens letter alike, at every
+ * zoom (dotText.ts `dotSize`).
  */
 export const PLACARD_DOT = BOARD_DOT
 /** The dots across a placard's longest usual line, a best time under ten minutes. */
@@ -164,9 +179,9 @@ export interface PlacardCabinet { w: number; h: number; glass: BoardBox; dot: nu
 /**
  * A placard's cabinet, fitted to its lettering: glass just big enough for `PLACARD_LINES` lines as wide as the
  * longest usual one (so a wall of placards matches whatever each shows) with `PLACARD_MARGIN` dots all round, in
- * its frame. The dot is `PLACARD_DOT` on whole device pixels (dotText.ts `dotSize`), smaller only if the cabinet
- * would outgrow `b`, the most room it has (hub.ts `placardBounds`). Upright, the glass sits on whole pixels too,
- * so the margins match to the pixel.
+ * its frame. The dot is `PLACARD_DOT` (dotText.ts `dotSize`), smaller only if the cabinet would outgrow `b`, the
+ * most room it has (hub.ts `placardBounds`), so the cabinet is the same size at every zoom. Upright, the glass sits
+ * on whole pixels, within half a pixel of that size.
  */
 export function placardCabinet(ctx: CanvasRenderingContext2D, b: BoardBox, lines: readonly string[] = []): PlacardCabinet {
   const f = PLACARD_FRAME, across = Math.max(PLACARD_WIDEST, ...lines.slice(0, PLACARD_LINES).map(dotTextWidth)) + PLACARD_MARGIN * 2

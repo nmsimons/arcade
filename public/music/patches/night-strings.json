@@ -10,7 +10,7 @@
       {
         "ratio": 1,
         "detune": 0,
-        "level": 0.45,
+        "level": 0.54,
         "velocity": 0.2,
         "env": {
           "attack": 0.9,
@@ -34,7 +34,7 @@
       {
         "ratio": 1,
         "detune": -7,
-        "level": 0.4,
+        "level": 0,
         "velocity": 0.2,
         "env": {
           "attack": 0.9,
@@ -46,7 +46,7 @@
       {
         "ratio": 1,
         "detune": 0,
-        "level": 0.4,
+        "level": 0,
         "velocity": 0.3,
         "env": {
           "attack": 1,
@@ -61,8 +61,8 @@
     "keyScale": 0.4,
     "lfo": {
       "shape": "triangle",
-      "rate": 4.6,
-      "sync": 0,
+      "rate": 0.11498901217294083,
+      "sync": 4,
       "delay": 1,
       "pitch": 6,
       "amp": 0

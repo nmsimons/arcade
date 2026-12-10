@@ -13,7 +13,7 @@
         "level": 1,
         "velocity": 0.3,
         "env": {
-          "attack": 0.12,
+          "attack": 0.5851817869302386,
           "decay": 1.2,
           "sustain": 0.85,
           "release": 0.5
@@ -22,10 +22,10 @@
       {
         "ratio": 1,
         "detune": 0,
-        "level": 0.58,
+        "level": 0.24,
         "velocity": 0.7,
         "env": {
-          "attack": 0.22,
+          "attack": 2.5781052818935386,
           "decay": 1.5,
           "sustain": 0.7,
           "release": 0.5
@@ -34,10 +34,10 @@
       {
         "ratio": 1,
         "detune": 6,
-        "level": 0.8,
+        "level": 1,
         "velocity": 0.3,
         "env": {
-          "attack": 0.14,
+          "attack": 8,
           "decay": 1.2,
           "sustain": 0.85,
           "release": 0.55
@@ -46,7 +46,7 @@
       {
         "ratio": 1,
         "detune": 0,
-        "level": 0.5,
+        "level": 0.29,
         "velocity": 0.7,
         "env": {
           "attack": 0.3,

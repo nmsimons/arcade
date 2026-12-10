@@ -59,8 +59,15 @@ in development builds only. What exists:
   Boot Camp gained Range (November 24, 2026) and Slow is Smooth (November 25,
   2026), a hill run and switchback climb under a repulsorbot. Every Boot Camp
   door opens the next: Nine opens Range, Range opens Slow is Smooth, and passing
-  Slow is Smooth ends the chain and switches the wing's two force fields. It stands alone at the far
-  end of the top floor, in a fourth column added for it.
+  Slow is Smooth ends the chain and switches the wing's two force fields. The
+  chain snakes up the wing's three floors (December 9, 2026): left to right
+  along the ground (Hop Skip Jump I, A Bigger Swing, Leaps and Bounds), up the
+  right-hand rope, right to left along the middle (Boxes, Balls, Coins, Hop
+  Skip Jump II), up the left-hand rope, and left to right along the top (Nine,
+  Range, Slow is Smooth), ending beside the top floor's bulkhead back to the
+  concourse. The course order is unchanged; the doors were moved to fit it.
+  (The December 8 studio layout put four courses in the wrong slots, so the
+  order hopped between floors.)
   Gravity's doors are Drain, Ramping Up, Drift, Which Way Is Down, Pinball,
   EVA and Updraft, numbered 1 to 7 on the wall, and each opens the next with
   its spotlight (December 5, 2026; until then Drain opened Ramping Up and

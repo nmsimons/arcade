@@ -888,7 +888,7 @@
       "y": 775,
       "w": 170,
       "h": 2025,
-      "gravity": -1,
+      "gravity": -0.5,
       "power": "switched"
     }
   ],

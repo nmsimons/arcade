@@ -1213,8 +1213,9 @@
         "y": 1995,
         "intensity": 100,
         "direction": 90,
-        "spread": 120,
-        "power": "switched"
+        "spread": 105,
+        "power": "switched",
+        "flicker": true
       },
       {
         "id": "lamp-door-1",
@@ -1258,7 +1259,7 @@
         "y": 515,
         "intensity": 100,
         "direction": 90,
-        "spread": 120,
+        "spread": 85,
         "power": "switched",
         "switchLogic": "and"
       }

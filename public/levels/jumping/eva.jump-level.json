@@ -177,12 +177,17 @@
     }
   ],
   "robots": [],
-  "timers": [],
+  "timers": [
+    {
+      "x": 1840,
+      "y": 660
+    }
+  ],
   "pickups": [],
   "texts": [
     {
-      "x": 1750,
-      "y": 610,
+      "x": 140,
+      "y": 605,
       "w": 115,
       "h": 25,
       "text": "L.A.B.\nexperiments",

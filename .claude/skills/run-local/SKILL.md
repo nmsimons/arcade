@@ -27,8 +27,9 @@ POSIX form (macOS, Linux, Git Bash) and a PowerShell form (Windows); use the one
    second copy.
 2. Otherwise call `mcp__Claude_Browser__preview_start` with `{ "name": "dev" }`. Never start the server with Bash
    (`npm run dev`, `vite`, `run_in_background`): a Bash-started server is not tied to the app and is not restarted.
-3. Confirm it is ready with `mcp__Claude_Browser__preview_logs` (search `Local:`) and, if the page matters,
-   `read_page` on the tab `preview_start` opened.
+3. Confirm it is ready with `mcp__Claude_Browser__preview_logs` (search `ready in`) and, if the page matters,
+   `read_page` on the tab `preview_start` opened. Don't search for `Local:`: Vite's colour codes split that word,
+   so the search finds nothing even when the server is up.
 4. Tell the user in one line: `Running at http://localhost:5173`, and that it restarts itself if it crashes and stops
    when Claude closes or they press Stop in the preview pane.
 

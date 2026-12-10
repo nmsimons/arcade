@@ -69,9 +69,11 @@ in development builds only. What exists:
   (The December 8 studio layout put four courses in the wrong slots, so the
   order hopped between floors.)
   Gravity's doors are Drain, Ramping Up, Drift, Which Way Is Down, Pinball,
-  EVA and Updraft, numbered 1 to 7 on the wall, and each opens the next with
+  Updraft and EVA, numbered 1 to 7 on the wall, and each opens the next with
   its spotlight (December 5, 2026; until then Drain opened Ramping Up and
-  Drift together, and Ramping Up opened nothing).
+  Drift together, and Ramping Up opened nothing). EVA, the hardest, comes last
+  (December 9, 2026; it came before Updraft until then), so Pinball's lower
+  left door leads up to Updraft and back down to EVA at the bottom right.
   Assessment's are World I, Spelunk, Escapade, Full Tilt and Ascent; Proficiency
   (November 17, 2026) and Round Trip were removed from the collection.
   The concourse's wiring opens them one after another, in the order its

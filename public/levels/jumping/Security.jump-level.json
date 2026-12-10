@@ -14,7 +14,7 @@
     },
     {
       "name": "Checkpoint lintel",
-      "x": 330,
+      "x": 670,
       "y": 0,
       "w": 30,
       "h": 520,
@@ -62,18 +62,10 @@
     },
     {
       "name": "Bay lintel",
-      "x": 3545,
+      "x": 3555,
       "y": 0,
-      "w": 40,
-      "h": 460,
-      "material": "steel"
-    },
-    {
-      "name": "Response bay plinth",
-      "x": 3675,
-      "y": 620,
-      "w": 215,
-      "h": 40,
+      "w": 30,
+      "h": 520,
       "material": "steel"
     }
   ],
@@ -94,14 +86,40 @@
   "kind": "hub",
   "props": [],
   "mechanisms": [],
-  "triggers": [],
+  "triggers": [
+    {
+      "x": 0,
+      "y": 555,
+      "w": 100,
+      "targets": [
+        "lamp-door-1",
+        "door-lock-out-i",
+        "scanner",
+        "checkpoint-2",
+        "lamp-door-2",
+        "lamp-door-3",
+        "checkpoint-3",
+        "checkpoint-4",
+        "lamp-door-4",
+        "lamp-door-5",
+        "checkpoint-5",
+        "checkpoint-6",
+        "lamp-door-6",
+        "lamp-bay"
+      ],
+      "mode": "touch",
+      "facing": "right",
+      "behavior": "toggle",
+      "startsOn": false
+    }
+  ],
   "robots": [
     {
       "name": "Response unit",
-      "x": 3785,
-      "y": 620,
-      "left": 3685,
-      "right": 3885,
+      "x": 3788.75,
+      "y": 660,
+      "left": 30,
+      "right": 3955,
       "kind": "repulsor",
       "chargingBay": true
     }
@@ -112,6 +130,7 @@
       "x": 820,
       "y": 660,
       "course": "243237ee-296d-40f6-abd4-950eee0bbffc",
+      "power": "switched",
       "targets": [
         "door-uninvited-company",
         "checkpoint-2",
@@ -178,7 +197,8 @@
       "course": "a9e72a69-c1f9-4b12-8670-4ecdafb342ee",
       "power": "switched",
       "targets": [
-        "clear-6"
+        "clear-6",
+        "bay-containment"
       ]
     }
   ],
@@ -247,28 +267,8 @@
       "align": "center"
     },
     {
-      "x": 380,
-      "y": 400,
-      "w": 260,
-      "h": 40,
-      "text": "SECURITY",
-      "fontSize": 24,
-      "align": "left",
-      "style": "official"
-    },
-    {
-      "x": 380,
-      "y": 438,
-      "w": 320,
-      "h": 24,
-      "text": "CONTAINMENT · 6 COURSES",
-      "fontSize": 12,
-      "align": "left",
-      "style": "official"
-    },
-    {
-      "x": 3685,
-      "y": 470,
+      "x": 3680,
+      "y": 510,
       "w": 220,
       "h": 24,
       "text": "RESPONSE UNIT · BAY 2",
@@ -288,14 +288,7 @@
       "rotation": -6
     }
   ],
-  "wallDoors": [
-    {
-      "name": "Armoury",
-      "x": 520,
-      "y": 660,
-      "condition": "sealed"
-    }
-  ],
+  "wallDoors": [],
   "loosePanels": [
     {
       "x": 1440,
@@ -311,90 +304,86 @@
   "forceFields": [
     {
       "name": "Checkpoint 2",
+      "switchLogic": "and",
+      "switchReversed": true,
       "id": "checkpoint-2",
       "x": 1160,
       "y": 520,
       "w": 12,
       "h": 140,
       "orientation": "vertical",
-      "power": "switched",
-      "switchReversed": true
+      "power": "switched"
     },
     {
       "name": "Checkpoint 3",
+      "switchLogic": "and",
+      "switchReversed": true,
       "id": "checkpoint-3",
       "x": 1640,
       "y": 520,
       "w": 12,
       "h": 140,
       "orientation": "vertical",
-      "power": "switched",
-      "switchReversed": true
+      "power": "switched"
     },
     {
       "name": "Checkpoint 4",
+      "switchLogic": "and",
+      "switchReversed": true,
       "id": "checkpoint-4",
       "x": 2120,
       "y": 520,
       "w": 12,
       "h": 140,
       "orientation": "vertical",
-      "power": "switched",
-      "switchReversed": true
+      "power": "switched"
     },
     {
       "name": "Checkpoint 5",
+      "switchLogic": "and",
+      "switchReversed": true,
       "id": "checkpoint-5",
       "x": 2600,
       "y": 520,
       "w": 12,
       "h": 140,
       "orientation": "vertical",
-      "power": "switched",
-      "switchReversed": true
+      "power": "switched"
     },
     {
       "name": "Checkpoint 6",
+      "switchLogic": "and",
+      "switchReversed": true,
       "id": "checkpoint-6",
       "x": 3080,
       "y": 520,
       "w": 12,
       "h": 140,
       "orientation": "vertical",
-      "power": "switched",
-      "switchReversed": true
+      "power": "switched"
     },
     {
       "name": "Checkpoint scanner",
+      "switchReversed": true,
       "id": "scanner",
-      "x": 339,
+      "x": 680,
+      "y": 520,
+      "w": 12,
+      "h": 140,
+      "orientation": "vertical",
+      "power": "switched"
+    },
+    {
+      "name": "Bay containment",
+      "switchReversed": true,
+      "id": "bay-containment",
+      "x": 3565,
       "y": 520,
       "w": 12,
       "h": 140,
       "orientation": "vertical",
       "mode": "objects",
-      "power": "always"
-    },
-    {
-      "name": "Bay seal",
-      "id": "bay-seal",
-      "x": 3551,
-      "y": 460,
-      "w": 12,
-      "h": 200,
-      "orientation": "vertical",
-      "power": "always"
-    },
-    {
-      "name": "Bay containment",
-      "id": "bay-containment",
-      "x": 3567,
-      "y": 460,
-      "w": 12,
-      "h": 200,
-      "orientation": "vertical",
-      "mode": "objects",
-      "power": "always"
+      "power": "switched"
     }
   ],
   "wallLights": [
@@ -441,21 +430,21 @@
     "lights": [
       {
         "id": "lamp-checkpoint",
-        "x": 420,
-        "y": 260,
+        "x": 200,
+        "y": 455,
         "intensity": 100,
         "direction": 90,
-        "spread": 90,
+        "spread": 120,
         "power": "always"
       },
       {
         "id": "lamp-bay",
-        "x": 3765,
-        "y": 300,
+        "x": 3790,
+        "y": 455,
         "intensity": 100,
         "direction": 90,
         "spread": 100,
-        "power": "always"
+        "power": "switched"
       },
       {
         "id": "lamp-door-1",
@@ -464,7 +453,7 @@
         "intensity": 100,
         "direction": 90,
         "spread": 70,
-        "power": "always"
+        "power": "switched"
       },
       {
         "id": "lamp-door-2",
@@ -473,7 +462,8 @@
         "intensity": 100,
         "direction": 90,
         "spread": 70,
-        "power": "switched"
+        "power": "switched",
+        "switchLogic": "and"
       },
       {
         "id": "lamp-door-3",
@@ -482,7 +472,8 @@
         "intensity": 100,
         "direction": 90,
         "spread": 70,
-        "power": "switched"
+        "power": "switched",
+        "switchLogic": "and"
       },
       {
         "id": "lamp-door-4",
@@ -491,7 +482,8 @@
         "intensity": 100,
         "direction": 90,
         "spread": 70,
-        "power": "switched"
+        "power": "switched",
+        "switchLogic": "and"
       },
       {
         "id": "lamp-door-5",
@@ -500,7 +492,9 @@
         "intensity": 100,
         "direction": 90,
         "spread": 70,
-        "power": "switched"
+        "power": "switched",
+        "switchLogic": "and",
+        "flicker": true
       },
       {
         "id": "lamp-door-6",
@@ -509,7 +503,8 @@
         "intensity": 100,
         "direction": 90,
         "spread": 70,
-        "power": "switched"
+        "power": "switched",
+        "switchLogic": "and"
       }
     ]
   }

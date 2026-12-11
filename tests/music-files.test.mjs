@@ -101,7 +101,7 @@ test('a track loads a patch or kit as its own copy, and knows when it has been e
   assert.equal(edited({ ...drums, kit: { ...drums.kit, kick: { ...drums.kit.kick, pitch: 5 } } }, library), true)
   const song = newSong(library, 'Fresh')
   assert.equal(song.name, 'Fresh'); assert.equal(song.tracks.length, 8)
-  assert.ok(song.tracks.every(t => !t.notes.length))
+  assert.ok(song.tracks.every(t => !t.clips.length), 'a new song’s tracks start with empty slots')
   assert.ok(Object.values(song.parts).every(part => part.level === 0), 'the generative parts start off')
   assert.equal(fileName('  Lo-fi Kit #2 '), 'lo-fi-kit-2.json'); assert.equal(fileName('???'), 'untitled.json')
 })

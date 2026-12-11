@@ -24,9 +24,9 @@ interaction do not.
   `.jumping-game kbd`) skip elements with a `data-slot` attribute, which every
   shadcn component sets. Raw buttons elsewhere in the game keep their old look.
 - Two local changes to the vendored components: `Slider` puts its `aria-label`
-  on the thumb (the `role=slider` element Radix names), and `SelectContent`
-  takes a `container` for its portal, so a list can open inside a root that
-  defines the tokens. Re-apply them if `npx shadcn add` overwrites either file.
+  on the thumb (the `role=slider` element Radix names), and `SelectContent`,
+  `DropdownMenuContent` and `ContextMenuContent` take a `container` for their portal, so a list can open inside a root that
+  defines the tokens. Re-apply them if `npx shadcn add` overwrites one of these files.
   The CLI has also written `import { cn } from "cn"` (an unrelated npm package)
   into new components and added it as a dependency: import from `@/lib/utils`
   and remove the package.

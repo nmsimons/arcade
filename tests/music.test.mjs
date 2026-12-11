@@ -69,14 +69,109 @@ test('the default preset is complete and in range, and survives a JSON round tri
 
 test('each clip loops on its own length: a note plays in every pass of its loop, at its beat in the bar', async () => {
   const { clipEvents } = await import('../src/music/musicSequence.ts')
-  const track = { loopBars: 2, notes: [{ pitch: 60, start: 4, length: 2, velocity: .5 }, { pitch: 64, start: 20, length: 8, velocity: 1 }, { pitch: 67, start: 40, length: 4, velocity: 1 }] }
-  const bars = Array.from({ length: 6 }, (_, bar) => clipEvents(track, bar))
+  const clip = { bars: 2, notes: [{ pitch: 60, start: 4, length: 2, velocity: .5 }, { pitch: 64, start: 20, length: 8, velocity: 1 }, { pitch: 67, start: 40, length: 4, velocity: 1 }] }
+  const bars = Array.from({ length: 6 }, (_, bar) => clipEvents(clip, bar))
   for (const bar of [0, 2, 4]) assert.deepEqual(bars[bar], [{ pitch: 60, beat: 1, beats: .5, velocity: .5 }])
   for (const bar of [1, 3, 5]) assert.deepEqual(bars[bar], [{ pitch: 64, beat: 1, beats: 2, velocity: 1 }])
   // The note past the two-bar loop's end is kept but never plays; lengthening the loop brings it in.
   assert.ok(bars.flat().every(e => e.pitch !== 67))
-  assert.deepEqual(clipEvents({ ...track, loopBars: 4 }, 2), [{ pitch: 67, beat: 2, beats: 1, velocity: 1 }])
+  assert.deepEqual(clipEvents({ ...clip, bars: 4 }, 2), [{ pitch: 67, beat: 2, beats: 1, velocity: 1 }])
 })
+
+test('a launched clip starts at its own beginning on the next bar, and a scene launches a row', async () => {
+  const { MusicEngine } = await import('../src/music/musicEngine.ts')
+  const note = pitch => ({ pitch, start: 0, length: 4, velocity: .8 })
+  const song = readPreset({ tempo: 120, tracks: [
+    { name: 'A', clips: [{ bars: 1, notes: [note(60)] }, { bars: 2, notes: [note(62), { ...note(64), start: 16 }] }] },
+    { name: 'B', clips: [null, { bars: 1, notes: [note(48)] }] },
+  ] })
+  const ctx = audioStub(), engine = new MusicEngine(ctx, song)
+  engine.start(0, 0)
+  const states = () => engine.clipStates().map(s => [s.slot, s.queued])
+  assert.deepEqual(states(), [[0, undefined], [null, undefined]], 'the first scene plays to begin with')
+  ctx.currentTime = .5; engine.tick(.6)
+  engine.launchScene(1)
+  assert.deepEqual(states(), [[0, 1], [null, 1]], 'a scene launch waits for the next bar')
+  ctx.currentTime = 2.1; engine.tick(2.3)
+  const now = engine.clipStates()
+  assert.deepEqual(now.map(s => s.slot), [1, 1])
+  assert.ok(Math.abs(now[0].step - .8) < 1e-6, 'the launched clip starts from its own first step')
+  engine.launch(1, null)
+  ctx.currentTime = 4.1; engine.tick(4.3)
+  assert.deepEqual(states(), [[1, undefined], [null, undefined]])
+  assert.ok(Math.abs(engine.clipStates()[0].step - 16.8) < 1e-6, 'a two-bar clip goes on into its second bar')
+})
+
+test('the arrangement: regions loop their clips from an offset, placing one cuts back or splits what it covers, and a take records the grid', async () => {
+  const { clearSpan, place, recordTake, regionAt, arrangementEnd } = await import('../src/music/musicArrangement.ts')
+  const clip = { bars: 2, notes: [] }, region = (start, bars, offset) => ({ start, bars, ...(offset ? { offset } : {}), clip })
+  assert.deepEqual(regionAt([region(2, 4, 1)], 3), { region: region(2, 4, 1), index: 0, into: 2 })
+  assert.equal(regionAt([region(2, 4)], 6), null, 'a region ends before its last bar plus one')
+  assert.deepEqual(clearSpan([region(0, 8)], 3, 5), [region(0, 3), region(5, 3, 1)], 'clearing the middle splits a region, the rest playing on from where it was')
+  assert.deepEqual(place([region(0, 4), region(6, 4)], { ...region(3, 4), offset: 5 }), [region(0, 3), region(3, 4, 1), region(7, 3, 1)])
+  assert.equal(arrangementEnd([{ arrangement: [region(0, 4), region(6, 4)] }, {}]), 10)
+  const read = readPreset({ tracks: [{ arrangement: [region(8, 4), { start: 2, bars: 9999, offset: 3, clip }, region(4, 4), 'x'] }] }).tracks[0].arrangement
+  assert.deepEqual(read.map(r => r.start), [2], 'regions are read in order, one overlapping or without a clip dropped')
+  assert.deepEqual([read[0].bars, read[0].offset], [510, 1], 'a region stays inside the arrangement, its offset inside its loop')
+  assert.equal(readPreset({ tracks: [{}] }).tracks[0].arrangement, undefined, 'a track with no arrangement has none in its file')
+  const a = { bars: 1, notes: [{ pitch: 60, start: 0, length: 4, velocity: .8 }] }, b = { bars: 4, notes: [] }
+  const [lane] = recordTake([{ clips: [a, b], arrangement: [region(0, 12)] }], { from: 2, to: 9, tracks: [[
+    { bar: 2, slot: 1, launched: 0, arranged: false }, { bar: 5, slot: 0, launched: 5, arranged: false }, { bar: 6, slot: null, launched: 6, arranged: false }, { bar: 7, slot: null, launched: 7, arranged: true },
+  ]] })
+  assert.deepEqual(lane.map(r => [r.start, r.bars, r.offset ?? 0, r.clip.bars]), [[0, 2, 0, 2], [2, 3, 2, 4], [5, 1, 0, 1], [7, 5, 1, 2]],
+    'the grid’s clips are written over the bars they played, from where in their loops they were; stopped bars are cleared, arranged ones kept')
+})
+
+test('a track follows the arrangement from where the transport starts, leaves it for a launch and comes back, and a recording captures the launches', async () => {
+  const { MusicEngine } = await import('../src/music/musicEngine.ts')
+  const { recordTake } = await import('../src/music/musicArrangement.ts')
+  const note = pitch => ({ pitch, start: 0, length: 4, velocity: .8 })
+  const song = readPreset({ tempo: 120, tracks: [
+    { name: 'A', clips: [{ bars: 1, notes: [note(60)] }, { bars: 2, notes: [note(62)] }], arrangement: [{ start: 2, bars: 4, offset: 1, clip: { bars: 2, notes: [note(64)] } }] },
+  ] })
+  let ctx = audioStub(), engine = new MusicEngine(ctx, song)
+  engine.start(0, 0, { bar: 3, arrangement: true })
+  ctx.currentTime = .1; engine.tick(.3)
+  let [state] = engine.clipStates()
+  assert.deepEqual([state.arranged, state.region, state.slot], [true, 0, null])
+  assert.ok(Math.abs(state.step - .8) < 1e-6, 'bar 4 is two bars into the region’s loop, which is back at its start')
+  engine.launch(0, 0)
+  ctx.currentTime = 2.1; engine.tick(2.3)
+  ;[state] = engine.clipStates()
+  assert.deepEqual([state.arranged, state.slot], [false, 0], 'a launch takes the track off the arrangement')
+  engine.backToArrangement()
+  assert.equal(engine.clipStates()[0].returning, true)
+  ctx.currentTime = 4.1; engine.tick(4.3)
+  ;[state] = engine.clipStates()
+  assert.deepEqual([state.arranged, state.region, state.returning], [true, 0, false], 'and back to it on the next bar')
+
+  ctx = audioStub(); engine = new MusicEngine(ctx, song)
+  engine.start(0, 0); engine.startRecording()
+  ctx.currentTime = .5; engine.tick(.7); engine.launch(0, 1)
+  ctx.currentTime = 2.1; engine.tick(2.3); engine.launch(0, null)
+  ctx.currentTime = 4.5; engine.tick(4.7)
+  const take = engine.takeRecording()
+  assert.deepEqual([take.from, take.to], [0, 3])
+  assert.equal(engine.recording, false)
+  const [lane] = recordTake(song.tracks, take)
+  assert.deepEqual(lane.map(r => [r.start, r.bars, r.offset ?? 0, r.clip.notes[0].pitch]), [[0, 1, 0, 60], [1, 1, 0, 62], [3, 3, 0, 64]],
+    'each clip is written where it played; the stopped bar clears what the arrangement had there, and the rest is kept')
+})
+
+/** Just enough of an audio context to schedule into, on a clock the test moves by hand: every node takes any call. */
+function audioStub() {
+  const param = () => new Proxy({ value: 0 }, { get: (t, k) => k in t ? t[k] : () => {} })
+  const node = () => {
+    const own = {}
+    return new Proxy(own, {
+      get: (t, k) => k in t ? t[k] : k === 'connect' ? next => next : typeof k === 'string' && /^(gain|frequency|detune|Q|pan|delayTime|offset|threshold|knee|ratio|attack|release|playbackRate)$/.test(k) ? (t[k] = param()) : () => {},
+      set: (t, k, v) => { t[k] = v; return true },
+    })
+  }
+  const ctx = { currentTime: 0, sampleRate: 3000, destination: node(),
+    createBuffer: (channels, length, sampleRate) => { const data = Array.from({ length: channels }, () => new Float32Array(length)); return { length, sampleRate, numberOfChannels: channels, getChannelData: c => data[c] } } }
+  return new Proxy(ctx, { get: (t, k) => k in t ? t[k] : node })
+}
 
 test('presets get eight tracks by default, and track notes are cleaned up when read', () => {
   assert.equal(DEFAULT_PRESET.tracks.length, 8)
@@ -86,10 +181,15 @@ test('presets get eight tracks by default, and track notes are cleaned up when r
     { pitch: 36.4, start: 9, length: 0, velocity: 3 }, { pitch: 300, start: -4 }, { start: 2 }, 'nonsense', { pitch: 38, start: 2, length: 1 },
   ] }] }).tracks
   assert.equal(read.length, 1)
-  assert.equal(read[0].instrument, 'drums'); assert.equal(read[0].loopBars, DEFAULT_PRESET.tracks[0].loopBars)
-  assert.equal(readPreset({ tracks: [{ loopBars: 32 }] }).tracks[0].loopBars, 32, 'a clip may loop over 32 bars')
+  assert.equal(read[0].instrument, 'drums'); assert.equal(read[0].clips.length, 1, 'a track from before clips has its notes in the first slot')
+  assert.equal(read[0].clips[0].bars, 3, 'a clip may be any number of bars')
+  assert.deepEqual(readPreset({ tracks: [{ clips: [{ bars: 40 }, null, 'x', { bars: 0 }, null] }] }).tracks[0].clips.map(c => c?.bars ?? null), [32, null, null, 1])
+  assert.deepEqual(readPreset({ tracks: [{ loopBars: 8 }] }).tracks[0].clips, [], 'an old track without notes has no clip')
+  const coloured = readPreset({ tracks: [{ color: '#A4573A', clips: [{ color: 'red' }, { color: '#2f5560' }] }] }).tracks[0]
+  assert.deepEqual([coloured.color, coloured.clips[0].color, coloured.clips[1].color], ['#a4573a', undefined, '#2f5560'], 'colours are #rrggbb or none')
+  assert.equal(readPreset({ tracks: [{ clips: Array.from({ length: 12 }, () => ({})) }] }).scenes, 12, 'the grid has a row for every slot')
   assert.equal(read[0].release, .5, 'a track that changes instrument takes that instrument’s envelope')
-  assert.deepEqual(read[0].notes, [
+  assert.deepEqual(read[0].clips[0].notes, [
     { pitch: 38, start: 2, length: 1, velocity: .8 }, { pitch: 36, start: 9, length: 1, velocity: 1 }, { pitch: 127, start: 0, length: 4, velocity: .8 },
   ].sort((a, b) => a.start - b.start || a.pitch - b.pitch))
   assert.equal(readPreset({ tracks: Array.from({ length: 40 }, () => ({})) }).tracks.length, 16)
@@ -154,7 +254,7 @@ test('automation lanes are a line through their points that holds before the fir
   assert.equal(automationValue(undefined, 3), null); assert.equal(automationValue([], 3), null)
   assert.equal(automationValue(points, 0), .2); assert.ok(Math.abs(automationValue(points, 6) - .6) < 1e-9)
   assert.equal(automationValue(points, 10), .25); assert.equal(automationValue(points, 40), .5)
-  const lanes = readPreset({ tracks: [{ automation: { cutoff: [{ step: 9.6, value: 2 }, { step: 3, value: .25 }, { step: 10, value: .5 }, { value: 1 }], wobble: [{ step: 0, value: 1 }], pan: [] } }] }).tracks[0].automation
+  const lanes = readPreset({ tracks: [{ clips: [{ automation: { cutoff: [{ step: 9.6, value: 2 }, { step: 3, value: .25 }, { step: 10, value: .5 }, { value: 1 }], wobble: [{ step: 0, value: 1 }], pan: [] } }] }] }).tracks[0].clips[0].automation
   assert.deepEqual(lanes, { cutoff: [{ step: 3, value: .25 }, { step: 10, value: .5 }] }, 'points are sorted, clamped and one to a step; the last wins')
-  assert.equal(readPreset({ tracks: [{ automation: { level: [] } }] }).tracks[0].automation, undefined)
+  assert.equal(readPreset({ tracks: [{ clips: [{ automation: { level: [] } }] }] }).tracks[0].clips[0].automation, undefined)
 })

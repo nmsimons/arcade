@@ -1,13 +1,16 @@
 // The music synth: five generative parts and any number of sequenced tracks, each through its own mixer channel,
-// into a shared reverb and a ping-pong delay. All native Web Audio nodes on the audio thread. Notes are scheduled a
+// into a shared reverb and a ping-pong delay. Each track plays one of its clips at a time: the first scene's to begin
+// with, and whichever is launched after, from the next bar. All native Web Audio nodes on the audio thread. Notes are scheduled a
 // little ahead on the audio clock from what musicTheory.ts composes and musicSequence.ts reads from the clips. It
 // plays into any BaseAudioContext, so it can also render to a file offline.
 import { BEATS_PER_BAR, NOTE_NAMES, chordAt, chordName, composeBar, midiToHz } from './musicTheory.ts'
 import type { NoteEvent } from './musicTheory.ts'
 import { PART_NAMES, STEPS_PER_BAR, composition } from './musicPreset.ts'
 import { CUTOFF_OCTAVES, MOD_SCALE, resonanceQ } from './musicPatch.ts'
-import type { AutomationPoint, AutomationTarget, Instrument, MusicPreset, PartName, Strip, Track } from './musicPreset.ts'
+import type { AutomationPoint, AutomationTarget, Clip, Instrument, MusicPreset, PartName, Strip, Track } from './musicPreset.ts'
 import { automationValue, clipEvents, clipOffset } from './musicSequence.ts'
+import { regionAt } from './musicArrangement.ts'
+import type { Take, TakeChange } from './musicArrangement.ts'
 import { FILTERED_INSTRUMENTS, playVoice, sweep } from './musicVoices.ts'
 import type { MonoState, SynthLanes, VoiceHost } from './musicVoices.ts'
 
@@ -26,6 +29,19 @@ const TRACK_TRIM: Record<Instrument, number> = { synth: .75, fm: 1, keys: .65, p
 interface Channel { input: GainNode; filter: BiquadFilterNode; level: GainNode; mute: GainNode; pan: StereoPannerNode; reverb: GainNode; delay: GainNode }
 interface Drone { saws: OscillatorNode[]; fifth: OscillatorNode; sub: OscillatorNode; depth: GainNode; fade: GainNode }
 interface Texture { depth: GainNode; fade: GainNode }
+/** What a track plays from a bar on: a clip launched from its slot (null: the track stops), or (`arranged`) the
+ * arrangement. */
+interface Launch { slot: number | null; bar: number; arranged?: boolean }
+/** A track's launches: the one playing, one waiting for its bar, and the one before, which the page may still be
+ * hearing while notes are scheduled ahead. */
+interface Launches { before: Launch | null; now: Launch; next: Launch | null }
+/** Where a track is now: the slot it plays (null: none), its sixteenth-note step in the clip it plays, and a launch
+ * waiting for the next bar (undefined: none; null: the track will stop). `arranged`: it follows the arrangement, now
+ * in `region` (null: a gap); `returning`: it goes back to the arrangement on the next bar. */
+export interface ClipState { slot: number | null; step: number; queued: number | null | undefined; arranged: boolean; region: number | null; returning: boolean }
+/** Where the transport starts: from `bar`, every track following the arrangement or (by default) playing what it
+ * played when it stopped. */
+export interface StartOptions { bar?: number; arrangement?: boolean }
 
 /** A stereo impulse response: decaying noise that darkens as it fades, `seconds` long. */
 function impulse(ctx: BaseAudioContext, seconds: number, brightness: number) {
@@ -80,6 +96,11 @@ export class MusicEngine implements VoiceHost {
   private readonly lanes = new Map<number, Map<keyof SynthLanes, ConstantSourceNode>>()
   /** Automated settings whose line has begun (`track:target`): later points ramp from the last. */
   private readonly primed = new Set<string>()
+  private launches: Launches[] = []
+  /** The clip each track's last scheduled bar played, to tell when another takes over. */
+  private current: (Clip | null)[] = []
+  /** A recording in progress: from which bar, and what each track played. */
+  private take: { from: number; tracks: TakeChange[][] } | null = null
   private running = false
   private disposed = false
   private bar = 0
@@ -137,10 +158,19 @@ export class MusicEngine implements VoiceHost {
 
   get playing() { return this.running }
 
-  /** Start the transport from the first bar at `at` on the audio clock; the drone and texture fade in. */
-  start(at = this.ctx.currentTime + .05, fadeIn = 1.5) {
+  /** Start the transport at `at` on the audio clock, from the first bar or `options.bar`; the drone and texture fade
+   * in. */
+  start(at = this.ctx.currentTime + .05, fadeIn = 1.5, options: StartOptions = {}) {
     if (this.running || this.disposed) return
-    this.running = true; this.monos.clear(); this.primed.clear(); this.bar = 0; this.barStart = at; this.scheduledUntil = at; this.barTempo = this.preset.tempo
+    const from = Math.max(0, Math.floor(options.bar ?? 0))
+    this.running = true; this.monos.clear(); this.primed.clear(); this.current = []
+    this.bar = from; this.barStart = at; this.scheduledUntil = at; this.barTempo = this.preset.tempo
+    // The clips playing (or launched) when it stopped start again with it; or every track follows the arrangement.
+    for (const l of this.launches) {
+      const last = l.next ?? l.now
+      l.now = options.arrangement ? { slot: null, bar: from, arranged: true } : { slot: last.slot, bar: from, ...(last.arranged ? { arranged: true } : {}) }
+      l.next = null; l.before = null
+    }
     this.startDrone(at, fadeIn); this.startTexture(at, fadeIn)
   }
 
@@ -180,11 +210,14 @@ export class MusicEngine implements VoiceHost {
     set(this.channels.get('texture')!.filter.frequency, sweep(texture.color, 150, 7000))
     if (this.drone) this.tuneDrone(set)
     if (this.texture) set(this.texture.depth.gain, texture.movement * sweep(texture.color, 150, 7000) * .6)
+    // A track added since starts on its first slot.
+    while (this.launches.length < preset.tracks.length) this.launches.push({ before: null, now: { slot: preset.tracks[this.launches.length].clips[0] ? 0 : null, bar: 0 }, next: null })
+    this.launches.length = preset.tracks.length
     preset.tracks.forEach((track, i) => {
-      const c = this.channels.get(trackId(i)) ?? this.channel(trackId(i), 'lowpass')
+      const c = this.channels.get(trackId(i)) ?? this.channel(trackId(i), 'lowpass'), automation = this.playingAt(i, this.bar)?.clip.automation
       // While the music plays, an automated setting follows its lane (tick) instead.
       const free = (target: AutomationTarget) => {
-        if (this.running && track.automation?.[target]?.length) return false
+        if (this.running && automation?.[target]?.length) return false
         this.primed.delete(`${i}:${target}`); return true
       }
       if (free('level')) set(c.level.gain, track.level)
@@ -221,10 +254,15 @@ export class MusicEngine implements VoiceHost {
           if (due(at)) this.playPart(event, at, beat)
         }
         this.preset.tracks.forEach((track, i) => {
-          this.automate(i, track, this.bar, this.barStart, beat, due)
-          if (!this.audible(trackId(i), track.automation?.level?.length ? 1 : track.level)) return
-          const out = this.channels.get(trackId(i))!.input, shape = this.voiceShape(i, track, beat)
-          for (const event of clipEvents(track, this.bar)) {
+          this.promote(i, this.bar)
+          const playing = this.playingAt(i, this.bar)
+          this.takeOver(i, playing?.clip ?? null, this.barStart)
+          if (!playing) return
+          const { clip, into } = playing
+          this.automate(i, track, clip, into, this.barStart, beat, due)
+          if (!this.audible(trackId(i), clip.automation?.level?.length ? 1 : track.level)) return
+          const out = this.channels.get(trackId(i))!.input, shape = this.voiceShape(i, track, clip, beat)
+          for (const event of clipEvents(clip, into)) {
             const at = this.barStart + event.beat * beat
             if (due(at)) playVoice(this, track.instrument, event.pitch, at, event.beats * beat, event.velocity * TRACK_TRIM[track.instrument], shape, out, this.mono(i))
           }
@@ -240,7 +278,7 @@ export class MusicEngine implements VoiceHost {
   preview(track: number, pitch: number, velocity = .8, seconds = .35) {
     const t = this.preset.tracks[track], c = this.channels.get(trackId(track))
     if (!t || !c || this.disposed) return
-    playVoice(this, t.instrument, pitch, this.ctx.currentTime + .005, seconds, velocity * TRACK_TRIM[t.instrument], this.voiceShape(track, t, 60 / this.preset.tempo), c.input)
+    playVoice(this, t.instrument, pitch, this.ctx.currentTime + .005, seconds, velocity * TRACK_TRIM[t.instrument], this.voiceShape(track, t, this.playingAt(track, this.bar)?.clip ?? null, 60 / this.preset.tempo), c.input)
   }
 
   /** Where the music is now: its bar, beat, sixteenth-note step within the bar (with its fraction) and chord. */
@@ -251,6 +289,79 @@ export class MusicEngine implements VoiceHost {
     const into = Math.max(0, now - start) / beat, { degree } = chordAt(composition(this.preset), bar)
     return { running: this.running, bar, beat: Math.min(BEATS_PER_BAR - 1, Math.floor(into)), step: Math.min(STEPS_PER_BAR - 1e-6, into * 4),
       chord: chordName(this.preset.root, this.preset.scale, degree), key: `${NOTE_NAMES[this.preset.root % 12]} ${this.preset.scale}` }
+  }
+
+  /** Launch a track's clip in `slot` (null: stop the track) from the next bar not yet scheduled; stopped, at once. */
+  launch(track: number, slot: number | null) { this.queue(track, { slot }) }
+  /** Every track follows the arrangement again, from the next bar. */
+  backToArrangement() { this.launches.forEach((_, i) => this.queue(i, { slot: null, arranged: true })) }
+  private queue(track: number, launch: Omit<Launch, 'bar'>) {
+    const l = this.launches[track]
+    if (!l) return
+    if (!this.running) { l.now = { ...launch, bar: 0 }; l.next = null; return }
+    l.next = { ...launch, bar: this.scheduledUntil > this.barStart ? this.bar + 1 : this.bar }
+  }
+  /** Launch a row of the session grid: each track's clip in it, and tracks with an empty slot there stop. */
+  launchScene(row: number) { this.preset.tracks.forEach((t, i) => this.launch(i, t.clips[row] ? row : null)) }
+  stopClips() { this.launches.forEach((_, i) => this.launch(i, null)) }
+  /** Every track back to its first slot, from the first bar: for opening another song. */
+  resetClips() {
+    this.launches = this.preset.tracks.map(t => ({ before: null, now: { slot: t.clips[0] ? 0 : null, bar: this.running ? this.bar : 0 }, next: null }))
+  }
+  /** Tracks moved, added or removed: `order` gives each new track's old index (null: a new track, stopped), so every
+   * track keeps what it plays. */
+  remapTracks(order: readonly (number | null)[]) {
+    this.launches = order.map(o => o === null || !this.launches[o] ? { before: null, now: { slot: null, bar: this.running ? this.bar : 0 }, next: null } : this.launches[o])
+    this.current = order.map(o => o === null ? null : this.current[o] ?? null)
+    if (this.take) { const tracks = this.take.tracks; this.take.tracks = order.map(o => o === null ? [] : tracks[o] ?? []) }
+    const lanes = new Map(this.lanes)
+    this.lanes.clear(); this.monos.clear(); this.primed.clear()
+    order.forEach((o, i) => { const l = o === null ? undefined : lanes.get(o); if (l) this.lanes.set(i, l) })
+    for (const [i, l] of lanes) if (!order.includes(i)) for (const lane of l.values()) lane.stop()
+  }
+  /** Clips moved between slots: `slotOf` gives a track's clip's new slot (null: gone), so a playing clip plays on. */
+  remapSlots(slotOf: (track: number, slot: number) => number | null) {
+    this.launches.forEach((l, i) => {
+      for (const launch of [l.before, l.now, l.next]) if (launch && launch.slot !== null) launch.slot = slotOf(i, launch.slot)
+    })
+    this.take?.tracks.forEach((changes, i) => { for (const c of changes) if (c.slot !== null) c.slot = slotOf(i, c.slot) })
+  }
+  /** Each track's clip and place in it now, for the session grid and the piano roll's playhead. */
+  clipStates(now = this.ctx.currentTime): ClipState[] {
+    const { bar, step } = this.position(now)
+    return this.launches.map((l, i) => {
+      // The scheduler takes a launch a little before its bar; until the bar, it is still waiting.
+      const all = [l.before, l.now, l.next].filter((x): x is Launch => !!x)
+      const playing = this.running ? all.filter(x => x.bar <= bar).at(-1) ?? null : l.now
+      const pending = this.running ? all.find(x => x.bar > bar) : l.next ?? undefined
+      const track = this.preset.tracks[i], returning = !!pending?.arranged, queued = pending && !pending.arranged ? pending.slot : undefined
+      if (playing?.arranged) {
+        const at = regionAt(track?.arrangement, bar)
+        return { slot: null, step: at && this.running ? (at.into * STEPS_PER_BAR + step) % (at.region.clip.bars * STEPS_PER_BAR) : 0, queued, arranged: true, region: at?.index ?? null, returning }
+      }
+      const clip = playing?.slot != null ? track?.clips[playing.slot] : null
+      return { slot: clip ? playing!.slot : null, step: clip && this.running ? ((bar - playing!.bar) * STEPS_PER_BAR + step) % (clip.bars * STEPS_PER_BAR) : 0, queued, arranged: false, region: null, returning }
+    })
+  }
+
+  /** Start recording what each track plays, from the bar being heard (stopped: from where the transport starts). */
+  startRecording() {
+    const from = this.running ? this.position().bar : this.bar
+    this.take = { from, tracks: this.launches.map(l => {
+      const all = [l.before, l.now, l.next].filter((x): x is Launch => !!x)
+      const at = all.filter(x => x.bar <= from).at(-1), later = all.filter(x => x.bar > from)
+      const change = (x: Launch, bar: number): TakeChange => ({ bar, slot: x.slot, launched: x.bar, arranged: !!x.arranged })
+      return [change(at ?? { slot: null, bar: from }, from), ...later.map(x => change(x, x.bar))]
+    }) }
+  }
+  get recording() { return !!this.take }
+  /** End the recording: what was played from its first bar up to the end of the bar being heard (null if none). */
+  takeRecording(): Take | null {
+    const take = this.take
+    this.take = null
+    if (!take) return null
+    const { bar, step } = this.position(), to = this.running ? bar + (step > 0 ? 1 : 0) : bar
+    return to > take.from ? { from: take.from, to, tracks: take.tracks } : null
   }
 
   setMuted(id: ChannelId, muted: boolean) { if (muted) this.muted.add(id); else this.muted.delete(id); this.updateMutes() }
@@ -281,12 +392,47 @@ export class MusicEngine implements VoiceHost {
     source.onended = () => { this.sources.delete(source); this.envelopes.delete(source); cleanup?.(); source.disconnect(); for (const node of nodes) node.disconnect() }
   }
 
-  /** What a track's notes are played with: the track, the beat for synced LFOs, and its automation lanes. */
-  private voiceShape(index: number, track: Track, beat: number) {
+  /** The clip a track plays in a bar, as scheduled, and how many bars into its loop: null if it plays none. */
+  private playingAt(index: number, bar: number): { clip: Clip; into: number } | null {
+    const now = this.launches[index]?.now, track = this.preset.tracks[index]
+    if (!now || !track) return null
+    if (now.arranged) { const at = regionAt(track.arrangement, bar); return at && { clip: at.region.clip, into: at.into } }
+    const clip = now.slot === null ? null : track.clips[now.slot] ?? null
+    return clip && { clip, into: bar - now.bar }
+  }
+  /** A launch whose bar has come takes over from the one before it, and is recorded if recording. */
+  private promote(index: number, bar: number) {
+    const l = this.launches[index]
+    if (!l?.next || l.next.bar > bar) return
+    l.before = l.now; l.now = l.next; l.next = null
+    const changes = this.take?.tracks[index]
+    if (changes) {
+      const change = { bar: l.now.bar, slot: l.now.slot, launched: l.now.bar, arranged: !!l.now.arranged }
+      if (changes.at(-1)?.bar === change.bar) changes[changes.length - 1] = change; else if (change.bar > (changes.at(-1)?.bar ?? -1)) changes.push(change)
+    }
+  }
+  /** Another clip takes over a track (a launch, or the next region of the arrangement): settings the old clip
+   * automated and the new one does not go back to the track's own. */
+  private takeOver(index: number, clip: Clip | null, at: number) {
+    const old = this.current[index] ?? null
+    if (old === clip) return
+    this.current[index] = clip
+    const automation = clip?.automation, track = this.preset.tracks[index]
+    for (const target of Object.keys(old?.automation ?? {}) as AutomationTarget[]) {
+      if (automation?.[target]?.length) continue
+      this.primed.delete(`${index}:${target}`)
+      const param = this.automationParam(index, track, target)
+      if (!param) continue
+      param.cancelScheduledValues(at)
+      param.setValueAtTime(target === 'level' ? track.level : target === 'pan' ? track.pan : target === 'reverb' ? track.reverb : target === 'delay' ? track.delay : 0, at)
+    }
+  }
+  /** What a track's notes are played with: the track, the beat for synced LFOs, and its clip's automation lanes. */
+  private voiceShape(index: number, track: Track, clip: Clip | null, beat: number) {
     if (track.instrument === 'fm') return { ...track, beat }
     if (track.instrument !== 'synth') return track
-    const lanes: SynthLanes = {}
-    for (const [target, lane] of this.lanes.get(index) ?? []) if (track.automation?.[target]?.length) lanes[target] = lane
+    const lanes: SynthLanes = {}, automation = clip?.automation
+    for (const [target, lane] of this.lanes.get(index) ?? []) if (automation?.[target]?.length) lanes[target] = lane
     return { ...track, beat, lanes }
   }
   private lane(index: number, target: keyof SynthLanes) {
@@ -320,11 +466,11 @@ export class MusicEngine implements VoiceHost {
       default: return v - p!.oscillators[Number(target[3]) - 1].level
     }
   }
-  /** Schedule a bar of a track's automation: a point every 32nd note along each lane's line. */
-  private automate(index: number, track: Track, bar: number, barStart: number, beat: number, due: (at: number) => boolean) {
-    const automation = track.automation
+  /** Schedule a bar of a clip's automation, `bar` bars after its launch: a point every 32nd note along each lane. */
+  private automate(index: number, track: Track, clip: Clip, bar: number, barStart: number, beat: number, due: (at: number) => boolean) {
+    const automation = clip.automation
     if (!automation) return
-    const offset = clipOffset(track, bar)
+    const offset = clipOffset(clip, bar)
     for (const [target, points] of Object.entries(automation) as [AutomationTarget, AutomationPoint[] | undefined][]) {
       if (!points?.length) continue
       const param = this.automationParam(index, track, target)
@@ -431,10 +577,11 @@ export class MusicEngine implements VoiceHost {
   }
 }
 
-/** Render `seconds` of a preset offline, as a 16-bit stereo WAV file. */
-export async function renderPreset(preset: MusicPreset, seconds: number, rate = 48000): Promise<Blob> {
+/** Render `seconds` of a preset offline, as a 16-bit stereo WAV file: its first scene, or (`arrangement`) its
+ * arrangement from the start. */
+export async function renderPreset(preset: MusicPreset, seconds: number, rate = 48000, arrangement = false): Promise<Blob> {
   const ctx = new OfflineAudioContext(2, Math.ceil(seconds * rate), rate), engine = new MusicEngine(ctx, preset)
-  engine.start(0, .5); engine.tick(seconds, true)
+  engine.start(0, .5, { arrangement }); engine.tick(seconds, true)
   return wav(await ctx.startRendering())
 }
 

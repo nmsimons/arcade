@@ -1,16 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { STEPS_PER_BAR, STRIP_TARGETS, SYNTH_TARGETS } from '../music/musicPreset'
-import type { Automation, AutomationPoint, AutomationTarget, Track } from '../music/musicPreset'
+import type { Automation, AutomationPoint, AutomationTarget, Clip, Track } from '../music/musicPreset'
 import { automationValue } from '../music/musicSequence'
-import type { MusicEngine } from '../music/musicEngine'
 import { Picker } from './EditorControls'
 import { Button } from '@/components/ui/button'
 
 /** A clip's automation (PianoRoll.tsx): one setting at a time, drawn as a line through points that loops with the
  * clip. Click to add a point and drag to place it; drag a point to move it; double-click or right-click to remove
  * it. Before the first point and after the last, the line holds level. */
-const HEIGHT = 96, DOT = 5
+const HEIGHT = 80, DOT = 5
 const TARGET_LABELS: Record<AutomationTarget, string> = {
   level: 'Level', pan: 'Pan', reverb: 'Reverb send', delay: 'Delay send',
   cutoff: 'Cutoff', resonance: 'Resonance', osc1: 'Osc 1 level', osc2: 'Osc 2 level', osc3: 'Osc 3 level', noise: 'Noise',
@@ -32,37 +31,37 @@ function resting(track: Track, target: AutomationTarget) {
 const shown = (target: AutomationTarget, v: number) => target === 'pan'
   ? (Math.abs(v - .5) < .005 ? 'centre' : `${Math.round(Math.abs(v * 2 - 1) * 100)}% ${v < .5 ? 'L' : 'R'}`) : `${Math.round(v * 100)}%`
 
-export function AutomationLane({ track, stepWidth, grid, keys, scrollLeft, engine, onChange }: {
-  track: Track; stepWidth: number; grid: number; keys: number; scrollLeft: number
-  engine: () => MusicEngine | null
+export function AutomationLane({ clip, track, stepWidth, grid, keys, scrollLeft, position, onChange }: {
+  clip: Clip; track: Track; stepWidth: number; grid: number; keys: number; scrollLeft: number
+  /** The clip's step now, if it is playing. */
+  position: () => number | null
   onChange: (automation: Automation | undefined) => void
 }) {
   const targets = track.instrument === 'synth' ? [...STRIP_TARGETS, ...SYNTH_TARGETS] : STRIP_TARGETS
-  const [chosen, setChosen] = useState<AutomationTarget>(() => targets.find(t => track.automation?.[t]?.length) ?? 'level')
+  const [chosen, setChosen] = useState<AutomationTarget>(() => targets.find(t => clip.automation?.[t]?.length) ?? 'level')
   const target = targets.includes(chosen) ? chosen : 'level'
   const [drag, setDrag] = useState<{ index: number; points: AutomationPoint[] } | null>(null)
   const [hover, setHover] = useState<number | null>(null)
   const area = useRef<HTMLDivElement>(null), playhead = useRef<HTMLDivElement>(null)
-  const loop = track.loopBars * STEPS_PER_BAR, width = loop * stepWidth
-  const points = drag?.points ?? track.automation?.[target] ?? []
+  const loop = clip.bars * STEPS_PER_BAR, width = loop * stepWidth
+  const points = drag?.points ?? clip.automation?.[target] ?? []
 
   useEffect(() => {
     let frame = 0
     const draw = () => {
-      const e = engine(), line = playhead.current
+      const line = playhead.current, step = position()
       if (line) {
-        const at = e?.playing ? e.position() : null
-        line.style.display = at ? 'block' : 'none'
-        if (at) line.style.transform = `translateX(${((at.bar * STEPS_PER_BAR + at.step) % loop) * stepWidth}px)`
+        line.style.display = step === null ? 'none' : 'block'
+        if (step !== null) line.style.transform = `translateX(${step * stepWidth}px)`
       }
       frame = requestAnimationFrame(draw)
     }
     frame = requestAnimationFrame(draw)
     return () => cancelAnimationFrame(frame)
-  }, [engine, loop, stepWidth])
+  }, [position, stepWidth])
 
   const save = (next: AutomationPoint[]) => {
-    const automation: Automation = { ...track.automation }
+    const automation: Automation = { ...clip.automation }
     if (next.length) automation[target] = [...next].sort((a, b) => a.step - b.step)
     else delete automation[target]
     onChange(Object.keys(automation).length ? automation : undefined)
@@ -107,7 +106,7 @@ export function AutomationLane({ track, stepWidth, grid, keys, scrollLeft, engin
   return <div className="automation-lane">
     <div className="automation-lane-head" style={{ width: keys }}>
       <Picker<AutomationTarget> label="Automated setting" value={target} className="w-full"
-        options={targets.map(t => ({ value: t, label: `${track.automation?.[t]?.length ? '● ' : ''}${TARGET_LABELS[t]}` }))} onChange={setChosen} />
+        options={targets.map(t => ({ value: t, label: `${clip.automation?.[t]?.length ? '● ' : ''}${TARGET_LABELS[t]}` }))} onChange={setChosen} />
       <output>{label === null ? '' : shown(target, label)}</output>
       <Button type="button" variant="outline" size="xs" disabled={!points.length} onClick={() => save([])}>Clear</Button>
     </div>

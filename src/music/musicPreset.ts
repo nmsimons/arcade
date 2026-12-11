@@ -29,15 +29,34 @@ export type Instrument = 'synth' | 'fm' | 'keys' | 'pad' | 'pluck' | 'bass' | 'l
 export const INSTRUMENTS: readonly Instrument[] = ['synth', 'fm', 'keys', 'pad', 'pluck', 'bass', 'lead', 'bell', 'drums']
 /** A note in a clip: its MIDI pitch, and its start and length in sixteenth-note steps from the clip's start. */
 export interface Note { pitch: number; start: number; length: number; velocity: number }
-/** A sequenced track: an instrument playing a looping clip, through its own mixer strip, alongside the generative
- * parts. Each clip loops on its own length, so clips of different lengths drift against each other. */
+/** A loop of notes, 1 to 32 bars long, in one of a track's slots. Once launched it loops on its own length, so clips
+ * of different lengths drift against each other. */
+export interface Clip {
+  name?: string
+  /** Its colour in the studio's grid, as `#rrggbb`; without one it takes its track's. */
+  color?: string
+  bars: number
+  notes: Note[]
+  /** Settings drawn over the clip, each a line through points that loops with it (musicSequence.ts). */
+  automation?: Automation
+}
+/** A clip placed on a track's arrangement (the studio's timeline): from bar `start`, `bars` long, its clip looping
+ * across it from `offset` bars into its loop. The clip is the region's own copy. */
+export interface Region { start: number; bars: number; offset?: number; clip: Clip }
+/** A sequenced track: an instrument, through its own mixer strip, alongside the generative parts, playing one of its
+ * clips at a time. Its clips sit in slots, one per scene (a row of the studio's session grid); an empty slot is null.
+ * A game plays the first scene's clips. */
 export interface Track extends Strip {
   name: string; instrument: Instrument
-  /** The clip's length in bars. */
-  loopBars: number
+  /** Its colour in the studio, as `#rrggbb`, and its clips' unless they have their own; without one, a colour by its
+   * place. */
+  color?: string
   /** The envelope in seconds (for drums, `release` scales how long they ring), and the tone from dark to bright. */
   attack: number; release: number; brightness: number
-  notes: Note[]
+  clips: (Clip | null)[]
+  /** Its part of the song's arrangement, in order and not overlapping: what plays while the track follows the
+   * arrangement instead of the session grid (musicArrangement.ts). */
+  arrangement?: Region[]
   /** The Synth instrument's patch (musicPatch.ts); kept if the track changes instrument and back. */
   synth?: SynthPatch
   /** The FM instrument's patch (musicFm.ts); kept if the track changes instrument and back. */
@@ -46,8 +65,6 @@ export interface Track extends Strip {
   patch?: string
   /** A drums track's kit (musicKit.ts). */
   kit?: Kit
-  /** Settings drawn over the clip, each a line through points that loops with it (musicSequence.ts). */
-  automation?: Automation
 }
 /** A point on an automation lane: a sixteenth-note step in the clip, and the setting's value there, 0 to 1. */
 export interface AutomationPoint { step: number; value: number }
@@ -59,8 +76,13 @@ export const SYNTH_TARGETS: readonly AutomationTarget[] = ['cutoff', 'resonance'
 export type Automation = Partial<Record<AutomationTarget, AutomationPoint[]>>
 export const MAX_POINTS = 512
 export const STEPS_PER_BAR = 16, MAX_TRACKS = 16, MAX_NOTES = 2048
-export const LOOP_BARS = [1, 2, 4, 8, 16, 32] as const
-export const MAX_LOOP_BARS = LOOP_BARS[LOOP_BARS.length - 1]
+/** A clip is 1 to 32 bars long. */
+export const MAX_LOOP_BARS = 32
+/** Rows in the session grid. */
+export const MAX_SCENES = 32, DEFAULT_SCENES = 8
+/** How long an arrangement can be, in bars, and how many regions a track's can hold. */
+export const MAX_ARRANGEMENT_BARS = 512, MAX_REGIONS = 256
+export const newClip = (bars = 4, notes: Note[] = []): Clip => ({ bars, notes })
 /** The drum kit's sounds, by the pitch that plays them, top to bottom as the piano roll lists them. */
 export const DRUM_NOTES: readonly { pitch: number; name: string }[] = DRUM_SOUNDS
 /** Each instrument's starting envelope and tone, set again when a track changes instrument. */
@@ -71,8 +93,9 @@ export const INSTRUMENT_DEFAULTS: Record<Instrument, { attack: number; release: 
   lead: { attack: .03, release: .3, brightness: .55 }, bell: { attack: .005, release: 2.5, brightness: .4 },
   drums: { attack: .005, release: .5, brightness: .7 },
 }
+/** A new track; given notes, they make a four-bar clip in its first slot. */
 export function newTrack(name: string, instrument: Instrument, notes: Note[] = [], patch?: SynthPatch): Track {
-  const track: Track = { level: .6, pan: 0, reverb: .3, delay: .1, name, instrument, loopBars: 4, ...INSTRUMENT_DEFAULTS[instrument], notes }
+  const track: Track = { level: .6, pan: 0, reverb: .3, delay: .1, name, instrument, ...INSTRUMENT_DEFAULTS[instrument], clips: notes.length ? [newClip(4, notes)] : [] }
   if (instrument === 'synth' || patch) track.synth = readPatch(patch)
   if (instrument === 'fm') track.fm = readFmPatch(undefined)
   if (instrument === 'drums') track.kit = readKit(undefined)
@@ -100,6 +123,8 @@ export interface MusicPreset {
   parts: MusicParts
   /** At least one; eight to start with. */
   tracks: Track[]
+  /** How many rows the session grid shows: at least as many as any track has slots. */
+  scenes: number
 }
 
 /** Each number's range: [min, max]. Values outside are clamped when a preset is read. */
@@ -125,7 +150,8 @@ export const DEFAULT_PRESET: MusicPreset = {
     bells: { ...strip(.3, .25, .6, .5), octave: 1, density: .3, decay: 3, brightness: .4 },
     texture: { ...strip(.15, 0, .4), color: .4, movement: .5 },
   },
-  tracks: DEFAULT_TRACKS.map(track => ({ ...track, notes: [] })),
+  tracks: DEFAULT_TRACKS.map(track => ({ ...track, clips: [] })),
+  scenes: DEFAULT_SCENES,
 }
 
 const clamp = (value: unknown, [min, max]: readonly [number, number], fallback: number) =>
@@ -159,23 +185,54 @@ function readAutomation(value: unknown): Automation | null {
   }
   return Object.keys(automation).length ? automation : null
 }
+const readColor = (value: unknown) => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? { color: value.toLowerCase() } : {}
+function readClip(value: unknown): Clip {
+  const raw = record(value)
+  const notes = Array.isArray(raw.notes) ? raw.notes.slice(0, MAX_NOTES).map(readNote).filter((n): n is Note => !!n) : []
+  const automation = readAutomation(raw.automation)
+  return {
+    ...(typeof raw.name === 'string' && raw.name.trim() ? { name: raw.name.trim().slice(0, 30) } : {}),
+    ...readColor(raw.color),
+    bars: integer(raw.bars, [1, MAX_LOOP_BARS], 4),
+    notes: notes.sort((a, b) => a.start - b.start || a.pitch - b.pitch),
+    ...(automation ? { automation } : {}),
+  }
+}
+/** A track's slots. A track from before clips (one clip: `loopBars`, `notes`, `automation`) gets it in the first slot,
+ * if it had any notes or automation. Empty slots at the end are dropped. */
+function readClips(raw: Record<string, unknown>): (Clip | null)[] {
+  const clips = Array.isArray(raw.clips) ? raw.clips.slice(0, MAX_SCENES).map(c => c && typeof c === 'object' ? readClip(c) : null)
+    : (Array.isArray(raw.notes) && raw.notes.length) || readAutomation(raw.automation) ? [readClip({ bars: raw.loopBars, notes: raw.notes, automation: raw.automation })] : []
+  while (clips.length && !clips[clips.length - 1]) clips.pop()
+  return clips
+}
+/** A track's arrangement: regions in order, each inside the arrangement, an overlapping one dropped. */
+function readRegions(value: unknown): Region[] {
+  if (!Array.isArray(value)) return []
+  const regions = value.slice(0, MAX_REGIONS).filter(v => record(v).clip && typeof record(v).clip === 'object').map(v => {
+    const raw = record(v), clip = readClip(raw.clip), start = integer(raw.start, [0, MAX_ARRANGEMENT_BARS - 1], 0)
+    const bars = integer(raw.bars, [1, MAX_ARRANGEMENT_BARS - start], clip.bars), offset = integer(raw.offset, [0, MAX_ARRANGEMENT_BARS], 0) % clip.bars
+    return { start, bars, ...(offset ? { offset } : {}), clip }
+  }).sort((a, b) => a.start - b.start)
+  const kept: Region[] = []
+  for (const r of regions) { const last = kept.at(-1); if (!last || r.start >= last.start + last.bars) kept.push(r) }
+  return kept
+}
 function readTrack(value: unknown, base: Track): Track {
   const raw = record(value), instrument = INSTRUMENTS.includes(raw.instrument as Instrument) ? raw.instrument as Instrument : base.instrument
   const defaults = instrument === base.instrument ? base : INSTRUMENT_DEFAULTS[instrument]
-  const notes = Array.isArray(raw.notes) ? raw.notes.slice(0, MAX_NOTES).map(readNote).filter((n): n is Note => !!n) : []
-  const automation = readAutomation(raw.automation)
   return {
     ...readStrip(raw, base),
     name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 30) : base.name,
     instrument,
-    loopBars: LOOP_BARS.includes(raw.loopBars as typeof LOOP_BARS[number]) ? raw.loopBars as number : base.loopBars,
+    ...readColor(raw.color),
     attack: clamp(raw.attack, RANGES.trackAttack, defaults.attack),
     release: clamp(raw.release, RANGES.trackRelease, defaults.release),
     brightness: clamp(raw.brightness, RANGES.brightness, defaults.brightness),
-    notes: notes.sort((a, b) => a.start - b.start || a.pitch - b.pitch),
+    clips: readClips(raw),
+    ...(() => { const arrangement = readRegions(raw.arrangement); return arrangement.length ? { arrangement } : {} })(),
     ...(instrument === 'synth' || raw.synth !== undefined ? { synth: readPatch(raw.synth ?? base.synth) } : {}),
     ...(instrument === 'fm' || raw.fm !== undefined ? { fm: readFmPatch(raw.fm ?? base.fm) } : {}),
-    ...(automation ? { automation } : {}),
     ...(typeof raw.patch === 'string' && raw.patch.trim() ? { patch: raw.patch.trim().slice(0, 60) } : {}),
     ...(instrument === 'drums' || raw.kit !== undefined ? { kit: readKit(raw.kit) } : {}),
   }
@@ -186,6 +243,9 @@ export function readPreset(value: unknown): MusicPreset {
   const raw = record(value), base = DEFAULT_PRESET, parts = record(raw.parts)
   const drone = record(parts.drone), pad = record(parts.pad), pulse = record(parts.pulse), bells = record(parts.bells), texture = record(parts.texture)
   const reverb = record(raw.reverb), delay = record(raw.delay), d = base.parts
+  const tracks = Array.isArray(raw.tracks) && raw.tracks.length
+    ? raw.tracks.slice(0, MAX_TRACKS).map((track, i) => readTrack(track, DEFAULT_TRACKS[i] ?? newTrack(`Track ${i + 1}`, 'keys')))
+    : DEFAULT_TRACKS.map(track => ({ ...track, clips: [] }))
   return {
     name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 60) : base.name,
     seed: typeof raw.seed === 'number' && Number.isFinite(raw.seed) ? Math.trunc(raw.seed) : base.seed,
@@ -218,9 +278,8 @@ export function readPreset(value: unknown): MusicPreset {
         decay: clamp(bells.decay, RANGES.bellDecay, d.bells.decay), brightness: clamp(bells.brightness, RANGES.brightness, d.bells.brightness) },
       texture: { ...readStrip(texture, d.texture), color: clamp(texture.color, RANGES.color, d.texture.color), movement: clamp(texture.movement, RANGES.movement, d.texture.movement) },
     },
-    tracks: Array.isArray(raw.tracks) && raw.tracks.length
-      ? raw.tracks.slice(0, MAX_TRACKS).map((track, i) => readTrack(track, DEFAULT_TRACKS[i] ?? newTrack(`Track ${i + 1}`, 'keys')))
-      : DEFAULT_TRACKS.map(track => ({ ...track, notes: [] })),
+    tracks,
+    scenes: Math.max(integer(raw.scenes, [1, MAX_SCENES], DEFAULT_SCENES), ...tracks.map(t => t.clips.length)),
   }
 }
 

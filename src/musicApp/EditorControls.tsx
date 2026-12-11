@@ -2,14 +2,16 @@
 // sliders, choices, checkboxes and the mixer's mute and solo toggles. The shadcn tokens are defined on the studio root
 // (MusicApp.css), so select lists open inside it (`PortalContainer`) rather than at the end of the page.
 import { useContext } from 'react'
-import type { ComponentProps, ReactNode } from 'react'
+import type { CSSProperties, ComponentProps, ReactNode } from 'react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Slider as SliderControl } from '@/components/ui/slider'
 import { Toggle } from '@/components/ui/toggle'
 import { cn } from '@/lib/utils'
-import { PortalContainer, percent, setDraggingSlider } from './editorFormat'
+import { CLIP_COLORS, PortalContainer, percent, setDraggingSlider } from './editorFormat'
+import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 
 /** A slider and its caption, without the row: for toolbars. `log` spreads the range evenly in ratio, for times and
  * frequencies whose small values matter. */
@@ -77,4 +79,25 @@ export function CheckControl({ checked, onCheckedChange, className, children }: 
 export function MixToggle({ onClick, className, ...props }: ComponentProps<typeof Toggle>) {
   return <Toggle variant="outline" size="sm" className={cn('min-w-7 px-1.5 data-[state=on]:bg-primary data-[state=on]:text-primary-foreground', className)}
     onClick={event => { event.stopPropagation(); onClick?.(event) }} {...props} />
+}
+
+/** A colour from the studio's palette, for a track or a clip: a swatch that opens the palette, and a way back to the
+ * colour it would have without one of its own (`fallback`, named by `fallbackLabel`). */
+export function ColorPicker({ label, color, own, fallbackLabel, onChange }: {
+  label: string; color: string; own: boolean; fallbackLabel: string; onChange: (color: string | undefined) => void
+}) {
+  const container = useContext(PortalContainer)
+  return <DropdownMenu>
+    <DropdownMenuTrigger asChild>
+      <Button type="button" variant="outline" size="icon-sm" aria-label={label} title={label}><span className="clip-swatch" style={{ '--clip': color } as CSSProperties} /></Button>
+    </DropdownMenuTrigger>
+    <DropdownMenuContent container={container} className="w-auto">
+      <div className="clip-colors" role="group" aria-label="Colours">
+        {CLIP_COLORS.map(c => <DropdownMenuItem key={c.color} className="clip-color" aria-label={c.name} title={c.name} data-current={c.color === color || undefined}
+          style={{ '--clip': c.color } as CSSProperties} onSelect={() => onChange(c.color)} />)}
+      </div>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem onSelect={() => onChange(undefined)} disabled={!own}>{fallbackLabel}</DropdownMenuItem>
+    </DropdownMenuContent>
+  </DropdownMenu>
 }

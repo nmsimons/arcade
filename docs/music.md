@@ -108,70 +108,149 @@ checkboxes (`CheckControl`) and the mixer's mute and solo toggles
 studio root carries the shadcn tokens (`.music-studio-ui` in `MusicApp.css`,
 from the studio's palette), and select lists open inside it. Unlike the level
 studio, nothing here moves focus for a controller, so the studio uses Radix
-Select, Slider and Toggle as they come. The piano roll's note grid, its key strip
-and the automation lane stay custom, as the level studio's canvas does.
+Select, Slider, Toggle, Tabs, DropdownMenu and ContextMenu as they come (menus also open
+inside the root). The session grid's slots, the piano roll's note grid and key
+strip, and the automation lane stay custom, as the level studio's canvas does.
 `MusicApp.css` lays the controls out and styles the editors; its plain rules sit
 outside Tailwind's layers and win over the components' utilities, so they place
 controls and never style one.
 
 ### Using it
 
-- **Play** (or Space) starts the music from the first bar; Stop fades it out.
-  Browsers start audio only after a click, so nothing sounds until the first one.
+The studio fills the window: a bar along the top, the **session grid** of clips
+(or the **arrangement**) below it, and under that a panel for the selected
+**Clip**, its **Track** or the whole **Song**. **Session** and **Arrangement**
+in the bar (or Tab, with nothing focused) switch between the two views; the
+studio remembers which. Drag the bar between grid and panel to share the height
+(double-click it for the default); the split is kept in this browser.
+
+- **The bar.** **Play** (or Space) starts the music from the start marker (the
+  first bar unless it is moved in the arrangement): in the session view, with
+  the clips that were playing when it stopped, the first scene's to begin with;
+  in the arrangement view, with every track following the arrangement. **Stop**
+  fades it out. **●** records (see the arrangement, below), and while a track
+  with an arrangement plays from the grid instead, **Back to arrangement** has
+  every track follow the arrangement again from the next bar. Browsers start audio only after a click, so nothing sounds until the first
+  one. Beside it: the bar, beat, chord and key, then the song's **Tempo**, **Key**
+  and **Scale** (which light the piano roll's rows and lead the generative
+  parts). Then the **Song** list and the **File** menu: **Save** (Cmd/Ctrl+S)
+  writes `songs/<name>.json` (asking for a name the first time), **Save as…** a
+  copy under a new name, **New song** starts one with eight empty tracks, each
+  loaded with a sound from the library, and **Delete song…** removes the file.
+  Whether there are unsaved changes shows beside it (the file's path on
+  hover); they survive a reload. **Undo** and **Redo** (Cmd/Ctrl+Z,
+  Shift+Cmd/Ctrl+Z) step back through edits; a slider drag is one step.
 - **Files.** Everything the studio makes is a JSON file in `public/music`, written
   by the dev server (`scripts/dev-music.ts`, local requests only, like the
   level studio's): **songs** (`songs/`), **patches** (`patches/`, one melodic
   sound each) and **kits** (`kits/`, drum kits). They are checked in like any
-  other asset, and every game loads its songs from them.
-- **Songs**, on the left: **New** starts a song with eight empty tracks, each
-  loaded with a sound from the library; **Save** writes it to
-  `songs/<name>.json` (asking for a name the first time); **Save as…** writes a
-  copy under a new name; **Delete** removes the file. The panel shows the file
-  and whether there are unsaved changes, which also survive a reload. Opening a
-  song while one plays crossfades to it over the Crossfade time, as a level
-  change would. **Download WAV** renders the song offline to a file. The song being edited,
+  other asset, and every game loads its songs from them. The song being edited,
   saved or not, is kept in this browser under `arcade.jumping.music-lab.v1`
   (its key from before the move, so drafts survived it).
-- **Tracks**: eight to start with, up to sixteen. Click a track to open its clip
-  in the piano roll. M mutes, S solos (soloing a track silences everything
-  else, generative parts included).
-- **Piano roll**: click an empty cell to draw a note (drag while drawing to set
+- **The session grid** (`src/musicApp/Session.tsx`), for playing and trying
+  ideas: a column per track (eight to start with, up to sixteen; **+** at the
+  top right adds one) and a row per **scene** (eight to start with, up to 32).
+  Each track holds a clip in any of its slots and plays one at a time. A
+  clip's ▶ launches it and a scene's ▶ launches its whole row (tracks with an
+  empty slot there stop); either starts on the **next bar**, blinking until
+  then, and a launched clip plays from its own beginning. Launching a clip while
+  the music is stopped starts it with just that clip. The playing clip's ▶ is
+  green, with its progress along its foot. A track's small squares, in its empty
+  slots and above its mixer, stop it on the next bar; **All** stops every
+  track. Click a clip to edit it below; double-click an empty slot (or press
+  Enter on it) for a new four-bar clip. Columns are a fixed width (96 px), so
+  eight or more tracks fit in view. Drag a clip to another slot, in its column
+  or another, to move it: onto a clip, the two swap; with Alt, it copies over
+  whatever is there. A clip that is playing plays on from its new slot in its
+  own track. Drag a track's name along the grid to move the track (a bar marks
+  where it will go); it takes its clips, sound, mixer, mute and solo, and what
+  it is playing. With a slot selected: Enter launches, Delete removes the clip,
+  Cmd/Ctrl+C, X and V copy, cut and paste it, Cmd/Ctrl+D copies it into the next
+  empty slot down, and the arrows move. Click a track's name for its sound and
+  mixer.
+- **Right-click** anything in the grid for what can be done with it: a clip
+  (launch, rename, colour, cut, copy, paste over it, duplicate, delete), an
+  empty slot (new clip, paste, stop the track), a track's name or mixer
+  (rename, colour, insert, duplicate, move left or right, delete), a scene
+  (launch, insert below, duplicate, delete) or the space around (add a track
+  or scene, stop all clips). The studio turns the browser's own menu off,
+  except in text fields; in the piano roll a right-click deletes a note. Along the foot, each track's mixer: M
+  mutes, S solos (soloing a track silences everything else, generative parts
+  included), and its level. The grid shows clips by name (or length) and
+  colour, not their notes: a track's colour is its own (set in its panel) or
+  one by its place, and a clip takes its track's colour unless it is given one.
+- **The arrangement** (`src/musicApp/Arrangement.tsx`): the song as a
+  timeline, a lane per track along a ruler of bars. The grid is for playing
+  and finding ideas; the arrangement keeps a performance of them. Press **●**
+  and play: everything launched on the grid (clips, scenes, stops) is recorded
+  into the arrangement, from the bar where recording began, as regions. Press
+  **●** again, or **Stop**, to end the take (stopping also disarms it). Bars a
+  track played from the grid replace what the arrangement had there, and bars
+  where it was stopped clear it; a track left following the arrangement keeps
+  its part, so a take can redo one track over the rest. Each region holds its
+  own copy of the clip, looped across its length from where in the loop the
+  clip was, and shows its notes small. Click a region to edit its clip in the
+  panel below (the grid's clip is untouched). Drag it along its lane or to
+  another to move it (with Alt to copy it); drag its right end to make it
+  longer (the clip loops on) or shorter, its left end to start it later in its
+  loop. A region placed over another replaces what it covers. Double-click an
+  empty lane for a new four-bar clip. With a region selected: Delete removes
+  it, Cmd/Ctrl+D copies it after itself, Cmd/Ctrl+C and X copy and cut it,
+  and Cmd/Ctrl+V pastes at the start marker (a clip copied from the grid
+  pastes too). Right-click a region to rename, colour, cut, copy, duplicate,
+  split it at the start marker or delete it, and an empty lane to make or
+  paste a clip there or start from that bar. Click the ruler or an empty lane
+  to move the **start marker** (▲): Play starts there, and so does a
+  recording. While the music plays, a line follows it, and a track playing
+  from the grid instead has its lane dimmed. Zoom with **−**, **+** and
+  Cmd/Ctrl+wheel; the arrows between them fit the song to the view.
+- **What a game plays.** A game plays the first scene: each track's clip in its
+  first slot, from the first bar. Scenes beyond the first, the arrangement and
+  what was launched in the studio are for the studio.
+- **Clip** (`src/musicApp/PianoRoll.tsx`): its colour, name, **Length** (1 to
+  32 bars; each clip loops on its own length, so clips of different lengths
+  drift against each other), the grid, **Fold** (only the key's notes),
+  **Velocity**, **Duplicate loop** (doubles the clip with a copy of its notes),
+  **Clear** and **Envelopes** (the automation lane). The clip opens fitted to
+  the panel's width, and follows it; **−**, **+** and Cmd/Ctrl+wheel (a trackpad
+  pinch) zoom in time about the pointer, the arrows beside them (or
+  Alt+Cmd/Ctrl+wheel) change the rows' height, and the fit button fits it again.
+  In the notes: click an empty cell to draw a note (drag while drawing to set
   its length); drag a note to move it; drag its right end to resize it;
   Alt-drag to copy it; double-click or right-click to delete it. With a note
   selected: the arrows move it by the grid and transpose it (Shift: an octave),
   Delete removes it, Cmd/Ctrl+D copies it after itself, and the Velocity slider
-  sets how hard it plays. Clicking a key on the left plays that pitch. The
-  toolbar sets the clip's loop length, 1 to 32 bars (each clip loops on its own length, so
-  clips of different lengths drift against each other), the grid, the zoom and
-  **Fold to scale** (only the key's notes); **Duplicate loop** doubles the clip
-  with a copy of its notes. Rows in the key are lighter, its root green.
-- **Automation**, under the roll: choose a setting (● marks those already
-  drawn), click to add a point and drag to place it, drag a point to move it,
-  double-click or right-click it to remove it. The line loops with the clip and
-  holds level before its first point and after its last. Every track can
-  automate its level, pan and sends; a Synth track also its cutoff, resonance,
-  oscillator levels and noise.
-- **Track settings**, under the roll: name, **Sound**, level, pan and the reverb
-  and delay sends. **Sound** loads a patch or kit from the library onto the
-  track as the track's own copy (the notes and mixer stay). Editing it marks it
-  *edited*; **Save to “name”** writes the edits back to that library file,
-  **Save as new patch/kit…** adds a new one, and **Delete from library** removes
-  the file (tracks that loaded it keep their copies). The sound's own controls
-  follow: the full patch panel for a Synth, with the modulation matrix at its
-  foot (**Add route**, then a source, a destination and an amount, shown in
-  cents, octaves or percent); for FM, the algorithm, feedback, chorus and key
-  scale, then each operator (its role in the algorithm beside its name) and the
-  LFO; for a kit, each drum's pitch, decay, tone and
-  level (click a drum's name to hear it); for the simpler instruments, attack,
-  release and brightness.
-- **Song and effects**, further down: tempo, key and scale (which light the
-  piano roll's rows), and the reverb and delay.
-- **Generative parts**, collapsed at the foot and all off in a new song:
-  optional parts that compose their own notes as they play from the key and
-  scale, a seed and a chord length. Turn a part's level up to hear it.
-- **Under water** and **Paused** try the muffle and the duck a game would
-  apply. **Undo** and **Redo** (Cmd/Ctrl+Z, Shift+Cmd/Ctrl+Z) step back through
-  edits; a slider drag is one step.
+  sets how hard it plays. Clicking a key on the left plays that pitch. Rows in
+  the key are lighter, its root green. The playhead shows while the clip plays.
+- **Automation**, under the notes with **Envelopes** on: choose a setting (●
+  marks those already drawn), click to add a point and drag to place it, drag a
+  point to move it, double-click or right-click it to remove it. The line
+  belongs to the clip, loops with it and holds level before its first point and
+  after its last. Every track can automate its level, pan and sends; a Synth
+  track also its cutoff, resonance, oscillator levels and noise. When another
+  clip takes over, settings the old one automated go back to the track's own.
+- **Track** (`src/musicApp/TrackPanel.tsx`): colour, name, **Remove track**,
+  **Sound**, then the mixer (level, pan, reverb and delay sends). **Sound** loads
+  a patch or kit from the library onto the track as the track's own copy (the
+  clips and mixer stay). Editing it marks it *edited*; **Save to “name”** writes
+  the edits back to that library file, **Save as new patch/kit…** adds a new
+  one, and **Delete from library** removes the file (tracks that loaded it keep
+  their copies). The sound's own controls follow: the full patch panel for a
+  Synth, with the modulation matrix at its foot (**Add route**, then a source,
+  a destination and an amount, shown in cents, octaves or percent); for FM, the
+  algorithm, feedback, chorus and key scale, then each operator (its role in
+  the algorithm beside its name) and the LFO; for a kit, each drum's pitch,
+  decay, tone and level (click a drum's name to hear it); for the simpler
+  instruments, attack, release and brightness.
+- **Song** (`src/musicApp/SongPanel.tsx`): the song's name and volume,
+  **Download WAV** (renders the first scene offline to a file, or the whole
+  arrangement and four seconds after if **Render** is set to it), **As in a game**
+  (**Under water** and **Paused** try the muffle and the duck a game would
+  apply; **Crossfade** is how long opening a song while one plays takes to fade
+  to it, as a level change would), the reverb and delay, and the **Generative
+  parts**, collapsed and all off in a new song: optional parts that compose
+  their own notes as they play from the key and scale, a seed and a chord
+  length. Turn a part's level up to hear it.
 
 ### What is in it
 
@@ -184,8 +263,24 @@ controls and never style one.
   - bells: sparse two-operator FM notes, mostly the chord's own;
   - texture: filtered noise, like air moving.
 - **Sequenced tracks** (`src/music/musicSequence.ts`). Each track is an instrument
-  playing a looping clip of notes (pitch, start and length in sixteenth notes,
-  velocity) through its own mixer strip, alongside the generative parts.
+  playing one of its clips at a time through its own mixer strip, alongside the
+  generative parts. A clip is a loop of notes (pitch, start and length in
+  sixteenth notes, velocity), 1 to 32 bars long, in one of the track's slots: a
+  song's tracks keep `clips`, one slot per scene (null when empty), and the song
+  keeps how many scenes its grid shows. The engine (`src/music/musicEngine.ts`)
+  starts each track on its first slot and takes launches (`launch`,
+  `launchScene`, `stopClips`) at the first bar it has not yet scheduled, a
+  little before that bar is heard; `clipStates` reports what each track plays
+  and has waiting. Songs from before clips (one `notes` list, `loopBars` and
+  `automation` per track) are read with those in the first slot, and play as
+  they did. A track may also have an `arrangement`: regions (`start` and `bars`
+  in bars, `offset` bars into the clip's loop, and the region's own `clip`) in
+  order, never overlapping, read by `src/music/musicArrangement.ts`. The engine
+  starts (`start` with `bar` and `arrangement`) from any bar, a track either
+  playing a slot or following the arrangement, and `backToArrangement` has
+  every track follow it again from the next bar. `startRecording` and
+  `takeRecording` capture what each track played, bar by bar, and
+  `recordTake` writes it into the tracks' arrangements.
   Instruments (`src/music/musicVoices.ts`): Synth, FM, keys (a 1:1 FM electric
   piano), pad, pluck, bass, lead, bell and drums (kick, rim, snare, clap, closed and
   open hats, on their own rows).
@@ -229,7 +324,7 @@ controls and never style one.
   (their whole range), amp (half its level) and pan (side to side). Cutoff and
   pitch move in octaves and cents (the filters' and oscillators' `detune`), so
   a route sounds the same at any cutoff or note.
-- **Automation** (`src/music/musicSequence.ts`), per clip: a line through points
+- **Automation** (`src/music/musicSequence.ts`), per clip (`automation` in the clip): a line through points
   for each automated setting, scheduled every 32nd note. Strip settings move
   the track's own mixer channel; Synth settings run as a signal per track added
   inside every note, as the difference from the patch's own setting, so drawing
@@ -283,16 +378,23 @@ none and offers no controls; and that the arcade menu offers the studio and
 `/lab/music` leads to it. L.A.B.'s music is tested as
 [jumping-music.md](jumping-music.md) says.
 
-`tests/music.test.mjs` covers composition, clip looping,
-automation lines, and reading presets, tracks, patches and routes (including
+`tests/music.test.mjs` covers composition, clip looping, launching clips and
+scenes on the next bar (against a stand-in audio context), regions placed,
+cut back and split, takes written into the arrangement, a track following the
+arrangement from a start bar, leaving it for a launch and coming back,
+recording launches through the engine, automation lines, and reading presets, tracks, patches and routes (including
 patches from before the matrix), FM patches, their algorithms and the
 feedback waveform; `tests/music-files.test.mjs` checks
 every library file reads back exactly as written and is named after itself,
 the endpoint's list, write, rename, name clash and delete, what it refuses
 (other paths, kinds, origins and sessions), and loading patches and kits onto
 tracks; `tests/browser/musicApp.dev.spec.mjs` plays, crossfades and
-stops the studio, saves and deletes a song and a kit through the page, draws,
-moves, deletes and undoes notes, draws and removes automation points, adds
-and removes routes, and renders every song file and the generative parts
+stops the studio, records a performance from the grid into the arrangement
+and moves, trims, duplicates, renames, deletes and undoes its regions, plays it
+from the start marker and comes back to it from a launch, saves and deletes a song and a kit through the page, moves tracks by dragging and from their menu, swaps, pastes, colours and deletes clips from the keyboard and right-click menus, checks the browser's menu stays off outside text fields, draws,
+moves, deletes and undoes notes in a new clip, draws and removes automation points, adds
+and removes routes, launches clips and scenes on the bar, copies, moves,
+colours and deletes clips in the grid, zooms and fits the piano roll, and
+renders every song file and the generative parts
 offline, requiring audible, unclipped audio, and every FM patch on its own,
 requiring it within a few decibels of the other instruments.

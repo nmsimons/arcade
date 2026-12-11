@@ -4,6 +4,8 @@ import { STEPS_PER_BAR, STRIP_TARGETS, SYNTH_TARGETS } from '../music/musicPrese
 import type { Automation, AutomationPoint, AutomationTarget, Track } from '../music/musicPreset'
 import { automationValue } from '../music/musicSequence'
 import type { MusicEngine } from '../music/musicEngine'
+import { Picker } from './EditorControls'
+import { Button } from '@/components/ui/button'
 
 /** A clip's automation (PianoRoll.tsx): one setting at a time, drawn as a line through points that loops with the
  * clip. Click to add a point and drag to place it; drag a point to move it; double-click or right-click to remove
@@ -104,11 +106,10 @@ export function AutomationLane({ track, stepWidth, grid, keys, scrollLeft, engin
 
   return <div className="automation-lane">
     <div className="automation-lane-head" style={{ width: keys }}>
-      <select aria-label="Automated setting" value={target} onChange={e => setChosen(e.target.value as AutomationTarget)}>
-        {targets.map(t => <option key={t} value={t}>{track.automation?.[t]?.length ? '● ' : ''}{TARGET_LABELS[t]}</option>)}
-      </select>
+      <Picker<AutomationTarget> label="Automated setting" value={target} className="w-full"
+        options={targets.map(t => ({ value: t, label: `${track.automation?.[t]?.length ? '● ' : ''}${TARGET_LABELS[t]}` }))} onChange={setChosen} />
       <output>{label === null ? '' : shown(target, label)}</output>
-      <button type="button" disabled={!points.length} onClick={() => save([])}>Clear</button>
+      <Button type="button" variant="outline" size="xs" disabled={!points.length} onClick={() => save([])}>Clear</Button>
     </div>
     <div className="automation-lane-window">
       <div className="automation-lane-area" ref={area} style={{ width, height: HEIGHT, transform: `translateX(${-scrollLeft}px)`,

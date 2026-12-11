@@ -97,6 +97,23 @@ song is saved. Run the dev server (`npm run dev`) and open
 `http://localhost:5173/music`. Production builds leave it out: saving needs the
 dev server.
 
+### Its controls
+
+The studio's controls are [shadcn/ui](https://ui.shadcn.com) components
+(`src/components/ui`, set up as [level-studio-ui.md](level-studio-ui.md)
+describes), composed in `src/musicApp/EditorControls.tsx`: labelled slider rows
+(`Slider`, and `RangeControl` for toolbars), selects (`Picker`, `Choice`),
+checkboxes (`CheckControl`) and the mixer's mute and solo toggles
+(`MixToggle`). Buttons and text fields are shadcn `Button` and `Input`. The
+studio root carries the shadcn tokens (`.music-studio-ui` in `MusicApp.css`,
+from the studio's palette), and select lists open inside it. Unlike the level
+studio, nothing here moves focus for a controller, so the studio uses Radix
+Select, Slider and Toggle as they come. The piano roll's note grid, its key strip
+and the automation lane stay custom, as the level studio's canvas does.
+`MusicApp.css` lays the controls out and styles the editors; its plain rules sit
+outside Tailwind's layers and win over the components' utilities, so they place
+controls and never style one.
+
 ### Using it
 
 - **Play** (or Space) starts the music from the first bar; Stop fades it out.

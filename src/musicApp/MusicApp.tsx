@@ -16,8 +16,11 @@ import type { ScaleName } from '../music/musicTheory'
 import { PianoRoll } from './PianoRoll'
 import { SynthEditor } from './SynthEditor'
 import { FmEditor } from './FmEditor'
-import { Choice, Slider } from './EditorControls'
-import { draggingSlider, seconds } from './editorFormat'
+import { CheckControl, Choice, MixToggle, Picker, Slider } from './EditorControls'
+import type { PickerGroup } from './EditorControls'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { PortalContainer, draggingSlider, seconds } from './editorFormat'
 import { readPatch } from '../music/musicPatch'
 import { readFmPatch } from '../music/musicFm'
 import './MusicApp.css'
@@ -64,6 +67,8 @@ function StripControls({ strip, onChange }: { strip: Strip; onChange: (values: P
 export default function MusicApp() {
   const [{ draft, file, savedText, fresh }, setState] = useState<Session & { fresh?: boolean }>(readSession)
   const [library, setLibrary] = useState<Library | null>(null)
+  /** The studio root: select lists open in it, where the shadcn tokens are defined. */
+  const [root, setRoot] = useState<HTMLElement | null>(null)
   const [libraryError, setLibraryError] = useState('')
   const [playing, setPlaying] = useState(false)
   const [position, setPosition] = useState({ bar: 0, beat: 0, chord: '', key: '' })
@@ -168,10 +173,10 @@ export default function MusicApp() {
   }
   const toggleSolo = (id: ChannelId) => { const next = solo === id ? null : id; setSolo(next); engine.current?.setSolo(next) }
   const silenced = (id: ChannelId) => solo ? solo !== id : muted.has(id)
-  const mixButtons = (id: ChannelId) => <>
-    <button type="button" aria-pressed={muted.has(id)} onClick={e => { e.stopPropagation(); toggleMute(id) }}>M</button>
-    <button type="button" aria-pressed={solo === id} onClick={e => { e.stopPropagation(); toggleSolo(id) }}>S</button>
-  </>
+  const mixButtons = (id: ChannelId, name: string) => <div className="music-lab-mix">
+    <MixToggle aria-label={`Mute ${name}`} title="Mute" pressed={muted.has(id)} onPressedChange={() => toggleMute(id)}>M</MixToggle>
+    <MixToggle aria-label={`Solo ${name}`} title="Solo" pressed={solo === id} onPressedChange={() => toggleSolo(id)}>S</MixToggle>
+  </div>
 
   const addTrack = () => {
     if (draftRef.current.tracks.length >= MAX_TRACKS) return
@@ -292,41 +297,53 @@ export default function MusicApp() {
       <Slider label="Movement" value={p.parts.texture.movement} min={0} max={1} onChange={v => editPart('texture', { movement: v })} /></>,
   }
   const soundValue = track.instrument === 'drums' ? `kit:${library?.kits.find(k => k.data.name === track.patch)?.file ?? ''}` : `patch:${library?.patches.find(pt => pt.data.name === track.patch)?.file ?? ''}`
+  const soundGroups: PickerGroup<string>[] = [
+    // A sound the library does not have (renamed, deleted, or never saved) stays listed as the track's own.
+    ...!library?.patches.some(pt => `patch:${pt.file}` === soundValue) && !library?.kits.some(k => `kit:${k.file}` === soundValue)
+      ? [{ label: 'This track', options: [{ value: soundValue, label: track.patch ? `${track.patch} (not in the library)` : `${INSTRUMENT_LABELS[track.instrument]} (unsaved)` }] }] : [],
+    ...SOUND_GROUPS.map(group => ({ label: group.label, options: (library?.patches ?? []).filter(pt => group.instruments.includes(pt.data.instrument))
+      .map(pt => ({ value: `patch:${pt.file}`, label: `${pt.data.name}${group.label === 'Other patches' ? ` (${INSTRUMENT_LABELS[pt.data.instrument]})` : ''}` })) })),
+    { label: 'Kits', options: (library?.kits ?? []).map(k => ({ value: `kit:${k.file}`, label: k.data.name })) },
+  ].filter(group => group.options.length)
   const changedSound = library ? edited(track, library) : false
 
-  return <main className="music-lab">
+  return <PortalContainer.Provider value={root}><main className="music-lab music-studio-ui" ref={setRoot}>
     <header>
       <div><p>Arcade development</p><h1>Music studio</h1></div>
-      <nav><Link to="/">Arcade</Link><Link to={`${LAB_PATH}/library`}>L.A.B. levels</Link></nav>
+      <nav>
+        <Button asChild variant="secondary" size="sm"><Link to="/">Arcade</Link></Button>
+        <Button asChild variant="secondary" size="sm"><Link to={`${LAB_PATH}/library`}>L.A.B. levels</Link></Button>
+      </nav>
     </header>
     <section className="music-lab-transport" aria-label="Transport">
-      <button type="button" className="music-lab-play" onClick={playing ? stop : play}>{playing ? 'Stop' : 'Play'}</button>
+      <Button type="button" size="lg" className="music-lab-play" onClick={playing ? stop : play}>{playing ? 'Stop' : 'Play'}</Button>
       <output className="music-lab-position" aria-live="off" data-playing={playing}>
         {playing ? <>Bar {position.bar + 1}.{position.beat + 1} · {position.chord} · {position.key}</> : 'Stopped'}
       </output>
-      <label className="music-lab-toggle"><input type="checkbox" checked={underwater} onChange={e => { setUnderwater(e.target.checked); engine.current?.setUnderwater(e.target.checked) }} /> Under water</label>
-      <label className="music-lab-toggle"><input type="checkbox" checked={ducked} onChange={e => { setDucked(e.target.checked); engine.current?.setDucked(e.target.checked) }} /> Paused</label>
+      <CheckControl checked={underwater} onCheckedChange={on => { setUnderwater(on); engine.current?.setUnderwater(on) }}>Under water</CheckControl>
+      <CheckControl checked={ducked} onCheckedChange={on => { setDucked(on); engine.current?.setDucked(on) }}>Paused</CheckControl>
       <Slider label="Volume" value={p.volume} min={0} max={1} onChange={v => edit(d => { d.volume = v })} />
       <div className="music-lab-undo">
-        <button type="button" onClick={undo} disabled={!history.current.past.length} title="Cmd/Ctrl+Z">Undo</button>
-        <button type="button" onClick={redo} disabled={!history.current.future.length} title="Shift+Cmd/Ctrl+Z">Redo</button>
+        <Button type="button" variant="outline" size="sm" onClick={undo} disabled={!history.current.past.length} title="Cmd/Ctrl+Z">Undo</Button>
+        <Button type="button" variant="outline" size="sm" onClick={redo} disabled={!history.current.future.length} title="Shift+Cmd/Ctrl+Z">Redo</Button>
       </div>
     </section>
     <div className="music-lab-body">
       <aside className="music-lab-presets">
         <h2>Song</h2>
-        <label className="music-lab-name"><span>Name</span><input value={p.name} onChange={e => edit(d => { d.name = e.target.value })} /></label>
+        <label className="music-lab-name"><span>Name</span><Input className="bg-background" value={p.name} onChange={e => edit(d => { d.name = e.target.value })} /></label>
         <p className="music-lab-hint music-lab-file">{file ? `public/music/songs/${file}` : 'Not saved yet'}{dirty ? ' · unsaved changes' : file ? ' · saved' : ''}</p>
         <div className="music-lab-row">
-          <button type="button" onClick={() => void saveSong()} disabled={!!file && !dirty}>Save</button>
-          <button type="button" onClick={() => void saveSong(true)}>Save as…</button>
-          <button type="button" onClick={() => library && open(newSong(library), null)} disabled={!library}>New</button>
-          <button type="button" onClick={() => void deleteSong()} disabled={!file}>Delete</button>
+          <Button type="button" size="sm" onClick={() => void saveSong()} disabled={!!file && !dirty}>Save</Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => void saveSong(true)}>Save as…</Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => library && open(newSong(library), null)} disabled={!library}>New</Button>
+          <Button type="button" variant="destructive" size="sm" onClick={() => void deleteSong()} disabled={!file}>Delete</Button>
         </div>
         <h3>Songs</h3>
         {library ? library.songs.length
           ? <ul>{library.songs.map(song => <li key={song.file}>
-              <button type="button" className={song.file === file ? 'is-current' : undefined} onClick={() => open(song.data, song.file)}>{song.data.name}</button>
+              <Button type="button" variant={song.file === file ? 'default' : 'ghost'} size="sm" aria-current={song.file === file || undefined}
+                className="w-full justify-start" onClick={() => open(song.data, song.file)}>{song.data.name}</Button>
             </li>)}</ul>
           : <p className="music-lab-hint">No song files yet.</p>
           : <p className="music-lab-hint">{libraryError || 'Loading…'}</p>}
@@ -334,10 +351,8 @@ export default function MusicApp() {
         <p className="music-lab-hint">Opening a song while one plays crossfades to it over this time, as a level change would.</p>
         <h3>Render</h3>
         <div className="music-lab-row">
-          <select value={renderLength} onChange={e => setRenderLength(Number(e.target.value))} aria-label="Render length">
-            {[30, 60, 120, 300].map(s => <option key={s} value={s}>{s} s</option>)}
-          </select>
-          <button type="button" onClick={renderWav} disabled={rendering}>{rendering ? 'Rendering…' : 'Download WAV'}</button>
+          <Picker<number> label="Render length" value={renderLength} options={[30, 60, 120, 300].map(s => ({ value: s, label: `${s} s` }))} onChange={setRenderLength} />
+          <Button type="button" variant="outline" size="sm" onClick={renderWav} disabled={rendering}>{rendering ? 'Rendering…' : 'Download WAV'}</Button>
         </div>
         {notice && <p className="music-lab-notice" role="status">{notice}</p>}
         <p className="music-lab-hint">Songs, patches and kits are JSON files in public/music, saved by the dev server.
@@ -352,11 +367,11 @@ export default function MusicApp() {
               className={`music-lab-track${i === trackIndex ? ' is-selected' : ''}${silenced(trackId(i)) ? ' is-muted' : ''}`}
               onClick={() => setSelectedTrack(i)} onKeyDown={e => { if (e.key === 'Enter') setSelectedTrack(i) }}>
               <span className="music-lab-track-name"><strong>{t.name}</strong><small>{t.patch ?? INSTRUMENT_LABELS[t.instrument]} · {t.notes.length} notes · {t.loopBars} bar{t.loopBars === 1 ? '' : 's'}</small></span>
-              {mixButtons(trackId(i))}
+              {mixButtons(trackId(i), t.name)}
             </div>)}
             <div className="music-lab-row">
-              <button type="button" onClick={addTrack} disabled={p.tracks.length >= MAX_TRACKS}>Add track</button>
-              <button type="button" onClick={() => removeTrack(trackIndex)} disabled={p.tracks.length <= 1}>Remove “{track.name}”</button>
+              <Button type="button" variant="outline" size="sm" onClick={addTrack} disabled={p.tracks.length >= MAX_TRACKS}>Add track</Button>
+              <Button type="button" variant="outline" size="sm" onClick={() => removeTrack(trackIndex)} disabled={p.tracks.length <= 1}>Remove “{track.name}”</Button>
             </div>
           </div>
           <PianoRoll track={track} index={trackIndex} root={p.root} scale={p.scale} engine={currentEngine}
@@ -365,27 +380,19 @@ export default function MusicApp() {
         </div>
         <section className="music-lab-track-settings" aria-label={`${track.name} settings`}>
           <h2>{track.name}</h2>
-          <label className="music-lab-slider"><span>Name</span><input value={track.name} onChange={e => editTrack(trackIndex, { name: e.target.value })} /><output /></label>
+          <label className="music-lab-slider"><span>Name</span><Input className="h-7 bg-background" value={track.name} onChange={e => editTrack(trackIndex, { name: e.target.value })} /><output /></label>
           <div className="music-lab-sound">
-            <label className="music-lab-slider"><span>Sound</span>
-              <select value={soundValue} onChange={e => loadSound(e.target.value)} disabled={!library}>
-                {!library?.patches.some(pt => `patch:${pt.file}` === soundValue) && !library?.kits.some(k => `kit:${k.file}` === soundValue) &&
-                  <option value={soundValue}>{track.patch ? `${track.patch} (not in the library)` : `${INSTRUMENT_LABELS[track.instrument]} (unsaved)`}</option>}
-                {SOUND_GROUPS.map(group => <optgroup key={group.label} label={group.label}>
-                  {library?.patches.filter(pt => group.instruments.includes(pt.data.instrument)).map(pt =>
-                    <option key={pt.file} value={`patch:${pt.file}`}>{pt.data.name}{group.label === 'Other patches' ? ` (${INSTRUMENT_LABELS[pt.data.instrument]})` : ''}</option>)}
-                </optgroup>)}
-                <optgroup label="Kits">{library?.kits.map(k => <option key={k.file} value={`kit:${k.file}`}>{k.data.name}</option>)}</optgroup>
-              </select>
+            <div className="music-lab-slider"><span>Sound</span>
+              <Picker label="Sound" value={soundValue} groups={soundGroups} onChange={loadSound} disabled={!library} className="w-full" />
               <output>{changedSound ? 'edited' : ''}</output>
-            </label>
+            </div>
             <div className="music-lab-row">
-              <button type="button" onClick={() => void saveSound(false)} disabled={!library || (!changedSound && !!track.patch)}>
+              <Button type="button" size="sm" onClick={() => void saveSound(false)} disabled={!library || (!changedSound && !!track.patch)}>
                 {track.patch && library && (track.instrument === 'drums' ? library.kits : library.patches).some(e => e.data.name === track.patch) ? `Save to “${track.patch}”` : `Save ${track.instrument === 'drums' ? 'kit' : 'patch'}`}
-              </button>
-              <button type="button" onClick={() => void saveSound(true)} disabled={!library}>Save as new {track.instrument === 'drums' ? 'kit' : 'patch'}…</button>
-              <button type="button" onClick={() => void deleteSound()} disabled={!library || !(track.instrument === 'drums' ? library.kits : library.patches).some(e => e.data.name === track.patch)}>
-                Delete from library</button>
+              </Button>
+              <Button type="button" variant="outline" size="sm" onClick={() => void saveSound(true)} disabled={!library}>Save as new {track.instrument === 'drums' ? 'kit' : 'patch'}…</Button>
+              <Button type="button" variant="destructive" size="sm" onClick={() => void deleteSound()} disabled={!library || !(track.instrument === 'drums' ? library.kits : library.patches).some(e => e.data.name === track.patch)}>
+                Delete from library</Button>
             </div>
           </div>
           <StripControls strip={track} onChange={values => editTrack(trackIndex, values)} />
@@ -431,14 +438,14 @@ export default function MusicApp() {
             <Slider label="Chord length" value={p.chordBars} min={1} max={8} step={1} format={v => `${v} bar${v === 1 ? '' : 's'}`} onChange={v => edit(d => { d.chordBars = v })} />
             <label className="music-lab-slider">
               <span>Seed</span>
-              <input type="number" value={p.seed} onChange={e => edit(d => { d.seed = Math.trunc(Number(e.target.value)) || 0 })} />
-              <button type="button" onClick={() => edit(d => { d.seed = Math.floor(Math.random() * 100000) })}>New</button>
+              <Input type="number" aria-label="Seed" className="h-7 bg-background" value={p.seed} onChange={e => edit(d => { d.seed = Math.trunc(Number(e.target.value)) || 0 })} />
+              <Button type="button" variant="outline" size="sm" onClick={() => edit(d => { d.seed = Math.floor(Math.random() * 100000) })}>New</Button>
             </label>
           </section>
           {PART_NAMES.map(part => <section key={part} className={`music-lab-card${silenced(part) ? ' is-muted' : ''}`}>
             <div className="music-lab-card-head">
               <h2>{PART_LABELS[part]}</h2>
-              {mixButtons(part)}
+              {mixButtons(part, PART_LABELS[part])}
             </div>
             <StripControls strip={p.parts[part]} onChange={values => editPart(part, values)} />
             {controls[part]}
@@ -447,5 +454,5 @@ export default function MusicApp() {
         </details>
       </div>
     </div>
-  </main>
+  </main></PortalContainer.Provider>
 }

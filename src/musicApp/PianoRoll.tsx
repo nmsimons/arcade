@@ -6,6 +6,8 @@ import type { MusicEngine } from '../music/musicEngine'
 import { NOTE_NAMES, SCALES } from '../music/musicTheory'
 import type { ScaleName } from '../music/musicTheory'
 import { AutomationLane } from './AutomationLane'
+import { CheckControl, Picker, RangeControl } from './EditorControls'
+import { Button } from '@/components/ui/button'
 
 /** A looping clip editor for one track (MusicApp.tsx), with its automation lane underneath (AutomationLane.tsx). Click an empty cell to draw a note and drag to set its
  * length; drag a note to move it, its right edge to resize it, Alt-drag to copy it; double-click or right-click to
@@ -171,19 +173,15 @@ export function PianoRoll({ track, index, root, scale, engine, onPreview, onChan
 
   return <section className="piano-roll" aria-label={`${track.name} clip`}>
     <div className="piano-roll-toolbar">
-      <label>Loop <select value={track.loopBars} onChange={e => onChange({ loopBars: Number(e.target.value) })}>
-        {LOOP_BARS.map(b => <option key={b} value={b}>{b} bar{b === 1 ? '' : 's'}</option>)}
-      </select></label>
-      <label>Grid <select value={grid} onChange={e => setGrid(Number(e.target.value))}>
-        {GRIDS.map(g => <option key={g.steps} value={g.steps}>{g.label}</option>)}
-      </select></label>
-      <label>Zoom <input type="range" min={8} max={40} value={stepWidth} onChange={e => setStepWidth(Number(e.target.value))} /></label>
-      {!drums && <label><input type="checkbox" checked={fold} onChange={e => setFold(e.target.checked)} /> Fold to scale</label>}
-      <button type="button" onClick={duplicateLoop} disabled={track.loopBars >= MAX_LOOP_BARS}>Duplicate loop</button>
-      <button type="button" onClick={() => commit([], null)} disabled={!track.notes.length}>Clear</button>
-      <label className="piano-roll-velocity">Velocity <input type="range" min={.05} max={1} step={.05} disabled={selectedIndex < 0}
+      <span className="piano-roll-field">Loop <Picker<number> label="Loop" value={track.loopBars} options={LOOP_BARS.map(b => ({ value: b, label: `${b} bar${b === 1 ? '' : 's'}` }))} onChange={loopBars => onChange({ loopBars })} /></span>
+      <span className="piano-roll-field">Grid <Picker<number> label="Grid" value={grid} options={GRIDS.map(g => ({ value: g.steps, label: g.label }))} onChange={setGrid} /></span>
+      <span className="piano-roll-field">Zoom <RangeControl label="Zoom" className="w-24" value={stepWidth} min={8} max={40} step={1} onChange={setStepWidth} /></span>
+      {!drums && <CheckControl checked={fold} onCheckedChange={setFold}>Fold to scale</CheckControl>}
+      <Button type="button" variant="outline" size="sm" onClick={duplicateLoop} disabled={track.loopBars >= MAX_LOOP_BARS}>Duplicate loop</Button>
+      <Button type="button" variant="outline" size="sm" onClick={() => commit([], null)} disabled={!track.notes.length}>Clear</Button>
+      <span className="piano-roll-field piano-roll-velocity">Velocity <RangeControl label="Velocity" className="w-24" min={.05} max={1} step={.05} disabled={selectedIndex < 0}
         value={selectedIndex >= 0 ? notes[selectedIndex].velocity : .8}
-        onChange={e => { const v = Number(e.target.value), n = notes[selectedIndex]; commit(notes.map((m, k) => k === selectedIndex ? { ...n, velocity: v } : m), { ...n, velocity: v }) }} /></label>
+        onChange={v => { const n = notes[selectedIndex]; commit(notes.map((m, k) => k === selectedIndex ? { ...n, velocity: v } : m), { ...n, velocity: v }) }} /></span>
       <span className="piano-roll-count">{track.notes.length} note{track.notes.length === 1 ? '' : 's'}{outside ? `, ${outside} past the loop end` : ''}</span>
     </div>
     <div className="piano-roll-scroll" ref={scroller} tabIndex={0} onKeyDown={keyDown} onScroll={e => setScrollLeft(e.currentTarget.scrollLeft)}>

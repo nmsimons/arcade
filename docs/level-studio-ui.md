@@ -12,8 +12,10 @@ interaction do not.
   alias (`tsconfig.app.json` paths and `vite.config.ts`).
 - `src/games/jumping/studio.css`, imported by `src/index.css`, maps the shadcn
   tokens (`--background`, `--primary`, `--border`, …) onto the game palette in
-  `theme.css`. The tokens are defined only on `.studio-ui` (the studio root), so
-  shadcn utilities resolve nowhere else. It also carries the data-attribute
+  `theme.css`. The tokens are defined only on `.studio-ui` (the studio root), and
+  on `.music-studio-ui`, the music studio's root, from its own palette
+  (`src/musicApp/MusicApp.css`, [music.md](music.md)), so shadcn utilities
+  resolve nowhere else. `@theme inline` here maps them for both. It also carries the data-attribute
   variants shadcn components use (vendored from the `shadcn` package's
   `tailwind.css`); add new ones there if a newly added component needs them.
   If the CLI writes `:root` variables or `@import "shadcn/tailwind.css"` into
@@ -21,6 +23,13 @@ interaction do not.
 - The game's older global rules (`.jumping-game button`, `.jumping-ui button`,
   `.jumping-game kbd`) skip elements with a `data-slot` attribute, which every
   shadcn component sets. Raw buttons elsewhere in the game keep their old look.
+- Two local changes to the vendored components: `Slider` puts its `aria-label`
+  on the thumb (the `role=slider` element Radix names), and `SelectContent`
+  takes a `container` for its portal, so a list can open inside a root that
+  defines the tokens. Re-apply them if `npx shadcn add` overwrites either file.
+  The CLI has also written `import { cn } from "cn"` (an unrelated npm package)
+  into new components and added it as a dependency: import from `@/lib/utils`
+  and remove the package.
 - `builder.css` lays out the panels and styles what components do not: the
   inspector rhythm, dialog shells, the help diagrams and the canvas overlays.
 

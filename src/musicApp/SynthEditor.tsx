@@ -1,4 +1,5 @@
-import { Choice, Slider } from './EditorControls'
+import { CheckControl, Choice, Picker, Slider } from './EditorControls'
+import { Button } from '@/components/ui/button'
 import { percent, seconds } from './editorFormat'
 import { LFO_SHAPES, LFO_SYNC_BEATS, MAX_ROUTES, MOD_DESTINATIONS, MOD_SCALE, MOD_SOURCES, PATCH_RANGES, WAVEFORMS } from '../music/musicPatch'
 import type { Envelope, Lfo, LfoShape, ModDestination, ModRoute, ModSource, Oscillator, SynthPatch, Waveform } from '../music/musicPatch'
@@ -56,7 +57,7 @@ export function SynthEditor({ patch, onChange }: { patch: SynthPatch; onChange: 
       {envelope('ampEnv', 'Amp envelope')}
       <div className="synth-editor-group">
         <h3>Voice</h3>
-        <label className="music-lab-slider"><span>Mono</span><input type="checkbox" checked={patch.mono} onChange={e => set({ mono: e.target.checked })} /><output /></label>
+        <div className="music-lab-slider"><span>Mono</span><CheckControl checked={patch.mono} onCheckedChange={mono => set({ mono })}><span className="sr-only">Mono</span></CheckControl><output /></div>
         <Slider label="Glide" value={patch.glide} min={0} max={1} format={seconds} onChange={v => set({ glide: v })} />
       </div>
       {patch.lfos.map((lfo, i) => {
@@ -74,20 +75,16 @@ export function SynthEditor({ patch, onChange }: { patch: SynthPatch; onChange: 
         {patch.matrix.map((route, i) => {
           const put = (values: Partial<ModRoute>) => set({ matrix: patch.matrix.map((r, k) => k === i ? { ...r, ...values } : r) })
           return <div className="synth-editor-route" key={i}>
-            <select aria-label={`Route ${i + 1} source`} value={route.source} onChange={e => put({ source: e.target.value as ModSource })}>
-              {MOD_SOURCES.map(v => <option key={v} value={v}>{SOURCE_LABELS[v]}</option>)}
-            </select>
+            <Picker<ModSource> label={`Route ${i + 1} source`} value={route.source} options={MOD_SOURCES.map(v => ({ value: v, label: SOURCE_LABELS[v] }))} onChange={source => put({ source })} />
             <span aria-hidden>→</span>
-            <select aria-label={`Route ${i + 1} destination`} value={route.destination} onChange={e => put({ destination: e.target.value as ModDestination })}>
-              {MOD_DESTINATIONS.map(v => <option key={v} value={v}>{DESTINATION_LABELS[v]}</option>)}
-            </select>
+            <Picker<ModDestination> label={`Route ${i + 1} destination`} value={route.destination} options={MOD_DESTINATIONS.map(v => ({ value: v, label: DESTINATION_LABELS[v] }))} onChange={destination => put({ destination })} />
             <Slider label="Amount" value={route.amount} min={-1} max={1} step={.005} format={() => depth(route)} onChange={v => put({ amount: v })} />
-            <button type="button" aria-label={`Remove route ${i + 1}`} onClick={() => set({ matrix: patch.matrix.filter((_, k) => k !== i) })}>×</button>
+            <Button type="button" variant="ghost" size="icon-sm" aria-label={`Remove route ${i + 1}`} onClick={() => set({ matrix: patch.matrix.filter((_, k) => k !== i) })}>×</Button>
           </div>
         })}
         {!patch.matrix.length && <p className="music-lab-hint">No routes: add one to send an LFO, the mod envelope or velocity to a setting.</p>}
-        <button type="button" disabled={patch.matrix.length >= MAX_ROUTES}
-          onClick={() => set({ matrix: [...patch.matrix, { source: 'lfo1', destination: 'cutoff', amount: .2 }] })}>Add route</button>
+        <Button type="button" variant="outline" size="sm" disabled={patch.matrix.length >= MAX_ROUTES}
+          onClick={() => set({ matrix: [...patch.matrix, { source: 'lfo1', destination: 'cutoff', amount: .2 }] })}>Add route</Button>
       </div>
     </div>
   </div>

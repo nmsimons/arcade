@@ -1,26 +1,47 @@
+/* The music studio. Its controls are shadcn/ui (src/components/ui, EditorControls.tsx); this file lays them out and
+   styles what they do not cover (the piano roll, the automation lane). Plain rules here sit outside Tailwind's layers
+   and so win over its utilities: style a control's place, never the control itself. */
 .music-lab { --paper: #f4f2e9; --ink: #303c36; --sage: #adbaa7; --slate: #d3dcd8; --card: #e9e7dc; --accent: #a9ef82;
   min-height: 100dvh; background: var(--paper); color: var(--ink); font: 14px/1.4 system-ui, sans-serif; }
+/* shadcn tokens (as studio.css maps them for the level studio), from the studio's own palette. */
+.music-studio-ui {
+  --radius: 0.3125rem;
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: #e9e7dc;
+  --card-foreground: var(--ink);
+  --popover: var(--paper);
+  --popover-foreground: var(--ink);
+  --primary: var(--ink);
+  --primary-foreground: var(--paper);
+  --secondary: var(--slate);
+  --secondary-foreground: var(--ink);
+  --muted: var(--slate);
+  --muted-foreground: var(--ink);
+  --accent: var(--sage);
+  --accent-foreground: var(--ink);
+  --destructive: #753e2c;
+  --border: var(--slate);
+  --input: var(--sage);
+  --ring: var(--ink);
+  --chrome: var(--ink);
+  --chrome-foreground: var(--paper);
+}
 .music-lab header { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 20px 32px; color: var(--paper); background: var(--ink); }
 .music-lab header p { font: 12px/1.4 ui-monospace, monospace; letter-spacing: .08em; margin: 0; }
 .music-lab h1 { font-size: clamp(32px, 4vw, 52px); line-height: 1; margin: 6px 0 0; letter-spacing: -.04em; font-weight: 800; }
 .music-lab h2 { font-size: 15px; margin: 0 0 8px; }
 .music-lab h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; margin: 18px 0 6px; }
-.music-lab button, .music-lab header a { display: inline-flex; align-items: center; justify-content: center; min-height: 34px; border: 0; padding: 6px 12px; background: var(--slate); color: var(--ink); font: inherit; font-weight: 700; text-decoration: none; cursor: pointer; }
-.music-lab button:disabled { opacity: .5; cursor: default; }
-.music-lab button[aria-pressed=true], .music-lab button.is-current { background: var(--ink); color: var(--paper); }
+/* The piano roll's keys are the only plain buttons left. */
+.music-lab button:where(:not([data-slot])) { display: inline-flex; align-items: center; border: 0; cursor: pointer; }
 .music-lab-transport { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 12px 32px; background: var(--sage); }
-.music-lab-play { min-width: 96px; min-height: 44px !important; font-size: 16px !important; background: var(--ink) !important; color: var(--accent) !important; }
+.music-lab-play { min-width: 96px; }
 .music-lab-position { min-width: 300px; font: 14px ui-monospace, monospace; }
-.music-lab-toggle { display: flex; align-items: center; gap: 6px; font-weight: 600; }
 .music-lab-transport .music-lab-slider { width: 280px; }
 .music-lab-body { display: grid; grid-template-columns: 260px 1fr; gap: 24px; padding: 24px 32px 48px; align-items: start; }
 .music-lab-presets { display: flex; flex-direction: column; gap: 8px; position: sticky; top: 88px; }
 .music-lab-presets ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .music-lab-presets li { display: flex; gap: 4px; }
-.music-lab-presets li button:first-child { flex: 1; justify-content: flex-start; }
-.music-lab-delete { min-width: 34px; }
-.music-lab-presets textarea { width: 100%; box-sizing: border-box; font: 11px ui-monospace, monospace; border: 0; padding: 8px; background: var(--card); color: var(--ink); resize: vertical; }
-.music-lab-presets select, .music-lab-name input { font: inherit; border: 0; padding: 6px 8px; background: var(--card); color: var(--ink); }
 .music-lab-name { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; font-weight: 600; }
 .music-lab-row { display: flex; gap: 6px; flex-wrap: wrap; }
 .music-lab-hint, .music-lab-notice { margin: 0; font-size: 12px; opacity: .75; }
@@ -30,11 +51,8 @@
 .music-lab-card.is-muted { opacity: .5; }
 .music-lab-card-head { display: flex; align-items: center; gap: 6px; }
 .music-lab-card-head h2 { flex: 1; margin: 0; }
-.music-lab-card-head button { min-height: 28px; padding: 4px 10px; font-size: 12px; }
 .music-lab-slider { display: grid; grid-template-columns: 92px 1fr 76px; align-items: center; gap: 8px; min-height: 30px; }
 .music-lab-slider > span { font-weight: 600; }
-.music-lab-slider input[type=range] { width: 100%; accent-color: var(--ink); }
-.music-lab-slider select, .music-lab-slider input[type=number] { font: inherit; border: 0; padding: 4px 6px; background: var(--paper); color: var(--ink); min-width: 0; }
 .music-lab-slider output { font: 12px ui-monospace, monospace; text-align: right; }
 @media (max-width: 760px) {
   .music-lab-body { grid-template-columns: 1fr; padding: 16px; }
@@ -46,13 +64,13 @@
 .music-lab-sequencer { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; margin-bottom: 16px; }
 .music-lab-tracks { display: flex; flex-direction: column; gap: 4px; }
 .music-lab-tracks h2 { margin: 0 0 4px; }
-.music-lab-track { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 4px; padding: 4px 4px 4px 10px; background: var(--card); cursor: pointer; }
+.music-lab-track { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px; padding: 4px 4px 4px 10px; background: var(--card); cursor: pointer; }
 .music-lab-track.is-selected { background: var(--ink); color: var(--paper); }
 .music-lab-track.is-muted .music-lab-track-name { opacity: .45; }
 .music-lab-track-name { display: flex; flex-direction: column; min-width: 0; }
 .music-lab-track-name strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .music-lab-track-name small { font-size: 11px; opacity: .7; }
-.music-lab-track button { min-height: 26px !important; padding: 2px 8px !important; font-size: 11px !important; }
+.music-lab-mix { display: flex; gap: 4px; }
 .music-lab-track-settings { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 0 24px; margin-top: 12px; padding: 12px 16px; background: var(--card); }
 .music-lab-track-settings h2 { grid-column: 1 / -1; }
 .music-lab-section-title { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; margin: 8px 0 10px; }
@@ -60,10 +78,7 @@
 
 .piano-roll { display: flex; flex-direction: column; min-width: 0; background: var(--card); }
 .piano-roll-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 12px; font-size: 13px; font-weight: 600; }
-.piano-roll-toolbar label { display: flex; align-items: center; gap: 6px; }
-.piano-roll-toolbar select { font: inherit; font-weight: 400; border: 0; padding: 4px 6px; background: var(--paper); color: var(--ink); }
-.piano-roll-toolbar input[type=range] { width: 90px; accent-color: var(--ink); }
-.piano-roll-toolbar button { min-height: 28px !important; padding: 4px 10px !important; font-size: 12px !important; }
+.piano-roll-field { display: flex; align-items: center; gap: 8px; }
 .piano-roll-count { font-weight: 400; opacity: .7; margin-left: auto; }
 .piano-roll-scroll { height: 420px; overflow: auto; outline: none; background: #dcdace; overscroll-behavior: contain; }
 .piano-roll-scroll:focus-visible { box-shadow: inset 0 0 0 2px var(--ink); }
@@ -93,26 +108,20 @@
 .synth-editor { grid-column: 1 / -1; margin-top: 8px; }
 .synth-editor-patches { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; font-weight: 600; }
 .synth-editor-patches span { margin-right: 6px; }
-.synth-editor-patches button { min-height: 28px !important; padding: 4px 10px !important; font-size: 12px !important; }
 .synth-editor-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
 .synth-editor-group { padding: 10px 12px; background: var(--paper); }
 .synth-editor-group h3 { margin: 0 0 6px; }
 .synth-editor-group h3 small { margin-left: 6px; font-weight: 400; color: var(--slate); }
 .synth-editor-group .music-lab-slider { grid-template-columns: 78px 1fr 62px; }
-.synth-editor-group .music-lab-slider select { background: var(--card); }
 .synth-editor-matrix { grid-column: 1 / -1; }
 .synth-editor-route { display: grid; grid-template-columns: 110px auto 130px minmax(220px, 1fr) auto; align-items: center; gap: 8px; margin-bottom: 4px; }
-.synth-editor-route select { font: inherit; border: 0; padding: 4px 6px; background: var(--card); color: var(--ink); }
 .synth-editor-route .music-lab-slider { grid-template-columns: 56px 1fr 72px; }
-.synth-editor-route button { min-height: 28px !important; padding: 2px 10px !important; }
-.synth-editor-matrix > button { margin-top: 6px; min-height: 28px !important; padding: 4px 10px !important; font-size: 12px !important; }
+.synth-editor-matrix > [data-slot=button] { margin-top: 6px; }
 
 /* Automation under the piano roll. */
 .automation-lane { display: flex; border-top: 2px solid var(--paper); background: #dcdace; }
 .automation-lane-head { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 6px 4px; box-sizing: border-box; background: var(--paper); font-size: 11px; }
-.automation-lane-head select { font: inherit; border: 0; padding: 2px; background: var(--card); color: var(--ink); width: 100%; }
 .automation-lane-head output { font: 11px ui-monospace, monospace; min-height: 14px; }
-.automation-lane-head button { min-height: 22px !important; padding: 0 6px !important; font-size: 11px !important; }
 .automation-lane-window { position: relative; flex: 1; overflow: hidden; }
 .automation-lane-area { position: relative; cursor: crosshair; touch-action: none;
   background-image: linear-gradient(to right, rgba(48,60,54,.45) 1px, transparent 1px), linear-gradient(to right, rgba(48,60,54,.15) 1px, transparent 1px); }
@@ -129,12 +138,10 @@
 .music-lab-file { font: 11px ui-monospace, monospace; word-break: break-all; }
 .music-lab-sound { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 6px; }
 .music-lab-sound .music-lab-slider { grid-template-columns: 92px minmax(220px, 320px) 60px; }
-.music-lab-sound .music-lab-slider select { background: var(--paper); }
 .music-lab-sound .music-lab-slider output { text-align: left; color: #c76b2f; font-weight: 700; }
-.music-lab-sound button { min-height: 30px !important; padding: 4px 10px !important; font-size: 12px !important; }
 .music-lab-generative { margin-top: 20px; }
 .music-lab-generative summary { cursor: pointer; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; font-weight: 700; margin-bottom: 8px; }
 .music-lab-generative > .music-lab-hint { margin-bottom: 12px; max-width: 760px; }
 .kit-editor { margin-top: 8px; grid-column: 1 / -1; }
-.kit-editor-play { min-height: 0 !important; padding: 0 !important; background: none !important; font-size: 12px !important; text-transform: uppercase; letter-spacing: .08em; }
+.kit-editor-play { text-transform: uppercase; letter-spacing: .08em; }
 .music-lab header nav { display: flex; flex-wrap: wrap; gap: 8px; }

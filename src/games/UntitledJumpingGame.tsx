@@ -78,9 +78,8 @@ import './jumping/interface.css'
 const DevLevelBuilder = import.meta.env.DEV ? lazy(() => import('./jumping/LevelBuilder').then(module => ({ default: module.LevelBuilder }))) : null
 
 /** Where L.A.B.'s music loads from (music/gameMusic.ts): `?music=0` turns it off, and automated browsers play
- * without it unless `?music=1`. The music is development-only until it is ready: a production build has none. */
+ * without it unless `?music=1`. Production plays it too, since December 11, 2026. */
 function gameMusicBase() {
-  if (!import.meta.env.DEV) return null
   const setting = new URLSearchParams(window.location.search).get('music')
   return setting === '0' || navigator.webdriver && setting !== '1' ? null : import.meta.env.BASE_URL
 }

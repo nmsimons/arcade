@@ -13,10 +13,11 @@ channel, levels name a mix, and a level change only crossfades.
 ## In the game now
 
 A song from the music library plays in L.A.B., through the synth
-(`music/gameMusic.ts`), in development only (`npm run dev`): it is not ready
-for players, so a production build plays no music (`gameMusicBase` in
-`UntitledJumpingGame.tsx`), as the music lab is development-only too. Levels
-may still name their songs; production ignores them. Each level (facility areas too) may name its own in its
+(`music/gameMusic.ts`), in development and in production builds alike (since
+December 11, 2026; before it, `gameMusicBase` in `UntitledJumpingGame.tsx`
+kept music to development). The songs are static files in `public/music`, so
+production loads them as development does; only the music lab, which edits
+them, stays development-only. Each level (facility areas too) may name its own in its
 optional `music` field, a file in `public/music/songs`, or `"none"` for
 silence; a level without one plays the game song,
 `public/music/songs/main-theme.json` (since December 9; before it,
@@ -67,8 +68,8 @@ plays the new version on its next load.
   moving the slider brings muted music back. The volume scales `MUSIC_LEVEL`
   (with the pause's 30% on top) and settles in a fifth of a second. Kept on
   this device as `jumping:music` (`music/musicSettings.ts`), not in the save
-  or the account. Only offered where the game plays music, so not in a
-  production build or with `?music=0`.
+  or the account. Only offered where the game plays music, so not with
+  `?music=0`.
 - `?music=0` turns it off. Automated browsers (Playwright) play without it,
   so the game's other audio tests hear only the game, unless `?music=1`.
 - Tested in `tests/browser/jumpingMusicGame.dev.spec.mjs`: the song loads,

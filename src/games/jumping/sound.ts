@@ -904,7 +904,7 @@ export class JumpingSoundSession {
     this.music?.setUnderwater(this.underwater)
   }
 
-  /** Whether this session plays music at all (development builds, without `?music=0`). */
+  /** Whether this session plays music at all (without `?music=0`). */
   get hasMusic() { return this.musicBase !== null }
 
   /** The player's music volume, 0 (muted) to 1. */

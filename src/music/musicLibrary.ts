@@ -1,5 +1,5 @@
-// The music library: songs, patches and kits as JSON files in public/music, made and edited in the music lab
-// (MusicLab.tsx) and written by the development server (scripts/dev-music.ts). A track loads a copy of a patch or
+// The music library: songs, patches and kits as JSON files in public/music, made and edited in the music studio
+// (src/musicApp/MusicApp.tsx) and written by the development server (scripts/dev-music.ts). A track loads a copy of a patch or
 // kit; saving it back updates the library for every song that loads it next.
 import { DEFAULT_PRESET, INSTRUMENT_DEFAULTS, INSTRUMENTS, newTrack, readPreset } from './musicPreset.ts'
 import type { Instrument, MusicPreset, Track } from './musicPreset.ts'
@@ -48,7 +48,7 @@ export function fileName(name: string) {
   const slug = name.toLowerCase().normalize('NFKD').replace(/[^\w\s-]/g, '').trim().replace(/[\s_-]+/g, '-').slice(0, 60).replace(/^-+|-+$/g, '')
   return `${slug || 'untitled'}.json`
 }
-export { isMusicFileName } from './songChoice.ts'
+export { isMusicFileName } from './musicNames.ts'
 
 /** A track's sound as a patch file, to save to the library. */
 export function patchOf(track: Track, name: string): PatchFile {

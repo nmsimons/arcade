@@ -6,10 +6,10 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { devMusicMiddleware } from '../scripts/dev-music.ts'
-import { LIBRARY_KINDS, READERS, edited, fileName, isMusicFileName, newSong, patchOf, withKit, withPatch } from '../src/games/jumping/music/musicLibrary.ts'
-import { newTrack } from '../src/games/jumping/music/musicPreset.ts'
+import { LIBRARY_KINDS, READERS, edited, fileName, isMusicFileName, newSong, patchOf, withKit, withPatch } from '../src/music/musicLibrary.ts'
+import { newTrack } from '../src/music/musicPreset.ts'
 
-// The music lab's files (docs/jumping-music.md): songs, patches and kits in public/music, written only through the
+// The music studio's files (docs/music.md): songs, patches and kits in public/music, written only through the
 // development server's music endpoint.
 async function server(t) {
   const project = await mkdtemp(join(tmpdir(), 'music-files-'))

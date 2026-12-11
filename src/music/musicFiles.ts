@@ -1,4 +1,4 @@
-// The music lab's side of the development server's music files (scripts/dev-music.ts).
+// The music studio's side of the development server's music files (scripts/dev-music.ts).
 import type { Library, LibraryKind, LibraryEntry, PatchFile, KitFile, SongFile } from './musicLibrary.ts'
 
 const ENDPOINT = '/__arcade/music'

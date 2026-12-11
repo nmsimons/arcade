@@ -1,6 +1,6 @@
 import { KeyboardDialog } from '../games/hardVacuum/KeyboardDialog'
 import { useControlHints } from '../games/hardVacuum/controlHints'
-import { ARCADE_GAMES } from './games'
+import { ARCADE_GAMES, MUSIC_APP_PATH } from './games'
 import { GameArt } from './GameArt'
 import { AccountSurface } from '../accounts/AccountSurface'
 import { getPlatform } from '../platform/runtime'
@@ -46,6 +46,9 @@ export function ArcadeMenu({ selectedIndex, onSelection, onPlay }: {
           <p>I also make <a data-menu-link href="https://piggybanksonline.com" target="_blank" rel="noopener noreferrer">Piggy Banks Online</a>, a simple budgeting app built around virtual piggy banks.</p>
         </div>
         <nav aria-label="Arcade links">
+          {/* Development-only: the music studio saves songs through the dev server. */}
+          {import.meta.env.DEV && <a data-menu-link href={MUSIC_APP_PATH}
+            onClick={event => { event.preventDefault(); onPlay(MUSIC_APP_PATH) }}>Music studio</a>}
           {platform.kind === 'web' && <a data-menu-link href={`${import.meta.env.BASE_URL}downloads/`}>Downloads</a>}
           <a data-menu-link href={`${import.meta.env.BASE_URL}privacy.html`}>Privacy policy</a>
           <a data-menu-link href={`${import.meta.env.BASE_URL}terms.html`}>Terms of service</a>

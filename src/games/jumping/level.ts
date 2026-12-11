@@ -41,7 +41,7 @@ import { isTerrainMaterial } from './terrainMaterials.ts'
 import { isGroundCover } from './terrainGroundCover.ts'
 import type { TerrainMaterial } from './terrainMaterials.ts'
 import { wallFinish } from './wallFinish.ts'
-import { isLevelMusic } from './music/songChoice.ts'
+import { isLevelMusic } from './songChoice.ts'
 import type { WallFinish } from './wallFinish.ts'
 import { stainSetting, type StainSetting } from './wallWear.ts'
 import { MAX_LOOSE_PANELS, isPanelContents, isPanelHang, loosePanelRect, panelledAt } from './wallLoosePanels.ts'
@@ -103,7 +103,7 @@ export interface JumpLevel {
   wallFinish?: Exclude<WallFinish, 'course'>
   /** How much water has stained the room (wallWear.ts); omitted for Heavy. Artwork only. */
   stains?: StainSetting
-  /** The song it plays (music/songChoice.ts): a file in public/music/songs, or `"none"`; omitted for the game's song. */
+  /** The song it plays (songChoice.ts): a file in public/music/songs, or `"none"`; omitted for the game's song. */
   music?: string
   times?: TimeTargets
   props?: PropDefinition[]; mechanisms?: Mechanism[]; triggers?: Trigger[]; robots?: Pusher[]

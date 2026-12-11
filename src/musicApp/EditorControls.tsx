@@ -1,5 +1,5 @@
-// The music lab's controls (MusicLab.tsx, SynthEditor.tsx): labelled sliders and choices.
-import { percent, setDraggingSlider } from './musicLabFormat'
+// The music studio's controls (MusicApp.tsx, SynthEditor.tsx): labelled sliders and choices.
+import { percent, setDraggingSlider } from './editorFormat'
 
 /** A labelled slider. `log` spreads the range evenly in ratio, for times and frequencies whose small values matter. */
 export function Slider({ label, value, min, max, step = .01, log = false, format = percent, onChange }: {

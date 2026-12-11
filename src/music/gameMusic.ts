@@ -1,27 +1,26 @@
-// L.A.B.'s music (docs/jumping-music.md): the level's song from the music library (music/songChoice.ts), played by
-// the music synth on a channel of its own in the game's audio context, for as long as L.A.B. is open. Screen changes
-// and the effects' silence() leave it playing: pausing turns it down, the bus ending fades it out, and under water it
-// is dulled. A level with another song crossfades to it once it has loaded. Losing the focus (another tab or window)
-// stops it; it starts again from the top on return.
+// A game's music (docs/music.md): songs from the music library, played by the music synth on a channel of their own
+// in the game's audio context, for as long as the game keeps it. The game's own sound effects never touch it: pausing
+// turns it down, an ending fades it out, and under water it is dulled. Another song crossfades in once it has loaded.
+// Losing the focus (another tab or window) stops it; it starts again from the top on return. Games hold it through a
+// MusicChannel (musicChannel.ts), which loads this file, and the synth with it, only once audio unlocks.
 import { MusicEngine } from './musicEngine.ts'
 import { LIBRARY_DIRECTORY, readSongFile } from './musicLibrary.ts'
 import type { SongFile } from './musicLibrary.ts'
-import { GAME_SONG } from './songChoice.ts'
 
-export { GAME_SONG }
-/** The music's level at full volume, under the game's own sound: the game's effects at their loudest sit near -40
- * dBFS (a coin, a switch) to -48 (a footstep). The game song, main theme, renders near -25 dBFS RMS on its own, so
- * this puts it near -42, just under a coin (raised from .02 on December 9, when it was too quiet to follow). Demo
- * songs mixed near -13 would come out near -30, over the effects. The player turns it down from the pause menu
- * (musicSettings.ts). */
+/** The music's level at full volume, unless a game sets its own (`MusicOptions.level`). Tuned under L.A.B.'s sound:
+ * its effects at their loudest sit near -40 dBFS (a coin, a switch) to -48 (a footstep). L.A.B.'s game song, main
+ * theme, renders near -25 dBFS RMS on its own, so this puts it near -42, just under a coin (raised from .02 on
+ * December 9, when it was too quiet to follow). Demo songs mixed near -13 would come out near -30, over the effects.
+ * The player turns it down from the pause menu (musicSettings.ts). */
 export const MUSIC_LEVEL = .14
-/** How loud the music is on each kind of screen, as a share of MUSIC_LEVEL. */
+/** How loud the music is on each kind of screen, as a share of the music's level: the game being played, a pause (or
+ * a menu over the game), and an ending or anything else the music should fade out under. */
 export type MusicMood = 'playing' | 'paused' | 'ending'
 const MOOD_LEVEL: Record<MusicMood, number> = { playing: 1, paused: .3, ending: 0 }
 const MOOD_FADE: Record<MusicMood, number> = { playing: 1.5, paused: .5, ending: 3 }
 /** The music fades in this long once the song arrives, after the first key press or click. */
 const FADE_IN = 4
-/** One level's song gives way to the next's over this long: the old fading out as the new fades in. */
+/** One song gives way to the next over this long (a change of level in L.A.B.): the old fading out as the new fades in. */
 export const CROSSFADE = 3
 /** Losing the focus fades the music out this fast, then stops it. */
 const AWAY_FADE = .4
@@ -35,34 +34,40 @@ export const songUrl = (base: string, file: string) => `${base}${LIBRARY_DIRECTO
 /** A song playing: its engine, and its own fade into the music channel, for crossfading. */
 interface Deck { file: string; engine: MusicEngine; fade: GainNode }
 
-export const gameSongUrl = (base: string) => `${base}${LIBRARY_DIRECTORY}/songs/${GAME_SONG}`
+export interface MusicOptions {
+  /** The music's level at full volume (default `MUSIC_LEVEL`): set it under the game's own sound. */
+  level?: number
+  load?: typeof fetch
+}
 
 export class GameMusic {
   private readonly ctx: BaseAudioContext
   private readonly channel: GainNode
   private readonly base: string
   private readonly load: typeof fetch
-  /** The song playing, and those fading out after a change of level. */
+  private readonly level: number
+  /** The song playing, and those fading out after a change of song. */
   private deck: Deck | null = null
   private readonly leaving = new Map<Deck, ReturnType<typeof setTimeout>>()
   /** The song asked for last (null for none), and a count of asks, so a slow load cannot win over a later ask. */
   private wanted: string | null | undefined
   private asks = 0
-  /** Songs loaded this session: going back to a level plays its song without loading it again. */
+  /** Songs loaded this session: going back to a song (a level's, in L.A.B.) plays it without loading it again. */
   private readonly songs = new Map<string, Promise<SongFile | null>>()
   private readonly timer: ReturnType<typeof setInterval>
   private stopping: ReturnType<typeof setTimeout> | null = null
   private mood: MusicMood = 'playing'
   private underwater = false
-  /** The player's volume from the pause menu (musicSettings.ts `musicGain`): a share of MUSIC_LEVEL, 0 when muted. */
+  /** The player's volume from the pause menu (musicSettings.ts `musicGain`): a share of the level, 0 when muted. */
   private volume = 1
   /** The tab is hidden or another window has the focus: the music stops, and starts again from the top on return. */
   private away = false
   private disposed = false
 
-  /** `song` is the first song to play, a file in public/music/songs, or null for none yet. */
-  constructor(ctx: BaseAudioContext, base: string, song: string | null = GAME_SONG, load: typeof fetch = fetch) {
-    this.ctx = ctx; this.base = base; this.load = load
+  /** `base` is the site's base URL, which the library is under; `song` is the first song to play, a file in
+   * public/music/songs, or null for none yet. */
+  constructor(ctx: BaseAudioContext, base: string, song: string | null, { level = MUSIC_LEVEL, load = fetch }: MusicOptions = {}) {
+    this.ctx = ctx; this.base = base; this.load = load; this.level = level
     this.channel = ctx.createGain(); this.channel.gain.value = 0; this.channel.connect(ctx.destination)
     if (typeof window !== 'undefined') {
       window.addEventListener('blur', this.focus); window.addEventListener('focus', this.focus)
@@ -105,7 +110,7 @@ export class GameMusic {
         } catch { return null /* Music is optional: the game plays on without it. */ }
       })()
       this.songs.set(file, song)
-      // A file that would not load may be there next time (saved from the music lab meanwhile).
+      // A file that would not load may be there next time (saved from the music studio meanwhile).
       void song.then(loaded => { if (!loaded) this.songs.delete(file) })
     }
     return song
@@ -152,7 +157,7 @@ export class GameMusic {
   private fade(seconds: number) {
     if (!this.deck) return
     const now = this.ctx.currentTime, gain = this.channel.gain
-    gain.cancelScheduledValues(now); gain.setTargetAtTime(this.away ? 0 : MUSIC_LEVEL * MOOD_LEVEL[this.mood] * this.volume, now, seconds / 4)
+    gain.cancelScheduledValues(now); gain.setTargetAtTime(this.away ? 0 : this.level * MOOD_LEVEL[this.mood] * this.volume, now, seconds / 4)
   }
 
   get playing() { return !!this.deck?.engine.playing }

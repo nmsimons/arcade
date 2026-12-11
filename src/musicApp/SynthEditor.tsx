@@ -1,7 +1,7 @@
-import { Choice, Slider } from './MusicLabControls'
-import { percent, seconds } from './musicLabFormat'
-import { LFO_SHAPES, LFO_SYNC_BEATS, MAX_ROUTES, MOD_DESTINATIONS, MOD_SCALE, MOD_SOURCES, PATCH_RANGES, WAVEFORMS } from './music/musicPatch'
-import type { Envelope, Lfo, LfoShape, ModDestination, ModRoute, ModSource, Oscillator, SynthPatch, Waveform } from './music/musicPatch'
+import { Choice, Slider } from './EditorControls'
+import { percent, seconds } from './editorFormat'
+import { LFO_SHAPES, LFO_SYNC_BEATS, MAX_ROUTES, MOD_DESTINATIONS, MOD_SCALE, MOD_SOURCES, PATCH_RANGES, WAVEFORMS } from '../music/musicPatch'
+import type { Envelope, Lfo, LfoShape, ModDestination, ModRoute, ModSource, Oscillator, SynthPatch, Waveform } from '../music/musicPatch'
 
 /** The Synth instrument's front panel (musicPatch.ts): oscillators, mixer, filter, envelopes and modulation. */
 const R = PATCH_RANGES

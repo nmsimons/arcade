@@ -1,9 +1,10 @@
 import { test, expect } from './helpers/test.mjs'
 import { finishJumpingEntrance, useLevelFixtures } from './helpers/jumpingLevels.mjs'
 import { blankTrial } from '../../src/games/jumping/level.ts'
-import { CROSSFADE, GAME_SONG, MUSIC_LEVEL } from '../../src/games/jumping/music/gameMusic.ts'
+import { CROSSFADE, MUSIC_LEVEL } from '../../src/music/gameMusic.ts'
+import { GAME_SONG } from '../../src/games/jumping/songChoice.ts'
 
-// L.A.B.'s music (docs/jumping-music.md, music/gameMusic.ts): a song from the music library on its own channel of
+// L.A.B.'s music (docs/jumping-music.md, src/music/gameMusic.ts): a song from the music library on its own channel of
 // the game's audio context. It plays through screen changes without restarting, is turned down while paused, stops
 // while another tab or window has the focus, and stops with the rest of the audio on leaving L.A.B.
 async function setup(page, query, music) {
@@ -108,7 +109,7 @@ test('a change of song crossfades once the new one has loaded; a missing one lea
   await setup(page, '&music=1')
   const state = await page.evaluate(async ([crossfade, gameSong]) => {
     document.hasFocus = () => true
-    const { GameMusic } = await import('/src/games/jumping/music/gameMusic.ts')
+    const { GameMusic } = await import('/src/music/gameMusic.ts')
     const ctx = new AudioContext(); await ctx.resume()
     const wait = seconds => new Promise(resolve => setTimeout(resolve, seconds * 1000))
     const until = async (check, seconds = 10) => { for (let t = 0; t < seconds && !check(); t += .05) await wait(.05); return check() }

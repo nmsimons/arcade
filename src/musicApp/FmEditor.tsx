@@ -1,9 +1,9 @@
-import { Choice, Slider } from './MusicLabControls'
-import { seconds } from './musicLabFormat'
-import { FM_ALGORITHMS, FM_COARSE, FM_RANGES, isCarrier } from './music/musicFm'
-import type { FmLfo, FmOperator, FmPatch } from './music/musicFm'
-import { LFO_SHAPES, LFO_SYNC_BEATS } from './music/musicPatch'
-import type { Envelope, LfoShape } from './music/musicPatch'
+import { Choice, Slider } from './EditorControls'
+import { seconds } from './editorFormat'
+import { FM_ALGORITHMS, FM_COARSE, FM_RANGES, isCarrier } from '../music/musicFm'
+import type { FmLfo, FmOperator, FmPatch } from '../music/musicFm'
+import { LFO_SHAPES, LFO_SYNC_BEATS } from '../music/musicPatch'
+import type { Envelope, LfoShape } from '../music/musicPatch'
 
 /** The FM instrument's front panel (musicFm.ts): the algorithm, four operators, feedback, chorus and the LFO. */
 const R = FM_RANGES

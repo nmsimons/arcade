@@ -1,8 +1,8 @@
 // Which song a level plays (docs/jumping-music.md). Apart from the synth and the library's readers, so a level can
 // name a song, and the studio list one, without loading either.
+import { isMusicFileName } from '../../music/musicNames.ts'
 
-/** A music file's name in public/music/<kind>: lower-case words joined by hyphens, ending in .json. */
-export const isMusicFileName = (file: string) => /^[a-z0-9]+(?:-[a-z0-9]+)*\.json$/.test(file) && file.length <= 70
+export { isMusicFileName }
 /** The song a level plays when it names none, a file in public/music/songs. */
 export const GAME_SONG = 'main-theme.json'
 /** A level's `music` that plays no music at all. Not a file name (no .json), so no song can take it. */

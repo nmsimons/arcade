@@ -1,6 +1,6 @@
-import { Slider } from './MusicLabControls'
-import { DRUM_SOUNDS, KIT_RANGES } from './music/musicKit'
-import type { Drum, Kit } from './music/musicKit'
+import { Slider } from './EditorControls'
+import { DRUM_SOUNDS, KIT_RANGES } from '../music/musicKit'
+import type { Drum, Kit } from '../music/musicKit'
 
 /** A drums track's kit (musicKit.ts): each drum's tuning, ring, tone and level. Click a drum's name to hear it. */
 export function KitEditor({ kit, onChange, onPreview }: { kit: Kit; onChange: (kit: Kit) => void; onPreview: (pitch: number) => void }) {

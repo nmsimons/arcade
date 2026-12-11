@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
-import { STEPS_PER_BAR, STRIP_TARGETS, SYNTH_TARGETS } from './music/musicPreset'
-import type { Automation, AutomationPoint, AutomationTarget, Track } from './music/musicPreset'
-import { automationValue } from './music/musicSequence'
-import type { MusicEngine } from './music/musicEngine'
+import { STEPS_PER_BAR, STRIP_TARGETS, SYNTH_TARGETS } from '../music/musicPreset'
+import type { Automation, AutomationPoint, AutomationTarget, Track } from '../music/musicPreset'
+import { automationValue } from '../music/musicSequence'
+import type { MusicEngine } from '../music/musicEngine'
 
 /** A clip's automation (PianoRoll.tsx): one setting at a time, drawn as a line through points that loops with the
  * clip. Click to add a point and drag to place it; drag a point to move it; double-click or right-click to remove

@@ -1,6 +1,7 @@
 import { fillTireSound, TIRE_SOUND } from './tireSound.ts'
 import { COLLISION_SOUND_SECONDS, fillCollisionSound } from './collisionSound.ts'
 import type { CollisionMaterial } from './types'
+import type { MusicChannel } from '../../music/musicChannel'
 
 type ImpactVoice = {source:AudioBufferSourceNode;gain:GainNode}
 
@@ -85,10 +86,20 @@ export class ArmorSoundSystem {
     tires.friction.stop(now + .07)
   }
 
+  /** The game's music (docs/music.md), played in this context on a channel of its own once audio unlocks. */
+  private music: MusicChannel | null = null
+
+  /** Play the game's music here, or none (leaving the game). */
+  setMusic(channel: MusicChannel | null) {
+    this.music = channel
+    if (channel && this.ctx) channel.attach(this.ctx)
+  }
+
   init() {
     if (this.initialized) { void this.ctx?.resume().catch(() => {}); return }
     this.ctx = new AudioContext()
     this.initialized = true
+    this.music?.attach(this.ctx)
   }
 
   startEngine() {

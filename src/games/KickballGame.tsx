@@ -15,6 +15,13 @@ import type { MotorDrive } from './bumperBall/motorSound'
 import { COLORS, DISPLAY_FONT, INK, drawCourt, drawGoal, drawGoalFrame, drawBumper, drawBall, drawVehicle, drawScoreboard, drawBoostMeter } from './bumperBall/render'
 import type { Vector3 } from './bumperBall/render'
 import { GameArt } from '../arcade/GameArt'
+import { useGameMusic } from '../music/useGameMusic'
+import { MusicControls } from '../music/MusicControls'
+import type { MusicChannel } from '../music/musicChannel'
+
+/** The song Bumper Ball plays (docs/music.md), a file in public/music/songs, or null for none yet. It plays through
+ * the match and goals, and is turned down while paused and in the menus. */
+const BUMPER_BALL_SONG: string | null = null
 
 type GameState = 'menu' | 'playing' | 'paused' | 'goal' | 'gameOver'
 
@@ -25,10 +32,19 @@ const BASE_VIEWPORT = { width: 1280, height: 800 } as const
 class SoundSystem {
   private ctx: AudioContext | null = null
   private motor: BumperMotorSound | null = null
+  /** The game's music (docs/music.md), played in this context on a channel of its own once audio unlocks. */
+  private music: MusicChannel | null = null
+
+  /** Play the game's music here, or none (leaving the game). */
+  setMusic(channel: MusicChannel | null) {
+    this.music = channel
+    if (channel && this.ctx) channel.attach(this.ctx)
+  }
 
   init() {
     if (!this.ctx) {
       this.ctx = new AudioContext()
+      this.music?.attach(this.ctx)
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => {})
   }
@@ -234,6 +250,13 @@ export function KickballGame({ onExit }: KickballGameProps) {
   const keysRef = useRef<Set<string>>(new Set())
   const viewportSizeRef = useRef({ width: 800, height: 600 })
   const soundsRef = useRef<SoundSystem>(new SoundSystem())
+  const music = useGameMusic('bumper-ball', BUMPER_BALL_SONG), musicChannel = music.channel
+  useEffect(() => {
+    const sounds = soundsRef.current
+    sounds.setMusic(musicChannel)
+    return () => sounds.setMusic(null)
+  }, [musicChannel])
+  useEffect(() => { musicChannel.setMood(gameState === 'playing' || gameState === 'goal' ? 'playing' : 'paused') }, [musicChannel, gameState])
   const goalCelebrationRef = useRef(0)
   const lastScorerRef = useRef<'red' | 'blue'>('red')
   const goalFlashRef = useRef(0)
@@ -804,6 +827,7 @@ export function KickballGame({ onExit }: KickballGameProps) {
               >
                 Back
               </button>
+              {music.controls && <MusicControls {...music.controls} rowClassName="menu-music-volume" buttonClassName="menu-button bumper-button bumper-button-secondary" />}
             </div>
           </div>
         </KeyboardDialog>

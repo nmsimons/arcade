@@ -27,20 +27,30 @@ import { controllerDialog, controlDialog, scrollDialog } from './controllerUi'
 import { ControlHintsContext, controlHint } from './controlHints'
 import { ControlPrompt } from './ControlPrompt'
 import { TrainingHud, TrainingOverlay } from './TrainingUi'
+import { useGameMusic } from '../../music/useGameMusic'
+import type { MusicMood } from '../../music/musicChannel'
+
+/** The song Hard Vacuum plays (docs/music.md), a file in public/music/songs, or null for none yet. It plays in flight,
+ * turned down in menus and fading out at a checkpoint, where the store's own music takes over. */
+const HARD_VACUUM_SONG: string | null = null
 
 /** Browser adapter: focus, input, menus, snapshots, audio, storage and presentation only. */
 export function HardVacuumGame({ onExit }: HardVacuumGameProps) {
   const [trainingFrom,setTrainingFrom]=useState<'menu' | 'paused' | null>(null)
+  // The expedition's music, in the game's audio context; flight training plays under it, turned down.
+  const music = useGameMusic('hard-vacuum', HARD_VACUUM_SONG)
+  useEffect(() => { sounds.setMusic(music.channel); return () => sounds.setMusic(null) }, [music.channel])
   // Keep the live expedition (including velocity, tether and world objects),
   // not just its save. Only the visible flight owns input, audio and animation.
   return <>
-    <HardVacuumFlight active={trainingFrom===null} onExit={onExit} training={false} onTraining={fromPause=>setTrainingFrom(fromPause ? 'paused' : 'menu')} />
+    <HardVacuumFlight active={trainingFrom===null} onExit={onExit} training={false} onTraining={fromPause=>setTrainingFrom(fromPause ? 'paused' : 'menu')} music={music} />
     {trainingFrom!==null && <HardVacuumFlight onExit={()=>setTrainingFrom(null)} training returnToExpedition={trainingFrom==='paused'} />}
   </>
 }
 
-function HardVacuumFlight({ onExit, training, active = true, returnToExpedition = false, onTraining }: HardVacuumGameProps & {
+function HardVacuumFlight({ onExit, training, active = true, returnToExpedition = false, onTraining, music }: HardVacuumGameProps & {
   training:boolean;active?:boolean;returnToExpedition?:boolean;onTraining?:(fromPause:boolean)=>void
+  music?:ReturnType<typeof useGameMusic>
 }) {
   const rootRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -299,6 +309,13 @@ function HardVacuumFlight({ onExit, training, active = true, returnToExpedition 
       window.removeEventListener('focus', handleFocus); document.removeEventListener('visibilitychange', handleVisibility)
     }
   }, [active, session, dispatch, controller, devMapRevealed, toggleOverview, toggleMapZoom, setSurveyOpen])
+  const channel = music?.channel
+  useEffect(() => {
+    if (!channel) return
+    // Full in flight, turned down in menus and training, and out at a checkpoint under the store's music.
+    const mood: MusicMood = !active ? 'paused' : gameState === 'docked' ? 'ending' : ['playing', 'dying', 'docking'].includes(gameState) ? 'playing' : 'paused'
+    channel.setMood(mood)
+  }, [channel, active, gameState])
   useEffect(() => {
     if (!active) return
     if (gameState !== 'playing' || devOpen || mapOpen) { sounds.stopThrust(); sounds.stopRepairHum(); sounds.stopPhaser(); sounds.stopRadiation() }
@@ -482,7 +499,7 @@ function HardVacuumFlight({ onExit, training, active = true, returnToExpedition 
         launchBusy={!!session.refs.runtimeRef.current.recovery}
         journalOpen={journalOpen} onJournal={() => setJournalOpen(true)} onCloseJournal={() => setJournalOpen(false)}
         onResume={resumeFlight}
-        onMenu={() => dispatch({ type: 'menu' })} onExit={exitToGameSelect}
+        onMenu={() => dispatch({ type: 'menu' })} onExit={exitToGameSelect} music={music?.controls}
       />}
       </div>
       {mapOpen && <StationSurveyControls controllerLayout={controller.layout} overview={mapOverview} zoom={mapZoom} onZoom={toggleMapZoom} onPan={panSurvey} onOverview={toggleOverview} onClose={() => setSurveyOpen(false)} />}

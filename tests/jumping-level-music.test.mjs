@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { blankTrial, parseLevel } from '../src/games/jumping/level.ts'
-import { GAME_SONG, NO_MUSIC, levelSong } from '../src/games/jumping/music/songChoice.ts'
+import { GAME_SONG, NO_MUSIC, levelSong } from '../src/games/jumping/songChoice.ts'
 
 // A level's `music` (docs/jumping-music.md): a song in public/music/songs, "none", or left out for the game's song.
 const level = music => ({ ...blankTrial(), ...(music === undefined ? {} : { music }) })

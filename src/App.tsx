@@ -11,6 +11,7 @@ import { createKeyboardGate } from './games/hardVacuum/keyboardGate'
 import { ControlHintsContext } from './games/hardVacuum/controlHints'
 import { ArcadeMenu } from './arcade/ArcadeMenu'
 import { LAB_PATH } from './branding/lab'
+import { MUSIC_APP_PATH } from './arcade/games'
 
 const HardVacuumGame = lazy(() => import('./games/HardVacuumGame').then(m => ({ default: m.HardVacuumGame })))
 const HelloWorldGame = lazy(() => import('./games/HelloWorldGame').then(m => ({ default: m.HelloWorldGame })))
@@ -23,7 +24,8 @@ const UntitledJumpingGame = lazy(() => import('./games/UntitledJumpingGame').the
 const LightingLab = import.meta.env.DEV ? lazy(() => import('./games/jumping/LightingLab')) : null
 const ModelReview = import.meta.env.DEV ? lazy(() => import('./games/jumping/PlayerModelReview')) : null
 const EndingReview = import.meta.env.DEV ? lazy(() => import('./games/jumping/EndingReview')) : null
-const MusicLab = import.meta.env.DEV ? lazy(() => import('./games/jumping/MusicLab')) : null
+/** The arcade's music studio (docs/music.md): development-only, as saving songs needs the dev server. */
+const MusicApp = import.meta.env.DEV ? lazy(() => import('./musicApp/MusicApp')) : null
 
 export default function App({ accountControls }: { accountControls?: ReactNode }) {
   const navigate = useNavigate()
@@ -95,10 +97,12 @@ export default function App({ accountControls }: { accountControls?: ReactNode }
       <Route path="/bumper-ball" element={<GameViewport><KickballGame onExit={() => navigate('/', { replace: true })} /></GameViewport>} />
       <Route path="/sling-load" element={<GameViewport><SlingLoadGame onExit={() => navigate('/', { replace: true })} /></GameViewport>} />
       <Route path="/hello-world" element={<GameViewport><HelloWorldGame onExit={() => navigate('/', { replace: true })} /></GameViewport>} />
+      {MusicApp && <Route path={MUSIC_APP_PATH} element={<MusicApp />} />}
+      {/* The studio was L.A.B.'s music lab until December 11, 2026. */}
+      {MusicApp && <Route path={`${LAB_PATH}/music`} element={<Navigate to={MUSIC_APP_PATH} replace />} />}
       {LightingLab && <Route path={`${LAB_PATH}/lighting-lab`} element={<LightingLab />} />}
       {ModelReview && <Route path={`${LAB_PATH}/model-review`} element={<ModelReview />} />}
       {EndingReview && <Route path={`${LAB_PATH}/ending-review`} element={<EndingReview />} />}
-      {MusicLab && <Route path={`${LAB_PATH}/music`} element={<MusicLab />} />}
       <Route path={`${LAB_PATH}/*`} element={<GameViewport><UntitledJumpingGame onExit={onExit} /></GameViewport>} />
 
       {/* Back-compat redirects */}

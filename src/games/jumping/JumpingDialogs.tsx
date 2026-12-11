@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { MUSIC_VOLUME_STEP, musicVolume, type MusicSettings } from './music/musicSettings'
+import { MusicControls, type MusicControlsProps } from '../../music/MusicControls'
 import { KeyboardDialog } from '../hardVacuum/KeyboardDialog'
 import { LabLogo } from '../../branding/LabLogo'
 import { formatTime } from './challenge'
@@ -109,26 +109,6 @@ function ProgressReport({ progress }: { progress: StartProgress }) {
   </section>
 }
 
-type MusicControlsProps = MusicSettings & { onChange: (settings: MusicSettings) => void }
-
-/**
- * The pause menu's music: a volume slider (left and right on a controller or the keys, in tens) and a mute that keeps
- * the volume for when it is turned off. Moving the slider brings muted music back.
- */
-function MusicControls({ volume, muted, onChange }: MusicControlsProps) {
-  const percent = Math.round(volume * 100)
-  return <>
-    <label className="jumping-music-volume">
-      <span>Music volume</span>
-      <input type="range" data-menu-range min={0} max={1} step={MUSIC_VOLUME_STEP} value={volume}
-        aria-valuetext={muted ? `${percent}%, muted` : `${percent}%`}
-        onChange={event => onChange({ volume: musicVolume(Number(event.currentTarget.value)), muted: false })} />
-      <output aria-hidden="true">{muted ? 'Muted' : `${percent}%`}</output>
-    </label>
-    <button role="switch" aria-checked={muted} onClick={() => onChange({ volume, muted: !muted })}>Mute music <span>{muted ? 'On' : 'Off'}</span></button>
-  </>
-}
-
 type SystemMenuMode =
   | { mode: 'start'; fresh: boolean; opening: string; onContinue: () => void; onRestartGame: () => void }
   | { mode: 'pause'; onResume: () => void; restartLabel: string; onRestart: () => void; leave?: { label: string; onLeave: () => void }; onDownloadRecording?: () => void; music?: MusicControlsProps }
@@ -199,7 +179,7 @@ function SystemMenu(props: SystemMenuMode & {
           {props.leave && <button onClick={props.leave.onLeave}>{props.leave.label}</button>}
           {progress && <button onClick={() => setView('progress')}>Progress</button>}
           <button onClick={() => setView('controls')}>Controls</button>
-          {props.music && <MusicControls {...props.music} />}
+          {props.music && <MusicControls {...props.music} rowClassName="jumping-music-volume" />}
           {props.onDownloadRecording && <button onClick={props.onDownloadRecording} title="Save this run's controls from the entrance, for a regression test">Download recording</button>}
         </nav>}
       </div>

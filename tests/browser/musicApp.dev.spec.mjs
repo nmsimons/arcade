@@ -1,11 +1,11 @@
 import { test, expect } from './helpers/test.mjs'
 
-// The development music lab (docs/jumping-music.md): it plays, crossfades between songs like a level change and
+// The development music studio (docs/music.md): it plays, crossfades between songs like a level change and
 // stops; every song file, and the generative parts, render to audible audio that does not clip; and songs, patches
 // and kits are saved to and deleted from public/music through the dev server.
-test('the music lab plays, crossfades to another song, stops, and renders every song cleanly', async ({ page }) => {
+test('the music studio plays, crossfades to another song, stops, and renders every song cleanly', async ({ page }) => {
   const errors = []; page.on('pageerror', error => errors.push(error.message))
-  await page.goto('/lab/music')
+  await page.goto('/music')
   const position = page.locator('.music-lab-position'), songs = page.locator('.music-lab-presets li button')
   await expect(songs.first()).toBeVisible()
   await songs.filter({ hasText: 'Piano roll demo' }).click()
@@ -18,9 +18,9 @@ test('the music lab plays, crossfades to another song, stops, and renders every 
   await expect(position).toHaveText('Stopped')
 
   const levels = await page.evaluate(async () => {
-    const { MusicEngine } = await import('/src/games/jumping/music/musicEngine.ts')
-    const { DEFAULT_PRESET } = await import('/src/games/jumping/music/musicPreset.ts')
-    const { listMusic } = await import('/src/games/jumping/music/musicFiles.ts')
+    const { MusicEngine } = await import('/src/music/musicEngine.ts')
+    const { DEFAULT_PRESET } = await import('/src/music/musicPreset.ts')
+    const { listMusic } = await import('/src/music/musicFiles.ts')
     const library = await listMusic(), results = []
     const generative = { ...DEFAULT_PRESET, name: 'Generative parts', parts: { ...DEFAULT_PRESET.parts, pulse: { ...DEFAULT_PRESET.parts.pulse, level: .5 } } }
     for (const song of [...library.songs.map(s => s.data), generative]) {
@@ -43,12 +43,12 @@ test('the music lab plays, crossfades to another song, stops, and renders every 
 })
 
 test('every FM patch renders on its own near the other instruments, cleanly', async ({ page }) => {
-  await page.goto('/lab/music')
+  await page.goto('/music')
   const levels = await page.evaluate(async () => {
-    const { MusicEngine } = await import('/src/games/jumping/music/musicEngine.ts')
-    const { DEFAULT_PRESET, newTrack, readPreset } = await import('/src/games/jumping/music/musicPreset.ts')
-    const { withPatch } = await import('/src/games/jumping/music/musicLibrary.ts')
-    const { listMusic } = await import('/src/games/jumping/music/musicFiles.ts')
+    const { MusicEngine } = await import('/src/music/musicEngine.ts')
+    const { DEFAULT_PRESET, newTrack, readPreset } = await import('/src/music/musicPreset.ts')
+    const { withPatch } = await import('/src/music/musicLibrary.ts')
+    const { listMusic } = await import('/src/music/musicFiles.ts')
     const parts = Object.fromEntries(Object.entries(DEFAULT_PRESET.parts).map(([name, part]) => [name, { ...part, level: 0 }]))
     const results = []
     for (const { data } of (await listMusic()).patches.filter(p => p.data.instrument === 'fm')) {
@@ -79,17 +79,17 @@ test('songs and kits are saved to and deleted from the library as files', async 
   const answers = []
   page.on('dialog', dialog => dialog.accept(dialog.type() === 'prompt' ? answers.shift() : undefined))
   const cleanUp = () => page.evaluate(async () => {
-    const { deleteMusic } = await import('/src/games/jumping/music/musicFiles.ts')
-    await deleteMusic('songs', 'zz-music-lab-test-song.json'); await deleteMusic('kits', 'zz-music-lab-test-kit.json')
+    const { deleteMusic } = await import('/src/music/musicFiles.ts')
+    await deleteMusic('songs', 'zz-music-studio-test-song.json'); await deleteMusic('kits', 'zz-music-studio-test-kit.json')
   })
-  await page.goto('/lab/music')
+  await page.goto('/music')
   const songs = page.locator('.music-lab-presets li button')
   await songs.filter({ hasText: 'Piano roll demo' }).click()
   try {
-    answers.push('Zz music lab test song')
+    answers.push('Zz music studio test song')
     await page.getByRole('button', { name: 'Save as…' }).click()
-    await expect(songs.filter({ hasText: 'Zz music lab test song' })).toBeVisible()
-    await expect(page.locator('.music-lab-file')).toHaveText('public/music/songs/zz-music-lab-test-song.json · saved')
+    await expect(songs.filter({ hasText: 'Zz music studio test song' })).toBeVisible()
+    await expect(page.locator('.music-lab-file')).toHaveText('public/music/songs/zz-music-studio-test-song.json · saved')
     // Edit the drums' kick: the kit shows as edited until it is saved as a new kit.
     await page.getByRole('listbox', { name: 'Tracks' }).getByRole('option').filter({ hasText: 'Drums' }).click()
     const sound = page.locator('.music-lab-sound output')
@@ -98,25 +98,25 @@ test('songs and kits are saved to and deleted from the library as files', async 
     await kickPitch.focus(); await page.keyboard.press('ArrowRight')
     await expect(sound).toHaveText('edited')
     await expect(page.locator('.music-lab-file')).toContainText('unsaved changes')
-    answers.push('Zz music lab test kit')
+    answers.push('Zz music studio test kit')
     await page.getByRole('button', { name: 'Save as new kit…' }).click()
     await expect(sound).toHaveText('')
-    await expect(page.locator('.music-lab-sound select')).toHaveValue('kit:zz-music-lab-test-kit.json')
+    await expect(page.locator('.music-lab-sound select')).toHaveValue('kit:zz-music-studio-test-kit.json')
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.locator('.music-lab-file')).toContainText('· saved')
-    const saved = await page.evaluate(async () => (await (await fetch('/music/songs/zz-music-lab-test-song.json', { cache: 'no-store' })).json()).tracks.find(t => t.name === 'Drums'))
-    expect([saved.patch, saved.kit.kick.pitch]).toEqual(['Zz music lab test kit', 1])
+    const saved = await page.evaluate(async () => (await (await fetch('/music/songs/zz-music-studio-test-song.json', { cache: 'no-store' })).json()).tracks.find(t => t.name === 'Drums'))
+    expect([saved.patch, saved.kit.kick.pitch]).toEqual(['Zz music studio test kit', 1])
     await page.getByRole('button', { name: 'Delete from library' }).click()
-    await expect(page.locator('.music-lab-sound select option[value="kit:zz-music-lab-test-kit.json"]')).toHaveCount(0)
+    await expect(page.locator('.music-lab-sound select option[value="kit:zz-music-studio-test-kit.json"]')).toHaveCount(0)
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
-    await expect(songs.filter({ hasText: 'Zz music lab test song' })).toHaveCount(0)
+    await expect(songs.filter({ hasText: 'Zz music studio test song' })).toHaveCount(0)
   } finally { await cleanUp() }
   expect(errors).toEqual([])
 })
 
 test('the piano roll draws, moves, deletes and undoes notes on a track, and eight tracks are ready', async ({ page }) => {
   const errors = []; page.on('pageerror', error => errors.push(error.message))
-  await page.goto('/lab/music')
+  await page.goto('/music')
   // A first visit opens the first song file; open the demo this test draws in by name.
   await page.locator('.music-lab-presets li button').filter({ hasText: 'Piano roll demo' }).click()
   const tracks = page.getByRole('listbox', { name: 'Tracks' }).getByRole('option')
@@ -157,7 +157,7 @@ test('the piano roll draws, moves, deletes and undoes notes on a track, and eigh
 
 test('automation lanes draw a line under the clip, and the synth matrix adds and removes routes', async ({ page }) => {
   const errors = []; page.on('pageerror', error => errors.push(error.message))
-  await page.goto('/lab/music')
+  await page.goto('/music')
   await page.getByRole('button', { name: 'Synth demo', exact: true }).click()
   await page.getByLabel('Automated setting').selectOption('cutoff')
   const area = page.locator('.automation-lane-area')

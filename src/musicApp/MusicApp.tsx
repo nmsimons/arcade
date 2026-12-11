@@ -1,28 +1,30 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { LAB_PATH } from '../../branding/lab'
-import { HIDDEN_LOOKAHEAD, LOOKAHEAD, MusicEngine, renderPreset, trackId } from './music/musicEngine'
-import type { ChannelId } from './music/musicEngine'
-import { DELAY_BEATS, MAX_TRACKS, PART_NAMES, RANGES, WAVEFORMS, newTrack, readPreset } from './music/musicPreset'
-import type { Instrument, MusicPreset, PartName, Strip, Track, Waveform } from './music/musicPreset'
-import { edited, newSong, patchOf, withKit, withPatch } from './music/musicLibrary'
-import type { KitFile, Library, LibraryKind, PatchFile } from './music/musicLibrary'
-import { deleteMusic, listMusic, writeMusic } from './music/musicFiles'
-import { readKit } from './music/musicKit'
+import { LAB_PATH } from '../branding/lab'
+import { HIDDEN_LOOKAHEAD, LOOKAHEAD, MusicEngine, renderPreset, trackId } from '../music/musicEngine'
+import type { ChannelId } from '../music/musicEngine'
+import { DELAY_BEATS, MAX_TRACKS, PART_NAMES, RANGES, WAVEFORMS, newTrack, readPreset } from '../music/musicPreset'
+import type { Instrument, MusicPreset, PartName, Strip, Track, Waveform } from '../music/musicPreset'
+import { edited, newSong, patchOf, withKit, withPatch } from '../music/musicLibrary'
+import type { KitFile, Library, LibraryKind, PatchFile } from '../music/musicLibrary'
+import { deleteMusic, listMusic, writeMusic } from '../music/musicFiles'
+import { readKit } from '../music/musicKit'
 import { KitEditor } from './KitEditor'
-import { NOTE_NAMES, SCALE_NAMES } from './music/musicTheory'
-import type { ScaleName } from './music/musicTheory'
+import { NOTE_NAMES, SCALE_NAMES } from '../music/musicTheory'
+import type { ScaleName } from '../music/musicTheory'
 import { PianoRoll } from './PianoRoll'
 import { SynthEditor } from './SynthEditor'
 import { FmEditor } from './FmEditor'
-import { Choice, Slider } from './MusicLabControls'
-import { draggingSlider, seconds } from './musicLabFormat'
-import { readPatch } from './music/musicPatch'
-import { readFmPatch } from './music/musicFm'
-import './MusicLab.css'
+import { Choice, Slider } from './EditorControls'
+import { draggingSlider, seconds } from './editorFormat'
+import { readPatch } from '../music/musicPatch'
+import { readFmPatch } from '../music/musicFm'
+import './MusicApp.css'
 
-/** Development-only: try the music synth (docs/jumping-music.md). Nothing here touches the game. */
+/** The arcade's music studio (docs/music.md), development-only: make and edit the songs, patches and kits every game
+ * plays from public/music. Nothing here touches a game until a song is saved. The draft is kept under its old key, from
+ * when the studio was L.A.B.'s music lab, so work in progress survives the move. */
 const STORAGE_KEY = 'arcade.jumping.music-lab.v1'
 const DELAY_LABELS: Record<number, string> = { .25: '1/16', .5: '1/8', .75: 'dotted 1/8', 1: '1/4', 1.5: 'dotted 1/4', 2: '1/2' }
 const PART_LABELS: Record<PartName, string> = { drone: 'Drone', pad: 'Pad', pulse: 'Pulse', bells: 'Bells', texture: 'Texture' }
@@ -59,7 +61,7 @@ function StripControls({ strip, onChange }: { strip: Strip; onChange: (values: P
   </>
 }
 
-export default function MusicLab() {
+export default function MusicApp() {
   const [{ draft, file, savedText, fresh }, setState] = useState<Session & { fresh?: boolean }>(readSession)
   const [library, setLibrary] = useState<Library | null>(null)
   const [libraryError, setLibraryError] = useState('')
@@ -294,8 +296,8 @@ export default function MusicLab() {
 
   return <main className="music-lab">
     <header>
-      <div><p>L.A.B. development</p><h1>Music lab</h1></div>
-      <nav><Link to={`${LAB_PATH}/library`}>Levels</Link></nav>
+      <div><p>Arcade development</p><h1>Music studio</h1></div>
+      <nav><Link to="/">Arcade</Link><Link to={`${LAB_PATH}/library`}>L.A.B. levels</Link></nav>
     </header>
     <section className="music-lab-transport" aria-label="Transport">
       <button type="button" className="music-lab-play" onClick={playing ? stop : play}>{playing ? 'Stop' : 'Play'}</button>

@@ -2411,8 +2411,8 @@ will be inexpensive on every device.
 The optional `music` names the song the level plays: a file in
 `public/music/songs` such as `"synth-demo.json"`, or `"none"` for no music.
 Leave it out for the game song. Any other value fails to load the level. In the
-studio, **Music** is its own section of the Level tab, listing the music lab's
-songs. A change of level to a different song crossfades; details in
+studio, **Music** is its own section of the Level tab, listing the songs in the
+arcade's music library ([music.md](music.md)). A change of level to a different song crossfades; details in
 [jumping-music.md](jumping-music.md).
 
 ## Ambient sound

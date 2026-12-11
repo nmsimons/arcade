@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { BEATS_PER_BAR, PHRASE_BARS, SCALES, SCALE_NAMES, chordAt, composeBar } from '../src/games/jumping/music/musicTheory.ts'
+import { BEATS_PER_BAR, PHRASE_BARS, SCALES, SCALE_NAMES, chordAt, composeBar } from '../src/music/musicTheory.ts'
 import { readFileSync, readdirSync } from 'node:fs'
-import { DEFAULT_PRESET, composition, readPreset } from '../src/games/jumping/music/musicPreset.ts'
+import { DEFAULT_PRESET, composition, readPreset } from '../src/music/musicPreset.ts'
 
-// The music lab's synth (docs/jumping-music.md): what it composes is a pure function of the preset and the bar,
+// The music synth (docs/music.md): what it composes is a pure function of the preset and the bar,
 // so a mix change or a level change never alters the piece, only what is heard of it.
 /** Compositions to test with: the default, and in other keys and scales. */
 const PIECES = [DEFAULT_PRESET, { ...DEFAULT_PRESET, seed: 7, root: 50, scale: 'phrygian', chordBars: 4 }, { ...DEFAULT_PRESET, seed: 41, root: 53, scale: 'lydian' }]
@@ -68,7 +68,7 @@ test('the default preset is complete and in range, and survives a JSON round tri
 })
 
 test('each clip loops on its own length: a note plays in every pass of its loop, at its beat in the bar', async () => {
-  const { clipEvents } = await import('../src/games/jumping/music/musicSequence.ts')
+  const { clipEvents } = await import('../src/music/musicSequence.ts')
   const track = { loopBars: 2, notes: [{ pitch: 60, start: 4, length: 2, velocity: .5 }, { pitch: 64, start: 20, length: 8, velocity: 1 }, { pitch: 67, start: 40, length: 4, velocity: 1 }] }
   const bars = Array.from({ length: 6 }, (_, bar) => clipEvents(track, bar))
   for (const bar of [0, 2, 4]) assert.deepEqual(bars[bar], [{ pitch: 60, beat: 1, beats: .5, velocity: .5 }])
@@ -96,7 +96,7 @@ test('presets get eight tracks by default, and track notes are cleaned up when r
 })
 
 test('synth patches read complete and in range, and synth tracks always carry a patch', async () => {
-  const { DEFAULT_PATCH, readPatch } = await import('../src/games/jumping/music/musicPatch.ts')
+  const { DEFAULT_PATCH, readPatch } = await import('../src/music/musicPatch.ts')
   const synths = libraryFiles('patches').filter(p => p.instrument === 'synth')
   assert.ok(synths.length >= 8)
   for (const { name, synth } of synths) assert.deepEqual(readPatch(synth), synth, name)
@@ -113,7 +113,7 @@ test('synth patches read complete and in range, and synth tracks always carry a 
 })
 
 test('FM patches read complete and in range, FM tracks always carry one, and feedback 0 is a pure sine', async () => {
-  const { DEFAULT_FM_PATCH, FM_ALGORITHMS, feedbackHarmonics, readFmPatch } = await import('../src/games/jumping/music/musicFm.ts')
+  const { DEFAULT_FM_PATCH, FM_ALGORITHMS, feedbackHarmonics, readFmPatch } = await import('../src/music/musicFm.ts')
   const fms = libraryFiles('patches').filter(p => p.instrument === 'fm')
   assert.ok(fms.length >= 15)
   for (const { name, fm } of fms) assert.deepEqual(readFmPatch(fm), fm, name)
@@ -135,7 +135,7 @@ test('FM patches read complete and in range, FM tracks always carry one, and fee
 })
 
 test('the modulation matrix keeps up to eight valid routes, and a patch from before it becomes LFO 1 and its routes', async () => {
-  const { readPatch, MAX_ROUTES } = await import('../src/games/jumping/music/musicPatch.ts')
+  const { readPatch, MAX_ROUTES } = await import('../src/music/musicPatch.ts')
   const routes = readPatch({ matrix: [
     { source: 'lfo2', destination: 'cutoff', amount: 3 }, { source: 'nowhere', destination: 'pitch', amount: .5 }, { source: 'velocity', destination: 'teleport', amount: .5 },
     ...Array.from({ length: 12 }, () => ({ source: 'modEnv', destination: 'amp', amount: -.25 })),
@@ -149,7 +149,7 @@ test('the modulation matrix keeps up to eight valid routes, and a patch from bef
 })
 
 test('automation lanes are a line through their points that holds before the first and after the last', async () => {
-  const { automationValue } = await import('../src/games/jumping/music/musicSequence.ts')
+  const { automationValue } = await import('../src/music/musicSequence.ts')
   const points = [{ step: 4, value: .2 }, { step: 8, value: 1 }, { step: 8, value: 0 }, { step: 12, value: .5 }]
   assert.equal(automationValue(undefined, 3), null); assert.equal(automationValue([], 3), null)
   assert.equal(automationValue(points, 0), .2); assert.ok(Math.abs(automationValue(points, 6) - .6) < 1e-9)

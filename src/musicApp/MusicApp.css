@@ -137,3 +137,4 @@
 .music-lab-generative > .music-lab-hint { margin-bottom: 12px; max-width: 760px; }
 .kit-editor { margin-top: 8px; grid-column: 1 / -1; }
 .kit-editor-play { min-height: 0 !important; padding: 0 !important; background: none !important; font-size: 12px !important; text-transform: uppercase; letter-spacing: .08em; }
+.music-lab header nav { display: flex; flex-wrap: wrap; gap: 8px; }

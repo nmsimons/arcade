@@ -1,13 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react'
-import { DRUM_NOTES, LOOP_BARS, MAX_LOOP_BARS, STEPS_PER_BAR } from './music/musicPreset'
-import type { Note, Track } from './music/musicPreset'
-import type { MusicEngine } from './music/musicEngine'
-import { NOTE_NAMES, SCALES } from './music/musicTheory'
-import type { ScaleName } from './music/musicTheory'
+import { DRUM_NOTES, LOOP_BARS, MAX_LOOP_BARS, STEPS_PER_BAR } from '../music/musicPreset'
+import type { Note, Track } from '../music/musicPreset'
+import type { MusicEngine } from '../music/musicEngine'
+import { NOTE_NAMES, SCALES } from '../music/musicTheory'
+import type { ScaleName } from '../music/musicTheory'
 import { AutomationLane } from './AutomationLane'
 
-/** A looping clip editor for one track (MusicLab.tsx), with its automation lane underneath (AutomationLane.tsx). Click an empty cell to draw a note and drag to set its
+/** A looping clip editor for one track (MusicApp.tsx), with its automation lane underneath (AutomationLane.tsx). Click an empty cell to draw a note and drag to set its
  * length; drag a note to move it, its right edge to resize it, Alt-drag to copy it; double-click or right-click to
  * delete. With a note selected: arrows nudge and transpose (Shift: an octave), Delete removes, Cmd/Ctrl+D copies. */
 const ROW = 16, KEYS = 88, HIGH = 96, LOW = 24

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { FIELD, JEEP_MAX_HEALTH, JEEP_TUNING } from './urbanFire/types'
 import type { ArmorUpgrade, Bullet, Debris, Helicopter, Jeep, RepairKit, Tank, Vector2, Wall } from './urbanFire/types'
 import { ArmorSoundSystem } from './urbanFire/sound'
+import { useGameMusic } from '../music/useGameMusic'
+import { MusicControls } from '../music/MusicControls'
 import { createStaticCityWalls } from './urbanFire/battlefield'
 import { civilianCover, createCivilianVehicles, hitBulletCover, stepCivilianVehicles } from './urbanFire/civilianVehicles'
 import { CITY } from './urbanFire/cityPlan'
@@ -25,6 +27,10 @@ import { KeyboardDialog } from './hardVacuum/KeyboardDialog'
 import { GameArt } from '../arcade/GameArt'
 import { controllerButtonLabel } from './hardVacuum/controllerLayouts'
 
+/** The song Urban Fire plays (docs/music.md), a file in public/music/songs, or null for none yet. It starts on
+ * deploying, and is turned down while paused and between missions. */
+const URBAN_FIRE_SONG: string | null = null
+
 type UrbanFireGameProps = { onExit: () => void }
 
 export function UrbanFireGame({ onExit }: UrbanFireGameProps) {
@@ -35,6 +41,9 @@ export function UrbanFireGame({ onExit }: UrbanFireGameProps) {
   const [report,setReport]=useState({armor:JEEP_MAX_HEALTH,elapsed:0})
   const rootRef = useRef<HTMLDivElement>(null)
   const [sounds] = useState(() => new ArmorSoundSystem())
+  const music = useGameMusic('urban-fire', URBAN_FIRE_SONG), musicChannel = music.channel
+  useEffect(() => { sounds.setMusic(musicChannel); return () => sounds.setMusic(null) }, [sounds, musicChannel])
+  useEffect(() => { musicChannel.setMood(gameState === 'playing' ? 'playing' : 'paused') }, [musicChannel, gameState])
   const [controller] = useState(() => createControllerReader())
   const controllerInputRef = useRef(neutralController())
   const [controllerConnected, setControllerConnected] = useState(false)
@@ -619,7 +628,8 @@ export function UrbanFireGame({ onExit }: UrbanFireGameProps) {
             <p className="urban-game-label">URBAN FIRE / FIELD REPORT</p>
             <h2>PAUSED</h2>
             <div className="urban-report"><span>WAVE <strong>{wave} / {MISSION_WAVES}</strong></span><span>POINTS <strong>{score.toString().padStart(6, '0')}</strong></span></div>
-            <div className="urban-actions"><button className="urban-button urban-button-primary" onClick={resumeGame}>Resume</button><button className="urban-button" onClick={exitToGameSelect}>Back</button></div>
+            <div className="urban-actions"><button className="urban-button urban-button-primary" onClick={resumeGame}>Resume</button><button className="urban-button" onClick={exitToGameSelect}>Back</button>
+              {music.controls && <MusicControls {...music.controls} rowClassName="menu-music-volume" buttonClassName="urban-button" />}</div>
           </> : <>
             <p className="urban-game-label">URBAN FIRE / AFTER ACTION</p>
             <h2>{gameState==='victory'?'DISTRICT SECURED':'MISSION ENDED'}</h2>

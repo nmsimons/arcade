@@ -11,3 +11,5 @@ export const gameForPath = (path: string) => {
   const normalized = path.replace(/^\/games\//, '/')
   return ARCADE_GAMES.find(game => normalized === game.path || normalized.startsWith(`${game.path}/`))
 }
+/** The music studio (src/musicApp), an arcade tool rather than a game: offered from the menu in development builds. */
+export const MUSIC_APP_PATH = '/music'

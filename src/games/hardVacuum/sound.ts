@@ -1,5 +1,6 @@
 // Sound system using Web Audio API
 import type { RecoveryCue } from './havenRecovery'
+import type { MusicChannel } from '../../music/musicChannel'
 export class SoundSystem {
   private ctx: AudioContext | null = null
   private initialized = false
@@ -40,12 +41,21 @@ export class SoundSystem {
   private storeSeqNextTime = 0
   private storeSeqStep = 0
   private storePlaying = false
+  /** The game's music (docs/music.md), played in this context on a channel of its own once audio unlocks. */
+  private music: MusicChannel | null = null
+
+  /** Play the game's music here, or none (leaving the game). */
+  setMusic(channel: MusicChannel | null) {
+    this.music = channel
+    if (channel && this.ctx) channel.attach(this.ctx)
+  }
 
   init() {
     if (!this.initialized) {
       this.ctx = new AudioContext()
       this.initialized = true
     }
+    this.music?.attach(this.ctx!)
     // A controller can launch before the browser permits audio. A later real
     // click/key gesture retries the existing context instead of leaving it silent.
     if (this.ctx?.state === 'suspended') void this.ctx.resume().catch(() => {})

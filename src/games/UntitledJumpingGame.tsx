@@ -70,19 +70,20 @@ import type { PreparedLevel } from './jumping/levelPreparation'
 import { createDevLevelRepository } from './jumping/devLevelRepository'
 import { useWallTextFont } from './jumping/useWallTextFont'
 import { gameStorage, subscribeGameStorage } from '../accounts/profileStorage'
-import { DEFAULT_MUSIC_SETTINGS, MUSIC_SETTINGS_KEY, musicGain, readMusicSettings, type MusicSettings } from './jumping/music/musicSettings'
+import { loadMusicSettings, musicGain, musicSettingsKey, saveMusicSettings, type MusicSettings } from '../music/musicSettings'
+import { musicSource } from '../music/musicSource'
 import './jumping/jumping.css'
 import './jumping/dialogs.css'
 import './jumping/interface.css'
 
 const DevLevelBuilder = import.meta.env.DEV ? lazy(() => import('./jumping/LevelBuilder').then(module => ({ default: module.LevelBuilder }))) : null
 
-/** Where L.A.B.'s music loads from (music/gameMusic.ts): `?music=0` turns it off, and automated browsers play
- * without it unless `?music=1`. Production plays it too, since December 11, 2026. */
-function gameMusicBase() {
-  const setting = new URLSearchParams(window.location.search).get('music')
-  return setting === '0' || navigator.webdriver && setting !== '1' ? null : import.meta.env.BASE_URL
-}
+/** Where L.A.B.'s music loads from (music/musicSource.ts): `?music=0` turns it off, and automated browsers play
+ * without it unless `?music=1`. Production plays it too, since December 11, 2026. Levels choose the songs, so a song
+ * named in the address only turns the music on, as `?music=1` does. */
+const gameMusicBase = () => musicSource().base
+/** Where L.A.B. keeps the player's music volume and mute on this device. */
+const MUSIC_SETTINGS_KEY = musicSettingsKey('jumping')
 type Screen = 'menu' | 'playing' | 'ending' | 'paused' | 'building' | 'complete'
 /** How long the facility waits for an account's first cloud check before using this device's saves. */
 const CLOUD_CHECK_WAIT = 8000
@@ -187,14 +188,12 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
   // The player's music volume and mute, from the pause menu (music/musicSettings.ts), kept on this device. Offered only
   // where the game plays music.
   const [hasMusic] = useState(() => gameMusicBase() !== null)
-  const [musicSettings, setMusicSettings] = useState<MusicSettings>(() => {
-    try { return readMusicSettings(localStorage.getItem(MUSIC_SETTINGS_KEY)) } catch { return DEFAULT_MUSIC_SETTINGS }
-  })
+  const [musicSettings, setMusicSettings] = useState<MusicSettings>(() => loadMusicSettings(MUSIC_SETTINGS_KEY))
   const musicSettingsRef = useRef(musicSettings)
   function changeMusicSettings(next: MusicSettings) {
     musicSettingsRef.current = next; setMusicSettings(next)
     audio.current?.setMusicVolume(musicGain(next))
-    try { localStorage.setItem(MUSIC_SETTINGS_KEY, JSON.stringify(next)) } catch { /* Keep the choice for this visit. */ }
+    saveMusicSettings(MUSIC_SETTINGS_KEY, next)
   }
   // Device pixels per art pixel (lightingBudget.ts DEFAULT_ART_PIXEL_SIZE); the developer panel changes it. 0 is Auto.
   const [artPixelSize, setArtPixelSize] = useState<ArtPixelSize>(() => {

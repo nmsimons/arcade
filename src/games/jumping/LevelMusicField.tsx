@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import { copyLevel } from './level'
 import type { JumpLevel } from './level'
 import { BuilderSelect } from './BuilderSelect'
-import { listMusic } from './music/musicFiles'
-import { GAME_SONG, NO_MUSIC } from './music/songChoice'
+import { listMusic } from '../../music/musicFiles'
+import { GAME_SONG, NO_MUSIC } from './songChoice'
 
 /** The song a level plays (docs/jumping-music.md): the game's song, another from the music library, or none.
  *  The studio is development-only, so the songs come from the dev server's music files. */
@@ -33,6 +33,6 @@ export function LevelMusicField({ level, onChange }: { level: JumpLevel; onChang
         if (music) next.music = music; else delete next.music
         onChange(next)
       }} />
-    <p className="builder-hint">Make and edit songs in the music lab (/lab/music). A missing song keeps whatever was playing.</p>
+    <p className="builder-hint">Make and edit songs in the arcade's music studio (/music). A missing song keeps whatever was playing.</p>
   </>
 }

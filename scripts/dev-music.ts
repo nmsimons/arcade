@@ -3,10 +3,10 @@ import { lstat, mkdir, readFile, readdir, rename, unlink, writeFile } from 'node
 import { join } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Plugin } from 'vite'
-import { LIBRARY_DIRECTORY, LIBRARY_KINDS, MAX_MUSIC_FILE_BYTES, READERS, fileName, isMusicFileName } from '../src/games/jumping/music/musicLibrary.ts'
-import type { Library, LibraryKind } from '../src/games/jumping/music/musicLibrary.ts'
+import { LIBRARY_DIRECTORY, LIBRARY_KINDS, MAX_MUSIC_FILE_BYTES, READERS, fileName, isMusicFileName } from '../src/music/musicLibrary.ts'
+import type { Library, LibraryKind } from '../src/music/musicLibrary.ts'
 
-/** The music lab's files (docs/jumping-music.md): songs, patches and kits as JSON in public/music. No generic
+/** The music studio's files (docs/music.md): songs, patches and kits as JSON in public/music. No generic
  * filesystem API: only listing, writing and deleting those files, from this machine, in a development session. */
 const endpoint = '/__arcade/music'
 const failure = (status: number, message: string) => Object.assign(new Error(message), { status })

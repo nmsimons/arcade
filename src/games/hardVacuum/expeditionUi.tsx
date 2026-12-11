@@ -15,6 +15,7 @@ import { ControllerHelp } from './ControllerHelp'
 import { controllerFlightHelp, controllerButtonLabel, controllerMenuHelp, controllerTurnLabel, DEFAULT_CONTROLLER_LAYOUT } from './controllerLayouts'
 import type { ControllerLayout } from './controllerLayouts'
 import { useControlHints } from './controlHints'
+import { MusicControls, type MusicControlsProps } from '../../music/MusicControls'
 
 const button = 'menu-button'
 
@@ -59,7 +60,7 @@ export function ExpeditionHud({ state, gameState, shields, hud, mapOpen, saveIss
   </>
 }
 
-export function ExpeditionOverlay({ gameState, state, hasSave, saveIssue, controllerStatus, controllerLayout = DEFAULT_CONTROLLER_LAYOUT, loadStatus, loadBlocked, hasBackup, onRecover, exitSaveFailed, onCancelExit, onExitWithoutSaving, lostCredits, onStart, onNew, onBuy, onRelocate, onLaunch, launchBusy, journalOpen, onJournal, onCloseJournal, onResume, onMenu, onExit, onTraining }: {
+export function ExpeditionOverlay({ gameState, state, hasSave, saveIssue, controllerStatus, controllerLayout = DEFAULT_CONTROLLER_LAYOUT, loadStatus, loadBlocked, hasBackup, onRecover, exitSaveFailed, onCancelExit, onExitWithoutSaving, lostCredits, onStart, onNew, onBuy, onRelocate, onLaunch, launchBusy, journalOpen, onJournal, onCloseJournal, onResume, onMenu, onExit, onTraining, music }: {
   gameState: HardVacuumGameState; state: Expedition; hasSave: boolean; saveIssue: string
   controllerStatus: string
   controllerLayout?: ControllerLayout
@@ -70,6 +71,8 @@ export function ExpeditionOverlay({ gameState, state, hasSave, saveIssue, contro
   onRelocate: (id: BerthId) => void; onLaunch: () => void; launchBusy: boolean
   journalOpen: boolean; onJournal: () => void; onCloseJournal: () => void
   onTraining: () => void
+  /** The pause menu's music volume and mute, while the game plays music. */
+  music?: MusicControlsProps
 }) {
   const [confirmNew, setConfirmNew] = useState(false)
   const [showControls, setShowControls] = useState(false)
@@ -176,6 +179,7 @@ export function ExpeditionOverlay({ gameState, state, hasSave, saveIssue, contro
         <h2 className="text-3xl mt-3">Hard Vacuum</h2>
         <p className="mt-4 text-xs text-[#ffcf85]">{state.campaign.havenActivated ? <>Recovery link: {checkpoint} · {state.credits} credits at risk · {state.banked} banked</> : 'Recovery link offline'}</p>
         <div className="flex flex-wrap gap-3 mt-7"><button className={button} data-menu-id="resume" onClick={onResume} aria-keyshortcuts="P Escape">Resume · {hint('back', 'P / Esc')}</button><button className={button} onClick={onJournal} aria-label="Flight recorder" aria-keyshortcuts="G">{connected ? 'Log' : <>Lo<span className="underline underline-offset-2">g</span></>}</button><button className={button} data-menu-id="training" onClick={onTraining}>Flight training · Help</button><button className={button} onClick={onExit}>Save & exit</button></div>
+        {music && <div className="flex flex-wrap items-center gap-3 mt-4"><MusicControls {...music} rowClassName="menu-music-volume" buttonClassName={button} /></div>}
       </>}
       {gameState === 'gameOver' && <>
         <p className="text-xs text-[#ff7962] tracking-widest uppercase">{state.campaign.havenActivated ? 'Much later / reconstruction complete' : 'Ship lost / no recovery link'}</p>

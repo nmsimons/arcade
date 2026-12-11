@@ -106,3 +106,10 @@
   .menu-outfitter .menu-item > span:last-child { text-align: left; }
 }
 @media (prefers-reduced-motion: reduce) { .game-dialog button:where(:not([data-slot])) { transition: none; } }
+/* A pause menu's music volume (src/music/MusicControls.tsx): the slider between its name and its value, in the menu's
+   own colour. L.A.B. styles its own row. */
+.menu-music-volume { display: flex; align-items: center; gap: 12px; min-height: 42px; width: 100%; font-size: 12px; letter-spacing: .04em; }
+.menu-music-volume > span, .menu-music-volume output { flex: none; }
+.menu-music-volume input { flex: 1; min-width: 60px; margin: 0; accent-color: currentColor; cursor: pointer; }
+.menu-music-volume input:focus-visible, .menu-music-volume input:focus { outline: 2px solid currentColor; outline-offset: 4px; }
+.menu-music-volume output { min-width: 4.5em; text-align: right; font-variant-numeric: tabular-nums; }

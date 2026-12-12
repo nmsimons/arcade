@@ -94,3 +94,21 @@ export function pipeSolids(mesh: MeshBuilder, pipes: readonly WallPipe[], id: nu
     }
   }
 }
+
+/** Each pipe's outline on the wall, a rectangle a straight piece of its centre line, standing proud by its standoff and size. */
+export function pipeFittings(pipes: readonly WallPipe[]): (readonly [number, number, number])[][] {
+  const out: (readonly [number, number, number])[][] = []
+  for (const pipe of pipes) {
+    if (pipe.points.length < 2) continue
+    const d = pipeDiameter(pipe.size), r = d / 2, proud = STANDOFF + d
+    const line = sampled(pipe, centreLine(pipe.points, d).runs)
+    for (let i = 1; i < line.length; i++) {
+      const [ax, ay] = line[i - 1], [bx, by] = line[i], length = Math.hypot(bx - ax, by - ay) || 1
+      // Overlap the pieces a little along the line, so the shadow has no seam at a joint.
+      const ux = (bx - ax) / length, uy = (by - ay) / length, nx = -uy * r, ny = ux * r, e = Math.min(r, .5)
+      const a0 = ax - ux * e, a1 = ay - uy * e, b0 = bx + ux * e, b1 = by + uy * e
+      out.push([[a0 + nx, a1 + ny, proud], [b0 + nx, b1 + ny, proud], [b0 - nx, b1 - ny, proud], [a0 - nx, a1 - ny, proud]])
+    }
+  }
+  return out
+}

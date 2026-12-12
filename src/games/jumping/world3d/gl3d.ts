@@ -6,13 +6,14 @@
  * winding fills, hairlines and sprites; each pass is placed by its plane's own transform (world3d/space.ts) at that
  * plane's depth. Solids are meshes (world3d/meshes.ts) through the true perspective projection.
  *
- * Light is computed for each fragment where it lies in the room. A lamp is a point with a true cone; a point is lit
- * when it is inside the cone, its surface faces the lamp, and nothing stands between. Structure fills the room's
- * depth, so whether it blocks a lamp depends only on the side view: each lamp's structure shadows are drawn as today
- * (lampShadowGeometry) into a layer of a mask over the room's side view, read at the fragment's x and y. Loose
- * things (the robots, lamp shades, plates) shadow in true 3D through a map of six faces around each lamp, which keeps
- * the distance to the nearest loose thing and which thing it is, so a receiver can skip itself. Lamps combine by the
- * brightest; the light is flat inside the cone with an edge no wider than two units, and hard shadows.
+ * All light is the side view's light (section 6.1): a lamp lights the point (x, y, z) exactly when today's light
+ * field lights (x, y). Each lamp's field is drawn as today (lampShadowGeometry over today's casters: structure,
+ * crates, balls, robots and the player) into a layer of a mask over the room's side view, and a fragment reads it at
+ * its own x and y, so a shadow runs through the room's whole depth and its edges are today's. A surface turned in
+ * the side view takes a lamp only on its side toward it; fronts and the wall take their share. On the wall the
+ * mask's second channel holds the slim shadows of what stands proud of it (pipes, loose panels, boards). By day the
+ * sun is one more such field, in layer 0: the roof lights' shafts less the parallel shadows along the sun's 25
+ * degrees. Lamps combine by the brightest; the light is flat inside the cone with an edge no wider than two units.
  */
 import type { Pass, Scene, TexturePaint } from '../webgl/scene.ts'
 import { VERTEX_BYTES } from '../webgl/scene.ts'
@@ -20,6 +21,7 @@ import type { Light } from '../webgl/recorder.ts'
 import type { ShadowBatch } from '../lightingGpuShadows.ts'
 import { softwareRenderer } from '../webgl/glFrame.ts'
 import { CUT_Z, DEPTH_RANGE, LENS, WALL_Z } from './space.ts'
+import { DAYLIGHT_DIRECTION } from '../daylight.ts'
 import { MESH_BYTES } from './meshes.ts'
 import type { MeshRange } from './meshes.ts'
 
@@ -41,12 +43,9 @@ export const AIR_LIGHT = [1, .75, .45] as const
 const glslColor = (c: readonly number[]) => `vec3(${c.map(n => n.toFixed(3)).join(', ')})`
 /** How much of a lamp a solid's faces take (structure, crates, shades); figures take all of it, the wall less. */
 export const SOLID_SHARE = .5
-/** The sun's shadow map, in texels a side (two layers: structure, and loose things with their identities). */
-export const SUN_SIZE = 2048
-/** By day a surface the sun does not reach is at this share of its value (section 6.3). */
-export const SUN_SHADE = .88
-/** Each face of a lamp's loose shadow map, in texels. */
-export const LOOSE_SIZE = 512
+/** By day the room's shade is cool sky light, and the sun through the roof lights warm (section 6.3). */
+export const DAY_SHADE = [.91, .93, .95] as const
+export const DAY_SUN = [1, .985, .94] as const
 
 /** How a plane's art takes light: `share` of a lamp, facing the viewer or taking light from any side, and the loose thing it is. */
 export interface PlanePlan {
@@ -56,31 +55,28 @@ export interface PlanePlan {
   z: number; depthZ: number
   share: number; anySide: boolean; self: number
 }
-export interface LampPlan3D {
-  x: number; y: number; z: number; aimX: number; aimY: number; halfAngle: number; fade: number
-  /** The identity of the lamp's own shade and arm, which never shadow its own light. */
-  fixture: number
-  /** Whether the things hugging the wall (the casters' first `wallCasters` vertices) shadow its light. */
-  wallCasters: boolean
-  /** The structure shadows, in the mask's canvas pixels: a quad over the mask first, then each group's shadows and bodies. */
-  vertices: Float32Array; batches: readonly ShadowBatch[]
+/**
+ * One layer of the mask: today's field's shadows in the mask's canvas pixels (a quad over the mask first, then each
+ * group's shadows and bodies), and after them the wall fittings' slim shadows, which fall only on the wall.
+ */
+export interface FieldPlan { vertices: Float32Array; batches: readonly ShadowBatch[]; fittings: { start: number; count: number } }
+export interface LampPlan3D extends FieldPlan {
+  x: number; y: number; aimX: number; aimY: number; halfAngle: number; fade: number
 }
 /**
  * `glass`: translucent, tested against depth but leaving it, so what stands behind or in it still draws. `share`
- * and `wedge`: how much of a lamp it takes and whether by the side view's wedge, as wall paint does (solids take
- * half a lamp by the true cone).
+ * and `wedge`: how much of a lamp it takes and whether in the wall's colour of lamplight, as wall paint does
+ * (solids take half a lamp).
  */
 export interface MeshPlan { buffer: 'structure' | 'loose'; range: MeshRange; depthAlways?: boolean; glass?: boolean; share?: number; wedge?: boolean }
 export interface Frame3DPlan {
   passes: readonly Pass[]; textures: readonly TexturePaint[]; vertices: Uint8Array
   planes: readonly PlanePlan[]
   meshes: ReadonlyMap<string, MeshPlan>
-  /** The loose solids: drawn ones and shadow-only ones together, and which of them cast. */
-  loose: Float32Array; casters: MeshRange; wallCasters: number
+  /** The loose solids. */
+  loose: Float32Array
   /** The structure, when it changed (a new level): uploaded and kept. */
   structure?: Float32Array; structureRevision: number
-  /** How many of the structure's vertices (the authored pieces, first) cast in the sun. */
-  sunStructure: number
   lamps: readonly LampPlan3D[]
   /** The side-view rectangle the masks cover (world units) and their size in pixels. */
   mask: { x: number; y: number; w: number; h: number; width: number; height: number; zoom: number }
@@ -90,104 +86,64 @@ export interface Frame3DPlan {
   room: readonly [number, number, number, number]
   /** The vanishing point (world), and each plane's rounding at the cut, the play plane and the wall (canvas pixels). */
   vanishing: { x: number; y: number }; rounding: { cut: readonly number[]; play: readonly number[]; wall: readonly number[] }
-  /** The lamp plane's transform, for the light in the air. */
-  air: { scale: number; e: number; f: number }
-  /** By day, the sun's map: its axes, the rectangle it covers across them (start and side, world units), and its depth range. */
-  sun?: SunPlan
-}
-export interface SunPlan {
-  right: readonly number[]; up: readonly number[]; forward: readonly number[]
-  u0: number; v0: number; side: number; d0: number; d1: number
+  /** The planes of the light in the air: the beam on the wall, the glow at the lamps. */
+  air: { scale: number; e: number; f: number }; glow: { scale: number; e: number; f: number }
+  /** By day, the sun's field (mask layer 0). */
+  daylight?: FieldPlan
 }
 export interface FrameView3D { x: number; y: number; zoom: number; width: number; height: number }
 
 const D = LENS.toFixed(1), NEAR = (LENS - DEPTH_RANGE).toFixed(1), FAR = (LENS + DEPTH_RANGE).toFixed(1)
 
-/** Faces of a loose shadow map: forward, right and up for each. */
-const FACES = [
-  [[1, 0, 0], [0, 0, -1], [0, -1, 0]], [[-1, 0, 0], [0, 0, 1], [0, -1, 0]],
-  [[0, 1, 0], [1, 0, 0], [0, 0, 1]], [[0, -1, 0], [1, 0, 0], [0, 0, -1]],
-  [[0, 0, 1], [1, 0, 0], [0, -1, 0]], [[0, 0, -1], [-1, 0, 0], [0, -1, 0]],
-] as const
-const vec3 = (v: readonly number[]) => `vec3(${v.map(n => n.toFixed(1)).join(',')})`
-const FACE_GLSL = `
-const vec3 FACE_F[6] = vec3[6](${FACES.map(f => vec3(f[0])).join(',')});
-const vec3 FACE_R[6] = vec3[6](${FACES.map(f => vec3(f[1])).join(',')});
-const vec3 FACE_U[6] = vec3[6](${FACES.map(f => vec3(f[2])).join(',')});`
-
 const LIGHT = `
-uniform vec4 lampA[${MAX_LAMPS}];   // x, y, z, fade
-uniform vec4 lampB[${MAX_LAMPS}];   // aim x, aim y, half angle, loose map (0 none, 1 present)
+uniform vec4 lampA[${MAX_LAMPS}];   // x, y, unused, fade
+uniform vec4 lampB[${MAX_LAMPS}];   // aim x, aim y, half angle, unused
 uniform int lampCount;
 uniform highp sampler2DArray masks;
-uniform highp sampler2DArray loose;
 uniform vec4 maskRect;              // world x, y, w, h
 uniform vec4 room;
 uniform float ambient, day, regionOn;
 uniform highp sampler2D region;     // a level's lighting regions at night: today's air field, over the mask's rectangle
-uniform highp sampler2DArray sunMap;
-uniform vec3 sunR, sunU, sunF;
-uniform vec4 sunRect;               // u0, v0, side, depth range
-uniform float sunD0;
-${FACE_GLSL}
-float decodeDistance(vec4 t) { return (floor(t.r * 255. + .5) * 256. + floor(t.g * 255. + .5)) / 65535. * 4096.; }
-// Whether the loose things let lamp i reach the point at d from it; a receiver never shadows itself.
-float looseVisible(int i, vec3 d, float self) {
-  vec3 a = abs(d);
-  int face = a.x >= a.y && a.x >= a.z ? (d.x > 0. ? 0 : 1) : a.y >= a.z ? (d.y > 0. ? 2 : 3) : (d.z > 0. ? 4 : 5);
-  float forward = dot(d, FACE_F[face]);
-  vec2 uv = vec2(dot(d, FACE_R[face]), dot(d, FACE_U[face])) / forward * .5 + .5;
-  vec4 t = texture(loose, vec3(uv, float(i * 6 + face)));
-  float id = floor(t.b * 255. + .5);
-  if (id < .5 || abs(id - self) < .5) return 1.;
-  float distance = length(d);
-  return decodeDistance(t) < distance - 1.5 - distance * .002 ? 0. : 1.;
+const vec2 SUN_DIR = vec2(${DAYLIGHT_DIRECTION.x.toFixed(5)}, ${DAYLIGHT_DIRECTION.y.toFixed(5)});
+// Whether a surface is turned in the side view (a top, an underside, an end), so takes light only on its side toward
+// it. Fronts, the wall, and what takes light from any side (N zero) are not.
+bool turned(vec3 N) { return dot(N.xy, N.xy) > .25; }
+// How much of field i reaches P: its shadows read in the side view just off the surface, and on the wall the slim
+// shadows of what stands proud of it.
+float fieldLight(int i, vec3 P, vec3 N) {
+  vec2 m = texture(masks, vec3((P.xy + N.xy * .75 - maskRect.xy) / maskRect.zw, float(i))).rg;
+  return (1. - m.r) * (P.z > ${(WALL_Z - .5).toFixed(1)} ? 1. - m.g : 1.);
 }
-// The brightest lamp reaching P on a surface facing N (zero for one taking light from any side). The back wall and
-// the art on it take a lamp by the side view's wedge, the beam's own shape (wedge 1); solids by the true cone.
-float lampLight(vec3 P, vec3 N, float self, float wedge) {
+// The brightest lamp reaching P on a surface facing N: today's wedge in the side view, at P's own x and y.
+float lampLight(vec3 P, vec3 N) {
   float best = 0.;
   if (P.x < room.x || P.y < room.y || P.x > room.z || P.y > room.w) return 0.;
   for (int i = 0; i < ${MAX_LAMPS}; i++) {
     if (i >= lampCount) break;
-    vec3 L = lampA[i].xyz, d = P - L;
-    if (dot(N, N) > .5 && dot(N, d) >= 0.) continue;
+    vec2 d = P.xy - lampA[i].xy;
+    if (turned(N) && dot(N.xy, d) >= 0.) continue;
     vec2 aim = lampB[i].xy;
-    float halfAngle = lampB[i].z, t = dot(d.xy, aim);
-    float r = wedge > .5 ? abs(dot(d.xy, vec2(-aim.y, aim.x))) : length(d - vec3(aim * t, 0.));
-    float len = wedge > .5 ? length(d.xy) : length(d);
+    float halfAngle = lampB[i].z, t = dot(d, aim), r = abs(dot(d, vec2(-aim.y, aim.x))), len = length(d);
     float interior = t * sin(halfAngle) - r * cos(halfAngle);
     float angular = len < .00001 ? 0. : acos(clamp(t / len, -1., 1.)) / halfAngle;
     float cone = max(smoothstep(0., 1., interior / 2.), 1. - smoothstep(0., 1., (angular - .95) / .05));
     if (cone <= 0. || lampA[i].w * cone <= best) continue;
-    // Structure's shadows, read in the side view just off the surface.
-    vec2 uv = (P.xy + N.xy * .75 - maskRect.xy) / maskRect.zw;
-    float visible = 1. - texture(masks, vec3(uv, float(i))).r;
-    if (visible <= 0.) continue;
-    if (lampB[i].w > .5) visible *= looseVisible(i, d, self);
-    best = max(best, cone * visible * lampA[i].w);
+    best = max(best, cone * fieldLight(i, P, N) * lampA[i].w);
   }
   return best;
 }
-// Whether the sun reaches P on a surface facing N (zero for one taking light from any side): the sun's map holds the
-// nearest structure and the nearest loose thing (and which it is) along each ray; a receiver never shadows itself.
-float sunLight(vec3 P, vec3 N, float self) {
-  if (dot(N, N) > .5 && dot(N, sunF) >= -.001) return 0.;
-  vec3 Q = P + (dot(N, N) > .5 ? N * .75 : -sunF * .75);
-  vec2 uv = (vec2(dot(Q, sunR), dot(Q, sunU)) - sunRect.xy) / sunRect.z;
-  if (uv.x < 0. || uv.y < 0. || uv.x > 1. || uv.y > 1.) return 1.;
-  float d = dot(Q, sunF) - sunD0, bias = 1. + sunRect.z / ${SUN_SIZE.toFixed(1)} * 2.;
-  if (decodeDistance(texture(sunMap, vec3(uv, 0.))) / 4096. * sunRect.w < d - bias) return 0.;
-  vec4 t = texture(sunMap, vec3(uv, 1.));
-  float id = floor(t.b * 255. + .5);
-  if (id > .5 && abs(id - self) > .5 && decodeDistance(t) / 4096. * sunRect.w < d - bias) return 0.;
-  return 1.;
+// Whether the sun reaches P on a surface facing N: inside a roof light's shaft and out of the side view's shadows.
+float sunLight(vec3 P, vec3 N) {
+  if (turned(N) && dot(N.xy, SUN_DIR) >= 0.) return 0.;
+  return fieldLight(0, P, N);
 }
 // At night the room's ambient light is cool and the lamps are warm; the art's own colours are untouched. Day is neutral.
 const vec3 NIGHT_AMBIENT = ${glslColor(NIGHT_AMBIENT)};
 const vec3 LAMP_TINT = ${glslColor(LAMP_LIGHT)}, WALL_LAMP_TINT = ${glslColor(WALL_LAMP_LIGHT)};
+const vec3 DAY_SHADE = ${glslColor(DAY_SHADE)}, DAY_SUN = ${glslColor(DAY_SUN)};
 vec3 exposureAt(vec3 P, vec3 N, float share, float self, float wedge) {
-  if (day > .5) return vec3(mix(${SUN_SHADE.toFixed(3)}, 1., sunLight(P, N, self)));
+  // The section's cut (share 0) takes neither lamps nor the sun: its fronts stay in the room's shade.
+  if (day > .5) return share < .01 ? DAY_SHADE : mix(DAY_SHADE, DAY_SUN, sunLight(P, N));
   // A level with lighting regions takes its ambient from today's air field: Night regions at its dark level, cool; Day
   // regions and the daylight through their openings at its day level, neutral, as by day.
   float a = ambient, dayness = 0.;
@@ -197,7 +153,7 @@ vec3 exposureAt(vec3 P, vec3 N, float share, float self, float wedge) {
     float f = texture(region, (P.xy + N.xy * 4. - maskRect.xy) / maskRect.zw).r;
     a = max(ambient, f); dayness = clamp((f - ${REGION_DARK.toFixed(2)}) / ${(REGION_DAY - REGION_DARK).toFixed(2)}, 0., 1.);
   }
-  return mix(a * NIGHT_AMBIENT, vec3(a), dayness) + (1. - a) * share * lampLight(P, N, self, wedge) * (wedge > .5 && share < .99 ? WALL_LAMP_TINT : LAMP_TINT);
+  return mix(a * NIGHT_AMBIENT, vec3(a), dayness) + (1. - a) * share * lampLight(P, N) * (wedge > .5 && share < .99 ? WALL_LAMP_TINT : LAMP_TINT);
 }`
 
 const FLAT_VERTEX = `#version 300 es
@@ -304,8 +260,8 @@ vec3 ballColor(vec3 n) {
   float roll = mod(ball, 100.);
   vec3 base = tint.rgb, e;
   if (day > .5) {
-    float k = -dot(n, sunF), sun = sunLight(world, n, thing.x);
-    e = vec3(k < -.17 ? ${SUN_SHADE.toFixed(3)} * .86 : mix(${SUN_SHADE.toFixed(3)}, 1., sun));
+    float k = -dot(n.xy, SUN_DIR), sun = sunLight(world, vec3(0.));
+    e = k < -.17 ? DAY_SHADE * .86 : mix(DAY_SHADE, DAY_SUN, sun);
     if (sun > .5 && k > .75) base = mix(base, vec3(1., .97, .9), .14);
   } else e = exposureAt(world, n, ${SOLID_SHARE.toFixed(2)}, thing.x, 0.);
   if (n.z < 0.) {
@@ -324,58 +280,6 @@ void main() {
   // slab. Wall paint off the wall (a loose panel's face) takes the wall's share and wedge.
   vec3 e = exposureAt(world, facing, meshShare, thing.x, meshWedge);
   color = vec4(tint.rgb * max(e, vec3(thing.y)) * tint.a, tint.a);
-}`
-
-// A lamp's loose map: each face a 90 degree perspective from the lamp, keeping distance and identity.
-const LOOSE_VERTEX = `#version 300 es
-layout(location = 0) in vec3 position;
-layout(location = 3) in vec2 extra;
-uniform vec3 lamp, forward, right, up;
-out vec3 world;
-flat out float id;
-void main() {
-  world = position; id = extra.x;
-  vec3 q = position - lamp;
-  float w = dot(q, forward), n = .5, f = 4096.;
-  gl_Position = vec4(dot(q, right), dot(q, up), (w * (f + n) - 2. * f * n) / (f - n), w);
-}`
-const LOOSE_FRAGMENT = `#version 300 es
-precision highp float;
-in vec3 world;
-flat in float id;
-uniform vec3 lamp;
-uniform float skip;
-out vec4 color;
-void main() {
-  if (abs(id - skip) < .5) discard;
-  float v = floor(clamp(length(world - lamp) / 4096., 0., 1.) * 65535. + .5);
-  color = vec4(floor(v / 256.) / 255., mod(v, 256.) / 255., id / 255., 1.);
-}`
-
-// The sun's map: a parallel projection along the sun, keeping distance along it and identity.
-const SUN_VERTEX = `#version 300 es
-layout(location = 0) in vec3 position;
-layout(location = 3) in vec2 extra;
-uniform vec3 sunR, sunU, sunF;
-uniform vec4 sunRect;
-uniform float sunD0;
-out float distance;
-flat out float id;
-void main() {
-  id = extra.x;
-  distance = (dot(position, sunF) - sunD0) / sunRect.w;
-  vec2 uv = (vec2(dot(position, sunR), dot(position, sunU)) - sunRect.xy) / sunRect.z;
-  gl_Position = vec4(uv * 2. - 1., distance * 2. - 1., 1.);
-}`
-const SUN_FRAGMENT = `#version 300 es
-precision highp float;
-in float distance;
-flat in float id;
-uniform float structureLayer;
-out vec4 color;
-void main() {
-  float v = floor(clamp(distance, 0., 1.) * 65535. + .5);
-  color = vec4(floor(v / 256.) / 255., mod(v, 256.) / 255., structureLayer > .5 ? 0. : id / 255., 1.);
 }`
 
 // Structure shadow masks, in the mask's pixels.
@@ -449,10 +353,8 @@ interface MaskTarget {
   fbo: WebGLFramebuffer; color: WebGLRenderbuffer; stencil: WebGLRenderbuffer
   array: WebGLTexture; resolve: WebGLFramebuffer
 }
-interface LooseTarget { array: WebGLTexture; depth: WebGLRenderbuffer; fbo: WebGLFramebuffer; layers: number }
-interface SunTarget { array: WebGLTexture; depth: WebGLRenderbuffer; fbo: WebGLFramebuffer }
 
-const LIGHT_UNIFORMS = ['lampA', 'lampB', 'lampCount', 'masks', 'loose', 'maskRect', 'room', 'ambient', 'day', 'region', 'regionOn', 'sunMap', 'sunR', 'sunU', 'sunF', 'sunRect', 'sunD0']
+const LIGHT_UNIFORMS = ['lampA', 'lampB', 'lampCount', 'masks', 'maskRect', 'room', 'ambient', 'day', 'region', 'regionOn']
 
 export class Gl3D {
   readonly canvas: HTMLCanvasElement | OffscreenCanvas
@@ -460,14 +362,10 @@ export class Gl3D {
   private flat: Program
   private cover: Program
   private mesh: Program
-  private looseProgram: Program
   private maskProgram: Program
   private airProgram: Program
   private target?: Target
   private maskTarget?: MaskTarget
-  private looseTarget?: LooseTarget
-  private sunTarget?: SunTarget
-  private sunProgram: Program
   private stream: { buffer: WebGLBuffer; vao: WebGLVertexArrayObject }
   private pairs: { buffer: WebGLBuffer; vao: WebGLVertexArrayObject }
   private quad: { buffer: WebGLBuffer; vao: WebGLVertexArrayObject }
@@ -500,9 +398,7 @@ export class Gl3D {
     this.flat = this.program(FLAT_VERTEX, FLAT_FRAGMENT, [...planeUniforms, 'paint', 'image', 'placement'])
     this.cover = this.program(FLAT_VERTEX, COVER_FRAGMENT, [...planeUniforms, 'coverage', 'tone'])
     this.mesh = this.program(MESH_VERTEX, MESH_FRAGMENT, ['vanishing', 'view', 'size', 'zoom', 'roundCut', 'roundPlay', 'roundWall', 'meshShare', 'meshWedge', ...LIGHT_UNIFORMS])
-    this.looseProgram = this.program(LOOSE_VERTEX, LOOSE_FRAGMENT, ['lamp', 'forward', 'right', 'up', 'skip'])
     this.maskProgram = this.program(DEVICE_VERTEX, MASK_FRAGMENT, ['size', 'opacity'])
-    this.sunProgram = this.program(SUN_VERTEX, SUN_FRAGMENT, ['sunR', 'sunU', 'sunF', 'sunRect', 'sunD0', 'structureLayer'])
     this.airProgram = this.program(QUAD_VERTEX, AIR_FRAGMENT, ['size', 'air', 'lampA', 'lampB', 'lampCount', 'masks', 'maskRect', 'room', 'beam', 'ambient', 'mode'])
     this.stream = this.flatArray()
     const pairs = () => {
@@ -517,7 +413,7 @@ export class Gl3D {
     this.structure = { ...this.meshArray(), revision: -1 }
     this.looseMesh = this.meshArray()
     gl.bindVertexArray(null)
-    canvas.addEventListener('webglcontextlost', () => { this.lost = true; this.uploads.clear(); this.textures.clear(); this.target = undefined; this.maskTarget = undefined; this.looseTarget = undefined; this.sunTarget = undefined },
+    canvas.addEventListener('webglcontextlost', () => { this.lost = true; this.uploads.clear(); this.textures.clear(); this.target = undefined; this.maskTarget = undefined },
       { signal: this.listening.signal })
   }
 
@@ -559,9 +455,8 @@ export class Gl3D {
 
   /** GPU memory held for targets, in bytes. */
   get targetBytes() {
-    const t = this.target, m = this.maskTarget, l = this.looseTarget
-    return (t ? t.width * t.height * (this.samples * 8 + 1) : 0) + (m ? m.width * m.height * (this.samples * 2 + MAX_LAMPS) : 0)
-      + (l ? LOOSE_SIZE * LOOSE_SIZE * (l.layers * 4 + 2) : 0) + (this.sunTarget ? SUN_SIZE * SUN_SIZE * 10 : 0)
+    const t = this.target, m = this.maskTarget
+    return (t ? t.width * t.height * (this.samples * 8 + 1) : 0) + (m ? m.width * m.height * (this.samples * 3 + MAX_LAMPS * 2) : 0)
   }
 
   private framebuffer(attach: () => void) {
@@ -608,70 +503,18 @@ export class Gl3D {
     const gl = this.gl, m = this.maskTarget
     if (m?.width === width && m.height === height) return m
     if (m) { gl.deleteFramebuffer(m.fbo); gl.deleteFramebuffer(m.resolve); gl.deleteRenderbuffer(m.color); gl.deleteRenderbuffer(m.stencil); gl.deleteTexture(m.array) }
-    const color = this.storage(gl.R8, width, height), stencil = this.storage(gl.STENCIL_INDEX8, width, height)
+    const color = this.storage(gl.RG8, width, height), stencil = this.storage(gl.STENCIL_INDEX8, width, height)
     const fbo = this.framebuffer(() => {
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, color)
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.STENCIL_ATTACHMENT, gl.RENDERBUFFER, stencil)
     })
     const array = gl.createTexture()!
-    gl.bindTexture(gl.TEXTURE_2D_ARRAY, array); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.R8, width, height, MAX_LAMPS)
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, array); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RG8, width, height, MAX_LAMPS)
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, v)
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, null)
     const resolve = gl.createFramebuffer()!
     this.maskTarget = { width, height, fbo, color, stencil, array, resolve }
     return this.maskTarget
-  }
-
-  private looseMaps(): LooseTarget {
-    const gl = this.gl
-    if (this.looseTarget) return this.looseTarget
-    const layers = MAX_LAMPS * 6, array = gl.createTexture()!
-    gl.bindTexture(gl.TEXTURE_2D_ARRAY, array); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, LOOSE_SIZE, LOOSE_SIZE, layers)
-    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, v)
-    gl.bindTexture(gl.TEXTURE_2D_ARRAY, null)
-    const depth = this.storage(gl.DEPTH_COMPONENT16, LOOSE_SIZE, LOOSE_SIZE, 0)
-    const fbo = gl.createFramebuffer()!
-    this.looseTarget = { array, depth, fbo, layers }
-    return this.looseTarget
-  }
-
-  private sunMaps(): SunTarget {
-    const gl = this.gl
-    if (this.sunTarget) return this.sunTarget
-    const array = gl.createTexture()!
-    gl.bindTexture(gl.TEXTURE_2D_ARRAY, array); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, SUN_SIZE, SUN_SIZE, 2)
-    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, v)
-    gl.bindTexture(gl.TEXTURE_2D_ARRAY, null)
-    const depth = this.storage(gl.DEPTH_COMPONENT24, SUN_SIZE, SUN_SIZE, 0)
-    this.sunTarget = { array, depth, fbo: gl.createFramebuffer()! }
-    return this.sunTarget
-  }
-  private sunUniforms(u: Program['uniforms']) {
-    const gl = this.gl, sun = this.plan.sun
-    if (!sun || u.sunR === undefined) return
-    gl.uniform3f(u.sunR, sun.right[0], sun.right[1], sun.right[2]); gl.uniform3f(u.sunU, sun.up[0], sun.up[1], sun.up[2])
-    gl.uniform3f(u.sunF, sun.forward[0], sun.forward[1], sun.forward[2])
-    gl.uniform4f(u.sunRect, sun.u0, sun.v0, sun.side, sun.d1 - sun.d0); gl.uniform1f(u.sunD0, sun.d0)
-  }
-  /** The sun's map: structure into one layer, the loose things that cast into the other. */
-  private drawSun(t: SunTarget) {
-    const gl = this.gl, plan = this.plan, p = this.sunProgram
-    gl.useProgram(p.program)
-    this.sunUniforms(p.uniforms)
-    gl.viewport(0, 0, SUN_SIZE, SUN_SIZE)
-    gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo)
-    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, t.depth)
-    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true)
-    for (const layer of [0, 1]) {
-      gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, t.array, 0, layer)
-      gl.clearColor(1, 1, 0, 1); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
-      gl.uniform1f(p.uniforms.structureLayer, layer === 0 ? 1 : 0)
-      if (layer === 0) { gl.bindVertexArray(this.structure.vao); gl.drawArrays(gl.TRIANGLES, 0, plan.sunStructure) }
-      else if (plan.casters.count) { gl.bindVertexArray(this.looseMesh.vao); gl.drawArrays(gl.TRIANGLES, plan.casters.first, plan.casters.count) }
-    }
-    gl.bindVertexArray(null)
-    gl.disable(gl.DEPTH_TEST); gl.depthMask(false)
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
   }
 
   private upload(scene: Scene) {
@@ -733,10 +576,6 @@ export class Gl3D {
 
     const masks = this.masks(plan.mask.width, plan.mask.height)
     this.drawMasks(masks)
-    const loose = plan.lamps.length && plan.casters.count ? this.looseMaps() : undefined
-    if (loose) this.drawLoose(loose)
-    const sun = plan.sun ? this.sunMaps() : undefined
-    if (sun) this.drawSun(sun)
 
     // The world.
     gl.viewport(0, 0, view.width, view.height)
@@ -747,77 +586,62 @@ export class Gl3D {
     gl.enable(gl.STENCIL_TEST); gl.enable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL)
     gl.blendEquation(gl.FUNC_ADD); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, masks.array)
-    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D_ARRAY, loose?.array ?? null)
-    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D_ARRAY, sun?.array ?? null)
     gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, plan.region ? this.regionTexture(plan.region) : null)
     gl.activeTexture(gl.TEXTURE0)
     this.current = { program: null, paint: -1, texture: null, placement: null, light: '', plane: -2 }
     gl.bindVertexArray(this.stream.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.stream.buffer)
     gl.bufferData(gl.ARRAY_BUFFER, plan.vertices, gl.STREAM_DRAW)
-    this.passes(plan.passes, plan.textures, target, 0, null, undefined, scenes, this.stream.vao, !!loose)
+    this.passes(plan.passes, plan.textures, target, 0, null, undefined, scenes, this.stream.vao)
     gl.bindVertexArray(null)
     gl.disable(gl.STENCIL_TEST); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.depthMask(false)
-    for (const unit of [4, 3, 2, 1, 0]) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, null); gl.bindTexture(gl.TEXTURE_2D_ARRAY, null) }
+    for (const unit of [4, 1, 0]) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, null); gl.bindTexture(gl.TEXTURE_2D_ARRAY, null) }
 
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, target.fbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null)
     gl.blitFramebuffer(0, 0, view.width, view.height, 0, 0, view.width, view.height, gl.COLOR_BUFFER_BIT, gl.NEAREST)
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
   }
 
-  /** Each lamp's structure shadows into its layer of the mask, multisampled then resolved. */
+  /**
+   * Each field into its layer of the mask, multisampled then resolved: today's shadows into the first channel, group by
+   * group (a group's bodies take none of its own shadows), then the wall fittings' slim shadows into the second.
+   */
   private drawMasks(m: MaskTarget) {
     const gl = this.gl, plan = this.plan, mask = this.maskProgram
     gl.viewport(0, 0, m.width, m.height)
     gl.bindVertexArray(this.pairs.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.pairs.buffer)
     gl.useProgram(mask.program); gl.uniform2f(mask.uniforms.size, m.width, m.height)
-    for (const [i, lamp] of plan.lamps.entries()) {
+    const fields: readonly FieldPlan[] = plan.daylight ? [plan.daylight] : plan.lamps
+    for (const [i, field] of fields.entries()) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, m.fbo)
       gl.colorMask(true, true, true, true); gl.stencilMask(0xff); gl.clearColor(0, 0, 0, 0); gl.clearStencil(0)
       gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT)
-      if (lamp.batches.length) {
-        gl.bufferData(gl.ARRAY_BUFFER, lamp.vertices, gl.STREAM_DRAW)
+      if (field.batches.length || field.fittings.count) {
+        gl.bufferData(gl.ARRAY_BUFFER, field.vertices, gl.STREAM_DRAW)
         gl.enable(gl.STENCIL_TEST); gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
         let stamp = 0
-        for (const batch of lamp.batches) {
+        const fill = (channel: 'r' | 'g', opacity: number) => {
+          gl.colorMask(channel === 'r', channel === 'g', false, false); gl.stencilFunc(gl.EQUAL, stamp, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP)
+          gl.uniform1f(mask.uniforms.opacity, opacity); gl.drawArrays(gl.TRIANGLES, 0, 6)
+        }
+        const mark = (start: number, count: number) => {
           if (++stamp === 256) { gl.clear(gl.STENCIL_BUFFER_BIT); stamp = 1 }
           gl.colorMask(false, false, false, false)
           gl.stencilFunc(gl.ALWAYS, stamp, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE)
-          gl.drawArrays(gl.TRIANGLES, batch.start, batch.shadows)
-          if (batch.bodies) { gl.stencilFunc(gl.ALWAYS, 0, 0xff); gl.drawArrays(gl.TRIANGLES, batch.start + batch.shadows, batch.bodies) }
-          gl.colorMask(true, true, true, true); gl.stencilFunc(gl.EQUAL, stamp, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP)
-          gl.uniform1f(mask.uniforms.opacity, batch.opacity); gl.drawArrays(gl.TRIANGLES, 0, 6)
+          gl.drawArrays(gl.TRIANGLES, start, count)
         }
-        gl.disable(gl.STENCIL_TEST); gl.disable(gl.BLEND)
+        for (const batch of field.batches) {
+          mark(batch.start, batch.shadows)
+          if (batch.bodies) { gl.stencilFunc(gl.ALWAYS, 0, 0xff); gl.drawArrays(gl.TRIANGLES, batch.start + batch.shadows, batch.bodies) }
+          fill('r', batch.opacity)
+        }
+        if (field.fittings.count) { mark(field.fittings.start, field.fittings.count); fill('g', 1) }
+        gl.disable(gl.STENCIL_TEST); gl.disable(gl.BLEND); gl.colorMask(true, true, true, true)
       }
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, m.resolve)
       gl.framebufferTextureLayer(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, m.array, 0, i)
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, m.fbo)
       gl.blitFramebuffer(0, 0, m.width, m.height, 0, 0, m.width, m.height, gl.COLOR_BUFFER_BIT, gl.NEAREST)
     }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
-  }
-
-  /** Each lamp's loose map: six faces of distance and identity to the nearest loose thing. */
-  private drawLoose(l: LooseTarget) {
-    const gl = this.gl, plan = this.plan, p = this.looseProgram, u = p.uniforms
-    gl.useProgram(p.program)
-    gl.bindVertexArray(this.looseMesh.vao)
-    gl.viewport(0, 0, LOOSE_SIZE, LOOSE_SIZE)
-    gl.bindFramebuffer(gl.FRAMEBUFFER, l.fbo)
-    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, l.depth)
-    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true)
-    for (const [i, lamp] of plan.lamps.entries()) {
-      gl.uniform3f(u.lamp, lamp.x, lamp.y, lamp.z); gl.uniform1f(u.skip, lamp.fixture)
-      for (let face = 0; face < 6; face++) {
-        gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, l.array, 0, i * 6 + face)
-        gl.clearColor(1, 1, 0, 1); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
-        const [f, r, up] = FACES[face]
-        gl.uniform3f(u.forward, f[0], f[1], f[2]); gl.uniform3f(u.right, r[0], r[1], r[2]); gl.uniform3f(u.up, up[0], up[1], up[2])
-        const skip = lamp.wallCasters ? 0 : plan.wallCasters
-        gl.drawArrays(gl.TRIANGLES, plan.casters.first + skip, plan.casters.count - skip)
-      }
-    }
-    gl.disable(gl.DEPTH_TEST); gl.depthMask(false)
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
   }
 
@@ -837,27 +661,26 @@ export class Gl3D {
     return region.texture
   }
 
-  private lightUniforms(u: Program['uniforms'], hasLoose: boolean) {
+  private lightUniforms(u: Program['uniforms']) {
     const gl = this.gl, plan = this.plan, a: number[] = [], b: number[] = []
-    for (const lamp of plan.lamps) { a.push(lamp.x, lamp.y, lamp.z, lamp.fade); b.push(lamp.aimX, lamp.aimY, lamp.halfAngle, hasLoose ? 1 : 0) }
+    for (const lamp of plan.lamps) { a.push(lamp.x, lamp.y, 0, lamp.fade); b.push(lamp.aimX, lamp.aimY, lamp.halfAngle, 0) }
     while (a.length < MAX_LAMPS * 4) { a.push(0, 0, 0, 0); b.push(1, 0, 0, 0) }
     gl.uniform4fv(u.lampA, a); gl.uniform4fv(u.lampB, b); gl.uniform1i(u.lampCount, plan.lamps.length)
-    gl.uniform1i(u.masks, 1); if (u.loose !== undefined) gl.uniform1i(u.loose, 2); if (u.sunMap !== undefined) gl.uniform1i(u.sunMap, 3)
+    gl.uniform1i(u.masks, 1)
     if (u.region !== undefined) { gl.uniform1i(u.region, 4); gl.uniform1f(u.regionOn, plan.region ? 1 : 0) }
-    this.sunUniforms(u)
     gl.uniform4f(u.maskRect, plan.mask.x, plan.mask.y, plan.mask.w, plan.mask.h)
     gl.uniform4f(u.room, ...plan.room)
     gl.uniform1f(u.ambient, plan.ambient)
     if (u.day !== undefined) gl.uniform1f(u.day, plan.day ? 1 : 0)
   }
 
-  private useProgram(p: Program, hasLoose: boolean) {
+  private useProgram(p: Program) {
     const gl = this.gl
     if (this.current.program === p.program) return false
     gl.useProgram(p.program); this.current.program = p.program
     const u = p.uniforms, view = this.view
     gl.uniform2f(u.size, view.width, view.height)
-    this.lightUniforms(u, hasLoose)
+    this.lightUniforms(u)
     this.current.light = ''; this.current.paint = -1; this.current.placement = null; this.current.plane = -2
     return true
   }
@@ -881,9 +704,9 @@ export class Gl3D {
     if (this.current.light === key) return
     this.gl.uniform3f(p.uniforms.light, floor, 1, 1); this.current.light = key
   }
-  private useFlat(paint: number, textures: readonly TexturePaint[], texture: number, light: Light | null, plane: number | undefined, hasLoose: boolean) {
+  private useFlat(paint: number, textures: readonly TexturePaint[], texture: number, light: Light | null, plane: number | undefined) {
     const gl = this.gl, u = this.flat.uniforms, current = this.current
-    this.useProgram(this.flat, hasLoose)
+    this.useProgram(this.flat)
     this.setPlane(this.flat, plane)
     this.setLight(this.flat, light)
     const mode = texture >= 0 && paint !== 2 ? 1 : paint
@@ -918,7 +741,7 @@ export class Gl3D {
   }
 
   private passes(passes: readonly Pass[], textures: readonly TexturePaint[], target: Target, depthOffset: number, inherited: Light | null, inheritedPlane: number | undefined,
-    scenes: ReadonlyMap<string, Scene>, vao: WebGLVertexArrayObject, hasLoose: boolean) {
+    scenes: ReadonlyMap<string, Scene>, vao: WebGLVertexArrayObject) {
     for (let i = 0; i < passes.length; i++) {
       const pass = passes[i]
       const plane = 'plane' in pass && pass.plane !== undefined ? pass.plane : inheritedPlane
@@ -927,13 +750,13 @@ export class Gl3D {
         if (!scene) continue
         const uploaded = this.upload(scene)
         this.gl.bindVertexArray(uploaded.vao)
-        this.passes(scene.passes, scene.textures, target, depthOffset + pass.depth, pass.light ?? inherited, plane, scenes, uploaded.vao, hasLoose)
+        this.passes(scene.passes, scene.textures, target, depthOffset + pass.depth, pass.light ?? inherited, plane, scenes, uploaded.vao)
         this.gl.bindVertexArray(vao)
         continue
       }
       if (pass.kind === 'effect') { this.air(pass.name, depthOffset + pass.depth, vao); continue }
-      if (pass.kind === 'mesh') { this.drawMesh(pass.name, depthOffset + pass.depth, vao, hasLoose); continue }
-      this.pass(pass, textures, target, depthOffset, inherited, plane, hasLoose)
+      if (pass.kind === 'mesh') { this.drawMesh(pass.name, depthOffset + pass.depth, vao); continue }
+      this.pass(pass, textures, target, depthOffset, inherited, plane)
     }
   }
 
@@ -943,8 +766,9 @@ export class Gl3D {
     if (name === 'unbeam' || !plan.lamps.length || plan.day || (name === 'beam' && plan.beam <= 0)) return
     const gl = this.gl, { program, uniforms: u } = this.airProgram
     gl.useProgram(program); this.current.program = program
-    gl.uniform2f(u.size, this.view.width, this.view.height); gl.uniform3f(u.air, plan.air.scale, plan.air.e, plan.air.f)
-    this.lightUniforms(u, false)
+    gl.uniform2f(u.size, this.view.width, this.view.height); const plane = name === 'glow' ? plan.glow : plan.air
+    gl.uniform3f(u.air, plane.scale, plane.e, plane.f)
+    this.lightUniforms(u)
     gl.uniform1f(u.beam, plan.beam); gl.uniform1f(u.ambient, plan.lampAmbient); gl.uniform1i(u.mode, name === 'glow' ? 1 : 0)
     this.depth(false)
     gl.stencilMask(0); gl.stencilFunc(gl.EQUAL, depth << 4, 0xf0); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP)
@@ -952,11 +776,11 @@ export class Gl3D {
     this.depth(true)
   }
 
-  private drawMesh(name: string, depth: number, vao: WebGLVertexArrayObject, hasLoose: boolean) {
+  private drawMesh(name: string, depth: number, vao: WebGLVertexArrayObject) {
     const plan = this.plan, mesh = plan.meshes.get(name)
     if (!mesh || !mesh.range.count) return
     const gl = this.gl, p = this.mesh, u = p.uniforms
-    this.useProgram(p, hasLoose)
+    this.useProgram(p)
     gl.uniform2f(u.vanishing, plan.vanishing.x, plan.vanishing.y); gl.uniform2f(u.view, this.view.x, this.view.y); gl.uniform1f(u.zoom, this.view.zoom)
     gl.uniform2f(u.roundCut, plan.rounding.cut[0], plan.rounding.cut[1]); gl.uniform2f(u.roundPlay, plan.rounding.play[0], plan.rounding.play[1])
     gl.uniform2f(u.roundWall, plan.rounding.wall[0], plan.rounding.wall[1])
@@ -970,18 +794,18 @@ export class Gl3D {
   }
 
   private pass(pass: Exclude<Pass, { kind: 'scene' | 'effect' | 'mesh' }>, textures: readonly TexturePaint[], target: Target, offset: number, inherited: Light | null,
-    plane: number | undefined, hasLoose: boolean) {
+    plane: number | undefined) {
     const gl = this.gl, view = this.view
     const light = 'light' in pass ? pass.light ?? inherited : inherited
     const depth = pass.depth + offset
     switch (pass.kind) {
       case 'direct':
-        this.useFlat(0, textures, pass.texture, light, plane, hasLoose)
+        this.useFlat(0, textures, pass.texture, light, plane)
         gl.stencilMask(0); gl.stencilFunc(gl.EQUAL, depth << 4, 0xf0); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP)
         this.draw(pass.draw)
         break
       case 'stencil-fill':
-        this.useFlat(0, textures, pass.texture, light, plane, hasLoose)
+        this.useFlat(0, textures, pass.texture, light, plane)
         this.wind(pass.wind, depth, pass.evenOdd)
         gl.stencilMask(0x0f); gl.stencilFunc(gl.NOTEQUAL, 0, 0x0f); gl.stencilOp(gl.KEEP, gl.KEEP, gl.ZERO)
         // A sample the winding counted but the depth test refuses keeps its count: clear it either way.
@@ -989,7 +813,7 @@ export class Gl3D {
         this.draw(pass.cover)
         break
       case 'stroke-once':
-        this.useFlat(0, textures, pass.texture, light, plane, hasLoose)
+        this.useFlat(0, textures, pass.texture, light, plane)
         gl.stencilMask(0x0f); gl.stencilFunc(gl.EQUAL, depth << 4, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR)
         this.draw(pass.draw)
         gl.colorMask(false, false, false, false); this.depth(false)
@@ -1007,11 +831,11 @@ export class Gl3D {
         gl.disable(gl.STENCIL_TEST); this.depth(false); gl.enable(gl.SCISSOR_TEST); gl.scissor(x0, view.height - y1, x1 - x0, y1 - y0)
         gl.blendEquation(gl.MAX); gl.blendFunc(gl.ONE, gl.ONE)
         gl.bindTexture(gl.TEXTURE_2D, null); this.current.texture = null
-        this.useFlat(2, textures, -1, light, plane, hasLoose)
+        this.useFlat(2, textures, -1, light, plane)
         this.draw(pass.draw)
         gl.blendEquation(gl.FUNC_ADD); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
         gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo); gl.enable(gl.STENCIL_TEST); this.depth(true)
-        this.useProgram(this.cover, hasLoose)
+        this.useProgram(this.cover)
         this.setPlane(this.cover, plane)
         this.setLight(this.cover, light)
         gl.uniform4f(this.cover.uniforms.tone, ...pass.color)
@@ -1024,7 +848,7 @@ export class Gl3D {
         break
       }
       case 'clip':
-        this.useFlat(0, textures, -1, light, plane, hasLoose)
+        this.useFlat(0, textures, -1, light, plane)
         this.wind(pass.wind, depth, pass.evenOdd)
         gl.colorMask(false, false, false, false); this.depth(false)
         gl.stencilMask(0xff); gl.stencilFunc(gl.NOTEQUAL, (depth + 1) << 4, 0x0f); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE)
@@ -1032,7 +856,7 @@ export class Gl3D {
         gl.colorMask(true, true, true, true); this.depth(true)
         break
       case 'unclip':
-        this.useFlat(0, textures, -1, light, plane, hasLoose)
+        this.useFlat(0, textures, -1, light, plane)
         gl.colorMask(false, false, false, false); this.depth(false)
         gl.stencilMask(0xf0); gl.stencilFunc(gl.LESS, depth << 4, 0xf0); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE)
         this.draw(pass.cover)
@@ -1051,13 +875,9 @@ export class Gl3D {
     this.releaseTarget()
     const m = this.maskTarget
     if (m) { gl.deleteFramebuffer(m.fbo); gl.deleteFramebuffer(m.resolve); gl.deleteRenderbuffer(m.color); gl.deleteRenderbuffer(m.stencil); gl.deleteTexture(m.array) }
-    const l = this.looseTarget
-    if (l) { gl.deleteTexture(l.array); gl.deleteRenderbuffer(l.depth); gl.deleteFramebuffer(l.fbo) }
-    const t = this.sunTarget
-    if (t) { gl.deleteTexture(t.array); gl.deleteRenderbuffer(t.depth); gl.deleteFramebuffer(t.fbo) }
     if (this.region) gl.deleteTexture(this.region.texture)
     for (const { buffer, vao } of [this.stream, this.pairs, this.quad, this.structure, this.looseMesh]) { gl.deleteBuffer(buffer); gl.deleteVertexArray(vao) }
-    for (const { program } of [this.flat, this.cover, this.mesh, this.looseProgram, this.maskProgram, this.airProgram, this.sunProgram]) gl.deleteProgram(program)
+    for (const { program } of [this.flat, this.cover, this.mesh, this.maskProgram, this.airProgram]) gl.deleteProgram(program)
   }
 }
 

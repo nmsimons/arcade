@@ -97,8 +97,9 @@ reads its light from the 2D field.
   keeps on its wall (writing, graffiti, wiring, clocks, signs, doors) has
   nowhere to be and floats in the air at the play plane.
 - The light on that wall is painted or borrowed: fixed "skylight" bands nothing
-  casts, a blue wash, and at night the 2D light field stretched over a wall
-  hundreds of units away, so its shapes belong to nothing in the room.
+  casts, and at night the 2D light field stretched over a wall hundreds of
+  units away, so its shapes belong to nothing in the room. (The owner likes the
+  look of the bands and the wall's tone; section 6.3 makes them real.)
 - Decks hang in space with nothing holding them.
 
 This spec's answer to the background is the references' answer: the wall is
@@ -270,99 +271,94 @@ daylight spilling through openings, stay as the existing 2D ambient field, read
 at a fragment's own `x` and `y`. Ambient is multiplied by the face's form value
 (section 5).
 
-### 6.1 Lamps
+### 6.1 Lamps: all light is the side view's light
 
-A lamp is a point at `(x, y, LAMP_Z)` with a true cone: its axis along the
-level's `direction` in the side view, its angle the level's `spread`. A point is
-lit by a lamp when it is inside the cone, the surface there faces the lamp, and
-nothing stands between them.
+The owner played the first 3D build and said: "It is looking really good. I
+think the biggest issues currently are around light and shadows." The first
+version of this section made each lamp a real point in the room with a true
+cone and true 3D shadows from loose things. Held beside today's renderer that
+produced: a cone on the wall with two edges (the beam in the air and the light
+on the wall, a few units apart by perspective); shadows with staircase edges;
+a figure in a side-shining beam throwing a shadow six times its size hundreds
+of units down the wall; pale elliptical pools on floors that did not agree with
+the wedge above them; and figures standing in a beam but not lit by it. Today's
+lighting, which the owner has called a keeper in full (shapes, reach, shaft
+beams), has none of these. So:
+
+**A lamp lights the point (x, y, z) exactly when today's light field lights
+(x, y).** Depth plays no part in whether light arrives. Light in L.A.B. travels
+in the plane of the side view and washes everything at that place in the room,
+from the cut to the wall.
 
 ```
 light = ambient(x, y) * form(n)
-      + (1 - ambient) * max over lamps of [ cone * faces(n) * visible * share * power ]
+      + (1 - ambient) * field(x, y) * faces(n) * share * tint
 ```
 
-- `cone` is 1 inside and 0 outside with the same crisp edge as today (a band no
-  wider than 2 units). In 3D a cone meets the back wall in a curve: the pool on
-  the wall starts some way below a lamp with a rounded head and widens into the
-  wedge the game shows now. The haze and beam fill the air between the lamp and
-  the pool, as section 6.4.
-- `faces` is 1 where the surface is turned toward the lamp and 0 where it is
-  turned away, with no gradient between. Figures, balls, particles and other
-  round or flat art take light from any side.
-- `share` is how much of the lamp a kind of surface takes: 1 for tops, ends,
-  loose solids and figures; 0.15 for the back wall and the art on it (tuned
-  from 0.3, section 12). The wall is lit at a glancing angle and must stay the
-  quiet ground the lit things stand against.
-- `power` is the lamp's switch fade and flicker, as today.
-- Lit surfaces take the haze's own warm white (`#f4f2e9`) as the lamp's colour.
-  That is the only tint.
-- Fronts at `CUT_Z` face away from every lamp and stay in their ambient value.
-  That is right: at night a deck is a dark front under a lit top.
+- `field` is today's lamp field, built as today from the same cones, the same
+  reach, the same crisp edge and the same casters, and looked up by a surface's
+  own place in the room (its x and y), not by where it falls on the screen. So
+  the wedge on the back wall belongs to the wall and slides with it, a top is
+  lit across its whole depth between the wedge's two edges, and a crate or a
+  robot is lit wherever the side view says it stands in light.
+- `faces` uses the surface's direction in the side view. A top under a lamp is
+  lit; an underside is not; an end turned toward the lamp is lit. Surfaces that
+  face the viewer or the wall (fronts, the wall itself) have no side-view
+  direction and take their kind's `share`. Figures, balls and flat art take
+  light from any side.
+- `share`, `tint` and the night's cool ambient stay as tuned so far (section 12
+  of the builder's copy).
+- The beam and glow are the same field drawn on the wall. There is one wedge
+  per lamp and it has one edge.
 
-**Visibility has two parts**, and the split is what makes this cheap and exact:
+### 6.2 Shadows
 
-1. *Structure.* Because structure fills the room's depth, a lamp sees a point
-   if and only if the straight line between them in the side view misses all
-   structure. So structure's shadows are today's shadows, extended through
-   depth: across tops, down ends, over crates and figures, and onto the back
-   wall. This is where the deck shadows on the wall come from.
-2. *Loose things.* Crates, balls, robots, plates, pipes, lamp shades, signs and
-   panels shadow in true 3D: onto floors, onto each other, and onto the wall
-   where the geometry puts them. Each is, for this purpose, an outline in the
-   side view with a near and a far depth.
-
-Recommended method: one small polar visibility map per lamp. Indexed by the
-angle from the lamp in the side view, it stores the distance to the first
-structure edge (built from the same exposed boundary edges the lighting uses
-today, with the exact ray and segment distance computed per texel). A second map
-of the same shape stores, for the loose things along each angle, where the ray
-enters and leaves the nearest one, that thing's depth range and its identity, so
-a receiver can test whether the ray from the lamp is inside the thing's depth
-while crossing its outline, and can skip itself. A fragment then costs two
-lookups per lamp, edges stay hard at any zoom, and a lamp with a 160 degree
-spread costs the same as one with 20. Rebuild a lamp's structure map only when a
-mechanism it can see moves; rebuild loose maps each frame for lamps that reach
-the view. Ordinary perspective shadow maps do not suit lamps that spread up to
-160 degrees. If you find a better method, use it, but the results above are the
-requirement: structure shadows identical to today's shapes, loose shadows in
-true 3D, hard edges, no shimmer as the camera moves.
-
-Shovebot headlights are lamps on the play plane and go through the same path.
-
-### 6.2 What shadows should look like
-
-- Flat, hard, one value: a shadow returns a lit surface to its ambient value.
-- A robot under a lamp has a shadow on the floor that starts at its feet and
-  stretches away from the lamp. In the air its shadow stays on the floor and
-  meets it on landing.
-- A crate shadows the floor beside it and the wall behind it. A lamp's arm and
-  shade, a pipe, a sign and a loose panel each leave a slim shadow on the wall.
+- A shadow is where the field is dark. Structure shadows as today. A loose
+  thing (crate, ball, robot, Rbot, shovebot) shadows along the line from the
+  lamp through it in the side view, through the room's whole depth: a band
+  across the floor beside it, a streak on the wall beyond it, across anything
+  standing there. A thing does not shadow itself.
+- Every shadow edge is a straight, crisp edge to within one art pixel at any
+  zoom, built from outlines, not sampled from a map with visible texels.
+- Wall fittings that stand proud (plates, signs, loose panels, pipes, a lamp's
+  shade) keep a slim shadow on the wall beside them, on the side away from the
+  light, as wide as they stand proud.
 - No shadow may flicker while its caster walks. Close gaps and drop slivers
   smaller than a couple of units.
 
 ### 6.3 Day
 
-The sun is one distant light. In the side view it keeps today's direction (25
-degrees from vertical, from above and to the left). It gains a lean into the
-room, so it comes from above, to the left, and from the viewer's side:
+The owner, asked what he did not love in the Codex prototype's background:
+"Wall too far away." Its tone and its bands of sunlight are therefore fine, and
+its day is the target for the wall's look, on this renderer's near wall and
+made of real light.
 
-```
-SUN = normalize(sin 25deg, cos 25deg, 0.35)     travelling right, down and toward the wall
-DAY = { shade: 0.88, sun: 1.0 }
-```
+**Shade.** By day the room is lit by cool sky light: ambient times about
+(0.91, 0.93, 0.95), which puts the plain wall near the prototype's blue grey
+(about rgb 219, 224, 225). Form values as section 5.
 
-So by day everything shadows the wall behind it and the floor to its right:
-decks, crates, the robot, pipes, loose panels. A surface the sun reaches is at
-full value; a surface in shadow, or turned from the sun, is at `shade` times its
-form value. Today's day is 0.95 with the sun adding the last 0.05, which makes
-shadows invisible; `shade` is lower so they can be seen, and it is the number to
-tune against `nick-2.png` so the room stays bright and airy. Fronts face the
-sun and are lit by day.
+**Sun.** The sun comes into the room through roof lights: slots in the room's
+ceiling, running the room's depth, on a fixed module along the building. One
+wide slot (about 820) and one narrow one (about 58, 120 before it) every 2640
+units, anchored to the level's coordinates as the prototype's bands are. In the
+side view the sun keeps today's direction (25 degrees from vertical, from above
+and to the left), so each slot throws a leaning shaft of sunlight down the room.
+Where a shaft lands, the surface takes warm sun (about (1.0, 0.97, 0.89) at full
+value: the wall there is the prototype's cream band); everywhere else stays in
+shade.
 
-The sun's visibility is an ordinary depth map from the sun's direction over the
-part of the room in view, with every solid in it. Keep it stable as the camera
-moves (snap it to its own texels) so edges do not crawl.
+- A shaft is the side view's light, as section 6.1: structure cuts it exactly
+  as it cuts today's sun, a deck interrupts the band on the wall below it and
+  takes the sun on its own top, and crates, balls and the robot standing in a
+  shaft are sunlit and shadow the floor and the wall beyond them along the
+  sun's 25 degrees, through the room's depth. The sun has no lean into the
+  room and needs no depth map.
+- Outside the shafts nothing casts a sun shadow: depth by day comes from form
+  values, from perspective, and from the shafts where they fall.
+- Hold Boxes, Balls and LAB beside the prototype's and `nick-2.png`. The bands
+  should sit on the wall as quietly as the prototype's do. If 25 degrees makes
+  them read as columns rather than raking light, say so with a frame before
+  changing the sun's angle: the angle belongs to the game's lighting.
 
 ### 6.4 Haze, beams and things that light themselves
 
@@ -751,3 +747,48 @@ Stage 4, every indoor course and facility area:
   and fields show the switch and power states). Rbot in Spelunk and Quarantine
   III is checked in frames; an EMP and a power-down have not yet been played
   through in 3D.
+
+Changes after the owner's "biggest issues currently are around light and shadows" (sections 6.1 to 6.3 rewritten):
+
+- **All light is the side view's light.** Each lamp's light is today's field:
+  `lampShadowGeometry` over terrain, mechanisms, crates, balls, robots and the
+  player, drawn into its layer of the mask at today's light-field resolution and
+  read at each surface's own x and y (just off it, along its side-view normal).
+  The wedge is today's 2D cone for every surface; a surface turned in the side
+  view (a top, an underside, an end) takes a lamp only on its side toward it,
+  and fronts and the wall take their share. The per-lamp shadow cube maps, the
+  sun's depth map and the shadow-only figure prisms are gone, and with them the
+  two-edged cones, the staircase edges, the giant far shadows and the floor
+  ellipses. Q3's Rbot in the floor lamp's light is lit as today's is.
+- **Loose things cast at night.** Today's game draws its lamps with
+  `structural` shadows (the default of `WorldRenderer.render`), so in today's
+  frames crates, balls and figures cast no lamp shadow. Section 6.2 asks for
+  them, so the 3D frame casts them as today's `full` setting does: a band across
+  the floor and a streak up the wall, through the room's depth, each group's
+  own outline kept out of its own shadow. A limb outline that today's
+  triangulation refuses (the robot climbing out of Ascent II's hatch winds one
+  the other way) is turned round, or left out if it still cannot be filled.
+- **Structure's fronts at the cut take no lamp and no sun** (share 0). Today's
+  terrain stays dark in a lamp's light, and a deck reads as a dark front under
+  a lit top. By day a roof light's shaft across a front read as a warm patch on
+  the grey (LAB's right-hand block), which the prototype's fronts never show;
+  the cut is the section, and its fronts stay in the room's shade.
+- **The beam is drawn on the wall**, the same wedge as the wall's light, and the
+  glow stays at the lamps' bulbs.
+- **Wall fittings' slim shadows** are geometry: each pipe (in straight pieces
+  along its centre line, standing proud by its standoff and size), loose panel
+  (each corner by how far its face stands there) and facility board or placard
+  (3) is swept away from the light, by as far as it stands proud, into the
+  mask's second channel, which only the wall reads. The far-lamp limit of the
+  cube maps (420 units) went with them.
+- **Day is cool shade and warm shafts.** Shade (0.91, 0.93, 0.95) gives the
+  plain wall (215, 221, 221) against the prototype's (215, 221, 222). The
+  spec's sun (1.0, 0.97, 0.89) gave the cream band (236, 230, 207), yellower
+  than the prototype's (237, 233, 219); (1.0, 0.985, 0.94) matches it. The
+  slots are the prototype's, from x 290 every 2640 (the 820 slot, and the 58
+  slot 120 before it), from the room's top (y 0) along today's 25 degrees;
+  structure cuts them with today's day shadows, and crates, balls, robots and
+  the player in a shaft shadow along the sun. At 25 degrees the 820 slot's
+  shaft is a broad leaning band, about half the width of a view at Boxes' zoom,
+  where the prototype's 63 degree bands are long thin rakes: the angle is left
+  for the owner (section 6.3).

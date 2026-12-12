@@ -1,6 +1,6 @@
 /**
  * The 3D renderer's world frame (docs/jumping-3d-renderer.md): a level drawn as a thin slice of a building, seen by
- * one perspective camera, lit by real lamps. Play, the camera and every drawing stay as they are; what changes is
+ * one perspective camera, lit by the side view's light. Play, the camera and every drawing stay as they are; what changes is
  * where each drawing lies in the room and what the structure is.
  *
  * - The back wall's art lies on the wall plane; signs, boards and placards on plates 3 units proud of it; doors are
@@ -9,8 +9,9 @@
  *   the cut plane.
  * - Lamp shades hang on arms from the wall, as meshes.
  * - The robot's drawing stands on its own plane, the play plane until it climbs a ladder (just in front of it) or
- *   goes through a door (back into the opening). For shadows it stands in for a solid: its outline 12 units either
- *   side of where it stands.
+ *   goes through a door (back into the opening).
+ * - Light is today's light field, read at each surface's own x and y (gl3d.ts); a thing's shadow runs through the
+ *   room's whole depth, as the side view casts it.
  *
  * A frame it cannot draw yet (the studio, a landscape, regional lighting) it leaves whole to today's renderer and
  * says why, once, in the console.
@@ -22,12 +23,14 @@ import { wallWear } from '../wallWear.ts'
 import { wallLettering } from '../wallDoor.ts'
 import { hasRegionLighting } from '../environment.ts'
 import { EnvironmentLighting } from '../environmentLighting.ts'
-import { DAY_AMBIENT_EXPOSURE } from '../daylight.ts'
+import { DAY_AMBIENT_EXPOSURE, DAYLIGHT_DIRECTION } from '../daylight.ts'
 import { ambientExposure, nightModeEnabled } from '../ambientLight.ts'
 import { beamHazeStrength } from '../lightFixture.ts'
 import { lightReachesView, sourceCovered, dynamicCasters } from '../lightingModel.ts'
 import type { CasterGroup, LightSource, LightingDefinition } from '../lightingModel.ts'
 import { lampShadowGeometry } from '../lightingGpuShadows.ts'
+import { triangulateCaster } from '../lightingGpuGeometry.ts'
+import { polygonPoints } from '../geometry.ts'
 import type { Silhouettes } from '../lightingGpuShadows.ts'
 import { NIGHT_PLAYER_COLOR, athleteLightBounds, drawAthleteLights } from '../athleteDraw.ts'
 import { levelHeight } from '../level.ts'
@@ -38,7 +41,6 @@ import { ambientPaint } from '../worldPaint.ts'
 import { withAthletePose, awakeningPose, presentedAthletePose } from '../athletePose.ts'
 import { reportWall } from '../debugFrames.ts'
 import { lightFieldScale } from '../lightingBudget.ts'
-import { polygonPoints } from '../geometry.ts'
 import { gravityPlateActive } from '../gravity.ts'
 import { drawForceField } from '../forceFieldRender.ts'
 import { drawGravityDust, drawGravityRegion, drawWaterRegion, drawWaterSurfaceDetails } from '../gravityRender.ts'
@@ -63,7 +65,6 @@ import { glancePose, idleGlance, robotsStir } from '../idleGlance.ts'
 import { bulkheadSign, courseDoorSign, coursePassed, hubDoorBounds, placardBounds } from '../hub.ts'
 import { drawExitGate } from '../exitGate.ts'
 import { drawEvaluationBoard, drawPlacard, placardCabinet } from '../facilityScreens.ts'
-import { bodySize } from '../sizeFrame.ts'
 import type { Player } from '../characterTypes.ts'
 import type { AthletePose } from '../athleteRig.ts'
 import type { WorldFrameStats } from '../worldFrame.ts'
@@ -76,27 +77,23 @@ import type { Matrix } from '../webgl/artPath.ts'
 import { CUT_Z, LAMP_Z, WALL_Z, planeBounds, planeDevice, planeScale, rounding, vanishingPoint } from './space.ts'
 import type { View3D } from './space.ts'
 import { sampleWaterSurface, WATER_STEP } from '../waterSurface.ts'
-import { drawWallPipeRust, wallPipeBounds } from '../wallPipes.ts'
-import { pipeSolids } from './pipes3d.ts'
+import { drawWallPipeRust } from '../wallPipes.ts'
+import { pipeFittings, pipeSolids } from './pipes3d.ts'
 import { BAY_FRONT_Z, bayHousing } from './bays3d.ts'
 import { drawChargingCradle } from '../goal.ts'
 import { drawLoosePanels, hangingPanels } from '../wallLoosePanels.ts'
-import { Gl3D, MAX_LAMPS, SUN_SIZE } from './gl3d.ts'
-import type { Frame3DPlan, LampPlan3D, MeshPlan, PlanePlan, SunPlan } from './gl3d.ts'
+import { Gl3D, MAX_LAMPS } from './gl3d.ts'
+import type { Frame3DPlan, LampPlan3D, MeshPlan, PlanePlan } from './gl3d.ts'
+import { daylightField, fittingShadows, rectFitting } from './fields3d.ts'
+import type { Fitting } from './fields3d.ts'
 import { MeshBuilder } from './meshes.ts'
 import type { MeshRange } from './meshes.ts'
 import { buildStructure, deckJoints } from './structure.ts'
-import { ballSolid, crateSolid, drawCrateFront, panelSolid, propDepth } from './props3d.ts'
+import { ballSolid, crateSolid, drawCrateFront, panelFitting, panelSolid, propDepth } from './props3d.ts'
 import { faceValues } from './palette3d.ts'
 
 /** How much of a lamp the back wall and the art on it take: it is lit at a glancing angle and stays the quiet ground. */
 export const WALL_SHARE = .17
-/**
- * How near a lamp must be to a thing hugging the wall (a pipe, a loose panel) for it to shadow the wall in that
- * lamp's light. A far lamp's light grazes the wall, and its shadow cube's texels smeared such a shadow into a
- * staircase tens of units long (Quarantine III's corner lamp, 1,650 away, December 12, 2026).
- */
-const WALL_CASTER_REACH = 420
 /** The beam's strength against today's: on the cool night wall today's beam lifted the long shafts to an olive grey. */
 export const BEAM_SHARE = .4
 /** How deep a doorway's recess is, and where its leaves stand in it. */
@@ -107,8 +104,6 @@ export const LADDER_Z = CUT_Z - 1
 export const CLIMBER_Z = CUT_Z - 3
 /** Where a robot going through a door ends: in the opening, between its leaves and its back. */
 const DOORWAY_Z = WALL_Z + 6
-/** A figure stands in for a solid this far either side of where it stands, times its size. */
-const FIGURE_HALF_DEPTH = 12
 /** How thin a plate fixed to the wall is: signs, boards and placards. */
 export const PLATE_DEPTH = 3
 
@@ -130,7 +125,23 @@ function mountedPlate(side: 'floor' | 'ceiling' | 'right' | 'left', x: number, y
 }
 /** A live field's sheet: its core ink, translucent (forceFieldRender.ts). */
 const FIELD_SHEET = { player: 'rgba(38,125,167,.42)', objects: 'rgba(182,63,72,.42)' }
-const PLAYER_ID = 1, ROBOT_ID = 2, LAMP_ID = 20, PLATE_ID = 40, MECHANISM_ID = 50, PIPE_ID = 70, PANEL_ID = 80, BAY_ID = 90, PROP_ID = 100
+/**
+ * A loose caster group with every outline the shadow mask can fill: a figure's limb in some poses (climbing out of
+ * Ascent II's hatch) winds the other way, which today's triangulation refuses (today's game, casting structure only,
+ * never meets it). Such an outline is turned round; one that still cannot be filled is left out.
+ */
+function drawableCasters(group: CasterGroup): CasterGroup {
+  let changed = false
+  const shapes = group.flatMap(shape => {
+    if (!shape.polygon) return [shape]
+    const points = polygonPoints(shape)
+    try { triangulateCaster(points); return [shape] } catch { changed = true }
+    const turned = { ...shape, polygon: [...shape.polygon].reverse() }
+    try { triangulateCaster(polygonPoints(turned)); return [turned] } catch { return [] }
+  })
+  return changed ? Object.assign(shapes, { opacity: group.opacity, player: group.player }) as CasterGroup : group
+}
+const PLAYER_ID = 1, LAMP_ID = 20, PLATE_ID = 40, MECHANISM_ID = 50, PIPE_ID = 70, PANEL_ID = 80, BAY_ID = 90, PROP_ID = 100
 /** Every charging bay and pod in the level: where it stands and its width scale (render.ts draws the same). */
 function chargingBays(level: JumpLevel) {
   const bays: { at: { x: number; y: number }; widthScale: number }[] = []
@@ -155,7 +166,12 @@ const PLATE: PlaneSpec = { z: WALL_Z - PLATE_DEPTH, share: WALL_SHARE, anySide: 
 const WALL_ART: PlaneSpec = { z: WALL_Z, share: 1, anySide: false, self: 0 }
 const LEAF: PlaneSpec = { z: LEAF_Z, share: WALL_SHARE, anySide: false, self: 0 }
 const RECESS: PlaneSpec = { z: WALL_Z + RECESS_DEPTH - .05, share: WALL_SHARE, anySide: false, self: 0 }
-const CUT: PlaneSpec = { z: CUT_Z, share: 1, anySide: false, self: 0 }
+/**
+ * Structure's fronts at the cut take no lamp: today's terrain stays dark in a lamp's light, and a deck reads as a dark
+ * front under a lit top. By day the roof lights' shafts leave them in shade too: they are the section's cut, and a
+ * shaft across one read as a warm patch on the grey.
+ */
+const CUT: PlaneSpec = { z: CUT_Z, share: 0, anySide: false, self: 0 }
 const PLAY: PlaneSpec = { z: 0, share: 1, anySide: true, self: 0 }
 const LADDER: PlaneSpec = { z: LADDER_Z, share: 1, anySide: true, self: 0 }
 
@@ -190,6 +206,7 @@ export class World3DFrame {
   }
 
   /** Draw `run`, or return null to leave the frame whole to today's renderer. */
+  /** `structures`: terrain and mechanisms, which today's day and lamps cast from (LightingRenderer.casters). */
   render(run: Run, cameraView: Frame3DView, lighting: LightingDefinition, structures: readonly CasterGroup[], sources: LightSource[], dt: number) {
     // The eye belongs to the camera alone (space.ts).
     const view = cameraView
@@ -289,20 +306,18 @@ export class World3DFrame {
       }
     }
     meshes.set('sheets', { buffer: 'loose', range: loose.range(sheetsStart), glass: true })
-    // Pipes and loose panels: tubes and plates just off the wall, casting on it. They lead the casters: a lamp far from
-    // them leaves them out of its shadows (WALL_CASTER_REACH).
-    const castersStart = loose.start()
+    // Pipes and loose panels: tubes and plates just off the wall, with slim shadows on it (fields3d.ts).
+    const pipesStart = loose.start()
     pipeSolids(loose, level.pipes ?? [], PIPE_ID)
-    meshes.set('pipes', { buffer: 'loose', range: loose.range(castersStart) })
+    meshes.set('pipes', { buffer: 'loose', range: loose.range(pipesStart) })
     // A loose panel's face is the wall's paint: it takes the wall's share of a lamp, by the wedge.
     const panelsStart = loose.start()
     for (const [i, panel] of this.panels.entries()) panelSolid(loose, panel, PANEL_ID + i % 10)
     meshes.set('panels', { buffer: 'loose', range: loose.range(panelsStart), share: WALL_SHARE, wedge: true })
-    const wallCasters = loose.count - castersStart
     const lampsStart = loose.start()
     for (const [i, light] of sources.entries()) if (light.robot === undefined) lampFixture(loose, light, LAMP_ID + (i % 20))
     meshes.set('lamps', { buffer: 'loose', range: loose.range(lampsStart) })
-    // Crates and balls: drawn, and cast.
+    // Crates and balls.
     const propsStart = loose.start()
     for (const [i, prop] of run.props.entries()) {
       if (prop.gadget) continue
@@ -487,21 +502,6 @@ export class World3DFrame {
     })
     if (recorder.unsupported) return this.decline(recorder.unsupported)
 
-    // Shadow-only solids: plates on the wall, the robots, props.
-    for (const plate of plates) loose.box(plate.x, plate.y, WALL_Z - PLATE_DEPTH, plate.x + plate.w, plate.y + plate.h, WALL_Z, PLATE_COLORS, PLATE_ID)
-    // dynamicCasters lists one group a prop first; crates and balls cast as the solids drawn above.
-    for (const [g, group] of dynamicCasters(run, true).entries()) {
-      if (group.mechanism || g < run.props.length && !run.props[g].gadget) continue
-      const player = !!group.player, size = player ? bodySize(p) : 1
-      const id = player ? PLAYER_ID : ROBOT_ID
-      const centre = player ? playerZ : 0
-      for (const shape of group) {
-        const points = polygonPoints(shape).flat()
-        loose.prism(points, centre - FIGURE_HALF_DEPTH * size, centre + FIGURE_HALF_DEPTH * size, '#000', id)
-      }
-    }
-    const casters: MeshRange = { first: castersStart, count: loose.count - castersStart }
-    // The recesses sit inside the casters' span; they are behind the wall, out of every lamp's sight of anything.
     void recessStart; void afterRecesses
     const recorded = performance.now()
 
@@ -517,21 +517,33 @@ export class World3DFrame {
     const x1 = Math.max(cut.x + cut.w, wall.x + wall.w) + pad, y1 = Math.max(cut.y + cut.h, wall.y + wall.h) + pad
     const scale = view.lightScale ?? lightFieldScale(view.width, view.height), maskZoom = view.zoom * scale
     const mask = { x: x0, y: y0, w: x1 - x0, h: y1 - y0, width: Math.max(1, Math.ceil((x1 - x0) * maskZoom)), height: Math.max(1, Math.ceil((y1 - y0) * maskZoom)), zoom: maskZoom }
-    const lamps = night ? this.lamps(level, mask, structures, sources, this.wallCasterBounds(level)) : []
+    // What stands proud of the wall: pipes, loose panels, and a facility area's boards and placards.
+    const fittings = [...this.wallFittings(level), ...plates.map(plate => rectFitting(plate, PLATE_DEPTH))]
+    // Loose things cast as today's full object shadows do (crates, balls, robots, the player): today's game draws
+    // its lamps with structure only, which section 6.2 asks the 3D renderer to go beyond.
+    const looseCasters = dynamicCasters(run, true).filter(group => !group.mechanism).map(drawableCasters)
+    const lamps = night ? this.lamps(mask, [...structures, ...looseCasters], sources, fittings) : []
+    // By day: the roof lights' shafts, less the side view's shadows along the sun.
+    let daylight: Frame3DPlan['daylight']
+    if (!night) {
+      const field = daylightField(structures, looseCasters, mask, level.width, levelHeight(level))
+      daylight = { vertices: new Float32Array(0), batches: field.batches, fittings: fittingShadows(fittings, () => [DAYLIGHT_DIRECTION.x, DAYLIGHT_DIRECTION.y], mask, field.vertices) }
+      daylight.vertices = new Float32Array(field.vertices)
+    }
     // Lighting regions: today's air field (Night and Day regions, and daylight through openings with the rock's shadows),
     // drawn over the mask's rectangle so every plane reads it by its side-view position.
     const region = regionLit
       ? { source: this.environment.render(run, { x: mask.x, y: mask.y, zoom: mask.zoom, width: mask.width, height: mask.height }).ambient.canvas, revision: this.environment.revision }
       : undefined
-    const sun = night ? undefined : sunPlan(x0, y0, x1, y1)
     const lampAmbient = night ? ambientExposure(lighting.ambient) : DAY_AMBIENT_EXPOSURE
-    const air = planeDevice(view, LAMP_Z)
+    // The beam is the field on the wall, the same wedge as the wall's light; the glow sits at the lamps.
+    const air = planeDevice(view, WALL_Z), glow = planeDevice(view, LAMP_Z)
     const v = vanishingPoint(view), r = rounding(view)
     const plan: Frame3DPlan = {
       passes: builder.passes, textures: builder.textures, vertices: builder.vertexView, planes, meshes,
-      loose: loose.view, casters, wallCasters, structure: this.structure.vertices, structureRevision: this.structure.revision, sunStructure: this.structure.authored,
+      loose: loose.view, structure: this.structure.vertices, structureRevision: this.structure.revision,
       lamps, mask, ambient: Math.round(lampAmbient * 255) / 255, lampAmbient, day: !night, beam: night ? beamHazeStrength(lighting.ambient) * BEAM_SHARE : 0,
-      room: [0, 0, level.width, levelHeight(level)], region, vanishing: v, rounding: r, air: { scale: air.a, e: air.e, f: air.f }, sun,
+      room: [0, 0, level.width, levelHeight(level)], region, vanishing: v, rounding: r, air: { scale: air.a, e: air.e, f: air.f }, glow: { scale: glow.a, e: glow.e, f: glow.f }, daylight,
     }
     const built = performance.now()
     gl.render(plan, retained.scenes, view)
@@ -599,29 +611,30 @@ export class World3DFrame {
   }
 
   /** Every lamp that lights the view, with its structure shadows in the mask's pixels. */
-  /** Where the things hugging the wall stand (pipes and loose panels), for WALL_CASTER_REACH. */
-  private wallCasterBounds(level: JumpLevel) {
-    if (this.wallBounds?.level !== level) this.wallBounds = { level, bounds: [...(level.pipes ?? []).map(wallPipeBounds), ...this.panels.map(p => p.panel)] }
-    return this.wallBounds.bounds
+  /** The outlines of what stands proud of the course wall: its pipes and loose panels. */
+  private wallFittings(level: JumpLevel) {
+    if (this.fittings?.level !== level) this.fittings = { level, outlines: [...pipeFittings(level.pipes ?? []), ...this.panels.map(panelFitting)] }
+    return this.fittings.outlines
   }
-  private wallBounds?: { level: JumpLevel; bounds: readonly { x: number; y: number; w: number; h: number }[] }
+  private fittings?: { level: JumpLevel; outlines: readonly Fitting[] }
 
-  private lamps(level: JumpLevel, mask: Frame3DPlan['mask'], structures: readonly CasterGroup[], sources: readonly LightSource[], wallBounds: readonly { x: number; y: number; w: number; h: number }[]): LampPlan3D[] {
+  /** Every lamp that lights the view, with today's field's shadows (over today's casters) and the wall fittings' slim ones. */
+  private lamps(mask: Frame3DPlan['mask'], casters: readonly CasterGroup[], sources: readonly LightSource[], fittings: readonly Fitting[]): LampPlan3D[] {
     const plans: LampPlan3D[] = []
     const bounds = { x: mask.x, y: mask.y, w: mask.w, h: mask.h }
     const maskView = { x: mask.x, y: mask.y, zoom: mask.zoom, width: mask.width, height: mask.height }
     for (const light of sources) {
-      if (light.fade <= 0 || !lightReachesView(light, bounds) || sourceCovered(light, structures)) continue
+      if (light.fade <= 0 || !lightReachesView(light, bounds) || sourceCovered(light, casters)) continue
       if (plans.length === MAX_LAMPS) { this.decline(`more than ${MAX_LAMPS} lamps in view; the rest are left out`); this.declined = null; break }
       const reach = Math.max(...[bounds.x, bounds.x + bounds.w].flatMap(x => [bounds.y, bounds.y + bounds.h].map(y => Math.hypot(x - light.x, y - light.y)))) + 1
       const vertices = [0, 0, mask.width, 0, mask.width, mask.height, 0, 0, mask.width, mask.height, 0, mask.height]
-      const shadows = lampShadowGeometry(structures, light, maskView, reach, this.silhouettes, vertices)
+      const shadows = lampShadowGeometry(casters, light, maskView, reach, this.silhouettes, vertices)
+      const away = (x: number, y: number) => { const dx = x - light.x, dy = y - light.y, l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l] as const }
+      const slim = fittingShadows(fittings, away, mask, vertices)
       const angle = light.direction * Math.PI / 180
-      const wallCasters = wallBounds.some(b => Math.hypot(Math.max(b.x - light.x, 0, light.x - b.x - b.w), Math.max(b.y - light.y, 0, light.y - b.y - b.h)) < WALL_CASTER_REACH)
-      plans.push({ fixture: LAMP_ID + (sources.indexOf(light) % 20), wallCasters, x: light.x, y: light.y, z: LAMP_Z, aimX: Math.cos(angle), aimY: Math.sin(angle), halfAngle: light.spread * Math.PI / 360, fade: light.fade,
-        vertices: new Float32Array(vertices), batches: shadows.batches })
+      plans.push({ x: light.x, y: light.y, aimX: Math.cos(angle), aimY: Math.sin(angle), halfAngle: light.spread * Math.PI / 360, fade: light.fade,
+        vertices: new Float32Array(vertices), batches: shadows.batches, fittings: slim })
     }
-    void level
     return plans
   }
 
@@ -659,37 +672,10 @@ export class World3DFrame {
   }
 }
 
-const PLATE_COLORS = { front: '#000', top: '#000', end: '#000', under: '#000' }
-
 /**
  * A lamp: a small shade at the bulb aimed along the lamp's direction, its lens lit while the lamp is on, on a
  * straight arm back to a plate on the wall. Seen from the front the arm shows as a short stem above the shade.
  */
-/** The sun's direction of travel (section 6.3): today's 25 degrees from vertical, leaning into the room. */
-const SUN = (() => {
-  const a = 25 * Math.PI / 180, v = [Math.sin(a), Math.cos(a), .35], n = Math.hypot(...v)
-  return v.map(c => c / n)
-})()
-/**
- * The sun's map over the side-view rectangle in view, through the room's depth: its axes, and the rectangle across
- * them snapped to whole texels of a size that changes only with the zoom, so shadow edges hold still as the camera
- * moves. Casters outside the view land in the map wherever their shadows reach into it.
- */
-function sunPlan(x0: number, y0: number, x1: number, y1: number): SunPlan {
-  const f = SUN, rl = Math.hypot(f[1], f[0]), right = [f[1] / rl, -f[0] / rl, 0]
-  const up = [right[1] * f[2] - right[2] * f[1], right[2] * f[0] - right[0] * f[2], right[0] * f[1] - right[1] * f[0]]
-  const dot = (a: readonly number[], b: readonly number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-  let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity, d0 = Infinity, d1 = -Infinity
-  for (const x of [x0, x1]) for (const y of [y0, y1]) for (const z of [CUT_Z - 5, WALL_Z + RECESS_DEPTH]) {
-    const c = [x, y, z]
-    u0 = Math.min(u0, dot(c, right)); u1 = Math.max(u1, dot(c, right)); v0 = Math.min(v0, dot(c, up)); v1 = Math.max(v1, dot(c, up))
-    d0 = Math.min(d0, dot(c, f)); d1 = Math.max(d1, dot(c, f))
-  }
-  const texel = Math.ceil(Math.max(u1 - u0, v1 - v0) / (SUN_SIZE - 2) * 16) / 16
-  return { right, up, forward: f, u0: Math.floor(u0 / texel) * texel, v0: Math.floor(v0 / texel) * texel, side: texel * SUN_SIZE,
-    d0: Math.floor(d0 - 900), d1: Math.ceil(d1 + 20) }
-}
-
 function lampFixture(mesh: MeshBuilder, light: LightSource, id: number) {
   const angle = light.direction * Math.PI / 180, ux = Math.cos(angle), uy = Math.sin(angle), vx = -uy, vy = ux
   // Along the aim (u), and round it at angle t: v in the side view, w toward the wall.

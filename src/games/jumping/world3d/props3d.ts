@@ -173,15 +173,25 @@ type HangingPanel = ReturnType<typeof hangingPanels>[number]
  * the bolt, so its back touches the wall at the bolt and its dropped corner stands `PANEL_LEAN` proud. Its face is
  * the wall's paint; the joints' lip and shade that went with it are marks on the face; its edges show its thickness.
  */
-export function panelSolid(mesh: MeshBuilder, hanging: HangingPanel, id: number) {
+/** A loose panel's outline on the wall, each corner with how far its face stands proud there. */
+export function panelFitting(hanging: HangingPanel): (readonly [number, number, number])[] {
+  const { corners, front } = panelFrame(hanging)
+  return corners.map(p => [p[0], p[1], WALL_Z - front(p)] as const)
+}
+function panelFrame(hanging: HangingPanel) {
   const { panel, pivot, angle } = hanging, cos = Math.cos(angle), sin = Math.sin(angle)
   const turn = (x: number, y: number): [number, number] => [pivot[0] + (x - pivot[0]) * cos - (y - pivot[1]) * sin, pivot[1] + (x - pivot[0]) * sin + (y - pivot[1]) * cos]
-  // The lean grows along the line from the bolt to the panel's far bottom corner.
   const far = pivot[0] < panel.x + panel.w / 2 ? turn(panel.x + panel.w, panel.y + panel.h) : turn(panel.x, panel.y + panel.h)
   const dx = far[0] - pivot[0], dy = far[1] - pivot[1], reach = dx * dx + dy * dy || 1
   const front = (p: readonly [number, number]) => WALL_Z - PANEL_THICKNESS - PANEL_LEAN * Math.max(0, ((p[0] - pivot[0]) * dx + (p[1] - pivot[1]) * dy) / reach)
-  const at = (p: readonly [number, number], back = 0): Vec3 => [p[0], p[1], front(p) + back]
   const corners = [turn(panel.x, panel.y), turn(panel.x + panel.w, panel.y), turn(panel.x + panel.w, panel.y + panel.h), turn(panel.x, panel.y + panel.h)]
+  return { turn, front, corners }
+}
+export function panelSolid(mesh: MeshBuilder, hanging: HangingPanel, id: number) {
+  const { panel, pivot } = hanging
+  // The lean grows along the line from the bolt to the panel's far bottom corner (panelFrame).
+  const { turn, front, corners } = panelFrame(hanging)
+  const at = (p: readonly [number, number], back = 0): Vec3 => [p[0], p[1], front(p) + back]
   const a = at(corners[0]), b = at(corners[1]), d = at(corners[3])
   const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - a[0], d[1] - a[1], d[2] - a[2]]
   const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], length = Math.hypot(n[0], n[1], n[2]) || 1

@@ -991,3 +991,10 @@ The owner's next round (2026-12-12):
   three units, just behind itself in the thickness colour, leaving today's band.
   The thin edge marks stand 0.3 off the face rather than 0.05, so they no longer
   break into a dotted hairline against it.
+- **One waterline (polish F).** Water's top is glass at half strength rather
+  than an opaque pale plate, so a pipe, a gauge, a ladder, a floating ball or
+  wall lettering in the pool shows through it instead of being cut by its band
+  (ascent2's DRAIN reads again). Water's front tint wins the depth test against
+  everything in the pool, a ladder and a climbing robot included, as today's tint
+  is drawn over all of it. The bank overshoot no longer shows once the top is
+  glass.

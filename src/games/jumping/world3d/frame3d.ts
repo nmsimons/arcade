@@ -113,8 +113,11 @@ export const PLATE_DEPTH = 3
 /** Identities in the loose maps: a receiver never shadows itself. */
 /** A floor pressure plate's pad reaches this far either side of the play plane (its base 3 further). */
 const PAD_HALF_DEPTH = 21
-/** Water's top seen across the room: pale, as still water is at a glancing look. */
-const WATER_TOP = '#c9e2ec'
+/**
+ * Water's top seen across the room: pale, as still water is at a glancing look, but glass, so what stands in the
+ * pool (a pipe, a gauge, a ladder, a floating ball, lettering on the wall) shows through it rather than being cut by it.
+ */
+const WATER_TOP = 'rgba(201,226,236,.5)'
 const slabFaces = (body: string) => { const v = faceValues(body); return { front: v.body, top: v.top, end: v.end, under: v.under } }
 type Rect = readonly [number, number, number, number]
 /** A plate's base and its pad or emitter, side-view rectangles, on the face it is mounted on. */
@@ -175,8 +178,12 @@ const RECESS: PlaneSpec = { z: WALL_Z + RECESS_DEPTH - .05, share: WALL_SHARE, a
  * shaft across one read as a warm patch on the grey.
  */
 const CUT: PlaneSpec = { z: CUT_Z, share: 0, anySide: false, self: 0 }
-/** Water's front at the cut takes the lamps, as today's water tint does: on the cut's share it read a dull grey at night. */
-const WATER_FRONT: PlaneSpec = { z: CUT_Z, share: 1, anySide: false, self: 0 }
+/**
+ * Water's front at the cut takes the lamps, as today's water tint does: on the cut's share it read a dull grey at night.
+ * It wins the depth test against everything in the pool, a climbing robot and its ladder included, as today's tint is
+ * drawn over all of it: one waterline, everything below it tinted.
+ */
+const WATER_FRONT: PlaneSpec = { z: CUT_Z, depthZ: CLIMBER_Z - .5, share: 1, anySide: false, self: 0 }
 const PLAY: PlaneSpec = { z: 0, share: 1, anySide: true, self: 0 }
 const LADDER: PlaneSpec = { z: LADDER_Z, share: 1, anySide: true, self: 0 }
 /**
@@ -313,7 +320,7 @@ export class World3DFrame {
         }
       }
     }
-    meshes.set('water', { buffer: 'loose', range: loose.range(waterStart) })
+    meshes.set('water', { buffer: 'loose', range: loose.range(waterStart), glass: true })
     // A live force field: a sheet through the room's depth along its band's middle, in its ink, lit by itself. It casts nothing.
     const sheetsStart = loose.start()
     for (const field of run.forceFields) if (field.active) {

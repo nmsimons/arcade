@@ -63,7 +63,8 @@ export interface PlanePlan {
  * One layer of the mask: today's field's shadows in the mask's canvas pixels (a quad over the mask first, then each
  * group's shadows and bodies), and after them the wall fittings' slim shadows, which fall only on the wall.
  */
-export interface FieldPlan { vertices: Float32Array; batches: readonly ShadowBatch[]; fittings: { start: number; count: number } }
+/** A field's triangles, in world units from `origin`; its first two triangles cover all it may shade. */
+export interface FieldPlan { vertices: Float32Array; origin: readonly [number, number]; batches: readonly ShadowBatch[]; fittings: { start: number; count: number } }
 export interface LampPlan3D extends FieldPlan {
   x: number; y: number; aimX: number; aimY: number; halfAngle: number; fade: number
 }
@@ -291,12 +292,14 @@ void main() {
   color = vec4(tint.rgb * max(e, vec3(thing.y)) * tint.a, tint.a);
 }`
 
-// Structure shadow masks, in the mask's pixels.
+// Shadow masks. A field's vertices are world units from its own origin, placed in the mask's pixels by `place`
+// (offset to the mask's corner, then its zoom), so a lamp's field can be kept while the camera moves.
 // Mask pixels to clip space with no flip: the mask's first row is the top of its rectangle, as it is read.
 const DEVICE_VERTEX = `#version 300 es
 layout(location = 0) in vec2 position;
 uniform vec2 size;
-void main() { gl_Position = vec4(position / size * 2. - 1., 0., 1.); }`
+uniform vec3 place;
+void main() { gl_Position = vec4((position + place.xy) * place.z / size * 2. - 1., 0., 1.); }`
 const MASK_FRAGMENT = `#version 300 es
 precision highp float;
 uniform float opacity;
@@ -409,7 +412,7 @@ export class Gl3D {
     this.flat = this.program(FLAT_VERTEX, FLAT_FRAGMENT, [...planeUniforms, 'paint', 'image', 'placement'])
     this.cover = this.program(FLAT_VERTEX, COVER_FRAGMENT, [...planeUniforms, 'coverage', 'tone'])
     this.mesh = this.program(MESH_VERTEX, MESH_FRAGMENT, ['vanishing', 'view', 'size', 'zoom', 'roundCut', 'roundPlay', 'roundWall', 'meshShare', 'meshWedge', ...LIGHT_UNIFORMS])
-    this.maskProgram = this.program(DEVICE_VERTEX, MASK_FRAGMENT, ['size', 'opacity'])
+    this.maskProgram = this.program(DEVICE_VERTEX, MASK_FRAGMENT, ['size', 'place', 'opacity'])
     this.airProgram = this.program(QUAD_VERTEX, AIR_FRAGMENT, ['size', 'air', 'bulbs', 'lampA', 'lampB', 'lampCount', 'masks', 'maskRect', 'room', 'beam', 'ambient', 'mode'])
     this.stream = this.flatArray()
     const pairs = () => {
@@ -628,6 +631,7 @@ export class Gl3D {
       gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT)
       if (field.batches.length || field.fittings.count) {
         gl.bufferData(gl.ARRAY_BUFFER, field.vertices, gl.STREAM_DRAW)
+        gl.uniform3f(mask.uniforms.place, field.origin[0] - plan.mask.x, field.origin[1] - plan.mask.y, plan.mask.zoom)
         gl.enable(gl.STENCIL_TEST); gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
         let stamp = 0
         const fill = (channel: 'r' | 'g', opacity: number) => {

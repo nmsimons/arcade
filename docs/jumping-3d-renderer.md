@@ -827,3 +827,26 @@ their entrances, 3D beside today's):
   for its 5 seconds and they fade back, and a daylit room failing its D time
   cuts to the powered-down night with the shafts gone, as today's.
 - Exit II alone falls back (a landscape with the bus, stage 6).
+
+Stage 4, rooms in motion (each mechanism played in 3D and filmed beside
+today's: a gate and lift in Spire I, a lift carrying the robot in Coins and
+Loopholes, Quarantine II's fields on and off, Lock Out 2's ballast filling and
+draining, Ascent II's hatch, a gravity plate's drain room, Drift's floating
+crates, Rbot in Quarantine II, a shovebot's headlight in Spire II at night, a
+ladder climb, a door walk-through, Orientation's charging pod waking, and a coin
+taken):
+
+- **A floor hatch is part of the floor's top**, a slab of the lid's colour that
+  slides aside over a dark one. Drawn on the play plane at floor height, as
+  today's, the floor's front at the cut covered it and Ascent II's lid was gone.
+- **A bay's glass and bezel take the wall's share of a lamp** (0.17, not 1). At
+  a full share Orientation's pod glass read pale green under its lamp where
+  today's stays dark.
+- Everything else moved as today's, with nothing popping or sorting out of
+  depth. The one open point is the owner's: a loose solid's front split by a
+  light's edge (Drift's crates at night, a crate half in a shaft by day).
+
+Stage 5, a lamp's shadows are kept between frames: each lamp's field is built in
+world units over the view and a quarter of its larger side around it, and is
+rebuilt only when the lamp moves, a structure group it sees changes, a loose
+caster it can see moves, or the view leaves that margin.

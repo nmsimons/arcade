@@ -56,7 +56,7 @@ import { doorChevrons, drawGoal, drawGoalDoor, drawMechanism, drawProp, drawRobo
 import { mechanismCornerRadii } from '../mechanismAppearance.ts'
 import { pressurePlatePosition } from '../pressurePlateMount.ts'
 import { drawFloatSwitchArm } from '../floatSwitch.ts'
-import { ceilingHatchOpening, drawFloorHatch, floorHatchOpening } from '../hatch.ts'
+import { ceilingHatchOpening, floorHatchOpening, HATCH_WIDTH } from '../hatch.ts'
 import { GOAL_OPEN_SECONDS, ENTRANCE_WALK_SECONDS, ROBOT_BAY_WIDTH_SCALE, awakeningProgress, chargingBayOpening, doorwayEntrance, drawChargingBayCover,
   drawDoorChevrons, drawDoorway, entranceDoor, entranceOpening, entranceVisibility, goalDoor, goalEase } from '../goal.ts'
 import { drawImpactEffects, drawSparkEffects, drawSplashes } from '../impactRender.ts'
@@ -83,7 +83,7 @@ import { BAY_FRONT_Z, bayHousing } from './bays3d.ts'
 import { drawChargingCradle } from '../goal.ts'
 import { drawLoosePanels, hangingPanels } from '../wallLoosePanels.ts'
 import { Gl3D, MAX_LAMPS } from './gl3d.ts'
-import type { Frame3DPlan, LampPlan3D, MeshPlan, PlanePlan } from './gl3d.ts'
+import type { FieldPlan, Frame3DPlan, LampPlan3D, MeshPlan, PlanePlan } from './gl3d.ts'
 import { daylightField, fittingShadows, rectFitting } from './fields3d.ts'
 import type { Fitting } from './fields3d.ts'
 import { MeshBuilder } from './meshes.ts'
@@ -130,6 +130,21 @@ const FIELD_SHEET = { player: 'rgba(38,125,167,.42)', objects: 'rgba(182,63,72,.
  * Ascent II's hatch) winds the other way, which today's triangulation refuses (today's game, casting structure only,
  * never meets it). Such an outline is turned round; one that still cannot be filled is left out.
  */
+/** A floor hatch's half depth through the room, a little more than the robot's. */
+const HATCH_HALF_DEPTH = 20
+/** How far past the view a lamp's kept field reaches, as a share of the view's larger side. */
+const FIELD_MARGIN = .25
+/** The outlines of the loose things a lamp can reach, as a key: it changes when one of them moves, turns or changes pose. */
+function casterKey(light: LightSource, loose: readonly CasterGroup[]) {
+  let key = ''
+  for (const group of loose) for (const shape of group) {
+    if (!lightReachesView(light, shape)) continue
+    key += `${shape.x.toFixed(2)},${shape.y.toFixed(2)},${shape.w.toFixed(2)},${shape.h.toFixed(2)},${group.opacity ?? 1}`
+    if (shape.polygon) for (const [x, y] of shape.polygon) key += `,${x.toFixed(2)},${y.toFixed(2)}`
+    key += ';'
+  }
+  return key
+}
 function drawableCasters(group: CasterGroup): CasterGroup {
   let changed = false
   const shapes = group.flatMap(shape => {
@@ -150,8 +165,11 @@ function chargingBays(level: JumpLevel) {
   for (const pod of level.vacantPods ?? []) bays.push({ at: pod, widthScale: pod.robot ? ROBOT_BAY_WIDTH_SCALE : 1 })
   return bays
 }
-/** A bay's glass cover and front bezel: on the housing's front, a hair before it. */
-const BAY_COVER: PlaneSpec = { z: BAY_FRONT_Z - .5, share: 1, anySide: false, self: BAY_ID }
+/**
+ * A bay's glass cover and front bezel: on the housing's front, a hair before it. They take the wall's share of a lamp:
+ * at a full share the pod's glass under Orientation's lamp read pale green where today's stays dark.
+ */
+const BAY_COVER: PlaneSpec = { z: BAY_FRONT_Z - .5, share: WALL_SHARE, anySide: false, self: BAY_ID }
 const propId = (i: number) => PROP_ID + (i % 150)
 
 const zoomStep = (zoom: number) => 2 ** (Math.round(Math.log2(zoom) * 8) / 8)
@@ -185,6 +203,8 @@ export class World3DFrame {
   private revision = 0
   private loose = new MeshBuilder()
   private silhouettes: Silhouettes = new WeakMap()
+  /** Each lamp's kept field (lamps()). */
+  private lampFields = new Map<string, { key: string; rect: { x: number; y: number; w: number; h: number }; field: FieldPlan }>()
   /** Where the robot stands in the room's depth, eased between the play plane and a ladder. */
   private playerZ = 0
   private environment = new EnvironmentLighting()
@@ -194,7 +214,7 @@ export class World3DFrame {
   frames = 0
   /** For probes: the last view drawn, and where the robot stood in it. */
   lastView?: { view: View3D; player: { x: number; y: number } }
-  readonly totals = { recordMs: 0, buildMs: 0, drawMs: 0 }
+  readonly totals = { recordMs: 0, buildMs: 0, drawMs: 0, lampBuilds: 0 }
 
   constructor(canvas: HTMLCanvasElement | OffscreenCanvas, allowSoftware = false) {
     this.gl = Gl3D.create(canvas, allowSoftware)
@@ -359,6 +379,15 @@ export class World3DFrame {
       slab(mount.base, PAD_HALF_DEPTH + 3, '#738575')
       slab(mount.pad, PAD_HALF_DEPTH, active ? '#bda0e5' : '#958b9f', active && night ? .65 : 0)
     }
+    // A floor hatch lies in the floor's top: its lid, slid aside as it opens over the dark shaft. Drawn as today's on the
+    // play plane, the floor's front at the cut hid it.
+    if (level.entrance.kind === 'hatch') {
+      const { x, y } = level.entrance, left = x - HATCH_WIDTH / 2
+      const opening = run.entrance?.hatch ? floorHatchOpening(run.entrance.elapsed, run.entrance.hatch.climbSeconds) : 0
+      const covered = HATCH_WIDTH * (1 - opening)
+      if (covered > 0) loose.box(left, y - .1, -HATCH_HALF_DEPTH, left + covered, y + 5, HATCH_HALF_DEPTH, slabFaces('#5f6b68'), PLATE_ID)
+      if (covered < HATCH_WIDTH) loose.box(left + covered, y - .1, -HATCH_HALF_DEPTH, left + HATCH_WIDTH, y + 12, HATCH_HALF_DEPTH, slabFaces('#101614'), PLATE_ID)
+    }
     meshes.set('pads', { buffer: 'loose', range: loose.range(padsStart) })
     // Force fields' emitters: rails through the room's depth at each end of the field.
     const railsStart = loose.start()
@@ -450,8 +479,6 @@ export class World3DFrame {
       on(LADDER, () => paint(ctx, 0, () => drawLadders(ctx, level.climbables, index => hatch?.ladder === index ? ceilingHatchOpening(run.exit!.elapsed) : 0)))
       on(PLAY, () => {
         paint(ctx, 0, () => {
-          if (level.entrance.kind === 'hatch')
-            drawFloorHatch(ctx, level.entrance, run.entrance?.hatch ? floorHatchOpening(run.entrance.elapsed, run.entrance.hatch.climbSeconds) : 0)
           for (const b of run.props) if (b.gadget) drawProp(ctx, b)
           drawRopes(ctx, p, level.climbables)
         })
@@ -530,13 +557,15 @@ export class World3DFrame {
     // Loose things cast as today's full object shadows do (crates, balls, robots, the player): today's game draws
     // its lamps with structure only, which section 6.2 asks the 3D renderer to go beyond.
     const looseCasters = dynamicCasters(run, true).filter(group => !group.mechanism).map(drawableCasters)
-    const lamps = night ? this.lamps(mask, [...structures, ...looseCasters], sources, fittings) : []
+    const lamps = night ? this.lamps(mask, structures, looseCasters, sources, fittings) : []
     // By day: the roof lights' shafts, less the side view's shadows along the sun.
     let daylight: Frame3DPlan['daylight']
     if (!night) {
-      const field = daylightField(structures, looseCasters, mask, level.width, levelHeight(level))
-      daylight = { vertices: new Float32Array(0), batches: field.batches, fittings: fittingShadows(fittings, () => [DAYLIGHT_DIRECTION.x, DAYLIGHT_DIRECTION.y], mask, field.vertices) }
-      daylight.vertices = new Float32Array(field.vertices)
+      // In world units from the mask's corner (gl3d.ts places them).
+      const world = { ...mask, zoom: 1 }
+      const field = daylightField(structures, looseCasters, world, level.width, levelHeight(level))
+      const slim = fittingShadows(fittings, () => [DAYLIGHT_DIRECTION.x, DAYLIGHT_DIRECTION.y], world, field.vertices)
+      daylight = { vertices: new Float32Array(field.vertices), origin: [mask.x, mask.y], batches: field.batches, fittings: slim }
     }
     // Lighting regions: today's air field (Night and Day regions, and daylight through openings with the rock's shadows),
     // drawn over the mask's rectangle so every plane reads it by its side-view position.
@@ -627,23 +656,48 @@ export class World3DFrame {
   private fittings?: { level: JumpLevel; outlines: readonly Fitting[] }
 
   /** Every lamp that lights the view, with today's field's shadows (over today's casters) and the wall fittings' slim ones. */
-  private lamps(mask: Frame3DPlan['mask'], casters: readonly CasterGroup[], sources: readonly LightSource[], fittings: readonly Fitting[]): LampPlan3D[] {
-    const plans: LampPlan3D[] = []
+  /**
+   * The lamps lighting the view and each one's field. A lamp's field is built in world units over the view and a
+   * margin round it, and kept until the view leaves the margin, the lamp moves, or a caster changes that it can reach:
+   * terrain and mechanisms by their groups' identity (MechanismLighting keeps it while they rest), loose things by
+   * their outlines. Walking past lamps the robot does not reach rebuilds nothing.
+   */
+  private lamps(mask: Frame3DPlan['mask'], structures: readonly CasterGroup[], loose: readonly CasterGroup[], sources: readonly LightSource[], fittings: readonly Fitting[]): LampPlan3D[] {
+    const plans: LampPlan3D[] = [], casters = [...structures, ...loose]
     const bounds = { x: mask.x, y: mask.y, w: mask.w, h: mask.h }
-    const maskView = { x: mask.x, y: mask.y, zoom: mask.zoom, width: mask.width, height: mask.height }
+    const seen = new Set<string>()
     for (const light of sources) {
       if (light.fade <= 0 || !lightReachesView(light, bounds) || sourceCovered(light, casters)) continue
       if (plans.length === MAX_LAMPS) { this.decline(`more than ${MAX_LAMPS} lamps in view; the rest are left out`); this.declined = null; break }
-      const reach = Math.max(...[bounds.x, bounds.x + bounds.w].flatMap(x => [bounds.y, bounds.y + bounds.h].map(y => Math.hypot(x - light.x, y - light.y)))) + 1
-      const vertices = [0, 0, mask.width, 0, mask.width, mask.height, 0, 0, mask.width, mask.height, 0, mask.height]
-      const shadows = lampShadowGeometry(casters, light, maskView, reach, this.silhouettes, vertices)
-      const away = (x: number, y: number) => { const dx = x - light.x, dy = y - light.y, l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l] as const }
-      const slim = fittingShadows(fittings, away, mask, vertices)
       const angle = light.direction * Math.PI / 180
-      plans.push({ x: light.x, y: light.y, aimX: Math.cos(angle), aimY: Math.sin(angle), halfAngle: light.spread * Math.PI / 360, fade: light.fade,
-        vertices: new Float32Array(vertices), batches: shadows.batches, fittings: slim })
+      const key = `${light.x},${light.y},${light.direction},${light.spread};${structures.map(group => this.groupId(group)).join(',')};${casterKey(light, loose)}`
+      let kept = this.lampFields.get(light.id)
+      const r = kept?.rect
+      if (!kept || kept.key !== key || !r || mask.x < r.x || mask.y < r.y || mask.x + mask.w > r.x + r.w || mask.y + mask.h > r.y + r.h) {
+        const margin = Math.max(mask.w, mask.h) * FIELD_MARGIN
+        const rect = { x: mask.x - margin, y: mask.y - margin, w: mask.w + margin * 2, h: mask.h + margin * 2 }
+        const world = { x: rect.x, y: rect.y, zoom: 1, width: rect.w, height: rect.h }
+        const reach = Math.max(...[rect.x, rect.x + rect.w].flatMap(x => [rect.y, rect.y + rect.h].map(y => Math.hypot(x - light.x, y - light.y)))) + 1
+        const vertices = [0, 0, rect.w, 0, rect.w, rect.h, 0, 0, rect.w, rect.h, 0, rect.h]
+        const shadows = lampShadowGeometry(casters, light, world, reach, this.silhouettes, vertices)
+        const away = (x: number, y: number) => { const dx = x - light.x, dy = y - light.y, l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l] as const }
+        const slim = fittingShadows(fittings, away, { ...rect, zoom: 1 }, vertices)
+        kept = { key, rect, field: { vertices: new Float32Array(vertices), origin: [rect.x, rect.y], batches: shadows.batches, fittings: slim } }
+        this.lampFields.set(light.id, kept)
+        this.totals.lampBuilds++
+      }
+      seen.add(light.id)
+      plans.push({ x: light.x, y: light.y, aimX: Math.cos(angle), aimY: Math.sin(angle), halfAngle: light.spread * Math.PI / 360, fade: light.fade, ...kept.field })
     }
+    for (const id of this.lampFields.keys()) if (!seen.has(id)) this.lampFields.delete(id)
     return plans
+  }
+  private groupIds = new WeakMap<CasterGroup, number>()
+  private nextGroupId = 0
+  private groupId(group: CasterGroup) {
+    let id = this.groupIds.get(group)
+    if (id === undefined) { id = ++this.nextGroupId; this.groupIds.set(group, id) }
+    return id
   }
 
   private build(level: JumpLevel, run: Run, zoom: number) {

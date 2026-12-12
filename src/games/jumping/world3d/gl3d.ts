@@ -20,7 +20,7 @@ import { VERTEX_BYTES } from '../webgl/scene.ts'
 import type { Light } from '../webgl/recorder.ts'
 import type { ShadowBatch } from '../lightingGpuShadows.ts'
 import { softwareRenderer } from '../webgl/glFrame.ts'
-import { CUT_Z, DEPTH_RANGE, FIGURE_SELF, LENS, STRIP_HALF_DEPTH, WALL_Z } from './space.ts'
+import { CUT_Z, DEPTH_RANGE, FIGURE_SELF, LENS, STRIP_DEPTH, WALL_Z } from './space.ts'
 import { ROOF_MODULE, ROOF_ORIGIN, ROOF_SLOTS } from './fields3d.ts'
 import { DAYLIGHT_DIRECTION } from '../daylight.ts'
 import { MESH_BYTES } from './meshes.ts'
@@ -93,6 +93,7 @@ export interface FieldPlan {
    */
   strips?: { vertices: Float32Array; origin: readonly [number, number]; runs: readonly StripRun[]; things: readonly StripRun[] }
 }
+/** A run of strip triangles and the value it writes into the strip channel (`stripValue`: its opacity, or a crate's contact). */
 export interface StripRun { start: number; count: number; opacity: number }
 export interface LampPlan3D extends FieldPlan {
   x: number; y: number; aimX: number; aimY: number; halfAngle: number; fade: number
@@ -146,17 +147,28 @@ const vec2 SUN_DIR = vec2(${DAYLIGHT_DIRECTION.x.toFixed(5)}, ${DAYLIGHT_DIRECTI
 // Whether a surface is turned in the side view (a top, an underside, an end), so takes light only on its side toward
 // it. Fronts, the wall, and what takes light from any side (N zero) are not.
 bool turned(vec3 N) { return dot(N.xy, N.xy) > .25; }
-// How much of a structure surface lies in the loose things' strips' band across the depth (a mesh sets it; elsewhere 0).
-float looseBand = 0.;
+// Whether the surface is structure a loose thing can stand on or over, so takes their strips (a mesh sets it), and how
+// much its depth changes across a pixel, so the band's edges are smoothed over one.
+float looseGround = 0.;
+float looseDepthStep = 1.;
 // Whether the surface is a loose thing's, so takes the shadows loose things cast on each other (on trial).
 float looseThing = 0.;
 // Whether the surface being lit is a solid's face (a mesh) rather than art on a plane: set by the mesh shader.
 float solidFace = 0.;
 vec4 maskAt(int i, vec3 P, vec3 N) { return texture(masks, vec3((P.xy + N.xy * .75 - maskRect.xy) / maskRect.zw, float(i))); }
 // How much of field i reaches P: structure's shadows read in the side view just off the surface, on the wall the slim
-// shadows of what stands proud of it, and on structure within the band the loose things' strips.
+// shadows of what stands proud of it, and on structure the loose things' strips: each from its thing's contact through
+// the depth back toward the wall, so the thing is always in front of its shadow. The strip channel's value says where
+// the contact is (space.ts stripValue): under one half a figure's or a ball's, on the play plane, at twice its opacity;
+// over one half a crate's front bottom edge, that far in front of the play plane.
+float stripShade(float b, float z) {
+  if (looseGround < .5 || b <= 0.) return 0.;
+  float crate = step(.5, b), near = crate * (b - .5) * 2. * ${CUT_Z.toFixed(1)};
+  float band = clamp((z - near) / looseDepthStep + .5, 0., 1.) * clamp((near + ${STRIP_DEPTH.toFixed(1)} - z) / looseDepthStep + .5, 0., 1.);
+  return mix(2. * b, 1., crate) * band;
+}
 float fieldLight(vec4 m, vec3 P) {
-  return (1. - m.r) * (P.z > ${(WALL_Z - .5).toFixed(1)} ? 1. - m.g : 1.) * (1. - m.b * looseBand) * (1. - m.a * looseThing);
+  return (1. - m.r) * (P.z > ${(WALL_Z - .5).toFixed(1)} ? 1. - m.g : 1.) * (1. - stripShade(m.b, P.z)) * (1. - m.a * looseThing);
 }
 // The brightest lamp reaching P on a surface facing N: today's wedge in the side view, at P's own x and y.
 float lampLight(vec3 P, vec3 N) {
@@ -388,8 +400,8 @@ void main() {
   if (ball > 50.) { color = vec4(ballColor(normalize(facing)), 1.); return; }
   // Solids take half a lamp (meshShare): at full share a lit top reached its material's day value and read as a pale
   // slab. Wall paint off the wall (a loose panel's face) takes the wall's share and wedge.
-  // The strips' band across the depth, about the play plane, its edges smoothed over a pixel.
-  if (meshGround > .5) looseBand = clamp((${STRIP_HALF_DEPTH.toFixed(1)} - abs(world.z)) / max(fwidth(world.z), .0001) + .5, 0., 1.);
+  // Structure takes the strips (fieldLight), their band's edges smoothed over a pixel.
+  looseDepthStep = max(fwidth(world.z), .0001); looseGround = meshGround;
   float share = meshShare * (day < .5 && solidFace > .5 && meshThing < .5 ? ${NIGHT_SOLID_SHARE.toFixed(2)} : 1.);
   vec3 e = exposureAt(world, facing, share, thing.x, meshWedge);
   color = vec4(tint.rgb * max(e, vec3(thing.y)) * tint.a, tint.a);
@@ -758,7 +770,7 @@ export class Gl3D {
         if (field.fittings.count) { mark(field.fittings.start, field.fittings.count); fill('g', 1) }
         gl.disable(gl.STENCIL_TEST); gl.disable(gl.BLEND); gl.colorMask(true, true, true, true)
       }
-      // Loose things' strips into the third, each run at its own opacity (the brightest kept where they overlap).
+      // Loose things' strips into the third, each run at its own value (the largest kept where they overlap).
       const strips = field.strips
       if (strips && (strips.runs.length || strips.things.length)) {
         gl.bufferData(gl.ARRAY_BUFFER, strips.vertices, gl.STREAM_DRAW)

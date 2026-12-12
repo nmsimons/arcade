@@ -327,9 +327,16 @@ streak of its limbs up the wall, changing shape with every step. So:
   room, and the light runs along the wall, not into it.
 - **A loose thing shadows the surface it stands on or over**: a flat strip on
   that surface, starting at its foot and running away from the light for as far
-  as the side view says, and lying across the middle of the surface's depth (a
-  band about as deep as a crate, not the whole depth). In the air the strip
-  stays on the surface along the light's line and meets the thing on landing.
+  as the side view says, in a band about as deep as a crate, not the whole
+  depth. In the air the strip stays on the surface along the light's line and
+  meets the thing on landing.
+- **The thing is always in front of its own shadow.** The owner, 2026-12-12:
+  "the player's feet and the bottom of other objects ... should always be 'in
+  front' of the shadow." The band's near edge is the thing's own contact with
+  the surface (a figure's foot line on the play plane, a crate's front bottom
+  edge, a ball's contact point) and the band runs back from there toward the
+  wall. No part of a thing's shadow lies between the eye and the thing's foot,
+  and the shadow is never drawn over the thing.
   The surface may be a floor, a deck top, a wall or a ceiling: whatever
   structure face the light's line reaches, so a robot standing on a wall in
   sideways gravity shadows that wall.
@@ -480,9 +487,31 @@ before one room was right; do the opposite.
    fields, gravity plates, pipes, loose panels, charging bays, wall lights,
    pickups, gadgets, Rbot, shovebots and their headlights, regional lighting
    and daylight through openings, EMP and switching.
-5. **Performance.** Frame time against today's renderer on the Concourse, Tower
-   II, Full Tilt and Escapade; lamp maps rebuilt only when needed; nothing
-   rebuilt per frame that does not move.
+5. **Performance.** The owner, 2026-12-12: "As we get close to being happy, we
+   need to look very hard at perf." This is a full pass, not one measurement.
+   - **The bar** is the one today's WebGL renderer was built to
+     ([jumping-webgl-renderer.md](jumping-webgl-renderer.md), Targets): on the
+     reference laptop (Snapdragon X Elite, Adreno X1-85, hardware Edge) at
+     1280x800 CSS and DPR 1.5, adaptive quality off, 58 fps or better in every
+     section of Full Tilt and Exit, the GPU process under 60% busy, and main
+     thread frame time no higher than today's. The 3D renderer must meet it in
+     its own heaviest rooms too.
+   - **The method** is the repository's: `npm run profile:jumping-level` with a
+     browser trace, one production build, both renderers interleaved, several
+     episodes per section, played with the camera moving. Report main thread
+     p50, p95 and p99, the GPU process's busy share, draw calls, triangles,
+     buffer and texture memory, garbage made per frame, and the hitch on
+     entering a room (shader compiles, mesh and shadow builds).
+   - **The rooms**: most lamps (Escapade, Spelunk), largest (Full Tilt, World
+     I, Spelunk III), most loose things (Balls, Quarantine, EVA), water (Locks,
+     Waterline II), the hubs (Concourse, Assessment wing), and a day room with
+     shafts and a lamp (Tower). At 1280x800 DPR 1.5, 1600x900 DPR 2, and 4K.
+   - **Then cut the cost**: rank where the time goes, fix the top of the list,
+     measure again, and repeat until the bar is met. Nothing rebuilt per frame
+     that does not move; lamp and sun shadows rebuilt only when their casters
+     move; no work for rooms or lamps off screen.
+   - **Not an answer**: a quality setting, or anything that changes the look
+     on slower machines. It is either right or it is not.
 6. **Outdoors.** Sky, clouds, cave and painted back walls, the bus and its
    ending, Exit II.
 7. **Write it down.** Fold what was built, and every number that changed, into
@@ -1075,3 +1104,21 @@ The owner's next round (2026-12-12):
   I's lower emitter cap and its lens bars (84 frames) and Orientation's pod
   (bezel against housing, 35 frames). Lamp bells and wall lights were already
   drawn on the wall; gauges and wall lights share its plane.
+- **A thing in front of its own shadow (the owner: "the player's feet and the
+  bottom of other objects ... should always be 'in front' of the shadow").** The
+  strips' band lay across the middle of the depth, 24 either side of the play
+  plane, so half of it was nearer than the robot's feet: the strip could sit
+  wholly below a planted foot on screen and the robot read as standing behind
+  it. The band is still 48 deep but now starts at the thing's own contact and
+  runs back toward the wall: a figure's foot line and a ball's contact on the
+  play plane, a crate's front bottom edge (its front, or the cut for crates
+  deeper than 84). The mask's strip channel says which: under one half a figure's
+  or a ball's strip at twice its opacity, over one half a crate's, by how far in
+  front of the play plane its front stands; where strips overlap the larger
+  value, the most forward contact, is kept. Being in depth, the rule holds on
+  floors, slopes, deck tops, terrain walls and in sideways gravity alike. A robot
+  fading into a doorway or climbing a ladder keeps the play plane as its contact.
+  Checked at 400%: the robot standing, walking and landing under Coins' lamp and
+  in Boxes' sun, a small crate, the heavy crate and a ball beside it by night
+  (Coins) and by day (Boxes, on its slope). The robot on a wall in Which Way Is
+  Down is not filmed: the capture tool's patched Sorter did not switch on.

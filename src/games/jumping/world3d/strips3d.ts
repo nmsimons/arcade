@@ -1,7 +1,9 @@
 /**
  * Loose things' shadows (docs/jumping-3d-renderer.md section 6.2): a crate, ball or figure shadows only the structure
- * surface it stands on or over, as a strip across the middle of that surface's depth. In the side view the strip is
- * the thing's body swept away from the light; the shader keeps it to structure surfaces and to the band's depth.
+ * surface it stands on or over, as a strip about a crate deep that starts at the thing's own contact with the surface
+ * (a figure's foot line and a ball's contact on the play plane, a crate's front bottom edge) and runs back toward the
+ * wall: the thing is always in front of its shadow. In the side view the strip is the thing's body swept away from the
+ * light; the shader keeps it to structure surfaces and to the band's depth.
  *
  * What casts is the body in its own orientation, not its outline: a figure's body box turned with the figure (on a
  * wall in sideways gravity, upside down, rolling in zero g), a crate's turned square, a ball's disc. So the shadow is
@@ -21,10 +23,15 @@ import { robotPlatforms } from '../robotPhysics.ts'
 import { repulsorBotPresentation } from '../repulsorBotRig.ts'
 import { entranceVisibility, goalEase } from '../goal.ts'
 import { clipShadowPolygon } from '../lightingGpuGeometry.ts'
-export { STRIP_HALF_DEPTH } from './space.ts'
+import { stripValue } from './space.ts'
+import { propDepth } from './props3d.ts'
+export { STRIP_DEPTH } from './space.ts'
 
-/** A loose thing's body in the side view (a convex outline), and how solid its shadow is. */
-export interface Body { points: readonly Vec[]; opacity: number }
+/**
+ * A loose thing's body in the side view (a convex outline), how solid its shadow is, and where its contact with the
+ * surface under it is through the depth (`near`, the play plane when left out).
+ */
+export interface Body { points: readonly Vec[]; opacity: number; near?: number }
 
 /** Half a figure's body box across its own axis, in its body units: about the torso's. */
 const FIGURE_HALF_WIDTH = 7
@@ -45,7 +52,9 @@ export function figureBody(p: Player, pose: AthletePose): Vec[] {
 /** Every loose thing's body: crates and balls, shovebots, Rbot and the player, with today's entrance and exit fades. */
 export function looseBodies(run: Run): Body[] {
   const bodies: Body[] = []
-  for (const prop of run.props) if (!prop.gadget) bodies.push({ points: polygonPoints(prop.kind === 'ball' ? ballShape(prop) : boxShape(prop)), opacity: 1 })
+  for (const prop of run.props) if (!prop.gadget) {
+    bodies.push(prop.kind === 'ball' ? { points: polygonPoints(ballShape(prop)), opacity: 1 } : { points: polygonPoints(boxShape(prop)), opacity: 1, near: propDepth(prop).front })
+  }
   for (const robot of run.robots) {
     if (!robot.actor) { for (const shape of robotPlatforms(robot)) bodies.push({ points: polygonPoints(shape), opacity: 1 }); continue }
     const { actor, pose, opacity } = repulsorBotPresentation(robot)
@@ -60,7 +69,7 @@ export function looseBodies(run: Run): Body[] {
 /** A key for the bodies a light may reach, so a kept field knows when they moved. */
 export function bodiesKey(bodies: readonly Body[]) {
   let key = ''
-  for (const body of bodies) { for (const [x, y] of body.points) key += `${x.toFixed(2)},${y.toFixed(2)},`; key += `${body.opacity};` }
+  for (const body of bodies) { for (const [x, y] of body.points) key += `${x.toFixed(2)},${y.toFixed(2)},`; key += `${body.opacity},${body.near ?? 0};` }
   return key
 }
 
@@ -68,7 +77,7 @@ export interface Rect { x: number; y: number; w: number; h: number }
 /**
  * The strips' side-view shapes over `rect`, in world units from its corner, appended to `out`: each body and every
  * edge of it swept `reach` away from the light (`away` gives the unit direction at a point), clipped to the rectangle.
- * Returns the run of vertices added, batched by opacity.
+ * Returns the run of vertices added, batched by their value in the mask (`stripValue`: opacity and contact).
  */
 export function stripShadows(bodies: readonly Body[], away: (x: number, y: number) => readonly [number, number], reach: number, rect: Rect, out: number[]) {
   const runs: { start: number; count: number; opacity: number }[] = []
@@ -90,9 +99,9 @@ export function stripShadows(bodies: readonly Body[], away: (x: number, y: numbe
     if (own.length >= 3) triangle(own)
     const count = out.length / 2 - start
     if (!count) continue
-    const last = runs.at(-1)
-    if (last && last.opacity === body.opacity && last.start + last.count === start) last.count += count
-    else runs.push({ start, count, opacity: body.opacity })
+    const last = runs.at(-1), value = stripValue(body.opacity, body.near)
+    if (last && last.opacity === value && last.start + last.count === start) last.count += count
+    else runs.push({ start, count, opacity: value })
   }
   return runs
 }

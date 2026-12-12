@@ -19,8 +19,20 @@ import type { Matrix } from '../webgl/artPath.ts'
 export const CUT_Z = -42
 /** The back wall. */
 export const WALL_Z = 106
-/** Half the depth of a loose thing's shadow strip across the surface under it, about the play plane where it stands: about half a crate. */
-export const STRIP_HALF_DEPTH = 24
+/**
+ * How deep a loose thing's shadow strip is across the surface under it: about a crate. It starts at the thing's own
+ * contact with the surface and runs back toward the wall, so the thing is always in front of its shadow (section 6.2).
+ */
+export const STRIP_DEPTH = 48
+/**
+ * A strip's value in the mask's strip channel. A figure's or a ball's contact is on the play plane: its value is half
+ * its opacity (under one half). A crate's contact is its front bottom edge, `near` (between the cut and the play
+ * plane; crates never fade): its value is over one half, how far in front of the play plane its front stands.
+ * Where strips overlap the larger value is kept, so the most forward contact wins.
+ */
+export function stripValue(opacity: number, near = 0) {
+  return near < -.01 ? .5 + .5 * Math.min(1, -near / -CUT_Z) : .5 * opacity
+}
 /** A figure's planes (the player's, the robots') carry this identity, so take the shadows loose things cast on each other. */
 export const FIGURE_SELF = 1
 /** How far in front of the play plane the eye is. */

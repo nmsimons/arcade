@@ -490,6 +490,21 @@ Each change from the numbers and methods above, with the reason. The code is in
   1.6 times the ambient wall; in `nick-1.png` the pool body is about 1.4 times
   its wall (measured on the image), and today's game about 1.2. 0.15 gives 1.4
   with the beam. At 0.3 the pools competed with the decks.
+- **Solids take half a lamp (share 0.5)**: structure, crates and shades. At
+  share 1 a lit top reached its material's full day value and read as a pale
+  cream slab; the prototype's lit tops and `nick-1.png`'s sit near half their day
+  value. Figures keep share 1 (the robot is lit white under a lamp, as today);
+  the wall stays at 0.15.
+- **Wall lights keep the 0.65 floor** the LED cells use. Under a deck lit from
+  above they sat in its true shadow and an unlit lens became a dark disc, so a
+  puzzle's state no longer read; today's game and the prototype both keep them
+  pale.
+- **The deck and eye are section 4's new numbers**, built as given: the floor
+  under the robot shows about 12 units of top wherever it is on screen.
+- **The switch is the address only** (`?renderer=3d`), as section 9 now says, and
+  the live comparison is built: `V`, `P`, `H` and a Levels button in a small bar
+  at the top right; the preview save is `lab-3d-preview`. A course opened from
+  the library keeps the switch.
 - **The beam is the light above ambient**, as today's renderer adds it:
   `haze * cone * (1 - ambient) * beam`. Without the `(1 - ambient)` factor the
   beam was half again as strong as today's.

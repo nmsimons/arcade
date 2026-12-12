@@ -1,0 +1,22 @@
+/**
+ * The live comparison for the 3D renderer (docs/jumping-3d-renderer.md, section 9): `?renderer=3d` in a development
+ * build turns it on. The running game then draws through the 3D renderer or today's, and `V` switches between them
+ * on the same simulation; `P` holds the frame and `H` hides the controls (UntitledJumpingGame.tsx). The library opens
+ * every course in a separate preview save, so the owner's own progress is untouched.
+ */
+const requested = typeof window !== 'undefined' && import.meta.env.DEV
+  && new URLSearchParams(window.location.search).get('renderer') === '3d'
+
+/** Whether the comparison is on for this page. */
+export const compare3d = !!requested
+/** The save the comparison plays in, apart from the owner's own. */
+export const PREVIEW_SAVE = 'lab-3d-preview'
+
+let showing = compare3d
+/** Whether the 3D renderer draws the next frame (today's renderer otherwise). */
+export const showing3d = () => showing
+/** Switch between the 3D renderer and today's; returns whether 3D now draws. */
+export function switch3d() {
+  if (compare3d) showing = !showing
+  return showing
+}

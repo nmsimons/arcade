@@ -63,6 +63,7 @@ import { bulkheadSign, courseDoorSign, coursePassed, hubDoorBounds, placardBound
 import { drawExitGate } from '../exitGate.ts'
 import { drawEvaluationBoard, drawPlacard, placardCabinet } from '../facilityScreens.ts'
 import { bodySize } from '../sizeFrame.ts'
+import { TUNING } from '../movementTuning.ts'
 import type { Player } from '../characterTypes.ts'
 import type { AthletePose } from '../athleteRig.ts'
 import type { WorldFrameStats } from '../worldFrame.ts'
@@ -103,19 +104,6 @@ const zoomStep = (zoom: number) => 2 ** (Math.round(Math.log2(zoom) * 8) / 8)
 const LIGHTS: readonly Light[] = ([0, .65, 1] as const).flatMap(floor => [{ floor, receives: false }, { floor, receives: true }])
 const lightOf = (floor: Exposure, receives: boolean) => LIGHTS[(floor === 1 ? 4 : floor === .65 ? 2 : 0) + (receives ? 1 : 0)]
 
-let renderer3d: boolean | null = null
-/**
- * Whether the 3D renderer is asked for: `?renderer=3d`, or localStorage `jumping:renderer` = `3d`, in development
- * builds only. Read once per page.
- */
-export function world3dRequested() {
-  if (renderer3d !== null) return renderer3d
-  renderer3d = false
-  if (typeof window === 'undefined' || !import.meta.env.DEV) return renderer3d
-  try { renderer3d = (new URLSearchParams(window.location.search).get('renderer') ?? window.localStorage.getItem('jumping:renderer')) === '3d' } catch { /* the default */ }
-  return renderer3d
-}
-
 export interface Frame3DView extends View3D { restZoom?: number; lightScale?: number }
 interface PlaneSpec { z: number; depthZ?: number; share: number; anySide: boolean; self: number }
 const WALL: PlaneSpec = { z: WALL_Z, share: WALL_SHARE, anySide: false, self: 0 }
@@ -153,7 +141,10 @@ export class World3DFrame {
   }
 
   /** Draw `run`, or return null to leave the frame whole to today's renderer. */
-  render(run: Run, view: Frame3DView, lighting: LightingDefinition, structures: readonly CasterGroup[], sources: LightSource[], dt: number) {
+  render(run: Run, cameraView: Frame3DView, lighting: LightingDefinition, structures: readonly CasterGroup[], sources: LightSource[], dt: number) {
+    // The eye follows the middle of the robot's body (space.ts).
+    const body = run.player, bodyHeight = (body.crouching ? TUNING.crouchHeight : TUNING.height) * bodySize(body)
+    const view: Frame3DView = { ...cameraView, body: body.y + (body.inverted ? .5 : -.5) * bodyHeight }
     const gl = this.gl
     if (!gl || gl.lost) return this.decline('WebGL unavailable')
     if (view.width < 1 || view.height < 1) return this.decline('empty view')
@@ -242,7 +233,9 @@ export class World3DFrame {
         const wallPaint = ambientPaint(paint)
         for (const plate of level.gravityPlates ?? []) drawGravityRegion(ctx, plate, !run.gadgets.disabled.has(plate) && gravityPlateActive(plate, run.switchStates, !powerOut(run)), false, wallPaint)
         drawGravityDust(ctx, level.gravityPlates ?? [], run.gravityField, run.activeTime, paint, night)
-        for (const light of level.wallLights ?? []) drawWallLight(ctx, light, !!run.switchStates.get(light.id), paint)
+        // Indicator lenses keep the LED floor: in a deck's true shadow an unlit lens fell to a dark disc and its state was lost.
+        const lensPaint: WorldPaint = (target, exposure, draw, receives, bounds) => paint(target, exposure === 1 ? 1 : .65, draw, receives, bounds)
+        for (const light of level.wallLights ?? []) drawWallLight(ctx, light, !!run.switchStates.get(light.id), lensPaint)
         for (const gauge of run.levelGauges ?? []) drawLevelGauge(ctx, gauge.definition, gauge.active, paint, gauge.highActive)
         const goal = level.goal
         if (goal) wallPaint(ctx, 0, () => drawGoalDoor(ctx, goal, run.goalElapsed / GOAL_OPEN_SECONDS))

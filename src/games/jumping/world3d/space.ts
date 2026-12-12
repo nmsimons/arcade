@@ -1,8 +1,10 @@
 /**
  * The room's space for the 3D renderer (docs/jumping-3d-renderer.md, section 4): `x` right and `y` down exactly as
  * the level's coordinates, `z` into the screen, zero on the play plane. One perspective camera looks straight along
- * `z`, `EYE_DISTANCE` in front of the play plane and `EYE_ABOVE` above the middle of the view, its frustum shifted so
- * the play plane fills the view exactly as today's camera does.
+ * `z`, `LENS` in front of the play plane, its frustum shifted so the play plane fills the view exactly as today's
+ * camera does. Its height follows the robot: it aims at the middle of the view, kept within `EYE_FOLLOW` of the
+ * robot's own middle, and sits `PITCH` above that, so the floor under the robot shows the same depth of top wherever
+ * the robot is on screen. The deck and the eye are the Codex prototype's (`spatial.ts` there).
  *
  * Flat art lies on planes of constant `z`. Seen through this camera a plane is the play plane scaled about the
  * vanishing point `V` by `s(z)`, so each plane has its own two-dimensional transform to the screen (`planeDevice`),
@@ -14,25 +16,31 @@
 import type { Matrix } from '../webgl/artPath.ts'
 
 /** The front of everything built into the room: the section's cut. */
-export const CUT_Z = -20
+export const CUT_Z = -42
 /** The back wall. */
-export const WALL_Z = 76
+export const WALL_Z = 106
 /** A lamp's bulb. */
-export const LAMP_Z = -10
-/** How far above the middle of the view, and in front of the play plane, the eye is. */
-export const EYE_ABOVE = 1000
-export const EYE_DISTANCE = 6000
+export const LAMP_Z = -20
+/** How far in front of the play plane the eye is. */
+export const LENS = 8100
+/** The eye's height above the point it aims at, as an angle. */
+export const PITCH = 4.5 * Math.PI / 180
+/** The eye aims at the middle of the view, but never further than this from the robot's own middle. */
+export const EYE_FOLLOW = 69
 /** The depth buffer spans this far either side of the play plane. */
 export const DEPTH_RANGE = 300
 
 /** How much a plane at `z` is scaled about the vanishing point. */
-export const planeScale = (z: number) => EYE_DISTANCE / (EYE_DISTANCE + z)
+export const planeScale = (z: number) => LENS / (LENS + z)
 
-export interface View3D { x: number; y: number; zoom: number; width: number; height: number }
+/** A view of the room: the camera's, and the middle of the robot's body (`y`), which the eye follows. */
+export interface View3D { x: number; y: number; zoom: number; width: number; height: number; body?: number }
 
-/** The vanishing point, in world units: above the middle of the view, following the camera in both axes. */
+/** The vanishing point, in world units: the eye's foot on the play plane, `LENS * tan(PITCH)` above where it aims. */
 export function vanishingPoint(view: View3D) {
-  return { x: view.x + view.width / view.zoom / 2, y: view.y + view.height / view.zoom / 2 - EYE_ABOVE }
+  const centre = view.y + view.height / view.zoom / 2
+  const aim = view.body === undefined ? centre : Math.min(view.body + EYE_FOLLOW, Math.max(view.body - EYE_FOLLOW, centre))
+  return { x: view.x + view.width / view.zoom / 2, y: aim - LENS * Math.tan(PITCH) }
 }
 
 /** The exact transform from world units on the plane at `z` to canvas pixels, before rounding. */
@@ -55,7 +63,7 @@ export function rounding(view: View3D) {
 
 /** The depth buffer's value for `z`, as the projection writes it: ordinary projective depth over the room. */
 export function depthOf(z: number) {
-  const n = EYE_DISTANCE - DEPTH_RANGE, f = EYE_DISTANCE + DEPTH_RANGE, d = EYE_DISTANCE + z
+  const n = LENS - DEPTH_RANGE, f = LENS + DEPTH_RANGE, d = LENS + z
   return (f + n) / (f - n) - 2 * f * n / ((f - n) * d)
 }
 

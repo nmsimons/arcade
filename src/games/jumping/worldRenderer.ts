@@ -19,7 +19,8 @@ import type { WorldFrameStats } from './worldFrame.ts'
 import type { LightingDefinition, LightingWorld } from './lightingModel.ts'
 import type { JumpLevel } from './level.ts'
 import { LIGHTING_PIXEL_BUDGET } from './lightingBudget.ts'
-import { World3DFrame, world3dRequested } from './world3d/frame3d.ts'
+import { World3DFrame } from './world3d/frame3d.ts'
+import { compare3d, showing3d } from './world3d/compare.ts'
 
 /** The most pixels Canvas's lighting draws a frame at (it refuses a little more than its ordinary budget). */
 const CANVAS_PIXELS = LIGHTING_PIXEL_BUDGET.ordinary
@@ -68,7 +69,7 @@ export class WorldRenderer {
       else { webgl.dispose(); webgl = null; glCanvas = null }
     }
     this.webgl = webgl; this.glCanvas = glCanvas
-    if (glCanvas && world3dRequested()) {
+    if (glCanvas && compare3d) {
       const world3d = new World3DFrame(glCanvas, setting === 'software')
       if (world3d.available) this.world3d = world3d
       else world3d.dispose()
@@ -86,7 +87,7 @@ export class WorldRenderer {
     const advanced = this.lighting.advance(definition, world, dt)
     if (this.webgl && WebGLWorldFrame.covers(world, editor)) {
       const casters = this.lighting.casters(world, nightModeEnabled(advanced.lighting), shadows)
-      const stats = this.world3d?.render(world, view, advanced.lighting, [...casters.fixed, ...casters.moving], advanced.sources, dt)
+      const stats = (showing3d() ? this.world3d?.render(world, view, advanced.lighting, [...casters.fixed, ...casters.moving], advanced.sources, dt) : null)
         ?? this.webgl.render(world, view, advanced.lighting, casters, advanced.sources)
       if (stats) {
         this.show(true)

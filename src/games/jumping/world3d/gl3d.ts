@@ -19,11 +19,13 @@ import { VERTEX_BYTES } from '../webgl/scene.ts'
 import type { Light } from '../webgl/recorder.ts'
 import type { ShadowBatch } from '../lightingGpuShadows.ts'
 import { softwareRenderer } from '../webgl/glFrame.ts'
-import { CUT_Z, DEPTH_RANGE, EYE_DISTANCE, WALL_Z } from './space.ts'
+import { CUT_Z, DEPTH_RANGE, LENS, WALL_Z } from './space.ts'
 import { MESH_BYTES } from './meshes.ts'
 import type { MeshRange } from './meshes.ts'
 
 export const MAX_LAMPS = 8
+/** How much of a lamp a solid's faces take (structure, crates, shades); figures take all of it, the wall less. */
+export const SOLID_SHARE = .5
 /** Each face of a lamp's loose shadow map, in texels. */
 export const LOOSE_SIZE = 512
 
@@ -63,7 +65,7 @@ export interface Frame3DPlan {
 }
 export interface FrameView3D { x: number; y: number; zoom: number; width: number; height: number }
 
-const D = EYE_DISTANCE.toFixed(1), NEAR = (EYE_DISTANCE - DEPTH_RANGE).toFixed(1), FAR = (EYE_DISTANCE + DEPTH_RANGE).toFixed(1)
+const D = LENS.toFixed(1), NEAR = (LENS - DEPTH_RANGE).toFixed(1), FAR = (LENS + DEPTH_RANGE).toFixed(1)
 
 /** Faces of a loose shadow map: forward, right and up for each. */
 const FACES = [
@@ -224,7 +226,8 @@ in vec2 thing;
 out vec4 color;
 ${LIGHT}
 void main() {
-  vec3 e = exposureAt(world, facing, 1., thing.x);
+  // Solids take half a lamp: at full share a lit top reached its material's day value and read as a pale slab.
+  vec3 e = exposureAt(world, facing, ${SOLID_SHARE.toFixed(2)}, thing.x);
   color = vec4(tint.rgb * max(e, vec3(thing.y)) * tint.a, tint.a);
 }`
 
@@ -867,6 +870,6 @@ export class Gl3D {
 
 /** The depth buffer's value for a plane at `z` (space.ts depthOf, in normalized device coordinates). */
 function depthNdc(z: number) {
-  const n = EYE_DISTANCE - DEPTH_RANGE, f = EYE_DISTANCE + DEPTH_RANGE, d = EYE_DISTANCE + z
+  const n = LENS - DEPTH_RANGE, f = LENS + DEPTH_RANGE, d = LENS + z
   return (f + n) / (f - n) - 2 * f * n / ((f - n) * d)
 }

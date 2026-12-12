@@ -60,17 +60,23 @@ export interface LampPlan3D {
   x: number; y: number; z: number; aimX: number; aimY: number; halfAngle: number; fade: number
   /** The identity of the lamp's own shade and arm, which never shadow its own light. */
   fixture: number
+  /** Whether the things hugging the wall (the casters' first `wallCasters` vertices) shadow its light. */
+  wallCasters: boolean
   /** The structure shadows, in the mask's canvas pixels: a quad over the mask first, then each group's shadows and bodies. */
   vertices: Float32Array; batches: readonly ShadowBatch[]
 }
-/** `glass`: translucent, tested against depth but leaving it, so what stands behind or in it still draws. */
-export interface MeshPlan { buffer: 'structure' | 'loose'; range: MeshRange; depthAlways?: boolean; glass?: boolean }
+/**
+ * `glass`: translucent, tested against depth but leaving it, so what stands behind or in it still draws. `share`
+ * and `wedge`: how much of a lamp it takes and whether by the side view's wedge, as wall paint does (solids take
+ * half a lamp by the true cone).
+ */
+export interface MeshPlan { buffer: 'structure' | 'loose'; range: MeshRange; depthAlways?: boolean; glass?: boolean; share?: number; wedge?: boolean }
 export interface Frame3DPlan {
   passes: readonly Pass[]; textures: readonly TexturePaint[]; vertices: Uint8Array
   planes: readonly PlanePlan[]
   meshes: ReadonlyMap<string, MeshPlan>
   /** The loose solids: drawn ones and shadow-only ones together, and which of them cast. */
-  loose: Float32Array; casters: MeshRange
+  loose: Float32Array; casters: MeshRange; wallCasters: number
   /** The structure, when it changed (a new level): uploaded and kept. */
   structure?: Float32Array; structureRevision: number
   /** How many of the structure's vertices (the authored pieces, first) cast in the sun. */
@@ -289,6 +295,7 @@ in vec4 tint;
 in vec2 thing;
 flat in float ball;
 out vec4 color;
+uniform float meshShare, meshWedge;
 ${LIGHT}
 // A ball: a few flat bands of value by the real light, and today's mark (a dark dot, and on a heavy ball two pale
 // ones either side) turning with the roll.
@@ -313,8 +320,9 @@ vec3 ballColor(vec3 n) {
 }
 void main() {
   if (ball > 50.) { color = vec4(ballColor(normalize(facing)), 1.); return; }
-  // Solids take half a lamp: at full share a lit top reached its material's day value and read as a pale slab.
-  vec3 e = exposureAt(world, facing, ${SOLID_SHARE.toFixed(2)}, thing.x, 0.);
+  // Solids take half a lamp (meshShare): at full share a lit top reached its material's day value and read as a pale
+  // slab. Wall paint off the wall (a loose panel's face) takes the wall's share and wedge.
+  vec3 e = exposureAt(world, facing, meshShare, thing.x, meshWedge);
   color = vec4(tint.rgb * max(e, vec3(thing.y)) * tint.a, tint.a);
 }`
 
@@ -491,7 +499,7 @@ export class Gl3D {
     const planeUniforms = ['size', 'plane', 'planeDepth', 'light', 'surface', ...LIGHT_UNIFORMS]
     this.flat = this.program(FLAT_VERTEX, FLAT_FRAGMENT, [...planeUniforms, 'paint', 'image', 'placement'])
     this.cover = this.program(FLAT_VERTEX, COVER_FRAGMENT, [...planeUniforms, 'coverage', 'tone'])
-    this.mesh = this.program(MESH_VERTEX, MESH_FRAGMENT, ['vanishing', 'view', 'size', 'zoom', 'roundCut', 'roundPlay', 'roundWall', ...LIGHT_UNIFORMS])
+    this.mesh = this.program(MESH_VERTEX, MESH_FRAGMENT, ['vanishing', 'view', 'size', 'zoom', 'roundCut', 'roundPlay', 'roundWall', 'meshShare', 'meshWedge', ...LIGHT_UNIFORMS])
     this.looseProgram = this.program(LOOSE_VERTEX, LOOSE_FRAGMENT, ['lamp', 'forward', 'right', 'up', 'skip'])
     this.maskProgram = this.program(DEVICE_VERTEX, MASK_FRAGMENT, ['size', 'opacity'])
     this.sunProgram = this.program(SUN_VERTEX, SUN_FRAGMENT, ['sunR', 'sunU', 'sunF', 'sunRect', 'sunD0', 'structureLayer'])
@@ -805,7 +813,8 @@ export class Gl3D {
         gl.clearColor(1, 1, 0, 1); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
         const [f, r, up] = FACES[face]
         gl.uniform3f(u.forward, f[0], f[1], f[2]); gl.uniform3f(u.right, r[0], r[1], r[2]); gl.uniform3f(u.up, up[0], up[1], up[2])
-        gl.drawArrays(gl.TRIANGLES, plan.casters.first, plan.casters.count)
+        const skip = lamp.wallCasters ? 0 : plan.wallCasters
+        gl.drawArrays(gl.TRIANGLES, plan.casters.first + skip, plan.casters.count - skip)
       }
     }
     gl.disable(gl.DEPTH_TEST); gl.depthMask(false)
@@ -951,6 +960,7 @@ export class Gl3D {
     gl.uniform2f(u.vanishing, plan.vanishing.x, plan.vanishing.y); gl.uniform2f(u.view, this.view.x, this.view.y); gl.uniform1f(u.zoom, this.view.zoom)
     gl.uniform2f(u.roundCut, plan.rounding.cut[0], plan.rounding.cut[1]); gl.uniform2f(u.roundPlay, plan.rounding.play[0], plan.rounding.play[1])
     gl.uniform2f(u.roundWall, plan.rounding.wall[0], plan.rounding.wall[1])
+    gl.uniform1f(u.meshShare, mesh.share ?? SOLID_SHARE); gl.uniform1f(u.meshWedge, mesh.wedge ? 1 : 0)
     this.depth(true); if (mesh.depthAlways) gl.depthFunc(gl.ALWAYS); if (mesh.glass) gl.depthMask(false)
     gl.stencilMask(0); gl.stencilFunc(gl.EQUAL, depth << 4, 0xf0); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP)
     gl.bindVertexArray(mesh.buffer === 'structure' ? this.structure.vao : this.looseMesh.vao)

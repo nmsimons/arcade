@@ -76,7 +76,7 @@ import type { Matrix } from '../webgl/artPath.ts'
 import { CUT_Z, LAMP_Z, WALL_Z, planeBounds, planeDevice, planeScale, rounding, vanishingPoint } from './space.ts'
 import type { View3D } from './space.ts'
 import { sampleWaterSurface, WATER_STEP } from '../waterSurface.ts'
-import { drawWallPipeRust } from '../wallPipes.ts'
+import { drawWallPipeRust, wallPipeBounds } from '../wallPipes.ts'
 import { pipeSolids } from './pipes3d.ts'
 import { BAY_FRONT_Z, bayHousing } from './bays3d.ts'
 import { drawChargingCradle } from '../goal.ts'
@@ -91,6 +91,12 @@ import { faceValues } from './palette3d.ts'
 
 /** How much of a lamp the back wall and the art on it take: it is lit at a glancing angle and stays the quiet ground. */
 export const WALL_SHARE = .17
+/**
+ * How near a lamp must be to a thing hugging the wall (a pipe, a loose panel) for it to shadow the wall in that
+ * lamp's light. A far lamp's light grazes the wall, and its shadow cube's texels smeared such a shadow into a
+ * staircase tens of units long (Quarantine III's corner lamp, 1,650 away, December 12, 2026).
+ */
+const WALL_CASTER_REACH = 420
 /** The beam's strength against today's: on the cool night wall today's beam lifted the long shafts to an olive grey. */
 export const BEAM_SHARE = .4
 /** How deep a doorway's recess is, and where its leaves stand in it. */
@@ -283,10 +289,19 @@ export class World3DFrame {
       }
     }
     meshes.set('sheets', { buffer: 'loose', range: loose.range(sheetsStart), glass: true })
+    // Pipes and loose panels: tubes and plates just off the wall, casting on it. They lead the casters: a lamp far from
+    // them leaves them out of its shadows (WALL_CASTER_REACH).
+    const castersStart = loose.start()
+    pipeSolids(loose, level.pipes ?? [], PIPE_ID)
+    meshes.set('pipes', { buffer: 'loose', range: loose.range(castersStart) })
+    // A loose panel's face is the wall's paint: it takes the wall's share of a lamp, by the wedge.
+    const panelsStart = loose.start()
+    for (const [i, panel] of this.panels.entries()) panelSolid(loose, panel, PANEL_ID + i % 10)
+    meshes.set('panels', { buffer: 'loose', range: loose.range(panelsStart), share: WALL_SHARE, wedge: true })
+    const wallCasters = loose.count - castersStart
     const lampsStart = loose.start()
     for (const [i, light] of sources.entries()) if (light.robot === undefined) lampFixture(loose, light, LAMP_ID + (i % 20))
     meshes.set('lamps', { buffer: 'loose', range: loose.range(lampsStart) })
-    const castersStart = lampsStart
     // Crates and balls: drawn, and cast.
     const propsStart = loose.start()
     for (const [i, prop] of run.props.entries()) {
@@ -295,12 +310,9 @@ export class World3DFrame {
       else ballSolid(loose, prop, propId(i))
     }
     meshes.set('props', { buffer: 'loose', range: loose.range(propsStart) })
-    // Pipes and loose panels: tubes and plates just off the wall, casting on it.
-    const pipesStart = loose.start()
-    pipeSolids(loose, level.pipes ?? [], PIPE_ID)
-    for (const [i, panel] of this.panels.entries()) panelSolid(loose, panel, PANEL_ID + i % 10)
+    const baysStart = loose.start()
     for (const bay of chargingBays(level)) bayHousing(loose, bay.at, bay.widthScale, BAY_ID)
-    meshes.set('pipes', { buffer: 'loose', range: loose.range(pipesStart) })
+    meshes.set('bays', { buffer: 'loose', range: loose.range(baysStart) })
     // Gates and lifts: prisms through the room's whole depth, moving with the mechanism; a gate closes the corridor.
     const mechanismsStart = loose.start()
     for (const [i, m] of run.mechanisms.entries())
@@ -352,7 +364,7 @@ export class World3DFrame {
       on(WALL, () => {
         reportWall(recorder.canvas as HTMLCanvasElement, () => recorder.getTransform())
         paint(ctx, 0, () => recorder.scene('backdrop'))
-        recorder.mesh('pipes')
+        recorder.mesh('pipes'); recorder.mesh('panels'); recorder.mesh('bays')
         if (night) recorder.effect('beam')
         drawWallWiring(ctx, level, run, paint, night)
         on(WALL_ART, () => {
@@ -505,7 +517,7 @@ export class World3DFrame {
     const x1 = Math.max(cut.x + cut.w, wall.x + wall.w) + pad, y1 = Math.max(cut.y + cut.h, wall.y + wall.h) + pad
     const scale = view.lightScale ?? lightFieldScale(view.width, view.height), maskZoom = view.zoom * scale
     const mask = { x: x0, y: y0, w: x1 - x0, h: y1 - y0, width: Math.max(1, Math.ceil((x1 - x0) * maskZoom)), height: Math.max(1, Math.ceil((y1 - y0) * maskZoom)), zoom: maskZoom }
-    const lamps = night ? this.lamps(level, mask, structures, sources) : []
+    const lamps = night ? this.lamps(level, mask, structures, sources, this.wallCasterBounds(level)) : []
     // Lighting regions: today's air field (Night and Day regions, and daylight through openings with the rock's shadows),
     // drawn over the mask's rectangle so every plane reads it by its side-view position.
     const region = regionLit
@@ -517,7 +529,7 @@ export class World3DFrame {
     const v = vanishingPoint(view), r = rounding(view)
     const plan: Frame3DPlan = {
       passes: builder.passes, textures: builder.textures, vertices: builder.vertexView, planes, meshes,
-      loose: loose.view, casters, structure: this.structure.vertices, structureRevision: this.structure.revision, sunStructure: this.structure.authored,
+      loose: loose.view, casters, wallCasters, structure: this.structure.vertices, structureRevision: this.structure.revision, sunStructure: this.structure.authored,
       lamps, mask, ambient: Math.round(lampAmbient * 255) / 255, lampAmbient, day: !night, beam: night ? beamHazeStrength(lighting.ambient) * BEAM_SHARE : 0,
       room: [0, 0, level.width, levelHeight(level)], region, vanishing: v, rounding: r, air: { scale: air.a, e: air.e, f: air.f }, sun,
     }
@@ -587,7 +599,14 @@ export class World3DFrame {
   }
 
   /** Every lamp that lights the view, with its structure shadows in the mask's pixels. */
-  private lamps(level: JumpLevel, mask: Frame3DPlan['mask'], structures: readonly CasterGroup[], sources: readonly LightSource[]): LampPlan3D[] {
+  /** Where the things hugging the wall stand (pipes and loose panels), for WALL_CASTER_REACH. */
+  private wallCasterBounds(level: JumpLevel) {
+    if (this.wallBounds?.level !== level) this.wallBounds = { level, bounds: [...(level.pipes ?? []).map(wallPipeBounds), ...this.panels.map(p => p.panel)] }
+    return this.wallBounds.bounds
+  }
+  private wallBounds?: { level: JumpLevel; bounds: readonly { x: number; y: number; w: number; h: number }[] }
+
+  private lamps(level: JumpLevel, mask: Frame3DPlan['mask'], structures: readonly CasterGroup[], sources: readonly LightSource[], wallBounds: readonly { x: number; y: number; w: number; h: number }[]): LampPlan3D[] {
     const plans: LampPlan3D[] = []
     const bounds = { x: mask.x, y: mask.y, w: mask.w, h: mask.h }
     const maskView = { x: mask.x, y: mask.y, zoom: mask.zoom, width: mask.width, height: mask.height }
@@ -598,7 +617,8 @@ export class World3DFrame {
       const vertices = [0, 0, mask.width, 0, mask.width, mask.height, 0, 0, mask.width, mask.height, 0, mask.height]
       const shadows = lampShadowGeometry(structures, light, maskView, reach, this.silhouettes, vertices)
       const angle = light.direction * Math.PI / 180
-      plans.push({ fixture: LAMP_ID + (sources.indexOf(light) % 20), x: light.x, y: light.y, z: LAMP_Z, aimX: Math.cos(angle), aimY: Math.sin(angle), halfAngle: light.spread * Math.PI / 360, fade: light.fade,
+      const wallCasters = wallBounds.some(b => Math.hypot(Math.max(b.x - light.x, 0, light.x - b.x - b.w), Math.max(b.y - light.y, 0, light.y - b.y - b.h)) < WALL_CASTER_REACH)
+      plans.push({ fixture: LAMP_ID + (sources.indexOf(light) % 20), wallCasters, x: light.x, y: light.y, z: LAMP_Z, aimX: Math.cos(angle), aimY: Math.sin(angle), halfAngle: light.spread * Math.PI / 360, fade: light.fade,
         vertices: new Float32Array(vertices), batches: shadows.batches })
     }
     void level

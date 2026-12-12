@@ -70,14 +70,17 @@ reads its light from the 2D field.
 **Its foreground is the bar. Take it:**
 
 - **The deck and the eye** (`spatial.ts`): a play deck from 42 in front of the
-  play plane to 106 behind it, a lens 8100 away, the eye 4.5 degrees above the
-  robot's own height and following it, clamped to the camera. Tops near the
-  robot are a steady 12 or so units deep wherever it is on screen. Section 4
+  play plane to 106 behind it, a lens 8100 away, the eye 4.5 degrees above.
+  (Not its habit of following the robot's height: the eye follows the camera
+  only, section 4.) Section 4
   uses these numbers.
 - **Balls** (`spatialRoom.ts` `addSphere`, the `sphere()` shader): a true sphere
   shaded in a few flat bands with its marks turning with the roll.
-- **Crates**: a cube whose top and ends carry the crate's corner plates and
-  inset, as its front does.
+- **Crates**: the owner, December 12: "The crates of the GPT prototype are
+  really good." They are the target, to be matched, not interpreted: a cube
+  whose top and ends carry the crate's corner plates and inset as its front
+  does (`addCrate` in its `lookTargetDepth.ts`, the crate block in its solid
+  shader, and the front art it inherits from the mode 4 branch).
 - **Day tops**: stone and frame take a warm pale cap over a cooler grey front
   (`#e4dcc9` over `#838d94`). At night a lit top warms slightly.
 - **The ends of the room**: side walls that run back with their panel joints
@@ -155,26 +158,30 @@ has played and liked. The room is 148 deep, a little over four metres. The
 robot walks 42 in from the front edge, with most of the floor behind it.
 
 **The camera** is a perspective camera that looks straight along `z` (no tilt,
-so verticals stay vertical), placed `LENS` in front of the play plane, with its
-frustum shifted so the play plane fills the view exactly as today. Its height
-follows the robot, as `roomEye` in the prototype's `spatial.ts` does: aim at the
-view's centre, clamped to within 69 units of the robot's own centre, and sit
-`LENS * tan(PITCH)` (about 637) above that:
+so verticals stay vertical), placed `LENS` in front of the play plane and
+`LENS * tan(PITCH)` (about 637) above the centre of the view, with its frustum
+shifted so the play plane fills the view exactly as today:
 
 ```
-aim           = clamp(view centre y, robot centre y - 69, robot centre y + 69)
-V             = (view centre x, aim - LENS * tan(PITCH))
+V             = (view centre x, view centre y - LENS * tan(PITCH))
 s(z)          = LENS / (LENS + z)
 screen(p, z)  = V + (p - V) * s(z)          then the usual view and zoom
 ```
+
+**The eye belongs to the camera and to nothing else.** The owner, December 12:
+"the perspective should only change when the camera actually moves. Not just
+when the player moves." So `V` is a function of the view alone. If the robot
+jumps, crouches or walks and the camera does not move, not one pixel of the
+room changes. (The Codex prototype's `roomEye` also follows the robot's height;
+do not take that part.)
 
 Build that as one projection matrix and use it for everything. The play plane
 does not move. The back wall draws at 0.987 scale about `V`; the cut plane at
 1.005.
 
-What those numbers give: the floor the robot stands on shows about 12 units of
-top; a deck near the top of the view is nearly edge on, and one near the bottom
-shows about 20; an end face at the side of the view is about 13 wide; no
+What those numbers give: a floor at the middle of the view shows about 12 units
+of top; a deck near the top of the view is nearly edge on, and one near the
+bottom shows about 20; an end face at the side of the view is about 13 wide; no
 underside is ever seen. The wall's foot sits at the back edge of the floor,
 about 8 units above the robot's feet: the door is behind the robot, not under
 it. A ceiling's front hangs about 3 units over the space under it.
@@ -535,8 +542,9 @@ Each change from the numbers and methods above, with the reason. The code is in
 - **The wall's hairline grid was measured, not changed**: at 400% a grid line sits
   2 levels below a wall of 62 here and 3 below 74 today, the same weight or a
   little quieter.
-- **The deck and eye are section 4's new numbers**, built as given: the floor
-  under the robot shows about 12 units of top wherever it is on screen.
+- **The deck and eye are section 4's numbers**, built as given. (The eye first
+  followed the robot's height, as section 4 then said; it now belongs to the
+  camera alone, below.)
 - **The switch is the address only** (`?renderer=3d`), as section 9 now says, and
   the live comparison is built: `V`, `P`, `H` and a Levels button in a small bar
   at the top right; the preview save is `lab-3d-preview`. A course opened from
@@ -595,14 +603,9 @@ Stage 3 changes (day rooms and water):
 - **Stone's day top is `#e4dcc9`** (section 2a's warm pale cap) over its own
   cool grey front; other materials keep their own form values by day. At night
   tops are as before.
-- **A crate is a cube with plates on all four faces through the depth**: each
-  face a 3 by 3 of corner plates at 13/70 of its side (`#4d5b62` by facing), its
-  own value along the edges and one step darker in the middle, as the
-  prototype's tops and ends are. Its front is today's crate art (seams, heavy
-  bolts, logo) without the painted bevels, with the same corner plates on a
-  light crate, on its own plane at the crate's front. The heavy crate keeps its
-  seams and bolts and has no corner plates, as in the prototype. The cube is its
-  own shadow caster; the prism stand-in is gone for crates and balls.
+- **Crates and balls are their own shadow casters**; the prism stand-in is gone
+  for both. (The first crate here interpreted the prototype's; it was replaced
+  by the prototype's own, below.)
 - **A ball is a smooth sphere** (16, 24 or 40 steps by size) about the play
   plane, shaded in the prototype's flat bands by the room's real light: a
   turned-away band at 0.86 of shade, a shaded or lit body, and a small warm
@@ -624,3 +627,40 @@ Stage 3 measurements (same method as stage 2): Boxes by day has a frame median o
 Assessment wing at night is now 2.1 to 2.3 ms today and 2.7 to 2.8 ms here
 (p90 2.3 to 2.6 against 3.0 to 3.1); the renderer's own CPU time there is 0.9 to
 1.0 ms here.
+
+Changes after the lead's second message (the owner's two instructions):
+
+- **The eye belongs to the camera alone**, as section 4 now says: `V` is the
+  view's centre less `LENS * tan(PITCH)`, with no clamp to the robot. Checked
+  in a course too small for the camera to move (`nine`), at rest and then
+  during a jump, a crouch and a few steps, with the frame held: the camera's
+  numbers were identical, and outside a box round the robot the only pixels
+  that changed were the robot's own sun shadow on the floor (the jump) and the
+  course clock starting (the steps); the crouch changed nothing. The old eye
+  would have moved the whole room there: the robot's middle stood about 160
+  units below the view's, well past the 69 it allowed. The camera's own moves (look-ahead, crouch pan, landing
+  settle) move `V` with them by construction; that was not filmed.
+- **The crate is the prototype's**, matched: its cube where `addCrate`,
+  `crateDepth` and `crateFront` put it; a top 14 units of lightness above the
+  body and every other face 6 below (its facet ramp, chroma eased in the darks);
+  on a light crate the shader's 13/70 corner plates (`#6b757a` on a top,
+  `#3d474d` on an end), the inset (times 0.925) and the front lip (times 1.06,
+  the first 0.035 of the depth) on its top and ends; its light crate's front
+  from `lookTargetCrate.ts` (body `#b2a28d`, top strip, foot, panel, corner
+  plates, tag and lockup on a branded crate), drawn square within a thousandth
+  of a radian as its front is; its heavy crate's front as the prototype draws it,
+  which is today's, painted bevels included. Beside the prototype at 400% in
+  Boxes, at rest and tumbling, the colours of the top, bands, inset, front and
+  plates are the same values; what differs is the light and the shadows, the
+  eye's height (the prototype's follows the robot), and the lip, which is under
+  a pixel tall from this eye and comes out blended where the prototype's is a
+  whole pixel.
+- **A crate deeper than the room ends at the wall**, with its back plates
+  against the wall at the size of its front ones (bands measured from each end
+  in the crate's own side). The prototype lets such a crate run on behind the
+  wall and its back plates show over it; here the cube stops at the wall, and
+  the top looks the same. A crate no deeper than the room (148 units) is laid
+  out exactly as the prototype's.
+- **The heavy crate's front keeps today's painted bevels** because the
+  prototype's does and the crate is to be matched. Section 3 rules out bevel
+  strips; this is the one place they remain, and it is the owner's call.

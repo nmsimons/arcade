@@ -63,3 +63,16 @@ export function dayFaces(material?: TerrainMaterial): FaceValues {
   const values = materialFaces(material), cap = DAY_CAPS[material ?? 'stone']
   return cap ? { ...values, top: cap } : values
 }
+
+/**
+ * The Codex prototype's facet tone (`ramp` in its lookTargetPalette.ts): `body` moved `step` units of CIE lightness,
+ * its chroma eased off in the darks (full at L* 50 and above, never under a quarter).
+ */
+export function facetTone(body: string, step: number) {
+  const [l, a, b] = lab(body), at = Math.max(3, l + step), k = Math.min(1, Math.max(.25, at / 50))
+  return hexOf(at, a * k, b * k)
+}
+/** `hex` with each sRGB channel times `k`, as a shader's `rgb *= k` does. */
+export function scaleColor(hex: string, k: number) {
+  return '#' + [1, 3, 5].map(i => Math.round(Math.min(255, parseInt(hex.slice(i, i + 2), 16) * k)).toString(16).padStart(2, '0')).join('')
+}

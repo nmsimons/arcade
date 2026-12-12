@@ -63,7 +63,6 @@ import { bulkheadSign, courseDoorSign, coursePassed, hubDoorBounds, placardBound
 import { drawExitGate } from '../exitGate.ts'
 import { drawEvaluationBoard, drawPlacard, placardCabinet } from '../facilityScreens.ts'
 import { bodySize } from '../sizeFrame.ts'
-import { TUNING } from '../movementTuning.ts'
 import type { Player } from '../characterTypes.ts'
 import type { AthletePose } from '../athleteRig.ts'
 import type { WorldFrameStats } from '../worldFrame.ts'
@@ -139,6 +138,8 @@ export class World3DFrame {
   private told = new Set<string>()
   declined: string | null = null
   frames = 0
+  /** For probes: the last view drawn, and where the robot stood in it. */
+  lastView?: { view: View3D; player: { x: number; y: number } }
   readonly totals = { recordMs: 0, buildMs: 0, drawMs: 0 }
 
   constructor(canvas: HTMLCanvasElement | OffscreenCanvas, allowSoftware = false) {
@@ -154,9 +155,9 @@ export class World3DFrame {
 
   /** Draw `run`, or return null to leave the frame whole to today's renderer. */
   render(run: Run, cameraView: Frame3DView, lighting: LightingDefinition, structures: readonly CasterGroup[], sources: LightSource[], dt: number) {
-    // The eye follows the middle of the robot's body (space.ts).
-    const body = run.player, bodyHeight = (body.crouching ? TUNING.crouchHeight : TUNING.height) * bodySize(body)
-    const view: Frame3DView = { ...cameraView, body: body.y + (body.inverted ? .5 : -.5) * bodyHeight }
+    // The eye belongs to the camera alone (space.ts).
+    const view = cameraView
+    this.lastView = { view: { x: view.x, y: view.y, zoom: view.zoom, width: view.width, height: view.height }, player: { x: run.player.x, y: run.player.y } }
     const gl = this.gl
     if (!gl || gl.lost) return this.decline('WebGL unavailable')
     if (view.width < 1 || view.height < 1) return this.decline('empty view')

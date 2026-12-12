@@ -1,8 +1,7 @@
 /**
- * Crates and balls as solids (docs/jumping-3d-renderer.md, section 5). A crate is a cube: its square in the side view,
- * turning with the physics body, as deep as it is wide (up to the room's depth), centred on the play plane and pushed
- * back if its front would pass the cut. Its front carries today's crate art without the painted bevels; its top,
- * ends and front carry the same corner plates and an inset centre, as the Codex prototype's crates do. A ball is a
+ * Crates and balls as solids (docs/jumping-3d-renderer.md, section 5). A crate is the Codex prototype's cube: its
+ * square in the side view, turning with the physics body, as deep as it is wide, centred on the play plane and pushed
+ * back if its front would pass the cut; its front art, top and ends are the prototype's (below). A ball is a
  * sphere about the play plane, shaded in a few flat bands by the room's real light (gl3d.ts), its mark turning with
  * the roll.
  */
@@ -11,68 +10,121 @@ import { BALL_COLOR } from '../challengeRender.ts'
 import type { Prop } from '../challenge.ts'
 import { CUT_Z, WALL_Z } from './space.ts'
 import type { MeshBuilder, Vec3 } from './meshes.ts'
-import { faceValue, faceValues, lighten } from './palette3d.ts'
+import { facetTone, scaleColor } from './palette3d.ts'
+import { fillSnappedRect, pixelGrid, snapLength, snapRect } from '../pixelGrid.ts'
 
-/** A crate's corner plates, as a share of its side (the prototype's 13 in 70), and their colour: the heavy crate's seam grey. */
-const PLATE = 13 / 70, PLATE_COLOR = '#4d5b62'
-export const crateBody = (prop: Prop) => prop.weight === 'heavy' ? '#6b777d' : '#b3a28d'
+/**
+ * The crate is the Codex prototype's, matched rather than interpreted (the owner: "The crates of the GPT prototype
+ * are really good"): its cube from `addCrate` in its lookTargetDepth.ts, its top and ends from the crate block of its
+ * solid shader (webgl/glFrame.ts), its light crate's front from its lookTargetCrate.ts and its heavy crate's from its
+ * challengeRender.ts. What differs is only that here the crate takes the room's real light and casts real shadows.
+ */
+const CRATE_BODY = { light: '#b2a28d', heavy: '#6b777d' }
+/** Its faces: a top 14 units of lightness above the body, every other face (ends and underside) 6 below. */
+const crateFaces = (heavy: boolean) => { const body = CRATE_BODY[heavy ? 'heavy' : 'light']; return { top: facetTone(body, 14), side: facetTone(body, -6) } }
+/** The light crate's corner plates as a share of its side, carried over its top and ends: (.42, .46, .48) on a top, (.24, .28, .3) on an end. */
+const PLATE = 13 / 70, INSET = 12 / 70, LIP = .035
+const PLATE_TOP = '#6b757a', PLATE_END = '#3d474d'
 
-/** Where a prop's solid stands in the room's depth: its front and its depth. */
+/**
+ * Where a prop's solid stands in the room's depth: its front, and its depth, as the prototype's `crateDepth` and
+ * `crateFront` place it, but ending at the wall: the prototype lets a crate deeper than the room run on behind it.
+ */
 export function propDepth(prop: Prop) {
-  const half = prop.size / 2, front = Math.max(CUT_Z, -half)
+  const front = Math.max(CUT_Z, -prop.size / 2)
   return { front, depth: Math.min(prop.size, WALL_Z - front) }
 }
 
 /**
- * A crate's cube without its front (drawn as art on the front's own plane): four faces through the depth, each a
- * 3 by 3 of plates at the corners, the face's own value along the edges and a step darker in the middle, and its back.
+ * A crate's cube without its front (drawn as art on the front's own plane): four faces through the depth, a top
+ * where its outward normal looks more up than sideways, and its back. A light crate's faces carry the plates at
+ * their corners, a centre inset (times 0.925) and a lip at the front (times 1.06) along their edge bands.
  */
 export function crateSolid(mesh: MeshBuilder, prop: Prop, id: number) {
   const r = prop.size / 2, cx = prop.x, cy = prop.y - r, cos = Math.cos(prop.angle), sin = Math.sin(prop.angle)
-  const { front, depth } = propDepth(prop), back = front + depth
+  const { front, depth } = propDepth(prop), back = front + depth, size = prop.size, heavy = prop.weight === 'heavy'
   const at = (u: number, v: number, z: number): Vec3 => [cx + u * cos - v * sin, cy + u * sin + v * cos, z]
-  const body = faceValues(crateBody(prop)), plates = faceValues(PLATE_COLOR), plated = prop.weight !== 'heavy'
+  const faces = crateFaces(heavy)
   const corners: [number, number][] = [[-r, -r], [r, -r], [r, r], [-r, r]]
-  const cuts = [0, PLATE, 1 - PLATE, 1]
+  const across = heavy ? [0, 1] : [0, INSET, PLATE, 1 - PLATE, 1 - INSET, 1]
+  // Bands through the depth measured from each end in the crate's own side, so a crate cut short by the wall still has
+  // its back plates, at the wall, the size of its front ones.
+  const along = heavy ? [front, back] : [...[0, LIP, INSET, PLATE].map(t => front + size * t), ...[PLATE, INSET, 0].map(t => back - size * t)]
   for (let i = 0; i < 4; i++) {
     const [u0, v0] = corners[i], [u1, v1] = corners[(i + 1) % 4]
-    // Outward in the side view: the edge's own normal, turned with the crate.
     const eu = (v1 - v0) / (2 * r), ev = -(u1 - u0) / (2 * r), n: Vec3 = [eu * cos - ev * sin, eu * sin + ev * cos, 0]
-    const face = faceValue(body, n[0], n[1]), plate = faceValue(plates, n[0], n[1]), inset = lighten(face, -3)
-    for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) {
-      const s0 = cuts[a], s1 = cuts[a + 1], t0 = cuts[b], t1 = cuts[b + 1]
-      const color = plated && a !== 1 && b !== 1 ? plate : a === 1 && b === 1 ? inset : face
-      const p = (s: number, t: number) => at(u0 + (u1 - u0) * s, v0 + (v1 - v0) * s, front + depth * t)
-      mesh.quad(p(s0, t0), p(s1, t0), p(s1, t1), p(s0, t1), n, color, id)
+    const top = -n[1] > .5, color = top ? faces.top : faces.side
+    for (let a = 0; a + 1 < across.length; a++) for (let b = 0; b + 1 < along.length; b++) {
+      const s0 = across[a], s1 = across[a + 1], z0 = along[b], z1 = along[b + 1]
+      let c = color
+      if (!heavy) {
+        const x = (s0 + s1) / 2, z = (z0 + z1) / 2, y = (z - front) / size, rim = [Math.min(x, 1 - x), Math.min(y, (back - z) / size)]
+        if (Math.max(...rim) < PLATE) c = top ? PLATE_TOP : PLATE_END
+        else if (Math.min(...rim) > INSET) c = scaleColor(color, .925)
+        else if (y < LIP) c = scaleColor(color, 1.06)
+      }
+      const p = (s: number, z: number) => at(u0 + (u1 - u0) * s, v0 + (v1 - v0) * s, z)
+      mesh.quad(p(s0, z0), p(s1, z0), p(s1, z1), p(s0, z1), n, c, id)
     }
   }
-  mesh.quad(at(-r, -r, back), at(r, -r, back), at(r, r, back), at(-r, r, back), [0, 0, 1], body.under, id)
+  mesh.quad(at(-r, -r, back), at(r, -r, back), at(r, r, back), at(-r, r, back), [0, 0, 1], faces.side, id)
 }
 
-/** The crate's front: today's art on the front's plane, without its bevels, and with the corner plates its top and ends carry. */
-export function drawCrateFront(ctx: CanvasRenderingContext2D, prop: Prop) {
-  const size = prop.size, r = size / 2, left = prop.x - r, top = prop.y - size, heavy = prop.weight === 'heavy'
-  ctx.save(); ctx.translate(prop.x, prop.y - r); ctx.rotate(prop.angle); ctx.translate(-prop.x, -prop.y + r)
-  ctx.fillStyle = crateBody(prop); ctx.fillRect(left, top, size, size)
-  const seam = Math.max(1, size * .025), inset = size * .12
-  if (heavy) {
-    ctx.fillStyle = '#4d5b62'
-    for (const fraction of [1 / 3, 2 / 3]) ctx.fillRect(left + size * fraction - seam, top + inset, seam * 2, size - inset * 2)
-    ctx.fillStyle = '#b6c1c5'; ctx.beginPath()
-    for (const dx of [inset, size - inset]) for (const dy of [inset, size - inset]) {
-      ctx.moveTo(left + dx + seam, top + dy); ctx.arc(left + dx, top + dy, seam, 0, Math.PI * 2)
+/** The prototype draws a crate's front square within a thousandth of a radian of a quarter turn, so a resting one stays on whole pixels. */
+const squareAngle = (angle: number) => {
+  const quarter = Math.round(angle / (Math.PI / 2)) * Math.PI / 2
+  return Math.abs(angle - quarter) < 1e-3 ? quarter : angle
+}
+/** The light crate's front, the prototype's (its lookTargetCrate.ts): parts on a 70 unit crate, flat fills on whole pixels. */
+const MOCK = 70, MARK = '#625746'
+const FRONT = { body: '#b2a28d', top: '#c9b69e', foot: '#8e8170', panel: '#a29380', corner: '#4a5258', tag: '#776c5e' } as const
+
+/** A crate's front, on its own plane at the crate's front: the prototype's light crate, and its heavy crate (today's, bevels and all). */
+export function drawCrateFront(ctx: CanvasRenderingContext2D, b: Prop) {
+  const r = b.size / 2, x = b.x - r, y = b.y - b.size
+  ctx.save(); ctx.translate(b.x, b.y - r); ctx.rotate(squareAngle(b.angle)); ctx.translate(-b.x, -b.y + r)
+  const grid = pixelGrid(ctx), crisp = grid.square
+  const [left, top, width, height] = snapRect(grid, x, y, b.size, b.size)
+  if (b.weight !== 'heavy') {
+    const k = width / MOCK
+    const rect = (rx: number, ry: number, w: number, h: number, color: string) => { ctx.fillStyle = color; fillSnappedRect(ctx, left + rx * k, top + ry * k, w * k, h * k, grid) }
+    rect(0, 0, MOCK, MOCK, FRONT.body); rect(0, 0, MOCK, 2, FRONT.top); rect(0, MOCK - 4, MOCK, 4, FRONT.foot)
+    rect(12, 12, MOCK - 24, MOCK - 24, FRONT.panel); rect(12, 12, MOCK - 24, 2, FRONT.foot)
+    for (const [cxp, cyp] of [[0, 0], [MOCK - 13, 0], [0, MOCK - 13], [MOCK - 13, MOCK - 13]]) rect(cxp, cyp, 13, 13, FRONT.corner)
+    if (b.branded) {
+      rect(26, 3, 18, 4, FRONT.tag)
+      const logoWidth = (MOCK - 28) * k, logoHeight = logoWidth * LAB_LOGO_HEIGHT / LAB_LOGO_WIDTH
+      drawLabLogo(ctx, left + (width - logoWidth) / 2, top + (width - logoHeight) / 2, logoWidth, MARK)
     }
-    ctx.fill()
-  } else {
-    ctx.fillStyle = '#938777'
-    for (const fraction of prop.branded ? [.16, .84] : [1 / 3, 2 / 3]) ctx.fillRect(left + inset, top + size * fraction - seam / 2, size - inset * 2, seam)
-    const plate = size * PLATE
-    ctx.fillStyle = PLATE_COLOR
-    for (const dx of [0, size - plate]) for (const dy of [0, size - plate]) ctx.fillRect(left + dx, top + dy, plate, plate)
+    ctx.restore(); return
   }
-  if (prop.branded) {
-    const logoWidth = size * .76, logoHeight = logoWidth * LAB_LOGO_HEIGHT / LAB_LOGO_WIDTH
-    drawLabLogo(ctx, left + (size - logoWidth) / 2, top + (size - logoHeight) / 2, logoWidth, heavy ? '#b6c1c5' : '#625746')
+  const face = () => {
+    ctx.beginPath()
+    if (crisp) {
+      const pixel = 1 / grid.scale
+      ctx.rect(left + pixel, top, width - pixel * 2, height); ctx.rect(left, top + pixel, width, height - pixel * 2)
+    } else ctx.roundRect(x, y, b.size, b.size, 2)
+  }
+  ctx.fillStyle = CRATE_BODY.heavy
+  face(); ctx.fill()
+  ctx.save(); ctx.clip()
+  const lit = snapLength(grid, 2), litSide = snapLength(grid, 1.5), shadeBottom = snapLength(grid, 3), shadeSide = snapLength(grid, 2)
+  ctx.fillStyle = '#ffffff30'
+  ctx.fillRect(left, top, width - shadeSide, lit); ctx.fillRect(left, top + lit, litSide, height - lit - shadeBottom)
+  ctx.fillStyle = '#26382d24'
+  ctx.fillRect(left, top + height - shadeBottom, width, shadeBottom); ctx.fillRect(left + width - shadeSide, top, shadeSide, height - shadeBottom)
+  ctx.restore()
+  const seam = Math.max(1, b.size * .025), inset = b.size * .12
+  ctx.fillStyle = '#4d5b62'
+  for (const fraction of [1 / 3, 2 / 3]) fillSnappedRect(ctx, left + width * fraction - seam, top + inset, seam * 2, height - inset * 2, grid)
+  ctx.fillStyle = '#b6c1c5'; ctx.beginPath()
+  for (const dx of [inset, width - inset]) for (const dy of [inset, height - inset]) {
+    ctx.moveTo(left + dx + seam, top + dy); ctx.arc(left + dx, top + dy, seam, 0, Math.PI * 2)
+  }
+  ctx.fill()
+  if (b.branded) {
+    const logoWidth = width * .76, logoHeight = logoWidth * LAB_LOGO_HEIGHT / LAB_LOGO_WIDTH
+    drawLabLogo(ctx, left + (width - logoWidth) / 2, top + (height - logoHeight) / 2, logoWidth, '#b6c1c5')
   }
   ctx.restore()
 }

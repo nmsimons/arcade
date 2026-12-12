@@ -25,7 +25,11 @@ import { DAYLIGHT_DIRECTION } from '../daylight.ts'
 import { MESH_BYTES } from './meshes.ts'
 import type { MeshRange } from './meshes.ts'
 
-export const MAX_LAMPS = 8
+/**
+ * The most lamps lighting one view. Spelunk shows 11 at once at the start; the mask holds only as many layers as the
+ * view needs, in steps of four.
+ */
+export const MAX_LAMPS = 16
 /** The colour of the room's ambient light at night, times the ambient level: cool, so the unlit wall reads blue-grey. */
 export const NIGHT_AMBIENT = [.7, .87, .94] as const
 /** Today's air field's Night and Day levels (environmentLighting.ts), between which a region's light turns from cool to neutral. */
@@ -263,7 +267,12 @@ vec3 ballColor(vec3 n) {
     float k = -dot(n.xy, SUN_DIR), sun = sunLight(world, vec3(0.));
     e = k < -.17 ? DAY_SHADE * .86 : mix(DAY_SHADE, DAY_SUN, sun);
     if (sun > .5 && k > .75) base = mix(base, vec3(1., .97, .9), .14);
-  } else e = exposureAt(world, n, ${SOLID_SHARE.toFixed(2)}, thing.x, 0.);
+  } else {
+    // By night, as by day, the side turned from the light is one band darker, not unlit: the light reaching the ball
+    // (read at its own point, where its body is re-lit) at 0.86 on the far side. Unlit, a ball under a lamp read as a
+    // dark disc with a lit wedge.
+    e = max(exposureAt(world, n, meshShare, thing.x, 0.), exposureAt(world, vec3(0.), meshShare, thing.x, 0.) * .86);
+  }
   if (n.z < 0.) {
     vec2 dot1 = vec2(cos(roll), sin(roll)) * .52;
     if (distance(n.xy, dot1) < .12) base = heavy ? ${glslColor([0x4d / 255, 0x5b / 255, 0x62 / 255])} : ${glslColor([0x66 / 255, 0x7b / 255, 0x72 / 255])};
@@ -351,7 +360,7 @@ interface Target {
   coverageFbo: WebGLFramebuffer; coverage: WebGLTexture
 }
 interface MaskTarget {
-  width: number; height: number
+  width: number; height: number; layers: number
   fbo: WebGLFramebuffer; color: WebGLRenderbuffer; stencil: WebGLRenderbuffer
   array: WebGLTexture; resolve: WebGLFramebuffer
 }
@@ -458,7 +467,7 @@ export class Gl3D {
   /** GPU memory held for targets, in bytes. */
   get targetBytes() {
     const t = this.target, m = this.maskTarget
-    return (t ? t.width * t.height * (this.samples * 8 + 1) : 0) + (m ? m.width * m.height * (this.samples * 3 + MAX_LAMPS * 2) : 0)
+    return (t ? t.width * t.height * (this.samples * 8 + 1) : 0) + (m ? m.width * m.height * (this.samples * 3 + m.layers * 2) : 0)
   }
 
   private framebuffer(attach: () => void) {
@@ -501,9 +510,9 @@ export class Gl3D {
     this.target = undefined
   }
 
-  private masks(width: number, height: number): MaskTarget {
-    const gl = this.gl, m = this.maskTarget
-    if (m?.width === width && m.height === height) return m
+  private masks(width: number, height: number, fields: number): MaskTarget {
+    const gl = this.gl, m = this.maskTarget, layers = Math.min(MAX_LAMPS, Math.max(4, Math.ceil(fields / 4) * 4))
+    if (m?.width === width && m.height === height && m.layers >= layers) return m
     if (m) { gl.deleteFramebuffer(m.fbo); gl.deleteFramebuffer(m.resolve); gl.deleteRenderbuffer(m.color); gl.deleteRenderbuffer(m.stencil); gl.deleteTexture(m.array) }
     const color = this.storage(gl.RG8, width, height), stencil = this.storage(gl.STENCIL_INDEX8, width, height)
     const fbo = this.framebuffer(() => {
@@ -511,11 +520,11 @@ export class Gl3D {
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.STENCIL_ATTACHMENT, gl.RENDERBUFFER, stencil)
     })
     const array = gl.createTexture()!
-    gl.bindTexture(gl.TEXTURE_2D_ARRAY, array); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RG8, width, height, MAX_LAMPS)
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, array); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RG8, width, height, layers)
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, v)
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, null)
     const resolve = gl.createFramebuffer()!
-    this.maskTarget = { width, height, fbo, color, stencil, array, resolve }
+    this.maskTarget = { width, height, layers, fbo, color, stencil, array, resolve }
     return this.maskTarget
   }
 
@@ -576,7 +585,7 @@ export class Gl3D {
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, this.looseMesh.buffer); gl.bufferData(gl.ARRAY_BUFFER, plan.loose, gl.STREAM_DRAW)
 
-    const masks = this.masks(plan.mask.width, plan.mask.height)
+    const masks = this.masks(plan.mask.width, plan.mask.height, plan.lamps.length)
     this.drawMasks(masks)
 
     // The world.

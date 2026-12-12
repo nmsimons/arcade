@@ -808,3 +808,22 @@ Changes after the lead's review of edc31d5:
   shade.
 - **The open exit's chevrons** draw over its doorway in a course, faintly
   readable in the dark (exposure 0.65), as today's; only facility doors had them.
+
+Stage 4, first pass over every indoor room (survey of all 58 built-in rooms at
+their entrances, 3D beside today's):
+
+- **Up to 16 lamps in a view.** Spelunk shows 11 at its start and left three
+  out at 8. The mask array holds only as many layers as the view needs, in steps
+  of four, so a room of a few lamps keeps today's memory.
+- **Crates and balls take all of a lamp at night**, as today's props do (their
+  base colours wherever a lamp reaches); at the solids' half share they read a
+  shade darker than today's.
+- **A night ball's far side is one band darker, not unlit**: the light reaching
+  the ball at its own point, at 0.86, as the day's shade band. Unlit, a ball
+  under a lamp read as a dark disc with a lit wedge (Jk, Lock Out I, Eva).
+- **Water's front takes the lamps** (share 1): on the cut's share 0 a night
+  pool read a dull grey (Puzzles, Ascent II). By day it is as before.
+- **EMP and power-down** were played in 3D: an EMP at night puts the lamps out
+  for its 5 seconds and they fade back, and a daylit room failing its D time
+  cuts to the powered-down night with the shafts gone, as today's.
+- Exit II alone falls back (a landscape with the bus, stage 6).

@@ -172,6 +172,8 @@ const RECESS: PlaneSpec = { z: WALL_Z + RECESS_DEPTH - .05, share: WALL_SHARE, a
  * shaft across one read as a warm patch on the grey.
  */
 const CUT: PlaneSpec = { z: CUT_Z, share: 0, anySide: false, self: 0 }
+/** Water's front at the cut takes the lamps, as today's water tint does: on the cut's share it read a dull grey at night. */
+const WATER_FRONT: PlaneSpec = { z: CUT_Z, share: 1, anySide: false, self: 0 }
 const PLAY: PlaneSpec = { z: 0, share: 1, anySide: true, self: 0 }
 const LADDER: PlaneSpec = { z: LADDER_Z, share: 1, anySide: true, self: 0 }
 
@@ -324,7 +326,8 @@ export class World3DFrame {
       if (prop.kind === 'box') crateSolid(loose, prop, propId(i))
       else ballSolid(loose, prop, propId(i))
     }
-    meshes.set('props', { buffer: 'loose', range: loose.range(propsStart) })
+    // Crates and balls take all of a lamp, as today's props do: at half they read a shade darker than today's at night.
+    meshes.set('props', { buffer: 'loose', range: loose.range(propsStart), share: 1 })
     const baysStart = loose.start()
     for (const bay of chargingBays(level)) bayHousing(loose, bay.at, bay.widthScale, BAY_ID)
     meshes.set('bays', { buffer: 'loose', range: loose.range(baysStart) })
@@ -495,7 +498,7 @@ export class World3DFrame {
       // Live fields' sheets, translucent, over whatever stands in them.
       recorder.mesh('sheets')
       // Water's front: today's tint, at the cut, over everything in the pool.
-      on(CUT, () => {
+      on(WATER_FRONT, () => {
         for (const plate of run.water.plates) drawWaterRegion(ctx, plate, paint, waterSurface, run.waterSpaces.get(plate))
         if (waterSurface) drawWaterSurfaceDetails(ctx, waterSurface, paint)
       })

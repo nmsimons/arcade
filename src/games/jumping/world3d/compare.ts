@@ -2,9 +2,10 @@
  * The live comparison for the 3D renderer (docs/jumping-3d-renderer.md, section 9): `?renderer=3d` in a development
  * build turns it on. The running game then draws through the 3D renderer or today's, and `V` switches between them
  * on the same simulation; `P` holds the frame and `H` hides the controls (UntitledJumpingGame.tsx). The library opens
- * every course in a separate preview save, so the owner's own progress is untouched.
+ * every course in a separate preview save, so the owner's own progress is untouched. Production bundles built for
+ * measurement (scripts/profile-jumping-level.mjs sets `VITE_LAB_3D`) carry the switch too; the game's own builds do not.
  */
-const requested = typeof window !== 'undefined' && import.meta.env.DEV
+const requested = typeof window !== 'undefined' && (import.meta.env.DEV || import.meta.env.VITE_LAB_3D === '1')
   && new URLSearchParams(window.location.search).get('renderer') === '3d'
 
 /** Whether the comparison is on for this page. */

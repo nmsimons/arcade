@@ -7,6 +7,8 @@
 //     --snapshot <file>       Frozen level JSON. Default: freeze public/levels/jumping/<level file> into --out.
 //     --sections auto[:N]     N valid start points spread along the level (default auto:5), or x:y,x:y,...
 //     --dpr 1,1.5             Device pixel ratios (default 1,1.5) at a 1280x800 CSS viewport.
+//     --sizes 1280x800@1.5,1920x1080@2  CSS viewports and their device pixel ratios, in place of --dpr.
+//     --browser msedge        Playwright's browser channel (default msedge, the reference laptop's; chrome elsewhere).
 //     --episodes 3            Episodes per bundle, section and DPR (default 3), alternating bundles.
 //     --seconds 8             Measured play per episode (default 8).
 //     --adaptive              Leave adaptive quality on. By default it is off, so resolution never changes mid-run.
@@ -18,9 +20,11 @@
 //                             price several layers; variants alternate with the bundles.
 //     --renderer <name>=<value>  Draw that bundle or variant with localStorage `jumping:renderer` = value: canvas
 //                             for Canvas alone, webgl for the default (WebGL where the GPU runs it), so one build
-//                             can be measured on two renderers.
-//     --trace                 Add one traced episode per section, on the first bundle at the highest DPR, and report
-//                             how busy each browser thread was, the GPU process's included.
+//                             can be measured on two renderers. `3d` opens the level with `?renderer=3d`, the 3D
+//                             renderer (docs/jumping-3d-renderer.md); bundles this script builds carry its switch.
+//     --trace                 Add one traced episode per section and variant at the largest size, and report how busy
+//                             each browser thread was (the GPU process's included), garbage collected per frame, and
+//                             the WebGL work per frame (draw calls, triangles, bytes uploaded, GPU memory held).
 //     --profile               Add one CPU-profiled episode per section, on the first bundle, for attribution.
 //                             Give that bundle readable names: --build <dir> --readable.
 //     --out <dir>             Results folder (default .local/perf/<level>-<time>).
@@ -28,7 +32,8 @@
 // Each episode opens the level with its entrance moved to the section's start, waits for play, then runs
 // right with a jump every 0.9 s. Frames are grouped by animation-frame time: frame CPU is the main-thread
 // time of all of that frame's callbacks (the game's tick: physics, then drawing). Steady figures exclude the
-// first second of input, which is reported separately as the first-input hitch. Real-time play is not
+// first second of input, which is reported separately as the first-input hitch; the longest frame from opening the
+// page to the first key press is the entry hitch (shader compiles, scene, mesh and shadow builds). Real-time play is not
 // deterministic, so compare medians of several episodes, not single runs. Other applications using the CPU or
 // GPU, such as the game open in a browser tab, can halve the frame rate: absolute figures from different runs
 // are not comparable, so measure before and after together, interleaved. Each episode records the whole
@@ -51,6 +56,8 @@ const options = name => args.flatMap((a, i) => a === `--${name}` ? [args[i + 1]]
 const flag = name => args.includes(`--${name}`)
 
 async function buildBundle(dir, readable = flag('readable')) {
+  // The 3D renderer's switch (world3d/compare.ts) is compiled into measurement bundles only, never into the game's own.
+  process.env.VITE_LAB_3D = '1'
   await build({ logLevel: 'warn', build: { outDir: resolve(dir), emptyOutDir: true, minify: readable ? false : 'esbuild' } })
   await writeFile(join(resolve(dir), 'perf-build.json'), JSON.stringify({ readable }))
   return resolve(dir)
@@ -74,7 +81,13 @@ if (flag('profile')) {
   const built = await readFile(join(bundles[0].dir, 'perf-build.json'), 'utf8').then(JSON.parse, () => ({}))
   if (!built.readable) console.warn(`${bundles[0].name} is minified: --profile names will be mangled. Build one with --build <dir> --readable.`)
 }
-const dprs = (option('dpr') ?? '1,1.5').split(',').map(Number), episodes = Number(option('episodes') ?? 3), seconds = Number(option('seconds') ?? 8)
+const episodes = Number(option('episodes') ?? 3), seconds = Number(option('seconds') ?? 8)
+/** Each measured size: a CSS viewport and its device pixel ratio, named as `1280x800@1.5`. */
+const sizes = option('sizes')
+  ? option('sizes').split(',').map(spec => { const [view, dpr] = spec.split('@'), [width, height] = view.split('x').map(Number); return { width, height, dpr: Number(dpr ?? 1) } })
+  : (option('dpr') ?? '1,1.5').split(',').map(Number).map(dpr => ({ width: 1280, height: 800, dpr }))
+for (const size of sizes) size.name = `${size.width}x${size.height}@${size.dpr}`
+const largest = sizes.toSorted((a, b) => a.width * a.height * a.dpr ** 2 - b.width * b.height * b.dpr ** 2).at(-1)
 
 /** Start points where the entrance is valid (flat, with a clear doorway), spread along the level. */
 function chooseSections(spec) {
@@ -93,7 +106,15 @@ function chooseSections(spec) {
   }
   return sections
 }
-const sections = chooseSections(option('sections') ?? 'auto:5')
+/**
+ * A facility area (a hub) is not opened by a level link: the game opens the facility at one of its doors, as the
+ * player arrives, so it has one section, that door (its first bulkhead, else its first course door).
+ */
+const hub = snapshot.kind === 'hub'
+const arrival = hub ? (snapshot.bulkheads?.[0] ?? snapshot.courseDoors?.[0])?.id : undefined
+if (hub && !arrival) throw new Error(`${file} is a facility area with no door to arrive at`)
+const sections = (hub ? [{ x: 0, y: 0, door: arrival }] : chooseSections(option('sections') ?? 'auto:5'))
+  .map(section => ({ ...section, key: section.door ? `door:${section.door}` : `${section.x}:${section.y}` }))
 
 const stats = values => {
   if (!values.length) return null
@@ -123,44 +144,81 @@ function threadBusy(events) {
 const median = values => values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)]
 
 const servers = await Promise.all(bundles.map((bundle, i) => preview({ logLevel: 'warn', build: { outDir: bundle.dir }, preview: { host: '127.0.0.1', port: 4193 + i, strictPort: true } })))
-const browser = await chromium.launch({ channel: 'msedge', args: ['--enable-gpu'] })
+const browser = await chromium.launch({ channel: option('browser') ?? 'msedge', args: ['--enable-gpu', '--enable-precise-memory-info'] })
 const results = []
 try {
   const host = await browser.newBrowserCDPSession(), { gpu } = await host.send('SystemInfo.getInfo'); await host.detach()
   if (gpu.featureStatus['2d_canvas'] !== 'enabled' || /swiftshader|llvmpipe|basic render/i.test(gpu.devices[0]?.deviceString ?? '')) throw new Error(`Hardware renderer unavailable: ${gpu.devices[0]?.deviceString}`)
 
-  async function episode(variantIndex, section, dpr, profiled, traced) {
-    const variant = variants[variantIndex]
-    const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: dpr }), errors = []
+  async function episode(variantIndex, section, size, profiled, traced) {
+    const variant = variants[variantIndex], dpr = size.dpr, renderer = renderers[variant.name] ?? null, threeD = renderer === '3d'
+    const page = await browser.newPage({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: dpr }), errors = []
     page.on('pageerror', e => errors.push(e.message))
     const moved = { ...snapshot, entrance: { ...snapshot.entrance, x: section.x, y: section.y } }
     await page.route(`**/levels/jumping/${file}`, route => route.fulfill({ body: JSON.stringify(moved), contentType: 'application/json' }))
-    await page.addInitScript(ids => {
+    await page.addInitScript(({ ids, hubLevel, door }) => {
       try {
-        const times = JSON.parse(localStorage.getItem('arcade.jumping.times.v1') ?? '{}'), completed = JSON.parse(localStorage.getItem('arcade.jumping.completed.v1') ?? '{}')
-        for (const id of ids) { times[id] ??= 0; completed[id] = true }
-        localStorage.setItem('arcade.jumping.times.v1', JSON.stringify(times)); localStorage.setItem('arcade.jumping.completed.v1', JSON.stringify(completed))
+        // The game's own save, and the 3D comparison's separate one (world3d/compare.ts PREVIEW_SAVE).
+        for (const prefix of ['', 'arcade.player.lab-3d-preview.']) {
+          if (hubLevel) localStorage.setItem(prefix + 'arcade.jumping.facility.v1', JSON.stringify({ place: { kind: 'hub', level: hubLevel, arrival: { kind: 'door', id: door } } }))
+          const times = JSON.parse(localStorage.getItem(prefix + 'arcade.jumping.times.v1') ?? '{}'), completed = JSON.parse(localStorage.getItem(prefix + 'arcade.jumping.completed.v1') ?? '{}')
+          for (const id of ids) { times[id] ??= 0; completed[id] = true }
+          localStorage.setItem(prefix + 'arcade.jumping.times.v1', JSON.stringify(times)); localStorage.setItem(prefix + 'arcade.jumping.completed.v1', JSON.stringify(completed))
+        }
       } catch { /* Unlocked levels only. */ }
-    }, unlocked)
-    await page.addInitScript(({ adaptive, skip, renderer }) => {
+    }, { ids: unlocked, hubLevel: hub ? snapshot.id : null, door: section.door ?? null })
+    await page.addInitScript(({ adaptive, skip, renderer, counting }) => {
       try {
         if (!adaptive) localStorage.setItem('jumping:lighting-performance-mode', 'false')
         if (skip) localStorage.setItem('jumping:measure-skip-layers', skip); else localStorage.removeItem('jumping:measure-skip-layers')
-        if (renderer) localStorage.setItem('jumping:renderer', renderer); else localStorage.removeItem('jumping:renderer')
+        if (renderer && renderer !== '3d') localStorage.setItem('jumping:renderer', renderer); else localStorage.removeItem('jumping:renderer')
       } catch { /* Measured with the defaults. */ }
       const raf = window.requestAnimationFrame.bind(window)
-      window.perfFrames = []; window.perfStates = []; window.perfOn = false
+      window.perfFrames = []; window.perfStates = []; window.perfOn = false; window.perfEntryWorst = 0
+      // Allocation, in traced episodes: the JS heap's growth between readings, its drops (collections) left out.
+      const heap = window.perfHeap = { last: 0, allocated: 0 }
       window.requestAnimationFrame = callback => raf(time => {
         const start = performance.now(); callback(time)
-        if (window.perfOn) window.perfFrames.push([time, performance.now() - start])
+        const ms = performance.now() - start
+        if (window.perfOn) window.perfFrames.push([time, ms]); else if (!window.perfInput) window.perfEntryWorst = Math.max(window.perfEntryWorst, ms)
+        if (counting && window.perfOn) { const used = performance.memory?.usedJSHeapSize ?? 0; if (heap.last && used > heap.last) heap.allocated += used - heap.last; heap.last = used }
       })
       setInterval(() => { if (window.perfOn) window.perfStates.push([performance.now(), document.querySelector('.jumping-state')?.textContent ?? '']) }, 100)
-    }, { adaptive: flag('adaptive'), skip: variant.skip, renderer: renderers[variant.name] ?? null })
+      if (!counting) return
+      // WebGL work, counted only in traced episodes: draw calls, triangles, bytes uploaded, and GPU memory held by
+      // buffers, textures and render buffers (sizes as allocated; multisampled storage times its samples).
+      const gl = window.perfGl = { draws: 0, triangles: 0, uploads: 0, held: 0 }
+      const P = WebGL2RenderingContext.prototype, sizes = new WeakMap(), bound = new WeakMap()
+      const hold = (object, bytes) => { if (!object) return; gl.held += bytes - (sizes.get(object) ?? 0); sizes.set(object, bytes) }
+      const boundOf = (context, target) => (bound.get(context) ?? {})[target]
+      const wrap = (name, after) => { const original = P[name]; P[name] = function (...a) { const r = original.apply(this, a); after.call(this, a, r); return r } }
+      const tri = (mode, count, instances = 1) => { if (mode === 4) gl.triangles += count / 3 * instances; else if (mode === 5 || mode === 6) gl.triangles += Math.max(0, count - 2) * instances }
+      wrap('drawArrays', ([mode, , count]) => { gl.draws++; tri(mode, count) })
+      wrap('drawElements', ([mode, count]) => { gl.draws++; tri(mode, count) })
+      wrap('drawArraysInstanced', ([mode, , count, n]) => { gl.draws++; tri(mode, count, n) })
+      wrap('drawElementsInstanced', ([mode, count, , , n]) => { gl.draws++; tri(mode, count, n) })
+      for (const name of ['bindBuffer', 'bindTexture', 'bindRenderbuffer']) wrap(name, function ([target, object]) { const map = bound.get(this) ?? {}; map[target] = object; bound.set(this, map) })
+      const bytesOf = data => typeof data === 'number' ? data : data?.byteLength ?? 0
+      wrap('bufferData', function ([target, data]) { const n = bytesOf(data); gl.uploads += typeof data === 'number' ? 0 : n; hold(boundOf(this, target), n) })
+      wrap('bufferSubData', ([, , data]) => { gl.uploads += bytesOf(data) })
+      const texel = 4
+      wrap('texStorage2D', function ([target, levels, , w, h]) { hold(boundOf(this, target), w * h * texel * (levels > 1 ? 1.34 : 1)) })
+      wrap('texStorage3D', function ([target, , , w, h, d]) { hold(boundOf(this, target), w * h * d * texel) })
+      wrap('texImage2D', function (a) {
+        const source = a[a.length - 1], w = a.length >= 8 ? a[3] : source?.width ?? 0, h = a.length >= 8 ? a[4] : source?.height ?? 0
+        if (a[0] === this.TEXTURE_2D) hold(boundOf(this, a[0]), w * h * texel); gl.uploads += w * h * texel
+      })
+      wrap('texSubImage2D', a => { const source = a[a.length - 1], w = a.length >= 8 ? a[4] : source?.width ?? 0, h = a.length >= 8 ? a[5] : source?.height ?? 0; gl.uploads += w * h * texel })
+      wrap('texSubImage3D', a => { gl.uploads += (a[5] ?? 0) * (a[6] ?? 0) * (a[7] ?? 1) * texel })
+      wrap('renderbufferStorage', function ([target, , w, h]) { hold(boundOf(this, target), w * h * 4) })
+      wrap('renderbufferStorageMultisample', function ([target, samples, , w, h]) { hold(boundOf(this, target), w * h * 4 * Math.max(1, samples)) })
+      for (const name of ['deleteBuffer', 'deleteTexture', 'deleteRenderbuffer']) wrap(name, ([object]) => hold(object, 0))
+    }, { adaptive: flag('adaptive'), skip: variant.skip, renderer, counting: !!traced })
     try {
-      await page.goto(`http://127.0.0.1:${4193 + variant.bundle}/lab/levels/built-in/${file}`)
+      await page.goto(`http://127.0.0.1:${4193 + variant.bundle}${hub ? '/lab/facility' : `/lab/levels/built-in/${file}`}${threeD ? '?renderer=3d' : ''}`)
       const canvas = page.locator('.jumping-game > canvas[role="img"]')
       await canvas.waitFor({ timeout: 60000 })
-      if (!decodeURIComponent(page.url()).includes(file)) throw new Error(`The level link was refused at ${section.x},${section.y}`)
+      if (!hub && !decodeURIComponent(page.url()).includes(file)) throw new Error(`The level link was refused at ${section.x},${section.y}`)
       await page.waitForFunction(() => !document.querySelector('.jumping-game[aria-busy="true"]'), null, { timeout: 60000 })
       await page.waitForFunction(() => { const s = document.querySelector('.jumping-state')?.textContent; return s && !/Entering|Waking/.test(s) }, null, { timeout: 60000 })
       await canvas.focus(); await page.waitForTimeout(1500)
@@ -173,12 +231,14 @@ try {
           includedCategories: ['toplevel', 'devtools.timeline', 'gpu', 'viz', 'cc', 'disabled-by-default-gpu.service'] } })
       }
       const backingBefore = await canvas.evaluate(c => `${c.width}x${c.height}`)
-      const inputStart = await page.evaluate(() => { window.perfOn = true; console.timeStamp('perf-input'); return performance.now() })
+      const glBefore = await page.evaluate(() => window.perfGl ? { ...window.perfGl } : null)
+      if (threeD && !(await page.evaluate(() => !!window.jumpingWorld3D))) throw new Error('The 3D renderer is not running: build the bundle with this script (it compiles the 3D switch in)')
+      const inputStart = await page.evaluate(() => { window.perfInput = true; window.perfOn = true; console.timeStamp('perf-input'); return performance.now() })
       const machineBefore = cpuTimes(), began = Date.now(); await page.keyboard.down('d')
       while (Date.now() - began < seconds * 1000) { await page.keyboard.down('Space'); await page.waitForTimeout(220); await page.keyboard.up('Space'); await page.waitForTimeout(680) }
       await page.keyboard.up('d')
       const machineCpuPercent = busyShare(machineBefore, cpuTimes())
-      const { frames: log, states } = await page.evaluate(() => { window.perfOn = false; return { frames: window.perfFrames, states: window.perfStates } })
+      const { frames: log, states, entryWorst, glAfter, allocated } = await page.evaluate(() => { window.perfOn = false; return { frames: window.perfFrames, states: window.perfStates, entryWorst: window.perfEntryWorst, glAfter: window.perfGl ? { ...window.perfGl } : null, allocated: window.perfHeap.allocated } })
       const profile = profiled ? (await cdp.send('Profiler.stop')).profile : null
       let threads
       if (traced) {
@@ -186,6 +246,8 @@ try {
         await new Promise(done => { cdp.once('Tracing.tracingComplete', done); cdp.send('Tracing.end') })
         threads = threadBusy(traceEvents)
       }
+      // Garbage made per frame: what the page allocated while measured (it is collected again; the heap holds steady).
+      const garbageBytes = traced ? allocated : undefined
       const backingAfter = await canvas.evaluate(c => `${c.width}x${c.height}`)
       const byFrame = new Map(); for (const [time, ms] of log) byFrame.set(time, (byFrame.get(time) ?? 0) + ms)
       const times = [...byFrame.keys()].sort((a, b) => a - b)
@@ -194,8 +256,12 @@ try {
       // The display refresh is the fastest common interval: the median frame may already span two refreshes.
       const steadyIntervals = intervals(steady), vsync = steadyIntervals.toSorted((a, b) => a - b)[Math.floor(steadyIntervals.length * .05)]
       const stateCounts = {}; for (const [, s] of states) stateCounts[s] = (stateCounts[s] ?? 0) + 1
+      const frameCount = Math.max(1, log.length)
+      const webgl = glBefore && glAfter ? { drawCallsPerFrame: +((glAfter.draws - glBefore.draws) / frameCount).toFixed(1), trianglesPerFrame: Math.round((glAfter.triangles - glBefore.triangles) / frameCount),
+        uploadKBPerFrame: +((glAfter.uploads - glBefore.uploads) / frameCount / 1024).toFixed(1), gpuMemoryMB: +(glAfter.held / 1048576).toFixed(1) } : undefined
       return {
-        bundle: variant.name, skip: variant.skip, renderer: renderers[variant.name] ?? 'canvas', section: `${section.x}:${section.y}`, dpr, profiled: !!profiled,
+        bundle: variant.name, skip: variant.skip, renderer: renderer ?? 'webgl', section: section.key, size: size.name, dpr, profiled: !!profiled,
+        entryHitchMs: +entryWorst.toFixed(1), webgl, garbageKBPerFrame: garbageBytes === undefined ? undefined : +(garbageBytes / frameCount / 1024).toFixed(1),
         backing: backingBefore === backingAfter ? backingAfter : `${backingBefore} -> ${backingAfter}`,
         fps: +(steady.length / ((steady.at(-1) - steady[0]) / 1000)).toFixed(1), vsyncMs: +vsync.toFixed(2),
         frameCpuMs: stats(steady.map(t => byFrame.get(t))), frameIntervalMs: stats(steadyIntervals),
@@ -206,28 +272,31 @@ try {
   }
 
   const order = []
-  for (const dpr of dprs) for (const section of sections) for (let e = 0; e < episodes; e++)
-    for (let v = 0; v < variants.length; v++) order.push([(v + e) % variants.length, section, dpr])
+  for (const size of sizes) for (const section of sections) for (let e = 0; e < episodes; e++)
+    for (let v = 0; v < variants.length; v++) order.push([(v + e) % variants.length, section, size])
   let done = 0
-  for (const [b, section, dpr] of order) {
-    const result = await episode(b, section, dpr, false); delete result.profile; results.push(result)
+  for (const [b, section, size] of order) {
+    const result = await episode(b, section, size, false); delete result.profile; results.push(result)
     process.stdout.write(`\r${++done}/${order.length} episodes`)
   }
   process.stdout.write('\n')
 
-  // One traced episode per section: how busy each browser thread was between the first key press and the end.
+  // One traced episode per section and variant at the largest size: how busy each browser thread was between the
+  // first key press and the end, the garbage collected, and the WebGL work per frame.
   const traces = []
-  if (flag('trace')) for (const section of sections) {
-    const { threads } = await episode(0, section, dprs.at(-1), false, true)
-    traces.push({ section: `${section.x}:${section.y}`, dpr: dprs.at(-1), threads })
-    console.log(`Trace ${section.x}:${section.y}: ` + threads.slice(0, 5).map(t => `${t.thread} ${t.busyPercent}%`).join(', '))
+  if (flag('trace')) for (const section of sections) for (let v = 0; v < variants.length; v++) {
+    const { threads, garbageKBPerFrame, webgl } = await episode(v, section, largest, false, true)
+    const gpu = threads.filter(t => /gpu/i.test(t.thread)).reduce((sum, t) => sum + t.busyPercent, 0)
+    traces.push({ variant: variants[v].name, section: section.key, size: largest.name, gpuProcessBusyPercent: +gpu.toFixed(1), garbageKBPerFrame, webgl, threads })
+    console.log(`Trace ${variants[v].name} ${section.key} ${largest.name}: GPU process ${gpu.toFixed(1)}%, garbage ${garbageKBPerFrame} KB/frame, `
+      + (webgl ? `${webgl.drawCallsPerFrame} draws, ${webgl.trianglesPerFrame} triangles, ${webgl.uploadKBPerFrame} KB up/frame, ${webgl.gpuMemoryMB} MB held` : 'no WebGL counts'))
   }
 
   let attribution
   if (flag('profile')) {
     const self = new Map(), inclusive = new Map(), files = new Map(); let total = 0
     for (const section of sections) {
-      const { profile } = await episode(0, section, dprs.at(-1), true)
+      const { profile } = await episode(0, section, largest, true)
       const byId = new Map(profile.nodes.map(n => [n.id, n])), parent = new Map()
       for (const n of profile.nodes) for (const c of n.children ?? []) parent.set(c, n.id)
       profile.samples.forEach((id, i) => {
@@ -241,17 +310,18 @@ try {
       })
     }
     const top = (map, n) => [...map].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, ms]) => ({ percent: +(100 * ms / total).toFixed(1), name: k }))
-    attribution = { busyMs: Math.round(total), dpr: dprs.at(-1), bundle: bundles[0].name, self: top(self, 40),
+    attribution = { busyMs: Math.round(total), size: largest.name, bundle: bundles[0].name, self: top(self, 40),
       inclusive: top(new Map([...inclusive].filter(([k]) => !k.startsWith('('))), 60), files: top(files, 12) }
   }
 
-  // Medians of episode medians, per bundle, DPR and section.
+  // Medians of episode medians, per bundle, size and section.
   const summary = []
-  for (const dpr of dprs) for (const section of sections) {
-    const key = `${section.x}:${section.y}`, row = { dpr, section: key }
+  for (const size of sizes) for (const section of sections) {
+    const key = section.key, row = { size: size.name, dpr: size.dpr, section: key }
     for (const bundle of variants) {
-      const runs = results.filter(r => r.bundle === bundle.name && r.dpr === dpr && r.section === key)
-      row[bundle.name] = { fps: median(runs.map(r => r.fps)), cpuP50: median(runs.map(r => r.frameCpuMs.p50)), cpuP99: median(runs.map(r => r.frameCpuMs.p99)),
+      const runs = results.filter(r => r.bundle === bundle.name && r.size === size.name && r.section === key)
+      row[bundle.name] = { fps: median(runs.map(r => r.fps)), cpuP50: median(runs.map(r => r.frameCpuMs.p50)), cpuP95: median(runs.map(r => r.frameCpuMs.p95)), cpuP99: median(runs.map(r => r.frameCpuMs.p99)),
+        entryHitch: median(runs.map(r => r.entryHitchMs)),
         missed: median(runs.map(r => r.missedFrames)), machineCpu: median(runs.map(r => r.machineCpuPercent)), firstInputHitch: median(runs.map(r => r.firstInputHitchMs)), backing: [...new Set(runs.map(r => r.backing))].join(' | ') }
     }
     summary.push(row)
@@ -259,12 +329,12 @@ try {
   let commit = 'unknown'; try { commit = execSync('git rev-parse --short HEAD', { encoding: 'utf8' }).trim() + (execSync('git status --porcelain src', { encoding: 'utf8' }).trim() ? '+uncommitted src' : '') } catch { /* Outside git. */ }
   const report = {
     level: file, snapshot: { path: snapshotPath, sha256: createHash('sha256').update(snapshotText).digest('hex'), modified: (await stat(snapshotPath)).mtime },
-    commit, browser: browser.version(), gpu: gpu.devices[0].deviceString, viewport: '1280x800', adaptiveQuality: flag('adaptive'),
+    commit, browser: browser.version(), gpu: gpu.devices[0].deviceString, sizes: sizes.map(s => s.name), adaptiveQuality: flag('adaptive'),
     episodes, seconds, sections, bundles, variants, summary, attribution, threads: traces, results,
   }
   await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 1) + '\n')
-  for (const row of summary) console.log(`DPR ${row.dpr}  ${row.section.padEnd(10)} ` + variants.map(b => {
-    const r = row[b.name]; return `${b.name}: ${r.fps} fps, CPU p50 ${r.cpuP50} / p99 ${r.cpuP99} ms, missed ${r.missed}, first input ${r.firstInputHitch} ms, machine ${r.machineCpu}%`
+  for (const row of summary) console.log(`${row.size}  ${row.section.padEnd(10)} ` + variants.map(b => {
+    const r = row[b.name]; return `${b.name}: ${r.fps} fps, CPU p50 ${r.cpuP50} / p95 ${r.cpuP95} / p99 ${r.cpuP99} ms, missed ${r.missed}, entry ${r.entryHitch} ms, first input ${r.firstInputHitch} ms, machine ${r.machineCpu}%`
   }).join('  |  '))
   if (attribution) console.log('Top inclusive:', attribution.inclusive.slice(0, 15).map(r => `${r.percent}% ${r.name}`).join(', '))
   console.log('Report:', join(out, 'report.json'))

@@ -41,7 +41,7 @@ import type { Exposure, WorldPaint } from '../worldPaint.ts'
 import { ambientPaint } from '../worldPaint.ts'
 import { withAthletePose, awakeningPose, presentedAthletePose } from '../athletePose.ts'
 import { reportWall } from '../debugFrames.ts'
-import { lightFieldScale } from '../lightingBudget.ts'
+import { LIGHTING_PIXEL_BUDGET, lightFieldScale } from '../lightingBudget.ts'
 import { gravityPlateActive } from '../gravity.ts'
 import { drawForceField } from '../forceFieldRender.ts'
 import { drawGravityDust, drawGravityRegion, drawWaterRegion, drawWaterSurfaceDetails } from '../gravityRender.ts'
@@ -211,6 +211,10 @@ export class World3DFrame {
   private silhouettes: Silhouettes = new WeakMap()
   /** Each lamp's kept field (lamps()). */
   private lampFields = new Map<string, { key: string; rect: { x: number; y: number; w: number; h: number }; field: FieldPlan }>()
+  /** Where the lighting regions' air field is kept: the view and a margin, at the mask's zoom, moved when the view leaves it. */
+  private regionRect?: { x: number; y: number; w: number; h: number; zoom: number }
+  /** The sun's structure shadows, kept like a lamp's: over the view and a margin, built again when the view leaves it. */
+  private sunField?: { key: string; rect: { x: number; y: number; w: number; h: number }; field: Omit<FieldPlan, 'strips'> }
   /** Where the robot stands in the room's depth, eased between the play plane and a ladder. */
   private playerZ = 0
   private environment = new EnvironmentLighting()
@@ -573,18 +577,36 @@ export class World3DFrame {
     // By day: today's sun over the whole room, structure's shadows along it, the roof lights' shafts, and the strips.
     let daylight: Frame3DPlan['daylight']
     if (!night) {
-      // In world units from the mask's corner (gl3d.ts places them).
-      const world = { ...mask, zoom: 1 }
-      const field = daylightField(structures, world, level.width, levelHeight(level))
-      const slim = fittingShadows(fittings, () => [DAYLIGHT_DIRECTION.x, DAYLIGHT_DIRECTION.y], world, field.vertices)
-      daylight = { vertices: new Float32Array(field.vertices), origin: [mask.x, mask.y], batches: field.batches, fittings: slim,
-        strips: strips(bodies, () => [DAYLIGHT_DIRECTION.x, DAYLIGHT_DIRECTION.y], Math.hypot(mask.w, mask.h), mask) }
-    }
+      const key = `${level.width},${levelHeight(level)};${structures.map(group => this.groupId(group)).join(',')}`
+      let kept = this.sunField
+      const r = kept?.rect
+      if (!kept || kept.key !== key || !r || mask.x < r.x || mask.y < r.y || mask.x + mask.w > r.x + r.w || mask.y + mask.h > r.y + r.h) {
+        // In world units from the kept rectangle's corner (gl3d.ts places them).
+        const margin = Math.max(mask.w, mask.h) * FIELD_MARGIN
+        const rect = { x: mask.x - margin, y: mask.y - margin, w: mask.w + margin * 2, h: mask.h + margin * 2 }, world = { ...rect, zoom: 1 }
+        const field = daylightField(structures, world, level.width, levelHeight(level))
+        const slim = fittingShadows(fittings, () => [DAYLIGHT_DIRECTION.x, DAYLIGHT_DIRECTION.y], world, field.vertices)
+        kept = this.sunField = { key, rect, field: { vertices: new Float32Array(field.vertices), origin: [rect.x, rect.y], batches: field.batches, fittings: slim } }
+        this.totals.lampBuilds++
+      }
+      daylight = { ...kept.field, strips: strips(bodies, () => [DAYLIGHT_DIRECTION.x, DAYLIGHT_DIRECTION.y], Math.hypot(mask.w, mask.h), mask) }
+    } else this.sunField = undefined
     // Lighting regions: today's air field (Night and Day regions, and daylight through openings with the rock's shadows),
     // drawn over the mask's rectangle so every plane reads it by its side-view position.
-    const region = regionLit
-      ? { source: this.environment.render(run, { x: mask.x, y: mask.y, zoom: mask.zoom, width: mask.width, height: mask.height }).ambient.canvas, revision: this.environment.revision }
-      : undefined
+    // It is kept over the view and a margin, like a lamp's shadows, so the camera's moves neither paint nor upload it;
+    // its resolution is the mask's, as when it covered the view alone.
+    let region: Frame3DPlan['region']
+    if (regionLit) {
+      let r = this.regionRect
+      if (!r || r.zoom !== mask.zoom || mask.x < r.x || mask.y < r.y || mask.x + mask.w > r.x + r.w || mask.y + mask.h > r.y + r.h) {
+        const margin = Math.max(mask.w, mask.h) * FIELD_MARGIN
+        r = this.regionRect = { x: mask.x - margin, y: mask.y - margin, w: mask.w + margin * 2, h: mask.h + margin * 2, zoom: mask.zoom }
+      }
+      const width = Math.max(1, Math.ceil(r.w * r.zoom)), height = Math.max(1, Math.ceil(r.h * r.zoom))
+      const fieldPixels = LIGHTING_PIXEL_BUDGET.ordinary * width * height / Math.max(1, mask.width * mask.height)
+      const source = this.environment.render(run, { x: r.x, y: r.y, zoom: r.zoom, width, height }, false, fieldPixels).ambient.canvas
+      region = { source, revision: this.environment.revision, rect: [r.x, r.y, width / r.zoom, height / r.zoom] }
+    } else this.regionRect = undefined
     const lampAmbient = night ? ambientExposure(lighting.ambient) : DAY_AMBIENT_EXPOSURE
     // The beam is the field on the wall, the same wedge as the wall's light, and the glow sits at the lamps on it.
     const air = planeDevice(view, WALL_Z), glow = air

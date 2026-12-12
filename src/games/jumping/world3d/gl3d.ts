@@ -120,8 +120,11 @@ export interface Frame3DPlan {
   /** The side-view rectangle the masks cover (world units) and their size in pixels. */
   mask: { x: number; y: number; w: number; h: number; width: number; height: number; zoom: number }
   ambient: number; day: boolean; beam: number; lampAmbient: number
-  /** A level's lighting regions at night: today's air field over the mask's rectangle, and when it last changed. */
-  region?: { source: TexImageSource; revision: number }
+  /**
+   * A level's lighting regions at night: today's air field, when it last changed, and the side-view rectangle it covers
+   * (world units): the view and a margin round it, kept while the view stays inside (frame3d.ts).
+   */
+  region?: { source: TexImageSource; revision: number; rect: readonly [number, number, number, number] }
   room: readonly [number, number, number, number]
   /** The vanishing point (world), and each plane's rounding at the cut, the play plane and the wall (canvas pixels). */
   vanishing: { x: number; y: number }; rounding: { cut: readonly number[]; play: readonly number[]; wall: readonly number[] }
@@ -140,6 +143,7 @@ uniform vec4 lampB[${MAX_LAMPS}];   // aim x, aim y, half angle, unused
 uniform int lampCount;
 uniform highp sampler2DArray masks;
 uniform vec4 maskRect;              // world x, y, w, h
+uniform vec4 regionRect;            // the air field's: world x, y, w, h
 uniform vec4 room;
 uniform float ambient, day, regionOn;
 uniform highp sampler2D region;     // a level's lighting regions at night: today's air field, over the mask's rectangle
@@ -244,7 +248,7 @@ vec3 exposureAt(vec3 P, vec3 N, float share, float self, float wedge) {
     // air striped the rock's sloping tops.
     // A solid's face reads it a few units inside the solid, as its front at the cut does: today's terrain keeps the rock's
     // own dark in a Day region, and a top reading the hall's air above it read as a pale shelf on a dark floor.
-    float f = texture(region, (P.xy + N.xy * (solidFace > .5 ? -4. : 4.) - maskRect.xy) / maskRect.zw).r;
+    float f = texture(region, (P.xy + N.xy * (solidFace > .5 ? -4. : 4.) - regionRect.xy) / regionRect.zw).r;
     a = max(ambient, f); dayness = clamp((f - ${REGION_DARK.toFixed(2)}) / ${(REGION_DAY - REGION_DARK).toFixed(2)}, 0., 1.);
   }
   // The cool of the night air in full on the wall and art in the room, more gently on the cut's fronts and solids' faces, so a brown stays brown
@@ -485,7 +489,7 @@ interface MaskTarget {
   array: WebGLTexture; resolve: WebGLFramebuffer
 }
 
-const LIGHT_UNIFORMS = ['lampA', 'lampB', 'lampCount', 'masks', 'maskRect', 'room', 'ambient', 'day', 'region', 'regionOn']
+const LIGHT_UNIFORMS = ['lampA', 'lampB', 'lampCount', 'masks', 'maskRect', 'room', 'ambient', 'day', 'region', 'regionOn', 'regionRect']
 
 export class Gl3D {
   readonly canvas: HTMLCanvasElement | OffscreenCanvas
@@ -503,6 +507,8 @@ export class Gl3D {
   private structure: { buffer: WebGLBuffer; vao: WebGLVertexArrayObject; revision: number }
   private looseMesh: { buffer: WebGLBuffer; vao: WebGLVertexArrayObject }
   private uploads = new Map<Scene, { buffer: WebGLBuffer; vao: WebGLVertexArrayObject }>()
+  /** Each lamp's and the sun's shadow geometry, kept on the GPU while the frame keeps it (frame3d.ts rebuilds it only when it must). */
+  private fieldBuffers = new Map<Float32Array, { buffer: WebGLBuffer; vao: WebGLVertexArrayObject; used: number }>()
   private textures = new Map<object, { texture: WebGLTexture; used: number; repeat: boolean; smooth: boolean }>()
   private frame = 0
   private samples: number
@@ -532,19 +538,13 @@ export class Gl3D {
     this.maskProgram = this.program(DEVICE_VERTEX, MASK_FRAGMENT, ['size', 'place', 'opacity'])
     this.airProgram = this.program(QUAD_VERTEX, AIR_FRAGMENT, ['size', 'air', 'bulbs', 'lampA', 'lampB', 'lampCount', 'masks', 'maskRect', 'room', 'beam', 'ambient', 'mode', 'day'])
     this.stream = this.flatArray()
-    const pairs = () => {
-      const stream = { buffer: gl.createBuffer()!, vao: gl.createVertexArray()! }
-      gl.bindVertexArray(stream.vao); gl.bindBuffer(gl.ARRAY_BUFFER, stream.buffer)
-      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0)
-      return stream
-    }
-    this.pairs = pairs()
-    this.quad = pairs()
+    this.pairs = this.pairArray()
+    this.quad = this.pairArray()
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1]), gl.STATIC_DRAW)
     this.structure = { ...this.meshArray(), revision: -1 }
     this.looseMesh = this.meshArray()
     gl.bindVertexArray(null)
-    canvas.addEventListener('webglcontextlost', () => { this.lost = true; this.uploads.clear(); this.textures.clear(); this.target = undefined; this.maskTarget = undefined },
+    canvas.addEventListener('webglcontextlost', () => { this.lost = true; this.uploads.clear(); this.textures.clear(); this.fieldBuffers.clear(); this.target = undefined; this.maskTarget = undefined },
       { signal: this.listening.signal })
   }
 
@@ -560,6 +560,31 @@ export class Gl3D {
     gl.linkProgram(program)
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) ?? 'link')
     return { program, uniforms: Object.fromEntries(names.map(name => [name, gl.getUniformLocation(program, name)])) }
+  }
+
+  /** A buffer of x, y pairs and its vertex array. */
+  private pairArray() {
+    const gl = this.gl, stream = { buffer: gl.createBuffer()!, vao: gl.createVertexArray()! }
+    gl.bindVertexArray(stream.vao); gl.bindBuffer(gl.ARRAY_BUFFER, stream.buffer)
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0)
+    return stream
+  }
+  /** A field's shadow geometry on the GPU, uploaded the first frame it is drawn. */
+  private fieldArray(vertices: Float32Array) {
+    let kept = this.fieldBuffers.get(vertices)
+    if (!kept) {
+      kept = { ...this.pairArray(), used: this.frame }
+      this.gl.bufferData(this.gl.ARRAY_BUFFER, vertices, this.gl.STATIC_DRAW)
+      this.fieldBuffers.set(vertices, kept)
+    }
+    kept.used = this.frame
+    return kept
+  }
+  /** Free fields the frame has let go (a lamp out of view, or rebuilt). */
+  private sweepFields(all = false) {
+    for (const [vertices, kept] of this.fieldBuffers) if (all || kept.used < this.frame) {
+      this.gl.deleteBuffer(kept.buffer); this.gl.deleteVertexArray(kept.vao); this.fieldBuffers.delete(vertices)
+    }
   }
 
   private flatArray(data: ArrayBuffer | null = null) {
@@ -707,6 +732,7 @@ export class Gl3D {
 
     const masks = this.masks(plan.mask.width, plan.mask.height, plan.lamps.length + (plan.daylight ? 1 : 0))
     this.drawMasks(masks)
+    this.sweepFields()
 
     // The world.
     gl.viewport(0, 0, view.width, view.height)
@@ -740,7 +766,6 @@ export class Gl3D {
   private drawMasks(m: MaskTarget) {
     const gl = this.gl, plan = this.plan, mask = this.maskProgram
     gl.viewport(0, 0, m.width, m.height)
-    gl.bindVertexArray(this.pairs.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.pairs.buffer)
     gl.useProgram(mask.program); gl.uniform2f(mask.uniforms.size, m.width, m.height)
     const fields: readonly FieldPlan[] = plan.daylight ? [...plan.lamps, plan.daylight] : plan.lamps
     for (const [i, field] of fields.entries()) {
@@ -748,7 +773,7 @@ export class Gl3D {
       gl.colorMask(true, true, true, true); gl.stencilMask(0xff); gl.clearColor(0, 0, 0, 0); gl.clearStencil(0)
       gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT)
       if (field.batches.length || field.fittings.count) {
-        gl.bufferData(gl.ARRAY_BUFFER, field.vertices, gl.STREAM_DRAW)
+        gl.bindVertexArray(this.fieldArray(field.vertices).vao)
         gl.uniform3f(mask.uniforms.place, field.origin[0] - plan.mask.x, field.origin[1] - plan.mask.y, plan.mask.zoom)
         gl.enable(gl.STENCIL_TEST); gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
         let stamp = 0
@@ -773,6 +798,7 @@ export class Gl3D {
       // Loose things' strips into the third, each run at its own value (the largest kept where they overlap).
       const strips = field.strips
       if (strips && (strips.runs.length || strips.things.length)) {
+        gl.bindVertexArray(this.pairs.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.pairs.buffer)
         gl.bufferData(gl.ARRAY_BUFFER, strips.vertices, gl.STREAM_DRAW)
         gl.uniform3f(mask.uniforms.place, strips.origin[0] - plan.mask.x, strips.origin[1] - plan.mask.y, plan.mask.zoom)
         gl.enable(gl.BLEND); gl.blendEquation(gl.MAX); gl.colorMask(false, false, true, false)
@@ -786,7 +812,7 @@ export class Gl3D {
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, m.fbo)
       gl.blitFramebuffer(0, 0, m.width, m.height, 0, 0, m.width, m.height, gl.COLOR_BUFFER_BIT, gl.NEAREST)
     }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindVertexArray(null)
   }
 
   private region?: { texture: WebGLTexture; revision: number }
@@ -812,6 +838,7 @@ export class Gl3D {
     gl.uniform4fv(u.lampA, a); gl.uniform4fv(u.lampB, b); gl.uniform1i(u.lampCount, plan.lamps.length)
     gl.uniform1i(u.masks, 1)
     if (u.region !== undefined) { gl.uniform1i(u.region, 4); gl.uniform1f(u.regionOn, plan.region ? 1 : 0) }
+    if (u.regionRect !== undefined) gl.uniform4f(u.regionRect, ...(plan.region?.rect ?? [0, 0, 1, 1]))
     gl.uniform4f(u.maskRect, plan.mask.x, plan.mask.y, plan.mask.w, plan.mask.h)
     gl.uniform4f(u.room, ...plan.room)
     gl.uniform1f(u.ambient, plan.ambient)
@@ -1017,6 +1044,7 @@ export class Gl3D {
     if (this.lost || this.gl.isContextLost()) return
     const gl = this.gl
     for (const scene of [...this.uploads.keys()]) this.forget(scene)
+    this.sweepFields(true)
     for (const entry of this.textures.values()) gl.deleteTexture(entry.texture)
     this.textures.clear()
     this.releaseTarget()

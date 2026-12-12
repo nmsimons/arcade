@@ -998,3 +998,24 @@ The owner's next round (2026-12-12):
   everything in the pool, a ladder and a climbing robot included, as today's tint
   is drawn over all of it. The bank overshoot no longer shows once the top is
   glass.
+- **Faces of one solid agree at night (polish G).** Three causes, three fixes.
+  A solid's faces through the depth read a level's lighting regions a few units
+  inside the solid, as its front at the cut does, not in the air above them: a
+  top reading the hall's Day air read as a pale shelf on today's dark floor
+  (Orientation, exit1), and now stands one step above its front. At night a
+  solid's tops and ends take 0.4 of the solid share of a lamp: a top faces a
+  hanging lamp squarely and read as a bright pale tab beside a front that takes
+  none (Ascent, Quarantine III). The night air's cool lands in full on the wall
+  and the art in the room but only 0.35 of it on the cut's fronts and solids'
+  faces (the rest neutral at the same level), so wood and earth stay brown beside
+  stone as today's keep them (04, rampingup, ascent2, Tower II, jk).
+- **Moving structure is lit as terrain (the owner, widening G4).** Gates, lifts
+  and every other piece of terrain in motion take light exactly as terrain does:
+  today's art on the front at the cut, which takes no lamp and no sun (since the
+  polish A depth fix it is no longer hidden behind the box's own lit front), tops
+  and ends at terrain's share with the same night easing and region reading, and
+  shadows on the wall and the ground as structure. There is no separate share for
+  mechanisms. Built as the rule, without a key; the owner judges it by playing. A lit stretch of
+  a top ends where the side view's cone ends, so across the depth it ends square
+  rather than along the cone's slant (Orientation's lower floor): that is the
+  side view's light (6.1), and with the softer tops it no longer reads as a tab.

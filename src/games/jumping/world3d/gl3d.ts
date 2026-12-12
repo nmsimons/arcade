@@ -33,6 +33,14 @@ import type { MeshRange } from './meshes.ts'
 export const MAX_LAMPS = 16
 /** The colour of the room's ambient light at night, times the ambient level: cool, so the unlit wall reads blue-grey. */
 export const NIGHT_AMBIENT = [.7, .87, .94] as const
+/** How much of the night air's cool fronts and solids take (the wall takes all of it): enough to sit in the night, not so much that wood and earth turn slate. */
+const SOLID_COOL = .35
+/**
+ * How much of their lamp share a solid's faces through the depth (tops and ends; loose things keep theirs) take at
+ * night. A top faces a hanging lamp squarely, so at the solid share it read as a bright pale tab far lighter than the
+ * lit wall beside it, beside a front at the cut that takes no lamp; at this it reads as the lamp on its material.
+ */
+const NIGHT_SOLID_SHARE = .4
 /** Today's air field's Night and Day levels (environmentLighting.ts), between which a region's light turns from cool to neutral. */
 const REGION_DARK = .35, REGION_DAY = .95
 /** The colour of lamplight on whatever it lands on: warm. */
@@ -136,6 +144,8 @@ bool turned(vec3 N) { return dot(N.xy, N.xy) > .25; }
 float looseBand = 0.;
 // Whether the surface is a loose thing's, so takes the shadows loose things cast on each other (on trial).
 float looseThing = 0.;
+// Whether the surface being lit is a solid's face (a mesh) rather than art on a plane: set by the mesh shader.
+float solidFace = 0.;
 vec4 maskAt(int i, vec3 P, vec3 N) { return texture(masks, vec3((P.xy + N.xy * .75 - maskRect.xy) / maskRect.zw, float(i))); }
 // How much of field i reaches P: structure's shadows read in the side view just off the surface, on the wall the slim
 // shadows of what stands proud of it, and on structure within the band the loose things' strips.
@@ -214,10 +224,15 @@ vec3 exposureAt(vec3 P, vec3 N, float share, float self, float wedge) {
   if (regionOn > .5) {
     // A face reads the air a few units off it: the field is coarser than the screen, and a texel straddling rock and
     // air striped the rock's sloping tops.
-    float f = texture(region, (P.xy + N.xy * 4. - maskRect.xy) / maskRect.zw).r;
+    // A solid's face reads it a few units inside the solid, as its front at the cut does: today's terrain keeps the rock's
+    // own dark in a Day region, and a top reading the hall's air above it read as a pale shelf on a dark floor.
+    float f = texture(region, (P.xy + N.xy * (solidFace > .5 ? -4. : 4.) - maskRect.xy) / maskRect.zw).r;
     a = max(ambient, f); dayness = clamp((f - ${REGION_DARK.toFixed(2)}) / ${(REGION_DAY - REGION_DARK).toFixed(2)}, 0., 1.);
   }
-  return mix(a * NIGHT_AMBIENT, vec3(a), dayness) + (1. - a) * share * lampLight(P, N) * (wedge > .5 && share < .99 ? WALL_LAMP_TINT : lampTint);
+  // The cool of the night air in full on the wall and art in the room, more gently on the cut's fronts and solids' faces, so a brown stays brown
+  // beside stone, as today's keeps it.
+  vec3 cool = share > .01 && solidFace < .5 ? NIGHT_AMBIENT : mix(vec3(dot(NIGHT_AMBIENT, vec3(.2126, .7152, .0722))), NIGHT_AMBIENT, ${SOLID_COOL.toFixed(2)});
+  return mix(a * cool, vec3(a), dayness) + (1. - a) * share * lampLight(P, N) * (wedge > .5 && share < .99 ? WALL_LAMP_TINT : lampTint);
 }`
 
 const FLAT_VERTEX = `#version 300 es
@@ -363,13 +378,14 @@ vec3 ballColor(vec3 n) {
   return base * e;
 }
 void main() {
-  looseThing = meshThing;
+  looseThing = meshThing; solidFace = meshWedge > .5 ? 0. : 1.;
   if (ball > 50.) { color = vec4(ballColor(normalize(facing)), 1.); return; }
   // Solids take half a lamp (meshShare): at full share a lit top reached its material's day value and read as a pale
   // slab. Wall paint off the wall (a loose panel's face) takes the wall's share and wedge.
   // The strips' band across the depth, about the play plane, its edges smoothed over a pixel.
   if (meshGround > .5) looseBand = clamp((${STRIP_HALF_DEPTH.toFixed(1)} - abs(world.z)) / max(fwidth(world.z), .0001) + .5, 0., 1.);
-  vec3 e = exposureAt(world, facing, meshShare, thing.x, meshWedge);
+  float share = meshShare * (day < .5 && solidFace > .5 && meshThing < .5 ? ${NIGHT_SOLID_SHARE.toFixed(2)} : 1.);
+  vec3 e = exposureAt(world, facing, share, thing.x, meshWedge);
   color = vec4(tint.rgb * max(e, vec3(thing.y)) * tint.a, tint.a);
 }`
 

@@ -21,6 +21,7 @@ import { drawWallTexts } from '../wallText.ts'
 import { wallWear } from '../wallWear.ts'
 import { wallLettering } from '../wallDoor.ts'
 import { hasRegionLighting } from '../environment.ts'
+import { EnvironmentLighting } from '../environmentLighting.ts'
 import { DAY_AMBIENT_EXPOSURE } from '../daylight.ts'
 import { ambientExposure, nightModeEnabled } from '../ambientLight.ts'
 import { beamHazeStrength } from '../lightFixture.ts'
@@ -106,7 +107,7 @@ const PAD_HALF_DEPTH = 21
 /** Water's top seen across the room: pale, as still water is at a glancing look. */
 const WATER_TOP = '#c9e2ec'
 const slabFaces = (body: string) => { const v = faceValues(body); return { front: v.body, top: v.top, end: v.end, under: v.under } }
-const PLAYER_ID = 1, ROBOT_ID = 2, LAMP_ID = 20, PLATE_ID = 40, PROP_ID = 100
+const PLAYER_ID = 1, ROBOT_ID = 2, LAMP_ID = 20, PLATE_ID = 40, MECHANISM_ID = 50, PROP_ID = 100
 const propId = (i: number) => PROP_ID + (i % 150)
 
 const zoomStep = (zoom: number) => 2 ** (Math.round(Math.log2(zoom) * 8) / 8)
@@ -135,6 +136,7 @@ export class World3DFrame {
   private silhouettes: Silhouettes = new WeakMap()
   /** Where the robot stands in the room's depth, eased between the play plane and a ladder. */
   private playerZ = 0
+  private environment = new EnvironmentLighting()
   private told = new Set<string>()
   declined: string | null = null
   frames = 0
@@ -164,7 +166,6 @@ export class World3DFrame {
     const level = run.level, environment = level.environment
     const night = nightModeEnabled(lighting)
     if (environment?.kind === 'landscape') return this.decline('landscapes come later')
-    if (night && hasRegionLighting(environment)) return this.decline('regional lighting comes later')
     if (level.goal?.kind === 'bus') return this.decline('the bus comes later')
 
     const restZoom = view.restZoom ?? this.retained?.zoom ?? view.zoom
@@ -206,7 +207,10 @@ export class World3DFrame {
       recorder.light = lightOf(exposure, receivesLight)
       try { draw() } finally { recorder.light = saved }
     }
-    const ink = night ? NIGHT_PLAYER_COLOR : level.lighting ? '#303c36' : '#686b6e', playerExposure: Exposure = night ? .65 : 0
+    // In a level with lighting regions the robot takes the daylight's materials where it stands in a Day region, as today.
+    const regionLit = night && hasRegionLighting(level.environment)
+    if (!regionLit) this.environment.release()
+    const ink = night ? regionLit ? this.environment.playerMaterials(run) : NIGHT_PLAYER_COLOR : level.lighting ? '#303c36' : '#686b6e', playerExposure: Exposure = night ? .65 : 0
 
     // The robot's depth: just in front of a ladder it climbs, back in a doorway it goes through, else the play plane.
     const p = run.player
@@ -250,6 +254,11 @@ export class World3DFrame {
       else ballSolid(loose, prop, propId(i))
     }
     meshes.set('props', { buffer: 'loose', range: loose.range(propsStart) })
+    // Gates and lifts: prisms through the room's whole depth, moving with the mechanism; a gate closes the corridor.
+    const mechanismsStart = loose.start()
+    for (const [i, m] of run.mechanisms.entries())
+      loose.box(m.x, m.y, CUT_Z, m.x + m.definition.w, m.y + m.definition.h, WALL_Z, slabFaces(m.definition.kind === 'gate' ? '#8f9e98' : '#b3a28d'), MECHANISM_ID + (i % 50))
+    meshes.set('mechanisms', { buffer: 'loose', range: loose.range(mechanismsStart) })
     // Floor pressure plates: today's base and pad as slabs across the middle of the floor's depth, the pad sinking
     // when pressed. At night the pad keeps the 0.65 floor the wall lights have, so it reads as amber or green.
     const padsStart = loose.start()
@@ -277,7 +286,12 @@ export class World3DFrame {
         paint(ctx, 0, () => recorder.scene('backdrop'))
         if (night) recorder.effect('beam')
         drawWallWiring(ctx, level, run, paint, night)
-        on(WALL_ART, () => drawWallTexts(ctx, wallLettering(level), night, paint, wallWear(level)))
+        on(WALL_ART, () => {
+          if (!regionLit) drawWallTexts(ctx, wallLettering(level), night, paint, wallWear(level))
+          // Each lettering takes its night or day ink from the region it is in, as today.
+          else for (const text of wallLettering(level))
+            drawWallTexts(ctx, [text], this.environment.exposureAt(run, text.x + text.w / 2, text.y + text.h / 2) < .7, paint, wallWear(level))
+        })
         const wallPaint = ambientPaint(paint)
         for (const plate of level.gravityPlates ?? []) drawGravityRegion(ctx, plate, !run.gadgets.disabled.has(plate) && gravityPlateActive(plate, run.switchStates, !powerOut(run)), false, wallPaint)
         drawGravityDust(ctx, level.gravityPlates ?? [], run.gravityField, run.activeTime, paint, night)
@@ -314,11 +328,13 @@ export class World3DFrame {
         recorder.mesh('structure')
         on(CUT, () => recorder.scene('terrain'))
       }, false)
+      // Gates and lifts: their faces through the room, then today's art on their fronts at the cut.
+      recorder.mesh('mechanisms')
+      on(CUT, () => paint(ctx, 0, () => {
+        const corners = mechanismCornerRadii(run)
+        for (const [i, m] of run.mechanisms.entries()) drawMechanism(ctx, m, corners[i])
+      }, false))
       on(PLAY, () => {
-        paint(ctx, 0, () => {
-          const corners = mechanismCornerRadii(run)
-          for (const [i, m] of run.mechanisms.entries()) drawMechanism(ctx, m, corners[i])
-        }, false)
         paint(ctx, 0, () => {
           for (const [i, plate] of level.triggers.entries()) {
             if (plate.mode === 'coins' || !plate.ceiling && !plate.facing) continue
@@ -423,6 +439,11 @@ export class World3DFrame {
     const scale = view.lightScale ?? lightFieldScale(view.width, view.height), maskZoom = view.zoom * scale
     const mask = { x: x0, y: y0, w: x1 - x0, h: y1 - y0, width: Math.max(1, Math.ceil((x1 - x0) * maskZoom)), height: Math.max(1, Math.ceil((y1 - y0) * maskZoom)), zoom: maskZoom }
     const lamps = night ? this.lamps(level, mask, structures, sources) : []
+    // Lighting regions: today's air field (Night and Day regions, and daylight through openings with the rock's shadows),
+    // drawn over the mask's rectangle so every plane reads it by its side-view position.
+    const region = regionLit
+      ? { source: this.environment.render(run, { x: mask.x, y: mask.y, zoom: mask.zoom, width: mask.width, height: mask.height }).ambient.canvas, revision: this.environment.revision }
+      : undefined
     const sun = night ? undefined : sunPlan(x0, y0, x1, y1)
     const lampAmbient = night ? ambientExposure(lighting.ambient) : DAY_AMBIENT_EXPOSURE
     const air = planeDevice(view, LAMP_Z)
@@ -431,7 +452,7 @@ export class World3DFrame {
       passes: builder.passes, textures: builder.textures, vertices: builder.vertexView, planes, meshes,
       loose: loose.view, casters, structure: this.structure.vertices, structureRevision: this.structure.revision, sunStructure: this.structure.authored,
       lamps, mask, ambient: Math.round(lampAmbient * 255) / 255, lampAmbient, day: !night, beam: night ? beamHazeStrength(lighting.ambient) * BEAM_SHARE : 0,
-      room: [0, 0, level.width, levelHeight(level)], vanishing: v, rounding: r, air: { scale: air.a, e: air.e, f: air.f }, sun,
+      room: [0, 0, level.width, levelHeight(level)], region, vanishing: v, rounding: r, air: { scale: air.a, e: air.e, f: air.f }, sun,
     }
     const built = performance.now()
     gl.render(plan, retained.scenes, view)

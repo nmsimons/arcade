@@ -26,6 +26,8 @@ import type { MeshRange } from './meshes.ts'
 export const MAX_LAMPS = 8
 /** The colour of the room's ambient light at night, times the ambient level: cool, so the unlit wall reads blue-grey. */
 export const NIGHT_AMBIENT = [.7, .87, .94] as const
+/** Today's air field's Night and Day levels (environmentLighting.ts), between which a region's light turns from cool to neutral. */
+const REGION_DARK = .35, REGION_DAY = .95
 /** The colour of lamplight on whatever it lands on: warm. */
 export const LAMP_LIGHT = [1, .9, .76] as const
 /**
@@ -76,6 +78,8 @@ export interface Frame3DPlan {
   /** The side-view rectangle the masks cover (world units) and their size in pixels. */
   mask: { x: number; y: number; w: number; h: number; width: number; height: number; zoom: number }
   ambient: number; day: boolean; beam: number; lampAmbient: number
+  /** A level's lighting regions at night: today's air field over the mask's rectangle, and when it last changed. */
+  region?: { source: TexImageSource; revision: number }
   room: readonly [number, number, number, number]
   /** The vanishing point (world), and each plane's rounding at the cut, the play plane and the wall (canvas pixels). */
   vanishing: { x: number; y: number }; rounding: { cut: readonly number[]; play: readonly number[]; wall: readonly number[] }
@@ -112,7 +116,8 @@ uniform highp sampler2DArray masks;
 uniform highp sampler2DArray loose;
 uniform vec4 maskRect;              // world x, y, w, h
 uniform vec4 room;
-uniform float ambient, day;
+uniform float ambient, day, regionOn;
+uniform highp sampler2D region;     // a level's lighting regions at night: today's air field, over the mask's rectangle
 uniform highp sampler2DArray sunMap;
 uniform vec3 sunR, sunU, sunF;
 uniform vec4 sunRect;               // u0, v0, side, depth range
@@ -176,7 +181,16 @@ const vec3 NIGHT_AMBIENT = ${glslColor(NIGHT_AMBIENT)};
 const vec3 LAMP_TINT = ${glslColor(LAMP_LIGHT)}, WALL_LAMP_TINT = ${glslColor(WALL_LAMP_LIGHT)};
 vec3 exposureAt(vec3 P, vec3 N, float share, float self, float wedge) {
   if (day > .5) return vec3(mix(${SUN_SHADE.toFixed(3)}, 1., sunLight(P, N, self)));
-  return ambient * NIGHT_AMBIENT + (1. - ambient) * share * lampLight(P, N, self, wedge) * (wedge > .5 && share < .99 ? WALL_LAMP_TINT : LAMP_TINT);
+  // A level with lighting regions takes its ambient from today's air field: Night regions at its dark level, cool; Day
+  // regions and the daylight through their openings at its day level, neutral, as by day.
+  float a = ambient, dayness = 0.;
+  if (regionOn > .5) {
+    // A face reads the air a few units off it: the field is coarser than the screen, and a texel straddling rock and
+    // air striped the rock's sloping tops.
+    float f = texture(region, (P.xy + N.xy * 4. - maskRect.xy) / maskRect.zw).r;
+    a = max(ambient, f); dayness = clamp((f - ${REGION_DARK.toFixed(2)}) / ${(REGION_DAY - REGION_DARK).toFixed(2)}, 0., 1.);
+  }
+  return mix(a * NIGHT_AMBIENT, vec3(a), dayness) + (1. - a) * share * lampLight(P, N, self, wedge) * (wedge > .5 && share < .99 ? WALL_LAMP_TINT : LAMP_TINT);
 }`
 
 const FLAT_VERTEX = `#version 300 es
@@ -429,7 +443,7 @@ interface MaskTarget {
 interface LooseTarget { array: WebGLTexture; depth: WebGLRenderbuffer; fbo: WebGLFramebuffer; layers: number }
 interface SunTarget { array: WebGLTexture; depth: WebGLRenderbuffer; fbo: WebGLFramebuffer }
 
-const LIGHT_UNIFORMS = ['lampA', 'lampB', 'lampCount', 'masks', 'loose', 'maskRect', 'room', 'ambient', 'day', 'sunMap', 'sunR', 'sunU', 'sunF', 'sunRect', 'sunD0']
+const LIGHT_UNIFORMS = ['lampA', 'lampB', 'lampCount', 'masks', 'loose', 'maskRect', 'room', 'ambient', 'day', 'region', 'regionOn', 'sunMap', 'sunR', 'sunU', 'sunF', 'sunRect', 'sunD0']
 
 export class Gl3D {
   readonly canvas: HTMLCanvasElement | OffscreenCanvas
@@ -726,6 +740,7 @@ export class Gl3D {
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, masks.array)
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D_ARRAY, loose?.array ?? null)
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D_ARRAY, sun?.array ?? null)
+    gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, plan.region ? this.regionTexture(plan.region) : null)
     gl.activeTexture(gl.TEXTURE0)
     this.current = { program: null, paint: -1, texture: null, placement: null, light: '', plane: -2 }
     gl.bindVertexArray(this.stream.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.stream.buffer)
@@ -733,7 +748,7 @@ export class Gl3D {
     this.passes(plan.passes, plan.textures, target, 0, null, undefined, scenes, this.stream.vao, !!loose)
     gl.bindVertexArray(null)
     gl.disable(gl.STENCIL_TEST); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.depthMask(false)
-    for (const unit of [3, 2, 1, 0]) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, null); gl.bindTexture(gl.TEXTURE_2D_ARRAY, null) }
+    for (const unit of [4, 3, 2, 1, 0]) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, null); gl.bindTexture(gl.TEXTURE_2D_ARRAY, null) }
 
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, target.fbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null)
     gl.blitFramebuffer(0, 0, view.width, view.height, 0, 0, view.width, view.height, gl.COLOR_BUFFER_BIT, gl.NEAREST)
@@ -796,12 +811,29 @@ export class Gl3D {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
   }
 
+  private region?: { texture: WebGLTexture; revision: number }
+  /** The lighting regions' field, uploaded when it changes. */
+  private regionTexture(field: NonNullable<Frame3DPlan['region']>) {
+    const gl = this.gl
+    const region = this.region ??= { texture: gl.createTexture()!, revision: -1 }
+    gl.bindTexture(gl.TEXTURE_2D, region.texture)
+    if (region.revision !== field.revision) {
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, field.source)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+      region.revision = field.revision
+    }
+    return region.texture
+  }
+
   private lightUniforms(u: Program['uniforms'], hasLoose: boolean) {
     const gl = this.gl, plan = this.plan, a: number[] = [], b: number[] = []
     for (const lamp of plan.lamps) { a.push(lamp.x, lamp.y, lamp.z, lamp.fade); b.push(lamp.aimX, lamp.aimY, lamp.halfAngle, hasLoose ? 1 : 0) }
     while (a.length < MAX_LAMPS * 4) { a.push(0, 0, 0, 0); b.push(1, 0, 0, 0) }
     gl.uniform4fv(u.lampA, a); gl.uniform4fv(u.lampB, b); gl.uniform1i(u.lampCount, plan.lamps.length)
     gl.uniform1i(u.masks, 1); if (u.loose !== undefined) gl.uniform1i(u.loose, 2); if (u.sunMap !== undefined) gl.uniform1i(u.sunMap, 3)
+    if (u.region !== undefined) { gl.uniform1i(u.region, 4); gl.uniform1f(u.regionOn, plan.region ? 1 : 0) }
     this.sunUniforms(u)
     gl.uniform4f(u.maskRect, plan.mask.x, plan.mask.y, plan.mask.w, plan.mask.h)
     gl.uniform4f(u.room, ...plan.room)
@@ -1012,6 +1044,7 @@ export class Gl3D {
     if (l) { gl.deleteTexture(l.array); gl.deleteRenderbuffer(l.depth); gl.deleteFramebuffer(l.fbo) }
     const t = this.sunTarget
     if (t) { gl.deleteTexture(t.array); gl.deleteRenderbuffer(t.depth); gl.deleteFramebuffer(t.fbo) }
+    if (this.region) gl.deleteTexture(this.region.texture)
     for (const { buffer, vao } of [this.stream, this.pairs, this.quad, this.structure, this.looseMesh]) { gl.deleteBuffer(buffer); gl.deleteVertexArray(vao) }
     for (const { program } of [this.flat, this.cover, this.mesh, this.looseProgram, this.maskProgram, this.airProgram, this.sunProgram]) gl.deleteProgram(program)
   }

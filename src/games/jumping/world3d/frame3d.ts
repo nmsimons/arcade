@@ -3,11 +3,13 @@
  * one perspective camera, lit by the side view's light. Play, the camera and every drawing stay as they are; what changes is
  * where each drawing lies in the room and what the structure is.
  *
- * - The back wall's art lies on the wall plane; signs, boards and placards on plates 3 units proud of it; doors are
- *   recesses cut into it, their leaves and dark inside set back.
+ * - The back wall's art lies on the wall plane, and so do its signs, boards, placards, clocks and doors (frame,
+ *   opening, leaves and chevrons in one drawing, as today's). A plate 3 units proud and a recess 10 deep, 106 units
+ *   back, have no depth the eye can see; drawn on planes of their own they hopped against each other and against the
+ *   wall's lettering by an art pixel as the camera moved. Plates keep their slim shadows on the wall.
  * - Structure is solid: its faces through the room are a mesh (structure.ts), its fronts the terrain's own art on
  *   the cut plane.
- * - Lamp shades hang on arms from the wall, as meshes.
+ * - Lamps are today's bells on the wall, their lenses at the light's origin.
  * - The robot's drawing stands on its own plane, the play plane until it climbs a ladder (just in front of it) or
  *   goes through a door (back into the opening).
  * - Light is today's light field, read at each surface's own x and y (gl3d.ts); a thing's shadow runs through the
@@ -90,7 +92,7 @@ import { castsOnThings } from './compare.ts'
 import type { Body } from './strips3d.ts'
 import type { Fitting } from './fields3d.ts'
 import { MeshBuilder } from './meshes.ts'
-import type { MeshRange } from './meshes.ts'
+import { pixelGrid, snapLength, snapRect } from '../pixelGrid.ts'
 import { buildStructure } from './structure.ts'
 import { ballSolid, crateSolid, drawCrateFront, panelFitting, panelSolid, propDepth } from './props3d.ts'
 import { faceValues } from './palette3d.ts'
@@ -99,15 +101,12 @@ import { faceValues } from './palette3d.ts'
 export const WALL_SHARE = .17
 /** The beam's strength against today's: on the cool night wall today's beam lifted the long shafts to an olive grey. */
 export const BEAM_SHARE = .4
-/** How deep a doorway's recess is, and where its leaves stand in it. */
-export const RECESS_DEPTH = 10
-const LEAF_Z = WALL_Z + 4
 /** Where a robot climbing a ladder stands: just in front of the ladder, which stands just in front of the cut. */
 export const LADDER_Z = CUT_Z - 1
 export const CLIMBER_Z = CUT_Z - 3
-/** Where a robot going through a door ends: in the opening, between its leaves and its back. */
-const DOORWAY_Z = WALL_Z + 6
-/** How thin a plate fixed to the wall is: signs, boards and placards. */
+/** Where a robot going through a door ends: in the opening, just in front of the door's art on the wall. */
+const DOORWAY_Z = WALL_Z - 1
+/** How proud of the wall a plate fixed to it stands, for its slim shadow only: signs, boards, placards and door frames are drawn on the wall's plane. */
 export const PLATE_DEPTH = 3
 
 /** Identities in the loose maps: a receiver never shadows itself. */
@@ -167,11 +166,10 @@ const lightOf = (floor: Exposure, receives: boolean) => LIGHTS[(floor === 1 ? 4 
 export interface Frame3DView extends View3D { restZoom?: number; lightScale?: number }
 interface PlaneSpec { z: number; depthZ?: number; share: number; anySide: boolean; self: number; glass?: boolean }
 const WALL: PlaneSpec = { z: WALL_Z, share: WALL_SHARE, anySide: false, self: 0 }
-const PLATE: PlaneSpec = { z: WALL_Z - PLATE_DEPTH, share: WALL_SHARE, anySide: false, self: PLATE_ID }
+/** Plates on the wall: drawn on its plane, so snapped with it, and drawn after its art, which they cover in the depth test (LEQUAL). */
+const PLATE: PlaneSpec = { z: WALL_Z, share: WALL_SHARE, anySide: false, self: PLATE_ID }
 /** Art on the wall (lettering, graffiti, indicator lights, gauges) takes all of a lamp, as today's lighting brings it to its own colours. */
 const WALL_ART: PlaneSpec = { z: WALL_Z, share: 1, anySide: false, self: 0 }
-const LEAF: PlaneSpec = { z: LEAF_Z, share: WALL_SHARE, anySide: false, self: 0 }
-const RECESS: PlaneSpec = { z: WALL_Z + RECESS_DEPTH - .05, share: WALL_SHARE, anySide: false, self: 0 }
 /**
  * Structure's fronts at the cut take no lamp: today's terrain stays dark in a lamp's light, and a deck reads as a dark
  * front under a lit top. By day the roof lights' shafts leave them in shade too: they are the section's cut, and a
@@ -302,7 +300,7 @@ export class World3DFrame {
     else if (!run.started && run.entrance && doorwayEntrance(level.entrance) && !run.entrance.kind) playerZ = DOORWAY_Z * (1 - goalEase(run.entrance.elapsed / ENTRANCE_WALK_SECONDS))
     const ROBOT: PlaneSpec = { z: playerZ, share: 1, anySide: true, self: PLAYER_ID }
 
-    // Loose solids: lamp shades and door recesses, drawn; then what only casts shadows.
+    // Loose solids, drawn; then what only casts shadows.
     const loose = this.loose
     loose.reset()
     const meshes = new Map<string, MeshPlan>()
@@ -402,13 +400,7 @@ export class World3DFrame {
       for (const [x, y, w, h] of emitterCaps(f)) loose.box(x, y, CUT_Z + .1, x + w, y + h, CUT_Z + EMITTER_DEPTH, slabFaces('#526571'), MECHANISM_ID, night ? .65 : 0)
     }
     meshes.set('rails', { buffer: 'loose', range: loose.range(railsStart) })
-    // Recesses are drawn, not cast: they are behind the wall.
     const doors = [...level.courseDoors ?? [], ...level.bulkheads ?? []].filter(door => !('dispatch' in door && door.dispatch))
-    const recesses: MeshRange[] = []
-    const recessStart = loose.start()
-    for (const door of doors) { const first = loose.start(); doorRecess(loose, hubDoorBounds(door), 'to' in door); recesses.push(loose.range(first)) }
-    const afterRecesses = loose.start()
-    recesses.forEach((range, i) => meshes.set(`recess:${i}`, { buffer: 'loose', range, depthAlways: true }))
 
     // The frame's art, in today's order, each drawing on its plane.
     const plates: { x: number; y: number; w: number; h: number }[] = []
@@ -445,7 +437,7 @@ export class World3DFrame {
         if (doorwayEntrance(level.entrance) && !run.started && run.entrance) wallPaint(ctx, 0, () => drawDoorway(ctx, entranceDoor(level.entrance), entranceOpening(run.entrance!.elapsed)))
         for (const robot of run.robots) drawRobotPortal(ctx, robot, false, paint)
       })
-      this.hubDoors(run, ctx, recorder, on, paint, doors, plates)
+      this.hubDoors(run, ctx, on, paint, doors, plates)
       on(PLATE, () => {
         const clockFinished = run.exit !== null, clockStopped = !clockFinished && run.timeStopRemaining > 0
         const clockFast = !clockFinished && !clockStopped && run.timeFastRemaining > 0
@@ -558,7 +550,6 @@ export class World3DFrame {
     })
     if (recorder.unsupported) return this.decline(recorder.unsupported)
 
-    void recessStart; void afterRecesses
     const recorded = performance.now()
 
     const builder = this.builder
@@ -617,8 +608,8 @@ export class World3DFrame {
     return stats
   }
 
-  /** A facility area's doors as recesses, its boards and placards as plates, and its door lettering on the wall. */
-  private hubDoors(run: Run, ctx: CanvasRenderingContext2D, recorder: GlRecorder, on: (spec: PlaneSpec, draw: () => void) => void, paint: WorldPaint,
+  /** A facility area's doors flat on the wall, its boards and placards as plates, and its door lettering on the wall. */
+  private hubDoors(run: Run, ctx: CanvasRenderingContext2D, on: (spec: PlaneSpec, draw: () => void) => void, paint: WorldPaint,
     doors: readonly (NonNullable<JumpLevel['courseDoors']>[number] | NonNullable<JumpLevel['bulkheads']>[number])[], plates: { x: number; y: number; w: number; h: number }[]) {
     const level = run.level, hub = run.hub
     on(PLATE, () => {
@@ -628,30 +619,33 @@ export class World3DFrame {
       }
     })
     const chevrons = doorChevrons(run).walls
-    doors.forEach((door, i) => {
+    doors.forEach(door => {
       const b = hubDoorBounds(door), open = !!hub?.open.has(door.id), bulkhead = 'to' in door
-      // The frame stands proud of the wall, on three sides of the opening; a bulkhead's lintel is striped.
+      // One drawing on the wall, so its parts are snapped together: the frame as one rectangle round the opening (both
+      // centred on the opening, so the jambs come out equal at every camera position), a bulkhead's lintel striped,
+      // then the dark opening, and over it the closed leaves and their seam or the open door's chevrons.
       const frame = bulkhead ? 7 : 3
-      on(PLATE, () => paint(ctx, 0, () => {
-        ctx.fillStyle = bulkhead ? '#5c6460' : '#9aa19c'
-        ctx.fillRect(b.x - frame, b.y - frame, b.w + frame * 2, frame); ctx.fillRect(b.x - frame, b.y, frame, b.h); ctx.fillRect(b.x + b.w, b.y, frame, b.h)
-        if (bulkhead) for (let x = b.x - frame, k = 0; x < b.x + b.w + frame; x += 8, k++) {
-          ctx.fillStyle = k % 2 ? '#2f3431' : '#d9b545'; ctx.fillRect(x, b.y - frame, Math.min(8, b.x + b.w + frame - x), 4)
-        }
-      }))
       plates.push({ x: b.x - frame, y: b.y - frame, w: b.w + frame * 2, h: frame }, { x: b.x - frame, y: b.y, w: frame, h: b.h }, { x: b.x + b.w, y: b.y, w: frame, h: b.h })
-      on(WALL, () => {
-        ctx.save(); ctx.beginPath(); ctx.rect(b.x, b.y, b.w, b.h); ctx.clip()
-        recorder.mesh(`recess:${i}`)
-        if (!open) on(LEAF, () => paint(ctx, 0, () => {
-          ctx.fillStyle = bulkhead ? '#424a46' : '#4a5450'; ctx.fillRect(b.x, b.y, b.w, b.h)
-          ctx.fillStyle = '#00000030'; ctx.fillRect(b.x + b.w / 2 - .5, b.y, 1, b.h)
-        }))
-        else on(RECESS, () => {
-          const shown = chevrons.find(c => c.x === b.x && c.y === b.y && c.w === b.w && c.h === b.h)
-          if (shown) paint(ctx, .65, () => drawDoorChevrons(ctx, shown, run.activeTime), true, shown)
+      on(PLATE, () => {
+        paint(ctx, 0, () => {
+          // Laid out on whole art pixels from the snapped opening: the frame a whole number of them on every side.
+          const grid = pixelGrid(ctx), [x, y, w, h] = snapRect(grid, b.x, b.y, b.w, b.h), f = snapLength(grid, frame)
+          ctx.fillStyle = bulkhead ? '#5c6460' : '#9aa19c'; ctx.fillRect(x - f, y - f, w + f * 2, h + f)
+          if (bulkhead) {
+            const band = snapLength(grid, 4), step = snapLength(grid, 8)
+            for (let sx = x - f, k = 0; sx < x + w + f - 1e-6; sx += step, k++) {
+              ctx.fillStyle = k % 2 ? '#2f3431' : '#d9b545'; ctx.fillRect(sx, y - f, Math.min(step, x + w + f - sx), band)
+            }
+          }
+          ctx.fillStyle = '#0b0d0c'; ctx.fillRect(x, y, w, h)
+          if (!open) {
+            const seam = snapLength(grid, 1)
+            ctx.fillStyle = bulkhead ? '#424a46' : '#4a5450'; ctx.fillRect(x, y, w, h)
+            ctx.fillStyle = '#00000030'; ctx.fillRect(snapRect(grid, b.x + b.w / 2 - .5, b.y, 1, b.h)[0], y, seam, h)
+          }
         })
-        ctx.restore()
+        const shown = open && chevrons.find(c => c.x === b.x && c.y === b.y && c.w === b.w && c.h === b.h)
+        if (shown) { ctx.save(); ctx.beginPath(); ctx.rect(b.x, b.y, b.w, b.h); ctx.clip(); paint(ctx, .65, () => drawDoorChevrons(ctx, shown, run.activeTime), true, shown); ctx.restore() }
       })
     })
     for (const door of level.courseDoors ?? []) if (door.dispatch) on(WALL, () => drawExitGate(ctx, door, !!hub?.open.has(door.id), paint))
@@ -759,13 +753,3 @@ export class World3DFrame {
   }
 }
 
-/** A doorway's recess behind its opening `b`: jambs, threshold, lintel and a dark back. */
-function doorRecess(mesh: MeshBuilder, b: { x: number; y: number; w: number; h: number }, bulkhead: boolean) {
-  const frame = faceValues(bulkhead ? '#5c6460' : '#9aa19c'), back = WALL_Z + RECESS_DEPTH, dark = '#0b0d0c'
-  const x0 = b.x, x1 = b.x + b.w, y0 = b.y, y1 = b.y + b.h
-  mesh.quad([x0, y0, back], [x1, y0, back], [x1, y1, back], [x0, y1, back], [0, 0, -1], dark)
-  mesh.quad([x0, y1, WALL_Z], [x1, y1, WALL_Z], [x1, y1, back], [x0, y1, back], [0, -1, 0], frame.top)
-  mesh.quad([x0, y0, back], [x1, y0, back], [x1, y0, WALL_Z], [x0, y0, WALL_Z], [0, 1, 0], frame.under)
-  mesh.quad([x0, y0, WALL_Z], [x0, y0, back], [x0, y1, back], [x0, y1, WALL_Z], [1, 0, 0], frame.end)
-  mesh.quad([x1, y0, back], [x1, y0, WALL_Z], [x1, y1, WALL_Z], [x1, y1, back], [-1, 0, 0], frame.end)
-}

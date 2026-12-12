@@ -227,8 +227,8 @@ and screens; the marks on a structure's front.
 | Pressure and gravity plates | A low slab lying on the floor's top (or on the wall or ceiling face it is mounted on): its collision length, 3 high, across the middle of the floor's depth with floor showing in front and behind. Pressed, it sinks toward flush. The owner: plates "should read as rectangular". |
 | Lamp | A small shade at `(x, y, LAMP_Z)` aimed along its `direction`, on a straight arm back to the wall. Seen from the front the arm shows as a short stem above the shade. The light itself is section 6. |
 | Wall lights, coin switch lamps | A small dome a few units proud of the wall. |
-| Doors (entrance, exit, hub doors, bulkheads, the facility exit) | A real opening in the wall: a recess about 10 deep with a dark inside, leaves set back in it when shut, the threshold level with the floor's back edge. No painted frame planes. |
-| Signs, placards, screens, clocks, timers, the evaluation board | A thin plate 3 proud of the wall with its glass and lettering flat on the front. The owner: "There is no need to add depth to things that don't actually have depth." Their thickness shows only as the slim shadow they leave. |
+| Doors (entrance, exit, hub doors, bulkheads, the facility exit) | Flat on the wall, as today's: frame, dark opening, leaves, seam and chevrons in one drawing, snapped once (section 12, "Doors and plates flat on the wall"). The frame keeps its slim shadow on the wall. |
+| Signs, placards, screens, clocks, timers, the evaluation board | Flat on the wall's plane, glass and lettering included. The owner: "There is no need to add depth to things that don't actually have depth." Their thickness shows only as the slim shadow they leave, as if 3 proud. |
 | Loose wall panels | A thin plate hinged off the wall at its `hang`, as drawn today but really tilted, shadowing the wall. |
 | Pipes | Round tubes of their `size` standing just off the wall, with their brackets. Rust and leaks stay as marks. |
 | Charging bays and pods | A housing proud of the wall with a recess; the cover is a plate over it. |
@@ -470,7 +470,7 @@ before one room was right; do the opposite.
    lamps; section 12). Structure as prisms with form
    values; lamps as real lights with structure shadows and the wall's share;
    lamp shades on arms; haze and beam; the robot lit and shadowing the floor;
-   doors as recesses; signs and the evaluation board as plates; the ladder and
+   doors, signs and the evaluation board flat on the wall; the ladder and
    the climb in front of it. Send frames and a short film of walking and
    climbing as soon as this stands up, beside `nick-1.png`. Then carry on.
 3. **One room, whole, by day: Boxes, and a water room.** The sun and its
@@ -604,9 +604,8 @@ Each change from the numbers and methods above, with the reason. The code is in
   room, so a lens flush with the rim faces away from it and could not be seen;
   today's art shows it as a lit strip, and so does this.
 - **Door frames are plates.** Today's 3 unit frame (7 with hazard stripes on a
-  bulkhead) stands 3 units proud of the wall on three sides of the opening, and
-  shadows the wall like any plate. A recess 10 deep shows its jambs only a
-  unit or two wide from this eye, so without the frame a door read as a hole.
+  bulkhead) shadows the wall like any plate on three sides of the opening.
+  (Superseded in section 12: doors and plates are drawn flat on the wall.)
 
 Stage 2 measurements (Assessment wing at World I's door, 1600 by 900 at device
 pixel ratio 2, hardware Chrome on an Apple Silicon Mac, 400 frames, two rounds,
@@ -1050,3 +1049,29 @@ The owner's next round (2026-12-12):
   line through the lamp's cone in today's is not matched (left open). Full
   Tilt's top faces carry the moss, and the hazard stripes run unbroken with the
   top's front edge meeting them (polish H, already so since 840479f).
+- **Doors and plates flat on the wall (the owner: "There is some subpixel
+  weirdness going on with doors as the camera moves").** A door was drawn on
+  four planes, each snapped to the art pixel on its own: its frame on a plate 3
+  proud, its recess (jambs, threshold, lintel and dark back, 10 deep) on the
+  wall, its leaves 4 behind the wall and its chevrons at the recess's back. Their
+  parallax against each other is under an art pixel, so the rounding flipped at
+  different camera positions: the frame hopped a pixel against the opening, one
+  jamb read thick and the other thin, and the recess's jambs, under a pixel wide,
+  came and went. A frame 3 proud and a recess 10 deep, 106 back, have no depth
+  the eye can see, so a door is now one drawing on the wall, as today's: one
+  rectangle for the frame round the opening, laid out on whole art pixels from
+  the snapped opening so both jambs and the lintel are the same whole number of
+  pixels at every camera position, then the dark opening and over it the leaves
+  and seam, or the chevrons. The recess, its leaves' plane and the chevrons'
+  plane are gone. The same holds for everything on plates (signs, placards and
+  their screens, evaluation boards, clocks, coin meters): drawn on the wall's own
+  plane, so they are snapped with the doors and lettering beside them. Plates and
+  door frames keep their slim shadows on the wall as if 3 proud. A robot going
+  through a door stops just in front of the wall (it used to step 6 behind it,
+  into the recess) and fades as today's does. Checked every frame while the
+  camera travels: Boot Camp's HOP SKIP JUMP I door and its placard (jambs 6 and
+  6 device pixels, the placard 20 from the frame, its screen's layout unchanged,
+  frames 5 to 64), jk's clock (70 frames), the pad there (base and pad), Lock Out
+  I's lower emitter cap and its lens bars (84 frames) and Orientation's pod
+  (bezel against housing, 35 frames). Lamp bells and wall lights were already
+  drawn on the wall; gauges and wall lights share its plane.

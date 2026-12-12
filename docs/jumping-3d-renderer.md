@@ -1,0 +1,421 @@
+# L.A.B. in 3D: build spec for the new world renderer
+
+**Written December 12, 2026.** The owner played the 2.5D trial (look target mode
+4 on branch `claude/lab-look-target-b75616`) and said: "That's not amazing. Here
+is what I want: actually render the scene in 3D. Figure out what the geometry
+should actually be. Let's actually build a properly 2D platformer in 3D but with
+all the great player traversal and model work retained. And the core aesthetic.
+This is effectively a rewrite."
+
+This spec says what the world's geometry is, how it is lit, how it gets on
+screen, and in what order to build it. It replaces the look target work
+(modes 1 to 4), which stays on its own branch as reference only.
+
+## 1. What this is, in one paragraph
+
+L.A.B. stays a 2D platformer: the simulation, collision, input, level files and
+camera do not change, and play still happens on one plane. What changes is what
+is drawn. A level becomes a real scene: a thin slice of a building with a back
+wall, floors and decks that have depth, crates that are cubes, lamps that are
+objects hanging in the room. One perspective camera looks into that slice, a
+depth buffer decides what hides what, and real lights decide what is bright and
+where every shadow falls. The robot and Rbot keep their drawings and their
+animation exactly, and stand inside the scene: lit by it and casting shadows in
+it.
+
+## 2. Why the 2.5D trial fell short, and what the references show
+
+Mode 4 already used a true perspective projection, and it still read as the old
+flat game with thin tops added. Its projection was not the problem. What it
+lacked was light: decks were dark masses with a slim lit strip, nothing cast a
+shadow on the wall, nothing but tops ever took a lamp's light, and every surface
+was a painted plane with rules about when to show it.
+
+The owner's two reference images are in
+`/Users/nick/code/arcade/.local/look/inspiration/` (`nick-1.png`, a night room
+with decks, lamps and a row of pressure plates; `nick-2.png`, a crate on a block
+by day beside water). He made them with an image generator to express a vision,
+and said: "I am counting on you to interpret that and retain the essence of what
+makes the game LAB and fun to play." Open both before building and hold every
+stage's frames beside them.
+
+What makes them work, and what this renderer must deliver:
+
+- Decks throw shadows on the wall behind them. That, more than any perspective,
+  is what says the deck stands off the wall.
+- Tops catch the lamp and are the brightest thing on a deck. Fronts sit in
+  their own darker value and still read as a material.
+- The lamp is an object, with a cone of light in the air under it and a pool
+  where the light lands.
+- The crate is a cube: three faces, three values, a shadow on the block and on
+  the wall.
+- Things fixed to the wall (the clock, the loose panel) stand a little proud of
+  it and shadow it.
+- The eye is only a little above. Depth is slim. Nothing shouts "3D".
+
+What not to take: their soft gradients, texture, noise, bloom, or the zoom. The
+game's art is flat fills with hard edges, and that stays (section 3).
+
+## 3. What must not change
+
+- **Play.** Simulation, physics, collision, contact lines, input, timing,
+  scoring, level files and level coordinates. Do not edit a level to suit the
+  renderer. Golden traces hash physics and pose, and must not move.
+- **Camera.** Position, following, look-ahead, and zoom. A point on the play
+  plane lands on the same pixel as it does today.
+- **The robot and Rbot.** Their drawings, proportions, poses and animation
+  (`athleteDraw.ts`, `androidArtwork.ts`, the rig and the poses). They are flat
+  figure art today, not meshes, and they stay that art. This work gives them a
+  place in the scene; it does not remodel them.
+- **Particles and effects** (dust, sparks, splashes, boot jets): same drawings.
+- **The character of the lighting.** Night is dark with lamps; day is bright
+  and airy. A lamp's light is one flat value inside a cone with a crisp edge and
+  no falloff with distance. Lamps combine by the brightest, not by adding.
+  Shadows are hard. Lamp positions, directions, spreads, power, switching,
+  flicker and EMP behaviour come from the level as today. The haze round a lamp
+  and the faint beam under it stay.
+- **The art's house rules.** Flat fills only. No outlines, strokes used as
+  edges, bevel strips, rings, gradients, glows on surfaces, textures added for
+  richness, or blur. Crisp art pixels (the 2x art pixel convention), dot matrix
+  screens. Everything in the room must be something real with a purpose in the
+  building: no scattered hardware, no decorative supports.
+- **The other renderers.** With the new renderer off, every pixel is as it is on
+  `main`. The Canvas renderer stays for the level studio, thumbnails, the
+  lighting lab, model review and endings, and as the fallback.
+
+What deliberately changes: terrain, the wall and mechanisms receive light and
+shadow (today they take ambient only), and the things in section 5 become
+solids. The lighting contract in [jumping-lighting.md](jumping-lighting.md)
+excludes "material normals" and "3D shading"; this renderer overrides that for
+itself and nothing else.
+
+## 4. Space, units and the camera
+
+World axes: `x` right and `y` down, exactly the level's coordinates; `z` into
+the screen, zero on the play plane, negative toward the viewer, positive toward
+the back wall. For scale: the robot is 24 wide and 62 tall, so about 34 units
+are a metre.
+
+```
+CUT_Z   = -20     the front of everything built into the room
+WALL_Z  = +76     the back wall
+LAMP_Z  = -10     a lamp's bulb
+EYE     = { above: 1000, distance: 6000 }
+```
+
+The room is 96 deep, a little under three metres: a corridor's depth. The robot
+walks 20 in from the front edge, with most of the floor behind it.
+
+**The camera** is a perspective camera that looks straight along `z` (no tilt,
+so verticals stay vertical), placed `EYE.distance` in front of the play plane
+and `EYE.above` above the centre of the view, with its frustum shifted so the
+play plane fills the view exactly as today:
+
+```
+V             = (camera centre x, camera centre y - EYE.above)
+s(z)          = EYE.distance / (EYE.distance + z)
+screen(p, z)  = V + (p - V) * s(z)          then the usual view and zoom
+```
+
+Build that as one projection matrix and use it for everything. The play plane
+does not move. The back wall draws at 0.987 scale about `V`; the cut plane at
+1.003. `V` follows the camera in both axes with no damping.
+
+What those numbers give at the usual desktop view (about 1440 by 900 units):
+a floor's 96 units of depth show as about 9 units at the top of the view, 16 in
+the middle and 23 at the bottom; an end face at the side of the view is about
+11 wide; no underside is ever seen. The wall's foot sits at the back edge of
+the floor, 12 or so units above the robot's feet: the door is behind the robot,
+not under it.
+
+These four numbers are starting values chosen against the references. Judge
+them by frames at play scale; if one is wrong, change it, and record the new
+value and the reason in this document. There are no dials in the game.
+
+Depth buffer: the scene spans only a few hundred units of `z`, so give depth a
+linear mapping over a fixed range (about -300 to +300) and 24 bits.
+
+## 5. The geometry: what each thing really is
+
+The model is an architect's section: the building cut by a vertical plane at
+`CUT_Z` with the near part taken away, so we look into a slice of rooms against
+their back wall. Three kinds of thing live in it.
+
+**Structure** is whatever the level calls terrain or a moving mechanism. Each
+piece is its side view outline (the polygon collision already uses,
+`platformOutline`) pushed straight through the whole depth of the room, from
+`CUT_Z` to `WALL_Z`. One consequence matters for everything after: structure is
+the same at every depth, so whether a lamp can see a point depends only on
+their positions in the side view. Today's 2D shadows are already exactly right
+for it.
+
+**Loose things** are in the room but do not fill its depth: crates, balls, the
+robots, plates, pipes, lamps. Each has a real depth of its own.
+
+**Surfaces** are flat art on a plane: the wall's paint, panel joints, writing
+and screens; the marks on a structure's front.
+
+| Thing | Geometry |
+| --- | --- |
+| Terrain (every `platforms[]` piece) | Prism from `CUT_Z` to `WALL_Z`. Faces come from the exposed boundary of the union of touching pieces (`terrainBoundary` in `lightingBoundary.ts` already computes it), never from the seams between an author's rectangles. A boundary edge becomes a quad through the depth: a top, an end or an underside by its normal. The front is the piece's fill at `CUT_Z`, carrying its material's own marks. |
+| The room's enclosing floor, ceiling and side walls (generated in `levelTerrain`) and the mass outside the room | The same prisms, cut at `CUT_Z`. |
+| Gates, lifts, moving platforms | Prisms through the full depth, moving with the mechanism. A gate closes the whole corridor. |
+| Back wall | One plane at `WALL_Z` carrying the wall's art as it is drawn today: fill, panel joints, finish, stains, writing, graffiti, wiring, stripes. It now receives light and shadow. |
+| Crate | A box: its square in the side view, turning with the physics body, and as deep as it is wide up to the room's depth, centred on the play plane and pushed back if that would put its front past `CUT_Z`. Front carries today's crate art without its painted bevel strips. |
+| Ball | A sphere about the play plane (as deep as the room at most), in the game's flat language: one body value, one lighter cap where a light reaches it, its rolling mark on the front. |
+| Gadget sleeve, pickups, coins | Their art today, on the play plane. Leave them until the room around them is right. |
+| Robot, Rbot, shovebots | Their figure art on the play plane, back limbs a few units behind and front limbs a few in front so the depth buffer agrees with the painter's order they use today. For shadows only, each stands in for a solid: its traced outline (`athleteShadow.ts`) through 12 units either side of the play plane, times its size. |
+| Pressure and gravity plates | A low slab lying on the floor's top (or on the wall or ceiling face it is mounted on): its collision length, 3 high, across the middle of the floor's depth with floor showing in front and behind. Pressed, it sinks toward flush. The owner: plates "should read as rectangular". |
+| Lamp | A small shade at `(x, y, LAMP_Z)` aimed along its `direction`, on a straight arm back to the wall. Seen from the front the arm shows as a short stem above the shade. The light itself is section 6. |
+| Wall lights, coin switch lamps | A small dome a few units proud of the wall. |
+| Doors (entrance, exit, hub doors, bulkheads, the facility exit) | A real opening in the wall: a recess about 10 deep with a dark inside, leaves set back in it when shut, the threshold level with the floor's back edge. No painted frame planes. |
+| Signs, placards, screens, clocks, timers, the evaluation board | A thin plate 3 proud of the wall with its glass and lettering flat on the front. The owner: "There is no need to add depth to things that don't actually have depth." Their thickness shows only as the slim shadow they leave. |
+| Loose wall panels | A thin plate hinged off the wall at its `hang`, as drawn today but really tilted, shadowing the wall. |
+| Pipes | Round tubes of their `size` standing just off the wall, with their brackets. Rust and leaks stay as marks. |
+| Charging bays and pods | A housing proud of the wall with a recess; the cover is a plate over it. |
+| Ladders | Two rails and rungs standing just in front of `CUT_Z`, fixed to the fronts of the decks they pass. A climber is in front of the ladder (section 8). |
+| Ropes | A cord on the play plane, as today, hung from a real anchor. |
+| Water | A volume through the room's depth: a pale top surface following the waves, and a front tint over what swims in it, as today. |
+| Force fields | A sheet through the room's depth, in its ink, lit by itself. |
+| Hazard trim, ice glaze, ground cover, wear marks | On the faces they belong to: trim on the front's lip and the top's front edge; glaze and cover on the top; wear on the front. |
+| Sky, clouds, cave and painted back walls, the bus | Later (stage 6). Until then a landscape level may fall back to today's renderer. |
+
+Rules that apply to all of it:
+
+- **Nothing is shown or hidden by rule.** Every face of every solid is in the
+  scene; the camera and the depth buffer decide. From this eye that means tops,
+  one end at most, and no undersides, but that is a result, not a special case.
+  There are no cheats of the kind mode 4 had (fronts trimmed to the collision
+  line, a floor with no front edge).
+- **Honest overlap.** A front at `CUT_Z` stands 20 nearer than the robot, so a
+  ceiling's front hangs 3 to 5 units over the space under it, and a block's
+  front covers a few units of a robot pressed against its far side near the
+  edge of the view. That is correct. Check the lowest crawl spaces (Spelunk,
+  Nine): if the robot's head reads as cut off there, show the frame and say so
+  rather than shearing the geometry.
+- **Form before light.** Every face has a value from which way it faces,
+  before any lamp: tops lightest, fronts the body value, ends a step darker,
+  anything facing down darkest. One palette module holds three values for every
+  material, derived from the colours the art uses today
+  (`lookTargetPalette.ts` on the old branch is a start). No new hues.
+- **The old painted depth goes.** In this renderer drop the 2 unit lit strip and
+  3 unit dark strip along terrain edges, crate bevels, door frame planes and any
+  other paint that fakes a face. Real faces replace them.
+
+## 6. Light
+
+Light is real in this scene, and it keeps the game's rules: flat, neutral, hard
+edged, no falloff, brightest wins.
+
+**Ambient.** Night 0.35, day as section 6.3. Regional day and night, and
+daylight spilling through openings, stay as the existing 2D ambient field, read
+at a fragment's own `x` and `y`. Ambient is multiplied by the face's form value
+(section 5).
+
+### 6.1 Lamps
+
+A lamp is a point at `(x, y, LAMP_Z)` with a true cone: its axis along the
+level's `direction` in the side view, its angle the level's `spread`. A point is
+lit by a lamp when it is inside the cone, the surface there faces the lamp, and
+nothing stands between them.
+
+```
+light = ambient(x, y) * form(n)
+      + (1 - ambient) * max over lamps of [ cone * faces(n) * visible * share * power ]
+```
+
+- `cone` is 1 inside and 0 outside with the same crisp edge as today (a band no
+  wider than 2 units). In 3D a cone meets the back wall in a curve: the pool on
+  the wall starts some way below a lamp with a rounded head and widens into the
+  wedge the game shows now. The haze and beam fill the air between the lamp and
+  the pool, as section 6.4.
+- `faces` is 1 where the surface is turned toward the lamp and 0 where it is
+  turned away, with no gradient between. Figures, balls, particles and other
+  round or flat art take light from any side.
+- `share` is how much of the lamp a kind of surface takes: 1 for tops, ends,
+  loose solids and figures; about 0.3 for the back wall and the art on it. The
+  wall is lit at a glancing angle and must stay the quiet ground the lit things
+  stand against. Tune that one number against `nick-1.png`.
+- `power` is the lamp's switch fade and flicker, as today.
+- Lit surfaces take the haze's own warm white (`#f4f2e9`) as the lamp's colour.
+  That is the only tint.
+- Fronts at `CUT_Z` face away from every lamp and stay in their ambient value.
+  That is right: at night a deck is a dark front under a lit top.
+
+**Visibility has two parts**, and the split is what makes this cheap and exact:
+
+1. *Structure.* Because structure fills the room's depth, a lamp sees a point
+   if and only if the straight line between them in the side view misses all
+   structure. So structure's shadows are today's shadows, extended through
+   depth: across tops, down ends, over crates and figures, and onto the back
+   wall. This is where the deck shadows on the wall come from.
+2. *Loose things.* Crates, balls, robots, plates, pipes, lamp shades, signs and
+   panels shadow in true 3D: onto floors, onto each other, and onto the wall
+   where the geometry puts them. Each is, for this purpose, an outline in the
+   side view with a near and a far depth.
+
+Recommended method: one small polar visibility map per lamp. Indexed by the
+angle from the lamp in the side view, it stores the distance to the first
+structure edge (built from the same exposed boundary edges the lighting uses
+today, with the exact ray and segment distance computed per texel). A second map
+of the same shape stores, for the loose things along each angle, where the ray
+enters and leaves the nearest one, that thing's depth range and its identity, so
+a receiver can test whether the ray from the lamp is inside the thing's depth
+while crossing its outline, and can skip itself. A fragment then costs two
+lookups per lamp, edges stay hard at any zoom, and a lamp with a 160 degree
+spread costs the same as one with 20. Rebuild a lamp's structure map only when a
+mechanism it can see moves; rebuild loose maps each frame for lamps that reach
+the view. Ordinary perspective shadow maps do not suit lamps that spread up to
+160 degrees. If you find a better method, use it, but the results above are the
+requirement: structure shadows identical to today's shapes, loose shadows in
+true 3D, hard edges, no shimmer as the camera moves.
+
+Shovebot headlights are lamps on the play plane and go through the same path.
+
+### 6.2 What shadows should look like
+
+- Flat, hard, one value: a shadow returns a lit surface to its ambient value.
+- A robot under a lamp has a shadow on the floor that starts at its feet and
+  stretches away from the lamp. In the air its shadow stays on the floor and
+  meets it on landing.
+- A crate shadows the floor beside it and the wall behind it. A lamp's arm and
+  shade, a pipe, a sign and a loose panel each leave a slim shadow on the wall.
+- No shadow may flicker while its caster walks. Close gaps and drop slivers
+  smaller than a couple of units.
+
+### 6.3 Day
+
+The sun is one distant light. In the side view it keeps today's direction (25
+degrees from vertical, from above and to the left). It gains a lean into the
+room, so it comes from above, to the left, and from the viewer's side:
+
+```
+SUN = normalize(sin 25deg, cos 25deg, 0.35)     travelling right, down and toward the wall
+DAY = { shade: 0.88, sun: 1.0 }
+```
+
+So by day everything shadows the wall behind it and the floor to its right:
+decks, crates, the robot, pipes, loose panels. A surface the sun reaches is at
+full value; a surface in shadow, or turned from the sun, is at `shade` times its
+form value. Today's day is 0.95 with the sun adding the last 0.05, which makes
+shadows invisible; `shade` is lower so they can be seen, and it is the number to
+tune against `nick-2.png` so the room stays bright and airy. Fronts face the
+sun and are lit by day.
+
+The sun's visibility is an ordinary depth map from the sun's direction over the
+part of the room in view, with every solid in it. Keep it stable as the camera
+moves (snap it to its own texels) so edges do not crawl.
+
+### 6.4 Haze, beams and things that light themselves
+
+- The glow at a lamp and the faint beam under it are the light in the room's
+  air. Keep them as they are (the 2D lamp field can go on being drawn for them
+  alone), placed at the lamp's depth so solids nearer than the lamp cover them.
+- Screens, clock digits, live wires, eyes, visor, goal lens and sparks keep
+  their floors and full exposure as today (the `paint` exposure classes in
+  `worldPaint.ts`). A self lit thing lights nothing else.
+
+## 7. Flat art in a 3D scene
+
+Today every drawing is Canvas 2D calls replayed into WebGL by the recorder
+(`webgl/recorder.ts`, `scene.ts`, `glFrame.ts`; see
+[jumping-webgl-renderer.md](jumping-webgl-renderer.md)). Keep that path for
+everything that is a surface or a figure: the wall and its art, the marks on
+fronts, the robots, particles, text, screens. Each recorded draw gains a plane
+(its `z`), a kind (wall, front, figure, self lit) for the light, and whether it
+writes depth.
+
+Add beside it a mesh path for solids: positions, normals, a material value,
+static buffers for structure built once per level, small dynamic buffers for
+loose things. Both paths draw into one target with one depth buffer through the
+one projection.
+
+Crispness is part of the look. Record the art for a plane with that plane's own
+transform to the screen (so `pixelGrid.ts` snapping still sees the truth), and
+round each plane's offset to whole canvas pixels as the camera does today.
+Lettering and dot matrix screens on the wall must be as sharp as they are on
+`main` at 400%, standing still and with the camera moving.
+
+Write this renderer in the existing WebGL 2 code, not on a 3D library. The
+scene is small (a few thousand triangles), the look needs its own shaders
+either way, and the recorder, the art pixel pipeline, the ambient field and the
+haze all live there already.
+
+## 8. Where the robot stands
+
+The robot's depth follows what it is doing, eased over the move so nothing
+pops:
+
+- On the ground, in the air, on a rope, in water: the play plane.
+- On a ladder: just in front of it, in front of the decks the ladder passes.
+- Going through a door: back to the wall, into the opening.
+- Hanging from a ledge or pressed to a wall: the play plane; the few units of
+  overlap that perspective gives are correct.
+
+The same for Rbot and shovebots. If any pose puts a limb inside structure in a
+way that hides it and looks wrong (a mantle over a corner, a ledge grab), show
+the frame and propose the smallest honest fix.
+
+## 9. Switching it on, and what it leaves alone
+
+- `?renderer=3d` in the address, or `localStorage['jumping:renderer'] = '3d'`,
+  in dev builds, read once at page load. Default stays today's renderer until
+  the owner decides otherwise.
+- A frame the 3D renderer cannot draw yet falls back whole to today's renderer,
+  never half and half, and says so once in the console with the reason.
+- The studio, thumbnails, lighting lab, model review, endings and the arcade
+  preview are out of scope and stay on Canvas.
+- Do not carry the look target flag or its modes into this branch.
+
+## 10. Order of work
+
+Build a complete room first, then widen. The 2.5D trial covered every level
+before one room was right; do the opposite.
+
+1. **Skeleton.** The flag, the depth target, the projection, and today's art
+   placed on its planes (wall art at `WALL_Z`, the rest on the play plane). The
+   picture should be today's with the wall slightly back. Check crispness now.
+2. **One room, whole, at night: the Concourse.** Structure as prisms with form
+   values; lamps as real lights with structure shadows and the wall's share;
+   lamp shades on arms; haze and beam; the robot lit and shadowing the floor;
+   doors as recesses; signs and the evaluation board as plates; the ladder and
+   the climb in front of it. Send frames and a short film of walking and
+   climbing as soon as this stands up, beside `nick-1.png`. Then carry on.
+3. **One room, whole, by day: Boxes, and a water room.** The sun and its
+   shadows, crates as cubes at rest and tumbling, balls, plates, water. Frames
+   beside `nick-2.png`.
+4. **Every indoor course and facility area.** Movers, gates, lifts, force
+   fields, gravity plates, pipes, loose panels, charging bays, wall lights,
+   pickups, gadgets, Rbot, shovebots and their headlights, regional lighting
+   and daylight through openings, EMP and switching.
+5. **Performance.** Frame time against today's renderer on the Concourse, Tower
+   II, Full Tilt and Escapade; lamp maps rebuilt only when needed; nothing
+   rebuilt per frame that does not move.
+6. **Outdoors.** Sky, clouds, cave and painted back walls, the bus and its
+   ending, Exit II.
+7. **Write it down.** Fold what was built, and every number that changed, into
+   this document; note in [jumping-lighting.md](jumping-lighting.md) and
+   [jumping-webgl-renderer.md](jumping-webgl-renderer.md) what the 3D renderer
+   does differently.
+
+## 11. Done means
+
+For each stage, checked by you and stated as checked or not checked:
+
+- With the flag off, pixels identical to `main`. `npx tsc -b`, eslint and
+  `npm run levels:check` pass. `npm run test:fast` fails no test that `main`
+  does not (192 fail there today, from stale golden traces).
+- Frames at play scale, by day and at night, and films made with normal
+  controls through the input recorder: walking the length of a room; a jump and
+  landing under a lamp and in the sun; pushing a crate until it tips and
+  standing on it; a ledge grab and climb; a ladder past two decks; the lowest
+  crawl spaces; a gate lifting; swimming; entering a door.
+- In every frame: one viewpoint; shadows where the geometry puts them and
+  nowhere else; no face flickering, no holes at joins, no shimmer on shadow
+  edges while the camera moves; lettering crisp.
+- Frame time reported in milliseconds against today's renderer on the same
+  machine, with the method.
+- A plain list of what looks wrong or unfinished, with the frame that shows it.
+
+The owner judges this by playing it. Frames and films are for catching mistakes
+before he does; they are not the verdict.

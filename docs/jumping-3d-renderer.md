@@ -686,3 +686,68 @@ Changes after the lead's review of bfb7a31:
   reference has it, and by day it turned the wall into graph paper.
   (`drawLevelBackdrop` and `drawLoosePanels` take a `fineGrid` switch, on by
   default, so today's renderer is unchanged: nine scenes pixel-identical.)
+- **The camera's own small moves, filmed** (Assessment wing: a crouch pan,
+  look-ahead running each way along the deck and off its end, the landing
+  settle, a crouch on the floor; 760 frames with the camera logged each frame).
+  The room moves with the camera alone and nothing jumps: look-ahead ramps
+  1.7, 3.4, 5.0 and 6.7 units a frame up to 6.7 and back down to rest the same
+  way, the landing settle is one step of 3.4 then two of 1.7 back, and every
+  step is a whole canvas pixel (1.68 units at this zoom). One long frame
+  remains open for stage 5: about 150 ms at the first key press in 3D. None of
+  the renderer's record, build or draw time grows there (the gap is between
+  frames, not in one), today's renderer has no such frame, and it does not
+  happen when any key was pressed earlier, so it looks like first-input work in
+  the page or browser rather than the renderer's drawing; not yet proved.
+
+Stage 4, every indoor course and facility area:
+
+- **Every indoor room now draws in 3D**, all 57 of them; Exit II is a
+  landscape and waits for stage 6. Lighting regions no longer fall back at
+  night (Orientation, Exit I): today's air field (Night and Day regions, and
+  daylight through openings with the rock's shadows) is drawn over the lamp
+  mask's rectangle and sets each face's ambient, cool in Night regions as the
+  rest of the 3D night, neutral at the Day level (0.95) in Day ones. A face
+  reads the field 4 units off itself: a texel straddling rock and air striped
+  the rock's sloping tops at 0.75. The robot and wall lettering take their
+  region's materials, as today.
+- **Gates and lifts** are prisms through the room's depth, moving with the
+  mechanism, today's art on their fronts at the cut.
+- **Plates on any face.** Pressure plates on the ceiling or a wall, and gravity
+  plates on any face, are slabs like the floor plates: today's base and pad (or
+  emitter) on the face they are mounted on, across the middle of its depth. A
+  live emitter keeps the 0.65 floor at night, as a pressed pad does.
+- **Force fields** are a translucent sheet through the room's depth along the
+  band's middle, in the field's core ink at 0.42, lit by itself, with emitter
+  rails through the depth at its ends; the field's art draws at the cut, the
+  sheet's near edge. Seen almost edge on, the sheet shows as a sliver that
+  widens toward the edges of the view. Translucent meshes test depth and leave
+  it, so a robot standing in a red field still draws.
+- **Pipes** are tubes of their size 1 unit off the wall, swept along today's
+  centre line through its elbows, in 12 facets that take today's lit, body and
+  shaded colours by which way they face (lit toward the upper left), with
+  flanges and straps as bands and bolts on the wall; rust stays on the wall.
+- **Loose panels** leave on the wall only what is behind them (the void, its
+  services, the frame's shade, the empty bolt holes, the stains) and hang as
+  3 unit plates turned about their bolt as today, leaning off the wall away from
+  it until the dropped corner stands 5 proud. The face is the wall's paint and
+  takes the wall's share of a lamp by the wedge (as a solid it took the half
+  share and read far paler than the wall). The joints' lip and shade are marks
+  on the face; the painted shadow and painted edge strip are gone.
+- **Far lamps leave the wall's fittings out of their shadows.** A pipe or panel
+  shadows the wall only in the light of a lamp within 420 units of it. A far
+  lamp's light grazes the wall, and its shadow cube's texels smeared a panel's
+  shadow into a staircase tens of units long (Quarantine III's corner lamp,
+  1,650 away, threw one 100 units off in steps of about 65).
+- **Charging bays and pods** are housings: today's capsule shell as a ring
+  round the recess, standing from the wall to 16 in front of the play plane so
+  the robot sleeping in it is inside it, its outer faces and the recess's
+  lining in form values, the sill a block across the mouth, the cradle on the
+  wall at the back, and the glass cover and bezel on the housing's front.
+  Before, the housing was on the wall and the cover on the play plane, 106
+  apart, and a lamp's shadow cut across the robot in the glass.
+- **Robots, shovebots and headlights, EMP and switching** need nothing new:
+  the 3D frame draws them from the game's state each frame (headlights are
+  lamps among `sources`, which fade as today's do; wall lights, gauges, plates
+  and fields show the switch and power states). Rbot in Spelunk and Quarantine
+  III is checked in frames; an EMP and a power-down have not yet been played
+  through in 3D.

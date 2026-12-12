@@ -37,7 +37,8 @@ export type { Box }
 type Sized = CanvasImageSource & { width: number; height: number }
 /** A texture and how world positions map to its coordinates. `mask` textures colour their coverage with the vertex colour. */
 export interface TexturePaint { source: Sized; toTexture: Matrix; repeat: boolean; smooth: boolean }
-interface Lit { light: Light | null }
+/** `plane`: the 3D renderer's plane (world3d/), when it set one. */
+interface Lit { light: Light | null; plane?: number }
 export type Pass =
   /** Triangles drawn directly: convex fills, opaque strokes, textured quads. */
   | Lit & { kind: 'direct'; draw: Range; depth: number; texture: number; box: Box }
@@ -50,10 +51,12 @@ export type Pass =
   /** A retained layer, drawn here in the frame's order with this clip depth and light. */
   | Lit & { kind: 'scene'; name: string; depth: number }
   /** An airborne effect over the whole view (glFrame.ts), drawn here in the frame's order. */
-  | { kind: 'effect'; name: 'beam' | 'unbeam' | 'glow'; depth: number }
+  | { kind: 'effect'; name: 'beam' | 'unbeam' | 'glow'; depth: number; plane?: number }
   /** `end` is the index of the pass that removes this clip (or the pass count): nothing between draws outside `box`. */
-  | { kind: 'clip'; wind: Range; cover: Range; evenOdd: boolean; depth: number; box: Box; end: number }
-  | { kind: 'unclip'; cover: Range; depth: number; box: Box }
+  | { kind: 'clip'; wind: Range; cover: Range; evenOdd: boolean; depth: number; box: Box; end: number; plane?: number }
+  | { kind: 'unclip'; cover: Range; depth: number; box: Box; plane?: number }
+  /** The 3D renderer's solids (world3d/), drawn here in the frame's order inside the clips at `depth`. */
+  | { kind: 'mesh'; name: string; depth: number; plane?: number }
 
 export interface Scene {
   /** Interleaved vertices: FLOATS_PER_VERTEX floats, then four colour bytes, straight (the shader premultiplies, as Canvas blends). */
@@ -200,6 +203,10 @@ export class SceneBuilder {
   private view: BuildView | null = null
   private device: Matrix = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }
   private fromDevice: Matrix = this.device
+  /** The 3D renderer's planes: each one's world-to-device transform, by index (world3d/). */
+  private planes: readonly Matrix[] = []
+  private plane: number | undefined = undefined
+  private cameraDevice: Matrix = this.device
   private keyBuffer = new Float64Array(1024)
   private scratch: number[] = []
   /** Fans over a unit circle from angle 0, as (cos, sin) pairs, by segment count (negative for anticlockwise). */
@@ -218,12 +225,12 @@ export class SceneBuilder {
    * frame's cache passes a nearby step so its shapes outlive small zoom changes.
    * A frame also gives its view, whose own zoom places sprites on screen.
    */
-  reset(zoom: number, view: BuildView | null = null) {
+  reset(zoom: number, view: BuildView | null = null, planes: readonly Matrix[] = []) {
     this.count = 0; this.passes = []; this.textures = []; this.clipPasses.clear(); this.unsupported = null
-    this.zoom = zoom; this.view = view
+    this.zoom = zoom; this.view = view; this.planes = planes; this.plane = undefined
     const z = view?.zoom ?? zoom
     this.device = view ? { a: z, b: 0, c: 0, d: z, e: -view.x * z, f: -view.y * z } : { a: z, b: 0, c: 0, d: z, e: 0, f: 0 }
-    this.fromDevice = invert(this.device)
+    this.fromDevice = invert(this.device); this.cameraDevice = this.device
     this.stats = { ops: 0, hits: 0, misses: 0, sprites: 0, ellipses: 0 }
     if (this.cache) {
       if (this.cache.zoom !== zoom) { this.cache.clear(); this.cache.zoom = zoom }
@@ -274,11 +281,23 @@ export class SceneBuilder {
   }
   private direct(draw: Range, depth: number, texture: number, light: Light | null, box: Box) {
     if (!draw.count) return
-    const last = this.passes.at(-1)
-    // Consecutive direct draws with the same clip, paint and light share one draw call.
-    if (last?.kind === 'direct' && last.depth === depth && last.texture === texture && sameLight(last.light, light) && last.draw.first + last.draw.count === draw.first) {
+    const last = this.passes.at(-1), plane = this.plane
+    // Consecutive direct draws with the same clip, paint, light and plane share one draw call.
+    if (last?.kind === 'direct' && last.depth === depth && last.texture === texture && sameLight(last.light, light) && last.plane === plane && last.draw.first + last.draw.count === draw.first) {
       last.draw.count += draw.count; last.box = union(last.box, box)
-    } else this.passes.push({ kind: 'direct', draw, depth, texture, light, box })
+    } else this.passes.push(plane === undefined ? { kind: 'direct', draw, depth, texture, light, box } : { kind: 'direct', draw, depth, texture, light, box, plane })
+  }
+  /** Draw on the 3D renderer's plane `plane` from here: sprites and glows are placed with its transform. */
+  private usePlane(plane: number | undefined) {
+    if (plane === this.plane) return
+    this.plane = plane
+    this.device = plane === undefined ? this.cameraDevice : this.planes[plane] ?? this.cameraDevice
+    this.fromDevice = invert(this.device)
+  }
+  /** A pass on the current plane (the 3D renderer's), as `pass` with the plane added when there is one. */
+  private push(pass: Pass) {
+    if (this.plane !== undefined && pass.kind !== 'scene') (pass as { plane?: number }).plane = this.plane
+    this.passes.push(pass)
   }
 
   /**
@@ -439,6 +458,7 @@ export class SceneBuilder {
     for (let index = 0; index < ops.length; index++) {
       const op = ops[index]
       this.stats.ops++
+      if (this.planes.length) this.usePlane(op.plane)
       switch (op.kind) {
         case 'fill': {
           if (op.shadow) this.glow(op)
@@ -452,7 +472,7 @@ export class SceneBuilder {
           if (!shape.vertices.length) break
           const draw = this.emit(shape.vertices, color, shape.dx, shape.dy, shape.ux, shape.uy)
           if (shape.direct) this.direct(draw, op.depth, texture, op.light, op.box)
-          else this.passes.push({ kind: 'stencil-fill', wind: draw, cover: draw, evenOdd: op.rule === 'evenodd', depth: op.depth, texture, light: op.light, box: op.box })
+          else this.push({ kind: 'stencil-fill', wind: draw, cover: draw, evenOdd: op.rule === 'evenodd', depth: op.depth, texture, light: op.light, box: op.box })
           break
         }
         case 'stroke': {
@@ -467,14 +487,14 @@ export class SceneBuilder {
           if (this.opaque(op.paint, op.alpha) || thin && op.paint.kind === 'pattern') this.direct(draw, op.depth, texture, op.light, op.box)
           else if (thin && op.paint.kind === 'color') {
             const cover = this.emit(rectVertices(op.box), color)
-            this.passes.push({ kind: 'thin-max', draw, cover, color: premultiplied(op.paint.rgba, op.alpha), depth: op.depth, light: op.light, box: op.box })
-          } else this.passes.push({ kind: 'stroke-once', draw, depth: op.depth, texture, light: op.light, box: op.box })
+            this.push({ kind: 'thin-max', draw, cover, color: premultiplied(op.paint.rgba, op.alpha), depth: op.depth, light: op.light, box: op.box })
+          } else this.push({ kind: 'stroke-once', draw, depth: op.depth, texture, light: op.light, box: op.box })
           break
         }
         case 'clip': {
           const shape = this.shape(2, op.commands, op.rule === 'evenodd', false, null)
           const wind = this.emit(shape.vertices, 0, shape.dx, shape.dy, shape.ux, shape.uy), box = op.box
-          this.passes.push({ kind: 'clip', wind, cover: wind, evenOdd: op.rule === 'evenodd', depth: op.depth, box, end: Infinity })
+          this.push({ kind: 'clip', wind, cover: wind, evenOdd: op.rule === 'evenodd', depth: op.depth, box, end: Infinity })
           this.clipPasses.set(index, this.passes.length - 1)
           break
         }
@@ -484,14 +504,17 @@ export class SceneBuilder {
           const opened = this.passes[at]
           if (opened.kind !== 'clip') break
           opened.end = this.passes.length
-          this.passes.push({ kind: 'unclip', cover: opened.cover, depth: op.depth, box: opened.box })
+          this.push({ kind: 'unclip', cover: opened.cover, depth: op.depth, box: opened.box })
           break
         }
         case 'scene':
-          this.passes.push({ kind: 'scene', name: op.name, depth: op.depth, light: op.light })
+          this.passes.push(op.plane === undefined ? { kind: 'scene', name: op.name, depth: op.depth, light: op.light } : { kind: 'scene', name: op.name, depth: op.depth, light: op.light, plane: op.plane })
           break
         case 'effect':
-          this.passes.push({ kind: 'effect', name: op.name, depth: op.depth })
+          this.push({ kind: 'effect', name: op.name, depth: op.depth })
+          break
+        case 'mesh':
+          this.push({ kind: 'mesh', name: op.name, depth: op.depth })
           break
         case 'image': {
           const { image, matrix } = op
@@ -535,7 +558,7 @@ export class SceneBuilder {
     }
     const draw = this.emit(out, color), texture = this.patternTexture(op.paint)
     if (this.opaque(op.paint, op.alpha)) this.direct(draw, op.depth, texture, op.light, op.box)
-    else this.passes.push({ kind: 'stroke-once', draw, depth: op.depth, texture, light: op.light, box: op.box })
+    else this.push({ kind: 'stroke-once', draw, depth: op.depth, texture, light: op.light, box: op.box })
   }
 
   /** A sprite placed in device pixels, as a textured quad. */

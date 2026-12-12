@@ -698,6 +698,8 @@ export class GlFrame {
         continue
       }
       if (pass.kind === 'effect') { this.effect(pass.name, depthOffset + pass.depth, hasHaze, view); continue }
+      // Only the 3D renderer records solids (world3d/).
+      if (pass.kind === 'mesh') continue
       // Everything inside an off-screen clip is off screen too: skip to past its removal.
       if (pass.kind === 'clip' && !visible(pass.box)) { i = pass.end; continue }
       if (pass.kind !== 'clip' && pass.kind !== 'unclip' && !visible(pass.box)) continue
@@ -755,7 +757,7 @@ export class GlFrame {
     gl.colorMask(true, true, true, true)
   }
 
-  private pass(pass: Exclude<Pass, { kind: 'scene' }>, textures: readonly TexturePaint[], view: FrameView, target: Target, offset: number, inherited: Light | null) {
+  private pass(pass: Exclude<Pass, { kind: 'scene' | 'effect' | 'mesh' }>, textures: readonly TexturePaint[], view: FrameView, target: Target, offset: number, inherited: Light | null) {
     const gl = this.gl
     const light = 'light' in pass ? pass.light ?? inherited : inherited
     const depth = pass.depth + offset

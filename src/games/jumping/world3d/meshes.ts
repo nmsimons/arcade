@@ -1,0 +1,102 @@
+/**
+ * Solids for the 3D renderer: a vertex format and a builder for faces, boxes and prisms. A vertex is its position
+ * (x, y, z), its outward normal, its colour (four bytes, straight), the loose thing it belongs to (0 for structure,
+ * which never shadows itself through the loose maps) and its readability floor (1 for a face that lights itself).
+ */
+import { parseColor } from '../webgl/recorder.ts'
+import { earClip, signedArea } from '../webgl/geometry.ts'
+
+export const MESH_WORDS = 10
+export const MESH_BYTES = MESH_WORDS * 4
+
+export type Vec3 = readonly [number, number, number]
+
+const packed = new Map<string, number>()
+function pack(color: string) {
+  let value = packed.get(color)
+  if (value === undefined) {
+    const rgba = parseColor(color) ?? [1, 0, 1, 1]
+    const byte = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 255)
+    value = (byte(rgba[0]) | byte(rgba[1]) << 8 | byte(rgba[2]) << 16 | byte(rgba[3]) << 24) >>> 0
+    packed.set(color, value)
+  }
+  return value
+}
+
+export interface MeshRange { first: number; count: number }
+
+export class MeshBuilder {
+  private f32 = new Float32Array(MESH_WORDS * 1024)
+  private u32 = new Uint32Array(this.f32.buffer)
+  count = 0
+
+  reset() { this.count = 0 }
+  private reserve(n: number) {
+    const needed = (this.count + n) * MESH_WORDS
+    if (needed <= this.f32.length) return
+    let size = this.f32.length * 2
+    while (size < needed) size *= 2
+    const next = new Float32Array(size); next.set(this.f32.subarray(0, this.count * MESH_WORDS))
+    this.f32 = next; this.u32 = new Uint32Array(next.buffer)
+  }
+  private vertex(p: Vec3, n: Vec3, color: number, id: number, floor: number) {
+    const w = this.count * MESH_WORDS, f = this.f32
+    f[w] = p[0]; f[w + 1] = p[1]; f[w + 2] = p[2]; f[w + 3] = n[0]; f[w + 4] = n[1]; f[w + 5] = n[2]
+    this.u32[w + 6] = color; f[w + 7] = id; f[w + 8] = floor; f[w + 9] = 0
+    this.count++
+  }
+  /** A flat quad, its corners in order round it. */
+  quad(a: Vec3, b: Vec3, c: Vec3, d: Vec3, n: Vec3, color: string, id = 0, floor = 0) {
+    this.reserve(6)
+    const k = pack(color)
+    for (const p of [a, b, c, a, c, d]) this.vertex(p, n, k, id, floor)
+  }
+  triangle(a: Vec3, b: Vec3, c: Vec3, n: Vec3, color: string, id = 0, floor = 0) {
+    this.reserve(3)
+    const k = pack(color)
+    for (const p of [a, b, c]) this.vertex(p, n, k, id, floor)
+  }
+  /**
+   * An axis-aligned box from (x0, y0, z0) to (x1, y1, z1). `colors` gives each face's colour by the way it faces:
+   * front (toward the viewer), top, end (left and right), under, back.
+   */
+  box(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, colors: { front: string; top: string; end: string; under: string; back?: string }, id = 0, floor = 0) {
+    this.quad([x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [0, 0, -1], colors.front, id, floor)
+    this.quad([x0, y0, z1], [x1, y0, z1], [x1, y0, z0], [x0, y0, z0], [0, -1, 0], colors.top, id, floor)
+    this.quad([x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1], [0, 1, 0], colors.under, id, floor)
+    this.quad([x0, y0, z1], [x0, y0, z0], [x0, y1, z0], [x0, y1, z1], [-1, 0, 0], colors.end, id, floor)
+    this.quad([x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0], [1, 0, 0], colors.end, id, floor)
+    this.quad([x1, y0, z1], [x0, y0, z1], [x0, y1, z1], [x1, y1, z1], [0, 0, 1], colors.back ?? colors.end, id, floor)
+  }
+  /**
+   * A side-view outline (x, y pairs) pushed from `z0` to `z1`: both caps and every side. For shadows only, so one
+   * colour serves. False when the outline cannot be triangulated.
+   */
+  prism(points: readonly number[], z0: number, z1: number, color: string, id: number) {
+    const n = points.length / 2
+    if (n < 3) return false
+    const triangles: number[] = []
+    if (!earClip(points, triangles)) return false
+    // earClip writes five floats a vertex (x, y and three coverage terms).
+    for (let k = 0; k + 14 < triangles.length; k += 15) {
+      const a = [triangles[k], triangles[k + 1]], b = [triangles[k + 5], triangles[k + 6]], c = [triangles[k + 10], triangles[k + 11]]
+      this.triangle([a[0], a[1], z0], [b[0], b[1], z0], [c[0], c[1], z0], [0, 0, -1], color, id)
+      this.triangle([a[0], a[1], z1], [c[0], c[1], z1], [b[0], b[1], z1], [0, 0, 1], color, id)
+    }
+    const clockwise = signedArea(points) > 0
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, ax = points[i * 2], ay = points[i * 2 + 1], bx = points[j * 2], by = points[j * 2 + 1]
+      const dx = bx - ax, dy = by - ay, length = Math.hypot(dx, dy) || 1
+      const normal: Vec3 = clockwise ? [dy / length, -dx / length, 0] : [-dy / length, dx / length, 0]
+      this.quad([ax, ay, z0], [bx, by, z0], [bx, by, z1], [ax, ay, z1], normal, color, id)
+    }
+    return true
+  }
+  /** Mark the start of a range, and close it. */
+  start() { return this.count }
+  range(first: number): MeshRange { return { first, count: this.count - first } }
+  /** The vertices built, as a view (valid until the next build). */
+  get view() { return new Float32Array(this.f32.buffer, 0, this.count * MESH_WORDS) }
+  /** A copy of the vertices, for a buffer kept on the GPU. */
+  copy() { return this.f32.slice(0, this.count * MESH_WORDS) }
+}

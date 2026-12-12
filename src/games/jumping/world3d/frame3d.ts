@@ -1,0 +1,536 @@
+/**
+ * The 3D renderer's world frame (docs/jumping-3d-renderer.md): a level drawn as a thin slice of a building, seen by
+ * one perspective camera, lit by real lamps. Play, the camera and every drawing stay as they are; what changes is
+ * where each drawing lies in the room and what the structure is.
+ *
+ * - The back wall's art lies on the wall plane; signs, boards and placards on plates 3 units proud of it; doors are
+ *   recesses cut into it, their leaves and dark inside set back.
+ * - Structure is solid: its faces through the room are a mesh (structure.ts), its fronts the terrain's own art on
+ *   the cut plane.
+ * - Lamp shades hang on arms from the wall, as meshes.
+ * - The robot's drawing stands on its own plane, the play plane until it climbs a ladder (just in front of it) or
+ *   goes through a door (back into the opening). For shadows it stands in for a solid: its outline 12 units either
+ *   side of where it stands.
+ *
+ * A frame it cannot draw yet (the studio, a landscape, regional lighting) it leaves whole to today's renderer and
+ * says why, once, in the console.
+ */
+import { drawLevelBackdrop, drawTerrain, drawAthlete, drawLadders, drawRopes, drawMovementEffects } from '../render.ts'
+import { drawWallWiring } from '../wallWiring.ts'
+import { drawWallTexts } from '../wallText.ts'
+import { wallWear } from '../wallWear.ts'
+import { wallLettering } from '../wallDoor.ts'
+import { hasRegionLighting } from '../environment.ts'
+import { DAY_AMBIENT_EXPOSURE } from '../daylight.ts'
+import { ambientExposure, nightModeEnabled } from '../ambientLight.ts'
+import { beamHazeStrength } from '../lightFixture.ts'
+import { lightReachesView, sourceCovered, dynamicCasters } from '../lightingModel.ts'
+import type { CasterGroup, LightSource, LightingDefinition } from '../lightingModel.ts'
+import { lampShadowGeometry } from '../lightingGpuShadows.ts'
+import type { Silhouettes } from '../lightingGpuShadows.ts'
+import { NIGHT_PLAYER_COLOR, athleteLightBounds, drawAthleteLights } from '../athleteDraw.ts'
+import { levelHeight } from '../level.ts'
+import type { JumpLevel } from '../level.ts'
+import type { Run } from '../challenge.ts'
+import type { Exposure, WorldPaint } from '../worldPaint.ts'
+import { ambientPaint } from '../worldPaint.ts'
+import { withAthletePose, awakeningPose, presentedAthletePose } from '../athletePose.ts'
+import { reportWall } from '../debugFrames.ts'
+import { lightFieldScale } from '../lightingBudget.ts'
+import { polygonPoints } from '../geometry.ts'
+import { gravityPlateActive } from '../gravity.ts'
+import { drawForceField } from '../forceFieldRender.ts'
+import { drawGravityDust, drawGravityPlate, drawGravityRegion, drawWaterRegion, drawWaterSurfaceDetails } from '../gravityRender.ts'
+import { drawWallLight } from '../wallLight.ts'
+import { drawLevelGauge } from '../levelGauge.ts'
+import { drawWallTimer } from '../wallTimer.ts'
+import { gradeClock, gradeTimes } from '../grading.ts'
+import { powerDownFlash, powerDownWarning, drawPowerDownBorder } from '../powerDownWarning.ts'
+import { drawCoinSwitch } from '../coins.ts'
+import { drawPickup } from '../pickups.ts'
+import { powerOut } from '../power.ts'
+import { doorChevrons, drawGoal, drawGoalDoor, drawMechanism, drawPressurePlate, drawProp, drawRobot, drawRobotPortal, clipAbove, clipBelow } from '../challengeRender.ts'
+import { mechanismCornerRadii } from '../mechanismAppearance.ts'
+import { pressurePlatePosition } from '../pressurePlateMount.ts'
+import { drawFloatSwitchArm } from '../floatSwitch.ts'
+import { ceilingHatchOpening, drawFloorHatch, floorHatchOpening } from '../hatch.ts'
+import { GOAL_OPEN_SECONDS, ENTRANCE_WALK_SECONDS, ROBOT_BAY_WIDTH_SCALE, awakeningProgress, chargingBayOpening, doorwayEntrance, drawChargingBayCover,
+  drawDoorChevrons, drawDoorway, entranceDoor, entranceOpening, entranceVisibility, goalEase } from '../goal.ts'
+import { drawImpactEffects, drawSparkEffects, drawSplashes } from '../impactRender.ts'
+import { drawGadgets } from '../gadgetRender.ts'
+import { glancePose, idleGlance, robotsStir } from '../idleGlance.ts'
+import { bulkheadSign, courseDoorSign, coursePassed, hubDoorBounds, placardBounds } from '../hub.ts'
+import { drawExitGate } from '../exitGate.ts'
+import { drawEvaluationBoard, drawPlacard, placardCabinet } from '../facilityScreens.ts'
+import { bodySize } from '../sizeFrame.ts'
+import type { Player } from '../characterTypes.ts'
+import type { AthletePose } from '../athleteRig.ts'
+import type { WorldFrameStats } from '../worldFrame.ts'
+import { GlRecorder } from '../webgl/recorder.ts'
+import type { Light } from '../webgl/recorder.ts'
+import { SceneBuilder, ShapeCache, buildScene } from '../webgl/scene.ts'
+import type { Scene } from '../webgl/scene.ts'
+import { SpriteCache } from '../webgl/sprites.ts'
+import type { Matrix } from '../webgl/artPath.ts'
+import { CUT_Z, LAMP_Z, WALL_Z, planeBounds, planeDevice, planeScale, rounding, vanishingPoint } from './space.ts'
+import type { View3D } from './space.ts'
+import { Gl3D, MAX_LAMPS } from './gl3d.ts'
+import type { Frame3DPlan, LampPlan3D, MeshPlan, PlanePlan } from './gl3d.ts'
+import { MeshBuilder } from './meshes.ts'
+import type { MeshRange } from './meshes.ts'
+import { buildStructure } from './structure.ts'
+import { faceValues } from './palette3d.ts'
+
+/** How much of a lamp the back wall and the art on it take: it is lit at a glancing angle and stays the quiet ground. */
+export const WALL_SHARE = .15
+/** How deep a doorway's recess is, and where its leaves stand in it. */
+export const RECESS_DEPTH = 10
+const LEAF_Z = WALL_Z + 4
+/** Where a robot climbing a ladder stands: just in front of the ladder, which stands just in front of the cut. */
+export const LADDER_Z = CUT_Z - 1
+export const CLIMBER_Z = CUT_Z - 3
+/** Where a robot going through a door ends: in the opening, between its leaves and its back. */
+const DOORWAY_Z = WALL_Z + 6
+/** A figure stands in for a solid this far either side of where it stands, times its size. */
+const FIGURE_HALF_DEPTH = 12
+/** How thin a plate fixed to the wall is: signs, boards and placards. */
+export const PLATE_DEPTH = 3
+
+/** Identities in the loose maps: a receiver never shadows itself. */
+const PLAYER_ID = 1, ROBOT_ID = 2, PROP_ID = 10, LAMP_ID = 20, PLATE_ID = 40
+
+const zoomStep = (zoom: number) => 2 ** (Math.round(Math.log2(zoom) * 8) / 8)
+const LIGHTS: readonly Light[] = ([0, .65, 1] as const).flatMap(floor => [{ floor, receives: false }, { floor, receives: true }])
+const lightOf = (floor: Exposure, receives: boolean) => LIGHTS[(floor === 1 ? 4 : floor === .65 ? 2 : 0) + (receives ? 1 : 0)]
+
+let renderer3d: boolean | null = null
+/**
+ * Whether the 3D renderer is asked for: `?renderer=3d`, or localStorage `jumping:renderer` = `3d`, in development
+ * builds only. Read once per page.
+ */
+export function world3dRequested() {
+  if (renderer3d !== null) return renderer3d
+  renderer3d = false
+  if (typeof window === 'undefined' || !import.meta.env.DEV) return renderer3d
+  try { renderer3d = (new URLSearchParams(window.location.search).get('renderer') ?? window.localStorage.getItem('jumping:renderer')) === '3d' } catch { /* the default */ }
+  return renderer3d
+}
+
+export interface Frame3DView extends View3D { restZoom?: number; lightScale?: number }
+interface PlaneSpec { z: number; depthZ?: number; share: number; anySide: boolean; self: number }
+const WALL: PlaneSpec = { z: WALL_Z, share: WALL_SHARE, anySide: false, self: 0 }
+const PLATE: PlaneSpec = { z: WALL_Z - PLATE_DEPTH, share: WALL_SHARE, anySide: false, self: PLATE_ID }
+const LEAF: PlaneSpec = { z: LEAF_Z, share: WALL_SHARE, anySide: false, self: 0 }
+const RECESS: PlaneSpec = { z: WALL_Z + RECESS_DEPTH - .05, share: WALL_SHARE, anySide: false, self: 0 }
+const CUT: PlaneSpec = { z: CUT_Z, share: 1, anySide: false, self: 0 }
+const PLAY: PlaneSpec = { z: 0, share: 1, anySide: true, self: 0 }
+const LADDER: PlaneSpec = { z: LADDER_Z, share: 1, anySide: true, self: 0 }
+
+export class World3DFrame {
+  private gl: Gl3D | null
+  private builder = new SceneBuilder(new ShapeCache(), new SpriteCache())
+  private retained?: { level: JumpLevel; zoom: number; scenes: Map<string, Scene>; failed: string | null }
+  private structure?: { level: JumpLevel; vertices: Float32Array; count: number; revision: number }
+  private revision = 0
+  private loose = new MeshBuilder()
+  private silhouettes: Silhouettes = new WeakMap()
+  /** Where the robot stands in the room's depth, eased between the play plane and a ladder. */
+  private playerZ = 0
+  private told = new Set<string>()
+  declined: string | null = null
+  frames = 0
+  readonly totals = { recordMs: 0, buildMs: 0, drawMs: 0 }
+
+  constructor(canvas: HTMLCanvasElement | OffscreenCanvas, allowSoftware = false) {
+    this.gl = Gl3D.create(canvas, allowSoftware)
+  }
+  get available() { return !!this.gl && !this.gl.lost }
+
+  private decline(reason: string) {
+    this.declined = reason
+    if (!this.told.has(reason)) { this.told.add(reason); console.info(`3D renderer: today's renderer draws this frame (${reason}).`) }
+    return null
+  }
+
+  /** Draw `run`, or return null to leave the frame whole to today's renderer. */
+  render(run: Run, view: Frame3DView, lighting: LightingDefinition, structures: readonly CasterGroup[], sources: LightSource[], dt: number) {
+    const gl = this.gl
+    if (!gl || gl.lost) return this.decline('WebGL unavailable')
+    if (view.width < 1 || view.height < 1) return this.decline('empty view')
+    const level = run.level, environment = level.environment
+    const night = nightModeEnabled(lighting)
+    if (environment?.kind === 'landscape') return this.decline('landscapes come later')
+    if (night && hasRegionLighting(environment)) return this.decline('regional lighting comes later')
+    if (level.goal?.kind === 'bus') return this.decline('the bus comes later')
+
+    const restZoom = view.restZoom ?? this.retained?.zoom ?? view.zoom
+    if (!this.retained || this.retained.level !== level || this.retained.zoom !== restZoom) this.build(level, run, restZoom)
+    const retained = this.retained!
+    if (retained.failed) return this.decline(retained.failed)
+    if (this.structure?.level !== level) {
+      const vertices = buildStructure(level)
+      this.structure = { level, vertices, count: vertices.length / 10, revision: ++this.revision }
+    }
+
+    const started = performance.now()
+    if (gl.canvas.width !== view.width || gl.canvas.height !== view.height) { gl.canvas.width = view.width; gl.canvas.height = view.height }
+
+    // Planes, each with its own transform to the screen.
+    const planes: PlanePlan[] = [], devices: Matrix[] = []
+    const planeIndex = new Map<string, number>()
+    const recorder = new GlRecorder(view.zoom, { ...view })
+    const ctx = recorder.asContext()
+    const planeOf = (spec: PlaneSpec) => {
+      const key = `${spec.z}:${spec.depthZ ?? spec.z}:${spec.share}:${spec.anySide}:${spec.self}`
+      let index = planeIndex.get(key)
+      if (index === undefined) {
+        const device = planeDevice(view, spec.z)
+        index = planes.length; planeIndex.set(key, index)
+        planes.push({ scale: device.a, e: device.e, f: device.f, z: spec.z, depthZ: spec.depthZ ?? spec.z, share: spec.share, anySide: spec.anySide, self: spec.self })
+        devices.push(device)
+      }
+      return index
+    }
+    const on = (spec: PlaneSpec, draw: () => void) => {
+      const before = recorder.plane
+      const index = planeOf(spec)
+      recorder.setPlane(index, devices[index])
+      try { draw() } finally { if (before !== undefined) recorder.setPlane(before, devices[before]) }
+    }
+    const paint: WorldPaint = (_target, exposure, draw, receivesLight = true) => {
+      const saved = recorder.light
+      recorder.light = lightOf(exposure, receivesLight)
+      try { draw() } finally { recorder.light = saved }
+    }
+    const ink = night ? NIGHT_PLAYER_COLOR : level.lighting ? '#303c36' : '#686b6e', playerExposure: Exposure = night ? .65 : 0
+
+    // The robot's depth: just in front of a ladder it climbs, back in a doorway it goes through, else the play plane.
+    const p = run.player
+    const onLadder = !!(p.climbing && !p.climbing.rope) || !!p.mantle?.ladder
+    this.playerZ += ((onLadder ? CLIMBER_Z : 0) - this.playerZ) * (1 - Math.exp(-Math.max(0, dt) / .08))
+    let playerZ = this.playerZ
+    if (run.exit && !run.exit.hatch) playerZ = DOORWAY_Z * goalEase(run.exit.elapsed / .5)
+    else if (!run.started && run.entrance && doorwayEntrance(level.entrance) && !run.entrance.kind) playerZ = DOORWAY_Z * (1 - goalEase(run.entrance.elapsed / ENTRANCE_WALK_SECONDS))
+    const ROBOT: PlaneSpec = { z: playerZ, share: 1, anySide: true, self: PLAYER_ID }
+
+    // Loose solids: lamp shades and door recesses, drawn; then what only casts shadows.
+    const loose = this.loose
+    loose.reset()
+    const meshes = new Map<string, MeshPlan>()
+    meshes.set('structure', { buffer: 'structure', range: { first: 0, count: this.structure.count } })
+    const lampsStart = loose.start()
+    for (const [i, light] of sources.entries()) if (light.robot === undefined) lampFixture(loose, light, LAMP_ID + (i % 20))
+    meshes.set('lamps', { buffer: 'loose', range: loose.range(lampsStart) })
+    const castersStart = lampsStart
+    // Recesses are drawn, not cast: they are behind the wall.
+    const doors = [...level.courseDoors ?? [], ...level.bulkheads ?? []].filter(door => !('dispatch' in door && door.dispatch))
+    const recesses: MeshRange[] = []
+    const recessStart = loose.start()
+    for (const door of doors) { const first = loose.start(); doorRecess(loose, hubDoorBounds(door), 'to' in door); recesses.push(loose.range(first)) }
+    const afterRecesses = loose.start()
+    recesses.forEach((range, i) => meshes.set(`recess:${i}`, { buffer: 'loose', range, depthAlways: true }))
+
+    // The frame's art, in today's order, each drawing on its plane.
+    const plates: { x: number; y: number; w: number; h: number }[] = []
+    withAthletePose(run.player, () => {
+      on(WALL, () => {
+        reportWall(recorder.canvas as HTMLCanvasElement, () => recorder.getTransform())
+        paint(ctx, 0, () => recorder.scene('backdrop'))
+        if (night) recorder.effect('beam')
+        drawWallWiring(ctx, level, run, paint, night)
+        drawWallTexts(ctx, wallLettering(level), night, paint, wallWear(level))
+        const wallPaint = ambientPaint(paint)
+        for (const plate of level.gravityPlates ?? []) drawGravityRegion(ctx, plate, !run.gadgets.disabled.has(plate) && gravityPlateActive(plate, run.switchStates, !powerOut(run)), false, wallPaint)
+        drawGravityDust(ctx, level.gravityPlates ?? [], run.gravityField, run.activeTime, paint, night)
+        for (const light of level.wallLights ?? []) drawWallLight(ctx, light, !!run.switchStates.get(light.id), paint)
+        for (const gauge of run.levelGauges ?? []) drawLevelGauge(ctx, gauge.definition, gauge.active, paint, gauge.highActive)
+        const goal = level.goal
+        if (goal) wallPaint(ctx, 0, () => drawGoalDoor(ctx, goal, run.goalElapsed / GOAL_OPEN_SECONDS))
+        if (doorwayEntrance(level.entrance) && !run.started && run.entrance) wallPaint(ctx, 0, () => drawDoorway(ctx, entranceDoor(level.entrance), entranceOpening(run.entrance!.elapsed)))
+        for (const robot of run.robots) drawRobotPortal(ctx, robot, false, paint)
+      })
+      this.hubDoors(run, ctx, recorder, on, paint, doors, plates)
+      on(PLATE, () => {
+        const clockFinished = run.exit !== null, clockStopped = !clockFinished && run.timeStopRemaining > 0
+        const clockFast = !clockFinished && !clockStopped && run.timeFastRemaining > 0
+        const clockStatus = clockFinished ? 'finished' : clockStopped ? 'pause' : clockFast ? 'fast' : undefined
+        const clock = level.timing === 'untimed' || !level.times ? undefined : gradeClock({ times: level.times }, run.elapsed, run.failed)
+        const warning = powerDownFlash(powerDownWarning(run))
+        const shown = !clock ? 0 : run.failed ? gradeTimes({ times: level.times! }).d : run.elapsed
+        for (const timer of level.timers ?? []) drawWallTimer(ctx, timer, shown, clockStatus, paint, clock?.grade, warning)
+        for (const [i, trigger] of level.triggers.entries()) if (trigger.mode === 'coins') drawCoinSwitch(ctx, trigger, run.coinsCollected, run.triggers[i].active, paint, run.failed)
+      })
+      on(PLAY, () => paint(ctx, 0, () => { for (const pickup of run.pickups) drawPickup(ctx, pickup, run.pickupTime) }))
+      // The glow sits over the wall's artwork; the shades it comes from hang in front of it.
+      if (night) on(WALL, () => recorder.effect('glow'))
+      recorder.mesh('lamps')
+
+      // Structure: its faces through the room, then its fronts at the cut.
+      paint(ctx, 0, () => {
+        recorder.mesh('structure')
+        on(CUT, () => recorder.scene('terrain'))
+      }, false)
+      on(PLAY, () => {
+        paint(ctx, 0, () => {
+          const corners = mechanismCornerRadii(run)
+          for (const [i, m] of run.mechanisms.entries()) drawMechanism(ctx, m, corners[i])
+        }, false)
+        paint(ctx, 0, () => {
+          for (const [i, plate] of level.triggers.entries()) {
+            if (plate.mode === 'coins') continue
+            const position = pressurePlatePosition(plate, run.mechanisms)
+            drawPressurePlate(ctx, position.x, position.y, plate.w, run.triggers[i].active, run.triggers[i].depression, plate.ceiling, plate.facing)
+          }
+        })
+        for (const plate of level.gravityPlates ?? []) drawGravityPlate(ctx, plate, !run.gadgets.disabled.has(plate) && gravityPlateActive(plate, run.switchStates, !powerOut(run)), paint)
+        for (const field of run.forceFields) drawForceField(ctx, field.definition, field.active, run.activeTime, false, field.pending, paint)
+        if (level.goal && level.goal.kind !== 'bus') drawGoal(ctx, level.goal, run.goalLit, paint)
+        for (const state of run.floatSwitches) drawFloatSwitchArm(ctx, state, paint)
+      })
+      const hatch = run.exit?.hatch
+      on(LADDER, () => paint(ctx, 0, () => drawLadders(ctx, level.climbables, index => hatch?.ladder === index ? ceilingHatchOpening(run.exit!.elapsed) : 0)))
+      on(PLAY, () => {
+        paint(ctx, 0, () => {
+          if (level.entrance.kind === 'hatch')
+            drawFloorHatch(ctx, level.entrance, run.entrance?.hatch ? floorHatchOpening(run.entrance.elapsed, run.entrance.hatch.climbSeconds) : 0)
+          for (const b of run.props) drawProp(ctx, b)
+          drawRopes(ctx, p, level.climbables)
+        })
+        for (const [i, r] of run.robots.entries()) drawRobot(ctx, r, run.activeTime, r.seesPlayer, !powerOut(run) && !r.deactivated && !run.gadgets.disabled.has(r), paint, sources.find(light => light.robot === i)?.fade ?? 0)
+        for (const r of run.robots) if (r.definition.kind === 'repulsor' && r.definition.chargingBay)
+          drawChargingBayCover(ctx, r.definition, r.awakening?.elapsed ?? 0, paint, night, ROBOT_BAY_WIDTH_SCALE)
+        drawImpactEffects(ctx, run, paint)
+      })
+      const drawPlayer = (actor: Player, pose?: AthletePose) => {
+        paint(ctx, playerExposure, () => drawAthlete(ctx, actor, ink, pose))
+        if (playerExposure) paint(ctx, 1, () => drawAthleteLights(ctx, actor, ink, pose), true, athleteLightBounds(actor))
+      }
+      on(ROBOT, () => {
+        if (!run.started && run.entrance) {
+          const entrance = run.entrance, waking = entrance.kind === 'charging-bay'
+          ctx.save()
+          if (entrance.hatch) clipAbove(ctx, entrance.hatch.ladder.top)
+          else ctx.globalAlpha *= waking ? .45 + .55 * chargingBayOpening(entrance.elapsed) : entranceVisibility(entrance.elapsed)
+          drawPlayer(entrance.player, waking ? awakeningPose(entrance.player, awakeningProgress(entrance.elapsed)) : undefined); ctx.restore()
+        } else if (run.exit) {
+          ctx.save()
+          if (run.exit.hatch) clipBelow(ctx, level.climbables.ladders[run.exit.hatch.ladder]?.top ?? -Infinity)
+          else ctx.globalAlpha = 1 - goalEase((run.exit.elapsed - .25) / .5)
+          drawPlayer(p); ctx.restore()
+        } else {
+          drawMovementEffects(ctx, p, paint)
+          const glance = idleGlance(p, run.activeTime, robotsStir(run))
+          drawPlayer(p, glance?.face ? glancePose(presentedAthletePose(p), glance) : undefined)
+        }
+      })
+      on(PLAY, () => {
+        drawSparkEffects(ctx, run, paint)
+        if (level.entrance.kind === 'charging-bay') drawChargingBayCover(ctx, level.entrance, run.entrance?.elapsed, paint, night)
+        for (const pod of level.vacantPods ?? []) drawChargingBayCover(ctx, pod, undefined, paint, night, pod.robot ? ROBOT_BAY_WIDTH_SCALE : 1)
+        drawGadgets(ctx, run, paint, playerExposure)
+        const waterSurface = run.waterSurface?.enabled === false ? undefined : run.waterSurface
+        for (const plate of run.water.plates) drawWaterRegion(ctx, plate, paint, waterSurface, run.waterSpaces.get(plate))
+        if (waterSurface) drawWaterSurfaceDetails(ctx, waterSurface, paint)
+        drawSplashes(ctx, run, paint)
+        const border = powerDownWarning(run)
+        if (border) drawPowerDownBorder(ctx, { width: level.width, height: levelHeight(level) }, border, paint)
+      })
+    })
+    if (recorder.unsupported) return this.decline(recorder.unsupported)
+
+    // Shadow-only solids: plates on the wall, the robots, props.
+    for (const plate of plates) loose.box(plate.x, plate.y, WALL_Z - PLATE_DEPTH, plate.x + plate.w, plate.y + plate.h, WALL_Z, PLATE_COLORS, PLATE_ID)
+    for (const group of dynamicCasters(run, true)) {
+      if (group.mechanism) continue
+      const player = !!group.player, size = player ? bodySize(p) : 1
+      const id = player ? PLAYER_ID : ROBOT_ID
+      const centre = player ? playerZ : 0
+      for (const shape of group) {
+        const points = polygonPoints(shape).flat()
+        if (!player && group.length === 1 && run.props.length) {
+          // A prop: as deep as it is wide, centred on the play plane, never past the cut.
+          const half = Math.min(shape.w, shape.h) / 2, z0 = Math.max(CUT_Z, -half)
+          loose.prism(points, z0, z0 + half * 2, '#000', PROP_ID)
+        } else loose.prism(points, centre - FIGURE_HALF_DEPTH * size, centre + FIGURE_HALF_DEPTH * size, '#000', id)
+      }
+    }
+    const casters: MeshRange = { first: castersStart, count: loose.count - castersStart }
+    // The recesses sit inside the casters' span; they are behind the wall, out of every lamp's sight of anything.
+    void recessStart; void afterRecesses
+    const recorded = performance.now()
+
+    const builder = this.builder
+    builder.reset(zoomStep(view.zoom), view, devices)
+    builder.add(recorder.ops)
+    builder.finish()
+    if (builder.unsupported) return this.decline(builder.unsupported)
+
+    // Lamps reaching the view, with their structure shadows over the side view the planes show.
+    const cut = planeBounds(view, CUT_Z), wall = planeBounds(view, WALL_Z), pad = 8
+    const x0 = Math.min(cut.x, wall.x) - pad, y0 = Math.min(cut.y, wall.y) - pad
+    const x1 = Math.max(cut.x + cut.w, wall.x + wall.w) + pad, y1 = Math.max(cut.y + cut.h, wall.y + wall.h) + pad
+    const scale = view.lightScale ?? lightFieldScale(view.width, view.height), maskZoom = view.zoom * scale
+    const mask = { x: x0, y: y0, w: x1 - x0, h: y1 - y0, width: Math.max(1, Math.ceil((x1 - x0) * maskZoom)), height: Math.max(1, Math.ceil((y1 - y0) * maskZoom)), zoom: maskZoom }
+    const lamps = night ? this.lamps(level, mask, structures, sources) : []
+    const lampAmbient = night ? ambientExposure(lighting.ambient) : DAY_AMBIENT_EXPOSURE
+    const air = planeDevice(view, LAMP_Z)
+    const v = vanishingPoint(view), r = rounding(view)
+    const plan: Frame3DPlan = {
+      passes: builder.passes, textures: builder.textures, vertices: builder.vertexView, planes, meshes,
+      loose: loose.view, casters, structure: this.structure.vertices, structureRevision: this.structure.revision,
+      lamps, mask, ambient: Math.round(lampAmbient * 255) / 255, lampAmbient, day: !night, beam: night ? beamHazeStrength(lighting.ambient) : 0,
+      room: [0, 0, level.width, levelHeight(level)], vanishing: v, rounding: r, air: { scale: air.a, e: air.e, f: air.f },
+    }
+    const built = performance.now()
+    gl.render(plan, retained.scenes, view)
+    const drawn = performance.now()
+    this.declined = null; this.frames++
+    this.totals.recordMs += recorded - started; this.totals.buildMs += built - recorded; this.totals.drawMs += drawn - built
+    const stats: WorldFrameStats & { planes: number; renderer: '3d' } = {
+      lights: lamps.length, edges: 0, bufferBytes: 0, backend: 'webgl', sources, ops: recorder.ops.length, hits: 0, misses: 0, ellipses: 0, sprites: 0,
+      vertices: builder.vertexView.length, passes: builder.passes.length, recordMs: recorded - started, buildMs: built - recorded, drawMs: drawn - built,
+      planes: planes.length, renderer: '3d',
+    }
+    return stats
+  }
+
+  /** A facility area's doors as recesses, its boards and placards as plates, and its door lettering on the wall. */
+  private hubDoors(run: Run, ctx: CanvasRenderingContext2D, recorder: GlRecorder, on: (spec: PlaneSpec, draw: () => void) => void, paint: WorldPaint,
+    doors: readonly (NonNullable<JumpLevel['courseDoors']>[number] | NonNullable<JumpLevel['bulkheads']>[number])[], plates: { x: number; y: number; w: number; h: number }[]) {
+    const level = run.level, hub = run.hub
+    on(PLATE, () => {
+      for (const board of level.evaluationBoards ?? []) {
+        drawEvaluationBoard(ctx, board, hub?.placards.get(board.id) ?? [], paint)
+        plates.push({ x: board.x, y: board.y, w: board.w, h: board.h })
+      }
+    })
+    const chevrons = doorChevrons(run).walls
+    doors.forEach((door, i) => {
+      const b = hubDoorBounds(door), open = !!hub?.open.has(door.id), bulkhead = 'to' in door
+      // The frame stands proud of the wall, on three sides of the opening; a bulkhead's lintel is striped.
+      const frame = bulkhead ? 7 : 3
+      on(PLATE, () => paint(ctx, 0, () => {
+        ctx.fillStyle = bulkhead ? '#5c6460' : '#9aa19c'
+        ctx.fillRect(b.x - frame, b.y - frame, b.w + frame * 2, frame); ctx.fillRect(b.x - frame, b.y, frame, b.h); ctx.fillRect(b.x + b.w, b.y, frame, b.h)
+        if (bulkhead) for (let x = b.x - frame, k = 0; x < b.x + b.w + frame; x += 8, k++) {
+          ctx.fillStyle = k % 2 ? '#2f3431' : '#d9b545'; ctx.fillRect(x, b.y - frame, Math.min(8, b.x + b.w + frame - x), 4)
+        }
+      }))
+      plates.push({ x: b.x - frame, y: b.y - frame, w: b.w + frame * 2, h: frame }, { x: b.x - frame, y: b.y, w: frame, h: b.h }, { x: b.x + b.w, y: b.y, w: frame, h: b.h })
+      on(WALL, () => {
+        ctx.save(); ctx.beginPath(); ctx.rect(b.x, b.y, b.w, b.h); ctx.clip()
+        recorder.mesh(`recess:${i}`)
+        if (!open) on(LEAF, () => paint(ctx, 0, () => {
+          ctx.fillStyle = bulkhead ? '#424a46' : '#4a5450'; ctx.fillRect(b.x, b.y, b.w, b.h)
+          ctx.fillStyle = '#00000030'; ctx.fillRect(b.x + b.w / 2 - .5, b.y, 1, b.h)
+        }))
+        else on(RECESS, () => {
+          const shown = chevrons.find(c => c.x === b.x && c.y === b.y && c.w === b.w && c.h === b.h)
+          if (shown) paint(ctx, .65, () => drawDoorChevrons(ctx, shown, run.activeTime), true, shown)
+        })
+        ctx.restore()
+      })
+    })
+    for (const door of level.courseDoors ?? []) if (door.dispatch) on(WALL, () => drawExitGate(ctx, door, !!hub?.open.has(door.id), paint))
+    const screen = (door: NonNullable<JumpLevel['courseDoors']>[number]) => hub?.switched.has(door.id) && !hub.open.has(door.id) ? [] : hub?.placards.get(door.id) ?? []
+    on(PLATE, () => {
+      for (const door of level.courseDoors ?? []) if (!door.dispatch) {
+        const placard = { id: door.id, ...placardBounds(door) }, lines = screen(door)
+        drawPlacard(ctx, placard, lines, coursePassed(hub?.grades.get(door.course) ?? null), paint)
+        const cabinet = placardCabinet(ctx, placard, lines.slice(0, 3))
+        plates.push({ x: placard.x, y: placard.y, w: cabinet.w, h: cabinet.h })
+      }
+    })
+    const sign = (door: { id: string }) => hub?.signs.get(door.id) ?? ''
+    on(WALL, () => drawWallTexts(ctx, [...(level.courseDoors ?? []).map(door => courseDoorSign(door, sign(door))), ...(level.bulkheads ?? []).map(door => bulkheadSign(door, sign(door)))]
+      .filter(text => text.text), false, paint))
+  }
+
+  /** Every lamp that lights the view, with its structure shadows in the mask's pixels. */
+  private lamps(level: JumpLevel, mask: Frame3DPlan['mask'], structures: readonly CasterGroup[], sources: readonly LightSource[]): LampPlan3D[] {
+    const plans: LampPlan3D[] = []
+    const bounds = { x: mask.x, y: mask.y, w: mask.w, h: mask.h }
+    const maskView = { x: mask.x, y: mask.y, zoom: mask.zoom, width: mask.width, height: mask.height }
+    for (const light of sources) {
+      if (light.fade <= 0 || !lightReachesView(light, bounds) || sourceCovered(light, structures)) continue
+      if (plans.length === MAX_LAMPS) { this.decline(`more than ${MAX_LAMPS} lamps in view; the rest are left out`); this.declined = null; break }
+      const reach = Math.max(...[bounds.x, bounds.x + bounds.w].flatMap(x => [bounds.y, bounds.y + bounds.h].map(y => Math.hypot(x - light.x, y - light.y)))) + 1
+      const vertices = [0, 0, mask.width, 0, mask.width, mask.height, 0, 0, mask.width, mask.height, 0, mask.height]
+      const shadows = lampShadowGeometry(structures, light, maskView, reach, this.silhouettes, vertices)
+      const angle = light.direction * Math.PI / 180
+      plans.push({ fixture: LAMP_ID + (sources.indexOf(light) % 20), x: light.x, y: light.y, z: LAMP_Z, aimX: Math.cos(angle), aimY: Math.sin(angle), halfAngle: light.spread * Math.PI / 360, fade: light.fade,
+        vertices: new Float32Array(vertices), batches: shadows.batches })
+    }
+    void level
+    return plans
+  }
+
+  private build(level: JumpLevel, run: Run, zoom: number) {
+    if (this.retained) for (const scene of this.retained.scenes.values()) this.gl?.forget(scene)
+    const MARGIN = 10000
+    // Each retained plane is recorded at its own scale, so its pixel snapping holds where it is drawn.
+    const wallZoom = zoom * planeScale(WALL_Z), cutZoom = zoom * planeScale(CUT_Z)
+    const backdrop = new GlRecorder(wallZoom)
+    drawLevelBackdrop(backdrop.asContext(), level, { x: -MARGIN, y: -MARGIN, w: level.width + MARGIN * 2, h: levelHeight(level) + MARGIN * 2 }, wallZoom, false, true)
+    const ground = new GlRecorder(cutZoom)
+    drawTerrain(ground.asContext(), run.terrain, level.platforms, level, false)
+    const failed = backdrop.unsupported ?? ground.unsupported
+    const scenes = new Map<string, Scene>()
+    if (!failed) { scenes.set('backdrop', buildScene(backdrop.ops, wallZoom)); scenes.set('terrain', buildScene(ground.ops, cutZoom)) }
+    this.retained = { level, zoom, scenes, failed }
+  }
+
+  dispose() {
+    this.gl?.dispose(); this.gl = null; this.retained = undefined; this.builder.cache?.clear(); this.builder.sprites?.clear()
+  }
+}
+
+const PLATE_COLORS = { front: '#000', top: '#000', end: '#000', under: '#000' }
+
+/**
+ * A lamp: a small shade at the bulb aimed along the lamp's direction, its lens lit while the lamp is on, on a
+ * straight arm back to a plate on the wall. Seen from the front the arm shows as a short stem above the shade.
+ */
+function lampFixture(mesh: MeshBuilder, light: LightSource, id: number) {
+  const angle = light.direction * Math.PI / 180, ux = Math.cos(angle), uy = Math.sin(angle), vx = -uy, vy = ux
+  const at = (u: number, v: number, w: number): [number, number, number] => [light.x + ux * u + vx * v, light.y + uy * u + vy * v, LAMP_Z + w]
+  const shade = faceValues('#687b71')
+  const solid = (corners: readonly [number, number, number][], colorOf: (n: readonly number[]) => string, floor = 0) => {
+    const mid = corners.reduce((m, c) => [m[0] + c[0] / 8, m[1] + c[1] / 8, m[2] + c[2] / 8], [0, 0, 0])
+    const face = (i: number, j: number, k: number, l: number) => {
+      const [a, bb, c] = [corners[i], corners[j], corners[k]]
+      const e1 = [bb[0] - a[0], bb[1] - a[1], bb[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]
+      let n: [number, number, number] = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]]
+      const length = Math.hypot(...n) || 1; n = [n[0] / length, n[1] / length, n[2] / length]
+      // Outward: away from the solid's middle.
+      const centre = [(a[0] + c[0]) / 2 - mid[0], (a[1] + c[1]) / 2 - mid[1], (a[2] + c[2]) / 2 - mid[2]]
+      if (n[0] * centre[0] + n[1] * centre[1] + n[2] * centre[2] < 0) n = [-n[0], -n[1], -n[2]]
+      mesh.quad(corners[i], corners[j], corners[k], corners[l], n, colorOf(n), id, floor)
+    }
+    face(0, 1, 2, 3); face(0, 4, 5, 1); face(1, 5, 6, 2); face(2, 6, 7, 3); face(3, 7, 4, 0); face(4, 5, 6, 7)
+  }
+  const box = (u0: number, u1: number, h0: number, h1: number) =>
+    [at(u0, -h0, -h0), at(u0, h0, -h0), at(u0, h0, h0), at(u0, -h0, h0), at(u1, -h1, -h1), at(u1, h1, -h1), at(u1, h1, h1), at(u1, -h1, h1)]
+  const shaded = (n: readonly number[]) => n[2] < -.5 ? shade.body : n[1] < -.3 ? shade.top : n[1] > .3 ? shade.under : shade.end
+  // The housing, narrow at the back and broad at the rim, as today's drawing is in the side view.
+  const back = -10, front = 6
+  solid(box(back, front, 4, 6), shaded)
+  // The lens stands a little proud of the rim, so the eye, a little above the room, sees it lit while the lamp is on.
+  const lit = light.fade > 0
+  solid(box(front, front + 2, 4.5, 4.5), () => lit ? '#f4f2e9' : '#9aa38e', lit ? light.fade : 0)
+  // The arm, from the housing's back straight to the wall, and the plate it is fixed to.
+  const arm = 1.2, plate = 5
+  mesh.box(light.x - arm, light.y - arm, LAMP_Z + 2, light.x + arm, light.y + arm, WALL_Z - 1.5, { front: shade.end, top: shade.top, end: shade.end, under: shade.under }, id)
+  mesh.box(light.x - plate, light.y - plate, WALL_Z - 1.5, light.x + plate, light.y + plate, WALL_Z, { front: shade.body, top: shade.top, end: shade.end, under: shade.under }, id)
+}
+
+/** A doorway's recess behind its opening `b`: jambs, threshold, lintel and a dark back. */
+function doorRecess(mesh: MeshBuilder, b: { x: number; y: number; w: number; h: number }, bulkhead: boolean) {
+  const frame = faceValues(bulkhead ? '#5c6460' : '#9aa19c'), back = WALL_Z + RECESS_DEPTH, dark = '#0b0d0c'
+  const x0 = b.x, x1 = b.x + b.w, y0 = b.y, y1 = b.y + b.h
+  mesh.quad([x0, y0, back], [x1, y0, back], [x1, y1, back], [x0, y1, back], [0, 0, -1], dark)
+  mesh.quad([x0, y1, WALL_Z], [x1, y1, WALL_Z], [x1, y1, back], [x0, y1, back], [0, -1, 0], frame.top)
+  mesh.quad([x0, y0, back], [x1, y0, back], [x1, y0, WALL_Z], [x0, y0, WALL_Z], [0, 1, 0], frame.under)
+  mesh.quad([x0, y0, WALL_Z], [x0, y0, back], [x0, y1, back], [x0, y1, WALL_Z], [1, 0, 0], frame.end)
+  mesh.quad([x1, y0, back], [x1, y0, WALL_Z], [x1, y1, WALL_Z], [x1, y1, back], [-1, 0, 0], frame.end)
+}

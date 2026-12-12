@@ -1030,8 +1030,9 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
     // WebGL draws the frames it covers on its own canvas over this one; Canvas draws the rest.
     const worldRenderer = new WorldRenderer(lightingRenderer, canvas, webglSetting)
     // Probes read how many frames WebGL drew and why any were left to Canvas.
-    const frameWindow = window as Window & { jumpingWorldFrame?: WebGLWorldFrame }
+    const frameWindow = window as Window & { jumpingWorldFrame?: WebGLWorldFrame; jumpingWorld3D?: WorldRenderer['world3d'] }
     if (worldRenderer.webgl) frameWindow.jumpingWorldFrame = worldRenderer.webgl
+    if (worldRenderer.world3d) frameWindow.jumpingWorld3D = worldRenderer.world3d
     // The context itself is deferred until a pointer, keyboard or controller action.
     const sound = new JumpingSoundSession(gameMusicBase())
     sound.setMusicMood(screenRef.current === 'paused' ? 'paused' : 'playing')
@@ -1241,6 +1242,7 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
       if (motionView && debugWindow.jumpingMotion === motionView) delete debugWindow.jumpingMotion
       if (renderView && debugWindow.jumpingRendering === renderView) delete debugWindow.jumpingRendering
       if (worldRenderer.webgl && frameWindow.jumpingWorldFrame === worldRenderer.webgl) delete frameWindow.jumpingWorldFrame
+      if (worldRenderer.world3d && frameWindow.jumpingWorld3D === worldRenderer.world3d) delete frameWindow.jumpingWorld3D
       cancelAnimationFrame(frame); observer.disconnect()
       window.removeEventListener('keydown', handleKey); window.removeEventListener('keyup', keyup)
       window.removeEventListener('blur', suspend); document.removeEventListener('visibilitychange', visibility)

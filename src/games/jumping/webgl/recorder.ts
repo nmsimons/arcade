@@ -35,7 +35,8 @@ export interface Shadow { blur: number; color: string; offsetX: number; offsetY:
 export interface Box { x0: number; y0: number; x1: number; y1: number }
 export interface StrokeStyle { width: number; cap: CanvasLineCap; join: CanvasLineJoin; miterLimit: number; dash: readonly number[]; dashOffset: number }
 
-interface Drawn { alpha: number; depth: number; light: Light | null; shadow: Shadow | null }
+/** `plane`, set only by the 3D renderer (world3d/), is the index of the plane in the room the artwork lies on. */
+interface Drawn { alpha: number; depth: number; light: Light | null; shadow: Shadow | null; plane?: number }
 export type DrawOp =
   | Drawn & { kind: 'fill'; commands: number[]; box: Box; rule: CanvasFillRule; paint: Paint }
   /** With `matrix`, a stroke drawn through a stretched transform: `commands` and `style` are in the space it was drawn in, and `matrix` takes it to the world, as Canvas strokes. */
@@ -46,11 +47,13 @@ export type DrawOp =
   /** The source rectangle of `image`, drawn into the unit square that `matrix` places in the world. */
   | Drawn & { kind: 'image'; image: Sized; sx: number; sy: number; sw: number; sh: number; matrix: Matrix; smooth: boolean }
   /** Where a retained layer (`name`) is drawn in the frame's order. */
-  | { kind: 'scene'; name: string; depth: number; light: Light | null }
+  | { kind: 'scene'; name: string; depth: number; light: Light | null; plane?: number }
   /** Where an airborne effect over the whole view is drawn in the frame's order: the beam haze (or its removal from the sky), or the lamps' glow. */
-  | { kind: 'effect'; name: 'beam' | 'unbeam' | 'glow'; depth: number }
-  | { kind: 'clip'; commands: number[]; box: Box; rule: CanvasFillRule; depth: number }
-  | { kind: 'unclip'; clip: number; depth: number }
+  | { kind: 'effect'; name: 'beam' | 'unbeam' | 'glow'; depth: number; plane?: number }
+  | { kind: 'clip'; commands: number[]; box: Box; rule: CanvasFillRule; depth: number; plane?: number }
+  | { kind: 'unclip'; clip: number; depth: number; plane?: number }
+  /** The 3D renderer's solids (world3d/): where the mesh `name` is drawn in the frame's order, inside the current clips. */
+  | { kind: 'mesh'; name: string; depth: number; plane?: number }
 
 export class RecordedPattern {
   matrix: Matrix = IDENTITY
@@ -150,10 +153,13 @@ export class GlRecorder {
   private path: number[] = []
   readonly zoom: number
   /** World units to device pixels: the camera, or the zoom alone for a layer. */
-  private readonly device: Matrix
-  private readonly fromDevice: Matrix | null
+  private device: Matrix
+  private fromDevice: Matrix | null
   /** The visible area in world units, widened for anti-aliasing; null keeps everything. */
-  private readonly visible: Box | null
+  private visible: Box | null
+  /** The plane the artwork now drawn lies on (the 3D renderer's), or undefined. */
+  plane: number | undefined = undefined
+  private readonly view: RecorderView | null
 
   constructor(zoom: number, view?: RecorderView) {
     this.zoom = zoom
@@ -162,6 +168,19 @@ export class GlRecorder {
     const pad = 4 / zoom
     this.visible = view ? { x0: view.x - pad, y0: view.y - pad, x1: view.x + view.width / zoom + pad, y1: view.y + view.height / zoom + pad } : null
     this.canvas = view ? view.canvas ?? { width: view.width, height: view.height } : null
+    this.view = view ?? null
+  }
+
+  /**
+   * For the 3D renderer: what follows lies on plane `index`, which `device` (world units on that plane to device
+   * pixels) puts on the screen. Artwork then sees that plane's own transform, so its pixel snapping holds there.
+   */
+  setPlane(index: number, device: Matrix) {
+    this.plane = index; this.device = device
+    if (!this.view) return
+    this.fromDevice = invert(device)
+    const pad = 4 / device.a, v = this.view, x = -device.e / device.a, y = -device.f / device.d
+    this.visible = { x0: x - pad, y0: y - pad, x1: x + v.width / device.a + pad, y1: y + v.height / device.d + pad }
   }
 
   private fail(reason: string) { this.unsupported ??= reason }
@@ -173,7 +192,7 @@ export class GlRecorder {
     const saved = this.stack.pop()
     if (!saved) return
     // Clips set since the save end here, innermost first.
-    for (let k = this.state.clips.length - 1; k >= saved.clips.length; k--) this.ops.push({ kind: 'unclip', clip: this.state.clips[k], depth: k })
+    for (let k = this.state.clips.length - 1; k >= saved.clips.length; k--) this.ops.push({ kind: 'unclip', clip: this.state.clips[k], depth: k, plane: this.plane })
     this.state = saved
   }
   reset() { while (this.stack.length) this.restore(); this.fail('reset') }
@@ -353,7 +372,7 @@ export class GlRecorder {
     const box = this.box(commands)
     if (!box || !this.seen(box, shadow)) return
     const s = this.state
-    this.ops.push({ kind: 'fill', commands: path ? commands : commands.slice(), box, rule, paint, alpha: s.globalAlpha, depth: s.clips.length, light: this.light, shadow })
+    this.ops.push({ kind: 'fill', commands: path ? commands : commands.slice(), box, rule, paint, alpha: s.globalAlpha, depth: s.clips.length, light: this.light, shadow, plane: this.plane })
   }
   fillRect(x: number, y: number, w: number, h: number) {
     const saved = this.path; this.path = []; this.rect(x, y, w, h); this.fill(); this.path = saved
@@ -378,10 +397,10 @@ export class GlRecorder {
       if (shadow) { this.fail('stretched shadow'); return }
       // Canvas strokes the path where it is drawn, then stretches the stroke: keep the path there, and the matrix.
       const local: number[] = []; appendTransformed(local, commands, invert(m))
-      this.ops.push({ kind: 'stroke', commands: local, box, style, paint, alpha: s.globalAlpha, depth: s.clips.length, light: this.light, shadow, matrix: { ...m } })
+      this.ops.push({ kind: 'stroke', commands: local, box, style, paint, alpha: s.globalAlpha, depth: s.clips.length, light: this.light, shadow, matrix: { ...m }, plane: this.plane })
       return
     }
-    this.ops.push({ kind: 'stroke', commands: path ? commands : commands.slice(), box, style, paint, alpha: s.globalAlpha, depth: s.clips.length, light: this.light, shadow })
+    this.ops.push({ kind: 'stroke', commands: path ? commands : commands.slice(), box, style, paint, alpha: s.globalAlpha, depth: s.clips.length, light: this.light, shadow, plane: this.plane })
   }
   strokeRect(x: number, y: number, w: number, h: number) {
     const saved = this.path; this.path = []; this.rect(x, y, w, h); this.stroke(); this.path = saved
@@ -391,7 +410,7 @@ export class GlRecorder {
     const commands = this.commands(path)
     // Clipping to nothing hides everything until restored; an empty clip path does exactly that.
     const box = this.box(commands) ?? { x0: 0, y0: 0, x1: 0, y1: 0 }
-    this.ops.push({ kind: 'clip', commands: path ? commands : commands.slice(), box, rule, depth: this.state.clips.length })
+    this.ops.push({ kind: 'clip', commands: path ? commands : commands.slice(), box, rule, depth: this.state.clips.length, plane: this.plane })
     this.state.clips = [...this.state.clips, this.ops.length - 1]
   }
   createPattern(image: CanvasImageSource, repetition: string | null) {
@@ -415,7 +434,7 @@ export class GlRecorder {
     if (!this.drawable() || !text) return
     if (maxWidth !== undefined && !(maxWidth > 0)) return
     this.ops.push({ kind: 'text', text, x, y, maxWidth, font: s.font, align: s.textAlign, baseline: s.textBaseline, direction: s.direction,
-      matrix: s.m, color, stroke: strokeStyle, alpha: s.globalAlpha, depth: s.clips.length, light: this.light, shadow: this.shadow() })
+      matrix: s.m, color, stroke: strokeStyle, alpha: s.globalAlpha, depth: s.clips.length, light: this.light, shadow: this.shadow(), plane: this.plane })
   }
   fillText(text: string, x: number, y: number, maxWidth?: number) { this.text(String(text), x, y, maxWidth, false) }
   strokeText(text: string, x: number, y: number, maxWidth?: number) { this.text(String(text), x, y, maxWidth, true) }
@@ -443,17 +462,20 @@ export class GlRecorder {
     const box = { x0: Math.min(corners[0], corners[2], corners[4], corners[6]), y0: Math.min(corners[1], corners[3], corners[5], corners[7]),
       x1: Math.max(corners[0], corners[2], corners[4], corners[6]), y1: Math.max(corners[1], corners[3], corners[5], corners[7]) }
     if (!this.seen(box, null)) return
-    this.ops.push({ kind: 'image', image: sized, sx, sy, sw, sh, matrix, smooth: s.smoothing, alpha: s.globalAlpha, depth: s.clips.length, light: this.light, shadow: null })
+    this.ops.push({ kind: 'image', image: sized, sx, sy, sw, sh, matrix, smooth: s.smoothing, alpha: s.globalAlpha, depth: s.clips.length, light: this.light, shadow: null, plane: this.plane })
   }
 
   /** Mark where the retained layer `name` is drawn, in the current clip and light. */
   scene(name: string) {
     if (this.state.globalAlpha !== 1 || !isIdentity(this.state.m)) this.fail('transformed scene')
-    this.ops.push({ kind: 'scene', name, depth: this.state.clips.length, light: this.light })
+    this.ops.push({ kind: 'scene', name, depth: this.state.clips.length, light: this.light, plane: this.plane })
   }
 
   /** Mark where the airborne effect `name` is drawn, inside the current clips. */
-  effect(name: 'beam' | 'unbeam' | 'glow') { this.ops.push({ kind: 'effect', name, depth: this.state.clips.length }) }
+  effect(name: 'beam' | 'unbeam' | 'glow') { this.ops.push({ kind: 'effect', name, depth: this.state.clips.length, plane: this.plane }) }
+
+  /** Mark where the 3D renderer's mesh `name` is drawn, inside the current clips. */
+  mesh(name: string) { this.ops.push({ kind: 'mesh', name, depth: this.state.clips.length, plane: this.plane }) }
 
   isPointInPath() { this.fail('hit test'); return false }
   isPointInStroke() { this.fail('hit test'); return false }

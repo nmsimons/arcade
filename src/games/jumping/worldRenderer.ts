@@ -19,6 +19,7 @@ import type { WorldFrameStats } from './worldFrame.ts'
 import type { LightingDefinition, LightingWorld } from './lightingModel.ts'
 import type { JumpLevel } from './level.ts'
 import { LIGHTING_PIXEL_BUDGET } from './lightingBudget.ts'
+import { World3DFrame, world3dRequested } from './world3d/frame3d.ts'
 
 /** The most pixels Canvas's lighting draws a frame at (it refuses a little more than its ordinary budget). */
 const CANVAS_PIXELS = LIGHTING_PIXEL_BUDGET.ordinary
@@ -42,6 +43,8 @@ export function worldRendererSetting(): WorldRendererSetting {
 export class WorldRenderer {
   readonly lighting: LightingRenderer
   readonly webgl: WebGLWorldFrame | null
+  /** The 3D world renderer (world3d/frame3d.ts), asked for in development builds only; it shares WebGL's canvas. */
+  readonly world3d: World3DFrame | null = null
   private readonly glCanvas: HTMLCanvasElement | null
   private shown = false
   /** A level whose frames WebGL has turned down: it stays with Canvas (and Canvas's budget) until another level. */
@@ -65,6 +68,11 @@ export class WorldRenderer {
       else { webgl.dispose(); webgl = null; glCanvas = null }
     }
     this.webgl = webgl; this.glCanvas = glCanvas
+    if (glCanvas && world3dRequested()) {
+      const world3d = new World3DFrame(glCanvas, setting === 'software')
+      if (world3d.available) this.world3d = world3d
+      else world3d.dispose()
+    }
   }
 
   /** Whether WebGL will draw `world`'s frames, so the game can size the canvas for it (see the module note). */
@@ -78,7 +86,8 @@ export class WorldRenderer {
     const advanced = this.lighting.advance(definition, world, dt)
     if (this.webgl && WebGLWorldFrame.covers(world, editor)) {
       const casters = this.lighting.casters(world, nightModeEnabled(advanced.lighting), shadows)
-      const stats = this.webgl.render(world, view, advanced.lighting, casters, advanced.sources)
+      const stats = this.world3d?.render(world, view, advanced.lighting, [...casters.fixed, ...casters.moving], advanced.sources, dt)
+        ?? this.webgl.render(world, view, advanced.lighting, casters, advanced.sources)
       if (stats) {
         this.show(true)
         // For browser tests only: the frame on the 2D canvas too, copied before it is presented.
@@ -115,6 +124,7 @@ export class WorldRenderer {
   }
 
   dispose() {
+    this.world3d?.dispose()
     this.webgl?.dispose()
     if (this.reduced) this.reduced.width = this.reduced.height = 0
     if (!this.glCanvas) return

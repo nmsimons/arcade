@@ -260,7 +260,8 @@ function relief(platforms: readonly Platform[], level: JumpLevel): Relief {
 }
 
 /** Fine relief stays inside the real collision silhouette. */
-export function drawTerrainEdges(ctx: CanvasRenderingContext2D, platforms: readonly Platform[], level: JumpLevel) {
+/** `bevels` false leaves out the lit and shaded bands inside the edges (the 3D renderer's faces stand in for them), keeping the wear. */
+export function drawTerrainEdges(ctx: CanvasRenderingContext2D, platforms: readonly Platform[], level: JumpLevel, bevels = true) {
   const r = relief(platforms, level)
   // A frame leaves out marks wholly outside its canvas: a large earth level has thousands. A retained
   // layer, recorded without a canvas, keeps them all.
@@ -273,8 +274,7 @@ export function drawTerrainEdges(ctx: CanvasRenderingContext2D, platforms: reado
   ctx.save()
   for (const { style, path, box } of r.low) if (seen(box)) { ctx.fillStyle = style; ctx.fill(path) }
   for (const { style, path, box } of r.high) if (seen(box)) { ctx.fillStyle = style; ctx.fill(path) }
-  ctx.fillStyle = '#ffffff35'; ctx.fill(r.light)
-  ctx.fillStyle = '#26382d25'; ctx.fill(r.dark)
+  if (bevels) { ctx.fillStyle = '#ffffff35'; ctx.fill(r.light); ctx.fillStyle = '#26382d25'; ctx.fill(r.dark) }
   ctx.fillStyle = 'rgba(40,44,38,.3)'; ctx.fill(r.chips)
   ctx.restore()
 }

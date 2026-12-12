@@ -965,3 +965,29 @@ The owner's next round (2026-12-12):
   ball as the day ball's do, rather than crossing it in straight chords. Lamplight
   on a ball is eased most of the way to white (`[1, .97, .93]`), so the pale teal
   ball reads as itself lit rather than olive.
+- **Dropped detail restored (polish A).** Terrain and decks keep today's wear
+  (lows, highs and chips) but not today's light and dark edge strips, which the
+  solid's own faces now give. The per-bay deck seams are gone. A mechanism's box,
+  like every solid with today's art at its front, starts a tenth of a unit behind
+  the cut: at the cut exactly, the box's front tied in depth with the art and hid
+  the gate rungs and lift slats. Pipes take today's bands by where a facet shows
+  across the tube (lit 0.24 to 0.56 of the radius toward the light, shade 0.2 to
+  0.64 away, the body at the middle and both edges), on 24 sides so the bands are
+  as narrow as today's. The top rung of a ladder sits on the rails' snapped top,
+  in today's too: snapped alone, a long rail and a short rung keep their own
+  middles and can round to different rows, so the rails poked a pixel above the
+  rung in some rooms. Tower II's paint stain under the lift loses its top to the
+  lift: that is the wall the lift hides from an eye looking down, as for wall
+  lettering, and is left so.
+- **Small hardware on slim plates (polish B).** A force field's emitter caps are
+  boxes ten units deep from just behind the cut, not rails through the room, and
+  carry today's cap art (lens bars included) at the front, drawn again clipped to
+  the caps. The field's own art and its glass sheet are tested in depth behind the
+  play plane, as today's draws a field before the things in it, so a ball resting
+  against a barrier is whole rather than sliced by the sheet (rampingup).
+- **Loose panels' edge (polish E).** Today's dark lower edge is the panel's
+  thickness showing three units below the face. The slab's own lower side faces
+  down, away from an eye that looks down, so the face is drawn again, dropped
+  three units, just behind itself in the thickness colour, leaving today's band.
+  The thin edge marks stand 0.3 off the face rather than 0.05, so they no longer
+  break into a dotted hairline against it.

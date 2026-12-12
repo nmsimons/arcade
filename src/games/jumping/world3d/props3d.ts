@@ -167,6 +167,8 @@ export function layered(colors: readonly string[]) {
 
 /** How far the dropped corner of a loose panel stands off the wall, and the panel's thickness. */
 const PANEL_LEAN = 5, PANEL_THICKNESS = 3
+/** Today's thin shade along a loose panel's lower and side edge, and how far below the face today shows its thickness. */
+const PANEL_EDGE = 1.2, PANEL_DROP = 3
 type HangingPanel = ReturnType<typeof hangingPanels>[number]
 /**
  * A loose panel as a plate: turned about its last bolt as today's art turns it, and leaning off the wall away from
@@ -197,18 +199,23 @@ export function panelSolid(mesh: MeshBuilder, hanging: HangingPanel, id: number)
   const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], length = Math.hypot(n[0], n[1], n[2]) || 1
   const normal: Vec3 = n[2] < 0 ? [n[0] / length, n[1] / length, n[2] / length] : [-n[0] / length, -n[1] / length, -n[2] / length]
   mesh.quad(at(corners[0]), at(corners[1]), at(corners[2]), at(corners[3]), normal, layered(hanging.face), id)
+  // Today's dark edge: the panel's thickness showing below the face, which the eye, looking down, would not see on the
+  // slab itself. The face again, dropped, just behind the face, in the thickness's colour, so only the band shows.
+  const dropped = (p: readonly [number, number]): Vec3 => [p[0], p[1] + PANEL_DROP, front(p) + .5]
+  mesh.quad(dropped(corners[0]), dropped(corners[1]), dropped(corners[2]), dropped(corners[3]), normal, hanging.thickness, id)
   for (let i = 0; i < 4; i++) {
     const p = corners[i], q = corners[(i + 1) % 4], ex = q[1] - p[1], ey = p[0] - q[0], el = Math.hypot(ex, ey) || 1
     mesh.quad(at(p), at(q), at(q, PANEL_THICKNESS), at(p, PANEL_THICKNESS), [ex / el, ey / el, 0], hanging.thickness, id)
   }
-  // Marks on the face, a hair in front of it.
+  // Marks on the face, clear of it in depth so they stay crisp and whole rather than breaking into dots against it.
   const mark = (x: number, y: number, w: number, h: number, color: string) => {
     const points = [turn(x, y), turn(x + w, y), turn(x + w, y + h), turn(x, y + h)]
-    const lift = (p: [number, number]): Vec3 => [p[0], p[1], front(p) - .05]
+    const lift = (p: [number, number]): Vec3 => [p[0], p[1], front(p) - .3]
     mesh.quad(lift(points[0]), lift(points[1]), lift(points[2]), lift(points[3]), normal, layered([hanging.face[0], color]), id)
   }
   mark(panel.x + 1, panel.y + 1, panel.w - 2, 1.2, hanging.lip); mark(panel.x + 1, panel.y + 1, 1.2, panel.h - 2, hanging.lip)
-  mark(panel.x, panel.y + panel.h - 1.2, panel.w, 1.2, hanging.edge); mark(panel.x + panel.w - 1.2, panel.y, 1.2, panel.h, hanging.edge)
+  // Today's thin shade along the lower and side edge.
+  mark(panel.x, panel.y + panel.h - PANEL_EDGE, panel.w, PANEL_EDGE, hanging.edge); mark(panel.x + panel.w - PANEL_EDGE, panel.y, PANEL_EDGE, panel.h, hanging.edge)
   // The bolt it hangs from.
   const z = front(pivot)
   mesh.box(pivot[0] - 2.5, pivot[1] - 2.5, z - 1.5, pivot[0] + 2.5, pivot[1] + 2.5, z, { front: '#5c645e', top: '#5c645e', end: '#5c645e', under: '#5c645e' }, id)

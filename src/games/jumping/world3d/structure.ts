@@ -14,7 +14,6 @@ import type { Platform } from '../model.ts'
 import { CUT_Z, WALL_Z } from './space.ts'
 import { MeshBuilder } from './meshes.ts'
 import { dayFaces, faceValue, materialFaces } from './palette3d.ts'
-import { bezierKey } from '../terrainCurves.ts'
 import { groundCoverTone } from '../terrainGroundCover.ts'
 
 /** Far enough past the room that the mass around it fills any view, as the lighting's own casters reach. */
@@ -84,21 +83,3 @@ export function buildStructure(level: JumpLevel, day: boolean, builder = new Mes
 }
 
 /** The thickest slab that still reads as a deck, and the bay its front is divided into, as near as a whole number allows. */
-const DECK_THICKNESS = 45, BAY = 90, JOINT = 2
-/**
- * The joints dividing each deck's front into its bays: a thin, plain, free-standing rectangle (touching no other
- * piece) of up to 45 units, split into equal bays of about 90. Each joint is a 2 unit fill one step darker than the
- * front (its end value), the full height of the front, and nothing else.
- */
-export function deckJoints(platforms: readonly Platform[]) {
-  const joints: { x: number; y: number; w: number; h: number; color: string }[] = []
-  for (const b of platforms) {
-    if (b.h > DECK_THICKNESS || b.profile || bezierKey(b)) continue
-    // A rectangle saved as a polygon is still a plain deck.
-    if (b.polygon && !polygonPoints(b).every(([x, y]) => (x === b.x || x === b.x + b.w) && (y === b.y || y === b.y + b.h))) continue
-    if (platforms.some(o => o !== b && b.x <= o.x + o.w && b.x + b.w >= o.x && b.y <= o.y + o.h && b.y + b.h >= o.y)) continue
-    const bays = Math.max(1, Math.round(b.w / BAY)), color = materialFaces(b.material).end
-    for (let k = 1; k < bays; k++) joints.push({ x: Math.round(b.x + b.w * k / bays) - JOINT / 2, y: b.y, w: JOINT, h: b.h, color })
-  }
-  return joints
-}

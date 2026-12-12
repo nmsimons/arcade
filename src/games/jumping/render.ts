@@ -51,7 +51,10 @@ export function drawLadders(ctx: CanvasRenderingContext2D, world: Pick<Climbable
     ctx.fillStyle = '#87958b'
     ctx.fillRect(left, top, rail, height)
     ctx.fillRect(left + width - rail, top, rail, height)
-    for (let y = ladder.top; y <= ladder.bottom; y += 14) fillSnappedRect(ctx, left, y, width, 2, grid)
+    // The top rung sits on the rails' snapped top: snapped alone, each part keeps its own middle, so a long rail and a
+    // short rung can round to different rows and the rails poke a pixel above the top rung.
+    ctx.fillRect(left, top, width, snapLength(grid, 2))
+    for (let y = ladder.top + 14; y <= ladder.bottom; y += 14) fillSnappedRect(ctx, left, y, width, 2, grid)
     if (ladder.hatch) drawCeilingHatch(ctx, ladder, hatchOpening(i))
   }
 }
@@ -158,7 +161,7 @@ function drawCourseWall(ctx: CanvasRenderingContext2D, level: JumpLevel, view: {
   else drawWallPanels(ctx, area, wallWear(level))
 }
 /** `edges` false leaves out the painted relief along terrain edges, for the 3D renderer, whose solids have real faces. */
-export function drawTerrain(ctx: CanvasRenderingContext2D, platforms: readonly Platform[], authored: readonly Platform[] = platforms, level?: JumpLevel, edges = true) {
+export function drawTerrain(ctx: CanvasRenderingContext2D, platforms: readonly Platform[], authored: readonly Platform[] = platforms, level?: JumpLevel, edges: boolean | 'wear' = true) {
   if (level && !layerSkipped('ground-cover')) drawTerrainGroundCover(ctx, level)
   // Fill consecutive terrain of the same material as one compound silhouette.
   // Separate antialiased fills leave partial coverage along their shared edges.
@@ -199,7 +202,7 @@ export function drawTerrain(ctx: CanvasRenderingContext2D, platforms: readonly P
   if (level && !layerSkipped('ground-cover')) drawTerrainGroundCoverSurface(ctx, level)
   if (level && !layerSkipped('terrain-edges')) drawTerrainTrim(ctx, platforms, level)
   if (level && !layerSkipped('terrain-edges')) drawSlickTerrain(ctx, platforms, level)
-  if (level && edges && !layerSkipped('terrain-edges')) drawTerrainEdges(ctx, platforms, level)
+  if (level && edges && !layerSkipped('terrain-edges')) drawTerrainEdges(ctx, platforms, level, edges === true)
 }
 export function drawMovementEffects(ctx: CanvasRenderingContext2D, p: Player, paint: WorldPaint = paintNormally) {
   if (airBoostStrength(p) >= .01) paint(ctx, 1, () => drawFootBoosters(ctx, p))

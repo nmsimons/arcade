@@ -1,9 +1,8 @@
 /**
  * Wall pipes as round tubes of their size standing just off the back wall (docs/jumping-3d-renderer.md, section 5),
  * swept along today's centre line through its elbows, with flanges and straps as wider bands round them and bolts on
- * the wall beside each strap. Each facet takes today's band by which way it faces: lit toward the upper left, shaded
- * toward the lower right, the body between, so the tube keeps the flat language of today's three bands. Rust stays
- * a mark on the wall.
+ * the wall beside each strap. Each facet takes today's band by where it shows across the tube (`band`), so the tube
+ * keeps today's flat light band and shade band. Rust stays a mark on the wall.
  */
 import { PIPE_COLORS, centreLine, flangePlaces, pipeDiameter, strapPlaces } from '../wallPipes.ts'
 import type { Run, WallPipe } from '../wallPipes.ts'
@@ -11,16 +10,21 @@ import { WALL_Z } from './space.ts'
 import type { MeshBuilder, Vec3 } from './meshes.ts'
 
 /** Facets round a tube: enough that its outline reads round at the largest size. */
-const SIDES = 12
+const SIDES = 24
 /** The gap between a pipe and the wall. */
 const STANDOFF = 1
 const LIGHT: Vec3 = [-Math.SQRT1_2, -Math.SQRT1_2, 0]
 
 type Point = readonly [number, number]
 
-const band = (n: Vec3, colors: { lit: string; body: string; shade: string }) => {
-  const toward = n[0] * LIGHT[0] + n[1] * LIGHT[1]
-  return toward > .5 ? colors.lit : toward < -.5 ? colors.shade : colors.body
+/**
+ * Today's bands across a pipe, by where a facet shows across it (`c`, from the far edge on the shadow side, -1, to the
+ * edge toward the light, 1): today strokes the lit band a fifth of the diameter off the centre line toward the light,
+ * 0.16 of it wide, and the shade a fifth off toward the shadow, 0.22 wide; the body shows at the centre and both edges.
+ */
+const band = (n: Vec3, across: readonly [number, number], colors: { lit: string; body: string; shade: string }) => {
+  const side = Math.sign(across[0] * LIGHT[0] + across[1] * LIGHT[1]) || 1, c = (n[0] * across[0] + n[1] * across[1]) * side
+  return c > .24 && c < .56 ? colors.lit : c < -.2 && c > -.64 ? colors.shade : colors.body
 }
 
 /** A tube of radius r along a centre line (side-view points), at depth z, its ends closed. */
@@ -34,7 +38,7 @@ function sweep(mesh: MeshBuilder, line: readonly Point[], r: number, z: number, 
     return Array.from({ length: SIDES }, (_, k) => {
       const angle = k / SIDES * Math.PI * 2, c = Math.cos(angle), s = Math.sin(angle)
       const n: Vec3 = [nx * c, ny * c, -s]
-      return { p: [p[0] + n[0] * r, p[1] + n[1] * r, z + n[2] * r] as Vec3, n }
+      return { p: [p[0] + n[0] * r, p[1] + n[1] * r, z + n[2] * r] as Vec3, n, across: [nx, ny] as const }
     })
   })
   for (let i = 0; i + 1 < rings.length; i++) for (let k = 0; k < SIDES; k++) {
@@ -42,13 +46,13 @@ function sweep(mesh: MeshBuilder, line: readonly Point[], r: number, z: number, 
     const n: Vec3 = [(a.n[0] + b.n[0]) / 2, (a.n[1] + b.n[1]) / 2, (a.n[2] + b.n[2]) / 2]
     // Faces turned toward the wall are never seen; leave them out.
     if (n[2] > .6) continue
-    mesh.quad(a.p, d.p, c.p, b.p, n, band(n, colors), id)
+    mesh.quad(a.p, d.p, c.p, b.p, n, band(n, a.across, colors), id)
   }
   for (const [ring, sign] of [[rings[0], -1], [rings[rings.length - 1], 1]] as const) {
     const a = line[sign < 0 ? 0 : line.length - 1], b = line[sign < 0 ? 1 : line.length - 2]
     const length = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1
     const n: Vec3 = [(a[0] - b[0]) / length, (a[1] - b[1]) / length, 0]
-    for (let k = 1; k + 1 < SIDES; k++) mesh.triangle(ring[0].p, ring[k].p, ring[k + 1].p, n, band(n, colors), id)
+    for (let k = 1; k + 1 < SIDES; k++) mesh.triangle(ring[0].p, ring[k].p, ring[k + 1].p, n, colors.body, id)
   }
 }
 

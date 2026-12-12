@@ -91,7 +91,7 @@ import type { Body } from './strips3d.ts'
 import type { Fitting } from './fields3d.ts'
 import { MeshBuilder } from './meshes.ts'
 import type { MeshRange } from './meshes.ts'
-import { buildStructure, deckJoints } from './structure.ts'
+import { buildStructure } from './structure.ts'
 import { ballSolid, crateSolid, drawCrateFront, panelFitting, panelSolid, propDepth } from './props3d.ts'
 import { faceValues } from './palette3d.ts'
 
@@ -179,6 +179,16 @@ const CUT: PlaneSpec = { z: CUT_Z, share: 0, anySide: false, self: 0 }
 const WATER_FRONT: PlaneSpec = { z: CUT_Z, share: 1, anySide: false, self: 0 }
 const PLAY: PlaneSpec = { z: 0, share: 1, anySide: true, self: 0 }
 const LADDER: PlaneSpec = { z: LADDER_Z, share: 1, anySide: true, self: 0 }
+/**
+ * A force field's art: drawn at the cut, but tested in depth behind the play plane, so the things standing in the field
+ * (a ball against the barrier) are in front of its glow, as today's draws a field before them.
+ */
+const FIELD: PlaneSpec = { z: CUT_Z, depthZ: 30, share: 0, anySide: false, self: 0 }
+/** A force field's two emitter caps, as today's draws them. */
+const emitterCaps = (f: { x: number; y: number; w: number; h: number; orientation?: string }): Rect[] => f.orientation === 'horizontal'
+  ? [[f.x, f.y, 8, 12], [f.x + f.w - 8, f.y, 8, 12]] : [[f.x + f.w - 12, f.y, 12, 8], [f.x + f.w - 12, f.y + f.h - 8, 12, 8]]
+/** How deep a force field's emitter cap stands from the front: slim hardware, not a rail through the room. */
+const EMITTER_DEPTH = 10
 /** Rope pins: on the play plane, in front of the structure's front faces in depth. */
 const PIN: PlaneSpec = { z: 0, depthZ: CUT_Z - .5, share: 1, anySide: true, self: 0 }
 /** The robots on the play plane: figures, so they take the shadows loose things cast on each other (on trial). */
@@ -340,7 +350,8 @@ export class World3DFrame {
     // Gates and lifts: prisms through the room's whole depth, moving with the mechanism; a gate closes the corridor.
     const mechanismsStart = loose.start()
     for (const [i, m] of run.mechanisms.entries())
-      loose.box(m.x, m.y, CUT_Z, m.x + m.definition.w, m.y + m.definition.h, WALL_Z, slabFaces(m.definition.kind === 'gate' ? '#8f9e98' : '#b3a28d'), MECHANISM_ID + (i % 50))
+      // The front stands a hair behind the cut, so today's art drawn there wins the depth test.
+      loose.box(m.x, m.y, CUT_Z + .1, m.x + m.definition.w, m.y + m.definition.h, WALL_Z, slabFaces(m.definition.kind === 'gate' ? '#8f9e98' : '#b3a28d'), MECHANISM_ID + (i % 50))
     meshes.set('mechanisms', { buffer: 'loose', ground: true, range: loose.range(mechanismsStart) })
     // Pressure and gravity plates: today's base and pad (or emitter) as slabs on the floor, ceiling or wall face they
     // are mounted on, across the middle of its depth; a pressure plate's pad sinks toward the face when pressed. At
@@ -375,12 +386,11 @@ export class World3DFrame {
       if (covered < HATCH_WIDTH) loose.box(left + covered, y - .1, -HATCH_HALF_DEPTH, left + HATCH_WIDTH, y + 12, HATCH_HALF_DEPTH, slabFaces('#101614'), PLATE_ID)
     }
     meshes.set('pads', { buffer: 'loose', ground: true, range: loose.range(padsStart) })
-    // Force fields' emitters: rails through the room's depth at each end of the field.
+    // Force fields' emitters: small hardware, so today's caps at today's size on a slim plate at the front, where today's
+    // art (lens bars included) is drawn; the front stands a hair behind the cut so that art wins the depth test.
     const railsStart = loose.start()
     for (const { definition: f } of run.forceFields) {
-      const horizontal = f.orientation === 'horizontal'
-      const ends: Rect[] = horizontal ? [[f.x, f.y, 8, 12], [f.x + f.w - 8, f.y, 8, 12]] : [[f.x + f.w - 12, f.y, 12, 8], [f.x + f.w - 12, f.y + f.h - 8, 12, 8]]
-      for (const [x, y, w, h] of ends) loose.box(x, y, CUT_Z, x + w, y + h, WALL_Z, slabFaces('#526571'), MECHANISM_ID, night ? .65 : 0)
+      for (const [x, y, w, h] of emitterCaps(f)) loose.box(x, y, CUT_Z + .1, x + w, y + h, CUT_Z + EMITTER_DEPTH, slabFaces('#526571'), MECHANISM_ID, night ? .65 : 0)
     }
     meshes.set('rails', { buffer: 'loose', range: loose.range(railsStart) })
     // Recesses are drawn, not cast: they are behind the wall.
@@ -460,7 +470,15 @@ export class World3DFrame {
       recorder.mesh('pads')
       // Force fields: the emitter rails through the room, then today's art at the cut, the sheet's near edge.
       recorder.mesh('rails')
-      on(CUT, () => { for (const field of run.forceFields) drawForceField(ctx, field.definition, field.active, run.activeTime, false, field.pending, paint) })
+      // Live fields' sheets, translucent, behind the things that stand in them, as today's draws a field before them.
+      recorder.mesh('sheets')
+      on(FIELD, () => { for (const field of run.forceFields) drawForceField(ctx, field.definition, field.active, run.activeTime, false, field.pending, paint) })
+      // The emitter caps' own art again at the cut, on their slim plates, clipped to them.
+      on(CUT, () => { for (const field of run.forceFields) {
+        ctx.save(); ctx.beginPath()
+        for (const [x, y, w, h] of emitterCaps(field.definition)) ctx.rect(x, y, w, h)
+        ctx.clip(); drawForceField(ctx, field.definition, field.active, run.activeTime, false, field.pending, paint); ctx.restore()
+      } })
       on(PLAY, () => {
         if (level.goal && level.goal.kind !== 'bus') drawGoal(ctx, level.goal, run.goalLit, paint)
         for (const state of run.floatSwitches) drawFloatSwitchArm(ctx, state, paint)
@@ -514,8 +532,6 @@ export class World3DFrame {
         })
         drawGadgets(ctx, run, paint, playerExposure)
       })
-      // Live fields' sheets, translucent, over whatever stands in them.
-      recorder.mesh('sheets')
       // Water's front: today's tint, at the cut, over everything in the pool.
       on(WATER_FRONT, () => {
         for (const plate of run.water.plates) drawWaterRegion(ctx, plate, paint, waterSurface, run.waterSpaces.get(plate))
@@ -717,9 +733,8 @@ export class World3DFrame {
     for (const bay of bays) drawChargingCradle(wall, bay.at, bay.widthScale)
     this.panels = hangingPanels(level, levelHeight(level), nightModeEnabled(level.lighting))
     const ground = new GlRecorder(cutZoom)
-    drawTerrain(ground.asContext(), run.terrain, level.platforms, level, false)
-    const groundContext = ground.asContext()
-    for (const joint of deckJoints(level.platforms)) { groundContext.fillStyle = joint.color; groundContext.fillRect(joint.x, joint.y, joint.w, joint.h) }
+    // Today's wear on the fronts (cracks, rust, knots, soil patches, chips); the faces through the room stand in for its bevels.
+    drawTerrain(ground.asContext(), run.terrain, level.platforms, level, 'wear')
     const failed = backdrop.unsupported ?? ground.unsupported
     const scenes = new Map<string, Scene>()
     if (!failed) { scenes.set('backdrop', buildScene(backdrop.ops, wallZoom)); scenes.set('terrain', buildScene(ground.ops, cutZoom)) }

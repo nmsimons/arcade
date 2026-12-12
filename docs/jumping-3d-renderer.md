@@ -531,13 +531,14 @@ Each change from the numbers and methods above, with the reason. The code is in
   today's art shows it as a lit strip, and so does this.
 - **Door frames are plates.** Today's 3 unit frame (7 with hazard stripes on a
   bulkhead) stands 3 units proud of the wall on three sides of the opening, and
-  shadows the wall like any plate. A recess 10 deep shows its jambs only about
-  2 units wide from this eye, so without the frame a door read as a hole.
+  shadows the wall like any plate. A recess 10 deep shows its jambs only a
+  unit or two wide from this eye, so without the frame a door read as a hole.
 
 Stage 2 measurements (Assessment wing at World I's door, 1600 by 900 at device
-pixel ratio 2, hardware Chrome on an Apple Silicon Mac, 400 frames, two rounds):
-a whole frame, from the start of the game's animation callbacks to the end of a
-`gl.finish()` after them, has a median of 2.0 to 2.2 ms with today's renderer and
-2.2 to 2.5 ms with this one, standing or walking. The renderer's own CPU time is
-0.8 ms today and 1.1 ms here (recording 0.7, building 0.25, submitting 0.15).
+pixel ratio 2, hardware Chrome on an Apple Silicon Mac, 400 frames, two rounds,
+with section 4's new numbers): a whole frame, from the start of the game's
+animation callbacks to the end of a `gl.finish()` after them, has a median of 2.1
+to 2.3 ms with today's renderer and 2.4 to 2.5 ms with this one (p90 2.5 against
+2.7). The renderer's own CPU time is 0.9 ms today and 1.2 ms here (recording
+0.75, building 0.27, submitting 0.16).
 

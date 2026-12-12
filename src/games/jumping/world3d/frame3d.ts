@@ -58,7 +58,7 @@ import { pressurePlatePosition } from '../pressurePlateMount.ts'
 import { drawFloatSwitchArm } from '../floatSwitch.ts'
 import { ceilingHatchOpening, drawFloorHatch, floorHatchOpening } from '../hatch.ts'
 import { GOAL_OPEN_SECONDS, ENTRANCE_WALK_SECONDS, ROBOT_BAY_WIDTH_SCALE, awakeningProgress, chargingBayOpening, doorwayEntrance, drawChargingBayCover,
-  drawDoorChevrons, drawDoorway, entranceDoor, entranceOpening, entranceVisibility, goalEase } from '../goal.ts'
+  drawDoorChevrons, drawDoorway, entranceDoor, entranceOpening, entranceVisibility, goalDoor, goalEase } from '../goal.ts'
 import { drawImpactEffects, drawSparkEffects, drawSplashes } from '../impactRender.ts'
 import { drawGadgets } from '../gadgetRender.ts'
 import { glancePose, idleGlance, robotsStir } from '../idleGlance.ts'
@@ -400,6 +400,11 @@ export class World3DFrame {
         })
         const goal = level.goal
         if (goal) wallPaint(ctx, 0, () => drawGoalDoor(ctx, goal, run.goalElapsed / GOAL_OPEN_SECONDS))
+        // The open exit's rising chevrons over its doorway, faintly readable in the dark, as today's.
+        if (goal && !goal.kind) {
+          const door = goalDoor(goal), shown = doorChevrons(run).walls.find(c => c.x === door.x && c.y === door.y && c.w === door.w && c.h === door.h)
+          if (shown) paint(ctx, .65, () => drawDoorChevrons(ctx, shown, run.activeTime), true, shown)
+        }
         if (doorwayEntrance(level.entrance) && !run.started && run.entrance) wallPaint(ctx, 0, () => drawDoorway(ctx, entranceDoor(level.entrance), entranceOpening(run.entrance!.elapsed)))
         for (const robot of run.robots) drawRobotPortal(ctx, robot, false, paint)
       })

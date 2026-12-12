@@ -302,7 +302,8 @@ void main() { gl_Position = vec4(position, 0., 1.); }`
 const AIR_FRAGMENT = `#version 300 es
 precision highp float;
 uniform vec2 size;
-uniform vec3 air;          // the lamp plane: scale, offset x, offset y
+uniform vec3 air;          // the wall plane, where the wedge lies: scale, offset x, offset y
+uniform vec3 bulbs;        // the lamps' plane, where the glow is centred
 uniform vec4 lampA[${MAX_LAMPS}];
 uniform vec4 lampB[${MAX_LAMPS}];
 uniform int lampCount;
@@ -313,7 +314,7 @@ uniform int mode;          // 0 the beam, 1 the glow
 out vec4 color;
 void main() {
   vec2 device = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y);
-  vec2 p = (device - air.yz) / air.x;
+  vec2 p = (device - air.yz) / air.x, q = (device - bulbs.yz) / bulbs.x;
   vec3 haze = ${glslColor(AIR_LIGHT)};
   float inRoom = p.x >= room.x && p.y >= room.y && p.x <= room.z && p.y <= room.w ? 1. : 0.;
   float best = 0.;
@@ -329,7 +330,8 @@ void main() {
     float transmission = (1. - texture(masks, vec3((p - maskRect.xy) / maskRect.zw, float(i))).r) * inRoom;
     if (mode == 0) best = max(best, cone * transmission * lampA[i].w);
     else {
-      float t = clamp((length(local) - 6.) / 50., 0., 1.);
+      // Round the bulb, inside the wedge on the wall: one edge, the wall's.
+      float t = clamp((length(q - lampA[i].xy) - 6.) / 50., 0., 1.);
       float radial = t < .4 ? 1. - 1.5 * t : .4 * (1. - t) / .6;
       float edge = clamp(interior * air.x + .5, 0., 1.);
       // Twice today's glow: against the darker night wall today's halo all but vanished.
@@ -399,7 +401,7 @@ export class Gl3D {
     this.cover = this.program(FLAT_VERTEX, COVER_FRAGMENT, [...planeUniforms, 'coverage', 'tone'])
     this.mesh = this.program(MESH_VERTEX, MESH_FRAGMENT, ['vanishing', 'view', 'size', 'zoom', 'roundCut', 'roundPlay', 'roundWall', 'meshShare', 'meshWedge', ...LIGHT_UNIFORMS])
     this.maskProgram = this.program(DEVICE_VERTEX, MASK_FRAGMENT, ['size', 'opacity'])
-    this.airProgram = this.program(QUAD_VERTEX, AIR_FRAGMENT, ['size', 'air', 'lampA', 'lampB', 'lampCount', 'masks', 'maskRect', 'room', 'beam', 'ambient', 'mode'])
+    this.airProgram = this.program(QUAD_VERTEX, AIR_FRAGMENT, ['size', 'air', 'bulbs', 'lampA', 'lampB', 'lampCount', 'masks', 'maskRect', 'room', 'beam', 'ambient', 'mode'])
     this.stream = this.flatArray()
     const pairs = () => {
       const stream = { buffer: gl.createBuffer()!, vao: gl.createVertexArray()! }
@@ -766,8 +768,7 @@ export class Gl3D {
     if (name === 'unbeam' || !plan.lamps.length || plan.day || (name === 'beam' && plan.beam <= 0)) return
     const gl = this.gl, { program, uniforms: u } = this.airProgram
     gl.useProgram(program); this.current.program = program
-    gl.uniform2f(u.size, this.view.width, this.view.height); const plane = name === 'glow' ? plan.glow : plan.air
-    gl.uniform3f(u.air, plane.scale, plane.e, plane.f)
+    gl.uniform2f(u.size, this.view.width, this.view.height); gl.uniform3f(u.air, plan.air.scale, plan.air.e, plan.air.f); gl.uniform3f(u.bulbs, plan.glow.scale, plan.glow.e, plan.glow.f)
     this.lightUniforms(u)
     gl.uniform1f(u.beam, plan.beam); gl.uniform1f(u.ambient, plan.lampAmbient); gl.uniform1i(u.mode, name === 'glow' ? 1 : 0)
     this.depth(false)

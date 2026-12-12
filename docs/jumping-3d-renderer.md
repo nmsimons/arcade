@@ -792,3 +792,19 @@ Changes after the owner's "biggest issues currently are around light and shadows
   shaft is a broad leaning band, about half the width of a view at Boxes' zoom,
   where the prototype's 63 degree bands are long thin rakes: the angle is left
   for the owner (section 6.3).
+
+Changes after the lead's review of edc31d5:
+
+- **Narrower roof lights.** The 820 and 58 slots at 25 degrees put sun on about
+  half of a view, a cream wall with grey stripes. They are 410 and 30 now (the
+  30 still 120 before the wide one, same 2640 module and angle). Measured over
+  the top half of the view: Boxes 26% sun to 63% shade, Balls 25% to 67%, LAB
+  29% to 62%, with one shaft and its narrow sliver in each.
+- **The glow fits the wedge.** The glow is centred on the bulb (the lamps'
+  plane) but cut by the wedge as it lies on the wall, so it shows one edge, the
+  wall's. Left as it is: the wedge's apex on the wall sits a few units above
+  and toward the vanishing point from the lens, because the bulb hangs 126
+  units in front of the wall; at 400% the light seems to start just behind the
+  shade.
+- **The open exit's chevrons** draw over its doorway in a course, faintly
+  readable in the dark (exposure 0.65), as today's; only facility doors had them.

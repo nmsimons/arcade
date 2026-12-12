@@ -20,7 +20,7 @@ export interface MaskRect { x: number; y: number; w: number; h: number; zoom: nu
  * are (spatialRoom.ts drawRearWall): a wide one, and a narrow one a little before it.
  */
 const ROOF_MODULE = 2640, ROOF_ORIGIN = 290
-const ROOF_SLOTS = [{ at: -120, width: 58 }, { at: 0, width: 820 }] as const
+const ROOF_SLOTS = [{ at: -120, width: 30 }, { at: 0, width: 410 }] as const
 
 class Triangles {
   readonly vertices: number[] = []

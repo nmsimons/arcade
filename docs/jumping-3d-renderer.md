@@ -56,6 +56,52 @@ What makes them work, and what this renderer must deliver:
 What not to take: their soft gradients, texture, noise, bloom, or the zoom. The
 game's art is flat fills with hard edges, and that stays (section 3).
 
+## 2a. The Codex prototype, and what to take from it
+
+A second prototype exists: branch `codex/lab-spatial`, one commit (`7854004`) on
+top of mode 4, in the worktree `/Users/nick/.codex/worktrees/lab-spatial/arcade`,
+served at `http://127.0.0.1:5288/lab/levels/built-in/Boxes.jump-level.json?labView=room`
+(`docs/jumping-spatial-prototype.md` there says how to drive it). The owner
+played it on December 12: "it is quite good", and "I don't love the background".
+Open it and play Boxes, Balls, LAB and Quarantine III before building. Do not
+build on it or edit it: it is the mode 4 stack with a room added, and it still
+reads its light from the 2D field.
+
+**Its foreground is the bar. Take it:**
+
+- **The deck and the eye** (`spatial.ts`): a play deck from 42 in front of the
+  play plane to 106 behind it, a lens 8100 away, the eye 4.5 degrees above the
+  robot's own height and following it, clamped to the camera. Tops near the
+  robot are a steady 12 or so units deep wherever it is on screen. Section 4
+  uses these numbers.
+- **Balls** (`spatialRoom.ts` `addSphere`, the `sphere()` shader): a true sphere
+  shaded in a few flat bands with its marks turning with the roll.
+- **Crates**: a cube whose top and ends carry the crate's corner plates and
+  inset, as its front does.
+- **Day tops**: stone and frame take a warm pale cap over a cooler grey front
+  (`#e4dcc9` over `#838d94`). At night a lit top warms slightly.
+- **The ends of the room**: side walls that run back with their panel joints
+  closing in perspective.
+- **The live comparison**: `V` switches between the two renderers on the same
+  running game, `P` holds a frame, `H` hides the controls, and the courses open
+  from the library in a separate preview save. Build the same for this renderer
+  against today's (section 9); it is how the owner will judge it.
+- `tests/jumping-spatial.test.mjs`: projection and parallax checks worth having.
+
+**Its background is what the owner does not love. Do not take it:**
+
+- The rear wall is a whole room width behind the deck, so everything the game
+  keeps on its wall (writing, graffiti, wiring, clocks, signs, doors) has
+  nowhere to be and floats in the air at the play plane.
+- The light on that wall is painted or borrowed: fixed "skylight" bands nothing
+  casts, a blue wash, and at night the 2D light field stretched over a wall
+  hundreds of units away, so its shapes belong to nothing in the room.
+- Decks hang in space with nothing holding them.
+
+This spec's answer to the background is the references' answer: the wall is
+right behind the deck, it carries the game's wall art, and real lights put real
+shadows on it. Same foreground, a real wall instead of a distant one.
+
 ## 3. What must not change
 
 - **Play.** Simulation, physics, collision, contact lines, input, timing,
@@ -97,40 +143,45 @@ the back wall. For scale: the robot is 24 wide and 62 tall, so about 34 units
 are a metre.
 
 ```
-CUT_Z   = -20     the front of everything built into the room
-WALL_Z  = +76     the back wall
-LAMP_Z  = -10     a lamp's bulb
-EYE     = { above: 1000, distance: 6000 }
+CUT_Z   = -42     the front of everything built into the room
+WALL_Z  = +106    the back wall
+LAMP_Z  = -20     a lamp's bulb
+LENS    = 8100    the eye's distance in front of the play plane
+PITCH   = 4.5 deg the eye's height above the robot, as an angle
 ```
 
-The room is 96 deep, a little under three metres: a corridor's depth. The robot
-walks 20 in from the front edge, with most of the floor behind it.
+The deck and the eye are the Codex prototype's (section 2a), which the owner
+has played and liked. The room is 148 deep, a little over four metres. The
+robot walks 42 in from the front edge, with most of the floor behind it.
 
 **The camera** is a perspective camera that looks straight along `z` (no tilt,
-so verticals stay vertical), placed `EYE.distance` in front of the play plane
-and `EYE.above` above the centre of the view, with its frustum shifted so the
-play plane fills the view exactly as today:
+so verticals stay vertical), placed `LENS` in front of the play plane, with its
+frustum shifted so the play plane fills the view exactly as today. Its height
+follows the robot, as `roomEye` in the prototype's `spatial.ts` does: aim at the
+view's centre, clamped to within 69 units of the robot's own centre, and sit
+`LENS * tan(PITCH)` (about 637) above that:
 
 ```
-V             = (camera centre x, camera centre y - EYE.above)
-s(z)          = EYE.distance / (EYE.distance + z)
+aim           = clamp(view centre y, robot centre y - 69, robot centre y + 69)
+V             = (view centre x, aim - LENS * tan(PITCH))
+s(z)          = LENS / (LENS + z)
 screen(p, z)  = V + (p - V) * s(z)          then the usual view and zoom
 ```
 
 Build that as one projection matrix and use it for everything. The play plane
 does not move. The back wall draws at 0.987 scale about `V`; the cut plane at
-1.003. `V` follows the camera in both axes with no damping.
+1.005.
 
-What those numbers give at the usual desktop view (about 1440 by 900 units):
-a floor's 96 units of depth show as about 9 units at the top of the view, 16 in
-the middle and 23 at the bottom; an end face at the side of the view is about
-11 wide; no underside is ever seen. The wall's foot sits at the back edge of
-the floor, 12 or so units above the robot's feet: the door is behind the robot,
-not under it.
+What those numbers give: the floor the robot stands on shows about 12 units of
+top; a deck near the top of the view is nearly edge on, and one near the bottom
+shows about 20; an end face at the side of the view is about 13 wide; no
+underside is ever seen. The wall's foot sits at the back edge of the floor,
+about 8 units above the robot's feet: the door is behind the robot, not under
+it. A ceiling's front hangs about 3 units over the space under it.
 
-These four numbers are starting values chosen against the references. Judge
-them by frames at play scale; if one is wrong, change it, and record the new
-value and the reason in this document. There are no dials in the game.
+Judge these by frames at play scale beside the prototype and the references; if
+one is wrong, change it, and record the new value and the reason in this
+document. There are no dials in the game.
 
 Depth buffer: the scene spans only a few hundred units of `z`, so give depth a
 linear mapping over a fixed range (about -300 to +300) and 24 bits.
@@ -161,8 +212,8 @@ and screens; the marks on a structure's front.
 | The room's enclosing floor, ceiling and side walls (generated in `levelTerrain`) and the mass outside the room | The same prisms, cut at `CUT_Z`. |
 | Gates, lifts, moving platforms | Prisms through the full depth, moving with the mechanism. A gate closes the whole corridor. |
 | Back wall | One plane at `WALL_Z` carrying the wall's art as it is drawn today: fill, panel joints, finish, stains, writing, graffiti, wiring, stripes. It now receives light and shadow. |
-| Crate | A box: its square in the side view, turning with the physics body, and as deep as it is wide up to the room's depth, centred on the play plane and pushed back if that would put its front past `CUT_Z`. Front carries today's crate art without its painted bevel strips. |
-| Ball | A sphere about the play plane (as deep as the room at most), in the game's flat language: one body value, one lighter cap where a light reaches it, its rolling mark on the front. |
+| Crate | A box: its square in the side view, turning with the physics body, and as deep as it is wide up to the room's depth, centred on the play plane and pushed back if that would put its front past `CUT_Z`. Front carries today's crate art without its painted bevel strips; the top and ends carry the same corner plates and inset, as the Codex prototype's do. |
+| Ball | A sphere about the play plane (as deep as the room at most), in the game's flat language: a few flat bands of value by the light, its marks turning with the roll. The Codex prototype's sphere is the model; here its bands follow the room's real lights. |
 | Gadget sleeve, pickups, coins | Their art today, on the play plane. Leave them until the room around them is right. |
 | Robot, Rbot, shovebots | Their figure art on the play plane, back limbs a few units behind and front limbs a few in front so the depth buffer agrees with the painter's order they use today. For shadows only, each stands in for a solid: its traced outline (`athleteShadow.ts`) through 12 units either side of the play plane, times its size. |
 | Pressure and gravity plates | A low slab lying on the floor's top (or on the wall or ceiling face it is mounted on): its collision length, 3 high, across the middle of the floor's depth with floor showing in front and behind. Pressed, it sinks toward flush. The owner: plates "should read as rectangular". |
@@ -187,8 +238,8 @@ Rules that apply to all of it:
   one end at most, and no undersides, but that is a result, not a special case.
   There are no cheats of the kind mode 4 had (fronts trimmed to the collision
   line, a floor with no front edge).
-- **Honest overlap.** A front at `CUT_Z` stands 20 nearer than the robot, so a
-  ceiling's front hangs 3 to 5 units over the space under it, and a block's
+- **Honest overlap.** A front at `CUT_Z` stands 42 nearer than the robot, so a
+  ceiling's front hangs about 3 units over the space under it, and a block's
   front covers a few units of a robot pressed against its far side near the
   edge of the view. That is correct. Check the lowest crawl spaces (Spelunk,
   Nine): if the robot's head reads as cut off there, show the frame and say so
@@ -358,9 +409,12 @@ the frame and propose the smallest honest fix.
 
 ## 9. Switching it on, and what it leaves alone
 
-- `?renderer=3d` in the address, or `localStorage['jumping:renderer'] = '3d'`,
-  in dev builds, read once at page load. Default stays today's renderer until
-  the owner decides otherwise.
+- `?renderer=3d` in the address, in dev builds. Default stays today's renderer
+  until the owner decides otherwise.
+- With it on, a live comparison as the Codex prototype has (section 2a): `V`
+  switches between this renderer and today's on the same running game, `P`
+  holds the frame, `H` hides the controls, and the library opens every course
+  in a separate preview save so the owner's own progress is untouched.
 - A frame the 3D renderer cannot draw yet falls back whole to today's renderer,
   never half and half, and says so once in the console with the reason.
 - The studio, thumbnails, lighting lab, model review, endings and the arcade

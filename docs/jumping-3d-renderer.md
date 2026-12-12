@@ -960,3 +960,8 @@ The owner's next round (2026-12-12):
   stops when the art's middle would meet what is under it. ascent2's DRAIN is now
   clear of its shelf but sits in the pool, where the water's top surface covers
   it: that is the water's (F).
+- **Night balls, corrected.** Their light comes from the lamp's side-view
+  direction leaning 35 degrees toward the eye, so the band edges curve round the
+  ball as the day ball's do, rather than crossing it in straight chords. Lamplight
+  on a ball is eased most of the way to white (`[1, .97, .93]`), so the pale teal
+  ball reads as itself lit rather than olive.

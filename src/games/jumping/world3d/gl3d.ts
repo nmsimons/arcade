@@ -43,6 +43,10 @@ export const LAMP_LIGHT = [1, .9, .76] as const
  * the wall (share 1) keeps the lamp's own colour, so pale lettering stays pale.
  */
 export const WALL_LAMP_LIGHT = [1, .62, .34] as const
+/** Lamplight on a ball: most of the way to white, so the pale teal ball reads as itself lit, not olive. */
+export const BALL_LAMP_LIGHT = [1, .97, .93] as const
+/** How far a night ball's light leans toward the eye from the lamp's side-view direction (its bands curve with it). */
+const BALL_LEAN = 35 * Math.PI / 180
 /** The colour of the light in the air on the wall (beam and glow), which never falls on figures: a deeper amber. */
 export const AIR_LIGHT = [1, .75, .45] as const
 const glslColor = (c: readonly number[]) => `vec3(${c.map(n => n.toFixed(3)).join(', ')})`
@@ -195,8 +199,10 @@ vec3 daylightAt(vec3 P, vec3 N, out float sun) {
   return mix(DAY_SHADE * mix(DAY_STEP, 1., lit), DAY_SUN, sun);
 }
 // At night the room's ambient light is cool and the lamps are warm; the art's own colours are untouched. Day is neutral.
-const vec3 NIGHT_AMBIENT = ${glslColor(NIGHT_AMBIENT)};
+const vec3 NIGHT_AMBIENT = ${glslColor(NIGHT_AMBIENT)}, BALL_LAMP_TINT = ${glslColor(BALL_LAMP_LIGHT)};
 const vec3 LAMP_TINT = ${glslColor(LAMP_LIGHT)}, WALL_LAMP_TINT = ${glslColor(WALL_LAMP_LIGHT)};
+// The lamp's colour on what is being shaded: its own warm light, eased on balls so their colour survives.
+vec3 lampTint = LAMP_TINT;
 vec3 exposureAt(vec3 P, vec3 N, float share, float self, float wedge) {
   // The section's cut (share 0) takes neither lamps nor the sun: its fronts stay in the room's shade.
   float sun;
@@ -211,7 +217,7 @@ vec3 exposureAt(vec3 P, vec3 N, float share, float self, float wedge) {
     float f = texture(region, (P.xy + N.xy * 4. - maskRect.xy) / maskRect.zw).r;
     a = max(ambient, f); dayness = clamp((f - ${REGION_DARK.toFixed(2)}) / ${(REGION_DAY - REGION_DARK).toFixed(2)}, 0., 1.);
   }
-  return mix(a * NIGHT_AMBIENT, vec3(a), dayness) + (1. - a) * share * lampLight(P, N) * (wedge > .5 && share < .99 ? WALL_LAMP_TINT : LAMP_TINT);
+  return mix(a * NIGHT_AMBIENT, vec3(a), dayness) + (1. - a) * share * lampLight(P, N) * (wedge > .5 && share < .99 ? WALL_LAMP_TINT : lampTint);
 }`
 
 const FLAT_VERTEX = `#version 300 es
@@ -337,8 +343,12 @@ vec3 ballColor(vec3 n) {
     vec2 toward;
     float lamp = strongestLamp(centre, toward);
     if (lamp < .02) toward = -SUN_DIR;
-    float k = dot(n.xy, toward);
+    // The light comes from the lamp's side-view direction, leaning toward the eye, so the band edges curve round the
+    // ball as the day ball's do rather than cutting it in straight chords.
+    float k = dot(n, normalize(vec3(toward * ${Math.cos(BALL_LEAN).toFixed(4)}, -${Math.sin(BALL_LEAN).toFixed(4)})));
+    lampTint = BALL_LAMP_TINT;
     e = exposureAt(centre, vec3(0.), meshShare, thing.x, 0.);
+    lampTint = LAMP_TINT;
     if (k < -.17) e *= .86;
     if (lamp > .5 && k > .75) base = mix(base, vec3(1., .97, .9), .14);
   }

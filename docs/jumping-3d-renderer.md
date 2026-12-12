@@ -1019,3 +1019,21 @@ The owner's next round (2026-12-12):
   a top ends where the side view's cone ends, so across the depth it ends square
   rather than along the cone's slant (Orientation's lower floor): that is the
   side view's light (6.1), and with the softer tops it no longer reads as a tab.
+- **Soft art writes no depth (the owner: the robot vanished against a field).**
+  Every plane's art wrote depth over every fragment it drew, its faint parts
+  included, so a glow drawn on a plane nearer than the things inside it hid
+  whatever was drawn later behind that plane: the robot pressed against a field
+  (fixed in 840479f by moving the field's art to depth 30), a crate's top deeper
+  than 30 behind the field's glow, a splash inside the water's front. A plane can
+  now be glass: its art tests depth but writes none, as the water's top and the
+  field sheets already did. The force field's art, the water's front, and a new
+  effects plane at the play plane (sparks, impact rings, EMP rings, gadget beams,
+  movement effects, splashes, the power-down border) are glass. The charging
+  pods' covers keep writing depth, since their bezels are solid, and are drawn
+  after everything that can stand behind them (the robots in them, the player,
+  sparks and beams) rather than a Rbot's cover before the player. Checked in
+  motion: the robot against fields from both sides, on and under a horizontal
+  field, through an objects-mode field, and with a field switching off and on;
+  crates (one heavy, 120 deep) and balls against fields; Rbot and a shovebot at
+  fields; gadget beams through a crate and a ball; EMP rings; a gravity plate;
+  the waking pod; a doorway; the pool's front with splashes.

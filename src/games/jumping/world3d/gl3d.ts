@@ -73,6 +73,12 @@ export interface PlanePlan {
   /** Where the plane is (for its light) and the depth it is tested at. */
   z: number; depthZ: number
   share: number; anySide: boolean; self: number
+  /**
+   * Glass: its art is tested against depth but leaves it, as a glass mesh is. For art that is soft or translucent over
+   * much of what it covers (a field's glow, the water's tint, sparks and rings): writing depth over its whole quad, it
+   * hid whatever was drawn after it and stood behind it there, as a robot pressed against a field vanished.
+   */
+  glass?: boolean
 }
 /**
  * One layer of the mask: today's field's shadows in the mask's canvas pixels (a quad over the mask first, then each
@@ -697,6 +703,7 @@ export class Gl3D {
     gl.clearColor(0, 0, 0, 1); gl.clearStencil(0); gl.clearDepth(1)
     gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
     gl.enable(gl.STENCIL_TEST); gl.enable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL)
+    this.glassPlane = false; this.current.plane = -2
     gl.blendEquation(gl.FUNC_ADD); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, masks.array)
     gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, plan.region ? this.regionTexture(plan.region) : null)
@@ -815,6 +822,8 @@ export class Gl3D {
     this.current.plane = key
     const plane = index === undefined ? undefined : this.plan.planes[index]
     const u = p.uniforms, gl = this.gl
+    const glass = !!plane?.glass
+    if (glass !== this.glassPlane) { this.glassPlane = glass; if (gl.isEnabled(gl.DEPTH_TEST)) gl.depthMask(!glass) }
     if (!plane) {
       // Art with no plane is on the play plane.
       const z = this.view.zoom
@@ -850,8 +859,10 @@ export class Gl3D {
   /** Colour passes test and write depth; stencil-only passes do neither. */
   private depth(on: boolean) {
     const gl = this.gl
-    if (on) { gl.enable(gl.DEPTH_TEST); gl.depthMask(true) } else { gl.disable(gl.DEPTH_TEST); gl.depthMask(false) }
+    if (on) { gl.enable(gl.DEPTH_TEST); gl.depthMask(!this.glassPlane) } else { gl.disable(gl.DEPTH_TEST); gl.depthMask(false) }
   }
+  /** Whether the plane art is drawn on is glass (PlanePlan.glass): colour passes then test depth without writing it. */
+  private glassPlane = false
   private wind(range: { first: number; count: number }, depth: number, evenOdd: boolean) {
     const gl = this.gl
     gl.colorMask(false, false, false, false); this.depth(false)
@@ -909,7 +920,7 @@ export class Gl3D {
     gl.uniform2f(u.roundCut, plan.rounding.cut[0], plan.rounding.cut[1]); gl.uniform2f(u.roundPlay, plan.rounding.play[0], plan.rounding.play[1])
     gl.uniform2f(u.roundWall, plan.rounding.wall[0], plan.rounding.wall[1])
     gl.uniform1f(u.meshShare, mesh.share ?? SOLID_SHARE); gl.uniform1f(u.meshWedge, mesh.wedge ? 1 : 0); gl.uniform1f(u.meshGround, mesh.ground ? 1 : 0); gl.uniform1f(u.meshThing, mesh.thing ? 1 : 0)
-    this.depth(true); if (mesh.depthAlways) gl.depthFunc(gl.ALWAYS); if (mesh.glass) gl.depthMask(false)
+    this.depth(true); if (mesh.depthAlways) gl.depthFunc(gl.ALWAYS); gl.depthMask(!mesh.glass)
     gl.stencilMask(0); gl.stencilFunc(gl.EQUAL, depth << 4, 0xf0); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP)
     gl.bindVertexArray(mesh.buffer === 'structure' ? this.structure.vao : this.looseMesh.vao)
     gl.drawArrays(gl.TRIANGLES, mesh.range.first, mesh.range.count)

@@ -165,7 +165,7 @@ const LIGHTS: readonly Light[] = ([0, .65, 1] as const).flatMap(floor => [{ floo
 const lightOf = (floor: Exposure, receives: boolean) => LIGHTS[(floor === 1 ? 4 : floor === .65 ? 2 : 0) + (receives ? 1 : 0)]
 
 export interface Frame3DView extends View3D { restZoom?: number; lightScale?: number }
-interface PlaneSpec { z: number; depthZ?: number; share: number; anySide: boolean; self: number }
+interface PlaneSpec { z: number; depthZ?: number; share: number; anySide: boolean; self: number; glass?: boolean }
 const WALL: PlaneSpec = { z: WALL_Z, share: WALL_SHARE, anySide: false, self: 0 }
 const PLATE: PlaneSpec = { z: WALL_Z - PLATE_DEPTH, share: WALL_SHARE, anySide: false, self: PLATE_ID }
 /** Art on the wall (lettering, graffiti, indicator lights, gauges) takes all of a lamp, as today's lighting brings it to its own colours. */
@@ -183,14 +183,16 @@ const CUT: PlaneSpec = { z: CUT_Z, share: 0, anySide: false, self: 0 }
  * It wins the depth test against everything in the pool, a climbing robot and its ladder included, as today's tint is
  * drawn over all of it: one waterline, everything below it tinted.
  */
-const WATER_FRONT: PlaneSpec = { z: CUT_Z, depthZ: CLIMBER_Z - .5, share: 1, anySide: false, self: 0 }
+const WATER_FRONT: PlaneSpec = { z: CUT_Z, depthZ: CLIMBER_Z - .5, share: 1, anySide: false, self: 0, glass: true }
 const PLAY: PlaneSpec = { z: 0, share: 1, anySide: true, self: 0 }
+/** Effects in the play plane, soft or translucent (sparks, impact and EMP rings, gadget beams, splashes, dust): glass. */
+const EFFECTS: PlaneSpec = { ...PLAY, glass: true }
 const LADDER: PlaneSpec = { z: LADDER_Z, share: 1, anySide: true, self: 0 }
 /**
  * A force field's art: drawn at the cut, but tested in depth behind the play plane, so the things standing in the field
  * (a ball against the barrier) are in front of its glow, as today's draws a field before them.
  */
-const FIELD: PlaneSpec = { z: CUT_Z, depthZ: 30, share: 0, anySide: false, self: 0 }
+const FIELD: PlaneSpec = { z: CUT_Z, depthZ: 30, share: 0, anySide: false, self: 0, glass: true }
 /** A force field's two emitter caps, as today's draws them. */
 const emitterCaps = (f: { x: number; y: number; w: number; h: number; orientation?: string }): Rect[] => f.orientation === 'horizontal'
   ? [[f.x, f.y, 8, 12], [f.x + f.w - 8, f.y, 8, 12]] : [[f.x + f.w - 12, f.y, 12, 8], [f.x + f.w - 12, f.y + f.h - 8, 12, 8]]
@@ -265,12 +267,12 @@ export class World3DFrame {
     const recorder = new GlRecorder(view.zoom, { ...view })
     const ctx = recorder.asContext()
     const planeOf = (spec: PlaneSpec) => {
-      const key = `${spec.z}:${spec.depthZ ?? spec.z}:${spec.share}:${spec.anySide}:${spec.self}`
+      const key = `${spec.z}:${spec.depthZ ?? spec.z}:${spec.share}:${spec.anySide}:${spec.self}:${!!spec.glass}`
       let index = planeIndex.get(key)
       if (index === undefined) {
         const device = planeDevice(view, spec.z)
         index = planes.length; planeIndex.set(key, index)
-        planes.push({ scale: device.a, e: device.e, f: device.f, z: spec.z, depthZ: spec.depthZ ?? spec.z, share: spec.share, anySide: spec.anySide, self: spec.self })
+        planes.push({ scale: device.a, e: device.e, f: device.f, z: spec.z, depthZ: spec.depthZ ?? spec.z, share: spec.share, anySide: spec.anySide, self: spec.self, glass: spec.glass })
         devices.push(device)
       }
       return index
@@ -505,9 +507,7 @@ export class World3DFrame {
           on({ z: propDepth(b).front, share: 1, anySide: false, self: propId(i) }, () => paint(ctx, 0, () => drawCrateFront(ctx, b)))
         recorder.mesh('water')
         on(FIGURE, () => { for (const [i, r] of run.robots.entries()) drawRobot(ctx, r, run.activeTime, r.seesPlayer, !powerOut(run) && !r.deactivated && !run.gadgets.disabled.has(r), paint, sources.find(light => light.robot === i)?.fade ?? 0) })
-        on(BAY_COVER, () => { for (const r of run.robots) if (r.definition.kind === 'repulsor' && r.definition.chargingBay)
-          drawChargingBayCover(ctx, r.definition, r.awakening?.elapsed ?? 0, paint, night, ROBOT_BAY_WIDTH_SCALE) })
-        drawImpactEffects(ctx, run, paint)
+        on(EFFECTS, () => drawImpactEffects(ctx, run, paint))
       })
       const drawPlayer = (actor: Player, pose?: AthletePose) => {
         paint(ctx, playerExposure, () => drawAthlete(ctx, actor, ink, pose))
@@ -526,25 +526,29 @@ export class World3DFrame {
           else ctx.globalAlpha = 1 - goalEase((run.exit.elapsed - .25) / .5)
           drawPlayer(p); ctx.restore()
         } else {
-          drawMovementEffects(ctx, p, paint)
+          on(EFFECTS, () => drawMovementEffects(ctx, p, paint))
           const glance = idleGlance(p, run.activeTime, robotsStir(run))
           drawPlayer(p, glance?.face ? glancePose(presentedAthletePose(p), glance) : undefined)
         }
       })
       on(PLAY, () => {
-        drawSparkEffects(ctx, run, paint)
+        on(EFFECTS, () => drawSparkEffects(ctx, run, paint))
+        on(EFFECTS, () => drawGadgets(ctx, run, paint, playerExposure))
+        // Every pod's cover, glass and bezel, in front of the play plane: drawn after all that can stand behind it (the
+        // robots in it, the player, sparks and beams), since its glass writes depth over what it covers.
         on(BAY_COVER, () => {
+          for (const r of run.robots) if (r.definition.kind === 'repulsor' && r.definition.chargingBay)
+            drawChargingBayCover(ctx, r.definition, r.awakening?.elapsed ?? 0, paint, night, ROBOT_BAY_WIDTH_SCALE)
           if (level.entrance.kind === 'charging-bay') drawChargingBayCover(ctx, level.entrance, run.entrance?.elapsed, paint, night)
           for (const pod of level.vacantPods ?? []) drawChargingBayCover(ctx, pod, undefined, paint, night, pod.robot ? ROBOT_BAY_WIDTH_SCALE : 1)
         })
-        drawGadgets(ctx, run, paint, playerExposure)
       })
       // Water's front: today's tint, at the cut, over everything in the pool.
       on(WATER_FRONT, () => {
         for (const plate of run.water.plates) drawWaterRegion(ctx, plate, paint, waterSurface, run.waterSpaces.get(plate))
         if (waterSurface) drawWaterSurfaceDetails(ctx, waterSurface, paint)
       })
-      on(PLAY, () => {
+      on(EFFECTS, () => {
         drawSplashes(ctx, run, paint)
         const border = powerDownWarning(run)
         if (border) drawPowerDownBorder(ctx, { width: level.width, height: levelHeight(level) }, border, paint)

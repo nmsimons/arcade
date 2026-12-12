@@ -2,7 +2,7 @@ import { LightingRenderer, lightingPixelRatio } from './jumping/lightingRender'
 import { DEFAULT_ART_PIXEL_SIZE, artPixelRatio, crispPixelRatio, forcedPixelRatio, parseArtPixelSize, type ArtPixelSize } from './jumping/lightingBudget'
 import { WorldRenderer, worldRendererSetting } from './jumping/worldRenderer'
 import type { WebGLWorldFrame } from './jumping/worldFrame'
-import { compare3d, PREVIEW_SAVE, showing3d, switch3d } from './jumping/world3d/compare'
+import { castsOnThings, compare3d, PREVIEW_SAVE, showing3d, switch3d, switchCastOnThings } from './jumping/world3d/compare'
 import './jumping/world3d/compare.css'
 import { LabLogo } from '../branding/LabLogo'
 import { LAB_NAME } from '../branding/lab'
@@ -138,6 +138,7 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
   // The 3D renderer's live comparison (jumping/world3d/compare.ts): which renderer draws, a held frame, hidden controls.
   const [view3d, setView3d] = useState(showing3d)
   const [frozen, setFrozen] = useState(false)
+  const [castOnThings, setCastOnThings] = useState(castsOnThings)
   const [hideCompare, setHideCompare] = useState(false)
   const [repository] = useState(() => createDevLevelRepository())
   const builtIn = useBuiltInLevels(repository), devEditing = import.meta.env.DEV && !!repository
@@ -942,6 +943,11 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
     paintFrame.current()
     canvasRef.current?.focus({ preventScroll: true })
   }
+  function castOnThingsSwitch() {
+    setCastOnThings(switchCastOnThings())
+    paintFrame.current()
+    canvasRef.current?.focus({ preventScroll: true })
+  }
   function freezeFrame() {
     setFrozen(value => !value)
     canvasRef.current?.focus({ preventScroll: true })
@@ -959,6 +965,7 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
       if (event.code === 'KeyV') { event.preventDefault(); compareView(); return }
       if (event.code === 'KeyP') { event.preventDefault(); freezeFrame(); return }
       if (event.code === 'KeyH') { event.preventDefault(); setHideCompare(value => !value); return }
+      if (event.code === 'KeyK') { event.preventDefault(); castOnThingsSwitch(); return }
     }
     if (screenRef.current === 'ending' && !event.altKey && !event.ctrlKey && !event.metaKey) {
       if (event.target instanceof HTMLButtonElement) return
@@ -1285,6 +1292,7 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
           <span aria-live="polite">{view3d ? '3D' : 'Today'}</span> <kbd>V</kbd>
         </button>
         <button type="button" onClick={freezeFrame} aria-keyshortcuts="P" title="Hold this frame (P)">{frozen ? 'Resume' : 'Hold'} <kbd>P</kbd></button>
+        <button type="button" onClick={castOnThingsSwitch} aria-keyshortcuts="K" title="Loose things shadow each other: a trial (K)">Cast on things: {castOnThings ? 'on' : 'off'} <kbd>K</kbd></button>
         <button type="button" onClick={() => visit(JUMPING_LIBRARY)}>Levels</button>
       </nav>}
       {!devOpen && <JumpingTouchControls canvasRef={canvasRef} reader={touch} active available={touchAvailable}

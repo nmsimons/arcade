@@ -333,9 +333,14 @@ streak of its limbs up the wall, changing shape with every step. So:
   The surface may be a floor, a deck top, a wall or a ceiling: whatever
   structure face the light's line reaches, so a robot standing on a wall in
   sideways gravity shadows that wall.
-- **It shadows nothing else**: not other loose things, not itself. The owner:
-  "objects and the player should only cast shadows on the ground. Not the back
-  wall."
+- **It never shadows the back wall or itself.** The owner: "objects and the
+  player should only cast shadows on the ground. Not the back wall.", with
+  ground meaning "terrain etc. Not just down."
+- **On trial: it also shadows the loose things beyond it** along the light's
+  line (a robot standing behind a crate, away from the lamp, is in the crate's
+  shadow). The owner: "maybe objects and bots should cast on other objects and
+  bots? Something to test." Built behind a temporary development key so he can
+  compare both in play; the key goes once he has decided.
 - **What casts is the thing's body, in the thing's own orientation.** A figure
   casts as its body box, turned with the figure (upright, on a wall, upside
   down, rolling in zero g), not as its limbs. A crate casts as its turned
@@ -425,6 +430,19 @@ pops:
 The same for Rbot and shovebots. If any pose puts a limb inside structure in a
 way that hides it and looks wrong (a mantle over a corner, a ledge grab), show
 the frame and propose the smallest honest fix.
+
+### Later: going through a door is now a movement in depth
+
+The owner, 2026-12-12: "we need to improve the animation for entering and
+exiting through doors since this is now a clearly 3D movement." Today the robot
+fades or steps into a door drawn flat on the wall. In a room with depth the
+robot walks from the play plane back to the wall (about 106 units), through a
+doorway that has a real frame and a dark room beyond, and comes out the same
+way. That needs its own piece of work on the robot's animation (turning to face
+the wall, walking away from or toward the eye, scale and overlap as it passes
+the frame, the door's leaves). It is not part of the renderer's stages and must
+not be improvised there: the character animation is a keeper and belongs to the
+owner's review. Until then the renderer keeps today's door behaviour.
 
 ## 9. Switching it on, and what it leaves alone
 
@@ -902,3 +920,43 @@ Changes after the owner's notes on shadows, daylight and slick terrain (sections
   describes. Wall plates and pressure plates on any face were already slabs on
   their face; pipes are tubes. The level format has no conveyors. Today's edge
   relief (bevels) is not drawn in 3D.
+
+The owner's next round (2026-12-12):
+
+- **Cast on things, on trial.** The comparison bar's K ("Cast on things: on/off",
+  on by default) switches whether loose things shadow each other. A body's edges
+  turned from the light are swept away from it into the mask's fourth channel,
+  and only loose things read it: crates and balls by their mesh, the player and
+  the robots by their planes' identity. The region starts at the body's far side,
+  so a thing never shadows itself. To free the channel, the roof lights' shafts
+  are now worked out in the shader from the slots' places along the ceiling,
+  rather than drawn into the sun's mask.
+- **The lamps are on the wall (polish D).** The 3D shade hanging at `LAMP_Z` in
+  front of the wall is gone, and with it `LAMP_Z`: every lamp and floor spot is
+  today's bell drawn on the back wall, turned as today's, its lens bar at the
+  light's origin, so the wedge starts at the lens with no gap or offset anywhere
+  on the screen. The glow is centred on the wall with it.
+- **Lamps by day.** A lamp's wedge in a day room is a small shaft: what the lamp
+  reaches, cut by structure as at night, takes the roof-light sun's warm full
+  value, a surface in daylight shadow included, and loose things in it cast their
+  ground strips from it. The sun's mask is the layer after the lamps' (so 15
+  lamps by day). The glow shows at the bulb by day at today's night strength.
+- **Night balls are the day ball under a lamp.** The bands follow the direction
+  to the strongest lamp reaching the ball (the sun's direction when none does,
+  in the cool ambient), the side turned from it is one band darker (0.86, split
+  where the day ball's is), and a warm highlight shows where a lamp meets it
+  squarely. The light is read once, at the ball's centre (passed exactly from
+  its corners), so a lamp's edge no longer slices a ball. The day ball is
+  unchanged.
+- **What sits on the front of structure stands in front of it (polish C).** A
+  rope's pins are drawn on the play plane but in front of the structure in depth,
+  so a deck's end or top no longer half hides them; the rope itself stays on the
+  play plane, behind the robot. Wall lettering and screens that sit just under a
+  deck slide down the wall until the deck's lower edge cannot hide them from the
+  current view, with a unit to spare. The eye is always above the view (its foot
+  637 units above the view's middle), so only what is under a deck is ever
+  hidden, by up to about 18 units at the view's foot; the slide follows the view
+  rather than a fixed worst case because tall rooms show more of the room. It
+  stops when the art's middle would meet what is under it. ascent2's DRAIN is now
+  clear of its shelf but sits in the pool, where the water's top surface covers
+  it: that is the water's (F).

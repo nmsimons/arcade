@@ -62,7 +62,7 @@ export function drawLadders(ctx: CanvasRenderingContext2D, world: Pick<Climbable
  */
 /** How far a straining breakaway anchor shakes, in units, as its strain runs out. */
 const BREAKAWAY_SHAKE = 1.6
-export function drawRopes(ctx: CanvasRenderingContext2D, p: Player, world: Pick<ClimbableWorld, 'ropes'>) {
+export function drawRopes(ctx: CanvasRenderingContext2D, p: Player, world: Pick<ClimbableWorld, 'ropes'>, parts: 'all' | 'rope' | 'anchors' = 'all') {
   for (const [i, authored] of world.ropes.entries()) {
     const state = p.ropes?.[i], rope = state?.definition ?? authored
     const path = ropePath(rope, state)
@@ -75,10 +75,13 @@ export function drawRopes(ctx: CanvasRenderingContext2D, p: Player, world: Pick<
       path[at] = [path[at][0] + shake[0], path[at][1] + shake[1]]
     }
     const [start, ...rest] = path
-    ctx.strokeStyle = '#998263'; ctx.lineWidth = 2.8; ctx.lineJoin = 'round'; ctx.lineCap = 'round'
-    ctx.beginPath(); ctx.moveTo(start[0], start[1])
-    for (const [x, y] of rest) ctx.lineTo(x, y)
-    ctx.stroke()
+    if (parts !== 'anchors') {
+      ctx.strokeStyle = '#998263'; ctx.lineWidth = 2.8; ctx.lineJoin = 'round'; ctx.lineCap = 'round'
+      ctx.beginPath(); ctx.moveTo(start[0], start[1])
+      for (const [x, y] of rest) ctx.lineTo(x, y)
+      ctx.stroke()
+    }
+    if (parts === 'rope') continue
     // At rest a breakaway anchor looks like any other: only its strain gives it away.
     ctx.fillStyle = '#697d72'
     for (const [k, anchor] of ropeEnds(rope).entries()) {

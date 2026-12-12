@@ -148,8 +148,8 @@ export function ballSolid(mesh: MeshBuilder, prop: Prop, id: number) {
   const point = (n: Vec3): Vec3 => [cx + n[0] * r, cy + n[1] * r, cz + n[2] * r]
   for (let j = 0; j < steps / 2; j++) for (let i = 0; i < steps; i++) {
     const a = unit(i, j), b = unit(i + 1, j), c = unit(i + 1, j + 1), d = unit(i, j + 1)
-    if (j > 0) mesh.smoothTriangle([point(a), point(b), point(c)], [a, b, c], color, id, ball)
-    if (j + 1 < steps / 2) mesh.smoothTriangle([point(a), point(c), point(d)], [a, c, d], color, id, ball)
+    if (j > 0) mesh.smoothTriangle([point(a), point(b), point(c)], [a, b, c], color, id, ball, r)
+    if (j + 1 < steps / 2) mesh.smoothTriangle([point(a), point(c), point(d)], [a, c, d], color, id, ball, r)
   }
 }
 

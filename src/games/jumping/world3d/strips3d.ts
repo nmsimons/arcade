@@ -96,3 +96,31 @@ export function stripShadows(bodies: readonly Body[], away: (x: number, y: numbe
   }
   return runs
 }
+
+/**
+ * On trial (section 6.2): the shadows loose things cast on each other, appended to `out` as `stripShadows` does. Only
+ * the edges turned away from the light are swept, so the region starts at the body's far side and never covers the
+ * body itself: a thing does not shadow itself.
+ */
+export function thingShadows(bodies: readonly Body[], away: (x: number, y: number) => readonly [number, number], reach: number, rect: Rect, out: number[]) {
+  const runs: { start: number; count: number; opacity: number }[] = []
+  for (const body of bodies) {
+    const points = body.points, start = out.length / 2
+    let cx = 0, cy = 0
+    for (const [x, y] of points) { cx += x / points.length; cy += y / points.length }
+    for (let i = 0; i < points.length; i++) {
+      const a = points[i], b = points[(i + 1) % points.length], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2
+      let nx = b[1] - a[1], ny = a[0] - b[0]
+      if (nx * (mx - cx) + ny * (my - cy) < 0) { nx = -nx; ny = -ny }
+      const [ux, uy] = away(mx, my)
+      if (nx * ux + ny * uy <= 0) continue
+      const [ax, ay] = away(a[0], a[1]), [bx, by] = away(b[0], b[1])
+      const quad = clipShadowPolygon([a, b, [b[0] + bx * reach, b[1] + by * reach], [a[0] + ax * reach, a[1] + ay * reach]], rect)
+      for (let k = 1; k < quad.length - 1; k++) for (const p of [quad[0], quad[k], quad[k + 1]]) out.push(p[0] - rect.x, p[1] - rect.y)
+    }
+    const count = out.length / 2 - start
+    if (count) runs.push({ start, count, opacity: body.opacity })
+  }
+  return runs
+}
+

@@ -20,3 +20,12 @@ export function switch3d() {
   if (compare3d) showing = !showing
   return showing
 }
+
+/**
+ * On trial, for the owner to decide in play (docs/jumping-3d-renderer.md section 6.2): whether loose things shadow
+ * each other as well as the ground. `K` in the comparison bar switches it; a development key, not a setting, which
+ * goes once he has decided.
+ */
+let castOnThings = true
+export const castsOnThings = () => castOnThings
+export function switchCastOnThings() { castOnThings = !castOnThings; return castOnThings }

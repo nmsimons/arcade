@@ -57,11 +57,11 @@ export class MeshBuilder {
     const k = pack(color)
     for (const p of [a, b, c]) this.vertex(p, n, k, id, floor)
   }
-  /** A triangle with a normal at each corner (a ball's), and a ball's mark. */
-  smoothTriangle(points: readonly [Vec3, Vec3, Vec3], normals: readonly [Vec3, Vec3, Vec3], color: string, id: number, ball: number) {
+  /** A triangle with a normal at each corner (a ball's), a ball's mark, and its radius (in the floor's place, which a ball has no use for). */
+  smoothTriangle(points: readonly [Vec3, Vec3, Vec3], normals: readonly [Vec3, Vec3, Vec3], color: string, id: number, ball: number, radius = 0) {
     this.reserve(3)
     const k = pack(color)
-    for (let i = 0; i < 3; i++) this.vertex(points[i], normals[i], k, id, 0, ball)
+    for (let i = 0; i < 3; i++) this.vertex(points[i], normals[i], k, id, radius, ball)
   }
   /**
    * An axis-aligned box from (x0, y0, z0) to (x1, y1, z1). `colors` gives each face's colour by the way it faces:

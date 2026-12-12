@@ -21,8 +21,8 @@ export const CUT_Z = -42
 export const WALL_Z = 106
 /** Half the depth of a loose thing's shadow strip across the surface under it, about the play plane where it stands: about half a crate. */
 export const STRIP_HALF_DEPTH = 24
-/** A lamp's bulb. */
-export const LAMP_Z = -20
+/** A figure's planes (the player's, the robots') carry this identity, so take the shadows loose things cast on each other. */
+export const FIGURE_SELF = 1
 /** How far in front of the play plane the eye is. */
 export const LENS = 8100
 /** The eye's height above the middle of the view, as an angle. */

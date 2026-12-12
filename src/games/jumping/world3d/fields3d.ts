@@ -4,11 +4,9 @@
  * in the side view, drawn into a layer of the mask as triangles in the mask's canvas pixels, so every edge is a
  * straight one.
  */
-import type { Vec } from '../geometry.ts'
 import type { CasterGroup } from '../lightingModel.ts'
 import type { ShadowBatch } from '../lightingGpuShadows.ts'
-import { clipShadowPolygon } from '../lightingGpuGeometry.ts'
-import { DAYLIGHT_DIRECTION, daylightShadowPolygons } from '../daylight.ts'
+import { daylightShadowPolygons } from '../daylight.ts'
 
 /** A thing standing proud of the wall, as its outline: each point with how far it stands proud there. */
 export type Fitting = readonly (readonly [number, number, number])[]
@@ -18,8 +16,8 @@ export interface MaskRect { x: number; y: number; w: number; h: number; zoom: nu
  * The roof lights: slots across the room's ceiling on a fixed module along the building, as the prototype's bands
  * are (spatialRoom.ts drawRearWall): a wide one, and a narrow one a little before it.
  */
-const ROOF_MODULE = 2640, ROOF_ORIGIN = 290
-const ROOF_SLOTS = [{ at: -120, width: 30 }, { at: 0, width: 410 }] as const
+export const ROOF_MODULE = 2640, ROOF_ORIGIN = 290
+export const ROOF_SLOTS = [{ at: -120, width: 30 }, { at: 0, width: 410 }] as const
 
 class Triangles {
   readonly vertices: number[] = []
@@ -58,16 +56,13 @@ export function fittingShadows(fittings: readonly Fitting[], away: (x: number, y
 }
 
 /**
- * The sun's field over the mask: structure's shadows along the sun as today's day casts them (one batch), and the roof
- * lights' shafts (their own run, the mask's fourth channel). Loose things cast their strips apart (strips3d.ts). Each
- * shaft runs from the room's top (y 0) down along the sun's 25 degrees.
+ * The sun's field over the mask: structure's shadows along the sun as today's day casts them, in one batch. Loose
+ * things cast their strips apart (strips3d.ts), and the roof lights' shafts are worked out in the shader (gl3d.ts).
  */
 export function daylightField(structures: readonly CasterGroup[], mask: MaskRect, roomWidth: number, roomHeight: number) {
   const bounds = { x: mask.x, y: mask.y, w: mask.w, h: mask.h }
   const W = mask.w * mask.zoom, H = mask.h * mask.zoom
   const vertices: number[] = [0, 0, W, 0, W, H, 0, 0, W, H, 0, H], batches: ShadowBatch[] = []
-  const { x: dx, y: dy } = DAYLIGHT_DIRECTION
-  const run = Math.max(0, mask.y + mask.h + 1) / dy
   // Structure, as today's day shadows it.
   {
     const start = vertices.length / 2, triangles = new Triangles(mask)
@@ -75,17 +70,7 @@ export function daylightField(structures: readonly CasterGroup[], mask: MaskRect
     vertices.push(...triangles.vertices)
     if (triangles.count) batches.push({ start, shadows: triangles.count, bodies: 0, opacity: 1 })
   }
-  // The shafts.
-  const shafts = new Triangles(mask), start = vertices.length / 2
-  const first = Math.floor((mask.x - run * dx - ROOF_ORIGIN - 1000) / ROOF_MODULE), last = Math.ceil((mask.x + mask.w - ROOF_ORIGIN + 200) / ROOF_MODULE)
-  for (let k = first; k <= last; k++) for (const slot of ROOF_SLOTS) {
-    const a = ROOF_ORIGIN + k * ROOF_MODULE + slot.at, b = a + slot.width
-    const shaft: Vec[] = [[a, 0], [b, 0], [b + run * dx, run * dy], [a + run * dx, run * dy]]
-    const clipped = clipShadowPolygon(shaft, bounds)
-    if (clipped.length >= 3) shafts.polygon(clipped)
-  }
-  vertices.push(...shafts.vertices)
-  return { vertices, batches, shafts: { start, count: shafts.count } }
+  return { vertices, batches }
 }
 
 /** A board, sign or placard on the wall, `proud` in front of it, as a fitting. */

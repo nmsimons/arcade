@@ -21,11 +21,12 @@ import { drawWallWiring } from '../wallWiring.ts'
 import { drawWallTexts } from '../wallText.ts'
 import { wallWear } from '../wallWear.ts'
 import { wallLettering } from '../wallDoor.ts'
+import { clearOfStructure } from './wallClear.ts'
 import { hasRegionLighting } from '../environment.ts'
 import { EnvironmentLighting } from '../environmentLighting.ts'
 import { DAY_AMBIENT_EXPOSURE, DAYLIGHT_DIRECTION } from '../daylight.ts'
 import { ambientExposure, nightModeEnabled } from '../ambientLight.ts'
-import { beamHazeStrength } from '../lightFixture.ts'
+import { beamHazeStrength, drawLightFixtures } from '../lightFixture.ts'
 import { lightReachesView, sourceCovered } from '../lightingModel.ts'
 import type { CasterGroup, LightSource, LightingDefinition } from '../lightingModel.ts'
 import { lampShadowGeometry } from '../lightingGpuShadows.ts'
@@ -72,7 +73,7 @@ import { SceneBuilder, ShapeCache, buildScene } from '../webgl/scene.ts'
 import type { Scene } from '../webgl/scene.ts'
 import { SpriteCache } from '../webgl/sprites.ts'
 import type { Matrix } from '../webgl/artPath.ts'
-import { CUT_Z, LAMP_Z, WALL_Z, planeBounds, planeDevice, planeScale, rounding, vanishingPoint } from './space.ts'
+import { CUT_Z, FIGURE_SELF, WALL_Z, planeBounds, planeDevice, planeScale, rounding, vanishingPoint } from './space.ts'
 import type { View3D } from './space.ts'
 import { sampleWaterSurface, WATER_STEP } from '../waterSurface.ts'
 import { drawWallPipeRust } from '../wallPipes.ts'
@@ -83,7 +84,9 @@ import { drawLoosePanels, hangingPanels } from '../wallLoosePanels.ts'
 import { Gl3D, MAX_LAMPS } from './gl3d.ts'
 import type { FieldPlan, Frame3DPlan, LampPlan3D, MeshPlan, PlanePlan } from './gl3d.ts'
 import { daylightField, fittingShadows, rectFitting } from './fields3d.ts'
-import { looseBodies, stripShadows } from './strips3d.ts'
+import { looseBodies, stripShadows, thingShadows } from './strips3d.ts'
+import type { Rect as SideRect } from './strips3d.ts'
+import { castsOnThings } from './compare.ts'
 import type { Body } from './strips3d.ts'
 import type { Fitting } from './fields3d.ts'
 import { MeshBuilder } from './meshes.ts'
@@ -125,11 +128,20 @@ function mountedPlate(side: 'floor' | 'ceiling' | 'right' | 'left', x: number, y
 }
 /** A live field's sheet: its core ink, translucent (forceFieldRender.ts). */
 const FIELD_SHEET = { player: 'rgba(38,125,167,.42)', objects: 'rgba(182,63,72,.42)' }
+/**
+ * Loose things' shadows from one light over the view: their strips on structure and, while the trial is on (the
+ * comparison bar's K), the shadows they cast on each other.
+ */
+function strips(bodies: readonly Body[], away: (x: number, y: number) => readonly [number, number], reach: number, rect: SideRect) {
+  const vertices: number[] = [], runs = stripShadows(bodies, away, reach, rect, vertices)
+  const things = castsOnThings() ? thingShadows(bodies, away, reach, rect, vertices) : []
+  return { vertices: new Float32Array(vertices), origin: [rect.x, rect.y] as const, runs, things }
+}
 /** A floor hatch's half depth through the room, a little more than the robot's. */
 const HATCH_HALF_DEPTH = 20
 /** How far past the view a lamp's kept field reaches, as a share of the view's larger side. */
 const FIELD_MARGIN = .25
-const PLAYER_ID = 1, LAMP_ID = 20, PLATE_ID = 40, MECHANISM_ID = 50, PIPE_ID = 70, PANEL_ID = 80, BAY_ID = 90, PROP_ID = 100
+const PLAYER_ID = FIGURE_SELF, PLATE_ID = 40, MECHANISM_ID = 50, PIPE_ID = 70, PANEL_ID = 80, BAY_ID = 90, PROP_ID = 100
 /** Every charging bay and pod in the level: where it stands and its width scale (render.ts draws the same). */
 function chargingBays(level: JumpLevel) {
   const bays: { at: { x: number; y: number }; widthScale: number }[] = []
@@ -167,6 +179,10 @@ const CUT: PlaneSpec = { z: CUT_Z, share: 0, anySide: false, self: 0 }
 const WATER_FRONT: PlaneSpec = { z: CUT_Z, share: 1, anySide: false, self: 0 }
 const PLAY: PlaneSpec = { z: 0, share: 1, anySide: true, self: 0 }
 const LADDER: PlaneSpec = { z: LADDER_Z, share: 1, anySide: true, self: 0 }
+/** Rope pins: on the play plane, in front of the structure's front faces in depth. */
+const PIN: PlaneSpec = { z: 0, depthZ: CUT_Z - .5, share: 1, anySide: true, self: 0 }
+/** The robots on the play plane: figures, so they take the shadows loose things cast on each other (on trial). */
+const FIGURE: PlaneSpec = { z: 0, share: 1, anySide: true, self: FIGURE_SELF }
 
 export class World3DFrame {
   private gl: Gl3D | null
@@ -309,9 +325,6 @@ export class World3DFrame {
     const panelsStart = loose.start()
     for (const [i, panel] of this.panels.entries()) panelSolid(loose, panel, PANEL_ID + i % 10)
     meshes.set('panels', { buffer: 'loose', range: loose.range(panelsStart), share: WALL_SHARE, wedge: true })
-    const lampsStart = loose.start()
-    for (const [i, light] of sources.entries()) if (light.robot === undefined) lampFixture(loose, light, LAMP_ID + (i % 20))
-    meshes.set('lamps', { buffer: 'loose', range: loose.range(lampsStart) })
     // Crates and balls.
     const propsStart = loose.start()
     for (const [i, prop] of run.props.entries()) {
@@ -320,7 +333,7 @@ export class World3DFrame {
       else ballSolid(loose, prop, propId(i))
     }
     // Crates and balls take all of a lamp, as today's props do: at half they read a shade darker than today's at night.
-    meshes.set('props', { buffer: 'loose', range: loose.range(propsStart), share: 1 })
+    meshes.set('props', { buffer: 'loose', range: loose.range(propsStart), share: 1, thing: true })
     const baysStart = loose.start()
     for (const bay of chargingBays(level)) bayHousing(loose, bay.at, bay.widthScale, BAY_ID)
     meshes.set('bays', { buffer: 'loose', range: loose.range(baysStart) })
@@ -387,10 +400,11 @@ export class World3DFrame {
         recorder.mesh('pipes'); recorder.mesh('panels'); recorder.mesh('bays')
         if (night) recorder.effect('beam')
         drawWallWiring(ctx, level, run, paint, night)
+        const lettering = wallLettering(level).map(text => clearOfStructure(text, level.platforms, view, level.floor ?? Infinity))
         on(WALL_ART, () => {
-          if (!regionLit) drawWallTexts(ctx, wallLettering(level), night, paint, wallWear(level))
+          if (!regionLit) drawWallTexts(ctx, lettering, night, paint, wallWear(level))
           // Each lettering takes its night or day ink from the region it is in, as today.
-          else for (const text of wallLettering(level))
+          else for (const text of lettering)
             drawWallTexts(ctx, [text], this.environment.exposureAt(run, text.x + text.w / 2, text.y + text.h / 2) < .7, paint, wallWear(level))
         })
         const wallPaint = ambientPaint(paint)
@@ -425,9 +439,12 @@ export class World3DFrame {
         for (const [i, trigger] of level.triggers.entries()) if (trigger.mode === 'coins') drawCoinSwitch(ctx, trigger, run.coinsCollected, run.triggers[i].active, paint, run.failed)
       })
       on(PLAY, () => paint(ctx, 0, () => { for (const pickup of run.pickups) drawPickup(ctx, pickup, run.pickupTime) }))
-      // The glow sits over the wall's artwork; the shades it comes from hang in front of it.
-      if (night) on(WALL, () => recorder.effect('glow'))
-      recorder.mesh('lamps')
+      // The lamps are on the wall, as today's: the glow over the wall's artwork, then today's bell, its lens at the light's
+      // origin, so the wedge starts at the lens.
+      on(WALL, () => {
+        recorder.effect('glow')
+        drawLightFixtures(ctx, sources, ambientPaint(paint))
+      })
 
       // Structure: its faces through the room, then its fronts at the cut.
       paint(ctx, 0, () => {
@@ -453,14 +470,16 @@ export class World3DFrame {
       on(PLAY, () => {
         paint(ctx, 0, () => {
           for (const b of run.props) if (b.gadget) drawProp(ctx, b)
-          drawRopes(ctx, p, level.climbables)
+          drawRopes(ctx, p, level.climbables, 'rope')
         })
+        // A rope's pins are fixed to the front of the structure they hang from, so stand in front of it, as today's.
+        on(PIN, () => paint(ctx, 0, () => drawRopes(ctx, p, level.climbables, 'anchors')))
         // Crates and balls as solids; a crate's front art on its own plane, at its front.
         recorder.mesh('props')
         for (const [i, b] of run.props.entries()) if (!b.gadget && b.kind === 'box')
           on({ z: propDepth(b).front, share: 1, anySide: false, self: propId(i) }, () => paint(ctx, 0, () => drawCrateFront(ctx, b)))
         recorder.mesh('water')
-        for (const [i, r] of run.robots.entries()) drawRobot(ctx, r, run.activeTime, r.seesPlayer, !powerOut(run) && !r.deactivated && !run.gadgets.disabled.has(r), paint, sources.find(light => light.robot === i)?.fade ?? 0)
+        on(FIGURE, () => { for (const [i, r] of run.robots.entries()) drawRobot(ctx, r, run.activeTime, r.seesPlayer, !powerOut(run) && !r.deactivated && !run.gadgets.disabled.has(r), paint, sources.find(light => light.robot === i)?.fade ?? 0) })
         on(BAY_COVER, () => { for (const r of run.robots) if (r.definition.kind === 'repulsor' && r.definition.chargingBay)
           drawChargingBayCover(ctx, r.definition, r.awakening?.elapsed ?? 0, paint, night, ROBOT_BAY_WIDTH_SCALE) })
         drawImpactEffects(ctx, run, paint)
@@ -529,7 +548,8 @@ export class World3DFrame {
     const fittings = [...this.wallFittings(level), ...plates.map(plate => rectFitting(plate, PLATE_DEPTH))]
     // Loose things shadow only the structure under them (section 6.2): their bodies, as strips.
     const bodies = looseBodies(run)
-    const lamps = night ? this.lamps(mask, structures, bodies, sources, fittings) : []
+    // By day the sun's field takes the last mask layer, so one fewer lamp.
+    const lamps = this.lamps(mask, structures, bodies, sources, fittings, night ? MAX_LAMPS : MAX_LAMPS - 1)
     // By day: today's sun over the whole room, structure's shadows along it, the roof lights' shafts, and the strips.
     let daylight: Frame3DPlan['daylight']
     if (!night) {
@@ -537,9 +557,8 @@ export class World3DFrame {
       const world = { ...mask, zoom: 1 }
       const field = daylightField(structures, world, level.width, levelHeight(level))
       const slim = fittingShadows(fittings, () => [DAYLIGHT_DIRECTION.x, DAYLIGHT_DIRECTION.y], world, field.vertices)
-      const strip: number[] = [], runs = stripShadows(bodies, () => [DAYLIGHT_DIRECTION.x, DAYLIGHT_DIRECTION.y], Math.hypot(mask.w, mask.h), mask, strip)
-      daylight = { vertices: new Float32Array(field.vertices), origin: [mask.x, mask.y], batches: field.batches, fittings: slim, shafts: field.shafts,
-        strips: { vertices: new Float32Array(strip), origin: [mask.x, mask.y], runs } }
+      daylight = { vertices: new Float32Array(field.vertices), origin: [mask.x, mask.y], batches: field.batches, fittings: slim,
+        strips: strips(bodies, () => [DAYLIGHT_DIRECTION.x, DAYLIGHT_DIRECTION.y], Math.hypot(mask.w, mask.h), mask) }
     }
     // Lighting regions: today's air field (Night and Day regions, and daylight through openings with the rock's shadows),
     // drawn over the mask's rectangle so every plane reads it by its side-view position.
@@ -547,8 +566,8 @@ export class World3DFrame {
       ? { source: this.environment.render(run, { x: mask.x, y: mask.y, zoom: mask.zoom, width: mask.width, height: mask.height }).ambient.canvas, revision: this.environment.revision }
       : undefined
     const lampAmbient = night ? ambientExposure(lighting.ambient) : DAY_AMBIENT_EXPOSURE
-    // The beam is the field on the wall, the same wedge as the wall's light; the glow sits at the lamps.
-    const air = planeDevice(view, WALL_Z), glow = planeDevice(view, LAMP_Z)
+    // The beam is the field on the wall, the same wedge as the wall's light, and the glow sits at the lamps on it.
+    const air = planeDevice(view, WALL_Z), glow = air
     const v = vanishingPoint(view), r = rounding(view)
     const plan: Frame3DPlan = {
       passes: builder.passes, textures: builder.textures, vertices: builder.vertexView, planes, meshes,
@@ -636,13 +655,13 @@ export class World3DFrame {
    * their groups' identity, which MechanismLighting keeps while they rest). Loose things' strips are drawn apart each
    * frame, so a robot walking under a lamp rebuilds nothing.
    */
-  private lamps(mask: Frame3DPlan['mask'], structures: readonly CasterGroup[], bodies: readonly Body[], sources: readonly LightSource[], fittings: readonly Fitting[]): LampPlan3D[] {
+  private lamps(mask: Frame3DPlan['mask'], structures: readonly CasterGroup[], bodies: readonly Body[], sources: readonly LightSource[], fittings: readonly Fitting[], most: number): LampPlan3D[] {
     const plans: LampPlan3D[] = [], casters = structures
     const bounds = { x: mask.x, y: mask.y, w: mask.w, h: mask.h }
     const seen = new Set<string>()
     for (const light of sources) {
       if (light.fade <= 0 || !lightReachesView(light, bounds) || sourceCovered(light, casters)) continue
-      if (plans.length === MAX_LAMPS) { this.decline(`more than ${MAX_LAMPS} lamps in view; the rest are left out`); this.declined = null; break }
+      if (plans.length === most) { this.decline(`more than ${most} lamps in view; the rest are left out`); this.declined = null; break }
       const angle = light.direction * Math.PI / 180
       const key = `${light.x},${light.y},${light.direction},${light.spread};${structures.map(group => this.groupId(group)).join(',')}`
       let kept = this.lampFields.get(light.id)
@@ -662,10 +681,10 @@ export class World3DFrame {
       }
       seen.add(light.id)
       // The strips change with the things that cast them, so are drawn each frame over the view alone.
-      const strip: number[] = [], corners = [mask.x, mask.x + mask.w].flatMap(x => [mask.y, mask.y + mask.h].map(y => Math.hypot(x - light.x, y - light.y)))
-      const runs = stripShadows(bodies, (x, y) => { const dx = x - light.x, dy = y - light.y, l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l] }, Math.max(...corners) + 1, mask, strip)
+      const corners = [mask.x, mask.x + mask.w].flatMap(x => [mask.y, mask.y + mask.h].map(y => Math.hypot(x - light.x, y - light.y)))
+      const away = (x: number, y: number) => { const dx = x - light.x, dy = y - light.y, l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l] as const }
       plans.push({ x: light.x, y: light.y, aimX: Math.cos(angle), aimY: Math.sin(angle), halfAngle: light.spread * Math.PI / 360, fade: light.fade, ...kept.field,
-        strips: { vertices: new Float32Array(strip), origin: [mask.x, mask.y], runs } })
+        strips: strips(bodies, away, Math.max(...corners) + 1, mask) })
     }
     for (const id of this.lampFields.keys()) if (!seen.has(id)) this.lampFields.delete(id)
     return plans
@@ -710,44 +729,6 @@ export class World3DFrame {
   dispose() {
     this.gl?.dispose(); this.gl = null; this.retained = undefined; this.builder.cache?.clear(); this.builder.sprites?.clear()
   }
-}
-
-/**
- * A lamp: a small shade at the bulb aimed along the lamp's direction, its lens lit while the lamp is on, on a
- * straight arm back to a plate on the wall. Seen from the front the arm shows as a short stem above the shade.
- */
-function lampFixture(mesh: MeshBuilder, light: LightSource, id: number) {
-  const angle = light.direction * Math.PI / 180, ux = Math.cos(angle), uy = Math.sin(angle), vx = -uy, vy = ux
-  // Along the aim (u), and round it at angle t: v in the side view, w toward the wall.
-  const at = (u: number, r: number, t: number): [number, number, number] =>
-    [light.x + ux * u + vx * r * Math.cos(t), light.y + uy * u + vy * r * Math.cos(t), LAMP_Z + r * Math.sin(t)]
-  const normal = (nu: number, nr: number, t: number): [number, number, number] =>
-    [ux * nu + vx * nr * Math.cos(t), uy * nu + vy * nr * Math.cos(t), nr * Math.sin(t)]
-  const shade = faceValues('#687b71')
-  const shaded = (n: readonly number[]) => n[2] < -.5 ? shade.body : n[1] < -.3 ? shade.top : n[1] > .3 ? shade.under : shade.end
-  const SIDES = 12
-  /** A solid turned round the aim from a profile of (u, radius) points, back to front, each band one flat facet. */
-  const revolve = (profile: readonly (readonly [number, number])[], colorOf: (n: readonly number[]) => string, floor = 0) => {
-    for (let k = 0; k + 1 < profile.length; k++) {
-      const [u0, r0] = profile[k], [u1, r1] = profile[k + 1]
-      const du = u1 - u0, dr = r1 - r0, length = Math.hypot(du, dr) || 1
-      for (let i = 0; i < SIDES; i++) {
-        const t0 = i / SIDES * Math.PI * 2, t1 = (i + 1) / SIDES * Math.PI * 2, n = normal(-dr / length, du / length, (t0 + t1) / 2)
-        if (r0 < .01) mesh.triangle(at(u0, 0, 0), at(u1, r1, t1), at(u1, r1, t0), n, colorOf(n), id, floor)
-        else if (r1 < .01) mesh.triangle(at(u0, r0, t0), at(u0, r0, t1), at(u1, 0, 0), n, colorOf(n), id, floor)
-        else mesh.quad(at(u0, r0, t0), at(u0, r0, t1), at(u1, r1, t1), at(u1, r1, t0), n, colorOf(n), id, floor)
-      }
-    }
-  }
-  // Today's bell (lightFixture.ts): a rounded back 3 across widening to a rim 6 from the aim, then the lens.
-  const rim = 6
-  revolve([[-10.5, 0], [-10, 2.6], [-8.5, 3.6], [-6, 4], [rim, 6], [rim, 4.5]], shaded)
-  // The lens stands a little proud inside the rim, so the eye, a little above the room, sees it lit while the lamp is on.
-  const lit = light.fade > 0, lens = lit ? '#f4f2e9' : '#9aa38e'
-  revolve([[rim, 4.5], [rim + 1.5, 4.5], [rim + 1.5, 0]], () => lens, lit ? light.fade : 0)
-  // One slim straight arm from the bell's back to the wall.
-  const arm = .9, [ax, ay] = at(-7, 0, 0)
-  mesh.box(ax - arm, ay - arm, LAMP_Z, ax + arm, ay + arm, WALL_Z, { front: shade.end, top: shade.top, end: shade.end, under: shade.under }, id)
 }
 
 /** A doorway's recess behind its opening `b`: jambs, threshold, lintel and a dark back. */

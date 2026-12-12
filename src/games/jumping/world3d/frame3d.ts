@@ -417,7 +417,6 @@ export class World3DFrame {
         reportWall(recorder.canvas as HTMLCanvasElement, () => recorder.getTransform())
         paint(ctx, 0, () => recorder.scene('backdrop'))
         recorder.mesh('pipes'); recorder.mesh('panels'); recorder.mesh('bays')
-        if (night) recorder.effect('beam')
         drawWallWiring(ctx, level, run, paint, night)
         const lettering = wallLettering(level).map(text => clearOfStructure(text, level.platforms, view, level.floor ?? Infinity))
         on(WALL_ART, () => {
@@ -457,6 +456,9 @@ export class World3DFrame {
         for (const timer of level.timers ?? []) drawWallTimer(ctx, timer, shown, clockStatus, paint, clock?.grade, warning)
         for (const [i, trigger] of level.triggers.entries()) if (trigger.mode === 'coins') drawCoinSwitch(ctx, trigger, run.coinsCollected, run.triggers[i].active, paint, run.failed)
       })
+      // The lamps' haze in the air, over everything on the wall (its cables, lettering, plates and displays), as
+      // today's light reaches them: drawn before them, a cable and a coin meter stayed dark in a lit cone.
+      if (night) recorder.effect('beam')
       on(PLAY, () => paint(ctx, 0, () => { for (const pickup of run.pickups) drawPickup(ctx, pickup, run.pickupTime) }))
       // The lamps are on the wall, as today's: the glow over the wall's artwork, then today's bell, its lens at the light's
       // origin, so the wedge starts at the lens.

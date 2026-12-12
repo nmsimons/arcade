@@ -61,7 +61,8 @@ export function crateSolid(mesh: MeshBuilder, prop: Prop, id: number) {
       let c = color
       if (!heavy) {
         const x = (s0 + s1) / 2, z = (z0 + z1) / 2, y = (z - front) / size, rim = [Math.min(x, 1 - x), Math.min(y, (back - z) / size)]
-        if (Math.max(...rim) < PLATE) c = top ? PLATE_TOP : PLATE_END
+        // A top's far plates are left off: seen nearly edge on they stood above the top's far edge as grey slivers.
+        if (Math.max(...rim) < PLATE && !(top && y > .5)) c = top ? PLATE_TOP : PLATE_END
         else if (Math.min(...rim) > INSET) c = scaleColor(color, .925)
         else if (y < LIP) c = scaleColor(color, 1.06)
       }

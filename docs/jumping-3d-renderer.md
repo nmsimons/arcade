@@ -1037,3 +1037,16 @@ The owner's next round (2026-12-12):
   crates (one heavy, 120 deep) and balls against fields; Rbot and a shovebot at
   fields; gadget beams through a crate and a ball; EMP rings; a gravity plate;
   the waking pod; a doorway; the pool's front with splashes.
+- **The lamps' haze over the wall's furniture (polish I).** The haze in a lamp's
+  air was drawn just after the wall's own art, before its cables, lettering,
+  plates and displays, so a coin meter stayed black where the cone crossed it
+  (Tower II) while today's lifts it. It is now drawn after everything on the
+  wall and before the pickups and the structure. A light crate's top no longer
+  carries its far corner plates: seen nearly edge on, they stood above the top's
+  far edge as grey slivers (05, Orientation). Checked and already right in the
+  current tree: pickups, coins and gadgets cast nothing (Lock Out I), Lock Out
+  2's sign pole keeps its green as the robot's shadow crosses it, spire2's
+  pillar edge and 04's hanging block show no sliver or chip. Lock Out 2's pale
+  line through the lamp's cone in today's is not matched (left open). Full
+  Tilt's top faces carry the moss, and the hazard stripes run unbroken with the
+  top's front edge meeting them (polish H, already so since 840479f).

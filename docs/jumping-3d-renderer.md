@@ -233,9 +233,9 @@ light = ambient(x, y) * form(n)
   turned away, with no gradient between. Figures, balls, particles and other
   round or flat art take light from any side.
 - `share` is how much of the lamp a kind of surface takes: 1 for tops, ends,
-  loose solids and figures; about 0.3 for the back wall and the art on it. The
-  wall is lit at a glancing angle and must stay the quiet ground the lit things
-  stand against. Tune that one number against `nick-1.png`.
+  loose solids and figures; 0.15 for the back wall and the art on it (tuned
+  from 0.3, section 12). The wall is lit at a glancing angle and must stay the
+  quiet ground the lit things stand against.
 - `power` is the lamp's switch fade and flicker, as today.
 - Lit surfaces take the haze's own warm white (`#f4f2e9`) as the lamp's colour.
   That is the only tint.
@@ -375,7 +375,8 @@ before one room was right; do the opposite.
 1. **Skeleton.** The flag, the depth target, the projection, and today's art
    placed on its planes (wall art at `WALL_Z`, the rest on the play plane). The
    picture should be today's with the wall slightly back. Check crispness now.
-2. **One room, whole, at night: the Concourse.** Structure as prisms with form
+2. **One room, whole, at night: the Assessment wing** (the Concourse has no
+   lamps; section 12). Structure as prisms with form
    values; lamps as real lights with structure shadows and the wall's share;
    lamp shades on arms; haze and beam; the robot lit and shadowing the floor;
    doors as recesses; signs and the evaluation board as plates; the ladder and
@@ -419,3 +420,55 @@ For each stage, checked by you and stated as checked or not checked:
 
 The owner judges this by playing it. Frames and films are for catching mistakes
 before he does; they are not the verdict.
+
+## 12. Changes made while building
+
+Each change from the numbers and methods above, with the reason. The code is in
+`src/games/jumping/world3d/`.
+
+- **Stage 2 room: the Assessment wing, not the Concourse.** The Concourse's
+  level has no lighting at all (it is lit by day), so it cannot be shown at
+  night with lamps without editing its level. The Assessment wing is a night
+  room with six lamps, three ladders, five course doors, a bulkhead, an
+  evaluation board and placards, which covers everything stage 2 asks for. The
+  Concourse goes with the day stage.
+- **Wall share 0.15, not 0.3.** At 0.3 a lamp's pool on the wall came out at
+  1.6 times the ambient wall; in `nick-1.png` the pool body is about 1.4 times
+  its wall (measured on the image), and today's game about 1.2. 0.15 gives 1.4
+  with the beam. At 0.3 the pools competed with the decks.
+- **The beam is the light above ambient**, as today's renderer adds it:
+  `haze * cone * (1 - ambient) * beam`. Without the `(1 - ambient)` factor the
+  beam was half again as strong as today's.
+- **Depth is ordinary perspective depth** (near `D - 300`, far `D + 300`), not a
+  depth linear in `z`. Perspective depth interpolates correctly across a face;
+  linear depth does not.
+- **Flat art is placed per plane by a 2D transform** whose offset is rounded to
+  whole canvas pixels, and solids get the matching rounding interpolated between
+  the cut, play and wall planes. That keeps today's pixel snapping (crisp
+  lettering, 2x art pixels) on every plane, and solids meet the art drawn on
+  them without a seam.
+- **Structure shadows: today's shadow geometry, per lamp, into a mask** over the
+  side view (`lampShadowGeometry`, one layer per lamp, at the light field's
+  resolution), read at a fragment's `x` and `y` nudged three quarters of a unit
+  along its normal. Same shapes as today by construction; the polar map is not
+  needed for that.
+- **Loose shadows: six faces of distance and identity around each lamp** (a cube
+  map in all but name, 512 square per face) instead of the polar map. The maps
+  are fixed to the lamp, not the camera, so edges do not shimmer as the camera
+  moves, and any spread costs the same. A lamp's own shade and arm never shadow
+  its own light (they enclose the bulb).
+- **The lens stands 2 units proud of the shade's rim.** The eye is above the
+  room, so a lens flush with the rim faces away from it and could not be seen;
+  today's art shows it as a lit strip, and so does this.
+- **Door frames are plates.** Today's 3 unit frame (7 with hazard stripes on a
+  bulkhead) stands 3 units proud of the wall on three sides of the opening, and
+  shadows the wall like any plate. A recess 10 deep shows its jambs only about
+  2 units wide from this eye, so without the frame a door read as a hole.
+
+Stage 2 measurements (Assessment wing at World I's door, 1600 by 900 at device
+pixel ratio 2, hardware Chrome on an Apple Silicon Mac, 400 frames, two rounds):
+a whole frame, from the start of the game's animation callbacks to the end of a
+`gl.finish()` after them, has a median of 2.0 to 2.2 ms with today's renderer and
+2.2 to 2.5 ms with this one, standing or walking. The renderer's own CPU time is
+0.8 ms today and 1.1 ms here (recording 0.7, building 0.25, submitting 0.15).
+

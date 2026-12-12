@@ -63,7 +63,8 @@ export interface LampPlan3D {
   /** The structure shadows, in the mask's canvas pixels: a quad over the mask first, then each group's shadows and bodies. */
   vertices: Float32Array; batches: readonly ShadowBatch[]
 }
-export interface MeshPlan { buffer: 'structure' | 'loose'; range: MeshRange; depthAlways?: boolean }
+/** `glass`: translucent, tested against depth but leaving it, so what stands behind or in it still draws. */
+export interface MeshPlan { buffer: 'structure' | 'loose'; range: MeshRange; depthAlways?: boolean; glass?: boolean }
 export interface Frame3DPlan {
   passes: readonly Pass[]; textures: readonly TexturePaint[]; vertices: Uint8Array
   planes: readonly PlanePlan[]
@@ -950,7 +951,7 @@ export class Gl3D {
     gl.uniform2f(u.vanishing, plan.vanishing.x, plan.vanishing.y); gl.uniform2f(u.view, this.view.x, this.view.y); gl.uniform1f(u.zoom, this.view.zoom)
     gl.uniform2f(u.roundCut, plan.rounding.cut[0], plan.rounding.cut[1]); gl.uniform2f(u.roundPlay, plan.rounding.play[0], plan.rounding.play[1])
     gl.uniform2f(u.roundWall, plan.rounding.wall[0], plan.rounding.wall[1])
-    this.depth(true); if (mesh.depthAlways) gl.depthFunc(gl.ALWAYS)
+    this.depth(true); if (mesh.depthAlways) gl.depthFunc(gl.ALWAYS); if (mesh.glass) gl.depthMask(false)
     gl.stencilMask(0); gl.stencilFunc(gl.EQUAL, depth << 4, 0xf0); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP)
     gl.bindVertexArray(mesh.buffer === 'structure' ? this.structure.vao : this.looseMesh.vao)
     gl.drawArrays(gl.TRIANGLES, mesh.range.first, mesh.range.count)

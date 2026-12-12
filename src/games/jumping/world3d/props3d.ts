@@ -8,6 +8,8 @@
 import { drawLabLogo, LAB_LOGO_HEIGHT, LAB_LOGO_WIDTH } from '../../../branding/lab.ts'
 import { BALL_COLOR } from '../challengeRender.ts'
 import type { Prop } from '../challenge.ts'
+import type { hangingPanels } from '../wallLoosePanels.ts'
+import { parseColor } from '../webgl/recorder.ts'
 import { CUT_Z, WALL_Z } from './space.ts'
 import type { MeshBuilder, Vec3 } from './meshes.ts'
 import { facetTone, scaleColor } from './palette3d.ts'
@@ -149,4 +151,55 @@ export function ballSolid(mesh: MeshBuilder, prop: Prop, id: number) {
     if (j > 0) mesh.smoothTriangle([point(a), point(b), point(c)], [a, b, c], color, id, ball)
     if (j + 1 < steps / 2) mesh.smoothTriangle([point(a), point(c), point(d)], [a, c, d], color, id, ball)
   }
+}
+
+/** The colour of layered flat paint: each layer over the last. */
+export function layered(colors: readonly string[]) {
+  let r = 0, g = 0, b = 0
+  for (const color of colors) {
+    const c = parseColor(color)
+    if (!c) continue
+    r = r * (1 - c[3]) + c[0] * c[3]; g = g * (1 - c[3]) + c[1] * c[3]; b = b * (1 - c[3]) + c[2] * c[3]
+  }
+  const hex = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, '0')
+  return `#${hex(r)}${hex(g)}${hex(b)}`
+}
+
+/** How far the dropped corner of a loose panel stands off the wall, and the panel's thickness. */
+const PANEL_LEAN = 5, PANEL_THICKNESS = 3
+type HangingPanel = ReturnType<typeof hangingPanels>[number]
+/**
+ * A loose panel as a plate: turned about its last bolt as today's art turns it, and leaning off the wall away from
+ * the bolt, so its back touches the wall at the bolt and its dropped corner stands `PANEL_LEAN` proud. Its face is
+ * the wall's paint; the joints' lip and shade that went with it are marks on the face; its edges show its thickness.
+ */
+export function panelSolid(mesh: MeshBuilder, hanging: HangingPanel, id: number) {
+  const { panel, pivot, angle } = hanging, cos = Math.cos(angle), sin = Math.sin(angle)
+  const turn = (x: number, y: number): [number, number] => [pivot[0] + (x - pivot[0]) * cos - (y - pivot[1]) * sin, pivot[1] + (x - pivot[0]) * sin + (y - pivot[1]) * cos]
+  // The lean grows along the line from the bolt to the panel's far bottom corner.
+  const far = pivot[0] < panel.x + panel.w / 2 ? turn(panel.x + panel.w, panel.y + panel.h) : turn(panel.x, panel.y + panel.h)
+  const dx = far[0] - pivot[0], dy = far[1] - pivot[1], reach = dx * dx + dy * dy || 1
+  const front = (p: readonly [number, number]) => WALL_Z - PANEL_THICKNESS - PANEL_LEAN * Math.max(0, ((p[0] - pivot[0]) * dx + (p[1] - pivot[1]) * dy) / reach)
+  const at = (p: readonly [number, number], back = 0): Vec3 => [p[0], p[1], front(p) + back]
+  const corners = [turn(panel.x, panel.y), turn(panel.x + panel.w, panel.y), turn(panel.x + panel.w, panel.y + panel.h), turn(panel.x, panel.y + panel.h)]
+  const a = at(corners[0]), b = at(corners[1]), d = at(corners[3])
+  const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - a[0], d[1] - a[1], d[2] - a[2]]
+  const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], length = Math.hypot(n[0], n[1], n[2]) || 1
+  const normal: Vec3 = n[2] < 0 ? [n[0] / length, n[1] / length, n[2] / length] : [-n[0] / length, -n[1] / length, -n[2] / length]
+  mesh.quad(at(corners[0]), at(corners[1]), at(corners[2]), at(corners[3]), normal, layered(hanging.face), id)
+  for (let i = 0; i < 4; i++) {
+    const p = corners[i], q = corners[(i + 1) % 4], ex = q[1] - p[1], ey = p[0] - q[0], el = Math.hypot(ex, ey) || 1
+    mesh.quad(at(p), at(q), at(q, PANEL_THICKNESS), at(p, PANEL_THICKNESS), [ex / el, ey / el, 0], hanging.thickness, id)
+  }
+  // Marks on the face, a hair in front of it.
+  const mark = (x: number, y: number, w: number, h: number, color: string) => {
+    const points = [turn(x, y), turn(x + w, y), turn(x + w, y + h), turn(x, y + h)]
+    const lift = (p: [number, number]): Vec3 => [p[0], p[1], front(p) - .05]
+    mesh.quad(lift(points[0]), lift(points[1]), lift(points[2]), lift(points[3]), normal, layered([hanging.face[0], color]), id)
+  }
+  mark(panel.x + 1, panel.y + 1, panel.w - 2, 1.2, hanging.lip); mark(panel.x + 1, panel.y + 1, 1.2, panel.h - 2, hanging.lip)
+  mark(panel.x, panel.y + panel.h - 1.2, panel.w, 1.2, hanging.edge); mark(panel.x + panel.w - 1.2, panel.y, 1.2, panel.h, hanging.edge)
+  // The bolt it hangs from.
+  const z = front(pivot)
+  mesh.box(pivot[0] - 2.5, pivot[1] - 2.5, z - 1.5, pivot[0] + 2.5, pivot[1] + 2.5, z, { front: '#5c645e', top: '#5c645e', end: '#5c645e', under: '#5c645e' }, id)
 }

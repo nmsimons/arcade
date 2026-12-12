@@ -157,9 +157,18 @@ const shows = (service: Service, frame: Rect) => service.kind !== 'strut' && pie
  * in its frame, with the empty bolt holes, and its face casts a soft shadow onto the void and the wall below.
  */
 export function loosePanelArt(wall: WallOf, loose: LoosePanel, wear: WallWear, night: boolean): Piece[] {
+  const parts = loosePanelParts(wall, loose, wear, night)
+  return parts ? [...parts.wall, ...parts.hanging] : []
+}
+/**
+ * A loose panel's artwork in two parts: what is on the wall (the void, its services, the frame's shade, the empty
+ * bolt holes and the stains), and the hanging panel drawn over it, with the panel, the bolt it turns about and its
+ * angle. The 3D renderer draws the first on the wall and builds the panel as a plate.
+ */
+export function loosePanelParts(wall: WallOf, loose: LoosePanel, wear: WallWear, night: boolean) {
   const panel = panelAt(wall.finish, loose.x, loose.y), out: Piece[] = [], salt = levelSalt(wall.id)
   const frame = intersect(panel, { x: 0, y: 0, w: wall.width, h: wall.height })
-  if (!frame) return out
+  if (!frame) return null
   const n = (a: number, b: number) => noise(a + salt[0] + panel.col * 3.7, b + salt[1] + panel.row * 5.1)
   const contents: PanelContents = loose.contents ?? 'services'
   const cut = (piece: Rectangle) => { const part = intersect({ x: piece[1], y: piece[2], w: piece[3], h: piece[4] }, frame); if (part) out.push([piece[0], part.x, part.y, part.w, part.h]) }
@@ -199,6 +208,7 @@ export function loosePanelArt(wall: WallOf, loose: LoosePanel, wear: WallWear, n
     for (let i = 0; i < rects.length; i += 4) out.push([stain, rects[i], rects[i + 1], rects[i + 2], rects[i + 3]])
   }
 
+  const onWall = out.splice(0)
   // The panel, turned about its last bolt: the far side drops.
   const pivot: [number, number] = hangsLeft ? [panel.x + 10.5, panel.y + 10.5] : [panel.x + panel.w - 10.5, panel.y + 10.5]
   const angle = (hangsLeft ? 1 : -1) * (4 + n(4.1, .7) * 4) * Math.PI / 180, cos = Math.cos(angle), sin = Math.sin(angle)
@@ -218,7 +228,7 @@ export function loosePanelArt(wall: WallOf, loose: LoosePanel, wear: WallWear, n
   out.push([edge, rect(panel.x, panel.y + panel.h - 1.2, panel.w, 1.2)], [edge, rect(panel.x + panel.w - 1.2, panel.y, 1.2, panel.h)])
   out.push(['#5c645e', rect(pivot[0] - 2.5, pivot[1] - 2.5, 5, 5)], ['#c4c9c5', rect(pivot[0] - 1.5, pivot[1] - 1.5, 1.6, 1.6)])
 
-  return out
+  return { wall: onWall, hanging: out, panel, pivot, angle, face: panelFace(wall.finish, night), lip, edge, thickness: night ? '#5d645f' : '#7d847f' }
 }
 
 interface Level { id: string; width: number; wallFinish?: Exclude<WallFinish, 'course'>; stains?: StainSetting; loosePanels?: LoosePanel[]; environment?: LevelEnvironment; gravityPlates?: readonly (Rect & { effect?: string })[] }
@@ -230,13 +240,18 @@ interface Level { id: string; width: number; wallFinish?: Exclude<WallFinish, 'c
 export function panelledAt(level: Pick<Level, 'environment'>) {
   return level.environment?.kind !== 'landscape'
 }
-const arts = new Map<string, Piece[]>()
+const arts = new Map<string, { all: Piece[]; wall: Piece[] }>()
 /** Each loose panel's artwork, built once for its point, hang, contents, leak, and the level's finish, stains, ID and night. */
-function artFor(wall: WallOf, loose: LoosePanel, wear: WallWear, night: boolean) {
+function artFor(wall: WallOf, loose: LoosePanel, wear: WallWear, night: boolean, part: 'all' | 'wall' = 'all') {
   const key = `${wall.id}:${wall.width}x${wall.height}:${wall.finish}:${wear.stains}:${wear.wet.map(r => `${r.x},${r.y},${r.w},${r.h}`).join(';')}:${night}:${loose.x},${loose.y}:${loose.hang ?? ''}:${loose.contents ?? ''}:${loose.leak ?? ''}`
   let art = arts.get(key)
-  if (!art) { if (arts.size > 512) arts.clear(); art = loosePanelArt(wall, loose, wear, night); arts.set(key, art) }
-  return art
+  if (!art) {
+    if (arts.size > 512) arts.clear()
+    const parts = loosePanelParts(wall, loose, wear, night)
+    art = parts ? { all: [...parts.wall, ...parts.hanging], wall: parts.wall } : { all: [], wall: [] }
+    arts.set(key, art)
+  }
+  return art[part]
 }
 
 /**
@@ -308,11 +323,20 @@ function drawPanel(ctx: CanvasRenderingContext2D, loose: LoosePanel, art: Piece[
   ctx.save(); ctx.resetTransform(); ctx.drawImage(raster.canvas, 0, 0, w, h, left, top, w, h); ctx.restore()
 }
 
-/** Draws a level's loose panels over the wall's paint (its panels and hazard stripes), under its hardware. */
-export function drawLoosePanels(ctx: CanvasRenderingContext2D, level: Level, height: number, night: boolean, zoom = 1, fineGrid = true) {
+/**
+ * Draws a level's loose panels over the wall's paint (its panels and hazard stripes), under its hardware; with
+ * `part` 'wall', only what is on the wall behind each (the 3D renderer builds the panels themselves).
+ */
+export function drawLoosePanels(ctx: CanvasRenderingContext2D, level: Level, height: number, night: boolean, zoom = 1, fineGrid = true, part: 'all' | 'wall' = 'all') {
   const panels = level.loosePanels
   if (!panels?.length) return
   const wall: WallOf = { width: level.width, height, finish: level.wallFinish ?? 'course', id: level.id }, wear = wallWear(level)
-  for (const loose of panels) if (panelledAt(level)) drawPanel(ctx, loose, artFor(wall, loose, wear, night), zoom, height, fineGrid)
+  for (const loose of panels) if (panelledAt(level)) drawPanel(ctx, loose, artFor(wall, loose, wear, night, part), zoom, height, fineGrid)
+}
+/** Each loose panel's hanging part, for the 3D renderer: the panel, its bolt and angle, and its colours. */
+export function hangingPanels(level: Level, height: number, night: boolean) {
+  if (!level.loosePanels?.length || !panelledAt(level)) return []
+  const wall: WallOf = { width: level.width, height, finish: level.wallFinish ?? 'course', id: level.id }, wear = wallWear(level)
+  return level.loosePanels.flatMap(loose => { const parts = loosePanelParts(wall, loose, wear, night); return parts ? [parts] : [] })
 }
 

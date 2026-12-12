@@ -1,0 +1,96 @@
+/**
+ * Wall pipes as round tubes of their size standing just off the back wall (docs/jumping-3d-renderer.md, section 5),
+ * swept along today's centre line through its elbows, with flanges and straps as wider bands round them and bolts on
+ * the wall beside each strap. Each facet takes today's band by which way it faces: lit toward the upper left, shaded
+ * toward the lower right, the body between, so the tube keeps the flat language of today's three bands. Rust stays
+ * a mark on the wall.
+ */
+import { PIPE_COLORS, centreLine, flangePlaces, pipeDiameter, strapPlaces } from '../wallPipes.ts'
+import type { Run, WallPipe } from '../wallPipes.ts'
+import { WALL_Z } from './space.ts'
+import type { MeshBuilder, Vec3 } from './meshes.ts'
+
+/** Facets round a tube: enough that its outline reads round at the largest size. */
+const SIDES = 12
+/** The gap between a pipe and the wall. */
+const STANDOFF = 1
+const LIGHT: Vec3 = [-Math.SQRT1_2, -Math.SQRT1_2, 0]
+
+type Point = readonly [number, number]
+
+const band = (n: Vec3, colors: { lit: string; body: string; shade: string }) => {
+  const toward = n[0] * LIGHT[0] + n[1] * LIGHT[1]
+  return toward > .5 ? colors.lit : toward < -.5 ? colors.shade : colors.body
+}
+
+/** A tube of radius r along a centre line (side-view points), at depth z, its ends closed. */
+function sweep(mesh: MeshBuilder, line: readonly Point[], r: number, z: number, colors: { lit: string; body: string; shade: string }, id: number) {
+  if (line.length < 2) return
+  // Each point's ring lies across the line's direction there (the mean of the lengths either side, at an elbow).
+  const rings = line.map((p, i) => {
+    const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)]
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+    const nx = -(b[1] - a[1]) / length, ny = (b[0] - a[0]) / length
+    return Array.from({ length: SIDES }, (_, k) => {
+      const angle = k / SIDES * Math.PI * 2, c = Math.cos(angle), s = Math.sin(angle)
+      const n: Vec3 = [nx * c, ny * c, -s]
+      return { p: [p[0] + n[0] * r, p[1] + n[1] * r, z + n[2] * r] as Vec3, n }
+    })
+  })
+  for (let i = 0; i + 1 < rings.length; i++) for (let k = 0; k < SIDES; k++) {
+    const a = rings[i][k], b = rings[i][(k + 1) % SIDES], c = rings[i + 1][(k + 1) % SIDES], d = rings[i + 1][k]
+    const n: Vec3 = [(a.n[0] + b.n[0]) / 2, (a.n[1] + b.n[1]) / 2, (a.n[2] + b.n[2]) / 2]
+    // Faces turned toward the wall are never seen; leave them out.
+    if (n[2] > .6) continue
+    mesh.quad(a.p, d.p, c.p, b.p, n, band(n, colors), id)
+  }
+  for (const [ring, sign] of [[rings[0], -1], [rings[rings.length - 1], 1]] as const) {
+    const a = line[sign < 0 ? 0 : line.length - 1], b = line[sign < 0 ? 1 : line.length - 2]
+    const length = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1
+    const n: Vec3 = [(a[0] - b[0]) / length, (a[1] - b[1]) / length, 0]
+    for (let k = 1; k + 1 < SIDES; k++) mesh.triangle(ring[0].p, ring[k].p, ring[k + 1].p, n, band(n, colors), id)
+  }
+}
+
+/** The centre line through every run and elbow, the elbows as quadratic curves in a few steps. */
+function sampled(pipe: WallPipe, runs: readonly Run[]) {
+  const line: Point[] = []
+  for (const [i, run] of runs.entries()) {
+    line.push(run.from, run.to)
+    const next = runs[i + 1]
+    if (!next) break
+    const corner = pipe.points[i + 1], steps = 6
+    for (let k = 1; k < steps; k++) {
+      const t = k / steps, u = 1 - t
+      line.push([u * u * run.to[0] + 2 * u * t * corner[0] + t * t * next.from[0], u * u * run.to[1] + 2 * u * t * corner[1] + t * t * next.from[1]])
+    }
+  }
+  // Drop repeated points: a run that ends where the next begins.
+  return line.filter((p, i) => i === 0 || Math.hypot(p[0] - line[i - 1][0], p[1] - line[i - 1][1]) > .01)
+}
+
+/** Every pipe in the level, as solids in `mesh`, each its own loose thing for shadows (`id + index`). */
+export function pipeSolids(mesh: MeshBuilder, pipes: readonly WallPipe[], id: number) {
+  for (const [index, pipe] of pipes.entries()) {
+    if (pipe.points.length < 2) continue
+    const d = pipeDiameter(pipe.size), r = d / 2, z = WALL_Z - STANDOFF - r, thing = id + index % 10
+    const { runs } = centreLine(pipe.points, d)
+    sweep(mesh, sampled(pipe, runs), r, z, PIPE_COLORS, thing)
+    const fitting = (run: Run, at: number, along: number, radius: number, colors: { lit: string; body: string; shade: string }) => {
+      const cx = run.from[0] + run.ux * at, cy = run.from[1] + run.uy * at
+      sweep(mesh, [[cx - run.ux * along / 2, cy - run.uy * along / 2], [cx + run.ux * along / 2, cy + run.uy * along / 2]], radius, z, colors, thing)
+    }
+    const flange = { lit: PIPE_COLORS.flangeLit, body: PIPE_COLORS.flange, shade: PIPE_COLORS.flange }
+    const strap = { lit: PIPE_COLORS.strap, body: PIPE_COLORS.strap, shade: PIPE_COLORS.strap }
+    for (const run of runs) for (const at of flangePlaces(run, d)) fitting(run, at, d * .36, d * .71, flange)
+    for (const [i, run] of runs.entries()) for (const at of strapPlaces(run, i, d)) {
+      fitting(run, at, d * .2, r + Math.max(.6, d * .06), strap)
+      // A bolt either side of the strap, on the wall.
+      const cx = run.from[0] + run.ux * at, cy = run.from[1] + run.uy * at, nx = -run.uy, ny = run.ux, b = d * .1
+      for (const side of [-1, 1]) {
+        const bx = cx + nx * d * .74 * side, by = cy + ny * d * .74 * side
+        mesh.box(bx - b, by - b, WALL_Z - b, bx + b, by + b, WALL_Z, { front: PIPE_COLORS.bolt, top: PIPE_COLORS.bolt, end: PIPE_COLORS.bolt, under: PIPE_COLORS.bolt }, thing)
+      }
+    }
+  }
+}

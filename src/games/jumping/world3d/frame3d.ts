@@ -41,7 +41,7 @@ import { lightFieldScale } from '../lightingBudget.ts'
 import { polygonPoints } from '../geometry.ts'
 import { gravityPlateActive } from '../gravity.ts'
 import { drawForceField } from '../forceFieldRender.ts'
-import { drawGravityDust, drawGravityPlate, drawGravityRegion, drawWaterRegion, drawWaterSurfaceDetails } from '../gravityRender.ts'
+import { drawGravityDust, drawGravityRegion, drawWaterRegion, drawWaterSurfaceDetails } from '../gravityRender.ts'
 import { drawWallLight } from '../wallLight.ts'
 import { drawLevelGauge } from '../levelGauge.ts'
 import { drawWallTimer } from '../wallTimer.ts'
@@ -50,7 +50,7 @@ import { powerDownFlash, powerDownWarning, drawPowerDownBorder } from '../powerD
 import { drawCoinSwitch } from '../coins.ts'
 import { drawPickup } from '../pickups.ts'
 import { powerOut } from '../power.ts'
-import { doorChevrons, drawGoal, drawGoalDoor, drawMechanism, drawPressurePlate, drawProp, drawRobot, drawRobotPortal, clipAbove, clipBelow } from '../challengeRender.ts'
+import { doorChevrons, drawGoal, drawGoalDoor, drawMechanism, drawProp, drawRobot, drawRobotPortal, clipAbove, clipBelow } from '../challengeRender.ts'
 import { mechanismCornerRadii } from '../mechanismAppearance.ts'
 import { pressurePlatePosition } from '../pressurePlateMount.ts'
 import { drawFloatSwitchArm } from '../floatSwitch.ts'
@@ -76,12 +76,15 @@ import type { Matrix } from '../webgl/artPath.ts'
 import { CUT_Z, LAMP_Z, WALL_Z, planeBounds, planeDevice, planeScale, rounding, vanishingPoint } from './space.ts'
 import type { View3D } from './space.ts'
 import { sampleWaterSurface, WATER_STEP } from '../waterSurface.ts'
+import { drawWallPipeRust } from '../wallPipes.ts'
+import { pipeSolids } from './pipes3d.ts'
+import { drawLoosePanels, hangingPanels } from '../wallLoosePanels.ts'
 import { Gl3D, MAX_LAMPS, SUN_SIZE } from './gl3d.ts'
 import type { Frame3DPlan, LampPlan3D, MeshPlan, PlanePlan, SunPlan } from './gl3d.ts'
 import { MeshBuilder } from './meshes.ts'
 import type { MeshRange } from './meshes.ts'
 import { buildStructure, deckJoints } from './structure.ts'
-import { ballSolid, crateSolid, drawCrateFront, propDepth } from './props3d.ts'
+import { ballSolid, crateSolid, drawCrateFront, panelSolid, propDepth } from './props3d.ts'
 import { faceValues } from './palette3d.ts'
 
 /** How much of a lamp the back wall and the art on it take: it is lit at a glancing angle and stays the quiet ground. */
@@ -107,7 +110,19 @@ const PAD_HALF_DEPTH = 21
 /** Water's top seen across the room: pale, as still water is at a glancing look. */
 const WATER_TOP = '#c9e2ec'
 const slabFaces = (body: string) => { const v = faceValues(body); return { front: v.body, top: v.top, end: v.end, under: v.under } }
-const PLAYER_ID = 1, ROBOT_ID = 2, LAMP_ID = 20, PLATE_ID = 40, MECHANISM_ID = 50, PROP_ID = 100
+type Rect = readonly [number, number, number, number]
+/** A plate's base and its pad or emitter, side-view rectangles, on the face it is mounted on. */
+function mountedPlate(side: 'floor' | 'ceiling' | 'right' | 'left', x: number, y: number, length: number, inset: number, gap: number): { base: Rect; pad: Rect } {
+  switch (side) {
+    case 'floor': return { base: [x - inset, y - 3, length + inset * 2, 3], pad: [x, y - 4 - 3 - gap, length, 3] }
+    case 'ceiling': return { base: [x - inset, y, length + inset * 2, 3], pad: [x, y + 4 + gap, length, 3] }
+    case 'right': return { base: [x, y - inset, 3, length + inset * 2], pad: [x + 4 + gap, y, 3, length] }
+    case 'left': return { base: [x - 3, y - inset, 3, length + inset * 2], pad: [x - 7 - gap, y, 3, length] }
+  }
+}
+/** A live field's sheet: its core ink, translucent (forceFieldRender.ts). */
+const FIELD_SHEET = { player: 'rgba(38,125,167,.42)', objects: 'rgba(182,63,72,.42)' }
+const PLAYER_ID = 1, ROBOT_ID = 2, LAMP_ID = 20, PLATE_ID = 40, MECHANISM_ID = 50, PIPE_ID = 70, PANEL_ID = 80, PROP_ID = 100
 const propId = (i: number) => PROP_ID + (i % 150)
 
 const zoomStep = (zoom: number) => 2 ** (Math.round(Math.log2(zoom) * 8) / 8)
@@ -137,6 +152,7 @@ export class World3DFrame {
   /** Where the robot stands in the room's depth, eased between the play plane and a ladder. */
   private playerZ = 0
   private environment = new EnvironmentLighting()
+  private panels: ReturnType<typeof hangingPanels> = []
   private told = new Set<string>()
   declined: string | null = null
   frames = 0
@@ -242,6 +258,19 @@ export class World3DFrame {
       }
     }
     meshes.set('water', { buffer: 'loose', range: loose.range(waterStart) })
+    // A live force field: a sheet through the room's depth along its band's middle, in its ink, lit by itself. It casts nothing.
+    const sheetsStart = loose.start()
+    for (const field of run.forceFields) if (field.active) {
+      const f = field.definition, ink = f.mode === 'objects' ? FIELD_SHEET.objects : FIELD_SHEET.player
+      if (f.orientation === 'horizontal') {
+        const y = f.y + 6
+        loose.quad([f.x + 7, y, CUT_Z], [f.x + f.w - 7, y, CUT_Z], [f.x + f.w - 7, y, WALL_Z], [f.x + 7, y, WALL_Z], [0, -1, 0], ink, 0, 1)
+      } else {
+        const x = f.x + f.w - 6
+        loose.quad([x, f.y + 7, CUT_Z], [x, f.y + f.h - 7, CUT_Z], [x, f.y + f.h - 7, WALL_Z], [x, f.y + 7, WALL_Z], [-1, 0, 0], ink, 0, 1)
+      }
+    }
+    meshes.set('sheets', { buffer: 'loose', range: loose.range(sheetsStart), glass: true })
     const lampsStart = loose.start()
     for (const [i, light] of sources.entries()) if (light.robot === undefined) lampFixture(loose, light, LAMP_ID + (i % 20))
     meshes.set('lamps', { buffer: 'loose', range: loose.range(lampsStart) })
@@ -254,22 +283,48 @@ export class World3DFrame {
       else ballSolid(loose, prop, propId(i))
     }
     meshes.set('props', { buffer: 'loose', range: loose.range(propsStart) })
+    // Pipes and loose panels: tubes and plates just off the wall, casting on it.
+    const pipesStart = loose.start()
+    pipeSolids(loose, level.pipes ?? [], PIPE_ID)
+    for (const [i, panel] of this.panels.entries()) panelSolid(loose, panel, PANEL_ID + i % 10)
+    meshes.set('pipes', { buffer: 'loose', range: loose.range(pipesStart) })
     // Gates and lifts: prisms through the room's whole depth, moving with the mechanism; a gate closes the corridor.
     const mechanismsStart = loose.start()
     for (const [i, m] of run.mechanisms.entries())
       loose.box(m.x, m.y, CUT_Z, m.x + m.definition.w, m.y + m.definition.h, WALL_Z, slabFaces(m.definition.kind === 'gate' ? '#8f9e98' : '#b3a28d'), MECHANISM_ID + (i % 50))
     meshes.set('mechanisms', { buffer: 'loose', range: loose.range(mechanismsStart) })
-    // Floor pressure plates: today's base and pad as slabs across the middle of the floor's depth, the pad sinking
-    // when pressed. At night the pad keeps the 0.65 floor the wall lights have, so it reads as amber or green.
+    // Pressure and gravity plates: today's base and pad (or emitter) as slabs on the floor, ceiling or wall face they
+    // are mounted on, across the middle of its depth; a pressure plate's pad sinks toward the face when pressed. At
+    // night the pad and a live emitter keep the 0.65 floor the wall lights have, so they read amber, green or violet.
     const padsStart = loose.start()
+    const slab = ([x, y, w, h]: Rect, half: number, color: string, floor = 0) =>
+      loose.box(x, y, -half, x + w, y + h, half, slabFaces(color), PLATE_ID, floor)
     for (const [i, plate] of level.triggers.entries()) {
-      if (plate.mode === 'coins' || plate.ceiling || plate.facing) continue
+      if (plate.mode === 'coins') continue
       const { x, y } = pressurePlatePosition(plate, run.mechanisms), state = run.triggers[i]
-      loose.box(x - 3, y - 3, -PAD_HALF_DEPTH - 3, x + plate.w + 3, y, PAD_HALF_DEPTH + 3, slabFaces('#738575'), PLATE_ID)
-      const top = y - 7 + state.depression * 4
-      loose.box(x, top, -PAD_HALF_DEPTH, x + plate.w, top + 3, PAD_HALF_DEPTH, slabFaces(state.active ? '#9bb878' : '#c4a66b'), PLATE_ID, night ? .65 : 0)
+      const side = plate.facing ?? (plate.ceiling ? 'ceiling' : 'floor')
+      const { base, pad } = mountedPlate(side, x, y, plate.w, 3, -state.depression * 4)
+      slab(base, PAD_HALF_DEPTH + 3, '#738575')
+      slab(pad, PAD_HALF_DEPTH, state.active ? '#9bb878' : '#c4a66b', night ? .65 : 0)
+    }
+    for (const plate of level.gravityPlates ?? []) {
+      if (plate.effect === 'water') continue
+      const active = !run.gadgets.disabled.has(plate) && gravityPlateActive(plate, run.switchStates, !powerOut(run))
+      const mount = plate.facing === 'left' ? mountedPlate('left', plate.x + plate.w, plate.y + 3, plate.h - 6, -3, 0)
+        : plate.facing ? mountedPlate('right', plate.x, plate.y + 3, plate.h - 6, -3, 0)
+        : mountedPlate(plate.ceiling ? 'ceiling' : 'floor', plate.x + 3, plate.ceiling ? plate.y : plate.y + plate.h, plate.w - 6, -3, 0)
+      slab(mount.base, PAD_HALF_DEPTH + 3, '#738575')
+      slab(mount.pad, PAD_HALF_DEPTH, active ? '#bda0e5' : '#958b9f', active && night ? .65 : 0)
     }
     meshes.set('pads', { buffer: 'loose', range: loose.range(padsStart) })
+    // Force fields' emitters: rails through the room's depth at each end of the field.
+    const railsStart = loose.start()
+    for (const { definition: f } of run.forceFields) {
+      const horizontal = f.orientation === 'horizontal'
+      const ends: Rect[] = horizontal ? [[f.x, f.y, 8, 12], [f.x + f.w - 8, f.y, 8, 12]] : [[f.x + f.w - 12, f.y, 12, 8], [f.x + f.w - 12, f.y + f.h - 8, 12, 8]]
+      for (const [x, y, w, h] of ends) loose.box(x, y, CUT_Z, x + w, y + h, WALL_Z, slabFaces('#526571'), MECHANISM_ID, night ? .65 : 0)
+    }
+    meshes.set('rails', { buffer: 'loose', range: loose.range(railsStart) })
     // Recesses are drawn, not cast: they are behind the wall.
     const doors = [...level.courseDoors ?? [], ...level.bulkheads ?? []].filter(door => !('dispatch' in door && door.dispatch))
     const recesses: MeshRange[] = []
@@ -284,6 +339,7 @@ export class World3DFrame {
       on(WALL, () => {
         reportWall(recorder.canvas as HTMLCanvasElement, () => recorder.getTransform())
         paint(ctx, 0, () => recorder.scene('backdrop'))
+        recorder.mesh('pipes')
         if (night) recorder.effect('beam')
         drawWallWiring(ctx, level, run, paint, night)
         on(WALL_ART, () => {
@@ -334,17 +390,11 @@ export class World3DFrame {
         const corners = mechanismCornerRadii(run)
         for (const [i, m] of run.mechanisms.entries()) drawMechanism(ctx, m, corners[i])
       }, false))
+      recorder.mesh('pads')
+      // Force fields: the emitter rails through the room, then today's art at the cut, the sheet's near edge.
+      recorder.mesh('rails')
+      on(CUT, () => { for (const field of run.forceFields) drawForceField(ctx, field.definition, field.active, run.activeTime, false, field.pending, paint) })
       on(PLAY, () => {
-        paint(ctx, 0, () => {
-          for (const [i, plate] of level.triggers.entries()) {
-            if (plate.mode === 'coins' || !plate.ceiling && !plate.facing) continue
-            const position = pressurePlatePosition(plate, run.mechanisms)
-            drawPressurePlate(ctx, position.x, position.y, plate.w, run.triggers[i].active, run.triggers[i].depression, plate.ceiling, plate.facing)
-          }
-        })
-        recorder.mesh('pads')
-        for (const plate of level.gravityPlates ?? []) drawGravityPlate(ctx, plate, !run.gadgets.disabled.has(plate) && gravityPlateActive(plate, run.switchStates, !powerOut(run)), paint)
-        for (const field of run.forceFields) drawForceField(ctx, field.definition, field.active, run.activeTime, false, field.pending, paint)
         if (level.goal && level.goal.kind !== 'bus') drawGoal(ctx, level.goal, run.goalLit, paint)
         for (const state of run.floatSwitches) drawFloatSwitchArm(ctx, state, paint)
       })
@@ -395,6 +445,8 @@ export class World3DFrame {
         for (const pod of level.vacantPods ?? []) drawChargingBayCover(ctx, pod, undefined, paint, night, pod.robot ? ROBOT_BAY_WIDTH_SCALE : 1)
         drawGadgets(ctx, run, paint, playerExposure)
       })
+      // Live fields' sheets, translucent, over whatever stands in them.
+      recorder.mesh('sheets')
       // Water's front: today's tint, at the cut, over everything in the pool.
       on(CUT, () => {
         for (const plate of run.water.plates) drawWaterRegion(ctx, plate, paint, waterSurface, run.waterSpaces.get(plate))
@@ -544,8 +596,14 @@ export class World3DFrame {
     // Each retained plane is recorded at its own scale, so its pixel snapping holds where it is drawn.
     const wallZoom = zoom * planeScale(WALL_Z), cutZoom = zoom * planeScale(CUT_Z)
     const backdrop = new GlRecorder(wallZoom)
-    // The wall carries its panel joints, finishes and stains, but not today's 20 unit hairline grid.
-    drawLevelBackdrop(backdrop.asContext(), level, { x: -MARGIN, y: -MARGIN, w: level.width + MARGIN * 2, h: levelHeight(level) + MARGIN * 2 }, wallZoom, false, true, false)
+    // The wall carries its panel joints, finishes and stains, but not today's 20 unit hairline grid. Its pipes are tubes
+    // standing off it (pipes3d.ts); their rust stays on it.
+    const wall = backdrop.asContext()
+    // Loose panels leave on it only what is behind them; the panels hang off it as plates (props3d.ts).
+    drawLevelBackdrop(wall, { ...level, pipes: [], loosePanels: [] }, { x: -MARGIN, y: -MARGIN, w: level.width + MARGIN * 2, h: levelHeight(level) + MARGIN * 2 }, wallZoom, false, true, false)
+    drawWallPipeRust(wall, level.pipes ?? [], wallWear(level))
+    drawLoosePanels(wall, level, levelHeight(level), nightModeEnabled(level.lighting), wallZoom, false, 'wall')
+    this.panels = hangingPanels(level, levelHeight(level), nightModeEnabled(level.lighting))
     const ground = new GlRecorder(cutZoom)
     drawTerrain(ground.asContext(), run.terrain, level.platforms, level, false)
     const groundContext = ground.asContext()

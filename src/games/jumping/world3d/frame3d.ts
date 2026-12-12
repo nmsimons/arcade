@@ -78,6 +78,8 @@ import type { View3D } from './space.ts'
 import { sampleWaterSurface, WATER_STEP } from '../waterSurface.ts'
 import { drawWallPipeRust } from '../wallPipes.ts'
 import { pipeSolids } from './pipes3d.ts'
+import { BAY_FRONT_Z, bayHousing } from './bays3d.ts'
+import { drawChargingCradle } from '../goal.ts'
 import { drawLoosePanels, hangingPanels } from '../wallLoosePanels.ts'
 import { Gl3D, MAX_LAMPS, SUN_SIZE } from './gl3d.ts'
 import type { Frame3DPlan, LampPlan3D, MeshPlan, PlanePlan, SunPlan } from './gl3d.ts'
@@ -122,7 +124,17 @@ function mountedPlate(side: 'floor' | 'ceiling' | 'right' | 'left', x: number, y
 }
 /** A live field's sheet: its core ink, translucent (forceFieldRender.ts). */
 const FIELD_SHEET = { player: 'rgba(38,125,167,.42)', objects: 'rgba(182,63,72,.42)' }
-const PLAYER_ID = 1, ROBOT_ID = 2, LAMP_ID = 20, PLATE_ID = 40, MECHANISM_ID = 50, PIPE_ID = 70, PANEL_ID = 80, PROP_ID = 100
+const PLAYER_ID = 1, ROBOT_ID = 2, LAMP_ID = 20, PLATE_ID = 40, MECHANISM_ID = 50, PIPE_ID = 70, PANEL_ID = 80, BAY_ID = 90, PROP_ID = 100
+/** Every charging bay and pod in the level: where it stands and its width scale (render.ts draws the same). */
+function chargingBays(level: JumpLevel) {
+  const bays: { at: { x: number; y: number }; widthScale: number }[] = []
+  if (level.entrance.kind === 'charging-bay') bays.push({ at: level.entrance, widthScale: 1 })
+  for (const robot of level.robots ?? []) if (robot.kind === 'repulsor' && robot.chargingBay) bays.push({ at: robot, widthScale: ROBOT_BAY_WIDTH_SCALE })
+  for (const pod of level.vacantPods ?? []) bays.push({ at: pod, widthScale: pod.robot ? ROBOT_BAY_WIDTH_SCALE : 1 })
+  return bays
+}
+/** A bay's glass cover and front bezel: on the housing's front, a hair before it. */
+const BAY_COVER: PlaneSpec = { z: BAY_FRONT_Z - .5, share: 1, anySide: false, self: BAY_ID }
 const propId = (i: number) => PROP_ID + (i % 150)
 
 const zoomStep = (zoom: number) => 2 ** (Math.round(Math.log2(zoom) * 8) / 8)
@@ -287,6 +299,7 @@ export class World3DFrame {
     const pipesStart = loose.start()
     pipeSolids(loose, level.pipes ?? [], PIPE_ID)
     for (const [i, panel] of this.panels.entries()) panelSolid(loose, panel, PANEL_ID + i % 10)
+    for (const bay of chargingBays(level)) bayHousing(loose, bay.at, bay.widthScale, BAY_ID)
     meshes.set('pipes', { buffer: 'loose', range: loose.range(pipesStart) })
     // Gates and lifts: prisms through the room's whole depth, moving with the mechanism; a gate closes the corridor.
     const mechanismsStart = loose.start()
@@ -413,8 +426,8 @@ export class World3DFrame {
           on({ z: propDepth(b).front, share: 1, anySide: false, self: propId(i) }, () => paint(ctx, 0, () => drawCrateFront(ctx, b)))
         recorder.mesh('water')
         for (const [i, r] of run.robots.entries()) drawRobot(ctx, r, run.activeTime, r.seesPlayer, !powerOut(run) && !r.deactivated && !run.gadgets.disabled.has(r), paint, sources.find(light => light.robot === i)?.fade ?? 0)
-        for (const r of run.robots) if (r.definition.kind === 'repulsor' && r.definition.chargingBay)
-          drawChargingBayCover(ctx, r.definition, r.awakening?.elapsed ?? 0, paint, night, ROBOT_BAY_WIDTH_SCALE)
+        on(BAY_COVER, () => { for (const r of run.robots) if (r.definition.kind === 'repulsor' && r.definition.chargingBay)
+          drawChargingBayCover(ctx, r.definition, r.awakening?.elapsed ?? 0, paint, night, ROBOT_BAY_WIDTH_SCALE) })
         drawImpactEffects(ctx, run, paint)
       })
       const drawPlayer = (actor: Player, pose?: AthletePose) => {
@@ -441,8 +454,10 @@ export class World3DFrame {
       })
       on(PLAY, () => {
         drawSparkEffects(ctx, run, paint)
-        if (level.entrance.kind === 'charging-bay') drawChargingBayCover(ctx, level.entrance, run.entrance?.elapsed, paint, night)
-        for (const pod of level.vacantPods ?? []) drawChargingBayCover(ctx, pod, undefined, paint, night, pod.robot ? ROBOT_BAY_WIDTH_SCALE : 1)
+        on(BAY_COVER, () => {
+          if (level.entrance.kind === 'charging-bay') drawChargingBayCover(ctx, level.entrance, run.entrance?.elapsed, paint, night)
+          for (const pod of level.vacantPods ?? []) drawChargingBayCover(ctx, pod, undefined, paint, night, pod.robot ? ROBOT_BAY_WIDTH_SCALE : 1)
+        })
         drawGadgets(ctx, run, paint, playerExposure)
       })
       // Live fields' sheets, translucent, over whatever stands in them.
@@ -600,9 +615,14 @@ export class World3DFrame {
     // standing off it (pipes3d.ts); their rust stays on it.
     const wall = backdrop.asContext()
     // Loose panels leave on it only what is behind them; the panels hang off it as plates (props3d.ts).
-    drawLevelBackdrop(wall, { ...level, pipes: [], loosePanels: [] }, { x: -MARGIN, y: -MARGIN, w: level.width + MARGIN * 2, h: levelHeight(level) + MARGIN * 2 }, wallZoom, false, true, false)
+    // Charging bays leave only their cradles on it; their housings stand out from it (bays3d.ts).
+    const bays = chargingBays(level)
+    const bayless = { ...level, entrance: level.entrance.kind === 'charging-bay' ? { ...level.entrance, kind: undefined } : level.entrance,
+      robots: level.robots?.map(robot => robot.kind === 'repulsor' ? { ...robot, chargingBay: undefined } : robot), vacantPods: [] }
+    drawLevelBackdrop(wall, { ...bayless, pipes: [], loosePanels: [] } as JumpLevel, { x: -MARGIN, y: -MARGIN, w: level.width + MARGIN * 2, h: levelHeight(level) + MARGIN * 2 }, wallZoom, false, true, false)
     drawWallPipeRust(wall, level.pipes ?? [], wallWear(level))
     drawLoosePanels(wall, level, levelHeight(level), nightModeEnabled(level.lighting), wallZoom, false, 'wall')
+    for (const bay of bays) drawChargingCradle(wall, bay.at, bay.widthScale)
     this.panels = hangingPanels(level, levelHeight(level), nightModeEnabled(level.lighting))
     const ground = new GlRecorder(cutZoom)
     drawTerrain(ground.asContext(), run.terrain, level.platforms, level, false)

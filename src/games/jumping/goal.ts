@@ -124,6 +124,13 @@ export function drawChargingBay(ctx: CanvasRenderingContext2D, entrance: Pick<En
   ctx.fillStyle = '#718178'; ctx.beginPath(); ctx.roundRect(-47, -126, 94, 124, [32, 32, 7, 7]); ctx.fill()
   ctx.strokeStyle = '#a5b1a5'; ctx.lineWidth = 1
   ctx.beginPath(); ctx.roundRect(-45.5, -124.5, 91, 120, [31, 31, 6, 6]); ctx.stroke()
+  ctx.restore()
+  drawChargingCradle(ctx, entrance, widthScale)
+}
+/** The bay's recess and the cradle in it: what shows inside the 3D renderer's housing. */
+export function drawChargingCradle(ctx: CanvasRenderingContext2D, entrance: Pick<Entrance, 'x' | 'y'>, widthScale = 1) {
+  const { x, y } = entrance
+  ctx.save(); ctx.translate(x, y); ctx.scale(widthScale, 1)
   ctx.fillStyle = '#34463d'; ctx.beginPath(); ctx.roundRect(-36, -114, 72, 109, [25, 25, 4, 4]); ctx.fill()
   ctx.fillStyle = '#24362e'; ctx.beginPath(); ctx.roundRect(-31, -109, 62, 101, [23, 23, 3, 3]); ctx.fill()
   // The back spine and contacts explain what held the sleeping robot here.

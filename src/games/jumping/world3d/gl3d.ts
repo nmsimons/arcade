@@ -28,6 +28,12 @@ export const MAX_LAMPS = 8
 export const NIGHT_AMBIENT = [.7, .87, .94] as const
 /** The colour of lamplight on whatever it lands on: warm. */
 export const LAMP_LIGHT = [1, .9, .76] as const
+/**
+ * The colour of a lamp's light on the back wall itself and the plates on it (its side-view wedge), which never falls
+ * on figures: warmer, so a lit stretch of the cool wall reads as warm light rather than as paler teal. The art on
+ * the wall (share 1) keeps the lamp's own colour, so pale lettering stays pale.
+ */
+export const WALL_LAMP_LIGHT = [1, .62, .34] as const
 /** The colour of the light in the air on the wall (beam and glow), which never falls on figures: a deeper amber. */
 export const AIR_LIGHT = [1, .75, .45] as const
 const glslColor = (c: readonly number[]) => `vec3(${c.map(n => n.toFixed(3)).join(', ')})`
@@ -167,10 +173,10 @@ float sunLight(vec3 P, vec3 N, float self) {
 }
 // At night the room's ambient light is cool and the lamps are warm; the art's own colours are untouched. Day is neutral.
 const vec3 NIGHT_AMBIENT = ${glslColor(NIGHT_AMBIENT)};
-const vec3 LAMP_TINT = ${glslColor(LAMP_LIGHT)};
+const vec3 LAMP_TINT = ${glslColor(LAMP_LIGHT)}, WALL_LAMP_TINT = ${glslColor(WALL_LAMP_LIGHT)};
 vec3 exposureAt(vec3 P, vec3 N, float share, float self, float wedge) {
   if (day > .5) return vec3(mix(${SUN_SHADE.toFixed(3)}, 1., sunLight(P, N, self)));
-  return ambient * NIGHT_AMBIENT + (1. - ambient) * share * lampLight(P, N, self, wedge) * LAMP_TINT;
+  return ambient * NIGHT_AMBIENT + (1. - ambient) * share * lampLight(P, N, self, wedge) * (wedge > .5 && share < .99 ? WALL_LAMP_TINT : LAMP_TINT);
 }`
 
 const FLAT_VERTEX = `#version 300 es

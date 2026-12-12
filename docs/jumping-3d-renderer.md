@@ -661,6 +661,28 @@ Changes after the lead's second message (the owner's two instructions):
   wall and its back plates show over it; here the cube stops at the wall, and
   the top looks the same. A crate no deeper than the room (148 units) is laid
   out exactly as the prototype's.
-- **The heavy crate's front keeps today's painted bevels** because the
-  prototype's does and the crate is to be matched. Section 3 rules out bevel
-  strips; this is the one place they remain, and it is the owner's call.
+- **The heavy crate's front keeps today's painted bevels**, exactly as the
+  prototype's does. Settled, not open: the owner's "really good" covers the
+  prototype's crates whole, so this is the one place section 3's rule on bevel
+  strips gives way.
+
+Changes after the lead's review of bfb7a31:
+
+- **A lamp on the wall is warm light on a cool wall.** The lit wedges had the
+  right step in lightness (1.37 times the unlit wall) but read as paler teal:
+  the warm lamp colour times a blue-grey wall stays blue-grey. The wall itself
+  and the plates on it now take a lamp in a warmer colour of their own,
+  (1.0, 0.62, 0.34); the art on the wall keeps the lamp's (1.0, 0.90, 0.76),
+  since in the warmer colour pale lettering went ochre. With wall share 0.17
+  and the beam at 0.4 of today's (from 0.5), an unlit Quarantine III wall of
+  (50, 67, 73) lit by one lamp or several is (78, 86, 84): 1.32 times its
+  lightness (L* 27 to 36), and 1.31 in the Assessment wing. Lower shares with
+  this colour gave 1.26 to 1.29. Lamps still combine by the brightest, so an
+  overlap is no lighter than one lamp. The unlit wall, fronts and lit tops are
+  unchanged.
+- **No hairline grid on the wall.** The 3D renderer leaves out today's 20 unit
+  measurement grid on the course wall and on loose panels, by day and at night;
+  the panel joints, finishes and stains stay. Neither the prototype nor either
+  reference has it, and by day it turned the wall into graph paper.
+  (`drawLevelBackdrop` and `drawLoosePanels` take a `fineGrid` switch, on by
+  default, so today's renderer is unchanged: nine scenes pixel-identical.)

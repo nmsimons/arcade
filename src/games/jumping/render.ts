@@ -89,7 +89,8 @@ export function drawRopes(ctx: CanvasRenderingContext2D, p: Player, world: Pick<
 }
 
 export const TERRAIN_COLOR = terrainMaterial().color
-export function drawLevelBackdrop(ctx: CanvasRenderingContext2D, level: JumpLevel, view: { x: number; y: number; w: number; h: number }, zoom = 1, includeWallArt = true, includeSky = true) {
+/** `fineGrid` false leaves out the wall's 20 unit hairline grid (the 3D renderer's wall carries only its panel joints). */
+export function drawLevelBackdrop(ctx: CanvasRenderingContext2D, level: JumpLevel, view: { x: number; y: number; w: number; h: number }, zoom = 1, includeWallArt = true, includeSky = true, fineGrid = true) {
   ctx.save()
   if (level.environment && !includeSky) {
     ctx.beginPath(); ctx.rect(view.x, view.y, view.w, view.h); ctx.clip()
@@ -110,14 +111,14 @@ export function drawLevelBackdrop(ctx: CanvasRenderingContext2D, level: JumpLeve
       }
       ctx.restore()
     }
-  } else drawCourseWall(ctx, level, view, zoom)
+  } else drawCourseWall(ctx, level, view, zoom, fineGrid)
   // Hazard stripes are painted on the wall; pipes are fixed to it, over its paint.
   drawWallStripes(ctx, level.stripes ?? [])
   // Loose panels hang over the wall's paint and stains, pipe rust among them; the hardware fixed to the wall
   // crosses them.
   const loose = !!level.loosePanels?.length
   if (loose) drawWallPipeRust(ctx, level.pipes ?? [], wallWear(level))
-  drawLoosePanels(ctx, level, levelHeight(level), nightModeEnabled(level.lighting), zoom)
+  drawLoosePanels(ctx, level, levelHeight(level), nightModeEnabled(level.lighting), zoom, fineGrid)
   if (includeWallArt) drawWallWiring(ctx, level)
   if (level.entrance.kind === 'charging-bay') drawChargingBay(ctx, level.entrance)
   for (const robot of level.robots ?? []) if (robot.kind === 'repulsor' && robot.chargingBay) drawChargingBay(ctx, robot, ROBOT_BAY_WIDTH_SCALE)
@@ -128,21 +129,23 @@ export function drawLevelBackdrop(ctx: CanvasRenderingContext2D, level: JumpLeve
   ctx.restore()
   if (includeWallArt) drawWallTexts(ctx, wallLettering(level), false, paintNormally, wallWear(level))
 }
-function drawCourseWall(ctx: CanvasRenderingContext2D, level: JumpLevel, view: { x: number; y: number; w: number; h: number }, zoom: number) {
+function drawCourseWall(ctx: CanvasRenderingContext2D, level: JumpLevel, view: { x: number; y: number; w: number; h: number }, zoom: number, fineGrid = true) {
   ctx.fillStyle = '#f1f1ed'; ctx.fillRect(0, 0, level.width, levelHeight(level)); reportWall(ctx.canvas, () => ctx.getTransform())
   const pixels = pixelGrid(ctx)
-  ctx.lineWidth = 1 / (pixels.aligned ? pixels.scale : zoom); ctx.strokeStyle = '#353f4810'; ctx.beginPath()
-  // Zoomed-out views omit minor lines, but every line remains on the same snap lattice. Each hairline is stroked
-  // through the middle of the pixel it falls in (pixelGrid.ts), so all of them read as one even pixel.
-  const grid = LEVEL_GRID_SIZE * 2 ** Math.max(0, Math.ceil(Math.log2(8 / (LEVEL_GRID_SIZE * zoom))))
-  for (let x = Math.max(0, Math.floor(view.x / grid) * grid); x <= Math.min(level.width, view.x + view.w); x += grid) {
-    const at = pixelCentre(pixels, x, 'x'); ctx.moveTo(at, view.y); ctx.lineTo(at, view.y + view.h)
+  if (fineGrid) {
+    ctx.lineWidth = 1 / (pixels.aligned ? pixels.scale : zoom); ctx.strokeStyle = '#353f4810'; ctx.beginPath()
+    // Zoomed-out views omit minor lines, but every line remains on the same snap lattice. Each hairline is stroked
+    // through the middle of the pixel it falls in (pixelGrid.ts), so all of them read as one even pixel.
+    const grid = LEVEL_GRID_SIZE * 2 ** Math.max(0, Math.ceil(Math.log2(8 / (LEVEL_GRID_SIZE * zoom))))
+    for (let x = Math.max(0, Math.floor(view.x / grid) * grid); x <= Math.min(level.width, view.x + view.w); x += grid) {
+      const at = pixelCentre(pixels, x, 'x'); ctx.moveTo(at, view.y); ctx.lineTo(at, view.y + view.h)
+    }
+    const bottom = levelHeight(level), firstY = bottom - Math.floor((bottom - Math.max(0, view.y)) / grid) * grid
+    for (let y = firstY; y <= Math.min(bottom, view.y + view.h); y += grid) {
+      const at = pixelCentre(pixels, y, 'y'); ctx.moveTo(view.x, at); ctx.lineTo(view.x + view.w, at)
+    }
+    ctx.stroke()
   }
-  const bottom = levelHeight(level), firstY = bottom - Math.floor((bottom - Math.max(0, view.y)) / grid) * grid
-  for (let y = firstY; y <= Math.min(bottom, view.y + view.h); y += grid) {
-    const at = pixelCentre(pixels, y, 'y'); ctx.moveTo(view.x, at); ctx.lineTo(view.x + view.w, at)
-  }
-  ctx.stroke()
   const area = { x: Math.max(0, view.x), y: Math.max(0, view.y),
     w: Math.min(level.width, view.x + view.w) - Math.max(0, view.x),
     h: Math.min(levelHeight(level), view.y + view.h) - Math.max(0, view.y) }

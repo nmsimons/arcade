@@ -84,9 +84,9 @@ import { ballSolid, crateSolid, drawCrateFront, propDepth } from './props3d.ts'
 import { faceValues } from './palette3d.ts'
 
 /** How much of a lamp the back wall and the art on it take: it is lit at a glancing angle and stays the quiet ground. */
-export const WALL_SHARE = .15
+export const WALL_SHARE = .17
 /** The beam's strength against today's: on the cool night wall today's beam lifted the long shafts to an olive grey. */
-export const BEAM_SHARE = .5
+export const BEAM_SHARE = .4
 /** How deep a doorway's recess is, and where its leaves stand in it. */
 export const RECESS_DEPTH = 10
 const LEAF_Z = WALL_Z + 4
@@ -523,7 +523,8 @@ export class World3DFrame {
     // Each retained plane is recorded at its own scale, so its pixel snapping holds where it is drawn.
     const wallZoom = zoom * planeScale(WALL_Z), cutZoom = zoom * planeScale(CUT_Z)
     const backdrop = new GlRecorder(wallZoom)
-    drawLevelBackdrop(backdrop.asContext(), level, { x: -MARGIN, y: -MARGIN, w: level.width + MARGIN * 2, h: levelHeight(level) + MARGIN * 2 }, wallZoom, false, true)
+    // The wall carries its panel joints, finishes and stains, but not today's 20 unit hairline grid.
+    drawLevelBackdrop(backdrop.asContext(), level, { x: -MARGIN, y: -MARGIN, w: level.width + MARGIN * 2, h: levelHeight(level) + MARGIN * 2 }, wallZoom, false, true, false)
     const ground = new GlRecorder(cutZoom)
     drawTerrain(ground.asContext(), run.terrain, level.platforms, level, false)
     const groundContext = ground.asContext()

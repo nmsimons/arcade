@@ -266,10 +266,10 @@ const MOST_PANEL_PIXELS = 4_000_000
  * where the panel's tilted edges and thin service lines drawn directly were not. A WebGL recording and the tests'
  * contexts take the pieces directly.
  */
-function drawPanel(ctx: CanvasRenderingContext2D, loose: LoosePanel, art: Piece[], zoom: number, bottom: number) {
+function drawPanel(ctx: CanvasRenderingContext2D, loose: LoosePanel, art: Piece[], zoom: number, bottom: number, fineGrid = true) {
   const paint = (target: CanvasRenderingContext2D) => {
     for (const piece of art) {
-      if (piece[0] === 'grid') { drawFaceGrid(target, piece as GridPiece, zoom, bottom); continue }
+      if (piece[0] === 'grid') { if (fineGrid) drawFaceGrid(target, piece as GridPiece, zoom, bottom); continue }
       target.fillStyle = piece[0]
       if (piece.length === 5) target.fillRect(piece[1], piece[2], piece[3], piece[4])
       else { const points = piece[1] as [number, number][]; target.beginPath(); points.forEach(([x, y], i) => i ? target.lineTo(x, y) : target.moveTo(x, y)); target.closePath(); target.fill() }
@@ -292,7 +292,7 @@ function drawPanel(ctx: CanvasRenderingContext2D, loose: LoosePanel, art: Piece[
   if (!(w > 0 && h > 0) || w * h > MOST_PANEL_PIXELS) { paint(ctx); return }
   // A context read back on the CPU gets a CPU raster, so the copy never crosses between CPU and GPU memory.
   const cpu = !!ctx.getContextAttributes?.().willReadFrequently
-  const key = `${m.a}:${m.b}:${m.c}:${m.d}:${m.e - left}:${m.f - top}:${w}:${h}:${zoom}`
+  const key = `${m.a}:${m.b}:${m.c}:${m.d}:${m.e - left}:${m.f - top}:${w}:${h}:${zoom}:${fineGrid}`
   let raster = rasters.get(loose)
   if (raster?.key !== key || raster.art !== art || raster.cpu !== cpu) {
     const canvas = raster?.cpu === cpu ? raster.canvas : ctx.canvas.ownerDocument.createElement('canvas')
@@ -309,10 +309,10 @@ function drawPanel(ctx: CanvasRenderingContext2D, loose: LoosePanel, art: Piece[
 }
 
 /** Draws a level's loose panels over the wall's paint (its panels and hazard stripes), under its hardware. */
-export function drawLoosePanels(ctx: CanvasRenderingContext2D, level: Level, height: number, night: boolean, zoom = 1) {
+export function drawLoosePanels(ctx: CanvasRenderingContext2D, level: Level, height: number, night: boolean, zoom = 1, fineGrid = true) {
   const panels = level.loosePanels
   if (!panels?.length) return
   const wall: WallOf = { width: level.width, height, finish: level.wallFinish ?? 'course', id: level.id }, wear = wallWear(level)
-  for (const loose of panels) if (panelledAt(level)) drawPanel(ctx, loose, artFor(wall, loose, wear, night), zoom, height)
+  for (const loose of panels) if (panelledAt(level)) drawPanel(ctx, loose, artFor(wall, loose, wear, night), zoom, height, fineGrid)
 }
 

@@ -578,3 +578,49 @@ to 2.3 ms with today's renderer and 2.4 to 2.5 ms with this one (p90 2.5 against
 2.7). The renderer's own CPU time is 0.9 ms today and 1.2 ms here (recording
 0.75, building 0.27, submitting 0.16).
 
+
+Stage 3 changes (day rooms and water):
+
+- **The sun's map is two layers over the side view in sight**: the nearest
+  authored structure along each sun ray, and the nearest loose solid (crates,
+  balls, slabs, figures, plates) with its identity, so a receiver never shadows
+  itself. It is a parallel projection along section 6.3's `SUN`, 2048 square,
+  whose rectangle is snapped to whole texels of a size that changes only with
+  the zoom, so shadow edges hold still as the camera moves. `DAY` is built as
+  given: shade 0.88, sun 1.0.
+- **Only authored pieces cast in the sun**, not the room's enclosure (the floor
+  mass, ceiling and side walls the renderer adds round a level). The sun comes
+  from above and in front, so the enclosure's ceiling put most of every room in
+  shade and its side walls cut the room's edges into hard steps.
+- **Stone's day top is `#e4dcc9`** (section 2a's warm pale cap) over its own
+  cool grey front; other materials keep their own form values by day. At night
+  tops are as before.
+- **A crate is a cube with plates on all four faces through the depth**: each
+  face a 3 by 3 of corner plates at 13/70 of its side (`#4d5b62` by facing), its
+  own value along the edges and one step darker in the middle, as the
+  prototype's tops and ends are. Its front is today's crate art (seams, heavy
+  bolts, logo) without the painted bevels, with the same corner plates on a
+  light crate, on its own plane at the crate's front. The heavy crate keeps its
+  seams and bolts and has no corner plates, as in the prototype. The cube is its
+  own shadow caster; the prism stand-in is gone for crates and balls.
+- **A ball is a smooth sphere** (16, 24 or 40 steps by size) about the play
+  plane, shaded in the prototype's flat bands by the room's real light: a
+  turned-away band at 0.86 of shade, a shaded or lit body, and a small warm
+  highlight where the sun meets it squarely. Today's mark (a dark dot at 0.52 of
+  the radius, and the heavy ball's two pale dots) is on its facing half and
+  turns with the roll.
+- **A floor pressure plate is two slabs**: today's base (its length plus 3 at
+  each end, 3 high) and pad (3 high, sinking 4 when pressed), 42 and 48 units
+  across the middle of the floor's depth. At night the pad has the 0.65 floor
+  of the wall lights; at floor 1 the five pads in Quarantine III read as pale
+  cream trays rather than amber. Wall and ceiling plates stay today's art.
+- **Water's top is a pale surface (`#c9e2ec`) through the room's depth**, along
+  each open span of the water, following the waves; it casts nothing. Today's
+  tint and waterline are drawn at the cut, over everything in the pool, so the
+  pool's front meets the terrain fronts beside it.
+
+Stage 3 measurements (same method as stage 2): Boxes by day has a frame median of
+1.1 to 1.2 ms today and 1.5 to 1.6 ms here (p90 1.4 against 1.7 to 1.9). The
+Assessment wing at night is now 2.1 to 2.3 ms today and 2.7 to 2.8 ms here
+(p90 2.3 to 2.6 against 3.0 to 3.1); the renderer's own CPU time there is 0.9 to
+1.0 ms here.

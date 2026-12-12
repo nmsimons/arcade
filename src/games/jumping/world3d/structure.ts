@@ -13,7 +13,7 @@ import type { JumpLevel } from '../level.ts'
 import type { Platform } from '../model.ts'
 import { CUT_Z, WALL_Z } from './space.ts'
 import { MeshBuilder } from './meshes.ts'
-import { faceValue, materialFaces } from './palette3d.ts'
+import { dayFaces, faceValue, materialFaces } from './palette3d.ts'
 import { bezierKey } from '../terrainCurves.ts'
 
 /** Far enough past the room that the mass around it fills any view, as the lighting's own casters reach. */
@@ -42,18 +42,28 @@ export function exposedEdges(shapes: readonly Platform[]) {
   return out
 }
 
-/** The structure's faces through the room's depth, as mesh vertices. */
-export function buildStructure(level: JumpLevel, builder = new MeshBuilder()) {
+/**
+ * The structure's faces through the room's depth, as mesh vertices: the authored pieces first, then the room's
+ * enclosure (floor mass, ceiling and side walls), so the sun's map can take the authored ones alone.
+ */
+export function buildStructure(level: JumpLevel, day: boolean, builder = new MeshBuilder()) {
   builder.reset()
-  for (const { edge: [a, b], shape } of exposedEdges(structureShapes(level))) {
-    const dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy)
-    if (length < 1e-6) continue
-    // polygonPoints winds with the interior on the left: outward is to the right.
-    const nx = dy / length, ny = -dx / length
-    const color = faceValue(materialFaces(shape.material), nx, ny)
-    builder.quad([a[0], a[1], CUT_Z], [b[0], b[1], CUT_Z], [b[0], b[1], WALL_Z], [a[0], a[1], WALL_Z], [nx, ny, 0], color)
+  const shapes = structureShapes(level), authored = new Set<Platform>(level.platforms)
+  const edges = exposedEdges(shapes)
+  let authoredCount = 0
+  for (const pass of [true, false]) {
+    for (const { edge: [a, b], shape } of edges) {
+      if (authored.has(shape) !== pass) continue
+      const dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy)
+      if (length < 1e-6) continue
+      // polygonPoints winds with the interior on the left: outward is to the right.
+      const nx = dy / length, ny = -dx / length
+      const color = faceValue(day ? dayFaces(shape.material) : materialFaces(shape.material), nx, ny)
+      builder.quad([a[0], a[1], CUT_Z], [b[0], b[1], CUT_Z], [b[0], b[1], WALL_Z], [a[0], a[1], WALL_Z], [nx, ny, 0], color)
+    }
+    if (pass) authoredCount = builder.count
   }
-  return builder.copy()
+  return { vertices: builder.copy(), authoredCount }
 }
 
 /** The thickest slab that still reads as a deck, and the bay its front is divided into, as near as a whole number allows. */

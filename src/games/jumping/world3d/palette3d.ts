@@ -55,3 +55,11 @@ export function faceValue(values: FaceValues, nx: number, ny: number) {
   // Slopes between: a mostly upward face is a top, a steep one an end.
   return ny < -.2 ? values.top : Math.abs(nx) > .01 ? values.end : values.body
 }
+
+/** By day stone takes a warm pale cap over its cool grey body, as the Codex prototype's tops do (section 2a). */
+const DAY_CAPS: Partial<Record<string, string>> = { stone: '#e4dcc9' }
+/** A material's face values by day: its own, with a warm pale top where it has one. */
+export function dayFaces(material?: TerrainMaterial): FaceValues {
+  const values = materialFaces(material), cap = DAY_CAPS[material ?? 'stone']
+  return cap ? { ...values, top: cap } : values
+}

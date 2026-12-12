@@ -75,11 +75,13 @@ import { SpriteCache } from '../webgl/sprites.ts'
 import type { Matrix } from '../webgl/artPath.ts'
 import { CUT_Z, LAMP_Z, WALL_Z, planeBounds, planeDevice, planeScale, rounding, vanishingPoint } from './space.ts'
 import type { View3D } from './space.ts'
-import { Gl3D, MAX_LAMPS } from './gl3d.ts'
-import type { Frame3DPlan, LampPlan3D, MeshPlan, PlanePlan } from './gl3d.ts'
+import { sampleWaterSurface, WATER_STEP } from '../waterSurface.ts'
+import { Gl3D, MAX_LAMPS, SUN_SIZE } from './gl3d.ts'
+import type { Frame3DPlan, LampPlan3D, MeshPlan, PlanePlan, SunPlan } from './gl3d.ts'
 import { MeshBuilder } from './meshes.ts'
 import type { MeshRange } from './meshes.ts'
 import { buildStructure, deckJoints } from './structure.ts'
+import { ballSolid, crateSolid, drawCrateFront, propDepth } from './props3d.ts'
 import { faceValues } from './palette3d.ts'
 
 /** How much of a lamp the back wall and the art on it take: it is lit at a glancing angle and stays the quiet ground. */
@@ -100,7 +102,13 @@ const FIGURE_HALF_DEPTH = 12
 export const PLATE_DEPTH = 3
 
 /** Identities in the loose maps: a receiver never shadows itself. */
-const PLAYER_ID = 1, ROBOT_ID = 2, PROP_ID = 10, LAMP_ID = 20, PLATE_ID = 40
+/** A floor pressure plate's pad reaches this far either side of the play plane (its base 3 further). */
+const PAD_HALF_DEPTH = 21
+/** Water's top seen across the room: pale, as still water is at a glancing look. */
+const WATER_TOP = '#c9e2ec'
+const slabFaces = (body: string) => { const v = faceValues(body); return { front: v.body, top: v.top, end: v.end, under: v.under } }
+const PLAYER_ID = 1, ROBOT_ID = 2, LAMP_ID = 20, PLATE_ID = 40, PROP_ID = 100
+const propId = (i: number) => PROP_ID + (i % 150)
 
 const zoomStep = (zoom: number) => 2 ** (Math.round(Math.log2(zoom) * 8) / 8)
 const LIGHTS: readonly Light[] = ([0, .65, 1] as const).flatMap(floor => [{ floor, receives: false }, { floor, receives: true }])
@@ -122,7 +130,7 @@ export class World3DFrame {
   private gl: Gl3D | null
   private builder = new SceneBuilder(new ShapeCache(), new SpriteCache())
   private retained?: { level: JumpLevel; zoom: number; scenes: Map<string, Scene>; failed: string | null }
-  private structure?: { level: JumpLevel; vertices: Float32Array; count: number; revision: number }
+  private structure?: { level: JumpLevel; night: boolean; vertices: Float32Array; count: number; authored: number; revision: number }
   private revision = 0
   private loose = new MeshBuilder()
   private silhouettes: Silhouettes = new WeakMap()
@@ -162,9 +170,9 @@ export class World3DFrame {
     if (!this.retained || this.retained.level !== level || this.retained.zoom !== restZoom) this.build(level, run, restZoom)
     const retained = this.retained!
     if (retained.failed) return this.decline(retained.failed)
-    if (this.structure?.level !== level) {
-      const vertices = buildStructure(level)
-      this.structure = { level, vertices, count: vertices.length / 10, revision: ++this.revision }
+    if (this.structure?.level !== level || this.structure.night !== night) {
+      const { vertices, authoredCount } = buildStructure(level, !night)
+      this.structure = { level, night, vertices, count: vertices.length / 10, authored: authoredCount, revision: ++this.revision }
     }
 
     const started = performance.now()
@@ -213,10 +221,45 @@ export class World3DFrame {
     loose.reset()
     const meshes = new Map<string, MeshPlan>()
     meshes.set('structure', { buffer: 'structure', range: { first: 0, count: this.structure.count } })
+    // Water's top: a pale surface through the room's depth along each open span, following the waves. It casts nothing.
+    const waterStart = loose.start(), waterSurface = run.waterSurface?.enabled === false ? undefined : run.waterSurface
+    if (waterSurface) {
+      const blend = Math.min(1, waterSurface.accumulator / WATER_STEP)
+      for (const [plate, spans] of waterSurface.regions) for (const { surface, left, right } of spans) {
+        const xs = [left]
+        for (let x = surface.left + (Math.floor((left - surface.left) / surface.spacing) + 1) * surface.spacing; x < right; x += surface.spacing) xs.push(x)
+        xs.push(right)
+        const y = (x: number) => plate.y + sampleWaterSurface(surface, x, true, blend)
+        for (let i = 0; i + 1 < xs.length; i++) {
+          const a = xs[i], b = xs[i + 1], ya = y(a), yb = y(b)
+          loose.quad([a, ya, WALL_Z], [b, yb, WALL_Z], [b, yb, CUT_Z], [a, ya, CUT_Z], [0, -1, 0], WATER_TOP)
+        }
+      }
+    }
+    meshes.set('water', { buffer: 'loose', range: loose.range(waterStart) })
     const lampsStart = loose.start()
     for (const [i, light] of sources.entries()) if (light.robot === undefined) lampFixture(loose, light, LAMP_ID + (i % 20))
     meshes.set('lamps', { buffer: 'loose', range: loose.range(lampsStart) })
     const castersStart = lampsStart
+    // Crates and balls: drawn, and cast.
+    const propsStart = loose.start()
+    for (const [i, prop] of run.props.entries()) {
+      if (prop.gadget) continue
+      if (prop.kind === 'box') crateSolid(loose, prop, propId(i))
+      else ballSolid(loose, prop, propId(i))
+    }
+    meshes.set('props', { buffer: 'loose', range: loose.range(propsStart) })
+    // Floor pressure plates: today's base and pad as slabs across the middle of the floor's depth, the pad sinking
+    // when pressed. At night the pad keeps the 0.65 floor the wall lights have, so it reads as amber or green.
+    const padsStart = loose.start()
+    for (const [i, plate] of level.triggers.entries()) {
+      if (plate.mode === 'coins' || plate.ceiling || plate.facing) continue
+      const { x, y } = pressurePlatePosition(plate, run.mechanisms), state = run.triggers[i]
+      loose.box(x - 3, y - 3, -PAD_HALF_DEPTH - 3, x + plate.w + 3, y, PAD_HALF_DEPTH + 3, slabFaces('#738575'), PLATE_ID)
+      const top = y - 7 + state.depression * 4
+      loose.box(x, top, -PAD_HALF_DEPTH, x + plate.w, top + 3, PAD_HALF_DEPTH, slabFaces(state.active ? '#9bb878' : '#c4a66b'), PLATE_ID, night ? .65 : 0)
+    }
+    meshes.set('pads', { buffer: 'loose', range: loose.range(padsStart) })
     // Recesses are drawn, not cast: they are behind the wall.
     const doors = [...level.courseDoors ?? [], ...level.bulkheads ?? []].filter(door => !('dispatch' in door && door.dispatch))
     const recesses: MeshRange[] = []
@@ -277,11 +320,12 @@ export class World3DFrame {
         }, false)
         paint(ctx, 0, () => {
           for (const [i, plate] of level.triggers.entries()) {
-            if (plate.mode === 'coins') continue
+            if (plate.mode === 'coins' || !plate.ceiling && !plate.facing) continue
             const position = pressurePlatePosition(plate, run.mechanisms)
             drawPressurePlate(ctx, position.x, position.y, plate.w, run.triggers[i].active, run.triggers[i].depression, plate.ceiling, plate.facing)
           }
         })
+        recorder.mesh('pads')
         for (const plate of level.gravityPlates ?? []) drawGravityPlate(ctx, plate, !run.gadgets.disabled.has(plate) && gravityPlateActive(plate, run.switchStates, !powerOut(run)), paint)
         for (const field of run.forceFields) drawForceField(ctx, field.definition, field.active, run.activeTime, false, field.pending, paint)
         if (level.goal && level.goal.kind !== 'bus') drawGoal(ctx, level.goal, run.goalLit, paint)
@@ -293,9 +337,14 @@ export class World3DFrame {
         paint(ctx, 0, () => {
           if (level.entrance.kind === 'hatch')
             drawFloorHatch(ctx, level.entrance, run.entrance?.hatch ? floorHatchOpening(run.entrance.elapsed, run.entrance.hatch.climbSeconds) : 0)
-          for (const b of run.props) drawProp(ctx, b)
+          for (const b of run.props) if (b.gadget) drawProp(ctx, b)
           drawRopes(ctx, p, level.climbables)
         })
+        // Crates and balls as solids; a crate's front art on its own plane, at its front.
+        recorder.mesh('props')
+        for (const [i, b] of run.props.entries()) if (!b.gadget && b.kind === 'box')
+          on({ z: propDepth(b).front, share: 1, anySide: false, self: propId(i) }, () => paint(ctx, 0, () => drawCrateFront(ctx, b)))
+        recorder.mesh('water')
         for (const [i, r] of run.robots.entries()) drawRobot(ctx, r, run.activeTime, r.seesPlayer, !powerOut(run) && !r.deactivated && !run.gadgets.disabled.has(r), paint, sources.find(light => light.robot === i)?.fade ?? 0)
         for (const r of run.robots) if (r.definition.kind === 'repulsor' && r.definition.chargingBay)
           drawChargingBayCover(ctx, r.definition, r.awakening?.elapsed ?? 0, paint, night, ROBOT_BAY_WIDTH_SCALE)
@@ -328,9 +377,13 @@ export class World3DFrame {
         if (level.entrance.kind === 'charging-bay') drawChargingBayCover(ctx, level.entrance, run.entrance?.elapsed, paint, night)
         for (const pod of level.vacantPods ?? []) drawChargingBayCover(ctx, pod, undefined, paint, night, pod.robot ? ROBOT_BAY_WIDTH_SCALE : 1)
         drawGadgets(ctx, run, paint, playerExposure)
-        const waterSurface = run.waterSurface?.enabled === false ? undefined : run.waterSurface
+      })
+      // Water's front: today's tint, at the cut, over everything in the pool.
+      on(CUT, () => {
         for (const plate of run.water.plates) drawWaterRegion(ctx, plate, paint, waterSurface, run.waterSpaces.get(plate))
         if (waterSurface) drawWaterSurfaceDetails(ctx, waterSurface, paint)
+      })
+      on(PLAY, () => {
         drawSplashes(ctx, run, paint)
         const border = powerDownWarning(run)
         if (border) drawPowerDownBorder(ctx, { width: level.width, height: levelHeight(level) }, border, paint)
@@ -340,18 +393,15 @@ export class World3DFrame {
 
     // Shadow-only solids: plates on the wall, the robots, props.
     for (const plate of plates) loose.box(plate.x, plate.y, WALL_Z - PLATE_DEPTH, plate.x + plate.w, plate.y + plate.h, WALL_Z, PLATE_COLORS, PLATE_ID)
-    for (const group of dynamicCasters(run, true)) {
-      if (group.mechanism) continue
+    // dynamicCasters lists one group a prop first; crates and balls cast as the solids drawn above.
+    for (const [g, group] of dynamicCasters(run, true).entries()) {
+      if (group.mechanism || g < run.props.length && !run.props[g].gadget) continue
       const player = !!group.player, size = player ? bodySize(p) : 1
       const id = player ? PLAYER_ID : ROBOT_ID
       const centre = player ? playerZ : 0
       for (const shape of group) {
         const points = polygonPoints(shape).flat()
-        if (!player && group.length === 1 && run.props.length) {
-          // A prop: as deep as it is wide, centred on the play plane, never past the cut.
-          const half = Math.min(shape.w, shape.h) / 2, z0 = Math.max(CUT_Z, -half)
-          loose.prism(points, z0, z0 + half * 2, '#000', PROP_ID)
-        } else loose.prism(points, centre - FIGURE_HALF_DEPTH * size, centre + FIGURE_HALF_DEPTH * size, '#000', id)
+        loose.prism(points, centre - FIGURE_HALF_DEPTH * size, centre + FIGURE_HALF_DEPTH * size, '#000', id)
       }
     }
     const casters: MeshRange = { first: castersStart, count: loose.count - castersStart }
@@ -372,14 +422,15 @@ export class World3DFrame {
     const scale = view.lightScale ?? lightFieldScale(view.width, view.height), maskZoom = view.zoom * scale
     const mask = { x: x0, y: y0, w: x1 - x0, h: y1 - y0, width: Math.max(1, Math.ceil((x1 - x0) * maskZoom)), height: Math.max(1, Math.ceil((y1 - y0) * maskZoom)), zoom: maskZoom }
     const lamps = night ? this.lamps(level, mask, structures, sources) : []
+    const sun = night ? undefined : sunPlan(x0, y0, x1, y1)
     const lampAmbient = night ? ambientExposure(lighting.ambient) : DAY_AMBIENT_EXPOSURE
     const air = planeDevice(view, LAMP_Z)
     const v = vanishingPoint(view), r = rounding(view)
     const plan: Frame3DPlan = {
       passes: builder.passes, textures: builder.textures, vertices: builder.vertexView, planes, meshes,
-      loose: loose.view, casters, structure: this.structure.vertices, structureRevision: this.structure.revision,
+      loose: loose.view, casters, structure: this.structure.vertices, structureRevision: this.structure.revision, sunStructure: this.structure.authored,
       lamps, mask, ambient: Math.round(lampAmbient * 255) / 255, lampAmbient, day: !night, beam: night ? beamHazeStrength(lighting.ambient) * BEAM_SHARE : 0,
-      room: [0, 0, level.width, levelHeight(level)], vanishing: v, rounding: r, air: { scale: air.a, e: air.e, f: air.f },
+      room: [0, 0, level.width, levelHeight(level)], vanishing: v, rounding: r, air: { scale: air.a, e: air.e, f: air.f }, sun,
     }
     const built = performance.now()
     gl.render(plan, retained.scenes, view)
@@ -493,6 +544,31 @@ const PLATE_COLORS = { front: '#000', top: '#000', end: '#000', under: '#000' }
  * A lamp: a small shade at the bulb aimed along the lamp's direction, its lens lit while the lamp is on, on a
  * straight arm back to a plate on the wall. Seen from the front the arm shows as a short stem above the shade.
  */
+/** The sun's direction of travel (section 6.3): today's 25 degrees from vertical, leaning into the room. */
+const SUN = (() => {
+  const a = 25 * Math.PI / 180, v = [Math.sin(a), Math.cos(a), .35], n = Math.hypot(...v)
+  return v.map(c => c / n)
+})()
+/**
+ * The sun's map over the side-view rectangle in view, through the room's depth: its axes, and the rectangle across
+ * them snapped to whole texels of a size that changes only with the zoom, so shadow edges hold still as the camera
+ * moves. Casters outside the view land in the map wherever their shadows reach into it.
+ */
+function sunPlan(x0: number, y0: number, x1: number, y1: number): SunPlan {
+  const f = SUN, rl = Math.hypot(f[1], f[0]), right = [f[1] / rl, -f[0] / rl, 0]
+  const up = [right[1] * f[2] - right[2] * f[1], right[2] * f[0] - right[0] * f[2], right[0] * f[1] - right[1] * f[0]]
+  const dot = (a: readonly number[], b: readonly number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+  let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity, d0 = Infinity, d1 = -Infinity
+  for (const x of [x0, x1]) for (const y of [y0, y1]) for (const z of [CUT_Z - 5, WALL_Z + RECESS_DEPTH]) {
+    const c = [x, y, z]
+    u0 = Math.min(u0, dot(c, right)); u1 = Math.max(u1, dot(c, right)); v0 = Math.min(v0, dot(c, up)); v1 = Math.max(v1, dot(c, up))
+    d0 = Math.min(d0, dot(c, f)); d1 = Math.max(d1, dot(c, f))
+  }
+  const texel = Math.ceil(Math.max(u1 - u0, v1 - v0) / (SUN_SIZE - 2) * 16) / 16
+  return { right, up, forward: f, u0: Math.floor(u0 / texel) * texel, v0: Math.floor(v0 / texel) * texel, side: texel * SUN_SIZE,
+    d0: Math.floor(d0 - 900), d1: Math.ceil(d1 + 20) }
+}
+
 function lampFixture(mesh: MeshBuilder, light: LightSource, id: number) {
   const angle = light.direction * Math.PI / 180, ux = Math.cos(angle), uy = Math.sin(angle), vx = -uy, vy = ux
   // Along the aim (u), and round it at angle t: v in the side view, w toward the wall.

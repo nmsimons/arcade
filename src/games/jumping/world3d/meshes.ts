@@ -1,7 +1,8 @@
 /**
  * Solids for the 3D renderer: a vertex format and a builder for faces, boxes and prisms. A vertex is its position
  * (x, y, z), its outward normal, its colour (four bytes, straight), the loose thing it belongs to (0 for structure,
- * which never shadows itself through the loose maps) and its readability floor (1 for a face that lights itself).
+ * which never shadows itself through the loose maps), its readability floor (1 for a face that lights itself) and
+ * a ball's mark (0 for anything else; props3d.ts).
  */
 import { parseColor } from '../webgl/recorder.ts'
 import { earClip, signedArea } from '../webgl/geometry.ts'
@@ -39,10 +40,10 @@ export class MeshBuilder {
     const next = new Float32Array(size); next.set(this.f32.subarray(0, this.count * MESH_WORDS))
     this.f32 = next; this.u32 = new Uint32Array(next.buffer)
   }
-  private vertex(p: Vec3, n: Vec3, color: number, id: number, floor: number) {
+  private vertex(p: Vec3, n: Vec3, color: number, id: number, floor: number, ball = 0) {
     const w = this.count * MESH_WORDS, f = this.f32
     f[w] = p[0]; f[w + 1] = p[1]; f[w + 2] = p[2]; f[w + 3] = n[0]; f[w + 4] = n[1]; f[w + 5] = n[2]
-    this.u32[w + 6] = color; f[w + 7] = id; f[w + 8] = floor; f[w + 9] = 0
+    this.u32[w + 6] = color; f[w + 7] = id; f[w + 8] = floor; f[w + 9] = ball
     this.count++
   }
   /** A flat quad, its corners in order round it. */
@@ -55,6 +56,12 @@ export class MeshBuilder {
     this.reserve(3)
     const k = pack(color)
     for (const p of [a, b, c]) this.vertex(p, n, k, id, floor)
+  }
+  /** A triangle with a normal at each corner (a ball's), and a ball's mark. */
+  smoothTriangle(points: readonly [Vec3, Vec3, Vec3], normals: readonly [Vec3, Vec3, Vec3], color: string, id: number, ball: number) {
+    this.reserve(3)
+    const k = pack(color)
+    for (let i = 0; i < 3; i++) this.vertex(points[i], normals[i], k, id, 0, ball)
   }
   /**
    * An axis-aligned box from (x0, y0, z0) to (x1, y1, z1). `colors` gives each face's colour by the way it faces:

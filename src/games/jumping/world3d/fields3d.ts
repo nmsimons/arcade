@@ -5,10 +5,9 @@
  * straight one.
  */
 import type { Vec } from '../geometry.ts'
-import { polygonPoints } from '../geometry.ts'
 import type { CasterGroup } from '../lightingModel.ts'
 import type { ShadowBatch } from '../lightingGpuShadows.ts'
-import { clipShadowPolygon, triangulateCaster } from '../lightingGpuGeometry.ts'
+import { clipShadowPolygon } from '../lightingGpuGeometry.ts'
 import { DAYLIGHT_DIRECTION, daylightShadowPolygons } from '../daylight.ts'
 
 /** A thing standing proud of the wall, as its outline: each point with how far it stands proud there. */
@@ -59,60 +58,34 @@ export function fittingShadows(fittings: readonly Fitting[], away: (x: number, y
 }
 
 /**
- * The sun's field over the mask: everything outside the roof lights' shafts in shade (one batch: the whole mask, with
- * the shafts as its bodies), then structure's shadows along the sun as today's day casts them, then each loose
- * thing's (crates, balls, the robots, the player) with its own outline kept out of its own shadow. Each shaft runs
- * from the room's top (y 0) down along the sun's 25 degrees.
+ * The sun's field over the mask: structure's shadows along the sun as today's day casts them (one batch), and the roof
+ * lights' shafts (their own run, the mask's fourth channel). Loose things cast their strips apart (strips3d.ts). Each
+ * shaft runs from the room's top (y 0) down along the sun's 25 degrees.
  */
-export function daylightField(structures: readonly CasterGroup[], loose: readonly CasterGroup[], mask: MaskRect, roomWidth: number, roomHeight: number) {
+export function daylightField(structures: readonly CasterGroup[], mask: MaskRect, roomWidth: number, roomHeight: number) {
   const bounds = { x: mask.x, y: mask.y, w: mask.w, h: mask.h }
   const W = mask.w * mask.zoom, H = mask.h * mask.zoom
-  const quad = [0, 0, W, 0, W, H, 0, 0, W, H, 0, H]
-  const vertices: number[] = [...quad], batches: ShadowBatch[] = []
-  const append = (triangles: Triangles) => vertices.push(...triangles.vertices)
+  const vertices: number[] = [0, 0, W, 0, W, H, 0, 0, W, H, 0, H], batches: ShadowBatch[] = []
   const { x: dx, y: dy } = DAYLIGHT_DIRECTION
-  const bottom = mask.y + mask.h + 1, run = Math.max(0, bottom) / dy
-
-  // The shafts.
-  {
-    const start = vertices.length / 2
-    vertices.push(...quad)
-    const shafts = new Triangles(mask)
-    const first = Math.floor((mask.x - run * dx - ROOF_ORIGIN - 1000) / ROOF_MODULE), last = Math.ceil((mask.x + mask.w - ROOF_ORIGIN + 200) / ROOF_MODULE)
-    for (let k = first; k <= last; k++) for (const slot of ROOF_SLOTS) {
-      const a = ROOF_ORIGIN + k * ROOF_MODULE + slot.at, b = a + slot.width
-      const shaft: Vec[] = [[a, 0], [b, 0], [b + run * dx, run * dy], [a + run * dx, run * dy]]
-      const clipped = clipShadowPolygon(shaft, bounds)
-      if (clipped.length >= 3) shafts.polygon(clipped)
-    }
-    append(shafts)
-    batches.push({ start, shadows: 6, bodies: shafts.count, opacity: 1 })
-  }
+  const run = Math.max(0, mask.y + mask.h + 1) / dy
   // Structure, as today's day shadows it.
   {
     const start = vertices.length / 2, triangles = new Triangles(mask)
     for (const polygon of daylightShadowPolygons(structures.flatMap(group => group.boundary ?? []), bounds, roomWidth, roomHeight)) triangles.polygon(polygon)
-    append(triangles)
+    vertices.push(...triangles.vertices)
     if (triangles.count) batches.push({ start, shadows: triangles.count, bodies: 0, opacity: 1 })
   }
-  // Loose things: every edge swept along the sun, the thing's own outline then lit again as one front.
-  for (const group of loose) {
-    const start = vertices.length / 2, shadows = new Triangles(mask), bodies = new Triangles(mask)
-    for (const shape of group) {
-      if (shape.x > mask.x + mask.w || shape.y > mask.y + mask.h || shape.x + shape.w + (bottom - shape.y) / dy * dx < mask.x) continue
-      const points = polygonPoints(shape), reach = (bottom - Math.min(...points.map(p => p[1]))) / dy
-      for (let i = 0; i < points.length; i++) {
-        const a = points[i], b = points[(i + 1) % points.length]
-        const polygon = clipShadowPolygon([a, b, [b[0] + reach * dx, b[1] + reach * dy], [a[0] + reach * dx, a[1] + reach * dy]], bounds)
-        if (polygon.length >= 3) shadows.polygon(polygon)
-      }
-      for (const p of triangulateCaster(points)) bodies.point(p)
-    }
-    if (!shadows.count) continue
-    append(shadows); append(bodies)
-    batches.push({ start, shadows: shadows.count, bodies: bodies.count, opacity: group.opacity ?? 1 })
+  // The shafts.
+  const shafts = new Triangles(mask), start = vertices.length / 2
+  const first = Math.floor((mask.x - run * dx - ROOF_ORIGIN - 1000) / ROOF_MODULE), last = Math.ceil((mask.x + mask.w - ROOF_ORIGIN + 200) / ROOF_MODULE)
+  for (let k = first; k <= last; k++) for (const slot of ROOF_SLOTS) {
+    const a = ROOF_ORIGIN + k * ROOF_MODULE + slot.at, b = a + slot.width
+    const shaft: Vec[] = [[a, 0], [b, 0], [b + run * dx, run * dy], [a + run * dx, run * dy]]
+    const clipped = clipShadowPolygon(shaft, bounds)
+    if (clipped.length >= 3) shafts.polygon(clipped)
   }
-  return { vertices, batches }
+  vertices.push(...shafts.vertices)
+  return { vertices, batches, shafts: { start, count: shafts.count } }
 }
 
 /** A board, sign or placard on the wall, `proud` in front of it, as a fitting. */

@@ -1,0 +1,98 @@
+/**
+ * Loose things' shadows (docs/jumping-3d-renderer.md section 6.2): a crate, ball or figure shadows only the structure
+ * surface it stands on or over, as a strip across the middle of that surface's depth. In the side view the strip is
+ * the thing's body swept away from the light; the shader keeps it to structure surfaces and to the band's depth.
+ *
+ * What casts is the body in its own orientation, not its outline: a figure's body box turned with the figure (on a
+ * wall in sideways gravity, upside down, rolling in zero g), a crate's turned square, a ball's disc. So the shadow is
+ * calm while the robot runs.
+ */
+import type { Vec } from '../geometry.ts'
+import { polygonPoints } from '../geometry.ts'
+import type { Player } from '../model.ts'
+import type { Run } from '../challenge.ts'
+import type { AthletePose } from '../athleteRig.ts'
+import { HEAD_RADIUS } from '../athleteRig.ts'
+import { presentedAthletePose } from '../athletePose.ts'
+import { bodySize } from '../sizeFrame.ts'
+import { wallFrameAngle } from '../wallFrame.ts'
+import { ballShape, boxShape } from '../propGeometry.ts'
+import { robotPlatforms } from '../robotPhysics.ts'
+import { repulsorBotPresentation } from '../repulsorBotRig.ts'
+import { entranceVisibility, goalEase } from '../goal.ts'
+import { clipShadowPolygon } from '../lightingGpuGeometry.ts'
+export { STRIP_HALF_DEPTH } from './space.ts'
+
+/** A loose thing's body in the side view (a convex outline), and how solid its shadow is. */
+export interface Body { points: readonly Vec[]; opacity: number }
+
+/** Half a figure's body box across its own axis, in its body units: about the torso's. */
+const FIGURE_HALF_WIDTH = 7
+
+/** A figure's body box: along its hip-to-head axis, from its lower foot to the top of its head, turned as it is drawn. */
+export function figureBody(p: Player, pose: AthletePose): Vec[] {
+  const size = bodySize(p), angle = wallFrameAngle(p.wall), c = Math.cos(angle), s = Math.sin(angle)
+  const sx = p.facing * size, sy = (p.inverted ? -1 : 1) * size
+  const to = ([x, y]: readonly number[]): Vec => { const u = x * sx, v = y * sy; return [p.x + u * c - v * s, p.y + u * s + v * c] }
+  const hip = to(pose.hip), head = to(pose.head)
+  const length = Math.hypot(head[0] - hip[0], head[1] - hip[1]) || 1, ax = (head[0] - hip[0]) / length, ay = (head[1] - hip[1]) / length
+  const low = Math.min(0, ...[pose.frontLeg.end, pose.backLeg.end].map(to).map(([x, y]) => (x - hip[0]) * ax + (y - hip[1]) * ay))
+  const high = length + HEAD_RADIUS * size, half = FIGURE_HALF_WIDTH * size, nx = -ay * half, ny = ax * half
+  const at = (t: number, k: number): Vec => [hip[0] + ax * t + nx * k, hip[1] + ay * t + ny * k]
+  return [at(low, -1), at(low, 1), at(high, 1), at(high, -1)]
+}
+
+/** Every loose thing's body: crates and balls, shovebots, Rbot and the player, with today's entrance and exit fades. */
+export function looseBodies(run: Run): Body[] {
+  const bodies: Body[] = []
+  for (const prop of run.props) if (!prop.gadget) bodies.push({ points: polygonPoints(prop.kind === 'ball' ? ballShape(prop) : boxShape(prop)), opacity: 1 })
+  for (const robot of run.robots) {
+    if (!robot.actor) { for (const shape of robotPlatforms(robot)) bodies.push({ points: polygonPoints(shape), opacity: 1 }); continue }
+    const { actor, pose, opacity } = repulsorBotPresentation(robot)
+    if (opacity > 0) bodies.push({ points: figureBody(actor, pose), opacity })
+  }
+  const entrance = run.entrance
+  const opacity = entrance ? entrance.kind ? 1 : entranceVisibility(entrance.elapsed) : run.exit && !run.exit.hatch ? 1 - goalEase((run.exit.elapsed - .25) / .5) : 1
+  if (opacity > 0) { const player = entrance?.player ?? run.player; bodies.push({ points: figureBody(player, presentedAthletePose(player)), opacity }) }
+  return bodies
+}
+
+/** A key for the bodies a light may reach, so a kept field knows when they moved. */
+export function bodiesKey(bodies: readonly Body[]) {
+  let key = ''
+  for (const body of bodies) { for (const [x, y] of body.points) key += `${x.toFixed(2)},${y.toFixed(2)},`; key += `${body.opacity};` }
+  return key
+}
+
+export interface Rect { x: number; y: number; w: number; h: number }
+/**
+ * The strips' side-view shapes over `rect`, in world units from its corner, appended to `out`: each body and every
+ * edge of it swept `reach` away from the light (`away` gives the unit direction at a point), clipped to the rectangle.
+ * Returns the run of vertices added, batched by opacity.
+ */
+export function stripShadows(bodies: readonly Body[], away: (x: number, y: number) => readonly [number, number], reach: number, rect: Rect, out: number[]) {
+  const runs: { start: number; count: number; opacity: number }[] = []
+  const triangle = (polygon: readonly (readonly number[])[]) => {
+    for (let i = 1; i < polygon.length - 1; i++) for (const p of [polygon[0], polygon[i], polygon[i + 1]]) out.push(p[0] - rect.x, p[1] - rect.y)
+  }
+  for (const body of bodies) {
+    const points = body.points
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+    for (const [x, y] of points) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y) }
+    if (x1 + reach < rect.x || y1 + reach < rect.y || x0 - reach > rect.x + rect.w || y0 - reach > rect.y + rect.h) continue
+    const start = out.length / 2
+    const cast = points.map(([x, y]): Vec => { const [ux, uy] = away(x, y); return [x + ux * reach, y + uy * reach] })
+    for (let i = 0; i < points.length; i++) {
+      const j = (i + 1) % points.length, quad = clipShadowPolygon([points[i], points[j], cast[j], cast[i]], rect)
+      if (quad.length >= 3) triangle(quad)
+    }
+    const own = clipShadowPolygon(points, rect)
+    if (own.length >= 3) triangle(own)
+    const count = out.length / 2 - start
+    if (!count) continue
+    const last = runs.at(-1)
+    if (last && last.opacity === body.opacity && last.start + last.count === start) last.count += count
+    else runs.push({ start, count, opacity: body.opacity })
+  }
+  return runs
+}

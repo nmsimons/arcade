@@ -20,7 +20,7 @@ import { VERTEX_BYTES } from '../webgl/scene.ts'
 import type { Light } from '../webgl/recorder.ts'
 import type { ShadowBatch } from '../lightingGpuShadows.ts'
 import { softwareRenderer } from '../webgl/glFrame.ts'
-import { CUT_Z, DEPTH_RANGE, LENS, WALL_Z } from './space.ts'
+import { CUT_Z, DEPTH_RANGE, LENS, STRIP_HALF_DEPTH, WALL_Z } from './space.ts'
 import { DAYLIGHT_DIRECTION } from '../daylight.ts'
 import { MESH_BYTES } from './meshes.ts'
 import type { MeshRange } from './meshes.ts'
@@ -50,6 +50,8 @@ export const SOLID_SHARE = .5
 /** By day the room's shade is cool sky light, and the sun through the roof lights warm (section 6.3). */
 export const DAY_SHADE = [.91, .93, .95] as const
 export const DAY_SUN = [1, .985, .94] as const
+/** By day, a surface in the sun's shadow: one step below the sky light, as a share of it. */
+export const DAY_STEP = .93
 
 /** How a plane's art takes light: `share` of a lamp, facing the viewer or taking light from any side, and the loose thing it is. */
 export interface PlanePlan {
@@ -64,7 +66,13 @@ export interface PlanePlan {
  * group's shadows and bodies), and after them the wall fittings' slim shadows, which fall only on the wall.
  */
 /** A field's triangles, in world units from `origin`; its first two triangles cover all it may shade. */
-export interface FieldPlan { vertices: Float32Array; origin: readonly [number, number]; batches: readonly ShadowBatch[]; fittings: { start: number; count: number } }
+export interface FieldPlan {
+  vertices: Float32Array; origin: readonly [number, number]; batches: readonly ShadowBatch[]; fittings: { start: number; count: number }
+  /** By day, the roof lights' shafts (the mask's fourth channel). */
+  shafts?: { start: number; count: number }
+  /** Loose things' strips (the third channel), drawn each frame: they fall only on structure, across the band's depth. */
+  strips?: { vertices: Float32Array; origin: readonly [number, number]; runs: readonly { start: number; count: number; opacity: number }[] }
+}
 export interface LampPlan3D extends FieldPlan {
   x: number; y: number; aimX: number; aimY: number; halfAngle: number; fade: number
 }
@@ -73,7 +81,9 @@ export interface LampPlan3D extends FieldPlan {
  * and `wedge`: how much of a lamp it takes and whether in the wall's colour of lamplight, as wall paint does
  * (solids take half a lamp).
  */
-export interface MeshPlan { buffer: 'structure' | 'loose'; range: MeshRange; depthAlways?: boolean; glass?: boolean; share?: number; wedge?: boolean }
+export interface MeshPlan { buffer: 'structure' | 'loose'; range: MeshRange; depthAlways?: boolean; glass?: boolean; share?: number; wedge?: boolean
+  /** Structure a loose thing can stand on or over, so takes their strips. */
+  ground?: boolean }
 export interface Frame3DPlan {
   passes: readonly Pass[]; textures: readonly TexturePaint[]; vertices: Uint8Array
   planes: readonly PlanePlan[]
@@ -113,11 +123,13 @@ const vec2 SUN_DIR = vec2(${DAYLIGHT_DIRECTION.x.toFixed(5)}, ${DAYLIGHT_DIRECTI
 // Whether a surface is turned in the side view (a top, an underside, an end), so takes light only on its side toward
 // it. Fronts, the wall, and what takes light from any side (N zero) are not.
 bool turned(vec3 N) { return dot(N.xy, N.xy) > .25; }
-// How much of field i reaches P: its shadows read in the side view just off the surface, and on the wall the slim
-// shadows of what stands proud of it.
-float fieldLight(int i, vec3 P, vec3 N) {
-  vec2 m = texture(masks, vec3((P.xy + N.xy * .75 - maskRect.xy) / maskRect.zw, float(i))).rg;
-  return (1. - m.r) * (P.z > ${(WALL_Z - .5).toFixed(1)} ? 1. - m.g : 1.);
+// How much of a structure surface lies in the loose things' strips' band across the depth (a mesh sets it; elsewhere 0).
+float looseBand = 0.;
+vec4 maskAt(int i, vec3 P, vec3 N) { return texture(masks, vec3((P.xy + N.xy * .75 - maskRect.xy) / maskRect.zw, float(i))); }
+// How much of field i reaches P: structure's shadows read in the side view just off the surface, on the wall the slim
+// shadows of what stands proud of it, and on structure within the band the loose things' strips.
+float fieldLight(vec4 m, vec3 P) {
+  return (1. - m.r) * (P.z > ${(WALL_Z - .5).toFixed(1)} ? 1. - m.g : 1.) * (1. - m.b * looseBand);
 }
 // The brightest lamp reaching P on a surface facing N: today's wedge in the side view, at P's own x and y.
 float lampLight(vec3 P, vec3 N) {
@@ -133,22 +145,28 @@ float lampLight(vec3 P, vec3 N) {
     float angular = len < .00001 ? 0. : acos(clamp(t / len, -1., 1.)) / halfAngle;
     float cone = max(smoothstep(0., 1., interior / 2.), 1. - smoothstep(0., 1., (angular - .95) / .05));
     if (cone <= 0. || lampA[i].w * cone <= best) continue;
-    best = max(best, cone * fieldLight(i, P, N) * lampA[i].w);
+    best = max(best, cone * fieldLight(maskAt(i, P, N), P) * lampA[i].w);
   }
   return best;
 }
-// Whether the sun reaches P on a surface facing N: inside a roof light's shaft and out of the side view's shadows.
-float sunLight(vec3 P, vec3 N) {
-  if (turned(N) && dot(N.xy, SUN_DIR) >= 0.) return 0.;
-  return fieldLight(0, P, N);
+// By day, today's sun lights the whole room from the side view's 25 degrees, as through a glazed roof: a surface it
+// reaches is at its full value in the cool sky light, one in its shadow a step down; inside a roof light's shaft the
+// sun it reaches is warm. \`sun\` is how much warm sun.
+const vec3 DAY_SHADE = ${glslColor(DAY_SHADE)}, DAY_SUN = ${glslColor(DAY_SUN)};
+const float DAY_STEP = ${DAY_STEP.toFixed(3)};
+vec3 daylightAt(vec3 P, vec3 N, out float sun) {
+  vec4 m = maskAt(0, P, N);
+  float lit = fieldLight(m, P);
+  sun = lit * m.a;
+  return mix(DAY_SHADE * mix(DAY_STEP, 1., lit), DAY_SUN, sun);
 }
 // At night the room's ambient light is cool and the lamps are warm; the art's own colours are untouched. Day is neutral.
 const vec3 NIGHT_AMBIENT = ${glslColor(NIGHT_AMBIENT)};
 const vec3 LAMP_TINT = ${glslColor(LAMP_LIGHT)}, WALL_LAMP_TINT = ${glslColor(WALL_LAMP_LIGHT)};
-const vec3 DAY_SHADE = ${glslColor(DAY_SHADE)}, DAY_SUN = ${glslColor(DAY_SUN)};
 vec3 exposureAt(vec3 P, vec3 N, float share, float self, float wedge) {
   // The section's cut (share 0) takes neither lamps nor the sun: its fronts stay in the room's shade.
-  if (day > .5) return share < .01 ? DAY_SHADE : mix(DAY_SHADE, DAY_SUN, sunLight(P, N));
+  float sun;
+  if (day > .5) return share < .01 ? DAY_SHADE : daylightAt(P, N, sun);
   // A level with lighting regions takes its ambient from today's air field: Night regions at its dark level, cool; Day
   // regions and the daylight through their openings at its day level, neutral, as by day.
   float a = ambient, dayness = 0.;
@@ -256,7 +274,7 @@ in vec4 tint;
 in vec2 thing;
 flat in float ball;
 out vec4 color;
-uniform float meshShare, meshWedge;
+uniform float meshShare, meshWedge, meshGround;
 ${LIGHT}
 // A ball: a few flat bands of value by the real light, and today's mark (a dark dot, and on a heavy ball two pale
 // ones either side) turning with the roll.
@@ -265,8 +283,9 @@ vec3 ballColor(vec3 n) {
   float roll = mod(ball, 100.);
   vec3 base = tint.rgb, e;
   if (day > .5) {
-    float k = -dot(n.xy, SUN_DIR), sun = sunLight(world, vec3(0.));
-    e = k < -.17 ? DAY_SHADE * .86 : mix(DAY_SHADE, DAY_SUN, sun);
+    float k = -dot(n.xy, SUN_DIR), sun;
+    e = daylightAt(world, vec3(0.), sun);
+    if (k < -.17) { e = min(e, DAY_SHADE) * .86; sun = 0.; }
     if (sun > .5 && k > .75) base = mix(base, vec3(1., .97, .9), .14);
   } else {
     // By night, as by day, the side turned from the light is one band darker, not unlit: the light reaching the ball
@@ -288,6 +307,8 @@ void main() {
   if (ball > 50.) { color = vec4(ballColor(normalize(facing)), 1.); return; }
   // Solids take half a lamp (meshShare): at full share a lit top reached its material's day value and read as a pale
   // slab. Wall paint off the wall (a loose panel's face) takes the wall's share and wedge.
+  // The strips' band across the depth, about the play plane, its edges smoothed over a pixel.
+  if (meshGround > .5) looseBand = clamp((${STRIP_HALF_DEPTH.toFixed(1)} - abs(world.z)) / max(fwidth(world.z), .0001) + .5, 0., 1.);
   vec3 e = exposureAt(world, facing, meshShare, thing.x, meshWedge);
   color = vec4(tint.rgb * max(e, vec3(thing.y)) * tint.a, tint.a);
 }`
@@ -411,7 +432,7 @@ export class Gl3D {
     const planeUniforms = ['size', 'plane', 'planeDepth', 'light', 'surface', ...LIGHT_UNIFORMS]
     this.flat = this.program(FLAT_VERTEX, FLAT_FRAGMENT, [...planeUniforms, 'paint', 'image', 'placement'])
     this.cover = this.program(FLAT_VERTEX, COVER_FRAGMENT, [...planeUniforms, 'coverage', 'tone'])
-    this.mesh = this.program(MESH_VERTEX, MESH_FRAGMENT, ['vanishing', 'view', 'size', 'zoom', 'roundCut', 'roundPlay', 'roundWall', 'meshShare', 'meshWedge', ...LIGHT_UNIFORMS])
+    this.mesh = this.program(MESH_VERTEX, MESH_FRAGMENT, ['vanishing', 'view', 'size', 'zoom', 'roundCut', 'roundPlay', 'roundWall', 'meshShare', 'meshWedge', 'meshGround', ...LIGHT_UNIFORMS])
     this.maskProgram = this.program(DEVICE_VERTEX, MASK_FRAGMENT, ['size', 'place', 'opacity'])
     this.airProgram = this.program(QUAD_VERTEX, AIR_FRAGMENT, ['size', 'air', 'bulbs', 'lampA', 'lampB', 'lampCount', 'masks', 'maskRect', 'room', 'beam', 'ambient', 'mode'])
     this.stream = this.flatArray()
@@ -517,13 +538,13 @@ export class Gl3D {
     const gl = this.gl, m = this.maskTarget, layers = Math.min(MAX_LAMPS, Math.max(4, Math.ceil(fields / 4) * 4))
     if (m?.width === width && m.height === height && m.layers >= layers) return m
     if (m) { gl.deleteFramebuffer(m.fbo); gl.deleteFramebuffer(m.resolve); gl.deleteRenderbuffer(m.color); gl.deleteRenderbuffer(m.stencil); gl.deleteTexture(m.array) }
-    const color = this.storage(gl.RG8, width, height), stencil = this.storage(gl.STENCIL_INDEX8, width, height)
+    const color = this.storage(gl.RGBA8, width, height), stencil = this.storage(gl.STENCIL_INDEX8, width, height)
     const fbo = this.framebuffer(() => {
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, color)
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.STENCIL_ATTACHMENT, gl.RENDERBUFFER, stencil)
     })
     const array = gl.createTexture()!
-    gl.bindTexture(gl.TEXTURE_2D_ARRAY, array); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RG8, width, height, layers)
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, array); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, width, height, layers)
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, v)
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, null)
     const resolve = gl.createFramebuffer()!
@@ -629,7 +650,7 @@ export class Gl3D {
       gl.bindFramebuffer(gl.FRAMEBUFFER, m.fbo)
       gl.colorMask(true, true, true, true); gl.stencilMask(0xff); gl.clearColor(0, 0, 0, 0); gl.clearStencil(0)
       gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT)
-      if (field.batches.length || field.fittings.count) {
+      if (field.batches.length || field.fittings.count || field.shafts?.count) {
         gl.bufferData(gl.ARRAY_BUFFER, field.vertices, gl.STREAM_DRAW)
         gl.uniform3f(mask.uniforms.place, field.origin[0] - plan.mask.x, field.origin[1] - plan.mask.y, plan.mask.zoom)
         gl.enable(gl.STENCIL_TEST); gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
@@ -650,7 +671,19 @@ export class Gl3D {
           fill('r', batch.opacity)
         }
         if (field.fittings.count) { mark(field.fittings.start, field.fittings.count); fill('g', 1) }
-        gl.disable(gl.STENCIL_TEST); gl.disable(gl.BLEND); gl.colorMask(true, true, true, true)
+        gl.disable(gl.STENCIL_TEST)
+        // The roof lights' shafts, plainly into the fourth channel.
+        if (field.shafts?.count) { gl.colorMask(false, false, false, true); gl.uniform1f(mask.uniforms.opacity, 1); gl.drawArrays(gl.TRIANGLES, field.shafts.start, field.shafts.count) }
+        gl.disable(gl.BLEND); gl.colorMask(true, true, true, true)
+      }
+      // Loose things' strips into the third, each run at its own opacity (the brightest kept where they overlap).
+      const strips = field.strips
+      if (strips?.runs.length) {
+        gl.bufferData(gl.ARRAY_BUFFER, strips.vertices, gl.STREAM_DRAW)
+        gl.uniform3f(mask.uniforms.place, strips.origin[0] - plan.mask.x, strips.origin[1] - plan.mask.y, plan.mask.zoom)
+        gl.enable(gl.BLEND); gl.blendEquation(gl.MAX); gl.colorMask(false, false, true, false)
+        for (const run of strips.runs) { gl.uniform1f(mask.uniforms.opacity, run.opacity); gl.drawArrays(gl.TRIANGLES, run.start, run.count) }
+        gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND); gl.colorMask(true, true, true, true)
       }
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, m.resolve)
       gl.framebufferTextureLayer(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, m.array, 0, i)
@@ -798,7 +831,7 @@ export class Gl3D {
     gl.uniform2f(u.vanishing, plan.vanishing.x, plan.vanishing.y); gl.uniform2f(u.view, this.view.x, this.view.y); gl.uniform1f(u.zoom, this.view.zoom)
     gl.uniform2f(u.roundCut, plan.rounding.cut[0], plan.rounding.cut[1]); gl.uniform2f(u.roundPlay, plan.rounding.play[0], plan.rounding.play[1])
     gl.uniform2f(u.roundWall, plan.rounding.wall[0], plan.rounding.wall[1])
-    gl.uniform1f(u.meshShare, mesh.share ?? SOLID_SHARE); gl.uniform1f(u.meshWedge, mesh.wedge ? 1 : 0)
+    gl.uniform1f(u.meshShare, mesh.share ?? SOLID_SHARE); gl.uniform1f(u.meshWedge, mesh.wedge ? 1 : 0); gl.uniform1f(u.meshGround, mesh.ground ? 1 : 0)
     this.depth(true); if (mesh.depthAlways) gl.depthFunc(gl.ALWAYS); if (mesh.glass) gl.depthMask(false)
     gl.stencilMask(0); gl.stencilFunc(gl.EQUAL, depth << 4, 0xf0); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP)
     gl.bindVertexArray(mesh.buffer === 'structure' ? this.structure.vao : this.looseMesh.vao)

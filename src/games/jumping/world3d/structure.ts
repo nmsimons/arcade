@@ -15,6 +15,7 @@ import { CUT_Z, WALL_Z } from './space.ts'
 import { MeshBuilder } from './meshes.ts'
 import { dayFaces, faceValue, materialFaces } from './palette3d.ts'
 import { bezierKey } from '../terrainCurves.ts'
+import { groundCoverTone } from '../terrainGroundCover.ts'
 
 /** Far enough past the room that the mass around it fills any view, as the lighting's own casters reach. */
 const MARGIN = 1200
@@ -42,6 +43,22 @@ export function exposedEdges(shapes: readonly Platform[]) {
   return out
 }
 
+/** Today's glaze over frictionless terrain (slickTerrain.ts), `rgba(120, 196, 232, .8)`. */
+const SLICK_COAT = [120, 196, 232] as const, SLICK_ALPHA = .8
+/**
+ * What a face is made of at its surface, through its depth, where today's side view draws a treatment along the
+ * piece's edge: a frictionless piece's glaze on every exposed face (its top is what is slick), and a ground cover on
+ * the piece's tops. Today's art on the front at the cut is kept as it is.
+ */
+function surfaceColor(shape: Platform, face: string, ny: number) {
+  if (shape.frictionless) {
+    const n = parseInt(face.slice(1, 7), 16), rgb = [n >> 16 & 255, n >> 8 & 255, n & 255]
+    return '#' + rgb.map((c, i) => Math.round(c + (SLICK_COAT[i] - c) * SLICK_ALPHA).toString(16).padStart(2, '0')).join('')
+  }
+  if (shape.groundCover && shape.groundCover !== 'none' && ny < -.2) return groundCoverTone(shape.groundCover)
+  return face
+}
+
 /**
  * The structure's faces through the room's depth, as mesh vertices: the authored pieces first, then the room's
  * enclosure (floor mass, ceiling and side walls), so the sun's map can take the authored ones alone.
@@ -58,7 +75,7 @@ export function buildStructure(level: JumpLevel, day: boolean, builder = new Mes
       if (length < 1e-6) continue
       // polygonPoints winds with the interior on the left: outward is to the right.
       const nx = dy / length, ny = -dx / length
-      const color = faceValue(day ? dayFaces(shape.material) : materialFaces(shape.material), nx, ny)
+      const color = surfaceColor(shape, faceValue(day ? dayFaces(shape.material) : materialFaces(shape.material), nx, ny), ny)
       builder.quad([a[0], a[1], CUT_Z], [b[0], b[1], CUT_Z], [b[0], b[1], WALL_Z], [a[0], a[1], WALL_Z], [nx, ny, 0], color)
     }
     if (pass) authoredCount = builder.count

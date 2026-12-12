@@ -313,52 +313,68 @@ light = ambient(x, y) * form(n)
 
 ### 6.2 Shadows
 
-- A shadow is where the field is dark. Structure shadows as today. A loose
-  thing (crate, ball, robot, Rbot, shovebot) shadows along the line from the
-  lamp through it in the side view, through the room's whole depth: a band
-  across the floor beside it, a streak on the wall beyond it, across anything
-  standing there. A thing does not shadow itself.
-- Every shadow edge is a straight, crisp edge to within one art pixel at any
-  zoom, built from outlines, not sampled from a map with visible texels.
+The owner, after playing the side-view light: "The object and player shadows
+are still tricky. And there are no shadows in daylight levels?" and "shadows in
+sideways gravity don't match the player orientation." The first side-view build
+swept every loose thing's outline along the light through the room's whole
+depth: a robot under a lamp cut a notch across the floor and threw a spiky
+streak of its limbs up the wall, changing shape with every step. So:
+
+- **Structure shadows everything behind it, as today**: tops, ends, loose
+  things and the back wall. This is today's light on the wall and is not to
+  change.
+- **A loose thing never shadows the back wall.** It stands in the middle of the
+  room, and the light runs along the wall, not into it.
+- **A loose thing shadows the surface it stands on or over**: a flat strip on
+  that surface, starting at its foot and running away from the light for as far
+  as the side view says, and lying across the middle of the surface's depth (a
+  band about as deep as a crate, not the whole depth). In the air the strip
+  stays on the surface along the light's line and meets the thing on landing.
+  The surface may be a floor, a deck top, a wall or a ceiling: whatever
+  structure face the light's line reaches, so a robot standing on a wall in
+  sideways gravity shadows that wall.
+- **It shadows nothing else**: not other loose things, not itself. The owner:
+  "objects and the player should only cast shadows on the ground. Not the back
+  wall."
+- **What casts is the thing's body, in the thing's own orientation.** A figure
+  casts as its body box, turned with the figure (upright, on a wall, upside
+  down, rolling in zero g), not as its limbs. A crate casts as its turned
+  square, a ball as its disc. The shadow is calm while the figure runs.
+- Flat, hard, one value: a shadow returns a lit surface to its unlit value.
+  Edges straight and crisp to one art pixel, from outlines.
 - Wall fittings that stand proud (plates, signs, loose panels, pipes, a lamp's
   shade) keep a slim shadow on the wall beside them, on the side away from the
   light, as wide as they stand proud.
-- No shadow may flicker while its caster walks. Close gaps and drop slivers
-  smaller than a couple of units.
+- The same rules hold for lamps at night and for the sun by day.
 
 ### 6.3 Day
 
 The owner, asked what he did not love in the Codex prototype's background:
-"Wall too far away." Its tone and its bands of sunlight are therefore fine, and
-its day is the target for the wall's look, on this renderer's near wall and
-made of real light.
+"Wall too far away." Its tone and its bands of sunlight are therefore fine.
+After playing a day with sun only inside the shafts: "there are no shadows in
+daylight levels?" So the day has shadows everywhere, as today's has.
 
-**Shade.** By day the room is lit by cool sky light: ambient times about
-(0.91, 0.93, 0.95), which puts the plain wall near the prototype's blue grey
-(about rgb 219, 224, 225). Form values as section 5.
+**Daylight.** By day the whole room is lit by today's sun in the side view (25
+degrees from vertical, from above and to the left), as through a glazed roof.
+A surface the daylight reaches is at its full value in cool sky light (ambient
+times about (0.91, 0.93, 0.95): the plain wall near rgb 215, 221, 221). A
+surface in shadow is one step down, about 0.90 of that, cool. Shadows follow
+section 6.2: structure shadows the wall, tops and things, exactly today's
+leaning shapes; loose things shadow the surface under them and each other.
+Tune the one step so deck shadows sit quietly on the wall and a crate's strip
+still reads on a pale top.
 
-**Sun.** The sun comes into the room through roof lights: slots in the room's
-ceiling, running the room's depth, on a fixed module along the building. One
-wide slot (about 820) and one narrow one (about 58, 120 before it) every 2640
-units, anchored to the level's coordinates as the prototype's bands are. In the
-side view the sun keeps today's direction (25 degrees from vertical, from above
-and to the left), so each slot throws a leaning shaft of sunlight down the room.
-Where a shaft lands, the surface takes warm sun (about (1.0, 0.97, 0.89) at full
-value: the wall there is the prototype's cream band); everywhere else stays in
-shade.
+**Shafts.** Clear roof lights add warm sun: slots in the ceiling on a fixed
+module along the building, 410 wide and 30 wide (the 30 set 120 before the
+wide one) every 2640 units, anchored to the level's coordinates. Each throws a
+leaning shaft along the same 25 degrees. Where a shaft lands on a surface the
+daylight also reaches, the surface takes warm sun (about (1.0, 0.985, 0.94) at
+full value, the prototype's cream band). Whatever shadows the daylight also
+cuts the shaft.
 
-- A shaft is the side view's light, as section 6.1: structure cuts it exactly
-  as it cuts today's sun, a deck interrupts the band on the wall below it and
-  takes the sun on its own top, and crates, balls and the robot standing in a
-  shaft are sunlit and shadow the floor and the wall beyond them along the
-  sun's 25 degrees, through the room's depth. The sun has no lean into the
-  room and needs no depth map.
-- Outside the shafts nothing casts a sun shadow: depth by day comes from form
-  values, from perspective, and from the shafts where they fall.
-- Hold Boxes, Balls and LAB beside the prototype's and `nick-2.png`. The bands
-  should sit on the wall as quietly as the prototype's do. If 25 degrees makes
-  them read as columns rather than raking light, say so with a frame before
-  changing the sun's angle: the angle belongs to the game's lighting.
+So a day wall has at most three flat tones, all leaning the same way: shadow,
+daylight, and sun. Hold Boxes, Balls, LAB and the scaffold rooms beside
+today's, the prototype's and `nick-2.png`.
 
 ### 6.4 Haze, beams and things that light themselves
 
@@ -850,3 +866,39 @@ Stage 5, a lamp's shadows are kept between frames: each lamp's field is built in
 world units over the view and a quarter of its larger side around it, and is
 rebuilt only when the lamp moves, a structure group it sees changes, a loose
 caster it can see moves, or the view leaves that margin.
+
+Changes after the owner's notes on shadows, daylight and slick terrain (sections
+6.2 and 6.3 rewritten):
+
+- **Loose things shadow the ground only.** A crate, ball, robot, Rbot or
+  shovebot casts its body, not its outline: a figure's box along its hip to head
+  axis, from its lower foot to the top of its head, 14 body units across, turned
+  as the figure is drawn (wall footing, upside down, a zero g roll); a crate's
+  turned square; a ball's disc. The body swept away from the light (each lamp, or
+  the sun's 25 degrees) is drawn each frame into the mask's third channel, and
+  only structure takes it (the room's solids, gates and lifts, and plates), and
+  only within 24 units of the play plane, where loose things stand: a band about
+  a crate deep, its edges smoothed over a pixel. The back wall, other loose
+  things and the thing itself never take it. Beyond the first surface the strip
+  needs no clipping, since that surface's own shadow already covers it. The
+  lamps' kept fields now hold structure alone, so a robot running under a lamp
+  rebuilds nothing.
+- **The day has shadows everywhere.** Today's sun lights the whole room; the mask's
+  first channel holds structure's shadows along it as today's day casts them, the
+  fourth the roof lights' shafts. A surface the sun reaches is at its full value
+  in the cool sky light, one in shadow is 0.93 of that, and inside a shaft the sun
+  it reaches is warm. At 0.90 the deck shadows on scaffold2's wall came out at
+  0.89 of the lit wall (188 against 210) where today's are 0.95 (219 against 231),
+  and read heavier than today's; 0.93 sits between and keeps a crate's strip
+  readable on a pale top.
+- **Frictionless pieces are glazed on every exposed face through the depth**: the
+  face's own value under today's coat (`rgba(120, 196, 232, .8)`), so a slick top
+  is pale blue and its ends and underside a step darker. Today's band stays on
+  the front.
+- **Edge treatments, checked**: a ground cover (Full Tilt's moss, Exit II's grass)
+  now colours its piece's tops through the depth in the cover's middle tone, the
+  front keeping today's fringe. Hazard trim stays on the front: today draws it as
+  a band inside the front's top or bottom edge, the fascia, which is the face it
+  describes. Wall plates and pressure plates on any face were already slabs on
+  their face; pipes are tubes. The level format has no conveyors. Today's edge
+  relief (bevels) is not drawn in 3D.

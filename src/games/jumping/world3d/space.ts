@@ -19,6 +19,8 @@ import type { Matrix } from '../webgl/artPath.ts'
 export const CUT_Z = -42
 /** The back wall. */
 export const WALL_Z = 106
+/** Half the depth of a loose thing's shadow strip across the surface under it, about the play plane where it stands: about half a crate. */
+export const STRIP_HALF_DEPTH = 24
 /** A lamp's bulb. */
 export const LAMP_Z = -20
 /** How far in front of the play plane the eye is. */

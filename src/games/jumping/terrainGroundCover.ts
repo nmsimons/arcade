@@ -82,6 +82,8 @@ const colors: Record<CoverType, readonly string[]> = {
   scrub: ['#7b8053', '#929264', '#a3a16f'],
   moss: ['#57794f', '#698c5e', '#7b9b6e'],
 }
+/** A cover's middle tone, its body colour. */
+export const groundCoverTone = (type: CoverType) => colors[type][1]
 /** World-space bounds, for culling artwork outside the view. */
 interface Box { x0: number; y0: number; x1: number; y1: number }
 const overlaps = (a: Box, b: Box) => a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1

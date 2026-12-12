@@ -79,11 +79,13 @@ import { Gl3D, MAX_LAMPS } from './gl3d.ts'
 import type { Frame3DPlan, LampPlan3D, MeshPlan, PlanePlan } from './gl3d.ts'
 import { MeshBuilder } from './meshes.ts'
 import type { MeshRange } from './meshes.ts'
-import { buildStructure } from './structure.ts'
+import { buildStructure, deckJoints } from './structure.ts'
 import { faceValues } from './palette3d.ts'
 
 /** How much of a lamp the back wall and the art on it take: it is lit at a glancing angle and stays the quiet ground. */
 export const WALL_SHARE = .15
+/** The beam's strength against today's: on the cool night wall today's beam lifted the long shafts to an olive grey. */
+export const BEAM_SHARE = .5
 /** How deep a doorway's recess is, and where its leaves stand in it. */
 export const RECESS_DEPTH = 10
 const LEAF_Z = WALL_Z + 4
@@ -108,6 +110,8 @@ export interface Frame3DView extends View3D { restZoom?: number; lightScale?: nu
 interface PlaneSpec { z: number; depthZ?: number; share: number; anySide: boolean; self: number }
 const WALL: PlaneSpec = { z: WALL_Z, share: WALL_SHARE, anySide: false, self: 0 }
 const PLATE: PlaneSpec = { z: WALL_Z - PLATE_DEPTH, share: WALL_SHARE, anySide: false, self: PLATE_ID }
+/** Art on the wall (lettering, graffiti, indicator lights, gauges) takes all of a lamp, as today's lighting brings it to its own colours. */
+const WALL_ART: PlaneSpec = { z: WALL_Z, share: 1, anySide: false, self: 0 }
 const LEAF: PlaneSpec = { z: LEAF_Z, share: WALL_SHARE, anySide: false, self: 0 }
 const RECESS: PlaneSpec = { z: WALL_Z + RECESS_DEPTH - .05, share: WALL_SHARE, anySide: false, self: 0 }
 const CUT: PlaneSpec = { z: CUT_Z, share: 1, anySide: false, self: 0 }
@@ -229,14 +233,17 @@ export class World3DFrame {
         paint(ctx, 0, () => recorder.scene('backdrop'))
         if (night) recorder.effect('beam')
         drawWallWiring(ctx, level, run, paint, night)
-        drawWallTexts(ctx, wallLettering(level), night, paint, wallWear(level))
+        on(WALL_ART, () => drawWallTexts(ctx, wallLettering(level), night, paint, wallWear(level)))
         const wallPaint = ambientPaint(paint)
         for (const plate of level.gravityPlates ?? []) drawGravityRegion(ctx, plate, !run.gadgets.disabled.has(plate) && gravityPlateActive(plate, run.switchStates, !powerOut(run)), false, wallPaint)
         drawGravityDust(ctx, level.gravityPlates ?? [], run.gravityField, run.activeTime, paint, night)
-        // Indicator lenses keep the LED floor: in a deck's true shadow an unlit lens fell to a dark disc and its state was lost.
-        const lensPaint: WorldPaint = (target, exposure, draw, receives, bounds) => paint(target, exposure === 1 ? 1 : .65, draw, receives, bounds)
-        for (const light of level.wallLights ?? []) drawWallLight(ctx, light, !!run.switchStates.get(light.id), lensPaint)
-        for (const gauge of run.levelGauges ?? []) drawLevelGauge(ctx, gauge.definition, gauge.active, paint, gauge.highActive)
+        // Indicator lights show their own colours, lit or not, as today's do: in a deck's true shadow an unlit lens fell to a
+        // dark disc and the puzzle's state was lost.
+        const lensPaint: WorldPaint = (target, _exposure, draw, receives, bounds) => paint(target, 1, draw, receives, bounds)
+        on(WALL_ART, () => {
+          for (const light of level.wallLights ?? []) drawWallLight(ctx, light, !!run.switchStates.get(light.id), lensPaint)
+          for (const gauge of run.levelGauges ?? []) drawLevelGauge(ctx, gauge.definition, gauge.active, paint, gauge.highActive)
+        })
         const goal = level.goal
         if (goal) wallPaint(ctx, 0, () => drawGoalDoor(ctx, goal, run.goalElapsed / GOAL_OPEN_SECONDS))
         if (doorwayEntrance(level.entrance) && !run.started && run.entrance) wallPaint(ctx, 0, () => drawDoorway(ctx, entranceDoor(level.entrance), entranceOpening(run.entrance!.elapsed)))
@@ -371,7 +378,7 @@ export class World3DFrame {
     const plan: Frame3DPlan = {
       passes: builder.passes, textures: builder.textures, vertices: builder.vertexView, planes, meshes,
       loose: loose.view, casters, structure: this.structure.vertices, structureRevision: this.structure.revision,
-      lamps, mask, ambient: Math.round(lampAmbient * 255) / 255, lampAmbient, day: !night, beam: night ? beamHazeStrength(lighting.ambient) : 0,
+      lamps, mask, ambient: Math.round(lampAmbient * 255) / 255, lampAmbient, day: !night, beam: night ? beamHazeStrength(lighting.ambient) * BEAM_SHARE : 0,
       room: [0, 0, level.width, levelHeight(level)], vanishing: v, rounding: r, air: { scale: air.a, e: air.e, f: air.f },
     }
     const built = performance.now()
@@ -467,6 +474,8 @@ export class World3DFrame {
     drawLevelBackdrop(backdrop.asContext(), level, { x: -MARGIN, y: -MARGIN, w: level.width + MARGIN * 2, h: levelHeight(level) + MARGIN * 2 }, wallZoom, false, true)
     const ground = new GlRecorder(cutZoom)
     drawTerrain(ground.asContext(), run.terrain, level.platforms, level, false)
+    const groundContext = ground.asContext()
+    for (const joint of deckJoints(level.platforms)) { groundContext.fillStyle = joint.color; groundContext.fillRect(joint.x, joint.y, joint.w, joint.h) }
     const failed = backdrop.unsupported ?? ground.unsupported
     const scenes = new Map<string, Scene>()
     if (!failed) { scenes.set('backdrop', buildScene(backdrop.ops, wallZoom)); scenes.set('terrain', buildScene(ground.ops, cutZoom)) }
@@ -486,35 +495,36 @@ const PLATE_COLORS = { front: '#000', top: '#000', end: '#000', under: '#000' }
  */
 function lampFixture(mesh: MeshBuilder, light: LightSource, id: number) {
   const angle = light.direction * Math.PI / 180, ux = Math.cos(angle), uy = Math.sin(angle), vx = -uy, vy = ux
-  const at = (u: number, v: number, w: number): [number, number, number] => [light.x + ux * u + vx * v, light.y + uy * u + vy * v, LAMP_Z + w]
+  // Along the aim (u), and round it at angle t: v in the side view, w toward the wall.
+  const at = (u: number, r: number, t: number): [number, number, number] =>
+    [light.x + ux * u + vx * r * Math.cos(t), light.y + uy * u + vy * r * Math.cos(t), LAMP_Z + r * Math.sin(t)]
+  const normal = (nu: number, nr: number, t: number): [number, number, number] =>
+    [ux * nu + vx * nr * Math.cos(t), uy * nu + vy * nr * Math.cos(t), nr * Math.sin(t)]
   const shade = faceValues('#687b71')
-  const solid = (corners: readonly [number, number, number][], colorOf: (n: readonly number[]) => string, floor = 0) => {
-    const mid = corners.reduce((m, c) => [m[0] + c[0] / 8, m[1] + c[1] / 8, m[2] + c[2] / 8], [0, 0, 0])
-    const face = (i: number, j: number, k: number, l: number) => {
-      const [a, bb, c] = [corners[i], corners[j], corners[k]]
-      const e1 = [bb[0] - a[0], bb[1] - a[1], bb[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]
-      let n: [number, number, number] = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]]
-      const length = Math.hypot(...n) || 1; n = [n[0] / length, n[1] / length, n[2] / length]
-      // Outward: away from the solid's middle.
-      const centre = [(a[0] + c[0]) / 2 - mid[0], (a[1] + c[1]) / 2 - mid[1], (a[2] + c[2]) / 2 - mid[2]]
-      if (n[0] * centre[0] + n[1] * centre[1] + n[2] * centre[2] < 0) n = [-n[0], -n[1], -n[2]]
-      mesh.quad(corners[i], corners[j], corners[k], corners[l], n, colorOf(n), id, floor)
-    }
-    face(0, 1, 2, 3); face(0, 4, 5, 1); face(1, 5, 6, 2); face(2, 6, 7, 3); face(3, 7, 4, 0); face(4, 5, 6, 7)
-  }
-  const box = (u0: number, u1: number, h0: number, h1: number) =>
-    [at(u0, -h0, -h0), at(u0, h0, -h0), at(u0, h0, h0), at(u0, -h0, h0), at(u1, -h1, -h1), at(u1, h1, -h1), at(u1, h1, h1), at(u1, -h1, h1)]
   const shaded = (n: readonly number[]) => n[2] < -.5 ? shade.body : n[1] < -.3 ? shade.top : n[1] > .3 ? shade.under : shade.end
-  // The housing, narrow at the back and broad at the rim, as today's drawing is in the side view.
-  const back = -10, front = 6
-  solid(box(back, front, 4, 6), shaded)
-  // The lens stands a little proud of the rim, so the eye, a little above the room, sees it lit while the lamp is on.
-  const lit = light.fade > 0
-  solid(box(front, front + 2, 4.5, 4.5), () => lit ? '#f4f2e9' : '#9aa38e', lit ? light.fade : 0)
-  // The arm, from the housing's back straight to the wall, and the plate it is fixed to.
-  const arm = 1.2, plate = 5
-  mesh.box(light.x - arm, light.y - arm, LAMP_Z + 2, light.x + arm, light.y + arm, WALL_Z - 1.5, { front: shade.end, top: shade.top, end: shade.end, under: shade.under }, id)
-  mesh.box(light.x - plate, light.y - plate, WALL_Z - 1.5, light.x + plate, light.y + plate, WALL_Z, { front: shade.body, top: shade.top, end: shade.end, under: shade.under }, id)
+  const SIDES = 12
+  /** A solid turned round the aim from a profile of (u, radius) points, back to front, each band one flat facet. */
+  const revolve = (profile: readonly (readonly [number, number])[], colorOf: (n: readonly number[]) => string, floor = 0) => {
+    for (let k = 0; k + 1 < profile.length; k++) {
+      const [u0, r0] = profile[k], [u1, r1] = profile[k + 1]
+      const du = u1 - u0, dr = r1 - r0, length = Math.hypot(du, dr) || 1
+      for (let i = 0; i < SIDES; i++) {
+        const t0 = i / SIDES * Math.PI * 2, t1 = (i + 1) / SIDES * Math.PI * 2, n = normal(-dr / length, du / length, (t0 + t1) / 2)
+        if (r0 < .01) mesh.triangle(at(u0, 0, 0), at(u1, r1, t1), at(u1, r1, t0), n, colorOf(n), id, floor)
+        else if (r1 < .01) mesh.triangle(at(u0, r0, t0), at(u0, r0, t1), at(u1, 0, 0), n, colorOf(n), id, floor)
+        else mesh.quad(at(u0, r0, t0), at(u0, r0, t1), at(u1, r1, t1), at(u1, r1, t0), n, colorOf(n), id, floor)
+      }
+    }
+  }
+  // Today's bell (lightFixture.ts): a rounded back 3 across widening to a rim 6 from the aim, then the lens.
+  const rim = 6
+  revolve([[-10.5, 0], [-10, 2.6], [-8.5, 3.6], [-6, 4], [rim, 6], [rim, 4.5]], shaded)
+  // The lens stands a little proud inside the rim, so the eye, a little above the room, sees it lit while the lamp is on.
+  const lit = light.fade > 0, lens = lit ? '#f4f2e9' : '#9aa38e'
+  revolve([[rim, 4.5], [rim + 1.5, 4.5], [rim + 1.5, 0]], () => lens, lit ? light.fade : 0)
+  // One slim straight arm from the bell's back to the wall.
+  const arm = .9, [ax, ay] = at(-7, 0, 0)
+  mesh.box(ax - arm, ay - arm, LAMP_Z, ax + arm, ay + arm, WALL_Z, { front: shade.end, top: shade.top, end: shade.end, under: shade.under }, id)
 }
 
 /** A doorway's recess behind its opening `b`: jambs, threshold, lintel and a dark back. */

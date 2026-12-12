@@ -24,6 +24,13 @@ import { MESH_BYTES } from './meshes.ts'
 import type { MeshRange } from './meshes.ts'
 
 export const MAX_LAMPS = 8
+/** The colour of the room's ambient light at night, times the ambient level: cool, so the unlit wall reads blue-grey. */
+export const NIGHT_AMBIENT = [.7, .87, .94] as const
+/** The colour of lamplight on whatever it lands on: warm. */
+export const LAMP_LIGHT = [1, .9, .76] as const
+/** The colour of the light in the air on the wall (beam and glow), which never falls on figures: a deeper amber. */
+export const AIR_LIGHT = [1, .75, .45] as const
+const glslColor = (c: readonly number[]) => `vec3(${c.map(n => n.toFixed(3)).join(', ')})`
 /** How much of a lamp a solid's faces take (structure, crates, shades); figures take all of it, the wall less. */
 export const SOLID_SHARE = .5
 /** Each face of a lamp's loose shadow map, in texels. */
@@ -102,8 +109,9 @@ float looseVisible(int i, vec3 d, float self) {
   float distance = length(d);
   return decodeDistance(t) < distance - 1.5 - distance * .002 ? 0. : 1.;
 }
-// The brightest lamp reaching P on a surface facing N (zero for one taking light from any side).
-float lampLight(vec3 P, vec3 N, float self) {
+// The brightest lamp reaching P on a surface facing N (zero for one taking light from any side). The back wall and
+// the art on it take a lamp by the side view's wedge, the beam's own shape (wedge 1); solids by the true cone.
+float lampLight(vec3 P, vec3 N, float self, float wedge) {
   float best = 0.;
   if (P.x < room.x || P.y < room.y || P.x > room.z || P.y > room.w) return 0.;
   for (int i = 0; i < ${MAX_LAMPS}; i++) {
@@ -111,7 +119,9 @@ float lampLight(vec3 P, vec3 N, float self) {
     vec3 L = lampA[i].xyz, d = P - L;
     if (dot(N, N) > .5 && dot(N, d) >= 0.) continue;
     vec2 aim = lampB[i].xy;
-    float halfAngle = lampB[i].z, t = dot(d.xy, aim), r = length(d - vec3(aim * t, 0.)), len = length(d);
+    float halfAngle = lampB[i].z, t = dot(d.xy, aim);
+    float r = wedge > .5 ? abs(dot(d.xy, vec2(-aim.y, aim.x))) : length(d - vec3(aim * t, 0.));
+    float len = wedge > .5 ? length(d.xy) : length(d);
     float interior = t * sin(halfAngle) - r * cos(halfAngle);
     float angular = len < .00001 ? 0. : acos(clamp(t / len, -1., 1.)) / halfAngle;
     float cone = max(smoothstep(0., 1., interior / 2.), 1. - smoothstep(0., 1., (angular - .95) / .05));
@@ -125,11 +135,12 @@ float lampLight(vec3 P, vec3 N, float self) {
   }
   return best;
 }
-// Lamplight takes the haze's own warm white; it is the only tint.
-const vec3 LAMP_TINT = vec3(244., 242., 233.) / 255.;
-vec3 exposureAt(vec3 P, vec3 N, float share, float self) {
+// At night the room's ambient light is cool and the lamps are warm; the art's own colours are untouched. Day is neutral.
+const vec3 NIGHT_AMBIENT = ${glslColor(NIGHT_AMBIENT)};
+const vec3 LAMP_TINT = ${glslColor(LAMP_LIGHT)};
+vec3 exposureAt(vec3 P, vec3 N, float share, float self, float wedge) {
   if (day > .5) return vec3(1.);
-  return vec3(ambient) + (1. - ambient) * share * lampLight(P, N, self) * LAMP_TINT;
+  return ambient * NIGHT_AMBIENT + (1. - ambient) * share * lampLight(P, N, self, wedge) * LAMP_TINT;
 }`
 
 const FLAT_VERTEX = `#version 300 es
@@ -154,7 +165,7 @@ uniform vec4 surface;      // z, share, any side, self
 ${LIGHT}
 vec3 expose(vec3 rgb, vec2 world) {
   if (light.z < .5) return rgb;
-  vec3 e = exposureAt(vec3(world, surface.x), surface.z > .5 ? vec3(0.) : vec3(0., 0., -1.), surface.y, surface.w);
+  vec3 e = exposureAt(vec3(world, surface.x), surface.z > .5 ? vec3(0.) : vec3(0., 0., -1.), surface.y, surface.w, surface.x >= ${(WALL_Z - 5).toFixed(1)} ? 1. : 0.);
   return rgb * max(e, vec3(light.x));
 }`
 
@@ -227,7 +238,7 @@ out vec4 color;
 ${LIGHT}
 void main() {
   // Solids take half a lamp: at full share a lit top reached its material's day value and read as a pale slab.
-  vec3 e = exposureAt(world, facing, ${SOLID_SHARE.toFixed(2)}, thing.x);
+  vec3 e = exposureAt(world, facing, ${SOLID_SHARE.toFixed(2)}, thing.x, 0.);
   color = vec4(tint.rgb * max(e, vec3(thing.y)) * tint.a, tint.a);
 }`
 
@@ -289,7 +300,7 @@ out vec4 color;
 void main() {
   vec2 device = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y);
   vec2 p = (device - air.yz) / air.x;
-  vec3 haze = vec3(244., 242., 233.) / 255.;
+  vec3 haze = ${glslColor(AIR_LIGHT)};
   float inRoom = p.x >= room.x && p.y >= room.y && p.x <= room.z && p.y <= room.w ? 1. : 0.;
   float best = 0.;
   vec4 glow = vec4(0.);
@@ -307,7 +318,8 @@ void main() {
       float t = clamp((length(local) - 6.) / 50., 0., 1.);
       float radial = t < .4 ? 1. - 1.5 * t : .4 * (1. - t) / .6;
       float edge = clamp(interior * air.x + .5, 0., 1.);
-      float strength = .18 * lampA[i].w * (1. - (ambient - .35) / .65);
+      // Twice today's glow: against the darker night wall today's halo all but vanished.
+      float strength = ${(2 * .18).toFixed(2)} * lampA[i].w * (1. - (ambient - .35) / .65);
       float alpha = strength * radial * edge * transmission;
       glow = vec4(haze * alpha, alpha) + glow * (1. - alpha);
     }

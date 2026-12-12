@@ -495,10 +495,46 @@ Each change from the numbers and methods above, with the reason. The code is in
   cream slab; the prototype's lit tops and `nick-1.png`'s sit near half their day
   value. Figures keep share 1 (the robot is lit white under a lamp, as today);
   the wall stays at 0.15.
-- **Wall lights keep the 0.65 floor** the LED cells use. Under a deck lit from
-  above they sat in its true shadow and an unlit lens became a dark disc, so a
-  puzzle's state no longer read; today's game and the prototype both keep them
-  pale.
+- **Wall lights show their own colours at all times** (floor 1, lens and
+  ring), as today's renderer shows them. The first fix, the 0.65 LED floor, still
+  left the five lights under Quarantine III's middle deck darker than today's
+  pale lenses, because the deck truly shadows them from the lamp above.
+- **Art on the wall takes all of a lamp** (lettering, graffiti, indicator lights
+  and gauges, share 1), while the wall itself keeps 0.15. Today's lighting
+  brings wall art under a lamp to its own colours; at the wall's share the
+  "25" in Quarantine III stayed a dull olive instead of its yellow.
+- **Night light colour (checkpoint 1 review).** The room's ambient light at night
+  is cool: the ambient level times (0.70, 0.87, 0.94), which puts the unlit
+  Quarantine III wall at about (50, 67, 73) against the lead's aim of
+  (52, 68, 74). Lamplight on what it lands on is (1.0, 0.90, 0.76): at the
+  lead's (1.0, 0.93, 0.80) the shafts stayed teal grey; at (1.0, 0.82, 0.60) the
+  white robot went beige under a lamp. The light in the air on the wall (beam
+  and glow), which never falls on figures, is a deeper amber, (1.0, 0.75,
+  0.45). Day stays neutral.
+- **The beam is half today's strength at night, and the glow twice.** Light
+  inside a cone is flat, so a shaft cannot fade along its length as
+  `nick-1.png`'s do; with today's beam the long shafts lifted most of the cool
+  wall to an olive grey and the dark wall that makes the night was lost. Wall
+  share 0.25 was tried for warmth and was worse for the same reason. The glow
+  is today's gradient at the lamp, doubled because against the darker wall
+  today's halo all but vanished; it carries the warm light near each lamp.
+- **The back wall and the art on it take a lamp by the side view's wedge**, the
+  beam's own shape (anything within 5 units of the wall, so plates too); solids
+  keep the true cone. The true cone met the wall in an arch inside the wedge,
+  two nested shapes per lamp, and for a narrow spot the arch began hundreds of
+  units down the beam.
+- **The lamp is today's bell as a solid**: the side-view profile of
+  `lightFixture.ts` turned round the aim in 12 flat facets, its lens a disc 1.5
+  proud inside the rim, on one slim straight arm (1.8 square) back to the wall.
+  No bracket and no wall plate.
+- **Deck fronts are divided into bays**: every thin (up to 45 units), plain,
+  free-standing rectangle, whatever its material (Quarantine III's decks are
+  earth, and `nick-1.png` divides exactly those), is split into equal bays as
+  near 90 units as a whole number allows, by a 2 unit joint one step darker than
+  the front (its end value), on whole units. Nothing else is added.
+- **The wall's hairline grid was measured, not changed**: at 400% a grid line sits
+  2 levels below a wall of 62 here and 3 below 74 today, the same weight or a
+  little quieter.
 - **The deck and eye are section 4's new numbers**, built as given: the floor
   under the robot shows about 12 units of top wherever it is on screen.
 - **The switch is the address only** (`?renderer=3d`), as section 9 now says, and

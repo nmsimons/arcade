@@ -152,6 +152,16 @@ function litBodies(light: LightSource, bodies: readonly Body[]) {
     return u * sh + side * v * ch >= 0
   })))
 }
+/** Where a lamp's rays reach the mask's rectangle: the hull of the lamp and the rectangle. */
+function lampRegion(light: { x: number; y: number }, mask: SideRect) {
+  return convexHull([[light.x, light.y], [mask.x, mask.y], [mask.x + mask.w, mask.y], [mask.x + mask.w, mask.y + mask.h], [mask.x, mask.y + mask.h]])
+}
+/** Where the sun's rays reach the mask's rectangle within the strips' reach (its diagonal): the rectangle swept back up-sun. */
+function sunRegion(mask: SideRect) {
+  const reach = Math.hypot(mask.w, mask.h), bx = -DAYLIGHT_DIRECTION.x * reach, by = -DAYLIGHT_DIRECTION.y * reach
+  const corners = [mask.x, mask.x + mask.w].flatMap(x => [mask.y, mask.y + mask.h].map(y => [x, y] as const))
+  return convexHull([...corners, ...corners.map(([x, y]) => [x + bx, y + by] as const)])
+}
 /** A floor hatch's half depth through the room, a little more than the robot's. */
 const HATCH_HALF_DEPTH = 20
 /** How far past the view a lamp's kept field reaches, as a share of the view's larger side. */
@@ -597,8 +607,17 @@ export class World3DFrame {
     const mask = { x: x0, y: y0, w: x1 - x0, h: y1 - y0, width: Math.max(1, Math.ceil((x1 - x0) * maskZoom)), height: Math.max(1, Math.ceil((y1 - y0) * maskZoom)), zoom: maskZoom }
     // What stands proud of the wall: pipes, loose panels, and a facility area's boards and placards.
     const fittings = [...this.wallFittings(level), ...plates.map(plate => rectFitting(plate, PLATE_DEPTH))]
-    // Loose things shadow only the structure under them (section 6.2): their bodies, as strips.
-    const bodies = looseBodies(run)
+    // Loose things shadow only the structure under them (section 6.2): their bodies, as strips, for the things that
+    // stand where some light's rays reach the mask (strips3d.ts bodyMeets); the rest are not outlined at all.
+    const viewBounds = { x: mask.x, y: mask.y, w: mask.w, h: mask.h }
+    const reaching = [
+      ...sources.filter(light => light.fade > 0 && lightReachesView(light, viewBounds)).map(light => lampRegion(light, mask)),
+      ...night ? [] : [sunRegion(mask)],
+    ]
+    const bodies = looseBodies(run, (bx0, by0, bx1, by1) => {
+      const box: Body = { points: [[bx0, by0], [bx1, by0], [bx1, by1], [bx0, by1]], opacity: 1 }
+      return reaching.some(region => bodyMeets(box, region))
+    })
     // By day the sun's field takes the last mask layer, so one fewer lamp.
     const lamps = this.lamps(mask, structures, bodies, sources, fittings, night ? MAX_LAMPS : MAX_LAMPS - 1)
     // By day: today's sun over the whole room, structure's shadows along it, the roof lights' shafts, and the strips.
@@ -617,10 +636,8 @@ export class World3DFrame {
         this.totals.lampBuilds++
       }
       // Only what stands up-sun of the mask, within the strips' reach, can shade it.
-      const reach = Math.hypot(mask.w, mask.h), back = [-DAYLIGHT_DIRECTION.x * reach, -DAYLIGHT_DIRECTION.y * reach]
-      const corners = [mask.x, mask.x + mask.w].flatMap(x => [mask.y, mask.y + mask.h].map(y => [x, y] as const))
-      const region = convexHull([...corners, ...corners.map(([x, y]) => [x + back[0], y + back[1]] as const)])
-      daylight = { ...kept.field, strips: strips(bodies.filter(body => bodyMeets(body, region)), () => [DAYLIGHT_DIRECTION.x, DAYLIGHT_DIRECTION.y], reach, mask) }
+      const region = sunRegion(mask)
+      daylight = { ...kept.field, strips: strips(bodies.filter(body => bodyMeets(body, region)), () => [DAYLIGHT_DIRECTION.x, DAYLIGHT_DIRECTION.y], Math.hypot(mask.w, mask.h), mask) }
     } else this.sunField = undefined
     // Lighting regions: today's air field (Night and Day regions, and daylight through openings with the rock's shadows),
     // drawn over the mask's rectangle so every plane reads it by its side-view position.
@@ -758,7 +775,7 @@ export class World3DFrame {
       seen.add(light.id)
       // The strips change with the things that cast them, so are drawn each frame over the view alone, for the things
       // between the lamp and the mask (the hull of the two): only they can shade it.
-      const region = convexHull([[light.x, light.y], [mask.x, mask.y], [mask.x + mask.w, mask.y], [mask.x + mask.w, mask.y + mask.h], [mask.x, mask.y + mask.h]])
+      const region = lampRegion(light, mask)
       const corners = [mask.x, mask.x + mask.w].flatMap(x => [mask.y, mask.y + mask.h].map(y => Math.hypot(x - light.x, y - light.y)))
       const away = (x: number, y: number) => { const dx = x - light.x, dy = y - light.y, l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l] as const }
       plans.push({ x: light.x, y: light.y, aimX: Math.cos(angle), aimY: Math.sin(angle), halfAngle: light.spread * Math.PI / 360, fade: light.fade, ...kept.field,

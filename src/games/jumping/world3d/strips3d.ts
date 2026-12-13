@@ -50,12 +50,19 @@ export function figureBody(p: Player, pose: AthletePose): Vec[] {
 }
 
 /** Every loose thing's body: crates and balls, shovebots, Rbot and the player, with today's entrance and exit fades. */
-export function looseBodies(run: Run): Body[] {
+/** How far round a robot's position its body can reach, either way (a shovebot's wheels and cab, a standing Rbot). */
+const ROBOT_REACH = 150
+
+/** `keep`, when given, says whether a thing whose bounds are these can shade anything this frame; a robot it refuses is not outlined. */
+export function looseBodies(run: Run, keep?: (x0: number, y0: number, x1: number, y1: number) => boolean): Body[] {
   const bodies: Body[] = []
   for (const prop of run.props) if (!prop.gadget) {
+    if (keep && !keep(prop.x - prop.size, prop.y - prop.size * 2, prop.x + prop.size, prop.y + prop.size)) continue
     bodies.push(prop.kind === 'ball' ? { points: polygonPoints(ballShape(prop)), opacity: 1 } : { points: polygonPoints(boxShape(prop)), opacity: 1, near: propDepth(prop).front })
   }
   for (const robot of run.robots) {
+    const at = robot.actor ?? robot
+    if (keep && !keep(at.x - ROBOT_REACH, at.y - ROBOT_REACH, at.x + ROBOT_REACH, at.y + ROBOT_REACH)) continue
     if (!robot.actor) { for (const shape of robotPlatforms(robot)) bodies.push({ points: polygonPoints(shape), opacity: 1 }); continue }
     const { actor, pose, opacity } = repulsorBotPresentation(robot)
     if (opacity > 0) bodies.push({ points: figureBody(actor, pose), opacity })

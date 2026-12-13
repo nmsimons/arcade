@@ -30,9 +30,8 @@ export { STRIP_DEPTH } from './space.ts'
  * A loose thing's body in the side view (a convex outline), how solid its shadow is, and where its contact with the
  * surface under it is through the depth (`near`, the play plane when left out). A `thin` body is a figure: slim
  * through the depth, on the play plane, so on another thing its shadow is a short one close under it (thingShadows).
- * A `groundOnly` body (a ladder's stile) shadows structure but no loose thing.
  */
-export interface Body { points: readonly Vec[]; opacity: number; near?: number; thin?: boolean; groundOnly?: boolean }
+export interface Body { points: readonly Vec[]; opacity: number; near?: number; thin?: boolean }
 /**
  * A thing shadow's value in the mask's fourth channel: a figure's (thin) at half its opacity, any other thing's at its
  * opacity. The shader reads a value about one half as a thin shadow and one well above it as a whole one (gl3d.ts
@@ -53,6 +52,16 @@ const THING_SHADOW_GROW = 1.5
  */
 export const THIN_SHADOW_LENGTH = 22
 
+/**
+ * How long a lamp's shadow of a thing may be, in the thing's own size (the larger of its width and height in the side
+ * view). A lamp far along a floor grazes it, and swept as far as the side view says, a robot's shadow from it ran
+ * five times the robot's height along the floor; where a nearer lamp filled part of it in, what was left was a dark
+ * strip standing apart from the robot. The owner, 2026-12-13: "there are some shadows on the terrain I don't
+ * understand." At one and a half times its size a shadow is what a lamp 34 degrees up throws, and stays with its thing.
+ * The sun's are not limited: it is high, and the same everywhere.
+ */
+export const LONGEST_LAMP_SHADOW = 1.5
+
 /** Half a figure's body box across its own axis, in its body units: about the torso's. */
 const FIGURE_HALF_WIDTH = 7
 
@@ -68,6 +77,12 @@ export function figureBody(p: Player, pose: AthletePose): Vec[] {
   const at = (t: number, k: number): Vec => [hip[0] + ax * t + nx * k, hip[1] + ay * t + ny * k]
   return [at(low, -1), at(low, 1), at(high, 1), at(high, -1)]
 }
+
+/**
+ * A figure climbing a ladder is at the back wall (ladders3d.ts), not on the play plane where its strip would lie, and
+ * a loose thing never shadows the wall: it casts nothing until it steps off.
+ */
+const onLadder = (actor: Player) => !!actor.climbing && !actor.climbing.rope
 
 /** Every loose thing's body: crates and balls, shovebots, Rbot and the player, with today's entrance and exit fades. */
 /** How far round a robot's position its body can reach, either way (a shovebot's wheels and cab, a standing Rbot). */
@@ -85,11 +100,12 @@ export function looseBodies(run: Run, keep?: (x0: number, y0: number, x1: number
     if (keep && !keep(at.x - ROBOT_REACH, at.y - ROBOT_REACH, at.x + ROBOT_REACH, at.y + ROBOT_REACH)) continue
     if (!robot.actor) { for (const shape of robotPlatforms(robot)) bodies.push({ points: polygonPoints(shape), opacity: 1 }); continue }
     const { actor, pose, opacity } = repulsorBotPresentation(robot)
-    if (opacity > 0) bodies.push({ points: figureBody(actor, pose), opacity, thin: true })
+    if (opacity > 0 && !onLadder(actor)) bodies.push({ points: figureBody(actor, pose), opacity, thin: true })
   }
   const entrance = run.entrance
   const opacity = entrance ? entrance.kind ? 1 : entranceVisibility(entrance.elapsed) : run.exit && !run.exit.hatch ? 1 - goalEase((run.exit.elapsed - .25) / .5) : 1
-  if (opacity > 0) { const player = entrance?.player ?? run.player; bodies.push({ points: figureBody(player, presentedAthletePose(player)), opacity, thin: true }) }
+  const player = entrance?.player ?? run.player
+  if (opacity > 0 && !onLadder(player)) { bodies.push({ points: figureBody(player, presentedAthletePose(player)), opacity, thin: true }) }
   return bodies
 }
 
@@ -137,6 +153,7 @@ export function bodyMeets(body: Body, region: readonly Vec[]) {
  * The strips' side-view shapes over `rect`, in world units from its corner, appended to `out`: each body and every
  * edge of it swept `reach` away from the light (`away` gives the unit direction at a point), clipped to the rectangle.
  * Returns the run of vertices added, batched by their value in the mask (`stripValue`: opacity and contact).
+ * `longest`, when given, limits each sweep to that many times the body's own size (LONGEST_LAMP_SHADOW).
  */
 /**
  * A convex polygon's triangles, from `rect`'s corner, unless it lies wholly to one side of `rect`. They are not clipped
@@ -150,12 +167,13 @@ function fan(polygon: readonly (readonly number[])[], rect: Rect, out: number[])
   for (let i = 1; i < polygon.length - 1; i++) out.push(x0 - rect.x, y0 - rect.y, polygon[i][0] - rect.x, polygon[i][1] - rect.y, polygon[i + 1][0] - rect.x, polygon[i + 1][1] - rect.y)
 }
 
-export function stripShadows(bodies: readonly Body[], away: (x: number, y: number) => readonly [number, number], reach: number, rect: Rect, out: number[]) {
+export function stripShadows(bodies: readonly Body[], away: (x: number, y: number) => readonly [number, number], farthest: number, rect: Rect, out: number[], longest = Infinity) {
   const runs: { start: number; count: number; opacity: number }[] = []
   for (const body of bodies) {
     const points = body.points
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
     for (const [x, y] of points) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y) }
+    const reach = Math.min(farthest, longest * Math.max(x1 - x0, y1 - y0))
     if (x1 + reach < rect.x || y1 + reach < rect.y || x0 - reach > rect.x + rect.w || y0 - reach > rect.y + rect.h) continue
     const start = out.length / 2
     const cast = points.map(([x, y]): Vec => { const [ux, uy] = away(x, y); return [x + ux * reach, y + uy * reach] })
@@ -175,13 +193,13 @@ export function stripShadows(bodies: readonly Body[], away: (x: number, y: numbe
  * the edges turned away from the light are swept, so the region starts at the body's far side and never covers the
  * body itself: a thing does not shadow itself. Each run's value is `thingValue`.
  */
-export function thingShadows(bodies: readonly Body[], away: (x: number, y: number) => readonly [number, number], reach: number, rect: Rect, out: number[]) {
+export function thingShadows(bodies: readonly Body[], away: (x: number, y: number) => readonly [number, number], farthest: number, rect: Rect, out: number[], longest = Infinity) {
   const runs: { start: number; count: number; opacity: number }[] = []
   for (const body of bodies) {
-    if (body.groundOnly) continue
     const points = body.points, start = out.length / 2
-    let cx = 0, cy = 0
-    for (const [x, y] of points) { cx += x / points.length; cy += y / points.length }
+    let cx = 0, cy = 0, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+    for (const [x, y] of points) { cx += x / points.length; cy += y / points.length; x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y) }
+    const reach = Math.min(farthest, longest * Math.max(x1 - x0, y1 - y0))
     const grown = (p: Vec): Vec => {
       if (body.thin) return p
       const dx = p[0] - cx, dy = p[1] - cy, l = Math.hypot(dx, dy) || 1

@@ -232,7 +232,7 @@ and screens; the marks on a structure's front.
 | Loose wall panels | A thin plate hinged off the wall at its `hang`, as drawn today but really tilted, shadowing the wall. |
 | Pipes | Round tubes of their `size` standing just off the wall, with their brackets. Rust and leaks stay as marks. |
 | Charging bays and pods | A housing proud of the wall with a recess; the cover is a plate over it. |
-| Ladders | Rails and rungs as solids in the front part of the depth, 16 in front of the play plane; where a ladder passes a deck, a slot is cut into the deck from its front (section 12, "Ladders as hardware"). A climber is in front of the ladder (section 8). |
+| Ladders | Rails and rungs as solids fixed to the back wall; where a ladder passes a deck, a passage is cut through the deck at its back, behind the walking line (section 12, "Ladders on the back wall"). A climber is at the ladder, in front of it (section 8). |
 | Ropes | A cord on the play plane, as today, hung from a real anchor. |
 | Water | A volume through the room's depth: a pale top surface following the waves, and a front tint over what swims in it, as today. |
 | Force fields | A sheet through the room's depth, in its ink, lit by itself. |
@@ -429,7 +429,7 @@ The robot's depth follows what it is doing, eased over the move so nothing
 pops:
 
 - On the ground, in the air, on a rope, in water: the play plane.
-- On a ladder: just in front of it, in the slot the ladder passes a deck by; back to the play plane over a pull-up's second half at the top, forward first when lowering onto a ladder.
+- On a ladder: at the back wall, just in front of the ladder, going through a deck by the passage at its back, so the deck's front hides it there; forward to the play plane over a pull-up's second half at the top, back to the wall first when lowering onto a ladder.
 - Going through a door: back to the wall, into the opening, turning its back to go in and stepping out in profile ("Going through a door is a movement in depth" below).
 - Hanging from a ledge or pressed to a wall: the play plane; the few units of
   overlap that perspective gives are correct.
@@ -1020,7 +1020,7 @@ The owner's next round (2026-12-12):
   at full strength it was a black notch. In the mask's fourth channel a
   figure's shadow is written at one half and any other thing's at one, and a
   whole shadow's swept edges stand 1.5 out from its body so its soft edge
-  does not lie on its own ball's rim. A ladder's stiles shadow structure only.
+  does not lie on its own ball's rim.
 - **No frame goes back to today's renderer over one piece of art.** Art the
   recorder cannot take (a gradient, say) is left out of the frame and named
   once in the console; the frame stays 3D. EVA flickered between the two
@@ -1320,7 +1320,8 @@ The owner's next round (2026-12-12):
   front of the play plane its front stands; where strips overlap the larger
   value, the most forward contact, is kept. Being in depth, the rule holds on
   floors, slopes, deck tops, terrain walls and in sideways gravity alike. A robot
-  fading into a doorway or climbing a ladder keeps the play plane as its contact.
+  fading into a doorway keeps the play plane as its contact; one climbing a ladder
+  casts no strip (it is at the wall).
   Checked at 400%: the robot standing, walking and landing under Coins' lamp and
   in Boxes' sun, a small crate, the heavy crate and a ball beside it by night
   (Coins) and by day (Boxes, on its slope). The robot on a wall in Which Way Is
@@ -1441,3 +1442,39 @@ Effects (2026-12-12):
   the lit wall (the owner, 2026-12-12: "Check contrast on night lighting").
   Physics and routes are as today. A crate deeper than 34 slid over a
   slot would show the slot under its front edge.
+- **Ladders on the back wall** (2026-12-13; this replaces the placing, the slot,
+  the brackets and the shadows of "Ladders as hardware" above; the stiles, rungs,
+  steel, pixel seating and night light there stand). The owner: "I like the
+  ladder treatment but there are some things that are awkward about it. What if
+  we moved ladders to the back wall? ... The player would always be in front and
+  the passage through terrain would be behind the front edge of terrain and the
+  player path," then, playing it, "the player should be occluded by terrain when
+  climbing a ladder." A ladder's middle is 24 in front of the wall (`LADDER_Z`:
+  enough to pass in front of a small or medium pipe and its flanges, as Locks'
+  culverts cross its ladders), its feet on a floor under it. Where it passes a piece, a passage 14 either
+  side of its middle is cut through the piece from z 44 back to the wall: the
+  piece's faces through the depth end at the passage's front there and the
+  passage has walls in the piece's own values. The piece's front and its
+  walking surface are whole, so nothing a figure, crate or ball stands on is
+  cut. A climber stands at the ladder (`CLIMBER_Z`, 3 in front of the stiles):
+  it is in front of the ladder, behind the fronts of what the ladder passes, and
+  comes out of a deck's top at the back; it eases to and from the play plane as
+  it did to and from the slot. Rbot climbing stands there too. On the wall a
+  ladder is behind everything that stands in the room, so the robot, crates and
+  balls pass in front of it, as today's side view draws them.
+  It casts no shadow: no strips on floors (they were what the owner asked
+  about on the Assessment wing's Full Tilt floor: "Do ladders cast shadows on
+  terrain somehow?"), and none on the wall ("Ladder shadows imply more distance
+  between the ladder and the wall than there is. Maybe no shadows?"). A climber
+  casts no strip either while it is on the ladder. Not handled: a large pipe (22) that
+  crosses a ladder would stand in front of it; no built-in level has one.
+- **A lamp's shadow stays with its thing** (2026-12-13). The owner, of the
+  Assessment wing's Full Tilt floor: "there are some shadows on the terrain I
+  don't understand." The gallery lamp far along that floor grazes it at about 10
+  degrees, so the robot's strip from it ran five times the robot's height; the
+  door lamp overhead filled in the part inside its own wedge, and what was left
+  was a dark strip standing apart from the robot near the far wall. A lamp's
+  strip, and a thing's shadow on another thing, now reach no farther than one
+  and a half times the thing's own size in the side view (strips3d.ts
+  `LONGEST_LAMP_SHADOW`): what a lamp 34 degrees up throws. The sun's are not
+  limited.

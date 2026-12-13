@@ -39,11 +39,9 @@ function reaches(points: Fitting, mask: MaskRect, grow: number) {
 
 /**
  * The fittings' slim shadows on the wall, appended to `out`: each outline swept away from the light (`away` gives the
- * unit direction at a point) as far as it stands proud there, then each of `standing` moved whole by `thrown` (by
- * default that far too). Returns the run of vertices it added.
+ * unit direction at a point) as far as it stands proud there. Returns the run of vertices it added.
  */
-export function fittingShadows(fittings: readonly Fitting[], away: (x: number, y: number) => readonly [number, number], mask: MaskRect, out: number[],
-  standing: readonly Fitting[] = [], thrown?: (x: number, y: number, proud: number) => readonly [number, number]) {
+export function fittingShadows(fittings: readonly Fitting[], away: (x: number, y: number) => readonly [number, number], mask: MaskRect, out: number[]) {
   const start = out.length / 2, triangles = new Triangles(mask)
   const cast = (outline: Fitting) => outline.map(([x, y, proud]) => { const [ux, uy] = away(x, y); return [x + ux * proud, y + uy * proud] as const })
   for (const outline of fittings) {
@@ -54,27 +52,9 @@ export function fittingShadows(fittings: readonly Fitting[], away: (x: number, y
       triangles.polygon([outline[i], outline[j], far[j], far[i]])
     }
   }
-  // What stands well out from the wall (a ladder's stiles and rungs, ladders3d.ts): its outline moved away from the
-  // light, not swept, so a thin part far from the wall casts its own shape on it. A lamp gives its own `thrown`, one
-  // that keeps straight things straight (lampThrow).
-  for (const outline of standing) {
-    const far = thrown ? outline.map(([x, y, proud]) => thrown(x, y, proud)) : cast(outline)
-    if (reaches(far.map(([x, y]) => [x, y, 0] as const), mask, 0)) triangles.polygon(far)
-  }
   out.push(...triangles.vertices)
   return { start, count: out.length / 2 - start }
 }
-
-/** How far in front of a standing thing a lamp's light is taken to come from, for the thing's shadow on the wall. */
-const LAMP_THROW = 330
-/**
- * Where a lamp at `light` throws the shadow of a point standing `proud` in front of the wall: away from the lamp in
- * proportion to its distance from it, as a point light does. A straight stile's shadow is then straight and its rungs
- * lie between the stiles' shadows. Moved a fixed distance away from the lamp instead, as the slim shadows are, a tall
- * stile's shadow was the chord between its ends and each rung's fell beside it.
- */
-export const lampThrow = (light: { x: number; y: number }) => (x: number, y: number, proud: number) =>
-  [x + (x - light.x) * proud / LAMP_THROW, y + (y - light.y) * proud / LAMP_THROW] as const
 
 /**
  * The sun's field over the mask: structure's shadows along the sun as today's day casts them, in one batch. Loose

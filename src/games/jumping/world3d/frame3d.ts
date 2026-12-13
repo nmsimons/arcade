@@ -62,10 +62,10 @@ import { mechanismCornerRadii } from '../mechanismAppearance.ts'
 import { pressurePlatePosition } from '../pressurePlateMount.ts'
 import { drawFloatSwitchArm } from '../floatSwitch.ts'
 import { ceilingHatchOpening, drawCeilingHatch, floorHatchOpening, HATCH_WIDTH } from '../hatch.ts'
-import { CLIMBER_Z, ladderBodies, ladderOutlines, ladderSlots, ladderSolid, seatOnPixels } from './ladders3d.ts'
-import type { LadderFixings } from './ladders3d.ts'
+import { CLIMBER_Z, ladderPassages, ladderSolid, seatOnPixels } from './ladders3d.ts'
 import { smooth } from '../athleteRig.ts'
 import { ladderMantleProgress, LEDGE_CATCH_TIME, LEDGE_CLIMB_TIME } from '../ledge.ts'
+import type { LadderFixings } from './ladders3d.ts'
 import { AWAKENING_SECONDS, GOAL_OPEN_SECONDS, ENTRANCE_WALK_SECONDS, ROBOT_BAY_WIDTH_SCALE, awakeningProgress, chargingBayOpening, doorwayEntrance, drawChargingBayCover,
   drawDoorChevrons, drawDoorway, entranceDoor, entranceOpening, entranceVisibility, goalDoor, goalEase } from '../goal.ts'
 import { drawImpactEffects, drawSparkEffects, drawSplashes } from '../impactRender.ts'
@@ -93,8 +93,8 @@ import { drawChargingCradle } from '../goal.ts'
 import { drawLoosePanels, hangingPanels } from '../wallLoosePanels.ts'
 import { Gl3D, MAX_LAMPS } from './gl3d.ts'
 import type { FieldPlan, Frame3DPlan, LampPlan3D, MeshPlan, PlanePlan } from './gl3d.ts'
-import { daylightField, fittingShadows, lampThrow, rectFitting } from './fields3d.ts'
-import { looseBodies, stripShadows, thingShadows } from './strips3d.ts'
+import { daylightField, fittingShadows, rectFitting } from './fields3d.ts'
+import { LONGEST_LAMP_SHADOW, looseBodies, stripShadows, thingShadows } from './strips3d.ts'
 import type { Rect as SideRect } from './strips3d.ts'
 import { castsOnThings } from './compare.ts'
 import { bodyMeets, convexHull, type Body } from './strips3d.ts'
@@ -198,9 +198,9 @@ const FIELD_SHEET = { player: 'rgba(38,125,167,.42)', objects: 'rgba(182,63,72,.
  * Loose things' shadows from one light over the view: their strips on structure and, while the trial is on (the
  * comparison bar's K), the shadows they cast on each other.
  */
-function strips(bodies: readonly Body[], away: (x: number, y: number) => readonly [number, number], reach: number, rect: SideRect) {
-  const vertices: number[] = [], runs = stripShadows(bodies, away, reach, rect, vertices)
-  const things = castsOnThings() ? thingShadows(bodies, away, reach, rect, vertices) : []
+function strips(bodies: readonly Body[], away: (x: number, y: number) => readonly [number, number], reach: number, rect: SideRect, longest?: number) {
+  const vertices: number[] = [], runs = stripShadows(bodies, away, reach, rect, vertices, longest)
+  const things = castsOnThings() ? thingShadows(bodies, away, reach, rect, vertices, longest) : []
   return { vertices: new Float32Array(vertices), origin: [rect.x, rect.y] as const, runs, things }
 }
 /**
@@ -363,6 +363,8 @@ function beamClip(ctx: CanvasRenderingContext2D, f: { x: number; y: number; w: n
 }
 /** The robots on the play plane: figures, so they take the shadows loose things cast on each other (on trial). */
 const FIGURE: PlaneSpec = { z: 0, share: 1, anySide: true, self: FIGURE_SELF }
+/** Whether a figure is climbing a ladder, so stands at the wall (the robot's own move there and back is eased, in render). */
+const onLadder = (actor: Player) => !!(actor.climbing && !actor.climbing.rope)
 
 export class World3DFrame {
   private gl: Gl3D | null
@@ -371,11 +373,10 @@ export class World3DFrame {
   private structure?: { level: JumpLevel; night: boolean; vertices: Float32Array; count: number; authored: number; revision: number
     /** What never moves in the room, kept after the structure in its buffer: pipes, loose panels, pods' housings, emitter caps. */
     fixtures: { pipes: MeshRange; panels: MeshRange; bays: MeshRange; rails: MeshRange }
-    /** The parts of the structure ladders' slots take out, in the side view: the fronts' art leaves them open. */
-    sections: (readonly [number, number])[][]
     /** What each ladder is fixed to (ladders3d.ts). */
     ladderFixings: LadderFixings[] }
   private revision = 0
+  private playerZ = 0
   private loose = new MeshBuilder()
   private silhouettes: Silhouettes = new WeakMap()
   /** Each lamp's kept field (lamps()). */
@@ -385,7 +386,6 @@ export class World3DFrame {
   /** The sun's structure shadows, kept like a lamp's: over the view and a margin, built again when the view leaves it. */
   private sunField?: { key: string; rect: { x: number; y: number; w: number; h: number }; field: Omit<FieldPlan, 'strips'> }
   /** Where the robot stands in the room's depth, eased between the play plane and a ladder. */
-  private playerZ = 0
   private environment = new EnvironmentLighting()
   private panels: ReturnType<typeof hangingPanels> = []
   private told = new Set<string>()
@@ -434,13 +434,10 @@ export class World3DFrame {
     const retained = this.retained!
     if (retained.failed) return this.decline(retained.failed)
     if (this.structure?.level !== level || this.structure.night !== night) {
-      const slots = ladderSlots(level.climbables.ladders)
-      const { vertices: solid, authoredCount, sections } = buildStructure(level, !night, undefined, slots), count = solid.length / 10
-      // What each ladder is fixed to: the decks its slot passes (their sections' top and bottom), and a floor under it.
+      const { vertices: solid, authoredCount } = buildStructure(level, !night, undefined, ladderPassages(level.climbables.ladders)), count = solid.length / 10
+      // What each ladder is fixed to besides the wall: a floor under it.
       const shapes = structureShapes(level)
-      const ladderFixings = level.climbables.ladders.map((ladder, i): LadderFixings => ({
-        decks: sections.filter(cut => cut.slot === slots[i]).map(({ section }) => [Math.min(...section.map(p => p[1])), Math.max(...section.map(p => p[1]))] as const),
-        foot: shapes.some(shape => pointInside(shape, ladder.x, ladder.bottom + 1)) }))
+      const ladderFixings = level.climbables.ladders.map((ladder): LadderFixings => ({ foot: shapes.some(shape => pointInside(shape, ladder.x, ladder.bottom + 1)) }))
       // The room's fixtures, built once with the structure and kept in its buffer, not rebuilt and sent every frame.
       const fixed = this.loose
       fixed.reset()
@@ -457,7 +454,7 @@ export class World3DFrame {
       const rails = fixed.range(railsStart), after = (r: MeshRange) => ({ first: r.first + count, count: r.count })
       const vertices = new Float32Array(solid.length + fixed.view.length)
       vertices.set(solid); vertices.set(fixed.view, solid.length)
-      this.structure = { level, night, vertices, count, authored: authoredCount, sections: sections.map(cut => cut.section), ladderFixings, revision: ++this.revision,
+      this.structure = { level, night, vertices, count, authored: authoredCount, ladderFixings, revision: ++this.revision,
         fixtures: { pipes: after(pipes), panels: after(panels), bays: after(bays), rails: after(rails) } }
     }
 
@@ -501,10 +498,10 @@ export class World3DFrame {
     if (!regionLit) this.environment.release()
     const ink = night ? regionLit ? this.environment.playerMaterials(run) : NIGHT_PLAYER_COLOR : level.lighting ? '#303c36' : '#686b6e', playerExposure: Exposure = night ? .65 : 0
 
-    // The robot's depth: just in front of a ladder it climbs, back in a doorway it goes through, else the play plane.
+    // The robot's depth: at the wall's ladder it climbs, back in a doorway it goes through, else the play plane.
     const p = run.player
-    // Stepping off at a deck it comes back to the play plane over the pull-up's second half, so it stands behind the
-    // ladder's slot on the whole deck; lowering onto a ladder it comes forward first, before it goes down the slot.
+    // Stepping off at a deck it comes forward to the play plane over the pull-up's second half, once it is out of the
+    // passage; lowering onto a ladder it goes back to the wall first, before it goes down the passage.
     const m = p.mantle, lowering = m?.descending?.climbable && !m.descending.climbable.rope
     const toward = p.climbing && !p.climbing.rope ? 1 : m?.ladder ? 1 - smooth((ladderMantleProgress(m.time, m.ladder.entry) - .4) / .6)
       : lowering ? smooth(m.time / ((LEDGE_CATCH_TIME + LEDGE_CLIMB_TIME) * .5)) : 0
@@ -657,8 +654,8 @@ export class World3DFrame {
     }
     meshes.set('pads', { buffer: 'loose', ground: true, range: loose.range(padsStart) })
     meshes.set('rails', { buffer: 'structure', range: fixtures.rails })
-    // Ladders: rails and rungs in front of the walking line (ladders3d.ts), lit as fittings are, laid on whole pixels
-    // where the camera stands each frame, as today's are.
+    // Ladders: rails and rungs on the back wall (ladders3d.ts), lit as fittings are, laid on whole pixels where the
+    // camera stands each frame, as today's are.
     const laddersStart = loose.start(), seat = seatOnPixels(view)
     for (const [i, ladder] of level.climbables.ladders.entries()) ladderSolid(loose, ladder, this.structure!.ladderFixings[i], LADDER_ID, night ? .65 : 0, seat)
     // At night a ladder takes a lamp in full, as a figure does (2.5 undoes a solid's night share): at a solid's share it
@@ -741,12 +738,7 @@ export class World3DFrame {
       // Structure: its faces through the room, then its fronts at the cut.
       paint(ctx, 0, () => {
         recorder.mesh('structure')
-        // The fronts, with each ladder's slot cut out of them (ladders3d.ts).
-        on(CUT, () => {
-          ctx.save(); ctx.beginPath(); ctx.rect(-1e5, -1e5, 2e5, 2e5)
-          for (const section of this.structure!.sections) section.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))
-          ctx.clip('evenodd'); recorder.scene('terrain'); ctx.restore()
-        })
+        on(CUT, () => recorder.scene('terrain'))
       }, false)
       // Ground cover's rows through the depth, in front of the structure's tops and behind whatever stands nearer.
       COVER_ROWS.forEach((row, i) => { if (retained.scenes.has(`cover${i}`)) on(row, () => paint(ctx, 0, () => recorder.scene(`cover${i}`))) })
@@ -795,7 +787,7 @@ export class World3DFrame {
           const out = r.entrance && r.definition.kind === 'repulsor' && !r.definition.chargingBay ? r.entrance : undefined
           // Rbot asleep in its pod stands inside it and comes forward out of it as the glass opens.
           if (r.awakening && r.definition.kind === 'repulsor' && r.definition.chargingBay) { on({ ...FIGURE, z: POD_SLEEP_Z * (1 - goalEase(podStepOut(r.awakening.elapsed))) }, draw); continue }
-          if (!out) { on(FIGURE, draw); continue }
+          if (!out) { on(r.actor && onLadder(r.actor) ? { ...FIGURE, z: CLIMBER_Z } : FIGURE, draw); continue }
           const progress = out.elapsed / ENTRANCE_WALK_SECONDS
           on({ ...FIGURE, z: DOORWAY_Z * (1 - goalEase(progress)) }, () =>
             withPresentedPose(out.player, doorwayStepOutPose(presentedAthletePose(out.player), progress, DOORWAY_Z), draw))
@@ -891,10 +883,10 @@ export class World3DFrame {
       ...sources.filter(light => light.fade > 0 && lightReachesView(light, viewBounds)).map(light => lampRegion(light, mask)),
       ...night ? [] : [sunRegion(mask)],
     ]
-    const bodies = [...looseBodies(run, (bx0, by0, bx1, by1) => {
+    const bodies = looseBodies(run, (bx0, by0, bx1, by1) => {
       const box: Body = { points: [[bx0, by0], [bx1, by0], [bx1, by1], [bx0, by1]], opacity: 1 }
       return reaching.some(region => bodyMeets(box, region))
-    }), ...this.ladderShadows(level).bodies.filter(body => reaching.some(region => bodyMeets(body, region)))]
+    })
     // By day the sun's field takes the last mask layer, so one fewer lamp.
     // Which structure the kept shadow fields were built over, once a frame.
     const structureKey = structures.map(group => this.groupId(group)).join(',')
@@ -910,7 +902,7 @@ export class World3DFrame {
         const margin = Math.max(mask.w, mask.h) * FIELD_MARGIN
         const rect = { x: mask.x - margin, y: mask.y - margin, w: mask.w + margin * 2, h: mask.h + margin * 2 }, world = { ...rect, zoom: 1 }
         const field = daylightField(structures, world, level.width, levelHeight(level))
-        const slim = fittingShadows(fittings, () => [DAYLIGHT_DIRECTION.x, DAYLIGHT_DIRECTION.y], world, field.vertices, this.ladderShadows(level).outlines)
+        const slim = fittingShadows(fittings, () => [DAYLIGHT_DIRECTION.x, DAYLIGHT_DIRECTION.y], world, field.vertices)
         kept = this.sunField = { key, rect, field: { vertices: new Float32Array(field.vertices), origin: [rect.x, rect.y], batches: field.batches, fittings: slim } }
         this.totals.lampBuilds++
       }
@@ -1019,12 +1011,6 @@ export class World3DFrame {
     return this.fittings.outlines
   }
   private fittings?: { level: JumpLevel; outlines: readonly Fitting[] }
-  /** The ladders as casters: their stiles' strips on the floor and decks, their stiles' and rungs' outlines on the wall. */
-  private ladderShadows(level: JumpLevel) {
-    if (this.ladders?.level !== level) this.ladders = { level, bodies: ladderBodies(level.climbables.ladders), outlines: ladderOutlines(level.climbables.ladders) }
-    return this.ladders
-  }
-  private ladders?: { level: JumpLevel; bodies: Body[]; outlines: Fitting[] }
 
   /** Every lamp that lights the view, with today's field's shadows (over today's casters) and the wall fittings' slim ones. */
   /**
@@ -1052,7 +1038,7 @@ export class World3DFrame {
         const vertices = [0, 0, rect.w, 0, rect.w, rect.h, 0, 0, rect.w, rect.h, 0, rect.h]
         const shadows = lampShadowGeometry(casters, light, world, reach, this.silhouettes, vertices)
         const away = (x: number, y: number) => { const dx = x - light.x, dy = y - light.y, l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l] as const }
-        const slim = fittingShadows(fittings, away, { ...rect, zoom: 1 }, vertices, this.ladderShadows(this.retained!.level).outlines, lampThrow(light))
+        const slim = fittingShadows(fittings, away, { ...rect, zoom: 1 }, vertices)
         kept = { key, rect, field: { vertices: new Float32Array(vertices), origin: [rect.x, rect.y], batches: shadows.batches, fittings: slim } }
         this.lampFields.set(light.id, kept)
         this.totals.lampBuilds++
@@ -1064,7 +1050,7 @@ export class World3DFrame {
       const corners = [mask.x, mask.x + mask.w].flatMap(x => [mask.y, mask.y + mask.h].map(y => Math.hypot(x - light.x, y - light.y)))
       const away = (x: number, y: number) => { const dx = x - light.x, dy = y - light.y, l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l] as const }
       plans.push({ x: light.x, y: light.y, aimX: Math.cos(angle), aimY: Math.sin(angle), halfAngle: light.spread * Math.PI / 360, fade: light.fade, ...kept.field,
-        strips: strips(litBodies(light, bodies).filter(body => bodyMeets(body, region)), away, Math.max(...corners) + 1, mask) })
+        strips: strips(litBodies(light, bodies).filter(body => bodyMeets(body, region)), away, Math.max(...corners) + 1, mask, LONGEST_LAMP_SHADOW) })
     }
     for (const id of this.lampFields.keys()) if (!seen.has(id)) this.lampFields.delete(id)
     return plans

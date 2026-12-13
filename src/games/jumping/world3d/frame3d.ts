@@ -262,8 +262,6 @@ const FIELD: PlaneSpec = { z: CUT_Z, depthZ: 30, share: 0, anySide: false, self:
 /** A force field's two emitter caps, as today's draws them. */
 const emitterCaps = (f: { x: number; y: number; w: number; h: number; orientation?: string }): Rect[] => f.orientation === 'horizontal'
   ? [[f.x, f.y, 8, 12], [f.x + f.w - 8, f.y, 8, 12]] : [[f.x + f.w - 12, f.y, 12, 8], [f.x + f.w - 12, f.y + f.h - 8, 12, 8]]
-/** How deep a force field's emitter cap stands from the front: slim hardware, not a rail through the room. */
-const EMITTER_DEPTH = 10
 /** Rope pins: on the play plane, in front of the structure's front faces in depth. */
 const PIN: PlaneSpec = { z: 0, depthZ: CUT_Z - .5, share: 1, anySide: true, self: 0 }
 /** The robots on the play plane: figures, so they take the shadows loose things cast on each other (on trial). */
@@ -336,11 +334,12 @@ export class World3DFrame {
       for (const [i, panel] of this.panels.entries()) panelSolid(fixed, panel, PANEL_ID + i % 10)
       const panels = fixed.range(panelsStart), baysStart = fixed.start()
       for (const bay of chargingBays(level)) bayHousing(fixed, bay.at, bay.widthScale, BAY_ID)
-      // Force fields' emitters: small hardware, so today's caps at today's size on a slim plate at the front, where today's
-      // art (lens bars included) is drawn; the front stands a hair behind the cut so that art wins the depth test.
+      // Force fields' emitters: rails through the room's depth at each end of the field, as its sheet runs (the owner:
+      // "Forcefield emitters should extend backwards. They currently are just flat."). Today's cap art (lens bars
+      // included) is drawn on the rail's front, which stands a hair behind the cut so that art wins the depth test.
       const bays = fixed.range(baysStart), railsStart = fixed.start()
       for (const { definition: f } of run.forceFields) {
-        for (const [x, y, w, h] of emitterCaps(f)) fixed.box(x, y, CUT_Z + .1, x + w, y + h, CUT_Z + EMITTER_DEPTH, slabFaces('#526571'), MECHANISM_ID, night ? .65 : 0)
+        for (const [x, y, w, h] of emitterCaps(f)) fixed.box(x, y, CUT_Z + .1, x + w, y + h, WALL_Z, slabFaces('#526571'), MECHANISM_ID, night ? .65 : 0)
       }
       const rails = fixed.range(railsStart), after = (r: MeshRange) => ({ first: r.first + count, count: r.count })
       const vertices = new Float32Array(solid.length + fixed.view.length)
@@ -593,7 +592,7 @@ export class World3DFrame {
       // Live fields' sheets, translucent, behind the things that stand in them, as today's draws a field before them.
       recorder.mesh('sheets')
       on(FIELD, () => { for (const field of run.forceFields) drawForceField(ctx, field.definition, field.active, run.activeTime, false, field.pending, paint) })
-      // The emitter caps' own art again at the cut, on their slim plates, clipped to them.
+      // The emitter caps' own art again at the cut, on the rails' fronts, clipped to them.
       on(CUT, () => { for (const field of run.forceFields) {
         ctx.save(); ctx.beginPath()
         for (const [x, y, w, h] of emitterCaps(field.definition)) ctx.rect(x, y, w, h)

@@ -1048,10 +1048,12 @@ The owner's next round (2026-12-12):
   rung in some rooms. Tower II's paint stain under the lift loses its top to the
   lift: that is the wall the lift hides from an eye looking down, as for wall
   lettering, and is left so.
-- **Small hardware on slim plates (polish B).** A force field's emitter caps are
-  boxes ten units deep from just behind the cut, not rails through the room, and
-  carry today's cap art (lens bars included) at the front, drawn again clipped to
-  the caps. The field's own art and its glass sheet are tested in depth behind the
+- **Emitter rails (polish B, revised).** A force field's emitters are rails
+  through the room's depth at each end of the field, as its sheet runs. They
+  were ten-unit caps at the front for a while; the owner, 2026-12-12:
+  "Forcefield emitters should extend backwards. They currently are just flat."
+  A rail carries today's cap art (lens bars included) on its front, drawn again
+  clipped to the caps. The field's own art and its glass sheet are tested in depth behind the
   play plane, as today's draws a field before the things in it, so a ball resting
   against a barrier is whole rather than sliced by the sheet (rampingup).
 - **Loose panels' edge (polish E).** Today's dark lower edge is the panel's

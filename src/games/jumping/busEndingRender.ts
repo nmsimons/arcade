@@ -23,17 +23,30 @@ function drawPassenger(ctx: CanvasRenderingContext2D, passenger: Player, cabin: 
   ctx.restore()
 }
 
-function drawBusRear(ctx: CanvasRenderingContext2D, door: number, passenger?: { actor: Player; cabin: Cabin }) {
+/**
+ * The bus stood on its wheels for the 3D renderer, in the rear view's own units: the ground is at STAND_GROUND, and
+ * everything below the rear window is closed up to fit between it and the window, so the roof stays where the solid
+ * body (goal.ts busBody) has it. The side view's layout hangs the wheels below the ground line instead.
+ */
+const STAND_GROUND = -24
+/** The standing bus's solid, in units up from the ground: half its width, its roof, its shoulders' radius, the
+ * clearance under its body and the top of its green skirt. */
+export const BUS_STANDING = { half: 72, roof: 166 + STAND_GROUND, corner: 13, clearance: -37 - STAND_GROUND, skirt: -69 - STAND_GROUND } as const
+/** `standing` lays it out on its wheels, without the wheels themselves, which the 3D renderer builds as solids. */
+function drawBusRear(ctx: CanvasRenderingContext2D, door: number, passenger?: { actor: Player; cabin: Cabin }, standing = false) {
+  // Where the body ends, its skirt begins, and its lamps, plate, vents and bumper sit, in each layout.
+  const bottom = standing ? -37 : -15, skirt = standing ? -69 : -65, lamp = standing ? -57 : -50, lampHeight = standing ? 11 : 17
+  const plate = standing ? -55 : -40, vents = standing ? -79 : -71, bumper = standing ? -43 : -21
   // A narrow side doorway lets the robot step around the bus's left side.
   ctx.fillStyle = '#303b35'
-  ctx.fillRect(-65, -22, 15, BUS_REAR_WHEEL_BOTTOM_Y + 22); ctx.fillRect(50, -22, 15, BUS_REAR_WHEEL_BOTTOM_Y + 22)
+  if (!standing) { ctx.fillRect(-65, -22, 15, BUS_REAR_WHEEL_BOTTOM_Y + 22); ctx.fillRect(50, -22, 15, BUS_REAR_WHEEL_BOTTOM_Y + 22) }
   if (door > 0) {
-    ctx.fillStyle = '#31463e'; ctx.fillRect(-79, -109, 12 * door, 94)
-    ctx.fillStyle = '#b1b39d'; ctx.fillRect(-87, -16, 20 * door, 5)
+    ctx.fillStyle = '#31463e'; ctx.fillRect(-79, -109, 12 * door, bottom + 109)
+    ctx.fillStyle = '#b1b39d'; ctx.fillRect(-87, bottom - 1, 20 * door, 5)
   }
-  ctx.fillStyle = '#d3cfb8'; ctx.beginPath(); ctx.roundRect(-72, -166, 144, 151, [13, 13, 4, 4]); ctx.fill()
-  ctx.fillStyle = '#748878'; ctx.fillRect(-72, -65, 144, 45)
-  ctx.fillStyle = '#9caa98'; ctx.fillRect(-72, -65, 144, 4)
+  ctx.fillStyle = '#d3cfb8'; ctx.beginPath(); ctx.roundRect(-72, -166, 144, bottom + 166, [13, 13, 4, 4]); ctx.fill()
+  ctx.fillStyle = '#748878'; ctx.fillRect(-72, skirt, 144, bottom - 5 - skirt)
+  ctx.fillStyle = '#9caa98'; ctx.fillRect(-72, skirt, 144, 4)
   ctx.fillStyle = '#334b4a'; ctx.beginPath(); ctx.roundRect(-59, -142, 118, 60, 4); ctx.fill()
   ctx.save(); ctx.beginPath(); ctx.roundRect(-57, -140, 114, 56, 3); ctx.clip()
   // The row ahead, then the robot in the aisle beyond the back seat, which hides it below the waist.
@@ -50,13 +63,23 @@ function drawBusRear(ctx: CanvasRenderingContext2D, door: number, passenger?: { 
   ctx.fillStyle = '#b3c6bf55'; path(ctx, [[-56, -139], [-22, -139], [-56, -119]])
   ctx.fillStyle = '#405448'; ctx.fillRect(-34, -158, 68, 9)
   ctx.fillStyle = '#e2e0c4'; ctx.font = `6px ${MESSAGE_SCREEN_FONT}`; ctx.textAlign = 'center'; ctx.fillText('OUTBOUND', 0, -151)
-  ctx.fillStyle = '#9b6557'; ctx.fillRect(-64, -50, 11, 17); ctx.fillRect(53, -50, 11, 17)
-  ctx.fillStyle = '#bd9a68'; ctx.fillRect(-64, -56, 11, 5); ctx.fillRect(53, -56, 11, 5)
-  ctx.fillStyle = '#aab0a0'; ctx.fillRect(-17, -40, 34, 10)
-  ctx.fillStyle = '#647366'; ctx.fillRect(-10, -37, 20, 3)
+  ctx.fillStyle = '#9b6557'; ctx.fillRect(-64, lamp, 11, lampHeight); ctx.fillRect(53, lamp, 11, lampHeight)
+  ctx.fillStyle = '#bd9a68'; ctx.fillRect(-64, lamp - 6, 11, 5); ctx.fillRect(53, lamp - 6, 11, 5)
+  ctx.fillStyle = '#aab0a0'; ctx.fillRect(-17, plate, 34, 10)
+  ctx.fillStyle = '#647366'; ctx.fillRect(-10, plate + 3, 20, 3)
   ctx.fillStyle = '#53665b'
-  for (let i = 0; i < 3; i++) ctx.fillRect(-26, -71 + i * 3, 52, 1)
-  ctx.fillStyle = '#596a5d'; ctx.fillRect(-76, -21, 152, 7)
+  for (let i = 0; i < 3; i++) ctx.fillRect(-26, vents + i * 3, 52, 1)
+  ctx.fillStyle = '#596a5d'; ctx.fillRect(-76, bumper, 152, 7)
+}
+
+/** The bus's back for the 3D renderer: standing on `ground` at `x`, `scale` about the middle of its wheels' footing. */
+export function drawBusStanding(ctx: CanvasRenderingContext2D, x: number, ground: number, scale: number, door: number, passenger?: { actor: Player; cabin: Cabin }) {
+  ctx.save(); ctx.translate(x, ground); ctx.scale(scale, scale); ctx.translate(0, -STAND_GROUND)
+  drawBusRear(ctx, door, passenger, true); ctx.restore()
+}
+/** The stop's sign alone, for the 3D renderer. */
+export function drawBusStopSign(ctx: CanvasRenderingContext2D, goal: Goal) {
+  ctx.save(); drawBusStop(ctx, goal.x, goal.y, false); ctx.restore()
 }
 
 function drawBusStop(ctx: CanvasRenderingContext2D, busX: number, ground: number, bench = true) {

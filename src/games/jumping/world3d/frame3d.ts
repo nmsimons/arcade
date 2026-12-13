@@ -26,6 +26,8 @@ import { wallLettering } from '../wallDoor.ts'
 import { clearOfStructure } from './wallClear.ts'
 import { drawLandscape, hasRegionLighting } from '../environment.ts'
 import { drawTerrainGroundCover, groundCoverRoots } from '../terrainGroundCover.ts'
+import { drawBusStanding, drawBusStopSign } from '../busEndingRender.ts'
+import { busPlacement, busShade, busSolid } from './bus3d.ts'
 import { EnvironmentLighting } from '../environmentLighting.ts'
 import { DAY_AMBIENT_EXPOSURE, DAYLIGHT_DIRECTION } from '../daylight.ts'
 import { ambientExposure, nightModeEnabled } from '../ambientLight.ts'
@@ -230,7 +232,7 @@ const LETTERING_MARGIN = 24
 const HATCH_HALF_DEPTH = 20
 /** How far past the view a lamp's kept field reaches, as a share of the view's larger side. */
 const FIELD_MARGIN = .25
-const PLAYER_ID = FIGURE_SELF, PLATE_ID = 40, MECHANISM_ID = 50, LADDER_ID = 60, PIPE_ID = 70, PANEL_ID = 80, BAY_ID = 90, PROP_ID = 100
+const PLAYER_ID = FIGURE_SELF, BUS_ID = 30, PLATE_ID = 40, MECHANISM_ID = 50, LADDER_ID = 60, PIPE_ID = 70, PANEL_ID = 80, BAY_ID = 90, PROP_ID = 100
 /** Every charging bay and pod in the level: where it stands and its width scale (render.ts draws the same). */
 function chargingBays(level: JumpLevel) {
   const bays: { at: { x: number; y: number }; widthScale: number }[] = []
@@ -254,8 +256,10 @@ export interface Frame3DView extends View3D { restZoom?: number; lightScale?: nu
 interface PlaneSpec { z: number; depthZ?: number; share: number; anySide: boolean; self: number; glass?: boolean }
 const WALL: PlaneSpec = { z: WALL_Z, share: WALL_SHARE, anySide: false, self: 0 }
 /** A landscape's sky, where the back wall would be: it takes no light and no shadow. The view it is drawn for reaches
- * a little past the camera's own, as the wall's plane shows more of the level than the cut does. */
-const SKY: PlaneSpec = { z: WALL_Z, share: 0, anySide: false, self: 0 }
+ * a little past the camera's own, as the wall's plane shows more of the level than the cut does. It is tested in depth
+ * far behind that plane, so the bus leaving past the ground's far edge is seen against it (bus3d.ts). */
+const SKY_DEPTH = 296
+const SKY: PlaneSpec = { z: WALL_Z, depthZ: SKY_DEPTH, share: 0, anySide: false, self: 0 }
 const SKY_MARGIN = .12
 /** Plates on the wall: drawn on its plane, so snapped with it, and drawn after its art, which they cover in the depth test (LEQUAL). */
 const PLATE: PlaneSpec = { z: WALL_Z, share: WALL_SHARE, anySide: false, self: PLATE_ID }
@@ -508,10 +512,12 @@ export class World3DFrame {
     let playerZ = this.playerZ
     // Through a door (not the overlook's open edge) the robot turns its back and walks in, and comes
     // out stepping toward us in profile (poses/doorwayPose.ts).
-    const throughDoor = !!run.exit && !run.exit.hatch && (!!run.hub || level.goal?.kind !== 'overlook')
+    // The bus is boarded through its side: the robot walks on into it at the play plane (bus3d.ts).
+    const boardingBus = !!run.exit && !run.hub && level.goal?.kind === 'bus'
+    const throughDoor = !!run.exit && !run.exit.hatch && !boardingBus && (!!run.hub || level.goal?.kind !== 'overlook')
     const steppingOut = !run.started && !!run.entrance && doorwayEntrance(level.entrance) && !run.entrance.kind
     if (throughDoor) playerZ = DOORWAY_Z * doorwayWalkIn(run.exit!.elapsed)
-    else if (run.exit && !run.exit.hatch) playerZ = DOORWAY_Z * goalEase(run.exit.elapsed / .5)
+    else if (run.exit && !run.exit.hatch && !boardingBus) playerZ = DOORWAY_Z * goalEase(run.exit.elapsed / .5)
     else if (steppingOut) playerZ = DOORWAY_Z * (1 - goalEase(run.entrance!.elapsed / ENTRANCE_WALK_SECONDS))
     else if (!run.started && run.entrance?.kind === 'charging-bay') playerZ = POD_SLEEP_Z * (1 - goalEase(podStepOut(run.entrance.elapsed)))
     const ROBOT: PlaneSpec = { z: playerZ, share: 1, anySide: true, self: PLAYER_ID }
@@ -585,6 +591,14 @@ export class World3DFrame {
     }
     // Crates and balls take all of a lamp, as today's props do: at half they read a shade darker than today's at night.
     meshes.set('props', { buffer: 'loose', range: loose.range(propsStart), share: 1, thing: true })
+    // The bus at the end (bus3d.ts): its body and wheels, and the ground in its shade.
+    const bus = level.goal?.kind === 'bus' ? busPlacement(level.goal, run.busDeparture, run.exit?.elapsed ?? 0) : null
+    const busStart = loose.start()
+    if (bus) busSolid(loose, bus, BUS_ID, night ? .65 : 0)
+    meshes.set('bus', { buffer: 'loose', range: loose.range(busStart), share: 1 })
+    const busShadeStart = loose.start()
+    if (bus) busShade(loose, bus)
+    meshes.set('bus-shade', { buffer: 'loose', range: loose.range(busShadeStart), glass: true })
     meshes.set('bays', { buffer: 'structure', range: fixtures.bays })
     // Gates and lifts: prisms through the room's whole depth, moving with the mechanism; a gate closes the corridor.
     const mechanismsStart = loose.start()
@@ -803,8 +817,10 @@ export class World3DFrame {
         } else if (run.exit) {
           ctx.save()
           if (run.exit.hatch) clipBelow(ctx, level.climbables.ladders[run.exit.hatch.ladder]?.top ?? -Infinity)
-          else ctx.globalAlpha = throughDoor ? doorwayExitOpacity(run.exit.elapsed) : 1 - goalEase((run.exit.elapsed - .25) / .5)
-          drawPlayer(p, throughDoor ? doorwayExitPose(presentedAthletePose(p), run.exit.elapsed) : undefined); ctx.restore()
+          else if (!boardingBus) ctx.globalAlpha = throughDoor ? doorwayExitOpacity(run.exit.elapsed) : 1 - goalEase((run.exit.elapsed - .25) / .5)
+          // Aboard the bus it is the passenger seen through the rear window; the robot outside is drawn no more.
+          if (!(boardingBus && run.busDeparture)) drawPlayer(p, throughDoor ? doorwayExitPose(presentedAthletePose(p), run.exit.elapsed) : undefined)
+          ctx.restore()
         } else {
           on(MATTER, () => drawMovementEffects(ctx, p, paint, true))
           const glance = idleGlance(p, run.activeTime, robotsStir(run))
@@ -814,9 +830,15 @@ export class World3DFrame {
       on(PLAY, () => {
         on(EFFECTS, () => drawSparkEffects(ctx, run, effect))
         on(EFFECTS, () => drawGadgets(ctx, run, effect, playerExposure))
-        // The bus, seen from behind as today's: flat on the play plane, over the robot it takes aboard, and through
-        // its ending (it drives away into the picture, today's art shrinking it toward the horizon).
-        if (level.goal?.kind === 'bus') drawGoal(ctx, level.goal, run.goalLit, paint, run.busDeparture, run.exit?.elapsed ?? 0)
+        // The bus (bus3d.ts): its stop's sign on the play plane, its solid, and today's rear view on its back, standing on
+        // its wheels. The robot boards through its side, at the play plane, and is hidden inside it.
+        if (level.goal?.kind === 'bus') {
+          const goal = level.goal
+          paint(ctx, .65, () => drawBusStopSign(ctx, goal))
+          recorder.mesh('bus-shade'); recorder.mesh('bus')
+          if (bus) on({ z: bus.z, share: 1, anySide: false, self: BUS_ID }, () => paint(ctx, .65, () => drawBusStanding(ctx, bus.x, bus.y, bus.scale, bus.door,
+            bus.cabin && run.busDeparture ? { actor: run.busDeparture.passenger, cabin: bus.cabin } : undefined)))
+        }
         // Every pod's cover, glass and bezel, on the housing's front just behind the play plane: drawn after all that can
         // stand behind it (the robots asleep in it), since its glass writes depth over what it covers.
         on(BAY_COVER, () => {

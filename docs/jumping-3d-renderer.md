@@ -237,7 +237,7 @@ and screens; the marks on a structure's front.
 | Water | A volume through the room's depth: a pale top surface following the waves, and a front tint over what swims in it, as today. |
 | Force fields | A sheet through the room's depth, in its ink, lit by itself. |
 | Hazard trim, ice glaze, ground cover, wear marks | On the faces they belong to: trim on the front's lip and the top's front edge; glaze and cover on the top; wear on the front. |
-| Sky, clouds, cave and painted back walls, the bus | The sky and its clouds flat where the back wall would be, drawn each frame for the view; the cave's and buildings' walls on the wall's plane; the bus today's art, flat on the play plane (section 12, "Outdoors"). |
+| Sky, clouds, cave and painted back walls, the bus | The sky and its clouds flat where the back wall would be, drawn each frame for the view; the cave's and buildings' walls on the wall's plane; the bus a solid standing on the ground, today's rear view on its back (section 12, "Outdoors" and "The bus is a solid"). |
 
 Rules that apply to all of it:
 
@@ -1077,9 +1077,8 @@ The owner's next round (2026-12-12):
   own, drawn each frame for the view on the back wall's plane (the clouds
   drift against the camera as today's), fully exposed, taking no shadow; the
   kept wall holds only the cave's and the buildings' walls. The ground and the
-  rocks are structure as anywhere, with the sky behind them. The bus is
-  today's art, seen from behind, flat on the play plane, drawn over the robot
-  it takes aboard and through its ending. Nothing now declines but a machine
+  rocks are structure as anywhere, with the sky behind them. The bus is a
+  solid (below). Nothing now declines but a machine
   with no WebGL. A bus ending after a level whose goal is not the bus is still
   its own Canvas scene (UntitledJumpingGame.tsx).
 - **A crate's or a ball's shadow on a ball covers it by degrees.** A ball
@@ -1122,6 +1121,24 @@ The owner's next round (2026-12-12):
   roots between the first row's, lit as the room's art: the top reads as
   planted ground, the last row against the sky or the wall, and the robot's
   feet are in the grass. The side view's own row is unchanged.
+- **The bus is a solid standing on the ground (bus3d.ts).** Today's rear
+  view hangs in front of the ground, its wheels 32 below the ground line; on
+  the play plane of a room with depth that read as a bus sunk into the grass
+  (the owner: "the bus at the end isn't right at all anymore. It was
+  optimized for the 2D look"). In 3D its back is at the cut and its body
+  runs back through the depth nearly to the ground's far edge: a roof with
+  rounded shoulders, flanks in the cream and the green skirt, four wheels on
+  the ground, and the ground under it in its shade. The rear view on its back
+  is today's, laid out to stand on its wheels: everything below the rear
+  window is closed up by 32 so the roof stays where the solid body the robot
+  can stand on has it (drawBusStanding). The side view's layout and its
+  ending's timing are unchanged, for the studio and the Canvas ending.
+  The robot boards through the bus's side at the play plane, walking on into
+  the body, which hides it; it is not turned or faded as at a door. Leaving,
+  the bus drives away into the depth on its wheels, growing smaller on
+  today's timing, up the ground's top to its far edge and down behind it,
+  where the ground hides it. The sky is tested in depth far behind the back
+  wall's plane, so the bus is seen against it past the edge.
 - **The lamps are on the wall (polish D).** The 3D shade hanging at `LAMP_Z` in
   front of the wall is gone, and with it `LAMP_Z`: every lamp and floor spot is
   today's bell drawn on the back wall, turned as today's, its lens bar at the

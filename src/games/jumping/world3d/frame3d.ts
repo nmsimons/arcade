@@ -116,7 +116,7 @@ export const PLATE_DEPTH = 3
  * this far short of the cut and of the wall, its housing 3 nearer each. It stops short of the cut so that nothing of
  * a plate shows on the terrain's front.
  */
-const PAD_MARGIN = 21
+const PAD_MARGIN = 30
 const PAD_FRONT = CUT_Z + PAD_MARGIN, PAD_BACK = WALL_Z - PAD_MARGIN
 /**
  * Water's top seen across the room: pale, as still water is at a glancing look, but glass, so what stands in the

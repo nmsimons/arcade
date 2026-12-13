@@ -1029,6 +1029,48 @@ The owner's next round (2026-12-12):
   owner: "Ultimately falling back to 2D should not be possible. It is useful
   for the level editor but that's it." What still declines holds for a whole
   level or machine: no WebGL, a landscape, the bus.
+- **A doorway is one side step, both ways (supersedes section 8's going in).**
+  Going in, the robot eases to the door's middle as today and then, still in
+  profile, lifts its far leg once and steps sideways into the opening (0.2 to
+  0.85 s) as the dark takes it; coming out it lifts the near leg once. It
+  turned its back and walked in for a while; the owner, 2026-12-12: "Door
+  animation should always just be a side step. The turn and walk through is
+  awkward."
+- **Ladders, lighter.** Stiles 3 wide and 6 deep, 18 apart overall, rungs 2.5
+  high, in a steel between today's ladder grey and the heavy first pass
+  (`#788788`, rungs `#869592`). They were 4, 8, 20 and 3 in `#64727a`: the
+  owner, "Ladders are much better but are too dark and heavy now."
+- **Emitter heads on the back wall (supersedes "Emitter rails").** A force
+  field's emitter at each end is a head on the back wall, standing on the
+  surface the field ends on: today's cap (12 across, 8 out of the surface), 20
+  proud of the wall, with the cap's pale bar and its lens bar on the front and
+  the lens along its inner face. From the head a thin lens strip, flush, runs
+  across the surface to the cut: the slot the sheet leaves by. Live, the lens
+  is its own light. Rails through the whole depth were bumps across the
+  robot's way (the owner: "Forcefield emitters look like they should be solid
+  but aren't"); flush strips alone had no presence ("Emitters as flush strips
+  doesn't look cool"); a dark channel on the wall joining the heads was tried
+  and taken out ("I like what you did with the emitters. Except the really
+  dark band on the back wall"). Today's cap art is no longer drawn at the cut;
+  the field's own art is given the field with its caps moved out into the
+  surfaces, clipped to the field, so the beam runs surface to surface.
+- **A floor plate sits on its floor.** A plate is let into its face and its
+  pad is flush when pressed, so a plate the level has a little under the floor
+  (Buoyancy's, on its pool's sloping floor, is nearly 2 under) was buried
+  whole once pressed: the owner, "In buoyancy you can't see that the ball
+  underwater is pushing down a pressure plate." A floor plate not mounted on a
+  mechanism takes the highest of the floor under its ends and middle (within
+  6) when that is above its own height. Drawing only.
+- **Resting on a ladder (drawing only, both renderers).** A climber that stops
+  eases over 0.24 s out of its stroke into one stance: both feet on a rung,
+  hips 27 above it, both hands on the rung four above (56), just over the
+  head; the body moves at most half a rung from where the climb has it, and
+  rejoins the stroke over 0.16 s when the climb goes on
+  (climbables.ts `ladderStance`, `anim.ladderRest`). Frozen in its stroke it
+  could hang by one high hand with a knee at its hip: the owner, "When the
+  player stops on a ladder the model should shift into a natural position.
+  Sometimes it looks super awkward." No stance where the ladder has no such
+  pair of rungs in reach, while boarding from the top, or hanging.
 - **The lamps are on the wall (polish D).** The 3D shade hanging at `LAMP_Z` in
   front of the wall is gone, and with it `LAMP_Z`: every lamp and floor spot is
   today's bell drawn on the back wall, turned as today's, its lens bar at the

@@ -100,6 +100,7 @@ import { MeshBuilder, type MeshRange } from './meshes.ts'
 import { pixelGrid, snapLength, snapRect } from '../pixelGrid.ts'
 import { buildStructure, structureShapes } from './structure.ts'
 import { pointInside } from '../geometry.ts'
+import { groundAt } from '../terrain.ts'
 import { ballSolid, crateSeats, crateSolid, drawCrateFront, panelFitting, panelSolid, propDepth } from './props3d.ts'
 import { faceValues } from './palette3d.ts'
 
@@ -150,6 +151,21 @@ function inlaidPlate(side: PlateSide, x: number, y: number, length: number, inse
     case 'right': return { housing: [x - 3, y - inset, 3 + HAIR, long], pad: [x - 3, y, 3 + out, length] } satisfies Record<string, Rect>
     case 'left': return { housing: [x - HAIR, y - inset, 3 + HAIR, long], pad: [x - out, y, 3 + out, length] } satisfies Record<string, Rect>
   }
+}
+/**
+ * A floor plate's height: the floor's own where the level has the plate a little under it. A plate is let into its
+ * face and its pad is flush when pressed, so one authored under the floor (Buoyancy's, on its pool's sloping floor,
+ * is nearly 2 under) was buried whole as soon as it was pressed: the owner, 2026-12-12, "In buoyancy you can't see
+ * that the ball underwater is pushing down a pressure plate." Seated on the highest of the floor under it, it is
+ * flush there and never under.
+ */
+function seatedPlateY(x: number, y: number, length: number, platforms: Parameters<typeof groundAt>[0]) {
+  let top = y
+  for (const along of [0, .5, 1]) {
+    const ground = groundAt(platforms, x + length * along, y, 6)
+    if (ground) top = Math.min(top, ground.y)
+  }
+  return top
 }
 /**
  * How far out of the face the nearest loose thing over a plate stands (Infinity with none near): a pad never stands
@@ -279,17 +295,53 @@ const FIELD_FAR_STRENGTH = .55
 /** Today's lens inks (forceFieldRender.ts): the bar on a cap's inner end is the edge of the lens the sheet leaves by. */
 const FIELD_LENS = { player: { live: '#c1efff', pending: '#67badc', off: '#859aa3' }, objects: { live: '#ffd4cb', pending: '#d37878', off: '#a8898c' } }
 /**
- * A rail's inner face, where its lens is: the face toward the field, and the lens's rectangle on it (today's bar is
- * 8 of the cap's 12 across). `first` is the cap at the field's start.
+ * A force field's emitter at one end: a head on the back wall, standing on the surface the field ends on, and its
+ * lens, a thin strip from the head across that surface to the cut, the slot the sheet leaves by. `first` is the
+ * field's start. The head is today's cap (12 across the field, 8 out of the surface), EMITTER_HEAD proud of the wall.
+ * Rails through the whole depth at that height were bumps across the robot's way that looked solid and were not (the
+ * owner, 2026-12-12: "Forcefield emitters look like they should be solid but aren't"); strips flush in the surface
+ * alone had no presence ("Emitters as flush strips doesn't look cool"). On the wall the hardware is real and behind
+ * everything that passes: the robot walks in front of it. A dark channel on the wall joining the two heads was tried
+ * and taken out (the owner liked the heads, "Except the really dark band on the back wall").
  */
-function railLens(f: { x: number; y: number; w: number; h: number; orientation?: string }, first: boolean) {
+function emitter(f: { x: number; y: number; w: number; h: number; orientation?: string }, first: boolean) {
   return f.orientation === 'horizontal'
-    ? { axis: 'x' as const, at: first ? f.x + 8 : f.x + f.w - 8, out: first ? 1 : -1, from: f.y + 2, to: f.y + 10 }
-    : { axis: 'y' as const, at: first ? f.y + 8 : f.y + f.h - 8, out: first ? 1 : -1, from: f.x + f.w - 10, to: f.x + f.w - 2 }
+    ? { axis: 'x' as const, at: first ? f.x : f.x + f.w, out: first ? 1 : -1, from: f.y, to: f.y + 12 }
+    : { axis: 'y' as const, at: first ? f.y : f.y + f.h, out: first ? 1 : -1, from: f.x + f.w - 12, to: f.x + f.w }
 }
-/** A force field's two emitter caps, as today's draws them. */
-const emitterCaps = (f: { x: number; y: number; w: number; h: number; orientation?: string }): Rect[] => f.orientation === 'horizontal'
-  ? [[f.x, f.y, 8, 12], [f.x + f.w - 8, f.y, 8, 12]] : [[f.x + f.w - 12, f.y, 12, 8], [f.x + f.w - 12, f.y + f.h - 8, 12, 8]]
+const EMITTER_HEAD = 20, HEAD_Z = WALL_Z - EMITTER_HEAD, CAP = 8
+/** A strip facing the field, `lift` off the emitter's surface and `inset` in from its sides, from `z0` back to `z1`. */
+function emitterStrip(to: MeshBuilder, e: ReturnType<typeof emitter>, lift: number, inset: number, z0: number, z1: number, ink: string, floor: number) {
+  const at = e.at + e.out * lift, a = e.from + inset, b = e.to - inset
+  if (e.axis === 'y') {
+    if (e.out > 0) to.quad([a, at, z0], [b, at, z0], [b, at, z1], [a, at, z1], [0, 1, 0], ink, MECHANISM_ID, floor)
+    else to.quad([a, at, z1], [b, at, z1], [b, at, z0], [a, at, z0], [0, -1, 0], ink, MECHANISM_ID, floor)
+  } else if (e.out > 0) to.quad([at, a, z0], [at, a, z1], [at, b, z1], [at, b, z0], [1, 0, 0], ink, MECHANISM_ID, floor)
+  else to.quad([at, a, z1], [at, a, z0], [at, b, z0], [at, b, z1], [-1, 0, 0], ink, MECHANISM_ID, floor)
+}
+/** A bar on the front of an emitter's head, as today's cap art has them: from `near` to `far` out of the surface, 2 in from the sides. */
+function emitterBar(to: MeshBuilder, e: ReturnType<typeof emitter>, near: number, far: number, ink: string, floor: number) {
+  const u0 = e.at + e.out * near, u1 = e.at + e.out * far, lo = Math.min(u0, u1), hi = Math.max(u0, u1), a = e.from + 2, b = e.to - 2, z = HEAD_Z - HAIR
+  if (e.axis === 'y') to.quad([a, lo, z], [b, lo, z], [b, hi, z], [a, hi, z], [0, 0, -1], ink, MECHANISM_ID, floor)
+  else to.quad([lo, a, z], [hi, a, z], [hi, b, z], [lo, b, z], [0, 0, -1], ink, MECHANISM_ID, floor)
+}
+/** An emitter's head: a box on the wall, with the pale bar of today's cap on its front. */
+function emitterHead(to: MeshBuilder, e: ReturnType<typeof emitter>, floor: number) {
+  const u0 = e.at, u1 = e.at + e.out * CAP, lo = Math.min(u0, u1), hi = Math.max(u0, u1)
+  if (e.axis === 'y') to.box(e.from, lo, HEAD_Z, e.to, hi, WALL_Z, slabFaces('#526571'), MECHANISM_ID, floor)
+  else to.box(lo, e.from, HEAD_Z, hi, e.to, WALL_Z, slabFaces('#526571'), MECHANISM_ID, floor)
+  emitterBar(to, e, 2, 4, '#a5b2b7', floor)
+}
+/** Today's art draws a cap at each end of a field: it is given the field with its caps moved out into the surfaces. */
+const beamField = <F extends { x: number; y: number; w: number; h: number; orientation?: string }>(f: F): F => f.orientation === 'horizontal'
+  ? { ...f, x: f.x - CAP, w: f.w + CAP * 2 } : { ...f, y: f.y - CAP, h: f.h + CAP * 2 }
+/** A live field's beam from surface to surface: the clip for today's art. `across` is how far it shows either side of the band. */
+function beamClip(ctx: CanvasRenderingContext2D, f: { x: number; y: number; w: number; h: number; orientation?: string }, across: number) {
+  ctx.beginPath()
+  if (f.orientation === 'horizontal') ctx.rect(f.x, f.y + 6 - across, f.w, across * 2)
+  else ctx.rect(f.x + f.w - 6 - across, f.y, across * 2, f.h)
+  ctx.clip()
+}
 /** The robots on the play plane: figures, so they take the shadows loose things cast on each other (on trial). */
 const FIGURE: PlaneSpec = { z: 0, share: 1, anySide: true, self: FIGURE_SELF }
 
@@ -381,13 +433,10 @@ export class World3DFrame {
       for (const [i, panel] of this.panels.entries()) panelSolid(fixed, panel, PANEL_ID + i % 10)
       const panels = fixed.range(panelsStart), baysStart = fixed.start()
       for (const bay of chargingBays(level)) bayHousing(fixed, bay.at, bay.widthScale, BAY_ID)
-      // Force fields' emitters: rails through the room's depth at each end of the field, as its sheet runs (the owner:
-      // "Forcefield emitters should extend backwards. They currently are just flat."). Today's cap art (lens bars
-      // included) is drawn on the rail's front, which stands a hair behind the cut so that art wins the depth test.
+      // Force fields' emitters: a head on the back wall at each end of the field (the owner, earlier: "Forcefield
+      // emitters should extend backwards. They currently are just flat.").
       const bays = fixed.range(baysStart), railsStart = fixed.start()
-      for (const { definition: f } of run.forceFields) {
-        for (const [x, y, w, h] of emitterCaps(f)) fixed.box(x, y, CUT_Z + .1, x + w, y + h, WALL_Z, slabFaces('#526571'), MECHANISM_ID, night ? .65 : 0)
-      }
+      for (const { definition: f } of run.forceFields) for (const first of [true, false]) emitterHead(fixed, emitter(f, first), night ? .65 : 0)
       const rails = fixed.range(railsStart), after = (r: MeshRange) => ({ first: r.first + count, count: r.count })
       const vertices = new Float32Array(solid.length + fixed.view.length)
       vertices.set(solid); vertices.set(fixed.view, solid.length)
@@ -481,27 +530,25 @@ export class World3DFrame {
       const f = field.definition, ink = f.mode === 'objects' ? FIELD_SHEET.objects : FIELD_SHEET.player
       if (f.orientation === 'horizontal') {
         const y = f.y + 6
-        loose.quad([f.x + 7, y, CUT_Z], [f.x + f.w - 7, y, CUT_Z], [f.x + f.w - 7, y, WALL_Z], [f.x + 7, y, WALL_Z], [0, -1, 0], ink, 0, 1)
+        loose.quad([f.x, y, CUT_Z], [f.x + f.w, y, CUT_Z], [f.x + f.w, y, WALL_Z], [f.x, y, WALL_Z], [0, -1, 0], ink, 0, 1)
       } else {
         const x = f.x + f.w - 6
-        loose.quad([x, f.y + 7, CUT_Z], [x, f.y + f.h - 7, CUT_Z], [x, f.y + f.h - 7, WALL_Z], [x, f.y + 7, WALL_Z], [-1, 0, 0], ink, 0, 1)
+        loose.quad([x, f.y, CUT_Z], [x, f.y + f.h, CUT_Z], [x, f.y + f.h, WALL_Z], [x, f.y, WALL_Z], [-1, 0, 0], ink, 0, 1)
       }
     }
     meshes.set('sheets', { buffer: 'loose', range: loose.range(sheetsStart), glass: true })
-    // Each rail's lens: a strip along its inner face through the depth, the slot the sheet leaves by. Live, it is its
-    // own light in today's bright ink; pending or off, today's duller inks, lit as the rail is.
+    // Each emitter's lens: the bar on its head's front and inner face, and a thin strip from the head across the
+    // surface to the cut, the slot the sheet leaves by. Live, it is its own light in today's bright ink; pending or
+    // off, today's duller inks, lit as the head is.
     const lensesStart = loose.start()
     for (const field of run.forceFields) {
       const f = field.definition, inks = f.mode === 'objects' ? FIELD_LENS.objects : FIELD_LENS.player
       const ink = field.active ? inks.live : field.pending ? inks.pending : inks.off, floor = field.active ? 1 : night ? .65 : 0
-      const z0 = CUT_Z + .1, z1 = WALL_Z
       for (const first of [true, false]) {
-        const lens = railLens(f, first), at = lens.at + lens.out * HAIR
-        if (lens.axis === 'y') {
-          if (lens.out > 0) loose.quad([lens.from, at, z0], [lens.to, at, z0], [lens.to, at, z1], [lens.from, at, z1], [0, 1, 0], ink, MECHANISM_ID, floor)
-          else loose.quad([lens.from, at, z1], [lens.to, at, z1], [lens.to, at, z0], [lens.from, at, z0], [0, -1, 0], ink, MECHANISM_ID, floor)
-        } else if (lens.out > 0) loose.quad([at, lens.from, z0], [at, lens.from, z1], [at, lens.to, z1], [at, lens.to, z0], [1, 0, 0], ink, MECHANISM_ID, floor)
-        else loose.quad([at, lens.from, z1], [at, lens.from, z0], [at, lens.to, z0], [at, lens.to, z1], [-1, 0, 0], ink, MECHANISM_ID, floor)
+        const e = emitter(f, first)
+        emitterBar(loose, e, 6, CAP, ink, floor)
+        emitterStrip(loose, e, CAP + HAIR, 2, HEAD_Z, WALL_Z, ink, floor)
+        emitterStrip(loose, e, HAIR, 4, CUT_Z + .1, HEAD_Z, ink, floor)
       }
     }
     meshes.set('lenses', { buffer: 'loose', range: loose.range(lensesStart) })
@@ -542,8 +589,8 @@ export class World3DFrame {
     // a plate, outlined, push its pad down as they arrive.
     const plateSpots: { side: PlateSide; x: number; y: number; length: number }[] = []
     for (const plate of level.triggers) if (plate.mode !== 'coins') {
-      const { x, y } = pressurePlatePosition(plate, run.mechanisms)
-      plateSpots.push({ side: plate.facing ?? (plate.ceiling ? 'ceiling' : 'floor'), x, y, length: plate.w })
+      const { x, y } = pressurePlatePosition(plate, run.mechanisms), side = plate.facing ?? (plate.ceiling ? 'ceiling' : 'floor')
+      plateSpots.push({ side, x, y: side === 'floor' && !plate.mount ? seatedPlateY(x, y, plate.w, level.platforms) : y, length: plate.w })
     }
     const onPlates = plateSpots.length ? looseBodies(run, (bx0, by0, bx1, by1) => plateSpots.some(({ side, x, y, length }) => {
       const [x0, y0, x1, y1] = side === 'floor' || side === 'ceiling' ? [x, y - 12, x + length, y + 12] : [x - 12, y, x + 12, y + length]
@@ -673,24 +720,17 @@ export class World3DFrame {
         for (const [i, m] of run.mechanisms.entries()) drawMechanism(ctx, m, corners[i])
       }, false))
       recorder.mesh('pads')
-      // Force fields: the emitter rails through the room, then today's art at the cut, the sheet's near edge.
+      // Force fields: the emitters' heads on the wall and their lenses.
       recorder.mesh('rails')
       recorder.mesh('lenses')
       // Where each live sheet meets the wall: today's beam between the rails, quieter, behind the sheet.
       on(FIELD_FAR, () => { for (const field of run.forceFields) if (field.active) {
         const f = field.definition
-        ctx.save(); ctx.beginPath()
-        if (f.orientation === 'horizontal') ctx.rect(f.x + 8, f.y - 24, f.w - 16, 60); else ctx.rect(f.x + f.w - 36, f.y + 8, 60, f.h - 16)
-        ctx.clip(); ctx.globalAlpha *= FIELD_FAR_STRENGTH
-        drawForceField(ctx, f, true, run.activeTime, false, false, paint); ctx.restore()
+        ctx.save(); beamClip(ctx, f, 30); ctx.globalAlpha *= FIELD_FAR_STRENGTH
+        drawForceField(ctx, beamField(f), true, run.activeTime, false, false, paint); ctx.restore()
       } })
-      // The emitter caps' own art at the cut, on the rails' fronts, clipped to them. The sheets and their near edge
-      // are drawn later, after the things that can stand in them.
-      on(CUT, () => { for (const field of run.forceFields) {
-        ctx.save(); ctx.beginPath()
-        for (const [x, y, w, h] of emitterCaps(field.definition)) ctx.rect(x, y, w, h)
-        ctx.clip(); drawForceField(ctx, field.definition, field.active, run.activeTime, false, field.pending, paint); ctx.restore()
-      } })
+      // The sheets and their near edge are drawn later, after the things that can stand in them. Today's cap art is
+      // not drawn: the emitters are heads on the back wall, with their lenses.
       on(PLAY, () => {
         if (level.goal && level.goal.kind !== 'bus') drawGoal(ctx, level.goal, run.goalLit, paint)
         for (const state of run.floatSwitches) drawFloatSwitchArm(ctx, state, paint)
@@ -763,7 +803,10 @@ export class World3DFrame {
       // Live fields' sheets and today's art at the cut, their near edge: translucent, so drawn after everything that can
       // stand in a field, and tested in depth, so the part of a sheet in front of a thing shows over it.
       recorder.mesh('sheets')
-      on(FIELD, () => { for (const field of run.forceFields) drawForceField(ctx, field.definition, field.active, run.activeTime, false, field.pending, paint) })
+      on(FIELD, () => { for (const field of run.forceFields) {
+        ctx.save(); beamClip(ctx, field.definition, 30)
+        drawForceField(ctx, beamField(field.definition), field.active, run.activeTime, false, field.pending, paint); ctx.restore()
+      } })
       // Water's front: today's tint, at the cut, over everything in the pool.
       on(WATER_FRONT, () => {
         for (const plate of run.water.plates) drawWaterRegion(ctx, plate, paint, waterSurface, run.waterSpaces.get(plate))

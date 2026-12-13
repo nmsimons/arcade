@@ -139,56 +139,44 @@ export function levelGaugeStates(level: { levelGauges?: readonly LevelGauge[]; g
   })
 }
 
-const BOARD = '#ebe4cf', BOARD_EDGE = '#8b9389', TICK = '#56645c', MARK = '#b04a3c', BRACKET = '#738575'
-const HEAD_SHADE = '#5f7064', LENS_BEZEL = '#4f5e54', LENS_OFF = '#9aa38e', LENS_ON = '#a9d56b'
+const BOARD = '#ebe4cf', TICK = '#8b9389', MARK = '#b04a3c', HOUSING = '#738575'
+const LENS_OFF = '#9aa38e', LENS_ON = '#a9d56b'
+/** A division every this far from the (top) mark, and how thick it and a mark are drawn. */
+const DIVISION = 24, DIVISION_THICKNESS = 2, MARK_THICKNESS = 4
 /**
- * A slim cream depth board with graduations and a bold mark at each switching height, hanging
- * from a steel head whose lens lights while the gauge reads. A two-mark gauge also stands on a
- * matching steel foot: the head's lens is the high mark's lamp and the foot's the low mark's.
- * The housings and lenses match the wall light and exit lamp, so the lights read as part of the
- * instrument. Wall art: the pool's own water passes in front of it. `active` lights the single
- * or low mark's lamp, `highActive` the high mark's.
+ * A slim cream depth board with a few plain divisions and a bold bar at each switching height,
+ * hanging from a steel head whose lens lights while the gauge reads. A two-mark gauge also stands
+ * on a matching steel foot: the head's lens is the high mark's lamp and the foot's the low mark's.
+ * Flat fills only, as the wall light and exit lamp are drawn: the housing's own colour is the
+ * lens's rim. (It had an edge line, fine graduations, pointers on each mark, a bezel round each
+ * lens and a shaded strip on each housing; the owner: "the only item in the game that still looks
+ * overly fussy and detailed is the level gauge.") Wall art: the pool's own water passes in front
+ * of it. `active` lights the single or low mark's lamp, `highActive` the high mark's.
  */
 export function drawLevelGauge(ctx: CanvasRenderingContext2D, gauge: LevelGauge, active: boolean, paint: WorldPaint = paintNormally, highActive = false) {
   const two = isTwoMarkGauge(gauge), board = levelGaugeBoard(gauge), left = gauge.x - LEVEL_GAUGE_WIDTH / 2, marks = levelGaugeMarks(gauge)
   ctx.save()
   paint(ctx, 0, () => {
-    // A bracket fixes the foot of a one-mark board to the wall; the head holds the top.
-    ctx.fillStyle = BRACKET
-    if (!two) ctx.fillRect(left - 2, board.bottom - 6, LEVEL_GAUGE_WIDTH + 4, 3)
-    ctx.fillStyle = BOARD; ctx.strokeStyle = BOARD_EDGE; ctx.lineWidth = 1.5
-    ctx.beginPath(); ctx.roundRect(left, board.top, LEVEL_GAUGE_WIDTH, board.bottom - board.top, 2); ctx.fill(); ctx.stroke()
-    // Graduations every 8 units from the (top) mark, longer every 24, all read from the left edge.
-    ctx.strokeStyle = TICK; ctx.lineWidth = 1.25; ctx.beginPath()
-    const first = Math.ceil((board.top + 4 - marks[0]) / 8), last = Math.floor((board.bottom - 4 - marks[0]) / 8)
+    ctx.fillStyle = BOARD
+    ctx.beginPath(); ctx.roundRect(left, board.top, LEVEL_GAUGE_WIDTH, board.bottom - board.top, 2); ctx.fill()
+    // Divisions counted from the (top) mark, half the board wide, none where a mark is or by the board's ends.
+    ctx.fillStyle = TICK
+    const first = Math.ceil((board.top + DIVISION / 2 - marks[0]) / DIVISION), last = Math.floor((board.bottom - DIVISION / 2 - marks[0]) / DIVISION)
     for (let step = first; step <= last; step++) {
-      const y = marks[0] + step * 8, long = step % 3 === 0
-      if (marks.some(mark => Math.abs(y - mark) < 4)) continue
-      ctx.moveTo(left + 1.5, y); ctx.lineTo(left + (long ? LEVEL_GAUGE_WIDTH - 2.5 : 5.5), y)
+      const y = marks[0] + step * DIVISION
+      if (marks.some(mark => Math.abs(y - mark) < DIVISION / 2)) continue
+      ctx.fillRect(left, y - DIVISION_THICKNESS / 2, LEVEL_GAUGE_WIDTH / 2, DIVISION_THICKNESS)
     }
-    ctx.stroke()
   })
-  // The marks stay faintly readable in the dark.
+  // The marks stay faintly readable in the dark. Each reaches past the board, so it shows beside a waterline at it.
   paint(ctx, .65, () => {
-    ctx.strokeStyle = MARK; ctx.fillStyle = MARK; ctx.lineWidth = 3; ctx.lineCap = 'butt'
-    const right = left + LEVEL_GAUGE_WIDTH
-    for (const y of marks) {
-      ctx.beginPath(); ctx.moveTo(left - MARK_REACH, y); ctx.lineTo(right + MARK_REACH, y); ctx.stroke()
-      // Pointers either side stand taller than a waterline drawn across the mark, so it still shows when met.
-      ctx.beginPath()
-      ctx.moveTo(left, y); ctx.lineTo(left - MARK_REACH, y - 3.5); ctx.lineTo(left - MARK_REACH, y + 3.5); ctx.closePath()
-      ctx.moveTo(right, y); ctx.lineTo(right + MARK_REACH, y - 3.5); ctx.lineTo(right + MARK_REACH, y + 3.5); ctx.closePath()
-      ctx.fill()
-    }
+    ctx.fillStyle = MARK
+    for (const y of marks) ctx.fillRect(left - MARK_REACH, y - MARK_THICKNESS / 2, LEVEL_GAUGE_WIDTH + MARK_REACH * 2, MARK_THICKNESS)
   })
   const lamps = levelGaugeLamps(gauge)
   const housing = (lens: { x: number; y: number }, foot: boolean) => paint(ctx, 0, () => {
-    // A rounded steel housing, shaded where it grips the board.
-    const top = lens.y - HEAD_H / 2
-    ctx.fillStyle = BRACKET
-    ctx.beginPath(); ctx.roundRect(gauge.x - HEAD_W / 2, top, HEAD_W, HEAD_H, foot ? [2, 2, 5, 5] : [5, 5, 2, 2]); ctx.fill()
-    ctx.fillStyle = HEAD_SHADE; ctx.fillRect(gauge.x - HEAD_W / 2, foot ? top : top + HEAD_H - 3, HEAD_W, 3)
-    ctx.fillStyle = LENS_BEZEL; ctx.beginPath(); ctx.arc(lens.x, lens.y, LENS_R + 1.5, 0, Math.PI * 2); ctx.fill()
+    ctx.fillStyle = HOUSING
+    ctx.beginPath(); ctx.roundRect(gauge.x - HEAD_W / 2, lens.y - HEAD_H / 2, HEAD_W, HEAD_H, foot ? [2, 2, 5, 5] : [5, 5, 2, 2]); ctx.fill()
   })
   // Lit, a lens keeps its full colour in the dark, like a wall light.
   const lens = (at: { x: number; y: number }, lit: boolean) => paint(ctx, lit ? 1 : 0, () => {

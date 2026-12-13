@@ -992,6 +992,15 @@ export class Gl3D {
       }
     }
   }
+  /**
+   * The flat program for a pass that writes only the stencil (a fill's or clip's winding, a clip's cover, an unclip):
+   * its coverage mode, which returns before the lighting. Colour is masked, so nothing it gives is seen, and the same
+   * program places the same samples; but the lit shader loops over every lamp for every pixel, and a backdrop's clips
+   * cover the whole view several times over.
+   */
+  private useStencil(textures: readonly TexturePaint[], light: Light | null, plane: number | undefined) {
+    this.useFlat(2, textures, -1, light, plane)
+  }
   private draw(range: { first: number; count: number }) { if (range.count) this.gl.drawArrays(this.gl.TRIANGLES, range.first, range.count) }
 
   /** Colour passes test and write depth; stencil-only passes do neither. */
@@ -1090,8 +1099,9 @@ export class Gl3D {
         this.draw(pass.draw)
         break
       case 'stencil-fill':
-        this.useFlat(0, textures, pass.texture, light, plane)
+        this.useStencil(textures, light, plane)
         this.wind(pass.wind, depth, pass.evenOdd)
+        this.useFlat(0, textures, pass.texture, light, plane)
         this.st.stencilMask(0x0f); this.st.stencilFunc(gl.NOTEQUAL, 0, 0x0f); this.st.stencilOp(gl.KEEP, gl.KEEP, gl.ZERO)
         // A sample the winding counted but the depth test refuses keeps its count: clear it either way.
         this.st.stencilOpSeparate(gl.FRONT_AND_BACK, gl.KEEP, gl.ZERO, gl.ZERO)
@@ -1133,7 +1143,7 @@ export class Gl3D {
         break
       }
       case 'clip':
-        this.useFlat(0, textures, -1, light, plane)
+        this.useStencil(textures, light, plane)
         this.wind(pass.wind, depth, pass.evenOdd)
         this.st.colorMask(false, false, false, false); this.depth(false)
         this.st.stencilMask(0xff); this.st.stencilFunc(gl.NOTEQUAL, (depth + 1) << 4, 0x0f); this.st.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE)
@@ -1141,7 +1151,7 @@ export class Gl3D {
         this.st.colorMask(true, true, true, true); this.depth(true)
         break
       case 'unclip':
-        this.useFlat(0, textures, -1, light, plane)
+        this.useStencil(textures, light, plane)
         this.st.colorMask(false, false, false, false); this.depth(false)
         this.st.stencilMask(0xf0); this.st.stencilFunc(gl.LESS, depth << 4, 0xf0); this.st.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE)
         this.draw(pass.cover)

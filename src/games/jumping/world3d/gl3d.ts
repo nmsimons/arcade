@@ -20,6 +20,7 @@ import { VERTEX_BYTES } from '../webgl/scene.ts'
 import type { Light } from '../webgl/recorder.ts'
 import type { ShadowBatch } from '../lightingGpuShadows.ts'
 import { softwareRenderer } from '../webgl/glFrame.ts'
+import { layerSkipped } from '../measureLayers.ts'
 import { CUT_Z, DEPTH_RANGE, FIGURE_SELF, LENS, MATTER_SELF, STRIP_DEPTH, THIN_SHADOW_REACH, WALL_Z } from './space.ts'
 import { ROOF_MODULE, ROOF_ORIGIN, ROOF_SLOTS } from './fields3d.ts'
 import { DAYLIGHT_DIRECTION } from '../daylight.ts'
@@ -616,7 +617,7 @@ export class Gl3D {
     if (!gl || gl.isContextLost()) throw new Error('WebGL 2 is unavailable.')
     if (!allowSoftware && softwareRenderer(gl)) throw new Error('WebGL 2 runs in software.')
     this.gl = gl
-    this.samples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES) as number)
+    this.samples = layerSkipped('3d-msaa') ? 0 : Math.min(4, gl.getParameter(gl.MAX_SAMPLES) as number)
     const planeUniforms = ['size', 'plane', 'planeDepth', 'light', 'surface', ...LIGHT_UNIFORMS]
     this.flat = this.program(FLAT_VERTEX, FLAT_FRAGMENT, [...planeUniforms, 'paint', 'image', 'placement'])
     this.cover = this.program(FLAT_VERTEX, COVER_FRAGMENT, [...planeUniforms, 'coverage', 'tone'])
@@ -817,7 +818,7 @@ export class Gl3D {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.looseMesh.buffer); gl.bufferData(gl.ARRAY_BUFFER, plan.loose, gl.STREAM_DRAW)
 
     const masks = this.masks(plan.mask.width, plan.mask.height, plan.lamps.length + (plan.daylight ? 1 : 0))
-    this.drawMasks(masks)
+    if (!layerSkipped('3d-masks')) this.drawMasks(masks)
     this.sweepFields()
 
     // The world.
@@ -1015,7 +1016,7 @@ export class Gl3D {
       const plane = 'plane' in pass && pass.plane !== undefined ? pass.plane : inheritedPlane
       if (pass.kind === 'scene') {
         const scene = scenes.get(pass.name)
-        if (!scene) continue
+        if (!scene || layerSkipped(pass.name === 'backdrop' ? '3d-backdrop' : pass.name === 'terrain' ? '3d-terrain' : '3d-covers')) continue
         const uploaded = this.upload(scene)
         this.gl.bindVertexArray(uploaded.vao)
         this.passes(scene.passes, scene.textures, target, depthOffset + pass.depth, pass.light ?? inherited, plane, scenes, uploaded.vao)
@@ -1023,7 +1024,8 @@ export class Gl3D {
         continue
       }
       if (pass.kind === 'effect') { this.air(pass.name, depthOffset + pass.depth, vao); continue }
-      if (pass.kind === 'mesh') { this.drawMesh(pass.name, depthOffset + pass.depth, vao); continue }
+      if (pass.kind === 'mesh') { if (!layerSkipped('3d-meshes')) this.drawMesh(pass.name, depthOffset + pass.depth, vao); continue }
+      if (pass.kind === 'stencil-fill' && layerSkipped('3d-stencil-fills') || pass.kind === 'thin-max' && layerSkipped('3d-thin-max')) continue
       this.pass(pass, textures, target, depthOffset, inherited, plane)
     }
   }

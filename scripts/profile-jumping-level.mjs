@@ -25,8 +25,12 @@
 //     --trace                 Add one traced episode per section and variant at the largest size, and report how busy
 //                             each browser thread was (the GPU process's included), garbage collected per frame, and
 //                             the WebGL work per frame (draw calls, triangles, bytes uploaded, GPU memory held).
+//     --gl-calls              With --trace: count every WebGL call per frame, by name (adds overhead to traced episodes).
+//     --alloc                Add one allocation-sampled episode per section and variant at the largest size: bytes
+//                             allocated per frame (collected or not), and the functions that allocated them.
 //     --profile               Add one CPU-profiled episode per section, on the first bundle, for attribution.
 //                             Give that bundle readable names: --build <dir> --readable.
+//     --headed                A visible browser window, presented to the display at its refresh, in place of headless.
 //     --out <dir>             Results folder (default .local/perf/<level>-<time>).
 //
 // Each episode opens the level with its entrance moved to the section's start, waits for play, then runs
@@ -141,16 +145,53 @@ function threadBusy(events) {
   return [...busy].map(([key, us]) => ({ thread: `${processes.get(Number(key.split(':')[0])) ?? '?'} / ${names.get(key) ?? key}`, busyPercent: +(100 * us / (end - start)).toFixed(1) }))
     .sort((a, b) => b.busyPercent - a.busyPercent).slice(0, 12)
 }
+/** Garbage collection on the page's main thread between the markers: pauses counted, their total and the longest. */
+function gcPauses(events) {
+  const marks = events.filter(e => e.name === 'TimeStamp' && /perf-(input|end)/.test(e.args?.data?.message ?? ''))
+  const start = marks.find(e => e.args.data.message === 'perf-input')?.ts, end = marks.find(e => e.args.data.message === 'perf-end')?.ts
+  const main = new Set(events.filter(e => e.ph === 'M' && e.name === 'thread_name' && e.args.name === 'CrRendererMain').map(e => `${e.pid}:${e.tid}`))
+  if (start === undefined || end === undefined) return null
+  const pauses = { minor: [], major: [] }
+  for (const e of events) {
+    if (e.ph !== 'X' || !e.dur || e.ts < start || e.ts > end || !main.has(`${e.pid}:${e.tid}`)) continue
+    if (e.name === 'MinorGC' || e.name === 'V8.GC_SCAVENGER') pauses.minor.push(e.dur / 1000)
+    else if (e.name === 'MajorGC' || e.name === 'V8.GC_MARK_COMPACTOR') pauses.major.push(e.dur / 1000)
+  }
+  const seconds = (end - start) / 1e6
+  const sum = list => +list.reduce((a, b) => a + b, 0).toFixed(1)
+  return { seconds: +seconds.toFixed(1), minorCount: pauses.minor.length, minorMs: sum(pauses.minor), minorWorstMs: +Math.max(0, ...pauses.minor).toFixed(2),
+    majorCount: pauses.major.length, majorMs: sum(pauses.major), majorWorstMs: +Math.max(0, ...pauses.major).toFixed(2),
+    gcPercent: +(100 * (sum(pauses.minor) + sum(pauses.major)) / 1000 / seconds).toFixed(2) }
+}
+/** WebGL calls per frame between two counts (--gl-calls): in all, and the commonest by name. */
+function glCallCounts(before = {}, after = {}, frames) {
+  const per = Object.entries(after).map(([name, n]) => [name, +((n - (before[name] ?? 0)) / frames).toFixed(1)]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1])
+  return per.length ? { glCallsPerFrame: Math.round(per.reduce((sum, [, n]) => sum + n, 0)), glCalls: Object.fromEntries(per.slice(0, 30)) } : {}
+}
+/** A sampled heap profile as bytes allocated per frame, in all and by the functions that allocated them. */
+function allocationSummary(profile, frames) {
+  const self = new Map(), inclusive = new Map(); let total = 0
+  const walk = (node, names) => {
+    const frame = node.callFrame, where = frame.url.split('/').at(-1).split('?')[0] || '(native)'
+    const key = `${frame.functionName || '(anonymous)'} (${where}:${frame.lineNumber + 1})`, name = frame.functionName
+    const inner = name && !names.includes(name) ? [...names, name] : names
+    if (node.selfSize) { total += node.selfSize; self.set(key, (self.get(key) ?? 0) + node.selfSize); for (const n of inner) inclusive.set(n, (inclusive.get(n) ?? 0) + node.selfSize) }
+    for (const child of node.children ?? []) walk(child, inner)
+  }
+  walk(profile.head, [])
+  const top = (map, n) => [...map].sort((a, b) => b[1] - a[1]).slice(0, n).map(([name, bytes]) => ({ kbPerFrame: +(bytes / frames / 1024).toFixed(2), percent: +(100 * bytes / Math.max(1, total)).toFixed(1), name }))
+  return { kbPerFrame: +(total / frames / 1024).toFixed(1), frames, self: top(self, 40), inclusive: top(new Map([...inclusive].filter(([k]) => !k.startsWith('('))), 50) }
+}
 const median = values => values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)]
 
 const servers = await Promise.all(bundles.map((bundle, i) => preview({ logLevel: 'warn', build: { outDir: bundle.dir }, preview: { host: '127.0.0.1', port: 4193 + i, strictPort: true } })))
-const browser = await chromium.launch({ channel: option('browser') ?? 'msedge', args: ['--enable-gpu', '--enable-precise-memory-info'] })
+const browser = await chromium.launch({ channel: option('browser') ?? 'msedge', headless: !flag('headed'), args: ['--enable-gpu', '--enable-precise-memory-info'] })
 const results = []
 try {
   const host = await browser.newBrowserCDPSession(), { gpu } = await host.send('SystemInfo.getInfo'); await host.detach()
   if (gpu.featureStatus['2d_canvas'] !== 'enabled' || /swiftshader|llvmpipe|basic render/i.test(gpu.devices[0]?.deviceString ?? '')) throw new Error(`Hardware renderer unavailable: ${gpu.devices[0]?.deviceString}`)
 
-  async function episode(variantIndex, section, size, profiled, traced) {
+  async function episode(variantIndex, section, size, profiled, traced, sampling) {
     const variant = variants[variantIndex], dpr = size.dpr, renderer = renderers[variant.name] ?? null, threeD = renderer === '3d'
     const page = await browser.newPage({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: dpr }), errors = []
     page.on('pageerror', e => errors.push(e.message))
@@ -167,7 +208,7 @@ try {
         }
       } catch { /* Unlocked levels only. */ }
     }, { ids: unlocked, hubLevel: hub ? snapshot.id : null, door: section.door ?? null })
-    await page.addInitScript(({ adaptive, skip, renderer, counting }) => {
+    await page.addInitScript(({ adaptive, skip, renderer, counting, glCalls }) => {
       try {
         if (!adaptive) localStorage.setItem('jumping:lighting-performance-mode', 'false')
         if (skip) localStorage.setItem('jumping:measure-skip-layers', skip); else localStorage.removeItem('jumping:measure-skip-layers')
@@ -214,16 +255,29 @@ try {
       wrap('renderbufferStorage', function ([target, , w, h]) { hold(boundOf(this, target), w * h * 4) })
       wrap('renderbufferStorageMultisample', function ([target, samples, , w, h]) { hold(boundOf(this, target), w * h * 4 * Math.max(1, samples)) })
       for (const name of ['deleteBuffer', 'deleteTexture', 'deleteRenderbuffer']) wrap(name, ([object]) => hold(object, 0))
-    }, { adaptive: flag('adaptive'), skip: variant.skip, renderer, counting: !!traced })
+      if (!glCalls) return
+      // Every WebGL call, by name (--gl-calls): each one is a command the GPU process decodes, state changes included.
+      gl.calls = {}
+      for (const name of Object.getOwnPropertyNames(P)) {
+        const d = Object.getOwnPropertyDescriptor(P, name)
+        if (typeof d.value !== 'function' || name === 'constructor' || /^get|^is/.test(name)) continue
+        const original = P[name]; P[name] = function (...a) { gl.calls[name] = (gl.calls[name] ?? 0) + 1; return original.apply(this, a) }
+      }
+    }, { adaptive: flag('adaptive'), skip: variant.skip, renderer, counting: !!traced, glCalls: flag('gl-calls') })
     try {
       await page.goto(`http://127.0.0.1:${4193 + variant.bundle}${hub ? '/lab/facility' : `/lab/levels/built-in/${file}`}${threeD ? '?renderer=3d' : ''}`)
       const canvas = page.locator('.jumping-game > canvas[role="img"]')
       await canvas.waitFor({ timeout: 60000 })
       if (!hub && !decodeURIComponent(page.url()).includes(file)) throw new Error(`The level link was refused at ${section.x},${section.y}`)
       await page.waitForFunction(() => !document.querySelector('.jumping-game[aria-busy="true"]'), null, { timeout: 60000 })
+      // Load time: from the navigation's start until the level is built and the game no longer busy (to the frame:
+      // Playwright checks once an animation frame).
+      const loadMs = await page.evaluate(() => Math.round(performance.now()))
       await page.waitForFunction(() => { const s = document.querySelector('.jumping-state')?.textContent; return s && !/Entering|Waking/.test(s) }, null, { timeout: 60000 })
       await canvas.focus(); await page.waitForTimeout(1500)
-      const cdp = profiled || traced ? await page.context().newCDPSession(page) : null
+      const cdp = profiled || traced || sampling ? await page.context().newCDPSession(page) : null
+      // Allocation sampling: every allocation, collected or not, sampled about every 8 KB, for where per-frame garbage comes from.
+      if (sampling) { await cdp.send('HeapProfiler.enable'); await cdp.send('HeapProfiler.startSampling', { samplingInterval: 8192, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true }) }
       if (profiled) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 500 }); await cdp.send('Profiler.start') }
       const traceEvents = []
       if (traced) {
@@ -232,20 +286,21 @@ try {
           includedCategories: ['toplevel', 'devtools.timeline', 'gpu', 'viz', 'cc', 'disabled-by-default-gpu.service'] } })
       }
       const backingBefore = await canvas.evaluate(c => `${c.width}x${c.height}`)
-      const glBefore = await page.evaluate(() => window.perfGl ? { ...window.perfGl } : null)
+      const glBefore = await page.evaluate(() => window.perfGl ? { ...window.perfGl, calls: { ...window.perfGl.calls } } : null)
       if (threeD && !(await page.evaluate(() => !!window.jumpingWorld3D))) throw new Error('The 3D renderer is not running: build the bundle with this script (it compiles the 3D switch in)')
       const inputStart = await page.evaluate(() => { window.perfInput = true; window.perfOn = true; console.timeStamp('perf-input'); return performance.now() })
       const machineBefore = cpuTimes(), began = Date.now(); await page.keyboard.down('d')
       while (Date.now() - began < seconds * 1000) { await page.keyboard.down('Space'); await page.waitForTimeout(220); await page.keyboard.up('Space'); await page.waitForTimeout(680) }
       await page.keyboard.up('d')
       const machineCpuPercent = busyShare(machineBefore, cpuTimes())
-      const { frames: log, states, entryWorst, glAfter, allocated } = await page.evaluate(() => { window.perfOn = false; return { frames: window.perfFrames, states: window.perfStates, entryWorst: window.perfEntryWorst, glAfter: window.perfGl ? { ...window.perfGl } : null, allocated: window.perfHeap.allocated } })
+      const { frames: log, states, entryWorst, glAfter, allocated } = await page.evaluate(() => { window.perfOn = false; return { frames: window.perfFrames, states: window.perfStates, entryWorst: window.perfEntryWorst, glAfter: window.perfGl ? { ...window.perfGl, calls: { ...window.perfGl.calls } } : null, allocated: window.perfHeap.allocated } })
       const profile = profiled ? (await cdp.send('Profiler.stop')).profile : null
-      let threads
+      const allocation = sampling ? allocationSummary((await cdp.send('HeapProfiler.stopSampling')).profile, Math.max(1, log.length)) : undefined
+      let threads, gc
       if (traced) {
         await page.evaluate(() => console.timeStamp('perf-end'))
         await new Promise(done => { cdp.once('Tracing.tracingComplete', done); cdp.send('Tracing.end') })
-        threads = threadBusy(traceEvents)
+        threads = threadBusy(traceEvents); gc = gcPauses(traceEvents)
       }
       // Garbage made per frame: what the page allocated while measured (it is collected again; the heap holds steady).
       const garbageBytes = traced ? allocated : undefined
@@ -259,15 +314,16 @@ try {
       const stateCounts = {}; for (const [, s] of states) stateCounts[s] = (stateCounts[s] ?? 0) + 1
       const frameCount = Math.max(1, log.length)
       const webgl = glBefore && glAfter ? { drawCallsPerFrame: +((glAfter.draws - glBefore.draws) / frameCount).toFixed(1), trianglesPerFrame: Math.round((glAfter.triangles - glBefore.triangles) / frameCount),
-        uploadKBPerFrame: +((glAfter.uploads - glBefore.uploads) / frameCount / 1024).toFixed(1), gpuMemoryMB: +(glAfter.held / 1048576).toFixed(1) } : undefined
+        uploadKBPerFrame: +((glAfter.uploads - glBefore.uploads) / frameCount / 1024).toFixed(1), gpuMemoryMB: +(glAfter.held / 1048576).toFixed(1),
+        ...glCallCounts(glBefore.calls, glAfter.calls, frameCount) } : undefined
       return {
         bundle: variant.name, skip: variant.skip, renderer: renderer ?? 'webgl', section: section.key, size: size.name, dpr, profiled: !!profiled,
-        entryHitchMs: +entryWorst.toFixed(1), webgl, garbageKBPerFrame: garbageBytes === undefined ? undefined : +(garbageBytes / frameCount / 1024).toFixed(1),
+        entryHitchMs: +entryWorst.toFixed(1), loadMs, webgl, garbageKBPerFrame: garbageBytes === undefined ? undefined : +(garbageBytes / frameCount / 1024).toFixed(1),
         backing: backingBefore === backingAfter ? backingAfter : `${backingBefore} -> ${backingAfter}`,
         fps: +(steady.length / ((steady.at(-1) - steady[0]) / 1000)).toFixed(1), vsyncMs: +vsync.toFixed(2),
         frameCpuMs: stats(steady.map(t => byFrame.get(t))), frameIntervalMs: stats(steadyIntervals),
         missedFrames: steadyIntervals.filter(d => d > vsync * 1.5).length, steadyFrames: steady.length,
-        firstInputHitchMs: +Math.max(0, ...intervals(first)).toFixed(1), machineCpuPercent, states: stateCounts, errors, profile, threads,
+        firstInputHitchMs: +Math.max(0, ...intervals(first)).toFixed(1), machineCpuPercent, states: stateCounts, errors, profile, threads, gc, allocation,
       }
     } finally { await page.close() }
   }
@@ -291,11 +347,14 @@ try {
   // first key press and the end, the garbage collected, and the WebGL work per frame.
   const traces = []
   if (flag('trace')) for (const section of sections) for (let v = 0; v < variants.length; v++) {
-    const { threads, garbageKBPerFrame, webgl } = await episode(v, section, largest, false, true)
-    const gpu = threads.filter(t => /gpu/i.test(t.thread)).reduce((sum, t) => sum + t.busyPercent, 0)
-    traces.push({ variant: variants[v].name, section: section.key, size: largest.name, gpuProcessBusyPercent: +gpu.toFixed(1), garbageKBPerFrame, webgl, threads })
+    const { threads, garbageKBPerFrame, webgl, gc } = await episode(v, section, largest, false, true)
+    // The GPU process's VSync thread only waits for the display (on Windows its one task spans the whole wait, so it
+    // reads as 100% busy); it does no work for the page and is left out of the share.
+    const gpu = threads.filter(t => /gpu/i.test(t.thread) && !/vsync/i.test(t.thread)).reduce((sum, t) => sum + t.busyPercent, 0)
+    traces.push({ variant: variants[v].name, section: section.key, size: largest.name, gpuProcessBusyPercent: +gpu.toFixed(1), garbageKBPerFrame, webgl, gc, threads })
     console.log(`Trace ${variants[v].name} ${section.key} ${largest.name}: GPU process ${gpu.toFixed(1)}%, garbage ${garbageKBPerFrame} KB/frame, `
-      + (webgl ? `${webgl.drawCallsPerFrame} draws, ${webgl.trianglesPerFrame} triangles, ${webgl.uploadKBPerFrame} KB up/frame, ${webgl.gpuMemoryMB} MB held` : 'no WebGL counts'))
+      + (webgl ? `${webgl.glCallsPerFrame ? `${webgl.glCallsPerFrame} GL calls, ` : ''}${webgl.drawCallsPerFrame} draws,${webgl.trianglesPerFrame} triangles, ${webgl.uploadKBPerFrame} KB up/frame, ${webgl.gpuMemoryMB} MB held` : 'no WebGL counts')
+      + (gc ? `, GC ${gc.minorCount} minor (${gc.minorMs} ms, worst ${gc.minorWorstMs}) ${gc.majorCount} major (${gc.majorMs} ms, worst ${gc.majorWorstMs}), ${gc.gcPercent}% of the time` : ''))
   }
 
   let attribution
@@ -320,6 +379,14 @@ try {
       inclusive: top(new Map([...inclusive].filter(([k]) => !k.startsWith('('))), 60), files: top(files, 12) }
   }
 
+  // One allocation-sampled episode per section and variant at the largest size: bytes allocated per frame, and by whom.
+  const allocations = []
+  if (flag('alloc')) for (const section of sections) for (let v = 0; v < variants.length; v++) {
+    const { allocation } = await episode(v, section, largest, false, false, true)
+    allocations.push({ variant: variants[v].name, section: section.key, size: largest.name, ...allocation })
+    console.log(`Allocation ${variants[v].name} ${section.key} ${largest.name}: ${allocation.kbPerFrame} KB/frame; ` + allocation.self.slice(0, 6).map(r => `${r.kbPerFrame} ${r.name}`).join(', '))
+  }
+
   // Medians of episode medians, per bundle, size and section.
   const summary = []
   for (const size of sizes) for (const section of sections) {
@@ -336,7 +403,7 @@ try {
   const report = {
     level: file, snapshot: { path: snapshotPath, sha256: createHash('sha256').update(snapshotText).digest('hex'), modified: (await stat(snapshotPath)).mtime },
     commit, browser: browser.version(), gpu: gpu.devices[0].deviceString, sizes: sizes.map(s => s.name), adaptiveQuality: flag('adaptive'),
-    episodes, seconds, sections, bundles, variants, summary, attribution, threads: traces, results,
+    episodes, seconds, sections, bundles, variants, summary, attribution, threads: traces, allocations, results,
   }
   await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 1) + '\n')
   for (const row of summary) console.log(`${row.size}  ${row.section.padEnd(10)} ` + variants.map(b => {

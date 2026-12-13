@@ -120,13 +120,45 @@ const WATER_TOP = 'rgba(201,226,236,.5)'
 const slabFaces = (body: string) => { const v = faceValues(body); return { front: v.body, top: v.top, end: v.end, under: v.under } }
 type Rect = readonly [number, number, number, number]
 /** A plate's base and its pad or emitter, side-view rectangles, on the face it is mounted on. */
-function mountedPlate(side: 'floor' | 'ceiling' | 'right' | 'left', x: number, y: number, length: number, inset: number, gap: number): { base: Rect; pad: Rect } {
+type PlateSide = 'floor' | 'ceiling' | 'right' | 'left'
+/** How far a flush face stands proud of the face it is let into, so it wins the depth test as a hatch's lid does. */
+const HAIR = .1
+/**
+ * A plate let into the face at (x, y) on `side` (section 8, "Standing on plates"): its housing an inlaid rectangle
+ * 3 deep in the solid, flush with the face, the pad's length plus `inset` at each end; its pad the same depth, its
+ * face `proud` out of the face. Nothing of a plate is drawn on the front of the terrain it is let into (the owner:
+ * "the pressure plate change is good if there was no graphics on the side of the terrain").
+ */
+function inlaidPlate(side: PlateSide, x: number, y: number, length: number, inset: number, proud: number) {
+  const out = Math.max(proud, HAIR * 1.5), long = length + inset * 2
   switch (side) {
-    case 'floor': return { base: [x - inset, y - 3, length + inset * 2, 3], pad: [x, y - 4 - 3 - gap, length, 3] }
-    case 'ceiling': return { base: [x - inset, y, length + inset * 2, 3], pad: [x, y + 4 + gap, length, 3] }
-    case 'right': return { base: [x, y - inset, 3, length + inset * 2], pad: [x + 4 + gap, y, 3, length] }
-    case 'left': return { base: [x - 3, y - inset, 3, length + inset * 2], pad: [x - 7 - gap, y, 3, length] }
+    case 'floor': return { housing: [x - inset, y - HAIR, long, 3 + HAIR], pad: [x, y - out, length, 3 + out] } satisfies Record<string, Rect>
+    case 'ceiling': return { housing: [x - inset, y - 3, long, 3 + HAIR], pad: [x, y - 3, length, 3 + out] } satisfies Record<string, Rect>
+    case 'right': return { housing: [x - 3, y - inset, 3 + HAIR, long], pad: [x - 3, y, 3 + out, length] } satisfies Record<string, Rect>
+    case 'left': return { housing: [x - HAIR, y - inset, 3 + HAIR, long], pad: [x - out, y, 3 + out, length] } satisfies Record<string, Rect>
   }
+}
+/**
+ * How far out of the face the nearest loose thing over a plate stands (Infinity with none near): a pad never stands
+ * prouder than that, so it goes down with a load as it arrives. Taken from the things' outlines (strips3d.ts).
+ */
+function plateClearance(side: PlateSide, x: number, y: number, length: number, bodies: readonly Body[]) {
+  let clear = Infinity
+  for (const body of bodies) {
+    const from = side === 'floor' || side === 'ceiling' ? x : y
+    let t0 = Infinity, t1 = -Infinity, near = Infinity, over = Infinity
+    for (const [px, py] of body.points) {
+      const along = side === 'floor' || side === 'ceiling' ? px : py
+      const outward = side === 'floor' ? y - py : side === 'ceiling' ? py - y : side === 'right' ? px - x : x - px
+      t0 = Math.min(t0, along); t1 = Math.max(t1, along); near = Math.min(near, outward)
+      if (along >= from && along <= from + length) over = Math.min(over, outward)
+    }
+    // The lowest part over the pad: its corners there, or the whole thing's lowest when it spans the pad.
+    const lowest = over < Infinity ? over : near
+    if (t1 < from || t0 > from + length || lowest < -2 || lowest > 8) continue
+    clear = Math.min(clear, Math.max(0, lowest))
+  }
+  return clear
 }
 /** A live field's sheet: its core ink, translucent (forceFieldRender.ts). */
 const FIELD_SHEET = { player: 'rgba(38,125,167,.42)', objects: 'rgba(182,63,72,.42)' }
@@ -427,22 +459,39 @@ export class World3DFrame {
     const padsStart = loose.start()
     const slab = ([x, y, w, h]: Rect, half: number, color: string, floor = 0) =>
       loose.box(x, y, -half, x + w, y + h, half, slabFaces(color), PLATE_ID, floor)
+    // Plates are let into their faces (section 8): things stand at the face's own height, on the pad. The things near
+    // a plate, outlined, push its pad down as they arrive.
+    const plateSpots: { side: PlateSide; x: number; y: number; length: number }[] = []
+    for (const plate of level.triggers) if (plate.mode !== 'coins') {
+      const { x, y } = pressurePlatePosition(plate, run.mechanisms)
+      plateSpots.push({ side: plate.facing ?? (plate.ceiling ? 'ceiling' : 'floor'), x, y, length: plate.w })
+    }
+    const onPlates = plateSpots.length ? looseBodies(run, (bx0, by0, bx1, by1) => plateSpots.some(({ side, x, y, length }) => {
+      const [x0, y0, x1, y1] = side === 'floor' || side === 'ceiling' ? [x, y - 12, x + length, y + 12] : [x - 12, y, x + 12, y + length]
+      return bx1 >= x0 && bx0 <= x1 && by1 >= y0 && by0 <= y1
+    })) : []
+    let spot = 0
     for (const [i, plate] of level.triggers.entries()) {
       if (plate.mode === 'coins') continue
-      const { x, y } = pressurePlatePosition(plate, run.mechanisms), state = run.triggers[i]
-      const side = plate.facing ?? (plate.ceiling ? 'ceiling' : 'floor')
-      const { base, pad } = mountedPlate(side, x, y, plate.w, 3, -state.depression * 4)
-      slab(base, PAD_HALF_DEPTH + 3, '#738575')
-      slab(pad, PAD_HALF_DEPTH, state.active ? '#9bb878' : '#c4a66b', night ? .65 : 0)
+      const { side, x, y, length } = plateSpots[spot++], state = run.triggers[i]
+      // Up, the pad stands today's travel proud; loaded, flush; never prouder than the lowest part of a thing over it.
+      const proud = Math.min(4 * (1 - state.depression), plateClearance(side, x, y, length, onPlates))
+      const { housing, pad } = inlaidPlate(side, x, y, length, 3, proud)
+      const color = state.active ? '#9bb878' : '#c4a66b'
+      slab(housing, PAD_HALF_DEPTH + 3, '#738575')
+      slab(pad, PAD_HALF_DEPTH, color, night ? .65 : 0)
     }
     for (const plate of level.gravityPlates ?? []) {
       if (plate.effect === 'water') continue
       const active = !run.gadgets.disabled.has(plate) && gravityPlateActive(plate, run.switchStates, !powerOut(run))
-      const mount = plate.facing === 'left' ? mountedPlate('left', plate.x + plate.w, plate.y + 3, plate.h - 6, -3, 0)
-        : plate.facing ? mountedPlate('right', plate.x, plate.y + 3, plate.h - 6, -3, 0)
-        : mountedPlate(plate.ceiling ? 'ceiling' : 'floor', plate.x + 3, plate.ceiling ? plate.y : plate.y + plate.h, plate.w - 6, -3, 0)
-      slab(mount.base, PAD_HALF_DEPTH + 3, '#738575')
-      slab(mount.pad, PAD_HALF_DEPTH, active ? '#bda0e5' : '#958b9f', active && night ? .65 : 0)
+      // No moving part: the emitter is an inlaid panel flush with the face.
+      // Today's foot is the plate's full length, its emitter 3 in from each end.
+      const mount = plate.facing === 'left' ? inlaidPlate('left', plate.x + plate.w, plate.y + 3, plate.h - 6, 3, 0)
+        : plate.facing ? inlaidPlate('right', plate.x, plate.y + 3, plate.h - 6, 3, 0)
+        : inlaidPlate(plate.ceiling ? 'ceiling' : 'floor', plate.x + 3, plate.ceiling ? plate.y : plate.y + plate.h, plate.w - 6, 3, 0)
+      const color = active ? '#bda0e5' : '#958b9f'
+      slab(mount.housing, PAD_HALF_DEPTH + 3, '#738575')
+      slab(mount.pad, PAD_HALF_DEPTH, color, active && night ? .65 : 0)
     }
     // A floor hatch lies in the floor's top: its lid, slid aside as it opens over the dark shaft. Drawn as today's on the
     // play plane, the floor's front at the cut hid it.

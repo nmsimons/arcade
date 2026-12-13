@@ -1277,16 +1277,25 @@ Effects (2026-12-12):
 - **Ladders as hardware** (the owner: "Ladders need a lot of work. They feel
   weak now that everything else is so awesome. Maybe they should be mid plane
   but we need to figure out how they allow the player to go through terrain").
-  Rails (2.5 by 3) and rungs (2 high, every 14 from the top, as today's) are
-  solids in today's ladder grey, their middle at z -26, in front of the walking
-  line and behind the cut, lit as the room's other fittings are. The climber
-  stands just in front of them, at -31.5. Where a ladder passes a piece (its 16
-  wide box crosses it), a slot is cut into the piece from the cut back to -17,
-  14 either side of the ladder's middle: the faces through the depth start at
-  the slot's back there, the slot has a back and walls in the piece's own
-  material values, and the front's art is left open over it. The walking
-  surface behind the slot (a figure is 12 either side of the play plane) stays
-  whole, so the climber is seen going through the deck in the slot and steps
-  back onto the whole deck at the top. A ledge beside a free-standing ladder is
-  not cut. Physics and routes are as today. A crate deeper than 34 slid over a
-  slot shows the slot under its front edge (Freight's upper deck).
+  Heavy fixed hardware, not today's lattice (whose 3 unit depth was under a
+  pixel on screen): steel stiles 4 wide and 8 deep, 20 apart overall, and rungs
+  3 high and 3 deep a step lighter, every 14 from the top as today's; their
+  middle at z -26, in front of the walking line and behind the cut, lit as the
+  room's other fittings are and laid on whole pixels where the camera stands
+  each frame (unseated, the rungs came out a pixel apart in height in turn and
+  changed as the camera moved). The climber stands just in front, at -33. Where
+  a ladder passes a piece (today's 16 wide box crosses it), a slot is cut into
+  the piece from the cut back to -17, 14 either side of the ladder's middle:
+  the faces through the depth start at the slot's back there, the slot has a
+  back and walls in the piece's own material values, and the front's art is
+  left open over it. A bracket ties each stile to the slot's wall at the middle
+  of each deck it passes, and a foot plate stands under each stile on a floor.
+  The walking surface behind the slot stays whole, so the climber is seen going
+  through the deck and steps back onto the whole deck at the top; a ledge beside
+  a free-standing ladder is not cut. Its shadows: on the wall, the stiles' and
+  rungs' outlines moved away from each light (and the sun) as far as they stand
+  proud of it, 132, in the fittings' layer; on the floor and decks, the two
+  stiles as loose bodies in the strips (rungs are left out there: a strip is the
+  body swept away from the light, so a rung's would fill the ladder's whole
+  width). Physics and routes are as today. A crate deeper than 34 slid over a
+  slot would show the slot under its front edge.

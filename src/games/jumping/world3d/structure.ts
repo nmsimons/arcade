@@ -161,8 +161,8 @@ export function buildStructure(level: JumpLevel, day: boolean, builder = new Mes
     }
     if (pass) authoredCount = builder.count
   }
-  // The sections the slots took out, for the fronts' art to leave them open.
-  const sections = [...cuts.values()].flatMap(list => list.map(({ section }) => section))
+  // The sections the slots took out, each with its slot: the fronts' art leaves them open, and a ladder is fixed to them.
+  const sections = [...cuts.values()].flat()
   return { vertices: builder.copy(), authoredCount, sections }
 }
 

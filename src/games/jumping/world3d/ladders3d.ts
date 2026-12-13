@@ -9,23 +9,33 @@
 import type { Ladder } from '../climbables.ts'
 import { PIXEL_TOLERANCE } from '../pixelGrid.ts'
 import { faceValues } from './palette3d.ts'
-import { project } from './space.ts'
+import { WALL_Z, project } from './space.ts'
 import type { View3D } from './space.ts'
 import type { MeshBuilder } from './meshes.ts'
+import type { Body } from './strips3d.ts'
+import type { Fitting } from './fields3d.ts'
+import type { Vec } from '../geometry.ts'
 
 /** The ladder's middle in the room's depth: in front of the walking line, behind the cut. */
 export const LADDER_Z = -26
-/** Today's ladder: 16 wide, its rails 2.5, its rungs 2 high every 14 from the top. */
-const HALF_WIDTH = 8, RAIL = 2.5, RUNG = 2, RUNG_STEP = 14
-/** Each rail's depth, and each rung's, a round bar's. */
-const RAIL_DEPTH = 3, RUNG_DEPTH = 2
-/** Where a robot climbing a ladder stands: its plane just in front of the rails. */
-export const CLIMBER_Z = LADDER_Z - RAIL_DEPTH / 2 - 4
+/**
+ * Heavy fixed hardware, not today's thin lattice (whose 3 unit depth was under a pixel on screen): stiles 4 wide and
+ * 8 deep, 20 apart overall, and rungs 3 high and 3 deep every 14 from the top, as today's are spaced.
+ */
+const HALF_WIDTH = 10, STILE = 4, STILE_DEPTH = 8, RUNG = 3, RUNG_DEPTH = 3, RUNG_STEP = 14
+/** The ladder's own 16 wide box, today's: a piece it crosses is slotted. */
+const CORE = 8
+/** A bracket tying a stile to a deck it passes, inside the slot, and a foot where a stile meets the floor. */
+const BRACKET = 6, BRACKET_DEPTH = 6, FOOT = 2, FOOT_REACH = 1.5, FOOT_DEPTH = 12
+/** Where a robot climbing a ladder stands: its plane just in front of the stiles. */
+export const CLIMBER_Z = LADDER_Z - STILE_DEPTH / 2 - 3
 /** The slot a ladder passes a deck by: either side of the ladder's middle, and its back, behind the climber and the
  * ladder and in front of a figure on the play plane (12 either side of it). */
 export const SLOT_HALF_WIDTH = 14, SLOT_BACK = -17
-/** Today's ladder grey. */
-const LADDER_GREY = '#87958b'
+/** Steel: the stiles, and the rungs a step lighter, with clear contrast against the day wall and readable at night. */
+const STILE_STEEL = '#64727a', RUNG_STEEL = '#71808a'
+/** How far in front of the wall the ladder's stiles and rungs stand, for their shadows there. */
+const PROUD = WALL_Z - LADDER_Z
 
 /**
  * A slot cut into the structure from its front: the box `x0..x1` by `y0..y1`, from the cut back to `back`. It is cut
@@ -35,9 +45,9 @@ const LADDER_GREY = '#87958b'
 export interface Slot { x0: number; x1: number; y0: number; y1: number; back: number; core: number }
 /** Every ladder's slot, the length of the ladder. */
 export const ladderSlots = (ladders: readonly Ladder[]): Slot[] => ladders.map(ladder => ({
-  x0: ladder.x - SLOT_HALF_WIDTH, x1: ladder.x + SLOT_HALF_WIDTH, y0: ladder.top, y1: ladder.bottom, back: SLOT_BACK, core: HALF_WIDTH }))
+  x0: ladder.x - SLOT_HALF_WIDTH, x1: ladder.x + SLOT_HALF_WIDTH, y0: ladder.top, y1: ladder.bottom, back: SLOT_BACK, core: CORE }))
 
-/** The rungs' rows, as today's: the top rung on the rails' top, then every 14 down to the bottom. */
+/** The rungs' rows, as today's: the top rung on the stiles' top, then every 14 down to the bottom. */
 export function rungRows(ladder: Pick<Ladder, 'top' | 'bottom'>) {
   const rows = [ladder.top]
   for (let y = ladder.top + RUNG_STEP; y <= ladder.bottom; y += RUNG_STEP) rows.push(y)
@@ -47,7 +57,7 @@ export function rungRows(ladder: Pick<Ladder, 'top' | 'bottom'>) {
 /**
  * Lays a span along one axis (`x` or `y`) of a face at depth `z` onto whole canvas pixels where the camera stands:
  * its size rounded (at least one pixel), its middle kept, as today's ladder is laid out (pixelGrid.ts). Without it
- * the 2 unit rungs came out 3 and 2 pixels tall in turn and changed as the camera moved.
+ * the rungs came out a pixel apart in height in turn and changed as the camera moved.
  */
 export type Seat = (low: number, high: number, z: number, axis: 'x' | 'y') => readonly [number, number]
 export function seatOnPixels(view: View3D): Seat {
@@ -60,18 +70,53 @@ export function seatOnPixels(view: View3D): Seat {
 }
 const unseated: Seat = (low, high) => [low, high]
 
-/** One ladder's rails and rungs, the rails' outer edges and each rung laid on whole pixels by `seat`. */
-export function ladderSolid(mesh: MeshBuilder, ladder: Ladder, id: number, floor = 0, seat: Seat = unseated) {
-  const v = faceValues(LADDER_GREY), faces = { front: v.body, top: v.top, end: v.end, under: v.under }
-  const rail0 = LADDER_Z - RAIL_DEPTH / 2, rail1 = LADDER_Z + RAIL_DEPTH / 2, rung0 = LADDER_Z - RUNG_DEPTH / 2, rung1 = LADDER_Z + RUNG_DEPTH / 2
-  // As today's: the outer edges seated once, and both rails and every rung inside them.
-  const [left, right] = seat(ladder.x - HALF_WIDTH, ladder.x + HALF_WIDTH, rail0, 'x')
-  const rail = seat(left, left + RAIL, rail0, 'x')[1] - seat(left, left + RAIL, rail0, 'x')[0]
+/** What a ladder is fixed to: the decks it passes (each section's top and bottom), and whether it stands on a floor. */
+export interface LadderFixings { decks: readonly (readonly [number, number])[]; foot: boolean }
+
+const facesOf = (body: string) => { const v = faceValues(body); return { front: v.body, top: v.top, end: v.end, under: v.under } }
+/** One ladder: its stiles, rungs, brackets and feet, the stiles' outer edges and every part laid on whole pixels by `seat`. */
+export function ladderSolid(mesh: MeshBuilder, ladder: Ladder, fixings: LadderFixings, id: number, floor = 0, seat: Seat = unseated) {
+  const stile = facesOf(STILE_STEEL), rung = facesOf(RUNG_STEEL)
+  const front = LADDER_Z - STILE_DEPTH / 2, back = LADDER_Z + STILE_DEPTH / 2, rung0 = LADDER_Z - RUNG_DEPTH / 2, rung1 = LADDER_Z + RUNG_DEPTH / 2
+  // As today's: the outer edges seated once, and both stiles and every rung inside them.
+  const [left, right] = seat(ladder.x - HALF_WIDTH, ladder.x + HALF_WIDTH, front, 'x')
+  const [s0, s1] = seat(left, left + STILE, front, 'x'), width = s1 - s0
   const [top] = seat(ladder.top, ladder.top + RUNG, rung0, 'y'), bottom = ladder.bottom
-  mesh.box(left, top, rail0, left + rail, bottom, rail1, faces, id, floor)
-  mesh.box(right - rail, top, rail0, right, bottom, rail1, faces, id, floor)
+  mesh.box(left, top, front, left + width, bottom, back, stile, id, floor)
+  mesh.box(right - width, top, front, right, bottom, back, stile, id, floor)
   for (const row of rungRows(ladder)) {
     const [y0, y1] = seat(row, row + RUNG, rung0, 'y')
-    mesh.box(left + rail, y0, rung0, right - rail, y1, rung1, faces, id, floor)
+    mesh.box(left + width, y0, rung0, right - width, y1, rung1, rung, id, floor)
   }
+  // Brackets: a plate from each stile's outer face to the slot's wall, at the middle of each deck it passes.
+  const b0 = LADDER_Z - BRACKET_DEPTH / 2, b1 = LADDER_Z + BRACKET_DEPTH / 2
+  for (const [deckTop, deckBottom] of fixings.decks) {
+    const middle = (deckTop + deckBottom) / 2, half = Math.min(BRACKET, deckBottom - deckTop - 2) / 2
+    if (half <= 0) continue
+    const [y0, y1] = seat(middle - half, middle + half, b0, 'y')
+    mesh.box(ladder.x - SLOT_HALF_WIDTH, y0, b0, left, y1, b1, stile, id, floor)
+    mesh.box(right, y0, b0, ladder.x + SLOT_HALF_WIDTH, y1, b1, stile, id, floor)
+  }
+  // Feet: a plate under each stile on the floor, a little wider and deeper than it.
+  if (fixings.foot) {
+    const [y0] = seat(bottom - FOOT, bottom, LADDER_Z - FOOT_DEPTH / 2, 'y')
+    for (const x of [left, right - width]) mesh.box(x - FOOT_REACH, y0, LADDER_Z - FOOT_DEPTH / 2, x + width + FOOT_REACH, bottom, LADDER_Z + FOOT_DEPTH / 2, stile, id, floor)
+  }
+}
+
+/** The stiles as loose bodies, for their strips on the floor and decks under and beside them (strips3d.ts). */
+export function ladderBodies(ladders: readonly Ladder[]): Body[] {
+  return ladders.flatMap(ladder => [-1, 1].map(side => {
+    const x0 = side < 0 ? ladder.x - HALF_WIDTH : ladder.x + HALF_WIDTH - STILE, x1 = x0 + STILE
+    return { points: [[x0, ladder.top], [x1, ladder.top], [x1, ladder.bottom], [x0, ladder.bottom]] as Vec[], opacity: 1, near: LADDER_Z - STILE_DEPTH / 2 }
+  }))
+}
+/** The stiles and rungs as outlines standing `PROUD` in front of the wall, for their shadows on it (fields3d.ts). */
+export function ladderOutlines(ladders: readonly Ladder[]): Fitting[] {
+  const rect = (x0: number, y0: number, x1: number, y1: number): Fitting => [[x0, y0, PROUD], [x1, y0, PROUD], [x1, y1, PROUD], [x0, y1, PROUD]]
+  return ladders.flatMap(ladder => {
+    const left = ladder.x - HALF_WIDTH, right = ladder.x + HALF_WIDTH
+    return [rect(left, ladder.top, left + STILE, ladder.bottom), rect(right - STILE, ladder.top, right, ladder.bottom),
+      ...rungRows(ladder).map(row => rect(left + STILE, row, right - STILE, row + RUNG))]
+  })
 }

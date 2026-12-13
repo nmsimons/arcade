@@ -39,17 +39,25 @@ function reaches(points: Fitting, mask: MaskRect, grow: number) {
 
 /**
  * The fittings' slim shadows on the wall, appended to `out`: each outline swept away from the light (`away` gives the
- * unit direction at a point) as far as it stands proud there. Returns the run of vertices it added.
+ * unit direction at a point) as far as it stands proud there, then each of `standing` moved that far. Returns the run
+ * of vertices it added.
  */
-export function fittingShadows(fittings: readonly Fitting[], away: (x: number, y: number) => readonly [number, number], mask: MaskRect, out: number[]) {
+export function fittingShadows(fittings: readonly Fitting[], away: (x: number, y: number) => readonly [number, number], mask: MaskRect, out: number[], standing: readonly Fitting[] = []) {
   const start = out.length / 2, triangles = new Triangles(mask)
+  const cast = (outline: Fitting) => outline.map(([x, y, proud]) => { const [ux, uy] = away(x, y); return [x + ux * proud, y + uy * proud] as const })
   for (const outline of fittings) {
     if (!reaches(outline, mask, 12)) continue
-    const cast = outline.map(([x, y, proud]) => { const [ux, uy] = away(x, y); return [x + ux * proud, y + uy * proud] as const })
+    const far = cast(outline)
     for (let i = 0; i < outline.length; i++) {
       const j = (i + 1) % outline.length
-      triangles.polygon([outline[i], outline[j], cast[j], cast[i]])
+      triangles.polygon([outline[i], outline[j], far[j], far[i]])
     }
+  }
+  // What stands well out from the wall (a ladder's stiles and rungs, ladders3d.ts): its outline moved away from the
+  // light as far as it stands proud, not swept, so a thin part far from the wall casts its own shape on it.
+  for (const outline of standing) {
+    const far = cast(outline)
+    if (reaches(far.map(([x, y]) => [x, y, 0] as const), mask, 0)) triangles.polygon(far)
   }
   out.push(...triangles.vertices)
   return { start, count: out.length / 2 - start }

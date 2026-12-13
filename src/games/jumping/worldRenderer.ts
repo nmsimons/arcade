@@ -20,7 +20,7 @@ import type { LightingDefinition, LightingWorld } from './lightingModel.ts'
 import type { JumpLevel } from './level.ts'
 import { LIGHTING_PIXEL_BUDGET } from './lightingBudget.ts'
 import { World3DFrame } from './world3d/frame3d.ts'
-import { compare3d, showing3d } from './world3d/compare.ts'
+import { showing3d, world3dOn } from './world3d/compare.ts'
 
 /** The most pixels Canvas's lighting draws a frame at (it refuses a little more than its ordinary budget). */
 const CANVAS_PIXELS = LIGHTING_PIXEL_BUDGET.ordinary
@@ -44,7 +44,7 @@ export function worldRendererSetting(): WorldRendererSetting {
 export class WorldRenderer {
   readonly lighting: LightingRenderer
   readonly webgl: WebGLWorldFrame | null
-  /** The 3D world renderer (world3d/frame3d.ts), asked for in development builds only; it shares WebGL's canvas. */
+  /** The 3D world renderer (world3d/frame3d.ts), unless another renderer is asked for by name (world3d/compare.ts); it shares WebGL's canvas. */
   readonly world3d: World3DFrame | null = null
   private readonly glCanvas: HTMLCanvasElement | null
   private shown = false
@@ -69,7 +69,7 @@ export class WorldRenderer {
       else { webgl.dispose(); webgl = null; glCanvas = null }
     }
     this.webgl = webgl; this.glCanvas = glCanvas
-    if (glCanvas && compare3d) {
+    if (glCanvas && world3dOn) {
       const world3d = new World3DFrame(glCanvas, setting === 'software')
       if (world3d.available) this.world3d = world3d
       else world3d.dispose()

@@ -19,10 +19,11 @@ import type { Vec } from '../geometry.ts'
 /** The ladder's middle in the room's depth: in front of the walking line, behind the cut. */
 export const LADDER_Z = -26
 /**
- * Heavy fixed hardware, not today's thin lattice (whose 3 unit depth was under a pixel on screen): stiles 4 wide and
- * 8 deep, 20 apart overall, and rungs 3 high and 3 deep every 14 from the top, as today's are spaced.
+ * Fixed hardware, not today's thin lattice (whose 3 unit depth was under a pixel on screen): stiles 3 wide and 6 deep,
+ * 18 apart overall, and rungs 2.5 high every 14 from the top, as today's are spaced. They were 4, 8, 20 and 3 for a
+ * while, in a darker steel; the owner, 2026-12-12: "Ladders are much better but are too dark and heavy now."
  */
-const HALF_WIDTH = 10, STILE = 4, STILE_DEPTH = 8, RUNG = 3, RUNG_DEPTH = 3, RUNG_STEP = 14
+const HALF_WIDTH = 9, STILE = 3, STILE_DEPTH = 6, RUNG = 2.5, RUNG_DEPTH = 3, RUNG_STEP = 14
 /** The ladder's own 16 wide box, today's: a piece it crosses is slotted. */
 const CORE = 8
 /** A bracket tying a stile to a deck it passes, inside the slot, and a foot where a stile meets the floor. */
@@ -32,8 +33,8 @@ export const CLIMBER_Z = LADDER_Z - STILE_DEPTH / 2 - 3
 /** The slot a ladder passes a deck by: either side of the ladder's middle, and its back, behind the climber and the
  * ladder and in front of a figure on the play plane (12 either side of it). */
 export const SLOT_HALF_WIDTH = 14, SLOT_BACK = -17
-/** Steel: the stiles, and the rungs a step lighter, with clear contrast against the day wall and readable at night. */
-const STILE_STEEL = '#64727a', RUNG_STEEL = '#71808a'
+/** Steel, between today's ladder grey and the darker first pass: the stiles, and the rungs a step lighter. */
+const STILE_STEEL = '#788788', RUNG_STEEL = '#869592'
 /** How far in front of the wall the ladder's stiles and rungs stand, for their shadows there. */
 const PROUD = WALL_Z - LADDER_Z
 

@@ -171,7 +171,8 @@ try {
       try {
         if (!adaptive) localStorage.setItem('jumping:lighting-performance-mode', 'false')
         if (skip) localStorage.setItem('jumping:measure-skip-layers', skip); else localStorage.removeItem('jumping:measure-skip-layers')
-        if (renderer && renderer !== '3d') localStorage.setItem('jumping:renderer', renderer); else localStorage.removeItem('jumping:renderer')
+        // Today's renderer is asked for by name: with none, this branch draws the 3D renderer (world3d/compare.ts).
+        if (renderer !== '3d') localStorage.setItem('jumping:renderer', renderer ?? 'webgl'); else localStorage.removeItem('jumping:renderer')
       } catch { /* Measured with the defaults. */ }
       const raf = window.requestAnimationFrame.bind(window)
       window.perfFrames = []; window.perfStates = []; window.perfOn = false; window.perfEntryWorst = 0

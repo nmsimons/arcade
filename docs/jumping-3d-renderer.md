@@ -455,6 +455,10 @@ owner's review. Until then the renderer keeps today's door behaviour.
 
 - `?renderer=3d` in the address, in dev builds. Default stays today's renderer
   until the owner decides otherwise.
+- Decided 2026-12-12 (the owner: "stop requiring a url parameter for 3d
+  rendering. The work is safe in a branch"): on this branch the 3D renderer
+  draws with no parameter; today's needs `?renderer=webgl` (or `canvas`), and
+  `?renderer=3d` still adds the comparison bar and the preview save.
 - With it on, a live comparison as the Codex prototype has (section 2a): `V`
   switches between this renderer and today's on the same running game, `P`
   holds the frame, `H` hides the controls, and the library opens every course

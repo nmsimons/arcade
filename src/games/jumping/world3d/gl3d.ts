@@ -67,11 +67,24 @@ export const AIR_LIGHT = [1, .75, .45] as const
 const glslColor = (c: readonly number[]) => `vec3(${c.map(n => n.toFixed(3)).join(', ')})`
 /** How much of a lamp a solid's faces take (structure, crates, shades); figures take all of it, the wall less. */
 export const SOLID_SHARE = .5
-/** By day the room's shade is cool sky light, and the sun through the roof lights warm (section 6.3). */
-export const DAY_SHADE = [.91, .93, .95] as const
+/**
+ * By day the room's shade is cool sky light, and the sun through the roof lights warm (section 6.3). At (.91, .93, .95)
+ * with a .93 step the wall in shadow was .86 of its value where today's is .95, so pale terrain lost its edge against
+ * it (chalk's front 6 L* from the wall where today's is 12). Lighter than this the warm shafts no longer read on it.
+ */
+export const DAY_SHADE = [.94, .955, .97] as const
 export const DAY_SUN = [1, .985, .94] as const
-/** By day, a surface in the sun's shadow: one step below the sky light, as a share of it. */
-export const DAY_STEP = .93
+/** By day, a surface in the sun's shadow: one step below the sky light, as a share of it. Today's step. */
+export const DAY_STEP = .95
+/** By day the cut's fronts keep the room's shade whatever the sun does: about the shadow's step under the sky light. */
+export const DAY_CUT = [.91, .93, .95] as const
+/**
+ * How much more of the night's ambient light terrain's tops take than its other faces: they face up into the room.
+ * Without it an unlit top stood 4 L* above its own front and 3 under the wall behind it, so the walking surface read
+ * as neither, and under a lamp it matched the lit wall. With it a top is a step above the wall behind, lit or not,
+ * and the front a step below: three values.
+ */
+const NIGHT_TOP = 1.4
 
 /** How a plane's art takes light: `share` of a lamp, facing the viewer or taking light from any side, and the loose thing it is. */
 export interface PlanePlan {
@@ -162,6 +175,8 @@ bool turned(vec3 N) { return dot(N.xy, N.xy) > .25; }
 // much its depth changes across a pixel, so the band's edges are smoothed over one.
 float looseGround = 0.;
 float looseDepthStep = 1.;
+// How much of the night's ambient the surface takes: more on terrain's tops (a mesh sets it).
+float groundTop = 1.;
 // Whether the surface is a loose thing's, so takes the shadows loose things cast on each other (on trial), and which
 // of them it reads: 0 all, 1 figures' only, 2 only the other things'.
 float looseThing = 0.;
@@ -257,7 +272,7 @@ float strongestLamp(vec3 P, float soft, out vec2 toward) {
 // By day, today's sun lights the whole room from the side view's 25 degrees, as through a glazed roof: a surface it
 // reaches is at its full value in the cool sky light, one in its shadow a step down; inside a roof light's shaft the
 // sun it reaches is warm. \`sun\` is how much warm sun.
-const vec3 DAY_SHADE = ${glslColor(DAY_SHADE)}, DAY_SUN = ${glslColor(DAY_SUN)};
+const vec3 DAY_SHADE = ${glslColor(DAY_SHADE)}, DAY_SUN = ${glslColor(DAY_SUN)}, DAY_CUT = ${glslColor(DAY_CUT)};
 const float DAY_STEP = ${DAY_STEP.toFixed(3)};
 // The roof lights: slots across the ceiling every ROOF_MODULE along the building, each throwing a leaning shaft down
 // along the sun. A point is in one when the line back up the sun from it meets the room's top (y 0) inside a slot.
@@ -283,7 +298,7 @@ vec3 exposureAt(vec3 P, vec3 N, float share, float self, float wedge) {
   // The section's cut (share 0) takes neither lamps nor the sun: its fronts stay in the room's shade.
   float sun;
   // A lamp by day lights as a roof light's shaft does: what it reaches takes the warm sun's full value.
-  if (day > .5) return share < .01 ? DAY_SHADE : mix(daylightAt(P, N, sun), DAY_SUN, min(lampLight(P, N), 1.));
+  if (day > .5) return share < .01 ? DAY_CUT : mix(daylightAt(P, N, sun), DAY_SUN, min(lampLight(P, N), 1.));
   // A level with lighting regions takes its ambient from today's air field: Night regions at its dark level, cool; Day
   // regions and the daylight through their openings at its day level, neutral, as by day.
   float a = ambient, dayness = 0.;
@@ -298,7 +313,7 @@ vec3 exposureAt(vec3 P, vec3 N, float share, float self, float wedge) {
   // The cool of the night air in full on the wall and art in the room, more gently on the cut's fronts and solids' faces, so a brown stays brown
   // beside stone, as today's keeps it.
   vec3 cool = share > .01 && solidFace < .5 ? NIGHT_AMBIENT : mix(vec3(dot(NIGHT_AMBIENT, vec3(.2126, .7152, .0722))), NIGHT_AMBIENT, ${SOLID_COOL.toFixed(2)});
-  return mix(a * cool, vec3(a), dayness) + (1. - a) * share * lampLight(P, N) * (wedge > .5 && share < .99 ? WALL_LAMP_TINT : lampTint);
+  return mix(a * cool * groundTop, vec3(a), dayness) + (1. - a) * share * lampLight(P, N) * (wedge > .5 && share < .99 ? WALL_LAMP_TINT : lampTint);
 }`
 
 const FLAT_VERTEX = `#version 300 es
@@ -475,6 +490,8 @@ void main() {
   // slab. Wall paint off the wall (a loose panel's face) takes the wall's share and wedge.
   // Structure takes the strips (fieldLight), their band's edges smoothed over a pixel.
   looseGround = meshGround;
+  // A top as the palette counts one (faceValue): a slope mostly facing up is a top too.
+  groundTop = meshGround > .5 && facing.y < -.2 ? ${NIGHT_TOP.toFixed(2)} : 1.;
   float share = meshShare * (day < .5 && solidFace > .5 && meshThing < .5 ? ${NIGHT_SOLID_SHARE.toFixed(2)} : 1.);
   vec3 e = exposureAt(world, facing, share, thing.x, meshWedge);
   color = vec4(tint.rgb * max(e, vec3(thing.y)) * tint.a, tint.a);

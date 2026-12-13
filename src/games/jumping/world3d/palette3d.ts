@@ -45,8 +45,23 @@ export function faceValues(body: string): FaceValues {
   }
   return values
 }
+/**
+ * Chalk's top is half the step: chalk is nearly as pale as the day wall, and at the full step its top was the wall's
+ * own value (0.1 L* apart in Full Tilt and Spire II), so a ledge had no upper edge and read as a flat bar. At this it
+ * sits between its front and the wall behind it.
+ */
+const TOP_STEPS: Partial<Record<TerrainMaterial, number>> = { chalk: 6 }
+const materials = new Map<TerrainMaterial, FaceValues>()
 /** A terrain material's face values. */
-export const materialFaces = (material?: TerrainMaterial) => faceValues(terrainMaterial(material).color)
+export function materialFaces(material: TerrainMaterial = 'stone'): FaceValues {
+  let values = materials.get(material)
+  if (!values) {
+    const faces = faceValues(terrainMaterial(material).color), step = TOP_STEPS[material]
+    values = step === undefined ? faces : { ...faces, top: lighten(faces.body, step) }
+    materials.set(material, values)
+  }
+  return values
+}
 
 /** The value for a face whose outward normal in the side view is (nx, ny): y runs down, so a top faces (0, -1). */
 export function faceValue(values: FaceValues, nx: number, ny: number) {

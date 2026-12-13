@@ -368,9 +368,10 @@ daylight levels?" So the day has shadows everywhere, as today's has.
 
 **Daylight.** By day the whole room is lit by today's sun in the side view (25
 degrees from vertical, from above and to the left), as through a glazed roof.
-A surface the daylight reaches is at its full value in cool sky light (ambient
-times about (0.91, 0.93, 0.95): the plain wall near rgb 215, 221, 221). A
-surface in shadow is one step down, about 0.90 of that, cool. Shadows follow
+A surface the daylight reaches is at its full value in cool sky light (about
+(0.94, 0.955, 0.97) of its colour). A surface in shadow is one step down, 0.95
+of that, as today's is. The cut's fronts keep (0.91, 0.93, 0.95) whatever the
+sun does (section 12, "Terrain keeps its edge"). Shadows follow
 section 6.2: structure shadows the wall, tops and things, exactly today's
 leaning shapes; loose things shadow the surface under them and each other.
 Tune the one step so deck shadows sit quietly on the wall and a crate's strip
@@ -1478,3 +1479,31 @@ Effects (2026-12-12):
   and a half times the thing's own size in the side view (strips3d.ts
   `LONGEST_LAMP_SHADOW`): what a lamp 34 degrees up throws. The sun's are not
   limited.
+- **Terrain keeps its edge against the wall** (2026-12-13). The owner: "a few
+  contrast issues. Specifically chalk terrain in daylight and the ground in
+  dark levels." Measured in CIE lightness on stills, beside the 2D renderer's:
+  - *Day wall.* The sky light was (0.91, 0.93, 0.95) with a 0.93 step in
+    shadow, so a wall in shadow was 0.86 of its colour where today's is 0.95:
+    L\* 79 against 87 in Full Tilt, and every material lost about 6 against it.
+    Now (0.94, 0.955, 0.97) with today's 0.95 step: that wall is 83. Lighter
+    and the warm shafts stop reading on it (the shaft is 92.6 on a lit wall
+    of 86.8). The cut's fronts keep the old value (gl3d.ts `DAY_CUT`), so
+    only the wall, tops and things moved. Chalk's front is 10 under the wall
+    (6 before, 12 in 2D); earth 20, stone 23.
+  - *Chalk's top.* Chalk is nearly as pale as the day wall, and its top at the
+    full form step was the wall's own value (0.1 apart in Full Tilt and Spire
+    II), so a ledge had no upper edge. Its top is half the step (palette3d.ts
+    `TOP_STEPS`), day and night: 77 between a front of 73 and a wall of 83.
+  - *Tops at night.* An unlit top stood 4.5 above its own front and 3 under
+    the unlit wall (24.7, 20.2, 27.8), and under a lamp it matched the lit
+    wall (34.8 against 36.6): the walking surface read as neither surface nor
+    edge. Terrain's tops now take 1.4 of the night's ambient (gl3d.ts
+    `NIGHT_TOP`; they face up into the room): 34.6 unlit and 44.4 lit, a step
+    above the wall behind either way, with the front a step below it. The
+    lamp's share on a top is unchanged, so its pool on a floor is the step it
+    was.
+  - *Fronts at night were left alone.* They are darker than 2D's (20.2
+    against 24.5) because the night's cool tint multiplies them down, and the
+    wall with them (27.8 against 32.7). Lifting the fronts alone would leave
+    them 3 under the wall, and a floating deck would lose its lower edge.
+    Lifting both is a change to the night's level, which is the owner's call.

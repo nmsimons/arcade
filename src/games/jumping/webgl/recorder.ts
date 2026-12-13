@@ -203,7 +203,8 @@ export class GlRecorder {
   private style(value: unknown): string | RecordedPattern {
     if (value instanceof RecordedPattern) return value
     if (typeof value === 'string') return value
-    this.fail('gradient or foreign pattern'); return '#000000'
+    // Clear, so a renderer that goes on without the piece (world3d/frame3d.ts) leaves it out and does not fill it black.
+    this.fail('gradient or foreign pattern'); return '#00000000'
   }
   get lineWidth() { return this.state.lineWidth }
   set lineWidth(value: number) { if (Number.isFinite(value) && value > 0) this.state.lineWidth = value }

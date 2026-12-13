@@ -204,8 +204,9 @@ export function drawTerrain(ctx: CanvasRenderingContext2D, platforms: readonly P
   if (level && !layerSkipped('terrain-edges')) drawSlickTerrain(ctx, platforms, level)
   if (level && edges && !layerSkipped('terrain-edges')) drawTerrainEdges(ctx, platforms, level, edges === true)
 }
-export function drawMovementEffects(ctx: CanvasRenderingContext2D, p: Player, paint: WorldPaint = paintNormally) {
-  if (airBoostStrength(p) >= .01) paint(ctx, 1, () => drawFootBoosters(ctx, p))
+/** `flat`: no gradients, for a renderer that cannot record them (airBoosters.ts drawFootBoosters). */
+export function drawMovementEffects(ctx: CanvasRenderingContext2D, p: Player, paint: WorldPaint = paintNormally, flat = false) {
+  if (airBoostStrength(p) >= .01) paint(ctx, 1, () => drawFootBoosters(ctx, p, flat))
   if (!p.sliding) return
   const { angle, amount, time, x, y } = p.sliding
   const speed = p.vx * Math.cos(angle) + p.vy * Math.sin(angle), direction = Math.sign(speed) || p.facing

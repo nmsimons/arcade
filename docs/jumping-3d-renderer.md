@@ -1007,6 +1007,28 @@ The owner's next round (2026-12-12):
   so a thing never shadows itself. To free the channel, the roof lights' shafts
   are now worked out in the shader from the slots' places along the ceiling,
   rather than drawn into the sun's mask.
+- **A figure's shadow on a thing.** A figure is slim through the depth, so on
+  a ball, a crate or another figure its shadow is a short contact shadow close
+  under it (22 along the light), not a strip to the room's end. A ball takes
+  it at each point at half strength, a step darker than its lit face; a crate
+  or a figure takes it only within 19 of the play plane, so a crate's top does
+  and its front does not. Crates' and balls' shadows on each other are as
+  before (a ball reads them once, at its centre). Swept the whole way, the
+  robot's shadow blacked out the whole ball under it (the owner, 2026-12-12:
+  "The way the player casts shadows on objects is too binary"); limited by
+  depth alone it was an arc along the ball's rim, which read as an outline;
+  at full strength it was a black notch. In the mask's fourth channel a
+  figure's shadow is written at one half and any other thing's at one, and a
+  whole shadow's swept edges stand 1.5 out from its body so its soft edge
+  does not lie on its own ball's rim. A ladder's stiles shadow structure only.
+- **No frame goes back to today's renderer over one piece of art.** Art the
+  recorder cannot take (a gradient, say) is left out of the frame and named
+  once in the console; the frame stays 3D. EVA flickered between the two
+  renderers because a floating robot's booster puff is a radial gradient: in
+  3D the puff is drawn as flat fills (a pale heart on a grey cloud). The
+  owner: "Ultimately falling back to 2D should not be possible. It is useful
+  for the level editor but that's it." What still declines holds for a whole
+  level or machine: no WebGL, a landscape, the bus.
 - **The lamps are on the wall (polish D).** The 3D shade hanging at `LAMP_Z` in
   front of the wall is gone, and with it `LAMP_Z`: every lamp and floor spot is
   today's bell drawn on the back wall, turned as today's, its lens bar at the

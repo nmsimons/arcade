@@ -335,6 +335,17 @@ export class World3DFrame {
     return null
   }
 
+  /**
+   * A piece of this frame's art that cannot be recorded (a gradient, say) is left out, and said once: the frame stays
+   * 3D. A room never switches renderers mid-play over one piece of art (the owner: "Ultimately falling back to 2D
+   * should not be possible"; a booster's gradient puff flickered EVA between the two). Only what holds for a whole
+   * level or the whole machine still declines: no WebGL, a landscape, the bus.
+   */
+  private leftOut(reason: string) {
+    const key = `left out: ${reason}`
+    if (!this.told.has(key)) { this.told.add(key); console.warn(`3D renderer: left out art it cannot draw (${reason}).`) }
+  }
+
   /** Draw `run`, or return null to leave the frame whole to today's renderer. */
   /** `structures`: terrain and mechanisms, which today's day and lamps cast from (LightingRenderer.casters). */
   render(run: Run, cameraView: Frame3DView, lighting: LightingDefinition, structures: readonly CasterGroup[], sources: LightSource[], dt: number) {
@@ -732,7 +743,7 @@ export class World3DFrame {
           else ctx.globalAlpha = throughDoor ? doorwayExitOpacity(run.exit.elapsed) : 1 - goalEase((run.exit.elapsed - .25) / .5)
           drawPlayer(p, throughDoor ? doorwayExitPose(presentedAthletePose(p), run.exit.elapsed) : undefined); ctx.restore()
         } else {
-          on(MATTER, () => drawMovementEffects(ctx, p, paint))
+          on(MATTER, () => drawMovementEffects(ctx, p, paint, true))
           const glance = idleGlance(p, run.activeTime, robotsStir(run))
           drawPlayer(p, glance?.face ? glancePose(presentedAthletePose(p), glance) : undefined)
         }
@@ -764,7 +775,7 @@ export class World3DFrame {
         if (border) drawPowerDownBorder(ctx, { width: level.width, height: levelHeight(level) }, border, paint)
       })
     })
-    if (recorder.unsupported) return this.decline(recorder.unsupported)
+    if (recorder.unsupported) this.leftOut(recorder.unsupported)
 
     const recorded = performance.now()
 
@@ -772,7 +783,7 @@ export class World3DFrame {
     builder.reset(zoomStep(view.zoom), view, devices)
     builder.add(recorder.ops)
     builder.finish()
-    if (builder.unsupported) return this.decline(builder.unsupported)
+    if (builder.unsupported) this.leftOut(builder.unsupported)
 
     // Lamps reaching the view, with their structure shadows over the side view the planes show.
     const cut = planeBounds(view, CUT_Z), wall = planeBounds(view, WALL_Z), pad = 8
@@ -997,10 +1008,12 @@ export class World3DFrame {
     const ground = new GlRecorder(cutZoom)
     // Today's wear on the fronts (cracks, rust, knots, soil patches, chips); the faces through the room stand in for its bevels.
     drawTerrain(ground.asContext(), run.terrain, level.platforms, level, 'wear')
+    // Art that cannot be recorded is left out of the kept scenes too, not a reason to hand the level to today's renderer.
     const failed = backdrop.unsupported ?? ground.unsupported
+    if (failed) this.leftOut(failed)
     const scenes = new Map<string, Scene>()
-    if (!failed) { scenes.set('backdrop', buildScene(backdrop.ops, wallZoom)); scenes.set('terrain', buildScene(ground.ops, cutZoom)) }
-    this.retained = { level, zoom, scenes, failed }
+    scenes.set('backdrop', buildScene(backdrop.ops, wallZoom)); scenes.set('terrain', buildScene(ground.ops, cutZoom))
+    this.retained = { level, zoom, scenes, failed: null }
   }
 
   dispose() {

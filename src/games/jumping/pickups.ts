@@ -89,16 +89,16 @@ export function stepPickups(pickups: PickupState[], player: Player, dt: number, 
 }
 
 let face: Path2D | undefined, details: Path2D | undefined, hand: Path2D | undefined, bonusArrow: Path2D | undefined, bolt: Path2D | undefined
-function drawEmp(ctx: CanvasRenderingContext2D, time: number, age: number | null, phase: number) {
+function drawEmp(ctx: CanvasRenderingContext2D, time: number, age: number | null, phase: number, part: PickupPart = 'all') {
   if (age !== null && age >= EMP_ANIMATION_SECONDS) return
   ctx.save()
   const alpha = ctx.globalAlpha
-  if (age !== null) {
+  if (age !== null && part !== 'thing') {
     const progress = age / EMP_ANIMATION_SECONDS
     ctx.strokeStyle = EMP_COLOR; ctx.lineWidth = 3 * (1 - progress); ctx.globalAlpha = alpha * (1 - progress) ** 2
     ctx.beginPath(); ctx.arc(0, 0, 22 + 130 * (1 - (1 - progress) ** 2), 0, Math.PI * 2); ctx.stroke()
   }
-  if (age === null || age < PICKUP_ANIMATION_SECONDS) {
+  if (part !== 'ring' && (age === null || age < PICKUP_ANIMATION_SECONDS)) {
     const shrink = age === null ? 0 : Math.max(0, (age - .09) / (PICKUP_ANIMATION_SECONDS - .09))
     const scale = age === null ? 1
       : age < .09 ? 1 + .18 * Math.sin(age / .09 * Math.PI / 2) : 1.18 * (1 - shrink) ** 2
@@ -118,9 +118,15 @@ function drawEmp(ctx: CanvasRenderingContext2D, time: number, age: number | null
   }
   ctx.restore()
 }
-export function drawPickup(ctx: CanvasRenderingContext2D, pickup: PickupState, time = 0) {
+/**
+ * Which of a pickup to draw: all of it, the thing alone (the coin, the stopwatch, its label), or its collection ring
+ * alone, which the 3D renderer draws as an effect, in its own light.
+ */
+export type PickupPart = 'all' | 'thing' | 'ring'
+export function drawPickup(ctx: CanvasRenderingContext2D, pickup: PickupState, time = 0, part: PickupPart = 'all') {
   const { definition, collectedAge: age, lostAge } = pickup
   if (lostAge !== undefined) {
+    if (part === 'ring') return
     // Powering down: the pickup flickers and fades where it stood, with no collection burst.
     if (lostAge >= PICKUP_LOST_SECONDS) return
     const flicker = Math.floor(lostAge * 30) % 2 ? .35 : 1
@@ -130,20 +136,27 @@ export function drawPickup(ctx: CanvasRenderingContext2D, pickup: PickupState, t
     return
   }
   if (definition.kind === 'emp') {
-    ctx.save(); ctx.translate(definition.x, definition.y); drawEmp(ctx, time, age, definition.x * .013 + definition.y * .007); ctx.restore()
+    ctx.save(); ctx.translate(definition.x, definition.y); drawEmp(ctx, time, age, definition.x * .013 + definition.y * .007, part); ctx.restore()
     return
   }
   const penalty = definition.kind === 'time-penalty' || definition.kind === 'fast-stopwatch'
   const color = definition.kind === 'coin' ? COIN_COLOR : penalty ? TIME_PENALTY_COLOR : STOPWATCH_COLOR
   const numbered = definition.kind === 'time-bonus' || definition.kind === 'time-penalty'
   if (age !== null && age >= (numbered ? TIME_BONUS_LABEL_SECONDS : PICKUP_ANIMATION_SECONDS)) return
+  if (part === 'ring' && (age === null || age >= PICKUP_ANIMATION_SECONDS)) return
   ctx.save(); ctx.translate(definition.x, definition.y)
+  if (part === 'ring') {
+    const progress = age! / PICKUP_ANIMATION_SECONDS
+    ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.globalAlpha = (1 - progress) * .65
+    ctx.beginPath(); ctx.arc(0, 0, 22 + 24 * progress, 0, Math.PI * 2); ctx.stroke()
+    ctx.restore(); return
+  }
   if (age === null || age < PICKUP_ANIMATION_SECONDS) {
     ctx.save()
     if (age !== null) {
       const progress = age / PICKUP_ANIMATION_SECONDS
       ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.globalAlpha = (1 - progress) * .65
-      ctx.beginPath(); ctx.arc(0, 0, 22 + 24 * progress, 0, Math.PI * 2); ctx.stroke()
+      if (part === 'all') { ctx.beginPath(); ctx.arc(0, 0, 22 + 24 * progress, 0, Math.PI * 2); ctx.stroke() }
       const pulse = .09, shrink = Math.max(0, (age - pulse) / (PICKUP_ANIMATION_SECONDS - pulse))
       const scale = age < pulse ? 1 + .22 * Math.sin(age / pulse * Math.PI / 2) : 1.22 * (1 - shrink) ** 2
       ctx.scale(scale, scale); ctx.globalAlpha = 1 - shrink

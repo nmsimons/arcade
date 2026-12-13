@@ -1177,3 +1177,13 @@ run is the owner's, with [jumping-3d-perf-laptop.md](jumping-3d-perf-laptop.md))
   against 165), and GPU memory, 170 to 236 MB against 110 to 167 (the
   multisampled targets and the mask layers). Whether the reference laptop meets
   the bar is the owner's run to tell.
+
+Effects (2026-12-12):
+
+- **An effect is its own light**: a pickup's collection ring (coins, stopwatches,
+  EMP), impact and landing dust, slide dust, sparks, splashes, gadget beams and
+  pulses. Lit as the play plane's art, an effect crossing a floor's top took the
+  shadow inside the solid there (the coin ring's dark arc). They now show their
+  own colours at today's opacity and take no lamp, sun, shade or shadow. Dust and
+  splash spray, which today's draws in the room's shade, read lighter at night
+  than today's as a result.

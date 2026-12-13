@@ -336,6 +336,10 @@ export class World3DFrame {
       recorder.light = lightOf(exposure, receivesLight)
       try { draw() } finally { recorder.light = saved }
     }
+    // An effect is its own light (section 12): its colour at today's strength over whatever is behind it, taking no
+    // lamp, sun, shade or shadow. Lit as the play plane's art, an effect crossing a floor's top took the shadow inside
+    // the solid and drew dark there.
+    const effect: WorldPaint = (target, _exposure, draw) => paint(target, 1, draw, false)
     // In a level with lighting regions the robot takes the daylight's materials where it stands in a Day region, as today.
     const regionLit = night && hasRegionLighting(level.environment)
     if (!regionLit) this.environment.release()
@@ -500,7 +504,10 @@ export class World3DFrame {
       // The lamps' haze in the air, over everything on the wall (its cables, lettering, plates and displays), as
       // today's light reaches them: drawn before them, a cable and a coin meter stayed dark in a lit cone.
       if (night) recorder.effect('beam')
-      on(PLAY, () => paint(ctx, 0, () => { for (const pickup of run.pickups) drawPickup(ctx, pickup, run.pickupTime) }))
+      on(PLAY, () => paint(ctx, 0, () => { for (const pickup of run.pickups) drawPickup(ctx, pickup, run.pickupTime, 'thing') }))
+      // A pickup's collection ring is an effect, its own light: lit as the play plane's art, its arc over a floor's top
+      // took the floor's shadow inside the solid and drew nearly black.
+      on(EFFECTS, () => effect(ctx, 1, () => { for (const pickup of run.pickups) drawPickup(ctx, pickup, run.pickupTime, 'ring') }))
       // The lamps are on the wall, as today's: the glow over the wall's artwork, then today's bell, its lens at the light's
       // origin, so the wedge starts at the lens.
       on(WALL, () => {
@@ -550,7 +557,7 @@ export class World3DFrame {
           on({ z: propDepth(b).front, share: 1, anySide: false, self: propId(i) }, () => paint(ctx, 0, () => drawCrateFront(ctx, b, seats.get(b))))
         recorder.mesh('water')
         on(FIGURE, () => { for (const [i, r] of run.robots.entries()) drawRobot(ctx, r, run.activeTime, r.seesPlayer, !powerOut(run) && !r.deactivated && !run.gadgets.disabled.has(r), paint, sources.find(light => light.robot === i)?.fade ?? 0) })
-        on(EFFECTS, () => drawImpactEffects(ctx, run, paint))
+        on(EFFECTS, () => drawImpactEffects(ctx, run, effect))
       })
       const drawPlayer = (actor: Player, pose?: AthletePose) => {
         paint(ctx, playerExposure, () => drawAthlete(ctx, actor, ink, pose))
@@ -569,14 +576,14 @@ export class World3DFrame {
           else ctx.globalAlpha = 1 - goalEase((run.exit.elapsed - .25) / .5)
           drawPlayer(p); ctx.restore()
         } else {
-          on(EFFECTS, () => drawMovementEffects(ctx, p, paint))
+          on(EFFECTS, () => drawMovementEffects(ctx, p, effect))
           const glance = idleGlance(p, run.activeTime, robotsStir(run))
           drawPlayer(p, glance?.face ? glancePose(presentedAthletePose(p), glance) : undefined)
         }
       })
       on(PLAY, () => {
-        on(EFFECTS, () => drawSparkEffects(ctx, run, paint))
-        on(EFFECTS, () => drawGadgets(ctx, run, paint, playerExposure))
+        on(EFFECTS, () => drawSparkEffects(ctx, run, effect))
+        on(EFFECTS, () => drawGadgets(ctx, run, effect, playerExposure))
         // Every pod's cover, glass and bezel, in front of the play plane: drawn after all that can stand behind it (the
         // robots in it, the player, sparks and beams), since its glass writes depth over what it covers.
         on(BAY_COVER, () => {
@@ -592,7 +599,7 @@ export class World3DFrame {
         if (waterSurface) drawWaterSurfaceDetails(ctx, waterSurface, paint)
       })
       on(EFFECTS, () => {
-        drawSplashes(ctx, run, paint)
+        drawSplashes(ctx, run, effect)
         const border = powerDownWarning(run)
         if (border) drawPowerDownBorder(ctx, { width: level.width, height: levelHeight(level) }, border, paint)
       })

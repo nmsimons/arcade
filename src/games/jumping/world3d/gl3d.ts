@@ -46,6 +46,8 @@ const NIGHT_SOLID_SHARE = .4
  * face, so the patch under it is a step darker, not the ball's unlit tone (at full it read as a black notch).
  */
 const THIN_SHADOW_ON_BALL = .5
+/** How far from a ball's centre, in radii, the four outer points stand where a crate's or a ball's shadow on it is read. */
+const BALL_CAST_SPREAD = .6
 /** Today's air field's Night and Day levels (environmentLighting.ts), between which a region's light turns from cool to neutral. */
 const REGION_DARK = .35, REGION_DAY = .95
 /** The colour of lamplight on whatever it lands on: warm. */
@@ -169,7 +171,21 @@ float thingKinds = 0.;
 float shadowless = 0.;
 // Whether the surface being lit is a solid's face (a mesh) rather than art on a plane: set by the mesh shader.
 float solidFace = 0.;
-vec4 maskAt(int i, vec3 P, vec3 N) { return texture(masks, vec3((P.xy + N.xy * .75 - maskRect.xy) / maskRect.zw, float(i))); }
+// A figure's shadow on a thing is written at one half (thingShade), and so is the middle of the soft edge of any other
+// thing's shadow there: taken for a figure's, that edge drew a thin dark line along a ball's or a crate's shadow on
+// its neighbour. A figure's is one half all round the point as well; an edge is not.
+vec4 maskAt(int i, vec3 P, vec3 N) {
+  vec3 spot = vec3((P.xy + N.xy * .75 - maskRect.xy) / maskRect.zw, float(i));
+  vec4 m = texture(masks, spot);
+  if (looseThing > .5 && m.a > .4 && m.a <= .6) {
+    vec2 texel = 1.25 / vec2(textureSize(masks, 0).xy);
+    for (int k = 0; k < 4; k++) {
+      vec2 o = k == 0 ? vec2(texel.x, 0.) : k == 1 ? vec2(-texel.x, 0.) : k == 2 ? vec2(0., texel.y) : vec2(0., -texel.y);
+      if (abs(texture(masks, vec3(spot.xy + o, spot.z)).a - .5) > .12) m.a = 0.;
+    }
+  }
+  return m;
+}
 // How much of field i reaches P: structure's shadows read in the side view just off the surface, on the wall the slim
 // shadows of what stands proud of it, and on structure the loose things' strips: each from its thing's contact through
 // the depth back toward the wall, so the thing is always in front of its shadow. The strip channel's value says where
@@ -401,9 +417,9 @@ vec3 ballColor(vec3 n) {
     // bands follow the sun's direction in the cool ambient, so it keeps its form.
     // The light is read at each point of the ball, as the player's is, so a ball crossing a lamp's edge or a shadow's
     // is part lit (the owner: objects "just switch instead of being partially lit like the player"). The bands'
-    // direction is taken once, at the centre, so they stay one form; so are the shadows crates and balls cast on each
-    // other (on trial), which read point by point cut a pile's balls into slabs. A figure's shadow, a short one under
-    // it, is read at each point (thingShade).
+    // direction is taken once, at the centre, so they stay one form. The shadows crates and balls cast on each other
+    // (on trial) darken the whole ball by how much of it they cover: read point by point they cut a pile's balls into
+    // slabs. A figure's shadow, a short one under it, is read at each point (thingShade).
     vec3 centre = ballCentre;
     vec2 toward;
     float lamp = strongestLamp(centre, toward);
@@ -414,10 +430,19 @@ vec3 ballColor(vec3 n) {
     lampTint = BALL_LAMP_TINT;
     looseThing = meshThing; thingKinds = 1.;
     e = exposureAt(world, vec3(0.), meshShare, thing.x, 0.);
-    looseThing = 0.;
-    vec3 clear = exposureAt(centre, vec3(0.), meshShare, thing.x, 0.);
-    looseThing = meshThing; thingKinds = 2.;
-    e *= exposureAt(centre, vec3(0.), meshShare, thing.x, 0.) / max(clear, vec3(.0001));
+    // A crate's or a ball's shadow on this ball: how much of the ball it covers, taken at the centre and at four
+    // points round it, and laid over the whole ball evenly. Taken at the centre alone the ball went dark or light all
+    // at once as a shadow reached it (the owner: "When pushing balls around in escapade the shadows are sometimes
+    // peculiar and binary looking again").
+    vec3 covered = vec3(0.);
+    for (int i = 0; i < 5; i++) {
+      vec3 spot = centre + vec3(i == 1 ? 1. : i == 2 ? -1. : 0., i == 3 ? 1. : i == 4 ? -1. : 0., 0.) * thing.y * ${BALL_CAST_SPREAD.toFixed(2)};
+      looseThing = 0.;
+      vec3 bare = exposureAt(spot, vec3(0.), meshShare, thing.x, 0.);
+      looseThing = meshThing; thingKinds = 2.;
+      covered += exposureAt(spot, vec3(0.), meshShare, thing.x, 0.) / max(bare, vec3(.0001));
+    }
+    e *= covered / 5.;
     thingKinds = 0.;
     lampTint = LAMP_TINT;
     if (k < -.17) e *= .86;

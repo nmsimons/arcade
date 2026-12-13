@@ -88,7 +88,7 @@ import type { View3D } from './space.ts'
 import { sampleWaterSurface, WATER_STEP } from '../waterSurface.ts'
 import { drawWallPipeRust } from '../wallPipes.ts'
 import { pipeFittings, pipeSolids } from './pipes3d.ts'
-import { BAY_FRONT_Z, POD_SLEEP_Z, bayHousing } from './bays3d.ts'
+import { BAY_FRONT_Z, POD_SLEEP_Z, bayHousing, podLift } from './bays3d.ts'
 import { drawChargingCradle } from '../goal.ts'
 import { drawLoosePanels, hangingPanels } from '../wallLoosePanels.ts'
 import { Gl3D, MAX_LAMPS } from './gl3d.ts'
@@ -786,7 +786,12 @@ export class World3DFrame {
           // Rbot coming out of its portal steps toward us out of the doorway, as the robot does.
           const out = r.entrance && r.definition.kind === 'repulsor' && !r.definition.chargingBay ? r.entrance : undefined
           // Rbot asleep in its pod stands inside it and comes forward out of it as the glass opens.
-          if (r.awakening && r.definition.kind === 'repulsor' && r.definition.chargingBay) { on({ ...FIGURE, z: POD_SLEEP_Z * (1 - goalEase(podStepOut(r.awakening.elapsed))) }, draw); continue }
+          // It stands on the pod's floor, and steps down off it.
+          if (r.awakening && r.definition.kind === 'repulsor' && r.definition.chargingBay) {
+            const z = POD_SLEEP_Z * (1 - goalEase(podStepOut(r.awakening.elapsed)))
+            on({ ...FIGURE, z }, () => { ctx.save(); ctx.translate(0, -podLift(z)); draw(); ctx.restore() })
+            continue
+          }
           if (!out) { on(r.actor && onLadder(r.actor) ? { ...FIGURE, z: CLIMBER_Z } : FIGURE, draw); continue }
           const progress = out.elapsed / ENTRANCE_WALK_SECONDS
           on({ ...FIGURE, z: DOORWAY_Z * (1 - goalEase(progress)) }, () =>
@@ -804,6 +809,8 @@ export class World3DFrame {
           ctx.save()
           if (entrance.hatch) clipAbove(ctx, entrance.hatch.ladder.top)
           else ctx.globalAlpha *= waking ? .45 + .55 * chargingBayOpening(entrance.elapsed) : entranceVisibility(entrance.elapsed)
+          // In its pod the robot stands on the pod's floor, and steps down off it.
+          if (waking) ctx.translate(0, -podLift(playerZ))
           drawPlayer(entrance.player, waking ? doorwayStepOutPose(awakeningPose(entrance.player, awakeningProgress(entrance.elapsed)), podStepOut(entrance.elapsed), POD_SLEEP_Z)
             : steppingOut ? doorwayStepOutPose(presentedAthletePose(entrance.player), entrance.elapsed / ENTRANCE_WALK_SECONDS, DOORWAY_Z) : undefined); ctx.restore()
         } else if (run.exit) {

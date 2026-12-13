@@ -17,6 +17,17 @@ import type { MeshBuilder, Vec3 } from './meshes.ts'
 export const BAY_FRONT_Z = 20
 /** Where a robot sleeping in a pod stands, inside the recess; it steps forward out of it as the glass opens. */
 export const POD_SLEEP_Z = 40
+/** The sill: the pod's own floor, this far above the room's, its front edge just proud of the housing's. */
+const POD_FLOOR = 10, SILL_FRONT_Z = BAY_FRONT_Z - 2
+/**
+ * How far above the room's floor a figure at depth `z` in a pod stands: on the pod's floor while it is over the sill,
+ * and down to the room's as it comes forward off the sill's front edge. On the room's floor all the way back, its
+ * shins went through the sill's top (the owner: "the player appears to be inside the floor of the pod").
+ */
+export function podLift(z: number) {
+  const t = Math.max(0, Math.min(1, (z - (SILL_FRONT_Z - 14)) / 14))
+  return POD_FLOOR * t * t * (3 - 2 * t)
+}
 const SHELL = '#718178', LINING = '#34463d', SILL = '#87958b'
 const ARC_STEPS = 8
 
@@ -55,5 +66,5 @@ export function bayHousing(mesh: MeshBuilder, entrance: { x: number; y: number }
   }
   // The sill across the mouth, on the floor.
   const sill = faceValues(SILL)
-  mesh.box(x - 51 * s, y - 10, BAY_FRONT_Z - 2, x + 51 * s, y, WALL_Z, { front: sill.body, top: sill.top, end: sill.end, under: sill.under }, id)
+  mesh.box(x - 51 * s, y - POD_FLOOR, SILL_FRONT_Z, x + 51 * s, y, WALL_Z, { front: sill.body, top: sill.top, end: sill.end, under: sill.under }, id)
 }

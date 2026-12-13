@@ -1508,3 +1508,22 @@ Effects (2026-12-12):
     them 3 under the wall, and a floating deck would lose its lower edge.
     Lifting both is a change to the night's level. The owner, asked: "Leave
     night as is."
+- **A robot in a pod stands on the pod's floor** (2026-12-13). The owner: "the
+  player appears to be inside the floor of the pod (presumably also the rbot)."
+  The sill is a block 10 high from its front edge back to the wall, so its top
+  is the pod's floor, and a robot asleep at `POD_SLEEP_Z` with its feet on the
+  room's floor had its shins through it. A figure in a pod is drawn raised onto
+  that floor and comes down to the room's over the 14 units in front of the
+  sill's edge as it steps out (bays3d.ts `podLift`); the robot and Rbot both.
+  Only the drawing moves: the run's robot is where it was.
+- **The level gauge in flat fills** (2026-12-13). The owner: "the only item in
+  the game that still looks overly fussy and detailed is the level gauge. It
+  needs to have the same clean design as everything else." It had an edge line
+  round the board, a graduation every 8 units in two lengths, a triangular
+  pointer either side of each mark, a bezel ring round each lens, a shaded
+  strip on each housing and a bracket at a one-mark board's foot. Now: a cream
+  board, a plain division every 24 units between the marks, a red bar at each
+  mark, and a steel housing whose own colour is the lens's rim, as the wall
+  light's is (levelGauge.ts `drawLevelGauge`; the 2D renderer and the studio
+  draw the same). Its sizes and bounds are unchanged.
+

@@ -39,7 +39,8 @@ import type { JumpLevel } from '../level.ts'
 import type { Run } from '../challenge.ts'
 import type { Exposure, WorldPaint } from '../worldPaint.ts'
 import { ambientPaint } from '../worldPaint.ts'
-import { withAthletePose, awakeningPose, presentedAthletePose } from '../athletePose.ts'
+import { withAthletePose, withPresentedPose, awakeningPose, presentedAthletePose } from '../athletePose.ts'
+import { doorwayExitOpacity, doorwayExitPose, doorwayStepOutPose, doorwayWalkIn } from '../poses/doorwayPose.ts'
 import { reportWall } from '../debugFrames.ts'
 import { LIGHTING_PIXEL_BUDGET, lightFieldScale } from '../lightingBudget.ts'
 import { gravityPlateActive } from '../gravity.ts'
@@ -409,8 +410,13 @@ export class World3DFrame {
     const onLadder = !!(p.climbing && !p.climbing.rope) || !!p.mantle?.ladder
     this.playerZ += ((onLadder ? CLIMBER_Z : 0) - this.playerZ) * (1 - Math.exp(-Math.max(0, dt) / .08))
     let playerZ = this.playerZ
-    if (run.exit && !run.exit.hatch) playerZ = DOORWAY_Z * goalEase(run.exit.elapsed / .5)
-    else if (!run.started && run.entrance && doorwayEntrance(level.entrance) && !run.entrance.kind) playerZ = DOORWAY_Z * (1 - goalEase(run.entrance.elapsed / ENTRANCE_WALK_SECONDS))
+    // Through a door (not the overlook's open edge) the robot turns its back and walks in, and comes
+    // out stepping toward us in profile (poses/doorwayPose.ts).
+    const throughDoor = !!run.exit && !run.exit.hatch && (!!run.hub || level.goal?.kind !== 'overlook')
+    const steppingOut = !run.started && !!run.entrance && doorwayEntrance(level.entrance) && !run.entrance.kind
+    if (throughDoor) playerZ = DOORWAY_Z * doorwayWalkIn(run.exit!.elapsed)
+    else if (run.exit && !run.exit.hatch) playerZ = DOORWAY_Z * goalEase(run.exit.elapsed / .5)
+    else if (steppingOut) playerZ = DOORWAY_Z * (1 - goalEase(run.entrance!.elapsed / ENTRANCE_WALK_SECONDS))
     const ROBOT: PlaneSpec = { z: playerZ, share: 1, anySide: true, self: PLAYER_ID }
 
     // Loose solids, drawn; then what only casts shadows.
@@ -659,7 +665,15 @@ export class World3DFrame {
         for (const [i, b] of run.props.entries()) if (!b.gadget && b.kind === 'box')
           on({ z: propDepth(b).front, share: 1, anySide: false, self: propId(i) }, () => paint(ctx, 0, () => drawCrateFront(ctx, b, seats.get(b))))
         recorder.mesh('water')
-        on(FIGURE, () => { for (const [i, r] of run.robots.entries()) drawRobot(ctx, r, run.activeTime, r.seesPlayer, !powerOut(run) && !r.deactivated && !run.gadgets.disabled.has(r), paint, sources.find(light => light.robot === i)?.fade ?? 0) })
+        for (const [i, r] of run.robots.entries()) {
+          const draw = () => drawRobot(ctx, r, run.activeTime, r.seesPlayer, !powerOut(run) && !r.deactivated && !run.gadgets.disabled.has(r), paint, sources.find(light => light.robot === i)?.fade ?? 0)
+          // Rbot coming out of its portal steps toward us out of the doorway, as the robot does.
+          const out = r.entrance && r.definition.kind === 'repulsor' && !r.definition.chargingBay ? r.entrance : undefined
+          if (!out) { on(FIGURE, draw); continue }
+          const progress = out.elapsed / ENTRANCE_WALK_SECONDS
+          on({ ...FIGURE, z: DOORWAY_Z * (1 - goalEase(progress)) }, () =>
+            withPresentedPose(out.player, doorwayStepOutPose(presentedAthletePose(out.player), progress, DOORWAY_Z), draw))
+        }
         on(MATTER, () => drawImpactEffects(ctx, run, paint))
       })
       const drawPlayer = (actor: Player, pose?: AthletePose) => {
@@ -672,12 +686,13 @@ export class World3DFrame {
           ctx.save()
           if (entrance.hatch) clipAbove(ctx, entrance.hatch.ladder.top)
           else ctx.globalAlpha *= waking ? .45 + .55 * chargingBayOpening(entrance.elapsed) : entranceVisibility(entrance.elapsed)
-          drawPlayer(entrance.player, waking ? awakeningPose(entrance.player, awakeningProgress(entrance.elapsed)) : undefined); ctx.restore()
+          drawPlayer(entrance.player, waking ? awakeningPose(entrance.player, awakeningProgress(entrance.elapsed))
+            : steppingOut ? doorwayStepOutPose(presentedAthletePose(entrance.player), entrance.elapsed / ENTRANCE_WALK_SECONDS, DOORWAY_Z) : undefined); ctx.restore()
         } else if (run.exit) {
           ctx.save()
           if (run.exit.hatch) clipBelow(ctx, level.climbables.ladders[run.exit.hatch.ladder]?.top ?? -Infinity)
-          else ctx.globalAlpha = 1 - goalEase((run.exit.elapsed - .25) / .5)
-          drawPlayer(p); ctx.restore()
+          else ctx.globalAlpha = throughDoor ? doorwayExitOpacity(run.exit.elapsed) : 1 - goalEase((run.exit.elapsed - .25) / .5)
+          drawPlayer(p, throughDoor ? doorwayExitPose(presentedAthletePose(p), run.exit.elapsed, DOORWAY_Z) : undefined); ctx.restore()
         } else {
           on(MATTER, () => drawMovementEffects(ctx, p, paint))
           const glance = idleGlance(p, run.activeTime, robotsStir(run))

@@ -39,6 +39,25 @@ export function rearStandingPose(): AthletePose {
     frontLeg: leg(body.hip, -1, foot(-1), .5), backLeg: leg(body.hip, 1, foot(1), .5), sideView: 0, backView: 1 }
 }
 
+/**
+ * Walking away from the camera, seen from behind: the rear standing pose with each foot in turn lifted and carried
+ * away from us as the other bears the weight, the hips dipping a little over the planted foot and the arms swinging
+ * opposite the legs. `phase` counts strides (one per two steps); at `amount` 0 it is the rear standing pose.
+ */
+export function rearWalkingPose(phase: number, amount = 1): AthletePose {
+  const turn = phase * Math.PI * 2
+  // Each side's swing: positive while that foot is in the air and travelling away from us.
+  const swing = (side: number) => Math.sin(turn + (side < 0 ? 0 : Math.PI))
+  const lift = (side: number) => amount * 2.4 * Math.max(0, swing(side))
+  const body = torso([0, -(THIGH + SHIN + ANKLE) + .5 + amount * .5 * Math.abs(Math.sin(turn))])
+  const hand = (side: number): Point => [side * HAND_SPREAD, body.hip[1] + 2]
+  const foot = (side: number): Point => [side * FOOT_SPREAD, -ANKLE - lift(side)]
+  const step = (side: number) => ({ ...leg(body.hip, side, foot(side), .5 + amount * 2.5 * swing(side)), planted: lift(side) < .2 })
+  return { ...body,
+    frontArm: arm(body.shoulder, -1, hand(-1), 2 - amount * 2.5 * swing(-1)), backArm: arm(body.shoulder, 1, hand(1), 2 - amount * 2.5 * swing(1)),
+    frontLeg: step(-1), backLeg: step(1), sideView: 0, backView: 1 }
+}
+
 /** Sat upright on a bench seat, thighs level and reaching away from us, hands resting on them. */
 export function rearSeatedPose(): AthletePose {
   const body = torso([0, -(SHIN + ANKLE) - 1])

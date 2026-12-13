@@ -113,6 +113,12 @@ const shownPoses = new Map<Player, AthletePose>()
 export function setPresentedAthletePose(p: Player, pose: AthletePose | null) {
   if (pose) shownPoses.set(p, pose); else shownPoses.delete(p)
 }
+/** Show `pose` as this actor's presented pose while `render` runs, then whatever was shown before. */
+export function withPresentedPose<T>(p: Player, pose: AthletePose, render: () => T): T {
+  const before = shownPoses.get(p)
+  shownPoses.set(p, pose)
+  try { return render() } finally { setPresentedAthletePose(p, before ?? null) }
+}
 
 /** Ease only presentation; the arm and its sleeve always share the same bones.
  * Contacts, obstruction queries and fresh shots use the selected direction. */

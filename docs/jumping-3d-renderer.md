@@ -430,7 +430,7 @@ pops:
 
 - On the ground, in the air, on a rope, in water: the play plane.
 - On a ladder: just in front of it, in front of the decks the ladder passes.
-- Going through a door: back to the wall, into the opening.
+- Going through a door: back to the wall, into the opening, turning its back to go in and stepping out in profile ("Going through a door is a movement in depth" below).
 - Hanging from a ledge or pressed to a wall: the play plane; the few units of
   overlap that perspective gives are correct.
 
@@ -472,18 +472,25 @@ inside a slab 3 to 7 units high. The fix is in the plate, not the physics.
   the owner, 2026-12-12: "the pressure plate change is good if there was no
   graphics on the side of the terrain." A plate shows only on its own face.
 
-### Later: going through a door is now a movement in depth
+### Going through a door is a movement in depth
 
 The owner, 2026-12-12: "we need to improve the animation for entering and
-exiting through doors since this is now a clearly 3D movement." Today the robot
-fades or steps into a door drawn flat on the wall. In a room with depth the
-robot walks from the play plane back to the wall (about 106 units), through a
-doorway that has a real frame and a dark room beyond, and comes out the same
-way. That needs its own piece of work on the robot's animation (turning to face
-the wall, walking away from or toward the eye, scale and overlap as it passes
-the frame, the door's leaves). It is not part of the renderer's stages and must
-not be improvised there: the character animation is a keeper and belongs to the
-owner's review. Until then the renderer keeps today's door behaviour.
+exiting through doors since this is now a clearly 3D movement", and later "They
+should step to the side through the door or turn and walk through it." Drawing
+only (poses/doorwayPose.ts): the run's exit and entrance keep their positions
+and times, so today's renderer is unchanged.
+
+- **Going in**, the robot eases to the door's middle as today, turns its back to
+  the camera with the bus passenger's turn (0.05 to 0.35 s), and walks away into
+  the opening seen from behind (0.35 to 0.85 s), feet lifting in turn at a stride
+  of 44 units of depth, arms swinging opposite. The doorway's dark takes it over
+  the last quarter second. The rig has a back view (ladders, the bus) and no
+  front view, so it goes in back first.
+- **Coming out**, it steps toward us in profile out of the opening, each foot in
+  turn lifting and setting down as the depth eases from the wall to the play
+  plane over today's 0.7 s walk.
+- **Rbot** coming out of its portal steps out the same way, on its own plane.
+- The overlook's open edge keeps the plain move back in depth.
 
 ## 9. Switching it on, and what it leaves alone
 

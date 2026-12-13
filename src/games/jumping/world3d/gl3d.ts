@@ -20,6 +20,7 @@ import { VERTEX_BYTES } from '../webgl/scene.ts'
 import type { Light } from '../webgl/recorder.ts'
 import type { ShadowBatch } from '../lightingGpuShadows.ts'
 import { softwareRenderer } from '../webgl/glFrame.ts'
+import { GlState } from '../webgl/glState.ts'
 import { layerSkipped } from '../measureLayers.ts'
 import { CUT_Z, DEPTH_RANGE, FIGURE_SELF, LENS, MATTER_SELF, STRIP_DEPTH, THIN_SHADOW_REACH, WALL_Z } from './space.ts'
 import { ROOF_MODULE, ROOF_ORIGIN, ROOF_SLOTS } from './fields3d.ts'
@@ -581,6 +582,8 @@ const LIGHT_UNIFORMS = ['lampA', 'lampB', 'lampCount', 'masks', 'maskRect', 'roo
 export class Gl3D {
   readonly canvas: HTMLCanvasElement | OffscreenCanvas
   private gl: WebGL2RenderingContext
+  /** The fixed-function state as last set: each draw sets what it needs, and only what changed is sent. */
+  private st: GlState
   private flat: Program
   private cover: Program
   private mesh: Program
@@ -616,7 +619,7 @@ export class Gl3D {
       preserveDrawingBuffer: false, failIfMajorPerformanceCaveat: !allowSoftware }) as WebGL2RenderingContext | null
     if (!gl || gl.isContextLost()) throw new Error('WebGL 2 is unavailable.')
     if (!allowSoftware && softwareRenderer(gl)) throw new Error('WebGL 2 runs in software.')
-    this.gl = gl
+    this.gl = gl; this.st = new GlState(gl)
     this.samples = layerSkipped('3d-msaa') ? 0 : Math.min(4, gl.getParameter(gl.MAX_SAMPLES) as number)
     const planeUniforms = ['size', 'plane', 'planeDepth', 'light', 'surface', ...LIGHT_UNIFORMS]
     this.flat = this.program(FLAT_VERTEX, FLAT_FRAGMENT, [...planeUniforms, 'paint', 'image', 'placement'])
@@ -805,11 +808,13 @@ export class Gl3D {
     const gl = this.gl
     if (gl.isContextLost()) throw new Error('3D graphics context lost.')
     this.plan = plan; this.view = view
+    // Today's renderer shares the context (world3d/compare.ts): whatever it set is not known here.
+    this.st.forget()
     const target = this.resize(view.width, view.height)
     this.frame++
     if (this.frame % 120 === 0) this.sweepTextures()
-    gl.disable(gl.SCISSOR_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.DEPTH_TEST); gl.disable(gl.STENCIL_TEST); gl.disable(gl.BLEND)
-    gl.depthMask(false); gl.colorMask(true, true, true, true)
+    this.st.disable(gl.SCISSOR_TEST); this.st.disable(gl.CULL_FACE); this.st.disable(gl.DEPTH_TEST); this.st.disable(gl.STENCIL_TEST); this.st.disable(gl.BLEND)
+    this.st.depthMask(false); this.st.colorMask(true, true, true, true)
 
     if (plan.structure && plan.structureRevision !== this.structure.revision) {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.structure.buffer); gl.bufferData(gl.ARRAY_BUFFER, plan.structure, gl.STATIC_DRAW)
@@ -824,12 +829,12 @@ export class Gl3D {
     // The world.
     gl.viewport(0, 0, view.width, view.height)
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo)
-    gl.stencilMask(0xff); gl.depthMask(true)
+    this.st.stencilMask(0xff); this.st.depthMask(true)
     gl.clearColor(0, 0, 0, 1); gl.clearStencil(0); gl.clearDepth(1)
     gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
-    gl.enable(gl.STENCIL_TEST); gl.enable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL)
+    this.st.enable(gl.STENCIL_TEST); this.st.enable(gl.BLEND); this.st.enable(gl.DEPTH_TEST); this.st.depthFunc(gl.LEQUAL)
     this.glassPlane = false; this.current.plane = -2
-    gl.blendEquation(gl.FUNC_ADD); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+    this.st.blendEquation(gl.FUNC_ADD); this.st.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, masks.array)
     gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, plan.region ? this.regionTexture(plan.region) : null)
     gl.activeTexture(gl.TEXTURE0)
@@ -838,7 +843,7 @@ export class Gl3D {
     gl.bufferData(gl.ARRAY_BUFFER, plan.vertices, gl.STREAM_DRAW)
     this.passes(plan.passes, plan.textures, target, 0, null, undefined, scenes, this.stream.vao)
     gl.bindVertexArray(null)
-    gl.disable(gl.STENCIL_TEST); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.depthMask(false)
+    this.st.disable(gl.STENCIL_TEST); this.st.disable(gl.BLEND); this.st.disable(gl.DEPTH_TEST); this.st.depthMask(false)
     for (const unit of [4, 1, 0]) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, null); gl.bindTexture(gl.TEXTURE_2D_ARRAY, null) }
 
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, target.fbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null)
@@ -857,30 +862,30 @@ export class Gl3D {
     const fields: readonly FieldPlan[] = plan.daylight ? [...plan.lamps, plan.daylight] : plan.lamps
     for (const [i, field] of fields.entries()) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, m.fbo)
-      gl.colorMask(true, true, true, true); gl.stencilMask(0xff); gl.clearColor(0, 0, 0, 0); gl.clearStencil(0)
+      this.st.colorMask(true, true, true, true); this.st.stencilMask(0xff); gl.clearColor(0, 0, 0, 0); gl.clearStencil(0)
       gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT)
       if (field.batches.length || field.fittings.count) {
         gl.bindVertexArray(this.fieldArray(field.vertices).vao)
         gl.uniform3f(mask.uniforms.place, field.origin[0] - plan.mask.x, field.origin[1] - plan.mask.y, plan.mask.zoom)
-        gl.enable(gl.STENCIL_TEST); gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+        this.st.enable(gl.STENCIL_TEST); this.st.enable(gl.BLEND); this.st.blendEquation(gl.FUNC_ADD); this.st.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
         let stamp = 0
         const fill = (channel: 'r' | 'g', opacity: number) => {
-          gl.colorMask(channel === 'r', channel === 'g', false, false); gl.stencilFunc(gl.EQUAL, stamp, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP)
+          this.st.colorMask(channel === 'r', channel === 'g', false, false); this.st.stencilFunc(gl.EQUAL, stamp, 0xff); this.st.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP)
           gl.uniform1f(mask.uniforms.opacity, opacity); gl.drawArrays(gl.TRIANGLES, 0, 6)
         }
         const mark = (start: number, count: number) => {
           if (++stamp === 256) { gl.clear(gl.STENCIL_BUFFER_BIT); stamp = 1 }
-          gl.colorMask(false, false, false, false)
-          gl.stencilFunc(gl.ALWAYS, stamp, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE)
+          this.st.colorMask(false, false, false, false)
+          this.st.stencilFunc(gl.ALWAYS, stamp, 0xff); this.st.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE)
           gl.drawArrays(gl.TRIANGLES, start, count)
         }
         for (const batch of field.batches) {
           mark(batch.start, batch.shadows)
-          if (batch.bodies) { gl.stencilFunc(gl.ALWAYS, 0, 0xff); gl.drawArrays(gl.TRIANGLES, batch.start + batch.shadows, batch.bodies) }
+          if (batch.bodies) { this.st.stencilFunc(gl.ALWAYS, 0, 0xff); gl.drawArrays(gl.TRIANGLES, batch.start + batch.shadows, batch.bodies) }
           fill('r', batch.opacity)
         }
         if (field.fittings.count) { mark(field.fittings.start, field.fittings.count); fill('g', 1) }
-        gl.disable(gl.STENCIL_TEST); gl.disable(gl.BLEND); gl.colorMask(true, true, true, true)
+        this.st.disable(gl.STENCIL_TEST); this.st.disable(gl.BLEND); this.st.colorMask(true, true, true, true)
       }
       // Loose things' strips into the third, each run at its own value (the largest kept where they overlap).
       const strips = field.strips
@@ -888,11 +893,11 @@ export class Gl3D {
         gl.bindVertexArray(this.pairs.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.pairs.buffer)
         gl.bufferData(gl.ARRAY_BUFFER, strips.vertices, gl.STREAM_DRAW)
         gl.uniform3f(mask.uniforms.place, strips.origin[0] - plan.mask.x, strips.origin[1] - plan.mask.y, plan.mask.zoom)
-        gl.enable(gl.BLEND); gl.blendEquation(gl.MAX); gl.colorMask(false, false, true, false)
+        this.st.enable(gl.BLEND); this.st.blendEquation(gl.MAX); this.st.colorMask(false, false, true, false)
         for (const run of strips.runs) { gl.uniform1f(mask.uniforms.opacity, run.opacity); gl.drawArrays(gl.TRIANGLES, run.start, run.count) }
-        gl.colorMask(false, false, false, true)
+        this.st.colorMask(false, false, false, true)
         for (const run of strips.things) { gl.uniform1f(mask.uniforms.opacity, run.opacity); gl.drawArrays(gl.TRIANGLES, run.start, run.count) }
-        gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND); gl.colorMask(true, true, true, true)
+        this.st.blendEquation(gl.FUNC_ADD); this.st.disable(gl.BLEND); this.st.colorMask(true, true, true, true)
       }
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, m.resolve)
       gl.framebufferTextureLayer(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, m.array, 0, i)
@@ -956,7 +961,7 @@ export class Gl3D {
     const plane = index === undefined ? undefined : this.plan.planes[index]
     const u = p.uniforms, gl = this.gl
     const glass = !!plane?.glass
-    if (glass !== this.glassPlane) { this.glassPlane = glass; if (gl.isEnabled(gl.DEPTH_TEST)) gl.depthMask(!glass) }
+    if (glass !== this.glassPlane) { this.glassPlane = glass; if (this.st.isEnabled(gl.DEPTH_TEST)) this.st.depthMask(!glass) }
     if (!plane) {
       // Art with no plane is on the play plane.
       const z = this.view.zoom
@@ -992,21 +997,21 @@ export class Gl3D {
   /** Colour passes test and write depth; stencil-only passes do neither. */
   private depth(on: boolean) {
     const gl = this.gl
-    if (on) { gl.enable(gl.DEPTH_TEST); gl.depthMask(!this.glassPlane) } else { gl.disable(gl.DEPTH_TEST); gl.depthMask(false) }
+    if (on) { this.st.enable(gl.DEPTH_TEST); this.st.depthMask(!this.glassPlane) } else { this.st.disable(gl.DEPTH_TEST); this.st.depthMask(false) }
   }
   /** Whether the plane art is drawn on is glass (PlanePlan.glass): colour passes then test depth without writing it. */
   private glassPlane = false
   private wind(range: { first: number; count: number }, depth: number, evenOdd: boolean) {
     const gl = this.gl
-    gl.colorMask(false, false, false, false); this.depth(false)
-    gl.stencilFunc(gl.EQUAL, depth << 4, 0xf0)
-    if (evenOdd) { gl.stencilMask(0x01); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INVERT) }
+    this.st.colorMask(false, false, false, false); this.depth(false)
+    this.st.stencilFunc(gl.EQUAL, depth << 4, 0xf0)
+    if (evenOdd) { this.st.stencilMask(0x01); this.st.stencilOp(gl.KEEP, gl.KEEP, gl.INVERT) }
     else {
-      gl.stencilMask(0x0f)
-      gl.stencilOpSeparate(gl.FRONT, gl.KEEP, gl.KEEP, gl.INCR_WRAP); gl.stencilOpSeparate(gl.BACK, gl.KEEP, gl.KEEP, gl.DECR_WRAP)
+      this.st.stencilMask(0x0f)
+      this.st.stencilOpSeparate(gl.FRONT, gl.KEEP, gl.KEEP, gl.INCR_WRAP); this.st.stencilOpSeparate(gl.BACK, gl.KEEP, gl.KEEP, gl.DECR_WRAP)
     }
     this.draw(range)
-    gl.colorMask(true, true, true, true); this.depth(true)
+    this.st.colorMask(true, true, true, true); this.depth(true)
   }
 
   private passes(passes: readonly Pass[], textures: readonly TexturePaint[], target: Target, depthOffset: number, inherited: Light | null, inheritedPlane: number | undefined,
@@ -1040,26 +1045,37 @@ export class Gl3D {
     gl.uniform3f(u.air, plan.air.scale, plan.air.e, plan.air.f); gl.uniform3f(u.bulbs, plan.glow.scale, plan.glow.e, plan.glow.f)
     gl.uniform1f(u.beam, plan.beam); gl.uniform1f(u.ambient, plan.lampAmbient); gl.uniform1i(u.mode, name === 'glow' ? 1 : 0)
     this.depth(false)
-    gl.stencilMask(0); gl.stencilFunc(gl.EQUAL, depth << 4, 0xf0); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP)
+    this.st.stencilMask(0); this.st.stencilFunc(gl.EQUAL, depth << 4, 0xf0); this.st.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP)
     gl.bindVertexArray(this.quad.vao); gl.drawArrays(gl.TRIANGLES, 0, 6); gl.bindVertexArray(vao)
     this.depth(true)
   }
 
+  private meshUniforms = { frame: -1, share: NaN, wedge: NaN, ground: NaN, thing: NaN }
   private drawMesh(name: string, depth: number, vao: WebGLVertexArrayObject) {
     const plan = this.plan, mesh = plan.meshes.get(name)
     if (!mesh || !mesh.range.count) return
     const gl = this.gl, p = this.mesh, u = p.uniforms
     this.useProgram(p)
-    gl.uniform2f(u.vanishing, plan.vanishing.x, plan.vanishing.y); gl.uniform2f(u.view, this.view.x, this.view.y); gl.uniform1f(u.zoom, this.view.zoom)
-    gl.uniform2f(u.roundCut, plan.rounding.cut[0], plan.rounding.cut[1]); gl.uniform2f(u.roundPlay, plan.rounding.play[0], plan.rounding.play[1])
-    gl.uniform2f(u.roundWall, plan.rounding.wall[0], plan.rounding.wall[1])
-    gl.uniform1f(u.meshShare, mesh.share ?? SOLID_SHARE); gl.uniform1f(u.meshWedge, mesh.wedge ? 1 : 0); gl.uniform1f(u.meshGround, mesh.ground ? 1 : 0); gl.uniform1f(u.meshThing, mesh.thing ? 1 : 0)
-    this.depth(true); if (mesh.depthAlways) gl.depthFunc(gl.ALWAYS); gl.depthMask(!mesh.glass)
-    gl.stencilMask(0); gl.stencilFunc(gl.EQUAL, depth << 4, 0xf0); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP)
+    // The camera's uniforms are the frame's, and a program keeps its uniforms: set once a frame, and a mesh's own
+    // values only when they differ from the last mesh's.
+    const kept = this.meshUniforms
+    if (kept.frame !== this.frame) {
+      gl.uniform2f(u.vanishing, plan.vanishing.x, plan.vanishing.y); gl.uniform2f(u.view, this.view.x, this.view.y); gl.uniform1f(u.zoom, this.view.zoom)
+      gl.uniform2f(u.roundCut, plan.rounding.cut[0], plan.rounding.cut[1]); gl.uniform2f(u.roundPlay, plan.rounding.play[0], plan.rounding.play[1])
+      gl.uniform2f(u.roundWall, plan.rounding.wall[0], plan.rounding.wall[1])
+      kept.frame = this.frame; kept.share = kept.wedge = kept.ground = kept.thing = NaN
+    }
+    const share = mesh.share ?? SOLID_SHARE, wedge = mesh.wedge ? 1 : 0, ground = mesh.ground ? 1 : 0, thing = mesh.thing ? 1 : 0
+    if (kept.share !== share) { gl.uniform1f(u.meshShare, share); kept.share = share }
+    if (kept.wedge !== wedge) { gl.uniform1f(u.meshWedge, wedge); kept.wedge = wedge }
+    if (kept.ground !== ground) { gl.uniform1f(u.meshGround, ground); kept.ground = ground }
+    if (kept.thing !== thing) { gl.uniform1f(u.meshThing, thing); kept.thing = thing }
+    this.depth(true); if (mesh.depthAlways) this.st.depthFunc(gl.ALWAYS); this.st.depthMask(!mesh.glass)
+    this.st.stencilMask(0); this.st.stencilFunc(gl.EQUAL, depth << 4, 0xf0); this.st.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP)
     gl.bindVertexArray(mesh.buffer === 'structure' ? this.structure.vao : this.looseMesh.vao)
     gl.drawArrays(gl.TRIANGLES, mesh.range.first, mesh.range.count)
     gl.bindVertexArray(vao)
-    if (mesh.depthAlways) gl.depthFunc(gl.LEQUAL)
+    if (mesh.depthAlways) this.st.depthFunc(gl.LEQUAL)
   }
 
   private pass(pass: Exclude<Pass, { kind: 'scene' | 'effect' | 'mesh' }>, textures: readonly TexturePaint[], target: Target, offset: number, inherited: Light | null,
@@ -1070,25 +1086,25 @@ export class Gl3D {
     switch (pass.kind) {
       case 'direct':
         this.useFlat(0, textures, pass.texture, light, plane)
-        gl.stencilMask(0); gl.stencilFunc(gl.EQUAL, depth << 4, 0xf0); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP)
+        this.st.stencilMask(0); this.st.stencilFunc(gl.EQUAL, depth << 4, 0xf0); this.st.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP)
         this.draw(pass.draw)
         break
       case 'stencil-fill':
         this.useFlat(0, textures, pass.texture, light, plane)
         this.wind(pass.wind, depth, pass.evenOdd)
-        gl.stencilMask(0x0f); gl.stencilFunc(gl.NOTEQUAL, 0, 0x0f); gl.stencilOp(gl.KEEP, gl.KEEP, gl.ZERO)
+        this.st.stencilMask(0x0f); this.st.stencilFunc(gl.NOTEQUAL, 0, 0x0f); this.st.stencilOp(gl.KEEP, gl.KEEP, gl.ZERO)
         // A sample the winding counted but the depth test refuses keeps its count: clear it either way.
-        gl.stencilOpSeparate(gl.FRONT_AND_BACK, gl.KEEP, gl.ZERO, gl.ZERO)
+        this.st.stencilOpSeparate(gl.FRONT_AND_BACK, gl.KEEP, gl.ZERO, gl.ZERO)
         this.draw(pass.cover)
         break
       case 'stroke-once':
         this.useFlat(0, textures, pass.texture, light, plane)
-        gl.stencilMask(0x0f); gl.stencilFunc(gl.EQUAL, depth << 4, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR)
+        this.st.stencilMask(0x0f); this.st.stencilFunc(gl.EQUAL, depth << 4, 0xff); this.st.stencilOp(gl.KEEP, gl.KEEP, gl.INCR)
         this.draw(pass.draw)
-        gl.colorMask(false, false, false, false); this.depth(false)
-        gl.stencilFunc(gl.NOTEQUAL, 0, 0x0f); gl.stencilOp(gl.KEEP, gl.KEEP, gl.ZERO)
+        this.st.colorMask(false, false, false, false); this.depth(false)
+        this.st.stencilFunc(gl.NOTEQUAL, 0, 0x0f); this.st.stencilOp(gl.KEEP, gl.KEEP, gl.ZERO)
         this.draw(pass.draw)
-        gl.colorMask(true, true, true, true); this.depth(true)
+        this.st.colorMask(true, true, true, true); this.depth(true)
         break
       case 'thin-max': {
         const p = plane === undefined ? undefined : this.plan.planes[plane]
@@ -1097,39 +1113,39 @@ export class Gl3D {
         const x1 = Math.min(view.width, Math.ceil(pass.box.x1 * scale + e)), y1 = Math.min(view.height, Math.ceil(pass.box.y1 * scale + f))
         if (x1 <= x0 || y1 <= y0) break
         gl.bindFramebuffer(gl.FRAMEBUFFER, target.coverageFbo)
-        gl.disable(gl.STENCIL_TEST); this.depth(false); gl.enable(gl.SCISSOR_TEST); gl.scissor(x0, view.height - y1, x1 - x0, y1 - y0)
-        gl.blendEquation(gl.MAX); gl.blendFunc(gl.ONE, gl.ONE)
+        this.st.disable(gl.STENCIL_TEST); this.depth(false); this.st.enable(gl.SCISSOR_TEST); gl.scissor(x0, view.height - y1, x1 - x0, y1 - y0)
+        this.st.blendEquation(gl.MAX); this.st.blendFunc(gl.ONE, gl.ONE)
         gl.bindTexture(gl.TEXTURE_2D, null); this.current.texture = null
         this.useFlat(2, textures, -1, light, plane)
         this.draw(pass.draw)
-        gl.blendEquation(gl.FUNC_ADD); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
-        gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo); gl.enable(gl.STENCIL_TEST); this.depth(true)
+        this.st.blendEquation(gl.FUNC_ADD); this.st.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+        gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo); this.st.enable(gl.STENCIL_TEST); this.depth(true)
         this.useProgram(this.cover)
         this.setPlane(this.cover, plane)
         this.setLight(this.cover, light)
         gl.uniform4f(this.cover.uniforms.tone, ...pass.color)
         gl.bindTexture(gl.TEXTURE_2D, target.coverage); gl.uniform1i(this.cover.uniforms.coverage, 0); this.current.texture = target.coverage
-        gl.stencilMask(0); gl.stencilFunc(gl.EQUAL, depth << 4, 0xf0); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP)
+        this.st.stencilMask(0); this.st.stencilFunc(gl.EQUAL, depth << 4, 0xf0); this.st.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP)
         this.draw(pass.cover)
         gl.bindTexture(gl.TEXTURE_2D, null); this.current.texture = null
         gl.bindFramebuffer(gl.FRAMEBUFFER, target.coverageFbo); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT)
-        gl.disable(gl.SCISSOR_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo)
+        this.st.disable(gl.SCISSOR_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo)
         break
       }
       case 'clip':
         this.useFlat(0, textures, -1, light, plane)
         this.wind(pass.wind, depth, pass.evenOdd)
-        gl.colorMask(false, false, false, false); this.depth(false)
-        gl.stencilMask(0xff); gl.stencilFunc(gl.NOTEQUAL, (depth + 1) << 4, 0x0f); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE)
+        this.st.colorMask(false, false, false, false); this.depth(false)
+        this.st.stencilMask(0xff); this.st.stencilFunc(gl.NOTEQUAL, (depth + 1) << 4, 0x0f); this.st.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE)
         this.draw(pass.cover)
-        gl.colorMask(true, true, true, true); this.depth(true)
+        this.st.colorMask(true, true, true, true); this.depth(true)
         break
       case 'unclip':
         this.useFlat(0, textures, -1, light, plane)
-        gl.colorMask(false, false, false, false); this.depth(false)
-        gl.stencilMask(0xf0); gl.stencilFunc(gl.LESS, depth << 4, 0xf0); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE)
+        this.st.colorMask(false, false, false, false); this.depth(false)
+        this.st.stencilMask(0xf0); this.st.stencilFunc(gl.LESS, depth << 4, 0xf0); this.st.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE)
         this.draw(pass.cover)
-        gl.colorMask(true, true, true, true); this.depth(true)
+        this.st.colorMask(true, true, true, true); this.depth(true)
         break
     }
   }

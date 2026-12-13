@@ -1287,7 +1287,8 @@ Effects (2026-12-12):
   a ladder passes a piece (today's 16 wide box crosses it), a slot is cut into
   the piece from the cut back to -17, 14 either side of the ladder's middle:
   the faces through the depth start at the slot's back there, the slot has a
-  back and walls in the piece's own material values, and the front's art is
+  back and walls in the piece's own material values (by day the back an end's
+  step darker than the front, so the slot reads as an opening), and the front's art is
   left open over it. A bracket ties each stile to the slot's wall at the middle
   of each deck it passes, and a foot plate stands under each stile on a floor.
   The walking surface behind the slot stays whole, so the climber is seen going

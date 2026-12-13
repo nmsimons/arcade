@@ -138,9 +138,11 @@ export function buildStructure(level: JumpLevel, day: boolean, builder = new Mes
       const faces = day ? dayFaces(shape.material) : materialFaces(shape.material)
       for (const { slot, section } of list) {
         const ring = signedArea(section) > 0 ? section : section.slice().reverse()
+        // By day the back is an end's step darker than the front, so the slot reads as an opening at a glance.
+        const backColor = surfaceColor(shape, day ? faces.end : faces.body, 0)
         for (let i = 1; i + 1 < ring.length; i++) {
           const p = ring[0], q = ring[i], r = ring[i + 1]
-          builder.triangle([p[0], p[1], slot.back], [q[0], q[1], slot.back], [r[0], r[1], slot.back], [0, 0, -1], surfaceColor(shape, faces.body, 0))
+          builder.triangle([p[0], p[1], slot.back], [q[0], q[1], slot.back], [r[0], r[1], slot.back], [0, 0, -1], backColor)
         }
         for (let i = 0; i < ring.length; i++) {
           const p = ring[i], q = ring[(i + 1) % ring.length]

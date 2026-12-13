@@ -576,7 +576,9 @@ export class World3DFrame {
     // where the camera stands each frame, as today's are.
     const laddersStart = loose.start(), seat = seatOnPixels(view)
     for (const [i, ladder] of level.climbables.ladders.entries()) ladderSolid(loose, ladder, this.structure!.ladderFixings[i], LADDER_ID, night ? .65 : 0, seat)
-    meshes.set('ladders', { buffer: 'loose', range: loose.range(laddersStart) })
+    // At night a ladder takes a lamp in full, as a figure does (2.5 undoes a solid's night share): at a solid's share it
+    // never rose above its night floor, one fixed tone that all but matched the lit wall.
+    meshes.set('ladders', { buffer: 'loose', range: loose.range(laddersStart), share: night ? 2.5 : undefined })
     const doors = [...level.courseDoors ?? [], ...level.bulkheads ?? []].filter(door => !('dispatch' in door && door.dispatch))
 
     // The frame's art, in today's order, each drawing on its plane.

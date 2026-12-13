@@ -1302,5 +1302,10 @@ Effects (2026-12-12):
   ends and the rungs fell beside it. On the floor and decks, the two
   stiles as loose bodies in the strips (rungs are left out there: a strip is the
   body swept away from the light, so a rung's would fill the ladder's whole
-  width). Physics and routes are as today. A crate deeper than 34 slid over a
+  width). At night a ladder takes a lamp's light in full, as a figure does,
+  over the fittings' night floor: brighter than the lit wall inside a cone,
+  dimmer in shadow, part lit across a cone's edge. At a solid's night share it
+  never rose above that floor, so it was one fixed tone that all but matched
+  the lit wall (the owner, 2026-12-12: "Check contrast on night lighting").
+  Physics and routes are as today. A crate deeper than 34 slid over a
   slot would show the slot under its front edge.

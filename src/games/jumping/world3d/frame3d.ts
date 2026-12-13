@@ -91,7 +91,7 @@ import type { Rect as SideRect } from './strips3d.ts'
 import { castsOnThings } from './compare.ts'
 import type { Body } from './strips3d.ts'
 import type { Fitting } from './fields3d.ts'
-import { MeshBuilder } from './meshes.ts'
+import { MeshBuilder, type MeshRange } from './meshes.ts'
 import { pixelGrid, snapLength, snapRect } from '../pixelGrid.ts'
 import { buildStructure } from './structure.ts'
 import { ballSolid, crateSolid, drawCrateFront, panelFitting, panelSolid, propDepth } from './props3d.ts'
@@ -138,6 +138,19 @@ function strips(bodies: readonly Body[], away: (x: number, y: number) => readonl
   const vertices: number[] = [], runs = stripShadows(bodies, away, reach, rect, vertices)
   const things = castsOnThings() ? thingShadows(bodies, away, reach, rect, vertices) : []
   return { vertices: new Float32Array(vertices), origin: [rect.x, rect.y] as const, runs, things }
+}
+/**
+ * The loose things a lamp lights: a thing wholly outside its cone casts its strip outside it too, where no light falls
+ * to be shadowed, so it is left out of that lamp's strips. A cone of half a turn or more takes every thing.
+ */
+function litBodies(light: LightSource, bodies: readonly Body[]) {
+  if (light.spread >= 180) return bodies
+  const angle = light.direction * Math.PI / 180, half = light.spread * Math.PI / 360
+  const c = Math.cos(angle), s = Math.sin(angle), sh = Math.sin(half), ch = Math.cos(half)
+  return bodies.filter(body => [-1, 1].every(side => body.points.some(([x, y]) => {
+    const dx = x - light.x, dy = y - light.y, u = dx * c + dy * s, v = dy * c - dx * s
+    return u * sh + side * v * ch >= 0
+  })))
 }
 /** A floor hatch's half depth through the room, a little more than the robot's. */
 const HATCH_HALF_DEPTH = 20
@@ -205,7 +218,9 @@ export class World3DFrame {
   private gl: Gl3D | null
   private builder = new SceneBuilder(new ShapeCache(), new SpriteCache())
   private retained?: { level: JumpLevel; zoom: number; scenes: Map<string, Scene>; failed: string | null }
-  private structure?: { level: JumpLevel; night: boolean; vertices: Float32Array; count: number; authored: number; revision: number }
+  private structure?: { level: JumpLevel; night: boolean; vertices: Float32Array; count: number; authored: number; revision: number
+    /** What never moves in the room, kept after the structure in its buffer: pipes, loose panels, pods' housings, emitter caps. */
+    fixtures: { pipes: MeshRange; panels: MeshRange; bays: MeshRange; rails: MeshRange } }
   private revision = 0
   private loose = new MeshBuilder()
   private silhouettes: Silhouettes = new WeakMap()
@@ -256,8 +271,27 @@ export class World3DFrame {
     const retained = this.retained!
     if (retained.failed) return this.decline(retained.failed)
     if (this.structure?.level !== level || this.structure.night !== night) {
-      const { vertices, authoredCount } = buildStructure(level, !night)
-      this.structure = { level, night, vertices, count: vertices.length / 10, authored: authoredCount, revision: ++this.revision }
+      const { vertices: solid, authoredCount } = buildStructure(level, !night), count = solid.length / 10
+      // The room's fixtures, built once with the structure and kept in its buffer, not rebuilt and sent every frame.
+      const fixed = this.loose
+      fixed.reset()
+      const pipesStart = fixed.start()
+      pipeSolids(fixed, level.pipes ?? [], PIPE_ID)
+      const pipes = fixed.range(pipesStart), panelsStart = fixed.start()
+      for (const [i, panel] of this.panels.entries()) panelSolid(fixed, panel, PANEL_ID + i % 10)
+      const panels = fixed.range(panelsStart), baysStart = fixed.start()
+      for (const bay of chargingBays(level)) bayHousing(fixed, bay.at, bay.widthScale, BAY_ID)
+      // Force fields' emitters: small hardware, so today's caps at today's size on a slim plate at the front, where today's
+      // art (lens bars included) is drawn; the front stands a hair behind the cut so that art wins the depth test.
+      const bays = fixed.range(baysStart), railsStart = fixed.start()
+      for (const { definition: f } of run.forceFields) {
+        for (const [x, y, w, h] of emitterCaps(f)) fixed.box(x, y, CUT_Z + .1, x + w, y + h, CUT_Z + EMITTER_DEPTH, slabFaces('#526571'), MECHANISM_ID, night ? .65 : 0)
+      }
+      const rails = fixed.range(railsStart), after = (r: MeshRange) => ({ first: r.first + count, count: r.count })
+      const vertices = new Float32Array(solid.length + fixed.view.length)
+      vertices.set(solid); vertices.set(fixed.view, solid.length)
+      this.structure = { level, night, vertices, count, authored: authoredCount, revision: ++this.revision,
+        fixtures: { pipes: after(pipes), panels: after(panels), bays: after(bays), rails: after(rails) } }
     }
 
     const started = performance.now()
@@ -338,26 +372,25 @@ export class World3DFrame {
       }
     }
     meshes.set('sheets', { buffer: 'loose', range: loose.range(sheetsStart), glass: true })
-    // Pipes and loose panels: tubes and plates just off the wall, with slim shadows on it (fields3d.ts).
-    const pipesStart = loose.start()
-    pipeSolids(loose, level.pipes ?? [], PIPE_ID)
-    meshes.set('pipes', { buffer: 'loose', range: loose.range(pipesStart) })
-    // A loose panel's face is the wall's paint: it takes the wall's share of a lamp, by the wedge.
-    const panelsStart = loose.start()
-    for (const [i, panel] of this.panels.entries()) panelSolid(loose, panel, PANEL_ID + i % 10)
-    meshes.set('panels', { buffer: 'loose', range: loose.range(panelsStart), share: WALL_SHARE, wedge: true })
-    // Crates and balls.
-    const propsStart = loose.start()
+    // Pipes and loose panels: tubes and plates just off the wall, with slim shadows on it (fields3d.ts). A loose panel's
+    // face is the wall's paint: it takes the wall's share of a lamp, by the wedge.
+    const fixtures = this.structure.fixtures
+    meshes.set('pipes', { buffer: 'structure', range: fixtures.pipes })
+    meshes.set('panels', { buffer: 'structure', range: fixtures.panels, share: WALL_SHARE, wedge: true })
+    // Crates and balls: those the view can see, between the cut and the wall.
+    const propsStart = loose.start(), cutSeen = planeBounds(view, CUT_Z), wallSeen = planeBounds(view, WALL_Z)
+    const seenX0 = Math.min(cutSeen.x, wallSeen.x), seenY0 = Math.min(cutSeen.y, wallSeen.y)
+    const seenX1 = Math.max(cutSeen.x + cutSeen.w, wallSeen.x + wallSeen.w), seenY1 = Math.max(cutSeen.y + cutSeen.h, wallSeen.y + wallSeen.h)
     for (const [i, prop] of run.props.entries()) {
       if (prop.gadget) continue
+      // A prop's x is its middle and y its bottom; its size bounds it however it is turned.
+      if (prop.x + prop.size < seenX0 || prop.x - prop.size > seenX1 || prop.y + prop.size < seenY0 || prop.y - prop.size * 2 > seenY1) continue
       if (prop.kind === 'box') crateSolid(loose, prop, propId(i))
       else ballSolid(loose, prop, propId(i))
     }
     // Crates and balls take all of a lamp, as today's props do: at half they read a shade darker than today's at night.
     meshes.set('props', { buffer: 'loose', range: loose.range(propsStart), share: 1, thing: true })
-    const baysStart = loose.start()
-    for (const bay of chargingBays(level)) bayHousing(loose, bay.at, bay.widthScale, BAY_ID)
-    meshes.set('bays', { buffer: 'loose', range: loose.range(baysStart) })
+    meshes.set('bays', { buffer: 'structure', range: fixtures.bays })
     // Gates and lifts: prisms through the room's whole depth, moving with the mechanism; a gate closes the corridor.
     const mechanismsStart = loose.start()
     for (const [i, m] of run.mechanisms.entries())
@@ -397,13 +430,7 @@ export class World3DFrame {
       if (covered < HATCH_WIDTH) loose.box(left + covered, y - .1, -HATCH_HALF_DEPTH, left + HATCH_WIDTH, y + 12, HATCH_HALF_DEPTH, slabFaces('#101614'), PLATE_ID)
     }
     meshes.set('pads', { buffer: 'loose', ground: true, range: loose.range(padsStart) })
-    // Force fields' emitters: small hardware, so today's caps at today's size on a slim plate at the front, where today's
-    // art (lens bars included) is drawn; the front stands a hair behind the cut so that art wins the depth test.
-    const railsStart = loose.start()
-    for (const { definition: f } of run.forceFields) {
-      for (const [x, y, w, h] of emitterCaps(f)) loose.box(x, y, CUT_Z + .1, x + w, y + h, CUT_Z + EMITTER_DEPTH, slabFaces('#526571'), MECHANISM_ID, night ? .65 : 0)
-    }
-    meshes.set('rails', { buffer: 'loose', range: loose.range(railsStart) })
+    meshes.set('rails', { buffer: 'structure', range: fixtures.rails })
     const doors = [...level.courseDoors ?? [], ...level.bulkheads ?? []].filter(door => !('dispatch' in door && door.dispatch))
 
     // The frame's art, in today's order, each drawing on its plane.
@@ -729,7 +756,7 @@ export class World3DFrame {
       const corners = [mask.x, mask.x + mask.w].flatMap(x => [mask.y, mask.y + mask.h].map(y => Math.hypot(x - light.x, y - light.y)))
       const away = (x: number, y: number) => { const dx = x - light.x, dy = y - light.y, l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l] as const }
       plans.push({ x: light.x, y: light.y, aimX: Math.cos(angle), aimY: Math.sin(angle), halfAngle: light.spread * Math.PI / 360, fade: light.fade, ...kept.field,
-        strips: strips(bodies, away, Math.max(...corners) + 1, mask) })
+        strips: strips(litBodies(light, bodies), away, Math.max(...corners) + 1, mask) })
     }
     for (const id of this.lampFields.keys()) if (!seen.has(id)) this.lampFields.delete(id)
     return plans

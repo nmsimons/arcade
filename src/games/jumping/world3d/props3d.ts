@@ -142,16 +142,27 @@ export function ballSolid(mesh: MeshBuilder, prop: Prop, id: number) {
   const steps = r > 55 ? 40 : r > 22 ? 24 : 16
   const roll = ((prop.angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)
   const ball = (prop.weight === 'heavy' ? 1000 : 100) + roll, color = prop.weight === 'heavy' ? '#6b777d' : BALL_COLOR
+  mesh.sphere(unitSphere(steps), cx, cy, cz, r, color, id, ball)
+}
+
+/** A sphere's corners as unit normals, three to a triangle, worked out once for each number of steps round it. */
+const unitSpheres = new Map<number, Float32Array>()
+function unitSphere(steps: number) {
+  let kept = unitSpheres.get(steps)
+  if (kept) return kept
   const unit = (i: number, j: number): Vec3 => {
     const u = i * 2 * Math.PI / steps, v = j * 2 * Math.PI / steps - Math.PI / 2
     return [Math.cos(u) * Math.cos(v), Math.sin(v), Math.sin(u) * Math.cos(v)]
   }
-  const point = (n: Vec3): Vec3 => [cx + n[0] * r, cy + n[1] * r, cz + n[2] * r]
+  const corners: number[] = []
   for (let j = 0; j < steps / 2; j++) for (let i = 0; i < steps; i++) {
     const a = unit(i, j), b = unit(i + 1, j), c = unit(i + 1, j + 1), d = unit(i, j + 1)
-    if (j > 0) mesh.smoothTriangle([point(a), point(b), point(c)], [a, b, c], color, id, ball, r)
-    if (j + 1 < steps / 2) mesh.smoothTriangle([point(a), point(c), point(d)], [a, c, d], color, id, ball, r)
+    if (j > 0) corners.push(...a, ...b, ...c)
+    if (j + 1 < steps / 2) corners.push(...a, ...c, ...d)
   }
+  kept = new Float32Array(corners)
+  unitSpheres.set(steps, kept)
+  return kept
 }
 
 /** The colour of layered flat paint: each layer over the last. */

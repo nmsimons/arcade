@@ -276,7 +276,12 @@ try {
     for (let v = 0; v < variants.length; v++) order.push([(v + e) % variants.length, section, size])
   let done = 0
   for (const [b, section, size] of order) {
-    const result = await episode(b, section, size, false); delete result.profile; results.push(result)
+    // A page that fails to open (a stalled load) is tried once more before the run gives up.
+    const result = await episode(b, section, size, false).catch(error => {
+      console.log(`\nEpisode failed, trying again: ${error.message.split('\n')[0]}`)
+      return episode(b, section, size, false)
+    })
+    delete result.profile; results.push(result)
     process.stdout.write(`\r${++done}/${order.length} episodes`)
   }
   process.stdout.write('\n')

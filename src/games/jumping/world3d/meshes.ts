@@ -63,6 +63,18 @@ export class MeshBuilder {
     const k = pack(color)
     for (let i = 0; i < 3; i++) this.vertex(points[i], normals[i], k, id, radius, ball)
   }
+  /** A ball: `unit` holds its corners as unit normals (three to a triangle), placed at (cx, cy, cz) at radius `r`. */
+  sphere(unit: Float32Array, cx: number, cy: number, cz: number, r: number, color: string, id: number, ball: number) {
+    const n = unit.length / 3
+    this.reserve(n)
+    const k = pack(color), f = this.f32, u = this.u32
+    for (let i = 0, w = this.count * MESH_WORDS; i < n; i++, w += MESH_WORDS) {
+      const x = unit[i * 3], y = unit[i * 3 + 1], z = unit[i * 3 + 2]
+      f[w] = cx + x * r; f[w + 1] = cy + y * r; f[w + 2] = cz + z * r; f[w + 3] = x; f[w + 4] = y; f[w + 5] = z
+      u[w + 6] = k; f[w + 7] = id; f[w + 8] = r; f[w + 9] = ball
+    }
+    this.count += n
+  }
   /**
    * An axis-aligned box from (x0, y0, z0) to (x1, y1, z1). `colors` gives each face's colour by the way it faces:
    * front (toward the viewer), top, end (left and right), under, back.

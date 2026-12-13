@@ -1506,4 +1506,5 @@ Effects (2026-12-12):
     against 24.5) because the night's cool tint multiplies them down, and the
     wall with them (27.8 against 32.7). Lifting the fronts alone would leave
     them 3 under the wall, and a floating deck would lose its lower edge.
-    Lifting both is a change to the night's level, which is the owner's call.
+    Lifting both is a change to the night's level. The owner, asked: "Leave
+    night as is."

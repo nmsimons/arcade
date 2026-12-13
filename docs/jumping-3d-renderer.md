@@ -1072,9 +1072,18 @@ The owner's next round (2026-12-12):
   pending or off ink, lit as the rail, otherwise. A live sheet also shows
   where it meets the wall: today's beam between the rails again on the wall's
   plane at 0.55, behind the sheet. With only the near edge drawn the field
-  read as a flat beam in front of rails with nothing over them. The field's own art and its glass sheet are tested in depth behind the
-  play plane, as today's draws a field before the things in it, so a ball resting
-  against a barrier is whole rather than sliced by the sheet (rampingup).
+  read as a flat beam in front of rails with nothing over them.
+- **A thing in a field.** The sheet runs through the whole depth, so a thing
+  standing in a field is in the middle of it. The field's near edge (today's
+  art, at the cut) and the part of the glass sheet in front of the thing are
+  drawn over it; the rest of the sheet and the far edge are behind it. The
+  sheets and the near edge are drawn after everything that can stand in a
+  field and tested in depth where they are. They were tested behind the play
+  plane for a while, as today's draws a field before the things in it; a ball
+  half way through then covered the whole field and read as standing in front
+  of it (the owner, 2026-12-12: "Consider how an object should look when in a
+  forcefield"). A figure on a light bridge stands on the band's top, its soles
+  in the glow.
 - **Loose panels' edge (polish E).** Today's dark lower edge is the panel's
   thickness showing three units below the face. The slab's own lower side faces
   down, away from an eye that looks down, so the face is drawn again, dropped

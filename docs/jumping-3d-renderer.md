@@ -1294,8 +1294,12 @@ Effects (2026-12-12):
   The walking surface behind the slot stays whole, so the climber is seen going
   through the deck and steps back onto the whole deck at the top; a ledge beside
   a free-standing ladder is not cut. Its shadows: on the wall, the stiles' and
-  rungs' outlines moved away from each light (and the sun) as far as they stand
-  proud of it, 132, in the fittings' layer; on the floor and decks, the two
+  rungs' outlines in the fittings' layer, moved along the sun as far as they
+  stand proud of the wall, 132, and away from a lamp in proportion to their
+  distance from it (132 at 330 from the lamp), as a point light throws them, so
+  a stile's shadow is straight and its rungs lie between the stiles'. Moved a
+  fixed 132 away from a lamp, a tall stile's shadow was the chord between its
+  ends and the rungs fell beside it. On the floor and decks, the two
   stiles as loose bodies in the strips (rungs are left out there: a strip is the
   body swept away from the light, so a rung's would fill the ladder's whole
   width). Physics and routes are as today. A crate deeper than 34 slid over a

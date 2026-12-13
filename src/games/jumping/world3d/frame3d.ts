@@ -90,7 +90,7 @@ import { drawChargingCradle } from '../goal.ts'
 import { drawLoosePanels, hangingPanels } from '../wallLoosePanels.ts'
 import { Gl3D, MAX_LAMPS } from './gl3d.ts'
 import type { FieldPlan, Frame3DPlan, LampPlan3D, MeshPlan, PlanePlan } from './gl3d.ts'
-import { daylightField, fittingShadows, rectFitting } from './fields3d.ts'
+import { daylightField, fittingShadows, lampThrow, rectFitting } from './fields3d.ts'
 import { looseBodies, stripShadows, thingShadows } from './strips3d.ts'
 import type { Rect as SideRect } from './strips3d.ts'
 import { castsOnThings } from './compare.ts'
@@ -948,7 +948,7 @@ export class World3DFrame {
         const vertices = [0, 0, rect.w, 0, rect.w, rect.h, 0, 0, rect.w, rect.h, 0, rect.h]
         const shadows = lampShadowGeometry(casters, light, world, reach, this.silhouettes, vertices)
         const away = (x: number, y: number) => { const dx = x - light.x, dy = y - light.y, l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l] as const }
-        const slim = fittingShadows(fittings, away, { ...rect, zoom: 1 }, vertices, this.ladderShadows(this.retained!.level).outlines)
+        const slim = fittingShadows(fittings, away, { ...rect, zoom: 1 }, vertices, this.ladderShadows(this.retained!.level).outlines, lampThrow(light))
         kept = { key, rect, field: { vertices: new Float32Array(vertices), origin: [rect.x, rect.y], batches: shadows.batches, fittings: slim } }
         this.lampFields.set(light.id, kept)
         this.totals.lampBuilds++

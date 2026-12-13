@@ -105,7 +105,12 @@ export interface CrateSeat {
 const TOUCHING = 1.5
 /** A crate keeps its whole-pixel offset from its group's first until its true offset is this far (pixels) from it. */
 const HOLD = .75
-const offsets = new WeakMap<Prop, { lead: Prop; x: number; y: number }>()
+/** The furthest (pixels) a crate is held from its true place rather than take a step against its motion. */
+const STRAY = 1.5
+/** Whether a drawn step runs against the true motion on the screen (or happens with none). */
+const against = (step: number, moved: number) => step !== 0 && (Math.abs(moved) < .02 || step * moved < 0)
+/** Each crate's whole-pixel offset from its group's first, where it was last drawn and where it truly was (canvas pixels). */
+const offsets = new WeakMap<Prop, { lead: Prop; x: number; y: number; drawn: readonly [number, number]; true: readonly [number, number] }>()
 export function crateSeats(props: readonly Prop[], view: View3D): Map<Prop, CrateSeat> {
   const nudges = rounding(view), seats = new Map<Prop, CrateSeat>()
   // Each square crate's span before rounding: its pixels' size, and where their left and top would ideally start.
@@ -138,9 +143,15 @@ export function crateSeats(props: readonly Prop[], view: View3D): Map<Prop, Crat
       // physics' small tremor at a half pixel does not show as a hop.
       const span = spans.get(prop)!, dx = span.x - lead.x, dy = span.y - lead.y, last = offsets.get(prop)
       const kept = last && last.lead === first ? last : null
-      const offset = { lead: first, x: kept && Math.abs(dx - kept.x) < HOLD ? kept.x : Math.round(dx + PIXEL_TOLERANCE), y: kept && Math.abs(dy - kept.y) < HOLD ? kept.y : Math.round(dy + PIXEL_TOLERANCE) }
-      offsets.set(prop, offset)
-      const x = left + offset.x, y = top + offset.y
+      let x = left + (kept && Math.abs(dx - kept.x) < HOLD ? kept.x : Math.round(dx + PIXEL_TOLERANCE))
+      let y = top + (kept && Math.abs(dy - kept.y) < HOLD ? kept.y : Math.round(dy + PIXEL_TOLERANCE))
+      // Never a step against the crate's own motion on the screen, nor one while it is still there: a crate slipping
+      // back on the one below, as the stack is pushed, misses a step forward rather than taking one back.
+      if (last) {
+        if (against(x - last.drawn[0], span.x - last.true[0]) && Math.abs(last.drawn[0] - span.x) < STRAY) x = last.drawn[0]
+        if (against(y - last.drawn[1], span.y - last.true[1]) && Math.abs(last.drawn[1] - span.y) < STRAY) y = last.drawn[1]
+      }
+      offsets.set(prop, { lead: first, x: x - left, y: y - top, drawn: [x, y], true: [span.x, span.y] })
       seats.get(prop)!.rect = [x, y, x + span.pixels, y + span.pixels]
     }
   }

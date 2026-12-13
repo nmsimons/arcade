@@ -1108,6 +1108,20 @@ The owner's next round (2026-12-12):
   ball first touches the lamp's edge to full when it is wholly inside; the
   bands turn from the sun's direction to the lamp's and the highlight comes
   up with it.
+- **Every ball is centred on the play plane.** A ball too big to stand
+  behind the cut was stood back in the depth, so the eye's pitch drew its
+  outline a few units higher than the outline the game's contacts use, and
+  the robot's hands pushed at air short of it (the owner: "Why don't the
+  player hands touch the ball?"). A big ball now comes forward through the
+  cut, its outline where the contacts are; water's tint is tested in front
+  of it.
+- **Ground cover stands in rows through the depth.** Tufts were on the
+  fronts at the cut only, a fringe along a flat green top (the owner:
+  "ground cover needs to be more 3D now"). Four more rows of the same cover
+  stand on their own planes back through the room (z -6, 30, 66, 102), their
+  roots between the first row's, lit as the room's art: the top reads as
+  planted ground, the last row against the sky or the wall, and the robot's
+  feet are in the grass. The side view's own row is unchanged.
 - **The lamps are on the wall (polish D).** The 3D shade hanging at `LAMP_Z` in
   front of the wall is gone, and with it `LAMP_Z`: every lamp and floor spot is
   today's bell drawn on the back wall, turned as today's, its lens bar at the

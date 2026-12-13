@@ -25,6 +25,7 @@ import { wallWear } from '../wallWear.ts'
 import { wallLettering } from '../wallDoor.ts'
 import { clearOfStructure } from './wallClear.ts'
 import { drawLandscape, hasRegionLighting } from '../environment.ts'
+import { drawTerrainGroundCover, groundCoverRoots } from '../terrainGroundCover.ts'
 import { EnvironmentLighting } from '../environmentLighting.ts'
 import { DAY_AMBIENT_EXPOSURE, DAYLIGHT_DIRECTION } from '../daylight.ts'
 import { ambientExposure, nightModeEnabled } from '../ambientLight.ts'
@@ -101,7 +102,7 @@ import { pixelGrid, snapLength, snapRect } from '../pixelGrid.ts'
 import { buildStructure, structureShapes } from './structure.ts'
 import { pointInside } from '../geometry.ts'
 import { groundAt } from '../terrain.ts'
-import { ballSolid, crateSeats, crateSolid, drawCrateFront, panelFitting, panelSolid, propDepth } from './props3d.ts'
+import { BALL_NEAR, ballSolid, crateSeats, crateSolid, drawCrateFront, panelFitting, panelSolid, propDepth } from './props3d.ts'
 import { faceValues } from './palette3d.ts'
 
 /** How much of a lamp the back wall and the art on it take: it is lit at a glancing angle and stays the quiet ground. */
@@ -267,13 +268,21 @@ const WALL_ART: PlaneSpec = { z: WALL_Z, share: 1, anySide: false, self: 0 }
  */
 const CUT: PlaneSpec = { z: CUT_Z, share: 0, anySide: false, self: 0 }
 /**
+ * Ground cover stands in rows through the room's depth, each on its own plane, behind the side view's own row on the
+ * fronts at the cut: a planted top is ground with grass across it, the last row against whatever is behind (the owner:
+ * "ground cover needs to be more 3D now"). On the fronts alone it was a fringe along a flat green top. The rows are
+ * lit as the room's art is.
+ */
+const COVER_ROWS: readonly PlaneSpec[] = [-6, 30, 66, 102].map(z => ({ z, share: 1, anySide: true, self: 0 }))
+/**
  * Water's front at the cut takes the lamps, as today's water tint does: on the cut's share it read a dull grey at night.
  * It wins the depth test against everything in the pool, as today's tint is drawn over all of it: one waterline,
- * everything below it tinted. A big ball's or crate's front comes right up to the cut, so the tint is tested just in
- * front of the cut: tested behind them, a floating ball's middle and a big crate's front showed through untinted. The
- * tint is cut to the pool's open space (waterSpace), so it covers none of the structure's cut face.
+ * everything below it tinted. A big crate's front comes right up to the cut and a big ball's comes forward through it
+ * (props3d.ts BALL_NEAR), so the tint is tested in front of them all: tested behind them, a floating ball's middle and
+ * a big crate's front showed through untinted. The tint is cut to the pool's open space (waterSpace), so it covers
+ * none of the structure's cut face.
  */
-const WATER_FRONT: PlaneSpec = { z: CUT_Z, depthZ: CUT_Z - .5, share: 1, anySide: false, self: 0, glass: true }
+const WATER_FRONT: PlaneSpec = { z: CUT_Z, depthZ: -BALL_NEAR - 10, share: 1, anySide: false, self: 0, glass: true }
 const PLAY: PlaneSpec = { z: 0, share: 1, anySide: true, self: 0 }
 /** Effects in the play plane, soft or translucent (sparks, impact and EMP rings, gadget beams, splashes, dust): glass. */
 const EFFECTS: PlaneSpec = { ...PLAY, glass: true }
@@ -725,6 +734,8 @@ export class World3DFrame {
           ctx.clip('evenodd'); recorder.scene('terrain'); ctx.restore()
         })
       }, false)
+      // Ground cover's rows through the depth, in front of the structure's tops and behind whatever stands nearer.
+      COVER_ROWS.forEach((row, i) => { if (retained.scenes.has(`cover${i}`)) on(row, () => paint(ctx, 0, () => recorder.scene(`cover${i}`))) })
       // Gates and lifts: their faces through the room, then today's art on their fronts at the cut.
       recorder.mesh('mechanisms')
       on(CUT, () => paint(ctx, 0, () => {
@@ -1072,6 +1083,14 @@ export class World3DFrame {
     if (failed) this.leftOut(failed)
     const scenes = new Map<string, Scene>()
     scenes.set('backdrop', buildScene(backdrop.ops, wallZoom)); scenes.set('terrain', buildScene(ground.ops, cutZoom))
+    // Ground cover's further rows (COVER_ROWS), each kept at its own plane's scale; row 0 is in the fronts' art.
+    COVER_ROWS.forEach(({ z }, i) => {
+      if (!groundCoverRoots(level, i + 1).length) return
+      const rowZoom = zoom * planeScale(z), cover = new GlRecorder(rowZoom)
+      drawTerrainGroundCover(cover.asContext(), level, i + 1)
+      if (cover.unsupported) this.leftOut(cover.unsupported)
+      else scenes.set(`cover${i}`, buildScene(cover.ops, rowZoom))
+    })
     this.retained = { level, zoom, scenes, failed: null }
   }
 

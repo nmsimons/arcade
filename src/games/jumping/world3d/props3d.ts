@@ -10,7 +10,7 @@ import { BALL_COLOR } from '../challengeRender.ts'
 import type { Prop } from '../challenge.ts'
 import type { hangingPanels } from '../wallLoosePanels.ts'
 import { parseColor } from '../webgl/recorder.ts'
-import { CUT_Z, WALL_Z, planeScale, project, rounding, type View3D } from './space.ts'
+import { CUT_Z, DEPTH_RANGE, WALL_Z, planeScale, project, rounding, type View3D } from './space.ts'
 import type { MeshBuilder, Vec3 } from './meshes.ts'
 import { facetTone, scaleColor } from './palette3d.ts'
 import { PIXEL_TOLERANCE, fillSnappedRect, pixelGrid, snapLength, snapRect } from '../pixelGrid.ts'
@@ -221,12 +221,18 @@ export function drawCrateFront(ctx: CanvasRenderingContext2D, b: Prop, seat?: Cr
 }
 
 /**
- * A ball's sphere about the play plane (pushed back if it would pass the cut). Each vertex's normal is the sphere's
- * own, and its last word marks it as a ball for the shader: 100 plus the roll for a light ball, 1000 plus it for a
- * heavy one.
+ * A ball's sphere about the play plane, whatever its size: the robot pushes it, stands on it and other things rest
+ * against it in that plane, so its outline there is the one the game's contacts are worked out for. A big ball comes
+ * forward through the cut. Stood back behind the cut, its outline was drawn higher than the contacts' by the eye's
+ * pitch over that depth, and the robot's hands pushed at air a few units short of it (the owner: "Why don't the
+ * player hands touch the ball?"). Only a ball too big for the depth buffer's near side is stood back.
+ * Each vertex's normal is the sphere's own, and its last word marks it as a ball for the shader: 100 plus the roll
+ * for a light ball, 1000 plus it for a heavy one.
  */
+/** The furthest forward a ball's front may come: inside the depth buffer's range, and behind water's tint (frame3d.ts). */
+export const BALL_NEAR = DEPTH_RANGE - 60
 export function ballSolid(mesh: MeshBuilder, prop: Prop, id: number) {
-  const r = prop.size / 2, cx = prop.x, cy = prop.y - r, cz = Math.max(0, CUT_Z + r)
+  const r = prop.size / 2, cx = prop.x, cy = prop.y - r, cz = Math.max(0, r - BALL_NEAR)
   const steps = r > 55 ? 40 : r > 22 ? 24 : 16
   const roll = ((prop.angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)
   const ball = (prop.weight === 'heavy' ? 1000 : 100) + roll, color = prop.weight === 'heavy' ? '#6b777d' : BALL_COLOR

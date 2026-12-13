@@ -50,12 +50,13 @@ export class MeshBuilder {
   quad(a: Vec3, b: Vec3, c: Vec3, d: Vec3, n: Vec3, color: string, id = 0, floor = 0) {
     this.reserve(6)
     const k = pack(color)
-    for (const p of [a, b, c, a, c, d]) this.vertex(p, n, k, id, floor)
+    this.vertex(a, n, k, id, floor); this.vertex(b, n, k, id, floor); this.vertex(c, n, k, id, floor)
+    this.vertex(a, n, k, id, floor); this.vertex(c, n, k, id, floor); this.vertex(d, n, k, id, floor)
   }
   triangle(a: Vec3, b: Vec3, c: Vec3, n: Vec3, color: string, id = 0, floor = 0) {
     this.reserve(3)
     const k = pack(color)
-    for (const p of [a, b, c]) this.vertex(p, n, k, id, floor)
+    this.vertex(a, n, k, id, floor); this.vertex(b, n, k, id, floor); this.vertex(c, n, k, id, floor)
   }
   /** A triangle with a normal at each corner (a ball's), a ball's mark, and its radius (in the floor's place, which a ball has no use for). */
   smoothTriangle(points: readonly [Vec3, Vec3, Vec3], normals: readonly [Vec3, Vec3, Vec3], color: string, id: number, ball: number, radius = 0) {

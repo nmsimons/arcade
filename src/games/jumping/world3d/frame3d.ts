@@ -199,10 +199,24 @@ const FIELD_SHEET = { player: 'rgba(38,125,167,.42)', objects: 'rgba(182,63,72,.
  * comparison bar's K), the shadows they cast on each other.
  */
 function strips(bodies: readonly Body[], away: (x: number, y: number) => readonly [number, number], reach: number, rect: SideRect, longest?: number) {
-  const vertices: number[] = [], runs = stripShadows(bodies, away, reach, rect, vertices, longest)
+  const vertices = stripScratch
+  vertices.length = 0
+  const runs = stripShadows(bodies, away, reach, rect, vertices, longest)
   const things = castsOnThings() ? thingShadows(bodies, away, reach, rect, vertices, longest) : []
   return { vertices: new Float32Array(vertices), origin: [rect.x, rect.y] as const, runs, things }
 }
+/** The strips' vertices as they are worked out, kept between calls: only their copy goes to the plan. */
+const stripScratch: number[] = []
+/** The direction away from a lamp at a point, as `lampAway` last gave it: read before asking again. */
+const awayScratch: [number, number] = [0, 0]
+/** The unit direction from (lx, ly) to (x, y), in awayScratch. */
+function lampAway(lx: number, ly: number, x: number, y: number): readonly [number, number] {
+  const dx = x - lx, dy = y - ly, l = Math.hypot(dx, dy) || 1
+  awayScratch[0] = dx / l; awayScratch[1] = dy / l
+  return awayScratch
+}
+const SUN_AWAY: readonly [number, number] = [DAYLIGHT_DIRECTION.x, DAYLIGHT_DIRECTION.y]
+const sunAway = () => SUN_AWAY
 /**
  * The loose things a lamp lights: a thing wholly outside its cone casts its strip outside it too, where no light falls
  * to be shadowed, so it is left out of that lamp's strips. A cone of half a turn or more takes every thing.
@@ -915,7 +929,7 @@ export class World3DFrame {
       }
       // Only what stands up-sun of the mask, within the strips' reach, can shade it.
       const region = sunRegion(mask)
-      daylight = { ...kept.field, strips: strips(bodies.filter(body => bodyMeets(body, region)), () => [DAYLIGHT_DIRECTION.x, DAYLIGHT_DIRECTION.y], Math.hypot(mask.w, mask.h), mask) }
+      daylight = { ...kept.field, strips: strips(bodies.filter(body => bodyMeets(body, region)), sunAway, Math.hypot(mask.w, mask.h), mask) }
     } else this.sunField = undefined
     // Lighting regions: today's air field (Night and Day regions, and daylight through openings with the rock's shadows),
     // drawn over the mask's rectangle so every plane reads it by its side-view position.
@@ -1055,7 +1069,7 @@ export class World3DFrame {
       // between the lamp and the mask (the hull of the two): only they can shade it.
       const region = lampRegion(light, mask)
       const corners = [mask.x, mask.x + mask.w].flatMap(x => [mask.y, mask.y + mask.h].map(y => Math.hypot(x - light.x, y - light.y)))
-      const away = (x: number, y: number) => { const dx = x - light.x, dy = y - light.y, l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l] as const }
+      const lx = light.x, ly = light.y, away = (x: number, y: number) => lampAway(lx, ly, x, y)
       plans.push({ x: light.x, y: light.y, aimX: Math.cos(angle), aimY: Math.sin(angle), halfAngle: light.spread * Math.PI / 360, fade: light.fade, ...kept.field,
         strips: strips(litBodies(light, bodies).filter(body => bodyMeets(body, region)), away, Math.max(...corners) + 1, mask, LONGEST_LAMP_SHADOW) })
     }

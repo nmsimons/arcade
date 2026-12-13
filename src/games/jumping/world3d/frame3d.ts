@@ -259,6 +259,24 @@ const LADDER: PlaneSpec = { z: LADDER_Z, share: 1, anySide: true, self: 0 }
  * (a ball against the barrier) are in front of its glow, as today's draws a field before them.
  */
 const FIELD: PlaneSpec = { z: CUT_Z, depthZ: 30, share: 0, anySide: false, self: 0, glass: true }
+/**
+ * Where a live field's sheet meets the wall: today's beam again, quieter, on the wall. The sheet runs through the room,
+ * so it has a far edge as well as the near one at the cut; with only the near one drawn the field read as a flat beam
+ * in front of rails that went back with nothing over them.
+ */
+const FIELD_FAR: PlaneSpec = { z: WALL_Z, depthZ: WALL_Z - .5, share: 0, anySide: false, self: 0, glass: true }
+const FIELD_FAR_STRENGTH = .55
+/** Today's lens inks (forceFieldRender.ts): the bar on a cap's inner end is the edge of the lens the sheet leaves by. */
+const FIELD_LENS = { player: { live: '#c1efff', pending: '#67badc', off: '#859aa3' }, objects: { live: '#ffd4cb', pending: '#d37878', off: '#a8898c' } }
+/**
+ * A rail's inner face, where its lens is: the face toward the field, and the lens's rectangle on it (today's bar is
+ * 8 of the cap's 12 across). `first` is the cap at the field's start.
+ */
+function railLens(f: { x: number; y: number; w: number; h: number; orientation?: string }, first: boolean) {
+  return f.orientation === 'horizontal'
+    ? { axis: 'x' as const, at: first ? f.x + 8 : f.x + f.w - 8, out: first ? 1 : -1, from: f.y + 2, to: f.y + 10 }
+    : { axis: 'y' as const, at: first ? f.y + 8 : f.y + f.h - 8, out: first ? 1 : -1, from: f.x + f.w - 10, to: f.x + f.w - 2 }
+}
 /** A force field's two emitter caps, as today's draws them. */
 const emitterCaps = (f: { x: number; y: number; w: number; h: number; orientation?: string }): Rect[] => f.orientation === 'horizontal'
   ? [[f.x, f.y, 8, 12], [f.x + f.w - 8, f.y, 8, 12]] : [[f.x + f.w - 12, f.y, 12, 8], [f.x + f.w - 12, f.y + f.h - 8, 12, 8]]
@@ -431,6 +449,23 @@ export class World3DFrame {
       }
     }
     meshes.set('sheets', { buffer: 'loose', range: loose.range(sheetsStart), glass: true })
+    // Each rail's lens: a strip along its inner face through the depth, the slot the sheet leaves by. Live, it is its
+    // own light in today's bright ink; pending or off, today's duller inks, lit as the rail is.
+    const lensesStart = loose.start()
+    for (const field of run.forceFields) {
+      const f = field.definition, inks = f.mode === 'objects' ? FIELD_LENS.objects : FIELD_LENS.player
+      const ink = field.active ? inks.live : field.pending ? inks.pending : inks.off, floor = field.active ? 1 : night ? .65 : 0
+      const z0 = CUT_Z + .1, z1 = WALL_Z
+      for (const first of [true, false]) {
+        const lens = railLens(f, first), at = lens.at + lens.out * HAIR
+        if (lens.axis === 'y') {
+          if (lens.out > 0) loose.quad([lens.from, at, z0], [lens.to, at, z0], [lens.to, at, z1], [lens.from, at, z1], [0, 1, 0], ink, MECHANISM_ID, floor)
+          else loose.quad([lens.from, at, z1], [lens.to, at, z1], [lens.to, at, z0], [lens.from, at, z0], [0, -1, 0], ink, MECHANISM_ID, floor)
+        } else if (lens.out > 0) loose.quad([at, lens.from, z0], [at, lens.from, z1], [at, lens.to, z1], [at, lens.to, z0], [1, 0, 0], ink, MECHANISM_ID, floor)
+        else loose.quad([at, lens.from, z1], [at, lens.from, z0], [at, lens.to, z0], [at, lens.to, z1], [-1, 0, 0], ink, MECHANISM_ID, floor)
+      }
+    }
+    meshes.set('lenses', { buffer: 'loose', range: loose.range(lensesStart) })
     // Pipes and loose panels: tubes and plates just off the wall, with slim shadows on it (fields3d.ts). A loose panel's
     // face is the wall's paint: it takes the wall's share of a lamp, by the wedge.
     const fixtures = this.structure.fixtures
@@ -589,6 +624,15 @@ export class World3DFrame {
       recorder.mesh('pads')
       // Force fields: the emitter rails through the room, then today's art at the cut, the sheet's near edge.
       recorder.mesh('rails')
+      recorder.mesh('lenses')
+      // Where each live sheet meets the wall: today's beam between the rails, quieter, behind the sheet.
+      on(FIELD_FAR, () => { for (const field of run.forceFields) if (field.active) {
+        const f = field.definition
+        ctx.save(); ctx.beginPath()
+        if (f.orientation === 'horizontal') ctx.rect(f.x + 8, f.y - 24, f.w - 16, 60); else ctx.rect(f.x + f.w - 36, f.y + 8, 60, f.h - 16)
+        ctx.clip(); ctx.globalAlpha *= FIELD_FAR_STRENGTH
+        drawForceField(ctx, f, true, run.activeTime, false, false, paint); ctx.restore()
+      } })
       // Live fields' sheets, translucent, behind the things that stand in them, as today's draws a field before them.
       recorder.mesh('sheets')
       on(FIELD, () => { for (const field of run.forceFields) drawForceField(ctx, field.definition, field.active, run.activeTime, false, field.pending, paint) })

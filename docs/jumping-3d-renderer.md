@@ -1053,7 +1053,13 @@ The owner's next round (2026-12-12):
   were ten-unit caps at the front for a while; the owner, 2026-12-12:
   "Forcefield emitters should extend backwards. They currently are just flat."
   A rail carries today's cap art (lens bars included) on its front, drawn again
-  clipped to the caps. The field's own art and its glass sheet are tested in depth behind the
+  clipped to the caps. Today's lens bar is the edge of a lens: a strip along
+  the rail's inner face through the depth, the slot the sheet leaves by, in
+  today's bright ink and its own light while the field is live, and today's
+  pending or off ink, lit as the rail, otherwise. A live sheet also shows
+  where it meets the wall: today's beam between the rails again on the wall's
+  plane at 0.55, behind the sheet. With only the near edge drawn the field
+  read as a flat beam in front of rails with nothing over them. The field's own art and its glass sheet are tested in depth behind the
   play plane, as today's draws a field before the things in it, so a ball resting
   against a barrier is whole rather than sliced by the sheet (rampingup).
 - **Loose panels' edge (polish E).** Today's dark lower edge is the panel's

@@ -40,21 +40,24 @@ export function rearStandingPose(): AthletePose {
 }
 
 /**
- * Walking away from the camera, seen from behind: the rear standing pose with each foot in turn lifted and carried
+ * Stepping away from the camera, seen from behind: the rear standing pose with each foot in turn lifted and carried
  * away from us as the other bears the weight, the hips dipping a little over the planted foot and the arms swinging
- * opposite the legs. `phase` counts strides (one per two steps); at `amount` 0 it is the rear standing pose.
+ * opposite the legs. `phase` counts strides (one per two steps), so 0 to a half is one step by the left foot; at
+ * `amount` 0 it is the rear standing pose. `reach` scales the step: 1 is a small walking step, 3 one long stride with
+ * the knee lifted high.
  */
-export function rearWalkingPose(phase: number, amount = 1): AthletePose {
-  const turn = phase * Math.PI * 2
+export function rearWalkingPose(phase: number, amount = 1, reach = 1): AthletePose {
+  const turn = phase * Math.PI * 2, big = amount * reach
   // Each side's swing: positive while that foot is in the air and travelling away from us.
   const swing = (side: number) => Math.sin(turn + (side < 0 ? 0 : Math.PI))
-  const lift = (side: number) => amount * 2.4 * Math.max(0, swing(side))
-  const body = torso([0, -(THIGH + SHIN + ANKLE) + .5 + amount * .5 * Math.abs(Math.sin(turn))])
+  const lift = (side: number) => big * 2.4 * Math.max(0, swing(side))
+  const body = torso([0, -(THIGH + SHIN + ANKLE) + .5 + big * .5 * Math.abs(Math.sin(turn))])
   const hand = (side: number): Point => [side * HAND_SPREAD, body.hip[1] + 2]
   const foot = (side: number): Point => [side * FOOT_SPREAD, -ANKLE - lift(side)]
-  const step = (side: number) => ({ ...leg(body.hip, side, foot(side), .5 + amount * 2.5 * swing(side)), planted: lift(side) < .2 })
+  const step = (side: number) => ({ ...leg(body.hip, side, foot(side), .5 + big * 2.5 * swing(side)), planted: lift(side) < .2 })
+  const arms = amount * Math.min(reach, 1.6) * 2.5
   return { ...body,
-    frontArm: arm(body.shoulder, -1, hand(-1), 2 - amount * 2.5 * swing(-1)), backArm: arm(body.shoulder, 1, hand(1), 2 - amount * 2.5 * swing(1)),
+    frontArm: arm(body.shoulder, -1, hand(-1), 2 - arms * swing(-1)), backArm: arm(body.shoulder, 1, hand(1), 2 - arms * swing(1)),
     frontLeg: step(-1), backLeg: step(1), sideView: 0, backView: 1 }
 }
 

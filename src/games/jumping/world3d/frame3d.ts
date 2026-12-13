@@ -697,7 +697,7 @@ export class World3DFrame {
           ctx.save()
           if (run.exit.hatch) clipBelow(ctx, level.climbables.ladders[run.exit.hatch.ladder]?.top ?? -Infinity)
           else ctx.globalAlpha = throughDoor ? doorwayExitOpacity(run.exit.elapsed) : 1 - goalEase((run.exit.elapsed - .25) / .5)
-          drawPlayer(p, throughDoor ? doorwayExitPose(presentedAthletePose(p), run.exit.elapsed, DOORWAY_Z) : undefined); ctx.restore()
+          drawPlayer(p, throughDoor ? doorwayExitPose(presentedAthletePose(p), run.exit.elapsed) : undefined); ctx.restore()
         } else {
           on(MATTER, () => drawMovementEffects(ctx, p, paint))
           const glance = idleGlance(p, run.activeTime, robotsStir(run))

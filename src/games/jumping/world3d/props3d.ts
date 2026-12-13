@@ -10,10 +10,10 @@ import { BALL_COLOR } from '../challengeRender.ts'
 import type { Prop } from '../challenge.ts'
 import type { hangingPanels } from '../wallLoosePanels.ts'
 import { parseColor } from '../webgl/recorder.ts'
-import { CUT_Z, WALL_Z } from './space.ts'
+import { CUT_Z, WALL_Z, planeScale, project, rounding, type View3D } from './space.ts'
 import type { MeshBuilder, Vec3 } from './meshes.ts'
 import { facetTone, scaleColor } from './palette3d.ts'
-import { fillSnappedRect, pixelGrid, snapLength, snapRect } from '../pixelGrid.ts'
+import { PIXEL_TOLERANCE, fillSnappedRect, pixelGrid, snapLength, snapRect } from '../pixelGrid.ts'
 
 /**
  * The crate is the Codex prototype's, matched rather than interpreted (the owner: "The crates of the GPT prototype
@@ -42,8 +42,15 @@ export function propDepth(prop: Prop) {
  * where its outward normal looks more up than sideways, and its back. A light crate's faces carry the plates at
  * their corners, a centre inset (times 0.925) and a lip at the front (times 1.06) along their edge bands.
  */
-export function crateSolid(mesh: MeshBuilder, prop: Prop, id: number) {
-  const r = prop.size / 2, cx = prop.x, cy = prop.y - r, cos = Math.cos(prop.angle), sin = Math.sin(prop.angle)
+export function crateSolid(mesh: MeshBuilder, prop: Prop, id: number, seat?: CrateSeat) {
+  let r = prop.size / 2, cx = prop.x, cy = prop.y - r, angle = prop.angle
+  if (seat?.rect) {
+    // Square to the screen: the cube stands exactly behind its front's pixels (crateSeats).
+    const [left, top, right, bottom] = seat.rect
+    r = (right - left) / (2 * seat.scale); angle = seat.angle
+    cx = ((left + right) / 2 - seat.origin.x - seat.solid[0]) / seat.scale; cy = ((top + bottom) / 2 - seat.origin.y - seat.solid[1]) / seat.scale
+  }
+  const cos = Math.cos(angle), sin = Math.sin(angle)
   const { front, depth } = propDepth(prop), back = front + depth, size = prop.size, heavy = prop.weight === 'heavy'
   const at = (u: number, v: number, z: number): Vec3 => [cx + u * cos - v * sin, cy + u * sin + v * cos, z]
   const faces = crateFaces(heavy)
@@ -74,20 +81,90 @@ export function crateSolid(mesh: MeshBuilder, prop: Prop, id: number) {
 }
 
 /** The prototype draws a crate's front square within a thousandth of a radian of a quarter turn, so a resting one stays on whole pixels. */
-const squareAngle = (angle: number) => {
+const squareAngle = (angle: number, within = 1e-3) => {
   const quarter = Math.round(angle / (Math.PI / 2)) * Math.PI / 2
-  return Math.abs(angle - quarter) < 1e-3 ? quarter : angle
+  return Math.abs(angle - quarter) < within ? quarter : angle
+}
+/**
+ * Where a crate stands on the screen, worked out once a frame for its front art and its cube together, so the two
+ * are one object. A crate square to the screen has its front on whole canvas pixels: `rect`, its left, top, right and
+ * bottom, rounded once from the true projection of its front. (Rounding the crate on a plane whose own offset is
+ * already rounded moved a crate pushed along under a following camera back and forth a pixel from one frame to the
+ * next, and its cube, nudged as the room's solids are, slid under its front.) A tumbling crate is not rounded: its
+ * front art is moved by the difference between its plane's nudge and a solid's there, so it stays on its cube.
+ *
+ * Crates that touch share one grid: the first of them is rounded, and each of the others stands a whole number of
+ * pixels from it, so a stack pushed along moves as one block. Rounded each on its own, two crates moving together
+ * step at different moments, and the upper one shuffles a pixel back and forth on the lower.
+ */
+export interface CrateSeat {
+  scale: number; origin: { x: number; y: number }; solid: readonly [number, number]; plane: readonly [number, number]
+  angle: number; rect: [number, number, number, number] | null
+}
+/** How near (world units) two crates' squares must come to share a grid. */
+const TOUCHING = 1.5
+/** A crate keeps its whole-pixel offset from its group's first until its true offset is this far (pixels) from it. */
+const HOLD = .75
+const offsets = new WeakMap<Prop, { lead: Prop; x: number; y: number }>()
+export function crateSeats(props: readonly Prop[], view: View3D): Map<Prop, CrateSeat> {
+  const nudges = rounding(view), seats = new Map<Prop, CrateSeat>()
+  // Each square crate's span before rounding: its pixels' size, and where their left and top would ideally start.
+  const spans = new Map<Prop, { pixels: number; x: number; y: number }>()
+  const crates = props.filter(prop => prop.kind === 'box' && !prop.gadget)
+  for (const prop of crates) {
+    const { front } = propDepth(prop), scale = planeScale(front) * view.zoom, origin = project(view, 0, 0, front)
+    // A solid's nudge at the crate's front (gl3d.ts's mesh vertex shader), and the nudge of the art plane there.
+    const t = Math.min(1, Math.max(0, front / CUT_Z))
+    const solid = [nudges.play[0] + (nudges.cut[0] - nudges.play[0]) * t, nudges.play[1] + (nudges.cut[1] - nudges.play[1]) * t] as const
+    const plane = [Math.round(origin.x) - origin.x, Math.round(origin.y) - origin.y] as const
+    // Square, too, while its tilt moves no corner half a pixel: a crate rocking that little on a pushed stack would
+    // otherwise drop off the grid and back, a pixel's hop each time.
+    const angle = squareAngle(prop.angle, Math.max(1e-3, 1 / (prop.size * scale))), quarters = angle / (Math.PI / 2)
+    seats.set(prop, { scale, origin, solid, plane, angle, rect: null })
+    if (Math.abs(quarters - Math.round(quarters)) > 1e-9) continue
+    const size = prop.size * scale, pixels = Math.max(1, Math.round(size))
+    spans.set(prop, { pixels, x: (prop.x - prop.size / 2) * scale + origin.x + (size - pixels) / 2, y: (prop.y - prop.size) * scale + origin.y + (size - pixels) / 2 })
+  }
+  const touching = (a: Prop, b: Prop) => Math.abs(a.x - b.x) <= (a.size + b.size) / 2 + TOUCHING && Math.abs(a.y - a.size / 2 - b.y + b.size / 2) <= (a.size + b.size) / 2 + TOUCHING
+  const square = crates.filter(prop => spans.has(prop)), placed = new Set<Prop>()
+  for (const first of square) {
+    if (placed.has(first)) continue
+    const lead = spans.get(first)!, left = Math.round(lead.x + PIXEL_TOLERANCE), top = Math.round(lead.y + PIXEL_TOLERANCE)
+    const group = [first]
+    placed.add(first)
+    for (let i = 0; i < group.length; i++) for (const other of square) if (!placed.has(other) && touching(group[i], other)) { placed.add(other); group.push(other) }
+    for (const prop of group) {
+      // Its whole pixels from the first, kept from the last frame until it has truly moved most of a pixel, so the
+      // physics' small tremor at a half pixel does not show as a hop.
+      const span = spans.get(prop)!, dx = span.x - lead.x, dy = span.y - lead.y, last = offsets.get(prop)
+      const kept = last && last.lead === first ? last : null
+      const offset = { lead: first, x: kept && Math.abs(dx - kept.x) < HOLD ? kept.x : Math.round(dx + PIXEL_TOLERANCE), y: kept && Math.abs(dy - kept.y) < HOLD ? kept.y : Math.round(dy + PIXEL_TOLERANCE) }
+      offsets.set(prop, offset)
+      const x = left + offset.x, y = top + offset.y
+      seats.get(prop)!.rect = [x, y, x + span.pixels, y + span.pixels]
+    }
+  }
+  return seats
 }
 /** The light crate's front, the prototype's (its lookTargetCrate.ts): parts on a 70 unit crate, flat fills on whole pixels. */
 const MOCK = 70, MARK = '#625746'
 const FRONT = { body: '#b2a28d', top: '#c9b69e', foot: '#8e8170', panel: '#a29380', corner: '#4a5258', tag: '#776c5e' } as const
 
 /** A crate's front, on its own plane at the crate's front: the prototype's light crate, and its heavy crate (today's, bevels and all). */
-export function drawCrateFront(ctx: CanvasRenderingContext2D, b: Prop) {
+export function drawCrateFront(ctx: CanvasRenderingContext2D, b: Prop, seat?: CrateSeat) {
   const r = b.size / 2, x = b.x - r, y = b.y - b.size
-  ctx.save(); ctx.translate(b.x, b.y - r); ctx.rotate(squareAngle(b.angle)); ctx.translate(-b.x, -b.y + r)
+  ctx.save()
+  if (seat && !seat.rect) ctx.translate((seat.solid[0] - seat.plane[0]) / seat.scale, (seat.solid[1] - seat.plane[1]) / seat.scale)
+  ctx.translate(b.x, b.y - r); ctx.rotate(seat ? seat.angle : squareAngle(b.angle)); ctx.translate(-b.x, -b.y + r)
   const grid = pixelGrid(ctx), crisp = grid.square
-  const [left, top, width, height] = snapRect(grid, x, y, b.size, b.size)
+  let [left, top, width, height] = snapRect(grid, x, y, b.size, b.size)
+  if (seat?.rect && grid.square) {
+    // The seat's pixels, in this context's units (the plane's offset is whole pixels, so they stay whole).
+    const { a, b: skew, c, d, e, f } = grid, det = a * d - skew * c
+    const local = (dx: number, dy: number) => [(d * (dx - e) - c * (dy - f)) / det, (a * (dy - f) - skew * (dx - e)) / det]
+    const [u0, v0] = local(seat.rect[0], seat.rect[1]), [u1, v1] = local(seat.rect[2], seat.rect[3])
+    left = Math.min(u0, u1); top = Math.min(v0, v1); width = Math.abs(u1 - u0); height = Math.abs(v1 - v0)
+  }
   if (b.weight !== 'heavy') {
     const k = width / MOCK
     const rect = (rx: number, ry: number, w: number, h: number, color: string) => { ctx.fillStyle = color; fillSnappedRect(ctx, left + rx * k, top + ry * k, w * k, h * k, grid) }

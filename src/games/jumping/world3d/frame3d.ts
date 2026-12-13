@@ -94,7 +94,7 @@ import type { Fitting } from './fields3d.ts'
 import { MeshBuilder, type MeshRange } from './meshes.ts'
 import { pixelGrid, snapLength, snapRect } from '../pixelGrid.ts'
 import { buildStructure } from './structure.ts'
-import { ballSolid, crateSolid, drawCrateFront, panelFitting, panelSolid, propDepth } from './props3d.ts'
+import { ballSolid, crateSeats, crateSolid, drawCrateFront, panelFitting, panelSolid, propDepth } from './props3d.ts'
 import { faceValues } from './palette3d.ts'
 
 /** How much of a lamp the back wall and the art on it take: it is lit at a glancing angle and stays the quiet ground. */
@@ -393,11 +393,13 @@ export class World3DFrame {
     const propsStart = loose.start(), cutSeen = planeBounds(view, CUT_Z), wallSeen = planeBounds(view, WALL_Z)
     const seenX0 = Math.min(cutSeen.x, wallSeen.x), seenY0 = Math.min(cutSeen.y, wallSeen.y)
     const seenX1 = Math.max(cutSeen.x + cutSeen.w, wallSeen.x + wallSeen.w), seenY1 = Math.max(cutSeen.y + cutSeen.h, wallSeen.y + wallSeen.h)
+    // Where each crate stands on the screen, for its cube here and its front art below (props3d.ts).
+    const seats = crateSeats(run.props, view)
     for (const [i, prop] of run.props.entries()) {
       if (prop.gadget) continue
       // A prop's x is its middle and y its bottom; its size bounds it however it is turned.
       if (prop.x + prop.size < seenX0 || prop.x - prop.size > seenX1 || prop.y + prop.size < seenY0 || prop.y - prop.size * 2 > seenY1) continue
-      if (prop.kind === 'box') crateSolid(loose, prop, propId(i))
+      if (prop.kind === 'box') crateSolid(loose, prop, propId(i), seats.get(prop))
       else ballSolid(loose, prop, propId(i))
     }
     // Crates and balls take all of a lamp, as today's props do: at half they read a shade darker than today's at night.
@@ -545,7 +547,7 @@ export class World3DFrame {
         // Crates and balls as solids; a crate's front art on its own plane, at its front.
         recorder.mesh('props')
         for (const [i, b] of run.props.entries()) if (!b.gadget && b.kind === 'box')
-          on({ z: propDepth(b).front, share: 1, anySide: false, self: propId(i) }, () => paint(ctx, 0, () => drawCrateFront(ctx, b)))
+          on({ z: propDepth(b).front, share: 1, anySide: false, self: propId(i) }, () => paint(ctx, 0, () => drawCrateFront(ctx, b, seats.get(b))))
         recorder.mesh('water')
         on(FIGURE, () => { for (const [i, r] of run.robots.entries()) drawRobot(ctx, r, run.activeTime, r.seesPlayer, !powerOut(run) && !r.deactivated && !run.gadgets.disabled.has(r), paint, sources.find(light => light.robot === i)?.fade ?? 0) })
         on(EFFECTS, () => drawImpactEffects(ctx, run, paint))

@@ -1014,9 +1014,13 @@ The owner's next round (2026-12-12):
   to the strongest lamp reaching the ball (the sun's direction when none does,
   in the cool ambient), the side turned from it is one band darker (0.86, split
   where the day ball's is), and a warm highlight shows where a lamp meets it
-  squarely. The light is read once, at the ball's centre (passed exactly from
-  its corners), so a lamp's edge no longer slices a ball. The day ball is
-  unchanged.
+  squarely. The light is read at each point of the ball, as the player's is,
+  so a ball crossing a lamp's edge or a shadow's is part lit (the owner,
+  2026-12-12: objects "just switch instead of being partially lit like the
+  player"). Two things are still read once, at the ball's centre (passed
+  exactly from its corners): the bands' direction, so they stay one form, and
+  the shadows loose things cast on each other (on trial), which read point by
+  point cut a pile's balls into slabs. The day ball is unchanged.
 - **What sits on the front of structure stands in front of it (polish C).** A
   rope's pins are drawn on the play plane but in front of the structure in depth,
   so a deck's end or top no longer half hides them; the rope itself stays on the

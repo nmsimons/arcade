@@ -377,10 +377,13 @@ vec3 ballColor(vec3 n) {
     if (k < -.17) { e = min(e, DAY_SHADE) * .86; sun = 0.; }
     if (sun > .5 && k > .75) base = mix(base, vec3(1., .97, .9), .14);
   } else {
-    // By night the same ball under its strongest lamp: the light reaching it (read at its own point) on the bands toward
-    // the lamp, one band darker (0.86) on the side turned from it, and the warm highlight where the lamp meets it
-    // squarely. Unlit, the bands follow the sun's direction in the cool ambient, so it keeps its form.
-    // Read once, at the ball's centre, so a lamp's edge or a shadow's does not slice it.
+    // By night the same ball under its strongest lamp: the light reaching it on the bands toward the lamp, one band
+    // darker (0.86) on the side turned from it, and the warm highlight where the lamp meets it squarely. Unlit, the
+    // bands follow the sun's direction in the cool ambient, so it keeps its form.
+    // The light is read at each point of the ball, as the player's is, so a ball crossing a lamp's edge or a shadow's
+    // is part lit (the owner: objects "just switch instead of being partially lit like the player"). The bands'
+    // direction is taken once, at the centre, so they stay one form; so are the shadows loose things cast on each
+    // other (on trial), which read point by point cut a pile's balls into slabs.
     vec3 centre = ballCentre;
     vec2 toward;
     float lamp = strongestLamp(centre, toward);
@@ -389,7 +392,11 @@ vec3 ballColor(vec3 n) {
     // ball as the day ball's do rather than cutting it in straight chords.
     float k = dot(n, normalize(vec3(toward * ${Math.cos(BALL_LEAN).toFixed(4)}, -${Math.sin(BALL_LEAN).toFixed(4)})));
     lampTint = BALL_LAMP_TINT;
-    e = exposureAt(centre, vec3(0.), meshShare, thing.x, 0.);
+    looseThing = 0.;
+    e = exposureAt(world, vec3(0.), meshShare, thing.x, 0.);
+    vec3 clear = exposureAt(centre, vec3(0.), meshShare, thing.x, 0.);
+    looseThing = meshThing;
+    e *= exposureAt(centre, vec3(0.), meshShare, thing.x, 0.) / max(clear, vec3(.0001));
     lampTint = LAMP_TINT;
     if (k < -.17) e *= .86;
     if (lamp > .5 && k > .75) base = mix(base, vec3(1., .97, .9), .14);

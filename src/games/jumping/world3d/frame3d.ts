@@ -18,7 +18,7 @@
  * A frame it cannot draw yet (the studio, a landscape, regional lighting) it leaves whole to today's renderer and
  * says why, once, in the console.
  */
-import { drawLevelBackdrop, drawTerrain, drawAthlete, drawLadders, drawRopes, drawMovementEffects } from '../render.ts'
+import { drawLevelBackdrop, drawTerrain, drawAthlete, drawRopes, drawMovementEffects } from '../render.ts'
 import { drawWallWiring } from '../wallWiring.ts'
 import { drawWallTexts } from '../wallText.ts'
 import { wallWear } from '../wallWear.ts'
@@ -58,7 +58,10 @@ import { doorChevrons, drawGoal, drawGoalDoor, drawMechanism, drawProp, drawRobo
 import { mechanismCornerRadii } from '../mechanismAppearance.ts'
 import { pressurePlatePosition } from '../pressurePlateMount.ts'
 import { drawFloatSwitchArm } from '../floatSwitch.ts'
-import { ceilingHatchOpening, floorHatchOpening, HATCH_WIDTH } from '../hatch.ts'
+import { ceilingHatchOpening, drawCeilingHatch, floorHatchOpening, HATCH_WIDTH } from '../hatch.ts'
+import { CLIMBER_Z, ladderSlots, ladderSolid, seatOnPixels } from './ladders3d.ts'
+import { smooth } from '../athleteRig.ts'
+import { ladderMantleProgress, LEDGE_CATCH_TIME, LEDGE_CLIMB_TIME } from '../ledge.ts'
 import { AWAKENING_SECONDS, GOAL_OPEN_SECONDS, ENTRANCE_WALK_SECONDS, ROBOT_BAY_WIDTH_SCALE, awakeningProgress, chargingBayOpening, doorwayEntrance, drawChargingBayCover,
   drawDoorChevrons, drawDoorway, entranceDoor, entranceOpening, entranceVisibility, goalDoor, goalEase } from '../goal.ts'
 import { drawImpactEffects, drawSparkEffects, drawSplashes } from '../impactRender.ts'
@@ -102,9 +105,8 @@ import { faceValues } from './palette3d.ts'
 export const WALL_SHARE = .17
 /** The beam's strength against today's: on the cool night wall today's beam lifted the long shafts to an olive grey. */
 export const BEAM_SHARE = .4
-/** Where a robot climbing a ladder stands: just in front of the ladder, which stands just in front of the cut. */
-export const LADDER_Z = CUT_Z - 1
-export const CLIMBER_Z = CUT_Z - 3
+/** A ceiling hatch's art, at the cut over the ladder that goes up through it. */
+const HATCH_Z = CUT_Z - 1
 /** How far through stepping forward out of its pod a waking robot is: as the glass opens, to the end of waking. */
 const podStepOut = (elapsed: number) => Math.max(0, Math.min(1, (elapsed - 2.45) / (AWAKENING_SECONDS - 2.45)))
 /** Where a robot going through a door ends: in the opening, just in front of the door's art on the wall. */
@@ -209,7 +211,7 @@ const LETTERING_MARGIN = 24
 const HATCH_HALF_DEPTH = 20
 /** How far past the view a lamp's kept field reaches, as a share of the view's larger side. */
 const FIELD_MARGIN = .25
-const PLAYER_ID = FIGURE_SELF, PLATE_ID = 40, MECHANISM_ID = 50, PIPE_ID = 70, PANEL_ID = 80, BAY_ID = 90, PROP_ID = 100
+const PLAYER_ID = FIGURE_SELF, PLATE_ID = 40, MECHANISM_ID = 50, LADDER_ID = 60, PIPE_ID = 70, PANEL_ID = 80, BAY_ID = 90, PROP_ID = 100
 /** Every charging bay and pod in the level: where it stands and its width scale (render.ts draws the same). */
 function chargingBays(level: JumpLevel) {
   const bays: { at: { x: number; y: number }; widthScale: number }[] = []
@@ -256,12 +258,15 @@ const EFFECTS: PlaneSpec = { ...PLAY, glass: true }
  * the room's light and shade as today's draws it, and no shadow, so dust over a floor's top keeps its value there.
  */
 const MATTER: PlaneSpec = { ...EFFECTS, self: MATTER_SELF }
-const LADDER: PlaneSpec = { z: LADDER_Z, share: 1, anySide: true, self: 0 }
+const HATCH: PlaneSpec = { z: HATCH_Z, share: 1, anySide: true, self: 0 }
 /**
- * A force field's art: drawn at the cut, but tested in depth behind the play plane, so the things standing in the field
- * (a ball against the barrier) are in front of its glow, as today's draws a field before them.
+ * A force field's art, the sheet's near edge: at the cut, where it is, just behind the structure's fronts there. The
+ * sheet runs through the whole depth, so a thing standing in a field is in the middle of it: the near edge and the
+ * sheet's near part are in front of the thing, the rest and the far edge behind it (the owner: "Consider how an
+ * object should look when in a forcefield"). Tested behind the play plane, as it was, a ball in a field covered the
+ * whole field and read as standing in front of it.
  */
-const FIELD: PlaneSpec = { z: CUT_Z, depthZ: 30, share: 0, anySide: false, self: 0, glass: true }
+const FIELD: PlaneSpec = { z: CUT_Z, depthZ: CUT_Z + .5, share: 0, anySide: false, self: 0, glass: true }
 /**
  * Where a live field's sheet meets the wall: today's beam again, quieter, on the wall. The sheet runs through the room,
  * so it has a far edge as well as the near one at the cut; with only the near one drawn the field read as a flat beam
@@ -292,7 +297,9 @@ export class World3DFrame {
   private retained?: { level: JumpLevel; zoom: number; scenes: Map<string, Scene>; failed: string | null }
   private structure?: { level: JumpLevel; night: boolean; vertices: Float32Array; count: number; authored: number; revision: number
     /** What never moves in the room, kept after the structure in its buffer: pipes, loose panels, pods' housings, emitter caps. */
-    fixtures: { pipes: MeshRange; panels: MeshRange; bays: MeshRange; rails: MeshRange } }
+    fixtures: { pipes: MeshRange; panels: MeshRange; bays: MeshRange; rails: MeshRange }
+    /** The parts of the structure ladders' slots take out, in the side view: the fronts' art leaves them open. */
+    sections: (readonly [number, number])[][] }
   private revision = 0
   private loose = new MeshBuilder()
   private silhouettes: Silhouettes = new WeakMap()
@@ -343,7 +350,7 @@ export class World3DFrame {
     const retained = this.retained!
     if (retained.failed) return this.decline(retained.failed)
     if (this.structure?.level !== level || this.structure.night !== night) {
-      const { vertices: solid, authoredCount } = buildStructure(level, !night), count = solid.length / 10
+      const { vertices: solid, authoredCount, sections } = buildStructure(level, !night, undefined, ladderSlots(level.climbables.ladders)), count = solid.length / 10
       // The room's fixtures, built once with the structure and kept in its buffer, not rebuilt and sent every frame.
       const fixed = this.loose
       fixed.reset()
@@ -363,7 +370,7 @@ export class World3DFrame {
       const rails = fixed.range(railsStart), after = (r: MeshRange) => ({ first: r.first + count, count: r.count })
       const vertices = new Float32Array(solid.length + fixed.view.length)
       vertices.set(solid); vertices.set(fixed.view, solid.length)
-      this.structure = { level, night, vertices, count, authored: authoredCount, revision: ++this.revision,
+      this.structure = { level, night, vertices, count, authored: authoredCount, sections, revision: ++this.revision,
         fixtures: { pipes: after(pipes), panels: after(panels), bays: after(bays), rails: after(rails) } }
     }
 
@@ -409,8 +416,12 @@ export class World3DFrame {
 
     // The robot's depth: just in front of a ladder it climbs, back in a doorway it goes through, else the play plane.
     const p = run.player
-    const onLadder = !!(p.climbing && !p.climbing.rope) || !!p.mantle?.ladder
-    this.playerZ += ((onLadder ? CLIMBER_Z : 0) - this.playerZ) * (1 - Math.exp(-Math.max(0, dt) / .08))
+    // Stepping off at a deck it comes back to the play plane over the pull-up's second half, so it stands behind the
+    // ladder's slot on the whole deck; lowering onto a ladder it comes forward first, before it goes down the slot.
+    const m = p.mantle, lowering = m?.descending?.climbable && !m.descending.climbable.rope
+    const toward = p.climbing && !p.climbing.rope ? 1 : m?.ladder ? 1 - smooth((ladderMantleProgress(m.time, m.ladder.entry) - .4) / .6)
+      : lowering ? smooth(m.time / ((LEDGE_CATCH_TIME + LEDGE_CLIMB_TIME) * .5)) : 0
+    this.playerZ += (toward * CLIMBER_Z - this.playerZ) * (1 - Math.exp(-Math.max(0, dt) / .08))
     let playerZ = this.playerZ
     // Through a door (not the overlook's open edge) the robot turns its back and walks in, and comes
     // out stepping toward us in profile (poses/doorwayPose.ts).
@@ -551,6 +562,11 @@ export class World3DFrame {
     }
     meshes.set('pads', { buffer: 'loose', ground: true, range: loose.range(padsStart) })
     meshes.set('rails', { buffer: 'structure', range: fixtures.rails })
+    // Ladders: rails and rungs in front of the walking line (ladders3d.ts), lit as fittings are, laid on whole pixels
+    // where the camera stands each frame, as today's are.
+    const laddersStart = loose.start(), seat = seatOnPixels(view)
+    for (const ladder of level.climbables.ladders) ladderSolid(loose, ladder, LADDER_ID, night ? .65 : 0, seat)
+    meshes.set('ladders', { buffer: 'loose', range: loose.range(laddersStart) })
     const doors = [...level.courseDoors ?? [], ...level.bulkheads ?? []].filter(door => !('dispatch' in door && door.dispatch))
 
     // The frame's art, in today's order, each drawing on its plane.
@@ -620,7 +636,12 @@ export class World3DFrame {
       // Structure: its faces through the room, then its fronts at the cut.
       paint(ctx, 0, () => {
         recorder.mesh('structure')
-        on(CUT, () => recorder.scene('terrain'))
+        // The fronts, with each ladder's slot cut out of them (ladders3d.ts).
+        on(CUT, () => {
+          ctx.save(); ctx.beginPath(); ctx.rect(-1e5, -1e5, 2e5, 2e5)
+          for (const section of this.structure!.sections) section.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))
+          ctx.clip('evenodd'); recorder.scene('terrain'); ctx.restore()
+        })
       }, false)
       // Gates and lifts: their faces through the room, then today's art on their fronts at the cut.
       recorder.mesh('mechanisms')
@@ -640,10 +661,8 @@ export class World3DFrame {
         ctx.clip(); ctx.globalAlpha *= FIELD_FAR_STRENGTH
         drawForceField(ctx, f, true, run.activeTime, false, false, paint); ctx.restore()
       } })
-      // Live fields' sheets, translucent, behind the things that stand in them, as today's draws a field before them.
-      recorder.mesh('sheets')
-      on(FIELD, () => { for (const field of run.forceFields) drawForceField(ctx, field.definition, field.active, run.activeTime, false, field.pending, paint) })
-      // The emitter caps' own art again at the cut, on the rails' fronts, clipped to them.
+      // The emitter caps' own art at the cut, on the rails' fronts, clipped to them. The sheets and their near edge
+      // are drawn later, after the things that can stand in them.
       on(CUT, () => { for (const field of run.forceFields) {
         ctx.save(); ctx.beginPath()
         for (const [x, y, w, h] of emitterCaps(field.definition)) ctx.rect(x, y, w, h)
@@ -654,7 +673,9 @@ export class World3DFrame {
         for (const state of run.floatSwitches) drawFloatSwitchArm(ctx, state, paint)
       })
       const hatch = run.exit?.hatch
-      on(LADDER, () => paint(ctx, 0, () => drawLadders(ctx, level.climbables, index => hatch?.ladder === index ? ceilingHatchOpening(run.exit!.elapsed) : 0)))
+      recorder.mesh('ladders')
+      on(HATCH, () => paint(ctx, 0, () => { for (const [i, ladder] of level.climbables.ladders.entries())
+        if (ladder.hatch) drawCeilingHatch(ctx, ladder, hatch?.ladder === i ? ceilingHatchOpening(run.exit!.elapsed) : 0) }))
       on(PLAY, () => {
         paint(ctx, 0, () => {
           for (const b of run.props) if (b.gadget) drawProp(ctx, b)
@@ -716,6 +737,10 @@ export class World3DFrame {
           for (const pod of level.vacantPods ?? []) drawChargingBayCover(ctx, pod, undefined, paint, night, pod.robot ? ROBOT_BAY_WIDTH_SCALE : 1)
         })
       })
+      // Live fields' sheets and today's art at the cut, their near edge: translucent, so drawn after everything that can
+      // stand in a field, and tested in depth, so the part of a sheet in front of a thing shows over it.
+      recorder.mesh('sheets')
+      on(FIELD, () => { for (const field of run.forceFields) drawForceField(ctx, field.definition, field.active, run.activeTime, false, field.pending, paint) })
       // Water's front: today's tint, at the cut, over everything in the pool.
       on(WATER_FRONT, () => {
         for (const plate of run.water.plates) drawWaterRegion(ctx, plate, paint, waterSurface, run.waterSpaces.get(plate))

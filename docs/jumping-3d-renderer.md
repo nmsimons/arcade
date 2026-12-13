@@ -232,7 +232,7 @@ and screens; the marks on a structure's front.
 | Loose wall panels | A thin plate hinged off the wall at its `hang`, as drawn today but really tilted, shadowing the wall. |
 | Pipes | Round tubes of their `size` standing just off the wall, with their brackets. Rust and leaks stay as marks. |
 | Charging bays and pods | A housing proud of the wall with a recess; the cover is a plate over it. |
-| Ladders | Two rails and rungs standing just in front of `CUT_Z`, fixed to the fronts of the decks they pass. A climber is in front of the ladder (section 8). |
+| Ladders | Rails and rungs as solids in the front part of the depth, 16 in front of the play plane; where a ladder passes a deck, a slot is cut into the deck from its front (section 12, "Ladders as hardware"). A climber is in front of the ladder (section 8). |
 | Ropes | A cord on the play plane, as today, hung from a real anchor. |
 | Water | A volume through the room's depth: a pale top surface following the waves, and a front tint over what swims in it, as today. |
 | Force fields | A sheet through the room's depth, in its ink, lit by itself. |
@@ -429,7 +429,7 @@ The robot's depth follows what it is doing, eased over the move so nothing
 pops:
 
 - On the ground, in the air, on a rope, in water: the play plane.
-- On a ladder: just in front of it, in front of the decks the ladder passes.
+- On a ladder: just in front of it, in the slot the ladder passes a deck by; back to the play plane over a pull-up's second half at the top, forward first when lowering onto a ladder.
 - Going through a door: back to the wall, into the opening, turning its back to go in and stepping out in profile ("Going through a door is a movement in depth" below).
 - Hanging from a ledge or pressed to a wall: the play plane; the few units of
   overlap that perspective gives are correct.
@@ -1265,3 +1265,19 @@ Effects (2026-12-12):
   (2.45 s to the end of waking), feet lifting in turn; Rbot comes forward the
   same way in its waking pose. A crate deeper than 40 pushed past a pod would
   still cross its front; none in the built-in levels comes near one.
+- **Ladders as hardware** (the owner: "Ladders need a lot of work. They feel
+  weak now that everything else is so awesome. Maybe they should be mid plane
+  but we need to figure out how they allow the player to go through terrain").
+  Rails (2.5 by 3) and rungs (2 high, every 14 from the top, as today's) are
+  solids in today's ladder grey, their middle at z -26, in front of the walking
+  line and behind the cut, lit as the room's other fittings are. The climber
+  stands just in front of them, at -31.5. Where a ladder passes a piece (its 16
+  wide box crosses it), a slot is cut into the piece from the cut back to -17,
+  14 either side of the ladder's middle: the faces through the depth start at
+  the slot's back there, the slot has a back and walls in the piece's own
+  material values, and the front's art is left open over it. The walking
+  surface behind the slot (a figure is 12 either side of the play plane) stays
+  whole, so the climber is seen going through the deck in the slot and steps
+  back onto the whole deck at the top. A ledge beside a free-standing ladder is
+  not cut. Physics and routes are as today. A crate deeper than 34 slid over a
+  slot shows the slot under its front edge (Freight's upper deck).

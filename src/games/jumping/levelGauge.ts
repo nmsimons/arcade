@@ -139,12 +139,16 @@ export function levelGaugeStates(level: { levelGauges?: readonly LevelGauge[]; g
   })
 }
 
-const BOARD = '#ebe4cf', TICK = '#8b9389', MARK = '#b04a3c', HOUSING = '#738575'
+/**
+ * The board is the housing's steel a step lighter, its divisions cream. A cream board was the day wall's own value
+ * (L* 89.6 on 90.3 in Locks' sun), so with no edge line only its marks and lamps showed.
+ */
+const BOARD = '#90a392', TICK = '#ebe4cf', MARK = '#b04a3c', HOUSING = '#738575'
 const LENS_OFF = '#9aa38e', LENS_ON = '#a9d56b'
 /** A division every this far from the (top) mark, and how thick it and a mark are drawn. */
 const DIVISION = 24, DIVISION_THICKNESS = 2, MARK_THICKNESS = 4
 /**
- * A slim cream depth board with a few plain divisions and a bold bar at each switching height,
+ * A slim steel depth board with a few plain divisions and a bold bar at each switching height,
  * hanging from a steel head whose lens lights while the gauge reads. A two-mark gauge also stands
  * on a matching steel foot: the head's lens is the high mark's lamp and the foot's the low mark's.
  * Flat fills only, as the wall light and exit lamp are drawn: the housing's own colour is the

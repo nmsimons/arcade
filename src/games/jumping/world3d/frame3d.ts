@@ -59,7 +59,7 @@ import { mechanismCornerRadii } from '../mechanismAppearance.ts'
 import { pressurePlatePosition } from '../pressurePlateMount.ts'
 import { drawFloatSwitchArm } from '../floatSwitch.ts'
 import { ceilingHatchOpening, floorHatchOpening, HATCH_WIDTH } from '../hatch.ts'
-import { GOAL_OPEN_SECONDS, ENTRANCE_WALK_SECONDS, ROBOT_BAY_WIDTH_SCALE, awakeningProgress, chargingBayOpening, doorwayEntrance, drawChargingBayCover,
+import { AWAKENING_SECONDS, GOAL_OPEN_SECONDS, ENTRANCE_WALK_SECONDS, ROBOT_BAY_WIDTH_SCALE, awakeningProgress, chargingBayOpening, doorwayEntrance, drawChargingBayCover,
   drawDoorChevrons, drawDoorway, entranceDoor, entranceOpening, entranceVisibility, goalDoor, goalEase } from '../goal.ts'
 import { drawImpactEffects, drawSparkEffects, drawSplashes } from '../impactRender.ts'
 import { drawGadgets } from '../gadgetRender.ts'
@@ -81,7 +81,7 @@ import type { View3D } from './space.ts'
 import { sampleWaterSurface, WATER_STEP } from '../waterSurface.ts'
 import { drawWallPipeRust } from '../wallPipes.ts'
 import { pipeFittings, pipeSolids } from './pipes3d.ts'
-import { BAY_FRONT_Z, bayHousing } from './bays3d.ts'
+import { BAY_FRONT_Z, POD_SLEEP_Z, bayHousing } from './bays3d.ts'
 import { drawChargingCradle } from '../goal.ts'
 import { drawLoosePanels, hangingPanels } from '../wallLoosePanels.ts'
 import { Gl3D, MAX_LAMPS } from './gl3d.ts'
@@ -105,6 +105,8 @@ export const BEAM_SHARE = .4
 /** Where a robot climbing a ladder stands: just in front of the ladder, which stands just in front of the cut. */
 export const LADDER_Z = CUT_Z - 1
 export const CLIMBER_Z = CUT_Z - 3
+/** How far through stepping forward out of its pod a waking robot is: as the glass opens, to the end of waking. */
+const podStepOut = (elapsed: number) => Math.max(0, Math.min(1, (elapsed - 2.45) / (AWAKENING_SECONDS - 2.45)))
 /** Where a robot going through a door ends: in the opening, just in front of the door's art on the wall. */
 const DOORWAY_Z = WALL_Z - 1
 /** How proud of the wall a plate fixed to it stands, for its slim shadow only: signs, boards, placards and door frames are drawn on the wall's plane. */
@@ -417,6 +419,7 @@ export class World3DFrame {
     if (throughDoor) playerZ = DOORWAY_Z * doorwayWalkIn(run.exit!.elapsed)
     else if (run.exit && !run.exit.hatch) playerZ = DOORWAY_Z * goalEase(run.exit.elapsed / .5)
     else if (steppingOut) playerZ = DOORWAY_Z * (1 - goalEase(run.entrance!.elapsed / ENTRANCE_WALK_SECONDS))
+    else if (!run.started && run.entrance?.kind === 'charging-bay') playerZ = POD_SLEEP_Z * (1 - goalEase(podStepOut(run.entrance.elapsed)))
     const ROBOT: PlaneSpec = { z: playerZ, share: 1, anySide: true, self: PLAYER_ID }
 
     // Loose solids, drawn; then what only casts shadows.
@@ -669,6 +672,8 @@ export class World3DFrame {
           const draw = () => drawRobot(ctx, r, run.activeTime, r.seesPlayer, !powerOut(run) && !r.deactivated && !run.gadgets.disabled.has(r), paint, sources.find(light => light.robot === i)?.fade ?? 0)
           // Rbot coming out of its portal steps toward us out of the doorway, as the robot does.
           const out = r.entrance && r.definition.kind === 'repulsor' && !r.definition.chargingBay ? r.entrance : undefined
+          // Rbot asleep in its pod stands inside it and comes forward out of it as the glass opens.
+          if (r.awakening && r.definition.kind === 'repulsor' && r.definition.chargingBay) { on({ ...FIGURE, z: POD_SLEEP_Z * (1 - goalEase(podStepOut(r.awakening.elapsed))) }, draw); continue }
           if (!out) { on(FIGURE, draw); continue }
           const progress = out.elapsed / ENTRANCE_WALK_SECONDS
           on({ ...FIGURE, z: DOORWAY_Z * (1 - goalEase(progress)) }, () =>
@@ -686,7 +691,7 @@ export class World3DFrame {
           ctx.save()
           if (entrance.hatch) clipAbove(ctx, entrance.hatch.ladder.top)
           else ctx.globalAlpha *= waking ? .45 + .55 * chargingBayOpening(entrance.elapsed) : entranceVisibility(entrance.elapsed)
-          drawPlayer(entrance.player, waking ? awakeningPose(entrance.player, awakeningProgress(entrance.elapsed))
+          drawPlayer(entrance.player, waking ? doorwayStepOutPose(awakeningPose(entrance.player, awakeningProgress(entrance.elapsed)), podStepOut(entrance.elapsed), POD_SLEEP_Z)
             : steppingOut ? doorwayStepOutPose(presentedAthletePose(entrance.player), entrance.elapsed / ENTRANCE_WALK_SECONDS, DOORWAY_Z) : undefined); ctx.restore()
         } else if (run.exit) {
           ctx.save()
@@ -702,8 +707,8 @@ export class World3DFrame {
       on(PLAY, () => {
         on(EFFECTS, () => drawSparkEffects(ctx, run, effect))
         on(EFFECTS, () => drawGadgets(ctx, run, effect, playerExposure))
-        // Every pod's cover, glass and bezel, in front of the play plane: drawn after all that can stand behind it (the
-        // robots in it, the player, sparks and beams), since its glass writes depth over what it covers.
+        // Every pod's cover, glass and bezel, on the housing's front just behind the play plane: drawn after all that can
+        // stand behind it (the robots asleep in it), since its glass writes depth over what it covers.
         on(BAY_COVER, () => {
           for (const r of run.robots) if (r.definition.kind === 'repulsor' && r.definition.chargingBay)
             drawChargingBayCover(ctx, r.definition, r.awakening?.elapsed ?? 0, paint, night, ROBOT_BAY_WIDTH_SCALE)

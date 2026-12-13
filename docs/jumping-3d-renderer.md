@@ -845,7 +845,7 @@ Stage 4, every indoor course and facility area:
   shadow into a staircase tens of units long (Quarantine III's corner lamp,
   1,650 away, threw one 100 units off in steps of about 65).
 - **Charging bays and pods** are housings: today's capsule shell as a ring
-  round the recess, standing from the wall to 16 in front of the play plane so
+  round the recess, standing from the wall to 20 behind the play plane so
   the robot sleeping in it is inside it, its outer faces and the recess's
   lining in form values, the sill a block across the mouth, the cradle on the
   wall at the back, and the glass cover and bezel on the housing's front.
@@ -1254,3 +1254,14 @@ Effects (2026-12-12):
   over it (taken from the outlines the strips use), so it goes down with a load
   as it arrives and rises on today's timing after. A gravity plate's emitter is
   flush. Nothing of a plate is drawn on the floor's front at the cut.
+- **Pods behind the walking line** (the owner: "Rbot and player pods allow
+  walking through the side but they are 3D things now and should act like
+  it"). A pod has no collider and walls on its sides would block the floors in
+  front of Orientation's and Security's pods, which are routes, so the fix is
+  in depth, not physics: the housing's front is now 20 behind the play plane, a
+  figure (12 either side of it) passes in front of the pod, and the glass and
+  bezel stand on that front. The robot asleep in it stands inside the recess,
+  40 back, and steps forward out of it onto the play plane as the glass opens
+  (2.45 s to the end of waking), feet lifting in turn; Rbot comes forward the
+  same way in its waking pose. A crate deeper than 40 pushed past a pod would
+  still cross its front; none in the built-in levels comes near one.

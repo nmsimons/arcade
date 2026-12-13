@@ -1,7 +1,7 @@
 /**
  * Charging bays and pods as housings (docs/jumping-3d-renderer.md, section 5): today's capsule shell, a ring round
- * the recess, standing out from the back wall to just in front of the play plane, so the robot sleeping in it is
- * inside it, and its glass cover is a plate over the recess's mouth. The cradle stays on the wall at the recess's
+ * the recess, standing out from the back wall to just behind the play plane, so the robot sleeping in it is inside
+ * it and whatever walks past goes in front of it, and its glass cover is a plate over the recess's mouth. The cradle stays on the wall at the recess's
  * back; the sill is a block on the floor across the mouth. Form values only: the ring's front is today's shell
  * colour, its outer faces a step lighter on top and darker at the ends, the recess's sides its dark lining.
  */
@@ -9,8 +9,14 @@ import { faceValues } from './palette3d.ts'
 import { WALL_Z } from './space.ts'
 import type { MeshBuilder, Vec3 } from './meshes.ts'
 
-/** The housing's front: in front of a figure standing in it (frame3d.ts's figure half depth is 12). */
-export const BAY_FRONT_Z = -16
+/**
+ * The housing's front: behind the walking line, so a figure on the play plane (12 deep either side of it) passes in
+ * front of a pod rather than through its sides. The owner: "Rbot and player pods allow walking through the side but
+ * they are 3D things now and should act like it."
+ */
+export const BAY_FRONT_Z = 20
+/** Where a robot sleeping in a pod stands, inside the recess; it steps forward out of it as the glass opens. */
+export const POD_SLEEP_Z = 40
 const SHELL = '#718178', LINING = '#34463d', SILL = '#87958b'
 const ARC_STEPS = 8
 

@@ -1530,4 +1530,7 @@ Effects (2026-12-12):
   24 units, a red bar across it at each mark, and the lenses in the body
   (levelGauge.ts `drawLevelGauge`; the 2D renderer and the studio draw the
   same). The body is the outline against a pale wall and the scale against a
-  dark one. Its sizes and bounds are unchanged.
+  dark one. Its sizes and bounds are unchanged. The body is a cool steel a step
+  darker than the ladders' (`#6c797e`), not the wall light's sage: "Not loving
+  the kind of green color." In Locks' sun it is 49 on a wall of 90; under a
+  lamp at night 44 on 36.

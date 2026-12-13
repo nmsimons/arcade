@@ -139,7 +139,8 @@ export function levelGaugeStates(level: { levelGauges?: readonly LevelGauge[]; g
   })
 }
 
-const SCALE = '#ebe4cf', MARK = '#b04a3c', BODY = '#738575'
+/** The body is a cool steel, a step darker than the ladders': the wall light's sage read as green at this size (the owner: "Not loving the kind of green color"). */
+const SCALE = '#ebe4cf', MARK = '#b04a3c', BODY = '#6c797e'
 const LENS_OFF = '#9aa38e', LENS_ON = '#a9d56b'
 /** The scale: a cream strip let into the body, cut into lengths this long by a gap, kept this far inside the board's ends. */
 const SCALE_WIDTH = 8, DIVISION = 24, DIVISION_GAP = 2, SCALE_INSET = 4, MARK_THICKNESS = 4

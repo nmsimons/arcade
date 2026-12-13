@@ -893,6 +893,16 @@ const WEIGHTLESS_SAMPLE = 12
 
 /** The presented swimmer clears its own animated rig, starting from the last
  * presented offset, independently of the hull's physics clearance. */
+/** How long a climber stopped on a ladder takes to settle onto its rungs, and to pick its stroke up again (seconds). */
+const LADDER_SETTLE = .24, LADDER_RESUME = .16
+/** Stopped on a ladder, the hands and feet settle onto rungs (poses/climbingPose.ts); climbing again, they rejoin the stroke. */
+export function advanceLadderRest(p: Player, dt: number) {
+  const c = p.climbing
+  if (!c?.ladder) { if (p.anim.ladderRest) p.anim.ladderRest = undefined; return }
+  const rest = p.anim.ladderRest ?? { at: c.distance, amount: 0 }, still = Math.abs(c.distance - rest.at) < 1e-3
+  p.anim.ladderRest = { at: c.distance, amount: Math.max(0, Math.min(1, rest.amount + (still ? dt / LADDER_SETTLE : -dt / LADDER_RESUME))) }
+}
+
 export function settlePresentedWaterClearance(p: Player, dt: number) {
   if (!p.waterMotion || p.grounded) { p.anim.waterClearance = null; return }
   const relax = (v: number) => v - Math.sign(v) * Math.min(Math.abs(v), dt * 40)

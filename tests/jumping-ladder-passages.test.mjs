@@ -71,17 +71,21 @@ test('foreground ladders cross thick and thin decks, hold inside them, and exit 
   for (const thickness of [20, 180]) {
     const s = scene(thickness)
     let crossed = false, held = false, previousY = s.p.y, previousLimbs
-    advance(s, 9, { climb: true }, p => {
-      assert.ok(Math.abs(p.y - previousY) < 5, 'catch, climb and landing are continuous')
-      previousY = p.y
+    // The rig moves a little each step: through the climb, the hold (where it settles onto the rungs) and the landing.
+    const eases = p => {
       const pose = athletePose(p), limbs = [pose.head, ...[pose.frontArm, pose.backArm, pose.frontLeg, pose.backLeg].flatMap(l => [l.joint, l.end])]
       const points = limbs.map(([x, y]) => [p.x + x * p.facing, p.y + y])
       if (previousLimbs) points.forEach((a, i) => assert.ok(Math.hypot(a[0] - previousLimbs[i][0], a[1] - previousLimbs[i][1]) < 8,
-        `the rig eases into the top landing: point ${i}, feet ${p.y}, mantle ${p.mantle?.time}`))
+        `the rig eases into the hold and the top landing: point ${i}, feet ${p.y}, mantle ${p.mantle?.time}`))
       previousLimbs = points
+    }
+    advance(s, 9, { climb: true }, p => {
+      assert.ok(Math.abs(p.y - previousY) < 5, 'catch, climb and landing are continuous')
+      previousY = p.y
+      eases(p)
       if (!held && p.climbing && p.y < 520 && p.y > 510) {
         const y = p.y
-        advance(s, .3)
+        advance(s, .3, {}, eases)
         assert.equal(p.y, y); assert.equal(p.climbing.kind, 'ladder'); held = true
       }
       crossed ||= !!p.climbing && s.terrain.some(b => bodyIntersects(p.x, p.y, b))

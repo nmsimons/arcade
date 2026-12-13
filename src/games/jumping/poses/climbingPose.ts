@@ -3,7 +3,7 @@ import { handGeometry } from '../androidHand.ts'
 import { athletePose, presentedAthletePose } from '../athletePose.ts'
 import { FOREARM, HEAD_RADIUS, UPPER_ARM, add, lerp, mix, mixAngle, reachingBend, rotatePose, smooth, solveRear, transferPose } from '../athleteRig.ts'
 import type { AthletePose, Leg } from '../athleteRig.ts'
-import { climbBody, climbGait, climbNormal, climbPoint, holdLoad, rappelFrame, rappelWeight, ropePoint, ropePump } from '../climbables.ts'
+import { climbBody, climbGait, climbNormal, ladderStance, climbPoint, holdLoad, rappelFrame, rappelWeight, ropePoint, ropePump } from '../climbables.ts'
 import { FOOT_CONTACT, footPoint } from '../footwork.ts'
 import { nearestBoundary, pointInside } from '../geometry.ts'
 import { limbOnBend, limbReach } from '../limbPose.ts'
@@ -11,6 +11,9 @@ import type { Limb, Point } from '../limbPose.ts'
 import { ropeArmReach, ropeHangOffset } from '../ropeBodyMotion.ts'
 import { keepRopeGrip } from '../ropeGravity.ts'
 import type { Player } from '../characterTypes.ts'
+
+/** How far a climber stopped on a ladder has settled its hands and feet onto rungs, eased. */
+const ladderRest = (p: Player) => p.climbing?.ladder ? smooth(p.anim.ladderRest?.amount ?? 0) : 0
 
 export function climbingPose(p: Player, turnAngle = 0): AthletePose {
   const c = p.climbing!, blend = smooth(c.time / .16)
@@ -34,11 +37,22 @@ export function climbingPose(p: Player, turnAngle = 0): AthletePose {
     const target = climbingPose({ ...p, climbing: { ...c, time: .16 } })
     return transferPose(source, target, [(c.caught.x - p.x) * p.facing, c.caught.y - p.y], blend)
   }
-  const gait = climbGait(d, c.rope?.definition.length, c.ladder ? c.ladder.bottom - c.ladder.top : undefined)
+  const stroke = climbGait(d, c.rope?.definition.length, c.ladder ? c.ladder.bottom - c.ladder.top : undefined)
   const boarding = !!c.ladder && c.caught.grounded && p.y - c.ladder.top < climbGait(0).root
+  // Stopped on a ladder, the robot eases out of its stroke, wherever that was, into one resting stance on the rungs
+  // (climbables.ts ladderStance). Frozen in the stroke it could hang by one high hand with a knee at its hip (the
+  // owner: "When the player stops on a ladder the model should shift into a natural position. Sometimes it looks
+  // super awkward.").
+  const stance = c.ladder && !boarding ? ladderStance(stroke.hip, c.ladder.bottom - c.ladder.top) : null
+  const rest = stance ? ladderRest(p) * (1 - smooth(c.hangBlend)) : 0
+  const gait = stance && rest ? { ...stroke,
+    hands: stroke.hands.map(hand => ({ distance: lerp(hand.distance, stance.hands, rest), lift: hand.lift * (1 - rest), planted: hand.planted || rest >= 1 })),
+    feet: stroke.feet.map(foot => ({ distance: lerp(foot.distance, stance.feet, rest), lift: foot.lift * (1 - rest), planted: foot.planted || rest >= 1 })),
+    hip: lerp(stroke.hip, stance.hip, rest), waist: lerp(stroke.waist, stance.waist, rest),
+    shoulder: lerp(stroke.shoulder, stance.shoulder, rest), head: lerp(stroke.head, stance.head, rest) } : stroke
   const local = (point: Point): Point => [(point[0] - p.x) * p.facing, point[1] - p.y]
   const body = (distance: number, away: number) => local(climbBody(c, distance, away, p.facing))
-  const phase = d / 28 * Math.PI * 2, sway = Math.sin(phase) * 1.4
+  const phase = d / 28 * Math.PI * 2, sway = Math.sin(phase) * 1.4 * (1 - rest)
   const bracing = rappelWeight(c)
   const wallFrame = bracing ? rappelFrame(c) : null
   // Traveling a rope is seen side-on, facing the way the robot goes, and hanging still, its back to the camera.
@@ -408,7 +422,7 @@ export function climbingAimArm(p: Player, from: Limb, to: Limb): Limb {
   // On a rope the hand is free while it reaches on to its next hold; on a ladder it follows the climbing gait.
   const hold = c.rope ? c.holds?.[hand] : undefined
   const lift = c.rope ? hold && hold.reach < 1 && hold.toward ? Math.sin(hold.reach * Math.PI) : 0
-    : climbGait(c.distance, undefined, c.ladder ? c.ladder.bottom - c.ladder.top : undefined).hands[hand].lift
+    : climbGait(c.distance, undefined, c.ladder ? c.ladder.bottom - c.ladder.top : undefined).hands[hand].lift * (1 - ladderRest(p))
   const weight = Math.min(p.heldTool?.presentation?.climbAim ?? 0, smooth(lift ** 2))
   if (weight < .001) return from
   if (weight > .999) return to

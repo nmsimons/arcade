@@ -1184,10 +1184,12 @@ run is the owner's, with [jumping-3d-perf-laptop.md](jumping-3d-perf-laptop.md))
 
 Effects (2026-12-12):
 
-- **An effect is its own light**: a pickup's collection ring (coins, stopwatches,
-  EMP), impact and landing dust, slide dust, sparks, splashes, gadget beams and
-  pulses. Lit as the play plane's art, an effect crossing a floor's top took the
-  shadow inside the solid there (the coin ring's dark arc). They now show their
-  own colours at today's opacity and take no lamp, sun, shade or shadow. Dust and
-  splash spray, which today's draws in the room's shade, read lighter at night
-  than today's as a result.
+- **An effect that emits is its own light**: a pickup's collection ring (coins,
+  stopwatches, EMP), sparks, gadget beams and pulses. Lit as the play plane's
+  art, the coin ring's arc over a floor's top took the shadow inside the solid
+  there and drew nearly black. They show their own colours at today's opacity and
+  take no lamp, sun, shade or shadow.
+- **Dust and spray are matter, not light** (landing and slide dust, debris,
+  splash spray): made their own light they read as a pale halo and bright drops
+  in a dark room. They take the room's light and shade as today's gives them,
+  but no shadow (a plane flag in the shader), so the dark arc cannot return.

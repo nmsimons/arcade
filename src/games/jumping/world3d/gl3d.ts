@@ -20,7 +20,7 @@ import { VERTEX_BYTES } from '../webgl/scene.ts'
 import type { Light } from '../webgl/recorder.ts'
 import type { ShadowBatch } from '../lightingGpuShadows.ts'
 import { softwareRenderer } from '../webgl/glFrame.ts'
-import { CUT_Z, DEPTH_RANGE, FIGURE_SELF, LENS, STRIP_DEPTH, WALL_Z } from './space.ts'
+import { CUT_Z, DEPTH_RANGE, FIGURE_SELF, LENS, MATTER_SELF, STRIP_DEPTH, WALL_Z } from './space.ts'
 import { ROOF_MODULE, ROOF_ORIGIN, ROOF_SLOTS } from './fields3d.ts'
 import { DAYLIGHT_DIRECTION } from '../daylight.ts'
 import { MESH_BYTES } from './meshes.ts'
@@ -157,6 +157,9 @@ float looseGround = 0.;
 float looseDepthStep = 1.;
 // Whether the surface is a loose thing's, so takes the shadows loose things cast on each other (on trial).
 float looseThing = 0.;
+// Whether the surface is matter in the air (dust, spray): lit and shaded as the room is at it, but in no shadow, so
+// dust crossing a floor's top does not take the shadow inside the solid.
+float shadowless = 0.;
 // Whether the surface being lit is a solid's face (a mesh) rather than art on a plane: set by the mesh shader.
 float solidFace = 0.;
 vec4 maskAt(int i, vec3 P, vec3 N) { return texture(masks, vec3((P.xy + N.xy * .75 - maskRect.xy) / maskRect.zw, float(i))); }
@@ -172,6 +175,7 @@ float stripShade(float b, float z) {
   return mix(2. * b, 1., crate) * band;
 }
 float fieldLight(vec4 m, vec3 P) {
+  if (shadowless > .5) return 1.;
   return (1. - m.r) * (P.z > ${(WALL_Z - .5).toFixed(1)} ? 1. - m.g : 1.) * (1. - stripShade(m.b, P.z)) * (1. - m.a * looseThing);
 }
 // The brightest lamp reaching P on a surface facing N: today's wedge in the side view, at P's own x and y.
@@ -281,6 +285,7 @@ vec3 expose(vec3 rgb, vec2 world) {
   if (light.z < .5) return rgb;
   // A figure's plane (the player's, the robots') is a loose thing's.
   looseThing = abs(surface.w - ${FIGURE_SELF.toFixed(1)}) < .5 ? 1. : 0.;
+  shadowless = abs(surface.w - (${MATTER_SELF.toFixed(1)})) < .5 ? 1. : 0.;
   vec3 e = exposureAt(vec3(world, surface.x), surface.z > .5 ? vec3(0.) : vec3(0., 0., -1.), surface.y, surface.w, surface.x >= ${(WALL_Z - 5).toFixed(1)} ? 1. : 0.);
   return rgb * max(e, vec3(light.x));
 }`

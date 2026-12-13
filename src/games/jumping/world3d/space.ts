@@ -35,6 +35,8 @@ export function stripValue(opacity: number, near = 0) {
 }
 /** A figure's planes (the player's, the robots') carry this identity, so take the shadows loose things cast on each other. */
 export const FIGURE_SELF = 1
+/** A plane of matter in the air (dust, splash spray): it takes the room's light and shade but no shadow, its own or structure's. */
+export const MATTER_SELF = -2
 /** How far in front of the play plane the eye is. */
 export const LENS = 8100
 /** The eye's height above the middle of the view, as an angle. */

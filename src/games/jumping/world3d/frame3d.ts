@@ -75,7 +75,7 @@ import { SceneBuilder, ShapeCache, buildScene } from '../webgl/scene.ts'
 import type { Scene } from '../webgl/scene.ts'
 import { SpriteCache } from '../webgl/sprites.ts'
 import type { Matrix } from '../webgl/artPath.ts'
-import { CUT_Z, FIGURE_SELF, WALL_Z, planeBounds, planeDevice, planeScale, rounding, vanishingPoint } from './space.ts'
+import { CUT_Z, FIGURE_SELF, MATTER_SELF, WALL_Z, planeBounds, planeDevice, planeScale, rounding, vanishingPoint } from './space.ts'
 import type { View3D } from './space.ts'
 import { sampleWaterSurface, WATER_STEP } from '../waterSurface.ts'
 import { drawWallPipeRust } from '../wallPipes.ts'
@@ -210,6 +210,11 @@ const WATER_FRONT: PlaneSpec = { z: CUT_Z, depthZ: CLIMBER_Z - .5, share: 1, any
 const PLAY: PlaneSpec = { z: 0, share: 1, anySide: true, self: 0 }
 /** Effects in the play plane, soft or translucent (sparks, impact and EMP rings, gadget beams, splashes, dust): glass. */
 const EFFECTS: PlaneSpec = { ...PLAY, glass: true }
+/**
+ * Matter in the air (landing and slide dust, debris, splash spray): glass like the effects, but not light. It takes
+ * the room's light and shade as today's draws it, and no shadow, so dust over a floor's top keeps its value there.
+ */
+const MATTER: PlaneSpec = { ...EFFECTS, self: MATTER_SELF }
 const LADDER: PlaneSpec = { z: LADDER_Z, share: 1, anySide: true, self: 0 }
 /**
  * A force field's art: drawn at the cut, but tested in depth behind the play plane, so the things standing in the field
@@ -336,9 +341,10 @@ export class World3DFrame {
       recorder.light = lightOf(exposure, receivesLight)
       try { draw() } finally { recorder.light = saved }
     }
-    // An effect is its own light (section 12): its colour at today's strength over whatever is behind it, taking no
-    // lamp, sun, shade or shadow. Lit as the play plane's art, an effect crossing a floor's top took the shadow inside
-    // the solid and drew dark there.
+    // An effect that emits (a pickup's ring, sparks, gadget beams and pulses, EMP) is its own light (section 12): its
+    // colour at today's strength over whatever is behind it, taking no lamp, sun, shade or shadow. Lit as the play
+    // plane's art, the coin ring's arc over a floor's top took the shadow inside the solid and drew dark there. Dust and
+    // spray are matter, not light: they are drawn on MATTER, lit as today's, with no shadow.
     const effect: WorldPaint = (target, _exposure, draw) => paint(target, 1, draw, false)
     // In a level with lighting regions the robot takes the daylight's materials where it stands in a Day region, as today.
     const regionLit = night && hasRegionLighting(level.environment)
@@ -557,7 +563,7 @@ export class World3DFrame {
           on({ z: propDepth(b).front, share: 1, anySide: false, self: propId(i) }, () => paint(ctx, 0, () => drawCrateFront(ctx, b, seats.get(b))))
         recorder.mesh('water')
         on(FIGURE, () => { for (const [i, r] of run.robots.entries()) drawRobot(ctx, r, run.activeTime, r.seesPlayer, !powerOut(run) && !r.deactivated && !run.gadgets.disabled.has(r), paint, sources.find(light => light.robot === i)?.fade ?? 0) })
-        on(EFFECTS, () => drawImpactEffects(ctx, run, effect))
+        on(MATTER, () => drawImpactEffects(ctx, run, paint))
       })
       const drawPlayer = (actor: Player, pose?: AthletePose) => {
         paint(ctx, playerExposure, () => drawAthlete(ctx, actor, ink, pose))
@@ -576,7 +582,7 @@ export class World3DFrame {
           else ctx.globalAlpha = 1 - goalEase((run.exit.elapsed - .25) / .5)
           drawPlayer(p); ctx.restore()
         } else {
-          on(EFFECTS, () => drawMovementEffects(ctx, p, effect))
+          on(MATTER, () => drawMovementEffects(ctx, p, paint))
           const glance = idleGlance(p, run.activeTime, robotsStir(run))
           drawPlayer(p, glance?.face ? glancePose(presentedAthletePose(p), glance) : undefined)
         }
@@ -598,8 +604,8 @@ export class World3DFrame {
         for (const plate of run.water.plates) drawWaterRegion(ctx, plate, paint, waterSurface, run.waterSpaces.get(plate))
         if (waterSurface) drawWaterSurfaceDetails(ctx, waterSurface, paint)
       })
+      on(MATTER, () => drawSplashes(ctx, run, paint))
       on(EFFECTS, () => {
-        drawSplashes(ctx, run, effect)
         const border = powerDownWarning(run)
         if (border) drawPowerDownBorder(ctx, { width: level.width, height: levelHeight(level) }, border, paint)
       })

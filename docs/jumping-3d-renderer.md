@@ -1022,9 +1022,11 @@ The owner's next round (2026-12-12):
   the shadows loose things cast on each other (on trial), which read point by
   point cut a pile's balls into slabs. The day ball is unchanged.
 - **What sits on the front of structure stands in front of it (polish C).** A
-  rope's pins are drawn on the play plane but in front of the structure in depth,
-  so a deck's end or top no longer half hides them; the rope itself stays on the
-  play plane, behind the robot. Wall lettering and screens that sit just under a
+  rope's pins were drawn on the play plane but in front of the structure in
+  depth. They are now on the play plane in depth too, with their rope (the
+  owner, 2026-12-12: "Rope anchors on terrain should be mid plane
+  consistently"): on a deck's top a pin shows on the top, part way back, and
+  the part of it inside the solid is hidden. Wall lettering and screens that sit just under a
   deck slide down the wall until the deck's lower edge cannot hide them from the
   current view, with a unit to spare. The eye is always above the view (its foot
   637 units above the view's middle), so only what is under a deck is ever

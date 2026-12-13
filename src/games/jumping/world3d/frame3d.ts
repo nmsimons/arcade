@@ -280,8 +280,6 @@ function railLens(f: { x: number; y: number; w: number; h: number; orientation?:
 /** A force field's two emitter caps, as today's draws them. */
 const emitterCaps = (f: { x: number; y: number; w: number; h: number; orientation?: string }): Rect[] => f.orientation === 'horizontal'
   ? [[f.x, f.y, 8, 12], [f.x + f.w - 8, f.y, 8, 12]] : [[f.x + f.w - 12, f.y, 12, 8], [f.x + f.w - 12, f.y + f.h - 8, 12, 8]]
-/** Rope pins: on the play plane, in front of the structure's front faces in depth. */
-const PIN: PlaneSpec = { z: 0, depthZ: CUT_Z - .5, share: 1, anySide: true, self: 0 }
 /** The robots on the play plane: figures, so they take the shadows loose things cast on each other (on trial). */
 const FIGURE: PlaneSpec = { z: 0, share: 1, anySide: true, self: FIGURE_SELF }
 
@@ -651,10 +649,11 @@ export class World3DFrame {
       on(PLAY, () => {
         paint(ctx, 0, () => {
           for (const b of run.props) if (b.gadget) drawProp(ctx, b)
-          drawRopes(ctx, p, level.climbables, 'rope')
+          // A rope's pins stand where its rope does, in the middle of the depth (the owner: "Rope anchors on terrain
+          // should be mid plane consistently"): on a deck's top a pin shows on the top, part way back, and the part of
+          // it inside the solid is hidden. Drawn in front of the structure's fronts they read as stuck on its face.
+          drawRopes(ctx, p, level.climbables)
         })
-        // A rope's pins are fixed to the front of the structure they hang from, so stand in front of it, as today's.
-        on(PIN, () => paint(ctx, 0, () => drawRopes(ctx, p, level.climbables, 'anchors')))
         // Crates and balls as solids; a crate's front art on its own plane, at its front.
         recorder.mesh('props')
         for (const [i, b] of run.props.entries()) if (!b.gadget && b.kind === 'box')

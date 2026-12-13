@@ -845,13 +845,20 @@ export class Gl3D {
     if (u.day !== undefined) gl.uniform1f(u.day, plan.day ? 1 : 0)
   }
 
+  /** The frame each program last had the frame's own uniforms (size and lamps): a program keeps them, so once a frame does. */
+  private framed = new WeakMap<WebGLProgram, number>()
+  private frameUniforms(p: Program) {
+    if (this.framed.get(p.program) === this.frame) return
+    this.gl.uniform2f(p.uniforms.size, this.view.width, this.view.height)
+    this.lightUniforms(p.uniforms)
+    this.framed.set(p.program, this.frame)
+  }
+
   private useProgram(p: Program) {
     const gl = this.gl
     if (this.current.program === p.program) return false
     gl.useProgram(p.program); this.current.program = p.program
-    const u = p.uniforms, view = this.view
-    gl.uniform2f(u.size, view.width, view.height)
-    this.lightUniforms(u)
+    this.frameUniforms(p)
     this.current.light = ''; this.current.paint = -1; this.current.placement = null; this.current.plane = -2
     return true
   }
@@ -941,8 +948,8 @@ export class Gl3D {
     if (name === 'unbeam' || !plan.lamps.length || (plan.day && name !== 'glow') || (name === 'beam' && plan.beam <= 0)) return
     const gl = this.gl, { program, uniforms: u } = this.airProgram
     gl.useProgram(program); this.current.program = program
-    gl.uniform2f(u.size, this.view.width, this.view.height); gl.uniform3f(u.air, plan.air.scale, plan.air.e, plan.air.f); gl.uniform3f(u.bulbs, plan.glow.scale, plan.glow.e, plan.glow.f)
-    this.lightUniforms(u)
+    this.frameUniforms(this.airProgram)
+    gl.uniform3f(u.air, plan.air.scale, plan.air.e, plan.air.f); gl.uniform3f(u.bulbs, plan.glow.scale, plan.glow.e, plan.glow.f)
     gl.uniform1f(u.beam, plan.beam); gl.uniform1f(u.ambient, plan.lampAmbient); gl.uniform1i(u.mode, name === 'glow' ? 1 : 0)
     this.depth(false)
     gl.stencilMask(0); gl.stencilFunc(gl.EQUAL, depth << 4, 0xf0); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP)

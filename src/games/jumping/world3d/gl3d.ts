@@ -20,7 +20,7 @@ import { VERTEX_BYTES } from '../webgl/scene.ts'
 import type { Light } from '../webgl/recorder.ts'
 import type { ShadowBatch } from '../lightingGpuShadows.ts'
 import { softwareRenderer } from '../webgl/glFrame.ts'
-import { CUT_Z, DEPTH_RANGE, FIGURE_SELF, LENS, MATTER_SELF, STRIP_DEPTH, WALL_Z } from './space.ts'
+import { CUT_Z, DEPTH_RANGE, FIGURE_SELF, LENS, MATTER_SELF, STRIP_DEPTH, THIN_SHADOW_REACH, WALL_Z } from './space.ts'
 import { ROOF_MODULE, ROOF_ORIGIN, ROOF_SLOTS } from './fields3d.ts'
 import { DAYLIGHT_DIRECTION } from '../daylight.ts'
 import { MESH_BYTES } from './meshes.ts'
@@ -41,6 +41,11 @@ const SOLID_COOL = .35
  * lit wall beside it, beside a front at the cut that takes no lamp; at this it reads as the lamp on its material.
  */
 const NIGHT_SOLID_SHARE = .4
+/**
+ * How much of the light a figure's contact shadow takes from a ball: a slim figure shades only part of a ball's round
+ * face, so the patch under it is a step darker, not the ball's unlit tone (at full it read as a black notch).
+ */
+const THIN_SHADOW_ON_BALL = .5
 /** Today's air field's Night and Day levels (environmentLighting.ts), between which a region's light turns from cool to neutral. */
 const REGION_DARK = .35, REGION_DAY = .95
 /** The colour of lamplight on whatever it lands on: warm. */
@@ -155,8 +160,10 @@ bool turned(vec3 N) { return dot(N.xy, N.xy) > .25; }
 // much its depth changes across a pixel, so the band's edges are smoothed over one.
 float looseGround = 0.;
 float looseDepthStep = 1.;
-// Whether the surface is a loose thing's, so takes the shadows loose things cast on each other (on trial).
+// Whether the surface is a loose thing's, so takes the shadows loose things cast on each other (on trial), and which
+// of them it reads: 0 all, 1 figures' only, 2 only the other things'.
 float looseThing = 0.;
+float thingKinds = 0.;
 // Whether the surface is matter in the air (dust, spray): lit and shaded as the room is at it, but in no shadow, so
 // dust crossing a floor's top does not take the shadow inside the solid.
 float shadowless = 0.;
@@ -174,9 +181,21 @@ float stripShade(float b, float z) {
   float band = clamp((z - near) / looseDepthStep + .5, 0., 1.) * clamp((near + ${STRIP_DEPTH.toFixed(1)} - z) / looseDepthStep + .5, 0., 1.);
   return mix(2. * b, 1., crate) * band;
 }
+// A thing's shadow on another thing (strips3d.ts thingValue). A crate's or a ball's goes through the whole depth and
+// the room. A figure's is a short contact shadow under it (THIN_SHADOW_LENGTH); a ball takes it at each point, and a
+// crate or a figure only within THIN_SHADOW_REACH of the play plane, where the figure stands.
+// A value about one half is a figure's, well above it another thing's; under .4 is the soft edge of either and no
+// shadow, so a whole shadow's edge is not taken for a thin one.
+float thingShade(float a, float z) {
+  if (looseThing < .5 || a <= .4) return 0.;
+  if (a > .6) return thingKinds == 1. ? 0. : (a - .6) / .4;
+  if (thingKinds == 2.) return 0.;
+  if (thingKinds == 1.) return ${THIN_SHADOW_ON_BALL.toFixed(2)};
+  return clamp((${THIN_SHADOW_REACH.toFixed(1)} - abs(z)) / looseDepthStep + .5, 0., 1.);
+}
 float fieldLight(vec4 m, vec3 P) {
   if (shadowless > .5) return 1.;
-  return (1. - m.r) * (P.z > ${(WALL_Z - .5).toFixed(1)} ? 1. - m.g : 1.) * (1. - stripShade(m.b, P.z)) * (1. - m.a * looseThing);
+  return (1. - m.r) * (P.z > ${(WALL_Z - .5).toFixed(1)} ? 1. - m.g : 1.) * (1. - stripShade(m.b, P.z)) * (1. - thingShade(m.a, P.z));
 }
 // The brightest lamp reaching P on a surface facing N: today's wedge in the side view, at P's own x and y.
 float lampLight(vec3 P, vec3 N) {
@@ -382,8 +401,9 @@ vec3 ballColor(vec3 n) {
     // bands follow the sun's direction in the cool ambient, so it keeps its form.
     // The light is read at each point of the ball, as the player's is, so a ball crossing a lamp's edge or a shadow's
     // is part lit (the owner: objects "just switch instead of being partially lit like the player"). The bands'
-    // direction is taken once, at the centre, so they stay one form; so are the shadows loose things cast on each
-    // other (on trial), which read point by point cut a pile's balls into slabs.
+    // direction is taken once, at the centre, so they stay one form; so are the shadows crates and balls cast on each
+    // other (on trial), which read point by point cut a pile's balls into slabs. A figure's shadow, a short one under
+    // it, is read at each point (thingShade).
     vec3 centre = ballCentre;
     vec2 toward;
     float lamp = strongestLamp(centre, toward);
@@ -392,11 +412,13 @@ vec3 ballColor(vec3 n) {
     // ball as the day ball's do rather than cutting it in straight chords.
     float k = dot(n, normalize(vec3(toward * ${Math.cos(BALL_LEAN).toFixed(4)}, -${Math.sin(BALL_LEAN).toFixed(4)})));
     lampTint = BALL_LAMP_TINT;
-    looseThing = 0.;
+    looseThing = meshThing; thingKinds = 1.;
     e = exposureAt(world, vec3(0.), meshShare, thing.x, 0.);
+    looseThing = 0.;
     vec3 clear = exposureAt(centre, vec3(0.), meshShare, thing.x, 0.);
-    looseThing = meshThing;
+    looseThing = meshThing; thingKinds = 2.;
     e *= exposureAt(centre, vec3(0.), meshShare, thing.x, 0.) / max(clear, vec3(.0001));
+    thingKinds = 0.;
     lampTint = LAMP_TINT;
     if (k < -.17) e *= .86;
     if (lamp > .5 && k > .75) base = mix(base, vec3(1., .97, .9), .14);
@@ -413,11 +435,12 @@ vec3 ballColor(vec3 n) {
 }
 void main() {
   looseThing = meshThing; solidFace = meshWedge > .5 ? 0. : 1.;
+  looseDepthStep = max(fwidth(world.z), .0001);
   if (ball > 50.) { color = vec4(ballColor(normalize(facing)), 1.); return; }
   // Solids take half a lamp (meshShare): at full share a lit top reached its material's day value and read as a pale
   // slab. Wall paint off the wall (a loose panel's face) takes the wall's share and wedge.
   // Structure takes the strips (fieldLight), their band's edges smoothed over a pixel.
-  looseDepthStep = max(fwidth(world.z), .0001); looseGround = meshGround;
+  looseGround = meshGround;
   float share = meshShare * (day < .5 && solidFace > .5 && meshThing < .5 ? ${NIGHT_SOLID_SHARE.toFixed(2)} : 1.);
   vec3 e = exposureAt(world, facing, share, thing.x, meshWedge);
   color = vec4(tint.rgb * max(e, vec3(thing.y)) * tint.a, tint.a);

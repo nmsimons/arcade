@@ -20,6 +20,12 @@ export const CUT_Z = -42
 /** The back wall. */
 export const WALL_Z = 106
 /**
+ * How far either side of the play plane a figure's shadow reaches on a crate or another figure: a crate's top takes
+ * it and its front, further forward than this, takes none. A ball takes it whatever its depth: limited to this, the
+ * shadow was an arc along the ball's rim, which read as an outline.
+ */
+export const THIN_SHADOW_REACH = 19
+/**
  * How deep a loose thing's shadow strip is across the surface under it: about a crate. It starts at the thing's own
  * contact with the surface and runs back toward the wall, so the thing is always in front of its shadow (section 6.2).
  */

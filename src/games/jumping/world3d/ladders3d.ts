@@ -108,7 +108,7 @@ export function ladderSolid(mesh: MeshBuilder, ladder: Ladder, fixings: LadderFi
 export function ladderBodies(ladders: readonly Ladder[]): Body[] {
   return ladders.flatMap(ladder => [-1, 1].map(side => {
     const x0 = side < 0 ? ladder.x - HALF_WIDTH : ladder.x + HALF_WIDTH - STILE, x1 = x0 + STILE
-    return { points: [[x0, ladder.top], [x1, ladder.top], [x1, ladder.bottom], [x0, ladder.bottom]] as Vec[], opacity: 1, near: LADDER_Z - STILE_DEPTH / 2 }
+    return { points: [[x0, ladder.top], [x1, ladder.top], [x1, ladder.bottom], [x0, ladder.bottom]] as Vec[], opacity: 1, near: LADDER_Z - STILE_DEPTH / 2, groundOnly: true }
   }))
 }
 /** The stiles and rungs as outlines standing `PROUD` in front of the wall, for their shadows on it (fields3d.ts). */

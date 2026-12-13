@@ -28,9 +28,30 @@ export { STRIP_DEPTH } from './space.ts'
 
 /**
  * A loose thing's body in the side view (a convex outline), how solid its shadow is, and where its contact with the
- * surface under it is through the depth (`near`, the play plane when left out).
+ * surface under it is through the depth (`near`, the play plane when left out). A `thin` body is a figure: slim
+ * through the depth, on the play plane, so on another thing its shadow is a short one close under it (thingShadows).
+ * A `groundOnly` body (a ladder's stile) shadows structure but no loose thing.
  */
-export interface Body { points: readonly Vec[]; opacity: number; near?: number }
+export interface Body { points: readonly Vec[]; opacity: number; near?: number; thin?: boolean; groundOnly?: boolean }
+/**
+ * A thing shadow's value in the mask's fourth channel: a figure's (thin) at half its opacity, any other thing's at its
+ * opacity. The shader reads a value about one half as a thin shadow and one well above it as a whole one (gl3d.ts
+ * thingShade); the largest is kept where they overlap, so a whole shadow wins over a thin one. A whole shadow's soft
+ * edge passes through one half only over a fraction of a mask pixel.
+ */
+export const thingValue = (opacity: number, thin = false) => thin ? opacity * .5 : opacity
+/**
+ * How far a whole shadow's swept edges stand out from its body. The shadow's sides run tangent to a ball, and their
+ * soft edge otherwise lay on the ball's own rim, where it read as a thin shadow: a dark sliver on the rim.
+ */
+const THING_SHADOW_GROW = 1.5
+/**
+ * How far a figure's shadow reaches on another thing: a contact shadow under it, not a strip to the room's end. A
+ * figure is slim, so across a ball it shades little; swept the whole way its shadow blacked out the whole ball under
+ * it (read once at the ball's centre) or cut a stripe down it (read at each point). The owner: "The way the player
+ * casts shadows on objects is too binary."
+ */
+export const THIN_SHADOW_LENGTH = 22
 
 /** Half a figure's body box across its own axis, in its body units: about the torso's. */
 const FIGURE_HALF_WIDTH = 7
@@ -64,11 +85,11 @@ export function looseBodies(run: Run, keep?: (x0: number, y0: number, x1: number
     if (keep && !keep(at.x - ROBOT_REACH, at.y - ROBOT_REACH, at.x + ROBOT_REACH, at.y + ROBOT_REACH)) continue
     if (!robot.actor) { for (const shape of robotPlatforms(robot)) bodies.push({ points: polygonPoints(shape), opacity: 1 }); continue }
     const { actor, pose, opacity } = repulsorBotPresentation(robot)
-    if (opacity > 0) bodies.push({ points: figureBody(actor, pose), opacity })
+    if (opacity > 0) bodies.push({ points: figureBody(actor, pose), opacity, thin: true })
   }
   const entrance = run.entrance
   const opacity = entrance ? entrance.kind ? 1 : entranceVisibility(entrance.elapsed) : run.exit && !run.exit.hatch ? 1 - goalEase((run.exit.elapsed - .25) / .5) : 1
-  if (opacity > 0) { const player = entrance?.player ?? run.player; bodies.push({ points: figureBody(player, presentedAthletePose(player)), opacity }) }
+  if (opacity > 0) { const player = entrance?.player ?? run.player; bodies.push({ points: figureBody(player, presentedAthletePose(player)), opacity, thin: true }) }
   return bodies
 }
 
@@ -152,25 +173,32 @@ export function stripShadows(bodies: readonly Body[], away: (x: number, y: numbe
 /**
  * On trial (section 6.2): the shadows loose things cast on each other, appended to `out` as `stripShadows` does. Only
  * the edges turned away from the light are swept, so the region starts at the body's far side and never covers the
- * body itself: a thing does not shadow itself.
+ * body itself: a thing does not shadow itself. Each run's value is `thingValue`.
  */
 export function thingShadows(bodies: readonly Body[], away: (x: number, y: number) => readonly [number, number], reach: number, rect: Rect, out: number[]) {
   const runs: { start: number; count: number; opacity: number }[] = []
   for (const body of bodies) {
+    if (body.groundOnly) continue
     const points = body.points, start = out.length / 2
     let cx = 0, cy = 0
     for (const [x, y] of points) { cx += x / points.length; cy += y / points.length }
+    const grown = (p: Vec): Vec => {
+      if (body.thin) return p
+      const dx = p[0] - cx, dy = p[1] - cy, l = Math.hypot(dx, dy) || 1
+      return [p[0] + dx / l * THING_SHADOW_GROW, p[1] + dy / l * THING_SHADOW_GROW]
+    }
+    const length = body.thin ? Math.min(reach, THIN_SHADOW_LENGTH) : reach
     for (let i = 0; i < points.length; i++) {
       const a = points[i], b = points[(i + 1) % points.length], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2
       let nx = b[1] - a[1], ny = a[0] - b[0]
       if (nx * (mx - cx) + ny * (my - cy) < 0) { nx = -nx; ny = -ny }
       const [ux, uy] = away(mx, my)
       if (nx * ux + ny * uy <= 0) continue
-      const [ax, ay] = away(a[0], a[1]), [bx, by] = away(b[0], b[1])
-      fan([a, b, [b[0] + bx * reach, b[1] + by * reach], [a[0] + ax * reach, a[1] + ay * reach]], rect, out)
+      const [ax, ay] = away(a[0], a[1]), [bx, by] = away(b[0], b[1]), ga = grown(a), gb = grown(b)
+      fan([ga, gb, [gb[0] + bx * length, gb[1] + by * length], [ga[0] + ax * length, ga[1] + ay * length]], rect, out)
     }
     const count = out.length / 2 - start
-    if (count) runs.push({ start, count, opacity: body.opacity })
+    if (count) runs.push({ start, count, opacity: thingValue(body.opacity, body.thin) })
   }
   return runs
 }

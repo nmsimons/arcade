@@ -438,6 +438,37 @@ The same for Rbot and shovebots. If any pose puts a limb inside structure in a
 way that hides it and looks wrong (a mantle over a corner, a ledge grab), show
 the frame and propose the smallest honest fix.
 
+### Standing on plates
+
+The owner, 2026-12-12: bots and objects on pressure and gravity plates "just
+behave as if they aren't there visually but that feels off." In the game's
+rules a plate is a sensor, not a step: whatever loads it (the robot, a bot, a
+crate, a ball) stands at the floor's own height. Today's side view hides that
+by drawing the feet over the plate. A plate with depth cannot: the thing stands
+inside a slab 3 to 7 units high. The fix is in the plate, not the physics.
+
+- **A plate is let into the face it is mounted on.** Its housing (today's base)
+  is flush with the floor, wall or ceiling face: an inlaid rectangle in that
+  face, the pad's length plus today's inset at each end, across the same middle
+  band of the depth. Nothing of the housing stands proud.
+- **A pressure plate's pad stands proud by its travel and is pushed flush.**
+  Up, its top is today's 4 units above the face. Loaded, its top is flush with
+  the face, so whatever presses it rests exactly on it. The pad's top is never
+  higher than the lowest part of a loose thing over it: it goes down with the
+  load as the load arrives (no moment with a foot inside a raised pad) and
+  rises on today's timing after the load has left. A Switch plate stays flush
+  after its first press, as today.
+- **The pad keeps its indicator.** Amber idle, green active, on its top and its
+  edges, with today's night floor so it reads in the dark.
+- **A gravity plate has no moving part**: its emitter is an inlaid panel flush
+  with the face, violet live and grey idle, and things stand on it. Its field
+  on the wall and its dust stay as today.
+- Wall and ceiling plates follow the same rules on their own face.
+- **Nothing of a plate is drawn at the cut.** A trial carried the housing and
+  the pad's edge forward onto the floor's front, for floors high on the screen;
+  the owner, 2026-12-12: "the pressure plate change is good if there was no
+  graphics on the side of the terrain." A plate shows only on its own face.
+
 ### Later: going through a door is now a movement in depth
 
 The owner, 2026-12-12: "we need to improve the animation for entering and
@@ -1193,3 +1224,9 @@ Effects (2026-12-12):
   splash spray): made their own light they read as a pale halo and bright drops
   in a dark room. They take the room's light and shade as today's gives them,
   but no shadow (a plane flag in the shader), so the dark arc cannot return.
+- **Plates let into their faces** (section 8, "Standing on plates"): the housing
+  an inlaid rectangle flush with the face, the pad proud by today's travel and
+  pushed flush by a load, never prouder than the lowest point of a loose thing
+  over it (taken from the outlines the strips use), so it goes down with a load
+  as it arrives and rises on today's timing after. A gravity plate's emitter is
+  flush. Nothing of a plate is drawn on the floor's front at the cut.

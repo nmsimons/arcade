@@ -232,7 +232,10 @@ float lampLight(vec3 P, vec3 N) {
   return best;
 }
 // The strongest lamp reaching P from any side, and the direction to it in the side view (a ball's bands follow it).
-float strongestLamp(vec3 P, out vec2 toward) {
+// \`soft\` is the ball's radius: a lamp's edge takes hold of the ball over its whole width as it rolls in, from first
+// touch to wholly inside, so its bands turn and its highlight comes up by degrees rather than at once as its centre
+// crosses the edge.
+float strongestLamp(vec3 P, float soft, out vec2 toward) {
   float best = 0.;
   toward = vec2(0.);
   if (P.x < room.x || P.y < room.y || P.x > room.z || P.y > room.w) return 0.;
@@ -242,7 +245,9 @@ float strongestLamp(vec3 P, out vec2 toward) {
     float halfAngle = lampB[i].z, t = dot(d, aim), r = abs(dot(d, vec2(-aim.y, aim.x))), len = length(d);
     float interior = t * sin(halfAngle) - r * cos(halfAngle);
     float angular = len < .00001 ? 0. : acos(clamp(t / len, -1., 1.)) / halfAngle;
-    float cone = max(smoothstep(0., 1., interior / 2.), 1. - smoothstep(0., 1., (angular - .95) / .05));
+    // The ball's width, but no wider than the wedge is where the ball stands: near the lamp a ball on its axis is in it whole.
+    float reach = max(min(soft, t * sin(halfAngle)), 1.);
+    float cone = max(smoothstep(0., 1., (interior + reach) / (2. * reach)), halfAngle > 1.45 ? 1. - smoothstep(0., 1., (angular - .95) / .05) : 0.);
     if (cone <= 0. || lampA[i].w * cone <= best) continue;
     float lit = cone * fieldLight(maskAt(i, P, vec3(0.)), P) * lampA[i].w;
     if (lit > best) { best = lit; toward = -d / max(len, .0001); }
@@ -422,8 +427,9 @@ vec3 ballColor(vec3 n) {
     // slabs. A figure's shadow, a short one under it, is read at each point (thingShade).
     vec3 centre = ballCentre;
     vec2 toward;
-    float lamp = strongestLamp(centre, toward);
-    if (lamp < .02) toward = -SUN_DIR;
+    float lamp = strongestLamp(centre, max(thing.y, 1.), toward);
+    // Out of every lamp the bands follow the sun's direction; they turn to the lamp as it takes hold of the ball.
+    toward = normalize(mix(-SUN_DIR, toward, smoothstep(0., .5, lamp)));
     // The light comes from the lamp's side-view direction, leaning toward the eye, so the band edges curve round the
     // ball as the day ball's do rather than cutting it in straight chords.
     float k = dot(n, normalize(vec3(toward * ${Math.cos(BALL_LEAN).toFixed(4)}, -${Math.sin(BALL_LEAN).toFixed(4)})));
@@ -446,7 +452,10 @@ vec3 ballColor(vec3 n) {
     thingKinds = 0.;
     lampTint = LAMP_TINT;
     if (k < -.17) e *= .86;
-    if (lamp > .5 && k > .75) base = mix(base, vec3(1., .97, .9), .14);
+    // The warm highlight comes up with the lamp's hold on the ball: switched on at one half, a pushed ball went from
+    // two bands to three at once (the owner: "it switches between the two band and three band shading in an abrupt
+    // way. It should fade between them").
+    if (k > .75) base = mix(base, vec3(1., .97, .9), .14 * smoothstep(.15, .85, lamp));
   }
   if (n.z < 0.) {
     vec2 dot1 = vec2(cos(roll), sin(roll)) * .52;

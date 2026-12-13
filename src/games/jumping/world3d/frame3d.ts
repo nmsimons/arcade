@@ -268,10 +268,12 @@ const WALL_ART: PlaneSpec = { z: WALL_Z, share: 1, anySide: false, self: 0 }
 const CUT: PlaneSpec = { z: CUT_Z, share: 0, anySide: false, self: 0 }
 /**
  * Water's front at the cut takes the lamps, as today's water tint does: on the cut's share it read a dull grey at night.
- * It wins the depth test against everything in the pool, a climbing robot and its ladder included, as today's tint is
- * drawn over all of it: one waterline, everything below it tinted.
+ * It wins the depth test against everything in the pool, as today's tint is drawn over all of it: one waterline,
+ * everything below it tinted. A big ball's or crate's front comes right up to the cut, so the tint is tested just in
+ * front of the cut: tested behind them, a floating ball's middle and a big crate's front showed through untinted. The
+ * tint is cut to the pool's open space (waterSpace), so it covers none of the structure's cut face.
  */
-const WATER_FRONT: PlaneSpec = { z: CUT_Z, depthZ: CLIMBER_Z - .5, share: 1, anySide: false, self: 0, glass: true }
+const WATER_FRONT: PlaneSpec = { z: CUT_Z, depthZ: CUT_Z - .5, share: 1, anySide: false, self: 0, glass: true }
 const PLAY: PlaneSpec = { z: 0, share: 1, anySide: true, self: 0 }
 /** Effects in the play plane, soft or translucent (sparks, impact and EMP rings, gadget beams, splashes, dust): glass. */
 const EFFECTS: PlaneSpec = { ...PLAY, glass: true }

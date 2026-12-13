@@ -1092,6 +1092,22 @@ The owner's next round (2026-12-12):
   other shadow's soft edge, which drew a thin dark line along a ball's shadow
   on its neighbour: a point is taken for a figure's shadow only where the
   mask is one half all round it.
+- **Water tints everything below the waterline, a big thing's front too.**
+  The tint at the cut was tested in depth just in front of a climbing robot,
+  and a ball over 67 across or a crate that size stands further forward than
+  that: afloat, a ball's middle and a crate's front showed through untinted
+  (the owner, of balls on Exit II's lake: "Not optimal"; "Same for boxes").
+  It is tested just in front of the cut now, in front of everything in the
+  pool. The tint is cut to the pool's open space, so it still covers none of
+  the structure's cut face.
+- **A ball's bands and highlight change by degrees as a lamp takes hold.**
+  The bands' direction and the warm highlight were switched by the lamp's
+  strength at the ball's centre, so a pushed ball went from two bands to
+  three, and its bands turned, all at once (the owner: "It should fade
+  between them"). The lamp's hold on a ball now runs from nothing as the
+  ball first touches the lamp's edge to full when it is wholly inside; the
+  bands turn from the sun's direction to the lamp's and the highlight comes
+  up with it.
 - **The lamps are on the wall (polish D).** The 3D shade hanging at `LAMP_Z` in
   front of the wall is gone, and with it `LAMP_Z`: every lamp and floor spot is
   today's bell drawn on the back wall, turned as today's, its lens bar at the

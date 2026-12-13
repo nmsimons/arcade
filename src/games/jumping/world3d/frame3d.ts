@@ -15,8 +15,8 @@
  * - Light is today's light field, read at each surface's own x and y (gl3d.ts); a thing's shadow runs through the
  *   room's whole depth, as the side view casts it.
  *
- * A frame it cannot draw yet (the studio, a landscape, regional lighting) it leaves whole to today's renderer and
- * says why, once, in the console.
+ * The studio's editor is today's renderer's. A playing level is drawn here whole; with no WebGL it is left to today's
+ * renderer, which says why, once, in the console.
  */
 import { drawLevelBackdrop, drawTerrain, drawAthlete, drawRopes, drawMovementEffects } from '../render.ts'
 import { drawWallWiring } from '../wallWiring.ts'
@@ -24,7 +24,7 @@ import { drawWallTexts } from '../wallText.ts'
 import { wallWear } from '../wallWear.ts'
 import { wallLettering } from '../wallDoor.ts'
 import { clearOfStructure } from './wallClear.ts'
-import { hasRegionLighting } from '../environment.ts'
+import { drawLandscape, hasRegionLighting } from '../environment.ts'
 import { EnvironmentLighting } from '../environmentLighting.ts'
 import { DAY_AMBIENT_EXPOSURE, DAYLIGHT_DIRECTION } from '../daylight.ts'
 import { ambientExposure, nightModeEnabled } from '../ambientLight.ts'
@@ -252,6 +252,10 @@ const lightOf = (floor: Exposure, receives: boolean) => LIGHTS[(floor === 1 ? 4 
 export interface Frame3DView extends View3D { restZoom?: number; lightScale?: number }
 interface PlaneSpec { z: number; depthZ?: number; share: number; anySide: boolean; self: number; glass?: boolean }
 const WALL: PlaneSpec = { z: WALL_Z, share: WALL_SHARE, anySide: false, self: 0 }
+/** A landscape's sky, where the back wall would be: it takes no light and no shadow. The view it is drawn for reaches
+ * a little past the camera's own, as the wall's plane shows more of the level than the cut does. */
+const SKY: PlaneSpec = { z: WALL_Z, share: 0, anySide: false, self: 0 }
+const SKY_MARGIN = .12
 /** Plates on the wall: drawn on its plane, so snapped with it, and drawn after its art, which they cover in the depth test (LEQUAL). */
 const PLATE: PlaneSpec = { z: WALL_Z, share: WALL_SHARE, anySide: false, self: PLATE_ID }
 /** Art on the wall (lettering, graffiti, indicator lights, gauges) takes all of a lamp, as today's lighting brings it to its own colours. */
@@ -391,7 +395,7 @@ export class World3DFrame {
    * A piece of this frame's art that cannot be recorded (a gradient, say) is left out, and said once: the frame stays
    * 3D. A room never switches renderers mid-play over one piece of art (the owner: "Ultimately falling back to 2D
    * should not be possible"; a booster's gradient puff flickered EVA between the two). Only what holds for a whole
-   * level or the whole machine still declines: no WebGL, a landscape, the bus.
+   * machine still declines: no WebGL.
    */
   private leftOut(reason: string) {
     const key = `left out: ${reason}`
@@ -409,8 +413,6 @@ export class World3DFrame {
     if (view.width < 1 || view.height < 1) return this.decline('empty view')
     const level = run.level, environment = level.environment
     const night = nightModeEnabled(lighting)
-    if (environment?.kind === 'landscape') return this.decline('landscapes come later')
-    if (level.goal?.kind === 'bus') return this.decline('the bus comes later')
 
     const restZoom = view.restZoom ?? this.retained?.zoom ?? view.zoom
     if (!this.retained || this.retained.level !== level || this.retained.zoom !== restZoom) this.build(level, run, restZoom)
@@ -642,6 +644,14 @@ export class World3DFrame {
     // The frame's art, in today's order, each drawing on its plane.
     const plates: { x: number; y: number; w: number; h: number }[] = []
     withAthletePose(run.player, () => {
+      // Outdoors there is no back wall but the sky, at the wall's distance: today's sky and clouds, which have no depth
+      // of their own, drawn each frame for the view (the clouds drift against the camera), fully exposed, under the
+      // cave's and the buildings' walls. Nothing casts on it.
+      if (environment?.kind === 'landscape') on(SKY, () => paint(ctx, 1, () => {
+        const w = view.width / view.zoom, h = view.height / view.zoom, margin = Math.max(w, h) * SKY_MARGIN
+        ctx.save(); ctx.beginPath(); ctx.rect(0, 0, level.width, levelHeight(level)); ctx.clip()
+        drawLandscape(ctx, environment, { x: view.x - margin, y: view.y - margin, w: w + margin * 2, h: h + margin * 2 }); ctx.restore()
+      }, false))
       on(WALL, () => {
         reportWall(recorder.canvas as HTMLCanvasElement, () => recorder.getTransform())
         paint(ctx, 0, () => recorder.scene('backdrop'))
@@ -791,6 +801,9 @@ export class World3DFrame {
       on(PLAY, () => {
         on(EFFECTS, () => drawSparkEffects(ctx, run, effect))
         on(EFFECTS, () => drawGadgets(ctx, run, effect, playerExposure))
+        // The bus, seen from behind as today's: flat on the play plane, over the robot it takes aboard, and through
+        // its ending (it drives away into the picture, today's art shrinking it toward the horizon).
+        if (level.goal?.kind === 'bus') drawGoal(ctx, level.goal, run.goalLit, paint, run.busDeparture, run.exit?.elapsed ?? 0)
         // Every pod's cover, glass and bezel, on the housing's front just behind the play plane: drawn after all that can
         // stand behind it (the robots asleep in it), since its glass writes depth over what it covers.
         on(BAY_COVER, () => {
@@ -1043,7 +1056,8 @@ export class World3DFrame {
     const bays = chargingBays(level)
     const bayless = { ...level, entrance: level.entrance.kind === 'charging-bay' ? { ...level.entrance, kind: undefined } : level.entrance,
       robots: level.robots?.map(robot => robot.kind === 'repulsor' ? { ...robot, chargingBay: undefined } : robot), vacantPods: [] }
-    drawLevelBackdrop(wall, { ...bayless, pipes: [], loosePanels: [] } as JumpLevel, { x: -MARGIN, y: -MARGIN, w: level.width + MARGIN * 2, h: levelHeight(level) + MARGIN * 2 }, wallZoom, false, true, false)
+    // A landscape's sky is drawn each frame, for the view (render()); the kept wall holds only its cave and buildings.
+    drawLevelBackdrop(wall, { ...bayless, pipes: [], loosePanels: [] } as JumpLevel, { x: -MARGIN, y: -MARGIN, w: level.width + MARGIN * 2, h: levelHeight(level) + MARGIN * 2 }, wallZoom, false, level.environment?.kind !== 'landscape', false)
     drawWallPipeRust(wall, level.pipes ?? [], wallWear(level))
     drawLoosePanels(wall, level, levelHeight(level), nightModeEnabled(level.lighting), wallZoom, false, 'wall')
     for (const bay of bays) drawChargingCradle(wall, bay.at, bay.widthScale)

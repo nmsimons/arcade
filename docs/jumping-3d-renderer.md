@@ -237,7 +237,7 @@ and screens; the marks on a structure's front.
 | Water | A volume through the room's depth: a pale top surface following the waves, and a front tint over what swims in it, as today. |
 | Force fields | A sheet through the room's depth, in its ink, lit by itself. |
 | Hazard trim, ice glaze, ground cover, wear marks | On the faces they belong to: trim on the front's lip and the top's front edge; glaze and cover on the top; wear on the front. |
-| Sky, clouds, cave and painted back walls, the bus | Later (stage 6). Until then a landscape level may fall back to today's renderer. |
+| Sky, clouds, cave and painted back walls, the bus | The sky and its clouds flat where the back wall would be, drawn each frame for the view; the cave's and buildings' walls on the wall's plane; the bus today's art, flat on the play plane (section 12, "Outdoors"). |
 
 Rules that apply to all of it:
 
@@ -936,7 +936,7 @@ their entrances, 3D beside today's):
 - **EMP and power-down** were played in 3D: an EMP at night puts the lamps out
   for its 5 seconds and they fade back, and a daylit room failing its D time
   cuts to the powered-down night with the shafts gone, as today's.
-- Exit II alone falls back (a landscape with the bus, stage 6).
+- Exit II alone fell back (a landscape with the bus) until "Outdoors" in section 12.
 
 Stage 4, rooms in motion (each mechanism played in 3D and filmed beside
 today's: a gate and lift in Spire I, a lift carrying the robot in Coins and
@@ -1028,7 +1028,7 @@ The owner's next round (2026-12-12):
   3D the puff is drawn as flat fills (a pale heart on a grey cloud). The
   owner: "Ultimately falling back to 2D should not be possible. It is useful
   for the level editor but that's it." What still declines holds for a whole
-  level or machine: no WebGL, a landscape, the bus.
+  machine: no WebGL. (A landscape and the bus did too, until "Outdoors" below.)
 - **A doorway is one side step, both ways (supersedes section 8's going in).**
   Going in, the robot eases to the door's middle as today and then, still in
   profile, lifts its far leg once and steps sideways into the opening (0.2 to
@@ -1071,6 +1071,27 @@ The owner's next round (2026-12-12):
   player stops on a ladder the model should shift into a natural position.
   Sometimes it looks super awkward." No stance where the ladder has no such
   pair of rungs in reach, while boarding from the top, or hanging.
+- **Outdoors: Exit II is drawn in 3D.** The last level went back to today's
+  renderer whole (the owner, 2026-12-12: "The final level drops back to 2D").
+  A landscape's sky is today's sky and clouds, which have no depth of their
+  own, drawn each frame for the view on the back wall's plane (the clouds
+  drift against the camera as today's), fully exposed, taking no shadow; the
+  kept wall holds only the cave's and the buildings' walls. The ground and the
+  rocks are structure as anywhere, with the sky behind them. The bus is
+  today's art, seen from behind, flat on the play plane, drawn over the robot
+  it takes aboard and through its ending. Nothing now declines but a machine
+  with no WebGL. A bus ending after a level whose goal is not the bus is still
+  its own Canvas scene (UntitledJumpingGame.tsx).
+- **A crate's or a ball's shadow on a ball covers it by degrees.** A ball
+  read those shadows once, at its centre, so it went dark or light all at
+  once as one reached it (the owner: "When pushing balls around in escapade
+  the shadows are sometimes peculiar and binary looking again"). It now reads
+  them at its centre and at four points 0.6 of its radius round it and takes
+  the average over the whole ball: no slab across it, and no pop. A figure's
+  shadow is written at one half in that channel, and so is the middle of any
+  other shadow's soft edge, which drew a thin dark line along a ball's shadow
+  on its neighbour: a point is taken for a figure's shadow only where the
+  mask is one half all round it.
 - **The lamps are on the wall (polish D).** The 3D shade hanging at `LAMP_Z` in
   front of the wall is gone, and with it `LAMP_Z`: every lamp and floor spot is
   today's bell drawn on the back wall, turned as today's, its lens bar at the

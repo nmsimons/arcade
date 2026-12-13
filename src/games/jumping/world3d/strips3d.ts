@@ -74,6 +74,38 @@ export function bodiesKey(bodies: readonly Body[]) {
 }
 
 export interface Rect { x: number; y: number; w: number; h: number }
+
+/** The convex hull of some points, counter-clockwise (y down: clockwise on screen). */
+export function convexHull(points: readonly Vec[]): Vec[] {
+  const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1])
+  const cross = (o: Vec, a: Vec, b: Vec) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+  const half = (list: readonly Vec[]) => {
+    const out: Vec[] = []
+    for (const p of list) { while (out.length >= 2 && cross(out[out.length - 2], out[out.length - 1], p) <= 0) out.pop(); out.push(p) }
+    out.pop(); return out
+  }
+  return [...half(sorted), ...half([...sorted].reverse())]
+}
+
+/**
+ * Whether a body can shade any of `region`, a convex polygon: where a light's rays reach the mask (a lamp and the
+ * mask's rectangle, or the rectangle swept back along the sun). A body that misses it casts nothing the mask holds.
+ * Tested on the body's bounds, so it never leaves out a body that meets it.
+ */
+export function bodyMeets(body: Body, region: readonly Vec[]) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+  for (const [x, y] of body.points) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y }
+  let rx0 = Infinity, ry0 = Infinity, rx1 = -Infinity, ry1 = -Infinity
+  for (const [x, y] of region) { if (x < rx0) rx0 = x; if (x > rx1) rx1 = x; if (y < ry0) ry0 = y; if (y > ry1) ry1 = y }
+  if (x1 < rx0 || x0 > rx1 || y1 < ry0 || y0 > ry1) return false
+  // Separated along an edge of the region: every corner of the bounds outside it.
+  for (let i = 0; i < region.length; i++) {
+    const a = region[i], b = region[(i + 1) % region.length], nx = b[1] - a[1], ny = a[0] - b[0]
+    const outside = (x: number, y: number) => (x - a[0]) * nx + (y - a[1]) * ny > 0
+    if (outside(x0, y0) && outside(x1, y0) && outside(x1, y1) && outside(x0, y1)) return false
+  }
+  return true
+}
 /**
  * The strips' side-view shapes over `rect`, in world units from its corner, appended to `out`: each body and every
  * edge of it swept `reach` away from the light (`away` gives the unit direction at a point), clipped to the rectangle.

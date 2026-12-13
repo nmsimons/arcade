@@ -89,7 +89,7 @@ import { daylightField, fittingShadows, rectFitting } from './fields3d.ts'
 import { looseBodies, stripShadows, thingShadows } from './strips3d.ts'
 import type { Rect as SideRect } from './strips3d.ts'
 import { castsOnThings } from './compare.ts'
-import type { Body } from './strips3d.ts'
+import { bodyMeets, convexHull, type Body } from './strips3d.ts'
 import type { Fitting } from './fields3d.ts'
 import { MeshBuilder, type MeshRange } from './meshes.ts'
 import { pixelGrid, snapLength, snapRect } from '../pixelGrid.ts'
@@ -616,7 +616,11 @@ export class World3DFrame {
         kept = this.sunField = { key, rect, field: { vertices: new Float32Array(field.vertices), origin: [rect.x, rect.y], batches: field.batches, fittings: slim } }
         this.totals.lampBuilds++
       }
-      daylight = { ...kept.field, strips: strips(bodies, () => [DAYLIGHT_DIRECTION.x, DAYLIGHT_DIRECTION.y], Math.hypot(mask.w, mask.h), mask) }
+      // Only what stands up-sun of the mask, within the strips' reach, can shade it.
+      const reach = Math.hypot(mask.w, mask.h), back = [-DAYLIGHT_DIRECTION.x * reach, -DAYLIGHT_DIRECTION.y * reach]
+      const corners = [mask.x, mask.x + mask.w].flatMap(x => [mask.y, mask.y + mask.h].map(y => [x, y] as const))
+      const region = convexHull([...corners, ...corners.map(([x, y]) => [x + back[0], y + back[1]] as const)])
+      daylight = { ...kept.field, strips: strips(bodies.filter(body => bodyMeets(body, region)), () => [DAYLIGHT_DIRECTION.x, DAYLIGHT_DIRECTION.y], reach, mask) }
     } else this.sunField = undefined
     // Lighting regions: today's air field (Night and Day regions, and daylight through openings with the rock's shadows),
     // drawn over the mask's rectangle so every plane reads it by its side-view position.
@@ -752,11 +756,13 @@ export class World3DFrame {
         this.totals.lampBuilds++
       }
       seen.add(light.id)
-      // The strips change with the things that cast them, so are drawn each frame over the view alone.
+      // The strips change with the things that cast them, so are drawn each frame over the view alone, for the things
+      // between the lamp and the mask (the hull of the two): only they can shade it.
+      const region = convexHull([[light.x, light.y], [mask.x, mask.y], [mask.x + mask.w, mask.y], [mask.x + mask.w, mask.y + mask.h], [mask.x, mask.y + mask.h]])
       const corners = [mask.x, mask.x + mask.w].flatMap(x => [mask.y, mask.y + mask.h].map(y => Math.hypot(x - light.x, y - light.y)))
       const away = (x: number, y: number) => { const dx = x - light.x, dy = y - light.y, l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l] as const }
       plans.push({ x: light.x, y: light.y, aimX: Math.cos(angle), aimY: Math.sin(angle), halfAngle: light.spread * Math.PI / 360, fade: light.fade, ...kept.field,
-        strips: strips(litBodies(light, bodies), away, Math.max(...corners) + 1, mask) })
+        strips: strips(litBodies(light, bodies).filter(body => bodyMeets(body, region)), away, Math.max(...corners) + 1, mask) })
     }
     for (const id of this.lampFields.keys()) if (!seen.has(id)) this.lampFields.delete(id)
     return plans

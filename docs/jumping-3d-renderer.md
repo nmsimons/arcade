@@ -449,8 +449,11 @@ inside a slab 3 to 7 units high. The fix is in the plate, not the physics.
 
 - **A plate is let into the face it is mounted on.** Its housing (today's base)
   is flush with the floor, wall or ceiling face: an inlaid rectangle in that
-  face, the pad's length plus today's inset at each end, across the same middle
-  band of the depth. Nothing of the housing stands proud.
+  face, the pad's length plus today's inset at each end. It runs through the
+  depth of that face, evenly between front and back: the same margin short of
+  the cut as of the wall (the owner, 2026-12-12: "Can plates extend all the way
+  to the back of the 3D plane (evenly between front and back)?"). Nothing of
+  the housing stands proud.
 - **A pressure plate's pad stands proud by its travel and is pushed flush.**
   Up, its top is today's 4 units above the face. Loaded, its top is flush with
   the face, so whatever presses it rests exactly on it. The pad's top is never

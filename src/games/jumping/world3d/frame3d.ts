@@ -110,8 +110,14 @@ const DOORWAY_Z = WALL_Z - 1
 export const PLATE_DEPTH = 3
 
 /** Identities in the loose maps: a receiver never shadows itself. */
-/** A floor pressure plate's pad reaches this far either side of the play plane (its base 3 further). */
-const PAD_HALF_DEPTH = 21
+/**
+ * A plate runs through the depth of the face it is let into, evenly between the front and the back (the owner: "Can
+ * plates extend all the way to the back of the 3D plane (evenly between front and back)?"): its pad or emitter stops
+ * this far short of the cut and of the wall, its housing 3 nearer each. It stops short of the cut so that nothing of
+ * a plate shows on the terrain's front.
+ */
+const PAD_MARGIN = 21
+const PAD_FRONT = CUT_Z + PAD_MARGIN, PAD_BACK = WALL_Z - PAD_MARGIN
 /**
  * Water's top seen across the room: pale, as still water is at a glancing look, but glass, so what stands in the
  * pool (a pipe, a gauge, a ladder, a floating ball, lettering on the wall) shows through it rather than being cut by it.
@@ -454,11 +460,11 @@ export class World3DFrame {
       loose.box(m.x, m.y, CUT_Z + .1, m.x + m.definition.w, m.y + m.definition.h, WALL_Z, slabFaces(m.definition.kind === 'gate' ? '#8f9e98' : '#b3a28d'), MECHANISM_ID + (i % 50))
     meshes.set('mechanisms', { buffer: 'loose', ground: true, range: loose.range(mechanismsStart) })
     // Pressure and gravity plates: today's base and pad (or emitter) as slabs on the floor, ceiling or wall face they
-    // are mounted on, across the middle of its depth; a pressure plate's pad sinks toward the face when pressed. At
+    // are mounted on, through its depth (PAD_MARGIN); a pressure plate's pad sinks toward the face when pressed. At
     // night the pad and a live emitter keep the 0.65 floor the wall lights have, so they read amber, green or violet.
     const padsStart = loose.start()
-    const slab = ([x, y, w, h]: Rect, half: number, color: string, floor = 0) =>
-      loose.box(x, y, -half, x + w, y + h, half, slabFaces(color), PLATE_ID, floor)
+    const slab = ([x, y, w, h]: Rect, rim: number, color: string, floor = 0) =>
+      loose.box(x, y, PAD_FRONT - rim, x + w, y + h, PAD_BACK + rim, slabFaces(color), PLATE_ID, floor)
     // Plates are let into their faces (section 8): things stand at the face's own height, on the pad. The things near
     // a plate, outlined, push its pad down as they arrive.
     const plateSpots: { side: PlateSide; x: number; y: number; length: number }[] = []
@@ -478,8 +484,8 @@ export class World3DFrame {
       const proud = Math.min(4 * (1 - state.depression), plateClearance(side, x, y, length, onPlates))
       const { housing, pad } = inlaidPlate(side, x, y, length, 3, proud)
       const color = state.active ? '#9bb878' : '#c4a66b'
-      slab(housing, PAD_HALF_DEPTH + 3, '#738575')
-      slab(pad, PAD_HALF_DEPTH, color, night ? .65 : 0)
+      slab(housing, 3, '#738575')
+      slab(pad, 0, color, night ? .65 : 0)
     }
     for (const plate of level.gravityPlates ?? []) {
       if (plate.effect === 'water') continue
@@ -490,8 +496,8 @@ export class World3DFrame {
         : plate.facing ? inlaidPlate('right', plate.x, plate.y + 3, plate.h - 6, 3, 0)
         : inlaidPlate(plate.ceiling ? 'ceiling' : 'floor', plate.x + 3, plate.ceiling ? plate.y : plate.y + plate.h, plate.w - 6, 3, 0)
       const color = active ? '#bda0e5' : '#958b9f'
-      slab(mount.housing, PAD_HALF_DEPTH + 3, '#738575')
-      slab(mount.pad, PAD_HALF_DEPTH, color, active && night ? .65 : 0)
+      slab(mount.housing, 3, '#738575')
+      slab(mount.pad, 0, color, active && night ? .65 : 0)
     }
     // A floor hatch lies in the floor's top: its lid, slid aside as it opens over the dark shaft. Drawn as today's on the
     // play plane, the floor's front at the cut hid it.

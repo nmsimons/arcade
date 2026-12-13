@@ -6,7 +6,7 @@
 //     --rooms escapade,Tower    Level files (without .jump-level.json) to measure. Default: the stage's thirteen.
 //     --sizes 1280x800@1.5,...  CSS viewports and device pixel ratios. Default: 1280x800@1.5, 1600x900@2, 1920x1080@2 (4K).
 //     --episodes 3              Timed episodes per renderer, room section and size (default 3).
-//     --sections auto:3         Start points along each room (default auto:3).
+//     --sections auto:2         Start points along each room (default auto:2; a facility area has one, its door).
 //     --seconds 8               Measured play per episode (default 8).
 //     --browser msedge          Playwright's browser channel (default msedge; chrome on a machine without Edge).
 //     --out <dir>               Results folder (default .local/perf/3d-rooms-<time>).
@@ -56,7 +56,7 @@ for (const [file, name] of rooms) {
   const folder = join(out, file)
   try {
     await run([`${file}.jump-level.json`, '--bundle', `webgl=${bundle}`, '--bundle', `3d=${bundle}`, '--renderer', '3d=3d',
-      '--sizes', sizes, '--episodes', option('episodes', '3'), '--sections', option('sections', 'auto:3'), '--seconds', option('seconds', '8'),
+      '--sizes', sizes, '--episodes', option('episodes', '3'), '--sections', option('sections', 'auto:2'), '--seconds', option('seconds', '8'),
       '--browser', option('browser', 'msedge'), '--trace', '--out', folder], log)
     results.push({ file, name, report: JSON.parse(await readFile(join(folder, 'report.json'), 'utf8')) })
   } catch (error) {

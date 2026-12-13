@@ -512,6 +512,9 @@ before one room was right; do the opposite.
      move; no work for rooms or lamps off screen.
    - **Not an answer**: a quality setting, or anything that changes the look
      on slower machines. It is either right or it is not.
+   - **On the reference laptop**: `npm run profile:3d-rooms` runs all of the
+     above in one go; [jumping-3d-perf-laptop.md](jumping-3d-perf-laptop.md)
+     says how, what to send back and what meets the bar.
 6. **Outdoors.** Sky, clouds, cave and painted back walls, the bus and its
    ending, Exit II.
 7. **Write it down.** Fold what was built, and every number that changed, into
@@ -1122,3 +1125,55 @@ The owner's next round (2026-12-12):
   in Boxes' sun, a small crate, the heavy crate and a ball beside it by night
   (Coins) and by day (Boxes, on its slope). The robot on a wall in Which Way Is
   Down is not filmed: the capture tool's patched Sorter did not switch on.
+
+Stage 5, the performance pass (on this Mac, M5 Pro, Chrome; the reference laptop's
+run is the owner's, with [jumping-3d-perf-laptop.md](jumping-3d-perf-laptop.md)):
+
+- **The tools.** `profile:jumping-level` gained sizes (`--sizes 1280x800@1.5,...`),
+  a browser channel (`--browser`, Edge by default), a `3d` renderer value (the
+  level opens with `?renderer=3d`; the bundles the script builds carry the 3D
+  switch through `VITE_LAB_3D`, the game's own builds do not), facility areas
+  opened at a door, the entry hitch (the longest frame before the first key),
+  and traced episodes per renderer that count draw calls, triangles, bytes
+  uploaded, GPU memory held and JS allocated per frame. `profile:3d-rooms` runs
+  the stage's thirteen rooms at three sizes on both renderers into one folder.
+  The "GPU process busy" share is the GPU process's own threads (the command
+  work the browser does for the page), as the WebGL renderer's targets measure
+  it, not the graphics hardware's time.
+- **Where 3D's extra time went,** from a CPU profile of both renderers in the
+  same rooms: building every ball's sphere each frame (15% of World I's busy
+  time), the strips (each lamp swept and clipped every loose thing in the room:
+  up to 11% in EVA), outlining robots across the room for strips, and uploads
+  of things that never move (pipes, loose panels, pods' housings, emitter caps
+  were rebuilt for the whole room and sent every frame: 670 KB a frame in
+  World I) and of the lighting regions' air field (re-cropped and sent whole,
+  3.7 MB a frame, whenever the camera moved; today's renderer does the same).
+- **The cuts, each checked pixel-identical on still scenes** (the region
+  field's change is the dither grain's sub-pixel phase only, now fixed while
+  the camera moves within the margin): fixtures built once with the structure
+  and kept in its buffer; a ball's sphere worked out once for its size and
+  copied; crates and balls outside the view left out; a lamp's and the sun's
+  shadow geometry kept on the GPU, the sun's field kept like a lamp's; the air
+  field kept over the view and a quarter round it, at the mask's resolution;
+  strips swept only for the things in a lamp's cone and between the light and
+  the mask (the hull of the lamp and the mask's rectangle, or the rectangle
+  swept back up-sun), handed to the mask unclipped (the viewport clips, MAX
+  blending makes overlap harmless); things no light can use not outlined at
+  all; lettering beyond the view not drawn; each program's lamp uniforms set
+  once a frame.
+- **Where it stands** (all thirteen rooms at three sizes, one episode each, both
+  renderers interleaved; `.local/perf/3d-mac-1` before, `3d-mac-2` after, in the
+  worktree). At 1280x800 DPR 1.5, 3D's main thread at p50 was 0.2 to 1.3 ms over
+  today's (World I 4.8 against 3.5, Escapade 4.2 against 3.4, Tower 2.9 against
+  2.1); it is now within 0.3 ms of today's in every room, lower in Escapade,
+  Quarantine and the Assessment wing, level in Spelunk and Spelunk III, and
+  0.3 over in EVA, Tower and Concourse (single episodes vary by about 0.2).
+  Six rooms measured with three episodes and two sections agree. Every room
+  holds 60 fps at every size here. Uploads fell from up to 3.8 MB a frame to
+  under 0.4 MB everywhere (Waterline II's water and EVA's and Balls' balls are
+  the largest left); the entry hitch is today's in every room (Spelunk III's
+  230 ms is both renderers' own). Still above today's: the GPU process's share
+  in Escapade (11% against 6.5%, its sixteen lamps' masks: about 790 draw calls
+  against 165), and GPU memory, 170 to 236 MB against 110 to 167 (the
+  multisampled targets and the mask layers). Whether the reference laptop meets
+  the bar is the owner's run to tell.

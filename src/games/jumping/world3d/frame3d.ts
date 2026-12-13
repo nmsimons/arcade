@@ -162,6 +162,8 @@ function sunRegion(mask: SideRect) {
   const corners = [mask.x, mask.x + mask.w].flatMap(x => [mask.y, mask.y + mask.h].map(y => [x, y] as const))
   return convexHull([...corners, ...corners.map(([x, y]) => [x + bx, y + by] as const)])
 }
+/** How far past its box wall lettering may reach (its wear and shade), for leaving out lettering the view cannot see. */
+const LETTERING_MARGIN = 24
 /** A floor hatch's half depth through the room, a little more than the robot's. */
 const HATCH_HALF_DEPTH = 20
 /** How far past the view a lamp's kept field reaches, as a share of the view's larger side. */
@@ -451,7 +453,11 @@ export class World3DFrame {
         paint(ctx, 0, () => recorder.scene('backdrop'))
         recorder.mesh('pipes'); recorder.mesh('panels'); recorder.mesh('bays')
         drawWallWiring(ctx, level, run, paint, night)
-        const lettering = wallLettering(level).map(text => clearOfStructure(text, level.platforms, view, level.floor ?? Infinity))
+        // Lettering in the view only (on the wall's plane), each moved clear of the structure in front of it.
+        const near = (a: number, length: number, from: number, size: number) => a + length + LETTERING_MARGIN >= from && a - LETTERING_MARGIN <= from + size
+        const lettering = wallLettering(level).filter(text => near(text.x, text.w, wallSeen.x, wallSeen.w))
+          .map(text => clearOfStructure(text, level.platforms, view, level.floor ?? Infinity))
+          .filter(text => near(text.y, text.h, wallSeen.y, wallSeen.h))
         on(WALL_ART, () => {
           if (!regionLit) drawWallTexts(ctx, lettering, night, paint, wallWear(level))
           // Each lettering takes its night or day ink from the region it is in, as today.
@@ -619,11 +625,13 @@ export class World3DFrame {
       return reaching.some(region => bodyMeets(box, region))
     })
     // By day the sun's field takes the last mask layer, so one fewer lamp.
-    const lamps = this.lamps(mask, structures, bodies, sources, fittings, night ? MAX_LAMPS : MAX_LAMPS - 1)
+    // Which structure the kept shadow fields were built over, once a frame.
+    const structureKey = structures.map(group => this.groupId(group)).join(',')
+    const lamps = this.lamps(mask, structures, structureKey, bodies, sources, fittings, night ? MAX_LAMPS : MAX_LAMPS - 1)
     // By day: today's sun over the whole room, structure's shadows along it, the roof lights' shafts, and the strips.
     let daylight: Frame3DPlan['daylight']
     if (!night) {
-      const key = `${level.width},${levelHeight(level)};${structures.map(group => this.groupId(group)).join(',')}`
+      const key = `${level.width},${levelHeight(level)};${structureKey}`
       let kept = this.sunField
       const r = kept?.rect
       if (!kept || kept.key !== key || !r || mask.x < r.x || mask.y < r.y || mask.x + mask.w > r.x + r.w || mask.y + mask.h > r.y + r.h) {
@@ -748,7 +756,7 @@ export class World3DFrame {
    * their groups' identity, which MechanismLighting keeps while they rest). Loose things' strips are drawn apart each
    * frame, so a robot walking under a lamp rebuilds nothing.
    */
-  private lamps(mask: Frame3DPlan['mask'], structures: readonly CasterGroup[], bodies: readonly Body[], sources: readonly LightSource[], fittings: readonly Fitting[], most: number): LampPlan3D[] {
+  private lamps(mask: Frame3DPlan['mask'], structures: readonly CasterGroup[], structureKey: string, bodies: readonly Body[], sources: readonly LightSource[], fittings: readonly Fitting[], most: number): LampPlan3D[] {
     const plans: LampPlan3D[] = [], casters = structures
     const bounds = { x: mask.x, y: mask.y, w: mask.w, h: mask.h }
     const seen = new Set<string>()
@@ -756,7 +764,7 @@ export class World3DFrame {
       if (light.fade <= 0 || !lightReachesView(light, bounds) || sourceCovered(light, casters)) continue
       if (plans.length === most) { this.decline(`more than ${most} lamps in view; the rest are left out`); this.declined = null; break }
       const angle = light.direction * Math.PI / 180
-      const key = `${light.x},${light.y},${light.direction},${light.spread};${structures.map(group => this.groupId(group)).join(',')}`
+      const key = `${light.x},${light.y},${light.direction},${light.spread};${structureKey}`
       let kept = this.lampFields.get(light.id)
       const r = kept?.rect
       if (!kept || kept.key !== key || !r || mask.x < r.x || mask.y < r.y || mask.x + mask.w > r.x + r.w || mask.y + mask.h > r.y + r.h) {

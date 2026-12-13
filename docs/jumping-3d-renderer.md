@@ -668,6 +668,19 @@ Each change from the numbers and methods above, with the reason. The code is in
   the cut, play and wall planes. That keeps today's pixel snapping (crisp
   lettering, 2x art pixels) on every plane, and solids meet the art drawn on
   them without a seam.
+- **Every face that crosses the play plane is cut there** (`MeshBuilder`). The
+  rounding bends at the play plane, and across a face it runs straight between
+  the face's corners, so a floor's top from the cut to the wall took none of the
+  play plane's rounding while a plate's pad on it, its corners nearer, took
+  some. The two parted by up to most of a pixel; on a floor seen at a glancing
+  angle a pixel is several units of depth, so a pressed pad 0.15 proud and a
+  housing 0.1 proud went under the floor, and came and went as the camera moved
+  (the owner, 2026-12-13: "The recess just pops in and out", in Tower and
+  Boxes; on a Mac's finer pixels it rarely showed). Cut at the play plane, every
+  solid takes the same rounding at every depth, and a face a hair proud of
+  another stays in front of it. The edge both faces share is cut from its
+  nearer end, so neighbours meet without a crack. Balls are left whole: nothing
+  lies flush on one.
 - **Structure shadows: today's shadow geometry, per lamp, into a mask** over the
   side view (`lampShadowGeometry`, one layer per lamp, at the light field's
   resolution), read at a fragment's `x` and `y` nudged three quarters of a unit

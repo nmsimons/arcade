@@ -139,55 +139,51 @@ export function levelGaugeStates(level: { levelGauges?: readonly LevelGauge[]; g
   })
 }
 
-/**
- * The board is the housing's steel a step lighter, its divisions cream. A cream board was the day wall's own value
- * (L* 89.6 on 90.3 in Locks' sun), so with no edge line only its marks and lamps showed.
- */
-const BOARD = '#90a392', TICK = '#ebe4cf', MARK = '#b04a3c', HOUSING = '#738575'
+const SCALE = '#ebe4cf', MARK = '#b04a3c', BODY = '#738575'
 const LENS_OFF = '#9aa38e', LENS_ON = '#a9d56b'
-/** A division every this far from the (top) mark, and how thick it and a mark are drawn. */
-const DIVISION = 24, DIVISION_THICKNESS = 2, MARK_THICKNESS = 4
+/** The scale: a cream strip let into the body, cut into lengths this long by a gap, kept this far inside the board's ends. */
+const SCALE_WIDTH = 8, DIVISION = 24, DIVISION_GAP = 2, SCALE_INSET = 4, MARK_THICKNESS = 4
 /**
- * A slim steel depth board with a few plain divisions and a bold bar at each switching height,
- * hanging from a steel head whose lens lights while the gauge reads. A two-mark gauge also stands
- * on a matching steel foot: the head's lens is the high mark's lamp and the foot's the low mark's.
- * Flat fills only, as the wall light and exit lamp are drawn: the housing's own colour is the
- * lens's rim. (It had an edge line, fine graduations, pointers on each mark, a bezel round each
+ * A slim steel instrument on the wall of a pool: one body from its head down, a cream scale let
+ * into it in equal lengths, a bold red bar across it at each switching height, and a lens in the
+ * head that lights while the gauge reads. A two-mark gauge has a second lens in its foot: the
+ * head's is the high mark's lamp and the foot's the low mark's.
+ *
+ * Flat fills only, built as the wall light is: a steel shape with a paler one set in it. (It was
+ * a cream board with an edge line, fine graduations, pointers on each mark, a bezel round each
  * lens and a shaded strip on each housing; the owner: "the only item in the game that still looks
- * overly fussy and detailed is the level gauge.") Wall art: the pool's own water passes in front
- * of it. `active` lights the single or low mark's lamp, `highActive` the high mark's.
+ * overly fussy and detailed is the level gauge." A bare cream board, and then a pale steel one,
+ * stood too close to the day wall: "simpler but lacks contrast".) The steel body is the outline
+ * against a pale wall and the scale against a dark one. Wall art: the pool's own water passes in
+ * front of it. `active` lights the single or low mark's lamp, `highActive` the high mark's.
  */
 export function drawLevelGauge(ctx: CanvasRenderingContext2D, gauge: LevelGauge, active: boolean, paint: WorldPaint = paintNormally, highActive = false) {
-  const two = isTwoMarkGauge(gauge), board = levelGaugeBoard(gauge), left = gauge.x - LEVEL_GAUGE_WIDTH / 2, marks = levelGaugeMarks(gauge)
+  const two = isTwoMarkGauge(gauge), board = levelGaugeBoard(gauge), marks = levelGaugeMarks(gauge)
   ctx.save()
   paint(ctx, 0, () => {
-    ctx.fillStyle = BOARD
-    ctx.beginPath(); ctx.roundRect(left, board.top, LEVEL_GAUGE_WIDTH, board.bottom - board.top, 2); ctx.fill()
-    // Divisions counted from the (top) mark, half the board wide, none where a mark is or by the board's ends.
-    ctx.fillStyle = TICK
-    const first = Math.ceil((board.top + DIVISION / 2 - marks[0]) / DIVISION), last = Math.floor((board.bottom - DIVISION / 2 - marks[0]) / DIVISION)
-    for (let step = first; step <= last; step++) {
-      const y = marks[0] + step * DIVISION
-      if (marks.some(mark => Math.abs(y - mark) < DIVISION / 2)) continue
-      ctx.fillRect(left, y - DIVISION_THICKNESS / 2, LEVEL_GAUGE_WIDTH / 2, DIVISION_THICKNESS)
+    // The body: head, board and (with two marks) foot in one.
+    const top = board.top - HEAD_H + HEAD_OVERLAP, bottom = two ? board.bottom + HEAD_H - HEAD_OVERLAP : board.bottom
+    ctx.fillStyle = BODY
+    ctx.beginPath(); ctx.roundRect(gauge.x - HEAD_W / 2, top, HEAD_W, bottom - top, two ? 5 : [5, 5, 2, 2]); ctx.fill()
+    // The scale, in lengths counted from the (top) mark.
+    ctx.fillStyle = SCALE
+    const from = board.top + SCALE_INSET, to = board.bottom - SCALE_INSET
+    for (let step = Math.floor((from - marks[0]) / DIVISION); marks[0] + step * DIVISION < to; step++) {
+      const y0 = Math.max(from, marks[0] + step * DIVISION + DIVISION_GAP / 2), y1 = Math.min(to, marks[0] + (step + 1) * DIVISION - DIVISION_GAP / 2)
+      if (y1 - y0 >= DIVISION_GAP) ctx.fillRect(gauge.x - SCALE_WIDTH / 2, y0, SCALE_WIDTH, y1 - y0)
     }
   })
-  // The marks stay faintly readable in the dark. Each reaches past the board, so it shows beside a waterline at it.
+  // The marks stay faintly readable in the dark. Each reaches past the body, so it shows beside a waterline at it.
   paint(ctx, .65, () => {
     ctx.fillStyle = MARK
-    for (const y of marks) ctx.fillRect(left - MARK_REACH, y - MARK_THICKNESS / 2, LEVEL_GAUGE_WIDTH + MARK_REACH * 2, MARK_THICKNESS)
-  })
-  const lamps = levelGaugeLamps(gauge)
-  const housing = (lens: { x: number; y: number }, foot: boolean) => paint(ctx, 0, () => {
-    ctx.fillStyle = HOUSING
-    ctx.beginPath(); ctx.roundRect(gauge.x - HEAD_W / 2, lens.y - HEAD_H / 2, HEAD_W, HEAD_H, foot ? [2, 2, 5, 5] : [5, 5, 2, 2]); ctx.fill()
+    const half = LEVEL_GAUGE_WIDTH / 2 + MARK_REACH
+    for (const y of marks) ctx.fillRect(gauge.x - half, y - MARK_THICKNESS / 2, half * 2, MARK_THICKNESS)
   })
   // Lit, a lens keeps its full colour in the dark, like a wall light.
+  const lamps = levelGaugeLamps(gauge)
   const lens = (at: { x: number; y: number }, lit: boolean) => paint(ctx, lit ? 1 : 0, () => {
     ctx.fillStyle = lit ? LENS_ON : LENS_OFF; ctx.beginPath(); ctx.arc(at.x, at.y, LENS_R, 0, Math.PI * 2); ctx.fill()
   })
-  housing(lamps.head, false)
-  if (lamps.foot) housing(lamps.foot, true)
   lens(lamps.head, two ? highActive : active)
   if (lamps.foot) lens(lamps.foot, active)
   ctx.restore()

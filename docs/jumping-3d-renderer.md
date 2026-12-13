@@ -1519,15 +1519,15 @@ Effects (2026-12-12):
 - **The level gauge in flat fills** (2026-12-13). The owner: "the only item in
   the game that still looks overly fussy and detailed is the level gauge. It
   needs to have the same clean design as everything else." It had an edge line
-  round the board, a graduation every 8 units in two lengths, a triangular
+  round a cream board, a graduation every 8 units in two lengths, a triangular
   pointer either side of each mark, a bezel ring round each lens, a shaded
-  strip on each housing and a bracket at a one-mark board's foot. Now: a
-  board, a plain division every 24 units between the marks, a red bar at each
-  mark, and a steel housing whose own colour is the lens's rim, as the wall
-  light's is (levelGauge.ts `drawLevelGauge`; the 2D renderer and the studio
-  draw the same). Its sizes and bounds are unchanged. With the edge line gone
-  the cream board was the day wall's own value (L\* 89.6 on 90.3 in Locks'
-  sun); the owner: "The gauge is simpler but lacks contrast." The board is now
-  the housing's steel a step lighter (L\* 65) with cream divisions: about 20
-  under the day wall, 20 over the red marks and 25 under the divisions.
-
+  strip on each housing and a bracket at a one-mark board's foot. Stripped of
+  those, the bare cream board was the day wall's own value (L\* 89.6 on 90.3
+  in Locks' sun), and a pale steel board was little better ("simpler but lacks
+  contrast", then "Keep trying"). It is now built as the wall light is, a
+  steel shape with a paler one set in it: one steel body from the head down
+  (the foot too on a two-mark gauge), a cream scale let into it in lengths of
+  24 units, a red bar across it at each mark, and the lenses in the body
+  (levelGauge.ts `drawLevelGauge`; the 2D renderer and the studio draw the
+  same). The body is the outline against a pale wall and the scale against a
+  dark one. Its sizes and bounds are unchanged.

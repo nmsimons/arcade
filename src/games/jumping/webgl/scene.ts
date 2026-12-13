@@ -82,6 +82,11 @@ const premultiplied = (rgba: Rgba, alpha: number): Rgba => {
 }
 const sameLight = (a: Light | null, b: Light | null) => a === b || !!a && !!b && a.floor === b.floor && a.receives === b.receives
 const union = (a: Box, b: Box): Box => ({ x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) })
+/** Bounds apart by more than float rounding of the vertices, so that no sample can be inside both shapes. */
+const apart = (a: Box, b: Box) => a.x1 + APART < b.x0 || b.x1 + APART < a.x0 || a.y1 + APART < b.y0 || b.y1 + APART < a.y0
+const APART = .1
+/** The widest, and tallest, a group of joined stencilled fills may reach, in world units (SceneBuilder.stencilFill). */
+const FILL_SPAN = 1024
 const sameMatrix = (a: Matrix, b: Matrix) => a.a === b.a && a.b === b.b && a.c === b.c && a.d === b.d && a.e === b.e && a.f === b.f
 
 /** How finely each of a transformed arc's arguments is keyed: its matrix and angles to 1/65536, its centre (relative) and radii to 1/256. */
@@ -226,7 +231,7 @@ export class SceneBuilder {
    * A frame also gives its view, whose own zoom places sprites on screen.
    */
   reset(zoom: number, view: BuildView | null = null, planes: readonly Matrix[] = []) {
-    this.count = 0; this.passes = []; this.textures = []; this.clipPasses.clear(); this.unsupported = null
+    this.count = 0; this.passes = []; this.textures = []; this.clipPasses.clear(); this.unsupported = null; this.fillPass = null; this.fillGroup.length = 0
     this.zoom = zoom; this.view = view; this.planes = planes; this.plane = undefined
     const z = view?.zoom ?? zoom
     this.device = view ? { a: z, b: 0, c: 0, d: z, e: -view.x * z, f: -view.y * z } : { a: z, b: 0, c: 0, d: z, e: 0, f: 0 }
@@ -287,6 +292,27 @@ export class SceneBuilder {
       last.draw.count += draw.count; last.box = union(last.box, box)
     } else this.passes.push(plane === undefined ? { kind: 'direct', draw, depth, texture, light, box } : { kind: 'direct', draw, depth, texture, light, box, plane })
   }
+  /**
+   * A stencilled fill, joined to the last pass when that is a stencilled fill drawn the same way whose shapes none
+   * touch this one's bounds: no sample is then in two of them, so one winding and one cover draw each as its own
+   * would (a level's speckles and stains, many translucent paths of overlapping rectangles, take a few passes, not
+   * one each). The joined bounds stay within FILL_SPAN so today's renderer still skips groups out of view.
+   */
+  private stencilFill(draw: Range, evenOdd: boolean, depth: number, texture: number, light: Light | null, box: Box) {
+    const last = this.passes.at(-1), plane = this.plane, group = this.fillGroup
+    if (last?.kind === 'stencil-fill' && last === this.fillPass && last.depth === depth && last.texture === texture && last.evenOdd === evenOdd
+      && sameLight(last.light, light) && last.plane === plane && last.wind === last.cover && last.wind.first + last.wind.count === draw.first
+      && Math.max(last.box.x1, box.x1) - Math.min(last.box.x0, box.x0) <= FILL_SPAN && Math.max(last.box.y1, box.y1) - Math.min(last.box.y0, box.y0) <= FILL_SPAN
+      && group.every(other => apart(other, box))) {
+      last.wind.count += draw.count; last.box = union(last.box, box); group.push(box)
+      return
+    }
+    const pass: Pass = { kind: 'stencil-fill', wind: draw, cover: draw, evenOdd, depth, texture, light, box }
+    this.push(pass); this.fillPass = pass; group.length = 0; group.push(box)
+  }
+  /** The stencilled fill passes may join (stencilFill), and the bounds of the shapes it holds. */
+  private fillPass: Pass | null = null
+  private fillGroup: Box[] = []
   /** Draw on the 3D renderer's plane `plane` from here: sprites and glows are placed with its transform. */
   private usePlane(plane: number | undefined) {
     if (plane === this.plane) return
@@ -472,7 +498,7 @@ export class SceneBuilder {
           if (!shape.vertices.length) break
           const draw = this.emit(shape.vertices, color, shape.dx, shape.dy, shape.ux, shape.uy)
           if (shape.direct) this.direct(draw, op.depth, texture, op.light, op.box)
-          else this.push({ kind: 'stencil-fill', wind: draw, cover: draw, evenOdd: op.rule === 'evenodd', depth: op.depth, texture, light: op.light, box: op.box })
+          else this.stencilFill(draw, op.rule === 'evenodd', op.depth, texture, op.light, op.box)
           break
         }
         case 'stroke': {

@@ -296,6 +296,33 @@ test('scenes draw convex fills and opaque lines directly, and use the stencil or
   assert.equal(scene.vertices.byteLength, scene.vertexCount * 24)
 })
 
+test('translucent unions apart from each other share one stencil winding and cover; touching ones, and ones far apart, do not', () => {
+  const recorder = new GlRecorder(1), ctx = recorder.asContext()
+  // Two overlapping rectangles in one path: a union only the stencil draws once per sample.
+  const stain = (x, y) => { ctx.beginPath(); ctx.rect(x, y, 10, 4); ctx.rect(x + 3, y, 4, 8); ctx.fill() }
+  ctx.fillStyle = '#80808080'
+  stain(0, 0); stain(20, 0); stain(40, 0)
+  // Inside the last one's bounds: its own pass, or its overlap would be covered once for both.
+  stain(45, 2)
+  // Far enough away to start a group of its own, for culling.
+  stain(5000, 0)
+  const scene = buildScene(recorder.ops, 1)
+  assert.deepEqual(scene.passes.map(p => p.kind), ['stencil-fill', 'stencil-fill', 'stencil-fill'])
+  const [joined, touching, far] = scene.passes
+  assert.equal(joined.wind, joined.cover)
+  assert.equal(joined.wind.count, 3 * 12)
+  assert.deepEqual(joined.box, { x0: 0, y0: 0, x1: 50, y1: 8 })
+  assert.equal(touching.wind.first, joined.wind.first + joined.wind.count)
+  assert.equal(touching.wind.count, 12)
+  assert.equal(far.wind.count, 12)
+  // Opaque fills drawn directly in between end the group.
+  const split = new GlRecorder(1), c = split.asContext()
+  c.fillStyle = '#80808080'; c.beginPath(); c.rect(0, 0, 10, 4); c.rect(3, 0, 4, 8); c.fill()
+  c.fillStyle = '#808080'; c.fillRect(100, 100, 5, 5)
+  c.fillStyle = '#80808080'; c.beginPath(); c.rect(20, 0, 10, 4); c.rect(23, 0, 4, 8); c.fill()
+  assert.deepEqual(buildScene(split.ops, 1).passes.map(p => p.kind), ['stencil-fill', 'direct', 'stencil-fill'])
+})
+
 test('ear clipping takes any simple outline, however many reflex corners, and convexity refuses a star', () => {
   // Radial outlines with random radii are simple; many corners are reflex.
   let seed = 7

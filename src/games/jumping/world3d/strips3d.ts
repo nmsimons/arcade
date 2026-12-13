@@ -22,7 +22,6 @@ import { ballShape, boxShape } from '../propGeometry.ts'
 import { robotPlatforms } from '../robotPhysics.ts'
 import { repulsorBotPresentation } from '../repulsorBotRig.ts'
 import { entranceVisibility, goalEase } from '../goal.ts'
-import { clipShadowPolygon } from '../lightingGpuGeometry.ts'
 import { stripValue } from './space.ts'
 import { propDepth } from './props3d.ts'
 export { STRIP_DEPTH } from './space.ts'
@@ -118,11 +117,20 @@ export function bodyMeets(body: Body, region: readonly Vec[]) {
  * edge of it swept `reach` away from the light (`away` gives the unit direction at a point), clipped to the rectangle.
  * Returns the run of vertices added, batched by their value in the mask (`stripValue`: opacity and contact).
  */
+/**
+ * A convex polygon's triangles, from `rect`'s corner, unless it lies wholly to one side of `rect`. They are not clipped
+ * to it: the mask's viewport clips them, and strips are drawn with MAX, so where pieces overlap nothing changes.
+ */
+function fan(polygon: readonly (readonly number[])[], rect: Rect, out: number[]) {
+  let left = true, right = true, above = true, below = true
+  for (const [x, y] of polygon) { left &&= x < rect.x; right &&= x > rect.x + rect.w; above &&= y < rect.y; below &&= y > rect.y + rect.h }
+  if (left || right || above || below) return
+  const [x0, y0] = polygon[0]
+  for (let i = 1; i < polygon.length - 1; i++) out.push(x0 - rect.x, y0 - rect.y, polygon[i][0] - rect.x, polygon[i][1] - rect.y, polygon[i + 1][0] - rect.x, polygon[i + 1][1] - rect.y)
+}
+
 export function stripShadows(bodies: readonly Body[], away: (x: number, y: number) => readonly [number, number], reach: number, rect: Rect, out: number[]) {
   const runs: { start: number; count: number; opacity: number }[] = []
-  const triangle = (polygon: readonly (readonly number[])[]) => {
-    for (let i = 1; i < polygon.length - 1; i++) for (const p of [polygon[0], polygon[i], polygon[i + 1]]) out.push(p[0] - rect.x, p[1] - rect.y)
-  }
   for (const body of bodies) {
     const points = body.points
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
@@ -130,12 +138,8 @@ export function stripShadows(bodies: readonly Body[], away: (x: number, y: numbe
     if (x1 + reach < rect.x || y1 + reach < rect.y || x0 - reach > rect.x + rect.w || y0 - reach > rect.y + rect.h) continue
     const start = out.length / 2
     const cast = points.map(([x, y]): Vec => { const [ux, uy] = away(x, y); return [x + ux * reach, y + uy * reach] })
-    for (let i = 0; i < points.length; i++) {
-      const j = (i + 1) % points.length, quad = clipShadowPolygon([points[i], points[j], cast[j], cast[i]], rect)
-      if (quad.length >= 3) triangle(quad)
-    }
-    const own = clipShadowPolygon(points, rect)
-    if (own.length >= 3) triangle(own)
+    for (let i = 0; i < points.length; i++) { const j = (i + 1) % points.length; fan([points[i], points[j], cast[j], cast[i]], rect, out) }
+    fan(points, rect, out)
     const count = out.length / 2 - start
     if (!count) continue
     const last = runs.at(-1), value = stripValue(body.opacity, body.near)
@@ -163,8 +167,7 @@ export function thingShadows(bodies: readonly Body[], away: (x: number, y: numbe
       const [ux, uy] = away(mx, my)
       if (nx * ux + ny * uy <= 0) continue
       const [ax, ay] = away(a[0], a[1]), [bx, by] = away(b[0], b[1])
-      const quad = clipShadowPolygon([a, b, [b[0] + bx * reach, b[1] + by * reach], [a[0] + ax * reach, a[1] + ay * reach]], rect)
-      for (let k = 1; k < quad.length - 1; k++) for (const p of [quad[0], quad[k], quad[k + 1]]) out.push(p[0] - rect.x, p[1] - rect.y)
+      fan([a, b, [b[0] + bx * reach, b[1] + by * reach], [a[0] + ax * reach, a[1] + ay * reach]], rect, out)
     }
     const count = out.length / 2 - start
     if (count) runs.push({ start, count, opacity: body.opacity })

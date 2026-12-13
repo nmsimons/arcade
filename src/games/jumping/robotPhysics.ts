@@ -164,8 +164,9 @@ export function robotPlatforms(robot: Parameters<typeof robotHulls>[0]): readonl
   if (robot.definition?.kind !== 'repulsor' && saved && Object.is(saved.x, robot.x) && Object.is(saved.y, robot.y) && Object.is(saved.angle, robot.angle)
     && saved.facing === robot.facing && saved.top === top) return saved.platforms
   const platforms = robotHulls(robot).map(points => {
-    const x = Math.min(...points.map(p => p[0])), y = Math.min(...points.map(p => p[1]))
-    const shape: Platform = { x, y, w: Math.max(...points.map(p => p[0])) - x, h: Math.max(...points.map(p => p[1])) - y,
+    let x = Infinity, y = Infinity, right = -Infinity, bottom = -Infinity
+    for (let i = 0; i < points.length; i++) { const p = points[i]; x = Math.min(x, p[0]); y = Math.min(y, p[1]); right = Math.max(right, p[0]); bottom = Math.max(bottom, p[1]) }
+    const shape: Platform = { x, y, w: right - x, h: bottom - y,
       polygon: points.map(p => [p[0] - x, p[1] - y]) }
     disablePlatformLedges(shape)
     return shape
@@ -175,7 +176,21 @@ export function robotPlatforms(robot: Parameters<typeof robotHulls>[0]): readonl
 }
 
 export function robotTouchesProps(robot: RobotState, props: readonly Platform[], distance = 0) {
-  const hulls = robotHulls({ ...robot, x: robot.x + robot.facing * distance })
+  if (!props.length) return false
+  const x = robot.x + robot.facing * distance
+  if (robot.definition?.kind !== 'repulsor') {
+    // Every point of a wheeled bot's hulls is within `reach` of the point it turns about (robotHulls), and
+    // polygonIntersects refuses a prop its hull's bounds miss: with none near, the hulls need not be made.
+    const top = robotTop(robot), reach = Math.max(Math.hypot(26, Math.max(Math.abs(top + RADIUS), Math.abs(-12 + RADIUS))), HALF_AXLE + RADIUS) + 1e-6
+    const cx = x, cy = robot.y - RADIUS
+    let near = false
+    for (let i = 0; i < props.length && !near; i++) {
+      const p = props[i]
+      near = !(cx + reach <= p.x || cx - reach >= p.x + p.w || cy + reach <= p.y || cy - reach >= p.y + p.h)
+    }
+    if (!near) return false
+  }
+  const hulls = robotHulls({ ...robot, x })
   return props.some(prop => hulls.some(hull => polygonIntersects(hull, prop, .001)))
 }
 
@@ -198,7 +213,8 @@ function wheelHeight(platforms: readonly Platform[], x: number, nearY: number, r
       if (dx <= 1e-7) continue
       const length = Math.hypot(dx, dy), projectionX = x - dy / length * RADIUS
       if (projectionX >= a[0] && projectionX <= b[0]) accept(a[1] + (x - a[0]) * dy / dx - RADIUS * length / dx)
-      for (const end of [a, b]) if (Math.abs(x - end[0]) < RADIUS) accept(end[1] - Math.sqrt(RADIUS ** 2 - (x - end[0]) ** 2))
+      if (Math.abs(x - a[0]) < RADIUS) accept(a[1] - Math.sqrt(RADIUS ** 2 - (x - a[0]) ** 2))
+      if (Math.abs(x - b[0]) < RADIUS) accept(b[1] - Math.sqrt(RADIUS ** 2 - (x - b[0]) ** 2))
     }
   }
   return Number.isFinite(height) ? height : null

@@ -38,8 +38,23 @@ export function groundAt(platforms: readonly Platform[], x: number, y: number, r
   let found: GroundSurface | null = null
   for (const platform of platforms) {
     if (x < platform.x || x > platform.x + platform.w) continue
-    for (const surface of platformSurfaces(platform, x))
+    if (!platform.polygon) {
+      const surface = platformSurface(platform, x)
       if (Math.abs(surface.y - y) <= reach && (!accepts || accepts(surface)) && (!found || surface.y < found.y)) found = surface
+      continue
+    }
+    // platformSurfaces, without a list per platform or a surface for each edge out of reach (this runs many times a step).
+    const points = platformOutline(platform)
+    for (let i = 0; i < points.length; i++) {
+      const a = points[i], b = points[(i + 1) % points.length], dx = b[0] - a[0]
+      if (dx <= 1e-7 || x < a[0] - 1e-7 || x > b[0] + 1e-7) continue
+      const slope = (b[1] - a[1]) / dx, surfaceY = a[1] + (x - a[0]) * slope
+      if (Math.abs(surfaceY - y) > reach) continue
+      if (accepts) {
+        const surface = { platform, y: surfaceY, angle: Math.atan(slope) }
+        if (accepts(surface) && (!found || surfaceY < found.y)) found = surface
+      } else if (!found || surfaceY < found.y) found = { platform, y: surfaceY, angle: Math.atan(slope) }
+    }
   }
   return found
 }

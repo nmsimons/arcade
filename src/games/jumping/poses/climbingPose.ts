@@ -3,7 +3,7 @@ import { handGeometry } from '../androidHand.ts'
 import { athletePose, presentedAthletePose } from '../athletePose.ts'
 import { FOREARM, HEAD_RADIUS, UPPER_ARM, add, lerp, mix, mixAngle, reachingBend, rotatePose, smooth, solveRear, transferPose } from '../athleteRig.ts'
 import type { AthletePose, Leg } from '../athleteRig.ts'
-import { climbBody, climbGait, climbNormal, ladderStance, climbPoint, holdLoad, rappelFrame, rappelWeight, ropePoint, ropePump } from '../climbables.ts'
+import { climbBody, climbGait, climbNormal, ladderRestRung, ladderStance, climbPoint, holdLoad, rappelFrame, rappelWeight, ropePoint, ropePump } from '../climbables.ts'
 import { FOOT_CONTACT, footPoint } from '../footwork.ts'
 import { nearestBoundary, pointInside } from '../geometry.ts'
 import { limbOnBend, limbReach } from '../limbPose.ts'
@@ -43,7 +43,11 @@ export function climbingPose(p: Player, turnAngle = 0): AthletePose {
   // (climbables.ts ladderStance). Frozen in the stroke it could hang by one high hand with a knee at its hip (the
   // owner: "When the player stops on a ladder the model should shift into a natural position. Sometimes it looks
   // super awkward.").
-  const stance = c.ladder && !boarding ? ladderStance(stroke.hip, c.ladder.bottom - c.ladder.top) : null
+  // The rung is the one picked where the climber stopped (athleteAnimation.ts advanceLadderRest), held through the
+  // blend back into the stroke.
+  const length = c.ladder ? c.ladder.bottom - c.ladder.top : 0, held = p.anim.ladderRest
+  const restRung = !c.ladder || boarding ? null : held?.ladder === c.index && held.feet !== undefined ? held.feet : ladderRestRung(stroke.hip, length)
+  const stance = restRung === null ? null : ladderStance(restRung)
   const rest = stance ? ladderRest(p) * (1 - smooth(c.hangBlend)) : 0
   const gait = stance && rest ? { ...stroke,
     hands: stroke.hands.map(hand => ({ distance: lerp(hand.distance, stance.hands, rest), lift: hand.lift * (1 - rest), planted: hand.planted || rest >= 1 })),

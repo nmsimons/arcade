@@ -1080,7 +1080,12 @@ The owner's next round (2026-12-12):
   hips 27 above it, both hands on the rung four above (56), just over the
   head; the body moves at most half a rung from where the climb has it, and
   rejoins the stroke over 0.16 s when the climb goes on
-  (climbables.ts `ladderStance`, `anim.ladderRest`). Frozen in its stroke it
+  (climbables.ts `ladderRestRung` and `ladderStance`, `anim.ladderRest`). The
+  rung is picked once, where the climber stops, and held until the stroke has
+  fully taken over again: picked afresh as the stroke moved off, it flipped a
+  whole rung on the first step of a restart and the limbs jumped up to 14 in
+  one tick. Stopping again before then, where another rung would be picked,
+  blends out first and then settles onto that rung. Frozen in its stroke it
   could hang by one high hand with a knee at its hip: the owner, "When the
   player stops on a ladder the model should shift into a natural position.
   Sometimes it looks super awkward." No stance where the ladder has no such

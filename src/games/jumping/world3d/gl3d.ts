@@ -936,8 +936,9 @@ export class Gl3D {
     const gl = this.gl, plan = this.plan, a: number[] = [], b: number[] = []
     for (const lamp of [...plan.lamps, ...plan.unmasked]) { a.push(lamp.x, lamp.y, 0, lamp.fade); b.push(lamp.aimX, lamp.aimY, lamp.halfAngle, 0) }
     while (a.length < MAX_LAMPS * 4) { a.push(0, 0, 0, 0); b.push(1, 0, 0, 0) }
-    gl.uniform4fv(u.lampA, a); gl.uniform4fv(u.lampB, b); gl.uniform1i(u.lampCount, plan.lamps.length)
-    if (u.lampTotal !== undefined) gl.uniform1i(u.lampTotal, plan.lamps.length + plan.unmasked.length)
+    const off = layerSkipped('3d-lamp-light')
+    gl.uniform4fv(u.lampA, a); gl.uniform4fv(u.lampB, b); gl.uniform1i(u.lampCount, off ? 0 : plan.lamps.length)
+    if (u.lampTotal !== undefined) gl.uniform1i(u.lampTotal, off ? 0 : plan.lamps.length + plan.unmasked.length)
     gl.uniform1i(u.masks, 1)
     if (u.region !== undefined) { gl.uniform1i(u.region, 4); gl.uniform1f(u.regionOn, plan.region ? 1 : 0) }
     if (u.regionRect !== undefined) gl.uniform4f(u.regionRect, ...(plan.region?.rect ?? [0, 0, 1, 1]))

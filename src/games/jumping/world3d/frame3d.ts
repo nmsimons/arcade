@@ -381,6 +381,9 @@ const FIGURE: PlaneSpec = { z: 0, share: 1, anySide: true, self: FIGURE_SELF }
 /** Whether a figure is climbing a ladder, so stands at the wall (the robot's own move there and back is eased, in render). */
 const onLadder = (actor: Player) => !!(actor.climbing && !actor.climbing.rope)
 
+/** Frames left to today's renderer after the GPU fails to draw one (two seconds at 60 frames a second), and the most. */
+const FAILURE_WAIT = 120, FAILURE_WAIT_MOST = 1920
+
 export class World3DFrame {
   private gl: Gl3D | null
   private builder = new SceneBuilder(new ShapeCache(), new SpriteCache())
@@ -411,8 +414,26 @@ export class World3DFrame {
   /** Running totals for measurement: the stages' times, lamp fields built, and lamps planned (summed over frames). */
   readonly totals = { recordMs: 0, buildMs: 0, drawMs: 0, lampBuilds: 0, lamps: 0, darkLamps: 0 }
 
+  private readonly canvas: HTMLCanvasElement | OffscreenCanvas
+  private readonly allowSoftware: boolean
+  private readonly listening = new AbortController()
+  /**
+   * A frame the GPU could not draw (a target it could not make, a context lost before its event came): why, and how
+   * many frames to leave to today's renderer before trying again. Each failure in a row waits twice as long, to a limit.
+   */
+  private failure?: { reason: string; wait: number; next: number }
+
   constructor(canvas: HTMLCanvasElement | OffscreenCanvas, allowSoftware = false) {
+    this.canvas = canvas; this.allowSoftware = allowSoftware
     this.gl = Gl3D.create(canvas, allowSoftware)
+    // A lost context takes every GPU object with it. Restored, the renderer starts again on it: the kept scenes,
+    // structure and textures upload on first use, as on the first frame.
+    const signal = this.listening.signal
+    canvas.addEventListener('webglcontextlost', () => console.warn("3D renderer: graphics context lost; today's renderer draws until it is restored."), { signal })
+    canvas.addEventListener('webglcontextrestored', () => {
+      this.gl?.dispose(); this.gl = Gl3D.create(this.canvas, this.allowSoftware); this.failure = undefined
+      console.info(`3D renderer: graphics context restored; ${this.gl ? 'drawing in 3D again' : 'it could not start again'}.`)
+    }, { signal })
   }
   get available() { return !!this.gl && !this.gl.lost }
 
@@ -433,6 +454,19 @@ export class World3DFrame {
     if (!this.told.has(key)) { this.told.add(key); console.warn(`3D renderer: left out art it cannot draw (${reason}).`) }
   }
 
+  /**
+   * The GPU could not draw the frame: today's renderer draws it, and the next ones for a while (FAILURE_WAIT frames,
+   * doubling with each failure in a row to FAILURE_WAIT_MOST); then 3D tries again. Said once for each reason.
+   */
+  private failed(error: unknown) {
+    const reason = `graphics failed: ${error instanceof Error ? error.message : String(error)}`
+    const next = Math.min(FAILURE_WAIT_MOST, this.failure?.next ?? FAILURE_WAIT)
+    this.failure = { reason, wait: next, next: next * 2 }
+    this.declined = reason
+    if (!this.told.has(reason)) { this.told.add(reason); console.warn(`3D renderer: ${reason}; today's renderer draws until 3D can try again.`) }
+    return null
+  }
+
   /** Draw `run`, or return null to leave the frame whole to today's renderer. */
   /** `structures`: terrain and mechanisms, which today's day and lamps cast from (LightingRenderer.casters). */
   render(run: Run, cameraView: Frame3DView, lighting: LightingDefinition, structures: readonly CasterGroup[], sources: LightSource[], dt: number) {
@@ -442,6 +476,7 @@ export class World3DFrame {
     const gl = this.gl
     if (!gl || gl.lost) return this.decline('WebGL unavailable')
     if (view.width < 1 || view.height < 1) return this.decline('empty view')
+    if (this.failure && this.failure.wait-- > 0) { this.declined = this.failure.reason; return null }
     const level = run.level, environment = level.environment
     const night = nightModeEnabled(lighting)
 
@@ -966,7 +1001,8 @@ export class World3DFrame {
       room, region, vanishing: v, rounding: r, air: { scale: air.a, e: air.e, f: air.f }, glow: { scale: glow.a, e: glow.e, f: glow.f }, daylight,
     }
     const built = performance.now()
-    gl.render(plan, retained.scenes, view)
+    try { gl.render(plan, retained.scenes, view) } catch (error) { return this.failed(error) }
+    this.failure = undefined
     const drawn = performance.now()
     this.declined = null; this.frames++
     this.totals.recordMs += recorded - started; this.totals.buildMs += built - recorded; this.totals.drawMs += drawn - built
@@ -1117,6 +1153,7 @@ export class World3DFrame {
   }
 
   dispose() {
+    this.listening.abort()
     this.gl?.dispose(); this.gl = null; this.retained = undefined; this.builder.cache?.clear(); this.builder.sprites?.clear()
   }
 }

@@ -644,8 +644,11 @@ export class Gl3D {
     this.structure = { ...this.meshArray(), revision: -1 }
     this.looseMesh = this.meshArray()
     gl.bindVertexArray(null)
-    canvas.addEventListener('webglcontextlost', () => { this.lost = true; this.uploads.clear(); this.textures.clear(); this.fieldBuffers.clear(); this.target = undefined; this.maskTarget = undefined },
-      { signal: this.listening.signal })
+    // Prevent the default so the browser restores the context; the owner (frame3d.ts) then builds a new Gl3D on it.
+    canvas.addEventListener('webglcontextlost', event => {
+      event.preventDefault(); this.lost = true
+      this.uploads.clear(); this.textures.clear(); this.fieldBuffers.clear(); this.target = undefined; this.maskTarget = undefined; this.region = undefined
+    }, { signal: this.listening.signal })
   }
 
   private program(vertexSource: string, fragmentSource: string, names: string[]): Program {
@@ -715,11 +718,28 @@ export class Gl3D {
     return (t ? t.width * t.height * (this.samples * 8 + 1) : 0) + (m ? m.width * m.height * (this.samples * 3 + m.layers * 2) : 0)
   }
 
+  /** A framebuffer with `attach`'s attachments; one the GPU cannot complete is deleted, and throws. */
   private framebuffer(attach: () => void) {
     const gl = this.gl, fbo = gl.createFramebuffer()!
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); attach()
-    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('3D frame target is incomplete.')
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fbo)
+      throw new Error('3D frame target is incomplete.')
+    }
     return fbo
+  }
+  /** Run `make`, which creates GPU objects into `made`; if it throws, delete what it made before passing the error on. */
+  private allocating<T>(made: (WebGLFramebuffer | WebGLRenderbuffer | WebGLTexture | null)[], make: () => T): T {
+    try { return make() } catch (error) {
+      const gl = this.gl
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindRenderbuffer(gl.RENDERBUFFER, null); gl.bindTexture(gl.TEXTURE_2D, null); gl.bindTexture(gl.TEXTURE_2D_ARRAY, null)
+      for (const object of made) {
+        if (object instanceof WebGLFramebuffer) gl.deleteFramebuffer(object)
+        else if (object instanceof WebGLRenderbuffer) gl.deleteRenderbuffer(object)
+        else if (object) gl.deleteTexture(object)
+      }
+      throw error
+    }
   }
   private storage(format: number, w: number, h: number, samples = this.samples) {
     const gl = this.gl, r = gl.createRenderbuffer()!
@@ -734,18 +754,23 @@ export class Gl3D {
     if (t?.width === width && t.height === height) return t
     this.releaseTarget()
     if (this.canvas.width !== width || this.canvas.height !== height) { this.canvas.width = width; this.canvas.height = height }
-    const color = this.storage(gl.RGBA8, width, height), depthStencil = this.storage(gl.DEPTH24_STENCIL8, width, height)
-    const fbo = this.framebuffer(() => {
-      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, color)
-      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, depthStencil)
+    const made: (WebGLFramebuffer | WebGLRenderbuffer | WebGLTexture)[] = []
+    this.target = this.allocating(made, () => {
+      const color = this.storage(gl.RGBA8, width, height), depthStencil = this.storage(gl.DEPTH24_STENCIL8, width, height)
+      made.push(color, depthStencil)
+      const fbo = this.framebuffer(() => {
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, color)
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, depthStencil)
+      })
+      const coverage = gl.createTexture()!
+      made.push(fbo, coverage)
+      gl.bindTexture(gl.TEXTURE_2D, coverage); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, width, height)
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
+      const coverageFbo = this.framebuffer(() => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, coverage, 0))
+      gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT)
+      gl.bindTexture(gl.TEXTURE_2D, null); gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+      return { width, height, fbo, color, depthStencil, coverageFbo, coverage }
     })
-    const coverage = gl.createTexture()!
-    gl.bindTexture(gl.TEXTURE_2D, coverage); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, width, height)
-    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
-    const coverageFbo = this.framebuffer(() => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, coverage, 0))
-    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT)
-    gl.bindTexture(gl.TEXTURE_2D, null); gl.bindFramebuffer(gl.FRAMEBUFFER, null)
-    this.target = { width, height, fbo, color, depthStencil, coverageFbo, coverage }
     return this.target
   }
   private releaseTarget() {
@@ -759,17 +784,23 @@ export class Gl3D {
     const gl = this.gl, m = this.maskTarget, layers = Math.min(MAX_LAMPS, Math.max(4, Math.ceil(fields / 4) * 4))
     if (m?.width === width && m.height === height && m.layers >= layers) return m
     if (m) { gl.deleteFramebuffer(m.fbo); gl.deleteFramebuffer(m.resolve); gl.deleteRenderbuffer(m.color); gl.deleteRenderbuffer(m.stencil); gl.deleteTexture(m.array) }
-    const color = this.storage(gl.RGBA8, width, height), stencil = this.storage(gl.STENCIL_INDEX8, width, height)
-    const fbo = this.framebuffer(() => {
-      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, color)
-      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.STENCIL_ATTACHMENT, gl.RENDERBUFFER, stencil)
+    // Gone, whether or not the new one can be made: a failed frame never draws into deleted objects next time.
+    this.maskTarget = undefined
+    const made: (WebGLFramebuffer | WebGLRenderbuffer | WebGLTexture)[] = []
+    this.maskTarget = this.allocating(made, () => {
+      const color = this.storage(gl.RGBA8, width, height), stencil = this.storage(gl.STENCIL_INDEX8, width, height)
+      made.push(color, stencil)
+      const fbo = this.framebuffer(() => {
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, color)
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.STENCIL_ATTACHMENT, gl.RENDERBUFFER, stencil)
+      })
+      const array = gl.createTexture()!
+      made.push(fbo, array)
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, array); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, width, height, layers)
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, v)
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, null)
+      return { width, height, layers, fbo, color, stencil, array, resolve: gl.createFramebuffer()! }
     })
-    const array = gl.createTexture()!
-    gl.bindTexture(gl.TEXTURE_2D_ARRAY, array); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, width, height, layers)
-    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, v)
-    gl.bindTexture(gl.TEXTURE_2D_ARRAY, null)
-    const resolve = gl.createFramebuffer()!
-    this.maskTarget = { width, height, layers, fbo, color, stencil, array, resolve }
     return this.maskTarget
   }
 

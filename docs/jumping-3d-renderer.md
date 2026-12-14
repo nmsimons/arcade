@@ -1049,6 +1049,17 @@ The owner's next round (2026-12-12):
   one gradient could take the rest of the frame with it. `unsupported` is still
   the first reason, on which today's WebGL renderer hands its whole frame to
   Canvas; `reasons` names every one, each said once.
+- **A lost graphics context comes back in 3D (stabilization item 4,
+  2026-12-14).** While the context is lost, Canvas draws. Restored, the 3D
+  renderer starts again on it (a new `Gl3D`; the kept scenes, structure and
+  textures upload on first use) and the same run goes on, with no reload. It
+  used to stay declined ("WebGL unavailable") for the rest of the mount, with
+  today's renderer drawing. A frame the GPU cannot draw (a target it cannot
+  make, a context lost before its event) is today's renderer's, said once,
+  and the next 120 frames are too, doubling with each failure in a row to
+  1920; then 3D tries again. Today's WebGL renderer, failing the same way,
+  leaves its frame to Canvas. Either used to throw out of the game's frame
+  and stop it.
 - **A doorway is one side step, both ways (supersedes section 8's going in).**
   Going in, the robot eases to the door's middle as today and then, still in
   profile, lifts its far leg once and steps sideways into the opening (0.2 to

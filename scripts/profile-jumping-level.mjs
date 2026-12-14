@@ -31,6 +31,9 @@
 //     --profile               Add one CPU-profiled episode per section, on the first bundle, for attribution.
 //                             Give that bundle readable names: --build <dir> --readable.
 //     --headed                A visible browser window, presented to the display at its refresh, in place of headless.
+//     --repeat N              A stress case: the level's terrain N times side by side, each copy walled off from the
+//                             next and carrying the level's lamps as far as the format allows (MAX_LIGHTS), so most
+//                             lamps stand out of the view's reach. Everything else stays in the first copy.
 //     --out <dir>             Results folder (default .local/perf/<level>-<time>).
 //
 // Each episode opens the level with its entrance moved to the section's start, waits for play, then runs
@@ -50,6 +53,7 @@ import { createHash } from 'node:crypto'
 import { execSync } from 'node:child_process'
 import { cpus } from 'node:os'
 import { parseLevel, snapToGround, spawnProblem } from '../src/games/jumping/level.ts'
+import { MAX_LIGHTS } from '../src/games/jumping/lightingDefinition.ts'
 // Every built-in level counts as completed, as the browser tests seed it, so the campaign never refuses a level's link.
 const levelIds = JSON.parse(await readFile(resolve('public/levels/jumping/index.json'), 'utf8')).levels
 const unlocked = await Promise.all(levelIds.map(async name => JSON.parse(await readFile(resolve('public/levels/jumping', name), 'utf8')).id))
@@ -74,8 +78,20 @@ const out = resolve(option('out') ?? `.local/perf/${basename(file, '.jump-level.
 await mkdir(out, { recursive: true })
 let snapshotPath = option('snapshot')
 if (!snapshotPath) { snapshotPath = join(out, `${basename(file, '.json')}.snapshot.json`); await copyFile(resolve('public/levels/jumping', file), snapshotPath) }
-const snapshotText = await readFile(snapshotPath, 'utf8'), snapshot = JSON.parse(snapshotText)
+/** The level's terrain `n` times side by side (--repeat), walled apart, with its lamps repeated up to the format's limit. */
+function repeated(source, n) {
+  if (!(n > 1)) return source
+  const wall = 200, pitch = source.width + wall, lights = source.lighting?.lights ?? [], copy = structuredClone(source)
+  copy.id = `${source.id}-repeat${n}`; copy.name = `${source.name} x${n}`; copy.width = n * pitch - wall
+  for (let k = 1; k < n; k++) {
+    copy.platforms.push({ x: k * pitch - wall, y: 0, w: wall, h: source.height }, ...source.platforms.map(p => ({ ...structuredClone(p), x: p.x + k * pitch })))
+    for (const light of lights) if (copy.lighting.lights.length < MAX_LIGHTS) copy.lighting.lights.push({ ...light, id: `${light.id}-repeat${k}`, x: light.x + k * pitch })
+  }
+  return copy
+}
+const snapshotText = await readFile(snapshotPath, 'utf8'), snapshot = repeated(JSON.parse(snapshotText), Number(option('repeat') ?? 1))
 const level = parseLevel(snapshot)
+if (option('repeat')) await writeFile(join(out, `${basename(file, '.jump-level.json')}.repeat${option('repeat')}.json`), JSON.stringify(snapshot))
 const renderers = Object.fromEntries(options('renderer').map(r => r.split('=')))
 const bundles = options('bundle').map(b => { const [name, dir] = b.split('='); return { name, dir: resolve(dir) } })
 if (!bundles.length) bundles.push({ name: 'current', dir: await buildBundle(join(out, 'bundle')) })
@@ -288,11 +304,18 @@ try {
       const backingBefore = await canvas.evaluate(c => `${c.width}x${c.height}`)
       const glBefore = await page.evaluate(() => window.perfGl ? { ...window.perfGl, calls: { ...window.perfGl.calls } } : null)
       if (threeD && !(await page.evaluate(() => !!window.jumpingWorld3D))) throw new Error('The 3D renderer is not running: build the bundle with this script (it compiles the 3D switch in)')
+      // The 3D renderer's own totals (frame3d.ts): lamps planned and frames drawn, and its stages' times.
+      const world3d = () => page.evaluate(() => { const w = window.jumpingWorld3D; return w ? { frames: w.frames, ...w.totals } : null })
+      const world3dBefore = threeD ? await world3d() : null
       const inputStart = await page.evaluate(() => { window.perfInput = true; window.perfOn = true; console.timeStamp('perf-input'); return performance.now() })
       const machineBefore = cpuTimes(), began = Date.now(); await page.keyboard.down('d')
       while (Date.now() - began < seconds * 1000) { await page.keyboard.down('Space'); await page.waitForTimeout(220); await page.keyboard.up('Space'); await page.waitForTimeout(680) }
       await page.keyboard.up('d')
       const machineCpuPercent = busyShare(machineBefore, cpuTimes())
+      const world3dAfter = threeD ? await world3d() : null
+      const drawn3d = world3dBefore && world3dAfter ? Math.max(1, world3dAfter.frames - world3dBefore.frames) : 0
+      const per3d = key => world3dAfter?.[key] === undefined ? undefined : +((world3dAfter[key] - world3dBefore[key]) / drawn3d).toFixed(2)
+      const world3dStats = drawn3d ? { frames: drawn3d, lampsPerFrame: per3d('lamps'), darkLampsPerFrame: per3d('darkLamps'), recordMs: per3d('recordMs'), buildMs: per3d('buildMs'), drawMs: per3d('drawMs') } : undefined
       const { frames: log, states, entryWorst, glAfter, allocated } = await page.evaluate(() => { window.perfOn = false; return { frames: window.perfFrames, states: window.perfStates, entryWorst: window.perfEntryWorst, glAfter: window.perfGl ? { ...window.perfGl, calls: { ...window.perfGl.calls } } : null, allocated: window.perfHeap.allocated } })
       const profile = profiled ? (await cdp.send('Profiler.stop')).profile : null
       const allocation = sampling ? allocationSummary((await cdp.send('HeapProfiler.stopSampling')).profile, Math.max(1, log.length)) : undefined
@@ -323,7 +346,7 @@ try {
         fps: +(steady.length / ((steady.at(-1) - steady[0]) / 1000)).toFixed(1), vsyncMs: +vsync.toFixed(2),
         frameCpuMs: stats(steady.map(t => byFrame.get(t))), frameIntervalMs: stats(steadyIntervals),
         missedFrames: steadyIntervals.filter(d => d > vsync * 1.5).length, steadyFrames: steady.length,
-        firstInputHitchMs: +Math.max(0, ...intervals(first)).toFixed(1), machineCpuPercent, states: stateCounts, errors, profile, threads, gc, allocation,
+        firstInputHitchMs: +Math.max(0, ...intervals(first)).toFixed(1), machineCpuPercent, world3d: world3dStats, states: stateCounts, errors, profile, threads, gc, allocation,
       }
     } finally { await page.close() }
   }
@@ -347,13 +370,14 @@ try {
   // first key press and the end, the garbage collected, and the WebGL work per frame.
   const traces = []
   if (flag('trace')) for (const section of sections) for (let v = 0; v < variants.length; v++) {
-    const { threads, garbageKBPerFrame, webgl, gc } = await episode(v, section, largest, false, true)
+    const { threads, garbageKBPerFrame, webgl, gc, world3d } = await episode(v, section, largest, false, true)
     // The GPU process's VSync thread only waits for the display (on Windows its one task spans the whole wait, so it
     // reads as 100% busy); it does no work for the page and is left out of the share.
     const gpu = threads.filter(t => /gpu/i.test(t.thread) && !/vsync/i.test(t.thread)).reduce((sum, t) => sum + t.busyPercent, 0)
-    traces.push({ variant: variants[v].name, section: section.key, size: largest.name, gpuProcessBusyPercent: +gpu.toFixed(1), garbageKBPerFrame, webgl, gc, threads })
+    traces.push({ variant: variants[v].name, section: section.key, size: largest.name, gpuProcessBusyPercent: +gpu.toFixed(1), garbageKBPerFrame, webgl, gc, world3d, threads })
     console.log(`Trace ${variants[v].name} ${section.key} ${largest.name}: GPU process ${gpu.toFixed(1)}%, garbage ${garbageKBPerFrame} KB/frame, `
       + (webgl ? `${webgl.glCallsPerFrame ? `${webgl.glCallsPerFrame} GL calls, ` : ''}${webgl.drawCallsPerFrame} draws,${webgl.trianglesPerFrame} triangles, ${webgl.uploadKBPerFrame} KB up/frame, ${webgl.gpuMemoryMB} MB held` : 'no WebGL counts')
+      + (world3d ? `, 3D lamps ${world3d.lampsPerFrame}/frame` : '')
       + (gc ? `, GC ${gc.minorCount} minor (${gc.minorMs} ms, worst ${gc.minorWorstMs}) ${gc.majorCount} major (${gc.majorMs} ms, worst ${gc.majorWorstMs}), ${gc.gcPercent}% of the time` : ''))
   }
 
@@ -395,7 +419,8 @@ try {
       const runs = results.filter(r => r.bundle === bundle.name && r.size === size.name && r.section === key)
       row[bundle.name] = { fps: median(runs.map(r => r.fps)), cpuP50: median(runs.map(r => r.frameCpuMs.p50)), cpuP95: median(runs.map(r => r.frameCpuMs.p95)), cpuP99: median(runs.map(r => r.frameCpuMs.p99)),
         entryHitch: median(runs.map(r => r.entryHitchMs)),
-        missed: median(runs.map(r => r.missedFrames)), machineCpu: median(runs.map(r => r.machineCpuPercent)), firstInputHitch: median(runs.map(r => r.firstInputHitchMs)), backing: [...new Set(runs.map(r => r.backing))].join(' | ') }
+        missed: median(runs.map(r => r.missedFrames)), machineCpu: median(runs.map(r => r.machineCpuPercent)), firstInputHitch: median(runs.map(r => r.firstInputHitchMs)), backing: [...new Set(runs.map(r => r.backing))].join(' | '),
+        ...runs[0]?.world3d ? { lamps: median(runs.map(r => r.world3d.lampsPerFrame)), darkLamps: median(runs.map(r => r.world3d.darkLampsPerFrame)), draw3dMs: median(runs.map(r => r.world3d.drawMs)), build3dMs: median(runs.map(r => r.world3d.buildMs)), record3dMs: median(runs.map(r => r.world3d.recordMs)) } : {} }
     }
     summary.push(row)
   }
@@ -408,6 +433,7 @@ try {
   await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 1) + '\n')
   for (const row of summary) console.log(`${row.size}  ${row.section.padEnd(10)} ` + variants.map(b => {
     const r = row[b.name]; return `${b.name}: ${r.fps} fps, CPU p50 ${r.cpuP50} / p95 ${r.cpuP95} / p99 ${r.cpuP99} ms, missed ${r.missed}, entry ${r.entryHitch} ms, first input ${r.firstInputHitch} ms, machine ${r.machineCpu}%`
+      + (r.lamps === undefined ? '' : `, 3D lamps ${r.lamps}/frame (dark ${r.darkLamps ?? '-'}), record ${r.record3dMs} build ${r.build3dMs} draw ${r.draw3dMs} ms`)
   }).join('  |  '))
   if (attribution) console.log('Top inclusive:', attribution.inclusive.slice(0, 15).map(r => `${r.percent}% ${r.name}`).join(', '))
   console.log('Report:', join(out, 'report.json'))

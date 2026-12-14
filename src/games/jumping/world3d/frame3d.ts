@@ -407,7 +407,8 @@ export class World3DFrame {
   frames = 0
   /** For probes: the last view drawn, and where the robot stood in it. */
   lastView?: { view: View3D; player: { x: number; y: number } }
-  readonly totals = { recordMs: 0, buildMs: 0, drawMs: 0, lampBuilds: 0 }
+  /** Running totals for measurement: the stages' times, lamp fields built, and lamps planned (summed over frames). */
+  readonly totals = { recordMs: 0, buildMs: 0, drawMs: 0, lampBuilds: 0, lamps: 0 }
 
   constructor(canvas: HTMLCanvasElement | OffscreenCanvas, allowSoftware = false) {
     this.gl = Gl3D.create(canvas, allowSoftware)
@@ -962,6 +963,7 @@ export class World3DFrame {
     const drawn = performance.now()
     this.declined = null; this.frames++
     this.totals.recordMs += recorded - started; this.totals.buildMs += built - recorded; this.totals.drawMs += drawn - built
+    this.totals.lamps += lamps.length
     const stats: WorldFrameStats & { planes: number; renderer: '3d' } = {
       lights: lamps.length, edges: 0, bufferBytes: 0, backend: 'webgl', sources, ops: recorder.ops.length, hits: 0, misses: 0, ellipses: 0, sprites: 0,
       vertices: builder.vertexView.length, passes: builder.passes.length, recordMs: recorded - started, buildMs: built - recorded, drawMs: drawn - built,

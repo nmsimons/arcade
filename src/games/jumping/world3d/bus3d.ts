@@ -41,6 +41,15 @@ export function busPlacement(goal: Goal, ending: BusEnding | undefined, boarding
   return { x: goal.x, y: road, z: CUT_Z + (WALL_Z - CUT_Z) * route.depth, ground: road - drop * s, scale: s, door: frame.door, cabin: frame.cabin }
 }
 
+/**
+ * Where the bus painted on the sky's plane is this frame, once it is on the painted road (`at: 'far'`): only behind a
+ * landscape, where the road away is painted (frame3d.ts). Without one nothing carries the bus on past the ground's far
+ * edge (docs/jumping-3d-stabilization.md, item 6).
+ */
+export function busFarRoute(goal: Goal, ending: BusEnding | undefined, drop: number, landscape: boolean) {
+  return landscape && ending ? busRoute(goal, ending.elapsed, drop) : undefined
+}
+
 /** The body behind its back and its wheels. */
 export function busSolid(mesh: MeshBuilder, at: BusPlacement, id: number, floor: number) {
   const { half, roof, corner, clearance, skirt } = BUS_STANDING, s = at.scale

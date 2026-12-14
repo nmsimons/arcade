@@ -27,9 +27,9 @@ import { clearOfStructure } from './wallClear.ts'
 import { drawLandscape, hasRegionLighting } from '../environment.ts'
 import { drawTerrainGroundCover, groundCoverRoots } from '../terrainGroundCover.ts'
 import { BUS_STEP_SECONDS, BUS_STEP_UP, drawBusFar, drawBusStanding, drawBusStopSign } from '../busEndingRender.ts'
-import { BUS_LENGTH, busPaving, busPlacement, busShade, busSolid } from './bus3d.ts'
+import { BUS_LENGTH, busFarRoute, busPaving, busPlacement, busShade, busSolid } from './bus3d.ts'
 import { busEndingFrame } from '../busEnding.ts'
-import { BUS_BODY, BUS_ROAD, HAZE_SKY, busRoadDrop, busRoute, drawBusStopSection, busHeading, drawRoadDistance, hillTop, roadShift, stopGroundLeft } from '../busRoad.ts'
+import { BUS_BODY, BUS_ROAD, HAZE_SKY, busRoadDrop, drawBusStopSection, busHeading, drawRoadDistance, hillTop, roadShift, stopGroundLeft } from '../busRoad.ts'
 import { EnvironmentLighting } from '../environmentLighting.ts'
 import { DAY_AMBIENT_EXPOSURE, DAYLIGHT_DIRECTION } from '../daylight.ts'
 import { ambientExposure, nightModeEnabled } from '../ambientLight.ts'
@@ -714,7 +714,7 @@ export class World3DFrame {
       }
       // The bus once it has left the room, on the painted road: lit as its solid was, so it does not change as it hands
       // over at the ground's far edge, then thinned with distance as the road is (busRoad.ts).
-      const farRoute = environment?.kind === 'landscape' && level.goal?.kind === 'bus' && run.busDeparture ? busRoute(level.goal, run.busDeparture.elapsed, roadDrop) : undefined
+      const farRoute = level.goal?.kind === 'bus' ? busFarRoute(level.goal, run.busDeparture, roadDrop, environment?.kind === 'landscape') : undefined
       if (farRoute?.at === 'far') on(SKY, () => paint(ctx, .65, () => {
         const goal = level.goal!, frame = busEndingFrame(run.busDeparture!)
         ctx.save(); ctx.beginPath(); ctx.rect(0, 0, level.width, levelHeight(level)); ctx.clip()

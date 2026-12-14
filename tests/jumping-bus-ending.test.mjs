@@ -393,3 +393,45 @@ test('ground cover is bare on the stop\'s actual paving only: elevated tops and 
     }
   }
 })
+
+// docs/jumping-3d-stabilization.md, item 6: a valid bus stop must leave completely in 3D on either background. Without a
+// landscape nothing carries the bus on past the room's far edge yet, and how it should leave there is the owner's call,
+// so those cases are recorded as todo until it is designed.
+for (const background of ['landscape', 'interior', 'none']) test(`in 3D the bus leaves completely, ${background === 'none' ? 'with no environment' : `before a${background === 'interior' ? 'n' : ''} ${background}`}`,
+  { todo: background === 'landscape' ? undefined : 'no indoor departure is designed: the bus vanishes at the far edge' }, async () => {
+    const { busFarRoute, busPlacement } = await import('../src/games/jumping/world3d/bus3d.ts')
+    const { busRoadDrop, BUS_RIDE_START } = await import('../src/games/jumping/busRoad.ts')
+    const level = busLevel()
+    if (background === 'none') delete level.environment
+    else if (background === 'interior') level.environment = { kind: 'interior', walls: [] }
+    assert.deepEqual(levelProblems(level), [], 'a valid bus stop')
+    // Boarded under normal controls, as the game hands it over (UntitledJumpingGame.tsx).
+    const run = createRun(level)
+    for (let i = 0; i < 60 * 7 && !run.finished; i++) stepRun(run, { ...NEUTRAL_INPUT, move: 1 })
+    assert.ok(run.finished && run.exit)
+    const goal = level.goal, drop = busRoadDrop(goal, level.platforms), landscape = level.environment?.kind === 'landscape'
+    const ending = createBusDeparture(goal, run.player, { x: 0, y: 0, zoom: 1 })
+    let complete = false, last, lastScale = 1, handedAt, goneAt
+    const seen = []
+    while (!complete) {
+      complete = advanceBusEnding(ending, 1 / 60)
+      const solid = busPlacement(goal, ending, run.exit.elapsed, drop), far = busFarRoute(goal, ending, drop, landscape)
+      const drawn = solid ? 'solid' : far?.at === 'far' ? 'painted' : 'none', t = ending.elapsed.toFixed(3)
+      if (drawn !== seen.at(-1)) seen.push(drawn)
+      if (drawn !== 'none') {
+        const scale = solid ? solid.scale : far.scale
+        assert.ok(scale <= lastScale + 1e-9 && lastScale - scale < .03, `no jump in size at ${t}`)
+        lastScale = scale
+        // The passenger rides in the rear window all the way.
+        if (ending.elapsed > BUS_RIDE_START) assert.equal(busEndingFrame(ending).cabin?.sit, 1, `seated at ${t}`)
+      }
+      if (last === 'solid' && drawn !== 'solid') { handedAt = ending.elapsed; assert.equal(drawn, 'painted', `drawn by neither at ${t}, just after the solid`) }
+      if (last !== 'none' && drawn === 'none') goneAt = ending.elapsed
+      last = drawn
+    }
+    assert.deepEqual(seen, ['solid', 'painted', 'none'], 'solid in the room, painted up the road, then gone for good')
+    assert.ok(handedAt > BUS_RIDE_START && goneAt > handedAt)
+    // Gone while still big enough to read (over the crest), and a moment of empty road before the results screen.
+    assert.ok(BUS_ENDING_SECONDS - goneAt >= 1.5, `${(BUS_ENDING_SECONDS - goneAt).toFixed(2)} s of empty road`)
+    assert.equal(busEndingFrame(ending).phase, 'On your way')
+  })

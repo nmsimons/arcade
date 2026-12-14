@@ -110,7 +110,7 @@ export function scaledWater(water: WaterLevels, size: number): WaterLevels {
  * state as gravityFrame.ts does. Angles, times and amounts are left alone, and so are poses and other offsets
  * in the body's own units, which only the controller and poses read, in the frame.
  */
-type Visit = {
+export type Visit = {
   length: (target: object, key: string) => void
   reference: (target: object, key: string, map: (value: never) => unknown) => void
   /** A rope's particles: their x, y, oldX and oldY are lengths, handled together (see NodeRecord). */
@@ -122,8 +122,8 @@ function walk(p: Player, visit: Visit, allRopes: boolean, mapContacts: boolean, 
   // One object can hang from two places (a rope grip's wall is also its wall pose): each value scales once.
   const lengths = (target: object | null | undefined, ...keys: string[]) => {
     if (!target) return
-    const done = measured.get(target) ?? new Set<string>()
-    measured.set(target, done)
+    let done = measured.get(target)
+    if (!done) measured.set(target, done = new Set<string>())
     for (const key of keys) if (typeof (target as Record<string, unknown>)[key] === 'number' && !done.has(key)) { done.add(key); visit.length(target, key) }
   }
   const points = (list: readonly (readonly number[] | null)[] | undefined) => {
@@ -233,49 +233,69 @@ function walk(p: Player, visit: Visit, allRopes: boolean, mapContacts: boolean, 
 }
 
 /**
+ * Walk a body's sized state as entering (`size` given) or leaving (no `size`) a frame does, its references mapped
+ * into the frame's copies or back to the world's. enterSizeFrame and leaveSizeFrame are this walk with a visitor;
+ * it is exported so a test can hold another form of them to the same walk.
+ */
+export function walkSizedBody(p: Player, visit: Visit, size: number | undefined, allRopes = false, world?: ContactWorld, gripOnly = false) {
+  const byId = world && new Map(world.colliders.map(c => [c.id, c])), collider = (c: PlayerCollider) => byId?.get(c.id) ?? c
+  walk(p, visit, allRopes, !!world, size === undefined ? { platform: worldPlatform, ladder: worldLadder, rope: worldRope, collider }
+    : { platform: b => scaledPlatform(b, size), ladder: l => scaledLadder(l, size), rope: r => scaledRope(r, size), collider }, gripOnly)
+}
+
+/**
  * A rope's particles as they entered: the particle objects, then each one's x, y, oldX and oldY before and after
  * scaling, four to a particle. A held rope enters the frame on every pass of the rope solver, so its particles
  * are kept in flat arrays rather than one record per value; the rule for leaving is the same.
  */
 interface NodeRecord { nodes: RopeState['nodes'][number][]; original: Float64Array; entered: Float64Array }
-const NODE_KEYS = ['x', 'y', 'oldX', 'oldY'] as const
 
-/** What entering changed, so leaving restores every value the frame did not change exactly. */
-export interface SizeFrame { size: number; entered: Map<object, Map<string, { original: unknown; entered: unknown }>>; nodes: Map<RopeState['nodes'], NodeRecord> }
+/**
+ * What entering changed, so leaving restores every value the frame did not change exactly. Each object's values are
+ * kept three to an entry, key, original and entered, in the order they entered; a later entry for the same key
+ * stands for it (enteredValue).
+ */
+export interface SizeFrame { size: number; entered: Map<object, unknown[]>; nodes: Map<RopeState['nodes'], NodeRecord> }
+/** The last entry for `key` among an object's entered values, as its index, or -1. */
+function enteredValue(values: unknown[] | undefined, key: string) {
+  if (values) for (let i = values.length - 3; i >= 0; i -= 3) if (values[i] === key) return i
+  return -1
+}
 
 /** Scale a body's state into its frame: divided by its size, its references swapped for the frame's copies. */
 export function enterSizeFrame(p: Player, size: number, allRopes = false, world?: ContactWorld, gripOnly = false): SizeFrame {
   const frame: SizeFrame = { size, entered: new Map(), nodes: new Map() }
   const record = (target: object, key: string, value: unknown) => {
-    const values = frame.entered.get(target) ?? new Map()
-    frame.entered.set(target, values)
+    let values = frame.entered.get(target)
+    if (!values) frame.entered.set(target, values = [])
     const record = target as Record<string, unknown>
-    values.set(key, { original: record[key], entered: value }); record[key] = value
+    values.push(key, record[key], value); record[key] = value
   }
-  const byId = world && new Map(world.colliders.map(c => [c.id, c]))
-  walk(p, {
+  walkSizedBody(p, {
     length: (target, key) => record(target, key, (target as Record<string, number>)[key] / size),
     reference: (target, key, map) => { const value = (target as Record<string, unknown>)[key]; if (value) record(target, key, map(value as never)) },
     nodes: list => {
+      // Each particle's x, y, oldX and oldY, four to a particle (NodeRecord), read and written by name: this runs
+      // on every pass of the rope solver for a held rope.
       const original = new Float64Array(list.length * 4), entered = new Float64Array(list.length * 4)
-      for (let i = 0; i < list.length; i++) {
-        const node = list[i] as unknown as Record<string, number>
-        for (let k = 0; k < 4; k++) { const key = NODE_KEYS[k], value = node[key]; original[i * 4 + k] = value; entered[i * 4 + k] = node[key] = value / size }
+      for (let i = 0, j = 0; i < list.length; i++, j += 4) {
+        const node = list[i], x = node.x, y = node.y, oldX = node.oldX, oldY = node.oldY
+        original[j] = x; original[j + 1] = y; original[j + 2] = oldX; original[j + 3] = oldY
+        entered[j] = node.x = x / size; entered[j + 1] = node.y = y / size; entered[j + 2] = node.oldX = oldX / size; entered[j + 3] = node.oldY = oldY / size
       }
       frame.nodes.set(list, { nodes: list.slice(), original, entered })
     },
-  }, allRopes, !!world, { platform: b => scaledPlatform(b, size), ladder: l => scaledLadder(l, size), rope: r => scaledRope(r, size),
-    collider: c => byId?.get(c.id) ?? c }, gripOnly)
+  }, size, allRopes, world, gripOnly)
   if (p.anim.pending) throw new Error('A sized body animates every step; its deferred animation would hold world references.')
   return frame
 }
 
 /** Undo a query's frame: every value and reference returns exactly as it was. */
 export function restoreSizeFrame(frame: SizeFrame) {
-  for (const [target, values] of frame.entered) for (const [key, { original }] of values) (target as Record<string, unknown>)[key] = original
-  for (const { nodes, original } of frame.nodes.values()) for (let i = 0; i < nodes.length; i++) {
-    const node = nodes[i] as unknown as Record<string, number>
-    for (let k = 0; k < 4; k++) node[NODE_KEYS[k]] = original[i * 4 + k]
+  for (const [target, values] of frame.entered) for (let i = 0; i < values.length; i += 3) (target as Record<string, unknown>)[values[i] as string] = values[i + 1]
+  for (const { nodes, original } of frame.nodes.values()) for (let i = 0, j = 0; i < nodes.length; i++, j += 4) {
+    const node = nodes[i]
+    node.x = original[j]; node.y = original[j + 1]; node.oldX = original[j + 2]; node.oldY = original[j + 3]
   }
 }
 
@@ -285,12 +305,11 @@ export function restoreSizeFrame(frame: SizeFrame) {
  */
 export function leaveSizeFrame(p: Player, frame: SizeFrame, allRopes = false, world?: ContactWorld, gripOnly = false) {
   const { size } = frame
-  const byId = world && new Map(world.colliders.map(c => [c.id, c]))
   const restore = (target: object, key: string, convert: (value: unknown) => unknown) => {
-    const record = target as Record<string, unknown>, before = frame.entered.get(target)?.get(key)
-    record[key] = before && before.entered === record[key] ? before.original : convert(record[key])
+    const record = target as Record<string, unknown>, values = frame.entered.get(target), at = enteredValue(values, key)
+    record[key] = at >= 0 && values![at + 2] === record[key] ? values![at + 1] : convert(record[key])
   }
-  walk(p, {
+  walkSizedBody(p, {
     length: (target, key) => restore(target, key, value => (value as number) * size),
     reference: (target, key, map) => restore(target, key, value => value && map(value as never)),
     nodes: list => {
@@ -299,16 +318,17 @@ export function leaveSizeFrame(p: Player, frame: SizeFrame, allRopes = false, wo
       const entered = frame.nodes.get(list)
       let moved: Map<object, number> | undefined
       for (let i = 0; i < list.length; i++) {
-        const node = list[i] as unknown as Record<string, number>
-        let at = entered?.nodes[i] === list[i] ? i : -1
-        if (at < 0 && entered) at = (moved ??= new Map(entered.nodes.map((n, j) => [n, j]))).get(list[i]) ?? -1
-        for (let k = 0; k < 4; k++) {
-          const key = NODE_KEYS[k], value = node[key]
-          node[key] = at >= 0 && entered!.entered[at * 4 + k] === value ? entered!.original[at * 4 + k] : value * size
-        }
+        const node = list[i]
+        let at = entered?.nodes[i] === node ? i : -1
+        if (at < 0 && entered) at = (moved ??= new Map(entered.nodes.map((n, j) => [n, j]))).get(node) ?? -1
+        const x = node.x, y = node.y, oldX = node.oldX, oldY = node.oldY
+        if (at < 0) { node.x = x * size; node.y = y * size; node.oldX = oldX * size; node.oldY = oldY * size; continue }
+        const was = entered!.entered, then = entered!.original, j = at * 4
+        node.x = was[j] === x ? then[j] : x * size; node.y = was[j + 1] === y ? then[j + 1] : y * size
+        node.oldX = was[j + 2] === oldX ? then[j + 2] : oldX * size; node.oldY = was[j + 3] === oldY ? then[j + 3] : oldY * size
       }
     },
-  }, allRopes, !!world, { platform: worldPlatform, ladder: worldLadder, rope: worldRope, collider: c => byId?.get(c.id) ?? c }, gripOnly)
+  }, undefined, allRopes, world, gripOnly)
 }
 
 /** Run a read-only query on a sized body in its frame; its state is untouched afterward. */

@@ -342,6 +342,9 @@ In order of what they cost a player on this laptop:
    the step (inclusive time): `solveRope` 41%, `stepRepulsorBot` 28%, the size-frame walk
    (`enterSizeFrame`/`leaveSizeFrame`) 20%, `botNavigationGraph` 16%. Those are where to look next; the step's
    time is not the renderer's.
+   *[The simulation pass](#the-simulation-pass) took 13% off Spelunk III's mean step and up to 31% off other
+   robot rope rooms. Warm, Spelunk III now keeps 55 to 56 fps on either renderer, against 52 to 55 before. The
+   graph's share turned out to be one-off builds.*
 2. **Spelunk III's GPU at the large size.** *Fixed by [the lamp pass](#the-lamp-pass): 22% of the GPU process and
    60 fps, the picture unchanged. What follows is how it stood before.* On 3D it is still GPU-bound at 1920x1080 DPR 2 (80 to 84% of the GPU
    process, 44 to 54 fps). With the backdrop fixed, leaving out any one of the lamp masks (one multisampled pass
@@ -542,3 +545,240 @@ New tests, `tests/jumping-3d-lamp-reach.test.mjs`:
 
 The runs are in `.local/perf/laptop/lamps/`. The reverted scissor and tiles are kept there too, in
 `split/v-kept-full/`.
+
+## The simulation pass
+
+A follow-up on the same laptop and branch, after `3fa14a41`: make the simulation step cheaper without changing
+a single result. Two changes were kept, two were tried and reverted, and the rest of the step was measured and
+left alone. Every golden trace, medal route and tap-hold route ends exactly as before (Which Way Is Down still
+fails, as it has since `f4fb8182`), and the 112 timed scripts end in the same place on both builds.
+
+This section is here rather than in [the performance notes](jumping-performance.md) because it continues this
+laptop's measured passes, with the same machine, methods and bar, and answers item 1 of
+[What remains rough](#what-remains-rough). The performance notes point here.
+
+### How it was measured
+
+- **The step, in Node.** The benchmark's scripts (`scripts/benchmark-jumping-simulation.mjs`, frame cadence: two
+  120 Hz ticks and the poses a frame) replayed in one process with both builds loaded side by side, alternating
+  build by build and script by script (`.local/perf/laptop/sim/ab.mjs`). This laptop's speed drifts by a factor
+  of two with its temperature: the same Scaffold V script took 3.4 ms a tick warm and 1.7 ms cool. Separate runs
+  minutes apart could not tell a 10% change from the drift; interleaving can. With three or four rounds, rooms no
+  change touches moved by up to 3% either way, so smaller differences are noise. Two rounds are noisier (below).
+- **Profiles.** An in-process CPU profile of each heavy room's scripts (200 µs sampling), read by inclusive share
+  of the step.
+- **The browser.** `scripts/profile-jumping-level.mjs` on production bundles of each commit, interleaved episode
+  by episode, at the bar's size (1280x800 DPR 1.5), with traced episodes for garbage and collection.
+
+### Where the step's time went
+
+Inclusive share of the step, explorer scripts, before this pass:
+
+| Room | Rope solver | of it, the size-frame walk | Robots | of it, graph builds | Props | Poses and animation |
+|---|---|---|---|---|---|---|
+| Spelunk III | 45% | 23% | 29% | 15% | 7% | 9% |
+| Scaffold V | 72% | 49% | 14% | 0% | 0% | 9% |
+| Ascent | 67% | 42% | 14% | 3% | 0% | 10% |
+| Scaffold IV | 65% | 39% | 20% | 2% | 0% | 10% |
+| Waterline II | 7% | 7% | 30% | 6% | 17% | 11% |
+| World 1 | 5% | 0% | 12% | 0% | 40% | 11% |
+| Exit II | 12% | 0% | 0% | 0% | 39% | 23% |
+| Escapade | 1% | 0% | 0% | 0% | 54% | 12% |
+
+The rope solver's cost in the robot rooms is the robot holding a rope, not the player: the player climbs for
+under a quarter of any of these scripts. A robot larger than the player (`Player.size`) holds the rope in its own
+frame, scaled by 1/size, and the rope solver carries it into that frame and back on every pass, 32 or more a step.
+The constraint itself (`constrainRopeBody`) was 4 to 6% of the step; the frame's bookkeeping around it was 20 to
+50%.
+
+### What changed
+
+1. **The size frame keeps its record flat** (`b68be9bc`, kept). Entering kept each value in a map of maps of
+   `{ original, entered }` records, and read and wrote each rope particle through a list of key names. It now
+   keeps an object's values three to an entry in one list, and reads particles by name. Every value enters and
+   leaves exactly as before. `tests/jumping-size-frame.test.mjs` holds the new form to the old one, written out in
+   the test, on body states taken every six ticks from Scaffold V and Ascent, in every mode, with seeded changes
+   made in the frame (values changed, rewritten unchanged, set to -0, particles replaced, reversed and added).
+   Broken on purpose, it fails on the first tick.
+
+   Node, interleaved against `3fa14a41` (explorers, two rounds):
+
+   | Room | Tick mean, ms | Tick p95 | Frame p95 | Collection a run |
+   |---|---|---|---|---|
+   | Spelunk III | 6.17 → 5.28 (-15%) | 17.45 → 17.51 | 36.42 → 36.29 | 112 → 89 ms |
+   | Scaffold V | 5.12 → 3.52 (-31%) | 7.71 → 5.23 | 16.28 → 11.19 | 74 → 58 ms |
+   | Ascent | 4.32 → 3.17 (-27%) | 8.61 → 6.88 | 18.22 → 14.89 | 65 → 62 ms |
+   | Scaffold IV | 3.37 → 2.36 (-30%) | 9.44 → 5.90 | 19.42 → 12.18 | 58 → 42 ms |
+   | Waterline II | 3.08 → 3.03 (-2%) | 5.34 → 5.21 | 11.14 → 11.00 | 63 → 70 ms |
+   | Scaffold III | 1.70 → 1.37 (-19%) | 5.78 → 4.10 | 12.54 → 8.67 | 44 → 35 ms |
+
+   Browser, interleaved, 1280x800 DPR 1.5, today's renderer (frame CPU p95 in ms, garbage a frame in KB, worst
+   collection pause in ms):
+
+   | Room, section | Frame p95, ms | Missed frames | Garbage a frame, KB | Worst pause, ms |
+   |---|---|---|---|---|
+   | Scaffold V, 300:1375 | 19.3 → 20.1 | 7 → 4 | 3643 → 3055 | 4.2 → 5.6 |
+   | Scaffold V, 800:625 | 10.1 → 11.3 | 9 → 8 | 2453 → 2413 | 3.2 → 4.4 |
+   | Ascent, 200:4905 | 16.5 → 14.7 | 6 → 2 | 3729 → 3178 | 8.0 → 3.2 |
+   | Ascent, 1225:1738 | 16.0 → 15.2 | 4 → 4 | 3284 → 3014 | 7.0 → 8.4 |
+   | Spelunk III, 150:3820 | 15.6 → 17.1 | 2 → 0 | 4058 → 3867 | 8.8 → 4.6 |
+   | Spelunk III, 2500:3110 | 18.5 → 15.9 | 2 → 0 | 3956 → 3554 | 5.6 → 2.6 |
+
+   The browser's episodes run right and jump from two fixed starts, and the robot spends little of them on a
+   rope; the explorer scripts wander, and its robot follows them onto ropes. So the Node figures show the change
+   more clearly. Garbage fell in every section.
+
+2. **A sleeping prop's support is checked against bounds read once** (`89cc22b3`, kept). Each step, each sleeping
+   prop's support query copied the list of every solid but itself, hundreds of convex terrain pieces, and tested
+   each one's bounds again. The bounds are now read once a step into flat numbers, and the query is given only the
+   solids whose bounds meet its probe, which are the only ones it could hit (`roundQueryNear`). The hits and
+   their order are the same; `tests/jumping-step-allocation.test.mjs` holds it to the old form on seeded scenes
+   of circles, polygons and boxes.
+
+   Node, interleaved against `b68be9bc` (explorers, three rounds):
+   
+   | Room | Tick mean, ms | Tick p95 | Frame p95 | Collection a run |
+   |---|---|---|---|---|
+   | Spelunk III | 5.33 → 5.06 (-5%) | 17.21 → 16.78 | 35.95 → 34.95 | 90 → 89 ms |
+   | World 1 | 2.84 → 2.81 (-1%) | 6.26 → 6.59 | 12.66 → 13.49 | 150 → 143 ms |
+   | Waterline II | 2.82 → 2.80 (-1%) | 4.51 → 4.59 | 9.58 → 9.65 | 54 → 59 ms |
+   | Exit II | 2.30 → 2.14 (-7%) | 6.39 → 6.28 | 14.69 → 14.27 | 77 → 60 ms |
+   | Escapade | 2.26 → 2.02 (-11%) | 3.75 → 3.39 | 8.78 → 7.83 | 70 → 62 ms |
+   
+   Browser, interleaved, 1280x800 DPR 1.5, today's renderer: Escapade frame p95 16.9 → 16.7 and 17.0 → 16.3 ms
+   in its two sections, Exit II 26.0 → 23.6 and 18.7 → 18.3 ms. Garbage a frame moved by under 7% either way.
+
+3. **Skip a rope particle beyond every contact box at once** (reverted). In the rope solver's contact loop, a
+   particle outside the union of the nearby boxes misses each of them. Exact, but no gain beyond the noise
+   (0.97 to 1.03 across five rooms): in caves the boxes are large and their union holds the whole rope.
+4. **A list instead of a set for the walk's measured keys** (reverted): no gain beyond the noise.
+
+### What was found and left
+
+- **The robot's planning is built once, not every step.** The navigation graph is cached per run and body size,
+  and rebuilt only when the water crosses a 40-unit band. No explorer script moved the water that far. Every
+  graph cost in the profiles is a one-off build. Spelunk III builds two: its robot's own (size 1.35, about
+  0.75 s) the first time it plans, and the player's (size 1, about 0.56 s) the first time it predicts where the
+  player is going, which in the runner script is at tick 175, mid-play. Route searches from the graph were 0.1% of
+  the step. In Waterline II the graph is likewise built once; the water key stayed put.
+- **A held rope's frame cannot be entered once a step instead of once a pass.** Between body constraints, the
+  pass loop pushes the grip off a wall it reads from the rider's own `climbing.wall` (`load.wall`) in world units;
+  in the frame for the whole step it would read frame units. A rider of size 1 already skips the frame.
+- **The sleeping-rope check scales with the level, but costs little**: filtering the platforms near a rope and
+  testing whether it may sleep took 0.5 to 1.4% of the step in every room. A spatial lookup would save less than
+  the noise.
+- **Poses and animation** take 9 to 12% of the time in most rooms and 23% in Exit II, mostly the clearance
+  checks of slide entries and dry turns. The runner explorer reverses and slides far more than a player does,
+  so the scripts overstate it.
+- **Spelunk III's tick p95 did not move** (17.5 ms in the warm runs). Profiled on their own, its slowest tenth
+  of steps spend two thirds of their time in the rope solver with the robot on the ground and the player off the
+  ropes: ropes swinging free after a release, solved at full passes until they settle. Most of the rest is the
+  player-size graph build. That is the rope's own work, with no exact shortcut found.
+- **What remains in the robot rooms** is the rope solver itself (constraints, contacts and bends, already on flat
+  numbers) and the rest of the size-frame walk (10 to 27%), mostly its generic walk over the climb's objects. A
+  hand-written walk for the grip alone would be faster but would repeat the walk's knowledge of which values are
+  lengths, and drift from it.
+- **Props** in World 1, Exit II and Escapade: building the correction stage's neighbourhoods over every solid
+  each step (8% in Escapade), and each resting box's support against every barrier (6%). Both scale with the
+  level; neither was changed here.
+
+### How well the scripts stand for play
+
+Recorded medal routes exist for 14 rooms, none of them heavy. Against the explorer scripts in those rooms:
+
+| Room | Explorers: tick mean / p95 | Medal route: tick mean / p95 |
+|---|---|---|
+| Drain | 0.77 / 1.92 | 0.62 / 1.43 |
+| Coins | 0.54 / 1.53 | 1.08 / 1.79 |
+| Which Way Is Down | 0.40 / 0.80 | 0.44 / 0.94 |
+| Full Tilt | 0.40 / 4.30 | 0.39 / 0.66 |
+| Loopholes | 0.30 / 0.51 | 0.51 / 1.11 |
+| jk | 0.18 / 0.33 | 0.19 / 0.37 |
+| drift | 0.18 / 0.29 | 0.20 / 0.48 |
+| Boxes | 0.14 / 0.23 | 0.17 / 0.27 |
+| Spire I | 0.13 / 0.20 | 0.25 / 0.58 |
+| 05 | 0.11 / 0.16 | 0.15 / 0.22 |
+| 03 | 0.11 / 0.31 | 0.18 / 0.29 |
+| curling | 0.10 / 0.15 | 0.15 / 0.25 |
+| Lock Out 2 | 0.08 / 0.15 | 0.18 / 0.32 |
+| nine | 0.04 / 0.07 | 0.03 / 0.05 |
+
+A route reaches further into its room than an explorer does, where the mechanisms are, so its mean tick is
+usually higher (up to twice, Lock Out 2 and Coins). An explorer's p95 can be far higher (Full Tilt 4.3 against
+0.66 ms), from a spike a player never meets. Neither covers a heavy room. The heavy rooms' figures here are the
+explorers' and should be read as such.
+
+### Results
+
+Every room, Node, interleaved against `3fa14a41` (explorers, two rounds; the 15 dearest of 49):
+
+| Room | Tick mean, ms | Tick p95 | Frame p95 | Collection a run |
+|---|---|---|---|---|
+| Spelunk III | 3.00 → 2.61 (-13%) | 8.91 → 8.81 | 18.69 → 18.45 | 79 → 71 ms |
+| Scaffold V | 2.45 → 1.70 (-31%) | 3.43 → 2.52 | 6.90 → 5.18 | 53 → 44 ms |
+| Ascent | 2.11 → 1.56 (-26%) | 4.08 → 3.35 | 8.62 → 7.18 | 51 → 41 ms |
+| Waterline II | 1.84 → 1.66 (-10%) | 3.21 → 2.86 | 6.58 → 5.91 | 62 → 49 ms |
+| Scaffold IV | 1.74 → 1.23 (-29%) | 4.59 → 3.01 | 9.31 → 6.10 | 43 → 37 ms |
+| World 1 | 1.65 → 1.56 (-6%) | 5.43 → 4.20 | 8.91 → 8.14 | 122 → 136 ms |
+| Tower II | 1.47 → 1.63 (+11%) | 2.53 → 2.96 | 6.39 → 7.42 | 49 → 67 ms |
+| Exit II | 1.22 → 1.12 (-8%) | 3.29 → 3.20 | 7.67 → 7.49 | 51 → 47 ms |
+| Escapade | 1.13 → 1.06 (-6%) | 2.06 → 2.00 | 4.48 → 4.65 | 53 → 57 ms |
+| Scaffold I | 1.08 → 0.95 (-12%) | 2.81 → 2.58 | 5.97 → 5.66 | 34 → 28 ms |
+| Scaffold III | 0.89 → 0.72 (-19%) | 3.14 → 2.35 | 6.78 → 4.70 | 27 → 24 ms |
+| 08 | 0.85 → 0.81 (-5%) | 1.72 → 1.68 | 3.67 → 3.44 | 26 → 27 ms |
+| Quarantine II | 0.84 → 0.80 (-5%) | 1.16 → 1.16 | 2.65 → 2.63 | 22 → 22 ms |
+| Tower | 0.82 → 0.88 (+8%) | 1.73 → 1.86 | 4.19 → 4.49 | 34 → 35 ms |
+| Drain | 0.77 → 0.77 (-0%) | 1.92 → 1.91 | 4.13 → 4.03 | 15 → 15 ms |
+
+Over all 98 explorer scripts: mean tick 0.65 → 0.59 ms, tick p95 1.52 → 1.39 ms, frame p95 3.46 → 3.22 ms.
+These runs were made at different temperatures, so compare within a table, not across them. Two rounds are
+noisy: Tower and Tower II, which neither change touches, read 8 to 11% slower here and within 3% either way in a
+four-round rerun, and Waterline II's -10% is not borne out by the three-round runs of each change (-2% and -1%).
+
+Spelunk III at 1280x800 DPR 1.5, base and final, on both renderers, interleaved:
+
+| | Today's renderer, base → final | 3D, base → final |
+|---|---|---|
+| Cool, 150:3820 | 60.1 → 60.0 fps, p95 15.9 → 16.7 ms, 0 → 1 missed | 60.1 → 60.1 fps, p95 13.2 → 13.8 ms, 0 → 0 missed |
+| Cool, 2500:3110 | 59.7 → 60.0 fps, p95 18.3 → 16.6 ms, 3 → 1 missed | 60.0 → 60.1 fps, p95 14.6 → 14.3 ms, 1 → 0 missed |
+| Sustained, 150:3820 | 53.6 → 55.3 fps, p95 28.8 → 23.9 ms, 97 → 59 missed | 52.3 → 55.3 fps, p95 32.9 → 21.8 ms, 165 → 36 missed |
+| Sustained, 2500:3110 | 55.3 → 56.2 fps, p95 23.9 → 21.3 ms, 48 → 22 missed | 54.4 → 56.1 fps, p95 25.2 → 19.5 ms, 62 → 20 missed |
+
+Cool is three 8-second episodes per section, right after a rest; sustained is two 30-second episodes per section
+straight after, on a laptop already warm from an hour of measuring. Cool, all four hold 60 fps and the
+differences are within the noise; garbage a frame is 1 to 19% lower on the final build. Warm, the final build
+keeps 2 to 3 fps more and misses about half as many frames or fewer, on both renderers. The longer episodes give the
+robot time to reach the ropes, which the 8-second ones mostly do not. Spelunk III still drops below 60 once the
+laptop is warm.
+
+### For you to decide
+
+- **Build both robot graphs at level entry.** Spelunk III's player-size graph is built mid-play the first time its
+  robot predicts the player, a single step of about 0.56 s (more on a warm laptop). Building it at entry would
+  move that into the entry hitch. It changes results: the graph reads the exact water levels when it is built,
+  and can differ where the water has moved within one 40-unit band since entry.
+
+### What remains rough
+
+- **Spelunk III once the laptop is warm**: 55 to 56 fps on either renderer (above), with free-swinging ropes
+  setting the slowest steps.
+- **The level entry hitch**, which includes Spelunk III's first robot plan building a 0.75 s graph, and the 3D
+  renderer drawing things out of view: both outside this pass.
+
+### Checks
+
+- `npx tsc -b`: passes.
+- eslint passes on every changed file.
+- `npm test`: 4063 tests, 4057 pass, 5 skipped, and the one known failure, "Which Way Is Down" (as above).
+- Golden traces, built-in medal routes and tap-hold routes: unchanged after each change, apart from that
+  known failure.
+- Browser specs for robots, ropes, props, balls, boxes and water (42 files, production and development
+  projects): 139 pass. The production project serves `dist/`, which is older than this work, so only the
+  development project's specs see it.
+- New tests:
+  - `tests/jumping-size-frame.test.mjs`: the size frame against its old form, on bodies from real runs;
+  - `tests/jumping-step-allocation.test.mjs`: the sleeping prop's support query against its old form, on seeded
+    scenes.
+
+The runs, bundles and scripts (`ab.mjs` for interleaved Node runs, `scripts.mjs` and `slow.mjs` for profiles,
+`br.sh` and `s3.sh` for the browser) are in `.local/perf/laptop/sim/`, outside Git.

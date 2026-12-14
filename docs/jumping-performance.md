@@ -1,5 +1,12 @@
 # LAB performance notes
 
+## December 13, 2026: the simulation pass
+
+Measured and written up with the reference laptop's other passes, in
+[the simulation pass](jumping-3d-perf-laptop.md#the-simulation-pass). Two exact changes were made: the size frame
+a held rope enters on every solver pass keeps a flat record, and a sleeping prop's support query reads every
+solid's bounds once a step. Robot rope rooms step 13 to 31% faster, and the prop rooms up to 11%.
+
 ## November 30, 2026: render interpolation
 
 Physics runs in fixed 1/120 s steps, so a drawn frame used to show whichever step

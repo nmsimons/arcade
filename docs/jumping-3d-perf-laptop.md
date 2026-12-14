@@ -338,10 +338,12 @@ In order of what they cost a player on this laptop:
    machine. After about three hours of continuous measuring, it fell to about 50 fps on **both renderers and both
    builds**, the baseline included (interleaved run `ab-s3-four`: base 50.1 and 50.0 fps, final 50.3 and 52.0 fps
    on today's renderer). That is why the final table's Spelunk III row at 1.5 reads 51 fps: the machine had
-   changed, not the code. The laptop has no headroom in this room once it is warm. **Recommendation:** profile
-   Spelunk III's step (`--cpu-profile`) for what dominates. This pass did not, because the step's time is not
-   the renderer's.
-2. **Spelunk III's GPU at the large size.** On 3D it is still GPU-bound at 1920x1080 DPR 2 (80 to 84% of the GPU
+   changed, not the code. The laptop has no headroom in this room once it is warm. A later Node CPU profile of
+   the step (inclusive time): `solveRope` 41%, `stepRepulsorBot` 28%, the size-frame walk
+   (`enterSizeFrame`/`leaveSizeFrame`) 20%, `botNavigationGraph` 16%. Those are where to look next; the step's
+   time is not the renderer's.
+2. **Spelunk III's GPU at the large size.** *Fixed by [the lamp pass](#the-lamp-pass): 22% of the GPU process and
+   60 fps, the picture unchanged. What follows is how it stood before.* On 3D it is still GPU-bound at 1920x1080 DPR 2 (80 to 84% of the GPU
    process, 44 to 54 fps). With the backdrop fixed, leaving out any one of the lamp masks (one multisampled pass
    per lamp, nine lamps), multisampling or the backdrop gets it to 60. By the bar's rule (GPU process under 60%,
    measured at the largest size) it is the one room still over. Options, all for you to decide because each
@@ -396,3 +398,147 @@ New tests:
 
 The scripts used for this pass (interleaved A/B, per-stage pricing, pixel runs, the first-key timing) are in
 `.local/perf/laptop/`, with every run's results. That folder is outside Git.
+
+## The lamp pass
+
+A follow-up on the same laptop and branch, after `40e9988d`: make the 3D renderer's lamp cost follow the light
+that reaches the view, not the number of lamps in the level, with the picture unchanged. Three changes were
+built and measured, each on its own. One was kept.
+
+### What was tried
+
+1. **Leave out each lamp whose light reaches nothing in view** (kept). A lamp across the level can face the
+   view while rock stops every ray before it. Such a lamp still cost a multisampled mask pass and a turn of every
+   lit pixel's loop. `world3d/lampReach.ts` decides it exactly, from the exit edges the lamp's mask is drawn
+   from. A lamp is dark when every ray into its read region crosses one of those edges first. The read region
+   is everywhere its mask can be read with its cone above zero, grown by what the shaders carry past what is
+   seen:
+   - a read 0.75 off its surface;
+   - a ball's width, and the reads inside it;
+   - the glow's half pixel;
+   - five texels of filtering and placement.
+
+   It covers whatever the view can show at any depth drawn. A read beyond the mask counts at the edge texel the
+   sampler clamps it to. Dust and spray read no mask and take a lamp's cone whatever stands between, so dark
+   lamps stay in the lamp uniforms for them alone.
+2. **Scissor each lamp's mask pass to the texels its reads can touch** (reverted: no measurable gain).
+3. **Give each 32-pixel screen tile only the lamps whose cones can reach it**, through an integer texture read by
+   `lampLight`, `strongestLamp` and the air program (reverted). The shader loops do give exactly zero outside
+   the cone (the wedge, grown by a ball's radius in `strongestLamp` and half a device pixel for the glow), so it
+   was exact. But with the dark lamps gone, lamp shading costs nothing measurable. Turning lamp light off
+   entirely (the measurement switch `3d-lamp-light`) moved the GPU process by under a point, with or without
+   tiles. The tiles also added 0.1 to 0.15 ms of build time a frame.
+
+### Results
+
+Spelunk III, 3D, 1920x1080 DPR 2, base (`40e9988d`) against each step, interleaved, three episodes each and a
+traced one. Lamps are planned per frame, with lamps judged dark in brackets.
+
+**Headless:**
+
+| | base | cull | cull + scissor | all three |
+|---|---|---|---|---|
+| First section fps (missed) | 45.2 (112) | **60.1 (0)** | 60.1 (0) | 60.0 (1) |
+| First section GPU process | 94% | **22%** | 22% | 23% |
+| First section lamps | 8.98 | 4.74 (4.23) | 4.74 | 4.74 |
+| First section main thread p50 / p95 ms | 12.4 / 29.3 | 9.6 / 13.4 | 9.6 / 13.0 | 9.7 / 13.6 |
+| Second section fps (missed) | 54.8 (41) | **60.0 (1)** | 60.1 (0) | 60.0 (1) |
+| Second section GPU process | 90% | **19%** | 20% | 19% |
+| Second section lamps | 6.44 | 2.97 (3.50) | 2.97 | 2.97 |
+| Draw calls per frame (first, second) | 205, 180 | 178, 156 | 177, 156 | 178, 156 |
+| 3D build ms (first, second) | 0.59, 0.40 | 0.61, 0.50 | 0.61, 0.46 | 0.70, 0.58 |
+
+**Headed** (a real Edge window at about 60 Hz):
+
+| | base | cull | cull + scissor | all three |
+|---|---|---|---|---|
+| First section fps (missed) | 44.2 (128) | **60.1 (0)** | 60.1 (0) | 60.1 (0) |
+| First section GPU process | 100% | **26%** | 26% | 27% |
+| Second section fps (missed) | 52.0 (71) | **60.1 (1)** | 60.0 (1) | 60.1 (0) |
+| Second section GPU process | 97% | **22%** | 25% | 23% |
+
+The cull halves the lamps planned in both sections (four of nine, and three or four of six, are behind rock).
+That takes Spelunk III from GPU-bound to under the bar's 60%. Its own cost is 0.02 to 0.1 ms a frame of build
+time (one region test per lamp in view). Under the cull, the scissor and the tiles are within
+noise.
+
+**Lamp shading's price** (traced GPU process, lamp light on against off):
+
+- cull + scissor: 22.3% against 22.0%, and 18.5% against 18.9%;
+- all three: 22.2% against 22.8%, and 19.1% against 19.2%.
+
+**Stress case:** `--repeat 4` tiles Spelunk III four times, walled apart. The level format caps spotlights at 20
+(`MAX_LIGHTS`), so the copies carry 20 lamps: the first room's 11 and 9 more, all out of reach. The single room
+was measured in the next run.
+
+| | base, single | base, x4 | cull, single | cull, x4 |
+|---|---|---|---|---|
+| First section fps (missed) | 45.1 (114) | 43.8 (124) | 60.1 (0) | 60.1 (0) |
+| First section GPU process | 96% | 97% | 23% | 28% |
+| First section lamps | 8.98 | 8.98 | 4.74 | 4.74 (4.24) |
+| Second section fps (missed) | 54.6 (42) | 47.8 (93) | 60.1 (0) | 60.1 (0) |
+| Second section GPU process | 96% | 97% | 22% | 25% |
+| Second section lamps | 6.44 | 7.17 | 2.96 | 2.96 (4.27) |
+| Draw calls per frame (first section) | 205 | 608 | 178 | 583 |
+
+With the cull, the lamps planned are identical whatever the level holds. In base, the copies' lamps reach the
+second section by their cones (7.17 against 6.44). The cull's remaining 3 to 5 points of GPU in the stress case
+come with 3.3 times the draw calls: the copies' things are drawn though they are out of view (see below), not
+their lamps. The main thread's p50 rises from 9.7 to 12.6 ms for simulating four rooms.
+`tests/jumping-3d-lamp-reach.test.mjs` covers the same case without the cap: 44 lamps in the four copies, of
+which exactly the single room's lamps are planned.
+
+### Pictures
+
+`scripts/compare-jumping-frames.mjs` gave max 0 for base against all three changes together. The run covered 15
+lamp-lit rooms, three start points each, eight moments over 6.3 s of running and jumping, at DPR 1 and 1.5: 656
+frames. The rooms:
+
+- Exit II: lamps 9000 units off, cones reaching the entrance, half blocked at the second start;
+- Spelunk III, Escapade, Pinball (balls), Exit I, Tower and Tower II (day), Drift, EVA;
+- Quarantine III (a robot's headlight), Ramping Up, Coins, Which Way Is Down, Ascent, Lock Out 1.
+
+The cull alone was checked on Exit II, Spelunk III, Escapade, Pinball and Quarantine III: max 0. Run the comparer
+on a quiet machine. While `npm test` ran beside it, Exit II's entrance differed by up to 135, and base against
+base under the same CPU load gives exactly those differences.
+
+Two faults were found on the way, and both are now covered by tests:
+
+- The first build left dark lamps out of the uniforms entirely. But matter in the air (dust, spray) reads no
+  mask and takes those cones whatever stands between, so it would have lost their light: Exit II's far lamps
+  reach its entrance. (The difference first seen there, max 27, may have been the load noise above. The fault
+  follows from the shader either way.)
+- The scissor build at first drew only the texels inside the wedge. A ball or a solid seen beyond the mask reads
+  the mask's clamped edge texel, which can lie outside the wedge, so it read stale texels (Exit II at DPR 1,
+  max 163). The read region now clamps reads to the mask as the sampler does. That also makes the cull count
+  light that reaches such a texel.
+
+### What remains rough
+
+- **Things out of view are drawn.** The stress case draws 583 calls a frame against 178 for the single room, with
+  the same view. Each thing's mesh appears to be drawn wherever it is. Not investigated.
+- **The main thread** in Spelunk III: see [What remains rough](#what-remains-rough), item 1.
+
+### Checks
+
+- `npx tsc -b`: passes.
+- eslint passes on every changed file.
+- `npm test`: the one known failure, "Which Way Is Down" (as above).
+- Browser specs: the 17 above plus the 12 lighting, daylight, headlight and flicker specs, 189 pass.
+  - With `JUMPING_WEBGL=1`, the 6 above: 95 pass and 13 fail, the known 12 `jumpingLighting` tests and the WebGL
+    default test.
+  - The stress-levels flake passed both times.
+- The production project serves `dist/`, which is older than this work, so its specs do not see it.
+
+New tests, `tests/jumping-3d-lamp-reach.test.mjs`:
+
+- walls and gaps (a slit a hundredth of a unit wide keeps its lamp);
+- blockers that cross;
+- a random check that a region judged dark is dark at every point;
+- Spelunk III's dark lamps checked by sampling;
+- the 44-lamp case;
+- the mask margins, a ball beside the wedge, and reads beyond the mask;
+- dark lamps still lighting dust and spray.
+
+The runs are in `.local/perf/laptop/lamps/`. The reverted scissor and tiles are kept there too, in
+`split/v-kept-full/`.

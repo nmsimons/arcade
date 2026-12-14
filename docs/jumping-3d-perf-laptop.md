@@ -68,11 +68,62 @@ entry hitch (the longest frame before play) and the traced draw calls, triangles
 uploads, GPU memory and garbage are there for the same reason: to find where the
 time goes when a room misses.
 
+## Where this stands
+
+Written on 14 December 2026, when the work on the reference laptop paused. Four passes are done, each with its
+own section below. Every change is its own commit on branch `claude/distracted-murdock-1873b6`, on top of
+`f4fb8182`. None of it is pushed.
+
+| Pass | What it fixed | Headline on this laptop |
+|---|---|---|
+| [First pass](#results-the-december-2026-performance-pass) | Redundant GL state, separate stencil fills, per-frame garbage, sound synthesis on the main thread | Escapade on 3D at 1920x1080 DPR 2: GPU process 100% to 34%, 822 to 288 draws |
+| [Lamp pass](#the-lamp-pass) | Lamps whose light reaches nothing in view were still drawn and shaded | Spelunk III on 3D at that size: 45 to 60 fps, GPU process 94% to 22% |
+| [Simulation pass](#the-simulation-pass) | A record object per value when a robot holds a rope; a sleeping prop's support check | Mean step down 31% in Scaffold V, 13% in Spelunk III; results unchanged |
+| [Out-of-view pass](#the-out-of-view-pass) | The retained terrain scene was replayed whole every frame | Spelunk III tiled four times wide: 584 to 72 draws, the same as the single room |
+
+The picture is identical throughout (max difference 0), and the simulation's results are unchanged.
+
+**Against the bar.** Each pass measured the rooms it touched. The 13-room run under [After](#after) is from the
+end of the first pass, when Spelunk III was the one room over. The lamp pass brought that room under 60% of the
+GPU process at the largest size. No single run of all 13 rooms exists at the final commit.
+
+**Known and not this work's.** One unit test fails, "built-in tap-hold route: Which Way Is Down", and fails the
+same way at `f4fb8182`. The 12 `jumpingLighting` browser tests and the WebGL default test fail with
+`JUMPING_WEBGL=1`, also the same at `f4fb8182`. Each pass's Checks section has the rest.
+
+**Only on this laptop.** Every run's results, bundles and scripts are in `.local/perf/laptop/`, outside Git.
+
+### What is next
+
+In the order suggested:
+
+1. **Run all 13 rooms once at the final commit**, on a cool laptop (`npm run profile:3d-rooms`, two to three
+   hours), for one table to hold against the bar. A warm laptop drops Spelunk III and Exit II to 51 to 56 fps on
+   any build, so start it cold and plugged in.
+2. **Decide whether to build both robot graphs at level entry.** Spelunk III builds the player-size graph
+   mid-play, one step of about 0.56 s. Building it at entry removes that stall but changes simulation results.
+   See [For you to decide](#for-you-to-decide).
+3. **Profile the level entry hitch.** Spelunk III takes 455 to 810 ms, Spelunk (Exit I) and Waterline II 150 to
+   215 ms, on both renderers. Nobody has looked at where it goes, beyond Spelunk III's 0.75 s robot graph.
+4. **Decide on the first key press of a first visit** (180 to 330 ms when the device's audio rate is not
+   48 kHz). The fix lets Web Audio resample, which is not sample-identical. See item 3 under
+   [What remains rough](#what-remains-rough).
+5. **Spelunk III's slowest steps**, about 17.5 ms at p95: ropes swinging free after a release, solved at full
+   passes until they settle. No exact shortcut was found. See
+   [What was found and left](#what-was-found-and-left).
+6. **Look at Which Way Is Down's tap-hold route**, which was failing before any of this.
+
+Not measured at all: the lab-stress benchmarks, and the heavy rooms on a recorded route (medal routes exist for
+14 light rooms only, so the heavy rooms' simulation figures come from explorer scripts).
+
+Held back because they change the picture, and not needed now that every measured room is under the bar's GPU
+figure: half-resolution or non-multisampled lamp masks, and 2x multisampling on the main target.
+
 ## Results: the December 2026 performance pass
 
 The whole pass ran on the reference laptop, on branch `claude/distracted-murdock-1873b6` at `f4fb8182`.
-Nothing is committed: the changes are in the working tree, one optimization per file group (listed under
-[What changed](#what-changed)), so each can be reviewed on its own.
+Its changes are committed one optimization at a time (listed under [What changed](#what-changed)), so each can
+be reviewed on its own.
 
 ### The machine
 

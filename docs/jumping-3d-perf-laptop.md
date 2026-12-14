@@ -519,7 +519,8 @@ Two faults were found on the way, and both are now covered by tests:
 ### What remains rough
 
 - **Things out of view are drawn.** The stress case draws 583 calls a frame against 178 for the single room, with
-  the same view. Each thing's mesh appears to be drawn wherever it is. Not investigated.
+  the same view. Each thing's mesh appears to be drawn wherever it is. Not investigated here. That guess was wrong:
+  [the out-of-view pass](#the-out-of-view-pass) found the retained terrain scene replayed whole, and fixed it.
 - **The main thread** in Spelunk III: see [What remains rough](#what-remains-rough), item 1.
 
 ### Checks
@@ -763,7 +764,8 @@ laptop is warm.
 - **Spelunk III once the laptop is warm**: 55 to 56 fps on either renderer (above), with free-swinging ropes
   setting the slowest steps.
 - **The level entry hitch**, which includes Spelunk III's first robot plan building a 0.75 s graph, and the 3D
-  renderer drawing things out of view: both outside this pass.
+  renderer drawing things out of view: both outside this pass. The second is fixed in
+  [the out-of-view pass](#the-out-of-view-pass).
 
 ### Checks
 
@@ -782,3 +784,232 @@ laptop is warm.
 
 The runs, bundles and scripts (`ab.mjs` for interleaved Node runs, `scripts.mjs` and `slow.mjs` for profiles,
 `br.sh` and `s3.sh` for the browser) are in `.local/perf/laptop/sim/`, outside Git.
+
+## The out-of-view pass
+
+A follow-up on the same laptop and branch, after `3c499176`. The lamp pass left one rough spot: the stress case drew
+583 calls a frame against 178 for the single room, with the same view. This pass asked whether the 3D renderer
+draws things out of view and, if it does, how to make the cost of a frame follow what is in view rather than the
+level's size, with the picture unchanged. It does, and one change was kept. The guess in the lamp pass ("each
+thing's mesh") was wrong: the cost is the retained terrain scene.
+
+### How it was measured
+
+As before: `scripts/profile-jumping-level.mjs` on the 3D renderer, 1280x800 at DPR 1.5, two sections a room, the
+bundles interleaved, three episodes each and a traced one, headless and in a real Edge window. The base is
+`89cc22b3`, which has the same code as `3c499176`.
+
+**Both sides are built from a `git archive`.** A bundle built from the working tree takes `.env.local`, and with it
+the sign-in code (the OAuth client IDs); one built from an archive does not. The first build of the cull came from
+the working tree and was set against an archive-built base. It read 1 to 1.5 ms worse on Exit II's main thread, in
+stages it does not touch. The run was stopped, the cull was built again from an archive, and every figure below
+comes from that pair. Measured directly, the sign-in code makes no difference to play (see
+[Earlier comparisons](#earlier-comparisons-and-the-sign-in-code)). The confounded run is kept apart, in
+`pa-env-confounded/`.
+
+### Where the draws went
+
+An instrumented copy of the base counted, for each stage of a frame, its draws and triangles, and how many of
+them touch the canvas. Figures are per render:
+
+| Room | Terrain draws | Terrain in view | All draws | All in view | GPU process | GL calls |
+|---|---|---|---|---|---|---|
+| Spelunk III | 224 | 15% | 340 | 38% | 18.9% | 1369 |
+| Spelunk III, four times wide | 1030 | 3% | 1124 | 9% | 24.7% | 4415 |
+| Exit II | 985 | 10% | 1081 | 16% | 28.4% | 4186 |
+| World I | 227 | 12% | 301 | 29% | 16.4% | 1174 |
+| Full Tilt | 298 | 21% | 458 | 40% | 34.7% | 1855 |
+| Escapade | 292 | 11% | 504 | 34% | 26.5% | 1989 |
+
+- **The retained scenes are the cost.** These are the backdrop on the wall, the terrain on the cut plane, and the
+  ground cover's four rows. They are built once a level and zoom, with no view, and were replayed whole every
+  frame. The terrain alone is 85 to 95% of the extra draws. Exit II's backdrop is 26,500 triangles a frame, none
+  in view.
+- **The rest already follow the view.** The per-frame passes are recorded against the view (50 to 94% of their
+  draws touch it), the masks are drawn for lamps in view, and each mesh is one draw.
+- **The main thread**, in a CPU profile of Exit II: the 3D render is 9 to 12% of busy time. The level-wide walks
+  over things the frame draws are each 0.6% or under:
+  - every mechanism (0.6%);
+  - loose bodies (0.6%);
+  - ropes (about 0.5%);
+  - water fronts (0.4%);
+  - the ground under each plate (0.4%).
+
+  That is about 0.1 ms a frame, and none of it grows in the tiled case, which repeats terrain only. They were left
+  alone.
+
+### What changed
+
+**The replay leaves out art that can touch no pixel of the canvas** (`world3d/cull3d.ts`, used by `Gl3D.passes`).
+Every direct pass, stencil fill, stroke and thin pass in a retained scene already carries a box around its vertices,
+in world units on its plane. The replay maps that box to the canvas through the plane's own scale and offset. If
+the box lies more than 2 pixels outside the canvas, the pass is skipped. Today's WebGL renderer already did this
+(`webgl/glFrame.ts`); the 3D renderer now does it too.
+
+- **A clip that misses the canvas** is skipped with everything inside it, through its unclip. It marks no sample,
+  so nothing inside it could draw, and the stencil stays balanced.
+- **It is exact.** A box bounds its pass's vertices, so a skipped pass would have drawn no sample. That includes
+  multisampled edges, filtering and anything a shader reads: a fragment exists only inside the triangles. Each
+  plane is tested on its own, and the wall plane sees past the cut plane on the left, right and below, while the
+  cut sees further above. Each scene is tested on the plane it is drawn on, so whatever reaches in from either side
+  is kept.
+- **The retained scenes are not rebuilt.** The replay skips ranges by their boxes, so a frame costs one box test
+  per pass in a scene, and the drawn passes are the same whatever the level's size.
+- **The scenes' textures stay uploaded.** Before this change, every frame drew every pass, so every texture a
+  retained scene paints with was uploaded at entry and never swept. A skipped pass reads no texture. Left to the
+  sweep, such a texture would have been uploaded only when the camera first reached it, and deleted 300 frames
+  after it left, then uploaded again mid-play. The replay now marks a drawn scene's textures as used. GPU memory is
+  as before (Exit II: 92.6 MB on both builds; 76.7 MB without the fix, when 4 of its 7 scene textures were never
+  uploaded).
+
+The frame's own passes go through the same test. They were already recorded against the view, so few are left out.
+
+### Results
+
+Base against the cull, both built from an archive.
+
+**Headless**, per frame, with the first and second section:
+
+| Room | Draws | GL calls | GPU process | Main thread p50 ms |
+|---|---|---|---|---|
+| Spelunk III | 179 → 71, 156 → 44 | 1445 → 607, 1278 → 397 | 21.0 → 19.7%, 18.8 → 17.0% | 9.0 → 9.3, 8.9 → 8.1 |
+| Spelunk III, four times wide | 584 → 72, 551 → 34 | 4560 → 614, 4320 → 318 | 26.8 → 18.1%, 22.4 → 12.5% | 10.6 → 10.3, 9.2 → 8.6 |
+| Exit II | 545 → 55, 540 → 105 | 4217 → 523, 4172 → 959 | 27.8 → 18.2%, 28.6 → 17.2% | see below |
+| World I | 151 → 38, 157 → 55 | 1184 → 316, 1217 → 428 | 18.4 → 16.1%, 19.4 → 16.7% | 8.9 → 8.7, 9.2 → 9.4 |
+| Full Tilt | 203 → 63, 215 → 76 | 1600 → 528, 1745 → 686 | 20.6 → 21.9%, 32.3 → 28.0% | 6.1 → 4.4, 6.5 → 6.7 (second round) |
+| Escapade | 261 → 98, 249 → 81 | 2048 → 831, 1955 → 696 | 33.0 → 27.9%, 29.0 → 24.7% | 8.0 → 7.5, 7.8 → 8.6 |
+
+**Headed**, a real Edge window, with the textures kept (the version committed):
+
+| Room | Draws | GPU process | fps (missed), first section | Main thread p50 ms |
+|---|---|---|---|---|
+| Spelunk III | 179 → 71, 156 → 44 | 25.2 → 22.6%, 21.6 → 17.0% | 55.9 (6) → 56.0 (7) | 12.9 → 12.8, 11.9 → 12.2 |
+| Spelunk III, four times wide | 586 → 69, 550 → 32 | 26.3 → 16.6%, 25.5 → 12.7% | 47.7 (62) → 49.2 (53) | 16.6 → 16.1, 12.2 → 12.4 |
+| Exit II | 545 → 54, 541 → 102 | 31.3 → 17.1%, 32.8 → 18.8% | 53.2 (14) → 53.7 (16) | 10.0 → 9.3, 10.5 → 10.3 |
+
+The laptop was warm for the headed runs, so both sides ran at 56 fps or less.
+
+- **The draws now follow the view.** The tiled level holds four times the terrain and now draws as many calls as
+  the single room (72 and 34 against 71 and 44). GL calls fall by 60 to 93%, and the GPU process by up to 14
+  points.
+- **The 3D draw stage** halves on the main thread: Exit II's goes from about 1.1 to 0.5 ms.
+- **Larger tiled levels cannot be built.** `--repeat 8` makes Spelunk III wider than `MAX_LEVEL_WIDTH` (24,000), and
+  the level does not load. Four times is the largest tiled case.
+
+**Exit II's main thread**, headless, reads about 0.5 ms higher at p50 with the cull: 9.92 against 9.44 ms and 10.12
+against 9.58 ms, over 15 episodes a side. The draw stage it changes falls by 0.6 ms. The stages it does not touch,
+recording and building, rise by 0.1 ms each, and the rest of the frame by more.
+
+A third bundle settles where that comes from. It is the cull's own code with the skip turned off, so it still makes
+every decision but draws every pass. Six episodes of each:
+
+| Exit II, headless | base | cull | cull, skip turned off |
+|---|---|---|---|
+| p50 ms (first, second section) | 9.83, 10.05 | 10.88, 10.52 | 10.28, 10.10 |
+| Record ms | 1.32, 1.26 | 1.49, 1.41 | 1.32, 1.25 |
+| Build ms | 0.85, 0.56 | 0.98, 0.62 | 0.85, 0.56 |
+| Draw ms | 1.18, 1.13 | 0.53, 0.58 | 1.32, 1.28 |
+| Machine CPU | 14.8%, 13.9% | 16.0%, 15.5% | 15.0%, 13.9% |
+
+The decisions cost 0.15 ms of draw stage and nothing else. Only when the draws are actually skipped do the untouched
+stages slow down, and the machine is busier while doing the same work. That fits the laptop running its cores
+slower once the GPU process has less to do. It is not work the change adds.
+
+- **Elsewhere it does not appear.** In a real window, Exit II reads 10.0 → 9.3 and 10.5 → 10.3 ms. Spelunk III,
+  the tiled case, World I and Escapade are flat or better.
+- **Full Tilt** read worse in the first round (4.5 → 5.1 and 4.5 → 6.0 ms). There, each episode's time followed the
+  machine's state, not the bundle: episodes at about 27% machine CPU ran at 4.4 ms on either build, and those at
+  about 18% at 5.5 to 6.6 ms. The second round, of six episodes, read 6.1 → 4.4 and 6.5 → 6.7 ms.
+
+### Pictures
+
+`scripts/compare-jumping-frames.mjs` compared base against the cull at DPR 1 and 1.5, at 0, 0.3, 0.6, 0.9, 1.5, 2.1,
+2.7 and 3.6 s into each section. It gained `--zoom`, which sets the play camera's zoom for both bundles.
+
+- **Rooms covered:** Spelunk III (7 sections), its four-times tiling (6), Exit II (7), World I (4), Full Tilt (4)
+  and Escapade (4).
+- **The sections include:**
+  - each room's corners and edges, where art crosses the canvas's edge (`edges.mjs` places them);
+  - fast camera moments;
+  - the tiling and Exit II zoomed out to 0.5 (the game's floor is 0.6).
+- **The result:** all 608 frames, max 0. A control of base against itself, max 0.
+- **With the textures kept:** Exit II, the tiling and Full Tilt again, max 0. One run of Full Tilt's first section
+  differed at DPR 1 in every frame, with the whole view a pixel higher. Run again three times (base against the
+  cull, base against base, and the cull with and without the textures kept), it was max 0 each time. Neither
+  change touches the camera.
+
+### Earlier comparisons and the sign-in code
+
+Every report of the earlier passes was checked for which bundles it compared, and every bundle for the sign-in
+code.
+
+- **The first pass:** every bundle, on both sides, was built from the working tree and has the sign-in code.
+- **The simulation pass:** every bundle, on both sides, was built from an archive.
+- **The lamp pass:** two comparisons mixed the two kinds, the headless and headed tables in
+  [Results](#results). In each, the base (`40e9988d`) and "all three" carried the sign-in code, while "cull" and
+  "cull + scissor" were built from an archive. Its other runs (the stress case, the single room, and lamp
+  shading's price) compared bundles of one kind.
+
+**The sign-in code's effect**, with the same code built both ways (the cull, from the working tree and from an
+archive), interleaved:
+
+- **Frame time:**
+  - Spelunk III, p50 12.9 against 13.0 ms and 12.4 against 12.1 ms;
+  - Exit II, 10.4 against 10.9 ms and 11.0 against 10.0 ms;
+  - in both rooms the sign-in side is sometimes the faster.
+- **Garbage:** 3488 against 3470 KB/s and 3372 against 3389 KB/s (Spelunk III); 2316 against 2404 KB/s and 2119
+  against 2274 KB/s (Exit II).
+- **GPU process and draws:** the same.
+- **Load time:** the same, about 1.1 s for Spelunk III and 1.3 s for Exit II on either. Each run's first episode
+  loads in 3.4 to 4.1 s whichever bundle it is, because the browser's cache is cold.
+- **Bundle size:** 193 bytes, all in the sign-in chunk. Every other chunk is byte-identical apart from the names
+  of the chunks it imports.
+
+That fits the code: the sign-in scripts load only when the account panel opens (`AccountControls.tsx`), never
+during play, and the test browsers are signed out. So the 1 to 1.5 ms the first cull build read was the laptop's
+state, not the sign-in code.
+
+**The lamp pass's comparison was run again** with all four bundles built from an archive (Spelunk III, 1920x1080
+at DPR 2, headless, `lamps-plain/`). The base and "all three" were rebuilt from `40e9988d` and from the lamp pass's
+own files. The GPU process went 81% → 24.4% (cull), 23.8% (cull + scissor) and 22.1% (all three) in the first
+section. In the second it went 68.2% → 19.8%, 18.9% and 20.6%. Lamps planned halved as before. So the conclusion
+stands: the cull takes the room from GPU-bound to well under the bar, and the scissor and the tiles add nothing
+measurable. The fps and main-thread figures from this re-run are lower on every side (44.5 to 53.3 fps, p50 14 to
+15 ms). The laptop was warm by then; in the lamp pass's own runs its main thread read 9.6 ms.
+
+### What remains rough
+
+- **The level entry hitch**, and Spelunk III's player-size robot graph built mid-play (see the simulation pass's
+  [For you to decide](#for-you-to-decide)): both outside this pass.
+- **A warm laptop.** Several of these runs found Spelunk III and Exit II at 51 to 56 fps on both builds, the main
+  thread at 12 to 16 ms, with the same code that ran at 60 fps when the laptop was cool.
+
+### Checks
+
+- `npx tsc -b`: passes.
+- eslint passes on every changed file.
+- `npm test`: 4067 tests, 4061 pass, 5 skipped, and the one known failure, "Which Way Is Down".
+- Browser specs: the lamp pass's 29 files and the new one.
+  - Development and production projects: 187 of 191 pass.
+    - The stress-levels flake passed when run again.
+    - Light flicker (two tests) and the performance monitor time out. They time out the same way at `3c499176`,
+      before this change, so they are not this pass's.
+  - With `JUMPING_WEBGL=1`, the lamp pass's 6 files and the new one: 99 pass and 13 fail, the same known 12
+    `jumpingLighting` tests and the WebGL default test as before.
+  - The production project serves `dist/`, which is older than this work, so its specs do not see it.
+- New tests:
+  - `tests/jumping-3d-cull.test.mjs`:
+    - the planes, each showing what lies past the other's edge;
+    - the margin's edges;
+    - an off-canvas clip skipped with everything inside it and its unclip;
+    - stencil balance over 300 seeded pass lists.
+  - `tests/browser/jumpingWorld3dCull.dev.spec.mjs`:
+    - on the real retained scenes of Exit II, World I, Spelunk III, Full Tilt and Escapade, every boxed pass's
+      vertices lie inside its box (worst overshoot about 0.001 units);
+    - views of Spelunk III four times wide replay no more passes than the single room (19, 21 and 35 against 19,
+      21 and 31 drawn, of 565 against 131);
+    - the retained scenes' textures stay uploaded through a sweep. Without the fix, Exit II's 4 of 7 fail.
+
+The runs, bundles and scripts (`perf.sh` for the interleaved runs, `cmp-all.sh` and `edges.mjs` for the pictures,
+`mixed.cjs` for the audit of earlier comparisons) are in `.local/perf/laptop/cull/`, outside Git. The lamp pass's
+re-run is in `.local/perf/laptop/lamps/lamps-plain/`.

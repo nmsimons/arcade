@@ -1,5 +1,14 @@
 # LAB performance notes
 
+## December 14, 2026: the 3D renderer's out-of-view pass
+
+Measured and written up with the reference laptop's other passes, in
+[the out-of-view pass](jumping-3d-perf-laptop.md#the-out-of-view-pass). The 3D renderer replayed its retained
+scenes, the terrain above all, whole every frame. It now leaves out each pass whose box cannot reach the canvas, an
+exact test: the pictures are unchanged. Draws now follow the view: Spelunk III four times wide draws 72 calls a
+frame against 584 before, as many as the single room. GL calls fall by 60 to 93%, and the GPU process by up to 14
+points.
+
 ## December 13, 2026: the simulation pass
 
 Measured and written up with the reference laptop's other passes, in

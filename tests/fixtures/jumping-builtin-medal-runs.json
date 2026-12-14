@@ -2310,6 +2310,411 @@
           }
         }
       ]
+    },
+    {
+      "level": "e00abd51-1ada-4a83-b78f-3daf9d2dfb33",
+      "jumpModel": "tap-hold",
+      "elapsed": 59.008333333330626,
+      "activeTime": 59.86666666666391,
+      "coins": 0,
+      "trace": [
+        {
+          "frames": 94,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 100,
+          "input": {
+            "move": 1,
+            "jump": true
+          }
+        },
+        {
+          "frames": 10,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 8,
+          "input": {
+            "move": 1,
+            "jump": true
+          }
+        },
+        {
+          "frames": 110,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 85,
+          "input": {
+            "move": 1,
+            "jump": true
+          }
+        },
+        {
+          "frames": 23,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 50,
+          "input": {
+            "move": 1,
+            "jump": true
+          }
+        },
+        {
+          "frames": 240,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 110,
+          "input": {
+            "move": 1,
+            "jump": true
+          }
+        },
+        {
+          "frames": 15,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 100,
+          "input": {
+            "move": 1,
+            "jump": true
+          }
+        },
+        {
+          "frames": 50,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 85,
+          "input": {
+            "move": -1,
+            "jump": true
+          }
+        },
+        {
+          "frames": 25,
+          "input": {}
+        },
+        {
+          "frames": 42,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 105,
+          "input": {
+            "move": 1,
+            "jump": true
+          }
+        },
+        {
+          "frames": 8,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 90,
+          "input": {
+            "move": 1,
+            "jump": true
+          }
+        },
+        {
+          "frames": 15,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 303,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 20,
+          "input": {
+            "move": -1,
+            "jump": true
+          }
+        },
+        {
+          "frames": 130,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 110,
+          "input": {
+            "move": -1,
+            "jump": true
+          }
+        },
+        {
+          "frames": 82,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 100,
+          "input": {
+            "move": -1,
+            "jump": true
+          }
+        },
+        {
+          "frames": 23,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 95,
+          "input": {
+            "move": -1,
+            "jump": true
+          }
+        },
+        {
+          "frames": 151,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 300,
+          "input": {}
+        },
+        {
+          "frames": 54,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 85,
+          "input": {
+            "move": 1,
+            "jump": true
+          }
+        },
+        {
+          "frames": 58,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 80,
+          "input": {}
+        },
+        {
+          "frames": 100,
+          "input": {
+            "move": 1,
+            "jump": true
+          }
+        },
+        {
+          "frames": 130,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 240,
+          "input": {}
+        },
+        {
+          "frames": 34,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 300,
+          "input": {}
+        },
+        {
+          "frames": 53,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 105,
+          "input": {
+            "move": -1,
+            "jump": true
+          }
+        },
+        {
+          "frames": 18,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 95,
+          "input": {
+            "move": -1,
+            "jump": true
+          }
+        },
+        {
+          "frames": 157,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 470,
+          "input": {}
+        },
+        {
+          "frames": 54,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 90,
+          "input": {
+            "move": 1,
+            "jump": true
+          }
+        },
+        {
+          "frames": 18,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 60,
+          "input": {
+            "move": 1,
+            "jump": true
+          }
+        },
+        {
+          "frames": 176,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 80,
+          "input": {}
+        },
+        {
+          "frames": 34,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 450,
+          "input": {}
+        },
+        {
+          "frames": 53,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 105,
+          "input": {
+            "move": -1,
+            "jump": true
+          }
+        },
+        {
+          "frames": 18,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 95,
+          "input": {
+            "move": -1,
+            "jump": true
+          }
+        },
+        {
+          "frames": 166,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 120,
+          "input": {
+            "move": -1,
+            "jump": true
+          }
+        },
+        {
+          "frames": 30,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 100,
+          "input": {
+            "move": -1,
+            "jump": true
+          }
+        },
+        {
+          "frames": 131,
+          "input": {
+            "move": -1
+          }
+        },
+        {
+          "frames": 160,
+          "input": {}
+        },
+        {
+          "frames": 448,
+          "input": {
+            "move": 1
+          }
+        },
+        {
+          "frames": 138,
+          "input": {
+            "move": 1,
+            "climb": true
+          }
+        }
+      ]
     }
   ],
   "jumpModel": "recorded-impulses",

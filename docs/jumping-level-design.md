@@ -343,6 +343,17 @@ connections change the local problem. A return journey can be especially strong
 when earlier actions have changed the route. Repeating the exact same obstacle
 at greater height usually adds duration rather than depth.
 
+In a large puzzle, plan the second visit to a landmark alongside the first.
+Describe what the player can see, what they can do there now, and which earlier
+action made that possible. For a persistent place, also approach the changed
+room from the arrival door. The player may have left halfway through the job.
+Try the least demanding route before tuning the fast one. Walk toward the
+goal and press every control you pass. If that solves a puzzle, identify
+which decision the layout made for the player. For a story level, ask what
+the player now knows about a person or event and which action exposed it.
+See [Puzzle expeditions](jumping-expeditions.md) for seven proposed journeys
+and their recovery checks.
+
 Between demanding levels, include a brief, playful idea that lets the player
 move confidently. Challenge needs a rhythm across the collection.
 

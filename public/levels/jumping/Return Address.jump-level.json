@@ -1,0 +1,1035 @@
+{
+  "version": 2,
+  "id": "e00abd51-1ada-4a83-b78f-3daf9d2dfb33",
+  "name": "Return Address",
+  "width": 4260,
+  "height": 2300,
+  "platforms": [
+    {
+      "x": 0,
+      "y": 1030,
+      "w": 125,
+      "h": 40,
+      "material": "steel"
+    },
+    {
+      "x": 315,
+      "y": 1030,
+      "w": 560,
+      "h": 40,
+      "material": "steel",
+      "trim": "hazard"
+    },
+    {
+      "x": 315,
+      "y": 1070,
+      "w": 45,
+      "h": 890,
+      "material": "steel"
+    },
+    {
+      "x": 360,
+      "y": 1070,
+      "w": 440,
+      "h": 365,
+      "material": "stone"
+    },
+    {
+      "x": 800,
+      "y": 1390,
+      "w": 560,
+      "h": 45,
+      "material": "steel"
+    },
+    {
+      "x": 1360,
+      "y": 910,
+      "w": 270,
+      "h": 525,
+      "material": "stone",
+      "trim": "hazard"
+    },
+    {
+      "x": 1630,
+      "y": 1370,
+      "w": 1030,
+      "h": 65,
+      "material": "steel"
+    },
+    {
+      "x": 2080,
+      "y": 1210,
+      "w": 130,
+      "h": 160,
+      "material": "steel"
+    },
+    {
+      "x": 2050,
+      "y": 930,
+      "w": 190,
+      "h": 90,
+      "material": "steel",
+      "trim": "hazard-bottom"
+    },
+    {
+      "x": 1770,
+      "y": 785,
+      "w": 250,
+      "h": 25,
+      "material": "steel"
+    },
+    {
+      "x": 2270,
+      "y": 785,
+      "w": 250,
+      "h": 25,
+      "material": "steel"
+    },
+    {
+      "x": 2660,
+      "y": 910,
+      "w": 300,
+      "h": 525,
+      "material": "stone",
+      "trim": "hazard"
+    },
+    {
+      "x": 2960,
+      "y": 1250,
+      "w": 650,
+      "h": 65,
+      "material": "stone"
+    },
+    {
+      "x": 3610,
+      "y": 660,
+      "w": 190,
+      "h": 655,
+      "material": "stone",
+      "trim": "hazard"
+    },
+    {
+      "x": 3340,
+      "y": 475,
+      "w": 175,
+      "h": 25,
+      "material": "steel"
+    },
+    {
+      "x": 3680,
+      "y": 360,
+      "w": 120,
+      "h": 25,
+      "material": "steel"
+    },
+    {
+      "x": 3970,
+      "y": 255,
+      "w": 290,
+      "h": 1060,
+      "material": "steel",
+      "trim": "hazard",
+      "polygon": [
+        [
+          0,
+          105
+        ],
+        [
+          155,
+          105
+        ],
+        [
+          290,
+          0
+        ],
+        [
+          290,
+          1060
+        ],
+        [
+          0,
+          1060
+        ]
+      ]
+    },
+    {
+      "x": 500,
+      "y": 1435,
+      "w": 3760,
+      "h": 495,
+      "material": "steel",
+      "polygon": [
+        [
+          0,
+          385
+        ],
+        [
+          3760,
+          0
+        ],
+        [
+          3760,
+          495
+        ],
+        [
+          0,
+          495
+        ]
+      ]
+    },
+    {
+      "x": 360,
+      "y": 1820,
+      "w": 140,
+      "h": 110,
+      "material": "steel"
+    },
+    {
+      "x": 0,
+      "y": 2110,
+      "w": 345,
+      "h": 190,
+      "material": "stone"
+    },
+    {
+      "x": 345,
+      "y": 2110,
+      "w": 600,
+      "h": 190,
+      "material": "stone",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          600,
+          190
+        ],
+        [
+          0,
+          190
+        ]
+      ]
+    },
+    {
+      "x": 1740,
+      "y": 1930,
+      "w": 2520,
+      "h": 370,
+      "material": "stone"
+    },
+    {
+      "x": 950,
+      "y": 270,
+      "w": 260,
+      "h": 40,
+      "material": "steel"
+    },
+    {
+      "x": 3215,
+      "y": 95,
+      "w": 90,
+      "h": 30,
+      "material": "steel"
+    },
+    {
+      "x": 1630,
+      "y": 910,
+      "w": 70,
+      "h": 20,
+      "material": "steel"
+    },
+    {
+      "x": 2585,
+      "y": 910,
+      "w": 75,
+      "h": 20,
+      "material": "steel"
+    },
+    {
+      "x": 2960,
+      "y": 910,
+      "w": 80,
+      "h": 25,
+      "material": "steel",
+      "trim": "hazard"
+    }
+  ],
+  "entrance": {
+    "x": 475,
+    "y": 1030
+  },
+  "checkpoints": [],
+  "climbables": {
+    "ladders": [
+      {
+        "x": 840,
+        "top": 1015,
+        "bottom": 1390,
+        "platform": -1,
+        "side": 1
+      },
+      {
+        "x": 1675,
+        "top": 895,
+        "bottom": 1370,
+        "platform": -1,
+        "side": 1
+      },
+      {
+        "x": 2610,
+        "top": 895,
+        "bottom": 1370,
+        "platform": -1,
+        "side": 1
+      },
+      {
+        "x": 3005,
+        "top": 895,
+        "bottom": 1250,
+        "platform": -1,
+        "side": 1
+      }
+    ],
+    "ropes": [
+      {
+        "x": 1080,
+        "y": 310,
+        "length": 570,
+        "segments": 48
+      },
+      {
+        "x": 3260,
+        "y": 125,
+        "length": 640,
+        "segments": 54
+      }
+    ]
+  },
+  "wallFinish": "tile",
+  "stains": "light",
+  "floor": 2300,
+  "goal": {
+    "switchLogic": "and",
+    "x": 1720,
+    "y": 2300,
+    "flipX": true,
+    "id": "exit",
+    "power": "switched"
+  },
+  "times": {
+    "a": 66,
+    "b": 95,
+    "c": 150,
+    "d": 300
+  },
+  "props": [
+    {
+      "name": "Mail tube 01",
+      "kind": "ball",
+      "x": 4050,
+      "y": 360,
+      "size": 80
+    },
+    {
+      "name": "Auxiliary supply",
+      "kind": "box",
+      "x": 1830,
+      "y": 1370,
+      "size": 80,
+      "branded": true
+    }
+  ],
+  "mechanisms": [
+    {
+      "name": "Mailroom hatch",
+      "switchLogic": "and",
+      "id": "hatch",
+      "kind": "gate",
+      "x": 125,
+      "y": 1030,
+      "w": 190,
+      "h": 20,
+      "travel": 190,
+      "orientation": "horizontal",
+      "flipX": true
+    },
+    {
+      "name": "Transfer cradle",
+      "id": "shuttle",
+      "kind": "lift",
+      "x": 2375,
+      "y": 1160,
+      "w": 165,
+      "h": 20,
+      "travel": 630,
+      "orientation": "horizontal"
+    }
+  ],
+  "triggers": [
+    {
+      "name": "Capsule received",
+      "showWires": true,
+      "wireHeight": 555,
+      "x": 360,
+      "y": 1820,
+      "w": 140,
+      "targets": [
+        "exit",
+        "hatch",
+        "mail",
+        "archive",
+        "post",
+        "read"
+      ],
+      "mode": "weight"
+    },
+    {
+      "name": "Send",
+      "showWires": true,
+      "wireHeight": 820,
+      "x": 1630,
+      "y": 1370,
+      "w": 240,
+      "targets": [
+        "outbound",
+        "east",
+        "sent",
+        "send-lamp"
+      ],
+      "mode": "weight"
+    },
+    {
+      "name": "Receive",
+      "showWires": true,
+      "wireHeight": 780,
+      "x": 2420,
+      "y": 1370,
+      "w": 240,
+      "targets": [
+        "inbound",
+        "hatch",
+        "exit",
+        "west",
+        "live",
+        "recv-lamp"
+      ],
+      "mode": "weight"
+    },
+    {
+      "name": "Fill sump",
+      "x": 1410,
+      "y": 910,
+      "w": 55,
+      "targets": [
+        "sump:fill"
+      ],
+      "mode": "weight"
+    },
+    {
+      "name": "Drain sump",
+      "x": 2835,
+      "y": 910,
+      "w": 55,
+      "targets": [
+        "sump:drain"
+      ],
+      "mode": "weight"
+    },
+    {
+      "name": "Traverse",
+      "showWires": true,
+      "wireHeight": 1240,
+      "x": 2050,
+      "y": 930,
+      "w": 190,
+      "targets": [
+        "shuttle"
+      ],
+      "mode": "weight",
+      "behavior": "toggle"
+    }
+  ],
+  "robots": [],
+  "timers": [
+    {
+      "x": 70,
+      "y": 595
+    },
+    {
+      "x": 2760,
+      "y": 510
+    }
+  ],
+  "pickups": [],
+  "texts": [
+    {
+      "x": 55,
+      "y": 680,
+      "w": 335,
+      "h": 60,
+      "text": "RETURN ADDRESS",
+      "fontSize": 30,
+      "align": "center",
+      "style": "official"
+    },
+    {
+      "x": 60,
+      "y": 865,
+      "w": 160,
+      "h": 40,
+      "text": "MAIL",
+      "fontSize": 18,
+      "align": "center",
+      "style": "official"
+    },
+    {
+      "x": 215,
+      "y": 865,
+      "w": 140,
+      "h": 40,
+      "text": "POWER",
+      "fontSize": 18,
+      "align": "center",
+      "style": "official"
+    },
+    {
+      "x": 410,
+      "y": 680,
+      "w": 370,
+      "h": 155,
+      "text": "INTERNAL POST\n1 UNDELIVERED\nFROM DISPATCH",
+      "fontSize": 17,
+      "align": "left",
+      "style": "terminal"
+    },
+    {
+      "x": 60,
+      "y": 1175,
+      "w": 230,
+      "h": 60,
+      "text": "RECORDS ↓",
+      "fontSize": 25,
+      "align": "center",
+      "style": "official"
+    },
+    {
+      "x": 1400,
+      "y": 740,
+      "w": 145,
+      "h": 50,
+      "text": "FILL ↑",
+      "fontSize": 23,
+      "align": "center",
+      "style": "official"
+    },
+    {
+      "x": 2770,
+      "y": 740,
+      "w": 185,
+      "h": 50,
+      "text": "DRAIN ↓",
+      "fontSize": 23,
+      "align": "center",
+      "style": "official"
+    },
+    {
+      "x": 2015,
+      "y": 725,
+      "w": 260,
+      "h": 70,
+      "text": "TRANSFER",
+      "fontSize": 25,
+      "align": "center",
+      "style": "official"
+    },
+    {
+      "x": 1750,
+      "y": 815,
+      "w": 210,
+      "h": 60,
+      "text": "SEND",
+      "fontSize": 21,
+      "align": "center",
+      "style": "official"
+    },
+    {
+      "x": 2325,
+      "y": 815,
+      "w": 225,
+      "h": 60,
+      "text": "RECEIVE",
+      "fontSize": 21,
+      "align": "center",
+      "style": "official"
+    },
+    {
+      "x": 1760,
+      "y": 525,
+      "w": 760,
+      "h": 85,
+      "text": "AUXILIARY POWER",
+      "fontSize": 38,
+      "align": "center",
+      "style": "official"
+    },
+    {
+      "x": 2110,
+      "y": 1515,
+      "w": 210,
+      "h": 55,
+      "text": "←   MAIL   ←",
+      "fontSize": 20,
+      "align": "center",
+      "style": "official"
+    },
+    {
+      "x": 3590,
+      "y": 515,
+      "w": 195,
+      "h": 45,
+      "text": "DISPATCH",
+      "fontSize": 25,
+      "align": "center",
+      "style": "official"
+    },
+    {
+      "x": 3630,
+      "y": 80,
+      "w": 385,
+      "h": 160,
+      "text": "TO MARA / DEPOT\nLAST BUS GONE\nRETURN TO SENDER",
+      "fontSize": 16,
+      "align": "left",
+      "style": "terminal"
+    },
+    {
+      "x": 490,
+      "y": 870,
+      "w": 290,
+      "h": 80,
+      "text": "Len, shut off every bay\nbefore you go.  — M",
+      "fontSize": 18,
+      "align": "center",
+      "style": "graffiti",
+      "rotation": -4
+    },
+    {
+      "x": 1150,
+      "y": 675,
+      "w": 130,
+      "h": 95,
+      "text": "L.A.B.\nexperiments",
+      "fontSize": 26,
+      "align": "center",
+      "style": "lab-stamp"
+    },
+    {
+      "x": 20,
+      "y": 1765,
+      "w": 280,
+      "h": 155,
+      "text": "FROM LEN\nMAINTENANCE\nBAY 01",
+      "fontSize": 15,
+      "align": "left",
+      "style": "terminal"
+    },
+    {
+      "x": 450,
+      "y": 1955,
+      "w": 425,
+      "h": 210,
+      "text": "Mara, I shut down\nthe whole row.\nThen 01 tapped on\nthe glass. Twice.\nOur knock.",
+      "fontSize": 19,
+      "align": "left",
+      "style": "terminal"
+    },
+    {
+      "x": 970,
+      "y": 1980,
+      "w": 480,
+      "h": 220,
+      "text": "I wired its charger\nto the sump. When the\npumps start up, so\ndoes 01.\n\nLen",
+      "fontSize": 19,
+      "align": "left",
+      "style": "terminal"
+    }
+  ],
+  "wallDoors": [
+    {
+      "x": 695,
+      "y": 1030,
+      "condition": "jammed"
+    }
+  ],
+  "pipes": [
+    {
+      "points": [
+        [
+          1620,
+          1370
+        ],
+        [
+          1620,
+          390
+        ],
+        [
+          2670,
+          390
+        ],
+        [
+          2670,
+          1370
+        ]
+      ],
+      "size": "large"
+    },
+    {
+      "points": [
+        [
+          0,
+          450
+        ],
+        [
+          650,
+          450
+        ],
+        [
+          650,
+          235
+        ],
+        [
+          1620,
+          235
+        ],
+        [
+          1620,
+          390
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          2940,
+          1250
+        ],
+        [
+          2940,
+          330
+        ],
+        [
+          3090,
+          330
+        ],
+        [
+          3090,
+          0
+        ]
+      ]
+    },
+    {
+      "points": [
+        [
+          360,
+          1930
+        ],
+        [
+          360,
+          2100
+        ],
+        [
+          25,
+          2100
+        ]
+      ],
+      "size": "small"
+    }
+  ],
+  "loosePanels": [
+    {
+      "x": 1640,
+      "y": 230,
+      "contents": "pipes",
+      "leak": true
+    },
+    {
+      "x": 3510,
+      "y": 920,
+      "hang": "left"
+    }
+  ],
+  "stripes": [
+    {
+      "x": 85,
+      "y": 990,
+      "w": 270,
+      "h": 30
+    },
+    {
+      "x": 3650,
+      "y": 320,
+      "w": 320,
+      "h": 25
+    }
+  ],
+  "gravityPlates": [
+    {
+      "id": "sump",
+      "x": 1630,
+      "y": 910,
+      "w": 1030,
+      "h": 460,
+      "gravity": -1,
+      "effect": "water",
+      "waterLevel": 0,
+      "waterRate": 30,
+      "waterDrainRate": 35
+    }
+  ],
+  "forceFields": [
+    {
+      "switchReversed": true,
+      "id": "outbound",
+      "x": 3000,
+      "y": 1435,
+      "w": 12,
+      "h": 130,
+      "orientation": "vertical",
+      "mode": "objects",
+      "power": "switched"
+    },
+    {
+      "switchReversed": true,
+      "id": "inbound",
+      "x": 1260,
+      "y": 1435,
+      "w": 12,
+      "h": 310,
+      "orientation": "vertical",
+      "mode": "objects",
+      "power": "switched"
+    },
+    {
+      "id": "cover",
+      "x": 3800,
+      "y": 360,
+      "w": 170,
+      "h": 12,
+      "orientation": "horizontal",
+      "power": "always"
+    },
+    {
+      "id": "stop-west",
+      "x": 1730,
+      "y": 910,
+      "w": 12,
+      "h": 460,
+      "orientation": "vertical",
+      "mode": "objects",
+      "power": "always"
+    },
+    {
+      "id": "stop-east",
+      "x": 2545,
+      "y": 910,
+      "w": 12,
+      "h": 460,
+      "orientation": "vertical",
+      "mode": "objects",
+      "power": "always"
+    },
+    {
+      "id": "shaft",
+      "x": 3800,
+      "y": 370,
+      "w": 12,
+      "h": 945,
+      "orientation": "vertical",
+      "power": "always"
+    }
+  ],
+  "wallLights": [
+    {
+      "id": "east",
+      "x": 3000,
+      "y": 1470
+    },
+    {
+      "id": "west",
+      "x": 1260,
+      "y": 1470
+    },
+    {
+      "id": "mail",
+      "x": 140,
+      "y": 940
+    },
+    {
+      "id": "live",
+      "x": 285,
+      "y": 940
+    },
+    {
+      "id": "send-lamp",
+      "x": 1860,
+      "y": 900
+    },
+    {
+      "id": "recv-lamp",
+      "x": 2440,
+      "y": 900
+    }
+  ],
+  "lighting": {
+    "nightMode": true,
+    "ambient": 0,
+    "lights": [
+      {
+        "id": "archive",
+        "x": 1190,
+        "y": 1950,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 95,
+        "power": "switched"
+      },
+      {
+        "id": "post",
+        "x": 210,
+        "y": 760,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 95,
+        "power": "switched"
+      },
+      {
+        "id": "sent",
+        "x": 3860,
+        "y": 70,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 95,
+        "power": "switched"
+      },
+      {
+        "id": "pit",
+        "x": 2145,
+        "y": 455,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 95,
+        "power": "always"
+      },
+      {
+        "id": "sink",
+        "x": 1940,
+        "y": 835,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 95,
+        "power": "always"
+      },
+      {
+        "id": "tank",
+        "x": 2370,
+        "y": 835,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 95,
+        "power": "always"
+      },
+      {
+        "id": "pump",
+        "x": 1490,
+        "y": 535,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 95,
+        "power": "always"
+      },
+      {
+        "id": "return",
+        "x": 2820,
+        "y": 545,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 95,
+        "power": "always"
+      },
+      {
+        "id": "desk",
+        "x": 480,
+        "y": 540,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 95,
+        "power": "always"
+      },
+      {
+        "id": "dock",
+        "x": 980,
+        "y": 525,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 95,
+        "power": "always"
+      },
+      {
+        "id": "bay",
+        "x": 3280,
+        "y": 810,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 95,
+        "power": "always"
+      },
+      {
+        "id": "chute",
+        "x": 3600,
+        "y": 150,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 95,
+        "power": "always"
+      },
+      {
+        "id": "tube",
+        "x": 1600,
+        "y": 1450,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 95,
+        "power": "always"
+      },
+      {
+        "id": "reach",
+        "x": 650,
+        "y": 1960,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 95,
+        "power": "always"
+      },
+      {
+        "id": "lock",
+        "x": 1070,
+        "y": 1450,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 95,
+        "power": "always"
+      },
+      {
+        "id": "read",
+        "x": 300,
+        "y": 1580,
+        "intensity": 100,
+        "direction": 100,
+        "spread": 90,
+        "power": "switched"
+      }
+    ]
+  }
+}

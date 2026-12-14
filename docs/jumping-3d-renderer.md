@@ -936,7 +936,8 @@ Changes after the lead's review of edc31d5:
 Stage 4, first pass over every indoor room (survey of all 58 built-in rooms at
 their entrances, 3D beside today's):
 
-- **Up to 16 lamps in a view.** Spelunk shows 11 at its start and left three
+- **Up to 16 lamps in a view** (raised to every source a valid level can put in
+  one, stabilization item 5 below). Spelunk shows 11 at its start and left three
   out at 8. The mask array holds only as many layers as the view needs, in steps
   of four, so a room of a few lamps keeps today's memory.
 - **Crates and balls take all of a lamp at night**, as today's props do (their
@@ -1043,6 +1044,46 @@ The owner's next round (2026-12-12):
   owner: "Ultimately falling back to 2D should not be possible. It is useful
   for the level editor but that's it." What still declines holds for a whole
   machine: no WebGL. (A landscape and the bus did too, until "Outdoors" below.)
+  The recorder leaves out that one operation alone (stabilization item 3,
+  2026-12-14): art drawn after it, on any plane, keeps its clips, transform and
+  paint. It used to drop everything after the first unsupported operation, so
+  one gradient could take the rest of the frame with it. `unsupported` is still
+  the first reason, on which today's WebGL renderer hands its whole frame to
+  Canvas; `reasons` names every one, each said once.
+- **A lost graphics context comes back in 3D (stabilization item 4,
+  2026-12-14).** While the context is lost, Canvas draws. Restored, the 3D
+  renderer starts again on it (a new `Gl3D`; the kept scenes, structure and
+  textures upload on first use) and the same run goes on, with no reload. It
+  used to stay declined ("WebGL unavailable") for the rest of the mount, with
+  today's renderer drawing. A frame the GPU cannot draw (a target it cannot
+  make, a context lost before its event) is today's renderer's, said once,
+  and the next 120 frames are too, doubling with each failure in a row to
+  1920; then 3D tries again. Today's WebGL renderer, failing the same way,
+  leaves its frame to Canvas. Either used to throw out of the game's frame
+  and stop it.
+- **Every light source a valid level can put in a view lights it
+  (stabilization item 5, 2026-12-14).** A level may author 20 lamps
+  (`MAX_LIGHTS`) and 30 robots (`MAX_ROBOTS`, now a named limit), each robot's
+  headlight a source of its own: `MAX_LIGHT_SOURCES`, 50. The programs that
+  light come in two sets, by their lamp slots (`#define LAMP_SLOTS`): today's
+  16 for every ordinary view, and 50, made the first time a view needs more, or
+  as a level opens whose `levelLightCount` passes 16 (Escapade, 17), so the
+  compile is not a hitch in play. The mask array grows in steps of four, as
+  before, up to 52 layers (the sun's field by day takes one). A view used to keep
+  the first 16 sources in the level's order (15 by day) and drop the rest, so
+  reordering a file could put a different lamp out, and the console said
+  "today's renderer draws this frame" while the frame stayed 3D. Lamps combine
+  by the brightest, so order changes nothing. A GPU that cannot make the larger
+  programs lights the view with the 16 nearest its middle, the same ones in any
+  order, and says so once. Cost at 1280x800 DPR 1.5 on the reference laptop's
+  GPU (Edge, minified, indicative while other sessions ran): a 20-lamp fixture
+  with three headlights in view, 22 sources against 16 at night, 81.7 to 95.9
+  draws, 77.1 to 96 MB held, GPU process 35% to 41%, frame CPU p50 4.9 to 5.6 ms,
+  60 fps; by day 15 to 22 sources, 82 to 99 draws, GPU 33% to 34%. Escapade
+  (four sections) and Tower (three) are unchanged: the same draws and memory
+  (50.7 and 50.3 MB), 60 fps, CPU and entry within run-to-run noise. No
+  built-in room has more than 16 sources within 1000 units of a view, so no
+  existing picture changes. `tests/browser/jumpingWorld3dLamps.dev.spec.mjs`.
 - **A doorway is one side step, both ways (supersedes section 8's going in).**
   Going in, the robot eases to the door's middle as today and then, still in
   profile, lifts its far leg once and steps sideways into the opening (0.2 to

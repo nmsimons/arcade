@@ -2,6 +2,8 @@ export const MAX_LEVEL_BYTES = 1_000_000
 export const MAX_LEVEL_FILES = 500
 export const MAX_COLLECTION_BYTES = 25_000_000
 export const LEVEL_READ_CONCURRENCY = 4
+/** The most robots a level holds (level.ts); each may carry a headlight, a light source of its own. */
+export const MAX_ROBOTS = 30
 export type LevelInputFile = Pick<File, 'name' | 'size' | 'text'>
 export const textBytes = (text: string) => new TextEncoder().encode(text).byteLength
 

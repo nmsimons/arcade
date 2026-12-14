@@ -52,6 +52,7 @@ export class WorldRenderer {
   private declinedLevel: JumpLevel | null = null
   /** Where Canvas draws a frame too large for its budget, before it is scaled up. */
   private reduced?: HTMLCanvasElement
+  private readonly listening = new AbortController()
 
   /**
    * `canvas` is the one Canvas draws on. WebGL's canvas goes after it, only
@@ -69,6 +70,8 @@ export class WorldRenderer {
       else { webgl.dispose(); webgl = null; glCanvas = null }
     }
     this.webgl = webgl; this.glCanvas = glCanvas
+    // Frames turned down while the context was lost are no reason to keep the level on Canvas's budget once it is back.
+    glCanvas?.addEventListener('webglcontextrestored', () => { this.declinedLevel = null }, { signal: this.listening.signal })
     if (glCanvas && world3dOn) {
       const world3d = new World3DFrame(glCanvas, setting === 'software')
       if (world3d.available) this.world3d = world3d
@@ -90,6 +93,9 @@ export class WorldRenderer {
       const stats = (showing3d() ? this.world3d?.render(world, view, advanced.lighting, [...casters.fixed, ...casters.moving], advanced.sources, dt) : null)
         ?? this.webgl.render(world, view, advanced.lighting, casters, advanced.sources)
       if (stats) {
+        // The 3D renderer turns a level down only for the machine (a lost context, a failed target), never for its art:
+        // drawing it again, it takes the level back from Canvas's budget.
+        if ('renderer' in stats && this.declinedLevel === world.level) this.declinedLevel = null
         this.show(true)
         // For browser tests only: the frame on the 2D canvas too, copied before it is presented.
         if (framesReported && this.glCanvas) {
@@ -125,6 +131,7 @@ export class WorldRenderer {
   }
 
   dispose() {
+    this.listening.abort()
     this.world3d?.dispose()
     this.webgl?.dispose()
     if (this.reduced) this.reduced.width = this.reduced.height = 0

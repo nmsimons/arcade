@@ -96,6 +96,7 @@ import { drawChargingCradle } from '../goal.ts'
 import { drawLoosePanels, hangingPanels } from '../wallLoosePanels.ts'
 import { Gl3D, MAX_LAMPS } from './gl3d.ts'
 import type { FieldPlan, Frame3DPlan, LampCone, LampPlan3D, MeshPlan, PlanePlan } from './gl3d.ts'
+import { levelLightCount } from '../lightingDefinition.ts'
 import { daylightField, fittingShadows, rectFitting } from './fields3d.ts'
 import { LONGEST_LAMP_SHADOW, looseBodies, stripShadows, thingShadows } from './strips3d.ts'
 import type { Rect as SideRect } from './strips3d.ts'
@@ -383,6 +384,9 @@ const FIGURE: PlaneSpec = { z: 0, share: 1, anySide: true, self: FIGURE_SELF }
 /** Whether a figure is climbing a ladder, so stands at the wall (the robot's own move there and back is eased, in render). */
 const onLadder = (actor: Player) => !!(actor.climbing && !actor.climbing.rope)
 
+/** Frames left to today's renderer after the GPU fails to draw one (two seconds at 60 frames a second), and the most. */
+const FAILURE_WAIT = 120, FAILURE_WAIT_MOST = 1920
+
 export class World3DFrame {
   private gl: Gl3D | null
   private builder = new SceneBuilder(new ShapeCache(), new SpriteCache())
@@ -413,8 +417,26 @@ export class World3DFrame {
   /** Running totals for measurement: the stages' times, lamp fields built, and lamps planned (summed over frames). */
   readonly totals = { recordMs: 0, buildMs: 0, drawMs: 0, lampBuilds: 0, lamps: 0, darkLamps: 0 }
 
+  private readonly canvas: HTMLCanvasElement | OffscreenCanvas
+  private readonly allowSoftware: boolean
+  private readonly listening = new AbortController()
+  /**
+   * A frame the GPU could not draw (a target it could not make, a context lost before its event came): why, and how
+   * many frames to leave to today's renderer before trying again. Each failure in a row waits twice as long, to a limit.
+   */
+  private failure?: { reason: string; wait: number; next: number }
+
   constructor(canvas: HTMLCanvasElement | OffscreenCanvas, allowSoftware = false) {
+    this.canvas = canvas; this.allowSoftware = allowSoftware
     this.gl = Gl3D.create(canvas, allowSoftware)
+    // A lost context takes every GPU object with it. Restored, the renderer starts again on it: the kept scenes,
+    // structure and textures upload on first use, as on the first frame.
+    const signal = this.listening.signal
+    canvas.addEventListener('webglcontextlost', () => console.warn("3D renderer: graphics context lost; today's renderer draws until it is restored."), { signal })
+    canvas.addEventListener('webglcontextrestored', () => {
+      this.gl?.dispose(); this.gl = Gl3D.create(this.canvas, this.allowSoftware); this.failure = undefined
+      console.info(`3D renderer: graphics context restored; ${this.gl ? 'drawing in 3D again' : 'it could not start again'}.`)
+    }, { signal })
   }
   get available() { return !!this.gl && !this.gl.lost }
 
@@ -435,6 +457,19 @@ export class World3DFrame {
     if (!this.told.has(key)) { this.told.add(key); console.warn(`3D renderer: left out art it cannot draw (${reason}).`) }
   }
 
+  /**
+   * The GPU could not draw the frame: today's renderer draws it, and the next ones for a while (FAILURE_WAIT frames,
+   * doubling with each failure in a row to FAILURE_WAIT_MOST); then 3D tries again. Said once for each reason.
+   */
+  private failed(error: unknown) {
+    const reason = `graphics failed: ${error instanceof Error ? error.message : String(error)}`
+    const next = Math.min(FAILURE_WAIT_MOST, this.failure?.next ?? FAILURE_WAIT)
+    this.failure = { reason, wait: next, next: next * 2 }
+    this.declined = reason
+    if (!this.told.has(reason)) { this.told.add(reason); console.warn(`3D renderer: ${reason}; today's renderer draws until 3D can try again.`) }
+    return null
+  }
+
   /** Draw `run`, or return null to leave the frame whole to today's renderer. */
   /** `structures`: terrain and mechanisms, which today's day and lamps cast from (LightingRenderer.casters). */
   render(run: Run, cameraView: Frame3DView, lighting: LightingDefinition, structures: readonly CasterGroup[], sources: LightSource[], dt: number) {
@@ -444,6 +479,7 @@ export class World3DFrame {
     const gl = this.gl
     if (!gl || gl.lost) return this.decline('WebGL unavailable')
     if (view.width < 1 || view.height < 1) return this.decline('empty view')
+    if (this.failure && this.failure.wait-- > 0) { this.declined = this.failure.reason; return null }
     const level = run.level, environment = level.environment
     const night = nightModeEnabled(lighting)
 
@@ -923,7 +959,7 @@ export class World3DFrame {
         if (border) drawPowerDownBorder(ctx, { width: level.width, height: levelHeight(level) }, border, paint)
       })
     })
-    if (recorder.unsupported) this.leftOut(recorder.unsupported)
+    for (const reason of recorder.reasons) this.leftOut(reason)
 
     const recorded = performance.now()
 
@@ -952,7 +988,6 @@ export class World3DFrame {
       const box: Body = { points: [[bx0, by0], [bx1, by0], [bx1, by1], [bx0, by1]], opacity: 1 }
       return reaching.some(region => bodyMeets(box, region))
     })
-    // By day the sun's field takes the last mask layer, so one fewer lamp.
     // Which structure the kept shadow fields were built over, once a frame.
     const structureKey = structures.map(group => this.groupId(group)).join(',')
     // The beam is the field on the wall, the same wedge as the wall's light, and the glow sits at the lamps on it.
@@ -962,8 +997,7 @@ export class World3DFrame {
     const near = planeBounds(view, -DEPTH_RANGE), far = planeBounds(view, DEPTH_RANGE)
     const visible = [Math.max(room[0], Math.min(near.x, far.x)), Math.max(room[1], Math.min(near.y, far.y)),
       Math.min(room[2], Math.max(near.x + near.w, far.x + far.w)), Math.min(room[3], Math.max(near.y + near.h, far.y + far.h))] as const
-    const { lamps, unmasked } = this.lamps(mask, structures, structureKey, bodies, sources, fittings, night ? MAX_LAMPS : MAX_LAMPS - 1,
-      visible, { ball: loose.widest, edgePixel: .5 / air.a })
+    const { lamps, unmasked } = this.lamps(gl, mask, structures, structureKey, bodies, sources, fittings, visible, { ball: loose.widest, edgePixel: .5 / air.a })
     // By day: today's sun over the whole room, structure's shadows along it, the roof lights' shafts, and the strips.
     let daylight: Frame3DPlan['daylight']
     if (!night) {
@@ -1008,7 +1042,8 @@ export class World3DFrame {
       room, region, vanishing: v, rounding: r, air: { scale: air.a, e: air.e, f: air.f }, glow: { scale: glow.a, e: glow.e, f: glow.f }, daylight,
     }
     const built = performance.now()
-    gl.render(plan, retained.scenes, view)
+    try { gl.render(plan, retained.scenes, view) } catch (error) { return this.failed(error) }
+    this.failure = undefined
     const drawn = performance.now()
     this.declined = null; this.frames++
     this.totals.recordMs += recorded - started; this.totals.buildMs += built - recorded; this.totals.drawMs += drawn - built
@@ -1091,7 +1126,7 @@ export class World3DFrame {
    * their groups' identity, which MechanismLighting keeps while they rest). Loose things' strips are drawn apart each
    * frame, so a robot walking under a lamp rebuilds nothing.
    */
-  private lamps(mask: Frame3DPlan['mask'], structures: readonly CasterGroup[], structureKey: string, bodies: readonly Body[], sources: readonly LightSource[], fittings: readonly Fitting[], most: number,
+  private lamps(gl: Gl3D, mask: Frame3DPlan['mask'], structures: readonly CasterGroup[], structureKey: string, bodies: readonly Body[], sources: readonly LightSource[], fittings: readonly Fitting[],
     visible: readonly [number, number, number, number], reads: { ball: number; edgePixel: number }) {
     const plans: LampPlan3D[] = [], unmasked: LampCone[] = [], casters = structures
     const bounds = { x: mask.x, y: mask.y, w: mask.w, h: mask.h }
@@ -1125,7 +1160,6 @@ export class World3DFrame {
         unmasked.push({ x: light.x, y: light.y, aimX: Math.cos(angle), aimY: Math.sin(angle), halfAngle: light.spread * Math.PI / 360, fade: light.fade })
         continue
       }
-      if (plans.length === most) { this.decline(`more than ${most} lamps in view; the rest are left out`); this.declined = null; break }
       // The strips change with the things that cast them, so are drawn each frame over the view alone, for the things
       // between the lamp and the mask (the hull of the two): only they can shade it.
       const region = lampRegion(light, mask)
@@ -1135,10 +1169,16 @@ export class World3DFrame {
         strips: strips(litBodies(light, bodies).filter(body => bodyMeets(body, region)), away, Math.max(...corners) + 1, mask, LONGEST_LAMP_SHADOW) })
     }
     for (const id of this.lampFields.keys()) if (!seen.has(id)) this.lampFields.delete(id)
-    // The unmasked lamps take the lamp uniforms' places the masked ones leave.
-    if (plans.length + unmasked.length > MAX_LAMPS) {
-      this.decline(`more than ${MAX_LAMPS} lamps in view; the rest are left out`); this.declined = null
-      unmasked.length = MAX_LAMPS - plans.length
+    // Every source of a valid level lights the view (gl3d.ts MAX_SOURCES), unless this GPU cannot make the programs for
+    // more than MAX_LAMPS. Then the nearest to the view's middle light it, whatever order the sources come in, and the
+    // frame, still 3D, says once that the others are left out.
+    const slots = gl.lampSlots(plans.length + unmasked.length)
+    if (plans.length + unmasked.length > slots) {
+      const cx = mask.x + mask.w / 2, cy = mask.y + mask.h / 2, far = (l: LampCone) => Math.hypot(l.x - cx, l.y - cy)
+      const kept = new Set([...plans, ...unmasked].sort((a, b) => far(a) - far(b) || a.x - b.x || a.y - b.y || a.aimX - b.aimX || a.aimY - b.aimY).slice(0, slots))
+      const said = `more than ${slots} light sources reach the view; the ${slots} nearest its middle light it, and the others are left out`
+      if (!this.told.has(said)) { this.told.add(said); console.warn(`3D renderer: ${said}.`) }
+      return { lamps: plans.filter(l => kept.has(l)), unmasked: unmasked.filter(l => kept.has(l)) }
     }
     return { lamps: plans, unmasked }
   }
@@ -1156,9 +1196,12 @@ export class World3DFrame {
     for (const reason of unsupported) this.leftOut(reason)
     this.panels = hangingPanels(level, levelHeight(level), nightModeEnabled(level.lighting))
     this.retained = { level, zoom, scenes, failed: null }
+    // A level that can light a view with more sources than the ordinary programs hold has the others made as it starts.
+    if (levelLightCount(level) > MAX_LAMPS) this.gl?.prepareSources()
   }
 
   dispose() {
+    this.listening.abort()
     this.gl?.dispose(); this.gl = null; this.retained = undefined; this.builder.cache?.clear(); this.builder.sprites?.clear()
   }
 }
@@ -1193,9 +1236,9 @@ export function retainedScenes(level: JumpLevel, run: Run, zoom: number) {
   const ground = new GlRecorder(cutZoom)
   // Today's wear on the fronts (cracks, rust, knots, soil patches, chips); the faces through the room stand in for its bevels.
   drawTerrain(ground.asContext(), run.terrain, level.platforms, level, 'wear')
-  // Art that cannot be recorded is left out of the kept scenes too, not a reason to hand the level to today's renderer.
-  const failed = backdrop.unsupported ?? ground.unsupported
-  if (failed) unsupported.push(failed)
+  // Art that cannot be recorded is left out of the kept scenes too, not a reason to hand the level to today's renderer:
+  // the recorders keep everything else (webgl/recorder.ts).
+  unsupported.push(...backdrop.reasons, ...ground.reasons)
   const scenes = new Map<string, Scene>()
   scenes.set('backdrop', buildScene(backdrop.ops, wallZoom)); scenes.set('terrain', buildScene(ground.ops, cutZoom))
   // Ground cover's further rows (COVER_ROWS), each kept at its own plane's scale; row 0 is in the fronts' art.
@@ -1203,8 +1246,8 @@ export function retainedScenes(level: JumpLevel, run: Run, zoom: number) {
     if (!groundCoverRoots(level, i + 1).length) return
     const rowZoom = zoom * planeScale(z), cover = new GlRecorder(rowZoom)
     drawTerrainGroundCover(cover.asContext(), level, i + 1)
-    if (cover.unsupported) unsupported.push(cover.unsupported)
-    else scenes.set(`cover${i}`, buildScene(cover.ops, rowZoom))
+    unsupported.push(...cover.reasons)
+    scenes.set(`cover${i}`, buildScene(cover.ops, rowZoom))
   })
   return { scenes, unsupported }
 }

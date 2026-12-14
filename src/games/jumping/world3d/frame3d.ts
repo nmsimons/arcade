@@ -35,6 +35,7 @@ import { beamHazeStrength, drawLightFixtures } from '../lightFixture.ts'
 import { lightReachesView, sourceCovered } from '../lightingModel.ts'
 import type { CasterGroup, LightSource, LightingDefinition } from '../lightingModel.ts'
 import { lampShadowGeometry } from '../lightingGpuShadows.ts'
+import { lampReads, regionDark } from './lampReach.ts'
 import type { Silhouettes } from '../lightingGpuShadows.ts'
 import { NIGHT_PLAYER_COLOR, athleteLightBounds, drawAthleteLights } from '../athleteDraw.ts'
 import { levelHeight } from '../level.ts'
@@ -83,7 +84,7 @@ import { SceneBuilder, ShapeCache, buildScene } from '../webgl/scene.ts'
 import type { Scene } from '../webgl/scene.ts'
 import { SpriteCache } from '../webgl/sprites.ts'
 import type { Matrix } from '../webgl/artPath.ts'
-import { CUT_Z, FIGURE_SELF, MATTER_SELF, WALL_Z, planeBounds, planeDevice, planeScale, rounding, vanishingPoint } from './space.ts'
+import { CUT_Z, DEPTH_RANGE, FIGURE_SELF, MATTER_SELF, WALL_Z, planeBounds, planeDevice, planeScale, rounding, vanishingPoint } from './space.ts'
 import type { View3D } from './space.ts'
 import { sampleWaterSurface, WATER_STEP } from '../waterSurface.ts'
 import { drawWallPipeRust } from '../wallPipes.ts'
@@ -92,7 +93,7 @@ import { BAY_FRONT_Z, POD_SLEEP_Z, bayHousing, podLift } from './bays3d.ts'
 import { drawChargingCradle } from '../goal.ts'
 import { drawLoosePanels, hangingPanels } from '../wallLoosePanels.ts'
 import { Gl3D, MAX_LAMPS } from './gl3d.ts'
-import type { FieldPlan, Frame3DPlan, LampPlan3D, MeshPlan, PlanePlan } from './gl3d.ts'
+import type { FieldPlan, Frame3DPlan, LampCone, LampPlan3D, MeshPlan, PlanePlan } from './gl3d.ts'
 import { daylightField, fittingShadows, rectFitting } from './fields3d.ts'
 import { LONGEST_LAMP_SHADOW, looseBodies, stripShadows, thingShadows } from './strips3d.ts'
 import type { Rect as SideRect } from './strips3d.ts'
@@ -394,7 +395,7 @@ export class World3DFrame {
   private loose = new MeshBuilder()
   private silhouettes: Silhouettes = new WeakMap()
   /** Each lamp's kept field (lamps()). */
-  private lampFields = new Map<string, { key: string; rect: { x: number; y: number; w: number; h: number }; field: FieldPlan }>()
+  private lampFields = new Map<string, { key: string; rect: { x: number; y: number; w: number; h: number }; field: FieldPlan; blockers: Float64Array }>()
   /** Where the lighting regions' air field is kept: the view and a margin, at the mask's zoom, moved when the view leaves it. */
   private regionRect?: { x: number; y: number; w: number; h: number; zoom: number }
   /** The sun's structure shadows, kept like a lamp's: over the view and a margin, built again when the view leaves it. */
@@ -408,7 +409,7 @@ export class World3DFrame {
   /** For probes: the last view drawn, and where the robot stood in it. */
   lastView?: { view: View3D; player: { x: number; y: number } }
   /** Running totals for measurement: the stages' times, lamp fields built, and lamps planned (summed over frames). */
-  readonly totals = { recordMs: 0, buildMs: 0, drawMs: 0, lampBuilds: 0, lamps: 0 }
+  readonly totals = { recordMs: 0, buildMs: 0, drawMs: 0, lampBuilds: 0, lamps: 0, darkLamps: 0 }
 
   constructor(canvas: HTMLCanvasElement | OffscreenCanvas, allowSoftware = false) {
     this.gl = Gl3D.create(canvas, allowSoftware)
@@ -912,7 +913,15 @@ export class World3DFrame {
     // By day the sun's field takes the last mask layer, so one fewer lamp.
     // Which structure the kept shadow fields were built over, once a frame.
     const structureKey = structures.map(group => this.groupId(group)).join(',')
-    const lamps = this.lamps(mask, structures, structureKey, bodies, sources, fittings, night ? MAX_LAMPS : MAX_LAMPS - 1)
+    // The beam is the field on the wall, the same wedge as the wall's light, and the glow sits at the lamps on it.
+    const air = planeDevice(view, WALL_Z), glow = air
+    const room = [0, 0, level.width, levelHeight(level)] as const
+    // Where a lit surface can be seen: the room, as far as the view shows it at any depth drawn (the depth clip).
+    const near = planeBounds(view, -DEPTH_RANGE), far = planeBounds(view, DEPTH_RANGE)
+    const visible = [Math.max(room[0], Math.min(near.x, far.x)), Math.max(room[1], Math.min(near.y, far.y)),
+      Math.min(room[2], Math.max(near.x + near.w, far.x + far.w)), Math.min(room[3], Math.max(near.y + near.h, far.y + far.h))] as const
+    const { lamps, unmasked } = this.lamps(mask, structures, structureKey, bodies, sources, fittings, night ? MAX_LAMPS : MAX_LAMPS - 1,
+      visible, { ball: loose.widest, edgePixel: .5 / air.a })
     // By day: today's sun over the whole room, structure's shadows along it, the roof lights' shafts, and the strips.
     let daylight: Frame3DPlan['daylight']
     if (!night) {
@@ -949,14 +958,12 @@ export class World3DFrame {
       region = { source, revision: this.environment.revision, rect: [r.x, r.y, width / r.zoom, height / r.zoom] }
     } else this.regionRect = undefined
     const lampAmbient = night ? ambientExposure(lighting.ambient) : DAY_AMBIENT_EXPOSURE
-    // The beam is the field on the wall, the same wedge as the wall's light, and the glow sits at the lamps on it.
-    const air = planeDevice(view, WALL_Z), glow = air
     const v = vanishingPoint(view), r = rounding(view)
     const plan: Frame3DPlan = {
       passes: builder.passes, textures: builder.textures, vertices: builder.vertexView, planes, meshes,
       loose: loose.view, structure: this.structure.vertices, structureRevision: this.structure.revision,
-      lamps, mask, ambient: Math.round(lampAmbient * 255) / 255, lampAmbient, day: !night, beam: night ? beamHazeStrength(lighting.ambient) * BEAM_SHARE : 0,
-      room: [0, 0, level.width, levelHeight(level)], region, vanishing: v, rounding: r, air: { scale: air.a, e: air.e, f: air.f }, glow: { scale: glow.a, e: glow.e, f: glow.f }, daylight,
+      lamps, unmasked, mask, ambient: Math.round(lampAmbient * 255) / 255, lampAmbient, day: !night, beam: night ? beamHazeStrength(lighting.ambient) * BEAM_SHARE : 0,
+      room, region, vanishing: v, rounding: r, air: { scale: air.a, e: air.e, f: air.f }, glow: { scale: glow.a, e: glow.e, f: glow.f }, daylight,
     }
     const built = performance.now()
     gl.render(plan, retained.scenes, view)
@@ -1042,13 +1049,13 @@ export class World3DFrame {
    * their groups' identity, which MechanismLighting keeps while they rest). Loose things' strips are drawn apart each
    * frame, so a robot walking under a lamp rebuilds nothing.
    */
-  private lamps(mask: Frame3DPlan['mask'], structures: readonly CasterGroup[], structureKey: string, bodies: readonly Body[], sources: readonly LightSource[], fittings: readonly Fitting[], most: number): LampPlan3D[] {
-    const plans: LampPlan3D[] = [], casters = structures
+  private lamps(mask: Frame3DPlan['mask'], structures: readonly CasterGroup[], structureKey: string, bodies: readonly Body[], sources: readonly LightSource[], fittings: readonly Fitting[], most: number,
+    visible: readonly [number, number, number, number], reads: { ball: number; edgePixel: number }) {
+    const plans: LampPlan3D[] = [], unmasked: LampCone[] = [], casters = structures
     const bounds = { x: mask.x, y: mask.y, w: mask.w, h: mask.h }
     const seen = new Set<string>()
     for (const light of sources) {
       if (light.fade <= 0 || !lightReachesView(light, bounds) || sourceCovered(light, casters)) continue
-      if (plans.length === most) { this.decline(`more than ${most} lamps in view; the rest are left out`); this.declined = null; break }
       const angle = light.direction * Math.PI / 180
       const key = `${light.x},${light.y},${light.direction},${light.spread};${structureKey}`
       let kept = this.lampFields.get(light.id)
@@ -1059,14 +1066,24 @@ export class World3DFrame {
         const world = { x: rect.x, y: rect.y, zoom: 1, width: rect.w, height: rect.h }
         const reach = Math.max(...[rect.x, rect.x + rect.w].flatMap(x => [rect.y, rect.y + rect.h].map(y => Math.hypot(x - light.x, y - light.y)))) + 1
         const vertices = [0, 0, rect.w, 0, rect.w, rect.h, 0, 0, rect.w, rect.h, 0, rect.h]
-        const shadows = lampShadowGeometry(casters, light, world, reach, this.silhouettes, vertices)
+        const blockers: number[] = []
+        const shadows = lampShadowGeometry(casters, light, world, reach, this.silhouettes, vertices, blockers)
         const away = (x: number, y: number) => { const dx = x - light.x, dy = y - light.y, l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l] as const }
         const slim = fittingShadows(fittings, away, { ...rect, zoom: 1 }, vertices)
-        kept = { key, rect, field: { vertices: new Float32Array(vertices), origin: [rect.x, rect.y], batches: shadows.batches, fittings: slim } }
+        kept = { key, rect, field: { vertices: new Float32Array(vertices), origin: [rect.x, rect.y], batches: shadows.batches, fittings: slim }, blockers: new Float64Array(blockers) }
         this.lampFields.set(light.id, kept)
         this.totals.lampBuilds++
       }
       seen.add(light.id)
+      // A lamp whose every ray into the view is stopped by rock first lights nothing that reads a mask: it is not
+      // masked, and only matter in the air, lit in no shadow, takes its cone (gl3d.ts lampLight).
+      const read = lampReads(light, mask, visible, reads.ball, reads.edgePixel)
+      if (kept.blockers.length && regionDark(light.x, light.y, read, kept.blockers)) {
+        this.totals.darkLamps++
+        unmasked.push({ x: light.x, y: light.y, aimX: Math.cos(angle), aimY: Math.sin(angle), halfAngle: light.spread * Math.PI / 360, fade: light.fade })
+        continue
+      }
+      if (plans.length === most) { this.decline(`more than ${most} lamps in view; the rest are left out`); this.declined = null; break }
       // The strips change with the things that cast them, so are drawn each frame over the view alone, for the things
       // between the lamp and the mask (the hull of the two): only they can shade it.
       const region = lampRegion(light, mask)
@@ -1076,7 +1093,12 @@ export class World3DFrame {
         strips: strips(litBodies(light, bodies).filter(body => bodyMeets(body, region)), away, Math.max(...corners) + 1, mask, LONGEST_LAMP_SHADOW) })
     }
     for (const id of this.lampFields.keys()) if (!seen.has(id)) this.lampFields.delete(id)
-    return plans
+    // The unmasked lamps take the lamp uniforms' places the masked ones leave.
+    if (plans.length + unmasked.length > MAX_LAMPS) {
+      this.decline(`more than ${MAX_LAMPS} lamps in view; the rest are left out`); this.declined = null
+      unmasked.length = MAX_LAMPS - plans.length
+    }
+    return { lamps: plans, unmasked }
   }
   private groupIds = new WeakMap<CasterGroup, number>()
   private nextGroupId = 0

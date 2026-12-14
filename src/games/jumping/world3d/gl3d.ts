@@ -117,9 +117,9 @@ export interface FieldPlan {
 }
 /** A run of strip triangles and the value it writes into the strip channel (`stripValue`: its opacity, or a crate's contact). */
 export interface StripRun { start: number; count: number; opacity: number }
-export interface LampPlan3D extends FieldPlan {
-  x: number; y: number; aimX: number; aimY: number; halfAngle: number; fade: number
-}
+/** A lamp's cone: where it stands, its aim, half its spread, and how far it is faded in. */
+export interface LampCone { x: number; y: number; aimX: number; aimY: number; halfAngle: number; fade: number }
+export interface LampPlan3D extends FieldPlan, LampCone {}
 /**
  * `glass`: translucent, tested against depth but leaving it, so what stands behind or in it still draws. `share`
  * and `wedge`: how much of a lamp it takes and whether in the wall's colour of lamplight, as wall paint does
@@ -139,6 +139,12 @@ export interface Frame3DPlan {
   /** The structure, when it changed (a new level): uploaded and kept. */
   structure?: Float32Array; structureRevision: number
   lamps: readonly LampPlan3D[]
+  /**
+   * Lamps whose light structure stops before the view (world3d/lampReach.ts): no mask holds them and no surface that
+   * reads masks takes them, but matter in the air (dust, spray), lit in no shadow, still takes their cones. They follow
+   * `lamps` in the lamp uniforms, MAX_LAMPS in all.
+   */
+  unmasked: readonly LampCone[]
   /** The side-view rectangle the masks cover (world units) and their size in pixels. */
   mask: { x: number; y: number; w: number; h: number; width: number; height: number; zoom: number }
   ambient: number; day: boolean; beam: number; lampAmbient: number
@@ -163,6 +169,7 @@ const LIGHT = `
 uniform vec4 lampA[${MAX_LAMPS}];   // x, y, unused, fade
 uniform vec4 lampB[${MAX_LAMPS}];   // aim x, aim y, half angle, unused
 uniform int lampCount;
+uniform int lampTotal;              // with the unmasked lamps after lampCount, which only shadowless matter takes
 uniform highp sampler2DArray masks;
 uniform vec4 maskRect;              // world x, y, w, h
 uniform vec4 regionRect;            // the air field's: world x, y, w, h
@@ -234,8 +241,10 @@ float fieldLight(vec4 m, vec3 P) {
 float lampLight(vec3 P, vec3 N) {
   float best = 0.;
   if (P.x < room.x || P.y < room.y || P.x > room.z || P.y > room.w) return 0.;
+  // Matter in the air reads no mask (fieldLight), so takes the unmasked lamps' cones too.
+  int count = shadowless > .5 ? lampTotal : lampCount;
   for (int i = 0; i < ${MAX_LAMPS}; i++) {
-    if (i >= lampCount) break;
+    if (i >= count) break;
     vec2 d = P.xy - lampA[i].xy;
     if (turned(N) && dot(N.xy, d) >= 0.) continue;
     vec2 aim = lampB[i].xy;
@@ -577,7 +586,7 @@ interface MaskTarget {
   array: WebGLTexture; resolve: WebGLFramebuffer
 }
 
-const LIGHT_UNIFORMS = ['lampA', 'lampB', 'lampCount', 'masks', 'maskRect', 'room', 'ambient', 'day', 'region', 'regionOn', 'regionRect']
+const LIGHT_UNIFORMS = ['lampA', 'lampB', 'lampCount', 'lampTotal', 'masks', 'maskRect', 'room', 'ambient', 'day', 'region', 'regionOn', 'regionRect']
 
 export class Gl3D {
   readonly canvas: HTMLCanvasElement | OffscreenCanvas
@@ -925,9 +934,10 @@ export class Gl3D {
 
   private lightUniforms(u: Program['uniforms']) {
     const gl = this.gl, plan = this.plan, a: number[] = [], b: number[] = []
-    for (const lamp of plan.lamps) { a.push(lamp.x, lamp.y, 0, lamp.fade); b.push(lamp.aimX, lamp.aimY, lamp.halfAngle, 0) }
+    for (const lamp of [...plan.lamps, ...plan.unmasked]) { a.push(lamp.x, lamp.y, 0, lamp.fade); b.push(lamp.aimX, lamp.aimY, lamp.halfAngle, 0) }
     while (a.length < MAX_LAMPS * 4) { a.push(0, 0, 0, 0); b.push(1, 0, 0, 0) }
     gl.uniform4fv(u.lampA, a); gl.uniform4fv(u.lampB, b); gl.uniform1i(u.lampCount, plan.lamps.length)
+    if (u.lampTotal !== undefined) gl.uniform1i(u.lampTotal, plan.lamps.length + plan.unmasked.length)
     gl.uniform1i(u.masks, 1)
     if (u.region !== undefined) { gl.uniform1i(u.region, 4); gl.uniform1f(u.regionOn, plan.region ? 1 : 0) }
     if (u.regionRect !== undefined) gl.uniform4f(u.regionRect, ...(plan.region?.rect ?? [0, 0, 1, 1]))

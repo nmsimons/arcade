@@ -22,6 +22,7 @@ import type { ShadowBatch } from '../lightingGpuShadows.ts'
 import { softwareRenderer } from '../webgl/glFrame.ts'
 import { GlState } from '../webgl/glState.ts'
 import { layerSkipped } from '../measureLayers.ts'
+import { leftOutThrough } from './cull3d.ts'
 import { CUT_Z, DEPTH_RANGE, FIGURE_SELF, LENS, MATTER_SELF, STRIP_DEPTH, THIN_SHADOW_REACH, WALL_Z } from './space.ts'
 import { ROOF_MODULE, ROOF_ORIGIN, ROOF_SLOTS } from './fields3d.ts'
 import { DAYLIGHT_DIRECTION } from '../daylight.ts'
@@ -784,7 +785,8 @@ export class Gl3D {
     this.uploads.delete(scene)
   }
 
-  private texture(paint: TexturePaint) {
+  /** `paint`'s texture, uploaded if it is not yet, and kept from the sweep this frame; bound only when it was just made. */
+  private keepTexture(paint: TexturePaint) {
     const gl = this.gl
     let entry = this.textures.get(paint.source)
     if (!entry) {
@@ -796,8 +798,14 @@ export class Gl3D {
       entry = { texture, used: this.frame, repeat: !paint.repeat, smooth: !paint.smooth }
       this.textures.set(paint.source, entry)
       this.current.texture = texture
-    } else if (this.current.texture !== entry.texture) { gl.bindTexture(gl.TEXTURE_2D, entry.texture); this.current.texture = entry.texture }
+    }
     entry.used = this.frame
+    return entry
+  }
+  private texture(paint: TexturePaint) {
+    const gl = this.gl
+    const entry = this.keepTexture(paint)
+    if (this.current.texture !== entry.texture) { gl.bindTexture(gl.TEXTURE_2D, entry.texture); this.current.texture = entry.texture }
     if (entry.repeat !== paint.repeat) {
       const wrap = paint.repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap); entry.repeat = paint.repeat
@@ -1043,6 +1051,9 @@ export class Gl3D {
         const scene = scenes.get(pass.name)
         if (!scene || layerSkipped(pass.name === 'backdrop' ? '3d-backdrop' : pass.name === 'terrain' ? '3d-terrain' : '3d-covers')) continue
         const uploaded = this.upload(scene)
+        // A kept scene's textures stay uploaded while it is drawn, though the passes that read them are out of view:
+        // left to the sweep, they were deleted and uploaded again mid-play when the camera came back to them.
+        for (const paint of scene.textures) this.keepTexture(paint)
         this.gl.bindVertexArray(uploaded.vao)
         this.passes(scene.passes, scene.textures, target, depthOffset + pass.depth, pass.light ?? inherited, plane, scenes, uploaded.vao)
         this.gl.bindVertexArray(vao)
@@ -1050,6 +1061,9 @@ export class Gl3D {
       }
       if (pass.kind === 'effect') { this.air(pass.name, depthOffset + pass.depth, vao); continue }
       if (pass.kind === 'mesh') { if (!layerSkipped('3d-meshes')) this.drawMesh(pass.name, depthOffset + pass.depth, vao); continue }
+      // Art that can touch no pixel of the canvas is left out (cull3d.ts); an off-canvas clip with all it holds and its unclip.
+      const last = leftOutThrough(passes, i, plane === undefined ? undefined : this.plan.planes[plane], this.view)
+      if (last >= 0) { i = last; continue }
       if (pass.kind === 'stencil-fill' && layerSkipped('3d-stencil-fills') || pass.kind === 'thin-max' && layerSkipped('3d-thin-max')) continue
       this.pass(pass, textures, target, depthOffset, inherited, plane)
     }

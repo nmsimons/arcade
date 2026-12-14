@@ -1110,40 +1110,9 @@ export class World3DFrame {
 
   private build(level: JumpLevel, run: Run, zoom: number) {
     if (this.retained) for (const scene of this.retained.scenes.values()) this.gl?.forget(scene)
-    const MARGIN = 10000
-    // Each retained plane is recorded at its own scale, so its pixel snapping holds where it is drawn.
-    const wallZoom = zoom * planeScale(WALL_Z), cutZoom = zoom * planeScale(CUT_Z)
-    const backdrop = new GlRecorder(wallZoom)
-    // The wall carries its panel joints, finishes and stains, but not today's 20 unit hairline grid. Its pipes are tubes
-    // standing off it (pipes3d.ts); their rust stays on it.
-    const wall = backdrop.asContext()
-    // Loose panels leave on it only what is behind them; the panels hang off it as plates (props3d.ts).
-    // Charging bays leave only their cradles on it; their housings stand out from it (bays3d.ts).
-    const bays = chargingBays(level)
-    const bayless = { ...level, entrance: level.entrance.kind === 'charging-bay' ? { ...level.entrance, kind: undefined } : level.entrance,
-      robots: level.robots?.map(robot => robot.kind === 'repulsor' ? { ...robot, chargingBay: undefined } : robot), vacantPods: [] }
-    // A landscape's sky is drawn each frame, for the view (render()); the kept wall holds only its cave and buildings.
-    drawLevelBackdrop(wall, { ...bayless, pipes: [], loosePanels: [] } as JumpLevel, { x: -MARGIN, y: -MARGIN, w: level.width + MARGIN * 2, h: levelHeight(level) + MARGIN * 2 }, wallZoom, false, level.environment?.kind !== 'landscape', false)
-    drawWallPipeRust(wall, level.pipes ?? [], wallWear(level))
-    drawLoosePanels(wall, level, levelHeight(level), nightModeEnabled(level.lighting), wallZoom, false, 'wall')
-    for (const bay of bays) drawChargingCradle(wall, bay.at, bay.widthScale)
+    const { scenes, unsupported } = retainedScenes(level, run, zoom)
+    for (const reason of unsupported) this.leftOut(reason)
     this.panels = hangingPanels(level, levelHeight(level), nightModeEnabled(level.lighting))
-    const ground = new GlRecorder(cutZoom)
-    // Today's wear on the fronts (cracks, rust, knots, soil patches, chips); the faces through the room stand in for its bevels.
-    drawTerrain(ground.asContext(), run.terrain, level.platforms, level, 'wear')
-    // Art that cannot be recorded is left out of the kept scenes too, not a reason to hand the level to today's renderer.
-    const failed = backdrop.unsupported ?? ground.unsupported
-    if (failed) this.leftOut(failed)
-    const scenes = new Map<string, Scene>()
-    scenes.set('backdrop', buildScene(backdrop.ops, wallZoom)); scenes.set('terrain', buildScene(ground.ops, cutZoom))
-    // Ground cover's further rows (COVER_ROWS), each kept at its own plane's scale; row 0 is in the fronts' art.
-    COVER_ROWS.forEach(({ z }, i) => {
-      if (!groundCoverRoots(level, i + 1).length) return
-      const rowZoom = zoom * planeScale(z), cover = new GlRecorder(rowZoom)
-      drawTerrainGroundCover(cover.asContext(), level, i + 1)
-      if (cover.unsupported) this.leftOut(cover.unsupported)
-      else scenes.set(`cover${i}`, buildScene(cover.ops, rowZoom))
-    })
     this.retained = { level, zoom, scenes, failed: null }
   }
 
@@ -1152,3 +1121,45 @@ export class World3DFrame {
   }
 }
 
+/**
+ * The level's kept scenes, recorded once for the level and the camera's resting zoom and replayed every frame: the
+ * back wall's art, the terrain's fronts at the cut, and the ground cover's further rows. `unsupported`: art that could
+ * not be recorded, left out of them.
+ */
+export function retainedScenes(level: JumpLevel, run: Run, zoom: number) {
+  const unsupported: string[] = []
+  const MARGIN = 10000
+  // Each retained plane is recorded at its own scale, so its pixel snapping holds where it is drawn.
+  const wallZoom = zoom * planeScale(WALL_Z), cutZoom = zoom * planeScale(CUT_Z)
+  const backdrop = new GlRecorder(wallZoom)
+  // The wall carries its panel joints, finishes and stains, but not today's 20 unit hairline grid. Its pipes are tubes
+  // standing off it (pipes3d.ts); their rust stays on it.
+  const wall = backdrop.asContext()
+  // Loose panels leave on it only what is behind them; the panels hang off it as plates (props3d.ts).
+  // Charging bays leave only their cradles on it; their housings stand out from it (bays3d.ts).
+  const bays = chargingBays(level)
+  const bayless = { ...level, entrance: level.entrance.kind === 'charging-bay' ? { ...level.entrance, kind: undefined } : level.entrance,
+    robots: level.robots?.map(robot => robot.kind === 'repulsor' ? { ...robot, chargingBay: undefined } : robot), vacantPods: [] }
+  // A landscape's sky is drawn each frame, for the view (render()); the kept wall holds only its cave and buildings.
+  drawLevelBackdrop(wall, { ...bayless, pipes: [], loosePanels: [] } as JumpLevel, { x: -MARGIN, y: -MARGIN, w: level.width + MARGIN * 2, h: levelHeight(level) + MARGIN * 2 }, wallZoom, false, level.environment?.kind !== 'landscape', false)
+  drawWallPipeRust(wall, level.pipes ?? [], wallWear(level))
+  drawLoosePanels(wall, level, levelHeight(level), nightModeEnabled(level.lighting), wallZoom, false, 'wall')
+  for (const bay of bays) drawChargingCradle(wall, bay.at, bay.widthScale)
+  const ground = new GlRecorder(cutZoom)
+  // Today's wear on the fronts (cracks, rust, knots, soil patches, chips); the faces through the room stand in for its bevels.
+  drawTerrain(ground.asContext(), run.terrain, level.platforms, level, 'wear')
+  // Art that cannot be recorded is left out of the kept scenes too, not a reason to hand the level to today's renderer.
+  const failed = backdrop.unsupported ?? ground.unsupported
+  if (failed) unsupported.push(failed)
+  const scenes = new Map<string, Scene>()
+  scenes.set('backdrop', buildScene(backdrop.ops, wallZoom)); scenes.set('terrain', buildScene(ground.ops, cutZoom))
+  // Ground cover's further rows (COVER_ROWS), each kept at its own plane's scale; row 0 is in the fronts' art.
+  COVER_ROWS.forEach(({ z }, i) => {
+    if (!groundCoverRoots(level, i + 1).length) return
+    const rowZoom = zoom * planeScale(z), cover = new GlRecorder(rowZoom)
+    drawTerrainGroundCover(cover.asContext(), level, i + 1)
+    if (cover.unsupported) unsupported.push(cover.unsupported)
+    else scenes.set(`cover${i}`, buildScene(cover.ops, rowZoom))
+  })
+  return { scenes, unsupported }
+}

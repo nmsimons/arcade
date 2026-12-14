@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createPlayer, stepPlayer, NEUTRAL_INPUT, STEP } from '../src/games/jumping/model.ts'
 import { staticContactWorld } from '../src/games/jumping/playerContacts.ts'
 import { bodyIntersects } from '../src/games/jumping/geometry.ts'
-import { athletePose } from '../src/games/jumping/athlete.ts'
+import { athletePose, presentedAthletePose } from '../src/games/jumping/athlete.ts'
 import { climbFrame, LEDGE_CLIMB_TIME } from '../src/games/jumping/ledge.ts'
 import { rightArmSupporting } from '../src/games/jumping/armSupport.ts'
 import { blankTrial, parseLevel } from '../src/games/jumping/level.ts'
@@ -23,6 +23,9 @@ function tick(s, input = {}) {
 }
 function advance(s, seconds, input = {}, observe = () => {}) {
   for (let i = 0; i < Math.ceil(seconds / STEP); i++) { tick(s, input); observe(s.p) }
+}
+function ticks(s, count, input = {}, observe = () => {}) {
+  for (let i = 0; i < count; i++) { tick(s, input); observe(s.p) }
 }
 
 test('a sideways ladder step can become a jump when direction leads Jump briefly', () => {
@@ -94,6 +97,50 @@ test('foreground ladders cross thick and thin decks, hold inside them, and exit 
     advance(s, 7, { descend: true })
     assert.equal(s.p.y, 800); assert.ok(s.p.grounded); assert.equal(s.p.climbing, null)
     advance(s, .5, { descend: true }); assert.equal(s.p.climbing, null)
+  }
+})
+
+// Stopping on a ladder settles the hands and feet onto rungs; climbing on blends them back into the stroke. The rest
+// rung was chosen afresh each frame from where the stroke had moved to, so the first step of a restart could flip it
+// a whole rung (at 107 held ticks the feet's rung went from 532 to 518 as the body moved 1.14) and the limbs jumped
+// up to 14 units in one tick. Every hold length in this range starts from a different point of the stroke.
+test('stopping and climbing on again moves every limb continuously, with the stopped hands and feet on rungs', () => {
+  const rung = y => Math.abs((y - 200 + 7) % 14 - 7)
+  for (const [direction, start] of [['climb', 800], ['descend', 200]]) {
+    let covered = 0
+    const failures = []
+    for (let held = 80; held <= 142; held++) {
+      const s = scene(); s.p.y = start
+      ticks(s, held, { [direction]: true })
+      const limbs = p => {
+        const pose = presentedAthletePose(p)
+        return [pose.head, ...[pose.frontArm, pose.backArm].flatMap(a => [a.joint, a.hand ?? a.end]),
+          ...[pose.frontLeg, pose.backLeg].flatMap(l => [l.joint, l.end])].map(([x, y]) => [p.x + x * p.facing, p.y + y])
+      }
+      let previous = limbs(s.p), largest = 0, where = '', onLadder = !!s.p.climbing?.ladder
+      const watch = phase => p => {
+        onLadder &&= !!p.climbing?.ladder
+        const points = limbs(p)
+        points.forEach((a, i) => {
+          const step = Math.hypot(a[0] - previous[i][0], a[1] - previous[i][1])
+          if (step > largest) { largest = step; where = `${phase}, point ${i}, feet ${p.y.toFixed(2)}` }
+        })
+        previous = points
+      }
+      ticks(s, 48, {}, watch('stopped'))
+      if (onLadder) {
+        const pose = presentedAthletePose(s.p)
+        for (const arm of [pose.frontArm, pose.backArm]) assert.ok(rung(s.p.y + (arm.hand ?? arm.end)[1]) < .01, `${direction} ${held}: a stopped hand holds a rung`)
+        for (const leg of [pose.frontLeg, pose.backLeg]) assert.ok(rung(s.p.y + leg.end[1] + 2.8) < .01, `${direction} ${held}: a stopped foot stands on a rung`)
+      }
+      ticks(s, 22, { [direction]: true }, watch('resumed'))
+      // Only restarts that stay on the ladder throughout count; a landing or a mantle is another transition.
+      if (!onLadder) continue
+      covered++
+      if (largest >= 8) failures.push(`${held} ticks: ${largest.toFixed(2)} (${where})`)
+    }
+    assert.ok(covered >= 40, `${direction}: ${covered} holds stayed on the ladder`)
+    assert.deepEqual(failures, [], `${direction}: ${failures.length} of ${covered} restarts jump more than 8 units in a tick`)
   }
 })
 

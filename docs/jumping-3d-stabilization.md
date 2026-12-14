@@ -2,6 +2,8 @@
 
 December 14, 2026 · Implementation handoff · No implementation performed by this review
 
+**Status, December 14:** items 1 to 5 and most of item 6 are done and merged on `claude/distracted-murdock-1873b6`, untested together. What is left, what each fix changed and how to carry on from another machine are in [the hand-over](jumping-3d-stabilization/handoff.md).
+
 ## Objective
 
 Keep the current perspective, flat materials, android design and overall night brightness. Restore evidence that the revised puzzles are playable, remove discontinuities in animation and drawing, and make renderer failures recoverable. Keep simulation and presentation changes independently testable.

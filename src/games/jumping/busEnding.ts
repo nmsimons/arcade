@@ -3,6 +3,7 @@ import type { Player, Platform } from './model.ts'
 import { staticContactWorld } from './playerContacts.ts'
 import { goalEase, GOAL_EXIT_SECONDS } from './goal.ts'
 import type { Goal } from './goal.ts'
+import { BUS_RIDE_START } from './busRoad.ts'
 
 export const BUS_ENDING_SECONDS = 16.3
 export const BUS_DEPARTURE_START_SECONDS = 6.2
@@ -38,7 +39,7 @@ export const BUS_CABIN = {
    */
   aisle: { floor: -84, scale: .84 }, seat: { floor: -86, scale: .9 },
 } as const
-const RIDE_START = 8.3
+const RIDE_START = BUS_RIDE_START
 /** Walking pace along the row, then easing to a stop at the seat: position along the way for 0 to 1 of the time. */
 function walkAlong(u: number) {
   const cruise = .62, speed = 2 / (1 + cruise)

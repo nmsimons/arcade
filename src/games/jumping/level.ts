@@ -1,5 +1,5 @@
 import { parseObjectName } from './objectNames.ts'
-import { MAX_LEVEL_WIDTH } from './levelLimits.ts'
+import { MAX_LEVEL_WIDTH, MAX_ROBOTS } from './levelLimits.ts'
 import { gradeTimes } from './grading.ts'
 import type { TimeTargets } from './grading.ts'
 import { objectReference } from './objectLabels.ts'
@@ -713,7 +713,7 @@ export function parseLevel(value: unknown): JumpLevel {
         ...(t.behavior === undefined ? {} : { behavior: t.behavior as PlateBehavior }), ...(t.startsOn === undefined ? {} : { startsOn: t.startsOn as boolean }),
         ...(t.toggleGroup === undefined ? {} : { toggleGroup: t.toggleGroup as string }) }
     })
-    level.robots = list(v.robots, 30).map(item => {
+    level.robots = list(v.robots, MAX_ROBOTS).map(item => {
       const r = object(item), left = num(r.left, ROBOT_HALF_WIDTH, width - ROBOT_HALF_WIDTH - 50), right = num(r.right, left + 50, width - ROBOT_HALF_WIDTH)
       if (r.headlight !== undefined && typeof r.headlight !== 'boolean') fail()
       if (r.kind !== undefined && r.kind !== 'repulsor') fail()

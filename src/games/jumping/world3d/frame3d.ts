@@ -96,6 +96,7 @@ import { drawChargingCradle } from '../goal.ts'
 import { drawLoosePanels, hangingPanels } from '../wallLoosePanels.ts'
 import { Gl3D, MAX_LAMPS } from './gl3d.ts'
 import type { FieldPlan, Frame3DPlan, LampCone, LampPlan3D, MeshPlan, PlanePlan } from './gl3d.ts'
+import { levelLightCount } from '../lightingDefinition.ts'
 import { daylightField, fittingShadows, rectFitting } from './fields3d.ts'
 import { LONGEST_LAMP_SHADOW, looseBodies, stripShadows, thingShadows } from './strips3d.ts'
 import type { Rect as SideRect } from './strips3d.ts'
@@ -987,7 +988,6 @@ export class World3DFrame {
       const box: Body = { points: [[bx0, by0], [bx1, by0], [bx1, by1], [bx0, by1]], opacity: 1 }
       return reaching.some(region => bodyMeets(box, region))
     })
-    // By day the sun's field takes the last mask layer, so one fewer lamp.
     // Which structure the kept shadow fields were built over, once a frame.
     const structureKey = structures.map(group => this.groupId(group)).join(',')
     // The beam is the field on the wall, the same wedge as the wall's light, and the glow sits at the lamps on it.
@@ -997,8 +997,7 @@ export class World3DFrame {
     const near = planeBounds(view, -DEPTH_RANGE), far = planeBounds(view, DEPTH_RANGE)
     const visible = [Math.max(room[0], Math.min(near.x, far.x)), Math.max(room[1], Math.min(near.y, far.y)),
       Math.min(room[2], Math.max(near.x + near.w, far.x + far.w)), Math.min(room[3], Math.max(near.y + near.h, far.y + far.h))] as const
-    const { lamps, unmasked } = this.lamps(mask, structures, structureKey, bodies, sources, fittings, night ? MAX_LAMPS : MAX_LAMPS - 1,
-      visible, { ball: loose.widest, edgePixel: .5 / air.a })
+    const { lamps, unmasked } = this.lamps(gl, mask, structures, structureKey, bodies, sources, fittings, visible, { ball: loose.widest, edgePixel: .5 / air.a })
     // By day: today's sun over the whole room, structure's shadows along it, the roof lights' shafts, and the strips.
     let daylight: Frame3DPlan['daylight']
     if (!night) {
@@ -1127,7 +1126,7 @@ export class World3DFrame {
    * their groups' identity, which MechanismLighting keeps while they rest). Loose things' strips are drawn apart each
    * frame, so a robot walking under a lamp rebuilds nothing.
    */
-  private lamps(mask: Frame3DPlan['mask'], structures: readonly CasterGroup[], structureKey: string, bodies: readonly Body[], sources: readonly LightSource[], fittings: readonly Fitting[], most: number,
+  private lamps(gl: Gl3D, mask: Frame3DPlan['mask'], structures: readonly CasterGroup[], structureKey: string, bodies: readonly Body[], sources: readonly LightSource[], fittings: readonly Fitting[],
     visible: readonly [number, number, number, number], reads: { ball: number; edgePixel: number }) {
     const plans: LampPlan3D[] = [], unmasked: LampCone[] = [], casters = structures
     const bounds = { x: mask.x, y: mask.y, w: mask.w, h: mask.h }
@@ -1161,7 +1160,6 @@ export class World3DFrame {
         unmasked.push({ x: light.x, y: light.y, aimX: Math.cos(angle), aimY: Math.sin(angle), halfAngle: light.spread * Math.PI / 360, fade: light.fade })
         continue
       }
-      if (plans.length === most) { this.decline(`more than ${most} lamps in view; the rest are left out`); this.declined = null; break }
       // The strips change with the things that cast them, so are drawn each frame over the view alone, for the things
       // between the lamp and the mask (the hull of the two): only they can shade it.
       const region = lampRegion(light, mask)
@@ -1171,10 +1169,16 @@ export class World3DFrame {
         strips: strips(litBodies(light, bodies).filter(body => bodyMeets(body, region)), away, Math.max(...corners) + 1, mask, LONGEST_LAMP_SHADOW) })
     }
     for (const id of this.lampFields.keys()) if (!seen.has(id)) this.lampFields.delete(id)
-    // The unmasked lamps take the lamp uniforms' places the masked ones leave.
-    if (plans.length + unmasked.length > MAX_LAMPS) {
-      this.decline(`more than ${MAX_LAMPS} lamps in view; the rest are left out`); this.declined = null
-      unmasked.length = MAX_LAMPS - plans.length
+    // Every source of a valid level lights the view (gl3d.ts MAX_SOURCES), unless this GPU cannot make the programs for
+    // more than MAX_LAMPS. Then the nearest to the view's middle light it, whatever order the sources come in, and the
+    // frame, still 3D, says once that the others are left out.
+    const slots = gl.lampSlots(plans.length + unmasked.length)
+    if (plans.length + unmasked.length > slots) {
+      const cx = mask.x + mask.w / 2, cy = mask.y + mask.h / 2, far = (l: LampCone) => Math.hypot(l.x - cx, l.y - cy)
+      const kept = new Set([...plans, ...unmasked].sort((a, b) => far(a) - far(b) || a.x - b.x || a.y - b.y || a.aimX - b.aimX || a.aimY - b.aimY).slice(0, slots))
+      const said = `more than ${slots} light sources reach the view; the ${slots} nearest its middle light it, and the others are left out`
+      if (!this.told.has(said)) { this.told.add(said); console.warn(`3D renderer: ${said}.`) }
+      return { lamps: plans.filter(l => kept.has(l)), unmasked: unmasked.filter(l => kept.has(l)) }
     }
     return { lamps: plans, unmasked }
   }
@@ -1192,6 +1196,8 @@ export class World3DFrame {
     for (const reason of unsupported) this.leftOut(reason)
     this.panels = hangingPanels(level, levelHeight(level), nightModeEnabled(level.lighting))
     this.retained = { level, zoom, scenes, failed: null }
+    // A level that can light a view with more sources than the ordinary programs hold has the others made as it starts.
+    if (levelLightCount(level) > MAX_LAMPS) this.gl?.prepareSources()
   }
 
   dispose() {

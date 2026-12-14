@@ -27,13 +27,21 @@ import { CUT_Z, DEPTH_RANGE, FIGURE_SELF, LENS, MATTER_SELF, STRIP_DEPTH, THIN_S
 import { ROOF_MODULE, ROOF_ORIGIN, ROOF_SLOTS } from './fields3d.ts'
 import { DAYLIGHT_DIRECTION } from '../daylight.ts'
 import { MESH_BYTES } from './meshes.ts'
+import { MAX_LIGHT_SOURCES } from '../lightingDefinition.ts'
 import type { MeshRange } from './meshes.ts'
 
 /**
- * The most lamps lighting one view. Spelunk shows 11 at once at the start; the mask holds only as many layers as the
- * view needs, in steps of four.
+ * The lamp slots of the ordinary programs: a view with at most this many light sources reaching it (lamps and
+ * headlights; Spelunk shows 11 at once at its start) is lit by them. The mask holds only as many layers as the view
+ * needs, in steps of four.
  */
 export const MAX_LAMPS = 16
+/**
+ * Every source a valid level can light one view with: its authored lamps and a headlight on each of its robots. A view
+ * with more than MAX_LAMPS is lit by a second set of the same programs with this many slots, made the first time one
+ * is needed (or when a level that can need it is built, `prepareSources`), so ordinary views keep their programs.
+ */
+export const MAX_SOURCES = MAX_LIGHT_SOURCES
 /** The colour of the room's ambient light at night, times the ambient level: cool, so the unlit wall reads blue-grey. */
 export const NIGHT_AMBIENT = [.7, .87, .94] as const
 /** How much of the night air's cool fronts and solids take (the wall takes all of it): enough to sit in the night, not so much that wood and earth turn slate. */
@@ -162,13 +170,14 @@ export interface Frame3DPlan {
   /** By day, the sun's field (mask layer 0). */
   daylight?: FieldPlan
 }
+interface LampPrograms { flat: Program; cover: Program; mesh: Program; air: Program }
 export interface FrameView3D { x: number; y: number; zoom: number; width: number; height: number }
 
 const D = LENS.toFixed(1), NEAR = (LENS - DEPTH_RANGE).toFixed(1), FAR = (LENS + DEPTH_RANGE).toFixed(1)
 
 const LIGHT = `
-uniform vec4 lampA[${MAX_LAMPS}];   // x, y, unused, fade
-uniform vec4 lampB[${MAX_LAMPS}];   // aim x, aim y, half angle, unused
+uniform vec4 lampA[LAMP_SLOTS];   // x, y, unused, fade
+uniform vec4 lampB[LAMP_SLOTS];   // aim x, aim y, half angle, unused
 uniform int lampCount;
 uniform int lampTotal;              // with the unmasked lamps after lampCount, which only shadowless matter takes
 uniform highp sampler2DArray masks;
@@ -244,7 +253,7 @@ float lampLight(vec3 P, vec3 N) {
   if (P.x < room.x || P.y < room.y || P.x > room.z || P.y > room.w) return 0.;
   // Matter in the air reads no mask (fieldLight), so takes the unmasked lamps' cones too.
   int count = shadowless > .5 ? lampTotal : lampCount;
-  for (int i = 0; i < ${MAX_LAMPS}; i++) {
+  for (int i = 0; i < LAMP_SLOTS; i++) {
     if (i >= count) break;
     vec2 d = P.xy - lampA[i].xy;
     if (turned(N) && dot(N.xy, d) >= 0.) continue;
@@ -266,7 +275,7 @@ float strongestLamp(vec3 P, float soft, out vec2 toward) {
   float best = 0.;
   toward = vec2(0.);
   if (P.x < room.x || P.y < room.y || P.x > room.z || P.y > room.w) return 0.;
-  for (int i = 0; i < ${MAX_LAMPS}; i++) {
+  for (int i = 0; i < LAMP_SLOTS; i++) {
     if (i >= lampCount) break;
     vec2 d = P.xy - lampA[i].xy, aim = lampB[i].xy;
     float halfAngle = lampB[i].z, t = dot(d, aim), r = abs(dot(d, vec2(-aim.y, aim.x))), len = length(d);
@@ -533,8 +542,8 @@ precision highp float;
 uniform vec2 size;
 uniform vec3 air;          // the wall plane, where the wedge lies: scale, offset x, offset y
 uniform vec3 bulbs;        // the lamps' plane, where the glow is centred
-uniform vec4 lampA[${MAX_LAMPS}];
-uniform vec4 lampB[${MAX_LAMPS}];
+uniform vec4 lampA[LAMP_SLOTS];
+uniform vec4 lampB[LAMP_SLOTS];
 uniform int lampCount;
 uniform highp sampler2DArray masks;
 uniform vec4 maskRect, room;
@@ -549,7 +558,7 @@ void main() {
   float inRoom = p.x >= room.x && p.y >= room.y && p.x <= room.z && p.y <= room.w ? 1. : 0.;
   float best = 0.;
   vec4 glow = vec4(0.);
-  for (int i = 0; i < ${MAX_LAMPS}; i++) {
+  for (int i = 0; i < LAMP_SLOTS; i++) {
     if (i >= lampCount) break;
     vec2 offset = p - lampA[i].xy, aim = lampB[i].xy;
     vec2 local = vec2(dot(offset, aim), dot(offset, vec2(-aim.y, aim.x)));
@@ -599,6 +608,10 @@ export class Gl3D {
   private mesh: Program
   private maskProgram: Program
   private airProgram: Program
+  /** The programs that light with lamps, by their lamp slots (MAX_LAMPS, MAX_SOURCES); null for a set that could not be made. */
+  private programSets = new Map<number, LampPrograms | null>()
+  /** The lamp slots of the programs this frame draws with. */
+  private slots = MAX_LAMPS
   private target?: Target
   private maskTarget?: MaskTarget
   private stream: { buffer: WebGLBuffer; vao: WebGLVertexArrayObject }
@@ -631,12 +644,10 @@ export class Gl3D {
     if (!allowSoftware && softwareRenderer(gl)) throw new Error('WebGL 2 runs in software.')
     this.gl = gl; this.st = new GlState(gl)
     this.samples = layerSkipped('3d-msaa') ? 0 : Math.min(4, gl.getParameter(gl.MAX_SAMPLES) as number)
-    const planeUniforms = ['size', 'plane', 'planeDepth', 'light', 'surface', ...LIGHT_UNIFORMS]
-    this.flat = this.program(FLAT_VERTEX, FLAT_FRAGMENT, [...planeUniforms, 'paint', 'image', 'placement'])
-    this.cover = this.program(FLAT_VERTEX, COVER_FRAGMENT, [...planeUniforms, 'coverage', 'tone'])
-    this.mesh = this.program(MESH_VERTEX, MESH_FRAGMENT, ['vanishing', 'view', 'size', 'zoom', 'roundCut', 'roundPlay', 'roundWall', 'meshShare', 'meshWedge', 'meshGround', 'meshThing', ...LIGHT_UNIFORMS])
+    const ordinary = this.lampPrograms(MAX_LAMPS)
+    this.programSets.set(MAX_LAMPS, ordinary)
+    this.flat = ordinary.flat; this.cover = ordinary.cover; this.mesh = ordinary.mesh; this.airProgram = ordinary.air
     this.maskProgram = this.program(DEVICE_VERTEX, MASK_FRAGMENT, ['size', 'place', 'opacity'])
-    this.airProgram = this.program(QUAD_VERTEX, AIR_FRAGMENT, ['size', 'air', 'bulbs', 'lampA', 'lampB', 'lampCount', 'masks', 'maskRect', 'room', 'beam', 'ambient', 'mode', 'day'])
     this.stream = this.flatArray()
     this.pairs = this.pairArray()
     this.quad = this.pairArray()
@@ -651,8 +662,40 @@ export class Gl3D {
     }, { signal: this.listening.signal })
   }
 
-  private program(vertexSource: string, fragmentSource: string, names: string[]): Program {
+  /** The programs that light with lamps, with `slots` lamp slots (the shaders' LAMP_SLOTS). */
+  private lampPrograms(slots: number): LampPrograms {
+    const planeUniforms = ['size', 'plane', 'planeDepth', 'light', 'surface', ...LIGHT_UNIFORMS]
+    return {
+      flat: this.program(FLAT_VERTEX, FLAT_FRAGMENT, [...planeUniforms, 'paint', 'image', 'placement'], slots),
+      cover: this.program(FLAT_VERTEX, COVER_FRAGMENT, [...planeUniforms, 'coverage', 'tone'], slots),
+      mesh: this.program(MESH_VERTEX, MESH_FRAGMENT, ['vanishing', 'view', 'size', 'zoom', 'roundCut', 'roundPlay', 'roundWall', 'meshShare', 'meshWedge', 'meshGround', 'meshThing', ...LIGHT_UNIFORMS], slots),
+      air: this.program(QUAD_VERTEX, AIR_FRAGMENT, ['size', 'air', 'bulbs', 'lampA', 'lampB', 'lampCount', 'masks', 'maskRect', 'room', 'beam', 'ambient', 'mode', 'day'], slots),
+    }
+  }
+  /** The set with `slots` lamp slots, made the first time it is asked for; null if this GPU cannot make it (too many uniforms, say). */
+  private programSet(slots: number) {
+    let set = this.programSets.get(slots)
+    if (set === undefined) {
+      try { set = this.lampPrograms(slots) } catch (error) {
+        set = null
+        console.warn(`3D renderer: the programs for ${slots} light sources could not be made; a view is lit by ${MAX_LAMPS} at most.`, error)
+      }
+      this.programSets.set(slots, set)
+    }
+    return set
+  }
+  /** How many light sources a view can be lit by, when `needed` reach it: every one a valid level has, if this GPU allows. */
+  lampSlots(needed: number) {
+    return needed <= MAX_LAMPS || !this.programSet(MAX_SOURCES) ? MAX_LAMPS : MAX_SOURCES
+  }
+  /** Make the programs for more than MAX_LAMPS sources now (a level that can need them is starting), not mid-play. */
+  prepareSources() { this.programSet(MAX_SOURCES) }
+
+  private program(vertexSource: string, fragmentSource: string, names: string[], slots = MAX_LAMPS): Program {
     const gl = this.gl
+    // The lamp arrays' size, for the shaders that light with lamps.
+    const define = (source: string) => source.includes('LAMP_SLOTS') ? source.replace('#version 300 es\n', `#version 300 es\n#define LAMP_SLOTS ${slots}\n`) : source
+    vertexSource = define(vertexSource); fragmentSource = define(fragmentSource)
     const shader = (kind: number, source: string) => {
       const s = gl.createShader(kind)!; gl.shaderSource(s, source); gl.compileShader(s)
       if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) ?? 'shader')
@@ -781,7 +824,7 @@ export class Gl3D {
   }
 
   private masks(width: number, height: number, fields: number): MaskTarget {
-    const gl = this.gl, m = this.maskTarget, layers = Math.min(MAX_LAMPS, Math.max(4, Math.ceil(fields / 4) * 4))
+    const gl = this.gl, m = this.maskTarget, layers = Math.min(Math.ceil((MAX_SOURCES + 1) / 4) * 4, Math.max(4, Math.ceil(fields / 4) * 4))
     if (m?.width === width && m.height === height && m.layers >= layers) return m
     if (m) { gl.deleteFramebuffer(m.fbo); gl.deleteFramebuffer(m.resolve); gl.deleteRenderbuffer(m.color); gl.deleteRenderbuffer(m.stencil); gl.deleteTexture(m.array) }
     // Gone, whether or not the new one can be made: a failed frame never draws into deleted objects next time.
@@ -856,6 +899,12 @@ export class Gl3D {
     const gl = this.gl
     if (gl.isContextLost()) throw new Error('3D graphics context lost.')
     this.plan = plan; this.view = view
+    // The programs with lamp slots for every source lighting the view: the ordinary ones, unless it has more.
+    const sources = plan.lamps.length + plan.unmasked.length
+    const set = (sources > MAX_LAMPS ? this.programSet(MAX_SOURCES) : null) ?? this.programSets.get(MAX_LAMPS)!
+    this.slots = set === this.programSets.get(MAX_LAMPS) ? MAX_LAMPS : MAX_SOURCES
+    if (sources > this.slots) throw new Error(`${sources} light sources for ${this.slots} lamp slots.`)
+    this.flat = set.flat; this.cover = set.cover; this.mesh = set.mesh; this.airProgram = set.air
     // Today's renderer shares the context (world3d/compare.ts): whatever it set is not known here.
     this.st.forget()
     const target = this.resize(view.width, view.height)
@@ -974,7 +1023,7 @@ export class Gl3D {
   private lightUniforms(u: Program['uniforms']) {
     const gl = this.gl, plan = this.plan, a: number[] = [], b: number[] = []
     for (const lamp of [...plan.lamps, ...plan.unmasked]) { a.push(lamp.x, lamp.y, 0, lamp.fade); b.push(lamp.aimX, lamp.aimY, lamp.halfAngle, 0) }
-    while (a.length < MAX_LAMPS * 4) { a.push(0, 0, 0, 0); b.push(1, 0, 0, 0) }
+    while (a.length < this.slots * 4) { a.push(0, 0, 0, 0); b.push(1, 0, 0, 0) }
     const off = layerSkipped('3d-lamp-light')
     gl.uniform4fv(u.lampA, a); gl.uniform4fv(u.lampB, b); gl.uniform1i(u.lampCount, off ? 0 : plan.lamps.length)
     if (u.lampTotal !== undefined) gl.uniform1i(u.lampTotal, off ? 0 : plan.lamps.length + plan.unmasked.length)
@@ -1229,7 +1278,8 @@ export class Gl3D {
     if (m) { gl.deleteFramebuffer(m.fbo); gl.deleteFramebuffer(m.resolve); gl.deleteRenderbuffer(m.color); gl.deleteRenderbuffer(m.stencil); gl.deleteTexture(m.array) }
     if (this.region) gl.deleteTexture(this.region.texture)
     for (const { buffer, vao } of [this.stream, this.pairs, this.quad, this.structure, this.looseMesh]) { gl.deleteBuffer(buffer); gl.deleteVertexArray(vao) }
-    for (const { program } of [this.flat, this.cover, this.mesh, this.maskProgram, this.airProgram]) gl.deleteProgram(program)
+    for (const set of this.programSets.values()) if (set) for (const { program } of [set.flat, set.cover, set.mesh, set.air]) gl.deleteProgram(program)
+    gl.deleteProgram(this.maskProgram.program)
   }
 }
 

@@ -1154,10 +1154,22 @@ The owner's next round (2026-12-12):
   ending's timing are unchanged, for the studio and the Canvas ending.
   The robot boards through the bus's side at the play plane, walking on into
   the body, which hides it; it is not turned or faded as at a door. Leaving,
-  the bus drives away into the depth on its wheels, growing smaller on
-  today's timing, up the ground's top to its far edge and down behind it,
-  where the ground hides it. The sky is tested in depth far behind the back
-  wall's plane, so the bus is seen against it past the edge.
+  it first shrank on today's timing up the ground's top and sank behind its
+  far edge, which read as a bus sinking into the grass (the owner,
+  2026-12-14: "it needs a curb and a road. But the illusion of it driving off
+  into the distance over a hill just isn't working"). That ending is now its
+  own design, docs/jumping-bus-ending.md: the stop is paved (sidewalk, kerb,
+  the road in a bed the level cuts), and since the camera is too nearly
+  orthographic for the room's depth to show distance, the distance is
+  painted on the sky's plane behind the ground's far edge (a hill with the
+  road climbing it, poles, a paler ridge). The bus drives back along the real
+  road as a solid to the far edge, then on the painted road as art on the
+  sky's plane, its body projected toward the vanishing point as the solid's
+  was at the hand-over, then turning to the painted road's heading as the
+  road bends, and over the crest. The sky is tested in depth far behind the back
+  wall's plane, so the bus and the painting are seen past the ground's edge.
+  The recorder cannot draw gradients (it leaves the art out, and with it
+  everything after on that plane), so the road's fade is flat bands.
 - **The lamps are on the wall (polish D).** The 3D shade hanging at `LAMP_Z` in
   front of the wall is gone, and with it `LAMP_Z`: every lamp and floor spot is
   today's bell drawn on the back wall, turned as today's, its lens bar at the

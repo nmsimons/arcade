@@ -881,7 +881,7 @@ export class World3DFrame {
         if (border) drawPowerDownBorder(ctx, { width: level.width, height: levelHeight(level) }, border, paint)
       })
     })
-    if (recorder.unsupported) this.leftOut(recorder.unsupported)
+    for (const reason of recorder.reasons) this.leftOut(reason)
 
     const recorded = performance.now()
 
@@ -1148,9 +1148,9 @@ export function retainedScenes(level: JumpLevel, run: Run, zoom: number) {
   const ground = new GlRecorder(cutZoom)
   // Today's wear on the fronts (cracks, rust, knots, soil patches, chips); the faces through the room stand in for its bevels.
   drawTerrain(ground.asContext(), run.terrain, level.platforms, level, 'wear')
-  // Art that cannot be recorded is left out of the kept scenes too, not a reason to hand the level to today's renderer.
-  const failed = backdrop.unsupported ?? ground.unsupported
-  if (failed) unsupported.push(failed)
+  // Art that cannot be recorded is left out of the kept scenes too, not a reason to hand the level to today's renderer:
+  // the recorders keep everything else (webgl/recorder.ts).
+  unsupported.push(...backdrop.reasons, ...ground.reasons)
   const scenes = new Map<string, Scene>()
   scenes.set('backdrop', buildScene(backdrop.ops, wallZoom)); scenes.set('terrain', buildScene(ground.ops, cutZoom))
   // Ground cover's further rows (COVER_ROWS), each kept at its own plane's scale; row 0 is in the fronts' art.
@@ -1158,8 +1158,8 @@ export function retainedScenes(level: JumpLevel, run: Run, zoom: number) {
     if (!groundCoverRoots(level, i + 1).length) return
     const rowZoom = zoom * planeScale(z), cover = new GlRecorder(rowZoom)
     drawTerrainGroundCover(cover.asContext(), level, i + 1)
-    if (cover.unsupported) unsupported.push(cover.unsupported)
-    else scenes.set(`cover${i}`, buildScene(cover.ops, rowZoom))
+    unsupported.push(...cover.reasons)
+    scenes.set(`cover${i}`, buildScene(cover.ops, rowZoom))
   })
   return { scenes, unsupported }
 }

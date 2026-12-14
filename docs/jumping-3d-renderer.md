@@ -1043,6 +1043,12 @@ The owner's next round (2026-12-12):
   owner: "Ultimately falling back to 2D should not be possible. It is useful
   for the level editor but that's it." What still declines holds for a whole
   machine: no WebGL. (A landscape and the bus did too, until "Outdoors" below.)
+  The recorder leaves out that one operation alone (stabilization item 3,
+  2026-12-14): art drawn after it, on any plane, keeps its clips, transform and
+  paint. It used to drop everything after the first unsupported operation, so
+  one gradient could take the rest of the frame with it. `unsupported` is still
+  the first reason, on which today's WebGL renderer hands its whole frame to
+  Canvas; `reasons` names every one, each said once.
 - **A doorway is one side step, both ways (supersedes section 8's going in).**
   Going in, the robot eases to the door's middle as today and then, still in
   profile, lifts its far leg once and steps sideways into the opening (0.2 to

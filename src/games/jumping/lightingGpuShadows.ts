@@ -23,8 +23,11 @@ export interface ShadowBatch { start: number; shadows: number; bodies: number; o
  * (x, y pairs in device pixels): for each caster group, the shadows its edges
  * cast, then its own bodies, which receive light as one front. Shadows are
  * clipped to the view before they become 32-bit floats.
+ *
+ * `blockers`, when given, receives each edge (ax, ay, bx, by) whose shadow was drawn for a wholly opaque terrain
+ * outline: everything beyond such an edge, seen from the lamp, is dark (world3d/lampReach.ts).
  */
-export function lampShadowGeometry(groups: readonly CasterGroup[], light: LightSource, view: LightingView, reach: number, silhouettes: Silhouettes, vertices: number[]) {
+export function lampShadowGeometry(groups: readonly CasterGroup[], light: LightSource, view: LightingView, reach: number, silhouettes: Silhouettes, vertices: number[], blockers?: number[]) {
   const { width, height } = view
   const bounds = { x: view.x, y: view.y, w: width / view.zoom, h: height / view.zoom }
   const batches: ShadowBatch[] = []
@@ -46,8 +49,10 @@ export function lampShadowGeometry(groups: readonly CasterGroup[], light: LightS
       const points = clipShadowPolygon(shadowQuad(light, a, b, reach), bounds)
       for (let i = 1; i < points.length - 1; i++) { append(points[0]); append(points[i]); append(points[i + 1]) }
       if (points.length >= 3) edges++
+      return points.length >= 3
     }
-    if (boundary) boundary.forEach(([a, b]) => cast(a, b))
+    const opaque = blockers && (group.opacity ?? 1) === 1
+    if (boundary) boundary.forEach(([a, b]) => { if (cast(a, b) && opaque) blockers.push(a[0], a[1], b[0], b[1]) })
     else for (const shape of candidates) {
       const { points } = silhouette(silhouettes, shape)
       for (let i = 0; i < points.length; i++) cast(points[i], points[(i + 1) % points.length])

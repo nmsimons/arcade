@@ -161,23 +161,40 @@ export function bodyMeets(body: Body, region: readonly Vec[]) {
  */
 function fan(polygon: readonly (readonly number[])[], rect: Rect, out: number[]) {
   let left = true, right = true, above = true, below = true
-  for (const [x, y] of polygon) { left &&= x < rect.x; right &&= x > rect.x + rect.w; above &&= y < rect.y; below &&= y > rect.y + rect.h }
+  for (let i = 0; i < polygon.length; i++) {
+    const x = polygon[i][0], y = polygon[i][1]
+    left &&= x < rect.x; right &&= x > rect.x + rect.w; above &&= y < rect.y; below &&= y > rect.y + rect.h
+  }
   if (left || right || above || below) return
-  const [x0, y0] = polygon[0]
+  const x0 = polygon[0][0], y0 = polygon[0][1]
   for (let i = 1; i < polygon.length - 1; i++) out.push(x0 - rect.x, y0 - rect.y, polygon[i][0] - rect.x, polygon[i][1] - rect.y, polygon[i + 1][0] - rect.x, polygon[i + 1][1] - rect.y)
 }
+/** `fan` for the quadrilateral a, b, c, d, given by its corners: as fan([a, b, c, d]) draws it, with no arrays made each frame. */
+function fanQuad(ax: number, ay: number, bx: number, by: number, cx: number, cy: number, dx: number, dy: number, rect: Rect, out: number[]) {
+  const x1 = rect.x + rect.w, y1 = rect.y + rect.h
+  if (ax < rect.x && bx < rect.x && cx < rect.x && dx < rect.x || ax > x1 && bx > x1 && cx > x1 && dx > x1
+    || ay < rect.y && by < rect.y && cy < rect.y && dy < rect.y || ay > y1 && by > y1 && cy > y1 && dy > y1) return
+  const ox = ax - rect.x, oy = ay - rect.y
+  out.push(ox, oy, bx - rect.x, by - rect.y, cx - rect.x, cy - rect.y, ox, oy, cx - rect.x, cy - rect.y, dx - rect.x, dy - rect.y)
+}
+/** The far ends of a body's sweep (stripShadows), kept between calls. */
+const castScratch: number[] = []
 
 export function stripShadows(bodies: readonly Body[], away: (x: number, y: number) => readonly [number, number], farthest: number, rect: Rect, out: number[], longest = Infinity) {
   const runs: { start: number; count: number; opacity: number }[] = []
   for (const body of bodies) {
     const points = body.points
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
-    for (const [x, y] of points) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y) }
+    for (let i = 0; i < points.length; i++) { const x = points[i][0], y = points[i][1]; x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y) }
     const reach = Math.min(farthest, longest * Math.max(x1 - x0, y1 - y0))
     if (x1 + reach < rect.x || y1 + reach < rect.y || x0 - reach > rect.x + rect.w || y0 - reach > rect.y + rect.h) continue
-    const start = out.length / 2
-    const cast = points.map(([x, y]): Vec => { const [ux, uy] = away(x, y); return [x + ux * reach, y + uy * reach] })
-    for (let i = 0; i < points.length; i++) { const j = (i + 1) % points.length; fan([points[i], points[j], cast[j], cast[i]], rect, out) }
+    const start = out.length / 2, cast = castScratch
+    cast.length = 0
+    for (let i = 0; i < points.length; i++) { const x = points[i][0], y = points[i][1], u = away(x, y); cast.push(x + u[0] * reach, y + u[1] * reach) }
+    for (let i = 0; i < points.length; i++) {
+      const j = (i + 1) % points.length
+      fanQuad(points[i][0], points[i][1], points[j][0], points[j][1], cast[2 * j], cast[2 * j + 1], cast[2 * i], cast[2 * i + 1], rect, out)
+    }
     fan(points, rect, out)
     const count = out.length / 2 - start
     if (!count) continue
@@ -198,22 +215,21 @@ export function thingShadows(bodies: readonly Body[], away: (x: number, y: numbe
   for (const body of bodies) {
     const points = body.points, start = out.length / 2
     let cx = 0, cy = 0, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
-    for (const [x, y] of points) { cx += x / points.length; cy += y / points.length; x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y) }
+    for (let i = 0; i < points.length; i++) { const x = points[i][0], y = points[i][1]; cx += x / points.length; cy += y / points.length; x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y) }
     const reach = Math.min(farthest, longest * Math.max(x1 - x0, y1 - y0))
-    const grown = (p: Vec): Vec => {
-      if (body.thin) return p
-      const dx = p[0] - cx, dy = p[1] - cy, l = Math.hypot(dx, dy) || 1
-      return [p[0] + dx / l * THING_SHADOW_GROW, p[1] + dy / l * THING_SHADOW_GROW]
-    }
+    // A point pushed out from the middle by THING_SHADOW_GROW, unless the body is thin.
+    const grownX = (x: number, y: number) => { if (body.thin) return x; const dx = x - cx, dy = y - cy, l = Math.hypot(dx, dy) || 1; return x + dx / l * THING_SHADOW_GROW }
+    const grownY = (x: number, y: number) => { if (body.thin) return y; const dx = x - cx, dy = y - cy, l = Math.hypot(dx, dy) || 1; return y + dy / l * THING_SHADOW_GROW }
     const length = body.thin ? Math.min(reach, THIN_SHADOW_LENGTH) : reach
     for (let i = 0; i < points.length; i++) {
       const a = points[i], b = points[(i + 1) % points.length], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2
       let nx = b[1] - a[1], ny = a[0] - b[0]
       if (nx * (mx - cx) + ny * (my - cy) < 0) { nx = -nx; ny = -ny }
-      const [ux, uy] = away(mx, my)
-      if (nx * ux + ny * uy <= 0) continue
-      const [ax, ay] = away(a[0], a[1]), [bx, by] = away(b[0], b[1]), ga = grown(a), gb = grown(b)
-      fan([ga, gb, [gb[0] + bx * length, gb[1] + by * length], [ga[0] + ax * length, ga[1] + ay * length]], rect, out)
+      const u = away(mx, my)
+      if (nx * u[0] + ny * u[1] <= 0) continue
+      const ta = away(a[0], a[1]), ax = ta[0], ay = ta[1], tb = away(b[0], b[1]), bx = tb[0], by = tb[1]
+      const gax = grownX(a[0], a[1]), gay = grownY(a[0], a[1]), gbx = grownX(b[0], b[1]), gby = grownY(b[0], b[1])
+      fanQuad(gax, gay, gbx, gby, gbx + bx * length, gby + by * length, gax + ax * length, gay + ay * length, rect, out)
     }
     const count = out.length / 2 - start
     if (count) runs.push({ start, count, opacity: thingValue(body.opacity, body.thin) })

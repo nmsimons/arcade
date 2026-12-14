@@ -49,8 +49,10 @@ export class MeshBuilder {
   private f32 = new Float32Array(MESH_WORDS * 1024)
   private u32 = new Uint32Array(this.f32.buffer)
   count = 0
+  /** The largest ball's radius among what is built (a ball's light is read up to that far from its surface). */
+  widest = 0
 
-  reset() { this.count = 0 }
+  reset() { this.count = 0; this.widest = 0 }
   private reserve(n: number) {
     const needed = (this.count + n) * MESH_WORDS
     if (needed <= this.f32.length) return
@@ -67,10 +69,21 @@ export class MeshBuilder {
   }
   /** A flat quad, its corners in order round it. */
   quad(a: Vec3, b: Vec3, c: Vec3, d: Vec3, n: Vec3, color: string, id = 0, floor = 0) {
-    this.face([a, b, c, d], n, pack(color), id, floor)
+    const k = pack(color)
+    // Most faces lie to one side of the play plane and are written straight out, with no list made of their corners
+    // (the same six vertices `fan` writes); only one that crosses it goes to `face` to be cut.
+    const near = a[2] < 0 || b[2] < 0 || c[2] < 0 || d[2] < 0, far = a[2] > 0 || b[2] > 0 || c[2] > 0 || d[2] > 0
+    if (near && far) { this.face([a, b, c, d], n, k, id, floor); return }
+    this.reserve(6)
+    this.vertex(a, n, k, id, floor); this.vertex(b, n, k, id, floor); this.vertex(c, n, k, id, floor)
+    this.vertex(a, n, k, id, floor); this.vertex(c, n, k, id, floor); this.vertex(d, n, k, id, floor)
   }
   triangle(a: Vec3, b: Vec3, c: Vec3, n: Vec3, color: string, id = 0, floor = 0) {
-    this.face([a, b, c], n, pack(color), id, floor)
+    const k = pack(color)
+    const near = a[2] < 0 || b[2] < 0 || c[2] < 0, far = a[2] > 0 || b[2] > 0 || c[2] > 0
+    if (near && far) { this.face([a, b, c], n, k, id, floor); return }
+    this.reserve(3)
+    this.vertex(a, n, k, id, floor); this.vertex(b, n, k, id, floor); this.vertex(c, n, k, id, floor)
   }
   /**
    * A flat convex face, its corners in order round it, cut in two where it crosses the play plane. The projection
@@ -99,12 +112,14 @@ export class MeshBuilder {
   smoothTriangle(points: readonly [Vec3, Vec3, Vec3], normals: readonly [Vec3, Vec3, Vec3], color: string, id: number, ball: number, radius = 0) {
     this.reserve(3)
     const k = pack(color)
+    if (radius > this.widest) this.widest = radius
     for (let i = 0; i < 3; i++) this.vertex(points[i], normals[i], k, id, radius, ball)
   }
   /** A ball: `unit` holds its corners as unit normals (three to a triangle), placed at (cx, cy, cz) at radius `r`. */
   sphere(unit: Float32Array, cx: number, cy: number, cz: number, r: number, color: string, id: number, ball: number) {
     const n = unit.length / 3
     this.reserve(n)
+    if (r > this.widest) this.widest = r
     const k = pack(color), f = this.f32, u = this.u32
     for (let i = 0, w = this.count * MESH_WORDS; i < n; i++, w += MESH_WORDS) {
       const x = unit[i * 3], y = unit[i * 3 + 1], z = unit[i * 3 + 2]

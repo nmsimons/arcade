@@ -9,7 +9,9 @@
 //     --sections auto:2         Start points along each room (default auto:2; a facility area has one, its door).
 //     --seconds 8               Measured play per episode (default 8).
 //     --browser msedge          Playwright's browser channel (default msedge; chrome on a machine without Edge).
-//     --out <dir>               Results folder (default .local/perf/3d-rooms-<time>).
+//     --headed                  A visible browser window in place of headless.
+//     --bundle <dir>            Measure a bundle built earlier (profile-jumping-level.mjs --build <dir>) in place of building one.
+//     --out <dir>  Results folder (default .local/perf/3d-rooms-<time>).
 //
 // Each room runs scripts/profile-jumping-level.mjs with both renderers on the one bundle, a traced episode per section
 // and renderer at the largest size (GPU process busy share, garbage per frame, draw calls, triangles, uploads, GPU
@@ -46,9 +48,9 @@ function run(list, log) {
   })
 }
 
-const bundle = join(out, 'bundle'), log = []
-console.log(`Building one production bundle with the 3D switch into ${bundle}`)
-await run(['--build', bundle], log)
+const given = option('bundle'), bundle = given ? resolve(given) : join(out, 'bundle'), log = []
+if (given) console.log(`Measuring the bundle in ${bundle}`)
+else { console.log(`Building one production bundle with the 3D switch into ${bundle}`); await run(['--build', bundle], log) }
 
 const results = []
 for (const [file, name] of rooms) {
@@ -57,7 +59,7 @@ for (const [file, name] of rooms) {
   try {
     await run([`${file}.jump-level.json`, '--bundle', `webgl=${bundle}`, '--bundle', `3d=${bundle}`, '--renderer', '3d=3d',
       '--sizes', sizes, '--episodes', option('episodes', '3'), '--sections', option('sections', 'auto:2'), '--seconds', option('seconds', '8'),
-      '--browser', option('browser', 'msedge'), '--trace', '--out', folder], log)
+      '--browser', option('browser', 'msedge'), ...(args.includes('--headed') ? ['--headed'] : []), '--trace', '--out', folder], log)
     results.push({ file, name, report: JSON.parse(await readFile(join(folder, 'report.json'), 'utf8')) })
   } catch (error) {
     console.error(`${name}: ${error.message}`)
@@ -78,7 +80,7 @@ for (const { file, name, report, error } of results) {
       const runs = report.results.filter(r => r.bundle === renderer && r.size === size)
       row[renderer] = {
         fps: median(runs.map(r => r.fps)), cpuP50: median(runs.map(r => r.frameCpuMs.p50)), cpuP95: median(runs.map(r => r.frameCpuMs.p95)),
-        cpuP99: median(runs.map(r => r.frameCpuMs.p99)), missed: median(runs.map(r => r.missedFrames)), entryHitchMs: median(runs.map(r => r.entryHitchMs)),
+        cpuP99: median(runs.map(r => r.frameCpuMs.p99)), missed: median(runs.map(r => r.missedFrames)), entryHitchMs: median(runs.map(r => r.entryHitchMs)), loadMs: median(runs.map(r => r.loadMs)),
         backing: [...new Set(runs.map(r => r.backing))].join(' | '), errors: [...new Set(runs.flatMap(r => r.errors))],
       }
     }
@@ -91,6 +93,7 @@ for (const { file, name, report, error } of results) {
       size: traces[0]?.size, gpuProcessBusyPercent: median(traces.map(t => t.gpuProcessBusyPercent)), garbageKBPerFrame: median(traces.map(t => t.garbageKBPerFrame)),
       drawCallsPerFrame: median(traces.map(t => t.webgl?.drawCallsPerFrame)), trianglesPerFrame: median(traces.map(t => t.webgl?.trianglesPerFrame)),
       uploadKBPerFrame: median(traces.map(t => t.webgl?.uploadKBPerFrame)), gpuMemoryMB: median(traces.map(t => t.webgl?.gpuMemoryMB)),
+      gcPercent: median(traces.map(t => t.gc?.gcPercent)), gcWorstMs: median(traces.map(t => t.gc ? Math.max(t.gc.minorWorstMs, t.gc.majorWorstMs) : undefined)),
     }
   }
   summary.rooms.push(room)
@@ -100,16 +103,16 @@ await writeFile(join(out, 'summary.json'), JSON.stringify(summary, null, 1) + '\
 const lines = [`# 3D renderer performance pass`, '', `Browser ${summary.browser}, GPU ${summary.gpu}, commit ${summary.commit}.`, '',
   'Main thread frame time (ms, median of episodes) and frame rate, today\'s WebGL against 3D. The bar on the reference laptop at 1280x800@1.5:',
   '58 fps or better, the GPU process under 60% busy, main thread no higher than today\'s.', '',
-  '| Room | Size | fps (today / 3D) | p50 | p95 | p99 | missed | entry hitch |', '|---|---|---|---|---|---|---|---|']
+  '| Room | Size | fps (today / 3D) | p50 | p95 | p99 | missed | entry hitch | load ms |', '|---|---|---|---|---|---|---|---|---|']
 const pair = (row, key) => `${row.webgl[key] ?? '-'} / ${row['3d'][key] ?? '-'}`
 for (const room of summary.rooms) {
-  if (room.error) { lines.push(`| ${room.name} | failed: ${room.error} | | | | | | |`); continue }
+  if (room.error) { lines.push(`| ${room.name} | failed: ${room.error} | | | | | | | |`); continue }
   for (const [size, row] of Object.entries(room.sizes))
-    lines.push(`| ${room.name} | ${size} | ${pair(row, 'fps')} | ${pair(row, 'cpuP50')} | ${pair(row, 'cpuP95')} | ${pair(row, 'cpuP99')} | ${pair(row, 'missed')} | ${pair(row, 'entryHitchMs')} |`)
+    lines.push(`| ${room.name} | ${size} | ${pair(row, 'fps')} | ${pair(row, 'cpuP50')} | ${pair(row, 'cpuP95')} | ${pair(row, 'cpuP99')} | ${pair(row, 'missed')} | ${pair(row, 'entryHitchMs')} | ${pair(row, 'loadMs')} |`)
 }
-lines.push('', 'Traced at the largest size (today / 3D):', '', '| Room | GPU process busy % | garbage KB/frame | draw calls | triangles | uploads KB/frame | GPU memory MB |', '|---|---|---|---|---|---|---|')
+lines.push('', 'Traced at the largest size (today / 3D):', '', '| Room | GPU process busy % | garbage KB/frame | GC % of time | longest GC ms | draw calls | triangles | uploads KB/frame | GPU memory MB |', '|---|---|---|---|---|---|---|---|---|')
 const tracedPair = (room, key) => `${room.traced.webgl[key] ?? '-'} / ${room.traced['3d'][key] ?? '-'}`
 for (const room of summary.rooms) if (!room.error)
-  lines.push(`| ${room.name} | ${tracedPair(room, 'gpuProcessBusyPercent')} | ${tracedPair(room, 'garbageKBPerFrame')} | ${tracedPair(room, 'drawCallsPerFrame')} | ${tracedPair(room, 'trianglesPerFrame')} | ${tracedPair(room, 'uploadKBPerFrame')} | ${tracedPair(room, 'gpuMemoryMB')} |`)
+  lines.push(`| ${room.name} | ${tracedPair(room, 'gpuProcessBusyPercent')} | ${tracedPair(room, 'garbageKBPerFrame')} | ${tracedPair(room, 'gcPercent')} | ${tracedPair(room, 'gcWorstMs')} | ${tracedPair(room, 'drawCallsPerFrame')} | ${tracedPair(room, 'trianglesPerFrame')} | ${tracedPair(room, 'uploadKBPerFrame')} | ${tracedPair(room, 'gpuMemoryMB')} |`)
 await writeFile(join(out, 'summary.md'), lines.join('\n') + '\n')
 console.log(`\nSummary: ${join(out, 'summary.md')}`)

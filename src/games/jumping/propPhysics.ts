@@ -1,7 +1,7 @@
 import Matter from 'matter-js'
 import { wallFrameAngle } from './wallFrame.ts'
 import { CollisionQueries } from './collisionQueries.ts'
-import { registerRoundBody, registerRoundProbe, roundQuery } from './roundCollision.ts'
+import { flatBounds, registerRoundBody, registerRoundProbe, roundQuery, roundQueryNear } from './roundCollision.ts'
 import { constrainFloatSwitch, floatSwitchConstraint } from './floatSwitchPhysics.ts'
 import type { Prop, Run } from './challenge.ts'
 import type { Platform } from './model.ts'
@@ -746,8 +746,12 @@ export function stepPropPhysics(run: Run, playerContact: PlayerContacts, dt: num
   // contact ordering and friction normals for awake objects. Sleep can leave
   // inactive cached pairs, so check the current hulls with a small tolerance.
   const liveContacts = contacts.filter(c => !c.bodyA.isSleeping && !c.bodyB.isSleeping)
+  // Each sleeping body is checked against every solid, hundreds of terrain pieces among them; nothing moves
+  // meanwhile, so their bounds are read once.
+  let bounds: Float64Array | undefined
   for (const body of world.bodies.values()) if (body.isSleeping) {
-    liveContacts.push(...roundQuery(contactProbe(body, .01), solids.filter(other => other !== body)).map(hit => ({ ...hit, bodyA: hit.parentA, bodyB: hit.parentB })))
+    bounds ??= flatBounds(solids)
+    liveContacts.push(...roundQueryNear(contactProbe(body, .01), solids, bounds, body).map(hit => ({ ...hit, bodyA: hit.parentA, bodyB: hit.parentB })))
   }
   const supported = new Set<Matter.Body>()
   for (let pass = 0; pass <= run.props.length; pass++) {

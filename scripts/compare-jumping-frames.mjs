@@ -9,6 +9,8 @@
 //     --dpr 1,1.5            Device pixel ratios (default 1,1.5) at a 1280x800 CSS viewport.
 //     --at 0,900,1800,2700   Capture times in ms after the opening, running right with a jump every 0.9 s.
 //     --out <dir>            Captures and diff images (default .local/perf/compare-<level>-<time>).
+//     --zoom 0.5             The play camera's zoom scale for both bundles (localStorage `jumping:zoom`, camera.ts):
+//                            below 1 the camera stands further out, down to the zoom the game allows.
 //     --renderer name=value  Draw that bundle with localStorage `jumping:renderer` = value: canvas for Canvas
 //                            alone, webgl for the default (WebGL where the GPU runs it), so one build can be
 //                            compared with itself on two renderers.
@@ -53,12 +55,13 @@ try {
         localStorage.setItem('arcade.jumping.times.v1', JSON.stringify(times)); localStorage.setItem('arcade.jumping.completed.v1', JSON.stringify(completed))
       } catch { /* Unlocked levels only. */ }
     }, unlocked)
-    await page.addInitScript(renderer => {
+    await page.addInitScript(([renderer, zoom]) => {
       try {
         localStorage.setItem('jumping:lighting-performance-mode', 'false'); localStorage.removeItem('jumping:measure-skip-layers')
         if (renderer) localStorage.setItem('jumping:renderer', renderer); else localStorage.removeItem('jumping:renderer')
+        if (zoom) localStorage.setItem('jumping:zoom', zoom); else localStorage.removeItem('jumping:zoom')
       } catch { /* Defaults. */ }
-    }, bundles[bundleIndex].renderer ?? null)
+    }, [bundles[bundleIndex].renderer ?? null, option('zoom') ?? null])
     // As openLevelLink in the browser tests: hold the campaign back until the opening dialog shows, then
     // pause the clock and release it, so the run starts at the same fake time in every page.
     let release = () => {}

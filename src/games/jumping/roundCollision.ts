@@ -172,3 +172,26 @@ export function roundQuery(body: Matter.Body, others: Matter.Body[]): Matter.Col
   }
   return hits
 }
+
+/** Bodies' bounds as flat numbers, min x, min y, max x and max y, four to a body, for roundQueryNear. */
+export function flatBounds(bodies: readonly Matter.Body[]) {
+  const values = new Float64Array(bodies.length * 4)
+  for (let i = 0, j = 0; i < bodies.length; i++, j += 4) {
+    const { min, max } = bodies[i].bounds
+    values[j] = min.x; values[j + 1] = min.y; values[j + 2] = max.x; values[j + 3] = max.y
+  }
+  return values
+}
+
+/**
+ * roundQuery against `others` without `skip`: the same hits in the same order. Its first test, Bounds.overlaps
+ * against each other's bounds, is read from flatBounds(others) taken while none has moved, so a query against a
+ * long list (every terrain piece) passes roundQuery only the few that can meet the body.
+ */
+export function roundQueryNear(body: Matter.Body, others: readonly Matter.Body[], bounds: Float64Array, skip?: Matter.Body): Matter.Collision[] {
+  const near: Matter.Body[] = [], { min, max } = body.bounds
+  for (let i = 0, j = 0; i < others.length; i++, j += 4) {
+    if (others[i] !== skip && bounds[j] <= max.x && bounds[j + 2] >= min.x && bounds[j + 3] >= min.y && bounds[j + 1] <= max.y) near.push(others[i])
+  }
+  return roundQuery(body, near)
+}

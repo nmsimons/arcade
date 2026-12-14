@@ -89,3 +89,30 @@ test('a crate left out of the supports by name rests on the same support as when
   }
   assert.ok(found > 20, `only ${found} supported cases`)
 })
+
+test('a sleeping prop\'s support query against every solid finds the same hits, in order, from bounds read once', async () => {
+  // propPhysics.ts once copied every solid but the prop for each sleeping prop's query, every step.
+  const { default: Matter } = await import('matter-js')
+  const { flatBounds, registerRoundBody, roundQuery, roundQueryNear } = await import('../src/games/jumping/roundCollision.ts')
+  const { Bodies, Body } = Matter
+  let hits = 0
+  for (let scene = 0; scene < 60; scene++) {
+    const bodies = []
+    for (let i = 0; i < 80; i++) {
+      const x = random() * 1200, y = random() * 800, kind = random()
+      const body = kind < .3 ? Bodies.circle(x, y, 8 + random() * 30) : kind < .6 ? Bodies.polygon(x, y, 3 + Math.floor(random() * 5), 10 + random() * 40)
+        : Bodies.rectangle(x, y, 10 + random() * 200, 10 + random() * 60)
+      if (kind < .3) registerRoundBody(body)
+      Body.setAngle(body, (random() - .5) * 3)
+      bodies.push(body)
+    }
+    const bounds = flatBounds(bodies)
+    for (let q = 0; q < 20; q++) {
+      const skip = bodies[Math.floor(random() * bodies.length)]
+      const probe = random() < .5 ? skip : Bodies.rectangle(random() * 1200, random() * 800, 20 + random() * 120, 20 + random() * 80)
+      const expected = roundQuery(probe, bodies.filter(other => other !== skip)), found = roundQueryNear(probe, bodies, bounds, skip)
+      assert.deepEqual(found, expected); hits += found.length
+    }
+  }
+  assert.ok(hits > 200, `${hits} hits compared`)
+})

@@ -447,15 +447,19 @@ export function climbGait(distance: number, handLimit = Infinity, footLimit = In
  * shoulders above the hips, and the hands' rung above the feet's. */
 const RUNG_STEP = 14, REST_LEG = 27, REST_TORSO = 17.6, REST_REACH = 56
 /**
- * Where a climber stopped on a ladder rests (drawing only): both feet on one rung, the legs a little bent, and both
- * hands on the rung four above, just over the head. The stroke leaves the body anywhere between rungs, so the rest
- * takes the rung nearest under the feet and the body eases onto it, at most half a rung from where the climb has it.
- * Nothing when the ladder has no such pair of rungs in reach (too short, or the hands would be above its top).
+ * The rung a climber stopped on a ladder rests its feet on (drawing only), measured from the ladder's top. The stroke
+ * leaves the body anywhere between rungs, so the rest takes the rung nearest under the feet and the body eases onto it,
+ * at most half a rung from where the climb has it. Null when the ladder has no such pair of rungs in reach (too short,
+ * or the hands would be above its top). Chosen once, when the climber stops (athleteAnimation.ts advanceLadderRest):
+ * chosen again as the stroke moves off, it flips a whole rung partway through the blend back into the climb.
  */
-export function ladderStance(hip: number, length: number) {
+export function ladderRestRung(hip: number, length: number) {
   const nearest = Math.round((hip + REST_LEG) / RUNG_STEP) * RUNG_STEP
-  const feet = [nearest, nearest - RUNG_STEP, nearest + RUNG_STEP].find(rung => rung - REST_REACH >= RUNG_STEP && rung <= length)
-  if (feet === undefined) return null
+  return [nearest, nearest - RUNG_STEP, nearest + RUNG_STEP].find(rung => rung - REST_REACH >= RUNG_STEP && rung <= length) ?? null
+}
+/** The resting stance on a ladder with the feet on rung `feet`: the legs a little bent, and both hands on the rung four
+ * above, just over the head. */
+export function ladderStance(feet: number) {
   const shoulder = feet - REST_LEG - REST_TORSO
   return { feet, hands: feet - REST_REACH, hip: feet - REST_LEG, shoulder, waist: shoulder + REST_TORSO * .6, head: shoulder - 7.3 }
 }

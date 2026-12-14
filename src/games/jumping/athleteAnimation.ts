@@ -8,6 +8,7 @@ import { FOREARM, HEAD_RADIUS, MIN_KNEE_OPENING, TAU, UPPER_ARM, add, clamp, ler
 import type { AthletePose } from './athleteRig.ts'
 import { FOOT_CONTACT, advanceFootwork, footPoint } from './footwork.ts'
 import { canGrip } from './friction.ts'
+import { climbGait, ladderRestRung } from './climbables.ts'
 import { lineBlocked, moveBody, nearestBoundary, platformOutline } from './geometry.ts'
 import { mirrorPlayerState } from './gravityFrame.ts'
 import { bodySize, enterSizeFrame, leaveSizeFrame } from './sizeFrame.ts'
@@ -895,12 +896,21 @@ const WEIGHTLESS_SAMPLE = 12
  * presented offset, independently of the hull's physics clearance. */
 /** How long a climber stopped on a ladder takes to settle onto its rungs, and to pick its stroke up again (seconds). */
 const LADDER_SETTLE = .24, LADDER_RESUME = .16
-/** Stopped on a ladder, the hands and feet settle onto rungs (poses/climbingPose.ts); climbing again, they rejoin the stroke. */
+/** Stopped on a ladder, the hands and feet settle onto rungs (poses/climbingPose.ts); climbing again, they rejoin the stroke.
+ * The rung is picked where the climber stops and kept until the stroke has fully taken over again, so the limbs blend
+ * back from where they rest rather than from a rung re-picked as the stroke moves off. Stopping again before then, at a
+ * place that would rest on another rung, finishes the blend back first and then settles onto that rung, so the rest
+ * stays as close to the stroke as a first stop's. Letting go of the ladder, or moving to another, starts afresh. */
 export function advanceLadderRest(p: Player, dt: number) {
   const c = p.climbing
   if (!c?.ladder) { if (p.anim.ladderRest) p.anim.ladderRest = undefined; return }
-  const rest = p.anim.ladderRest ?? { at: c.distance, amount: 0 }, still = Math.abs(c.distance - rest.at) < 1e-3
-  p.anim.ladderRest = { at: c.distance, amount: Math.max(0, Math.min(1, rest.amount + (still ? dt / LADDER_SETTLE : -dt / LADDER_RESUME))) }
+  const previous = p.anim.ladderRest?.ladder === c.index ? p.anim.ladderRest : undefined
+  const rest = previous ?? { at: c.distance, amount: 0 }, still = Math.abs(c.distance - rest.at) < 1e-3
+  const length = c.ladder.bottom - c.ladder.top, rung = () => ladderRestRung(climbGait(c.distance, undefined, length).hip, length)
+  const settling = still && (rest.feet === undefined || rest.feet === rung())
+  const amount = Math.max(0, Math.min(1, rest.amount + (settling ? dt / LADDER_SETTLE : -dt / LADDER_RESUME)))
+  const feet = !amount ? undefined : rest.feet !== undefined ? rest.feet : rung()
+  p.anim.ladderRest = { at: c.distance, amount, ladder: c.index, ...feet !== undefined ? { feet } : {} }
 }
 
 export function settlePresentedWaterClearance(p: Player, dt: number) {

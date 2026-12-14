@@ -26,6 +26,25 @@ function pack(color: string) {
 
 export interface MeshRange { first: number; count: number }
 
+/**
+ * Where an edge crosses the play plane. Worked from its nearer end whichever way the edge runs, so the two faces that
+ * share an edge cut it at the same point, to the last bit, and leave no crack between them.
+ */
+function crossing(p: Vec3, q: Vec3): Vec3 {
+  const [near, far] = p[2] < q[2] ? [p, q] : [q, p], t = -near[2] / (far[2] - near[2])
+  return [near[0] + (far[0] - near[0]) * t, near[1] + (far[1] - near[1]) * t, 0]
+}
+/** The part of a flat convex face in front of the play plane (`side` -1) or behind it (1). */
+function half(points: readonly Vec3[], side: -1 | 1) {
+  const kept: Vec3[] = []
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i], q = points[(i + 1) % points.length]
+    if (side * p[2] >= 0) kept.push(p)
+    if (p[2] * q[2] < 0) kept.push(crossing(p, q))
+  }
+  return kept
+}
+
 export class MeshBuilder {
   private f32 = new Float32Array(MESH_WORDS * 1024)
   private u32 = new Uint32Array(this.f32.buffer)
@@ -50,15 +69,44 @@ export class MeshBuilder {
   }
   /** A flat quad, its corners in order round it. */
   quad(a: Vec3, b: Vec3, c: Vec3, d: Vec3, n: Vec3, color: string, id = 0, floor = 0) {
-    this.reserve(6)
     const k = pack(color)
+    // Most faces lie to one side of the play plane and are written straight out, with no list made of their corners
+    // (the same six vertices `fan` writes); only one that crosses it goes to `face` to be cut.
+    const near = a[2] < 0 || b[2] < 0 || c[2] < 0 || d[2] < 0, far = a[2] > 0 || b[2] > 0 || c[2] > 0 || d[2] > 0
+    if (near && far) { this.face([a, b, c, d], n, k, id, floor); return }
+    this.reserve(6)
     this.vertex(a, n, k, id, floor); this.vertex(b, n, k, id, floor); this.vertex(c, n, k, id, floor)
     this.vertex(a, n, k, id, floor); this.vertex(c, n, k, id, floor); this.vertex(d, n, k, id, floor)
   }
   triangle(a: Vec3, b: Vec3, c: Vec3, n: Vec3, color: string, id = 0, floor = 0) {
-    this.reserve(3)
     const k = pack(color)
+    const near = a[2] < 0 || b[2] < 0 || c[2] < 0, far = a[2] > 0 || b[2] > 0 || c[2] > 0
+    if (near && far) { this.face([a, b, c], n, k, id, floor); return }
+    this.reserve(3)
     this.vertex(a, n, k, id, floor); this.vertex(b, n, k, id, floor); this.vertex(c, n, k, id, floor)
+  }
+  /**
+   * A flat convex face, its corners in order round it, cut in two where it crosses the play plane. The projection
+   * nudges each corner by its plane's rounding, which bends at the play plane (gl3d.ts `project`, space.ts
+   * `rounding`), and across a face the nudge runs straight between its corners. A floor's top from the cut to the wall
+   * took none of the play plane's nudge, while a plate's pad on it, with its corners nearer, took some: the two parted
+   * by up to most of a pixel, and on a floor seen at a glancing angle that is several units of depth, so a pressed pad
+   * 0.15 proud and a housing 0.1 proud went under the floor and came back as the camera moved (the owner, 2026-12-13:
+   * "The recess just pops in and out"). With every face that crosses it cut there, all solids take the same nudge at
+   * every depth, and anything a hair proud of a face stays in front of it.
+   */
+  private face(points: readonly Vec3[], n: Vec3, k: number, id: number, floor: number) {
+    let near = false, far = false
+    for (const p of points) { if (p[2] < 0) near = true; else if (p[2] > 0) far = true }
+    if (near && far) { this.fan(half(points, -1), n, k, id, floor); this.fan(half(points, 1), n, k, id, floor) }
+    else this.fan(points, n, k, id, floor)
+  }
+  /** Triangles fanned from a convex face's first corner, which keeps the face's winding. */
+  private fan(points: readonly Vec3[], n: Vec3, k: number, id: number, floor: number) {
+    this.reserve((points.length - 2) * 3)
+    for (let i = 1; i + 1 < points.length; i++) {
+      this.vertex(points[0], n, k, id, floor); this.vertex(points[i], n, k, id, floor); this.vertex(points[i + 1], n, k, id, floor)
+    }
   }
   /** A triangle with a normal at each corner (a ball's), a ball's mark, and its radius (in the floor's place, which a ball has no use for). */
   smoothTriangle(points: readonly [Vec3, Vec3, Vec3], normals: readonly [Vec3, Vec3, Vec3], color: string, id: number, ball: number, radius = 0) {

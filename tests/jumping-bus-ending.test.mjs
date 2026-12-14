@@ -354,3 +354,42 @@ test('the painted bus turns with the painted road: the room\'s heading at the ha
   assert.equal(facesUs([[0, 0], [10, 0], [10, -5], [0, -5]]), true, 'the roof, its front higher')
   assert.equal(facesUs([[0, 0], [10, 0], [10, 5], [0, 5]]), false, 'the roof, its front lower')
 })
+
+test('ground cover is bare on the stop\'s actual paving only: elevated tops and legacy spans, flush and recessed roads, every row', async () => {
+  const { BUS_ROAD, busRoadDrop } = await import('../src/games/jumping/busRoad.ts')
+  const { groundCoverRoots } = await import('../src/games/jumping/terrainGroundCover.ts')
+  const goal = { kind: 'bus', x: 1000, y: 400 }, kerb = goal.x + BUS_ROAD.kerb
+  const x0 = goal.x + BUS_ROAD.sidewalk, x1 = goal.x + BUS_ROAD.right
+  // Elevated tops over the sidewalk and over the road, clear of the boarding space.
+  const ledges = [{ x: 760, y: 200, w: 144, h: 20 }, { x: 1100, y: 250, w: 144, h: 20 }]
+  for (const drop of [0, BUS_ROAD.drop]) for (const legacy of [false, true]) {
+    const cover = legacy ? {} : { groundCover: 'grass' }
+    const ground = drop
+      ? [{ x: 0, y: 400, w: kerb, h: 400, material: 'earth', ...cover }, { x: kerb, y: 400 + drop, w: 1600 - kerb, h: 400 - drop, material: 'earth', ...cover }]
+      : [{ x: 0, y: 400, w: 1600, h: 400, material: 'earth', ...cover }]
+    const platforms = [...ground, ...ledges.map(l => ({ ...l, ...cover }))]
+    // Legacy spans are at most 600 wide: the ground's in pieces.
+    const spans = [...ground.flatMap(p => Array.from({ length: Math.ceil(p.w / 400) }, (_, i) => ({ x: p.x + i * 400, y: p.y, w: Math.min(400, p.w - i * 400) }))),
+      ...ledges.map(l => ({ x: l.x, y: l.y, w: l.w }))]
+    const level = {
+      ...readLevelAsset('walk-off.json'), width: 1600, goal, platforms,
+      environment: { kind: 'landscape', horizon: 500, walls: [], ...(legacy ? { groundCover: spans } : {}) },
+    }
+    const label = `${drop ? 'recessed' : 'flush'} road, ${legacy ? 'legacy spans' : 'per-platform cover'}`
+    assert.deepEqual(levelProblems(level), [], label)
+    assert.equal(busRoadDrop(goal, platforms), drop, label)
+    // The same ground without a stop, to compare with.
+    const bare = { ...level, goal: { kind: 'walk-off', x: 1600, y: 400 + drop } }
+    for (let row = 0; row <= 4; row++) {
+      const roots = groundCoverRoots(level, row), without = groundCoverRoots(bare, row), at = `${label}, row ${row}`
+      assert.ok(roots.length && roots.every(r => r.legacy === (legacy || undefined)), `${at}: roots of the kind under test`)
+      const paved = r => (r.x > x0 - 6 && r.x <= kerb && Math.abs(r.y - goal.y) < .5) || (r.x >= kerb && r.x < x1 + 6 && Math.abs(r.y - goal.y - drop) < .5)
+      assert.deepEqual(roots.filter(paved), [], `${at}: nothing grows on the sidewalk or the road`)
+      assert.ok(without.some(paved), `${at}: the same ground grows there without the stop`)
+      // Everything off the paving grows as it would without the stop: the elevated tops and the ground beyond it.
+      const key = r => `${r.x.toFixed(3)},${r.y}`
+      assert.deepEqual(roots.map(key), without.filter(r => !paved(r)).map(key), `${at}: off the paving, cover is unchanged`)
+      for (const ledge of ledges) assert.ok(roots.some(r => r.y === ledge.y && r.x >= ledge.x && r.x <= ledge.x + ledge.w), `${at}: the ledge at ${ledge.x} keeps its cover`)
+    }
+  }
+})

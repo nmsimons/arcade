@@ -66,6 +66,15 @@ const ROAD_WIDTH = BUS_ROAD.right - BUS_ROAD.kerb
 
 /** The span the stop paves, where no ground cover grows. */
 export const pavedSpan = (goal: Pick<Goal, 'x'>) => ({ x0: goal.x + BUS_ROAD.sidewalk, x1: goal.x + BUS_ROAD.right })
+/**
+ * Whether a point on a top is on the stop's paving: the sidewalk at the stop's ground up to the kerb, or the road `drop`
+ * below it from the kerb, either `margin` past its outer ends. A top at another height over the span (a ledge above the
+ * stop) is not paved.
+ */
+export function onBusPaving(goal: Pick<Goal, 'x' | 'y'>, drop: number, x: number, y: number, margin = 0) {
+  const { x0, x1 } = pavedSpan(goal), kerb = goal.x + BUS_ROAD.kerb
+  return x > x0 - margin && x <= kerb && Math.abs(y - goal.y) < .5 || x >= kerb && x < x1 + margin && Math.abs(y - goal.y - drop) < .5
+}
 
 /** How high the crest is above the ground line, and how far the hill runs either side of the road. */
 const CREST = 150, HILL_LEFT = 760, HILL_RIGHT = 980

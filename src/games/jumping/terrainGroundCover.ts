@@ -4,6 +4,7 @@ import { platformOutline, pointInside } from './geometry.ts'
 import type { Vec } from './geometry.ts'
 import { terrainDrawOrder } from './terrainOrder.ts'
 import { ArtPath } from './webgl/artPath.ts'
+import { pavedSpan } from './busRoad.ts'
 
 /** Decoration only; these choices never change terrain contacts or grip. */
 export const GROUND_COVERS = [
@@ -39,7 +40,9 @@ function rootOwner(platforms: readonly Platform[], order: readonly number[], x: 
  */
 export function groundCoverRoots(level: JumpLevel, row = 0): readonly CoverRoot[] {
   const platforms = level.platforms, order = terrainDrawOrder(platforms), outlines = platforms.map(platformOutline)
-  const legacy = level.environment?.kind === 'landscape' ? JSON.stringify(level.environment.groundCover ?? []) : ''
+  // A bus stop's paving (busRoad.ts) is bare: nothing grows on the sidewalk or the road.
+  const paved = level.goal?.kind === 'bus' ? pavedSpan(level.goal) : undefined
+  const legacy = (level.environment?.kind === 'landscape' ? JSON.stringify(level.environment.groundCover ?? []) : '') + (paved ? `|${paved.x0},${paved.x1}` : '')
   let rows = plans.get(level)
   if (!rows) plans.set(level, rows = new Map())
   const saved = rows.get(row), shift = row * 7 % 18
@@ -60,6 +63,7 @@ export function groundCoverRoots(level: JumpLevel, row = 0): readonly CoverRoot[
       for (let gridX = first; gridX >= a[0] && gridX < b[0] - .01; gridX += small ? platforms[index].w : 18) {
         const x = Math.max(a[0], Math.min(b[0] - .01, gridX + (small ? 0 : (noise(gridX, a[1] + row * 13) - .5) * 9)))
         const y = a[1] + (x - a[0]) * slope
+        if (paved && x > paved.x0 - 6 && x < paved.x1 + 6) continue
         if (rootOwner(platforms, order, x, y) === index) roots.push({ x, y, slope, type, terrain: index })
       }
     }

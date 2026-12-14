@@ -26,16 +26,27 @@ The reviewed worktree was `/Users/nick/code/arcade/.claude/worktrees/distracted-
 
 ## 1 · Restore the Which Way Is Down completion proof
 
-- [ ] Run the existing recording before touching the level.
+- [x] Run the existing recording before touching the level.
 
   ```sh
   node --test --test-name-pattern='Which Way Is Down' tests/jumping-builtin-medals.test.mjs
   ```
 
   The 1,705-tick recording completed in 14.21 seconds using main's level JSON on either game implementation. With the revised level the player ended at (1420, 960), below the exit at (1560, 460). This proves the recording is stale or the route is broken. Solvability remains open.
-- [ ] Before any layout change follow the repository's level-authoring instructions. Read the design brief, level schema and physics guide and inspect relevant level examples. Review the revised Lift pressure switch, terrain and gadget crates in `public/levels/jumping/Which Way Is Down.jump-level.json`. Play the current design from a fresh start using normal controls. Test recovery after missing the lift.
-- [ ] If the revised puzzle works, preserve it and capture the successful route in `tests/fixtures/jumping-builtin-medal-runs.json`. Establish medal times from completed runs. If it fails, isolate the broken interaction and make the smallest justified level correction within scope. Preserve the intended puzzle and avoid level-specific physics exceptions.
-- [ ] **Pass when** the named test and `npm run levels:check` pass, the completed route reaches the powered exit with its recorded grade, and the handoff documents recovery and any unverified visual or enjoyment checks.
+- [x] Before any layout change follow the repository's level-authoring instructions. Read the design brief, level schema and physics guide and inspect relevant level examples. Review the revised Lift pressure switch, terrain and gadget crates in `public/levels/jumping/Which Way Is Down.jump-level.json`. Play the current design from a fresh start using normal controls. Test recovery after missing the lift.
+- [x] If the revised puzzle works, preserve it and capture the successful route in `tests/fixtures/jumping-builtin-medal-runs.json`. Establish medal times from completed runs. If it fails, isolate the broken interaction and make the smallest justified level correction within scope. Preserve the intended puzzle and avoid level-specific physics exceptions.
+- [x] **Pass when** the named test and `npm run levels:check` pass, the completed route reaches the powered exit with its recorded grade, and the handoff documents recovery and any unverified visual or enjoyment checks.
+
+**Done 2026-12-14, level layout unchanged.** The revised puzzle works: pick up the repulsor, run the Sorter twice with one shot parking the floor crate on the Chute plate between drops (the first crate drops down the shaft, the second slides along the Chute onto the EXIT plate), then fire about five times while walking behind the floor crate. It runs down the ramp and wedges against the Lift wall plate, which holds the Lift on, floats the shaft crate onto the ceiling EXIT plate and carries the player up to the exit. Headless routes on the final file, normal controls from a fresh start:
+
+| Route | Clock | Grade |
+| --- | --- | --- |
+| A route, recorded in the medal fixture | 8.78 s | A |
+| Expert floor (wait sweep, not recorded) | 7.13 s | A |
+| A sixth shot knocks the crate flat 2 units short of the plate; walk over and push it home | 12.03 s | B |
+| No gadget: push the floor crate the whole way by hand | 23.77 s | C |
+
+Times are now A 11, B 20, C 45, D 120 (were 15, 26, 50, 120); D is kept for reading a room with a new wall plate and gadgets. Missing the lift is not possible once the crate holds it on: running under it at full speed still lifts the player, and walking back along the ceiling stays in the field. Golden traces for this level (runner, climber, medal route) are re-recorded. Not verified: play at normal speed by a person, how readable the crate falling short of the plate is (2 units, the Lift stays off), and the roof crate recovery through the blue bridge, whose rope could not be caught in a headless probe.
 
 ## 2 · Remove the ladder restart snap
 

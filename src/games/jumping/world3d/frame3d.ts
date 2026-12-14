@@ -26,8 +26,10 @@ import { wallLettering } from '../wallDoor.ts'
 import { clearOfStructure } from './wallClear.ts'
 import { drawLandscape, hasRegionLighting } from '../environment.ts'
 import { drawTerrainGroundCover, groundCoverRoots } from '../terrainGroundCover.ts'
-import { drawBusStanding, drawBusStopSign } from '../busEndingRender.ts'
-import { busPlacement, busShade, busSolid } from './bus3d.ts'
+import { BUS_STEP_SECONDS, BUS_STEP_UP, drawBusFar, drawBusStanding, drawBusStopSign } from '../busEndingRender.ts'
+import { BUS_LENGTH, busPaving, busPlacement, busShade, busSolid } from './bus3d.ts'
+import { busEndingFrame } from '../busEnding.ts'
+import { BUS_BODY, BUS_ROAD, HAZE_SKY, busRoadDrop, busRoute, drawBusStopSection, busHeading, drawRoadDistance, hillTop, roadShift, stopGroundLeft } from '../busRoad.ts'
 import { EnvironmentLighting } from '../environmentLighting.ts'
 import { DAY_AMBIENT_EXPOSURE, DAYLIGHT_DIRECTION } from '../daylight.ts'
 import { ambientExposure, nightModeEnabled } from '../ambientLight.ts'
@@ -640,13 +642,19 @@ export class World3DFrame {
     // Crates and balls take all of a lamp, as today's props do: at half they read a shade darker than today's at night.
     meshes.set('props', { buffer: 'loose', range: loose.range(propsStart), share: 1, thing: true })
     // The bus at the end (bus3d.ts): its body and wheels, and the ground in its shade.
-    const bus = level.goal?.kind === 'bus' ? busPlacement(level.goal, run.busDeparture, run.exit?.elapsed ?? 0) : null
+    // The road's drop below the stop: its bed where the level cuts one (busRoad.ts).
+    const roadDrop = level.goal?.kind === 'bus' ? busRoadDrop(level.goal, level.platforms) : 0
+    const bus = level.goal?.kind === 'bus' ? busPlacement(level.goal, run.busDeparture, run.exit?.elapsed ?? 0, roadDrop) : null
     const busStart = loose.start()
     if (bus) busSolid(loose, bus, BUS_ID, night ? .65 : 0)
     meshes.set('bus', { buffer: 'loose', range: loose.range(busStart), share: 1 })
     const busShadeStart = loose.start()
     if (bus) busShade(loose, bus)
     meshes.set('bus-shade', { buffer: 'loose', range: loose.range(busShadeStart), glass: true })
+    // The stop's paving: sidewalk, kerb and road through the room's depth (bus3d.ts busPaving).
+    const pavingStart = loose.start()
+    if (level.goal?.kind === 'bus') busPaving(loose, level.goal, roadDrop, level.width)
+    meshes.set('paving', { buffer: 'loose', range: loose.range(pavingStart), ground: true })
     meshes.set('bays', { buffer: 'structure', range: fixtures.bays })
     // Gates and lifts: prisms through the room's whole depth, moving with the mechanism; a gate closes the corridor.
     const mechanismsStart = loose.start()
@@ -720,11 +728,39 @@ export class World3DFrame {
       // Outdoors there is no back wall but the sky, at the wall's distance: today's sky and clouds, which have no depth
       // of their own, drawn each frame for the view (the clouds drift against the camera), fully exposed, under the
       // cave's and the buildings' walls. Nothing casts on it.
+      const openRightEnding = level.goal?.kind === 'bus' || level.goal?.kind === 'walk-off'
       if (environment?.kind === 'landscape') on(SKY, () => paint(ctx, 1, () => {
         const w = view.width / view.zoom, h = view.height / view.zoom, margin = Math.max(w, h) * SKY_MARGIN
-        ctx.save(); ctx.beginPath(); ctx.rect(0, 0, level.width, levelHeight(level)); ctx.clip()
-        drawLandscape(ctx, environment, { x: view.x - margin, y: view.y - margin, w: w + margin * 2, h: h + margin * 2 }); ctx.restore()
+        // Past an outdoor ending's right edge the landscape goes on: the sky's plane, farther than the play plane, draws
+        // nearer the vanishing point, and cut at the level's width it showed the dark beyond it in the corner.
+        const skyRight = openRightEnding ? level.width + margin : level.width
+        ctx.save(); ctx.beginPath(); ctx.rect(0, 0, skyRight, levelHeight(level)); ctx.clip()
+        drawLandscape(ctx, environment, { x: view.x - margin, y: view.y - margin, w: w + margin * 2, h: h + margin * 2 })
+        // Behind a bus stop, the road away over the hill, and the bus on it once it has left the room (busRoad.ts).
+        const goal = level.goal
+        if (goal?.kind === 'bus') drawRoadDistance(ctx, goal, stopGroundLeft(goal, level.platforms), skyRight, roadDrop, roadLean(goal))
+        ctx.restore()
       }, false))
+      // The room's centre line's slope at the far edge, on the sky's plane, from its near end at the cut to the edge: the
+      // painted road carries it on (busRoad.ts roadShift).
+      function roadLean(goal: Pick<Exclude<typeof level.goal, undefined>, 'x' | 'y'>) {
+        const vp = vanishingPoint(view), k = planeScale(CUT_Z) / planeScale(WALL_Z), lineX = goal.x + BUS_ROAD.centre, road = goal.y + roadDrop
+        return (vp.x + (lineX - vp.x) * k - lineX) / (vp.y + (road - vp.y) * k - road || 1)
+      }
+      // The bus once it has left the room, on the painted road: lit as its solid was, so it does not change as it hands
+      // over at the ground's far edge, then thinned with distance as the road is (busRoad.ts).
+      const farRoute = environment?.kind === 'landscape' && level.goal?.kind === 'bus' && run.busDeparture ? busRoute(level.goal, run.busDeparture.elapsed, roadDrop) : undefined
+      if (farRoute?.at === 'far') on(SKY, () => paint(ctx, .65, () => {
+        const goal = level.goal!, frame = busEndingFrame(run.busDeparture!)
+        ctx.save(); ctx.beginPath(); ctx.rect(0, 0, level.width, levelHeight(level)); ctx.clip()
+        const lean = roadLean(goal)
+        drawBusFar(ctx, farRoute.x + roadShift(lean, goal.y + roadDrop, farRoute.y), farRoute.y, farRoute.scale, roadDrop,
+          { vp: vanishingPoint(view), depthAt: along => planeScale(WALL_Z + BUS_LENGTH * farRoute.scale * along) / planeScale(WALL_Z), length: BUS_LENGTH,
+            heading: busHeading(goal, farRoute.travel, roadDrop, lean, BUS_LENGTH) },
+          frame.door, BUS_BODY, farRoute.sink, x => hillTop(goal, x), { amount: farRoute.haze, sky: HAZE_SKY },
+          frame.cabin ? { actor: run.busDeparture!.passenger, cabin: frame.cabin } : undefined)
+        ctx.restore()
+      }))
       on(WALL, () => {
         reportWall(recorder.canvas as HTMLCanvasElement, () => recorder.getTransform())
         paint(ctx, 0, () => recorder.scene('backdrop'))
@@ -789,7 +825,10 @@ export class World3DFrame {
       // Structure: its faces through the room, then its fronts at the cut.
       paint(ctx, 0, () => {
         recorder.mesh('structure')
+        recorder.mesh('paving')
         on(CUT, () => recorder.scene('terrain'))
+        const stop = level.goal?.kind === 'bus' ? level.goal : undefined
+        if (stop) on(CUT, () => drawBusStopSection(ctx, stop, roadDrop, level.width))
       }, false)
       // Ground cover's rows through the depth, in front of the structure's tops and behind whatever stands nearer.
       COVER_ROWS.forEach((row, i) => { if (retained.scenes.has(`cover${i}`)) on(row, () => paint(ctx, 0, () => recorder.scene(`cover${i}`))) })
@@ -868,6 +907,9 @@ export class World3DFrame {
           ctx.save()
           if (run.exit.hatch) clipBelow(ctx, level.climbables.ladders[run.exit.hatch.ladder]?.top ?? -Infinity)
           else if (!boardingBus) ctx.globalAlpha = throughDoor ? doorwayExitOpacity(run.exit.elapsed) : 1 - goalEase((run.exit.elapsed - .25) / .5)
+          // Boarding, it steps up onto the bus's door step as it reaches the doorway (already in it, so it never stands raised in
+          // play), before the body hides it.
+          if (boardingBus) ctx.translate(0, -BUS_STEP_UP * (.5 + .5 * smooth(run.exit.elapsed / BUS_STEP_SECONDS)))
           // Aboard the bus it is the passenger seen through the rear window; the robot outside is drawn no more.
           if (!(boardingBus && run.busDeparture)) drawPlayer(p, throughDoor ? doorwayExitPose(presentedAthletePose(p), run.exit.elapsed) : undefined)
           ctx.restore()
@@ -886,7 +928,7 @@ export class World3DFrame {
           const goal = level.goal
           paint(ctx, .65, () => drawBusStopSign(ctx, goal))
           recorder.mesh('bus-shade'); recorder.mesh('bus')
-          if (bus) on({ z: bus.z, share: 1, anySide: false, self: BUS_ID }, () => paint(ctx, .65, () => drawBusStanding(ctx, bus.x, bus.y, bus.scale, bus.door,
+          if (bus) on({ z: bus.z, share: 1, anySide: false, self: BUS_ID }, () => paint(ctx, .65, () => drawBusStanding(ctx, bus.x, bus.ground, bus.scale, bus.door,
             bus.cabin && run.busDeparture ? { actor: run.busDeparture.passenger, cabin: bus.cabin } : undefined)))
         }
         // Every pod's cover, glass and bezel, on the housing's front just behind the play plane: drawn after all that can
@@ -1178,7 +1220,10 @@ export function retainedScenes(level: JumpLevel, run: Run, zoom: number) {
   const bayless = { ...level, entrance: level.entrance.kind === 'charging-bay' ? { ...level.entrance, kind: undefined } : level.entrance,
     robots: level.robots?.map(robot => robot.kind === 'repulsor' ? { ...robot, chargingBay: undefined } : robot), vacantPods: [] }
   // A landscape's sky is drawn each frame, for the view (render()); the kept wall holds only its cave and buildings.
-  drawLevelBackdrop(wall, { ...bayless, pipes: [], loosePanels: [] } as JumpLevel, { x: -MARGIN, y: -MARGIN, w: level.width + MARGIN * 2, h: levelHeight(level) + MARGIN * 2 }, wallZoom, false, level.environment?.kind !== 'landscape', false)
+  // Outdoors, a level that ends at its right (the bus's road away, walking off) has no dark mass past that edge: the
+  // backdrop takes the level as going on there, so the sky shows through.
+  const openRight = level.environment?.kind === 'landscape' && (level.goal?.kind === 'bus' || level.goal?.kind === 'walk-off')
+  drawLevelBackdrop(wall, { ...bayless, pipes: [], loosePanels: [], ...(openRight ? { width: level.width + MARGIN } : {}) } as JumpLevel, { x: -MARGIN, y: -MARGIN, w: level.width + MARGIN * 2, h: levelHeight(level) + MARGIN * 2 }, wallZoom, false, level.environment?.kind !== 'landscape', false)
   drawWallPipeRust(wall, level.pipes ?? [], wallWear(level))
   drawLoosePanels(wall, level, levelHeight(level), nightModeEnabled(level.lighting), wallZoom, false, 'wall')
   for (const bay of bays) drawChargingCradle(wall, bay.at, bay.widthScale)

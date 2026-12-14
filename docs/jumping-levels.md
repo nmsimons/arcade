@@ -2260,7 +2260,13 @@ move it vertically or use Place on surface to set its ground height.
 For a bus exit, choose **Level → Timing → Finish → Bus stop (untimed)**. Save
 `goal: { "kind": "bus", "x": <rear center>, "y": <ground height> }`. Provide
 continuous flat ground from X − 184 to X + 76 and 144 units of clear space
-above it, all inside the level. The bus uses always-on power and does not flip.
+above it, all inside the level. The stop is paved (docs/jumping-bus-ending.md):
+a sidewalk from X − 260 to the kerb at X − 80, then the road to X + 270, where
+no ground cover grows. On flat ground the road is laid flush; to give the kerb a
+real step, cut the road's bed 10 below the stop from X − 80 to at least X + 270,
+as Exit II does (the level check accepts either). In 3D the distance behind the
+stop is painted: a hill with the road climbing it, which the bus drives up and
+over as it leaves. The bus uses always-on power and does not flip.
 It is visible during normal play, studio editing, and thumbnails. The parked bus
 is solid, 144 wide and 142 high about X: the robot can stand on its roof and
 climb onto it like a crate. Walking into its left side, where its door is, boards
@@ -2270,9 +2276,11 @@ crossing. Standing or walking on its roof, or against its far side, never boards
 Boarding saves completion and starts the departure in the same level view.
 There is no automatic approach, camera reveal, or replacement scenery. The
 robot appears in the rear window. After a short hold, the bus travels directly
-away from the camera, shrinking about a fixed visual center until the wheel
-bottoms align with the flat ground line. It then lowers briskly behind that
-horizon while continuing to shrink. The result panel follows the departure.
+away from the camera. In the side view (and the Canvas renderer) it shrinks
+about a fixed visual center until the wheel bottoms align with the flat ground
+line, then lowers briskly behind that horizon while continuing to shrink. In 3D
+it drives back along the road to the ground's far edge and on up the painted
+road, smaller with distance, and over the hill's crest. The result panel follows the departure.
 Escape or controller Start pauses it; Resume continues it. Space, Enter, or
 controller A advances to the result; held gameplay controls do not skip it.
 The departure has no on-screen Pause or Skip buttons. Exit uses

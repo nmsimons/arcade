@@ -16,6 +16,7 @@ import { MeshBuilder } from './meshes.ts'
 import type { Passage } from './ladders3d.ts'
 import { dayFaces, faceValue, materialFaces } from './palette3d.ts'
 import { groundCoverTone } from '../terrainGroundCover.ts'
+import { busRoadDrop } from '../busRoad.ts'
 
 /** Far enough past the room that the mass around it fills any view, as the lighting's own casters reach. */
 const MARGIN = 1200
@@ -27,7 +28,16 @@ export function structureShapes(level: JumpLevel): Platform[] {
     { x: -MARGIN, y: height, w: width + MARGIN * 2, h: MARGIN, ...(level.floorMaterial ? { material: level.floorMaterial } : {}) },
     { x: -MARGIN, y: -MARGIN, w: width + MARGIN * 2, h: MARGIN },
     { x: -MARGIN, y: 0, w: MARGIN, h: height },
-    level.goal?.kind === 'walk-off' ? { x: width, y: level.goal.y, w: MARGIN, h: MARGIN } : { x: width, y: 0, w: MARGIN, h: height }]
+    // An outdoor ending at the right (walking off, or the bus's road away) has no wall there, only the ground going on.
+    level.goal?.kind === 'walk-off' ? { x: width, y: level.goal.y, w: MARGIN, h: MARGIN }
+      : level.goal?.kind === 'bus' && level.environment?.kind === 'landscape' ? groundGoingOn(level, level.goal.y + busRoadDrop(level.goal, level.platforms))
+      : { x: width, y: 0, w: MARGIN, h: height }]
+}
+
+/** The ground past the level's right edge, of the stuff of the ground it continues there. */
+function groundGoingOn(level: JumpLevel, y: number): Platform {
+  const last = level.platforms.find(b => b.x <= level.width && b.x + b.w >= level.width && b.y <= y + 1 && b.y + b.h > y)
+  return { x: level.width, y, w: MARGIN, h: MARGIN, ...(last?.material ? { material: last.material } : {}), ...(last?.groundCover ? { groundCover: last.groundCover } : {}) }
 }
 
 /** Each piece's exposed edges, with the piece they belong to. */

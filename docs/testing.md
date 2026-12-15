@@ -432,6 +432,60 @@ ultrawide layouts, centered flight, unchanged world geometry and paused state
 during resizing, fixed-size desktop HUD, training, and floor-label docking at
 both small and enlarged scales. Survey-map zoom remains independent.
 
+## Browser run times
+
+The browser specs play the game in real time, so a run is as long as its tests divided by its workers, and more
+workers help only until tests begin to time out. Measured on the reference Windows ARM laptop (Snapdragon X Elite,
+12 logical cores, Edge 159), idle, in December 2026:
+
+| Project | Workers | Wall time | Result |
+|---|---|---|---|
+| `production-webgl` (Edge, built site) | 2 | 15.1 min | clean |
+| | 4 | 7.7 min | clean, no test slower |
+| | 6 | 5.6 min | one timeout |
+| `development-edge-canvas` (Edge, dev server) | 2 | 32.6 min | |
+| | 4 | 22.3 min | tests 27% slower, 7 new timeouts |
+| `development` (bundled Chromium, dev server) | 2 | 44.4 min | |
+| | 4 | 55.8 min | tests twice as slow, 152 new failures |
+| all of `JUMPING_WEBGL=1` | 2 | 66 min idle, 95 min with the laptop in use | |
+| | 4, dev-server projects held to 2 | 46 min | no timeout; only the 133 failures the laptop has at two workers |
+
+So `playwright.config.mjs` gives the `JUMPING_WEBGL=1` run four workers and holds its two dev-server projects to
+two. The plain set, which is also CI's, stays at two. `--workers` on the command line overrides the total.
+
+What to run, and what to leave out:
+
+- **`npm test` contains `npm run test:fast`.** The fast tier is for the loop while working. When the whole suite
+  runs, running the tier as well adds 19 minutes and checks nothing new.
+- **On Windows ARM, leave the plain set to CI.** Playwright ships only x64 Windows builds of Chromium and WebKit,
+  so there they run under emulation: 88 minutes for the plain set, with a dozen failures that are the machine's.
+  CI runs the same set on every pull request in three shards of 23 to 28 minutes. Push the branch first, and run
+  locally what CI cannot: the `JUMPING_WEBGL=1` set, which needs Edge and a GPU.
+- **The `*-edge-canvas` projects are a baseline, not routine coverage.** They are over half of the GPU set's test
+  time and exist to tell a failure of the browser from a failure of the renderer. Run the two 3D projects, then
+  the Canvas project for the specs that failed:
+
+  ```sh
+  JUMPING_WEBGL=1 npm run test:browser -- --project=production-webgl --project=development-webgl
+  JUMPING_WEBGL=1 npm run test:browser -- --project=development-edge-canvas jumpingDaylight.dev.spec.mjs
+  ```
+
+- **A timeout on a busy machine is not a failure until it fails alone.** With the laptop in use the GPU set took
+  95 minutes against 66, and three tests timed out that then passed three times out of three
+  (`--repeat-each 3`). Leave the machine idle for a run whose result matters.
+- **Know the machine's failures before the run.** Headless Edge fails about 120 pixel-value tests on `main` on
+  the reference laptop, and the water editor spec cannot launch its own Chromium there. Running `main`'s whole
+  GPU set to learn which failures are not the branch's costs an hour. Keep a JSON report
+  (`PLAYWRIGHT_JSON_OUTPUT_NAME=<file>`, `--reporter=line,json`) from a known revision and compare failures by
+  project, file and title; the list for the reference laptop is in
+  [the stabilization hand-over](jumping-3d-stabilization/handoff.md#expected-differences-and-known-failures).
+- **Match the rerun to the change.** After a merge that brings only levels or docs, `npm test`,
+  `npm run levels:check`, the trace comparison and that level's own specs cover it. The whole browser sets are
+  for changes to the code they exercise.
+- **Profile at the bar's size.** The bar in [jumping-3d-perf-laptop.md](jumping-3d-perf-laptop.md) is set at
+  1280x800@1.5. `npm run profile:3d-rooms -- --sizes 1280x800@1.5` takes about a third of the three-size run's
+  1 h 51 min; measure the larger sizes when they are the question.
+
 ## Survival-pod evacuation
 
 `survivalPods.test.mjs` checks the twelve-pod manifest, eight locked ward pods,

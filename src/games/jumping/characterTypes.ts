@@ -8,7 +8,7 @@ import type { GaitPose } from './gait.ts'
 import type { ImpactRagdoll } from './impactRagdoll.ts'
 import type { NamedObject } from './objectNames.ts'
 import type { PlayerContacts } from './playerContacts.ts'
-import type { PushHands } from './propGeometry.ts'
+import type { PushHands, PushPalm } from './propGeometry.ts'
 import type { StepUp } from './stepUp.ts'
 import type { TerrainLedge } from './terrainLedges.ts'
 import type { GroundCover } from './terrainGroundCover.ts'
@@ -17,7 +17,7 @@ import type { WaterBob, WaterCamera } from './waterBob.ts'
 
 /** Runtime prop hulls allow free swimming limbs to pass through depth. */
 export interface Platform extends NamedObject { looseProp?: boolean; x: number; y: number; w: number; h: number; profile?: readonly (readonly [number, number])[]; polygon?: readonly (readonly [number, number])[]; bezier?: readonly (import('./terrainCurves.ts').TerrainBezier | null)[]; material?: TerrainMaterial; groundCover?: GroundCover; /** A painted band under its exposed tops; artwork only. */ trim?: import('./hazardStripes.ts').TerrainTrim; /** No traction or contact friction (friction.ts). */ frictionless?: boolean; zIndex?: number }
-export interface JumpInput { move: number; jump: boolean; jumpStrength?: number; climb: boolean; drop: boolean; crouch: boolean; reach: boolean; descend?: boolean; detach?: boolean; swimVertical?: number; interact?: boolean; use?: boolean; aimX?: number; aimY?: number }
+export interface JumpInput { move: number; jump: boolean; jumpStrength?: number; climb: boolean; drop: boolean; crouch: boolean; reach: boolean; descend?: boolean; detach?: boolean; swimVertical?: number; interact?: boolean; use?: boolean; shove?: boolean; aimX?: number; aimY?: number }
 /** Animation state: visible turns, foot placement, gait and look blends, and the
  * impact ragdoll. The movement step advances it today; it never changes motion
  * except through the couplings in docs/jumping-animation.md. */
@@ -99,8 +99,40 @@ export interface Player {
   size?: number
   heldTool?: import('./gadgets.ts').HeldTool
   armAim?: { angle: number; aiming: boolean }
-  shove?: { time: number; windup: number; direction: number; struck: boolean; contact?: NonNullable<PushHands['palms']> }
+  /** One stroke of the palms (shove.ts). `time` runs to `windup`, where it strikes, pausing at the gather while the
+   * control is `holding`; `age` is the time since the press and `charge` the time spent held at the gather. */
+  shove?: { time: number; windup: number; direction: number; struck: boolean; contact?: NonNullable<PushHands['palms']>
+    age?: number; kind?: 'level' | 'up' | 'low' | 'kick'; holding?: boolean; charge?: number
+    /** When the stroke met something, in its own time; and the fastest a kick has come in at. */
+    landed?: number; pace?: number
+    /** When a kick's leg begins to fold back in. */
+    over?: number
+    /** How long the palms had been idle when this stroke began. */
+    rested?: number
+    /** How hard it struck, 0 (a tap) to 1 (fully charged), and whether it met an incoming shove instead of a body. */
+    power?: number; parried?: boolean
+    /** Begun pressed up against the body it is aimed at (shove.ts pressesOn). */
+    pressed?: boolean
+    /** The palms are on another body's trunk, inside its collision hull, rather than on a solid face. */
+    onBody?: boolean }
   stagger?: number; shoves?: number; shoveDrift?: boolean
+  /** Incoming shoves turned back on the one who threw them, and ones taken on a held gather. */
+  parries?: number; braces?: number
+  /** Locked up with another body (clinch.ts): the stance it draws. `side` is the way to the other body, `lean` the
+   * trunk's angle toward it, `drive` what its legs give (-1 to 1), `travel` the strides its feet have walked, `x`
+   * where it stood when that was last counted, and `palms` where its hands hold the other, in the world. `released`
+   * counts up once the hold is over, while the pose lets go. */
+  clinch?: { side: number; time: number; lean: number; drive: number; travel: number; x: number; palms: [PushPalm, PushPalm]; released?: number }
+  /** Throwing the body it held over its shoulder (clinch.ts): the way it throws, how long it has been at it, where its
+   * hands hold the other in the world, and how long since it let go. */
+  throwing?: { direction: number; time: number; palms: [PushPalm, PushPalm]; released?: number }
+  /** Thrown over a shoulder: how its body is turned (clinchStance.ts Toss, in its own units), for how long, whether it
+   * has left the thrower's hands and come down, and how far it has got back up (0 to 1). */
+  tossed?: { trunk: number; legs: number; rise: number; rest: number; tuck: number; time: number; released?: number; landed?: boolean; up?: number }
+  /** Holds taken, and bodies driven hard into something solid. */
+  locks?: number; slams?: number; turns?: number; throws?: number; kicks?: number
+  /** Seconds since its last stroke ended. */
+  shoveRest?: number
   x: number; y: number; vx: number; vy: number; facing: number; grounded: boolean; groundAngle: number
   sliding: { angle: number; amount: number; time: number; active: boolean; x: number; y: number; balanceSpeed?: number; /** The slide is on frictionless terrain. */ slick?: boolean
     /** The face a slip held between contacts rests on, when it differs from the last contact's `angle` (model.ts slipFaceUnder). Drawing only. */

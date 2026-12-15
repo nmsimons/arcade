@@ -44,6 +44,8 @@ const ALLOWED = {
   // The robot's palm and firing line use the physics rig.
   'repulsorBot.ts': { 'athletePose.ts': ['athletePose'], 'athleteAnimation.ts': ['turnFromDrawnFacing'], 'gameplayPose.ts': ['physicsView'] },
   'repulsorBotRig.ts': { 'athletePose.ts': ['awakeningPose', 'collapsedPose', 'presentedAthletePose'] },
+  // A shove's palms land on the trunk of the body's physics rig, not on its hull.
+  'shove.ts': { 'gameplayPose.ts': ['gameplayPose'] },
   // Foot contact geometry and the toe brace profile.
   'ledge.ts': { 'footwork.ts': ['wallToeBrace'] },
   'stepUp.ts': { 'footwork.ts': ['FOOT_CONTACT'] },

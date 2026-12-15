@@ -23,3 +23,8 @@ export function repulsePlayer(actor: Player, direction: Vec) {
   actor.vx = Math.max(-limit, Math.min(limit, actor.vx + direction[0] * REPULSOR_BOT_IMPULSE * carry))
   actor.vy = Math.max(-limit, Math.min(limit, actor.vy + direction[1] * REPULSOR_BOT_IMPULSE * carry))
 }
+
+/** Legs taken from under it: the body goes down where it stands. Presentation only, as every ragdoll is. */
+export function tripActor(actor: Player, direction: number) {
+  startImpactRagdoll(actor, [direction * 520, 0], 'repulsor')
+}

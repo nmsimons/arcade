@@ -35,14 +35,14 @@ test('EMP shovebot mode survives editing, duplication and JSON; ordinary bots st
 
 test('real chassis contact disables movement, jumps, climbing and empty-handed actions, then recovers', () => {
   const run = scene()
-  tick(run, 1, { move: -1, jump: true, climb: true, use: true })
+  tick(run, 1, { move: -1, jump: true, climb: true, use: true, shove: true })
   assert.ok(run.gadgets.disabled.get(run.player) > CONTACT_EMP_SECONDS - STEP * 2)
   assert.equal(run.player.shove, undefined)
   assert.equal(run.player.grounded, true)
   const x = run.player.x, y = run.player.y
   run.robots = []
   run.timeStopRemaining = 100; run.timeFastRemaining = 100
-  tick(run, 120, { move: 1, jump: true, climb: true, use: true, interact: true })
+  tick(run, 120, { move: 1, jump: true, climb: true, use: true, shove: true, interact: true })
   assert.equal(run.player.x, x); assert.equal(run.player.y, y)
   assert.equal(run.player.shove, undefined)
   assert.ok(run.gadgets.disabled.has(run.player), 'stopwatches do not spend the disable faster')

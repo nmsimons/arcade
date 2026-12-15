@@ -89,7 +89,8 @@ The sleeve follows the normal right forearm during traversal, pushing and
 reaching. Do not replace a planted palm or working arm with a carrying pose.
 Aiming, firing, and EMP use are unavailable only while the right arm is supporting
 the player: a planted climbing grip, rope hang/turn/rappel, ledge hand support,
-right-palm wall brace, loaded pushing palm, or supported water/fall recovery. A free right hand remains
+right-palm wall brace, loaded pushing palm, or supported water/fall recovery, or while it is at a
+[melee move](jumping-melee.md): a stroke, a hold or a throw (the cue there is "Arm busy"). A free right hand remains
 usable while the other hand supports the player. Ordinary foot-only steps do not
 block use. Pull-ups release each hand according to the existing choreography;
 ladder/rope climbing uses that hand's actual planted phase. Merely equipping a
@@ -131,8 +132,9 @@ Movement and aiming happen together. There is no aim mode or aim modifier.
 
 | Action | Keyboard / mouse | Controller | Touch |
 | --- | --- | --- | --- |
-| Pick up / Drop | E | X / Square | Tap Pick up / Drop |
-| Fire either tool | F or primary mouse click in the play canvas | Right trigger / R2 | Tap Use / Fire |
+| Pick up / Drop | E | Y / Triangle | Tap Pick up / Drop |
+| Fire any tool | F or primary mouse click in the play canvas | Right trigger / R2 | Tap Fire |
+| [Shove](jumping-melee.md), armed or not | Q | X / Square | Tap Shove |
 | Move and point either tool | Arrow keys or WASD; combine directions for diagonals | Left stick or D-pad | Normal movement and Up/Down gestures |
 | Jump | Space | A / Cross | Existing jump gestures |
 | Detach from a rope or ledge | X | B / Circle | Existing downward flick |

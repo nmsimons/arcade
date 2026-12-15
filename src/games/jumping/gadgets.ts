@@ -8,7 +8,7 @@ import { forceFieldPlatforms } from './forceField.ts'
 import { mechanismShape } from './mechanisms.ts'
 import { faceRobotToward, repulseRobot, robotPlatforms } from './robotPhysics.ts'
 import { firstPropCollider, setPropCarried, repulseProp } from './propPhysics.ts'
-import { rightArmAnimating, rightArmSupporting } from './armSupport.ts'
+import { rightArmAnimating, rightArmFighting, rightArmSupporting } from './armSupport.ts'
 import { athletePose } from './athletePose.ts'
 import { gameplayPose } from './gameplayPose.ts'
 import { cadence } from './characterAnimation.ts'
@@ -80,7 +80,7 @@ function easeArm(p: Player, previous: HeldTool['presentation'], dt: number) {
   // the climb asks the unloaded hand to leave that stroke and point the rifle.
   const pointingAway = !!p.climbing && p.heldTool!.aiming && Math.abs(Math.cos(p.heldTool!.angle)) > .01
   const climbAim = (previous?.climbAim ?? 0) + (Number(pointingAway) - (previous?.climbAim ?? 0)) * (1 - Math.exp(-24 * dt))
-  if (!previous || rightArmSupporting(p) || !p.heldTool!.aiming && rightArmAnimating(p)) return { ...target, climbAim }
+  if (!previous || rightArmSupporting(p) || rightArmFighting(p) || !p.heldTool!.aiming && rightArmAnimating(p)) return { ...target, climbAim }
   const ease = (from: number, to: number) => {
     const delta = Math.atan2(Math.sin(to - from), Math.cos(to - from))
     return Math.abs(delta) < .001 ? to : from + delta * (1 - Math.exp(-35 * dt))
@@ -173,7 +173,8 @@ export function prepareGadgets(run: Run, input: JumpInput, dt: number): JumpInpu
   const prop = state.held
   if (prop) {
     const previousPresentation = p.heldTool?.presentation
-    const supporting = rightArmSupporting(p)
+    // In a stroke, a hold or a throw the arm is at that work: the sleeve rides it, unaimed.
+    const fighting = rightArmFighting(p), supporting = fighting || rightArmSupporting(p)
     const ax = input.aimX ?? Math.sign(input.move), vertical = input.aimY ?? (Number(!!input.descend) - Number(input.climb))
     // A supported duck lowers horizontal fire. Its posture direction should
     // not point the sleeve into the same floor the player is crouching on.
@@ -195,7 +196,7 @@ export function prepareGadgets(run: Run, input: JumpInput, dt: number): JumpInpu
     if (cadence(p) === 'tick') p.heldTool!.presentation = easeArm(p, previousPresentation, dt)
     else if (previousPresentation) p.heldTool!.presentation = previousPresentation
     if (use && !interact) {
-      if (supporting || turnSupported) feedback(run, 'Right arm supporting')
+      if (supporting || turnSupported) feedback(run, fighting ? 'Arm busy' : 'Right arm supporting')
       else if (powerOut(run)) feedback(run, 'Power off')
       else if (state.blocked) feedback(run, 'Barrel blocked')
       else if (prop.gadgetCooldown) feedback(run, 'Cooling')
@@ -336,7 +337,7 @@ function advanceEmpBolts(run: Run, dt: number) {
 }
 
 export function gadgetStatus(run: Run, device: 'keyboard' | 'controller' | 'touch') {
-  const state = run.gadgets, interact = device === 'controller' ? 'X / Square' : device === 'touch' ? 'Pick up' : 'E'
+  const state = run.gadgets, interact = device === 'controller' ? 'Y / Triangle' : device === 'touch' ? 'Pick up' : 'E'
   if (!state.held) return state.feedbackTime && state.feedback ? state.feedback
     : state.nearby ? `${interact} · ${gadgetLabel(state.nearby.gadget!)}` : ''
   const use = device === 'controller' ? 'RT' : device === 'touch' ? 'Use' : 'F'

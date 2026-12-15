@@ -135,7 +135,7 @@ test('cancellation, lost capture, pause and rotation clear held movement and que
   const instructions = page.getByRole('region', { name: 'How to play' })
   await expect(instructions).toContainText('Jump higherFlick up')
   await expect(instructions).toContainText('Best with a controller.')
-  await expect(instructions).toContainText('Fire / Shove button')
+  await expect(instructions).toContainText('Shove button')
   await expect(instructions, 'touch players are not told keyboard keys').not.toContainText('Space')
   await expect(page.getByRole('heading', { name: 'Controls.', exact: true })).toBeInViewport()
   await expect(instructions.getByText('Run', { exact: true }), 'Controls opens on the first row').toBeInViewport()

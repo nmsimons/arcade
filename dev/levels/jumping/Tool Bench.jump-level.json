@@ -38,7 +38,7 @@
   "gravityPlates": [{ "id": "bench-pool", "x": 1700, "y": 610, "w": 500, "h": 110, "gravity": -1, "effect": "water" }],
   "texts": [
     { "x": 50, "y": 390, "w": 270, "h": 70, "text": "TOOL BENCH", "fontSize": 32, "align": "left", "style": "official" },
-    { "x": 60, "y": 490, "w": 250, "h": 120, "text": "E / X: pick up or drop\nF / RT: use or fire\nMove to aim: 8 directions", "fontSize": 20, "align": "left", "style": "official" },
+    { "x": 60, "y": 490, "w": 250, "h": 120, "text": "E / Y: pick up or drop\nF / RT: fire\nMove to aim: 8 directions", "fontSize": 20, "align": "left", "style": "official" },
     { "x": 375, "y": 450, "w": 250, "h": 60, "text": "take it with you", "fontSize": 24, "align": "center", "style": "graffiti" },
     { "x": 770, "y": 250, "w": 200, "h": 60, "text": "BLUE\nblocks you", "fontSize": 24, "align": "center", "style": "official" },
     { "x": 1400, "y": 240, "w": 220, "h": 80, "text": "RED\ntools drop off", "fontSize": 22, "align": "center", "style": "official" },

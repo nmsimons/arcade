@@ -67,8 +67,10 @@ export function exploreScript(file, profile, ticks = EXPLORE_TICKS) {
     left -= frames
     const roll = random(), move = settings.move.find(([below]) => roll < below)?.[1] ?? 0
     const pick = name => random() < settings[name]
-    segments.push({ frames, input: { move, jump: pick('jump'), climb: pick('climb'), crouch: pick('crouch'), drop: pick('drop'),
-      descend: pick('descend'), reach: pick('reach'), use: pick('use') } })
+    const input = { move, jump: pick('jump'), climb: pick('climb'), crouch: pick('crouch'), drop: pick('drop'),
+      descend: pick('descend'), reach: pick('reach'), use: pick('use') }
+    // One roll presses fire and shove together, as when a single control did both: the traces stay comparable.
+    segments.push({ frames, input: { ...input, shove: input.use } })
   }
   return segments
 }

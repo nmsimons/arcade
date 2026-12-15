@@ -2,7 +2,7 @@
 // choose a pose; this is the last step before it is drawn, and it projects any
 // pose that left the rig's envelope back inside it. See "Boundaries to preserve"
 // in docs/jumping-physics.md.
-import { FOREARM, SHIN, THIGH, UPPER_ARM } from './athleteRig.ts'
+import { FOREARM, SHIN, solve, THIGH, UPPER_ARM } from './athleteRig.ts'
 import type { AthletePose } from './athleteRig.ts'
 import type { Limb } from './limbPose.ts'
 
@@ -103,6 +103,90 @@ function finitePose(pose: AthletePose): boolean {
   const check = (value: unknown): boolean => typeof value === 'number' ? Number.isFinite(value)
     : Array.isArray(value) ? value.every(check) : value && typeof value === 'object' ? Object.values(value).every(check) : true
   return check(pose)
+}
+
+/** A standing trunk, hip to waist and waist to shoulder. A pose may bend it or shorten it (a crouch, a turn toward the
+ * camera), and the established poses draw it a little long as the body reaches (a working push, a climb seen from
+ * behind, a hang): by `TRUNK_SLACK` at most, a sixth of its length, measured over every pose the suite draws. Nothing
+ * draws it longer. */
+export const TRUNK_LENGTHS: readonly [number, number] = [6.5, 10.1]
+export const TRUNK_SLACK = 2.8
+/** The slack a bone is allowed before it counts as stretched, and a trunk that is held to its own length. */
+export const STRETCH_TOLERANCE = .4
+/** An arm's root stays this near the shoulder (a back seen square on has them this far apart), and a leg's this near
+ * the hip. */
+export const SOCKET_REACH = 4.3
+
+type Point = [number, number]
+const span = (a: readonly [number, number], b: readonly [number, number]) => Math.hypot(b[0] - a[0], b[1] - a[1])
+/** `to`, brought in along its line from `from` to at most `reach` away. */
+const within = (from: readonly [number, number], to: readonly [number, number], reach: number): Point => {
+  const distance = span(from, to)
+  return distance <= reach ? [to[0], to[1]] : [from[0] + (to[0] - from[0]) * reach / distance, from[1] + (to[1] - from[1]) * reach / distance]
+}
+
+/** A trunk no longer than the body's own: the shoulder comes back toward the hip along the trunk's line, the waist
+ * stays between them, and the head rides the shoulder. The hip, where the legs carry the body, stays put. */
+export function unstretchedTrunk<T extends Pick<AthletePose, 'hip' | 'waist' | 'shoulder' | 'head'>>(trunk: T, slack = TRUNK_SLACK): T {
+  const [lower, upper] = [TRUNK_LENGTHS[0] + slack, TRUNK_LENGTHS[1] + slack]
+  // The slack is the whole trunk's, not each half's over again.
+  const whole = lower + upper - slack
+  if (span(trunk.hip, trunk.shoulder) <= whole && span(trunk.hip, trunk.waist) <= lower && span(trunk.waist, trunk.shoulder) <= upper) return trunk
+  const shoulder = within(trunk.hip, trunk.shoulder, whole)
+  let waist: Point = [trunk.waist[0], trunk.waist[1]]
+  for (let i = 0; i < 4; i++) waist = within(shoulder, within(trunk.hip, waist, lower), upper)
+  // Hip, waist and shoulder in one straight line at full length: the waist sits on it.
+  if (span(trunk.hip, waist) > lower + 1e-6) waist = within(trunk.hip, shoulder, lower)
+  const shift: Point = [shoulder[0] - trunk.shoulder[0], shoulder[1] - trunk.shoulder[1]]
+  return { ...trunk, waist, shoulder, head: [trunk.head[0] + shift[0], trunk.head[1] + shift[1]] }
+}
+
+/** A limb on its socket with bones of their own length: its root within reach of `socket`, and a hand or foot the
+ * bones cannot reach left short of where it was asked to be. Limbs turned in depth keep their solved shape. */
+function unstretchedLimb<T extends Limb>(limb: T, socket: readonly [number, number], upper: number, lower: number): T {
+  const root = within(socket, limb.root, SOCKET_REACH), moved = root[0] !== limb.root[0] || root[1] !== limb.root[1]
+  const [a, b] = boneLengths(limb)
+  if (!moved && a <= upper + STRETCH_TOLERANCE && b <= lower + STRETCH_TOLERANCE) return limb
+  const hand = (end: readonly [number, number]) => limb.hand ? { hand: [limb.hand[0] + end[0] - limb.end[0], limb.hand[1] + end[1] - limb.end[1]] as Point } : {}
+  if (limb.jointDepth || limb.endDepth) {
+    // Carried whole to its socket, then each bone drawn in to its length.
+    const scale = Math.min(1, upper / (a || 1)), next = Math.min(1, lower / (b || 1))
+    const joint: Point = [root[0] + (limb.joint[0] - limb.root[0]) * scale, root[1] + (limb.joint[1] - limb.root[1]) * scale]
+    const end: Point = [joint[0] + (limb.end[0] - limb.joint[0]) * next, joint[1] + (limb.end[1] - limb.joint[1]) * next]
+    return { ...limb, root, joint, end, jointDepth: (limb.jointDepth ?? 0) * scale,
+      endDepth: (limb.jointDepth ?? 0) * scale + ((limb.endDepth ?? 0) - (limb.jointDepth ?? 0)) * next, ...hand(end) }
+  }
+  // Solved again from the socket to the same hand or foot, bending the way it bent.
+  const side = (limb.end[0] - limb.root[0]) * (limb.joint[1] - limb.root[1]) - (limb.end[1] - limb.root[1]) * (limb.joint[0] - limb.root[0])
+  const solved = solve(root, limb.end, upper, lower, side < 0 ? -1 : 1)
+  return { ...limb, root, joint: solved.joint, end: solved.end, ...hand(solved.end) }
+}
+
+let stretches = 0
+/** Poses that had a stretched trunk or limb drawn back in since the module loaded; tests read it. */
+export const rigStretchCorrections = () => stretches
+/**
+ * The last word on a drawn pose: nothing in it is longer than the body it belongs to. A pose that asks a hand to be
+ * further off than the arm, shoulders and trunk can put it gets a hand that falls short, never a longer body. Every
+ * pose is built to stay inside this; this is what makes it impossible to see otherwise.
+ */
+export function unstretched(pose: AthletePose): AthletePose {
+  const trunk = unstretchedTrunk(pose)
+  const limbs = [unstretchedLimb(pose.frontArm, trunk.shoulder, UPPER_ARM, FOREARM), unstretchedLimb(pose.backArm, trunk.shoulder, UPPER_ARM, FOREARM),
+    unstretchedLimb(pose.frontLeg, trunk.hip, THIGH, SHIN), unstretchedLimb(pose.backLeg, trunk.hip, THIGH, SHIN)] as const
+  if (trunk === pose && limbs[0] === pose.frontArm && limbs[1] === pose.backArm && limbs[2] === pose.frontLeg && limbs[3] === pose.backLeg) return pose
+  stretches++
+  return { ...trunk, frontArm: limbs[0], backArm: limbs[1], frontLeg: limbs[2], backLeg: limbs[3] }
+}
+/** How far past its limits the longest part of a pose is drawn: 0 for a body inside them. `slack` is the trunk's
+ * allowance: `STRETCH_TOLERANCE` asks for a trunk at its own length. */
+export function rigStretch(pose: AthletePose, slack = TRUNK_SLACK): number {
+  const limbs = [[pose.frontArm, pose.shoulder, UPPER_ARM, FOREARM], [pose.backArm, pose.shoulder, UPPER_ARM, FOREARM],
+    [pose.frontLeg, pose.hip, THIGH, SHIN], [pose.backLeg, pose.hip, THIGH, SHIN]] as const
+  return Math.max(0, span(pose.hip, pose.waist) - TRUNK_LENGTHS[0] - slack, span(pose.waist, pose.shoulder) - TRUNK_LENGTHS[1] - slack,
+    span(pose.hip, pose.shoulder) - TRUNK_LENGTHS[0] - TRUNK_LENGTHS[1] - slack, span(pose.shoulder, pose.head) - NECK_LENGTH[1],
+    ...limbs.flatMap(([limb, socket, upper, lower]) => { const [a, b] = boneLengths(limb)
+      return [a - upper - STRETCH_TOLERANCE, b - lower - STRETCH_TOLERANCE, span(socket, limb.root) - SOCKET_REACH] }))
 }
 
 let corrections = 0

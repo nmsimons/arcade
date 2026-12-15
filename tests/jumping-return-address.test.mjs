@@ -45,49 +45,58 @@ test('walking drops into receiving, but the ladder leads back to both swings and
   play(run, [280, right])
   assert.equal(run.player.y, 1390)
   assert.ok(run.player.x < 1360 && !run.goalLit)
-  play(run, [153, left], [600, up], [111, left], [50, {}])
+  play(run, [156, left], [524, up], [112, left], [50, {}])
   assert.equal(run.player.y, level.entrance.y)
 
+  const transfer = level.triggers.findIndex(t => t.name === 'Traverse')
+  assert.equal(level.triggers[transfer].behavior, 'pressure')
   const swings = new Set()
-  let stopped = false, carried = false
+  let stopped = false, carried = false, coasted = 0
   for (const { frames, input } of dispatchFirst) {
-    play(run, [frames, input])
-    if (run.player.climbing?.kind === 'rope') swings.add(run.player.climbing.index)
-    const [mail, crate] = run.props
-    if (mail.x > 1310 && mail.x < 1314 && Math.abs(mail.vx) < 1 && !run.goalLit) stopped = true
-    if (crate.x > 2080 && crate.x < 2210 && Math.abs(crate.y - 1160) < 1) carried = true
+    for (let i = 0; i < frames && !run.finished; i++) {
+      const cradle = run.mechanisms[1].x, held = run.triggers[transfer].active
+      play(run, [1, input])
+      if (!held && !run.triggers[transfer].active && run.mechanisms[1].x !== cradle) coasted++
+      if (run.player.climbing?.kind === 'rope') swings.add(run.player.climbing.index)
+      const [mail, crate] = run.props
+      if (mail.x > 1310 && mail.x < 1314 && Math.abs(mail.vx) < 1 && !run.goalLit) stopped = true
+      if (crate.x > 2080 && crate.x < 2210 && Math.abs(crate.y - 1160) < 1) carried = true
+    }
   }
   assert.equal(swings.size, 2)
   assert.ok(stopped, 'the capsule waits at the west field')
   assert.ok(carried, 'the cradle carries the crate over the sill')
+  assert.equal(coasted, 0, 'the cradle moves only while Transfer is held')
   delivered(run, 'B')
 })
 
 test('moving the supply first leaves Send unpowered until the player stands in for the crate', () => {
   const run = fresh()
-  // Swing to the pump bank. Float, load, cross, float again and unload.
-  play(run, [94, right], [100, leap], [10, right], [8, leap], [113, right], [40, {}], [56, left],
-    [300, {}], [53, right], [85, leap], [59, right], [80, {}], [100, leap], [130, right],
-    [240, {}], [34, right], [300, {}], [53, left], [105, hop], [18, left], [95, hop], [157, left],
-    [470, {}], [53, right], [90, leap], [18, right], [60, leap], [176, right], [80, {}], [34, right], [450, {}])
+  // Swing to the pump bank and float the crate. Hold Transfer until the cradle is under it, drain,
+  // hold Transfer again to carry it across, float it off, move the cradle clear and drain.
+  play(run, [94, right], [100, leap], [10, right], [8, leap], [95, right], [66, left], [251, {}],
+    [53, right], [85, leap], [53, right], [49, left], [594, {}], [12, right], [70, leap], [192, right], [82, {}],
+    [64, left], [100, hop], [20, left], [1006, {}], [12, left], [70, hop], [165, left], [125, {}],
+    [54, right], [85, leap], [52, right], [49, left], [375, {}], [12, right], [70, leap], [192, right], [285, {}])
   assert.ok(holds(run.props[1], 'Receive'))
   assert.equal(run.goalLit, false)
 
   // Swing to Dispatch, reverse onto the steel step, vault the capsule and push it down the chute.
-  play(run, [27, right], [110, leap], [15, right], [100, leap], [50, left], [85, hop], [25, {}],
-    [42, right], [105, leap], [7, right], [90, leap], [15, right], [295, left], [20, hop], [130, left],
-    [110, hop], [82, left], [100, hop], [23, left], [95, hop], [51, left], [100, {}])
+  // Swing back, cross both catwalks and drop from the west one's end into the dry well.
+  play(run, [26, right], [110, leap], [15, right], [100, leap], [50, left], [85, hop], [25, {}],
+    [42, right], [105, leap], [8, right], [90, leap], [15, right], [303, left], [20, hop], [127, left],
+    [12, hop], [38, left], [121, {}], [57, left], [100, hop], [20, left], [95, hop], [43, left],
+    [38, { move: -125 / 410 }], [33, right], [4, { drop: true, descend: true, crouch: true }], [91, {}])
   assert.ok(run.props[0].x > 3000 && run.props[0].x < 3060, 'the east field catches the capsule')
   assert.equal(run.goalLit, false)
 
-  // Drop into Send. The capsule clears the field before we climb out.
-  play(run, [500, { descend: true }], [460, {}])
-  assert.ok(run.props[0].x < 1260)
-  play(run, [21, left], [700, up])
+  // Step onto Send. The capsule clears the field before we climb out.
+  play(run, [27, right], [184, {}])
+  assert.ok(run.props[0].x < 3000)
+  play(run, [51, left], [658, up], [87, left], [120, hop])
   assert.equal(run.goalLit, true)
-  play(run, [87, left], [120, hop], [30, left], [100, hop], [131, left], [160, {}],
-    [448, right], [138, { ...right, ...up }])
-  delivered(run, 'B')
+  play(run, [30, left], [100, hop], [131, left], [135, {}], [448, right], [138, { ...right, ...up }])
+  delivered(run, 'A')
 })
 
 test('passing Loopholes fills the final basin and gives access to Return Address', () => {

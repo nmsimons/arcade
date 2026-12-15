@@ -48,6 +48,33 @@ export function repulsorBotTurn(actor: Pick<Player, 'wall'>, [x, y]: readonly [n
   return [x * c - y * s, x * s + y * c]
 }
 
+/** Half the depth of Rbot's drawn trunk and limbs where a palm rests on them, in its own units. */
+const BODY_HALF = 4
+/** How far the helmet stands past its middle along the neck, in its own units. */
+const HELMET_REACH = 5
+
+/**
+ * Where a hand at world height `y`, coming the way of `direction`, meets Rbot as it is drawn: the near side of its
+ * trunk, helmet or legs in the pose it is shown in, or nothing where no part of it is at that height. Its hull is a
+ * standing column whatever it is doing: slumped, leaning back off a shove or down on the floor, the hull's face is air.
+ */
+export function repulsorBotFace(robot: RobotState, direction: number, y: number): number | undefined {
+  const { actor, pose } = repulsorBotPresentation(robot), half = BODY_HALF * bodySize(actor)
+  const neck = Math.hypot(pose.head[0] - pose.shoulder[0], pose.head[1] - pose.shoulder[1]) || 1
+  const crown: [number, number] = [pose.head[0] + (pose.head[0] - pose.shoulder[0]) / neck * HELMET_REACH, pose.head[1] + (pose.head[1] - pose.shoulder[1]) / neck * HELMET_REACH]
+  const bones: (readonly [number, number])[][] = [[pose.hip, pose.waist], [pose.waist, pose.shoulder], [pose.shoulder, crown],
+    ...[pose.frontLeg, pose.backLeg].flatMap(leg => [[pose.hip, leg.root], [leg.root, leg.joint], [leg.joint, leg.end]])]
+  let face: number | undefined
+  for (const [from, to] of bones) {
+    const [ax, ay] = repulsorBotPoint(actor, from), [bx, by] = repulsorBotPoint(actor, to)
+    if ((y - ay) * (y - by) > 0) continue
+    const x = Math.abs(by - ay) < 1e-6 ? (direction > 0 ? Math.min(ax, bx) : Math.max(ax, bx)) : ax + (bx - ax) * (y - ay) / (by - ay)
+    const near = x - direction * half
+    if (face === undefined || (near - face) * direction < 0) face = near
+  }
+  return face
+}
+
 /** Artwork and shadow geometry must use the same entrance or waking actor. */
 export function repulsorBotPresentation(robot: RobotState) {
   const actor = robot.entrance?.player ?? robot.actor!

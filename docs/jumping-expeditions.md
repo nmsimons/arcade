@@ -88,6 +88,13 @@ familiar space.
 is the sixth optional Puzzles course. Passing Loopholes starts the last pump
 and lights the door. The course uses existing mechanics throughout.
 
+**Revised · December 15, 2026.** A studio edit made Transfer a held plate,
+narrowed Send and Receive, removed the tank's two crate stops and took out
+the story screens, the handwritten note and the place names. The mechanics
+and times below describe the revised course. The two story paragraphs
+describe the screens of the first build; the wall now carries only the
+MAIL and POWER lamps and the plant's labels.
+
 **Last collection.** A handwritten order asks Len to shut down every bay.
 One piece of internal mail never left Dispatch. The hatch beneath the MAIL
 and POWER lamps is the way to Records. A letter waits there, addressed to
@@ -112,18 +119,22 @@ Dropping into the tank lets the player see the wiring and the lower track.
    Leap back to the rope. The capsule rolls under the plant until the west
    field catches it.
 3. Stand on Fill to float the crate clear of the cradle's path. Drop onto
-   Transfer between the two high platforms. The empty cradle travels left.
-   Drain when the cradle can catch the crate. Cross back above the moving
-   load, taking care where you land. Another press on Transfer pauses it.
-4. Float the crate off at the far end. Let the cradle move clear and drain
-   again. The crate settles on Receive. The capsule reaches the cup and
-   the two lights over the hatch come on. Swing back and drop into Records.
+   Transfer between the two high platforms and stay on it. The cradle
+   moves only while the plate is held and waits wherever you leave it.
+   Step off when it is under the crate, drain to set the crate down, then
+   hold Transfer again to carry it across.
+4. Float the crate off at the far end. Hold Transfer until the cradle is
+   clear and drain again. The crate settles on Receive. The capsule
+   reaches the cup and the two lights over the hatch come on. Swing back
+   and drop into Records.
 
-**Crate first.** The east field catches the capsule instead. Descend into
+**Crate first.** The east field catches the capsule instead. Drop into
 the dry west well and stand on Send yourself. Once the capsule passes the
 field, climb out. Both orders work without resetting the machinery. Both
-rope pits have ladders. A missed loading window costs another cradle pass.
-The full tank works, so there is no need to guess a precise water depth.
+rope pits have ladders. The cradle pauses at each end of its travel, so
+every trip costs a few seconds of standing on Transfer. The full tank
+works, so there is no need to guess a precise water depth. Swimming
+behind the floating crate moves it too slowly to replace the cradle.
 
 **What the delivery reveals.** After shutdown, 01 tapped twice on the
 glass, a knock Len recognized. Len wired its charger to the sump. The
@@ -134,19 +145,19 @@ is known.
 
 | Fresh run with ordinary inputs | Clock | Grade |
 | --- | ---: | --- |
-| Dispatch first, recorded controls | 59.01 s | A |
-| Dispatch first, automated Chrome keyboard run | 61.28 s | A |
-| Transfer first, stand on Send | 67.75 s | B |
-| Miss the first rope, climb out and retry | 68.97 s | B |
-| Same fall plus two extra cradle cycles | 100.40 s | C |
+| Dispatch first, recorded controls | 66.82 s | A |
+| Transfer first, stand on Send | 69.41 s | A |
+| Miss the first rope, climb out and retry | 76.18 s | B |
 
-The deadlines are 66, 95, 150 and 300 seconds. B allows a detour, C allows
-several missed passes, and D leaves time to inspect the wells, read and
-experiment. The [recording](../tests/fixtures/jumping-builtin-medal-runs.json)
+The deadlines are 75, 105, 160 and 300 seconds. B allows a detour, C allows
+several wasted cradle trips, and D leaves time to inspect the wells and
+experiment. These three runs were played in the headless simulation with
+ordinary inputs; the revised course has not had a browser keyboard run.
+The [recording](../tests/fixtures/jumping-builtin-medal-runs.json)
 and [route tests](../tests/jumping-return-address.test.mjs) cover completion
-and recovery. Desktop and portrait views were checked. A first-time player
-still needs to try finding the transfer timing from the pump banks, where
-the opposite end of the cradle path can be offscreen. Touch and controller
+and recovery. Desktop and portrait views were checked on the first build.
+A first-time player still needs to try judging the cradle from Transfer,
+where the west end of its path can be offscreen. Touch and controller
 feel remain unreviewed.
 
 ## Two Person Job

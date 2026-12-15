@@ -97,7 +97,7 @@ const PREPARE_AHEAD_RANGE = 300
 const PREPARED_PLACES = 8
 /** While playing, a place that keeps its state saves it this often; pausing, leaving and hiding the page save it too. */
 const AREA_AUTOSAVE_MS = 5000
-const PLAY_KEYS = new Set(['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight', 'KeyW', 'ArrowUp', 'KeyS', 'ArrowDown', 'KeyX', 'KeyE', 'KeyF', 'Space', 'ShiftLeft', 'ShiftRight', 'Escape'])
+const PLAY_KEYS = new Set(['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight', 'KeyW', 'ArrowUp', 'KeyS', 'ArrowDown', 'KeyX', 'KeyE', 'KeyF', 'KeyQ', 'Space', 'ShiftLeft', 'ShiftRight', 'Escape'])
 
 export function UntitledJumpingGame({ onExit }: { onExit: () => void }) {
   useEffect(() => {
@@ -989,6 +989,7 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
       if (event.code === 'Space' && !keys.current.has(event.code)) jumpQueue.current.push(true)
       if (event.code === 'KeyE') touch.gadgetAction('interact')
       if (event.code === 'KeyF') touch.gadgetAction('use')
+      if (event.code === 'KeyQ') touch.gadgetAction('shove')
       keys.current.add(event.code)
     }
   })
@@ -1047,7 +1048,7 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
     if (pad.pause) { changeScreen('paused'); return null }
     const k = keys.current, keyboard = keyboardMovement(k)
     return { move: keyboard || pad.move, jump: pad.jump,
-      interact: k.has('KeyE') || pad.interact, use: k.has('KeyF') || pad.use,
+      interact: k.has('KeyE') || pad.interact, use: k.has('KeyF') || pad.use, shove: k.has('KeyQ') || pad.shove,
       aimX: Math.sign(keyboard) || pad.aimX,
       aimY: Number(k.has('KeyS') || k.has('ArrowDown')) - Number(k.has('KeyW') || k.has('ArrowUp')) || pad.aimY,
       swimVertical: Number(k.has('KeyS') || k.has('ArrowDown')) - Number(k.has('KeyW') || k.has('ArrowUp')) || pad.swimVertical,
@@ -1201,7 +1202,7 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
           }
           const gesture = touch.sample(now)
           const controls = { ...input, move: input.move || gesture.move,
-            interact: input.interact || gesture.interact, use: input.use || gesture.use,
+            interact: input.interact || gesture.interact, use: input.use || gesture.use, shove: input.shove || gesture.shove,
             aimX: input.aimX || Math.sign(gesture.move), aimY: input.aimY || Number(gesture.descend) - Number(gesture.climb),
             swimVertical: input.swimVertical || Number(gesture.descend) - Number(gesture.climb),
             climb: input.climb || gesture.climb, descend: input.descend || gesture.descend,

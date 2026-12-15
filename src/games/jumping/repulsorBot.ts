@@ -24,7 +24,8 @@ import type { BotSighting, BotTactic } from './botTactics.ts'
 import { hearPlayer } from './botHearing.ts'
 import { BOT_AIR_SPEED_SCALE } from './botMovementTuning.ts'
 import { repulsePlayer } from './actorImpulse.ts'
-import { advanceShove, beginShove, BOT_SHOVE_WINDUP, canShove, SHOVE_RECOVERY, shoveReaches } from './shove.ts'
+import { advanceShove, beginShove, BOT_SHOVE_WINDUP, canShove, pressesOn, SHOVE_RECOVERY, shoveReaches } from './shove.ts'
+import { BOT_CLINCH_HOLD, BOT_THROW_WINDUP, canClinch, clinchRobotPace } from './clinch.ts'
 import { AWAKENING_SECONDS } from './goal.ts'
 import { athletePose } from './athletePose.ts'
 import { physicsView } from './gameplayPose.ts'
@@ -235,6 +236,21 @@ export function stepRepulsorBot(run: Run, robot: RobotState, dt: number, world: 
       ...(run.activeTime - (hitTimes.get(robot) ?? -Infinity) < 1.2 && !run.player.grounded ? { thrown: true } : {}) }
     memories.set(robot, memory)
   }
+  // Locked up with the player it drives them back, then gathers its throw: that gather is the tell (clinch.ts).
+  const clinch = run.clinch?.robot === robot ? run.clinch : undefined
+  if (clinch) {
+    robot.phase = 'recover'; robot.time = 0; robot.shotRecovery = undefined; actor.armAim = { angle: robot.aim ?? 0, aiming: false }
+    actor.facing = -clinch.side; robot.facing = -clinch.side
+    // It throws once it has held a while, or at once to answer a throw the player starts gathering.
+    if (!actor.shove && !clinch.turn && (clinch.time >= BOT_CLINCH_HOLD || run.player.shove) && canShove(actor)) {
+      beginShove(actor, BOT_THROW_WINDUP)
+      shoveTimes.set(robot, run.activeTime); recordAttack(run, robot)
+    }
+    actor.vx = clinchRobotPace(run, robot)
+    moveRepulsorActor(run, robot, dt, world, { ...NEUTRAL_INPUT, move: actor.vx / TUNING.runSpeed })
+    actor.facing = -clinch.side; robot.facing = -clinch.side
+    return
+  }
   // Hearing supplies a remembered search point, never a confirmed sighting or
   // hidden velocity. Keep pursuing that clue through cover while making progress.
   // Before any sighting or sound, the hunter still knows where the player comes in: the entrance, as the run began.
@@ -294,10 +310,13 @@ export function stepRepulsorBot(run: Run, robot: RobotState, dt: number, world: 
   // A windup is the tell, and it ends in the shot it promised: a shove does not cut in on it, except to answer the
   // player's own shove under way.
   const answering = !!run.player.shove
+  // Walked into a player it can take hold of, it does: its hands go on them rather than stop at arm's length.
+  const walkedIn = !touchingRival && pressesOn(run, actor, run.player) && !!canClinch(run, actor, run.player)
   if (!actor.shove && (!actor.waterMotion || actor.grounded) && canShove(actor) && (seen && (shoveReady || answering) && (robot.phase !== 'windup' || answering)
-    && shoveReaches(run, actor, run.player, actor.facing, world)
+    && (shoveReaches(run, actor, run.player, actor.facing, world) || walkedIn)
     || touchingRival)) {
     beginShove(actor, BOT_SHOVE_WINDUP)
+    if (walkedIn) actor.shove!.pressed = true
     if (!touchingRival) { shoveTimes.set(robot, run.activeTime); recordAttack(run, robot) }
     robot.phase = 'recover'; robot.time = REPULSOR_BOT_RECOVERY - BOT_SHOVE_WINDUP - SHOVE_RECOVERY; robot.shotRecovery = undefined
   }
@@ -460,7 +479,8 @@ function moveRepulsorActor(run: Run, robot: RobotState, dt: number, world: Conta
   const colliders = [...world.colliders.filter(c => c.robot !== robot && !c.playerOnly),
     ...forceFieldPlatforms(run.forceFields, 'objects').map((platform, i) => ({ id: `red:${i}`, platform })),
     // Holding the player's rope, Rbot shares it: the player's body does not block its own (model.ts passesThrough).
-    ...(passesThrough(actor, run.player) ? [] : [{ id: 'player', platform: playerShapeForNavigation(run.player) }])]
+    // Locked up with them, their arms hold it off, not their hull (clinch.ts).
+    ...(passesThrough(actor, run.player) || run.clinch?.robot === robot ? [] : [{ id: 'player', platform: playerShapeForNavigation(run.player) }])]
   const botWorld = { colliders, platforms: colliders.map(c => c.platform), ropePlatforms: world.ropePlatforms }
   followPropGrip(actor, botWorld)
   const drawn = drawnFacings.get(actor)

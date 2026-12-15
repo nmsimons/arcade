@@ -1,0 +1,183 @@
+{
+  "version": 1,
+  "id": "lab-melee-prototype",
+  "name": "Melee Lab",
+  "width": 2400,
+  "height": 720,
+  "floor": 720,
+  "timing": "untimed",
+  "entrance": {
+    "x": 100,
+    "y": 720
+  },
+  "goal": {
+    "x": 2340,
+    "y": 720,
+    "flipX": true
+  },
+  "times": {
+    "gold": 30,
+    "silver": 60,
+    "bronze": 120
+  },
+  "checkpoints": [],
+  "platforms": [
+    {
+      "x": 1000,
+      "y": 660,
+      "w": 60,
+      "h": 60,
+      "material": "stone"
+    },
+    {
+      "x": 1300,
+      "y": 560,
+      "w": 520,
+      "h": 20,
+      "material": "steel"
+    }
+  ],
+  "climbables": {
+    "ladders": [
+      {
+        "x": 1285,
+        "top": 560,
+        "bottom": 720,
+        "platform": -1,
+        "side": 1
+      }
+    ],
+    "ropes": []
+  },
+  "props": [
+    {
+      "kind": "box",
+      "x": 520,
+      "y": 720,
+      "size": 80
+    },
+    {
+      "kind": "ball",
+      "x": 680,
+      "y": 720,
+      "size": 70
+    },
+    {
+      "name": "Heavy crate",
+      "kind": "box",
+      "x": 840,
+      "y": 720,
+      "size": 80,
+      "weight": "heavy"
+    },
+    {
+      "name": "Repulsor",
+      "kind": "box",
+      "gadget": "repulsor",
+      "x": 1345,
+      "y": 560,
+      "size": 40
+    },
+    {
+      "name": "Tractor",
+      "kind": "box",
+      "gadget": "tractor",
+      "x": 1385,
+      "y": 560,
+      "size": 40
+    },
+    {
+      "name": "EMP",
+      "kind": "box",
+      "gadget": "emp",
+      "x": 1425,
+      "y": 560,
+      "size": 40
+    }
+  ],
+  "mechanisms": [],
+  "triggers": [],
+  "robots": [
+    {
+      "name": "Sparring partner",
+      "kind": "repulsor",
+      "x": 1620,
+      "y": 560,
+      "left": 1320,
+      "right": 1800,
+      "chargingBay": true
+    }
+  ],
+  "texts": [
+    {
+      "x": 50,
+      "y": 390,
+      "w": 270,
+      "h": 70,
+      "text": "MELEE LAB",
+      "fontSize": 32,
+      "align": "left",
+      "style": "official"
+    },
+    {
+      "x": 60,
+      "y": 470,
+      "w": 340,
+      "h": 240,
+      "text": "Walk into a bot: grab it\nRun in: tackle\nStick: drive the hold\nPull back + Q / X: shoulder throw\nQ / X: shove (hold to wind up)\nUp: lift. Crouch: trip\nIn the air: flying kick\nE / Y: take a tool. F / RT: fire",
+      "fontSize": 20,
+      "align": "left",
+      "style": "official"
+    },
+    {
+      "x": 520,
+      "y": 470,
+      "w": 300,
+      "h": 60,
+      "text": "hold it. then let go.",
+      "fontSize": 24,
+      "align": "center",
+      "style": "graffiti"
+    },
+    {
+      "x": 1340,
+      "y": 330,
+      "w": 420,
+      "h": 60,
+      "text": "SPARRING DECK",
+      "fontSize": 26,
+      "align": "center",
+      "style": "official"
+    },
+    {
+      "x": 1020,
+      "y": 500,
+      "w": 250,
+      "h": 90,
+      "text": "meet its hands\nwith yours",
+      "fontSize": 24,
+      "align": "center",
+      "style": "graffiti"
+    },
+    {
+      "x": 1880,
+      "y": 560,
+      "w": 250,
+      "h": 60,
+      "text": "it falls too",
+      "fontSize": 24,
+      "align": "center",
+      "style": "graffiti"
+    },
+    {
+      "x": 1860,
+      "y": 440,
+      "w": 280,
+      "h": 90,
+      "text": "run in.\nwalls hurt it.",
+      "fontSize": 24,
+      "align": "center",
+      "style": "graffiti"
+    }
+  ]
+}

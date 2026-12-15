@@ -87,17 +87,19 @@ test('the broader player rig charges and fires from its palm, pushing the player
   expect(errors).toEqual([])
 })
 
-test('F shoves an adjacent disabled Rbot through normal gameplay without equipping a tool', async ({ page }, info) => {
+test('Q shoves an adjacent disabled Rbot through normal gameplay without equipping a tool', async ({ page }, info) => {
   const file = fixture(); file.entrance.x = 418; file.robots[0].x = 450
   file.pickups = [{ kind: 'emp', x: 418, y: 668 }]
   await open(page, file)
   const start = await motion(page)
   const botX = () => page.locator('canvas:not(.jumping-webgl-canvas)').evaluate(canvas => canvas.repulsorBots[0]?.x)
   const before = await botX()
-  await page.keyboard.down('KeyF')
+  // A tap: held on, Q keeps the stroke gathered and winds it up until release.
+  await page.keyboard.down('KeyQ')
   await page.clock.runFor(64)
   await page.screenshot({ path: info.outputPath('player-shove-gather.png') })
   expect(await botX()).toBeCloseTo(before, 1)
+  await page.keyboard.up('KeyQ')
   await page.clock.runFor(144)
   await page.screenshot({ path: info.outputPath('player-shove-impact.png') })
   for (let frame = 0; frame < 4; frame++) {
@@ -106,15 +108,14 @@ test('F shoves an adjacent disabled Rbot through normal gameplay without equippi
   }
   expect(await botX()).toBeGreaterThan(before + 12)
   expect((await motion(page)).x).toBeCloseTo(start.x, 1)
-  await page.keyboard.up('KeyF')
   await page.screenshot({ path: info.outputPath('player-shove-knockback.png') })
 })
 
-test('an adjacent Rbot shows a palm-shove tell, then knocks the player away', async ({ page }, info) => {
+test('an adjacent Rbot takes hold of a standing player and walks them back, rather than knocking them away', async ({ page }, info) => {
   const file = fixture(); file.entrance.x = 418; file.robots[0].x = 450
   await open(page, file, false)
   // Follow the entrance status in small steps: the usual helper can advance
-  // far enough for this nearby bot to start its short melee windup already.
+  // far enough for this nearby bot to have its hands on the player already.
   await page.clock.runFor(128)
   await expect(page.locator('.jumping-state')).toHaveText('Entering the level')
   await expect.poll(async () => {
@@ -124,10 +125,14 @@ test('an adjacent Rbot shows a palm-shove tell, then knocks the player away', as
   const start = (await motion(page)).x
   await page.clock.runFor(64)
   expect((await motion(page)).x).toBeCloseTo(start, 1)
-  await page.screenshot({ path: info.outputPath('rbot-shove-gather.png') })
+  await page.screenshot({ path: info.outputPath('rbot-hold-reach.png') })
+  // Its hands landing on a body on its feet are a hold (docs/jumping-melee.md): the pair walks, the player backward,
+  // at the struggle's pace. A shove would have thrown them a hundred units in this time.
   await page.clock.runFor(288)
-  expect((await motion(page)).x).toBeLessThan(start - 100)
-  await page.screenshot({ path: info.outputPath('rbot-shove-knockback.png') })
+  const held = await motion(page)
+  expect(held.x).toBeLessThan(start - 6); expect(held.x).toBeGreaterThan(start - 60)
+  expect(held.signals.ragdoll ?? null).toBeFalsy(); expect(held.signals.grounded).toBe(true)
+  await page.screenshot({ path: info.outputPath('rbot-hold-walk.png') })
 })
 
 test('shove poses adapt to empty space and a wall-pinned Rbot', async ({ page }, info) => {

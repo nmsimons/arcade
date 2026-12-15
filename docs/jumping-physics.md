@@ -130,6 +130,12 @@ support that is really travelling carries anything, so a settled pile someone
 hangs from is not nudged, and crates that are merely jostled keep Matter's own
 contact response.
 
+An Rbot standing on a prop rides it as the player does: carried by the prop's
+travel and turn each step, swept against terrain, mechanisms, object fields and
+the other props. Before, a crate pushed with an Rbot on it left the body where
+it stood over the floor, and it slid off the back.
+`tests/jumping-rbot-rides-crate.test.mjs`.
+
 Prop-driven player displacement and carrying sweep against terrain, mechanisms,
 other props and shovebots. During the shared contact solve, these sweeps use
 the latest corrected prop positions, excluding only the object supplying the
@@ -1154,6 +1160,9 @@ actual bindings. Regression coverage includes the action-feedback suite and
   from something in front or from the pushed face. The head never moves alone
   off its neck, and a trunk fitted forward to reach the palms keeps the head's
   turn from the torso.
+- No drawn body is longer than itself (`athleteLimits.ts` `unstretched`, the last step of the presented pose): the
+  trunk is at most `TRUNK_SLACK` over its standing length from the hips, limbs stay within `SOCKET_REACH` of their
+  sockets and bones keep their lengths. A hand asked to be out of reach falls short (docs/jumping-melee.md).
 - The drawn rig stays inside fixed limits (`athleteLimits.ts`): exact bone
   lengths; no knee or elbow closes tighter than 15 degrees; the head within 80
   degrees of the torso's line at a neck length of 5.5 to 9 units; finite values.

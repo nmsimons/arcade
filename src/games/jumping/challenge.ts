@@ -55,6 +55,8 @@ import { applyContactEmp } from './contactEmp.ts'
 import { chooseShovebotTarget, ramRival } from './botCombat.ts'
 import { recordPlayerNoise, resetPlayerNoise } from './botHearing.ts'
 import { preparePlayerShove } from './shove.ts'
+import { settleThrow, stepClinch } from './clinch.ts'
+import type { Clinch } from './clinch.ts'
 import { powerOut } from './power.ts'
 
 import { createFloatSwitch, updateFloatSwitch } from './floatSwitch.ts'
@@ -81,6 +83,8 @@ export interface Run {
   level: RunLevel; player: Player; props: Prop[]; platforms: Platform[]; terrain: Platform[]
   mechanisms: MechanismState[]; triggers: { held: number; pressed: boolean; active: boolean; depression: number }[]; robots: RobotState[]
   forceFields: ForceFieldState[]
+  /** The player and an Rbot locked up together, while they are. */
+  clinch?: Clinch
   floatSwitches: FloatSwitchState[]
   /** Present only when the level has level gauges, so other runs keep their recorded shape. */
   levelGauges?: LevelGaugeState[]
@@ -448,11 +452,12 @@ export function settleRun(run: Run) {
   run.goalElapsed = run.goalLit ? GOAL_OPEN_SECONDS : 0
 }
 function faceContactedRobots(player: Player, contacts: PlayerContacts | null, robots: readonly RobotState[]) {
-  const face = (collider?: PlayerCollider) => { if (collider?.robot) faceRobotToward(collider.robot, player.x) }
+  // One thrown down stays as it fell: lying there it does not turn over to face whoever walks up.
+  const face = (collider?: PlayerCollider) => { if (collider?.robot && !collider.robot.actor?.tossed) faceRobotToward(collider.robot, player.x) }
   face(contacts?.support?.collider)
   if (contacts?.push?.hands && !contacts.push.anticipation) face(contacts.push.collider)
   for (const contact of contacts?.body ?? []) face(contact.collider)
-  for (const robot of robots) if (robotTouchesPlayer(robot, player)) faceRobotToward(robot, player.x)
+  for (const robot of robots) if (!robot.actor?.tossed && robotTouchesPlayer(robot, player)) faceRobotToward(robot, player.x)
 }
 function stepRobots(run: Run, dt: number, world: ContactWorld, powered = true) {
   if (!run.robots.length) return
@@ -571,6 +576,7 @@ export function stepRun(run: Run, input: JumpInput, dt = STEP) {
   applyContactEmp(run)
   if (run.gadgets.disabled.has(run.player)) input = NEUTRAL_INPUT
   const shoving = preparePlayerShove(run, input, dt, () => syncPlatforms(run))
+  input = stepClinch(run, input, dt)
   input = prepareGadgets(run, shoving ? { ...input, use: false } : input, dt)
   const toolBefore = heldToolFrame(run.player)
   let world = syncPlatforms(run)
@@ -589,7 +595,7 @@ export function stepRun(run: Run, input: JumpInput, dt = STEP) {
   if (powered) stepMechanisms(run, poweredDt, playerContacts(run.player, input, world, dt))
   world = syncPlatforms(run)
   const beforeContacts = playerContacts(run.player, input, world, dt), rider = beforeContacts.support
-  if (powered && run.robots.length) faceContactedRobots(run.player, beforeContacts, run.robots)
+  if (powered && run.robots.length) faceContactedRobots(run.player, beforeContacts, run.robots.filter(robot => robot !== run.clinch?.robot))
   const robotStarts = run.robots.map(r => r.x)
   if (powered) stepRobots(run, poweredDt, world)
   // In a power cut the other robots stand frozen, but Rbot's body slumps, lets go of what it holds and can be
@@ -614,11 +620,14 @@ export function stepRun(run: Run, input: JumpInput, dt = STEP) {
   followPropGrip(run.player, world)
   if (run.gadgets.disabled.has(run.player)) run.player.grabCooldown = Math.max(run.player.grabCooldown, dt + .05)
   // A robot holding the player's rope shares it: its body does not block the player's (model.ts passesThrough).
-  const ropeMates = run.robots.filter(r => r.actor && passesThrough(run.player, r.actor))
+  // One locked up with the player is held off by their arms, not by its hull (clinch.ts).
+  const ropeMates = run.robots.filter(r => r.actor && (passesThrough(run.player, r.actor) || run.clinch?.robot === r))
   const playerWorld = ropeMates.length ? withoutColliders(world, c => !!c.robot && ropeMates.includes(c.robot)) : world
   stepPlayer(run.player, input, dt, playerWorld.platforms, run.level.climbables, { checkpoints: [], fallY: Infinity }, playerWorld, run.gravityField,
     undefined, 1, undefined, { ropeRiders: run.robots.flatMap(r => r.actor ? [r.actor] : []), water: run.water, doorway: standsInDoorway(run) })
-  if (powered && run.robots.length) faceContactedRobots(run.player, run.player.contacts, run.robots)
+  settleThrow(run)
+  // A body the player is locked up with keeps the facing the hold gives it (clinch.ts).
+  if (powered && run.robots.length) faceContactedRobots(run.player, run.player.contacts, run.robots.filter(robot => robot !== run.clinch?.robot))
   applyContactEmp(run)
   finishGadgetMotion(run, toolBefore)
   strainRopes(run, dt)

@@ -24,6 +24,9 @@ const NECK_FOLD = 75 * Math.PI / 180
 /** How far looking up tips the head back, in radians, and where it hinges: the top of the neck, this far below the
  * head's centre along its own axis (athleteDraw neckPoints, idleGlance NECK_JOINT). */
 const LOOK_TILT = .42, NECK_JOINT = 4
+/** How far a full crouch lowers the palms leaning on a wall. */
+export const WALL_PALM_DROP = 20
+
 /** Ground and air locomotion: gait, crouch, landing, flight, reach and pushing. */
 export function locomotionPose(p: Player): AthletePose {
   // Sliding blends from the same locomotion pose on contact and release. A
@@ -305,7 +308,10 @@ export function locomotionPose(p: Player): AthletePose {
       result.handOpen = lerp(arm.handOpen ?? 0, 1, pushing)
       return result
     }
-    frontArm = press(frontArm, -43, 0); backArm = press(backArm, -46, 1)
+    // A wall's palms come down with a crouch, as a prop's do (playerContacts.ts): at standing height they were over
+    // the crouched body's own head.
+    const lowered = WALL_PALM_DROP * p.crouch
+    frontArm = press(frontArm, -43 + lowered, 0); backArm = press(backArm, -46 + lowered, 1)
     // Loaded prop elbows clear a rotating face without moving either palm.
     // Unloaded reaches and blending wall palms retain their free clearance.
     // So do drawn palms still on their way to a new contact (playerContacts.ts eases them in): only a palm that has

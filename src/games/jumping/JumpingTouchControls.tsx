@@ -65,7 +65,8 @@ export function JumpingTouchControls({ canvasRef, reader, active, available, onT
     {available && <button className="jumping-touch-pause" aria-label="Pause game" onClick={onPause}>Pause</button>}
     {available && <div className="jumping-gadget-buttons" aria-label="Action controls">
       {gadgets && <button onClick={() => reader.gadgetAction('interact')}>Pick up / Drop</button>}
-      <button onClick={() => reader.gadgetAction('use')}>Fire / Shove</button>
+      {gadgets && <button onClick={() => reader.gadgetAction('use')}>Fire</button>}
+      <button onClick={() => reader.gadgetAction('shove')}>Shove</button>
     </div>}
     <div className="jumping-touch-feedback" aria-hidden="true">
       {feedback.map(p => <div className="jumping-touch-contact" key={p.id} style={{ left: p.x, top: p.y }}><span>{p.label}</span></div>)}

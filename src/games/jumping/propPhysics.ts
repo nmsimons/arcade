@@ -638,6 +638,20 @@ export function stepPropPhysics(run: Run, playerContact: PlayerContacts, dt: num
     transport(body.position.x + x * Math.cos(angle) - y * Math.sin(angle), body.position.y + x * Math.sin(angle) + y * Math.cos(angle), body)
     if (riding && angle) rotateFeet(p, angle)
   }
+  // An Rbot standing on a prop rides it, as the player does: without this the crate was pushed out from under its
+  // feet and it slid off the back. Its own controller holds a grip it has on one (followPropGrip, repulsorBot.ts).
+  for (const { robot } of robots) {
+    const actor = robot.actor, b = actor?.contacts?.support?.collider.prop, body = b && world.bodies.get(b)
+    if (!actor || !b || !body || !actor.grounded || actor.hang || actor.mantle || actor.climbing) continue
+    const angle = b.kind === 'box' ? body.angle - b.angle : 0, x = actor.x - b.x, y = actor.y - b.y + propHeight(b) / 2
+    const to: [number, number] = [body.position.x + x * Math.cos(angle) - y * Math.sin(angle), body.position.y + x * Math.sin(angle) + y * Math.cos(angle)]
+    if (Math.hypot(to[0] - actor.x, to[1] - actor.y) < 1e-9) continue
+    const hull = playerContactBody(actor, true)
+    const safe = moveBody([actor.x, actor.y], to, [...barriers, ...objectFields, ...propShapes(body)], hull.height, actor.inverted ? -1 : 1, playerTurnAngle(actor), hull.outline)
+    translatePlayer(actor, safe.x - actor.x, safe.y - actor.y)
+    if (angle) rotateFeet(actor, angle)
+    robot.x = actor.x; robot.y = actor.y
+  }
   const contactBody = playerContactBody(p, true)
   const playerHull = controlledHull(bodyPolygon(contactBody.x, contactBody.y, contactBody.height, p.inverted ? -1 : 1, playerTurnAngle(p), contactBody.outline))
   // Props may displace the controlled player only along a clear sweep. Any

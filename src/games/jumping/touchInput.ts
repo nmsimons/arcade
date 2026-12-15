@@ -14,7 +14,7 @@ export interface TouchFeedback { id: number; x: number; y: number; label: string
 export function createJumpTouch() {
   const contacts = new Map<number, Contact>(), actions: Action[] = []
   let releaseJump = false
-  const gadgetActions: ('use' | 'interact')[] = []
+  const gadgetActions: ('use' | 'interact' | 'shove')[] = []
   let releaseGadget = false
   function update(now: number) {
     for (const c of contacts.values()) {
@@ -33,7 +33,7 @@ export function createJumpTouch() {
     get active() { return contacts.size > 0 },
     has: (id: number) => contacts.has(id),
     reset() { contacts.clear(); actions.length = 0; releaseJump = false; gadgetActions.length = 0; releaseGadget = false },
-    gadgetAction(action: 'use' | 'interact') { gadgetActions.push(action) },
+    gadgetAction(action: 'use' | 'interact' | 'shove') { gadgetActions.push(action) },
     down(id: number, x: number, y: number, now: number, width: number) {
       if (contacts.has(id) || contacts.size >= 2) return false
       const movement = ![...contacts.values()].some(c => c.movement)
@@ -84,7 +84,8 @@ export function createJumpTouch() {
       const move = (mover?.direction ?? 0) * (mover?.running || descend ? 1 : TUNING.walkSpeed / TUNING.runSpeed)
       const gadget = releaseGadget ? undefined : gadgetActions.shift()
       releaseGadget = !!gadget
-      const toolInput = { ...(gadget === 'use' ? { use: true } : {}), ...(gadget === 'interact' ? { interact: true } : {}) }
+      const toolInput = { ...(gadget === 'use' ? { use: true } : {}), ...(gadget === 'interact' ? { interact: true } : {}),
+        ...(gadget === 'shove' ? { shove: true } : {}) }
       const input = { ...NEUTRAL_INPUT, move, climb, descend, drop: descend, crouch: descend, ...toolInput }
       if (releaseJump) { releaseJump = false; return input }
       const action = actions.shift()

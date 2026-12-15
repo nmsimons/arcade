@@ -105,6 +105,8 @@ these pose queries, which Phase 4 replaces:
 - `model.ts`: `athletePose`, `dryLedgeReach`, `dryLedgeReachPose` and `swimmingLedgeReach` for ledge reach.
 - `playerContacts.ts` and `propPhysics.ts`: the swimming outline and swimming push hands; `dryPreparationFacesForward` and `retainInterruptedStepPose` for push anticipation.
 - `actorImpulse.ts`: `startImpactRagdoll` when a shove or impulse knocks a body down.
+- `shove.ts`: `gameplayPose`, so a shove's palms land on the trunk of the body's physics rig
+  rather than on its collision hull ([melee](jumping-melee.md)).
 - `repulsorBot.ts`: `turnFromDrawnFacing`, so a turn its senses or aim make outside the motor (toward a noise, a player noticed behind it, a shot) turns through depth from the pose last drawn rather than mirroring the figure in one frame.
 - `model.ts`: `captureFloatEntry` (the standing rig before a weightless push-off) and `captureFloatTurn` (the unleaned float pose and lean a weightless feet-first roll starts from); see the weightless float below.
 
@@ -401,6 +403,15 @@ or `Player.anim`.
   started at the hip, under a pelvis hanging over it in the same grey, left
   the hip a hairline. The pelvis top (the waist line) sits 3.2 units above the
   hip, halfway to the waist joint, so the dark waist band stays short.
+
+## After the split: crouched at a wall
+
+Walking into a wall leans the body on it, palms at 43 and 46 units up. From a
+crouch that put both hands over the crouched body's own head. A crouched body
+still pushes on the wall it walks into, with the palms brought down by up to
+20 units as it crouches (23 and 26 up at a full crouch, at its chest), in the
+pose only. A prop sets its own palm height, lowered for a crouch, and is
+unchanged. `tests/jumping-crouched-wall.test.mjs`.
 
 ## After the split: turning round
 

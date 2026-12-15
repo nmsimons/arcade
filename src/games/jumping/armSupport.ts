@@ -43,6 +43,12 @@ export function rightArmSupporting(p: Player): boolean {
   return recovery != null && recovery >= .18 && recovery < .48
 }
 
+/** A stroke, a hold or a throw has both arms. A tool worn on the right forearm goes where that arm goes, and is
+ * neither aimed nor fired until the arm is free again: being armed takes no melee move away (shove.ts, clinch.ts). */
+export function rightArmFighting(p: Player): boolean {
+  return !!p.shove || !!p.throwing || !!p.clinch && p.clinch.released === undefined
+}
+
 /** Keep the ordinary traversal pose even when its hand is between grips.
  * An explicit, legal aim may use that free hand; passive carry never replaces it.
  * Gameplay reads this, so it uses physical state only, never animation. */

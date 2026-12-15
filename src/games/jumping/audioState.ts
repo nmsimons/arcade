@@ -136,7 +136,10 @@ function snapshot(p: Player, run: Run | null) {
     outage: run?.empRemaining ?? 0, failed: run?.failed ?? false, playerOutage: run?.gadgets.disabled.get(p) ?? 0, shots: run?.gadgets.shots ?? 0,
     robotShots: run?.robots.map(robot => robot.shots ?? 0) ?? [],
     robotRams: run?.robots.map(robot => robot.rams ?? 0) ?? [],
-    shoves: p.shoves ?? 0, robotShoves: run?.robots.map(robot => robot.actor?.shoves ?? 0) ?? [],
+    shoves: p.shoves ?? 0, parries: p.parries ?? 0, braces: p.braces ?? 0, robotShoves: run?.robots.map(robot => robot.actor?.shoves ?? 0) ?? [],
+    locks: (p.locks ?? 0) + (run?.robots.reduce((sum, robot) => sum + (robot.actor?.locks ?? 0), 0) ?? 0),
+    slams: (p.slams ?? 0) + (run?.robots.reduce((sum, robot) => sum + (robot.actor?.slams ?? 0), 0) ?? 0),
+    turns: p.turns ?? 0, throws: p.throws ?? 0, kicks: p.kicks ?? 0,
     propIdentities: run?.props.slice() ?? [],
     timeBonuses: run?.pickups.filter(p => p.definition.kind === 'time-bonus' && p.collectedAge !== null).length ?? 0,
     penalties: run?.pickups.filter(p => (p.definition.kind === 'time-penalty' || p.definition.kind === 'fast-stopwatch') && p.collectedAge !== null).length ?? 0,
@@ -301,6 +304,15 @@ export class JumpingAudioState {
     if (run) {
       if (current.playerOutage > before.playerOutage + .1) cue('emp', p.x, p.y - 30)
       if ((p.shoves ?? 0) > before.shoves) cue('shove', p.x, p.y - 30)
+      // Palms meeting palms: the shove's thud with a hard knock on top; a braced hit is the thud alone, softer.
+      if ((p.parries ?? 0) > before.parries) { cue('shove', p.x, p.y - 30); cue('clunk', p.x + p.facing * 12, p.y - 30, .7, 40) }
+      if ((p.braces ?? 0) > before.braces) cue('shove', p.x, p.y - 30, .6)
+      // Hands taking hold: the thud, soft. A body driven into a wall: the thud with the knock of what it hit.
+      if (current.locks > before.locks) cue('shove', p.x + p.facing * 14, p.y - 40, .5)
+      if (current.turns > before.turns) cue('shove', p.x, p.y - 40, .4)
+      if (current.throws > before.throws) cue('shove', p.x + p.facing * 14, p.y - 40)
+      if (current.kicks > before.kicks) cue('clunk', p.x + p.facing * 24, p.y - 22, .5, 60)
+      if (current.slams > before.slams) { cue('shove', p.x, p.y - 30); cue('clunk', p.x, p.y - 30, .9, 60) }
       for (const [i, robot] of run.robots.entries()) if ((robot.actor?.shoves ?? 0) > (before.robotShoves[i] ?? 0)) cue('shove', robot.x, robot.y - 30)
       for (const [i, robot] of run.robots.entries()) if ((robot.shots ?? 0) > (before.robotShots[i] ?? 0)) cue('repulsor', robot.x, robot.y)
       for (const [i, robot] of run.robots.entries()) if ((robot.rams ?? 0) > (before.robotRams[i] ?? 0)) cue('shove', robot.x, robot.y - 20)

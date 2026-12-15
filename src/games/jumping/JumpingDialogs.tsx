@@ -25,7 +25,7 @@ function ControlsReference({ connected, touchReference }: { connected: boolean; 
   const touch = touchReference
   const key = (pad: string, keyboard: string) => <kbd>{connected ? pad : keyboard}</kbd>
   const jump = key('A / ×', 'Space'), up = key('↑', 'W / ↑'), down = key('↓', 'S / ↓'), move = key('L stick / D-pad', 'A D / ← →')
-  const letGo = key('B / ○', 'X'), fire = key('RT / R2', 'F'), pickUp = key('X / □', 'E')
+  const letGo = key('B / ○', 'X'), fire = key('RT / R2', 'F'), pickUp = key('Y / △', 'E'), shove = key('X / □', 'Q')
   const groups: [string, [string, ReactNode][]][] = [
     ['Move', [
       ['Run', touch ? 'Swipe sideways and hold' : move],
@@ -48,8 +48,8 @@ function ControlsReference({ connected, touchReference }: { connected: boolean; 
     ]],
     ['Tools', [
       ['Pick up or drop a tool', touch ? 'Pick up / Drop button' : pickUp],
-      ['Fire a tool', touch ? 'Fire / Shove button' : fire],
-      ['Shove things and bots', touch ? 'Fire / Shove button' : <>{fire} with empty hands</>],
+      ['Fire a tool', touch ? 'Fire button' : fire],
+      ['Shove things and bots', touch ? 'Shove button' : <>{shove}</>],
     ]],
   ]
   return <section className="jumping-dialog-controls" aria-label="How to play" data-controller-scroll>

@@ -16,10 +16,13 @@ import { withTerrainQueries } from './geometry.ts'
 import { gaitPose } from './gait.ts'
 import { TUNING } from './movementTuning.ts'
 import { bodySize } from './sizeFrame.ts'
+import { repulsorBotFace } from './repulsorBotRig.ts'
+import { WALL_PALM_DROP } from './poses/locomotionPose.ts'
 import { mirrorPlayerState } from './gravityFrame.ts'
 import { easeHeldTool } from './gadgets.ts'
 import { anticipatePush, updatePushingPose } from './playerContacts.ts'
 import type { ContactWorld, PlayerContacts, PushContact } from './playerContacts.ts'
+import type { PushPalm } from './propGeometry.ts'
 
 export type AnimationCadence = NonNullable<CharacterAnimation['cadence']>
 /** The longest animation step: slower frames animate in substeps. */
@@ -134,7 +137,35 @@ export function preparePush(p: Player, input: JumpInput, world: ContactWorld, co
   return contacts.push || !p.waterMotion && p.ledgeReach ? null : anticipatePush(p, input, world)
 }
 export function presentPush(p: Player, contacts: PlayerContacts, preparation: PushContact | null, dt: number) {
-  updatePushingPose(p, contacts.push ?? preparation, dt, contacts.motion.speed, [contacts.motion.x, contacts.motion.y], !!contacts.support?.platform.frictionless)
+  updatePushingPose(p, onDrawnBody(p, contacts.push ?? preparation), dt, contacts.motion.speed, [contacts.motion.x, contacts.motion.y], !!contacts.support?.platform.frictionless)
+}
+
+/** The palms of a push on a slumped body go this high up it, or lower where that is all of it there is, and as far
+ * ahead of the pusher's middle as this at most. */
+const BODY_PUSH_HEIGHTS = [43, 38, 33, 28, 23]
+const BODY_PUSH_REACH = 32
+/**
+ * Rbot is grappled, not pushed: walking up to it the arms stay down until the hands take hold (clinch.ts), and while
+ * it cannot be held (stunned, getting up) there is still no push to draw. Its hull is a standing column however it is
+ * posed, so palms planted on that hull's face would be planted on air.
+ * Only an Rbot without power is pushed, slid along like a heavy crate (repulsorBot.ts): then the palms go on its
+ * slumped body as it is drawn, at the highest place within reach that has any of it, and where none has, the arms
+ * stay down. The contact itself is untouched: what the push does is the motor's business (playerContacts.ts).
+ */
+function onDrawnBody(p: Player, contact: PushContact | null): PushContact | null {
+  const robot = contact?.collider.robot
+  // Rbot's own walk into another Rbot is not the player's: it keeps the hands it had.
+  if (!contact?.hands || !robot?.actor || p.wall || bodySize(p) !== 1) return contact
+  if (!robot.collapse) return { ...contact, hands: null }
+  const flip = p.inverted ? -1 : 1, crouch = WALL_PALM_DROP * (p.crouch ?? 0), direction = contact.direction
+  for (const height of BODY_PUSH_HEIGHTS) {
+    if (height > BODY_PUSH_HEIGHTS[0] - crouch) continue
+    const places = [0, 3].map(drop => { const y = p.y - flip * (height - drop), x = repulsorBotFace(robot, direction, y); return x === undefined ? null : { x, y } })
+    if (places.some(place => !place || (place.x - p.x) * direction > BODY_PUSH_REACH)) continue
+    const palms = places.map(place => ({ x: p.x + direction * Math.max(12, (place!.x - p.x) * direction), y: place!.y, nx: -direction, ny: 0 })) as [PushPalm, PushPalm]
+    return { ...contact, wallX: palms[0].x, hands: { wallX: palms[0].x, slope: 0, height, palms } }
+  }
+  return { ...contact, hands: null }
 }
 
 /** The rest of the step's animation, after its contacts are published. */

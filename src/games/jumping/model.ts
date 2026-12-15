@@ -79,14 +79,17 @@ function ropeBodyTerrain(platforms: readonly Platform[], world: ContactWorld) {
 const terrainBodies = new WeakMap<Player, ReadonlySet<Platform>>()
 /** Two bodies holding one rope share it: each keeps to its own stretch, and neither's body blocks the other's. */
 export const sharesRope = (a: Player, b: Player) => !!a.climbing?.rope && !!b.climbing?.rope && a.climbing.index === b.climbing.index
-// Bodies that shared a rope pass through each other until they come apart, so one letting go is not shoved.
+// Bodies that shared a rope pass through each other until they come apart, so one letting go is not shoved. So do a
+// body thrown down on the floor and one walking over it (clinch.ts).
 const ropePartners = new WeakMap<Player, WeakSet<Player>>()
 const bodyBounds = (p: Player) => {
   const body = playerContactBody(p), points = bodyPolygon(body.x, body.y, body.height, p.inverted ? -1 : 1, 0, body.outline)
   const xs = points.map(point => point[0]), ys = points.map(point => point[1])
   return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) }
 }
-/** Whether two bodies ignore each other: while they share a rope, and after, until they no longer overlap. */
+/** Whether two bodies ignore each other: while they share a rope or one of them is thrown and down, and after, until
+ * they no longer overlap. A body lying on the floor is no wall: the other walks over it, and is not shoved aside when
+ * it gets up under them. */
 export function passesThrough(a: Player, b: Player) {
   const mark = (on: boolean) => {
     for (const [x, y] of [[a, b], [b, a]]) {
@@ -95,7 +98,7 @@ export function passesThrough(a: Player, b: Player) {
       if (on) partners.add(y); else partners.delete(y)
     }
   }
-  if (sharesRope(a, b)) { mark(true); return true }
+  if (sharesRope(a, b) || a.tossed || b.tossed) { mark(true); return true }
   if (!ropePartners.get(a)?.has(b)) return false
   const one = bodyBounds(a), other = bodyBounds(b)
   if (one.left < other.right && other.left < one.right && one.top < other.bottom && other.top < one.bottom) return true
@@ -1914,7 +1917,8 @@ function stepMotion(p: Player, input: JumpInput, dt: number, platforms: readonly
     if (p.buffer > 0) { p.vx = tangent[0] * speed; launch(p) }
   } else {
     if (Math.abs(move) > .01) {
-      if (!p.releaseTurn && (!waterControl || p.grounded || move * p.facing < 0 && p.vx * p.facing <= 5)) p.facing = Math.sign(move)
+      // A body locked up with another keeps facing it, walked forward or back (clinch.ts).
+      if (!p.releaseTurn && !(p.clinch && p.clinch.released === undefined) && (!waterControl || p.grounded || move * p.facing < 0 && p.vx * p.facing <= 5)) p.facing = Math.sign(move)
     }
     const ground = p.grounded ? contacts.support : null
     const carrier = ground?.collider.robot

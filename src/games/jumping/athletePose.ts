@@ -1,11 +1,11 @@
 // Pose queries: the per-render pose cache, mode dispatch and the final arm, shove and ankle passes.
 import { inWallFrame } from './wallFrame.ts'
-import { rightArmAnimating, rightArmSupporting } from './armSupport.ts'
+import { rightArmAnimating, rightArmFighting, rightArmSupporting } from './armSupport.ts'
 import { ankleSkin, bodyIntrusion, clearLimb, limbClearance } from './athleteClearance.ts'
-import { FOREARM, HEAD_RADIUS, SHIN, THIGH, UPPER_ARM, add, armPose, clamp, mix, mixAngle, reflectAthletePose, smooth, solve, solveNear, solveRear, transferPose } from './athleteRig.ts'
+import { FOREARM, HEAD_RADIUS, SHIN, THIGH, UPPER_ARM, add, armPose, clamp, lerp, mix, mixAngle, reflectAthletePose, rotatePose, smooth, solve, solveNear, solveRear, transferPose } from './athleteRig.ts'
 import type { AthletePose, Leg } from './athleteRig.ts'
-import { footPoint } from './footwork.ts'
-import { lineBlocked, withTerrainQueries } from './geometry.ts'
+import { footPoint, soleContact } from './footwork.ts'
+import { lineBlocked, pointInside, withTerrainQueries } from './geometry.ts'
 import { mirrorPlatform, mirrorPlayerState } from './gravityFrame.ts'
 import { bodySize, inSizeFrame } from './sizeFrame.ts'
 import { BACK_WRIST, FRONT_WRIST, LEDGE_CLIMB_TIME } from './ledge.ts'
@@ -19,8 +19,10 @@ import { impactRagdollPose } from './poses/ragdollPose.ts'
 import { releaseTurnPose } from './poses/releaseTurnPose.ts'
 import { floatPose, waterPose } from './poses/waterPose.ts'
 import { FLOAT_FLIP_TIME } from './athleteAnimation.ts'
-import { SHOVE_RECOVERY } from './shove.ts'
-import { withinRigLimits } from './athleteLimits.ts'
+import { KICK_FOLD, KICK_HEIGHT, SHOVE_RECOVERY, shoveCharge } from './shove.ts'
+import { CLINCH_RELEASE, THROW_ENTRY, THROW_OVER, THROW_RECOVERY } from './clinch.ts'
+import { CLINCH_ANKLE, TOSS_ANKLES, TOSS_BODY, TOSS_PIVOT, TOSS_TUCK, clinchFoot, clinchTrunk, tossShift } from './clinchStance.ts'
+import { STRETCH_TOLERANCE, unstretched, unstretchedTrunk, withinRigLimits } from './athleteLimits.ts'
 import type { Player } from './characterTypes.ts'
 
 const renderPoses = new WeakMap<Player, { pose?: AthletePose; base?: AthletePose }>()
@@ -71,7 +73,7 @@ export function athletePose(p: Player): AthletePose {
   if (bodySize(p) !== 1) return inSizeFrame(p, () => athletePose(p), true)
   const frame = renderPoses.get(p)
   if (frame?.pose) return frame.pose
-  const pose = withTerrainQueries(() => articulateAnkles(p, shovingPose(p, equippedArmPose(p, baseAthletePose(p)))))
+  const pose = tossedPose(p, throwingPose(p, withTerrainQueries(() => articulateAnkles(p, shovingPose(p, clinchPose(p, equippedArmPose(p, baseAthletePose(p))))))))
   if (frame) frame.pose = pose
   return pose
 }
@@ -86,7 +88,7 @@ function baseAthletePose(p: Player): AthletePose {
 
 function equippedArmPose(p: Player, pose: AthletePose, presentation = false): AthletePose {
   const tool = p.heldTool ?? (p.armAim?.aiming ? p.armAim : undefined)
-  if (tool && !rightArmSupporting(p) && (tool.aiming || !rightArmAnimating(p))) {
+  if (tool && !rightArmSupporting(p) && !rightArmFighting(p) && (tool.aiming || !rightArmAnimating(p))) {
     const flip = p.inverted ? -1 : 1
     const display = presentation ? p.heldTool?.presentation : undefined
     const angle = display?.forearm ?? (tool.aiming ? tool.angle : p.facing < 0 ? Math.PI : 0)
@@ -125,7 +127,8 @@ export function withPresentedPose<T>(p: Player, pose: AthletePose, render: () =>
 export function presentedAthletePose(p: Player): AthletePose {
   if (shownPoses.size) { const shown = shownPoses.get(p); if (shown) return shown }
   if (bodySize(p) !== 1) return inSizeFrame(p, () => presentedAthletePose(p), true)
-  return turningHead(p, withinRigLimits(p, withTerrainQueries(() => reachingForRope(p, articulateAnkles(p, shovingPose(p, equippedArmPose(p, baseAthletePose(p), true)))))))
+  // Whatever the poses above asked for, what is drawn is no longer than the body (athleteLimits.ts).
+  return unstretched(tossedPose(p, throwingPose(p, turningHead(p, withinRigLimits(p, withTerrainQueries(() => reachingForRope(p, articulateAnkles(p, shovingPose(p, clinchPose(p, equippedArmPose(p, baseAthletePose(p), true)))))))))))
 }
 
 /** A turn's head, swinging round through the camera, seen from the facing the body is drawn with. */
@@ -230,22 +233,149 @@ export function articulateAnkles(p: Player, source: AthletePose): AthletePose {
   return result
 }
 
-/** Gather both palms, drive them forward, then return to the current moving pose. */
+/** Locked up with another body (clinch.ts): the trunk leans in over hips set back and low, the hands hold the other
+ * where the simulation put them, and the feet stay where they were set down while the body moves over them, then step.
+ * The stance lets go over a moment once the hold is over. */
+function clinchPose(p: Player, pose: AthletePose): AthletePose {
+  const clinch = p.clinch
+  if (!clinch || p.climbing || p.hang || p.mantle || p.inverted || p.facing !== clinch.side) return pose
+  const held = clinch.released === undefined
+  const weight = smooth(clinch.time / .16) * (held ? 1 : 1 - smooth(clinch.released! / CLINCH_RELEASE))
+  if (weight <= 0) return pose
+  const stance = clinchTrunk(clinch.lean, clinch.drive)
+  // The trunk and feet settle into the stance; the hands are on the other body from the moment they land.
+  const trunk = { hip: mix(pose.hip, stance.hip, weight), waist: mix(pose.waist, stance.waist, weight),
+    shoulder: mix(pose.shoulder, stance.shoulder, weight), head: mix(pose.head, stance.head, weight) }
+  const arm = (source: Limb, index: number): Limb => {
+    // Hands that have let go fall back to what the body is doing now.
+    if (!held) return source
+    const palm = clinch.palms[index], nx = palm.nx * p.facing
+    const point: Point = [(palm.x - p.x) * p.facing + nx * 2.8, palm.y - p.y + palm.ny * 2.8]
+    const limb = solve(add(trunk.shoulder, [index ? -1.2 : 0, .7]), point, UPPER_ARM, FOREARM, 1)
+    return { ...limb, hand: add(limb.end, [-nx * 1.2, -palm.ny * 1.2]), handAngle: Math.atan2(-nx, palm.ny) }
+  }
+  const leg = (source: Leg, index: number): Leg => {
+    const foot = clinchFoot(index, clinch.travel), ankle = mix(source.end, [foot.x, CLINCH_ANKLE - foot.lift], weight)
+    return { ...source, ...solve(add(trunk.hip, [0, 1]), ankle, THIGH, SHIN, -1), footAngle: source.footAngle * (1 - weight) }
+  }
+  return { ...pose, ...trunk, frontArm: arm(pose.frontArm, 0), backArm: arm(pose.backArm, 1), frontLeg: leg(pose.frontLeg, 0), backLeg: leg(pose.backLeg, 1) }
+}
+
+/** Throwing the body it held over its shoulder (clinch.ts): it draws the other in, turns its back to it and sinks under
+ * it, then bows forward and straightens its legs, pulling it over and down in front. Its hands stay on the other body
+ * where the simulation has them until it has let go, and then it comes back up. */
+function throwingPose(p: Player, pose: AthletePose): AthletePose {
+  const throwing = p.throwing
+  if (!throwing || p.inverted || p.climbing || p.hang || p.mantle) return pose
+  const weight = smooth(throwing.time / .07) * (throwing.released === undefined ? 1 : 1 - smooth((throwing.released - .1) / (THROW_RECOVERY - .1)))
+  if (weight <= 0) return pose
+  const along = (length: number, angle: number, from: Point): Point => [from[0] + Math.sin(angle) * length, from[1] - Math.cos(angle) * length]
+  const turned = p.facing === throwing.direction
+  const sunk = smooth((throwing.time - THROW_ENTRY / 2) / (THROW_ENTRY / 2)), over = smooth((throwing.time - THROW_ENTRY) / THROW_OVER)
+  // Facing it still, they stand up into the pull; turned, they sit under it and then bow, the legs driving up.
+  const lean = turned ? .32 * sunk + 1.02 * over : -.1
+  const hip: Point = turned ? [-3 * sunk + 7 * over, -29.6 + 7.5 * sunk - 4 * over] : [1.5, -28.8]
+  const shoulder = along(16.6, lean, hip), waist = along(6.5, lean * .6, hip), head = along(7.3, lean * .85 + .1, shoulder)
+  const arm = (index: number): Limb => {
+    const palm = throwing.palms[index], root = add(shoulder, [index ? -1.2 : 0, .7])
+    const limb = solve(root, [(palm.x - p.x) * p.facing, palm.y - p.y], UPPER_ARM, FOREARM, 1)
+    return { ...limb, hand: add(limb.end, [0, 1.2]), handAngle: 0 }
+  }
+  const leg = (source: Leg, x: number): Leg => ({ ...source, ...solve(add(hip, [0, 1]), turned ? [x, CLINCH_ANKLE] : source.end, THIGH, SHIN, -1), footAngle: 0, toeAngle: 0 })
+  const target = { ...pose, hip, waist, shoulder, head, headTilt: lean * .6, frontArm: arm(0), backArm: arm(1), frontLeg: leg(pose.frontLeg, 8), backLeg: leg(pose.backLeg, -7) }
+  return transferPose(pose, target, [0, 0], weight, [0, 0], 0, true)
+}
+
+/** Thrown over a shoulder (clinch.ts, clinchStance.ts): carried as a straight body turning forward about its middle,
+ * trunk leading and legs trailing, arms flung past its head; it lies as it landed, then sits up and gets its feet
+ * under it. The pose it had blends in as the throw takes it and back out as it stands. */
+function tossedPose(p: Player, pose: AthletePose): AthletePose {
+  const toss = p.tossed
+  if (!toss || p.inverted || p.climbing || p.hang || p.mantle) return pose
+  const weight = smooth(toss.time / .1) * (1 - smooth(((toss.up ?? 0) - .7) / .3))
+  // Its arms stay out in front of it, where the thrower has one, until it is down; then the far one falls back past
+  // its head and the near one to its side, so its face stays in view, and they come forward again as it sits up.
+  const flung = toss.landed ? smooth(((toss.released ?? 0) - .1) / .22) * (1 - smooth((toss.up ?? 0) / .35)) : 0
+  const { hip, waist, shoulder, head } = TOSS_BODY
+  const leg = (source: Leg, x: number): Leg => ({ ...source,
+    ...solve(add(hip, [0, 1]), [x + 3 * toss.tuck, TOSS_ANKLES[1] * (1 - .8 * flung) - TOSS_TUCK * toss.tuck], THIGH, SHIN, -1), footAngle: .35 * (1 - toss.tuck) * (1 - (toss.up ?? 0)), toeAngle: 0, planted: false })
+  const carried: AthletePose = { ...pose, hip, waist, shoulder, head, headTilt: 0,
+    frontArm: armPose(shoulder, lerp(1.35, .12, flung), .3), backArm: armPose(add(shoulder, [-1.2, .7]), lerp(1.1, 2.9, flung), .25),
+    frontLeg: leg(pose.frontLeg, TOSS_ANKLES[0]), backLeg: leg(pose.backLeg, TOSS_ANKLES[0] - 5) }
+  const body = weight >= 1 ? carried : transferPose(pose, carried, [0, 0], weight, [0, 0], 0, true)
+  const whole = (angle: number) => angle - Math.PI * 2 * Math.round(angle / (Math.PI * 2))
+  const shift: Point = [0, tossShift(toss)]
+  const upper = rotatePose(body, whole(toss.trunk), 1, TOSS_PIVOT, shift), lower = rotatePose(body, whole(toss.legs), 1, TOSS_PIVOT, shift)
+  return { ...upper, frontLeg: lower.frontLeg, backLeg: lower.backLeg }
+}
+
+/**
+ * A flying kick (shove.ts). The fists come up into a tight guard and stay there: one by the chin, one drawn back at
+ * the ribs. The knee comes up in front as the stroke gathers, then the leg drives straight out from the hip, sole
+ * first, at what it is aimed at, with the hips in behind it and the trunk laid a little back; the other leg folds up
+ * under the body. The head stays up, on the target. The foot stays on what it hit while the body comes away, and the
+ * leg folds back through the knee to land.
+ */
+function kickingPose(p: Player, pose: AthletePose): AthletePose {
+  const shove = p.shove!, flip = p.inverted ? -1 : 1, gather = shove.windup * .5
+  const fold = shove.over === undefined ? 0 : clamp((shove.time - shove.over) / KICK_FOLD)
+  const coil = smooth(shove.time / gather), tuck = smooth(fold / .6)
+  // Out fast, easing into the full reach.
+  const drive = 1 - (1 - clamp((shove.time - gather) / (shove.windup - gather))) ** 3, out = drive * (1 - tuck)
+  const weight = smooth(shove.time / .06) * (1 - smooth((fold - .45) / .55))
+  if (weight <= 0) return pose
+  const along = (length: number, angle: number, from: Point): Point => [from[0] + Math.sin(angle) * length, from[1] - Math.cos(angle) * length]
+  const lean = .1 * coil * (1 - out) - .3 * out
+  const landing = shove.contact?.[0], height = pose.hip[1] + coil * (1 - out)
+  const reach: Point = landing ? [(landing.x - p.x) * p.facing - 2.2, (landing.y - p.y) * flip] : [pose.hip[0] + 28.5, -KICK_HEIGHT - 6]
+  // The hips sit a straight leg behind the foot, as far as they can give: up close the knee stays bent.
+  const straight = Math.sqrt(Math.max(0, (THIGH + SHIN - 1) ** 2 - (reach[1] - height - 1) ** 2))
+  const hip: Point = [pose.hip[0] + Math.max(-6, Math.min(3, reach[0] - straight - pose.hip[0])) * out, height]
+  const shoulder = along(16.6, lean, hip), waist = along(6.5, lean * .55, hip), head = along(7.3, lean * .3 + .06, shoulder)
+  const root = add(hip, [0, 1])
+  const kicking = solve(root, mix(add(root, [9, 9.5]), reach, out), THIGH, SHIN, -1)
+  const shin = (limb: Limb) => Math.atan2(limb.end[1] - limb.joint[1], limb.end[0] - limb.joint[0]) - Math.PI / 2
+  // The other knee stays forward and its heel comes up under the body.
+  const under = solve(root, mix(mix(pose.backLeg.end, add(root, [-2, 15]), coil), add(root, [-7.5, 10.5]), out), THIGH, SHIN, -1)
+  const target: AthletePose = { ...pose, hip, waist, shoulder, head, headTilt: lean * .25,
+    frontLeg: { ...pose.frontLeg, ...kicking, footAngle: shin(kicking) * (.5 + .45 * out), toeAngle: 0, planted: false },
+    backLeg: { ...pose.backLeg, ...under, footAngle: shin(under) + .5, toeAngle: 0, planted: false },
+    frontArm: { ...armPose(shoulder, .5 + .08 * out, 1.95), handOpen: 0 },
+    backArm: { ...armPose(add(shoulder, [-1.2, .7]), -.45 - .2 * out, 1.75), handOpen: 0 } }
+  return transferPose(pose, target, [0, 0], weight, [0, 0], 0, true)
+}
+
+/** How far the feet pitch down at the top of an upward shove, and the pad of the toes they stand on. */
+const TIPTOE_PITCH = 1
+const TOE_PAD: Point = [5.725, 2.375]
+
+/** Gather both palms, drive them forward, then return to the current moving pose. A held gather coils further back
+ * the longer it charges; an upward shove finishes rising, and a low one from a crouch stays down. */
 function shovingPose(p: Player, pose: AthletePose): AthletePose {
   const shove = p.shove
   if (!shove || p.climbing || p.hang || p.mantle || p.facing !== shove.direction) return pose
+  if (shove.kind === 'kick') return kickingPose(p, pose)
   const stroke = clamp(shove.time / shove.windup), drive = smooth((stroke - .35) / .65)
   const settle = 1 - smooth((shove.time - shove.windup - .04) / (SHOVE_RECOVERY - .04))
-  const weight = smooth(shove.time / .035) * settle, gather = Math.sin(stroke * Math.PI)
+  const coil = shoveCharge(shove), up = shove.kind === 'up'
+  // Already leaning on the body it holds, the trunk has less further to go.
+  const room = p.clinch && p.clinch.released === undefined ? .4 : 1
+  const weight = smooth(shove.time / .035) * settle, gather = Math.sin(stroke * Math.PI) * (1 + 1.2 * coil)
   const clearance = p.inverted ? { ...p, y: -p.y, inverted: false, terrain: p.terrain?.map(mirrorPlatform) } : p
   const palms = shove.contact?.map(palm => ({ x: (palm.x - p.x) * p.facing,
     y: (palm.y - p.y) * (p.inverted ? -1 : 1), nx: palm.nx * p.facing, ny: palm.ny * (p.inverted ? -1 : 1) }))
-  const dip = Math.min(9, Math.max(0, (palms?.[0].y ?? -43) + 38)) * drive
+  // A level or low stroke sinks to where its palms land and stays there. An upward one gets under the load only
+  // while it gathers and stands up through the push: crouched under raised arms, it lifted nothing.
+  const reachDown = Math.min(9, Math.max(0, (palms?.[0].y ?? -43) + 38)) * room
+  const dip = up ? -5 * drive * drive : reachDown * drive
+  // The arms alone reach about 24 units ahead: the trunk leans in after anything further, so the palms arrive.
+  const stretch = Math.min(9, Math.max(0, (palms?.[0].x ?? 0) - 24)) * drive
   const body = (fraction: number) => {
-    const lean = (-4 * gather + 10 * drive) * fraction
-    return { hip: add(pose.hip, [(-1.5 * gather + 2.5 * drive) * fraction, 3 * gather + dip]),
+    const lean = (-4 * gather + (10 + 4 * coil) * drive + stretch) * fraction * room
+    // The lean is the trunk tipping over the hips, at its own length: the shoulders come down as they go forward.
+    return unstretchedTrunk({ hip: add(pose.hip, [(-1.5 * gather + 2.5 * drive + stretch * .35) * fraction, 3 * gather + dip]),
       waist: add(pose.waist, [lean * .55, 2 * gather + dip]), shoulder: add(pose.shoulder, [lean, gather + dip - drive]),
-      head: add(pose.head, [lean, gather + dip - drive]) }
+      head: add(pose.head, [lean, gather + dip - drive]) }, STRETCH_TOLERANCE)
   }
   const clear = (candidate: ReturnType<typeof body>) => !bodyIntrusion(clearance, candidate.head, HEAD_RADIUS)
     && !bodyIntrusion(clearance, candidate.shoulder, 2.5) && !bodyIntrusion(clearance, candidate.waist, 2.8)
@@ -255,19 +385,55 @@ function shovingPose(p: Player, pose: AthletePose): AthletePose {
     for (let i = 0; i < 7; i++) { const mid = (low + high) / 2; if (clear(body(mid))) low = mid; else high = mid }
     fraction = low
   }
-  const trunk = body(fraction), arm = (index: number) => {
+  // An upward shove from the ground rises onto the toes: the heels come up and the feet angle down, the toes staying
+  // where they stood. The body rises as far as that carries it, so the feet never leave the floor.
+  const tiptoe = up && p.grounded ? drive * drive : 0
+  const onToes = (source: Leg, amount = tiptoe) => {
+    const facing = source.footFacing || 1, angle = source.footAngle * facing, bend = source.toeAngle * facing
+    const pitch = angle + TIPTOE_PITCH * amount, curl = bend * (1 - amount)
+    const flat = soleContact(angle, bend), toes = soleContact(pitch, curl)
+    const stood = footPoint(TOE_PAD, angle, bend), raised = footPoint(TOE_PAD, pitch, curl)
+    return { end: [source.end[0] + (stood[0] - raised[0]) * facing, source.end[1] + flat[1] - toes[1]] as Point, footAngle: pitch * facing, toeAngle: curl * facing }
+  }
+  const feet = tiptoe ? [onToes(pose.frontLeg), onToes(pose.backLeg)] : null
+  const heelsUp = (from: Leg, source: Leg, hip: Point, amount: number): Leg => {
+    const foot = onToes(source, amount)
+    // The ankle comes forward over the toes: the knee stays ahead of it, not snapped back behind the leg's line.
+    return { ...from, ...solve(add(hip, [0, 1]), foot.end, THIGH, SHIN, -1), footAngle: foot.footAngle, toeAngle: foot.toeAngle }
+  }
+  let trunk = body(fraction)
+  if (feet) {
+    const reach = THIGH + SHIN - .3
+    const sink = Math.max(0, ...feet.map(foot => {
+      const dx = foot.end[0] - trunk.hip[0]
+      return Math.abs(dx) < reach ? foot.end[1] - trunk.hip[1] - 1 - Math.sqrt(reach * reach - dx * dx) : 0
+    }))
+    const lower = (point: Point): Point => [point[0], point[1] + sink]
+    trunk = { hip: lower(trunk.hip), waist: lower(trunk.waist), shoulder: lower(trunk.shoulder), head: lower(trunk.head) }
+  }
+  const arm = (index: number) => {
     const root = add(trunk.shoulder, [index ? -1.2 : 0, .7]), palm = palms?.[index]
-    const gathered: Point = add(root, [5, 5 + index])
-    const extended: Point = palm ? [palm.x + palm.nx * 2.8, palm.y + palm.ny * 2.8] : add(root, [18.8, 1 + index * 2])
+    const gathered: Point = add(root, [5 - 3 * coil, 5 + index + 2 * coil])
+    const reach: Point = palm ? [palm.x + palm.nx * 2.8, palm.y + palm.ny * 2.8] : add(root, [18.8, 1 + index * 2])
+    const extended: Point = up ? add(reach, [palm ? 0 : -3, -7 * drive]) : reach
     const wrist = mix(gathered, extended, drive), limb = solve(root, wrist, UPPER_ARM, FOREARM, 1)
     return { ...limb, hand: add(limb.end, palm ? [-palm.nx * 1.2, -palm.ny * 1.2] : [1.2, 0]),
       handAngle: palm ? Math.atan2(-palm.nx, palm.ny) : 0 }
   }
-  const leg = (source: Leg) => ({ ...source, ...solveNear({ ...source, root: add(trunk.hip, [0, 1]) }, source.end, 15, 14.5) })
+  const leg = (source: Leg) => feet ? heelsUp(source, source, trunk.hip, tiptoe)
+    : { ...source, ...solveNear({ ...source, root: add(trunk.hip, [0, 1]) }, source.end, 15, 14.5) }
   const target = { ...pose, ...trunk, frontArm: arm(0), backArm: arm(1), frontLeg: leg(pose.frontLeg), backLeg: leg(pose.backLeg) }
   const result = transferPose(pose, target, [0, 0], weight, [0, 0], 0, true)
-  result.frontArm = clearLimb(clearance, result.frontArm, UPPER_ARM, FOREARM, 1, true)
-  result.backArm = clearLimb(clearance, result.backArm, UPPER_ARM, FOREARM, 1, true)
+  // Settling back, the heels come down by the same roll: the toes stay on the floor, not blended through it.
+  if (tiptoe) {
+    result.frontLeg = heelsUp(result.frontLeg, pose.frontLeg, result.hip, tiptoe * weight)
+    result.backLeg = heelsUp(result.backLeg, pose.backLeg, result.hip, tiptoe * weight)
+  }
+  // Palms on a body rest on its trunk, inside its collision hull: that hull is no wall to keep the hands out of.
+  const touched = shove.onBody && palms ? [clearance.x + palms[0].x * p.facing, clearance.y + palms[0].y] as const : null
+  const reach = touched ? { ...clearance, terrain: clearance.terrain?.filter(solid => !pointInside(solid, touched[0], touched[1])) } : clearance
+  result.frontArm = clearLimb(reach, result.frontArm, UPPER_ARM, FOREARM, 1, true)
+  result.backArm = clearLimb(reach, result.backArm, UPPER_ARM, FOREARM, 1, true)
   return result
 }
 

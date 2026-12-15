@@ -85,7 +85,9 @@ The picture is identical throughout (max difference 0), and the simulation's res
 
 **Against the bar.** Each pass measured the rooms it touched. The 13-room run under [After](#after) is from the
 end of the first pass, when Spelunk III was the one room over. The lamp pass brought that room under 60% of the
-GPU process at the largest size. No single run of all 13 rooms exists at the final commit.
+GPU process at the largest size. The one run of all 13 rooms at the final code was made on the second reference
+laptop after the stabilization work: see
+[The stabilized branch on the second laptop](#the-stabilized-branch-on-the-second-laptop).
 
 **Known and not this work's.** One unit test fails, "built-in tap-hold route: Which Way Is Down", and fails the
 same way at `f4fb8182`. The 12 `jumpingLighting` browser tests and the WebGL default test fail with
@@ -97,9 +99,10 @@ same way at `f4fb8182`. The 12 `jumpingLighting` browser tests and the WebGL def
 
 In the order suggested:
 
-1. **Run all 13 rooms once at the final commit**, on a cool laptop (`npm run profile:3d-rooms`, two to three
-   hours), for one table to hold against the bar. A warm laptop drops Spelunk III and Exit II to 51 to 56 fps on
-   any build, so start it cold and plugged in.
+1. ~~Run all 13 rooms once at the final commit.~~ Done on the second laptop, 14 December:
+   [The stabilized branch on the second laptop](#the-stabilized-branch-on-the-second-laptop). What it leaves open
+   is listed there: the 58 fps figure in a visible window, the first-swim stall in Waterline II, and the main
+   thread in EVA, Spelunk III and Assessment wing.
 2. **Decide whether to build both robot graphs at level entry.** Spelunk III builds the player-size graph
    mid-play, one step of about 0.56 s. Building it at entry removes that stall but changes simulation results.
    See [For you to decide](#for-you-to-decide).
@@ -1064,3 +1067,100 @@ measurable. The fps and main-thread figures from this re-run are lower on every 
 The runs, bundles and scripts (`perf.sh` for the interleaved runs, `cmp-all.sh` and `edges.mjs` for the pictures,
 `mixed.cjs` for the audit of earlier comparisons) are in `.local/perf/laptop/cull/`, outside Git. The lamp pass's
 re-run is in `.local/perf/laptop/lamps/lamps-plain/`.
+
+## The stabilized branch on the second laptop
+
+Measured on 14 December 2026 after [the stabilization plan](jumping-3d-stabilization.md), on a second laptop of
+the same kind: Snapdragon X Elite (12 cores), Adreno X1-85, Windows 11 on ARM, Edge 159.0.4402.55, Node 24.22,
+a 60 Hz panel. Plugged in, cooled for 15 minutes first, nothing else running and nobody at the machine. The code
+is `bc91653`; the run is `npm run profile:3d-rooms` as it stands (three episodes of 8 s, two sections a room,
+three sizes, headless Edge), 1 hour 51 minutes.
+
+**Every timed frame was the measured renderer's.** The profiler now counts, a frame at a time, who drew
+(`scripts/profile-frame-owner.mjs`), and refuses an episode otherwise: the 3D renderer drew 101,333 of the
+101,333 frames measured as 3D, and today's WebGL renderer 102,197 of the 102,197 measured as today's, Canvas none.
+
+At 1280x800 DPR 1.5, today's WebGL against 3D (main thread ms, median of episodes; the GPU process is traced at
+1920x1080 DPR 2):
+
+| Room | fps (today / 3D) | p50 | p95 | p99 | missed | entry hitch | GPU process |
+|---|---|---|---|---|---|---|---|
+| Escapade | 56.9 / 56.8 | 11.2 / 9.8 | 17.8 / 15.2 | 21.2 / 19.9 | 1 / 1 | 65 / 61 | 31.6% / 27% |
+| Spelunk (Exit I) | 56.7 / 56.7 | 10.4 / 9.5 | 16.1 / 15.5 | 21.1 / 20.3 | 1 / 0 | 195 / 192 | 43.8% / 25.5% |
+| Full Tilt | 56.9 / 56.6 | 8.1 / 7.1 | 13 / 11.6 | 17.1 / 15.1 | 0 / 1 | 88 / 73 | 23.8% / 26.4% |
+| World I | 56.9 / 56.6 | 10.5 / 10.2 | 17.6 / 16.2 | 23.1 / 21.2 | 1 / 0 | 82 / 93 | 17.2% / 16.8% |
+| Spelunk III | 56.6 / 56 | 12.1 / 12.2 | 19.4 / 20.8 | 26 / 28.8 | 3 / 7 | 758 / 763 | 29.3% / 26.3% |
+| Balls | 56.8 / 56.8 | 5.4 / 5.7 | 8.4 / 8.4 | 11.1 / 12 | 0 / 0 | 40 / 40 | 26.9% / 27.8% |
+| Quarantine | 56.8 / 56.6 | 9.1 / 8.5 | 14.3 / 13.5 | 19.4 / 19.2 | 0 / 1 | 80 / 87 | 27.9% / 23.8% |
+| EVA | 57 / 56.7 | 6 / 7.1 | 9.8 / 10.3 | 14.5 / 14.1 | 0 / 0 | 37 / 35 | 39.1% / 34.4% |
+| Locks | 56.9 / 56.7 | 8.2 / 8.3 | 11.3 / 12.1 | 15.1 / 15.9 | 0 / 0 | 33 / 32 | 27% / 32.1% |
+| Waterline II | 56.1 / 53 | 10.8 / 9.8 | 18.3 / 15.7 | 24.3 / 22.9 | 3 / 3 | 223 / 209 | 30.4% / 31.6% |
+| Concourse | 56.8 / 56.3 | 10.3 / 10 | 17.1 / 17.3 | 24.2 / 24.2 | 2 / 3 | 84 / 81 | 32.1% / 18% |
+| Assessment wing | 56.7 / 56.3 | 10.6 / 9.8 | 17.2 / 16.9 | 22.4 / 29.2 | 1 / 4 | 72 / 80 | 33.2% / 19.9% |
+| Tower | 57 / 56.7 | 9.6 / 8.7 | 14.3 / 14.2 | 18 / 17.8 | 0 / 0 | 49 / 55 | 31.5% / 28.8% |
+
+Against the bar:
+
+- **The GPU process is under 60% in every room**: 17% to 34% on 3D, at the largest size.
+- **58 fps is not shown, for either renderer.** Headless Edge paced both at about 56.8 fps through the whole run:
+  frames about 17.6 ms apart with none missed, the pacing noted under [How it was measured](#how-it-was-measured). A four-second check
+  earlier the same day read 59.7 to 60.3 fps on both. 3D is within 0.6 fps of today's in 12 rooms. A visible
+  window was not measured: this laptop turns its display off after five idle minutes.
+- **Main thread.** 3D's median is below today's in 9 rooms. It is above by more than the noise in:
+  - EVA: median 7.1 against 6.0 ms at this size, 7.1 against 5.8 and 7.1 against 6.4 at the larger ones. No
+    frame is missed.
+  - Spelunk III: p95 20.8 against 19.4, p99 28.8 against 26.0, and 7 missed frames against 3 (8 against 3, and
+    5 against 3, at the larger sizes).
+  - Assessment wing: p99 29.2 against 22.4, 4 missed against 1. Concourse has the same tail
+    at 1600x900 (29.7 against 23.7).
+  - Locks (p95 and p99 0.8 higher) and Balls (p99 0.9 higher), at the edge of the noise.
+- **Entry hitches** are the same on both renderers: Spelunk III about 760 ms, Waterline II about 210 ms, Spelunk
+  (Exit I) about 195 ms, every other room under 100 ms.
+
+The larger sizes cost 3D nothing more on the main thread (the full table is in the run's `summary.md`). 3D holds
+more GPU memory, 170 to 204 MB against 110 to 167 MB at 1920x1080 DPR 2, and uploads more a frame in most rooms
+(Waterline II 472 KB against 75 KB), though far less in the three rooms where today's renderer uploads 3 to 4 MB
+a frame (Spelunk (Exit I), Concourse, Assessment wing).
+
+### The first swim stalls the GPU process for half a second
+
+Waterline II reads 53.0 fps on 3D against 56.1 because of one gap of 450 to 520 ms with no frame, once in an
+episode. It is on both renderers: in 12 of 18 episodes on 3D and 6 of 18 on today's in the full run, and 3 of 6
+against 1 of 6 in the short run before it. A few other rooms show the same gap once or twice in 18 episodes
+(3D: Escapade, Concourse, Spelunk III, Locks; today's: Quarantine).
+
+A probe of Waterline II from its entrance on 3D (the profiler's script, with a trace) found the gap about 3.2 s
+into play, as the robot starts to swim, in 2 of 4 visits. The main thread is idle through it: no task over 50 ms,
+and the game asked for its next frame at once. The time is one task on the GPU process's main thread, 474 and
+507 ms, inside a single flush of the page's WebGL commands (`CommandBuffer::Flush`). Which command is not known;
+a program compiled or a pipeline made on first use would fit, and a headless page has no shader cache on disk
+from earlier visits, so a player's own browser may see it once and not again. Nothing was changed. It is the
+next thing to look at: it is a visible freeze where it happens, and it is not the 3D renderer's alone.
+
+### What item 5 of the stabilization plan cost
+
+The lamp fix (`845d6d98`, every valid lamp lights the view) was first timed while four sessions shared a
+laptop. Measured again cleanly here: its parent `17fa2104` against the final code, episodes interleaved, three of
+8 s, 3D at 1280x800 DPR 1.5, traced.
+
+| Scene | Lamps a frame | Draws | GPU memory | GPU process | Main thread p50 / p95 |
+|---|---|---|---|---|---|
+| 20-lamp fixture, night | 16 → 22.05 | 81.1 → 95.6 | 77.1 → 96 MB | 44.1% → 48.8% | 6.4 / 9.4 → 6.3 / 9.5 ms |
+| 20-lamp fixture, day | 15 → 22.05 | 82 → 100 | 77.2 → 96 MB | 43.1% → 47.4% | 6.6 / 10.3 → 6.4 / 9.6 ms |
+| Escapade, 4 sections | unchanged | unchanged | 50.5 to 50.9 MB, unchanged | 23.5 to 27.5% → 23.4 to 26.5% | p50 9.6 to 10.0 → 9.4 to 10.3 ms |
+| Tower, 3 sections | unchanged | unchanged | 50.2 to 50.3 MB, unchanged | 24.1 to 29.4% → 22.5 to 29.1% | p50 8.5 to 9.1 → 8.6 to 9.4 ms |
+
+No frame was missed in either fixture. Ordinary rooms pay nothing; a room with every allowed lamp in view pays
+about 19 MB of GPU memory and 5 points of the GPU process, and stays under the bar.
+
+### What remains rough
+
+- **The 58 fps figure** wants a run in a visible window with the display kept on, or a headless run that happens
+  to pace at 60.
+- **The first-swim stall**, above.
+- **EVA's main thread on 3D**, a millisecond over today's at every size.
+- **The tails in Spelunk III and the Assessment wing building** on 3D: more missed frames than today's.
+- The decisions under [What is next](#what-is-next) are unchanged.
+
+The run's results are in `.local/perf/rooms-full/` on the second laptop, outside Git; the short run before it
+(`--sizes 1280x800@1.5`, the same commit) is in `.local/perf/rooms-short/` and agrees with it.

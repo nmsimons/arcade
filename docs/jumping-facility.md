@@ -88,19 +88,18 @@ in development builds only. What exists:
   its courses never count toward the evaluation or the release certificate
   (`"optional": true`, [level files](jumping-levels.md)). For now its
   entrance label reads NOT ASSESSED; a fuller signal is still to design. It holds Waterline I,
-  Buoyancy, Waterline II, Locks and Loopholes, each door opening once the one before it is
-  passed; more puzzles are being designed for it. Four Lamps, One or the Other
+  Buoyancy, Waterline II, Locks, Loopholes and [Return Address](jumping-expeditions.md#return-address).
+  Each door opens once the previous course is passed. Four Lamps, One or the Other
   and Handoff left the campaign because they solved by trial and error or by
   their own wall text, and were removed from the collection on November 23, 2026.
-  Its area (November 28, 2026) is the pump hall: five terraces climbing 150 at a
-  time across four 520-wide tiled basins, too wide to jump while dry. Passing a
+  The pump hall climbs 150 at a time across four basins. A fifth basin
+  connects Loopholes to Return Address at the same height. Passing a
   course switches on the next basin's Fill pump (`basin-N:fill`), its light and
   the next door's spotlight, so the robot watches the water rise, then leaps in and
   springs out onto the next terrace. A depth gauge's lamp lights when its basin is
   full, and pipes run from the pump room at the top along the ceiling into each
-  basin. A ladder under each lip climbs out of a dry basin, and leaping down
-  catches the lower lip, so the cascade is its own way back: about 17 seconds
-  from the bulkhead to the last door and 15 back with normal controls.
+  basin. A ladder under each lip climbs out of a dry basin. A second concourse
+  bulkhead beyond door 6 lets the player leave without retracing the cascade.
 - Assessment's area (November 28, 2026) is the assessment tower: four storeys
   lettered like a lift, B (Spelunk), 1 (World I), 2 (Escapade) and 3 (Full
   Tilt), with the evaluation board on the wall between floors 2 and 3. The

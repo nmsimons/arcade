@@ -2,7 +2,7 @@
   "version": 2,
   "id": "facility-water",
   "name": "Puzzles",
-  "width": 4950,
+  "width": 5950,
   "height": 1200,
   "platforms": [
     {
@@ -64,7 +64,7 @@
     {
       "x": 4400,
       "y": 300,
-      "w": 550,
+      "w": 420,
       "h": 900,
       "material": "stone"
     },
@@ -87,6 +87,27 @@
       "y": 750,
       "w": 580,
       "h": 450,
+      "material": "stone"
+    },
+    {
+      "x": 4820,
+      "y": 300,
+      "w": 60,
+      "h": 40,
+      "material": "stone"
+    },
+    {
+      "x": 5400,
+      "y": 300,
+      "w": 550,
+      "h": 900,
+      "material": "stone"
+    },
+    {
+      "x": 4820,
+      "y": 600,
+      "w": 580,
+      "h": 600,
       "material": "stone"
     }
   ],
@@ -123,6 +144,13 @@
         "x": 3850,
         "top": 435,
         "bottom": 750,
+        "platform": -1,
+        "side": 1
+      },
+      {
+        "x": 4850,
+        "top": 285,
+        "bottom": 600,
         "platform": -1,
         "side": 1
       }
@@ -203,6 +231,19 @@
       "x": 4580,
       "y": 300,
       "course": "92ed8a0f-d309-4b8f-b9ea-4174b8599b60",
+      "power": "switched",
+      "targets": [
+        "door-return-address",
+        "basin-6:fill",
+        "lamp-basin-6",
+        "lamp-door-6"
+      ]
+    },
+    {
+      "id": "door-return-address",
+      "x": 5580,
+      "y": 300,
+      "course": "e00abd51-1ada-4a83-b78f-3daf9d2dfb33",
       "power": "switched"
     }
   ],
@@ -215,7 +256,7 @@
     },
     {
       "id": "07330346-e27c-4513-86ff-73b07f030754",
-      "x": 4875,
+      "x": 5875,
       "y": 300,
       "to": "facility-concourse"
     }
@@ -268,6 +309,15 @@
       "align": "center"
     },
     {
+      "x": 5560,
+      "y": 120,
+      "w": 40,
+      "h": 105,
+      "text": "6",
+      "fontSize": 54,
+      "align": "center"
+    },
+    {
       "x": 250,
       "y": 625,
       "w": 260,
@@ -282,7 +332,7 @@
       "y": 663,
       "w": 360,
       "h": 24,
-      "text": "PUMP HALL · 5 COURSES · NOT ASSESSED",
+      "text": "PUMP HALL · 6 COURSES · NOT ASSESSED",
       "fontSize": 12,
       "align": "left",
       "style": "official"
@@ -332,11 +382,11 @@
     {
       "points": [
         [
-          4780,
+          5780,
           300
         ],
         [
-          4780,
+          5780,
           40
         ],
         [
@@ -346,6 +396,19 @@
         [
           1315,
           1180
+        ]
+      ],
+      "size": "large"
+    },
+    {
+      "points": [
+        [
+          5320,
+          40
+        ],
+        [
+          5320,
+          580
         ]
       ],
       "size": "large"
@@ -416,6 +479,17 @@
       "effect": "water",
       "waterLevel": 15,
       "waterRate": 25
+    },
+    {
+      "id": "basin-6",
+      "x": 4820,
+      "y": 310,
+      "w": 580,
+      "h": 290,
+      "gravity": -1,
+      "effect": "water",
+      "waterLevel": 15,
+      "waterRate": 25
     }
   ],
   "levelGauges": [
@@ -445,6 +519,13 @@
       "id": "gauge-5",
       "x": 4365,
       "y": 460,
+      "targets": []
+    },
+    {
+      "name": "Basin 6",
+      "id": "gauge-6",
+      "x": 5365,
+      "y": 310,
       "targets": []
     }
   ],
@@ -527,6 +608,24 @@
       {
         "id": "lamp-door-5",
         "x": 4580,
+        "y": 95,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 70,
+        "power": "switched"
+      },
+      {
+        "id": "lamp-basin-6",
+        "x": 5140,
+        "y": 95,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 100,
+        "power": "switched"
+      },
+      {
+        "id": "lamp-door-6",
+        "x": 5580,
         "y": 95,
         "intensity": 100,
         "direction": 90,

@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { finishJumpingEntrance, openLevelLink, useLevelFixtures } from './helpers/jumpingLevels.mjs'
 import { readBuiltinLevel } from '../helpers/jumping-builtin-levels.mjs'
+import { installAthleteHeadObserver } from './helpers/athleteHead.mjs'
 
 // Stabilization item 7 (docs/jumping-3d-stabilization.md): proof that the 3D renderer is the one drawing. A renderer
 // object on the page, or the comparison bar reading "3D", says only that 3D could draw. Here each scene is played with
@@ -314,6 +315,40 @@ test('the bus departure: boarding at Exit II and the whole ride away are 3D fram
   expect(saves).toEqual({ preview: true, own: null })
 })
 
+test('3D frames report the camera and the robot on the game\'s canvas, where the other specs\' probes look', async ({ page }) => {
+  test.setTimeout(180_000)
+  // What jumpingTouch, jumpingCamera, jumpingMantle and the other probing specs listen for (debugFrames.ts,
+  // helpers/athleteHead.mjs). The 3D renderer records on a plain size, not a canvas, and once reported on that: every
+  // such probe saw nothing wherever 3D drew (56 failures in the production WebGL project, 4 in iPhone WebKit).
+  await installAthleteHeadObserver(page)
+  await page.addInitScript(() => {
+    window.reported = { walls: 0, heads: 0, camera: null, player: null }
+    window.addEventListener('jumping-wall', ({ detail: { canvas, transform } }) => {
+      if (!(canvas instanceof HTMLCanvasElement) || !canvas.matches('.jumping-game > canvas[role="img"]')) return
+      window.reported.walls++; window.reported.camera = transform
+    })
+    window.addEventListener('jumping-athlete-head', ({ detail: { body } }) => {
+      const camera = window.reported.camera
+      if (!camera) return
+      window.reported.heads++; window.reported.player = { x: (body.e - camera.e) / camera.a, y: (body.f - camera.f) / camera.d }
+    })
+  })
+  const { watch, start } = await open3d(page, readBuiltinLevel(LEVEL.lockOut))
+  const read = () => page.evaluate(() => ({ walls: window.reported.walls, heads: window.reported.heads, player: window.reported.player }))
+  const before = await read(), from = await where(page), steps = []
+  await play(page, steps, 40, ['ArrowRight'])
+  const after = await read(), to = await where(page)
+  await evidence('reports', { start, end: steps.at(-1), before, after, from, to, said: watch.said })
+  expectEveryFrame3d(start, steps)
+  expectNothingSaid(watch)
+  // One wall, so one camera, a frame; the robot's head each frame; and the robot where the simulation has it.
+  expect(after.walls - before.walls).toBe(40)
+  expect(after.heads - before.heads).toBeGreaterThanOrEqual(40)
+  expect(Math.abs(before.player.x - from.x)).toBeLessThan(2)
+  expect(Math.abs(after.player.x - to.x)).toBeLessThan(2)
+  expect(Math.abs(after.player.y - to.y)).toBeLessThan(2)
+  expect(to.x - from.x).toBeGreaterThan(100)
+})
 test('asked for by name, today\'s WebGL renderer draws every frame and the 3D renderer is not started', async ({ page }) => {
   test.setTimeout(180_000)
   const watch = await open(page, readBuiltinLevel(LEVEL.lockOut), 'webgl')

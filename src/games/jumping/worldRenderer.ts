@@ -73,7 +73,7 @@ export class WorldRenderer {
     // Frames turned down while the context was lost are no reason to keep the level on Canvas's budget once it is back.
     glCanvas?.addEventListener('webglcontextrestored', () => { this.declinedLevel = null }, { signal: this.listening.signal })
     if (glCanvas && world3dOn) {
-      const world3d = new World3DFrame(glCanvas, setting === 'software')
+      const world3d = new World3DFrame(glCanvas, setting === 'software', canvas ?? undefined)
       if (world3d.available) this.world3d = world3d
       else world3d.dispose()
     }

@@ -47,7 +47,7 @@ import type { Exposure, WorldPaint } from '../worldPaint.ts'
 import { ambientPaint } from '../worldPaint.ts'
 import { withAthletePose, withPresentedPose, awakeningPose, presentedAthletePose } from '../athletePose.ts'
 import { doorwayExitOpacity, doorwayExitPose, doorwayStepOutPose, doorwayWalkIn } from '../poses/doorwayPose.ts'
-import { reportWall } from '../debugFrames.ts'
+import { reportAs, reportWall } from '../debugFrames.ts'
 import { LIGHTING_PIXEL_BUDGET, lightFieldScale } from '../lightingBudget.ts'
 import { gravityPlateActive } from '../gravity.ts'
 import { drawForceField } from '../forceFieldRender.ts'
@@ -419,6 +419,7 @@ export class World3DFrame {
 
   private readonly canvas: HTMLCanvasElement | OffscreenCanvas
   private readonly allowSoftware: boolean
+  private readonly reportCanvas?: HTMLCanvasElement
   private readonly listening = new AbortController()
   /**
    * A frame the GPU could not draw (a target it could not make, a context lost before its event came): why, and how
@@ -426,8 +427,9 @@ export class World3DFrame {
    */
   private failure?: { reason: string; wait: number; next: number }
 
-  constructor(canvas: HTMLCanvasElement | OffscreenCanvas, allowSoftware = false) {
-    this.canvas = canvas; this.allowSoftware = allowSoftware
+  /** `reportCanvas` is the game's own canvas, which the browser tests' frame reports name (debugFrames.ts). */
+  constructor(canvas: HTMLCanvasElement | OffscreenCanvas, allowSoftware = false, reportCanvas?: HTMLCanvasElement) {
+    this.canvas = canvas; this.allowSoftware = allowSoftware; this.reportCanvas = reportCanvas
     this.gl = Gl3D.create(canvas, allowSoftware)
     // A lost context takes every GPU object with it. Restored, the renderer starts again on it: the kept scenes,
     // structure and textures upload on first use, as on the first frame.
@@ -519,6 +521,8 @@ export class World3DFrame {
     const planes: PlanePlan[] = [], devices: Matrix[] = []
     const planeIndex = new Map<string, number>()
     const recorder = new GlRecorder(view.zoom, { ...view })
+    // The browser tests' frame reports (debugFrames.ts) name the game's canvas, as today's renderer's do.
+    reportAs(recorder.canvas, this.reportCanvas)
     const ctx = recorder.asContext()
     const planeOf = (spec: PlaneSpec) => {
       const key = `${spec.z}:${spec.depthZ ?? spec.z}:${spec.share}:${spec.anySide}:${spec.self}:${!!spec.glass}`
@@ -763,7 +767,10 @@ export class World3DFrame {
         ctx.restore()
       }))
       on(WALL, () => {
-        reportWall(recorder.canvas as HTMLCanvasElement, () => recorder.getTransform())
+        // The camera the browser tests ask for (debugFrames.ts) is the play plane's, where the robot stands and where
+        // the flat renderers' wall is. The wall's own transform here is scaled about the vanishing point, and a robot
+        // placed by it read as much as 110 units from where it stood.
+        reportWall(recorder.canvas as HTMLCanvasElement, () => { const m = planeDevice(view, 0); return new DOMMatrix([m.a, m.b, m.c, m.d, m.e, m.f]) })
         paint(ctx, 0, () => recorder.scene('backdrop'))
         recorder.mesh('pipes'); recorder.mesh('panels'); recorder.mesh('bays')
         drawWallWiring(ctx, level, run, paint, night)

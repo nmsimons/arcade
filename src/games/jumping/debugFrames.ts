@@ -15,6 +15,19 @@ const enabled = typeof window !== 'undefined' && (() => {
  */
 export const framesReported = enabled
 
+/**
+ * The 3D renderer records a frame on a plain size, not a canvas: handing its recording a real canvas would turn on
+ * the cached rasters some artwork draws through on Canvas (subpixelRaster.ts) and change what it draws. Its frames
+ * are still the game canvas's, so it says which canvas its recording stands for, and every report names that one.
+ */
+const stoodFor = new WeakMap<object, HTMLCanvasElement>()
+const named = <T extends object>(canvas: T) => (stoodFor.get(canvas) ?? canvas) as T
+
+/** From now on a report made on `recording` names `canvas`. Nothing unless reports are on. */
+export function reportAs(recording: object | null, canvas: HTMLCanvasElement | null | undefined) {
+  if (enabled && recording && canvas) stoodFor.set(recording, canvas)
+}
+
 /** Detail of `jumping-wall`: the course wall was drawn, with the world's transform (the camera, in device pixels). */
 export interface WallReport { canvas: HTMLCanvasElement | OffscreenCanvas; transform: DOMMatrix }
 /** Detail of `jumping-head`: a head was drawn, `head` in the body's space, `body` its transform. */
@@ -24,12 +37,12 @@ export interface HeadReport { canvas: HTMLCanvasElement | OffscreenCanvas; body:
  * A recording for the WebGL renderer has no canvas and reports nothing; that
  * renderer reports each frame it draws instead. */
 export function reportWall(canvas: WallReport['canvas'] | null, transform: () => DOMMatrix) {
-  if (enabled && canvas) window.dispatchEvent(new CustomEvent<WallReport>('jumping-wall', { detail: { canvas, transform: transform() } }))
+  if (enabled && canvas) window.dispatchEvent(new CustomEvent<WallReport>('jumping-wall', { detail: { canvas: named(canvas), transform: transform() } }))
 }
 
 /** A robot or the player's head, where the browser tests locate the drawn figure. */
 export function reportHead(canvas: HeadReport['canvas'], body: () => DOMMatrix, head: readonly [number, number], alpha: number, ink: string) {
-  if (enabled) window.dispatchEvent(new CustomEvent<HeadReport>('jumping-head', { detail: { canvas, body: body(), head: [head[0], head[1]], alpha, ink } }))
+  if (enabled) window.dispatchEvent(new CustomEvent<HeadReport>('jumping-head', { detail: { canvas: named(canvas), body: body(), head: [head[0], head[1]], alpha, ink } }))
 }
 
 /** Detail of `jumping-display`: a digital display was drawn, `transform` at its corner, `color` that of its lit face. */
@@ -37,5 +50,5 @@ export interface DisplayReport { canvas: HTMLCanvasElement | OffscreenCanvas; tr
 
 /** A display's reading, as drawn: tests read clocks and counters from this rather than decoding segments. */
 export function reportDisplay(canvas: DisplayReport['canvas'], transform: () => DOMMatrix, value: string, color: string) {
-  if (enabled) window.dispatchEvent(new CustomEvent<DisplayReport>('jumping-display', { detail: { canvas, transform: transform(), value, color } }))
+  if (enabled) window.dispatchEvent(new CustomEvent<DisplayReport>('jumping-display', { detail: { canvas: named(canvas), transform: transform(), value, color } }))
 }

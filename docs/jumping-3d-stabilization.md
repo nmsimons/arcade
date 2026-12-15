@@ -129,6 +129,8 @@ git diff --check
 git status --short --branch
 ```
 
+`npm test` contains `npm run test:fast`: when the whole suite is run, the fast tier need not be run as well. What else can be left out, and how long each browser run takes, is under "Browser run times" in [testing.md](testing.md#browser-run-times).
+
 Compare the two checkouts on the same machine. Run this from the implementation checkout, with `BASE` pointing to a verified main checkout. Use the reviewed revision for historical comparison or record the newer baseline used.
 
 ```sh

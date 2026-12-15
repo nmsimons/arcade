@@ -20,11 +20,16 @@ const edge = { channel: 'msedge', launchOptions: { args: ['--enable-gpu'] } }
 const canvasHooked = webgl ? readdirSync('tests/browser').filter(file => /^jumping.*\.spec\.mjs$/.test(file)
   && /CanvasRenderingContext2D\.prototype|helpers\/jumpingWaterPerformance/.test(readFileSync(`tests/browser/${file}`, 'utf8')))
   .map(file => new RegExp(`[/\\\\]${file.replace(/\./g, '\\.')}$`)) : []
+// The specs run in real time, so workers are set by what stays free of timeouts, not by the number of cores.
+// Against the built site in Edge, four workers halve the run with no test slower (six time one out). Against
+// the dev server two is the limit in either browser: at four, the editor specs time out (docs/testing.md,
+// "Browser run times").
+const devWorkers = 2
 
 export default defineConfig({
   testDir: './tests/browser',
   fullyParallel: true,
-  workers: 2,
+  workers: webgl ? 4 : 2,
   forbidOnly: !!process.env.CI,
   retries: 0,
   use: {
@@ -37,9 +42,9 @@ export default defineConfig({
   },
   projects: webgl ? [
     { name: 'production-webgl', testMatch: /jumping[^/\\]*\.spec\.mjs$/, testIgnore: [/\.dev\.spec\.mjs$/, ...canvasHooked], use: edge },
-    { name: 'development-webgl', testMatch: /jumping[^/\\]*\.dev\.spec\.mjs$/, testIgnore: canvasHooked, use: { ...edge, baseURL: 'http://127.0.0.1:4176' } },
+    { name: 'development-webgl', workers: devWorkers, testMatch: /jumping[^/\\]*\.dev\.spec\.mjs$/, testIgnore: canvasHooked, use: { ...edge, baseURL: 'http://127.0.0.1:4176' } },
     { name: 'production-edge-canvas', testMatch: /jumping[^/\\]*\.spec\.mjs$/, testIgnore: /\.dev\.spec\.mjs$/, use: { ...edge, storageState: canvasStorage } },
-    { name: 'development-edge-canvas', testMatch: /jumping[^/\\]*\.dev\.spec\.mjs$/, use: { ...edge, storageState: canvasStorage, baseURL: 'http://127.0.0.1:4176' } },
+    { name: 'development-edge-canvas', workers: devWorkers, testMatch: /jumping[^/\\]*\.dev\.spec\.mjs$/, use: { ...edge, storageState: canvasStorage, baseURL: 'http://127.0.0.1:4176' } },
   ] : [
     { name: 'production', testIgnore: /\.dev\.spec\.mjs$/ },
     { name: 'development', testMatch: /\.dev\.spec\.mjs$/, use: { baseURL: 'http://127.0.0.1:4176' } },

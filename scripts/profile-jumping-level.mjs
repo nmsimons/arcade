@@ -40,7 +40,9 @@
 // right with a jump every 0.9 s. Frames are grouped by animation-frame time: frame CPU is the main-thread
 // time of all of that frame's callbacks (the game's tick: physics, then drawing). Steady figures exclude the
 // first second of input, which is reported separately as the first-input hitch; the longest frame from opening the
-// page to the first key press is the entry hitch (shader compiles, scene, mesh and shadow builds). Real-time play is not
+// page to the first key press is the entry hitch (shader compiles, scene, mesh and shadow builds). Every measured frame
+// is checked for who drew it (profile-frame-owner.mjs, reported as `rendered`): an episode measured as 3D in which any
+// frame was not the 3D renderer's is refused, and so is any other episode in which 3D drew. Real-time play is not
 // deterministic, so compare medians of several episodes, not single runs. Other applications using the CPU or
 // GPU, such as the game open in a browser tab, can halve the frame rate: absolute figures from different runs
 // are not comparable, so measure before and after together, interleaved. Each episode records the whole
@@ -54,6 +56,7 @@ import { execSync } from 'node:child_process'
 import { cpus } from 'node:os'
 import { parseLevel, snapToGround, spawnProblem } from '../src/games/jumping/level.ts'
 import { MAX_LIGHTS } from '../src/games/jumping/lightingDefinition.ts'
+import { frameOwnerProblem, watchFrameOwners } from './profile-frame-owner.mjs'
 // Every built-in level counts as completed, as the browser tests seed it, so the campaign never refuses a level's link.
 const levelIds = JSON.parse(await readFile(resolve('public/levels/jumping/index.json'), 'utf8')).levels
 const unlocked = await Promise.all(levelIds.map(async name => JSON.parse(await readFile(resolve('public/levels/jumping', name), 'utf8')).id))
@@ -199,6 +202,7 @@ function allocationSummary(profile, frames) {
   return { kbPerFrame: +(total / frames / 1024).toFixed(1), frames, self: top(self, 40), inclusive: top(new Map([...inclusive].filter(([k]) => !k.startsWith('('))), 50) }
 }
 const median = values => values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)]
+const sum = values => values.reduce((a, b) => a + b, 0)
 
 const servers = await Promise.all(bundles.map((bundle, i) => preview({ logLevel: 'warn', build: { outDir: bundle.dir }, preview: { host: '127.0.0.1', port: 4193 + i, strictPort: true } })))
 const browser = await chromium.launch({ channel: option('browser') ?? 'msedge', headless: !flag('headed'), args: ['--enable-gpu', '--enable-precise-memory-info'] })
@@ -224,6 +228,8 @@ try {
         }
       } catch { /* Unlocked levels only. */ }
     }, { ids: unlocked, hubLevel: hub ? snapshot.id : null, door: section.door ?? null })
+    // Who drew each measured frame: window.perfDrawn, fed by the animation-frame wrapper below.
+    await page.addInitScript(watchFrameOwners)
     await page.addInitScript(({ adaptive, skip, renderer, counting, glCalls }) => {
       try {
         if (!adaptive) localStorage.setItem('jumping:lighting-performance-mode', 'false')
@@ -236,6 +242,7 @@ try {
       // Allocation, in traced episodes: the JS heap's growth between readings, its drops (collections) left out.
       const heap = window.perfHeap = { last: 0, allocated: 0 }
       window.requestAnimationFrame = callback => raf(time => {
+        if (window.perfOn) window.perfDrawn.callback(time)
         const start = performance.now(); callback(time)
         const ms = performance.now() - start
         if (window.perfOn) window.perfFrames.push([time, ms]); else if (!window.perfInput) window.perfEntryWorst = Math.max(window.perfEntryWorst, ms)
@@ -316,7 +323,7 @@ try {
       const drawn3d = world3dBefore && world3dAfter ? Math.max(1, world3dAfter.frames - world3dBefore.frames) : 0
       const per3d = key => world3dAfter?.[key] === undefined ? undefined : +((world3dAfter[key] - world3dBefore[key]) / drawn3d).toFixed(2)
       const world3dStats = drawn3d ? { frames: drawn3d, lampsPerFrame: per3d('lamps'), darkLampsPerFrame: per3d('darkLamps'), recordMs: per3d('recordMs'), buildMs: per3d('buildMs'), drawMs: per3d('drawMs') } : undefined
-      const { frames: log, states, entryWorst, glAfter, allocated } = await page.evaluate(() => { window.perfOn = false; return { frames: window.perfFrames, states: window.perfStates, entryWorst: window.perfEntryWorst, glAfter: window.perfGl ? { ...window.perfGl, calls: { ...window.perfGl.calls } } : null, allocated: window.perfHeap.allocated } })
+      const { frames: log, states, entryWorst, glAfter, allocated, rendered } = await page.evaluate(() => { window.perfOn = false; window.perfDrawn.close(); return { rendered: window.perfDrawn.counts(), frames: window.perfFrames, states: window.perfStates, entryWorst: window.perfEntryWorst, glAfter: window.perfGl ? { ...window.perfGl, calls: { ...window.perfGl.calls } } : null, allocated: window.perfHeap.allocated } })
       const profile = profiled ? (await cdp.send('Profiler.stop')).profile : null
       const allocation = sampling ? allocationSummary((await cdp.send('HeapProfiler.stopSampling')).profile, Math.max(1, log.length)) : undefined
       let threads, gc
@@ -328,6 +335,9 @@ try {
       // Garbage made per frame: what the page allocated while measured (it is collected again; the heap holds steady).
       const garbageBytes = traced ? allocated : undefined
       const backingAfter = await canvas.evaluate(c => `${c.width}x${c.height}`)
+      // A renderer object on the page is not proof that it drew: every measured frame must be the asked renderer's.
+      const ownerProblem = frameOwnerProblem(renderer, rendered)
+      if (ownerProblem) throw new Error(`${ownerProblem}, in ${variant.name} at ${section.key}, ${size.name}`)
       const byFrame = new Map(); for (const [time, ms] of log) byFrame.set(time, (byFrame.get(time) ?? 0) + ms)
       const times = [...byFrame.keys()].sort((a, b) => a - b)
       const steady = times.filter(t => t >= inputStart + 1000), first = times.filter(t => t < inputStart + 1000)
@@ -346,7 +356,7 @@ try {
         fps: +(steady.length / ((steady.at(-1) - steady[0]) / 1000)).toFixed(1), vsyncMs: +vsync.toFixed(2),
         frameCpuMs: stats(steady.map(t => byFrame.get(t))), frameIntervalMs: stats(steadyIntervals),
         missedFrames: steadyIntervals.filter(d => d > vsync * 1.5).length, steadyFrames: steady.length,
-        firstInputHitchMs: +Math.max(0, ...intervals(first)).toFixed(1), machineCpuPercent, world3d: world3dStats, states: stateCounts, errors, profile, threads, gc, allocation,
+        firstInputHitchMs: +Math.max(0, ...intervals(first)).toFixed(1), machineCpuPercent, rendered, world3d: world3dStats, states: stateCounts, errors, profile, threads, gc, allocation,
       }
     } finally { await page.close() }
   }
@@ -419,6 +429,8 @@ try {
       const runs = results.filter(r => r.bundle === bundle.name && r.size === size.name && r.section === key)
       row[bundle.name] = { fps: median(runs.map(r => r.fps)), cpuP50: median(runs.map(r => r.frameCpuMs.p50)), cpuP95: median(runs.map(r => r.frameCpuMs.p95)), cpuP99: median(runs.map(r => r.frameCpuMs.p99)),
         entryHitch: median(runs.map(r => r.entryHitchMs)),
+        // Who drew the measured frames, summed over the episodes.
+        frames: sum(runs.map(r => r.rendered.frames)), framesBy3d: sum(runs.map(r => r.rendered.by3d)), framesByToday: sum(runs.map(r => r.rendered.byToday)), framesByNeither: sum(runs.map(r => r.rendered.byNeither)),
         missed: median(runs.map(r => r.missedFrames)), machineCpu: median(runs.map(r => r.machineCpuPercent)), firstInputHitch: median(runs.map(r => r.firstInputHitchMs)), backing: [...new Set(runs.map(r => r.backing))].join(' | '),
         ...runs[0]?.world3d ? { lamps: median(runs.map(r => r.world3d.lampsPerFrame)), darkLamps: median(runs.map(r => r.world3d.darkLampsPerFrame)), draw3dMs: median(runs.map(r => r.world3d.drawMs)), build3dMs: median(runs.map(r => r.world3d.buildMs)), record3dMs: median(runs.map(r => r.world3d.recordMs)) } : {} }
     }
@@ -432,7 +444,7 @@ try {
   }
   await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 1) + '\n')
   for (const row of summary) console.log(`${row.size}  ${row.section.padEnd(10)} ` + variants.map(b => {
-    const r = row[b.name]; return `${b.name}: ${r.fps} fps, CPU p50 ${r.cpuP50} / p95 ${r.cpuP95} / p99 ${r.cpuP99} ms, missed ${r.missed}, entry ${r.entryHitch} ms, first input ${r.firstInputHitch} ms, machine ${r.machineCpu}%`
+    const r = row[b.name]; return `${b.name}: ${r.framesBy3d ? `3D drew ${r.framesBy3d}/${r.frames} frames` : `today's WebGL drew ${r.framesByToday}/${r.frames} frames`}, ${r.fps} fps, CPU p50 ${r.cpuP50} / p95 ${r.cpuP95} / p99 ${r.cpuP99} ms, missed ${r.missed}, entry ${r.entryHitch} ms, first input ${r.firstInputHitch} ms, machine ${r.machineCpu}%`
       + (r.lamps === undefined ? '' : `, 3D lamps ${r.lamps}/frame (dark ${r.darkLamps ?? '-'}), record ${r.record3dMs} build ${r.build3dMs} draw ${r.draw3dMs} ms`)
   }).join('  |  '))
   if (attribution) console.log('Top inclusive:', attribution.inclusive.slice(0, 15).map(r => `${r.percent}% ${r.name}`).join(', '))

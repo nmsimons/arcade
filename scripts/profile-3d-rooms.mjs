@@ -70,6 +70,7 @@ await writeFile(join(out, 'profile.log'), log.join(''))
 
 const median = values => { const s = values.filter(v => typeof v === 'number').toSorted((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : null }
 const ratio = (a, b) => a && b ? +(b / a).toFixed(2) : null
+const total = values => values.reduce((sum, value) => sum + (value ?? 0), 0)
 const summary = { browser: results.find(r => r.report)?.report.browser, gpu: results.find(r => r.report)?.report.gpu, commit: results.find(r => r.report)?.report.commit, sizes: sizes.split(','), rooms: [] }
 for (const { file, name, report, error } of results) {
   if (!report) { summary.rooms.push({ file, name, error }); continue }
@@ -82,6 +83,8 @@ for (const { file, name, report, error } of results) {
         fps: median(runs.map(r => r.fps)), cpuP50: median(runs.map(r => r.frameCpuMs.p50)), cpuP95: median(runs.map(r => r.frameCpuMs.p95)),
         cpuP99: median(runs.map(r => r.frameCpuMs.p99)), missed: median(runs.map(r => r.missedFrames)), entryHitchMs: median(runs.map(r => r.entryHitchMs)), loadMs: median(runs.map(r => r.loadMs)),
         backing: [...new Set(runs.map(r => r.backing))].join(' | '), errors: [...new Set(runs.flatMap(r => r.errors))],
+        // Who drew the measured frames (profile-frame-owner.mjs), summed over the episodes.
+        frames: total(runs.map(r => r.rendered?.frames)), framesBy3d: total(runs.map(r => r.rendered?.by3d)), framesByToday: total(runs.map(r => r.rendered?.byToday)), framesByNeither: total(runs.map(r => r.rendered?.byNeither)),
       }
     }
     row.cpuP50Ratio = ratio(row.webgl.cpuP50, row['3d'].cpuP50)
@@ -98,8 +101,6 @@ for (const { file, name, report, error } of results) {
   }
   summary.rooms.push(room)
 }
-await writeFile(join(out, 'summary.json'), JSON.stringify(summary, null, 1) + '\n')
-
 const lines = [`# 3D renderer performance pass`, '', `Browser ${summary.browser}, GPU ${summary.gpu}, commit ${summary.commit}.`, '',
   'Main thread frame time (ms, median of episodes) and frame rate, today\'s WebGL against 3D. The bar on the reference laptop at 1280x800@1.5:',
   '58 fps or better, the GPU process under 60% busy, main thread no higher than today\'s.', '',
@@ -114,5 +115,15 @@ lines.push('', 'Traced at the largest size (today / 3D):', '', '| Room | GPU pro
 const tracedPair = (room, key) => `${room.traced.webgl[key] ?? '-'} / ${room.traced['3d'][key] ?? '-'}`
 for (const room of summary.rooms) if (!room.error)
   lines.push(`| ${room.name} | ${tracedPair(room, 'gpuProcessBusyPercent')} | ${tracedPair(room, 'garbageKBPerFrame')} | ${tracedPair(room, 'gcPercent')} | ${tracedPair(room, 'gcWorstMs')} | ${tracedPair(room, 'drawCallsPerFrame')} | ${tracedPair(room, 'trianglesPerFrame')} | ${tracedPair(room, 'uploadKBPerFrame')} | ${tracedPair(room, 'gpuMemoryMB')} |`)
+// Who drew: the profiler refuses a 3D episode with a frame that was not the 3D renderer's, so a room listed here passed.
+const drew = { frames: 0, by3d: 0, todayFrames: 0, byToday: 0, byCanvas: 0 }
+for (const room of summary.rooms) for (const row of Object.values(room.sizes ?? {})) {
+  drew.frames += row['3d'].frames; drew.by3d += row['3d'].framesBy3d
+  drew.todayFrames += row.webgl.frames; drew.byToday += row.webgl.framesByToday; drew.byCanvas += row.webgl.framesByNeither
+}
+summary.drew = drew
+lines.push('', `Who drew the timed frames, counted a frame at a time: the 3D renderer drew ${drew.by3d} of the ${drew.frames} measured as 3D; `
+  + `of the ${drew.todayFrames} measured as today's, its WebGL renderer drew ${drew.byToday} and Canvas ${drew.byCanvas}.`)
+await writeFile(join(out, 'summary.json'), JSON.stringify(summary, null, 1) + '\n')
 await writeFile(join(out, 'summary.md'), lines.join('\n') + '\n')
 console.log(`\nSummary: ${join(out, 'summary.md')}`)

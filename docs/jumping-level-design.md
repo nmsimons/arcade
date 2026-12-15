@@ -671,6 +671,29 @@ space around them. Inspect them at gameplay scale, including while moving.
 Cleanliness comes from fewer purposeful elements and disciplined use of the
 existing palette, textures, and text styles.
 
+### Light the stations, not the shadows
+
+In a night room, give each place the player works one lamp and leave the travel
+between them dim. A beam is narrow near its fixture and runs until it meets
+terrain, so mount the lamp high (under a pipe run or a ceiling) and let the pool
+take in the whole station. Do not answer each shadow with another lamp: Return
+Address first shipped with 16 identical lamps, and their cones tiled the wall
+into a sawtooth that cut through every sign. Six lamps, one per station and one
+at each track field, read as a plan.
+
+Compose each station as a stack on its lamp's centre line: the lamp, whatever
+name or status display the station needs, then the machine. Keep lettering wholly inside a pool or wholly
+outside it; a cone edge or a platform's shadow crossing a stencil splits it into
+two tones. Message screens keep their own glow, so size them to their words
+(at font size 20, 12 units a character and 26 a line, plus 24 of frame) and let
+them sit in or out of the light as the layout allows. Use one size for place
+names and one for control labels through a level.
+
+End every force field on something: a floor, an underside, a corner. A beam
+whose emitter hangs in open wall looks unfinished, and one running down the face
+of solid terrain does nothing there. When a switched lamp is the only light on a
+station, it is also that station's power indicator; say so in the level's note.
+
 ### Wing doors open one at a time, with their clues
 
 In a facility area, wire each level door to open the next, so a fresh save sees

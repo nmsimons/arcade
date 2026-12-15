@@ -394,11 +394,12 @@ test('ground cover is bare on the stop\'s actual paving only: elevated tops and 
   }
 })
 
-// docs/jumping-3d-stabilization.md, item 6: a valid bus stop must leave completely in 3D on either background. Without a
-// landscape nothing carries the bus on past the room's far edge yet, and how it should leave there is the owner's call,
-// so those cases are recorded as todo until it is designed.
+// docs/jumping-3d-stabilization.md, item 6: a bus stop before a landscape leaves completely in 3D. Without a landscape
+// nothing carries the bus on past the room's far edge. The owner, asked on 14 December 2026: "The bus works in its
+// current context. It is fine." Every bus stop there is stands before a landscape (Exit II), so no indoor departure
+// is designed and none is planned; the indoor cases stay todo, as a record of what such a level would show.
 for (const background of ['landscape', 'interior', 'none']) test(`in 3D the bus leaves completely, ${background === 'none' ? 'with no environment' : `before a${background === 'interior' ? 'n' : ''} ${background}`}`,
-  { todo: background === 'landscape' ? undefined : 'no indoor departure is designed: the bus vanishes at the far edge' }, async () => {
+  { todo: background === 'landscape' ? undefined : 'no indoor departure is designed, by the owner\'s decision: the bus vanishes at the far edge' }, async () => {
     const { busFarRoute, busPlacement } = await import('../src/games/jumping/world3d/bus3d.ts')
     const { busRoadDrop, BUS_RIDE_START } = await import('../src/games/jumping/busRoad.ts')
     const level = busLevel()

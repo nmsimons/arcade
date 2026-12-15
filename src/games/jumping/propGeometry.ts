@@ -19,10 +19,13 @@ export function boxShape(b: Pick<Prop, 'x' | 'y' | 'size' | 'angle' | 'gadget'>)
     return { looseProp: true, x: b.x - width / 2, y: b.y - ry - height / 2, w: width, h: height }
   }
   const c = Math.cos(b.angle), s = Math.sin(b.angle)
-  const points = [[-rx, -ry], [rx, -ry], [rx, ry], [-rx, ry]].map(([x, y]) => [b.x + x * c - y * s, b.y - ry + x * s + y * c] as Vec)
-  const x = Math.min(...points.map(p => p[0])), y = Math.min(...points.map(p => p[1]))
-  return { looseProp: true, x, y, w: Math.max(...points.map(p => p[0])) - x, h: Math.max(...points.map(p => p[1])) - y,
-    polygon: points.map(p => [p[0] - x, p[1] - y]) }
+  // The corners (-rx, -ry), (rx, -ry), (rx, ry) and (-rx, ry) turned and placed, without lists to find their bounds:
+  // this runs for every tilted prop each step.
+  const x0 = b.x + -rx * c - -ry * s, y0 = b.y - ry + -rx * s + -ry * c, x1 = b.x + rx * c - -ry * s, y1 = b.y - ry + rx * s + -ry * c
+  const x2 = b.x + rx * c - ry * s, y2 = b.y - ry + rx * s + ry * c, x3 = b.x + -rx * c - ry * s, y3 = b.y - ry + -rx * s + ry * c
+  const x = Math.min(x0, x1, x2, x3), y = Math.min(y0, y1, y2, y3)
+  return { looseProp: true, x, y, w: Math.max(x0, x1, x2, x3) - x, h: Math.max(y0, y1, y2, y3) - y,
+    polygon: [[x0 - x, y0 - y], [x1 - x, y1 - y], [x2 - x, y2 - y], [x3 - x, y3 - y]] }
 }
 
 const circleHulls = new Map<number, Vec[]>()

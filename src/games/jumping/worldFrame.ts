@@ -199,9 +199,16 @@ export class WebGLWorldFrame {
     }
     const tessellated = performance.now()
 
-    gl.render({ passes: builder.passes, textures: builder.textures, vertices: builder.vertexView }, retained.scenes, view,
-      { night, triangles: this.field, count: sun.count, shadow: ambient, ambient, lampAmbient, lamps: lamps.plans, beam, regions: regionPlan,
-        scale: view.lightScale ?? lightFieldScale(view.width, view.height) })
+    try {
+      gl.render({ passes: builder.passes, textures: builder.textures, vertices: builder.vertexView }, retained.scenes, view,
+        { night, triangles: this.field, count: sun.count, shadow: ambient, ambient, lampAmbient, lamps: lamps.plans, beam, regions: regionPlan,
+          scale: view.lightScale ?? lightFieldScale(view.width, view.height) })
+    } catch (error) {
+      // The GPU could not draw it (a target it could not make, a context lost before its event came): Canvas draws it.
+      const reason = `graphics failed: ${error instanceof Error ? error.message : String(error)}`
+      if (!this.declines[reason]) console.warn(`WebGL renderer: ${reason}; Canvas draws the frame.`)
+      return this.decline(reason)
+    }
     const drawn = performance.now()
     this.declined = null; this.frames++
     const t = this.totals, s = builder.stats

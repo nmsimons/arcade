@@ -69,9 +69,13 @@ export function gameCamera(width: number, height: number, p: Player, level: Jump
   const half = width / zoom / 2
   const leadLimit = Math.max(0, half - 72)
   const ahead = Math.max(-leadLimit, Math.min(leadLimit, lookAhead))
-  const walkOff = level.goal?.kind === 'walk-off'
+  // A level that ends outdoors at its right (walking off, or the bus driving away over the hill) keeps its edge out of
+  // view: past it is no more landscape.
+  // The bus's stop stops a little short of the edge: the 3D room's back, farther than the play plane, shows about 1.3% of
+  // the view's half width more, where the ground runs on past the edge without its grass.
+  const walkOff = level.goal?.kind === 'walk-off', bus = level.goal?.kind === 'bus'
   const cameraX = level.width < half * 2 - 80 ? walkOff ? level.width - half : level.width / 2
-    : Math.max(half - 40, Math.min(level.width - half + (walkOff ? 0 : 40), centerX + ahead))
+    : Math.max(half - 40, Math.min(level.width - half + (walkOff ? 0 : bus ? -half * .02 : 40), centerX + ahead))
   return { zoom, x: cameraX - half, y: vertical(zoom) }
 }
 

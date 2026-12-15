@@ -4,6 +4,7 @@ import { platformOutline, pointInside } from './geometry.ts'
 import type { Vec } from './geometry.ts'
 import { terrainDrawOrder } from './terrainOrder.ts'
 import { ArtPath } from './webgl/artPath.ts'
+import { busRoadDrop, onBusPaving } from './busRoad.ts'
 
 /** Decoration only; these choices never change terrain contacts or grip. */
 export const GROUND_COVERS = [
@@ -17,7 +18,7 @@ interface CoverPlan {
   outlines: readonly (readonly Vec[])[]; covers: (GroundCover | undefined)[]
   order: readonly number[]; legacy: string; roots: CoverRoot[]
 }
-const plans = new WeakMap<JumpLevel, CoverPlan>()
+const plans = new WeakMap<JumpLevel, Map<number, CoverPlan>>()
 const noise = (x: number, y: number) => {
   const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453
   return n - Math.floor(n)
@@ -31,11 +32,22 @@ function rootOwner(platforms: readonly Platform[], order: readonly number[], x: 
   return -1
 }
 
-/** Retain the decorative plan; geometry caches also detect edits made in place. */
-export function groundCoverRoots(level: JumpLevel): readonly CoverRoot[] {
+/**
+ * Retain the decorative plan; geometry caches also detect edits made in place.
+ * `row` plants another row of the same cover along the same tops, its roots between row 0's: the 3D renderer stands
+ * rows through the room's depth, so a top reads as planted ground rather than a fringe along its front. Row 0 is the
+ * side view's own.
+ */
+export function groundCoverRoots(level: JumpLevel, row = 0): readonly CoverRoot[] {
   const platforms = level.platforms, order = terrainDrawOrder(platforms), outlines = platforms.map(platformOutline)
-  const legacy = level.environment?.kind === 'landscape' ? JSON.stringify(level.environment.groundCover ?? []) : ''
-  const saved = plans.get(level)
+  // A bus stop's paving (busRoad.ts) is bare: nothing grows on the sidewalk or the road, nor within 6 of their outer
+  // ends. Tops at other heights over it, a ledge above the stop, grow as anywhere.
+  const stop = level.goal?.kind === 'bus' ? level.goal : undefined, drop = stop ? busRoadDrop(stop, platforms) : 0
+  const paved = (x: number, y: number) => !!stop && onBusPaving(stop, drop, x, y, 6)
+  const legacy = (level.environment?.kind === 'landscape' ? JSON.stringify(level.environment.groundCover ?? []) : '') + (stop ? `|${stop.x},${stop.y},${drop}` : '')
+  let rows = plans.get(level)
+  if (!rows) plans.set(level, rows = new Map())
+  const saved = rows.get(row), shift = row * 7 % 18
   if (saved && saved.order === order && saved.legacy === legacy && saved.outlines.length === outlines.length
     && platforms.every((p, i) => outlines[i] === saved.outlines[i] && p.groundCover === saved.covers[i])) return saved.roots
   const roots: CoverRoot[] = []
@@ -49,10 +61,11 @@ export function groundCoverRoots(level: JumpLevel): readonly CoverRoot[] {
       // undersides; curved terrain uses the same sampled outline as collision.
       if (dx <= 0 || Math.abs(dy) > dx) continue
       const slope = dy / dx, small = platforms[index].w < 18
-      const first = small ? platforms[index].x + platforms[index].w / 2 : Math.ceil((a[0] - 8) / 18) * 18 + 8
+      const first = small ? platforms[index].x + platforms[index].w / 2 : Math.ceil((a[0] - 8 - shift) / 18) * 18 + 8 + shift
       for (let gridX = first; gridX >= a[0] && gridX < b[0] - .01; gridX += small ? platforms[index].w : 18) {
-        const x = Math.max(a[0], Math.min(b[0] - .01, gridX + (small ? 0 : (noise(gridX, a[1]) - .5) * 9)))
+        const x = Math.max(a[0], Math.min(b[0] - .01, gridX + (small ? 0 : (noise(gridX, a[1] + row * 13) - .5) * 9)))
         const y = a[1] + (x - a[0]) * slope
+        if (paved(x, y)) continue
         if (rootOwner(platforms, order, x, y) === index) roots.push({ x, y, slope, type, terrain: index })
       }
     }
@@ -60,13 +73,14 @@ export function groundCoverRoots(level: JumpLevel): readonly CoverRoot[] {
   // Old files keep their sparse spans. An explicit terrain choice, including
   // None, supersedes them without rewriting authored assets on load.
   if (level.environment?.kind === 'landscape') for (const cover of level.environment.groundCover ?? []) {
-    for (let x = cover.x; x < cover.x + cover.w; x += 19) {
+    for (let x = cover.x + shift; x < cover.x + cover.w; x += 19) {
+      if (paved(x, cover.y)) continue
       const index = rootOwner(platforms, order, x, cover.y)
       if (index >= 0 && platforms[index].groundCover === undefined)
         roots.push({ x, y: cover.y, slope: 0, type: 'scrub', terrain: index, legacy: true })
     }
   }
-  plans.set(level, { outlines, covers: platforms.map(p => p.groundCover), order, legacy, roots })
+  rows.set(row, { outlines, covers: platforms.map(p => p.groundCover), order, legacy, roots })
   return roots
 }
 
@@ -82,6 +96,8 @@ const colors: Record<CoverType, readonly string[]> = {
   scrub: ['#7b8053', '#929264', '#a3a16f'],
   moss: ['#57794f', '#698c5e', '#7b9b6e'],
 }
+/** A cover's middle tone, its body colour. */
+export const groundCoverTone = (type: CoverType) => colors[type][1]
 /** World-space bounds, for culling artwork outside the view. */
 interface Box { x0: number; y0: number; x1: number; y1: number }
 const overlaps = (a: Box, b: Box) => a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1
@@ -114,8 +130,8 @@ function slices(roots: readonly CoverRoot[]) {
   }
   return [...groups.values()]
 }
-function coverArtwork(level: JumpLevel): CoverArtwork {
-  const roots = groundCoverRoots(level), saved = artwork.get(roots)
+function coverArtwork(level: JumpLevel, row = 0): CoverArtwork {
+  const roots = groundCoverRoots(level, row), saved = artwork.get(roots)
   if (saved) return saved
   const tufts: CoverArtwork['tufts'] = [], surfaces: CoverArtwork['surfaces'] = [], order = terrainDrawOrder(level.platforms)
   const tuftSlices = new Map<string, { bounds: Box; paths: Path2D[] }>()
@@ -194,11 +210,11 @@ function visibleBox(ctx: CanvasRenderingContext2D): Box | null {
 
 /** Blades stay behind rock. Cached world-space paths never shimmer with time
  * or camera movement and reuse the existing terrain artwork caches. */
-export function drawTerrainGroundCover(ctx: CanvasRenderingContext2D, level: JumpLevel) {
-  if (!groundCoverRoots(level).length) return
+export function drawTerrainGroundCover(ctx: CanvasRenderingContext2D, level: JumpLevel, row = 0) {
+  if (!groundCoverRoots(level, row).length) return
   const view = visibleBox(ctx)
   ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round'
-  for (const { type, slices } of coverArtwork(level).tufts) {
+  for (const { type, slices } of coverArtwork(level, row).tufts) {
     const visible = view ? slices.filter(slice => overlaps(slice.bounds, view)) : slices
     if (!visible.length) continue
     ctx.lineWidth = type === 'moss' ? 2.5 : 1.4

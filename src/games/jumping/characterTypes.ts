@@ -34,6 +34,11 @@ export interface CharacterAnimation {
   gait: GaitPose | null
   /** Positive looks up, negative looks down. */
   look: number
+  /** Stopped on a ladder: the climb distance it was last seen at, and how far the hands and feet have settled onto
+   * rungs (0 to 1; poses/climbingPose.ts). `ladder` is the ladder's index and `feet` the rung the rest settles onto
+   * (climbables.ts ladderRestRung; null when none is in reach), held from the stop until the blend back into the climb
+   * ends. Drawing only. */
+  ladderRest?: { at: number; amount: number; ladder?: number; feet?: number | null }
   ragdoll: ImpactRagdoll | null
   /** The get-up blend from a prone recovery toward the moving gait. It can outlast the physical fall. */
   recovery: { pose: AthletePose; time: number; facing: number } | null

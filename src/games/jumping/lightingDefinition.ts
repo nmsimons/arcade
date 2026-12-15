@@ -1,5 +1,5 @@
 import type { JumpLevel } from './level.ts'
-import { MAX_LEVEL_WIDTH } from './levelLimits.ts'
+import { MAX_LEVEL_WIDTH, MAX_ROBOTS } from './levelLimits.ts'
 import type { NamedObject } from './objectNames.ts'
 import { parseObjectName } from './objectNames.ts'
 import { objectReference } from './objectLabels.ts'
@@ -17,6 +17,8 @@ const DEFAULT_DAYLIGHT: LightingDefinition = { nightMode: false, ambient: 0, lig
 /** Existing files receive daylight without adding lighting settings to their saves. */
 export const lightingForLevel = (level: Pick<JumpLevel, 'lighting'>) => level.lighting ?? DEFAULT_DAYLIGHT
 export const MAX_LIGHTS = 20, LIGHT_RADIUS = 10
+/** The most light sources a valid level has: its lamps and a headlight on each of its robots. */
+export const MAX_LIGHT_SOURCES = MAX_LIGHTS + MAX_ROBOTS
 export const levelLightCount = (level: JumpLevel) => (level.lighting?.lights.length ?? 0) + (level.robots?.filter(robot => robot.headlight).length ?? 0)
 export const lightBounds = (light: Pick<LevelLight, 'x' | 'y'>) => ({ x: light.x - LIGHT_RADIUS, y: light.y - LIGHT_RADIUS, w: LIGHT_RADIUS * 2, h: LIGHT_RADIUS * 2 })
 export function lightingProblems(level: JumpLevel): string[] {

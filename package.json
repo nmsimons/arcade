@@ -30,6 +30,7 @@
     "profile:lab-stress": "node scripts/profile-lab-stress.mjs",
     "profile:lab-stress-browser": "node scripts/profile-lab-stress-browser.mjs",
     "profile:jumping-level": "node scripts/profile-jumping-level.mjs",
+    "profile:3d-rooms": "node scripts/profile-3d-rooms.mjs",
     "preview": "vite preview",
     "levels:index": "node scripts/jumping-levels.mjs index",
     "levels:sync": "node scripts/jumping-levels.mjs sync",

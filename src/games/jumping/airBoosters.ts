@@ -65,7 +65,12 @@ const TRIM_PUFF_PERIOD = .45, TRIM_PUFF_LIFE = .3, TRIM_PUFF_ALPHA = .65
 const SOLE: Point = [.2, 2.8]
 const NOZZLE_SWING = Math.PI * .4
 
-export function drawFootBoosters(ctx: CanvasRenderingContext2D, p: Player) {
+/**
+ * `flat`: draw a wisp of gas as flat fills (a pale heart on a grey cloud) in place of its radial gradient. The 3D
+ * renderer asks for it: a gradient cannot be recorded, so each puff handed its whole frame back to today's renderer
+ * and a floating robot's room flickered between the two (EVA).
+ */
+export function drawFootBoosters(ctx: CanvasRenderingContext2D, p: Player, flat = false) {
   const jets = footBoosters(p)
   if (!jets.length) return
   // The athlete's own transform (athleteDraw.ts): a wall's quarter turn, the ceiling mirror and the body's size.
@@ -79,6 +84,11 @@ export function drawFootBoosters(ctx: CanvasRenderingContext2D, p: Player) {
       // band inside the edge keeps it readable on pale walls as well as dark ones.
       const age = jet.puff, radius = 2.5 + age * 5, at = 3 + age * 12
       ctx.globalAlpha *= jet.alpha * (1 - age)
+      if (flat) {
+        ctx.save(); ctx.globalAlpha *= .55; ctx.fillStyle = '#cec7bc'; ctx.beginPath(); ctx.arc(at, 0, radius * .8, 0, Math.PI * 2); ctx.fill(); ctx.restore()
+        ctx.fillStyle = '#fffcf6'; ctx.beginPath(); ctx.arc(at, 0, radius * .4, 0, Math.PI * 2); ctx.fill()
+        ctx.restore(); continue
+      }
       const gas = ctx.createRadialGradient?.(at, 0, 0, at, 0, radius)
       if (gas) {
         gas.addColorStop(0, 'rgba(255, 252, 246, 1)'); gas.addColorStop(.5, 'rgba(206, 199, 188, .75)'); gas.addColorStop(1, 'rgba(206, 199, 188, 0)')

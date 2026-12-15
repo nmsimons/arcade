@@ -2,6 +2,8 @@ import { LightingRenderer, lightingPixelRatio } from './jumping/lightingRender'
 import { DEFAULT_ART_PIXEL_SIZE, artPixelRatio, crispPixelRatio, forcedPixelRatio, parseArtPixelSize, type ArtPixelSize } from './jumping/lightingBudget'
 import { WorldRenderer, worldRendererSetting } from './jumping/worldRenderer'
 import type { WebGLWorldFrame } from './jumping/worldFrame'
+import { castsOnThings, compare3d, PREVIEW_SAVE, showing3d, switch3d, switchCastOnThings } from './jumping/world3d/compare'
+import './jumping/world3d/compare.css'
 import { LabLogo } from '../branding/LabLogo'
 import { LAB_NAME } from '../branding/lab'
 import { lightingForLevel } from './jumping/lightingDefinition'
@@ -132,7 +134,12 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
   const editorPath = useRef(JUMPING_BUILTIN_BUILDER), playtests = useRef(new Map<number, { level: JumpLevel; path: string; builderPath: string }>())
   const editorRevision = useRef(0)
   const [routeNotice, setRouteNotice] = useState('')
-  const [playerStorage] = useState(() => gameStorage())
+  const [playerStorage] = useState(() => gameStorage(compare3d ? PREVIEW_SAVE : undefined))
+  // The 3D renderer's live comparison (jumping/world3d/compare.ts): which renderer draws, a held frame, hidden controls.
+  const [view3d, setView3d] = useState(showing3d)
+  const [frozen, setFrozen] = useState(false)
+  const [castOnThings, setCastOnThings] = useState(castsOnThings)
+  const [hideCompare, setHideCompare] = useState(false)
   const [repository] = useState(() => createDevLevelRepository())
   const builtIn = useBuiltInLevels(repository), devEditing = import.meta.env.DEV && !!repository
   const catalog = devEditing && !builtIn.restoring ? builtIn : initialCatalog
@@ -294,7 +301,7 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
     ? { passed: progress.passed, required: progress.required, complete: progress.complete, wings: progressRecords(campaign!, progress, levelsById, bestTime, trialsOf),
       released: gameReleased(levelsById, completed) } : null
   const unlocked = new Set(campaign || campaignError ? catalog.files
-    .filter(file => !progress || linkOpen(campaign!, progress, levelsById, file.level.id)).map(file => file.fileName) : [])
+    .filter(file => (compare3d && !isHubLevel(file.level)) || !progress || linkOpen(campaign!, progress, levelsById, file.level.id)).map(file => file.fileName) : [])
   // The library highlights the chosen level, or else the first open one, so a new save never starts on a locked tile.
   const highlighted = selected && unlocked.has(selected.fileName) ? selected.fileName : orderedFiles.find(file => unlocked.has(file.fileName) && !isHubLevel(file.level))?.fileName
   /** A section's heading row: its facility area, and in development an Edit button for it. None for the one plain list. */
@@ -516,6 +523,7 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
 
   /** `quiet` opens the paused screen without the pause sound, as the start screen does. */
   function changeScreen(next: Screen, reason?: string, quiet = false) {
+    if (compare3d && next !== 'playing') setFrozen(false)
     if (next === 'paused' && screenRef.current === 'playing') saveArea()
     if (next === 'paused' && (screenRef.current === 'playing' || screenRef.current === 'ending')) pauseReturn.current = screenRef.current
     if (next === 'menu' || next === 'building' || next === 'playing' && screenRef.current !== 'paused') endingScene.current = null
@@ -686,7 +694,9 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
     void beginPlay(file.level, false, `stress:${file.level.id}`)
   }
   function visit(path: string, state = {}) {
-    navigate(path, { state: { from: location.pathname, ...state } })
+    // The comparison keeps its switch in the address through the library and its courses.
+    navigate(compare3d && (path === JUMPING_LIBRARY || jumpingRoute(path).screen === 'level') ? { pathname: path, search: location.search } : path,
+      { state: { from: location.pathname, ...state } })
   }
   function returnTo(path: string) {
     if (location.state?.from === path) navigate(-1)
@@ -728,7 +738,7 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
   /** A problem opening a level: the library shows it in place, and anywhere else the facility shows it, paused. */
   function reportProblem(notice: string) {
     if (import.meta.env.DEV && libraryRoute) { changeScreen('menu'); setRouteNotice(notice); return }
-    const fromLibrary = import.meta.env.DEV && location.state?.from === JUMPING_LIBRARY
+    const fromLibrary = import.meta.env.DEV && (compare3d || location.state?.from === JUMPING_LIBRARY)
     navigate(fromLibrary ? JUMPING_LIBRARY : JUMPING_START, { replace: true, state: { notice } })
   }
   function cancelPreparation() {
@@ -928,6 +938,20 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
     setEndingPhase(busEndingFrame(endingScene.current).phase)
     if (finished) changeScreen('complete')
   })
+  function compareView() {
+    setView3d(switch3d())
+    paintFrame.current()
+    canvasRef.current?.focus({ preventScroll: true })
+  }
+  function castOnThingsSwitch() {
+    setCastOnThings(switchCastOnThings())
+    paintFrame.current()
+    canvasRef.current?.focus({ preventScroll: true })
+  }
+  function freezeFrame() {
+    setFrozen(value => !value)
+    canvasRef.current?.focus({ preventScroll: true })
+  }
   const handleKey = useEffectEvent((event: KeyboardEvent) => {
     if (import.meta.env.DEV && (event.code === 'Backquote' || event.key === '`') && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey
       && !event.isComposing && !preparing
@@ -937,6 +961,12 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
       return
     }
     if (devOpenRef.current) return
+    if (compare3d && screenRef.current === 'playing' && !event.altKey && !event.ctrlKey && !event.metaKey && !event.repeat && !testing) {
+      if (event.code === 'KeyV') { event.preventDefault(); compareView(); return }
+      if (event.code === 'KeyP') { event.preventDefault(); freezeFrame(); return }
+      if (event.code === 'KeyH') { event.preventDefault(); setHideCompare(value => !value); return }
+      if (event.code === 'KeyK') { event.preventDefault(); castOnThingsSwitch(); return }
+    }
     if (screenRef.current === 'ending' && !event.altKey && !event.ctrlKey && !event.metaKey) {
       if (event.target instanceof HTMLButtonElement) return
       if (event.code === 'Escape' || event.code === 'Space' || event.code === 'Enter') {
@@ -955,7 +985,7 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
     event.preventDefault()
     if (event.repeat) return
     if (event.code === 'Escape') changeScreen('paused')
-    else {
+    else if (!frozen) {
       if (event.code === 'Space' && !keys.current.has(event.code)) jumpQueue.current.push(true)
       if (event.code === 'KeyE') touch.gadgetAction('interact')
       if (event.code === 'KeyF') touch.gadgetAction('use')
@@ -976,6 +1006,8 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
     if (screenRef.current === 'playing' || screenRef.current === 'ending') changeScreen('paused', 'Paused after the screen orientation changed.')
   })
   const frameInput = useEffectEvent((now: number) => {
+    // A held frame stands still as a pause does, without covering the scene.
+    if (frozen) return null
     let pads: (Gamepad | null)[] = []
     try { pads = [...navigator.getGamepads?.() ?? []] } catch { /* Keyboard stays available. */ }
     const pad = controller.sample(pads, screenRef.current, now, document.hasFocus() && !document.hidden)
@@ -1030,8 +1062,9 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
     // WebGL draws the frames it covers on its own canvas over this one; Canvas draws the rest.
     const worldRenderer = new WorldRenderer(lightingRenderer, canvas, webglSetting)
     // Probes read how many frames WebGL drew and why any were left to Canvas.
-    const frameWindow = window as Window & { jumpingWorldFrame?: WebGLWorldFrame }
+    const frameWindow = window as Window & { jumpingWorldFrame?: WebGLWorldFrame; jumpingWorld3D?: WorldRenderer['world3d'] }
     if (worldRenderer.webgl) frameWindow.jumpingWorldFrame = worldRenderer.webgl
+    if (worldRenderer.world3d) frameWindow.jumpingWorld3D = worldRenderer.world3d
     // The context itself is deferred until a pointer, keyboard or controller action.
     const sound = new JumpingSoundSession(gameMusicBase())
     sound.setMusicMood(screenRef.current === 'paused' ? 'paused' : 'playing')
@@ -1241,6 +1274,7 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
       if (motionView && debugWindow.jumpingMotion === motionView) delete debugWindow.jumpingMotion
       if (renderView && debugWindow.jumpingRendering === renderView) delete debugWindow.jumpingRendering
       if (worldRenderer.webgl && frameWindow.jumpingWorldFrame === worldRenderer.webgl) delete frameWindow.jumpingWorldFrame
+      if (worldRenderer.world3d && frameWindow.jumpingWorld3D === worldRenderer.world3d) delete frameWindow.jumpingWorld3D
       cancelAnimationFrame(frame); observer.disconnect()
       window.removeEventListener('keydown', handleKey); window.removeEventListener('keyup', keyup)
       window.removeEventListener('blur', suspend); document.removeEventListener('visibilitychange', visibility)
@@ -1253,6 +1287,14 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
     <canvas ref={canvasRef} tabIndex={0} role="img" aria-label={challenge ? isHubLevel(trial) ? trial.name : `${trial.name}: reach the exit` : `${LAB_NAME} movement playground`}
       onPointerDown={event => { if (event.pointerType === 'mouse' && event.button === 0 && screenRef.current === 'playing') { touch.gadgetAction('use'); canvasRef.current?.focus() } }} />
     {screen === 'playing' && <>
+      {compare3d && !devOpen && !hideCompare && !testing && <nav className="lab-3d-compare" aria-label="Renderer comparison">
+        <button type="button" onClick={compareView} aria-keyshortcuts="V" title="Switch renderer (V) · Hide controls (H)">
+          <span aria-live="polite">{view3d ? '3D' : 'Today'}</span> <kbd>V</kbd>
+        </button>
+        <button type="button" onClick={freezeFrame} aria-keyshortcuts="P" title="Hold this frame (P)">{frozen ? 'Resume' : 'Hold'} <kbd>P</kbd></button>
+        <button type="button" onClick={castOnThingsSwitch} aria-keyshortcuts="K" title="Loose things shadow each other: a trial (K)">Cast on things: {castOnThings ? 'on' : 'off'} <kbd>K</kbd></button>
+        <button type="button" onClick={() => visit(JUMPING_LIBRARY)}>Levels</button>
+      </nav>}
       {!devOpen && <JumpingTouchControls canvasRef={canvasRef} reader={touch} active available={touchAvailable}
         gadgets={!!trial.props?.some(prop => prop.gadget)}
         onTouch={() => setTouchAvailable(true)} onPause={() => changeScreen('paused')} />}

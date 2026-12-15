@@ -2,7 +2,7 @@ import { createPlayer, PLATFORMS, stepPlayer, CLIMBABLES } from './helpers/jumpi
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { NEUTRAL_INPUT, STEP } from '../src/games/jumping/model.ts'
-import { climbContact, createRope, ropeImpulse, ropePoint, stepRope } from '../src/games/jumping/climbables.ts'
+import { climbContact, climbGait, createRope, ladderRestRung, ladderStance, ropeImpulse, ropePoint, stepRope } from '../src/games/jumping/climbables.ts'
 import { athletePose } from '../src/games/jumping/athlete.ts'
 
 function advance(p, seconds, input = {}, world = PLATFORMS) {
@@ -272,4 +272,14 @@ test('pushing extends the arms when space permits and bends them in a confined s
     const stopped = p.x; advance(p, .5, {}, world)
     assert.equal(p.x, stopped); assert.equal(p.pushing, null)
   }
+})
+
+test('a climber stopped on a ladder rests with hands and feet on rungs, near where the climb has it', () => {
+  for (let distance = 60; distance < 200; distance += 3.7) {
+    const hip = climbGait(distance, undefined, 400).hip, stance = ladderStance(ladderRestRung(hip, 400))
+    assert.equal(stance.feet % 14, 0, 'the feet stand on a rung'); assert.equal(stance.hands % 14, 0, 'the hands hold a rung')
+    assert.equal(stance.feet - stance.hands, 56)
+    assert.ok(Math.abs(stance.hip - hip) <= 9, `the body eases at most about half a rung: ${stance.hip - hip}`)
+  }
+  assert.equal(ladderRestRung(climbGait(30, undefined, 60).hip, 60), null, 'a ladder too short for the stance has none')
 })

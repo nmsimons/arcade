@@ -1,12 +1,14 @@
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createPlayer, stepPlayer, NEUTRAL_INPUT, STEP } from '../src/games/jumping/model.ts'
 import { staticContactWorld, playerContactBody } from '../src/games/jumping/playerContacts.ts'
 import { presentedAthletePose } from '../src/games/jumping/athletePose.ts'
 import { createRope } from '../src/games/jumping/climbables.ts'
-import { enterSizeFrame, inSizeFrame, leaveSizeFrame } from '../src/games/jumping/sizeFrame.ts'
+import { enterSizeFrame, inSizeFrame, leaveSizeFrame, restoreSizeFrame, walkSizedBody } from '../src/games/jumping/sizeFrame.ts'
 import { createRun, stepRun } from './helpers/jumping-active-run.mjs'
 import { blankTrial } from '../src/games/jumping/level.ts'
+import { goldenScripts, loadGame } from './helpers/jumping-golden.mjs'
 
 // A body of size s in a world is the player in that world shrunk by s (src/games/jumping/sizeFrame.ts): stepped
 // side by side with the same input, the large body stays exactly s times the small one, and poses alike.
@@ -181,4 +183,123 @@ test('Rbot holding one rope leaves a level\'s other ropes out of the rope solver
   const perValue = writes / (5 * 81 * 4 * 6)
   // Rbot's own step carries every rope into its frame and back once: two writes a value. Never once a pass.
   assert.ok(perValue <= 4, `${perValue.toFixed(1)} writes to each other rope value a step`)
+})
+
+// The frame's record of what entered was once a map of maps of { original, entered } records, and its particles were
+// read and written through a list of their keys. A held rope enters the frame on every pass of the rope solver, so
+// both were rewritten (src/games/jumping/sizeFrame.ts). Here is that form, over the same walk, to hold the new one to.
+const NODE_KEYS = ['x', 'y', 'oldX', 'oldY']
+function referenceEnter(p, size, allRopes = false, world, gripOnly = false) {
+  const frame = { size, entered: new Map(), nodes: new Map() }
+  const record = (target, key, value) => {
+    const values = frame.entered.get(target) ?? new Map()
+    frame.entered.set(target, values)
+    values.set(key, { original: target[key], entered: value }); target[key] = value
+  }
+  walkSizedBody(p, {
+    length: (target, key) => record(target, key, target[key] / size),
+    reference: (target, key, map) => { const value = target[key]; if (value) record(target, key, map(value)) },
+    nodes: list => {
+      const original = new Float64Array(list.length * 4), entered = new Float64Array(list.length * 4)
+      for (let i = 0; i < list.length; i++) {
+        const node = list[i]
+        for (let k = 0; k < 4; k++) { const key = NODE_KEYS[k], value = node[key]; original[i * 4 + k] = value; entered[i * 4 + k] = node[key] = value / size }
+      }
+      frame.nodes.set(list, { nodes: list.slice(), original, entered })
+    },
+  }, size, allRopes, world, gripOnly)
+  if (p.anim.pending) throw new Error('A sized body animates every step; its deferred animation would hold world references.')
+  return frame
+}
+function referenceRestore(frame) {
+  for (const [target, values] of frame.entered) for (const [key, { original }] of values) target[key] = original
+  for (const { nodes, original } of frame.nodes.values()) for (let i = 0; i < nodes.length; i++) {
+    for (let k = 0; k < 4; k++) nodes[i][NODE_KEYS[k]] = original[i * 4 + k]
+  }
+}
+function referenceLeave(p, frame, allRopes = false, world, gripOnly = false) {
+  const { size } = frame
+  const restore = (target, key, convert) => {
+    const before = frame.entered.get(target)?.get(key)
+    target[key] = before && before.entered === target[key] ? before.original : convert(target[key])
+  }
+  walkSizedBody(p, {
+    length: (target, key) => restore(target, key, value => value * size),
+    reference: (target, key, map) => restore(target, key, value => value && map(value)),
+    nodes: list => {
+      const entered = frame.nodes.get(list)
+      let moved
+      for (let i = 0; i < list.length; i++) {
+        const node = list[i]
+        let at = entered?.nodes[i] === list[i] ? i : -1
+        if (at < 0 && entered) at = (moved ??= new Map(entered.nodes.map((n, j) => [n, j]))).get(list[i]) ?? -1
+        for (let k = 0; k < 4; k++) {
+          const key = NODE_KEYS[k], value = node[key]
+          node[key] = at >= 0 && entered.entered[at * 4 + k] === value ? entered.original[at * 4 + k] : value * size
+        }
+      }
+    },
+  }, undefined, allRopes, world, gripOnly)
+}
+
+/** Every number reachable from a body's state, in a fixed order: two clones list theirs alike. */
+function numbers(root) {
+  const found = [], seen = new Set()
+  const visit = value => {
+    if (!value || typeof value !== 'object' || seen.has(value)) return
+    seen.add(value)
+    for (const key of Object.keys(value)) if (typeof value[key] === 'number') found.push([value, key]); else visit(value[key])
+  }
+  visit(root)
+  return found
+}
+/** What a step in the frame might do: change some values, write others unchanged, swap, rearrange and add particles. */
+function disturb(p, random) {
+  for (const [target, key] of numbers(p)) {
+    const roll = random()
+    if (roll < .08) target[key] = target[key] * 1.25 + 1
+    else if (roll < .12) target[key] = target[key] + 0
+    else if (roll < .13) target[key] = -0
+  }
+  const rope = p.climbing?.rope
+  if (rope) {
+    const at = Math.floor(random() * rope.nodes.length)
+    if (random() < .4) rope.nodes[at] = { ...rope.nodes[at], x: rope.nodes[at].x + 3 }
+    if (random() < .3) rope.nodes.reverse()
+    if (random() < .2) rope.nodes.push({ x: 1, y: 2, oldX: 3, oldY: 4 })
+    if (random() < .3 && rope.bends.length) rope.bends[0] = [5, 6]
+  }
+  if (p.climbing && random() < .3) p.climbing.wallContact = { x: 7, side: 1, time: .1 }
+}
+
+test('a sized body enters and leaves its frame exactly as the form the record replaced, on bodies from real runs', async () => {
+  const game = await loadGame(), random = (seed => () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32)(29)
+  const modes = [[false, undefined, true], [false, undefined, false], [true, undefined, false], [false, { colliders: [] }, false]]
+  let compared = 0, holding = 0
+  for (const file of ['scaffold5.jump-level.json', 'Ascent.jump-level.json']) {
+    const entry = goldenScripts(game).find(e => e.file === file && e.key.endsWith('|runner'))
+    const run = game.createRun(game.parseLevel(JSON.parse(readFileSync(new URL(entry.url), 'utf8'))))
+    game.stepRun(run, game.NEUTRAL_INPUT, game.entranceDuration(run.entrance))
+    let tick = 0
+    for (const { frames, input } of entry.script) for (let i = 0; i < frames && tick < 600; i++, tick++) {
+      game.stepRun(run, { ...game.NEUTRAL_INPUT, ...input })
+      if (tick % 6) continue
+      for (const body of [run.player, ...run.robots.flatMap(robot => robot.actor ? [robot.actor] : [])]) {
+        if (body.anim.pending) continue
+        if (body.climbing?.rope) holding++
+        for (const [allRopes, world, gripOnly] of modes) {
+          const ours = structuredClone(body), theirs = structuredClone(body), seed = Math.floor(random() * 2 ** 32), size = body.size ?? SIZE
+          const frame = enterSizeFrame(ours, size, allRopes, world, gripOnly), before = referenceEnter(theirs, size, allRopes, world, gripOnly)
+          assert.deepStrictEqual(ours, theirs, `${file} tick ${tick}: entered alike`)
+          const seeded = (s => () => (s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32)
+          disturb(ours, seeded(seed)); disturb(theirs, seeded(seed))
+          if (random() < .2) { restoreSizeFrame(frame); referenceRestore(before) }
+          else { leaveSizeFrame(ours, frame, allRopes, world, gripOnly); referenceLeave(theirs, before, allRopes, world, gripOnly) }
+          assert.deepStrictEqual(ours, theirs, `${file} tick ${tick}: left alike`)
+          compared++
+        }
+      }
+    }
+  }
+  assert.ok(compared > 600 && holding > 20, `${compared} comparisons, ${holding} bodies on a rope`)
 })

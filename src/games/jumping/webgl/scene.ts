@@ -37,7 +37,8 @@ export type { Box }
 type Sized = CanvasImageSource & { width: number; height: number }
 /** A texture and how world positions map to its coordinates. `mask` textures colour their coverage with the vertex colour. */
 export interface TexturePaint { source: Sized; toTexture: Matrix; repeat: boolean; smooth: boolean }
-interface Lit { light: Light | null }
+/** `plane`: the 3D renderer's plane (world3d/), when it set one. */
+interface Lit { light: Light | null; plane?: number }
 export type Pass =
   /** Triangles drawn directly: convex fills, opaque strokes, textured quads. */
   | Lit & { kind: 'direct'; draw: Range; depth: number; texture: number; box: Box }
@@ -50,10 +51,12 @@ export type Pass =
   /** A retained layer, drawn here in the frame's order with this clip depth and light. */
   | Lit & { kind: 'scene'; name: string; depth: number }
   /** An airborne effect over the whole view (glFrame.ts), drawn here in the frame's order. */
-  | { kind: 'effect'; name: 'beam' | 'unbeam' | 'glow'; depth: number }
+  | { kind: 'effect'; name: 'beam' | 'unbeam' | 'glow'; depth: number; plane?: number }
   /** `end` is the index of the pass that removes this clip (or the pass count): nothing between draws outside `box`. */
-  | { kind: 'clip'; wind: Range; cover: Range; evenOdd: boolean; depth: number; box: Box; end: number }
-  | { kind: 'unclip'; cover: Range; depth: number; box: Box }
+  | { kind: 'clip'; wind: Range; cover: Range; evenOdd: boolean; depth: number; box: Box; end: number; plane?: number }
+  | { kind: 'unclip'; cover: Range; depth: number; box: Box; plane?: number }
+  /** The 3D renderer's solids (world3d/), drawn here in the frame's order inside the clips at `depth`. */
+  | { kind: 'mesh'; name: string; depth: number; plane?: number }
 
 export interface Scene {
   /** Interleaved vertices: FLOATS_PER_VERTEX floats, then four colour bytes, straight (the shader premultiplies, as Canvas blends). */
@@ -79,6 +82,11 @@ const premultiplied = (rgba: Rgba, alpha: number): Rgba => {
 }
 const sameLight = (a: Light | null, b: Light | null) => a === b || !!a && !!b && a.floor === b.floor && a.receives === b.receives
 const union = (a: Box, b: Box): Box => ({ x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) })
+/** Bounds apart by more than float rounding of the vertices, so that no sample can be inside both shapes. */
+const apart = (a: Box, b: Box) => a.x1 + APART < b.x0 || b.x1 + APART < a.x0 || a.y1 + APART < b.y0 || b.y1 + APART < a.y0
+const APART = .1
+/** The widest, and tallest, a group of joined stencilled fills may reach, in world units (SceneBuilder.stencilFill). */
+const FILL_SPAN = 1024
 const sameMatrix = (a: Matrix, b: Matrix) => a.a === b.a && a.b === b.b && a.c === b.c && a.d === b.d && a.e === b.e && a.f === b.f
 
 /** How finely each of a transformed arc's arguments is keyed: its matrix and angles to 1/65536, its centre (relative) and radii to 1/256. */
@@ -200,6 +208,10 @@ export class SceneBuilder {
   private view: BuildView | null = null
   private device: Matrix = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }
   private fromDevice: Matrix = this.device
+  /** The 3D renderer's planes: each one's world-to-device transform, by index (world3d/). */
+  private planes: readonly Matrix[] = []
+  private plane: number | undefined = undefined
+  private cameraDevice: Matrix = this.device
   private keyBuffer = new Float64Array(1024)
   private scratch: number[] = []
   /** Fans over a unit circle from angle 0, as (cos, sin) pairs, by segment count (negative for anticlockwise). */
@@ -218,12 +230,12 @@ export class SceneBuilder {
    * frame's cache passes a nearby step so its shapes outlive small zoom changes.
    * A frame also gives its view, whose own zoom places sprites on screen.
    */
-  reset(zoom: number, view: BuildView | null = null) {
-    this.count = 0; this.passes = []; this.textures = []; this.clipPasses.clear(); this.unsupported = null
-    this.zoom = zoom; this.view = view
+  reset(zoom: number, view: BuildView | null = null, planes: readonly Matrix[] = []) {
+    this.count = 0; this.passes = []; this.textures = []; this.clipPasses.clear(); this.unsupported = null; this.fillPass = null; this.fillGroup.length = 0
+    this.zoom = zoom; this.view = view; this.planes = planes; this.plane = undefined
     const z = view?.zoom ?? zoom
     this.device = view ? { a: z, b: 0, c: 0, d: z, e: -view.x * z, f: -view.y * z } : { a: z, b: 0, c: 0, d: z, e: 0, f: 0 }
-    this.fromDevice = invert(this.device)
+    this.fromDevice = invert(this.device); this.cameraDevice = this.device
     this.stats = { ops: 0, hits: 0, misses: 0, sprites: 0, ellipses: 0 }
     if (this.cache) {
       if (this.cache.zoom !== zoom) { this.cache.clear(); this.cache.zoom = zoom }
@@ -274,11 +286,44 @@ export class SceneBuilder {
   }
   private direct(draw: Range, depth: number, texture: number, light: Light | null, box: Box) {
     if (!draw.count) return
-    const last = this.passes.at(-1)
-    // Consecutive direct draws with the same clip, paint and light share one draw call.
-    if (last?.kind === 'direct' && last.depth === depth && last.texture === texture && sameLight(last.light, light) && last.draw.first + last.draw.count === draw.first) {
+    const last = this.passes.at(-1), plane = this.plane
+    // Consecutive direct draws with the same clip, paint, light and plane share one draw call.
+    if (last?.kind === 'direct' && last.depth === depth && last.texture === texture && sameLight(last.light, light) && last.plane === plane && last.draw.first + last.draw.count === draw.first) {
       last.draw.count += draw.count; last.box = union(last.box, box)
-    } else this.passes.push({ kind: 'direct', draw, depth, texture, light, box })
+    } else this.passes.push(plane === undefined ? { kind: 'direct', draw, depth, texture, light, box } : { kind: 'direct', draw, depth, texture, light, box, plane })
+  }
+  /**
+   * A stencilled fill, joined to the last pass when that is a stencilled fill drawn the same way whose shapes none
+   * touch this one's bounds: no sample is then in two of them, so one winding and one cover draw each as its own
+   * would (a level's speckles and stains, many translucent paths of overlapping rectangles, take a few passes, not
+   * one each). The joined bounds stay within FILL_SPAN so today's renderer still skips groups out of view.
+   */
+  private stencilFill(draw: Range, evenOdd: boolean, depth: number, texture: number, light: Light | null, box: Box) {
+    const last = this.passes.at(-1), plane = this.plane, group = this.fillGroup
+    if (last?.kind === 'stencil-fill' && last === this.fillPass && last.depth === depth && last.texture === texture && last.evenOdd === evenOdd
+      && sameLight(last.light, light) && last.plane === plane && last.wind === last.cover && last.wind.first + last.wind.count === draw.first
+      && Math.max(last.box.x1, box.x1) - Math.min(last.box.x0, box.x0) <= FILL_SPAN && Math.max(last.box.y1, box.y1) - Math.min(last.box.y0, box.y0) <= FILL_SPAN
+      && group.every(other => apart(other, box))) {
+      last.wind.count += draw.count; last.box = union(last.box, box); group.push(box)
+      return
+    }
+    const pass: Pass = { kind: 'stencil-fill', wind: draw, cover: draw, evenOdd, depth, texture, light, box }
+    this.push(pass); this.fillPass = pass; group.length = 0; group.push(box)
+  }
+  /** The stencilled fill passes may join (stencilFill), and the bounds of the shapes it holds. */
+  private fillPass: Pass | null = null
+  private fillGroup: Box[] = []
+  /** Draw on the 3D renderer's plane `plane` from here: sprites and glows are placed with its transform. */
+  private usePlane(plane: number | undefined) {
+    if (plane === this.plane) return
+    this.plane = plane
+    this.device = plane === undefined ? this.cameraDevice : this.planes[plane] ?? this.cameraDevice
+    this.fromDevice = invert(this.device)
+  }
+  /** A pass on the current plane (the 3D renderer's), as `pass` with the plane added when there is one. */
+  private push(pass: Pass) {
+    if (this.plane !== undefined && pass.kind !== 'scene') (pass as { plane?: number }).plane = this.plane
+    this.passes.push(pass)
   }
 
   /**
@@ -439,6 +484,7 @@ export class SceneBuilder {
     for (let index = 0; index < ops.length; index++) {
       const op = ops[index]
       this.stats.ops++
+      if (this.planes.length) this.usePlane(op.plane)
       switch (op.kind) {
         case 'fill': {
           if (op.shadow) this.glow(op)
@@ -452,7 +498,7 @@ export class SceneBuilder {
           if (!shape.vertices.length) break
           const draw = this.emit(shape.vertices, color, shape.dx, shape.dy, shape.ux, shape.uy)
           if (shape.direct) this.direct(draw, op.depth, texture, op.light, op.box)
-          else this.passes.push({ kind: 'stencil-fill', wind: draw, cover: draw, evenOdd: op.rule === 'evenodd', depth: op.depth, texture, light: op.light, box: op.box })
+          else this.stencilFill(draw, op.rule === 'evenodd', op.depth, texture, op.light, op.box)
           break
         }
         case 'stroke': {
@@ -467,14 +513,14 @@ export class SceneBuilder {
           if (this.opaque(op.paint, op.alpha) || thin && op.paint.kind === 'pattern') this.direct(draw, op.depth, texture, op.light, op.box)
           else if (thin && op.paint.kind === 'color') {
             const cover = this.emit(rectVertices(op.box), color)
-            this.passes.push({ kind: 'thin-max', draw, cover, color: premultiplied(op.paint.rgba, op.alpha), depth: op.depth, light: op.light, box: op.box })
-          } else this.passes.push({ kind: 'stroke-once', draw, depth: op.depth, texture, light: op.light, box: op.box })
+            this.push({ kind: 'thin-max', draw, cover, color: premultiplied(op.paint.rgba, op.alpha), depth: op.depth, light: op.light, box: op.box })
+          } else this.push({ kind: 'stroke-once', draw, depth: op.depth, texture, light: op.light, box: op.box })
           break
         }
         case 'clip': {
           const shape = this.shape(2, op.commands, op.rule === 'evenodd', false, null)
           const wind = this.emit(shape.vertices, 0, shape.dx, shape.dy, shape.ux, shape.uy), box = op.box
-          this.passes.push({ kind: 'clip', wind, cover: wind, evenOdd: op.rule === 'evenodd', depth: op.depth, box, end: Infinity })
+          this.push({ kind: 'clip', wind, cover: wind, evenOdd: op.rule === 'evenodd', depth: op.depth, box, end: Infinity })
           this.clipPasses.set(index, this.passes.length - 1)
           break
         }
@@ -484,14 +530,17 @@ export class SceneBuilder {
           const opened = this.passes[at]
           if (opened.kind !== 'clip') break
           opened.end = this.passes.length
-          this.passes.push({ kind: 'unclip', cover: opened.cover, depth: op.depth, box: opened.box })
+          this.push({ kind: 'unclip', cover: opened.cover, depth: op.depth, box: opened.box })
           break
         }
         case 'scene':
-          this.passes.push({ kind: 'scene', name: op.name, depth: op.depth, light: op.light })
+          this.passes.push(op.plane === undefined ? { kind: 'scene', name: op.name, depth: op.depth, light: op.light } : { kind: 'scene', name: op.name, depth: op.depth, light: op.light, plane: op.plane })
           break
         case 'effect':
-          this.passes.push({ kind: 'effect', name: op.name, depth: op.depth })
+          this.push({ kind: 'effect', name: op.name, depth: op.depth })
+          break
+        case 'mesh':
+          this.push({ kind: 'mesh', name: op.name, depth: op.depth })
           break
         case 'image': {
           const { image, matrix } = op
@@ -535,7 +584,7 @@ export class SceneBuilder {
     }
     const draw = this.emit(out, color), texture = this.patternTexture(op.paint)
     if (this.opaque(op.paint, op.alpha)) this.direct(draw, op.depth, texture, op.light, op.box)
-    else this.passes.push({ kind: 'stroke-once', draw, depth: op.depth, texture, light: op.light, box: op.box })
+    else this.push({ kind: 'stroke-once', draw, depth: op.depth, texture, light: op.light, box: op.box })
   }
 
   /** A sprite placed in device pixels, as a textured quad. */

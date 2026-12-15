@@ -1,5 +1,21 @@
 # LAB performance notes
 
+## December 14, 2026: the 3D renderer's out-of-view pass
+
+Measured and written up with the reference laptop's other passes, in
+[the out-of-view pass](jumping-3d-perf-laptop.md#the-out-of-view-pass). The 3D renderer replayed its retained
+scenes, the terrain above all, whole every frame. It now leaves out each pass whose box cannot reach the canvas, an
+exact test: the pictures are unchanged. Draws now follow the view: Spelunk III four times wide draws 72 calls a
+frame against 584 before, as many as the single room. GL calls fall by 60 to 93%, and the GPU process by up to 14
+points.
+
+## December 13, 2026: the simulation pass
+
+Measured and written up with the reference laptop's other passes, in
+[the simulation pass](jumping-3d-perf-laptop.md#the-simulation-pass). Two exact changes were made: the size frame
+a held rope enters on every solver pass keeps a flat record, and a sleeping prop's support query reads every
+solid's bounds once a step. Robot rope rooms step 13 to 31% faster, and the prop rooms up to 11%.
+
 ## November 30, 2026: render interpolation
 
 Physics runs in fixed 1/120 s steps, so a drawn frame used to show whichever step

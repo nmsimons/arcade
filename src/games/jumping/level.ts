@@ -1,5 +1,5 @@
 import { parseObjectName } from './objectNames.ts'
-import { MAX_LEVEL_WIDTH } from './levelLimits.ts'
+import { MAX_LEVEL_WIDTH, MAX_ROBOTS } from './levelLimits.ts'
 import { gradeTimes } from './grading.ts'
 import type { TimeTargets } from './grading.ts'
 import { objectReference } from './objectLabels.ts'
@@ -70,6 +70,7 @@ import type { EditorGroup } from './editorGroups.ts'
 import { parseToggleGroups } from './toggleGroups.ts'
 import type { ToggleGroup } from './toggleGroups.ts'
 import { parseEnvironment } from './environment.ts'
+import { BUS_ROAD } from './busRoad.ts'
 import type { LevelEnvironment } from './environment.ts'
 
 export const LEVEL_GRID_SIZE = 20
@@ -317,16 +318,25 @@ export function levelProblems(level: JumpLevel): string[] {
       const bounds = goalBounds(level.goal), door = level.goal.kind === 'overlook' ? bounds : goalDoor(level.goal)
       const left = level.goal.kind === 'bus' ? bounds.x : level.goal.kind === 'overlook' ? level.goal.x - 30 : Math.min(goalPoleX(level.goal) - 2, door.x)
       const right = level.goal.kind === 'bus' ? bounds.x + bounds.w : level.goal.kind === 'overlook' ? level.goal.x + 30 : Math.max(goalPoleX(level.goal) + 2, door.x + door.w)
-      const count = Math.ceil((right - left) / 8)
-      const supported = Array.from({ length: count + 1 }, (_, i) => left + (right - left) * i / count).every(x => {
-        const support = groundAt(terrain, x, level.goal.y, .15)
-        return support && Math.abs(support.angle) < .02
-      })
+      const flat = (from: number, to: number, y: number) => {
+        const count = Math.max(1, Math.ceil((to - from) / 8))
+        return Array.from({ length: count + 1 }, (_, i) => from + (to - from) * i / count).every(x => {
+          const support = groundAt(terrain, x, y, .15)
+          return support && Math.abs(support.angle) < .02 && Math.abs(support.y - y) < .5
+        })
+      }
+      const kerb = level.goal.x + BUS_ROAD.kerb
+      // A bus stop is paved (busRoad.ts): its sidewalk at the stop's ground up to the kerb, then the road, either in a bed
+      // cut below it to its far side or flush with the sidewalk under the bus.
+      const supported = level.goal.kind === 'bus'
+        ? flat(left, kerb - 2, level.goal.y) && (flat(kerb + 2, right, level.goal.y)
+          || flat(kerb + 2, Math.min(level.width, level.goal.x + BUS_ROAD.right), level.goal.y + BUS_ROAD.drop))
+        : flat(left, right, level.goal.y)
       const clearance = level.goal.kind === 'bus' ? { ...bounds, h: level.goal.y - bounds.y } : door
       const blocked = terrain.some(b => polygonIntersects([[clearance.x, clearance.y], [clearance.x + clearance.w, clearance.y],
         [clearance.x + clearance.w, clearance.y + clearance.h], [clearance.x, clearance.y + clearance.h]], b))
       if (!supported || blocked || bounds.x < 0 || bounds.x + bounds.w > level.width || bounds.y < 0 || level.goal.y > levelHeight(level)) {
-        issues.push(level.goal.kind === 'bus' ? 'Place the bus stop on continuous flat ground with a clear boarding approach inside the level.' : `Place the exit and indicator for ${objectReference(level, 'goal')} on a continuous flat surface, with a clear doorway inside the level.`)
+        issues.push(level.goal.kind === 'bus' ? `Place the bus stop on continuous flat ground with a clear boarding approach inside the level; a road's bed, if cut, runs ${BUS_ROAD.drop} below the stop from the kerb, ${-BUS_ROAD.kerb} left of the bus, to ${BUS_ROAD.right} right of it.` : `Place the exit and indicator for ${objectReference(level, 'goal')} on a continuous flat surface, with a clear doorway inside the level.`)
       }
     }
     const times = isPuzzleLevel(level) && gradeTimes(level)
@@ -703,7 +713,7 @@ export function parseLevel(value: unknown): JumpLevel {
         ...(t.behavior === undefined ? {} : { behavior: t.behavior as PlateBehavior }), ...(t.startsOn === undefined ? {} : { startsOn: t.startsOn as boolean }),
         ...(t.toggleGroup === undefined ? {} : { toggleGroup: t.toggleGroup as string }) }
     })
-    level.robots = list(v.robots, 30).map(item => {
+    level.robots = list(v.robots, MAX_ROBOTS).map(item => {
       const r = object(item), left = num(r.left, ROBOT_HALF_WIDTH, width - ROBOT_HALF_WIDTH - 50), right = num(r.right, left + 50, width - ROBOT_HALF_WIDTH)
       if (r.headlight !== undefined && typeof r.headlight !== 'boolean') fail()
       if (r.kind !== undefined && r.kind !== 'repulsor') fail()

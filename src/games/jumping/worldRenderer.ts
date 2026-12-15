@@ -19,6 +19,8 @@ import type { WorldFrameStats } from './worldFrame.ts'
 import type { LightingDefinition, LightingWorld } from './lightingModel.ts'
 import type { JumpLevel } from './level.ts'
 import { LIGHTING_PIXEL_BUDGET } from './lightingBudget.ts'
+import { World3DFrame } from './world3d/frame3d.ts'
+import { showing3d, world3dOn } from './world3d/compare.ts'
 
 /** The most pixels Canvas's lighting draws a frame at (it refuses a little more than its ordinary budget). */
 const CANVAS_PIXELS = LIGHTING_PIXEL_BUDGET.ordinary
@@ -42,12 +44,15 @@ export function worldRendererSetting(): WorldRendererSetting {
 export class WorldRenderer {
   readonly lighting: LightingRenderer
   readonly webgl: WebGLWorldFrame | null
+  /** The 3D world renderer (world3d/frame3d.ts), unless another renderer is asked for by name (world3d/compare.ts); it shares WebGL's canvas. */
+  readonly world3d: World3DFrame | null = null
   private readonly glCanvas: HTMLCanvasElement | null
   private shown = false
   /** A level whose frames WebGL has turned down: it stays with Canvas (and Canvas's budget) until another level. */
   private declinedLevel: JumpLevel | null = null
   /** Where Canvas draws a frame too large for its budget, before it is scaled up. */
   private reduced?: HTMLCanvasElement
+  private readonly listening = new AbortController()
 
   /**
    * `canvas` is the one Canvas draws on. WebGL's canvas goes after it, only
@@ -65,6 +70,13 @@ export class WorldRenderer {
       else { webgl.dispose(); webgl = null; glCanvas = null }
     }
     this.webgl = webgl; this.glCanvas = glCanvas
+    // Frames turned down while the context was lost are no reason to keep the level on Canvas's budget once it is back.
+    glCanvas?.addEventListener('webglcontextrestored', () => { this.declinedLevel = null }, { signal: this.listening.signal })
+    if (glCanvas && world3dOn) {
+      const world3d = new World3DFrame(glCanvas, setting === 'software', canvas ?? undefined)
+      if (world3d.available) this.world3d = world3d
+      else world3d.dispose()
+    }
   }
 
   /** Whether WebGL will draw `world`'s frames, so the game can size the canvas for it (see the module note). */
@@ -78,8 +90,12 @@ export class WorldRenderer {
     const advanced = this.lighting.advance(definition, world, dt)
     if (this.webgl && WebGLWorldFrame.covers(world, editor)) {
       const casters = this.lighting.casters(world, nightModeEnabled(advanced.lighting), shadows)
-      const stats = this.webgl.render(world, view, advanced.lighting, casters, advanced.sources)
+      const stats = (showing3d() ? this.world3d?.render(world, view, advanced.lighting, [...casters.fixed, ...casters.moving], advanced.sources, dt) : null)
+        ?? this.webgl.render(world, view, advanced.lighting, casters, advanced.sources)
       if (stats) {
+        // The 3D renderer turns a level down only for the machine (a lost context, a failed target), never for its art:
+        // drawing it again, it takes the level back from Canvas's budget.
+        if ('renderer' in stats && this.declinedLevel === world.level) this.declinedLevel = null
         this.show(true)
         // For browser tests only: the frame on the 2D canvas too, copied before it is presented.
         if (framesReported && this.glCanvas) {
@@ -115,6 +131,8 @@ export class WorldRenderer {
   }
 
   dispose() {
+    this.listening.abort()
+    this.world3d?.dispose()
     this.webgl?.dispose()
     if (this.reduced) this.reduced.width = this.reduced.height = 0
     if (!this.glCanvas) return

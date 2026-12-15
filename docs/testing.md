@@ -170,6 +170,28 @@ climbing, cancellation, pause and browser-default suppression. The same checks
 also run in Chromium. Automated pointer sequences establish input behavior;
 actual iPhone playtesting establishes gesture feel and system interruptions.
 
+UJG's 3D renderer needs hardware WebGL, which headless Chromium does not have, so
+the ordinary projects draw with Canvas. `JUMPING_WEBGL=1` swaps in four projects
+that drive the installed Edge on the GPU: `production-webgl` and
+`development-webgl`, where 3D is the default, and the two `*-edge-canvas`
+projects, the same browser with Canvas asked for. `jumpingWorld3d.dev.spec.mjs`
+is the suite that proves which renderer drew: for every animation frame of a
+scene it reads whether the 3D renderer finished a draw (`jumpingWorld3D.frames`),
+whether today's WebGL renderer or Canvas drew instead, and anything the renderer
+said about declining, and one frame that is not 3D's fails the scene. A renderer
+object on the page, or the comparison bar, proves nothing by itself. Its 3D tests
+skip by name without hardware WebGL and in the `*-edge-canvas` projects.
+
+```sh
+JUMPING_WEBGL=1 npm run test:browser -- --project=development-webgl jumpingWorld3d.dev.spec.mjs
+```
+
+Browser probes that read the camera or the robot's head (`jumping-wall`,
+`jumping-head`) get them on the game's canvas from every renderer, at the play
+plane's scale; the suite holds 3D to that. Some older specs compare pixels with
+the flat picture and fail under 3D by design; the stabilization hand-over lists
+the ones known on the reference laptop.
+
 Hard Vacuum's long recovery and departure checks pause the browser clock between actions and
 advance it in 100 ms batches. This draws at 10 Hz while retaining all 60 Hz
 physics steps within the six-step catch-up limit, instead of spending the test

@@ -876,14 +876,14 @@
   "climbables": {
     "ladders": [
       {
-        "x": 300,
+        "x": 310,
         "top": 230,
         "bottom": 465,
         "platform": -1,
         "side": 1
       },
       {
-        "x": 940,
+        "x": 930,
         "top": 230,
         "bottom": 465,
         "platform": -1,

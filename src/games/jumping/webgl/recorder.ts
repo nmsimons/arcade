@@ -3,9 +3,12 @@
  * world units, so the WebGL renderer can draw the same thing on the GPU. It
  * implements the part of Canvas the world's artwork uses: paths and `ArtPath`s,
  * rounded rectangles, fills and strokes (dashed too), clips, transforms, global
- * alpha, repeating patterns, text, images and shadows. Anything else marks the
- * recording unsupported, and the frame or layer stays on Canvas, never drawn
- * wrongly.
+ * alpha, repeating patterns, text, images and shadows. Anything else is left
+ * out of the recording, that one operation alone (the rest of the art, and its
+ * clips, transforms and paint, are kept), and marks the recording unsupported:
+ * `unsupported` is the first reason and `reasons` every distinct one. Today's
+ * WebGL renderer then leaves the whole frame or layer to Canvas, never drawing
+ * it wrongly; the 3D renderer draws the rest and names what it left out.
  *
  * A recording is made at one camera zoom: curves are flattened, and hairlines
  * measured, in that zoom's device pixels. Without a view (a retained layer,
@@ -35,7 +38,8 @@ export interface Shadow { blur: number; color: string; offsetX: number; offsetY:
 export interface Box { x0: number; y0: number; x1: number; y1: number }
 export interface StrokeStyle { width: number; cap: CanvasLineCap; join: CanvasLineJoin; miterLimit: number; dash: readonly number[]; dashOffset: number }
 
-interface Drawn { alpha: number; depth: number; light: Light | null; shadow: Shadow | null }
+/** `plane`, set only by the 3D renderer (world3d/), is the index of the plane in the room the artwork lies on. */
+interface Drawn { alpha: number; depth: number; light: Light | null; shadow: Shadow | null; plane?: number }
 export type DrawOp =
   | Drawn & { kind: 'fill'; commands: number[]; box: Box; rule: CanvasFillRule; paint: Paint }
   /** With `matrix`, a stroke drawn through a stretched transform: `commands` and `style` are in the space it was drawn in, and `matrix` takes it to the world, as Canvas strokes. */
@@ -46,11 +50,13 @@ export type DrawOp =
   /** The source rectangle of `image`, drawn into the unit square that `matrix` places in the world. */
   | Drawn & { kind: 'image'; image: Sized; sx: number; sy: number; sw: number; sh: number; matrix: Matrix; smooth: boolean }
   /** Where a retained layer (`name`) is drawn in the frame's order. */
-  | { kind: 'scene'; name: string; depth: number; light: Light | null }
+  | { kind: 'scene'; name: string; depth: number; light: Light | null; plane?: number }
   /** Where an airborne effect over the whole view is drawn in the frame's order: the beam haze (or its removal from the sky), or the lamps' glow. */
-  | { kind: 'effect'; name: 'beam' | 'unbeam' | 'glow'; depth: number }
-  | { kind: 'clip'; commands: number[]; box: Box; rule: CanvasFillRule; depth: number }
-  | { kind: 'unclip'; clip: number; depth: number }
+  | { kind: 'effect'; name: 'beam' | 'unbeam' | 'glow'; depth: number; plane?: number }
+  | { kind: 'clip'; commands: number[]; box: Box; rule: CanvasFillRule; depth: number; plane?: number }
+  | { kind: 'unclip'; clip: number; depth: number; plane?: number }
+  /** The 3D renderer's solids (world3d/): where the mesh `name` is drawn in the frame's order, inside the current clips. */
+  | { kind: 'mesh'; name: string; depth: number; plane?: number }
 
 export class RecordedPattern {
   matrix: Matrix = IDENTITY
@@ -62,8 +68,9 @@ export class RecordedPattern {
   }
 }
 
+type Style = string | RecordedPattern | UnsupportedPaint
 interface State {
-  m: Matrix; fillStyle: string | RecordedPattern; strokeStyle: string | RecordedPattern; lineWidth: number
+  m: Matrix; fillStyle: Style; strokeStyle: Style; lineWidth: number
   lineCap: CanvasLineCap; lineJoin: CanvasLineJoin; miterLimit: number; globalAlpha: number; clips: number[]
   globalCompositeOperation: GlobalCompositeOperation; filter: string; shadowBlur: number; shadowColor: string
   shadowOffsetX: number; shadowOffsetY: number; lineDash: number[]; lineDashOffset: number
@@ -117,6 +124,9 @@ export const invert = (m: Matrix): Matrix => {
   const a = m.d / det, b = -m.b / det, c = -m.c / det, d = m.a / det
   return { a, b, c, d, e: -(a * m.e + c * m.f), f: -(b * m.e + d * m.f) }
 }
+/** A paint the recorder cannot take (a gradient, a foreign pattern): what it fills or strokes is left out. */
+class UnsupportedPaint { readonly kind = 'unsupported' }
+const UNSUPPORTED_PAINT = new UnsupportedPaint()
 const toMatrix = (t: DOMMatrix2DInit): Matrix => ({ a: t.a ?? t.m11 ?? 1, b: t.b ?? t.m12 ?? 0, c: t.c ?? t.m21 ?? 0, d: t.d ?? t.m22 ?? 1, e: t.e ?? t.m41 ?? 0, f: t.f ?? t.m42 ?? 0 })
 
 /** Text metrics come from a real context with the same font; recording measures as Canvas would. */
@@ -134,26 +144,31 @@ export interface RecorderView { x: number; y: number; zoom: number; width: numbe
 
 export class GlRecorder {
   readonly ops: DrawOp[] = []
-  /** Why the recording cannot be drawn by WebGL, or null. */
+  /**
+   * Why the recording cannot be drawn whole by WebGL, or null: the first reason in `reasons`. History, for diagnostics
+   * and for today's WebGL renderer's whole-frame fallback; an operation after it is recorded if it is itself drawable.
+   */
   unsupported: string | null = null
+  /** Every distinct reason something was left out of this recording, in the order first met. */
+  readonly reasons = new Set<string>()
   /** The canvas artwork reads for its size (to cull) and debug reports; a layer recording has none. */
   readonly canvas: { width: number; height: number } | null
   /** The current exposure class, set by the recording's `WorldPaint`. */
   light: Light | null = null
-  private state: State = {
-    m: IDENTITY, fillStyle: '#000000', strokeStyle: '#000000', lineWidth: 1, lineCap: 'butt', lineJoin: 'miter', miterLimit: 10,
-    globalAlpha: 1, clips: [], globalCompositeOperation: 'source-over', filter: 'none', shadowBlur: 0, shadowColor: 'rgba(0, 0, 0, 0)',
-    shadowOffsetX: 0, shadowOffsetY: 0, lineDash: [], lineDashOffset: 0,
-    font: '10px sans-serif', textAlign: 'start', textBaseline: 'alphabetic', direction: 'inherit', smoothing: true,
-  }
+  private state: State = initialState()
   private stack: State[] = []
   private path: number[] = []
+  /** Why the current path cannot be drawn (an `arcTo` in it), until the next `beginPath`. */
+  private pathBroken = false
   readonly zoom: number
   /** World units to device pixels: the camera, or the zoom alone for a layer. */
-  private readonly device: Matrix
-  private readonly fromDevice: Matrix | null
+  private device: Matrix
+  private fromDevice: Matrix | null
   /** The visible area in world units, widened for anti-aliasing; null keeps everything. */
-  private readonly visible: Box | null
+  private visible: Box | null
+  /** The plane the artwork now drawn lies on (the 3D renderer's), or undefined. */
+  plane: number | undefined = undefined
+  private readonly view: RecorderView | null
 
   constructor(zoom: number, view?: RecorderView) {
     this.zoom = zoom
@@ -162,9 +177,23 @@ export class GlRecorder {
     const pad = 4 / zoom
     this.visible = view ? { x0: view.x - pad, y0: view.y - pad, x1: view.x + view.width / zoom + pad, y1: view.y + view.height / zoom + pad } : null
     this.canvas = view ? view.canvas ?? { width: view.width, height: view.height } : null
+    this.view = view ?? null
   }
 
-  private fail(reason: string) { this.unsupported ??= reason }
+  /**
+   * For the 3D renderer: what follows lies on plane `index`, which `device` (world units on that plane to device
+   * pixels) puts on the screen. Artwork then sees that plane's own transform, so its pixel snapping holds there.
+   */
+  setPlane(index: number, device: Matrix) {
+    this.plane = index; this.device = device
+    if (!this.view) return
+    this.fromDevice = invert(device)
+    const pad = 4 / device.a, v = this.view, x = -device.e / device.a, y = -device.f / device.d
+    this.visible = { x0: x - pad, y0: y - pad, x1: x + v.width / device.a + pad, y1: y + v.height / device.d + pad }
+  }
+
+  /** Note that something is left out of the recording, and return false: the operation at hand is not drawn. */
+  private fail(reason: string) { this.unsupported ??= reason; this.reasons.add(reason); return false }
 
   // State.
   // Clip and dash lists are replaced, never changed in place, so a saved state can share them.
@@ -173,18 +202,21 @@ export class GlRecorder {
     const saved = this.stack.pop()
     if (!saved) return
     // Clips set since the save end here, innermost first.
-    for (let k = this.state.clips.length - 1; k >= saved.clips.length; k--) this.ops.push({ kind: 'unclip', clip: this.state.clips[k], depth: k })
+    for (let k = this.state.clips.length - 1; k >= saved.clips.length; k--) this.ops.push({ kind: 'unclip', clip: this.state.clips[k], depth: k, plane: this.plane })
     this.state = saved
   }
-  reset() { while (this.stack.length) this.restore(); this.fail('reset') }
+  /** Canvas clears what was drawn, which a recording cannot; it does return to the default state. */
+  reset() { while (this.stack.length) this.restore(); this.state = initialState(); this.path = []; this.pathBroken = false; this.fail('reset') }
   get fillStyle() { return this.state.fillStyle as string }
   set fillStyle(value: string | CanvasGradient | CanvasPattern) { this.state.fillStyle = this.style(value) }
   get strokeStyle() { return this.state.strokeStyle as string }
   set strokeStyle(value: string | CanvasGradient | CanvasPattern) { this.state.strokeStyle = this.style(value) }
-  private style(value: unknown): string | RecordedPattern {
-    if (value instanceof RecordedPattern) return value
+  private style(value: unknown): Style {
+    if (value instanceof RecordedPattern || value instanceof UnsupportedPaint) return value
     if (typeof value === 'string') return value
-    this.fail('gradient or foreign pattern'); return '#000000'
+    // What is filled or stroked with it is left out (createLinearGradient and the others have already said why).
+    if (!(value instanceof RecordedGradient)) this.fail('foreign paint')
+    return UNSUPPORTED_PAINT
   }
   get lineWidth() { return this.state.lineWidth }
   set lineWidth(value: number) { if (Number.isFinite(value) && value > 0) this.state.lineWidth = value }
@@ -246,7 +278,7 @@ export class GlRecorder {
   }
 
   // Paths, recorded in world units as they are made, as Canvas does.
-  beginPath() { this.path = [] }
+  beginPath() { this.path = []; this.pathBroken = false }
   moveTo(x: number, y: number) { const m = this.state.m; this.path.push(MOVE, m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f) }
   lineTo(x: number, y: number) { const m = this.state.m; this.path.push(LINE, m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f) }
   quadraticCurveTo(cx: number, cy: number, x: number, y: number) {
@@ -276,20 +308,22 @@ export class GlRecorder {
   roundRect(x: number, y: number, w: number, h: number, radii?: Radii) {
     const local: number[] = []; roundRectCommands(local, x, y, w, h, radii); appendTransformed(this.path, local, this.state.m)
   }
-  arcTo() { this.fail('arcTo') }
+  arcTo() { this.pathBroken = true; this.fail('arcTo') }
 
+  /** The path's commands in world units; empty when it cannot be recorded, so nothing of it is drawn. */
   private commands(path?: Path2D) {
-    if (!path) return this.path
+    if (!path) return this.pathBroken ? [] : this.path
     if (!(path instanceof ArtPath) || path.unsupported) { this.fail('native Path2D'); return [] }
     const out: number[] = []; appendTransformed(out, path.commands, this.state.m); return out
   }
+  /** Whether the state allows the operation at hand to be drawn. Earlier operations, recorded or not, play no part. */
   private drawable() {
     const s = this.state
-    if (s.globalCompositeOperation !== 'source-over') this.fail(`composite ${s.globalCompositeOperation}`)
-    if (s.filter !== 'none') this.fail('filter')
-    return this.unsupported === null
+    if (s.globalCompositeOperation !== 'source-over') return this.fail(`composite ${s.globalCompositeOperation}`)
+    if (s.filter !== 'none') return this.fail('filter')
+    return true
   }
-  /** The current shadow, when Canvas would draw one. */
+  /** The current shadow, when Canvas would draw one. One that cannot be recorded is left out, and the shape drawn without it. */
   private shadow(): Shadow | null {
     const s = this.state
     if (!(s.shadowBlur > 0 || s.shadowOffsetX || s.shadowOffsetY)) return null
@@ -299,7 +333,8 @@ export class GlRecorder {
     if (!this.fromDevice) { this.fail('shadow in a layer'); return null }
     return { blur: s.shadowBlur, color: s.shadowColor, offsetX: s.shadowOffsetX, offsetY: s.shadowOffsetY }
   }
-  private paint(style: string | RecordedPattern): Paint | null {
+  private paint(style: Style): Paint | null {
+    if (style instanceof UnsupportedPaint) return null
     if (style instanceof RecordedPattern) {
       if (style.repetition !== 'repeat' && style.repetition !== '' && style.repetition !== null) { this.fail('non-repeating pattern'); return null }
       // Pattern space is the user space at the moment of drawing.
@@ -353,7 +388,7 @@ export class GlRecorder {
     const box = this.box(commands)
     if (!box || !this.seen(box, shadow)) return
     const s = this.state
-    this.ops.push({ kind: 'fill', commands: path ? commands : commands.slice(), box, rule, paint, alpha: s.globalAlpha, depth: s.clips.length, light: this.light, shadow })
+    this.ops.push({ kind: 'fill', commands: path ? commands : commands.slice(), box, rule, paint, alpha: s.globalAlpha, depth: s.clips.length, light: this.light, shadow, plane: this.plane })
   }
   fillRect(x: number, y: number, w: number, h: number) {
     const saved = this.path; this.path = []; this.rect(x, y, w, h); this.fill(); this.path = saved
@@ -378,10 +413,10 @@ export class GlRecorder {
       if (shadow) { this.fail('stretched shadow'); return }
       // Canvas strokes the path where it is drawn, then stretches the stroke: keep the path there, and the matrix.
       const local: number[] = []; appendTransformed(local, commands, invert(m))
-      this.ops.push({ kind: 'stroke', commands: local, box, style, paint, alpha: s.globalAlpha, depth: s.clips.length, light: this.light, shadow, matrix: { ...m } })
+      this.ops.push({ kind: 'stroke', commands: local, box, style, paint, alpha: s.globalAlpha, depth: s.clips.length, light: this.light, shadow, matrix: { ...m }, plane: this.plane })
       return
     }
-    this.ops.push({ kind: 'stroke', commands: path ? commands : commands.slice(), box, style, paint, alpha: s.globalAlpha, depth: s.clips.length, light: this.light, shadow })
+    this.ops.push({ kind: 'stroke', commands: path ? commands : commands.slice(), box, style, paint, alpha: s.globalAlpha, depth: s.clips.length, light: this.light, shadow, plane: this.plane })
   }
   strokeRect(x: number, y: number, w: number, h: number) {
     const saved = this.path; this.path = []; this.rect(x, y, w, h); this.stroke(); this.path = saved
@@ -391,7 +426,7 @@ export class GlRecorder {
     const commands = this.commands(path)
     // Clipping to nothing hides everything until restored; an empty clip path does exactly that.
     const box = this.box(commands) ?? { x0: 0, y0: 0, x1: 0, y1: 0 }
-    this.ops.push({ kind: 'clip', commands: path ? commands : commands.slice(), box, rule, depth: this.state.clips.length })
+    this.ops.push({ kind: 'clip', commands: path ? commands : commands.slice(), box, rule, depth: this.state.clips.length, plane: this.plane })
     this.state.clips = [...this.state.clips, this.ops.length - 1]
   }
   createPattern(image: CanvasImageSource, repetition: string | null) {
@@ -399,9 +434,9 @@ export class GlRecorder {
     if (!(sized.width > 0 && sized.height > 0)) { this.fail('empty pattern'); return null }
     return new RecordedPattern(sized, repetition) as unknown as CanvasPattern
   }
-  createLinearGradient() { this.fail('gradient'); return { addColorStop() {} } as unknown as CanvasGradient }
-  createRadialGradient() { this.fail('gradient'); return { addColorStop() {} } as unknown as CanvasGradient }
-  createConicGradient() { this.fail('gradient'); return { addColorStop() {} } as unknown as CanvasGradient }
+  createLinearGradient() { this.fail('gradient'); return new RecordedGradient() as unknown as CanvasGradient }
+  createRadialGradient() { this.fail('gradient'); return new RecordedGradient() as unknown as CanvasGradient }
+  createConicGradient() { this.fail('gradient'); return new RecordedGradient() as unknown as CanvasGradient }
   clearRect() { this.fail('clearRect') }
 
   // Text: drawn by Canvas into sprites the renderer places, so its shapes and hinting are Canvas's own.
@@ -409,13 +444,14 @@ export class GlRecorder {
     const s = this.state
     if (!this.fromDevice) { this.fail('text in a layer'); return }
     const color = stroke ? s.strokeStyle : s.fillStyle
+    if (color instanceof UnsupportedPaint) return
     if (typeof color !== 'string' || !parseColor(color)) { this.fail('text paint'); return }
     const strokeStyle = stroke ? this.strokeStyle_() : null
     if (stroke && !strokeStyle) return
     if (!this.drawable() || !text) return
     if (maxWidth !== undefined && !(maxWidth > 0)) return
     this.ops.push({ kind: 'text', text, x, y, maxWidth, font: s.font, align: s.textAlign, baseline: s.textBaseline, direction: s.direction,
-      matrix: s.m, color, stroke: strokeStyle, alpha: s.globalAlpha, depth: s.clips.length, light: this.light, shadow: this.shadow() })
+      matrix: s.m, color, stroke: strokeStyle, alpha: s.globalAlpha, depth: s.clips.length, light: this.light, shadow: this.shadow(), plane: this.plane })
   }
   fillText(text: string, x: number, y: number, maxWidth?: number) { this.text(String(text), x, y, maxWidth, false) }
   strokeText(text: string, x: number, y: number, maxWidth?: number) { this.text(String(text), x, y, maxWidth, true) }
@@ -443,17 +479,20 @@ export class GlRecorder {
     const box = { x0: Math.min(corners[0], corners[2], corners[4], corners[6]), y0: Math.min(corners[1], corners[3], corners[5], corners[7]),
       x1: Math.max(corners[0], corners[2], corners[4], corners[6]), y1: Math.max(corners[1], corners[3], corners[5], corners[7]) }
     if (!this.seen(box, null)) return
-    this.ops.push({ kind: 'image', image: sized, sx, sy, sw, sh, matrix, smooth: s.smoothing, alpha: s.globalAlpha, depth: s.clips.length, light: this.light, shadow: null })
+    this.ops.push({ kind: 'image', image: sized, sx, sy, sw, sh, matrix, smooth: s.smoothing, alpha: s.globalAlpha, depth: s.clips.length, light: this.light, shadow: null, plane: this.plane })
   }
 
   /** Mark where the retained layer `name` is drawn, in the current clip and light. */
   scene(name: string) {
     if (this.state.globalAlpha !== 1 || !isIdentity(this.state.m)) this.fail('transformed scene')
-    this.ops.push({ kind: 'scene', name, depth: this.state.clips.length, light: this.light })
+    this.ops.push({ kind: 'scene', name, depth: this.state.clips.length, light: this.light, plane: this.plane })
   }
 
   /** Mark where the airborne effect `name` is drawn, inside the current clips. */
-  effect(name: 'beam' | 'unbeam' | 'glow') { this.ops.push({ kind: 'effect', name, depth: this.state.clips.length }) }
+  effect(name: 'beam' | 'unbeam' | 'glow') { this.ops.push({ kind: 'effect', name, depth: this.state.clips.length, plane: this.plane }) }
+
+  /** Mark where the 3D renderer's mesh `name` is drawn, inside the current clips. */
+  mesh(name: string) { this.ops.push({ kind: 'mesh', name, depth: this.state.clips.length, plane: this.plane }) }
 
   isPointInPath() { this.fail('hit test'); return false }
   isPointInStroke() { this.fail('hit test'); return false }
@@ -463,6 +502,18 @@ export class GlRecorder {
 
   /** This recorder, typed as the context artwork expects. */
   asContext() { return this as unknown as CanvasRenderingContext2D }
+}
+
+/** A gradient artwork made here: it takes its stops, and what is painted with it is left out. */
+class RecordedGradient { addColorStop() {} }
+
+function initialState(): State {
+  return {
+    m: IDENTITY, fillStyle: '#000000', strokeStyle: '#000000', lineWidth: 1, lineCap: 'butt', lineJoin: 'miter', miterLimit: 10,
+    globalAlpha: 1, clips: [], globalCompositeOperation: 'source-over', filter: 'none', shadowBlur: 0, shadowColor: 'rgba(0, 0, 0, 0)',
+    shadowOffsetX: 0, shadowOffsetY: 0, lineDash: [], lineDashOffset: 0,
+    font: '10px sans-serif', textAlign: 'start', textBaseline: 'alphabetic', direction: 'inherit', smoothing: true,
+  }
 }
 
 /** The camera's own transform comes back through floating point; anything this close is the world itself. */

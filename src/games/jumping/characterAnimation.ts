@@ -8,7 +8,7 @@
 // cannot change motion; the golden traces check that for all three.
 import { currentWallFrame, inWallFrame } from './wallFrame.ts'
 import { advanceDryTurn, advanceImpactRagdoll, advanceMovingRecovery, advanceReturningStepPreparation, advanceSlideEntry,
-  advanceSwimAnimation, advanceFloatAnimation, dryTurnDirection, settleFallClearance, settlePresentedWaterClearance } from './athleteAnimation.ts'
+  advanceSwimAnimation, advanceFloatAnimation, advanceLadderRest, dryTurnDirection, settleFallClearance, settlePresentedWaterClearance } from './athleteAnimation.ts'
 import type { DryTurnFrame, SlideEntryFrame } from './athleteAnimation.ts'
 import type { CharacterAnimation, JumpInput, Player } from './characterTypes.ts'
 import { advanceCrouchStep, advanceFootwork } from './footwork.ts'
@@ -171,6 +171,7 @@ function animateStepIn(p: Player, { input, dt, world, from, contacts, verticalUs
   advanceSlideEntry(p, dt, slideEntryFrame, input)
   advanceSwimAnimation(p, input, dt)
   advanceFloatAnimation(p, dt, frameDirection)
+  advanceLadderRest(p, dt)
 }
 
 export function animateSettle(p: Player, dt: number, previousFacing: number) {

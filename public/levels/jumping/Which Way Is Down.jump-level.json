@@ -10,7 +10,25 @@
       "y": 920,
       "w": 1020,
       "h": 40,
-      "material": "stone"
+      "material": "stone",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          880,
+          0
+        ],
+        [
+          1020,
+          40
+        ],
+        [
+          0,
+          40
+        ]
+      ]
     },
     {
       "x": 400,
@@ -152,7 +170,33 @@
       "y": 460,
       "w": 220,
       "h": 500,
-      "material": "steel"
+      "material": "steel",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          220,
+          0
+        ],
+        [
+          220,
+          500
+        ],
+        [
+          105,
+          500
+        ],
+        [
+          105,
+          375
+        ],
+        [
+          0,
+          375
+        ]
+      ]
     },
     {
       "x": 540,
@@ -521,9 +565,9 @@
     "power": "switched"
   },
   "times": {
-    "a": 15,
-    "b": 26,
-    "c": 50,
+    "a": 11,
+    "b": 20,
+    "c": 45,
     "d": 120
   },
   "props": [
@@ -551,6 +595,27 @@
       "x": 710,
       "y": 200,
       "size": 60
+    },
+    {
+      "kind": "box",
+      "x": 1380,
+      "y": 460,
+      "size": 40,
+      "gadget": "emp"
+    },
+    {
+      "kind": "box",
+      "x": 270,
+      "y": 920,
+      "size": 40,
+      "gadget": "tractor"
+    },
+    {
+      "kind": "box",
+      "x": 160,
+      "y": 920,
+      "size": 40,
+      "gadget": "repulsor"
     }
   ],
   "mechanisms": [],
@@ -577,16 +642,15 @@
     },
     {
       "name": "Lift",
-      "x": 1340,
-      "y": 850,
+      "x": 1445,
+      "y": 845,
       "w": 110,
       "targets": [
         "lift"
       ],
       "mode": "touch",
       "facing": "left",
-      "behavior": "toggle",
-      "toggleGroup": "lift-g"
+      "behavior": "pressure"
     },
     {
       "name": "Ceiling",
@@ -607,18 +671,6 @@
         "exit"
       ],
       "mode": "touch"
-    },
-    {
-      "x": 1165,
-      "y": 305,
-      "w": 100,
-      "targets": [
-        "lift"
-      ],
-      "mode": "touch",
-      "facing": "right",
-      "behavior": "toggle",
-      "toggleGroup": "lift-g"
     }
   ],
   "robots": [],
@@ -649,23 +701,13 @@
       "align": "center"
     },
     {
-      "x": 1230,
-      "y": 890,
+      "x": 1340,
+      "y": 885,
       "w": 90,
       "h": 35,
       "text": "LIFT",
       "fontSize": 22,
       "align": "right"
-    },
-    {
-      "x": 1185,
-      "y": 335,
-      "w": 150,
-      "h": 30,
-      "text": "LIFT",
-      "fontSize": 22,
-      "align": "right",
-      "rotation": 180
     },
     {
       "x": 535,

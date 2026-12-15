@@ -24,15 +24,15 @@ export const MAX_PIPE_POINTS = 16
 
 type Point = readonly [number, number]
 const noise = (x: number, y: number) => { const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return n - Math.floor(n) }
-const COLORS = { body: '#89908c', lit: '#a3aba6', shade: '#777d79', flange: '#7d8480', flangeLit: '#abb3ae', strap: '#6f7471', bolt: '#b6bdb8', rust: 'rgba(104,66,36,.3)' }
+export const PIPE_COLORS = { body: '#89908c', lit: '#a3aba6', shade: '#777d79', flange: '#7d8480', flangeLit: '#abb3ae', strap: '#6f7471', bolt: '#b6bdb8', rust: 'rgba(104,66,36,.3)' }
 
 /** A straight length between elbows: where it starts and ends, its direction and length. */
-interface Run { from: Point; to: Point; ux: number; uy: number; length: number }
+export interface Run { from: Point; to: Point; ux: number; uy: number; length: number }
 interface Plan { key: string; body: ArtPath; lit: ArtPath; shade: ArtPath; flanges: ArtPath; flangeLit: ArtPath; straps: ArtPath; bolts: ArtPath; rust: ArtPath; d: number }
 const plans = new WeakMap<WallPipe, Plan>()
 
 /** The centre line: straight runs joined by elbows that turn on a radius proportional to the pipe. */
-function centreLine(points: readonly Point[], d: number) {
+export function centreLine(points: readonly Point[], d: number) {
   const runs: Run[] = [], path = new ArtPath()
   const turns = points.map((p, i) => {
     if (i === 0 || i === points.length - 1) return 0
@@ -54,6 +54,20 @@ function centreLine(points: readonly Point[], d: number) {
     }
   }
   return { path, runs }
+}
+
+/** Where along a run its flanges stand: at its ends (where it meets an elbow, or the end of the line) and along long lengths. */
+export function flangePlaces(run: Run, d: number) {
+  const places: number[] = []
+  if (run.length > d * .8) places.push(Math.min(run.length / 2, d * .3), Math.max(run.length / 2, run.length - d * .3))
+  const between = Math.floor(run.length / 220)
+  for (let k = 1; k <= between; k++) places.push(run.length * k / (between + 1))
+  return places
+}
+/** Where along the `index`th run its wall straps stand, between the flanges. */
+export function strapPlaces(run: Run, index: number, d: number) {
+  const count = Math.max(run.length > d * 4 ? 1 : 0, Math.floor(run.length / 130))
+  return Array.from({ length: count }, (_, k) => run.length * (k + .5) / count + (k === 0 && index % 2 ? d * .5 : 0))
 }
 
 function plan(pipe: WallPipe, wear: WallWear): Plan {
@@ -86,15 +100,10 @@ function plan(pipe: WallPipe, wear: WallWear): Plan {
       rust.moveTo(cx - width / 2, top); rust.lineTo(cx + width / 2, top); rust.lineTo(cx + width * .2, top + length); rust.lineTo(cx - width * .3, top + length * .85); rust.closePath()
     }
   }
+  for (const run of runs) for (const at of flangePlaces(run, d)) flange(run, at)
   for (const [i, run] of runs.entries()) {
-    // Flanges at the run's ends (where it meets an elbow, or the end of the line) and along long lengths.
-    if (run.length > d * .8) { flange(run, Math.min(run.length / 2, d * .3)); flange(run, Math.max(run.length / 2, run.length - d * .3)) }
-    const between = Math.floor(run.length / 220)
-    for (let k = 1; k <= between; k++) flange(run, run.length * k / (between + 1))
     // Wall straps hold every length, between the flanges, with a bolt either side.
-    const straps_ = Math.max(run.length > d * 4 ? 1 : 0, Math.floor(run.length / 130))
-    for (let k = 0; k < straps_; k++) {
-      const at = run.length * (k + .5) / straps_ + (k === 0 && i % 2 ? d * .5 : 0)
+    for (const at of strapPlaces(run, i, d)) {
       const { cx, cy, nx, ny } = across(run, at, d * .2, d * 1.12, straps)
       // Each bolt is its own closed circle: an ellipse continues the path from wherever it was.
       for (const side of [-1, 1]) {
@@ -116,14 +125,14 @@ export function drawWallPipes(ctx: CanvasRenderingContext2D, pipes: readonly Wal
   for (const pipe of pipes) {
     if (pipe.points.length < 2) continue
     const p = plan(pipe, wear), d = p.d
-    if (rust) { ctx.fillStyle = COLORS.rust; ctx.fill(p.rust) }
-    ctx.strokeStyle = COLORS.body; ctx.lineWidth = d; ctx.stroke(p.body)
-    ctx.strokeStyle = COLORS.shade; ctx.lineWidth = d * .22; ctx.stroke(p.shade)
-    ctx.strokeStyle = COLORS.lit; ctx.lineWidth = d * .16; ctx.stroke(p.lit)
-    ctx.fillStyle = COLORS.strap; ctx.fill(p.straps)
-    ctx.fillStyle = COLORS.bolt; ctx.fill(p.bolts)
-    ctx.fillStyle = COLORS.flange; ctx.fill(p.flanges)
-    ctx.strokeStyle = COLORS.flangeLit; ctx.lineWidth = Math.max(.8, d * .08); ctx.stroke(p.flangeLit)
+    if (rust) { ctx.fillStyle = PIPE_COLORS.rust; ctx.fill(p.rust) }
+    ctx.strokeStyle = PIPE_COLORS.body; ctx.lineWidth = d; ctx.stroke(p.body)
+    ctx.strokeStyle = PIPE_COLORS.shade; ctx.lineWidth = d * .22; ctx.stroke(p.shade)
+    ctx.strokeStyle = PIPE_COLORS.lit; ctx.lineWidth = d * .16; ctx.stroke(p.lit)
+    ctx.fillStyle = PIPE_COLORS.strap; ctx.fill(p.straps)
+    ctx.fillStyle = PIPE_COLORS.bolt; ctx.fill(p.bolts)
+    ctx.fillStyle = PIPE_COLORS.flange; ctx.fill(p.flanges)
+    ctx.strokeStyle = PIPE_COLORS.flangeLit; ctx.lineWidth = Math.max(.8, d * .08); ctx.stroke(p.flangeLit)
   }
   ctx.restore()
 }
@@ -133,7 +142,7 @@ export function drawWallPipes(ctx: CanvasRenderingContext2D, pipes: readonly Wal
  * so a loose panel hanging in front of the wall covers it, while the pipes fixed over the panel do not.
  */
 export function drawWallPipeRust(ctx: CanvasRenderingContext2D, pipes: readonly WallPipe[], wear: WallWear = wallWear()) {
-  ctx.save(); ctx.fillStyle = COLORS.rust
+  ctx.save(); ctx.fillStyle = PIPE_COLORS.rust
   for (const pipe of pipes) if (pipe.points.length >= 2) ctx.fill(plan(pipe, wear).rust)
   ctx.restore()
 }

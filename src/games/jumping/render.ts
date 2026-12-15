@@ -51,7 +51,10 @@ export function drawLadders(ctx: CanvasRenderingContext2D, world: Pick<Climbable
     ctx.fillStyle = '#87958b'
     ctx.fillRect(left, top, rail, height)
     ctx.fillRect(left + width - rail, top, rail, height)
-    for (let y = ladder.top; y <= ladder.bottom; y += 14) fillSnappedRect(ctx, left, y, width, 2, grid)
+    // The top rung sits on the rails' snapped top: snapped alone, each part keeps its own middle, so a long rail and a
+    // short rung can round to different rows and the rails poke a pixel above the top rung.
+    ctx.fillRect(left, top, width, snapLength(grid, 2))
+    for (let y = ladder.top + 14; y <= ladder.bottom; y += 14) fillSnappedRect(ctx, left, y, width, 2, grid)
     if (ladder.hatch) drawCeilingHatch(ctx, ladder, hatchOpening(i))
   }
 }
@@ -62,7 +65,7 @@ export function drawLadders(ctx: CanvasRenderingContext2D, world: Pick<Climbable
  */
 /** How far a straining breakaway anchor shakes, in units, as its strain runs out. */
 const BREAKAWAY_SHAKE = 1.6
-export function drawRopes(ctx: CanvasRenderingContext2D, p: Player, world: Pick<ClimbableWorld, 'ropes'>) {
+export function drawRopes(ctx: CanvasRenderingContext2D, p: Player, world: Pick<ClimbableWorld, 'ropes'>, parts: 'all' | 'rope' | 'anchors' = 'all') {
   for (const [i, authored] of world.ropes.entries()) {
     const state = p.ropes?.[i], rope = state?.definition ?? authored
     const path = ropePath(rope, state)
@@ -75,10 +78,13 @@ export function drawRopes(ctx: CanvasRenderingContext2D, p: Player, world: Pick<
       path[at] = [path[at][0] + shake[0], path[at][1] + shake[1]]
     }
     const [start, ...rest] = path
-    ctx.strokeStyle = '#998263'; ctx.lineWidth = 2.8; ctx.lineJoin = 'round'; ctx.lineCap = 'round'
-    ctx.beginPath(); ctx.moveTo(start[0], start[1])
-    for (const [x, y] of rest) ctx.lineTo(x, y)
-    ctx.stroke()
+    if (parts !== 'anchors') {
+      ctx.strokeStyle = '#998263'; ctx.lineWidth = 2.8; ctx.lineJoin = 'round'; ctx.lineCap = 'round'
+      ctx.beginPath(); ctx.moveTo(start[0], start[1])
+      for (const [x, y] of rest) ctx.lineTo(x, y)
+      ctx.stroke()
+    }
+    if (parts === 'rope') continue
     // At rest a breakaway anchor looks like any other: only its strain gives it away.
     ctx.fillStyle = '#697d72'
     for (const [k, anchor] of ropeEnds(rope).entries()) {
@@ -89,7 +95,8 @@ export function drawRopes(ctx: CanvasRenderingContext2D, p: Player, world: Pick<
 }
 
 export const TERRAIN_COLOR = terrainMaterial().color
-export function drawLevelBackdrop(ctx: CanvasRenderingContext2D, level: JumpLevel, view: { x: number; y: number; w: number; h: number }, zoom = 1, includeWallArt = true, includeSky = true) {
+/** `fineGrid` false leaves out the wall's 20 unit hairline grid (the 3D renderer's wall carries only its panel joints). */
+export function drawLevelBackdrop(ctx: CanvasRenderingContext2D, level: JumpLevel, view: { x: number; y: number; w: number; h: number }, zoom = 1, includeWallArt = true, includeSky = true, fineGrid = true) {
   ctx.save()
   if (level.environment && !includeSky) {
     ctx.beginPath(); ctx.rect(view.x, view.y, view.w, view.h); ctx.clip()
@@ -110,14 +117,14 @@ export function drawLevelBackdrop(ctx: CanvasRenderingContext2D, level: JumpLeve
       }
       ctx.restore()
     }
-  } else drawCourseWall(ctx, level, view, zoom)
+  } else drawCourseWall(ctx, level, view, zoom, fineGrid)
   // Hazard stripes are painted on the wall; pipes are fixed to it, over its paint.
   drawWallStripes(ctx, level.stripes ?? [])
   // Loose panels hang over the wall's paint and stains, pipe rust among them; the hardware fixed to the wall
   // crosses them.
   const loose = !!level.loosePanels?.length
   if (loose) drawWallPipeRust(ctx, level.pipes ?? [], wallWear(level))
-  drawLoosePanels(ctx, level, levelHeight(level), nightModeEnabled(level.lighting), zoom)
+  drawLoosePanels(ctx, level, levelHeight(level), nightModeEnabled(level.lighting), zoom, fineGrid)
   if (includeWallArt) drawWallWiring(ctx, level)
   if (level.entrance.kind === 'charging-bay') drawChargingBay(ctx, level.entrance)
   for (const robot of level.robots ?? []) if (robot.kind === 'repulsor' && robot.chargingBay) drawChargingBay(ctx, robot, ROBOT_BAY_WIDTH_SCALE)
@@ -128,21 +135,23 @@ export function drawLevelBackdrop(ctx: CanvasRenderingContext2D, level: JumpLeve
   ctx.restore()
   if (includeWallArt) drawWallTexts(ctx, wallLettering(level), false, paintNormally, wallWear(level))
 }
-function drawCourseWall(ctx: CanvasRenderingContext2D, level: JumpLevel, view: { x: number; y: number; w: number; h: number }, zoom: number) {
+function drawCourseWall(ctx: CanvasRenderingContext2D, level: JumpLevel, view: { x: number; y: number; w: number; h: number }, zoom: number, fineGrid = true) {
   ctx.fillStyle = '#f1f1ed'; ctx.fillRect(0, 0, level.width, levelHeight(level)); reportWall(ctx.canvas, () => ctx.getTransform())
   const pixels = pixelGrid(ctx)
-  ctx.lineWidth = 1 / (pixels.aligned ? pixels.scale : zoom); ctx.strokeStyle = '#353f4810'; ctx.beginPath()
-  // Zoomed-out views omit minor lines, but every line remains on the same snap lattice. Each hairline is stroked
-  // through the middle of the pixel it falls in (pixelGrid.ts), so all of them read as one even pixel.
-  const grid = LEVEL_GRID_SIZE * 2 ** Math.max(0, Math.ceil(Math.log2(8 / (LEVEL_GRID_SIZE * zoom))))
-  for (let x = Math.max(0, Math.floor(view.x / grid) * grid); x <= Math.min(level.width, view.x + view.w); x += grid) {
-    const at = pixelCentre(pixels, x, 'x'); ctx.moveTo(at, view.y); ctx.lineTo(at, view.y + view.h)
+  if (fineGrid) {
+    ctx.lineWidth = 1 / (pixels.aligned ? pixels.scale : zoom); ctx.strokeStyle = '#353f4810'; ctx.beginPath()
+    // Zoomed-out views omit minor lines, but every line remains on the same snap lattice. Each hairline is stroked
+    // through the middle of the pixel it falls in (pixelGrid.ts), so all of them read as one even pixel.
+    const grid = LEVEL_GRID_SIZE * 2 ** Math.max(0, Math.ceil(Math.log2(8 / (LEVEL_GRID_SIZE * zoom))))
+    for (let x = Math.max(0, Math.floor(view.x / grid) * grid); x <= Math.min(level.width, view.x + view.w); x += grid) {
+      const at = pixelCentre(pixels, x, 'x'); ctx.moveTo(at, view.y); ctx.lineTo(at, view.y + view.h)
+    }
+    const bottom = levelHeight(level), firstY = bottom - Math.floor((bottom - Math.max(0, view.y)) / grid) * grid
+    for (let y = firstY; y <= Math.min(bottom, view.y + view.h); y += grid) {
+      const at = pixelCentre(pixels, y, 'y'); ctx.moveTo(view.x, at); ctx.lineTo(view.x + view.w, at)
+    }
+    ctx.stroke()
   }
-  const bottom = levelHeight(level), firstY = bottom - Math.floor((bottom - Math.max(0, view.y)) / grid) * grid
-  for (let y = firstY; y <= Math.min(bottom, view.y + view.h); y += grid) {
-    const at = pixelCentre(pixels, y, 'y'); ctx.moveTo(view.x, at); ctx.lineTo(view.x + view.w, at)
-  }
-  ctx.stroke()
   const area = { x: Math.max(0, view.x), y: Math.max(0, view.y),
     w: Math.min(level.width, view.x + view.w) - Math.max(0, view.x),
     h: Math.min(levelHeight(level), view.y + view.h) - Math.max(0, view.y) }
@@ -151,7 +160,8 @@ function drawCourseWall(ctx: CanvasRenderingContext2D, level: JumpLevel, view: {
   if (level.wallFinish) drawWallFinish(ctx, level.wallFinish, area, nightModeEnabled(level.lighting), wallWear(level))
   else drawWallPanels(ctx, area, wallWear(level))
 }
-export function drawTerrain(ctx: CanvasRenderingContext2D, platforms: readonly Platform[], authored: readonly Platform[] = platforms, level?: JumpLevel) {
+/** `edges` false leaves out the painted relief along terrain edges, for the 3D renderer, whose solids have real faces. */
+export function drawTerrain(ctx: CanvasRenderingContext2D, platforms: readonly Platform[], authored: readonly Platform[] = platforms, level?: JumpLevel, edges: boolean | 'wear' = true) {
   if (level && !layerSkipped('ground-cover')) drawTerrainGroundCover(ctx, level)
   // Fill consecutive terrain of the same material as one compound silhouette.
   // Separate antialiased fills leave partial coverage along their shared edges.
@@ -192,10 +202,11 @@ export function drawTerrain(ctx: CanvasRenderingContext2D, platforms: readonly P
   if (level && !layerSkipped('ground-cover')) drawTerrainGroundCoverSurface(ctx, level)
   if (level && !layerSkipped('terrain-edges')) drawTerrainTrim(ctx, platforms, level)
   if (level && !layerSkipped('terrain-edges')) drawSlickTerrain(ctx, platforms, level)
-  if (level && !layerSkipped('terrain-edges')) drawTerrainEdges(ctx, platforms, level)
+  if (level && edges && !layerSkipped('terrain-edges')) drawTerrainEdges(ctx, platforms, level, edges === true)
 }
-export function drawMovementEffects(ctx: CanvasRenderingContext2D, p: Player, paint: WorldPaint = paintNormally) {
-  if (airBoostStrength(p) >= .01) paint(ctx, 1, () => drawFootBoosters(ctx, p))
+/** `flat`: no gradients, for a renderer that cannot record them (airBoosters.ts drawFootBoosters). */
+export function drawMovementEffects(ctx: CanvasRenderingContext2D, p: Player, paint: WorldPaint = paintNormally, flat = false) {
+  if (airBoostStrength(p) >= .01) paint(ctx, 1, () => drawFootBoosters(ctx, p, flat))
   if (!p.sliding) return
   const { angle, amount, time, x, y } = p.sliding
   const speed = p.vx * Math.cos(angle) + p.vy * Math.sin(angle), direction = Math.sign(speed) || p.facing

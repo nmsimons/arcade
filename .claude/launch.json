@@ -23,6 +23,17 @@
         "--strictPort"
       ],
       "port": 5174
+    },
+    {
+      "name": "lab-3d",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--port",
+        "5182",
+        "--strictPort"
+      ],
+      "port": 5182
     }
   ]
 }

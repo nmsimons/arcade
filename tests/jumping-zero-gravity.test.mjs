@@ -7,6 +7,7 @@ import { weightlessArrivalTime } from '../src/games/jumping/movementTuning.ts'
 import { createRun, stepRun } from './helpers/jumping-active-run.mjs'
 import { bodyIntersects } from '../src/games/jumping/geometry.ts'
 import { ballShape, boxShape } from '../src/games/jumping/propGeometry.ts'
+import { wallFrameAngle } from '../src/games/jumping/wallFrame.ts'
 
 /** The weightless air's drag rate at speed `v`: linear, growing with speed, and the slow settle (no thrust). */
 const airDrag = v => TUNING.zeroGravityDrag + TUNING.zeroGravityAirDrag * Math.abs(v)
@@ -276,6 +277,50 @@ test('the feet-first roll finishes shortly before a coasting body arrives, and t
   // Steering away turns the ceiling roll back (a dive at the floor may then flip toward it, keeping the floor).
   for (let i = 0; i < 240 && p.releaseTurn?.toWall === 'ceiling'; i++) steps(run, 1, { descend: true })
   assert.notEqual(p.releaseTurn?.toWall, 'ceiling'); assert.equal(p.inverted, false, 'steering away turned the roll back')
+})
+
+/** The drawn body's angle from hip to head in the world, as athleteDraw places the pose. */
+function drawnBodyAngle(p) {
+  const pose = athletePose(p), angle = wallFrameAngle(p.wall), c = Math.cos(angle), s = Math.sin(angle)
+  const at = ([x, y]) => { const lx = x * p.facing, ly = y * (p.inverted ? -1 : 1); return [p.x + lx * c - ly * s, p.y + lx * s + ly * c] }
+  const head = at(pose.head), hip = at(pose.hip)
+  return Math.atan2(head[1] - hip[1], head[0] - hip[0])
+}
+test('drifting at a small block, the body never rocks between two surfaces as its look-ahead sweeps the corners', () => {
+  // The Zero G room's centrepiece: two thin plates with a gravity field between them. The look-ahead from a turning
+  // hull used to swap between a plate's edge, its corner and nothing from frame to frame, starting, abandoning and
+  // restarting rolls, and the drawn lean straightened and leaned again with it.
+  const level = { ...blankTrial(), width: 1800, height: 1800, floor: 1800, entrance: { x: 900, y: 965 }, goal: { x: 1700, y: 1800 },
+    platforms: [{ x: 810, y: 965, w: 180, h: 20 }, { x: 810, y: 815, w: 180, h: 20 }],
+    gravityPlates: [{ id: 'zero-g', x: 0, y: 0, w: 1800, h: 1800, gravity: 0, power: 'always' },
+      { id: 'inside', x: 820, y: 835, w: 160, h: 130, gravity: 2, ceiling: true, power: 'always' }] }
+  const wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
+  // [bearing from the centre (deg), distance, speed toward the centre, boots held toward it]
+  for (const [bearing, distance, speed, held] of [[210, 350, 90, false], [60, 550, 150, false], [285, 550, 150, true]]) {
+    const run = createRun(level), p = run.player, a = bearing * Math.PI / 180, ux = -Math.cos(a), uy = -Math.sin(a)
+    run.started = true
+    Object.assign(p, { x: 900 - ux * distance, y: 890 - uy * distance, grounded: false, vx: ux * speed, vy: uy * speed, weightless: 1 })
+    const input = held ? { move: Math.abs(ux) > .38 ? Math.sign(ux) : 0, climb: uy < -.38, descend: uy > .38 } : {}
+    const label = `from ${bearing}° at ${speed} px/s${held ? ', boots held' : ''}`
+    let roll = null, changed = 0, target = 0, extreme = drawnBodyAngle(p), direction = 0, swung = -Infinity
+    for (let i = 0; i < 600 && !p.grounded; i++) {
+      steps(run, 1, input)
+      const turn = p.releaseTurn
+      if (turn && turn !== roll) { roll = turn; changed = i; target = turn.target }
+      else if (turn && turn.target !== target) {
+        assert.ok((i - changed) / 120 >= .2 - 1e-9, `${label}: a roll changed its mind ${((i - changed) / 120).toFixed(3)} s after the last (step ${i})`)
+        changed = i; target = turn.target
+      }
+      // A visible swing: the drawn body turns 20° one way, then 20° back.
+      const angle = drawnBodyAngle(p), d = wrap(angle - extreme)
+      if (!direction) { if (Math.abs(d) > .35) { direction = Math.sign(d); extreme = angle } }
+      else if (d * direction > 0) extreme = angle
+      else if (Math.abs(d) > .35) {
+        assert.ok((i - swung) / 120 >= .4, `${label}: the body swung back and forth within ${((i - swung) / 120).toFixed(2)} s (step ${i})`)
+        swung = i; direction = -direction; extreme = angle
+      }
+    }
+  }
 })
 
 test('a slow landing holds the surface instead of sliding, a diagonal into it skates along it, and nothing walks', () => {

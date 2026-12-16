@@ -474,6 +474,10 @@ step reads it except the two captures below.
   Leaving a weightless surface it grows out of the stance the body pushed from
   (`captureFloatEntry`, taken lazily before each step while standing
   weightless), mirrored if the push turned it.
+- The lean waits upright for a landing ahead (`floatLanding`) once one has been
+  in view for 1/30 second, and goes on waiting until it has been out of view for
+  0.15 seconds, so a look-ahead that finds and loses a block's corner from frame
+  to frame never swings the body upright and back.
 - A change of facing in the air turns through the mirrored previous pose over
   0.28 seconds instead of flipping. Handedness, not facing, decides it: the
   ceiling mirror swaps facing without changing what is drawn.

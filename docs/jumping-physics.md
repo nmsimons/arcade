@@ -1624,7 +1624,15 @@ for that step or two. Then:
   feet-first. The roll takes 0.5 to 0.9 seconds and finishes with 0.3 seconds of
   travel left; one that will arrive sooner than planned hurries (down to 0.18
   seconds) to finish first. It turns back if the body stops heading there, unless
-  it is already against the surface, where it pivots onto the feet. The hull
+  it is already against the surface, where it pivots onto the feet. A plain
+  block counts by the face the feet-first body (its width across the travel)
+  will meet, found from the body's middle and the travel rather than the turning
+  hull, and not at all if that body would pass it by, so a corner gives the same
+  face however the hull is turned. The look-ahead can still lose a surface for a
+  few frames, so the roll keeps a tally that fills while its surface is out of
+  sight (or gives another footing) and drains while it is in sight: it turns
+  back only when 0.2 seconds have built up, and one turning back turns on toward
+  the surface again only once the tally has drained. The hull
   always turns the short way; a body drawn head-first for the surface flips
   forward in the drawing only (jumping-animation.md), so physics never depends
   on animation. During the roll the standing body's rectangle checks are

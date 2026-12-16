@@ -985,8 +985,18 @@ function orientInFlight(p: Player, world: ContactWorld, input: JumpInput, dt: nu
   if (!roll && flyingFlat(p) && !(arrival !== null && arrival <= TUNING.zeroGravityRollMax + TUNING.zeroGravityRollLead)) p.flatOut = before + dt
   if (roll) {
     // A roll toward a surface the body no longer reaches (steered away, or slowed by the air) turns back; one that
-    // has met it carries on, pivoting onto the feet against it.
-    if (roll.target && (!wanted || arrival === Infinity)) { if (!touching(p, world, roll.toward)) roll.target = 0; return }
+    // has met it carries on, pivoting onto the feet against it. The look-ahead can lose a surface for a few frames
+    // at a time as the turning hull sweeps past a corner, so the roll keeps a tally (`lost`) that fills while the
+    // surface is out of sight and drains while it is in sight: the roll turns back only once it is full
+    // (FLOAT_ROLL_GRACE), and one turning back turns on toward the surface again only once it has drained. A drift at
+    // a small block never rocks the body back and forth. A surface ahead that gives another footing is not the one
+    // the roll is for.
+    const heading: Footing | undefined = roll.toWall === undefined ? undefined : roll.toWall ?? 'floor'
+    const gone = !wanted || arrival === Infinity || !!heading && wanted.footing !== heading
+    if (gone && roll.target && touching(p, world, roll.toward)) return
+    roll.lost = Math.max(0, Math.min(FLOAT_ROLL_GRACE, (roll.lost ?? 0) + (gone ? dt : -dt)))
+    if (gone) { if (roll.target && roll.lost >= FLOAT_ROLL_GRACE - 1e-9) roll.target = 0; return }
+    if (!roll.target && roll.lost <= 1e-9 && heading && heading !== current) roll.target = footingTurn(current, heading, roll.facing ?? p.facing)
     // One the body will reach sooner than planned hurries to finish first, rather than meeting it mid-roll.
     const left = 1 - (roll.progress ?? 1), time = (arrival ?? Infinity) - FLOAT_ROLL_MARGIN
     if (roll.target && left > 0 && roll.duration && left * roll.duration > time) roll.duration = Math.max(FLOAT_ROLL_FASTEST, time / left)
@@ -1023,6 +1033,8 @@ const ROLL_TURN_MAX = 3.5
 const PROP_ROLL_LATE = .55
 /** A late roll still finishes this long before contact, and none is quicker than FLOAT_ROLL_FASTEST seconds. */
 const FLOAT_ROLL_MARGIN = .06, FLOAT_ROLL_FASTEST = .18
+/** Seconds a weightless roll keeps on toward a surface the look-ahead has lost sight of before it turns back. */
+const FLOAT_ROLL_GRACE = .2
 /** The surface a coasting weightless body is heading for, the footing it gives, and how far the body travels until
  * it would meet it feet-first: its body axis across the surface, half its height from its middle. None if weight would
  * return on the way (the body leaves the weightless field first): it will fall rather than land weightless, and a roll
@@ -1050,13 +1062,34 @@ function surfaceAhead(p: Player, world: ContactWorld, speed: number, field?: Gra
   // height, so the feet-first meeting comes that much sooner or later than this hull's.
   const hull = bodyPolygon(body.x, body.y, body.height, orientation, angle, body.outline)
   const middle = hull.reduce((sum, [x, y]) => [sum[0] + x / hull.length, sum[1] + y / hull.length], [0, 0])
+  // The body rolls to meet a surface feet-first, so a fixed plain block counts only by the face its feet-first body
+  // (TUNING.width across) will meet along the travel, or not at all if that body passes it by: the hull as it is now
+  // gives a corner's face, or a face only its head would clip, by how it is turned just then, which swaps as it rolls.
+  const block = aheadPlatform && !aheadPlatform.looseProp && !aheadPlatform.profile && !aheadPlatform.polygon && !aheadPlatform.bezier ? aheadPlatform : null
+  const face = block && blockFace(block, middle, ux, uy, TUNING.width / 2)
+  if (block && !face) return null
   const extent = Math.max(...hull.map(([x, y]) => -((x - middle[0]) * nx + (y - middle[1]) * ny)))
   const travel = Math.max(0, gap + extent - TUNING.height / 2) / square
   if (field && !weightlessAlong(p, field, ux, uy, travel)) return null
   // A floating prop is met when the gap across its face closes, at the speed the two close on each other.
   const collider = aheadPlatform?.looseProp ? world.colliders.find(c => c.platform === aheadPlatform) : undefined, prop = collider?.prop
-  return { footing: Math.abs(ny) >= Math.abs(nx) ? ny < 0 ? 'floor' : 'ceiling' : nx > 0 ? 'left' : 'right', travel, normal: [nx, ny],
+  const across = face ? face[1] !== 0 : Math.abs(ny) >= Math.abs(nx)
+  const [fx, fy] = face ?? [nx, ny]
+  return { footing: across ? fy < 0 ? 'floor' : 'ceiling' : fx > 0 ? 'left' : 'right', travel, normal: [nx, ny],
     ...(prop ? { prop: { id: collider!.id, across: travel * square, closing: -((p.vx - prop.vx) * nx + (p.vy - prop.vy) * ny) } } : {}) }
+}
+/** The outward normal of the face of block `b` that a body of half-width `r` moving from `from` along (ux, uy) meets
+ * (the slab test on the block grown by `r`: the face across the axis the path comes within range of last; the nearest
+ * face if it is within range of both already), or null if the path passes it by. */
+function blockFace(b: Platform, from: readonly number[], ux: number, uy: number, r: number): [number, number] | null {
+  const slab = (low: number, high: number, at: number, u: number): [number, number] => at >= low && at <= high
+    ? [-Infinity, Math.abs(u) < 1e-9 ? Infinity : ((u > 0 ? high : low) - at) / u]
+    : (u > 0 ? at < low : u < 0 && at > high) ? [((u > 0 ? low : high) - at) / u, ((u > 0 ? high : low) - at) / u] : [Infinity, -Infinity]
+  const [x0, x1] = slab(b.x - r, b.x + b.w + r, from[0], ux), [y0, y1] = slab(b.y - r, b.y + b.h + r, from[1], uy)
+  if (Math.max(x0, y0) > Math.min(x1, y1)) return null
+  const cx = b.x + b.w / 2, cy = b.y + b.h / 2
+  const side = x0 === y0 ? b.w / 2 - Math.abs(from[0] - cx) < b.h / 2 - Math.abs(from[1] - cy) : x0 > y0
+  return side ? [from[0] < cx ? -1 : 1, 0] : [0, from[1] < cy ? -1 : 1]
 }
 /** Whether the body stays weightless moving `distance` along (ux, uy) from where it is, sampled every WEIGHTLESS_SAMPLE. */
 function weightlessAlong(p: Player, field: GravityField, ux: number, uy: number, distance: number) {

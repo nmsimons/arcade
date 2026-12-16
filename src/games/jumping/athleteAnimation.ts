@@ -762,7 +762,8 @@ export function advanceFloatAnimation(p: Player, dt: number, frameDirection = 1)
   // over gradually.
   const swayTarget = floatSway(p.vx, p.vy), sway = f.sway ??= swayTarget, swayEase = 1 - Math.exp(-dt / FLOAT_SWAY_TIME)
   sway[0] += (swayTarget[0] - sway[0]) * swayEase; sway[1] += (swayTarget[1] - sway[1]) * swayEase
-  if (!floating) { if (!f.blend) p.anim.float = null; return }
+  // Footed again, the landing it waited for is over: leaving, the lean answers what lies ahead then.
+  if (!floating) { delete f.arriving; delete f.arrivingFor; if (!f.blend) p.anim.float = null; return }
   // A change of facing mirrors the drawing. The lean measured in it changes sign to stay where it was, and the body
   // turns through the mirrored pose it had rather than flipping in one frame. Facing that changes with a ceiling's
   // mirror (gravityFrame.ts) leaves the drawing's handedness, and the body, as they were.
@@ -790,8 +791,14 @@ export function advanceFloatAnimation(p: Player, dt: number, frameDirection = 1)
   // A floating prop is a landing too when the body's plan is to meet it feet-first (model.ts orientInFlight), so the
   // flip onto the feet starts in time rather than at the touch; one its hands will take never is.
   const feetFirst = p.propPlan?.meet === 'feet'
-  const arriving = !!p.terrain && (speed > 20 && floatLanding(p, p.vx / speed, p.vy / speed, speed, 0, false, feetFirst)
+  const landing = !!p.terrain && (speed > 20 && floatLanding(p, p.vx / speed, p.vy / speed, speed, 0, false, feetFirst)
     || boots > .3 && floatLanding(p, thrust.x / boots, -thrust.lift / boots, Math.max(0, (p.vx * thrust.x - p.vy * thrust.lift) / boots), TUNING.zeroGravityThrust, true))
+  // The look-ahead can find a landing and lose it again a few frames later as the body passes a block's corner, and
+  // the lean would swing upright and back each time. It waits for a landing seen for FLOAT_ARRIVE_ON and keeps
+  // waiting until it has been gone for FLOAT_ARRIVE_OFF.
+  f.arrivingFor = landing === !!f.arriving ? 0 : (f.arrivingFor ?? 0) + dt
+  if (f.arrivingFor >= (f.arriving ? FLOAT_ARRIVE_OFF : FLOAT_ARRIVE_ON) - 1e-9) { f.arriving = landing; f.arrivingFor = 0 }
+  const arriving = !!f.arriving
   // Lean from upright (0) toward where the body is going: +π/2 is head-first along the facing, ±π head-first
   // downward. That is the travel, and more strongly the boots' thrust, so the body shows what is asked of it before
   // the drift has turned.
@@ -844,6 +851,8 @@ const FLOAT_SPRING = 6, FLOAT_DAMPING = .75, FLOAT_BLEND_TIME = .2
 const FLOAT_NECK = .33, FLOAT_NECK_TIME = .1
 /** Seconds the lean's aim takes to follow a change in where it is aimed. */
 const FLOAT_AIM_TIME = .12
+/** Seconds a landing ahead must be seen before the lean waits for it, and gone before it stops waiting. */
+const FLOAT_ARRIVE_ON = 1 / 30, FLOAT_ARRIVE_OFF = .15
 /** A roll or lean this close to a half-turn either way (rad) goes forward: head-first at a surface is a forward flip. */
 export const FLOAT_FLIP_REACH = Math.PI / 4
 /** The fastest a forward flip may turn the drawn body (rad/s, at its peak). */

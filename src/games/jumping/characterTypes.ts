@@ -63,6 +63,9 @@ export interface CharacterAnimation {
     aim?: number; neck?: number
     /** Flipping forward onto the feet for a landing on the footing it has: the lean (rad) that is upright again. */
     flipTo?: number
+    /** A landing ahead the lean waits for, held through brief gaps in the look-ahead: whether one is, and the seconds
+     * the look-ahead has said otherwise (athleteAnimation.ts advanceFloatAnimation). */
+    arriving?: boolean; arrivingFor?: number
     /** The drift the idle sway answers to, capped (poses/waterPose.ts floatSway) and eased (px/s, the controller's frame). */
     sway?: [number, number]
     /** How far the body is drawn sunk onto its feet (as a crouch): the crouch itself on a surface; leaving one, it
@@ -238,5 +241,7 @@ export interface Player {
     /** Seconds a weightless feet-first roll takes, timed to its arrival (model.ts orientInFlight). */
     duration?: number
     /** The outward normal of the surface a weightless roll is turning the feet toward. */
-    toward?: readonly [number, number] }
+    toward?: readonly [number, number]
+    /** Seconds the look-ahead has lost sight of that surface (model.ts orientInFlight): past a grace, the roll turns back. */
+    lost?: number }
 }

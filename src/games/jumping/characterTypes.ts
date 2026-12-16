@@ -10,6 +10,7 @@ import type { NamedObject } from './objectNames.ts'
 import type { PlayerContacts } from './playerContacts.ts'
 import type { PushHands, PushPalm } from './propGeometry.ts'
 import type { StepUp } from './stepUp.ts'
+import type { StanceFeet } from './clinchStance.ts'
 import type { TerrainLedge } from './terrainLedges.ts'
 import type { GroundCover } from './terrainGroundCover.ts'
 import type { TerrainMaterial } from './terrainMaterials.ts'
@@ -101,6 +102,9 @@ export interface Player {
   armAim?: { angle: number; aiming: boolean }
   /** One stroke of the palms (shove.ts). `time` runs to `windup`, where it strikes, pausing at the gather while the
    * control is `holding`; `age` is the time since the press and `charge` the time spent held at the gather. */
+  /** The strokes that have landed on this body one after another, and when the last did (run time): what Rbot's
+   * guard goes up on (shove.ts `GUARD_AFTER`). */
+  battered?: { hits: number; at: number }
   shove?: { time: number; windup: number; direction: number; struck: boolean; contact?: NonNullable<PushHands['palms']>
     age?: number; kind?: 'level' | 'up' | 'low' | 'kick'; holding?: boolean; charge?: number
     /** When the stroke met something, in its own time; and the fastest a kick has come in at. */
@@ -113,16 +117,30 @@ export interface Player {
     power?: number; parried?: boolean
     /** Begun pressed up against the body it is aimed at (shove.ts pressesOn). */
     pressed?: boolean
+    /** Rbot's guard: palms held up against strokes it has learned to expect (shove.ts `GUARD_AFTER`). */
+    guard?: boolean
     /** The palms are on another body's trunk, inside its collision hull, rather than on a solid face. */
-    onBody?: boolean }
+    onBody?: boolean
+    /** Where the body stood when `contact` was last found, to carry a landed stroke's follow-through with it. */
+    from?: [number, number]
+    /** What a kicking leg is about to meet, in the world, before it is in reach: `near` runs 0 to 1 as it closes, and
+     * `stomp` is a body under the feet, met with the heel of the leg folded under. `stomp` on the stroke itself: it
+     * landed that way. */
+    aim?: { x: number; y: number; near: number; stomp?: boolean }; stomp?: boolean }
   stagger?: number; shoves?: number; shoveDrift?: boolean
   /** Incoming shoves turned back on the one who threw them, and ones taken on a held gather. */
   parries?: number; braces?: number
   /** Locked up with another body (clinch.ts): the stance it draws. `side` is the way to the other body, `lean` the
-   * trunk's angle toward it, `drive` what its legs give (-1 to 1), `travel` the strides its feet have walked, `x`
-   * where it stood when that was last counted, and `palms` where its hands hold the other, in the world. `released`
+   * trunk's angle toward it, `drive` what its legs give (-1 to 1), `feet` where its feet are and the step either is taking (clinchStance.ts), `x`
+   * (and `y`) where it stood when that was last counted, and `palms` where its hands hold the other, in the world. `released`
    * counts up once the hold is over, while the pose lets go. */
-  clinch?: { side: number; time: number; lean: number; drive: number; travel: number; x: number; palms: [PushPalm, PushPalm]; released?: number }
+  clinch?: { side: number; time: number; lean: number; drive: number; feet: StanceFeet; x: number; y?: number; palms: [PushPalm, PushPalm]; released?: number
+    /** How long its hands take to come onto the other body from where they hung. The body whose stroke took the hold
+     * has its hands there already: `stroke` is that stroke as it landed, which the pose follows through and settles
+     * out of into the stance. */
+    grip?: number; stroke?: NonNullable<Player['shove']>
+    /** Its hands were off the other body, in a stroke of its own, when the hold ended. */
+    free?: boolean }
   /** Throwing the body it held over its shoulder (clinch.ts): the way it throws, how long it has been at it, where its
    * hands hold the other in the world, and how long since it let go. */
   throwing?: { direction: number; time: number; palms: [PushPalm, PushPalm]; released?: number }

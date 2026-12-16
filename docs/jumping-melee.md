@@ -28,7 +28,7 @@ drive. What the stroke does depends on how the control was used:
 | Running | Tap a stride before arriving | Adds 60% of the runner's forward speed to the hit, and the hit takes half of that speed off the runner. A press made after the run has stopped against the body is a standing shove. |
 | Upward | Up with the press, in the hold or with the palms on a crate or ball | The same speed thrown 55 degrees above the floor. |
 | Low | From a crouch | 220 units/s at most and 0.9 s off balance: the body goes down where it stood. |
-| Flying kick | Press in the air | 540 units/s plus 60% of the speed the kicker came in at, with a little lift, and 0.4 s to 0.9 s off balance. Off a running jump that is about 790: off its feet. See below. |
+| Flying kick | Press in the air | 540 units/s plus 60% of the speed the kicker came in at, with a little lift, and 0.4 s to 0.9 s off balance. Off a running jump that is about 790: off its feet. Never charged: the leg is out 0.06 s after the press. See below. |
 
 - The charge is linear in the time held, and the stroke lands half a windup
   (0.09 s) after release. The gather cannot be held longer than 1.2 s: the arms
@@ -75,10 +75,42 @@ a shove with its own, which starts during that recovery, so shoving it off
 and standing there, or mashing the control, still gets the player thrown
 clear. This keeps the rule that Rbot is never locked down.
 
-Rbot does not parry or brace in this prototype, and it does not charge, lift
-or trip. The rules above are written per body rather than for the player, with
-one gate (`defends` in `shove.ts`), so giving them to Rbot is a matter of
-deciding when it should use them.
+Rbot does not charge, lift or trip, and it does not parry or brace a single
+stroke. What it does have is a guard against a run of them.
+
+## Rbot's guard
+
+Rbot is not to be hit over and over. Before December 16, 2026 it could be:
+a crouched sweep mashed at it kept it off balance 94% of ten seconds with no
+answer, and a tap out of every hold landed nineteen strokes in ten seconds
+with no answer either, because the player's stroke in a hold always starts
+before Rbot's.
+
+- **A run.** Strokes that land on Rbot within 1.6 s of each other
+  (`GUARD_MEMORY`) are a run. Shoves of every kind and kicks count; the
+  shoulder throw does not. The count is on the body (`battered`).
+- **It rides them.** Once three have landed (`GUARD_AFTER`), a further one
+  that finds it still off balance moves it by 30% and no more: it is not put
+  off balance again and not tripped again. It gets its feet back when it
+  was going to.
+- **The guard.** The moment it can act with three or more in the run and
+  the player within 150 units, it faces them and puts its palms up, standing
+  its ground, for up to 1.1 s (`GUARD_SECONDS`). Fists gathered at the chest
+  and the weight set back are the tell.
+- **A stroke on the guard is thrown back.** Any stroke from the front that
+  lands on it is met as a parry meets one: Rbot gives no ground, the stroke
+  lands on nothing, and the player is pushed back at 300 units/s and left
+  off balance for 0.5 s (`GUARD_STAGGER`; a parry's is 0.8 s).
+- **Walking into the guard** takes hold of a body with its throw already
+  gathered. It lets go at once, and the player is thrown out of the hold.
+- **Nothing landing on it,** the guard comes down: as Rbot's own stroke if
+  the player is still in reach, which they can parry like any other, and
+  otherwise without one. Either way the run is forgotten.
+
+So three quick strokes are free, and the fourth costs. The answers are to
+stop and wait the guard out, to parry what comes out of it, to be somewhere
+else, or to use the shoulder throw, which the guard does not see coming. A
+stroke every two seconds never raises it.
 
 ## The hold
 
@@ -91,6 +123,11 @@ takes hold of it as their hands reach it, rather than pushing on it like a
 wall, and Rbot does the same when it walks into a player it can hold. Its
 pushing stance stops it up to 50 units away, outside its measured reach of
 38, so a stroke begun pressed against the player reaches that far.
+
+A stroke Rbot had only begun when the player walks in goes into the hold
+with its hands. Before December 16 it carried on and landed 0.17 s later as
+the throw that ends the hold, so the same walk-in gave a full hold or an
+instant throw depending on which frame the player arrived.
 
 **Rbot is grappled, not pushed.** The wall-push pose is never drawn on a
 powered Rbot: walking or running up to it, the player's arms stay down until
@@ -190,11 +227,45 @@ its shoulder, and in the hold it only drives forward.
 
 ## The flying kick
 
-The shove control pressed in the air is a kick. The knee comes up as the
-stroke gathers (holding the control holds it there, charging), then the leg
-drives straight out from the hip, and stays out for 0.3 s: it strikes the
-first thing the foot meets in that time.
+The shove control pressed in the air is a kick. It is not gathered and not
+charged: the knee snaps up and the leg is out 0.06 s after the press
+(`KICK_WINDUP`), whether the control is held or let go. The leg then stays
+out for 0.6 s (`KICK_LIVE`), which is most of any jump, and strikes the first
+thing the foot meets in that time.
 
+It was reworked on December 16, 2026, because it was hard to land. A sweep of
+1,452 jump kicks at a standing Rbot (run-ups, jump lengths and press timings
+a player could make) landed 17% of them. Four things were in the way, and
+each has its own rule below: the 0.18 s windup and the charge; a jump that
+climbs over Rbot's head; a press made up against Rbot being a shove; and a
+jump that ends on top of Rbot. The same sweep now lands 58%, and what
+misses is a kick thrown from too far away or after the jump has already
+cleared Rbot's head.
+
+- **The kick commits the jump.** A held jump rises 203 units and Rbot stands
+  84, so the jump was over its head within a stride, climbing at 500 units/s.
+  Now the press gives up whatever lift the jump still had, and the climb is
+  braked (at 6,500 units/s², over about the windup) to what carries the
+  kicker's feet 50 units above where the jump began (`KICK_APEX`): about a
+  tapped jump's height, which puts the foot at Rbot's head. Already above
+  that, the climb is braked to 150 units/s. The body flies in level behind
+  the foot. A tapped jump is already that low and is left as it was. The
+  cost is real: a kick thrown over a gap gives up the rest of the jump.
+- **Up against Rbot it is still a kick.** The motor braces a falling body on
+  any upright face, Rbot's hull included, and a braced body's press was a
+  shove (or, facing left, nothing: the braced hand counted as busy). A
+  body is no wall: against a hull in the air the press is a kick, and a kick
+  already out is not stopped by the hull it has flown up against.
+- **Coming down on Rbot lands the kick.** A kicker whose feet come within 2
+  units of the top of Rbot's hull, falling, with their own hull 10 units or
+  more over it, stamps the heel of the folded leg down on its head. That
+  drops Rbot where it stands (220 units/s at most, 0.9 s down) rather than
+  sending it out from under the kicker. Before this the kicker ended up
+  standing on Rbot's head with the leg out.
+- **The leg takes aim.** It sees what it is about to meet 50 units before it
+  is in reach, and a body under the feet 26 units before the heel lands
+  (`shove.aim`), and moves to the height it will land at as it closes. The
+  foot is never snapped onto a contact.
 - The leg goes out at hip height, 30 units above the bottom of the kicker's
   hull, and reaches 34 ahead of their middle. It is aimed at what there is to
   hit: as low as 6 above that bottom and as high as 44. A body is struck
@@ -206,8 +277,9 @@ first thing the foot meets in that time.
   running one takes it off its feet. It never takes hold.
 - The kicker comes back off a body or a crate at 70 units/s and gains no
   height from it. A wall gives them nothing: the foot meets it and that is all.
-- A crate or ball takes at least 0.55 of a repulsor pulse, against a tap
-  shove's fifth.
+- A crate or ball takes 0.55 of a repulsor pulse from a standing kick and a
+  whole one from a kick at a full run, against a tap shove's fifth. A kick
+  has no charge, so the run-up is what it is scaled by.
 - Landing ends the kick: it strikes nothing more and the leg folds down to
   land on. A stroke begun on the ground stays a shove through a jump.
 - Not in water, on a wall or rope, or without weight: there the press is the
@@ -276,17 +348,110 @@ about 37.
   on its back (like any slam) the thud with the knock of what was hit. A kick
   that lands on a body or crate adds a quiet knock to the thud.
 - In a kick the fists come up into a tight guard and stay there: one by the
-  chin, one drawn back at the ribs. The knee comes up as the stroke gathers,
-  then the leg drives out straight, sole first, the hips in behind it and
-  the trunk laid a little back; the other leg folds up under the body and
-  the head stays up. The foot stays on what it hit for 0.05 s while the body
-  comes away, then the leg folds back through the knee over 0.2 s
-  (`athletePose.ts` `kickingPose`). An earlier version flung the arms out
-  wide after the leg; that read as flailing and was dropped.
+  chin, one drawn back at the ribs. The knee snaps up, then the leg drives
+  out straight, sole first, the hips in behind it and the trunk laid back
+  along its line; the other leg folds up tight under the body and the head
+  stays up. The foot stays on what it hit for 0.05 s while the body comes
+  away, then the leg snaps back through the knee over 0.16 s, quickly at
+  first (`athletePose.ts` `kickingPose`). An earlier version flung the arms
+  out wide after the leg; that read as flailing and was dropped.
+- A stroke's drive gathers speed all the way into the contact and stops on
+  it. It used to ease in to land softly, which put the palms on the body six
+  frames before the hit, where they slid up it.
+- When what a stroke hit has gone from under the palms, they follow through
+  where they landed, carried with the body, and settle from there. They
+  used to snap to an empty reach on the frame the body left.
 - In the hold the trunk leans in over hips set back and low, further when
   driving and less when walked back. A foot stays where it was set down while
-  the body moves over it, then steps to catch up, forward or back
-  (`clinchStance.ts`).
+  the body moves over it, then takes one whole placed step to catch up,
+  forward or back (see "The feet in a hold").
+
+## Nothing is suddenly anywhere
+
+A polish pass on December 16, 2026 looked for pops: frames on which a drawn
+joint crosses further than a limb moves in 1/120 s. These were found and
+removed, and `tests/jumping-melee-poses.test.mjs` and
+`tests/jumping-melee.test.mjs` hold them:
+
+- **Taking hold.** Hands went to the other body on the frame the hold began:
+  27 units in one frame, walking in. They now come onto it over 0.09 s from
+  where they hung (`clinch.grip`).
+- **A stroke that takes hold.** The stroke ended for the simulation on that
+  frame, and the body stood up out of its lean before leaning back in. It
+  now keeps a copy of the stroke (`clinch.stroke`), follows it through, and
+  settles out of it into the stance.
+- **Into the stance.** The lean comes on quickly and eases as it settles
+  (0.14 s, fast first), so a body that ran in goes from its stride into the
+  lean without standing up between the two.
+- **Letting go.** Hands went from the other body to the hips in one frame
+  when a hold ended. They come away over 0.13 s from where they held. Hands
+  that were back in a gather of their own stay where the gather had them.
+- **The lean of a stroke in the hold** is 0.4 of a free stroke's. It eased
+  to the full lean on the frame the hold ended; it now eases over the
+  release.
+- **The kick** (above): the brake on the climb, the aim, and the heel.
+
+Left as they are, on purpose: the frame a parry lands (palms meet palms at
+once), a body knocked out of its own stroke by a hit, and Rbot's arm going
+to and from its aim.
+
+## The feet in a hold
+
+The first footwork walked a fixed 11 units for each whole cycle of both feet,
+by distance covered. At the pace Rbot walks a player back that was about
+eleven footfalls a second, each 10 units long: a shuffle. It was replaced on
+December 16, 2026 (`clinchStance.ts` `stepFeet`).
+
+- A foot on the floor stays where it was set down, in the world, while the
+  body moves over it.
+- When the body has left a planted foot 8.5 units behind the place it works
+  about (under the hips), that foot takes a step, and lands 9.5 ahead of it
+  in the direction the pair is going. That is as far as a leg reaches
+  without the hips dropping, so a step covers 18 units of the body's own
+  plus what the pair travels while the foot is in the air: about 28 at Rbot's
+  walking pace.
+- A step takes 0.2 s however slowly the pair is moving, and less (0.1 s at
+  least) only when the pair is too fast for the other foot to wait. A step
+  begun slowly hurries if the pair gathers pace under it. So a slow struggle
+  is an occasional quick, placed step with both feet down between, and not
+  one long slow one.
+- One foot at a time. The other steps early only when the body has left it
+  further behind than a leg reaches, which happens for a few frames as the
+  pair picks up speed.
+- A drift is met with a short step: a step lands where the body will be 0.35
+  s on, up to the whole reach.
+- Standing for 0.25 s, a foot left more than 4 units from its place at rest
+  (6 ahead, 8 behind) is brought back to it, and then nothing moves.
+
+Measured over a whole hold with the player doing nothing (1.08 s, Rbot
+walking them back): the player takes 5 steps averaging 28 units, where the
+shuffle took about 12 of 10; Rbot takes 3 of about 30 of its own units.
+
+The pace itself is unchanged. At 98 units/s a body of the player's size
+cannot take fewer than about five steps a second without leaving the floor,
+so slower steps than these would mean a slower struggle
+(`STRUGGLE_SPEED`, `BOT_DRIVE`), which is a question of play and not of
+drawing.
+
+## Whose arm is in front
+
+In a hold the two bodies are drawn a layer at a time, not one whole body
+over the other (`clinch.ts` `heldRobot`, `athleteDraw.ts` `AthleteLayers`).
+Before December 16, 2026 the player was drawn whole over Rbot, so both of
+the player's arms lay over Rbot and both of Rbot's hands were hidden behind
+the player. From the back forward the order is now:
+
+1. the player's far arm,
+2. Rbot's far arm and its body,
+3. the player's body,
+4. Rbot's near arm, over the player's shoulder,
+5. the player's near arm, outside Rbot's, onto its ribs.
+
+Each body has one arm in front of the other and one behind it. The same
+order holds while hands that held come away. The shoulder throw keeps the
+old order, since Rbot goes over the player's back. Both renderers do this
+(`challengeRender.ts` and `world3d/frame3d.ts`, where the two bodies stand on
+the same plane and what is drawn later covers).
 
 ## Open questions
 
@@ -307,10 +472,19 @@ about 37.
   should take hold of it at once is open.
 - Which body is drawn in front as Rbot goes over is not chosen.
 - Rbot does not throw or kick the player.
+- Rbot's guard meets a crouched sweep with the same raised palms as a level
+  stroke. It reads, but a low block of its own would read better.
+- The guard has no sound of its own, and three free strokes before it may be
+  one too many or one too few.
+- At full pace the feet in a hold still take about five steps a second. If
+  that is too quick, the struggle's pace is the thing to change.
 - The kick has only the shove's sounds, and nothing marks a kick that could
   have landed but went over.
-- A kick held chambered charges as a shove does; whether a kick should
-  charge at all is open.
+- A jump followed by a kick is now a quick way out of a hold: the jump
+  breaks it at no cost and the kick lands 0.06 s after the press. It may be
+  too good an answer.
+- A kick gives up the rest of the jump. Over a pit that can cost the player
+  the far side.
 - A press a stride before reaching a crate is level even with Up held, since
   the palms do not reach it yet.
 - A jump breaks the hold at no cost. It may want one while Rbot grips.

@@ -1163,6 +1163,11 @@ actual bindings. Regression coverage includes the action-feedback suite and
 - No drawn body is longer than itself (`athleteLimits.ts` `unstretched`, the last step of the presented pose): the
   trunk is at most `TRUNK_SLACK` over its standing length from the hips, limbs stay within `SOCKET_REACH` of their
   sockets and bones keep their lengths. A hand asked to be out of reach falls short (docs/jumping-melee.md).
+- A flying kick is the one stroke that changes the jump it is thrown in (`shove.ts` `KICK_APEX`, `KICK_RISE`,
+  `KICK_BRAKE`): the press gives up the jump's remaining lift, and the climb is braked at 6,500 units/s² to what
+  carries the feet 50 units above the takeoff, or to 150 units/s if they are already higher. It never adds height
+  or speed, and a tapped jump is unchanged. A kicker braced in the air on a body's hull still kicks: a hull is not
+  a wall for this (docs/jumping-melee.md).
 - The drawn rig stays inside fixed limits (`athleteLimits.ts`): exact bone
   lengths; no knee or elbow closes tighter than 15 degrees; the head within 80
   degrees of the torso's line at a neck length of 5.5 to 9 units; finite values.

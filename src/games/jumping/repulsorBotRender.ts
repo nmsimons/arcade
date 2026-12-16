@@ -4,7 +4,7 @@ import { REPULSOR_BOT_WINDUP, repulsorBotHand } from './repulsorBot.ts'
 import { repulsorBotPresentation } from './repulsorBotRig.ts'
 import { robotHeadlightPose } from './robotHeadlight.ts'
 import { ROBOT_PALETTE } from './equipmentPalette.ts'
-import { drawAthlete } from './athleteDraw.ts'
+import { drawAthlete, type AthleteLayers } from './athleteDraw.ts'
 import { turnAndroidFace } from './androidArtwork.ts'
 import { bodySize } from './sizeFrame.ts'
 import { wallFrameAngle } from './wallFrame.ts'
@@ -13,14 +13,16 @@ import { wallFrameAngle } from './wallFrame.ts'
 const VISOR = { profile: [1.2, 5.8], front: [-3.1, 3.1], y: -2.2, h: 1.9, color: '#ffd27a' }
 
 /** The player's solved walk, feet, grips and arm animation with Rbot's own build (REPULSOR_BOT_BUILD), at its size. */
-export function drawRepulsorBot(ctx: CanvasRenderingContext2D, robot: RobotState, powered: boolean, paint: WorldPaint, headlightFade = 0) {
+export function drawRepulsorBot(ctx: CanvasRenderingContext2D, robot: RobotState, powered: boolean, paint: WorldPaint, headlightFade = 0, layers: AthleteLayers = 'all') {
   const { actor, pose, opacity } = repulsorBotPresentation(robot)
   if (opacity <= 0) return
   paint(ctx, 0, () => {
     ctx.save(); ctx.globalAlpha *= opacity
-    drawAthlete(ctx, actor, ROBOT_PALETTE.body, pose)
+    drawAthlete(ctx, actor, ROBOT_PALETTE.body, pose, layers)
     ctx.restore()
   })
+  // Its near arm alone, drawn over a body it holds: the rest of it is already drawn.
+  if (layers === 'near-arm') return
   // A lit visor, so the robot reads at night, as long as it has power and its face is turned toward us.
   if (powered && !actor.climbing && (pose.backView ?? 0) < .5) paint(ctx, 1, () => {
     const size = bodySize(actor)

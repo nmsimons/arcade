@@ -116,6 +116,92 @@ test('an Rbot without power is pushed with the palms on its slumped body, from t
   }
 })
 
+/** The furthest any drawn joint of each body moves in one frame while `during` holds, in the body's own units. A
+ * frame on which the body turns round is not counted. */
+function steps(run, frames, input, during = () => true) {
+  const joints = pose => [pose.hip, pose.shoulder, pose.head, pose.frontArm.joint, pose.frontArm.end, pose.backArm.joint, pose.backArm.end,
+    pose.frontLeg.joint, pose.frontLeg.end, pose.backLeg.joint, pose.backLeg.end]
+  const shown = () => { const bot = repulsorBotPresentation(run.robots[0]); return [{ pose: presentedAthletePose(run.player), facing: run.player.facing }, { pose: bot.pose, facing: bot.actor.facing }] }
+  const most = [0, 0]
+  let last = shown()
+  for (let frame = 0; frame < frames; frame++) {
+    tick(run, 1, typeof input === 'function' ? input(frame) : input)
+    const now = shown()
+    if (during(frame)) for (const i of [0, 1]) if (now[i].facing === last[i].facing) {
+      const a = joints(now[i].pose), b = joints(last[i].pose)
+      most[i] = Math.max(most[i], ...a.map((point, j) => Math.hypot(point[0] - b[j][0], point[1] - b[j][1])))
+    }
+    last = now
+  }
+  return most
+}
+
+test('hands come onto a body and off it; they are never suddenly there: taking hold, being taken hold of, and letting go', () => {
+  // Walking in: both bodies' hands were down.
+  const walk = scene({ player: 560, robot: 640 }), locked = () => !!walk.clinch
+  let since = -1
+  const [player, robot] = steps(walk, 80, { move: 1 }, () => { if (locked() && since < 0) since = 0; return since >= 0 && since++ < 14 })
+  assert.ok(since > 0, 'the walk takes hold')
+  // A running stride already moves a foot 7 units a frame, and Rbot's arm is brought down from its aim as the hold
+  // begins. Before this the hands crossed 27 units in the one frame.
+  assert.ok(player < 11 && robot < 13, `walking in, no joint moved more than ${player.toFixed(1)} (player) and ${robot.toFixed(1)} (Rbot) in a frame`)
+
+  // Rbot's stroke lands on a player standing in its reach and takes hold: its hands are already there, and its body
+  // follows the stroke through into the stance.
+  const taken = scene({ player: 560, robot: 640 })
+  let at = -1
+  const reach = steps(taken, 400, {}, frame => { if (taken.clinch && at < 0) at = frame; return at >= 0 && frame - at < 14 })
+  assert.ok(at > 0 && taken.robots[0].actor.locks === 1, 'Rbot takes hold with a stroke')
+  assert.ok(reach[0] < 7.5 && reach[1] < 6, `taken hold of, no joint moved more than ${reach[0].toFixed(1)} (player) and ${reach[1].toFixed(1)} (Rbot) in a frame`)
+
+  // Jumping out of the hold: the hands come away over a moment.
+  const out = scene({ player: 560, robot: 640 })
+  for (let frame = 0; frame < 200 && !out.clinch; frame++) tick(out, 1, { move: 1 })
+  tick(out, 30, { move: 1 })
+  let gone = -1
+  const away = steps(out, 40, frame => ({ jump: frame < 6 }), frame => { if (!out.clinch && gone < 0) gone = frame; return gone >= 0 && frame - gone < 6 })
+  assert.ok(gone >= 0, 'the jump breaks the hold')
+  // Rbot's arm goes back to its aim as it lets go. Before this both bodies' hands crossed about 22 units in a frame.
+  assert.ok(away[0] < 10 && away[1] < 12, `letting go, no joint moved more than ${away[0].toFixed(1)} (player) and ${away[1].toFixed(1)} (Rbot) in a frame`)
+})
+
+test('a stroke follows through where it landed when what it hit has gone, and drives into the contact rather than arriving early', () => {
+  const run = scene({ player: 606, robot: 640 }), p = run.player, b = run.robots[0].actor
+  for (let i = 0; i < 20; i++) { b.stagger = .5; tick(run) }
+  let struck = -1, early = 0
+  const [player] = steps(run, 70, frame => { if (!p.shoves) b.stagger = .5; return { shove: frame < 6 } }, frame => {
+    if (p.shoves && struck < 0) struck = frame
+    // How long before the hit the palms were already within 3 units of where they land.
+    const palm = p.shove?.contact?.[0], hand = presentedAthletePose(p).frontArm.end
+    if (struck < 0 && palm && Math.hypot((palm.x - p.x) * p.facing - hand[0], palm.y - p.y - hand[1]) < 5) early++
+    return struck >= 0 && frame - struck < 20 && frame > struck + 2
+  })
+  assert.ok(struck > 0, 'the tap lands')
+  assert.ok(early <= 3, `the palms reach the body with the hit: there ${early} frames before it`)
+  assert.ok(player < 4, `after the hit, with Rbot gone, no joint moved more than ${player.toFixed(1)} in a frame`)
+})
+
+test('a body drawn a layer at a time is the same body: its far arm, the rest of it and its near arm make the whole', async () => {
+  const { drawAthlete } = await import('../src/games/jumping/athleteDraw.ts')
+  globalThis.Path2D ??= class { constructor() { return new Proxy(this, { get: () => () => {} }) } }
+  const run = scene({ player: 560, robot: 640 })
+  for (let frame = 0; frame < 200 && !run.clinch; frame++) tick(run, 1, { move: 1 })
+  tick(run, 30)
+  const fills = (actor, pose, layers) => {
+    const made = []
+    const ctx = new Proxy({ fillStyle: '', fill() { made.push(String(this.fillStyle)) } }, { get: (object, key) => key in object ? object[key] : () => {}, set: (object, key, value) => { object[key] = value; return true } })
+    drawAthlete(ctx, actor, undefined, pose, layers)
+    return made
+  }
+  const bot = repulsorBotPresentation(run.robots[0])
+  for (const [actor, pose] of [[run.player, presentedAthletePose(run.player)], [bot.actor, bot.pose]]) {
+    const whole = fills(actor, pose, 'all').sort(), far = fills(actor, pose, 'far-arm'), near = fills(actor, pose, 'near-arm')
+    assert.ok(far.length > 0 && near.length > 0 && far.length < whole.length / 3, 'an arm is a small part of the body')
+    assert.deepEqual([...far, ...fills(actor, pose, 'body'), ...near].sort(), whole)
+    assert.deepEqual([...fills(actor, pose, 'without-near-arm'), ...near].sort(), whole)
+  }
+})
+
 test('no drawn body is ever longer than itself: a fight, run-bys and strokes at a body moving away', () => {
   const check = (run, label, frame) => {
     for (const [who, pose] of [['player', presentedAthletePose(run.player)], ['Rbot', presentedAthletePose(run.robots[0].actor)]]) {

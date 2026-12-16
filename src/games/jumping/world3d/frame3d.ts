@@ -39,10 +39,11 @@ import type { CasterGroup, LightSource, LightingDefinition } from '../lightingMo
 import { lampShadowGeometry } from '../lightingGpuShadows.ts'
 import { lampReads, regionDark } from './lampReach.ts'
 import type { Silhouettes } from '../lightingGpuShadows.ts'
-import { NIGHT_PLAYER_COLOR, athleteLightBounds, drawAthleteLights } from '../athleteDraw.ts'
+import { NIGHT_PLAYER_COLOR, athleteLightBounds, drawAthleteLights, type AthleteLayers } from '../athleteDraw.ts'
+import { heldRobot } from '../clinch.ts'
 import { levelHeight } from '../level.ts'
 import type { JumpLevel } from '../level.ts'
-import type { Run } from '../challenge.ts'
+import type { RobotState, Run } from '../challenge.ts'
 import type { Exposure, WorldPaint } from '../worldPaint.ts'
 import { ambientPaint } from '../worldPaint.ts'
 import { withAthletePose, withPresentedPose, awakeningPose, presentedAthletePose } from '../athletePose.ts'
@@ -576,6 +577,9 @@ export class World3DFrame {
     else if (steppingOut) playerZ = DOORWAY_Z * (1 - goalEase(run.entrance!.elapsed / ENTRANCE_WALK_SECONDS))
     else if (!run.started && run.entrance?.kind === 'charging-bay') playerZ = POD_SLEEP_Z * (1 - goalEase(podStepOut(run.entrance.elapsed)))
     const ROBOT: PlaneSpec = { z: playerZ, share: 1, anySide: true, self: PLAYER_ID }
+    const held = run.exit || !run.started && run.entrance ? undefined : heldRobot(run)
+    const drawRobotLayers = (r: RobotState, i: number, layers: AthleteLayers) => drawRobot(ctx, r, run.activeTime, r.seesPlayer, !powerOut(run) && !r.deactivated && !run.gadgets.disabled.has(r), paint,
+      sources.find(light => light.robot === i)?.fade ?? 0, layers)
 
     // Loose solids, drawn; then what only casts shadows.
     const loose = this.loose
@@ -879,8 +883,12 @@ export class World3DFrame {
         for (const [i, b] of run.props.entries()) if (!b.gadget && b.kind === 'box')
           on({ z: propDepth(b).front, share: 1, anySide: false, self: propId(i) }, () => paint(ctx, 0, () => drawCrateFront(ctx, b, seats.get(b))))
         recorder.mesh('water')
+        // In a hold the two bodies are drawn a layer at a time: the player's far arm behind Rbot, Rbot's near arm
+        // over the player, and the player's near arm outside that, on Rbot (clinch.ts heldRobot). Both stand on the
+        // play plane, where what is drawn later covers.
+        if (held) on(ROBOT, () => paint(ctx, playerExposure, () => drawAthlete(ctx, p, ink, undefined, 'far-arm')))
         for (const [i, r] of run.robots.entries()) {
-          const draw = () => drawRobot(ctx, r, run.activeTime, r.seesPlayer, !powerOut(run) && !r.deactivated && !run.gadgets.disabled.has(r), paint, sources.find(light => light.robot === i)?.fade ?? 0)
+          const draw = () => drawRobotLayers(r, i, r === held ? 'without-near-arm' : 'all')
           // Rbot coming out of its portal steps toward us out of the doorway, as the robot does.
           const out = r.entrance && r.definition.kind === 'repulsor' && !r.definition.chargingBay ? r.entrance : undefined
           // Rbot asleep in its pod stands inside it and comes forward out of it as the glass opens.
@@ -897,8 +905,8 @@ export class World3DFrame {
         }
         on(MATTER, () => drawImpactEffects(ctx, run, paint))
       })
-      const drawPlayer = (actor: Player, pose?: AthletePose) => {
-        paint(ctx, playerExposure, () => drawAthlete(ctx, actor, ink, pose))
+      const drawPlayer = (actor: Player, pose?: AthletePose, layers: AthleteLayers = 'all') => {
+        paint(ctx, playerExposure, () => drawAthlete(ctx, actor, ink, pose, layers))
         if (playerExposure) paint(ctx, 1, () => drawAthleteLights(ctx, actor, ink, pose), true, athleteLightBounds(actor))
       }
       on(ROBOT, () => {
@@ -924,7 +932,8 @@ export class World3DFrame {
         } else {
           on(MATTER, () => drawMovementEffects(ctx, p, paint, true))
           const glance = idleGlance(p, run.activeTime, robotsStir(run))
-          drawPlayer(p, glance?.face ? glancePose(presentedAthletePose(p), glance) : undefined)
+          drawPlayer(p, glance?.face ? glancePose(presentedAthletePose(p), glance) : undefined, held ? 'body' : 'all')
+          if (held) { on(FIGURE, () => drawRobotLayers(held, run.robots.indexOf(held), 'near-arm')); paint(ctx, playerExposure, () => drawAthlete(ctx, p, ink, undefined, 'near-arm')) }
         }
       })
       on(PLAY, () => {

@@ -27,6 +27,8 @@ export const SHOVE_LIVE = .06
 const PRESSED_GAP = 14
 /** Half the drawn trunk's thickness side on, in the body's own units. */
 const TRUNK_HALF = 2.6
+/** The drawn head's radius, in the body's own units. */
+const HEAD_HALF = 5.2
 export const PLAYER_SHOVE_SPEED = 340
 export const BOT_SHOVE_SPEED = 900
 export const SHOVE_PROP_STRENGTH = .2
@@ -57,14 +59,47 @@ export const PARRY_PUSH_SPEED = 300
 export const OPEN_SECONDS = .25
 /** A held gather takes this share of an incoming shove, and loses its charge to it. */
 export const BRACE_SHARE = .3
-/** The flying kick: the shove control pressed in the air. The leg is out from the end of the windup for this long, and
- * strikes what the foot first meets in that time, this far ahead of the kicker's middle. It drives out at hip height,
+/**
+ * Rbot does not stand to be hit over and over. Strokes that land on it within `GUARD_MEMORY` seconds of each other
+ * are a run of them. Once `GUARD_AFTER` have landed it has the measure of them: further ones while it is still off
+ * balance move it but do not put it off balance again, and the moment it has its feet it puts its palms up, a guard it
+ * holds for up to `GUARD_SECONDS`. A stroke from the front that lands on the guard is met as a parry meets one:
+ * Rbot gives no ground, and the one who threw it is thrown back off balance for `GUARD_STAGGER` seconds. A guard
+ * nothing lands on comes down, and the run is forgotten.
+ */
+export const GUARD_AFTER = 3
+export const GUARD_MEMORY = 1.6
+export const GUARD_SECONDS = 1.1
+export const GUARD_STAGGER = .5
+export const guarding = (actor: Player) => !!actor.shove?.guard && !actor.shove.struck && !!actor.shove.holding
+/** The flying kick: the shove control pressed in the air. It is not gathered or charged: the knee snaps up and the leg
+ * is out `KICK_WINDUP` after the press, whether the control is held or let go. The leg stays out for `KICK_LIVE`, most
+ * of a jump, and strikes what the foot first meets in that time, this far ahead of the kicker's middle. It drives out at hip height,
  * `KICK_HEIGHT` above the bottom of the kicker's hull, and is aimed at what is there to hit: as low as `KICK_SPAN[0]`
  * above that bottom and as high as `KICK_SPAN[1]`. A jump clean over a body's head kicks nothing. */
-export const KICK_LIVE = .3
+export const KICK_WINDUP = .06
+export const KICK_LIVE = .6
+/** A kick commits the jump: the body stops climbing and flies in behind the foot. Whatever lift the jump still had
+ * is given up, and the climb is braked at `KICK_BRAKE` units/s² to what would carry the kicker's feet `KICK_APEX`
+ * above where the jump began, about a tapped jump's height, which puts the foot at Rbot's head; already above that,
+ * to `KICK_RISE`. A held jump climbs well over Rbot's head within a stride; without this the foot only met a body in
+ * the first tenth of a second of the jump. Braked over the windup rather than cut, so the body turns into the kick
+ * instead of snapping. A tapped jump is left as it was. */
+export const KICK_APEX = 50
+export const KICK_RISE = 150
+export const KICK_BRAKE = 6500
 export const KICK_REACH = 34
 export const KICK_HEIGHT = 30
 export const KICK_SPAN = [6, 44]
+/** A kicker coming down with their feet this near above a body's hull lands the kick on its head, with the heel of the
+ * leg folded under them. Small: the drawn head is a little below the hull's top, and the heel should be on it. */
+export const KICK_STOMP = 2
+/** A kicking leg takes aim at what it is about to meet before it is in reach, so the foot is already at the height it
+ * lands at: this far ahead of its reach, and this far below the feet for a body it is coming down on. */
+export const KICK_SIGHT = 50
+export const KICK_SIGHT_DOWN = 26
+/** The heel comes down onto a body once the kicker's hull is this far over it. */
+export const KICK_STOMP_OVER = 10
 /** What a kick sends a body off at from a standing jump; the kicker's own speed adds to it as it does to a shove, so a
  * running jump kick takes a body off its feet (actorImpulse.ts). The lift it gives, and how long it leaves a body
  * unable to act, from the least kick to the greatest. */
@@ -75,11 +110,11 @@ export const KICK_STAGGER = [.4, .9]
 export const KICK_RECOIL = 70
 /** The foot stays on what it hit for this long, then the leg folds back in over the next: through the knee, not cut. */
 export const KICK_HOLD = .05
-export const KICK_FOLD = .2
+export const KICK_FOLD = .16
 export const KICK_PROP_STRENGTH = .55
 const presses = new WeakMap<Run, { player: Player; held: boolean; consumed: boolean }>()
 const EMPTY_WORLD: ContactWorld = { platforms: [], colliders: [] }
-interface ShoveContact { palms: [PushPalm, PushPalm]; prop?: Prop; robot?: RobotState; player?: Player }
+interface ShoveContact { palms: [PushPalm, PushPalm]; prop?: Prop; robot?: RobotState; player?: Player; far?: number; stomp?: boolean }
 
 export const canShove = (actor: Player) => !actor.climbing && !actor.hang && !actor.mantle && !actor.releaseTurn
   && !rightArmSupporting({ ...actor, pushing: null, pushRig: null, wallBrace: actor.grounded ? null : actor.wallBrace })
@@ -198,8 +233,10 @@ function shoveContact(run: Run, actor: Player, targets: readonly Player[], world
 /** What the foot of a flying kick meets: the nearest face or body ahead of it. The leg goes out at hip height where
  * there is something to hit there, and otherwise is aimed down or up at what there is, within its span: a body is met
  * on its trunk anywhere down its length, since a kick comes in from whatever height the jump has. */
-function kickContact(run: Run, actor: Player, world: ContactWorld): ShoveContact | undefined {
+function kickContact(run: Run, actor: Player, world: ContactWorld, sight = 0): ShoveContact | undefined {
   const body = playerContactBody(actor), direction = actor.shove!.direction, flip = actor.inverted ? -1 : 1
+  // With `sight`, what the leg is about to meet: each candidate says how `far` out of reach it still is, 0 to 1.
+  const reach = KICK_REACH + (sight && KICK_SIGHT), below = KICK_STOMP + (sight && KICK_SIGHT_DOWN)
   const at = (height: number) => body.y - flip * height
   const others = world.colliders.filter(c => c.id !== 'player' && c.robot?.actor !== actor)
   const colliders: PlayerCollider[] = [...others.filter(c => !c.robot?.actor), ...forceFieldPlatforms(run.forceFields, 'objects').map(platform => ({ id: 'red', platform }))]
@@ -207,10 +244,11 @@ function kickContact(run: Run, actor: Player, world: ContactWorld): ShoveContact
   const sole = (x: number, y: number, nx: number, ny = 0): [PushPalm, PushPalm] => [{ x, y, nx, ny }, { x, y, nx, ny }]
   // Hip height first; a crate or ball too low for that is kicked lower down.
   for (const height of [KICK_HEIGHT, KICK_SPAN[0] + 6]) {
-    const hit = pulseHit([body.x, at(height)], [direction, 0], shapes, KICK_REACH)
+    const hit = pulseHit([body.x, at(height)], [direction, 0], shapes, reach)
     if (hit.index < 0) continue
-    const collider = colliders[hit.index], edge = nearestBoundary(collider.platform, ...hit.point)
-    candidates.push({ palms: sole(hit.point[0], hit.point[1], edge.nx, edge.ny), prop: 'prop' in collider ? collider.prop : undefined, robot: 'robot' in collider ? collider.robot : undefined })
+    const collider = colliders[hit.index], edge = nearestBoundary(collider.platform, ...hit.point), gap = (hit.point[0] - body.x) * direction
+    candidates.push({ palms: sole(body.x + direction * Math.min(gap, KICK_REACH), hit.point[1], edge.nx, edge.ny), far: Math.max(0, gap - KICK_REACH) / KICK_SIGHT,
+      prop: 'prop' in collider ? collider.prop : undefined, robot: 'robot' in collider ? collider.robot : undefined })
     break
   }
   for (const collider of others) {
@@ -224,11 +262,31 @@ function kickContact(run: Run, actor: Player, world: ContactWorld): ShoveContact
     const surface = trunkSurface(target, direction, y), gap = (surface - body.x) * direction
     // A hull the kicker is already against is in reach, though the trunk inside it leans away.
     const near = (direction > 0 ? collider.platform.x - body.x : body.x - collider.platform.x - collider.platform.w) <= PRESSED_GAP
-    if (gap > KICK_REACH && !near) continue
+    if (gap > reach && !near) continue
     if (lineBlocked([body.x, y], [b.x, y], shapes)) continue
-    candidates.push({ palms: sole(body.x + direction * Math.max(6, Math.min(gap, KICK_REACH)), y, -direction), robot })
+    candidates.push({ palms: sole(body.x + direction * Math.max(6, Math.min(gap, KICK_REACH)), y, -direction), robot, far: near ? 0 : Math.max(0, gap - KICK_REACH) / KICK_SIGHT })
   }
-  return candidates.sort((a, b) => (a.palms[0].x - b.palms[0].x) * direction)[0]
+  // Coming down on top of a body with the leg out, the heel lands on its head: a jump that ends on Rbot is a kick
+  // that landed, not one that missed and left the kicker standing on it.
+  for (const collider of candidates.some(candidate => !candidate.far) ? [] : others) {
+    const robot = collider.robot, target = robot?.actor
+    if (!robot || !target || target.tossed) continue
+    const b = playerContactBody(target), head = b.y - (target.inverted ? -1 : 1) * b.height, drop = (head - body.y) * flip
+    const half = TUNING.width / 2 * (actor.size ?? 1), over = Math.min(body.x + half - collider.platform.x, collider.platform.x + collider.platform.w - body.x + half)
+    if (drop < -1 || drop > below || over <= 0) continue
+    const x = Math.max(collider.platform.x + 2, Math.min(collider.platform.x + collider.platform.w - 2, body.x))
+    // The heel lands on the head as it is drawn, a little under the top of the hull the kicker's own hull stops on.
+    const crown = repulsorBotPoint(target, gameplayPose(target).head)[1] - (target.inverted ? -1 : 1) * HEAD_HALF * (target.size ?? 1)
+    const top = flip * (crown - head) > 0 && flip * (crown - head) < 8 ? crown : head
+    // In sight as the kicker comes over it and down onto it, and met once they are well over it and falling; one they
+    // have landed on is met wherever they stand on it.
+    const standing = actor.grounded && actor.contacts?.support?.collider.robot === robot
+    const far = standing ? 0 : Math.max(Math.max(0, drop - KICK_STOMP) / KICK_SIGHT_DOWN, 1 - over / KICK_STOMP_OVER, actor.vy * flip < 0 ? .02 : 0)
+    if (far > 0 && !sight) continue
+    candidates.push({ palms: sole(x, top, 0, -flip), robot, stomp: true, far: Math.max(0, far) })
+  }
+  // What is in reach before what is only in sight; a body under the feet before anything ahead; then the nearest.
+  return candidates.sort((a, b) => Number(!!a.far) - Number(!!b.far) || Number(!!b.stomp) - Number(!!a.stomp) || (a.far ?? 0) - (b.far ?? 0) || (a.palms[0].x - b.palms[0].x) * direction)[0]
 }
 
 /** Only the player answers a shove with their own stroke so far; Rbot takes what lands. */
@@ -242,6 +300,8 @@ const defends = (run: Run, target: Player) => target === run.player
  */
 function defence(run: Run, actor: Player, target: Player): 'parry' | 'brace' | null {
   const answer = target.shove, incoming = actor.shove!
+  // Rbot's guard stops whatever comes at its front, from the moment it is up.
+  if (guarding(target)) return answer!.direction === -incoming.direction && canShove(target) ? 'parry' : null
   if (!defends(run, target) || !answer || answer.struck || answer.direction !== -incoming.direction || !canShove(target)) return null
   const age = answer.age ?? 0
   if (age <= PARRY_WINDOW + 1e-9) return age + (answer.rested ?? 1) >= (incoming.age ?? incoming.windup) - 1e-9 ? 'parry' : null
@@ -257,6 +317,8 @@ function strike(run: Run, actor: Player, target: Player) {
   if (shove.kind === 'kick') {
     // The speed the kicker came in at: their hull may meet the body's a step before the foot does, and stop.
     const kick = Math.min(SHOVE_SPEED_LIMIT, KICK_SPEED + RUN_SHOVE_CARRY * Math.max(0, shove.pace ?? 0)), hard = Math.min(1, (kick - KICK_SPEED) / (RUN_SHOVE_CARRY * TUNING.runSpeed))
+    // A heel brought down on its head drops a body where it stands, rather than sending it off from under the kicker.
+    if (shove.stomp) return { velocity: [d * LOW_SHOVE_SPEED, 0] as Vec, stagger: KICK_STAGGER[1], trip: true }
     return { velocity: [d * kick, up * KICK_LIFT] as Vec, stagger: KICK_STAGGER[0] + (KICK_STAGGER[1] - KICK_STAGGER[0]) * hard }
   }
   if (shove.kind === 'low') return { velocity: [d * Math.min(speed, LOW_SHOVE_SPEED), 0] as Vec, stagger: LOW_SHOVE_STAGGER + .4 * power, trip: true }
@@ -270,37 +332,54 @@ export function advanceShove(run: Run, actor: Player, targets: readonly Player[]
   const shove = actor.shove
   if (!shove) { actor.shoveRest = (actor.shoveRest ?? 1) + dt; return }
   actor.shoveRest = 0
-  if (!canShove(actor) || actor.facing !== shove.direction) { actor.shove = undefined; return }
+  // A kick already out is not stopped by the hull it has flown up against: that is what the foot is for.
+  if (!canShove(shove.kind === 'kick' ? { ...actor, wallBrace: null } : actor) || actor.facing !== shove.direction) { actor.shove = undefined; return }
   shove.age = (shove.age ?? 0) + dt
   // A held control keeps the palms gathered, charging, until it is released or the arms let go.
   const gather = shove.windup * SHOVE_GATHER
   if (!shove.struck && shove.holding && shove.time + dt > gather - 1e-9) {
     shove.time = gather; shove.charge = (shove.charge ?? 0) + dt
-    if (shove.charge >= SHOVE_HOLD_SECONDS) shove.holding = false
+    if (shove.charge >= SHOVE_HOLD_SECONDS && !shove.guard) shove.holding = false
   } else shove.time += dt
   const kick = shove.kind === 'kick'
   if (kick && !shove.struck) shove.pace = Math.max(shove.pace ?? 0, actor.vx * shove.direction)
+  if (kick && actor === run.player && !actor.grounded) {
+    const up = actor.inverted ? 1 : -1, rise = actor.vy * up, climbed = (actor.y - (actor.jumpStart ?? actor.y)) * up
+    const most = Math.max(KICK_RISE, Math.sqrt(2 * Math.abs(actor.gravity ?? TUNING.gravity) * Math.max(0, KICK_APEX - climbed)))
+    if (rise > most) actor.vy = up * Math.max(most, rise - KICK_BRAKE * dt)
+  }
   // A kick that has landed keeps the place it landed: the kicker comes away from it.
-  const contact = kick ? shove.struck ? undefined : kickContact(run, actor, world) : shoveContact(run, actor, targets, world)
-  if (!kick || !shove.struck) { shove.contact = contact?.palms; shove.onBody = !!(contact?.player ?? contact?.robot?.actor) }
+  const seen = kick && !shove.struck ? kickContact(run, actor, world, 1) : undefined
+  const contact = kick ? seen && !seen.far ? seen : undefined : shoveContact(run, actor, targets, world)
+  if (kick && !shove.struck) shove.aim = seen ? { x: seen.palms[0].x, y: seen.palms[0].y, near: 1 - (seen.far ?? 0), stomp: seen.stomp } : undefined
+  if (kick ? !shove.struck : contact || shove.landed === undefined) {
+    shove.contact = contact?.palms; shove.onBody = !!(contact?.player ?? contact?.robot?.actor); shove.from = [actor.x, actor.y]
+  } else if (!kick && shove.contact && shove.from) {
+    // What the palms landed on has gone from under them: they follow through where they landed, carried with the
+    // body, rather than snapping to an empty reach.
+    const dx = actor.x - shove.from[0], dy = actor.y - shove.from[1]
+    if (dx || dy) shove.contact = shove.contact.map(palm => ({ ...palm, x: palm.x + dx, y: palm.y + dy })) as [PushPalm, PushPalm]
+    shove.from = [actor.x, actor.y]
+  }
   // The player's palms stay out a moment for something to arrive on, and a kicking leg for most of a jump; then the
   // stroke is spent.
   const reaching = !contact && actor === run.player && shove.time < shove.windup + (kick ? KICK_LIVE : SHOVE_LIVE)
   if (!shove.struck && shove.time + 1e-9 >= shove.windup && !reaching) {
     shove.struck = true; shove.power = shoveCharge(shove)
     if (contact) shove.landed = shove.time
-    if (kick) shove.over = shove.time + (contact ? KICK_HOLD : 0)
+    if (kick) { shove.over = shove.time + (contact ? KICK_HOLD : 0); shove.stomp = !!contact?.stomp }
     const target = contact?.robot?.actor ?? contact?.player
     const met = target ? defence(run, actor, target) : null
     // A stroke between two bodies locked together is the throw that ends the hold.
     const holding = !!target && !!run.clinch && [actor, target].includes(run.player) && [actor, target].includes(run.clinch.robot.actor!)
     if (target && met === 'parry') {
       // Palms meet palms: the late stroke lands as its strike, and the first is thrown back off balance.
-      const answer = target.shove!
+      const answer = target.shove!, guard = guarding(target)
       answer.struck = true; answer.parried = true; answer.time = answer.windup; answer.holding = false; answer.power = 0
       target.parries = (target.parries ?? 0) + 1
+      if (guard) target.battered = undefined
       repulsePlayer(actor, [-shove.direction * PARRY_PUSH_SPEED / REPULSOR_BOT_IMPULSE, 0])
-      actor.stagger = PARRY_STAGGER; actor.shoveDrift = true
+      actor.stagger = guard ? GUARD_STAGGER : PARRY_STAGGER; actor.shoveDrift = true
       if (holding) endClinch(run)
       return
     }
@@ -311,24 +390,36 @@ export function advanceShove(run: Run, actor: Player, targets: readonly Player[]
     const lock = target && shove.kind === 'level' && !open ? canClinch(run, actor, target) : null
     if (target && lock) {
       if (met === 'brace') target.braces = (target.braces ?? 0) + 1; else target.shove = undefined
-      beginClinch(run, lock, actor, shove.power, met === 'brace')
+      beginClinch(run, lock, actor, shove.power, met === 'brace', shove)
       actor.shove = undefined
       return
     }
     if (target) {
-      const hit = strike(run, actor, target), share = met === 'brace' ? BRACE_SHARE : 1
+      const hit = strike(run, actor, target), gathering = !!target.shove
+      // Rbot counts the strokes that land on it in a run. Past `GUARD_AFTER`, one that finds it still off balance
+      // moves it and no more: it gets its feet back when it was going to, and its guard goes up.
+      const chain = actor === run.player && target !== run.player && met !== 'brace'
+        ? { hits: (target.battered && run.activeTime - target.battered.at <= GUARD_MEMORY ? target.battered.hits : 0) + 1, at: run.activeTime } : undefined
+      const ridden = !!chain && chain.hits > GUARD_AFTER && (target.stagger ?? 0) > 0
+      const share = met === 'brace' || ridden ? BRACE_SHARE : 1
+      if (chain) target.battered = chain
       if (met === 'brace') target.braces = (target.braces ?? 0) + 1
-      repulsePlayer(target, [hit.velocity[0] * share / REPULSOR_BOT_IMPULSE, met === 'brace' ? 0 : hit.velocity[1] / REPULSOR_BOT_IMPULSE])
+      repulsePlayer(target, [hit.velocity[0] * share / REPULSOR_BOT_IMPULSE, met === 'brace' || ridden ? 0 : hit.velocity[1] / REPULSOR_BOT_IMPULSE])
       // Swept off its legs, a body goes down where it stood rather than flying.
-      if (hit.trip && met !== 'brace') tripActor(target, shove.direction)
-      target.stagger = met === 'brace' ? .05 : hit.stagger; target.shoveDrift = true
+      if (hit.trip && met !== 'brace' && !ridden) tripActor(target, shove.direction)
+      if (!ridden) target.stagger = met === 'brace' ? .05 : hit.stagger
+      target.shoveDrift = true
       if (contact?.robot) faceRobotToward(contact.robot, actor.x)
       // What a running shove gives the body it hits comes off the runner.
       if (actor === run.player && actor.vx * shove.direction > 0 && !kick) actor.vx *= 1 - RUN_SHOVE_BRAKE
       if (holding) endClinch(run)
+      // Hands that were back in a gather of their own were not on the body that threw them.
+      if (holding && gathering && target.clinch) target.clinch.free = true
     }
     const least = kick ? KICK_PROP_STRENGTH : SHOVE_PROP_STRENGTH
-    const strength = actor === run.player ? Math.min(1, least + (1 - least) * (shove.power ?? 0)) : 1
+    // A shove moves a crate by its charge; a kick, which has none, by the speed the kicker came in at.
+    const force = kick ? Math.min(1, Math.max(0, shove.pace ?? 0) / TUNING.runSpeed) : shove.power ?? 0
+    const strength = actor === run.player ? Math.min(1, least + (1 - least) * force) : 1
     const lift = shove.kind === 'up' && actor === run.player
     const aim: Vec = lift ? [shove.direction * Math.cos(UP_SHOVE_ANGLE), -(actor.inverted ? -1 : 1) * Math.sin(UP_SHOVE_ANGLE)] : [shove.direction, 0]
     if (contact?.prop) repulseProp(run, contact.prop, [aim[0] * strength, aim[1] * strength])
@@ -352,6 +443,16 @@ function shoveKind(actor: Player, input: JumpInput): ShoveKind {
 /** In the air under its own weight, a body's stroke is a kick: not in water, on a wall or rope, or floating. */
 const kicks = (actor: Player) => !actor.grounded && !actor.waterMotion && !actor.wall && !actor.wallBrace?.active && !actor.sliding?.active
   && Math.abs(actor.gravity ?? TUNING.gravity) > TUNING.gravity * .5
+/** In the air with its hull against a body's hull, toward it. The motor braces a falling body on any upright face,
+ * and a braced body's stroke is a shove; but a body is no wall, and up against one in the air is where a kick is
+ * most wanted. */
+function againstBody(actor: Player, world: ContactWorld) {
+  const brace = actor.wallBrace, body = playerContactBody(actor)
+  if (actor.grounded || !brace?.active || brace.normal) return false
+  return world.colliders.some(c => !!c.robot?.actor && c.robot.actor !== actor
+    && Math.abs((brace.direction > 0 ? c.platform.x : c.platform.x + c.platform.w) - brace.wallX) < 1
+    && c.platform.y < Math.max(body.y, body.y - body.height) && c.platform.y + c.platform.h > Math.min(body.y, body.y - body.height))
+}
 /** Low from a crouch, level otherwise. */
 const stanceKind = (actor: Player, input: JumpInput): ShoveKind =>
   actor.grounded && (actor.crouching || wantsCrouch(input, !!actor.inverted)) ? 'low' : 'level'
@@ -369,15 +470,20 @@ export function preparePlayerShove(run: Run, input: JumpInput, dt: number, makeW
   if (actor.shove && !actor.shove.struck && actor.shove.kind !== 'up' && actor.shove.kind !== 'kick') actor.shove.kind = stanceKind(actor, input)
   // A kick is thrown in the air and ends with the jump: landing, it strikes nothing more and the leg folds down to
   // land on.
-  if (actor.shove?.kind === 'kick' && actor.grounded) { actor.shove.struck = true; actor.shove.over = Math.min(actor.shove.over ?? Infinity, actor.shove.time) }
+  if (actor.shove?.kind === 'kick' && actor.grounded && (actor.shove.struck || !actor.contacts?.support?.collider.robot?.actor)) { actor.shove.struck = true; actor.shove.over = Math.min(actor.shove.over ?? Infinity, actor.shove.time) }
   advanceShove(run, actor, [], dt, actor.shove ? makeWorld() : EMPTY_WORLD)
   const pressed = !!input.shove && !press.held
   press.held = !!input.shove
   if (!input.shove) press.consumed = false
   // In the hold, a press with the stick pulled away turns the pair; presses during the turn go nowhere.
   if (pressed && run.clinch && (run.clinch.turn || beginTurn(run, input))) press.consumed = true
-  else if (pressed && !input.interact && !actor.shove && canShove(actor)) {
-    beginShove(actor, PLAYER_SHOVE_WINDUP, shoveKind(actor, input)); actor.shove!.holding = true; press.consumed = true
+  else if (pressed && !input.interact && !actor.shove) {
+    const free = actor.wallBrace?.active && againstBody(actor, makeWorld()) ? { ...actor, wallBrace: null } : actor
+    if (!canShove(free)) return press.consumed
+    const kind = shoveKind(free, input)
+    // A kick goes straight out: holding the control neither holds the knee up nor adds anything to it.
+    beginShove(actor, kind === 'kick' ? KICK_WINDUP : PLAYER_SHOVE_WINDUP, kind); actor.shove!.holding = kind !== 'kick'; press.consumed = true
+    if (kind === 'kick') actor.jumpLift = null
     // An upward stroke is a lift, and needs something to lift: the Rbot the player is locked up with, or a crate or
     // ball their palms reach at the press. At a wall, a standing Rbot or nothing, Up changes nothing.
     if (actor.shove!.kind === 'up' && !run.clinch && !shoveContact(run, actor, [], makeWorld())?.prop) actor.shove!.kind = stanceKind(actor, input)

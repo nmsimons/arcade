@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { blankTrial } from '../src/games/jumping/level.ts'
 import { createRun, stepRun } from './helpers/jumping-active-run.mjs'
 import { NEUTRAL_INPUT, STEP } from '../src/games/jumping/model.ts'
-import { BOT_SHOVE_WINDUP, BOT_SHOVE_SPEED, HEAVY_SHOVE_SPEED, KICK_RECOIL, KICK_SPEED, KICK_STAGGER, LOW_SHOVE_STAGGER, PARRY_STAGGER, PLAYER_SHOVE_SPEED, PLAYER_SHOVE_WINDUP,
+import { BOT_SHOVE_WINDUP, BOT_SHOVE_SPEED, HEAVY_SHOVE_SPEED, GUARD_AFTER, GUARD_MEMORY, GUARD_SECONDS, GUARD_STAGGER, KICK_APEX, KICK_RECOIL, KICK_SPEED, KICK_STAGGER, KICK_WINDUP, LOW_SHOVE_STAGGER, PARRY_STAGGER, PLAYER_SHOVE_SPEED, PLAYER_SHOVE_WINDUP,
   SHOVE_CHARGE_SECONDS, SHOVE_GATHER, SHOVE_HOLD_SECONDS, shoveGathered } from '../src/games/jumping/shove.ts'
 
 import { presentedAthletePose } from '../src/games/jumping/athlete.ts'
@@ -255,25 +255,26 @@ test('a body out of the palms’ reach is not shoved, though the old reach to it
  * Run (or walk) at what is ahead, jump `jumpAt` short of it for `held` frames, and press the control in the air
  * `pressAt` short. Rbot is kept from striking first. Returns what the stroke was at the press and the frame it landed.
  */
-function jumpKick({ robot = true, crate = false, runUp = 460, jumpAt = 105, pressAt = 95, held = 2, frames: limit = 90 } = {}) {
+function jumpKick({ robot = true, crate = false, runUp = 460, jumpAt = 105, pressAt = 95, held = 2, pressFor = 3, frames: limit = 90 } = {}) {
   const file = blankTrial(); file.goal.x = 1750; file.entrance.x = 760 - runUp
   if (robot) file.robots = [{ kind: 'repulsor', x: 760, y: 920, left: 26, right: 1774 }]
   if (crate) file.props = [{ kind: 'box', x: 760, y: 880, size: 80 }]
   const run = createRun(file), p = run.player, bot = run.robots[0]
   if (bot) bot.facing = -1
   const mark = () => bot?.actor.x ?? run.props[0]?.x ?? 760
-  let jumped = -1, pressed = -1, kind, struck
+  let jumped = -1, pressed = -1, kind, struck, windup, peak = 0
   for (let frame = 0; frame < 900 && (pressed < 0 || frame - pressed < limit); frame++) {
     const gap = mark() - p.x
     if (jumped < 0 && gap < jumpAt) jumped = frame
     if (jumped >= 0 && pressed < 0 && !p.grounded && gap < pressAt) pressed = frame
     if (bot && !p.kicks) bot.actor.stagger = .5
     const before = { vy: p.vy, hits: p.shoves ?? 0 }
-    tick(run, 1, { move: 1, jump: jumped >= 0 && frame - jumped < held, shove: pressed >= 0 && frame - pressed < 3 })
-    if (pressed === frame) kind = p.shove?.kind
+    tick(run, 1, { move: 1, jump: jumped >= 0 && frame - jumped < held, shove: pressed >= 0 && frame - pressed < pressFor })
+    if (pressed === frame) { kind = p.shove?.kind; windup = p.shove?.windup }
+    if (pressed >= 0 && !struck) peak = Math.max(peak, 920 - p.y)
     if (pressed >= 0 && !struck && (p.shoves ?? 0) > before.hits) struck = { frame: frame - pressed, vy: p.vy - before.vy, vx: p.vx, height: 920 - p.y, target: bot?.actor.vx ?? run.props[0]?.vx }
   }
-  return { run, p, bot, kind, struck, pressed }
+  return { run, p, bot, kind, struck, pressed, windup, peak }
 }
 
 test('the shove control in the air is a flying kick: off a run it takes Rbot off its feet, and the kicker comes back off it', () => {
@@ -305,9 +306,101 @@ test('a kick lands where the foot is drawn, and from a standing jump it knocks R
 })
 
 test('a jump over Rbot’s head kicks nothing, and landing ends the kick', () => {
-  const { p, kind, struck } = jumpKick({ jumpAt: 170, pressAt: 120, held: 14, frames: 140 })
+  // Pressed once the jump is already over its head: the leg is out, and passes above it.
+  const { p, kind, struck, peak } = jumpKick({ jumpAt: 170, pressAt: 40, held: 14, frames: 140 })
   assert.equal(kind, 'kick'); assert.equal(struck, undefined); assert.equal(p.kicks ?? 0, 0)
+  assert.ok(peak > 95, `the kicker was ${peak.toFixed(0)} up: over Rbot’s head`)
   assert.ok(p.grounded && !p.shove)
+})
+
+test('a kick is not charged: held or tapped, the leg is out a short windup after the press and lands on the same frame', () => {
+  const tapped = jumpKick(), held = jumpKick({ pressFor: 80 })
+  assert.equal(tapped.windup, KICK_WINDUP); assert.equal(held.windup, KICK_WINDUP)
+  assert.ok(tapped.struck && held.struck, 'both land')
+  assert.equal(held.struck.frame, tapped.struck.frame, 'holding the control delays nothing')
+  assert.ok(Math.abs(held.struck.target - tapped.struck.target) < 1, 'and adds nothing')
+  // Pressed with Rbot already in reach, the foot is on it as the windup ends.
+  const close = jumpKick({ runUp: 70, jumpAt: 80, pressAt: 45, held: 3 })
+  assert.ok(close.struck && close.struck.frame <= frames(KICK_WINDUP) + 2, `it lands ${close.struck?.frame} frames after the press`)
+})
+
+test('a kick stops the jump climbing: thrown on the way up of a held jump it flies in level and lands, where the jump alone goes over', () => {
+  const plain = createRun((file => { file.goal.x = 1750; file.entrance.x = 300; return file })(blankTrial()))
+  let apex = 0
+  for (let frame = 0; frame < 200; frame++) { tick(plain, 1, { move: 1, jump: frame >= 60 && frame < 80 }); apex = Math.max(apex, 920 - plain.player.y) }
+  assert.ok(apex > 120, `the same jump without the kick rises ${apex.toFixed(0)}: clean over Rbot`)
+  const { p, struck, peak } = jumpKick({ jumpAt: 150, pressAt: 120, held: 20 })
+  assert.equal(p.kicks, 1, 'the kick lands'); assert.ok(struck.height < 72, `at ${struck.height.toFixed(0)} up, on Rbot’s body`)
+  assert.ok(peak < KICK_APEX + 22, `the kicker rose no higher than ${peak.toFixed(0)}`)
+  // A tapped jump is already that low, and is left alone: a hop kick keeps its range.
+  const hop = jumpKick({ runUp: 70, jumpAt: 80, pressAt: 66, held: 3 })
+  assert.equal(hop.p.kicks, 1, 'a standing hop kick from 70 away still reaches')
+})
+
+test('in the air with their hull up against Rbot’s, facing either way, the press is a kick and not a braced shove', () => {
+  for (const side of [1, -1]) {
+    const file = blankTrial(); file.goal.x = 1750; file.entrance.x = 760 - side * 90
+    file.robots = [{ kind: 'repulsor', x: 760, y: 920, left: 26, right: 1774 }]
+    const run = createRun(file), p = run.player, bot = run.robots[0]; p.facing = side; bot.facing = -side
+    let pressed = -1, jumped = -1, kind
+    for (let frame = 0; frame < 120 && !p.kicks; frame++) {
+      bot.actor.stagger = .5
+      // Pressed once the motor has the player braced on Rbot's hull, in the air.
+      if (pressed < 0 && !p.grounded && p.wallBrace?.active) pressed = frame
+      if (jumped < 0 && Math.abs(bot.actor.x - p.x) < 60) jumped = frame
+      tick(run, 1, { move: side, jump: jumped >= 0 && frame - jumped < 8, shove: pressed >= 0 && frame - pressed < 3 })
+      if (frame === pressed) kind = p.shove?.kind
+    }
+    assert.ok(pressed >= 0, `side ${side}: the player is braced on Rbot’s hull in the air`)
+    assert.equal(kind, 'kick', `side ${side}`); assert.equal(p.kicks, 1, `side ${side}: and it lands`)
+  }
+})
+
+test('coming down on Rbot with the leg out, the heel of the folded leg lands on its head and drops it where it stands', () => {
+  const file = blankTrial(); file.goal.x = 1750; file.entrance.x = 300
+  file.robots = [{ kind: 'repulsor', x: 760, y: 920, left: 26, right: 1774 }]
+  const run = createRun(file), p = run.player, bot = run.robots[0]; bot.facing = -1
+  let jumped = -1, pressed = -1, landed, most = 0, last
+  for (let frame = 0; frame < 900 && !landed; frame++) {
+    const gap = bot.actor.x - p.x
+    if (jumped < 0 && gap < 75) jumped = frame
+    if (jumped >= 0 && pressed < 0 && !p.grounded && gap < 26) pressed = frame
+    bot.actor.stagger = .5
+    tick(run, 1, { move: 1, jump: jumped >= 0 && frame - jumped < 10, shove: pressed >= 0 && frame - pressed < 3 })
+    const pose = p.shove?.kind === 'kick' ? presentedAthletePose(p) : null
+    // The heel goes down to it as the kicker comes over it: it is not suddenly there.
+    if (pose && last && p.shove.time > KICK_WINDUP) most = Math.max(most, Math.hypot(pose.backLeg.end[0] - last[0], pose.backLeg.end[1] - last[1]))
+    last = pose?.backLeg.end
+    if (p.kicks) landed = { stomp: p.shove.stomp, at: p.shove.contact[0], heel: repulsorBotPoint(p, pose.backLeg.end), feet: 920 - p.y, speed: Math.abs(bot.actor.vx), down: bot.actor.stagger }
+  }
+  assert.ok(landed?.stomp, 'the kick lands as a stamp'); assert.ok(landed.feet > 78, `from above its head: feet ${landed.feet.toFixed(0)} up`)
+  assert.ok(Math.hypot(landed.heel[0] - landed.at.x, landed.heel[1] - landed.at.y) < 7, `the heel is ${Math.hypot(landed.heel[0] - landed.at.x, landed.heel[1] - landed.at.y).toFixed(1)} from where it struck`)
+  assert.ok(most < 9, `the heel never moved more than ${most.toFixed(1)} in a frame`)
+  assert.ok(landed.speed < 320 && landed.down >= KICK_STAGGER[1] - .02, `Rbot is dropped, not sent off: ${landed.speed.toFixed(0)} units/s, down ${landed.down.toFixed(2)} s`)
+  assert.equal(run.clinch, undefined)
+})
+
+test('the kicking leg takes aim before it is in reach: the foot is at the height it lands at, not snapped there', () => {
+  // A kick coming down at Rbot's head: well below hip height.
+  const file = blankTrial(); file.goal.x = 1750; file.entrance.x = 300
+  file.robots = [{ kind: 'repulsor', x: 760, y: 920, left: 26, right: 1774 }]
+  const run = createRun(file), p = run.player, bot = run.robots[0]; bot.facing = -1
+  let jumped = -1, pressed = -1, most = 0, last, aimed = 0, landed
+  for (let frame = 0; frame < 900 && !p.kicks; frame++) {
+    const gap = bot.actor.x - p.x
+    if (jumped < 0 && gap < 75) jumped = frame
+    if (jumped >= 0 && pressed < 0 && !p.grounded && gap < 34) pressed = frame
+    bot.actor.stagger = .5
+    tick(run, 1, { move: 1, jump: jumped >= 0 && frame - jumped < 10, shove: pressed >= 0 && frame - pressed < 3 })
+    const pose = p.shove?.kind === 'kick' ? presentedAthletePose(p) : null
+    if (pose && last && p.shove.time > KICK_WINDUP + .02) most = Math.max(most, Math.hypot(pose.frontLeg.end[0] - last[0], pose.frontLeg.end[1] - last[1]))
+    last = pose?.frontLeg.end
+    if (p.shove?.aim && !p.shove.aim.stomp && !p.shove.struck) aimed++
+    if (p.kicks) landed = { foot: repulsorBotPoint(p, pose.frontLeg.end), at: p.shove.contact[0], stomp: p.shove.stomp }
+  }
+  assert.ok(landed && !landed.stomp, 'the kick lands with the foot'); assert.ok(aimed > 4, `it had Rbot in its sights for ${aimed} frames first`)
+  assert.ok(Math.hypot(landed.foot[0] - landed.at.x, landed.foot[1] - landed.at.y) < 6, 'the foot is where it struck')
+  assert.ok(most < 5, `once out, the foot never moved more than ${most.toFixed(1)} in a frame`)
 })
 
 test('a kick moves a crate more than a tap shove does, and a wall gives the kicker nothing to come off', () => {
@@ -357,4 +450,64 @@ test('the kick goes out at hip height and is aimed at what there is to hit: a lo
     if (l.kicks) landed = { at: l.shove.contact[0], y: l.y }
   }
   assert.ok(landed, 'the low crate is kicked'); assert.ok(landed.at.y > 880 && landed.at.y > landed.y - 24, `below hip height: ${(landed.y - landed.at.y).toFixed(0)} above the kicker’s feet`)
+})
+
+/** Ten seconds beside Rbot with `input` on the pad, the stick's `move` always toward it. */
+function pestered(input, seconds = 10) {
+  const file = blankTrial(); file.goal.x = 1750; file.entrance.x = 800
+  file.robots = [{ kind: 'repulsor', x: 880, y: 920, left: 26, right: 1774 }]
+  const run = createRun(file), p = run.player, bot = run.robots[0], b = bot.actor; p.facing = 1; bot.facing = -1
+  const seen = { landed: 0, reeling: 0, longest: 0, knocked: 0, guards: 0, lowered: 0, thrownFromHold: 0, guardedFor: [] }
+  let last = 0, stretch = 0, was = false, guard = false, since = 0, held = false
+  for (let frame = 0; frame < seconds * 120; frame++) {
+    const raw = input(frame), toward = Math.sign(b.x - p.x) || 1, blocks = b.parries ?? 0
+    tick(run, 1, { ...raw, move: (raw.move ?? 0) * toward })
+    const landed = (p.shoves ?? 0) + (p.kicks ?? 0) - (b.parries ?? 0)
+    if (landed > last) seen.landed += landed - last
+    last = landed
+    stretch = (b.stagger ?? 0) > 0 ? stretch + 1 : 0
+    if (stretch) seen.reeling++
+    seen.longest = Math.max(seen.longest, stretch / 120)
+    const off = (p.stagger ?? 0) > 0
+    if (off && !was) { seen.knocked++; if (held) seen.thrownFromHold++ }
+    was = off; held = !!run.clinch
+    const up = !!b.shove?.guard && !b.shove.struck
+    if (up && !guard) { seen.guards++; since = frame }
+    if (!up && guard) { seen.guardedFor.push((frame - since) / 120); if ((b.parries ?? 0) === blocks && !run.clinch && !off) seen.lowered++ }
+    guard = up
+  }
+  return { ...seen, blocked: b.parries ?? 0, p, b, run }
+}
+
+test('mashing a stroke does not keep Rbot off balance: after a run of them its guard goes up, and the next is thrown back', () => {
+  const sweep = frame => ({ move: 1, descend: true, crouch: true, aimY: 1, shove: frame % 8 < 4 })
+  const low = pestered(sweep)
+  assert.ok(low.blocked >= 3, `Rbot stopped ${low.blocked} strokes on its guard in ten seconds`)
+  assert.ok(low.knocked >= 3, `and the player was thrown back off balance ${low.knocked} times`)
+  // Before this the sweep kept it down 94% of the time, without an answer, for as long as the control was mashed.
+  assert.ok(low.longest < 2.6, `its longest time off balance was ${low.longest.toFixed(1)} s`)
+  // The strokes that landed on it while it was already down past the third did not put it down again.
+  assert.ok(low.guards >= 3, 'its guard went up each time')
+  const level = pestered(frame => ({ move: 1, shove: frame % 8 < 4 }))
+  assert.ok(level.blocked + level.knocked >= 3, `mashing level strokes was answered ${level.blocked + level.knocked} times`)
+})
+
+test('walking into Rbot’s guard is to take hold of a body with its throw ready: tapping out of every hold ends in being thrown', () => {
+  // A tap out of each hold lands before Rbot's own stroke: nineteen of them in ten seconds, and no answer, before this.
+  const taps = pestered(frame => ({ move: 1, shove: frame % 60 < 4 }))
+  assert.ok(taps.guards >= 2 && taps.thrownFromHold >= 2, `its guard went up ${taps.guards} times and the player was thrown out of a hold ${taps.thrownFromHold} times`)
+  assert.ok(taps.landed <= 3 * (taps.guards + 1) + 1, `${taps.landed} strokes landed: no more than ${GUARD_AFTER} to a guard`)
+})
+
+test('the guard is for a run of strokes: unhurried ones never raise it, and one nothing lands on comes down', () => {
+  // A stroke every two seconds is no run.
+  const patient = pestered(frame => ({ move: 1, descend: true, crouch: true, aimY: 1, shove: frame % 240 < 4 }), 12)
+  assert.ok(patient.landed >= 3, `${patient.landed} landed`); assert.equal(patient.guards, 0); assert.equal(patient.blocked, 0)
+  assert.ok(2 > GUARD_MEMORY)
+  // Three quick sweeps, then nothing: the guard goes up, is held, and comes down without a stroke on it.
+  const run = pestered(frame => ({ move: frame < 200 ? 1 : 0, descend: frame < 200, crouch: frame < 200, aimY: frame < 200 ? 1 : 0, shove: frame < 200 && frame % 8 < 4 }), 8)
+  assert.equal(run.guards, 1, 'the guard went up once'); assert.equal(run.blocked, 0)
+  assert.ok(run.guardedFor[0] <= GUARD_SECONDS + .4, `it was up ${run.guardedFor[0]?.toFixed(2)} s`)
+  assert.equal(run.b.battered, undefined, 'and the run is forgotten')
+  assert.ok(GUARD_STAGGER < PARRY_STAGGER)
 })

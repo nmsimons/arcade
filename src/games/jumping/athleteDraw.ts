@@ -213,8 +213,13 @@ export function traceAthleteArtwork(path: AthleteOutline, p: Player, solved = pr
 }
 
 export const NIGHT_PLAYER_COLOR = '#e5e7e6'
+/** What of a body one call draws. Two bodies with their hands on each other are drawn a layer at a time, so each has
+ * an arm in front of the other and one behind it (clinch.ts `heldRobot`): the far arm, the body, the near arm. */
+export type AthleteLayers = 'all' | 'far-arm' | 'body' | 'near-arm' | 'without-near-arm'
 /** The android shell follows the original solved joints and contact rig. */
-export function drawAthlete(ctx: CanvasRenderingContext2D, p: Player, body: AndroidAppearance = '#686b6e', solved = presentedAthletePose(p)) {
+export function drawAthlete(ctx: CanvasRenderingContext2D, p: Player, body: AndroidAppearance = '#686b6e', solved = presentedAthletePose(p), layers: AthleteLayers = 'all') {
+  const far = layers === 'all' || layers === 'far-arm' || layers === 'without-near-arm', near = layers === 'all' || layers === 'near-arm'
+  const trunk = layers === 'all' || layers === 'body' || layers === 'without-near-arm'
   const pose = withAndroidBuild(solved)
   const { hip, waist, shoulder, head, frontArm, backArm, frontLeg, backLeg, backView = 0, headTilt } = pose
   // The pose is in the body's own units; a larger body draws its artwork at its size (sizeFrame.ts).
@@ -238,21 +243,24 @@ export function drawAthlete(ctx: CanvasRenderingContext2D, p: Player, body: Andr
   // turned to the camera do both arms reach away behind the body. Between the two it comes round in front
   // gradually (nearArmFront): drawn behind, and again over the head and chest past a line that sweeps across them.
   const front = nearArmFront(p, pose), armsBehind = front < 1
-  drawLeg(ctx, backLeg, materials.rear, materials, pose)
-  drawArm(ctx, backArm, materials.rear, materials, pose, true)
-  if (p.facing < 0) sleeve(backArm)
-  if (armsBehind) {
+  if (trunk) drawLeg(ctx, backLeg, materials.rear, materials, pose)
+  if (far) {
+    drawArm(ctx, backArm, materials.rear, materials, pose, true)
+    if (p.facing < 0) sleeve(backArm)
+  }
+  if (armsBehind && near) {
     drawArm(ctx, frontArm, shell, materials, pose)
     if (p.facing >= 0) sleeve(frontArm)
   }
-
-  if (backPose) drawBack(ctx, hip, waist, shoulder, materials.joint, backView, Math.sign(p.climbing?.lean ?? 0) * p.facing || 1, pose.boneWidth)
-  else drawTorso(ctx, hip, waist, shoulder, materials.joint, pose.boneWidth)
-  const neck = new ArtPath(); traceNeckArtwork(neck, pose); fillShape(ctx, neck, materials.joint)
-  drawAndroidTorso(ctx, pose, backPose, materials)
-  drawLeg(ctx, frontLeg, shell, materials, pose)
-  drawAndroidHead(ctx, head, headTilt ?? 0, materials, pose.headWidth, pose.headScale, backView, pose.faceView)
-  if (front > 0) {
+  if (trunk) {
+    if (backPose) drawBack(ctx, hip, waist, shoulder, materials.joint, backView, Math.sign(p.climbing?.lean ?? 0) * p.facing || 1, pose.boneWidth)
+    else drawTorso(ctx, hip, waist, shoulder, materials.joint, pose.boneWidth)
+    const neck = new ArtPath(); traceNeckArtwork(neck, pose); fillShape(ctx, neck, materials.joint)
+    drawAndroidTorso(ctx, pose, backPose, materials)
+    drawLeg(ctx, frontLeg, shell, materials, pose)
+    drawAndroidHead(ctx, head, headTilt ?? 0, materials, pose.headWidth, pose.headScale, backView, pose.faceView)
+  }
+  if (front > 0 && near) {
     const sweeping = front < 1
     if (sweeping) {
       const ahead = new ArtPath(); ahead.rect(nearArmLine(pose, front), -1000, 2000, 2000)

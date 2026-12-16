@@ -24,7 +24,7 @@ import type { BotSighting, BotTactic } from './botTactics.ts'
 import { hearPlayer } from './botHearing.ts'
 import { BOT_AIR_SPEED_SCALE } from './botMovementTuning.ts'
 import { repulsePlayer } from './actorImpulse.ts'
-import { advanceShove, beginShove, BOT_SHOVE_WINDUP, canShove, pressesOn, SHOVE_RECOVERY, shoveReaches } from './shove.ts'
+import { advanceShove, beginShove, BOT_SHOVE_WINDUP, canShove, GUARD_AFTER, GUARD_MEMORY, GUARD_SECONDS, guarding, pressesOn, SHOVE_RECOVERY, shoveReaches } from './shove.ts'
 import { BOT_CLINCH_HOLD, BOT_THROW_WINDUP, canClinch, clinchRobotPace } from './clinch.ts'
 import { AWAKENING_SECONDS } from './goal.ts'
 import { athletePose } from './athletePose.ts'
@@ -146,6 +146,8 @@ const holdOffs = new WeakMap<RobotState, { until: number; stepUntil: number; sid
   grace?: number }>()
 /** How long a stand-off over a pinned player lasts at most, and the part of it they may use to get out. */
 const STANDOFF_SECONDS = 2, STANDOFF_GRACE = 1.5
+/** How near the player has to be for a battered Rbot to put its guard up (shove.ts GUARD_AFTER). */
+const GUARD_RANGE = 150
 /** An attack on the player it can see: where it saw them as it struck. */
 function recordAttack(run: Run, robot: RobotState) {
   const seen = memories.get(robot)
@@ -236,6 +238,8 @@ export function stepRepulsorBot(run: Run, robot: RobotState, dt: number, world: 
       ...(run.activeTime - (hitTimes.get(robot) ?? -Infinity) < 1.2 && !run.player.grounded ? { thrown: true } : {}) }
     memories.set(robot, memory)
   }
+  // A run of the player's strokes that has stopped is forgotten.
+  if (actor.battered && run.activeTime - actor.battered.at > GUARD_MEMORY + GUARD_SECONDS) actor.battered = undefined
   // Locked up with the player it drives them back, then gathers its throw: that gather is the tell (clinch.ts).
   const clinch = run.clinch?.robot === robot ? run.clinch : undefined
   if (clinch) {
@@ -285,6 +289,27 @@ export function stepRepulsorBot(run: Run, robot: RobotState, dt: number, world: 
   }
   const standingOnPlayer = actor.contacts?.support?.collider.id === 'player'
   // Pressing on a crate it means to shoot is no hold on anything: the arm is free for the shot.
+  // Hit over and over, it puts its guard up the moment it has its feet (shove.ts GUARD_AFTER): palms raised toward
+  // the player, standing its ground. What lands on them is stopped and answered. Nothing landing, it brings them
+  // down: as its own stroke if the player is still in reach, which they can meet like any other.
+  if (guarding(actor)) {
+    faceRobotToward(robot, run.player.x); actor.shove!.direction = actor.facing
+    robot.phase = 'recover'; robot.time = 0; robot.shotRecovery = undefined; actor.armAim = { angle: robot.aim ?? 0, aiming: false }
+    if ((actor.shove!.charge ?? 0) >= GUARD_SECONDS || !seen) {
+      actor.battered = undefined
+      if (seen && shoveReaches(run, actor, run.player, actor.facing, world)) { actor.shove!.holding = false; shoveTimes.set(robot, run.activeTime); recordAttack(run, robot) }
+      else actor.shove = undefined
+    }
+    moveRepulsorActor(run, robot, dt, world, NEUTRAL_INPUT)
+    return
+  }
+  if ((actor.battered?.hits ?? 0) >= GUARD_AFTER && !actor.shove && seen && actor.grounded && canShove(actor)
+    && Math.abs(run.player.x - actor.x) < GUARD_RANGE && Math.abs(run.player.y - actor.y) < 90) {
+    faceRobotToward(robot, run.player.x)
+    beginShove(actor, BOT_SHOVE_WINDUP); actor.shove!.holding = true; actor.shove!.guard = true
+    moveRepulsorActor(run, robot, dt, world, NEUTRAL_INPUT)
+    return
+  }
   const push = actor.contacts?.push
   const pressingProp = !!push?.collider.prop && !actor.climbing && !actor.hang && !actor.mantle
   const free = !standingOnPlayer && (!rightArmSupporting(actor) || pressingProp) && !actor.climbing && !actor.hang && !actor.mantle

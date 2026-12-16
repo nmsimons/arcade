@@ -202,7 +202,9 @@ function walk(p: Player, visit: Visit, allRopes: boolean, mapContacts: boolean, 
   if (gripOnly) { lengths(p, 'x', 'y'); if (p.climbing) climb(p.climbing); return }
   lengths(p, 'x', 'y', 'vx', 'vy', 'spawnX', 'spawnY', 'jumpStart', 'jumpHeight', 'bestHeight')
   for (const palm of p.shove?.contact ?? []) if (once(palm)) lengths(palm, 'x', 'y')
-  if (p.clinch && once(p.clinch)) { lengths(p.clinch, 'x'); for (const palm of p.clinch.palms) if (once(palm)) lengths(palm, 'x', 'y') }
+  if (p.shove?.aim && once(p.shove.aim)) lengths(p.shove.aim, 'x', 'y')
+  if (p.clinch && once(p.clinch)) { lengths(p.clinch, 'x', 'y'); for (const palm of p.clinch.palms) if (once(palm)) lengths(palm, 'x', 'y') }
+  for (const palm of p.clinch?.stroke?.contact ?? []) if (once(palm)) lengths(palm, 'x', 'y')
   for (const palm of p.throwing?.palms ?? []) if (once(palm)) lengths(palm, 'x', 'y')
   lengths(p.sliding, 'x', 'y', 'balanceSpeed')
   lengths(p.jumpLift, 'entrySpeed', 'extraSpeed')

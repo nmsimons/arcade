@@ -6,7 +6,7 @@ import { AWAKENING_SECONDS } from './goal.ts'
 import { repulsePlayer, REPULSOR_BOT_IMPULSE, tripActor } from './actorImpulse.ts'
 import { bodySize } from './sizeFrame.ts'
 import type { PushPalm } from './propGeometry.ts'
-import { CLINCH_STRIDE, clinchHolds, clinchTrunk, tossedPoint } from './clinchStance.ts'
+import { clinchHolds, clinchTrunk, restingFeet, stepFeet, tossedPoint } from './clinchStance.ts'
 import type { Toss } from './clinchStance.ts'
 
 // The clinch (docs/jumping-melee.md): hands that land on a standing body take hold of it. The two lock up and move
@@ -59,6 +59,8 @@ export const THROW_STAGGER = [1.3, 1.8]
 export const THROW_GETUP = .55
 /** How long the thrower's pose takes to come back up once it has let go. */
 export const THROW_RECOVERY = .3
+/** How long hands take to come onto the body they take hold of. */
+export const GRIP_SECONDS = .09
 /** How long the stance takes to let go of a body's pose. */
 export const CLINCH_RELEASE = .18
 /** The hands lose their hold past this distance between middles. */
@@ -114,7 +116,7 @@ export function canClinch(run: Run, actor: Player, target: Player): RobotState |
 
 /** `initiator`'s hands have landed: the two lock up. What each was moving at comes in by its mass, with the step the
  * initiator drives in on; a body that met the hands braced gives that step nothing. */
-export function beginClinch(run: Run, robot: RobotState, initiator: Player, power: number, braced: boolean) {
+export function beginClinch(run: Run, robot: RobotState, initiator: Player, power: number, braced: boolean, stroke?: NonNullable<Player['shove']>) {
   const p = run.player, b = robot.actor!, side = Math.sign(b.x - p.x) || p.facing
   const carried = (p.vx + b.vx * BOT_MASS) / (1 + BOT_MASS)
   const lunge = braced ? 0 : initiator === p ? side * (LOCK_DRIVE + CHARGE_DRIVE * power) : -side * LOCK_DRIVE
@@ -123,13 +125,28 @@ export function beginClinch(run: Run, robot: RobotState, initiator: Player, powe
   for (const body of [p, b]) { body.pushing = null; body.pushRig = null; body.ledgeReach = null; body.clinch = undefined }
   initiator.locks = (initiator.locks ?? 0) + 1
   hold(run, run.clinch, 0, 0)
+  // A stroke that took the hold has its hands there already, and its body follows through into the stance. Anyone
+  // else's hands (and both bodies', walking in) come onto the other over a moment, not at once.
+  for (const body of [p, b]) if (body.clinch) {
+    if (body === initiator && stroke) body.clinch.stroke = { ...stroke, struck: true, holding: false, contact: stroke.contact?.map(palm => ({ ...palm })) as typeof stroke.contact }
+    else body.clinch.grip = GRIP_SECONDS
+  }
 }
 
+/** The Rbot whose arms and the player's are drawn a layer at a time, each body with an arm in front of the other and
+ * an arm behind it: in the hold, and while the hands that held come away. Not in the throw, where Rbot goes over. */
+export function heldRobot(run: Run): RobotState | undefined {
+  const own = run.player.clinch
+  if (!own || run.clinch?.turn) return undefined
+  if (run.clinch) return run.clinch.robot.actor?.clinch ? run.clinch.robot : undefined
+  const holding = (clinch: NonNullable<Player['clinch']>) => (clinch.released ?? 0) < CLINCH_RELEASE * .7
+  return holding(own) ? run.robots.find(robot => robot.actor?.clinch && holding(robot.actor.clinch)) : undefined
+}
 export function endClinch(run: Run) {
   const clinch = run.clinch
   if (!clinch) return
   run.clinch = undefined
-  for (const body of [run.player, clinch.robot.actor]) if (body?.clinch && body.clinch.released === undefined) body.clinch.released = 0
+  for (const body of [run.player, clinch.robot.actor]) if (body?.clinch && body.clinch.released === undefined) { body.clinch.released = 0; body.clinch.free = !!body.shove }
 }
 
 /** Whether a press in the hold begins the shoulder throw: the stick pulled away from an Rbot whose hands are on the
@@ -147,7 +164,7 @@ export function beginTurn(run: Run, input: JumpInput) {
 }
 
 /** The stance each body draws, and where its hands hold the other. */
-function hold(run: Run, clinch: Clinch, playerDrive: number, robotDrive: number) {
+function hold(run: Run, clinch: Clinch, playerDrive: number, robotDrive: number, dt = 0) {
   const p = run.player, b = clinch.robot.actor!, sizes = [bodySize(p), bodySize(b)]
   const relation = (own: number, other: number) => own > other * 1.1 ? 'larger' as const : own < other / 1.1 ? 'smaller' as const : 'equal' as const
   const backed = clinch.speed * clinch.side / 90
@@ -163,8 +180,9 @@ function hold(run: Run, clinch: Clinch, playerDrive: number, robotDrive: number)
     const palms = holds.map(({ point, normal }): PushPalm => ({
       x: other.x + point[0] * facing * size, y: other.y + point[1] * size, nx: normal[0] * facing, ny: normal[1] })) as [PushPalm, PushPalm]
     const before = body.clinch?.released === undefined ? body.clinch : undefined
-    const walked = before ? (body.x - before.x) * facings[i] / (CLINCH_STRIDE * sizes[i]) : 0
-    body.clinch = { side: facings[i], time: clinch.time, lean: stances[i].lean, drive: stances[i].drive, travel: (before?.travel ?? 0) + walked, x: body.x, palms }
+    const feet = !before ? restingFeet() : dt > 0 ? stepFeet(before.feet, (body.x - before.x) * facings[i] / sizes[i], dt) : before.feet
+    body.clinch = { side: facings[i], time: clinch.time, lean: stances[i].lean, drive: stances[i].drive, feet, x: body.x, y: body.y, palms,
+      ...(before?.grip ? { grip: before.grip } : {}), ...(before?.stroke ? { stroke: before.stroke } : {}) }
   }
 }
 
@@ -194,7 +212,14 @@ export function stepClinch(run: Run, input: JumpInput, dt: number): JumpInput {
   const reached = run.player.contacts?.push
   if (!run.clinch && reached?.collider.robot?.actor && !reached.passive && input.move * reached.direction > .3 && !run.player.shove) {
     const robot = canClinch(run, run.player, reached.collider.robot.actor)
-    if (robot) beginClinch(run, robot, run.player, 0, false)
+    // A stroke Rbot had only begun goes into the hold with its hands: it does not land a moment later as a throw.
+    if (robot) {
+      // Walked into its guard, the player has hold of a body with its throw already gathered: it lets go at once.
+      const guard = robot.actor!.shove?.guard && !robot.actor!.shove.struck
+      beginClinch(run, robot, run.player, 0, false)
+      if (guard) { robot.actor!.shove!.holding = false; robot.actor!.battered = undefined }
+      else if (robot.actor!.shove && !robot.actor!.shove.struck) robot.actor!.shove = undefined
+    }
   }
   const clinch = run.clinch
   if (!clinch) return input
@@ -233,7 +258,7 @@ export function stepClinch(run: Run, input: JumpInput, dt: number): JumpInput {
   if (clinch.wall && clinch.wall * clinch.side > 0 && robot * clinch.wall > 0) { player = clinch.speed + clinch.side * closing; robot = 0 }
   clinch.last = { player, robot, px: p.x, bx: b.x }
   p.vx = player; b.vx = robot
-  hold(run, clinch, playerDrive * clinch.side, robotDrive)
+  hold(run, clinch, playerDrive * clinch.side, robotDrive, dt)
   return { ...NEUTRAL_INPUT, move: player / TUNING.runSpeed, jump: input.jump, jumpStrength: input.jumpStrength, shove: input.shove }
 }
 
@@ -273,6 +298,10 @@ function carry(run: Run, clinch: Clinch, dt: number): JumpInput {
     if (playerStopped || robotStopped) { turn.blocked ??= robotStopped ? 'robot' : 'player'; clinch.speed = 0 }
   }
   turn.time += dt
+  // A step under way is finished; the thrower sets their feet.
+  for (const body of [p, b]) if (body.clinch && body.clinch.released === undefined) {
+    body.clinch.feet = stepFeet(body.clinch.feet, (body.x - body.clinch.x) * body.clinch.side / bodySize(body), dt, true); body.clinch.x = body.x
+  }
   const between = (b.x - p.x) * d
   if (turn.time >= THROW_ENTRY + THROW_OVER) {
     // Rbot that could not be got past the player (a wall each side) is set back down.

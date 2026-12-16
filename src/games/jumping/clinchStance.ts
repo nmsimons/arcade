@@ -6,12 +6,61 @@ export type StancePoint = [number, number]
 const WAIST = 6.5, TRUNK = 16.6, NECK = 7.3
 /** The hips sit back and low under a trunk leaning in. */
 const HIP_BACK = 3.5, HIP_HEIGHT = 29.6
-/** The feet's split base, ahead of and behind the body's middle, and where the ankles ride. */
+/** The feet's split base at rest, ahead of and behind the body's middle, and where the ankles ride. */
 export const CLINCH_FEET: readonly [number, number] = [6, -8]
 export const CLINCH_ANKLE = -2.8
-/** Ground a body covers in one whole step of both feet, and the share of it a foot stays planted. */
-export const CLINCH_STRIDE = 11
-export const CLINCH_PLANTED = .65
+/** Walking, each foot works about a place under the hips, this far either side of it: the most a leg reaches without
+ * the hips dropping. A planted foot the body has left `STEP_TRIGGER` behind steps, to land `STEP_REACH` ahead. */
+const STEP_CENTER: readonly [number, number] = [-2.5, -4.5]
+export const STEP_REACH = 9.5
+const STEP_TRIGGER = 8.5
+/** A step lands where the body will be this many seconds on, up to the whole reach: a drift is met with a short step. */
+const STEP_AHEAD = .35
+/** A step takes this long at most, and less only when the pair moves too fast for the other foot to wait that long. */
+export const CLINCH_STEP = .2
+const STEP_SHORTEST = .1
+/** Below this pace (own units a second) the body is standing: after `SETTLE` seconds of it a foot left more than
+ * `SETTLE_OFF` from its place at rest is brought back to it. */
+const STANDING = 8, SETTLE = .25, SETTLE_OFF = 4
+/** A foot's place ahead of the body's middle; in a step, where it left the floor and where it will land (both ahead
+ * of the body's middle as it is now) and how far through it is, from 0 to 1. */
+export interface StanceFoot { x: number; step?: { from: number; to: number; through: number } }
+export interface StanceFeet { feet: [StanceFoot, StanceFoot]; still: number }
+export const restingFeet = (): StanceFeet => ({ feet: [{ x: CLINCH_FEET[0] }, { x: CLINCH_FEET[1] }], still: 0 })
+
+/**
+ * The feet of a body in a hold, one tick on, the body having moved `moved` the way it faces (its own units). A foot on
+ * the floor stays where it was set down while the body moves over it. One the body has left behind takes a step, one
+ * foot at a time: a whole stride to where the body is going, in a fixed time, however slowly the pair is moving. So a
+ * slow struggle is a few long, placed steps and not a shuffle. `plant` lets a step under way finish and starts none.
+ */
+export function stepFeet(stance: StanceFeet, moved: number, dt: number, plant = false): StanceFeet {
+  const speed = moved / dt, heading = Math.abs(speed) > STANDING ? Math.sign(speed) : 0
+  // A step is as long as the pace allows: one begun slowly hurries if the pair gathers pace under it.
+  const seconds = heading ? Math.min(CLINCH_STEP, Math.max(STEP_SHORTEST, (STEP_REACH + STEP_TRIGGER) * .75 / Math.abs(speed))) : CLINCH_STEP
+  const feet = stance.feet.map((foot): StanceFoot => {
+    if (!foot.step) return { x: foot.x - moved }
+    const step = { ...foot.step, from: foot.step.from - moved, through: foot.step.through + dt / seconds }
+    return step.through >= 1 ? { x: step.to } : { x: foot.x - moved, step }
+  }) as [StanceFoot, StanceFoot]
+  const still = heading ? 0 : stance.still + dt
+  if (plant) return { feet, still }
+  // How far each planted foot is past where it should step: behind the body's travel, or off its place at rest.
+  const due = feet.map((foot, i) => foot.step ? -Infinity : heading ? (STEP_CENTER[i] - foot.x) * heading - STEP_TRIGGER
+    : still >= SETTLE ? Math.abs(foot.x - CLINCH_FEET[i]) - SETTLE_OFF : -Infinity)
+  const i = due[0] >= due[1] ? 0 : 1, other = feet[1 - i]
+  // One foot at a time, unless the body has left this one further behind than a leg reaches.
+  if (due[i] > 0 && (!other.step || heading && due[i] > STEP_REACH - STEP_TRIGGER + 4.5)) {
+    feet[i] = { x: feet[i].x, step: { from: feet[i].x, to: heading ? STEP_CENTER[i] + heading * STEP_REACH * Math.min(1, Math.max(.35, Math.abs(speed) * STEP_AHEAD / STEP_REACH)) : CLINCH_FEET[i], through: 0 } }
+  }
+  return { feet, still }
+}
+/** Where a foot is drawn: on the floor where it was set down, or through its step, lifted and carried over. */
+export function clinchFoot(foot: StanceFoot): { x: number; lift: number } {
+  if (!foot.step) return { x: foot.x, lift: 0 }
+  const t = Math.min(1, foot.step.through), ease = t * t * (3 - 2 * t), reach = Math.abs(foot.step.to - foot.step.from)
+  return { x: foot.step.from + (foot.step.to - foot.step.from) * ease, lift: Math.sin(Math.PI * t) * Math.min(5.5, 2 + reach * .16) }
+}
 /** Half the drawn trunk's thickness, side on. */
 const TRUNK_HALF = 2.6
 
@@ -24,15 +73,6 @@ export function clinchTrunk(lean: number, drive: number): ClinchTrunk {
   const along = (length: number, angle: number, from: StancePoint): StancePoint => [from[0] + Math.sin(angle) * length, from[1] - Math.cos(angle) * length]
   const shoulder = along(TRUNK, lean, hip)
   return { hip, waist: along(WAIST, lean * .6, hip), shoulder, head: along(NECK, lean * .85 + .08, shoulder) }
-}
-
-/** A foot's place ahead of the body's middle and how high it is lifted, `travel` strides into the pair's walk. A foot
- * stays where it was set down while the body moves over it, then steps to catch up: forward or back alike. */
-export function clinchFoot(index: number, travel: number): { x: number; lift: number } {
-  const phase = ((travel + index * .5) % 1 + 1) % 1, span = CLINCH_STRIDE * CLINCH_PLANTED
-  if (phase < CLINCH_PLANTED) return { x: CLINCH_FEET[index] + span * (.5 - phase / CLINCH_PLANTED), lift: 0 }
-  const swing = (phase - CLINCH_PLANTED) / (1 - CLINCH_PLANTED)
-  return { x: CLINCH_FEET[index] + span * (swing - .5), lift: Math.sin(swing * Math.PI) * 2.2 }
 }
 
 /**

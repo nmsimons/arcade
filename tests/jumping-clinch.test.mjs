@@ -4,7 +4,8 @@ import { blankTrial } from '../src/games/jumping/level.ts'
 import { createRun, stepRun } from './helpers/jumping-active-run.mjs'
 import { NEUTRAL_INPUT, STEP } from '../src/games/jumping/model.ts'
 import { bodyIntersects } from '../src/games/jumping/geometry.ts'
-import { BOT_CLINCH_HOLD, BOT_DRIVE, SLAM_SPEED, SLAM_STAGGER, STRUGGLE_SPEED, THROW_ENTRY, THROW_OVER, THROW_STAGGER, SLAM_RUN } from '../src/games/jumping/clinch.ts'
+import { BOT_CLINCH_HOLD, BOT_DRIVE, SLAM_SPEED, SLAM_STAGGER, STRUGGLE_SPEED, THROW_ENTRY, THROW_OVER, THROW_STAGGER, SLAM_RUN, heldRobot } from '../src/games/jumping/clinch.ts'
+import { CLINCH_FEET, CLINCH_STEP, STEP_REACH, restingFeet, stepFeet } from '../src/games/jumping/clinchStance.ts'
 import { FOOT_CONTACT, footPoint } from '../src/games/jumping/footwork.ts'
 import { PARRY_STAGGER } from '../src/games/jumping/shove.ts'
 import { presentedAthletePose } from '../src/games/jumping/athlete.ts'
@@ -212,6 +213,75 @@ test('in the hold each body’s drawn hands are on the other, and a planted foot
   assert.ok(planted > 30 && slid <= 2, `${slid} of ${planted} planted foot frames slid`)
 })
 
+test('in a hold the feet take placed steps: a few long ones, one foot at a time, and a foot on the floor stays where it is', () => {
+  // Rbot walks a player who does nothing back for the whole hold: about a second, at up to 98 units/s.
+  const run = scene(file => { file.entrance.x = 900; file.robots[0].x = 940 }), p = run.player, b = run.robots[0].actor
+  for (let frame = 0; frame < 300 && !run.clinch; frame++) tick(run, 1, { move: .4 })
+  const bodies = [p, b], sizes = [1, 1.35], steps = [[], []], both = [0, 0], slid = [0, 0], from = [[0, 0], [0, 0]]
+  const world = pose => bodies.map((body, k) => { const drawn = presentedAthletePose(body)
+    return body.clinch.feet.feet.map((foot, i) => ({ x: repulsorBotPoint(body, [drawn.frontLeg, drawn.backLeg][i].end)[0], step: !!foot.step })) })
+  let last, held = 0
+  while (run.clinch && !run.clinch.turn && held < 300) {
+    tick(run); if (!run.clinch || p.clinch?.released !== undefined) break
+    held++
+    const now = world()
+    for (const k of [0, 1]) {
+      if (now[k][0].step && now[k][1].step) both[k]++
+      for (const i of [0, 1]) if (last) {
+        if (now[k][i].step && !last[k][i].step) from[k][i] = last[k][i].x
+        if (!now[k][i].step && last[k][i].step) steps[k].push(Math.abs(now[k][i].x - from[k][i]) / sizes[k])
+        // Once the body is in its stance, a foot that is down is drawn where it was a frame ago.
+        if (!now[k][i].step && !last[k][i].step && run.clinch.time > .2) slid[k] = Math.max(slid[k], Math.abs(now[k][i].x - last[k][i].x))
+      }
+    }
+    last = now
+  }
+  assert.ok(held > 100, `the hold lasted ${held} frames`)
+  const mean = lengths => lengths.reduce((sum, length) => sum + length, 0) / lengths.length
+  // The shuffle this replaces took the player about twelve steps of 10 units in the same hold.
+  assert.ok(steps[0].length >= 3 && steps[0].length <= 6, `the player took ${steps[0].length} steps`)
+  assert.ok(steps[1].length >= 2 && steps[1].length <= 4, `Rbot took ${steps[1].length}`)
+  assert.ok(mean(steps[0]) > 20 && mean(steps[1]) > 20, `of ${mean(steps[0]).toFixed(0)} and ${mean(steps[1]).toFixed(0)} units of their own`)
+  assert.ok(both[0] <= 8 && both[1] === 0, `both feet were off the floor for ${both[0]} and ${both[1]} frames`)
+  assert.ok(slid[0] < .05 && slid[1] < .05, `a foot on the floor moved at most ${slid[0].toFixed(3)} and ${slid[1].toFixed(3)} in a frame`)
+})
+
+test('feet in a hold: a step takes its time however slow the pair, a body left standing sets its feet once and is still', () => {
+  // Creeping at 20 units a second, a body takes a quick step now and then, not one long slow one.
+  let stance = restingFeet(), stepping = 0, started = 0
+  for (let frame = 0; frame < 480; frame++) {
+    const before = stance.feet.filter(foot => foot.step).length
+    stance = stepFeet(stance, 20 * STEP, STEP)
+    const now = stance.feet.filter(foot => foot.step).length
+    if (now > before) started++
+    if (now) stepping++
+    assert.ok(now <= 1, 'one foot at a time')
+    for (const foot of stance.feet) assert.ok(Math.abs(foot.x + 3.5) < STEP_REACH + 6, `a foot is ${foot.x.toFixed(1)} from the body's middle: in reach`)
+  }
+  assert.ok(started >= 4 && started <= 9, `${started} steps in four seconds`)
+  assert.ok(Math.abs(stepping / started * STEP - CLINCH_STEP) < .02, `each took ${(stepping / started * STEP).toFixed(2)} s`)
+  // Standing where the walk left them, the feet are brought back to their places, and then nothing moves.
+  let moved = 0
+  for (let frame = 0; frame < 240; frame++) { stance = stepFeet(stance, 0, STEP); if (frame > 150 && stance.feet.some(foot => foot.step)) moved++ }
+  assert.equal(moved, 0, 'the feet are still')
+  for (const i of [0, 1]) assert.ok(Math.abs(stance.feet[i].x - CLINCH_FEET[i]) < 4.1, `foot ${i} is at ${stance.feet[i].x.toFixed(1)}`)
+})
+
+test('the two bodies’ arms are drawn a layer at a time in a hold, and only there', () => {
+  const run = scene(), p = run.player
+  assert.equal(heldRobot(run), undefined, 'not before the hold')
+  held(run); tick(run, 20)
+  assert.equal(heldRobot(run), run.robots[0], 'in the hold')
+  // The throw has its own order: Rbot goes over the player's back.
+  tick(run, 2, { move: -1 }); tick(run, 3, { move: -1, shove: true })
+  assert.ok(run.clinch?.turn, 'the throw is under way'); assert.equal(heldRobot(run), undefined)
+  // After a jump out, while the hands come away, and not after.
+  const out = held(scene()); tick(out, 20); tick(out, 2, { jump: true })
+  assert.ok(!out.clinch && out.player.clinch?.released !== undefined, 'the jump broke the hold')
+  assert.equal(heldRobot(out), out.robots[0]); tick(out, 40, {}); assert.equal(heldRobot(out), undefined)
+  assert.ok(p)
+})
+
 test('walking into a standing Rbot takes hold of it rather than pushing on it, and a run in is a tackle', () => {
   const walk = scene(file => { file.entrance.x = 392 }), p = walk.player
   for (let frame = 0; frame < 120 && !walk.clinch; frame++) tick(walk, 1, { move: 1 })
@@ -226,6 +296,24 @@ test('walking into a standing Rbot takes hold of it rather than pushing on it, a
   const x = run.robots[0].x
   tick(run, 40, { move: 1 })
   assert.ok(run.robots[0].x - x > 25, 'and carries Rbot back')
+})
+
+test('walking in as Rbot begins a stroke is still a hold: its stroke goes into the hold and does not land a moment later as a throw', () => {
+  // From these starts the player reaches Rbot at every point of its reaction; from the nearest, as its stroke begins.
+  let caught = 0
+  for (const start of [34, 50, 100, 240]) for (const move of [1, .5]) {
+    const run = scene(file => { file.entrance.x = 900 - start; file.robots[0].x = 900 }), p = run.player, b = run.robots[0].actor
+    let locked = -1, thrown = -1
+    for (let frame = 0; frame < 420 && thrown < 0; frame++) {
+      const stroke = !!b.shove && !b.shove.struck, before = !!run.clinch
+      tick(run, 1, { move })
+      if (!before && run.clinch && locked < 0) { locked = frame; if (stroke) { caught++; assert.equal(b.shove, undefined, 'the stroke it had begun is gone into the hold') } }
+      if (p.stagger > 0) thrown = frame
+    }
+    assert.ok(locked >= 0, `from ${start}: the hold begins`)
+    assert.ok(thrown < 0 || (thrown - locked) * STEP > BOT_CLINCH_HOLD, `from ${start} at ${move}: thrown ${((thrown - locked) * STEP).toFixed(2)} s into the hold, not at once`)
+  }
+  assert.ok(caught > 0, 'at least one of these walks in on a stroke under way')
 })
 
 test('walking into an Rbot that cannot be held is still a push: without power it kneels', () => {

@@ -42,7 +42,8 @@ import { drawGadgets, drawLooseGadget } from './gadgetRender.ts'
 import { drawRepulsorBot } from './repulsorBotRender.ts'
 import { EMP_PALETTE, ROBOT_PALETTE } from './equipmentPalette.ts'
 import { awakeningPose, presentedAthletePose } from './athletePose.ts'
-import { athleteLightBounds, drawAthleteLights } from './athleteDraw.ts'
+import { athleteLightBounds, drawAthleteLights, type AthleteLayers } from './athleteDraw.ts'
+import { heldRobot } from './clinch.ts'
 import type { AthletePose } from './athleteRig.ts'
 import type { Player } from './characterTypes.ts'
 import { glancePose, idleGlance, robotsStir } from './idleGlance.ts'
@@ -145,8 +146,8 @@ export function drawProp(ctx: CanvasRenderingContext2D, b: Prop) {
     }
   }
 }
-export function drawRobot(ctx: CanvasRenderingContext2D, r: RobotState, elapsed: number, angry = false, powered = true, paint: WorldPaint = paintNormally, headlightFade = 0) {
-  if (r.actor) { drawRepulsorBot(ctx, r, powered, paint, headlightFade); return }
+export function drawRobot(ctx: CanvasRenderingContext2D, r: RobotState, elapsed: number, angry = false, powered = true, paint: WorldPaint = paintNormally, headlightFade = 0, layers: AthleteLayers = 'all') {
+  if (r.actor) { drawRepulsorBot(ctx, r, powered, paint, headlightFade, layers); return }
   ctx.save(); ctx.translate(r.x, r.y - 9); ctx.rotate(r.angle); ctx.translate(0, 9); ctx.scale(r.facing, 1)
   const top = robotTop(r)
   const colors = r.definition.mode === 'emp' ? EMP_PALETTE : ROBOT_PALETTE
@@ -327,15 +328,20 @@ export function drawPuzzleWorld(ctx: CanvasRenderingContext2D, run: Run, editor 
     for (const b of run.props) drawProp(ctx, b)
     if (climbables) drawRopes(ctx, p, level.climbables)
   })
-  for (const [i, r] of run.robots.entries()) drawRobot(ctx, r, run.activeTime, r.seesPlayer, !powerOut(run) && !r.deactivated && !run.gadgets.disabled.has(r), paint, lights.find(light => light.robot === i)?.fade ?? 0)
+  // In a hold the two bodies are drawn a layer at a time: the player's far arm behind Rbot, Rbot's near arm over the
+  // player, and the player's near arm outside that, on Rbot.
+  const held = editor || run.exit || !run.started && run.entrance || layerSkipped('athlete') ? undefined : heldRobot(run)
+  const robot = (r: RobotState, i: number, layers: AthleteLayers = 'all') => drawRobot(ctx, r, run.activeTime, r.seesPlayer, !powerOut(run) && !r.deactivated && !run.gadgets.disabled.has(r), paint, lights.find(light => light.robot === i)?.fade ?? 0, layers)
+  if (held) paint(ctx, playerExposure, () => drawAthlete(ctx, p, playerInk, undefined, 'far-arm'))
+  for (const [i, r] of run.robots.entries()) robot(r, i, r === held ? 'without-near-arm' : 'all')
   for (const r of run.robots) if (r.definition.kind === 'repulsor' && r.definition.chargingBay)
     drawChargingBayCover(ctx, r.definition, r.awakening?.elapsed ?? 0, paint, nightModeEnabled(level.lighting), ROBOT_BAY_WIDTH_SCALE)
   if (!editor && !layerSkipped('effects')) drawImpactEffects(ctx, run, paint)
   // The body takes the level's light; its eyes are lights of their own, drawn over it where none reaches.
   // Daylight already shows them at full colour, and an extra self-lit paint there would cost the renderer
   // its small-patch ambient correction, so the second pass is for the dark only.
-  const drawPlayer = (actor: Player, pose?: AthletePose) => {
-    paint(ctx, playerExposure, () => drawAthlete(ctx, actor, playerInk, pose))
+  const drawPlayer = (actor: Player, pose?: AthletePose, layers: AthleteLayers = 'all') => {
+    paint(ctx, playerExposure, () => drawAthlete(ctx, actor, playerInk, pose, layers))
     if (playerExposure) paint(ctx, 1, () => drawAthleteLights(ctx, actor, playerInk, pose), true, athleteLightBounds(actor))
   }
   if (!run.started && run.entrance && !editor) {
@@ -358,7 +364,8 @@ export function drawPuzzleWorld(ctx: CanvasRenderingContext2D, run: Run, editor 
     if (!layerSkipped('athlete')) {
       // Left standing, the robot turns to look at the camera until something calls it away (idleGlance.ts).
       const glance = editor ? null : idleGlance(p, run.activeTime, robotsStir(run))
-      drawPlayer(p, glance?.face ? glancePose(presentedAthletePose(p), glance) : undefined)
+      drawPlayer(p, glance?.face ? glancePose(presentedAthletePose(p), glance) : undefined, held ? 'body' : 'all')
+      if (held) { robot(held, run.robots.indexOf(held), 'near-arm'); paint(ctx, playerExposure, () => drawAthlete(ctx, p, playerInk, undefined, 'near-arm')) }
     }
   }
   // Sparks off a wall slide fly out in front of the body that throws them.

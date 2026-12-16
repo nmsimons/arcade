@@ -6,6 +6,7 @@ import type { AthletePose, Leg } from './athleteRig.ts'
 import { FOOT_CONTACT, footPoint } from './footwork.ts'
 import { nearbyBoundary, nearestBoundary, platformOutline, pointInside, terrainBoxes } from './geometry.ts'
 import { mirrorPlatform } from './gravityFrame.ts'
+import { limbOnBend, limbReach } from './limbPose.ts'
 import type { Limb, Point } from './limbPose.ts'
 import { TUNING } from './movementTuning.ts'
 import { BOX_RESTING_ANGLE_TOLERANCE } from './propGeometry.ts'
@@ -192,6 +193,8 @@ export function limbClearance(p: Player, source: Limb,
   return { clear, handIntrusion, visibleBall }
 }
 
+/** How far a cleared wrist may tip toward the viewer (clearLimb), in half-unit steps. */
+const WRIST_TIPS = Array.from({ length: 13 }, (_, i) => i / 2)
 /** Fold through depth around a blocked corner. The projected bend can change
  * without stretching bones or sending a shin/elbow through the solid. */
 export function clearLimb(p: Player, source: Limb, upper: number, lower: number, bend: number, hands = false, handContact = false, holdContact = false): Limb {
@@ -220,9 +223,20 @@ export function clearLimb(p: Player, source: Limb, upper: number, lower: number,
     const radius = Math.sqrt(Math.max(0, upper ** 2 - along ** 2)), normal: Point = [-dy / length, dx / length]
     const before = Math.max(-1, Math.min(1, ((previous.joint[0] - center[0]) * normal[0] + (previous.joint[1] - center[1]) * normal[1]) / Math.max(radius, .001)))
     const candidates = Array.from({ length: 33 }, (_, i) => i / 16 - 1).sort((a, b) => Math.abs(a - before) - Math.abs(b - before))
-    for (const amount of candidates) {
-      const candidate = retarget({ ...source, root: source.root, end,
+    // A wrist held close in front of its shoulder puts every flat elbow far out along that short reach, where a
+    // wall the hand meets also stops the elbow: only the elbow flipped straight up or down is left, for a step.
+    // Tipping the wrist toward the viewer draws the elbow back in, so it can keep its side instead: as little as
+    // clears it, so the elbow moves on smoothly as the reach tightens rather than jumping to a fixed tip.
+    const depths = hands ? WRIST_TIPS : [0]
+    for (const amount of candidates) for (const depth of depths) {
+      let candidate: Limb
+      if (!depth) candidate = retarget({ ...source, root: source.root, end,
         joint: add(center, [normal[0] * radius * amount, normal[1] * radius * amount]), jointDepth: radius * Math.sqrt(1 - amount ** 2), endDepth: 0 })
+      else {
+        if (Math.hypot(length, depth) > upper + lower - .02) continue
+        const tipped = limbOnBend(limbReach(source.root, end, upper, lower, depth), [normal[0] * amount, normal[1] * amount, Math.sqrt(1 - amount ** 2)])
+        candidate = retarget({ ...source, ...tipped })
+      }
       if (clear(candidate)) return candidate
     }
     return undefined

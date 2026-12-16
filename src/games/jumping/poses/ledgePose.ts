@@ -12,6 +12,9 @@ import { stepFootOffsets } from '../stepUp.ts'
 import { gaitPose } from '../gait.ts'
 import type { Player } from '../characterTypes.ts'
 
+/** Where grippingArm's upper-arm sweep wraps, measured from hanging straight down toward the front: up and back at 45°. */
+const FRONT_ARC_START = -Math.PI * 3 / 4
+
 /** The wrist reaches the corner; the palm rests on top instead of pointing through it.
  * `carry` limits how far the palm follows a contact that the solved wrist falls short of. */
 export function grippingArm(root: Point, wrist: Point, grip: Point, free: Limb, contact: number, lift = 0, forward = false, carry = Infinity): Limb {
@@ -28,12 +31,17 @@ export function grippingArm(root: Point, wrist: Point, grip: Point, free: Limb, 
   const upper = forward && to[0] < 0 && target.joint[1] < root[1] ? to[0] + Math.PI * 2 : to[0]
   // Rotate through the reach; folding the elbow lifts a released hand clear of the top.
   // A departing surface can pass behind the shoulder while contact fades.
-  // Blend wrapped angles along the short arc instead of spinning a whole turn
-  // when atan2 crosses its branch cut.
+  // The forearm's bend blends along its short arc, rather than spinning a
+  // whole turn when atan2 crosses its branch cut.
   // A cleared free arm may already bend through depth beside the obstacle.
   // Retain that fold while reaching; rebuilding its projected angles at full
   // bone length would instantly extend it even with zero contact weight.
-  const arm = armPose(root, forward ? lerp(from[0], upper, contact) : mixAngle(from[0], to[0], contact), mixAngle(from[1], to[1], contact) + Math.sin(contact * Math.PI) * lift,
+  // The upper arm swings round the front: a raised arm comes down to a grip in front of it rather than back through
+  // the shoulder. The short arc switched sides wherever the arm and its grip lay opposite, as an arm raised straight
+  // up reaching for a lip below it, and flung the hand behind the body for a step. Only an arm raised up and back,
+  // past where any reach starts, goes round the other way.
+  const front = (angle: number) => angle < FRONT_ARC_START ? angle + Math.PI * 2 : angle >= FRONT_ARC_START + Math.PI * 2 ? angle - Math.PI * 2 : angle
+  const arm = armPose(root, forward ? lerp(from[0], upper, contact) : lerp(front(from[0]), front(to[0]), contact), mixAngle(from[1], to[1], contact) + Math.sin(contact * Math.PI) * lift,
     (free.jointDepth ?? 0) * (1 - contact), (free.endDepth ?? 0) * (1 - contact))
   const palm = handGeometry(free)
   const freePalm: Point = [palm.palm[0] - free.end[0], palm.palm[1] - free.end[1]]

@@ -84,6 +84,12 @@ export interface CharacterAnimation {
    * support foot, and a fade that eases the body out when the feet leave the ground.
    */
   crouchStep?: { foot: number; phase: number; cadence: number; shift: number; amount: number } | null
+  /** The free arms' phase offset from the stride (rad) as footwork rephases the shoes (footwork.ts), and the seconds it
+   * has been fading over. Kept here, not with the footwork, so it fades on through a takeoff that drops the feet. */
+  armOffset?: { angle: number; time: number }
+  /** Where the shoes were from the body (world units, not mirrored) when the feet last left the ground, and the seconds
+   * since: the airborne legs ease out from there (footwork.ts, poses/locomotionPose.ts). Drawing only. */
+  takeoff?: { feet: [[number, number], [number, number]]; facing: number; time: number }
   /**
    * The drawn swim: the stroke's own cycle (`stroke`), the treading cycle (`tread`), how hard a held
    * direction drives the stroke (`drive`, 0 to 1) and the physics stroke cycle last seen (`from`).

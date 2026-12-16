@@ -17,8 +17,8 @@ quarter speed, looping, and Space / Left / Right keyboard shortcuts when a form
 control does not have focus. Clip URLs retain the selected recording.
 
 The Reference menu selects either the frozen baseline or the current hand shape
-at 100%. The right column offers 100%, 112%, and 120% hand sizes; the approved
-112% is the default and matches the actual game. Comparison previews use
+at 100%. The right column offers 100%, 112%, 125%, and 140% hand sizes; the approved
+125% is the default and matches the actual game. Comparison previews use
 synchronized frames. Each includes a detail view and a fixed 0.75× gameplay-size view. Change
 the backdrop to inspect day facility, night facility, sky, and pale cave-wall
 contrast. Toggle silhouettes, joints, contact surfaces, or a reflected view.
@@ -26,7 +26,7 @@ Reflection is a viewing aid; it does not constitute a separate left-facing
 physics recording. The stride and rope clips also include actual turns.
 
 The lower **In-game context** view uses the production lighting renderer, the
-current game's 112% hands and its 0.6× small-screen camera scale. Hand-size
+current game's 125% hands and its 0.6× small-screen camera scale. Hand-size
 previews affect only the comparison artwork; they do not change gameplay,
 contact clearance, or the saved reference. The comparison stage uses the native
 terrain, prop and water artwork with controlled backgrounds. Its night player

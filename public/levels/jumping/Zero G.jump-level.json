@@ -1,13 +1,26 @@
 {
-  "version": 1,
+  "version": 2,
   "id": "0f72175e-defd-4a77-bb28-875cd131f400",
   "name": "Zero G",
   "width": 1800,
-  "height": 920,
-  "platforms": [],
+  "height": 1800,
+  "platforms": [
+    {
+      "x": 810,
+      "y": 965,
+      "w": 180,
+      "h": 20
+    },
+    {
+      "x": 810,
+      "y": 815,
+      "w": 180,
+      "h": 20
+    }
+  ],
   "entrance": {
-    "x": 160,
-    "y": 920
+    "x": 900,
+    "y": 965
   },
   "checkpoints": [],
   "climbables": {
@@ -15,7 +28,7 @@
     "ropes": []
   },
   "timing": "untimed",
-  "floor": 920,
+  "floor": 1800,
   "kind": "hub",
   "props": [],
   "mechanisms": [],
@@ -27,11 +40,37 @@
   "bulkheads": [
     {
       "id": "f11d6bc7-29d1-424d-8c07-08c96d9c9974",
-      "x": 1720,
-      "y": 920,
+      "x": 900,
+      "y": 965,
       "to": "bf3a5be1-8f74-48dd-81ed-170e1ed73156"
     }
   ],
   "evaluationBoards": [],
-  "texts": []
+  "texts": [],
+  "gravityPlates": [
+    {
+      "id": "2baa4f9e-98dc-4af5-bb51-49a9cec98285",
+      "x": 0,
+      "y": 0,
+      "w": 1800,
+      "h": 1800,
+      "gravity": 0,
+      "power": "always"
+    },
+    {
+      "id": "9385cdf7-bcfc-4bd0-aca6-851f19035350",
+      "x": 820,
+      "y": 835,
+      "w": 160,
+      "h": 130,
+      "gravity": 2,
+      "ceiling": true,
+      "power": "always"
+    }
+  ],
+  "lighting": {
+    "nightMode": true,
+    "ambient": 0,
+    "lights": []
+  }
 }

@@ -1,9 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { blankTrial } from '../src/games/jumping/level.ts'
-import { NEUTRAL_INPUT, STEP } from '../src/games/jumping/model.ts'
+import { NEUTRAL_INPUT, STEP, createPlayer } from '../src/games/jumping/model.ts'
 import { presentedAthletePose } from '../src/games/jumping/athletePose.ts'
 import { MAX_NECK_ANGLE, neckTurnLimit } from '../src/games/jumping/athleteLimits.ts'
+import { clearLimb } from '../src/games/jumping/athleteClearance.ts'
+import { FOREARM, UPPER_ARM, add, armPose } from '../src/games/jumping/athleteRig.ts'
+import { BACK_GRIP, BACK_WRIST } from '../src/games/jumping/ledge.ts'
+import { grippingArm } from '../src/games/jumping/poses/ledgePose.ts'
+import { landingPreparation } from '../src/games/jumping/poses/fallPose.ts'
+import { advanceFootwork } from '../src/games/jumping/footwork.ts'
 import { groundAt, groundUnder, solidTopAt } from '../src/games/jumping/terrain.ts'
 import { createRun, stepRun } from './helpers/jumping-active-run.mjs'
 import { mathFingerprint } from './helpers/jumping-golden.mjs'
@@ -74,6 +80,164 @@ test('climbing off the top of a ladder keeps the head on its neck', () => {
   }, { ...NEUTRAL_INPUT, climb: true }, 6)
   assert.equal(run.player.y, deck, 'it climbed out onto the deck')
   assert.deepEqual(events, [])
+})
+
+test('a hand reaching flat at a wall close in front keeps its elbow on its side as the reach rises', () => {
+  // Curling's climber route jumped into its wall with Reach held: for one step, its wrist pulled back level with
+  // the shoulder, every flat elbow met the wall but the one straight up, and the elbow flipped up and back (a
+  // 15-unit flicker). The cleared wrist now tips toward the viewer instead, as little as clears the elbow.
+  const p = createPlayer({ x: 12, y: 750 }); p.facing = -1; p.terrain = [{ x: -100, y: 0, w: 100, h: 2000 }]
+  const root = [5.85, -44.3]
+  let previous, worst = { step: 0 }
+  for (let y = -36; y >= -54; y -= .25) {
+    const arm = clearLimb(p, { root, joint: [15.5, (y + root[1]) / 2 + 1], end: [24, y], handOpen: .11 }, UPPER_ARM, FOREARM, 1, true)
+    assert.ok(arm.joint[0] < 12 - 1.6, `the elbow clears the wall at ${y}: ${arm.joint[0].toFixed(2)}`)
+    if (Math.abs(y + 44.5) < .01) assert.ok(arm.joint[1] > root[1], `a level reach keeps its elbow below the shoulder, at ${arm.joint[1].toFixed(1)}`)
+    if (previous) {
+      const step = Math.hypot(arm.joint[0] - previous[0], arm.joint[1] - previous[1])
+      if (step > worst.step) worst = { step, y }
+    }
+    previous = arm.joint
+  }
+  assert.ok(worst.step < 4, `the elbow moves ${worst.step.toFixed(1)} units for a quarter-unit rise of the wrist, at ${worst.y}`)
+})
+
+test('a body falling onto a rising slope keeps its landing reach until its feet touch', () => {
+  // Seventeen golden routes flung the front hand 20 units forward for the last airborne step before a touchdown:
+  // the landing probe looked only where the body was headed, and by then the soles were level with the slope there.
+  const ramp = { x: 0, y: 1000, w: 600, h: 300, polygon: [[0, 160], [200, 160], [480, 0], [600, 0], [600, 300], [0, 300]] }
+  for (let y = 1000; y <= 1029.5; y += .5) {
+    const p = createPlayer({ x: 427.3, y }); p.vx = 125; p.vy = 572; p.grounded = false; p.terrain = [ramp]
+    assert.ok(landingPreparation(p) > .8, `prepared to land at ${y}, ${landingPreparation(p).toFixed(2)}`)
+  }
+})
+
+test('sliding off the foot of a canted face, the body falls with its feet rather than hanging on the corner', () => {
+  // The Exit column's slip stays active while the hull's side is on the face's bottom corner, and that corner was its
+  // contact: the drawn body hung there as the body dropped past it, then fell 16 units at once when the slip let go.
+  const column = { x: 465, y: 215, w: 60, h: 750, polygon: [[20, 0], [60, 0], [55, 750], [0, 750]] }
+  const hipAt = y => {
+    const p = createPlayer({ x: 453, y }); p.facing = 1; p.grounded = false; p.vx = -13; p.vy = 480; p.terrain = [column]
+    p.sliding = { angle: -1.54, amount: 1, time: .67, active: true, x: 465, y: Math.min(y, 965), balanceSpeed: -368 }
+    p.wallBrace = { wallX: 465, wallY: y - 18, normal: [-1, -.03], direction: 1, hands: [1, 1], feet: [1, 1], active: true, amount: 1 }
+    p.anim.gait = { speed: .03, moving: .07, run: 0, air: 1 }
+    return presentedAthletePose(p).hip[1]
+  }
+  const onFace = hipAt(950)
+  for (let y = 954; y <= 990; y += 4) assert.ok(Math.abs(hipAt(y) - onFace) < 7, `the hip stays with the body ${y - 965} past the foot: ${hipAt(y).toFixed(1)} against ${onFace.toFixed(1)}`)
+})
+
+test('a wall brace that lapses as the feet touch down keeps its palms while it fades, and the landed feet stay down', () => {
+  // Inset wall brace: the feet met the floor as the brace let go, the body pushed for two steps and jumped. The
+  // grounded pose dropped the whole brace at once and the airborne one took it back, so the arms jumped twenty units
+  // and back, and the feet went from the wall to the floor and up to the wall again.
+  const pose = (grounded, landing) => {
+    const p = createPlayer({ x: 787, y: 870 }); p.facing = 1; p.grounded = grounded; p.landing = landing
+    p.terrain = [{ x: 800, y: 600, w: 100, h: 400 }, { x: 0, y: 870, w: 2000, h: 100 }]
+    p.wallBrace = { wallX: 800, direction: 1, active: false, amount: .9, hands: [.9, .9], feet: [.9, .9] }
+    return presentedAthletePose(p)
+  }
+  const standing = pose(true, .95), jumped = pose(false, .9)
+  const gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1])
+  for (const part of ['frontArm', 'backArm']) assert.ok(gap(standing[part].end, jumped[part].end) < 2, `${part} keeps its fading brace on the ground`)
+  for (const part of ['frontLeg', 'backLeg']) {
+    assert.ok(standing[part].end[1] > -5, `${part} stands on the floor`)
+    assert.ok(gap(standing[part].end, jumped[part].end) < 6, `${part} does not reach back up the wall on the jump`)
+  }
+})
+
+test('running off the foot of a sloped plank onto the floor keeps the stride the feet are in', () => {
+  // Spelunk's Rbot, in its own 1.35x frame: the hull corrected by under a unit where the plank's foot meets the
+  // floor, and that correction threw the footwork away. The foot kicked up behind dropped under the body in one step.
+  const k = 1 / 1.35, scaled = b => ({ ...b, x: b.x * k, y: b.y * k, w: b.w * k, h: b.h * k, polygon: b.polygon.map(([x, y]) => [x * k, y * k]) })
+  const level = { ...blankTrial(), width: 2400, height: 1600, floor: 1600 }
+  level.platforms = [
+    scaled({ x: 1580, y: 1540, w: 1080, h: 480, polygon: [[160, 360], [160, 260], [200, 100], [220, 0], [280, 40 / 7], [360, 40], [500, 40], [500, 380], [620, 450.3225806451612], [1080, 480], [0, 480], [120, 420]] }),
+    scaled({ x: 2340, y: 1900, w: 720, h: 120, polygon: [[0, 100], [200, 0], [720, 0], [720, 20], [200, 20], [0, 120]] }),
+  ]
+  level.entrance = { ...level.entrance, x: Math.round(2440 * k), y: Math.round(1890 * k) }
+  const run = createRun(level), p = run.player
+  let kicked = false, worst = 0, passed = false
+  for (let n = 0; n < 120; n++) {
+    const before = p.anim.footwork, grounded = p.grounded
+    if (p.grounded && n > 20 && !kicked) { p.vx = -560; kicked = true }
+    stepRun(run, { ...NEUTRAL_INPUT, move: -1 })
+    if (p.x < 2340 * k) passed = true
+    const feet = p.anim.footwork?.feet
+    // Around the plank's foot only: the swing foot speeds up with the body after it is given its run speed.
+    if (!kicked || !grounded || !p.grounded || !before || !feet || Math.abs(p.x - 2340 * k) > 30) continue
+    worst = Math.max(worst, ...feet.map((foot, i) => Math.hypot(foot.x - before.feet[i].x, foot.y - before.feet[i].y) - Math.abs(p.vx) * STEP))
+  }
+  assert.ok(passed, 'the run reaches the floor past the plank')
+  assert.ok(worst < 9, `no foot jumps beyond the body's own travel at the plank's foot: ${worst.toFixed(1)}`)
+})
+
+test('an arm raised overhead reaches down to a ledge in front of the body, whichever side of straight up it starts', () => {
+  // Leaning lip: rising beside the lip with both arms up, the back arm was a hair behind vertical and its grip almost
+  // opposite it. The short way round went down through the back for a step: the hand jumped thirty units behind the body.
+  const shoulder = [3.8, -45.6]
+  for (const lean of [-.06, .06]) for (let rise = 30; rise <= 42; rise++) {
+    const origin = [15.2, -rise], free = armPose(shoulder, Math.PI + lean, .03)
+    const arm = grippingArm(shoulder, add(origin, BACK_WRIST), add(origin, BACK_GRIP), free, .35)
+    assert.ok(arm.end[0] > shoulder[0] + 8, `leaning ${lean}, the grip ${rise} up: the hand is in front at ${arm.end[0].toFixed(1)}`)
+  }
+})
+
+test('a ledge reach lets go gradually once the body rises past the ledge', () => {
+  // Leaning lip again: the reach ended when the lip left its window, with the hand a quarter of the way to it.
+  const level = blankTrial()
+  level.platforms.push({ x: 600, y: 600, w: 200, h: 320 })
+  const run = createRun(level), p = run.player
+  Object.assign(p, { x: 585, y: 650, vx: 0, vy: -470, grounded: false, facing: 1 })
+  let last = 0, peak = 0, worst = 0
+  for (let n = 0; n < 40 && !p.hang; n++) {
+    stepRun(run, { ...NEUTRAL_INPUT, jump: true })
+    const amount = p.ledgeReach?.amount ?? 0
+    peak = Math.max(peak, amount); worst = Math.max(worst, last - amount); last = amount
+  }
+  assert.ok(peak > .2, `the body reached for the ledge: ${peak.toFixed(2)}`)
+  assert.ok(worst < .08, `the reach eased off rather than dropping ${worst.toFixed(2)} in a step`)
+})
+
+test('jumping just after standing out of a crouch walk keeps the arms on the swing they were in', () => {
+  // Aloft: rising out of a crouch walk rephases the stride and offsets the arms to keep their swing (footwork.ts).
+  // That offset lived with the footwork, which takeoff drops, so a jump inside its fade swapped both arms in a step.
+  const run = createRun(blankTrial()), p = run.player
+  let last, takeoff = -1, worst = 0
+  for (let n = 0; n < 80; n++) {
+    const grounded = p.grounded
+    stepRun(run, { ...NEUTRAL_INPUT, move: 1, ...(n < 60 ? { crouch: true } : n >= 72 ? { jump: true } : {}) })
+    const pose = presentedAthletePose(p)
+    if (last && grounded && !p.grounded) takeoff = n
+    if (last && takeoff >= 0 && n <= takeoff + 1)
+      worst = Math.max(worst, ...['frontArm', 'backArm'].map(arm => Math.hypot(pose[arm].end[0] - last[arm].end[0], pose[arm].end[1] - last[arm].end[1])))
+    last = pose
+  }
+  assert.ok(takeoff > 70, `the body jumped once out of the crouch walk: ${takeoff}`)
+  assert.ok(worst < 8, `the hands move on with the swing across the takeoff: ${worst.toFixed(1)}`)
+})
+
+test('jumping with a foot raised onto a step lifts both legs from where they stood', () => {
+  const level = blankTrial()
+  for (const facing of [-1, 1]) {
+    const p = { ...createPlayer(), x: 500, y: level.floor, grounded: true, facing }
+    p.anim = { ...p.anim }
+    for (let i = 0; i < 20; i++) advanceFootwork(p, STEP, p.x, level.platforms)
+    // The back shoe stands up on a step a shin's height above the floor (as at the foot of a steep bank).
+    const feet = p.anim.footwork.feet
+    feet[1] = { ...feet[1], x: p.x + 9.6 * facing, y: p.y - 25, groundY: p.y - 25 }
+    let last = presentedAthletePose(p), worst = 0
+    Object.assign(p, { grounded: false, vy: -390 })
+    for (let i = 0; i < 12; i++) {
+      p.y += p.vy * STEP
+      advanceFootwork(p, STEP, p.x, level.platforms)
+      const pose = presentedAthletePose(p)
+      for (const leg of ['frontLeg', 'backLeg']) for (const joint of ['joint', 'end'])
+        worst = Math.max(worst, Math.hypot(pose[leg][joint][0] - last[leg][joint][0], pose[leg][joint][1] - last[leg][joint][1]))
+      last = pose
+    }
+    assert.ok(worst < 7, `the shoes ease off the ground instead of snapping to the jump's tuck: ${worst.toFixed(1)}`)
+  }
 })
 
 // Routes replay identically only on the math library that recorded the budget (Apple Silicon); CI's unit

@@ -3,12 +3,15 @@ import { handGeometry, pushPalmFrame } from '../androidHand.ts'
 import { bodyIntrusion, clearAirborneFoot, clearLimb, clearRiserLeg, limbClearance, clearSlidingArm, clearSlidingJoint, pushBallSurface } from '../athleteClearance.ts'
 import { FOREARM, HEAD_RADIUS, UPPER_ARM, add, armPose, clamp, lerp, mix, mixAngle, smooth, solveLeg, transferPose } from '../athleteRig.ts'
 import type { AthletePose } from '../athleteRig.ts'
-import { sampleStride } from '../footwork.ts'
+import { TAKEOFF_FADE, sampleStride } from '../footwork.ts'
 import { BACK_GRIP, BACK_WRIST, FRONT_GRIP, FRONT_WRIST } from '../ledge.ts'
 import type { Limb, Point } from '../limbPose.ts'
 import { solidTopAt } from '../terrain.ts'
 import { TUNING } from '../movementTuning.ts'
 import { landingPreparation } from './fallPose.ts'
+
+/** How far from the hip a shoe carried off the ground may be (the leg is 29.5 long; see takeoff below). */
+const TAKEOFF_REACH = 26
 import { clearLedgeReach, grippingArm } from './ledgePose.ts'
 import { slidingPose, wallBraceSharesSlide } from './slidingPose.ts'
 import { transferPushTurn } from './turnPose.ts'
@@ -154,7 +157,7 @@ export function locomotionPose(p: Player): AthletePose {
   frontAnkle = mix(frontAnkle, [4 + Math.sin(cycle) * speed * 3, -2.8], squat)
   backAnkle = mix(backAnkle, [-5 - Math.sin(cycle) * speed * 3, -2.8], squat)
 
-  const armOffset = p.anim.footwork?.armOffset
+  const armOffset = p.anim.armOffset
   const armCycle = cycle + (armOffset ? armOffset.angle * (1 - smooth(armOffset.time / .2)) : 0)
   const swing = Math.cos(armCycle - run * .12) * moving * lerp(.52, 1.18, run)
   const relaxed = (1 - moving) * (1 - air) * (1 - squat)
@@ -186,6 +189,19 @@ export function locomotionPose(p: Player): AthletePose {
     backAngle = lerp(backAngle, lerp(backFlight + lift * .04, -.85, preparation), armAir)
     frontFlex = lerp(frontFlex, lerp(lerp(lerp(1.4, .55, descent), 1, armRise), .65, preparation), armAir)
     backFlex = lerp(backFlex, lerp(lerp(lerp(.85, .7, descent), .8, armRise), .25, preparation), armAir)
+  }
+  // Just off the ground the shoes ease out from where they left it (footwork.ts), each within easy reach of the
+  // rising hips: a shoe left far behind would straighten its leg until the knee flipped. This holds from the first
+  // step off, before the flight pose has any weight, as walking off a ledge. A body that mirrors as it goes leaves
+  // them: held where they were, they would cross behind it and then swing back.
+  const takeoff = !p.grounded && p.anim.takeoff?.facing === p.facing ? p.anim.takeoff : undefined, held = takeoff ? 1 - smooth(takeoff.time / TAKEOFF_FADE) : 0
+  if (held) {
+    const legRoot = add(hip, [0, 1]), reachable = (foot: Point): Point => {
+      const dx = foot[0] - legRoot[0], dy = foot[1] - legRoot[1], length = Math.hypot(dx, dy)
+      return length > TAKEOFF_REACH ? [legRoot[0] + dx * TAKEOFF_REACH / length, legRoot[1] + dy * TAKEOFF_REACH / length] : foot
+    }
+    frontAnkle = mix(frontAnkle, reachable([takeoff!.feet[0][0] * p.facing, takeoff!.feet[0][1]]), held)
+    backAnkle = mix(backAnkle, reachable([takeoff!.feet[1][0] * p.facing, takeoff!.feet[1][1]]), held)
   }
   frontAngle = lerp(frontAngle, Math.PI - .08, p.reach)
   backAngle = lerp(backAngle, Math.PI + .06, p.reach)

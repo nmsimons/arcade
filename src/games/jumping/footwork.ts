@@ -10,13 +10,16 @@ export interface FootContact {
   release: { x: number; y: number; angle: number; time: number; landing?: boolean } | null
   settle: { x: number; y: number; angle: number; facing: number; time: number; duration: number; forward?: boolean } | null
 }
-export interface Footwork { feet: [FootContact, FootContact]; moving: boolean; facing: number; terrain: readonly Platform[]; pushBalance?: [Point, Point, Point]; armOffset?: { angle: number; time: number }; heldArmPhase?: boolean; shortStepSpeed?: number; shortStepTravel?: number }
+export interface Footwork { feet: [FootContact, FootContact]; moving: boolean; facing: number; terrain: readonly Platform[]; pushBalance?: [Point, Point, Point]; heldArmPhase?: boolean; shortStepSpeed?: number; shortStepTravel?: number }
 const TAU = Math.PI * 2
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 const clamp = (n: number) => Math.max(0, Math.min(1, n))
 const smooth = (n: number) => { const t = clamp(n); return t * t * (3 - 2 * t) }
-const advanceArmOffset = (previous: Footwork, dt: number) => previous.armOffset && previous.armOffset.time + dt < .2
-  ? { ...previous.armOffset, time: previous.armOffset.time + dt } : undefined
+/** Seconds the airborne legs take to ease out from where the shoes left the ground (CharacterAnimation.takeoff). */
+export const TAKEOFF_FADE = .1
+/** The arms' rephasing offset (CharacterAnimation.armOffset), a step further through its fade. */
+const advanceArmOffset = (p: Player, dt: number) => p.anim.armOffset && p.anim.armOffset.time + dt < .2
+  ? { ...p.anim.armOffset, time: p.anim.armOffset.time + dt } : undefined
 
 // Sample the straight sole too: its endpoints can both clear a convex crown
 // while the material between them crosses it. Keep the interval below .5.
@@ -280,7 +283,8 @@ function settleFeet(p: Player, previous: Footwork, dt: number, platforms: readon
     }
     return foot
   }) as [FootContact, FootContact]
-  return { feet, moving: false, facing: p.facing, terrain: platforms, pushBalance: pushBalance(p, previous, feet, dt), armOffset: advanceArmOffset(previous, dt),
+  p.anim.armOffset = advanceArmOffset(p, dt)
+  return { feet, moving: false, facing: p.facing, terrain: platforms, pushBalance: pushBalance(p, previous, feet, dt),
     heldArmPhase: shortSteps || !!p.pushing?.amount && !!previous.heldArmPhase, shortStepSpeed,
     shortStepTravel: feet.some((foot, i) => foot.planted && !previous.feet[i].planted) ? 0 : shortStepTravel }
 }
@@ -312,7 +316,15 @@ export function advanceCrouchStep(p: Player, dt: number) {
  * foot slips back under the body by however much the body falls short of it, as feet scrabbling on ice do.
  */
 export function advanceFootwork(p: Player, dt: number, oldX: number, platforms: readonly Platform[], gliding = false, effort = 0) {
-  if (!p.grounded || p.hang || p.mantle) { p.anim.footwork = null; return }
+  if (!p.grounded || p.hang || p.mantle) {
+    // Leaving the ground, the shoes start their flight from where they stood or stepped (a foot raised onto a stair,
+    // one planted far behind), not from the stride's own sample, which they otherwise reached in a single step.
+    const left = p.anim.footwork, takeoff = p.anim.takeoff
+    p.anim.takeoff = left && !p.grounded ? { feet: left.feet.map(foot => [foot.x - p.x, foot.y - p.y]) as [[number, number], [number, number]], facing: p.facing, time: 0 }
+      : takeoff && takeoff.time + dt < TAKEOFF_FADE ? { ...takeoff, time: takeoff.time + dt } : undefined
+    p.anim.footwork = null; p.anim.armOffset = advanceArmOffset(p, dt); return
+  }
+  p.anim.takeoff = undefined
   const run = p.anim.gait?.run ?? 0, moving = p.anim.gait?.moving ?? 0, jog = p.anim.gait?.jog ?? 0
   const profile = strideProfile(run, moving, jog), traveling = Math.abs(p.x - oldX) > .0001 || effort > 0
   const slip = effort * dt * p.facing
@@ -346,7 +358,7 @@ export function advanceFootwork(p: Player, dt: number, oldX: number, platforms: 
   if (!traveling || p.crouch > 0 || p.pushing?.effort) { p.anim.footwork = settleFeet(p, previous, dt, platforms, (p.x - oldX) * p.facing); return }
   const rephased = traveling && (!previous.moving || previous.facing !== p.facing)
   const beforeCycle = p.anim.stride * p.facing
-  let armOffset = advanceArmOffset(previous, dt)
+  let armOffset = advanceArmOffset(p, dt)
   if (rephased) {
     const support = previous.feet[0].planted !== previous.feet[1].planted ? (previous.feet[0].planted ? 0 : 1)
       : (previous.feet[0].x - previous.feet[1].x) * p.facing >= 0 ? 0 : 1
@@ -358,7 +370,7 @@ export function advanceFootwork(p: Player, dt: number, oldX: number, platforms: 
       // Rephase the shoes to their actual support immediately, while the free
       // arms keep their outgoing swing. A recovery step or crouch/shove release
       // must not throw both elbows across the body as the stride changes phase.
-      const oldOffset = previous.armOffset ? previous.armOffset.angle * (1 - smooth(previous.armOffset.time / .2)) : 0
+      const oldOffset = p.anim.armOffset ? p.anim.armOffset.angle * (1 - smooth(p.anim.armOffset.time / .2)) : 0
       const change = beforeCycle + oldOffset - p.anim.stride * p.facing
       armOffset = { angle: Math.atan2(Math.sin(change), Math.cos(change)), time: 0 }
     }
@@ -421,5 +433,6 @@ export function advanceFootwork(p: Player, dt: number, oldX: number, platforms: 
     else clearTerrain(foot, platforms, p.y, p.x)
     return foot
   }) as [FootContact, FootContact]
-  p.anim.footwork = { feet, moving: traveling, facing: p.facing, terrain: platforms, pushBalance: pushBalance(p, previous, feet, dt), armOffset }
+  p.anim.footwork = { feet, moving: traveling, facing: p.facing, terrain: platforms, pushBalance: pushBalance(p, previous, feet, dt) }
+  p.anim.armOffset = armOffset
 }

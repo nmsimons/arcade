@@ -687,11 +687,16 @@ export function stepPlayer(p: Player, input: JumpInput, dt = STEP, platforms: re
     result.x = p.x; result.y = p.y
   }
   const floating = settledWeightless(p)
-  const corrected = Math.hypot(result.x - p.x, result.y - p.y) > (collisionOutline ? 1e-7 : .01)
+  const correction = Math.hypot(result.x - p.x, result.y - p.y), corrected = correction > (collisionOutline ? 1e-7 : .01)
+  // A body still on its way, nudged less than it travels (running down a faceted slope, across the seam at a plank's
+  // foot), keeps its stride: footwork plants and releases the feet from where they are, and lets them go if the body
+  // leaves the ground. A broken grip, or a body held where it is (pinned pushing a wall), starts its footing afresh.
+  const onItsWay = correction < Math.hypot(result.x - from[0], result.y - from[1])
   p.x = result.x; p.y = result.y
   if (corrected) {
-    if (p.mantle || p.hang) { p.mantle = null; p.hang = null; p.grabCooldown = .25 }
-    p.anim.footwork = null
+    const gripped = !!(p.mantle || p.hang)
+    if (gripped) { p.mantle = null; p.hang = null; p.grabCooldown = .25 }
+    if (gripped || !onItsWay) p.anim.footwork = null
     for (const { normal, platform: b } of result.contacts) {
       // A glancing foot/corner contact must not turn downward speed into a
       // sideways launch. The vertical face arrests lateral movement only.
@@ -2193,6 +2198,9 @@ function stepMotion(p: Player, input: JumpInput, dt: number, platforms: readonly
       }
     }
   }
+  // A reach whose ledge leaves its window, as rising past it, lets go as it took hold, rather than dropping the hand
+  // in one step from part of the way to the grip.
+  if (!reach && !p.hang && !p.grounded && animates(p) && (p.ledgeReach?.amount ?? 0) > .01) reach = { ...p.ledgeReach!, amount: p.ledgeReach!.amount * Math.exp(-dt / .045) }
   p.ledgeReach = p.hang ? null : reach
   if (p.waterMotion) p.wallBrace = null
   else updateWallBrace(p, move, dt, platforms)

@@ -21,8 +21,8 @@ export const REPULSOR_BOT_BUILD: AndroidBuild = {
   headScale: .72, headWidth: 1.12,
   /** A slim upper body in profile, hardly deeper than the player's: the mass sits low, in the legs. */
   chestScale: 1.05, waistScale: 1,
-  /** Slim shoulders, gauntlets that house the repulsors, and big hands to fire them from. */
-  upperArmScale: 1.05, forearmScale: 1.5, handScale: 1.4,
+  /** Slim shoulders, gauntlets that house the repulsors, and big hands to fire them from (1.25 of the player's 125% hand). */
+  upperArmScale: 1.05, forearmScale: 1.5, handScale: 1.25,
   /** Lower legs that widen from a slim knee down into the boots. */
   thighScale: 1.265, shinScale: 1.15, calfScale: 2.415,
   /** Boots that are the shins carried on into the feet: the heel continues the back of the shin, the instep rises

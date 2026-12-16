@@ -4,7 +4,7 @@ import { ArtPath } from './webgl/artPath.ts'
 import { bodySize } from './sizeFrame.ts'
 import { androidEyes, androidMaterials, androidRearArmColor, drawAndroidArm, drawAndroidEyes, drawAndroidHead, drawAndroidLeg, drawAndroidTorso, traceAndroidShell, withAndroidBuild } from './androidArtwork.ts'
 import type { AndroidAppearance, AndroidMaterials } from './androidArtwork.ts'
-import { drawAndroidPalmPlate, handGeometry, traceAndroidHand } from './androidHand.ts'
+import { handGeometry, traceAndroidHand } from './androidHand.ts'
 import { footContours, handOutline } from './athleteClearance.ts'
 import { athletePose, presentedAthletePose } from './athletePose.ts'
 import { FOREARM, HEAD_RADIUS, TAU, add, lerp, smooth } from './athleteRig.ts'
@@ -95,9 +95,10 @@ function drawArm(ctx: CanvasRenderingContext2D, limb: Limb, color: string, mater
   const hand = new ArtPath(), path = new ArtPath()
   traceAndroidHand(hand, limb, pose.handScale); traceArmFrame(path, limb, pose.boneWidth); path.addPath(hand)
   fillShape(ctx, path, materials.joint)
-  drawAndroidArm(ctx, limb, rear ? androidRearArmColor(materials) : color, pose)
-  fillShape(ctx, hand, materials.grip)
-  drawAndroidPalmPlate(ctx, limb, color, pose.handScale)
+  const shell = rear ? androidRearArmColor(materials) : color
+  drawAndroidArm(ctx, limb, shell, pose)
+  // One flat fill in the arm's shell: a dark pad merges with the wrist frame and shrinks the hand.
+  fillShape(ctx, hand, shell)
 }
 function drawTorso(ctx: CanvasRenderingContext2D, hip: Point, waist: Point, shoulder: Point, color: string, bone = 1) {
   ctx.beginPath(); traceTorso(ctx, hip, waist, shoulder, bone); ctx.fillStyle = color; ctx.fill()

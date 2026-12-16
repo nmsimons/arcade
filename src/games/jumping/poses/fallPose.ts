@@ -38,14 +38,19 @@ function fallFrame(p: Player, stage = 0): AthletePose {
  * reachable landing. The swept standing/crouched hull also excludes ceilings
  * and respects intervening walls. This only anticipates support; it never
  * changes the motor or acquires a grip. Called in the player's gravity frame. */
+/** How far above the soles the landing probe looks for a surface (landingPreparation). */
+const LANDING_PROBE_RISE = 4
 export function landingPreparation(p: Player): number {
   if (p.grounded) return p.landing > 0 ? 1 : 0
   if (p.vy <= 0 || !p.terrain?.length) return 0
   const horizon = .16, dy = p.vy * horizon + (p.gravity ?? TUNING.gravity) * horizon ** 2 / 2
   if (dy <= 0) return 0
   const x = p.x + p.vx * horizon, y = p.y + dy
-  // Most airborne frames have no nearby floor. Avoid a full hull query then.
-  if (![x - 12, x, x + 12].some(at => groundAt(p.terrain!, at, p.y + dy / 2, dy / 2 + .01))) return 0
+  // Most airborne frames have no nearby floor. Avoid a full hull query then. Look under the body as well as where
+  // it is headed, from a little above the soles: on the last step before a touchdown the soles are already level
+  // with a slope under the far probe, and missing it let the arms fling out of their landing reach for that step.
+  const probe = p.y + dy / 2 - LANDING_PROBE_RISE / 2, reach = dy / 2 + LANDING_PROBE_RISE / 2 + .01
+  if (![p.x - 12, p.x, p.x + 12, x - 12, x, x + 12].some(at => groundAt(p.terrain!, at, probe, reach))) return 0
   const sweep = moveBody([p.x, p.y], [x, y], p.terrain, p.crouching ? TUNING.crouchHeight : TUNING.height)
   // Round objects gradually change from a landing face into a sliding side.
   // Their contact normal must fade preparation rather than toggle the rig.

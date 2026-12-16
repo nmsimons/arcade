@@ -26,7 +26,7 @@ function outline(limb, scale) {
   return points
 }
 
-test('112% hands fit the contact outline and swimming clearance in every orientation', () => {
+test('125% mitts fit the contact outline and swimming clearance in every orientation', () => {
   for (const angle of [0, .3, Math.PI / 2, 2.2, Math.PI, -Math.PI / 2]) for (const scale of [.6, 1]) for (const handOpen of [0, .45, 1]) {
     const limb = { root: [3, 7], joint: [10, 3], end: [14, 11], hand: [16, 10], handAngle: angle, handOpen }
     const before = structuredClone(limb), { palm } = handGeometry(limb), points = outline(limb, scale)
@@ -40,7 +40,7 @@ test('112% hands fit the contact outline and swimming clearance in every orienta
       assert.ok(boundary.every((a, i) => {
         const b = boundary[(i + 1) % boundary.length]
         return (b[0] - a[0]) * (py - a[1]) - (b[1] - a[1]) * (px - a[0]) >= -1e-8
-      }), 'the actual contact outline contains the complete drawn palm and thumb')
+      }), 'the actual contact outline contains the complete drawn mitt')
     }
     const area = points.reduce((sum, [x, y], i) => {
       const b = points[(i + 1) % points.length]; return sum + x * b[1] - y * b[0]
@@ -51,7 +51,7 @@ test('112% hands fit the contact outline and swimming clearance in every orienta
 })
 
 test('relaxed hands retain their native center while explicit working palms retain their anchors', () => {
-  assert.equal(ANDROID_HAND_SIZE, 1.12)
+  assert.equal(ANDROID_HAND_SIZE, 1.25)
   const arm = { root: [0, 0], joint: [0, 10], end: [9, 10] }
   assert.deepEqual(handGeometry(arm), { palm: [10.4, 10], angle: 0 })
   assert.deepEqual(handGeometry({ ...arm, hand: [12, 8], handAngle: 1.2 }), { palm: [12, 8], angle: 1.2 })

@@ -71,10 +71,11 @@ export function slidingPose(p: Player, free: AthletePose): AthletePose {
   const balance = Math.tanh(velocity / 150) * p.facing, correction = Math.sin(s.time * 5.5) * speed
   // Once the slip lets go, as falling off the foot of a face, its last contact stays behind on the face. The
   // fading pose falls with the body instead, never more than a few units from it, so it cannot hang up there
-  // and then snap down on landing.
-  const released = !s.active && !supported && !landing
-  const x = supported ? p.x : landing?.x ?? (released ? p.x + Math.max(-18, Math.min(18, s.x - p.x)) : s.x)
-  const y = supported ? p.y : landing?.y ?? (released ? p.y + Math.max(-6, Math.min(6, s.y - p.y)) : s.y)
+  // and then snap down on landing. So does a slip still held there, the hull's side on the face's foot as the body
+  // drops past it: its contact stays on that corner too, and the pose hung there while the body fell and then
+  // snapped down when the slip let go.
+  const x = supported ? p.x : landing?.x ?? p.x + Math.max(-18, Math.min(18, s.x - p.x))
+  const y = supported ? p.y : landing?.y ?? p.y + Math.max(-6, Math.min(6, s.y - p.y))
   const at = (along: number, above: number): Point => [(x + tx * along + nx * above - p.x) * p.facing, y + ty * along + ny * above - p.y]
   // Facing up a steep slope, as against a canted wall, the knees can only bend toward it. The hips sit back
   // from it, the feet come together, and the soles tilt up no further than the ankles allow, the toes

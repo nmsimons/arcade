@@ -192,7 +192,7 @@ export default function PlayerModelReview() {
         </div>
         <div className="model-review-options">
           <label>Reference <select aria-label="Comparison reference" value={reference} onChange={e => setReference(e.target.value)}><option value="current">Hand shape · 100%</option><option value="saved">Frozen baseline</option></select></label>
-          <label>Hands <select aria-label="Hand size" value={handSize} onChange={e => setHandSize(Number(e.target.value))}><option value="1">100%</option><option value="1.12">112% · game</option><option value="1.2">120%</option></select></label>
+          <label>Hands <select aria-label="Hand size" value={handSize} onChange={e => setHandSize(Number(e.target.value))}><option value="1">100%</option><option value="1.12">112%</option><option value="1.25">125% · game</option><option value="1.4">140%</option></select></label>
           <label>Backdrop <select aria-label="Backdrop" value={backdrop} onChange={e => setBackdrop(e.target.value as ReviewBackdrop)}>{Object.entries(REVIEW_BACKDROPS).map(([value, preset]) => <option key={value} value={value}>{preset.label}</option>)}</select></label>
           {[['Silhouette', silhouette, setSilhouette], ['Joints', joints, setJoints], ['Contact surfaces', context, setContext], ['Mirror view', mirror, setMirror]].map(([label, checked, setter]) =>
             <label key={String(label)}><input type="checkbox" checked={checked as boolean} onChange={e => (setter as (v: boolean) => void)(e.target.checked)} />{label as string}</label>)}

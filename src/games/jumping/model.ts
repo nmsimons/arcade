@@ -225,12 +225,17 @@ function settleWallBrace(p: Player, contact: WallBraceContact | null, dt: number
 }
 /** The faces a body can brace on: without weight, not a floating prop, which a body against it pushes or rides. */
 const braceFaces = (p: Player, platforms: readonly Platform[]) => settledWeightless(p) ? platforms.filter(b => !b.looseProp) : platforms
+/** Whether a body may brace on a wall on side `direction`, which turns it to face that wall. Falling, it grabs the
+ * wall behind it too. Floating, it braces only on a wall it faces or steers toward: one its back brushes would spin
+ * it round with nothing asked, and the drawing would mirror in a frame. */
+const bracesToward = (p: Player, direction: number, move: number) => move * direction >= -.01
+  && (direction === p.facing || move * direction > .01 || !settledWeightless(p))
 function updateWallBrace(p: Player, move: number, dt: number, allPlatforms: readonly Platform[]) {
   const platforms = braceFaces(p, allPlatforms)
   let contact: WallBraceContact | null = null
   if (!p.grounded && !p.hang && !p.mantle && !p.climbing) {
     for (const direction of [p.facing, -p.facing]) {
-      if (move * direction < -.01) continue
+      if (!bracesToward(p, direction, move)) continue
       const wallX = p.x + direction * TUNING.width / 2
       const touches = (offset: number) => touchesWallFace(platforms, wallX, direction, p.y + offset - .1, p.y + offset + .1)
       const hands: [number, number] = [Number(touches(-43)), Number(touches(-46))]
@@ -268,7 +273,7 @@ function updateCantedWallBrace(p: Player, move: number, dt: number, allPlatforms
       const face = cantedWallFace(p, platforms, wall, hit?.normal)
       if (!face) continue
       const direction = -Math.sign(face.nx)
-      if (move * direction < -.01) continue
+      if (!bracesToward(p, direction, move)) continue
       const slope = -face.ny / face.nx
       const touches = (offset: number) => {
         const y = p.y + offset, x = face.x + (y - face.y) * slope, gap = (x - p.x) * direction

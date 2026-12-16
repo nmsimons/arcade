@@ -286,15 +286,16 @@ function drawnBodyAngle(p) {
   const head = at(pose.head), hip = at(pose.hip)
   return Math.atan2(head[1] - hip[1], head[0] - hip[0])
 }
+/** The Zero G room's centrepiece: two thin plates with a gravity field between them, centred at (900, 890). */
+const zeroGBox = () => ({ ...blankTrial(), width: 1800, height: 1800, floor: 1800, entrance: { x: 900, y: 965 }, goal: { x: 1700, y: 1800 },
+  platforms: [{ x: 810, y: 965, w: 180, h: 20 }, { x: 810, y: 815, w: 180, h: 20 }],
+  gravityPlates: [{ id: 'zero-g', x: 0, y: 0, w: 1800, h: 1800, gravity: 0, power: 'always' },
+    { id: 'inside', x: 820, y: 835, w: 160, h: 130, gravity: 2, ceiling: true, power: 'always' }] })
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
 test('drifting at a small block, the body never rocks between two surfaces as its look-ahead sweeps the corners', () => {
-  // The Zero G room's centrepiece: two thin plates with a gravity field between them. The look-ahead from a turning
-  // hull used to swap between a plate's edge, its corner and nothing from frame to frame, starting, abandoning and
-  // restarting rolls, and the drawn lean straightened and leaned again with it.
-  const level = { ...blankTrial(), width: 1800, height: 1800, floor: 1800, entrance: { x: 900, y: 965 }, goal: { x: 1700, y: 1800 },
-    platforms: [{ x: 810, y: 965, w: 180, h: 20 }, { x: 810, y: 815, w: 180, h: 20 }],
-    gravityPlates: [{ id: 'zero-g', x: 0, y: 0, w: 1800, h: 1800, gravity: 0, power: 'always' },
-      { id: 'inside', x: 820, y: 835, w: 160, h: 130, gravity: 2, ceiling: true, power: 'always' }] }
-  const wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
+  // The look-ahead from a turning hull used to swap between a plate's edge, its corner and nothing from frame to
+  // frame, starting, abandoning and restarting rolls, and the drawn lean straightened and leaned again with it.
+  const level = zeroGBox()
   // [bearing from the centre (deg), distance, speed toward the centre, boots held toward it]
   for (const [bearing, distance, speed, held] of [[210, 350, 90, false], [60, 550, 150, false], [285, 550, 150, true]]) {
     const run = createRun(level), p = run.player, a = bearing * Math.PI / 180, ux = -Math.cos(a), uy = -Math.sin(a)
@@ -319,6 +320,25 @@ test('drifting at a small block, the body never rocks between two surfaces as it
         assert.ok((i - swung) / 120 >= .4, `${label}: the body swung back and forth within ${((i - swung) / 120).toFixed(2)} s (step ${i})`)
         swung = i; direction = -direction; extreme = angle
       }
+    }
+  }
+})
+
+test('coasting past a small block, a floating body never turns round on its own to brace on a plate behind it', () => {
+  // A brace turns the body to face its wall. A plate brushing the body's back used to spin it round with nothing
+  // held, and the drawn pose mirrored in a frame (issue 119).
+  for (const [bearing, distance, speed] of [[352.5, 350, 220], [202.5, 350, 90], [52.5, 350, 150], [120, 350, 150]]) {
+    const run = createRun(zeroGBox()), p = run.player, a = bearing * Math.PI / 180, ux = -Math.cos(a), uy = -Math.sin(a)
+    run.started = true
+    Object.assign(p, { x: 900 - ux * distance, y: 890 - uy * distance, grounded: false, vx: ux * speed, vy: uy * speed, weightless: 1 })
+    let facing = p.facing, inverted = !!p.inverted, wall = p.wall, angle = drawnBodyAngle(p)
+    for (let i = 0; i < 600; i++) {
+      steps(run, 1)
+      // A facing that changes with the frame (a ceiling's mirror, a wall's quarter turn) or in a roll is bookkeeping.
+      if (!!p.inverted === inverted && p.wall === wall && !p.releaseTurn) assert.equal(p.facing, facing, `from ${bearing}°: turned round with nothing held (step ${i})`)
+      const now = drawnBodyAngle(p)
+      assert.ok(Math.abs(wrap(now - angle)) < .25, `from ${bearing}°: the drawn body jumped ${(wrap(now - angle) * 180 / Math.PI).toFixed(0)}° in a step (step ${i})`)
+      facing = p.facing; inverted = !!p.inverted; wall = p.wall; angle = now
     }
   }
 })

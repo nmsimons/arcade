@@ -1632,7 +1632,9 @@ for that step or two. Then:
   few frames, so the roll keeps a tally that fills while its surface is out of
   sight (or gives another footing) and drains while it is in sight: it turns
   back only when 0.2 seconds have built up, and one turning back turns on toward
-  the surface again only once the tally has drained. The hull
+  the surface again only once the tally has drained. A floating body braces
+  only on a wall it faces or steers toward: a brace turns the body to face its
+  wall, and one its back brushes would spin it round with nothing held. The hull
   always turns the short way; a body drawn head-first for the surface flips
   forward in the drawing only (jumping-animation.md), so physics never depends
   on animation. During the roll the standing body's rectangle checks are

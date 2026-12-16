@@ -72,7 +72,8 @@ import { ladderMantleProgress, LEDGE_CATCH_TIME, LEDGE_CLIMB_TIME } from '../led
 import type { LadderFixings } from './ladders3d.ts'
 import { AWAKENING_SECONDS, GOAL_OPEN_SECONDS, ENTRANCE_WALK_SECONDS, ROBOT_BAY_WIDTH_SCALE, awakeningProgress, chargingBayOpening, doorwayEntrance, drawChargingBayCover,
   drawDoorChevrons, drawDoorway, entranceDoor, entranceOpening, entranceVisibility, goalDoor, goalEase } from '../goal.ts'
-import { drawImpactEffects, drawSparkEffects, drawSplashes } from '../impactRender.ts'
+import { drawImpactEffects, drawSparkEffects } from '../impactRender.ts'
+import { splashSolids, type SplashSurface } from './splash3d.ts'
 import { drawGadgets } from '../gadgetRender.ts'
 import { glancePose, idleGlance, robotsStir } from '../idleGlance.ts'
 import { bulkheadSign, courseDoorSign, coursePassed, hubDoorBounds, placardBounds } from '../hub.ts'
@@ -602,6 +603,21 @@ export class World3DFrame {
       }
     }
     meshes.set('water', { buffer: 'loose', range: loose.range(waterStart), glass: true })
+    // Splashes: matter thrown up through the room's depth from the water's top (splash3d.ts), lit as dust is. Each
+    // stands on the open span it went in at: of the spans over its x, the one whose still waterline is nearest.
+    const splashStart = loose.start()
+    splashSolids(loose, run, (x, y) => {
+      if (!waterSurface) return undefined
+      const blend = Math.min(1, waterSurface.accumulator / WATER_STEP)
+      let best: SplashSurface | undefined, gap = Infinity
+      for (const [plate, spans] of waterSurface.regions) for (const { surface, left, right } of spans) {
+        const d = Math.abs(plate.y - y)
+        if (x < left || x > right || d >= gap) continue
+        gap = d; best = { left, right, y: at => plate.y + sampleWaterSurface(surface, Math.max(left, Math.min(right, at)), true, blend) }
+      }
+      return best
+    })
+    meshes.set('splash', { buffer: 'loose', range: loose.range(splashStart), glass: true, share: 1 })
     // A live force field: a sheet through the room's depth along its band's middle, in its ink, lit by itself. It casts nothing.
     const sheetsStart = loose.start()
     for (const field of run.forceFields) if (field.active) {
@@ -969,7 +985,8 @@ export class World3DFrame {
         for (const plate of run.water.plates) drawWaterRegion(ctx, plate, paint, waterSurface, run.waterSpaces.get(plate))
         if (waterSurface) drawWaterSurfaceDetails(ctx, waterSurface, paint)
       })
-      on(MATTER, () => drawSplashes(ctx, run, paint))
+      // Splashes over the water's front: their near part stands in front of the cut's waterline.
+      recorder.mesh('splash')
       on(EFFECTS, () => {
         const border = powerDownWarning(run)
         if (border) drawPowerDownBorder(ctx, { width: level.width, height: levelHeight(level) }, border, paint)

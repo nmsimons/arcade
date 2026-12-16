@@ -1605,3 +1605,23 @@ Effects (2026-12-12):
   darker than the ladders' (`#6c797e`), not the wall light's sage: "Not loving
   the kind of green color." In Locks' sun it is 49 on a wall of 90; under a
   lamp at night 44 on 36.
+- **Splashes thrown up through the room** (2026-12-16). The owner: "The splash
+  animation is very 2D. Make it look good in the context of the new 3D
+  renderer." Today's splash, two lobes and a spray of squares on the play
+  plane, read as a cut-out standing on the water. The 3D renderer now builds it
+  as matter in the loose mesh (splash3d.ts `splashSolids`), from the same
+  recorded entry, strength, size and timing, so the sound, the Canvas renderer
+  and the tests' account of a splash all still hold: a crown, a thin sheet
+  ringed round the entry, nearly clear low down and paler and thicker at a rim
+  torn into uneven points, which leaps up, sinks back, closes in and clears; on
+  a hard entry a jet from the middle once the crown has fallen; foam and two
+  rings spreading on the water's top, riding its waves; and drops thrown every
+  way round the entry, small bipyramids with a lit top. Its near half stands in
+  front of the body that went in and its far half behind it, inside the room
+  (depth drawn at 0.7 of the width and held 36 either side of the play plane,
+  short of the cut). Form before light: each face takes a value from the way it
+  faces (palette3d.ts `lighten`), as structure does, and the room lights it as
+  it lights dust. A mesh vertex whose loose thing is `MATTER_SELF` is matter in
+  the shader: in no shadow, not a solid's face, and lit from any side, as matter
+  on a plane is. Lit by its faces' normals, the half turned from a lamp went
+  dark at night. The Canvas renderer keeps today's drawing.

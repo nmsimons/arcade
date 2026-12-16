@@ -504,7 +504,9 @@ vec3 ballColor(vec3 n) {
   return base * e;
 }
 void main() {
-  looseThing = meshThing; solidFace = meshWedge > .5 ? 0. : 1.;
+  // Matter in the air built as a solid (splash3d.ts) is lit as matter on a plane is: in no shadow, and not a solid's face.
+  shadowless = abs(thing.x - (${MATTER_SELF.toFixed(1)})) < .5 ? 1. : 0.;
+  looseThing = meshThing; solidFace = meshWedge > .5 || shadowless > .5 ? 0. : 1.;
   looseDepthStep = max(fwidth(world.z), .0001);
   if (ball > 50.) { color = vec4(ballColor(normalize(facing)), 1.); return; }
   // Solids take half a lamp (meshShare): at full share a lit top reached its material's day value and read as a pale
@@ -514,7 +516,9 @@ void main() {
   // A top as the palette counts one (faceValue): a slope mostly facing up is a top too.
   groundTop = meshGround > .5 && facing.y < -.2 ? ${NIGHT_TOP.toFixed(2)} : 1.;
   float share = meshShare * (day < .5 && solidFace > .5 && meshThing < .5 ? ${NIGHT_SOLID_SHARE.toFixed(2)} : 1.);
-  vec3 e = exposureAt(world, facing, share, thing.x, meshWedge);
+  // Matter takes the light from any side, as matter on a plane does (its plane is any side's): its form is in its
+  // colours (splash3d.ts). Lit by its faces' normals, the half of a splash turned from a lamp went dark at night.
+  vec3 e = exposureAt(world, shadowless > .5 ? vec3(0.) : facing, share, thing.x, meshWedge);
   color = vec4(tint.rgb * max(e, vec3(thing.y)) * tint.a, tint.a);
 }`
 

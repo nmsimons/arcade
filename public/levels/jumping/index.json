@@ -60,6 +60,11 @@
     "04.json",
     "Locks.jump-level.json",
     "Range.jump-level.json",
-    "Return Address.jump-level.json"
+    "Return Address.jump-level.json",
+    "sparring.jump-level.json",
+    "Practice Rooms.jump-level.json",
+    "Gym.jump-level.json",
+    "Pool.jump-level.json",
+    "Zero G.jump-level.json"
   ]
 }

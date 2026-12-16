@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "id": "0f72175e-defd-4a77-bb28-875cd131f400",
+  "name": "Zero G",
+  "width": 1800,
+  "height": 920,
+  "platforms": [],
+  "entrance": {
+    "x": 160,
+    "y": 920
+  },
+  "checkpoints": [],
+  "climbables": {
+    "ladders": [],
+    "ropes": []
+  },
+  "timing": "untimed",
+  "floor": 920,
+  "kind": "hub",
+  "props": [],
+  "mechanisms": [],
+  "triggers": [],
+  "robots": [],
+  "timers": [],
+  "pickups": [],
+  "courseDoors": [],
+  "bulkheads": [
+    {
+      "id": "f11d6bc7-29d1-424d-8c07-08c96d9c9974",
+      "x": 1720,
+      "y": 920,
+      "to": "bf3a5be1-8f74-48dd-81ed-170e1ed73156"
+    }
+  ],
+  "evaluationBoards": [],
+  "texts": []
+}

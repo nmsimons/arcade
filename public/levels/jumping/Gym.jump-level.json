@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "id": "f1327c22-bd55-4b62-9a70-abc42f6e953a",
+  "name": "Gym",
+  "width": 2000,
+  "height": 2000,
+  "platforms": [],
+  "entrance": {
+    "x": 160,
+    "y": 2000
+  },
+  "checkpoints": [],
+  "climbables": {
+    "ladders": [],
+    "ropes": []
+  },
+  "timing": "untimed",
+  "floor": 2000,
+  "kind": "hub",
+  "props": [],
+  "mechanisms": [],
+  "triggers": [],
+  "robots": [],
+  "timers": [],
+  "pickups": [],
+  "courseDoors": [],
+  "bulkheads": [
+    {
+      "id": "c43c96a8-b723-43a3-999a-ad6e93d18749",
+      "x": 160,
+      "y": 2000,
+      "to": "bf3a5be1-8f74-48dd-81ed-170e1ed73156"
+    }
+  ],
+  "evaluationBoards": [],
+  "texts": []
+}

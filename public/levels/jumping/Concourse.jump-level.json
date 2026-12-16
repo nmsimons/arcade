@@ -1143,6 +1143,12 @@
       "to": "facility-assessment",
       "power": "switched",
       "switchLogic": "and"
+    },
+    {
+      "id": "226cf0d8-f56c-4d53-ab52-4c67748a4a22",
+      "x": 1000,
+      "y": 1400,
+      "to": "bf3a5be1-8f74-48dd-81ed-170e1ed73156"
     }
   ],
   "evaluationBoards": [

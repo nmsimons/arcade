@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "id": "947c37eb-a557-4e58-bb09-cf08cc33d1d1",
+  "name": "Pool",
+  "width": 1800,
+  "height": 920,
+  "platforms": [
+    {
+      "x": 0,
+      "y": 410,
+      "w": 300,
+      "h": 510
+    },
+    {
+      "x": 1540,
+      "y": 380,
+      "w": 260,
+      "h": 540
+    }
+  ],
+  "entrance": {
+    "x": 206.25,
+    "y": 410
+  },
+  "checkpoints": [],
+  "climbables": {
+    "ladders": [],
+    "ropes": []
+  },
+  "timing": "untimed",
+  "floor": 920,
+  "kind": "hub",
+  "props": [],
+  "mechanisms": [],
+  "triggers": [],
+  "robots": [],
+  "timers": [],
+  "pickups": [],
+  "courseDoors": [],
+  "bulkheads": [
+    {
+      "id": "68619569-0001-43d5-b28d-f4d0bf8817fb",
+      "x": 206.25,
+      "y": 410,
+      "to": "bf3a5be1-8f74-48dd-81ed-170e1ed73156"
+    }
+  ],
+  "evaluationBoards": [],
+  "texts": [],
+  "gravityPlates": [
+    {
+      "id": "98816001-a5cb-4767-ad7d-534972383650",
+      "x": 0,
+      "y": 465,
+      "w": 1800,
+      "h": 455,
+      "gravity": -1,
+      "effect": "water"
+    }
+  ]
+}

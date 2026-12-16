@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "id": "bf3a5be1-8f74-48dd-81ed-170e1ed73156",
+  "name": "Practice Rooms",
+  "width": 1000,
+  "height": 400,
+  "platforms": [],
+  "entrance": {
+    "x": 80,
+    "y": 400
+  },
+  "checkpoints": [],
+  "climbables": {
+    "ladders": [],
+    "ropes": []
+  },
+  "timing": "untimed",
+  "wallFinish": "plate",
+  "floor": 400,
+  "kind": "hub",
+  "props": [],
+  "mechanisms": [],
+  "triggers": [],
+  "robots": [],
+  "timers": [],
+  "pickups": [],
+  "courseDoors": [],
+  "bulkheads": [
+    {
+      "id": "5ceae366-5030-45cb-b904-e5bf083dea91",
+      "x": 80,
+      "y": 400,
+      "to": "facility-concourse"
+    },
+    {
+      "id": "46d5b85b-95d8-4f23-9a31-039722880310",
+      "x": 265,
+      "y": 400,
+      "to": "ca30d289-231d-4bcf-b35c-321e537e6acf"
+    },
+    {
+      "id": "881b167e-8a62-4aaa-bc0c-3c3b2681a3c3",
+      "x": 420,
+      "y": 400,
+      "to": "f1327c22-bd55-4b62-9a70-abc42f6e953a"
+    },
+    {
+      "id": "c80036bd-e324-423c-936c-4cb57610f0f3",
+      "x": 600,
+      "y": 400,
+      "to": "947c37eb-a557-4e58-bb09-cf08cc33d1d1"
+    },
+    {
+      "id": "47117110-ddf9-494b-884d-e383ac97b863",
+      "x": 785,
+      "y": 400,
+      "to": "0f72175e-defd-4a77-bb28-875cd131f400"
+    }
+  ],
+  "evaluationBoards": [],
+  "texts": []
+}

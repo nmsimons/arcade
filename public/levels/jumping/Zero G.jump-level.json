@@ -6,16 +6,24 @@
   "height": 1800,
   "platforms": [
     {
-      "x": 810,
+      "x": 785,
       "y": 965,
-      "w": 180,
+      "w": 230,
       "h": 20
     },
     {
-      "x": 810,
-      "y": 815,
-      "w": 180,
-      "h": 20
+      "x": 785,
+      "y": 965,
+      "w": 35,
+      "h": 20,
+      "trim": "hazard-both"
+    },
+    {
+      "x": 980,
+      "y": 965,
+      "w": 35,
+      "h": 20,
+      "trim": "hazard-both"
     }
   ],
   "entrance": {
@@ -30,7 +38,41 @@
   "timing": "untimed",
   "floor": 1800,
   "kind": "hub",
-  "props": [],
+  "props": [
+    {
+      "kind": "ball",
+      "x": 445,
+      "y": 785,
+      "size": 68
+    },
+    {
+      "kind": "box",
+      "x": 645,
+      "y": 1405,
+      "size": 80,
+      "weight": "heavy"
+    },
+    {
+      "kind": "box",
+      "x": 940,
+      "y": 605,
+      "size": 80,
+      "branded": true
+    },
+    {
+      "kind": "ball",
+      "x": 1325,
+      "y": 1005,
+      "size": 68
+    },
+    {
+      "kind": "ball",
+      "x": 1190,
+      "y": 810,
+      "size": 68,
+      "weight": "heavy"
+    }
+  ],
   "mechanisms": [],
   "triggers": [],
   "robots": [],
@@ -47,6 +89,26 @@
   ],
   "evaluationBoards": [],
   "texts": [],
+  "stripes": [
+    {
+      "x": 785,
+      "y": 800,
+      "w": 230,
+      "h": 30
+    },
+    {
+      "x": 785,
+      "y": 830,
+      "w": 30,
+      "h": 140
+    },
+    {
+      "x": 985,
+      "y": 830,
+      "w": 30,
+      "h": 140
+    }
+  ],
   "gravityPlates": [
     {
       "id": "2baa4f9e-98dc-4af5-bb51-49a9cec98285",
@@ -64,13 +126,22 @@
       "w": 160,
       "h": 130,
       "gravity": 2,
-      "ceiling": true,
       "power": "always"
     }
   ],
   "lighting": {
     "nightMode": true,
     "ambient": 0,
-    "lights": []
+    "lights": [
+      {
+        "id": "7928483a-4ef5-41e2-a010-566465a41e74",
+        "x": 90,
+        "y": 70,
+        "intensity": 100,
+        "direction": 50,
+        "spread": 70,
+        "power": "always"
+      }
+    ]
   }
 }

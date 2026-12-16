@@ -13,9 +13,23 @@
     },
     {
       "x": 1540,
-      "y": 380,
+      "y": 410,
       "w": 260,
-      "h": 540
+      "h": 510
+    },
+    {
+      "x": 300,
+      "y": 410,
+      "w": 80,
+      "h": 30,
+      "trim": "hazard"
+    },
+    {
+      "x": 1460,
+      "y": 410,
+      "w": 80,
+      "h": 30,
+      "trim": "hazard"
     }
   ],
   "entrance": {
@@ -24,13 +38,61 @@
   },
   "checkpoints": [],
   "climbables": {
-    "ladders": [],
+    "ladders": [
+      {
+        "x": 320,
+        "top": 395,
+        "bottom": 920,
+        "platform": -1,
+        "side": 1
+      },
+      {
+        "x": 1520,
+        "top": 395,
+        "bottom": 920,
+        "platform": -1,
+        "side": 1
+      }
+    ],
     "ropes": []
   },
   "timing": "untimed",
   "floor": 920,
   "kind": "hub",
-  "props": [],
+  "props": [
+    {
+      "kind": "ball",
+      "x": 495,
+      "y": 500,
+      "size": 68
+    },
+    {
+      "kind": "ball",
+      "x": 895,
+      "y": 490,
+      "size": 68
+    },
+    {
+      "kind": "box",
+      "x": 670,
+      "y": 495,
+      "size": 80
+    },
+    {
+      "kind": "ball",
+      "x": 695,
+      "y": 920,
+      "size": 68,
+      "weight": "heavy"
+    },
+    {
+      "kind": "box",
+      "x": 1160,
+      "y": 920,
+      "size": 80,
+      "weight": "heavy"
+    }
+  ],
   "mechanisms": [],
   "triggers": [],
   "robots": [],

@@ -10,21 +10,6 @@
       "port": 5173
     },
     {
-      "name": "lab-review",
-      "runtimeExecutable": "npm",
-      "runtimeArgs": [
-        "--prefix",
-        "/Users/nick/code/arcade/.claude/worktrees/lab-review",
-        "run",
-        "dev",
-        "--",
-        "--port",
-        "5174",
-        "--strictPort"
-      ],
-      "port": 5174
-    },
-    {
       "name": "lab-3d",
       "runtimeExecutable": "npx",
       "runtimeArgs": [

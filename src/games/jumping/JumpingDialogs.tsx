@@ -185,6 +185,7 @@ function SystemMenu(props: SystemMenuMode & {
       </div>
       {titleScreen ? <footer className="jumping-start-footer">
         {destinations}
+        {mode === 'start' && view === 'menu' && !connected && <p className="jumping-start-input">Best with a controller.</p>}
         {/* Touch players tap; keys and buttons get a reminder of how to move through the menu. */}
         {!touchReference && <p className="jumping-start-hints" aria-hidden="true">
           <span><kbd>{connected ? 'D-pad' : '↑ ↓'}</kbd>Choose</span>

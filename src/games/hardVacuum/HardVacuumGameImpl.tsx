@@ -33,6 +33,7 @@ import type { MusicMood } from '../../music/musicChannel'
 /** The song Hard Vacuum plays (docs/music.md), a file in public/music/songs, or null for none yet. It plays in flight,
  * turned down in menus and fading out at a checkpoint, where the store's own music takes over. */
 const HARD_VACUUM_SONG: string | null = null
+const CONTROLLER_PROMPT = 'Best with a controller. Connect one and press any button.'
 
 /** Browser adapter: focus, input, menus, snapshots, audio, storage and presentation only. */
 export function HardVacuumGame({ onExit }: HardVacuumGameProps) {
@@ -57,7 +58,7 @@ function HardVacuumFlight({ onExit, training, active = true, returnToExpedition 
   const [controller] = useState(createControllerReader)
   const CONTROLLER = controller.layout.buttons
   const [controllerConnected, setControllerConnected] = useState(false)
-  const [controllerStatus, setControllerStatus] = useState('Press a button on your controller to connect.')
+  const [controllerStatus, setControllerStatus] = useState(CONTROLLER_PROMPT)
   const controllerWasConnectedRef = useRef(false)
   const controllerConnectedRef = useRef(false)
   const focusedRef = useRef(true)
@@ -207,7 +208,7 @@ function HardVacuumFlight({ onExit, training, active = true, returnToExpedition 
       : input.unsupported ? 'Controller detected without a standard layout. Use keyboard controls.'
       : input.connected ? 'Controller connected · A selects · B goes back · Menu pauses.'
       : controllerWasConnectedRef.current ? 'Controller disconnected. Reconnect or use keyboard controls.'
-      : 'Press a button on your controller to connect.'
+      : CONTROLLER_PROMPT
     if (status !== controllerStatus) setControllerStatus(status)
     session.command({ type: 'controller', input: input.flight })
     if (input.disconnected && session.mode === 'playing') {
@@ -412,7 +413,7 @@ function HardVacuumFlight({ onExit, training, active = true, returnToExpedition 
     <div ref={rootRef} data-controller-connected={controllerConnected} className="hard-vacuum relative w-screen h-screen overflow-hidden font-mono"
       onPointerDownCapture={event => { if (event.nativeEvent.isTrusted) sounds.init() }}
       onKeyDownCapture={event => { if (event.nativeEvent.isTrusted) sounds.init() }}>
-      <canvas ref={canvasRef} tabIndex={-1} onPointerDown={interactWithFloor} aria-label={`Hard Vacuum flight controls: keyboard or controller. WASD or arrows to fly. Controller: ${controllerTurnLabel(controller.layout)}. ${controllerFlightHelp(controller.layout).map(({action,label}) => `${controllerButtonLabel(CONTROLLER[action])}: ${label}`).join('. ')}.`} className="absolute inset-0 outline-none" />
+      <canvas ref={canvasRef} tabIndex={-1} onPointerDown={interactWithFloor} aria-label={`Hard Vacuum flight controls. Best with a controller. ${controllerTurnLabel(controller.layout)}. ${controllerFlightHelp(controller.layout).map(({action,label}) => `${controllerButtonLabel(CONTROLLER[action])}: ${label}`).join('. ')}. On a keyboard, use WASD or arrows to fly.`} className="absolute inset-0 outline-none" />
 
       <div hidden={devOpen} inert={devOpen}>
       {training ? gameState==='playing' && <TrainingHud credits={expedition.credits+expedition.banked} connected={!!hud.radio} onPause={()=>tapVirtualKey('p')} onLog={()=>tapVirtualKey('g')} /> : <ExpeditionHud state={expedition} gameState={gameState} shields={shields} hud={hud} mapOpen={mapOpen} saveIssue={saveIssue} onJournal={() => tapVirtualKey('g')} onMap={() => setSurveyOpen(!mapOpenRef.current)} onBlaster={shootBlaster} onTeleport={teleportHome} onPause={() => tapVirtualKey('p')} />}

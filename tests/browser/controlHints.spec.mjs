@@ -117,6 +117,17 @@ test('the floor docking label can be tapped on a small screen without a floating
   await expect(page.getByRole('heading',{name:'Haven outfitter'})).toBeVisible()
 })
 
+test('the controller recommendation leaves the L.A.B. start actions clear on short screens', async ({ page }) => {
+  await page.addInitScript(() => { Object.defineProperty(navigator, 'getGamepads', { value: () => [] }) })
+  await page.setViewportSize({ width: 620, height: 360 })
+  await page.goto('/lab')
+  const start = page.getByRole('dialog', { name: 'Game start' })
+  await expect(start.getByText('Best with a controller.')).toBeInViewport()
+  const controls = await start.getByRole('button', { name: 'Controls' }).boundingBox()
+  const footer = await start.locator('footer').boundingBox()
+  expect(controls.y + controls.height).toBeLessThanOrEqual(footer.y)
+})
+
 test('arcade and loading prompts follow connection state; unsupported pads keep keyboard hints', async ({ page }) => {
   await setup(page, freshExpedition(), 'standard', '/')
   await tap(page, 13) // Hard Vacuum follows the featured game.

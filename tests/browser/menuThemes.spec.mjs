@@ -39,7 +39,7 @@ for (const [path, title] of [['bumper-ball', 'BUMPER BALL'], ['urban-fire', 'Urb
     const check = async () => {
       const colors = await buttons.evaluateAll(elements => elements.map(element => {
         const style = getComputedStyle(element)
-        return { text: style.color, gradient: style.backgroundImage }
+        return { text: style.color, gradient: style.backgroundImage === 'none' ? style.backgroundColor : style.backgroundImage }
       }))
       const luminance = color => {
         const rgb = color.match(/[\d.]+/g).slice(0, 3).map(Number).map(value => value / 255)
@@ -103,7 +103,7 @@ test('controller selection, themed pause, connection hints and return focus work
   await page.clock.runFor(700) // Resolve Suspense's minimum loading-screen interval.
   const deploy = page.getByRole('button', { name: 'Deploy', exact: true })
   await expect(deploy).toBeFocused()
-  await expect(deploy).toHaveCSS('outline-color', 'rgb(52, 77, 62)')
+  await expect(deploy).toHaveCSS('outline-color', 'rgb(255, 187, 99)')
   await expect(page.locator('.urban-help')).toContainText('RT / R2')
   await expect(page.locator('.urban-help')).not.toContainText('WASD')
   await tap(page, 0); await tap(page, 9)
@@ -149,9 +149,9 @@ for (const viewport of [{ width: 360, height: 640 }, { width: 620, height: 360 }
         expect(bounds.y + bounds.height).toBeLessThanOrEqual(viewport.height + 1)
         await page.keyboard.press('Tab')
       }
-      if (path === '/hard-vacuum') {
-        expect(await dialog.evaluate(element => getComputedStyle(element).fontFamily)).toContain('monospace')
-        await expect(dialog.locator('.menu-surface')).toHaveCSS('border-top-color', 'rgb(49, 71, 63)')
+      if (path !== '/') {
+        await expect(dialog.locator('.game-cover img').last()).toHaveAttribute('src', '/covers' + path + '-wide.webp')
+        await dialog.locator('.game-cover img').last().evaluate(image => image.decode())
       }
     }
   })
@@ -237,7 +237,7 @@ for (const [path, chunk, title, viewport = { width: 1280, height: 800 }] of [
   ['lab/levels/built-in/07.json', 'UntitledJumpingGame', 'L.A.B. Experiments', { width: 360, height: 640 }],
   ['lab/levels/built-in/07.json', 'UntitledJumpingGame', 'L.A.B. Experiments', { width: 620, height: 360 }],
 ]) {
-  test(`${path} uses neutral arcade loading and recovery at ${viewport.width}×${viewport.height}`, async ({ page }, info) => {
+  test(`${path} keeps its cover through loading and recovery at ${viewport.width}×${viewport.height}`, async ({ page }, info) => {
     await page.setViewportSize(viewport)
     let release
     const pending = new Promise(resolve => { release = resolve })
@@ -245,16 +245,18 @@ for (const [path, chunk, title, viewport = { width: 1280, height: 800 }] of [
     try {
       await page.goto(`/${path}`)
       const loading = page.getByRole('dialog', { name: 'Loading game', exact: true })
-      await expect(loading.getByText('THE ARCADE', { exact: true })).toBeVisible()
+      const cover = loading.locator('.arcade-route-art')
+      await expect(cover).toHaveAttribute('src', '/covers/' + path.split('/')[0] + '.webp')
+      await cover.evaluate(image => image.decode())
       await expect(loading.getByText(title, { exact: true })).toBeVisible()
       // Check the real appearance while the game implementation is still blocked.
-      await expect(loading).toHaveCSS('color', 'rgb(41, 60, 61)')
-      await expect(loading.locator('.arcade-route-panel')).toHaveCSS('background-color', 'rgb(252, 250, 244)')
-      expect(await loading.evaluate(element => getComputedStyle(element).fontFamily)).toContain('Trebuchet')
+      await expect(loading).toHaveCSS('position', 'fixed')
+      expect(await loading.evaluate(element => getComputedStyle(element).fontFamily)).toContain('Archivo')
       await expect(loading.getByRole('button', { name: 'Back to game selector' })).toBeFocused()
       await page.screenshot({ path: info.outputPath('arcade-loading.png') })
       release()
       const failed = page.getByRole('dialog', { name: 'Game unavailable', exact: true })
+      await expect(failed.locator('.arcade-route-art')).toHaveAttribute('src', '/covers/' + path.split('/')[0] + '.webp')
       await expect(failed.getByRole('alert')).toContainText('This game could not be loaded')
       await expect(failed.getByText(title, { exact: true })).toBeVisible()
       await expect(failed.getByRole('button', { name: 'Reload game' })).toBeFocused()

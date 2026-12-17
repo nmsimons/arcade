@@ -17,7 +17,8 @@ export function DesktopDownloads() {
   }, [])
   return <section className="arcade-downloads" aria-labelledby="desktop-downloads-title">
     <h2 id="desktop-downloads-title">Play offline on your computer</h2>
-    <p>Download all four games. Your progress is saved on each device; browser and desktop saves are separate.</p>
+    <p>All four games are optimized for controllers. You can also play with a keyboard.</p>
+    <p>Your progress is saved on each device. Browser and desktop saves are separate.</p>
     <p className="arcade-download-status" role="status">{state.status === 'loading' ? 'Checking downloads…' : state.status === 'error'
       ? 'Download availability could not be checked.' : state.release ? `Desktop version ${state.release.version}` : 'Desktop downloads are coming soon.'}</p>
     <div className="arcade-download-options">

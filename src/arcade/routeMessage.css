@@ -1,45 +1,142 @@
-/* Arcade-owned loading and recovery share the selector's neutral materials. */
-.arcade-route-overlay {
-  position: fixed; padding: 24px; align-items: center; justify-content: center;
-  background: radial-gradient(ellipse at 50% 5%, #fcfaf4, #e8e7df 75%);
-  color: #293c3d; font-family: 'Trebuchet MS', 'Segoe UI', sans-serif; scrollbar-color: #85918a #e8e7df;
+/* A shared stage from first paint to the game's own menu. The cover doesn't
+   change position as the actions replace the loading message. */
+.game-dialog.game-entry {
+  --night: #0e1726;
+  --paper: #fbf5e6;
+  --accent: #ffc341;
+  --gutter: clamp(28px, 6vw, 136px);
+  position: fixed; inset: 0; isolation: isolate; overflow: auto;
+  display: flex; padding: 0; background: var(--night); color: var(--paper);
+  font-family: Archivo, Arial, sans-serif; scrollbar-color: #677589 var(--night);
 }
-.arcade-route-panel {
-  width: min(30rem, 100%);
-  margin: auto;
-  padding: 36px;
-  border: 1px solid #b9c1bb;
-  border-radius: 12px;
-  background: #fcfaf4;
-  box-shadow: var(--ui-shadow-overlay);
-  overflow-wrap: anywhere;
+.game-entry.entry-vacuum { --accent: #93ebd1; --night: #070f18; }
+.game-entry.entry-urban { --accent: #ffbb63; --night: #141914; }
+.game-entry.entry-bumper { --accent: #ffd058; --night: #062232; }
+.game-entry.entry-jumping { --accent: #a9ef82; --night: #11171d; }
+.game-cover {
+  position: fixed; inset: 0 0 0 17%; z-index: -1; pointer-events: none;
+  mask-image: linear-gradient(90deg, transparent, #0002 24%, #0005 36%, #000e 55%, black 68%);
 }
-.arcade-route-panel h1 { margin: 18px 0 0; font-size: clamp(28px, 5vw, 36px); font-weight: 800; letter-spacing: -.045em; line-height: 1.15; }
-.arcade-route-game { margin: 12px 0 0; color: #52625b; font-size: 16px; line-height: 1.5; }
-.arcade-route-description { margin: 24px 0 0; font-size: 14px; line-height: 1.6; }
-.arcade-route-actions { display: flex; flex-direction: column; gap: 12px; margin-top: 28px; padding-top: 24px; border-top: 1px solid #d4d9d3; }
-.arcade-route-overlay .arcade-route-button {
-  width: 100%;
-  min-height: 48px;
-  padding: 12px 16px;
-  border: 1px solid #85918a;
-  border-radius: 6px;
-  background: transparent;
-  color: #293c3d;
-  font: 700 14px/1.4 'Trebuchet MS', 'Segoe UI', sans-serif;
-  text-align: center;
-  transition: none;
+.game-cover img {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+  object-position: 59% center;
 }
-.arcade-route-overlay .arcade-route-button:is(:hover, :focus):not(:disabled) { background: #e8e7df; color: #293c3d; border-color: #52625b; box-shadow: none; }
-.arcade-route-overlay .arcade-route-primary { background: #293c3d; color: #fcfaf4; border-color: #293c3d; }
-.arcade-route-overlay .arcade-route-primary:is(:hover, :focus):not(:disabled) { background: #3f5451; color: #fcfaf4; border-color: #3f5451; }
-.arcade-route-overlay .arcade-route-button:focus:not(:disabled) { outline: 2px solid #293c3d; outline-offset: 3px; }
-.arcade-route-help { margin: 24px 0 0; color: #52625b; font-size: 12px; line-height: 1.5; text-align: center; }
-.arcade-route-help span { margin-left: 8px; }
-@media (max-width: 420px), (max-height: 540px) {
-  .arcade-route-overlay { padding: 16px; }
-  .arcade-route-panel { padding: 24px; }
+.game-cover-jumping {
+  inset: 0 0 0 auto; margin-block: auto; width: min(65vw, 218svh); height: min(36.5625vw, 100svh);
+  mask-image: linear-gradient(90deg, transparent, black 8%), linear-gradient(transparent, black 10%, black 83%, transparent);
+  mask-composite: intersect;
+}
+.entry-jumping .entry-content { width: 36%; }
+.game-cover-bumper img { object-position: 69% center; }
+.entry-content {
+  flex: none; margin-block: auto; width: min(47vw, 760px);
+  padding: clamp(28px, 6vh, 80px) 0 clamp(28px, 6vh, 80px) var(--gutter);
+  text-shadow: 0 2px 12px var(--night);
+}
+.entry-content :is(h1, .entry-title) {
+  font: 900 clamp(48px, 7vw, 116px)/.9 Archivo, Arial, sans-serif;
+  letter-spacing: -.055em; text-transform: uppercase;
+  color: var(--paper); margin: 0 0 clamp(18px, 3vh, 32px); text-wrap: balance;
+}
+.entry-vacuum :is(h1, .entry-title) { font-stretch: 118%; font-size: clamp(40px, 6.2vw, 102px); }
+.entry-bumper :is(h1, .entry-title) { transform: skew(-9deg); transform-origin: left bottom; text-shadow: 0 .045em #0b6592, 0 .08em #042a44; }
+.entry-urban :is(h1, .entry-title) { font-stretch: 72%; letter-spacing: -.025em; }
+.entry-jumping :is(h1, .entry-title) { width: min(100%, 370px); --lab-subtitle-ink: #abb9a7; }
+.entry-content :is(.bumper-eyebrow, .urban-eyebrow), .entry-vacuum .entry-content > p:first-child {
+  margin-bottom: 16px; color: var(--accent); font: bold 13px/1.4 Menlo, Consolas, monospace;
+  letter-spacing: .14em; text-transform: uppercase;
+}
+.entry-content .urban-nameplate { max-width: 420px; margin-bottom: 20px; border-color: #ffffff38; }
+.entry-content .urban-eyebrow { margin: 0; }
+.entry-content .urban-sector, .entry-content .urban-sector strong { color: var(--paper); border-color: #ffffff70; }
+.entry-content :is(.urban-brief, .bumper-tagline) { max-width: 38ch; text-wrap: pretty; font-size: 17px; color: #e1e7e8; line-height: 1.5; }
+.entry-content .urban-brief strong { color: var(--paper); }
+.entry-content :is(.urban-help, .bumper-help, .menu-help) {
+  max-width: 460px; padding-top: 18px; margin-top: 28px; border-color: #ffffff38;
+  color: #d4dce3; font: 500 14px/1.55 Archivo, Arial, sans-serif; text-wrap: pretty;
+}
+.entry-content :is(.bumper-controls, .urban-help strong, .menu-help span) { color: var(--paper); }
+.entry-content .entry-recommendation { color: var(--accent); font-weight: 750; margin-bottom: 6px; }
+.entry-content .bumper-blue { color: #80d3ff; }
+.entry-content .bumper-red { color: #ff9a84; }
+.entry-content .urban-field-note { margin: 12px 0; }
+.entry-actions, .arcade-route-actions { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 28px; }
+.entry-actions .entry-primary { min-width: 158px; }
+.game-entry .entry-content button, .game-entry .entry-content button:is(:hover, :focus, :active):not(:disabled) {
+  min-height: 48px; padding: 12px 22px; border: 2px solid #ffffff5c; border-radius: 9px;
+  background: var(--night); color: var(--paper); box-shadow: none;
+  font: 750 16px/1.25 Archivo, Arial, sans-serif; text-align: center;
+}
+.game-entry .entry-content button:is(:hover, :focus):not(:disabled) { border-color: var(--accent); }
+.game-entry .entry-content button:focus:not(:disabled) { outline: 2px solid var(--accent); outline-offset: 4px; }
+.game-entry .entry-content button:is(.entry-primary, .arcade-route-primary),
+.game-entry .entry-content button:is(.entry-primary, .arcade-route-primary):is(:hover, :focus, :active):not(:disabled) {
+  color: var(--night); background: var(--accent); border-color: var(--accent);
+}
+.game-entry .entry-content button:hover:not(:disabled) { filter: brightness(1.15); }
+.game-entry .entry-content button:active:not(:disabled) { filter: brightness(.85); }
+.entry-vacuum .entry-actions { display: grid; grid-template-columns: 1fr auto; max-width: 384px; }
+.entry-vacuum .entry-actions .entry-primary { grid-column: 1 / -1; }
+.entry-vacuum .entry-content > button { width: min(100%, 384px); }
+.entry-vacuum .entry-content > p[aria-live] { color: #c5d5df; font-size: 14px; }
+.entry-vacuum .entry-content .menu-controls { overflow-wrap: anywhere; }
+.entry-vacuum .entry-content .menu-controls, .entry-vacuum .entry-content .menu-help { font-family: ui-monospace, monospace; }
+.entry-vacuum .entry-content .menu-help { font-size: 12px; }
+.arcade-route-panel p { font-size: 16px; line-height: 1.45; }
+.arcade-route-panel :is([role="status"], [role="alert"]) {
+  display: flex; gap: 16px; align-items: center;
+  color: var(--accent); font-weight: 750; font-size: clamp(17px, 2vw, 22px);
+}
+.arcade-route-panel [role="status"]::before {
+  content: ''; flex: 0 0 7px; height: 17px; transform: skewX(-18deg); margin: 0 17px 0 3px;
+  background: #f54f32; box-shadow: 10px 0 #ffc341, 20px 0 #2dbdb1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .arcade-route-panel [role="status"]::before { animation: arcade-loading 900ms steps(3) infinite; }
+}
+@keyframes arcade-loading {
+  from, to { filter: brightness(.7); }
+  50% { filter: brightness(1.35); }
+}
+.arcade-route-hint { color: var(--accent); }
+.arcade-route-hint span { margin-left: 6px; color: var(--paper); }
+
+@media (max-width: 850px), (max-aspect-ratio: 6/5) {
+  .game-entry .game-cover { inset: 0 0 auto; position: absolute; height: min(80vw, 43svh); mask-image: linear-gradient(black 50%, transparent); }
+  .game-cover img { object-position: center 40%; }
+  .game-entry .entry-content { width: min(100%, 610px); margin: 0 auto; padding: min(62vw, 34svh) 24px 32px; }
+  .entry-content :is(h1, .entry-title) { font-size: clamp(38px, 11vw, 72px); }
+  .game-entry .game-cover-jumping { width: 100%; height: 56.25vw; mask-image: linear-gradient(black 80%, transparent); }
+  .entry-jumping .entry-content { padding-top: 53vw; }
+  .entry-jumping :is(h1, .entry-title) { width: min(78%, 300px); }
+  .entry-content .bumper-eyebrow { font-size: 12px; letter-spacing: .08em; }
+  .entry-actions .entry-primary { flex: 1; min-width: 0; }
+  .entry-content :is(.urban-brief, .bumper-tagline) { font-size: 15px; margin-bottom: 16px; }
+  .entry-content :is(.urban-help, .bumper-help, .menu-help) { margin-top: 20px; padding-top: 14px; font-size: 13px; }
+  .entry-content .urban-nameplate { margin-bottom: 14px; padding-bottom: 8px; }
+  .entry-actions, .arcade-route-actions { margin-top: 20px; gap: 14px; }
+  .game-entry .entry-content button, .game-entry .entry-content button:is(:hover, :focus, :active):not(:disabled) {
+    padding-inline: 14px; font-size: 15px; min-height: 44px;
+  }
+  .entry-vacuum .entry-actions { grid-template-columns: auto auto; }
+  .entry-vacuum .entry-actions button { min-width: 0; }
+}
+@media (max-height: 480px) and (min-aspect-ratio: 6/5) {
+  .game-entry .game-cover { position: fixed; inset: 0 0 0 24%; height: 100%; mask-image: linear-gradient(90deg, transparent, #0003 26%, black 75%); }
+  .game-entry .entry-content { width: 65%; margin: auto 0; padding: 24px; }
+  .entry-content :is(h1, .entry-title) { font-size: 36px; margin-bottom: 12px; }
+  .entry-content .urban-nameplate { padding-bottom: 4px; margin-bottom: 8px; }
+  .entry-content :is(.urban-brief, .bumper-tagline) { font-size: 14px; }
+  .entry-actions, .arcade-route-actions { margin-top: 16px; }
+}
+@media (max-width: 850px) and (min-aspect-ratio: 6/5), (max-height: 480px) and (min-aspect-ratio: 6/5) {
+  .game-entry .game-cover-jumping {
+    position: fixed; inset: 0 0 0 auto; width: min(56vw, 178svh); height: min(31.5vw, 100svh);
+    mask-image: linear-gradient(90deg, transparent, black 10%), linear-gradient(transparent, black 12%, black 82%, transparent);
+  }
+  .entry-jumping .entry-content { width: 46%; padding: 24px; margin: auto 0; }
+  .arcade-route-panel .lab-logo { max-width: 210px; }
 }
 @media (forced-colors: active) {
-  .arcade-route-overlay .arcade-route-button:focus:not(:disabled) { outline-color: Highlight; }
+  .game-entry .entry-content button:focus:not(:disabled) { outline-color: Highlight; }
 }

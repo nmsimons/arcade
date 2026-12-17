@@ -71,7 +71,7 @@ test('installed assets, deep routes, file saves, and fullscreen work without a s
     }
     await page.goto('arcade://game/lab')
     await expect(page.locator('.jumping-game')).toBeVisible()
-    await expect.poll(() => page.locator('.jumping-loading').count()).toBe(0)
+    await expect.poll(() => page.locator('.arcade-route-overlay').count()).toBe(0)
     await page.reload()
     await expect(page.locator('.jumping-game')).toBeVisible()
     // L.A.B. opens the facility, and a fresh save wakes in Orientation.

@@ -194,7 +194,7 @@
 }
 .jumping-game .jumping-dialog-panel.jumping-start > .jumping-dialog-heading { grid-area: 2 / 2; padding: 0 var(--dialog-button-inset) 28px; background: none; box-shadow: none; }
 .jumping-dialog-panel.jumping-start > .jumping-dialog-body { grid-area: 3 / 2; min-height: 0; padding: 0; scrollbar-gutter: auto; }
-.jumping-dialog-panel.jumping-start:not(.jumping-controls-open) > .jumping-dialog-body { overflow: visible; }
+.jumping-dialog-panel.jumping-start:not(.jumping-controls-open) > .jumping-dialog-body { min-height: max-content; overflow: visible; }
 .jumping-start-logo {
   margin-bottom: clamp(24px, 6vh, 56px);
   color: var(--jumping-ink);
@@ -216,6 +216,7 @@
   border-top: 1px solid #a9ef8226;
 }
 .jumping-start-footer:empty { border-top: 0; }
+.jumping-start-input { margin: 0; padding-inline: var(--dialog-button-inset); color: var(--jumping-ink); font-size: var(--jumping-type-small); }
 .jumping-dialog-panel.jumping-start .jumping-pause-destinations { flex-direction: row; flex-wrap: wrap; gap: 4px 8px; padding: 0; background: none; }
 .jumping-game .jumping-start .jumping-pause-destinations button { width: auto; min-height: 44px; color: var(--jumping-muted); font-size: var(--jumping-type-small); }
 .jumping-start-hints { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0 0 0 auto; padding-inline: var(--dialog-button-inset); font: var(--jumping-type-small)/1.5 ui-monospace, monospace; text-transform: uppercase; color: var(--jumping-muted); }
@@ -254,7 +255,7 @@
   color: var(--jumping-ink); text-shadow: 0 0 6px #a9ef8266;
 }
 /* Short screens, such as a phone on its side, put the mark beside the menu. */
-@media (max-height: 540px) and (min-width: 640px) {
+@media (max-height: 540px) and (min-width: 520px) {
   .jumping-dialog-panel.jumping-start:not(.jumping-controls-open) {
     grid-template-columns: minmax(0, 1fr) minmax(0, 22rem) minmax(0, 20rem) minmax(0, 1fr);
     grid-template-rows: minmax(12px, 1fr) auto minmax(12px, 1fr) auto;

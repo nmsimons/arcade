@@ -11,6 +11,7 @@ import { KeyboardDialog } from './KeyboardDialog'
 import { FlightInstruments } from './FlightInstruments'
 import { TetherInfo } from './TetherInfo'
 import type { SaveLoadResult } from './expeditionSave'
+import { GameCover } from '../../arcade/GameCover'
 import { ControllerHelp } from './ControllerHelp'
 import { controllerFlightHelp, controllerButtonLabel, controllerMenuHelp, controllerTurnLabel, DEFAULT_CONTROLLER_LAYOUT } from './controllerLayouts'
 import type { ControllerLayout } from './controllerLayouts'
@@ -120,9 +121,11 @@ export function ExpeditionOverlay({ gameState, state, hasSave, saveIssue, contro
     else if (gameState === 'gameOver') onMenu()
     else onResume()
   }
-  return <KeyboardDialog label={confirmNew ? 'Replace saved expedition' : gameState === 'docked' ? 'Checkpoint upgrades' : gameState === 'gameOver' ? state.campaign.havenActivated ? 'Ship recovery' : 'Expedition lost' : gameState === 'complete' ? 'Expedition complete' : gameState === 'paused' ? 'Expedition paused' : 'Hard Vacuum'} focusKey={`${gameState}-${confirmNew}`} onClose={close} confirmation={confirmNew}>
-    <div className={`menu-surface max-w-2xl ${gameState === 'docked' ? 'menu-outfitter' : ''}`}>
-      {gameState === 'menu' && !confirmNew && <>
+  const titleScreen = gameState === 'menu' && !confirmNew
+  return <KeyboardDialog className={titleScreen ? 'game-entry entry-vacuum' : 'menu-overlay'} label={confirmNew ? 'Replace saved expedition' : gameState === 'docked' ? 'Checkpoint upgrades' : gameState === 'gameOver' ? state.campaign.havenActivated ? 'Ship recovery' : 'Expedition lost' : gameState === 'complete' ? 'Expedition complete' : gameState === 'paused' ? 'Expedition paused' : 'Hard Vacuum'} focusKey={`${gameState}-${confirmNew}`} onClose={close} confirmation={confirmNew}>
+    {titleScreen && <GameCover theme="vacuum" menu />}
+    <div className={titleScreen ? 'entry-content' : `menu-surface max-w-2xl ${gameState === 'docked' ? 'menu-outfitter' : ''}`}>
+      {titleScreen && <>
         <p className="text-[10px] tracking-[0.35em] text-[#ffcf85] mb-4 uppercase">The Last Shift</p>
         <h1 className="text-4xl sm:text-6xl tracking-tight text-[#d3ecde] uppercase">Hard Vacuum</h1>
         {loadBlocked && <p role="alert" className="mt-5 text-sm text-[#ffbd69]">{loadStatus === 'unsupported'
@@ -132,8 +135,8 @@ export function ExpeditionOverlay({ gameState, state, hasSave, saveIssue, contro
             : loadStatus === 'storage-unavailable'
               ? 'Browser storage could not be read. Any existing save has been left untouched.'
               : 'The saved expedition could not be read. Your original save has been preserved.'} {hasBackup ? 'You can restore the last working backup or deliberately start a new expedition.' : 'Reload to try again, or deliberately start a new expedition.'}</p>}
-        <div className="flex flex-wrap gap-3 mt-7">
-          {!loadBlocked && <button className={button} data-initial-focus onClick={onStart}>{hasSave ? 'Continue expedition' : 'Launch expedition'}</button>}
+        <div className="entry-actions">
+          {!loadBlocked && <button className="menu-button entry-primary" data-initial-focus onClick={onStart}>{hasSave ? 'Continue expedition' : 'Launch expedition'}</button>}
           <button className={button} data-menu-id="training" onClick={onTraining}>Flight training</button>
           {!hasSave && hasBackup && <button className={button} data-initial-focus={loadBlocked || undefined} onClick={onRecover}>Restore backup</button>}
           <button className={button} data-menu-id="exit-menu" onClick={onExit} aria-keyshortcuts="Escape">Back · {hint('back', 'Esc')}</button>
@@ -196,8 +199,8 @@ export function ExpeditionOverlay({ gameState, state, hasSave, saveIssue, contro
         <div className="flex gap-3 mt-7"><button className={button} data-menu-id="explore" onClick={onResume} aria-keyshortcuts="Escape">Keep exploring · {hint('back', 'Esc')}</button><button className={button} onClick={onExit}>Save & exit</button></div>
       </>}
       {(gameState === 'menu' || gameState === 'paused') && !confirmNew && <>
-        <p className="mt-4 text-xs text-white/50" aria-live="polite">{controllerStatus}</p>
         <button className={`${button} mt-4`} data-menu-id="controls" aria-expanded={showControls} aria-controls="flight-controls" onClick={() => setShowControls(!showControls)}>Controls</button>
+        <p className="mt-4 text-xs text-white/50" aria-live="polite">{controllerStatus}</p>
         {showControls && <section id="flight-controls" className="menu-controls mt-4" aria-label="Flight controls">
         {!connected && <><h3 className="text-xs text-[#c0decd]">Keyboard</h3>
         <div className="grid grid-cols-2 gap-3 mt-4 text-xs text-white/60">

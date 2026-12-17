@@ -14,7 +14,7 @@ import type { MotorDrive } from './bumperBall/motorSound'
 
 import { COLORS, DISPLAY_FONT, INK, drawCourt, drawGoal, drawGoalFrame, drawBumper, drawBall, drawVehicle, drawScoreboard, drawBoostMeter } from './bumperBall/render'
 import type { Vector3 } from './bumperBall/render'
-import { GameArt } from '../arcade/GameArt'
+import { GameCover } from '../arcade/GameCover'
 import { useGameMusic } from '../music/useGameMusic'
 import { MusicControls } from '../music/MusicControls'
 import type { MusicChannel } from '../music/musicChannel'
@@ -766,13 +766,13 @@ export function KickballGame({ onExit }: KickballGameProps) {
 
       {/* Menu */}
       {gameState === 'menu' && (
-        <KeyboardDialog label="Bumper Ball" focusKey="bumper-menu" onClose={onExit} className="bumper-overlay">
-          <div className="bumper-menu">
-            <div className="bumper-cover"><GameArt theme="bumper" compact /></div>
-            <p className="bumper-eyebrow">THREE MINUTES OF FRIENDLY COLLISIONS</p>
+        <KeyboardDialog label="Bumper Ball" focusKey="bumper-menu" onClose={onExit} className="game-entry entry-bumper">
+          <GameCover theme="bumper" menu />
+          <div className="entry-content">
+            <p className="bumper-eyebrow">Three-minute matches</p>
             <h1>BUMPER BALL</h1>
             <p className="bumper-tagline">Small cars. Questionable manners.</p>
-            <div className="flex flex-col gap-3">
+            <div className="entry-actions">
               {['Play', 'Back'].map((label, i) => (
                 <button
                   key={label}
@@ -780,7 +780,7 @@ export function KickballGame({ onExit }: KickballGameProps) {
                     if (i === 0) startGame()
                     else onExit()
                   }}
-                  className={`menu-button bumper-button ${i > 0 ? 'bumper-button-secondary' : ''}`}
+                  className={`bumper-button ${i === 0 ? 'entry-primary' : ''}`}
                 >
                   {label}
                 </button>
@@ -792,11 +792,11 @@ export function KickballGame({ onExit }: KickballGameProps) {
                 <p>{controllerButtonLabel(controller.layout.buttons.thrust)} forward · {controllerButtonLabel(controller.layout.buttons.reverse)} reverse</p>
                 <p>{controllerButtonLabel(controller.layout.buttons.confirm)} boosts · {controllerButtonLabel(controller.layout.buttons.pause)} pauses</p>
               </div> : <div className="bumper-controls">
+                <p className="entry-recommendation">Use a controller for finer steering.</p>
                 <p>Arrow keys / WASD to drive · P to pause</p>
                 <p>Space to boost · 3-second cooldown</p>
               </div>}
-              <p className="mt-3"><span className="bumper-blue">You are blue.</span> Aim for the <span className="bumper-red">red goal.</span></p>
-              <p>Highest score wins.</p>
+              <p className="mt-3"><span className="bumper-blue">You are blue.</span> Aim for the <span className="bumper-red">red goal.</span> Highest score wins.</p>
               <p className="mt-2">{controllerConnected
                 ? `Stick / D-pad · Choose · ${controllerButtonLabel(controller.layout.buttons.confirm)} · Play · ${controllerButtonLabel(controller.layout.buttons.back)} · Back`
                 : 'Press Esc to exit'}</p>

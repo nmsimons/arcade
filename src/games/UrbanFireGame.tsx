@@ -24,7 +24,7 @@ import { createControllerReader } from './hardVacuum/controllerInput'
 import { neutralController } from './hardVacuum/flightInput'
 import { controllerDialog, controlDialog, scrollDialog } from './hardVacuum/controllerUi'
 import { KeyboardDialog } from './hardVacuum/KeyboardDialog'
-import { GameArt } from '../arcade/GameArt'
+import { GameCover } from '../arcade/GameCover'
 import { controllerButtonLabel } from './hardVacuum/controllerLayouts'
 
 /** The song Urban Fire plays (docs/music.md), a file in public/music/songs, or null for none yet. It starts on
@@ -616,14 +616,14 @@ export function UrbanFireGame({ onExit }: UrbanFireGameProps) {
   return (
     <div ref={rootRef} className="relative w-screen h-screen overflow-hidden font-mono">
       <canvas ref={canvasRef} tabIndex={-1} role="img" aria-label="Urban Fire battlefield" className="absolute inset-0 outline-none" />
-      {gameState !== 'playing' && <KeyboardDialog label={gameState === 'menu' ? 'Urban Fire' : gameState === 'paused' ? 'Paused' : gameState === 'victory' ? 'District secured' : 'Mission ended'} focusKey={gameState} onClose={gameState === 'paused' ? resumeGame : exitToGameSelect} className="urban-overlay">
-        <div className="urban-menu">
+      {gameState !== 'playing' && <KeyboardDialog label={gameState === 'menu' ? 'Urban Fire' : gameState === 'paused' ? 'Paused' : gameState === 'victory' ? 'District secured' : 'Mission ended'} focusKey={gameState} onClose={gameState === 'paused' ? resumeGame : exitToGameSelect} className={gameState === 'menu' ? 'game-entry entry-urban' : 'urban-overlay'}>
+        {gameState === 'menu' && <GameCover theme="urban" menu />}
+        <div className={gameState === 'menu' ? 'entry-content' : 'urban-menu'}>
           <div className="urban-nameplate"><span className="urban-eyebrow">ARMORED RECON</span><span className="urban-sector">SECTOR <strong>04</strong></span></div>
           {gameState === 'menu' ? <>
             <h1>Urban Fire</h1>
-            <div className="urban-cover"><GameArt theme="urban" compact /></div>
-            <p className="urban-brief"><strong>Hold the district through {MISSION_WAVES} waves.</strong><br />Break the armored advance to secure the sector. Use cover, keep moving, and collect supplies between assaults.</p>
-            <div className="urban-actions"><button className="urban-button urban-button-primary" onClick={startGame}>Deploy</button><button className="urban-button" onClick={exitToGameSelect}>Back</button></div>
+            <p className="urban-brief"><strong>Hold the district through {MISSION_WAVES} waves.</strong><br />Use cover, keep moving, and collect supplies between assaults.</p>
+            <div className="entry-actions"><button className="urban-button entry-primary" onClick={startGame}>Deploy</button><button className="urban-button" onClick={exitToGameSelect}>Back</button></div>
           </> : gameState === 'paused' ? <>
             <p className="urban-game-label">URBAN FIRE / FIELD REPORT</p>
             <h2>PAUSED</h2>
@@ -639,6 +639,7 @@ export function UrbanFireGame({ onExit }: UrbanFireGameProps) {
           </>}
           <div className="urban-help">
             {gameState === 'menu' ? <>
+              {!controllerConnected && <p className="entry-recommendation">Use a controller for finer steering.</p>}
               <p><strong>{controllerConnected ? 'Left stick turns · RT / R2 forward · LT / L2 reverse' : 'Arrow keys / WASD to drive'}</strong></p>
               <p>{controllerConnected ? `${controllerButtonLabel(controller.layout.buttons.confirm)} fires · ${controllerButtonLabel(controller.layout.buttons.pause)} pauses` : 'Space fires · P pauses'}</p>
               <p className="urban-field-note">Tanks: 2 hits · Helicopters: 1 hit<br />Medical cases repair to 3. Armor repairs to 3, then adds 1.</p>

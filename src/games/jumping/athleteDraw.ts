@@ -64,7 +64,7 @@ function traceFoot(path: AthleteOutline, ankle: Point, angle: number, facing = 1
   }
 }
 function traceRound(path: AthleteOutline, center: Point, rx: number, ry = rx) {
-  path.ellipse(...center, rx, ry, 0, 0, TAU, true); path.closePath()
+  path.ellipse(...center, rx, ry, 0, 0, -TAU, true); path.closePath()
 }
 /** The dark frame of a leg, `bone` times the player's thickness: the artwork's and its shadow's. */
 function traceLegFrame(path: AthleteOutline, leg: Leg, bone = 1) {
@@ -86,7 +86,7 @@ function drawLeg(ctx: CanvasRenderingContext2D, limb: Leg, color: string, materi
   fillShape(ctx, foot, materials.grip)
 }
 /** The foot, and as the body turns its back, the sole seen end on: an oval resting on the same sole line. */
-function traceLegFoot(path: AthleteOutline, leg: Leg, { footScale = 1, footHeight = 1, boot = false }: FootBuild = {}) {
+export function traceLegFoot(path: AthleteOutline, leg: Leg, { footScale = 1, footHeight = 1, boot = false }: FootBuild = {}) {
   const [rx, ry] = boot ? BOOT_REAR : SHOE_REAR
   if (leg.rear) traceRound(path, add(leg.end, [0, growFromSole(1, footHeight)]), rx * leg.rear * footScale, ry * footHeight)
   if ((leg.rear ?? 0) < 1) traceFoot(path, leg.end, leg.footAngle, leg.footFacing, leg.toeAngle, 1 - (leg.rear ?? 0), footScale, footHeight, boot ? bootContours : footContours)
@@ -100,11 +100,11 @@ function drawArm(ctx: CanvasRenderingContext2D, limb: Limb, color: string, mater
   // One flat fill in the arm's shell: a dark pad merges with the wrist frame and shrinks the hand.
   fillShape(ctx, hand, shell)
 }
-function drawTorso(ctx: CanvasRenderingContext2D, hip: Point, waist: Point, shoulder: Point, color: string, bone = 1) {
-  ctx.beginPath(); traceTorso(ctx, hip, waist, shoulder, bone); ctx.fillStyle = color; ctx.fill()
+function drawTorso(ctx: CanvasRenderingContext2D, pose: AthletePose & AndroidBuild, color: string) {
+  ctx.beginPath(); traceTorso(ctx, pose.hip, pose.waist, pose.shoulder, pose.boneWidth, pose.waistInset); ctx.fillStyle = color; ctx.fill()
 }
-function traceTorso(ctx: AthleteOutline, hip: Point, waist: Point, shoulder: Point, bone = 1) {
-  // A single bean-shaped body, like a clean animation construction drawing.
+export function traceTorso(ctx: AthleteOutline, hip: Point, waist: Point, shoulder: Point, bone = 1, inset = 0) {
+  // The flexible frame tucks behind the plates. Contact traces keep their original contour.
   const at = (p: Point, x: number, y = 0): Point => {
     const a = p === hip ? waist : shoulder, b = p === shoulder ? waist : hip
     const dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy) || 1
@@ -115,7 +115,7 @@ function traceTorso(ctx: AthleteOutline, hip: Point, waist: Point, shoulder: Poi
   ctx.bezierCurveTo(...at(shoulder, -2.2, 2), ...at(waist, -2.3, -3), ...at(waist, -2.6))
   ctx.bezierCurveTo(...at(hip, -3.3, -3), ...at(hip, -3.6, -1), ...at(hip, -3, 1.5))
   ctx.quadraticCurveTo(...at(hip, -.5, 4), ...at(hip, 2.4, 1.8))
-  ctx.bezierCurveTo(...at(hip, 4.8, -1.5), ...at(waist, 4.6, 2), ...at(waist, 3.2, -1))
+  ctx.bezierCurveTo(...at(hip, 4.8 - inset, -1.5), ...at(waist, 4.6 - inset, 2), ...at(waist, 3.2 - .3 * inset, -1))
   ctx.quadraticCurveTo(...at(shoulder, 2.5, 4), ...at(shoulder, 1.4, -.7))
   ctx.closePath()
 }
@@ -147,7 +147,7 @@ function traceNeckArtwork(path: AthleteOutline, pose: AthletePose) {
 function drawBack(ctx: CanvasRenderingContext2D, hip: Point, waist: Point, shoulder: Point, color: string, turn: number, facing = 1, bone = 1) {
   ctx.beginPath(); traceBack(ctx, hip, waist, shoulder, turn, facing, bone); ctx.fillStyle = color; ctx.fill()
 }
-function traceBack(ctx: AthleteOutline, hip: Point, waist: Point, shoulder: Point, turn: number, facing = 1, bone = 1) {
+export function traceBack(ctx: AthleteOutline, hip: Point, waist: Point, shoulder: Point, turn: number, facing = 1, bone = 1) {
   const width = lerp(1.6, 4.5, turn) * bone, hips = lerp(3.2, 4.9, turn) * bone, waistWidth = lerp(3.2, 5, turn) * bone
   // Width follows the spine's normal. Screen-horizontal offsets collapse a bent torso into a strip.
   const at = (p: Point, x: number, y = 0): Point => {
@@ -193,7 +193,7 @@ function traceAthleteSkin(path: AthleteOutline, p: Player, pose: AthletePose, in
     }
   }
   if (p.climbing || backView > 0) traceBack(path, hip, waist, shoulder, backView, Math.sign(p.climbing?.lean ?? 0) * p.facing || 1, bone)
-  else traceTorso(path, hip, waist, shoulder, bone)
+  else traceTorso(path, hip, waist, shoulder, bone, artwork ? pose.waistInset : 0)
   if (artwork) traceNeckArtwork(path, pose)
   else {
     const [neck, nape] = neckPoints(shoulder, head, pose.headTilt)
@@ -255,7 +255,7 @@ export function drawAthlete(ctx: CanvasRenderingContext2D, p: Player, body: Andr
   }
   if (trunk) {
     if (backPose) drawBack(ctx, hip, waist, shoulder, materials.joint, backView, Math.sign(p.climbing?.lean ?? 0) * p.facing || 1, pose.boneWidth)
-    else drawTorso(ctx, hip, waist, shoulder, materials.joint, pose.boneWidth)
+    else drawTorso(ctx, pose, materials.joint)
     const neck = new ArtPath(); traceNeckArtwork(neck, pose); fillShape(ctx, neck, materials.joint)
     drawAndroidTorso(ctx, pose, backPose, materials)
     drawLeg(ctx, frontLeg, shell, materials, pose)

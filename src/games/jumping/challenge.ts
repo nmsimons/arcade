@@ -52,7 +52,7 @@ import { advanceGadgetDisables, createGadgetState, finishGadgetMotion, heldToolF
 import type { GadgetState } from './gadgets.ts'
 import { createRepulsorActor, faceAfterMovement, stepRepulsorBot } from './repulsorBot.ts'
 import { applyContactEmp } from './contactEmp.ts'
-import { chooseShovebotTarget, ramRival } from './botCombat.ts'
+import { botCanTurn, chooseShovebotTarget, ramRival } from './botCombat.ts'
 import { recordPlayerNoise, resetPlayerNoise } from './botHearing.ts'
 import { preparePlayerShove } from './shove.ts'
 import { settleThrow, stepClinch } from './clinch.ts'
@@ -63,6 +63,7 @@ import { createFloatSwitch, updateFloatSwitch } from './floatSwitch.ts'
 import type { FloatSwitch, FloatSwitchState } from './floatSwitch.ts'
 import { createLevelGauge, updateLevelGauge } from './levelGauge.ts'
 import type { LevelGaugeState } from './levelGauge.ts'
+import type { LimpBody } from './repulsorCollapse.ts'
 
 export interface Prop extends PropDefinition {
   gadgetCooldown?: number
@@ -74,7 +75,8 @@ export interface Prop extends PropDefinition {
 }
 export interface MechanismState { definition: Mechanism; x: number; y: number; direction: number; wait: number; active: boolean; safetyHold: number | null }
 export interface RobotState { definition: Pusher; x: number; y: number; vx: number; angle: number; facing: number; phase: 'patrol' | 'chase' | 'windup' | 'charge' | 'recover'; time: number; seesPlayer: boolean; recoilVx?: number; fallVelocity?: number; deactivated?: boolean; actor?: Player; aim?: number;
-  /** Rbot without power slumps to its knees (0 standing, 1 slumped): an EMP, a blackout or deactivation, then getting up. */
+  /** Blend between the powered rig and the loose body on an EMP, blackout or deactivation. */
+  limp?: LimpBody
   collapse?: number; shots?: number;
   /** Recovering from its own shot, rather than from a hit or a shove: it may walk on. */
   shotRecovery?: boolean; rams?: number; entrance?: EntranceAnimation; awakening?: { elapsed: number; triggered: boolean } }
@@ -451,14 +453,16 @@ export function settleRun(run: Run) {
   updateSwitchTargets(run); syncPlatforms(run)
   run.goalElapsed = run.goalLit ? GOAL_OPEN_SECONDS : 0
 }
-function faceContactedRobots(player: Player, contacts: PlayerContacts | null, robots: readonly RobotState[], afterMovement = false) {
+function faceContactedRobots(run: Run, contacts: PlayerContacts | null, afterMovement = false) {
+  const { player, robots } = run
   const turn = afterMovement ? faceAfterMovement : faceRobotToward
-  // One thrown down stays as it fell: lying there it does not turn over to face whoever walks up.
-  const face = (collider?: PlayerCollider) => { if (collider?.robot && !collider.robot.actor?.tossed) turn(collider.robot, player.x) }
+  // A thrown or powerless body stays as it fell, even when pushed from behind.
+  const canTurn = (robot: RobotState) => robot !== run.clinch?.robot && !robot.actor?.tossed && botCanTurn(run, robot)
+  const face = (collider?: PlayerCollider) => { if (collider?.robot && canTurn(collider.robot)) turn(collider.robot, player.x) }
   face(contacts?.support?.collider)
   if (contacts?.push?.hands && !contacts.push.anticipation) face(contacts.push.collider)
   for (const contact of contacts?.body ?? []) face(contact.collider)
-  for (const robot of robots) if (!robot.actor?.tossed && robotTouchesPlayer(robot, player)) turn(robot, player.x)
+  for (const robot of robots) if (canTurn(robot) && robotTouchesPlayer(robot, player)) turn(robot, player.x)
 }
 function stepRobots(run: Run, dt: number, world: ContactWorld, powered = true) {
   if (!run.robots.length) return
@@ -596,7 +600,7 @@ export function stepRun(run: Run, input: JumpInput, dt = STEP) {
   if (powered) stepMechanisms(run, poweredDt, playerContacts(run.player, input, world, dt))
   world = syncPlatforms(run)
   const beforeContacts = playerContacts(run.player, input, world, dt), rider = beforeContacts.support
-  if (powered && run.robots.length) faceContactedRobots(run.player, beforeContacts, run.robots.filter(robot => robot !== run.clinch?.robot))
+  if (powered && run.robots.length) faceContactedRobots(run, beforeContacts)
   const robotStarts = run.robots.map(r => r.x)
   if (powered) stepRobots(run, poweredDt, world)
   // In a power cut the other robots stand frozen, but Rbot's body slumps, lets go of what it holds and can be
@@ -628,7 +632,7 @@ export function stepRun(run: Run, input: JumpInput, dt = STEP) {
     undefined, 1, undefined, { ropeRiders: run.robots.flatMap(r => r.actor ? [r.actor] : []), water: run.water, doorway: standsInDoorway(run) })
   settleThrow(run)
   // A body the player is locked up with keeps the facing the hold gives it (clinch.ts).
-  if (powered && run.robots.length) faceContactedRobots(run.player, run.player.contacts, run.robots.filter(robot => robot !== run.clinch?.robot), true)
+  if (powered && run.robots.length) faceContactedRobots(run, run.player.contacts, true)
   applyContactEmp(run)
   finishGadgetMotion(run, toolBefore)
   strainRopes(run, dt)

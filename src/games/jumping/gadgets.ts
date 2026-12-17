@@ -6,7 +6,8 @@ import type { Vec } from './geometry.ts'
 import { ballShape, boxShape, propHeight } from './propGeometry.ts'
 import { forceFieldPlatforms } from './forceField.ts'
 import { mechanismShape } from './mechanisms.ts'
-import { faceRobotToward, repulseRobot, robotPlatforms } from './robotPhysics.ts'
+import { botCanTurn, hitRobot } from './botCombat.ts'
+import { faceRobotToward, robotPlatforms } from './robotPhysics.ts'
 import { firstPropCollider, setPropCarried, repulseProp } from './propPhysics.ts'
 import { rightArmAnimating, rightArmFighting, rightArmSupporting } from './armSupport.ts'
 import { athletePose } from './athletePose.ts'
@@ -299,7 +300,7 @@ function firePulse(run: Run, kind: 'repulsor' | 'tractor') {
   const robot = target && target.robot >= 0 ? run.robots[target.robot] : null
   if (kind === 'tractor' && target?.prop && playerBearsOn(run, target.prop)) { feedback(run, 'No pull'); return }
   if (target?.prop) repulseProp(run, target.prop, toward)
-  if (robot) repulseRobot(robot, toward[0], p.x)
+  if (robot) hitRobot(run, robot, toward[0], p.x)
   const struck = !!target?.prop || !!robot
   feedback(run, kind === 'tractor' ? struck ? 'Pulled' : 'Pull' : struck ? 'Hit' : 'Pulse')
 }
@@ -340,11 +341,12 @@ function advanceEmpBolts(run: Run, dt: number) {
     if (hit.index < 0) { bolt.position = hit.point; return bolt.remaining > 1e-6 }
     const target = targets[hit.index]
     if (target.device) {
-      state.disabled.set(target.device, EMP_DISABLE_SECONDS)
       if (target.robot) {
-        faceRobotToward(target.robot, bolt.sourceX); target.robot.vx = 0; target.robot.recoilVx = 0
+        if (botCanTurn(run, target.robot)) faceRobotToward(target.robot, bolt.sourceX)
+        target.robot.vx = 0; target.robot.recoilVx = 0
         if (target.robot.actor) { target.robot.phase = 'recover'; target.robot.time = 0; target.robot.actor.vx = 0; target.robot.actor.vy = 0 }
       }
+      state.disabled.set(target.device, EMP_DISABLE_SECONDS)
       feedback(run, 'EMP · disabled')
     } else feedback(run, 'EMP · blocked')
     state.pulses.push({ from: hit.point, to: hit.point, age: 0, kind: 'emp' })

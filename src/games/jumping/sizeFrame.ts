@@ -137,7 +137,7 @@ function walk(p: Player, visit: Visit, allRopes: boolean, mapContacts: boolean, 
   }
   const hands = (value: PushHands | Player['pushing'] | undefined) => {
     if (!value || !once(value)) return
-    lengths(value, 'wallX', 'height')
+    lengths(value, 'wallX', 'height', 'gripRadius')
     for (const palm of value.palms ?? []) if (once(palm)) lengths(palm, 'x', 'y')
     if ('shift' in value) for (const offset of value.shift ?? []) if (once(offset)) lengths(offset, '0', '1')
   }

@@ -102,7 +102,7 @@ these pose queries, which Phase 4 replaces:
 
 - `levelWorld.ts` initializes footwork when it constructs the player. Level decoding stays independent of the rig.
 - `gadgets.ts` and `repulsorBot.ts`: `athletePose` for the tool frame and the robot's palm.
-- `repulsorBotRig.ts`: the robot rig's presented, awakening and collapsed poses (`collapsedPose`, slumped to its knees without power).
+- `repulsorBotRig.ts`: the robot rig's presented, awakening and collapsed poses (`collapsedPose`). Without power, `repulsorCollapse.ts` advances the hip drop and loose joint springs in the motor step. The artwork, headlamp and push contacts read the same pose.
 - `model.ts`: `athletePose`, `dryLedgeReach`, `dryLedgeReachPose` and `swimmingLedgeReach` for ledge reach.
 - `playerContacts.ts` and `propPhysics.ts`: the swimming outline and swimming push hands; `dryPreparationFacesForward` and `retainInterruptedStepPose` for push anticipation.
 - `actorImpulse.ts`: `startImpactRagdoll` when a shove or impulse knocks a body down.

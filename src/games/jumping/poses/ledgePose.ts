@@ -2,7 +2,7 @@
 import { handGeometry } from '../androidHand.ts'
 import { bodyIntrusion, clearAirborneFoot, clearBody, clearLimb, clearRiserLeg, limbClearance } from '../athleteClearance.ts'
 import { athletePose, presentedAthletePose } from '../athletePose.ts'
-import { FOREARM, MIN_KNEE_OPENING, UPPER_ARM, add, armPose, clamp, lerp, mix, mixAngle, reflectAthletePose, smooth, solve, solveLeg, solveNear, transferPose } from '../athleteRig.ts'
+import { FOREARM, READY_BACK_ARM, READY_FRONT_ARM, RELAXED_ARM, MIN_KNEE_OPENING, UPPER_ARM, add, armPose, clamp, lerp, mix, mixAngle, reflectAthletePose, smooth, solve, solveLeg, solveNear, transferPose } from '../athleteRig.ts'
 import type { AthletePose, Leg } from '../athleteRig.ts'
 import { wallToeBrace } from '../footwork.ts'
 import { BACK_GRIP, BACK_WRIST, FRONT_GRIP, FRONT_WRIST, LEDGE_CATCH_TIME, LEDGE_CLIMB_TIME, ROPE_LEDGE_CATCH_TIME, climbFrame, ladderMantleProgress } from '../ledge.ts'
@@ -268,9 +268,11 @@ export function ledgePose(p: Player): AthletePose {
   let hip = at(frame.hip), waist = at(frame.waist), shoulder = at(frame.shoulder), head = at(frame.head)
   let frontFoot = at(frame.frontFoot), backFoot = at(frame.backFoot)
   const balance = smooth((t - .48) / .09) * (1 - smooth((t - .8) / .2))
-  const rest = smooth((t - .8) / .2) * Number(!crouched), relaxed = rest * .24
-  let frontFree = armPose(add(shoulder, [0, .7]), -.03 + balance * 1.1 + relaxed, .1 + balance * 1.1 + rest * .16)
-  let backFree = armPose(add(shoulder, [0, .7]), -.03 - balance * .8 - relaxed, .1 + balance * 1.7 + rest * .24)
+  const rest = smooth((t - .8) / .2) * Number(!crouched)
+  const front = p.armAim || p.heldTool ? READY_FRONT_ARM : RELAXED_ARM
+  const back = p.armAim || p.heldTool ? READY_BACK_ARM : RELAXED_ARM
+  let frontFree = armPose(add(shoulder, [0, .7]), -.03 + balance * 1.1 + rest * front.angle, .1 + balance * 1.1 + rest * front.bend)
+  let backFree = armPose(add(shoulder, [0, .7]), -.03 - balance * .8 + rest * back.angle, .1 + balance * 1.7 + rest * back.bend)
   if (crouched) {
     const fold = smooth((t - .73) / .23)
     frontFree = armPose(add(shoulder, [0, .7]), lerp(-.03 + balance * 1.1, -.65, fold), lerp(.1 + balance * 1.1, 2.1, fold))

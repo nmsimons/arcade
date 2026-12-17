@@ -334,9 +334,10 @@ it over a cliff or past its authored patrol bounds. An unsupported chassis falls
 under gravity and lands through swept contacts. Outside its patrol range it
 deactivates for the remainder of the run, retaining its solid body and response
 to further repulsor hits. Its motor never tries to return to the old range.
-Physical player contact or a repulsor hit turns the bot to face the player,
+Physical player contact or a repulsor hit turns a powered bot to face the player,
 including contact or a shot from behind. Merely standing nearby behind it does
 not reveal the player. During recoil, it faces the shooter while moving away.
+A disabled Rbot or Shovebot keeps its facing through contact and shots. A repeated EMP refreshes its outage.
 Further hits during recovery may displace it but do not restart its recovery
 timer indefinitely. Inside its patrol range the normal recovery still resumes
 its motor. This does not by itself establish a richer adversary; evaluate the
@@ -357,7 +358,7 @@ apply as for the other sleeves.
 | Loose box, ball, or dropped tool | Pull it back along the beam toward the emitter: the repulsor's impulse, reversed. |
 | Float-switch ball | The same pull through its existing constrained arm; switching follows the actual angle and electrical rules. |
 | The prop the player stands on or hangs from | No effect. Pulling one's own footing is an internal force: no lift, launch or self-propulsion. |
-| Shovebot or Rbot | The repulsor's bounded recoil, reversed: it enters recovery, turns to face the player, and rolls toward them under its own wheel braking. |
+| Shovebot or Rbot | The repulsor's bounded recoil, reversed: it enters recovery, turns to face the player if powered, and rolls toward them under its own wheel braking. |
 | Terrain, closed gate, lift/platform, or active red field | Stop; no movement. |
 
 **The pull.** The velocity change is along the beam toward the emitter and is

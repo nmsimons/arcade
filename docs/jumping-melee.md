@@ -139,8 +139,9 @@ front of a body leaning away (`characterAnimation.ts` `onDrawnBody`).
 
 Only an Rbot without power is pushed, slid along like a heavy crate, and then
 the palms go on its slumped body as it is drawn (`repulsorBotRig.ts`
-`repulsorBotFace`): on its helmet and shoulder from the front, low on its
-back from behind, at the highest place within reach that has any of it.
+`repulsorBotFace`). Once it settles, the hands meet the folded legs from
+the front or the upper back from behind. The limp body keeps its facing
+through pushes and further hits until it gets back up.
 
 **On the floor.** A thrown Rbot lying on the floor is no wall. The player
 walks over it and it over them until they are apart again (`model.ts`

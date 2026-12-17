@@ -171,7 +171,8 @@ export interface Player {
   wallBrace: { wallX: number; wallY?: number; normal?: [number, number]; direction: number; active: boolean; amount?: number; hands: [number, number]; feet: [number, number] } | null
   climbing: Climbing | null; ropes: RopeState[] | null
   pushing: (Omit<PushHands, 'slope'> & { /** Floating palms handed over from one prop to the next: how far each still is from its new place, dying away. */ shift?: [number, number][]; direction: number; amount: number; ready?: number;
-    /** The drawn push only: how far the body has joined the stance (the hands can reach while it is in the air). */ stance?: number; effort: number; load?: number; slope?: number; colliderId?: string }) | null
+    /** The drawn push only: how far the body has joined the stance (the hands can reach while it is in the air). */ stance?: number; effort: number; load?: number; slope?: number; colliderId?: string;
+    /** The drawn grip through release. Zero for a flat box face, positive for a ball. */ gripRadius?: number }) | null
   /** The motor's push rig: `pushing`'s hands and easing from real contacts only.
    * Gameplay reads this; the presented `pushing` also eases toward anticipated contacts. */
   pushRig?: Player['pushing']

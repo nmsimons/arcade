@@ -21,7 +21,9 @@ import { wallFrameAngle } from '../wallFrame.ts'
 import { ballShape, boxShape } from '../propGeometry.ts'
 import { robotPlatforms } from '../robotPhysics.ts'
 import { repulsorBotPresentation } from '../repulsorBotRig.ts'
-import { entranceVisibility, goalEase } from '../goal.ts'
+import { goalEase } from '../goal.ts'
+import type { framePassages, Passage } from './passages3d.ts'
+import { BAY_FRONT_Z } from './bays3d.ts'
 import { stripValue } from './space.ts'
 import { propDepth } from './props3d.ts'
 export { STRIP_DEPTH } from './space.ts'
@@ -89,7 +91,7 @@ const onLadder = (actor: Player) => !!actor.climbing && !actor.climbing.rope
 const ROBOT_REACH = 150
 
 /** `keep`, when given, says whether a thing whose bounds are these can shade anything this frame; a robot it refuses is not outlined. */
-export function looseBodies(run: Run, keep?: (x0: number, y0: number, x1: number, y1: number) => boolean): Body[] {
+export function looseBodies(run: Run, passages: ReturnType<typeof framePassages>, keep?: (x0: number, y0: number, x1: number, y1: number) => boolean): Body[] {
   const bodies: Body[] = []
   for (const prop of run.props) if (!prop.gadget) {
     if (keep && !keep(prop.x - prop.size, prop.y - prop.size * 2, prop.x + prop.size, prop.y + prop.size)) continue
@@ -98,14 +100,23 @@ export function looseBodies(run: Run, keep?: (x0: number, y0: number, x1: number
   for (const robot of run.robots) {
     const at = robot.actor ?? robot
     if (keep && !keep(at.x - ROBOT_REACH, at.y - ROBOT_REACH, at.x + ROBOT_REACH, at.y + ROBOT_REACH)) continue
-    if (!robot.actor) { for (const shape of robotPlatforms(robot)) bodies.push({ points: polygonPoints(shape), opacity: 1 }); continue }
-    const { actor, pose, opacity } = repulsorBotPresentation(robot)
-    if (opacity > 0 && !onLadder(actor)) bodies.push({ points: figureBody(actor, pose), opacity, thin: true })
+    if (!robot.actor) { for (const shape of robotPlatforms(robot)) bodies.push({ points: polygonPoints(shape), opacity: 1, thin: true }); continue }
+    const actor = robot.entrance?.player ?? robot.actor, step = passages.robot(robot)
+    if (step) addStep(actor, step)
+    else if (!onLadder(actor)) bodies.push({ points: figureBody(actor, repulsorBotPresentation(robot).pose), opacity: 1, thin: true })
   }
-  const entrance = run.entrance
-  const opacity = entrance ? entrance.kind ? 1 : entranceVisibility(entrance.elapsed) : run.exit && !run.exit.hatch ? 1 - goalEase((run.exit.elapsed - .25) / .5) : 1
-  const player = entrance?.player ?? run.player
-  if (opacity > 0 && !onLadder(player)) { bodies.push({ points: figureBody(player, presentedAthletePose(player)), opacity, thin: true }) }
+  const player = run.entrance?.player ?? run.player
+  if (passages.player) addStep(player, passages.player)
+  else if (!onLadder(player)) {
+    const opacity = run.exit && !run.exit.hatch ? 1 - goalEase((run.exit.elapsed - .25) / .5) : 1
+    if (opacity > 0) bodies.push({ points: figureBody(player, presentedAthletePose(player)), opacity, thin: true })
+  }
+  // This mask can only place a figure's strip at the play plane. Fade it
+  // away before it detaches. The actual heel contacts travel with the feet.
+  function addStep(actor: Player, step: Passage) {
+    const opacity = step.opacity * (1 - goalEase(step.z / BAY_FRONT_Z))
+    if (opacity > 0) bodies.push({ points: figureBody(actor, step.pose).map(([x, y]) => [x, y - step.lift]), opacity, thin: true })
+  }
   return bodies
 }
 

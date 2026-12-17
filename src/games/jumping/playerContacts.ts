@@ -659,6 +659,16 @@ function nextPushPose(p: Player, current: Player['pushing'], contact: PushContac
     // The drawn push offsets the palms it will draw, after any easing of their height.
     if (presented) {
       const prop = contact.collider.prop
+      // When pushing over the top of a low ball, put the far palm
+      // lower on the arc so the wrist can follow the forearm.
+      if (prop?.kind === 'ball' && hands.palms && !contact.swimming) {
+        const [front, back] = hands.palms, r = prop.size / 2
+        const drop = 3 * Math.min(1, Math.max(0, (-back.ny - .3) / .3))
+        if (drop > 0) {
+          const ny = back.ny + drop / r, nx = -contact.direction * Math.sqrt(1 - ny * ny)
+          hands = { ...hands, palms: [front, { x: prop.x + r * nx, y: back.y + drop, nx, ny }] }
+        }
+      }
       shift = drawnPalmShift(p, current, hands.palms, same, !!contact.floating, contact.anticipation === undefined, prop ? [prop.vx * dt, prop.vy * dt] : [0, 0], keep, dt)
       shifting = shift?.some(([x, y]) => Math.hypot(x, y) > .05)
       if (shifting && hands.palms) hands = { ...hands, palms: hands.palms.map((palm, i) => ({ ...palm, x: palm.x + shift![i][0], y: palm.y + shift![i][1] })) as PushHands['palms'] }
@@ -686,7 +696,10 @@ function nextPushPose(p: Player, current: Player['pushing'], contact: PushContac
         : p.anim.dryTurn?.step ? contact.anticipation
           : (previous?.ready ?? 0) + (contact.anticipation - (previous?.ready ?? 0)) * (1 - Math.exp(-dt / .045)),
       effort: contact.effort, load }
-    return presented ? { ...pose, stance: nextStance(p, previous, pose, dt) } : pose
+    if (!presented) return pose
+    const prop = contact.collider.prop
+    return { ...pose, stance: nextStance(p, previous, pose, dt),
+      ...(prop && !contact.swimming ? { gripRadius: prop.kind === 'ball' ? prop.size / 2 : 0 } : {}) }
   } else if (current) {
     // Force-bearing prop palms used the full ready stance, even when the
     // timed contact blend was young. Release that actual outgoing weight.

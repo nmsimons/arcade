@@ -5,10 +5,12 @@ import { createRun, stepRun } from './helpers/jumping-active-run.mjs'
 import { createPlayer, NEUTRAL_INPUT, STEP, TUNING } from '../src/games/jumping/model.ts'
 import { EMP_DISABLE_SECONDS } from '../src/games/jumping/gadgets.ts'
 import { playerContactBody } from '../src/games/jumping/playerContacts.ts'
-import { REPULSOR_BOT_SIZE } from '../src/games/jumping/repulsorBotRig.ts'
+import { boneLengths } from '../src/games/jumping/athleteLimits.ts'
+import { robotHeadlightPose } from '../src/games/jumping/robotHeadlight.ts'
+import { REPULSOR_BOT_SIZE, repulsorBotPresentation } from '../src/games/jumping/repulsorBotRig.ts'
 import { COLLAPSED_PUSH_SPEED, REPULSOR_BOT_COLLAPSE, REPULSOR_BOT_GET_UP } from '../src/games/jumping/repulsorBot.ts'
 
-// Without power Rbot slumps to its knees (repulsorBot.ts): it falls and settles, can be pushed like a heavy
+// Without power Rbot goes limp (repulsorBot.ts): it falls and settles, can be pushed like a heavy
 // crate, and gets up where it was left when power returns.
 const run$ = (change = () => {}) => {
   const file = blankTrial(); file.goal.x = 1700
@@ -21,7 +23,7 @@ const run$ = (change = () => {}) => {
 const tick = (run, seconds, input = {}) => { for (let i = 0; i < Math.round(seconds / STEP); i++) stepRun(run, { ...NEUTRAL_INPUT, ...input }) }
 const height = bot => playerContactBody(bot.actor).height
 
-test('an EMP hit slumps Rbot to its knees at crouch height, holding its fire', () => {
+test('an EMP disables firing and keeps the pushable hull at crouch height', () => {
   const { run, bot } = run$()
   const standing = height(bot)
   run.gadgets.disabled.set(bot, EMP_DISABLE_SECONDS)
@@ -124,9 +126,65 @@ test('when the EMP ends, Rbot gets up where it was left and hunts again', () => 
   const left = bot.x
   tick(run, REPULSOR_BOT_GET_UP + .3)
   assert.equal(bot.collapse, 0)
+  assert.equal(bot.limp, undefined)
   assert.ok(Math.abs(height(bot) - TUNING.height * REPULSOR_BOT_SIZE) < 1e-6, 'standing again')
   assert.ok(Math.abs(bot.x - left) < 2, 'it gets up where it was pushed to')
   let acted = false
   for (let i = 0; i < 2 / STEP; i++) { stepRun(run, NEUTRAL_INPUT); acted ||= bot.phase !== 'recover' }
   assert.ok(acted, 'it resumes deciding: it chases, patrols or winds up again')
+})
+
+test('the hips fall on support, the joints follow the landing and lamp queries leave the rig alone', () => {
+  const { run, bot } = run$()
+  bot.actor.y = bot.y = 500
+  bot.actor.grounded = false
+  run.gadgets.disabled.set(bot, 2)
+  let landed, lowest = -Infinity, bounced = false
+  for (let frame = 0; frame < 340; frame++) {
+    tick(run, STEP)
+    const { pose } = repulsorBotPresentation(bot)
+    for (const [limb, upper, lower] of [[pose.frontArm, 10, 9], [pose.backArm, 10, 9], [pose.frontLeg, 15, 14.5], [pose.backLeg, 15, 14.5]]) {
+      const [a, b] = boneLengths(limb)
+      assert.ok(Math.abs(a - upper) < .001 && Math.abs(b - lower) < .001)
+    }
+    if (bot.collapse !== 1) continue
+    if (!bot.actor.grounded) {
+      assert.ok(pose.hip[1] < -20, 'no folding against an imaginary floor')
+      continue
+    }
+    landed ??= frame
+    lowest = Math.max(lowest, pose.hip[1])
+    if (pose.hip[1] < lowest - .4) bounced = true
+    if (frame === 200) {
+      assert.ok(pose.hip[1] > -5 && pose.frontLeg.joint[1] < -12 && pose.backLeg.joint[1] < -8)
+      const saved = structuredClone(bot.limp)
+      assert.equal(robotHeadlightPose(bot).y, bot.y + pose.head[1] * REPULSOR_BOT_SIZE)
+      assert.deepEqual(repulsorBotPresentation(bot).pose, pose)
+      assert.deepEqual(bot.limp, saved)
+    }
+  }
+  assert.ok(landed > 40 && bounced)
+  assert.equal(bot.limp, undefined)
+})
+
+test('pushing from either side moves the loose joints and never flips the disabled body', () => {
+  for (const side of [-1, 1]) {
+    const { run, bot } = run$()
+    run.player = createPlayer({ x: bot.x - 90 * side, y: 920 })
+    bot.actor.facing = bot.facing = -1
+    run.gadgets.disabled.set(bot, 5)
+    tick(run, 1.2)
+    const start = bot.x, pose = () => repulsorBotPresentation(bot).pose
+    const rest = pose()
+    let movement = 0
+    for (let frame = 0; frame < 150; frame++) {
+      tick(run, STEP, { move: side })
+      assert.equal(bot.facing, -1)
+      assert.equal(bot.actor.facing, -1)
+      movement = Math.max(movement, Math.abs(pose().frontArm.end[0] - rest.frontArm.end[0]))
+    }
+    assert.ok(movement > 1 && (bot.x - start) * side > 30)
+    tick(run, 1.5)
+    assert.ok(Math.abs(pose().frontArm.end[0] - rest.frontArm.end[0]) < .04)
+  }
 })

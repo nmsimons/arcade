@@ -26,6 +26,8 @@ import { leftOutThrough } from './cull3d.ts'
 import { CUT_Z, DEPTH_RANGE, FIGURE_SELF, LENS, MATTER_SELF, STRIP_DEPTH, THIN_SHADOW_REACH, WALL_Z } from './space.ts'
 import { ROOF_MODULE, ROOF_ORIGIN, ROOF_SLOTS } from './fields3d.ts'
 import { DAYLIGHT_DIRECTION } from '../daylight.ts'
+import { ANDROID_LIGHT } from './androidLight.ts'
+import { faceMask, type AndroidLighting } from './android3d.ts'
 import { MESH_BYTES } from './meshes.ts'
 import { MAX_LIGHT_SOURCES } from '../lightingDefinition.ts'
 import type { MeshRange } from './meshes.ts'
@@ -138,7 +140,8 @@ export interface MeshPlan { buffer: 'structure' | 'loose'; range: MeshRange; dep
   /** Structure a loose thing can stand on or over, so takes their strips. */
   ground?: boolean
   /** A loose thing, so takes the others' shadows (on trial). */
-  thing?: boolean }
+  thing?: boolean
+  android?: AndroidLighting }
 export interface Frame3DPlan {
   passes: readonly Pass[]; textures: readonly TexturePaint[]; vertices: Uint8Array
   planes: readonly PlanePlan[]
@@ -211,7 +214,7 @@ float solidFace = 0.;
 vec4 maskAt(int i, vec3 P, vec3 N) {
   vec3 spot = vec3((P.xy + N.xy * .75 - maskRect.xy) / maskRect.zw, float(i));
   vec4 m = texture(masks, spot);
-  if (looseThing > .5 && m.a > .4 && m.a <= .6) {
+  if (looseThing > .5 && thingKinds != 2. && m.a > .4 && m.a <= .6) {
     vec2 texel = 1.25 / vec2(textureSize(masks, 0).xy);
     for (int k = 0; k < 4; k++) {
       vec2 o = k == 0 ? vec2(texel.x, 0.) : k == 1 ? vec2(-texel.x, 0.) : k == 2 ? vec2(0., texel.y) : vec2(0., -texel.y);
@@ -233,7 +236,7 @@ float stripShade(float b, float z) {
 }
 // A thing's shadow on another thing (strips3d.ts thingValue). A crate's or a ball's goes through the whole depth and
 // the room. A figure's is a short contact shadow under it (THIN_SHADOW_LENGTH); a ball takes it at each point, and a
-// crate or a figure only within THIN_SHADOW_REACH of the play plane, where the figure stands.
+// crate only within THIN_SHADOW_REACH of the play plane. Figures ignore that mask on their own bodies.
 // A value about one half is a figure's, well above it another thing's; under .4 is the soft edge of either and no
 // shadow, so a whole shadow's edge is not taken for a thin one.
 float thingShade(float a, float z) {
@@ -248,6 +251,9 @@ float fieldLight(vec4 m, vec3 P) {
   return (1. - m.r) * (P.z > ${(WALL_Z - .5).toFixed(1)} ? 1. - m.g : 1.) * (1. - stripShade(m.b, P.z)) * (1. - thingShade(m.a, P.z));
 }
 // The brightest lamp reaching P on a surface facing N: today's wedge in the side view, at P's own x and y.
+// The dominant visible lamp also supplies the direction for satin shells.
+vec2 actorLamp = vec2(0.);
+float actorSun = 0.;
 float lampLight(vec3 P, vec3 N) {
   float best = 0.;
   if (P.x < room.x || P.y < room.y || P.x > room.z || P.y > room.w) return 0.;
@@ -263,7 +269,8 @@ float lampLight(vec3 P, vec3 N) {
     float angular = len < .00001 ? 0. : acos(clamp(t / len, -1., 1.)) / halfAngle;
     float cone = max(smoothstep(0., 1., interior / 2.), 1. - smoothstep(0., 1., (angular - .95) / .05));
     if (cone <= 0. || lampA[i].w * cone <= best) continue;
-    best = max(best, cone * fieldLight(maskAt(i, P, N), P) * lampA[i].w);
+    float arriving = cone * fieldLight(maskAt(i, P, N), P) * lampA[i].w;
+    if (arriving > best) { best = arriving; actorLamp = -d / max(len, .001) * arriving; }
   }
   return best;
 }
@@ -307,7 +314,7 @@ vec3 daylightAt(vec3 P, vec3 N, out float sun) {
   // The sun's field is the layer after the lamps'.
   vec4 m = maskAt(lampCount, P, N);
   float lit = fieldLight(m, P);
-  sun = lit * shaft(P);
+  sun = lit * shaft(P); actorSun = lit;
   return mix(DAY_SHADE * mix(DAY_STEP, 1., lit), DAY_SUN, sun);
 }
 // At night the room's ambient light is cool and the lamps are warm; the art's own colours are untouched. Day is neutral.
@@ -361,6 +368,7 @@ vec3 expose(vec3 rgb, vec2 world) {
   if (light.z < .5) return rgb;
   // A figure's plane (the player's, the robots') is a loose thing's.
   looseThing = abs(surface.w - ${FIGURE_SELF.toFixed(1)}) < .5 ? 1. : 0.;
+  thingKinds = 2.;
   shadowless = abs(surface.w - (${MATTER_SELF.toFixed(1)})) < .5 ? 1. : 0.;
   vec3 e = exposureAt(vec3(world, surface.x), surface.z > .5 ? vec3(0.) : vec3(0., 0., -1.), surface.y, surface.w, surface.x >= ${(WALL_Z - 5).toFixed(1)} ? 1. : 0.);
   return rgb * max(e, vec3(light.x));
@@ -440,7 +448,9 @@ flat in float ball;
 flat in vec3 ballCentre;
 out vec4 color;
 uniform float meshShare, meshWedge, meshGround, meshThing;
+uniform vec2 meshFade;
 ${LIGHT}
+${ANDROID_LIGHT}
 // A ball: a few flat bands of value by the real light, and today's mark (a dark dot, and on a heavy ball two pale
 // ones either side) turning with the roll.
 vec3 ballColor(vec3 n) {
@@ -503,11 +513,17 @@ vec3 ballColor(vec3 n) {
   }
   return base * e;
 }
-void main() {
+void shadeMesh() {
   // Matter in the air built as a solid (splash3d.ts) is lit as matter on a plane is: in no shadow, and not a solid's face.
   shadowless = abs(thing.x - (${MATTER_SELF.toFixed(1)})) < .5 ? 1. : 0.;
+  // The figure mask is a swept body box. On a moving arm or gun it can
+  // black out the very part that cast it. Receive crate and ball shadows
+  // here, leaving the actual pose to shade itself in bodyShading.
+  thingKinds = abs(thing.x - ${FIGURE_SELF.toFixed(1)}) < .5 ? 2. : 0.;
   looseThing = meshThing; solidFace = meshWedge > .5 || shadowless > .5 ? 0. : 1.;
   looseDepthStep = max(fwidth(world.z), .0001);
+  if (ball == -50.) { color = vec4(equipmentShading(), 1.); return; }
+  if (ball <= -100.) { color = vec4(bodyShading(int(-ball - 99.5)), 1.); return; }
   if (ball > 50.) { color = vec4(ballColor(normalize(facing)), 1.); return; }
   // Solids take half a lamp (meshShare): at full share a lit top reached its material's day value and read as a pale
   // slab. Wall paint off the wall (a loose panel's face) takes the wall's share and wedge.
@@ -520,6 +536,10 @@ void main() {
   // colours (splash3d.ts). Lit by its faces' normals, the half of a splash turned from a lamp went dark at night.
   vec3 e = exposureAt(world, shadowless > .5 ? vec3(0.) : facing, share, thing.x, meshWedge);
   color = vec4(tint.rgb * max(e, vec3(thing.y)) * tint.a, tint.a);
+}
+void main() {
+  shadeMesh();
+  color *= vec4(meshFade.xxx, meshFade.y);
 }`
 
 // Shadow masks. A field's vertices are world units from its own origin, placed in the mask's pixels by `place`
@@ -672,7 +692,8 @@ export class Gl3D {
     return {
       flat: this.program(FLAT_VERTEX, FLAT_FRAGMENT, [...planeUniforms, 'paint', 'image', 'placement'], slots),
       cover: this.program(FLAT_VERTEX, COVER_FRAGMENT, [...planeUniforms, 'coverage', 'tone'], slots),
-      mesh: this.program(MESH_VERTEX, MESH_FRAGMENT, ['vanishing', 'view', 'size', 'zoom', 'roundCut', 'roundPlay', 'roundWall', 'meshShare', 'meshWedge', 'meshGround', 'meshThing', ...LIGHT_UNIFORMS], slots),
+      mesh: this.program(MESH_VERTEX, MESH_FRAGMENT, ['vanishing', 'view', 'size', 'zoom', 'roundCut', 'roundPlay', 'roundWall', 'meshShare', 'meshWedge', 'meshGround', 'meshThing', 'meshFade',
+        'markings', 'bones', 'helmetPos', 'helmetBasis', 'bodySpine', 'bodyFace', 'cellInk', ...LIGHT_UNIFORMS], slots),
       air: this.program(QUAD_VERTEX, AIR_FRAGMENT, ['size', 'air', 'bulbs', 'lampA', 'lampB', 'lampCount', 'masks', 'maskRect', 'room', 'beam', 'ambient', 'mode', 'day'], slots),
     }
   }
@@ -864,7 +885,7 @@ export class Gl3D {
   }
 
   /** `paint`'s texture, uploaded if it is not yet, and kept from the sweep this frame; bound only when it was just made. */
-  private keepTexture(paint: TexturePaint) {
+  private keepTexture(paint: Pick<TexturePaint, 'source' | 'repeat' | 'smooth'>) {
     const gl = this.gl
     let entry = this.textures.get(paint.source)
     if (!entry) {
@@ -880,7 +901,7 @@ export class Gl3D {
     entry.used = this.frame
     return entry
   }
-  private texture(paint: TexturePaint) {
+  private texture(paint: Pick<TexturePaint, 'source' | 'repeat' | 'smooth'>) {
     const gl = this.gl
     const entry = this.keepTexture(paint)
     if (this.current.texture !== entry.texture) { gl.bindTexture(gl.TEXTURE_2D, entry.texture); this.current.texture = entry.texture }
@@ -1064,7 +1085,10 @@ export class Gl3D {
     const plane = index === undefined ? undefined : this.plan.planes[index]
     const u = p.uniforms, gl = this.gl
     const glass = !!plane?.glass
-    if (glass !== this.glassPlane) { this.glassPlane = glass; if (this.st.isEnabled(gl.DEPTH_TEST)) this.st.depthMask(!glass) }
+    // A mesh between two flat passes can have changed the depth mask even
+    // if both planes are glass. GlState already skips redundant GL calls.
+    this.glassPlane = glass
+    if (this.st.isEnabled(gl.DEPTH_TEST)) this.st.depthMask(!glass)
     if (!plane) {
       // Art with no plane is on the play plane.
       const z = this.view.zoom
@@ -1168,7 +1192,7 @@ export class Gl3D {
     this.depth(true)
   }
 
-  private meshUniforms = { frame: -1, share: NaN, wedge: NaN, ground: NaN, thing: NaN }
+  private meshUniforms = { frame: -1, share: NaN, wedge: NaN, ground: NaN, thing: NaN, opacity: NaN }
   private drawMesh(name: string, depth: number, vao: WebGLVertexArrayObject) {
     const plan = this.plan, mesh = plan.meshes.get(name)
     if (!mesh || !mesh.range.count) return
@@ -1181,19 +1205,44 @@ export class Gl3D {
       gl.uniform2f(u.vanishing, plan.vanishing.x, plan.vanishing.y); gl.uniform2f(u.view, this.view.x, this.view.y); gl.uniform1f(u.zoom, this.view.zoom)
       gl.uniform2f(u.roundCut, plan.rounding.cut[0], plan.rounding.cut[1]); gl.uniform2f(u.roundPlay, plan.rounding.play[0], plan.rounding.play[1])
       gl.uniform2f(u.roundWall, plan.rounding.wall[0], plan.rounding.wall[1])
-      kept.frame = this.frame; kept.share = kept.wedge = kept.ground = kept.thing = NaN
+      kept.frame = this.frame; kept.share = kept.wedge = kept.ground = kept.thing = kept.opacity = NaN
     }
     const share = mesh.share ?? SOLID_SHARE, wedge = mesh.wedge ? 1 : 0, ground = mesh.ground ? 1 : 0, thing = mesh.thing ? 1 : 0
     if (kept.share !== share) { gl.uniform1f(u.meshShare, share); kept.share = share }
     if (kept.wedge !== wedge) { gl.uniform1f(u.meshWedge, wedge); kept.wedge = wedge }
     if (kept.ground !== ground) { gl.uniform1f(u.meshGround, ground); kept.ground = ground }
     if (kept.thing !== thing) { gl.uniform1f(u.meshThing, thing); kept.thing = thing }
+    const opacity = mesh.android?.opacity ?? 1
+    // A solid silhouette emerges from the black doorway, then takes the
+    // room light. Keep rails and the pod cradle behind it during the reveal.
+    const alpha = Math.min(1, opacity * 6)
+    if (kept.opacity !== opacity) { gl.uniform2f(u.meshFade, opacity, alpha); kept.opacity = opacity }
+    if (mesh.android) {
+      const a = mesh.android
+      gl.uniform4fv(u.bones, a.occ)
+      gl.uniform4fv(u.helmetPos, a.head)
+      gl.uniform4fv(u.helmetBasis, a.u)
+      gl.uniform4fv(u.bodySpine, a.spine)
+      gl.uniform4fv(u.bodyFace, a.faceColor)
+      gl.uniform4fv(u.cellInk, a.cell)
+      // The same bounded texture lifetime and context restoration as other artwork.
+      this.texture({ source: faceMask(a), repeat: false, smooth: true })
+      gl.uniform1i(u.markings, 0)
+    }
     this.depth(true); if (mesh.depthAlways) this.st.depthFunc(gl.ALWAYS); this.st.depthMask(!mesh.glass)
     this.st.stencilMask(0); this.st.stencilFunc(gl.EQUAL, depth << 4, 0xf0); this.st.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP)
     gl.bindVertexArray(mesh.buffer === 'structure' ? this.structure.vao : this.looseMesh.vao)
+    // Fade the visible shell as one image. Resolve its depth before blending
+    // so the rear arm, joints and inside of the helmet cannot shine through.
+    if (alpha < 1) {
+      this.st.colorMask(false, false, false, false)
+      gl.drawArrays(gl.TRIANGLES, mesh.range.first, mesh.range.count)
+      this.st.colorMask(true, true, true, true)
+      this.st.depthFunc(gl.EQUAL)
+    }
     gl.drawArrays(gl.TRIANGLES, mesh.range.first, mesh.range.count)
     gl.bindVertexArray(vao)
-    if (mesh.depthAlways) this.st.depthFunc(gl.LEQUAL)
+    if (mesh.depthAlways || alpha < 1) this.st.depthFunc(gl.LEQUAL)
   }
 
   private pass(pass: Exclude<Pass, { kind: 'scene' | 'effect' | 'mesh' }>, textures: readonly TexturePaint[], target: Target, offset: number, inherited: Light | null,

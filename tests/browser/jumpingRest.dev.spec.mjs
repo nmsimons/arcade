@@ -1,6 +1,6 @@
 import { test, expect } from './helpers/test.mjs'
 
-test('the native quiet standing and crouched silhouettes expose both arms at gameplay scale', async ({ page }, info) => {
+test('the quiet arms overlap when standing and separate in a crouch at gameplay scale', async ({ page }, info) => {
   await page.goto('/lab/library')
   const samples = await page.evaluate(async () => {
     const [{ createRun, stepRun }, { blankTrial }, { athletePose, drawAthlete }, { NEUTRAL_INPUT }, { athleteSkin }] = await Promise.all([
@@ -47,8 +47,11 @@ test('the native quiet standing and crouched silhouettes expose both arms at gam
     if (sample.crouch) {
       for (const rise of sample.forearmRise) expect(rise).toBeLessThan(4)
       expect(sample.handHeightDifference).toBeLessThan(3)
-    } else expect(sample.handSeparation).toBeGreaterThan(6)
-    for (const exposed of sample.exposed) expect(exposed, `${sample.facing}/${sample.crouch}/${sample.scale}: visible pixels unique to each arm`).toBeGreaterThan(1)
+      for (const exposed of sample.exposed) expect(exposed, `${sample.facing}/${sample.scale}: visible pixels unique to each arm`).toBeGreaterThan(1)
+    } else {
+      expect(sample.handSeparation).toBe(0)
+      expect(sample.exposed).toEqual([0, 0])
+    }
     await info.attach(`quiet-${sample.facing}-${sample.crouch}-${sample.scale}`, { body: Buffer.from(sample.image.split(',')[1], 'base64'), contentType: 'image/png' })
   }
 })

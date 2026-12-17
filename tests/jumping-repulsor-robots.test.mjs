@@ -206,3 +206,27 @@ test('EMP freezes recoil with the rest of the powered bot and it resumes afterwa
   run.empRemaining = 0; tick(run)
   assert.ok(robot.x > x)
 })
+
+for (const kind of ['repulsor', 'shovebot']) for (const gadget of ['emp', 'repulsor', 'tractor']) {
+  test(`a rear ${gadget} hit affects a disabled ${kind} without turning it`, () => {
+    const level = scene()
+    if (kind === 'repulsor') level.robots[0].kind = 'repulsor'
+    level.props[0].gadget = gadget
+    const run = createRun(level), bot = run.robots[0]
+    bot.facing = 1
+    if (bot.actor) bot.actor.facing = 1
+    run.gadgets.disabled.set(bot, 2)
+    tick(run, 1, { interact: true }); tick(run, 90)
+    const start = bot.x
+    tick(run, 1, { use: true })
+    assert.equal(run.gadgets.shots, 1)
+    if (gadget !== 'emp') assert.equal(Math.sign(bot.recoilVx || bot.vx), gadget === 'tractor' ? -1 : 1)
+    for (let i = 0; i < 48; i++) {
+      tick(run)
+      assert.equal(bot.facing, 1)
+      if (bot.actor) assert.equal(bot.actor.facing, 1)
+    }
+    if (gadget === 'emp') assert.ok(run.gadgets.disabled.get(bot) > 4, 'refreshed the outage')
+    else if (bot.actor) assert.ok((bot.x - start) * (gadget === 'tractor' ? -1 : 1) > 20)
+  })
+}

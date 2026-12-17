@@ -2,7 +2,7 @@ import type { RobotState, Run } from './challenge.ts'
 import type { ContactWorld } from './playerContacts.ts'
 import type { Player } from './model.ts'
 import { lineBlocked } from './geometry.ts'
-import { faceRobotToward, robotSensesPlayer, robotSightObstacles, robotSize, robotTop, robotTouchesPlayer } from './robotPhysics.ts'
+import { faceRobotToward, repulseRobot, robotSensesPlayer, robotSightObstacles, robotSize, robotTop, robotTouchesPlayer } from './robotPhysics.ts'
 import { repulsorBotChestY } from './repulsorBotRig.ts'
 import { repulsePlayer, REPULSOR_BOT_IMPULSE } from './actorImpulse.ts'
 import { powerOut } from './power.ts'
@@ -11,6 +11,14 @@ const chargeTargets = new WeakMap<RobotState, Player>()
 export const shovebotTarget = (robot: RobotState) => chargeTargets.get(robot)
 export const botsAreEnemies = (a: RobotState, b: RobotState) => (a.definition.kind === 'repulsor') !== (b.definition.kind === 'repulsor')
 export const botActive = (run: Run, robot: RobotState) => !robot.deactivated && !powerOut(run) && !run.gadgets.disabled.has(robot)
+
+/** Impulses and EMP refreshes still work on an inert body. Only a powered
+ * motor can turn it toward the source, once it has finished getting up. */
+export const botCanTurn = (run: Run, robot: RobotState) => botActive(run, robot) && !robot.collapse
+
+export function hitRobot(run: Run, robot: RobotState, horizontal: number, sourceX: number) {
+  repulseRobot(robot, horizontal, botCanTurn(run, robot) ? sourceX : undefined)
+}
 
 function* rivalSightObstacles(world: ContactWorld, observer: RobotState, rival: RobotState) {
   for (const collider of world.colliders) if (collider.robot !== observer && collider.robot !== rival && !collider.playerOnly) yield collider.platform
@@ -59,7 +67,7 @@ export function ramRival(run: Run, robot: RobotState) {
   const actor = rival.actor!
   repulsePlayer(actor, [robot.facing * 540 / REPULSOR_BOT_IMPULSE, -(actor.inverted ? -1 : 1) * 90 / REPULSOR_BOT_IMPULSE])
   actor.stagger = Math.max(actor.stagger ?? 0, .25); actor.shoveDrift = true
-  faceRobotToward(rival, robot.x)
+  if (botCanTurn(run, rival)) faceRobotToward(rival, robot.x)
   rival.phase = 'recover'; rival.time = 0
   if (actor.armAim) actor.armAim.aiming = false
   // The heavy body stops the charge. Let the drive reset before the next ram,

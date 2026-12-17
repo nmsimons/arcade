@@ -9,7 +9,8 @@ import { lineBlocked, pointInside, withTerrainQueries } from './geometry.ts'
 import { mirrorPlatform, mirrorPlayerState } from './gravityFrame.ts'
 import { bodySize, inSizeFrame } from './sizeFrame.ts'
 import { BACK_WRIST, FRONT_WRIST, LEDGE_CLIMB_TIME } from './ledge.ts'
-import { ANKLE_FLEX_LIMIT, openAnkle } from './limbPose.ts'
+import type { LimpBody } from './repulsorCollapse.ts'
+import { ANKLE_FLEX_LIMIT, limbOnBend, limbReach, openAnkle } from './limbPose.ts'
 import type { Limb, Point } from './limbPose.ts'
 import { climbingAimArm, climbingPose } from './poses/climbingPose.ts'
 import { movingPose } from './poses/poseMotion.ts'
@@ -131,8 +132,34 @@ export function presentedAthletePose(p: Player): AthletePose {
   // Whatever the poses above asked for, what is drawn is no longer than the body (athleteLimits.ts).
   const pose = unstretched(tossedPose(p, throwingPose(p, turningHead(p, withinRigLimits(p, withTerrainQueries(() => reachingForRope(p, articulateAnkles(p, shovingPose(p, clinchPose(p, equippedArmPose(p, baseAthletePose(p), true)))))))))))
   const moving = movingPose(p, pose)
-  return (moving.frontLeg !== pose.frontLeg && moving.frontLeg.planted || moving.backLeg !== pose.backLeg && moving.backLeg.planted)
+  const drawn = (moving.frontLeg !== pose.frontLeg && moving.frontLeg.planted || moving.backLeg !== pose.backLeg && moving.backLeg.planted)
     ? articulateAnkles(p, moving) : moving
+  return p.grounded && p.pushing?.palms && p.pushing.amount && !p.waterMotion
+    ? compactPushPose(drawn, smooth(p.pushing.amount)) : drawn
+}
+
+/** Take the extra length out of a loaded push through the elbows. Keep the supported
+ * hips and both wrists fixed, stopping the shoulders just before either arm locks. */
+function compactPushPose(pose: AthletePose, amount: number): AthletePose {
+  const target = unstretchedTrunk(pose, .75)
+  if (target === pose) return pose
+  const dx = target.shoulder[0] - pose.shoulder[0], dy = target.shoulder[1] - pose.shoulder[1]
+  const travel = dx * dx + dy * dy
+  const reach = UPPER_ARM + FOREARM - .06
+  for (const arm of [pose.frontArm, pose.backArm]) {
+    const x = arm.root[0] - arm.end[0], y = arm.root[1] - arm.end[1]
+    const limit = reach ** 2 - (arm.endDepth ?? 0) ** 2
+    if ((x + amount * dx) ** 2 + (y + amount * dy) ** 2 <= limit) continue
+    // Intersect shoulder travel with the sphere of reachable roots around this wrist.
+    const spare = limit - x * x - y * y
+    if (spare <= 0) return pose
+    const dot = x * dx + y * dy
+    amount = (Math.sqrt(dot * dot + travel * spare) - dot) / travel
+  }
+  const shift: Point = [dx * amount, dy * amount]
+  const refit = (arm: Limb) => solveNear({ ...arm, root: add(arm.root, shift) }, arm.end, UPPER_ARM, FOREARM)
+  return { ...pose, waist: mix(pose.waist, target.waist, amount), shoulder: add(pose.shoulder, shift),
+    head: add(pose.head, shift), frontArm: refit(pose.frontArm), backArm: refit(pose.backArm) }
 }
 
 /** A turn's head, swinging round through the camera, seen from the facing the body is drawn with. */
@@ -523,26 +550,34 @@ function carryPose(pose: AthletePose, base: AthletePose, live: AthletePose): Ath
 function capturedPose(frame: { pose: AthletePose; facing: number }, facing: number): AthletePose {
   return frame.facing === facing ? frame.pose : reflectAthletePose(frame.pose)
 }
-/**
- * Slumped without power, in the body's own units: the knees folded to the floor with the feet behind, the torso
- * leaning forward over them from the hips, the head dropped and the arms hanging. `amount` blends from `pose`.
- */
-export function collapsedPose(pose: AthletePose, amount: number): AthletePose {
-  if (amount <= 0) return pose
-  // Sat back on its heels, the upright torso slumped forward about a third of a right angle, its head hanging
-  // further. The torso is the standing rig's, not the pose's, which may already lean.
-  const lean = .58, droop = .6, hip: Point = [-5, -16]
-  const turn = ([x, y]: Point, angle: number): Point => [x * Math.cos(angle) - y * Math.sin(angle), x * Math.sin(angle) + y * Math.cos(angle)]
-  const waist = addPoint(hip, turn([0, -6.5], lean)), shoulder = addPoint(hip, turn([0, -16.6], lean))
-  const head = addPoint(shoulder, turn([.45, -7.3], lean + droop))
-  const leg = (source: typeof pose.frontLeg, knee: Point, ankle: Point) => ({ ...source,
-    ...solveNear({ ...source, root: hip, joint: knee, end: ankle }, ankle, THIGH, SHIN), planted: true, footAngle: 0, toeAngle: 0 })
-  const slumped: AthletePose = { ...pose, hip, waist, shoulder, head, headTilt: 1.15,
-    frontLeg: leg(pose.frontLeg, [8, -3], [-8, -2]), backLeg: leg(pose.backLeg, [5, -3], [-11, -2]),
-    frontArm: armPose(shoulder, .2, .25), backArm: armPose(shoulder, .02, .2) }
-  return transferPose(pose, slumped, [0, 0], amount)
+/** With the motors off, the hips give way first. Fold through depth so the
+ * boots can skid apart inside the pushable body without shortening a bone. */
+export function collapsedPose(actor: Player, amount: number, body?: LimpBody): AthletePose {
+  if (amount <= 0) return presentedAthletePose(actor)
+  const fall = body?.fall ?? 1, air = 1 - fall
+  const lean = body?.spine.angle ?? -.73, chest = lean + .32 * fall
+  const tilt = chest + Math.min(1.39, (body?.neck.angle ?? 1.63) - .32 * fall)
+  const swing = body?.arm.angle ?? 0, flex = body?.knee.angle ?? 0
+  const hip: Point = [1.6 * fall, -3.6 - 22.4 * air]
+  const along = (from: Point, angle: number, length: number) => add(from, [length * Math.sin(angle), -length * Math.cos(angle)])
+  const waist = along(hip, lean - .24 * fall, 6.5), shoulder = along(waist, chest, 10.1), head = along(shoulder, tilt, 7.3)
+  const leg = (near: boolean): Leg => {
+    const angle = near ? -.37 * fall + .23 * air : .12 * fall + .6 * air
+    const ankle: Point = [near ? 10 + 2 * flex : -7 - 3 * flex, -soleContact(angle, 0)[1] - (near ? 4 : 9) * air]
+    const reach = limbReach(hip, ankle, THIGH, SHIN, near ? -4 : 3)
+    return { ...limbOnBend(reach, near ? [.45, -1, -.15 + flex] : [.4, -.8, 1 + flex]),
+      footAngle: angle, footFacing: 1, toeAngle: 0, planted: !air }
+  }
+  const arm = (near: boolean): Limb => {
+    const x = near ? 5 + 10 * swing : -3 - 7 * swing
+    const wrist: Point = [x, Math.min(-4.3, shoulder[1] + 18 - (near ? 2 : 6) * air - 5 * Math.abs(swing))]
+    return { ...limbOnBend(limbReach(shoulder, wrist, UPPER_ARM, FOREARM, near ? -2 : 3), near ? [-1, .6, -.7] : [-1, .3, .5]),
+      handOpen: .4 }
+  }
+  const loose: AthletePose = { hip, waist, shoulder, head, headTilt: tilt + .5,
+    frontLeg: leg(true), backLeg: leg(false), frontArm: arm(true), backArm: arm(false) }
+  return amount >= 1 ? loose : transferPose(presentedAthletePose(actor), loose, [0, 0], amount)
 }
-const addPoint = (a: Point, b: Point): Point => [a[0] + b[0], a[1] + b[1]]
 
 /** A quiet head-and-shoulder recovery, with both feet held on the charging sill. */
 export function awakeningPose(p: Player, progress: number): AthletePose {

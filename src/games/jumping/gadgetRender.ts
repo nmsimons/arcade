@@ -4,6 +4,8 @@ import { propHeight } from './propGeometry.ts'
 import { EMP_DISABLE_SECONDS, REPULSOR_BEAM_SECONDS, REPULSOR_IMPACT_SECONDS } from './gadgets.ts'
 import { paintNormally } from './worldPaint.ts'
 import type { Exposure, WorldPaint } from './worldPaint.ts'
+import { repulsorBotPoint, repulsorBotPresentation } from './repulsorBotRig.ts'
+import { bodySize } from './sizeFrame.ts'
 import { robotTop } from './robotPhysics.ts'
 import { EMP_PALETTE, TRACTOR_PALETTE } from './equipmentPalette.ts'
 import { playerContactBody } from './playerContacts.ts'
@@ -48,7 +50,16 @@ function drawEmpEffects(ctx: CanvasRenderingContext2D, run: Run) {
     drawEmpCrackle(ctx, x, y, w, h, EMP_DISABLE_SECONDS - remaining)
   }
   for (const m of run.mechanisms) disabled(m, m.x, m.y, m.definition.w, m.definition.h)
-  for (const r of run.robots) disabled(r, r.x - 26, r.y + robotTop(r), 52, -12 - robotTop(r))
+  for (const r of run.robots) {
+    if (!run.gadgets.disabled.has(r)) continue
+    if (!r.actor) { disabled(r, r.x - 26, r.y + robotTop(r), 52, -12 - robotTop(r)); continue }
+    const { actor, pose } = repulsorBotPresentation(r)
+    const points = [pose.head, pose.hip, pose.shoulder, pose.frontLeg.joint, pose.backLeg.joint,
+      pose.frontLeg.end, pose.backLeg.end, pose.frontArm.end, pose.backArm.end].map(p => repulsorBotPoint(actor, p))
+    const xs = points.map(p => p[0]), ys = points.map(p => p[1]), pad = 3 * bodySize(actor)
+    const x = Math.min(...xs) - pad, y = Math.min(...ys) - pad
+    disabled(r, x, y, Math.max(...xs) + pad - x, Math.max(...ys) - y)
+  }
   const playerOutage = run.gadgets.disabled.get(run.player)
   if (playerOutage) {
     const body = playerContactBody(run.player), flip = run.player.inverted ? -1 : 1

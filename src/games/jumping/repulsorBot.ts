@@ -10,8 +10,8 @@ import { pulseHit } from './gadgets.ts'
 import { repulseProp } from './propPhysics.ts'
 import { ballShape, boxShape, propHeight } from './propGeometry.ts'
 import { forceFieldPlatforms } from './forceField.ts'
-import { faceRobotToward, repulseRobot, robotPlatforms, robotSensesPlayer, robotSightObstacles, robotTouchesPlayer } from './robotPhysics.ts'
-import { botActive, visibleShovebotRival } from './botCombat.ts'
+import { faceRobotToward, robotPlatforms, robotSensesPlayer, robotSightObstacles, robotTouchesPlayer } from './robotPhysics.ts'
+import { botActive, hitRobot, visibleShovebotRival } from './botCombat.ts'
 import { botEscapingWater, botInWater, botMovement } from './botNavigation.ts'
 import { botFloating, weightlessPoint } from './botFloatNavigation.ts'
 import { rightArmSupporting } from './armSupport.ts'
@@ -27,6 +27,7 @@ import { repulsePlayer } from './actorImpulse.ts'
 import { advanceShove, beginShove, BOT_SHOVE_WINDUP, canShove, GUARD_AFTER, GUARD_MEMORY, GUARD_SECONDS, guarding, pressesOn, SHOVE_RECOVERY, shoveReaches } from './shove.ts'
 import { BOT_CLINCH_HOLD, BOT_THROW_WINDUP, canClinch, clinchRobotPace } from './clinch.ts'
 import { AWAKENING_SECONDS } from './goal.ts'
+import { stepLimpBody } from './repulsorCollapse.ts'
 import { athletePose } from './athletePose.ts'
 import { physicsView } from './gameplayPose.ts'
 import { turnFromDrawnFacing } from './athleteAnimation.ts'
@@ -35,7 +36,7 @@ export { repulsePlayer, REPULSOR_BOT_IMPULSE } from './actorImpulse.ts'
 export { botLastHeard } from './botHearing.ts'
 
 export const REPULSOR_BOT_WINDUP = .8
-/** Without power Rbot slumps to its knees this fast, and gets up this fast when power returns. */
+/** Without power Rbot goes limp this fast, and gets up this fast when power returns. */
 export const REPULSOR_BOT_COLLAPSE = .35, REPULSOR_BOT_GET_UP = .6
 /** A slumped Rbot slides under a player's push at this pace: heavier going than a crate's 90. */
 export const COLLAPSED_PUSH_SPEED = 60
@@ -94,7 +95,7 @@ function fire(run: Run, robot: RobotState) {
   const hit = pulseHit(from, direction, shapes, blockedArm ? 0 : REPULSOR_BOT_RANGE), target = blockedArm ? undefined : targets[hit.index]
   if (target?.player) { repulsePlayer(run.player, direction); hitTimes.set(robot, run.activeTime); recordAttack(run, robot) }
   if (target?.prop) repulseProp(run, target.prop, direction)
-  if (target?.robot) repulseRobot(target.robot, direction[0], robot.x)
+  if (target?.robot) hitRobot(run, target.robot, direction[0], robot.x)
   run.gadgets.pulses.push({ from, to: hit.point, age: 0 })
   robot.shots = (robot.shots ?? 0) + 1
 }
@@ -208,11 +209,17 @@ export function stepRepulsorBot(run: Run, robot: RobotState, dt: number, world: 
   if (!powered) actor.shove = undefined
   advanceShove(run, actor, [run.player], dt, world)
   if (!powered) { collapse(run, robot, dt, world); return }
-  // Power back: get up off the knees before anything else.
+  // Power back: recover from the fall before anything else.
   if (robot.collapse) {
     robot.collapse = Math.max(0, robot.collapse - dt / REPULSOR_BOT_GET_UP)
     actor.armAim = { angle: robot.aim ?? 0, aiming: false }; robot.phase = 'recover'; robot.time = 0; robot.shotRecovery = undefined
-    if (robot.collapse > 0) { moveRepulsorActor(run, robot, dt, world, { ...NEUTRAL_INPUT, crouch: true }); return }
+    if (robot.collapse > 0) {
+      const { vx, vy } = actor
+      moveRepulsorActor(run, robot, dt, world, { ...NEUTRAL_INPUT, crouch: true })
+      stepLimpBody(robot, vx, vy, dt)
+      return
+    }
+    robot.limp = undefined
   }
   if ((actor.stagger ?? 0) > 0) {
     actor.shove = undefined; actor.armAim = { angle: robot.aim ?? 0, aiming: false }
@@ -475,7 +482,7 @@ export function stepRepulsorBot(run: Run, robot: RobotState, dt: number, world: 
 }
 
 /**
- * Without power (an EMP hit or a blackout) Rbot stops deciding and slumps to its knees, at crouch height. Its body
+ * Without power (an EMP hit or a blackout) Rbot stops deciding and goes limp, at crouch height. Its body
  * still falls and settles; it lets go of whatever it holds, and a player pushing into it slides it along like a
  * heavy crate. It keeps facing the way it fell. When power returns it gets up where it was left.
  */
@@ -489,7 +496,7 @@ function collapse(run: Run, robot: RobotState, dt: number, world: ContactWorld) 
   const body = playerContactBody(actor), solids = world.colliders.filter(c => c.robot !== robot && c.id !== 'player').map(c => c.platform)
   const pushed = !!push && push.collider.robot === robot && !push.anticipation && push.effort > 0 && actor.grounded
     && !solids.some(solid => bodyIntersects(body.x + push.direction * 2, body.y - .05, solid, body.height, 1, 0, body.outline))
-  const holding = !!(actor.climbing || actor.hang || actor.mantle), facing = actor.facing
+  const holding = !!(actor.climbing || actor.hang || actor.mantle), { facing, vx, vy } = actor
   // Slid along, it faces the way it goes for the step, so the motor shuffles it rather than starting a turn; the
   // slump keeps the facing it fell with.
   if (pushed) actor.facing = push.direction
@@ -498,6 +505,8 @@ function collapse(run: Run, robot: RobotState, dt: number, world: ContactWorld) 
   moveRepulsorActor(run, robot, dt, world, { ...NEUTRAL_INPUT, crouch: !holding, drop: holding, detach: true, descend: holding,
     move: pushed ? push.direction * push.effort * COLLAPSED_PUSH_SPEED / TUNING.crouchSpeed : 0 })
   actor.facing = facing; robot.facing = facing
+  drawnFacings.set(actor, facing)
+  stepLimpBody(robot, vx, vy, dt)
 }
 
 function moveRepulsorActor(run: Run, robot: RobotState, dt: number, world: ContactWorld, movement: JumpInput) {

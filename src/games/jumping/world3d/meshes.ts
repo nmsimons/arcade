@@ -2,7 +2,7 @@
  * Solids for the 3D renderer: a vertex format and a builder for faces, boxes and prisms. A vertex is its position
  * (x, y, z), its outward normal, its colour (four bytes, straight), the loose thing it belongs to (0 for structure,
  * which never shadows itself through the loose maps), its readability floor (1 for a face that lights itself) and
- * a ball's mark (0 for anything else; props3d.ts).
+ * a material mark (positive for a ball, -50 for equipment, -100 minus the part index for an android, 0 otherwise).
  */
 import { parseColor } from '../webgl/recorder.ts'
 import { earClip, signedArea } from '../webgl/geometry.ts'
@@ -108,11 +108,11 @@ export class MeshBuilder {
       this.vertex(points[0], n, k, id, floor); this.vertex(points[i], n, k, id, floor); this.vertex(points[i + 1], n, k, id, floor)
     }
   }
-  /** A triangle with a normal at each corner (a ball's), a ball's mark, and its radius (in the floor's place, which a ball has no use for). */
+  /** A smooth material. Balls carry radius in the slot other materials use for their exposure floor. */
   smoothTriangle(points: readonly [Vec3, Vec3, Vec3], normals: readonly [Vec3, Vec3, Vec3], color: string, id: number, ball: number, radius = 0) {
     this.reserve(3)
     const k = pack(color)
-    if (radius > this.widest) this.widest = radius
+    if (ball > 0 && radius > this.widest) this.widest = radius
     for (let i = 0; i < 3; i++) this.vertex(points[i], normals[i], k, id, radius, ball)
   }
   /** A ball: `unit` holds its corners as unit normals (three to a triangle), placed at (cx, cy, cz) at radius `r`. */

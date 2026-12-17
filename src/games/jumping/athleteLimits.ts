@@ -141,10 +141,15 @@ export function unstretchedTrunk<T extends Pick<AthletePose, 'hip' | 'waist' | '
   return { ...trunk, waist, shoulder, head: [trunk.head[0] + shift[0], trunk.head[1] + shift[1]] }
 }
 
+/** Keep a reach adjustment attached to the shoulder or hip. */
+export function withinSocket(socket: readonly [number, number], root: Point) {
+  return within(socket, root, SOCKET_REACH)
+}
+
 /** A limb on its socket with bones of their own length: its root within reach of `socket`, and a hand or foot the
  * bones cannot reach left short of where it was asked to be. Limbs turned in depth keep their solved shape. */
 function unstretchedLimb<T extends Limb>(limb: T, socket: readonly [number, number], upper: number, lower: number): T {
-  const root = within(socket, limb.root, SOCKET_REACH), moved = root[0] !== limb.root[0] || root[1] !== limb.root[1]
+  const root = withinSocket(socket, limb.root), moved = root[0] !== limb.root[0] || root[1] !== limb.root[1]
   const [a, b] = boneLengths(limb)
   if (!moved && a <= upper + STRETCH_TOLERANCE && b <= lower + STRETCH_TOLERANCE) return limb
   const hand = (end: readonly [number, number]) => limb.hand ? { hand: [limb.hand[0] + end[0] - limb.end[0], limb.hand[1] + end[1] - limb.end[1]] as Point } : {}

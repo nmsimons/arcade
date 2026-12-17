@@ -286,7 +286,8 @@ test('the first playable frame has real idle support without advancing the chall
   assert.ok(p.contacts?.support, 'the ready frame already knows its support')
   assert.ok(p.anim.footwork?.feet.every(foot => foot.planted))
   assert.ok(Math.abs(pose.frontLeg.end[0] - pose.backLeg.end[0]) >= 3, 'idle soles are distinct')
-  assert.ok(Math.hypot(...pose.frontArm.end.map((v, i) => v - pose.backArm.end[i])) > 6, 'relaxed hands clear the torso silhouette')
+  assert.deepEqual(pose.frontArm, pose.backArm, 'standing arms match before the first step')
+  assert.ok(pose.frontArm.end[1] > pose.hip[1], 'the hands hang below the waist')
   const unsupported = blankTrial()
   unsupported.entrance.y -= 100
   const airborne = createRun(unsupported).player

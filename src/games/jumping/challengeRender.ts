@@ -148,17 +148,24 @@ export function drawProp(ctx: CanvasRenderingContext2D, b: Prop) {
 }
 export function drawRobot(ctx: CanvasRenderingContext2D, r: RobotState, elapsed: number, angry = false, powered = true, paint: WorldPaint = paintNormally, headlightFade = 0, layers: AthleteLayers = 'all') {
   if (r.actor) { drawRepulsorBot(ctx, r, powered, paint, headlightFade, layers); return }
+  drawShovebot(ctx, r, elapsed, angry, powered, paint, headlightFade, false)
+}
+
+/** The solid renderer supplies the wheels and cab and reuses the painted markings on their front. */
+export function drawShovebot(ctx: CanvasRenderingContext2D, r: RobotState, elapsed: number, angry: boolean, powered: boolean, paint: WorldPaint, headlightFade: number, markingsOnly: boolean) {
   ctx.save(); ctx.translate(r.x, r.y - 9); ctx.rotate(r.angle); ctx.translate(0, 9); ctx.scale(r.facing, 1)
   const top = robotTop(r)
   const colors = r.definition.mode === 'emp' ? EMP_PALETTE : ROBOT_PALETTE
   angry ||= r.phase === 'chase' || r.phase === 'windup' || r.phase === 'charge'
   paint(ctx, 0, () => {
-    for (const x of [-17, 17]) {
-      ctx.fillStyle = '#68736e'; ctx.beginPath(); ctx.arc(x, -9, 9, 0, Math.PI * 2); ctx.fill()
-      const angle = r.x / 9
-      ctx.strokeStyle = '#a5afa8'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, -9); ctx.lineTo(x + Math.cos(angle) * 5, -9 + Math.sin(angle) * 5); ctx.stroke()
+    if (!markingsOnly) {
+      for (const x of [-17, 17]) {
+        ctx.fillStyle = '#68736e'; ctx.beginPath(); ctx.arc(x, -9, 9, 0, Math.PI * 2); ctx.fill()
+        const angle = r.x / 9
+        ctx.strokeStyle = '#a5afa8'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, -9); ctx.lineTo(x + Math.cos(angle) * 5, -9 + Math.sin(angle) * 5); ctx.stroke()
+      }
+      ctx.fillStyle = colors.body; rounded(ctx, -26, top, 51, -12 - top, 4); ctx.fill()
     }
-    ctx.fillStyle = colors.body; rounded(ctx, -26, top, 51, -12 - top, 4); ctx.fill()
     ctx.fillStyle = colors.edge; rounded(ctx, -2, top + 8, 21, 9, 2); ctx.fill()
     if (r.definition.mode === 'emp') {
       ctx.fillStyle = colors.light; ctx.beginPath(); ctx.moveTo(-11, top + 6); ctx.lineTo(-17, top + 17)

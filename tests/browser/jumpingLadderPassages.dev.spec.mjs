@@ -63,12 +63,16 @@ test('a ladder flush with its deck lowers the player onto the first real rung', 
   expect(errors).toEqual([])
 })
 
-test('normal controls climb through decks, stop on the upper landing and deliberately descend', async ({ page }, info) => {
-  test.setTimeout(120000)
-  const file = { ...blankTrial(), id: 'foreground-ladder-browser', name: 'Foreground ladder',
+function throughDeckLevel() {
+  return { ...blankTrial(), id: 'foreground-ladder-browser', name: 'Foreground ladder',
     width: 1000, height: 900, floor: 800, timing: 'untimed', entrance: { x: 400, y: 800 }, goal: { x: 900, y: 800, flipX: true },
     platforms: [{ x: 0, y: 500, w: 1000, h: 100 }, { x: 0, y: 200, w: 1000, h: 120 }],
     climbables: { ladders: [{ x: 400, top: 130, bottom: 800, platform: -1, side: 1 }], ropes: [] } }
+}
+
+test('normal controls climb through decks, stop on the upper landing and deliberately descend', async ({ page }, info) => {
+  test.setTimeout(120000)
+  const file = throughDeckLevel()
   const errors = []; page.on('pageerror', error => errors.push(error.message))
   expect(levelProblems(file)).toEqual([])
   await useLevelFixtures(page, [file])
@@ -143,4 +147,51 @@ test('a captured scaffold lets a fresh player step off at a formerly slotted int
   expect(exit.signals.mode).toBe('free'); expect(exit.signals.grounded).toBe(true)
   expect(exit.y).toBe(deck.y); expect(exit.x).toBeGreaterThan(ladder.x + 15)
   await page.screenshot({ path: info.outputPath('triple-scaffold-intermediate-exit.png') })
+})
+
+
+test('3D ladder depth keeps the climber behind the whole deck face and visible on both sides', async ({ page }) => {
+  await page.goto('/tests/fixtures/jumping/lighting-prototype.json')
+  const result = await page.evaluate(async file => {
+    const { createRun, stepRun } = await import('/tests/helpers/jumping-active-run.mjs')
+    const { parseLevel } = await import('/src/games/jumping/level.ts')
+    const { NEUTRAL_INPUT } = await import('/src/games/jumping/model.ts')
+    const { WorldRenderer } = await import('/src/games/jumping/worldRenderer.ts')
+    const { LightingRenderer } = await import('/src/games/jumping/lightingRender.ts')
+    const { lightingForLevel } = await import('/src/games/jumping/lightingDefinition.ts')
+    const run = createRun(parseLevel(file)), lights = lightingForLevel(run.level)
+    const view = { x: 340, y: 360, width: 240, height: 760, zoom: 2, restZoom: 2 }
+    const canvas = Object.assign(document.createElement('canvas'), { width: view.width, height: view.height })
+    document.body.appendChild(canvas)
+    const renderer = new WorldRenderer(new LightingRenderer(), canvas, 'hardware')
+    try {
+      if (!renderer.world3d) return null
+      const ctx = canvas.getContext('2d', { willReadFrequently: true })
+      let reference, changed = 0
+      const cells = []
+      for (const height of [700, 620, 580, 530, 480]) {
+        for (let i = 0; i < 500 && run.player.y > height; i++) stepRun(run, { ...NEUTRAL_INPUT, climb: true })
+        if (run.player.y > height) throw Error('climb stalled')
+        const frame = renderer.render(ctx, run, lights, view, .5)
+        if (frame.renderer !== '3d') throw Error('3D frame declined')
+        ctx.drawImage(canvas.nextElementSibling, 0, 0)
+        // The deck spans y=500..600. Its front face cannot change when a limb crosses behind it.
+        const face = ctx.getImageData(92, 306, 56, 150).data
+        reference ??= face
+        changed += face.reduce((n, v, i) => n + Number(Math.abs(v - reference[i]) > 2), 0)
+        // The green cell on the back is visible against steel above and below the deck.
+        const pixels = ctx.getImageData(94, 0, 52, view.height).data
+        let green = 0
+        for (let i = 0; i < pixels.length; i += 4)
+          if (pixels[i + 1] - pixels[i] > 24 && pixels[i + 1] - pixels[i + 2] > 32) green++
+        cells.push(green)
+      }
+      return { changed, cells }
+    } finally { renderer.dispose() }
+  }, throughDeckLevel())
+  test.skip(!result, 'Requires hardware WebGL')
+  expect(result.changed).toBe(0)
+  expect(result.cells[0]).toBeGreaterThan(5)
+  expect(result.cells[2]).toBe(0)
+  expect(result.cells[4]).toBeGreaterThan(5)
 })

@@ -17,6 +17,10 @@ export interface AndroidBuild {
   headScale: number; headWidth: number
   /** The chest plate's width at the shoulders, and the torso's at the waist with the pelvis plate. */
   chestScale: number; waistScale: number
+  /** Lift only the chest shell toward the helmet, along the spine. */
+  collarRise: number
+  /** Inset of the flexible frame under the front edge of the chest. */
+  waistInset: number
   /** The upper arm's plate (the shoulder), the forearm plate's wrist end, and the hand. */
   upperArmScale: number; forearmScale: number; handScale: number
   /** The thigh's plate, and the shin plate's knee end and ankle end. */
@@ -57,6 +61,12 @@ export function solve(root: Point, target: Point, upper: number, lower: number, 
   return { root, joint: [root[0] + ux * along - uy * offset, root[1] + uy * along + ux * offset],
     end: [root[0] + ux * distance, root[1] + uy * distance] }
 }
+/** Rest offsets from the neutral arm, shared by standing and the end of
+ * a pull-up. Empty hands coincide in profile but keep their own depth. */
+export const RELAXED_ARM = { angle: -.30, bend: .27 }
+export const READY_FRONT_ARM = { angle: .24, bend: .16 }
+export const READY_BACK_ARM = { angle: -.24, bend: .24 }
+
 export function armPose(root: Point, angle: number, bend: number, jointDepth = 0, endDepth = 0): Limb {
   const upper = jointDepth ? Math.sqrt(Math.max(0, UPPER_ARM ** 2 - jointDepth ** 2)) : UPPER_ARM
   const lowerDepth = endDepth - jointDepth

@@ -168,8 +168,11 @@ function onDrawnBody(p: Player, contact: PushContact | null): PushContact | null
   if (!contact?.hands || !robot?.actor || p.wall || bodySize(p) !== 1) return contact
   if (!robot.collapse) return { ...contact, hands: null }
   const flip = p.inverted ? -1 : 1, crouch = WALL_PALM_DROP * (p.crouch ?? 0), direction = contact.direction
+  // Stay on the folded legs or shoulder. A swinging helmet can otherwise
+  // pull both hands off the body each time its edge comes within reach.
+  const highest = robot.limp && robot.limp.fall > .9 ? 23 : BODY_PUSH_HEIGHTS[0] - crouch
   for (const height of BODY_PUSH_HEIGHTS) {
-    if (height > BODY_PUSH_HEIGHTS[0] - crouch) continue
+    if (height > highest) continue
     const places = [0, 3].map(drop => { const y = p.y - flip * (height - drop), x = repulsorBotFace(robot, direction, y); return x === undefined ? null : { x, y } })
     if (places.some(place => !place || (place.x - p.x) * direction > BODY_PUSH_REACH)) continue
     const palms = places.map(place => ({ x: p.x + direction * Math.max(12, (place!.x - p.x) * direction), y: place!.y, nx: -direction, ny: 0 })) as [PushPalm, PushPalm]

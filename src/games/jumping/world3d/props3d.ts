@@ -233,10 +233,32 @@ export function drawCrateFront(ctx: CanvasRenderingContext2D, b: Prop, seat?: Cr
 export const BALL_NEAR = DEPTH_RANGE - 60
 export function ballSolid(mesh: MeshBuilder, prop: Prop, id: number) {
   const r = prop.size / 2, cx = prop.x, cy = prop.y - r, cz = Math.max(0, r - BALL_NEAR)
-  const steps = r > 55 ? 40 : r > 22 ? 24 : 16
+  const steps = ballSteps(r)
   const roll = ((prop.angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)
   const ball = (prop.weight === 'heavy' ? 1000 : 100) + roll, color = prop.weight === 'heavy' ? '#6b777d' : BALL_COLOR
   mesh.sphere(unitSphere(steps), cx, cy, cz, r, color, id, ball)
+}
+
+const ballSteps = (radius: number) => radius > 55 ? 40 : radius > 22 ? 24 : 16
+
+/** How far the actual ball recedes from its circular profile at a palm's depth.
+ * Each latitude ring is a regular polygon. At a fixed z, intersect the palm
+ * radius with the plane joining two rings, using their chord mid-angles. */
+export function ballGripInset(radius: number, nx: number, ny: number, z: number) {
+  const step = 2 * Math.PI / ballSteps(radius), chord = Math.cos(step / 2)
+  const middle = (angle: number) => (Math.floor(angle / step) + .5) * step
+  if (Math.abs(z) >= radius) return radius
+  let distance = Math.sqrt(radius * radius - z * z)
+  // Start on the smooth sphere. The first intersection can cross a facet edge.
+  for (let pass = 0; pass < 2; pass++) {
+    const longitude = middle(Math.atan2(z, nx * distance))
+    const latitude = middle(Math.asin(ny * distance / radius))
+    const horizontal = Math.cos(latitude) / chord
+    const slope = nx * Math.cos(longitude) * horizontal + ny * Math.sin(latitude)
+    if (slope <= 0) return radius
+    distance = Math.max(0, Math.min(distance, (radius * chord - z * Math.sin(longitude) * horizontal) / slope))
+  }
+  return radius - distance
 }
 
 /** A sphere's corners as unit normals, three to a triangle, worked out once for each number of steps round it. */

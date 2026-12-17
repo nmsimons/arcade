@@ -93,7 +93,9 @@ test('slow walking carries the chest forward and settles into soft elbows with f
       assert.ok(Math.abs(distance(arm.root, arm.joint) - 10) < 1e-6)
       assert.ok(Math.abs(distance(arm.joint, arm.end) - 9) < 1e-6)
     }
-    assert.ok(distance(settled.frontArm.end, settled.backArm.end) > 6, 'quiet hands remain separate')
+    assert.deepEqual(settled.frontArm, settled.backArm, 'both arms return to the same relaxed profile')
+    assert.ok(settled.frontArm.joint[0] < settled.shoulder[0] - 3 && elbowBend(settled.frontArm) > .35,
+      'the near elbow stays back with a gentle bend')
     assert.ok(Math.abs(settled.shoulder[0] - settled.hip[0]) < .01, 'the walk lean relaxes at rest')
     for (let tick = 0; tick < 240; tick++) stepRun(run, NEUTRAL_INPUT)
     assert.deepEqual(p.anim.footwork.feet.map(foot => [foot.x, foot.y]), anchors)

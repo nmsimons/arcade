@@ -1,7 +1,7 @@
 // Ground and air locomotion, crouching, landing, reaching and pushing.
 import { handGeometry, pushPalmFrame } from '../androidHand.ts'
 import { bodyIntrusion, clearAirborneFoot, clearLimb, clearRiserLeg, limbClearance, clearSlidingArm, clearSlidingJoint, pushBallSurface } from '../athleteClearance.ts'
-import { FOREARM, HEAD_RADIUS, UPPER_ARM, add, armPose, clamp, lerp, mix, mixAngle, smooth, solveLeg, transferPose } from '../athleteRig.ts'
+import { FOREARM, READY_BACK_ARM, READY_FRONT_ARM, RELAXED_ARM, HEAD_RADIUS, UPPER_ARM, add, armPose, clamp, lerp, mix, mixAngle, smooth, solveLeg, transferPose } from '../athleteRig.ts'
 import type { AthletePose } from '../athleteRig.ts'
 import { TAKEOFF_FADE, sampleStride } from '../footwork.ts'
 import { BACK_GRIP, BACK_WRIST, FRONT_GRIP, FRONT_WRIST } from '../ledge.ts'
@@ -164,14 +164,19 @@ export function locomotionPose(p: Player): AthletePose {
   const armCarry = lerp(.03, .07, moving) + run * .13
   // The tucked crouch arms still counter each duck-walk step, more gently.
   const duckSwing = (step?.foot === 0 ? 1 : -1) * duckWave(.05) * (1 - pushing) * .3
-  let frontAngle = lerp(-swing - armCarry + relaxed * .24, -.65, squat) - duckSwing
-  let backAngle = lerp(swing - armCarry - relaxed * .24, -.75, squat) + duckSwing
+  // Both empty arms settle into the same profile, with the elbow behind
+  // the shoulder. Keep the asymmetric carry for a tool or ready repulsors.
+  const ready = p.armAim || (p.heldTool && !p.wallBrace?.active) ? 1 : pushing
+  const frontRest = lerp(RELAXED_ARM.angle, READY_FRONT_ARM.angle, ready)
+  const backRest = lerp(RELAXED_ARM.angle, READY_BACK_ARM.angle, ready)
+  let frontAngle = lerp(-swing - armCarry + relaxed * frontRest, -.65, squat) - duckSwing
+  let backAngle = lerp(swing - armCarry + relaxed * backRest, -.75, squat) + duckSwing
   // The backward arm opens; the forward arm folds up toward the chest.
-  let frontFlex = lerp(.1 + relaxed * .16 * (1 - pushing) + moving * lerp(.12 + (1 - Math.cos(armCycle)) * .14 * walk, 1.2 - Math.cos(armCycle - .12) * .5, run), 2.1, squat)
-  // Keep both forearms gently raised in a crouch. A small difference in bend
-  // separates the resting hands without dropping the far hand between the legs.
+  const bend = relaxed * (1 - pushing)
+  let frontFlex = lerp(.1 + bend * lerp(RELAXED_ARM.bend, READY_FRONT_ARM.bend, ready) + moving * lerp(.12 + (1 - Math.cos(armCycle)) * .14 * walk, 1.2 - Math.cos(armCycle - .12) * .5, run), 2.1, squat)
+  // Keep both forearms gently raised and slightly apart in a crouch.
   const crouchRest = (1 - moving) * (1 - air) * (1 - pushing)
-  let backFlex = lerp(.1 + relaxed * .24 * (1 - pushing) + moving * lerp(.12 + (1 + Math.cos(armCycle)) * .14 * walk, 1.2 + Math.cos(armCycle - .12) * .5, run), 2.2 - .15 * crouchRest, squat)
+  let backFlex = lerp(.1 + bend * lerp(RELAXED_ARM.bend, READY_BACK_ARM.bend, ready) + moving * lerp(.12 + (1 + Math.cos(armCycle)) * .14 * walk, 1.2 + Math.cos(armCycle - .12) * .5, run), 2.2 - .15 * crouchRest, squat)
   if (air > 0) {
     // Stretch off the ground, gather through the apex, then open the arms for
     // balance. A real approaching support sweeps them back for the contact.

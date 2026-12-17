@@ -20,7 +20,7 @@ export const CUT_Z = -42
 /** The back wall. */
 export const WALL_Z = 106
 /**
- * How far either side of the play plane a figure's shadow reaches on a crate or another figure: a crate's top takes
+ * How far either side of the play plane a figure's shadow reaches on a crate: a crate's top takes
  * it and its front, further forward than this, takes none. A ball takes it whatever its depth: limited to this, the
  * shadow was an arc along the ball's rim, which read as an outline.
  */
@@ -39,7 +39,7 @@ export const STRIP_DEPTH = 48
 export function stripValue(opacity: number, near = 0) {
   return near < -.01 ? .5 + .5 * Math.min(1, -near / -CUT_Z) : .5 * opacity
 }
-/** A figure's planes (the player's, the robots') carry this identity, so take the shadows loose things cast on each other. */
+/** Characters and guns share this identity to receive prop shadows without their own projected silhouettes. */
 export const FIGURE_SELF = 1
 /** A plane of matter in the air (dust, splash spray): it takes the room's light and shade but no shadow, its own or structure's. */
 export const MATTER_SELF = -2

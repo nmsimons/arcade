@@ -29,17 +29,26 @@ export function drawRepulsorBot(ctx: CanvasRenderingContext2D, robot: RobotState
     ctx.save(); ctx.globalAlpha *= opacity; ctx.translate(actor.x, actor.y); ctx.rotate(wallFrameAngle(actor.wall))
     ctx.scale(actor.facing * size, (actor.inverted ? -1 : 1) * size); ctx.translate(...pose.head); ctx.rotate(pose.headTilt ?? 0)
     ctx.scale(pose.headScale ?? 1, pose.headScale ?? 1); ctx.scale(pose.headWidth ?? 1, 1)
-    // The slit comes round with the face as the head turns to the camera, and on past it to the other profile.
-    let front = pose.faceView ?? 0
-    if (front > 1) { ctx.scale(-1, 1); front = Math.max(0, 2 - front) }
-    turnAndroidFace(ctx, pose.backView ?? 0); ctx.fillStyle = VISOR.color
-    const [from, to] = [0, 1].map(i => VISOR.profile[i] + (VISOR.front[i] - VISOR.profile[i]) * Math.min(1, front))
-    ctx.beginPath(); ctx.roundRect(from, VISOR.y, to - from, VISOR.h, VISOR.h / 2); ctx.fill()
+    paintVisor(ctx, pose.faceView ?? 0, pose.backView ?? 0)
     ctx.restore()
   })
+  drawRepulsorSignals(ctx, robot, powered, paint, headlightFade)
+}
+
+export function paintVisor(ctx: CanvasRenderingContext2D, face: number, back: number, color = VISOR.color) {
+  // The slit comes round with the face as the head turns to the camera, and on past it to the other profile.
+  let front = face
+  if (front > 1) { ctx.scale(-1, 1); front = Math.max(0, 2 - front) }
+  turnAndroidFace(ctx, back); ctx.fillStyle = color
+  const [from, to] = [0, 1].map(i => VISOR.profile[i] + (VISOR.front[i] - VISOR.profile[i]) * Math.min(1, front))
+  ctx.beginPath(); ctx.roundRect(from, VISOR.y, to - from, VISOR.h, VISOR.h / 2); ctx.fill()
+}
+
+/** The charge warning must remain visible above the gauntlet in either renderer. */
+export function drawRepulsorSignals(ctx: CanvasRenderingContext2D, robot: RobotState, powered: boolean, paint: WorldPaint, headlightFade: number, mount?: { x: number; y: number }) {
   if (robot.entrance) return
   if (headlightFade > 0) {
-    const light = robotHeadlightPose(robot)
+    const light = mount ?? robotHeadlightPose(robot)
     paint(ctx, 1, () => {
       ctx.save(); ctx.globalAlpha *= headlightFade; ctx.fillStyle = '#f4f2e9'
       ctx.beginPath(); ctx.arc(light.x, light.y, 1.7, 0, Math.PI * 2); ctx.fill(); ctx.restore()

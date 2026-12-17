@@ -10,7 +10,8 @@ import { pulseHit } from './gadgets.ts'
 import { propHeight, propPushHands } from './propGeometry.ts'
 import type { PushPalm } from './propGeometry.ts'
 import { repulseProp } from './propPhysics.ts'
-import { faceRobotToward, repulseRobot } from './robotPhysics.ts'
+import { botCanTurn, hitRobot } from './botCombat.ts'
+import { faceRobotToward } from './robotPhysics.ts'
 import { rightArmSupporting } from './armSupport.ts'
 import { repulsePlayer, REPULSOR_BOT_IMPULSE, tripActor } from './actorImpulse.ts'
 import { gameplayPose } from './gameplayPose.ts'
@@ -409,7 +410,7 @@ export function advanceShove(run: Run, actor: Player, targets: readonly Player[]
       if (hit.trip && met !== 'brace' && !ridden) tripActor(target, shove.direction)
       if (!ridden) target.stagger = met === 'brace' ? .05 : hit.stagger
       target.shoveDrift = true
-      if (contact?.robot) faceRobotToward(contact.robot, actor.x)
+      if (contact?.robot && botCanTurn(run, contact.robot)) faceRobotToward(contact.robot, actor.x)
       // What a running shove gives the body it hits comes off the runner.
       if (actor === run.player && actor.vx * shove.direction > 0 && !kick) actor.vx *= 1 - RUN_SHOVE_BRAKE
       if (holding) endClinch(run)
@@ -423,7 +424,7 @@ export function advanceShove(run: Run, actor: Player, targets: readonly Player[]
     const lift = shove.kind === 'up' && actor === run.player
     const aim: Vec = lift ? [shove.direction * Math.cos(UP_SHOVE_ANGLE), -(actor.inverted ? -1 : 1) * Math.sin(UP_SHOVE_ANGLE)] : [shove.direction, 0]
     if (contact?.prop) repulseProp(run, contact.prop, [aim[0] * strength, aim[1] * strength])
-    if (contact?.robot && !contact.robot.actor) repulseRobot(contact.robot, shove.direction * strength, actor.x)
+    if (contact?.robot && !contact.robot.actor) hitRobot(run, contact.robot, shove.direction * strength, actor.x)
     if (contact) actor.shoves = (actor.shoves ?? 0) + 1
     // The kicker comes back off a body or a crate they have kicked: a wall gives them nothing to use.
     if (kick && contact && (target || contact.prop || contact.robot)) { actor.vx = -shove.direction * KICK_RECOIL; actor.kicks = (actor.kicks ?? 0) + 1 }

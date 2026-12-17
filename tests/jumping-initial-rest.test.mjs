@@ -30,8 +30,7 @@ test('the ready stance uses final narrow, sloped, prop and carrier support witho
       const pose = athletePose(p)
       assert.ok(Math.hypot(...pose.frontLeg.end.map((v, i) => v - pose.backLeg.end[i])) > .5,
         `${name}: the initial legs are not coincident`)
-      assert.ok(Math.hypot(...pose.frontArm.end.map((v, i) => v - pose.backArm.end[i])) > 6,
-        `${name}: relaxed arms remain distinguishable`)
+      assert.deepEqual(pose.frontArm, pose.backArm, `${name}: both arms rest in the same profile`)
       for (const [i, leg] of [pose.frontLeg, pose.backLeg].entries()) {
         const foot = p.anim.footwork.feet[i]
         assert.equal(leg.planted, foot.planted, `${name}: drawing does not invent support`)
@@ -84,8 +83,7 @@ test('ten seconds of started idle retain real support, readable quiet arms and p
         assert.ok([pose.frontArm, pose.backArm].every(arm => arm.end[0] > arm.joint[0] + 6
           && arm.end[1] < Math.min(pose.frontLeg.joint[1], pose.backLeg.joint[1]) - 1),
           `${name}: both quiet forearms stay raised ahead of the knees`)
-      } else assert.ok(Math.hypot(...pose.frontArm.end.map((v, i) => v - pose.backArm.end[i])) > 6,
-        `${name}: quiet hands stay distinct`)
+      } else assert.deepEqual(pose.frontArm, pose.backArm, `${name}: the resting arms stay aligned`)
       const shift = carrier ? [carrier.x - origin[0], carrier.y - origin[1]] : [0, 0]
       for (const [i, leg] of [pose.frontLeg, pose.backLeg].entries()) {
         const foot = p.anim.footwork.feet[i]

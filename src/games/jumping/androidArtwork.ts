@@ -36,7 +36,7 @@ const night: AndroidMaterials = {
 export const PLAYER_BUILD: AndroidBuild = {
   boneWidth: 1,
   headScale: .9, headWidth: 1,
-  chestScale: 1.18, waistScale: 1,
+  chestScale: 1.18, waistScale: 1, collarRise: 1.55, waistInset: 1.5,
   upperArmScale: 1, forearmScale: 1, handScale: 1,
   thighScale: 1, shinScale: 1, calfScale: 1.85,
   footScale: 1, footHeight: 1, boot: false,
@@ -108,33 +108,43 @@ function panel(path: AthleteOutline, a: Point, b: Point, from: number, to: numbe
   path.lineTo(...at(a, -from))
   path.quadraticCurveTo(a[0] - dx / length * from * startCap, a[1] - dy / length * from * startCap, ...at(a, from)); path.closePath()
 }
-function armShell(path: AthleteOutline, limb: Limb, build: AndroidBuild) {
-  // Cap the lower shoulder socket while leaving its articulation visible. Bone lengths and working hands stay
-  // fixed. As at the knee, both plates end nearly square close to the elbow, so it shows as a short dark band;
-  // rounded ends further off left the elbow ball looking like a loose dot in a running arm.
-  panel(path, along(limb.root, limb.joint, .16), along(limb.root, limb.joint, .89), 2.5 * build.upperArmScale, 1.95 * build.upperArmScale, 1, .3)
-  panel(path, along(limb.joint, limb.end, .125), along(limb.joint, limb.end, .86), 2.15, 1.6 * build.forearmScale, .3)
+/** Projected intervals, radii and end caps shared by the painted and solid shells. */
+export function limbPlates(arm: boolean, build: AndroidBuild) {
+  // Carry the shoulder cap toward the socket so a horizontal reach still
+  // meets the raised chest. Leave the elbow and the entire forearm alone.
+  return arm ? [
+    [0, .89, 2.5 * build.upperArmScale, 1.95 * build.upperArmScale, 1, .3],
+    [.125, .86, 2.15, 1.6 * build.forearmScale, .3, 1],
+  ] : [
+    [.91, .2, 2.35 * build.thighScale, 3 * build.thighScale, .3, 1],
+    [.09, .88, 2.25 * build.shinScale, 1.6 * build.calfScale, .3, 1],
+  ]
 }
-function legShell(path: AthleteOutline, limb: Limb, build: AndroidBuild) {
-  // Like the elbow and knee, the thigh plate starts a fifth of the way down so
-  // the dark hip ball shows between it and the pelvis.
-  // At the knee both plates end nearly square, about a unit either side of the joint, so the knee shows as a short
-  // dark band joining thigh and shin. Fully rounded ends further off curved away from the knee ball and left it
-  // looking like a loose dot between them.
-  panel(path, along(limb.root, limb.joint, .91), along(limb.root, limb.joint, .2), 2.35 * build.thighScale, 3 * build.thighScale, .3)
-  panel(path, along(limb.joint, limb.end, .09), along(limb.joint, limb.end, .88), 2.25 * build.shinScale, 1.6 * build.calfScale, .3)
+// Nearly square caps expose a short band at each elbow and knee. The thigh starts a
+// fifth of the way down from the hip so its joint remains visible beneath the pelvis.
+function limbShell(path: AthleteOutline, limb: Limb, build: AndroidBuild, arm: boolean) {
+  const plates = limbPlates(arm, build)
+  for (let i = 0; i < 2; i++) {
+    const [from, to, r0, r1, cap0, cap1] = plates[i]
+    const a = i ? limb.joint : limb.root, b = i ? limb.end : limb.joint
+    panel(path, along(a, b, from), along(a, b, to), r0, r1, cap0, cap1)
+  }
 }
-function torso(path: AthleteOutline, pose: AthletePose & AndroidBuild, back: boolean) {
+const armShell = (path: AthleteOutline, limb: Limb, build: AndroidBuild) => limbShell(path, limb, build, true)
+const legShell = (path: AthleteOutline, limb: Limb, build: AndroidBuild) => limbShell(path, limb, build, false)
+export function torso(path: AthleteOutline, pose: AthletePose & AndroidBuild, back: boolean) {
   const { hip, waist, shoulder } = pose
   const at = (p: Point, width: number, offset = 0): Point => {
     const a = p === hip ? waist : shoulder, b = p === shoulder ? waist : hip
     const dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy) || 1
     return [p[0] + (dy * width + dx * offset) / length, p[1] + (dy * offset - dx * width) / length]
   }
-  const rear = back ? pose.backView ?? 0 : 0, width = (3.8 + rear * 1.2) * pose.chestScale, girth = pose.waistScale
-  // Expose the neck above a soft chest edge in profile. The back view raises
-  // that edge to meet the wider shoulders without leaving a broad dark band.
-  const inset = .9 + rear * .9, collar = 1 - rear * 1.3, drop = 2 + rear * .1
+  // In profile lift just the collar. Keep the widest point down over the
+  // ribs, tapering to the neck. A rear view spans the original shoulders.
+  const rear = back ? pose.backView ?? 0 : 0, profile = 1 - rear
+  const width = (5 * rear + 3.4 * profile) * pose.chestScale, girth = pose.waistScale
+  const inset = 1.8 * rear + 1.35 * profile
+  const collar = 1 - rear * 1.3 - pose.collarRise * profile, drop = 2.1 * rear + 3.3 * profile
   path.moveTo(...at(shoulder, -width + inset, collar))
   path.lineTo(...at(shoulder, -width, drop)); path.lineTo(...at(waist, -3.1 * girth, -.8))
   path.quadraticCurveTo(...at(waist, 0, .8), ...at(waist, 3.1 * girth, -.8))
@@ -145,7 +155,10 @@ function torso(path: AthleteOutline, pose: AthletePose & AndroidBuild, back: boo
   // top edge (the waist line) sits halfway up to the waist joint.
   path.moveTo(...at(hip, -3.4 * girth, -3.2)); path.lineTo(...at(hip, -4.2 * girth, .1))
   path.lineTo(...at(hip, -2.7 * girth, 2.2)); path.quadraticCurveTo(...at(hip, 0, 2.8), ...at(hip, 2.7 * girth, 2.2))
-  path.lineTo(...at(hip, 4.2 * girth, .1)); path.lineTo(...at(hip, 3.4 * girth, -3.2)); path.closePath()
+  // Continue the inset waist into the front of the hip, easing out as
+  // the back turns into view. Keep the rear and the thigh socket fixed.
+  const tuck = pose.waistInset * profile
+  path.lineTo(...at(hip, 4.2 * girth - .8 * tuck, .1)); path.lineTo(...at(hip, 3.4 * girth - .3 * tuck, -3.2)); path.closePath()
 }
 function headPoint(head: Point, tilt: number, width = 1) {
   return (x: number, y: number): [number, number] => [head[0] + x * width * Math.cos(tilt) - y * Math.sin(tilt), head[1] + x * width * Math.sin(tilt) + y * Math.cos(tilt)]
@@ -156,7 +169,7 @@ function headFront(path: AthleteOutline, at: ReturnType<typeof headPoint>) {
   path.lineTo(...at(5.6, 2))
   path.bezierCurveTo(...at(5.6, 4.5), ...at(3.4, 5.7), ...at(.7, 5.7))
 }
-function headShell(path: AthleteOutline, head: Point, tilt: number, width = 1, scale = 1) {
+export function headShell(path: AthleteOutline, head: Point, tilt: number, width = 1, scale = 1) {
   const point = headPoint(head, tilt, width), at = (x: number, y: number) => point(x * scale, y * scale)
   headFront(path, at)
   path.bezierCurveTo(...at(-3.6, 5.7), ...at(-5.5, 3.6), ...at(-5.5, .1))
@@ -229,7 +242,7 @@ export function androidEyes(front = 0): { x: number; y: number; rx: number; ry: 
   })
 }
 /** The head, or only the lights in it (`lights`), which a caller draws again over the body at full exposure. */
-function paintHead(ctx: CanvasRenderingContext2D, head: Point, tilt: number, materials: AndroidMaterials, width: number, scale: number, back: number, front: number, lights: boolean) {
+export function paintHead(ctx: CanvasRenderingContext2D, head: Point, tilt: number, materials: AndroidMaterials, width: number, scale: number, back: number, front: number, lights: boolean) {
   if (lights && (!materials.eye || back >= 1)) return
   ctx.save(); ctx.translate(...head); ctx.rotate(tilt); ctx.scale(scale, scale)
   // Turned past full face, the head is the mirror of one turned as far from the other profile.

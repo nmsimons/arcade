@@ -19,9 +19,9 @@ is drawn. A level becomes a real scene: a thin slice of a building with a back
 wall, floors and decks that have depth, crates that are cubes, lamps that are
 objects hanging in the room. One perspective camera looks into that slice, a
 depth buffer decides what hides what, and real lights decide what is bright and
-where every shadow falls. The robot and Rbot keep their drawings and their
-animation exactly, and stand inside the scene: lit by it and casting shadows in
-it.
+where every shadow falls. The player and Rbot keep the original profiles, faces
+and animation. Closed shells follow the solved joints and pick up the room's
+lighting as the characters move.
 
 ## 2. Why the 2.5D trial fell short, and what the references show
 
@@ -113,10 +113,9 @@ shadows on it. Same foreground, a real wall instead of a distant one.
   renderer. Golden traces hash physics and pose, and must not move.
 - **Camera.** Position, following, look-ahead, and zoom. A point on the play
   plane lands on the same pixel as it does today.
-- **The robot and Rbot.** Their drawings, proportions, poses and animation
-  (`athleteDraw.ts`, `androidArtwork.ts`, the rig and the poses). They are flat
-  figure art today, not meshes, and they stay that art. This work gives them a
-  place in the scene; it does not remodel them.
+- **The player and Rbot.** Preserve proportions, faces, poses, joint positions
+  and contact points. The 3D renderer shares its plate dimensions and outlines
+  with `athleteDraw.ts` and `androidArtwork.ts`. Depth belongs to rendering.
 - **Particles and effects** (dust, sparks, splashes, boot jets): same drawings.
 - **The character of the lighting.** Night is dark with lamps; day is bright
   and airy. A lamp's light is one flat value inside a cone with a crisp edge and
@@ -218,12 +217,13 @@ and screens; the marks on a structure's front.
 | --- | --- |
 | Terrain (every `platforms[]` piece) | Prism from `CUT_Z` to `WALL_Z`. Faces come from the exposed boundary of the union of touching pieces (`terrainBoundary` in `lightingBoundary.ts` already computes it), never from the seams between an author's rectangles. A boundary edge becomes a quad through the depth: a top, an end or an underside by its normal. The front is the piece's fill at `CUT_Z`, carrying its material's own marks. |
 | The room's enclosing floor, ceiling and side walls (generated in `levelTerrain`) and the mass outside the room | The same prisms, cut at `CUT_Z`. |
-| Gates, lifts, moving platforms | Prisms through the full depth, moving with the mechanism. A gate closes the whole corridor. |
+| Gates, lifts, moving platforms | Prisms through the full depth, moving with the mechanism. A gate closes the whole corridor. The bars use the terrain's projection but test just behind its face, so solid terrain hides the retracted section. |
 | Back wall | One plane at `WALL_Z` carrying the wall's art as it is drawn today: fill, panel joints, finish, stains, writing, graffiti, wiring, stripes. It now receives light and shadow. |
 | Crate | A box: its square in the side view, turning with the physics body, and as deep as it is wide up to the room's depth, centred on the play plane and pushed back if that would put its front past `CUT_Z`. Front carries today's crate art without its painted bevel strips; the top and ends carry the same corner plates and inset, as the Codex prototype's do. |
 | Ball | A sphere about the play plane (as deep as the room at most), in the game's flat language: a few flat bands of value by the light, its marks turning with the roll. The Codex prototype's sphere is the model; here its bands follow the room's real lights. |
-| Gadget sleeve, pickups, coins | Their art today, on the play plane. Leave them until the room around them is right. |
-| Robot, Rbot, shovebots | Their figure art on the play plane, back limbs a few units behind and front limbs a few in front so the depth buffer agrees with the painter's order they use today. For shadows only, each stands in for a solid: its traced outline (`athleteShadow.ts`) through 12 units either side of the play plane, times its size. |
+| Gadget sleeves | A solid cuff at the loose prop's centre or on the solved forearm. Keep the original emitter, markings and blocked colour. Pickups, including coins and their collection rings, test against terrain at the play plane and leave the depth buffer untouched for every movable body. |
+| Player and Rbot | Closed meshes for the shell, frame, head, hands and feet. The original face and eye shapes are projected onto the helmet. The lighting masks still use the traced figure outline. |
+| Shovebot | A solid cab and wheels. The grille, eye, headlight, EMP symbol and recovery indicator remain on the front plane. |
 | Pressure and gravity plates | A low slab lying on the floor's top (or on the wall or ceiling face it is mounted on): its collision length, 3 high, across the middle of the floor's depth with floor showing in front and behind. Pressed, it sinks toward flush. The owner: plates "should read as rectangular". |
 | Lamp | A small shade at `(x, y, LAMP_Z)` aimed along its `direction`, on a straight arm back to the wall. Seen from the front the arm shows as a short stem above the shade. The light itself is section 6. |
 | Wall lights, coin switch lamps | A small dome a few units proud of the wall. |
@@ -435,9 +435,39 @@ pops:
 - Hanging from a ledge or pressed to a wall: the play plane; the few units of
   overlap that perspective gives are correct.
 
-The same for Rbot and shovebots. If any pose puts a limb inside structure in a
-way that hides it and looks wrong (a mantle over a corner, a ledge grab), show
-the frame and propose the smallest honest fix.
+### Android depth and lighting
+
+The player and Rbot each track their own ladder depth. In `world3d/android3d.ts`
+the near arm passes in front of the helmet in profile. On a ladder the hands
+reach away from the camera. The body moves forward just enough to fit its
+thickness, and folded knees, palms and the entire sleeve stay on the camera
+side of the rails. The deck face must hide them all during a crossing. The
+browser test in `jumpingLadderPassages.dev.spec.mjs` checks the rendered pixels
+below, behind and above a deck. During a grapple, the player's arms straddle
+Rbot and the depth buffer resolves the overlap.
+
+`world3d/androidLight.ts` uses the room's exposure and the strongest visible
+light direction for the highlights. Tapered capsules along the solved bones
+approximate soft shadows between parts. The player retains the night exposure
+floor and the eyes and powered visor use emissive masks. At gameplay zoom the
+mesh uses fewer rings. Close views sample the same profiles more densely.
+
+Player and Rbot use the same shells through doorways and charging bays.
+`world3d/passages3d.ts` places the solved step in front of wall hardware,
+behind the closed glass and above the sill. The near boot steps down first,
+then the trailing boot clears the edge. Coming in from a run, the arms settle
+as the robot brakes and steps into the doorway in profile.
+The lamp mount and heel contacts follow the step. During a fade a depth-only
+pass selects the visible shell before its colour blends with the room.
+Only the play-plane strip fades away as the feet recede. Hatch clips, outdoor
+endings and bus boarding retain the composited artwork. Canvas and the earlier
+WebGL renderer also use the painted characters and sleeves.
+
+The projected character shadow approximates the whole figure with a simple
+outline. It still lands on the ground and nearby props. Characters (including
+Shovebot) and guns ignore this part of the mask because it can darken the arm,
+gun or wheel that cast it. They still receive terrain, mechanism, crate and
+ball shadows. The androids retain the softer shading between their own parts.
 
 ### Standing on plates
 
@@ -1392,8 +1422,8 @@ The owner's next round (2026-12-12):
   front of the play plane its front stands; where strips overlap the larger
   value, the most forward contact, is kept. Being in depth, the rule holds on
   floors, slopes, deck tops, terrain walls and in sideways gravity alike. A robot
-  fading into a doorway keeps the play plane as its contact; one climbing a ladder
-  casts no strip (it is at the wall).
+  stepping through a doorway fades its play-plane strip as its heel contacts
+  recede. One climbing a ladder casts no strip (it is at the wall).
   Checked at 400%: the robot standing, walking and landing under Coins' lamp and
   in Boxes' sun, a small crate, the heavy crate and a ball beside it by night
   (Coins) and by day (Boxes, on its slope). The robot on a wall in Which Way Is

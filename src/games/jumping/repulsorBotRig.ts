@@ -20,7 +20,7 @@ export const REPULSOR_BOT_BUILD: AndroidBuild = {
   /** A compact helmet, a little broader than tall: small against the body. */
   headScale: .72, headWidth: 1.12,
   /** A slim upper body in profile, hardly deeper than the player's: the mass sits low, in the legs. */
-  chestScale: 1.05, waistScale: 1,
+  chestScale: 1.05, waistScale: 1, collarRise: .7, waistInset: 0,
   /** Slim shoulders, gauntlets that house the repulsors, and big hands to fire them from (1.25 of the player's 125% hand). */
   upperArmScale: 1.05, forearmScale: 1.5, handScale: 1.25,
   /** Lower legs that widen from a slim knee down into the boots. */
@@ -30,7 +30,7 @@ export const REPULSOR_BOT_BUILD: AndroidBuild = {
   footScale: 1, footHeight: 1, boot: true,
 }
 /** The helmet sits this far down its neck, between the shoulders. */
-const HEAD_DROP = 2
+const HEAD_DROP = 2.35
 
 /** The height Rbot sights and aims from, above its feet, at the player's size. */
 const CHEST = 42
@@ -76,10 +76,10 @@ export function repulsorBotFace(robot: RobotState, direction: number, y: number)
 }
 
 /** Artwork and shadow geometry must use the same entrance or waking actor. */
-export function repulsorBotPresentation(robot: RobotState) {
+export function repulsorBotPresentation(robot: Pick<RobotState, 'actor' | 'entrance' | 'awakening' | 'collapse' | 'limp'>) {
   const actor = robot.entrance?.player ?? robot.actor!
   const base = robot.awakening && robot.awakening.elapsed < AWAKENING_SECONDS ? awakeningPose(actor, awakeningProgress(robot.awakening.elapsed))
-    : robot.collapse ? collapsedPose(presentedAthletePose(actor), smooth(robot.collapse)) : undefined
+    : robot.collapse ? collapsedPose(actor, smooth(robot.collapse), robot.limp) : undefined
   return { actor, opacity: robot.entrance ? entranceVisibility(robot.entrance.elapsed) : 1, pose: repulsorBotPose(actor, base) }
 }
 

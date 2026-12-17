@@ -10,8 +10,8 @@
  * - Structure is solid: its faces through the room are a mesh (structure.ts), its fronts the terrain's own art on
  *   the cut plane.
  * - Lamps are today's bells on the wall, their lenses at the light's origin.
- * - The robot's drawing stands on its own plane, the play plane until it climbs a ladder (just in front of it) or
- *   goes through a door (back into the opening).
+ * - Solved android poses, Shovebots and guns are solid. Climbers move into
+ *   the passage at the back of a deck, on the camera side of the ladder.
  * - Light is today's light field, read at each surface's own x and y (gl3d.ts); a thing's shadow runs through the
  *   room's whole depth, as the side view casts it.
  *
@@ -39,16 +39,17 @@ import type { CasterGroup, LightSource, LightingDefinition } from '../lightingMo
 import { lampShadowGeometry } from '../lightingGpuShadows.ts'
 import { lampReads, regionDark } from './lampReach.ts'
 import type { Silhouettes } from '../lightingGpuShadows.ts'
-import { NIGHT_PLAYER_COLOR, athleteLightBounds, drawAthleteLights, type AthleteLayers } from '../athleteDraw.ts'
+import { NIGHT_PLAYER_COLOR, athleteLightBounds, drawAthleteLights } from '../athleteDraw.ts'
 import { heldRobot } from '../clinch.ts'
 import { levelHeight } from '../level.ts'
 import type { JumpLevel } from '../level.ts'
-import type { RobotState, Run } from '../challenge.ts'
+import type { Run } from '../challenge.ts'
 import type { Exposure, WorldPaint } from '../worldPaint.ts'
 import { ambientPaint } from '../worldPaint.ts'
-import { withAthletePose, withPresentedPose, awakeningPose, presentedAthletePose } from '../athletePose.ts'
-import { doorwayExitOpacity, doorwayExitPose, doorwayStepOutPose, doorwayWalkIn } from '../poses/doorwayPose.ts'
-import { reportAs, reportWall } from '../debugFrames.ts'
+import { withAthletePose, presentedAthletePose } from '../athletePose.ts'
+import { framePassages, type Passage } from './passages3d.ts'
+import { robotHeadlightPose } from '../robotHeadlight.ts'
+import { framesReported, reportAs, reportHead, reportWall } from '../debugFrames.ts'
 import { LIGHTING_PIXEL_BUDGET, lightFieldScale } from '../lightingBudget.ts'
 import { gravityPlateActive } from '../gravity.ts'
 import { drawForceField } from '../forceFieldRender.ts'
@@ -61,7 +62,7 @@ import { powerDownFlash, powerDownWarning, drawPowerDownBorder } from '../powerD
 import { drawCoinSwitch } from '../coins.ts'
 import { drawPickup } from '../pickups.ts'
 import { powerOut } from '../power.ts'
-import { doorChevrons, drawGoal, drawGoalDoor, drawMechanism, drawProp, drawRobot, drawRobotPortal, clipAbove, clipBelow } from '../challengeRender.ts'
+import { doorChevrons, drawGoal, drawGoalDoor, drawMechanism, drawShovebot, drawRobotPortal, clipAbove, clipBelow } from '../challengeRender.ts'
 import { mechanismCornerRadii } from '../mechanismAppearance.ts'
 import { pressurePlatePosition } from '../pressurePlateMount.ts'
 import { drawFloatSwitchArm } from '../floatSwitch.ts'
@@ -70,8 +71,8 @@ import { CLIMBER_Z, ladderPassages, ladderSolid, seatOnPixels } from './ladders3
 import { smooth } from '../athleteRig.ts'
 import { ladderMantleProgress, LEDGE_CATCH_TIME, LEDGE_CLIMB_TIME } from '../ledge.ts'
 import type { LadderFixings } from './ladders3d.ts'
-import { AWAKENING_SECONDS, GOAL_OPEN_SECONDS, ENTRANCE_WALK_SECONDS, ROBOT_BAY_WIDTH_SCALE, awakeningProgress, chargingBayOpening, doorwayEntrance, drawChargingBayCover,
-  drawDoorChevrons, drawDoorway, entranceDoor, entranceOpening, entranceVisibility, goalDoor, goalEase } from '../goal.ts'
+import { GOAL_OPEN_SECONDS, ROBOT_BAY_WIDTH_SCALE, doorwayEntrance, drawChargingBayCover,
+  drawDoorChevrons, drawDoorway, entranceDoor, entranceOpening, goalDoor, goalEase } from '../goal.ts'
 import { drawImpactEffects, drawSparkEffects } from '../impactRender.ts'
 import { splashSolids, type SplashSurface } from './splash3d.ts'
 import { drawGadgets } from '../gadgetRender.ts'
@@ -93,7 +94,7 @@ import type { View3D } from './space.ts'
 import { sampleWaterSurface, WATER_STEP } from '../waterSurface.ts'
 import { drawWallPipeRust } from '../wallPipes.ts'
 import { pipeFittings, pipeSolids } from './pipes3d.ts'
-import { BAY_FRONT_Z, POD_SLEEP_Z, bayHousing, podLift } from './bays3d.ts'
+import { BAY_FRONT_Z, bayHousing } from './bays3d.ts'
 import { drawChargingCradle } from '../goal.ts'
 import { drawLoosePanels, hangingPanels } from '../wallLoosePanels.ts'
 import { Gl3D, MAX_LAMPS } from './gl3d.ts'
@@ -105,6 +106,14 @@ import type { Rect as SideRect } from './strips3d.ts'
 import { castsOnThings } from './compare.ts'
 import { bodyMeets, convexHull, type Body } from './strips3d.ts'
 import type { Fitting } from './fields3d.ts'
+import { androidSolid, heelContacts } from './android3d.ts'
+import { shovebotSolid, looseSleeve } from './equipment3d.ts'
+import { androidMaterials, type AndroidMaterials } from '../androidArtwork.ts'
+import { repulsorBotPresentation } from '../repulsorBotRig.ts'
+import { drawRepulsorSignals } from '../repulsorBotRender.ts'
+import { ROBOT_PALETTE } from '../equipmentPalette.ts'
+import { bodySize } from '../sizeFrame.ts'
+import { wallFrameAngle } from '../wallFrame.ts'
 import { MeshBuilder, type MeshRange } from './meshes.ts'
 import { pixelGrid, snapLength, snapRect } from '../pixelGrid.ts'
 import { buildStructure, structureShapes } from './structure.ts'
@@ -119,10 +128,6 @@ export const WALL_SHARE = .17
 export const BEAM_SHARE = .4
 /** A ceiling hatch's art, at the cut over the ladder that goes up through it. */
 const HATCH_Z = CUT_Z - 1
-/** How far through stepping forward out of its pod a waking robot is: as the glass opens, to the end of waking. */
-const podStepOut = (elapsed: number) => Math.max(0, Math.min(1, (elapsed - 2.45) / (AWAKENING_SECONDS - 2.45)))
-/** Where a robot going through a door ends: in the opening, just in front of the door's art on the wall. */
-const DOORWAY_Z = WALL_Z - 1
 /** How proud of the wall a plate fixed to it stands, for its slim shadow only: signs, boards, placards and door frames are drawn on the wall's plane. */
 export const PLATE_DEPTH = 3
 
@@ -291,6 +296,10 @@ const WALL_ART: PlaneSpec = { z: WALL_Z, share: 1, anySide: false, self: 0 }
  * shaft across one read as a warm patch on the grey.
  */
 const CUT: PlaneSpec = { z: CUT_Z, share: 0, anySide: false, self: 0 }
+// Keep the painted bars between the terrain face and the gate solid. Only
+// offset the depth test so a retracting gate stays aligned with its opening.
+const MECHANISM_FRONT = CUT_Z + .1
+const GATE_FACE: PlaneSpec = { ...CUT, depthZ: (CUT_Z + MECHANISM_FRONT) / 2 }
 /**
  * Ground cover stands in rows through the room's depth, each on its own plane, behind the side view's own row on the
  * fronts at the cut: a planted top is ground with grass across it, the last row against whatever is behind (the owner:
@@ -308,8 +317,10 @@ const COVER_ROWS: readonly PlaneSpec[] = [-6, 30, 66, 102].map(z => ({ z, share:
  */
 const WATER_FRONT: PlaneSpec = { z: CUT_Z, depthZ: -BALL_NEAR - 10, share: 1, anySide: false, self: 0, glass: true }
 const PLAY: PlaneSpec = { z: 0, share: 1, anySide: true, self: 0 }
-/** Effects in the play plane, soft or translucent (sparks, impact and EMP rings, gadget beams, splashes, dust): glass. */
-const EFFECTS: PlaneSpec = { ...PLAY, glass: true }
+/** Art on the play plane that tests depth without writing it. Order it behind
+ * movable bodies for pickups and signs, in front for sparks and beams. */
+const PLAY_ART: PlaneSpec = { ...PLAY, glass: true }
+const EFFECTS = PLAY_ART
 /**
  * Matter in the air (landing and slide dust, debris, splash spray): glass like the effects, but not light. It takes
  * the room's light and shade as today's draws it, and no shadow, so dust over a floor's top keeps its value there.
@@ -399,7 +410,7 @@ export class World3DFrame {
     /** What each ladder is fixed to (ladders3d.ts). */
     ladderFixings: LadderFixings[] }
   private revision = 0
-  private playerZ = 0
+  private actorZ = new WeakMap<Player, number>()
   private loose = new MeshBuilder()
   private silhouettes: Silhouettes = new WeakMap()
   /** Each lamp's kept field (lamps()). */
@@ -408,7 +419,7 @@ export class World3DFrame {
   private regionRect?: { x: number; y: number; w: number; h: number; zoom: number }
   /** The sun's structure shadows, kept like a lamp's: over the view and a margin, built again when the view leaves it. */
   private sunField?: { key: string; rect: { x: number; y: number; w: number; h: number }; field: Omit<FieldPlan, 'strips'> }
-  /** Where the robot stands in the room's depth, eased between the play plane and a ladder. */
+  /** Both androids ease between the play plane and the ladder independently. */
   private environment = new EnvironmentLighting()
   private panels: ReturnType<typeof hangingPanels> = []
   private told = new Set<string>()
@@ -562,26 +573,35 @@ export class World3DFrame {
     const p = run.player
     // Stepping off at a deck it comes forward to the play plane over the pull-up's second half, once it is out of the
     // passage; lowering onto a ladder it goes back to the wall first, before it goes down the passage.
-    const m = p.mantle, lowering = m?.descending?.climbable && !m.descending.climbable.rope
-    const toward = p.climbing && !p.climbing.rope ? 1 : m?.ladder ? 1 - smooth((ladderMantleProgress(m.time, m.ladder.entry) - .4) / .6)
-      : lowering ? smooth(m.time / ((LEDGE_CATCH_TIME + LEDGE_CLIMB_TIME) * .5)) : 0
-    this.playerZ += (toward * CLIMBER_Z - this.playerZ) * (1 - Math.exp(-Math.max(0, dt) / .08))
-    let playerZ = this.playerZ
-    // Through a door (not the overlook's open edge) the robot turns its back and walks in, and comes
-    // out stepping toward us in profile (poses/doorwayPose.ts).
-    // The bus is boarded through its side: the robot walks on into it at the play plane (bus3d.ts).
+    const ladderDepth = (actor: Player) => {
+      const m = actor.mantle, lowering = m?.descending?.climbable && !m.descending.climbable.rope
+      const toward = onLadder(actor) ? 1 : m?.ladder ? 1 - smooth((ladderMantleProgress(m.time, m.ladder.entry) - .4) / .6)
+        : lowering ? smooth(m.time / ((LEDGE_CATCH_TIME + LEDGE_CLIMB_TIME) * .5)) : 0
+      const target = toward * CLIMBER_Z, previous = this.actorZ.get(actor) ?? target
+      const z = previous + (target - previous) * (1 - Math.exp(-Math.max(0, dt) / .08))
+      this.actorZ.set(actor, z)
+      return z
+    }
+    const passages = framePassages(run), passage = passages.player
     const boardingBus = !!run.exit && !run.hub && level.goal?.kind === 'bus'
-    const throughDoor = !!run.exit && !run.exit.hatch && !boardingBus && (!!run.hub || level.goal?.kind !== 'overlook')
-    const steppingOut = !run.started && !!run.entrance && doorwayEntrance(level.entrance) && !run.entrance.kind
-    if (throughDoor) playerZ = DOORWAY_Z * doorwayWalkIn(run.exit!.elapsed)
-    else if (run.exit && !run.exit.hatch && !boardingBus) playerZ = DOORWAY_Z * goalEase(run.exit.elapsed / .5)
-    else if (steppingOut) playerZ = DOORWAY_Z * (1 - goalEase(run.entrance!.elapsed / ENTRANCE_WALK_SECONDS))
-    else if (!run.started && run.entrance?.kind === 'charging-bay') playerZ = POD_SLEEP_Z * (1 - goalEase(podStepOut(run.entrance.elapsed)))
+    const playerZ = passage?.z ?? (run.exit && !run.exit.hatch && !boardingBus
+      ? (WALL_Z - 1) * goalEase(run.exit.elapsed / .5) : ladderDepth(p))
+    // Move a waking headlamp with its actual helmet, including the pod floor.
+    // Keep these offsets local to the room renderer and its light masks.
+    let adjusted: LightSource[] | undefined
+    for (const [i, source] of sources.entries()) {
+      if (source.robot === undefined || !source.fade) continue
+      const robot = run.robots[source.robot]
+      if (!robot?.awakening) continue
+      const step = passages.robot(robot)
+      if (!step) continue
+      const mount = robotHeadlightPose(robot, step.pose.head)
+      adjusted ??= sources.slice()
+      adjusted[i] = { ...source, x: mount.x, y: mount.y - step.lift }
+    }
+    sources = adjusted ?? sources
     const ROBOT: PlaneSpec = { z: playerZ, share: 1, anySide: true, self: PLAYER_ID }
     const held = run.exit || !run.started && run.entrance ? undefined : heldRobot(run)
-    const drawRobotLayers = (r: RobotState, i: number, layers: AthleteLayers) => drawRobot(ctx, r, run.activeTime, r.seesPlayer, !powerOut(run) && !r.deactivated && !run.gadgets.disabled.has(r), paint,
-      sources.find(light => light.robot === i)?.fade ?? 0, layers)
-
     // Loose solids, drawn; then what only casts shadows.
     const loose = this.loose
     loose.reset()
@@ -658,14 +678,40 @@ export class World3DFrame {
     // Where each crate stands on the screen, for its cube here and its front art below (props3d.ts).
     const seats = crateSeats(run.props, view)
     for (const [i, prop] of run.props.entries()) {
-      if (prop.gadget) continue
       // A prop's x is its middle and y its bottom; its size bounds it however it is turned.
       if (prop.x + prop.size < seenX0 || prop.x - prop.size > seenX1 || prop.y + prop.size < seenY0 || prop.y - prop.size * 2 > seenY1) continue
-      if (prop.kind === 'box') crateSolid(loose, prop, propId(i), seats.get(prop))
+      if (prop.gadget) looseSleeve(loose, prop)
+      else if (prop.kind === 'box') crateSolid(loose, prop, propId(i), seats.get(prop))
       else ballSolid(loose, prop, propId(i))
     }
+    const inView = (x: number, y: number, margin: number) => x + margin >= seenX0 && x - margin <= seenX1 && y + margin >= seenY0 && y - margin <= seenY1
+    for (const r of run.robots) if (!r.actor && inView(r.x, r.y, 80)) shovebotSolid(loose, r)
     // Crates and balls take all of a lamp, as today's props do: at half they read a shade darker than today's at night.
     meshes.set('props', { buffer: 'loose', range: loose.range(propsStart), share: 1, thing: true })
+    // A body is a single depth-tested draw. During a grapple the solved arms
+    // straddle the other body, replacing the interleaved 2D drawing passes.
+    let bodyIndex = 0
+    const drawBody = (actor: Player, pose: AthletePose, colors: AndroidMaterials, z: number, floor: number, clinch: boolean, powered?: boolean, step?: Passage) => {
+      if (step?.opacity === 0) return
+      if (framesReported) {
+        const size = bodySize(actor)
+        reportHead(ctx.canvas, () => ctx.getTransform().translate(actor.x, actor.y - (step?.lift ?? 0)).rotate(wallFrameAngle(actor.wall) * 180 / Math.PI)
+          .scale(actor.facing * size, (actor.inverted ? -1 : 1) * size), pose.head, step?.opacity ?? 1, colors.face)
+      }
+      const name = 'android' + bodyIndex++
+      if (step || Math.abs(z) < .5) {
+        const contact = loose.start()
+        heelContacts(loose, actor, pose, step)
+        if (loose.start() > contact) {
+          meshes.set(name + 'Contact', { buffer: 'loose', range: loose.range(contact), glass: true, share: 1 })
+          recorder.mesh(name + 'Contact')
+        }
+      }
+      const start = loose.start()
+      const android = androidSolid(loose, actor, pose, colors, z, floor, clinch, powered, view.restZoom ?? view.zoom, step)
+      meshes.set(name, { buffer: 'loose', range: loose.range(start), share: 1, thing: true, android })
+      recorder.mesh(name)
+    }
     // The bus at the end (bus3d.ts): its body and wheels, and the ground in its shade.
     // The road's drop below the stop: its bed where the level cuts one (busRoad.ts).
     const roadDrop = level.goal?.kind === 'bus' ? busRoadDrop(level.goal, level.platforms) : 0
@@ -685,7 +731,7 @@ export class World3DFrame {
     const mechanismsStart = loose.start()
     for (const [i, m] of run.mechanisms.entries())
       // The front stands a hair behind the cut, so today's art drawn there wins the depth test.
-      loose.box(m.x, m.y, CUT_Z + .1, m.x + m.definition.w, m.y + m.definition.h, WALL_Z, slabFaces(m.definition.kind === 'gate' ? '#8f9e98' : '#b3a28d'), MECHANISM_ID + (i % 50))
+      loose.box(m.x, m.y, MECHANISM_FRONT, m.x + m.definition.w, m.y + m.definition.h, WALL_Z, slabFaces(m.definition.kind === 'gate' ? '#8f9e98' : '#b3a28d'), MECHANISM_ID + (i % 50))
     meshes.set('mechanisms', { buffer: 'loose', ground: true, range: loose.range(mechanismsStart) })
     // Pressure and gravity plates: today's base and pad (or emitter) as slabs on the floor, ceiling or wall face they
     // are mounted on, through its depth (PAD_MARGIN); a pressure plate's pad sinks toward the face when pressed. At
@@ -700,7 +746,7 @@ export class World3DFrame {
       const { x, y } = pressurePlatePosition(plate, run.mechanisms), side = plate.facing ?? (plate.ceiling ? 'ceiling' : 'floor')
       plateSpots.push({ side, x, y: side === 'floor' && !plate.mount ? seatedPlateY(x, y, plate.w, level.platforms) : y, length: plate.w })
     }
-    const onPlates = plateSpots.length ? looseBodies(run, (bx0, by0, bx1, by1) => plateSpots.some(({ side, x, y, length }) => {
+    const onPlates = plateSpots.length ? looseBodies(run, passages, (bx0, by0, bx1, by1) => plateSpots.some(({ side, x, y, length }) => {
       const [x0, y0, x1, y1] = side === 'floor' || side === 'ceiling' ? [x, y - 12, x + length, y + 12] : [x - 12, y, x + 12, y + length]
       return bx1 >= x0 && bx0 <= x1 && by1 >= y0 && by0 <= y1
     })) : []
@@ -839,10 +885,6 @@ export class World3DFrame {
       // The lamps' haze in the air, over everything on the wall (its cables, lettering, plates and displays), as
       // today's light reaches them: drawn before them, a cable and a coin meter stayed dark in a lit cone.
       if (night) recorder.effect('beam')
-      on(PLAY, () => paint(ctx, 0, () => { for (const pickup of run.pickups) drawPickup(ctx, pickup, run.pickupTime, 'thing') }))
-      // A pickup's collection ring is an effect, its own light: lit as the play plane's art, its arc over a floor's top
-      // took the floor's shadow inside the solid and drew nearly black.
-      on(EFFECTS, () => effect(ctx, 1, () => { for (const pickup of run.pickups) drawPickup(ctx, pickup, run.pickupTime, 'ring') }))
       // The lamps are on the wall, as today's: the glow over the wall's artwork, then today's bell, its lens at the light's
       // origin, so the wedge starts at the lens.
       on(WALL, () => {
@@ -862,10 +904,11 @@ export class World3DFrame {
       COVER_ROWS.forEach((row, i) => { if (retained.scenes.has(`cover${i}`)) on(row, () => paint(ctx, 0, () => recorder.scene(`cover${i}`))) })
       // Gates and lifts: their faces through the room, then today's art on their fronts at the cut.
       recorder.mesh('mechanisms')
-      on(CUT, () => paint(ctx, 0, () => {
+      paint(ctx, 0, () => {
         const corners = mechanismCornerRadii(run)
-        for (const [i, m] of run.mechanisms.entries()) drawMechanism(ctx, m, corners[i])
-      }, false))
+        for (const [i, m] of run.mechanisms.entries())
+          on(m.definition.kind === 'gate' ? GATE_FACE : CUT, () => drawMechanism(ctx, m, corners[i]))
+      }, false)
       recorder.mesh('pads')
       // Force fields: the emitters' heads on the wall and their lenses.
       recorder.mesh('rails')
@@ -878,88 +921,87 @@ export class World3DFrame {
       } })
       // The sheets and their near edge are drawn later, after the things that can stand in them. Today's cap art is
       // not drawn: the emitters are heads on the back wall, with their lenses.
-      on(PLAY, () => {
-        if (level.goal && level.goal.kind !== 'bus') drawGoal(ctx, level.goal, run.goalLit, paint)
-        for (const state of run.floatSwitches) drawFloatSwitchArm(ctx, state, paint)
-      })
       const hatch = run.exit?.hatch
       recorder.mesh('ladders')
       on(HATCH, () => paint(ctx, 0, () => { for (const [i, ladder] of level.climbables.ladders.entries())
         if (ladder.hatch) drawCeilingHatch(ctx, ladder, hatch?.ladder === i ? ceilingHatchOpening(run.exit!.elapsed) : 0) }))
-      on(PLAY, () => {
+      // Test against the room at the play plane, but leave depth untouched for
+      // the props and figures drawn next. Even the far arm, a climber at the
+      // wall or Shovebot's recessed wheels must cover a pickup completely.
+      on(PLAY_ART, () => {
+        if (run.pickups.length) {
+          paint(ctx, 0, () => { for (const pickup of run.pickups) drawPickup(ctx, pickup, run.pickupTime, 'thing') })
+          effect(ctx, 1, () => { for (const pickup of run.pickups) drawPickup(ctx, pickup, run.pickupTime, 'ring') })
+        }
+        const goal = level.goal
+        if (goal?.kind === 'bus') paint(ctx, .65, () => drawBusStopSign(ctx, goal))
+        else if (goal) drawGoal(ctx, goal, run.goalLit, paint)
+        for (const state of run.floatSwitches) drawFloatSwitchArm(ctx, state, paint)
         paint(ctx, 0, () => {
-          for (const b of run.props) if (b.gadget) drawProp(ctx, b)
           // A rope's pins stand where its rope does, in the middle of the depth (the owner: "Rope anchors on terrain
           // should be mid plane consistently"): on a deck's top a pin shows on the top, part way back, and the part of
           // it inside the solid is hidden. Drawn in front of the structure's fronts they read as stuck on its face.
           drawRopes(ctx, p, level.climbables)
         })
+      })
+      on(PLAY, () => {
         // Crates and balls as solids; a crate's front art on its own plane, at its front.
         recorder.mesh('props')
         for (const [i, b] of run.props.entries()) if (!b.gadget && b.kind === 'box')
           on({ z: propDepth(b).front, share: 1, anySide: false, self: propId(i) }, () => paint(ctx, 0, () => drawCrateFront(ctx, b, seats.get(b))))
         recorder.mesh('water')
-        // In a hold the two bodies are drawn a layer at a time: the player's far arm behind Rbot, Rbot's near arm
-        // over the player, and the player's near arm outside that, on Rbot (clinch.ts heldRobot). Both stand on the
-        // play plane, where what is drawn later covers.
-        if (held) on(ROBOT, () => paint(ctx, playerExposure, () => drawAthlete(ctx, p, ink, undefined, 'far-arm')))
         for (const [i, r] of run.robots.entries()) {
-          const draw = () => drawRobotLayers(r, i, r === held ? 'without-near-arm' : 'all')
-          // Rbot coming out of its portal steps toward us out of the doorway, as the robot does.
-          const out = r.entrance && r.definition.kind === 'repulsor' && !r.definition.chargingBay ? r.entrance : undefined
-          // Rbot asleep in its pod stands inside it and comes forward out of it as the glass opens.
-          // It stands on the pod's floor, and steps down off it.
-          if (r.awakening && r.definition.kind === 'repulsor' && r.definition.chargingBay) {
-            const z = POD_SLEEP_Z * (1 - goalEase(podStepOut(r.awakening.elapsed)))
-            on({ ...FIGURE, z }, () => { ctx.save(); ctx.translate(0, -podLift(z)); draw(); ctx.restore() })
+          const powered = !powerOut(run) && !r.deactivated && !run.gadgets.disabled.has(r)
+          const lamp = sources.find(light => light.robot === i), fade = lamp?.fade ?? 0
+          if (!r.actor) {
+            if (inView(r.x, r.y, 80)) on(FIGURE, () => drawShovebot(ctx, r, run.activeTime, r.seesPlayer, powered, paint, fade, true))
             continue
           }
-          if (!out) { on(r.actor && onLadder(r.actor) ? { ...FIGURE, z: CLIMBER_Z } : FIGURE, draw); continue }
-          const progress = out.elapsed / ENTRANCE_WALK_SECONDS
-          on({ ...FIGURE, z: DOORWAY_Z * (1 - goalEase(progress)) }, () =>
-            withPresentedPose(out.player, doorwayStepOutPose(presentedAthletePose(out.player), progress, DOORWAY_Z), draw))
+          const actor = r.entrance?.player ?? r.actor
+          if (!inView(actor.x, actor.y, 96 * bodySize(actor))) continue
+          const step = passages.robot(r), z = step?.z ?? ladderDepth(actor)
+          const pose = step?.pose ?? repulsorBotPresentation(r).pose
+          on({ ...FIGURE, z }, () => drawBody(actor, pose, androidMaterials(ROBOT_PALETTE.body), z, 0, held === r, powered, step))
+          // Project the lamp and warning with the body, just ahead of the near gauntlet.
+          on({ ...EFFECTS, z, depthZ: z - 16 }, () => drawRepulsorSignals(ctx, r, powered, paint, fade, lamp))
         }
         on(MATTER, () => drawImpactEffects(ctx, run, paint))
       })
-      const drawPlayer = (actor: Player, pose?: AthletePose, layers: AthleteLayers = 'all') => {
-        paint(ctx, playerExposure, () => drawAthlete(ctx, actor, ink, pose, layers))
-        if (playerExposure) paint(ctx, 1, () => drawAthleteLights(ctx, actor, ink, pose), true, athleteLightBounds(actor))
+      // Hatch clips, outdoor endings and bus steps retain their composited artwork.
+      const drawPlayer = (actor: Player) => {
+        paint(ctx, playerExposure, () => drawAthlete(ctx, actor, ink))
+        if (playerExposure) paint(ctx, 1, () => drawAthleteLights(ctx, actor, ink), true, athleteLightBounds(actor))
       }
       on(ROBOT, () => {
-        if (!run.started && run.entrance) {
-          const entrance = run.entrance, waking = entrance.kind === 'charging-bay'
+        if (passage) {
+          drawBody(run.entrance?.player ?? p, passage.pose, androidMaterials(ink), playerZ, playerExposure, false, undefined, passage)
+        } else if (!run.started && run.entrance) {
           ctx.save()
-          if (entrance.hatch) clipAbove(ctx, entrance.hatch.ladder.top)
-          else ctx.globalAlpha *= waking ? .45 + .55 * chargingBayOpening(entrance.elapsed) : entranceVisibility(entrance.elapsed)
-          // In its pod the robot stands on the pod's floor, and steps down off it.
-          if (waking) ctx.translate(0, -podLift(playerZ))
-          drawPlayer(entrance.player, waking ? doorwayStepOutPose(awakeningPose(entrance.player, awakeningProgress(entrance.elapsed)), podStepOut(entrance.elapsed), POD_SLEEP_Z)
-            : steppingOut ? doorwayStepOutPose(presentedAthletePose(entrance.player), entrance.elapsed / ENTRANCE_WALK_SECONDS, DOORWAY_Z) : undefined); ctx.restore()
+          if (run.entrance.hatch) clipAbove(ctx, run.entrance.hatch.ladder.top)
+          drawPlayer(run.entrance.player)
+          ctx.restore()
         } else if (run.exit) {
           ctx.save()
           if (run.exit.hatch) clipBelow(ctx, level.climbables.ladders[run.exit.hatch.ladder]?.top ?? -Infinity)
-          else if (!boardingBus) ctx.globalAlpha = throughDoor ? doorwayExitOpacity(run.exit.elapsed) : 1 - goalEase((run.exit.elapsed - .25) / .5)
+          else if (!boardingBus) ctx.globalAlpha = 1 - goalEase((run.exit.elapsed - .25) / .5)
           // Boarding, it steps up onto the bus's door step as it reaches the doorway (already in it, so it never stands raised in
           // play), before the body hides it.
           if (boardingBus) ctx.translate(0, -BUS_STEP_UP * (.5 + .5 * smooth(run.exit.elapsed / BUS_STEP_SECONDS)))
           // Aboard the bus it is the passenger seen through the rear window; the robot outside is drawn no more.
-          if (!(boardingBus && run.busDeparture)) drawPlayer(p, throughDoor ? doorwayExitPose(presentedAthletePose(p), run.exit.elapsed) : undefined)
+          if (!(boardingBus && run.busDeparture)) drawPlayer(p)
           ctx.restore()
         } else {
           on(MATTER, () => drawMovementEffects(ctx, p, paint, true))
           const glance = idleGlance(p, run.activeTime, robotsStir(run))
-          drawPlayer(p, glance?.face ? glancePose(presentedAthletePose(p), glance) : undefined, held ? 'body' : 'all')
-          if (held) { on(FIGURE, () => drawRobotLayers(held, run.robots.indexOf(held), 'near-arm')); paint(ctx, playerExposure, () => drawAthlete(ctx, p, ink, undefined, 'near-arm')) }
+          const pose = presentedAthletePose(p)
+          drawBody(p, glance?.face ? glancePose(pose, glance) : pose, androidMaterials(ink), playerZ, playerExposure, !!held)
         }
       })
       on(PLAY, () => {
         on(EFFECTS, () => drawSparkEffects(ctx, run, effect))
-        on(EFFECTS, () => drawGadgets(ctx, run, effect, playerExposure))
-        // The bus (bus3d.ts): its stop's sign on the play plane, its solid, and today's rear view on its back, standing on
-        // its wheels. The robot boards through its side, at the play plane, and is hidden inside it.
+        on({ ...EFFECTS, depthZ: -16 }, () => drawGadgets(ctx, run, effect, playerExposure))
+        // The robot boards through the side of the bus and is hidden inside it.
         if (level.goal?.kind === 'bus') {
-          const goal = level.goal
-          paint(ctx, .65, () => drawBusStopSign(ctx, goal))
           recorder.mesh('bus-shade'); recorder.mesh('bus')
           if (bus) on({ z: bus.z, share: 1, anySide: false, self: BUS_ID }, () => paint(ctx, .65, () => drawBusStanding(ctx, bus.x, bus.ground, bus.scale, bus.door,
             bus.cabin && run.busDeparture ? { actor: run.busDeparture.passenger, cabin: bus.cabin } : undefined)))
@@ -1017,7 +1059,7 @@ export class World3DFrame {
       ...sources.filter(light => light.fade > 0 && lightReachesView(light, viewBounds)).map(light => lampRegion(light, mask)),
       ...night ? [] : [sunRegion(mask)],
     ]
-    const bodies = looseBodies(run, (bx0, by0, bx1, by1) => {
+    const bodies = looseBodies(run, passages, (bx0, by0, bx1, by1) => {
       const box: Body = { points: [[bx0, by0], [bx1, by0], [bx1, by1], [bx0, by1]], opacity: 1 }
       return reaching.some(region => bodyMeets(box, region))
     })

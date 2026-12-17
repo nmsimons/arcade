@@ -41,7 +41,7 @@ test('installed assets, deep routes, file saves, and fullscreen work without a s
     let page = await app.firstWindow()
     const errors = []
     page.on('pageerror', error => errors.push(error.message))
-    await expect(page.getByRole('heading', { level: 1, name: 'Dream Large Arcade' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Bring a Controller' })).toBeVisible()
     expect(await app.evaluate(({ app }) => app.commandLine.hasSwitch('no-sandbox'))).toBe(false)
     expect(await app.evaluate(({ Menu }) => Menu.getApplicationMenu() !== null)).toBe(process.platform === 'darwin')
     await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toHaveCount(0)

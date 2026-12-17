@@ -43,7 +43,7 @@ test('unpublished downloads show availability honestly while browser games stay 
   await expect(section.getByRole('status')).toHaveText('Desktop downloads are coming soon.')
   await expect(section.getByRole('link')).toHaveCount(0)
   await page.getByRole('link', { name: 'Play in browser', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Hard Vacuum', exact: true })).toBeFocused()
+  await expect(page.getByRole('button', { name: 'L.A.B. Experiments', exact: true })).toBeFocused()
 })
 
 test('missing Mac assets stay unavailable and API failures retain a releases fallback', async ({ page }) => {
@@ -63,7 +63,7 @@ test('homepage links to the separate downloads page without checking releases or
   const requests = []
   page.on('request', request => requests.push(request.url()))
   await page.goto('/')
-  await expect(page.getByRole('button', { name: 'Hard Vacuum', exact: true })).toBeFocused()
+  await expect(page.getByRole('button', { name: 'L.A.B. Experiments', exact: true })).toBeFocused()
   await expect(page.getByRole('region', { name: 'Play offline on your computer' })).toHaveCount(0)
   const link = page.getByRole('link', { name: 'Downloads', exact: true })
   await expect(link).toHaveAttribute('href', '/downloads/')

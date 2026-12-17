@@ -102,7 +102,7 @@ const PLAY_KEYS = new Set(['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight', 'KeyW', 'A
 export function UntitledJumpingGame({ onExit }: { onExit: () => void }) {
   useEffect(() => {
     const title = document.title
-    document.title = `${LAB_NAME} | Dream Large Arcade`
+    document.title = `${LAB_NAME} | ${title}`
     return () => { document.title = title }
   }, [])
   useWallTextFont()

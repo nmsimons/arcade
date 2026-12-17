@@ -1,5 +1,9 @@
 /* Arcade-owned loading and recovery share the selector's neutral materials. */
-.arcade-route-overlay { position: fixed; padding: 24px; }
+.arcade-route-overlay {
+  position: fixed; padding: 24px; align-items: center; justify-content: center;
+  background: radial-gradient(ellipse at 50% 5%, #fcfaf4, #e8e7df 75%);
+  color: #293c3d; font-family: 'Trebuchet MS', 'Segoe UI', sans-serif; scrollbar-color: #85918a #e8e7df;
+}
 .arcade-route-panel {
   width: min(30rem, 100%);
   margin: auto;

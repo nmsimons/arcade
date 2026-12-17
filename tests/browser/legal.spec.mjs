@@ -29,9 +29,9 @@ test.describe('public policy documents', () => {
 test('homepage policy links are reachable and open with the keyboard', async ({ page }) => {
   for (const [path, heading] of policies) {
     await page.goto('/')
-    await expect(page).toHaveTitle('Dream Large Arcade')
-    await expect(page.locator('.arcade-brand-name')).toHaveText('Dream Large')
-    await expect(page.getByRole('button', { name: 'Hard Vacuum', exact: true })).toBeFocused()
+    await expect(page).toHaveTitle('Bring a Controller')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName('Bring a Controller')
+    await expect(page.getByRole('button', { name: 'L.A.B. Experiments', exact: true })).toBeFocused()
     await page.keyboard.press('End')
     if (path === 'privacy.html') await page.keyboard.press('Shift+Tab')
     const link = page.getByRole('link', { name: heading, exact: true })
@@ -46,7 +46,7 @@ test('homepage policy links are reachable and open with the keyboard', async ({ 
 test('controller navigation can select and open a homepage policy link', async ({ page }) => {
   await setup(page, undefined, 'standard', '/')
   for (let i = 0; i < 4; i++) await tap(page, 13)
-  await expect(page.getByRole('link', { name: 'Piggy Banks Online', exact: true })).toBeFocused()
+  await expect(page.getByRole('link', { name: 'Visit piggybanksonline.com', exact: true })).toBeFocused()
   await tap(page, 13)
   await expect(page.getByRole('link', { name: 'Downloads', exact: true })).toBeFocused()
   await tap(page, 13)

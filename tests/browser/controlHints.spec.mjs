@@ -119,13 +119,17 @@ test('the floor docking label can be tapped on a small screen without a floating
 
 test('arcade and loading prompts follow connection state; unsupported pads keep keyboard hints', async ({ page }) => {
   await setup(page, freshExpedition(), 'standard', '/')
+  await tap(page, 13) // Hard Vacuum follows the featured game.
   const help = page.locator('.menu-help')
+  await expect(help).toContainText('Controller connected')
   await expect(help).toContainText('A / ×'); await expect(help).not.toContainText('Enter')
   await connection(page, false)
+  await expect(help).toContainText('Best with a controller')
   await expect(help).toContainText('Enter'); await expect(help).not.toContainText('D-pad')
   await connection(page, true)
   await page.evaluate(() => { window.testPad.mapping = '' }); await page.clock.runFor(64)
   await expect(help).toContainText('Enter')
+  await expect(help).not.toContainText('Controller connected')
   await page.evaluate(() => { window.testPad.mapping = 'standard' }); await page.clock.runFor(64)
   let release
   const pending = new Promise(resolve => { release = resolve })

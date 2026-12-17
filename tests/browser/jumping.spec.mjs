@@ -340,7 +340,7 @@ test('keyboard walks and runs, taps low and holds higher without repeating on la
   await page.clock.runFor(700); await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog', { name: 'Game paused' })).toBeVisible()
   await page.getByRole('button', { name: 'Back to arcade' }).click()
-  await expect(page.getByRole('heading', { name: 'Dream Large Arcade' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Bring a Controller' })).toBeVisible()
   expect(errors).toEqual([])
 })
 

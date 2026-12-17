@@ -115,6 +115,7 @@ test('right stick scrolls long controls and selecting an offscreen action brings
 test('controller operates the arcade selector and a held launch button cannot start a second screen',async({page})=>{
   await setup(page,freshExpedition(),'standard','/')
   await tap(page,13)
+  await tap(page,13)
   await expect(page.getByRole('button',{name:'Bumper Ball',exact:true})).toBeFocused()
   await tap(page,12);await hold(page,0,1,700)
   await expect(page.getByRole('button',{name:'Continue expedition',exact:true})).toBeFocused()

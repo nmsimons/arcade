@@ -20,8 +20,8 @@ for(const [path,title]of games) test(`${path}: direct route, rendering and exit`
       await page.keyboard.press('Escape')
       await page.getByRole('dialog',{name:'Game paused',exact:true}).getByRole('button',{name:'Back to arcade',exact:true}).click()
     }
-    await expect(page.getByRole('heading',{name:'Dream Large Arcade'})).toBeVisible()
-    await expect(page.getByRole('button',{name:'Hard Vacuum',exact:true})).toBeFocused()
+    await expect(page.getByRole('heading',{name:'Bring a Controller'})).toBeVisible()
+    await expect(page.getByRole('button',{name:'L.A.B. Experiments',exact:true})).toBeFocused()
   }
   expect(errors).toEqual([])
 })
@@ -34,7 +34,7 @@ test('LAB opens at /lab from the selector and retired URLs return to the arcade'
   for(const path of ['/untitled-jumping-game','/untitled-jumping-game/builder','/games/untitled-jumping-game','/games/lab']) {
     await page.goto(path)
     await expect(page).toHaveURL(/\/$/)
-    await expect(page.getByRole('heading',{name:'Dream Large Arcade',exact:true})).toBeVisible()
+    await expect(page.getByRole('heading',{name:'Bring a Controller',exact:true})).toBeVisible()
   }
 })
 
@@ -53,9 +53,9 @@ test('the facility is the game: the development-only library returns to /lab, an
 test('selector loads no games and navigation restores keyboard focus',async({page})=>{
   const scripts=[];page.on('request',r=>{if(r.resourceType()==='script')scripts.push(r.url())})
   await page.goto('/')
-  await expect(page.getByRole('button',{name:'Hard Vacuum',exact:true})).toBeFocused()
+  await expect(page.getByRole('button',{name:'L.A.B. Experiments',exact:true})).toBeFocused()
   expect(scripts.filter(url=>/Game-[^/]+\.js/.test(url))).toEqual([])
-  await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter')
+  await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowRight');await page.keyboard.press('Enter')
   await expect(page.getByRole('heading',{name:'BUMPER BALL',exact:true})).toBeVisible()
   await page.goBack()
   await expect(page.getByRole('button',{name:'Bumper Ball',exact:true})).toBeFocused()

@@ -2,7 +2,7 @@ import type { NamedObject } from './objectNames.ts'
 import { bodySize, enterSizeFrame, leaveSizeFrame, scaledPlatform } from './sizeFrame.ts'
 import type { PowerMode, SwitchSettings } from './switchPower.ts'
 import { finishPlayerStep, NEUTRAL_INPUT, STEP } from './model.ts'
-import { climbOutStep, HATCH_CLOSE_SECONDS, hatchClimbSeconds, shaftClimber, shaftLadder } from './hatch.ts'
+import { climbOutStep, hatchClimbSeconds, shaftClimber, shaftLadder } from './hatch.ts'
 import type { HatchExit } from './hatch.ts'
 import type { Ladder } from './climbables.ts'
 import type { Platform, Player } from './model.ts'
@@ -46,7 +46,7 @@ export const ROBOT_BAY_WIDTH_SCALE = 1.25
 /** `hatch`: the climb out of a floor hatch, stepped on its shaft ladder (hatch.ts), and how long it takes. */
 export interface EntranceAnimation { elapsed: number; player: Player; fromX: number; toX: number; kind?: 'charging-bay' | 'hatch'; hatch?: { ladder: Ladder; stepped: number; climbSeconds: number } }
 export const entranceDuration = (entrance: Pick<EntranceAnimation, 'kind' | 'hatch'>) => entrance.kind === 'charging-bay' ? AWAKENING_SECONDS
-  : entrance.hatch ? entrance.hatch.climbSeconds + HATCH_CLOSE_SECONDS : ENTRANCE_SECONDS
+  : entrance.hatch ? entrance.hatch.climbSeconds : ENTRANCE_SECONDS
 export const awakeningPower = (elapsed: number) => goalEase((elapsed - .45) / .7)
 export const awakeningProgress = (elapsed: number) => goalEase((elapsed - 1) / 1.35)
 export const chargingBayOpening = (elapsed: number) => goalEase((elapsed - 2.25) / 1)

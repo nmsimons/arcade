@@ -7,6 +7,8 @@ import { NEUTRAL_INPUT, STEP } from '../src/games/jumping/model.ts'
 import { setLadderHatch } from '../src/games/jumping/editor.ts'
 import { campaignProblems, courseWaysOn, parseCampaign } from '../src/games/jumping/campaign.ts'
 import { nextPlace, resolveCampaign } from '../src/games/jumping/facility.ts'
+import { presentedAthletePose } from '../src/games/jumping/athletePose.ts'
+import { ceilingHatchOpening, HATCH_RISE } from '../src/games/jumping/hatch.ts'
 import { entranceDuration } from '../src/games/jumping/goal.ts'
 
 // Hatches (hatch.ts): a course's second way out, through the ceiling at the top of a ladder, and an entrance that
@@ -52,6 +54,32 @@ test('at the top of a hatch ladder, Up climbs on through the ceiling and finishe
   assert.ok(plain.player.climbing && plain.player.y > 640 + 62)
 })
 
+test('the climber reaches the pull and leaves the hatch open through the transition', () => {
+  const run = createRun(room()), p = run.player, top = run.level.climbables.ladders[0].top
+  climbToHatch(run, 0)
+  let previous = 0, reached = false, passed = false
+  for (let frame = 0; frame < 8 / STEP && !run.finished; frame++) {
+    stepRun(run, up, STEP)
+    if (!run.exit?.hatch) continue
+    const opening = ceilingHatchOpening(run.exit.elapsed), pose = presentedAthletePose(p)
+    const height = point => p.y + point[1] - top
+    if (!previous && opening > 0) {
+      const hand = pose.frontArm.hand ?? pose.frontArm.end
+      assert.ok(Math.abs(hand[0]) <= 7 && Math.abs(height(hand) - 5) < 2, 'hand on the pull as the lid starts to swing')
+      reached = true
+    }
+    if (height(pose.head) <= 5 && p.y > top) {
+      assert.equal(opening, 1, 'the helmet and body pass through the fully open hatch')
+      passed = true
+    }
+    assert.ok(opening >= previous, 'the lid never swings back onto the climber')
+    previous = opening
+  }
+  assert.ok(run.finished && reached && passed)
+  assert.equal(previous, 1, 'the hatch stays open')
+  assert.ok(p.y < top - HATCH_RISE, 'the climber clears the visible shaft')
+})
+
 test('a hatch leads where it says when the run passes, while the exit door keeps its own way', () => {
   const levels = new Map([room(), parseLevel({ ...blankTrial(), id: 'next' })].map(level => [level.id, level]))
   const campaign = { start: 'hall', areas: [], wings: [], chained: {} }
@@ -81,6 +109,7 @@ test('a floor hatch entrance climbs the robot up out of the floor and onto it, a
   assert.equal(entrance.kind, 'hatch')
   assert.ok(entrance.player.climbing && entrance.player.y - 62 > 920, 'it starts on the shaft ladder, its head below the floor')
   const duration = entranceDuration(entrance)
+  assert.equal(duration, entrance.hatch.climbSeconds, 'control returns on landing with no closing delay')
   assert.ok(duration > 1 && duration < 2, `the climb out takes ${duration.toFixed(2)} s`)
   while (!run.started) stepRun(run, NEUTRAL_INPUT, 1 / 60)
   assert.deepEqual([entrance.player.x, entrance.player.y, entrance.player.grounded, !!entrance.player.climbing], [160, 920, true, false], 'standing at the entrance')

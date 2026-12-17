@@ -24,7 +24,7 @@ import { drawTerrainTrim, drawWallStripes } from './hazardStripes.ts'
 import { drawSlickTerrain } from './slickTerrain.ts'
 import { drawWallPipeRust, drawWallPipes } from './wallPipes.ts'
 import { drawChargingBay, ROBOT_BAY_WIDTH_SCALE } from './goal.ts'
-import { drawCeilingHatch } from './hatch.ts'
+import { drawCeilingHatch, HATCH_RISE, HATCH_WIDTH, SHAFT_COLOR, visibleLadder } from './hatch.ts'
 import { backWallPath, drawLandscape } from './environment.ts'
 import { drawTerrainGroundCover, drawTerrainGroundCoverSurface } from './terrainGroundCover.ts'
 import { drawCaveWall } from './caveWall.ts'
@@ -40,13 +40,18 @@ export function drawClimbables(ctx: CanvasRenderingContext2D, p: Player, world: 
 }
 /** Ladders are fixed to the wall, behind props and actors. */
 /** Ladders, and the hatch in the ceiling at the top of any that has one, open by `hatchOpening` of the ladder's index. */
-export function drawLadders(ctx: CanvasRenderingContext2D, world: Pick<ClimbableWorld, 'ladders'>, hatchOpening: (index: number) => number = () => 0) {
+export function drawLadders(ctx: CanvasRenderingContext2D, world: Pick<ClimbableWorld, 'ladders'>,
+  hatchOpening: (index: number) => number = () => 0, paint: WorldPaint = paintNormally) {
   for (const [i, ladder] of world.ladders.entries()) {
     // Rails and rungs on whole pixels (pixelGrid.ts), so the rungs keep an even rhythm under the pixel look. The
     // ladder's outer edges are snapped once and both rails and every rung fit inside them, so no rung end pokes past
     // a rail when the two would round to different pixels.
-    const grid = pixelGrid(ctx)
-    const [left, top, width, height] = snapRect(grid, ladder.x - 8, ladder.top, 16, ladder.bottom - ladder.top)
+    const grid = pixelGrid(ctx), visible = visibleLadder(ladder)
+    if (ladder.hatch) paint(ctx, .65, () => {
+      ctx.fillStyle = SHAFT_COLOR
+      ctx.fillRect(ladder.x - HATCH_WIDTH / 2, visible.top, HATCH_WIDTH, HATCH_RISE)
+    })
+    const [left, top, width, height] = snapRect(grid, ladder.x - 8, visible.top, 16, ladder.bottom - visible.top)
     const rail = snapLength(grid, 2.5)
     ctx.fillStyle = '#87958b'
     ctx.fillRect(left, top, rail, height)
@@ -54,8 +59,8 @@ export function drawLadders(ctx: CanvasRenderingContext2D, world: Pick<Climbable
     // The top rung sits on the rails' snapped top: snapped alone, each part keeps its own middle, so a long rail and a
     // short rung can round to different rows and the rails poke a pixel above the top rung.
     ctx.fillRect(left, top, width, snapLength(grid, 2))
-    for (let y = ladder.top + 14; y <= ladder.bottom; y += 14) fillSnappedRect(ctx, left, y, width, 2, grid)
-    if (ladder.hatch) drawCeilingHatch(ctx, ladder, hatchOpening(i))
+    for (let y = visible.top + 14; y <= ladder.bottom; y += 14) fillSnappedRect(ctx, left, y, width, 2, grid)
+    if (ladder.hatch) paint(ctx, .65, () => drawCeilingHatch(ctx, ladder, hatchOpening(i)))
   }
 }
 /**

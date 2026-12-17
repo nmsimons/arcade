@@ -66,7 +66,7 @@ import { doorChevrons, drawGoal, drawGoalDoor, drawMechanism, drawShovebot, draw
 import { mechanismCornerRadii } from '../mechanismAppearance.ts'
 import { pressurePlatePosition } from '../pressurePlateMount.ts'
 import { drawFloatSwitchArm } from '../floatSwitch.ts'
-import { ceilingHatchOpening, drawCeilingHatch, floorHatchOpening, HATCH_WIDTH } from '../hatch.ts'
+import { ceilingHatchOpening, drawCeilingHatch, drawFloorHatch, drawHatchSill, drawShaftShade, floorHatchLadder, FLOOR_SHAFT_DEPTH, HATCH_RISE, HATCH_WIDTH, SHAFT_COLOR, visibleLadder } from '../hatch.ts'
 import { CLIMBER_Z, ladderPassages, ladderSolid, seatOnPixels } from './ladders3d.ts'
 import { smooth } from '../athleteRig.ts'
 import { ladderMantleProgress, LEDGE_CATCH_TIME, LEDGE_CLIMB_TIME } from '../ledge.ts'
@@ -126,8 +126,6 @@ import { faceValues } from './palette3d.ts'
 export const WALL_SHARE = .17
 /** The beam's strength against today's: on the cool night wall today's beam lifted the long shafts to an olive grey. */
 export const BEAM_SHARE = .4
-/** A ceiling hatch's art, at the cut over the ladder that goes up through it. */
-const HATCH_Z = CUT_Z - 1
 /** How proud of the wall a plate fixed to it stands, for its slim shadow only: signs, boards, placards and door frames are drawn on the wall's plane. */
 export const PLATE_DEPTH = 3
 
@@ -253,8 +251,6 @@ function sunRegion(mask: SideRect) {
 }
 /** How far past its box wall lettering may reach (its wear and shade), for leaving out lettering the view cannot see. */
 const LETTERING_MARGIN = 24
-/** A floor hatch's half depth through the room, a little more than the robot's. */
-const HATCH_HALF_DEPTH = 20
 /** How far past the view a lamp's kept field reaches, as a share of the view's larger side. */
 const FIELD_MARGIN = .25
 const PLAYER_ID = FIGURE_SELF, BUS_ID = 30, PLATE_ID = 40, MECHANISM_ID = 50, LADDER_ID = 60, PIPE_ID = 70, PANEL_ID = 80, BAY_ID = 90, PROP_ID = 100
@@ -326,7 +322,8 @@ const EFFECTS = PLAY_ART
  * the room's light and shade as today's draws it, and no shadow, so dust over a floor's top keeps its value there.
  */
 const MATTER: PlaneSpec = { ...EFFECTS, self: MATTER_SELF }
-const HATCH: PlaneSpec = { z: HATCH_Z, share: 1, anySide: true, self: 0 }
+// The hinge aligns with the climber, and the lid swings in front of the cut face of the ceiling.
+const HATCH: PlaneSpec = { z: CLIMBER_Z, depthZ: CUT_Z - 1, share: 1, anySide: true, self: 0 }
 /**
  * A force field's art, the sheet's near edge: at the cut, where it is, just behind the structure's fronts there. The
  * sheet runs through the whole depth, so a thing standing in a field is in the middle of it: the near edge and the
@@ -585,7 +582,7 @@ export class World3DFrame {
     const passages = framePassages(run), passage = passages.player
     const boardingBus = !!run.exit && !run.hub && level.goal?.kind === 'bus'
     const playerZ = passage?.z ?? (run.exit && !run.exit.hatch && !boardingBus
-      ? (WALL_Z - 1) * goalEase(run.exit.elapsed / .5) : ladderDepth(p))
+      ? (WALL_Z - 1) * goalEase(run.exit.elapsed / .5) : ladderDepth(run.entrance?.hatch ? run.entrance.player : p))
     // Move a waking headlamp with its actual helmet, including the pod floor.
     // Keep these offsets local to the room renderer and its light masks.
     let adjusted: LightSource[] | undefined
@@ -773,21 +770,28 @@ export class World3DFrame {
       slab(mount.housing, 3, '#738575')
       slab(mount.pad, 0, color, active && night ? .65 : 0)
     }
-    // A floor hatch lies in the floor's top: its lid, slid aside as it opens over the dark shaft. Drawn as today's on the
-    // play plane, the floor's front at the cut hid it.
-    if (level.entrance.kind === 'hatch') {
-      const { x, y } = level.entrance, left = x - HATCH_WIDTH / 2
-      const opening = run.entrance?.hatch ? floorHatchOpening(run.entrance.elapsed, run.entrance.hatch.climbSeconds) : 0
-      const covered = HATCH_WIDTH * (1 - opening)
-      if (covered > 0) loose.box(left, y - .1, -HATCH_HALF_DEPTH, left + covered, y + 5, HATCH_HALF_DEPTH, slabFaces('#5f6b68'), PLATE_ID)
-      if (covered < HATCH_WIDTH) loose.box(left + covered, y - .1, -HATCH_HALF_DEPTH, left + HATCH_WIDTH, y + 12, HATCH_HALF_DEPTH, slabFaces('#101614'), PLATE_ID)
-    }
     meshes.set('pads', { buffer: 'loose', ground: true, range: loose.range(padsStart) })
     meshes.set('rails', { buffer: 'structure', range: fixtures.rails })
+    // Cut away the structure inside each shaft, leaving its back wall behind the ladder and climber.
+    const floorLadder = level.entrance.kind === 'hatch' ? floorHatchLadder(level.entrance) : undefined
+    const shafts = loose.start()
+    const shaft = (x: number, top: number, bottom: number) => {
+      const left = x - HATCH_WIDTH / 2, right = x + HATCH_WIDTH / 2
+      loose.quad([left, top, WALL_Z], [right, top, WALL_Z], [right, bottom, WALL_Z], [left, bottom, WALL_Z],
+        [0, 0, -1], SHAFT_COLOR, LADDER_ID, .65)
+    }
+    if (floorLadder) shaft(floorLadder.x, floorLadder.top, floorLadder.bottom)
+    for (const ladder of level.climbables.ladders) if (ladder.hatch) {
+      // Include the sliver between the projected lip at the cut and the top rung at the wall.
+      const cut = planeDevice(view, CUT_Z), wall = planeDevice(view, WALL_Z)
+      shaft(ladder.x, ladder.top - HATCH_RISE, Math.max(ladder.top, (ladder.top * cut.d + cut.f - wall.f) / wall.d))
+    }
+    if (loose.start() > shafts) meshes.set('hatch-shafts', { buffer: 'loose', range: loose.range(shafts), depthAlways: true })
     // Ladders: rails and rungs on the back wall (ladders3d.ts), lit as fittings are, laid on whole pixels where the
     // camera stands each frame, as today's are.
     const laddersStart = loose.start(), seat = seatOnPixels(view)
-    for (const [i, ladder] of level.climbables.ladders.entries()) ladderSolid(loose, ladder, this.structure!.ladderFixings[i], LADDER_ID, night ? .65 : 0, seat)
+    for (const [i, ladder] of level.climbables.ladders.entries()) ladderSolid(loose, visibleLadder(ladder), this.structure!.ladderFixings[i], LADDER_ID, night ? .65 : 0, seat)
+    if (floorLadder) ladderSolid(loose, floorLadder, { foot: false }, LADDER_ID, night ? .65 : 0, seat)
     // At night a ladder takes a lamp in full, as a figure does (2.5 undoes a solid's night share): at a solid's share it
     // never rose above its night floor, one fixed tone that all but matched the lit wall.
     meshes.set('ladders', { buffer: 'loose', range: loose.range(laddersStart), share: night ? 2.5 : undefined })
@@ -900,6 +904,7 @@ export class World3DFrame {
         const stop = level.goal?.kind === 'bus' ? level.goal : undefined
         if (stop) on(CUT, () => drawBusStopSection(ctx, stop, roadDrop, level.width))
       }, false)
+      if (meshes.has('hatch-shafts')) recorder.mesh('hatch-shafts')
       // Ground cover's rows through the depth, in front of the structure's tops and behind whatever stands nearer.
       COVER_ROWS.forEach((row, i) => { if (retained.scenes.has(`cover${i}`)) on(row, () => paint(ctx, 0, () => recorder.scene(`cover${i}`))) })
       // Gates and lifts: their faces through the room, then today's art on their fronts at the cut.
@@ -923,7 +928,12 @@ export class World3DFrame {
       // not drawn: the emitters are heads on the back wall, with their lenses.
       const hatch = run.exit?.hatch
       recorder.mesh('ladders')
-      on(HATCH, () => paint(ctx, 0, () => { for (const [i, ladder] of level.climbables.ladders.entries())
+      if (floorLadder) {
+        // The open lid stands at the back of the deck. A player walking past it stays in front.
+        on({ ...HATCH, depthZ: CLIMBER_Z - 16 }, () => paint(ctx, .65, () => drawFloorHatch(ctx, level.entrance)))
+        on(PLAY_ART, () => paint(ctx, .65, () => drawHatchSill(ctx, floorLadder)))
+      }
+      on(HATCH, () => paint(ctx, .65, () => { for (const [i, ladder] of level.climbables.ladders.entries())
         if (ladder.hatch) drawCeilingHatch(ctx, ladder, hatch?.ladder === i ? ceilingHatchOpening(run.exit!.elapsed) : 0) }))
       // Test against the room at the play plane, but leave depth untouched for
       // the props and figures drawn next. Even the far arm, a climber at the
@@ -967,7 +977,7 @@ export class World3DFrame {
         }
         on(MATTER, () => drawImpactEffects(ctx, run, paint))
       })
-      // Hatch clips, outdoor endings and bus steps retain their composited artwork.
+      // Outdoor endings and bus steps retain their composited artwork.
       const drawPlayer = (actor: Player) => {
         paint(ctx, playerExposure, () => drawAthlete(ctx, actor, ink))
         if (playerExposure) paint(ctx, 1, () => drawAthleteLights(ctx, actor, ink), true, athleteLightBounds(actor))
@@ -975,15 +985,19 @@ export class World3DFrame {
       on(ROBOT, () => {
         if (passage) {
           drawBody(run.entrance?.player ?? p, passage.pose, androidMaterials(ink), playerZ, playerExposure, false, undefined, passage)
-        } else if (!run.started && run.entrance) {
-          ctx.save()
-          if (run.entrance.hatch) clipAbove(ctx, run.entrance.hatch.ladder.top)
-          drawPlayer(run.entrance.player)
+        } else if (!run.started && run.entrance?.hatch) {
+          const actor = run.entrance.player
+          ctx.save(); clipAbove(ctx, run.entrance.hatch.ladder.top + FLOOR_SHAFT_DEPTH)
+          drawBody(actor, presentedAthletePose(actor), androidMaterials(ink), playerZ, playerExposure, false)
+          ctx.restore()
+        } else if (run.exit?.hatch) {
+          const ladder = level.climbables.ladders[run.exit.hatch.ladder]
+          ctx.save(); clipBelow(ctx, ladder.top - HATCH_RISE)
+          drawBody(p, presentedAthletePose(p), androidMaterials(ink), playerZ, playerExposure, false)
           ctx.restore()
         } else if (run.exit) {
           ctx.save()
-          if (run.exit.hatch) clipBelow(ctx, level.climbables.ladders[run.exit.hatch.ladder]?.top ?? -Infinity)
-          else if (!boardingBus) ctx.globalAlpha = 1 - goalEase((run.exit.elapsed - .25) / .5)
+          if (!boardingBus) ctx.globalAlpha = 1 - goalEase((run.exit.elapsed - .25) / .5)
           // Boarding, it steps up onto the bus's door step as it reaches the doorway (already in it, so it never stands raised in
           // play), before the body hides it.
           if (boardingBus) ctx.translate(0, -BUS_STEP_UP * (.5 + .5 * smooth(run.exit.elapsed / BUS_STEP_SECONDS)))
@@ -998,6 +1012,7 @@ export class World3DFrame {
         }
       })
       on(PLAY, () => {
+        if (floorLadder) on(HATCH, () => paint(ctx, .65, () => drawShaftShade(ctx, level.entrance)))
         on(EFFECTS, () => drawSparkEffects(ctx, run, effect))
         on({ ...EFFECTS, depthZ: -16 }, () => drawGadgets(ctx, run, effect, playerExposure))
         // The robot boards through the side of the bus and is hidden inside it.

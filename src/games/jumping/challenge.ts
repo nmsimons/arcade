@@ -18,7 +18,8 @@ import { groundAt } from './terrain.ts'
 import { canGrip } from './friction.ts'
 import { advanceEntranceAnimation, createEntranceAnimation, entranceDuration, entranceFits, GOAL_OPEN_SECONDS, GOAL_EXIT_SECONDS, busBody, goalDoor, goalExitPosition } from './goal.ts'
 import type { EntranceAnimation, GoalExit } from './goal.ts'
-import { climbThroughHatch, hatchExit, hatchOverhead } from './hatch.ts'
+import { beginAnimationStep } from './characterAnimation.ts'
+import { climbThroughHatch, HATCH_EXIT_SECONDS, hatchExit, hatchOverhead } from './hatch.ts'
 import type { BusEnding } from './busEnding.ts'
 import { stepPickups } from './pickups.ts'
 import { gradeFor, gradeTimes } from './grading.ts'
@@ -562,10 +563,12 @@ export function stepRun(run: Run, input: JumpInput, dt = STEP) {
   }
   if (run.exit) {
     const p = run.player, from: [number, number] = [p.x, p.y]
-    run.exit.elapsed = Math.min(GOAL_EXIT_SECONDS, run.exit.elapsed + dt)
+    const duration = run.exit.hatch ? HATCH_EXIT_SECONDS : GOAL_EXIT_SECONDS
+    run.exit.elapsed = Math.min(duration, run.exit.elapsed + dt)
     if (run.exit.hatch) {
-      // Up the ladder, through the hatch and out of sight.
-      climbThroughHatch(p, run.exit.hatch, run.exit.elapsed / GOAL_EXIT_SECONDS)
+      // This scripted climb bypasses stepPlayer. Keep the limb motion relative to the preceding step.
+      beginAnimationStep(p, dt)
+      climbThroughHatch(p, run.exit.hatch, run.exit.elapsed)
       if (p.climbing) p.climbing.time += dt
       p.vx = 0; p.vy = (p.y - from[1]) / dt
     } else {
@@ -573,7 +576,7 @@ export function stepRun(run: Run, input: JumpInput, dt = STEP) {
       finishPlayerStep(p, NEUTRAL_INPUT, dt, syncPlatforms(run), from)
     }
     stepPickups(run.pickups, p, dt, false, run.failed)
-    run.finished = run.exit.elapsed >= GOAL_EXIT_SECONDS
+    run.finished = run.exit.elapsed >= duration
     return
   }
   // Collect intent, advance the contacted world, then solve player motion once.

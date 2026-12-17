@@ -38,7 +38,8 @@ export function climbingPose(p: Player, turnAngle = 0): AthletePose {
     return transferPose(source, target, [(c.caught.x - p.x) * p.facing, c.caught.y - p.y], blend)
   }
   const stroke = climbGait(d, c.rope?.definition.length, c.ladder ? c.ladder.bottom - c.ladder.top : undefined)
-  const boarding = !!c.ladder && c.caught.grounded && p.y - c.ladder.top < climbGait(0).root
+  // A hatch continues the ladder into the shaft. Its climber can plant hands and feet above the ceiling.
+  const boarding = !!c.ladder && !c.ladder.hatch && c.caught.grounded && p.y - c.ladder.top < climbGait(0).root
   // Stopped on a ladder, the robot eases out of its stroke, wherever that was, into one resting stance on the rungs
   // (climbables.ts ladderStance). Frozen in the stroke it could hang by one high hand with a knee at its hip (the
   // owner: "When the player stops on a ladder the model should shift into a natural position. Sometimes it looks

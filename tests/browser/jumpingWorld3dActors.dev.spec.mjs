@@ -156,3 +156,67 @@ test('collectibles stay behind every solid even when the androids are well behin
   test.skip(!result, 'WebGL 2 unavailable')
   expect(result).toEqual([])
 })
+
+test('Ascent and Ascent II keep the lid upright and the climber visible inside both ends of the shaft', async ({ page }) => {
+  await page.goto('/tests/fixtures/jumping/lighting-prototype.json')
+  const results = await page.evaluate(async () => {
+    const load = name => import('/src/games/jumping/' + name + '.ts')
+    const { WorldRenderer } = await load('worldRenderer'), { LightingRenderer } = await load('lightingRender')
+    const { lightingForLevel } = await load('lightingDefinition'), { parseLevel } = await load('level')
+    const { createActiveRun } = await import('/tests/helpers/jumping-active-run.mjs')
+    const { NEUTRAL_INPUT, STEP } = await load('model')
+    const { createRun, stepRun } = await load('challenge')
+    const next = parseLevel(await (await fetch('/levels/jumping/ascent2.jump-level.json')).json())
+    const raw = await (await fetch('/levels/jumping/Ascent.jump-level.json')).json()
+    const { x, top, bottom } = raw.climbables.ladders.find(l => l.hatch)
+    const view = { width: 320, height: 320, zoom: 2, x: x - 80, y: top - 50 }
+    const canvas = () => Object.assign(document.createElement('canvas'), { width: view.width, height: view.height })
+    const probe = canvas().getContext('2d', { willReadFrequently: true }), samples = []
+    for (const mode of ['off', 'software']) {
+      const c = document.body.appendChild(canvas()), renderer = new WorldRenderer(new LightingRenderer(), c, mode)
+      view.x = x - 80; view.y = top - 50
+      try {
+        if (mode === 'software' && !renderer.world3d) continue
+        const run = createActiveRun(parseLevel({ ...raw, entrance: { x, y: bottom } }))
+        function draw(scene) {
+          const stats = renderer.render(c.getContext('2d'), scene, lightingForLevel(scene.level), view, STEP)
+          if (mode === 'software' && stats.renderer !== '3d') throw Error('Expected a solid climber')
+          probe.drawImage(mode === 'off' ? c : c.nextElementSibling, 0, 0)
+        }
+        function upright() {
+          const pull = probe.getImageData(186, 36, 22, 46).data
+          return pull.some((r, i) => i % 4 === 0 && r > pull[i + 1] + 12 && r > pull[i + 2] + 50)
+        }
+        const shaft = y => probe.getImageData(150, y, 20, 26).data
+        const changed = (a, b) => a.reduce((n, v, i) => n + Number(i % 4 === 0 && Math.abs(v - b[i]) > 20), 0)
+        function exitFrame(time) {
+          for (let i = 0; i < 1200 && !run.finished && !(run.exit?.elapsed >= time); i++) stepRun(run, { ...NEUTRAL_INPUT, climb: true }, STEP)
+          if (!run.exit?.hatch) throw Error('Could not climb to the hatch')
+          draw(run)
+          return shaft(60)
+        }
+        // Only the climber moves in the shaft once the lid is upright.
+        const above = changed(exitFrame(.42), exitFrame(.66))
+        exitFrame(Infinity)
+        const departing = upright()
+        const arrival = createRun(next)
+        view.x = next.entrance.x - 80; view.y = next.entrance.y - 50
+        draw(arrival)
+        const arriving = upright()
+        stepRun(arrival, NEUTRAL_INPUT, .35)
+        draw(arrival)
+        const climbing = shaft(128)
+        for (let i = 0; i < 240 && !arrival.started; i++) stepRun(arrival, NEUTRAL_INPUT, STEP)
+        if (!arrival.started) throw Error('Did not reach the deck')
+        draw(arrival)
+        samples.push({ mode, departing, arriving, landed: upright(), above, below: changed(climbing, shaft(128)) })
+      } finally { renderer.dispose(); c.remove() }
+    }
+    return samples
+  })
+  for (const { mode, departing, arriving, landed, above, below } of results) {
+    expect([departing, arriving, landed], mode + ' upright lid throughout the transition').toEqual([true, true, true])
+    expect(above, mode + ' climber above the ceiling').toBeGreaterThan(60)
+    expect(below, mode + ' climber beneath the deck').toBeGreaterThan(60)
+  }
+})

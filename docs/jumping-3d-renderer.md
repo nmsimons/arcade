@@ -991,9 +991,9 @@ crates, Rbot in Quarantine II, a shovebot's headlight in Spire II at night, a
 ladder climb, a door walk-through, Orientation's charging pod waking, and a coin
 taken):
 
-- **A floor hatch is part of the floor's top**, a slab of the lid's colour that
-  slides aside over a dark one. Drawn on the play plane at floor height, as
-  today's, the floor's front at the cut covered it and Ascent II's lid was gone.
+- **A floor hatch stays open.** The ladder and hinged lid sit at the back of
+  the deck. The cutaway exposes the last few rungs as the robot climbs up to
+  the sill and moves forward onto the walking surface.
 - **A bay's glass and bezel take the wall's share of a lamp** (0.17, not 1). At
   a full share Orientation's pod glass read pale green under its lamp where
   today's stays dark.

@@ -9,7 +9,7 @@ import { wallWear } from './wallWear.ts'
 import { drawHubDoors, hubDoorBounds } from './hub.ts'
 import { exitChevrons } from './exitGate.ts'
 import { drawAthlete, drawCheckpointMarkers, drawLadders, drawRopes, drawTerrain } from './render.ts'
-import { ceilingHatchOpening, drawFloorHatch, floorHatchOpening } from './hatch.ts'
+import { ceilingHatchOpening, HATCH_RISE, HATCH_WIDTH, SHAFT_COLOR, drawFloorHatch, drawHatchSill, drawShaftShade, floorHatchLadder, FLOOR_SHAFT_DEPTH } from './hatch.ts'
 import type { Prop, RobotState, Run, MechanismState } from './challenge.ts'
 import type { Goal } from './goal.ts'
 import type { BusEnding } from './busEnding.ts'
@@ -327,11 +327,17 @@ export function drawPuzzleWorld(ctx: CanvasRenderingContext2D, run: Run, editor 
     if (editor) drawCheckpointMarkers(ctx, p, level)
     // Ladders are fixed to the wall, so props pass in front of them; ropes drape over props, so they follow.
     const climbables = !layerSkipped('climbables')
-    // A ceiling hatch opens as the robot climbs through it; a floor hatch while it climbs up out of the floor.
+    // The exit swings up. The matching entrance is already open.
     const hatch = run.exit?.hatch
-    if (climbables) drawLadders(ctx, level.climbables, index => hatch?.ladder === index ? ceilingHatchOpening(run.exit!.elapsed) : 0)
-    if (level.entrance.kind === 'hatch')
-      drawFloorHatch(ctx, level.entrance, !editor && run.entrance?.hatch ? floorHatchOpening(run.entrance.elapsed, run.entrance.hatch.climbSeconds) : 0)
+    if (climbables) drawLadders(ctx, level.climbables, index => hatch?.ladder === index ? ceilingHatchOpening(run.exit!.elapsed) : 0, paint)
+    if (level.entrance.kind === 'hatch') paint(ctx, .65, () => {
+      const ladder = floorHatchLadder(level.entrance)
+      ctx.fillStyle = SHAFT_COLOR
+      ctx.fillRect(ladder.x - HATCH_WIDTH / 2, ladder.top, HATCH_WIDTH, FLOOR_SHAFT_DEPTH)
+      drawLadders(ctx, { ladders: [ladder] })
+      drawHatchSill(ctx, ladder)
+      drawFloorHatch(ctx, level.entrance)
+    })
     for (const b of run.props) drawProp(ctx, b)
     if (climbables) drawRopes(ctx, p, level.climbables)
   })
@@ -354,16 +360,18 @@ export function drawPuzzleWorld(ctx: CanvasRenderingContext2D, run: Run, editor 
   if (!run.started && run.entrance && !editor) {
     const entrance = run.entrance, waking = entrance.kind === 'charging-bay'
     ctx.save()
-    // Climbing out of a floor hatch, the body shows only above the floor.
-    if (entrance.hatch) clipAbove(ctx, entrance.hatch.ladder.top)
+    // The climber is visible on the last few rungs beneath the deck.
+    if (entrance.hatch) clipAbove(ctx, entrance.hatch.ladder.top + FLOOR_SHAFT_DEPTH)
     else ctx.globalAlpha *= waking ? .45 + .55 * chargingBayOpening(entrance.elapsed) : entranceVisibility(entrance.elapsed)
     drawPlayer(entrance.player, waking ? awakeningPose(entrance.player, awakeningProgress(entrance.elapsed)) : undefined); ctx.restore()
   }
   else if (run.exit) {
     ctx.save()
-    // Through a ceiling hatch, the body shows only below the ceiling.
-    if (run.exit.hatch) clipBelow(ctx, level.climbables.ladders[run.exit.hatch.ladder]?.top ?? -Infinity)
-    else ctx.globalAlpha = 1 - goalEase((run.exit.elapsed - .25) / .5)
+    // The climber is visible through the opening and up the shaft beyond it.
+    const { hatch, elapsed } = run.exit
+    const ladder = hatch && level.climbables.ladders[hatch.ladder]
+    if (ladder) clipBelow(ctx, ladder.top - HATCH_RISE)
+    else ctx.globalAlpha = 1 - goalEase((elapsed - .25) / .5)
     drawPlayer(p); ctx.restore()
   }
   else {
@@ -375,6 +383,7 @@ export function drawPuzzleWorld(ctx: CanvasRenderingContext2D, run: Run, editor 
       if (held) { robot(held, run.robots.indexOf(held), 'near-arm'); paint(ctx, playerExposure, () => drawAthlete(ctx, p, playerInk, undefined, 'near-arm')) }
     }
   }
+  if (level.entrance.kind === 'hatch') paint(ctx, .65, () => drawShaftShade(ctx, level.entrance))
   // Sparks off a wall slide fly out in front of the body that throws them.
   if (!editor && !layerSkipped('effects')) drawSparkEffects(ctx, run, paint)
   if (level.entrance.kind === 'charging-bay')

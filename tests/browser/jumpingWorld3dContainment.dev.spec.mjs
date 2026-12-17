@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
+import { readBuiltinLevel } from '../helpers/jumping-builtin-levels.mjs'
 import { finishJumpingEntrance, openLevelLink, useLevelFixtures } from './helpers/jumpingLevels.mjs'
 
 // Stabilization item 3 (docs/jumping-3d-stabilization.md): art the recorder cannot take is left out on its own; the
@@ -189,4 +190,60 @@ test('EVA played with normal controls through booster burns and puffs stays in 3
   expect(ops.plume).toBeGreaterThan(0)
   expect(ops.puff).toBeGreaterThan(0)
   expect(said.filter(text => /today's renderer draws/.test(text))).toEqual([])
+})
+
+test('scene failures fall back through WebGL to Canvas with one lighting advance per frame', async ({ page }) => {
+  await page.goto('/?renderer=3d')
+  const frames = await page.evaluate(async () => {
+    const [{ WorldRenderer }, { LightingRenderer }, { createRun }, { blankTrial }, { lightingForLevel }] = await Promise.all([
+      import('/src/games/jumping/worldRenderer.ts'), import('/src/games/jumping/lightingRender.ts'),
+      import('/src/games/jumping/challenge.ts'), import('/src/games/jumping/level.ts'), import('/src/games/jumping/lightingDefinition.ts'),
+    ])
+    const canvas = document.body.appendChild(document.createElement('canvas')), ctx = canvas.getContext('2d')
+    const lighting = new LightingRenderer({ backend: 'canvas' }), renderer = new WorldRenderer(lighting, canvas, 'software')
+    const run = createRun(blankTrial()), frames = []
+    let advances = 0, scenes = 0, webgl = 0
+    const advance = lighting.advance.bind(lighting)
+    lighting.advance = (...args) => { advances++; return advance(...args) }
+    renderer.world3d.render = () => { scenes++; throw new Error('3d scene') }
+    renderer.webgl.render = () => { webgl++; throw new Error('webgl scene') }
+    try {
+      for (let i = 0; i < 2; i++) {
+        const stats = renderer.render(ctx, run, lightingForLevel(run.level), { x: 0, y: 800, width: 300, height: 150, zoom: 1 }, 1 / 60)
+        frames.push([stats.backend, advances, scenes, webgl])
+      }
+    } finally { renderer.dispose(); lighting.dispose(); canvas.remove() }
+    return frames
+  })
+  expect(frames).toEqual([['canvas', 1, 1, 1], ['canvas', 2, 1, 1]])
+})
+
+test('a draw failure pauses a live run and Resume draws more frames', async ({ page }) => {
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  await useLevelFixtures(page, [readBuiltinLevel('d810f5f5-1a01-431f-804b-575b1b731a3d')])
+  await openLevelLink(page, { query: '?renderer=canvas' })
+  await expect(page.locator('.jumping-game > canvas[role="img"]')).toBeFocused({ timeout: 20000 })
+  await expect(page.locator('.jumping-game[aria-busy="true"]')).toHaveCount(0)
+  await page.evaluate(async () => {
+    const { WorldRenderer } = await import('/src/games/jumping/worldRenderer.ts')
+    const draw = WorldRenderer.prototype.render
+    window.framesAfterFailure = 0
+    let fail = true
+    WorldRenderer.prototype.render = function (...args) {
+      if (fail) { fail = false; throw new Error('injected draw failure') }
+      const result = draw.apply(this, args)
+      window.framesAfterFailure++
+      return result
+    }
+  })
+  const reason = page.getByText('Could not draw this frame. Resume to try again.')
+  await expect(reason).toBeVisible()
+  await page.getByRole('button', { name: 'Resume', exact: true }).click()
+  await expect(reason).toBeHidden()
+  const count = await page.evaluate(() => window.framesAfterFailure)
+  await expect.poll(() => page.evaluate(() => window.framesAfterFailure)).toBeGreaterThan(count + 2)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: 'Resume', exact: true })).toBeVisible()
+  expect(errors).toEqual([])
 })

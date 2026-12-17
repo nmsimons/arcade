@@ -241,10 +241,18 @@ export class JumpingAudioState {
   }
 
   step(p: Player, run: Run | null, dt: number) {
-    if (!this.previous || dt <= 0) { this.reset(p, run); return }
+    if (!this.previous || this.listening?.run !== run || this.listening.listener !== p || dt <= 0) { this.reset(p, run); return }
     const before = this.previous
     const current = snapshot(p, run)
-    if (current.propIdentities.length !== before.propIdentities.length || current.propIdentities.some((prop, i) => prop !== before.propIdentities[i])) { this.reset(p, run); return }
+    // Carry per-prop history by identity across pickup, drop and reordering. A newly
+    // dropped tool has no impact history. Other bodies and queued cues are uninterrupted.
+    if (current.propIdentities.length !== before.propIdentities.length || current.propIdentities.some((prop, i) => prop !== before.propIdentities[i])) {
+      const indices = new Map(before.propIdentities.map((prop, i) => [prop, i]))
+      const old = current.propIdentities.map(prop => indices.get(prop) ?? -1)
+      before.props = old.map(i => before.props[i])
+      this.impacts = old.map(i => this.impacts[i])
+      this.propWater = old.map((i, j) => this.propWater[i] ?? waterContact(current.props[j].water))
+    }
     const fieldChanged = current.fieldRevision !== before.fieldRevision
     this.stepCooldown = Math.max(0, this.stepCooldown - dt)
     const cue = (kind: CueKind, x: number, y: number, strength = 1, size?: number, surface?: Surface) => {

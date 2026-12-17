@@ -14,9 +14,8 @@ function decode(text: string | null): Record<string, unknown> {
 }
 
 /** Each snapshot owns its decoded records. A pending personal best can only improve a saved time. */
-function records(times: string | null, passes: string | null, attempts: string | null,
+function records(bests: Record<string, unknown>, completed: Record<string, unknown>, trials: Record<string, unknown>,
   unsavedTimes: ReadonlyMap<string, number>, unsavedPasses: ReadonlySet<string>) {
-  const bests = decode(times), completed = decode(passes), trials = decode(attempts)
   const best = (id: string) => {
     const time = bests[id], pending = unsavedTimes.get(id)
     return typeof time === 'number' && Number.isFinite(time) ? Math.min(time, pending ?? Infinity) : pending ?? null
@@ -39,9 +38,19 @@ export function createCourseRecords(storage: Store, subscribeStorage: (listener:
   let writing = false
   const listeners = new Set<Listener>()
   const read = (key: string) => { try { return storage.getItem(key) } catch { return null } }
-  let cached: { times: string | null; passes: string | null; attempts: string | null; value: ReturnType<typeof records> } | undefined
+  function slot(key: string) {
+    let previous: string | null | undefined, value: Record<string, unknown> = {}
+    return () => {
+      const text = read(key)
+      if (text !== previous) { previous = text; value = decode(text) }
+      return value
+    }
+  }
+  const bests = slot(BEST_TIME_KEY), completions = slot(COMPLETION_KEY), log = slot(TRIALS_KEY)
+  type Slot = ReturnType<typeof bests>
+  let cached: { times: Slot; passes: Slot; attempts: Slot; value: ReturnType<typeof records> } | undefined
   function snapshot() {
-    const times = read(BEST_TIME_KEY), passes = read(COMPLETION_KEY), attempts = read(TRIALS_KEY)
+    const times = bests(), passes = completions(), attempts = log()
     if (!cached || cached.times !== times || cached.passes !== passes || cached.attempts !== attempts) {
       cached = { times, passes, attempts, value: records(times, passes, attempts, pendingTimes, pendingPasses) }
     }

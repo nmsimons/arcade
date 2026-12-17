@@ -29,6 +29,7 @@ export const PerformancePanel = memo(function PerformancePanel({ snapshot, pause
         <div><dt>Frames &gt;33.3 ms</dt><dd>{snapshot.slowFrames}</dd></div>
         <div><dt>Update / draw CPU</dt><dd>{snapshot.updateMs.toFixed(1)} / {snapshot.drawMs.toFixed(1)} ms</dd></div>
         <div><dt>Physics steps/frame</dt><dd>{snapshot.steps.toFixed(1)}</dd></div>
+        <div><dt>Time discarded</dt><dd>{snapshot.discardedMs.toFixed(1)} ms</dd></div>
         <div><dt>Canvas pixels</dt><dd>{snapshot.width} × {snapshot.height}</dd></div>
         <div><dt>Render scale / DPR</dt><dd>{snapshot.scale.toFixed(2)} / {snapshot.dpr.toFixed(2)}</dd></div>
         <div><dt>Lighting renderer</dt><dd>{snapshot.lighting ? snapshot.lighting.backend === 'webgl' ? 'WebGL frame' : snapshot.lighting.backend === 'gpu' ? 'GPU' : 'Canvas' : 'Off'}</dd></div>

@@ -84,3 +84,22 @@ test('restart clears session-only best times and passes', () => {
   assert.equal(records.snapshot().best('one'), null)
   assert.equal(records.snapshot().completed('untimed'), false)
 })
+
+test('reading a full save repeatedly only decodes the slots whose contents changed', t => {
+  const { records, storage } = session()
+  const ids = Array.from({ length: 64 }, (_, i) => 'course-' + i)
+  const save = (key, value) => storage.setItem(key, JSON.stringify(Object.fromEntries(ids.map(id => [id, value]))))
+  save(BEST_TIME_KEY, 10)
+  save(COMPLETION_KEY, true)
+  save(TRIALS_KEY, {})
+  const parse = t.mock.method(JSON, 'parse')
+  for (const id of ids) {
+    assert.equal(records.snapshot().best(id), 10)
+    assert.equal(records.snapshot().completed(id), true)
+    records.snapshot().trials(id)
+  }
+  assert.equal(parse.mock.callCount(), 3)
+  save(BEST_TIME_KEY, 9)
+  assert.equal(records.snapshot().best(ids[0]), 9)
+  assert.equal(parse.mock.callCount(), 4)
+})

@@ -200,3 +200,36 @@ test('a rope whose terrain bends change between the captures snaps, so it never 
   blend.capture(roped, roped, 3); blend.apply(roped, 2.5)
   assert.equal(node.x, x0 + 9, 'a bend that moved is a change too'); blend.restore()
 })
+
+test('partial interpolation and a failing draw both restore live coordinates, water and pose overrides', () => {
+  const run = startRun(scripts.find(entry => entry.key.endsWith('|medal-route')).url)
+  const blend = new RenderBlend()
+  run.waterSurface ??= { accumulator: 0 }
+  blend.capture(run, run, 0)
+  run.player.x += 2
+  run.waterSurface.accumulator = .02
+  const x = run.player.x, pose = game.presentedAthletePose(run.player)
+  const check = () => {
+    assert.equal(run.player.x, x)
+    assert.equal(run.waterSurface.accumulator, .02)
+    assert.deepEqual(game.presentedAthletePose(run.player), pose)
+  }
+  const apply = blend.blendFields
+  blend.blendFields = function (...args) {
+    apply.apply(this, args)
+    if (args[0] === run.player) { assert.notEqual(run.player.x, x); throw new Error('partial write') }
+  }
+  assert.throws(() => blend.draw(run, run, 1, .5, () => assert.fail()), /partial write/)
+  check()
+  blend.blendFields = apply
+  run.player.x -= 2
+  blend.capture(run, run, 0)
+  run.player.x += 2
+  assert.throws(() => blend.draw(run, run, 1, .5, () => {
+    assert.equal(run.player.x, x - 1)
+    assert.ok(run.waterSurface.accumulator < .02)
+    throw new Error('draw failed')
+  }), /draw failed/)
+  check()
+  blend.draw(run, run, 1, 1, check)
+})

@@ -48,6 +48,8 @@ export class WorldRenderer {
   readonly world3d: World3DFrame | null = null
   private readonly glCanvas: HTMLCanvasElement | null
   private shown = false
+  private failed3d: JumpLevel | null = null
+  private failedWebGL: JumpLevel | null = null
   /** A level whose frames WebGL has turned down: it stays with Canvas (and Canvas's budget) until another level. */
   private declinedLevel: JumpLevel | null = null
   /** Where Canvas draws a frame too large for its budget, before it is scaled up. */
@@ -71,7 +73,7 @@ export class WorldRenderer {
     }
     this.webgl = webgl; this.glCanvas = glCanvas
     // Frames turned down while the context was lost are no reason to keep the level on Canvas's budget once it is back.
-    glCanvas?.addEventListener('webglcontextrestored', () => { this.declinedLevel = null }, { signal: this.listening.signal })
+    glCanvas?.addEventListener('webglcontextrestored', () => { this.declinedLevel = this.failed3d = this.failedWebGL = null }, { signal: this.listening.signal })
     if (glCanvas && world3dOn) {
       const world3d = new World3DFrame(glCanvas, setting === 'software', canvas ?? undefined)
       if (world3d.available) this.world3d = world3d
@@ -90,8 +92,17 @@ export class WorldRenderer {
     const advanced = this.lighting.advance(definition, world, dt)
     if (this.webgl && WebGLWorldFrame.covers(world, editor)) {
       const casters = this.lighting.casters(world, nightModeEnabled(advanced.lighting), shadows)
-      const stats = (showing3d() ? this.world3d?.render(world, view, advanced.lighting, [...casters.fixed, ...casters.moving], advanced.sources, dt) : null)
-        ?? this.webgl.render(world, view, advanced.lighting, casters, advanced.sources)
+      // Scene construction can fail before a renderer reaches its submission guard.
+      // Retire only that path for the level. Every fallback reuses the same lighting advance.
+      let stats: WorldFrameStats | null = null
+      if (showing3d() && this.world3d && this.failed3d !== world.level) {
+        try { stats = this.world3d.render(world, view, advanced.lighting, [...casters.fixed, ...casters.moving], advanced.sources, dt) }
+        catch (error) { this.failed3d = world.level; console.warn('L.A.B. 3D scene failed', error) }
+      }
+      if (!stats && this.failedWebGL !== world.level) {
+        try { stats = this.webgl.render(world, view, advanced.lighting, casters, advanced.sources) }
+        catch (error) { this.failedWebGL = world.level; console.warn('L.A.B. WebGL scene failed', error) }
+      }
       if (stats) {
         // The 3D renderer turns a level down only for the machine (a lost context, a failed target), never for its art:
         // drawing it again, it takes the level back from Canvas's budget.

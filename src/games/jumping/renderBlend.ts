@@ -194,6 +194,21 @@ export class RenderBlend {
     for (const actor of actors(world)) next.poses.set(actor, poseRecord(actor))
   }
 
+  /** Live values are borrowed only inside this synchronous drawing scope. */
+  draw(key: object, world: LightingWorld, step: number, shown: number, render: () => void) {
+    try {
+      this.capture(key, world, step)
+      this.apply(key, shown)
+      render()
+    } catch (error) {
+      // A failed capture may be incomplete even if the step number is unchanged on retry.
+      this.reset()
+      throw error
+    } finally {
+      this.restore()
+    }
+  }
+
   /** Show the current capture alone, as when play pauses: blending from the one before would step back in time. */
   collapse() { this.previous.clear() }
 

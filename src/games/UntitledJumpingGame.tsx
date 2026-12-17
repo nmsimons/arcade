@@ -4,6 +4,7 @@ import { WorldRenderer, worldRendererSetting } from './jumping/worldRenderer'
 import type { WebGLWorldFrame } from './jumping/worldFrame'
 import { castsOnThings, compare3d, PREVIEW_SAVE, showing3d, switch3d, switchCastOnThings } from './jumping/world3d/compare'
 import './jumping/world3d/compare.css'
+import { GameLoading } from '../arcade/GameLoading'
 import { LabLogo } from '../branding/LabLogo'
 import { LAB_NAME } from '../branding/lab'
 import { lightingForLevel } from './jumping/lightingDefinition'
@@ -41,6 +42,7 @@ import { createRun, formatTime, setWaterEffectsEnabled, stepRun } from './jumpin
 import { createInputRecorder, inputRecording, recordingFileName, recordStep } from './jumping/inputRecording'
 import type { Run } from './jumping/challenge'
 import { advanceEntranceAnimation, createEntranceAnimation, entranceDuration } from './jumping/goal'
+import { GameClock, GameSession, PlaytestHistory } from './jumping/gameSession'
 import { createCourseRecords } from './jumping/courseRecords'
 import { recordTrial } from './jumping/trials'
 import type { TrialRecord } from './jumping/trials'
@@ -104,7 +106,7 @@ type CampaignLoad = { file: CampaignFile; error?: never } | { error: string; fil
 export function UntitledJumpingGame({ onExit }: { onExit: () => void }) {
   useEffect(() => {
     const title = document.title
-    document.title = `${LAB_NAME} | Dream Large Arcade`
+    document.title = `${LAB_NAME} | ${title}`
     return () => { document.title = title }
   }, [])
   useWallTextFont()
@@ -134,17 +136,20 @@ export function UntitledJumpingGame({ onExit }: { onExit: () => void }) {
     return () => controller.abort()
   }, [attempt])
   return catalog ? <JumpingGameSession initialCatalog={catalog} campaignLoad={campaign} retryAssets={retryAssets} stressCatalog={stressCatalog} onExit={onExit} />
-    : <div className="jumping-game jumping-loading"><p role="status">Loading levels…</p><button onClick={onExit}>Back to arcade</button></div>
+    : <GameLoading onExit={onExit} />
 }
 
 function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressCatalog, onExit }: {
   initialCatalog: LevelCatalog; campaignLoad: CampaignLoad | null; retryAssets: () => void; stressCatalog: LevelCatalog; onExit: () => void
 }) {
+  const [screen, setScreen] = useState<Screen>('menu')
+  const [session] = useState(() => new GameSession())
+  const [playtests] = useState(() => new PlaytestHistory())
   const location = useLocation(), navigate = useNavigate()
   // The level grid shows only at the development library route.
   const libraryRoute = jumpingRoute(location.pathname).screen === 'menu'
   const handledRoute = useRef(''), activePlayKey = useRef(''), builderPath = useRef(JUMPING_BUILTIN_BUILDER)
-  const editorPath = useRef(JUMPING_BUILTIN_BUILDER), playtests = useRef(new Map<number, { level: JumpLevel; path: string; builderPath: string }>())
+  const editorPath = useRef(JUMPING_BUILTIN_BUILDER)
   const editorRevision = useRef(0)
   const [routeNotice, setRouteNotice] = useState('')
   const [playerStorage] = useState(() => gameStorage(compare3d ? PREVIEW_SAVE : undefined))
@@ -244,7 +249,6 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
   const { best: bestTime, completed, trials: trialsOf } = records
   const best = bestTime(recordKey)
   // The facility: the place the robot is in and the campaign it follows.
-  const facility = useRef<FacilityPlace | null>(null)
   // A course an exit led into is on the facility's route: leaving it returns to the facility.
   const [facilityWhere, setFacilityWhere] = useState<FacilityPauseActions['where'] | null>(null)
   const whereOf = (place: FacilityPlace): FacilityPauseActions['where'] => place.kind === 'course' && place.via === 'exit' ? 'route' : place.kind
@@ -260,7 +264,7 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
   const linkedReturn = useRef<FacilityPlace | null>(null)
   // /lab shows the start screen over the robot's place once it is ready; /lab/facility plays it.
   // `facilityReady` is set while a facility place is loaded, so moving between the two keeps it.
-  const startPending = useRef(false), startFresh = useRef(false), facilityReady = useRef(false)
+  const startPending = useRef(false), startFresh = useRef(false)
   const [startScreen, setStartScreen] = useState<'fresh' | 'saved' | null>(null)
   const levelsById = useMemo(() => new Map(catalog.files.map(file => [file.level.id, file.level])), [catalog.files])
   // The campaign file names the opening, the concourse and the escape route; the levels lay out the rest.
@@ -291,16 +295,16 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
   const orderedFiles = useMemo(() => sections.flatMap(section => section.entries.filter((entry): entry is LevelFile => 'level' in entry)), [sections])
   const playingFiles = playingFile.collection === 'built-in' ? orderedFiles : []
   const campaignIndex = playingFiles.findIndex(file => file.fileName === playingFile.fileName)
-  const nextFile = playingFiles.slice(campaignIndex + 1).find(file => levelProblems(file.level).length === 0)
+  const nextFile = libraryRun && screen === 'complete' ? playingFiles.slice(campaignIndex + 1).find(file => levelProblems(file.level).length === 0) : undefined
   // Links, the library and the start screen read the same progress, from the saved records' snapshots.
   const progress = useMemo(() => campaign ? savedProgress(campaign, levelsById, bestTime, completed,
     { getItem: () => savedAreas }) : null, [campaign, levelsById, bestTime, completed, savedAreas])
   // The system menu shows the evaluation on the start screen and when pausing in the facility.
-  const menuProgress: StartProgress | null = (startScreen || facilityWhere) && progress
+  const menuProgress: StartProgress | null = (startScreen || facilityWhere && (screen === 'paused' || screen === 'complete')) && progress
     ? { passed: progress.passed, required: progress.required, complete: progress.complete, wings: progressRecords(campaign!, progress, levelsById, bestTime, trialsOf),
       released: gameReleased(levelsById, completed) } : null
-  const unlocked = new Set(catalog.files.filter(file => standalone || campaign && progress &&
-    ((compare3d && !isHubLevel(file.level)) || linkOpen(campaign, progress, levelsById, file.level.id))).map(file => file.fileName))
+  const unlocked = useMemo(() => new Set(catalog.files.filter(file => standalone || campaign && progress &&
+    ((compare3d && !isHubLevel(file.level)) || linkOpen(campaign, progress, levelsById, file.level.id))).map(file => file.fileName)), [catalog.files, standalone, campaign, progress, levelsById])
   // The library highlights the chosen level, or else the first open one, so a new save never starts on a locked tile.
   const highlighted = selected && unlocked.has(selected.fileName) ? selected.fileName : orderedFiles.find(file => unlocked.has(file.fileName) && !isHubLevel(file.level))?.fileName
   /** A section's heading row: its facility area, and in development an Edit button for it. None for the one plain list. */
@@ -324,7 +328,7 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
     const { best: bestNow, completed: completedNow, trials: trialsNow } = courseRecords.snapshot()
     const records = facilityRecords(levelsById, bestNow, completedNow)
     target.hub.grades = hubGrades(target.level, records.grade); target.hub.complete = hubCompleteAreas(target.level, records)
-    const place = facility.current
+    const place = session.place
     // A studio playtest opens every door; its placards and boards read as they do in the facility.
     if (playtest) {
       target.hub.open = new Set([...target.level.courseDoors, ...target.level.bulkheads].map(door => door.id))
@@ -339,7 +343,7 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
   }
   // A record change (including another tab's save) updates the live wiring without replaying the entrance.
   const refreshHub = useEffectEvent(() => {
-    if (facility.current?.kind === 'hub' && run.current?.level.id === facility.current.level && !run.current.finished) {
+    if (session.place?.kind === 'hub' && run.current?.level.id === session.place.level && !run.current.finished) {
       presentHub(run.current, false)
     }
   })
@@ -406,7 +410,7 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
   const prepareNearby = useEffectEvent((now: number) => {
     if (now - lastPrepareCheck.current < 250 || screenRef.current !== 'playing') return
     lastPrepareCheck.current = now
-    const place = facility.current, current = run.current
+    const place = session.place, current = run.current
     if (place?.kind !== 'hub' || !current?.hub || !isHubLevel(current.level) || current.level.id !== place.level || !campaign) return
     const { x, y } = player.current, hub = current.hub
     const near = (door: { id: string; x: number; y: number }) => (hub.open.has(door.id) || hub.switched.has(door.id))
@@ -418,10 +422,8 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
   function enterPlace(place: FacilityPlace) {
     const level = levelsById.get(place.level)
     if (!level) { leaveFacility('That part of the facility is unavailable.'); return }
-    facility.current = place
-    setFacilityWhere(whereOf(place))
     const play = placeLevel(place, level)
-    void beginPlay(play, false, place.kind === 'hub' ? `hub:${level.id}` : level.id, true, preparePlace(place))
+    void beginPlay(play, false, place.kind === 'hub' ? `hub:${level.id}` : level.id, true, preparePlace(place), place)
   }
   async function startFacility(destination?: FacilityPlace | null) {
     setFacilityError('')
@@ -444,7 +446,7 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
   /** Erase the save, then wake again in the opening, at the facility's own address. */
   function restartGame() {
     let notice = ''
-    unsavedPlace.current = null; currentTry.current = null
+    unsavedPlace.current = null; session.forgetAttempt()
     try { for (const key of GAME_KEYS) playerStorage.removeItem(key) }
     catch { notice = 'Saved progress could not be erased on this device.' }
     courseRecords.reset()
@@ -452,7 +454,7 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
   }
   /** The facility cannot go on; say why, with a way to try again or leave. */
   function leaveFacility(notice = 'The facility is unavailable.') {
-    facility.current = null; facilityReady.current = false; setFacilityWhere(null)
+    session.leave(); setFacilityWhere(null)
     // A notice that sent the robot here, such as a refused link, still says why.
     const pending = pendingNotice.current; pendingNotice.current = ''
     setFacilityError(pending ? `${pending} ${notice}` : notice); changeScreen('menu')
@@ -471,14 +473,14 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
   }
   /** Leaving a course returns the robot where it came from, as an F does. */
   function leaveCourse() {
-    const place = facility.current
+    const place = session.place
     if (place?.kind === 'course') goToPlace(place.back); else leaveFacility()
   }
   // Untimed places keep their state between visits (`areaState.ts`); the facility resets its timed courses.
   const lastAreaSave = useRef(''), lastAreaAutosave = useRef(0)
   /** The level of the facility place now playing, when it keeps its state. */
   function statefulLevel(): JumpLevel | null {
-    const place = facility.current, current = run.current
+    const place = session.place, current = run.current
     if (!place || !current || current.level.id !== place.level) return null
     const level = levelsById.get(place.level)
     return level && keepsState(level) ? level : null
@@ -506,18 +508,17 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
   const [controller] = useState(createJumpController)
   const [touch] = useState(createJumpTouch)
   const [touchAvailable, setTouchAvailable] = useState(() => matchMedia('(pointer: coarse)').matches)
-  const [screen, setScreen] = useState<Screen>('menu')
   // Incoming cloud saves apply at a safe point: the library, or a facility area between courses.
   useCloudDownloads(screen === 'menu' || facilityWhere === 'hub' && (screen === 'playing' || screen === 'paused'))
   // `preparing` names the level in the Preparing level dialog, shown only once preparation is slow.
   // `busy` covers the whole preparation (`aria-busy`); `holding` keeps a facility frame on screen meanwhile.
   const [preparing, setPreparing] = useState<string | null>(null), [busy, setBusy] = useState(false), [holding, setHolding] = useState(false)
   function endPreparation() { setPreparing(null); setBusy(false); setHolding(false) }
-  const playPreparation = useRef<AbortController | null>(null), preparedStart = useRef<PreparedLevel | null>(null)
+  const preparedStart = useRef<PreparedLevel | null>(null)
   useEffect(() => () => {
     routeVisits.current++
-    playPreparation.current?.abort(); playPreparation.current = null
-  }, [location.key])
+    session.cancel()
+  }, [location.key, session])
   const screenRef = useRef<Screen>('menu')
   // Development builds record every run's controls, so a studio playtest can download it (inputRecording.ts).
   const inputRecorder = useRef(import.meta.env.DEV ? createInputRecorder() : null)
@@ -571,24 +572,18 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
   }, [screen])
   // The lab's trial log (`trials.ts`): the course try now running, logged once when it ends. Studio
   // playtests and facility areas run no tries. `tryKey` is the record key of the course being played.
-  const currentTry = useRef<{ run: Run; key: string; resumes: boolean } | null>(null)
   const tryKey = useRef<{ key: string; playtest: boolean }>({ key: '', playtest: true })
   function beginTry(target: Run | null) {
-    const { key, playtest } = tryKey.current, level = target && levelsById.get(target.level.id)
-    currentTry.current = target && !target.hub && !playtest && key ? {
-      run: target, key,
-      // An untimed facility place left unfinished resumes where it was, so leaving it ends no try.
-      resumes: !!level && keepsState(level) && facility.current?.level === level.id,
-    } : null
+    session.begin(target, tryKey.current.key, tryKey.current.playtest)
   }
   /**
    * End the try now running: passed or failed when `finished`, otherwise restarted, unless the clock never
    * started. A try past D is a fail however it ends. `leaving` a place that resumes logs nothing.
    */
   function endTry(finished: boolean, { leaving = false, newBest = false } = {}): TrialRecord | null {
-    const current = currentTry.current; currentTry.current = null
-    if (!current || !current.run.started || leaving && current.resumes && !finished) return null
-    try { return recordTrial(playerStorage, current.key, current.run.failed ? 'fail' : finished ? 'pass' : 'restart', newBest) }
+    const current = session.end(finished, leaving)
+    if (!current) return null
+    try { return recordTrial(playerStorage, current.key, current.outcome, newBest) }
     catch { return null }
   }
   // Closing or leaving the game mid-try abandons it, as Restart does.
@@ -623,18 +618,17 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
    * `facilityArea` marks a facility place, which the start screen and the facility's address share once loaded.
    * `ahead` is that place's preparation, often already finished (`preparePlace`).
    */
-  async function beginPlay(level: JumpLevel, fromBuilder: boolean, key: string, facilityArea = false, ahead: Promise<PreparedLevel> | null = null) {
-    playPreparation.current?.abort(); facilityReady.current = false
+  async function beginPlay(level: JumpLevel, fromBuilder: boolean, key: string, facilityArea = false, ahead: Promise<PreparedLevel> | null = null, destination: FacilityPlace | null = null) {
+    const request = session.prepare(destination), { controller } = request
     // Moving on from a course mid-try abandons that try.
     endTry(false, { leaving: true })
-    const controller = new AbortController(); playPreparation.current = controller
     // Moving between facility places, what is on screen holds, as a door closing behind the robot would,
     // while the opening screen covers the facility's first place. Elsewhere the current screen stays.
     const hold = facilityArea && screenRef.current !== 'menu' && screenRef.current !== 'building'
     changeScreen(fromBuilder ? 'building' : 'menu'); setBusy(true); setHolding(hold)
     // Only a slow preparation shows the Preparing level dialog, with its Cancel.
     const slow = facilityArea && !hold ? undefined
-      : setTimeout(() => { if (playPreparation.current === controller) setPreparing(level.name) }, PREPARING_DIALOG_DELAY)
+      : setTimeout(() => { if (session.pending === request) setPreparing(level.name) }, PREPARING_DIALOG_DELAY)
     try {
       // A preparation made ahead that failed, perhaps timed out in the background, is tried again here.
       const prepared = await (ahead?.catch(() => prepareLevelInWorker(level, { signal: controller.signal, play: true }))
@@ -643,12 +637,14 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
       preparedStart.current = prepared
       const world = clonePreparedLevel(prepared)
       // An untimed facility place picks up where it was left. The prepared start stays as authored, for Restart.
-      const stateful = !fromBuilder && facility.current?.level === level.id ? levelsById.get(level.id) : undefined
+      const stateful = !fromBuilder && destination?.level === level.id ? levelsById.get(level.id) : undefined
       if (world.run && stateful && keepsState(stateful)) {
         trackAreaProps(world.run)
         const saved = readAreaState(playerStorage, stateful)
         if (saved) restoreAreaState(world.run, saved)
       }
+      if (!session.activate(request)) return
+      setFacilityWhere(destination ? whereOf(destination) : null)
       lastAreaSave.current = ''
       run.current = world.run; player.current = world.player!
       tryKey.current = { key, playtest: fromBuilder }; beginTry(world.run)
@@ -661,12 +657,12 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
       playgroundEntrance.current = world.run ? null : createEntranceAnimation(player.current, terrain.current, activeLevel.current.entrance)
       setChallenge(!!world.run); setTesting(fromBuilder); setSaveError(false); changeScreen('playing'); paintFrame.current()
       // A failed, cancelled or superseded preparation must leave the last playable location intact.
-      if (facility.current && !fromBuilder) keepPlace(facility.current)
-      facilityReady.current = facilityArea
-      if (facilityArea && facility.current && !fromBuilder) prepareExits(facility.current)
+      if (session.place && !fromBuilder) keepPlace(session.place)
+      session.ready = facilityArea
+      if (facilityArea && session.place && !fromBuilder) prepareExits(session.place)
       const notice = pendingNotice.current; pendingNotice.current = ''
       // Opening the facility stops at the start screen, which also shows why a refused link landed here.
-      if (startPending.current && facility.current && !fromBuilder) {
+      if (startPending.current && session.place && !fromBuilder) {
         startPending.current = false; setStartScreen(startFresh.current ? 'fresh' : 'saved'); changeScreen('paused', notice, true)
       }
       // A refused link lands here: pause on arrival so its reason is read before play.
@@ -674,11 +670,11 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
     } catch (error) {
       if (controller.signal.aborted) return
       activePlayKey.current = ''
-      if (facility.current) { leaveFacility(`Could not open “${level.name}”: ${(error as Error).message}`); return }
+      if (destination) { leaveFacility(`Could not open “${level.name}”: ${(error as Error).message}`); return }
       setTesting(false); reportProblem(`Could not open “${level.name}”: ${(error as Error).message}`)
     } finally {
       clearTimeout(slow)
-      if (playPreparation.current === controller) { playPreparation.current = null; endPreparation() }
+      if (session.pending === request) { session.pending = null; endPreparation() }
     }
   }
   function startChallenge() { resetPosition(); changeScreen('playing') }
@@ -692,11 +688,11 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
   const recordingDownload = import.meta.env.DEV && testing && challenge ? downloadRecording : undefined
-  function startFile(file: LevelFile) {
+  function startFile(file: LevelFile, place: FacilityPlace | null = null) {
     setSelectedName(file.fileName)
     if (levelProblems(file.level).length) return
     setPlayingFile({ collection: 'built-in', fileName: file.fileName })
-    void beginPlay(file.level, false, file.level.id)
+    void beginPlay(file.level, false, file.level.id, false, null, place)
   }
   function startStressFile(file: LevelFile) {
     setPlayingFile({ collection: 'development', fileName: file.fileName }); setLibraryRun(true)
@@ -739,8 +735,8 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
     if (path !== location.pathname) navigate(path, { replace: true, state: location.state })
   }
   function testLevel(level: JumpLevel) {
-    const testId = playtests.current.size + 1, path = playtestPath(builderPath.current, level.id)
-    playtests.current.set(testId, { level: copyLevel(level), path, builderPath: builderPath.current })
+    const path = playtestPath(builderPath.current, level.id)
+    const testId = playtests.add(level, path, builderPath.current)
     navigate(path, { state: { from: builderPath.current, testId } })
   }
   function startTest(level: JumpLevel) { void beginPlay(level, true, level.id) }
@@ -751,8 +747,9 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
     navigate(fromLibrary ? JUMPING_LIBRARY : JUMPING_START, { replace: true, state: { notice } })
   }
   function cancelPreparation() {
-    playPreparation.current?.abort(); playPreparation.current = null; endPreparation()
-    if (facility.current && screen !== 'building') { leaveFacility('Stopped before the next area opened.'); return }
+    const destination = session.pending?.place
+    session.cancel(); endPreparation()
+    if (destination && screen !== 'building') { leaveFacility('Stopped before the next area opened.'); return }
     const fromLibrary = import.meta.env.DEV && location.state?.from === JUMPING_LIBRARY
     navigate(screen === 'building' ? builderPath.current : fromLibrary ? JUMPING_LIBRARY : JUMPING_START, { replace: true })
   }
@@ -769,7 +766,7 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
     }
     if (devEditing && builtIn.restoring) return
     const inFacility = route.screen === 'start' || route.screen === 'facility'
-    if (!inFacility && facility.current) { saveArea(); facility.current = null; facilityReady.current = false; setFacilityWhere(null) }
+    if (!inFacility && session.place) { saveArea(); session.leave(); setFacilityWhere(null) }
     if (inFacility || route.screen === 'level') {
       if (!campaignLoad) return
       if (campaignError) {
@@ -785,7 +782,7 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
       setTesting(false); setLibraryRun(false)
       handledRoute.current = location.key
       // Continue, Back and Forward move between the start screen and the facility without reloading the robot's place.
-      if (facilityReady.current && !location.state?.restart && (screenRef.current === 'playing' || screenRef.current === 'paused')) {
+      if (session.ready && !location.state?.restart && (screenRef.current === 'playing' || screenRef.current === 'paused')) {
         startPending.current = false
         if (route.screen === 'start') { setStartScreen(gameExists() ? 'saved' : 'fresh'); changeScreen('paused', notice, true) }
         else changeScreen(notice ? 'paused' : 'playing', notice)
@@ -799,7 +796,7 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
     if (route.screen === 'menu' && !import.meta.env.DEV) { navigate(JUMPING_START, { replace: true }); return }
     if (route.screen === 'missing') { toFacility('That link is unavailable.'); return }
     if (route.screen === 'playtest') {
-      const draft = playtests.current.get(location.state?.testId)
+      const draft = playtests.get(location.state?.testId)
       if (draft?.path === location.pathname) {
         builderPath.current = draft.builderPath
         if (editorPath.current !== draft.builderPath) {
@@ -813,7 +810,10 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
         return
       }
       // Draft links require a session snapshot; saved playtests can reload from the repository.
-      if (!route.file) { navigate(JUMPING_BUILDER, { replace: true }); return }
+      if (!route.file) {
+        navigate(JUMPING_LIBRARY, { replace: true, state: { notice: 'This draft playtest has expired. Open the level in Studio to test it again.' } })
+        return
+      }
     }
     if (route.screen === 'menu') {
       setTesting(false); setLibraryRun(false); changeScreen('menu')
@@ -846,12 +846,10 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
         const fromLibrary = import.meta.env.DEV && location.state?.from === JUMPING_LIBRARY
         setLibraryRun(fromLibrary)
         const place = fromLibrary || !campaign ? null : linkedPlace(campaign, levelsById, file.level.id)
-        if (place) {
-          facility.current = place; setFacilityWhere(whereOf(place))
-          if (activePlayKey.current === location.key) keepPlace(place)
-        }
-        if (activePlayKey.current === location.key) { setTesting(false); changeScreen('playing') }
-        else startFile(file)
+        if (activePlayKey.current === location.key) {
+          if (place) { session.place = place; setFacilityWhere(whereOf(place)); keepPlace(place) }
+          setTesting(false); changeScreen('playing')
+        } else startFile(file, place)
       } else if (route.screen === 'playtest' && file) {
         if (levelProblems(file.level).length) { reportProblem('This level needs repair before it can be played.'); return }
         const path = levelPath(route.file!.source, file.fileName, true)
@@ -879,12 +877,10 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
   // The run whose finish was handled. A course opened from a link returns to the facility by address,
   // so frames keep coming while the next place loads; the finish is handled once, or a second pass
   // would read the record just saved as the previous best.
-  const finishedRun = useRef<Run | null>(null)
   const finishRun = useEffectEvent(() => {
-    if (!run.current?.finished || screenRef.current !== 'playing' || finishedRun.current === run.current) return
-    finishedRun.current = run.current
+    if (!run.current || screenRef.current !== 'playing' || !session.claimFinish(run.current)) return
     // In the facility, a hub run ends at the door the robot took, without a record.
-    const place = facility.current
+    const place = session.place
     if (place?.kind === 'hub') {
       saveArea()
       const next = campaign && nextPlace(campaign, place, run.current.hub?.departure ?? null, levelsById)
@@ -1000,6 +996,7 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
     if (!force && (now - lastAreaAutosave.current < AREA_AUTOSAVE_MS || screenRef.current !== 'playing')) return
     lastAreaAutosave.current = now; saveArea()
   })
+  const pauseForDrawError = useEffectEvent(() => changeScreen('paused', 'Could not draw this frame. Resume to try again.'))
   const suspend = useEffectEvent(() => {
     keys.current.clear(); controller.reset(); touch.reset(); cancelJumpInput(player.current)
     jumpQueue.current = []; keyboardJump.current = false
@@ -1088,13 +1085,8 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
     audio.current = sound
     sound.setMusicVolume(musicGain(musicSettingsRef.current))
     audioState.reset(player.current, run.current)
-    let width = 0, height = 0, ratio = 1, frame = 0, previous = 0, accumulator = 0, published = 0
-    // Physics steps run since this effect began. Each frame is drawn one step behind real time, blended between the
-    // last two captured states by the accumulator's leftover (renderBlend.ts); `?interpolate=0` draws steps as run.
-    let stepCount = 0
-    // The fraction of a step the last running frame showed, kept while play is stopped (paused, out of focus, a
-    // dialog) so a stopped frame, and any repaint of it, shows exactly what was last drawn instead of jumping ahead.
-    let held: number | null = null
+    let width = 0, height = 0, ratio = 1, frame = 0, published = 0
+    const clock = new GameClock()
     const blend = renderBlendEnabled() ? new RenderBlend() : null
     let lightingStats: PerformanceSnapshot['lighting'] = null
     const gameCamera = new GameCamera()
@@ -1104,7 +1096,7 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
       const z = camera.zoom * scale
       return { ...camera, x: Math.round(camera.x * z) / z, y: Math.round(camera.y * z) / z }
     }
-    const paint = (dt = 0) => {
+    const drawFrame = (dt = 0) => {
       if (!width || !height || screenRef.current === 'building' || screenRef.current === 'menu') return
       const level = run.current?.level ?? activeLevel.current
       const dpr = window.devicePixelRatio || 1
@@ -1138,15 +1130,28 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
       }
       const world = run.current ?? playgroundLightingWorld(level, player.current, playgroundEntrance.current), key = run.current ?? player.current
       // The camera and every renderer read the blended state; the exact current state is back before anything else runs.
-      if (blend) { blend.capture(key, world, stepCount); blend.apply(key, stepCount - 1 + (held ?? accumulator / STEP)) }
-      try {
+      const draw = () => {
         const camera = gameCamera.view(viewWidth, viewHeight, player.current, level, !!run.current, dt)
         lastCamera.current = camera
         if (renderPauses) { skippedDt += dt; return }
         lightingStats = worldRenderer.render(ctx, world, lightingForLevel(level),
           { ...onPixelGrid(camera, ratio), width: canvas.width, height: canvas.height, zoom: camera.zoom * ratio, restZoom: camera.zoom * ratio }, dt + skippedDt)
         skippedDt = 0
-      } finally { blend?.restore() }
+      }
+      if (blend) blend.draw(key, world, clock.steps, clock.shown, draw)
+      else draw()
+    }
+    // Resize, explicit repaints and the frame loop all need the same protection.
+    // A failed frame must leave the loop alive for Resume.
+    const paint = (dt = 0) => {
+      try { drawFrame(dt); return true }
+      catch (error) {
+        if (screenRef.current === 'playing' || screenRef.current === 'ending') {
+          console.warn('L.A.B. frame failed', error)
+          pauseForDrawError()
+        }
+        return false
+      }
     }
     paintFrame.current = paint
     const resize = () => {
@@ -1190,15 +1195,13 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
       const measuring = import.meta.env.DEV && performanceEnabled.current && !devOpenRef.current && screenRef.current === 'playing' && !document.hidden
       const started = measuring ? performance.now() : 0
       let steps = 0
-      const dt = previous ? Math.min(.05, (now - previous) / 1000) : 0; previous = now
       const input = frameInput(now)
+      const { dt, resumed } = clock.frame(now, !!input)
       if (input) {
-        // Resuming shows the current state, never the blend from the step before it, which would step back in time.
-        if (held !== null) { held = null; blend?.collapse() }
-        accumulator += dt
+        if (resumed) blend?.collapse()
         updateRobotAnimation()
-        while (accumulator >= STEP) {
-          steps++; stepCount++
+        while (clock.takeStep()) {
+          steps++
           // Preserve even a complete keyboard tap between two rendered frames.
           if (jumpQueue.current.length) {
             keyboardJump.current = jumpQueue.current.shift()!
@@ -1228,11 +1231,10 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
           const report = motion?.step(player.current, controls, STEP, (run.current?.level ?? activeLevel.current).id)
           if (report) console.warn('[Jumping motion] Repeated oscillation detected', report)
           audioState.step(player.current, run.current, STEP)
-          accumulator -= STEP
-          if (run.current?.finished) { finishRun(); accumulator = 0; blend?.collapse(); break }
+          if (run.current?.finished) { finishRun(); clock.finish(); blend?.collapse(); break }
         }
         sound.update(audioState.drain())
-      } else { held ??= accumulator / STEP; accumulator = 0; motion?.reset() }
+      } else motion?.reset()
       // The level on screen chooses the song, from its first frame, before any input unlocks audio; a change of level
       // crossfades (docs/jumping-music.md).
       sound.setLevelMusic((run.current?.level ?? activeLevel.current).music)
@@ -1248,10 +1250,13 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
         }
       } else adaptiveLighting?.suspend()
       const updated = measuring ? performance.now() : 0
-      paint(input ? dt : 0)
+      if (!paint(input ? dt : 0)) {
+        frame = requestAnimationFrame(tick)
+        return
+      }
       const warning = run.current && screenRef.current === 'playing' ? powerDownWarning(run.current) : null
       if (measuring && input && screenRef.current === 'playing') {
-        const summary = performanceMonitor?.record(now, updated - started, performance.now() - updated, steps)
+        const summary = performanceMonitor?.record(now, updated - started, performance.now() - updated, steps, clock.discardedMs)
         if (summary) setPerformanceSnapshot({ ...summary, width: canvas.width, height: canvas.height, scale: ratio,
           dpr: window.devicePixelRatio || 1, shadows: 'structural',
           lighting: lightingStats && { lights: lightingStats.lights, edges: lightingStats.edges, bufferBytes: lightingStats.bufferBytes, backend: lightingStats.backend } })
@@ -1342,21 +1347,21 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
       facility={facilityWhere ? { where: facilityWhere, onLeave: leaveCourse } : undefined} progress={menuProgress}
       onRestart={() => { resetPosition(); changeScreen('playing') }} onBuilder={openBuilder} canEdit={devEditing} onLevels={showMenu} levelsLabel={levelsLabel} onExit={onExit}
       onDownloadRecording={recordingDownload} music={hasMusic ? { ...musicSettings, onChange: changeMusicSettings } : undefined} />}
-    {/* Outside the library, the menu screen is the facility opening, or why it could not. */}
-    {/* It is the robot's system display booting, in the start screen's phosphor, not a separate paper card. */}
-    {!preparing && !holding && screen === 'menu' && !libraryRoute && <KeyboardDialog label={facilityError ? 'Facility unavailable' : 'Opening the facility'} focusKey="jumping-facility-status"
+    {!preparing && !holding && screen === 'menu' && !libraryRoute && !facilityError && <GameLoading onExit={onExit}
+      facility={{ connected, checkingCloud, openLibrary: import.meta.env.DEV ? () => visit(JUMPING_LIBRARY) : undefined }} />}
+    {!preparing && !holding && screen === 'menu' && !libraryRoute && facilityError && <KeyboardDialog label="Facility unavailable" focusKey="jumping-facility-status"
       onClose={onExit} className="jumping-overlay jumping-dialog-overlay jumping-title-screen">
       <div className="jumping-dialog-panel jumping-pause-system jumping-start">
         <header className="jumping-dialog-heading">
           <LabLogo className="jumping-start-logo" />
           <div className="jumping-dialog-kicker"><p>{LAB_NAME}</p><span className="jumping-dialog-light" aria-hidden="true" /></div>
-          <h2>{facilityError ? 'The facility could not open.' : 'Opening the facility.'}</h2>
-          <p className="jumping-pause-reason" role={facilityError ? 'alert' : 'status'}>{facilityError || (checkingCloud ? 'Checking your cloud saves…' : 'Loading…')}</p>
-          {facilityError && catalog.errors.map(error => <p className="jumping-pause-reason" role="alert" key={error}>{error}</p>)}
+          <h2>The facility could not open.</h2>
+          <p className="jumping-pause-reason" role="alert">{facilityError}</p>
+          {catalog.errors.map(error => <p className="jumping-pause-reason" role="alert" key={error}>{error}</p>)}
         </header>
         <div className="jumping-dialog-body jumping-pause-menu">
           <nav className="jumping-dialog-actions" aria-label="Facility actions">
-            {facilityError && <button onClick={retryFacility}>Try again</button>}
+            <button onClick={retryFacility}>Try again</button>
             {import.meta.env.DEV && <button onClick={() => visit(JUMPING_LIBRARY)}>Level library</button>}
             <button onClick={onExit}>Back to arcade</button>
           </nav>

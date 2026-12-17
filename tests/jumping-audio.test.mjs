@@ -592,3 +592,23 @@ test('a gate or lift stopping dead at the end of its travel clunks once', () => 
     assert.equal(clunks.length, 1, mechanism.kind)
   }
 })
+
+test('a tool pickup or drop cannot silence a simultaneous switch or discard earlier cues', () => {
+  const { run, audio } = setup(l => {
+    l.props = [{ kind: 'box', gadget: 'emp', size: 40, x: 260, y: 920 }]
+    l.triggers = [{ x: 200, y: 920, w: 60, mode: 'touch', targets: [] }]
+  })
+  const tool = run.props.pop()
+  run.triggers[0].active = true
+  audio.step(run.player, run, STEP)
+  run.props.push(tool)
+  audio.step(run.player, run, STEP)
+  assert.deepEqual(audio.drain().cues.map(c => c.kind), ['switch'])
+  run.props.pop()
+  run.triggers[0].active = false
+  audio.step(run.player, run, STEP)
+  run.props.push(tool)
+  run.triggers[0].active = true
+  audio.step(run.player, run, STEP)
+  assert.deepEqual(audio.drain().cues.map(c => c.kind), ['switch'])
+})

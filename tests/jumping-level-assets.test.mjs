@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFile, readdir, mkdtemp, writeFile, rm } from 'node:fs/promises'
+import { readFile, readdir, mkdtemp, writeFile, rm, stat, utimes } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -300,6 +300,11 @@ test('index generation preserves a promoted manifest and appends new assets with
     await writeFile(join(target, 'index.json'), JSON.stringify({ version: 1, order: 'listed', title: 'Shared collection', levels: ['z.json', 'gone.json', 'a.json'] }))
     execFileSync(process.execPath, ['scripts/jumping-levels.mjs', 'index', target])
     assert.deepEqual(JSON.parse(await readFile(join(target, 'index.json'), 'utf8')), { version: 1, order: 'listed', title: 'Shared collection', levels: ['z.json', 'a.json', 'new.json'] })
+    const path = join(target, 'index.json')
+    await utimes(path, 1700000000, 1700000000)
+    const before = await stat(path)
+    execFileSync(process.execPath, ['scripts/jumping-levels.mjs', 'index', target])
+    assert.equal((await stat(path)).mtimeMs, before.mtimeMs, 'an unchanged index must not trigger a dev server reload')
   } finally { await rm(target, { recursive: true, force: true }) }
 })
 

@@ -24,8 +24,11 @@ export default defineConfig(({ mode, isPreview }) => {
     resolve: { alias: { '@': resolve('src') } },
     build: { outDir: desktop ? 'desktop/renderer' : 'dist/web', manifest: true, rollupOptions: { input: desktop ? resolve('index.html') : { main: resolve('index.html'), auth: resolve('auth-redirect.html'), downloads: resolve('downloads/index.html') } } },
     base: desktop ? '/' : env.VITE_BASE ?? '/',
-    // Benchmark output must not reload (and resume) paused interactive previews.
-    server: { watch: { ignored: ['**/.local/**', '**/.tmp/**', '**/native/**/target/**'] } },
+    // Output from other checkouts and concurrent builds can reload a paused game.
+    server: { watch: { ignored: [
+      '**/.local/**', '**/.tmp/**', '**/native/**/target/**',
+      '**/.claude/worktrees/**', '**/desktop/renderer/**', '**/desktop/out/**',
+    ] } },
     // Browser OAuth clients are configured only for the browser entry point.
     define: desktop ? Object.fromEntries(['VITE_GOOGLE_CLIENT_ID', 'VITE_GOOGLE_PICKER_API_KEY', 'VITE_GOOGLE_PROJECT_NUMBER', 'VITE_MICROSOFT_CLIENT_ID'].map(key => [`import.meta.env.${key}`, JSON.stringify('')])) : undefined,
     preview: { headers: isPreview ? JSON.parse(readFileSync(resolve('public/staticwebapp.config.json'), 'utf8')).globalHeaders : undefined },

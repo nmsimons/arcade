@@ -27,15 +27,16 @@ async function entries(root) {
 }
 async function inspect(root) {
   const names = await entries(root), contents = new Map(), levels = new Map()
+  let previousText
   for (const name of names) {
     const text = await readFile(join(root, name), 'utf8')
-    if (name === 'index.json') { decodeLevelManifest(text); continue }
+    if (name === 'index.json') { previousText = text; continue }
     const file = playableLevelFile({ fileName: name, level: decodeLevelFile(text) })
     if (levels.has(file.level.id)) throw new Error(`${name}: duplicate level ID.`)
     levels.set(file.level.id, file.level); contents.set(name, text)
   }
-  const previous = names.includes('index.json') ? decodeLevelManifest(await readFile(join(root, 'index.json'), 'utf8')) : undefined
-  return { contents, previous, levels: [...levels.values()] }
+  const previous = previousText === undefined ? undefined : decodeLevelManifest(previousText)
+  return { contents, previous, previousText, levels: [...levels.values()] }
 }
 async function checkCampaign(levels) {
   const text = await readFile(campaignSource, 'utf8')
@@ -47,13 +48,14 @@ async function checkCampaign(levels) {
   if (problems.length) throw new Error(`jumping-campaign.json: ${problems.join(' ')}`)
 }
 async function index(root) {
-  const { contents, previous } = await inspect(root), levels = [...contents.keys()]
+  const { contents, previous, previousText } = await inspect(root), levels = [...contents.keys()]
   const retained = (previous?.levels ?? []).filter(name => contents.has(name))
   const manifest = { ...previous, version: 1, levels: [...retained, ...levels.filter(name => !retained.includes(name))] }
   const text = JSON.stringify(manifest, null, 2) + '\n'
   decodeLevelManifest(text)
   checkCollectionSize([...contents.values()].reduce((sum, level) => sum + textBytes(level), textBytes(text)), contents.size)
-  await writeFile(join(root, 'index.json'), text)
+  // Vite reloads open games when a build touches the public manifest.
+  if (text !== previousText) await writeFile(join(root, 'index.json'), text)
   return { manifest, contents, text }
 }
 const mode = process.argv[2] ?? 'index'

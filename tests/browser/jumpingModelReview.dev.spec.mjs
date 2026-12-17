@@ -6,16 +6,18 @@ test('the neck shaft and collar overlap as solid artwork in both facings and gra
   const pixels = await page.evaluate(async () => {
     const { createPlayer } = await import('/src/games/jumping/model.ts')
     const { drawAthlete } = await import('/src/games/jumping/athlete.ts')
-    const canvas = document.createElement('canvas'); canvas.width = 300; canvas.height = 1400
+    const canvas = document.createElement('canvas'); canvas.width = canvas.height = 64
     const ctx = canvas.getContext('2d'), pixels = []
     for (const facing of [-1, 1]) for (const inverted of [false, true]) {
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height)
-      ctx.translate(150, 700); ctx.scale(10, 10)
+      // The raised chest plate now covers the bottom of the overlap.
+      // Zoom into the exposed band so neither sample straddles its edge.
+      ctx.translate(32, 32); ctx.scale(100, 100); ctx.translate(0, inverted ? -50.27 : 50.27)
       const player = createPlayer(); player.facing = facing; player.inverted = inverted
       drawAthlete(ctx, player, '#686b6e')
       // These points belong to both the neck shaft and the flared collar.
       // Opposite contour winding cuts white holes through their overlap.
-      for (const y of [-50.3, -50.2]) pixels.push([...ctx.getImageData(150, Math.round(700 + y * (inverted ? -10 : 10)), 1, 1).data])
+      for (const y of [30, 34]) pixels.push([...ctx.getImageData(32, y, 1, 1).data])
     }
     return pixels
   })

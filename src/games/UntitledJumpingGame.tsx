@@ -764,7 +764,9 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
     if (!devEditing && location.pathname.startsWith(JUMPING_BUILDER)) {
       navigate(JUMPING_START, { replace: true }); return
     }
-    if (devEditing && builtIn.restoring) return
+    // The library also launches independent stress levels in place. Handle
+    // its route now so a late repository read cannot reset an active run.
+    if (devEditing && builtIn.restoring && route.screen !== 'menu') return
     const inFacility = route.screen === 'start' || route.screen === 'facility'
     if (!inFacility && session.place) { saveArea(); session.leave(); setFacilityWhere(null) }
     if (inFacility || route.screen === 'level') {

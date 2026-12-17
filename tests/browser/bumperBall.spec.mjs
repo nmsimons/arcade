@@ -93,9 +93,10 @@ test('hover responds on the selected button and shares selection with keyboard a
   const back = page.getByRole('button', { name: 'Back', exact: true })
   await page.mouse.move(8, 8)
   await expect(play).toBeFocused()
-  const selectedPaint = await play.evaluate(button => getComputedStyle(button).backgroundImage)
+  // The illustrated entry menu brightens the selected button on hover.
+  const selectedPaint = await play.evaluate(button => getComputedStyle(button).filter)
   await play.hover()
-  expect(await play.evaluate(button => getComputedStyle(button).backgroundImage)).not.toBe(selectedPaint)
+  await expect.poll(() => play.evaluate(button => getComputedStyle(button).filter)).not.toBe(selectedPaint)
   await back.hover()
   await expect(back).toBeFocused()
   await expect(play).not.toBeFocused()

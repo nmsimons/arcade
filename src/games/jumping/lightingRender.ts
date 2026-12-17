@@ -630,10 +630,9 @@ export class LightingRenderer {
     }
     if (background && dayPatch) {
       ctx.save(); ctx.resetTransform(); ctx.globalCompositeOperation = 'source-over'
-      ctx.drawImage(background.canvas, 0, 0)
-      // The immutable terrain/backdrop already has its final exposure. Replay
-      // the complete ordinary composition only around foreground artwork.
-      ctx.beginPath(); ctx.rect(dayPatch.x, dayPatch.y, dayPatch.w, dayPatch.h); ctx.clip()
+      // Clipping through a translucent wall joint can round the last pixel
+      // differently. Draw a one-pixel bleed and cover it with the cache below.
+      ctx.beginPath(); ctx.rect(dayPatch.x - 1, dayPatch.y - 1, dayPatch.w + 2, dayPatch.h + 2); ctx.clip()
     }
     this.world(ctx, run, view, nightMode, paintNormally, sources, editor, 'all', true, coverage)
     this.objectArtwork = undefined
@@ -840,7 +839,14 @@ export class LightingRenderer {
       ctx.globalCompositeOperation = 'source-over'; ctx.drawImage(glow.canvas, 0, 0)
     }
     ctx.restore()
-    if (background) ctx.restore()
+    if (background && dayPatch) {
+      ctx.restore()
+      ctx.save(); ctx.resetTransform()
+      ctx.beginPath(); ctx.rect(0, 0, width, height)
+      ctx.rect(dayPatch.x, dayPatch.y, dayPatch.w, dayPatch.h); ctx.clip('evenodd')
+      ctx.drawImage(background.canvas, 0, 0)
+      ctx.restore()
+    }
     return { lights, edges, bufferBytes, backend, sources, dayAmbientCached: cacheAmbient, dayCorrectionsCached: cacheCorrections,
       dayBackgroundCached: !!background, objectArtworkReused, ambientReadableSkipped }
   }

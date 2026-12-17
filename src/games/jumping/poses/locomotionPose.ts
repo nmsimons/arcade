@@ -189,7 +189,10 @@ export function locomotionPose(p: Player): AthletePose {
     const backFlight = lerp(lerp(-.75, -.6, descent), .65 + extension * .35, armRise)
     // Arms follow the hips slightly later during push-off. On contact retain
     // the descending pose while the motor's eased air amount settles.
-    const armAir = p.grounded ? air : 1 - (1 - air) ** .55
+    // A standing jump starts with both wrists behind the shoulder. Ease
+    // their longer forward swing without delaying the running arm cycle.
+    const delay = .35 * (1 - moving) * rising * (1 - air) ** 2
+    const armAir = p.grounded ? air : (1 - (1 - air) ** .55) * (1 - delay)
     frontAngle = lerp(frontAngle, lerp(frontFlight + lift * .06, -.6, preparation), armAir)
     backAngle = lerp(backAngle, lerp(backFlight + lift * .04, -.85, preparation), armAir)
     frontFlex = lerp(frontFlex, lerp(lerp(lerp(1.4, .55, descent), 1, armRise), .65, preparation), armAir)

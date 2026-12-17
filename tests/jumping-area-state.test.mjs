@@ -5,6 +5,7 @@ import { createRun, settleRun, stepRun } from '../src/games/jumping/challenge.ts
 import { AREA_STATE_KEY, captureAreaState, keepsState, levelFingerprint, readAreaState, readAreaStates, restoreAreaState, trackAreaProps, writeAreaState } from '../src/games/jumping/areaState.ts'
 import { blankTrial, parseLevel, prepareLevelRopes } from '../src/games/jumping/level.ts'
 import { NEUTRAL_INPUT } from '../src/games/jumping/model.ts'
+import { createForceField } from '../src/games/jumping/forceField.ts'
 import { setPropCarried } from '../src/games/jumping/propPhysics.ts'
 import { arrivalLevel } from '../src/games/jumping/facility.ts'
 import { readBuiltinLevel } from './helpers/jumping-builtin-levels.mjs'
@@ -88,14 +89,25 @@ test('a carried tool keeps its place in the saved order and stays behind at the 
   assert.deepEqual([again.props[6].x, again.props[6].y], [1234, 567])
 })
 
-test('a completed bulkhead departure leaves the carried tool at the door on the next visit', () => {
+for (const blocked of [false, true]) test(`a completed bulkhead departure leaves exactly one tool at the door (blocked: ${blocked})`, () => {
   const door = orientation.bulkheads.find(b => b.to === concourse.id)
   const run = fresh(arrivalLevel(orientation, { kind: 'door', id: door.id }))
   run.hub.open.add(door.id)
   for (let i = 0; i < 180; i++) stepRun(run, NEUTRAL_INPUT)
   const index = run.props.findIndex(prop => prop.gadget === 'emp'), tool = run.props[index]
   setPropCarried(run, tool, true); run.gadgets.held = tool
+  // An object-only beam allows the robot to enter but blocks the tool.
+  const floor = run.player.y
+  if (blocked) {
+    const beam = createForceField({ id: 'floor', x: run.player.x - 40, y: floor - 8, w: 80, h: 8, orientation: 'horizontal', mode: 'objects' })
+    beam.active = true
+    run.forceFields.push(beam)
+  }
   const fingerprint = levelFingerprint(orientation), carried = captureAreaState(run, fingerprint)
+  if (blocked) {
+    assert.ok(carried.props[index].y <= floor - 8)
+    assert.equal(carried.props[index].x, run.player.x)
+  }
   stepRun(run, { ...NEUTRAL_INPUT, climb: true })
   for (let i = 0; i < 140 && !run.finished; i++) stepRun(run, NEUTRAL_INPUT)
   assert.equal(run.hub.departure.door.id, door.id)
@@ -154,6 +166,24 @@ test('a rope that let go on an earlier visit is hanging when the robot comes bac
   const before = { ...tip() }
   for (let i = 0; i < 30; i++) stepRun(again, NEUTRAL_INPUT)
   assert.ok(Math.hypot(tip().x - before.x, tip().y - before.y) < 1, 'and it stays there')
+})
+
+test('out-of-range saves cannot partially restore an area', () => {
+  for (const corrupt of [
+    state => { state.mechanisms[0].direction = 0 },
+    state => { state.triggers[0].held = -1 },
+    state => { state.triggers[0].depression = 2 },
+    state => { state.props[0].y = Infinity },
+  ]) {
+    const run = fresh(exit), original = captureAreaState(run, 'x'), state = structuredClone(original)
+    state.props[0].x += 10
+    corrupt(state)
+    assert.equal(restoreAreaState(run, state), false)
+    assert.deepEqual(captureAreaState(run, 'x'), original)
+  }
+  const run = fresh(concourse), state = captureAreaState(run, 'x')
+  state.water[0] = 101
+  assert.equal(restoreAreaState(run, state), false)
 })
 
 test('a state that does not fit the level changes nothing', () => {

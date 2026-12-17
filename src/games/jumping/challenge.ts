@@ -1,4 +1,3 @@
-import { turnFromDrawnFacing } from './athleteAnimation.ts'
 import { bodyIntersects, lineBlocked, moveBody, polygonIntersects, polygonPoints } from './geometry.ts'
 import { releaseRopeAnchor, ROPE_BREAK_SECONDS, ropePath } from './climbables.ts'
 import type { Climbing, RopeState } from './climbables.ts'
@@ -49,9 +48,9 @@ import type { GravityField } from './gravity.ts'
 import { createForceField, forceFieldPlatforms, updateForceFields } from './forceField.ts'
 import type { ForceFieldState } from './forceField.ts'
 import { mirrorPlatform } from './gravityFrame.ts'
-import { advanceGadgetDisables, createGadgetState, finishGadgetMotion, heldToolFrame, prepareGadgets, toolShape } from './gadgets.ts'
+import { advanceGadgetDisables, createGadgetState, finishGadgetMotion, heldToolFrame, prepareGadgets, toolAtDeparture, toolShape } from './gadgets.ts'
 import type { GadgetState } from './gadgets.ts'
-import { createRepulsorActor, stepRepulsorBot } from './repulsorBot.ts'
+import { createRepulsorActor, faceAfterMovement, stepRepulsorBot } from './repulsorBot.ts'
 import { applyContactEmp } from './contactEmp.ts'
 import { chooseShovebotTarget, ramRival } from './botCombat.ts'
 import { recordPlayerNoise, resetPlayerNoise } from './botHearing.ts'
@@ -453,19 +452,13 @@ export function settleRun(run: Run) {
   run.goalElapsed = run.goalLit ? GOAL_OPEN_SECONDS : 0
 }
 function faceContactedRobots(player: Player, contacts: PlayerContacts | null, robots: readonly RobotState[], afterMovement = false) {
-  // The motor has already committed this step's turn. A contact acquired afterwards
-  // must also carry the old pose into this frame, before the next motor step.
-  const faceContact = (robot: RobotState) => {
-    const drawn = robot.actor?.facing
-    faceRobotToward(robot, player.x)
-    if (afterMovement && robot.actor && drawn !== undefined) turnFromDrawnFacing(robot.actor, drawn)
-  }
+  const turn = afterMovement ? faceAfterMovement : faceRobotToward
   // One thrown down stays as it fell: lying there it does not turn over to face whoever walks up.
-  const face = (collider?: PlayerCollider) => { if (collider?.robot && !collider.robot.actor?.tossed) faceContact(collider.robot) }
+  const face = (collider?: PlayerCollider) => { if (collider?.robot && !collider.robot.actor?.tossed) turn(collider.robot, player.x) }
   face(contacts?.support?.collider)
   if (contacts?.push?.hands && !contacts.push.anticipation) face(contacts.push.collider)
   for (const contact of contacts?.body ?? []) face(contact.collider)
-  for (const robot of robots) if (!robot.actor?.tossed && robotTouchesPlayer(robot, player)) faceContact(robot)
+  for (const robot of robots) if (!robot.actor?.tossed && robotTouchesPlayer(robot, player)) turn(robot, player.x)
 }
 function stepRobots(run: Run, dt: number, world: ContactWorld, powered = true) {
   if (!run.robots.length) return
@@ -732,7 +725,7 @@ const standsInDoorway = (run: Run) => !run.finished && !run.exit && (run.hub ? !
 /** Leaving the level, the robot leaves its held tool behind. */
 function leaveHeldTool(run: Run) {
   // Area saves retain the authored prop even while carried. Leave it where the robot entered the door.
-  if (run.gadgets.held) Object.assign(run.gadgets.held, { x: run.player.x, y: run.player.y, angle: 0 })
+  if (run.gadgets.held) Object.assign(run.gadgets.held, toolAtDeparture(run, run.gadgets.held))
   run.gadgets.held = null; run.gadgets.aiming = false; delete run.player.heldTool
 }
 /** The robot steps through a doorway in the back wall, leaving its held tool. */

@@ -1,3 +1,4 @@
+import { toolAtDeparture } from './gadgets.ts'
 import type { Prop, Run } from './challenge.ts'
 import { settleRun } from './challenge.ts'
 import type { RopeState } from './climbables.ts'
@@ -65,7 +66,7 @@ export function captureAreaState(run: Run, fingerprint: string): AreaState {
   return {
     level: fingerprint,
     // A tool still in hand stays behind at the robot's feet, as it does at a door.
-    props: props.map(prop => prop === held ? { x: run.player.x, y: run.player.y, angle: 0 } : { x: prop.x, y: prop.y, angle: prop.angle }),
+    props: props.map(prop => prop === held ? toolAtDeparture(run, prop) : { x: prop.x, y: prop.y, angle: prop.angle }),
     mechanisms: run.mechanisms.map(({ x, y, direction, wait }) => ({ x, y, direction, wait })),
     triggers: run.triggers.map(({ held, pressed, active, depression }) => ({ held, pressed, active, depression })),
     toggles: Object.fromEntries(run.toggleGroupStates),
@@ -81,7 +82,7 @@ export function captureAreaState(run: Run, fingerprint: string): AreaState {
  */
 export function restoreAreaState(run: Run, state: AreaState): boolean {
   const props = authoredProps.get(run) ?? run.props, ropes = run.player.ropes ?? []
-  if (state.props.length !== props.length || state.mechanisms.length !== run.mechanisms.length || state.triggers.length !== run.triggers.length
+  if (!isAreaState(state) || state.props.length !== props.length || state.mechanisms.length !== run.mechanisms.length || state.triggers.length !== run.triggers.length
     || state.floats.length !== run.floatSwitches.length || state.water.length !== run.water.pools.length
     || state.ropes.some(i => !run.level.climbables.ropes[i]?.release || !ropes[i])) return false
   // Copy only persisted fields. Extra keys in a save must never replace authored geometry or definitions.
@@ -124,12 +125,12 @@ const list = (value: unknown, item: (entry: Record<string, unknown>) => boolean)
 function isAreaState(value: unknown): value is AreaState {
   if (!record(value) || typeof value.level !== 'string') return false
   return list(value.props, p => finite(p.x) && finite(p.y) && finite(p.angle))
-    && list(value.mechanisms, m => finite(m.x) && finite(m.y) && finite(m.direction) && finite(m.wait))
-    && list(value.triggers, t => finite(t.held) && typeof t.pressed === 'boolean' && typeof t.active === 'boolean' && finite(t.depression))
+    && list(value.mechanisms, m => finite(m.x) && finite(m.y) && (m.direction === 1 || m.direction === -1) && finite(m.wait) && m.wait <= 3)
+    && list(value.triggers, t => finite(t.held) && t.held >= 0 && typeof t.pressed === 'boolean' && typeof t.active === 'boolean' && finite(t.depression) && t.depression >= 0 && t.depression <= 1)
     && record(value.toggles) && Object.values(value.toggles).every(on => typeof on === 'boolean')
     && Array.isArray(value.floats) && value.floats.every(raised => typeof raised === 'boolean')
-    && Array.isArray(value.water) && value.water.every(finite)
-    && Array.isArray(value.ropes) && value.ropes.every(i => Number.isInteger(i) && i >= 0)
+    && Array.isArray(value.water) && value.water.every(level => finite(level) && level >= 0 && level <= 100)
+    && Array.isArray(value.ropes) && value.ropes.every(i => Number.isInteger(i) && i >= 0) && new Set(value.ropes).size === value.ropes.length
 }
 /** Every saved place, by level ID. Unreadable entries are dropped: their places start afresh. */
 export function readAreaStates(storage: Pick<Storage, 'getItem'>): Record<string, AreaState> {

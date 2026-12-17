@@ -134,6 +134,22 @@ function candidate(run: Run) {
         && framePathClear({ x: prop.x, y: prop.y - propHeight(prop) / 2, angle: prop.angle, size: prop.size }, to, solids)
     })?.prop ?? null
 }
+/**
+ * An area save leaves the tool at the feet, as close to the floor as space
+ * allows. Stay inside the standing robot's column so a wall cannot separate
+ * the tool from the door. If the column is blocked, retain its hand pose.
+ */
+export function toolAtDeparture(run: Run, prop: Prop) {
+  const p = run.player, height = propHeight(prop), solids = gadgetSolids(run, prop, true)
+  const sign = p.inverted ? -1 : 1
+  for (let rise = 0; rise <= prop.size; rise += 2) {
+    const y = p.y - sign * (rise + height / 2)
+    if (legal({ x: p.x, y, angle: 0, size: prop.size }, solids)) return { x: p.x, y: y + height / 2, angle: 0 }
+  }
+  const frame = heldToolFrame(p)
+  return frame ? { x: frame.x, y: frame.y + height / 2, angle: frame.angle } : { x: p.x, y: p.y, angle: 0 }
+}
+
 function drop(run: Run) {
   const state = run.gadgets, prop = state.held!, p = run.player, from = heldToolFrame(p)!
   // Move outward from the held side, never across a wall to the far side.

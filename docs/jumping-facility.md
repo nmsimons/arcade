@@ -362,7 +362,10 @@ Together these are the whole save.
 
 Access is gated, not ability. The robot's movement never changes, because every
 course is tuned for its full repertoire, and carried gadgets stay in the
-course or area that provides them: entering a door leaves a held tool behind.
+course or area that provides them. An area save leaves a carried tool at
+the robot's feet. If that space is blocked, it checks up the body for room,
+then uses the held position. A door fixes this placement on entry so the
+departure animation cannot change the saved position.
 A sealed wing opens by the concourse's wiring: its bulkhead is Switched, and
 the bulkheads of the wings it needs switch it on (Logic AND), each once its wing
 is complete. The evaluation board shows a sealed wing as SEALED.

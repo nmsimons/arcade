@@ -186,6 +186,14 @@ function groundedSince(run: Run, robot: RobotState, seen: boolean) {
 }
 const airborneFacings = new WeakMap<Player, number>()
 
+/** The motor has already committed this step's turn. A late contact must
+ * carry the old pose into this frame, before the next motor step. */
+export function faceAfterMovement(robot: RobotState, x: number) {
+  const drawn = robot.actor?.facing
+  faceRobotToward(robot, x)
+  if (robot.actor && drawn !== undefined) turnFromDrawnFacing(robot.actor, drawn)
+}
+
 export function stepRepulsorBot(run: Run, robot: RobotState, dt: number, world: ContactWorld, powered = true) {
   // Other bots may already have moved this step. A stale chassis at a ladder
   // exit lets a growing mantle envelope enter its actual wheel/body position.

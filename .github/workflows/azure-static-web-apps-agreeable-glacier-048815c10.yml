@@ -109,8 +109,8 @@ jobs:
       image: ${{ needs.validate.outputs.playwright-image }}
       options: --init --ipc=host
     name: ${{ needs.validate.outputs.fast == 'true' && 'Homepage smoke checks' || format('Browser checks ({0}/3)', matrix.shard) }}
-    # Leave room for image startup and the full shard's existing test deadlines.
-    timeout-minutes: 30
+    # Shard 3 reaches the software-rendered iPhone checks near minute 30.
+    timeout-minutes: ${{ matrix.shard == 3 && 45 || 30 }}
     permissions:
       contents: read
     strategy:

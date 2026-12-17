@@ -78,7 +78,9 @@ export async function restartFromPause(page, finishEntrance = true) {
 /** Gameplay routes start after the doorway closes; entrance tests cover the opening itself. */
 export async function finishJumpingEntrance(page) {
   const { expect } = await import('@playwright/test')
-  await expect(page.locator('.jumping-game > canvas[role="img"]')).toBeFocused()
+  // WebKit can spend more than five seconds preparing the first high-DPI frame in CI.
+  const webkit = page.context().browser()?.browserType().name() === 'webkit'
+  await expect(page.locator('.jumping-game > canvas[role="img"]')).toBeFocused(webkit ? { timeout: 20000 } : {})
   await expect(page.locator('.jumping-game[aria-busy="true"]')).toHaveCount(0)
   const waking = await page.locator('.jumping-state').textContent() === 'Waking up'
   await page.clock.runFor(waking ? 3600 : 1350)

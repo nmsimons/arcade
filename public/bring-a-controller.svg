@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 537 112" width="537" height="112" fill="#182335" fill-rule="evenodd">
+  <title>Bring a Controller</title>
+  <g transform="translate(4 0) scale(0.985 0.985)">
+    <g transform="rotate(-10 55 55)">
+      <path d="M32 43V31C32 -2 84 -2 84 31V43H73V31C73 13 43 13 43 31V43Z" />
+      <path d="M30 31Q58 35 86 31C108 29 116 51 116 80Q116 113 91 96L76 83H40L25 96Q0 113 0 80C0 51 8 29 30 31Z" />
+      <rect x="49" y="33" width="18" height="50" fill="#f3492a" />
+      <rect x="55" y="33" width="12" height="50" fill="#ffb627" />
+      <rect x="61" y="33" width="6" height="50" fill="#099789" />
+      <path transform="translate(26 58) scale(1.04 1.04)" d="M-5 -15H5V-5H15V5H5V15H-5V5H-15V-5H-5Z" fill="#fbf5e6" />
+      <circle cx="82" cy="64" r="7.4" fill="#fbf5e6" />
+      <circle cx="100" cy="52" r="7.4" fill="#fbf5e6" />
+    </g>
+  </g>
+  <g transform="translate(158 8) skewX(-16)">
+    <g transform="translate(0 0) scale(0.99927 1.1)" fill="#182335">
+      <path transform="translate(0 0)" d="M0 3Q0 0 3 0H30C46 0 48 15 37 19C50 21 47 40 31 40H3Q0 40 0 37ZM14 9V16H24C30 16 30 9 24 9ZM14 24V31H25C31.5 31 31.5 24 25 24Z" />
+      <path transform="translate(47.7 0)" d="M0 3Q0 0 3 0H27C47 0 50 21 35 26L44.5 37Q46.5 40 43 40H31Q29 40 27.5 38L20 28H15V37Q15 40 12 40H3Q0 40 0 37ZM15 10V18H24C31 18 31 10 24 10Z" />
+      <rect transform="translate(96.4 0)" x="0" y="0" width="15" height="40" rx="2.3" />
+      <path transform="translate(115.1 0)" d="M0 37V3Q0 0 3 0H12Q15 0 17 3L30 20V3Q30 0 33 0H41Q44 0 44 3V37Q44 40 41 40H32Q29 40 27 37L14 20V37Q14 40 11 40H3Q0 40 0 37Z" />
+      <path transform="translate(162.8 0)" d="M41 1Q43 1.5 43 4V10Q43 12 40 11.5C26 9 15 9 15 20C15 28 21 31 30 29.5V25H24Q22 25 22 23V18Q22 16 24 16H41Q44 16 44 19V35Q44 38 41 38.5C21 43.5 0 40 0 20C0 1 17 -3 41 1Z" />
+      <path transform="translate(224.2 0)" d="M0 37L12 7C16 -3 33 -3 37 7L49 37Q50 40 47 40H36Q34 40 33 37L31.5 33H17.5L16 37Q15 40 13 40H2Q-1 40 0 37ZM20 24H29L25.5 12Q24.5 9 23.5 12Z" />
+    </g>
+    <rect x="282.0" y="0" width="27.33333" height="44" fill="#f3492a" />
+    <rect x="314.33333" y="0" width="27.33333" height="44" fill="#ffb627" />
+    <rect x="346.66667" y="0" width="27.33333" height="44" fill="#099789" />
+    <g transform="translate(0 50) scale(0.8218 1.1)" fill="#182335">
+      <path transform="translate(0 0)" d="M39 1Q41 1.5 41 4V11Q41 13 38 12C24 8.5 15 11 15 20S24 31.5 38 28Q41 27 41 29V36Q41 38.5 39 39C18 44 0 38 0 20S18 -4 39 1Z" />
+      <path transform="translate(44.9 0)" d="M0 20C0 6 7.5 -0.5 22.5 -0.5S45 6 45 20S37.5 40.5 22.5 40.5S0 34 0 20ZM15 20C15 33 30 33 30 20S15 7 15 20Z" />
+      <path transform="translate(93.8 0)" d="M0 37V3Q0 0 3 0H12Q15 0 17 3L30 20V3Q30 0 33 0H41Q44 0 44 3V37Q44 40 41 40H32Q29 40 27 37L14 20V37Q14 40 11 40H3Q0 40 0 37Z" />
+      <path transform="translate(141.7 0)" d="M0 3Q0 0 3 0H39Q42 0 42 3V9Q42 12 39 12H28.5V37Q28.5 40 25.5 40H16.5Q13.5 40 13.5 37V12H3Q0 12 0 9Z" />
+      <path transform="translate(187.6 0)" d="M0 3Q0 0 3 0H27C47 0 50 21 35 26L44.5 37Q46.5 40 43 40H31Q29 40 27.5 38L20 28H15V37Q15 40 12 40H3Q0 40 0 37ZM15 10V18H24C31 18 31 10 24 10Z" />
+      <path transform="translate(236.5 0)" d="M0 20C0 6 7.5 -0.5 22.5 -0.5S45 6 45 20S37.5 40.5 22.5 40.5S0 34 0 20ZM15 20C15 33 30 33 30 20S15 7 15 20Z" />
+      <path transform="translate(285.4 0)" d="M0 3Q0 0 3 0H12Q15 0 15 3V26Q15 29 18 29H34Q37 29 37 32V37Q37 40 34 40H9Q0 40 0 31Z" />
+      <path transform="translate(326.3 0)" d="M0 3Q0 0 3 0H12Q15 0 15 3V26Q15 29 18 29H34Q37 29 37 32V37Q37 40 34 40H9Q0 40 0 31Z" />
+      <path transform="translate(367.2 0)" d="M0 7Q0 0 7 0H36Q39 0 39 3V7Q39 10 36 10H15V15.5H34Q37 15.5 37 18.5V21.5Q37 24.5 34 24.5H15V30H36Q39 30 39 33V37Q39 40 36 40H7Q0 40 0 33Z" />
+      <path transform="translate(410.1 0)" d="M0 3Q0 0 3 0H27C47 0 50 21 35 26L44.5 37Q46.5 40 43 40H31Q29 40 27.5 38L20 28H15V37Q15 40 12 40H3Q0 40 0 37ZM15 10V18H24C31 18 31 10 24 10Z" />
+    </g>
+  </g>
+</svg>

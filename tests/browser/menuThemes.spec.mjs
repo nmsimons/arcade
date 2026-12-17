@@ -1,7 +1,7 @@
 import { test, expect } from './helpers/test.mjs'
 import { setup, tap } from './helpers/controller.mjs'
 
-const titles = ['Hard Vacuum', 'Bumper Ball', 'Urban Fire', 'L.A.B. Experiments']
+const titles = ['L.A.B. Experiments', 'Hard Vacuum', 'Bumper Ball', 'Urban Fire']
 const paint = button => button.evaluate(element => {
   const style = getComputedStyle(element)
   return { font: style.fontFamily, fill: style.backgroundColor, outline: style.outlineColor, width: style.outlineWidth }
@@ -64,37 +64,38 @@ test('arcade entries have distinct materials, decorative covers and one clear ke
   await page.goto('/')
   const cards = titles.map(name => page.getByRole('button', { name, exact: true }))
   const signIn = page.getByRole('button', { name: 'Sign in', exact: true })
-  const piggyBanks = page.getByRole('link', { name: 'Piggy Banks Online', exact: true })
+  const piggyBanks = page.getByRole('link', { name: 'Visit piggybanksonline.com', exact: true })
   const downloads = page.getByRole('link', { name: 'Downloads', exact: true })
   const privacy = page.getByRole('link', { name: 'Privacy policy', exact: true })
   const terms = page.getByRole('link', { name: 'Terms of service', exact: true })
   await expect(signIn).toBeVisible()
   await expect(cards[0]).toBeFocused()
   await expect(page.locator('.arcade-games').getByRole('button')).toHaveCount(titles.length)
-  await expect(page.locator('.arcade-choice img[aria-hidden="true"][data-art-state="ready"]')).toHaveCount(titles.length)
-  expect((await paint(cards[0])).font).toContain('monospace')
-  expect((await paint(cards[1])).font).toContain('Trebuchet')
+  await expect(page.locator('.arcade-choice img[aria-hidden="true"]')).toHaveCount(titles.length)
+  await expect(cards[0].locator('.lab-logo')).toBeVisible()
+  const featureBox = await cards[0].boundingBox()
+  expect(featureBox.width).toBeGreaterThan(2 * (await cards[1].boundingBox()).width)
   const fills = await Promise.all(cards.map(async card => (await paint(card)).fill))
   expect(new Set(fills).size).toBe(titles.length)
   expect(scripts.filter(url => /Game-[^/]+\.js/.test(url))).toEqual([])
   for (const [key, target] of [['ArrowRight', cards[1]], ['ArrowDown', cards[2]], ['Tab', cards[3]], ['Tab', piggyBanks], ['Tab', downloads], ['Tab', privacy], ['Tab', terms], ['Tab', signIn], ['Tab', cards[0]], ['End', terms], ['Home', signIn], ['Tab', cards[0]]]) {
     await page.keyboard.press(key)
     await expect(target).toBeFocused()
-    if (target !== signIn) await expect(target).toHaveCSS('outline-width', '2px')
+    await expect(target).toHaveCSS('outline-width', '3px')
   }
   await page.screenshot({ path: info.outputPath('arcade-desktop.png') })
-  await cards[3].focus()
-  await cards[3].screenshot({ path: info.outputPath('jumping-card.png') })
+  await cards[0].focus()
+  await cards[0].screenshot({ path: info.outputPath('jumping-card.png') })
   // Clicking the illustration is still clicking the one accessible game entry.
-  await cards[2].locator('.game-art').click()
+  await cards[3].locator('.game-art').click()
   await expect(page.getByRole('button', { name: 'Deploy', exact: true })).toBeFocused()
   await page.keyboard.press('Escape')
-  await expect(cards[2]).toBeFocused()
+  await expect(cards[3]).toBeFocused()
 })
 
 test('controller selection, themed pause, connection hints and return focus work across the arcade', async ({ page }) => {
   await setup(page, undefined, 'standard', '/')
-  await tap(page, 13); await tap(page, 13)
+  await tap(page, 13); await tap(page, 13); await tap(page, 13)
   await expect(page.getByRole('button', { name: 'Urban Fire', exact: true })).toBeFocused()
   const urbanDownload = page.waitForResponse(/\/assets\/UrbanFireGame-[^/]+\.js$/)
   await tap(page, 0)
@@ -131,7 +132,7 @@ test('controller selection, themed pause, connection hints and return focus work
 for (const viewport of [{ width: 360, height: 640 }, { width: 620, height: 360 }, { width: 1280, height: 800 }]) {
   test(`all themed menus fit horizontally and scroll focused actions into view at ${viewport.width}×${viewport.height}`, async ({ page }, info) => {
     await page.setViewportSize(viewport)
-    for (const [path, title] of [['/', 'Dream Large Arcade'], ['/urban-fire', 'Urban Fire'], ['/bumper-ball', 'BUMPER BALL'], ['/hard-vacuum', 'Hard Vacuum']]) {
+    for (const [path, title] of [['/', 'Bring a Controller'], ['/urban-fire', 'Urban Fire'], ['/bumper-ball', 'BUMPER BALL'], ['/hard-vacuum', 'Hard Vacuum']]) {
       await page.goto(path)
       await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
       if (path === '/') await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible()
@@ -156,7 +157,7 @@ for (const viewport of [{ width: 360, height: 640 }, { width: 620, height: 360 }
   })
 }
 
-test('real-renderer covers stay still, resize sharply, and never start audio or save a game', async ({ browser }, info) => {
+test('illustrated covers stay still, scale without reloading, and never start audio or save a game', async ({ browser }, info) => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 })
   try {
     const page = await context.newPage()
@@ -170,42 +171,16 @@ test('real-renderer covers stay still, resize sharply, and never start audio or 
     })
     await page.goto('/')
     const covers = page.locator('.game-art')
-    await expect(page.locator('.game-art[data-art-state="ready"]')).toHaveCount(titles.length)
+    await expect(covers).toHaveCount(titles.length)
     await covers.evaluateAll(images => Promise.all(images.map(image => image.decode())))
     const sources = await covers.evaluateAll(images => images.map(image => image.src))
-    const checkPlayerContrast = async () => {
-      const { figure, eyes, eyeContrast } = await page.locator('.game-art-jumping').evaluate(image => {
-        const canvas = document.createElement('canvas'); canvas.width = image.naturalWidth; canvas.height = image.naturalHeight
-        const ctx = canvas.getContext('2d'); ctx.drawImage(image, 0, 0)
-        const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data, luma = [], light = [], eyeLight = []
-        const linear = c => (c /= 255) <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4
-        // The robot stands out of the lamp's beam in the middle of the card: its body is drawn at the
-        // game's night readability floor and its eyes, lights of their own, in full green.
-        for (let y = Math.floor(canvas.height * .25); y < canvas.height * .7; y++) for (let x = Math.floor(canvas.width * .45); x < canvas.width * .75; x++) {
-          const i = (y * canvas.width + x) * 4, [r, g, b] = pixels.slice(i, i + 3)
-          const relative = linear(r) * .2126 + linear(g) * .7152 + linear(b) * .0722
-          if (g > 170 && g > r + 40 && g > b + 70) eyeLight.push(relative)
-          else { luma.push(.2126 * r + .7152 * g + .0722 * b); light.push(relative) }
-        }
-        luma.sort((a, b) => a - b); light.sort((a, b) => a - b)
-        const background = light[Math.floor(light.length / 2)]
-        return { figure: luma[Math.floor(luma.length * .99)] - luma[Math.floor(luma.length / 2)], eyes: eyeLight.length,
-          // An eye's soft rim blends into the face; its median pixel is the lamp itself.
-          eyeContrast: (eyeLight.sort((a, b) => a - b)[Math.floor(eyeLight.length / 2)] + .05) / (background + .05) }
-      })
-      // The game's own night check: a body at least 40 of 255 levels clear of the wall behind it.
-      expect(figure).toBeGreaterThan(40)
-      expect(eyes).toBeGreaterThan(20)
-      expect(eyeContrast).toBeGreaterThan(4.5)
-    }
-    await checkPlayerContrast()
+    expect(new Set(sources).size).toBe(titles.length)
+    expect(sources.every(src => src.endsWith('.webp'))).toBe(true)
     for (let i = 0; i < 6; i++) await page.keyboard.press('Tab')
     expect(await covers.evaluateAll(images => images.map(image => image.src))).toEqual(sources)
     await page.setViewportSize({ width: 620, height: 360 })
-    await expect.poll(() => covers.evaluateAll(images => images.every(image => image.complete && image.naturalWidth === Math.round(image.getBoundingClientRect().width * 2)
-      && image.naturalHeight === Math.round(image.getBoundingClientRect().height * 2)))).toBe(true)
-    expect(await covers.evaluateAll(images => images.map(image => image.src))).not.toEqual(sources)
-    await checkPlayerContrast()
+    expect(await covers.evaluateAll(images => images.map(image => image.src))).toEqual(sources)
+    expect(await covers.evaluateAll(images => images.every(image => image.complete && image.naturalWidth >= image.clientWidth))).toBe(true)
     await page.getByRole('button', { name: 'L.A.B. Experiments', exact: true }).screenshot({ path: info.outputPath('jumping-card-compact.png') })
     expect(await page.evaluate(() => window.previewEffects)).toEqual({ audio: 0, saves: 0 })
     await expect(page.locator('canvas')).toHaveCount(0)
@@ -214,9 +189,9 @@ test('real-renderer covers stay still, resize sharply, and never start audio or 
 
 test('a failed decorative preview never blocks the selector or game', async ({ page }) => {
   const errors = []; page.on('pageerror', error => errors.push(error.message))
-  await page.route('**/assets/urban-*.js', route => route.abort('failed'))
+  await page.route('**/covers/urban-fire.webp', route => route.abort('failed'))
   await page.goto('/')
-  await expect(page.locator('.game-art-urban')).toHaveAttribute('data-art-state', 'unavailable')
+  await expect(page.locator('.game-art-urban')).toHaveAttribute('hidden', '')
   await page.getByRole('button', { name: 'Urban Fire', exact: true }).focus(); await page.keyboard.press('Enter')
   await expect(page.getByRole('button', { name: 'Deploy', exact: true })).toBeFocused()
   await page.keyboard.press('Enter')
@@ -296,7 +271,7 @@ for (const [path, chunk, title, viewport = { width: 1280, height: 800 }] of [
         await page.keyboard.press('Tab')
       }
       await page.keyboard.press('Escape')
-      await expect(page.getByRole('heading', { name: 'Dream Large Arcade' })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Bring a Controller' })).toBeVisible()
     } finally { release() }
   })
 }

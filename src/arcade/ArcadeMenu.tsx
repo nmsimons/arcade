@@ -1,57 +1,92 @@
+import { ArrowUpRight, Gamepad2, Play, Star } from 'lucide-react'
 import { KeyboardDialog } from '../games/hardVacuum/KeyboardDialog'
 import { useControlHints } from '../games/hardVacuum/controlHints'
 import { ARCADE_GAMES, MUSIC_APP_PATH } from './games'
-import { GameArt } from './GameArt'
 import { AccountSurface } from '../accounts/AccountSurface'
 import { getPlatform } from '../platform/runtime'
 import { LabLogo } from '../branding/LabLogo'
+
+const base = import.meta.env.BASE_URL
+
+function PiggyBanks() {
+  return <aside className="arcade-promo" aria-labelledby="piggy-banks-heading">
+    <img src={`${base}piggy-banks-logo.svg`} width="84" height="84" alt="" />
+    <div>
+      <h2 id="piggy-banks-heading">We also make <strong>Piggy Banks</strong></h2>
+      <p id="piggy-banks-description">Our budgeting app helps you split each paycheck between bills, savings, and everyday spending.</p>
+    </div>
+    <a data-menu-link href="https://piggybanksonline.com" target="_blank" rel="noopener noreferrer"
+      aria-describedby="piggy-banks-description">
+      Visit piggybanksonline.com <ArrowUpRight size={18} strokeWidth={2.5} aria-hidden="true" />
+    </a>
+  </aside>
+}
 
 export function ArcadeMenu({ selectedIndex, onSelection, onPlay }: {
   selectedIndex: number; onSelection: (index: number) => void; onPlay: (path: string) => void
 }) {
   const { connected, hint } = useControlHints()
   const platform = getPlatform()
-  return <KeyboardDialog label="Arcade" focusKey="arcade" globalMenu onClose={() => {}} className="arcade-overlay">
+  const [featured, ...games] = ARCADE_GAMES
+  const gameButton = (game: typeof ARCADE_GAMES[number], index: number) => (
+    <button key={game.id} data-menu-id={game.id} data-initial-focus={selectedIndex === index || undefined}
+      aria-label={game.label} aria-describedby={`${game.id}-description`}
+      onFocus={() => onSelection(index)} onClick={() => onPlay(game.path)}
+      onPointerMove={event => {
+        // Only movement, not entering a tile as the menu scrolls, takes focus.
+        if (event.pointerType !== 'mouse' || event.buttons || document.activeElement === event.currentTarget) return
+        const menu = event.currentTarget.closest<HTMLElement>('.arcade-home')
+        if (menu) menu.dataset.inputMethod = 'pointer'
+        event.currentTarget.focus({ preventScroll: true })
+      }}
+      className={`arcade-choice arcade-choice-${game.theme}`}>
+      <img className={`game-art game-art-${game.theme}`} alt="" aria-hidden="true"
+        src={`${base}covers${game.path}.webp`} fetchPriority={index === 0 ? 'high' : 'auto'}
+        onError={event => { event.currentTarget.hidden = true }} />
+      <span className="arcade-copy">
+        {game.id === 'jumping' && <span className="arcade-featured"><Star size={17} fill="currentColor" /> Featured game</span>}
+        <span className="arcade-title">{game.id === 'jumping' ? <LabLogo decorative /> : game.label}</span>
+        <span className="arcade-detail" id={`${game.id}-description`}>{game.detail}</span>
+        <span className="arcade-play" aria-hidden="true"><Play size={18} fill="currentColor" />{game.id === 'jumping' && 'Play now'}</span>
+      </span>
+    </button>
+  )
+  return <KeyboardDialog label="Arcade" focusKey="arcade" globalMenu onClose={() => {}} className="arcade-overlay arcade-home">
     <div className="arcade-menu">
       <header className="arcade-heading">
-        <div className="arcade-brand">
-          <p className="arcade-brand-name">Dream Large</p>
-          <h1><img className="arcade-logo" src={`${import.meta.env.BASE_URL}arcade-logo.svg`} width="264" height="64" alt="Dream Large Arcade" /></h1>
-          <p className="arcade-slogan">Bring your controller!</p>
-        </div>
-        <AccountSurface compact={false} />
+        <h1><img className="arcade-logo" src={`${base}bring-a-controller.svg`} width="537" height="112" alt="Bring a Controller" /></h1>
+        {platform.kind === 'web' && <AccountSurface compact={false} />}
       </header>
-      <div className="arcade-games" data-menu-grid>
-        {ARCADE_GAMES.map((game, index) => <button key={game.id}
-          data-menu-id={game.id} data-initial-focus={selectedIndex === index || undefined}
-          aria-label={game.label} aria-describedby={`${game.id}-description`}
-          onFocus={() => onSelection(index)} onClick={() => onPlay(game.path)}
-          className={`arcade-choice arcade-choice-${game.theme}`}>
-          <span className="arcade-card-heading"><span className="arcade-genre">{game.genre}</span><span className="arcade-title">{game.id === 'jumping' ? <LabLogo decorative /> : game.label}</span></span>
-          <GameArt theme={game.theme} />
-          <span className="arcade-card-footer"><span id={`${game.id}-description`}>{game.detail}</span><span className="arcade-play" aria-hidden="true">Play <span>→</span></span></span>
-        </button>)}
-      </div>
-      <div className="menu-help arcade-help">{connected
-        ? <p>Stick / D-pad <span>Choose</span> · {hint('confirm', '')} <span>Play</span></p>
-        : <p>Arrow keys / Tab <span>Choose</span> · Enter <span>Play</span></p>}</div>
+      <main className="arcade-games">
+        {gameButton(featured, 0)}
+        <div className="arcade-subheading">
+          <h2>More games</h2>
+          <div className="menu-help arcade-help">
+            <strong role="status"><Gamepad2 size={20} aria-hidden="true" />
+              {connected ? 'Controller connected' : 'Best with a controller'}
+            </strong>
+            {!connected && <div className="arcade-keyboard-note">Keyboard supported</div>}
+            <div className="arcade-bindings">{connected
+              ? <><kbd>Stick / D-pad</kbd> Choose <kbd>{hint('confirm', '')}</kbd> Play</>
+              : <><kbd aria-label="Arrow keys">← ↑ ↓ →</kbd> Choose <kbd>Enter</kbd> Play</>}
+            </div>
+          </div>
+        </div>
+        <div className="arcade-shelf">{games.map((game, index) => gameButton(game, index + 1))}</div>
+      </main>
+      <PiggyBanks />
       <footer className="arcade-footer">
-        <p>{platform.kind === 'desktop' ? 'Play locally. Your progress is saved on this device.' : 'Free browser games. Play locally, with optional cloud saves.'}</p>
+        {platform.kind === 'desktop' && <p>Progress is saved on this device.</p>}
         {platform.kind === 'desktop' && <div className="account-actions">
           <button onClick={() => void platform.toggleFullscreen()}>Toggle fullscreen</button>
           <button onClick={() => void platform.quit?.()}>Quit arcade</button>
         </div>}
-        <div className="arcade-also">
-          <img className="arcade-also-logo" src={`${import.meta.env.BASE_URL}piggy-banks-logo.svg`} width="52" height="52" alt="" />
-          <p>I also make <a data-menu-link href="https://piggybanksonline.com" target="_blank" rel="noopener noreferrer">Piggy Banks Online</a>, a simple budgeting app built around virtual piggy banks.</p>
-        </div>
         <nav aria-label="Arcade links">
-          {/* Development-only: the music studio saves songs through the dev server. */}
           {import.meta.env.DEV && <a data-menu-link href={MUSIC_APP_PATH}
             onClick={event => { event.preventDefault(); onPlay(MUSIC_APP_PATH) }}>Music studio</a>}
-          {platform.kind === 'web' && <a data-menu-link href={`${import.meta.env.BASE_URL}downloads/`}>Downloads</a>}
-          <a data-menu-link href={`${import.meta.env.BASE_URL}privacy.html`}>Privacy policy</a>
-          <a data-menu-link href={`${import.meta.env.BASE_URL}terms.html`}>Terms of service</a>
+          {platform.kind === 'web' && <a data-menu-link href={`${base}downloads/`}>Downloads</a>}
+          <a data-menu-link href={`${base}privacy.html`}>Privacy policy</a>
+          <a data-menu-link href={`${base}terms.html`}>Terms of service</a>
         </nav>
       </footer>
     </div>

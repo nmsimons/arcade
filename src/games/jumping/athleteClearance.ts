@@ -4,7 +4,7 @@ import { anticipateSlideLanding } from './athleteAnimation.ts'
 import { FOREARM, HEAD_RADIUS, MIN_KNEE_OPENING, TAU, UPPER_ARM, add, clamp, lerp, mix, rotatePose, solve, solveNear, solveRear } from './athleteRig.ts'
 import type { AthletePose, Leg } from './athleteRig.ts'
 import { FOOT_CONTACT, footPoint } from './footwork.ts'
-import { nearbyBoundary, nearestBoundary, platformOutline, pointInside, terrainBoxes } from './geometry.ts'
+import { nearbyBoundary, nearestBoundary, platformOutline, pointInside, segmentPenetration, terrainBoxes } from './geometry.ts'
 import { mirrorPlatform } from './gravityFrame.ts'
 import { limbOnBend, limbReach } from './limbPose.ts'
 import type { Limb, Point } from './limbPose.ts'
@@ -147,37 +147,69 @@ export function clearBody(p: Player, source: AthletePose, initial: Point = [0, 0
   }
   return { pose, offset }
 }
-/** Find the loaded ball in the current, possibly reflected, pose frame. */
-export function pushBallSurface(p: Player) {
+/** Find the loaded prop in the current, possibly reflected, pose frame. */
+function pushSurface(p: Player, kind: 'ball' | 'box') {
   const collider = p.contacts?.push?.collider
-  if (collider?.prop?.kind !== 'ball') return undefined
+  if (collider?.prop?.kind !== kind) return undefined
   const surface = collider.platform
   // Pose reflection normalizes terrain and palms while contacts retain their
-  // world frame. Use the circle in the current pose's collision frame.
+  // world frame. Use the surface in the current pose's collision frame.
   if (p.terrain?.includes(surface)) return surface
   const reflected = mirrorPlatform(surface)
   return p.terrain?.includes(reflected) ? reflected : surface
 }
+export function pushBallSurface(p: Player) {
+  return pushSurface(p, 'ball')
+}
+
+/** A tipping crate can cross a palm edge between two clear samples while
+ * the wrist travels to its next contact. Test the spans, including the seam. */
+function crateCornerIntrusion(p: Player, outline: Point[], box: Platform) {
+  const world = ([x, y]: Point): Point => [p.x + x * p.facing, p.y + y]
+  let a = world(outline[outline.length - 1])
+  for (const point of outline) {
+    const b = world(point)
+    const hit = segmentPenetration(a, b, box, 0)
+    if (hit) {
+      const depth = Math.hypot(hit.dx, hit.dy)
+      if (depth > .01) {
+        // Leave the same small separation as bodyIntrusion so the next
+        // wrist fit clears the corner without retracting the whole arm.
+        const scale = (depth + .05) / depth
+        return { x: hit.dx * scale * p.facing, y: hit.dy * scale, corner: true }
+      }
+    }
+    a = b
+  }
+  return null
+}
+
 /** Reaches and bend searches use the same bone radii, palm contour and anchor
  * rules. Cache only within this read-only query of the current terrain. */
 export function limbClearance(p: Player, source: Limb,
   { hands = false, handContact = false, holdContact = false, fullPalm = false, fullLeg = false } = {}) {
   const visibleBall = handContact ? pushBallSurface(p) : undefined
-  let lastHand: { x: number; y: number; angle: number; hit: ReturnType<typeof bodyIntrusion> } | undefined
+  const box = handContact && !holdContact && p.pushing?.shift ? pushSurface(p, 'box') : undefined
+  type PalmHit = { x: number; y: number; corner?: boolean } | null
+  let lastHand: { x: number; y: number; angle: number; hit: PalmHit } | undefined
   const handIntrusion = (limb: Limb) => {
     const { palm, angle } = handGeometry(limb)
     // Changing an elbow's bend plane can leave the entire palm unchanged.
     // Clearance owns no world writes, so reuse that exact contour query while
     // searching the other bends of the same wrist target.
     if (lastHand?.x === palm[0] && lastHand.y === palm[1] && lastHand.angle === angle) return lastHand.hit
-    let deepest: ReturnType<typeof bodyIntrusion> = null
+    let deepest: PalmHit = null
     // An unanchored swimming palm uses one enclosing circle. Full contour
     // queries remain for planted/working hands that must touch a surface.
     if (!fullPalm && p.waterMotion && !p.pushing?.amount && !p.waterMotion.landing && !p.waterMotion.ceiling?.amount && !p.waterMotion.floor) {
       deepest = bodyIntrusion(p, palm, HAND_CLEARANCE_REACH)
-    } else for (const point of handOutline(limb)) {
-      const hit = bodyIntrusion(p, point, handContact ? 0 : .03, visibleBall)
-      if (hit && (!deepest || Math.hypot(hit.x, hit.y) > Math.hypot(deepest.x, deepest.y))) deepest = hit
+    } else {
+      const outline = handOutline(limb)
+      for (const point of outline) {
+        const hit = bodyIntrusion(p, point, handContact ? 0 : .03, visibleBall)
+        if (hit && (!deepest || Math.hypot(hit.x, hit.y) > Math.hypot(deepest.x, deepest.y))) deepest = hit
+      }
+      if (!deepest && box) deepest = crateCornerIntrusion(p, outline, box)
     }
     lastHand = { x: palm[0], y: palm[1], angle, hit: deepest }
     return deepest
@@ -257,6 +289,12 @@ export function clearLimb(p: Player, source: Limb, upper: number, lower: number,
     const solved = solveRear(source.root, target, upper, lower, bend, .6)
     const folded = fold(solved.end, current)
     if (folded) return folded
+    // Moving off one face can leave a sliver of the palm astride the
+    // corner. Resolve that remaining contact before retracting the arm.
+    if (pass === 0 && hands && intrusion && handIntrusion(retarget({ ...current, end: solved.end }))?.corner) {
+      target = solved.end
+      continue
+    }
     // If the straight chord crosses a corner, recover the hand/foot toward the
     // body until there is room, then extend again as normal travel clears it.
     const blocked = bodyIntrusion(p, solved.joint, 1.8, undefined, source.root)

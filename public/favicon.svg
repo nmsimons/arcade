@@ -1,6 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
-  <title>Arcade</title>
-  <rect width="64" height="64" rx="14" fill="#243e36"/>
-  <path fill="#faf5e8" fill-rule="evenodd" d="M10 50 25 14h14l15 36H42l-4-10H26l-4 10Zm20-20h4l-2-6Z"/>
-  <circle cx="32" cy="49" r="5" fill="#ef8b45"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" fill="#182335" fill-rule="evenodd">
+  <title>Bring a Controller</title>
+  <style>@media (prefers-color-scheme: dark) { #backdrop { fill: #fbf5e6; } }</style>
+  <rect id="backdrop" width="120" height="120" rx="24" fill="none" />
+  <g transform="translate(3 5) scale(0.94 0.94)">
+    <g transform="rotate(-10 55 55)">
+      <path d="M32 43V31C32 -2 84 -2 84 31V43H73V31C73 13 43 13 43 31V43Z" />
+      <path d="M30 31Q58 35 86 31C108 29 116 51 116 80Q116 113 91 96L76 83H40L25 96Q0 113 0 80C0 51 8 29 30 31Z" />
+      <rect x="49" y="33" width="18" height="50" fill="#f3492a" />
+      <rect x="55" y="33" width="12" height="50" fill="#ffb627" />
+      <rect x="61" y="33" width="6" height="50" fill="#099789" />
+      <path transform="translate(26 58) scale(1.04 1.04)" d="M-5 -15H5V-5H15V5H5V15H-5V5H-15V-5H-5Z" fill="#fbf5e6" />
+      <circle cx="82" cy="64" r="7.4" fill="#fbf5e6" />
+      <circle cx="100" cy="52" r="7.4" fill="#fbf5e6" />
+    </g>
+  </g>
 </svg>

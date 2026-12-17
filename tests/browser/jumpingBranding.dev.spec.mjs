@@ -14,7 +14,7 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 360, height: 640 
     await expect(page).toHaveURL(/\/lab$/)
     await page.goto('/lab/library')
     await expect(page.getByRole('dialog', { name: 'L.A.B. Experiments', exact: true })).toBeVisible()
-    await expect(page).toHaveTitle('L.A.B. Experiments | Dream Large Arcade')
+    await expect(page).toHaveTitle('L.A.B. Experiments | Bring a Controller')
     const logo = page.locator('.jumping-menu-heading .lab-logo')
     await expect(logo).toBeVisible()
     const bounds = await logo.evaluate(svg => {

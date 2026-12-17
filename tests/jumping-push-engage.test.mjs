@@ -3,7 +3,11 @@ import assert from 'node:assert/strict'
 import { blankTrial, parseLevel } from '../src/games/jumping/level.ts'
 import { createRun, stepRun } from './helpers/jumping-active-run.mjs'
 import { NEUTRAL_INPUT, STEP } from '../src/games/jumping/model.ts'
-import { presentedAthletePose } from '../src/games/jumping/athlete.ts'
+import { crouchedPushScenario } from './helpers/jumpingCrouchedPushScenarios.mjs'
+import { athleteOutlinePoints } from './helpers/jumpingAthleteOutline.mjs'
+import { nearestBoundary, pointInside } from '../src/games/jumping/geometry.ts'
+import { boxShape } from '../src/games/jumping/propGeometry.ts'
+import { handOutline, presentedAthletePose } from '../src/games/jumping/athlete.ts'
 
 // Pushing and turning out of a push are drawn without single-frame joint jumps, on grip and on ice
 // (docs/jumping-physics.md, "Every drawn push starts from the pose actually drawn"). Normal inputs only.
@@ -94,5 +98,33 @@ test('reversing out of a run sets the landing foot down without a jump', () => {
   for (const ticks of [24, 30, 32, 38]) {
     const run = course({ playerX: 1800 })
     assertSmooth(worstMove(run, [[.1, NEUTRAL_INPUT], [ticks * STEP, LEFT], [1, RIGHT]], .1 + ticks * STEP), `reversing after ${ticks} ticks`)
+  }
+})
+
+test('a tipping crate clears the palm between contact samples while crouched and standing back up', () => {
+  // At ticks 218 and 377 the corner crossed a short edge of the rear palm
+  // while both endpoints passed the solver's clearance check.
+  for (const move of [1, -1]) {
+    const run = crouchedPushScenario({ kind: 'box', size: 30 }, move)
+    const p = run.player
+    const overlaps = []
+    for (let tick = 0; tick <= 380; tick++) {
+      stepRun(run, { ...NEUTRAL_INPUT, move, crouch: tick >= 120 && tick < 360 })
+      if (Math.abs(tick - 218) > 3 && Math.abs(tick - 377) > 3) continue
+      assert.ok(p.pushing?.effort, 'the hands are working against the moving crate')
+      const box = boxShape(run.props[0])
+      let depth = 0
+      for (const [dx, dy] of athleteOutlinePoints(p)) {
+        const x = p.x + dx * p.facing, y = p.y + dy
+        if (pointInside(box, x, y)) depth = Math.max(depth, nearestBoundary(box, x, y).distance)
+      }
+      if (depth > .02) overlaps.push({ move, tick, depth })
+      if (tick === 218 || tick === 377) {
+        const palm = handOutline(presentedAthletePose(p).backArm)
+        assert.ok(palm.some(([dx, dy]) => nearestBoundary(box, p.x + dx * p.facing, p.y + dy).distance < .2),
+          `tick ${tick}: clearing the corner must not pull the rear hand off the crate`)
+      }
+    }
+    assert.deepEqual(overlaps, [])
   }
 })

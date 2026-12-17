@@ -1,3 +1,4 @@
+import { UserRound } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { KeyboardDialog } from '../games/hardVacuum/KeyboardDialog'
@@ -334,6 +335,7 @@ export default function AccountControls() {
   return createPortal(<>
     <div className={`arcade-account-bar${compact ? ' account-compact' : ''}`}>
       <button ref={trigger} aria-keyshortcuts="F8" aria-label={accountName} aria-description={barText} aria-haspopup="dialog" title={`${accountName} · ${barText} (F8)`} onClick={() => { setScreen('home'); setOpen(true) }}>
+        {!compact && <UserRound size={17} strokeWidth={2.5} aria-hidden="true" />}
         <span className="account-name">{accountName}</span>
         {compact && login && <svg className={`account-indicator is-${indicator}`} viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
           {indicator === 'busy' && <><circle cx="12" cy="12" r="9" opacity=".25" /><path d="M12 3a9 9 0 0 1 9 9" /></>}
@@ -349,7 +351,7 @@ export default function AccountControls() {
     </div>
     {open && <KeyboardDialog label="Player account" focusKey={`account-${screen}-${login ? account.cloudEnabled ? 'cloud' : 'local' : 'guest'}`} globalMenu onClose={closePanel} className="account-overlay">
       <section className="account-panel">
-        <header><div><p className="arcade-eyebrow">DREAM LARGE ARCADE</p><h2>{titles[screen]}</h2>{login && screen !== 'home' && <p className="account-identity">{login.identity.name}</p>}</div><button aria-label="Close account" data-initial-focus disabled={busy && !!login && !account.cloudEnabled} onClick={closePanel}>Close</button></header>
+        <header><div><p className="arcade-eyebrow">BRING A CONTROLLER</p><h2>{titles[screen]}</h2>{login && screen !== 'home' && <p className="account-identity">{login.identity.name}</p>}</div><button aria-label="Close account" data-initial-focus disabled={busy && !!login && !account.cloudEnabled} onClick={closePanel}>Close</button></header>
         {screen !== 'home' && <button className="account-back" disabled={busy} onClick={() => go(screen === 'history' ? 'saves' : 'home')}>← {screen === 'history' ? 'Manage saves' : 'Back to cloud saves'}</button>}
         {screen === 'home' && !account.cloudEnabled && <ol className="account-steps" aria-label="Cloud save setup"><li className={login ? 'is-complete' : 'is-current'} aria-current={!login ? 'step' : undefined}>1. Sign in</li><li className={login ? 'is-current' : ''} aria-current={login ? 'step' : undefined}>2. Connect saves</li><li>3. Play anywhere</li></ol>}
         {(screen === 'home' || activity || notice) && <div ref={statusRef} className={`account-status ${busy ? 'is-busy' : `is-${status.tone || 'info'}`}`} role="status" aria-live="polite" aria-atomic="true">

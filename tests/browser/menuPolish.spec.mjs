@@ -186,6 +186,7 @@ test('narrow outfitter keeps upgrade details, prices and selection inside the sc
 
 test('controller can leave a loading screen without waiting for the game download', async ({ page }) => {
   await setup(page, freshExpedition(), 'standard', '/')
+  await tap(page, 13) // Hard Vacuum follows the featured game.
   let release
   const gate = new Promise(resolve => { release = resolve })
   await page.route('**/assets/HardVacuumGame-*.js', async route => { await gate; await route.abort('failed') })
@@ -200,6 +201,7 @@ test('controller can leave a loading screen without waiting for the game downloa
 
 test('controller navigates a failed download and returns to the selected game', async ({ page }, testInfo) => {
   await setup(page, freshExpedition(), 'standard', '/')
+  await tap(page, 13) // Hard Vacuum follows the featured game.
   await page.route('**/assets/HardVacuumGame-*.js', route => route.abort('failed'))
   const failedDownload = page.waitForEvent('requestfailed', request => /HardVacuumGame-.*\.js/.test(request.url()))
   await tap(page, 0)

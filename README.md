@@ -1,6 +1,6 @@
-# Hard Vacuum (React + TypeScript + Vite)
+# Bring a Controller (React + TypeScript + Vite)
 
-A small retro-style browser arcade: a full-screen game selector that launches several canvas-based mini-games (each with its own keyboard controls and Web Audio sound effects).
+A retro-style arcade with four featured games optimized for controllers. You can also play with a keyboard.
 
 ## Tech Stack
 
@@ -41,18 +41,15 @@ registrations, production configuration, security boundaries and live testing.
 
 **Arcade menu**
 
-The three featured entries carry their game's visual identity: Hard Vacuum's
-vector console, Bumper Ball's lacquered toys and cream score panels, and Urban
-Fire's masonry-and-olive field orders. Start, pause, results, loading and recovery
-screens use the same game-specific treatment. Keyboard and controller selection
-share one restrained focus ring; secondary actions retain their own material.
-Decorative covers render stills using the real ship, Haven, court, vehicles and
-city drawing code. They redraw only on resize, stay sharp on high-density
-displays, and never start a game loop, audio or save session.
+L.A.B. Experiments is the featured game and initial selection, followed by Hard
+Vacuum, Bumper Ball and Urban Fire. Static WebP covers in `public/covers/` match
+the game paths. The selector doesn't start a renderer, audio or a save session.
+Piggy Banks Online links to the budgeting app in a separate tab.
 
-- Arrows / WASD or Tab / Shift+Tab: select a game; Home / End: first / last
-- Enter/Space: launch
-- Controller: stick or D-pad selects a game; A launches it.
+Connect a controller and press any button. Use the stick or D-pad to choose a
+game and A / × to play. On a keyboard, use the arrow keys, WASD or Tab /
+Shift+Tab to choose, Home / End to jump to the first or last item, and Enter
+or Space to play.
 
 **Hard Vacuum**
 

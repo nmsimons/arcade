@@ -20,7 +20,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
   if (phase === 'ready') return children
   return <main className="account-overlay">
     <section className="account-panel" aria-busy={phase === 'loading'}>
-      <header><div><p className="arcade-eyebrow">DREAM LARGE ARCADE</p><h2 role="status">{phase === 'loading' ? 'Restoring your account…' : 'Your account couldn’t be restored'}</h2></div></header>
+      <header><div><p className="arcade-eyebrow">BRING A CONTROLLER</p><h2 role="status">{phase === 'loading' ? 'Restoring your account…' : 'Your account couldn’t be restored'}</h2></div></header>
       <p>{phase === 'loading' ? 'Opening your saved account and game profile.' : message}</p>
       {phase === 'error' && <>
         <p>Your saves are still on this device.</p>

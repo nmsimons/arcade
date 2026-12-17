@@ -100,6 +100,9 @@ couplings; and the athlete modules import no runtime code from `model.ts`. The
 listed couplings are the in-step animation calls in `model.ts` (Phase 3) and
 these pose queries, which Phase 4 replaces:
 
+- The scripted hatch exit in `challenge.ts` bypasses `stepPlayer`. It calls
+  `beginAnimationStep` from `characterAnimation.ts` before moving the climber
+  so limb motion follows the previous pose throughout the climb.
 - `levelWorld.ts` initializes footwork when it constructs the player. Level decoding stays independent of the rig.
 - `gadgets.ts` and `repulsorBot.ts`: `athletePose` for the tool frame and the robot's palm.
 - `repulsorBotRig.ts`: the robot rig's presented, awakening and collapsed poses (`collapsedPose`). Without power, `repulsorCollapse.ts` advances the hip drop and loose joint springs in the motor step. The artwork, headlamp and push contacts read the same pose.

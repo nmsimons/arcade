@@ -16,7 +16,10 @@ const DRAWING = /^(athleteDraw|athleteShadow|androidArtwork|sleeveArtwork|render
 const ALLOWED = {
   // Animation started or advanced inside the movement step (Phase 3 moves these).
   'actorImpulse.ts': { 'athleteAnimation.ts': ['startImpactRagdoll'] },
-  'challenge.ts': { 'footwork.ts': ['advanceFootwork'] },
+  'challenge.ts': {
+    'characterAnimation.ts': ['beginAnimationStep'],
+    'footwork.ts': ['advanceFootwork'],
+  },
   'goal.ts': { 'footwork.ts': ['advanceFootwork'] },
   'levelWorld.ts': { 'footwork.ts': ['advanceFootwork'] },
   'model.ts': {

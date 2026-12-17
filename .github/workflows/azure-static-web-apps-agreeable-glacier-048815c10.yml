@@ -78,9 +78,8 @@ jobs:
     needs: validate
     runs-on: ubuntu-latest
     name: Gameplay and save tests
-    # npm test takes 8 to 18 minutes depending on the runner. It runs beside
-    # the browser shards instead of delaying them.
-    timeout-minutes: 30
+    # Gameplay and save tests alone can take 27 minutes on a hosted runner.
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
@@ -109,8 +108,8 @@ jobs:
       image: ${{ needs.validate.outputs.playwright-image }}
       options: --init --ipc=host
     name: ${{ needs.validate.outputs.fast == 'true' && 'Homepage smoke checks' || format('Browser checks ({0}/3)', matrix.shard) }}
-    # Shard 3 reaches the software-rendered iPhone checks near minute 30.
-    timeout-minutes: ${{ matrix.shard == 3 && 45 || 30 }}
+    # Both production and WebKit shards can approach 30 minutes before upload.
+    timeout-minutes: 45
     permissions:
       contents: read
     strategy:

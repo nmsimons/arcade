@@ -14,9 +14,9 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-latest
-    # npm test alone takes 8 to 18 minutes depending on the runner. Leave room
+    # npm test alone can take 27 minutes on a hosted runner. Leave room
     # for lint, the desktop build and the upload on a slow one.
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

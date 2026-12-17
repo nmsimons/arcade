@@ -1,36 +1,35 @@
+import { observeFlightDrawing } from './helpers/hardVacuumDrawing.mjs'
 import { test, expect } from './helpers/test.mjs'
 import { pauseSimulation } from './helpers/simulation.mjs'
 import { freshExpedition, newExpedition, SAVE_KEY } from '../../src/games/hardVacuum/expedition.ts'
 
 async function start(page,training=false,state=newExpedition()) {
+  await observeFlightDrawing(page)
   await page.addInitScript(({key,state})=>{
     localStorage.setItem(key,JSON.stringify(state))
-    const proto=CanvasRenderingContext2D.prototype
-    const matrix=ctx=>{
-      const {a,b,c,d,e,f}=ctx.getTransform()
-      return {a,b,c,d,e,f}
-    }
-    let path=[]
-    for(const method of ['fillRect','beginPath','moveTo','lineTo','fill','translate','fillText']) {
-      const original=proto[method]
-      proto[method]=function(...args) {
-        const result=original.apply(this,args)
-        if(method==='fillRect' && this.fillStyle==='#050808') window.flightFrame={width:this.canvas.width,height:this.canvas.height,labels:[]}
-        const frame=window.flightFrame
-        if(!frame) return result
-        if(method==='beginPath') path=[]
-        if(method==='moveTo' || method==='lineTo') path.push(args)
-        if(method==='fill' && this.fillStyle==='#081211' && !frame.camera) {
-          frame.camera=matrix(this);frame.boundary=path
+    window.inspectFlightDrawing=(pen,scene)=>{
+      const begin=scene.begin,letters=pen.fillText,model=scene.model
+      const matrix=ctx=>{
+        const {a,b,c,d,e,f}=ctx.getTransform()
+        return {a,b,c,d,e,f}
+      }
+      scene.begin=function(width,height,pos,zoom,boundary,...rest){
+        window.flightFrame={width,height,labels:[],boundary,position:{...pos},camera:{
+          a:zoom,d:zoom,b:0,c:0,e:width/2-pos.x*zoom,f:height/2-pos.y*zoom,
+        }}
+        return begin.call(this,width,height,pos,zoom,boundary,...rest)
+      }
+      pen.fillText=function(text,x,y,...args){
+        window.flightFrame.labels.push({text,x,y,transform:matrix(this)})
+        return letters.call(this,text,x,y,...args)
+      }
+      scene.model=function(ctx,pos,...rest){
+        const frame=window.flightFrame,m=matrix(ctx)
+        const e=pos.x*m.a+pos.y*m.c+m.e,f=pos.x*m.b+pos.y*m.d+m.f
+        if(Math.abs(e-frame.width/2)<.01 && Math.abs(f-frame.height/2)<.01){
+          frame.ship={...frame.position,transform:{...m,e,f}}
         }
-        if(method==='translate' && frame.camera) {
-          const camera=frame.camera,transform=matrix(this)
-          const x=(frame.width/2-camera.e)/camera.a,y=(frame.height/2-camera.f)/camera.d
-          // The ship is translated to its world position before drawing its hull.
-          if(Math.abs(args[0]-x)<.01 && Math.abs(args[1]-y)<.01 && Math.abs(transform.a-camera.a)<.0001) frame.ship={x:args[0],y:args[1],transform}
-        }
-        if(method==='fillText') frame.labels.push({text:args[0],x:args[1],y:args[2],transform:matrix(this)})
-        return result
+        return model.call(this,ctx,pos,...rest)
       }
     }
   },{key:SAVE_KEY,state})
@@ -74,9 +73,15 @@ for(const training of [false,true]) test(`${training ? 'training' : 'expedition'
     [{width:800,height:1280},800/900], [{width:1280,height:800},1.116129],
   ]) {
     await page.setViewportSize(viewport)
+    // WebGL resizes the drawing buffer at the next rendered frame. The
+    // browser's resize event can arrive after the first clock advance.
+    await expect.poll(async()=>{
+      const {width,height}=await frame(page)
+      return {width,height}
+    }).toEqual(viewport)
+    const output=await frame(page)
     await expect(page.locator('canvas')).toHaveAttribute('width',String(viewport.width))
     await expect(page.locator('canvas')).toHaveAttribute('height',String(viewport.height))
-    const output=await frame(page)
     centered(output,zoom)
     expect(output.boundary).toEqual(before.boundary)
     expect({x:output.ship.x,y:output.ship.y}).toEqual({x:before.ship.x,y:before.ship.y})
@@ -108,7 +113,7 @@ for(const viewport of [{width:620,height:700},{width:2560,height:1600}]) test(`f
   const output=await frame(page),dock=output.labels.find(label=>label.text==='Dock · E')
   expect(dock).toBeDefined()
   const x=dock.x*dock.transform.a+dock.transform.e,y=dock.y*dock.transform.d+dock.transform.f
-  await page.mouse.click(x,y-45);await page.clock.runFor(32)
+  await page.mouse.click(x,y-90);await page.clock.runFor(32)
   await expect(page.getByRole('heading',{name:'Haven outfitter'})).toHaveCount(0)
   await page.mouse.click(x,y);await page.clock.runFor(1600)
   await expect(page.getByRole('heading',{name:'Haven outfitter'})).toBeVisible()

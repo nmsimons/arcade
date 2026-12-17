@@ -177,6 +177,25 @@ test('one stable controller owns input, including sparse slots, disconnects and 
   assert.equal(reader.sample([unsupported],'flight',112).connected,false)
 })
 
+test('a hot-plugged lower slot cannot take over, and idle frames never repeat a disconnect',()=>{
+  const reader=createControllerReader(), owner=pad(2), newcomer=pad(0), unknown={...pad(1),mapping:''}
+  reader.sample([null,null,owner],'flight',0)
+  button(owner,7,1)
+  const flying=reader.sample([newcomer,unknown,owner],'flight',16)
+  assert.equal(flying.flight.thrust,1)
+  assert.equal(flying.disconnected,false)
+  assert.equal(flying.unsupported,false)
+  const lost=reader.sample([null,unknown],'flight',32)
+  assert.equal(lost.disconnected,true)
+  assert.equal(lost.unsupported,true)
+  const idle=reader.sample([null,null],'menu:pause',48)
+  assert.equal(idle.disconnected,false)
+  assert.equal(idle.unsupported,false)
+  assert.deepEqual(idle.flight,neutralController())
+  assert.deepEqual(reader.sample([owner],'flight',64).flight,neutralController())
+  assert.equal(flying.flight.thrust,1,'earlier frames are independent')
+})
+
 test('menu navigation repeats at a bounded cadence, while confirmation and cancel remain single presses',()=>{
   const p=pad(),reader=createControllerReader();reader.sample([p],'menu:Hard Vacuum',0)
   button(p,13,1);button(p,0,1)

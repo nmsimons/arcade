@@ -1,3 +1,4 @@
+import { flightTelemetry } from './flightTelemetry.ts'
 import { worldDelta } from './worldDelta.ts'
 import type {
   BaseShot,
@@ -998,16 +999,19 @@ export function createGameSession(initial: Expedition = newExpedition(), options
         if (wallHit.collided && rock.kind === 'red') armRedRock(rock)
       })
 
+      // Cargo membership changes in stepExpedition, after weapons and bots.
+      // Share the live bodies (including velocity changes) until that boundary.
+      const cargo = worldCargo()
       const rocks = rocksRef.current.filter(activeRock)
       const botBodies = botsRef.current.units.filter(bot => bot.health > 0)
       const botCues = training ? [] : stepBots(botsRef.current, expeditionRef.current, {
-        dt, ship, map: weaponMap, bodies: [...rocksRef.current, ...worldCargo()],
+        dt, ship, map: weaponMap, bodies: [...rocksRef.current, ...cargo],
         towed: harpoonRef.current.state === 'attached' ? harpoonRef.current.rock : undefined,
         shipSafe: riding || (havenReady(expeditionRef.current) && Math.hypot(ship.pos.x-havenPosition(expeditionRef.current).x,ship.pos.y-havenPosition(expeditionRef.current).y)<MINING_BASE_RADIUS),
       })
       for (const cue of botCues) if (Math.hypot(cue.pos.x-ship.pos.x,cue.pos.y-ship.pos.y)<650) sounds.botCue(cue.kind)
       for (const bot of botBodies) if (Math.hypot(bot.pos.x-ship.pos.x,bot.pos.y-ship.pos.y)<750) debrisRef.current.push(...stepBotSparks(bot,dt))
-      for (const impact of stepSecurityShots(botsRef.current,dt,weaponMap,[...(riding ? [] : [ship]),...rocksRef.current,...worldCargo(),...botBodies])) {
+      for (const impact of stepSecurityShots(botsRef.current,dt,weaponMap,[...(riding ? [] : [ship]),...rocksRef.current,...cargo,...botBodies])) {
         createDebris(impact.pos.x,impact.pos.y,0,0,3,.2,'255, 162, 125')
         if (impact.target === ship) applyImpactShield(80)
         else if (impact.target && isStationBot(impact.target)) hitBot(impact.target,1)
@@ -1074,12 +1078,25 @@ export function createGameSession(initial: Expedition = newExpedition(), options
         }
       }
 
+      // No target scans or visibility rays while the hook is stowed.
+      // A latched cable needs line of sight only to its own attachment.
+      const hook = harpoonRef.current
+      const targets = hook.state === 'idle' || hook.state === 'reeling' ? [] : [
+        ...worldLinks(),
+        ...rocks.filter(rock => !rock.socketId),
+        ...cargo.filter(body => !body.anchored && !body.retrieving && (body.cargoId !== 'core' || coreReleased(expeditionRef.current))),
+        ...botBodies.filter(bot => bot.health > 0 && !bot.anchored),
+        ...worldTerminals(),
+      ].filter(body => {
+        if (hook.state === 'attached' && body !== hook.rock) return false
+        if (Math.hypot(ship.pos.x-body.pos.x, ship.pos.y-body.pos.y) >= 700) return false
+        return body.terminalId ? terminalVisible(ship.pos,body,cavernMap) : visibleBetween(ship.pos,body.pos,cavernMap)
+      })
       updateHarpoon({
         dt,
-
         ship,
         shipRef,
-        rocks: [...worldLinks(), ...rocks.filter(rock => !rock.socketId), ...worldCargo().filter(body => !body.anchored && !body.retrieving && (body.cargoId !== 'core' || coreReleased(expeditionRef.current))), ...botBodies.filter(bot=>bot.health>0 && !bot.anchored), ...worldTerminals()].filter(body => Math.hypot(ship.pos.x-body.pos.x,ship.pos.y-body.pos.y) < 700 && (body.terminalId ? terminalVisible(ship.pos,body,cavernMap) : visibleBetween(ship.pos, body.pos, cavernMap))),
+        rocks: targets,
         harpoonRef,
 
         buildRopeBetween,
@@ -1125,7 +1142,7 @@ export function createGameSession(initial: Expedition = newExpedition(), options
           let nearest = Infinity
           // Beam blocking and hit response use the same nearest body. Cargo
           // absorbs the hit as momentum instead of shielding an unhit target.
-          for (const body of [...worldLinks(), ...worldCargo(), ...rocksRef.current, ...botBodies.filter(bot=>bot.health>0 && !bot.anchored)]) {
+          for (const body of [...worldLinks(), ...cargo, ...rocksRef.current, ...botBodies.filter(bot=>bot.health>0 && !bot.anchored)]) {
             const hit = rayCircleHitDistance(ship.pos, { x: ux, y: uy }, len, body.pos, body.radius + PHASER_BEAM_RADIUS)
             if (hit != null && hit < nearest) { len = hit; nearest = hit; target = body }
           }
@@ -1213,7 +1230,7 @@ export function createGameSession(initial: Expedition = newExpedition(), options
       }
 
       blasterRef.current.bursts = blasterRef.current.bursts.filter(burst => { burst.life -= dt; return burst.life > 0 })
-      const blasterStep = stepBlaster(blasterRef.current.shots, dt, weaponMap, [...rocksRef.current, ...worldCargo(),...botBodies.filter(bot=>bot.health>0 && !bot.anchored)])
+      const blasterStep = stepBlaster(blasterRef.current.shots, dt, weaponMap, [...rocksRef.current, ...cargo,...botBodies.filter(bot=>bot.health>0 && !bot.anchored)])
       blasterRef.current.shots = blasterStep.shots
       for (const impact of blasterStep.impacts) {
         blasterRef.current.bursts.push({ pos: impact.pos, life: 0.28 })
@@ -1349,10 +1366,17 @@ export function createGameSession(initial: Expedition = newExpedition(), options
       else if (asteroidRewarded || expeditionRef.current.banked !== initialBanked) publishExpedition()
 
     }
-  const snapshot = () => ({
-    gameState: gameStateRef.current, expedition: structuredClone(expeditionRef.current), shields: shieldsRef.current, lostCredits,
-    hud: { room: training ? 'Flight training' : expeditionRef.current.campaign.journey?.riding ? 'Haven · in transit' : sectorAt(shipRef.current.pos)?.name ?? 'Transit tunnels', prompt: training ? '' : interaction(expeditionRef.current, shipRef.current)?.label ?? '', message: runtimeRef.current.messageTime > 0 ? runtimeRef.current.message : '', towing: runtimeRef.current.towing ?? '', radio: training ? trainingRef.current.connected ? TRAINING_LOG.id : '' : runtimeRef.current.radio?.id ?? '', grappleHint: '' },
-  })
+  const snapshot = () => {
+    const state = expeditionRef.current, rt = runtimeRef.current, ship = shipRef.current
+    return {
+      gameState: gameStateRef.current, expedition: structuredClone(state), shields: shieldsRef.current, lostCredits,
+      hud: {
+        room: training ? 'Flight training' : state.campaign.journey?.riding ? 'Haven · in transit' : sectorAt(ship.pos)?.name ?? 'Transit tunnels',
+        radio: training ? trainingRef.current.connected ? TRAINING_LOG.id : '' : rt.radio?.id ?? '',
+        instruments: flightTelemetry(state, rt, ship, harpoonRef.current, phaserStateRef.current),
+      },
+    }
+  }
   const step = () => {
     if (suspended || gameStateRef.current === 'paused' || gameStateRef.current === 'complete') return
     const dt = 1 / 60

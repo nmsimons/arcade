@@ -1,4 +1,4 @@
-import { OUTER_LOCK } from './campaignWorld.ts'
+import { station } from './stationData.ts'
 import type { BerthId } from './campaignWorld'
 import type { Vector2 } from './types'
 
@@ -9,18 +9,8 @@ export interface WayfindingSign {
   direction: Vector2
 }
 
-export const BREACH_ANCHORAGE_SIGN: WayfindingSign = {
-  region:'breach',lines:['BREACH ANCHORAGE'],pos:{x:(8670+OUTER_LOCK.x)/2,y:2900},direction:{x:-1,y:0},
-}
-
-/** One destination stencil per primary regional approach, not every room or puzzle. */
-export const REGION_ENTRY_SIGNS: readonly WayfindingSign[] = [
-  {region:'freight',lines:['FREIGHT','GALLERIES'],pos:{x:8000,y:2940},direction:{x:0,y:-1}},
-  {region:'works',lines:['THE WORKS'],pos:{x:6600,y:1150},direction:{x:-1,y:0}},
-  {region:'ring',lines:['THE BROKEN RING'],pos:{x:3300,y:660},direction:{x:-1,y:0}},
-  {region:'refuge',lines:['REFUGE','APPROACH'],pos:{x:1500,y:2050},direction:{x:0,y:1}},
-  {region:'heart',lines:['THE HEART'],pos:{x:2930,y:3500},direction:{x:1,y:0}},
-]
+export const BREACH_ANCHORAGE_SIGN = station.signs.find(s=>s.region==='breach')!
+export const REGION_ENTRY_SIGNS: readonly WayfindingSign[] = station.signs.filter(s=>s!==BREACH_ANCHORAGE_SIGN)
 
 export const WAYFINDING_STYLE = {font:'600 20px monospace',color:'#9bb6a7',lineHeight:24} as const
 const ARROW = [[-40,0],[-16,-20],[-16,-6],[40,-6],[40,6],[-16,6],[-16,20]] as const

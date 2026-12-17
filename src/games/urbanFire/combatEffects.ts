@@ -12,17 +12,18 @@ function puff(ctx:CanvasRenderingContext2D,x:number,y:number,r:number,core:strin
 /** Warm ballistic rounds with a solid nose and a short, soft motion smear.
  * All drawing stays anchored to the exact collision position. */
 export function drawProjectile(ctx:CanvasRenderingContext2D,bullet:Bullet){
-  const enemy=bullet.isEnemy,length=enemy?7.5:5.5,width=enemy?2.5:1.7
+  const enemy=bullet.isEnemy,length=enemy?10:7,width=enemy?3.7:2.1
   ctx.save();ctx.translate(bullet.pos.x,bullet.pos.y);ctx.rotate(Math.atan2(bullet.vel.y,bullet.vel.x))
-  const trail=ctx.createLinearGradient(-length-9,0,-length+1,0)
-  trail.addColorStop(0,enemy?'#c4915400':'#d6cc9900');trail.addColorStop(1,enemy?'#df9b584a':'#e4d7a342')
-  ctx.fillStyle=trail;ctx.beginPath();ctx.moveTo(-length-9,0);ctx.lineTo(-length,width*.45);ctx.lineTo(-length,-width*.45);ctx.closePath();ctx.fill()
+  const tail = enemy ? 16 : 10
+  const trail=ctx.createLinearGradient(-length-tail,0,-length+1,0)
+  trail.addColorStop(0,enemy?'#c4915400':'#d6cc9900');trail.addColorStop(1,enemy?'#ff684aba':'#e4d7a378')
+  ctx.fillStyle=trail;ctx.beginPath();ctx.moveTo(-length-tail,0);ctx.lineTo(-length,width*.45);ctx.lineTo(-length,-width*.45);ctx.closePath();ctx.fill()
   ctx.fillStyle='#11181450';ctx.beginPath();ctx.ellipse(-length*.5+1,2,length*.6,width*.75,0,0,Math.PI*2);ctx.fill()
-  ctx.fillStyle=enemy?'#b57949':'#b8b194'
+  ctx.fillStyle=enemy?'#e55f3f':'#b8b194'
   ctx.beginPath();ctx.moveTo(1,0);ctx.lineTo(-1,-width/2);ctx.lineTo(-length,-width/2);ctx.lineTo(-length,width/2);ctx.lineTo(-1,width/2);ctx.closePath();ctx.fill()
   // A single lit top face keeps tiny rounds readable at the wider camera scale.
   ctx.fillStyle=enemy?'#f0bd79':'#e6dfbb';ctx.fillRect(-length+.7,-width*.42,length-1.2,width*.42)
-  ctx.fillStyle=enemy?'#ffd19a':'#f5edcf';ctx.beginPath();ctx.ellipse(-.2,0,1.2,width*.6,0,0,Math.PI*2);ctx.fill()
+  ctx.fillStyle=enemy?'#ffecad':'#f5edcf';ctx.beginPath();ctx.ellipse(-.2,0,1.2,width*.6,0,0,Math.PI*2);ctx.fill()
   ctx.restore()
 }
 

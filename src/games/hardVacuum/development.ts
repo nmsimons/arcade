@@ -9,7 +9,7 @@ import { CIRCUIT_STEPS } from './stationProgression.ts'
 export const DEV_CREDITS = 100_000
 export const DEV_LEVELS = REGIONS.map((region, index) => ({
   id: region.id, name: region.name, number: index + 1,
-  entry: region.id === 'refuge' ? { x: 1500, y: 2740 } : { ...BERTHS[index].pos },
+  entry: region.id === 'refuge' ? { x: 1500, y: 2740 } : { ...(BERTHS.find(b=>b.id===region.id) ?? BERTHS[0]).pos },
 }))
 
 /** Advance prerequisites, preserving completed puzzles, equipment and cargo. */

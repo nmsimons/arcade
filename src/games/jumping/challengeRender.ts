@@ -78,7 +78,11 @@ export function drawMechanism(ctx: CanvasRenderingContext2D, m: Pick<MechanismSt
   } else {
     ctx.fillStyle = '#b3a28d'; body()
     ctx.fillStyle = '#938777'
-    for (let x = m.x + 12; x < m.x + d.w - 8; x += 16) ctx.fillRect(x, m.y + d.h * .35, 3, d.h * .3)
+    const pitch = 16, slotWidth = 3
+    // Keep the existing slot count, then centre the full row including the last slot's width.
+    const count = Math.ceil((d.w - 20) / pitch)
+    const inset = (d.w - ((count - 1) * pitch + slotWidth)) / 2
+    for (let i = 0; i < count; i++) ctx.fillRect(m.x + inset + i * pitch, m.y + d.h * .35, slotWidth, d.h * .3)
   }
 }
 export function drawProp(ctx: CanvasRenderingContext2D, b: Prop) {

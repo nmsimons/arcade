@@ -47,7 +47,7 @@ export function debrisField(state: Expedition) {
   const protectedPoints = [state.position, base, IGNITION_CRADLE, ...BERTHS.map(b => b.pos), ...PICKUPS.map(p => p.pos), ...SOCKETS.flatMap(s => [s.pos, s.source]), ...RADIATION_SOURCES.map(s => s.pos),...BOT_STATIONS.map(b=>b.home)]
   for (const room of SECTORS) {
     const profile = debrisProfile(room.id)
-    const count = ENCOUNTER_RULES.roomCounts[room.id] ?? profile.count
+    const count = room.debris ?? ENCOUNTER_RULES.roomCounts[room.id] ?? profile.count
     let added = 0
     for (let attempt = 0; attempt < 350 && added < count; attempt++) {
       const radius = 17 + random() * 18

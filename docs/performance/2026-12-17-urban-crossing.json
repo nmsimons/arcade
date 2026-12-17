@@ -1,0 +1,155 @@
+{
+  "label": "current",
+  "recordedAt": "2026-12-17T17:33:04.262Z",
+  "profiling": false,
+  "seed": 713,
+  "scenario": "crossing",
+  "revision": null,
+  "fixture": "The Crossing. Drive south from Camp Larch with held fire.",
+  "hardware": {
+    "platform": "darwin",
+    "arch": "arm64",
+    "cpu": "Apple M5 Pro",
+    "logicalCPUs": 18
+  },
+  "browser": "153.0.8010.12",
+  "channel": "headless-shell",
+  "viewport": {
+    "width": 1280,
+    "height": 800,
+    "dpr": 1
+  },
+  "headless": true,
+  "gpuRequested": true,
+  "gpu": {
+    "devices": [
+      {
+        "vendorId": 4203,
+        "deviceId": 0,
+        "vendorString": "Google Inc. (Apple)",
+        "deviceString": "ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Pro, Version 26.7.3 (Build 25G342))",
+        "driverVendor": "Apple",
+        "driverVersion": "26.7.3"
+      }
+    ],
+    "features": {
+      "2d_canvas": "enabled",
+      "direct_rendering_display_compositor": "disabled_off_ok",
+      "gpu_compositing": "enabled",
+      "multiple_raster_threads": "enabled_on",
+      "opengl": "enabled_on",
+      "rasterization": "enabled",
+      "raw_draw": "disabled_off_ok",
+      "skia_graphite": "enabled_on",
+      "trees_in_viz": "disabled_off",
+      "video_decode": "enabled",
+      "video_encode": "enabled",
+      "webgl": "enabled",
+      "webgpu": "enabled",
+      "webnn": "disabled_off"
+    },
+    "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Pro, Version 26.7.3 (Build 25G342))"
+  },
+  "method": "2 fresh production-adapter episodes: 0 warmup callbacks, then 1050 sampled game RAF callbacks after driving/firing, then 60 paused callbacks. The game callback is identified by its battlefield draw; unrelated app/menu RAF callbacks are excluded. Transition latency includes browser/Playwright scheduling. No synthetic clock or developer hooks.",
+  "episodes": [
+    {
+      "deployMs": 125.45183300000008,
+      "pauseMs": 5.241375000001426,
+      "resumeMs": 42.72220799999923,
+      "cityBuilds": 1,
+      "lastHostiles": "0 HOSTILES · 2 INBOUND",
+      "playing": {
+        "work": {
+          "samples": 1050,
+          "mean": 1.0200952377773467,
+          "p50": 1,
+          "p95": 1.5,
+          "p99": 2.1999999284744263,
+          "max": 2.899999976158142
+        },
+        "frameInterval": {
+          "samples": 1049,
+          "mean": 16.761296472831265,
+          "p50": 16.699999999999818,
+          "p95": 16.799999999999272,
+          "p99": 16.80000000000109,
+          "max": 100
+        }
+      },
+      "paused": {
+        "work": {
+          "samples": 61,
+          "mean": 0.018032787276096033,
+          "p50": 0,
+          "p95": 0.10000002384185791,
+          "p99": 0.10000002384185791,
+          "max": 0.10000002384185791
+        },
+        "frameInterval": {
+          "samples": 60,
+          "mean": 16.665000000000024,
+          "p50": 16.69999999999709,
+          "p95": 16.700000000000728,
+          "p99": 16.799999999999272,
+          "max": 16.799999999999272
+        }
+      },
+      "heap": {
+        "usedSize": 5612112,
+        "totalSize": 7667712,
+        "embedderHeapUsedSize": 1286272,
+        "backingStorageSize": 6046102
+      }
+    },
+    {
+      "deployMs": 35.21320800000103,
+      "pauseMs": 4.233667000000423,
+      "resumeMs": 38.04816600000049,
+      "cityBuilds": 1,
+      "lastHostiles": "0 HOSTILES · 2 INBOUND",
+      "playing": {
+        "work": {
+          "samples": 1050,
+          "mean": 0.9969523803393046,
+          "p50": 1,
+          "p95": 1.3000000715255737,
+          "p99": 1.600000023841858,
+          "max": 2.600000023841858
+        },
+        "frameInterval": {
+          "samples": 1049,
+          "mean": 16.666062917063872,
+          "p50": 16.69999999999891,
+          "p95": 16.700000000000728,
+          "p99": 16.800000000000182,
+          "max": 16.80000000000109
+        }
+      },
+      "paused": {
+        "work": {
+          "samples": 62,
+          "mean": 0.022580650544935656,
+          "p50": 0,
+          "p95": 0.10000002384185791,
+          "p99": 0.10000002384185791,
+          "max": 0.20000004768371582
+        },
+        "frameInterval": {
+          "samples": 61,
+          "mean": 16.66557377049178,
+          "p50": 16.700000000000728,
+          "p95": 16.700000000000728,
+          "p99": 16.700000000000728,
+          "max": 16.799999999999272
+        }
+      },
+      "heap": {
+        "usedSize": 5848556,
+        "totalSize": 11075584,
+        "embedderHeapUsedSize": 1523704,
+        "backingStorageSize": 6048573
+      }
+    }
+  ],
+  "errors": []
+}

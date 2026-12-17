@@ -12,7 +12,7 @@ import { POD_RESCUE_CREDITS_LABEL, SURVIVAL_PODS, WARD_POD_HOUSINGS, podReleased
 import type { BerthId } from './campaignWorld'
 import { campaignObjective, coreReleased, discoverCampaign, freshCampaign, havenPose, havenPosition, havenReady, outerLockOpen, recordAvailable, settleHaven } from './campaign.ts'
 import { havenLinkTargets } from './havenActivation.ts'
-import { RECOVERY_END, RECOVERY_GRIP, RECOVERY_SEAL, recoveryPath, recoveryPosition } from './havenRecovery.ts'
+import { RECOVERY_RADIUS, RECOVERY_SPEED, RECOVERY_END, RECOVERY_GRIP, RECOVERY_SEAL, recoveryPath, recoveryPosition } from './havenRecovery.ts'
 import type { HavenRecovery, RecoveryCue } from './havenRecovery'
 import type { Campaign } from './campaign'
 import { dockingReadiness, driftCargo, initialCargoVelocity } from './expeditionPhysics.ts'
@@ -20,7 +20,7 @@ import type { FloatingBody } from './expeditionPhysics'
 import { resolveWorldContacts } from './bodyCollisions.ts'
 import type { HavenMotion, WorldContact } from './bodyCollisions'
 import { withHavenColliders } from './havenGeometry.ts'
-import { betweenReceiverPlates, receiverPlates } from './receivers.ts'
+import { betweenReceiverPlates, receiverHardware, seatCell } from './receivers.ts'
 import { TERMINALS, terminalVisible } from './terminals.ts'
 import type { Harpoon, PhaserBeam, Rock, Ship, Vector2 } from './types'
 import { BLASTER_BLAST_RADIUS } from './blaster.ts'
@@ -67,9 +67,6 @@ export interface Expedition {
   teleporterInstalled: boolean
   cargo?: Record<string, { pos: Vector2; vel: Vector2; tethered?: boolean }>
 }
-const rectangle = (x: number, y: number, w: number, h: number): Vector2[] => [
-  { x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h },
-]
 export const EXPEDITION_WALLS = STATION_TERRAIN.walls
 
 export const freshExpedition = (berth: BerthId = 'breach'): Expedition => ({ version: 14, flags: [], finaleVersion:2, campaign:freshCampaign(berth), upgrades: [], upgradeLevels: {}, gates: [], power: {}, doors: {}, caches: [], rescuedPods: [], visited: [BERTHS.find(b => b.id === berth)!.room], surveyed: [], disabledBots: [], botDoors: {}, checkpoint: 'haven', credits: 0, banked: 0, core: false, complete: false, position: { ...BERTHS.find(b => b.id === berth)!.pos }, shields: 0, impactShieldInstalled: false, blasterInstalled: false, blasterCharges: 0, radiationCharge: 0, radiationExposure: 0, teleporterInstalled: false })
@@ -81,11 +78,12 @@ export const checkpointPosition = (s?: Expedition) => ({ ...(s ? s.campaign.have
 export const maxShields = impactShieldCapacity
 export const near = (a: Vector2, b: Vector2, radius: number) => Math.hypot(a.x - b.x, a.y - b.y) < radius
 const mapCache = new Map<string, CavernMap>()
+const receivers = receiverHardware(SOCKETS.map(socket=>socket.pos))
 const machineObstacles = [
   ...IGNITION_HOUSINGS,
   ...WARD_POD_HOUSINGS,
   ...RADIATION_HOUSINGS,
-  ...SOCKETS.flatMap(socket=>receiverPlates(socket.pos)),
+  ...receivers.plates,
 ]
 export function expeditionMap(s: Expedition): CavernMap {
   const profileTime = profileStart()
@@ -94,8 +92,8 @@ export function expeditionMap(s: Expedition): CavernMap {
     const existing = mapCache.get(key)
     const animating = Object.keys(s.doors).length > 0 || Object.keys(s.botDoors ?? {}).length > 0
     if (existing && !animating) return existing
-    const installedCells = SOCKETS.filter(socket=>s.power[socket.id]).map(socket=>rectangle(socket.pos.x-10,socket.pos.y-15,20,30))
-    const map = { id: 0, name: 'Station survey', boundary: STATION_TERRAIN.boundary, obstacles: [...STATION_TERRAIN.islands, ...machineObstacles, ...(outerLockOpen(s) ? [] : OUTER_LOCK_PANELS), ...(s.core ? [INSTALLED_CORE_HOUSING] : []), ...installedCells, ...botGarageObstacles(s), ...GATES.flatMap(g => doorPanels(g, doorProgress(s, g.id)))], containedRadiation: s.power.heart ? ['reactor-breach','fuel-unit'] : [] }
+    const installedCells = receivers.cells.filter((_,i)=>s.power[SOCKETS[i].id])
+    const map = { id: 0, name: 'Station survey', modelColliders: receivers.modelColliders, boundary: STATION_TERRAIN.boundary, obstacles: [...STATION_TERRAIN.islands, ...machineObstacles, ...(outerLockOpen(s) ? [] : OUTER_LOCK_PANELS), ...(s.core ? [INSTALLED_CORE_HOUSING] : []), ...installedCells, ...botGarageObstacles(s), ...GATES.flatMap(g => doorPanels(g, doorProgress(s, g.id)))], containedRadiation: s.power.heart ? ['reactor-breach','fuel-unit'] : [] }
     if (!animating) { if (mapCache.size > 40) mapCache.clear(); mapCache.set(key, map) }
     return map
   } finally { profileEnd('geometry', profileTime) }
@@ -112,7 +110,8 @@ export function objective(s: Expedition, towing: string | boolean = false): { ti
     return { title:goal.title, detail:goal.detail, target:s.cargo?.[pod.id]?.pos ?? pod.pos }
   }
   if (goal.module) {
-    const item = PICKUPS.find(item => item.id === goal.module)!
+    const item = PICKUPS.find(item => item.id === goal.module)
+    if (!item) return { title:goal.title, detail:goal.detail, target:havenPosition(s) }
     return { title: goal.title, detail: goal.detail, target: s.cargo?.[item.id]?.tethered ? havenPosition(s) : s.cargo?.[item.id]?.pos ?? item.pos }
   }
   const socket = SOCKETS.find(p => p.id === goal.circuit)
@@ -182,6 +181,8 @@ export interface ExpeditionRuntime {
   havenImpactCooldown?: number
   havenLink?: import('./types').TetherBody
   havenActivation?: number
+  // Cosmetic motor start times live only for this expedition runtime.
+  motorStarts?: Partial<Record<import('./stationIds').CircuitId | 'haven', number>>
   havenLinkRetraction?: number
   recovery?: HavenRecovery
   coreLatch?: CoreLatch
@@ -222,7 +223,7 @@ export const looseObjects = (s: Expedition) => [
   ...PICKUPS.filter(item => !moduleInstalled(s, item.id)).map(item => ({ ...item, ...CARGO_PHYSICS.module, kind: item.id, available: true })),
   ...CACHES.filter(item => !s.caches.includes(item.id)).map(item => ({ ...item, ...CARGO_PHYSICS.salvage, kind: 'cache', available: true })),
   ...SURVIVAL_PODS.filter(item => !s.rescuedPods.includes(item.id)).map(item => ({ ...item, ...CARGO_PHYSICS.pod, kind: 'pod', available: podReleased(s,item.id) })),
-  ...(!s.core ? [{ id: 'core', pos: CORE_POSITION, ...CARGO_PHYSICS.core, kind: 'core', available: coreReleased(s) }] : []),
+  ...(!s.core && CORE_POSITION.x>=0 ? [{ id: 'core', pos: CORE_POSITION, ...CARGO_PHYSICS.core, kind: 'core', available: coreReleased(s) }] : []),
 ]
 export const objectBody = (rt: ExpeditionRuntime, id: string, position: Vector2): FloatingBody => {
   const kind = id === 'core' ? 'core' : survivalPod(id) ? 'pod' : CACHES.some(c => c.id === id) ? 'salvage' : 'module'
@@ -231,7 +232,11 @@ export const objectBody = (rt: ExpeditionRuntime, id: string, position: Vector2)
   if (![body.pos.x, body.pos.y, body.vel.x, body.vel.y].every(Number.isFinite)) {
     body.pos = { ...position }; body.vel = { x: 0, y: 0 }; body.capture = 0
   }
-  identifyBody(body, { type: 'cargo', id, kind })
+  // cargoBodies runs in several phases of every tick. An existing body
+  // keeps its identity across phases, including when a pod is released.
+  if (body.identity?.type !== 'cargo' || body.identity.id !== id || body.identity.kind !== kind) {
+    identifyBody(body, { type: 'cargo', id, kind })
+  }
   return body
 }
 export function cargoBodies(s: Expedition, rt: ExpeditionRuntime): FloatingBody[] {
@@ -275,7 +280,7 @@ export function stepCargoRecovery(s: Expedition,rt: ExpeditionRuntime,dt: number
   if(!rt.recovery) {
     for(const item of items) {
       const body=rt.objects[item.id]
-      if(!item.available||!body.tethered||!near(body.pos,pose.pos,152)||Math.hypot(body.vel.x,body.vel.y)>150) continue
+      if(!item.available||!body.tethered||!near(body.pos,pose.pos,RECOVERY_RADIUS)||Math.hypot(body.vel.x,body.vel.y)>RECOVERY_SPEED) continue
       const route=recoveryPath(pose,body,expeditionMap(s))
       if(!route) continue
       rt.recovery={id:item.id,bay:route.bay,path:route.path,time:0,cargoTime:rt.elapsed,secured:false}
@@ -375,6 +380,7 @@ export function stepExpedition(s: Expedition, rt: ExpeditionRuntime, args: {
     s.campaign.havenLinkPending=true
     s.campaign.grappleLearned=true
     rt.havenActivation=10
+    rt.motorStarts = { ...rt.motorStarts, haven: rt.elapsed }
     events.push('Haven online · recovery link established')
   }
   const terminal = !args.aboard && harpoon.state === 'attached' && harpoon.rock.terminalId &&
@@ -417,17 +423,12 @@ export function stepExpedition(s: Expedition, rt: ExpeditionRuntime, args: {
     rock.socketId = socket.id
     // Contact starts only inside the plates. Seat within that clear gap,
     // release the cable and energize after the cell settles at the contacts.
-    const target = socket.pos
-    const settle = 1 - Math.exp(-7 * dt)
-    rock.pos.x += (target.x - rock.pos.x) * settle
-    rock.pos.y += (target.y - rock.pos.y) * settle
-    rock.vel.x *= Math.exp(-12 * dt); rock.vel.y *= Math.exp(-12 * dt)
-    rock.rot = rock.rot.map(angle => angle * Math.exp(-8 * dt)) as [number, number, number]
-    const seated = near(rock.pos, socket.pos, 7) && Math.hypot(rock.vel.x, rock.vel.y) < 15
+    const seated = seatCell(rock,socket.pos,dt)
     rt.socketCharge[socket.id] = seated ? (rt.socketCharge[socket.id] ?? 0) + dt : 0
     if (rt.socketCharge[socket.id] < 0.2) continue
     rocks.splice(rocks.indexOf(rock), 1)
-    powerReceiver(s, socket.id, rock.sourceId!)
+    if (!powerReceiver(s, socket.id, rock.sourceId!)) continue
+    rt.motorStarts = { ...rt.motorStarts, [socket.id]: rt.elapsed }
     events.push(`${socket.label} online`)
   }
   if (stepIgnitionCradle(s,rt,dt)) {

@@ -75,9 +75,12 @@ export function repelBlueBody(body: TetherBody, direction?: Vector2, impulse = 1
 
 export const angleDelta = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from))
 
+export const DOCK_RADIUS = 52
+export const DOCK_SPEED = 42
+
 export function dockingReadiness(ship: Ship, dock: Vector2): 'ready' | 'position' | 'speed' {
   const dx = ship.pos.x - dock.x, dy = ship.pos.y - dock.y
-  if (Math.hypot(dx, dy) > 52) return 'position'
-  if (Math.hypot(ship.vel.x, ship.vel.y) > 42) return 'speed'
+  if (Math.hypot(dx, dy) > DOCK_RADIUS) return 'position'
+  if (Math.hypot(ship.vel.x, ship.vel.y) > DOCK_SPEED) return 'speed'
   return 'ready'
 }

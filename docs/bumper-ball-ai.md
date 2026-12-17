@@ -60,3 +60,88 @@ Current results, using the unchanged 45-second trials:
 The open chance scores in 1.08 seconds. Top- and bottom-wall recoveries score in 7.00 and 7.12 seconds, and the corner recovery scores in 13.93 seconds. Regression tests also cover ready strikes during setup commitment, stationary-ball orbit direction, unboosted wall releases, and boosts during long straight pursuits.
 
 These trials do not measure difficulty or enjoyment against human players. Planning also uses an approximate prediction without forecasting the human's next input.
+
+## Live match and timing checks
+
+The live match now uses the trials' 60 Hz clock. `driveMatch` accumulates steering
+and throttle between ticks, including short presses. Steering previews the
+partial turn immediately. `stepPhysics` advances one logical tick, subdividing
+fast contacts as needed. Applying its drag once per animation frame previously
+made high-refresh displays slow down both cars and the ball.
+
+Matches open straight across midfield. After goals the starting line rotates
+through mirrored diagonals and straight starts. Both cars always face the ball
+from 150 units away. The CPU uses the same planner in each formation. The fixed
+benchmark's kickoff remains the original straight start. The match and both
+forecasts now share the pinball rebound calculation. All three count the ball
+rolling along the inside side net once the whole ball has crossed.
+
+Run `node --test tests/bumperBall*.test.mjs` for simulation checks, including
+identical drives at 30–240 Hz and boosted challenges from every opening. Use
+`npm run benchmark:bumper-ai -- --timing` for a warmup and five timed repetitions
+of the 36 trials. Compare median microseconds per simulated tick under similar
+machine load and check the outcome totals too. This measures the two drivers
+and physics in Node. It excludes drawing, audio and browser input.
+
+A local Node 24 comparison alternated the original and revised modules over
+four paired runs. Median cost fell from 95.5 to 43.9 µs/tick. The 12 fixed and
+24 seeded outcomes stayed the same, with small timing differences in two
+seeded trials. This comparison used the primary seed only. The additional
+seeds in the historical table above were not rerun.
+
+## Rivals, handbrake and match flow
+
+Choose an opponent on the entry screen. Play Again keeps that choice.
+
+- **Classic** is the original opponent and the baseline in the benchmark above.
+- **Striker** contests the ball earlier and spends boost on shorter pursuits.
+- **Keeper** retreats along the goal-to-ball line when the other car closes
+  on the ball or the ball is heading toward its goal. It breaks cover at
+  clearing distance.
+- **Banker** checks the direct lane for an obstruction. When there is room,
+  it aims via a side rail, allowing for the loss of speed on the rebound and
+  checking both legs for the opposing car and bumpers.
+
+All four use the same acceleration, steering and boost limits. Hold **Shift**
+or **X / □** while turning at speed to lock the rear wheels. This sheds forward
+speed, keeps lateral momentum and increases the turn rate. Release to regain
+grip. Boost is still **Space** or **A / ×**.
+
+The camera widens by up to 17% of its base zoom at speed. Hard contacts
+briefly shake the view, with less motion for distant impacts. A tone marks
+the final 30 seconds, followed by one tone per second for the last five. A tie at the buzzer keeps play live until the next goal.
+A goal on the last regulation tick counts before deciding overtime.
+
+Bank shots, goals at 320 units/second or faster, and golden goals receive
+a half-speed replay after the celebration. A circular buffer holds up to
+121 poses at 60 Hz, covering two seconds of play. No AI, scoring, boost
+or clock updates run during playback. Press **Space** or **A / ×** to skip.
+Reduced motion disables automatic replays, camera shake, speed zoom,
+tire smoke and flashing light changes.
+
+## Crowd recordings
+
+Crowd sounds can be switched off in the pause menu for the rest of the
+session. During play a quiet stadium murmur with occasional fan horns
+runs underneath the reactions. Pausing fades it out and resuming picks
+up at the same point. The crowd rises as a shot approaches either goal. The match
+projects the ball's path to the goal line so passes across the box and
+shots well wide stay quiet. A post, a close save or a shot just wide can
+turn the swell into a groan. A three-second pause after a miss keeps
+scrambles from repeating the reaction. A goal always takes priority.
+
+`src/games/bumperBall/spectators.mp3` contains four short stereo edits.
+The first two are cheers and the last two are near misses.
+`src/games/bumperBall/anticipation.mp3` holds two more two-second excerpts
+from Millerntor Stadium for the approach. The second goal cheer combines
+the first two sources below. `src/games/bumperBall/stands.mp3` is a
+42.5-second mono loop of quieter passages from Mood Waves with three
+short, distant horn calls from Vuvuzelas. All clips were trimmed, filtered,
+level-adjusted and faded.
+The original recordings are available under
+[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+
+- [Crowd Cheer](https://freesound.org/people/FoolBoyMedia/sounds/397434/) by FoolBoyMedia.
+- [Millerntor Stadium Crowd Reaction Chance Missed 01](https://freesound.org/people/itmightgetloud/sounds/829452/) by Philipp Feit (itmightgetloud), Sound of Sankt Pauli.
+- [Millerntor Stadium Crowd Reaction Mood Waves 01](https://freesound.org/people/itmightgetloud/sounds/829456/) by Philipp Feit (itmightgetloud), Sound of Sankt Pauli.
+- [Vuvuzelas](https://freesound.org/people/GirlWithSoundRecorder/sounds/417136/) by GirlWithSoundRecorder.

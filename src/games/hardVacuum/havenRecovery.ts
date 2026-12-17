@@ -4,6 +4,8 @@ import { isInsideCavern } from './worldGeometry.ts'
 import type { CavernMap } from './worldGeometry'
 import type { TetherBody, Vector2 } from './types'
 
+export const RECOVERY_RADIUS = 152
+export const RECOVERY_SPEED = 150
 export const RECOVERY_REACH = .4
 export const RECOVERY_GRIP = .6
 export const RECOVERY_HAUL = 1.65

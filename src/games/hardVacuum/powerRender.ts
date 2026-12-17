@@ -1,3 +1,5 @@
+import { CELL_RADIUS } from './battery.ts'
+import { scenes } from './webgl/bridge.ts'
 import type { Vector2 } from './types'
 import { RECEIVER_HALF_GAP } from './receivers'
 import { inRenderView, segmentInRenderView } from './renderView'
@@ -9,7 +11,12 @@ export function drawPowerCircuit(ctx: CanvasRenderingContext2D, traces: readonly
   ctx.beginPath()
   for(const {a,b} of traces) if(segmentInRenderView(a,b,2,view)) {ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y)}
   ctx.strokeStyle=powered ? 'rgba(91,173,133,.30)' : 'rgba(97,135,133,.20)'
-  ctx.lineWidth=1;ctx.stroke()
+  const scene=scenes.get(ctx)
+  if(scene)for(const p of contacts)if(inRenderView(p,2,view))scene.contactLead(p)
+  const reflective=!powered && scene?.lights.beam?.active
+  ctx.lineWidth=reflective ? 1.35 : 1
+  if(reflective)scene.reflectiveStroke()
+  else ctx.stroke()
   if(powered) {
     ctx.setLineDash([7,85]);ctx.lineDashOffset=-time*38
     ctx.strokeStyle='rgba(128,231,184,.42)';ctx.lineWidth=1.2;ctx.stroke()
@@ -29,13 +36,13 @@ export function drawReceiverCurrent(ctx: CanvasRenderingContext2D, pos: Vector2,
     ctx.beginPath()
     for (let i = 0; i <= 16; i++) {
       const u = i / 16
-      const x = side * (12 + (RECEIVER_HALF_GAP - 12) * u)
+      const x = side * (CELL_RADIUS + (RECEIVER_HALF_GAP - CELL_RADIUS) * u)
       const y = Math.sin(Math.PI * u) * (Math.sin(u * 39 - phase * 14) * 2.3 + Math.sin(u * 73 + phase * 21) * 1.2)
       if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y)
     }
     ctx.strokeStyle = '#65efb230'; ctx.lineWidth = 3; ctx.stroke()
     const pulse = (phase * 0.8) % 1
-    const current = ctx.createLinearGradient(side * 12, 0, side * RECEIVER_HALF_GAP, 0)
+    const current = ctx.createLinearGradient(side * CELL_RADIUS, 0, side * RECEIVER_HALF_GAP, 0)
     current.addColorStop(0, '#65efb2b0')
     current.addColorStop(Math.max(0, pulse - 0.18), '#65efb2b0')
     current.addColorStop(pulse, '#dcfff0')

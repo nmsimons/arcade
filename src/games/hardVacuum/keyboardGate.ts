@@ -8,6 +8,7 @@ export function createKeyboardGate() {
     for (const key of held) blocked.add(key)
   }
   return {
+    get hasHeldKeys() { return held.size > 0 },
     enter,
     press(key: string, screen: string, repeat = false) {
       enter(screen)

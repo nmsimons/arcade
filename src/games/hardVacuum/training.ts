@@ -5,7 +5,7 @@ import type { BaseShot, Harpoon, Rock, RockKind, TetherBody, Vector2 } from './t
 import { identifyBody } from './bodyDefinitions.ts'
 import { inOreProcessingZone } from './oreCredits.ts'
 import { BASE_GUN_INITIAL_COOLDOWNS } from './tuning.ts'
-import { betweenReceiverPlates, receiverPlates } from './receivers.ts'
+import { betweenReceiverPlates, receiverHardware, seatCell } from './receivers.ts'
 import { doorPanels, DOOR_OPEN_SECONDS } from './doors.ts'
 import { updateBaseDefenseAndProcessing } from './baseDefense.ts'
 
@@ -41,14 +41,14 @@ export const TRAINING_GATE = {id:'training-door',kind:'socket',label:'RECORDS',x
 export const TRAINING_WALLS = [rect(1400,1960,280,20),rect(1840,1960,100,20),rect(1400,1960,20,380),rect(1920,1960,20,380),rect(1400,2320,540,20)]
 export const TRAINING_POWER_PATH = [{x:1678,y:1740},{x:1720,y:1740},{x:1800,y:1820},{x:1800,y:1900},{x:1836,y:1936},{x:1836,y:1970}]
 export const TRAINING_POWER_TRACES = TRAINING_POWER_PATH.slice(1).map((b,i)=>({a:TRAINING_POWER_PATH[i],b}))
-const FIXTURES = [...HOPPER_WALLS, ...TRAINING_EMITTER_HOUSINGS, ...receiverPlates(TRAINING_SOCKET), ...TRAINING_WALLS]
-const INSTALLED_CELL = rect(TRAINING_SOCKET.x-10,TRAINING_SOCKET.y-15,20,30)
-const base: CavernMap = { id: -1, name: 'Flight training', boundary: rect(0,0,TRAINING_SIZE,TRAINING_SIZE), obstacles: FIXTURES }
+const receiver=receiverHardware([TRAINING_SOCKET])
+const FIXTURES = [...HOPPER_WALLS, ...TRAINING_EMITTER_HOUSINGS, ...receiver.plates, ...TRAINING_WALLS]
+const base: CavernMap = { id: -1, name: 'Flight training', modelColliders:receiver.modelColliders, boundary: rect(0,0,TRAINING_SIZE,TRAINING_SIZE), obstacles: FIXTURES }
 let mapProgress = -1, cachedMap = base
 export function trainingMap(progress: number): CavernMap {
   if(progress!==mapProgress) {
     mapProgress=progress
-    cachedMap={...base,obstacles:[...FIXTURES,...doorPanels(TRAINING_GATE,progress),...(progress>0 ? [INSTALLED_CELL] : [])]}
+    cachedMap={...base,obstacles:[...FIXTURES,...doorPanels(TRAINING_GATE,progress),...(progress>0 ? receiver.cells : [])]}
   }
   return cachedMap
 }
@@ -137,10 +137,7 @@ export function stepTraining(rt: TrainingRuntime, state: Expedition, rocks: Rock
     const cell = rocks.find(r=>r.sourceId==='training-cell')
     if (cell && betweenReceiverPlates(cell,TRAINING_SOCKET)) {
       cell.socketId='training-socket'
-      const ease=1-Math.exp(-7*dt)
-      cell.pos.x+=(TRAINING_SOCKET.x-cell.pos.x)*ease;cell.pos.y+=(TRAINING_SOCKET.y-cell.pos.y)*ease
-      cell.vel.x*=Math.exp(-12*dt);cell.vel.y*=Math.exp(-12*dt)
-      rt.charge = Math.hypot(cell.pos.x-TRAINING_SOCKET.x,cell.pos.y-TRAINING_SOCKET.y)<7 && Math.hypot(cell.vel.x,cell.vel.y)<15 ? rt.charge+dt : 0
+      rt.charge = seatCell(cell,TRAINING_SOCKET,dt) ? rt.charge+dt : 0
       if (rt.charge>=.2) { rt.powered=true;removed.push(cell) }
     } else { rt.charge=0; if(cell) delete cell.socketId }
   }

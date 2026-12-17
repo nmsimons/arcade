@@ -1,6 +1,7 @@
+import { station } from './stationData.ts'
 import { profileStart, profileEnd } from './profiling.ts'
 import type { Vector2 } from './types'
-import { raycastCavern } from './worldGeometry.ts'
+import { boundsOf, raycastCavern, raycastObstacles } from './worldGeometry.ts'
 import type { CavernMap } from './worldGeometry'
 import { TRANSFER_RADIATION_SOURCES } from './transferRadiation.ts'
 import { SHIELD_REPAIR_TIME } from './tuning.ts'
@@ -12,10 +13,7 @@ export const RADIATION_RECHARGE_TIME = SHIELD_REPAIR_TIME
 export const RADIATION_HULL_LIMIT = 2
 export interface RadiationSource { id: string; name: string; pos: Vector2; bodyRadius: number; coreRange: number; range: number; strength?: number }
 export const RADIATION_SOURCES: readonly RadiationSource[] = [
-  { id: 'reactor-breach', name: 'BREACHED REACTOR', pos: { x: 2630, y: 1130 }, bodyRadius: 30, coreRange: 90, range: 280 },
-  { id: 'fuel-unit', name: 'DAMAGED FUEL UNIT', pos: { x: 2550, y: 1510 }, bodyRadius: 26, coreRange: 70, range: 210 },
-  { id: 'field-containment', name: 'FRACTURED FIELD CASING', pos: { x: 5470, y: 3370 }, bodyRadius: 30, coreRange: 70, range: 240 },
-  { id: 'ignition-feed', name: 'EXPOSED IGNITION FEED', pos: { x: 5060, y: 4310 }, bodyRadius: 26, coreRange: 75, range: 240 },
+  ...station.emitters,
   ...TRANSFER_RADIATION_SOURCES,
 ]
 export const RADIATION_HOUSINGS = RADIATION_SOURCES.map(source => Array.from({ length: 8 }, (_, i) => {
@@ -53,24 +51,57 @@ export function radiationAt(pos: Vector2, map?: CavernMap) {
 export const inRadiation = (pos: Vector2, map?: CavernMap) => radiationAt(pos, map).intensity > 0
 
 const footprintCache = new WeakMap<CavernMap, Map<string, Vector2[]>>()
-const localFootprintCache = new WeakMap<readonly Vector2[], Map<string, { signature: string; points: Vector2[] }>>()
-/** Maps are immutable geometry snapshots. A distant moving door cannot affect
- * these rays; retain the last local footprint across fresh map identities. */
-function footprintGeometry(source: RadiationSource, map: CavernMap, sourceKey: string) {
-  const reach=source.range+1,left=source.pos.x-reach,right=source.pos.x+reach,top=source.pos.y-reach,bottom=source.pos.y+reach
-  let signature=sourceKey
-  const obstacles:CavernMap['obstacles'][number][]=[]
-  for(const polygon of map.obstacles) {
-    let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity
-    for(const p of polygon){minX=Math.min(minX,p.x);maxX=Math.max(maxX,p.x);minY=Math.min(minY,p.y);maxY=Math.max(maxY,p.y)}
-    // AABB overlap is conservative, including long edges with no nearby vertex.
-    if(maxX<left||minX>right||maxY<top||minY>bottom)continue
-    obstacles.push(polygon)
-    signature+='|'+polygon.map(p=>`${p.x},${p.y}`).join(';')
-  }
-  return {signature,obstacles}
+type Obstacles = CavernMap['obstacles']
+type Footprint = {
+  sourceKey:string; obstacles:Obstacles; points:Vector2[]
+  fixedCount:number; rays:ReturnType<typeof fixedRays>
 }
-/** Use the same wall raycasts for the visible footprint and the actual dose. */
+const localFootprintCache = new WeakMap<readonly Vector2[], Map<string,Footprint>>()
+
+function localObstacles(source:RadiationSource, map:CavernMap) {
+  const reach=source.range+1,left=source.pos.x-reach,right=source.pos.x+reach,top=source.pos.y-reach,bottom=source.pos.y+reach
+  // Include long edges with no nearby vertex.
+  return map.obstacles.filter(polygon=>{
+    const box=boundsOf(polygon)
+    return box.right>=left && box.x<=right && box.bottom>=top && box.y<=bottom
+  })
+}
+
+function vertexAngles(source:RadiationSource, polygons:Obstacles, angles:number[]) {
+  for(const polygon of polygons) for(const point of polygon) {
+    const x=point.x-source.pos.x,y=point.y-source.pos.y
+    if(Math.hypot(x,y)>source.range+1)continue
+    const angle=Math.atan2(y,x)
+    angles.push(angle-.0001,angle,angle+.0001)
+  }
+}
+
+function fixedRays(source:RadiationSource, map:CavernMap) {
+  const angles=Array.from({length:96},(_,i)=>i*Math.PI/48-Math.PI)
+  vertexAngles(source,[map.boundary,...map.obstacles],angles)
+  const start=source.bodyRadius+1
+  return angles.sort((a,b)=>a-b).map(angle=>{
+    const direction={x:Math.cos(angle),y:Math.sin(angle)}
+    const magnitude=Math.hypot(direction.x,direction.y)
+    const unit={x:direction.x/magnitude,y:direction.y/magnitude}
+    const origin={x:source.pos.x+direction.x*start,y:source.pos.y+direction.y*start}
+    return {angle,direction,unit,origin,limit:raycastCavern(origin,direction,source.range-start,map)}
+  })
+}
+
+function commonPrefix(a:Obstacles,b:Obstacles) {
+  let i=0
+  while(i<a.length && i<b.length){
+    const p=a[i],q=b[i]
+    if(p!==q && (p.length!==q.length || p.some((v,j)=>v.x!==q[j].x||v.y!==q[j].y)))break
+    i++
+  }
+  return i
+}
+
+/** The same exact rays determine the visible footprint and the actual dose.
+ * Station snapshots put moving leaves after the fixed terrain and equipment.
+ * Recheck every changed polygon and cast extra rays at its current corners. */
 export function radiationFootprint(source: RadiationSource, map: CavernMap): Vector2[] {
   const profileTime = profileStart()
   try {
@@ -81,26 +112,33 @@ export function radiationFootprint(source: RadiationSource, map: CavernMap): Vec
     if (existing) return existing
     let local=localFootprintCache.get(map.boundary)
     if(!local){local=new Map();localFootprintCache.set(map.boundary,local)}
-    const {signature,obstacles}=footprintGeometry(source,map,sourceKey),previous=local.get(source.id)
-    if(previous?.signature===signature){cached.set(sourceKey,previous.points);return previous.points}
-    const angles = Array.from({ length: 96 }, (_, i) => i * Math.PI / 48 - Math.PI)
-    for (const point of [...map.boundary, ...obstacles.flat()]) {
-      if (Math.hypot(point.x - source.pos.x, point.y - source.pos.y) > source.range + 1) continue
-      const angle = Math.atan2(point.y - source.pos.y, point.x - source.pos.x)
-      angles.push(angle - 0.0001, angle, angle + 0.0001)
+    const obstacles=localObstacles(source,map),entry=local.get(source.id)
+    const previous=entry?.sourceKey===sourceKey ? entry : undefined
+    const common=previous ? commonPrefix(previous.obstacles,obstacles) : obstacles.length
+    if(previous && common===obstacles.length && common===previous.obstacles.length){
+      cached.set(sourceKey,previous.points)
+      return previous.points
     }
-    angles.sort((a, b) => a - b)
-    // Every ray ends within the emitter's range. Reuse the same conservative
-    // candidates as the cache signature instead of rechecking distant walls
-    // for every angle. The boundary and exact ray/vertex calculations stay intact.
-    const localMap={...map,obstacles}
-    const points = angles.map(angle => {
-      const distance = radiationReach(source, angle, localMap)
-      return { x: source.pos.x + Math.cos(angle) * distance, y: source.pos.y + Math.sin(angle) * distance }
-    })
-    cached.set(sourceKey, points)
-    // One entry per emitter per boundary, not one per door animation frame.
-    local.set(source.id,{signature,points})
+    const fixedCount=Math.min(common,previous?.fixedCount ?? common)
+    const rays=previous?.fixedCount===fixedCount ? previous.rays :
+      fixedRays(source,{...map,obstacles:obstacles.slice(0,fixedCount)})
+    const moving=obstacles.slice(fixedCount), angles:number[]=[]
+    vertexAngles(source,moving,angles)
+    angles.sort((a,b)=>a-b)
+    const points:Vector2[]=[],localMap={...map,obstacles}
+    const addCorner=(angle:number)=>{
+      const distance=radiationReach(source,angle,localMap)
+      points.push({x:source.pos.x+Math.cos(angle)*distance,y:source.pos.y+Math.sin(angle)*distance})
+    }
+    let i=0
+    for(const ray of rays){
+      while(i<angles.length && angles[i]<ray.angle)addCorner(angles[i++])
+      const distance=source.bodyRadius+1+raycastObstacles(ray.origin,ray.unit,ray.limit,moving)
+      points.push({x:source.pos.x+ray.direction.x*distance,y:source.pos.y+ray.direction.y*distance})
+    }
+    while(i<angles.length)addCorner(angles[i++])
+    cached.set(sourceKey,points)
+    local.set(source.id,{sourceKey,obstacles,points,fixedCount,rays})
     return points
   } finally { profileEnd('radiation-footprint', profileTime) }
 }

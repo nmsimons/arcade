@@ -8,6 +8,8 @@ export const DEMO_CENTER: Vector2 = { x: DEMO_WIDTH / 2, y: DEMO_HEIGHT / 2 }
 
 export interface CavernMap {
   containedRadiation?: readonly string[]
+  // Solid fixtures whose visible outline comes from a model, not a rock fill.
+  modelColliders?: ReadonlySet<readonly Vector2[]>
   id: number
   name: string
   boundary: readonly Vector2[]
@@ -207,6 +209,8 @@ export const worldDelta = (ax: number, ay: number, bx: number, by: number) => ({
 })
 
 export const pointInPolygon = (point: Vector2, polygon: readonly Vector2[]) => {
+  const tree = edgeTree(polygon)
+  if (tree) return crossesContour(point, polygon, tree)
   let inside = false
   for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
     const a = polygon[i]
@@ -220,10 +224,14 @@ export const pointInPolygon = (point: Vector2, polygon: readonly Vector2[]) => {
 }
 
 const polygonBounds = new WeakMap<readonly Vector2[], { x:number; y:number; right:number; bottom:number }>()
-const boundsOf = (polygon: readonly Vector2[]) => {
+export const boundsOf = (polygon: readonly Vector2[]) => {
   let bounds = polygonBounds.get(polygon)
   if (!bounds) {
-    bounds = { x:Math.min(...polygon.map(p => p.x)),y:Math.min(...polygon.map(p => p.y)),right:Math.max(...polygon.map(p => p.x)),bottom:Math.max(...polygon.map(p => p.y)) }
+    bounds = { x:Infinity, y:Infinity, right:-Infinity, bottom:-Infinity }
+    for (const p of polygon) {
+      bounds.x=Math.min(bounds.x,p.x); bounds.y=Math.min(bounds.y,p.y)
+      bounds.right=Math.max(bounds.right,p.x); bounds.bottom=Math.max(bounds.bottom,p.y)
+    }
     polygonBounds.set(polygon,bounds)
   }
   return bounds
@@ -264,6 +272,20 @@ function edgeTree(polygon:readonly Vector2[]):EdgeNode | undefined {
   }
   return tree
 }
+// Count rightward crossings using the same half-open edge test as the
+// short-polygon loop. An entire subtree outside that ray contributes zero.
+function crossesContour(point: Vector2, polygon: readonly Vector2[], node: EdgeNode): boolean {
+  if (point.y < node.y || point.y >= node.bottom || point.x > node.right) return false
+  if (!node.edges) return crossesContour(point,polygon,node.left!) !== crossesContour(point,polygon,node.rightNode!)
+  let inside = false
+  for (const index of node.edges) {
+    const b = polygon[index], a = polygon[(index+1)%polygon.length]
+    if (a.y > point.y !== b.y > point.y &&
+        point.x < ((b.x-a.x)*(point.y-a.y))/(b.y-a.y)+a.x) inside = !inside
+  }
+  return inside
+}
+
 const nearestPolygonPoint = (point: Vector2, polygon: readonly Vector2[]) => {
   let nearestX = polygon[0].x, nearestY = polygon[0].y
   let distance = Infinity
@@ -334,6 +356,20 @@ const applyCollisionResponse = (
   return -normalVelocity
 }
 
+// A circle that still fits inside a previously verified empty disc cannot
+// touch a wall. The station replaces its immutable obstacle array whenever
+// a door moves, but the outer contour stays valid across those snapshots.
+type Clearance = {
+  boundary:CavernMap['boundary']; x:number; y:number; distance:number
+  obstacles:CavernMap['obstacles']; clearX:number; clearY:number; clearance:number
+}
+const clearances=new WeakMap<Vector2,Clearance>()
+const obstacleBounds=new WeakMap<CavernMap['obstacles'],Bounds[]>()
+function fits(pos:Vector2,x:number,y:number,limit:number,radius:number){
+  const margin=limit-radius-1e-7
+  return margin>0 && (pos.x-x)**2+(pos.y-y)**2 < margin*margin
+}
+
 export const resolveCircleInCavern = (
   pos: Vector2,
   vel: Vector2,
@@ -343,32 +379,66 @@ export const resolveCircleInCavern = (
 ) => {
   let collided = false
   let maxImpactSpeed = 0
+  const large = map.boundary.length>=24
+  let safe=large ? clearances.get(pos) : undefined
+  if (safe?.boundary!==map.boundary) safe=undefined
+  if (safe && safe.obstacles===map.obstacles && fits(pos,safe.clearX,safe.clearY,safe.clearance,radius)) {
+    return {collided,maxImpactSpeed}
+  }
+  let boxes=obstacleBounds.get(map.obstacles)
+  if (!boxes) {
+    boxes=map.obstacles.map(boundsOf)
+    obstacleBounds.set(map.obstacles,boxes)
+  }
 
   // Multiple passes settle corner and multi-surface contacts.
   for (let pass = 0; pass < 6; pass++) {
     let adjusted = false
 
-    const boundary = nearestPolygonPoint(pos, map.boundary)
-    const insideBoundary = pointInPolygon(pos, map.boundary)
-    if (!insideBoundary || boundary.distance < radius) {
-      const sign = insideBoundary ? 1 : -1
-      let nx = (pos.x - boundary.point.x) * sign, ny = (pos.y - boundary.point.y) * sign
-      let length = Math.hypot(nx, ny)
-      if (length < 1e-9) {
-        // A body exactly on an edge still needs an inward collision normal.
-        const a = map.boundary[boundary.edgeIndex], b = map.boundary[(boundary.edgeIndex + 1) % map.boundary.length]
-        nx = a.y - b.y; ny = b.x - a.x; length = Math.hypot(nx, ny)
-        if (!pointInPolygon({ x: pos.x + nx / length * 0.01, y: pos.y + ny / length * 0.01 }, map.boundary)) { nx = -nx; ny = -ny }
+    let clearance=Infinity
+    if (safe && fits(pos,safe.x,safe.y,safe.distance,radius)) {
+      clearance=safe.distance-Math.hypot(pos.x-safe.x,pos.y-safe.y)
+    } else {
+      const boundary = nearestPolygonPoint(pos, map.boundary)
+      const insideBoundary = pointInPolygon(pos, map.boundary)
+      if (insideBoundary && boundary.distance>=radius) {
+        clearance=boundary.distance
+        if (large) {
+          if (!safe) {
+            safe={boundary:map.boundary,x:0,y:0,distance:0,obstacles:map.obstacles,clearX:0,clearY:0,clearance:0}
+            clearances.set(pos,safe)
+          }
+          safe.x=pos.x;safe.y=pos.y;safe.distance=clearance
+        }
+      } else {
+        const sign = insideBoundary ? 1 : -1
+        let nx = (pos.x - boundary.point.x) * sign, ny = (pos.y - boundary.point.y) * sign
+        let length = Math.hypot(nx, ny)
+        if (length < 1e-9) {
+          // A body exactly on an edge still needs an inward collision normal.
+          const a = map.boundary[boundary.edgeIndex], b = map.boundary[(boundary.edgeIndex + 1) % map.boundary.length]
+          nx = a.y - b.y; ny = b.x - a.x; length = Math.hypot(nx, ny)
+          if (!pointInPolygon({ x: pos.x + nx / length * 0.01, y: pos.y + ny / length * 0.01 }, map.boundary)) { nx = -nx; ny = -ny }
+        }
+        maxImpactSpeed = Math.max(maxImpactSpeed, applyCollisionResponse(pos, vel, nx / length, ny / length, insideBoundary ? radius - boundary.distance : radius + boundary.distance, restitution))
+        collided = true; adjusted = true
       }
-      maxImpactSpeed = Math.max(maxImpactSpeed, applyCollisionResponse(pos, vel, nx / length, ny / length, insideBoundary ? radius - boundary.distance : radius + boundary.distance, restitution))
-      collided = true; adjusted = true
     }
 
-    for (const obstacle of map.obstacles) {
-      if (boundsDistanceSquared(pos,obstacle) > radius*radius) continue
+    let squared=clearance*clearance
+    for (let i=0;i<boxes.length;i++) {
+      const gap=distanceToBoundsSquared(pos,boxes[i])
+      if (gap>radius*radius) {
+        if (gap<squared) squared=gap
+        continue
+      }
+      const obstacle=map.obstacles[i]
       const nearest = nearestPolygonPoint(pos, obstacle)
       const inside = pointInPolygon(pos, obstacle)
-      if (!inside && nearest.distance >= radius) continue
+      if (!inside && nearest.distance >= radius) {
+        squared=Math.min(squared,nearest.distance*nearest.distance)
+        continue
+      }
 
       let nx = 0
       let ny = 0
@@ -384,7 +454,7 @@ export const resolveCircleInCavern = (
       }
 
       const normalLength = Math.hypot(nx, ny)
-      if (normalLength < 1e-9) continue
+      if (normalLength < 1e-9) { squared=0; continue }
       nx /= normalLength
       ny /= normalLength
       maxImpactSpeed = Math.max(
@@ -395,7 +465,14 @@ export const resolveCircleInCavern = (
       adjusted = true
     }
 
-    if (!adjusted) break
+    if (!adjusted) {
+      // Only the final, untouched pass describes one consistent centre.
+      if (safe) {
+        safe.clearX=pos.x;safe.clearY=pos.y;safe.obstacles=map.obstacles
+        safe.clearance=Math.sqrt(squared)
+      }
+      break
+    }
   }
 
   return { collided, maxImpactSpeed }
@@ -449,8 +526,14 @@ export const raycastCavern = (
   const magnitude = Math.hypot(direction.x, direction.y)
   if (magnitude < 1e-9 || maxDistance <= 0) return 0
   const normalized = { x: direction.x / magnitude, y: direction.y / magnitude }
-  let nearest = raycastPolygon(origin, normalized, map.boundary, maxDistance)
-  for (const obstacle of map.obstacles) {
+  const limit = raycastPolygon(origin, normalized, map.boundary, maxDistance)
+  return raycastObstacles(origin, normalized, limit, map.obstacles)
+}
+
+/** Clip a unit ray with a known wall limit against this frame's obstacles. */
+export function raycastObstacles(origin:Vector2, normalized:Vector2, limit:number, obstacles:CavernMap['obstacles']) {
+  let nearest=limit
+  for (const obstacle of obstacles) {
     // Conservative reach rejection includes long edges with distant vertices.
     // Geometry snapshots are immutable, so their bounds are shared with contacts.
     if (boundsDistanceSquared(origin,obstacle) > (nearest+1e-7)**2) continue

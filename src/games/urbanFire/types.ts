@@ -56,6 +56,7 @@ export type Jeep = {
   explodeTime: number
   wheelAngle: number
   hitFlash: number
+  hitBearing?: number
 }
 
 export type Tank = {

@@ -12,7 +12,12 @@ export function isVisibleControl(element: HTMLElement) {
 }
 export const dialogButtons = (root: HTMLElement) => [...root.querySelectorAll<DialogControl>(DIALOG_CONTROL_SELECTOR)]
   .filter(button => !('disabled' in button && button.disabled) && button.getAttribute('aria-disabled') !== 'true' && isVisibleControl(button) && button.closest('.game-dialog') === root)
-export const topDialog = (root: ParentNode = document) => [...root.querySelectorAll<HTMLElement>('.game-dialog')].filter(isVisibleControl).at(-1)
+export function topDialog(root: ParentNode = document, selector = '.game-dialog') {
+  const dialogs = root.querySelectorAll<HTMLElement>(selector)
+  for (let i = dialogs.length - 1; i >= 0; i--) {
+    if (isVisibleControl(dialogs[i])) return dialogs[i]
+  }
+}
 export const dialogButtonKey = (button: DialogControl) => button.dataset.menuId ?? button.getAttribute('aria-label') ?? button.textContent ?? ''
 export function focusDialogButton(button: DialogControl) {
   button.focus({ preventScroll: true })

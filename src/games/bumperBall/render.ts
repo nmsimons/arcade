@@ -47,7 +47,14 @@ function line(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number,
 export function drawCourt(ctx: CanvasRenderingContext2D, goals: readonly Goal[]) {
   const { left, right, top, bottom } = FIELD
   ctx.save()
-  ctx.fillStyle = gradient(ctx, left, top, right, bottom, ['#60968b', '#507e78', '#3b6666'])
+  // The tray sits on a stepped enamel base, visible at the edge of play.
+  for (const [pad, color] of [[36, '#142f36'], [33, '#37565d'], [26, '#2e4b54'], [16, '#1b363e']] as const) {
+    ctx.fillStyle = color
+    ctx.beginPath()
+    ctx.roundRect(left - pad, top - pad + 4, right + 2 * pad, bottom + 2 * pad, 30 + pad)
+    ctx.fill()
+  }
+  ctx.fillStyle = gradient(ctx, left, top, right, bottom, ['#61988b', '#4d817a', '#376466'])
   ctx.beginPath()
   ctx.roundRect(left, top, right - left, bottom - top, 30)
   ctx.fill()
@@ -89,6 +96,13 @@ export function drawCourt(ctx: CanvasRenderingContext2D, goals: readonly Goal[])
 
   ctx.fillStyle = '#e4eed708'
   for (let x = left; x < right; x += 320) ctx.fillRect(x, top, 160, bottom - top)
+  // Half-tones sit inside the field paint, well below the moving pieces.
+  const light = ctx.createRadialGradient(CENTER.x, CENTER.y, 125, CENTER.x, CENTER.y, 880)
+  light.addColorStop(0, '#a4ddbc16')
+  light.addColorStop(.62, '#1a494800')
+  light.addColorStop(1, '#12353d6a')
+  ctx.fillStyle = light
+  ctx.fillRect(left, top, right, bottom)
   ctx.strokeStyle = '#e8edce55'
   ctx.lineWidth = 3
   for (const goal of goals) {
@@ -98,7 +112,24 @@ export function drawCourt(ctx: CanvasRenderingContext2D, goals: readonly Goal[])
     ctx.lineTo(goal.pos.x + inward * 170, goal.pos.y - goal.height / 2 - 55)
     ctx.lineTo(goal.pos.x + inward * 170, goal.pos.y + goal.height / 2 + 55)
     ctx.lineTo(goal.pos.x, goal.pos.y + goal.height / 2 + 55)
+    const team = goal.side === 'left' ? COLORS.red : COLORS.blue
+    ctx.fillStyle = gradient(ctx, goal.pos.x, 0, goal.pos.x + inward * 170, 0, [team + '44', team + '0a'])
+    ctx.fill()
     ctx.stroke()
+    ctx.save()
+    ctx.translate(goal.pos.x, goal.pos.y)
+    ctx.scale(inward, 1)
+    ctx.beginPath()
+    ctx.arc(119, 0, 99, -1.02, 1.02)
+    ctx.stroke()
+    ctx.strokeStyle = team
+    ctx.lineCap = 'round'
+    ctx.lineWidth = 6
+    for (const side of [-1, 1]) {
+      line(ctx, 10, side * 175, 65, side * 175)
+      line(ctx, 10, side * 175, 10, side * 145)
+    }
+    ctx.restore()
   }
   ctx.setLineDash([12, 18])
   line(ctx, CENTER.x, 24, CENTER.x, bottom - 24)
@@ -110,6 +141,42 @@ export function drawCourt(ctx: CanvasRenderingContext2D, goals: readonly Goal[])
   circle(ctx, CENTER.x, CENTER.y, 4)
   ctx.fillStyle = '#e8edce85'
   ctx.fill()
+
+  // Printed tick marks and paired arrows echo the mechanical scoreboard.
+  ctx.save()
+  ctx.translate(CENTER.x, CENTER.y)
+  ctx.lineWidth = 2
+  ctx.strokeStyle = '#fff2d542'
+  ctx.beginPath()
+  for (let i = 0; i < 60; i++) {
+    const angle = i * TAU / 60
+    const x = Math.cos(angle), y = Math.sin(angle)
+    const reach = i % 5 ? 130 : 137
+    ctx.moveTo(x * 125, y * 125)
+    ctx.lineTo(x * reach, y * reach)
+  }
+  ctx.stroke()
+  for (const side of [-1, 1]) {
+    ctx.save()
+    ctx.scale(side, 1)
+    ctx.strokeStyle = side < 0 ? '#ffac9073' : '#94d6ff73'
+    ctx.lineWidth = 6
+    ctx.beginPath()
+    ctx.arc(0, 0, 110, -.9, .9)
+    ctx.stroke()
+    ctx.lineJoin = 'round'
+    ctx.lineCap = 'round'
+    ctx.strokeStyle = '#f7f1cf40'
+    for (const x of [300, 319, 338]) {
+      ctx.beginPath()
+      ctx.moveTo(x, -15)
+      ctx.lineTo(x + 11, 0)
+      ctx.lineTo(x, 15)
+      ctx.stroke()
+    }
+    ctx.restore()
+  }
+  ctx.restore()
 
   // Solid team-colored rubber inserts on the inside edge of the rail.
   ctx.lineCap = 'round'
@@ -163,7 +230,7 @@ export function drawGoal(ctx: CanvasRenderingContext2D, goal: Goal) {
 }
 
 /** Netting, raised posts and crossbar sit above cars and the ball in the pocket. */
-export function drawGoalFrame(ctx: CanvasRenderingContext2D, goal: Goal, time: number, scoring: boolean) {
+export function drawGoalFrame(ctx: CanvasRenderingContext2D, goal: Goal, time: number, scoring: boolean, ball?: Ball) {
   const { x, y } = goal.pos
   const sign = goal.side === 'left' ? -1 : 1
   const raisedX = x - sign * 8, top = y - goal.height / 2, bottom = y + goal.height / 2
@@ -175,15 +242,29 @@ export function drawGoalFrame(ctx: CanvasRenderingContext2D, goal: Goal, time: n
   ctx.clip()
   ctx.strokeStyle = scoring ? '#fff6dcbf' : '#e4eee090'
   ctx.lineWidth = 1.2
-  const flex = scoring ? Math.sin(time * 24) * 4 : 0
-  for (let offset = 0; offset <= goal.depth; offset += 15) {
+  // Stretch a patch of mesh around the actual contact. Keep its upper,
+  // lower and back anchors fixed and damp the oscillation after the shot.
+  const stretch = scoring && ball ? 9 + Math.sin(time * 26) * 13 * Math.exp(-4 * time) : 0
+  const meshPoint = (offset: number, netY: number) => {
     const netX = x + sign * offset
-    ctx.beginPath()
-    ctx.moveTo(netX, top)
-    ctx.quadraticCurveTo(netX + sign * flex * offset / goal.depth, y, netX, bottom)
-    ctx.stroke()
+    if (!stretch || !ball) { ctx.lineTo(netX, netY); return }
+    const dy = netY - ball.pos.y
+    const bulge = Math.exp(-((netX - ball.pos.x) ** 2 + dy * dy) / 1900)
+      * Math.sin(Math.PI * offset / goal.depth) * Math.min(1, (netY - top) / 25, (bottom - netY) / 25)
+    ctx.lineTo(netX + sign * stretch * bulge, netY + dy * .27 * bulge)
   }
-  for (let netY = top + 10; netY < bottom; netY += 16) line(ctx, x, netY, back, netY)
+  ctx.beginPath()
+  for (let offset = 0; offset <= goal.depth; offset += 15) {
+    ctx.moveTo(x + sign * offset, top)
+    if (stretch) for (let yy = top + 8; yy < bottom; yy += 8) meshPoint(offset, yy)
+    ctx.lineTo(x + sign * offset, bottom)
+  }
+  for (let yy = top + 10; yy < bottom; yy += 16) {
+    ctx.moveTo(x, yy)
+    if (stretch) for (let offset = 6; offset < goal.depth; offset += 6) meshPoint(offset, yy)
+    ctx.lineTo(back, yy)
+  }
+  ctx.stroke()
   ctx.restore()
   ctx.lineCap = 'round'
   ctx.beginPath()
@@ -211,6 +292,19 @@ export function drawBumper(ctx: CanvasRenderingContext2D, bumper: Bumper) {
   const { x, y } = bumper.pos
   const hit = Math.max(0, bumper.hitTimer / 200)
   ctx.save()
+  if (hit) {
+    const lamp = ctx.createRadialGradient(x, y, 15, x, y, 47)
+    lamp.addColorStop(0, '#ffec75dc')
+    lamp.addColorStop(1, '#ffcc4300')
+    ctx.globalAlpha = hit
+    ctx.fillStyle = lamp
+    ctx.fillRect(x - 47, y - 47, 94, 94)
+    ctx.globalAlpha = 1
+  }
+  circle(ctx, x, y, bumper.radius + 4)
+  ctx.lineWidth = 2
+  ctx.strokeStyle = '#163b403d'
+  ctx.stroke()
   shadow(ctx, x + 3, y + 5, bumper.radius + 7, bumper.radius + 3)
   ctx.strokeStyle = '#596e75'
   ctx.lineWidth = 1.5
@@ -221,7 +315,9 @@ export function drawBumper(ctx: CanvasRenderingContext2D, bumper: Bumper) {
   ctx.stroke()
   // Compress around the shared center so the face stays inside the concentric rings.
   ctx.translate(x, y)
-  ctx.scale(1 + hit * 0.08, 1 - hit * 0.12)
+  const squeeze = hit * Math.cos((1 - hit) * 9)
+  ctx.rotate(hit * Math.sin((1 - hit) * 12) * .28)
+  ctx.scale(1 + squeeze * .17, 1 - squeeze * .22)
   circle(ctx, 0, 0, 16)
   ctx.fillStyle = '#76542e'
   ctx.fill()
@@ -248,8 +344,13 @@ export function drawBumper(ctx: CanvasRenderingContext2D, bumper: Bumper) {
   ctx.strokeStyle = '#684123'
   ctx.lineWidth = 1.7
   ctx.beginPath()
-  ctx.arc(0, -1, 7, 0.2 * Math.PI, 0.8 * Math.PI)
-  ctx.stroke()
+  if (hit > .28) {
+    ctx.ellipse(0, 4, 3, 3.8, 0, 0, TAU)
+    ctx.fill()
+  } else {
+    ctx.arc(0, -1, 7, 0.2 * Math.PI, 0.8 * Math.PI)
+    ctx.stroke()
+  }
   ctx.restore()
 
   if (hit > 0) {
@@ -316,14 +417,15 @@ export function drawBall(ctx: CanvasRenderingContext2D, ball: Ball, axis: Vector
       z: point.z * cos + c.z * sin + k.z * dot * (1 - cos),
     }
   }
-  ctx.fillStyle = '#633c242c'
+  ctx.fillStyle = '#633c2428'
   ctx.beginPath()
   for (const point of LEATHER_GRAIN) {
     const p = rotate(point)
     if (p.z <= 0.08) continue
     const size = r * 0.014 * Math.sqrt(p.z)
-    ctx.moveTo(x + p.x * r + size, y + p.y * r)
-    ctx.ellipse(x + p.x * r, y + p.y * r, size, size * 0.7, 0, 0, TAU)
+    // At normal zoom the grain is subpixel. Batch tiny dabs into one
+    // path instead of tessellating hundreds of individual ellipses.
+    ctx.rect(x + p.x * r - size, y + p.y * r - size * .6, size * 2, size * 1.2)
   }
   ctx.fill()
 
@@ -356,7 +458,7 @@ export function drawBall(ctx: CanvasRenderingContext2D, ball: Ball, axis: Vector
   ctx.restore()
 }
 
-export function drawVehicle(ctx: CanvasRenderingContext2D, vehicle: Vehicle, time: number, appearance: VehicleAppearance, boosting = false) {
+export function drawVehicle(ctx: CanvasRenderingContext2D, vehicle: Vehicle, time: number, appearance: VehicleAppearance, boosting = false, compression = 0) {
   const color = vehicle.side === 'left' ? COLORS.red : COLORS.blue
   const red = vehicle.side === 'left'
   ctx.save()
@@ -364,8 +466,8 @@ export function drawVehicle(ctx: CanvasRenderingContext2D, vehicle: Vehicle, tim
   shadow(ctx, 3, 5, 23, 17)
   ctx.rotate(vehicle.angle)
   ctx.lineJoin = 'round'
-  const body = bodyPlane(appearance, 5)
-  const canopy = bodyPlane(appearance, 9)
+  const body = bodyPlane(appearance, 5 - compression * 3)
+  const canopy = bodyPlane(appearance, 9 - compression * 5)
   if (boosting) {
     // Rounded, filled flame tongues keep the boost bright and playful.
     ctx.save()
@@ -453,6 +555,7 @@ export function drawVehicle(ctx: CanvasRenderingContext2D, vehicle: Vehicle, tim
   }
   ctx.save()
   ctx.transform(...body)
+  ctx.scale(1 - compression * .13, 1 + compression * .1)
   ctx.beginPath()
   ctx.roundRect(-11, -6, 23, 12, 5)
   // A fixed overhead light sweeps across the lacquer as the car turns.
@@ -529,7 +632,7 @@ export function drawVehicle(ctx: CanvasRenderingContext2D, vehicle: Vehicle, tim
   ctx.restore()
 }
 
-export function drawScoreboard(ctx: CanvasRenderingContext2D, width: number, red: number, blue: number, timeLeft: number) {
+export function drawScoreboard(ctx: CanvasRenderingContext2D, width: number, red: number, blue: number, timeLeft: number, overtime = false, cpu = 'CPU') {
   const center = width / 2
   const half = Math.min(174, (width - 24) / 2)
   const side = half * 0.69
@@ -545,13 +648,20 @@ export function drawScoreboard(ctx: CanvasRenderingContext2D, width: number, red
   ctx.roundRect(center - half, 16, half * 2, 66, 17)
   ctx.fill()
   ctx.stroke()
+  ctx.lineCap = 'round'
+  ctx.lineWidth = 4
+  for (const sign of [-1, 1]) {
+    ctx.strokeStyle = sign < 0 ? COLORS.red : COLORS.blue
+    line(ctx, center + sign * (half - 10), 37, center + sign * (half - 10), 61)
+  }
+  ctx.lineWidth = 1
   ctx.strokeStyle = '#75898640'
   for (const sign of [-1, 1]) line(ctx, center + sign * half * 0.35, 31, center + sign * half * 0.35, 65)
   ctx.textAlign = 'center'
   ctx.textBaseline = 'alphabetic'
-  ctx.font = `bold 10px ${DISPLAY_FONT}`
+  ctx.font = `bold 11px ${DISPLAY_FONT}`
   ctx.fillStyle = '#b44136'
-  ctx.fillText('CPU', center - side, 34)
+  ctx.fillText(cpu, center - side, 34)
   ctx.fillStyle = '#2469ab'
   ctx.fillText('YOU', center + side, 34)
   ctx.font = `bold 28px ${DISPLAY_FONT}`
@@ -561,30 +671,31 @@ export function drawScoreboard(ctx: CanvasRenderingContext2D, width: number, red
   const seconds = Math.ceil(timeLeft / 1000)
   ctx.font = `bold 23px ${DISPLAY_FONT}`
   ctx.fillStyle = seconds <= 30 ? '#b44136' : '#344e55'
-  ctx.fillText(`${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`, center, 52)
+  if (overtime) ctx.font = `900 19px ${DISPLAY_FONT}`
+  ctx.fillText(overtime ? 'OT' : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`, center, 52)
   ctx.fillStyle = '#60746f'
-  ctx.font = `bold 8px ${DISPLAY_FONT}`
-  ctx.fillText('REMAINING', center, 67)
+  ctx.font = `bold 9px ${DISPLAY_FONT}`
+  ctx.fillText(overtime ? 'GOLDEN GOAL' : seconds <= 30 ? 'FINAL SECONDS' : 'REMAINING', center, 67)
   ctx.restore()
 }
 
-export function drawBoostMeter(ctx: CanvasRenderingContext2D, width: number, height: number, boost: BoostState, button: string) {
+export function drawBoostMeter(ctx: CanvasRenderingContext2D, width: number, height: number, boost: BoostState, button: string, center = width / 2) {
   const active = boost.activeRemaining > 0
   const ready = !active && boost.cooldownRemaining <= 0
   const progress = active ? boost.activeRemaining / BOOST_DURATION : 1 - boost.cooldownRemaining / BOOST_COOLDOWN
   const barWidth = Math.min(156, width - 32)
-  const x = (width - barWidth) / 2
+  const x = center - barWidth / 2
   const y = height - 22
-  const label = active ? 'BOOSTING' : ready ? `BOOST READY · ${button}` : `BOOST · ${boost.cooldownRemaining.toFixed(1)}s`
+  const label = active ? 'BOOSTING' : ready ? `BOOST READY · ${button}` : `BOOST · ${Math.max(.1, boost.cooldownRemaining).toFixed(1)}s`
   ctx.save()
   ctx.fillStyle = '#203b45ed'
   ctx.beginPath()
   ctx.roundRect(x - 17, y - 32, barWidth + 34, 46, 14)
   ctx.fill()
   ctx.fillStyle = active ? COLORS.brass : COLORS.cream
-  ctx.font = `bold 10px ${DISPLAY_FONT}`
+  ctx.font = `bold 11px ${DISPLAY_FONT}`
   ctx.textAlign = 'center'
-  ctx.fillText(label, width / 2, y - 9)
+  ctx.fillText(label, center, y - 9)
   ctx.strokeStyle = '#101f2b'
   ctx.lineWidth = 6
   ctx.lineCap = 'round'

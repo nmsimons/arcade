@@ -23,8 +23,39 @@ const WINDSCREEN = shell([[.6,-5.9],[3.1,-4.7],[3.1,4.7],[.6,5.9]],
   [[-.1,-5.1],[1.2,-4.2],[1.2,4.2],[-.1,5.1]], GLASS, -4.3, -8.1)
 const SPARE = shell([[-4,-1.5],[-2.7,-3.4],[2.7,-3.4],[4,-1.5],[4,1.5],[2.7,3.4],[-2.7,3.4],[-4,1.5]],
   [[-3.2,-1.2],[-2.1,-2.7],[2.1,-2.7],[3.2,-1.2],[3.2,1.2],[2.1,2.7],[-2.1,2.7],[-3.2,1.2]], '#3b443a', -2.5, -6.3)
-const WHEEL = shell([[-5,-2],[-4,-3],[4,-3],[5,-2],[5,2],[4,3],[-4,3],[-5,2]],
-  [[-4,-1.4],[-3.5,-2],[3.5,-2],[4,-1.4],[4,1.4],[3.5,2],[-3.5,2],[-4,1.4]], '#39413c', 3, -1)
+// Axle along local Y. A rounded shoulder leads into the sidewall and recessed hub.
+const TIRE_RADIUS = 4.5
+function jeepWheel(): Part {
+  const steps = 14, verts: V3[] = [], faces: number[][] = []
+  const markings: NonNullable<Part['markings']> = []
+  const rings = [[-2.4,3.6],[-1.65,TIRE_RADIUS],[1.65,TIRE_RADIUS],[2.4,3.6]]
+  function point(i: number, y: number, radius: number): V3 {
+    const angle = i * 2 * Math.PI / steps
+    return [radius * Math.cos(angle), y, radius * Math.sin(angle)]
+  }
+  const indices = Array.from({ length: steps }, (_,i) => i)
+  for (const [y,radius] of rings) for (const i of indices) verts.push(point(i,y,radius))
+  for (let row=0; row<rings.length-1; row++) {
+    for (const i of indices) {
+      const a=row*steps+i, b=row*steps+(i+1)%steps
+      if (row===1 && i%2===0) {
+        const tread = (u:number, y:number) => point(i+u,y,TIRE_RADIUS+.04)
+        markings.push({ face:faces.length, color:'#586353', verts:[
+          tread(.25,-1.6),tread(.5,1.6),tread(.85,1.6),tread(.6,-1.6),
+        ] })
+      }
+      faces.push([a,a+steps,b+steps,b])
+    }
+  }
+  for (const side of [-1,1]) {
+    const face=faces.length
+    faces.push(side<0 ? indices : indices.map(i => verts.length-1-i))
+    for (const [radius,depth,color] of [[2.25,2.44,'#aab49a'],[1.1,2.5,'#474f48']] as const)
+      markings.push({face,color,verts:indices.map(i=>point(i,side*depth,radius))})
+  }
+  return { verts,faces,markings,at:[0,0,0],color:'#272e2b' }
+}
+const WHEEL = jeepWheel()
 const TANK_HULL = shell([[-18,-9],[10,-9],[17,-4],[17,4],[10,9],[-18,9]],
   [[-15,-6.5],[9,-6.5],[14,-3],[14,3],[9,6.5],[-15,6.5]], COPPER, 3, -4)
 const TRACK = shell([[-20,-3.5],[-17,-5],[17,-5],[20,-3.5],[20,3.5],[17,5],[-17,5],[-20,3.5]],
@@ -54,10 +85,10 @@ function tread(part: Part, travel: number, length: number, width: number): Part 
   const markings = []
   const phase = ((-travel % 4) + 4) % 4
   for (let x = -length/2 + phase; x < length/2 - .6; x += 4) {
-    markings.push({ face: 1, color: part===WHEEL?'#5c6855':'#9caa92', verts: [[x,-width/2,-2.1],[x+.55,-width/2,-2.1],[x+.55,width/2,-2.1],[x,width/2,-2.1]] as V3[] })
+    markings.push({ face: 1, color: '#9caa92', verts: [[x,-width/2,-2.1],[x+.55,-width/2,-2.1],[x+.55,width/2,-2.1],[x,width/2,-2.1]] as V3[] })
   }
   // Markings belong to the top face so rolling hulls still occlude each tread.
-  const z = part === WHEEL ? -1.01 : -2.01
+  const z = -2.01
   return { ...part, markings: markings.map(mark => ({ ...mark, verts: mark.verts.map(([x,y]): V3 => [x,y,z]) })) }
 }
 function scars(damage: number, z: number): Part[] {
@@ -70,11 +101,12 @@ function scars(damage: number, z: number): Part[] {
 function sensor(color: string, damage: number, time: number) {
   return damage > .3 && Math.sin(time*23)*Math.sin(time*7) > .9-damage*.8 ? '#655342' : color
 }
-function jeepParts(jeep: Jeep, pose: VehiclePose) {
+export function jeepParts(jeep: Jeep, pose: VehiclePose) {
   const damage = vehicleDamage(jeep, 'jeep')
   const wheels: Part[] = [-1,1].flatMap(side => [-7,7].map(x => ({
-    ...tread(WHEEL, side < 0 ? pose.leftTravel : pose.rightTravel, 7, 3.4),
-    at: [x,side*9,pose.suspension[(side<0?0:2)+(x>0?1:0)]] as V3, rotation: [0,0,x>0 ? pose.steer : 0] as V3,
+    ...WHEEL,
+    at: [x,side*9,pose.suspension[(side<0?0:2)+(x>0?1:0)]-.5] as V3,
+    rotation: [0,-(side<0 ? pose.leftTravel : pose.rightTravel)/TIRE_RADIUS,x>0 ? pose.steer : 0] as V3,
   })))
   return [...armor([...wheels,JEEP_HULL,JEEP_HOOD,JEEP_CAB,
     {...SPARE,at:[-11.5,0,0]},plate(-12.7,-1.2,2.4,2.4,-6.4,'#a3ad92'),
@@ -82,7 +114,7 @@ function jeepParts(jeep: Jeep, pose: VehiclePose) {
     WINDSCREEN,
     ...[-1,1].map(side => plate(11.7,side*4.5-.9,1.5,1.8,-4.6,'#e5dcc0')), ...scars(damage,-4.6)]
 }
-function tankParts(tank: Tank, pose: VehiclePose, time: number) {
+export function tankParts(tank: Tank, pose: VehiclePose, time: number) {
   const damage = vehicleDamage(tank,'tank'), charging = tank.losTimeMs > 0 && tank.shootCooldown < 800
   const turret = tank.turretAngle-tank.angle
   const parts = armor([TANK_HULL,...[-1,1].map(side => ({
@@ -95,7 +127,7 @@ function tankParts(tank: Tank, pose: VehiclePose, time: number) {
     plate(27-recoil,-1,1,2,-7.6,charging ? '#ff9679' : '#85988a',charging)]
   return [...parts,...top.map(part => ({ ...part, at: rotZ(part.at,turret), rotation:[0,0,turret] as V3 }))]
 }
-function helicopterParts(heli: Helicopter) {
+export function helicopterParts(heli: Helicopter) {
   const charging = heli.losTimeMs > 0 && heli.shootCooldown < 700
   return [TAIL,FIN,HELI_HULL,HELI_GLASS,
     ...[-1,1].flatMap(side => [plate(-10,side*10-1,19,2,4,'#aeb5a0'),plate(-5,side*7-2,1,5,2,'#aeb5a0')]),

@@ -1,3 +1,4 @@
+import { glowStroke } from './glow.ts'
 import { clamp } from './math.ts'
 import type { Debris } from './types'
 
@@ -13,7 +14,8 @@ export function drawDebris(ctx: CanvasRenderingContext2D, debris: readonly Debri
     ctx.beginPath()
     ctx.moveTo(-d.length / 2, 0)
     ctx.lineTo(d.length / 2, 0)
-    ctx.stroke()
+    if (d.spark) glowStroke(ctx,alpha)
+    else ctx.stroke()
     ctx.restore()
   }
 }

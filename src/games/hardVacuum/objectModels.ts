@@ -1,9 +1,22 @@
-import { bevel, drawModel } from '../model3d.ts'
+import { cellPose, LOOSE_CELL, SEATED_CELL } from './battery.ts'
+import { bevel, drawModel as renderModel } from '../model3d.ts'
+import { scenes } from './webgl/bridge.ts'
+import { lightPool, modelInk } from './glow.ts'
 import type { Outline, Part } from '../model3d'
-export { bevel, drawModel } from '../model3d.ts'
+export { bevel } from '../model3d.ts'
 export type { Outline, Part } from '../model3d'
 import type { V3, Vector2 } from './types'
 import { RECEIVER_HALF_GAP, RECEIVER_HALF_HEIGHT, RECEIVER_PLATE_WIDTH } from './receivers.ts'
+
+export function drawModel(ctx: CanvasRenderingContext2D, pos: Vector2, parts: readonly Part[], angles: V3, time: number, scale = 1, illumination = 0) {
+  const scene = scenes.get(ctx)
+  if (scene) {
+    scene.model(ctx,pos,parts,angles,time,scale,illumination,0)
+    return
+  }
+  const lights = illumination > 0 || parts.some(part => part.glow || part.markings?.some(m => m.glow))
+  renderModel(lights ? modelInk(ctx,parts.length <= 2) : ctx,pos,parts,angles,time,scale,illumination)
+}
 
 const STEEL = '#a7c3c3'
 const GREEN = '#65efb2'
@@ -56,10 +69,6 @@ const SOCKET: Part[] = [
       12, BLUE, [side*(RECEIVER_HALF_GAP+half),0,0])
   }),
 ]
-const CELL: Part[] = [
-  prism([[-10, -22], [10, -22], [15, -14], [15, 14], [10, 22], [-10, 22], [-15, 14], [-15, -14]], 18, BLUE),
-  box(5, 27, 3, [0, 0, -11], BLUE, true),
-]
 const RADIATION: Part[] = [
   prism([[0, -32], [27, -16], [21, 15], [0, 33], [-21, 15], [-27, -16]], 10, VIOLET),
   prism([[0, -23], [15, -11], [0, 22], [-15, -11]], 5, STEEL, [0, 0, -9]),
@@ -107,6 +116,15 @@ const SURVIVAL_POD: Part[] = [
   },
 ]
 
+const ACTIVE_SOCKET: Part[] = [...SOCKET.map(p => ({ ...p, color: GREEN })), ...SEATED_CELL]
+const MEDICAL_CACHE: Part[] = [
+    box(34,28,3,[0,0,4],'#8eaa9d'),
+    ...[-9,0,9].flatMap(y=>[
+      prism([[-17,-2],[-13,-4],[13,-4],[17,-2],[17,2],[13,4],[-13,4],[-17,2]],6,'#b9d4c4',[0,y,0]),
+      box(3,7,7,[-8,y,0],'#6b9383'),box(3,7,7,[8,y,0],'#6b9383'),
+    ]),box(5,4,2,[0,0,-4],'#96d6b5',true),
+  ]
+
 export type ObjectKind = 'checkpoint' | 'socket' | 'impact' | 'radiation' | 'blaster' | 'teleporter' | 'emitter' | 'cache' | 'pod' | 'core'
 export function drawExpeditionObject(ctx: CanvasRenderingContext2D, kind: ObjectKind, pos: Vector2, options: { active?: boolean; variant?: number; scale?: number; time?: number; latch?: number; medical?: boolean; laserGlow?: number } = {}) {
   const t = options.time ?? performance.now() / 1000
@@ -117,19 +135,13 @@ export function drawExpeditionObject(ctx: CanvasRenderingContext2D, kind: Object
   const at = pos
   const models = { checkpoint: CHECKPOINT, socket: SOCKET, impact: IMPACT, radiation: RADIATION, blaster: BLASTER, teleporter: TELEPORTER, emitter: EMITTER, cache: CACHES[(options.variant ?? 0) % 4], pod:SURVIVAL_POD, core: CORE }
   let parts = models[kind]
-  if (kind === 'socket' && options.active) parts = [...SOCKET.map(p => ({ ...p, color: GREEN })), ...CELL.map(p => ({ ...p, verts: p.verts.map(v => v.map(n => n * 0.64) as V3), color: GREEN }))]
+  if (kind === 'socket' && options.active) parts = ACTIVE_SOCKET
   if (kind === 'checkpoint' && options.latch) {
     const reach = 32 * options.latch
     parts = [...CHECKPOINT, ...[-1, 1].map(sign => box(reach, 5, 5, [sign * (42 - reach / 2), 4, -9], GREEN))]
   }
   if (kind === 'core' && !options.active) parts = CORE.map(p => ({ ...p, color: '#8f8065', glow: false, spin: 0 }))
-  if (kind === 'cache' && options.medical) parts = [
-    box(34,28,3,[0,0,4],'#8eaa9d'),
-    ...[-9,0,9].flatMap(y=>[
-      prism([[-17,-2],[-13,-4],[13,-4],[17,-2],[17,2],[13,4],[-13,4],[-17,2]],6,'#b9d4c4',[0,y,0]),
-      box(3,7,7,[-8,y,0],'#6b9383'),box(3,7,7,[8,y,0],'#6b9383'),
-    ]),box(5,4,2,[0,0,-4],'#96d6b5',true),
-  ]
+  if (kind === 'cache' && options.medical) parts = MEDICAL_CACHE
   if (kind === 'emitter' && options.active === false) parts = EMITTER.map(p => ({ ...p, color: '#77988a', glow: false, spin: 0 }))
   const angles: V3 = kind === 'pod'
     ? [.16 + Math.sin(t*.4+phase)*.08, -.28 + Math.sin(t*.28+phase)*.16, Math.sin(t*.3+phase)*.12]
@@ -137,5 +149,11 @@ export function drawExpeditionObject(ctx: CanvasRenderingContext2D, kind: Object
   drawModel(ctx, at, parts, angles, t, options.scale ?? 1, options.laserGlow ?? 0)
 }
 export function drawPowerCell(ctx: CanvasRenderingContext2D, pos: Vector2, rotation: V3, laserGlow = 0) {
-  drawModel(ctx, pos, CELL, rotation, 0, 0.64, laserGlow)
+  // One Canvas highlight spans the can. Blurring each individual rim and
+  // seam on impact would stack dozens of halos around the same small part.
+  const pose=cellPose(rotation)
+  const scene=scenes.get(ctx)
+  if(scene)return scene.model(ctx,pos,LOOSE_CELL,pose,0,1,laserGlow,0)
+  drawModel(ctx,pos,LOOSE_CELL,pose,0)
+  if(laserGlow>.01)lightPool(ctx,pos.x,pos.y,26,'164,222,255',.48*laserGlow)
 }

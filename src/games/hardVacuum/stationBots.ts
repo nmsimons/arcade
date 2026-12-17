@@ -1,3 +1,4 @@
+import { station } from './stationData.ts'
 import type { Expedition } from './expedition'
 import type { Debris, Ship, TetherBody, Vector2 } from './types'
 import type { CavernMap } from './worldGeometry'
@@ -8,15 +9,7 @@ import { MAINTENANCE_SPEED, stepMaintenanceBot } from './maintenanceBots.ts'
 import type { MaintenanceRig } from './maintenanceBots'
 export { pullBotCable } from './maintenanceBots.ts'
 
-export const BOT_STATIONS = [
-  { id: 'freight-tug', kind: 'tug', power: 'freight-power', home: { x: 6900, y: 1360 }, patrol: { x: 7200, y: 1160 } },
-  { id: 'works-watch', kind: 'security', power: 'works-power', home: { x: 5080, y: 1030 }, patrol: { x: 4740, y: 1310 } },
-  { id: 'foundry-tug', kind: 'tug', power: 'foundry', home: { x: 360, y: 400 }, patrol: { x: 650, y: 370 } },
-  { id: 'reactor-watch', kind: 'security', power: 'relay', home: { x: 2450, y: 875 }, patrol: { x: 2600, y: 900 } },
-  { id: 'heart-watch', kind: 'security', power: 'heart-power', home: { x: 4300, y: 3440 }, patrol: { x: 3860, y: 3610 } },
-  { id: 'field-watch', kind: 'security', power: 'heart-power', home: { x: 5190, y: 3530 }, patrol: { x: 5340, y: 3340 } },
-  { id: 'coil-tug', kind: 'tug', power: 'coil-power', home: { x: 4050, y: 4570 }, patrol: { x: 4360, y: 4430 } },
-] as const satisfies readonly { id: BotId; kind: 'tug' | 'security'; power: CircuitId; home: Vector2; patrol: Vector2 }[]
+export const BOT_STATIONS = station.bots as readonly { id: BotId; kind: 'tug' | 'security'; power: CircuitId; home: Vector2; patrol: Vector2 }[]
 export type StationBotKind = typeof BOT_STATIONS[number]['kind']
 // Four blaster hits, or 50 laser contacts: 5 seconds on target at maximum focus.
 export const BOT_MAX_HEALTH = 20

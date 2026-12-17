@@ -20,7 +20,7 @@ const parts:Part[]=[body,lid,
 const armorPlate=bevel(box(25,21,3),box(23,19,2.5),'#9dabb0',-3.5,-6)
 armorPlate.markings=[{face:1,color:'#ede4bd',verts:[[-4.5,-5,-6.1],[4.5,-5,-6.1],[4,1.5,-6.1],
   [0,5.5,-6.1],[-4,1.5,-6.1]]}]
-const armorParts:Part[]=[
+export const armorParts:Part[]=[
   bevel(box(27,23,1.5),box(25,21,1),'#596a60',1,-2.2),
   bevel(box(25,21,3),box(23,19,2.5),'#617b87',-1.8,-3.8),armorPlate,
   smallPlate(-8,0,2.8,22,-6.3,'#c2ae7e'),smallPlate(8,0,2.8,22,-6.3,'#c2ae7e'),

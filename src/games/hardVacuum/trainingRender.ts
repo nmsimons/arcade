@@ -1,3 +1,4 @@
+import { scenes } from './webgl/bridge.ts'
 import type { TrainingRuntime } from './training'
 import { HOPPER_ARCS, HOPPER_INNER_RADIUS, HOPPER_OUTER_RADIUS, TRAINING_EMITTER, TRAINING_EMITTER_HOUSINGS, TRAINING_GATE, TRAINING_HOPPERS, TRAINING_LOG, TRAINING_POWER_PATH, TRAINING_POWER_TRACES, TRAINING_SIZE, TRAINING_SOCKET } from './training'
 import { drawExpeditionObject } from './objectModels'
@@ -57,9 +58,9 @@ function drawTrainingEmitter(ctx: CanvasRenderingContext2D, rt: TrainingRuntime)
   ctx.restore()
 }
 
-export function drawTrainingFloor(ctx: CanvasRenderingContext2D, rt: TrainingRuntime, hint: FloorHint, state: Expedition, ship: Ship) {
+export function drawTrainingWall(ctx: CanvasRenderingContext2D, rt: TrainingRuntime, hint: FloorHint) {
   ctx.save()
-  // World-locked marks stay still as the camera moves: a reference for drift.
+  // The grid and its printing share one projection as the camera moves.
   ctx.lineWidth=1;ctx.strokeStyle='#6eaaa010';ctx.beginPath()
   for(let n=0;n<=TRAINING_SIZE;n+=50) {ctx.moveTo(n,0);ctx.lineTo(n,TRAINING_SIZE);ctx.moveTo(0,n);ctx.lineTo(TRAINING_SIZE,n)}
   ctx.stroke();ctx.strokeStyle='#6eaaa021';ctx.beginPath()
@@ -82,26 +83,55 @@ export function drawTrainingFloor(ctx: CanvasRenderingContext2D, rt: TrainingRun
     `${hint('pause','Esc')}  PAUSE / RESTART / EXIT`,
   ],'#83978e',14)
   floorText(ctx,890,1050,'EXTRACTION →',['ORE HANDLING ↓'], '#628779',14)
-  floorText(ctx,1760,160,'02 / EXTRACTION RANGE',[
+  floorText(ctx,1800,160,'02 / EXTRACTION RANGE',[
     `HOLD ${hint('laser','Space')}  CUTTING LASER`,
     'Keep the beam steady until the rock fractures.',
     'Release to recharge the capacitor.',
     'Fresh rock feeds from the dispenser.',
   ])
-  floorText(ctx,1760,760,'MATERIAL IDENTIFICATION',[
+  floorText(ctx,1800,760,'MATERIAL IDENTIFICATION',[
     'WHITE / fracture for mineral recovery',
     'BLUE / dense ore — deliver to a refinery',
     'RED / volatile inclusion — keep clear',
     'Red fragments ignite on impact or laser contact.',
   ],'#b5a494',15)
-  drawTrainingEmitter(ctx,rt)
-  floorText(ctx,680,1300,'03 / ORE HANDLING',[
+  floorText(ctx,690,1300,'03 / ORE HANDLING',[
     `TAP ${hint('tether','F')}  TETHER / RELEASE`,
     'Align the nose with your load before connecting.',
     'Allow space for the load to swing behind you.',
     'Deliver blue ore through any refinery opening.',
     'A short laser burst will nudge dense ore.',
   ],'#84b3c8')
+  floorText(ctx,690,2180,'REFINERY / TRAINING ACCOUNT',[
+    'Release ore inside the processing ring.',
+    'Stand clear while the refinery lasers cycle.',
+  ],'#789393',13)
+  floorText(ctx,1800,1260,'04 / AUXILIARY SYSTEMS',[
+    'Tow the copper-topped power cell.',
+    'Seat it between the supply contacts.',
+    'Confirm the link is live.',
+    'Enter the records room and retrieve the briefing.',
+  ],'#9aafa0',15)
+  if(!rt.powered)scenes.get(ctx)?.lights.beam?.traceFeed(ctx,trainingFeed)
+  drawPowerCircuit(ctx,TRAINING_POWER_TRACES,[TRAINING_POWER_PATH[0],TRAINING_POWER_PATH.at(-1)!],rt.powered,rt.elapsed)
+  ctx.textBaseline='middle'
+  for(const [i,p] of TRAINING_HOPPERS.entries()) {
+    ctx.font='13px monospace';ctx.textAlign='center';ctx.fillStyle='#93b5c2'
+    ctx.fillText(`HOPPER 0${i+1}`,p.x,p.y+192)
+    ctx.fillText(`${rt.processed[i].toLocaleString()} CR`,p.x,p.y+215)
+    ctx.fillStyle='#69a2b9';ctx.fillText('↓ BLUE ORE INTAKE ↓',p.x,p.y-190)
+  }
+  ctx.font='13px monospace';ctx.fillStyle=rt.powered ? '#99d6af' : '#adb4a7';ctx.textAlign='center'
+  ctx.fillText(rt.powered ? 'RECORDS / ONLINE' : 'RECORDS / NO SUPPLY',1600,1810)
+  ctx.fillStyle='#88bdaa';ctx.font='13px monospace'
+  ctx.fillText('INSTRUCTOR RECORDING',1760,2240)
+  ctx.restore()
+}
+
+export function drawTrainingFloor(ctx: CanvasRenderingContext2D, rt: TrainingRuntime, state: Expedition, ship: Ship) {
+  ctx.save()
+  ctx.textBaseline='middle'
+  drawTrainingEmitter(ctx,rt)
   for (const [i,p] of TRAINING_HOPPERS.entries()) {
     ctx.fillStyle='#0b191b';ctx.beginPath();ctx.arc(p.x,p.y,HOPPER_INNER_RADIUS,0,Math.PI*2);ctx.fill()
     ctx.strokeStyle='#67bbdf38';ctx.lineWidth=1;ctx.setLineDash([5,9]);ctx.beginPath();ctx.arc(p.x,p.y,HOPPER_INNER_RADIUS-30,0,Math.PI*2);ctx.stroke();ctx.setLineDash([])
@@ -116,30 +146,13 @@ export function drawTrainingFloor(ctx: CanvasRenderingContext2D, rt: TrainingRun
       ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fill();ctx.stroke()
       ctx.fillStyle='#cdd9d1';ctx.beginPath();ctx.arc(x,y,2.2,0,Math.PI*2);ctx.fill()
     }
-    ctx.font='13px monospace';ctx.textAlign='center';ctx.fillStyle='#93b5c2'
-    ctx.fillText(`HOPPER 0${i+1}`,p.x,p.y+192)
-    ctx.fillText(`${rt.processed[i].toLocaleString()} CR`,p.x,p.y+215)
-    ctx.fillStyle='#69a2b9';ctx.fillText('↓ BLUE ORE INTAKE ↓',p.x,p.y-190)
     if(rt.pulses[i]>0) { ctx.fillStyle=`rgba(101,239,178,${rt.pulses[i]*.12})`;ctx.beginPath();ctx.arc(p.x,p.y,HOPPER_INNER_RADIUS-30,0,Math.PI*2);ctx.fill() }
   }
-  floorText(ctx,680,2180,'REFINERY / TRAINING ACCOUNT',[
-    'Release ore inside the processing ring.',
-    'Stand clear while the refinery lasers cycle.',
-  ],'#789393',13)
-  floorText(ctx,1770,1260,'04 / AUXILIARY SYSTEMS',[
-    'Recover the caged power cell.',
-    'Seat it between the supply contacts.',
-    'Confirm the link is live.',
-    'Enter the records room and retrieve the briefing.',
-  ],'#9aafa0',15)
-  drawPowerCircuit(ctx,TRAINING_POWER_TRACES,[TRAINING_POWER_PATH[0],TRAINING_POWER_PATH.at(-1)!],rt.powered,rt.elapsed)
   drawExpeditionObject(ctx,'socket',TRAINING_SOCKET,{active:rt.powered,time:rt.elapsed})
   if(rt.powered) drawReceiverCurrent(ctx,TRAINING_SOCKET,rt.elapsed)
-  ctx.font='13px monospace';ctx.fillStyle=rt.powered ? '#99d6af' : '#adb4a7';ctx.textAlign='center'
-  ctx.fillText(rt.powered ? 'RECORDS / ONLINE' : 'RECORDS / NO SUPPLY',1600,1810)
   drawGateObject(ctx,TRAINING_GATE,rt.door)
   drawTerminals(ctx,state,{elapsed:rt.elapsed,connectedTerminal:rt.connected ? TRAINING_LOG.id : undefined},ship,[rt.terminal])
-  ctx.fillStyle='#88bdaa';ctx.font='13px monospace'
-  ctx.fillText('INSTRUCTOR RECORDING',1760,2240)
   ctx.restore()
 }
+
+const trainingFeed=[TRAINING_POWER_PATH]

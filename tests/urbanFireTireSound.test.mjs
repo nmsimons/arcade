@@ -43,3 +43,14 @@ test('audio generation is deterministic without consuming gameplay randomness',(
   Math.random=()=>{throw new Error('audio must use its own random sequence')}
   try{assert.deepEqual(render(),render())}finally{Math.random=random}
 })
+
+test('tire resonances break up between patches of grip instead of sustaining one level', () => {
+  const { tone } = render()
+  const levels = []
+  for (let i = 2400; i < tone.length - 2400; i += 960) {
+    const block = tone.subarray(i, i + 960)
+    levels.push(Math.sqrt(block.reduce((sum, v) => sum + v * v, 0) / block.length))
+  }
+  levels.sort((a, b) => a - b)
+  assert.ok(levels[Math.floor(levels.length * .9)] > 1.45 * levels[Math.floor(levels.length * .1)])
+})

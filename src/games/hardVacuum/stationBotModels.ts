@@ -103,7 +103,7 @@ export function drawStationBotModel(ctx: CanvasRenderingContext2D, bot: StationB
     const length = (8 + 12 * thrust) * (1 + Math.sin(time * 43 + side * 1.7) * .12)
     trace([[engineX, y - 1.5, 0], [engineX - length, y, 0], [engineX, y + 1.5, 0]], true)
     ctx.fillStyle = '#ffb45c18'; ctx.fill(); ctx.strokeStyle = '#ffb86b'; ctx.lineWidth = 1.2
-    ctx.shadowColor = '#ffad6540'; ctx.shadowBlur = 4; ctx.stroke()
+    ctx.stroke()
     trace([[engineX, y, 0], [engineX - length * .55, y, 0]])
     ctx.strokeStyle = '#fff0cd'; ctx.lineWidth = 1; ctx.shadowBlur = 0; ctx.stroke()
   }

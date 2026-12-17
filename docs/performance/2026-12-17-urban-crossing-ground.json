@@ -1,0 +1,230 @@
+{
+  "fixture": "Chromium with GPU acceleration. Vite dev modules, one visible WebGL 2 canvas and one 1280 by 800 overlay. 30 warm-up and 180 measured animation frames per location. Each fixed step fires and moves the camera on a prescribed sweep.",
+  "scope": "Four-wheel ground sampling, curbs and debris. Compare with 2026-12-17-urban-crossing-traffic.json. The five fixed sweeps measure overall cost, while the departure regression in urbanFireCrossingGround.test.mjs exercises the debris at camp.",
+  "metrics": {
+    "structures": "All solid structures excluding pine trees, including individual rail vehicles, parked cars and containers.",
+    "staticBytes": "WebGL static vertex buffer data only.",
+    "frameMs": "Animation frame intervals, including browser pacing.",
+    "submitMs": "Simulation, visuals, rendering and HUD submission. Excludes asynchronous GPU execution.",
+    "blockingMs": "Separate diagnostic. 30 samples with a synchronous pixel read after drawing. Includes CPU, GPU synchronization and readback.",
+    "triangles": "Submitted triangles, including depth, shadow and silhouette draws."
+  },
+  "full": {
+    "size": {
+      "width": 1280,
+      "height": 800,
+      "shadow": 2048
+    },
+    "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Pro, Unspecified Version)",
+    "antialias": true,
+    "roads": 103,
+    "structures": 623,
+    "staticBytes": 7056336,
+    "scenes": {
+      "civic": {
+        "frameMs": {
+          "median": 16.7,
+          "p95": 16.8
+        },
+        "over25ms": 0,
+        "submitMs": {
+          "median": 0.7,
+          "p95": 0.8
+        },
+        "triangles": {
+          "median": 44584,
+          "p95": 46408
+        },
+        "blockingMs": {
+          "median": 1.2,
+          "p95": 2.1
+        }
+      },
+      "southBank": {
+        "frameMs": {
+          "median": 16.7,
+          "p95": 16.8
+        },
+        "over25ms": 0,
+        "submitMs": {
+          "median": 0.6,
+          "p95": 0.7
+        },
+        "triangles": {
+          "median": 19310,
+          "p95": 19610
+        },
+        "blockingMs": {
+          "median": 1,
+          "p95": 1.1
+        }
+      },
+      "rail": {
+        "frameMs": {
+          "median": 16.7,
+          "p95": 16.7
+        },
+        "over25ms": 0,
+        "submitMs": {
+          "median": 0.7,
+          "p95": 0.8
+        },
+        "triangles": {
+          "median": 28088,
+          "p95": 28112
+        },
+        "blockingMs": {
+          "median": 1.1,
+          "p95": 2.2
+        }
+      },
+      "west": {
+        "frameMs": {
+          "median": 16.7,
+          "p95": 16.8
+        },
+        "over25ms": 0,
+        "submitMs": {
+          "median": 0.5,
+          "p95": 0.7
+        },
+        "triangles": {
+          "median": 18683,
+          "p95": 20080
+        },
+        "blockingMs": {
+          "median": 1,
+          "p95": 2.1
+        }
+      },
+      "port": {
+        "frameMs": {
+          "median": 16.7,
+          "p95": 16.8
+        },
+        "over25ms": 0,
+        "submitMs": {
+          "median": 0.6,
+          "p95": 0.8
+        },
+        "triangles": {
+          "median": 20650,
+          "p95": 20650
+        },
+        "blockingMs": {
+          "median": 0.9,
+          "p95": 1.2
+        }
+      }
+    }
+  },
+  "performance": {
+    "size": {
+      "width": 853,
+      "height": 533,
+      "shadow": 1024
+    },
+    "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Pro, Unspecified Version)",
+    "antialias": true,
+    "roads": 103,
+    "structures": 623,
+    "staticBytes": 7056336,
+    "scenes": {
+      "civic": {
+        "frameMs": {
+          "median": 16.7,
+          "p95": 16.8
+        },
+        "over25ms": 0,
+        "submitMs": {
+          "median": 0.7,
+          "p95": 1
+        },
+        "triangles": {
+          "median": 44584,
+          "p95": 46408
+        },
+        "blockingMs": {
+          "median": 1.2,
+          "p95": 2.4
+        }
+      },
+      "southBank": {
+        "frameMs": {
+          "median": 16.7,
+          "p95": 16.8
+        },
+        "over25ms": 0,
+        "submitMs": {
+          "median": 0.7,
+          "p95": 0.9
+        },
+        "triangles": {
+          "median": 19310,
+          "p95": 19610
+        },
+        "blockingMs": {
+          "median": 0.9,
+          "p95": 1.3
+        }
+      },
+      "rail": {
+        "frameMs": {
+          "median": 16.7,
+          "p95": 16.8
+        },
+        "over25ms": 0,
+        "submitMs": {
+          "median": 0.7,
+          "p95": 1
+        },
+        "triangles": {
+          "median": 28088,
+          "p95": 28112
+        },
+        "blockingMs": {
+          "median": 1,
+          "p95": 2.2
+        }
+      },
+      "west": {
+        "frameMs": {
+          "median": 16.7,
+          "p95": 16.7
+        },
+        "over25ms": 0,
+        "submitMs": {
+          "median": 0.6,
+          "p95": 0.7
+        },
+        "triangles": {
+          "median": 18683,
+          "p95": 20080
+        },
+        "blockingMs": {
+          "median": 0.8,
+          "p95": 1.1
+        }
+      },
+      "port": {
+        "frameMs": {
+          "median": 16.7,
+          "p95": 16.7
+        },
+        "over25ms": 0,
+        "submitMs": {
+          "median": 0.6,
+          "p95": 0.8
+        },
+        "triangles": {
+          "median": 20650,
+          "p95": 20650
+        },
+        "blockingMs": {
+          "median": 1,
+          "p95": 1.5
+        }
+      }
+    }
+  }
+}

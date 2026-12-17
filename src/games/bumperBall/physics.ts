@@ -4,6 +4,7 @@ export type Vehicle = {
   vel: Vector2
   angle: number
   wheelAngle: number
+  handbrake?: number
   side: 'left' | 'right'
 }
 
@@ -30,6 +31,11 @@ export type Goal = {
 export const FIELD = { left: 0, right: 1600, top: 0, bottom: 1000 } as const
 export const CENTER = { x: (FIELD.left + FIELD.right) / 2, y: (FIELD.top + FIELD.bottom) / 2 }
 export const BALL_RADIUS = 30
+export const VEHICLE_RADIUS = 15
+export const BALL_DRAG = 0.995
+export const MAX_BALL_SPEED = 600
+export const TURN_RATE = 4
+export const ACCELERATION = 350
 
 export const segmentDistanceToPoint = (ax: number, ay: number, bx: number, by: number, px: number, py: number) => {
   const abx = bx - ax
@@ -92,13 +98,19 @@ export function crossedGoal(goal: Goal, from: Vector2, to: Vector2, radius: numb
   if (before > radius || after <= radius || after <= before) return false
   const t = (radius - before) / (after - before)
   const y = from.y + (to.y - from.y) * t
-  return Math.abs(y - goal.pos.y) < goal.height / 2 - goal.postRadius - radius
+  // A ball rolling flush along the inside of the side net is still in play.
+  return Math.abs(y - goal.pos.y) <= goal.height / 2 - goal.postRadius - radius
 }
 
 /** Shared by the match and AI: end-wall openings, round posts and solid net pockets. */
 export function resolveFieldBoundary(body: { pos: Vector2; vel: Vector2 }, radius: number,
   goals: readonly Goal[], restitution = 0.8) {
   const { pos, vel } = body
+  // Most shot simulations never reach an end wall. Skip post and pocket
+  // work only when the entire body clears even the largest post.
+  const margin = radius + Math.max(goals[0]?.postRadius ?? 0, goals[1]?.postRadius ?? 0)
+  if (pos.x > FIELD.left + margin && pos.x < FIELD.right - margin
+    && pos.y >= FIELD.top + radius && pos.y <= FIELD.bottom - radius) return false
   let hit = false
   const bound = (axis: 'x' | 'y', limit: number, direction: -1 | 1) => {
     if ((pos[axis] - limit) * direction <= 0) return
@@ -138,6 +150,25 @@ export function resolveFieldBoundary(body: { pos: Vector2; vel: Vector2 }, radiu
   return hit
 }
 
+/** Resolve the same pinball rebound in the live arena and both AI forecasts.
+ * The caller owns lights and sounds, so forecasts can share the real fixtures. */
+export function reboundBall(pos: Vector2, vel: Vector2, radius: number, bumper: Bumper) {
+  const dx = pos.x - bumper.pos.x, dy = pos.y - bumper.pos.y
+  const clearance = radius + bumper.radius
+  if (dx * dx + dy * dy >= clearance * clearance) return false
+  const distance = Math.hypot(dx, dy)
+  if (!distance) return false
+  const nx = dx / distance, ny = dy / distance
+  pos.x += nx * (clearance - distance)
+  pos.y += ny * (clearance - distance)
+  const dot = vel.x * nx + vel.y * ny
+  vel.x -= 2.5 * dot * nx
+  vel.y -= 2.5 * dot * ny
+  vel.x += nx * 150
+  vel.y += ny * 150
+  return true
+}
+
 export interface PhysicsWorld {
   field: typeof FIELD
   vehicle1: Vehicle
@@ -146,12 +177,19 @@ export interface PhysicsWorld {
   bumpers: Bumper[]
   goals: Goal[]
 }
-export interface PhysicsSounds { bump(): void; kick(vehicle: Vehicle): void; wallBounce(): void }
+export interface PhysicsSounds {
+  bump(): void
+  kick(vehicle: Vehicle, closingSpeed: number): void
+  wallBounce(): void
+  collision?(vehicle: Vehicle, nx: number, ny: number, speed: number): void
+  bank?(): void
+}
 const SILENT: PhysicsSounds = { bump() {}, kick() {}, wallBounce() {} }
 /** Shared by the live match and deterministic opponent trials. Mutates bodies in place. */
 export function stepPhysics(world: PhysicsWorld, dt: number, sounds: PhysicsSounds = SILENT): Goal | undefined {
   // A burst and an oncoming ball can cross between frames. Keep their relative
-  // travel below a collision radius, preserving the original per-frame drag.
+  // travel below a collision radius. Apply one tick of drag and grip
+  // across all collision substeps. The match runs at 60 ticks per second.
   const carSpeed = Math.max(Math.hypot(world.vehicle1.vel.x, world.vehicle1.vel.y), Math.hypot(world.vehicle2.vel.x, world.vehicle2.vel.y))
   const ballSpeed = Math.hypot(world.ball.vel.x, world.ball.vel.y)
   const steps = Math.max(1, Math.ceil(Math.max(carSpeed * 2, carSpeed + ballSpeed) * dt / 20))
@@ -161,23 +199,29 @@ export function stepPhysics(world: PhysicsWorld, dt: number, sounds: PhysicsSoun
   }
 }
 
-function advancePhysics(world: PhysicsWorld, dt: number, sounds: PhysicsSounds, frameFraction: number): Goal | undefined {
+function advancePhysics(world: PhysicsWorld, dt: number, sounds: PhysicsSounds, ticks: number): Goal | undefined {
   const { vehicle1, vehicle2, ball, bumpers, goals } = world
-  // Vehicle physics helper function
-  const vRadius = 15
+  const vRadius = VEHICLE_RADIUS
   const updateVehiclePhysics = (vehicle: Vehicle) => {
     // Drift physics
     const speed = Math.hypot(vehicle.vel.x, vehicle.vel.y)
-    const frameGrip = Math.max(0.02, 0.08 - speed * 0.0003)
-    const gripFactor = frameFraction === 1 ? frameGrip : 1 - Math.pow(1 - frameGrip, frameFraction)
+    const brake = vehicle.handbrake ?? 0
+    const frameGrip = Math.max(0.02, 0.08 - speed * 0.0003) * (1 - .92 * brake)
+    const gripFactor = ticks === 1 ? frameGrip : 1 - Math.pow(1 - frameGrip, ticks)
     const facingX = Math.cos(vehicle.angle)
     const facingY = Math.sin(vehicle.angle)
     const dot = vehicle.vel.x * facingX + vehicle.vel.y * facingY
     vehicle.vel.x += (facingX * dot - vehicle.vel.x) * gripFactor
     vehicle.vel.y += (facingY * dot - vehicle.vel.y) * gripFactor
 
-    // Friction
-    const friction = Math.pow(0.97, frameFraction)
+    // Lock the rear wheels: stronger braking along the car's axis, while
+    // sideways momentum carries it through the slide.
+    if (brake) {
+      const drag = dot * (1 - Math.pow(1 - .052 * brake, ticks))
+      vehicle.vel.x -= facingX * drag
+      vehicle.vel.y -= facingY * drag
+    }
+    const friction = Math.pow(0.97, ticks)
     vehicle.vel.x *= friction
     vehicle.vel.y *= friction
 
@@ -188,7 +232,12 @@ function advancePhysics(world: PhysicsWorld, dt: number, sounds: PhysicsSounds, 
     vehicle.pos.x += vehicle.vel.x * dt
     vehicle.pos.y += vehicle.vel.y * dt
 
-    resolveFieldBoundary(vehicle, vRadius, goals, 0.5)
+    const vx = vehicle.vel.x, vy = vehicle.vel.y
+    if (resolveFieldBoundary(vehicle, vRadius, goals, 0.5)) {
+      const dx = vx - vehicle.vel.x, dy = vy - vehicle.vel.y
+      const impulse = Math.hypot(dx, dy)
+      if (impulse > 1) sounds.collision?.(vehicle, dx / impulse, dy / impulse, impulse / 1.5)
+    }
 
     // Bumper collision
     for (const bumper of bumpers) {
@@ -209,124 +258,104 @@ function advancePhysics(world: PhysicsWorld, dt: number, sounds: PhysicsSounds, 
         vehicle.vel.x += nx * boostSpeed
         vehicle.vel.y += ny * boostSpeed
         bumper.hitTimer = 200
+        sounds.collision?.(vehicle, -nx, -ny, -dotV)
         sounds.bump()
       }
     }
-}
-
-// Update both vehicles
-updateVehiclePhysics(vehicle1)
-updateVehiclePhysics(vehicle2)
-
-// Vehicle-Vehicle collision
-const v1v2Dx = vehicle2.pos.x - vehicle1.pos.x
-const v1v2Dy = vehicle2.pos.y - vehicle1.pos.y
-const v1v2Dist = Math.hypot(v1v2Dx, v1v2Dy)
-const v1v2MinDist = vRadius * 2
-if (v1v2Dist < v1v2MinDist && v1v2Dist > 0) {
-  const nx = v1v2Dx / v1v2Dist
-  const ny = v1v2Dy / v1v2Dist
-  const push = (v1v2MinDist - v1v2Dist) / 2
-  vehicle1.pos.x -= nx * push
-  vehicle1.pos.y -= ny * push
-  vehicle2.pos.x += nx * push
-  vehicle2.pos.y += ny * push
-
-  // Exchange momentum
-  const relVelX = vehicle1.vel.x - vehicle2.vel.x
-  const relVelY = vehicle1.vel.y - vehicle2.vel.y
-  const relVelDot = relVelX * nx + relVelY * ny
-  if (relVelDot > 0) {
-    vehicle1.vel.x -= relVelDot * nx * 0.8
-    vehicle1.vel.y -= relVelDot * ny * 0.8
-    vehicle2.vel.x += relVelDot * nx * 0.8
-    vehicle2.vel.y += relVelDot * ny * 0.8
-    sounds.bump()
-  }
-}
-
-// Ball physics
-const prevBallPos = { x: ball.pos.x, y: ball.pos.y }
-const ballFriction = Math.pow(0.995, frameFraction) // Very low friction on ball
-ball.vel.x *= ballFriction
-ball.vel.y *= ballFriction
-ball.pos.x += ball.vel.x * dt
-ball.pos.y += ball.vel.y * dt
-
-if (resolveFieldBoundary(ball, ball.radius, goals)) sounds.wallBounce()
-
-// Ball collision with bumpers
-for (const bumper of bumpers) {
-  // Decay hit timer
-  if (bumper.hitTimer > 0) {
-    bumper.hitTimer -= dt * 1000
   }
 
-  const dx = ball.pos.x - bumper.pos.x
-  const dy = ball.pos.y - bumper.pos.y
-  const dist = Math.hypot(dx, dy)
-  const minDist = ball.radius + bumper.radius
-  if (dist < minDist && dist > 0) {
-    const nx = dx / dist
-    const ny = dy / dist
-    const push = minDist - dist
-    ball.pos.x += nx * push
-    ball.pos.y += ny * push
-    // Bounce with energy boost (like pinball)
-    const dot = ball.vel.x * nx + ball.vel.y * ny
-    ball.vel.x -= 2.5 * dot * nx
-    ball.vel.y -= 2.5 * dot * ny
-    // Add acceleration boost in bounce direction
-    const boostSpeed = 150
-    ball.vel.x += nx * boostSpeed
-    ball.vel.y += ny * boostSpeed
-    // Trigger animation
-    bumper.hitTimer = 200
-    sounds.bump()
-  }
-}
+  // Update both vehicles
+  updateVehiclePhysics(vehicle1)
+  updateVehiclePhysics(vehicle2)
 
-// Vehicle-Ball collision helper (vRadius defined above)
-const handleVehicleBallCollision = (vehicle: Vehicle) => {
-  const bvDx = ball.pos.x - vehicle.pos.x
-  const bvDy = ball.pos.y - vehicle.pos.y
-  const bvDist = Math.hypot(bvDx, bvDy)
-  const bvMinDist = ball.radius + vRadius
-  if (bvDist < bvMinDist && bvDist > 0) {
-    const nx = bvDx / bvDist
-    const ny = bvDy / bvDist
-    const push = bvMinDist - bvDist
-    ball.pos.x += nx * push
-    ball.pos.y += ny * push
+  // Vehicle-Vehicle collision
+  const v1v2Dx = vehicle2.pos.x - vehicle1.pos.x
+  const v1v2Dy = vehicle2.pos.y - vehicle1.pos.y
+  const v1v2Dist = Math.hypot(v1v2Dx, v1v2Dy)
+  const v1v2MinDist = vRadius * 2
+  if (v1v2Dist < v1v2MinDist && v1v2Dist > 0) {
+    const nx = v1v2Dx / v1v2Dist
+    const ny = v1v2Dy / v1v2Dist
+    const push = (v1v2MinDist - v1v2Dist) / 2
+    vehicle1.pos.x -= nx * push
+    vehicle1.pos.y -= ny * push
+    vehicle2.pos.x += nx * push
+    vehicle2.pos.y += ny * push
 
-    const relVelX = vehicle.vel.x - ball.vel.x
-    const relVelY = vehicle.vel.y - ball.vel.y
+    // Exchange momentum
+    const relVelX = vehicle1.vel.x - vehicle2.vel.x
+    const relVelY = vehicle1.vel.y - vehicle2.vel.y
     const relVelDot = relVelX * nx + relVelY * ny
-
     if (relVelDot > 0) {
-      const kickPower = 1.8
-      ball.vel.x += relVelDot * nx * kickPower
-      ball.vel.y += relVelDot * ny * kickPower
-      vehicle.vel.x -= relVelDot * nx * 0.3
-      vehicle.vel.y -= relVelDot * ny * 0.3
-        sounds.kick(vehicle)
+      vehicle1.vel.x -= relVelDot * nx * 0.8
+      vehicle1.vel.y -= relVelDot * ny * 0.8
+      vehicle2.vel.x += relVelDot * nx * 0.8
+      vehicle2.vel.y += relVelDot * ny * 0.8
+      sounds.collision?.(vehicle2, -nx, -ny, relVelDot)
+      sounds.bump()
     }
   }
-}
 
-handleVehicleBallCollision(vehicle1)
-handleVehicleBallCollision(vehicle2)
+  // Ball physics
+  const prevBallPos = { x: ball.pos.x, y: ball.pos.y }
+  const ballFriction = Math.pow(BALL_DRAG, ticks) // Very low friction on ball
+  ball.vel.x *= ballFriction
+  ball.vel.y *= ballFriction
+  ball.pos.x += ball.vel.x * dt
+  ball.pos.y += ball.vel.y * dt
 
-// A final contact can push the ball across the line in this same substep.
-if (resolveFieldBoundary(ball, ball.radius, goals)) sounds.wallBounce()
-for (const goal of goals) if (crossedGoal(goal, prevBallPos, ball.pos, ball.radius)) return goal
+  if (resolveFieldBoundary(ball, ball.radius, goals)) sounds.wallBounce()
 
-// Limit ball speed
-const ballSpeed = Math.hypot(ball.vel.x, ball.vel.y)
-const maxBallSpeed = 600
-if (ballSpeed > maxBallSpeed) {
-  ball.vel.x = (ball.vel.x / ballSpeed) * maxBallSpeed
-  ball.vel.y = (ball.vel.y / ballSpeed) * maxBallSpeed
-}
+  // Ball collision with bumpers
+  for (const bumper of bumpers) {
+    bumper.hitTimer = Math.max(0, bumper.hitTimer - dt * 1000)
+    if (reboundBall(ball.pos, ball.vel, ball.radius, bumper)) {
+      bumper.hitTimer = 200
+      sounds.bank?.()
+      sounds.bump()
+    }
+  }
 
+  // Vehicle-Ball collision helper (vRadius defined above)
+  const handleVehicleBallCollision = (vehicle: Vehicle) => {
+    const bvDx = ball.pos.x - vehicle.pos.x
+    const bvDy = ball.pos.y - vehicle.pos.y
+    const bvDist = Math.hypot(bvDx, bvDy)
+    const bvMinDist = ball.radius + vRadius
+    if (bvDist < bvMinDist && bvDist > 0) {
+      const nx = bvDx / bvDist
+      const ny = bvDy / bvDist
+      const push = bvMinDist - bvDist
+      ball.pos.x += nx * push
+      ball.pos.y += ny * push
+
+      const relVelX = vehicle.vel.x - ball.vel.x
+      const relVelY = vehicle.vel.y - ball.vel.y
+      const relVelDot = relVelX * nx + relVelY * ny
+
+      if (relVelDot > 0) {
+        const kickPower = 1.8
+        ball.vel.x += relVelDot * nx * kickPower
+        ball.vel.y += relVelDot * ny * kickPower
+        vehicle.vel.x -= relVelDot * nx * 0.3
+        vehicle.vel.y -= relVelDot * ny * 0.3
+        sounds.kick(vehicle, relVelDot)
+      }
+    }
+  }
+
+  handleVehicleBallCollision(vehicle1)
+  handleVehicleBallCollision(vehicle2)
+
+  // A final contact can push the ball across the line in this same substep.
+  if (resolveFieldBoundary(ball, ball.radius, goals)) sounds.wallBounce()
+  for (const goal of goals) if (crossedGoal(goal, prevBallPos, ball.pos, ball.radius)) return goal
+
+  // Limit ball speed
+  const ballSpeed = Math.hypot(ball.vel.x, ball.vel.y)
+  const maxBallSpeed = MAX_BALL_SPEED
+  if (ballSpeed > maxBallSpeed) {
+    ball.vel.x = (ball.vel.x / ballSpeed) * maxBallSpeed
+    ball.vel.y = (ball.vel.y / ballSpeed) * maxBallSpeed
+  }
 }

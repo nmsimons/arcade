@@ -4,6 +4,7 @@ import { isInsideCavern, raycastCavern } from './worldGeometry.ts'
 import { STATION_WIDTH, STATION_HEIGHT } from './campaignWorld.ts'
 
 export const SURVEY_CELL = 60
+export const SURVEY_RADIUS = SURVEY_CELL * 1.25
 const COLUMNS = Math.ceil(STATION_WIDTH / SURVEY_CELL)
 export const SURVEY_LIMIT = COLUMNS * Math.ceil(STATION_HEIGHT / SURVEY_CELL)
 export const migrateSurvey = (cells: number[]) => cells.map(id => Math.floor(id / 50) * COLUMNS + id % 50)

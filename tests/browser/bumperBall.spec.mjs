@@ -51,13 +51,13 @@ function playerPosition(output) {
   return { x: (output.width / 2 - camera.e) / camera.a, y: (output.height / 2 - camera.f) / camera.d }
 }
 
-function expectCentered(output) {
+function expectCentered(output, minimumZoom = 1) {
   const player = output.cars['#409eff']
   // Browser canvas transforms use single-precision components internally.
   expect(player.e).toBeCloseTo(output.width / 2, 3)
   expect(player.f).toBeCloseTo(output.height / 2, 3)
   const camera = output.fixtures[0].transform
-  expect(camera.a).toBeGreaterThanOrEqual(1)
+  expect(camera.a).toBeGreaterThanOrEqual(minimumZoom)
   expect(camera.d).toBe(camera.a)
   for (const text of output.text) {
     expect(text.transform).toEqual({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 })
@@ -390,7 +390,8 @@ test('Space boosts once per press, shows recharge, and freezes the cooldown whil
   const bursting = await frame(page)
   expect(boostLabel(bursting)).toBe('BOOSTING')
   expect(playerPosition(bursting).y - playerPosition(before).y).toBeGreaterThan(40)
-  expectCentered(bursting)
+  expectCentered(bursting, .83)
+  expect(bursting.fixtures[0].transform.a).toBeLessThan(before.fixtures[0].transform.a)
   await page.clock.runFor(300)
   expect(boostLabel(await frame(page))).toMatch(/^BOOST · 2\.[0-9]s$/)
   await page.keyboard.press('p')
@@ -437,4 +438,89 @@ test('controller A boosts after release, cannot retrigger while held, and respec
   await hold(page, 0, 0)
   await tap(page, 0)
   expect(boostLabel(await frame(page))).toBe('BOOSTING')
+})
+
+test('an offscreen goal shows the net, freezes on pause and restarts with a fresh diagonal challenge', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 500 })
+  await setup(page)
+  await page.keyboard.press('Enter')
+  // Let the opponent play out the opening against a parked car. A 100 ms
+  // animation frame still simulates six normal driving ticks.
+  let output
+  for (let elapsed = 0; elapsed < 20000; elapsed += 500) {
+    for (let i = 0; i < 5; i++) await page.clock.fastForward(100)
+    output = await frame(page)
+    if (output.text.some(t => t.value === 'CPU SCORED')) break
+  }
+  expect(output.text.map(t => t.value)).toContain('CPU SCORED')
+  const camera = output.fixtures[0].transform
+  const ballX = camera.e + camera.a * output.ball.x
+  expect(ballX).toBeGreaterThan(output.width / 2)
+  expect(ballX).toBeLessThan(output.width - 30)
+  await page.keyboard.press('p')
+  const paused = await frame(page)
+  await page.clock.runFor(1800)
+  const frozen = await frame(page)
+  expect(frozen.ball).toEqual(paused.ball)
+  expect(frozen.text).toEqual(paused.text)
+  await page.keyboard.press('p')
+  await page.clock.runFor(1600)
+  const next = await frame(page)
+  expectCentered(next)
+  expect(next.text.map(t => t.value)).toContain('1')
+  expect(next.ball).toEqual({ x: 800, y: 500 })
+  expect(playerPosition(next).y).toBeGreaterThan(500)
+  expect(boostLabel(next)).toBe('BOOST READY · SPACE')
+})
+
+test('a bank shot replay freezes during pause and Space skips without boosting the new kickoff', async ({ page }) => {
+  await setup(page)
+  const banker = page.getByRole('radio', { name: 'Banker' })
+  await banker.click()
+  await expect(banker).toHaveAttribute('aria-checked', 'true')
+  await page.keyboard.press('Enter')
+  const replaying = output => output.text.some(t => t.value.startsWith('REPLAY'))
+  let output
+  for (let i = 0; i < 30; i++) {
+    for (let j = 0; j < 5; j++) await page.clock.fastForward(100)
+    output = await frame(page)
+    if (replaying(output)) break
+  }
+  expect(replaying(output)).toBe(true)
+  expect(output.fixtures[0].transform.a).toBeLessThan(1)
+  await page.keyboard.press('p')
+  const paused = await frame(page)
+  await page.clock.runFor(4800)
+  expect((await frame(page)).ball).toEqual(paused.ball)
+  await page.keyboard.press('p')
+  expect(replaying(await frame(page))).toBe(true)
+  await page.keyboard.press('Space')
+  const resumed = await frame(page)
+  expect(replaying(resumed)).toBe(false)
+  expect(boostLabel(resumed)).toBe('BOOST READY · SPACE')
+  expect(resumed.text.map(t => t.value)).toContain('BANKER')
+  expect(resumed.ball).toEqual({ x: 800, y: 500 })
+})
+
+for (const pad of [false, true]) test(`${pad ? 'X / square' : 'Shift'} swings the back of a moving car around`, async ({ page }) => {
+  if (pad) await setupController(page)
+  else await setup(page)
+  if (pad) {
+    await expect(page.locator('.bumper-help')).toContainText('X / □ slides')
+    await tap(page, 0)
+  } else await page.keyboard.press('Enter')
+  await page.keyboard.down('ArrowLeft')
+  await page.clock.runFor(400)
+  await page.keyboard.up('ArrowLeft')
+  await page.keyboard.press('Space')
+  await page.clock.runFor(320)
+  const before = await frame(page)
+  await page.keyboard.down('ArrowLeft')
+  if (pad) await hold(page, 2, 1, 160)
+  else {
+    await page.keyboard.down('Shift')
+    await page.clock.runFor(160)
+  }
+  // Ordinary steering covers at most .768 radians during these 192 ms.
+  expect(Math.abs(angleDelta(await frame(page), before))).toBeGreaterThan(.95)
 })

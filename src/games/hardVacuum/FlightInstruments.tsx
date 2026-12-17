@@ -1,9 +1,14 @@
-import type { ReactNode } from 'react'
+import { SHIP_MAX_SPEED } from './tuning'
+import { DOCK_SPEED } from './expeditionPhysics'
+import type { FlightTelemetry } from './flightTelemetry'
+import type { CSSProperties, ReactNode } from 'react'
 import type { Expedition } from './expedition'
 import { expeditionMap, maxShields, near } from './expedition'
 import { havenPosition, havenReady } from './campaign'
 import { blasterCapacity } from './upgrades'
 import { radiationAt, RADIATION_CAPACITY, radiationFraction, RADIATION_HULL_LIMIT } from './radiation'
+import { Rocket, RadioTower, Shield, Zap, Radiation } from 'lucide-react'
+import { DriftDial, FlightTools, HullWarning } from './PilotDisplay'
 import './flightHud.css'
 import { ControlLabel } from './ControlPrompt'
 
@@ -12,8 +17,9 @@ function Meter({ label, value, max, color, segmented = false, valueText, shortcu
   valueText?: string; shortcut?: string; onClick?: () => void; disabled?: boolean
 }) {
   const reading = valueText ?? `${value}/${max}`
+  const Symbol = label === 'Shields' ? Shield : label === 'Blaster' ? Rocket : Radiation
   const contents = <>
-    <span className="hud-meter-label">{shortcut ? <ControlLabel label={label} keyboard={shortcut} action="blaster" /> : label}</span>
+    <span className="hud-meter-label"><Symbol style={{color}}/><span>{shortcut ? <ControlLabel label={label} keyboard={shortcut} action="blaster" /> : label}</span></span>
     <span className="hud-meter-track" aria-hidden="true">
       {segmented ? Array.from({ length: max }, (_, index) => <span key={index} className={`hud-meter-segment ${index < value ? 'is-filled' : ''}`} />)
         : <span className="hud-meter-continuous"><span style={{ width: `${Math.max(0, Math.min(100, value / max * 100))}%` }} /></span>}
@@ -33,8 +39,31 @@ function EquipmentButton({ label, shortcut, onClick, disabled, children }: {
   </button>
 }
 
-export function FlightInstruments({ state, shields, room, mapOpen, saveIssue, onMap, onJournal, onPause, onBlaster, onTeleport }: {
-  state: Expedition; shields: number; room: string; mapOpen: boolean; saveIssue?: string
+const track = (fraction: number) => ({ '--empty': Math.max(0, 100 - fraction * 100) + '%' }) as CSSProperties
+
+function FlightReadings({ instruments }: { instruments: FlightTelemetry }) {
+  const { speed, fast, dock, laser, cooling, load } = instruments
+  return <div className="hud-readings">
+    <DriftDial {...instruments}/>
+    <div className="hud-motion" data-tone={fast ? 'caution' : dock === 'ready' ? 'ready' : undefined}>
+      <span>{dock === 'ready' ? 'Dock ready' : dock ? 'Dock limit' : 'Speed'}</span>
+      <strong>{speed}{dock && <small>/{DOCK_SPEED}</small>}</strong>
+      <i aria-hidden="true" style={track(speed / (dock ? DOCK_SPEED : SHIP_MAX_SPEED))} />
+    </div>
+    <div className="hud-beam" data-tone={cooling ? 'caution' : undefined}>
+      <span><Zap/>{cooling ? 'Cooling' : 'Laser'}</span>
+      <strong>{laser}%</strong>
+      <i aria-hidden="true" style={track(laser / 100)} />
+    </div>
+    {load && <div className="hud-load" data-tone={load.fast ? 'caution' : undefined}>
+      <span>{load.phase}</span><strong>{load.name}</strong>
+      {load.progress !== undefined && <i aria-hidden="true" style={track(load.progress)} />}
+    </div>}
+  </div>
+}
+
+export function FlightInstruments({ state, shields, room, instruments, saveIssue, onMap, onJournal, onPause, onBlaster, onTeleport }: {
+  state: Expedition; shields: number; room: string; instruments: FlightTelemetry; saveIssue?: string
   onMap: () => void; onJournal: () => void; onPause: () => void
   onBlaster: () => void; onTeleport: () => void
 }) {
@@ -45,35 +74,32 @@ export function FlightInstruments({ state, shields, room, mapOpen, saveIssue, on
   const radiationColor = exposed && (!protectedFromRadiation || radiationLow) ? '#ff927c' : '#c1adff'
   const radiationWarning = !protectedFromRadiation ? 'Radiation · Leave now' : radiationLow ? 'Radiation reserve low' : 'Radiation exposure'
   const hullExposed = !state.impactShieldInstalled || shields === 0
-  return <div className="flight-hud">
+  return <div className="flight-hud flight-hud-expedition">
     <div className="hud-location">
       <div className="hud-room">{room}</div>
+      {!state.campaign.journey?.riding && <FlightReadings instruments={instruments} />}
       <dl className="hud-credits" aria-label="Credits">
         <div><dt>Carried</dt><dd>{state.credits.toLocaleString()}</dd></div>
         <div><dt>Banked</dt><dd>{state.banked.toLocaleString()}</dd></div>
       </dl>
     </div>
     <section className="hud-console" aria-label="Ship systems">
-      {!mapOpen && <nav className="hud-console-nav" aria-label="Flight tools">
-        <button onClick={onMap} aria-label="Station map" aria-keyshortcuts="M"><ControlLabel label="Map" keyboard="M" action="map" /></button>
-        <button onClick={onJournal} aria-label="Flight recorder" aria-keyshortcuts="G"><ControlLabel label="Log" keyboard="G" action="journal" /></button>
-        <button onClick={onPause} aria-label="Pause game" aria-keyshortcuts="P Escape"><ControlLabel label="Pause" keyboard="P" action="pause" /></button>
-      </nav>}
+      <FlightTools onMap={onMap} onJournal={onJournal} onPause={onPause}/>
       {(state.impactShieldInstalled || radiationInstalled || exposed || state.blasterInstalled) && <div className="hud-meters">
         {state.impactShieldInstalled && <Meter label="Shields" value={shields} max={maxShields(state)} color={shields === 0 ? '#ff927c' : '#69dbab'} segmented />}
         {(radiationInstalled || exposed) && <Meter label="Radiation" value={radiationInstalled ? Math.round(state.radiationCharge) : 0} max={RADIATION_CAPACITY} valueText={radiationInstalled ? `${Math.ceil(radiationFraction(state)*100)}%` : '—'} color={radiationColor} />}
-        {state.blasterInstalled && <Meter label="Blaster" value={state.blasterCharges} max={blasterCapacity(state)} color="#ff8278" segmented shortcut="B" onClick={onBlaster} disabled={mapOpen || state.blasterCharges === 0} />}
+        {state.blasterInstalled && <Meter label="Blaster" value={state.blasterCharges} max={blasterCapacity(state)} color="#ff8278" segmented shortcut="B" onClick={onBlaster} disabled={state.blasterCharges === 0} />}
       </div>}
-      {!mapOpen && (hullExposed || exposed || saveIssue) && <div className="hud-warnings">
+      {(hullExposed || exposed || saveIssue) && <div className="hud-warnings">
         {saveIssue && <div role="alert" className="hud-save-warning">{saveIssue}</div>}
-        {hullExposed && <div role="alert" className="hud-hull-warning">Hull exposed</div>}
+        {hullExposed && <HullWarning/>}
         {exposed && <div role="alert" style={{ color: radiationColor }}>
           <div>{radiationWarning}</div>
           <div className="hud-warning-detail">{protectedFromRadiation ? radiation.source?.name : `${(Math.max(0, RADIATION_HULL_LIMIT - state.radiationExposure) / radiation.intensity).toFixed(1)}s at current dose`}</div>
         </div>}
       </div>}
       {state.teleporterInstalled && <div className="hud-equipment" aria-label="Ship equipment">
-        {state.teleporterInstalled && <EquipmentButton label="Teleport to Haven" shortcut="T" onClick={onTeleport} disabled={mapOpen || !havenReady(state) || near(state.position, havenPosition(state), 130)}><span><ControlLabel label="Teleport" keyboard="T" action="teleport" /></span></EquipmentButton>}
+        <EquipmentButton label="Teleport to Haven" shortcut="T" onClick={onTeleport} disabled={!havenReady(state) || near(state.position, havenPosition(state), 130)}><RadioTower/><span><ControlLabel label="Teleport" keyboard="T" action="teleport" /></span></EquipmentButton>
       </div>}
     </section>
   </div>

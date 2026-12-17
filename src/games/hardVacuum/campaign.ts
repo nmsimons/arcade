@@ -1,3 +1,4 @@
+import { station } from './stationData.ts'
 import { CIRCUIT_STEPS } from './stationProgression.ts'
 import type { Expedition } from './expedition'
 import type { Vector2 } from './types'
@@ -84,6 +85,7 @@ export function moveHaven(s: Expedition, destination: BerthId, riding: boolean, 
 }
 export function departureBlocker(s: Expedition): string | undefined {
   if (s.complete) return 'Evacuation complete.'
+  if (DEPARTURE_ROUTE.length<2) return 'No launch path.'
   if (!s.campaign.havenActivated) return 'Haven offline.'
   if (!havenReady(s)) return 'Haven is in transit.'
   if (!allSurvivorsAboard(s)) return 'Passengers missing.'
@@ -154,16 +156,7 @@ export const RETIRED_RECORD_IDS: readonly string[] = [
   'works-lit','ring-open','ring-lit','refuge-route','refuge-arrival','refuge-lit',
   'ward-lit','heart-open','coil-lit','core-free','core-home',
 ]
-export const RECORDS: StationRecord[] = [
-  { id:'contract',pos:{x:8280,y:3690},title:'Recovery contract',speaker:'SALVAGE AUTHORITY · PRESENT DAY',text:'Station Orison. Declared evacuated nine years ago. Recovery authorized for one ignition core; the registry lists no surviving crew. The tender Haven is dormant in the Breach. Her last keeper specified a tether connection to the blue socket at her center to wake her and register recovery. Until she answers, no replacement ship can be provided. Losses before registration remain the pilot’s responsibility.' },
-  { id:'first-light',activated:true,title:'A link to come back to',speaker:'HAVEN · RECOVERY SYSTEM',text:'I’m Haven. It has been a long time since anyone answered. Recovery link established. Ivo left an impact-shield module in the rescue locker, through the passage west of me. Tow it back gently; I’ll fit it when my shutters close around it. If your ship is lost, I can reconstruct you here. It takes time. The station repairs its machines while I rebuild yours.' },
-  { id:'rescue-note',pos:{x:6930,y:3480},optional:true,title:'Small enough to fit',speaker:'IVO SEN · MAINTENANCE',text:'Twelve life-support connections under six hull sections. The registry calls Haven a maintenance tender; I built a lifeboat. The freight-transit cell is here in the locker. It belongs between the receiver plates in the Breach; let the contacts settle. I sent the radiation shield ahead to Freight Stores. Whoever comes after us will need it for the contaminated tunnels. I hope they come before her lights go out.' },
-  { id:'manifest-note',pos:{x:8960,y:420},optional:true,title:'What we carried',speaker:'MARA VALE · DISPATCH',text:'Freight release, 04:10. Hold six: blankets, oxygen, one occupied survival pod. No ore. Our account is closed, but I marked the pod for Haven; her lights count people, not freight. The blaster was left in the southeast of the Works’ main bay when the tool crib was welded shut. Someone will need it to get our last supplies out.' },
-  { id:'tools-note',pos:{x:6030,y:580},optional:true,title:'The last repair',speaker:'IVO SEN · MAINTENANCE',text:'Six spare clamps, one usable torch. Mara wants me in my pod. Haven’s teleporter is still in the Foundry’s far workshop; I never finished bringing it home. The entrance circuit also wakes the maintenance tug. The relay inside opens an Archive return for the haul. Tell Mara the teleporter carries a pilot, but leaves the towline’s cargo behind. I promised her I would follow after the last repair.' },
-  { id:'archive-note',pos:{x:1720,y:440},optional:true,title:'Consent',speaker:'DR. ADA REN · REFUGE',text:'Twelve signatures. Temporary suspension, pending rescue. I requested a shutdown, not an evacuation. The occupied pod here in the Archive is proof of the difference. The containment cell is still on the reactor’s eastern side. My radiation shield recovered whenever I retreated into clean air; I should have let it fill before the last attempt. I was the last awake. I cannot keep watch any longer.' },
-  { id:'triage-note',pos:{x:430,y:3370},optional:true,title:'A place for everyone',speaker:'DR. ADA REN · REFUGE',text:'Four pods left before the power failed. Their empty cradles are not casualties. I locked the remaining eight against decompression. The ward reserve is here in Triage, but its receiver is inside the ward. The lower service tunnel is still passable. Restoring that circuit releases the clamps and opens the short return to Haven. I closed those beds to keep people alive. Please do not read their silence as consent to leave them.' },
-  { id:'heart-lit',pos:{x:4360,y:3440},power:'heart-power',title:'The last shift',speaker:'MARA VALE · DISPATCH',text:'Ivo has isolated the ignition core in the lower well. Ada is closing the ward. I am leaving this channel open before I seal my own pod. The core belongs in the old cradle east of the Breach; it will give Haven the power to leave. One core, twelve people. That was our plan. If anyone tells you Orison was evacuated, count the pods before you believe them.' },
-]
+export const RECORDS = station.records as StationRecord[]
 export function recordAvailable(s: Expedition, id: string) {
   const r=RECORDS.find(r=>r.id===id)
   return !!r && (!r.power || !!s.power[r.power]) && (!r.flag || s.flags.includes(r.flag)) && (!r.core || s.core) && (!r.activated || s.campaign.havenActivated)
@@ -175,6 +168,11 @@ export function discoverCampaign(s: Expedition, _room: string | undefined, conne
   return found
 }
 export function campaignObjective(s: Expedition): { title:string; detail:string; circuit?:string; module?:'impact' | 'blaster' | 'radiation' | 'teleporter'; pod?:string; target?:Vector2 } {
+  if (station.mission==='sandbox') {
+    const next=CIRCUIT_STEPS.find(step=>!s.power[step.id])
+    return next ? {title:next.title,detail:next.detail,circuit:next.id}
+      : {title:station.name,detail:'Explore the station and recover cargo at Haven.',target:havenPosition(s)}
+  }
   if (s.complete) return { title:'Everyone is coming home',detail:'Haven has carried everyone out through the Access Tunnel. Free exploration resumes before departure.' }
   if (!s.campaign.havenActivated) return { title:s.visited.includes('breach') ? 'Activate Haven' : 'Find Haven',detail:'Follow the Access Tunnel to the Breach. Point your nose at the blue socket in Haven’s center and press F to connect your tether. This wakes Haven and establishes your recovery link. Until then, death restarts the expedition.',target:havenLinkPosition(s) }
   if (s.campaign.journey?.departure) return { title:'Haven departing',detail:'Everyone is safe aboard. The outer lock is open; follow the Access Tunnel home.',target:DEPARTURE_ROUTE.at(-1)! }
@@ -191,6 +189,7 @@ export function campaignObjective(s: Expedition): { title:string; detail:string;
   if (coreReleased(s)) return { title:'Return to the first cradle',detail:'Tow the core through the irradiated lower return tube from the Ignition Well. Continue east through the Breach to the Ignition Cradle.' }
   if (!s.impactShieldInstalled) return { title:'Install your impact shield',detail:'Fly through the passage west of Haven to the rescue locker. Find the green shield module, point the ship’s nose at it and press F to grapple, then tow it back for installation. New equipment must be recovered before the dock can upgrade it.',module:'impact' }
   const step = CIRCUIT_STEPS.find(step => !s.power[step.id]) ?? CIRCUIT_STEPS[CIRCUIT_STEPS.length-1]
+  if (!step) return {title:station.name,detail:'Return to Haven.',target:havenPosition(s)}
   if (step.id === 'dispatch-power' && !s.upgrades.includes('radiation')) return { title:'Prepare for the Dispatch tunnel',detail:'Tow the radiation module from Freight Stores to Haven for installation. The direct lift stays locked until you power Dispatch from inside; enter by the radioactive Stores tunnel.',module:'radiation' }
   if (step.id === 'works-power' && !s.upgrades.includes('radiation')) return { title:'Recover radiation shielding',detail:'Tow the radiation module from Freight Stores to Haven before crossing the contaminated Works transfer tube.',module:'radiation' }
   if (step.id === 'works-power' && !s.blasterInstalled) return { title:'Recover the blaster',detail:'Find the blaster module in the southeast of the Works main bay, outside the sealed tool crib. Tow it back to Haven for installation before breaching the crib.',module:'blaster' }

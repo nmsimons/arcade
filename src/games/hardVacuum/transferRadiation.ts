@@ -1,3 +1,4 @@
+import { station } from './stationData.ts'
 import { CAMPAIGN_CHAMBERS, CAMPAIGN_GATES, CAMPAIGN_PASSAGES, SERVICE_ROUTES } from './campaignWorld.ts'
 import { pointInPolygon } from './worldGeometry.ts'
 import type { Vector2 } from './types'
@@ -8,16 +9,11 @@ const segmentGap = (p: Vector2,a: Vector2,b: Vector2) => {
   const dx=b.x-a.x,dy=b.y-a.y,t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/(dx*dx+dy*dy)))
   return Math.hypot(p.x-a.x-dx*t,p.y-a.y-dy*t)
 }
-const groups = new Map<string, typeof CAMPAIGN_PASSAGES>()
-for (const passage of CAMPAIGN_PASSAGES) {
-  const key=passage.rooms.join('/')
-  groups.set(key,[...groups.get(key) ?? [],passage])
-}
-/** Long transfer tubes carry damaged isotope-powered service conduits.
- * The first expedition out of the Breach deliberately remains safe. */
-export const IRRADIATED_TUNNELS = [...groups.entries()].filter(([,parts])=>
-  parts[0].gate!==TRANSFER_RULES.safeIntroGate && !parts[0].rooms.includes(TRANSFER_RULES.safeArrivalRoom) && parts.reduce((n,p)=>n+length(p.centerline[0],p.centerline[1]),0)>=TRANSFER_RULES.minimumTubeLength,
-).map(([id,parts])=>({id,parts}))
+// Radiation is authored per passage. In particular, a new long tunnel
+// stays safe until the designer adds damaged conduits to it.
+export const IRRADIATED_TUNNELS = station.passages.filter(p=>p.points && p.radiation).map(p=>({
+  id:p.rooms.join('/'), parts:CAMPAIGN_PASSAGES.filter(part=>part.rooms===p.rooms),
+}))
 
 export const TRANSFER_RADIATION_SOURCES = IRRADIATED_TUNNELS.flatMap(tunnel=>tunnel.parts.flatMap((part,index)=>{
   const [a,b]=part.centerline,d=length(a,b),count=Math.max(1,Math.ceil(d/400))

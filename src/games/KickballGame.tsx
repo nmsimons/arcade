@@ -4,16 +4,20 @@ import { controllerButtonLabel, controllerTurnLabel } from './hardVacuum/control
 import { controllerDialog, controlDialog, scrollDialog } from './hardVacuum/controllerUi'
 import { neutralController } from './hardVacuum/flightInput'
 import { KeyboardDialog } from './hardVacuum/KeyboardDialog'
-import { FIELD, CENTER, BALL_RADIUS, createArena, resolveFieldBoundary, stepPhysics } from './bumperBall/physics'
-import type { Ball, Bumper, Goal, Vehicle } from './bumperBall/physics'
-import { advanceComputerBoost, createAiMemory, driveComputer } from './bumperBall/ai'
-import { createBoost, startBoost, updateBoost } from './bumperBall/boost'
-import { createVehicleAppearance, settleVehicleAppearance, stepVehicleAppearance } from './bumperBall/appearance'
+import { resolveFieldBoundary } from './bumperBall/physics'
+import type { Goal, Vehicle } from './bumperBall/physics'
+import { OPPONENTS } from './bumperBall/ai'
+import type { Opponent } from './bumperBall/ai'
+import { MatchClock, whistle } from './bumperBall/stadium'
+import { drawLights, drawMarks, drawReplayLabel } from './bumperBall/effects'
+import { CELEBRATION_MS, driveMatch, kickoff, rollBall } from './bumperBall/match'
+import { settleVehicleAppearance } from './bumperBall/appearance'
+import { Crowd } from './bumperBall/crowd'
 import { BumperMotorSound } from './bumperBall/motorSound'
 import type { MotorDrive } from './bumperBall/motorSound'
 
-import { COLORS, DISPLAY_FONT, INK, drawCourt, drawGoal, drawGoalFrame, drawBumper, drawBall, drawVehicle, drawScoreboard, drawBoostMeter } from './bumperBall/render'
-import type { Vector3 } from './bumperBall/render'
+import { COLORS, INK, drawCourt, drawGoal, drawGoalFrame, drawBumper, drawBall, drawVehicle } from './bumperBall/render'
+import { drawInstruments, drawContact, drawGoalCelebration, drawDriveCues } from './bumperBall/feedback'
 import { GameCover } from '../arcade/GameCover'
 import { useGameMusic } from '../music/useGameMusic'
 import { MusicControls } from '../music/MusicControls'
@@ -32,6 +36,7 @@ const BASE_VIEWPORT = { width: 1280, height: 800 } as const
 class SoundSystem {
   private ctx: AudioContext | null = null
   private motor: BumperMotorSound | null = null
+  private crowd: Crowd | null = null
   /** The game's music (docs/music.md), played in this context on a channel of its own once audio unlocks. */
   private music: MusicChannel | null = null
 
@@ -49,6 +54,29 @@ class SoundSystem {
     if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => {})
   }
 
+  setCrowd(enabled: boolean) {
+    if (!this.ctx) return
+    if (!enabled) {
+      this.crowd?.pause()
+      return
+    }
+    this.crowd ??= new Crowd(this.ctx)
+    this.crowd.play()
+  }
+
+  chance() {
+    this.crowd?.react('chance')
+  }
+
+  nearMiss() {
+    this.crowd?.react('miss')
+  }
+
+  pause() {
+    this.silenceEngine()
+    this.crowd?.pause()
+  }
+
   bump() {
     if (!this.ctx) return
     const osc = this.ctx.createOscillator()
@@ -64,14 +92,15 @@ class SoundSystem {
     osc.stop(this.ctx.currentTime + 0.1)
   }
 
-  kick() {
+  kick(_vehicle: Vehicle, closingSpeed: number) {
     if (!this.ctx) return
     const osc = this.ctx.createOscillator()
     const gain = this.ctx.createGain()
     osc.type = 'triangle'
-    osc.frequency.setValueAtTime(150, this.ctx.currentTime)
+    const force = Math.min(1, closingSpeed / 300)
+    osc.frequency.setValueAtTime(115 + 65 * force, this.ctx.currentTime)
     osc.frequency.exponentialRampToValueAtTime(80, this.ctx.currentTime + 0.15)
-    gain.gain.setValueAtTime(0.3, this.ctx.currentTime)
+    gain.gain.setValueAtTime(0.08 + 0.22 * force, this.ctx.currentTime)
     gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.15)
     osc.connect(gain)
     gain.connect(this.ctx.destination)
@@ -93,10 +122,9 @@ class SoundSystem {
     osc.stop(this.ctx.currentTime + 0.05)
   }
 
-  goal() {
+  goal(playerScored: boolean) {
     if (!this.ctx) return
-    // Epic triumphant fanfare with bass hit
-    
+    this.crowd?.react('goal')
     // Bass hit first
     const bass = this.ctx.createOscillator()
     const bassGain = this.ctx.createGain()
@@ -110,8 +138,7 @@ class SoundSystem {
     bass.start()
     bass.stop(this.ctx.currentTime + 0.3)
     
-    // Rising triumphant chord
-    const freqs = [523, 659, 784, 1047] // C5, E5, G5, C6
+    const freqs = playerScored ? [523, 659, 784, 1047] : [392, 330, 262]
     freqs.forEach((freq, i) => {
       const osc = this.ctx!.createOscillator()
       const gain = this.ctx!.createGain()
@@ -133,11 +160,17 @@ class SoundSystem {
     this.motor.update(player, opponent, dx, dy)
   }
 
+  clockCue(seconds: number) {
+    if (this.ctx?.state === 'running') whistle(this.ctx, seconds)
+  }
+
   silenceEngine() {
     this.motor?.silence()
   }
 
   dispose() {
+    this.crowd?.pause()
+    this.crowd = null
     this.motor?.dispose()
     this.motor = null
     if (this.ctx) void this.ctx.close().catch(() => {})
@@ -200,19 +233,20 @@ interface KickballGameProps {
 export function KickballGame({ onExit }: KickballGameProps) {
   const rootRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const MATCH_TIME_MS = 3 * 60 * 1000
   const [gameState, setGameState] = useState<GameState>('menu')
   const [redScore, setRedScore] = useState(0)  // Left side (computer)
   const [blueScore, setBlueScore] = useState(0) // Right side (player)
   const [controller] = useState(createControllerReader)
   const [controllerConnected, setControllerConnected] = useState(false)
   const controllerInputRef = useRef(neutralController())
-  const boostRef = useRef(createBoost())
+  const matchRef = useRef(kickoff())
   const boostRequestedRef = useRef(false)
-  const appearanceRef = useRef({ left: createVehicleAppearance(), right: createVehicleAppearance() })
   const pausedStateRef = useRef<'playing' | 'goal'>('playing')
 
-  const timeLeftMsRef = useRef(MATCH_TIME_MS)
+  const clockRef = useRef(new MatchClock())
+  const brakeRef = useRef(false)
+  const [crowdEnabled, setCrowdEnabled] = useState(true)
+  const [opponent, setOpponent] = useState<Opponent>('Classic')
 
   type ExplosionParticle = { x: number; y: number; vx: number; vy: number; life: number; ttl: number; r: number; color: string }
   type ExplosionRing = { x: number; y: number; r: number; dr: number; life: number; ttl: number; color: string }
@@ -223,30 +257,6 @@ export function KickballGame({ onExit }: KickballGameProps) {
     rings: ExplosionRing[]
   } | null>(null)
 
-  const vehicle1Ref = useRef<Vehicle>({
-    pos: { x: CENTER.x - 150, y: CENTER.y },
-    vel: { x: 0, y: 0 },
-    angle: 0,
-    wheelAngle: 0,
-    side: 'left',
-  })
-
-  const vehicle2Ref = useRef<Vehicle>({
-    pos: { x: CENTER.x + 150, y: CENTER.y },
-    vel: { x: 0, y: 0 },
-    angle: Math.PI,
-    wheelAngle: 0,
-    side: 'right',
-  })
-
-  const ballRef = useRef<Ball>({
-    pos: { ...CENTER },
-    vel: { x: 0, y: 0 },
-    radius: BALL_RADIUS,
-  })
-
-  const bumpersRef = useRef<Bumper[]>([])
-  const goalsRef = useRef<Goal[]>([])
   const keysRef = useRef<Set<string>>(new Set())
   const viewportSizeRef = useRef({ width: 800, height: 600 })
   const soundsRef = useRef<SoundSystem>(new SoundSystem())
@@ -258,74 +268,32 @@ export function KickballGame({ onExit }: KickballGameProps) {
   }, [musicChannel])
   useEffect(() => { musicChannel.setMood(gameState === 'playing' || gameState === 'goal' ? 'playing' : 'paused') }, [musicChannel, gameState])
   const goalCelebrationRef = useRef(0)
-  const lastScorerRef = useRef<'red' | 'blue'>('red')
-  const goalFlashRef = useRef(0)
-  const scoredGoalRef = useRef<Goal['side'] | null>(null)
-
-  const ballSpinAngleRef = useRef(0)
-  const ballSpinAxisRef = useRef<Vector3>({ x: 0, y: 1, z: 0 })
-
-  const ai1Ref = useRef(createAiMemory())
-
-  const generateField = useCallback(() => {
-    const { bumpers, goals } = createArena()
-    bumpersRef.current = bumpers
-    goalsRef.current = goals
-  }, [])
-
-  const resetPositions = useCallback(() => {
-    ai1Ref.current = createAiMemory()
-    boostRef.current = createBoost()
-    boostRequestedRef.current = false
-    const { x: centerX, y: centerY } = CENTER
-    appearanceRef.current = { left: createVehicleAppearance(), right: createVehicleAppearance() }
+  const scoredGoalRef = useRef<Goal | null>(null)
+  const resetPositions = useCallback((goalsScored = 0) => {
+    matchRef.current = kickoff(goalsScored, opponent)
     scoredGoalRef.current = null
-
-    // Reset ball to center
-    ballRef.current = {
-      pos: { x: centerX, y: centerY },
-      vel: { x: 0, y: 0 },
-      radius: BALL_RADIUS,
-    }
-
-    // Reset vehicle positions - each on their own side
-    // Left vehicle (red) - computer opponent, attacks the blue goal.
-    vehicle1Ref.current = {
-      pos: { x: centerX - 150, y: centerY },
-      vel: { x: 0, y: 0 },
-      angle: 0, // Facing right
-      wheelAngle: 0,
-      side: 'left',
-    }
-    
-    // Right vehicle (blue) - player, attacks the red goal.
-    vehicle2Ref.current = {
-      pos: { x: centerX + 150, y: centerY },
-      vel: { x: 0, y: 0 },
-      angle: Math.PI, // Facing left
-      wheelAngle: 0,
-      side: 'right',
-    }
-  }, [])
+    boostRequestedRef.current = false
+  }, [opponent])
 
   const startGame = useCallback(() => {
     soundsRef.current.init()
+    soundsRef.current.setCrowd(crowdEnabled)
     keysRef.current.clear()
     controller.reset()
     setRedScore(0)
     setBlueScore(0)
-    timeLeftMsRef.current = MATCH_TIME_MS
-    generateField()
+    clockRef.current = new MatchClock()
     resetPositions()
     setGameState('playing')
-  }, [MATCH_TIME_MS, controller, generateField, resetPositions])
+  }, [controller, crowdEnabled, resetPositions])
 
   const pauseGame = useCallback(() => {
     if (gameState !== 'playing' && gameState !== 'goal') return
     pausedStateRef.current = gameState
+    matchRef.current.pendingBoost = false
     keysRef.current.clear()
     boostRequestedRef.current = false
-    soundsRef.current.silenceEngine()
+    soundsRef.current.pause()
     controller.reset()
     setGameState('paused')
   }, [controller, gameState])
@@ -334,8 +302,9 @@ export function KickballGame({ onExit }: KickballGameProps) {
     keysRef.current.clear()
     boostRequestedRef.current = false
     controller.reset()
+    if (!endSequenceRef.current) soundsRef.current.setCrowd(crowdEnabled)
     setGameState(pausedStateRef.current)
-  }, [controller])
+  }, [controller, crowdEnabled])
 
   const pollController = useEffectEvent((timestamp: number, dt: number) => {
     let pads: (Gamepad | null)[] = []
@@ -351,6 +320,7 @@ export function KickballGame({ onExit }: KickballGameProps) {
     if (!focused) return false
 
     const buttons = controller.layout.buttons
+    brakeRef.current = input.held.includes(buttons.tether)
     const pressed = (button: number) => input.pressed.includes(button)
     if (dialog) {
       if (gameState === 'paused' && (pressed(buttons.back) || pressed(buttons.pause))) resumeGame()
@@ -361,17 +331,17 @@ export function KickballGame({ onExit }: KickballGameProps) {
       return false
     }
     if (pressed(buttons.pause)) { pauseGame(); return false }
-    if (gameState === 'playing' && !endSequenceRef.current && pressed(buttons.confirm)) boostRequestedRef.current = true
+    if (pressed(buttons.confirm)) {
+      const replay = matchRef.current.highlights
+      if (replay.playing) replay.elapsed = replay.duration
+      else if (gameState === 'playing' && !endSequenceRef.current) boostRequestedRef.current = true
+    }
     return true
   })
 
   useEffect(() => {
     if (gameState === 'playing' || gameState === 'goal') canvasRef.current?.focus({ preventScroll: true })
   }, [gameState])
-
-  useEffect(() => {
-    generateField()
-  }, [generateField])
 
   useEffect(() => {
     const sounds = soundsRef.current
@@ -385,9 +355,7 @@ export function KickballGame({ onExit }: KickballGameProps) {
     const ctx = canvas.getContext('2d')
     if (!ctx) return
 
-    // Fast Refresh can preserve a match created before computer boosts existed.
-    ai1Ref.current.boost ??= createBoost()
-
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
     let needsRedraw = true
     const resize = () => {
       const width = window.innerWidth, height = window.innerHeight
@@ -422,13 +390,19 @@ export function KickballGame({ onExit }: KickballGameProps) {
         }
         return
       }
+      if (key === ' ' && gameState === 'goal') {
+        e.preventDefault()
+        const replay = matchRef.current.highlights
+        if (!e.repeat && replay.playing) replay.elapsed = replay.duration
+        return
+      }
       if (key === ' ' && gameState === 'playing') {
         e.preventDefault()
         if (!e.repeat && !keysRef.current.has(key) && !endSequenceRef.current) boostRequestedRef.current = true
         keysRef.current.add(key)
         return
       }
-      if (gameState === 'playing' && ['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's'].includes(key)) {
+      if (gameState === 'playing' && ['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's', 'shift'].includes(key)) {
         e.preventDefault()
         keysRef.current.add(key)
       }
@@ -453,16 +427,21 @@ export function KickballGame({ onExit }: KickballGameProps) {
     const update = (dt: number) => {
       if (gameState !== 'playing' && gameState !== 'goal') return
 
+      const match = matchRef.current
+      const { vehicle1, vehicle2, ball, appearance, goals, boost, ai, highlights } = match
+      const clock = clockRef.current
+
       // Match end sequence: play a quick explosion event before showing Game Over.
       if (endSequenceRef.current) {
         const endSeq = endSequenceRef.current
         endSeq.msLeft -= dt * 1000
+        const drag = Math.pow(.98, dt * 60)
         for (const p of endSeq.particles) {
           p.life -= dt * 1000
           p.x += p.vx * dt
           p.y += p.vy * dt
-          p.vx *= 0.98
-          p.vy *= 0.98
+          p.vx *= drag
+          p.vy *= drag
           p.vy += 220 * dt
         }
         endSeq.particles = endSeq.particles.filter(p => p.life > 0)
@@ -480,17 +459,13 @@ export function KickballGame({ onExit }: KickballGameProps) {
         return
       }
 
-      // Match timer pauses during goal celebration.
+      const seconds = Math.ceil(clock.remaining / 1000)
+      const wasOvertime = clock.overtime
       if (gameState === 'playing') {
-        timeLeftMsRef.current = Math.max(0, timeLeftMsRef.current - dt * 1000)
-        if (timeLeftMsRef.current <= 0) {
+        dt = clock.advance(dt, redScore === blueScore)
+        if (dt <= 0) {
           const explodedSides = new Set<'left' | 'right'>()
-          if (redScore > blueScore) explodedSides.add('right')
-          else if (blueScore > redScore) explodedSides.add('left')
-          else {
-            explodedSides.add('left')
-            explodedSides.add('right')
-          }
+          explodedSides.add(redScore > blueScore ? 'right' : 'left')
 
           const particles: ExplosionParticle[] = []
           const rings: ExplosionRing[] = []
@@ -518,50 +493,40 @@ export function KickballGame({ onExit }: KickballGameProps) {
             rings.push({ x, y, r: 18, dr: 520, life: 520, ttl: 520, color: 'rgba(255,255,255,0.9)' })
           }
 
-          const vehicle1 = vehicle1Ref.current
-          const vehicle2 = vehicle2Ref.current
           if (explodedSides.has('left')) spawnExplosion(vehicle1.pos.x, vehicle1.pos.y, 'left')
           if (explodedSides.has('right')) spawnExplosion(vehicle2.pos.x, vehicle2.pos.y, 'right')
 
-          sounds.silenceEngine()
+          sounds.pause()
           sounds.explosion()
           endSequenceRef.current = { msLeft: 1200, explodedSides, particles, rings }
           return
         }
       }
 
-      const field = FIELD
-      const vehicle1 = vehicle1Ref.current
-      const vehicle2 = vehicle2Ref.current
-      const ball = ballRef.current
-
       // Goal celebration pause
       if (gameState === 'goal') {
-        settleVehicleAppearance(appearanceRef.current.left, dt)
-        settleVehicleAppearance(appearanceRef.current.right, dt)
-        goalCelebrationRef.current -= dt * 1000
-        goalFlashRef.current = Math.max(0, goalFlashRef.current - dt * 2)
-        
-        // Let the scored ball settle against the net while the cars celebrate.
-        ball.pos.x += ball.vel.x * dt
-        ball.pos.y += ball.vel.y * dt
-        resolveFieldBoundary(ball, ball.radius, goalsRef.current, 0.3)
-        ball.vel.x *= Math.exp(-5 * dt)
-        ball.vel.y *= Math.exp(-5 * dt)
-        ballSpinAngleRef.current += Math.hypot(ball.vel.x, ball.vel.y) / ball.radius * dt
-        if (goalCelebrationRef.current <= 0) {
-          resetPositions()
-          setGameState('playing')
+        if (highlights.playing) {
+          highlights.elapsed += dt * 1000
+          if (highlights.elapsed < highlights.duration) return
+          highlights.playing = false
+        } else {
+          settleVehicleAppearance(appearance.left, dt)
+          settleVehicleAppearance(appearance.right, dt)
+          goalCelebrationRef.current -= dt * 1000
+          ball.pos.x += ball.vel.x * dt
+          ball.pos.y += ball.vel.y * dt
+          resolveFieldBoundary(ball, ball.radius, goals, 0.3)
+          ball.vel.x *= Math.exp(-5 * dt)
+          ball.vel.y *= Math.exp(-5 * dt)
+          rollBall(match, dt)
+          if (goalCelebrationRef.current > 0) return
+          if (!motion.matches && highlights.start(clock.overtime)) return
         }
+        if (clock.remaining > 0 || redScore === blueScore) resetPositions(redScore + blueScore)
+        else scoredGoalRef.current = null
+        setGameState('playing')
         return
       }
-      
-      const world = { field, vehicle1, vehicle2, ball, bumpers: bumpersRef.current, goals: goalsRef.current }
-      const previous1 = { angle: vehicle1.angle, vel: { ...vehicle1.vel } }
-      const previous2 = { angle: vehicle2.angle, vel: { ...vehicle2.vel } }
-      const accel = 350
-      const computerDriving = driveComputer(world, ai1Ref.current, dt)
-      if (advanceComputerBoost(world, ai1Ref.current, dt)) sounds.boost()
 
       // Keyboard and controller share the same steering and acceleration limits.
       const input = controllerInputRef.current
@@ -570,95 +535,83 @@ export function KickballGame({ onExit }: KickballGameProps) {
       const turn = left || right ? Number(right) - Number(left) : input.turn
       const forward = Math.max(Number(keysRef.current.has('arrowup') || keysRef.current.has('w')), input.thrust)
       const reverse = Math.max(Number(keysRef.current.has('arrowdown') || keysRef.current.has('s')), input.reverse)
-      vehicle2.angle += turn * 4 * dt
-      const drive = (forward - reverse * 0.5) * accel * dt
-      vehicle2.vel.x += Math.cos(vehicle2.angle) * drive
-      vehicle2.vel.y += Math.sin(vehicle2.angle) * drive
-
-      if (boostRequestedRef.current) {
-        if (startBoost(boostRef.current, vehicle2)) sounds.boost()
-        boostRequestedRef.current = false
-      }
-      updateBoost(boostRef.current, vehicle2, dt)
-
-      const goal = stepPhysics(world, dt, sounds)
-      stepVehicleAppearance(appearanceRef.current.left, vehicle1, previous1, dt)
-      stepVehicleAppearance(appearanceRef.current.right, vehicle2, previous2, dt)
+      const brake = keysRef.current.has('shift') || brakeRef.current
+      const goal = driveMatch(match, { turn, forward, reverse, brake, boost: boostRequestedRef.current }, dt, sounds)
+      boostRequestedRef.current = false
+      const next = Math.ceil(clock.remaining / 1000)
+      const cue = !wasOvertime && clock.overtime ? 0
+        : next !== seconds && (next === 30 || next > 0 && next <= 5) ? next : undefined
+      if (cue !== undefined) sounds.clockCue(cue)
       sounds.engine(
-        { speed: Math.hypot(vehicle2.vel.x, vehicle2.vel.y), throttle: Math.max(forward, reverse * 0.5), boosting: boostRef.current.activeRemaining > 0 },
-        { speed: Math.hypot(vehicle1.vel.x, vehicle1.vel.y), throttle: computerDriving ? 0.75 : 0, boosting: ai1Ref.current.boost.activeRemaining > 0 },
+        { speed: Math.hypot(vehicle2.vel.x, vehicle2.vel.y), throttle: Math.max(forward, reverse * 0.5), boosting: boost.activeRemaining > 0 },
+        { speed: Math.hypot(vehicle1.vel.x, vehicle1.vel.y), throttle: match.computerDriving ? 0.75 : 0, boosting: ai.boost.activeRemaining > 0 },
         vehicle1.pos.x - vehicle2.pos.x, vehicle1.pos.y - vehicle2.pos.y,
       )
       if (goal) {
         sounds.silenceEngine()
-        boostRef.current.activeRemaining = 0
-        ai1Ref.current.boost.activeRemaining = 0
+        boost.activeRemaining = 0
+        ai.boost.activeRemaining = 0
         boostRequestedRef.current = false
-        scoredGoalRef.current = goal.side
-        goalFlashRef.current = 1.0
-
-        if (goal.side === 'left') {
-          // Ball went in the red goal - the blue player scored!
-          setBlueScore(s => {
-            const newScore = s + 1
-            return newScore
-          })
-          lastScorerRef.current = 'blue'
-        } else {
-          // Ball went in the blue goal - the red computer scored!
-          setRedScore(s => {
-            const newScore = s + 1
-            return newScore
-          })
-          lastScorerRef.current = 'red'
-        }
-        sounds.goal()
-        goalCelebrationRef.current = 1500
+        scoredGoalRef.current = goal
+        match.impact = null
+        const playerScored = goal.side === 'left'
+        if (playerScored) setBlueScore(score => score + 1)
+        else setRedScore(score => score + 1)
+        sounds.goal(playerScored)
+        goalCelebrationRef.current = CELEBRATION_MS
         setGameState('goal')
-        return
-      }
-
-      // Update ball spin so it visually rolls.
-      // Rolling angular speed (no slip) is w = v / r, axis is perpendicular to velocity.
-      const speedForSpin = Math.hypot(ball.vel.x, ball.vel.y)
-      if (speedForSpin > 0.5) {
-        const ax = -ball.vel.y
-        const ay = ball.vel.x
-        const al = Math.hypot(ax, ay)
-        if (al > 0.0001) {
-          ballSpinAxisRef.current = { x: ax / al, y: ay / al, z: 0 }
-        }
-        ballSpinAngleRef.current += (speedForSpin / Math.max(10, ball.radius)) * dt
       }
     }
 
     const draw = () => {
       const { width, height } = viewportSizeRef.current
-      const visualTime = performance.now() / 1000
       ctx.fillStyle = INK
       ctx.fillRect(0, 0, width, height)
 
-      // Keep the player exactly centered, including at the arena walls.
-      // Enlarge the world on bigger screens without changing its geometry.
-      // Smaller windows retain 1:1 scale; use one zoom factor to avoid stretching.
-      const player = vehicle2Ref.current
-      const zoom = Math.max(1, Math.min(width / BASE_VIEWPORT.width, height / BASE_VIEWPORT.height))
+      const match = matchRef.current
+      const { goals, highlights } = match
+      const clock = clockRef.current
+      const replay = highlights.frame
+      const scene = replay ?? match
+      const { vehicle1, vehicle2: player, ball, bumpers, appearance, impact } = scene
+      const scoring = scoredGoalRef.current
+      const elapsed = scoring && !replay ? CELEBRATION_MS - goalCelebrationRef.current : 0
+      const visualTime = scene.tick / 60 + elapsed / 1000
+      const baseZoom = Math.max(1, Math.min(width / BASE_VIEWPORT.width, height / BASE_VIEWPORT.height))
+      const shot = replay && highlights.framing(width, height, baseZoom)
+      const zoom = shot ? shot.zoom : baseZoom * (motion.matches ? 1 : match.zoom)
+      const nearby = impact ? Math.max(0, 1 - Math.hypot(impact.x - player.pos.x, impact.y - player.pos.y) / 440) : 0
+      const shake = !motion.matches && impact && !scoring && !endSequenceRef.current
+        ? Math.max(0, 1 - impact.age / .16) * impact.strength * 3 * nearby : 0
       ctx.save()
-      ctx.translate(width / 2, height / 2)
+      ctx.translate(width / 2 + shake * Math.sin(111 * visualTime), height / 2 + shake * Math.cos(89 * visualTime))
       ctx.scale(zoom, zoom)
-      ctx.translate(-player.pos.x, -player.pos.y)
+      // Fit the net during the celebration and the whole shot during a replay.
+      const focus = scoring?.pos
+      const marginX = Math.max(0, width / (2 * zoom) - 125)
+      const marginY = Math.max(0, height / (2 * zoom) - 165)
+      const cameraX = focus ? Math.max(focus.x - marginX, Math.min(focus.x + marginX, player.pos.x)) : player.pos.x
+      const cameraY = focus ? Math.max(focus.y - marginY, Math.min(focus.y + marginY, player.pos.y)) : player.pos.y
+      ctx.translate(-(shot?.x ?? cameraX), -(shot?.y ?? cameraY))
 
-      drawCourt(ctx, goalsRef.current)
-      for (const goal of goalsRef.current) drawGoal(ctx, goal)
-      for (const bumper of bumpersRef.current) drawBumper(ctx, bumper)
-      drawBall(ctx, ballRef.current, ballSpinAxisRef.current, ballSpinAngleRef.current)
-      for (const vehicle of [vehicle1Ref.current, vehicle2Ref.current]) {
+      drawCourt(ctx, goals)
+      for (const goal of goals) drawGoal(ctx, goal)
+      drawMarks(ctx, match.marks, scene.tick, motion.matches)
+      for (const bumper of bumpers) drawBumper(ctx, bumper)
+      if (!scoring && !endSequenceRef.current) drawDriveCues(ctx, match)
+      drawBall(ctx, ball, scene.axis, scene.spin)
+      for (const vehicle of [vehicle1, player]) {
         if (!endSequenceRef.current?.explodedSides.has(vehicle.side)) {
-          const boost = vehicle.side === 'right' ? boostRef.current : ai1Ref.current.boost
-          const boosting = boost.activeRemaining > 0 && !endSequenceRef.current
-          drawVehicle(ctx, vehicle, visualTime, appearanceRef.current[vehicle.side], !!boosting)
+          const blue = vehicle === player
+          const boosting = replay ? blue ? replay.blueBoost : replay.redBoost
+            : (blue ? match.boost : match.ai.boost).activeRemaining > 0
+          const pose = blue && !replay ? { ...player, angle: player.angle + match.pendingTurn } : vehicle
+          const compression = impact && impact.side === vehicle.side ? Math.max(0, 1 - impact.age / .14) * impact.strength : 0
+          drawVehicle(ctx, pose, visualTime, appearance[vehicle.side], boosting && !endSequenceRef.current, compression)
         }
       }
+
+      if (impact && !endSequenceRef.current) drawContact(ctx, impact)
 
       // Match end explosions
       if (endSequenceRef.current) {
@@ -690,41 +643,28 @@ export function KickballGame({ onExit }: KickballGameProps) {
         }
       }
 
-      for (const goal of goalsRef.current) {
-        drawGoalFrame(ctx, goal, visualTime, gameState === 'goal' && scoredGoalRef.current === goal.side)
+      for (const goal of goals) {
+        const scored = scoring === goal && (!replay || replay.tick === match.tick)
+        drawGoalFrame(ctx, goal, elapsed / 1000, scored, ball)
       }
       ctx.restore()
 
-      // The compact scoreboard stays independent of camera position and zoom.
-      drawScoreboard(ctx, width, redScore, blueScore, timeLeftMsRef.current)
-      drawBoostMeter(ctx, width, height, boostRef.current,
-        controllerConnected ? controllerButtonLabel(controller.layout.buttons.confirm) : 'SPACE')
-      if (gameState === 'goal') {
-        const color = lastScorerRef.current === 'blue' ? COLORS.blue : COLORS.red
-        const lift = Math.max(0, goalFlashRef.current) * 10
-        ctx.save()
-        ctx.textAlign = 'center'
-        ctx.font = `bold 12px ${DISPLAY_FONT}`
-        ctx.fillStyle = '#243e43ee'
-        const bannerY = Math.max(148, height * 0.28)
-        ctx.beginPath()
-        ctx.roundRect(width / 2 - 130, bannerY - 66 - lift, 260, 90, 22)
-        ctx.fill()
-        ctx.fillStyle = color
-        ctx.fillText(lastScorerRef.current === 'blue' ? 'NICELY BUMPED.' : 'THE LITTLE RASCAL.', width / 2, bannerY - 37 - lift)
-        ctx.font = `900 42px ${DISPLAY_FONT}`
-        ctx.fillStyle = COLORS.cream
-        ctx.fillText('GOAL!', width / 2, bannerY - lift)
-        ctx.restore()
+      const button = controllerConnected ? controllerButtonLabel(controller.layout.buttons.confirm) : 'SPACE'
+      if (!replay && !endSequenceRef.current) {
+        drawLights(ctx, width, height, clock, scoring?.side, elapsed, motion.matches)
       }
+      drawInstruments(ctx, width, height, zoom, match, redScore, blueScore, clock.remaining, button,
+        !scoring && !endSequenceRef.current && (clock.remaining > 0 || redScore === blueScore), clock.overtime)
+      if (replay) drawReplayLabel(ctx, width, height, button, highlights.elapsed / highlights.duration)
+      else if (scoring) drawGoalCelebration(ctx, width, height, scoring.side === 'left', elapsed, clock.overtime)
     }
 
     const gameLoop = (time: number) => {
-      const dt = Math.min((time - lastTime) / 1000, 0.1)
+      const dt = Math.max(0, Math.min((time - lastTime) / 1000, 0.1))
       lastTime = time
 
-      if (pollController(time, dt)) update(dt)
-      else sounds.silenceEngine()
+      if (!pollController(time, dt)) sounds.silenceEngine()
+      else if (dt > 0) update(dt)
       // Menus keep polling input, but their frozen backdrop needs no animation
       // or repeated blur compositing. A viewport change still repaints it.
       if (needsRedraw || gameState === 'playing' || gameState === 'goal') {
@@ -786,17 +726,31 @@ export function KickballGame({ onExit }: KickballGameProps) {
                 </button>
               ))}
             </div>
+            <div className="bumper-rivals" role="radiogroup" aria-label="CPU opponent">
+              <span>CPU</span>
+              {OPPONENTS.map(name => <button key={name} role="radio" aria-checked={name === opponent}
+                className="bumper-button" onClick={() => {
+                  setOpponent(name)
+                  rootRef.current?.querySelector<HTMLButtonElement>('.entry-primary')?.focus()
+                }}>{name}</button>)}
+            </div>
+            <p className="bumper-strategy" aria-live="polite">{{
+              Classic: 'Mixes careful setups with fast breaks.',
+              Striker: 'Rushes the ball and challenges early.',
+              Keeper: 'Drops back to guard the goal when you attack.',
+              Banker: 'Banks shots off the rails to get past you.',
+            }[opponent]}</p>
             <div className="bumper-help">
               {controllerConnected ? <div className="bumper-controls">
                 <p>{controllerTurnLabel(controller.layout)}</p>
                 <p>{controllerButtonLabel(controller.layout.buttons.thrust)} forward · {controllerButtonLabel(controller.layout.buttons.reverse)} reverse</p>
-                <p>{controllerButtonLabel(controller.layout.buttons.confirm)} boosts · {controllerButtonLabel(controller.layout.buttons.pause)} pauses</p>
+                <p>{controllerButtonLabel(controller.layout.buttons.confirm)} boosts · {controllerButtonLabel(controller.layout.buttons.tether)} slides · {controllerButtonLabel(controller.layout.buttons.pause)} pauses</p>
               </div> : <div className="bumper-controls">
                 <p className="entry-recommendation">Use a controller for finer steering.</p>
                 <p>Arrow keys / WASD to drive · P to pause</p>
-                <p>Space to boost · 3-second cooldown</p>
+                <p>Space to boost · Hold Shift to slide</p>
               </div>}
-              <p className="mt-3"><span className="bumper-blue">You are blue.</span> Aim for the <span className="bumper-red">red goal.</span> Highest score wins.</p>
+              <p className="mt-3"><span className="bumper-blue">You are blue.</span> Aim for the <span className="bumper-red">red goal.</span> Ties go to golden goal.</p>
               <p className="mt-2">{controllerConnected
                 ? `Stick / D-pad · Choose · ${controllerButtonLabel(controller.layout.buttons.confirm)} · Play · ${controllerButtonLabel(controller.layout.buttons.back)} · Back`
                 : 'Press Esc to exit'}</p>
@@ -827,6 +781,13 @@ export function KickballGame({ onExit }: KickballGameProps) {
               >
                 Back
               </button>
+              <button
+                className="menu-button bumper-button bumper-button-secondary"
+                aria-pressed={crowdEnabled}
+                onClick={() => setCrowdEnabled(!crowdEnabled)}
+              >
+                Crowd sounds {crowdEnabled ? 'on' : 'off'}
+              </button>
               {music.controls && <MusicControls {...music.controls} rowClassName="menu-music-volume" buttonClassName="menu-button bumper-button bumper-button-secondary" />}
             </div>
           </div>
@@ -844,7 +805,7 @@ export function KickballGame({ onExit }: KickballGameProps) {
                 redScore === blueScore ? 'bumper-cream' : redScore > blueScore ? 'bumper-red' : 'bumper-blue'
               }`}
             >
-              {redScore === blueScore ? 'TIE GAME!' : redScore > blueScore ? 'RED WINS!' : 'BLUE WINS!'}
+              {redScore > blueScore ? 'RED WINS!' : 'BLUE WINS!'}
             </p>
             <div className="bumper-final-score" aria-label={`Final Score: red ${redScore}, blue ${blueScore}`}>
               <span className="bumper-red"><small>RED</small>{redScore}</span><span className="bumper-score-divider">:</span><span className="bumper-blue"><small>BLUE / YOU</small>{blueScore}</span>

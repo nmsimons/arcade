@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { collectSupplies, createArmorUpgrade, createSupplyArrival, stepSupplyArrivals, SUPPLY_DROP } from '../src/games/urbanFire/supplies.ts'
+import { collectSupplies, createArmorUpgrade, createRepairKit, createSupplyArrival, stepSupplyArrivals, SUPPLY_DROP } from '../src/games/urbanFire/supplies.ts'
 import { vehicleDamage } from '../src/games/urbanFire/appearance.ts'
 import { JEEP_MAX_HEALTH } from '../src/games/urbanFire/types.ts'
 import { CITY } from '../src/games/urbanFire/cityPlan.ts'
@@ -91,4 +91,16 @@ test('medical and armor drops freeze on pause and cannot be collected before tou
   const uncollected=[{...kit(),arrival:createSupplyArrival(0)}]
   stepSupplyArrivals(uncollected,3)
   assert.equal(uncollected.length,1);assert.equal(uncollected[0].arrival,undefined,'landed supplies remain after their chute disperses')
+})
+
+test('medical cases choose clear junctions within a short drive, including when the preferred site is occupied',()=>{
+  const walls=createCityWalls()
+  for(const {pos} of CITY.entries){
+    const first=createRepairKit(pos,walls,[],()=>.5)
+    const next=createRepairKit(pos,walls,[first],()=>.5)
+    assert.notDeepEqual(next.pos,first.pos)
+    assert.ok(Math.hypot(first.pos.x-pos.x,first.pos.y-pos.y)<600)
+    assert.ok(first.arrival&&!first.arrival.landed)
+  }
+  assert.equal(createRepairKit(CITY.playerSpawn,[{x:0,y:0,width:1600,height:1100}],[]),null)
 })

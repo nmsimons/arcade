@@ -3,7 +3,7 @@ import type { Helicopter, Jeep, Tank, Vector2 } from './types'
 import { JEEP_MAX_HEALTH, JEEP_TUNING } from './types.ts'
 import { rotX, rotY, rotZ } from '../hardVacuum/math.ts'
 import type { V3 } from '../model3d'
-import { contactDimensions, vehicleTerrain } from './terrain.ts'
+import { contactDimensions, vehicleTerrain, type VehicleGround } from './terrain.ts'
 import { createTireEffects, stepTireEffects } from './tireEffects.ts'
 
 export type Vehicle = Jeep | Tank | Helicopter
@@ -39,7 +39,7 @@ export const vehicleDamage = (vehicle: Vehicle, kind: VehicleKind) =>
 
 // Presentation owns its clock and particles. Drawing cannot advance combat or
 // consume its random sequence, and pausing leaves every visual exactly still.
-export function stepVehicleVisuals(visuals: VehicleVisuals, vehicles: readonly (readonly [Vehicle, VehicleKind])[], dt: number) {
+export function stepVehicleVisuals(visuals: VehicleVisuals, vehicles: readonly (readonly [Vehicle, VehicleKind])[], dt: number, ground?: VehicleGround) {
   if (dt <= 0) return
   visuals.time += dt
   visuals.sparks = visuals.sparks.filter(spark => {
@@ -56,7 +56,7 @@ export function stepVehicleVisuals(visuals: VehicleVisuals, vehicles: readonly (
     return smoke.age<smoke.life
   })
   for (const [vehicle, kind] of vehicles) {
-    if(kind==='jeep')stepTireEffects(visuals.tires,vehicle as Jeep,dt)
+    if(kind==='jeep')stepTireEffects(visuals.tires,vehicle as Jeep,dt,ground)
     const pose = vehiclePose(visuals, vehicle)
     if (vehicle.state !== 'active' && !(kind==='helicopter'&&vehicle.state==='incoming')) continue
     const c = Math.cos(vehicle.angle), s = Math.sin(vehicle.angle)
@@ -64,19 +64,22 @@ export function stepVehicleVisuals(visuals: VehicleVisuals, vehicles: readonly (
     const sideways = -vehicle.vel.x * s + vehicle.vel.y * c
     const turn = angleDelta(vehicle.angle, pose.angle) / dt
     const acceleration = ((vehicle.vel.x - pose.velocity.x) * c + (vehicle.vel.y - pose.velocity.y) * s) / dt
-    const ease = 1 - Math.exp(-8 * dt)
     const flying = kind === 'helicopter'
+    // The narrow lip of a curb passes under an axle in about 70 ms.
+    // Let the chassis follow that impulse without speeding up flight banking.
+    const responsive=ground && !flying
+    const ease=1-Math.exp(-(responsive?23:8)*dt)
     if(!flying){
-      const surface=vehicleTerrain(vehicle.pos,vehicle.angle,kind)
+      const surface=vehicleTerrain(vehicle.pos,vehicle.angle,kind,ground?.sample,kind==='jeep'?ground?.jeepScale:1)
       pose.roughness=surface.roughness
-      const groundEase=1-Math.exp(-20*dt)
+      const groundEase=1-Math.exp(-(responsive?40:20)*dt)
       pose.groundRoll+=(surface.roll-pose.groundRoll)*groundEase
       pose.groundPitch+=(surface.pitch-pose.groundPitch)*groundEase
       // A damped vertical spring adds a short settling bounce at a crest or dip.
       // Substeps keep the same stable suspension at low and high frame rates.
       for(let remaining=dt;remaining>1e-8;){
         const step=Math.min(remaining,1/120)
-        pose.liftVelocity+=((surface.height-pose.lift)*100-pose.liftVelocity*14)*step
+        pose.liftVelocity+=((surface.height-pose.lift)*(responsive?320:100)-pose.liftVelocity*(responsive?21:14))*step
         pose.lift+=pose.liftVelocity*step;remaining-=step
       }
       const {axle,halfWidth}=contactDimensions(kind)
@@ -84,7 +87,7 @@ export function stepVehicleVisuals(visuals: VehicleVisuals, vehicles: readonly (
         const x=i%2?axle:-axle,y=i<2?-halfWidth:halfWidth
         const plane=pose.lift+x*Math.sin(pose.groundPitch)-y*Math.sin(pose.groundRoll)
         const travel=clamp(plane-surface.heights[i],-3,3)
-        pose.suspension[i]+=(travel-pose.suspension[i])*(1-Math.exp(-16*dt))
+        pose.suspension[i]+=(travel-pose.suspension[i])*(1-Math.exp(-(responsive?36:16)*dt))
       }
     }
     const roll = flying ? clamp(sideways / 220 + turn * .09, -.26, .26)

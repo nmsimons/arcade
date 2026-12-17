@@ -26,6 +26,16 @@ export function controllerHavenAction(pressed: readonly number[], hasInteraction
   if (pressed.includes(teleport)) return 'teleport'
 }
 
+// Most keyboard frames have four empty gamepad slots. They need neither
+// button tracking nor new vectors. Keep the shared neutral sample immutable.
+const noButtons: readonly number[] = Object.freeze([])
+const centered = Object.freeze({ x: 0, y: 0 })
+const idle = Object.freeze({
+  connected: false, disconnected: false, unsupported: false,
+  pressed: noButtons, held: noButtons, navigation: null,
+  direction: centered, stickDirection: centered, scroll: 0, flight: Object.freeze(neutralController()),
+})
+
 /** Pure frame sampler: no browser, storage, game-state or audio dependencies. */
 export function createControllerReader(layout: ControllerLayout = DEFAULT_CONTROLLER_LAYOUT) {
   const CONTROLLER = layout.buttons
@@ -36,16 +46,23 @@ export function createControllerReader(layout: ControllerLayout = DEFAULT_CONTRO
     layout,
     reset() { context = undefined },
     sample(pads: readonly (ControllerPad | null)[], screen: string, now: number, focused = true) {
-      const supported = pads.filter((p): p is ControllerPad => !!p?.connected && p.mapping === 'standard')
-      const identity = (p: ControllerPad) => `${p.index}:${p.id}`
-      const pad = supported.find(p => identity(p) === active) ?? supported[0]
-      const next = pad && identity(pad), disconnected = active !== undefined && next !== active
-      const changed = next !== active
-      if (changed) { active = next; context = undefined; previous = new Set() }
+      let pad: ControllerPad | undefined, next: string | undefined, unsupported = false
+      for (const candidate of pads) {
+        if (!candidate?.connected) continue
+        if (candidate.mapping !== 'standard') { unsupported = true; continue }
+        const key = `${candidate.index}:${candidate.id}`
+        if (!pad || key === active) { pad = candidate; next = key }
+        if (key === active) break
+      }
+      const disconnected = active !== undefined && next !== active
+      if (next !== active) { active = next; context = undefined; previous.clear() }
+      // Report a lost controller once. Reconnection enters a fresh context
+      // so buttons already down cannot act until released.
+      if (!pad) return disconnected || unsupported ? { ...idle, disconnected, unsupported } : idle
       const down = new Set<number>()
-      const thrust = triggerPressure(pad?.buttons[CONTROLLER.thrust]?.value)
-      const reverse = triggerPressure(pad?.buttons[CONTROLLER.reverse]?.value)
-      pad?.buttons.forEach((button, index) => {
+      const thrust = triggerPressure(pad.buttons[CONTROLLER.thrust]?.value)
+      const reverse = triggerPressure(pad.buttons[CONTROLLER.reverse]?.value)
+      pad.buttons.forEach((button, index) => {
         // Both flight triggers are analog. Block even a partial pull across
         // screens until released, without a digital activation threshold.
         const pressed = index === CONTROLLER.thrust ? thrust > 0
@@ -53,11 +70,12 @@ export function createControllerReader(layout: ControllerLayout = DEFAULT_CONTRO
           : button.pressed || button.value >= .55
         if (pressed) down.add(index)
       })
-      const x = stickAxis(pad?.axes[screen === 'flight' ? layout.axes.turn : layout.axes.menuX]), y = stickAxis(pad?.axes[layout.axes.menuY])
-      const rawAxis = (index: number) => Number.isFinite(pad?.axes[index]) ? Math.max(-1, Math.min(1, pad!.axes[index])) : 0
+      const axes = pad.axes
+      const x = stickAxis(axes[screen === 'flight' ? layout.axes.turn : layout.axes.menuX]), y = stickAxis(axes[layout.axes.menuY])
+      const rawAxis = (index: number) => Number.isFinite(axes[index]) ? Math.max(-1, Math.min(1, axes[index])) : 0
       const rawX = rawAxis(layout.axes.menuX), rawY = rawAxis(layout.axes.menuY)
       const axisActive = screen === 'flight' ? x !== 0 : Math.hypot(rawX, rawY) > STICK_DEAD_ZONE
-      const scrollAxis = stickAxis(pad?.axes[layout.axes.scroll])
+      const scrollAxis = stickAxis(axes[layout.axes.scroll])
       const isMap = screen === 'map' || screen.startsWith('map:')
       const token = focused ? screen : 'unfocused'
       if (context !== token) {
@@ -70,7 +88,12 @@ export function createControllerReader(layout: ControllerLayout = DEFAULT_CONTRO
       if (!axisActive) axisBlocked = false
       if (scrollAxis === 0) scrollBlocked = false
       const held = (button: number) => focused && down.has(button) && !blocked.has(button)
-      const pressed = [...down].filter(button => held(button) && !previous.has(button))
+      const pressed: number[] = [], heldButtons: number[] = []
+      for (const button of down) {
+        if (!held(button)) continue
+        heldButtons.push(button)
+        if (!previous.has(button)) pressed.push(button)
+      }
       previous = down
       const direction = {
         x: focused && !axisBlocked ? x : 0,
@@ -88,9 +111,8 @@ export function createControllerReader(layout: ControllerLayout = DEFAULT_CONTRO
         menuDirection = desired
       } else menuDirection = null
       return {
-        connected: !!pad, disconnected,
-        unsupported: !pad && pads.some(p => p?.connected),
-        pressed, held: [...down].filter(held), navigation, direction,
+        connected: true, disconnected, unsupported: false,
+        pressed, held: heldButtons, navigation, direction,
         // Preserve the stick's angle before consumers choose direction sectors.
         // Movement/menu axes keep their existing per-axis response curve.
         stickDirection: focused && !axisBlocked && Math.hypot(rawX, rawY) > STICK_DEAD_ZONE

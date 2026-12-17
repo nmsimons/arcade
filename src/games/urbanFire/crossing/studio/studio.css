@@ -1,0 +1,399 @@
+.uf-studio {
+  --ink: #203931;
+  --paper: #f6f4e8;
+  --edge: #cbd0be;
+  --amber: #ffd47c;
+  display: grid;
+  grid-template: 'title title' 55px 'tools tools' 46px 'map side' minmax(0, 1fr) 'foot foot' 30px / minmax(0, 1fr) 268px;
+  width: 100vw;
+  height: 100dvh;
+  overflow: hidden;
+  background: #20332e;
+  color: var(--ink);
+  font:
+    14px/1.4 'Trebuchet MS',
+    Arial,
+    sans-serif;
+  text-align: left;
+  user-select: none;
+  letter-spacing: normal;
+}
+.uf-studio :is(header, nav, footer, .uf-zoom, .uf-district, .uf-saved) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.uf-studio header {
+  grid-area: title;
+  padding: 0 15px;
+  background: #182e29;
+  color: #f8f6e7;
+  border-bottom: 1px solid #0f231f;
+}
+.uf-studio strong {
+  font-size: 19px;
+  letter-spacing: -0.03em;
+}
+.uf-studio .uf-name {
+  font-size: 13px;
+  color: #c7d3c6;
+  padding-left: 15px;
+  margin-left: 10px;
+  border-left: 1px solid #ffffff4a;
+}
+.uf-studio .uf-spacer {
+  flex: 1;
+}
+.uf-studio .uf-saved {
+  font-size: 12px;
+  color: #abc9ba;
+  margin-right: 14px;
+}
+.uf-studio nav {
+  grid-area: tools;
+  background: #e9eadc;
+  padding: 0 15px;
+  border-bottom: 1px solid #bbc2ae;
+  overflow-x: auto;
+}
+.uf-studio nav i {
+  height: 20px;
+  margin-inline: 4px;
+  border-left: 1px solid #bdc6b4;
+}
+.uf-studio nav label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.uf-studio nav select {
+  width: 64px;
+  height: 30px;
+}
+.uf-studio svg,
+.uf-test-return svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2;
+  flex: none;
+}
+.uf-studio .uf-brand {
+  width: 24px;
+  height: 24px;
+  color: var(--amber);
+  margin-inline: 9px 4px;
+}
+.uf-studio button,
+.uf-test-return {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  white-space: nowrap;
+  color: inherit;
+  font:
+    600 13px/1.25 'Trebuchet MS',
+    Arial,
+    sans-serif;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  min-height: 32px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+.uf-studio button:disabled {
+  opacity: 0.34;
+  cursor: default;
+}
+.uf-studio button:not(:disabled):hover {
+  background: #24393215;
+}
+.uf-studio button[aria-pressed='true'],
+.uf-studio .uf-apply,
+.uf-studio .uf-apply:hover {
+  background: #294a3e;
+  color: var(--paper);
+  border-color: #294a3e;
+}
+.uf-studio :is(header, .uf-zoom) button:hover:not(:disabled) {
+  background: #eefbe528;
+}
+.uf-studio header .uf-play,
+.uf-studio header .uf-play:hover:not(:disabled) {
+  background: var(--amber);
+  color: var(--ink);
+  margin-left: 10px;
+  padding: 8px 15px;
+}
+.uf-studio button:focus-visible,
+.uf-studio :is(input, select):focus-visible,
+.uf-test-return:focus-visible {
+  outline: 2px solid #48b697;
+  outline-offset: 1px;
+}
+.uf-studio main {
+  grid-area: map;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.uf-studio main > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  outline: 0;
+  touch-action: none;
+}
+.uf-studio main[data-tool='Pan'] > canvas {
+  cursor: grab;
+}
+.uf-studio main[data-tool='Pan'] > canvas:active {
+  cursor: grabbing;
+}
+.uf-studio main:not([data-tool='Pan'], [data-tool='Select']) > canvas {
+  cursor: crosshair;
+}
+.uf-studio .uf-district,
+.uf-studio .uf-zoom,
+.uf-studio .uf-scope,
+.uf-test-return {
+  position: absolute;
+  z-index: 1;
+  background: #162c27ef;
+  color: #fffae6;
+  box-shadow: 0 2px 9px #17241940;
+  border: 1px solid #fdfae332;
+  border-radius: 6px;
+}
+.uf-studio .uf-district {
+  left: 16px;
+  top: 16px;
+  padding: 8px 12px;
+  pointer-events: none;
+  font-size: 13px;
+  font-weight: 600;
+}
+.uf-studio .uf-district svg {
+  color: var(--amber);
+}
+.uf-studio .uf-scope {
+  left: 16px;
+  bottom: 16px;
+  padding: 4px;
+  overflow: hidden;
+}
+.uf-studio .uf-scope canvas {
+  width: clamp(100px, 14vw, 160px);
+  cursor: crosshair;
+  display: block;
+  border-radius: 3px;
+}
+.uf-studio .uf-zoom {
+  bottom: 16px;
+  right: 16px;
+  padding: 3px;
+  gap: 0;
+}
+.uf-studio .uf-zoom button {
+  padding-inline: 8px;
+}
+.uf-studio aside {
+  grid-area: side;
+  overflow: auto;
+  background: var(--paper);
+  padding: 20px 18px;
+  scrollbar-width: thin;
+  scrollbar-color: #a7b19b transparent;
+}
+.uf-studio .uf-tag {
+  font:
+    700 10px/1.35 ui-monospace,
+    monospace;
+  letter-spacing: 0.12em;
+  color: #62776b;
+  text-transform: uppercase;
+}
+.uf-studio h2 {
+  font:
+    700 24px/1.2 'Trebuchet MS',
+    Arial,
+    sans-serif;
+  margin-top: 4px;
+  letter-spacing: -0.025em;
+  text-transform: capitalize;
+}
+.uf-studio .uf-stats,
+.uf-studio aside p {
+  font-size: 12px;
+  color: #5a6b5e;
+  line-height: 1.5;
+}
+.uf-studio .uf-stats {
+  margin-top: 5px;
+}
+.uf-studio section {
+  display: grid;
+  gap: 12px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--edge);
+}
+.uf-studio section:last-child {
+  border: 0;
+}
+.uf-studio aside section > .uf-tag:not(:first-child) {
+  border-top: 1px solid var(--edge);
+  padding-top: 17px;
+  margin-top: 4px;
+}
+.uf-studio label {
+  font-size: 12px;
+  font-weight: 600;
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.uf-studio input:not([type='checkbox'], [type='file']),
+.uf-studio select {
+  width: 100%;
+  min-width: 0;
+  background: #fffef8;
+  color: var(--ink);
+  border: 1px solid #b9c3b4;
+  border-radius: 4px;
+  height: 34px;
+  padding-inline: 8px;
+  font:
+    14px 'Trebuchet MS',
+    Arial,
+    sans-serif;
+}
+.uf-studio .uf-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.uf-studio .uf-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.uf-studio .uf-check input {
+  accent-color: #355649;
+  width: 16px;
+  height: 16px;
+}
+.uf-studio aside button {
+  border-color: #c0c7b7;
+  background: #edefe4;
+  white-space: normal;
+  min-height: 35px;
+}
+.uf-studio .uf-delete {
+  color: #93432e;
+  background: none;
+  border-color: #d4c5b5;
+}
+.uf-studio .uf-warning {
+  background: #ffe5bb;
+  border-color: #e0bd89;
+  color: #81452b;
+}
+.uf-studio footer {
+  grid-area: foot;
+  padding: 0 16px;
+  font-size: 12px;
+  color: #f6f3df;
+}
+.uf-studio footer .uf-shortcuts {
+  color: #bdcbc1;
+}
+.uf-studio output {
+  min-width: 105px;
+  text-align: right;
+  color: var(--amber);
+  font:
+    12px ui-monospace,
+    monospace;
+}
+.uf-test-return {
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 9px 16px;
+}
+@media (max-width: 960px) {
+  .uf-studio {
+    grid-template-columns: minmax(0, 1fr) 236px;
+  }
+  .uf-studio .uf-name,
+  .uf-studio .uf-shortcuts {
+    display: none;
+  }
+  .uf-studio :is(header, nav) {
+    padding-inline: 7px;
+    gap: 2px;
+  }
+  .uf-studio nav button {
+    padding-inline: 7px;
+  }
+}
+@media (max-width: 720px) {
+  .uf-studio {
+    grid-template: 'title' 46px 'tools' 43px 'map' minmax(120px, 1fr) 'side' minmax(0, 30vh) 'foot' 35px/100%;
+  }
+  .uf-studio header,
+  .uf-studio nav {
+    overflow: auto;
+    white-space: nowrap;
+  }
+  .uf-studio header .uf-saved,
+  .uf-studio .uf-brand,
+  .uf-studio .uf-scope,
+  .uf-studio footer output {
+    display: none;
+  }
+  .uf-studio header button {
+    padding-inline: 6px;
+  }
+  .uf-studio strong {
+    font-size: 15px;
+  }
+  .uf-studio aside {
+    padding: 10px 14px;
+  }
+  .uf-studio h2 {
+    font-size: 19px;
+  }
+  .uf-studio .uf-district {
+    left: 8px;
+    top: 8px;
+  }
+  .uf-studio .uf-zoom {
+    right: 8px;
+    bottom: 8px;
+  }
+}
+
+.uf-studio .uf-alert {
+  background: #f8e2bd;
+  color: #7c341c;
+  padding: 9px;
+  border-radius: 4px;
+  margin-bottom: 12px;
+}
+.uf-studio .uf-surfaces {
+  display: grid;
+  gap: 5px;
+}
+.uf-studio .uf-surfaces button {
+  justify-content: flex-start;
+}
+.uf-studio .uf-surfaces kbd {
+  margin-left: auto;
+  font-size: 11px;
+  opacity: 0.77;
+}

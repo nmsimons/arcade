@@ -9,8 +9,8 @@ import { sounds } from './sound'
 import { ExpeditionHud, ExpeditionOverlay, StationSurveyControls } from './expeditionUi'
 import { DevelopmentPanel } from './DevelopmentPanel'
 import { havenPosition, regionForRoom } from './campaign'
-import { interaction, newExpedition, sectorAt } from './expedition'
-import { havenDockStencilVisible } from './campaignFloor'
+import { interaction, newExpedition, sectorAt, type Expedition } from './expedition'
+import { GL_DOCK_LABEL_OFFSET, havenDockStencilVisible } from './campaignFloor'
 import { createExpeditionSaveSession } from './expeditionSave'
 import { createGameSession } from './gameSession'
 import type { GameCommand } from './gameSession'
@@ -19,6 +19,9 @@ import { surveyView } from './surveyView'
 import { RED_ROCK_DETONATION_DELAY } from './tuning'
 import { FLIGHT_KEYS, flightInput } from './flightInput'
 import { drawHardVacuumFrame } from './render'
+import { FlightScene } from './webgl/scene'
+import { KeyboardDialog } from './KeyboardDialog'
+import { FlightMotion } from './flightMotion'
 import { flightCameraZoom } from './flightCamera'
 import { stepShipAppearance, stepHullSparks } from './shipRender'
 import { controllerHavenAction, createControllerReader } from './controllerInput'
@@ -49,12 +52,14 @@ export function HardVacuumGame({ onExit }: HardVacuumGameProps) {
   </>
 }
 
-function HardVacuumFlight({ onExit, training, active = true, returnToExpedition = false, onTraining, music }: HardVacuumGameProps & {
-  training:boolean;active?:boolean;returnToExpedition?:boolean;onTraining?:(fromPause:boolean)=>void
+export function HardVacuumFlight({ onExit, preview, training, active: visible = true, returnToExpedition = false, onTraining, music }: HardVacuumGameProps & {
+  preview?:Expedition;training:boolean;active?:boolean;returnToExpedition?:boolean;onTraining?:(fromPause:boolean)=>void
   music?:ReturnType<typeof useGameMusic>
 }) {
   const rootRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const [graphicsFailed,setGraphicsFailed]=useState(false)
+  const active=visible && !graphicsFailed
   const [controller] = useState(createControllerReader)
   const CONTROLLER = controller.layout.buttons
   const [controllerConnected, setControllerConnected] = useState(false)
@@ -63,8 +68,17 @@ function HardVacuumFlight({ onExit, training, active = true, returnToExpedition 
   const controllerConnectedRef = useRef(false)
   const focusedRef = useRef(true)
   const canvasSizeRef = useRef({ width: 800, height: 600 })
-  const [saveSession] = useState(createExpeditionSaveSession)
-  const [session] = useState(() => createGameSession(saveSession.load.status === 'valid' ? saveSession.load.expedition : newExpedition(), { seed: Date.now() >>> 0, training }))
+  // A Studio test never opens a pilot's save, including the backup and
+  // recovery paths. The temporary world dies with its iframe.
+  const [saveSession] = useState(()=>preview
+    ? createExpeditionSaveSession(()=>({getItem:()=>null,setItem:()=>{}}))
+    : createExpeditionSaveSession())
+  const [session] = useState(() => {
+    const initial = preview ?? (saveSession.load.status === 'valid' ? saveSession.load.expedition : newExpedition())
+    const game = createGameSession(initial, { seed: preview ? 713 : Date.now() >>> 0, training })
+    if(preview)game.command({type:'start'})
+    return game
+  })
   const [view, setView] = useState(() => session.snapshot())
   const { gameState, expedition, shields, hud, lostCredits } = view
   const [hasSave, setHasSave] = useState(saveSession.load.status === 'valid')
@@ -83,13 +97,13 @@ function HardVacuumFlight({ onExit, training, active = true, returnToExpedition 
   const devOpenRef = useRef(false)
   const [devMapRevealed, setDevMapRevealed] = useState(false)
   const persistExpedition = useCallback((state = session.expedition) => {
-    if (training) return true
+    if (training || preview) return true
     const result = saveSession.save(state)
     if (result.status === 'saved') {
       setSaveIssue(''); setExitSaveFailed(false); setHasSave(true)
     } else if ('message' in result) setSaveIssue(result.message)
     return result.status === 'saved' || result.status === 'inactive'
-  }, [saveSession, session, training])
+  }, [saveSession, session, training, preview])
   const flushEvents = useCallback(() => {
     let publish = false, persist = false
     for (const event of session.drainEvents()) {
@@ -136,7 +150,10 @@ function HardVacuumFlight({ onExit, training, active = true, returnToExpedition 
     const zoom = flightCameraZoom(width, height)
     const x = ship.pos.x + ((event.clientX - bounds.left) * width / bounds.width - width / 2) / zoom
     const y = ship.pos.y + ((event.clientY - bounds.top) * height / bounds.height - height / 2) / zoom
-    if (Math.abs(x - target.x) <= 75 && Math.abs(y - target.y) <= 24 / zoom) {
+    // Keep the original centre hit area as well as the lettering below
+    // the ship on the recessed WebGL deck.
+    const offset=action.kind==='dock' ? GL_DOCK_LABEL_OFFSET : 0
+    if (Math.abs(x - target.x) <= 75 && y >= target.y - 24 / zoom && y <= target.y + offset + 24 / zoom) {
       event.currentTarget.focus({ preventScroll: true })
       dispatch({ type: 'interact' })
     }
@@ -176,7 +193,7 @@ function HardVacuumFlight({ onExit, training, active = true, returnToExpedition 
     mapFocusRef.current = undefined; setMapZoom(mapZoomRef.current)
   }, [])
   const panSurvey = (dx: number, dy: number) => {
-    if (mapZoomRef.current === 1) return
+    if (mapZoomRef.current === 1 || (!dx && !dy)) return
     const pos = session.mode === 'menu' ? session.expedition.position : session.refs.shipRef.current.pos
     const { width, height } = canvasSizeRef.current
     const survey = surveyView(pos, width, height, mapOverviewRef.current, mapZoomRef.current, mapFocusRef.current)
@@ -325,18 +342,54 @@ function HardVacuumFlight({ onExit, training, active = true, returnToExpedition 
     return () => { sounds.stopThrust(); sounds.stopStoreMusic(); sounds.stopRepairHum(); sounds.stopPhaser(true); sounds.stopRadiation() }
   }, [active, gameState, devOpen, mapOpen])
   useEffect(() => {
-    if (!active) return
-    const canvas = canvasRef.current, ctx = canvas?.getContext('2d')
-    if (!canvas || !ctx) return
-    const resize = () => { canvas.width = window.innerWidth; canvas.height = window.innerHeight; canvasSizeRef.current = { width: canvas.width, height: canvas.height } }
+    if (!visible) return
+    if (graphicsFailed) {
+      // The recovery dialog still needs gamepad navigation, but the
+      // simulation must not advance while there is no drawable surface.
+      let id=requestAnimationFrame(poll)
+      function poll(time:number) {
+        pollController(time,0)
+        id=requestAnimationFrame(poll)
+      }
+      return ()=>cancelAnimationFrame(id)
+    }
+    const canvas = canvasRef.current
+    if (!canvas) return
+    let rafId=0, lastTime=0
+    const fail = () => {
+      cancelAnimationFrame(rafId)
+      session.clock.reset()
+      if (session.mode==='playing') {
+        setSurveyOpen(false)
+        dispatch({type:'pause'})
+      }
+      setGraphicsFailed(true)
+    }
+    let scene:FlightScene
+    try { scene=new FlightScene(canvas) }
+    catch (error) {
+      console.warn('Hard Vacuum could not start WebGL 2.',error)
+      fail()
+      return
+    }
+    canvas.addEventListener('webglcontextlost',fail)
+    // The backing store retains the paused view. Poll input and advance the
+    // clock on every RAF, but only repaint a frozen frame after a change.
+    let frozen: { mode: string; map: boolean; overview: boolean; zoom: number; focus?: Vector2; controller: boolean } | undefined
+    const invalidate = () => { frozen = undefined }
+    const resize = () => { invalidate(); canvasSizeRef.current = { width: window.innerWidth, height: window.innerHeight } }
     resize(); window.addEventListener('resize', resize)
-    let rafId = 0, lastTime = 0
+    const motion = new FlightMotion()
+    const refs = session.refs
+    const flying = () => session.mode === 'playing' && !mapOpenRef.current && !devOpenRef.current && !session.expedition.campaign.journey?.riding
+    const sample = () => motion.beforeStep(refs.shipRef.current,refs.rocksRef.current,refs.runtimeRef.current.objects)
     const animate = (timestamp: number) => {
       const dt = Math.min(lastTime ? (timestamp - lastTime) / 1000 : 0, 1 / 30); lastTime = timestamp
       pollController(timestamp, dt)
-      session.advance(timestamp); flushEvents()
-      const refs = session.refs, appearance = refs.shipAppearanceRef.current
-      if (!devOpenRef.current && !mapOpenRef.current && session.mode === 'playing' && !session.expedition.campaign.journey?.riding) {
+      const interpolate = motion.active(timestamp,dt,flying())
+      session.advance(timestamp,interpolate ? sample : undefined); flushEvents()
+      const appearance = refs.shipAppearanceRef.current
+      if (flying()) {
         stepShipAppearance(appearance, refs.keysRef.current, dt, refs.shipRef.current.angularVelocity, refs.controllerRef.current)
         const controls = flightInput(refs.keysRef.current, refs.controllerRef.current)
         const thrustLevel = Math.max(controls.forward, controls.reverse, Math.abs(controls.strafe) * .5, Math.abs(appearance.turn) * .25)
@@ -344,20 +397,46 @@ function HardVacuumFlight({ onExit, training, active = true, returnToExpedition 
         else sounds.stopThrust()
         refs.debrisRef.current.push(...stepHullSparks(appearance, refs.shipRef.current, session.expedition.shields, dt, session.expedition.impactShieldInstalled))
       } else { appearance.turn = 0; sounds.stopThrust(); stepShipAppearance(appearance, new Set(), dt); appearance.sparkDelay = 0 }
-      drawHardVacuumFrame({
-        ...refs, ctx, gameState: session.mode, nowMs: session.timeMs,
-        expedition: session.expedition, expeditionRuntime: refs.runtimeRef.current,
+      if (mapOpenRef.current || session.mode === 'paused' || session.mode === 'complete') {
+        if (frozen && frozen.mode === session.mode && frozen.map === mapOpenRef.current &&
+            frozen.overview === mapOverviewRef.current && frozen.zoom === mapZoomRef.current &&
+            frozen.focus === mapFocusRef.current && frozen.controller === controllerConnectedRef.current) {
+          rafId = requestAnimationFrame(animate)
+          return
+        }
+        frozen = { mode: session.mode, map: mapOpenRef.current, overview: mapOverviewRef.current,
+          zoom: mapZoomRef.current, focus: mapFocusRef.current, controller: controllerConnectedRef.current }
+      } else invalidate()
+      const substep = session.clock.substepSeconds
+      const smooth = interpolate && flying()
+      const frame: Parameters<typeof drawHardVacuumFrame>[0] = {
+        ...refs, scene, gameState: session.mode, nowMs: session.timeMs,
+        shipRef: smooth ? {current:motion.ship(refs.shipRef.current,substep)} : refs.shipRef,
+        motion: smooth ? motion : undefined,
+        expedition: session.expedition, expeditionRuntime: { ...refs.runtimeRef.current,
+          elapsed: refs.runtimeRef.current.elapsed + substep },
         training: session.training, floorHint: (action,key)=>controlHint(controllerConnectedRef.current,action,key,controller.layout),
         mapOpen: mapOpenRef.current, mapOverview: mapOverviewRef.current, mapZoom: mapZoomRef.current, mapFocus: mapFocusRef.current,
         mapRevealed: import.meta.env.DEV && devMapRevealed, canvasSizeRef, RED_ROCK_DETONATION_DELAY,
         bots: refs.botsRef.current, shipAppearance: appearance, shields: session.expedition.shields,
-
-      })
+      }
+      try { drawHardVacuumFrame(frame) }
+      catch (error) {
+        console.warn('Hard Vacuum lost its WebGL surface.',error)
+        fail()
+        return
+      }
       rafId = requestAnimationFrame(animate)
     }
     rafId = requestAnimationFrame(animate)
-    return () => { cancelAnimationFrame(rafId); window.removeEventListener('resize', resize); sounds.stopRepairHum(true); sounds.stopRadiation() }
-  }, [active, session, flushEvents, devMapRevealed, controller])
+    return () => {
+      canvas.removeEventListener('webglcontextlost',fail)
+      scene.dispose()
+      cancelAnimationFrame(rafId)
+      window.removeEventListener('resize', resize)
+      sounds.stopRepairHum(true)
+    }
+  }, [visible, graphicsFailed, session, flushEvents, devMapRevealed, controller, dispatch, setSurveyOpen])
   useEffect(() => {
     if (active && gameState === 'playing' && !mapOpen && !devOpen) canvasRef.current?.focus({ preventScroll: true })
   }, [active, gameState, mapOpen, devOpen])
@@ -406,20 +485,43 @@ function HardVacuumFlight({ onExit, training, active = true, returnToExpedition 
   const holdButtonClass =
     'touch-none select-none min-w-12 w-12 h-12 sm:min-w-16 sm:w-16 sm:h-16 rounded-full border-2 border-white/45 bg-black/65 text-white text-xl font-bold active:border-[#00ff88] active:bg-[#00ff88]/30'
 
-  if (!active) return null
+  if (!visible) return null
+  if (graphicsFailed) {
+    const retry=()=>{setExitSaveFailed(false);setGraphicsFailed(false)}
+    const exit=training ? leaveGame : exitToGameSelect
+    return <div ref={rootRef} className="hard-vacuum relative w-screen h-screen bg-[#050808] font-mono">
+      <KeyboardDialog label="WebGL unavailable" focusKey="graphics-error" onClose={exit}>
+        <div className="menu-surface max-w-lg">
+          <p className="text-xs text-[#00ff88] tracking-widest">HARD VACUUM</p>
+          <h2 className="mt-3 text-2xl">WebGL 2 required</h2>
+          <p className="mt-4 text-sm text-white/70 leading-relaxed">
+            {gameState==='menu' ? 'The game couldn’t start its graphics.' : 'Your flight is paused.'}
+            {' '}Try again or check that hardware acceleration is enabled in your browser.
+          </p>
+          {exitSaveFailed && <p role="alert" className="mt-4 text-sm text-[#ffbd69]">{saveIssue}</p>}
+          <div className="mt-6 flex flex-wrap gap-3">
+            <button className="menu-button" onClick={retry} data-initial-focus>Retry graphics</button>
+            <button className="menu-button" onClick={exit}>{training ? 'Leave training' : gameState==='menu' ? 'Back to game selector' : 'Save & exit'}</button>
+            {exitSaveFailed && <button className="menu-button" onClick={leaveGame}>Exit without saving</button>}
+          </div>
+        </div>
+      </KeyboardDialog>
+    </div>
+  }
 
   return (
     <ControlHintsContext.Provider value={{ connected: controllerConnected, layout: controller.layout }}>
     <div ref={rootRef} data-controller-connected={controllerConnected} className="hard-vacuum relative w-screen h-screen overflow-hidden font-mono"
       onPointerDownCapture={event => { if (event.nativeEvent.isTrusted) sounds.init() }}
       onKeyDownCapture={event => { if (event.nativeEvent.isTrusted) sounds.init() }}>
-      <canvas ref={canvasRef} tabIndex={-1} onPointerDown={interactWithFloor} aria-label={`Hard Vacuum flight controls. Best with a controller. ${controllerTurnLabel(controller.layout)}. ${controllerFlightHelp(controller.layout).map(({action,label}) => `${controllerButtonLabel(CONTROLLER[action])}: ${label}`).join('. ')}. On a keyboard, use WASD or arrows to fly.`} className="absolute inset-0 outline-none" />
+      <canvas ref={canvasRef} data-vacuum-scene="webgl" tabIndex={-1} onPointerDown={interactWithFloor} aria-label={`Hard Vacuum flight controls. Best with a controller. ${controllerTurnLabel(controller.layout)}. ${controllerFlightHelp(controller.layout).map(({action,label}) => `${controllerButtonLabel(CONTROLLER[action])}: ${label}`).join('. ')}. On a keyboard, use WASD or arrows to fly.`} className="absolute inset-0 outline-none" />
+
 
       <div hidden={devOpen} inert={devOpen}>
       {training ? gameState==='playing' && <TrainingHud credits={expedition.credits+expedition.banked} connected={!!hud.radio} onPause={()=>tapVirtualKey('p')} onLog={()=>tapVirtualKey('g')} /> : <ExpeditionHud state={expedition} gameState={gameState} shields={shields} hud={hud} mapOpen={mapOpen} saveIssue={saveIssue} onJournal={() => tapVirtualKey('g')} onMap={() => setSurveyOpen(!mapOpenRef.current)} onBlaster={shootBlaster} onTeleport={teleportHome} onPause={() => tapVirtualKey('p')} />}
 
       {gameState === 'playing' && !mapOpen && (
-        <div className="absolute inset-x-0 bottom-4 z-30 flex items-end justify-between px-4 lg:hidden pointer-events-none">
+        <div className="hv-thumbs absolute inset-x-0 bottom-4 z-30 flex items-end justify-between px-4 lg:hidden pointer-events-none">
           <div className="flex items-end gap-2 pointer-events-auto">
             <button
               type="button"

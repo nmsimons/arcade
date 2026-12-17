@@ -57,9 +57,25 @@ export interface HavenContact { hit: boolean; speed: number; point: Vector2 }
 /** Contact impulses use the velocity of the struck leaf, including its hinge
  * motion. This also handles a stationary tender opening into loose objects. */
 export function collideHaven(body: TetherBody, previous: HavenPose, current: HavenPose, dt: number, restitution=.35): HavenContact {
+  return havenContactSolver(previous,current,dt,restitution)(body)
+}
+
+/** One solver per physics step. All bodies and separation passes see the
+ * same rigid leaves. Avoid building either mesh until something is close. */
+export function havenContactSolver(previous: HavenPose, current: HavenPose, dt: number, restitution=.35) {
+  let shapes: Vector2[][] | undefined, oldShapes: Vector2[][] | undefined
+  return (body: TetherBody): HavenContact => {
+    if (body.socketId || Math.hypot(body.pos.x-current.pos.x,body.pos.y-current.pos.y)>HAVEN_RADIUS+body.radius+35) {
+      return {hit:false,speed:0,point:{...body.pos}}
+    }
+    shapes ??= havenColliders(current)
+    oldShapes ??= havenColliders(previous)
+    return resolveLeafContacts(body,shapes,oldShapes,dt,restitution)
+  }
+}
+
+function resolveLeafContacts(body:TetherBody, shapes:Vector2[][], oldShapes:Vector2[][], dt:number, restitution:number) {
   const result: HavenContact={hit:false,speed:0,point:{...body.pos}}
-  if (body.socketId || Math.hypot(body.pos.x-current.pos.x,body.pos.y-current.pos.y)>HAVEN_RADIUS+body.radius+35) return result
-  const shapes=havenColliders(current), oldShapes=havenColliders(previous)
   for (let pass=0;pass<3;pass++) {
     let adjusted=false
     for (let k=0;k<shapes.length;k++) {

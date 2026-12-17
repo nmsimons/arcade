@@ -121,22 +121,22 @@ export function aimTank(tank: Tank, jeep: Jeep, squad: Tank[], walls: Wall[], dt
   return clear(muzzle, target, friendWalls) ? muzzle : null
 }
 
-export function flyHelicopter(heli: Helicopter, jeep: Jeep, contact: Contact, walls: Wall[], dt: number) {
+export function flyHelicopter(heli: Helicopter, jeep: Jeep, contact: Contact, walls: Wall[], dt: number, bounds: { width:number; height:number } = FIELD) {
   if(heli.state!=='active')return false
   const radial = Math.atan2(heli.pos.y - contact.pos.y, heli.pos.x - contact.pos.x)
   let goal = { x: contact.pos.x + Math.cos(radial + heli.orbit * .6) * 220, y: contact.pos.y + Math.sin(radial + heli.orbit * .6) * 220 }
   // Orbit toward an open firing lane when a building shields the target.
   for (let i = 0; i < 10; i++) {
     const a = radial + heli.orbit * (.6 + i * .3)
-    const candidate = { x: clamp(contact.pos.x + Math.cos(a) * 220, 40, FIELD.width - 40), y: clamp(contact.pos.y + Math.sin(a) * 220, 40, FIELD.height - 40) }
+    const candidate = { x: clamp(contact.pos.x + Math.cos(a) * 220, 40, bounds.width - 40), y: clamp(contact.pos.y + Math.sin(a) * 220, 40, bounds.height - 40) }
     goal = candidate
     if (clear(candidate, contact.pos, walls)) break
   }
   const dist = Math.max(1, distance(heli.pos, goal)), blend = 1 - Math.exp(-dt * 1.4)
   heli.vel.x += ((goal.x - heli.pos.x) / dist * 82 - heli.vel.x) * blend
   heli.vel.y += ((goal.y - heli.pos.y) / dist * 82 - heli.vel.y) * blend
-  heli.pos.x = clamp(heli.pos.x + heli.vel.x * dt, 20, FIELD.width - 20)
-  heli.pos.y = clamp(heli.pos.y + heli.vel.y * dt, 20, FIELD.height - 20)
+  heli.pos.x = clamp(heli.pos.x + heli.vel.x * dt, 20, bounds.width - 20)
+  heli.pos.y = clamp(heli.pos.y + heli.vel.y * dt, 20, bounds.height - 20)
   const visible = distance(heli.pos, jeep.pos) < 340 && clear(heli.pos, jeep.pos, walls)
   heli.losTimeMs = visible ? heli.losTimeMs + dt * 1000 : 0
   const target = visible ? intercept(heli.pos, jeep.pos, jeep.vel, 220) : goal

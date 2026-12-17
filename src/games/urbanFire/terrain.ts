@@ -32,21 +32,25 @@ export function terrainAt(pos:Vector2,patches:readonly TerrainPatch[]=TERRAIN){
   return {roughness,height}
 }
 
+export type GroundSampler=(point:Vector2)=>{height:number;roughness:number;loose?:boolean}
+export type VehicleGround={sample:GroundSampler;jeepScale:number}
 export type GroundVehicleKind='jeep'|'tank'
 export const contactDimensions=(kind:GroundVehicleKind)=>kind==='jeep'?{axle:7,halfWidth:9}:{axle:12,halfWidth:13}
 
 /** Sample the four wheel/track contacts and the chassis center. Both physics
  * and the suspension use this exact surface, including feathered transitions. */
-export function vehicleTerrain(pos:Vector2,angle:number,kind:GroundVehicleKind,patches:readonly TerrainPatch[]=TERRAIN){
-  const {axle,halfWidth}=contactDimensions(kind),c=Math.cos(angle),s=Math.sin(angle)
-  const contacts=[-1,1].flatMap(side=>[-axle,axle].map(x=>terrainAt({
-    x:pos.x+x*c-side*halfWidth*s,y:pos.y+x*s+side*halfWidth*c},patches)))
-  const center=terrainAt(pos,patches)
+export function vehicleTerrain(pos:Vector2,angle:number,kind:GroundVehicleKind,patches:readonly TerrainPatch[]|GroundSampler=TERRAIN,scale=1){
+  const sample:GroundSampler=typeof patches==='function'?patches:p=>terrainAt(p,patches)
+  const {axle,halfWidth}=contactDimensions(kind),c=Math.cos(angle)*scale,s=Math.sin(angle)*scale
+  const contacts=[-1,1].flatMap(side=>[-axle,axle].map(x=>sample({
+    x:pos.x+x*c-side*halfWidth*s,y:pos.y+x*s+side*halfWidth*c})))
+  const center=sample(pos)
   const roughness=Math.max(center.roughness*.7,contacts.reduce((sum,p)=>sum+p.roughness,0)/4)
-  const heights=contacts.map(p=>p.height)
+  // Suspension and wheel travel are in local vehicle units.
+  const heights=contacts.map(p=>p.height/scale)
   const front=(heights[1]+heights[3])/2,rear=(heights[0]+heights[2])/2
   const left=(heights[0]+heights[1])/2,right=(heights[2]+heights[3])/2
-  return {roughness,heights,height:center.height*.35+(front+rear)*.325,
+  return {roughness,heights,height:center.height/scale*.35+(front+rear)*.325,
     pitch:clamp(Math.atan2(front-rear,axle*2),-.3,.3),roll:clamp(-Math.atan2(right-left,halfWidth*2),-.27,.27)}
 }
 

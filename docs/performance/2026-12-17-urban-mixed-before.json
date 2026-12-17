@@ -1,0 +1,204 @@
+{
+  "label": "259b0dd9",
+  "recordedAt": "2026-12-17T15:09:31.378Z",
+  "profiling": false,
+  "seed": 713,
+  "scenario": "mixed",
+  "revision": "259b0dd9",
+  "fixture": "Production adapter with wave-five reinforcements and 99 starting armor; normal AI, physics and controls.",
+  "hardware": {
+    "platform": "darwin",
+    "arch": "arm64",
+    "cpu": "Apple M5 Pro",
+    "logicalCPUs": 18
+  },
+  "browser": "153.0.8010.12",
+  "channel": "headless-shell",
+  "viewport": {
+    "width": 1280,
+    "height": 800,
+    "dpr": 1
+  },
+  "headless": true,
+  "gpuRequested": false,
+  "gpu": {
+    "devices": [
+      {
+        "vendorId": 65535,
+        "deviceId": 65535,
+        "vendorString": "Google Inc. (Google)",
+        "deviceString": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver-5.0.0)",
+        "driverVendor": "SwANGLE",
+        "driverVersion": "5.0.0"
+      }
+    ],
+    "features": {
+      "2d_canvas": "unavailable_software",
+      "direct_rendering_display_compositor": "disabled_off_ok",
+      "gpu_compositing": "disabled_software",
+      "multiple_raster_threads": "enabled_on",
+      "opengl": "disabled_off",
+      "rasterization": "disabled_software",
+      "raw_draw": "disabled_off_ok",
+      "skia_graphite": "disabled_off",
+      "trees_in_viz": "disabled_off",
+      "video_decode": "disabled_software",
+      "video_encode": "disabled_software",
+      "webgl": "unavailable_software",
+      "webgpu": "unavailable_software",
+      "webnn": "unavailable_software"
+    },
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver-5.0.0)"
+  },
+  "method": "3 fresh production-adapter episodes: 450 warmup callbacks, then 300 sampled game RAF callbacks after driving/firing, then 60 paused callbacks. The game callback is identified by its battlefield draw; unrelated app/menu RAF callbacks are excluded. Transition latency includes browser/Playwright scheduling. No synthetic clock or developer hooks.",
+  "episodes": [
+    {
+      "deployMs": 259.8538329999974,
+      "pauseMs": 19.447375000003376,
+      "resumeMs": 24.829375000001164,
+      "cityBuilds": 1,
+      "lastHostiles": "7 HOSTILES",
+      "playing": {
+        "work": {
+          "samples": 305,
+          "mean": 4.374098360343058,
+          "p50": 4.299999952316284,
+          "p95": 5.299999952316284,
+          "p99": 5.800000071525574,
+          "max": 11.700000047683716
+        },
+        "frameInterval": {
+          "samples": 304,
+          "mean": 16.665789473684214,
+          "p50": 16.69999999999891,
+          "p95": 16.700000000000728,
+          "p99": 16.80000000000109,
+          "max": 16.80000000000109
+        }
+      },
+      "paused": {
+        "work": {
+          "samples": 62,
+          "mean": 0.04193547848732241,
+          "p50": 0,
+          "p95": 0.10000002384185791,
+          "p99": 0.10000002384185791,
+          "max": 0.20000004768371582
+        },
+        "frameInterval": {
+          "samples": 61,
+          "mean": 16.66557377049178,
+          "p50": 16.69999999999891,
+          "p95": 16.700000000000728,
+          "p99": 16.799999999999272,
+          "max": 16.80000000000109
+        }
+      },
+      "heap": {
+        "usedSize": 5439960,
+        "totalSize": 6356992,
+        "embedderHeapUsedSize": 1063528,
+        "backingStorageSize": 2274075
+      }
+    },
+    {
+      "deployMs": 47.07066599999962,
+      "pauseMs": 3.925374999998894,
+      "resumeMs": 48.61712499999703,
+      "cityBuilds": 1,
+      "lastHostiles": "7 HOSTILES",
+      "playing": {
+        "work": {
+          "samples": 305,
+          "mean": 4.397704917485597,
+          "p50": 4.200000047683716,
+          "p95": 5.200000047683716,
+          "p99": 5.700000047683716,
+          "max": 11.699999928474426
+        },
+        "frameInterval": {
+          "samples": 304,
+          "mean": 16.66578947368421,
+          "p50": 16.69999999999891,
+          "p95": 16.700000000000728,
+          "p99": 16.799999999999272,
+          "max": 16.80000000000109
+        }
+      },
+      "paused": {
+        "work": {
+          "samples": 61,
+          "mean": 0.04590164051681268,
+          "p50": 0,
+          "p95": 0.10000002384185791,
+          "p99": 0.10000002384185791,
+          "max": 0.20000004768371582
+        },
+        "frameInterval": {
+          "samples": 60,
+          "mean": 16.666666666666668,
+          "p50": 16.69999999999891,
+          "p95": 16.700000000000728,
+          "p99": 16.799999999999272,
+          "max": 16.80000000000109
+        }
+      },
+      "heap": {
+        "usedSize": 5702632,
+        "totalSize": 9502720,
+        "embedderHeapUsedSize": 1384672,
+        "backingStorageSize": 2303358
+      }
+    },
+    {
+      "deployMs": 32.66212500000256,
+      "pauseMs": 5.119374999994761,
+      "resumeMs": 26.55733299998974,
+      "cityBuilds": 1,
+      "lastHostiles": "7 HOSTILES",
+      "playing": {
+        "work": {
+          "samples": 303,
+          "mean": 4.187788780372922,
+          "p50": 4.100000023841858,
+          "p95": 4.799999952316284,
+          "p99": 5.400000095367432,
+          "max": 12
+        },
+        "frameInterval": {
+          "samples": 302,
+          "mean": 16.6658940397351,
+          "p50": 16.69999999999891,
+          "p95": 16.700000000000728,
+          "p99": 16.80000000000109,
+          "max": 16.80000000000109
+        }
+      },
+      "paused": {
+        "work": {
+          "samples": 62,
+          "mean": 0.04838709869692402,
+          "p50": 0,
+          "p95": 0.10000002384185791,
+          "p99": 0.10000002384185791,
+          "max": 0.10000002384185791
+        },
+        "frameInterval": {
+          "samples": 61,
+          "mean": 16.66393442622951,
+          "p50": 16.69999999999891,
+          "p95": 16.700000000000728,
+          "p99": 16.799999999999272,
+          "max": 16.80000000000109
+        }
+      },
+      "heap": {
+        "usedSize": 5425332,
+        "totalSize": 6619136,
+        "embedderHeapUsedSize": 1056960,
+        "backingStorageSize": 2274069
+      }
+    }
+  ],
+  "errors": []
+}

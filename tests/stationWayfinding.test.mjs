@@ -36,3 +36,24 @@ test('each new arrow follows its approach toward the destination gate',()=>{
     assert.ok(CAMPAIGN_PASSAGES.some(p=>p.gate===gate.id && pointInPolygon(sign.pos,p.shape) && pointInPolygon(next,p.shape)),sign.region)
   })
 })
+
+test('the destination stencils sit on each tunnel axis with clear lettering',async()=>{
+  const {powerTraces}=await import('../src/games/hardVacuum/powerWiring.ts')
+  for(const sign of REGION_ENTRY_SIGNS){
+    const {textY}=wayfindingLayout(sign)
+    const axis=sign.direction.y ? 'x' : 'y'
+    const passage=CAMPAIGN_PASSAGES.find(p=>pointInPolygon(sign.pos,p.shape))
+    const edges=passage.shape.map(p=>p[axis])
+    assert.equal(sign.pos[axis],(Math.min(...edges)+Math.max(...edges))/2,sign.region)
+    for(const {a,b} of powerTraces()){
+      const steps=Math.ceil(Math.hypot(b.x-a.x,b.y-a.y)/4)
+      for(let i=0;i<=steps;i++){
+        const x=a.x+(b.x-a.x)*i/steps-sign.pos.x
+        const y=a.y+(b.y-a.y)*i/steps-sign.pos.y-textY
+        for(const [row,line] of sign.lines.entries()){
+          assert.ok(Math.abs(x)>line.length*6.1+5 || Math.abs(y-row*24)>15,sign.region)
+        }
+      }
+    }
+  }
+})

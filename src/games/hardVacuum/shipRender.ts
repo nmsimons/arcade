@@ -1,3 +1,5 @@
+import { scenes } from './webgl/bridge.ts'
+import { glowStroke } from './glow.ts'
 import { clamp, rotX, rotY, rotZ } from './math.ts'
 import { bevel, drawModel } from './objectModels.ts'
 import type { Outline } from './objectModels'
@@ -64,6 +66,56 @@ const ENGINES=[-1,1].map(side=>{
 const SHIP_PARTS=[HULL,...ENGINES,COCKPIT]
 const SHIELD_OUTLINE:Outline=[[20,0],[6,9],[-5,12],[-18,11],[-20,5],[-14,0],[-20,-5],[-18,-11],[-5,-12],[6,-9]]
 
+// The hull has no spinning parts. Once a pose holds, replay the same lit
+// vector drawing at native pixel scale. Thrusters and shields stay live.
+type Pose = { angles: V3; scale: number }
+type HullCache = { last?: Pose; surface?: CanvasRenderingContext2D; zoom?: number; x?: number; y?: number }
+const hulls = new WeakMap<CanvasRenderingContext2D, HullCache>()
+
+function drawHull(ctx: CanvasRenderingContext2D, angles: V3, scale: number) {
+  const scene = scenes.get(ctx)
+  if (scene) return scene.model(ctx,{x:0,y:0},SHIP_PARTS,angles,0,scale,0,-.6)
+  const paint = (target: CanvasRenderingContext2D) => drawModel(target,{x:0,y:0},SHIP_PARTS,angles,0,scale)
+  if (!ctx.canvas?.ownerDocument) return paint(ctx)
+  let cache = hulls.get(ctx)
+  if (!cache) { cache = {}; hulls.set(ctx,cache) }
+  const previous = cache.last
+  if (!previous || previous.scale !== scale || angles.some((a,i) => Math.abs(a-previous.angles[i]) > 1e-5)) {
+    cache.last = { angles,scale }
+    cache.zoom = undefined
+    return paint(ctx)
+  }
+
+  const { a: zoom,b,c,d,e,f } = ctx.getTransform()
+  if (b || c || d !== zoom || zoom <= 0 || zoom > 2 || scale > 1.5) return paint(ctx)
+  if (!cache.surface) {
+    const canvas = ctx.canvas.ownerDocument.createElement('canvas')
+    canvas.width = canvas.height = 160
+    const surface = canvas.getContext('2d')
+    if (!surface) return paint(ctx)
+    canvas.addEventListener('contextrestored', () => { hulls.delete(ctx) })
+    cache.surface = surface
+  }
+  const surface = cache.surface
+  // Rasterize on the same subpixel origin as the centred ship, including
+  // odd-sized viewports. Blitting at an integer avoids a second filter pass.
+  const x = Math.round(e), y = Math.round(f)
+  const dx = Math.round((e-x)*256)/256, dy = Math.round((f-y)*256)/256
+  if (cache.zoom !== zoom || cache.x !== dx || cache.y !== dy) {
+    surface.resetTransform()
+    surface.clearRect(0,0,160,160)
+    surface.translate(80+dx,80+dy)
+    surface.scale(zoom,zoom)
+    surface.lineCap = 'round'
+    paint(surface)
+    cache.zoom = zoom; cache.x = dx; cache.y = dy
+  }
+  ctx.save()
+  ctx.resetTransform()
+  ctx.drawImage(surface.canvas,x-80,y-80)
+  ctx.restore()
+}
+
 export function drawPlayerShip(ctx: CanvasRenderingContext2D, ship: Ship, appearance: ShipAppearance, options: {
   time: number; shields: number; maxShields: number; hitAge: number; rechargeAge: number
   recharging: boolean; rechargeProgress: number; laser: boolean
@@ -90,7 +142,7 @@ export function drawPlayerShip(ctx: CanvasRenderingContext2D, ship: Ship, appear
     for(let i=0;i<2;i++) {
       const t=(options.time/.85+i/2)%1
       trace(shield(24+58*(1-t)))
-      ctx.shadowBlur=6+12*t;ctx.globalAlpha=(.035+.18*t)*intensity;ctx.lineWidth=.9+2.2*t;ctx.stroke()
+      ctx.shadowBlur=6+12*t;ctx.globalAlpha=(.035+.18*t)*intensity;ctx.lineWidth=.9+2.2*t;glowStroke(ctx)
     }
     ctx.restore()
   }
@@ -104,7 +156,7 @@ export function drawPlayerShip(ctx: CanvasRenderingContext2D, ship: Ship, appear
     const strength=clamp(options.shields/options.maxShields,0,1)
     ctx.save();ctx.globalAlpha=(.65+.25*strength)*shieldActivity
     ctx.strokeStyle='#00ff88';ctx.shadowColor='#00ff8880';ctx.shadowBlur=6+10*shieldActivity
-    ctx.lineWidth=1+1.5*shieldActivity;trace(shield(5));ctx.stroke();ctx.restore()
+    ctx.lineWidth=1+1.5*shieldActivity;trace(shield(5));glowStroke(ctx);ctx.restore()
   }
 
   const jet=(origin:V3,direction:Vector2,strength:number,phase:number,maxLength:number,maxSpread:number)=>{
@@ -117,7 +169,7 @@ export function drawPlayerShip(ctx: CanvasRenderingContext2D, ship: Ship, appear
     ]
     ctx.save();ctx.globalAlpha=Math.min(1,strength*2)
     trace([point(0,-spread),point(length,0),point(0,spread)].map(project))
-    ctx.fillStyle='#ffb45c18';ctx.fill();ctx.strokeStyle='#ffb86b';ctx.lineWidth=1.2;ctx.shadowColor='#ffad6540';ctx.shadowBlur=4;ctx.stroke()
+    ctx.fillStyle='#ffb45c18';ctx.fill();ctx.strokeStyle='#ffb86b';ctx.lineWidth=1.2;ctx.shadowBlur=0;ctx.stroke()
     trace([project(origin),project(point(length*.58,0))],false)
     ctx.strokeStyle='#fff0cd';ctx.lineWidth=1.1;ctx.shadowBlur=0;ctx.stroke();ctx.restore()
   }
@@ -133,7 +185,7 @@ export function drawPlayerShip(ctx: CanvasRenderingContext2D, ship: Ship, appear
   ]
   for(const port of lateralPorts)jet(port.origin,{x:0,y:port.side},port.strength,port.origin[0]*.3,7,.85)
 
-  drawModel(ctx,{x:0,y:0},SHIP_PARTS,angles,options.time,scale)
+  drawHull(ctx,angles,scale)
   // A small lit nozzle connects each plume to the banked, projected hull.
   for(const port of lateralPorts) {
     if(port.strength<.025)continue

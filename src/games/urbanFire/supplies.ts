@@ -1,7 +1,7 @@
 import { JEEP_MAX_HEALTH, JEEP_TUNING } from './types.ts'
-import type { Airdrop, ArmorUpgrade, Jeep, RepairKit, Wall } from './types'
+import type { Airdrop, ArmorUpgrade, Jeep, RepairKit, Vector2, Wall } from './types'
 import { clear, distance, openPoint } from './navigation.ts'
-import { CITY } from './cityPlan.ts'
+import { CITY, ROADS } from './cityPlan.ts'
 
 export const SUPPLY_DROP={height:120,descent:1.6,settle:.65} as const
 export const createSupplyArrival=(delay:number):Airdrop=>({elapsed:-delay,height:SUPPLY_DROP.height,landed:false})
@@ -25,7 +25,13 @@ export function createArmorUpgrade(wave:number,player:Jeep['pos'],walls:Wall[],k
   const start=(wave-1)%3
   for(let i=0;i<sites.length;i++){
     const pos=sites[(start+i)%sites.length]
-    if(openPoint(pos,walls,14)&&distance(pos,player)>70&&kits.every(kit=>distance(pos,kit.pos)>50))return {pos:{...pos},arrival:createSupplyArrival(.75)}
+    if (!openPoint(pos,walls,14) || distance(pos,player)<=70 || kits.some(kit=>distance(pos,kit.pos)<=50)) continue
+    // Start the first canopy in descent so it lands before the jeep reaches
+    // the workshop even with the throttle held from the moment of deployment.
+    const arrival = createSupplyArrival(wave === 1 ? 0 : .75)
+    const item = { pos: { ...pos }, arrival }
+    if (wave === 1) stepSupplyArrivals([item], .85)
+    return item
   }
   return null
 }
@@ -46,4 +52,17 @@ export function collectSupplies(jeep:Jeep,kits:RepairKit[],armor:ArmorUpgrade[],
     jeep.health=JEEP_MAX_HEALTH;kits.splice(i,1);result.repaired=true
   }
   return result
+}
+
+// Medical cases use street junctions within a short drive, preferring a
+// direct run from the jeep and keeping a lane clear around the armor cache.
+export function createRepairKit(player: Vector2, walls: Wall[], armor: ArmorUpgrade[], random = Math.random): RepairKit | null {
+  let best: Vector2 | undefined, bestScore = Infinity
+  for (const x of ROADS.avenues) for (const y of ROADS.streets) {
+    const pos = { x, y }, range = distance(pos, player)
+    if (range < 120 || !openPoint(pos, walls, 20) || armor.some(a => distance(a.pos, pos) < 60)) continue
+    const score = Math.abs(range - 370) + random()*140 + (clear(player, pos, walls, 12) ? 0 : 180)
+    if (score < bestScore) { bestScore = score; best = pos }
+  }
+  return best ? { pos: best, spawnedAtMs: Date.now(), arrival: createSupplyArrival(.4) } : null
 }

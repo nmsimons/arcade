@@ -38,8 +38,15 @@ export default function App({ accountControls }: { accountControls?: ReactNode }
   const [keyboard] = useState(createKeyboardGate)
   const [controllerConnected, setControllerConnected] = useState(false)
 
-  const pollMenuController = useEffectEvent((now: number) => {
-    const dialog = topDialog()
+  const pollMenuController = useEffectEvent((now: number, dialogs: HTMLCollectionOf<Element>) => {
+    // Each game handles its own menus. The live collection lets us skip the
+    // second layout read, but a held key must still see screen transitions.
+    const gameOwnsMenu = dialogs.length === 1 && !dialogs[0].hasAttribute('data-global-menu')
+    if (!keyboard.hasHeldKeys && (!dialogs.length || gameOwnsMenu)) {
+      controller.reset()
+      return
+    }
+    const dialog = dialogs.length ? topDialog() : undefined
     keyboard.enter(`${pathname}:${dialog?.dataset.dialogScreen ?? 'game'}`)
     if (!dialog?.dataset.globalMenu) { controller.reset(); return }
     let pads: (Gamepad | null)[] = []
@@ -54,7 +61,8 @@ export default function App({ accountControls }: { accountControls?: ReactNode }
   useEffect(() => {
     controller.reset()
     let frame: number
-    const poll = (now: number) => { pollMenuController(now); frame = requestAnimationFrame(poll) }
+    const dialogs = document.getElementsByClassName('game-dialog')
+    const poll = (now: number) => { pollMenuController(now, dialogs); frame = requestAnimationFrame(poll) }
     const reset = () => { controller.reset(); keyboard.reset() }
     const keyDown = (event: KeyboardEvent) => {
       // Controller-generated Escape events have no keyup and are not physical keys.

@@ -1,5 +1,36 @@
 # Hard Vacuum runtime measurements
 
+## December 17, 2026
+
+The flight pass reuses collision geometry and skips drawing distant objects.
+A stationary survey or paused flight now keeps its last frame until the view
+changes. The input loop continues to run. In a local check, roughly 63 full
+redraws per second fell to zero while the view was idle.
+
+The table compares the time spent on simulation and drawing in headless
+Chromium at 1280 × 800 before and after the changes to `259b0dd9`. Both runs
+used the development benchmark page at `/benchmarks/index.html`. After 40
+warmup frames of `late-field`, each scene ran for two episodes of 120 frames
+at density 1. Other work was running on the same Mac. Treat small differences
+as indicative. The 95th percentile frame interval was 16.7–16.8 ms throughout.
+
+| Scene | Mean before | Mean after | p95 before | p95 after |
+| --- | ---: | ---: | ---: | ---: |
+| Late field | 1.68 ms | 1.50 ms | 2.1 ms | 1.8 ms |
+| Red chain | 1.95 ms | 1.77 ms | 2.6 ms | 2.4 ms |
+| Bot towing | 1.82 ms | 1.66 ms | 2.3 ms | 2.1 ms |
+| Moving Haven | 2.15 ms | 1.88 ms | 3.0 ms | 2.6 ms |
+| Opening doors | 2.51 ms | 1.97 ms | 3.5 ms | 2.7 ms |
+| Radiation flight | 0.98 ms | 0.97 ms | 1.1 ms | 1.2 ms |
+
+The recorded outcomes, peaks and minimums matched in all six scenes.
+[Before](performance/2026-12-17-vacuum-before.json) and
+[after](performance/2026-12-17-vacuum-after.json) include individual scene
+measurements. The longer production benchmark procedure below uses a
+different workload.
+
+## September 19, 2026
+
 For the later Urban Fire / Hard Vacuum pass, see
 [September 22 runtime performance](performance-pass.md).
 

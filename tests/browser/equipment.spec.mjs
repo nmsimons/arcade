@@ -1,3 +1,4 @@
+import { observeFlightDrawing } from './helpers/hardVacuumDrawing.mjs'
 import { test, expect } from './helpers/test.mjs'
 import { SAVE_SCHEMA_VERSION } from '../../src/games/hardVacuum/saveMigrations.ts'
 import { freshExpedition, SAVE_KEY } from '../../src/games/hardVacuum/expedition.ts'
@@ -37,18 +38,19 @@ test('new pilots see hull exposure without tutorial cards and cannot buy protect
 })
 
 test('impact-shield delivery animates recharge and activates its meter, with no replay after reload',async({page})=>{
+  await observeFlightDrawing(page)
   await page.addInitScript(()=>{
-    const probe=document.createElement('canvas').getContext('2d')
-    probe.shadowColor='#00ff8860';const rings=probe.shadowColor
-    probe.shadowColor='#00ff8880';const flash=probe.shadowColor
+    const rings='#00ff8860',flash='#00ff8880'
     window.shieldRechargeDraws={rings:0,flash:0}
-    const stroke=CanvasRenderingContext2D.prototype.stroke
-    CanvasRenderingContext2D.prototype.stroke=function(...args){
-      if(this.strokeStyle==='#00ff88') {
-        if(this.shadowColor===rings)window.shieldRechargeDraws.rings++
-        if(this.shadowColor===flash)window.shieldRechargeDraws.flash++
+    window.inspectFlightDrawing=pen=>{
+      const stroke=pen.stroke
+      pen.stroke=function(...args){
+        if(this.strokeStyle==='#00ff88') {
+          if(this.shadowColor===rings)window.shieldRechargeDraws.rings++
+          if(this.shadowColor===flash)window.shieldRechargeDraws.flash++
+        }
+        return stroke.apply(this,args)
       }
-      return stroke.apply(this,args)
     }
   })
   const state=freshExpedition();state.banked=10000

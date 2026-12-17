@@ -1,3 +1,4 @@
+import type { GameSession } from './gameSession'
 import { useRef, useState } from 'react'
 import { SHIP_UPGRADES, upgradeOffer } from './upgrades'
 import type { ShipUpgrade } from './upgrades'
@@ -17,8 +18,25 @@ import { controllerFlightHelp, controllerButtonLabel, controllerMenuHelp, contro
 import type { ControllerLayout } from './controllerLayouts'
 import { useControlHints } from './controlHints'
 import { MusicControls, type MusicControlsProps } from '../../music/MusicControls'
+import { AudioLines, BatteryCharging, Clock3, Compass, Disc3, Layers, Map, Orbit, Package, Play, Rocket, Shield, Zap, ZoomIn, ZoomOut } from 'lucide-react'
+import { ShipBlueprint } from './PilotDisplay'
+import { station } from './stationData'
+import './expeditionMenus.css'
 
 const button = 'menu-button'
+const upgradeIcon = {hull:Shield,capacitor:BatteryCharging,focus:Zap,magazine:Rocket}
+
+function FlightSummary({state}:{state:Expedition}) {
+  const minutes = Math.floor(state.campaign.playedSeconds / 60)
+  const seconds = Math.floor(state.campaign.playedSeconds % 60)
+  return <dl className="hv-summary">
+    <div><dt><Clock3/>Flight time</dt><dd>{minutes}:{String(seconds).padStart(2,'0')}</dd></div>
+    <div><dt><Map/>Rooms visited</dt><dd>{state.visited.length}</dd></div>
+    <div><dt><Zap/>Circuits online</dt><dd>{Object.keys(state.power).length}</dd></div>
+    <div><dt><Package/>Cargo recovered</dt><dd>{state.caches.length}</dd></div>
+  </dl>
+}
+
 
 export function StationSurveyControls({ overview, zoom, onZoom, onPan, onOverview, onClose, controllerLayout = DEFAULT_CONTROLLER_LAYOUT }: {
   overview: boolean; zoom: number; onZoom: () => void; onPan: (dx:number,dy:number) => void; onOverview: () => void; onClose: () => void
@@ -40,7 +58,7 @@ export function StationSurveyControls({ overview, zoom, onZoom, onPan, onOvervie
     <KeyboardDialog label="Station survey" focusKey="map" controllerMode="map" onClose={onClose} className="absolute inset-0 pointer-events-none flex items-end justify-center pb-5">
       <div className="menu-map-bar flex flex-col items-center gap-2">
         {zoom>1 && <span className="text-[10px] text-[#99c9bd]">Pan · {connected ? 'Left stick' : 'WASD / drag'}</span>}
-        <div className="flex flex-wrap justify-center gap-2 pointer-events-auto"><button data-menu-id="overview" className={button} onClick={onOverview} aria-keyshortcuts="O">{overview ? 'Local survey' : 'Station overview'} · {hint('mapOverview', 'O')}</button><button data-menu-id="zoom" className={button} onClick={onZoom} aria-keyshortcuts="Z">{connected ? 'Zoom' : <><span className="underline underline-offset-2">Z</span>oom</>} · {zoom===1 ? '2×' : 'Fit'}{connected && ` · ${hint('mapZoom', 'Z')}`}</button><button data-menu-id="close-map" className={button} onClick={onClose} aria-keyshortcuts="M Escape">Close · {hint('back', 'M / Esc')}</button></div>
+        <div className="flex flex-wrap justify-center gap-2 pointer-events-auto"><button data-menu-id="overview" className={button} onClick={onOverview} aria-keyshortcuts="O"><Layers/>{overview ? 'Local survey' : 'Station overview'} · {hint('mapOverview', 'O')}</button><button data-menu-id="zoom" className={button} onClick={onZoom} aria-keyshortcuts="Z">{zoom===1?<ZoomIn/>:<ZoomOut/>}{connected ? 'Zoom' : <><span className="underline underline-offset-2">Z</span>oom</>} · {zoom===1 ? '2×' : 'Fit'}{connected && ` · ${hint('mapZoom', 'Z')}`}</button><button data-menu-id="close-map" className={button} onClick={onClose} aria-keyshortcuts="M Escape">Close · {hint('back', 'M / Esc')}</button></div>
         <ControllerHelp layout={controllerLayout} map />
       </div>
     </KeyboardDialog>
@@ -49,15 +67,15 @@ export function StationSurveyControls({ overview, zoom, onZoom, onPan, onOvervie
 
 export function ExpeditionHud({ state, gameState, shields, hud, mapOpen, saveIssue, onJournal, onMap, onBlaster, onTeleport, onPause }: {
   state: Expedition; gameState: HardVacuumGameState; shields: number; saveIssue?: string
-  hud: { room: string; prompt: string; message: string; towing: string; radio: string; grappleHint: string }; mapOpen: boolean
+  hud: ReturnType<GameSession['snapshot']>['hud']; mapOpen: boolean
   onJournal: () => void
   onMap: () => void; onBlaster: () => void; onTeleport: () => void; onPause: () => void
 }) {
-  if (gameState !== 'playing') return null
+  if (gameState !== 'playing' || mapOpen) return null
   const radio = RECORDS.find(r => r.id === hud.radio)
   return <>
-    <FlightInstruments state={state} shields={shields} room={hud.room} mapOpen={mapOpen} saveIssue={saveIssue} onMap={onMap} onJournal={onJournal} onPause={onPause} onBlaster={onBlaster} onTeleport={onTeleport} />
-    {!mapOpen && radio && !state.campaign.journey?.riding && <TetherInfo record={radio} onOpen={onJournal} />}
+    <FlightInstruments state={state} shields={shields} room={hud.room} instruments={hud.instruments} saveIssue={saveIssue} onMap={onMap} onJournal={onJournal} onPause={onPause} onBlaster={onBlaster} onTeleport={onTeleport} />
+    {radio && !state.campaign.journey?.riding && <TetherInfo record={radio} onOpen={onJournal} />}
   </>
 }
 
@@ -102,11 +120,14 @@ export function ExpeditionOverlay({ gameState, state, hasSave, saveIssue, contro
     const selected = records.find(r => r.id === selectedRecord) ?? records[records.length-1]
     return <KeyboardDialog label="Flight recorder" focusKey="recorder" onClose={onCloseJournal}>
       <div className="menu-surface max-w-3xl">
-        <p className="text-[10px] text-[#00ff88] tracking-widest">ORISON / FLIGHT RECORDER</p>
-        <h2 className="text-xl mt-3">Downloaded recordings</h2>
+        <div className="hv-head">
+          <div><p className="hv-legend"><AudioLines/>{station.name} / Flight recorder</p>
+            <h2>Downloaded recordings</h2></div>
+          <div className="hv-count">{String(records.length).padStart(2,'0')}</div>
+        </div>
         {!records.length && <p className="text-sm text-white/60 mt-3">No recordings downloaded.</p>}
         <div className="grid sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-5 mt-6">
-          <div className="max-h-44 sm:max-h-80 overflow-y-auto space-y-2 p-1">{records.map(record => <button key={record.id} data-menu-id={record.id} aria-pressed={selected?.id === record.id} onClick={() => setSelectedRecord(record.id)} className="menu-item w-full">{record.title}</button>)}</div>
+          <div className="max-h-44 sm:max-h-80 overflow-y-auto space-y-2 p-1">{records.map(record => <button key={record.id} data-menu-id={record.id} aria-pressed={selected?.id === record.id} onClick={() => setSelectedRecord(record.id)} className="menu-item hv-record w-full"><Disc3/>{record.title}</button>)}</div>
           {selected && <article data-controller-scroll className="max-h-80 overflow-y-auto border-t sm:border-t-0 sm:border-l border-white/15 pt-4 sm:pt-0 sm:pl-5"><p className="text-[10px] text-[#8aa99b] tracking-wider">{selected.speaker}</p><h3 className="text-xl mt-3">{selected.title}</h3><p className="text-sm text-white/70 leading-relaxed mt-4">{text(selected.text)}</p></article>}
         </div>
         <button className={`${button} mt-6`} data-menu-id="close-recorder" data-initial-focus onClick={onCloseJournal} aria-keyshortcuts="Escape">Back · {hint('back', 'Esc')}</button>
@@ -138,6 +159,7 @@ export function ExpeditionOverlay({ gameState, state, hasSave, saveIssue, contro
         <div className="entry-actions">
           {!loadBlocked && <button className="menu-button entry-primary" data-initial-focus onClick={onStart}>{hasSave ? 'Continue expedition' : 'Launch expedition'}</button>}
           <button className={button} data-menu-id="training" onClick={onTraining}>Flight training</button>
+          {import.meta.env.DEV && !window.frameElement && <button className={button} data-menu-id="studio" onClick={()=>{window.location.search='?studio'}}>Station Studio</button>}
           {!hasSave && hasBackup && <button className={button} data-initial-focus={loadBlocked || undefined} onClick={onRecover}>Restore backup</button>}
           <button className={button} data-menu-id="exit-menu" onClick={onExit} aria-keyshortcuts="Escape">Back · {hint('back', 'Esc')}</button>
         </div>
@@ -152,15 +174,20 @@ export function ExpeditionOverlay({ gameState, state, hasSave, saveIssue, contro
         </div>
       </>}
       {gameState === 'docked' && <>
-        <p className="text-[10px] tracking-[0.3em] text-[#00ff88] uppercase">{checkpoint}</p>
-        <h2 className="text-3xl mt-3">Haven outfitter</h2>
-        <div className="my-4 flex justify-between items-baseline border-y border-white/10 py-2"><span className="text-xs uppercase text-white/50">Banked credits</span><span className="text-2xl text-[#a5cfb7]">{state.banked.toLocaleString()}</span></div>
+        <div className="hv-head">
+          <div><p className="hv-legend"><Orbit/>{checkpoint}</p><h2>Haven outfitter</h2></div>
+          <div className="hv-balance"><span>Banked credits</span><strong>{state.banked.toLocaleString()}</strong></div>
+        </div>
         <nav aria-label="Haven services" className="flex flex-wrap gap-2 mb-4">{(['upgrades','berths'] as const).map(page => <button key={page} aria-pressed={outfitterPage===page} onClick={() => setOutfitterPage(page)} className={`px-3 py-2 text-xs border ${outfitterPage===page ? 'border-[#8ee5e8] text-[#bce0d3]' : 'border-white/15 text-white/50'}`}>{page==='upgrades' ? 'Ship upgrades' : 'Service berths'}</button>)}</nav>
         {outfitterPage === 'upgrades' && <div className="space-y-2 mt-3">{SHIP_UPGRADES.map(id => {
           const item = upgradeOffer(state, id), staged = item.maxLevel > 1
+          const Icon = upgradeIcon[id]
           const stageLabel = !item.maxed && staged ? `Stage ${item.stage}/${item.maxLevel} · ` : ''
-          return <button key={item.id} data-menu-id={`upgrade-${item.id}`} aria-label={`${item.name}, ${item.maxed ? 'installed' : `${stageLabel}${item.cost} credits`}, ${item.detail}`} onClick={() => onBuy(item.id)} disabled={item.maxed || item.locked || state.banked < item.cost} className="menu-item w-full flex justify-between gap-4">
-            <span><span className="block text-sm text-[#b8ddcf]">{item.name}</span><span className="block text-xs text-white/50 mt-1">{stageLabel}{item.detail}</span></span>
+          return <button key={item.id} data-menu-id={`upgrade-${item.id}`} aria-label={`${item.name}, ${item.maxed ? 'installed' : `${stageLabel}${item.cost} credits`}, ${item.detail}`} onClick={() => onBuy(item.id)} disabled={item.maxed || item.locked || state.banked < item.cost} className="menu-item hv-upgrade w-full">
+            <Icon/>
+            <span><strong>{item.name}</strong><span className="block text-xs mt-1">{stageLabel}{item.detail}</span></span>
+            <span className="hv-stages" aria-hidden="true">{Array.from({length:item.maxLevel},(_,i)=>
+              <i key={i} data-active={i<item.level}/>)}</span>
             <span className="text-xs text-[#a5cfb7] whitespace-nowrap text-right">{item.maxed ? staged ? 'MAXED' : 'INSTALLED' : item.locked ? 'NOT INSTALLED' : <>{item.cost.toLocaleString()} CR{state.banked < item.cost && <span className="block text-[9px] text-white/50 mt-1">INSUFFICIENT</span>}</>}</span>
           </button>
         })}</div>}
@@ -175,13 +202,16 @@ export function ExpeditionOverlay({ gameState, state, hasSave, saveIssue, contro
           <p id="departure-status" className="text-xs text-[#a5cfb7] leading-relaxed">{launchBlocked ?? 'Departure cleared.'}</p>
           <button className={`${button} mt-3`} data-menu-id="launch-haven" disabled={!!launchBlocked} aria-describedby="departure-status" onClick={onLaunch}>Launch Haven</button>
         </section>}
-        <div className="flex flex-wrap gap-2 mt-5"><button className={button} data-menu-id="undock" data-initial-focus onClick={onResume} aria-keyshortcuts="Escape">Undock · {hint('back', 'Esc')}</button><button className={button} onClick={onJournal} aria-label="Flight recorder" aria-keyshortcuts="G">{connected ? 'Log' : <>Lo<span className="underline underline-offset-2">g</span></>}</button></div>
+        <div className="flex flex-wrap gap-2 mt-5"><button className={button} data-menu-id="undock" data-initial-focus onClick={onResume} aria-keyshortcuts="Escape">Undock · {hint('back', 'Esc')}</button><button className={button} onClick={onJournal} aria-label="Flight recorder" aria-keyshortcuts="G"><AudioLines/>{connected ? 'Log' : <>Lo<span className="underline underline-offset-2">g</span></>}</button></div>
       </>}
       {gameState === 'paused' && <>
-        <p className="text-xs text-[#00ff88] tracking-widest uppercase">Expedition paused</p>
-        <h2 className="text-3xl mt-3">Hard Vacuum</h2>
-        <p className="mt-4 text-xs text-[#ffcf85]">{state.campaign.havenActivated ? <>Recovery link: {checkpoint} · {state.credits} credits at risk · {state.banked} banked</> : 'Recovery link offline'}</p>
-        <div className="flex flex-wrap gap-3 mt-7"><button className={button} data-menu-id="resume" onClick={onResume} aria-keyshortcuts="P Escape">Resume · {hint('back', 'P / Esc')}</button><button className={button} onClick={onJournal} aria-label="Flight recorder" aria-keyshortcuts="G">{connected ? 'Log' : <>Lo<span className="underline underline-offset-2">g</span></>}</button><button className={button} data-menu-id="training" onClick={onTraining}>Flight training · Help</button><button className={button} onClick={onExit}>Save & exit</button></div>
+        <div className="hv-head">
+          <div><p className="hv-legend"><Compass/>Expedition paused</p><h2>Hard Vacuum</h2></div>
+          <ShipBlueprint/>
+        </div>
+        <FlightSummary state={state}/>
+        <p className="hv-link" data-active={state.campaign.havenActivated}>{state.campaign.havenActivated ? <>Recovery link: {checkpoint} · {state.credits} credits at risk · {state.banked} banked</> : 'Recovery link offline'}</p>
+        <div className="flex flex-wrap gap-3 mt-7"><button className={button} data-menu-id="resume" onClick={onResume} aria-keyshortcuts="P Escape"><Play/>Resume · {hint('back', 'P / Esc')}</button><button className={button} onClick={onJournal} aria-label="Flight recorder" aria-keyshortcuts="G"><AudioLines/>{connected ? 'Log' : <>Lo<span className="underline underline-offset-2">g</span></>}</button><button className={button} data-menu-id="training" onClick={onTraining}>Flight training · Help</button><button className={button} onClick={onExit}>Save & exit</button></div>
         {music && <div className="flex flex-wrap items-center gap-3 mt-4"><MusicControls {...music} rowClassName="menu-music-volume" buttonClassName={button} /></div>}
       </>}
       {gameState === 'gameOver' && <>

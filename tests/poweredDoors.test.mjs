@@ -54,3 +54,15 @@ test('legacy keys become powered routes without resetting upgrades or moved carg
   for (const doors of [{ foundry: -1 }, { foundry: 0.5 }, { rubble: 0.5 }]) assert.equal(parseExpedition(JSON.stringify({ ...freshExpedition('ring'), doors })), null)
   assert.equal(parseExpedition(JSON.stringify({ ...freshExpedition('ring'), power: { foundry: 'heart', relay: 'heart' } })), null)
 })
+
+test('seating a battery after a long tow settles along the short arc without an interpolation jump',async()=>{
+  const {seatCell}=await import('../src/games/hardVacuum/receivers.ts')
+  const rolls=40*Math.PI
+  const cell={pos:{x:0,y:0},vel:{x:0,y:0},rot:[0,0,rolls-.32]}
+  for(let i=0;i<12;i++){
+    const before=cell.rot[2]
+    assert.ok(seatCell(cell,{x:0,y:0},1/60))
+    assert.ok(cell.rot[2]>=before && cell.rot[2]<=rolls)
+  }
+  assert.ok(rolls-cell.rot[2]<.01)
+})

@@ -1,18 +1,9 @@
+import { captureFloor } from './helpers/hardVacuumDrawing.mjs'
 import { test, expect } from './helpers/test.mjs'
 import { setup, tap, hold, saved, armed } from './helpers/controller.mjs'
 import { advanceSimulation, pauseSimulation } from './helpers/simulation.mjs'
 import { freshExpedition, newExpedition, SAVE_KEY } from '../../src/games/hardVacuum/expedition.ts'
 
-async function captureFloor(page) {
-  await page.addInitScript(()=>{
-    window.floorWords=[]
-    const original=CanvasRenderingContext2D.prototype.fillText
-    CanvasRenderingContext2D.prototype.fillText=function(text,...args) {
-      if(!window.floorWords.includes(text))window.floorWords.push(text)
-      return original.call(this,text,...args)
-    }
-  })
-}
 test('keyboard training has floor instructions, minimal HUD, working menus and never touches the saved expedition',async({page},info)=>{
   const state=freshExpedition();state.banked=4567;const bytes=JSON.stringify(state)
   await page.addInitScript(({key,bytes})=>{localStorage.setItem(key,bytes);localStorage.setItem(`${key}-backup`,bytes)},{key:SAVE_KEY,bytes})
@@ -20,7 +11,7 @@ test('keyboard training has floor instructions, minimal HUD, working menus and n
   await page.clock.install();await page.goto('/hard-vacuum')
   await page.getByRole('button',{name:'Flight training',exact:true}).press('Enter')
   await expect(page.locator('.hud-room')).toHaveText('Flight training')
-  await expect(page.locator('canvas')).toBeFocused()
+  await expect(page.locator('canvas[tabindex]')).toBeFocused()
   await page.clock.runFor(100)
   await expect(page.getByText('Hull exposed',{exact:true})).toBeVisible()
   await expect(page.getByRole('meter')).toHaveCount(0)
@@ -30,7 +21,7 @@ test('keyboard training has floor instructions, minimal HUD, working menus and n
   await page.keyboard.press('w',{delay:100});await page.keyboard.press('f');await page.clock.runFor(100)
   await page.keyboard.press('Escape');await expect(page.getByRole('dialog',{name:'Training paused'})).toBeVisible()
   await page.keyboard.press('ArrowRight');await expect(page.getByRole('button',{name:'Restart simulation'})).toBeFocused()
-  await page.keyboard.press('Enter');await expect(page.locator('canvas')).toBeFocused()
+  await page.keyboard.press('Enter');await expect(page.locator('canvas[tabindex]')).toBeFocused()
   await page.keyboard.press('g');await expect(page.getByText('No recordings downloaded',{exact:true})).toBeVisible()
   await page.keyboard.press('Escape');await page.keyboard.press('Escape')
   await page.clock.runFor(3500)
@@ -60,7 +51,7 @@ test('controller enters training, updates floor bindings, navigates reset and le
   expect(await page.evaluate(()=>window.floorWords)).toContain('TAP X / □  TETHER / RELEASE')
   await tap(page,9);await expect(page.getByRole('dialog',{name:'Training paused'})).toBeVisible()
   await tap(page,15);await expect(page.getByRole('button',{name:'Restart simulation'})).toBeFocused()
-  await tap(page,0);await expect(page.locator('canvas')).toBeFocused()
+  await tap(page,0);await expect(page.locator('canvas[tabindex]')).toBeFocused()
   await page.evaluate(()=>{window.testPad.connected=false;window.floorWords=[]});await page.clock.runFor(100)
   await expect(page.getByRole('dialog',{name:'Training paused'})).toBeVisible()
   expect(await page.evaluate(()=>window.floorWords)).toContain('HOLD Space  CUTTING LASER')
@@ -89,7 +80,7 @@ test('pause-menu training is keyboard-accessible before Haven activation and ret
   await page.screenshot({path:info.outputPath('pause-help.png')})
   await page.keyboard.press('Enter')
   await expect(page.locator('.hud-room')).toHaveText('Flight training')
-  await expect(page.locator('canvas')).toHaveCount(1)
+  await expect(page.locator('canvas[tabindex]')).toHaveCount(1)
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await advanceSimulation(page,5000)
   await page.keyboard.press('Escape')
@@ -100,7 +91,7 @@ test('pause-menu training is keyboard-accessible before Haven activation and ret
   await page.clock.runFor(300)
   expect(await saved(page)).toEqual(before)
   await page.keyboard.press('Escape')
-  await expect(page.locator('canvas')).toBeFocused()
+  await expect(page.locator('canvas[tabindex]')).toBeFocused()
   await expect(page.locator('.hud-room')).toHaveText('Access Tunnel')
   await page.keyboard.press('Escape')
   expect(await saved(page)).toEqual(before)
@@ -163,6 +154,6 @@ test('controller can revisit pause-menu help without held confirm resuming or re
     await hold(page,0,0)
   }
   await tap(page,1)
-  await expect(page.locator('canvas')).toBeFocused()
+  await expect(page.locator('canvas[tabindex]')).toBeFocused()
   await expect(page.getByRole('button',{name:'Fire blaster, 3 of 3 charges',exact:true})).toBeVisible()
 })

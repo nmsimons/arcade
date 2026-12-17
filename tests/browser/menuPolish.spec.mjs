@@ -15,8 +15,8 @@ test('Tab wraps in reading order, Home/End work, and focus cannot escape the dia
   await page.keyboard.press('Home'); await expect(launch).toBeFocused()
   await page.keyboard.press('d'); await expect(page.getByRole('button', { name: 'Flight training', exact: true })).toBeFocused()
   await page.keyboard.press('a'); await expect(launch).toBeFocused()
-  await page.locator('canvas').focus(); await expect(launch).toBeFocused()
-  await page.keyboard.press('Enter'); await expect(page.locator('canvas')).toBeFocused()
+  await page.locator('canvas[tabindex]').focus(); await expect(launch).toBeFocused()
+  await page.keyboard.press('Enter'); await expect(page.locator('canvas[tabindex]')).toBeFocused()
 })
 
 test('held Enter cannot confirm a destructive choice on the next screen; Tab stays trapped', async ({ page }) => {
@@ -53,7 +53,7 @@ test('map arrows navigate consistently at both zoom levels and WASD pans without
   await page.keyboard.press('ArrowRight')
   await expect(page.getByRole('button', { name: 'Close · B / ○', exact: true })).toBeFocused()
   await page.keyboard.press('Shift+Tab'); await expect(zoom).toBeFocused()
-  await page.keyboard.press('Escape'); await expect(page.locator('canvas')).toBeFocused()
+  await page.keyboard.press('Escape'); await expect(page.locator('canvas[tabindex]')).toBeFocused()
 })
 
 test('recorder contains shortcuts and returns to its initiating pause action', async ({ page }, testInfo) => {
@@ -125,7 +125,7 @@ test('completion screen supports keyboard wrap, controller selection and back to
   await tap(page, 15)
   await expect(page.getByRole('button', { name: 'Keep exploring · B / ○', exact: true })).toBeFocused()
   await page.screenshot({ path: testInfo.outputPath('complete.png') })
-  await tap(page, 1); await expect(page.locator('canvas')).toBeFocused()
+  await tap(page, 1); await expect(page.locator('canvas[tabindex]')).toBeFocused()
 })
 
 test('ship recovery supports keyboard focus and controller return to the main menu', async ({ page }, testInfo) => {
@@ -140,7 +140,7 @@ test('ship recovery supports keyboard focus and controller return to the main me
   await page.screenshot({ path: testInfo.outputPath('ship-recovery.png') })
   await tap(page, 1)
   await expect(page.getByRole('button', { name: 'Continue expedition', exact: true })).toBeFocused()
-  await tap(page, 0); await expect(page.locator('canvas')).toBeFocused()
+  await tap(page, 0); await expect(page.locator('canvas[tabindex]')).toBeFocused()
 })
 
 for (const viewport of [{ width: 360, height: 640 }, { width: 620, height: 360 }, { width: 1280, height: 800 }]) {
@@ -181,7 +181,7 @@ test('narrow outfitter keeps upgrade details, prices and selection inside the sc
   await page.keyboard.press('Home'); await page.keyboard.press('Tab'); await page.keyboard.press('Enter')
   await expect(page.getByRole('button', { name: 'Service berths', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await page.keyboard.press('Tab'); await expect(page.getByRole('button', { name: 'Undock · B / ○', exact: true })).toBeFocused()
-  await tap(page, 1); await page.clock.runFor(800); await expect(page.locator('canvas')).toBeFocused()
+  await tap(page, 1); await page.clock.runFor(800); await expect(page.locator('canvas[tabindex]')).toBeFocused()
 })
 
 test('controller can leave a loading screen without waiting for the game download', async ({ page }) => {

@@ -13,7 +13,7 @@ test('opaque parachutes cover an overlapping jeep during tank and supply descent
     const sheet=document.createElement('canvas');sheet.width=1536;sheet.height=512
     const out=sheet.getContext('2d')
     for(const [i,kind] of ['tank','health','armor'].entries()){
-      const scene={jeep,tanks:kind==='tank'?[tank]:[],helicopters:[],bullets:[],debris:[],civilianVehicles:[],
+      const scene={jeep,walls:[],tanks:kind==='tank'?[tank]:[],helicopters:[],bullets:[],debris:[],civilianVehicles:[],
         kits:kind==='health'?[{pos:{x:0,y:83},arrival:{elapsed:.8,height:60,landed:false}}]:[],
         armor:kind==='armor'?[{pos:{x:0,y:83},arrival:{elapsed:.8,height:60,landed:false}}]:[]}
       const render=active=>{
@@ -46,7 +46,7 @@ test('settling canopies blend above the jeep after their cargo has landed',async
     const kit={pos:{x:0,y:35},arrival:{elapsed:1.7,height:0,landed:true}}
     const city=document.createElement('canvas');city.width=3648;city.height=3148
     return ['tank','health'].map(kind=>{
-      const scene={jeep,tanks:kind==='tank'?[tank]:[],kits:kind==='health'?[kit]:[],
+      const scene={jeep,walls:[],tanks:kind==='tank'?[tank]:[],kits:kind==='health'?[kit]:[],
         helicopters:[],bullets:[],debris:[],armor:[],civilianVehicles:[]}
       const render=expected=>{
         const canvas=document.createElement('canvas');canvas.width=canvas.height=512
@@ -78,7 +78,7 @@ test('vehicle culling retains an elevated canopy at the viewport edge and omits 
     const city=document.createElement('canvas');city.width=3648;city.height=3148
     const ctx=canvas.getContext('2d'),fill=ctx.fill.bind(ctx)
     let fills=0;ctx.fill=(...args)=>{fills++;return fill(...args)}
-    const scene={jeep,tanks:[],helicopters:[],bullets:[],debris:[],kits:[],armor:[],civilianVehicles:[]}
+    const scene={jeep,walls:[],tanks:[],helicopters:[],bullets:[],debris:[],kits:[],armor:[],civilianVehicles:[]}
     const draw=()=>{fills=0;drawBattle(ctx,city,scene,512,512,0,1,createVehicleVisuals());return fills}
     const base=draw()
     scene.helicopters=[{pos:{x:5000,y:5000},vel:{x:0,y:0},angle:0,state:'incoming',rotorAngle:0,recoil:0,losTimeMs:0,shootCooldown:2000}]
@@ -121,4 +121,39 @@ test('settled cars reuse a raster at the current scale, and movement or changed 
   expect(result.resizedCached).toBe(0);expect(result.damaged).toBeGreaterThan(0)
   expect(result.pixelError).toBeLessThan(.1)
   await page.screenshot({path:info.outputPath('civilian-cache.png')})
+})
+
+test('stationary view matches the direct city pixels at fractional positions and after resize', async({page})=>{
+  await page.goto('/')
+  const errors = await page.evaluate(async()=>{
+    const {drawCityView} = await import('/src/games/urbanFire/cityView.ts')
+    const city = document.createElement('canvas')
+    city.width = city.height = 1600
+    const paint = city.getContext('2d')
+    for(let i=0;i<1600;i+=3) {
+      paint.fillStyle=i%2 ? '#204051' : '#bd9764'
+      paint.fillRect(i,0,3,1600)
+    }
+    const canvas = document.createElement('canvas'), ctx=canvas.getContext('2d')
+    const results=[]
+    for(const [width,x,scale] of [[512,188.25,.8],[512,195.833,.8],[460,195.833,1.2]]) {
+      canvas.width=width
+      canvas.height=220
+      function render() {
+        ctx.resetTransform()
+        ctx.clearRect(0,0,width,220)
+        ctx.translate(width/2,110)
+        ctx.scale(scale,scale)
+        ctx.translate(-x,-225)
+        drawCityView(ctx,city,{x,y:225},width,220,scale)
+        return ctx.getImageData(0,0,width,220).data
+      }
+      const direct=render()
+      render()
+      const cached=render()
+      results.push(cached.filter((v,i)=>v!==direct[i]).length)
+    }
+    return results
+  })
+  expect(errors).toEqual([0,0,0])
 })

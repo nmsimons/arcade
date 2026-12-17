@@ -1,11 +1,15 @@
-import { crossedGoal, resolveFieldBoundary, segmentDistanceToPoint } from './physics.ts'
+import { ACCELERATION, TURN_RATE, BALL_DRAG, MAX_BALL_SPEED, VEHICLE_RADIUS, reboundBall, crossedGoal, resolveFieldBoundary, segmentDistanceToPoint } from './physics.ts'
 import type { PhysicsWorld, Vehicle, Goal, Bumper, Vector2 } from './physics'
 import { boostLaneClear, createBoost, startBoost, updateBoost } from './boost.ts'
 import type { BoostState } from './boost'
 
+export const OPPONENTS = ['Classic', 'Striker', 'Keeper', 'Banker'] as const
+export type Opponent = typeof OPPONENTS[number]
+
 type AiOffenseState = 'orbit' | 'setup' | 'strike'
 
 export type AiMemory = {
+  opponent: Opponent
   offenseState: AiOffenseState
   orbitSideSign: 1 | -1
   commitMs: number
@@ -18,7 +22,8 @@ export type AiMemory = {
   boostRequested: boolean
 }
 
-export const createAiMemory = (): AiMemory => ({
+export const createAiMemory = (opponent: Opponent = 'Classic'): AiMemory => ({
+  opponent,
   offenseState: 'orbit', orbitSideSign: 1, commitMs: 0, stuckMs: 0,
   lastPos: { x: 0, y: 0 }, lastDistToBall: Number.POSITIVE_INFINITY,
   heldDir: { x: 1, y: 0 }, heldDirMs: 0,
@@ -29,7 +34,7 @@ export const createAiMemory = (): AiMemory => ({
 export function driveComputer(world: PhysicsWorld, memory: AiMemory, dt: number): boolean {
   const { field, vehicle1, vehicle2, ball, bumpers, goals } = world
   // Red computer opponent driving.
-  const accel = 350
+  const accel = ACCELERATION
   let isAccelerating = false
   memory.boostRequested = false
 
@@ -53,30 +58,36 @@ export function driveComputer(world: PhysicsWorld, memory: AiMemory, dt: number)
     return { x: v.x / d, y: v.y / d }
   }
 
-  // Anticipate rebounds rather than chasing a point beyond a wall or bumper.
-  const predictBallState = (seconds: number) => {
-    const pos = { ...ball.pos }, vel = { ...ball.vel }
-    const steps = Math.max(1, Math.ceil(seconds * 60)), step = seconds / steps
-    for (let i = 0; i < steps; i++) {
-      const friction = Math.pow(0.995, step * 60)
-      vel.x *= friction; vel.y *= friction
-      const previous = { ...pos }
-      pos.x += vel.x * step; pos.y += vel.y * step
-      resolveFieldBoundary({ pos, vel }, ball.radius, goals)
-      if (goals.some(goal => crossedGoal(goal, previous, pos, ball.radius))) return { pos, vel }
-      for (const bumper of bumpers) {
-        const dx = pos.x - bumper.pos.x, dy = pos.y - bumper.pos.y, distance = Math.hypot(dx, dy)
-        const clearance = bumper.radius + ball.radius
-        if (distance > 0 && distance < clearance) {
-          const nx = dx / distance, ny = dy / distance, dot = vel.x * nx + vel.y * ny
-          pos.x += nx * (clearance - distance); pos.y += ny * (clearance - distance)
-          vel.x += nx * (150 - 2.5 * dot); vel.y += ny * (150 - 2.5 * dot)
-        }
-      }
-      const speed = Math.hypot(vel.x, vel.y)
-      if (speed > 600) { vel.x *= 600 / speed; vel.y *= 600 / speed }
+  // Reuse one starting point across the 13 × 45 candidate shot steps.
+  const previous = { x: 0, y: 0 }
+  const predictStep = (body: { pos: Vector2; vel: Vector2 }, dt: number, drag: number) => {
+    const { pos, vel } = body
+    previous.x = pos.x
+    previous.y = pos.y
+    vel.x *= drag
+    vel.y *= drag
+    pos.x += vel.x * dt
+    pos.y += vel.y * dt
+    resolveFieldBoundary(body, ball.radius, goals)
+  }
+  const predictRebounds = ({ pos, vel }: { pos: Vector2; vel: Vector2 }) => {
+    for (const bumper of bumpers) reboundBall(pos, vel, ball.radius, bumper)
+    if (vel.x * vel.x + vel.y * vel.y > MAX_BALL_SPEED ** 2) {
+      const scale = MAX_BALL_SPEED / Math.hypot(vel.x, vel.y)
+      vel.x *= scale
+      vel.y *= scale
     }
-    return { pos, vel }
+  }
+  const predictBallState = (seconds: number) => {
+    const body = { pos: { ...ball.pos }, vel: { ...ball.vel } }
+    const steps = Math.max(1, Math.ceil(seconds * 60)), step = seconds / steps
+    const drag = Math.pow(BALL_DRAG, step * 60)
+    for (let i = 0; i < steps; i++) {
+      predictStep(body, step, drag)
+      if (goals.some(goal => crossedGoal(goal, previous, body.pos, ball.radius))) break
+      predictRebounds(body)
+    }
+    return body
   }
 
   const chooseDesiredDir = (
@@ -112,24 +123,12 @@ export function driveComputer(world: PhysicsWorld, memory: AiMemory, dt: number)
       let bestDistance = Number.POSITIVE_INFINITY
       const dtSim = 1 / 30
       for (let i = 0; i < 45; i++) {
-        const previous = { ...pos }
-        const friction = Math.pow(0.995, dtSim * 60)
-        vel.x *= friction; vel.y *= friction
-        pos.x += vel.x * dtSim; pos.y += vel.y * dtSim
-        resolveFieldBoundary(simulated, ballRadius, goals)
+        predictStep(simulated, dtSim, BALL_DRAG ** 2)
         if (crossedGoal(attackGoal, previous, pos, ballRadius)) return -20000 + i * 180
         if (avoidGoal && crossedGoal(avoidGoal, previous, pos, ballRadius)) return 20000
-        bestDistance = Math.min(bestDistance, Math.hypot(attackGoal.pos.x - pos.x, attackGoal.pos.y - pos.y))
-        for (const bumper of bumpers) {
-          const dx = pos.x - bumper.pos.x, dy = pos.y - bumper.pos.y, distance = Math.hypot(dx, dy)
-          const clearance = bumper.radius + ballRadius
-          if (distance <= 0 || distance >= clearance) continue
-          const nx = dx / distance, ny = dy / distance, dot = vel.x * nx + vel.y * ny
-          pos.x += nx * (clearance - distance); pos.y += ny * (clearance - distance)
-          vel.x += nx * (150 - 2.5 * dot); vel.y += ny * (150 - 2.5 * dot)
-        }
-        const speed = Math.hypot(vel.x, vel.y)
-        if (speed > 600) { vel.x *= 600 / speed; vel.y *= 600 / speed }
+        const dx = attackGoal.pos.x - pos.x, dy = attackGoal.pos.y - pos.y
+        bestDistance = Math.min(bestDistance, Math.hypot(dx, dy))
+        predictRebounds(simulated)
       }
       return bestDistance
     }
@@ -361,7 +360,7 @@ export function driveComputer(world: PhysicsWorld, memory: AiMemory, dt: number)
     const angleDiff = normalizeAngle(targetAngle - vehicle.angle)
 
     // Use the same maximum turn rate as the player.
-    const turn = clamp(angleDiff * 5, -4, 4)
+    const turn = clamp(angleDiff * 5, -TURN_RATE, TURN_RATE)
     vehicle.angle += turn * dt
 
     // Slow for arrival, but keep up with a moving setup point. Treating it
@@ -458,7 +457,7 @@ export function driveComputer(world: PhysicsWorld, memory: AiMemory, dt: number)
     // incoming ball even when it is already touching the car.
     const closingSpeed = Math.max(100, Math.hypot(vehicle.vel.x, vehicle.vel.y)
       - (ball.vel.x * carToBallX + ball.vel.y * carToBallY) / Math.max(1, carToBallDist))
-    const tLead = clamp((carToBallDist - ball.radius - 15) / closingSpeed, 0, 0.7)
+    const tLead = clamp((carToBallDist - ball.radius - VEHICLE_RADIUS) / closingSpeed, 0, 0.7)
 
     const predictedBall = predictBallState(ballSpeed < 1 ? 0 : tLead)
     const ballPred = predictedBall.pos
@@ -471,6 +470,29 @@ export function driveComputer(world: PhysicsWorld, memory: AiMemory, dt: number)
       y: attackGoal.pos.y,
     }
     const attackBase = { x: attackTarget.x - ballPred.x, y: attackTarget.y - ballPred.y }
+    // The banker looks for an indirect lane around a defender or bumper.
+    // Reflect the target across the rail, compensating for the loss of
+    // vertical speed on rebound. Never take a bank through another fixture.
+    let bank: Vector2 | undefined
+    if (mem.opponent === 'Banker' && !inDanger && attackBase.x > 420) {
+      const clear = (a: Vector2, b: Vector2) => {
+        const misses = (p: Vector2, radius: number) =>
+          segmentDistanceToPoint(a.x, a.y, b.x, b.y, p.x, p.y) > ball.radius + radius + 6
+        return misses(opponent.pos, VEHICLE_RADIUS) && bumpers.every(b => misses(b.pos, b.radius))
+      }
+      if (!clear(ballPred, attackTarget)) {
+        const top = field.top + ball.radius, bottom = field.bottom - ball.radius
+        for (const y of ballPred.y < attackGoal.pos.y ? [top, bottom] : [bottom, top]) {
+          const dy = y - ballPred.y
+          const reflectedY = dy + (y - attackTarget.y) / .8
+          const bounce = { x: ballPred.x + attackBase.x * dy / reflectedY, y }
+          if (Math.abs(dy) > 45 && clear(ballPred, bounce) && clear(bounce, attackTarget)) {
+            bank = normalize({ x: attackBase.x, y: reflectedY })
+            break
+          }
+        }
+      }
+    }
     const defendClearTarget = {
       x: (field.left + field.right) / 2 + (defendGoal.side === 'left' ? 120 : -120),
       y: (field.top + field.bottom) / 2,
@@ -488,7 +510,10 @@ export function driveComputer(world: PhysicsWorld, memory: AiMemory, dt: number)
 
     const base = inDanger ? defendBase : attackBase
     const goalPosForScoring = inDanger ? defendClearTarget : attackTarget
-    let desiredDir = chooseDesiredDir(
+    // A committed dead-ball approach ignores new shot plans. Don't simulate
+    // hundreds of alternatives just to throw away the result.
+    const canHold = !inDanger && !emergencyClear && ballIsStill
+    let desiredDir = canHold && mem.heldDirMs > 0 ? mem.heldDir : bank ?? chooseDesiredDir(
       ballPred,
       base,
       goalPosForScoring,
@@ -497,21 +522,14 @@ export function driveComputer(world: PhysicsWorld, memory: AiMemory, dt: number)
       predictedBall.vel,
     )
 
-    // When the ball is basically stopped, hold the chosen direction briefly.
-    // This keeps contact points stable and stops micro-oscillation.
-    if (!inDanger && !emergencyClear && ballIsStill) {
-      if (mem.heldDirMs > 0) {
-        desiredDir = mem.heldDir
-      } else {
-        mem.heldDir = desiredDir
-        mem.heldDirMs = 380
-      }
-    } else {
-      mem.heldDirMs = 0
+    if (!canHold) mem.heldDirMs = 0
+    else if (mem.heldDirMs <= 0) {
+      mem.heldDir = desiredDir
+      mem.heldDirMs = 380
     }
 
     // Where the car can actually be (center point constraints)
-    const vehicleRadiusForContact = 15
+    const vehicleRadiusForContact = VEHICLE_RADIUS
     const boundsPad = 2
     const minX = field.left + vehicleRadiusForContact + boundsPad
     const maxX = field.right - vehicleRadiusForContact - boundsPad
@@ -578,8 +596,8 @@ export function driveComputer(world: PhysicsWorld, memory: AiMemory, dt: number)
     }
     const moved = Math.hypot(vehicle.pos.x - mem.lastPos.x, vehicle.pos.y - mem.lastPos.y)
     const progress = mem.lastDistToBall - distToBallNow
-    const verySlow = moved < 0.6
-    const notProgressing = progress < 0.2
+    const verySlow = moved < 36 * dt
+    const notProgressing = progress < 12 * dt
     const liningUp = mem.offenseState === 'setup' && distToContact < 40 && behindEnough
     if (verySlow && notProgressing && !liningUp) mem.stuckMs += dt * 1000
     else mem.stuckMs = Math.max(0, mem.stuckMs - dt * 650)
@@ -733,6 +751,30 @@ export function driveComputer(world: PhysicsWorld, memory: AiMemory, dt: number)
       allowReverse = false
     }
 
+    // Stay goal-side when the other car is carrying the ball toward us.
+    // Break cover as soon as the ball is loose or enters clearing range.
+    const rivalDistance = Math.hypot(opponent.pos.x - ball.pos.x, opponent.pos.y - ball.pos.y)
+    const rivalClosing = opponent.vel.x < -35 && opponent.pos.x > ball.pos.x && rivalDistance < 260
+    if (mem.opponent === 'Keeper' && !emergencyClear && ballToDefGoalDist > 310
+      && (rivalClosing || ball.vel.x < -60 || ball.vel.x < -15 && rivalDistance < 230)
+      && carToBallDist > 115) {
+      moveTarget = goaliePoint
+      aimTarget = goaliePoint
+      allowAvoidance = true
+      allowReverse = true
+      mem.offenseState = 'setup'
+    }
+    // Close a contested gap before the rival can set up a shot.
+    if (mem.opponent === 'Striker' && !inDanger && behindEnough && rivalDistance < 200
+      && carToBallDist < 340 && contactDir.x > .70) {
+      moveTarget = { x: ballPred.x + contactDir.x * 180, y: ballPred.y + contactDir.y * 180 }
+      aimTarget = ballPred
+      allowAvoidance = carToBallDist > 200
+      allowReverse = false
+      mem.offenseState = 'strike'
+      accelMult = 1
+    }
+
     // Avoidance can destabilize close-in ball control; keep it mostly for orbiting
     const avoidanceMode: 'none' | 'hard' | 'soft' = allowAvoidance && carToBallDist > 90 ? 'soft' : 'none'
     const finalMoveTarget = applyAvoidanceToTarget(vehicle, opponent, moveTarget, avoidanceMode)
@@ -757,7 +799,9 @@ export function driveComputer(world: PhysicsWorld, memory: AiMemory, dt: number)
         && ballAcross < 18 && (openShot || headingAlign > 0.97) && awayFromOwnGoal
         && (openShot || ballWallClearance > ball.radius + 50)
         && Math.hypot(ball.pos.x - attackGoal.pos.x, ball.pos.y - attackGoal.pos.y) > 220
-      const repositioning = carToBallDist > 400 && targetDistance > 360
+      const repositioning = mem.opponent === 'Striker'
+        ? carToBallDist > 260 && targetDistance > 240
+        : carToBallDist > 400 && targetDistance > 360
       // Spend the boost on a lined-up hit or a long straight recovery, never
       // while turning, sliding sideways, setting up a delicate touch, or in traffic.
       memory.boostRequested = aligned && forwardSpeed > 15 && forwardSpeed < 250 && sidewaysSpeed < 55

@@ -1,11 +1,10 @@
-import { dialogButtons, isDialogControl, isVisibleControl, moveDialogSelection, restoreDialogSelection, scrollDialog } from './dialogNavigation'
+import { dialogButtons, isDialogControl, moveDialogSelection, restoreDialogSelection, scrollDialog, topDialog } from './dialogNavigation'
 import type { ControllerNavigation } from './controllerInput'
 export { scrollDialog }
 
 /** Only operate inside this game's visible modal; never click a background HUD control. */
 export function controllerDialog(root: HTMLElement | null) {
-  return root && [...root.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"]')]
-    .filter(isVisibleControl).at(-1)
+  return root && topDialog(root, '[role="dialog"], [role="alertdialog"]')
 }
 export function controlDialog(dialog: HTMLElement, action: ControllerNavigation | 'confirm' | 'back') {
   dialog.dataset.inputMethod = 'controller'

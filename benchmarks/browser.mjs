@@ -11,7 +11,15 @@ const stats=values=>{
   return {samples:n,mean:values.reduce((a,b)=>a+b,0)/n,p50:sorted[Math.floor((n-1)*.5)],p95:sorted[Math.floor((n-1)*.95)],p99:sorted[Math.floor((n-1)*.99)],max:sorted[n-1]}
 }
 
+let scene
 window.runBenchmark=async({name,density,frames=180,episodes=3})=>{
+  if (!scene && new URLSearchParams(location.search).get('renderer')==='webgl') {
+    const { FlightScene } = await import('../src/games/hardVacuum/webgl/scene.ts')
+    const overlay=document.createElement('canvas')
+    overlay.style.cssText='position:absolute;top:0;left:0;pointer-events:none'
+    document.body.appendChild(overlay)
+    scene=new FlightScene(overlay)
+  }
   const samples={},peaks={},minimums={},outcomes=[]
   let sections={}
   const add=(key,value)=>(samples[key]??=[]).push(value)
@@ -39,8 +47,8 @@ window.runBenchmark=async({name,density,frames=180,episodes=3})=>{
         const drawing=performance.now(),appearance=s.refs.shipAppearanceRef.current
         stepShipAppearance(appearance,s.refs.keysRef.current,1/60,s.refs.shipRef.current.angularVelocity)
         s.refs.debrisRef.current.push(...stepHullSparks(appearance,s.refs.shipRef.current,s.expedition.shields,1/60))
-        drawHardVacuumFrame({...s.refs,ctx,gameState:s.mode,nowMs:s.timeMs,expedition:s.expedition,
-          expeditionRuntime:s.refs.runtimeRef.current,mapOpen:false,canvasSizeRef:{current:{width:1280,height:800}},
+        drawHardVacuumFrame({...s.refs,ctx,scene,gameState:s.mode,nowMs:s.timeMs,expedition:s.expedition,
+          expeditionRuntime:s.refs.runtimeRef.current,mapOpen:false,canvasSizeRef:{current:{width:canvas.width,height:canvas.height}},
           RED_ROCK_DETONATION_DELAY:2,bots:s.refs.botsRef.current,shipAppearance:appearance,shields:s.expedition.shields})
         add('drawing',performance.now()-drawing);add('work',performance.now()-start)
         for(const key of ['collisions','geometry','radiation-dose','radiation-footprint'])add(key,sections[key]??0)

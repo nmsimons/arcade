@@ -157,6 +157,18 @@ for (const viewport of [{ width: 360, height: 640 }, { width: 620, height: 360 }
   })
 }
 
+for (const [width, height] of [[852, 393], [320, 568]]) test(`game instructions and controls fit together at ${width}×${height}`, async ({ page }) => {
+  await page.setViewportSize({ width, height })
+  for (const path of ['hard-vacuum', 'bumper-ball', 'urban-fire']) {
+    await page.goto('/' + path)
+    const menu = page.locator('.game-entry')
+    await expect(menu.getByRole('heading', { level: 1 })).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+    expect(await menu.evaluate(el => el.scrollHeight - el.clientHeight), path).toBeLessThanOrEqual(1)
+    await expect(menu.getByRole('button').first()).toBeFocused()
+  }
+})
+
 test('illustrated covers stay still, scale without reloading, and never start audio or save a game', async ({ browser }, info) => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 })
   try {

@@ -1,4 +1,6 @@
-import { REGIONS } from './campaignWorld.ts'
+import { scenes } from './webgl/bridge.ts'
+import { drawLockDrive } from './machineryRender'
+import { STATION_HEIGHT, STATION_WIDTH, REGIONS } from './campaignWorld.ts'
 import { CHAMBERS, STATION_TERRAIN } from './stationLayout.ts'
 import type { Vector2 } from './types'
 import { terrainPath } from './renderPaths'
@@ -91,15 +93,20 @@ const ROCK_SEAMS = REGIONS.map(region=>({
   ...region, lines:region.rooms.filter(room=>room!=='arrival').flatMap(room=>seams(region.id,CHAMBERS[room])),
 }))
 
-export function drawRegionRock(ctx: CanvasRenderingContext2D, view: View) {
+let rockMask: Path2D | undefined
+
+export function drawRegionRock(ctx: CanvasRenderingContext2D, view: View, time: number, departing: boolean) {
   ctx.save()
-  const mask=new Path2D()
-  mask.rect(view.x,view.y,view.w,view.h)
-  mask.addPath(terrainPath(STATION_TERRAIN.boundary,STATION_TERRAIN.islands))
+  if (!scenes.has(ctx) && !rockMask) {
+    rockMask = new Path2D()
+    rockMask.rect(-512, -512, STATION_WIDTH + 1024, STATION_HEIGHT + 1024)
+    rockMask.addPath(terrainPath(STATION_TERRAIN.boundary,STATION_TERRAIN.islands))
+  }
   // Invert the actual walkable terrain, including the rock islands. Seams
   // disappear at every corridor mouth and cannot masquerade as extra walls.
-  ctx.clip(mask,'evenodd')
+  if (!scenes.has(ctx) && rockMask) ctx.clip(rockMask,'evenodd')
   tint(ctx,'rock',view)
+  drawLockDrive(ctx,view,time,departing)
   ctx.lineWidth=1.2; ctx.lineJoin='round'; ctx.lineCap='round'
   for (const region of ROCK_SEAMS) {
     if (!visible(region.bounds,view)) continue

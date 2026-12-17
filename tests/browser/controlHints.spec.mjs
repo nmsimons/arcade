@@ -1,3 +1,4 @@
+import { observeFlightDrawing } from './helpers/hardVacuumDrawing.mjs'
 import { expect, test } from './helpers/test.mjs'
 import { setup, tap, armed } from './helpers/controller.mjs'
 import { freshExpedition } from '../../src/games/hardVacuum/expedition.ts'
@@ -87,12 +88,15 @@ test('station exploration and pause do not broadcast tutorial lessons or objecti
 })
 
 test('docking is written on the floor with the current binding, never a floating button', async ({ page }) => {
+  await observeFlightDrawing(page)
   await page.addInitScript(()=>{
     window.dockWords=[]
-    const original=CanvasRenderingContext2D.prototype.fillText
-    CanvasRenderingContext2D.prototype.fillText=function(text,...args) {
-      if(text.startsWith('Dock · ') && !window.dockWords.includes(text))window.dockWords.push(text)
-      return original.call(this,text,...args)
+    window.inspectFlightDrawing=pen=>{
+      const original=pen.fillText
+      pen.fillText=function(text,...args) {
+        if(text.startsWith('Dock · ') && !window.dockWords.includes(text))window.dockWords.push(text)
+        return original.call(this,text,...args)
+      }
     }
   })
   await setup(page); await tap(page, 0)

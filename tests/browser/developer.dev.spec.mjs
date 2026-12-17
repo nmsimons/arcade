@@ -22,7 +22,7 @@ test('developer toggles pause simulation, reveal the map, publish credits and ju
   await page.keyboard.press('Backquote')
   await expect(panel.getByRole('button',{name:'Show whole map',exact:true})).toHaveAttribute('aria-pressed','true')
   await page.keyboard.press('Escape')
-  await expect(page.locator('canvas')).toBeFocused()
+  await expect(page.locator('canvas[tabindex]')).toBeFocused()
 })
 
 test('controller targets the visible developer dialog above a map and respects grid columns',async({page})=>{

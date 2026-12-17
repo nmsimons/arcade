@@ -20,15 +20,21 @@ async function setup(page, controller = false) {
     for(const method of ['start','stop']){
       const original=AudioBufferSourceNode.prototype[method]
       AudioBufferSourceNode.prototype[method]=function(...args){
-        if(this.loop)window.tireAudio[method==='start'?'started':'stopped']++
+        if(this.loop&&this.buffer?.numberOfChannels===2)window.tireAudio[method==='start'?'started':'stopped']++
         if(method==='start'&&!this.loop&&Math.abs((this.buffer?.duration??0)-.34)<.0001)window.impactAudio.started++
         return original.apply(this,args)
       }
     }
+    // Track the source transform through the stationary camera's 1:1 blit.
+    const cityViews = new WeakMap()
     const proto = CanvasRenderingContext2D.prototype
     for (const method of ['fillRect', 'drawImage', 'ellipse', 'fillText', 'lineTo', 'stroke']) {
       const original = proto[method]
       proto[method] = function (...args) {
+        if (method === 'drawImage' && args[0].width === 3648 && args[0].height === 3148) {
+          const { a,b,c,d,e,f } = this.getTransform()
+          cityViews.set(this.canvas, { width: args[0].width, height: args[0].height, transform: { a,b,c,d,e,f } })
+        }
         if (this.canvas.getAttribute('aria-label') === 'Urban Fire battlefield') {
           if (method === 'fillRect' && args[0] === 0 && args[1] === 0 && args[2] === this.canvas.width && args[3] === this.canvas.height) {
             window.urbanWork.draws++
@@ -37,7 +43,12 @@ async function setup(page, controller = false) {
           const frame = window.urbanFrame
           if (frame) {
             const { a, b, c, d, e, f } = this.getTransform(), transform = { a, b, c, d, e, f }
-            if (method === 'drawImage' && args[0].width===3648 && args[0].height===3148) frame.city = { width: args[0].width, height: args[0].height, transform }
+            if (method === 'drawImage') {
+              if (cityViews.has(args[0])) {
+                frame.city = cityViews.get(args[0])
+                frame.cached = true
+              } else if (args[0].width === 3648 && args[0].height === 3148) frame.city = cityViews.get(this.canvas)
+            }
             // Ground shadows retain the physical centers and headings while
             // the projected armor banks and its turret articulates above them.
             if (method === 'ellipse' && args[2] === 16 && args[3] === 9) frame.jeep = transform
@@ -228,4 +239,47 @@ test('controller deploys, turns, uses triggers, fires and resumes without stale 
   await tap(page, 1); await expect(page.getByRole('heading', { name: 'PAUSED' })).toHaveCount(0)
   await page.evaluate(() => { window.testPad.connected = false }); await frame(page)
   await expect(page.getByRole('heading', { name: 'PAUSED' })).toBeVisible()
+})
+
+test('full throttle catches opening armor, held fire repeats, and pause requires a fresh press',async({page})=>{
+  await setup(page)
+  await page.getByRole('button',{name:'Deploy',exact:true}).click()
+  await page.keyboard.down('ArrowUp')
+  await page.clock.runFor(1250)
+  await page.keyboard.up('ArrowUp')
+  expect((await frame(page)).hud.map(h=>h.text)).toContain('ARMOR 4')
+  await page.keyboard.down('Space')
+  await page.clock.runFor(450)
+  expect((await frame(page)).shots).toHaveLength(3)
+  await page.keyboard.press('p')
+  await frame(page)
+  await page.keyboard.press('p')
+  await page.clock.runFor(1600)
+  expect((await frame(page)).shots).toHaveLength(0)
+  await page.keyboard.up('Space')
+  await page.keyboard.press('Space')
+  expect((await frame(page)).shots).toHaveLength(1)
+})
+
+test('stationary city view is reused until the jeep drives away',async({page})=>{
+  await setup(page)
+  await page.getByRole('button',{name:'Deploy',exact:true}).click()
+  await page.clock.runFor(200)
+  const stopped=await frame(page)
+  expect(stopped.cached).toBe(true)
+  await page.keyboard.down('ArrowDown')
+  await page.clock.runFor(400)
+  const moving=await frame(page)
+  expect(moving.cached).toBeFalsy()
+  expect(position(moving).y).toBeGreaterThan(position(stopped).y)
+})
+
+test('holding controller confirm across deployment stays safe until release, then fires a burst', async({page})=>{
+  await setup(page,true)
+  await hold(page,0,1,550)
+  await expect(page.getByRole('button',{name:'Deploy',exact:true})).toHaveCount(0)
+  expect((await frame(page)).shots).toHaveLength(0)
+  await hold(page,0,0)
+  await hold(page,0,1,500)
+  expect((await frame(page)).shots).toHaveLength(3)
 })

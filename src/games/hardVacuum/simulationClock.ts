@@ -7,6 +7,9 @@ export class SimulationClock {
   private remainder = 0
   discardedSeconds = 0
 
+  /** Render-only time since the last completed fixed step. */
+  get substepSeconds() { return this.remainder }
+
   reset() { this.previous = undefined; this.remainder = 0 }
 
   advance(timestampMs: number, running: boolean, step: (dt: number) => void) {

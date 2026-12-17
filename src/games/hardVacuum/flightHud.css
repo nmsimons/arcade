@@ -1,119 +1,208 @@
+.hard-vacuum {
+  --hv-edge: #41685f;
+  --hv-rule: #89ceb838;
+  --hv-light: #8bf6c1;
+  --hv-label: #a7c7be;
+  --hv-type: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+}
+
 .flight-hud {
   position: absolute;
   inset: 0 0 auto;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 24px;
-  padding: 20px;
-  color: #b8d1c8;
+  gap: 16px;
+  padding: 18px;
+  color: var(--hv-label);
   pointer-events: none;
-  font-size: 10px;
-  line-height: 1.4;
+  font: 600 11px/1.3 var(--hv-type);
   font-variant-numeric: tabular-nums;
-}
-
-.hud-location {
-  min-width: 0;
-  padding: 4px 0 12px;
-  text-shadow: 0 1px 5px #000, 0 0 12px #000;
-}
-
-.hud-room {
-  color: #9bd4bf;
-  font-size: 12px;
-  letter-spacing: .13em;
+  letter-spacing: .065em;
   text-transform: uppercase;
 }
 
-.hud-credits { display: flex; gap: 28px; margin-top: 14px; }
-.hud-credits dt { color: #91a59d; font-size: 9px; letter-spacing: .1em; text-transform: uppercase; }
-.hud-credits dd { margin: 3px 0 0; color: #e2c99c; font-size: 15px; }
-.hud-credits > div:last-child dd { color: #b0d4c3; }
-
-.hud-console {
+.hud-location, .hud-console {
   width: 296px;
-  flex-shrink: 0;
-  border: 1px solid #83afa12e;
-  background: #050d0deb;
-  box-shadow: 0 4px 20px #0003;
+  min-width: 0;
+  background: linear-gradient(115deg,#102624f5,#051011ed 75%);
+  border: 1px solid var(--hv-rule);
+  border-top-color: var(--hv-edge);
+}
+.hud-location {
+  padding: 0 14px;
+  border-left: 2px solid #76d6b1;
+  clip-path: polygon(0 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%);
+}
+.hud-room {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0 8px;
+  color: #d2ffee;
+  font-size: 15px;
+  font-weight: 680;
+  letter-spacing: .07em;
+  overflow-wrap: anywhere;
+}
+.hud-room::after {
+  content: "";
+  flex: 1;
+  height: 6px;
+  background: repeating-linear-gradient(120deg, #79dbb664 0 2px, transparent 2px 5px) right / 22px 100% no-repeat,
+              linear-gradient(var(--hv-rule),var(--hv-rule)) left center / calc(100% - 26px) 1px no-repeat;
 }
 
-.hud-console-nav { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid #83afa124; }
-.hud-console-nav button {
-  min-height: 30px;
-  color: #9cb5ac;
-  font-size: 10px;
-  letter-spacing: .12em;
-  text-transform: uppercase;
-  pointer-events: auto;
+.hud-readings {
+  display: grid;
+  grid-template-columns: 76px minmax(0,1fr);
+  gap: 6px 12px;
+  align-items: center;
+  padding-bottom: 9px;
 }
-.hud-console-nav button + button { border-left: 1px solid #83afa124; }
-.hud-control-hint { display: block; color: #c8dfd3; font-size: 9px; font-weight: normal; letter-spacing: 0; text-transform: none; line-height: 1.6; }
-.hud-console-nav button:has(.hud-control-hint) { padding-block: 5px; }
-.hud-console button:not(:disabled):hover { background: #83afa110; color: #dcf6eb; }
-.hud-meters { padding: 8px 10px; }
+.hud-drift { grid-row: 1 / 3; width: 100%; color: #a2efce; }
+@media (prefers-reduced-motion: no-preference) {
+  /* The dial's viewBox is centered on the local SVG origin. */
+  .hud-heading { transform-origin: 0 0; transition: transform 110ms linear; }
+}
+.hud-readings > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  position: relative;
+  color: #d3f5e6;
+  padding-bottom: 7px;
+}
+.hud-readings span { display: flex; align-items: center; gap: 5px; color: var(--hv-label); }
+.hud-readings strong, .hud-meter-value, .hud-credits dd {
+  font-family: ui-monospace, Menlo, monospace;
+  font-weight: 600;
+  letter-spacing: normal;
+}
+.hud-readings strong { font-size: 14px; }
+.hud-motion strong { font-size: 21px; line-height: 1.1; }
+.hud-motion small { font-size: 13px; opacity: .85; }
+.hud-readings .hud-beam { color: #89ddff; }
+.hud-beam svg { width: 13px; height: 13px; color: #89ddff; }
+.hud-readings .hud-load { grid-column: 1 / -1; gap: 6px; color: #a0e7c8; padding-top: 5px; border-top: 1px solid var(--hv-rule); }
+.hud-load strong { font-size: 12px; text-align: right; }
+.hud-readings [data-tone="caution"], .hud-readings [data-tone="caution"] span { color: #ffac71; }
+.hud-readings [data-tone="ready"], .hud-readings [data-tone="ready"] span { color: #83ffbc; }
+.hud-motion::after,.hud-beam::after,.hud-load:has(i)::after,.hud-readings i {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 4px;
+  width: 100%;
+  background: currentColor;
+  mask: repeating-linear-gradient(90deg, black 0 calc(5% - 2px), transparent calc(5% - 2px) 5%);
+}
+.hud-readings > div::after { opacity: .19; }
+.hud-readings i { z-index: 1; clip-path: inset(0 var(--empty) 0 0); }
+.hud-credits {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--hv-rule);
+}
+.hud-credits > div { display: flex; align-items: center; gap: 6px; }
+.hud-credits > div + div { margin-left: auto; }
+.hud-credits dt { font-size: 10px; font-weight: 500; }
+.hud-credits dd { font-size: 13px; color: #ffd18c; }
+.hud-credits > div:last-child dd { color: #c8eadb; }
+
+.hud-console { border-right: 2px solid #76d6b1; }
+.hud-console button { cursor: pointer; pointer-events: auto; }
+.hud-console button:disabled { cursor: default; }
+.hud-console-nav { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+.hud-console-nav button,.hud-equipment-button,.hud-hull-warning,.hud-meter-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.hud-console svg { width: 16px; height: 16px; flex-shrink: 0; stroke-width: 1.7; }
+.hud-console-nav button, .hud-equipment-button {
+  min-height: 43px;
+  padding: 6px 2px;
+  justify-content: center;
+  color: #d9f2e9;
+  text-transform: uppercase;
+  letter-spacing: .065em;
+}
+.hud-console-nav button svg, .hud-equipment-button svg { color: var(--hv-light); }
+.hud-console-nav button + button { border-left: 1px solid var(--hv-rule); }
+.hud-console .underline { text-decoration-color: var(--hv-light); text-underline-offset: 4px; }
+.hud-control-hint { display: block; color: #bcd2ca; font: 500 10px/1.5 var(--hv-type); letter-spacing: 0; text-transform: none; }
+.hud-console-nav button:has(kbd) { gap: 4px; }
+.hud-console button:not(:disabled):hover { background: #80efc51a; color: #fff; }
+.hud-meters, .hud-warnings, .hud-equipment { border-top: 1px solid var(--hv-rule); }
+.hud-meters { padding: 5px 11px; }
 .hud-instrument {
   display: grid;
-  grid-template-columns: 92px minmax(0, 1fr) 34px;
+  grid-template-columns: 105px minmax(0, 1fr) 39px;
   align-items: center;
   gap: 8px;
   width: 100%;
-  min-height: 29px;
+  min-height: 32px;
   padding: 2px;
   text-align: left;
 }
-button.hud-instrument { pointer-events: auto; }
-.hud-meter-label { color: #b0c2ba; font-size: 10px; letter-spacing: .07em; text-transform: uppercase; white-space: nowrap; }
-.hud-meter-value { font-size: 11px; text-align: right; white-space: nowrap; }
-.hud-meter-track { display: flex; gap: 3px; height: 6px; }
-.hud-meter-segment { flex: 1; background: #91a59d20; }
-.hud-meter-segment.is-filled { background: currentColor; box-shadow: 0 0 5px color-mix(in srgb, currentColor 18%, transparent); }
-.hud-meter-continuous { width: 100%; background: #91a59d20; }
-.hud-meter-continuous > span { display: block; height: 100%; background: currentColor; transition: width .15s linear; }
-
-.hud-equipment { display: flex; border-top: 1px solid #83afa124; }
-.hud-equipment-button {
-  position: relative;
-  display: flex;
-  flex: 1;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-width: 0;
-  min-height: 37px;
-  padding: 8px 10px;
-  color: #b2d3c6;
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: .04em;
-  pointer-events: auto;
-}
-.hud-equipment-button + .hud-equipment-button { border-left: 1px solid #83afa124; }
-.hud-equipment-button:disabled { color: #718b80; }
-.hud-warnings { display: grid; gap: 6px; margin: 0 12px; padding: 7px 0 10px; border-top: 1px solid #83afa124; font-size: 10px; letter-spacing: .05em; text-transform: uppercase; }
+.hud-meter-label { color: #c1ddd2; text-transform: uppercase; white-space: nowrap; }
+.hud-meter-value { font-size: 13px; text-align: right; white-space: nowrap; }
+.hud-meter-track { display: flex; gap: 3px; height: 7px; transform: skew(-12deg); }
+.hud-meter-segment { flex: 1; background: #91a59d35; }
+.hud-meter-segment.is-filled { background: currentColor; }
+.hud-meter-continuous { width: 100%; background: #91a59d35; }
+.hud-meter-continuous > span { display: block; height: 100%; background: currentColor; }
+.hud-equipment-button { width: 100%; min-height: 35px; }
+.hud-equipment-button:disabled, .hud-equipment-button:disabled svg { color: #7e998e; }
+.hud-warnings { display: grid; gap: 6px; padding: 9px 12px; }
 .hud-save-warning { color: #ffbd69; text-transform: none; letter-spacing: normal; }
-.hud-hull-warning { color: #ff927c; }
-.hud-warning-detail { margin-top: 3px; color: #aeb4b0; font-size: 9px; }
+.hud-hull-warning { color: #ffae81; }
+.hud-hull-warning::after { content: ""; margin-left: auto; width: 32px; height: 7px; background: repeating-linear-gradient(115deg, #ffa6757a 0 3px, transparent 3px 6px); }
+.hud-warning-detail { margin-top: 3px; color: #c4d2ce; font-size: 10px; }
 
-
-@media (max-width: 639px) {
-  .flight-hud { flex-direction: column; gap: 10px; padding: 12px; }
-  .hud-location { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; width: 100%; padding: 0; }
-  .hud-room { max-width: 47%; font-size: 10px; padding-top: 2px; }
-  .hud-credits { margin-top: 0; gap: 16px; text-align: right; }
-  .hud-credits dt { font-size: 8px; }
-  .hud-credits dd { margin-top: 2px; font-size: 12px; }
-  .hud-console { width: 100%; }
-  .hud-console-nav button { min-height: 28px; }
-  .hud-meters { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 12px; padding: 10px; }
-  .hud-instrument { grid-template-columns: minmax(0, 1fr) auto; gap: 7px 4px; padding: 0; }
-  .hud-meter-label { font-size: 9px; letter-spacing: 0; }
+/* Compress both clusters before they can cover the centered ship or thumb controls. */
+@media (max-width: 660px), (max-height: 520px) {
+  .flight-hud { padding: 7px; gap: 6px; font-size: 10px; letter-spacing: .03em; }
+  .hud-location { padding: 0 8px; }
+  .hud-room { font-size: 12px; padding: 6px 0; }
+  .hud-readings { grid-template-columns: 50px 1fr; gap: 3px 8px; padding-bottom: 5px; }
+  .hud-readings strong { font-size: 11px; }
+  .hud-motion strong { font-size: 15px; }
+  .hud-readings > div { padding-bottom: 5px; }
+  .hud-credits { padding: 5px 0; gap: 3px 7px; }
+  .hud-credits dt { font-size: 9px; }
+  .hud-credits dd { font-size: 11px; }
+  .hud-console-nav button,.hud-equipment-button { min-height: 29px; padding-block: 4px; }
+  .hud-meters { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); gap: 8px; padding: 5px 8px; }
+  .hud-instrument { grid-template-columns: minmax(0,1fr) auto; gap: 3px 2px; padding: 0; min-height: 25px; }
+  .hud-meter-label { font-size: 9px; letter-spacing: 0; display: block; }
+  .hud-meter-label svg { display: none; }
   .hud-meter-value { font-size: 10px; grid-column: 2; grid-row: 1; }
-  .hud-meter-track { grid-column: 1 / -1; grid-row: 2; }
-  .hud-warnings { padding: 7px 0; }
+  .hud-meter-track { grid-column: 1 / -1; grid-row: 2; height: 5px; }
+  .hud-warnings { padding: 5px 8px; gap: 3px; }
+  .hud-console svg { width: 13px; height: 13px; }
+  .hud-control-hint { font-size: 9px; }
+  .hud-console-nav button:has(kbd) svg { display: none; }
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .hud-meter-continuous > span { transition: none; }
+@media (max-width: 550px) {
+  .flight-hud { flex-direction: column; }
+  .hud-location,.hud-console { width: 100%; }
+  .hud-location { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+  .hud-room { padding-right: 6px; }
+  .hud-room::after { display: none; }
+  .hud-credits { border: none; }
+  .hud-credits > div { display: block; text-align: right; }
+  .hud-readings { order: 1; width: 100%; grid-template-columns: 40px 1.25fr 1fr; }
+  .hud-drift { grid-row: 1; }
+  .hud-console-nav button { min-height: 34px; }
+}
+@media (max-height: 520px) {
+  .hard-vacuum .menu-map-bar { padding: 6px; gap: 4px; }
+  .hard-vacuum .menu-map-bar .menu-button { padding: 6px 8px; font-size: 11px; min-height: 30px; }
+  .hard-vacuum .menu-map-bar .menu-help { margin-top: 0; padding-top: 4px; }
 }

@@ -121,13 +121,41 @@
   .entry-vacuum .entry-actions { grid-template-columns: auto auto; }
   .entry-vacuum .entry-actions button { min-width: 0; }
 }
+@media (max-height: 640px) and (max-aspect-ratio: 6/5) {
+  .game-entry:not(.entry-jumping) .game-cover {
+    height: 32svh; mask-image: linear-gradient(black 40%, #0004 76%, transparent);
+  }
+  .game-entry:not(.entry-jumping) .entry-content { padding: 23svh 18px 18px; }
+  .game-entry:not(.entry-jumping) :is(h1, .entry-title) { margin-bottom: 12px; }
+  .entry-content :is(.urban-help, .bumper-help, .menu-help) { margin-top: 14px; padding-top: 10px; }
+}
+/* Keep the brief, actions and control hints together on a short screen.
+   The illustration stays behind the text when the controls expand. */
+@media (max-height: 580px) and (min-aspect-ratio: 6/5) {
+  .game-entry:not(.entry-jumping) .game-cover {
+    position: fixed; inset: 0 0 0 24%; height: 100%;
+    mask-image: linear-gradient(90deg, transparent, #0002 32%, black 78%);
+  }
+  .game-entry:not(.entry-jumping) .entry-content { width: min(67%, 560px); margin: auto 0; padding: 16px 24px; }
+  .game-entry:not(.entry-jumping) :is(h1, .entry-title) { font-size: clamp(36px, 9vh, 52px); margin-bottom: 12px; }
+  .entry-content :is(.urban-help, .bumper-help, .menu-help) {
+    margin-top: 14px; padding-top: 10px; font-size: 13px; line-height: 1.4;
+  }
+  .entry-content .urban-field-note { margin: 6px 0; }
+  .entry-content .urban-brief { max-width: 100%; margin-bottom: 0; }
+  .entry-actions { margin-top: 14px; gap: 12px; }
+  .entry-vacuum .entry-content > :is(button, p[aria-live]) { margin-top: 12px; }
+}
 @media (max-height: 480px) and (min-aspect-ratio: 6/5) {
-  .game-entry .game-cover { position: fixed; inset: 0 0 0 24%; height: 100%; mask-image: linear-gradient(90deg, transparent, #0003 26%, black 75%); }
-  .game-entry .entry-content { width: 65%; margin: auto 0; padding: 24px; }
-  .entry-content :is(h1, .entry-title) { font-size: 36px; margin-bottom: 12px; }
+  .entry-jumping .entry-title { font-size: 36px; margin-bottom: 12px; }
+  .arcade-route-actions { margin-top: 16px; }
   .entry-content .urban-nameplate { padding-bottom: 4px; margin-bottom: 8px; }
   .entry-content :is(.urban-brief, .bumper-tagline) { font-size: 14px; }
-  .entry-actions, .arcade-route-actions { margin-top: 16px; }
+  .entry-content .urban-sector strong { font-size: 14px; padding-block: 2px; }
+  .entry-content .urban-brief { line-height: 1.35; }
+  .game-entry .entry-content button, .game-entry .entry-content button:is(:hover, :focus, :active):not(:disabled) {
+    min-height: 44px; padding-block: 8px;
+  }
 }
 @media (max-width: 850px) and (min-aspect-ratio: 6/5), (max-height: 480px) and (min-aspect-ratio: 6/5) {
   .game-entry .game-cover-jumping {

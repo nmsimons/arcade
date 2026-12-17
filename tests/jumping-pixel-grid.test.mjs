@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fillSnappedRect, pixelCentre, pixelGrid, snapRect } from '../src/games/jumping/pixelGrid.ts'
 import { drawLadders } from '../src/games/jumping/render.ts'
-import { drawProp } from '../src/games/jumping/challengeRender.ts'
+import { drawMechanism, drawProp } from '../src/games/jumping/challengeRender.ts'
 
 // Thin artwork on the pixel grid (pixelGrid.ts): whole-pixel parts, each within half a pixel of its place.
 function context(m) {
@@ -83,6 +83,18 @@ function transformingContext(start) {
   }
   return { ctx, rects, paths }
 }
+
+test('lift slots leave equal margins on both ends of the moving face', () => {
+  for (const [w, count] of [[140, 8], [160, 9], [180, 10], [185, 11]]) {
+    const { ctx, rects } = transformingContext({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 })
+    const x = 700.25
+    drawMechanism(ctx, { x, y: 40, definition: { kind: 'lift', w, h: 20 } }, [2, 2, 2, 2])
+    assert.equal(rects.length, count)
+    const [last, , width] = rects.at(-1)
+    assert.equal(rects[0][0] - x, x + w - (last + width), `width ${w}`)
+    for (let i = 1; i < count; i++) assert.equal(rects[i][0] - rects[i - 1][0], 16)
+  }
+})
 
 test("a resting crate's face, bevels and seams land on whole pixels at any quarter turn", () => {
   for (const angle of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) for (const weight of [undefined, 'heavy']) {

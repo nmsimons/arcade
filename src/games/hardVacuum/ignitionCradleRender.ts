@@ -8,6 +8,9 @@ const AMBER='#c8a66b',LIVE='#9df1c7'
 const side=[[-10,-44],[10,-37],[10,37],[-10,44]] as const
 const frame=[prism(side,20,AMBER,[-68,0,0]),prism(side.map(([x,y])=>[-x,-y] as const),20,AMBER,[68,0,0])]
 
+// Reuse the same contact meshes while the charge runs up each bank.
+const contact=box(5,7,2)
+
 export function drawIgnitionCradle(ctx: CanvasRenderingContext2D,s: Expedition,rt: ExpeditionRuntime) {
   const latch=rt.coreLatch,progress=s.core ? 1 : Math.min(1,(latch?.time ?? 0)/IGNITION_START_SECONDS)
   const grip=s.core ? 1 : Math.min(1,(latch?.time ?? 0)/IGNITION_SEAT_SECONDS)
@@ -29,7 +32,9 @@ export function drawIgnitionCradle(ctx: CanvasRenderingContext2D,s: Expedition,r
   ctx.fillText(s.core ? 'ORISON / ONLINE' : 'ORISON / IGNITION CRADLE',IGNITION_CRADLE.x,IGNITION_CRADLE.y+105);ctx.restore()
   const parts=frame.map(part=>({...part,color:live ? LIVE : AMBER}))
   // Both contact banks charge in sequence while the central towing lane stays open.
-  for(const sign of [-1,1]) for(let i=0;i<5;i++) parts.push(box(5,7,2,[sign*68,-28+i*14,-11],i/5<progress ? LIVE : '#665944',i/5<progress))
+  for(const sign of [-1,1]) for(let i=0;i<5;i++) parts.push({
+    ...contact,at:[sign*68,-28+i*14,-11],color:i/5<progress ? LIVE : '#665944',glow:i/5<progress,
+  })
   drawModel(ctx,IGNITION_CRADLE,parts,[.12,-.05,IGNITION_CRADLE_ANGLE],time)
   if (s.core) drawCargo(ctx,'core',IGNITION_CRADLE,{active:true,time:latch?.cargoTime ?? 0})
   if (live) {

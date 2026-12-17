@@ -1,3 +1,4 @@
+import { captureFloor } from './helpers/hardVacuumDrawing.mjs'
 import { test, expect } from './helpers/test.mjs'
 import { freshExpedition, newExpedition, powerReceiver, SAVE_KEY } from '../../src/games/hardVacuum/expedition.ts'
 import { setup, tap } from './helpers/controller.mjs'
@@ -15,17 +16,6 @@ async function start(page,state) {
 }
 const saved=page=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)),SAVE_KEY)
 const approach=()=>{const s=newExpedition();s.position={x:8050,y:3560};s.visited.push('breach');return s}
-async function captureFloor(page) {
-  await page.addInitScript(()=>{
-    window.floorWords=[]
-    const original=CanvasRenderingContext2D.prototype.fillText
-    CanvasRenderingContext2D.prototype.fillText=function(text,...args) {
-      if(!window.floorWords.includes(text))window.floorWords.push(text)
-      return original.call(this,text,...args)
-    }
-  })
-}
-
 test('keyboard tether wakes Haven, saves the link, and retains it after reload',async({page},testInfo)=>{
   test.setTimeout(60000)
   await captureFloor(page)

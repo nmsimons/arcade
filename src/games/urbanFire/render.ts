@@ -1,8 +1,7 @@
-import { JEEP_MAX_HEALTH, viewportScale } from './types.ts'
-import { SCENERY_MARGIN } from './perimeter.ts'
+import { viewportScale } from './types.ts'
+import { drawCityView } from './cityView.ts'
 import { drawWarAtmosphere } from './warDamage.ts'
 import { drawCivilianVehicles } from './civilianModels.ts'
-import type { CivilianVehicle } from './civilianVehicles'
 import { drawArmorUpgrade, drawRepairKit } from './pickupModel.ts'
 import { drawExplosion, drawImpactDebris, drawProjectile } from './combatEffects.ts'
 import { drawTankArrival, drawSupplyArrivalGround, drawSupplyCargo, drawSupplyCanopy, drawTankArrivalGround, drawTankCanopy } from './reinforcementRender.ts'
@@ -10,13 +9,13 @@ import { drawSkidMarks } from './tireEffects.ts'
 export { drawCity } from './cityRender.ts'
 import { drawJeepModel, drawTankModel, drawHelicopterModel, drawVehicleDamage, drawVehicleShadow } from './vehicleModels.ts'
 import { dropInView, inView } from './spatial.ts'
-import { MISSION_WAVES } from './mission.ts'
+import { drawInstruments } from './instruments.ts'
+import type { Display } from './instruments'
 import type { Mission } from './mission'
 import type { VehicleVisuals } from './appearance'
-import type { ArmorUpgrade, Bullet, Debris, Helicopter, Jeep, RepairKit, Tank } from './types'
+import type { Debris, Helicopter, Jeep, RepairKit, Tank } from './types'
 
 export const INK = '#080d10'
-const PLAYER = '#a6d7ce', ENEMY = '#d3917d', ARMOR = '#b7c8dc'
 export function drawJeep(ctx: CanvasRenderingContext2D, jeep: Jeep, visuals: VehicleVisuals,shadow=true) {
   if (jeep.state !== 'active') { drawExplosion(ctx, jeep.pos, jeep.explodeTime,1500); return }
   drawJeepModel(ctx, jeep, visuals,shadow)
@@ -31,7 +30,7 @@ export function drawHelicopter(ctx: CanvasRenderingContext2D, heli: Helicopter, 
   drawHelicopterModel(ctx, heli, visuals,shadow)
 }
 
-type Scene = { jeep: Jeep; tanks: Tank[]; helicopters: Helicopter[]; bullets: Bullet[]; debris: Debris[]; kits: RepairKit[]; armor: ArmorUpgrade[]; civilianVehicles: CivilianVehicle[] }
+type Scene = Display & { debris: Debris[] }
 export function drawBattle(ctx: CanvasRenderingContext2D, city: HTMLCanvasElement, scene: Scene, width: number, height: number, score: number, wave: number, visuals: VehicleVisuals,mission?:Mission) {
   const { jeep, tanks, helicopters, bullets, debris, kits, armor } = scene
   const scale = viewportScale(width, height)
@@ -43,7 +42,7 @@ export function drawBattle(ctx: CanvasRenderingContext2D, city: HTMLCanvasElemen
     .filter(({item})=>dropInView(view,item.pos,item.arrival?.height??0,70))
   ctx.fillStyle = INK; ctx.fillRect(0, 0, width, height)
   ctx.save(); ctx.translate(width / 2, height / 2); ctx.scale(scale, scale); ctx.translate(-jeep.pos.x, -jeep.pos.y)
-  ctx.drawImage(city, -SCENERY_MARGIN, -SCENERY_MARGIN)
+  drawCityView(ctx, city, jeep.pos, width, height, scale)
   drawSkidMarks(ctx,visuals.tires)
   drawWarAtmosphere(ctx,visuals.time)
   for(const tank of visibleTanks){if(tank.state==='incoming')drawTankArrivalGround(ctx,tank);drawVehicleShadow(ctx,tank,'tank')}
@@ -67,28 +66,5 @@ export function drawBattle(ctx: CanvasRenderingContext2D, city: HTMLCanvasElemen
   for(const tank of visibleTanks)if(tank.state==='incoming')drawTankCanopy(ctx,tank)
   for(const {item} of supplies)if(item.arrival)drawSupplyCanopy(ctx,item)
   ctx.restore()
-  // HUD is drawn in screen coordinates and never drifts with the camera.
-  ctx.save(); ctx.font = '11px monospace'; ctx.textBaseline = 'top'; ctx.fillStyle = '#b8c9c0'
-  ctx.fillText('URBAN FIRE / OPERATIONS', 20, 18)
-  ctx.fillStyle = '#81948f'; ctx.fillText(`WAVE ${String(wave).padStart(2, '0')} / ${MISSION_WAVES}   ${String(score).padStart(6, '0')} PTS`, 20, 36)
-  ctx.textAlign = 'right'; ctx.fillStyle = '#a8b9ac'; ctx.fillText(`ARMOR ${jeep.health}`, width - 20, 18)
-  const slots=Math.min(12,Math.max(JEEP_MAX_HEALTH,jeep.health))
-  for (let i = 0; i < slots; i++) {
-    ctx.fillStyle = i < jeep.health ? jeep.health === 1 ? ENEMY : i>=JEEP_MAX_HEALTH ? ARMOR : PLAYER : '#25332f'
-    ctx.fillRect(width - 20 - slots * 22 + i * 22, 37, 17, 5)
-  }
-  ctx.textAlign = 'left'
-  ctx.fillStyle = '#81948f'; ctx.font = '10px monospace'
-  const inbound=[...tanks,...helicopters].filter(e=>e.state==='incoming').length
-  ctx.fillText(`${tanks.filter(t => t.state === 'active').length + helicopters.filter(h => h.state === 'active').length} HOSTILES${inbound?` · ${inbound} INBOUND`:''}`, 20, height - 40)
-  ctx.fillText('P / MENU · PAUSE', 20, height - 24)
-  if(mission?.phase==='resupply'){
-    ctx.textAlign='center';ctx.fillStyle='#d8ddbc';ctx.font='bold 16px monospace'
-    ctx.fillText(`WAVE ${wave} SECURED`,width/2,76)
-    ctx.font='11px monospace';ctx.fillStyle='#b8c9c0'
-    ctx.fillText(`RESUPPLY · NEXT WAVE IN ${Math.ceil(mission.remaining)}s`,width/2,100)
-  }else if(wave===MISSION_WAVES){
-    ctx.textAlign='center';ctx.fillStyle='#d8ddbc';ctx.font='bold 11px monospace';ctx.fillText('FINAL ASSAULT',width/2,76)
-  }
-  ctx.restore()
+  drawInstruments(ctx, scene, width, height, scale, score, wave, mission)
 }

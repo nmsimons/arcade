@@ -16,7 +16,7 @@ export function steerJeep(jeep:Jeep,turn:number,dt:number,previousPosition:Vecto
 
 /** Free driving shared by the game and movement checks. Solid collisions and
  * arena bounds remain the caller's responsibility after this movement step. */
-export function driveJeep(jeep:Jeep,input:{turn:number;forward:number;reverse:number},dt:number){
+export function driveJeep(jeep:Jeep,input:{turn:number;forward:number;reverse:number},dt:number,roughness?:number){
   if(dt<=0)return Math.hypot(jeep.vel.x,jeep.vel.y)
   const {turn,forward,reverse}=input
   const previousPosition={...jeep.pos},previousAngle=jeep.angle
@@ -35,7 +35,7 @@ export function driveJeep(jeep:Jeep,input:{turn:number;forward:number;reverse:nu
   }
   const friction=Math.pow(JEEP_TUNING.friction,dt*60)
   jeep.vel.x*=friction;jeep.vel.y*=friction
-  applyTerrainResistance(jeep.vel,vehicleTerrain(jeep.pos,jeep.angle,'jeep').roughness,dt)
+  applyTerrainResistance(jeep.vel,roughness ?? vehicleTerrain(jeep.pos,jeep.angle,'jeep').roughness,dt)
   const actual=Math.hypot(jeep.vel.x,jeep.vel.y),limited=Math.min(actual,JEEP_TUNING.maxSpeed)
   if(actual>JEEP_TUNING.maxSpeed){
     jeep.vel.x*=limited/actual;jeep.vel.y*=limited/actual

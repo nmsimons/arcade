@@ -27,19 +27,22 @@ const world=(box:Box,p:Vector2)=>{
   const [x,y]=axes(box)
   return {x:box.pos.x+p.x*x.x+p.y*y.x,y:box.pos.y+p.x*x.y+p.y*y.y}
 }
-const wallBox=(wall:Wall):Box=>({pos:{x:wall.x+wall.width/2,y:wall.y+wall.height/2},angle:wall.angle??0,length:wall.width,width:wall.height})
+export const wallBox=(wall:Wall):Box=>({pos:{x:wall.x+wall.width/2,y:wall.y+wall.height/2},angle:wall.angle??0,length:wall.width,width:wall.height})
 export const civilianCover=(car:CivilianVehicle):Wall=>({x:car.pos.x-car.length/2,y:car.pos.y-car.width/2,width:car.length,height:car.width,angle:car.angle})
 
 export function createCivilianVehicles(props:readonly CityProp[]=CITY.props):CivilianVehicle[]{
-  return props.filter(isMovableProp).map(prop=>{
-    const vertical=prop.direction==='north'||prop.direction==='south'
-    const length=vertical?prop.height:prop.width,width=vertical?prop.width:prop.height
-    const mass=prop.kind==='car'?3.4:prop.kind==='truck'?6:8
-    return {prop,pos:{x:prop.x+prop.width/2,y:prop.y+prop.height/2},vel:{x:0,y:0},
-      angle:{north:-Math.PI/2,south:Math.PI/2,east:0,west:Math.PI}[prop.direction],spin:0,
-      length,width,mass,inertia:mass*(length*length+width*width)/12,
-      leftTravel:0,rightTravel:0,steer:0,roll:0,pitch:0,rollSpeed:0,pitchSpeed:0,hit:0}
-  })
+  return props.filter(isMovableProp).map(createCivilianBody)
+}
+
+/** An explicit spawn, including a wreck when the level treats it as a rigid body. */
+export function createCivilianBody(prop:CityProp):CivilianVehicle {
+  const vertical=prop.direction==='north'||prop.direction==='south'
+  const length=vertical?prop.height:prop.width,width=vertical?prop.width:prop.height
+  const mass=prop.kind==='car'?3.4:prop.kind==='truck'?6:8
+  return {prop,pos:{x:prop.x+prop.width/2,y:prop.y+prop.height/2},vel:{x:0,y:0},
+    angle:{north:-Math.PI/2,south:Math.PI/2,east:0,west:Math.PI}[prop.direction],spin:0,
+    length,width,mass,inertia:mass*(length*length+width*width)/12,
+    leftTravel:0,rightTravel:0,steer:0,roll:0,pitch:0,rollSpeed:0,pitchSpeed:0,hit:0}
 }
 
 /** SAT keeps rotated cars out of real cover instead of colliding with an
@@ -68,7 +71,7 @@ export function boxContact(a:Box,b:Box){
   return {depth,normal,point:world(b,{x:clamp(q.x,-b.length/2,b.length/2),y:clamp(q.y,-b.width/2,b.width/2)})}
 }
 
-export function civilianCircleContact(car:CivilianVehicle,actor:ContactVehicle){
+export function civilianCircleContact(car:Box,actor:Pick<ContactVehicle,'pos'|'radius'>){
   const reach=(car.length+car.width)/2+actor.radius
   if(Math.abs(car.pos.x-actor.pos.x)>reach || Math.abs(car.pos.y-actor.pos.y)>reach)return null
   const p=local(car,actor.pos),q={x:clamp(p.x,-car.length/2,car.length/2),y:clamp(p.y,-car.width/2,car.width/2)}
@@ -131,13 +134,17 @@ function resolveActor(car:CivilianVehicle,actor:ContactVehicle){
 const bounds:Wall[]=[{x:-200,y:-200,width:200,height:FIELD.height+400},{x:FIELD.width,y:-200,width:200,height:FIELD.height+400},
   {x:0,y:-200,width:FIELD.width,height:200},{x:0,y:FIELD.height,width:FIELD.width,height:200}]
 
-const solidCache=new WeakMap<Wall[],{nearby:ReturnType<typeof createWallIndex>;boxes:Map<Wall,Box>}>()
+export function vehicleWorld(walls:Wall[],roughness:(p:Vector2)=>number,ignore?:(car:CivilianVehicle,w:Wall)=>boolean){
+  return {nearby:createWallIndex(walls),boxes:new Map(walls.map(wall=>[wall,wallBox(wall)])),roughness,ignore}
+}
+type VehicleWorld=ReturnType<typeof vehicleWorld>
+const solidCache=new WeakMap<Wall[],VehicleWorld>()
 const resolvedPoses=new WeakMap<CivilianVehicle,{x:number;y:number;angle:number;length:number;width:number;solids:ReturnType<typeof staticSolids>}>()
 function staticSolids(walls:Wall[]){
   let cached=solidCache.get(walls)
   if(!cached){
     const all=[...walls,...bounds]
-    cached={nearby:createWallIndex(all),boxes:new Map(all.map(wall=>[wall,wallBox(wall)]))}
+    cached=vehicleWorld(all,p=>terrainAt(p).roughness)
     solidCache.set(walls,cached)
   }
   return cached
@@ -149,7 +156,9 @@ function resolveStaticCar(car:CivilianVehicle,solids:ReturnType<typeof staticSol
   if(previous&&previous.solids===solids&&previous.length===car.length&&previous.width===car.width&&
     previous.x===car.pos.x&&previous.y===car.pos.y&&previous.angle===car.angle&&
     car.vel.x===0&&car.vel.y===0&&car.spin===0)return
-  for(const wall of solids.nearby(car.pos,Math.hypot(car.length,car.width)/2))resolveBoxes(car,solids.boxes.get(wall)!)
+  for(const wall of solids.nearby(car.pos,Math.hypot(car.length,car.width)/2)){
+    if(!solids.ignore?.(car,wall))resolveBoxes(car,solids.boxes.get(wall)!)
+  }
 }
 
 export const civilianSettled=(car:CivilianVehicle)=>car.vel.x===0&&car.vel.y===0&&car.spin===0&&car.hit===0&&
@@ -157,13 +166,13 @@ export const civilianSettled=(car:CivilianVehicle)=>car.vel.x===0&&car.vel.y===0
 
 /** Heavy unpowered bodies: tires roll longitudinally, scrub sideways, and stop
  * rapidly. Fixed substeps prevent fast impacts skipping narrow obstructions. */
-export function stepCivilianVehicles(cars:CivilianVehicle[],walls:Wall[],dt:number,actors:ContactVehicle[]=[]){
+export function stepCivilianVehicles(cars:CivilianVehicle[],walls:Wall[]|VehicleWorld,dt:number,actors:ContactVehicle[]=[]){
   if(dt<=0)return
-  const solids=staticSolids(walls)
+  const solids=Array.isArray(walls)?staticSolids(walls):walls
   for(let remaining=Math.min(dt,.1);remaining>1e-8;){
     const step=Math.min(remaining,1/120);remaining-=step
     for(const car of cars){
-      const [forward,side]=axes(car),rough=terrainAt(car.pos).roughness
+      const [forward,side]=axes(car),rough=solids.roughness(car.pos)
       const along=dot(car.vel,forward)*Math.exp(-(3.6+rough*3)*step)
       const across=dot(car.vel,side)*Math.exp(-(9+rough*3)*step)
       car.vel.x=forward.x*along+side.x*across;car.vel.y=forward.y*along+side.y*across
@@ -192,20 +201,31 @@ export function stepCivilianVehicles(cars:CivilianVehicle[],walls:Wall[],dt:numb
 
 /** Swept, nearest-surface hit: a building in front shields a car, and a shot
  * cannot shove several cars or pass through its current rotated silhouette. */
-export function hitBulletCover(cars:CivilianVehicle[],walls:Wall[],from:Vector2,to:Vector2,velocity:Vector2,enemy=false){
+export function traceCover(cars:CivilianVehicle[],walls:Wall[],from:Vector2,to:Vector2){
   let first=Infinity,car:CivilianVehicle|undefined,wall:Wall|undefined
   for(const candidate of walls){const t=segmentEntry(from,to,candidate);if(t!==null&&t<first){first=t;wall=candidate}}
   for(const candidate of cars){
+    const r=(candidate.length+candidate.width)/2
+    if(candidate.pos.x<Math.min(from.x,to.x)-r||candidate.pos.x>Math.max(from.x,to.x)+r||
+       candidate.pos.y<Math.min(from.y,to.y)-r||candidate.pos.y>Math.max(from.y,to.y)+r)continue
     const t=segmentEntry(from,to,civilianCover(candidate))
     if(t!==null&&t<first){first=t;car=candidate}
   }
   if(first===Infinity)return null
   const point={x:from.x+(to.x-from.x)*first,y:from.y+(to.y-from.y)*first}
-  if(!car)return {kind:'wall' as const,wall:wall!,point}
+  return car ? {kind:'car' as const,car,point,t:first} : {kind:'wall' as const,wall:wall!,point,t:first}
+}
+
+export function hitBulletCover(cars:CivilianVehicle[],walls:Wall[],from:Vector2,to:Vector2,velocity:Vector2,enemy=false){
+  const hit=traceCover(cars,walls,from,to)
+  if(hit?.kind==='car')strikeCar(hit.car,hit.point,velocity,enemy)
+  return hit
+}
+
+export function strikeCar(car:CivilianVehicle,point:Vector2,velocity:Vector2,enemy:boolean){
   const speed=Math.hypot(velocity.x,velocity.y)
   if(speed>0){const force=(enemy?135:75)/speed;impulse(car,{x:velocity.x*force,y:velocity.y*force},point)}
   car.hit=.55
-  return {kind:'car' as const,car,point}
 }
 
 // Existing callers that only need movable-body impacts retain their contract.

@@ -1,3 +1,4 @@
+import { glowStroke, vectorGlow, lightPool } from './glow.ts'
 import type { Expedition, ExpeditionRuntime } from './expedition'
 import { havenPosition, havenReady } from './campaign'
 
@@ -21,18 +22,18 @@ export function drawTeleporter(ctx: CanvasRenderingContext2D, state: Expedition,
     // A narrow luminous core and end contacts read as installed machinery.
     ctx.globalAlpha=.65+energy*.3; ctx.strokeStyle='#8ee5e8'
     ctx.lineWidth=1.5; ctx.shadowBlur=3+energy*3
-    ctx.beginPath(); ctx.arc(0,0,54.5,-halfSpan+.055,halfSpan-.055); ctx.stroke()
+    ctx.beginPath(); ctx.arc(0,0,54.5,-halfSpan+.055,halfSpan-.055); glowStroke(ctx)
     for(const side of [-1,1]) {
       const angle=side*halfSpan
       ctx.beginPath(); ctx.moveTo(Math.cos(angle)*50,Math.sin(angle)*50)
-      ctx.lineTo(Math.cos(angle)*59,Math.sin(angle)*59); ctx.stroke()
+      ctx.lineTo(Math.cos(angle)*59,Math.sin(angle)*59); glowStroke(ctx)
     }
     // Paired charges travel outward together, preserving the coil's balance.
     const phase=(rt.elapsed*.32)%1, spread=.36*phase
     ctx.globalAlpha=(.2+.65*Math.sin(phase*Math.PI))*(.65+arrival*.35)
     ctx.strokeStyle='#dcffff'; ctx.lineWidth=2
     for(const side of [-1,1]) {
-      ctx.beginPath(); ctx.arc(0,0,54.5,side*spread-.035,side*spread+.035); ctx.stroke()
+      ctx.beginPath(); ctx.arc(0,0,54.5,side*spread-.035,side*spread+.035); glowStroke(ctx)
     }
 
     // An emitter on the centerline connects the field to the inner hull node.
@@ -40,7 +41,9 @@ export function drawTeleporter(ctx: CanvasRenderingContext2D, state: Expedition,
     ctx.beginPath(); ctx.moveTo(58,0); ctx.lineTo(74,0); ctx.stroke()
     ctx.beginPath(); ctx.moveTo(61,0); ctx.lineTo(65,-3); ctx.lineTo(69,0); ctx.lineTo(65,3); ctx.closePath()
     ctx.fillStyle='#10282b'; ctx.fill(); ctx.strokeStyle='#8ee5e8'; ctx.stroke()
-    ctx.globalAlpha=.55+energy*.45; ctx.fillStyle='#d1ffff'; ctx.shadowBlur=3+energy*3
+    ctx.globalAlpha=.55+energy*.45; ctx.fillStyle='#d1ffff'
+    if (vectorGlow(ctx)) lightPool(ctx,65,0,7,'142,229,232',.18)
+    else ctx.shadowBlur=3+energy*3
     ctx.beginPath(); ctx.arc(65,0,1.1+arrival*.5,0,Math.PI*2); ctx.fill()
     ctx.restore()
   }
@@ -58,6 +61,6 @@ export function drawTeleporter(ctx: CanvasRenderingContext2D, state: Expedition,
       const angle = i * Math.PI / 3 + turn, x = Math.cos(angle) * radius, y = Math.sin(angle) * radius
       if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y)
     }
-    ctx.closePath(); ctx.stroke(); ctx.restore()
+    ctx.closePath(); glowStroke(ctx); ctx.restore()
   }
 }

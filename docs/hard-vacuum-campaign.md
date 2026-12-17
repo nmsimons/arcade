@@ -11,6 +11,9 @@ the shutdown preserved twelve people in portable survival pods. Haven is their
 lifeboat, with two pod berths in each of her six hull sections. The core must
 restore the station’s escape bus so she can leave with everyone aboard.
 
+For the editable Orison file, building a station and testing a draft, see
+[Station Studio](hard-vacuum-station-studio.md).
+
 ## Progression and pacing
 
 These are design targets for a first playthrough, not measured timings. Flight
@@ -70,6 +73,89 @@ rock, including interior rock islands. Equipment, ore and hazard colors keep
 their existing meanings. There are no extra formations to collide with, moving
 ambient particles or repeated floor textures. Training keeps its existing look.
 
+### Machinery and power
+
+The lock drive is cut into the rock on both sides of the entrance. Its service
+lights run toward the Breach on arrival and reverse for authorized departure.
+Elsewhere, low-contrast machinery and its wiring sit on the back wall. Keep
+the brighter collision contours, receivers, live cargo and hazards above it.
+The machinery has no colliders and leaves the established towing lanes open.
+
+| District | What comes online |
+|---|---|
+| Breach | Haven starts three charging strips between the approach lanes. The Freight receiver lights the northbound arrow. |
+| Freight | A carriage shuttles on the north rail. Dispatch has its own track. |
+| Works | The press heads warm at contact. The maintenance room has a separate press on the Ring feed. |
+| Broken Ring | The relay turns the Foundry’s compact distribution ring. The reserve engine powers its own field windings. |
+| Refuge | A pump runs at the entry and another beside the ward pod bank. Powering the Heart exit lights its arrow. |
+| Heart | A single generator turns its paired windings against the chamber wall. The induction gallery and ignition well start separately. |
+
+Each mechanism follows the **receiver** it serves, even when supplied by a
+borrowed cell. The light comes up in half a second and the drive reaches full
+speed in 1.6 seconds. Keep one mechanism per feed, mounted by its load or
+against a wall. Leave central tow lanes clear. Start times live in
+the runtime only. Existing saves with power already restored resume at speed.
+
+The renderer keeps local vector paths and reuses the asteroid meshes' edge
+adjacency and normals. The ship's hull is cached only while the pose holds,
+at the current camera scale. Shields, jets and damage remain live. On fast
+displays the camera, pilot, rocks and drifting cargo interpolate between
+completed 60 Hz ticks. This adds up to one tick of presentation delay during
+free flight. Teleports bypass interpolation and the simulation never consumes
+a rendered pose. Check the diagrams and motion with
+`tests/browser/hardVacuumMachinery.dev.spec.mjs` and
+`tests/hardVacuumMotion.test.mjs`.
+
+### WebGL flight
+
+Hard Vacuum requires WebGL 2 with a stencil buffer. The title screen,
+expedition, training and survey share one WebGL surface per active game.
+Menus and instruments use the DOM. A detached 2D canvas prepares the
+fixed glyph atlas once at initialization. The game ignores legacy renderer
+preferences and URL overrides.
+
+If the context is lost, flight pauses. **Retry graphics** creates a fresh
+surface while retaining the live session. Resume from the pause menu or
+choose **Save & exit**. If WebGL cannot start, the pilot can retry or
+return to the game selector without writing an expedition.
+
+Keep the following distinctions when adding artwork.
+
+- Put passive details on the back wall. Machinery, mounting plates,
+  wiring, signage and the training grid all scroll with the panel seams.
+  Center each stencil across its tunnel or work area and route cables
+  clear of its lettering. Only a short lead spans the gap from a wall
+  conduit to a physical contact. Equipment labels and interactive docking
+  marks stay attached to their fixtures. Keep transit lanes clear of
+  decorative rails and rungs.
+- Power cells have a copper cap, raised positive terminal and polarity marks.
+  The base turns green when the cell seats. Leave the plate and battery
+  collision rectangles unpainted.
+- The rigid hulls, pod markings and rotating mechanisms use depth-tested
+  geometry. Haven's six armor panels use the outer edges from
+  `havenPanels`, including during recovery and transit. Its two occupancy
+  lamps per panel and the three approach lanes remain visible.
+- The current campaign and training bay use station lighting alone. Their
+  WebGL shaders omit the headlight, and flight skips the shadow calculations
+  and depth uploads. Reserve `new FlightScene(canvas, {headlight:true})` for
+  future dark areas where the pilot needs the beam to navigate. In that
+  variant, the beam reveals chevrons on dead cables pointing back to their
+  receivers. Walls, shutters, Haven armor and drifting bodies block the light.
+- Thrust is drawn with sharp exhaust strokes. The nearest four powered
+  receivers or Haven cast light onto the deck and passing meshes.
+  Machinery lights use each local drive’s startup ramp.
+- Use the same vector drawing commands for lettering, wires,
+  shutters, hazards, beams and particles. `webgl/ink.ts` batches them into
+  instanced geometry. Only the fixed typeface uses a texture prepared at
+  startup. Extend the flight drawing vocabulary there when adding a new
+  operation. Use stencil bits 0 and 1 for terrain and movable fixtures.
+  Local clipping uses the higher bits.
+
+Check the room sweep, training, context loss and docking with
+`tests/browser/hardVacuumWebGL.dev.spec.mjs`. The flight-layer check
+rejects native Canvas draws and texture uploads after initialization.
+See [lighting and performance](hard-vacuum-glow-layer.md) for timings.
+
 ## One mobile Haven
 
 The Access Tunnel's outer door has sealed behind the pilot. Haven begins dormant
@@ -116,7 +202,7 @@ remaining accounts connect discoveries through the campaign while revealing the
 false evacuation. Keep the voices distinct and each entry within 85 words.
 Sixteen former automatic walkthrough recordings remain retired. Their IDs stay
 valid in existing saves, without fixtures or journal entries.
-Floor text is limited to destination signs and a few industrial labels. Six matching
+Back wall text is limited to destination signs and a few industrial labels. Six matching
 destination signs mark the main approaches: Breach Anchorage, Freight Galleries,
 The Works, The Broken Ring, Refuge Approach and The Heart. They share the
 anchorage sign's bold lettering and painted arrow. Room names remain on the map
@@ -133,10 +219,10 @@ in flight training. Haven holds its opening steady until shield installation.
 ## Flight training
 
 The main menu offers a separate 2,400 × 2,400 practice area with a faint,
-world-locked grid. Its four floor-marked sections cover inertia/thrust/reverse,
+world-locked grid. Its four sections cover inertia/thrust/reverse,
 level-one laser mining and fragment colors, tether towing/release and two fixed
 blue-ore hoppers, then a real cell/receiver/door and a tether-readable practice log.
-The floor placards and instructor recording frame these exercises as a mining-pilot
+The wall stencils and instructor recording frame these exercises as a mining-pilot
 induction simulator: flight handling, extraction, ore handling and auxiliary systems.
 It has no Haven, shields, blaster, teleporter, bots, radiation or upgrade shop.
 The circular hoppers have three wide openings and stationary mining guns. After
@@ -199,8 +285,33 @@ entering rooms and powering systems never read them automatically. The final shi
 recording is available only after its circuit is powered. Current story downloads
 remain available; retired walkthrough IDs are preserved in saves but hidden.
 G opens the flight recorder with downloaded records. M opens the saved survey, and O
-switches local/overall scale. Flight retains a restrained resource HUD. Dialogs,
-outfitter pages, berth commands and the recorder support keyboard navigation.
+switches local/overall scale. Dialogs, outfitter pages, berth commands and
+the recorder support keyboard navigation.
+
+Recessed guide lights follow the bend in the Access Tunnel. After the
+commissioning socket retracts, Haven marks the three approaches between
+her armor leaves. The
+broken ring marks the 52-unit docking radius. Approach lights turn amber above
+42 units per second and the ring brightens when the ship can dock. The HUD
+uses that same speed limit, alongside laser charge and cooldown. On the
+flight dial the mint ship points along the nose and the amber marker shows
+actual travel, including reverse thrust and sideways drift. It disappears when
+the displayed speed reaches zero. The dial uses the existing HUD snapshot
+cadence. Pause shows elapsed flight time, visited rooms, active circuits
+and recovered cargo. Haven's upgrade tracks show purchased stages.
+
+The load display follows the live hook. A deployed hook with no attachment
+reads “No contact”. A tow shows the object name and, for recoverable cargo
+near Haven, the load's own speed against the 150-unit capture limit. Capture,
+hauling and sealing are distinct from secured custody. These readings use
+live simulation state and add no fields to saves.
+
+The survey key lists only symbols in the current view. Haven broadcasts her
+location from the start. Other contacts require a surveyed position. Unread
+online logs, loose modules, salvage, pods and the core follow their current
+availability. Cells and empty sockets are tracked separately because any cell
+can power any receiver. Restoring a circuit with a borrowed cell leaves the
+local reserve visible. The survey doesn't select a route or download a log.
 
 Pods use the same faceted pressure-shell aesthetic as the ship and other cargo,
 with a single life-support window and a medical cross. Eight are anchored in

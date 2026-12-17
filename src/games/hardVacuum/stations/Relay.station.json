@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "name": "Relay",
+  "mission": "sandbox",
+  "width": 3600,
+  "height": 2200,
+  "spawn": {"x":2142,"y":1100},
+  "core": null,
+  "cradle": null,
+  "departure": [],
+  "outerLock": null,
+  "regions": [
+    {"id":"breach","name":"Cargo annex","bounds":[0,0,3600,2200],"rooms":["room-1","room-2"]}
+  ],
+  "rooms": [
+    {"x":1942,"y":850,"w":700,"h":500,"id":"room-1","outline":[{"x":2032,"y":850},{"x":2552,"y":850},{"x":2642,"y":940},{"x":2642,"y":1260},{"x":2552,"y":1350},{"x":2032,"y":1350},{"x":1942,"y":1260},{"x":1942,"y":940}],"color":"#8cbdac","name":"Relay bay","subtitle":"","debris":0},
+    {"x":742,"y":850,"w":700,"h":500,"id":"room-2","outline":[{"x":832,"y":850},{"x":1352,"y":850},{"x":1442,"y":940},{"x":1442,"y":1260},{"x":1352,"y":1350},{"x":832,"y":1350},{"x":742,"y":1260},{"x":742,"y":940}],"color":"#8cbdac","name":"Freight vault","subtitle":"","debris":0}
+  ],
+  "passages": [
+    {"rooms":["room-1","room-2"],"width":200,"radiation":false,"points":[{"x":2292,"y":1100},{"x":1092,"y":1100}],"gate":"gate-1"}
+  ],
+  "gates": [
+    {"id":"gate-1","x":1685,"y":1000,"w":30,"h":200,"kind":"socket","label":"POWER OFF","color":"#65baff"}
+  ],
+  "circuits": [
+    {"id":"bus-1","pos":{"x":2142,"y":999},"label":"FREIGHT RELAY","source":{"x":2142,"y":1049},"gates":["gate-1"]}
+  ],
+  "objectives": [
+    {"id":"bus-1","title":"Open the freight vault","detail":"Push the battery up between the contacts. Follow the green supply line west and tow the salvage back to Haven.","region":"breach","barriers":[]}
+  ],
+  "berths": [
+    {"id":"breach","name":"Home berth","room":"room-1","pos":{"x":2292,"y":1100}}
+  ],
+  "routes": [],
+  "pickups": [],
+  "caches": [
+    {"id":"salvage-1","value":500,"pos":{"x":1092,"y":1180},"sector":"room-2"}
+  ],
+  "pods": [],
+  "banks": [],
+  "bots": [],
+  "emitters": [],
+  "records": [],
+  "signs": [],
+  "machines": [],
+  "labels": [
+    {"pos":{"x":2142,"y":927},"text":"VAULT  /  SEALED","feed":"bus-1","live":"VAULT  /  OPEN"}
+  ]
+}

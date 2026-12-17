@@ -12,16 +12,30 @@ export function segmentEntry(a: Vector2, b: Vector2, wall: Wall, pad = 0): numbe
     const local=(p:Vector2)=>({x:cx+(p.x-cx)*c+(p.y-cy)*s,y:cy-(p.x-cx)*s+(p.y-cy)*c})
     a=local(a);b=local(b)
   }
+  // Most street and projectile queries miss by an entire block. Reject them
+  // before division and keep the two slabs allocation-free in the AI hot path.
+  const left = wall.x - pad, right = wall.x + wall.width + pad
+  const top = wall.y - pad, bottom = wall.y + wall.height + pad
+  if ((a.x < left && b.x < left) || (a.x > right && b.x > right) ||
+      (a.y < top && b.y < top) || (a.y > bottom && b.y > bottom)) return null
+
   let near = 0, far = 1
-  for (const [start, delta, low, high] of [
-    [a.x, b.x - a.x, wall.x - pad, wall.x + wall.width + pad],
-    [a.y, b.y - a.y, wall.y - pad, wall.y + wall.height + pad],
-  ]) {
-    if (Math.abs(delta) < 1e-9) { if (start < low || start > high) return null; continue }
-    const t0 = (low - start) / delta, t1 = (high - start) / delta
-    near = Math.max(near, Math.min(t0, t1)); far = Math.min(far, Math.max(t0, t1))
-    if (near > far) return null
+  const dx = b.x - a.x, dy = b.y - a.y
+  if (Math.abs(dx) < 1e-9) {
+    if (a.x < left || a.x > right) return null
+  } else {
+    const t0 = (left - a.x) / dx, t1 = (right - a.x) / dx
+    near = Math.max(near, Math.min(t0, t1))
+    far = Math.min(far, Math.max(t0, t1))
   }
+  if (Math.abs(dy) < 1e-9) {
+    if (a.y < top || a.y > bottom) return null
+  } else {
+    const t0 = (top - a.y) / dy, t1 = (bottom - a.y) / dy
+    near = Math.max(near, Math.min(t0, t1))
+    far = Math.min(far, Math.max(t0, t1))
+  }
+  if (near > far) return null
   return near
 }
 export const intersects = (a: Vector2,b: Vector2,wall: Wall,pad=0) => segmentEntry(a,b,wall,pad)!==null

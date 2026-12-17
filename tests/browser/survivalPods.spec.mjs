@@ -77,7 +77,7 @@ test('the last docked rescue enables launch, and keyboard launch wins only after
   expect(escaped.complete).toBe(true);expect(escaped.campaign.haven).toEqual(DEPARTURE_ROUTE.at(-1))
   await page.screenshot({path:testInfo.outputPath('evacuation-complete.png')})
   await page.getByRole('button',{name:'Keep exploring · Esc',exact:true}).press('Enter')
-  await expect(page.locator('canvas')).toBeFocused()
+  await expect(page.locator('canvas[tabindex]')).toBeFocused()
 })
 
 test('departure remains unavailable with a missing survivor',async({page})=>{

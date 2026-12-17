@@ -1,3 +1,5 @@
+import { glowStroke } from './glow.ts'
+import { inRenderView, type RenderView } from './renderView'
 import { RADIATION_SOURCES, radiationFootprint } from './radiation'
 import type { RadiationFeedback } from './radiation'
 import type { CavernMap } from './worldGeometry'
@@ -10,10 +12,10 @@ const trace = (ctx: CanvasRenderingContext2D, points: Vector2[]) => {
   ctx.closePath()
 }
 
-export function drawRadiationFields(ctx: CanvasRenderingContext2D, map: CavernMap, time: number, ship: Ship) {
+export function drawRadiationFields(ctx: CanvasRenderingContext2D, map: CavernMap, time: number, view?: RenderView) {
   for (const source of RADIATION_SOURCES) {
     if (map.containedRadiation?.includes(source.id)) continue
-    if (Math.hypot(ship.pos.x-source.pos.x,ship.pos.y-source.pos.y)>source.range+Math.hypot(ctx.canvas.width,ctx.canvas.height)*.65) continue
+    if (!inRenderView(source.pos, source.range + 2, view)) continue
     ctx.save()
     trace(ctx, radiationFootprint(source, map)); ctx.clip()
     const field = ctx.createRadialGradient(source.pos.x, source.pos.y, source.bodyRadius, source.pos.x, source.pos.y, source.range)
@@ -32,14 +34,13 @@ export function drawRadiationFields(ctx: CanvasRenderingContext2D, map: CavernMa
   }
 }
 
-export function drawRadiationSources(ctx: CanvasRenderingContext2D, ship: Ship, time: number, map: CavernMap) {
+export function drawRadiationSources(ctx: CanvasRenderingContext2D, ship: Ship, time: number, map: CavernMap, view?: RenderView) {
   for (const source of RADIATION_SOURCES) {
     const contained = map.containedRadiation?.includes(source.id)
-    const distance=Math.hypot(ship.pos.x-source.pos.x,ship.pos.y-source.pos.y)
-    if (distance>source.range+Math.hypot(ctx.canvas.width,ctx.canvas.height)*.65) continue
+    if (!inRenderView(source.pos, 120, view)) continue
     drawExpeditionObject(ctx, 'emitter', source.pos, { time, scale: source.bodyRadius / 30, active: !contained })
     if (source.id.startsWith('tube:')) continue
-    if (distance>source.range+40) continue
+    if (Math.hypot(ship.pos.x-source.pos.x,ship.pos.y-source.pos.y)>source.range+40) continue
     ctx.save(); ctx.textAlign = 'center'; ctx.font = '9px monospace'; ctx.fillStyle = '#c1adff'
     ctx.fillText(source.name, source.pos.x, source.pos.y - 47)
     ctx.fillStyle = contained ? '#65ab91' : '#a091c7'; ctx.fillText(contained ? 'CONTAINMENT RESTORED' : 'RADIATION SOURCE', source.pos.x, source.pos.y + 47)
@@ -54,14 +55,17 @@ export function drawRadiationShield(ctx: CanvasRenderingContext2D, ship: Ship, f
   ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 5
   ctx.globalAlpha = 0.45 + feedback.pulse * 0.4; ctx.lineWidth = 1.5
   const radius = ship.radius + 17
+  ctx.beginPath()
   for (let i = 0; i < 3; i++) {
     const angle = time * 0.35 + i * Math.PI * 2 / 3
-    ctx.beginPath(); ctx.arc(0, 0, radius, angle, angle + 1.2); ctx.stroke()
+    ctx.moveTo(radius*Math.cos(angle),radius*Math.sin(angle))
+    ctx.arc(0, 0, radius, angle, angle + 1.2)
   }
+  glowStroke(ctx)
   if (feedback.source) {
     const angle = Math.atan2(feedback.source.pos.y - ship.pos.y, feedback.source.pos.x - ship.pos.x)
     ctx.lineWidth = 2.5; ctx.globalAlpha = 0.4 + feedback.pulse * 0.6
-    ctx.beginPath(); ctx.arc(0, 0, radius + feedback.pulse * 4, angle - 0.4, angle + 0.4); ctx.stroke()
+    ctx.beginPath(); ctx.arc(0, 0, radius + feedback.pulse * 4, angle - 0.4, angle + 0.4); glowStroke(ctx)
   }
   ctx.restore()
 }

@@ -3,6 +3,7 @@ import { CHAMBERS, PASSAGES } from './stationLayout.ts'
 import { isInsideCavern } from './worldGeometry.ts'
 import type { Vector2 } from './types'
 import { CIRCUIT_LOADS } from './stationProgression.ts'
+import { REGION_ENTRY_SIGNS, wayfindingLayout } from './stationWayfinding.ts'
 import { POWER_PATHS } from './powerPaths.ts'
 
 export const WIRE_CLEARANCE = 24
@@ -31,19 +32,23 @@ export const POWER_CONNECTIONS: PowerConnection[] = SOCKETS.flatMap(socket => {
         {end:{x:gate.x+gate.w-4,y:gate.y+gate.h/2},exit:{x:gate.x+gate.w-36,y:gate.y+gate.h/2}}]
       : [{end:{x:gate.x+gate.w/2,y:gate.y+4},exit:{x:gate.x+gate.w/2,y:gate.y+36}},
         {end:{x:gate.x+gate.w/2,y:gate.y+gate.h-4},exit:{x:gate.x+gate.w/2,y:gate.y+gate.h-36}}]
-    return {target:load.target,...ends.filter(p=>isInsideCavern(p.exit,WIRE_WALL_CLEARANCE,terrain)).sort((a,b)=>distance(a.exit,socket.pos)-distance(b.exit,socket.pos))[0]}
+    return {target:load.target,...(ends.filter(p=>isInsideCavern(p.exit,WIRE_WALL_CLEARANCE,terrain)).sort((a,b)=>distance(a.exit,socket.pos)-distance(b.exit,socket.pos))[0] ?? ends[0])}
   })
-  return targets.map(({target,end,exit})=>({source:socket.id,target,...ports(socket.pos).sort((a,b)=>
+  return targets.map(({target,end,exit})=>({source:socket.id,target,...(ports(socket.pos).sort((a,b)=>
     // The twelve pod cradles share one west-facing ward feed. Picking a new
     // receiver port per cradle produces competing leads across the tow lane.
     target.startsWith('ward:') ? distance(a.entry,{x:socket.pos.x-110,y:socket.pos.y})-distance(b.entry,{x:socket.pos.x-110,y:socket.pos.y})
-      : distance(a.entry,exit)-distance(b.entry,exit))[0],end,exit}))
+      : distance(a.entry,exit)-distance(b.entry,exit))[0] ?? {start:{x:socket.pos.x+78,y:socket.pos.y},entry:{x:socket.pos.x+110,y:socket.pos.y}}),end,exit}))
 })
 
 const pointGap = (p: Vector2, a: Vector2, b: Vector2) => {
   const dx=b.x-a.x,dy=b.y-a.y,t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/(dx*dx+dy*dy||1)))
   return Math.hypot(p.x-a.x-dx*t,p.y-a.y-dy*t)
 }
+// Keep cable runs on the shoulders of the narrow vertical approaches.
+const stencils = REGION_ENTRY_SIGNS.filter(sign=>sign.direction.y).map(sign=>({
+  x:sign.pos.x, y:sign.pos.y+wayfindingLayout(sign).textY+12,
+}))
 const pointClearCache = new Map<string,boolean>()
 const pointClear = (p: Vector2) => {
   const key=`${p.x},${p.y}`
@@ -53,7 +58,7 @@ const pointClear = (p: Vector2) => {
 // Every candidate leg has a known interior graph node at one end. Reject
 // crossings and check exact segment distance, so its other end stays inside
 // too. Bounding boxes avoid scanning distant geometry in the narrow phase.
-const clear = (a: Vector2, b: Vector2) => walls.every(([c,d])=>{
+const clear = (a: Vector2, b: Vector2) => stencils.every(center=>pointGap(center,a,b)>66) && walls.every(([c,d])=>{
     const margin=WIRE_WALL_CLEARANCE-.001
     if (Math.max(c.x,d.x)<Math.min(a.x,b.x)-margin||Math.min(c.x,d.x)>Math.max(a.x,b.x)+margin||
       Math.max(c.y,d.y)<Math.min(a.y,b.y)-margin||Math.min(c.y,d.y)>Math.max(a.y,b.y)+margin) return true
@@ -94,10 +99,14 @@ let authored: (PowerConnection & { path: Vector2[] })[] | undefined
 /** Fixed cable geometry is authored ahead of time, not searched on the first
  * flight frame. Doors, moving cargo and restored power never move the cables. */
 export function powerConduits() {
-  return authored ??= POWER_CONNECTIONS.map(connection=>({
-    ...connection,
-    path:POWER_PATHS[`${connection.source}/${connection.target}`].map(([x,y])=>({x,y})),
-  }))
+  return authored ??= POWER_CONNECTIONS.map(connection=>{
+    const {start,end,entry,exit}=connection
+    const path=POWER_PATHS[`${connection.source}/${connection.target}`]?.map(([x,y])=>({x,y}))
+    // A moved load or a new connection must never point at a stale contact.
+    // Unrouted drafts get a simple elbow until generate:power is run.
+    if(path && distance(path[0],start)<.001 && distance(path.at(-1)!,end)<.001)return {...connection,path}
+    return {...connection,path:[start,entry,{x:entry.x,y:exit.y},exit,end]}
+  })
 }
 
 /** Authoring/test tool. Run npm run generate:power after changing the station. */
@@ -115,6 +124,9 @@ export function routePowerConduits() {
   for (const lead of leads) {
     const length=distance(lead.a,lead.b)
     addClear({x:lead.b.x+(lead.b.x-lead.a.x)*32/length,y:lead.b.y+(lead.b.y-lead.a.y)*32/length})
+  }
+  for(const {x,y} of stencils){
+    for(const side of [-1,1])for(const offset of [-110,110])addClear({x:x+side*70,y:y+offset})
   }
   // Branch the dense ward harness in its central service aisle. These are
   // junctions, not collision exceptions: addClear enforces ordinary clearance.

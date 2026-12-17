@@ -1,0 +1,209 @@
+import { test, expect } from './helpers/test.mjs'
+
+const saveKey = 'urban-fire:crossing:v1'
+const button = (page, name) => page.getByRole('button', { name, exact: true })
+
+test('The Crossing renders the region, drives to the hospital, pauses on the map and resumes a checkpoint', async ({
+  page,
+}) => {
+  test.setTimeout(90000)
+  await page.setViewportSize({ width: 800, height: 500 })
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') })
+  await page.addInitScript(() => {
+    window.terrainDraws = 0
+    const draw = WebGL2RenderingContext.prototype.drawArrays
+    WebGL2RenderingContext.prototype.drawArrays = function (...args) {
+      window.terrainDraws++
+      return draw.apply(this, args)
+    }
+  })
+  await page.goto('/urban-fire')
+  await button(page, 'The Crossing').click()
+  await expect(button(page, 'Start operation')).toBeFocused()
+  await page.clock.pauseAt(new Date('2026-01-01T01:00:00Z'))
+  await page.keyboard.press('Enter')
+  await page.clock.runFor(80)
+  expect(await page.evaluate(() => window.terrainDraws)).toBeGreaterThan(2)
+  // The player mesh lives in WebGL. With no damage or shots, the center
+  // of the transparent effects layer is free of sights and aim markers.
+  const centerClear = await page.getByRole('img', { name: 'The Crossing battlefield' }).evaluate((c) => {
+    const pixels = c.getContext('2d').getImageData(c.width / 2 - 35, c.height / 2 - 35, 70, 90).data
+    return pixels.every((value) => value === 0)
+  })
+  expect(centerClear).toBe(true)
+  await page.keyboard.down('w')
+  await page.clock.runFor(1500)
+  await page.keyboard.press('m')
+  const map = page.getByRole('img', { name: 'South River tactical map' })
+  await expect(map).toBeVisible()
+  const count = await page.evaluate(() => window.terrainDraws)
+  const before = await map.evaluate((c) => c.toDataURL())
+  await map.click({ position: { x: 270, y: 295 } })
+  await page.clock.runFor(8000)
+  expect(await map.evaluate((c) => c.toDataURL())).not.toBe(before)
+  expect(await page.evaluate(() => window.terrainDraws)).toBe(count)
+  const saved = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), saveKey)
+  expect((await saved()).stage).toBe('brief')
+  await page.keyboard.up('w')
+  await page.keyboard.press('m')
+  await page.keyboard.down('ArrowUp')
+  await page.keyboard.down('Space')
+  await page.clock.runFor(6000)
+  await page.keyboard.up('ArrowUp')
+  await page.keyboard.up('Space')
+  expect((await saved()).stage).toBe('cross')
+  await page.keyboard.press('p')
+  await button(page, 'Urban Fire menu').click()
+  await button(page, 'The Crossing').click()
+  await button(page, 'Restart operation').click()
+  await expect(button(page, 'Cancel')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await button(page, 'Continue · Civic Hospital').click()
+  await page.clock.runFor(80)
+  await page.keyboard.press('Escape')
+  await expect(button(page, 'Retry · Civic Hospital')).toBeVisible()
+})
+
+test('WebGL context loss pauses the operation and restoration rebuilds terrain', async ({ page }) => {
+  await page.goto('/urban-fire?mission=crossing')
+  await button(page, 'Start operation').click()
+  await page.evaluate(() => {
+    const gl = document.querySelector('canvas[aria-hidden="true"]').getContext('webgl2')
+    window.contextControl = gl.getExtension('WEBGL_lose_context')
+    window.contextControl.loseContext()
+  })
+  await expect(page.getByRole('heading', { name: 'Graphics interrupted' })).toBeVisible()
+  await page.evaluate(() => window.contextControl.restoreContext())
+  await expect(button(page, 'Resume')).toBeVisible()
+  await button(page, 'Resume').click()
+  await page.setViewportSize({ width: 1024, height: 640 })
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const gl = document.querySelector('canvas[aria-hidden="true"]').getContext('webgl2')
+        return [gl.drawingBufferWidth, gl.drawingBufferHeight, gl.getError()]
+      }),
+    )
+    .toEqual([1024, 640, 0])
+  await expect(page.getByRole('img', { name: 'The Crossing battlefield' })).toBeVisible()
+  await page.keyboard.press('m')
+  await expect(page.getByRole('img', { name: 'South River tactical map' })).toBeVisible()
+})
+
+test('Arcade stays available without WebGL', async ({ page }) => {
+  await page.addInitScript(() => {
+    const get = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+      return type === 'webgl2' ? null : get.call(this, type, ...args)
+    }
+  })
+  await page.goto('/urban-fire?mission=crossing')
+  await expect(page.getByRole('heading', { name: 'WebGL 2 required' })).toBeVisible()
+  await button(page, 'Urban Fire menu').click()
+  await button(page, 'Deploy').click()
+  await expect(page.getByRole('img', { name: 'Urban Fire battlefield' })).toBeVisible()
+})
+
+test('Performance scales only the 3D layer and survives a reload without changing a checkpoint', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/urban-fire?mission=crossing')
+  const sizes = () =>
+    page.locator('canvas').evaluateAll((cs) => cs.map((c) => [c.width, c.height, c.clientWidth, c.clientHeight]))
+  const full = [1280, 800, 1280, 800],
+    low = [853, 533, 1280, 800]
+  await button(page, 'Graphics · Auto').click()
+  await expect.poll(sizes).toEqual([low, full])
+  await button(page, 'Start operation').click()
+  await page.keyboard.press('p')
+  const before = await page.evaluate((key) => localStorage.getItem(key), saveKey)
+  await button(page, 'Graphics · Performance').click()
+  await expect.poll(sizes).toEqual([full, full])
+  await button(page, 'Graphics · Full').click()
+  await button(page, 'Graphics · Auto').click()
+  await page.reload()
+  await expect(button(page, 'Graphics · Performance')).toBeVisible()
+  await expect.poll(sizes).toEqual([low, full])
+  expect(await page.evaluate((key) => localStorage.getItem(key), saveKey)).toBe(before)
+  await page.getByRole('button', { name: /Continue/ }).click()
+  await page.keyboard.press('m')
+  await expect(page.getByRole('img', { name: 'South River tactical map' })).toBeVisible()
+  await expect.poll(sizes).toEqual([low, full])
+  expect(
+    await page
+      .locator('canvas')
+      .first()
+      .evaluate((c) => c.getContext('webgl2').getError()),
+  ).toBe(0)
+})
+
+test('Auto reduces sustained slow gameplay without resizing the map', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 600 })
+  await page.addInitScript(() => {
+    const raf = window.requestAnimationFrame.bind(window)
+    let last = 0
+    window.requestAnimationFrame = (cb) =>
+      raf((time) => {
+        last = Math.max(time, last + 50)
+        cb(last)
+      })
+  })
+  await page.goto('/urban-fire?mission=crossing')
+  await button(page, 'Start operation').click()
+  await expect
+    .poll(
+      () =>
+        page
+          .locator('canvas')
+          .first()
+          .evaluate((c) => c.width),
+      { timeout: 15000 },
+    )
+    .toBe(600)
+  await page.keyboard.press('p')
+  await expect(button(page, 'Graphics · Auto (reduced)')).toBeVisible()
+  await expect(page.getByRole('img', { name: 'The Crossing battlefield' })).toHaveAttribute('width', '900')
+})
+
+test('the port crane hides only the part of the jeep underneath it', async ({ page }) => {
+  await page.goto('/')
+  const result = await page.evaluate(async () => {
+    const [{ createRegion }, { startOperation }, { createLandscape }, { camera }, { createVehicleVisuals }] =
+      await Promise.all([
+        import('/src/games/urbanFire/crossing/region.ts'),
+        import('/src/games/urbanFire/crossing/operation.ts'),
+        import('/src/games/urbanFire/crossing/webgl.ts'),
+        import('/src/games/urbanFire/crossing/camera.ts'),
+        import('/src/games/urbanFire/appearance.ts'),
+      ])
+    const region = createRegion()
+    const crane = region.blocks.find((b) => b.kind === 'crane')
+    const state = startOperation(region)
+    // Drive the hood under the counterweight, clear of the solid crane base.
+    state.jeep.pos = { x: crane.x - 14, y: crane.y + crane.height / 2 }
+    state.jeep.angle = 0
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 256
+    const gl = canvas.getContext('webgl2', { alpha: false })
+    const world = createLandscape(gl, region, 1024)
+    const view = camera(state.jeep.pos, 256, 256, 4)
+    const visuals = createVehicleVisuals()
+    function sample(x) {
+      const pixels = new Uint8Array(12 * 12 * 4)
+      gl.readPixels(128 + x * 4 - 6, 122, 12, 12, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+      return pixels
+    }
+    world.draw(view, state, visuals)
+    const hood = sample(6),
+      rear = sample(-6)
+    state.jeep.state = 'exploding'
+    world.draw(view, state, visuals)
+    const cover = sample(6),
+      road = sample(-6)
+    world.dispose()
+    return {
+      covered: hood.every((value, i) => value === cover[i]),
+      exposed: rear.some((value, i) => value !== road[i]),
+    }
+  })
+  expect(result).toEqual({ covered: true, exposed: true })
+})

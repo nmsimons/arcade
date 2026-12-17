@@ -1,6 +1,152 @@
 # Hard Vacuum glow layer
 
-Status: proposed November 16, 2026. Not started.
+## Current implementation · December 17, 2026
+
+[Hard Vacuum runs on WebGL 2](hard-vacuum-campaign.md#webgl-flight),
+including the station survey and flight training. Canvas lighting modes
+remain in the standalone benchmark and drawing fixtures for comparison.
+They cannot be selected in the game.
+
+`glow.ts` places a few translucent strokes under the bright line, with the
+width and falloff calculated in screen pixels. Mineral edges and small
+particle lights use radial gradients. This keeps clipping and occlusion local
+to each object and avoids a full-screen texture for every blur radius. A
+per-context adapter routes the shared model painter's glow operations through
+the same code. Plain recording contexts, the stationary wall outline and some
+Haven link details retain native shadows.
+
+The WebGL renderer now draws the complete flight world. The mesh shader
+uses directional light, reflected color from nearby power sources and, in the
+optional dark-area shader, the pilot’s headlight. Wire widths use screen-space derivatives. Instanced line
+segments supply the illuminated strokes, including the animated laser,
+tether, power circuits and shields. Radial falloff is evaluated on the GPU.
+The only texture upload is a small, fixed typeface atlas during startup.
+
+### Repeating the measurement
+
+Run a local Vite server and use a separate shell for the comparison.
+
+```sh
+npm run dev -- --host 127.0.0.1 --port 4281 --strictPort
+BENCHMARK_FRAMES=90 node benchmarks/glow.mjs /tmp/vacuum-renderers.json
+```
+
+Set `BENCHMARK_URL` for another server, `BENCHMARK_SIZES` for other viewport
+sizes, and `BENCHMARK_MODES` to select a subset of `shadow,vector,webgl`.
+Use the benchmark page only in a disposable browser context. It clears
+origin storage to exercise new saves. The runner creates separate contexts,
+warms each mode, reverses their order between scenes and compares outcomes,
+peaks and minima. It repeats each run with tracing to isolate trace overhead
+from the game timings. GPU process busy time measures the union of Chromium
+`CrGpuMain` task intervals. It cannot establish physical GPU utilization.
+
+### WebGL-only performance pass
+
+The renderer combines rigid model parts and decals into one mesh once
+they recur. Spinning and articulated parts keep their own transforms.
+Mineral flashes share a vector pass after the solid field, with the
+camera transform applied once. The station mask uses nonoverlapping
+triangles per large contour. Moving gates update a reusable stencil buffer.
+
+While a body fits inside a previously verified empty circle, the solver
+can skip wall queries. A new obstacle snapshot invalidates that shortcut.
+Radiation outlines reuse rays against unchanged polygons, then clip them
+against current door leaves and cast additional rays at moving corners.
+The radiation test checks every outline point against a full map raycast.
+
+Run the same six scenes with the local server above.
+
+```sh
+BENCHMARK_MODES=webgl BENCHMARK_FRAMES=100 node benchmarks/glow.mjs /tmp/vacuum-webgl.json
+```
+
+[Per-scene measurements](performance/2026-12-17-vacuum-webgl.json) use
+seed 713 on an Apple M5 Pro, Chromium 153.0.8010.12, ANGLE Metal.
+Each row averages six scenes, including the six individual p95s. Work
+includes simulation, rendering submission, snapshots and saves. Times
+are milliseconds per frame. The trace runs separately.
+
+| Size | Run | Mean work | Work p95 | Mean draw | Draw p95 | GPU process busy |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 1280×800 | Before | 1.91 | 2.73 | 0.79 | 1.13 | 10.12% |
+| 1280×800 | After | 0.90 | 1.13 | 0.46 | 0.60 | 6.26% |
+| 1280×800 | Repeat | 1.00 | 1.28 | 0.50 | 0.63 | 7.28% |
+| 3840×2160 | Before | 1.70 | 2.38 | 0.76 | 1.02 | 10.80% |
+| 3840×2160 | After | 1.26 | 1.90 | 0.70 | 1.08 | 11.13% |
+| 3840×2160 | Repeat | 1.10 | 1.48 | 0.60 | 0.77 | 7.94% |
+
+The six scenes held 60 fps with identical simulation outcomes, peaks and
+minima across runs. Mean work fell in both runs. At 4K, drawing p95 and GPU
+process time varied enough to cross the baseline. The benchmark omits
+React and the HUD, and the GPU process measurement covers CPU tasks only.
+A separate WebGL command capture of the red-chain scene at tick 56, after
+two warm draws at 1280×800, went from 135 draws to 67. The opening-doors
+scene spent 0.08–0.11 ms per frame on radiation outlines after this pass,
+down from 0.39–0.47 ms.
+
+### Earlier full WebGL world comparison
+
+On the Apple M5 Pro with Chromium 153.0.8010.12 and ANGLE Metal,
+`BENCHMARK_MODES=vector,webgl BENCHMARK_FRAMES=90` produced the following
+paired comparison. Each row averages six seeded flights. The p95 column
+averages the six drawing-time percentiles, excluding simulation and trace
+overhead. Each flight was also traced in a second pass.
+
+| Canvas size | Renderer | Draw p95 | GPU process busy | Mean fps |
+| --- | --- | --- | --- | --- |
+| 1280×800 | Canvas vector | 1.45 ms | 6.45% | 57.9 |
+| 1280×800 | WebGL world | 1.07 ms | 9.73% | 60.0 |
+| 3840×2160 | Canvas vector | 1.27 ms | 6.14% | 60.0 |
+| 3840×2160 | WebGL world | 0.85 ms | 10.35% | 60.0 |
+
+Simulation outcomes, peaks and minima matched. In this run WebGL lowered
+CPU drawing time and raised GPU-process thread activity. Canvas had some
+long intervals at the smaller size despite a similar p95 frame interval.
+The earlier run held 60 fps in Canvas. The short samples and shared machine
+make these sensitive to scheduling. Compare paired runs on the same device
+when evaluating rendering changes.
+
+### Earlier Canvas glow comparison
+
+These rows include the earlier hybrid WebGL renderer. They are preserved
+to show the effects of the Canvas glow change independently.
+
+Apple M5 Pro, Chromium 153.0.8010.12, ANGLE Metal. Each row averages six
+seeded scenes at authored density, 90 frames per scene and pass. The draw
+column averages the six scene p95 times. Timing preceded a final calibration
+of model flash brightness and reuse of ignition contact geometry.
+
+| Canvas size | Renderer | GPU process busy, mean (peak scene) | Draw p95 |
+| --- | --- | --- | --- |
+| 1280×800 | Canvas shadows | 14.81% (19.09%) | 1.02 ms |
+| 1280×800 | Canvas vector | 5.31% (6.03%) | 1.30 ms |
+| 1280×800 | WebGL 3D | 7.21% (9.88%) | 0.90 ms |
+| 3840×2160 | Canvas shadows | 19.34% (23.80%) | 1.17 ms |
+| 3840×2160 | Canvas vector | 7.60% (8.76%) | 1.70 ms |
+| 3840×2160 | WebGL 3D | 10.30% (11.76%) | 1.07 ms |
+
+All runs averaged 60 fps with matching simulation results. The new Canvas
+path reduced GPU process work by 61–64% on average. Individual scenes still
+exceeded the original 6% and 8% goals, and separate passes sometimes added
+more than 0.3 ms of CPU draw time. An additional alternating draw check on
+identical game states (100 frames per scene) measured a change of −0.1 to
++0.3 ms at p95. Recheck on a second device and high-refresh display before
+choosing a new default for 3D.
+
+For a visual check, compare the same game tick with fixed random seeds and
+clock. The six scenes plus a lighting study and laser impact at 1280×800
+and 2560×1600 measured at most 3.82/255 mean absolute channel difference
+in any 32×32 region. A separate browser regression draws a denser group of
+ship, shield, bot, receiver and pod effects, checks the change in native
+shadow calls and allows some variation in browser blur kernels.
+
+---
+
+## Original proposal · November 16, 2026
+
+The remaining sections preserve the original measurements and proposed
+offscreen design for reference. The implementation above supersedes its
+phases, renderer scope and planned tooling.
 
 Hard Vacuum draws its glows with Canvas `shadowBlur`, one blur pass on the GPU
 for every glowing shape, every frame. This spec replaces those per-shape passes

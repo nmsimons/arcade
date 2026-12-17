@@ -1,3 +1,4 @@
+import { FlightTools, HullWarning } from './PilotDisplay'
 import { KeyboardDialog } from './KeyboardDialog'
 import { useControlHints } from './controlHints'
 import { TRAINING_LOG } from './training'
@@ -6,11 +7,10 @@ import type { HardVacuumGameState } from './ui'
 import { TetherInfo } from './TetherInfo'
 
 export function TrainingHud({credits,connected,onPause,onLog}: {credits:number;connected:boolean;onPause:()=>void;onLog:()=>void}) {
-  const {hint}=useControlHints()
   return <>
     <div className="flight-hud">
       <div className="hud-location"><div className="hud-room">Flight training</div><dl className="hud-credits" aria-label="Training credits"><div><dt>Training</dt><dd>{credits.toLocaleString()}</dd></div></dl></div>
-      <section className="hud-console" aria-label="Ship systems"><nav className="hud-console-nav" aria-label="Flight tools"><button onClick={onLog} aria-label="Flight recorder">Log · {hint('journal','G')}</button><button onClick={onPause} aria-label="Pause game">Pause · {hint('pause','Esc')}</button></nav><div className="hud-warnings"><div role="alert" className="hud-hull-warning">Hull exposed</div></div></section>
+      <section className="hud-console" aria-label="Ship systems"><FlightTools onJournal={onLog} onPause={onPause}/><div className="hud-warnings"><HullWarning/></div></section>
     </div>
     {connected && <TetherInfo record={TRAINING_LOG} onOpen={onLog} />}
   </>

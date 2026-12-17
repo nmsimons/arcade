@@ -1,0 +1,152 @@
+/* Keep the global arcade focus ring and button order. These finishes are
+   local to the in-flight overlays, including Studio's flight frame. */
+.hard-vacuum .menu-overlay {
+  background: radial-gradient(ellipse at center, #03101091, #020908ed);
+}
+.hard-vacuum .menu-surface, .hard-vacuum .menu-map-bar {
+  border: 1px solid #43635b;
+  border-top-color: #7abea9;
+  border-radius: 3px;
+  background:
+    linear-gradient(90deg,#8bf6c1 52px,transparent 52px) left top/100% 3px no-repeat,
+    linear-gradient(133deg,#112b28f7,#0b1b1bf7 43%,#061313fa);
+  box-shadow: 0 20px 60px #0007;
+}
+.hard-vacuum .menu-surface :is(h2,h3,article), .hard-vacuum .tether-info { font-family: var(--hv-type); }
+.hard-vacuum .menu-surface h2 { font-weight: 620; letter-spacing: -.035em; }
+.hard-vacuum .menu-surface article p:last-child { color: #c7dcd5; font-size: 16px; line-height: 1.65; }
+.hard-vacuum .menu-surface article h3 { color: #e4fff5; font-weight: 600; }
+.hard-vacuum .tether-info {
+  border-color: #75cfae;
+  background: linear-gradient(90deg,#0b2522fa,#071513f5);
+  font-size: 14px;
+  color: #d0e6dd;
+  max-height: 36vh;
+  overflow-y: auto;
+}
+.hard-vacuum .tether-info span:first-child { font: 600 11px/1.4 ui-monospace,monospace; color: var(--hv-light); }
+.hard-vacuum :is(.menu-overlay,.menu-map-bar) button {
+  border-radius: 3px;
+  font: 560 14px/1.4 var(--hv-type);
+}
+.hard-vacuum :is(.menu-overlay,.menu-map-bar) :is(.menu-button,.menu-item) {
+  border-color: #3c5f57;
+  background-color: #0f2423;
+  color: #d7ebe4;
+  letter-spacing: .01em;
+}
+.hard-vacuum :is(.menu-overlay,.menu-map-bar) .menu-button svg,
+.hard-vacuum .hv-legend svg,.hard-vacuum .hv-record svg,.hv-summary svg {
+  display: inline-block;
+  height: 16px;
+  width: 16px;
+  margin-right: 8px;
+  vertical-align: -.17em;
+  color: var(--hv-light);
+  stroke-width: 1.7;
+}
+.hard-vacuum .menu-surface .menu-danger { color: #ffb095; border-color: #7a4b43; }
+.hard-vacuum .menu-surface .menu-button:is([data-menu-id=resume],[data-menu-id=undock]) {
+  /* Swap foreground and background together when controller focus moves. */
+  transition: none;
+}
+.hard-vacuum .menu-surface .menu-button:is([data-menu-id=resume],[data-menu-id=undock]):focus {
+  background: #98f2c3;
+  color: #082119;
+  font-weight: 680;
+}
+.hard-vacuum .menu-surface .menu-button[data-menu-id=resume] svg { color: inherit; fill: currentColor; }
+.hard-vacuum .menu-surface .menu-button:is([data-menu-id=resume],[data-menu-id=undock]):hover { background: #bcffd9; color: #082119; }
+.hard-vacuum .menu-surface .menu-help { color: #c6e2d8; font-size: 11px; }
+.hard-vacuum .hv-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 21px;
+}
+.hard-vacuum .hv-head h2 { font-size: clamp(26px, 4vw, 36px); line-height: 1.13; margin-top: 8px; color: #ecfff7; }
+.hv-legend, .hv-balance span, .hv-summary dt {
+  font: 600 11px/1.4 var(--hv-type);
+  text-transform: uppercase;
+  letter-spacing: .11em;
+  color: var(--hv-label);
+}
+.hv-legend { color: var(--hv-light); }
+.hv-blueprint { width: 174px; color: #99e8cc; }
+.hv-summary {
+  display: grid;
+  grid-template-columns: repeat(4,1fr);
+  gap: 10px;
+  border-block: 1px solid var(--hv-rule);
+  padding: 16px 0;
+}
+.hv-summary dt { letter-spacing: .04em; font-size: 10px; }
+.hv-summary dd { margin-top: 5px; font-size: 21px; color: #d1ffe9; }
+.hv-link { color: #ffb077; font-size: 12px; margin-top: 14px; }
+.hv-link[data-active=true] { color: #a6d9c2; }
+.hv-link::before { content:""; display:inline-block; width:7px; height:7px; margin-right:8px; background:currentColor; transform:rotate(45deg); }
+.hv-balance { text-align: right; }
+.hv-balance strong,.hv-count { display: block; font-size: 24px; font-weight: 500; color: #ffd28d; }
+.hv-count { font-size: 40px; color: #89cdaf; }
+.hard-vacuum .menu-outfitter nav { border-bottom: 1px solid var(--hv-rule); }
+.hard-vacuum .menu-outfitter nav button { border: none; border-radius: 0; color: #afc6bf; }
+.hard-vacuum .menu-outfitter nav button[aria-pressed=true] { box-shadow: inset 0 -2px var(--hv-light); color: var(--hv-light); }
+.hard-vacuum .hv-upgrade {
+  display: grid;
+  grid-template-columns: 28px 1fr 67px 114px;
+  gap: 10px;
+  align-items: center;
+  text-align: left;
+  font-weight: 400;
+  color: #aec9bf;
+}
+.hard-vacuum .hv-upgrade:disabled { opacity: .85; }
+.hard-vacuum .hv-upgrade strong { font-size: 15px; font-weight: 610; color: #e1f8ef; }
+.hv-upgrade > svg { width: 22px; color: #9ce2cb; stroke-width: 1.5; }
+.hv-upgrade > span:last-child { color: #ffd28d; font: 600 13px/1.4 ui-monospace,monospace; }
+.hv-upgrade:disabled > span:last-child { color: #b9ccc5; font-size: 11px; }
+.hv-stages { display: flex; gap: 3px; transform: skew(-12deg); }
+.hv-stages i { flex: 1; height: 12px; background: #35534b; }
+.hv-stages i[data-active=true] { background: var(--hv-light); }
+.hard-vacuum .hv-thumbs button {
+  border: 1px solid #72a897;
+  border-radius: 27%;
+  background: #071917d9;
+  color: #e6fff5;
+  font-family: var(--hv-type);
+  box-shadow: inset 0 -3px #5d968338;
+}
+.hard-vacuum .hv-thumbs button[aria-keyshortcuts=Space] { color: #9edfff; border-color: currentColor; }
+.hard-vacuum .hv-thumbs button[aria-keyshortcuts=B] { color: #ffa08f; border-color: currentColor; }
+.hard-vacuum .hv-thumbs button[aria-keyshortcuts=F] { color: #8bf6c1; border-color: currentColor; }
+.hard-vacuum .hv-thumbs button:active { background: #24604a; border-color: #b4f4dd; }
+@media (max-width: 640px) {
+  .hard-vacuum :is(.menu-overlay,.menu-map-bar) button { font-size: 12px; }
+  .hv-summary { grid-template-columns: repeat(2,1fr); }
+  .hv-blueprint { width: 26%; }
+  .hv-count { font-size: 27px; }
+  .hard-vacuum .menu-outfitter { padding: 16px; }
+  .hard-vacuum .menu-outfitter .hv-head { align-items: start; flex-direction: column; gap: 5px; margin-bottom: 4px; }
+  .hard-vacuum .menu-outfitter .hv-head h2 { font-size: 24px; margin-top: 3px; }
+  .hard-vacuum .menu-outfitter nav { margin-bottom: 10px; }
+  .hv-balance { width: 100%; display: flex; justify-content: space-between; align-items: center; }
+  .hv-balance strong { font-size: 18px; }
+  .hard-vacuum .menu-outfitter .hv-upgrade { grid-template-columns: 20px minmax(0,1fr); gap: 3px 9px; padding: 7px 10px; }
+  .hv-upgrade > span:last-child span { display: inline; padding-left: 8px; }
+  .hv-stages { display: none; }
+  .hv-upgrade > span:last-child { grid-column: 2; }
+  .hard-vacuum .menu-map-bar .menu-button svg { display: none; }
+}
+@media (max-height: 520px) {
+  .hard-vacuum .hv-head { margin-bottom: 10px; }
+  .hv-summary { padding: 7px 0; }
+  .hv-blueprint { width: 108px; }
+  .hard-vacuum .hv-head h2 { font-size: 23px; }
+  .hard-vacuum .menu-surface .menu-help { margin-top: 12px; padding-top: 10px; }
+}
+@media (max-width: 375px) {
+  .hard-vacuum .hv-thumbs { padding-inline: 5px; }
+  .hard-vacuum .hv-thumbs div { gap: 4px; }
+  .hard-vacuum .hv-thumbs button { min-width: 44px; width: 44px; }
+}

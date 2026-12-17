@@ -2,7 +2,7 @@ import { profileStart, profileEnd } from './profiling.ts'
 import type { TetherBody, Vector2 } from './types'
 import type { CavernMap } from './worldGeometry'
 import { resolveCircleInCavern } from './worldGeometry.ts'
-import { collideHaven } from './havenGeometry.ts'
+import { havenContactSolver } from './havenGeometry.ts'
 import type { HavenPose } from './havenGeometry'
 import { bodyMass, isImmovable, isAsteroid } from './bodyDefinitions.ts'
 
@@ -44,6 +44,7 @@ export function resolveWorldContacts(bodies: readonly TetherBody[], map: CavernM
   const profileTime = profileStart()
   try {
     const active=[...new Set(bodies)]
+    const contactHaven = haven && havenContactSolver(haven.previous,haven.current,haven.dt)
     for (let pass=0;pass<4;pass++) {
       let touched=false
       for (let i=0;i<active.length;i++) for (let j=i+1;j<active.length;j++) {
@@ -56,8 +57,8 @@ export function resolveWorldContacts(bodies: readonly TetherBody[], map: CavernM
       }
       for (const body of active) {
         if (isImmovable(body)) continue
-        if (haven) {
-          const contact=collideHaven(body,haven.previous,haven.current,haven.dt)
+        if (contactHaven) {
+          const contact=contactHaven(body)
           if (contact.hit) { touched=true;onContact({body,surface:'haven',speed:contact.speed,point:contact.point}) }
         }
         const contact=resolveCircleInCavern(body.pos,body.vel,body.radius,isAsteroid(body) ? .82 : .5,map)

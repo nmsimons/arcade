@@ -112,3 +112,49 @@
 @media (prefers-reduced-motion: reduce) {
   .bumper-menu .bumper-button, .bumper-menu .bumper-button:focus:not(:disabled) { transition: none; }
 }
+
+@media (max-height: 540px) {
+  .bumper-menu { padding: 16px 20px; }
+  .bumper-dialog-title { margin: 4px 0; font-size: 26px; }
+  .bumper-menu .text-2xl { margin-bottom: 12px; font-size: 18px; line-height: 1.2; }
+  .bumper-final-score { padding: 8px; font-size: 30px; margin-bottom: 16px; }
+  .bumper-menu .bumper-button { min-height: 40px; }
+}
+
+.entry-bumper .bumper-rivals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-top: 20px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .08em;
+}
+.bumper-rivals span { margin-right: 4px; color: #ffab97; }
+.game-entry.entry-bumper .bumper-rivals button[role="radio"]:not(:disabled) {
+  min-height: 34px;
+  padding: 6px 10px;
+  font-size: 13px;
+  border-width: 1px;
+}
+.game-entry.entry-bumper .bumper-rivals button[aria-checked="true"]:not(:disabled) {
+  background: #ffab97;
+  border-color: #ffab97;
+  color: #062232;
+}
+@media (max-width: 430px), (max-height: 480px) {
+  .entry-bumper .bumper-rivals { margin-top: 12px; gap: 4px; }
+  .game-entry.entry-bumper .bumper-rivals button[role="radio"]:not(:disabled) {
+    padding: 4px 6px;
+    font-size: 12px;
+  }
+}
+
+.entry-bumper .bumper-strategy { margin-top: 8px; font-size: 13px; color: #e1e7e8; }
+.entry-bumper .entry-content .bumper-help { margin-top: 16px; padding-top: 12px; }
+@media (max-height: 480px) and (min-aspect-ratio: 6/5) {
+  .entry-bumper .entry-content .bumper-tagline,
+  .entry-bumper .entry-content .entry-recommendation { display: none; }
+  .entry-bumper .entry-content .bumper-help { margin-top: 8px; padding-top: 8px; }
+}

@@ -1707,6 +1707,8 @@ test('start and goal move off the floor by dragging, nudging and height entry be
 })
 
 test('height grows above the layout with a bottom-left origin, stable view, undo, save and playtest', async ({ page }, info) => {
+  // The edit, playtest and two reopens together can exceed 30s on CI.
+  test.setTimeout(60_000)
   const level = { version: 1, id: 'height-test', name: 'Height test', width: 1000, height: 600, floor: 600,
     entrance: { x: 100, y: 600 }, goal: { x: 800, y: 600 }, checkpoints: [], platforms: [{ x: 300, y: 200, w: 200, h: 100 }],
     climbables: { ladders: [{ x: 284, top: 200, bottom: 600, platform: 0, side: 1 }], ropes: [{ x: 500, y: 200, length: 300, segments: 24, anchor: { platform: 0, x: 200, y: 0 } }] },

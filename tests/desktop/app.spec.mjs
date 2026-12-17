@@ -10,6 +10,9 @@ import { linkOpen, resolveCampaign, savedProgress } from '../../src/games/jumpin
 
 const root = resolve(import.meta.dirname, '../..')
 const packaged = process.env.ARCADE_TEST_PACKAGED === '1'
+// Each direct navigation starts a fresh renderer page and loads a game chunk.
+// Hosted Macs can still be on the loading screen at the default five seconds.
+const gameStartup = { timeout: 15_000 }
 const product = JSON.parse(readFileSync(join(root, 'release/products/arcade.json'), 'utf8'))
 const target = desktopTarget(product)
 // The first course a fresh save may open by its link, as the facility's own wiring decides, wherever the
@@ -66,24 +69,24 @@ test('installed assets, deep routes, file saves, and fullscreen work without a s
     await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isFullScreen())).toBe(false)
     for (const [route, title] of [['hard-vacuum', 'Hard Vacuum'], ['bumper-ball', 'BUMPER BALL'], ['urban-fire', 'Urban Fire']]) {
       await page.goto(`arcade://game/${route}`)
-      await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
+      await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible(gameStartup)
       await expect(page.getByRole('dialog').getByRole('button').first()).toBeVisible()
     }
     await page.goto('arcade://game/lab')
-    await expect(page.locator('.jumping-game')).toBeVisible()
-    await expect.poll(() => page.locator('.arcade-route-overlay').count()).toBe(0)
+    await expect(page.locator('.jumping-game')).toBeVisible(gameStartup)
+    await expect(page.locator('.arcade-route-overlay')).toHaveCount(0, gameStartup)
     await page.reload()
-    await expect(page.locator('.jumping-game')).toBeVisible()
+    await expect(page.locator('.jumping-game')).toBeVisible(gameStartup)
     // L.A.B. opens the facility, and a fresh save wakes in Orientation.
     await expect(page.getByRole('img', { name: 'Orientation', exact: true })).toBeVisible({ timeout: 30000 })
     // A course link opens once its door would: on a fresh save, the first course wired open from the start.
     const course = `arcade://game/lab/levels/built-in/${encodeURIComponent(firstCourse)}`
     await page.goto(course)
-    await expect(page.locator('canvas[role="img"]')).toBeFocused()
+    await expect(page.locator('canvas[role="img"]')).toBeFocused(gameStartup)
     await expect(page).toHaveURL(course)
     // Saved level URLs contain .json but represent pages, not asset requests.
     await page.reload()
-    await expect(page.locator('canvas[role="img"]')).toBeFocused()
+    await expect(page.locator('canvas[role="img"]')).toBeFocused(gameStartup)
     await expect(page).toHaveURL(course)
     await page.keyboard.press('ArrowRight')
     await page.keyboard.press('Escape')

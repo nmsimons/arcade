@@ -19,6 +19,21 @@
         "--strictPort"
       ],
       "port": 5182
+    },
+    {
+      "name": "look-target",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        ".claude/worktrees/lab-look-target-b75616",
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "5181",
+        "--strictPort"
+      ],
+      "port": 5181
     }
   ]
 }

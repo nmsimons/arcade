@@ -11,7 +11,10 @@ test('normal controls enter a narrow flooded tunnel, rest inside and swim back o
   await useLevelFixtures(page, [level])
   await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') })
   await page.goto('/lab/library?motionDebug=1&renderControl=1')
-  await expect(page.locator('.jumping-level-card[aria-pressed=true]')).toBeVisible()
+  // The game loads from the dev server module by module. On a busy CI runner the server can pause for seconds
+  // mid-load (5.2 s once, with the page still on "Loading game…"), past the default 5 s: wait as the other
+  // library specs do.
+  await expect(page.locator('.jumping-level-card[aria-pressed=true]')).toBeVisible({ timeout: 20000 })
   await page.clock.pauseAt(new Date('2026-01-01T01:00:00Z'))
   await page.locator('.jumping-level-card[aria-pressed=true]').click(); await finishJumpingEntrance(page)
   await page.clock.runFor(150)

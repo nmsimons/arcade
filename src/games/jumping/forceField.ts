@@ -6,9 +6,6 @@ import { playerContactBody } from './playerContacts.ts'
 import { playerTurnAngle } from './ropeGravity.ts'
 import { disablePlatformLedges } from './terrainLedges.ts'
 
-export const MAX_FORCE_FIELDS = 40
-export const FORCE_FIELD_THICKNESS = 12
-export const FORCE_FIELD_MIN_LENGTH = 40
 export type ForceFieldMode = 'player' | 'objects'
 /** Blue blocks the player; red blocks other physical bodies. Both include the emitters. */
 export interface ForceField extends NamedObject, SwitchSettings {
@@ -41,3 +38,5 @@ export function updateForceFields(fields: readonly ForceFieldState[], player: Pl
 }
 export const forceFieldPlatforms = (fields: readonly ForceFieldState[], mode: ForceFieldMode = 'player') =>
   fields.filter(field => field.active && (field.definition.mode ?? 'player') === mode).map(field => field.platform)
+
+export { MAX_FORCE_FIELDS, FORCE_FIELD_THICKNESS, FORCE_FIELD_MIN_LENGTH } from './levelLimits.ts'

@@ -3,7 +3,7 @@ import type { Selection } from './editor.ts'
 import type { NamedObject } from './objectNames.ts'
 import { mechanismLabel } from './mechanisms.ts'
 import { pickupLabel } from './pickups.ts'
-import { WALL_DOOR_LABELS } from './wallDoor.ts'
+import { WALL_DOOR_LABELS } from './wallDoorDefinition.ts'
 import type { Bulkhead, CourseDoor } from './hub.ts'
 
 /** Resolve authored data rather than the bounds derived for editor handles. */

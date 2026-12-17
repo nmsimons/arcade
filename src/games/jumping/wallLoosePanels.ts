@@ -1,7 +1,7 @@
 import type { NamedObject } from './objectNames.ts'
 import { panelAt, panelFace, stainInk, type WallFinish, type WallPanel } from './wallFinish.ts'
 import { dryLength, levelSalt, steps, wallWear, type StainSetting, type WallWear } from './wallWear.ts'
-import { LEVEL_GRID_SIZE } from './level.ts'
+import { LEVEL_GRID_SIZE } from './levelBasics.ts'
 import type { LevelEnvironment } from './environment.ts'
 
 /**

@@ -100,6 +100,7 @@ couplings; and the athlete modules import no runtime code from `model.ts`. The
 listed couplings are the in-step animation calls in `model.ts` (Phase 3) and
 these pose queries, which Phase 4 replaces:
 
+- `levelWorld.ts` initializes footwork when it constructs the player. Level decoding stays independent of the rig.
 - `gadgets.ts` and `repulsorBot.ts`: `athletePose` for the tool frame and the robot's palm.
 - `repulsorBotRig.ts`: the robot rig's presented, awakening and collapsed poses (`collapsedPose`, slumped to its knees without power).
 - `model.ts`: `athletePose`, `dryLedgeReach`, `dryLedgeReachPose` and `swimmingLedgeReach` for ledge reach.
@@ -107,7 +108,7 @@ these pose queries, which Phase 4 replaces:
 - `actorImpulse.ts`: `startImpactRagdoll` when a shove or impulse knocks a body down.
 - `shove.ts`: `gameplayPose`, so a shove's palms land on the trunk of the body's physics rig
   rather than on its collision hull ([melee](jumping-melee.md)).
-- `repulsorBot.ts`: `turnFromDrawnFacing`, so a turn its senses or aim make outside the motor (toward a noise, a player noticed behind it, a shot) turns through depth from the pose last drawn rather than mirroring the figure in one frame.
+- `repulsorBot.ts`: `turnFromDrawnFacing`, so a turn its senses or aim make outside the motor (toward a noise, a player noticed behind it, a shot or contact after movement) turns through depth from the pose last drawn rather than mirroring the figure in one frame.
 - `model.ts`: `captureFloatEntry` (the standing rig before a weightless push-off) and `captureFloatTurn` (the unleaned float pose and lean a weightless feet-first roll starts from); see the weightless float below.
 
 The direct `model.ts` and `athlete.ts` cycle is gone. A wider runtime cycle

@@ -1,4 +1,5 @@
-import { levelHeight, type JumpLevel } from './level.ts'
+import { levelHeight } from './levelBasics.ts'
+import type { JumpLevel } from './level.ts'
 import type { Platform } from './model.ts'
 import { polygonPoints } from './geometry.ts'
 import { bezierKey } from './terrainCurves.ts'

@@ -1,3 +1,5 @@
+import { FLOAT_FLIP_TIME, WATER_LANDING_TIME, WATER_LANDING_RELEASE } from './animationTiming.ts'
+export { FLOAT_FLIP_TIME, WATER_LANDING_TIME, WATER_LANDING_RELEASE } from './animationTiming.ts'
 // Animation state advanced by the movement step: turns, slide entry, recoveries, water presentation and the impact ragdoll.
 import { bendAtWaist, FLOAT_BEND, FLOAT_CENTER, floatBend, floatingFree, floatPose, floatRollLean, floatSway } from './poses/waterPose.ts'
 import { inWallFrame, vectorToWall, wallFrameAngle } from './wallFrame.ts'
@@ -594,7 +596,6 @@ export function advanceWaterCeiling(p: Player, input: JumpInput, dt: number, wor
     load: (previous?.load ?? 0) + Math.max(-dt / .18, Math.min(dt / .15, load - (previous?.load ?? 0))) }
 }
 
-export const WATER_LANDING_TIME = .75, WATER_LANDING_RELEASE = .25
 
 /** A captured hand contact owns the rig until the feet settle, so becoming
  * grounded cannot replace an extended dive with a standing pose in one frame. */
@@ -872,7 +873,6 @@ const FLOAT_KICK = 14, FLOAT_KICK_SPRING = 9, FLOAT_KICK_DAMPING = .45
 /** The drawing's left-right sense: a ceiling's mirror reverses it along with the facing. Inside a ceiling's step the
  * body is reflected into an upright frame (`frameDirection` -1, gravityFrame.ts), which reverses it again. */
 const handedness = (p: Player, frameDirection = 1) => p.facing * (p.inverted ? -1 : 1) * frameDirection
-export const FLOAT_FLIP_TIME = .28
 
 /** How far ahead (s) a body driven at a prop starts standing up to push it with its hands. */
 const FLOAT_PUSH_AHEAD = 1

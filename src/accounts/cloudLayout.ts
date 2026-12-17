@@ -1,6 +1,6 @@
 import { emptyWorkspace, parseWorkspace, serializeWorkspace } from './data.ts'
 import type { Workspace } from './data.ts'
-import { isLevelFileName } from '../games/jumping/levelAssets.ts'
+import { isLevelFileName } from '../games/jumping/levelCollection.ts'
 
 export const GAME_FOLDERS = ['Hard Vacuum', 'Untitled Jumping Game'] as const
 export const LEVEL_FOLDER = 'Untitled Jumping Game/Levels'

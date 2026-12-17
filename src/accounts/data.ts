@@ -2,7 +2,7 @@ import { AREA_STATE_SLOT, FACILITY_PLACE_SLOT, SAVE_SLOTS, LEVELS_SLOT, withWork
 import { CloudChangedError } from './errors.ts'
 import type { KeyStorage } from './profileStorage.ts'
 import { isTrialRecord } from '../games/jumping/trials.ts'
-import { decodeLevelFile, decodeLevelManifest, isLevelFileName } from '../games/jumping/levelAssets.ts'
+import { decodeLevelFile, decodeLevelManifest, isLevelFileName } from '../games/jumping/levelCollection.ts'
 import { textBytes, MAX_LEVEL_BYTES, MAX_LEVEL_FILES } from '../games/jumping/levelLimits.ts'
 
 // Keep cloud workspaces bounded, including before JSON.parse. Local disk folders

@@ -11,7 +11,6 @@ import { playerTurnAngle } from './ropeGravity.ts'
 import { propWeightScale } from './propWeight.ts'
 import { propHeight, propWidth } from './propGeometry.ts'
 
-export const MAX_GRAVITY_PLATES = 16
 export const isWeightless = (gravity: number) => Math.abs(gravity) < TUNING.gravity * .05
 /** The rectangle is the field; the emitter sits on the floor or ceiling edge. */
 export interface GravityPlate extends NamedObject, SwitchSettings {
@@ -384,3 +383,5 @@ export function setPlayerGravity(player: Player, gravity: number, supportAcceler
     if (player.sliding) player.sliding.active = false
   }
 }
+
+export { MAX_GRAVITY_PLATES } from './levelLimits.ts'

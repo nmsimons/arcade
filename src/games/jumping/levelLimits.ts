@@ -54,3 +54,11 @@ export async function readLevelResponse(response: Response, consume: (bytes: num
 
 /** Shared authoring bounds for geometry, point objects, and lighting. */
 export const MAX_LEVEL_WIDTH = 24000
+
+export const MAX_GRAVITY_PLATES = 16
+export const MAX_FORCE_FIELDS = 40
+export const FORCE_FIELD_THICKNESS = 12
+export const FORCE_FIELD_MIN_LENGTH = 40
+export const ROBOT_WHEEL_RADIUS = 9, ROBOT_HALF_AXLE = 17
+/** Flat chassis and wheel footprint, without an authoring inset. */
+export const ROBOT_HALF_WIDTH = ROBOT_HALF_AXLE + ROBOT_WHEEL_RADIUS

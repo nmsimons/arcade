@@ -1,6 +1,6 @@
 import type { JumpLevel, Mechanism, Trigger } from './level.ts'
-import { coursePassed, gradeGateActive } from './hub.ts'
-import type { FacilityRecords } from './hub.ts'
+import { coursePassed, gradeGateActive } from './hubRules.ts'
+import type { FacilityRecords } from './hubRules.ts'
 import { objectReference, objectLabel } from './objectLabels.ts'
 import type { DoorName } from './objectLabels.ts'
 import { waterControlId } from './waterLevel.ts'

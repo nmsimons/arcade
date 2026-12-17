@@ -1,17 +1,9 @@
 import { drawDoorway, entranceDoor } from './goal.ts'
-import type { NamedObject } from './objectNames.ts'
 import { bulkheadSign, courseDoorSign } from './hub.ts'
 import type { WallText } from './wallText.ts'
 
-/**
- * A door painted into the back wall that never opens: art for sealed, jammed,
- * boarded-up and caved-in passages. It has no collision and is never entered.
- */
-export type WallDoorCondition = 'sealed' | 'jammed' | 'boarded' | 'caved-in'
-export const WALL_DOOR_CONDITIONS: readonly WallDoorCondition[] = ['sealed', 'jammed', 'boarded', 'caved-in']
-export const WALL_DOOR_LABELS: Record<WallDoorCondition, string> = { sealed: 'Sealed', jammed: 'Jammed', boarded: 'Boarded up', 'caved-in': 'Caved in' }
-export interface WallDoor extends NamedObject { x: number; y: number; condition: WallDoorCondition; frame?: 'bulkhead'; flipX?: boolean }
-export const MAX_WALL_DOORS = 40
+import type { WallDoor } from './wallDoorDefinition.ts'
+export * from './wallDoorDefinition.ts'
 
 const frameWidth = (door: Pick<WallDoor, 'frame'>) => door.frame === 'bulkhead' ? 7 : 3
 /** Like a real door, the point is the middle of its sill. The outline holds the frame. */

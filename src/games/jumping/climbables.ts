@@ -1,3 +1,5 @@
+import { tiedRopeSpan } from './ropeLength.ts'
+export { tiedRopeSpan, fitTiedRope } from './ropeLength.ts'
 import { gravityAtPoint, sideGravityAtPoint } from './gravity.ts'
 import { bodySize, enterSizeFrame, leaveSizeFrame, scaledPlatform } from './sizeFrame.ts'
 import type { GravityField } from './gravity.ts'
@@ -52,11 +54,6 @@ export interface Rope extends NamedObject {
 /** Every anchored end of a rope: its first anchor, and a tied rope's second. */
 export const ropeEnds = (rope: Rope): { x: number; y: number; anchor?: RopeAnchor }[] => rope.end ? [rope, rope.end] : [rope]
 /** The straight distance between a tied rope's anchors; a tied rope is never shorter. */
-export const tiedRopeSpan = (rope: Rope) => rope.end ? Math.hypot(rope.end.x - rope.x, rope.end.y - rope.y) : 0
-/** Lengthen a tied rope to reach both anchors after one of them moves. */
-export function fitTiedRope(rope: Rope) {
-  if (rope.end) rope.length = Math.max(rope.length, Math.min(2000, Math.ceil(tiedRopeSpan(rope))))
-}
 export interface ClimbableWorld { ladders: readonly Ladder[]; ropes: readonly Rope[] }
 export const NO_CLIMBABLES: ClimbableWorld = { ladders: [], ropes: [] }
 export interface RopeNode { x: number; y: number; oldX: number; oldY: number }

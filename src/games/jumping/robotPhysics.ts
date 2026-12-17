@@ -10,9 +10,8 @@ import { playerContactBody, translatePlayer } from './playerContacts.ts'
 import type { ContactWorld } from './playerContacts.ts'
 import { playerTurnAngle } from './ropeGravity.ts'
 
-const RADIUS = 9, HALF_AXLE = 17
-/** Flat chassis and wheel footprint; no additional authoring inset. */
-export const ROBOT_HALF_WIDTH = HALF_AXLE + RADIUS
+import { ROBOT_WHEEL_RADIUS as RADIUS, ROBOT_HALF_AXLE as HALF_AXLE } from './levelLimits.ts'
+export { ROBOT_HALF_WIDTH } from './levelLimits.ts'
 const REPULSE_SPEED = 900, REPULSE_DECELERATION = 2250, REPULSE_AIR_DECELERATION = 225
 
 export function faceRobotToward(robot: RobotState, x: number) {

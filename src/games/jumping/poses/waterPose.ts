@@ -1,6 +1,6 @@
 // Swimming, floating, water landings and ceilings, and the swimming body outline.
 import { handGeometry, pushPalmFrame } from '../androidHand.ts'
-import { WATER_LANDING_RELEASE, WATER_LANDING_TIME } from '../athleteAnimation.ts'
+import { WATER_LANDING_RELEASE, WATER_LANDING_TIME } from '../animationTiming.ts'
 import { clearAirborneFoot, clearBody, clearLimb } from '../athleteClearance.ts'
 import { athletePose } from '../athletePose.ts'
 import { physicsView } from '../gameplayPose.ts'

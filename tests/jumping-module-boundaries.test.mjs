@@ -18,7 +18,7 @@ const ALLOWED = {
   'actorImpulse.ts': { 'athleteAnimation.ts': ['startImpactRagdoll'] },
   'challenge.ts': { 'footwork.ts': ['advanceFootwork'] },
   'goal.ts': { 'footwork.ts': ['advanceFootwork'] },
-  'level.ts': { 'footwork.ts': ['advanceFootwork'] },
+  'levelWorld.ts': { 'footwork.ts': ['advanceFootwork'] },
   'model.ts': {
     // Water contact helpers that live with the animation, the start-of-step turn
     // captures, gravity-turn and ragdoll starts, and the animation cadence hooks.
@@ -78,6 +78,22 @@ function closure(entry) {
   return seen
 }
 const simulation = closure('challenge.ts')
+
+test('the account level decoder is acyclic and independent of simulation, preparation and Studio', () => {
+  const modules = closure('levelCollection.ts')
+  assert.ok(modules.has('levelSchema.ts'))
+  const pending = new Set(), visited = new Set()
+  function visit(file) {
+    assert.ok(!pending.has(file), 'dependency cycle through ' + file)
+    if (visited.has(file) || !modules.has(file)) return
+    assert.doesNotMatch(file, /^(level|levelWorld|model|challenge|ropeLayout|editorGroups|athletePose|LevelBuilder)\.tsx?$/)
+    pending.add(file)
+    for (const { module } of runtimeImports(file)) visit(module)
+    pending.delete(file)
+    visited.add(file)
+  }
+  visit('levelCollection.ts')
+})
 
 test('the headless simulation loads no drawing modules', () => {
   assert.ok(simulation.has('model.ts') && simulation.size > 50)

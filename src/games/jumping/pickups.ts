@@ -1,6 +1,6 @@
 import { ArtPath } from './webgl/artPath.ts'
 import type { NamedObject } from './objectNames.ts'
-import { TUNING } from './model.ts'
+import { TUNING } from './movementTuning.ts'
 import type { Player } from './model.ts'
 import { COIN_COLOR, COIN_EDGE_COLOR, COIN_RADIUS, COIN_SPIN_SPEED, COIN_THICKNESS, drawCoin } from './coins.ts'
 

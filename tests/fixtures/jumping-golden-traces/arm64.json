@@ -53,6 +53,16 @@
    "revision": "024e68bb90165ebe2da81df98f5d943f63faa5cd",
    "dirty": true,
    "note": "Align the far palm on the upper arc of rolling balls. Retain the presented grip through release on balls and boxes for extended arms. Physics unchanged."
+  },
+  {
+   "revision": "e8d09fe475a70d412453c00df8529c81b85b5b83",
+   "dirty": true,
+   "note": "Keep the rear palm clear of a tipping crate during the Boxes push with the revised android rig. Physics and state unchanged."
+  },
+  {
+   "revision": "e8d09fe475a70d412453c00df8529c81b85b5b83",
+   "dirty": true,
+   "note": "Gym now contains four crates and two balls, including a crate on the horizontal lift. Both input scripts have identical physics on the previous and current engines with these props."
   }
  ],
  "traces": {
@@ -107,7 +117,7 @@
    "sources": {
     "physics": 0,
     "state": 9,
-    "pose": 6
+    "pose": 10
    },
    "ticks": 3406,
    "finished": true,
@@ -181,28 +191,28 @@
     "7348e8ba7a0dc4d7",
     "e31a1e95fa4c656a",
     "e0b69bc6a0d7ec1a",
-    "c4744b8d3b468a90",
-    "c2318f6023ded363",
-    "02112d1a563013d7",
-    "12b95513b4184da3",
-    "24e908ab7730ac79",
-    "6be64f05759d4ffc",
-    "d1c803376484668c",
-    "bab87adda7b66a8f",
-    "c746ac75b7199e1a",
-    "3e608f1dd8e39eb1",
-    "800d9939947cfe53",
-    "46f47369c4df44b2",
-    "b190f0af95c51225",
-    "29165db0d0b30417",
-    "6ed49d72d39d9bcf",
-    "92b325a9ce6fc412",
-    "2b582f2686fd833a",
-    "28fa264b07a04eab",
-    "01bcd458809f5c98",
-    "3fe4ae65387a18c8",
-    "fce0f5e13ffb3883",
-    "810aab5b9b9f490a"
+    "2fa6dc88533fd562",
+    "4a037d0decd18230",
+    "9c35995b651942c9",
+    "6be2a6c6f66ec746",
+    "b0b57a7103cb705b",
+    "bec93de7d61e07eb",
+    "d14d654c7864e8a0",
+    "80e647a1a256b845",
+    "d7c6a153c3ed9ea3",
+    "99c7880a3943aa5d",
+    "90f9a77e6a98c339",
+    "ea03665fc0e0f92f",
+    "45af6174a7c784b4",
+    "3a7f28a109d952e4",
+    "e376c33ad053cb56",
+    "11ede95bce9f30fd",
+    "9fe520989a51b2c1",
+    "b3fc7cc8b307fa30",
+    "6eb9cf7bcbe61c12",
+    "dc4eee6260a95db1",
+    "3af792cf1ba78db2",
+    "f56aa93f46794d2f"
    ]
   },
   "06b6058e-4448-4c6a-81a2-e936a70fda0a|runner": {
@@ -5597,35 +5607,35 @@
   },
   "f1327c22-bd55-4b62-9a70-abc42f6e953a|climber": {
    "inputs": {
-    "level": "b0e7c490b92fa3a1f19f7782b9b188ddc7bb6fb9f91498ec238fc1c0686b17f9",
+    "level": "00db4ba2d9dd8b7e3f93ddd2de324b26333f66d3a2718eafc51225ee9ecbc551",
     "input": "9bb55ee58b8bf35588a1bc845d5797b23b21f0daa67cfc8b803ec405071236fe"
    },
    "sources": {
-    "physics": 0,
-    "state": 7,
-    "pose": 7
+    "physics": 11,
+    "state": 11,
+    "pose": 11
    },
    "ticks": 960,
    "finished": false,
    "physics": [
-    "bf952051cd533a68",
-    "3247dcd21dc6e813",
-    "33b84bcf60f89167",
-    "c28fbab1eb83313f",
-    "becd9d54631e574a",
-    "fceba5dc0cd2e493",
-    "e4cd1dc4bdfa7ecd",
-    "1099cbefbed68d00"
+    "cdf08630023f971f",
+    "229f480553d83cf2",
+    "9a61fb46b431996e",
+    "3645e1ea59e3348b",
+    "fe09360960f2e6dd",
+    "e7e67503909b5744",
+    "e940858abe05fa93",
+    "585d02b3a386517a"
    ],
    "state": [
-    "d1b9510551822f73",
-    "6e66b81d4209ada7",
-    "78a38daba1bc0023",
-    "dd28eb37efea7a06",
-    "bd3128059957c530",
-    "234cf19a748fd9bd",
-    "237dd008bd4e4a9e",
-    "35baf162b9b19d1e"
+    "0070a5007875502f",
+    "61f654cafc59ff76",
+    "14d67e1d5bf467d1",
+    "8e14695cd3ac7d98",
+    "ce263bac182765f0",
+    "4030f699d27c24f0",
+    "9d5e5d62f965b8dc",
+    "894b95f2ffac3060"
    ],
    "pose": [
     "a718a18f629f8a25",
@@ -5640,45 +5650,45 @@
   },
   "f1327c22-bd55-4b62-9a70-abc42f6e953a|runner": {
    "inputs": {
-    "level": "b0e7c490b92fa3a1f19f7782b9b188ddc7bb6fb9f91498ec238fc1c0686b17f9",
+    "level": "00db4ba2d9dd8b7e3f93ddd2de324b26333f66d3a2718eafc51225ee9ecbc551",
     "input": "40d14eb0ae46fd097cc4efe1a49c6e7f1b8bd256dec9a8afec02978e503f0865"
    },
    "sources": {
-    "physics": 0,
-    "state": 7,
-    "pose": 7
+    "physics": 11,
+    "state": 11,
+    "pose": 11
    },
    "ticks": 960,
    "finished": false,
    "physics": [
-    "40ed06176d1f724a",
-    "c725690a63b95d56",
-    "3c20533c654d11a0",
-    "338ba1ea6d7e8274",
-    "69b39a03f57bcbd9",
-    "7f434c2f0f973afe",
-    "058cddb19ed26fc2",
-    "7ca759f5b7473a06"
+    "2137bc2ce9328751",
+    "360c3e92cd1d6780",
+    "96c88b60001f6590",
+    "cf0ef28e5db4c064",
+    "035e65240cd342e0",
+    "dcd9f6384fdf931b",
+    "57719f6bc86b1260",
+    "19ea87eebcc8c0d8"
    ],
    "state": [
-    "7e7ea71d1f19876a",
-    "986757270a87d6d7",
-    "12c7c31bd70f35bc",
-    "4e9ebc80eb8ddbf6",
-    "29fad953060d7e7c",
-    "51413cf657e37ae4",
-    "96a9ee2d59fbbe2e",
-    "4ba5b2c7d68391d5"
+    "7361c8534cdd3337",
+    "07b70f4d55cefacf",
+    "203e5a334d2332bd",
+    "80283ef5871b7a2a",
+    "2b60d4d647978467",
+    "eb16c3bcf123593f",
+    "2078336d58fec5fb",
+    "c380b2325bc75a9e"
    ],
    "pose": [
     "89904dad5749fef3",
     "374d75580e7c00eb",
     "c0327c72eedd43f1",
     "99a2b32a59294729",
-    "1d41c71fb3bd4160",
-    "7b521100cd839871",
-    "142ca35135de4392",
-    "7cfa284fc1a3d476"
+    "d5b436541e3e3c0b",
+    "373d4ae3d7bd60de",
+    "e8991b639248edae",
+    "9564fde05c68704e"
    ]
   },
   "f647e38f-d47e-4628-b322-b89e98882202|climber": {

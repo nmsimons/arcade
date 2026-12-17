@@ -31,18 +31,18 @@ import { settleRun } from './jumping/challenge'
 import { setAnimationCadence } from './jumping/characterAnimation'
 import { blankTrial, copyLevel, levelProblems, isHubLevel, isPuzzleLevel, levelRules } from './jumping/level'
 import type { JumpLevel, RunLevel } from './jumping/level'
-import { loadCampaign } from './jumping/campaign'
+import { campaignProblems, loadCampaign } from './jumping/campaign'
 import type { Campaign, CampaignFile } from './jumping/campaign'
-import { arrivalLevel, gameReleased, resolveCampaign, facilityDoorName, facilityRecords, hubCompleteAreas, studioPresentation, facilityStart, GAME_KEYS, hubGrades, hubPresentation, linkOpen, linkedPlace, nextPlace, progressRecords, readFacilitySave, savedGameExists, savedPlace, savedProgress, saveFacilityPlace } from './jumping/facility'
+import { arrivalLevel, campaignWiringProblems, gameReleased, resolveCampaign, facilityDoorName, facilityRecords, hubCompleteAreas, studioPresentation, facilityStart, GAME_KEYS, hubGrades, hubPresentation, linkOpen, linkedPlace, nextPlace, progressRecords, readFacilitySave, savedGameExists, savedPlace, savedProgress, saveFacilityPlace } from './jumping/facility'
 import type { FacilityPlace, FacilitySave, SavedPlace } from './jumping/facility'
 import type { HubDoor } from './jumping/hub'
 import { AREA_STATE_KEY, captureAreaState, keepsState, levelFingerprint, readAreaState, restoreAreaState, trackAreaProps, writeAreaState } from './jumping/areaState'
-import { BEST_TIME_KEY, createRun, formatTime, readBest, saveBest, setWaterEffectsEnabled, stepRun } from './jumping/challenge'
+import { createRun, formatTime, setWaterEffectsEnabled, stepRun } from './jumping/challenge'
 import { createInputRecorder, inputRecording, recordingFileName, recordStep } from './jumping/inputRecording'
 import type { Run } from './jumping/challenge'
 import { advanceEntranceAnimation, createEntranceAnimation, entranceDuration } from './jumping/goal'
-import { COMPLETION_KEY, readCompleted, saveCompleted } from './jumping/completion'
-import { readTrials, recordTrial, TRIALS_KEY } from './jumping/trials'
+import { createCourseRecords } from './jumping/courseRecords'
+import { recordTrial } from './jumping/trials'
 import type { TrialRecord } from './jumping/trials'
 import { gradeClock } from './jumping/grading'
 import { POWER_DOWN_WARNING_SECONDS, powerDownWarning } from './jumping/powerDownWarning'
@@ -99,6 +99,8 @@ const PREPARED_PLACES = 8
 const AREA_AUTOSAVE_MS = 5000
 const PLAY_KEYS = new Set(['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight', 'KeyW', 'ArrowUp', 'KeyS', 'ArrowDown', 'KeyX', 'KeyE', 'KeyF', 'KeyQ', 'Space', 'ShiftLeft', 'ShiftRight', 'Escape'])
 
+type CampaignLoad = { file: CampaignFile; error?: never } | { error: string; file?: never }
+
 export function UntitledJumpingGame({ onExit }: { onExit: () => void }) {
   useEffect(() => {
     const title = document.title
@@ -107,6 +109,11 @@ export function UntitledJumpingGame({ onExit }: { onExit: () => void }) {
   }, [])
   useWallTextFont()
   const [catalog, setCatalog] = useState<LevelCatalog | null>(null)
+  const [campaign, setCampaign] = useState<CampaignLoad | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  function retryAssets() {
+    setCatalog(null); setCampaign(null); setAttempt(value => value + 1)
+  }
   const [stressCatalog, setStressCatalog] = useState<LevelCatalog>({ files: [], errors: [] })
   useEffect(() => {
     if (!import.meta.env.DEV) return
@@ -117,16 +124,22 @@ export function UntitledJumpingGame({ onExit }: { onExit: () => void }) {
     return () => { active = false }
   }, [])
   useEffect(() => {
-    let active = true
-    loadLevelCatalog(import.meta.env.BASE_URL).then(result => { if (active) setCatalog(result) }, error => {
-      if (active) setCatalog({ files: [], errors: [error.message] })
-    })
-    return () => { active = false }
-  }, [])
-  return catalog ? <JumpingGameSession initialCatalog={catalog} stressCatalog={stressCatalog} onExit={onExit} /> : <div className="jumping-game jumping-loading"><p role="status">Loading levels…</p><button onClick={onExit}>Back to arcade</button></div>
+    // Both assets belong to one attempt. A route change can reuse it, a retry replaces it completely.
+    const controller = new AbortController(), { signal } = controller
+    const request: typeof fetch = (input, init) => fetch(input, { ...init, signal })
+    loadLevelCatalog(import.meta.env.BASE_URL, request).then(result => { if (!signal.aborted) setCatalog(result) },
+      error => { if (!signal.aborted) setCatalog({ files: [], errors: [error.message] }) })
+    loadCampaign(import.meta.env.BASE_URL, request).then(file => { if (!signal.aborted) setCampaign({ file }) },
+      error => { if (!signal.aborted) setCampaign({ error: error.message }) })
+    return () => controller.abort()
+  }, [attempt])
+  return catalog ? <JumpingGameSession initialCatalog={catalog} campaignLoad={campaign} retryAssets={retryAssets} stressCatalog={stressCatalog} onExit={onExit} />
+    : <div className="jumping-game jumping-loading"><p role="status">Loading levels…</p><button onClick={onExit}>Back to arcade</button></div>
 }
 
-function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initialCatalog: LevelCatalog; stressCatalog: LevelCatalog; onExit: () => void }) {
+function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressCatalog, onExit }: {
+  initialCatalog: LevelCatalog; campaignLoad: CampaignLoad | null; retryAssets: () => void; stressCatalog: LevelCatalog; onExit: () => void
+}) {
   const location = useLocation(), navigate = useNavigate()
   // The level grid shows only at the development library route.
   const libraryRoute = jumpingRoute(location.pathname).screen === 'menu'
@@ -226,24 +239,12 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
   const [doorTaken, setDoorTaken] = useState('')
   const [challenge, setChallenge] = useState(true)
   const [trial, setTrial] = useState<RunLevel>(initialRun.level)
-  const savedTimes = useSyncExternalStore(subscribeGameStorage, () => {
-    try { return playerStorage.getItem(BEST_TIME_KEY) } catch { return null }
-  })
-  const savedCompletions = useSyncExternalStore(subscribeGameStorage, () => {
-    try { return playerStorage.getItem(COMPLETION_KEY) } catch { return null }
-  })
-  const savedTrials = useSyncExternalStore(subscribeGameStorage, () => {
-    try { return playerStorage.getItem(TRIALS_KEY) } catch { return null }
-  })
-  /** A course's trial log, from the saved snapshot. */
-  const trialsOf = (id: string) => readTrials({ getItem: () => savedTrials }, id)
-  const [completedLevels, setCompletedLevels] = useState<Record<string, boolean>>({})
-  function completed(id: string) { return !!completedLevels[id] || readCompleted({ getItem: key => key === COMPLETION_KEY ? savedCompletions : savedTimes }, id) }
-  const [bestTimes, setBestTimes] = useState<Record<string, number | null>>({})
-  function bestTime(id: string) { return bestTimes[id] ?? readBest({ getItem: () => savedTimes }, id) }
+  const [courseRecords] = useState(() => createCourseRecords(playerStorage, subscribeGameStorage))
+  const records = useSyncExternalStore(courseRecords.subscribe, courseRecords.snapshot)
+  const { best: bestTime, completed, trials: trialsOf } = records
   const best = bestTime(recordKey)
   // The facility: the place the robot is in and the campaign it follows.
-  const facility = useRef<FacilityPlace | null>(null), campaignFileRef = useRef<CampaignFile | null>(null)
+  const facility = useRef<FacilityPlace | null>(null)
   // A course an exit led into is on the facility's route: leaving it returns to the facility.
   const [facilityWhere, setFacilityWhere] = useState<FacilityPauseActions['where'] | null>(null)
   const whereOf = (place: FacilityPlace): FacilityPauseActions['where'] => place.kind === 'course' && place.via === 'exit' ? 'route' : place.kind
@@ -251,57 +252,55 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
   const [facilityError, setFacilityError] = useState(''), [checkingCloud, setCheckingCloud] = useState(false)
   // Counts addresses followed, so a facility start that waited can tell it was overtaken.
   const routeVisits = useRef(0)
-  const [campaignFile, setCampaignFile] = useState<CampaignFile | null>(null), [campaignError, setCampaignError] = useState('')
-  useEffect(() => {
-    let active = true
-    loadCampaign(import.meta.env.BASE_URL).then(value => { if (active) { campaignFileRef.current = value; setCampaignFile(value) } },
-      error => { if (active) setCampaignError((error as Error).message) })
-    return () => { active = false }
-  }, [])
   // A run started from the development library keeps the grid's result dialog and Next level.
   const [libraryRun, setLibraryRun] = useState(false)
   // A notice for the facility to show, paused, once its next place is ready.
   const pendingNotice = useRef('')
+  // Returning from a deep link crosses a route boundary. Carry the destination only until that visit.
+  const linkedReturn = useRef<FacilityPlace | null>(null)
   // /lab shows the start screen over the robot's place once it is ready; /lab/facility plays it.
   // `facilityReady` is set while a facility place is loaded, so moving between the two keeps it.
   const startPending = useRef(false), startFresh = useRef(false), facilityReady = useRef(false)
   const [startScreen, setStartScreen] = useState<'fresh' | 'saved' | null>(null)
   const levelsById = useMemo(() => new Map(catalog.files.map(file => [file.level.id, file.level])), [catalog.files])
   // The campaign file names the opening, the concourse and the escape route; the levels lay out the rest.
-  const campaign = useMemo(() => campaignFile && resolveCampaign(campaignFile, levelsById), [campaignFile, levelsById])
-  const campaignNow = () => campaignFileRef.current && resolveCampaign(campaignFileRef.current, levelsById)
-  /** Doors read saved records directly, so a course just finished counts at once. */
-  const bestNow = (id: string) => bestTimes[id] ?? readBest(playerStorage, id), completedNow = (id: string) => !!completedLevels[id] || readCompleted(playerStorage, id)
-  const trialsNow = (id: string) => { try { return readTrials(playerStorage, id) } catch { return null } }
-  /** Passes, and each wing door's wiring from grades and its area's switches as last left. */
-  const progressNow = (campaign: Campaign) => savedProgress(campaign, levelsById, bestNow, completedNow, playerStorage)
+  const incomplete = catalog.errors.length > 0 || devEditing && builtIn.missing.length > 0
+  const { campaign, campaignError, standalone } = useMemo(() => {
+    if (!campaignLoad) return {}
+    if (!campaignLoad.file) return { campaignError: campaignLoad.error }
+    if (incomplete) return { campaignError: 'The level collection could not be loaded completely.' }
+    // Only complete collections without facility areas can play entirely as standalone levels.
+    if (catalog.files.length && !catalog.files.some(file => isHubLevel(file.level))) return { standalone: true }
+    const campaign = resolveCampaign(campaignLoad.file, levelsById)
+    const issues = campaignProblems(campaign, [...levelsById.values()])
+    const campaignError = issues[0] ?? campaignWiringProblems(campaign, levelsById)[0]
+    return campaignError ? { campaignError } : { campaign }
+  }, [campaignLoad, incomplete, catalog.files, levelsById])
+  const progressNow = (campaign: Campaign) => {
+    const { best, completed } = courseRecords.snapshot()
+    return savedProgress(campaign, levelsById, best, completed, playerStorage)
+  }
   const savedAreas = useSyncExternalStore(subscribeGameStorage, () => {
     try { return playerStorage.getItem(AREA_STATE_KEY) } catch { return null }
   })
-  // A course is playable from a link or the library once its door would be open in the facility. The
-  // campaign orders only a collection that holds it: in one without its start, as with test fixtures,
-  // every level stands outside the campaign and is open.
-  const campaignFits = !!campaign && levelsById.has(campaign.start)
   // The library lists the facility in the order it is played (libraryOrder.ts), and Next level after a library run
   // follows the same order.
-  const sections = useMemo(() => librarySections(files, entry => 'level' in entry ? entry.level : undefined, campaignFits ? campaign : null),
-    [files, campaign, campaignFits])
+  const sections = useMemo(() => librarySections(files, entry => 'level' in entry ? entry.level : undefined, campaign ?? null),
+    [files, campaign])
   const tileNumbers = useMemo(() => new Map(sections.flatMap(section => section.entries).map((entry, index) => [entry, index])), [sections])
   const orderedFiles = useMemo(() => sections.flatMap(section => section.entries.filter((entry): entry is LevelFile => 'level' in entry)), [sections])
   const playingFiles = playingFile.collection === 'built-in' ? orderedFiles : []
   const campaignIndex = playingFiles.findIndex(file => file.fileName === playingFile.fileName)
   const nextFile = playingFiles.slice(campaignIndex + 1).find(file => levelProblems(file.level).length === 0)
   // Links, the library and the start screen read the same progress, from the saved records' snapshots.
-  const progress = useMemo(() => !campaign || !levelsById.has(campaign.start) ? null : savedProgress(campaign, levelsById,
-    id => bestTimes[id] ?? readBest({ getItem: () => savedTimes }, id),
-    id => !!completedLevels[id] || readCompleted({ getItem: key => key === COMPLETION_KEY ? savedCompletions : savedTimes }, id),
-    { getItem: () => savedAreas }), [campaign, levelsById, bestTimes, completedLevels, savedTimes, savedCompletions, savedAreas])
+  const progress = useMemo(() => campaign ? savedProgress(campaign, levelsById, bestTime, completed,
+    { getItem: () => savedAreas }) : null, [campaign, levelsById, bestTime, completed, savedAreas])
   // The system menu shows the evaluation on the start screen and when pausing in the facility.
   const menuProgress: StartProgress | null = (startScreen || facilityWhere) && progress
     ? { passed: progress.passed, required: progress.required, complete: progress.complete, wings: progressRecords(campaign!, progress, levelsById, bestTime, trialsOf),
       released: gameReleased(levelsById, completed) } : null
-  const unlocked = new Set(campaign || campaignError ? catalog.files
-    .filter(file => (compare3d && !isHubLevel(file.level)) || !progress || linkOpen(campaign!, progress, levelsById, file.level.id)).map(file => file.fileName) : [])
+  const unlocked = new Set(catalog.files.filter(file => standalone || campaign && progress &&
+    ((compare3d && !isHubLevel(file.level)) || linkOpen(campaign, progress, levelsById, file.level.id))).map(file => file.fileName))
   // The library highlights the chosen level, or else the first open one, so a new save never starts on a locked tile.
   const highlighted = selected && unlocked.has(selected.fileName) ? selected.fileName : orderedFiles.find(file => unlocked.has(file.fileName) && !isHubLevel(file.level))?.fileName
   /** A section's heading row: its facility area, and in development an Edit button for it. None for the one plain list. */
@@ -322,13 +321,14 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
   function presentHub(target: Run | null, playtest: boolean) {
     if (!target?.hub || !isHubLevel(target.level)) return
     // Door and bulkhead switches and grade averages read the player's records, in playtests too.
+    const { best: bestNow, completed: completedNow, trials: trialsNow } = courseRecords.snapshot()
     const records = facilityRecords(levelsById, bestNow, completedNow)
     target.hub.grades = hubGrades(target.level, records.grade); target.hub.complete = hubCompleteAreas(target.level, records)
-    const campaign = campaignNow(), place = facility.current
+    const place = facility.current
     // A studio playtest opens every door; its placards and boards read as they do in the facility.
     if (playtest) {
       target.hub.open = new Set([...target.level.courseDoors, ...target.level.bulkheads].map(door => door.id))
-      const shown = studioPresentation(target.level, levelsById, campaign && campaignFits ? campaign : null, campaign && campaignFits ? progressNow(campaign) : undefined, bestNow, completedNow, trialsNow)
+      const shown = studioPresentation(target.level, levelsById, campaign ?? null, campaign ? progressNow(campaign) : undefined, bestNow, completedNow, trialsNow)
       target.hub.placards = shown.placards; target.hub.signs = shown.signs
     } else if (campaign && place?.kind === 'hub') {
       const { open, placards, signs, switched } = hubPresentation(campaign, progressNow(campaign), target.level, levelsById, bestNow, completedNow, trialsNow)
@@ -337,6 +337,13 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
     // Switches, and the doors and mechanisms they drive, start from the grades.
     settleRun(target)
   }
+  // A record change (including another tab's save) updates the live wiring without replaying the entrance.
+  const refreshHub = useEffectEvent(() => {
+    if (facility.current?.kind === 'hub' && run.current?.level.id === facility.current.level && !run.current.finished) {
+      presentHub(run.current, false)
+    }
+  })
+  useLayoutEffect(() => { refreshHub() }, [records])
   // A place that could not be saved, as when storage is blocked, is kept for this visit, so the facility still resumes there.
   const unsavedPlace = useRef<SavedPlace | null>(null)
   function keepPlace(place: FacilityPlace) {
@@ -386,7 +393,6 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
   }
   /** A course or escape level prepares where it leads, passed or not, while it is played. */
   function prepareExits(place: FacilityPlace) {
-    const campaign = campaignNow()
     if (!campaign || place.kind === 'hub') return
     // Its exit door, and the hatch at the top of any ladder that has one.
     const hatches = levelsById.get(place.level)?.climbables.ladders.flatMap((ladder, i) => ladder.hatch ? [i] : []) ?? []
@@ -400,7 +406,7 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
   const prepareNearby = useEffectEvent((now: number) => {
     if (now - lastPrepareCheck.current < 250 || screenRef.current !== 'playing') return
     lastPrepareCheck.current = now
-    const place = facility.current, current = run.current, campaign = place?.kind === 'hub' ? campaignNow() : null
+    const place = facility.current, current = run.current
     if (place?.kind !== 'hub' || !current?.hub || !isHubLevel(current.level) || current.level.id !== place.level || !campaign) return
     const { x, y } = player.current, hub = current.hub
     const near = (door: { id: string; x: number; y: number }) => (hub.open.has(door.id) || hub.switched.has(door.id))
@@ -414,17 +420,13 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
     if (!level) { leaveFacility('That part of the facility is unavailable.'); return }
     facility.current = place
     setFacilityWhere(whereOf(place))
-    // Autosave where the robot is; course records save when a course finishes.
-    keepPlace(place)
     const play = placeLevel(place, level)
     void beginPlay(play, false, place.kind === 'hub' ? `hub:${level.id}` : level.id, true, preparePlace(place))
   }
-  async function startFacility() {
+  async function startFacility(destination?: FacilityPlace | null) {
     setFacilityError('')
     const visit = routeVisits.current
-    let file: CampaignFile
-    try { file = campaignFileRef.current ??= await loadCampaign(import.meta.env.BASE_URL) }
-    catch (error) { leaveFacility(`Could not open the facility: ${(error as Error).message}`); return }
+    if (!campaign) { leaveFacility('This collection has no facility.'); return }
     // Saves from another device, including where the robot was, load before it is placed here.
     if (cloudCheckPending()) {
       setCheckingCloud(true)
@@ -433,10 +435,9 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
     }
     // Another address was followed meanwhile.
     if (visit !== routeVisits.current) return
-    const campaign = resolveCampaign(file, levelsById)
     // Read before the robot is placed, which autosaves its place.
     startFresh.current = !gameExists()
-    enterPlace(facilityStart(campaign, progressNow(campaign), facilitySave(), levelsById))
+    enterPlace(destination ?? facilityStart(campaign, progressNow(campaign), facilitySave(), levelsById))
   }
   /** Leave the start screen for the facility's own address, keeping the robot where it is. Back returns. */
   function continueFromStart() { navigate({ pathname: JUMPING_FACILITY, search: location.search }) }
@@ -446,7 +447,7 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
     unsavedPlace.current = null; currentTry.current = null
     try { for (const key of GAME_KEYS) playerStorage.removeItem(key) }
     catch { notice = 'Saved progress could not be erased on this device.' }
-    setBestTimes({}); setCompletedLevels({})
+    courseRecords.reset()
     navigate({ pathname: JUMPING_FACILITY, search: location.search }, { state: { restart: true, ...notice ? { notice } : {} } })
   }
   /** The facility cannot go on; say why, with a way to try again or leave. */
@@ -456,13 +457,16 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
     const pending = pendingNotice.current; pendingNotice.current = ''
     setFacilityError(pending ? `${pending} ${notice}` : notice); changeScreen('menu')
   }
-  /**
-   * Move into a facility place. A course opened from a link saves the place and
-   * returns to the facility's own address, which resumes there.
-   */
+  function retryFacility() {
+    if (!campaign) { retryAssets(); return }
+    // Preparation can also fail on a deep link. Revisit that address with the loaded assets.
+    setFacilityError('')
+    navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: location.state })
+  }
+  /** The destination becomes the resume point only after it opens. */
   function goToPlace(place: FacilityPlace) {
     if (location.pathname.replace(/\/$/, '') === JUMPING_FACILITY) { enterPlace(place); return }
-    keepPlace(place)
+    linkedReturn.current = place
     navigate({ pathname: JUMPING_FACILITY, search: location.search }, { replace: true })
   }
   /** Leaving a course returns the robot where it came from, as an F does. */
@@ -510,7 +514,10 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
   const [preparing, setPreparing] = useState<string | null>(null), [busy, setBusy] = useState(false), [holding, setHolding] = useState(false)
   function endPreparation() { setPreparing(null); setBusy(false); setHolding(false) }
   const playPreparation = useRef<AbortController | null>(null), preparedStart = useRef<PreparedLevel | null>(null)
-  useEffect(() => () => { playPreparation.current?.abort(); playPreparation.current = null }, [location.key])
+  useEffect(() => () => {
+    routeVisits.current++
+    playPreparation.current?.abort(); playPreparation.current = null
+  }, [location.key])
   const screenRef = useRef<Screen>('menu')
   // Development builds record every run's controls, so a studio playtest can download it (inputRecording.ts).
   const inputRecorder = useRef(import.meta.env.DEV ? createInputRecorder() : null)
@@ -653,6 +660,8 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
       else { activeLevel.current = world.level; setActiveLevelName(world.level.name); terrain.current = levelTerrain(world.level); rules.current = levelRules(world.level) }
       playgroundEntrance.current = world.run ? null : createEntranceAnimation(player.current, terrain.current, activeLevel.current.entrance)
       setChallenge(!!world.run); setTesting(fromBuilder); setSaveError(false); changeScreen('playing'); paintFrame.current()
+      // A failed, cancelled or superseded preparation must leave the last playable location intact.
+      if (facility.current && !fromBuilder) keepPlace(facility.current)
       facilityReady.current = facilityArea
       if (facilityArea && facility.current && !fromBuilder) prepareExits(facility.current)
       const notice = pendingNotice.current; pendingNotice.current = ''
@@ -761,6 +770,16 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
     if (devEditing && builtIn.restoring) return
     const inFacility = route.screen === 'start' || route.screen === 'facility'
     if (!inFacility && facility.current) { saveArea(); facility.current = null; facilityReady.current = false; setFacilityWhere(null) }
+    if (inFacility || route.screen === 'level') {
+      if (!campaignLoad) return
+      if (campaignError) {
+        handledRoute.current = location.key
+        leaveFacility(campaignError)
+        return
+      }
+    }
+    const destination = linkedReturn.current
+    linkedReturn.current = null
     if (inFacility) {
       const notice = typeof location.state?.notice === 'string' ? location.state.notice : ''
       setTesting(false); setLibraryRun(false)
@@ -772,7 +791,8 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
         else changeScreen(notice ? 'paused' : 'playing', notice)
         return
       }
-      pendingNotice.current = notice; void startFacility()
+      pendingNotice.current = notice
+      void startFacility(route.screen === 'facility' && !location.state?.restart ? destination : null)
       return
     }
     // The level library is a development tool; everyone else plays the facility.
@@ -815,8 +835,6 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
         }
       }
       if (route.screen === 'level' && file) {
-        // A link waits for the campaign, which decides whether the course is open yet.
-        if (!campaign && !campaignError) return
         if (!unlocked.has(file.fileName)) {
           setSelectedName(catalog.files[0]?.fileName ?? '')
           toFacility(isHubLevel(file.level) ? `${file.level.name} is part of the facility. Walk there through its doors.`
@@ -827,10 +845,10 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
         // door belongs to the facility: finishing or leaving returns the robot to that door.
         const fromLibrary = import.meta.env.DEV && location.state?.from === JUMPING_LIBRARY
         setLibraryRun(fromLibrary)
-        const place = fromLibrary || !campaignFits ? null : linkedPlace(campaign!, levelsById, file.level.id)
+        const place = fromLibrary || !campaign ? null : linkedPlace(campaign, levelsById, file.level.id)
         if (place) {
           facility.current = place; setFacilityWhere(whereOf(place))
-          keepPlace(place)
+          if (activePlayKey.current === location.key) keepPlace(place)
         }
         if (activePlayKey.current === location.key) { setTesting(false); changeScreen('playing') }
         else startFile(file)
@@ -857,7 +875,7 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
   })
   // Router/catalog changes transition the running game and retained editor together.
   // This synchronizes imperative input, audio and preparation work after commit.
-  useEffect(() => { followRoute() }, [location.key, location.pathname, catalog.files, builtIn.restoring, builtIn.busy, campaign, campaignError])
+  useEffect(() => { followRoute() }, [location.key, location.pathname, catalog.files, builtIn.restoring, builtIn.busy, campaignLoad, campaign, campaignError])
   // The run whose finish was handled. A course opened from a link returns to the facility by address,
   // so frames keep coming while the next place loads; the finish is handled once, or a second pass
   // would read the record just saved as the previous best.
@@ -866,7 +884,7 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
     if (!run.current?.finished || screenRef.current !== 'playing' || finishedRun.current === run.current) return
     finishedRun.current = run.current
     // In the facility, a hub run ends at the door the robot took, without a record.
-    const place = facility.current, campaign = campaignNow()
+    const place = facility.current
     if (place?.kind === 'hub') {
       saveArea()
       const next = campaign && nextPlace(campaign, place, run.current.hub?.departure ?? null, levelsById)
@@ -886,23 +904,8 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
     const timed = run.current.level.timing !== 'untimed', newBest = timed && (previousBest === null || run.current.elapsed < previousBest)
     const trials = endTry(true, { newBest })
     setResult({ elapsed: run.current.elapsed, grade: run.current.grade ?? 'A' })
-    setSaveError(false)
-    if (!testing) {
-      const { elapsed } = run.current
-      if (!run.current.failed) setCompletedLevels(previous => ({ ...previous, [recordKey]: true }))
-      try {
-        if (!run.current.failed) saveCompleted(playerStorage, recordKey)
-        if (run.current.level.timing !== 'untimed') {
-          saveBest(playerStorage, elapsed, recordKey); setBestTimes(previous => ({ ...previous, [recordKey]: null }))
-        }
-        setSaveError(false)
-      } catch {
-        if (run.current.level.timing !== 'untimed') {
-          const time = Math.min(bestTime(recordKey) ?? Infinity, elapsed); setBestTimes(previous => ({ ...previous, [recordKey]: time }))
-        }
-        setSaveError(true)
-      }
-    }
+    const saved = testing || courseRecords.finish(recordKey, !run.current.failed, timed ? run.current.elapsed : null)
+    setSaveError(!saved)
     // Finishing an untimed course, such as the escape route's last level, starts it afresh next time.
     const stateful = !testing && statefulLevel()
     if (stateful && !run.current.failed) clearArea(stateful.id)
@@ -976,7 +979,7 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
       return
     }
     if (screenRef.current === 'menu' && event.code === 'KeyY' && !event.altKey && !event.ctrlKey && !event.metaKey) {
-      if (!event.repeat && devEditing && selected && unlocked.has(selected.fileName)) { event.preventDefault(); editFile(selected) }
+      if (!event.repeat && devEditing && selected && (unlocked.has(selected.fileName) || libraryRoute && campaignError)) { event.preventDefault(); editFile(selected) }
       return
     }
     if (screenRef.current !== 'playing' || event.altKey || event.ctrlKey || event.metaKey || !PLAY_KEYS.has(event.code)) return
@@ -1333,7 +1336,8 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
       fresh={startScreen === 'fresh'} opening={levelsById.get(campaign?.start ?? '')?.name ?? 'the facility'} progress={menuProgress}
       connected={connected} touchControls={touchAvailable} canEdit={devEditing} onContinue={continueFromStart}
       onRestart={restartGame} onBuilder={openBuilder} onExit={onExit} />}
-    {!preparing && screen === 'paused' && !startScreen && <JumpingPauseDialog name={challenge ? trial.name : activeLevelName} reason={pauseReason}
+    {!preparing && screen === 'paused' && !startScreen && <JumpingPauseDialog name={challenge ? trial.name : activeLevelName}
+      reason={[pauseReason, records.unsaved && 'Some progress is kept for this visit only.'].filter(Boolean).join(' ')}
       connected={connected} touchControls={touchAvailable} testing={testing} challenge={challenge} onResume={() => changeScreen(pauseReturn.current)}
       facility={facilityWhere ? { where: facilityWhere, onLeave: leaveCourse } : undefined} progress={menuProgress}
       onRestart={() => { resetPosition(); changeScreen('playing') }} onBuilder={openBuilder} canEdit={devEditing} onLevels={showMenu} levelsLabel={levelsLabel} onExit={onExit}
@@ -1352,7 +1356,7 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
         </header>
         <div className="jumping-dialog-body jumping-pause-menu">
           <nav className="jumping-dialog-actions" aria-label="Facility actions">
-            {facilityError && <button onClick={() => { setFacilityError(''); void startFacility() }}>Try again</button>}
+            {facilityError && <button onClick={retryFacility}>Try again</button>}
             {import.meta.env.DEV && <button onClick={() => visit(JUMPING_LIBRARY)}>Level library</button>}
             <button onClick={onExit}>Back to arcade</button>
           </nav>
@@ -1374,6 +1378,7 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
             <button disabled={builtIn.busy} onClick={() => void builtIn.refresh()}>Refresh built-in levels</button>
           </div>}
           <div className="jumping-library-status">
+            {campaignError && !catalog.errors.length && <p className="jumping-load-error" role="alert">{campaignError}</p>}
             {catalog.errors.map(error => <p className="jumping-load-error" role="alert" key={error}>{error}</p>)}
             {devEditing && deleteError && <p className="jumping-load-error" role="alert">{deleteError}</p>}
           </div>
@@ -1401,7 +1406,9 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
               {devEditing && <div className="jumping-level-tile-actions"><DeleteLevelButton fileName={file.fileName} primary disabled={builtIn.busy || !builtIn.canWrite} onClick={() => void deleteFile(file)} /></div>}
             </div>
             const level = file.level
-            if (!unlocked.has(file.fileName)) return <div key={file.fileName} className="jumping-level-tile jumping-locked-tile">
+            // A broken campaign blocks play, but authors still need the edit controls to repair it.
+            const playable = unlocked.has(file.fileName)
+            if (!playable && !(devEditing && campaignError)) return <div key={file.fileName} className="jumping-level-tile jumping-locked-tile">
               <div className="jumping-level-card" role="img" aria-label={`Level ${index + 1}: Locked`}>
                 <div className="jumping-locked-preview" aria-hidden="true"><svg viewBox="0 0 32 40" fill="none" stroke="currentColor" strokeWidth="3"><path d="M8 17v-6a8 8 0 0 1 16 0v6" /><rect x="3" y="17" width="26" height="20" rx="2" /><path d="M16 24v6" /></svg></div>
                 <strong>Level {index + 1}</strong><span className="jumping-level-progress">Locked</span>
@@ -1419,7 +1426,7 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
                   event.currentTarget.focus({ preventScroll: true })
                 }
               }}
-              disabled={builtIn.refreshing} aria-pressed={highlighted === file.fileName} onClick={() => playFile(file)} aria-label={`Level ${index + 1}: ${level.name}`}
+              disabled={!playable || builtIn.refreshing} aria-pressed={highlighted === file.fileName} onClick={() => playFile(file)} aria-label={`Level ${index + 1}: ${level.name}`}
               aria-describedby={[isPuzzleLevel(level) ? progressId : '', needsRepair ? issuesId : ''].filter(Boolean).join(' ') || undefined}>
               <LevelThumbnail level={level} /><strong>{level.name}</strong>
               {isPuzzleLevel(level) && <LevelProgress id={progressId} level={level} best={bestTime(level.id)} completed={completed(level.id)} />}
@@ -1428,7 +1435,7 @@ function JumpingGameSession({ initialCatalog, stressCatalog, onExit }: { initial
               {problems.map(problem => <p className="jumping-load-error" role="alert" key={problem}>{problem}</p>)}
             </div>}
             <div className="jumping-level-tile-actions">
-              <button className="jumping-level-play" data-menu-secondary aria-label={`Play ${level.name}`} disabled={needsRepair || builtIn.refreshing} onClick={() => playFile(file)}>Play{connected && <kbd aria-hidden="true">A</kbd>}</button>
+              <button className="jumping-level-play" data-menu-secondary aria-label={`Play ${level.name}`} disabled={!playable || needsRepair || builtIn.refreshing} onClick={() => playFile(file)}>Play{connected && <kbd aria-hidden="true">A</kbd>}</button>
               {devEditing && <button className="jumping-level-edit" data-menu-secondary aria-label={`Edit ${level.name}`} disabled={builtIn.refreshing} onClick={() => editFile(file)}>Edit<kbd aria-hidden="true">Y</kbd></button>}
               {devEditing && <DeleteLevelButton fileName={file.fileName} disabled={builtIn.busy || !builtIn.canWrite} onClick={() => void deleteFile(file)} />}
             </div>

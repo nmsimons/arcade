@@ -1,7 +1,7 @@
 import { test, expect } from './helpers/test.mjs'
 import { useLevelFixtures, finishJumpingEntrance, followLevelLink, openLevelLink } from './helpers/jumpingLevels.mjs'
 import { installDigitalClockSpy } from './helpers/digitalClock.mjs'
-import { advanceJumpingPassiveWait } from './helpers/simulation.mjs'
+import { advanceJumpingPassiveWait, withoutIntermediateFrames } from './helpers/simulation.mjs'
 import { blankTrial } from '../../src/games/jumping/level.ts'
 import { BEST_TIME_KEY } from '../../src/games/jumping/challenge.ts'
 
@@ -108,4 +108,87 @@ test('F stops the timer at the D limit, dims it, and greys time pickups; explori
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('arcade.jumping.completed.v1') ?? '{}')['graded-one'])).toBeUndefined()
   await followLevelLink(page, link(1), '?renderControl=1')
   await expectRefused(page, 'Secret machinery')
+})
+
+test('canceling the return from a linked course keeps the last playable location', async ({ page }) => {
+  // The course resumes at its wing door, but a pass takes the robot onward to the hall.
+  const levels = maps()
+  levels[0].goal.leadsTo = { level: hall.id }
+  await open(page, levels); await start(page)
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('arcade.jumping.facility.v1')).place)
+  const lastPlace = await saved()
+  expect(lastPlace).toEqual({ kind: 'hub', level: wing.id, arrival: { kind: 'door', id: 'door-one' } })
+  await page.route('**/*ropeLayout.worker*', () => {})
+  await page.keyboard.down('d'); await page.keyboard.down('w'); await page.clock.runFor(2800)
+  await page.keyboard.up('d'); await page.keyboard.up('w')
+  await expect(page).toHaveURL(/\/lab\/facility\?/)
+  const preparing = page.getByRole('dialog', { name: 'Preparing level' })
+  await expect.poll(async () => { await page.clock.runFor(100); return preparing.count() }).toBe(1)
+  await expect(preparing.getByRole('status')).toHaveText(hall.name)
+  await preparing.getByRole('button', { name: 'Cancel' }).click()
+  expect(await saved()).toEqual(lastPlace)
+})
+
+// Enter the course through its actual door. Links take a different return path through the router.
+async function openWing(page, failure) {
+  await useLevelFixtures(page, [...maps(), wing, hall])
+  await page.addInitScript(failure => {
+    localStorage.setItem('arcade.jumping.facility.v1', JSON.stringify({ place: { kind: 'hub', level: 'graded-wing', arrival: { kind: 'door', id: 'door-one' } } }))
+    const write = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key, value) {
+      if (failure === 'all' && key.startsWith('arcade.jumping.') || failure === 'times' && key === 'arcade.jumping.times.v1')
+        throw new DOMException('Storage unavailable', 'QuotaExceededError')
+      return write.call(this, key, value)
+    }
+  }, failure)
+  let release
+  const ready = new Promise(resolve => { release = resolve })
+  await page.route('**/levels/jumping-campaign.json', async route => { await ready; await route.fulfill({ json: campaign }) })
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') })
+  await page.goto('/lab/facility?renderControl=1')
+  await expect(page.getByRole('dialog', { name: 'Opening the facility' })).toBeVisible()
+  await page.clock.pauseAt(new Date('2026-01-01T01:00:00Z'))
+  release()
+  await expect(page.getByRole('img', { name: wing.name, exact: true })).toBeFocused()
+  await finishJumpingEntrance(page)
+}
+
+async function enterSecondDoor(page) {
+  await page.keyboard.down('d')
+  await withoutIntermediateFrames(page, async () => {
+    await page.clock.runFor(300)
+    // A hub door needs a fresh press as the robot passes it.
+    for (let i = 0; i < 22; i++) {
+      await page.keyboard.down('w'); await page.clock.runFor(40)
+      await page.keyboard.up('w'); await page.clock.runFor(40)
+    }
+  })
+  await page.keyboard.up('d')
+  await expect(page.getByRole('img', { name: 'Secret machinery: reach the exit' })).toBeVisible()
+}
+
+for (const failure of ['none', 'all', 'times']) test(`a pass opens the physical next door immediately (blocked writes: ${failure})`, async ({ page }) => {
+  await openWing(page, failure)
+  await page.keyboard.down('w'); await page.clock.runFor(80); await page.keyboard.up('w')
+  await page.clock.runFor(600)
+  await expectPlaying(page, 'First course')
+  await start(page)
+  await expect(await finish(page)).toHaveText(/^First course passed\. Grade D, /)
+  await finishJumpingEntrance(page)
+  await enterSecondDoor(page)
+  await finishJumpingEntrance(page)
+  await page.keyboard.press('Escape')
+  const notice = page.getByText('Some progress is kept for this visit only.')
+  if (failure === 'none') await expect(notice).toHaveCount(0)
+  else await expect(notice).toBeVisible()
+})
+
+test('a storage event opens the next door while the robot remains in the wing', async ({ page }) => {
+  await openWing(page, 'none')
+  await page.evaluate(key => {
+    const newValue = JSON.stringify({ 'graded-one': 2 })
+    localStorage.setItem(key, newValue)
+    dispatchEvent(new StorageEvent('storage', { key, newValue }))
+  }, BEST_TIME_KEY)
+  await enterSecondDoor(page)
 })

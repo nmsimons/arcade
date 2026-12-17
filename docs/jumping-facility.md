@@ -321,11 +321,17 @@ approaches, so the swap is hidden behind a door that closes and reopens.
 
 ### Autosave
 
-The facility has no save points to visit; Wake's pod is the game's only
-charging bay. The game autosaves the robot's place whenever it moves: the hub
-and the door or bulkhead it came through, the door of the course it is playing,
-or the course an exit led it into. Course records save when a course finishes, as they always
-have.
+The facility has no save points to visit. Wake's pod is the game's only
+charging bay. The game saves the robot's place once the destination opens.
+It remembers the hub and the door or bulkhead it came through, the door of
+the course it is playing, or the course an exit led it into. A canceled or
+failed transition leaves the last playable place intact.
+
+Course records save when a course finishes. If a best time or completion
+cannot be saved, it still counts for doors, placards, links and menus during
+this visit. The pause menu warns the player, and the next course finish
+retries those writes without counting another trial. Changes to saved grades
+from another tab also update the occupied hub without restarting it.
 
 Untimed places keep their state (`areaState.ts`). In the canon, the facility
 resets its timed courses, and every other place is an ordinary place: the
@@ -608,7 +614,12 @@ level for the development library.
 ### Starting the game
 
 `/lab` opens the facility's start screen, and `/lab/facility` is the facility
-in play. A new save starts in Orientation's charging pod.
+in play. The game loads the campaign and level collection together and checks
+door connections and wiring before it evaluates a link or resumes a save.
+If a file fails to load or a connection is broken, **Try again** reloads
+both and checks the original address again.
+
+A new save starts in Orientation's charging pod.
 A save with passed courses but no autosaved place, such as one from the level
 grid, starts there too.
 Orientation's bulkhead, Service access, opens onto the concourse, and the

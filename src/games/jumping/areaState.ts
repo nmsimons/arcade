@@ -84,10 +84,10 @@ export function restoreAreaState(run: Run, state: AreaState): boolean {
   if (state.props.length !== props.length || state.mechanisms.length !== run.mechanisms.length || state.triggers.length !== run.triggers.length
     || state.floats.length !== run.floatSwitches.length || state.water.length !== run.water.pools.length
     || state.ropes.some(i => !run.level.climbables.ropes[i]?.release || !ropes[i])) return false
-  // Saved props start at rest; the solver settles any that were moving.
-  props.forEach((prop, i) => Object.assign(prop, state.props[i], { vx: 0, vy: 0, angularVelocity: 0 }))
-  run.mechanisms.forEach((mechanism, i) => Object.assign(mechanism, state.mechanisms[i], { safetyHold: null }))
-  run.triggers.forEach((trigger, i) => Object.assign(trigger, state.triggers[i]))
+  // Copy only persisted fields. Extra keys in a save must never replace authored geometry or definitions.
+  state.props.forEach(({ x, y, angle }, i) => Object.assign(props[i], { x, y, angle, vx: 0, vy: 0, angularVelocity: 0 }))
+  state.mechanisms.forEach(({ x, y, direction, wait }, i) => Object.assign(run.mechanisms[i], { x, y, direction, wait, safetyHold: null }))
+  state.triggers.forEach(({ held, pressed, active, depression }, i) => Object.assign(run.triggers[i], { held, pressed, active, depression }))
   for (const id of run.toggleGroupStates.keys()) if (typeof state.toggles[id] === 'boolean') run.toggleGroupStates.set(id, state.toggles[id])
   run.floatSwitches.forEach((float, i) => { float.raised = state.floats[i] })
   run.water.pools.forEach((pool, i) => {

@@ -320,4 +320,8 @@ test('a place not yet prepared holds the last frame, and says it is preparing on
   const preparing = page.getByRole('dialog', { name: 'Preparing level', exact: true })
   await expect(preparing).toBeVisible()
   await expect(preparing.getByRole('status')).toHaveText('Orientation')
+  expect(await saved(page)).toEqual(atOrientationBulkhead)
+  await preparing.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.getByRole('dialog', { name: 'Facility unavailable' })).toBeVisible()
+  expect(await saved(page)).toEqual(atOrientationBulkhead)
 })

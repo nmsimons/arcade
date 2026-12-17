@@ -351,7 +351,7 @@ order the concourse opens them, each with its courses in the order their doors
 open. A course an exit or hatch leads into follows the course before it. A
 dispatch door's final course and the route on from it come after every wing. Levels the
 campaign never reaches come last, under **Not in the campaign**. In local dev,
-each area heading has **Edit**. A collection without the campaign's start, such
+each area heading has **Edit**. A collection without facility areas, such
 as a test fixture catalog, is one plain list. **Next level** after a library run
 follows the library's order. Click a tile, press Enter,
 or press controller A to play. Timed tiles show personal bests and letter grades;
@@ -363,9 +363,10 @@ level only in local dev.
 The library follows the facility's locks. A wing course is open when its door
 is: its wing is open, and it is the wing's first course or the course before it
 is passed (D or better; untimed levels need completion). The final course and escape levels open once every wing course is
-passed. Levels outside the campaign are always open, and a collection without
-the campaign's opening area, such as a test fixture catalog, leaves every level
-open. Locked slots show only their number and a lock, with no thumbnail, name
+passed. Levels outside a valid campaign are always open. A complete collection
+without facility areas, such as a test fixture catalog, leaves every level
+open. An incomplete download or broken facility blocks play until the
+collection and campaign load successfully. Locked slots show only their number and a lock, with no thumbnail, name
 or play/edit actions. The studio library and playtests remain unrestricted by
 campaign progress. See [the facility](jumping-facility.md) and
 [the campaign](jumping-campaign.md) for the progression rules.

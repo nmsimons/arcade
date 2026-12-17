@@ -6,6 +6,7 @@ import { AREA_STATE_KEY, captureAreaState, keepsState, levelFingerprint, readAre
 import { blankTrial, parseLevel, prepareLevelRopes } from '../src/games/jumping/level.ts'
 import { NEUTRAL_INPUT } from '../src/games/jumping/model.ts'
 import { setPropCarried } from '../src/games/jumping/propPhysics.ts'
+import { arrivalLevel } from '../src/games/jumping/facility.ts'
 import { readBuiltinLevel } from './helpers/jumping-builtin-levels.mjs'
 
 const builtIn = file => parseLevel(JSON.parse(readFileSync(new URL(`../public/levels/jumping/${file}`, import.meta.url), 'utf8')))
@@ -85,6 +86,37 @@ test('a carried tool keeps its place in the saved order and stays behind at the 
   const again = fresh(orientation)
   assert.equal(restoreAreaState(again, dropped), true)
   assert.deepEqual([again.props[6].x, again.props[6].y], [1234, 567])
+})
+
+test('a completed bulkhead departure leaves the carried tool at the door on the next visit', () => {
+  const door = orientation.bulkheads.find(b => b.to === concourse.id)
+  const run = fresh(arrivalLevel(orientation, { kind: 'door', id: door.id }))
+  run.hub.open.add(door.id)
+  for (let i = 0; i < 180; i++) stepRun(run, NEUTRAL_INPUT)
+  const index = run.props.findIndex(prop => prop.gadget === 'emp'), tool = run.props[index]
+  setPropCarried(run, tool, true); run.gadgets.held = tool
+  const fingerprint = levelFingerprint(orientation), carried = captureAreaState(run, fingerprint)
+  stepRun(run, { ...NEUTRAL_INPUT, climb: true })
+  for (let i = 0; i < 140 && !run.finished; i++) stepRun(run, NEUTRAL_INPUT)
+  assert.equal(run.hub.departure.door.id, door.id)
+  assert.ok(run.finished)
+  const again = fresh(orientation)
+  assert.ok(restoreAreaState(again, captureAreaState(run, fingerprint)))
+  assert.equal(again.props.length, orientation.props.length)
+  assert.deepEqual(captureAreaState(again, fingerprint).props[index], carried.props[index])
+})
+
+test('extra saved fields cannot change authored props, mechanism definitions or trigger properties', () => {
+  const save = storage(), state = captureAreaState(fresh(exit), levelFingerprint(exit))
+  state.props[0].size = 123
+  state.mechanisms[0].definition = { ...exit.mechanisms[0], id: 'unexpected' }
+  state.triggers[0].unexpected = true
+  writeAreaState(save, exit.id, state)
+  const again = fresh(exit), size = again.props[0].size, definition = again.mechanisms[0].definition
+  assert.ok(restoreAreaState(again, readAreaState(save, exit)))
+  assert.equal(again.props[0].size, size)
+  assert.equal(again.mechanisms[0].definition, definition)
+  assert.ok(!('unexpected' in again.triggers[0]))
 })
 
 test('a tied rope that let go of an anchor stays released, even with its switch off again', () => {

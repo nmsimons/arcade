@@ -723,6 +723,8 @@ const standsInDoorway = (run: Run) => !run.finished && !run.exit && (run.hub ? !
 
 /** Leaving the level, the robot leaves its held tool behind. */
 function leaveHeldTool(run: Run) {
+  // Area saves retain the authored prop even while carried. Leave it where the robot entered the door.
+  if (run.gadgets.held) Object.assign(run.gadgets.held, { x: run.player.x, y: run.player.y, angle: 0 })
   run.gadgets.held = null; run.gadgets.aiming = false; delete run.player.heldTool
 }
 /** The robot steps through a doorway in the back wall, leaving its held tool. */

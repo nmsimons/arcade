@@ -8,6 +8,17 @@ import { CAMPAIGN } from '../helpers/jumping-fixtures.mjs'
 const level = (id, name) => ({ ...blankTrial(), id, name, times: { gold: 10, silver: 20, bronze: 30 } })
 const card = (page, name) => page.getByRole('button', { name: new RegExp(`^Level \\d+: ${name}$`) })
 
+test('a campaign load error disables play but keeps the library available for repairs', async ({ page }) => {
+  await useLevelFixtures(page, CAMPAIGN)
+  await page.route('**/levels/jumping-campaign.json', route => route.fulfill({ status: 503 }))
+  await page.goto('/lab/library')
+  await expect(page.getByRole('alert')).toContainText('503')
+  await expect(card(page, 'First Leap')).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Play First Leap' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Edit First Leap' }).click()
+  await expect(page.getByRole('textbox', { name: 'Level name', exact: true })).toHaveValue('First Leap')
+})
+
 test('the library shows the campaign progression, locking courses whose doors are still shut', async ({ page }, info) => {
   // A hall opens onto one wing, which holds the three lessons, each behind a door that opens once the one before it is passed.
   const area = (id, name, courseDoors, bulkheads) => ({ version: 1, id, name, kind: 'hub', timing: 'untimed', width: 1800, height: 920, floor: 920,

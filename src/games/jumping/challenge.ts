@@ -1,3 +1,4 @@
+import { turnFromDrawnFacing } from './athleteAnimation.ts'
 import { bodyIntersects, lineBlocked, moveBody, polygonIntersects, polygonPoints } from './geometry.ts'
 import { releaseRopeAnchor, ROPE_BREAK_SECONDS, ropePath } from './climbables.ts'
 import type { Climbing, RopeState } from './climbables.ts'
@@ -451,13 +452,20 @@ export function settleRun(run: Run) {
   updateSwitchTargets(run); syncPlatforms(run)
   run.goalElapsed = run.goalLit ? GOAL_OPEN_SECONDS : 0
 }
-function faceContactedRobots(player: Player, contacts: PlayerContacts | null, robots: readonly RobotState[]) {
+function faceContactedRobots(player: Player, contacts: PlayerContacts | null, robots: readonly RobotState[], afterMovement = false) {
+  // The motor has already committed this step's turn. A contact acquired afterwards
+  // must also carry the old pose into this frame, before the next motor step.
+  const faceContact = (robot: RobotState) => {
+    const drawn = robot.actor?.facing
+    faceRobotToward(robot, player.x)
+    if (afterMovement && robot.actor && drawn !== undefined) turnFromDrawnFacing(robot.actor, drawn)
+  }
   // One thrown down stays as it fell: lying there it does not turn over to face whoever walks up.
-  const face = (collider?: PlayerCollider) => { if (collider?.robot && !collider.robot.actor?.tossed) faceRobotToward(collider.robot, player.x) }
+  const face = (collider?: PlayerCollider) => { if (collider?.robot && !collider.robot.actor?.tossed) faceContact(collider.robot) }
   face(contacts?.support?.collider)
   if (contacts?.push?.hands && !contacts.push.anticipation) face(contacts.push.collider)
   for (const contact of contacts?.body ?? []) face(contact.collider)
-  for (const robot of robots) if (!robot.actor?.tossed && robotTouchesPlayer(robot, player)) faceRobotToward(robot, player.x)
+  for (const robot of robots) if (!robot.actor?.tossed && robotTouchesPlayer(robot, player)) faceContact(robot)
 }
 function stepRobots(run: Run, dt: number, world: ContactWorld, powered = true) {
   if (!run.robots.length) return
@@ -627,7 +635,7 @@ export function stepRun(run: Run, input: JumpInput, dt = STEP) {
     undefined, 1, undefined, { ropeRiders: run.robots.flatMap(r => r.actor ? [r.actor] : []), water: run.water, doorway: standsInDoorway(run) })
   settleThrow(run)
   // A body the player is locked up with keeps the facing the hold gives it (clinch.ts).
-  if (powered && run.robots.length) faceContactedRobots(run.player, run.player.contacts, run.robots.filter(robot => robot !== run.clinch?.robot))
+  if (powered && run.robots.length) faceContactedRobots(run.player, run.player.contacts, run.robots.filter(robot => robot !== run.clinch?.robot), true)
   applyContactEmp(run)
   finishGadgetMotion(run, toolBefore)
   strainRopes(run, dt)

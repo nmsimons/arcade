@@ -66,7 +66,7 @@ export function wallBracePose(p: Player, free: AthletePose): AthletePose {
     const target = mix(limb.end, [wallAt(y) - 2.8, y], contact)
     const root = add(hip, [0, 1])
     // A foot standing on the ground keeps the shoe footwork set down; only the knee meets the leaning hip.
-    if (standing) { const knee = solve(root, limb.end, 15, 14.5, -1); return { ...limb, root: knee.root, joint: knee.joint, end: knee.end } }
+    if (standing && contact === 0) { const knee = solve(root, limb.end, 15, 14.5, -1); return { ...limb, root: knee.root, joint: knee.joint, end: knee.end } }
     const desired = lerp(limb.footAngle, wallAngle, contact)
     let result = solveLeg(root, target, desired, false)
     // Use the normal forward knee bend throughout the reach. Let the ankle flex
@@ -85,7 +85,10 @@ export function wallBracePose(p: Player, free: AthletePose): AthletePose {
   // carries the body (slidingPose) instead of climbing the wall.
   // Feet that have stood on the ground since the brace lapsed, as jumping again from where it set them down, keep
   // off the wall it left while the landing lasts, rather than reaching back up to it for the rest of the fade.
-  const stood = brace.active ? 1 : standing ? 0 : 1 - (p.landing ?? 0)
+  // A loose prop can interrupt the brace for a single contact tick. Ease the feet down
+  // with the remaining brace instead of snapping to the floor and back to the wall.
+  const interrupted = standing && p.landing === 1 && p.pushing && p.contacts?.push?.collider.prop
+  const stood = brace.active ? 1 : interrupted ? amount : standing ? 0 : 1 - (p.landing ?? 0)
   const footing = stood * (p.sliding && !wallBraceSharesSlide(p) ? 1 - smooth(p.sliding.amount) : 1)
   return { hip, waist, shoulder, head,
     frontArm: wallBraceArm(p, shoulder, free.frontArm, brace.hands[0], -43), backArm: wallBraceArm(p, shoulder, free.backArm, brace.hands[1], -46),

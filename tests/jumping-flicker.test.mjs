@@ -12,8 +12,8 @@ import { landingPreparation } from '../src/games/jumping/poses/fallPose.ts'
 import { advanceFootwork } from '../src/games/jumping/footwork.ts'
 import { groundAt, groundUnder, solidTopAt } from '../src/games/jumping/terrain.ts'
 import { createRun, stepRun } from './helpers/jumping-active-run.mjs'
-import { mathFingerprint } from './helpers/jumping-golden.mjs'
-import { FlickerWatch, FLICKER_GATE, gateCounts, poseJoints, readFlickerBudget, runFlickerScan } from './helpers/jumping-flicker.mjs'
+import { goldenScripts, loadGame, mathFingerprint } from './helpers/jumping-golden.mjs'
+import { FlickerWatch, FLICKER_GATE, gateCounts, poseJoints, scanScript, readFlickerBudget, runFlickerScan } from './helpers/jumping-flicker.mjs'
 
 // A drawn frame shows whichever physics step it lands on, so a pose wrong for a step or two flickers only
 // sometimes. These scenarios watch the presented pose on every step (tests/helpers/jumping-flicker.mjs);
@@ -125,6 +125,19 @@ test('sliding off the foot of a canted face, the body falls with its feet rather
   }
   const onFace = hipAt(950)
   for (let y = 954; y <= 990; y += 4) assert.ok(Math.abs(hipAt(y) - onFace) < 7, `the hip stays with the body ${y - 965} past the foot: ${hipAt(y).toFixed(1)} against ${onFace.toFixed(1)}`)
+})
+
+for (const [key, tick, part] of [
+  ['d5e4ea37-a26f-46b9-8c84-d2b36840368b|runner', 810, 'frontArm'],
+  ['d5e4ea37-a26f-46b9-8c84-d2b36840368b|climber', 886, 'frontArm'],
+  ['fixture:aloft-rbot-routes.json|runner', 491, 'backLeg'],
+]) test(`contact does not flip the robot's ${part} for one tick on ${key}`, async () => {
+  const game = await loadGame()
+  const { url, script } = goldenScripts(game).find(entry => entry.key === key)
+  const { events, ticks } = scanScript(game, url, script)
+  assert.ok(ticks > tick)
+  assert.deepEqual(events.filter(e => e.kind === 'flicker' && e.steps === 1 && e.units >= FLICKER_GATE
+    && e.joint.startsWith(part) && e.context.startsWith('robot 1:')), [])
 })
 
 test('a wall brace that lapses as the feet touch down keeps its palms while it fades, and the landed feet stay down', () => {

@@ -684,6 +684,9 @@ export function captureFloatEntry(p: Player, frameDirection = 1) {
     return
   }
   const source = snapshotDryPlayer(p), f = p.anim.float
+  // The next step writes steering and lift in place. Reading this lazy
+  // stance before or after takeoff must give the same outgoing lean.
+  source.airBoost = { ...p.airBoost }
   delete source.anim.floatEntry
   // The float steps on after this, in place; the stance it is part of is the one before the step.
   if (f) source.anim.float = { ...f, ...(f.sway ? { sway: [...f.sway] } : {}), ...(f.drive ? { drive: { ...f.drive } } : {}), ...(f.flip ? { flip: { ...f.flip } } : {}) }

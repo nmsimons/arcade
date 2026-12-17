@@ -12,6 +12,7 @@ import { BACK_WRIST, FRONT_WRIST, LEDGE_CLIMB_TIME } from './ledge.ts'
 import { ANKLE_FLEX_LIMIT, openAnkle } from './limbPose.ts'
 import type { Limb, Point } from './limbPose.ts'
 import { climbingAimArm, climbingPose } from './poses/climbingPose.ts'
+import { movingPose } from './poses/poseMotion.ts'
 import { fallPose } from './poses/fallPose.ts'
 import { ledgePose, prepareReturningStepPose } from './poses/ledgePose.ts'
 import { locomotionPose } from './poses/locomotionPose.ts'
@@ -128,7 +129,10 @@ export function presentedAthletePose(p: Player): AthletePose {
   if (shownPoses.size) { const shown = shownPoses.get(p); if (shown) return shown }
   if (bodySize(p) !== 1) return inSizeFrame(p, () => presentedAthletePose(p), true)
   // Whatever the poses above asked for, what is drawn is no longer than the body (athleteLimits.ts).
-  return unstretched(tossedPose(p, throwingPose(p, turningHead(p, withinRigLimits(p, withTerrainQueries(() => reachingForRope(p, articulateAnkles(p, shovingPose(p, clinchPose(p, equippedArmPose(p, baseAthletePose(p), true)))))))))))
+  const pose = unstretched(tossedPose(p, throwingPose(p, turningHead(p, withinRigLimits(p, withTerrainQueries(() => reachingForRope(p, articulateAnkles(p, shovingPose(p, clinchPose(p, equippedArmPose(p, baseAthletePose(p), true)))))))))))
+  const moving = movingPose(p, pose)
+  return (moving.frontLeg !== pose.frontLeg && moving.frontLeg.planted || moving.backLeg !== pose.backLeg && moving.backLeg.planted)
+    ? articulateAnkles(p, moving) : moving
 }
 
 /** A turn's head, swinging round through the camera, seen from the facing the body is drawn with. */

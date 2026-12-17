@@ -6,6 +6,8 @@
 //   'off'   no animation at all, for off-screen robots and headless runs.
 // Physics never reads animation (docs/jumping-animation.md), so the cadence
 // cannot change motion; the golden traces check that for all three.
+import { extendPoseStep, forgetPose, rememberPose } from './poses/poseMotion.ts'
+import { presentedAthletePose } from './athletePose.ts'
 import { currentWallFrame, inWallFrame } from './wallFrame.ts'
 import { advanceDryTurn, advanceImpactRagdoll, advanceMovingRecovery, advanceReturningStepPreparation, advanceSlideEntry,
   advanceSwimAnimation, advanceFloatAnimation, advanceLadderRest, dryTurnDirection, settleFallClearance, settlePresentedWaterClearance } from './athleteAnimation.ts'
@@ -29,6 +31,13 @@ export type AnimationCadence = NonNullable<CharacterAnimation['cadence']>
 const MAX_STEP = 1 / 60 + 1e-9
 export const cadence = (p: Player): AnimationCadence => p.anim.cadence ?? 'tick'
 export const animates = (p: Player) => cadence(p) !== 'off'
+
+export function beginAnimationStep(p: Player, dt: number) {
+  const mode = cadence(p)
+  if (mode === 'off' || dt <= 0) return
+  if (mode === 'frame' && p.anim.pending) extendPoseStep(p, dt)
+  else rememberPose(p, presentedAthletePose(p), dt)
+}
 
 /** One physics step's inputs to animation, captured where the step used to animate. */
 export interface AnimationStep {
@@ -58,6 +67,7 @@ export function setAnimationCadence(p: Player, next: AnimationCadence) {
   if (next === 'frame' && bodySize(p) !== 1) next = 'tick'
   const current = cadence(p)
   if (current === next) return
+  forgetPose(p)
   if (current === 'off') p.anim = { dryTurn: null, slideEntry: null, footwork: null, stride: 0, gait: null, look: 0, ragdoll: null, recovery: null, waterClearance: null }
   p.anim.cadence = next
   p.anim.pending = null

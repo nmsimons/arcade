@@ -24,7 +24,7 @@ const ALLOWED = {
     // captures, gravity-turn and ragdoll starts, and the animation cadence hooks.
     'athleteAnimation.ts': ['advanceWaterCeiling', 'advanceWaterLanding', 'advanceWaterPropReach', 'captureDryTurn', 'captureFloatEntry',
       'captureFloatTurn', 'captureRopeTurnRelease', 'captureSlideEntry', 'settleWaterClearance', 'startImpactRagdoll'],
-    'characterAnimation.ts': ['animateOrQueue', 'animates', 'cadence', 'preparePush', 'presentPush', 'presentWaterOrQueue', 'settleOrQueue'],
+    'characterAnimation.ts': ['animateOrQueue', 'animates', 'beginAnimationStep', 'cadence', 'preparePush', 'presentPush', 'presentWaterOrQueue', 'settleOrQueue'],
     // Captured turn poses and the presented ledge reach; gameplay never reads them.
     'athletePose.ts': ['athletePose', 'dryLedgeReach', 'dryLedgeReachPose'],
     // Rope catches during a gravity turn use the physics rig.

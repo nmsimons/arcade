@@ -36,7 +36,7 @@ import { athletePose, dryLedgeReach, dryLedgeReachPose } from './athletePose.ts'
 import { gameplayPose } from './gameplayPose.ts'
 import { swimmingLedgeReach } from './poses/waterPose.ts'
 import type { DryTurnFrame, SlideEntryFrame } from './athleteAnimation.ts'
-import { animateOrQueue, animates, cadence, preparePush, presentPush, presentWaterOrQueue, settleOrQueue } from './characterAnimation.ts'
+import { beginAnimationStep, animateOrQueue, animates, cadence, preparePush, presentPush, presentWaterOrQueue, settleOrQueue } from './characterAnimation.ts'
 import type { AthletePose } from './athleteRig.ts'
 
 export const STEP = 1 / 120
@@ -512,6 +512,7 @@ export function stepPlayer(p: Player, input: JumpInput, dt = STEP, platforms: re
     } finally { p.size = size; leaveSizeFrame(p, frame, true, world) }
     return
   }
+  if (gravityOverride === undefined) beginAnimationStep(p, dt)
   if (frameDirection === 1 && gravityField && options.water) carryWithRisingWater(p, options.water, gravityField, world)
   const swimStrength = fieldMotionOverride?.swimStrength ?? (gravityField ? playerSwimStrength(gravityField, p) : 0)
   const swimDepth = fieldMotionOverride?.swimDepth ?? (gravityField ? playerSwimDepth(gravityField, p) : 0)

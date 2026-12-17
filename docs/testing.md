@@ -122,10 +122,15 @@ The older set lacks per-trace input digests. The remaining historical
 differences have not all been attributed individually. The version 3
 reference uses a separate checkout of `f6e43c7c` for physics on every script,
 including the new hub cases. All ticks, completion flags and motion hashes
-matched the refactor. State and pose also come from that checkout except
+matched the refactor. The initial state and pose records came from that checkout except
 for the two contact turns in `48c23ded`, at ticks 810 and 886 on the runner
 and climber respectively. The other fixed contact was on odd tick 491,
 which the every-other-tick pose projection misses. The flicker test covers it.
+
+The subsequent transition smoothing updated the presented poses on all
+221 routes. Two state records also changed because a saved weightless
+stance now retains the steering and lift from the moment of capture.
+The physics records and flicker allowances stayed unchanged.
 
 ## Pose flickers
 
@@ -142,12 +147,13 @@ Positions are relative to the body, so travel and turning blends do not count.
 
 The test runs focused scenarios everywhere, such as pushing a crate until it
 tumbles and climbing off a ladder's top, and expects none. On Apple Silicon it
-also scans every golden route. The default local test fails when a route
-exceeds its absolute budget of flickers measuring at least 12 units.
-The matched CI job sets `UJG_FLICKER_BASE` to the previous checkout. It reports
-all historical overages and fails on any new or larger event, matching the
-route, tick, joint, duration and actor context. It uses the same candidate
-files on both engines. The original absolute limits remain in
+also scans every golden route. Both local and CI runs enforce the absolute
+per-route budgets for flickers of at least 12 units. Individual regression
+tests check the affected joints within six ticks of each reproduced event,
+even on routes with an unused allowance.
+The matched CI job also sets `UJG_FLICKER_BASE` to the previous checkout and
+rejects new or larger events by route, tick, joint, duration and actor context.
+It uses the same candidate files on both engines. The original limits remain in
 `tests/fixtures/jumping-flicker-budget.json`,
 which records the flickers each route had when the check began. To see them,
 run `node scripts/jumping-flicker.mjs --gate`, or without `--gate` for every

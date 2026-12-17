@@ -74,7 +74,7 @@ export function rigViolations(pose: AthletePose): string[] {
 
 /** Reopen a folded hinge about its own bend plane. The root and joint stay put,
  * so the upper bone keeps its place; the hand or foot swings out just far enough. */
-function reopen(limb: Limb): Limb {
+export function reopen(limb: Limb): Limb {
   const opening = jointOpening(limb)
   if (opening >= MIN_JOINT_OPENING) return limb
   const [root, joint, end] = points(limb), upper = sub(root, joint), lower = sub(end, joint)
@@ -90,7 +90,7 @@ function reopen(limb: Limb): Limb {
 }
 
 /** Swing the head about the shoulder back inside the neck's range, at a neck length within its own. */
-function seatHead(pose: AthletePose): AthletePose {
+export function seatHead(pose: AthletePose): AthletePose {
   const angle = neckAngle(pose), neck = neckLength(pose), limit = neckTurnLimit(pose)
   const turned = Math.abs(angle) > limit, length = Math.max(NECK_LENGTH[0], Math.min(NECK_LENGTH[1], neck))
   if (!turned && length === neck) return pose

@@ -1,7 +1,8 @@
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { blankTrial } from '../src/games/jumping/level.ts'
-import { NEUTRAL_INPUT, STEP, createPlayer } from '../src/games/jumping/model.ts'
+import { NEUTRAL_INPUT, STEP, createPlayer, respawn } from '../src/games/jumping/model.ts'
 import { presentedAthletePose } from '../src/games/jumping/athletePose.ts'
 import { MAX_NECK_ANGLE, neckTurnLimit } from '../src/games/jumping/athleteLimits.ts'
 import { clearLimb } from '../src/games/jumping/athleteClearance.ts'
@@ -253,6 +254,54 @@ test('jumping with a foot raised onto a step lifts both legs from where they sto
   }
 })
 
+test('a planted shoe on Freight retains its solved ankle while the knee changes bend', async () => {
+  const game = await loadGame()
+  const { url, script } = goldenScripts(game).find(entry => entry.key === 'facility-freight|runner')
+  const run = createRun(game.parseLevel(JSON.parse(readFileSync(new URL(url), 'utf8'))))
+  let bends = 0
+  for (const { frames, input } of script) {
+    const controls = { ...NEUTRAL_INPUT, ...input }
+    for (let i = 0; i < frames && !run.finished; i++) {
+      stepRun(run, controls)
+      const p = run.player, shown = presentedAthletePose(p)
+      // A separate actor has the same contacts without the outgoing sample.
+      const target = presentedAthletePose({ ...p })
+      for (const key of ['frontLeg', 'backLeg']) {
+        const leg = target[key]
+        if (!leg.planted) continue
+        const gap = part => Math.hypot(...leg[part].map((v, axis) => v - shown[key][part][axis]))
+        assert.ok(gap('end') < 1e-6, key + ' stays on its anchor')
+        if (gap('joint') > .1) bends++
+      }
+    }
+  }
+  assert.ok(bends > 0, 'the route exercises eased bends under load')
+})
+
+test('pose transitions follow simulation time regardless of drawing, and a respawn starts fresh', () => {
+  const drawn = createRun(blankTrial()), unseen = createRun(blankTrial())
+  const move = { ...NEUTRAL_INPUT, move: 1 }
+  let eased = false
+  for (let tick = 0; tick < 90; tick++) {
+    const input = tick < 45 ? move : { ...move, crouch: true }
+    stepRun(drawn, input)
+    stepRun(unseen, input)
+    const p = drawn.player, shown = presentedAthletePose(p)
+    assert.deepEqual(presentedAthletePose(p), shown, 'a second read cannot advance a limb')
+    if (!eased && JSON.stringify(shown) !== JSON.stringify(presentedAthletePose({ ...p }))) {
+      eased = true
+      assert.deepEqual(presentedAthletePose(unseen.player), shown, 'the skipped frames have the same result')
+      // Respawn in place, so distance alone cannot invalidate the old pose.
+      p.spawnX = p.x
+      p.spawnY = p.y
+      respawn(p)
+      assert.deepEqual(presentedAthletePose(p), presentedAthletePose({ ...p }))
+      break
+    }
+  }
+  assert.ok(eased, 'the run must exercise a pose transition')
+})
+
 // Routes replay identically only on the math library that recorded the budget (Apple Silicon); CI's unit
 // jobs set SKIP_UJG_GOLDEN.
 const budget = readFlickerBudget(mathFingerprint())
@@ -268,22 +317,87 @@ test('the comparison catches a new or worse flicker even when the count stays th
 })
 
 if (process.env.REQUIRE_UJG_GOLDEN && !budget) throw new Error('The required flicker budget does not match the math library')
-const base = process.env.UJG_FLICKER_BASE
-test(base ? 'no new or worsened flickers relative to the base engine' : `no golden route flickers more than its budget, at ${FLICKER_GATE} units or more`, { skip: skipped }, async t => {
-  const results = await runFlickerScan(), counts = gateCounts(results), over = []
+// These failures can recur without exceeding a route's total allowance.
+// Share one full scan across the individual cases and the two aggregate checks.
+let scan
+const routes = () => scan ??= runFlickerScan()
+const regressions = [
+  ['lab-orientation|climber', [[821, 'frontArm.end']]],
+  ['facility-movement|climber', [[778, 'frontLeg.end']]],
+  ['d810f5f5-1a01-431f-804b-575b1b731a3d|runner', [[322, 'backArm.end']]],
+  ['e784fe84-2ab2-427c-b5a2-1d1fec663e5c|climber', [[276, 'frontArm.end']]],
+  ['be6bf80d-c9fe-42a7-9eeb-fb304e1b1878|climber', [[761, 'backArm.end']]],
+  ['d5e4ea37-a26f-46b9-8c84-d2b36840368b|runner', [[299, 'backArm.end'], [453, 'backLeg.joint']]],
+  ['facility-freight|runner', [[533, 'frontArm.end'], [533, 'backArm.end']]],
+  ['ujg-turnaround-v2|climber', [[432, 'backArm.end']]],
+  ['0c899985-9bba-44ef-bb9b-ef2cfba7d6bd|runner', [[78, 'frontLeg.joint']]],
+  ['0c899985-9bba-44ef-bb9b-ef2cfba7d6bd|medal-route', [[100, 'backLeg.joint']]],
+  ['98dcb3c9-1d7d-4b11-af4b-9c420e0ab15c|runner', [[593, 'backArm.joint'], [603, 'backLeg.joint']]],
+  ['11234f12-817c-4966-a141-54e70573fae0|runner', [[858, 'backArm.end']]],
+  ['16782da7-ca7e-40e6-a383-106746fd8df8|runner', [[48, 'frontLeg.joint'], [286, 'frontLeg.end']]],
+  ['16782da7-ca7e-40e6-a383-106746fd8df8|climber', [[263, 'frontArm.end']]],
+  ['d4b07ef9-80a6-46c1-917c-19ad1902dc69|climber', [[946, 'frontArm.end'], [949, 'backArm.end'], [955, 'frontArm.end']]],
+  ['f647e38f-d47e-4628-b322-b89e98882202|runner', [[148, 'backLeg.joint']]],
+  ['243237ee-296d-40f6-abd4-950eee0bbffc|runner', [[606, 'frontLeg.joint']]],
+  ['ujg-uninvited-company-v2|runner', [[809, 'frontArm.end']]],
+  ['e7940f79-5502-451a-a373-9b63e4df1e11|climber', [[859, 'frontArm.joint']]],
+  ['a9e72a69-c1f9-4b12-8670-4ecdafb342ee|climber', [[180, 'frontArm.end']]],
+  ['facility-water|climber', [[216, 'frontArm.end']]],
+  ['bd9210e3-aec1-4df0-a936-faaf5324bd65|climber', [[168, 'hip'], [168, 'waist']]],
+  ['92ed8a0f-d309-4b8f-b9ea-4174b8599b60|medal-route', [[834, 'backArm.end']]],
+  ['9c86c84f-5cd0-4cfa-9c78-b257fe402ab1|runner', [[181, 'backLeg.joint'], [665, 'frontLeg.end']]],
+  ['c1b4d9a2-5e7f-4a63-9b1d-7f2e8c0a4d16|runner', [[574, 'backLeg.end']]],
+  ['c1b4d9a2-5e7f-4a63-9b1d-7f2e8c0a4d16|climber', [[557, 'frontLeg.joint'], [557, 'frontLeg.end']]],
+  ['c1b4d9a2-5e7f-4a63-9b1d-7f2e8c0a4d16|medal-route', [[1389, 'backLeg.end']]],
+  ['5d45678a-5104-43be-9647-2a2bbd6ff932|runner', [[135, 'backLeg.end']]],
+  ['5d45678a-5104-43be-9647-2a2bbd6ff932|climber', [[291, 'frontArm.joint'], [291, 'backArm.joint'], [440, 'frontArm.end']]],
+  ['b42dcd81-427a-4c2b-9c9b-a231874bef5b|climber', [[49, 'frontLeg.joint'], [728, 'frontLeg.end']]],
+  ['ade313c6-a64a-48ea-a77e-85e0565acaf8|climber', [[397, 'frontLeg.joint']]],
+  ['e00abd51-1ada-4a83-b78f-3daf9d2dfb33|medal-route', [[1519, 'head']]],
+  ['ca30d289-231d-4bcf-b35c-321e537e6acf|runner', [[289, 'frontLeg.end']]],
+  ['ca30d289-231d-4bcf-b35c-321e537e6acf|climber', [[928, 'backArm.end']]],
+  ['f1327c22-bd55-4b62-9a70-abc42f6e953a|runner', [[919, 'frontLeg.joint']]],
+  ['fixture:aloft-rbot-routes.json|climber', [[939, 'backArm.joint'], [939, 'backArm.end']]],
+  ['fixture:ball-beside-box.json|runner', [[501, 'frontLeg.end']]],
+  ['fixture:downhill-lip.json|climber', [[698, 'backArm.end']]],
+  ['fixture:escapade-tower-catches.json|climber', [[278, 'frontLeg.joint'], [278, 'frontLeg.end'], [278, 'backLeg.end']]],
+  ['fixture:lab1-first-box.json|runner', [[121, 'backLeg.joint'], [582, 'frontLeg.joint']]],
+  ['fixture:leaning-lip.json|climber', [[146, 'frontArm.end'], [146, 'backArm.end']]],
+  ['fixture:little-swing-rope.json|climber', [[360, 'frontLeg.end']]],
+  ['fixture:logic-relay-exclusive.json|climber', [[71, 'backArm.joint']]],
+  ['fixture:rope-ball-ledge.json|climber', [[560, 'frontLeg.end']]],
+  ['fixture:rope-window-gate.json|climber', [[391, 'frontArm.end']]],
+  ['fixture:scaffold-ii-rbot-water.json|climber', [[287, 'frontArm.joint'], [568, 'backArm.joint'], [728, 'frontArm.end']]],
+  ['fixture:spire2-ledge-approach.json|runner', [[864, 'frontLeg.end']]],
+  // The recovery of the swinging shoe must not itself flip the knee or snap to the next plant.
+  ['98dcb3c9-1d7d-4b11-af4b-9c420e0ab15c|medal-route', [[942, 'frontLeg.joint']]],
+  ['e00abd51-1ada-4a83-b78f-3daf9d2dfb33|medal-route', [[8021, 'backLeg.joint']]],
+  ['fixture:scaffold-rbot-routes.json|climber', [[298, 'backLeg.end']]],
+]
+for (const [key, cases] of regressions) for (const [tick, joint] of cases) {
+  test(`${key} keeps ${joint} continuous around tick ${tick}`, { skip: skipped }, async () => {
+    const route = (await routes()).find(entry => entry.key === key)
+    assert.ok(route && route.ticks > tick, `replay must reach ${tick}`)
+    assert.deepEqual(route.events.filter(e => e.kind === 'flicker' && e.joint === joint
+      && Math.abs(e.tick - tick) <= 6 && e.units >= FLICKER_GATE), [])
+  })
+}
+
+test(`no golden route flickers more than its budget, at ${FLICKER_GATE} units or more`, { skip: skipped }, async () => {
+  const results = await routes(), counts = gateCounts(results), over = []
   assert.equal(budget.gate, FLICKER_GATE)
   for (const { key, events } of results) {
     const allowed = budget.routes[key] ?? 0
     if (counts[key] > allowed) over.push(`${key}: ${counts[key]} (budget ${allowed}): ${events.filter(e => e.kind === 'flicker' && e.units >= FLICKER_GATE)
       .map(e => `tick ${e.tick} ${e.joint} ${e.units}`).join(', ')}`)
   }
-  if (!base) {
-    assert.deepEqual(over, [], 'run node scripts/jumping-flicker.mjs --gate --only <route> to see them')
-    return
-  }
+  assert.deepEqual(over, [], 'run node scripts/jumping-flicker.mjs --gate --only <route> to see them')
+})
+
+const base = process.env.UJG_FLICKER_BASE
+if (base) test('no new or worsened flickers relative to the base engine', { skip: skipped }, async () => {
   // Compare only affected routes, using candidate inputs for both engines.
-  // Keep reporting historical debt separately from the regression check.
-  if (over.length) t.diagnostic(`${over.length} routes exceed the absolute budget:\n${over.join('\n')}`)
+  const results = await routes(), counts = gateCounts(results)
   const keys = results.filter(({ key }) => counts[key]).map(({ key }) => key)
   if (!keys.length) return
   const reference = await runFlickerScan({ keys, source: base })

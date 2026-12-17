@@ -2,13 +2,29 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { blankTrial, parseLevel } from '../src/games/jumping/level.ts'
 import { createRun, stepRun } from './helpers/jumping-active-run.mjs'
-import { NEUTRAL_INPUT, STEP } from '../src/games/jumping/model.ts'
+import { captureFloatEntry } from '../src/games/jumping/athleteAnimation.ts'
+import { gaitPose } from '../src/games/jumping/gait.ts'
+import { NEUTRAL_INPUT, STEP, createPlayer } from '../src/games/jumping/model.ts'
 import { athletePose } from '../src/games/jumping/athlete.ts'
 import { footBoosters } from '../src/games/jumping/airBoosters.ts'
 import { wallFrameAngle } from '../src/games/jumping/wallFrame.ts'
 
 // How a weightless body is drawn through the moments that used to pop: gliding on its feet, rolling while still fading
 // in from a push-off, trimming a drift, turning, and skating along a surface.
+
+test('a delayed read of a weightless push-off keeps the lean from before the next steering input', () => {
+  function stance(readEarly) {
+    const p = createPlayer()
+    p.gravity = 0
+    p.anim.gait = gaitPose(110, true)
+    captureFloatEntry(p)
+    const entry = p.anim.floatEntry
+    if (readEarly) void entry.pose
+    p.airBoost.x = 1
+    return entry.pose
+  }
+  assert.deepEqual(stance(false), stance(true))
+})
 
 /** A weightless room with a block standing on its floor (x 1000-1200, top y 600) and optional extra terrain. */
 function room(platforms = []) {

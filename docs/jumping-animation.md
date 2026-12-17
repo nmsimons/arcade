@@ -237,15 +237,21 @@ preparation, gait, look, footwork, the moving get-up, the dry turn, slide entry,
 fall clearance, the impact ragdoll and the presented water clearance. Each
 player has a cadence (`p.anim.cadence`):
 
-- `'tick'`, the default, animates at the end of every physics step exactly as
-  before. Tests and tools that check poses after each step are unchanged, and
-  the golden pose hashes are identical.
+- `'tick'`, the default, captures the outgoing pose at the start of each step
+  and advances animation at the end.
 - `'frame'` records each step's inputs in `p.anim.pending`, and
   `advanceCharacterAnimation(p)` animates once per drawn frame. A frame longer
   than 1/60 s animates in equal substeps, because footwork and the turn blends
   assume short steps; at 30 Hz a sprinting swing foot otherwise overshot by
   several units.
 - `'off'` never animates. Headless runs that only need physics can use it.
+
+The outgoing pose belongs to the animation clock. `poses/poseMotion.ts` uses
+it to ease abrupt changes of stance, bend and facing in the presented rig.
+A deferred frame uses one starting pose and accumulates elapsed time. Drawing
+the same step twice or skipping a draw cannot advance this transition. The
+sample is discarded on a cadence change and ignored across respawns and
+changes of gravity frame. Contact queries still use the simulation rig.
 
 The game animates the player and every robot within 160 units of the view
 every step (`'tick'`), and switches robots farther away to `'off'`; one that

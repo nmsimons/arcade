@@ -150,6 +150,14 @@
     font-size: 12px;
   }
 }
+@media (max-width: 360px) {
+  .game-entry.entry-bumper .bumper-rivals button[role="radio"]:not(:disabled) {
+    flex: 1;
+    letter-spacing: normal;
+    padding-inline: 3px;
+  }
+  .entry-bumper .bumper-rivals span { margin-right: 0; }
+}
 
 .entry-bumper .bumper-strategy { margin-top: 8px; font-size: 13px; color: #e1e7e8; }
 .entry-bumper .entry-content .bumper-help { margin-top: 16px; padding-top: 12px; }

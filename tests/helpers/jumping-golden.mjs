@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url'
 //
 //   physics  kinematics, motor modes and timers of the player, props, ropes,
 //            robots, mechanisms and run counters. Presentation blends excluded.
-//   state    every mutable field of the run, including presentation state.
+//   state    selected reachable values, including presentation state.
 //            Moving or renaming fields changes it on purpose.
 //   pose     presentedAthletePose for the player and every robot actor,
 //            sampled every second tick.
@@ -24,6 +24,7 @@ import { pathToFileURL } from 'node:url'
 // within seconds, and Linux and macOS x64 builds differ too. A set therefore
 // records its math library's mathFingerprint() and is checked only there.
 
+export const PROJECTION_VERSION = 3
 export const CHECKPOINT = 120
 export const POSE_EVERY = 2
 export const KINDS = ['physics', 'state', 'pose']
@@ -93,18 +94,21 @@ export function goldenScripts(game) {
   const catalog = JSON.parse(readFileSync(new URL('index.json', game.levelsRoot), 'utf8'))
   const medals = JSON.parse(readFileSync(new URL('../fixtures/jumping-builtin-medal-runs.json', import.meta.url), 'utf8'))
   const routes = new Map([...medals.runs, ...medals.completionRuns ?? []].map(run => [run.level, run.trace]))
-  // Facility areas (#91), Orientation among them, join once their layouts
-  // settle. Their traces must be recorded on Apple Silicon, the only machine
-  // with a recorded set.
   // A built-in level's traces are keyed and seeded by its durable id, so renaming its file or retitling it changes nothing.
   const read = file => JSON.parse(readFileSync(new URL(encodeURIComponent(file), game.levelsRoot), 'utf8'))
-  const builtIn = catalog.levels.map(file => ({ file, level: read(file) })).filter(({ level }) => level.kind !== 'hub').flatMap(({ file, level: { id } }) => [
+  const builtIn = catalog.levels.map(file => ({ file, level: read(file) })).flatMap(({ file, level: { id } }) => [
     ...Object.keys(PROFILES).map(profile => ({ key: `${id}|${profile}`, file, url: new URL(encodeURIComponent(file), game.levelsRoot).href, script: exploreScript(id, profile) })),
     ...routes.has(id) ? [{ key: `${id}|medal-route`, file, url: new URL(encodeURIComponent(file), game.levelsRoot).href, script: routes.get(id) }] : [],
   ])
   const fixtures = fixtureLevels(game).flatMap(name => Object.keys(PROFILES).map(profile => ({ key: `fixture:${name}|${profile}`,
     file: `fixture:${name}`, url: new URL(name, FIXTURES).href, script: exploreScript(`fixture:${name}`, profile) })))
   return [...builtIn, ...fixtures]
+}
+
+/** Scripts always come from the candidate checkout, including when replaying a base engine. */
+export function traceInputs({ url, script }) {
+  const digest = value => createHash('sha256').update(value).digest('hex')
+  return { level: digest(readFileSync(new URL(url))), input: digest(JSON.stringify(script)) }
 }
 
 const optional = value => value ?? null
@@ -129,9 +133,9 @@ function actor(p) {
     (p.ropes ?? []).map(rope => [rope.pumpInput, rope.nodes.map(n => [n.x, n.y, n.oldX, n.oldY])])]
 }
 
-/** The state that determines future motion. Presentation blends are excluded so
+/** Motion observables, excluding private solver caches. Presentation blends are excluded so
  * that moving animation out of the fixed step cannot change this hash. */
-export function physicsProjection(run) {
+export function physicsProjection(run, authored = run.props) {
   const g = run.gadgets
   return [actor(run.player),
     run.props.map(b => [b.x, b.y, b.vx, b.vy, b.angle, b.angularVelocity, b.grounded, optional(b.gravity), optional(b.waterImmersion), optional(b.gadgetCooldown)]),
@@ -141,7 +145,7 @@ export function physicsProjection(run) {
     run.triggers.map(t => [t.held, t.pressed, t.active]),
     run.forceFields.map(f => [f.active, f.pending]), run.floatSwitches.map(f => [f.raised, f.active]),
     run.water.pools.map(pool => [pool.level, pool.pending, pool.rise]),
-    [g.held ? run.props.indexOf(g.held) : -1, g.aiming, g.angle, g.blocked, g.shots, g.serial, g.bolts.map(b => [...b.position, ...b.direction, b.remaining])],
+    [g.held ? authored.indexOf(g.held) : -1, g.aiming, g.angle, g.blocked, g.shots, g.serial, g.bolts.map(b => [...b.position, ...b.direction, b.remaining])],
     run.pickups.map(pickup => pickup.collectedAge),
     [run.elapsed, run.activeTime, run.pickupTime, run.coinsCollected, run.timeStopRemaining, run.timeFastRemaining, run.empRemaining,
       run.goalLit, run.goalElapsed, run.exit && [run.exit.elapsed, run.exit.fromX, run.exit.toX], run.finished, run.grade, run.failed, run.started]]
@@ -150,7 +154,7 @@ export function physicsProjection(run) {
 // Authored and derived geometry never changes during a run; it is replaced by
 // a marker instead of being serialized every tick.
 const SKIPPED = new Set(['level', 'terrain', 'platforms', 'waterSpaces', 'gravityField'])
-/** Every mutable value reachable from the run, with shared references numbered. */
+/** Mutable values outside static geometry, with shared references numbered. */
 export function stateProjection(run, statics) {
   const seen = new Map()
   return JSON.stringify(run, function (key, value) {
@@ -160,7 +164,7 @@ export function stateProjection(run, statics) {
     if (seen.has(value)) return `^${seen.get(value)}`
     seen.set(value, seen.size)
     if (value instanceof Map) return { map: [...value].map(([k, v]) => [k && typeof k === 'object' ? (statics.has(k) ? '§' : '^object') : k, v]) }
-    if (value instanceof Set) return { set: value.size }
+    if (value instanceof Set) return { set: [...value] }
     if (ArrayBuffer.isView(value)) return { typed: Array.from(value) }
     return value
   })
@@ -186,7 +190,7 @@ export function traceScript(game, url, script, { kinds = KINDS, onTick, cadence 
   game.stepRun(run, game.NEUTRAL_INPUT, game.entranceDuration(run.entrance))
   const actors = () => [run.player, ...run.robots.flatMap(robot => robot.actor ? [robot.actor] : [])]
   if (cadence !== 'tick') for (const actor of actors()) game.setAnimationCadence(actor, cadence)
-  const statics = staticObjects(run)
+  const statics = staticObjects(run), authored = [...run.props]
   const hashes = Object.fromEntries(kinds.map(kind => [kind, createHash('sha256')]))
   const checkpoints = Object.fromEntries(kinds.map(kind => [kind, []]))
   let tick = 0
@@ -197,7 +201,7 @@ export function traceScript(game, url, script, { kinds = KINDS, onTick, cadence 
       game.stepRun(run, controls)
       if (cadence === 'frame' && (tick + 1) % frameEvery === 0) for (const actor of actors()) game.advanceCharacterAnimation(actor)
       const values = {}
-      if (hashes.physics) values.physics = JSON.stringify(physicsProjection(run))
+      if (hashes.physics) values.physics = JSON.stringify(physicsProjection(run, authored))
       if (hashes.state) values.state = stateProjection(run, statics)
       if (hashes.pose && tick % POSE_EVERY === 0) {
         values.pose = JSON.stringify([game.presentedAthletePose(run.player), ...run.robots.map(r => r.actor ? game.presentedAthletePose(r.actor) : null)])
@@ -250,7 +254,9 @@ export function missingGolden(math = mathFingerprint()) {
 export function compareTrace(expected, actual, kinds = KINDS) {
   const problems = []
   if (expected.ticks !== actual.ticks) problems.push(`ran ${actual.ticks} ticks instead of ${expected.ticks}`)
+  if (expected.finished !== actual.finished) problems.push(`finished changed to ${actual.finished}`)
   for (const kind of kinds) {
+    if (expected[kind].length !== actual[kind].length) problems.push(`${kind} checkpoint count changed`)
     const index = expected[kind].findIndex((hash, i) => hash !== actual[kind][i])
     if (index >= 0) problems.push(`${kind} diverged by ${(Math.min(expected.ticks, (index + 1) * CHECKPOINT) / 120).toFixed(1)} s`)
   }
@@ -261,7 +267,7 @@ export function compareTrace(expected, actual, kinds = KINDS) {
 export async function runTraces({ keys, kinds = KINDS, source, jobs, cadence } = {}) {
   const { Worker } = await import('node:worker_threads')
   const { availableParallelism } = await import('node:os')
-  const game = await loadGame(source)
+  const game = await loadGame()
   const selected = goldenScripts(game).filter(entry => !keys || keys.includes(entry.key))
   // Longest scripts first keeps the workers evenly loaded.
   const length = entry => entry.script.reduce((sum, segment) => sum + segment.frames, 0)

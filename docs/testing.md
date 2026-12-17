@@ -65,14 +65,15 @@ second of gameplay:
 - **physics:** positions, velocities, motor modes and timers of the player,
   props, ropes, robots and mechanisms, plus run counters. Presentation blends
   are excluded.
-- **state:** every mutable field of the run, including animation state.
+- **state:** mutable values reachable from the run, including animation and set contents.
+  Private solver and navigation caches are outside this projection.
 - **pose:** `presentedAthletePose` for the player and every robot actor, every
   second tick.
 
 The simulation is deterministic, so a change that claims to preserve behaviour
 must reproduce every hash bit for bit. Never re-record physics for such a
 change. Re-record a kind only when changing it is the intent, and say which
-kind and why: `node scripts/jumping-golden.mjs --write --kinds pose`. To find a
+kind and why: `node scripts/jumping-golden.mjs --write --kinds pose --note "why"`. To find a
 divergence, run `node scripts/jumping-golden.mjs --only <level>`, then
 `--print '<level>|<script>' --kinds physics --from <tick> --to <tick>` in both
 versions and diff the output; `--source <checkout>` replays another checkout's
@@ -87,13 +88,44 @@ The hashes hold only for the CPU's math library. V8's `sin`, `atan2`, `exp`,
 Motion grows that into a different trace within seconds. The recorded set,
 `tests/fixtures/jumping-golden-traces/arm64.json`, stores a fingerprint of
 those functions (`mathFingerprint()` in `tests/helpers/jumping-golden.mjs`), and
-the replay runs only where the fingerprint matches: on Apple Silicon, not in
-CI. Run the golden test locally before pushing a change to UJG simulation code.
-The cadence checks compare against the same machine's run at the default
-cadence. Where no hashes are recorded, only the cadence the game uses
-(animation off) is checked. In CI the unit-test jobs set `SKIP_UJG_GOLDEN=1`,
-and the `UJG golden traces` job runs this file alongside the browser shards,
-so it does not delay them.
+the exact replay requires a matching fingerprint. CI runs that check and both
+cadences on Apple Silicon. The job fails if the fingerprint has no reference.
+The Ubuntu job checks animation-off physics against the default cadence. On
+pull requests it also compares the base engine against the candidate, using
+the candidate's level bytes and controls on both sides. Reproduce the comparison
+locally with `UJG_REPLAY_BASE=/path/to/base node --test tests/jumping-golden-traces.test.mjs`.
+A difference prints the route, first zero-based tick and physical field. A
+deliberate change to motion requires reviewing this comparison as well as the
+recorded reference.
+
+### Projection 3 migration
+
+The 221 scripts include both explorers on all 64 catalog entries, including
+14 hubs, 15 completion routes and two explorers on 39 fixtures. Each trace
+identifies the SHA-256 of its level and controls, and the source revision
+of each projection. The physics projection identifies held tools by their
+original prop index even while they are absent from the loose prop array.
+These are regression checks for the recorded paths. An explorer starting in
+a hub does not exercise every door or substitute for the browser tests.
+
+The old version 2 set at `f6e43c7c` disagreed with that revision on 178 of
+193 physics traces and every state and pose trace. The three changed medal
+durations were reproduced with the old engine, level and input together.
+
+| Course | Old revision | Old ticks | Current ticks | Input and layout change |
+| --- | --- | ---: | ---: | --- |
+| Drift | `3e60ec78` | 671 | 1918 | New course and start position, new route |
+| Curling | `3e60ec78` | 1282 | 1010 | Former polishing bay, different start and route |
+| Drain | `5b844eca` | 5106 | 5156 | Revised lift and recorded route |
+
+The older set lacks per-trace input digests. The remaining historical
+differences have not all been attributed individually. The version 3
+reference uses a separate checkout of `f6e43c7c` for physics on every script,
+including the new hub cases. All ticks, completion flags and motion hashes
+matched the refactor. State and pose also come from that checkout except
+for the two contact turns in `48c23ded`, at ticks 810 and 886 on the runner
+and climber respectively. The other fixed contact was on odd tick 491,
+which the every-other-tick pose projection misses. The flicker test covers it.
 
 ## Pose flickers
 
@@ -110,8 +142,13 @@ Positions are relative to the body, so travel and turning blends do not count.
 
 The test runs focused scenarios everywhere, such as pushing a crate until it
 tumbles and climbing off a ladder's top, and expects none. On Apple Silicon it
-also scans every golden route and fails when a route has more flickers of 12
-units or more than its budget in `tests/fixtures/jumping-flicker-budget.json`,
+also scans every golden route. The default local test fails when a route
+exceeds its absolute budget of flickers measuring at least 12 units.
+The matched CI job sets `UJG_FLICKER_BASE` to the previous checkout. It reports
+all historical overages and fails on any new or larger event, matching the
+route, tick, joint, duration and actor context. It uses the same candidate
+files on both engines. The original absolute limits remain in
+`tests/fixtures/jumping-flicker-budget.json`,
 which records the flickers each route had when the check began. To see them,
 run `node scripts/jumping-flicker.mjs --gate`, or without `--gate` for every
 flicker and snap; `--only <route>` narrows it and `--source <checkout>` scans

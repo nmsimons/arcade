@@ -13,7 +13,7 @@ import { advanceFootwork } from '../src/games/jumping/footwork.ts'
 import { groundAt, groundUnder, solidTopAt } from '../src/games/jumping/terrain.ts'
 import { createRun, stepRun } from './helpers/jumping-active-run.mjs'
 import { goldenScripts, loadGame, mathFingerprint } from './helpers/jumping-golden.mjs'
-import { FlickerWatch, FLICKER_GATE, gateCounts, poseJoints, scanScript, readFlickerBudget, runFlickerScan } from './helpers/jumping-flicker.mjs'
+import { FlickerWatch, FLICKER_GATE, gateCounts, newFlickers, poseJoints, scanScript, readFlickerBudget, runFlickerScan } from './helpers/jumping-flicker.mjs'
 
 // A drawn frame shows whichever physics step it lands on, so a pose wrong for a step or two flickers only
 // sometimes. These scenarios watch the presented pose on every step (tests/helpers/jumping-flicker.mjs);
@@ -258,12 +258,36 @@ test('jumping with a foot raised onto a step lifts both legs from where they sto
 const budget = readFlickerBudget(mathFingerprint())
 const skipped = process.env.SKIP_UJG_GOLDEN ? 'CI replays golden routes in its own job'
   : !budget && 'No flicker budget is recorded for this math library; it is checked on Apple Silicon.'
-test(`no golden route flickers more than its budget, at ${FLICKER_GATE} units or more`, { skip: skipped }, async () => {
+test('the comparison catches a new or worse flicker even when the count stays the same', () => {
+  const event = { kind: 'flicker', tick: 53, units: 13, steps: 2, context: 'player', joint: 'hip' }
+  assert.deepEqual(newFlickers([event], [{ ...event, units: 12 }]), [])
+  for (const change of [{ tick: 54 }, { joint: 'head' }, { units: 14 }, { context: 'robot' }, { steps: 1 }]) {
+    const changed = { ...event, ...change }
+    assert.deepEqual(newFlickers([event], [changed]), [changed])
+  }
+})
+
+if (process.env.REQUIRE_UJG_GOLDEN && !budget) throw new Error('The required flicker budget does not match the math library')
+const base = process.env.UJG_FLICKER_BASE
+test(base ? 'no new or worsened flickers relative to the base engine' : `no golden route flickers more than its budget, at ${FLICKER_GATE} units or more`, { skip: skipped }, async t => {
   const results = await runFlickerScan(), counts = gateCounts(results), over = []
+  assert.equal(budget.gate, FLICKER_GATE)
   for (const { key, events } of results) {
     const allowed = budget.routes[key] ?? 0
     if (counts[key] > allowed) over.push(`${key}: ${counts[key]} (budget ${allowed}): ${events.filter(e => e.kind === 'flicker' && e.units >= FLICKER_GATE)
       .map(e => `tick ${e.tick} ${e.joint} ${e.units}`).join(', ')}`)
   }
-  assert.deepEqual(over, [], 'run node scripts/jumping-flicker.mjs --gate --only <route> to see them')
+  if (!base) {
+    assert.deepEqual(over, [], 'run node scripts/jumping-flicker.mjs --gate --only <route> to see them')
+    return
+  }
+  // Compare only affected routes, using candidate inputs for both engines.
+  // Keep reporting historical debt separately from the regression check.
+  if (over.length) t.diagnostic(`${over.length} routes exceed the absolute budget:\n${over.join('\n')}`)
+  const keys = results.filter(({ key }) => counts[key]).map(({ key }) => key)
+  if (!keys.length) return
+  const reference = await runFlickerScan({ keys, source: base })
+  const changes = reference.flatMap(({ key, events }) =>
+    newFlickers(events, results.find(result => result.key === key).events).map(event => ({ key, ...event })))
+  assert.deepEqual(changes, [])
 })

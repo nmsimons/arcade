@@ -102,7 +102,7 @@ export async function runFlickerScan({ keys, source, thresholds } = {}) {
   const { Worker } = await import('node:worker_threads')
   const { availableParallelism } = await import('node:os')
   const { goldenScripts, loadGame } = await import('./jumping-golden.mjs')
-  const game = await loadGame(source)
+  const game = await loadGame()
   const selected = goldenScripts(game).filter(entry => !keys || keys.includes(entry.key))
   const length = entry => entry.script.reduce((sum, segment) => sum + segment.frames, 0)
   const queue = selected.toSorted((a, b) => length(b) - length(a)).map(entry => entry.key), results = new Map()
@@ -126,4 +126,17 @@ export function readFlickerBudget(math) {
     const budget = JSON.parse(readFileSync(BUDGET, 'utf8'))
     return budget.math === math ? budget : null
   } catch { return null }
+}
+
+/** Match individual events, so removing a flicker cannot buy an unrelated one. */
+export function newFlickers(before, current) {
+  const pending = before.filter(event => event.kind === 'flicker' && event.units >= FLICKER_GATE)
+  return current.filter(event => {
+    if (event.kind !== 'flicker' || event.units < FLICKER_GATE) return false
+    const i = pending.findIndex(old => old.tick === event.tick && old.joint === event.joint && old.context === event.context
+      && old.steps === event.steps && old.units >= event.units)
+    if (i < 0) return true
+    pending.splice(i, 1)
+    return false
+  })
 }

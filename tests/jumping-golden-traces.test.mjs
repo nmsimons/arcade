@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { KINDS, compareTrace, goldenScripts, goldenSets, loadGame, missingGolden, readGolden, runTraces } from './helpers/jumping-golden.mjs'
+import { readFileSync } from 'node:fs'
+import { firstPhysicsDifference } from './helpers/jumping-replay-diff.mjs'
+import { CHECKPOINT, KINDS, PROJECTION_VERSION, traceInputs, compareTrace, goldenScripts, goldenSets, loadGame, missingGolden, readGolden, runTraces } from './helpers/jumping-golden.mjs'
 
 // Fixed input scripts on every built-in level must reproduce their recorded
 // physics, state and pose hashes bit for bit. To find a divergence, run
@@ -14,15 +16,31 @@ import { KINDS, compareTrace, goldenScripts, goldenSets, loadGame, missingGolden
 // CI's unit-test jobs set SKIP_UJG_GOLDEN, and a separate job runs this file.
 const golden = readGolden(), game = await loadGame()
 const scripts = goldenScripts(game), sets = goldenSets()
+if (process.env.REQUIRE_UJG_GOLDEN && !golden) throw new Error(missingGolden())
 const skipped = process.env.SKIP_UJG_GOLDEN ? 'CI replays golden traces in its own job' : null
 
 test('every built-in level and medal route has a recorded golden trace', () => {
-  assert.equal(new Set(scripts.map(entry => entry.file)).size, scripts.filter(entry => entry.key.endsWith('|runner')).length)
+  const catalog = JSON.parse(readFileSync(new URL('index.json', game.levelsRoot)))
+  for (const profile of ['runner', 'climber']) {
+    const files = scripts.filter(entry => !entry.file.startsWith('fixture:') && entry.key.endsWith('|' + profile)).map(entry => entry.file)
+    assert.deepEqual(files.sort(), [...catalog.levels].sort(), `all courses and hubs have a ${profile} replay`)
+  }
+  const inputs = new Map(scripts.map(entry => [entry.key, traceInputs(entry)]))
+  assert.equal(inputs.size, scripts.length, 'unique replay keys')
   assert.ok(scripts.filter(entry => entry.file.startsWith('fixture:')).length >= 60, 'mechanism fixtures are included')
   assert.ok(sets.length, 'a golden set is recorded')
   for (const set of sets) {
+    assert.equal(set.version, PROJECTION_VERSION)
+    assert.equal(set.checkpoint, CHECKPOINT)
     assert.deepEqual(scripts.map(entry => entry.key).sort(), Object.keys(set.traces).sort(), `${set.name} covers every script`)
     for (const [key, trace] of Object.entries(set.traces)) {
+      assert.deepEqual(trace.inputs, inputs.get(key), `${key} level or controls changed`)
+      for (const kind of KINDS) {
+        const source = set.records[trace.sources[kind]]
+        assert.match(source.revision, /^[a-f0-9]{40}$/)
+        assert.ok(source.note.trim())
+        assert.equal(trace[kind].length, Math.ceil(trace.ticks / CHECKPOINT))
+      }
       if (key.endsWith('|medal-route')) assert.equal(trace.finished, true, `${key} must still complete its level in ${set.name}`)
     }
   }
@@ -56,4 +74,18 @@ for (const cadence of ['off', 'frame']) test(`physics is unchanged when animatio
     return problem ? [`${key}: ${problem}`] : []
   })
   assert.deepEqual(problems, [])
+})
+
+const base = process.env.UJG_REPLAY_BASE
+if (base) test('physics matches the base engine on identical candidate files and inputs', async () => {
+  const current = await tickRun()
+  const reference = await runTraces({ kinds: ['physics'], source: base })
+  for (const expected of reference) {
+    const problem = compareTrace(expected, current.get(expected.key), ['physics'])
+    if (problem) {
+      const entry = scripts.find(script => script.key === expected.key)
+      const detail = firstPhysicsDifference(await loadGame(base), game, entry)
+      assert.fail(`${entry.key}: ${detail ?? problem}`)
+    }
+  }
 })

@@ -4,7 +4,6 @@ import { WorldRenderer, worldRendererSetting } from './jumping/worldRenderer'
 import type { WebGLWorldFrame } from './jumping/worldFrame'
 import { castsOnThings, compare3d, PREVIEW_SAVE, showing3d, switch3d, switchCastOnThings } from './jumping/world3d/compare'
 import './jumping/world3d/compare.css'
-import { GameLoading } from '../arcade/GameLoading'
 import { LabLogo } from '../branding/LabLogo'
 import { LAB_NAME } from '../branding/lab'
 import { lightingForLevel } from './jumping/lightingDefinition'
@@ -106,7 +105,7 @@ type CampaignLoad = { file: CampaignFile; error?: never } | { error: string; fil
 export function UntitledJumpingGame({ onExit }: { onExit: () => void }) {
   useEffect(() => {
     const title = document.title
-    document.title = `${LAB_NAME} | ${title}`
+    document.title = `${LAB_NAME} | Dream Large Arcade`
     return () => { document.title = title }
   }, [])
   useWallTextFont()
@@ -136,7 +135,7 @@ export function UntitledJumpingGame({ onExit }: { onExit: () => void }) {
     return () => controller.abort()
   }, [attempt])
   return catalog ? <JumpingGameSession initialCatalog={catalog} campaignLoad={campaign} retryAssets={retryAssets} stressCatalog={stressCatalog} onExit={onExit} />
-    : <GameLoading onExit={onExit} />
+    : <div className="jumping-game jumping-loading"><p role="status">Loading levels…</p><button onClick={onExit}>Back to arcade</button></div>
 }
 
 function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressCatalog, onExit }: {
@@ -1347,21 +1346,21 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
       facility={facilityWhere ? { where: facilityWhere, onLeave: leaveCourse } : undefined} progress={menuProgress}
       onRestart={() => { resetPosition(); changeScreen('playing') }} onBuilder={openBuilder} canEdit={devEditing} onLevels={showMenu} levelsLabel={levelsLabel} onExit={onExit}
       onDownloadRecording={recordingDownload} music={hasMusic ? { ...musicSettings, onChange: changeMusicSettings } : undefined} />}
-    {!preparing && !holding && screen === 'menu' && !libraryRoute && !facilityError && <GameLoading onExit={onExit}
-      facility={{ connected, checkingCloud, openLibrary: import.meta.env.DEV ? () => visit(JUMPING_LIBRARY) : undefined }} />}
-    {!preparing && !holding && screen === 'menu' && !libraryRoute && facilityError && <KeyboardDialog label="Facility unavailable" focusKey="jumping-facility-status"
+    {/* Outside the library, the menu screen is the facility opening, or why it could not. */}
+    {/* It is the robot's system display booting, in the start screen's phosphor, not a separate paper card. */}
+    {!preparing && !holding && screen === 'menu' && !libraryRoute && <KeyboardDialog label={facilityError ? 'Facility unavailable' : 'Opening the facility'} focusKey="jumping-facility-status"
       onClose={onExit} className="jumping-overlay jumping-dialog-overlay jumping-title-screen">
       <div className="jumping-dialog-panel jumping-pause-system jumping-start">
         <header className="jumping-dialog-heading">
           <LabLogo className="jumping-start-logo" />
           <div className="jumping-dialog-kicker"><p>{LAB_NAME}</p><span className="jumping-dialog-light" aria-hidden="true" /></div>
-          <h2>The facility could not open.</h2>
-          <p className="jumping-pause-reason" role="alert">{facilityError}</p>
-          {catalog.errors.map(error => <p className="jumping-pause-reason" role="alert" key={error}>{error}</p>)}
+          <h2>{facilityError ? 'The facility could not open.' : 'Opening the facility.'}</h2>
+          <p className="jumping-pause-reason" role={facilityError ? 'alert' : 'status'}>{facilityError || (checkingCloud ? 'Checking your cloud saves…' : 'Loading…')}</p>
+          {facilityError && catalog.errors.map(error => <p className="jumping-pause-reason" role="alert" key={error}>{error}</p>)}
         </header>
         <div className="jumping-dialog-body jumping-pause-menu">
           <nav className="jumping-dialog-actions" aria-label="Facility actions">
-            <button onClick={retryFacility}>Try again</button>
+            {facilityError && <button onClick={retryFacility}>Try again</button>}
             {import.meta.env.DEV && <button onClick={() => visit(JUMPING_LIBRARY)}>Level library</button>}
             <button onClick={onExit}>Back to arcade</button>
           </nav>

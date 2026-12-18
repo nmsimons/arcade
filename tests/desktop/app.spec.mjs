@@ -29,10 +29,16 @@ const firstCourse = files.find(file => byFile.get(file).id === openCourse)
 // tested executable directly and never download a separate runtime.
 const executablePath = process.env.ARCADE_TEST_EXECUTABLE || (packaged ? join(root, 'desktop/out', target.directory, target.executable)
   : createRequire(join(root, 'desktop/package.json'))('electron'))
+// GitHub's Linux virtual display has no guaranteed GPU. Request Electron's
+// software GL implementation there so both archive checks exercise WebGL 2
+// without depending on automatic fallback. Keep real device defaults elsewhere.
+const graphicsArgs = process.platform === 'linux' && process.env.GITHUB_ACTIONS === 'true'
+  ? ['--use-gl=angle', '--use-angle=swiftshader']
+  : []
 const launch = directory => electron.launch({
   executablePath,
   chromiumSandbox: true,
-  args: packaged ? [] : [join(root, 'desktop')],
+  args: packaged ? graphicsArgs : [...graphicsArgs, join(root, 'desktop')],
   env: { ...process.env, ARCADE_USER_DATA: directory, ELECTRON_RUN_AS_NODE: undefined },
 })
 

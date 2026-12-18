@@ -23,10 +23,23 @@ import { PIXEL_TOLERANCE, fillSnappedRect, pixelGrid, snapLength, snapRect } fro
  */
 const CRATE_BODY = { light: '#b2a28d', heavy: '#6b777d' }
 /** Its faces: a top 14 units of lightness above the body, every other face (ends and underside) 6 below. */
-const crateFaces = (heavy: boolean) => { const body = CRATE_BODY[heavy ? 'heavy' : 'light']; return { top: facetTone(body, 14), side: facetTone(body, -6) } }
+const crateFaces = (body: string) => ({ top: facetTone(body, 14), side: facetTone(body, -6) })
+const LIGHT_FACES = crateFaces(CRATE_BODY.light), HEAVY_FACES = crateFaces(CRATE_BODY.heavy)
 /** The light crate's corner plates as a share of its side, carried over its top and ends: (.42, .46, .48) on a top, (.24, .28, .3) on an end. */
 const PLATE = 13 / 70, INSET = 12 / 70, LIP = .035
 const PLATE_TOP = '#6b757a', PLATE_END = '#3d474d'
+
+// Blend the resting end and top colours by the squared upward component.
+// Cache the 8-bit blend levels so stacks at rest share their paint each frame.
+function crateTones(faces: typeof LIGHT_FACES, step: number) {
+  const alpha = step.toString(16).padStart(2, '0')
+  const blend = (side: string, top: string) => layered([side, top + alpha])
+  const color = blend(faces.side, faces.top), inset = scaleColor(color, .925)
+  // The far plates fade into the top, where they would otherwise stick out as grey slivers.
+  return { color, inset, lip: scaleColor(color, 1.06), plate: blend(PLATE_END, PLATE_TOP),
+    farPlate: blend(PLATE_END, faces.top), farInset: blend(PLATE_END, scaleColor(faces.top, .925)) }
+}
+const lightTones: ReturnType<typeof crateTones>[] = [], heavyTones: ReturnType<typeof crateTones>[] = []
 
 /**
  * Where a prop's solid stands in the room's depth: its front, and its depth, as the prototype's `crateDepth` and
@@ -38,8 +51,8 @@ export function propDepth(prop: Prop) {
 }
 
 /**
- * A crate's cube without its front (drawn as art on the front's own plane): four faces through the depth, a top
- * where its outward normal looks more up than sideways, and its back. A light crate's faces carry the plates at
+ * A crate's cube without its front (drawn as art on the front's own plane): four faces through the depth, shaded
+ * continuously from end to top as they turn upward, and its back. A light crate's faces carry the plates at
  * their corners, a centre inset (times 0.925) and a lip at the front (times 1.06) along their edge bands.
  */
 export function crateSolid(mesh: MeshBuilder, prop: Prop, id: number, seat?: CrateSeat) {
@@ -53,7 +66,7 @@ export function crateSolid(mesh: MeshBuilder, prop: Prop, id: number, seat?: Cra
   const cos = Math.cos(angle), sin = Math.sin(angle)
   const { front, depth } = propDepth(prop), back = front + depth, size = prop.size, heavy = prop.weight === 'heavy'
   const at = (u: number, v: number, z: number): Vec3 => [cx + u * cos - v * sin, cy + u * sin + v * cos, z]
-  const faces = crateFaces(heavy)
+  const faces = heavy ? HEAVY_FACES : LIGHT_FACES, tones = heavy ? heavyTones : lightTones
   const corners: [number, number][] = [[-r, -r], [r, -r], [r, r], [-r, r]]
   const across = heavy ? [0, 1] : [0, INSET, PLATE, 1 - PLATE, 1 - INSET, 1]
   // Bands through the depth measured from each end in the crate's own side, so a crate cut short by the wall still has
@@ -62,16 +75,17 @@ export function crateSolid(mesh: MeshBuilder, prop: Prop, id: number, seat?: Cra
   for (let i = 0; i < 4; i++) {
     const [u0, v0] = corners[i], [u1, v1] = corners[(i + 1) % 4]
     const eu = (v1 - v0) / (2 * r), ev = -(u1 - u0) / (2 * r), n: Vec3 = [eu * cos - ev * sin, eu * sin + ev * cos, 0]
-    const top = -n[1] > .5, color = top ? faces.top : faces.side
+    const step = Math.round(255 * Math.max(0, -n[1]) ** 2)
+    const tone = tones[step] ??= crateTones(faces, step)
     for (let a = 0; a + 1 < across.length; a++) for (let b = 0; b + 1 < along.length; b++) {
       const s0 = across[a], s1 = across[a + 1], z0 = along[b], z1 = along[b + 1]
-      let c = color
+      let c = tone.color
       if (!heavy) {
         const x = (s0 + s1) / 2, z = (z0 + z1) / 2, y = (z - front) / size, rim = [Math.min(x, 1 - x), Math.min(y, (back - z) / size)]
-        // A top's far plates are left off: seen nearly edge on they stood above the top's far edge as grey slivers.
-        if (Math.max(...rim) < PLATE && !(top && y > .5)) c = top ? PLATE_TOP : PLATE_END
-        else if (Math.min(...rim) > INSET) c = scaleColor(color, .925)
-        else if (y < LIP) c = scaleColor(color, 1.06)
+        const inset = Math.min(...rim) > INSET
+        if (Math.max(...rim) < PLATE) c = y < .5 ? tone.plate : inset ? tone.farInset : tone.farPlate
+        else if (inset) c = tone.inset
+        else if (y < LIP) c = tone.lip
       }
       const p = (s: number, z: number) => at(u0 + (u1 - u0) * s, v0 + (v1 - v0) * s, z)
       mesh.quad(p(s0, z0), p(s1, z0), p(s1, z1), p(s0, z1), n, c, id)

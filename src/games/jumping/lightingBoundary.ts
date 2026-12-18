@@ -12,8 +12,9 @@ export function edgeTouchesShape([a, b]: TerrainEdge, shape: Platform) {
 }
 
 /** Remove only the intervals covered by another solid. Shared endpoints and
- * crossings split edges; a real gap, however small, remains exposed. */
-export function exposedBoundary(edges: readonly TerrainEdge[], covers: readonly Platform[]): TerrainEdge[] {
+ * crossings split edges; a real gap, however small, remains exposed.
+ * Probe on the edge itself for a moving face that must yield to coincident terrain. */
+export function exposedBoundary(edges: readonly TerrainEdge[], covers: readonly Platform[], probe = .0001): TerrainEdge[] {
   const polygons = covers.map(polygonPoints), result: TerrainEdge[] = []
   for (const edge of edges) {
     const [a, b] = edge, dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy)
@@ -43,8 +44,8 @@ export function exposedBoundary(edges: readonly TerrainEdge[], covers: readonly 
       const mid = (from + to) / 2
       // polygonPoints winds with the interior on the left. A tiny outward
       // probe removes joined/overlapping edges without welding nearby gaps.
-      const x = a[0] + dx * mid + dy / length * .0001
-      const y = a[1] + dy * mid - dx / length * .0001
+      const x = a[0] + dx * mid + dy / length * probe
+      const y = a[1] + dy * mid - dx / length * probe
       if (!neighbors.some(j => pointInside(covers[j], x, y))) {
         result.push(from === 0 && to === 1 ? edge
           : [[a[0] + dx * from, a[1] + dy * from], [a[0] + dx * to, a[1] + dy * to]])

@@ -254,6 +254,7 @@ float fieldLight(vec4 m, vec3 P) {
 // The dominant visible lamp also supplies the direction for satin shells.
 vec2 actorLamp = vec2(0.);
 float actorSun = 0.;
+bool crateFace = false;
 float lampLight(vec3 P, vec3 N) {
   float best = 0.;
   if (P.x < room.x || P.y < room.y || P.x > room.z || P.y > room.w) return 0.;
@@ -262,12 +263,15 @@ float lampLight(vec3 P, vec3 N) {
   for (int i = 0; i < LAMP_SLOTS; i++) {
     if (i >= count) break;
     vec2 d = P.xy - lampA[i].xy;
-    if (turned(N) && dot(N.xy, d) >= 0.) continue;
+    float incidence = -dot(N.xy, d);
+    if (turned(N) && incidence <= 0.) continue;
     vec2 aim = lampB[i].xy;
     float halfAngle = lampB[i].z, t = dot(d, aim), r = abs(dot(d, vec2(-aim.y, aim.x))), len = length(d);
     float interior = t * sin(halfAngle) - r * cos(halfAngle);
     float angular = len < .00001 ? 0. : acos(clamp(t / len, -1., 1.)) / halfAngle;
     float cone = max(smoothstep(0., 1., interior / 2.), 1. - smoothstep(0., 1., (angular - .95) / .05));
+    // Fade each lamp in from grazing incidence before choosing the strongest one.
+    if (crateFace) cone *= smoothstep(0., 1., incidence / max(len, .0001));
     if (cone <= 0. || lampA[i].w * cone <= best) continue;
     float arriving = cone * fieldLight(maskAt(i, P, N), P) * lampA[i].w;
     if (arriving > best) { best = arriving; actorLamp = -d / max(len, .001) * arriving; }
@@ -527,6 +531,8 @@ void shadeMesh() {
   if (ball > 50.) { color = vec4(ballColor(normalize(facing)), 1.); return; }
   // Solids take half a lamp (meshShare): at full share a lit top reached its material's day value and read as a pale
   // slab. Wall paint off the wall (a loose panel's face) takes the wall's share and wedge.
+  // Balls and androids have their own shading above. Sleeves and shovebots share the figure identity.
+  crateFace = meshThing > .5 && thingKinds == 0. && turned(facing);
   // Structure takes the strips (fieldLight), their band's edges smoothed over a pixel.
   looseGround = meshGround;
   // A top as the palette counts one (faceValue): a slope mostly facing up is a top too.

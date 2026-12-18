@@ -14,7 +14,7 @@ import type { Platform } from '../model.ts'
 import { CUT_Z, WALL_Z } from './space.ts'
 import { MeshBuilder } from './meshes.ts'
 import type { Passage } from './ladders3d.ts'
-import { dayFaces, faceValue, materialFaces } from './palette3d.ts'
+import { dayFaces, faceValue, faceValues, materialFaces } from './palette3d.ts'
 import { groundCoverTone } from '../terrainGroundCover.ts'
 import { busRoadDrop } from '../busRoad.ts'
 
@@ -38,6 +38,22 @@ export function structureShapes(level: JumpLevel): Platform[] {
 function groundGoingOn(level: JumpLevel, y: number): Platform {
   const last = level.platforms.find(b => b.x <= level.width && b.x + b.w >= level.width && b.y <= y + 1 && b.y + b.h > y)
   return { x: level.width, y, w: MARGIN, h: MARGIN, ...(last?.material ? { material: last.material } : {}), ...(last?.groundCover ? { groundCover: last.groundCover } : {}) }
+}
+
+/** A gate can retract flush with a floor or wall. Leave coincident faces to the terrain
+ * so the two surfaces never compete for the same depth. The front art is depth-tested
+ * separately, just behind the cut and ahead of the gate's solid front. */
+export function gateSolid(mesh: MeshBuilder, shapes: readonly Platform[], gate: Platform, front: number, id: number) {
+  const { x, y, w, h } = gate, right = x + w, bottom = y + h
+  const covers = shapes.filter(b => b.x <= right && b.x + b.w >= x && b.y <= bottom && b.y + b.h >= y)
+  const faces = faceValues('#8f9e98')
+  mesh.quad([x, y, front], [right, y, front], [right, bottom, front], [x, bottom, front], [0, 0, -1], faces.body, id)
+  const corners: Point[] = [[x, y], [right, y], [right, bottom], [x, bottom]]
+  const edges = corners.map((a, i): TerrainEdge => [a, corners[(i + 1) % 4]])
+  for (const [a, b] of exposedBoundary(edges, covers, 0)) {
+    const nx = Math.sign(b[1] - a[1]), ny = Math.sign(a[0] - b[0])
+    mesh.quad([...a, front], [...b, front], [...b, WALL_Z], [...a, WALL_Z], [nx, ny, 0], faceValue(faces, nx, ny), id)
+  }
 }
 
 /** Each piece's exposed edges, with the piece they belong to. */

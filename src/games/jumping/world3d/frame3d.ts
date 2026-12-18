@@ -116,7 +116,7 @@ import { bodySize } from '../sizeFrame.ts'
 import { wallFrameAngle } from '../wallFrame.ts'
 import { MeshBuilder, type MeshRange } from './meshes.ts'
 import { pixelGrid, snapLength, snapRect } from '../pixelGrid.ts'
-import { buildStructure, structureShapes } from './structure.ts'
+import { buildStructure, gateSolid, structureShapes } from './structure.ts'
 import { pointInside } from '../geometry.ts'
 import { groundAt } from '../terrain.ts'
 import { BALL_NEAR, ballSolid, crateSeats, crateSolid, drawCrateFront, panelFitting, panelSolid, propDepth } from './props3d.ts'
@@ -401,7 +401,7 @@ export class World3DFrame {
   private gl: Gl3D | null
   private builder = new SceneBuilder(new ShapeCache(), new SpriteCache())
   private retained?: { level: JumpLevel; zoom: number; scenes: Map<string, Scene>; failed: string | null }
-  private structure?: { level: JumpLevel; night: boolean; vertices: Float32Array; count: number; authored: number; revision: number
+  private structure?: { level: JumpLevel; shapes: ReturnType<typeof structureShapes>; night: boolean; vertices: Float32Array; count: number; authored: number; revision: number
     /** What never moves in the room, kept after the structure in its buffer: pipes, loose panels, pods' housings, emitter caps. */
     fixtures: { pipes: MeshRange; panels: MeshRange; bays: MeshRange; rails: MeshRange }
     /** What each ladder is fixed to (ladders3d.ts). */
@@ -520,7 +520,7 @@ export class World3DFrame {
       const rails = fixed.range(railsStart), after = (r: MeshRange) => ({ first: r.first + count, count: r.count })
       const vertices = new Float32Array(solid.length + fixed.view.length)
       vertices.set(solid); vertices.set(fixed.view, solid.length)
-      this.structure = { level, night, vertices, count, authored: authoredCount, ladderFixings, revision: ++this.revision,
+      this.structure = { level, shapes, night, vertices, count, authored: authoredCount, ladderFixings, revision: ++this.revision,
         fixtures: { pipes: after(pipes), panels: after(panels), bays: after(bays), rails: after(rails) } }
     }
 
@@ -726,9 +726,11 @@ export class World3DFrame {
     meshes.set('bays', { buffer: 'structure', range: fixtures.bays })
     // Gates and lifts: prisms through the room's whole depth, moving with the mechanism; a gate closes the corridor.
     const mechanismsStart = loose.start()
-    for (const [i, m] of run.mechanisms.entries())
-      // The front stands a hair behind the cut, so today's art drawn there wins the depth test.
-      loose.box(m.x, m.y, MECHANISM_FRONT, m.x + m.definition.w, m.y + m.definition.h, WALL_Z, slabFaces(m.definition.kind === 'gate' ? '#8f9e98' : '#b3a28d'), MECHANISM_ID + (i % 50))
+    for (const [i, { x, y, definition: { kind, w, h } }] of run.mechanisms.entries()) {
+      const id = MECHANISM_ID + (i % 50)
+      if (kind === 'gate') gateSolid(loose, this.structure.shapes, { x, y, w, h }, MECHANISM_FRONT, id)
+      else loose.box(x, y, MECHANISM_FRONT, x + w, y + h, WALL_Z, slabFaces('#b3a28d'), id)
+    }
     meshes.set('mechanisms', { buffer: 'loose', ground: true, range: loose.range(mechanismsStart) })
     // Pressure and gravity plates: today's base and pad (or emitter) as slabs on the floor, ceiling or wall face they
     // are mounted on, through its depth (PAD_MARGIN); a pressure plate's pad sinks toward the face when pressed. At

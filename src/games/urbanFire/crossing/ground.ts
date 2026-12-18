@@ -51,30 +51,27 @@ export function createGround(lines: number[][], cuts: Wall[], terrain: TerrainDa
   const distance = streetDistance(lines, dirtLines)
   const access = createWallIndex(cuts)
   function base(p: Vector2) {
-    const d = distance(p)
-    if (
-      d === 0 ||
-      (p.y >= plan.river.north && p.y <= plan.river.south) ||
-      access(p, 0).some((w) => intersects(p, p, w))
-    )
+    const { asphalt: d, dirt } = distance(p)
+    if (d <= 0 || (p.y >= plan.river.north && p.y <= plan.river.south) || access(p, 0).some((w) => intersects(p, p, w)))
       return flat
-    if (d < 0) {
+    if (dirt <= 0) {
       // The compacted wheel paths are smoother than fields. Blend the
       // shoulder into the verge without the raised lip of a paved street.
-      const t = smooth(Math.min(1, -d / 6))
+      const t = smooth(Math.min(1, -dirt / 6))
+      const weight = smooth(Math.min(1, d / 17))
       const { x, y } = p
       const ruts = 0.56 * Math.sin(0.16 * x + 0.09 * y) + 0.35 * Math.sin(0.17 * y - 0.08 * x)
-      if (t === 1) return { height: ruts, roughness: 0.095, loose: true }
+      if (t === 1) return { height: weight * ruts, roughness: weight * 0.095, loose: true }
       const verge = soil(p)
       return {
-        height: ruts * t + verge.height * (1 - t),
+        height: weight * (ruts * t + verge.height * (1 - t)),
         loose: true,
-        roughness: 0.095 * t + verge.roughness * (1 - t),
+        roughness: weight * (0.095 * t + verge.roughness * (1 - t)),
       }
     }
     if (d >= sidewalk) return soil(p)
     // Climb the narrow chamfer, traverse the slab, then ease onto the verge.
-    const top = 3.65 * smooth(Math.min(1, d / 3))
+    const top = 3.65 * smooth(Math.min(1, d / 3)) * smooth(Math.min(1, dirt / 6))
     if (d <= 7) return { height: top, roughness: 0.18 }
     const t = smooth((d - 7) / (sidewalk - 7))
     const verge = soil(p)

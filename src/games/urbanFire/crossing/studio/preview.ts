@@ -69,7 +69,9 @@ function diagram(c: Context, region: Region) {
   c.fillRect(coast, 0, level.width - coast, level.height)
   c.fillRect(0, level.river.north, coast, level.river.south - level.river.north)
   c.lineCap = 'round'
-  for (const line of region.lines) road(c, line, region.dirtLines.has(line) ? '#bc905d' : '#d4cfb6', line[4])
+  // Keep through streets continuous on the overview and the flat fallback.
+  for (const line of region.dirtLines) road(c, line, '#bc905d', line[4])
+  for (const line of region.lines) if (!region.dirtLines.has(line)) road(c, line, '#d4cfb6', line[4])
   for (const patch of readTerrain(region.terrain)) {
     c.fillStyle = { shells: '#413832', rough: '#987348', rubble: '#b7a18c' }[patch.kind]
     c.beginPath()

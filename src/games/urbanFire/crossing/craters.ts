@@ -1,4 +1,4 @@
-import type { Batch, Vertex } from './mesh'
+import type { Batch } from './mesh'
 
 export const stretch = 0.86
 export const lip = 0.72
@@ -23,7 +23,9 @@ const normals = Array.from({ length: 8 }, (_, i) => [
   Math.sin((i * Math.PI) / 4) / stretch,
 ])
 
-function cut(poly: Vertex[], holes: Hole[], start: number, out: number[], source: number[], paint: number) {
+// Carry XYZ and RGB through clipping. On dirt the color channels store
+// track coordinates and distance to pavement, which vary across a face.
+function cut(poly: number[][], holes: Hole[], start: number, out: number[], material: number) {
   const xs = poly.map((v) => v[0]),
     ys = poly.map((v) => v[1])
   const left = Math.min(...xs),
@@ -36,8 +38,8 @@ function cut(poly: Vertex[], holes: Hole[], start: number, out: number[], source
     // Split off and keep the outside of each half-plane. Only the polygon
     // remaining inside all eight edges is discarded.
     for (const [nx, ny] of normals) {
-      const inside: Vertex[] = [],
-        outside: Vertex[] = []
+      const inside: number[][] = [],
+        outside: number[][] = []
       let a = poly[poly.length - 1]
       let d = (a[0] - x) * nx + (a[1] - y) * ny - edge
       for (const b of poly) {
@@ -46,7 +48,7 @@ function cut(poly: Vertex[], holes: Hole[], start: number, out: number[], source
         const isOutside = e > 0
         if (wasOutside !== isOutside) {
           const t = d / (d - e)
-          const p: Vertex = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+          const p = a.map((v, j) => v + (b[j] - v) * t)
           inside.push(p)
           outside.push(p)
         }
@@ -55,15 +57,13 @@ function cut(poly: Vertex[], holes: Hole[], start: number, out: number[], source
         a = b
         d = e
       }
-      if (outside.length >= 3) cut(outside, holes, i + 1, out, source, paint)
+      if (outside.length >= 3) cut(outside, holes, i + 1, out, material)
       if (inside.length < 3) return
       poly = inside
     }
     return
   }
-  for (let i = 2; i < poly.length; i++)
-    for (const p of [poly[0], poly[i - 1], poly[i]])
-      out.push(...p, source[paint], source[paint + 1], source[paint + 2], source[paint + 3])
+  for (let i = 2; i < poly.length; i++) for (const p of [poly[0], poly[i - 1], poly[i]]) out.push(...p, material)
 }
 
 export const soilMaterial = 6
@@ -95,18 +95,7 @@ export function excavate(batches: Batch[], shells: number[][]) {
         continue
       for (let k = pending; k < i; k++) out.push(v[k])
       pending = i + 21
-      cut(
-        [
-          [v[i], v[i + 1], z],
-          [v[i + 7], v[i + 8], v[i + 9]],
-          [v[i + 14], v[i + 15], v[i + 16]],
-        ],
-        near,
-        0,
-        out,
-        v,
-        i + 3,
-      )
+      cut([v.slice(i, i + 6), v.slice(i + 7, i + 13), v.slice(i + 14, i + 20)], near, 0, out, v[i + 6])
     }
     if (!pending) continue
     for (let k = pending; k < v.length; k++) out.push(v[k])

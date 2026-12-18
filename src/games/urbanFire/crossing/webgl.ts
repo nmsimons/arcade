@@ -59,6 +59,7 @@ void main(){
   // Sample fine grain below Nyquist even at the performance resolution.
   float speck = noise(p*.25);
   vec3 normal=normalize(cross(dFdy(world),dFdx(world)));
+  vec3 lightDir=normalize(vec3(-.82,-.57,1.));
   if(material == 1){
     float slope = noise(p/140.)*.13 + noise(p/36.)*.065;
     c += vec3(1.,.86,.48)*(slope+noise(p/8.)*.06 + speck*.048);
@@ -76,19 +77,28 @@ void main(){
   } else if(material==7){
     float wobble=noise(p/25.)*2.1+noise(p/8.)*.85;
     float across=abs(color.r*255.-128.+wobble);
-    float edge=across-color.g*255.+noise(p/5.)*3.;
+    bool turn=color.g>.5;
+    float edge=(turn?color.g*255.-240.:across-color.g*255.)+noise(p/5.)*3.;
     float wheel=abs(across-11.);
-    float wear=color.b*(1.-smoothstep(1.5,6.,wheel));
+    // Match the packed pavement distance and the flat asphalt shading.
+    float road=(color.b*255.-127.)/4.;
+    float wear=(turn?1.:smoothstep(0.,24.,road))*(1.-smoothstep(1.5,6.,wheel));
     float grit=noise(p/6.)*.11+noise(p/29.)*.12+speck*.095;
     vec3 clay=vec3(.61,.48,.31)+grit;
     clay+=vec3(.105,.115,.10)*wear*(.85+noise(p/15.)*.55);
     clay-=vec3(.10,.06,.02)*smoothstep(-9.,0.,edge);
     c=mix(clay,vec3(.47,.53,.32)+grit*.6,smoothstep(-2.,3.,edge));
+    if(color.b>0. && road<30.){
+      float drift=noise(p/11.)*7.+noise(p/3.)*6.+noise(p/1.25)*8.;
+      vec3 tar=vec3(55.,68.,71.)*(.66+.56*lightDir.z)/255.+speck*.047+noise(p/24.)*.025;
+      if(turn) tar+=vec3(.21,.154,.076)*wear*smoothstep(-29.,6.,road+drift)*(1.-smoothstep(-6.,3.,edge))*(.9+grit*3.);
+      c=mix(tar,c,smoothstep(-8.,17.,road+drift));
+    }
   } else if(material==6){
     float rut = noise(p/6.)*.26 + noise(p/16.)*.2 + speck*.15;
     c += vec3(1.,.88,.69)*(rut + .038*(world.z-2.9));
   } else if(material!=5){
-    float sun=max(0.,dot(normal,normalize(vec3(-.82,-.57,1.))));
+    float sun=max(0.,dot(normal,lightDir));
     c *= .66 + .56*sun;
     c += speck*.047 + noise(p/24.)*.025;
   }

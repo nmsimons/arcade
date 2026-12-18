@@ -35,7 +35,7 @@ export function projectVehicle(point: V3, angles: V3): Vector2 {
   return { x: p[0] * scale, y: p[1] * scale }
 }
 export const vehicleDamage = (vehicle: Vehicle, kind: VehicleKind) =>
-  'health' in vehicle ? clamp(1 - vehicle.health / (kind === 'jeep' ? JEEP_MAX_HEALTH : 2), 0, 1) : 0
+  'health' in vehicle ? clamp(1 - vehicle.health / (kind === 'jeep' ? JEEP_MAX_HEALTH : 'scout' in vehicle && vehicle.scout ? 1 : 2), 0, 1) : 0
 
 // Presentation owns its clock and particles. Drawing cannot advance combat or
 // consume its random sequence, and pausing leaves every visual exactly still.

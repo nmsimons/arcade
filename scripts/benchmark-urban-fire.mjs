@@ -30,6 +30,7 @@ const plugins=[{
       return code.replace(/export function create(?:Tank|Helicopter)Reinforcements[^\r\n]*\{/g,'$&\n  wave=5;')
     // A controlled load fixture keeps combat running for the whole sample.
     // It changes initial armor, not enemy behavior, physics, or rendering.
+    if(relative==='src/games/urbanFire/arcade/battle.ts')return code.replace('health: 4,','health: 99,')
     if(relative==='src/games/UrbanFireGame.tsx')return code.replaceAll('health: JEEP_MAX_HEALTH','health: 99')
   },
 }]

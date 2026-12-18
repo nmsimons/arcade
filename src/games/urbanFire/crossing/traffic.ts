@@ -16,7 +16,7 @@ export const tankMass = 12
 type Pose = Vector2 & { angle: number }
 type BusAt = (route: Route, travel: number) => Pose
 type Mobile = { body: CivilianVehicle; model: Structure; index: number }
-function body(b: Structure, i: number) {
+export function trafficBody(b: Structure, i: number) {
   const rail = ['diesel', 'hopper', 'tanker', 'boxcar'].includes(b.kind)
   const car = createCivilianBody({
     ...b,
@@ -57,7 +57,7 @@ function trafficWorld(region: Region, gateOpen: () => boolean) {
 }
 
 export function createTraffic(region: Region, progress: Operation['progress'], at: BusAt) {
-  const models: Mobile[] = region.vehicles.map((model, index) => ({ model, index, body: body(model, index) }))
+  const models: Mobile[] = region.vehicles.map((model, index) => ({ model, index, body: trafficBody(model, index) }))
   const buses = [0, level.convoy.spacing].map((gap) => {
     const p = at(progress.route ?? 'central', progress.convoy - gap)
     const car = createCivilianBody({

@@ -5,8 +5,11 @@ import type { Part, V3 } from '../../model3d'
 import { vehiclePose } from '../appearance.ts'
 import type { VehicleVisuals } from '../appearance'
 import { jeepParts, tankParts, helicopterParts } from '../vehicleModels.ts'
-import { inView } from '../spatial.ts'
-import type { Operation } from './operation'
+import { dropInView, inView } from '../spatial.ts'
+import type { ServiceState } from './garages'
+import type { Tank, Helicopter } from '../types'
+import type { Traffic } from './traffic'
+import { TANK_DROP } from '../reinforcements.ts'
 import { eastGate } from './region.ts'
 import { deckHeight } from './camera.ts'
 import type { Camera } from './camera'
@@ -101,7 +104,14 @@ const brake = bevel(
 
 // Expand the articulated Arcade meshes into a single small dynamic batch.
 // Model coordinates point down along Z. The landscape uses positive height.
-export function actorGeometry(s: Operation, v: VehicleVisuals, view: Camera) {
+export type ActorScene = ServiceState & {
+  tanks: Tank[]
+  helicopters: Helicopter[]
+  region: { jeepScale: number }
+  progress: { elapsed: number; route?: string | null }
+  traffic: { buses?: Traffic['buses']; models: Traffic['models'] }
+}
+export function actorGeometry(s: ActorScene, v: VehicleVisuals, view: Camera) {
   const data: number[] = []
   function polygon(points: V3[], paint: number, material = 4, flash = 0) {
     const r = (paint >> 16) / 255 + flash,
@@ -143,11 +153,18 @@ export function actorGeometry(s: Operation, v: VehicleVisuals, view: Camera) {
     }
   }
   for (const actor of s.tanks) {
-    if (actor.state !== 'active' || !inView(view.bounds, actor.pos, 50)) continue
+    if (actor.state === 'exploding' || (actor.arrival && actor.arrival.elapsed < 0)) continue
+    const height = actor.arrival?.height ?? 0
+    if (!dropInView(view.bounds, actor.pos, height, 50)) continue
+    // Follow the suspension lines in screen space while the falling hull
+    // casts a moving shadow. Compress the suspension briefly on touchdown.
+    const center = height ? { x: actor.pos.x, y: actor.pos.y - height * 0.8 } : actor.pos
     const pose = vehiclePose(v, actor)
     const parts = tankParts(actor, pose, v.time)
     const lift = deckHeight(actor.pos) + 4 + pose.lift
-    model(parts, actor.pos, actor.angle, lift, pose.roll, pose.pitch, pose.hit)
+    const t = actor.arrival?.landed ? actor.arrival.elapsed - TANK_DROP.descent : 0
+    const bounce = Math.sin(t * 15) ** 2 * Math.exp(-t * 5) * 3
+    model(parts, center, actor.angle, lift + height + bounce, pose.roll, pose.pitch, pose.hit)
   }
   function frame(p: { x: number; y: number; angle: number }, base: number, roll = 0, pitch = 0) {
     const a = Math.cos(p.angle),
@@ -173,7 +190,7 @@ export function actorGeometry(s: Operation, v: VehicleVisuals, view: Camera) {
       }
     }
   }
-  for (const bus of s.traffic.buses) {
+  for (const bus of s.traffic.buses ?? []) {
     const p = { ...bus.pos, angle: bus.angle }
     const gap = bus.gap
     if (!inView(view.bounds, p, 60)) continue
@@ -210,7 +227,7 @@ export function actorGeometry(s: Operation, v: VehicleVisuals, view: Camera) {
     for (const sign of [-1, 1])
       box(19, sign * 3 - 1.5, 23, 3, 3, 0.6, Math.sin(s.progress.elapsed * 9 + gap) * sign > 0 ? 0xffbc47 : 0x96522d)
   }
-  if (s.progress.route !== 'east' && inView(view.bounds, eastGate, 125)) {
+  if (s.progress.route !== undefined && s.progress.route !== 'east' && inView(view.bounds, eastGate, 125)) {
     const box = frame({ ...eastGate, angle: 0 }, 4.6)
     box(0, 0, 0, eastGate.width, eastGate.height, 14, 0x29322f)
     for (let i = 0; i < 7; i++) box(3 + i * 16, 0, 0, 8, eastGate.height + 0.5, 15, 0xea8058)
@@ -240,7 +257,7 @@ export function actorGeometry(s: Operation, v: VehicleVisuals, view: Camera) {
   // Aircraft cast shadows even while just outside the camera.
   const airStart = data.length / 7
   for (const heli of s.helicopters) {
-    if (heli.state !== 'active' || !inView(view.bounds, heli.pos, shadowMargin + 32)) continue
+    if (heli.state === 'exploding' || !inView(view.bounds, heli.pos, shadowMargin + 32)) continue
     const pose = vehiclePose(v, heli)
     model(helicopterParts(heli), heli.pos, heli.angle, flightHeight, pose.roll, pose.pitch, pose.hit)
   }

@@ -11,7 +11,7 @@ function randomAt(x: number, y: number) {
 
 // Scorch marks on roofs and in parking bays stay flat. Ground blasts
 // have a sunken floor, a steep bank and a broken crown of displaced soil.
-function blast(mesh: Mesh, x: number, y: number, r: number, z: number, kind: 'roof' | 'wreck' | 'crater') {
+export function blast(mesh: Mesh, x: number, y: number, r: number, z: number, kind: 'roof' | 'wreck' | 'crater') {
   const crater = kind === 'crater'
   const random = randomAt(x, y)
   const { quad, rect, vertex } = mesh
@@ -266,8 +266,11 @@ export function neighborhood(mesh: Mesh, { parking, terrain }: Region) {
 }
 
 export function parkedVehicle(mesh: Mesh, b: Structure, index: number) {
-  const { rect, solid } = mesh
-  const { x, y, kind } = b
+  // Fit the standard 17 × 35 model to the physical footprint of each car.
+  const sx = b.width / 17, sy = b.height / 35
+  const rect: Mesh['rect'] = (x, y, w, h, ...args) => mesh.rect(b.x + x * sx, b.y + y * sy, w * sx, h * sy, ...args)
+  const solid: Mesh['solid'] = (x, y, w, h, ...args) => mesh.solid(b.x + x * sx, b.y + y * sy, w * sx, h * sy, ...args)
+  const { kind } = b
   const wreck = kind === 'wreck',
     ambulance = kind === 'ambulance'
   const paint = wreck
@@ -275,22 +278,22 @@ export function parkedVehicle(mesh: Mesh, b: Structure, index: number) {
     : ambulance
       ? 0xf1edda
       : [0x9e503b, 0x789597, 0xb4b498, 0x436078, 0xb88b4a, 0x446b59][index % 6]
-  for (const dy of [5, 24]) solid(x, y + dy, 17, 6, 4, 0x232723)
-  solid(x + 1, y, 15, 35, 8, paint, 3)
-  solid(x + 2, y + 6, 13, 24, 11, wreck ? 0x201f1c : 0x253741, 8)
-  if (!wreck) rect(x + 3, y + 7, 11, 3, 0x6c9398, 11.2)
-  solid(x + 3, y + 11, 11, ambulance ? 23 : 14, 14, paint, 11)
+  for (const dy of [5, 24]) solid(0, dy, 17, 6, 4, 0x232723)
+  solid(1, 0, 15, 35, 8, paint, 3)
+  solid(2, 6, 13, 24, 11, wreck ? 0x201f1c : 0x253741, 8)
+  if (!wreck) rect(3, 7, 11, 3, 0x6c9398, 11.2)
+  solid(3, 11, 11, ambulance ? 23 : 14, 14, paint, 11)
   if (ambulance) {
-    rect(x + 4, y + 20, 9, 3, 0xc34432, 15)
-    rect(x + 7, y + 17, 3, 9, 0xc34432, 15)
-    rect(x + 4, y + 12, 9, 2, 0x518790, 15)
+    rect(4, 20, 9, 3, 0xc34432, 15)
+    rect(7, 17, 3, 9, 0xc34432, 15)
+    rect(4, 12, 9, 2, 0x518790, 15)
   } else if (wreck) {
-    rect(x + 4, y + 13, 8, 10, 0x252420, 15)
-    rect(x + 2, y + 2, 11, 2, 0x665849, 10)
+    rect(4, 13, 8, 10, 0x252420, 15)
+    rect(2, 2, 11, 2, 0x665849, 10)
   }
   for (const dx of [2, 11]) {
-    rect(x + dx, y, 4, 2, wreck ? 0x272a22 : 0xe6d8ac, 8.3)
-    rect(x + dx, y + 33, 4, 2, 0x9c3c32, 8.3)
+    rect(dx, 0, 4, 2, wreck ? 0x272a22 : 0xe6d8ac, 8.3)
+    rect(dx, 33, 4, 2, 0x9c3c32, 8.3)
   }
 }
 

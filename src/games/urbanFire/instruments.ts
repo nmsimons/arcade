@@ -1,4 +1,4 @@
-import { HIT_FLASH_MS, sight } from './combat.ts'
+import { HIT_FLASH_MS } from './combat.ts'
 import type { Battlefield } from './combat'
 import { MISSION_WAVES, RESUPPLY_SECONDS } from './mission.ts'
 import type { Mission } from './mission'
@@ -43,64 +43,6 @@ function pointer(ctx: CanvasRenderingContext2D, angle: number, color: string) {
 
 export type Display = Battlefield & { bullets: Bullet[]; kits: RepairKit[]; armor: ArmorUpgrade[] }
 
-export function drawSight(ctx: CanvasRenderingContext2D, field: Battlefield, scale: number) {
-  const { jeep } = field
-  const { hit, distance } = sight(field)
-  const aligned = hit?.kind === 'actor'
-  ctx.save()
-  ctx.rotate(jeep.angle)
-  // Two short rear corners keep the scout visible against rubble or smoke,
-  // and leave the barrel, windshield and steering wheels unobscured.
-  ctx.beginPath()
-  for (const side of [-1, 1]) {
-    ctx.moveTo(-7*scale, side*15*scale)
-    ctx.lineTo(-15*scale, side*15*scale)
-    ctx.lineTo(-15*scale, side*10*scale)
-  }
-  stroke(ctx, mint, 1.5)
-  const start = 20 * scale + 3
-  const end = Math.min(distance, aligned ? 620 : 135) * scale
-  // A slit at the muzzle shows blocked fire even when pressed nose to cover.
-  if (end < start + 6) {
-    ctx.beginPath()
-    ctx.moveTo(start, -5)
-    ctx.lineTo(start, 5)
-    stroke(ctx, aligned ? amber : coral)
-  } else {
-    ctx.beginPath()
-    for (let x = start; x < end - 8; x += 12) {
-      ctx.moveTo(x, 0)
-      ctx.lineTo(x + 3, 0)
-    }
-    stroke(ctx, aligned ? amber : '#fff5d3cb', 1.5)
-    ctx.beginPath()
-    ctx.moveTo(end - 4, -5)
-    ctx.lineTo(end, 0)
-    ctx.lineTo(end - 4, 5)
-    stroke(ctx, aligned ? amber : paper)
-  }
-  ctx.restore()
-  if (aligned) {
-    const { pos } = hit.actor
-    const x = (pos.x - jeep.pos.x)*scale, y = (pos.y - jeep.pos.y)*scale
-    const r = 24*scale
-    ctx.beginPath()
-    for (const a of [-1, 1]) for (const b of [-1, 1]) {
-      ctx.moveTo(x + a*(r-6), y + b*r)
-      ctx.lineTo(x + a*r, y + b*r)
-      ctx.lineTo(x + a*r, y + b*(r-6))
-    }
-    stroke(ctx, amber)
-  }
-  if (jeep.hitFlash > 0 && jeep.hitBearing !== undefined) {
-    const strength = jeep.hitFlash / HIT_FLASH_MS
-    ctx.globalAlpha = Math.sqrt(strength)
-    ctx.beginPath()
-    ctx.arc(0, 0, 28*scale + 12*strength, jeep.hitBearing - .85, jeep.hitBearing + .85)
-    stroke(ctx, '#ff7856', 4)
-  }
-}
-
 // Enemy plate count and a double chevron while their weapon is preparing.
 // Visible bearings are tied to the hull, never the shadow of a falling tank.
 export function drawThreat(ctx: CanvasRenderingContext2D, actor: Tank | Helicopter, dx:number, dy:number,
@@ -138,16 +80,21 @@ function panel(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h
   ctx.fillRect(x,y,3,h)
 }
 
-export function drawInstruments(ctx: CanvasRenderingContext2D, field: Display, width: number, height: number,
+type ArcadeDisplay = Battlefield & { bullets: Bullet[]; progress: { armor: number; weapon: number } }
+export function drawInstruments(ctx: CanvasRenderingContext2D, field: Display | ArcadeDisplay, width: number, height: number,
   scale: number, score: number, wave: number, mission?: Mission) {
+  const loadout = 'progress' in field ? field.progress : undefined
   const { jeep, tanks, helicopters } = field
   ctx.save()
   ctx.lineJoin = 'round'
   let active = 0, inbound = 0
-  if (jeep.state === 'active') {
+  if (jeep.state === 'active' && jeep.hitFlash > 0 && jeep.hitBearing !== undefined) {
+    const strength = jeep.hitFlash / HIT_FLASH_MS
     ctx.save()
-    ctx.translate(width/2, height/2)
-    drawSight(ctx, field, scale)
+    ctx.globalAlpha = Math.sqrt(strength)
+    ctx.beginPath()
+    ctx.arc(width/2, height/2, 28*scale + 12*strength, jeep.hitBearing - .85, jeep.hitBearing + .85)
+    stroke(ctx, '#ff7856', 4)
     ctx.restore()
   }
   for (const actor of [...tanks, ...helicopters]) {
@@ -180,13 +127,13 @@ export function drawInstruments(ctx: CanvasRenderingContext2D, field: Display, w
     stroke(ctx,color,medical ? 3 : 2)
     ctx.restore()
   }
-  if (rest || damaged) for (const item of field.armor) supply(item, steel, false)
-  if (damaged) for (const item of field.kits) supply(item, mint, true)
+  if ('armor' in field && (rest || damaged)) for (const item of field.armor) supply(item, steel, false)
+  if ('kits' in field && damaged) for (const item of field.kits) supply(item, mint, true)
 
   const pad = width < 600 ? 7 : 16
   const compact = width < 410
   const font = compact ? 11 : 13
-  const left = compact ? 179 : 218, right = compact ? 90 : Math.min(196, Math.max(120, jeep.health*17 + 32))
+  const left = compact ? 179 : 218, right = compact ? 90 : loadout ? 154 : Math.min(196, Math.max(120, jeep.health*17 + 32))
   const a = width - pad - right
   panel(ctx, pad, pad, left, 55, amber)
   ctx.font = 'bold ' + font + 'px ui-monospace, Menlo, monospace'
@@ -200,10 +147,10 @@ export function drawInstruments(ctx: CanvasRenderingContext2D, field: Display, w
   const accent = critical ? coral : jeep.health > JEEP_MAX_HEALTH ? steel : mint
   panel(ctx, a, pad, right, 55, accent)
   ctx.fillStyle = critical ? coral : paper
-  ctx.fillText(`ARMOR ${jeep.health}`, a+12, pad+17, right-22)
-  const slots = Math.min(12, Math.max(JEEP_MAX_HEALTH, jeep.health)), step = (right-22)/slots
+  ctx.fillText(loadout ? `ARMOR ${jeep.health}/${loadout.armor}  GUN ${loadout.weapon+1}` : `ARMOR ${jeep.health}`, a+12, pad+17, right-22)
+  const slots = Math.min(12, loadout?.armor ?? Math.max(JEEP_MAX_HEALTH, jeep.health)), step = (right-22)/slots
   for (let i = 0; i < slots; i++) {
-    ctx.fillStyle = i >= jeep.health ? '#44504c' : critical ? coral : i >= JEEP_MAX_HEALTH ? steel : mint
+    ctx.fillStyle = i >= jeep.health ? '#44504c' : critical ? coral : i >= (loadout ? 4 : JEEP_MAX_HEALTH) ? steel : mint
     ctx.fillRect(a+12+i*step,pad+34,step-3,8)
   }
   if (rest || wave === MISSION_WAVES) {

@@ -5,6 +5,13 @@ import type { Operation } from './operation.ts'
 import type { Mesh } from './mesh.ts'
 
 export type Bay = Vector2 & { angle: number; id: string; truck?: number }
+// A district can run the workshop without owning campaign objectives or a checkpoint.
+export type ServiceState = Pick<Operation, 'jeep' | 'dock' | 'serviceTime' | 'garageHints' | 'flash' | 'messageTime' | 'savePending'> & {
+  region: { garages: Bay[] }
+  traffic: { models: { body: import('../civilianVehicles').CivilianVehicle }[] }
+  progress: Pick<Operation['progress'], 'armor' | 'weapon' | 'serviced'>
+  cues: { push(sound: 'armorPickup' | 'repairPickup'): void }
+}
 export const serviceSeconds = 1.9
 export const truckDeck = 52
 
@@ -36,12 +43,12 @@ export function buildBay(b: Frontage, blocks: Structure[], vehicles: Structure[]
 }
 
 // The ramp belongs to the truck. A shunt moves the usable bay as well.
-export function bayPose(s: Operation, bay: Bay) {
+export function bayPose(s: ServiceState, bay: Bay) {
   if (bay.truck === undefined) return bay
   const { pos, angle } = s.traffic.models[bay.truck].body
   return { x: pos.x - Math.cos(angle) * truckDeck, y: pos.y - Math.sin(angle) * truckDeck, angle: angle + Math.PI / 2 }
 }
-export function benefit(s: Operation, bay: Bay) {
+export function benefit(s: ServiceState, bay: Bay) {
   const p = s.progress
   if (!p.serviced.includes(bay.id)) {
     if (bay.truck === undefined && p.armor < 6) return 'Armor plate'
@@ -49,7 +56,7 @@ export function benefit(s: Operation, bay: Bay) {
   }
   return ''
 }
-export function service(s: Operation, dt: number) {
+export function service(s: ServiceState, dt: number) {
   const j = s.jeep,
     p = s.progress
   let dock: Bay | undefined
@@ -86,6 +93,7 @@ export function service(s: Operation, dt: number) {
     if (dock.truck === undefined) p.armor++
     else p.weapon++
   }
+  s.garageHints = false
   s.flash = upgrade ? upgrade + ' installed · Armor restored' : 'Repairs complete'
   s.messageTime = 3
   j.health = p.armor

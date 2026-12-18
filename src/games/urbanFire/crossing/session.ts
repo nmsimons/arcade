@@ -1,3 +1,4 @@
+import { syncGarageHints } from '../garageHints'
 import { serviceSeconds } from './garages'
 import { AdaptiveLighting } from '../../jumping/adaptiveLighting'
 import { resolutionKey, renderSize, type Resolution } from './resolution'
@@ -20,6 +21,7 @@ export type Mode = 'briefing' | 'confirm' | 'playing' | 'map' | 'paused' | 'lost
 export type Screen = {
   mode: Mode
   progress: Operation['progress']
+  garageHints: boolean
   saved: boolean
   temporary: boolean
   resolution: Resolution
@@ -73,6 +75,7 @@ export function mountCrossing(
     saved = structuredClone(s.progress)
     s.savePending = false
     if (test) return
+    syncGarageHints(s)
     try {
       localStorage.setItem(saveKey, JSON.stringify(saved))
       temporary = false
@@ -81,7 +84,9 @@ export function mountCrossing(
     }
   }
   function updateMenu() {
+    if (!test) syncGarageHints(s)
     report({
+      garageHints: s.garageHints,
       mode,
       progress: structuredClone(s.progress),
       saved: !!saved && saved.stage !== 'complete',

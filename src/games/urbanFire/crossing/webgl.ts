@@ -4,7 +4,8 @@ import { landscape, vehicleMeshes } from './landscape.ts'
 import { actorGeometry, shadowMargin } from './actors.ts'
 import type { Camera } from './camera'
 import type { Region } from './region'
-import type { Operation } from './operation'
+import type { ActorScene } from './actors'
+import type { Batch } from './mesh'
 import type { VehicleVisuals } from '../appearance'
 
 // Center the light depth range at 96 to cover water through banked rotors.
@@ -121,6 +122,10 @@ function overlaps(a: Bounds, b: Bounds) {
 }
 
 export function createLandscape(gl: WebGL2RenderingContext, region: Region, shadowSize = 2048) {
+  return createBattleRenderer(gl, landscape(region), vehicleMeshes(region), shadowSize)
+}
+
+export function createBattleRenderer(gl: WebGL2RenderingContext, terrainCells: Batch[], vehicles: Batch[], shadowSize: number) {
   function link(vs: string, fs: string) {
     const program = gl.createProgram()
     for (const [type, source] of [
@@ -214,9 +219,8 @@ export function createLandscape(gl: WebGL2RenderingContext, region: Region, shad
     terrain = mesh(true)
   // Static paint is authored in RGB8. Keep full floats for moving vehicles
   // whose hit flashes can exceed 1, and for all world coordinates.
-  const batches = landscape(region)
-  const staticCount = batches.length
-  batches.push(...vehicleMeshes(region))
+  const batches = terrainCells.concat(vehicles)
+  const staticCount = terrainCells.length
   const data = new Uint8Array(batches.reduce((n, b) => n + b.vertices.length / 7, 0) * 16)
   const positions = new Float32Array(data.buffer)
   let offset = 0
@@ -242,7 +246,7 @@ export function createLandscape(gl: WebGL2RenderingContext, region: Region, shad
   }
   const shadowPose = uniforms(depth),
     litPose = uniforms(program)
-  function drawCells(bounds: Bounds, s: Operation, u: ReturnType<typeof uniforms>) {
+  function drawCells(bounds: Bounds, s: ActorScene, u: ReturnType<typeof uniforms>) {
     gl.bindVertexArray(terrain.vao)
     let from = 0,
       to = 0
@@ -269,7 +273,7 @@ export function createLandscape(gl: WebGL2RenderingContext, region: Region, shad
   }
   return {
     resizeShadow,
-    draw(view: Camera, s: Operation, v: VehicleVisuals) {
+    draw(view: Camera, s: ActorScene, v: VehicleVisuals) {
       const { vertices: live } = actorGeometry(s, v, view),
         count = live.length / 7
       gl.bindBuffer(gl.ARRAY_BUFFER, actors.buffer)

@@ -62,6 +62,7 @@ export type Jeep = {
 export type Tank = {
   pos: Vector2; vel: Vector2; angle: number; turretAngle: number; health: number
   state: 'incoming' | 'active' | 'exploding'; explodeTime: number; shootCooldown: number
+  scout?: boolean
   trackOffset: number; losTimeMs: number; role: number; brain: TankBrain
   recoil: number
   arrival?: Airdrop

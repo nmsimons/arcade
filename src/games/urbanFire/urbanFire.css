@@ -39,8 +39,8 @@
   .urban-help { margin-top: 20px; padding-top: 14px; }
 }
 @media (prefers-reduced-motion: reduce) { .urban-menu .urban-button { transition: none; } }
-.game-entry.entry-urban .entry-actions { gap: clamp(8px, 2vw, 16px); }
-.game-entry.entry-urban .entry-actions button { min-width: 0; padding-inline: clamp(7px, 2vw, 22px); }
+.game-entry.entry-urban .entry-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 460px; gap: clamp(8px, 1.4vw, 14px); }
+.game-entry.entry-urban .entry-actions button { min-width: 0; padding-inline: clamp(4px, 1vw, 12px); }
 @media (max-width: 480px) {
   .game-entry.entry-urban .entry-actions button { font-size: 12px; letter-spacing: 0; }
 }

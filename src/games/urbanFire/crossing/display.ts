@@ -15,7 +15,9 @@ import { missionTime } from '../mission.ts'
 import type { VehicleVisuals } from '../appearance'
 import { distance } from '../navigation.ts'
 import type { Vector2 } from '../types'
-import { convoyLimit, holdingAt, order } from './operation.ts'
+import { convoyLimit, holdingAt, order, streakSeconds } from './operation.ts'
+import type { Battlefield } from '../combat'
+import type { ServiceState } from './garages'
 import type { Operation } from './operation'
 import { districtAt, labels, level, site, sites } from './region.ts'
 import { bayPose, benefit, serviceSeconds } from './garages.ts'
@@ -43,38 +45,46 @@ function direction(c: Context, dx: number, dy: number, color: string, caption = 
   if (caption) tag(c, b.x, b.y + (dy > 0 ? -22 : 22), caption, color)
 }
 
-function showBays(c: Context, s: Operation, view: Camera) {
+export function showBays(c: Context, s: ServiceState, view: Camera, showDistant = false) {
   const { width: w, height: h } = c.canvas
-  const j = s.jeep
-  if (j.state !== 'active') return
+  const { jeep, dock, serviceTime, garageHints } = s
+  if (jeep.state !== 'active') return
+
+  // Active work and interruptions stay visible after the player learns the bays.
+  if (dock && serviceTime < serviceSeconds) {
+    if (!garageHints && !serviceTime && !jeep.hitFlash) return
+    const color = dock.truck === undefined ? mint : amber
+    const upgrade = benefit(s, dock)
+    const text =
+      serviceTime > 0
+        ? upgrade
+          ? (jeep.health < s.progress.armor ? 'Repairing + ' : 'Installing ') + upgrade.toLowerCase()
+          : 'Repairing jeep'
+        : jeep.hitFlash > 0
+          ? 'Service interrupted'
+          : 'Stop for service'
+    const top = h / 2 + Math.max(48, Math.min(view.scale * 34, h / 2 - 150))
+    tag(c, w / 2, top, text, color)
+    c.fillStyle = ink
+    c.fillRect(w / 2 - 72, top + 9, 144, 6)
+    c.fillStyle = color
+    c.fillRect(w / 2 - 72, top + 9, (144 * serviceTime) / serviceSeconds, 6)
+    return
+  }
+
+  if (!garageHints) return
   for (const bay of s.region.garages) {
-    if (s.dock && s.dock !== bay && s.serviceTime < serviceSeconds) continue
+    if (bay === dock) continue
     const pad = bayPose(s, bay)
-    const range = distance(j.pos, pad)
-    if (range > 350) continue
+    const range = distance(jeep.pos, pad)
+    if (range > 350 && !showDistant) continue
     const { x, y } = view.project(pad)
-    const color = bay.truck === undefined ? mint : amber
+    const mobile = bay.truck !== undefined
+    const color = mobile ? amber : mint
     const upgrade = benefit(s, bay)
-    if (s.dock === bay) {
-      if (s.serviceTime >= serviceSeconds) {
-        if (s.messageTime <= 0)
-          tag(c, w / 2, h / 2 + 48, j.health === s.progress.armor ? 'Ready · Full armor' : 'Re-enter to repair', color)
-        continue
-      }
-      const text =
-        s.serviceTime > 0
-          ? upgrade
-            ? (j.health < s.progress.armor ? 'Repairing + ' : 'Installing ') + upgrade.toLowerCase()
-            : 'Repairing jeep'
-          : j.hitFlash > 0
-            ? 'Service interrupted'
-            : 'Stop for service'
-      const top = h / 2 + Math.max(48, Math.min(view.scale * 34, h / 2 - 150))
-      tag(c, w / 2, top, text, color)
-      c.fillStyle = ink
-      c.fillRect(w / 2 - 72, top + 9, 144, 6)
-      c.fillStyle = color
-      c.fillRect(w / 2 - 72, top + 9, (144 * s.serviceTime) / serviceSeconds, 6)
+    if (range > 350) {
+      if (Math.abs(x) <= w / 2 - 18 && Math.abs(y) <= h / 2 - 40)
+        tag(c, w / 2 + x, h / 2 + y - (mobile ? 30 : 37) * view.scale, upgrade ? (mobile ? 'W' : 'A') : '+', color)
       continue
     }
     const u = w / 2 + x,
@@ -83,6 +93,35 @@ function showBays(c: Context, s: Operation, view: Camera) {
     const name = upgrade || 'Repairs'
     tag(c, u, v, range < 115 ? 'Park here · ' + name : name, color, range < 115 ? 12 : 10)
   }
+}
+
+export function drawCombat(c: Context, s: Battlefield & Pick<Operation, 'bullets' | 'debris'>, visuals: VehicleVisuals, view: Camera) {
+  const j = s.jeep
+  const visible = (a: Vector2) => inView(view.bounds, a, 95)
+  for (const actor of [j, ...s.tanks, ...s.helicopters]) {
+    if (!visible(actor.pos)) continue
+    const heli = 'rotorAngle' in actor
+    if (actor.state === 'incoming') continue
+    if (actor.state !== 'active') {
+      drawExplosion(c, actor.pos, actor.explodeTime, actor === j ? 1500 : 1000)
+      continue
+    }
+    const recoil = 'recoil' in actor ? actor.recoil : vehiclePose(visuals, actor).recoil
+    if (recoil <= 0.02) continue
+    const tank = 'turretAngle' in actor
+    const angle = tank ? actor.turretAngle : actor.angle
+    const reach = tank ? 29 - recoil * 3 : heli ? 16 - recoil * 2 : 18 - recoil * 1.5
+    drawMuzzleBurst(
+      c,
+      { x: actor.pos.x + reach * Math.cos(angle), y: actor.pos.y + reach * Math.sin(angle) },
+      angle,
+      recoil,
+    )
+  }
+  for (const b of s.bullets) drawProjectile(c, b)
+  drawDamageSmoke(c, visuals.smoke)
+  drawDamageParticles(c, visuals.sparks)
+  drawImpactDebris(c, s.debris)
 }
 
 export function drawOverlay(
@@ -119,34 +158,13 @@ export function drawOverlay(
     c.stroke()
     c.setLineDash([])
   }
-  for (const actor of [j, ...s.tanks, ...s.helicopters]) {
-    if (!visible(actor.pos)) continue
-    const heli = 'rotorAngle' in actor
-    if (actor.state !== 'active') {
-      drawExplosion(c, actor.pos, actor.explodeTime, actor === j ? 1500 : 1000)
-      continue
-    }
-    const recoil = 'recoil' in actor ? actor.recoil : vehiclePose(visuals, actor).recoil
-    if (recoil <= 0.02) continue
-    const tank = 'turretAngle' in actor
-    const angle = tank ? actor.turretAngle : actor.angle
-    const reach = tank ? 29 - recoil * 3 : heli ? 16 - recoil * 2 : 18 - recoil * 1.5
-    drawMuzzleBurst(
-      c,
-      { x: actor.pos.x + reach * Math.cos(angle), y: actor.pos.y + reach * Math.sin(angle) },
-      angle,
-      recoil,
-    )
-  }
-  for (const b of s.bullets) drawProjectile(c, b)
-  drawDamageSmoke(c, visuals.smoke)
-  drawDamageParticles(c, visuals.sparks)
-  drawImpactDebris(c, s.debris)
+  drawCombat(c, s, visuals, view)
   c.restore()
   for (const id of sites) {
     const pos = site(id)
     if (!visible(pos) || !padVisible(s, id) || (id === p.checkpoint && id !== target)) continue
     const projected = project(pos)
+    if (id === target && bearing(projected.x, projected.y, w, h).edge) continue
     const u = w / 2 + projected.x,
       v = h / 2 + projected.y - 65 * scale
     if (u < 0 || u > w || v < 15 || v > h - 20 || Math.hypot(u - w / 2, v - h / 2) < 50) continue
@@ -222,6 +240,23 @@ export function drawOverlay(
   }
   c.fillStyle = gold
   c.fillText(mapKey + '  /  MAP', right + 12, a + (compact ? 39 : 62), w - a - right - 20)
+  if (!compact) {
+    c.textAlign = 'right'
+    c.fillStyle = paper
+    c.fillText(String(p.points).padStart(6, '0'), w - a - 12, a + 62, 78)
+  }
+  if (s.streak.count) {
+    const time = (s.streak.until - p.elapsed) / streakSeconds
+    const width = w - right - a
+    const combo = Math.min(4, s.streak.count)
+    const text = (compact ? '' : 'STREAK ') + '×' + combo + '  +' + s.streak.award
+    c.fillStyle = ink
+    c.fillRect(right, a + b + 3, width, 25)
+    c.textAlign = 'center'
+    c.fillStyle = time > 0.25 ? gold : amber
+    c.fillText(text, right + width / 2, a + b + 19)
+    c.fillRect(right, a + b + 26, width * time, 2)
+  }
   if (s.messageTime > 0) tag(c, w / 2, h - 26, s.flash, paper, Math.min(14, (w - 25) / (0.62 * s.flash.length)))
   else if (p.route) {
     const remaining = convoyLimit(p.route) - p.convoy
@@ -238,7 +273,7 @@ export function drawOverlay(
   } else if (!compact) {
     const hint =
       p.stage === 'brief' &&
-      !p.serviced.length &&
+      s.garageHints &&
       p.elapsed < 10 &&
       distance(s.jeep.pos, site('base')) < 200 &&
       s.region.garages.some((b) => b.y < site('base').y && distance(b, site('base')) < 380)

@@ -7,7 +7,7 @@ type Face = (points: V3[], paint: number, material?: number) => void
 
 // Work from opposite corners of the chassis so the silhouettes read from above.
 // Service time is simulation time. Pausing or losing contact also stops the tools.
-export function repairCrew(s: Operation, face: Face) {
+export function repairCrew(s: Pick<Operation, 'jeep' | 'serviceTime' | 'dock'>, face: Face) {
   const { jeep, serviceTime: t } = s
   if (!s.dock || t <= 0 || t >= serviceSeconds || jeep.state !== 'active') return
   const a = jeep.angle

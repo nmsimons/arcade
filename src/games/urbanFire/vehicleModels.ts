@@ -122,7 +122,9 @@ export function tankParts(tank: Tank, pose: VehiclePose, time: number) {
     at: [0,side*13,(pose.suspension[side<0?0:2]+pose.suspension[side<0?1:3])/2] as V3,
   })), ...scars(damage,-4.1)],damage)
   const recoil = tank.recoil*3
-  const top: Part[] = [...armor([TURRET,{...BARREL,at:[-recoil,0,0]},plate(-7,-3,5,6,-8.1,'#9ba99a')],damage),
+  const top: Part[] = [...armor([TURRET,{...BARREL,at:[-recoil,0,0]},...(tank.scout
+    ? [plate(-8,-4,3,8,-8.1,'#ffc453'),plate(-3,-4,2,8,-8.1,'#ffc453')]
+    : [plate(-7,-3,5,6,-8.1,'#9ba99a')])],damage),
     plate(0,-4,3,1.5,-8.1,sensor(charging ? '#ff795f' : '#eaa183',damage,time),true),
     plate(27-recoil,-1,1,2,-7.6,charging ? '#ff9679' : '#85988a',charging)]
   return [...parts,...top.map(part => ({ ...part, at: rotZ(part.at,turret), rotation:[0,0,turret] as V3 }))]

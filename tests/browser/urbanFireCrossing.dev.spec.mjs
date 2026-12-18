@@ -56,7 +56,10 @@ test('The Crossing renders the region, drives to the hospital, pauses on the map
   await advanceSimulation(page, 6000)
   await page.keyboard.up('ArrowUp')
   await page.keyboard.up('Space')
-  expect((await saved()).stage).toBe('cross')
+  const hospital = await saved()
+  expect(hospital.stage).toBe('cross')
+  expect(hospital.points).toBeGreaterThanOrEqual(500)
+  expect(hospital.defeated).toContain(15)
   await page.keyboard.press('p')
   await button(page, 'Urban Fire menu').click()
   await button(page, 'The Crossing').click()
@@ -97,16 +100,22 @@ test('WebGL context loss pauses the operation and restoration rebuilds terrain',
   await expect(page.getByRole('img', { name: 'South River tactical map' })).toBeVisible()
 })
 
-test('Arcade stays available without WebGL', async ({ page }) => {
+test('Both modes explain the WebGL requirement and Arcade can retry', async ({ page }) => {
   await page.addInitScript(() => {
     const get = HTMLCanvasElement.prototype.getContext
     HTMLCanvasElement.prototype.getContext = function (type, ...args) {
-      return type === 'webgl2' ? null : get.call(this, type, ...args)
+      return type === 'webgl2' && !window.allowGraphics ? null : get.call(this, type, ...args)
     }
   })
   await page.goto('/urban-fire?mission=crossing')
   await expect(page.getByRole('heading', { name: 'WebGL 2 required' })).toBeVisible()
   await button(page, 'Urban Fire menu').click()
+  await expect(page.getByRole('heading', { name: 'WebGL 2 required' })).toBeVisible()
+  await expect(button(page, 'Back')).toBeVisible()
+  await button(page, 'Retry').click()
+  await expect(button(page, 'Deploy')).toHaveCount(0)
+  await page.evaluate(() => { window.allowGraphics = true })
+  await button(page, 'Retry').click()
   await button(page, 'Deploy').click()
   await expect(page.getByRole('img', { name: 'Urban Fire battlefield' })).toBeVisible()
 })

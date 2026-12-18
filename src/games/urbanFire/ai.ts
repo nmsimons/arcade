@@ -2,7 +2,7 @@ import { FIELD } from './types.ts'
 import type { Helicopter, Jeep, Tank, Vector2, Wall } from './types'
 import { angleDelta, clamp, clear, distance, openPoint } from './navigation.ts'
 import { CITY } from './cityPlan.ts'
-import { tankTerrainSpeed, vehicleTerrain } from './terrain.ts'
+import { tankTerrainSpeed, vehicleTerrain, type GroundSampler } from './terrain.ts'
 
 export type TankBrain = { goal: Vector2 | null; path: Vector2[]; replan: number }
 export const createTankBrain = (): TankBrain => ({ goal: null, path: [], replan: 0 })
@@ -58,7 +58,7 @@ export function planTank(tank: Tank, squad: Tank[], contact: Contact, walls: Wal
   return { goal: null, path: [] }
 }
 
-export function driveTank(tank: Tank, squad: Tank[], contact: Contact, walls: Wall[], route: Route, dt: number) {
+export function driveTank(tank: Tank, squad: Tank[], contact: Contact, walls: Wall[], route: Route, dt: number, ground?: GroundSampler) {
   if(tank.state!=='active')return
   const brain = tank.brain
   brain.replan -= dt
@@ -75,10 +75,10 @@ export function driveTank(tank: Tank, squad: Tank[], contact: Contact, walls: Wa
     const reverse = Math.abs(angleDelta(desired, tank.angle)) > Math.PI * .7 && distance(tank.pos, waypoint) < 100
     if (reverse) desired += Math.PI
     const diff = angleDelta(desired, tank.angle)
-    tank.angle += clamp(diff, -.95 * dt, .95 * dt)
+    tank.angle += clamp(diff, -(tank.scout ? 3 : .95) * dt, (tank.scout ? 3 : .95) * dt)
     // Pivot before entering a corner. Never shortcut a route through cover.
     const remaining = distance(tank.pos, waypoint)
-    speed = Math.abs(angleDelta(desired, tank.angle)) < .001 ? Math.min(reverse ? 36 : 55, remaining / Math.max(dt, .001)) * (reverse ? -1 : 1) : 0
+    speed = Math.abs(angleDelta(desired, tank.angle)) < .001 ? Math.min(reverse ? 36 : tank.scout ? 108 : 55, remaining / Math.max(dt, .001)) * (reverse ? -1 : 1) : 0
     const probe = Math.sign(speed) * Math.min(Math.abs(speed) * dt * 3, remaining)
     const next = { x: tank.pos.x + Math.cos(tank.angle) * probe, y: tank.pos.y + Math.sin(tank.angle) * probe }
     if (!clear(tank.pos, next, walls, 30)) speed = 0
@@ -95,7 +95,7 @@ export function driveTank(tank: Tank, squad: Tank[], contact: Contact, walls: Wa
       }
     }
   }
-  speed*=tankTerrainSpeed(vehicleTerrain(tank.pos,tank.angle,'tank').roughness)
+  speed*=tankTerrainSpeed(vehicleTerrain(tank.pos,tank.angle,'tank',ground).roughness)
   tank.vel = { x: Math.cos(tank.angle) * speed, y: Math.sin(tank.angle) * speed }
   tank.pos.x = clamp(tank.pos.x + tank.vel.x * dt, 30, FIELD.width - 30)
   tank.pos.y = clamp(tank.pos.y + tank.vel.y * dt, 30, FIELD.height - 30)
@@ -110,7 +110,8 @@ export function aimTank(tank: Tank, jeep: Jeep, squad: Tank[], walls: Wall[], dt
   tank.losTimeMs = visible ? Math.min(2000, tank.losTimeMs + dt * 1000) : 0
   tank.shootCooldown -= dt * 1000
   if (!visible) return null
-  const target = intercept(tank.pos, jeep.pos, jeep.vel, 250)
+  // Light scouts fire directly. Moving across their gun line beats the shot.
+  const target = tank.scout ? jeep.pos : intercept(tank.pos, jeep.pos, jeep.vel, 250)
   const desired = Math.atan2(target.y - tank.pos.y, target.x - tank.pos.x)
   tank.turretAngle += clamp(angleDelta(desired, tank.turretAngle), -1.1 * dt, 1.1 * dt)
   const muzzle = { x: tank.pos.x + Math.cos(tank.turretAngle) * 28, y: tank.pos.y + Math.sin(tank.turretAngle) * 28 }

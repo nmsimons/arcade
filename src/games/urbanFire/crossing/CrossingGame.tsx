@@ -26,6 +26,7 @@ function CrossingRun({ onBack, sounds, openStudio, test }: Props & { openStudio?
   const root = useRef<HTMLDivElement>(null)
   const terrain = useRef<HTMLCanvasElement>(null)
   const overlay = useRef<HTMLCanvasElement>(null)
+  const [attempt, setAttempt] = useState(0)
   const [screen, setScreen] = useState<Screen | null>(null)
   const session = useRef<ReturnType<typeof mountCrossing> | null>(null)
   useEffect(() => {
@@ -35,7 +36,7 @@ function CrossingRun({ onBack, sounds, openStudio, test }: Props & { openStudio?
       game.dispose()
       session.current = null
     }
-  }, [sounds, test])
+  }, [sounds, test, attempt])
   const act = (cmd: Command) => session.current?.command(cmd)
   const mode = screen?.mode
   const close = () => (mode === 'paused' ? act('playing') : mode === 'confirm' ? act('briefing') : onBack())
@@ -92,8 +93,8 @@ function CrossingRun({ onBack, sounds, openStudio, test }: Props & { openStudio?
               <p className="urban-brief">
                 <strong>Get two hospital buses to Meridian Ferry.</strong>
                 <br />
-                Drive south to Civic Hospital. Smash through Central Bridge or scout the narrower crossing at West
-                Locks. Stop in a mint garage for armor or on an amber truck ramp for weapons. Both repair the jeep.
+                Fire south toward Civic Hospital. Watch the side streets for fast scouts. Cross at Central Bridge or
+                West Locks.{screen.garageHints && ' Stop for repairs and upgrades at garages or trucks.'}
               </p>
             )}
             {mode === 'confirm' && (
@@ -104,7 +105,7 @@ function CrossingRun({ onBack, sounds, openStudio, test }: Props & { openStudio?
             {mode === 'lost' && <p className="urban-brief">Waiting for WebGL to recover. Your operation is paused.</p>}
             {mode === 'unsupported' && (
               <p className="urban-brief">
-                The terrain renderer could not start. You can still play Urban Fire in Arcade mode.
+                Urban Fire needs WebGL 2. Enable hardware acceleration and retry. Level Studio still offers a flat planning view.
               </p>
             )}
             {mode === 'complete' && (
@@ -153,6 +154,9 @@ function CrossingRun({ onBack, sounds, openStudio, test }: Props & { openStudio?
                   Graphics · {screen.resolution}
                   {screen.resolution === 'Auto' && screen.reduced ? ' (reduced)' : ''}
                 </button>
+              )}
+              {mode === 'unsupported' && (
+                <button className="urban-button urban-button-primary" onClick={() => setAttempt(n => n + 1)}>Retry</button>
               )}
               {openStudio && (mode === 'briefing' || mode === 'unsupported') && (
                 <button className="urban-button" onClick={openStudio}>

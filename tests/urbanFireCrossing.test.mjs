@@ -635,13 +635,16 @@ test('workshop needs an uninterrupted stop, shows a working crew and only adds a
   service(s, 1)
   assert.equal(s.serviceTime, 0)
   assert.equal(s.jeep.health, 2)
+  assert.equal(s.garageHints, true)
   s.jeep.pos.x -= 80
   service(s, serviceSeconds)
+  assert.equal(s.garageHints, false)
   assert.equal(s.jeep.health, 5)
   assert.equal(geometry().jeepStart, baseline)
   assert.ok(geometry().airStart > unmodified)
   assert.ok(s.savePending)
   const reload = startOperation(region, decodeProgress(JSON.stringify(s.progress)))
+  assert.equal(reload.garageHints, false)
   reload.jeep.health = 1
   reload.jeep.pos = { ...s.jeep.pos }
   service(reload, serviceSeconds)
@@ -661,8 +664,10 @@ test('mobile repairs follow a displaced truck and two distinct upgrades improve 
   service(s, serviceSeconds)
   assert.equal(s.jeep.health, 2)
   assert.equal(s.progress.weapon, 0)
+  assert.equal(s.garageHints, true)
   s.jeep.pos = bayPose(s, a)
   service(s, serviceSeconds)
+  assert.equal(s.garageHints, false)
   assert.equal(s.jeep.health, 4)
   assert.equal(s.progress.weapon, 1)
   const shoot = () => {

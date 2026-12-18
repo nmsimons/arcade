@@ -1,3 +1,4 @@
+import {advanceSimulation} from './helpers/simulation.mjs'
 import {test,expect} from './helpers/test.mjs'
 
 test('normal firing completes five fixture assaults, pause freezes resupply, and victory can restart',async({page},info)=>{
@@ -22,8 +23,8 @@ test('normal firing completes five fixture assaults, pause freezes resupply, and
   })
   await page.clock.install({time:new Date('2026-01-01T00:00:00Z')})
   await page.addInitScript(()=>{
-    const proto=CanvasRenderingContext2D.prototype,fill=proto.fillRect,text=proto.fillText
-    proto.fillRect=function(...args){
+    const proto=CanvasRenderingContext2D.prototype,fill=proto.clearRect,text=proto.fillText
+    proto.clearRect=function(...args){
       if(this.canvas.getAttribute('aria-label')==='Urban Fire battlefield'&&args[2]===this.canvas.width&&args[3]===this.canvas.height)window.urbanHud=[]
       return fill.apply(this,args)
     }
@@ -32,6 +33,7 @@ test('normal firing completes five fixture assaults, pause freezes resupply, and
       return text.apply(this,args)
     }
   })
+  await page.setViewportSize({width:800,height:500})
   await page.goto('/urban-fire')
   // Allow the lazy route and its Suspense transition to finish before freezing timers.
   await expect(page.getByRole('button',{name:'Deploy',exact:true})).toBeVisible()
@@ -47,24 +49,31 @@ test('normal firing completes five fixture assaults, pause freezes resupply, and
       expect(await hud()).toContain(`WAVE ${wave} SECURED`)
       if(wave===1){
         await page.keyboard.press('p');await page.clock.runFor(32)
-        const frozen=await page.locator('canvas').evaluate(c=>c.toDataURL())
+        const frozen=await page.getByLabel('Urban Fire battlefield').evaluate(c=>c.toDataURL())
         await page.clock.runFor(10000)
-        expect(await page.locator('canvas').evaluate(c=>c.toDataURL())).toBe(frozen)
+        expect(await page.getByLabel('Urban Fire battlefield').evaluate(c=>c.toDataURL())).toBe(frozen)
         await page.getByRole('button',{name:'Resume',exact:true}).click()
       }
-      await page.clock.runFor(8200)
+      await advanceSimulation(page,8200)
     }
   }
   await expect(page.getByRole('heading',{name:'DISTRICT SECURED',exact:true})).toBeVisible()
   const dialog=page.getByRole('dialog',{name:'District secured'})
+  // A burst of taps can outlast a fixed delay on the results screen.
+  for(let i=0;i<10;i++){
+    await page.keyboard.press('Space')
+    await page.clock.runFor(130)
+  }
+  await expect(dialog).toBeVisible()
   await expect(dialog).toContainText('003000')
   await expect(dialog).toContainText('5 / 5')
   await page.screenshot({path:info.outputPath('district-secured.png')})
-  const finished=await page.locator('canvas').evaluate(c=>c.toDataURL())
+  const finished=await page.getByLabel('Urban Fire battlefield').evaluate(c=>c.toDataURL())
   await page.clock.runFor(15000)
-  expect(await page.locator('canvas').evaluate(c=>c.toDataURL())).toBe(finished)
-  await page.getByRole('button',{name:'Play again',exact:true}).click();await page.clock.runFor(32)
+  expect(await page.getByLabel('Urban Fire battlefield').evaluate(c=>c.toDataURL())).toBe(finished)
+  await expect(page.getByRole('button',{name:'Play again',exact:true})).toBeFocused()
+  await page.keyboard.press('Space');await page.clock.runFor(32)
   expect((await hud()).some(t=>t.startsWith('WAVE 01 / 5   000000'))).toBe(true)
-  expect(await hud()).toContain('ARMOR 3')
+  expect(await hud()).toContain('ARMOR 4/4  GUN 1')
   expect(await hud()).not.toContain('FINAL ASSAULT')
 })

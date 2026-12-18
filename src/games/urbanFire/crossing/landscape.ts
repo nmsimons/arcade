@@ -21,9 +21,8 @@ const roofs: Record<string, number> = {
 }
 const containers = [0x9a5441, 0x487781, 0xbf8e4b, 0x536b68, 0x986352]
 
-export function landscape(region: Region) {
-  const mesh = createMesh()
-  const { cell, vertex, quad, disk, solid, rect } = mesh
+export function buildingPainter(mesh: ReturnType<typeof createMesh>) {
+  const { vertex, quad, disk, solid, rect } = mesh
   // Vertical walls still cast 3D shadows. Wall trim projects to zero area.
   function tree(b: Structure) {
     const x = b.x + b.width / 2,
@@ -198,6 +197,13 @@ export function landscape(region: Region) {
       }
     }
   }
+  return building
+}
+
+export function landscape(region: Region) {
+  const mesh = createMesh()
+  const { cell, vertex, quad, disk, solid, rect } = mesh
+  const building = buildingPainter(mesh)
   // Material 1 is meadow, 2 is flowing water, 3 is rippled farmland.
   const { north, south } = level.river
   cell(-640, 0)
@@ -432,7 +438,7 @@ export function landscape(region: Region) {
 
 // Each movable model has one resident batch in its original, north-facing
 // orientation. Both rendering passes move that batch with the physics body.
-export function vehicleMeshes(region: Region) {
+export function vehicleMeshes(region: Pick<Region, 'vehicles'>) {
   return region.vehicles.map((b, index) => {
     const mesh = createMesh()
     mesh.cell(0, 0)

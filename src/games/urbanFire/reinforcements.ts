@@ -10,9 +10,9 @@ export const tanksRemaining=(tanks:Tank[])=>tanks.some(tank=>tank.state!=='explo
 
 /** Start beyond both the camera and the district, including ultrawide screens
  * and a camera parked at the perimeter. Rotor tips are also fully off screen. */
-export function createHelicopterReinforcements(wave:number,player:Vector2,viewport:{width:number;height:number},random:()=>number=Math.random):Helicopter[]{
+export function createHelicopterReinforcements(wave:number,player:Vector2,viewport:{width:number;height:number;scale?:number},random:()=>number=Math.random):Helicopter[]{
   const count=wave>=2?Math.min(1+Math.floor((wave-1)/2),3):0
-  const scale=viewportScale(viewport.width,viewport.height),halfWidth=viewport.width/scale/2,halfHeight=viewport.height/scale/2
+  const scale=viewport.scale??viewportScale(viewport.width,viewport.height),halfWidth=viewport.width/scale/2,halfHeight=viewport.height/scale/2
   const sides=[0,1,2,3]
   for(let i=sides.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[sides[i],sides[j]]=[sides[j],sides[i]]}
   return sides.slice(0,count).map((side,i)=>{

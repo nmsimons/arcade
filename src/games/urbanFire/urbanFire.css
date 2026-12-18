@@ -44,3 +44,14 @@
 @media (max-width: 480px) {
   .game-entry.entry-urban .entry-actions button { font-size: 12px; letter-spacing: 0; }
 }
+/* Keep the controls and both rows of actions visible on short screens. */
+@media (max-height: 480px), (max-height: 640px) and (max-width: 480px) {
+  .game-entry.entry-urban .urban-nameplate { display: none; }
+  .game-entry.entry-urban .entry-actions { margin-top: 10px; gap: 8px; }
+  .game-entry.entry-urban .urban-help { margin-top: 10px; padding-top: 8px; line-height: 1.35; }
+  .game-entry.entry-urban .urban-field-note { margin-block: 5px; }
+}
+@media (max-height: 400px) and (min-aspect-ratio: 6/5) {
+  .game-entry.entry-urban .entry-content { padding-block: 10px; }
+  .game-entry.entry-urban .entry-recommendation { display: none; }
+}

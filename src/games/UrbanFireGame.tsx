@@ -135,7 +135,7 @@ function Arcade({
               <>
                 <h1>Urban Fire</h1>
                 <p className="urban-brief">
-                  <strong>Arcade · Hold the district through {MISSION_WAVES} waves.</strong>
+                  <strong>Arcade · Survive {MISSION_WAVES} waves.</strong>
                   <br />
                   Steer to aim. Chain kills for up to 4× points.
                 </p>
@@ -240,12 +240,12 @@ function Arcade({
                   <p className="urban-field-note">
                     {screen.garageHints && (
                       <>
-                        Reverse into the mint bay for armor. Amber trucks upgrade your gun.
+                        Reverse into the mint bay for armor. Amber trucks upgrade weapons.
                         <br />
                         Stop for repairs at either.{' '}
                       </>
                     )}
-                    The Crossing is a separate evacuation mission.
+                    The Crossing is an evacuation mission.
                   </p>
                 </>
               ) : gameState === 'paused' ? (

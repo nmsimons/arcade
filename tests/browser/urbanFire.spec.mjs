@@ -2,6 +2,11 @@ import { advanceSimulation } from './helpers/simulation.mjs'
 import { test, expect } from './helpers/test.mjs'
 import { hold, tap } from './helpers/controller.mjs'
 
+// Hosted runners use software WebGL. Keep the full 60 Hz simulation but
+// draw fewer intermediate frames and use the laptop viewport for driving.
+test.describe.configure({ timeout: 120_000 })
+test.use({ viewport: { width: 800, height: 500 } })
+
 async function setup(page, controller = false) {
   await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') })
   await page.addInitScript(controller => {
@@ -118,16 +123,14 @@ function centered(f) {
 }
 
 test('hard corners leave temporary rubber and squeal, while parked steering and pause stay quiet',async({page})=>{
-  // This samples every frame through driving, a long pause, and the full skid fade.
-  test.setTimeout(60000)
   await setup(page);await page.getByRole('button',{name:'Deploy',exact:true}).click()
-  await page.keyboard.down('ArrowRight');await page.clock.runFor(400);await page.keyboard.up('ArrowRight')
+  await page.keyboard.down('ArrowRight');await advanceSimulation(page,400);await page.keyboard.up('ArrowRight')
   expect((await frame(page)).skids).toBe(0)
   expect(await page.evaluate(()=>window.tireAudio.started)).toBe(0)
   // Reach the open cross street before turning out of the workshop alley.
   await page.keyboard.down('ArrowUp');await advanceSimulation(page,2800)
   expect((await frame(page)).skids).toBe(0)
-  await page.keyboard.down('ArrowRight');await page.clock.runFor(500)
+  await page.keyboard.down('ArrowRight');await advanceSimulation(page,500)
   await page.keyboard.up('ArrowRight');await page.keyboard.up('ArrowUp')
   const turning=await frame(page)
   expect(turning.skids).toBeGreaterThan(5)
@@ -144,7 +147,7 @@ test('hard corners leave temporary rubber and squeal, while parked steering and 
 
 test('tanks arrive under parachutes, freeze while paused and become active only after landing', async ({ page }) => {
   // Leave space above the central street for the second canopy.
-  await page.setViewportSize({width:1280,height:1000})
+  await page.setViewportSize({width:800,height:625})
   await setup(page);await page.getByRole('button',{name:'Deploy',exact:true}).click()
   const warning=await frame(page)
   expect(warning.enemies).toHaveLength(0)
@@ -174,11 +177,11 @@ test('fixed battlefield stays centered while driving, zooming, pausing and resiz
     const pixels=c.getContext('2d').getImageData(c.width/2-32,c.height/2-145,64,175).data
     return pixels.every(v=>v===0)
   })).toBe(true)
-  await page.keyboard.down('ArrowRight');await page.clock.runFor(500);await page.keyboard.up('ArrowRight')
+  await page.keyboard.down('ArrowRight');await advanceSimulation(page,500);await page.keyboard.up('ArrowRight')
   const parked=await frame(page)
   expect(position(parked)).toEqual(position(before))
   expect(parked.jeep).toEqual(before.jeep)
-  await page.keyboard.down('ArrowUp'); await page.clock.runFor(800); await page.keyboard.up('ArrowUp')
+  await page.keyboard.down('ArrowUp'); await advanceSimulation(page,800); await page.keyboard.up('ArrowUp')
   const moved = await frame(page); centered(moved)
   expect(position(moved).y).toBeLessThan(position(before).y - 35)
   await page.keyboard.press('p'); await expect(page.getByRole('heading', { name: 'PAUSED' })).toBeVisible()
@@ -241,7 +244,7 @@ test('reversing into the armor garage stops at the back wall and installs one pl
   expect(stopped.y).toBeCloseTo(1006)
   expect((await frame(page)).hud.map(item=>item.text)).toContain('ARMOR 5/5  GUN 1')
   expect(await page.evaluate(()=>window.impactAudio.started)).toBe(1)
-  await page.clock.runFor(500); await page.keyboard.up('ArrowDown')
+  await advanceSimulation(page,500); await page.keyboard.up('ArrowDown')
   expect(position(await frame(page)).y).toBeCloseTo(stopped.y, 2)
   expect(await page.evaluate(()=>window.impactAudio.started),'holding the throttle against the building stays quiet').toBe(1)
   const hints = /Park here|Ready ·|Re-enter|Repairs|Armor plate|Rapid loader|High velocity|^[AW+]$/
@@ -270,18 +273,18 @@ test('controller deploys, turns, uses triggers, fires and resumes without stale 
   await hold(page, 7, .7); await tap(page, 0)
   const start = position(await frame(page))
   const parkedHeading=(await frame(page)).jeep
-  await page.evaluate(()=>{window.testPad.axes[0]=.6});await page.clock.runFor(200)
+  await page.evaluate(()=>{window.testPad.axes[0]=.6});await advanceSimulation(page,200)
   expect((await frame(page)).jeep).toEqual(parkedHeading)
   await page.evaluate(()=>{window.testPad.axes[0]=0})
-  await page.clock.runFor(300); expect(position(await frame(page)).y).toBeCloseTo(start.y, 3)
-  await hold(page, 7, 0); await frame(page); await hold(page, 7, .7); await page.clock.runFor(500)
+  await advanceSimulation(page,300); expect(position(await frame(page)).y).toBeCloseTo(start.y, 3)
+  await hold(page, 7, 0); await frame(page); await hold(page, 7, .7); await advanceSimulation(page,500)
   expect(position(await frame(page)).y).toBeLessThan(start.y - 10)
   await hold(page, 7, 0)
-  await page.clock.runFor(700)
+  await advanceSimulation(page,700)
   const reverseStart = position(await frame(page))
-  await hold(page, 6, 1); await page.clock.runFor(700); await hold(page, 6, 0)
+  await hold(page, 6, 1); await advanceSimulation(page,700); await hold(page, 6, 0)
   expect(position(await frame(page)).y).toBeGreaterThan(reverseStart.y + 10)
-  await page.evaluate(() => { window.testPad.axes[0] = .6 }); await page.clock.runFor(200)
+  await page.evaluate(() => { window.testPad.axes[0] = .6 }); await advanceSimulation(page,200)
   const turned = await frame(page); expect(Math.abs(turned.jeep.a)).toBeGreaterThan(.15)
   await page.evaluate(() => { window.testPad.axes[0] = 0 })
   // Sample just after the press, before the round reaches the alley wall.
@@ -301,7 +304,7 @@ test('full throttle skips service, held fire repeats, and pause requires a fresh
   await page.keyboard.up('ArrowUp')
   expect((await frame(page)).hud.map(h=>h.text)).toContain('ARMOR 4/4  GUN 1')
   await page.keyboard.down('Space')
-  await page.clock.runFor(450)
+  await advanceSimulation(page,450)
   expect((await frame(page)).shots).toHaveLength(3)
   await page.keyboard.press('p')
   await frame(page)
@@ -316,11 +319,11 @@ test('full throttle skips service, held fire repeats, and pause requires a fresh
 test('stationary and moving frames reuse the district vertex buffer',async({page})=>{
   await setup(page)
   await page.getByRole('button',{name:'Deploy',exact:true}).click()
-  await page.clock.runFor(200)
+  await advanceSimulation(page,200)
   const stopped=await frame(page)
   const uploads=await page.evaluate(()=>window.urbanWork.cities)
   await page.keyboard.down('ArrowDown')
-  await page.clock.runFor(400)
+  await advanceSimulation(page,400)
   const moving=await frame(page)
   expect(await page.evaluate(()=>window.urbanWork.cities)).toBe(uploads)
   expect(position(moving).y).toBeGreaterThan(position(stopped).y)
@@ -328,15 +331,18 @@ test('stationary and moving frames reuse the district vertex buffer',async({page
 
 test('holding controller confirm across deployment stays safe until release, then fires a burst', async({page})=>{
   await setup(page,true)
-  await hold(page,0,1,550)
+  await hold(page,0,1,32)
+  await advanceSimulation(page,500)
   await expect(page.getByRole('button',{name:'Deploy',exact:true})).toHaveCount(0)
   expect((await frame(page)).shots).toHaveLength(0)
   await hold(page,0,0)
-  await hold(page,0,1,500)
+  await hold(page,0,1,32)
+  await advanceSimulation(page,450)
   expect((await frame(page)).shots).toHaveLength(3)
 })
 
 test('Arcade restores the paused run after WebGL loss and shares graphics settings without touching saves',async({page})=>{
+  await page.setViewportSize({ width: 1280, height: 800 })
   await page.addInitScript(()=>{
     for(const key of ['urban-fire:crossing:v1','urban-fire:crossing:studio:v1'])localStorage.setItem(key,'preserve')
   })
@@ -368,8 +374,7 @@ test('Arcade restores the paused run after WebGL loss and shares graphics settin
 test('holding and mashing fire through defeat leaves the report open until a deliberate press', async ({page}) => {
   await setup(page, true)
   await page.getByRole('button', {name:'Deploy',exact:true}).click()
-  test.setTimeout(90000)
-  await page.setViewportSize({ width: 800, height: 500 })
+  test.setTimeout(180_000)
   // Leave the jeep in the opening crossfire until its armor is gone.
   const ended = page.getByRole('dialog', { name: 'Mission ended' })
   for (let i=0; i<40; i++) {

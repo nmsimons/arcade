@@ -34,6 +34,8 @@ test('a sliding gate leaves the surface of the floor intact as it retracts', asy
 })
 
 test('a crate side brightens gradually as it rolls up toward an overhead lamp', async ({ page }) => {
+  // CI renders and reads back all 31 angles with software WebGL.
+  test.setTimeout(120_000)
   await page.goto('/tests/fixtures/jumping/lighting-prototype.json')
   const values = await page.evaluate(async () => {
     const { WorldRenderer } = await import('/src/games/jumping/worldRenderer.ts')

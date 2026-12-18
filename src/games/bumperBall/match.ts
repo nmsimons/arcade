@@ -1,9 +1,10 @@
+import { ROADSTER } from './cars.ts'
 import { createAiMemory, driveComputer, advanceComputerBoost } from './ai.ts'
 import type { Opponent } from './ai'
 import { Highlights } from './highlights.ts'
 import { createBoost, startBoost, updateBoost } from './boost.ts'
 import { createVehicleAppearance, stepVehicleAppearance } from './appearance.ts'
-import { ACCELERATION, TURN_RATE, VEHICLE_RADIUS, BALL_RADIUS, CENTER, createArena, stepPhysics } from './physics.ts'
+import { TURN_RATE, VEHICLE_RADIUS, BALL_RADIUS, CENTER, createArena, stepPhysics } from './physics.ts'
 import type { Ball, Goal, PhysicsSounds, Vehicle } from './physics'
 
 export const MATCH_TIME_MS = 180_000
@@ -25,13 +26,13 @@ type Impact = { x: number; y: number; angle: number; side: Vehicle['side']; stre
 
 export type Mark = { tick: number; x: number; y: number; angle: number; intensity: number; side: Vehicle['side'] }
 
-export function kickoff(goalsScored = 0, opponent: Opponent = 'Classic') {
+export function kickoff(goalsScored = 0, opponent: Opponent = 'Classic', chassis = ROADSTER) {
   const opening = OPENINGS[goalsScored % OPENINGS.length]
   return {
     ...createArena(),
-    vehicle1: car('left', opening), vehicle2: car('right', opening),
+    vehicle1: car('left', opening), vehicle2: { ...car('right', opening), chassis },
     ball: { pos: { ...CENTER }, vel: { x: 0, y: 0 }, radius: BALL_RADIUS },
-    ai: createAiMemory(opponent), boost: createBoost(),
+    ai: createAiMemory(opponent), boost: createBoost(chassis.cooldown),
     tick: 0, zoom: 1, pendingBrake: 0, highlights: new Highlights(),
     nextChance: 0, nextMiss: 0,
     marks: [] as Mark[],
@@ -152,7 +153,7 @@ export function driveMatch(match: Match, input: Controls, seconds: number, sound
     const slide = Math.min(1, speed / 120)
     match.pendingTurn += input.turn * (TURN_RATE + 2.6 * slide) * slice
     if (input.brake) match.pendingBrake += slice
-    match.pendingDrive += (input.forward - input.reverse * .5) * ACCELERATION * slice
+    match.pendingDrive += (input.forward - input.reverse * .5) * player.chassis.acceleration * slice
     match.pendingTime += slice
     seconds -= slice
     if (match.pendingTime < dt - 1e-10) break

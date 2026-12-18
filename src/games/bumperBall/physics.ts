@@ -1,3 +1,6 @@
+import { ROADSTER } from './cars.ts'
+import type { Chassis } from './cars'
+
 export type Vector2 = { x: number; y: number }
 export type Vehicle = {
   pos: Vector2
@@ -5,6 +8,7 @@ export type Vehicle = {
   angle: number
   wheelAngle: number
   handbrake?: number
+  chassis?: Chassis
   side: 'left' | 'right'
 }
 
@@ -35,7 +39,7 @@ export const VEHICLE_RADIUS = 15
 export const BALL_DRAG = 0.995
 export const MAX_BALL_SPEED = 600
 export const TURN_RATE = 4
-export const ACCELERATION = 350
+export const ACCELERATION = ROADSTER.acceleration
 
 export const segmentDistanceToPoint = (ax: number, ay: number, bx: number, by: number, px: number, py: number) => {
   const abx = bx - ax
@@ -221,7 +225,7 @@ function advancePhysics(world: PhysicsWorld, dt: number, sounds: PhysicsSounds, 
       vehicle.vel.x -= facingX * drag
       vehicle.vel.y -= facingY * drag
     }
-    const friction = Math.pow(0.97, ticks)
+    const friction = Math.pow(vehicle.chassis?.drag ?? ROADSTER.drag, ticks)
     vehicle.vel.x *= friction
     vehicle.vel.y *= friction
 
@@ -276,21 +280,25 @@ function advancePhysics(world: PhysicsWorld, dt: number, sounds: PhysicsSounds, 
   if (v1v2Dist < v1v2MinDist && v1v2Dist > 0) {
     const nx = v1v2Dx / v1v2Dist
     const ny = v1v2Dy / v1v2Dist
-    const push = (v1v2MinDist - v1v2Dist) / 2
-    vehicle1.pos.x -= nx * push
-    vehicle1.pos.y -= ny * push
-    vehicle2.pos.x += nx * push
-    vehicle2.pos.y += ny * push
+    // Split overlap and velocity change by inverse mass. Equal cars
+    // keep the original half-separation and 0.8 impulse per side.
+    const m1 = vehicle1.chassis?.weight ?? 1, m2 = vehicle2.chassis?.weight ?? 1
+    const share1 = m2 / (m1 + m2), share2 = m1 / (m1 + m2)
+    const push = v1v2MinDist - v1v2Dist
+    vehicle1.pos.x -= nx * push * share1
+    vehicle1.pos.y -= ny * push * share1
+    vehicle2.pos.x += nx * push * share2
+    vehicle2.pos.y += ny * push * share2
 
     // Exchange momentum
     const relVelX = vehicle1.vel.x - vehicle2.vel.x
     const relVelY = vehicle1.vel.y - vehicle2.vel.y
     const relVelDot = relVelX * nx + relVelY * ny
     if (relVelDot > 0) {
-      vehicle1.vel.x -= relVelDot * nx * 0.8
-      vehicle1.vel.y -= relVelDot * ny * 0.8
-      vehicle2.vel.x += relVelDot * nx * 0.8
-      vehicle2.vel.y += relVelDot * ny * 0.8
+      vehicle1.vel.x -= relVelDot * nx * (1.6 * share1)
+      vehicle1.vel.y -= relVelDot * ny * (1.6 * share1)
+      vehicle2.vel.x += relVelDot * nx * (1.6 * share2)
+      vehicle2.vel.y += relVelDot * ny * (1.6 * share2)
       sounds.collision?.(vehicle2, -nx, -ny, relVelDot)
       sounds.bump()
     }
@@ -334,11 +342,15 @@ function advancePhysics(world: PhysicsWorld, dt: number, sounds: PhysicsSounds, 
       const relVelDot = relVelX * nx + relVelY * ny
 
       if (relVelDot > 0) {
-        const kickPower = 1.8
+        // The stock car weighs six balls. Preserve the arcade spring's
+        // relative rebound (1.8 + .3) while redistributing recoil.
+        const mass = (vehicle.chassis?.weight ?? 1) * 6
+        const recoil = 2.1 / (mass + 1)
+        const kickPower = 2.1 - recoil
         ball.vel.x += relVelDot * nx * kickPower
         ball.vel.y += relVelDot * ny * kickPower
-        vehicle.vel.x -= relVelDot * nx * 0.3
-        vehicle.vel.y -= relVelDot * ny * 0.3
+        vehicle.vel.x -= relVelDot * nx * recoil
+        vehicle.vel.y -= relVelDot * ny * recoil
         sounds.kick(vehicle, relVelDot)
       }
     }

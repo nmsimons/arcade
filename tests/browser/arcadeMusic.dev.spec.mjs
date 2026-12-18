@@ -33,7 +33,7 @@ const GAMES = [
     pause: page => page.keyboard.press('p'), paused: page => page.getByRole('dialog', { name: 'Expedition paused' }),
     resume: page => page.getByRole('button', { name: /^Resume/ }).click(), leave: page => page.getByRole('button', { name: 'Save & exit', exact: true }).click() },
   { name: 'Bumper Ball', path: '/bumper-ball', key: 'bumper-ball:music',
-    start: page => page.getByRole('button', { name: 'Play', exact: true }).click(),
+    start: page => page.getByRole('button', { name: 'Quick game', exact: true }).click(),
     pause: page => page.keyboard.press('p'), paused: page => page.getByRole('dialog', { name: 'Bumper Ball paused' }),
     resume: page => page.getByRole('button', { name: 'Resume', exact: true }).click(), leave: page => page.getByRole('button', { name: 'Back', exact: true }).click() },
   { name: 'Urban Fire', path: '/urban-fire', key: 'urban-fire:music',

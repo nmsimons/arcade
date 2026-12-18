@@ -7,6 +7,14 @@ import { KeyboardDialog } from './hardVacuum/KeyboardDialog'
 import { resolveFieldBoundary } from './bumperBall/physics'
 import type { Goal, Vehicle } from './bumperBall/physics'
 import { OPPONENTS } from './bumperBall/ai'
+import { CpuRival } from './bumperBall/CpuRival'
+import { CPU_ROSTER } from './bumperBall/cpu'
+import { CarPreview } from './bumperBall/CarPreview'
+import { TournamentBoard } from './bumperBall/TournamentBoard'
+import { drawRivals, finishRound, MATCH_NAMES, nextRival } from './bumperBall/tournament'
+import type { Draw, Tournament } from './bumperBall/tournament'
+import { Garage } from './bumperBall/Garage'
+import { loadCar, saveCar } from './bumperBall/cars'
 import type { Opponent } from './bumperBall/ai'
 import { MatchClock, whistle } from './bumperBall/stadium'
 import { drawLights, drawMarks, drawReplayLabel } from './bumperBall/effects'
@@ -27,7 +35,7 @@ import type { MusicChannel } from '../music/musicChannel'
  * the match and goals, and is turned down while paused and in the menus. */
 const BUMPER_BALL_SONG: string | null = null
 
-type GameState = 'menu' | 'playing' | 'paused' | 'goal' | 'gameOver'
+type GameState = 'menu' | 'garage' | 'tournamentGarage' | 'tournament' | 'withdraw' | 'playing' | 'paused' | 'goal' | 'gameOver'
 
 // World coordinates stay fixed; resizing only changes the camera's view and zoom.
 const BASE_VIEWPORT = { width: 1280, height: 800 } as const
@@ -246,6 +254,20 @@ export function KickballGame({ onExit }: KickballGameProps) {
   const clockRef = useRef(new MatchClock())
   const brakeRef = useRef(false)
   const [crowdEnabled, setCrowdEnabled] = useState(true)
+  const [preference, setCar] = useState(loadCar)
+  const [draw, setDraw] = useState<Draw | null>(null)
+  const [tournament, setTournament] = useState<Tournament | null>(null)
+  const [returnAfterCancel, setReturnAfterCancel] = useState<'tournament' | 'paused'>('paused')
+  const car = tournament?.car ?? preference
+  const closeGarage = () => setGameState(gameState === 'tournamentGarage' ? 'tournament' : 'menu')
+  const leaveTournament = () => {
+    setTournament(null)
+    setGameState('menu')
+  }
+  const withdraw = () => {
+    setReturnAfterCancel(gameState === 'paused' ? 'paused' : 'tournament')
+    setGameState('withdraw')
+  }
   const [opponent, setOpponent] = useState<Opponent>('Classic')
 
   type ExplosionParticle = { x: number; y: number; vx: number; vy: number; life: number; ttl: number; r: number; color: string }
@@ -269,13 +291,17 @@ export function KickballGame({ onExit }: KickballGameProps) {
   useEffect(() => { musicChannel.setMood(gameState === 'playing' || gameState === 'goal' ? 'playing' : 'paused') }, [musicChannel, gameState])
   const goalCelebrationRef = useRef(0)
   const scoredGoalRef = useRef<Goal | null>(null)
-  const resetPositions = useCallback((goalsScored = 0) => {
-    matchRef.current = kickoff(goalsScored, opponent)
+  const resetPositions = useCallback((goalsScored: number, rival = matchRef.current.ai.opponent, chassis = car.chassis) => {
+    matchRef.current = kickoff(goalsScored, rival, chassis)
     scoredGoalRef.current = null
     boostRequestedRef.current = false
-  }, [opponent])
+  }, [car.chassis])
 
-  const startGame = useCallback(() => {
+  const startGame = (run?: Tournament) => {
+    const rival = run ? nextRival(run) : opponent
+    if (!rival) return
+    setTournament(run ?? null)
+    endSequenceRef.current = null
     soundsRef.current.init()
     soundsRef.current.setCrowd(crowdEnabled)
     keysRef.current.clear()
@@ -283,9 +309,9 @@ export function KickballGame({ onExit }: KickballGameProps) {
     setRedScore(0)
     setBlueScore(0)
     clockRef.current = new MatchClock()
-    resetPositions()
+    resetPositions(0, rival, (run?.car ?? preference).chassis)
     setGameState('playing')
-  }, [controller, crowdEnabled, resetPositions])
+  }
 
   const pauseGame = useCallback(() => {
     if (gameState !== 'playing' && gameState !== 'goal') return
@@ -378,7 +404,8 @@ export function KickballGame({ onExit }: KickballGameProps) {
 
       if (e.key === 'Escape') {
         e.preventDefault()
-        onExit()
+        if (tournament) pauseGame()
+        else onExit()
         return
       }
 
@@ -454,7 +481,10 @@ export function KickballGame({ onExit }: KickballGameProps) {
 
         if (endSeq.msLeft <= 0) {
           endSequenceRef.current = null
-          setGameState('gameOver')
+          if (tournament) {
+            setTournament(finishRound(tournament, blueScore, redScore))
+            setGameState('tournament')
+          } else setGameState('gameOver')
         }
         return
       }
@@ -471,8 +501,8 @@ export function KickballGame({ onExit }: KickballGameProps) {
           const rings: ExplosionRing[] = []
           const spawnExplosion = (x: number, y: number, side: 'left' | 'right') => {
             const palette = side === 'left'
-              ? [COLORS.red, COLORS.brass, COLORS.cream]
-              : [COLORS.blue, '#bad3b0', COLORS.cream]
+              ? [CPU_ROSTER[ai.opponent].color, COLORS.brass, COLORS.cream]
+              : [car.paint.body, car.paint.trim, COLORS.cream]
             const count = 90
             for (let i = 0; i < count; i++) {
               const a = Math.random() * Math.PI * 2
@@ -607,7 +637,7 @@ export function KickballGame({ onExit }: KickballGameProps) {
             : (blue ? match.boost : match.ai.boost).activeRemaining > 0
           const pose = blue && !replay ? { ...player, angle: player.angle + match.pendingTurn } : vehicle
           const compression = impact && impact.side === vehicle.side ? Math.max(0, 1 - impact.age / .14) * impact.strength : 0
-          drawVehicle(ctx, pose, visualTime, appearance[vehicle.side], boosting && !endSequenceRef.current, compression)
+          drawVehicle(ctx, pose, visualTime, appearance[vehicle.side], boosting && !endSequenceRef.current, compression, match.ai.opponent, car)
         }
       }
 
@@ -656,7 +686,7 @@ export function KickballGame({ onExit }: KickballGameProps) {
       drawInstruments(ctx, width, height, zoom, match, redScore, blueScore, clock.remaining, button,
         !scoring && !endSequenceRef.current && (clock.remaining > 0 || redScore === blueScore), clock.overtime)
       if (replay) drawReplayLabel(ctx, width, height, button, highlights.elapsed / highlights.duration)
-      else if (scoring) drawGoalCelebration(ctx, width, height, scoring.side === 'left', elapsed, clock.overtime)
+      else if (scoring) drawGoalCelebration(ctx, width, height, scoring.side === 'left', elapsed, clock.overtime, match.ai.opponent)
     }
 
     const gameLoop = (time: number) => {
@@ -690,7 +720,7 @@ export function KickballGame({ onExit }: KickballGameProps) {
       window.removeEventListener('focus', handleFocus)
       document.removeEventListener('visibilitychange', handleVisibility)
     }
-  }, [gameState, controller, controllerConnected, pauseGame, resumeGame, resetPositions, onExit, redScore, blueScore])
+  }, [gameState, controller, controllerConnected, pauseGame, resumeGame, resetPositions, onExit, redScore, blueScore, tournament, car])
 
   return (
     <div ref={rootRef} data-controller-connected={controllerConnected} className="relative w-screen h-screen overflow-hidden bg-black"
@@ -704,6 +734,33 @@ export function KickballGame({ onExit }: KickballGameProps) {
       }}>
       <canvas ref={canvasRef} tabIndex={0} aria-label="Bumper Ball arena" className="block w-full h-full outline-none" />
 
+      {!tournament && (gameState === 'garage' || gameState === 'tournamentGarage') && (
+        <Garage car={car} onClose={closeGarage} onApply={choice => {
+          setCar(choice)
+          saveCar(choice)
+          closeGarage()
+        }} />
+      )}
+
+      {gameState === 'tournament' && draw && (
+        <TournamentBoard draw={draw} run={tournament} car={car} onStart={startGame} onGarage={() => setGameState('tournamentGarage')}
+          onMenu={leaveTournament} onWithdraw={withdraw} />
+      )}
+
+      {gameState === 'withdraw' && (
+        <KeyboardDialog confirmation label="Withdraw from tournament" focusKey="bumper-withdraw"
+          onClose={() => setGameState(returnAfterCancel)} className="bumper-overlay">
+          <div className="bumper-menu">
+            <h2 className="bumper-dialog-title">Withdraw?</h2>
+            <p className="bumper-tagline">You’ll lose this run and return to the main menu.</p>
+            <div className="flex flex-col gap-3">
+              <button className="bumper-button" onClick={() => setGameState(returnAfterCancel)}>Stay in tournament</button>
+              <button className="bumper-button bumper-button-secondary" onClick={leaveTournament}>Withdraw</button>
+            </div>
+          </div>
+        </KeyboardDialog>
+      )}
+
       {/* Menu */}
       {gameState === 'menu' && (
         <KeyboardDialog label="Bumper Ball" focusKey="bumper-menu" onClose={onExit} className="game-entry entry-bumper">
@@ -713,18 +770,13 @@ export function KickballGame({ onExit }: KickballGameProps) {
             <h1>BUMPER BALL</h1>
             <p className="bumper-tagline">Small cars. Questionable manners.</p>
             <div className="entry-actions">
-              {['Play', 'Back'].map((label, i) => (
-                <button
-                  key={label}
-                  onClick={() => {
-                    if (i === 0) startGame()
-                    else onExit()
-                  }}
-                  className={`bumper-button ${i === 0 ? 'entry-primary' : ''}`}
-                >
-                  {label}
-                </button>
-              ))}
+              <button className="bumper-button entry-primary" onClick={() => startGame()}>Quick game</button>
+              <button className="bumper-button" onClick={() => { setDraw(drawRivals()); setGameState('tournament') }}>Tournament</button>
+              <button className="bumper-button garage-open" aria-label="Garage"
+                title={`${car.chassis.name} · ${car.paint.name}`} onClick={() => setGameState('garage')}>
+                <CarPreview car={car} /> Garage
+              </button>
+              <button className="bumper-button" onClick={onExit}>Back</button>
             </div>
             <div className="bumper-rivals" role="radiogroup" aria-label="CPU opponent">
               <span>CPU</span>
@@ -734,12 +786,7 @@ export function KickballGame({ onExit }: KickballGameProps) {
                   rootRef.current?.querySelector<HTMLButtonElement>('.entry-primary')?.focus()
                 }}>{name}</button>)}
             </div>
-            <p className="bumper-strategy" aria-live="polite">{{
-              Classic: 'Mixes careful setups with fast breaks.',
-              Striker: 'Rushes the ball and challenges early.',
-              Keeper: 'Drops back to guard the goal when you attack.',
-              Banker: 'Banks shots off the rails to get past you.',
-            }[opponent]}</p>
+            <CpuRival opponent={opponent} />
             <div className="bumper-help">
               {controllerConnected ? <div className="bumper-controls">
                 <p>{controllerTurnLabel(controller.layout)}</p>
@@ -750,7 +797,7 @@ export function KickballGame({ onExit }: KickballGameProps) {
                 <p>Arrow keys / WASD to drive · P to pause</p>
                 <p>Space to boost · Hold Shift to slide</p>
               </div>}
-              <p className="mt-3"><span className="bumper-blue">You are blue.</span> Aim for the <span className="bumper-red">red goal.</span> Ties go to golden goal.</p>
+              <p className="mt-3"><span className="bumper-blue">You’re on blue.</span> Aim for the <span className="bumper-red">red goal.</span> Ties go to golden goal.</p>
               <p className="mt-2">{controllerConnected
                 ? `Stick / D-pad · Choose · ${controllerButtonLabel(controller.layout.buttons.confirm)} · Play · ${controllerButtonLabel(controller.layout.buttons.back)} · Back`
                 : 'Press Esc to exit'}</p>
@@ -761,13 +808,15 @@ export function KickballGame({ onExit }: KickballGameProps) {
 
       {/* Paused */}
       {gameState === 'paused' && (
-        <KeyboardDialog label="Bumper Ball paused" focusKey="bumper-paused" onClose={onExit} className="bumper-overlay">
+        <KeyboardDialog label="Bumper Ball paused" focusKey="bumper-paused" onClose={tournament ? resumeGame : onExit} className="bumper-overlay">
           <div className="bumper-menu">
-            <p className="bumper-eyebrow">BUMPER BALL / TIME OUT</p>
+            <p className="bumper-eyebrow">{tournament
+              ? `TOURNAMENT / ${MATCH_NAMES[tournament.scores.length].toUpperCase()}`
+              : 'BUMPER BALL / TIME OUT'}</p>
             <h2 className="bumper-dialog-title">PAUSED</h2>
             <p className="bumper-tagline">{controllerConnected
               ? `${controllerButtonLabel(controller.layout.buttons.pause)} / ${controllerButtonLabel(controller.layout.buttons.back)} · Resume`
-              : 'Press P to resume • Press Esc to exit'}</p>
+              : tournament ? 'Press P or Esc to resume' : 'Press P to resume • Press Esc to exit'}</p>
             <div className="flex flex-col gap-3">
               <button
                 onClick={resumeGame}
@@ -776,10 +825,10 @@ export function KickballGame({ onExit }: KickballGameProps) {
                 Resume
               </button>
               <button
-                onClick={onExit}
+                onClick={tournament ? withdraw : onExit}
                 className="menu-button bumper-button bumper-button-secondary"
               >
-                Back
+                {tournament ? 'Withdraw' : 'Back'}
               </button>
               <button
                 className="menu-button bumper-button bumper-button-secondary"
@@ -808,7 +857,9 @@ export function KickballGame({ onExit }: KickballGameProps) {
               {redScore > blueScore ? 'RED WINS!' : 'BLUE WINS!'}
             </p>
             <div className="bumper-final-score" aria-label={`Final Score: red ${redScore}, blue ${blueScore}`}>
-              <span className="bumper-red"><small>RED</small>{redScore}</span><span className="bumper-score-divider">:</span><span className="bumper-blue"><small>BLUE / YOU</small>{blueScore}</span>
+              <span className="bumper-red"><small>RED / {CPU_ROSTER[opponent].name.toUpperCase()}</small>{redScore}</span>
+              <span className="bumper-score-divider">:</span>
+              <span className="bumper-blue"><small>BLUE / YOU</small>{blueScore}</span>
             </div>
             <div className="flex flex-col gap-3">
               {['Play Again', 'Main Menu', 'Back'].map((label, i) => (

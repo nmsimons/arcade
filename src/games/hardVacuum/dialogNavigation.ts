@@ -60,11 +60,16 @@ export function moveDialogSelection(root: HTMLElement, direction: ControllerNavi
   if (grid && root.contains(grid) && direction !== 'next' && direction !== 'previous') {
     const from = current.getBoundingClientRect(), vertical = direction === 'up' || direction === 'down'
     const sign = direction === 'up' || direction === 'left' ? -1 : 1
+    // Comparison tables can have different column counts per row.
+    // Go to the closest column of the very next row, even if its center
+    // lies outside the usual 45° search cone.
+    const rows = grid.getAttribute('data-menu-grid') === 'rows'
     const candidates = buttons.filter(button => button !== current && grid.contains(button)).map(button => {
       const to = button.getBoundingClientRect(), dx = to.x + to.width / 2 - from.x - from.width / 2, dy = to.y + to.height / 2 - from.y - from.height / 2
       return { button, advance: sign * (vertical ? dy : dx), offset: Math.abs(vertical ? dx : dy) }
-    }).filter(candidate => candidate.advance > 2 && candidate.offset < candidate.advance)
-      .sort((a, b) => a.advance + a.offset * 3 - b.advance - b.offset * 3)
+    }).filter(candidate => candidate.advance > 2 && (rows ? vertical || candidate.offset < 2 : candidate.offset < candidate.advance))
+      .sort((a, b) => rows ? a.advance - b.advance || a.offset - b.offset
+        : a.advance + a.offset * 3 - b.advance - b.offset * 3)
     if (candidates[0]) { focusDialogButton(candidates[0].button); return }
   }
   const step = direction === 'up' || direction === 'left' || direction === 'previous' ? -1 : 1

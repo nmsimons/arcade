@@ -1,0 +1,32 @@
+.cpu-rival {
+  display: grid;
+  grid-template-columns: 16% 1fr 20%;
+  align-items: center;
+  max-width: 420px;
+  gap: 2.5%;
+  margin-top: 5px;
+  color: var(--paper);
+  line-height: 1.2;
+}
+
+.cpu-rival svg, .cpu-rival canvas {
+  width: 100%;
+  filter: drop-shadow(0 3px 2px #03162290);
+}
+
+.cpu-rival strong {
+  font-weight: 900;
+  font-size: 17px;
+  text-transform: uppercase;
+  font-style: italic;
+}
+
+.cpu-rival small { font-size: 14px; font-weight: 650; }
+.cpu-rival p { font-size: 13px; color: #e1e7e8; margin-top: 2px; text-wrap: balance; }
+
+@media (max-height: 600px), (max-width: 360px) {
+  .cpu-rival { grid-template-columns: 38px 1fr 45px; }
+  .cpu-rival p { display: none; }
+  .cpu-rival strong { font-size: 15px; }
+  .cpu-rival small { font-size: 13px; }
+}

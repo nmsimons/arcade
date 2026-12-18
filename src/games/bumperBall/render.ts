@@ -1,6 +1,11 @@
 import { CENTER, FIELD } from './physics'
 import type { Ball, Bumper, Goal, Vehicle } from './physics'
-import { BOOST_COOLDOWN, BOOST_DURATION } from './boost'
+import { BOOST_DURATION } from './boost'
+import { DEFAULT_CAR, PICKUP, RACER } from './cars'
+import type { PlayerCar } from './cars'
+import type { Opponent } from './ai'
+import { CPU_ROSTER } from './cpu'
+import { drawCpuModel } from './cpuModels'
 import type { BoostState } from './boost'
 import { bodyPlane } from './appearance'
 import type { VehicleAppearance } from './appearance'
@@ -458,9 +463,11 @@ export function drawBall(ctx: CanvasRenderingContext2D, ball: Ball, axis: Vector
   ctx.restore()
 }
 
-export function drawVehicle(ctx: CanvasRenderingContext2D, vehicle: Vehicle, time: number, appearance: VehicleAppearance, boosting = false, compression = 0) {
-  const color = vehicle.side === 'left' ? COLORS.red : COLORS.blue
-  const red = vehicle.side === 'left'
+export function drawVehicle(ctx: CanvasRenderingContext2D, vehicle: Vehicle, time: number, appearance: VehicleAppearance, boosting = false,
+  compression = 0, opponent: Opponent = 'Classic', playerCar: PlayerCar = DEFAULT_CAR) {
+  const cpu = vehicle.side === 'left'
+  const { chassis, paint } = playerCar
+  const racer = !cpu && chassis === RACER, pickup = !cpu && chassis === PICKUP
   ctx.save()
   ctx.translate(vehicle.pos.x, vehicle.pos.y)
   shadow(ctx, 3, 5, 23, 17)
@@ -496,8 +503,9 @@ export function drawVehicle(ctx: CanvasRenderingContext2D, vehicle: Vehicle, tim
   }
   ctx.strokeStyle = '#172b34'
   ctx.lineWidth = 1
-  const tireLength = 10
-  const tireWidth = 7
+  const monster = cpu && opponent === 'Keeper'
+  const tireLength = monster ? 12 : pickup ? 11 : 10
+  const tireWidth = monster ? 10 : pickup ? 8 : racer ? 6 : 7
   const spin = Math.max(0, Math.min(1, (Math.hypot(vehicle.vel.x, vehicle.vel.y) - 60) / 300))
   for (const tx of [-7, 7]) {
     for (const ty of [-10, 10]) {
@@ -540,7 +548,7 @@ export function drawVehicle(ctx: CanvasRenderingContext2D, vehicle: Vehicle, tim
     }
   }
   // The rubber skirt and tires stay planted. The upper body rides on suspension.
-  ctx.strokeStyle = color
+  ctx.strokeStyle = cpu ? COLORS.red : COLORS.blue
   ctx.beginPath()
   ctx.roundRect(-14, -8, 29, 16, 6)
   ctx.fillStyle = '#23333c'
@@ -553,86 +561,142 @@ export function drawVehicle(ctx: CanvasRenderingContext2D, vehicle: Vehicle, tim
   for (const [x, y] of [[-10, -5], [-10, 5], [10, -5], [10, 5]]) {
     line(ctx, x * 1.2, y * 1.4, body[0] * x + body[2] * y + body[4], body[3] * y + body[5])
   }
-  ctx.save()
-  ctx.transform(...body)
-  ctx.scale(1 - compression * .13, 1 + compression * .1)
-  ctx.beginPath()
-  ctx.roundRect(-11, -6, 23, 12, 5)
+  if (cpu) {
+    drawCpuModel(ctx, opponent, vehicle.angle, appearance, compression)
+    ctx.restore()
+    return
+  }
+
   // A fixed overhead light sweeps across the lacquer as the car turns.
   const lightX = -Math.cos(vehicle.angle) * 0.6 - Math.sin(vehicle.angle) * 0.8
   const lightY = Math.sin(vehicle.angle) * 0.6 - Math.cos(vehicle.angle) * 0.8
-  ctx.fillStyle = gradient(ctx, lightX * 12, lightY * 9, -lightX * 12, -lightY * 9,
-    red ? ['#ffd0a4', '#ff7760', '#e6483e', '#98343b'] : ['#bcefff', '#53baff', '#2688e9', '#245296'])
-  ctx.fill()
-  ctx.strokeStyle = red ? '#8b3a3a' : '#255384'
-  ctx.lineWidth = 0.8
-  ctx.stroke()
-  ctx.save()
-  ctx.clip()
-  ctx.fillStyle = '#fff0cddd'
-  ctx.fillRect(-12, -1.25, 25, 2.5)
-  ctx.restore()
-  ctx.lineCap = 'round'
-  ctx.strokeStyle = '#fff9e4a0'
-  ctx.lineWidth = 1.1
-  line(ctx, -6, -4.6, 5, -4.6)
-
-  // Two warm headlamps and a broad spring bumper read as a small friendly face.
-  for (const y of [-4, 4]) {
-    ctx.fillStyle = '#384752'
-    circle(ctx, 10, y, 2)
+  const lacquer = gradient(ctx, lightX * 12, lightY * 9, -lightX * 12, -lightY * 9,
+    ['#f1ffff', paint.body, paint.body, paint.shade])
+  const chrome = gradient(ctx, 12, -7, 16, 7, ['#f4faef', '#d0dede', '#819ba4'])
+  const panel = (x: number, y: number, w: number, h: number, r: number, fill: string | CanvasGradient, edge = paint.shade) => {
+    ctx.beginPath()
+    ctx.roundRect(x, y, w, h, r)
+    ctx.fillStyle = fill
     ctx.fill()
-    ctx.fillStyle = '#fff3c7'
-    circle(ctx, 10.5, y - 0.3, 1.35)
+    ctx.strokeStyle = edge
+    ctx.lineWidth = .8
+    ctx.stroke()
+  }
+
+  ctx.save()
+  ctx.transform(...body)
+  ctx.scale(1 - compression * .13, 1 + compression * .1)
+  ctx.lineCap = 'round'
+  if (racer) {
+    // Open-wheel single seater with a tapered nose and two wing elements.
+    panel(-11, -7.5, 15, 15, 3, lacquer)
+    panel(-15, -11, 4.5, 22, 1.5, lacquer)
+    panel(11, -10, 4, 20, 1.5, lacquer)
+    ctx.fillStyle = paint.trim
+    ctx.fillRect(-14, -10, 1.5, 20)
+    ctx.fillRect(13, -9, 1, 18)
+    ctx.beginPath()
+    ctx.moveTo(-10, -5)
+    ctx.lineTo(0, -6)
+    ctx.lineTo(15, -2)
+    ctx.lineTo(15, 2)
+    ctx.lineTo(0, 6)
+    ctx.lineTo(-10, 5)
+    ctx.closePath()
+    ctx.fillStyle = lacquer
+    ctx.fill()
+    ctx.stroke()
+    ctx.fillStyle = paint.trim
+    ctx.fillRect(-10, -1, 25, 2)
+    for (const y of [-8, 6]) {
+      ctx.fillStyle = '#fffae0'
+      ctx.fillRect(11.7, y, 2.6, 2)
+    }
+  } else if (pickup) {
+    // Square fenders, ribbed open bed, twin hood stripes and brush guard.
+    panel(-14, -10, 28, 20, 2.5, lacquer)
+    panel(-12, -8, 10, 16, 1, '#1c3343')
+    ctx.fillStyle = '#456376'
+    for (let y = -6; y <= 6; y += 3) ctx.fillRect(-11, y - .5, 8, 1)
+    for (const y of [-1, 1]) {
+      ctx.fillStyle = paint.trim
+      ctx.fillRect(7, y * 3 - 1.2, 6, 2.4)
+      panel(10, y * 7 - 1.5, 3, 3, .5, '#fff3c7', '#23333c')
+    }
+    panel(13.5, -10, 2.5, 20, 1, chrome, '#23333c')
+    for (const y of [-6, 4]) {
+      ctx.fillStyle = '#23333c'
+      ctx.fillRect(13, y, 3.6, 2)
+    }
+  } else {
+    panel(-11, -6, 23, 12, 5, lacquer)
+    ctx.save()
+    ctx.clip()
+    ctx.fillStyle = paint.trim
+    ctx.fillRect(-12, -1.25, 25, 2.5)
+    ctx.restore()
+    ctx.strokeStyle = '#fff9e4a0'
+    ctx.lineWidth = 1.1
+    line(ctx, -6, -4.6, 5, -4.6)
+
+    // Two warm headlamps and a broad spring bumper.
+    for (const y of [-4, 4]) {
+      ctx.fillStyle = '#384752'
+      circle(ctx, 10, y, 2)
+      ctx.fill()
+      ctx.fillStyle = '#fff3c7'
+      circle(ctx, 10.5, y - 0.3, 1.35)
+      ctx.fill()
+    }
+    ctx.strokeStyle = '#203540'
+    ctx.lineWidth = 4
+    ctx.beginPath()
+    ctx.moveTo(13, -7)
+    ctx.quadraticCurveTo(18, 0, 13, 7)
+    ctx.stroke()
+    ctx.strokeStyle = chrome
+    ctx.lineWidth = 2
+    ctx.stroke()
+    const speed = Math.min(1, Math.hypot(vehicle.vel.x, vehicle.vel.y) / 220)
+    const wobble = Math.sin(time * 19) * speed * 2
+    ctx.strokeStyle = '#d1ded7'
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    ctx.moveTo(-8, -3)
+    ctx.quadraticCurveTo(-12 - speed * 2, -9, -11 - speed * 4 + wobble, -14)
+    ctx.stroke()
+    circle(ctx, -11 - speed * 4 + wobble, -14, 1.7)
+    ctx.fillStyle = COLORS.brass
     ctx.fill()
   }
-  ctx.strokeStyle = '#203540'
-  ctx.lineWidth = 4
-  ctx.beginPath()
-  ctx.moveTo(13, -7)
-  ctx.quadraticCurveTo(18, 0, 13, 7)
-  ctx.stroke()
-  ctx.strokeStyle = gradient(ctx, 12, -7, 16, 7, ['#f4faef', '#d0dede', '#819ba4'])
-  ctx.lineWidth = 2
-  ctx.stroke()
+  ctx.fillStyle = COLORS.blue
+  ctx.fillRect(-14, -3, 2, 6)
   ctx.fillStyle = '#ffbd98'
-  ctx.fillRect(-13, -4, 1.5, 2)
-  ctx.fillRect(-13, 2, 1.5, 2)
-
-  const speed = Math.min(1, Math.hypot(vehicle.vel.x, vehicle.vel.y) / 220)
-  const wobble = Math.sin(time * 19) * speed * 2
-  ctx.strokeStyle = '#d1ded7'
-  ctx.lineWidth = 1
-  ctx.beginPath()
-  ctx.moveTo(-8, -3)
-  ctx.quadraticCurveTo(-12 - speed * 2, -9, -11 - speed * 4 + wobble, -14)
-  ctx.stroke()
-  circle(ctx, -11 - speed * 4 + wobble, -14, 1.7)
-  ctx.fillStyle = COLORS.brass
-  ctx.fill()
+  ctx.fillRect(-14, -5, 2, 2)
+  ctx.fillRect(-14, 3, 2, 2)
   ctx.restore()
 
-  // Raised cockpit shifts a little farther than the body, keeping the tilt legible.
+  // Raised cockpit shifts farther than the body, keeping the tilt legible.
   ctx.save()
   ctx.transform(...canopy)
-  ctx.beginPath()
-  ctx.roundRect(-6, -4.5, 9, 9, 3)
-  ctx.fillStyle = gradient(ctx, -4, -5, 2, 5, ['#b5e7ea', '#487986', '#233e57'])
-  ctx.fill()
-  ctx.strokeStyle = red ? '#923e3b' : '#235d9b'
-  ctx.lineWidth = 1
-  ctx.stroke()
-  ctx.save()
-  ctx.clip()
-  ctx.strokeStyle = '#eefcfa8f'
-  ctx.lineWidth = 1.8
-  line(ctx, -6, -1, 0, -5)
-  ctx.restore()
+  const glass = gradient(ctx, -4, -5, 2, 5, ['#b5e7ea', '#487986', '#233e57'])
+  if (pickup) {
+    panel(-3, -8, 12, 16, 2, glass)
+    panel(-2, -7, 7, 14, 1, lacquer)
+    for (const y of [-4, 0, 4]) panel(-2, y - 1.2, 2, 2.4, .6, '#ffe2a1', '#23333c')
+  } else {
+    if (racer) panel(-7, -3.5, 12, 7, 3.5, glass)
+    else panel(-6, -4.5, 9, 9, 3, glass)
+    ctx.clip()
+    ctx.strokeStyle = '#eefcfa8f'
+    ctx.lineWidth = 1.8
+    line(ctx, -6, -1, 0, -5)
+  }
   ctx.restore()
   ctx.restore()
 }
 
-export function drawScoreboard(ctx: CanvasRenderingContext2D, width: number, red: number, blue: number, timeLeft: number, overtime = false, cpu = 'CPU') {
+export function drawScoreboard(ctx: CanvasRenderingContext2D, width: number, red: number, blue: number, timeLeft: number, overtime = false, opponent: Opponent = 'Classic') {
   const center = width / 2
   const half = Math.min(174, (width - 24) / 2)
   const side = half * 0.69
@@ -661,7 +725,8 @@ export function drawScoreboard(ctx: CanvasRenderingContext2D, width: number, red
   ctx.textBaseline = 'alphabetic'
   ctx.font = `bold 11px ${DISPLAY_FONT}`
   ctx.fillStyle = '#b44136'
-  ctx.fillText(cpu, center - side, 34)
+  const name = CPU_ROSTER[opponent].name.toUpperCase()
+  ctx.fillText(width < 350 ? name : `${name} · ${opponent.toUpperCase()}`, center - side, 34, half * .62 - 20)
   ctx.fillStyle = '#2469ab'
   ctx.fillText('YOU', center + side, 34)
   ctx.font = `bold 28px ${DISPLAY_FONT}`
@@ -682,7 +747,7 @@ export function drawScoreboard(ctx: CanvasRenderingContext2D, width: number, red
 export function drawBoostMeter(ctx: CanvasRenderingContext2D, width: number, height: number, boost: BoostState, button: string, center = width / 2) {
   const active = boost.activeRemaining > 0
   const ready = !active && boost.cooldownRemaining <= 0
-  const progress = active ? boost.activeRemaining / BOOST_DURATION : 1 - boost.cooldownRemaining / BOOST_COOLDOWN
+  const progress = active ? boost.activeRemaining / BOOST_DURATION : 1 - boost.cooldownRemaining / boost.cooldown
   const barWidth = Math.min(156, width - 32)
   const x = center - barWidth / 2
   const y = height - 22

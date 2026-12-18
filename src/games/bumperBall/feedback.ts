@@ -1,4 +1,6 @@
 import { CELEBRATION_MS } from './match'
+import type { Opponent } from './ai'
+import { CPU_ROSTER } from './cpu'
 import type { Match } from './match'
 import type { Vector2 } from './physics'
 import { FIELD } from './physics'
@@ -139,8 +141,7 @@ export function drawInstruments(ctx: CanvasRenderingContext2D, width: number, he
   // The offscreen locator already clears the instruments. Only fade them
   // while the actual ball is crossing behind one.
   ctx.globalAlpha = live && !offscreen && Math.abs(dx) < 175 + r && y < 84 + r ? .34 : 1
-  drawScoreboard(ctx, width, red, blue, time, overtime,
-    match.ai.opponent === 'Classic' ? 'CPU' : match.ai.opponent.toUpperCase())
+  drawScoreboard(ctx, width, red, blue, time, overtime, match.ai.opponent)
   if (live) {
     const boostX = showMap && width < 500 ? mapX - 170 : width / 2
     ctx.globalAlpha = !offscreen && Math.abs(dx + width / 2 - boostX) < 95 + r && y > height - 55 - r ? .34 : 1
@@ -174,7 +175,7 @@ export function drawInstruments(ctx: CanvasRenderingContext2D, width: number, he
   ctx.restore()
 }
 
-export function drawGoalCelebration(ctx: CanvasRenderingContext2D, width: number, height: number, blue: boolean, elapsed: number, golden = false) {
+export function drawGoalCelebration(ctx: CanvasRenderingContext2D, width: number, height: number, blue: boolean, elapsed: number, golden: boolean, opponent: Opponent) {
   const t = Math.max(0, elapsed / 1000)
   const color = blue ? '#92d9ff' : '#ff9882'
   const cy = Math.max(141, height * .24) - 9 * Math.exp(-8 * t)
@@ -190,7 +191,7 @@ export function drawGoalCelebration(ctx: CanvasRenderingContext2D, width: number
   ctx.textAlign = 'center'
   ctx.font = `bold 12px ${DISPLAY_FONT}`
   ctx.fillStyle = color
-  ctx.fillText(blue ? 'YOU SCORED' : 'CPU SCORED', width / 2, cy - 17)
+  ctx.fillText(blue ? 'YOU SCORED' : `${CPU_ROSTER[opponent].name.toUpperCase()} SCORED`, width / 2, cy - 17)
   ctx.font = `900 40px ${DISPLAY_FONT}`
   ctx.fillStyle = COLORS.cream
   if (golden) {

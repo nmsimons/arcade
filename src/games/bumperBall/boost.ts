@@ -1,14 +1,15 @@
+import { ROADSTER } from './cars.ts'
 import { segmentDistanceToPoint } from './physics.ts'
 import type { PhysicsWorld, Vehicle } from './physics'
 
 export const BOOST_DURATION = 0.5
-export const BOOST_COOLDOWN = 3
+export const BOOST_COOLDOWN = ROADSTER.cooldown
 export const BOOST_MAX_SPEED = 400
 const BOOST_IMPULSE = 130
 const BOOST_ACCELERATION = 650
 
-export type BoostState = { activeRemaining: number; cooldownRemaining: number }
-export const createBoost = (): BoostState => ({ activeRemaining: 0, cooldownRemaining: 0 })
+export type BoostState = { activeRemaining: number; cooldownRemaining: number; cooldown: number }
+export const createBoost = (cooldown = BOOST_COOLDOWN): BoostState => ({ cooldown, activeRemaining: 0, cooldownRemaining: 0 })
 
 function accelerate(vehicle: Vehicle, amount: number) {
   const x = Math.cos(vehicle.angle), y = Math.sin(vehicle.angle)
@@ -23,7 +24,7 @@ function accelerate(vehicle: Vehicle, amount: number) {
 export function startBoost(state: BoostState, vehicle: Vehicle): boolean {
   if (state.activeRemaining > 0 || state.cooldownRemaining > 0) return false
   state.activeRemaining = BOOST_DURATION
-  state.cooldownRemaining = BOOST_COOLDOWN
+  state.cooldownRemaining = state.cooldown
   accelerate(vehicle, BOOST_IMPULSE)
   return true
 }

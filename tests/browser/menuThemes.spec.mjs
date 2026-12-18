@@ -118,7 +118,7 @@ test('controller selection, themed pause, connection hints and return focus work
   const bumperDownload = page.waitForResponse(/\/assets\/KickballGame-[^/]+\.js$/)
   await page.keyboard.press('ArrowLeft'); await page.keyboard.press('Enter')
   await (await bumperDownload).finished(); await page.clock.runFor(700)
-  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Quick game', exact: true })).toBeFocused()
   await page.evaluate(() => { window.testPad.connected = true }); await page.clock.runFor(64)
   await expect(page.locator('.bumper-help')).toContainText('RT / R2')
   await expect(page.locator('.bumper-help')).not.toContainText('WASD')

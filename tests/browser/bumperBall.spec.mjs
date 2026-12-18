@@ -66,7 +66,7 @@ function expectCentered(output, minimumZoom = 1) {
 
 test('the goal netting is rendered above the ball', async ({ page }) => {
   await setup(page)
-  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await page.getByRole('button', { name: 'Quick game', exact: true }).click()
   const output = await frame(page)
   expect(output.layers.filter(layer => layer === 'net')).toHaveLength(2)
   expect(output.layers.lastIndexOf('ball')).toBeGreaterThanOrEqual(0)
@@ -75,13 +75,13 @@ test('the goal netting is rendered above the ball', async ({ page }) => {
 
 test('single-player menu supports mouse and keyboard without a two-player option', async ({ page }) => {
   await setup(page)
-  await expect(page.getByRole('button')).toHaveText(['Play', 'Back'])
-  await page.keyboard.press('ArrowDown')
+  await expect(page.getByRole('button')).toHaveText(['Quick game', 'Tournament', 'Garage', 'Back'])
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/\/$/)
   await page.getByRole('button', { name: 'Bumper Ball', exact: true }).click()
   await page.clock.runFor(64)
-  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Quick game', exact: true })).toBeVisible()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { name: 'BUMPER BALL', exact: true })).toHaveCount(0)
   expectCentered(await frame(page))
@@ -89,33 +89,34 @@ test('single-player menu supports mouse and keyboard without a two-player option
 
 test('hover responds on the selected button and shares selection with keyboard and controller', async ({ page }) => {
   await setupController(page)
-  const play = page.getByRole('button', { name: 'Play', exact: true })
-  const back = page.getByRole('button', { name: 'Back', exact: true })
+  const play = page.getByRole('button', { name: 'Quick game', exact: true })
+  const cup = page.getByRole('button', { name: 'Tournament', exact: true })
   await page.mouse.move(8, 8)
   await expect(play).toBeFocused()
   // The illustrated entry menu brightens the selected button on hover.
   const selectedPaint = await play.evaluate(button => getComputedStyle(button).filter)
   await play.hover()
   await expect.poll(() => play.evaluate(button => getComputedStyle(button).filter)).not.toBe(selectedPaint)
-  await back.hover()
-  await expect(back).toBeFocused()
+  await cup.hover()
+  await expect(cup).toBeFocused()
   await expect(play).not.toBeFocused()
 
-  // A stationary pointer must not take selection back from either input.
+  // A stationary pointer must not take selection cup from either input.
   await page.keyboard.press('ArrowUp')
   await frame(page)
   await expect(play).toBeFocused()
   await tap(page, 13)
-  await expect(back).toBeFocused()
+  await expect(cup).toBeFocused()
   await tap(page, 12)
   await expect(play).toBeFocused()
-  const bounds = await back.boundingBox()
+  const bounds = await cup.boundingBox()
   await page.mouse.move(bounds.x + bounds.width / 2 + 5, bounds.y + bounds.height / 2)
-  await expect(back).toBeFocused()
+  await expect(cup).toBeFocused()
 
   await play.click()
   await frame(page)
   await page.keyboard.press('p')
+  const back = page.getByRole('button', { name: 'Back', exact: true })
   const resume = page.getByRole('button', { name: 'Resume', exact: true })
   await expect(resume).toBeFocused()
   await back.hover()
@@ -138,7 +139,7 @@ test('menu transitions keep the arena visible and move focus without waiting for
     expect(alpha).toBe(255)
   }
   await expectPainted()
-  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await page.getByRole('button', { name: 'Quick game', exact: true }).click()
   await expect(canvas).toBeFocused()
   await expectPainted()
   await frame(page)
@@ -159,7 +160,7 @@ test('menu transitions keep the arena visible and move focus without waiting for
 
 test('larger windows zoom in while preserving the fixed arena, centered player and paused match', async ({ page }) => {
   await setup(page)
-  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await page.getByRole('button', { name: 'Quick game', exact: true }).click()
   await page.clock.runFor(700)
   await page.keyboard.press('p')
   await expect(page.getByRole('heading', { name: 'PAUSED', exact: true })).toBeVisible()
@@ -203,7 +204,7 @@ for (const [turn, reverse] of [['ArrowLeft', 'ArrowDown'], ['a', 's']]) test(`${
   test.slow()
   if (turn === 'a') await page.setViewportSize({ width: 2560, height: 1600 })
   await setup(page)
-  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await page.getByRole('button', { name: 'Quick game', exact: true }).click()
   const before = await frame(page)
   expectCentered(before)
   // Turn toward a clear lane so the test reaches a wall without hitting bumpers.
@@ -240,13 +241,13 @@ const angleDelta = (after, before) => Math.atan2(Math.sin(heading(after) - headi
 test('controller navigates menus, starts, turns proportionally without stick throttle, pauses, resumes and exits', async ({ page }) => {
   await setupController(page)
   await expect(page.getByText('RT / R2 forward · LT / L2 reverse', { exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Quick game', exact: true })).toBeFocused()
   await tap(page, 13)
-  await expect(page.getByRole('button', { name: 'Back', exact: true })).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Tournament', exact: true })).toBeFocused()
   await page.evaluate(() => { window.testPad.axes[1] = -1 })
   await page.clock.runFor(64)
   await page.evaluate(() => { window.testPad.axes[1] = 0 })
-  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Quick game', exact: true })).toBeFocused()
   await tap(page, 0)
   await expect(page.locator('canvas')).toBeFocused()
   const initial = await frame(page)
@@ -450,9 +451,9 @@ test('an offscreen goal shows the net, freezes on pause and restarts with a fres
   for (let elapsed = 0; elapsed < 20000; elapsed += 500) {
     for (let i = 0; i < 5; i++) await page.clock.fastForward(100)
     output = await frame(page)
-    if (output.text.some(t => t.value === 'CPU SCORED')) break
+    if (output.text.some(t => t.value === 'PIP SCORED')) break
   }
-  expect(output.text.map(t => t.value)).toContain('CPU SCORED')
+  expect(output.text.map(t => t.value)).toContain('PIP SCORED')
   const camera = output.fixtures[0].transform
   const ballX = camera.e + camera.a * output.ball.x
   expect(ballX).toBeGreaterThan(output.width / 2)
@@ -471,6 +472,35 @@ test('an offscreen goal shows the net, freezes on pause and restarts with a fres
   expect(next.ball).toEqual({ x: 800, y: 500 })
   expect(playerPosition(next).y).toBeGreaterThan(500)
   expect(boostLabel(next)).toBe('BOOST READY · SPACE')
+})
+
+test('each CPU strategy has its own driver, paint and car silhouette', async ({ page }) => {
+  await page.goto('/bumper-ball')
+  const rival = page.locator('.cpu-rival')
+  const silhouettes = new Set()
+  for (const [role, driver, car, color] of [
+    ['Classic', 'Pip the beagle', 'Soda Pop', 0xf1423e],
+    ['Striker', 'Kit the fox', 'Hotwire', 0xff631f],
+    ['Keeper', 'Gus the bear', 'Lockbox', 0xcf2048],
+    ['Banker', 'Dot the raccoon', 'Ricochet', 0xff4383],
+  ]) {
+    await page.getByRole('radio', { name: role }).click()
+    await expect(rival.getByRole('img', { name: driver })).toBeVisible()
+    await expect(rival).toContainText(car)
+    const { paint, area } = await rival.locator('canvas').evaluate((canvas, color) => {
+      const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data
+      let paint = 0, area = 0
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i + 3] < 240) continue // Ignore the shadow.
+        area++
+        if ((pixels[i] << 16 | pixels[i + 1] << 8 | pixels[i + 2]) === color) paint++
+      }
+      return { paint, area }
+    }, color)
+    expect(paint).toBeGreaterThan(100)
+    silhouettes.add(area)
+  }
+  expect(silhouettes.size).toBe(4)
 })
 
 test('a bank shot replay freezes during pause and Space skips without boosting the new kickoff', async ({ page }) => {
@@ -498,7 +528,7 @@ test('a bank shot replay freezes during pause and Space skips without boosting t
   const resumed = await frame(page)
   expect(replaying(resumed)).toBe(false)
   expect(boostLabel(resumed)).toBe('BOOST READY · SPACE')
-  expect(resumed.text.map(t => t.value)).toContain('BANKER')
+  expect(resumed.text.map(t => t.value)).toContain('DOT · BANKER')
   expect(resumed.ball).toEqual({ x: 800, y: 500 })
 })
 
@@ -523,4 +553,80 @@ for (const pad of [false, true]) test(`${pad ? 'X / square' : 'Shift'} swings th
   }
   // Ordinary steering covers at most .768 radians during these 192 ms.
   expect(Math.abs(angleDelta(await frame(page), before))).toBeGreaterThan(.95)
+})
+
+test('garage previews, saves and drives a controller-selected car and paint', async ({ page }) => {
+  await setupController(page)
+  const garage = page.getByRole('button', { name: 'Garage' })
+  await tap(page, 13)
+  await tap(page, 13)
+  await expect(garage).toBeFocused()
+  await tap(page, 0)
+  const radio = name => page.getByRole('radio', { name, exact: true })
+  const preview = () => radio('Comet').locator('canvas').evaluate(c => c.toDataURL())
+  const initial = await preview()
+  await tap(page, 15)
+  await tap(page, 0)
+  await expect(radio('Comet')).toHaveAttribute('aria-checked', 'true')
+  await tap(page, 13)
+  await tap(page, 0)
+  await expect(radio('Lagoon')).toHaveAttribute('aria-checked', 'true')
+  expect(await preview()).not.toBe(initial)
+  await tap(page, 13)
+  await expect(page.getByRole('button', { name: 'Use Comet' })).toBeFocused()
+  await tap(page, 0)
+  await expect(garage).toHaveAttribute('title', 'Comet · Lagoon')
+  await page.clock.resume()
+  await page.reload()
+  await expect(garage).toBeVisible()
+  await page.clock.pauseAt(new Date('2026-01-01T02:00:00Z'))
+  await garage.click()
+  await expect(radio('Comet')).toHaveAttribute('aria-checked', 'true')
+  await expect(radio('Lagoon')).toHaveAttribute('aria-checked', 'true')
+  await radio('Ox').click()
+  await page.keyboard.press('Escape')
+  await expect(garage).toHaveAttribute('title', 'Comet · Lagoon')
+  await page.keyboard.press('Enter')
+  await frame(page)
+  await page.keyboard.press('Space')
+  await page.clock.runFor(620)
+  expect(boostLabel(await frame(page))).toMatch(/^BOOST · 3\.[0-9]s$/)
+})
+
+test('tournament entry locks the car and preserves the quick game rival after explicit withdrawal', async ({ page }) => {
+  await setupController(page)
+  const button = name => page.getByRole('button', { name, exact: true })
+  await page.getByRole('radio', { name: 'Keeper' }).click()
+  await tap(page, 13)
+  await tap(page, 0)
+  await expect(button('Start tournament')).toBeFocused()
+  await expect(page.getByRole('listitem')).toHaveCount(6)
+  const bracket = page.locator('.cup-bracket')
+  const entrants = await bracket.locator('svg').evaluateAll(icons => icons.map(icon => icon.getAttribute('aria-label')))
+  expect(new Set(entrants).size).toBe(3)
+  const rival = await bracket.locator('[aria-current] div:last-child').evaluate(row =>
+    [row.querySelector('span').textContent, row.querySelector('small').textContent].join(' · ').toUpperCase())
+  await button('Garage').click()
+  await page.getByRole('radio', { name: 'Ox' }).click()
+  await page.getByRole('radio', { name: 'Orchid' }).click()
+  await button('Use Ox').click()
+  await expect(page.locator('.cup-car')).toContainText('Ox · Orchid')
+  expect(await bracket.locator('svg').evaluateAll(icons => icons.map(icon => icon.getAttribute('aria-label')))).toEqual(entrants)
+  await tap(page, 0)
+  expect((await frame(page)).text.map(entry => entry.value)).toContain(rival)
+  await page.keyboard.press('Escape')
+  await expect(button('Resume')).toBeFocused()
+  await expect(button('Garage')).toHaveCount(0)
+  await frame(page)
+  await tap(page, 13)
+  await tap(page, 0)
+  await expect(button('Stay in tournament')).toBeFocused()
+  await tap(page, 1)
+  await expect(button('Resume')).toBeFocused()
+  await button('Withdraw').click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Withdraw' }).click()
+  await expect(button('Quick game')).toBeFocused()
+  await expect(page.getByRole('radio', { name: 'Keeper' })).toHaveAttribute('aria-checked', 'true')
+  await button('Quick game').click()
+  expect((await frame(page)).text.map(entry => entry.value)).toContain('GUS · KEEPER')
 })

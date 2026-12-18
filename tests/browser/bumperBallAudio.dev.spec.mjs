@@ -75,7 +75,7 @@ test('live motor voices are reused, fade when paused or unfocused, and close on 
   })
   await page.goto('/bumper-ball')
   expect(await page.evaluate(() => window.ambience)).toEqual([])
-  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await page.getByRole('button', { name: 'Quick game', exact: true }).click()
   await page.keyboard.down('ArrowUp')
   await expect.poll(() => page.evaluate(() => window.ambience.length)).toBe(1)
   await expect.poll(() => page.evaluate(() => window.motorGains[0]?.gain.value ?? 0)).toBeGreaterThan(0.005)
@@ -120,7 +120,7 @@ async function startCrowdMatch(page) {
     }
   })
   await page.goto('/bumper-ball')
-  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Quick game', exact: true })).toBeVisible()
   await page.clock.pauseAt(new Date('2026-01-01T01:00:00Z'))
   await page.keyboard.press('Enter')
 }

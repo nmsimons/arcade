@@ -1,6 +1,9 @@
-import { test, expect } from './helpers/test.mjs'
+import { test, expect } from './helpers/flightTest.mjs'
+import { advanceSimulation } from './helpers/simulation.mjs'
 import { freshExpedition, newExpedition, SAVE_KEY } from '../../src/games/hardVacuum/expedition.ts'
 import { SURVIVAL_PODS } from '../../src/games/hardVacuum/survivalPods.ts'
+
+test.use({ viewport: { width: 640, height: 400 } })
 
 async function start(page,state) {
   const cdp=await page.context().newCDPSession(page)
@@ -20,7 +23,7 @@ const cargoAtHaven={pos:{x:7868,y:3560},vel:{x:0,y:0},tethered:true}
 test('a slower browser publishes installed equipment and restores the same state after reload',async({page})=>{
   test.setTimeout(60000)
   const state=freshExpedition();state.cargo={impact:cargoAtHaven}
-  await start(page,state);await page.clock.runFor(4000)
+  await start(page,state);await advanceSimulation(page,4000)
   const committed=await saved(page)
   expect(committed.impactShieldInstalled).toBe(true)
   const meter=page.getByRole('meter',{name:'Shields',exact:true})
@@ -48,7 +51,7 @@ test('a slower browser enables launch from the same committed rescue state',asyn
   const state=freshExpedition();state.core=true
   state.rescuedPods=SURVIVAL_PODS.filter(pod=>pod.id!=='survival-01').map(pod=>pod.id)
   state.cargo={'survival-01':cargoAtHaven}
-  await start(page,state);await page.keyboard.press('e');await page.clock.runFor(4000)
+  await start(page,state);await page.keyboard.press('e');await advanceSimulation(page,4000)
   const committed=await saved(page)
   expect(committed.rescuedPods).toHaveLength(12)
   expect(committed.banked).toBe(1000)

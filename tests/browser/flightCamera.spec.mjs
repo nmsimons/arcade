@@ -1,6 +1,6 @@
 import { observeFlightDrawing } from './helpers/hardVacuumDrawing.mjs'
 import { test, expect } from './helpers/test.mjs'
-import { pauseSimulation } from './helpers/simulation.mjs'
+import { advanceSimulation, pauseSimulation } from './helpers/simulation.mjs'
 import { freshExpedition, newExpedition, SAVE_KEY } from '../../src/games/hardVacuum/expedition.ts'
 
 async function start(page,training=false,state=newExpedition()) {
@@ -107,6 +107,8 @@ for(const training of [false,true]) test(`${training ? 'training' : 'expedition'
 })
 
 for(const viewport of [{width:620,height:700},{width:2560,height:1600}]) test(`floor docking hit target matches the rendered label at ${viewport.width}px`,async({page})=>{
+  // The large case renders a four-megapixel WebGL buffer in software on CI.
+  if(viewport.width===2560) test.setTimeout(60000)
   await page.setViewportSize(viewport)
   const state=freshExpedition();state.position={x:state.campaign.haven.x+40,y:state.campaign.haven.y}
   await start(page,false,state)
@@ -115,6 +117,6 @@ for(const viewport of [{width:620,height:700},{width:2560,height:1600}]) test(`f
   const x=dock.x*dock.transform.a+dock.transform.e,y=dock.y*dock.transform.d+dock.transform.f
   await page.mouse.click(x,y-90);await page.clock.runFor(32)
   await expect(page.getByRole('heading',{name:'Haven outfitter'})).toHaveCount(0)
-  await page.mouse.click(x,y);await page.clock.runFor(1600)
+  await page.mouse.click(x,y);await advanceSimulation(page,1600)
   await expect(page.getByRole('heading',{name:'Haven outfitter'})).toBeVisible()
 })

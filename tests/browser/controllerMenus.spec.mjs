@@ -1,4 +1,5 @@
-import { test, expect } from './helpers/test.mjs'
+import { advanceSimulation } from './helpers/simulation.mjs'
+import { test, expect } from './helpers/flightTest.mjs'
 import { freshExpedition } from '../../src/games/hardVacuum/expedition.ts'
 import { RECORDS } from '../../src/games/hardVacuum/campaign.ts'
 import { setup, hold, tap, saved, armed } from './helpers/controller.mjs'
@@ -30,7 +31,7 @@ test('pointer and controller share one unmistakable selection; cancel restores t
 
 test('disabled upgrades are skipped, completing a purchase selects a valid action and held A cannot undock',async({page},testInfo)=>{
   const state=freshExpedition();state.banked=750
-  await setup(page,state);await tap(page,0);await tap(page,3);await page.clock.runFor(800)
+  await setup(page,state);await tap(page,0);await tap(page,3);await advanceSimulation(page,800)
   await expect(page.getByRole('button',{name:/Reinforced hull I,/})).toBeDisabled()
   await tap(page,12)
   await expect(page.getByRole('button',{name:/Laser focus I,/})).toBeFocused()
@@ -47,7 +48,7 @@ test('disabled upgrades are skipped, completing a purchase selects a valid actio
 
 test('controller purchases all five blaster stages and leaves a maxed eight-shot magazine',async({page},testInfo)=>{
   const state=freshExpedition();state.banked=100000;state.impactShieldInstalled=true;state.shields=2;state.blasterInstalled=true;state.blasterCharges=3
-  await setup(page,state);await tap(page,0);await tap(page,3);await page.clock.runFor(800)
+  await setup(page,state);await tap(page,0);await tap(page,3);await advanceSimulation(page,800)
   await tap(page,12)
   let spent=0
   for(const [index,cost] of [750,1500,3000,6000,10000].entries()) {
@@ -66,7 +67,7 @@ test('controller purchases all five blaster stages and leaves a maxed eight-shot
   await expect(magazine).toContainText('MAXED')
   await expect(page.getByRole('button',{name:'Undock · B / ○',exact:true})).toBeFocused()
   await page.screenshot({path:testInfo.outputPath('blaster-magazine-maxed.png')})
-  await tap(page,1);await page.clock.runFor(800)
+  await tap(page,1);await advanceSimulation(page,800)
   await expect(page.getByRole('button',{name:'Fire blaster, 8 of 8 charges',exact:true})).toBeVisible()
   await expect(page.locator('.hud-instrument').filter({hasText:'Blaster'}).locator('.hud-meter-segment')).toHaveCount(8)
 })

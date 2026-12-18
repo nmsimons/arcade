@@ -1,8 +1,10 @@
 import { captureFloor } from './helpers/hardVacuumDrawing.mjs'
-import { test, expect } from './helpers/test.mjs'
+import { test, expect } from './helpers/flightTest.mjs'
 import { freshExpedition, newExpedition, powerReceiver, SAVE_KEY } from '../../src/games/hardVacuum/expedition.ts'
 import { setup, tap } from './helpers/controller.mjs'
 import { advanceSimulation, pauseSimulation } from './helpers/simulation.mjs'
+
+test.use({ viewport: { width: 640, height: 400 } })
 
 async function start(page,state) {
   await page.clock.install()
@@ -27,7 +29,7 @@ test('keyboard tether wakes Haven, saves the link, and retains it after reload',
   await page.keyboard.press('e');await page.clock.runFor(100)
   expect((await saved(page)).campaign.havenActivated).toBe(false)
   await expect(page.getByRole('heading',{name:'Haven outfitter'})).toHaveCount(0)
-  await page.keyboard.press('f');await page.clock.runFor(600)
+  await page.keyboard.press('f');await advanceSimulation(page,600)
   expect((await saved(page)).campaign.havenActivated).toBe(true)
   const message=page.getByRole('button',{name:'Read recording: A link to come back to',exact:true})
   await expect(message).toBeVisible();await expect(message).toContainText('Recovery link established.')
@@ -48,12 +50,12 @@ test('keyboard tether wakes Haven, saves the link, and retains it after reload',
   await expect(page.getByRole('dialog',{name:'Expedition paused'})).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(message).toBeVisible()
-  await page.keyboard.press('f');await page.clock.runFor(500)
+  await page.keyboard.press('f');await advanceSimulation(page,500)
   await expect(message).toHaveCount(0)
   expect(await page.evaluate(()=>window.floorWords)).not.toContain('Dock · E')
   expect((await saved(page)).campaign.havenLinkPending).toBeUndefined()
   await page.screenshot({path:testInfo.outputPath('haven-link-retracting.png')})
-  await page.clock.runFor(1000)
+  await advanceSimulation(page,1000)
   expect(await page.evaluate(()=>window.floorWords)).toContain('Dock · E')
   await expect(page.getByRole('button',{name:/^Dock ·/})).toHaveCount(0)
   await page.screenshot({path:testInfo.outputPath('haven-link-stowed.png')})
@@ -74,14 +76,14 @@ test('controller tether works without repeating training hints beside Haven or l
   expect((await page.evaluate(()=>window.floorWords)).join('\n')).not.toMatch(/ · (Connect|Read|Disconnect)/)
   const lesson=page.getByRole('status').filter({hasText:'Haven is dormant'})
   await expect(lesson).toHaveCount(0)
-  await tap(page,2);await page.clock.runFor(600)
+  await tap(page,2);await advanceSimulation(page,600)
   expect((await saved(page)).campaign.havenActivated).toBe(true)
   const message=page.getByRole('button',{name:'Read recording: A link to come back to',exact:true})
   await expect(message).toBeVisible();await expect(message).toContainText('Recovery link established.')
   expect((await page.evaluate(()=>window.floorWords)).join('\n')).not.toMatch(/ · (Connect|Read|Disconnect)/)
   await expect(message).not.toContainText('Log ·')
   expect((await saved(page)).campaign.havenLinkPending).toBe(true)
-  await tap(page,2);await page.clock.runFor(1500)
+  await tap(page,2);await advanceSimulation(page,1500)
   expect((await saved(page)).campaign.havenLinkPending).toBeUndefined()
   await expect(message).toHaveCount(0)
 })

@@ -1,4 +1,6 @@
 import { test, expect } from './helpers/test.mjs'
+import { advanceSimulation } from './helpers/simulation.mjs'
+import { resolutionKey } from '../../src/games/urbanFire/crossing/resolution.ts'
 
 const saveKey = 'urban-fire:crossing:v1'
 const button = (page, name) => page.getByRole('button', { name, exact: true })
@@ -9,6 +11,9 @@ test('The Crossing renders the region, drives to the hospital, pauses on the map
   test.setTimeout(90000)
   await page.setViewportSize({ width: 800, height: 500 })
   await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') })
+  // The virtual clock hides slow software rendering from Auto. Use the
+  // smaller 3D buffer and keep the HUD at its native resolution.
+  await page.addInitScript((key) => localStorage.setItem(key, 'Performance'), resolutionKey)
   await page.addInitScript(() => {
     window.terrainDraws = 0
     const draw = WebGL2RenderingContext.prototype.drawArrays
@@ -32,7 +37,7 @@ test('The Crossing renders the region, drives to the hospital, pauses on the map
   })
   expect(centerClear).toBe(true)
   await page.keyboard.down('w')
-  await page.clock.runFor(1500)
+  await advanceSimulation(page, 1500)
   await page.keyboard.press('m')
   const map = page.getByRole('img', { name: 'South River tactical map' })
   await expect(map).toBeVisible()
@@ -48,7 +53,7 @@ test('The Crossing renders the region, drives to the hospital, pauses on the map
   await page.keyboard.press('m')
   await page.keyboard.down('ArrowUp')
   await page.keyboard.down('Space')
-  await page.clock.runFor(6000)
+  await advanceSimulation(page, 6000)
   await page.keyboard.up('ArrowUp')
   await page.keyboard.up('Space')
   expect((await saved()).stage).toBe('cross')
@@ -65,6 +70,8 @@ test('The Crossing renders the region, drives to the hospital, pauses on the map
 })
 
 test('WebGL context loss pauses the operation and restoration rebuilds terrain', async ({ page }) => {
+  // Pin the drawing-buffer size across recovery. Auto has a separate test.
+  await page.addInitScript((key) => localStorage.setItem(key, 'Full'), resolutionKey)
   await page.goto('/urban-fire?mission=crossing')
   await button(page, 'Start operation').click()
   await page.evaluate(() => {

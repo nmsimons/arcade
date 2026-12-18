@@ -1,5 +1,6 @@
+import { advanceSimulation, pauseSimulation } from './helpers/simulation.mjs'
 import { observeFlightDrawing } from './helpers/hardVacuumDrawing.mjs'
-import { test, expect } from './helpers/test.mjs'
+import { test, expect } from './helpers/flightTest.mjs'
 import { SAVE_SCHEMA_VERSION } from '../../src/games/hardVacuum/saveMigrations.ts'
 import { freshExpedition, SAVE_KEY } from '../../src/games/hardVacuum/expedition.ts'
 
@@ -97,9 +98,14 @@ test('schema-four expeditions keep their installed impact shield without a free 
 })
 
 test('unclaimed modules in older saves relocate to the Works and rescue locker on continue',async({page})=>{
+  await page.clock.install()
   const state={...freshExpedition(),version:5}
   state.cargo={blaster:{pos:{x:8750,y:630},vel:{x:1,y:2},tethered:false},impact:{pos:{x:7830,y:3560},vel:{x:1,y:2},tethered:false}}
   await launch(page,state)
+  await pauseSimulation(page)
+  // Migration updates the schema immediately. Cargo positions are written
+  // by the first three-second gameplay autosave.
+  await advanceSimulation(page,3500)
   await expect.poll(()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)).version,SAVE_KEY)).toBe(SAVE_SCHEMA_VERSION)
   await expect.poll(()=>page.evaluate(key=>{
     const body=JSON.parse(localStorage.getItem(key)).cargo?.blaster
@@ -110,7 +116,7 @@ test('unclaimed modules in older saves relocate to the Works and rescue locker o
     return body ? Math.hypot(body.pos.x-7110,body.pos.y-3600) : Infinity
   },SAVE_KEY)).toBeLessThan(40)
   await expect(page.getByRole('button',{name:/Fire blaster/})).toHaveCount(0)
-  await page.reload()
+  await page.clock.resume();await page.reload()
   await page.getByRole('button',{name:'Continue expedition',exact:true}).press('Enter')
   const saved=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),SAVE_KEY)
   expect(saved.blasterInstalled).toBe(false);expect(saved.blasterCharges).toBe(0)

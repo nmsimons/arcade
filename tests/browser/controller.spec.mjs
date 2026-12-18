@@ -1,4 +1,5 @@
-import { test, expect } from './helpers/test.mjs'
+import { advanceSimulation } from './helpers/simulation.mjs'
+import { test, expect } from './helpers/flightTest.mjs'
 import { freshExpedition, powerReceiver } from '../../src/games/hardVacuum/expedition.ts'
 import { BERTHS } from '../../src/games/hardVacuum/campaignWorld.ts'
 import { setup, hold, tap, saved, armed } from './helpers/controller.mjs'
@@ -50,7 +51,7 @@ for(const [bumper,name,direction] of [[4,'LB',1],[5,'RB',-1]])test(`${name} stra
   const moved=await saved(page)
   expect((moved.position.y-state.position.y)*direction).toBeGreaterThan(5)
   expect(moved.position.x).toBeCloseTo(state.position.x,5)
-  await tap(page,9);await page.clock.runFor(800)
+  await tap(page,9);await advanceSimulation(page,800)
   // Resuming with a held bumper leaves only the existing coast, not new input.
   await tap(page,9)
   expect(((await saved(page)).position.y-moved.position.y)*direction).toBeLessThan(45)
@@ -106,13 +107,13 @@ test('X connects and releases a cargo cable; RB and closing the pause menu canno
 
 test('Y docks; menus skip locked upgrades and B undocks',async({page})=>{
   const state=freshExpedition();state.banked=10000;state.teleporterInstalled=true
-  await setup(page,state);await tap(page,0);await tap(page,3);await page.clock.runFor(800)
+  await setup(page,state);await tap(page,0);await tap(page,3);await advanceSimulation(page,800)
   await expect(page.getByRole('heading',{name:'Haven outfitter',exact:true})).toBeVisible()
   await expect(page.getByRole('button',{name:'Undock · B / ○',exact:true})).toBeFocused()
   await tap(page,12)
   const active=await page.evaluate(()=>({tag:document.activeElement.tagName,disabled:document.activeElement.disabled}))
   expect(active).toEqual({tag:'BUTTON',disabled:false})
-  await tap(page,1);await page.clock.runFor(800)
+  await tap(page,1);await advanceSimulation(page,800)
   await expect(page.getByRole('heading',{name:'Haven outfitter',exact:true})).toHaveCount(0)
 })
 
@@ -123,7 +124,7 @@ test('Y teleports home, banks credits and does not also dock until released and 
   const home=await saved(page)
   expect(home.position).toEqual(freshExpedition().position)
   expect(home.credits).toBe(0);expect(home.banked).toBe(123)
-  await hold(page,3,0);await tap(page,3);await page.clock.runFor(800)
+  await hold(page,3,0);await tap(page,3);await advanceSimulation(page,800)
   await expect(page.getByRole('heading',{name:'Haven outfitter',exact:true})).toBeVisible()
 })
 

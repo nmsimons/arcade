@@ -1,4 +1,4 @@
-import { test, expect } from './helpers/test.mjs'
+import { test, expect } from './helpers/flightTest.mjs'
 import { setup, tap, armed } from './helpers/controller.mjs'
 import { advanceSimulation } from './helpers/simulation.mjs'
 import { freshExpedition } from '../../src/games/hardVacuum/expedition.ts'

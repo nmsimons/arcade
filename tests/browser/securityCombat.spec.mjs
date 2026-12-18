@@ -1,7 +1,9 @@
 import { observeFlightDrawing } from './helpers/hardVacuumDrawing.mjs'
-import { test, expect } from './helpers/test.mjs'
+import { test, expect } from './helpers/flightTest.mjs'
 import { pauseSimulation } from './helpers/simulation.mjs'
 import { freshExpedition, powerReceiver, SAVE_KEY } from '../../src/games/hardVacuum/expedition.ts'
+
+test.use({ viewport: { width: 480, height: 320 } })
 
 test('a security bot warns and shoots while the player parks nearby holding the upgraded laser',async({page},info)=>{
   // Rendering every simulation frame can exceed 30 seconds on shared CI runners.
@@ -29,9 +31,17 @@ test('a security bot warns and shoots while the player parks nearby holding the 
   await page.getByRole('button',{name:'Continue expedition',exact:true}).press('Enter')
   await page.evaluate(()=>{window.sawSecurityWarning=false;window.sawSecurityFire=false})
   await page.keyboard.down('Space')
-  // Render every frame: a point-blank shot can hit between the 100 ms batches
-  // used by longer gameplay tests, so sampling those frames can miss the shot.
-  await page.clock.runFor(7000)
+  // The warning lasts 1.25 s. Sample deployment at 100 ms intervals, then
+  // render every frame of the burst so even point-blank shots are visible.
+  let remaining=7000
+  while(remaining>0 && !await page.evaluate(()=>window.sawSecurityWarning)) {
+    await page.clock.fastForward(100)
+    remaining-=100
+  }
+  expect(await page.evaluate(()=>window.sawSecurityFire)).toBe(false)
+  const burst=Math.min(remaining,1700)
+  await page.clock.runFor(burst)
+  for(remaining-=burst;remaining>0;remaining-=100) await page.clock.fastForward(100)
   await page.keyboard.up('Space')
   expect(await page.evaluate(()=>window.sawSecurityWarning)).toBe(true)
   expect(await page.evaluate(()=>window.sawSecurityFire)).toBe(true)

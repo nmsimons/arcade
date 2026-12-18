@@ -1,5 +1,6 @@
+import { advanceSimulation } from './helpers/simulation.mjs'
 import { observeFlightDrawing } from './helpers/hardVacuumDrawing.mjs'
-import { expect, test } from './helpers/test.mjs'
+import { expect, test } from './helpers/flightTest.mjs'
 import { setup, tap, armed } from './helpers/controller.mjs'
 import { freshExpedition } from '../../src/games/hardVacuum/expedition.ts'
 
@@ -107,7 +108,7 @@ test('docking is written on the floor with the current binding, never a floating
   await connection(page, false)
   await page.keyboard.press('Escape'); await page.clock.runFor(64)
   expect(await page.evaluate(()=>window.dockWords)).toEqual(['Dock · E'])
-  await page.keyboard.press('e');await page.clock.runFor(1600)
+  await page.keyboard.press('e');await advanceSimulation(page,1600)
   await expect(page.getByRole('heading',{name:'Haven outfitter'})).toBeVisible()
 })
 
@@ -117,7 +118,7 @@ test('the floor docking label can be tapped on a small screen without a floating
   await setup(page,state);await tap(page,0)
   await page.mouse.click(310,280);await page.clock.runFor(64)
   await expect(page.getByRole('heading',{name:'Haven outfitter'})).toHaveCount(0)
-  await page.mouse.click(310,350);await page.clock.runFor(1600)
+  await page.mouse.click(310,350);await advanceSimulation(page,1600)
   await expect(page.getByRole('heading',{name:'Haven outfitter'})).toBeVisible()
 })
 

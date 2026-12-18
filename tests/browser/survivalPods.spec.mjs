@@ -1,9 +1,11 @@
-import { test, expect } from './helpers/test.mjs'
+import { test, expect } from './helpers/flightTest.mjs'
 import { freshExpedition, SAVE_KEY, powerReceiver } from '../../src/games/hardVacuum/expedition.ts'
 import { SURVIVAL_PODS } from '../../src/games/hardVacuum/survivalPods.ts'
 import { ARRIVAL_POSITION, DEPARTURE_ROUTE } from '../../src/games/hardVacuum/campaignWorld.ts'
 import { setup, tap } from './helpers/controller.mjs'
 import { advanceSimulation, pauseSimulation } from './helpers/simulation.mjs'
+
+test.use({ viewport: { width: 640, height: 400 } })
 
 async function start(page,state) {
   await page.clock.install()
@@ -35,7 +37,7 @@ test('pod rescue banks and persists without counters or duplicate payments',asyn
   await advanceSimulation(page,4000)
   await expect(page.getByRole('status')).toHaveCount(0)
   await expect(page.locator('.hud-credits')).toContainText('1,000')
-  await page.keyboard.press('e');await page.clock.runFor(1000)
+  await page.keyboard.press('e');await advanceSimulation(page,1000)
   await expect(page.getByRole('heading',{name:'Haven outfitter'})).toBeVisible()
   await expect(page.getByText(/Survivors aboard:/)).toHaveCount(0)
   const saved=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),SAVE_KEY)
@@ -82,7 +84,7 @@ test('the last docked rescue enables launch, and keyboard launch wins only after
 
 test('departure remains unavailable with a missing survivor',async({page})=>{
   const state=freshExpedition();state.core=true;state.rescuedPods=SURVIVAL_PODS.slice(1).map(p=>p.id)
-  await start(page,state);await page.keyboard.press('e');await page.clock.runFor(1000)
+  await start(page,state);await page.keyboard.press('e');await advanceSimulation(page,1000)
   await expect(page.getByRole('button',{name:'Launch Haven',exact:true})).toBeDisabled()
   await expect(page.getByText('Passengers missing.',{exact:true})).toBeVisible()
   await expect(page.getByText(/11\/12/)).toHaveCount(0)
@@ -91,7 +93,7 @@ test('departure remains unavailable with a missing survivor',async({page})=>{
 test('a controller can select and authorize Haven departure',async({page})=>{
   test.setTimeout(60000)
   const state=freshExpedition();state.core=true;state.rescuedPods=SURVIVAL_PODS.map(p=>p.id)
-  await setup(page,state);await tap(page,0);await tap(page,3);await page.clock.runFor(1000)
+  await setup(page,state);await tap(page,0);await tap(page,3);await advanceSimulation(page,1000)
   const launch=page.getByRole('button',{name:'Launch Haven',exact:true})
   await expect(launch).toBeEnabled()
   for(let i=0;i<8&&!(await launch.evaluate(el=>el===document.activeElement));i++)await tap(page,12)

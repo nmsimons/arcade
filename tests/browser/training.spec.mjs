@@ -1,10 +1,11 @@
 import { captureFloor } from './helpers/hardVacuumDrawing.mjs'
-import { test, expect } from './helpers/test.mjs'
+import { test, expect } from './helpers/flightTest.mjs'
 import { setup, tap, hold, saved, armed } from './helpers/controller.mjs'
 import { advanceSimulation, pauseSimulation } from './helpers/simulation.mjs'
 import { freshExpedition, newExpedition, SAVE_KEY } from '../../src/games/hardVacuum/expedition.ts'
 
 test('keyboard training has floor instructions, minimal HUD, working menus and never touches the saved expedition',async({page},info)=>{
+  await page.setViewportSize({width:640,height:400})
   const state=freshExpedition();state.banked=4567;const bytes=JSON.stringify(state)
   await page.addInitScript(({key,bytes})=>{localStorage.setItem(key,bytes);localStorage.setItem(`${key}-backup`,bytes)},{key:SAVE_KEY,bytes})
   await captureFloor(page)
@@ -24,7 +25,7 @@ test('keyboard training has floor instructions, minimal HUD, working menus and n
   await page.keyboard.press('Enter');await expect(page.locator('canvas[tabindex]')).toBeFocused()
   await page.keyboard.press('g');await expect(page.getByText('No recordings downloaded',{exact:true})).toBeVisible()
   await page.keyboard.press('Escape');await page.keyboard.press('Escape')
-  await page.clock.runFor(3500)
+  await advanceSimulation(page,3500)
   expect(await page.evaluate(key=>localStorage.getItem(key),SAVE_KEY)).toBe(bytes)
   expect(await page.evaluate(key=>localStorage.getItem(`${key}-backup`),SAVE_KEY)).toBe(bytes)
   await page.keyboard.press('Escape');await page.getByRole('button',{name:'Leave training'}).press('Enter')
@@ -99,6 +100,7 @@ test('pause-menu training is keyboard-accessible before Haven activation and ret
 })
 
 test('training preserves the live Haven tether and unsaved progress even when storage fails',async({page})=>{
+  await page.setViewportSize({width:640,height:400})
   const state=newExpedition();state.position={x:8050,y:3560};state.visited.push('breach');state.credits=321
   await startExpedition(page,state)
   await page.clock.runFor(200)

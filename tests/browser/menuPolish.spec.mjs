@@ -1,4 +1,4 @@
-import { test, expect } from './helpers/test.mjs'
+import { test, expect } from './helpers/flightTest.mjs'
 import { RECORDS, RETIRED_RECORD_IDS } from '../../src/games/hardVacuum/campaign.ts'
 import { freshExpedition, SAVE_KEY } from '../../src/games/hardVacuum/expedition.ts'
 import { SURVIVAL_PODS } from '../../src/games/hardVacuum/survivalPods.ts'
@@ -85,6 +85,7 @@ test('old walkthrough downloads stay saved but the recorder only lists the remai
 })
 
 test('keyboard purchase retains the upgrade selection and a held key buys only one stage', async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 400 })
   const state = freshExpedition(); state.banked = 100000; state.blasterInstalled = true; state.blasterCharges = 3
   await setup(page, state); await tap(page, 0); await tap(page, 3); await page.clock.runFor(800)
   await page.keyboard.press('ArrowUp')
@@ -129,6 +130,7 @@ test('completion screen supports keyboard wrap, controller selection and back to
 })
 
 test('ship recovery supports keyboard focus and controller return to the main menu', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 640, height: 400 })
   const state = freshExpedition(); state.position = { x: 1500, y: 4090 }; state.credits = 81
   await setup(page, state); await tap(page, 0)
   await advanceSimulation(page,12000)

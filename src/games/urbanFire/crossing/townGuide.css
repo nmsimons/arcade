@@ -1,0 +1,62 @@
+.sr-guide, .sr-map-guide {
+  position: absolute;
+  right: 0;
+  color: #233b33;
+  background: #f4f0da;
+  font: 15px/1.4 'Trebuchet MS', sans-serif;
+}
+.sr-map-guide {
+  border-radius: 5px; background: #223535; color: #e3eee5; border: 1px solid #68817c;
+  top: 8px;
+  right: 10px;
+  padding: 7px 11px;
+  font-size: 12px;
+  font-weight: bold;
+  cursor: pointer;
+}
+.sr-guide {
+  top: 0;
+  width: min(390px, 44%);
+  height: 100%;
+  overflow: auto;
+  padding: 0 clamp(14px, 2vw, 26px) 24px;
+  box-shadow: -8px 0 44px #12232159;
+  scrollbar-color: #939980 transparent;
+}
+.sr-guide header, .sr-guide .sr-pager, .sr-guide .sr-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sr-guide header {
+  padding-block: 20px 14px;
+  font: bold 24px Georgia, serif;
+  border-bottom: 3px double #80856e;
+}
+.sr-guide button {
+  font: bold 12px/1.2 'Trebuchet MS', sans-serif;
+  cursor: pointer;
+  border: 1px solid #a2aa91;
+  padding: 8px;
+  border-radius: 3px;
+  background: #fffdf14d;
+}
+.sr-guide nav { display: flex; flex-wrap: wrap; gap: 5px; padding: 16px 0; }
+.sr-guide nav [aria-pressed=true], .sr-guide button:hover { background: #355749; color: #fffdee; }
+.sr-guide button:focus-visible, .sr-guide[data-input-method=controller] button:focus { outline: 3px solid #b4672d; outline-offset: 1px; }
+.sr-guide .sr-pager { font: bold 12px ui-monospace,monospace; border-block: 1px solid #a2aa91; padding-block: 7px; }
+.sr-guide .sr-pager button { padding: 4px 12px; font-size: 18px; }
+.sr-guide article { padding: 20px 0; }
+.sr-guide small { color: #5b6851; font: bold 12px ui-monospace,monospace; }
+.sr-guide h2 { font: bold clamp(25px, 2.5vw, 34px)/1.1 Georgia, serif; margin: 4px 0 10px; }
+.sr-guide article strong { text-transform: uppercase; letter-spacing: .11em; font-size: 11px; color: #914d26; }
+.sr-guide p { margin: 12px 0 16px; font: 17px/1.45 Georgia, serif; }
+.sr-guide .sr-hours { font-weight: bold; padding: 10px 0; border-top: 1px dotted #80856e; }
+.sr-guide .sr-link { width: 100%; margin-bottom: 6px; text-align: left; padding: 10px; }
+.sr-guide .sr-link b { text-align: right; }
+.sr-guide footer { margin-top: 18px; color: #5b6851; font-size: 13px; }
+@media (max-width: 619px) {
+  .sr-guide { width: 100%; top: 48%; height: 52%; }
+  .sr-map-guide { top: auto; bottom: 45px; }
+}

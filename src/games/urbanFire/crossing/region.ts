@@ -1,3 +1,4 @@
+import { designFor, type TownDesign } from './town.ts'
 import { path } from './curves.ts'
 import { buildBay, type Bay } from './garages.ts'
 import { coast } from './streets.ts'
@@ -27,7 +28,7 @@ export const labels: Record<Site, string> = {
   relay: 'Signal Hill',
 }
 export const sites = Object.keys(labels) as Site[]
-export type Structure = Wall & { kind: string; setback?: number }
+export type Structure = Wall & { kind: string; setback?: number; design?: TownDesign }
 const { width, height, river } = plan
 export const spans = [
   [river.locks, 52],
@@ -71,8 +72,10 @@ export function createRegion(layout: StreetLayout = level) {
   )
   const dirtLines = new Set<number[]>()
   const dirtRoads = new Set(layout.dirtRoads)
+  const streetIds = new Map<number[], number>()
   const streetLines = layout.roads.flatMap((line, index) => {
     const { parts } = path(line)
+    for (const part of parts) streetIds.set(part, index)
     if (dirtRoads.has(index)) for (const part of parts) dirtLines.add(part)
     return parts
   })
@@ -103,6 +106,7 @@ export function createRegion(layout: StreetLayout = level) {
   for (const [kind, x, y, w, h] of plan.compounds) {
     blocks.push({ kind: String(kind), x: +x, y: +y, width: +w, height: +h })
   }
+  for (const b of blocks) b.design = designFor(b)
   const vehicles: Structure[] = []
   const garages: Bay[] = []
   const mobilePads: Wall[] = []
@@ -110,7 +114,10 @@ export function createRegion(layout: StreetLayout = level) {
     for (const [kind, along, side, w, h] of lots) {
       const b = lot(layout.roads[street], String(kind), +along, +side, +w, +h)
       if (kind === 'garage' || kind === 'mobile') garages.push(buildBay(b, blocks, vehicles))
-      else blocks.push(b)
+      else {
+        b.design = designFor(b, street, +along)
+        blocks.push(b)
+      }
       if (kind === 'mobile')
         mobilePads.push(lot(layout.roads[street], 'apron', +along, Math.sign(+side) * 0.01, +w, +h + Math.abs(+side)))
     }
@@ -147,6 +154,7 @@ export function createRegion(layout: StreetLayout = level) {
   }
   for (const bay of parking) {
     for (const [i, code] of [...bay.row].entries()) {
+      if (code === '.') continue
       const offset = 24 * i + 12 - bay.width / 2
       vehicles.push({
         kind: code === 'w' ? 'wreck' : code === 'a' ? 'ambulance' : 'car',
@@ -172,10 +180,10 @@ export function createRegion(layout: StreetLayout = level) {
   const solids = [...blocks, ...vehicles]
   const doors = buildings.flatMap((b) => {
     const door = access(b, lines, solids)
-    return door ? [{ ...door, kind: b.kind }] : []
+    return door ? [{ ...door, kind: b.kind, design: b.design }] : []
   })
   const drives = doors.map((d) => {
-    const width = apronWidth(d.kind, d.span)
+    const width = apronWidth(d.kind, d.span, d.design)
     return {
       x: d.x - (Math.sin(d.angle) * d.run) / 2 - width / 2,
       y: d.y + (Math.cos(d.angle) * d.run) / 2 - d.run / 2,
@@ -259,6 +267,7 @@ export function createRegion(layout: StreetLayout = level) {
     roads,
     lines,
     streetLines,
+    streetIds,
     dirtLines,
     branches,
     banks,

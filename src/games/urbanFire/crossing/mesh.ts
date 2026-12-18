@@ -1,5 +1,5 @@
 export type Vertex = [number, number, number]
-export type Batch = { vertices: number[]; left: number; right: number; top: number; bottom: number }
+export type Batch = { ferry?: boolean; vertices: number[]; left: number; right: number; top: number; bottom: number }
 // Each object belongs to one cell. Culling uses the actual mesh extents,
 // including the shadow and any road or deck continuing past the cell.
 export function createMesh() {
@@ -13,6 +13,7 @@ export function createMesh() {
       b = { vertices: [], left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity }
       cells.set(key, b)
     }
+    if (layer === 'ferry') b.ferry = true
     batch = b
   }
   let transform: { x: number; y: number; c: number; s: number } | null = null

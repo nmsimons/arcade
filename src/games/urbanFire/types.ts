@@ -41,7 +41,7 @@ export const JEEP_TUNING = {
 
   // Firing
   playerBulletSpeed: 400,
-  playerBulletLifeMs: 1500,
+  playerBulletLifeMs: 950,
 
   // Pickups
   repairPickupRadius: 22,

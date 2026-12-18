@@ -17,7 +17,8 @@ export const durations = {
   repairPickup: 0.58,
   armorPickup: 0.75,
   waveSecured: 0.76,
-  victory: 2.1,
+  departure: 2.1,
+  victory: 3.1,
 }
 export type Effect = keyof typeof durations
 export type Loop = 'engine' | 'gravel' | 'rotor' | 'workshop'
@@ -190,6 +191,25 @@ export function renderEffect(name: Effect) {
       radio([392, 523])
       break
     case 'victory':
+      // Rising brass over a short snare roll, resolving on a sustained chord.
+      for (let i = 0; i < 7; i++) noise(i * 0.058, 480, 6200, 0.045, 0.09 + i * 0.028)
+      for (const [t, hz, length] of [
+        [0, 294, 0.16],
+        [0.23, 370, 0.16],
+        [0.46, 440, 0.16],
+        [0.69, 587, 0.27],
+        [1.14, 494, 0.16],
+        [1.38, 587, 0.56],
+      ]) {
+        tone(t, hz, length, 0.37, 0, 0.026)
+        tone(t, hz * 2.003, length * 0.83, 0.21, 0, 0.019)
+        tone(t, hz * 3, length * 0.72, 0.09, 0, 0.016)
+        tone(t, hz * 0.5, length, 0.25, 0, 0.024)
+      }
+      for (const hz of [147, 370, 440]) tone(1.38, hz, 0.53, 0.26, 0, 0.039)
+      noise(1.38, 2000, 9000, 0.42, 0.23)
+      break
+    case 'departure':
       for (const t of [0, 0.67]) {
         for (const f of [147, 185, 220]) {
           tone(t, f, 0.44, 0.29, 0, 0.085)

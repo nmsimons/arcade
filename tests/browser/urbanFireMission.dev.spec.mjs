@@ -57,6 +57,19 @@ test('normal firing completes five fixture assaults, pause freezes resupply, and
       await advanceSimulation(page,8200)
     }
   }
+  const report=page.getByRole('dialog',{name:'District secured'})
+  await expect(report).toHaveCount(0)
+  const field=page.getByLabel('Urban Fire battlefield')
+  await page.screenshot({path:info.outputPath('last-hit.png')})
+  const impact=await field.evaluate(c=>c.toDataURL())
+  await advanceSimulation(page,500)
+  expect(await field.evaluate(c=>c.toDataURL())).not.toBe(impact)
+  await expect(report).toHaveCount(0)
+  await advanceSimulation(page,1400)
+  expect(await hud()).toContain('ALL CLEAR')
+  await expect(report).toHaveCount(0)
+  await page.screenshot({path:info.outputPath('all-clear.png')})
+  await advanceSimulation(page,2000)
   await expect(page.getByRole('heading',{name:'DISTRICT SECURED',exact:true})).toBeVisible()
   const dialog=page.getByRole('dialog',{name:'District secured'})
   // A burst of taps can outlast a fixed delay on the results screen.

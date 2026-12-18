@@ -1,7 +1,10 @@
+import { advanceFinale, createFinale, drawFinale, finaleView, type Finale } from '../finale'
 import { syncGarageHints } from '../garageHints'
 import { serviceSeconds } from './garages'
 import { AdaptiveLighting } from '../../jumping/adaptiveLighting'
 import { resolutionKey, renderSize, type Resolution } from './resolution'
+import { directory, inspect, type Entry } from './directory'
+import { guideView, markParcel } from './guide'
 import { camera } from './camera'
 import { createControllerReader } from '../../hardVacuum/controllerInput'
 import { controllerButtonLabel } from '../../hardVacuum/controllerLayouts'
@@ -9,7 +12,7 @@ import { controllerDialog, controlDialog, scrollDialog } from '../../hardVacuum/
 import type { ArmorSoundSystem } from '../sound'
 import { createVehicleVisuals, stepVehicleVisuals, vehiclePose } from '../appearance'
 import { createRegion, level, type StreetLayout } from './region'
-import { decodeProgress, saveKey, startOperation, stepOperation } from './operation'
+import { order, decodeProgress, saveKey, startOperation, stepOperation } from './operation'
 import type { Controls, Operation } from './operation'
 import { createLandscape } from './webgl'
 import { drawOverlay } from './display'
@@ -17,9 +20,22 @@ import { drawMap, mapFrame } from './map'
 import type { Vector2 } from '../types'
 
 export type StudioTest = { layout: StreetLayout; spawn?: Vector2 & { angle: number } }
-export type Mode = 'briefing' | 'confirm' | 'playing' | 'map' | 'paused' | 'lost' | 'unsupported' | 'dead' | 'complete'
+export type Mode =
+  | 'guide'
+  | 'briefing'
+  | 'confirm'
+  | 'playing'
+  | 'finale'
+  | 'map'
+  | 'paused'
+  | 'lost'
+  | 'unsupported'
+  | 'dead'
+  | 'complete'
 export type Screen = {
   mode: Mode
+  guide?: { entries: Entry[]; selected: Entry; previous: Mode }
+  objective: ReturnType<typeof order>
   progress: Operation['progress']
   garageHints: boolean
   saved: boolean
@@ -61,6 +77,7 @@ export function mountCrossing(
   let visuals = createVehicleVisuals()
   let mode: Mode = 'briefing',
     pin: Vector2 | null = null
+  let finale: Finale | undefined
   const keys = new Set<string>()
   let tap = false,
     dirty = true,
@@ -83,11 +100,20 @@ export function mountCrossing(
       temporary = true
     }
   }
+  let guide: Screen['guide']
+  function select(entry: Entry) {
+    if (!guide) return
+    guide = { ...guide, selected: entry }
+    dirty = true
+    updateMenu()
+  }
   function updateMenu() {
     if (!test) syncGarageHints(s)
     report({
       garageHints: s.garageHints,
       mode,
+      guide,
+      objective: order(s),
       progress: structuredClone(s.progress),
       saved: !!saved && saved.stage !== 'complete',
       temporary,
@@ -111,6 +137,7 @@ export function mountCrossing(
     if (action === 'start' || action === 'continue') {
       adaptive.reset()
       resizeTerrain()
+      finale = undefined
       s = startOperation(region, action === 'continue' && saved ? saved : undefined)
       if (test?.spawn && (action === 'start' || s.progress.checkpoint === 'base')) {
         const { x, y, angle } = test.spawn
@@ -124,6 +151,11 @@ export function mountCrossing(
       }
       action = 'playing'
     }
+    if (action === 'guide') {
+      const entries = directory(s)
+      const focus = mode === 'map' ? (pin ?? s.jeep.pos) : mode === 'paused' ? s.jeep.pos : null
+      guide = { entries, selected: focus ? inspect(entries, focus) : entries[0], previous: mode }
+    } else guide = undefined
     mode = action
     keys.clear()
     tap = false
@@ -134,13 +166,18 @@ export function mountCrossing(
     if (mode === 'playing') {
       sounds.init()
       sounds.startEngine()
-    } else sounds.stopEngine()
+    } else if (mode !== 'finale') sounds.stopEngine()
     updateMenu()
   }
   let beforeLoss: Mode = 'briefing'
   function lost(event: Event) {
     event.preventDefault()
-    beforeLoss = mode === 'playing' || mode === 'map' ? 'paused' : mode
+    beforeLoss =
+      guide?.previous === 'briefing'
+        ? 'briefing'
+        : mode === 'guide' || mode === 'playing' || mode === 'map'
+          ? 'paused'
+          : mode
     landscape = undefined
     command('lost')
   }
@@ -171,6 +208,16 @@ export function mountCrossing(
     resizeTerrain()
   }
   function click(e: MouseEvent) {
+    if (guide) {
+      const view = guideView(overlay.width, overlay.height, guide.selected)
+      select(
+        inspect(guide.entries, {
+          x: view.bounds.left + e.offsetX / view.scale,
+          y: view.bounds.top + e.offsetY / view.scale,
+        }),
+      )
+      return
+    }
     if (mode !== 'map') return
     const { left, top, scale } = mapFrame(overlay.width, overlay.height)
     const x = Math.round((e.offsetX - left) / scale),
@@ -186,6 +233,7 @@ export function mountCrossing(
     dirty = true
   }
   function blur() {
+    if (mode === 'finale') sounds.stopEngine()
     if (mode === 'playing' || mode === 'map') command('paused')
   }
   function visibility() {
@@ -195,6 +243,11 @@ export function mountCrossing(
     if (e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return
     const k = e.key.toLowerCase()
     if (e.repeat) return
+    if (mode === 'map' && k === 't') {
+      command('guide')
+      e.preventDefault()
+      return
+    }
     if (mode === 'playing') {
       if (k === 'm') command('map')
       else if (k === 'escape' || k === 'p') command('paused')
@@ -236,8 +289,11 @@ export function mountCrossing(
     }
     s.cues.length = 0
     if (s.savePending) persist()
-    if (s.jeep.state === 'dead') command('dead')
-    if (s.progress.stage === 'complete') command('complete')
+    if (s.jeep.state === 'dead' || !s.traffic.buses.length) command('dead')
+    else if (s.progress.stage === 'complete') {
+      finale = createFinale(s, s.traffic.buses.length, window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+      command('finale')
+    }
   }
   function animate(now: number) {
     const delta = Math.max(0, Math.min(0.1, (now - last) / 1000))
@@ -251,7 +307,12 @@ export function mountCrossing(
     }
     const pad = controller.sample(pads, mode === 'playing' ? 'flight' : 'menu:crossing:' + mode, now, focused)
     const pressed = (i: number) => pad.pressed.includes(i)
-    if (pad.disconnected) blur()
+    if (mode === 'finale' && finale) {
+      if (focused) {
+        dirty = true
+        if (advanceFinale(finale, delta, sounds)) command('complete')
+      }
+    } else if (pad.disconnected) blur()
     else if (mode === 'playing' && focused) {
       if (pressed(buttons.pause)) command('paused')
       else if (pressed(buttons.map)) command('map')
@@ -272,14 +333,15 @@ export function mountCrossing(
           advance(input)
           dirty = true
         }
-        if (s.jeep.state === 'active') {
+        if (mode === 'playing' && s.jeep.state === 'active') {
           sounds.setEngineSpeed(s.speed, input.forward || input.reverse, vehiclePose(visuals, s.jeep).roughness)
           sounds.surroundings(s.jeep.pos, s.helicopters, s.serviceTime > 0 && s.serviceTime < serviceSeconds)
           sounds.setTireSqueal(visuals.tires.squeal)
         }
       }
     } else if (mode === 'map') {
-      if (pressed(buttons.map) || pressed(buttons.back) || pressed(buttons.pause)) command('playing')
+      if (pressed(buttons.mapOverview)) command('guide')
+      else if (pressed(buttons.map) || pressed(buttons.back) || pressed(buttons.pause)) command('playing')
     } else if (pad.connected) {
       const dialog = controllerDialog(root)
       if (dialog) {
@@ -295,11 +357,27 @@ export function mountCrossing(
     if (dirty && landscape) {
       const { width: w, height: h } = overlay
       const mapKey = pad.connected ? controllerButtonLabel(buttons.map) : 'M'
-      if (mode === 'map') drawMap(c, s, pin, mapKey)
+      if (guide) {
+        const view = guideView(w, h, guide.selected)
+        landscape.draw(view, s, visuals)
+        // Capture the paused scene together with its marker. A browser
+        // can discard the WebGL back buffer before compositing this layer.
+        c.drawImage(terrain, 0, 0, w, h)
+        markParcel(c, guide.selected, view)
+      } else if (finale && (mode === 'finale' || mode === 'complete')) {
+        const { view, offset } = finaleView(finale, w, h)
+        landscape.draw(
+          view,
+          { ...s, ferryOffset: offset, progress: { ...s.progress, elapsed: s.progress.elapsed + finale.time } },
+          visuals,
+        )
+        drawFinale(c, finale, view, offset)
+      } else if (mode === 'map') drawMap(c, s, pin, mapKey)
       else {
         const view = camera(s.jeep.pos, w, h)
         landscape.draw(view, s, visuals)
-        drawOverlay(c, s, visuals, view, mapKey, pin)
+        if (mode === 'playing') drawOverlay(c, s, visuals, view, mapKey, pin)
+        else c.clearRect(0, 0, w, h)
       }
       dirty = false
     }
@@ -319,6 +397,7 @@ export function mountCrossing(
   frame = requestAnimationFrame(animate)
   return {
     command,
+    select,
     cycleResolution,
     dispose() {
       cancelAnimationFrame(frame)

@@ -1,10 +1,14 @@
 import { FIELD } from './types.ts'
-import type { Helicopter, Jeep, Tank, Vector2, Wall } from './types'
+import type { Bullet, Helicopter, Jeep, Tank, Vector2, Wall } from './types'
 import { angleDelta, clamp, clear, distance, openPoint } from './navigation.ts'
 import { CITY } from './cityPlan.ts'
 import { tankTerrainSpeed, vehicleTerrain, type GroundSampler } from './terrain.ts'
 
-export type TankBrain = { goal: Vector2 | null; path: Vector2[]; replan: number }
+export type TankBrain = {
+  goal: Vector2 | null; path: Vector2[]; replan: number
+  evasion?: { drive: number; remaining: number }
+  maneuverDelay?: number
+}
 export const createTankBrain = (): TankBrain => ({ goal: null, path: [], replan: 0 })
 export type Contact = { pos: Vector2; vel: Vector2; age: number; time: number }
 export const createContact = (): Contact => ({ pos: { x: 800, y: 800 }, vel: { x: 0, y: 0 }, age: 0, time: 0 })
@@ -37,18 +41,28 @@ export function planTank(tank: Tank, squad: Tank[], contact: Contact, walls: Wal
   const patrol = CITY.patrol
   const target = contact.age > 8 ? patrol[(Math.floor((contact.age - 8) / 18) + tank.role) % patrol.length] : contact.pos
   const candidates: { pos: Vector2; score: number }[] = []
+  // Send alternating units toward the next intersection instead of sending
+  // the whole squad to the last sighting. Never extrapolate through a wall.
+  const cutoff = { x: target.x + contact.vel.x * .85, y: target.y + contact.vel.y * .85 }
+  const velocity = Math.hypot(contact.vel.x, contact.vel.y)
+  const flanking = fresh && tank.role % 2 === 1 && velocity > 25 && clear(target, cutoff, walls, 12)
+  const focus = flanking ? cutoff : target
   // Separate attack bearings establish crossfire instead of a single-file chase.
   const bearing = tank.role * Math.PI * .65 + Math.PI * .25
   for (const radius of fresh ? [200, 280, 340] : [80, 220, 380]) for (let i = 0; i < 16; i++) {
     const a = i * Math.PI / 8
-    const pos = { x: target.x + Math.cos(a) * radius, y: target.y + Math.sin(a) * radius }
+    const pos = { x: focus.x + Math.cos(a) * radius, y: focus.y + Math.sin(a) * radius }
     if (!openPoint(pos, walls)) continue
-    const lane = clear(pos, target, walls)
+    const lane = distance(pos, target) < 400 && clear(pos, target, walls)
     const crowd = squad.filter(other => other !== tank && other.state === 'active').reduce((sum, other) =>
       sum + Math.max(0, 140 - distance(pos, other.brain.goal ?? other.pos)), 0)
+    // If the observed jeep is getting away, value a crossing shot ahead of
+    // it over the nearest place to trail behind it.
+    const lead = (pos.x - target.x) * contact.vel.x + (pos.y - target.y) * contact.vel.y
+    const flank = flanking ? clamp(100 - lead / velocity, 0, 320) * .55 : 0
     const facing = Math.abs(angleDelta(a, bearing))
     const continuity = tank.brain.goal ? distance(pos, tank.brain.goal) * .16 : 0
-    candidates.push({ pos, score: distance(tank.pos, pos) * .35 + facing * 65 + crowd * 2 + continuity + (lane ? 0 : 350) })
+    candidates.push({ pos, score: distance(tank.pos, pos) * .35 + facing * 65 + flank + crowd * 2 + continuity + (lane ? 0 : 350) })
   }
   candidates.sort((a, b) => a.score - b.score)
   for (const candidate of candidates.slice(0, 16)) {
@@ -103,15 +117,69 @@ export function driveTank(tank: Tank, squad: Tank[], contact: Contact, walls: Wa
   tank.recoil = Math.max(0, tank.recoil - dt * 5)
 }
 
-export function aimTank(tank: Tank, jeep: Jeep, squad: Tank[], walls: Wall[], dt: number) {
+// A tracked vehicle can reverse faster than it can turn. Only break formation
+// for an approaching shell that can actually reach the hull. One committed
+// burst, then a recovery interval, lets sustained fire or a feint punish it.
+export function evade(tank: Tank, squad: Tank[], jeep: Jeep, bullets: Bullet[], walls: Wall[], dt: number, ground?: GroundSampler, bounds: {width:number; height:number} = FIELD) {
+  const { brain, pos, angle } = tank
+  const dx = Math.cos(angle), dy = Math.sin(angle)
+  brain.maneuverDelay = Math.max(0, (brain.maneuverDelay ?? 0) - dt)
+  const clearRun = (drive: number) => {
+    const end = { x: pos.x + dx * drive, y: pos.y + dy * drive }
+    return end.x >= 28 && end.x <= bounds.width - 28 && end.y >= 28 && end.y <= bounds.height - 28 &&
+      clear(pos, end, walls, 25) && distance(jeep.pos, end) > 46 &&
+      !squad.some(other => other !== tank && other.state === 'active' && distance(end, other.pos) < 58)
+  }
+  if (!brain.maneuverDelay) {
+    for (const b of bullets) {
+      if (b.isEnemy) continue
+      const speed = Math.hypot(b.vel.x, b.vel.y)
+      if (!speed) continue
+      const ux = b.vel.x / speed, uy = b.vel.y / speed
+      const x = pos.x - b.pos.x, y = pos.y - b.pos.y
+      const eta = (x * ux + y * uy) / speed
+      const miss = x * uy - y * ux
+      const across = dx * uy - dy * ux
+      if (eta < .32 || eta > .72 || eta > b.life / 1000 || Math.abs(miss) > 21 ||
+          Math.abs(across) < .58 || !clear(pos, b.pos, walls)) continue
+      const sign = Math.sign(miss * across) || 1
+      const drive = clearRun(sign * 36) ? sign : clearRun(-sign * 36) ? -sign : 0
+      if (!drive) continue
+      brain.evasion = { drive, remaining: .58 }
+      brain.maneuverDelay = 3.2
+      brain.replan = 0
+      break
+    }
+  }
+  const burst = brain.evasion
+  if (!burst) return false
+  burst.remaining -= dt
+  const speed = burst.drive * (tank.scout ? 92 : 54) * (ground ? tankTerrainSpeed(vehicleTerrain(pos, angle, 'tank', ground).roughness) : 1)
+  if (burst.remaining <= 0 || !clearRun(speed * dt)) {
+    brain.evasion = undefined
+    return false
+  }
+  tank.vel = { x: dx * speed, y: dy * speed }
+  pos.x += tank.vel.x * dt
+  pos.y += tank.vel.y * dt
+  tank.trackOffset += speed * dt * .5
+  return true
+}
+
+export function aimTank(tank: Tank, jeep: Pick<Jeep, 'pos' | 'vel'>, squad: Tank[], walls: Wall[], dt: number) {
   if(tank.state!=='active')return null
   const range = distance(tank.pos, jeep.pos)
   const visible = range < 400 && clear(tank.pos, jeep.pos, walls)
   tank.losTimeMs = visible ? Math.min(2000, tank.losTimeMs + dt * 1000) : 0
   tank.shootCooldown -= dt * 1000
   if (!visible) return null
-  // Light scouts fire directly. Moving across their gun line beats the shot.
-  const target = tank.scout ? jeep.pos : intercept(tank.pos, jeep.pos, jeep.vel, 250)
+  // Lead from the end of the barrel. Scouts make a shorter prediction,
+  // so a change of direction still lets the jeep beat their slower rounds.
+  const muzzlePos = { x: tank.pos.x + Math.cos(tank.turretAngle) * 28, y: tank.pos.y + Math.sin(tank.turretAngle) * 28 }
+  const lead = Math.min(.32, range / 400)
+  const target = tank.scout
+    ? { x: jeep.pos.x + jeep.vel.x * lead, y: jeep.pos.y + jeep.vel.y * lead }
+    : intercept(muzzlePos, jeep.pos, jeep.vel, 250)
   const desired = Math.atan2(target.y - tank.pos.y, target.x - tank.pos.x)
   tank.turretAngle += clamp(angleDelta(desired, tank.turretAngle), -1.1 * dt, 1.1 * dt)
   const muzzle = { x: tank.pos.x + Math.cos(tank.turretAngle) * 28, y: tank.pos.y + Math.sin(tank.turretAngle) * 28 }
@@ -122,7 +190,7 @@ export function aimTank(tank: Tank, jeep: Jeep, squad: Tank[], walls: Wall[], dt
   return clear(muzzle, target, friendWalls) ? muzzle : null
 }
 
-export function flyHelicopter(heli: Helicopter, jeep: Jeep, contact: Contact, walls: Wall[], dt: number, bounds: { width:number; height:number } = FIELD) {
+export function flyHelicopter(heli: Helicopter, jeep: Pick<Jeep, 'pos' | 'vel'>, contact: Contact, walls: Wall[], dt: number, bounds: { width:number; height:number } = FIELD) {
   if(heli.state!=='active')return false
   const radial = Math.atan2(heli.pos.y - contact.pos.y, heli.pos.x - contact.pos.x)
   let goal = { x: contact.pos.x + Math.cos(radial + heli.orbit * .6) * 220, y: contact.pos.y + Math.sin(radial + heli.orbit * .6) * 220 }

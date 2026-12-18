@@ -1,6 +1,7 @@
 import { streetAt } from './curves.ts'
 import type { Wall } from '../types'
 import type { Structure } from './region'
+import type { TownDesign } from './town'
 import type { Mesh } from './mesh'
 import { clear } from '../navigation.ts'
 
@@ -23,30 +24,58 @@ export function lot(line: number[], kind: string, along: number, side: number, w
 }
 
 const loadingBay = (kind: string) => ['barn', 'warehouse', 'mill', 'garage', 'base'].includes(kind)
-export function apronWidth(kind: string, span: number) {
+export function apronWidth(kind: string, span: number, design?: TownDesign) {
+  if (design === 'gas') return span * .88
   return Math.min(span * 0.73, loadingBay(kind) ? 48 : kind === 'hospital' ? 38 : 16)
 }
 
-export function entrance(mesh: Mesh, kind: string, run: number, span: number) {
+export function entrance(mesh: Mesh, kind: string, run: number, span: number, design?: TownDesign) {
   const { rect, solid } = mesh
   const x = 0,
     y = 0
   const loading = loadingBay(kind)
   const home = kind === 'house' || kind === 'apartments'
-  const w = apronWidth(kind, span)
+  const w = apronWidth(kind, span, design)
   // The paved apron breaks the grass verge and cuts through the kerb.
   const end = y + run
   rect(x - span / 2, y - 8, span, run + 5, loading ? 0x807d69 : home ? 0x70804f : 0x918e79, -0.28)
   rect(x - w / 2 - 2, y, w + 4, run + 1, 0x68695e, 0.45)
   rect(x - w / 2, y, w, run + 1, loading ? 0x918f7c : 0xbcaf92, 0.54)
   for (let i = 16; i < run - 8; i += 14) rect(x - w / 2, y + i, w, 1, 0x8a836d, 0.59)
+  if (design === 'gas') {
+    rect(-w / 2, 0, w, run, 0x837f71, .62)
+    const half = Math.min(18, span * .16)
+    for (const a of [-span / 4, span / 4]) {
+      rect(a - half - 1, 2, 2 * half + 2, 2, 0xe9c066, .7)
+      for (const side of [-1, 1]) rect(a + side * half - 1, 3, 2, run - 4, 0xe9c066, .7)
+      rect(a - 10, run * .35, 20, 2, 0x625f52, .7)
+    }
+    return
+  }
   if (kind === 'house' && run > 18) {
     for (const sign of [-1, 1]) {
       const a = sign < 0 ? -span / 2 : w / 2 + 5
       const l = (span - w) / 2 - 5
       rect(a, 2, l, run - 4, 0x788653, 0.55)
-      solid(a, run - 8, l, 4, 4, 0x41572e, 0.6)
-      for (let i = 0; i < 3; i++) solid(a + 3 + i * 6, run - 13, 4, 4, 2, 0xb89655, 0.6)
+      if (design === 'farmhouse' || (design === 'ranch' && sign === 1)) {
+        // Planted kitchen rows at the farm gate.
+        for (let i = 3; i < l - 4; i += 8) {
+          rect(a + i, 5, 6, run - 10, 0x77583c, .65)
+          for (let j = 6; j < run - 7; j += 6)
+            rect(a + i + 1, j, 4, 4, j % 4 ? 0x465e35 : 0x9ea857, .8)
+        }
+      } else if (design === 'duplex' || design === 'terrace') {
+        // A path from the shared curb cut to each front step.
+        rect(sign < 0 ? a : a - 5, 1, l + 5, 6, 0xb6aa8b, .68)
+        solid(a, run - 8, l, 4, 4, 0x41572e, .6)
+      } else if (design === 'modern') {
+        rect(a + 2, 3, l - 4, run - 8, 0xb3ad96, .62)
+        solid(a + 4, 5, l - 8, run - 12, 3, 0x43694d, .7)
+      } else {
+        solid(a, run - 8, l, 4, 4, 0x41572e, .6)
+        const flowers = design === 'cottage' ? 0xdc8259 : design === 'villa' ? 0xead99f : 0xb89655
+        for (let i = 2; i < l - 4; i += 7) rect(a + i, run - 13, 4, 4, flowers, 1)
+      }
     }
   } else if (loading) {
     for (const side of [-1, 1]) {
@@ -63,6 +92,15 @@ export function entrance(mesh: Mesh, kind: string, run: number, span: number) {
     }
   }
   // Steps and entrance canopies are shallow enough to drive past.
+  if (design === 'duplex' || design === 'terrace') {
+    const count = design === 'duplex' ? 2 : 3
+    for (let i = 0; i < count; i++) {
+      const a = (span / count) * (i + .5) - span / 2
+      solid(a - 7, -1, 14, 6, 11, i % 2 ? 0x97563f : 0x4e7068, 10)
+      rect(a - 7, 4, 14, 1, 0xe0d2ab, 11.1)
+    }
+    return
+  }
   rect(x - w / 2 - 2, y, w + 4, 5, 0x847b69, 1.1)
   rect(x - w / 2 - 1, y, w + 2, 3, 0xd4c7a5, 1.2)
   solid(x - w / 2 - 2, y - 2, w + 4, 8, 10, loading ? 0x666e68 : home ? 0x974e3d : 0x47716f, 9)

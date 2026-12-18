@@ -3,17 +3,18 @@ import type { OneShot } from '../effectsAudio'
 import { service, serviceSeconds, type Bay } from './garages.ts'
 import { civilianCircleContact, wallBox } from '../civilianVehicles.ts'
 import { tankMass, createTraffic, stepTraffic, trafficCover, type Traffic } from './traffic.ts'
-import { aimTank, createContact, createTankBrain, flyHelicopter } from '../ai.ts'
+import { aimTank, evade, createContact, createTankBrain, flyHelicopter } from '../ai.ts'
 import { advanceRound, applyHit, launch, REPEAT_SECONDS, traceShot } from '../combat.ts'
 import type { Battlefield } from '../combat'
 import { tankTerrainSpeed, vehicleTerrain } from '../terrain.ts'
 import { driveJeep, steerJeep } from '../driving.ts'
-import { clamp, distance } from '../navigation.ts'
+import { clamp, clear, distance } from '../navigation.ts'
 import { createImpactDebris, stepImpactDebris } from '../combatEffects.ts'
 import type { CollisionMaterial, Bullet, Debris, Helicopter, Jeep, Tank, Vector2, Wall } from '../types'
 import { eastGate, labels, level, point, site, sites } from './region.ts'
 import type { Region, Site } from './region'
 
+export const busArmor = 10
 export const streakSeconds = 8
 export const saveKey = 'urban-fire:crossing:v1'
 export type Route = 'central' | 'east'
@@ -31,6 +32,7 @@ type Progress = {
   serviced: string[]
   armor: number
   elapsed: number
+  busHealth: [number, number]
   convoy: number
   points: number
 }
@@ -44,6 +46,8 @@ export type Operation = Omit<Battlefield, 'tanks'> & {
   streak: { count: number; until: number; award: number }
   region: Region
   progress: Progress
+  busAlert: [number, number]
+  blasts: { pos: Vector2; remaining: number }[]
   bullets: Bullet[]
   debris: Debris[]
   wallCenter: Vector2
@@ -77,6 +81,7 @@ function initial(): Progress {
     serviced: [],
     armor: 4,
     elapsed: 0,
+    busHealth: [busArmor, busArmor],
     convoy: 0,
     points: 0,
   }
@@ -85,9 +90,13 @@ function initial(): Progress {
 export function decodeProgress(raw: string | null): Progress | null {
   if (!raw) return null
   try {
-    const p = { weapon: 0, serviced: [], ...JSON.parse(raw) }
+    const p = { busHealth: [busArmor, busArmor], weapon: 0, serviced: [], ...JSON.parse(raw) }
     if (
       p.version !== level.version ||
+      !Array.isArray(p.busHealth) ||
+      p.busHealth.length !== 2 ||
+      !p.busHealth.every((hp: number) => Number.isInteger(hp) && hp >= 0 && hp <= busArmor) ||
+      !p.busHealth.some(Boolean) ||
       p.checkpoint === 'quay' ||
       !['brief', 'cross', 'depot', 'port', 'defend', 'complete'].includes(p.stage) ||
       !sites.includes(p.checkpoint) ||
@@ -195,6 +204,8 @@ export function startOperation(region: Region, saved?: Progress): Operation {
     traffic,
     civilianVehicles: traffic.cars,
     progress: p,
+    busAlert: [0, 0],
+    blasts: [],
     bullets: [],
     debris: [],
     flash: '',
@@ -219,12 +230,16 @@ export function startOperation(region: Region, saved?: Progress): Operation {
   return op
 }
 
-// Distant road teams wait off the simulation until the jeep approaches.
+// Distant road teams wait until the jeep or a vulnerable bus approaches.
 // Once deployed they stay physical even when the player doubles back.
 function deployScouts(s: Operation) {
   for (let i = s.reserves.length - 1; i >= 0; i--) {
     const t = s.reserves[i]
-    if (distance(s.jeep.pos, t.pos) > 1250) continue
+    if (
+      distance(s.jeep.pos, t.pos) > 1250 &&
+      !s.traffic.buses.some((b) => s.progress.stage !== 'brief' && distance(b.pos, t.pos) < 780)
+    )
+      continue
     s.tanks.push(t)
     s.reserves.splice(i, 1)
   }
@@ -256,7 +271,7 @@ export function order(s: Operation): Order {
       return {
         target: 'checkpoint',
         title: 'Open a route across South River',
-        detail: 'Flank the roadblock on either side or scout West Locks upstream.',
+        detail: 'Clear the marked tanks on both banks or take West Locks.',
       }
     }
     case 'depot':
@@ -283,10 +298,14 @@ export function order(s: Operation): Order {
           ? 'Stop the armor from the north and west.'
           : s.helicopters.some((h) => h.state === 'active')
             ? 'Take down the gunship. One hit will do it.'
-            : 'Stay near the ramp until both buses board.',
+            : 'Stay near the ramp until the convoy boards.',
       }
     case 'complete':
-      return { target: 'terminal', title: 'Evacuation complete', detail: 'Both buses are aboard.' }
+      return {
+        target: 'terminal',
+        title: 'Evacuation complete',
+        detail: s.traffic.buses.length === 2 ? 'Both buses are aboard.' : 'One bus made it aboard.',
+      }
   }
 }
 
@@ -362,8 +381,8 @@ function dispatch(s: Operation, route: Route) {
   if (route === 'east') s.walls = s.walls.filter((w) => w !== eastGate)
   p.stage = route === 'east' ? 'port' : 'depot'
   if (!p.found.includes('relay')) s.helicopters.push(flight({ x: s.jeep.pos.x + 510, y: s.jeep.pos.y - 480 }))
-  if (route === 'east') checkpoint(s, 'controls', 'East Bridge is down. Buses diverted around the freight yards.')
-  else checkpoint(s, 'checkpoint', 'Central Bridge clear. Buses rolling. Scout ahead to the yards.')
+  if (route === 'east') checkpoint(s, 'controls', 'East Bridge open. Meet the buses on the north approach.')
+  else checkpoint(s, 'checkpoint', 'Central Bridge clear. Escort the buses to the freight yards.')
 }
 
 function objectives(s: Operation, dt: number) {
@@ -386,7 +405,7 @@ function objectives(s: Operation, dt: number) {
   }
   if (p.stage === 'brief' && near('hospital')) {
     p.stage = 'cross'
-    checkpoint(s, 'hospital', 'Buses waiting. Turn at the roadblock or scout West Locks.')
+    checkpoint(s, 'hospital', 'Protect the buses. Clear the scouts before moving on.')
   } else if (p.stage === 'cross') {
     if (near('controls')) dispatch(s, 'east')
     else if (
@@ -419,13 +438,30 @@ function objectives(s: Operation, dt: number) {
   ) {
     p.stage = 'complete'
     s.savePending = true
-    s.cues.push('victory')
   }
 }
 
 function impact(s: Operation, b: Bullet, hit: NonNullable<ReturnType<typeof traceShot>>) {
   const health = s.jeep.health
   const points = applyHit(hit, b)
+  const bus =
+    hit.kind === 'car' && b.isEnemy && s.progress.stage !== 'brief'
+      ? s.traffic.buses.find((coach) => coach === hit.car)
+      : undefined
+  if (bus && bus.pos.x < level.width - 480) {
+    s.busAlert[bus.index] = 3
+    const hp = --s.progress.busHealth[bus.index]
+    if (hp === 0) {
+      // Keep the convoy slot for checkpoints, but clear physical and
+      // projectile cover together so a surviving coach can pass.
+      s.traffic.buses.splice(s.traffic.buses.indexOf(bus), 1)
+      s.traffic.cars.splice(s.traffic.cars.indexOf(bus), 1)
+      s.blasts.push({ pos: { ...bus.pos }, remaining: 1000 })
+      radio(s, 'Bus ' + (bus.index + 1) + ' destroyed. Protect the last bus!')
+      if (!s.traffic.buses.length) s.savePending = false
+    } else radio(s, 'Bus ' + (bus.index + 1) + ' under fire!  ' + hp + '/' + busArmor)
+  }
+  const busLost = bus && !s.progress.busHealth[bus.index]
   const destroyed = hit.kind === 'actor' && hit.actor.state === 'exploding'
   if (destroyed && points > 0) {
     const count = s.streak.count + 1
@@ -442,7 +478,7 @@ function impact(s: Operation, b: Bullet, hit: NonNullable<ReturnType<typeof trac
     ...createImpactDebris(
       hit.point.x,
       hit.point.y,
-      destroyed ? 15 : 4,
+      destroyed || busLost ? 15 : 4,
       ++s.sequence,
       hit.kind === 'wall' ? 'masonry' : 'metal',
     ),
@@ -451,12 +487,19 @@ function impact(s: Operation, b: Bullet, hit: NonNullable<ReturnType<typeof trac
   if (destroyed && hit.kind === 'actor' && hit.actor === s.jeep) s.cues.push('death')
   else
     s.cues.push({
-      sound: destroyed ? 'explosion' : hit.kind === 'actor' ? 'tankHit' : hit.kind === 'car' ? 'ricochet' : 'debris',
+      sound:
+        destroyed || busLost
+          ? 'explosion'
+          : hit.kind === 'actor' || bus
+            ? 'tankHit'
+            : hit.kind === 'car'
+              ? 'ricochet'
+              : 'debris',
       point: hit.point,
     })
 }
 
-function shootAtJeep(s: Operation, origin: Vector2, angle: number, actor: Tank | Helicopter) {
+function enemyShot(s: Operation, origin: Vector2, angle: number, actor: Tank | Helicopter) {
   if (s.bullets.filter((b) => b.isEnemy).length >= 6) return
   const scout = 'scout' in actor && actor.scout
   const speed = scout ? 174 : 'health' in actor ? 250 : 220
@@ -471,23 +514,92 @@ function shootAtJeep(s: Operation, origin: Vector2, angle: number, actor: Tank |
   s.cues.push({ sound: 'tankShoot', point: origin })
 }
 
-function movePatrol(s: Operation, t: Patrol, dt: number, cover: Wall[]) {
+// A bus can be several districts away. Compute sight lines there using
+// its own nearby cover, excluding only the coach being aimed at.
+function targets(s: Operation) {
+  const jeep = { actor: s.jeep, cover: [...s.walls, ...trafficCover(s)] }
+  const convoy =
+    s.progress.stage === 'brief'
+      ? []
+      : s.traffic.buses
+          .filter((bus) => bus.pos.x < level.width - 480)
+          .map((actor) => {
+            let walls: Wall[] | undefined
+            return {
+              actor,
+              get cover() {
+                if (!walls) {
+                  walls = [...s.region.near(actor.pos, 730), ...trafficCover(s, actor)]
+                  if (s.progress.route !== 'east') walls.push(eastGate)
+                }
+                return walls
+              },
+            }
+          })
+  function choose(origin: Vector2, flight = false) {
+    const guardDistance = distance(s.jeep.pos, origin)
+    let best = Infinity
+    let target: typeof jeep | (typeof convoy)[number] = jeep
+    for (const coach of convoy) {
+      const d = distance(coach.actor.pos, origin)
+      if (d >= best) continue
+      // Nearby escorts can draw fire. The gunship will break away to
+      // intercept an exposed convoy even beyond the jeep's camera.
+      if (flight) {
+        if (guardDistance < d + 80) continue
+      } else if (
+        d >= 400 ||
+        (guardDistance < d + 70 && clear(origin, s.jeep.pos, jeep.cover)) ||
+        !clear(origin, coach.actor.pos, coach.cover)
+      )
+        continue
+      target = coach
+      best = d
+    }
+    return target
+  }
+  return { choose, cover: [...jeep.cover, ...s.region.banks] }
+}
+
+function movePatrol(s: Operation, t: Patrol, dt: number, { choose, cover }: ReturnType<typeof targets>) {
   t.recoil = Math.max(0, t.recoil - 5 * dt)
   if (t.scout) {
-    if (!pursue(s, t, dt)) return
-  } else moveLane(s, t, dt)
+    if (!pursue(s, t, dt)) {
+      if (choose(t.pos).actor === s.jeep) {
+        t.losTimeMs = 0
+        return
+      }
+    }
+  } else {
+    const nearby = distance(t.pos, s.jeep.pos) < 520 || t.brain.evasion
+    if (!nearby || !evade(t, s.tanks, s.jeep, s.bullets, cover, dt, s.region.sample, level)) moveLane(s, t, dt)
+  }
   constrainTank(s, t)
-  if (distance(t.pos, s.jeep.pos) > 440) {
+  const target = choose(t.pos)
+  if (distance(t.pos, target.actor.pos) > 440) {
     t.losTimeMs = 0
     return
   }
-  const muzzle = aimTank(t, s.jeep, s.tanks, cover, dt)
-  if (muzzle) shootAtJeep(s, muzzle, t.turretAngle, t)
+  const muzzle = aimTank(t, target.actor, s.tanks, target.cover, dt)
+  if (muzzle) enemyShot(s, muzzle, t.turretAngle, t)
 }
 
 function moveLane(s: Operation, t: Patrol, dt: number) {
   const target = t.reverse ? t.a : t.b
   const range = distance(t.pos, target)
+  // Keep a clean shot on a stopped jeep instead of blindly driving past
+  // the intersection. Counterattack units still press on toward the ramp.
+  if (
+    t.group !== 'counter' &&
+    t.losTimeMs > 500 &&
+    t.shootCooldown < 850 &&
+    Math.hypot(s.jeep.vel.x, s.jeep.vel.y) < 35 &&
+    distance(t.pos, s.jeep.pos) < 400 &&
+    clear(t.pos, s.jeep.pos, s.walls)
+  ) {
+    t.vel = { x: 0, y: 0 }
+    return
+  }
   if (range < 1) {
     if (t.group !== 'counter') t.reverse = !t.reverse
     else if (t.b.x === site('quay').x) t.b = { x: site('terminal').x - 155, y: site('terminal').y }
@@ -576,7 +688,9 @@ function drive(s: Operation, input: Controls, dt: number) {
 export function stepOperation(s: Operation, input: Controls, dt: number) {
   const p = s.progress,
     j = s.jeep
-  if (p.stage === 'complete' || dt <= 0) return
+  if (p.stage === 'complete' || dt <= 0 || !s.traffic.buses.length) return
+  s.blasts = s.blasts.filter((blast) => (blast.remaining -= dt * 1000) > 0)
+  for (const i of [0, 1]) s.busAlert[i] = Math.max(0, s.busAlert[i] - dt)
   s.messageTime -= dt
   s.debris = stepImpactDebris(s.debris, dt)
   if (j.state !== 'active') {
@@ -592,8 +706,8 @@ export function stepOperation(s: Operation, input: Controls, dt: number) {
     s.trail.push({ ...j.pos })
     if (s.trail.length > 600) s.trail.shift()
   }
-  // The farthest live round can be 617 units from its firing point
-  // plus 210 units of jeep travel. Refresh the cover window before that.
+  // Keep the entire player firing lane inside the local cover window.
+  // Enemy rounds outside it query the scenery at the shell instead.
   if (distance(j.pos, s.wallCenter) > 100) {
     deployScouts(s)
     s.wallCenter = { ...j.pos }
@@ -614,27 +728,32 @@ export function stepOperation(s: Operation, input: Controls, dt: number) {
     s.cues.push('shoot')
     s.reload = REPEAT_SECONDS * (p.weapon >= 1 ? 0.7 : 1)
   }
-  const cover = [...s.walls, ...trafficCover(s)]
+  if (p.route && s.reserves.length) deployScouts(s)
+  const contacts = targets(s)
   s.tanks = s.tanks.filter((t) => {
     if (t.state === 'exploding') return (t.explodeTime -= dt * 1000) > 0
-    movePatrol(s, t, dt, cover)
+    movePatrol(s, t, dt, contacts)
     return true
   })
-  s.contact.pos = { ...j.pos }
   s.helicopters = s.helicopters.filter((h) => {
     if (h.state === 'exploding') return (h.explodeTime -= dt * 1000) > 0
-    if (flyHelicopter(h, j, s.contact, cover, dt, level)) shootAtJeep(s, h.pos, h.angle, h)
+    const target = contacts.choose(h.pos, true)
+    s.contact.pos = { ...target.actor.pos }
+    if (flyHelicopter(h, target.actor, s.contact, target.cover, dt, level)) enemyShot(s, h.pos, h.angle, h)
     return true
   })
   s.bullets = s.bullets.filter((b) => {
-    const hit = advanceRound(s, b, dt)
+    const remote = b.isEnemy && distance(b.pos, s.wallCenter) > 850
+    const walls = remote ? s.region.near(b.pos, 50) : s.walls
+    if (remote && p.route !== 'east') walls.push(eastGate)
+    const hit = advanceRound(remote ? { ...s, walls } : s, b, dt)
     if (hit) {
       impact(s, b, hit)
       return false
     }
     return b.life > 0
   })
-  if (j.state === 'active') {
+  if (s.traffic.buses.length && j.state === 'active') {
     service(s, dt)
     objectives(s, dt)
   }

@@ -236,6 +236,7 @@ export function createBattleRenderer(gl: WebGL2RenderingContext, terrainCells: B
     return { ...bounds, start, end: offset }
   })
   const mobile = ranges.splice(staticCount)
+  const ferry = ranges.find((b) => b.ferry)
   gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW)
   gl.enable(gl.DEPTH_TEST)
   gl.depthFunc(gl.LEQUAL)
@@ -251,7 +252,7 @@ export function createBattleRenderer(gl: WebGL2RenderingContext, terrainCells: B
     let from = 0,
       to = 0
     for (const b of ranges) {
-      if (!overlaps(b, bounds)) continue
+      if ((s.ferryOffset && b.ferry) || !overlaps(b, bounds)) continue
       if (b.start !== to) {
         if (to > from) gl.drawArrays(gl.TRIANGLES, from, to - from)
         from = b.start
@@ -259,6 +260,10 @@ export function createBattleRenderer(gl: WebGL2RenderingContext, terrainCells: B
       to = b.end
     }
     if (to > from) gl.drawArrays(gl.TRIANGLES, from, to - from)
+    if (ferry && s.ferryOffset) {
+      gl.uniform4f(u.pose, s.ferryOffset.x, s.ferryOffset.y, 0, 0)
+      gl.drawArrays(gl.TRIANGLES, ferry.start, ferry.end - ferry.start)
+    }
     for (const { index, body } of s.traffic.models) {
       if (!inView(bounds, body.pos, body.prop.blockId === 'mobile' ? 85 : (body.width + body.length) / 2)) continue
       const angle = body.angle + Math.PI / 2

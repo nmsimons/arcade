@@ -105,6 +105,7 @@ const brake = bevel(
 // Expand the articulated Arcade meshes into a single small dynamic batch.
 // Model coordinates point down along Z. The landscape uses positive height.
 export type ActorScene = ServiceState & {
+  ferryOffset?: { x: number; y: number }
   tanks: Tank[]
   helicopters: Helicopter[]
   region: { jeepScale: number }
@@ -192,11 +193,15 @@ export function actorGeometry(s: ActorScene, v: VehicleVisuals, view: Camera) {
   }
   for (const bus of s.traffic.buses ?? []) {
     const p = { ...bus.pos, angle: bus.angle }
+    if (s.ferryOffset) {
+      p.x += s.ferryOffset.x
+      p.y += s.ferryOffset.y
+    }
     const gap = bus.gap
     if (!inView(view.bounds, p, 60)) continue
     const box = frame(
       p,
-      p.x >= 8580 && Math.abs(p.y - 5600) < 40 ? (p.x > 9120 ? 8 : 3) : deckHeight(p),
+      s.ferryOffset ? 8 : p.x >= 8580 && Math.abs(p.y - 5600) < 40 ? (p.x > 9120 ? 8 : 3) : deckHeight(p),
       bus.roll,
       bus.pitch,
     )

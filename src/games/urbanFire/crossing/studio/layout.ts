@@ -149,7 +149,7 @@ export function validateLayout(raw: StreetLayout) {
       a.length !== 4 ||
       !address(a[0], a[1], a[2]) ||
       typeof a[3] !== 'string' ||
-      !/^[cwa]{1,10}$/.test(a[3])
+      !/^[cwa.]{1,10}$/.test(a[3])
     )
       fail()
   if (count > 1500) fail()
@@ -411,7 +411,7 @@ export function issues(layout: Layout, region: Region) {
     for (const p of r.lots) {
       const b = footprint(r, p),
         box = wallBox(b)
-      const self = p.kind === 'parking' ? p.row!.length : p.kind === 'garage' ? 3 : 1
+      const self = p.kind === 'parking' ? p.row!.replaceAll('.', '').length : p.kind === 'garage' ? 3 : 1
       if (walls.filter((w) => (boxContact(w, box)?.depth ?? 0) > 0.05).length > self) {
         report('Overlapping buildings or parking')
         break

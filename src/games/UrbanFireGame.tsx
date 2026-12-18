@@ -1,3 +1,4 @@
+import { VictoryBanner } from './urbanFire/VictoryBanner'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { mountArcade, type Screen } from './urbanFire/arcade/session'
 import { CrossingGame } from './urbanFire/crossing/CrossingGame'
@@ -108,7 +109,7 @@ function Arcade({
           </div>
         </KeyboardDialog>
       )}
-      {screen && !blocked && gameState !== 'playing' && (
+      {screen && !blocked && gameState !== 'playing' && gameState !== 'finale' && (
         <KeyboardDialog
           label={
             gameState === 'menu'
@@ -124,13 +125,21 @@ function Arcade({
           className={gameState === 'menu' ? 'game-entry entry-urban' : 'urban-overlay'}
         >
           {gameState === 'menu' && <GameCover theme="urban" menu />}
-          <div className={gameState === 'menu' ? 'entry-content' : 'urban-menu'}>
-            <div className="urban-nameplate">
-              <span className="urban-eyebrow">ARMORED RECON</span>
-              <span className="urban-sector">
-                SECTOR <strong>04</strong>
-              </span>
-            </div>
+          <div
+            className={
+              gameState === 'menu' ? 'entry-content' : gameState === 'victory' ? 'urban-menu uf-won' : 'urban-menu'
+            }
+          >
+            {gameState === 'victory' ? (
+              <VictoryBanner />
+            ) : (
+              <div className="urban-nameplate">
+                <span className="urban-eyebrow">ARMORED RECON</span>
+                <span className="urban-sector">
+                  SECTOR <strong>04</strong>
+                </span>
+              </div>
+            )}
             {gameState === 'menu' ? (
               <>
                 <h1>Urban Fire</h1>
@@ -186,10 +195,13 @@ function Arcade({
               </>
             ) : (
               <>
-                <p className="urban-game-label">URBAN FIRE / AFTER ACTION</p>
-                <h2>{gameState === 'victory' ? 'DISTRICT SECURED' : 'MISSION ENDED'}</h2>
-                {gameState === 'victory' && (
-                  <p className="urban-brief">All five assaults repelled. The sector is yours.</p>
+                {gameState === 'victory' ? (
+                  <p className="urban-brief">All five assaults repelled. The district is yours.</p>
+                ) : (
+                  <>
+                    <p className="urban-game-label">URBAN FIRE / AFTER ACTION</p>
+                    <h2>MISSION ENDED</h2>
+                  </>
                 )}
                 <div className="urban-report">
                   <span>

@@ -3,6 +3,7 @@ import test from 'node:test'
 import { vehicleDamage } from '../src/games/urbanFire/appearance.ts'
 import { distance } from '../src/games/urbanFire/navigation.ts'
 import { startOperation, stepOperation, decodeProgress, streakSeconds } from '../src/games/urbanFire/crossing/operation.ts'
+import { pursue } from '../src/games/urbanFire/crossing/pursuit.ts'
 import { createRegion, site } from '../src/games/urbanFire/crossing/region.ts'
 
 const region = createRegion()
@@ -75,4 +76,28 @@ test('successive kills increase points up to fourfold, damage or a quiet interva
   assert.equal(s.streak.award, 500)
   for (let i = 0; i < streakSeconds * 60 + 1; i++) stepOperation(s, idle, dt)
   assert.equal(s.streak.count, 0)
+})
+
+test('scouts cut ahead on an open street and choose opposite flanks at a junction', () => {
+  const s = startOperation(region)
+  s.progress.stage = 'cross'
+  const scout = s.tanks.find(t => t.scout)
+  s.tanks = [scout]
+  scout.b = site('hospital')
+  s.jeep.pos = site('hospital')
+  s.jeep.vel.x = 100
+  scout.pos = { x: 3880, y: 2060 }
+  assert.ok(pursue(s, scout, dt))
+  assert.ok(scout.brain.goal.x > s.jeep.pos.x)
+  s.jeep.vel.x = 0
+  s.jeep.pos.x += 100
+  const sides = new Set()
+  for (const role of [10, 11]) {
+    scout.role = role
+    scout.pos = site('hospital')
+    scout.brain.replan = 0
+    assert.ok(pursue(s, scout, dt))
+    sides.add(Math.sign(scout.brain.goal.y - s.jeep.pos.y))
+  }
+  assert.ok(sides.has(1) && sides.has(-1))
 })

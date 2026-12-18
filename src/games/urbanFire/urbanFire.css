@@ -1,44 +1,81 @@
-/* Painted steel, warm masonry and field-order paper, like the city itself. */
-.urban-overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: auto; padding: 28px; background: #26342cd1; backdrop-filter: blur(3px); font-family: 'Trebuchet MS', 'Segoe UI', sans-serif; color: #344136; scrollbar-color: #85917a #dfe1ce; }
-.urban-menu { position: relative; width: min(100%, 510px); padding: 30px; margin-block: auto; border: 1px solid #b0b6a1; border-top: 7px solid #56654d; border-radius: 3px; background: linear-gradient(125deg, #f2efdc, #daddc5); color: #344136; box-shadow: inset 0 1px #ffffffb3, 0 5px #8f9a8266, 0 22px 70px #111b1780; }
-.urban-nameplate { display: flex; align-items: center; justify-content: space-between; padding-bottom: 14px; border-bottom: 1px solid #7c89675c; gap: 16px; }
-.urban-eyebrow, .urban-game-label { font-size: 10px; font-weight: 700; letter-spacing: .16em; color: #56664e; }
-.urban-sector { font-size: 9px; letter-spacing: .12em; color: #5b6652; }
-.urban-sector strong { display: inline-block; margin-left: 8px; padding: 4px 7px; border: 1px solid #6b785c; font: 18px ui-monospace, monospace; }
-.urban-menu h1, .urban-menu h2 { font-family: Impact, 'Arial Narrow', sans-serif; text-transform: uppercase; font-size: clamp(40px, 6vw, 58px); font-weight: 500; letter-spacing: .015em; color: #344536; line-height: 1.05; margin: 20px 0; text-shadow: 0 1px #fff9; }
-.urban-menu h2 { font-size: clamp(30px, 5vw, 44px); }
-.urban-game-label { margin-top: 24px; }
-.urban-cover { margin: 0 -30px 22px; border-block: 1px solid #939f89; }
-.urban-cover .game-art { height: 142px; }
-.urban-brief { font-size: 13px; line-height: 1.8; margin-bottom: 24px; color: #495743; }
-.urban-brief strong { color: #344536; }
-.urban-actions { display: grid; gap: 12px; }
-.urban-menu .urban-button { text-align: left; min-height: 46px; padding: 12px 16px; border: 1px solid #9ca68a; border-radius: 3px; color: #3c4e38; background: linear-gradient(#f0f0dd, #e3e6d1); box-shadow: 0 1px #a5af93; font-family: inherit; font-size: 13px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
-.urban-menu .urban-button-primary { background: linear-gradient(#536749, #485c3f); border-color: #405537; color: #fffbea; box-shadow: inset 0 1px #d1d6a630, 0 1px #34492e; }
-.urban-menu .urban-button:focus:not(:disabled) { outline: 2px solid #344d3e; outline-offset: 3px; color: #2e412b; background: linear-gradient(#faf8e9, #ecefdc); border-color: transparent; box-shadow: 0 1px #a5af93; }
-.urban-menu .urban-button-primary:focus:not(:disabled) { color: #fffbea; background: linear-gradient(#5b704f, #4d6342); box-shadow: inset 0 1px #d1d6a630, 0 1px #34492e; }
-.urban-menu .urban-button:hover:not(:disabled) { background: linear-gradient(#fffdf2, #f1f1de); color: #2e412b; border-color: #677654; }
-.urban-menu .urban-button-primary:hover:not(:disabled) { background: linear-gradient(#607650, #526947); color: #fffbea; }
-.urban-menu .urban-button:focus:hover:not(:disabled) { border-color: transparent; }
-.urban-menu .urban-button:active:not(:disabled) { box-shadow: inset 0 2px 4px #253b3030; }
-.urban-help { border-top: 1px solid #8a96716b; padding-top: 18px; margin-top: 24px; font-size: 11px; line-height: 1.9; color: #526348; }
-.urban-help strong { color: #3c4e38; font-weight: 700; }
-.urban-field-note { margin-block: 10px; }
-.urban-report { display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 28px; border-block: 1px solid #8a96716b; background: #f8f4de80; }
-.urban-report > span { padding: 16px; color: #526348; font-size: 10px; letter-spacing: .1em; }
-.urban-report > span:nth-child(even) { border-left: 1px solid #8a96716b; }
-.urban-report > span:nth-child(n+3) { border-top: 1px solid #8a96716b; }
-.urban-report strong { display: block; margin-top: 5px; font: 28px ui-monospace, monospace; color: #344536; letter-spacing: -.04em; }
-@media (max-height: 650px), (max-width: 480px) {
-  .urban-overlay { padding: 20px 16px; }
-  .urban-menu { padding: 22px; }
-  .urban-menu h1 { font-size: 42px; margin-block: 16px; }
-  .urban-cover { margin-inline: -22px; }
-  .urban-cover .game-art { height: 98px; }
-  .urban-brief { margin-bottom: 18px; }
-  .urban-help { margin-top: 20px; padding-top: 14px; }
+/* Field orders share their palette and symbols with the live instruments. */
+.urban-overlay {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  overflow: auto; padding: 22px; background: #07121299; backdrop-filter: blur(6px);
+  font-family: Archivo, Arial, sans-serif; color: #fff7de; scrollbar-color: #68817c #101e20;
 }
-@media (prefers-reduced-motion: reduce) { .urban-menu .urban-button { transition: none; } }
+.urban-menu {
+  width: min(100%, 490px); margin-block: auto; padding: 28px; border-radius: 14px;
+  border: 1px solid #64817a80; background: linear-gradient(120deg, #192d2d, #0b191d 65%);
+  box-shadow: 0 22px 90px #02090bb3;
+}
+.urban-menu h2 {
+  font: 900 clamp(29px, 5vw, 46px)/1 Archivo, Arial, sans-serif; font-stretch: 78%;
+  letter-spacing: -.026em; text-transform: uppercase; color: #fff7de; margin: 12px 0 20px; text-wrap: balance;
+}
+.urban-nameplate { display: flex; align-items: center; gap: 16px; }
+.urban-eyebrow, .urban-game-label, .urban-sector { font: bold 12px ui-monospace, monospace; letter-spacing: .12em; color: #ffcc65; }
+.urban-sector { font-size: 11px; color: #e5eee4; }
+.urban-sector strong { border: 1px solid #9ab0a4; border-radius: 4px; padding: 3px 5px; }
+.urban-menu .urban-brief { font-size: 15px; line-height: 1.48; color: #cad9d2; margin: 0 0 18px; }
+.urban-menu .urban-brief strong { display: block; text-wrap: balance; font-size: 19px; line-height: 1.2; color: #fff7de; margin-bottom: 10px; }
+.urban-actions { display: grid; gap: 8px; align-content: start; }
+.urban-menu .urban-button {
+  text-align: left; min-height: 42px; padding: 10px 14px; border: 1px solid #5e766f85; border-radius: 6px;
+  color: #edf4e7; background: #223535; font: 700 14px/1.25 Archivo, Arial, sans-serif; cursor: pointer;
+}
+.urban-menu .urban-button-primary { color: #122121; background: #ffcc65; border-color: #ffdf97; }
+.urban-menu .urban-button-primary::after { content: ''; float: right; width: 9px; height: 9px; border: solid currentColor; border-width: 2px 2px 0 0; transform: translate(-2px,4px) rotate(45deg); }
+.urban-menu .urban-button:focus:not(:disabled) { outline: 2px solid #ffda8d; outline-offset: 2px; }
+.urban-menu .urban-button:hover:not(:disabled) { background: #36524d; border-color: #9bf4d4; }
+.urban-menu .urban-button-primary:focus:not(:disabled), .urban-menu .urban-button-primary:hover:not(:disabled) { background: #ffcc65; border-color: #ffcc65; color: #122121; }
+.urban-menu .urban-button:active:not(:disabled) { transform: translateY(1px); }
+.urban-menu .urban-help { border-top: 1px solid #bdd8c933; padding-top: 14px; margin-top: 20px; font-size: 12px; line-height: 1.7; color: #b5c7c1; }
+.urban-menu .urban-help strong { color: #fff7de; font-weight: 700; }
+.urban-field-note { margin-block: 10px; }
+.urban-report { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; margin-bottom: 20px; }
+.urban-report > span { padding: 12px; color: #adc4bc; background: #91c5ba10; font: bold 11px ui-monospace, monospace; letter-spacing: .09em; }
+.urban-report strong { display: block; margin-top: 6px; font: 700 23px ui-monospace, monospace; color: #9bf4d4; letter-spacing: -.04em; }
+.crossing-dialog .urban-report { grid-template-columns: repeat(3,1fr); }
+.crossing-dialog .urban-report > span { padding: 10px 6px; }
+.crossing-dialog .urban-report strong { font-size: 17px; }
+.crossing-dialog .urban-menu {
+  display: grid; grid-template-columns: minmax(0,1.2fr) minmax(0,1fr); width: min(100%, 775px);
+  padding: 0; overflow: hidden;
+}
+.uf-banner {
+  grid-column: 1/-1; padding: 30px 30px 24px;
+  background: linear-gradient(90deg,#101e20 2%,#101e20f2 33%,#101e2099 60%,#101e201a), url('/covers/urban-fire-wide.webp') center 46% / cover;
+  border-bottom: 1px solid #9abcd333;
+}
+.uf-banner h2 { margin: 16px 0 0; text-shadow: 0 2px 15px #111; }
+.uf-summary, .crossing-dialog .urban-actions { padding: 26px 28px; }
+.crossing-dialog .urban-actions { padding-left: 0; }
+.crossing-dialog .urban-help { grid-column: 1/-1; padding: 14px 28px 18px; margin: 0; background: #07131575; }
+.crossing-dialog .urban-help p:last-child { color: #91b2a9; }
+.uf-tip { color: #b5c7c1; font-size: 13px; line-height: 1.5; }
+.uf-legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; font-weight: bold; margin: 20px 0; }
+.uf-legend span { display: flex; align-items: center; gap: 6px; }
+.uf-legend i { width: 10px; height: 10px; border: 3px solid #ffcc65; transform: rotate(45deg); }
+.uf-legend span:nth-child(2) i { width: 13px; height: 15px; border: 3px solid #76dafa; border-bottom-width: 6px; border-radius: 3px; transform: none; }
+.uf-legend span:last-child i { background: #ff9577; border: none; transform: none; }
+@media (max-height: 590px), (max-width: 740px) {
+  .urban-overlay { padding: 10px; }
+  .uf-banner { padding: 16px 20px; }
+  .uf-banner h2 { margin-top: 8px; font-size: 32px; }
+  .uf-summary, .crossing-dialog .urban-actions { padding: 16px; }
+  .urban-menu .urban-brief { font-size: 14px; margin-bottom: 10px; }
+  .urban-menu .urban-brief strong { font-size: 16px; }
+  .uf-legend { margin: 12px 0; }
+  .crossing-dialog .urban-help { padding: 10px 16px; }
+  .crossing-dialog .urban-button { min-height: 34px; padding-block: 7px; }
+}
+@media (max-width: 610px) {
+  .crossing-dialog .urban-menu { display: block; }
+  .crossing-dialog .urban-actions { padding-top: 0; }
+  .uf-banner .urban-sector { display: none; }
+  .uf-summary > :last-child { margin-bottom: 0; }
+}
 .game-entry.entry-urban .entry-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 460px; gap: clamp(8px, 1.4vw, 14px); }
 .game-entry.entry-urban .entry-actions button { min-width: 0; padding-inline: clamp(4px, 1vw, 12px); }
 @media (max-width: 480px) {
@@ -54,4 +91,43 @@
 @media (max-height: 400px) and (min-aspect-ratio: 6/5) {
   .game-entry.entry-urban .entry-content { padding-block: 10px; }
   .game-entry.entry-urban .entry-recommendation { display: none; }
+}
+
+@media (max-height: 460px) and (min-width: 611px) {
+  .uf-banner { padding-block: 12px; }
+  .uf-banner .urban-nameplate { display: none; }
+  .uf-banner h2 { margin: 0; }
+  .crossing-dialog .urban-actions { gap: 6px; padding-block: 12px; }
+  .crossing-dialog .urban-help { line-height: 1.45; }
+  .crossing-dialog .urban-help p:last-child { display: none; }
+}
+
+.urban-overlay .urban-menu.uf-won {
+  display: block; width: min(100%, 550px); text-align: center;
+  padding: clamp(16px, 3vh, 30px); border: 1px solid #d2ac61;
+  background: radial-gradient(ellipse at 50% 0%, #435444 0, #192f2d 42%, #0c191c 85%);
+  box-shadow: inset 0 0 0 5px #142523, inset 0 0 0 6px #cda66044, 0 16px 90px #0009;
+}
+.uf-honors svg { display: block; margin: 0 auto; height: clamp(70px, 14vh, 115px); width: auto; filter: drop-shadow(0 5px 6px #06171395); }
+.uf-honors p { font: bold 12px Menlo, monospace; letter-spacing: .17em; text-transform: uppercase; color: #ffce70; margin: 14px 0 8px; }
+.uf-honors h2 { margin: 0 0 8px; font-size: clamp(28px, 4.2vw, 43px); }
+.uf-won .urban-report { border-block: 1px solid #d2ac6144; }
+.uf-won .urban-report strong { color: #ffda88; }
+.uf-won .uf-summary, .crossing-dialog .uf-won .urban-actions { padding: 0; }
+.uf-won .uf-summary .urban-report { margin-bottom: clamp(10px, 3.5vh, 20px); }
+@media (prefers-reduced-motion: no-preference) {
+  .uf-honors svg { animation: uf-award .55s cubic-bezier(.19,1.4,.35,1) both; }
+  @keyframes uf-award {
+    from { opacity: 0; transform: translateY(-17px) scale(1.38); }
+    to { opacity: 1; transform: none; }
+  }
+}
+@media (max-height: 550px) {
+  .uf-won .urban-report { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: 1fr; margin-bottom: 12px; }
+  .uf-won .urban-report > span { padding: 6px 2px; }
+  .uf-won .urban-report strong { font-size: 16px; }
+  .uf-won .urban-help { display: none; }
+  .uf-won .urban-actions { grid-auto-flow: column; }
+  .uf-won .urban-button { font-size: 12px; padding-inline: 9px; }
+  .uf-won .urban-button-primary::after { display: none; }
 }

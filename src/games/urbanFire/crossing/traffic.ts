@@ -58,22 +58,24 @@ function trafficWorld(region: Region, gateOpen: () => boolean) {
 
 export function createTraffic(region: Region, progress: Operation['progress'], at: BusAt) {
   const models: Mobile[] = region.vehicles.map((model, index) => ({ model, index, body: trafficBody(model, index) }))
-  const buses = [0, level.convoy.spacing].map((gap) => {
-    const p = at(progress.route ?? 'central', progress.convoy - gap)
-    const car = createCivilianBody({
-      x: p.x - 31,
-      y: p.y - 12,
-      width: 62,
-      height: 24,
-      blockId: 'convoy',
-      kind: 'bus',
-      direction: 'east',
-      tone: 0,
-      condition: 'aid',
+  const buses = [0, level.convoy.spacing]
+    .map((gap, index) => {
+      const p = at(progress.route ?? 'central', progress.convoy - gap)
+      const car = createCivilianBody({
+        x: p.x - 31,
+        y: p.y - 12,
+        width: 62,
+        height: 24,
+        blockId: 'convoy',
+        kind: 'bus',
+        direction: 'east',
+        tone: 0,
+        condition: 'aid',
+      })
+      car.angle = p.angle
+      return { ...car, gap, index }
     })
-    car.angle = p.angle
-    return { ...car, gap }
-  })
+    .filter((bus) => progress.busHealth[bus.index] > 0)
   const trains = level.railway.sidings.map(({ x, y, stock }) =>
     models
       .filter((m) => m.model.x === x - 15 && m.model.y >= y && m.model.y < y + stock.length * 116)
@@ -164,9 +166,9 @@ export function stepTraffic(s: Operation, dt: number, at: BusAt) {
   stepCivilianVehicles(nearby, world, dt, actors)
   for (const train of trains) constrainRails(train)
 }
-export function trafficCover(s: Operation) {
-  const p = s.jeep.pos
+export function trafficCover(s: Operation, target: { pos: Vector2 } = s.jeep) {
+  const p = target.pos
   return s.civilianVehicles
-    .filter((car) => Math.abs(car.pos.x - p.x) < 720 && Math.abs(car.pos.y - p.y) < 720)
+    .filter((car) => car !== target && Math.abs(car.pos.x - p.x) < 720 && Math.abs(car.pos.y - p.y) < 720)
     .map(civilianCover)
 }

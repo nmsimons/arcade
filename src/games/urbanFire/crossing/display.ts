@@ -6,45 +6,25 @@ import {
   drawExplosion,
   drawMuzzleBurst,
 } from '../combatEffects.ts'
+import { destination, directions } from './directions.ts'
+import { drawNavigation } from './wayfinding.ts'
 import { bearing, drawThreat } from '../instruments.ts'
 import { vehiclePose } from '../appearance.ts'
 import type { Camera } from './camera'
 import { inView } from '../spatial.ts'
 import { drawSkidMarks } from '../tireEffects.ts'
-import { missionTime } from '../mission.ts'
 import type { VehicleVisuals } from '../appearance'
 import { distance } from '../navigation.ts'
 import type { Vector2 } from '../types'
-import { convoyLimit, holdingAt, order, streakSeconds } from './operation.ts'
+import { busArmor, convoyLimit, holdingAt, order } from './operation.ts'
 import type { Battlefield } from '../combat'
 import type { ServiceState } from './garages'
 import type { Operation } from './operation'
-import { districtAt, labels, level, site, sites } from './region.ts'
+import { labels, site, sites } from './region.ts'
 import { bayPose, benefit, serviceSeconds } from './garages.ts'
-import { amber, gold, ink, mint, padVisible, paper, red, requiredGroup, tag } from './map.ts'
+import { amber, gold, ink, mint, padVisible, paper, sky, red, requiredGroup, symbol, tag } from './map.ts'
 
 type Context = CanvasRenderingContext2D
-function direction(c: Context, dx: number, dy: number, color: string, caption = '') {
-  const { width: w, height: h } = c.canvas
-  const b = bearing(dx, dy, w, h)
-  if (!b.edge) return
-  c.save()
-  c.translate(b.x, b.y)
-  c.rotate(Math.atan2(dy, dx))
-  c.fillStyle = color
-  c.strokeStyle = ink
-  c.lineWidth = 3
-  c.beginPath()
-  c.moveTo(9, 0)
-  c.lineTo(-5, -8)
-  c.lineTo(-5, 8)
-  c.closePath()
-  c.stroke()
-  c.fill()
-  c.restore()
-  if (caption) tag(c, b.x, b.y + (dy > 0 ? -22 : 22), caption, color)
-}
-
 export function showBays(c: Context, s: ServiceState, view: Camera, showDistant = false) {
   const { width: w, height: h } = c.canvas
   const { jeep, dock, serviceTime, garageHints } = s
@@ -95,7 +75,12 @@ export function showBays(c: Context, s: ServiceState, view: Camera, showDistant 
   }
 }
 
-export function drawCombat(c: Context, s: Battlefield & Pick<Operation, 'bullets' | 'debris'>, visuals: VehicleVisuals, view: Camera) {
+export function drawCombat(
+  c: Context,
+  s: Battlefield & Pick<Operation, 'bullets' | 'debris'>,
+  visuals: VehicleVisuals,
+  view: Camera,
+) {
   const j = s.jeep
   const visible = (a: Vector2) => inView(view.bounds, a, 95)
   for (const actor of [j, ...s.tanks, ...s.helicopters]) {
@@ -124,6 +109,43 @@ export function drawCombat(c: Context, s: Battlefield & Pick<Operation, 'bullets
   drawImpactDebris(c, s.debris)
 }
 
+// Leave the jeep, the gun line immediately ahead and other traffic clear.
+function drawRoute(c: Context, s: Operation, view: Camera) {
+  const path = directions(s)
+  let next = 54
+  c.save()
+  c.lineJoin = 'round'
+  c.lineCap = 'round'
+  c.beginPath()
+  for (let i = path.length - 1; i > 0; i--) {
+    const a = path[i - 1],
+      b = path[i]
+    const len = distance(a, b)
+    const angle = Math.atan2(b.y - a.y, b.x - a.x)
+    for (; next < len; next += 105) {
+      const pos = { x: b.x + ((a.x - b.x) * next) / len, y: b.y + ((a.y - b.y) * next) / len }
+      if (!inView(view.bounds, pos, 10) || distance(s.jeep.pos, pos) * view.scale < 76) continue
+      if (s.traffic.buses.some((bus) => distance(pos, bus.pos) < 42) || s.tanks.some((t) => distance(pos, t.pos) < 32))
+        continue
+      c.save()
+      c.translate(pos.x, pos.y)
+      c.rotate(angle)
+      c.moveTo(-4, -8)
+      c.lineTo(3, 0)
+      c.lineTo(-4, 8)
+      c.restore()
+    }
+    next -= len
+  }
+  c.strokeStyle = '#13212199'
+  c.lineWidth = 6
+  c.stroke()
+  c.strokeStyle = '#ffcf71dd'
+  c.lineWidth = 3
+  c.stroke()
+  c.restore()
+}
+
 export function drawOverlay(
   c: Context,
   s: Operation,
@@ -137,16 +159,17 @@ export function drawOverlay(
   const { x, y } = j.pos
   const { project, scale } = view
   const visible = (a: Vector2) => inView(view.bounds, a, 95)
-  const { target, title, detail } = order(s)
-  const aim = site(target)
+  const { target } = order(s)
+  const aim = destination(target)
   c.clearRect(0, 0, w, h)
   c.save()
   c.translate(w / 2, h / 2)
   c.scale(scale, scale)
   c.translate(-x, -y)
   drawSkidMarks(c, visuals.tires)
+  drawRoute(c, s, view)
   for (const id of sites) {
-    const pos = site(id)
+    const pos = id === target ? aim : site(id)
     if (!visible(pos) || !padVisible(s, id) || (id === p.checkpoint && id !== target)) continue
     const active = id === target,
       color = active ? gold : mint
@@ -159,16 +182,26 @@ export function drawOverlay(
     c.setLineDash([])
   }
   drawCombat(c, s, visuals, view)
+  for (const blast of s.blasts) drawExplosion(c, blast.pos, blast.remaining, 1000)
+  for (const bus of s.traffic.buses) {
+    if (!visible(bus.pos) || p.stage === 'brief') continue
+    const { x, y } = bus.pos
+    const hp = p.busHealth[bus.index]
+    c.fillStyle = ink
+    c.fillRect(x - 22, y - 43, 44, 7)
+    c.fillStyle = hp <= 2 || bus.hit > 0 ? red : sky
+    c.fillRect(x - 20, y - 41, (40 * hp) / busArmor, 3)
+  }
   c.restore()
   for (const id of sites) {
-    const pos = site(id)
+    const pos = id === target ? aim : site(id)
     if (!visible(pos) || !padVisible(s, id) || (id === p.checkpoint && id !== target)) continue
     const projected = project(pos)
-    if (id === target && bearing(projected.x, projected.y, w, h).edge) continue
+    if (id === target || (target === 'checkpoint' && id === 'west')) continue
     const u = w / 2 + projected.x,
       v = h / 2 + projected.y - 65 * scale
     if (u < 0 || u > w || v < 15 || v > h - 20 || Math.hypot(u - w / 2, v - h / 2) < 50) continue
-    tag(c, u, v, labels[id], id === target ? gold : mint)
+    tag(c, u, v, labels[id], mint)
   }
   if (j.hitFlash > 0 && j.hitBearing !== undefined) {
     c.save()
@@ -181,85 +214,45 @@ export function drawOverlay(
     c.restore()
   }
   const range = distance(j.pos, aim)
-  if (target === 'checkpoint' && y < level.river.north && x > 2700) {
-    const west = project(site('west'))
-    direction(c, west.x, west.y, mint, 'West Locks')
-  }
-  const goal = project(aim)
-  if (target !== 'west' || y < aim.y)
-    direction(c, goal.x, goal.y, gold, labels[target] + '  ' + Math.round(range / 10) + ' m')
-  if (pin) {
-    const { x: dx, y: dy } = project(pin)
-    if (bearing(dx, dy, w, h).edge) direction(c, dx, dy, paper, 'PIN')
-    else tag(c, w / 2 + dx, h / 2 + dy, 'PIN', paper)
-  }
   const group = requiredGroup(s)
   for (const t of [...s.tanks, ...s.helicopters]) {
     if (t.state !== 'active') continue
     const relevant = (!('group' in t) || t.group === group) && (range < 1300 || p.stage === 'defend')
     if (relevant || visible(t.pos) || distance(t.pos, j.pos) < 480) {
       const pos = project(t.pos)
+      if (relevant && ('group' in t || p.stage === 'defend')) {
+        const point = bearing(pos.x, pos.y, w, h, 30 * scale + 8)
+        if (point.edge) {
+          c.fillStyle = ink
+          c.beginPath()
+          c.arc(point.x, point.y, 9, 0, Math.PI * 2)
+          c.fill()
+          c.strokeStyle = gold
+          c.lineWidth = 2
+          c.stroke()
+        } else {
+          symbol(c, point.x - 18, point.y - 27 * scale - 7, 'goal', gold, 7)
+        }
+      }
       drawThreat(c, t, pos.x, pos.y, w, h, scale)
     }
   }
 
   showBays(c, s, view)
-  const compact = w < 780 || h < 480
-  const a = compact ? 8 : 18,
-    b = compact ? 50 : 80
-  const panel = Math.min(480, w - a * 3 - (compact ? 102 : 186))
-  c.textAlign = 'left'
-  c.fillStyle = '#0e1b1cf0'
-  c.fillRect(a, a, panel, b)
-  c.fillStyle = gold
-  c.fillRect(a, a, 3, b)
-  c.font = 'bold 11px ui-monospace,monospace'
-  c.fillText('01  /  ' + String(districtAt(j.pos)).toUpperCase(), a + 14, a + 18, panel - 22)
-  c.fillStyle = paper
-  c.font = 'bold 17px sans-serif'
-  c.fillText(title, a + 14, a + 40, panel - 24)
-  if (!compact) {
-    c.font = '13px sans-serif'
-    c.fillText(detail, a + 14, a + 62, panel - 24)
-  }
-  const right = w - a - (compact ? 102 : 186)
-  c.fillStyle = '#0e1b1cf0'
-  c.fillRect(right, a, w - right - a, b)
-  c.fillStyle = j.health <= 2 ? red : mint
-  c.font = 'bold 12px ui-monospace,monospace'
-  c.fillText('ARMOR ' + j.health + '/' + p.armor, right + 12, a + 18)
-  if (!compact) {
-    c.fillStyle = paper
-    c.fillText(missionTime(p.elapsed), right + 123, a + 18)
-    for (let i = 0; i < p.armor; i++) {
-      c.fillStyle = i < j.health ? mint : '#53625d'
-      c.fillRect(right + 12 + i * 20, a + 29, 17, 7)
-    }
-    c.fillStyle = amber
-    c.fillText('GUN ' + (p.weapon + 1), right + 136, a + 37)
-  }
-  c.fillStyle = gold
-  c.fillText(mapKey + '  /  MAP', right + 12, a + (compact ? 39 : 62), w - a - right - 20)
-  if (!compact) {
-    c.textAlign = 'right'
-    c.fillStyle = paper
-    c.fillText(String(p.points).padStart(6, '0'), w - a - 12, a + 62, 78)
-  }
-  if (s.streak.count) {
-    const time = (s.streak.until - p.elapsed) / streakSeconds
-    const width = w - right - a
-    const combo = Math.min(4, s.streak.count)
-    const text = (compact ? '' : 'STREAK ') + '×' + combo + '  +' + s.streak.award
-    c.fillStyle = ink
-    c.fillRect(right, a + b + 3, width, 25)
-    c.textAlign = 'center'
-    c.fillStyle = time > 0.25 ? gold : amber
-    c.fillText(text, right + width / 2, a + b + 19)
-    c.fillRect(right, a + b + 26, width * time, 2)
-  }
-  if (s.messageTime > 0) tag(c, w / 2, h - 26, s.flash, paper, Math.min(14, (w - 25) / (0.62 * s.flash.length)))
+  drawNavigation(c, s, view, mapKey, pin)
+  const compact = w < 780 || h < 530
+  if (s.messageTime > 0)
+    tag(
+      c,
+      w / 2,
+      h - 26,
+      s.flash,
+      s.flash.startsWith('Bus ') ? red : paper,
+      Math.min(14, (w - (compact ? 25 : 310)) / (0.62 * s.flash.length)),
+    )
   else if (p.route) {
     const remaining = convoyLimit(p.route) - p.convoy
+    const convoy = s.traffic.buses.length === 2 ? 'BUSES' : 'BUS'
     const waiting = remaining > 0 && p.convoy >= holdingAt(p)
     tag(
       c,
@@ -267,7 +260,11 @@ export function drawOverlay(
       h - 26,
       (p.route === 'central' ? 'CENTRAL' : 'EAST') +
         '   /   ' +
-        (waiting ? 'BUSES HOLDING' : remaining <= 0 ? 'BUSES ABOARD' : 'FERRY  ' + Math.ceil(remaining / 10) + ' m'),
+        (waiting
+          ? convoy + ' HOLDING'
+          : remaining <= 0
+            ? convoy + ' ABOARD'
+            : 'FERRY  ' + Math.ceil(remaining / 10) + ' m'),
       gold,
     )
   } else if (!compact) {
@@ -277,12 +274,6 @@ export function drawOverlay(
       p.elapsed < 10 &&
       distance(s.jeep.pos, site('base')) < 200 &&
       s.region.garages.some((b) => b.y < site('base').y && distance(b, site('base')) < 380)
-    tag(
-      c,
-      w / 2,
-      h - 26,
-      hint ? 'Service bays north of camp  ·  Park inside for upgrades' : 'THE CROSSING    /    SOUTH RIVER COUNTY',
-      hint ? mint : paper,
-    )
+    if (hint) tag(c, w / 2, h - 26, 'Service bays north of camp  ·  Park inside for upgrades', mint)
   }
 }

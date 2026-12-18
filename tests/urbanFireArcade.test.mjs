@@ -113,7 +113,7 @@ test('mobile decks move with impacts, upgrade once per truck, and preserve range
   fire(s)
   const b = s.bullets.at(-1)
   assert.equal(-b.vel.y, 488)
-  assert.ok(Math.abs((-b.vel.y * b.life) / 1000 - 600) < 1e-8)
+  assert.ok(Math.abs((-b.vel.y * b.life) / 1000 - 380) < 1e-8)
   s.jeep.health = 1
   park(trucks[0])
   assert.equal(s.jeep.health, 4)

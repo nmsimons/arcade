@@ -19,11 +19,25 @@ function target(s: Operation, tank: Raider, range: number): Vector2 | null {
   const toJunction = distance(pos, b)
   const walls = s.region.near(pos, Math.max(555, toJunction) + 24)
   const fits = (goal: Vector2) =>
-    clear(pos, goal, walls, 24) && clear(pos, goal, s.region.banks, 24) &&
+    clear(pos, goal, walls, 24) &&
+    clear(pos, goal, s.region.banks, 24) &&
     (s.progress.route === 'east' || clear(pos, goal, gate, 24))
 
   if (range < 555 && fits(jeep)) {
-    if (range < 172) return null
+    // Cut across a moving jeep's path if the next stretch is wide enough.
+    // When it stops, split around it instead of queuing nose to tail.
+    const vel = s.jeep.vel
+    const forward = { x: jeep.x + vel.x * 0.75, y: jeep.y + vel.y * 0.75 }
+    if (range > 220 && Math.hypot(vel.x, vel.y) > 50 && fits(forward)) return forward
+    if (range < 172) {
+      if (range < 75 || Math.hypot(vel.x, vel.y) > 42) return null
+      const side = tank.role % 2 ? 1 : -1
+      for (const sign of [side, -side]) {
+        const flank = { x: pos.x + sign * (jeep.y - pos.y) * 0.5, y: pos.y - sign * (jeep.x - pos.x) * 0.5 }
+        if (fits(flank) && clear(flank, jeep, walls)) return flank
+      }
+      return null
+    }
     return { ...jeep }
   }
   // Only follow a recent turn, never the player's entire trip across town.
@@ -44,7 +58,7 @@ export function pursue(s: Operation, tank: Raider, dt: number) {
   const inCamp = s.progress.stage === 'brief' && s.jeep.pos.y < camp.y + 155 && distance(s.jeep.pos, camp) < 480
   const waiting = !brain.goal && range > 425 && junction > 540
   if (inCamp || waiting || range > 900 || junction > 690) {
-    tank.vel.x = tank.vel.y = tank.losTimeMs = 0
+    tank.vel.x = tank.vel.y = 0
     brain.goal = null
     return false
   }
@@ -63,8 +77,8 @@ export function pursue(s: Operation, tank: Raider, dt: number) {
   if (Math.abs(turn) > 0.1 || range < 75) return true
   const grip = tankTerrainSpeed(vehicleTerrain(pos, tank.angle, 'tank', s.region.sample).roughness)
   const step = Math.min(d, 108 * grip * dt)
-  const x = pos.x + (goal.x - pos.x) * step / d
-  const y = pos.y + (goal.y - pos.y) * step / d
+  const x = pos.x + ((goal.x - pos.x) * step) / d
+  const y = pos.y + ((goal.y - pos.y) * step) / d
   // Give the coaches room to pull out from the hospital bays. A scout
   // may fire across them but should never ram a bus while cutting a corner.
   for (const bus of s.traffic.buses) {

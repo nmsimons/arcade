@@ -8,6 +8,7 @@ import { buildBay } from '../crossing/garages.ts'
 import { createGround } from '../crossing/ground.ts'
 import { trafficBody } from '../crossing/traffic.ts'
 import type { Structure } from '../crossing/region'
+import { designFor } from '../crossing/town.ts'
 import { sidewalk } from '../crossing/streets.ts'
 
 // Keep the city grid, the three escape alleys and every drop site. The rear
@@ -21,6 +22,7 @@ export function createDistrict() {
   const blocks: Structure[] = CITY.buildings
     .filter((b) => b !== workshop)
     .map((b) => ({ ...b, kind: b.civicWing ? 'hospital' : b.kind }))
+  for (const b of blocks) b.design = designFor(b)
   const vehicles: Structure[] = CITY.props
     .filter((p) => isMovableProp(p) || (p.condition === 'burned' && (p.kind === 'car' || p.kind === 'truck')))
     .map((p) => ({

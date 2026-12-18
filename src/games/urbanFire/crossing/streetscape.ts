@@ -174,7 +174,7 @@ function roughGround(mesh: Mesh, x: number, y: number, w: number, h: number) {
 }
 
 export function neighborhood(mesh: Mesh, { parking, terrain }: Region) {
-  const { cell, rect, solid, disk } = mesh
+  const { cell, rect, solid } = mesh
   const [ox, oy] = level.cityOrigin
   // Paved blocks between curbs, with narrow concrete expansion joints.
   for (const [x, w] of [
@@ -195,18 +195,6 @@ export function neighborhood(mesh: Mesh, { parking, terrain }: Region) {
       rect(ox + x + 8, oy + y + 8, w - 16, h - 16, 0x707668, -0.58)
       for (let i = 0; i < w; i += 26) rect(ox + x + i, oy + y, 1, h, 0x62695f, -0.43)
     }
-  }
-  // The school court behind the western flats.
-  cell(3568, 2200)
-  rect(3580, 2204, 164, 143, 0x525e50, -0.3)
-  rect(3586, 2282, 152, 60, 0x946750, -0.2)
-  rect(3589, 2285, 146, 54, 0x597c69, -0.1)
-  rect(3661, 2285, 2, 54, 0xddd4b2, 0.05)
-  disk(3662, 2312, 12, 0.07, 0xddd4b2)
-  disk(3662, 2312, 10, 0.09, 0x9a6752)
-  for (const x of [3590, 3710]) {
-    rect(x, 2301, 25, 22, 0xd6ceb2, 0.1)
-    rect(x + 2, 2303, 21, 18, 0x9a6752, 0.15)
   }
   // Painted pull-in at the actual bus parking positions. The curb is
   // interrupted at the covered hospital entrance.
@@ -229,7 +217,16 @@ export function neighborhood(mesh: Mesh, { parking, terrain }: Region) {
       for (let i = 0; i <= w; i += 24) rect(x + i, y + 1, 1.3, h - 4, 0xc4bda2, 0.55)
       rect(x, y + 1, w, 1.3, 0xccc5aa, 0.55)
       for (const [i, code] of [...bay.row].entries()) {
-        rect(x + i * 24 + 5, y + 3, 14, 3, 0x989482, 0.57)
+        const u = x + i * 24 + 12
+        // Worn tire tracks remain when a car pulls out of its space.
+        if (code === '.' || code === 'a') {
+          for (const dx of [-6, 6]) rect(u + dx - 1, y + 10, 3, h - 12, 0x535950, .49)
+        }
+        rect(u - 7, y + 3, 14, 3, 0x989482, 0.57)
+        if (code === 'a') {
+          rect(u - 10, y + h - 4, 20, 3, 0xe9e4cb, .6)
+          for (const dx of [-10, -2, 6]) rect(u + dx, y + h - 4, 4, 3, 0xbf513e, .7)
+        }
         if (code === 'w') blast(mesh, x + i * 24 + 12, 2, 21, 1.6, 'wreck')
       }
     })

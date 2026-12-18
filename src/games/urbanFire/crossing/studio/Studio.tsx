@@ -718,9 +718,9 @@ export default function Studio({ onBack, play }: Props) {
     <label>
       Vehicles
       <select value={value} onChange={(e) => change(e.target.value)}>
-        {[...new Set(['cc', 'ccc', 'ccw', 'wc', 'cwc', 'ac', 'cwcc', value])].map((v) => (
+        {[...new Set(['cc', 'ccc', 'ccw', 'wc', 'cwc', 'ac', 'cwcc', 'c..cc.', 'cc.c.c', value])].map((v) => (
           <option key={v} value={v}>
-            {[...v].map((i) => (i === 'a' ? 'Aid' : i === 'w' ? 'Wreck' : 'Car')).join(' · ')}
+            {[...v].map((i) => (i === 'a' ? 'Aid' : i === 'w' ? 'Wreck' : i === '.' ? 'Free' : 'Car')).join(' · ')}
           </option>
         ))}
       </select>

@@ -1,3 +1,4 @@
+import { advanceFinale, createFinale, drawFinale, finaleView, type Finale } from '../finale'
 import { syncGarageHints } from '../garageHints'
 import { AdaptiveLighting } from '../../jumping/adaptiveLighting'
 import { createControllerReader } from '../../hardVacuum/controllerInput'
@@ -14,7 +15,7 @@ import { fire, startBattle, stepBattle, stepSeconds } from './battle'
 import { districtLandscape } from './landscape'
 import { drawArcade } from './display'
 
-type Mode = 'menu' | 'playing' | 'paused' | 'gameOver' | 'victory' | 'unsupported' | 'lost'
+type Mode = 'menu' | 'playing' | 'finale' | 'paused' | 'gameOver' | 'victory' | 'unsupported' | 'lost'
 const fireReleaseMs = 500
 export type Screen = {
   buttons: ReturnType<typeof createControllerReader>['layout']['buttons']
@@ -37,6 +38,7 @@ export function mountArcade(
 ) {
   const controller = createControllerReader(),
     buttons = controller.layout.buttons
+  let finale: Finale | undefined
   const keys = new Set<string>()
   const adaptive = new AdaptiveLighting()
   let resolution: Resolution = 'Auto'
@@ -107,6 +109,7 @@ export function mountArcade(
     if (next === 'start') {
       adaptive.reset()
       resize()
+      finale = undefined
       s = startBattle(region, overlay)
       next = 'playing'
     }
@@ -116,7 +119,7 @@ export function mountArcade(
       overlay.focus({ preventScroll: true })
       sounds.init()
       sounds.startEngine()
-    } else sounds.stopEngine()
+    } else if (mode !== 'finale') sounds.stopEngine()
     dirty = true
     updateMenu()
   }
@@ -138,6 +141,7 @@ export function mountArcade(
     command(renderer ? beforeLoss : 'unsupported')
   }
   function blur() {
+    if (mode === 'finale') sounds.stopEngine()
     if (mode === 'playing') command('paused')
   }
   function visibility() {
@@ -195,7 +199,12 @@ export function mountArcade(
     ) {
       resultConfirmAfter = now + fireReleaseMs
     }
-    if (pad.disconnected) blur()
+    if (mode === 'finale' && finale) {
+      if (focused) {
+        dirty = true
+        if (advanceFinale(finale, delta, sounds)) command('victory')
+      }
+    } else if (pad.disconnected) blur()
     else if (mode === 'playing' && focused) {
       if (pressed(buttons.pause)) command('paused')
       else {
@@ -227,7 +236,10 @@ export function mountArcade(
           }
           s.cues.length = 0
           if (s.jeep.state === 'dead') command('gameOver')
-          else if (s.progress.phase === 'victory') command('victory')
+          else if (s.progress.phase === 'victory') {
+            finale = createFinale(s, 0, window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+            command('finale')
+          }
         }
         if (s.jeep.state === 'active' && mode === 'playing') {
           sounds.setEngineSpeed(s.speed, input.forward || input.reverse, vehiclePose(s.visuals, s.jeep).roughness)
@@ -248,9 +260,15 @@ export function mountArcade(
     if (mode !== 'playing' || !focused) adaptive.suspend()
     else if (resolution === 'Auto' && !adaptive.reduced && adaptive.observe(now)) resize()
     if (dirty && renderer && mode !== 'menu') {
-      const view = camera(s.jeep.pos, overlay.width, overlay.height)
-      renderer.draw(view, s, s.visuals)
-      drawArcade(c, s, view)
+      if (finale && (mode === 'finale' || mode === 'victory')) {
+        const { view } = finaleView(finale, overlay.width, overlay.height)
+        renderer.draw(view, s, s.visuals)
+        drawFinale(c, finale, view)
+      } else {
+        const view = camera(s.jeep.pos, overlay.width, overlay.height)
+        renderer.draw(view, s, s.visuals)
+        drawArcade(c, s, view)
+      }
       dirty = false
     }
     frame = requestAnimationFrame(animate)

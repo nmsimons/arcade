@@ -1,6 +1,7 @@
 import { servicePad, repairTruck } from './garages.ts'
 import { excavate } from './craters.ts'
 import { hardstands } from './ground.ts'
+import { townBuilding } from './architecture.ts'
 import { entrance } from './frontage.ts'
 import { neighborhood, parkedVehicle, roofDetails } from './streetscape.ts'
 import { railway, rollingStock } from './railway.ts'
@@ -44,6 +45,7 @@ export function buildingPainter(mesh: ReturnType<typeof createMesh>) {
   }
   function building(b: Structure, index: number) {
     const { x, y, width: w, height: h, kind } = b
+    if (b.design) return townBuilding(mesh, b, b.design, index)
     if (kind === 'bayWall') {
       solid(x, y, w, h, 24, 0x677667, -2, 0x41534b)
       rect(x, y, w, 3, 0xa7b4a1, 24.2)
@@ -366,7 +368,7 @@ export function landscape(region: Region) {
     }
     for (let y = north; y < south - 10; y += 26) rect(x - 1, y, 2, 12, 0xe1c183, 4.6)
   }
-  for (const d of region.doors) mesh.oriented(d.x, d.y, d.angle, () => entrance(mesh, d.kind, d.run, d.span))
+  for (const d of region.doors) mesh.oriented(d.x, d.y, d.angle, () => entrance(mesh, d.kind, d.run, d.span, d.design))
   region.blocks.forEach((b, i) => {
     if (b.angle)
       mesh.oriented(b.x + b.width / 2, b.y + b.height / 2, b.angle, () =>
@@ -395,6 +397,8 @@ export function landscape(region: Region) {
   for (let x = 8580; x < 9120; x += 57) {
     for (const y of [5575, 5626]) rect(x, y, 36, 2, 0xd4d2b1, 3.3)
   }
+  // Keep the ship separate from the fixed ramp for departure.
+  cell(9210, 5600, 'ferry')
   solid(9120, 5360, 180, 480, 5, 0x324952, -16)
   for (const y of [5360, 5840]) {
     const side = y === 5360 ? -1 : 1

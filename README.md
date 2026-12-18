@@ -32,7 +32,7 @@ registrations, production configuration, security boundaries and live testing.
 - **Final Approach** — land gently on the pad (difficulty selectable)
 - **No Exit** — arena shooter with force-field bounces
 - **Urban Fire** — top-down combat with tanks + helicopters
-- **Bumper Ball** — single-player physics soccer-ish bumper cars against a computer opponent
+- **Bumper Ball** — bumper-car soccer with quick games and double-elimination tournaments
 - **Sling Load** — helicopter sling-load delivery / survival
 - **Hello World** — vector display “HELLO WORLD” screen
 - **L.A.B. Experiments (Leaps and Bounds)** — a timed, nonlethal puzzle platformer with local JSON levels and a level builder
@@ -442,12 +442,17 @@ The region plan and narrative are documented in [the campaign notes](docs/hard-v
 
 **Urban Fire**
 
+- Choose **The Crossing** and open **Town guide** to explore the town.
+  During play, press M, click to pin a location, then press T to inspect it.
+- Follow the gold chevrons to your objective. Blue markers track the two
+  hospital buses. Once you reach them, enemies can target them anywhere
+  on the map. Protect at least one all the way to Meridian Ferry.
 - Arrows / WASD: steer, accelerate, and reverse the jeep
-- Space: fire (max 2 shots); P: pause/resume; Esc: exit during play
+- Space fires. Jeep rounds travel 38 m from the muzzle, even with the high velocity upgrade. P pauses or resumes. Esc pauses The Crossing and exits Arcade during play.
 - Controller: left stick turns, RT / R2 drives forward, LT / L2 reverses,
   A / × fires, and Menu / Options pauses. Release held controls after deploying
   or resuming. Losing focus or disconnecting pauses combat.
-- Fixed 1,600 × 1,100 battlefield with a centered camera, proportional zoom on
+- Arcade has a 1,600 × 1,100 battlefield with a centered camera, proportional zoom on
   larger displays, and a tactical map. Resizing never moves buildings or units.
 - Tanks establish firing lanes, coordinate attack positions, route around cover,
   and lead moving targets. Helicopters make passes at standoff range.
@@ -456,11 +461,20 @@ See [the battlefield and enemy behavior notes](docs/urban-fire.md) for details a
 
 **Bumper Ball**
 
-- Arrow keys / WASD: steer, accelerate and reverse the blue car against the red computer opponent
-- Space or controller A / ×: a half-second forward boost, followed by a three-second
-  cooldown. The bottom meter shows readiness; release and press again for each burst.
+- Choose **Quick game** for one match or **Tournament** for a four-driver
+  double-elimination bracket. The first loss sends you to the lower bracket.
+  The second eliminates you. A grand final win by the lower finalist forces
+  a deciding match. Your car and paint lock at the first kickoff. Leaving
+  the tournament ends your run.
+- Choose **Garage** to compare Cricket, Comet and Ox. Try five paint schemes
+  on all three cars. **Use** saves your choice on this device. Your team stays
+  blue with any paint scheme. Score in the red goal.
+- Arrow keys / WASD steer, accelerate and reverse. Hold Shift or X / □ to slide.
+- Space or controller A / × gives a half-second forward boost. The cooldown is
+  3 seconds for Cricket, 4 for Comet and 2.2 for Ox. The bottom meter shows
+  readiness. Release and press again for each burst.
   Boost time and recharge freeze while paused, and each kickoff restores a full charge.
-- P: pause/resume; Esc: exit
+- P pauses or resumes. Esc exits a quick game or pauses a tournament.
 - Standard controllers use Hard Vacuum's controls: left stick left/right turns
   proportionally, RT / R2 drives forward, and LT / L2 brakes or reverses with
   proportional trigger pressure. Stick up/down does not accelerate.
@@ -468,13 +482,13 @@ See [the battlefield and enemy behavior notes](docs/urban-fire.md) for details a
   paused); Menu / Options pauses or resumes. Disconnecting the active controller
   or switching away pauses the match. Release held controls after connecting,
   starting or resuming before driving again. Keyboard controls remain available.
-- The arena is fixed at 1,600 × 1,000 game units. The camera keeps the blue car
+- The arena is fixed at 1,600 × 1,000 game units. The camera keeps your car
   centered, including near walls. Windows larger than the 1,280 × 800 baseline
   zoom in proportionally, so the game fills large displays without stretching.
   Smaller windows stay at 1×. Resizing never moves the goals, bumpers or match objects.
 
 The computer challenges possession, lines up shots around bumpers, predicts ball
-rebounds and makes safer defensive clearances. It uses the player's maximum turn
+rebounds and makes safer defensive clearances. It uses Cricket's maximum turn
 rate, acceleration, boost strength and cooldown. It boosts into lined-up shots
 and along clear repositioning routes, while saving gentle touches near the goal.
 Run `npm run benchmark:bumper-ai` for repeatable opponent

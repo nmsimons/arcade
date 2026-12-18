@@ -1,7 +1,9 @@
+import { VictoryBanner } from '../VictoryBanner'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { KeyboardDialog } from '../../hardVacuum/KeyboardDialog'
 import type { ArmorSoundSystem } from '../sound'
 import { missionTime } from '../mission'
+import { TownGuide } from './TownGuide'
 import { labels } from './region'
 import { mountCrossing } from './session'
 import type { Command, Screen, StudioTest } from './session'
@@ -40,13 +42,16 @@ function CrossingRun({ onBack, sounds, openStudio, test }: Props & { openStudio?
   const act = (cmd: Command) => session.current?.command(cmd)
   const mode = screen?.mode
   const close = () => (mode === 'paused' ? act('playing') : mode === 'confirm' ? act('briefing') : onBack())
+  const survivors = screen?.progress.busHealth.filter(Boolean).length
   const title =
     mode === 'paused'
       ? 'Paused'
       : mode === 'confirm'
         ? 'Restart operation?'
         : mode === 'dead'
-          ? 'Jeep destroyed'
+          ? survivors
+            ? 'Jeep destroyed'
+            : 'Convoy lost'
           : mode === 'complete'
             ? 'Evacuation complete'
             : mode === 'lost'
@@ -73,62 +78,115 @@ function CrossingRun({ onBack, sounds, openStudio, test }: Props & { openStudio?
           ← Back to studio
         </button>
       )}
-      {screen && mode !== 'playing' && mode !== 'map' && (
+      {mode === 'map' && (
+        <button className="sr-map-guide" onClick={() => act('guide')}>
+          Town guide · T / Y
+        </button>
+      )}
+      {screen?.guide && (
+        <TownGuide
+          guide={screen.guide}
+          select={(entry) => session.current?.select(entry)}
+          close={() => act(screen.guide!.previous)}
+        />
+      )}
+      {screen && !screen.guide && mode !== 'playing' && mode !== 'finale' && mode !== 'map' && (
         <KeyboardDialog
           label={title}
           focusKey={screen.mode}
-          className="urban-overlay"
+          className="urban-overlay crossing-dialog"
           onClose={close}
           confirmation={mode === 'confirm'}
         >
-          <div className="urban-menu">
-            <div className="urban-nameplate">
-              <span className="urban-eyebrow">URBAN FIRE / SOUTH RIVER</span>
-              <span className="urban-sector">
-                OP <strong>01</strong>
-              </span>
+          <div className={mode === 'complete' ? 'urban-menu uf-won' : 'urban-menu'}>
+            {mode === 'complete' ? (
+              <VictoryBanner buses={survivors} />
+            ) : (
+              <header className="uf-banner">
+                <div className="urban-nameplate">
+                  <span className="urban-eyebrow">URBAN FIRE / SOUTH RIVER</span>
+                  <span className="urban-sector">
+                    OP <strong>01</strong>
+                  </span>
+                </div>
+                <h2>{title}</h2>
+              </header>
+            )}
+            <div className="uf-summary">
+              {mode === 'briefing' && (
+                <>
+                  <p className="urban-brief">
+                    <strong>Escort the hospital buses to Meridian Ferry.</strong>
+                    Head south to Civic Hospital. Clear the ambush before you open a route across the river. Keep at
+                    least one bus alive.
+                  </p>
+                  <div className="uf-legend">
+                    <span>
+                      <i />
+                      Objective
+                    </span>
+                    <span>
+                      <i />
+                      Hospital buses
+                    </span>
+                    <span>
+                      <i />
+                      Hostiles
+                    </span>
+                  </div>
+                  {screen.garageHints && (
+                    <p className="uf-tip">Park inside garages or at service trucks for repairs and upgrades.</p>
+                  )}
+                </>
+              )}
+              {mode === 'paused' && (
+                <p className="urban-brief">
+                  <strong>{screen.objective.title}</strong>
+                  {screen.objective.detail}
+                </p>
+              )}
+              {mode === 'confirm' && (
+                <p className="urban-brief">
+                  Starting again replaces your checkpoint at {labels[screen.progress.checkpoint]}.
+                </p>
+              )}
+              {mode === 'lost' && (
+                <p className="urban-brief">Waiting for WebGL to recover. Your operation is paused.</p>
+              )}
+              {mode === 'unsupported' && (
+                <p className="urban-brief">
+                  Urban Fire needs WebGL 2. Enable hardware acceleration and retry. Level Studio still offers a flat
+                  planning view.
+                </p>
+              )}
+              {mode === 'dead' && survivors === 0 && (
+                <p className="urban-brief">Both hospital buses were destroyed. Retry from your last checkpoint.</p>
+              )}
+              {mode === 'complete' && (
+                <p className="urban-brief">
+                  {survivors === 2 ? 'Both buses made it' : 'One bus made it'} across{' '}
+                  {screen.progress.route === 'central' ? 'Central' : 'East'} Bridge. The ferry has cleared the harbor.
+                </p>
+              )}
+              {(mode === 'paused' || mode === 'dead' || mode === 'complete') && (
+                <div className="urban-report">
+                  <span>
+                    BUSES<strong>{survivors} / 2</strong>
+                  </span>
+                  <span>
+                    TIME<strong>{missionTime(screen.progress.elapsed)}</strong>
+                  </span>
+                  <span>
+                    POINTS<strong>{screen.progress.points}</strong>
+                  </span>
+                </div>
+              )}
+              {screen.temporary && (
+                <p className="urban-brief">
+                  Checkpoint storage unavailable. Progress lasts until you leave this operation.
+                </p>
+              )}
             </div>
-            <h2>{title}</h2>
-            {mode === 'briefing' && (
-              <p className="urban-brief">
-                <strong>Get two hospital buses to Meridian Ferry.</strong>
-                <br />
-                Fire south toward Civic Hospital. Watch the side streets for fast scouts. Cross at Central Bridge or
-                West Locks.{screen.garageHints && ' Stop for repairs and upgrades at garages or trucks.'}
-              </p>
-            )}
-            {mode === 'confirm' && (
-              <p className="urban-brief">
-                Starting again replaces your checkpoint at {labels[screen.progress.checkpoint]}.
-              </p>
-            )}
-            {mode === 'lost' && <p className="urban-brief">Waiting for WebGL to recover. Your operation is paused.</p>}
-            {mode === 'unsupported' && (
-              <p className="urban-brief">
-                Urban Fire needs WebGL 2. Enable hardware acceleration and retry. Level Studio still offers a flat planning view.
-              </p>
-            )}
-            {mode === 'complete' && (
-              <p className="urban-brief">
-                Both buses boarded via {screen.progress.route === 'central' ? 'Central' : 'East'} Bridge. The ferry can
-                sail.
-              </p>
-            )}
-            {(mode === 'paused' || mode === 'dead' || mode === 'complete') && (
-              <div className="urban-report">
-                <span>
-                  TIME<strong>{missionTime(screen.progress.elapsed)}</strong>
-                </span>
-                <span>
-                  POINTS<strong>{screen.progress.points}</strong>
-                </span>
-              </div>
-            )}
-            {screen.temporary && (
-              <p className="urban-brief">
-                Checkpoint storage unavailable. Progress lasts until you leave this operation.
-              </p>
-            )}
             <div className="urban-actions">
               {mode === 'briefing' &&
                 screen.saved &&
@@ -146,6 +204,7 @@ function CrossingRun({ onBack, sounds, openStudio, test }: Props & { openStudio?
                 </>
               )}
               {mode === 'paused' && button('Resume', 'playing', true)}
+              {mode === 'paused' && button('Tactical map', 'map')}
               {(mode === 'paused' || mode === 'dead') &&
                 button('Retry · ' + labels[screen.progress.checkpoint], 'continue', mode === 'dead')}
               {mode === 'complete' && button('Play again', 'start', true)}
@@ -155,8 +214,11 @@ function CrossingRun({ onBack, sounds, openStudio, test }: Props & { openStudio?
                   {screen.resolution === 'Auto' && screen.reduced ? ' (reduced)' : ''}
                 </button>
               )}
+              {(mode === 'briefing' || mode === 'paused') && button('Town guide', 'guide')}
               {mode === 'unsupported' && (
-                <button className="urban-button urban-button-primary" onClick={() => setAttempt(n => n + 1)}>Retry</button>
+                <button className="urban-button urban-button-primary" onClick={() => setAttempt((n) => n + 1)}>
+                  Retry
+                </button>
               )}
               {openStudio && (mode === 'briefing' || mode === 'unsupported') && (
                 <button className="urban-button" onClick={openStudio}>
@@ -172,13 +234,14 @@ function CrossingRun({ onBack, sounds, openStudio, test }: Props & { openStudio?
             {(mode === 'briefing' || mode === 'paused') && (
               <div className="urban-help">
                 <p>
-                  <strong>Arrows / WASD to drive · Space fires · M opens map · P pauses</strong>
+                  <strong>WASD / Arrows</strong> Drive · <strong>Space</strong> Fire · <strong>M</strong> Map ·{' '}
+                  <strong>P</strong> Pause
                 </p>
-                <p>Controller · Left stick turns · RT / LT drive · A fires · View opens map</p>
+                <p>Left stick to steer · RT / LT to drive · A to fire · View for map</p>
                 <p>
                   {test
                     ? 'Test drive only. Your campaign checkpoint is safe.'
-                    : 'Steer to aim. Orders and discoveries save a checkpoint.'}
+                    : 'Steer to aim. Gun range is 38 m. Orders and discoveries save a checkpoint.'}
                 </p>
               </div>
             )}

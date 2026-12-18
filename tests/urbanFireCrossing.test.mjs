@@ -483,6 +483,9 @@ for (const route of ['central', 'east']) {
       outfitAtCamp(s)
       driveTo(s, 4200, 2060)
       assert.equal(s.progress.stage, 'cross')
+      // Turn back through the hospital bays and pick off the flanking scout.
+      driveTo(s, route === 'central' && flank ? 4220 : 4210, 1900)
+      driveTo(s, 4200, 2060)
       if (route === 'central') {
         const side = flank ? 4520 : 3816
         for (const waypoint of [
@@ -504,13 +507,12 @@ for (const route of ['central', 'east']) {
           [1200, 2060],
         ])
           driveTo(s, ...waypoint)
-        if (flank) {
-          driveTo(s, 1200, 2310)
-          driveTo(s, 1089, 2306)
-          coast(s, 180)
-          assert.equal(s.jeep.health, 6)
-          coast(s, 110, 1)
-        }
+        // Fit the second plate before the long detour through the locks.
+        driveTo(s, 1200, 2310)
+        driveTo(s, 1089, 2306)
+        coast(s, 180)
+        assert.equal(s.jeep.health, 6)
+        coast(s, 110, 1)
         // Pass the bridge without firing at the tanks guarding it.
         for (const waypoint of [
           [1200, 3960],
@@ -550,14 +552,13 @@ for (const route of ['central', 'east']) {
         [5280, 3960],
       ])
         driveTo(s, ...waypoint)
-      if (route === 'east') {
-        driveTo(s, 5476, 3960)
-        driveTo(s, 5476, 4067, false)
-        coast(s, 180)
-        assert.equal(s.progress.weapon, 2)
-        assert.equal(s.jeep.health, s.progress.armor)
-        coast(s, 110, 1)
-      }
+      // Repair and fit high velocity rounds at the freight truck.
+      driveTo(s, 5476, 3960)
+      driveTo(s, 5476, 4067, false)
+      coast(s, 180)
+      assert.equal(s.progress.weapon, 2)
+      assert.equal(s.jeep.health, s.progress.armor)
+      coast(s, 110, 1)
       driveTo(s, 6200, 3960)
       if (route === 'central') {
         driveTo(s, 6200, 4340)
@@ -573,17 +574,29 @@ for (const route of ['central', 'east']) {
         driveTo(s, ...waypoint)
       assert.equal(s.progress.route, route)
       assert.equal(s.progress.stage, 'port')
-      if (route === 'east') assert.equal(s.tanks.filter((t) => t.group === 'bridge').length, 2)
+      if (route === 'east') {
+        assert.equal(s.tanks.filter((t) => t.group === 'bridge').length, 2)
+        // Meet the convoy at the east span and clear the ambush.
+        driveTo(s, 7700, 2720)
+        driveTo(s, 7700, 3960)
+      }
       for (const waypoint of [
         [8020, 3960],
         [8260, 4280],
         [8260, 4500],
         [8500, 4740],
         [8500, 5600],
-        [7800, 5600],
-        [8870, 5600],
       ])
         driveTo(s, ...waypoint)
+      if (route === 'east') {
+        // Repair before calling in the counterattack.
+        driveTo(s, 7736, 5600)
+        driveTo(s, 7736, 5503)
+        coast(s, 180)
+        assert.equal(s.jeep.health, 6)
+        coast(s, 110, 1)
+      } else driveTo(s, 7800, 5600)
+      driveTo(s, 8870, 5600)
       assert.equal(s.progress.stage, 'defend')
       assert.equal(s.tanks.filter((t) => t.group === 'counter').length, 2)
       for (const waypoint of [
@@ -596,6 +609,7 @@ for (const route of ['central', 'east']) {
         driveTo(s, ...waypoint)
       assert.equal(s.progress.stage, 'complete')
       assert.equal(s.progress.convoy, convoyLimit(route))
+      assert.equal(s.traffic.buses.length, 2)
       assert.ok(s.traffic.buses.every((b) => b.pos.x > 9120))
       const elapsed = s.progress.elapsed
       stepOperation(s, idle, dt)

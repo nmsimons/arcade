@@ -118,3 +118,20 @@ test('a bearing arrow clears a visible hull crossing the top instrument margin',
   assert.ok(point.edge)
   assert.ok(Math.hypot(point.x-816,point.y-81) >= 31.99)
 })
+
+test('jeep rounds expire 380 units past the muzzle at any simulation step', () => {
+  const f = field()
+  f.helicopters = []
+  const tank = f.tanks[0]
+  for (const hz of [20, 60, 120]) {
+    for (const offset of [1, -1]) {
+      tank.pos.x = f.jeep.pos.x + 17 + 380 + 20 + offset
+      const bullet = launch(f.jeep)
+      let hit
+      while (bullet.life > 0 && !hit) hit = advanceRound(f, bullet, 1 / hz)
+      assert.equal(!!hit, offset < 0)
+      assert.equal(!!sight(f).hit, offset < 0)
+      if (!hit) assert.ok(Math.abs(bullet.pos.x - 497) < 1e-8)
+    }
+  }
+})

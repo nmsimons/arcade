@@ -19,7 +19,7 @@ import {
 } from '../reinforcements.ts'
 import { createMission, stepMission } from '../mission.ts'
 import { createImpactDebris, stepImpactDebris } from '../combatEffects.ts'
-import { aimTank, createContact, driveTank, flyHelicopter, observe } from '../ai.ts'
+import { aimTank, createContact, driveTank, evade, flyHelicopter, observe } from '../ai.ts'
 import { createVehicleVisuals, stepVehicleVisuals, vehiclePose } from '../appearance.ts'
 import { vehicleTerrain } from '../terrain.ts'
 import { streakSeconds, type Controls } from '../crossing/operation.ts'
@@ -261,7 +261,11 @@ function combat(s: Battle, input: Controls, dt: number) {
       if (!tankGrounded(tank)) return true
     }
     const tankPreviousPosition = { ...tank.pos }
-    if (tank.state === 'active') driveTank(tank, s.tanks, s.contact, walls, route, dt, region.sample)
+    if (tank.state === 'active') {
+      if (evade(tank, s.tanks, jeep, s.bullets, cover, dt, region.sample))
+        tank.recoil = Math.max(0, tank.recoil - dt * 5)
+      else driveTank(tank, s.tanks, s.contact, walls, route, dt, region.sample)
+    }
     // Physical contacts still constrain the tactical planner.
     for (const wall of walls) {
       const hit = rectCollision(tank.pos.x, tank.pos.y, 28, wall)
@@ -374,7 +378,6 @@ function combat(s: Battle, input: Controls, dt: number) {
   if (jeep.state === 'active') service(s, dt)
   if (event === 'secured') s.cues.push('waveSecured')
   else if (event === 'deploy') deploy(s)
-  else if (event === 'victory') s.cues.push('victory')
 }
 export function stepBattle(s: Battle, input: Controls) {
   if (s.jeep.state === 'dead' || s.progress.phase === 'victory') return

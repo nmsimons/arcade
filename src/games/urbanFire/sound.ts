@@ -20,7 +20,8 @@ const volume: Record<OneShot, number> = {
   armorPickup: 0.2,
   repairPickup: 0.18,
   waveSecured: 0.14,
-  victory: 0.21,
+  victory: 0.25,
+  departure: 0.24,
 }
 function position(source: Vector2, listener: Vector2) {
   const dx = source.x - listener.x,
@@ -270,7 +271,7 @@ export class ArmorSoundSystem {
     if (this.shots.size >= 16) this.fade(this.shots.values().next().value!, 0.012)
     const voice = this.voice(name, this.ctx, false)
     this.shots.add(voice)
-    const signal = name === 'victory' || name === 'waveSecured' || name === 'armorPickup' || name === 'repairPickup'
+    const signal = name === 'victory' || name === 'departure' || name === 'waveSecured' || name === 'armorPickup' || name === 'repairPickup'
     voice.source.playbackRate.value = signal ? 1 : 1 + 0.047 * Math.sin(++this.sequence * 2.4)
     voice.pan.pan.value = pos.pan
     voice.gain.gain.value = volume[name] * pos.gain

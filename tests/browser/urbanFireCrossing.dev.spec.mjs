@@ -114,7 +114,9 @@ test('Both modes explain the WebGL requirement and Arcade can retry', async ({ p
   await expect(button(page, 'Back')).toBeVisible()
   await button(page, 'Retry').click()
   await expect(button(page, 'Deploy')).toHaveCount(0)
-  await page.evaluate(() => { window.allowGraphics = true })
+  await page.evaluate(() => {
+    window.allowGraphics = true
+  })
   await button(page, 'Retry').click()
   await button(page, 'Deploy').click()
   await expect(page.getByRole('img', { name: 'Urban Fire battlefield' })).toBeVisible()
@@ -223,3 +225,139 @@ test('the port crane hides only the part of the jeep underneath it', async ({ pa
   })
   expect(result).toEqual({ covered: true, exposed: true })
 })
+
+test('town guide connects the school with its rooftop court and inspects a tactical pin without advancing the operation', async ({
+  page,
+}) => {
+  test.setTimeout(60000)
+  await page.setViewportSize({ width: 1180, height: 740 })
+  await page.goto('/urban-fire?mission=crossing')
+  await button(page, 'Town guide').click()
+  const guide = page.getByRole('dialog', { name: 'South River town guide' })
+  await expect(guide.getByRole('heading')).toHaveText('Civic Hospital')
+  await button(page, 'Next entry').click()
+  await expect(guide.getByRole('heading')).toHaveText('Larch Street School')
+  // The assembly hall is just east of the classrooms.
+  await page.mouse.click(395 + 205, 370)
+  await expect(guide.getByRole('heading')).toHaveText('Larch Assembly Hall')
+  await guide.getByRole('button', { name: /Next door/ }).click()
+  await expect(guide.getByRole('heading')).toHaveText('Larch Street School')
+  await page.keyboard.press('Escape')
+  await button(page, 'Start operation').click()
+  await page.keyboard.press('m')
+  const saved = () => page.evaluate((key) => localStorage.getItem(key), saveKey)
+  const checkpoint = await saved()
+  const { mapFrame } = await import('../../src/games/urbanFire/crossing/map.ts')
+  const { left, top, scale } = mapFrame(1180, 740)
+  await page.mouse.click(left + 1377 * scale, top + 2176 * scale)
+  await page.keyboard.press('t')
+  await expect(guide.getByRole('heading')).toHaveText('Fork Road Fuel')
+  await button(page, 'Back').click()
+  await expect(page.getByRole('img', { name: 'South River tactical map' })).toBeVisible()
+  expect(await saved()).toEqual(checkpoint)
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('p')
+  await expect(button(page, 'Resume')).toBeVisible()
+})
+
+test('the portrait town guide keeps the hospital roof and marker in the same paused frame', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/urban-fire?mission=crossing')
+  await button(page, 'Town guide').click()
+  await expect(page.getByRole('heading', { name: 'Civic Hospital' })).toBeVisible()
+  // The hospital emblem should still be red after the WebGL buffer has been presented.
+  const redCross = () =>
+    page.getByRole('img', { name: 'The Crossing battlefield' }).evaluate((canvas) => {
+      const [red, green, blue, alpha] = canvas.getContext('2d').getImageData(195, 202, 1, 1).data
+      return red > green * 1.5 && red > blue * 1.5 && alpha === 255
+    })
+  await expect.poll(redCross).toBe(true)
+  await button(page, 'Back').click()
+  await expect(button(page, 'Start operation')).toBeFocused()
+})
+
+test('an unattended convoy can end the operation and retry restores the saved buses', async ({ page }) => {
+  test.setTimeout(65000)
+  await page.setViewportSize({ width: 800, height: 500 })
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') })
+  const { createRegion } = await import('../../src/games/urbanFire/crossing/region.ts')
+  const { startOperation } = await import('../../src/games/urbanFire/crossing/operation.ts')
+  // A wounded pair waiting for the bridge, with one scout left at the hospital.
+  const checkpoint = {
+    ...startOperation(createRegion()).progress,
+    stage: 'cross',
+    found: ['base', 'hospital', 'west'],
+    checkpoint: 'west',
+    busHealth: [1, 1],
+    defeated: Array.from({ length: 42 }, (_, i) => i).filter((i) => i !== 15),
+  }
+  await page.addInitScript(
+    ({ saveKey, checkpoint, resolutionKey }) => {
+      localStorage.setItem(saveKey, JSON.stringify(checkpoint))
+      localStorage.setItem(resolutionKey, 'Performance')
+    },
+    { saveKey, checkpoint, resolutionKey },
+  )
+  await page.goto('/urban-fire?mission=crossing')
+  await expect(button(page, 'Continue · West Locks')).toBeVisible()
+  await page.clock.pauseAt(new Date('2026-01-01T01:00:00Z'))
+  await button(page, 'Continue · West Locks').click()
+  await advanceSimulation(page, 5500)
+  await expect(page.getByRole('dialog', { name: 'Convoy lost' })).toBeVisible()
+  expect(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), saveKey)).toEqual(checkpoint)
+  await button(page, 'Retry · West Locks').click()
+  await page.clock.runFor(60)
+  await page.keyboard.press('p')
+  await expect(page.locator('.urban-report')).toContainText('2 / 2')
+  await button(page, 'Tactical map').click()
+  await expect(page.getByRole('img', { name: 'South River tactical map' })).toBeVisible()
+})
+
+for (const survivors of [1, 2]) {
+  test('the ferry sails before the result with ' + survivors + ' surviving buses', async ({ page }, info) => {
+    test.setTimeout(60000)
+    await page.setViewportSize({ width: 960, height: 600 })
+    await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') })
+    const { createRegion } = await import('../../src/games/urbanFire/crossing/region.ts')
+    const { startOperation, convoyLimit } = await import('../../src/games/urbanFire/crossing/operation.ts')
+    const checkpoint = {
+      ...startOperation(createRegion()).progress,
+      stage: 'defend',
+      found: ['base', 'hospital', 'terminal'],
+      checkpoint: 'terminal',
+      route: 'central',
+      convoy: convoyLimit('central'),
+      busHealth: [survivors === 1 ? 0 : 3, 5],
+      defeated: [12, 13, 14],
+    }
+    await page.addInitScript(
+      ({ saveKey, checkpoint, resolutionKey }) => {
+        localStorage.setItem(saveKey, JSON.stringify(checkpoint))
+        localStorage.setItem(resolutionKey, 'Performance')
+      },
+      { saveKey, checkpoint, resolutionKey },
+    )
+    await page.goto('/urban-fire?mission=crossing')
+    await expect(button(page, 'Continue · Meridian Ferry')).toBeVisible()
+    await page.clock.pauseAt(new Date('2026-01-01T01:00:00Z'))
+    await button(page, 'Continue · Meridian Ferry').click()
+    const report = page.getByRole('dialog', { name: 'Evacuation complete' })
+    await advanceSimulation(page, 1800)
+    await expect(report).toHaveCount(0)
+    const saved = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), saveKey)
+    const won = await saved()
+    expect(won.stage).toBe('complete')
+    await advanceSimulation(page, 2000)
+    await page.screenshot({ path: info.outputPath('ferry.png') })
+    await expect(report).toHaveCount(0)
+    await advanceSimulation(page, 1200)
+    await expect(report).toBeVisible()
+    await expect(report).toContainText(survivors === 1 ? 'One bus made it' : 'Both buses made it')
+    expect(await saved()).toEqual(won)
+    await page.clock.runFor(600)
+    await page.screenshot({ path: info.outputPath('rescue.png') })
+    await button(page, 'Play again').click()
+    await page.clock.runFor(100)
+    expect((await saved()).stage).toBe('brief')
+  })
+}

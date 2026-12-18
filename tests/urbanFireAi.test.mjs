@@ -3,7 +3,7 @@ import test from 'node:test'
 import { createCityWalls } from '../src/games/urbanFire/battlefield.ts'
 import { CITY } from '../src/games/urbanFire/cityPlan.ts'
 import { createNavigator, clear, distance, angleDelta } from '../src/games/urbanFire/navigation.ts'
-import { createTankBrain, createContact, driveTank, aimTank, observe, intercept, planTank, flyHelicopter } from '../src/games/urbanFire/ai.ts'
+import { createTankBrain, createContact, evade, driveTank, aimTank, observe, intercept, planTank, flyHelicopter } from '../src/games/urbanFire/ai.ts'
 
 const makeTank = (x, y, role = 0) => ({ pos: { x, y }, vel: { x: 0, y: 0 }, angle: Math.PI / 2,
   turretAngle: Math.PI / 2, state: 'active', role, brain: createTankBrain(), trackOffset: 0,
@@ -90,4 +90,37 @@ test('opposing tank routes yield and pass without overlapping hulls', () => {
   }
   assert.ok(a.pos.x > 550, 'priority tank gets through')
   assert.ok(distance(b.pos, { x: 600, y: 500 }) > 80, 'yielding tank resumes its route')
+})
+
+test('tanks reverse out of a visible incoming shot, respect cover and cannot dodge every shell', () => {
+  const tank = makeTank(400, 400)
+  const jeep = jeepAt(115, 400)
+  const shot = { pos: { x: 140, y: 400 }, vel: { x: 400, y: 0 }, life: 850, isEnemy: false }
+  const run = (bullet, walls) => evade(tank, [tank], jeep, [bullet], walls, 1 / 60)
+  const cover = { x: 240, y: 360, width: 40, height: 80 }
+  assert.equal(run(shot, [cover]), false)
+  assert.equal(run({ ...shot, life: 300 }, []), false)
+  assert.equal(run({ ...shot, isEnemy: true }, []), false)
+  assert.equal(run({ ...shot, vel: { x: -400, y: 0 } }, []), false)
+  assert.equal(run({ ...shot, pos: { x: 140, y: 360 } }, []), false)
+  const blockedAhead = { x: 370, y: 444, width: 60, height: 60 }
+  assert.ok(run(shot, [blockedAhead]))
+  for (let i = 0; i < 39; i++) run(shot, [blockedAhead])
+  assert.ok(tank.pos.y < 380 && tank.pos.y > 365, 'a short reverse clears a 20-unit hit radius')
+  assert.equal(run({ ...shot, pos: { x: 140, y: tank.pos.y } }, []), false)
+})
+
+test('the flanker anticipates a moving contact without projecting it through solid cover', () => {
+  const tank = makeTank(600, 400, 1)
+  const contact = createContact()
+  contact.pos = { x: 800, y: 400 }
+  const plan = walls => planTank(tank, [tank], contact, walls, createNavigator(walls)).goal
+  const stationary = plan([])
+  contact.vel.x = 110
+  const moving = plan([])
+  assert.ok(moving.x > stationary.x + 40)
+  const wall = [{ x: 860, y: 300, width: 40, height: 200 }]
+  const stoppedAtWall = plan(wall)
+  contact.vel.x = 0
+  assert.deepEqual(plan(wall), stoppedAtWall)
 })

@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "id": "f1327c22-bd55-4b62-9a70-abc42f6e953a",
   "name": "Gym",
   "width": 2000,
@@ -1526,12 +1526,29 @@
       "w": 180,
       "h": 20,
       "travel": 1120,
-      "power": "always",
+      "power": "switched",
       "orientation": "horizontal",
       "flipX": true
     }
   ],
-  "triggers": [],
+  "triggers": [
+    {
+      "x": 0,
+      "y": 1915,
+      "w": 55,
+      "targets": [
+        "245f3660-0b2c-454a-8350-cea6acb78f5a",
+        "deaf5c60-6529-449b-8ee2-22a28c7c5fa3",
+        "b698bfdf-fd3a-40c5-bdee-45e9de05459d",
+        "97ae7595-e424-4060-87fa-76a7128d2bbe",
+        "8ab3740b-da45-45b6-908b-4817782e65b7"
+      ],
+      "mode": "touch",
+      "facing": "right",
+      "behavior": "toggle",
+      "startsOn": false
+    }
+  ],
   "robots": [],
   "timers": [],
   "pickups": [],
@@ -1545,5 +1562,47 @@
     }
   ],
   "evaluationBoards": [],
-  "texts": []
+  "texts": [],
+  "lighting": {
+    "nightMode": true,
+    "ambient": 0,
+    "lights": [
+      {
+        "id": "97ae7595-e424-4060-87fa-76a7128d2bbe",
+        "x": 1000,
+        "y": 40,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 160,
+        "power": "switched"
+      },
+      {
+        "id": "245f3660-0b2c-454a-8350-cea6acb78f5a",
+        "x": 1000,
+        "y": 990,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 160,
+        "power": "switched"
+      },
+      {
+        "id": "b698bfdf-fd3a-40c5-bdee-45e9de05459d",
+        "x": 360,
+        "y": 970,
+        "intensity": 100,
+        "direction": 130,
+        "spread": 70,
+        "power": "switched"
+      },
+      {
+        "id": "deaf5c60-6529-449b-8ee2-22a28c7c5fa3",
+        "x": 360,
+        "y": 1435,
+        "intensity": 100,
+        "direction": 115,
+        "spread": 70,
+        "power": "switched"
+      }
+    ]
+  }
 }

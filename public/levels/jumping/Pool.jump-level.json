@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "id": "947c37eb-a557-4e58-bb09-cf08cc33d1d1",
   "name": "Pool",
   "width": 1800,
@@ -94,7 +94,20 @@
     }
   ],
   "mechanisms": [],
-  "triggers": [],
+  "triggers": [
+    {
+      "x": 0,
+      "y": 325,
+      "w": 60,
+      "targets": [
+        "fc0a27c5-b95b-427f-9af8-c953eb7745cb"
+      ],
+      "mode": "touch",
+      "facing": "right",
+      "behavior": "toggle",
+      "startsOn": false
+    }
+  ],
   "robots": [],
   "timers": [],
   "pickups": [],
@@ -119,5 +132,20 @@
       "gravity": -1,
       "effect": "water"
     }
-  ]
+  ],
+  "lighting": {
+    "nightMode": true,
+    "ambient": 0,
+    "lights": [
+      {
+        "id": "fc0a27c5-b95b-427f-9af8-c953eb7745cb",
+        "x": 900,
+        "y": 25,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 160,
+        "power": "switched"
+      }
+    ]
+  }
 }

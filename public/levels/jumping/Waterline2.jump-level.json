@@ -926,14 +926,14 @@
     "ladders": [
       {
         "x": 70,
-        "top": 360,
+        "top": 345,
         "bottom": 1400,
         "platform": -1,
         "side": 1
       },
       {
         "x": 2150,
-        "top": 845,
+        "top": 830,
         "bottom": 1400,
         "platform": -1,
         "side": 1

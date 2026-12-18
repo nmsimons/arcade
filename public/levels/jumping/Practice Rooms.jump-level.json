@@ -1,26 +1,82 @@
 {
-  "version": 1,
+  "version": 2,
   "id": "bf3a5be1-8f74-48dd-81ed-170e1ed73156",
   "name": "Practice Rooms",
   "width": 1000,
   "height": 400,
-  "platforms": [],
+  "platforms": [
+    {
+      "x": 840,
+      "y": 140,
+      "w": 160,
+      "h": 20,
+      "material": "stone"
+    }
+  ],
   "entrance": {
-    "x": 80,
+    "x": 100,
     "y": 400
   },
   "checkpoints": [],
   "climbables": {
-    "ladders": [],
+    "ladders": [
+      {
+        "x": 940,
+        "top": 125,
+        "bottom": 400,
+        "platform": -1,
+        "side": 1
+      }
+    ],
     "ropes": []
   },
   "timing": "untimed",
   "wallFinish": "plate",
   "floor": 400,
   "kind": "hub",
-  "props": [],
+  "props": [
+    {
+      "kind": "box",
+      "x": 970,
+      "y": 400,
+      "size": 60,
+      "branded": true
+    },
+    {
+      "kind": "box",
+      "x": 920,
+      "y": 400,
+      "size": 40
+    },
+    {
+      "kind": "box",
+      "x": 980,
+      "y": 340,
+      "size": 40,
+      "weight": "heavy"
+    },
+    {
+      "kind": "box",
+      "x": 870,
+      "y": 140,
+      "size": 30
+    }
+  ],
   "mechanisms": [],
-  "triggers": [],
+  "triggers": [
+    {
+      "x": 0,
+      "y": 320,
+      "w": 60,
+      "targets": [
+        "11689455-72ce-4f5e-af0f-e1fcf6606184"
+      ],
+      "mode": "touch",
+      "facing": "right",
+      "behavior": "toggle",
+      "startsOn": false
+    }
+  ],
   "robots": [],
   "timers": [],
   "pickups": [],
@@ -28,35 +84,50 @@
   "bulkheads": [
     {
       "id": "5ceae366-5030-45cb-b904-e5bf083dea91",
-      "x": 80,
+      "x": 100,
       "y": 400,
       "to": "facility-concourse"
     },
     {
       "id": "46d5b85b-95d8-4f23-9a31-039722880310",
-      "x": 265,
+      "x": 280,
       "y": 400,
       "to": "ca30d289-231d-4bcf-b35c-321e537e6acf"
     },
     {
       "id": "881b167e-8a62-4aaa-bc0c-3c3b2681a3c3",
-      "x": 420,
+      "x": 460,
       "y": 400,
       "to": "f1327c22-bd55-4b62-9a70-abc42f6e953a"
     },
     {
       "id": "c80036bd-e324-423c-936c-4cb57610f0f3",
-      "x": 600,
+      "x": 640,
       "y": 400,
       "to": "947c37eb-a557-4e58-bb09-cf08cc33d1d1"
     },
     {
       "id": "47117110-ddf9-494b-884d-e383ac97b863",
-      "x": 785,
+      "x": 820,
       "y": 400,
       "to": "0f72175e-defd-4a77-bb28-875cd131f400"
     }
   ],
   "evaluationBoards": [],
-  "texts": []
+  "texts": [],
+  "lighting": {
+    "nightMode": true,
+    "ambient": 0,
+    "lights": [
+      {
+        "id": "11689455-72ce-4f5e-af0f-e1fcf6606184",
+        "x": 500,
+        "y": 20,
+        "intensity": 100,
+        "direction": 90,
+        "spread": 145,
+        "power": "switched"
+      }
+    ]
+  }
 }

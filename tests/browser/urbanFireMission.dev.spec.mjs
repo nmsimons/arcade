@@ -1,5 +1,6 @@
 import {advanceSimulation} from './helpers/simulation.mjs'
 import {test,expect} from './helpers/test.mjs'
+import {resolutionKey} from '../../src/games/urbanFire/crossing/resolution.ts'
 
 test('normal firing completes five fixture assaults, pause freezes resupply, and victory can restart',async({page},info)=>{
   test.setTimeout(120000)
@@ -22,6 +23,9 @@ test('normal firing completes five fixture assaults, pause freezes resupply, and
     `})
   })
   await page.clock.install({time:new Date('2026-01-01T00:00:00Z')})
+  // The virtual clock hides software WebGL costs from Auto. Reduce the 3D
+  // buffer for the five waves while keeping the HUD and simulation intact.
+  await page.addInitScript(key=>localStorage.setItem(key,'Performance'),resolutionKey)
   await page.addInitScript(()=>{
     const proto=CanvasRenderingContext2D.prototype,fill=proto.clearRect,text=proto.fillText
     proto.clearRect=function(...args){

@@ -136,19 +136,24 @@ test('resupply keeps the loadout and a fresh run resets it, with a scout joining
   assert.equal(start().progress.serviced.length, 0)
 })
 
-test('a turn, burst, and reversing turn can chain both opening kills before resupply', () => {
-  const s = start()
-  const turn = s.tanks[0].pos.x < CITY.playerSpawn.x ? -1 : 1
-  run(s, 93)
-  run(s, 31, { forward: 1, turn })
-  run(s, 102)
-  run(s, 110, { shoot: true })
-  run(s, 64, { reverse: 1, turn })
-  run(s, 430, { shoot: true })
-  assert.equal(s.progress.phase, 'resupply')
-  assert.equal(s.progress.points, 1700)
-  assert.equal(s.jeep.health, 4)
-})
+// Pin the reinforcement shuffle so both approaches must earn the streak bonus.
+for (const [side, roll] of [['left', 0], ['right', 0.25]]) {
+  test(`a turn, burst, and reversing turn chain both opening kills from the ${side} before resupply`, (t) => {
+    t.mock.method(Math, 'random', () => roll)
+    const s = start()
+    const turn = side === 'left' ? -1 : 1
+    assert.equal(Math.sign(s.tanks[0].pos.x - CITY.playerSpawn.x), turn)
+    run(s, 93)
+    run(s, 31, { forward: 1, turn })
+    run(s, 102)
+    run(s, 110, { shoot: true })
+    run(s, 63, { reverse: 1, turn })
+    run(s, 430, { shoot: true })
+    assert.equal(s.progress.phase, 'resupply')
+    assert.equal(s.progress.points, 1700)
+    assert.equal(s.jeep.health, 4)
+  })
+}
 
 test('helicopters enter from beyond the current WebGL camera after resizing', () => {
   for (const [width, height] of [

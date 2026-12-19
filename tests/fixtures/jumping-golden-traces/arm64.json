@@ -98,6 +98,26 @@
    "revision": "052979b264587ea24cce23f9c3aac207a547be72",
    "dirty": false,
    "note": "The Pool wall switch adds a trigger to the physics and state projections. Both pose traces are unchanged."
+  },
+  {
+   "revision": "4516bdafc19cb1a1ffcfb80bd3c2559f94d67568",
+   "dirty": false,
+   "note": "Drift briefly starts the manual dive under sideways gravity while pressing toward the wall. The medal run retains identical physics and finishes."
+  },
+  {
+   "revision": "4516bdafc19cb1a1ffcfb80bd3c2559f94d67568",
+   "dirty": false,
+   "note": "Pinball's climber holds Down during free fall and starts pitching into a dive. The trajectory is unchanged."
+  },
+  {
+   "revision": "4516bdafc19cb1a1ffcfb80bd3c2559f94d67568",
+   "dirty": false,
+   "note": "Down during the long fall now produces a roll at 5.175 seconds with faster recovery and reduced braking."
+  },
+  {
+   "revision": "4516bdafc19cb1a1ffcfb80bd3c2559f94d67568",
+   "dirty": false,
+   "note": "Pool now has a high diving platform, taller ladder and dive hint. Both replays match the previous engine on this layout."
   }
  ],
  "traces": {
@@ -951,8 +971,8 @@
    },
    "sources": {
     "physics": 0,
-    "state": 12,
-    "pose": 12
+    "state": 20,
+    "pose": 20
    },
    "ticks": 960,
    "finished": false,
@@ -971,20 +991,20 @@
     "0c544ef8704b55a7",
     "08dd1956529f5ba9",
     "a25e2d28b41e7921",
-    "930c38119d696a51",
-    "165b463573b90d4f",
-    "0012a0bc1a904910",
-    "619a400ac44de897"
+    "b133aebfe35d7f60",
+    "9b1148ad03195010",
+    "d06fb99c95bd2eba",
+    "fd24bd5fc897ecba"
    ],
    "pose": [
     "3e24fcf0133737f6",
     "abc88385c30869aa",
     "15c1ef7ede89bf27",
     "01e2bede2b260ba5",
-    "668839fe47bfb74a",
-    "25eec29e130b2bf7",
-    "bce6cbe13dcdf07b",
-    "6c3bc2a57407260b"
+    "4ed28899941ed60c",
+    "280a055ca083a447",
+    "834046e9ee99f4f4",
+    "7dec030a68765512"
    ]
   },
   "19f66cc5-2de3-4a7f-9a4d-7df4092a7354|runner": {
@@ -2763,88 +2783,88 @@
   },
   "947c37eb-a557-4e58-bb09-cf08cc33d1d1|climber": {
    "inputs": {
-    "level": "6bac06779e0aa5533db61fa7965aedac2c0a20b64b7ef8172ab586b44588f634",
+    "level": "7e935476684ac52e5813d438d55ee3babf0d7eb077836445f5a1a1182242c53e",
     "input": "e7d99b0295e0814dd76bf82368037a6c3925d86f50cd5907dfa0f87e98babaf4"
    },
    "sources": {
-    "physics": 18,
-    "state": 18,
-    "pose": 18
+    "physics": 22,
+    "state": 22,
+    "pose": 22
    },
    "ticks": 960,
    "finished": false,
    "physics": [
-    "6913c595b80ee3a8",
-    "d749a01917454f91",
-    "0e943c0678e3e583",
-    "3a8ff70de26cc670",
-    "4eb3a50d831a5fd4",
-    "222cc4b8ef560a36",
-    "eeae69f28a51bf93",
-    "b25410e9dda4e8d0"
+    "75568ca49796c425",
+    "0daf28b715d8961f",
+    "dac0cfe8c634f015",
+    "264650d0c4d075bc",
+    "a3f89c9a4205095c",
+    "52ff8d0bcd73a61d",
+    "8dd94f4397a2a276",
+    "5f7ed780e6ee6458"
    ],
    "state": [
-    "8a983c90db3761c4",
-    "cc6cafe4d344a5e3",
-    "bec619a587ce1dda",
-    "3a2292cdc8cb94d5",
-    "4cc53d8615961ccb",
-    "f66e2846ea9c17fb",
-    "7cf37842944ab556",
-    "e9700a7568ec5e09"
+    "6e230253717fefe7",
+    "5cbfd4a14ca40bf3",
+    "a577bdc8e73a0ae5",
+    "9fce16430ed86550",
+    "aa2ab8fbf3d4b9cf",
+    "bfd1b641611a70f3",
+    "a2fb6339218bbfbf",
+    "ee7f5af697d76483"
    ],
    "pose": [
-    "80ca0b8a68635b13",
-    "2077ebac58e00a53",
-    "9794b769aab205f1",
-    "e296e0d0025f210a",
-    "c1e5f76613f7178b",
-    "8a1d67d838d524cb",
-    "488433997095552a",
-    "a67cd8db77ac7d4f"
+    "2980caf76540b8fd",
+    "439275408b8e22a1",
+    "91b5c654bd41a474",
+    "d1de033b5bd4f13f",
+    "14cd9ce40719694b",
+    "cde0ba91ff0001bc",
+    "f123096bf04dd01c",
+    "e2bc1cebfa1f39ea"
    ]
   },
   "947c37eb-a557-4e58-bb09-cf08cc33d1d1|runner": {
    "inputs": {
-    "level": "6bac06779e0aa5533db61fa7965aedac2c0a20b64b7ef8172ab586b44588f634",
+    "level": "7e935476684ac52e5813d438d55ee3babf0d7eb077836445f5a1a1182242c53e",
     "input": "18c3763239ec2cff94f33273854ed09f75cc6c4459ed2fbd056232c561acdfa4"
    },
    "sources": {
-    "physics": 18,
-    "state": 18,
-    "pose": 18
+    "physics": 22,
+    "state": 22,
+    "pose": 22
    },
    "ticks": 960,
    "finished": false,
    "physics": [
-    "d755844b07c80ee0",
-    "d51d7b828ccc5f99",
-    "780ac8731cc6cd09",
-    "5b5d0f9cd74fab33",
-    "4de24549c689374e",
-    "40e675f8020450cc",
-    "c42b006e4a9221e5",
-    "8dbf90a349e3573b"
+    "984cf10c708ad2ce",
+    "5755108c0ed9665b",
+    "21626b54d99638ee",
+    "b63d12cd383a2660",
+    "89ef747958a39071",
+    "99fbeb71d3cd7fb0",
+    "a925fb27a38e5dae",
+    "928e1c1edc18109b"
    ],
    "state": [
-    "122a3a5d74dbe287",
-    "70b8ec9ac6723bab",
-    "19109d3d61f8d04f",
-    "84583a2b995d6cd7",
-    "b3f3a00cf720621b",
-    "198105d47b41b1a7",
-    "48082e0aaf147fd9",
-    "078ba76a674aaf13"
+    "756a1f6404d5457f",
+    "6762abe1e9179995",
+    "daa05809ab2c0fd6",
+    "15d41e5d1b0b5e80",
+    "cb4a01c5b85e9e18",
+    "72bbf420015aa595",
+    "47c2286649b34d5d",
+    "f993683483f7611e"
    ],
    "pose": [
-    "6725ec08bf7dc3a7",
-    "3795cc4cb474d26a",
-    "43db1239afbd02c3",
-    "ecac54450a2080e3",
-    "9f211b89e9ffc3ba",
-    "2328db720ae3459e",
-    "a2a2c2556ce5dec3",
-    "61652dc9986692b5"
+    "f717a29d33c77d17",
+    "b79d9dab0a523521",
+    "a7f56029df759f3c",
+    "22d52c54e2925af3",
+    "619ef5516dcba558",
+    "30039b80c40a40fc",
+    "64c297a46b311fa0",
+    "ead895627cd630d6"
    ]
   },
   "98dcb3c9-1d7d-4b11-af4b-9c420e0ab15c|climber": {
@@ -3611,8 +3631,8 @@
    },
    "sources": {
     "physics": 0,
-    "state": 12,
-    "pose": 12
+    "state": 19,
+    "pose": 19
    },
    "ticks": 1918,
    "finished": true,
@@ -3649,8 +3669,8 @@
     "f333f6f7d2eaa520",
     "4082c5fb83eefb89",
     "3fee1eb8926a1c08",
-    "4afbda3eb98acfd5",
-    "db4e79952fc32050"
+    "5bfa22df79705bbc",
+    "37a997c3c45f28ef"
    ],
    "pose": [
     "8f27d2503f9bfac4",
@@ -3667,8 +3687,8 @@
     "edda5ccbe89c1f02",
     "e712f000679db92e",
     "87bb61da565f7e24",
-    "ceca3ad849bd018d",
-    "4a2c6322983a0c58"
+    "4a5bcd4f7dd3d1f8",
+    "fe04721ce3d82f57"
    ]
   },
   "af7c96c7-d0b1-45ba-9f17-6e302e202096|runner": {
@@ -8570,9 +8590,9 @@
     "input": "a389d9d3b1b7f7ad3b7c46dbe0a6495667aa2f6c503bf55a3bf163a5147ebd44"
    },
    "sources": {
-    "physics": 0,
-    "state": 12,
-    "pose": 12
+    "physics": 21,
+    "state": 21,
+    "pose": 21
    },
    "ticks": 960,
    "finished": false,
@@ -8582,9 +8602,9 @@
     "8e34975a3feb8a79",
     "d3d4df6f00b6c093",
     "a2bc2881d0be3ccb",
-    "5a7d5c08b39f6470",
-    "474af8c3ad37873e",
-    "8a83914405b6979a"
+    "f4bc33eeef440850",
+    "18e3caad67307f1c",
+    "f57184efe0314186"
    ],
    "state": [
     "dec97a70645d15a5",
@@ -8592,9 +8612,9 @@
     "e2f90731e73e0493",
     "a19edc35a704bde0",
     "a24be6bf27a684ad",
-    "50e7846e39d6c922",
-    "6cb68aee9fd2f48a",
-    "328710a6fd387065"
+    "cecbff8469268725",
+    "3e986eed2c4f36cf",
+    "690f67f0ffb53d36"
    ],
    "pose": [
     "14fc2691a807d808",
@@ -8602,9 +8622,9 @@
     "d1d7c426a3c7141a",
     "6dc085c7b3732f03",
     "4b8f3133cb0f7aa9",
-    "82149c33a62575ef",
-    "0f282e1ee8403c5e",
-    "e7351376e49024ae"
+    "2539e4e6b6ca8b47",
+    "98f7bc0a9a844718",
+    "df51fba02f016ac0"
    ]
   },
   "fixture:rope-ball-ledge.json|runner": {

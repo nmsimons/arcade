@@ -3,53 +3,66 @@
   "id": "947c37eb-a557-4e58-bb09-cf08cc33d1d1",
   "name": "Pool",
   "width": 1800,
-  "height": 920,
+  "height": 2000,
   "platforms": [
     {
       "x": 0,
-      "y": 410,
+      "y": 1490,
       "w": 300,
       "h": 510
     },
     {
       "x": 1540,
-      "y": 410,
+      "y": 1490,
       "w": 260,
       "h": 510
     },
     {
       "x": 300,
-      "y": 410,
+      "y": 1490,
       "w": 80,
       "h": 30,
       "trim": "hazard"
     },
     {
       "x": 1460,
-      "y": 410,
+      "y": 1490,
       "w": 80,
+      "h": 30,
+      "trim": "hazard"
+    },
+    {
+      "x": 1380,
+      "y": 165,
+      "w": 420,
+      "h": 30
+    },
+    {
+      "x": 1380,
+      "y": 165,
+      "w": 165,
       "h": 30,
       "trim": "hazard"
     }
   ],
   "entrance": {
     "x": 206.25,
-    "y": 410
+    "y": 1490
   },
   "checkpoints": [],
   "climbables": {
     "ladders": [
       {
         "x": 320,
-        "top": 395,
-        "bottom": 920,
+        "top": 1475,
+        "bottom": 2000,
         "platform": -1,
         "side": 1
       },
       {
         "x": 1520,
-        "top": 395,
-        "bottom": 920,
+        "top": 150,
+        "bottom": 2000,
         "platform": -1,
         "side": 1
       }
@@ -57,38 +70,38 @@
     "ropes": []
   },
   "timing": "untimed",
-  "floor": 920,
+  "floor": 2000,
   "kind": "hub",
   "props": [
     {
       "kind": "ball",
-      "x": 495,
-      "y": 500,
+      "x": 429,
+      "y": 2000,
       "size": 68
     },
     {
       "kind": "ball",
-      "x": 895,
-      "y": 490,
+      "x": 829,
+      "y": 2000,
       "size": 68
     },
     {
       "kind": "box",
-      "x": 670,
-      "y": 495,
+      "x": 605,
+      "y": 2000,
       "size": 80
     },
     {
       "kind": "ball",
       "x": 695,
-      "y": 920,
+      "y": 2000,
       "size": 68,
       "weight": "heavy"
     },
     {
       "kind": "box",
       "x": 1160,
-      "y": 920,
+      "y": 2000,
       "size": 80,
       "weight": "heavy"
     }
@@ -97,10 +110,12 @@
   "triggers": [
     {
       "x": 0,
-      "y": 325,
+      "y": 1405,
       "w": 60,
       "targets": [
-        "fc0a27c5-b95b-427f-9af8-c953eb7745cb"
+        "fc0a27c5-b95b-427f-9af8-c953eb7745cb",
+        "98816001-a5cb-4767-ad7d-534972383650:drain",
+        "98816001-a5cb-4767-ad7d-534972383650:fill"
       ],
       "mode": "touch",
       "facing": "right",
@@ -116,21 +131,37 @@
     {
       "id": "68619569-0001-43d5-b28d-f4d0bf8817fb",
       "x": 206.25,
-      "y": 410,
+      "y": 1490,
       "to": "bf3a5be1-8f74-48dd-81ed-170e1ed73156"
     }
   ],
   "evaluationBoards": [],
-  "texts": [],
+  "texts": [
+    {
+      "x": 1540,
+      "y": 750,
+      "w": 115,
+      "h": 145,
+      "text": "Hold down to dive",
+      "fontSize": 28,
+      "align": "left",
+      "style": "graffiti"
+    }
+  ],
   "gravityPlates": [
     {
       "id": "98816001-a5cb-4767-ad7d-534972383650",
       "x": 0,
-      "y": 465,
+      "y": 1545,
       "w": 1800,
       "h": 455,
       "gravity": -1,
-      "effect": "water"
+      "effect": "water",
+      "waterLevel": 0,
+      "waterRate": 20,
+      "drain": {
+        "switchReversed": true
+      }
     }
   ],
   "lighting": {
@@ -140,7 +171,7 @@
       {
         "id": "fc0a27c5-b95b-427f-9af8-c953eb7745cb",
         "x": 900,
-        "y": 25,
+        "y": 75,
         "intensity": 100,
         "direction": 90,
         "spread": 160,

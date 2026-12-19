@@ -118,6 +118,11 @@
    "revision": "4516bdafc19cb1a1ffcfb80bd3c2559f94d67568",
    "dirty": false,
    "note": "Pool now has a high diving platform, taller ladder and dive hint. Both replays match the previous engine on this layout."
+  },
+  {
+   "revision": "44209db751883c7ecdeddb67885b7e6d55d939dd",
+   "dirty": false,
+   "note": "Sparring Room adds the SHOVE throw hint. Only the level digest changed. Verified both original replays match in physics, state and pose."
   }
  ],
  "traces": {
@@ -4457,13 +4462,13 @@
   },
   "ca30d289-231d-4bcf-b35c-321e537e6acf|climber": {
    "inputs": {
-    "level": "5a8423c9e17876b6677fe04c4fa6ebc1afc6e0595e5a5b1c8d5cb041480f4be6",
+    "level": "5c87f3a32e179cc287296aa0ee919846d1e500dc14e2ce929af7f32db9802efa",
     "input": "aa898017d6d0e2bf33d6114c0b8ea6a19fb7a06a9d582d4c6c54243ee2134ad1"
    },
    "sources": {
-    "physics": 0,
-    "state": 12,
-    "pose": 12
+    "physics": 23,
+    "state": 23,
+    "pose": 23
    },
    "ticks": 960,
    "finished": false,
@@ -4500,13 +4505,13 @@
   },
   "ca30d289-231d-4bcf-b35c-321e537e6acf|runner": {
    "inputs": {
-    "level": "5a8423c9e17876b6677fe04c4fa6ebc1afc6e0595e5a5b1c8d5cb041480f4be6",
+    "level": "5c87f3a32e179cc287296aa0ee919846d1e500dc14e2ce929af7f32db9802efa",
     "input": "8c49d54f6e963550a1fec13303ed197f42d402661178af4f43b354ccbf95cf2a"
    },
    "sources": {
-    "physics": 0,
-    "state": 12,
-    "pose": 12
+    "physics": 23,
+    "state": 23,
+    "pose": 23
    },
    "ticks": 960,
    "finished": false,

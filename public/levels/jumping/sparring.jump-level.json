@@ -596,7 +596,19 @@
     }
   ],
   "evaluationBoards": [],
-  "texts": [],
+  "texts": [
+    {
+      "x": 1355,
+      "y": 657.3217033377597,
+      "w": 175,
+      "h": 160,
+      "text": "You can throw your opponent if you SHOVE away from them",
+      "fontSize": 20,
+      "align": "center",
+      "style": "graffiti",
+      "rotation": 5
+    }
+  ],
   "gravityPlates": [
     {
       "id": "36181d2f-ea2e-4f37-a878-e4d7984ccb5f",

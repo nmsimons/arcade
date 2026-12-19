@@ -193,24 +193,24 @@ jobs:
           UJG_FLICKER_BASE: .replay-base
         run: node --test --test-concurrency=1 tests/jumping-golden-traces.test.mjs tests/jumping-flicker.test.mjs
 
-  deploy:
+  preview:
     needs: [validate, unit, browser, golden]
-    if: github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
-    name: Deploy validated site
+    name: Deploy validated preview
     timeout-minutes: 10
     permissions:
       contents: read
       pull-requests: write
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v7
+      - &download-site
+        uses: actions/download-artifact@v7
         with:
           name: validated-site
           path: dist/web/
-      - name: Deploy validated build
-        if: github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
-        id: builddeploy
+      - &upload-site
+        name: Deploy validated build
         uses: Azure/static-web-apps-deploy@v1
         with:
           azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN_AGREEABLE_GLACIER_048815C10 }}
@@ -223,6 +223,32 @@ jobs:
           output_location: ""
           skip_app_build: true
           ###### End of Repository/Build Configurations ######
+
+  deploy:
+    needs: [validate, unit, browser, golden]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    name: Deploy validated site
+    timeout-minutes: 10
+    # Read the latest tag, upload, and record the release under one lock.
+    concurrency: production-site
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - *download-site
+      - name: Stamp production version
+        id: site
+        run: node scripts/site-version.mjs
+      - *upload-site
+      - name: Record successful deployment
+        env:
+          VERSION: ${{ steps.site.outputs.version }}
+        run: |
+          git push origin "HEAD:refs/tags/site-v$VERSION"
+          echo "Deployed site **v$VERSION** from \`$GITHUB_SHA\`." >> "$GITHUB_STEP_SUMMARY"
 
   close_pull_request_job:
     if: github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'

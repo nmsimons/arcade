@@ -147,7 +147,7 @@
 .arcade-promo a:is(:hover, :focus) { color: #143f31; text-decoration-color: currentColor; }
 .arcade-footer { padding: 28px 0; color: #47515e; font-size: 14px; flex-wrap: wrap; }
 .arcade-footer nav, .arcade-footer .account-actions { display: flex; flex-wrap: wrap; gap: 6px 22px; }
-.arcade-footer nav:only-child { margin-inline: auto; }
+.arcade-version { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .arcade-footer a { padding-block: 6px; font-weight: 650; color: var(--ink); }
 .arcade-footer a:hover { text-decoration: underline; text-underline-offset: 4px; }
 
@@ -176,6 +176,7 @@
   .arcade-shelf .arcade-play svg { width: 14px; }
   .arcade-footer { justify-content: center; text-align: center; gap: 6px; }
   .arcade-footer nav { justify-content: center; }
+  .arcade-version { flex-basis: 100%; }
   .arcade-promo { gap: 16px; }
   .arcade-promo p { font-size: 15px; }
   .arcade-promo img { width: 70px; height: 70px; }

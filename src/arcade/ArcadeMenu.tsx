@@ -7,6 +7,7 @@ import { getPlatform } from '../platform/runtime'
 import { LabLogo } from '../branding/LabLogo'
 
 const base = import.meta.env.BASE_URL
+const siteVersion = document.querySelector<HTMLMetaElement>('meta[name="site-version"]')?.content
 
 function PiggyBanks() {
   return <aside className="arcade-promo" aria-labelledby="piggy-banks-heading">
@@ -88,6 +89,7 @@ export function ArcadeMenu({ selectedIndex, onSelection, onPlay }: {
           <a data-menu-link href={`${base}privacy.html`}>Privacy policy</a>
           <a data-menu-link href={`${base}terms.html`}>Terms of service</a>
         </nav>
+        {platform.kind === 'web' && siteVersion && <span className="arcade-version">v{siteVersion}</span>}
       </footer>
     </div>
   </KeyboardDialog>

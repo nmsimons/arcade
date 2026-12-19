@@ -3,12 +3,13 @@ import react from '@vitejs/plugin-react'
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { readFileSync } from 'node:fs'
+import { version } from './package.json'
 import { devLevelsPlugin } from './scripts/dev-levels.ts'
 import { devStressLevelsPlugin } from './scripts/dev-stress-levels.ts'
 import { devMusicPlugin } from './scripts/dev-music.ts'
 
 // https://vite.dev/config/
-export default defineConfig(({ mode, isPreview }) => {
+export default defineConfig(({ command, mode, isPreview }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const desktop = mode === 'desktop'
   return {
@@ -30,7 +31,10 @@ export default defineConfig(({ mode, isPreview }) => {
       '**/.claude/worktrees/**', '**/desktop/renderer/**', '**/desktop/out/**',
     ] } },
     // Browser OAuth clients are configured only for the browser entry point.
-    define: desktop ? Object.fromEntries(['VITE_GOOGLE_CLIENT_ID', 'VITE_GOOGLE_PICKER_API_KEY', 'VITE_GOOGLE_PROJECT_NUMBER', 'VITE_MICROSOFT_CLIENT_ID'].map(key => [`import.meta.env.${key}`, JSON.stringify('')])) : undefined,
+    define: {
+      'import.meta.env.SITE_VERSION': JSON.stringify(desktop ? '' : `${version}-${command === 'serve' ? 'dev' : 'preview'}`),
+      ...(desktop && Object.fromEntries(['VITE_GOOGLE_CLIENT_ID', 'VITE_GOOGLE_PICKER_API_KEY', 'VITE_GOOGLE_PROJECT_NUMBER', 'VITE_MICROSOFT_CLIENT_ID'].map(key => [`import.meta.env.${key}`, JSON.stringify('')]))),
+    },
     preview: { headers: isPreview ? JSON.parse(readFileSync(resolve('public/staticwebapp.config.json'), 'utf8')).globalHeaders : undefined },
   }
 })

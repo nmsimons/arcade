@@ -849,6 +849,27 @@ instead of rebuilding. Pushes to `main` deploy to production; same-repository
 pull requests deploy previews, which are removed when the PR closes. Fork and
 Dependabot PRs run validation without using deployment secrets.
 
+### Site versions
+
+The homepage footer shows the version loaded by the browser. The root
+`package.json` sets the release line, initially `0.3.0`. The first production
+deployment on that line uses `v0.3.0`. Each new deployed commit increments the
+patch automatically. Local dev servers show `-dev` and unpromoted builds show
+`-preview`. Desktop releases keep their own version.
+
+Production jobs run one at a time. [The version script](scripts/site-version.mjs)
+reads the latest `site-v*` Git tag and changes only the version in the validated
+`index.html`. After Azure succeeds, the workflow tags the commit (for example,
+`site-v0.3.1`) and records it in the run summary. Retrying the current release
+keeps its version. If the tag push fails after upload, rerun that deploy job
+before releasing another commit so the live version is recorded.
+
+To start a new minor or major line, run `npm version minor --no-git-tag-version`
+or `npm version major --no-git-tag-version` and commit both package files.
+Leave patch increments to the workflow.
+
+### Branch protection
+
 To prevent merging failed checks, configure a `main` branch rule requiring a
 pull request and the deployment workflow status checks (and require the branch
 to be up to date). Adding the workflow does not enable branch protection.

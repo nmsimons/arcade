@@ -4,7 +4,9 @@ import { exposedBoundary, isExitEdge, terrainBoundary, terrainShadowsPoint } fro
 import type { TerrainEdge } from './lightingBoundary.ts'
 import { mechanismShape } from './mechanisms.ts'
 import { shadowQuad } from './lightingModel.ts'
-import type { LightingWorld } from './lightingModel.ts'
+import { MechanismLighting } from './lightingStructures.ts'
+import { regionDark } from './world3d/lampReach.ts'
+import type { CasterGroup, LightingWorld } from './lightingModel.ts'
 import type { LightingView } from './lightingRender.ts'
 import type { JumpLevel } from './level.ts'
 import { terrainRegionLighting } from './terrainRegionLighting.ts'
@@ -33,7 +35,24 @@ const buffer = (software = true) => { const canvas = document.createElement('can
 type Surface = ReturnType<typeof buffer>
 type Portal = { x: number; y: number; a: readonly [number, number]; b: readonly [number, number] }
 type Appearance = { terrain: ReadonlyMap<JumpLevel['platforms'][number], number>; frame: number }
-type Scene = { level: JumpLevel; mechanisms: string; portals: Portal[]; edges: TerrainEdge[]; appearance: Appearance; platforms: JumpLevel['platforms']; solids: JumpLevel['platforms'] }
+type Scene = {
+  level: JumpLevel; terrain: CasterGroup[]; poses: Box[]; portals: Portal[]; edges?: TerrainEdge[]
+  appearance: Appearance; platforms: JumpLevel['platforms']; blockers: Box[]
+}
+function movedBoxes(before: Box[], after: Box[]) {
+  const moved: Box[] = []
+  for (let i = 0; i < Math.max(before.length, after.length); i++) {
+    const a = before[i], b = after[i]
+    if (a && b && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h) continue
+    if (a) moved.push(a)
+    if (b) moved.push(b)
+  }
+  return moved
+}
+function reaches(light: Portal, shape: Box) {
+  return shape.x <= Math.max(light.a[0], light.b[0]) + REACH && shape.x + shape.w >= Math.min(light.a[0], light.b[0]) - REACH
+    && shape.y <= Math.max(light.a[1], light.b[1]) + REACH && shape.y + shape.h >= Math.min(light.a[1], light.b[1]) - REACH
+}
 type TerrainBatch = { exposure: number; path: Path2D; joins: TerrainEdge[] }
 
 /** Bright-region ambient enters through actual gaps in the rock, rather than
@@ -72,11 +91,11 @@ const portalDistance = (light: Portal, x: number, y: number) => {
   const t = Math.max(0, Math.min(1, ((x - light.a[0]) * dx + (y - light.a[1]) * dy) / (dx * dx + dy * dy)))
   return Math.hypot(x - light.a[0] - dx * t, y - light.a[1] - dy * t)
 }
-function airExposure(level: JumpLevel, portals: Portal[], edges: TerrainEdge[], x: number, y: number) {
+function airExposure(level: JumpLevel, portals: Portal[], edges: () => TerrainEdge[], x: number, y: number) {
   if (!level.environment || regionLighting(level.environment, x, y) === 'day') return DAY
   return portals.reduce((value, light) => {
     const distance = portalDistance(light, x, y)
-    return distance < REACH && !terrainShadowsPoint(light, edges, x, y) ? Math.max(value, portalExposure(distance)) : value
+    return distance < REACH && !terrainShadowsPoint(light, edges(), x, y) ? Math.max(value, portalExposure(distance)) : value
   }, DARK)
 }
 
@@ -103,12 +122,16 @@ function drawPortalField(ctx: CanvasRenderingContext2D, light: Portal) {
 
 export class EnvironmentLighting {
   private geometry?: Scene
+  private structures = new MechanismLighting()
+  /** Changed pixels in the bounded ambient canvas since the previous revision. Undefined means the whole image. */
+  changed?: Box
+  private lastView = ''
   private fields?: { ambient: Surface; readable: Surface }
   private terrainPaths?: { level: JumpLevel; batches: TerrainBatch[] }
-  private shadowPaths?: { scene: Scene; solids: Path2D; shades: Path2D[] }
+  private shadowPaths?: { scene: Scene; terrain: Path2D; solids: Path2D; shades: Path2D[] }
   /** Each opening's shadow, kept until a door or lift within its reach moves. Built for every opening from every
    * edge in the level, the shadows cost about 160 ms on Exit II, again on every frame its tower door moved. */
-  private portalShades?: { level: JumpLevel; shades: { key: string; path: Path2D }[] }
+  private portalShades?: { level: JumpLevel; shades: { path: Path2D; fixed: Path2D; blockers: number[] }[] }
   /** A view-sized scratch: each opening's light and shadow before it joins the others, and the rock fill, then the
    * GPU backend's resolve, which follows the build. */
   private native?: Surface
@@ -122,7 +145,6 @@ export class EnvironmentLighting {
   private mechanismShades?: { level: JumpLevel; shades: Map<string, number> }
   private boundedAmbient?: Surface
   private noise?: { canvas: HTMLCanvasElement; pattern: CanvasPattern; transform: DOMMatrix }
-  private key = ''
   /** The fades step by one grey value every few world units, and stretched to the view they read as bands. Add
    * 0..2 grey values of a world-anchored grain, then subtract one: unlike a translucent noise overlay, this does not
    * pull the fade toward middle grey, and the night ambient remains a floor. Only each opening's own light takes it,
@@ -149,25 +171,26 @@ export class EnvironmentLighting {
     ctx.globalCompositeOperation = 'source-over'
   }
   private scene(run: LightingWorld) {
-    const portals = this.geometry?.level === run.level ? this.geometry.portals : daylightPortals(run.level)
+    const previous = this.geometry?.level === run.level ? this.geometry : undefined
+    // Player materials, wall lettering and the field all ask for this same pose in a frame.
+    if (previous && previous.poses.length === run.mechanisms.length && run.mechanisms.every((m, i) => {
+      const p = previous.poses[i]
+      return p.x === m.x && p.y === m.y && p.w === m.definition.w && p.h === m.definition.h
+    })) return previous
+    const portals = previous?.portals ?? daylightPortals(run.level)
+    const poses = run.mechanisms.map(mechanismShape)
     // A blocker outside every opening's bounded reach cannot intersect a ray
     // contributing to this field. Its motion must not invalidate cave daylight.
-    const blockers = run.mechanisms.map(mechanismShape).filter(shape => portals.some(light =>
-      shape.x <= Math.max(light.a[0], light.b[0]) + REACH && shape.x + shape.w >= Math.min(light.a[0], light.b[0]) - REACH
-      && shape.y <= Math.max(light.a[1], light.b[1]) + REACH && shape.y + shape.h >= Math.min(light.a[1], light.b[1]) - REACH))
-    const mechanisms = blockers.map(m => `${m.x},${m.y},${m.w},${m.h}`).join(';')
-    if (this.geometry?.level !== run.level || this.geometry.mechanisms !== mechanisms) {
-      const edges = terrainBoundary([...run.level.platforms, ...blockers])
-      const environment = run.level.environment
-      const appearance = this.geometry?.level === run.level ? this.geometry.appearance : {
-        terrain: new Map(run.level.platforms.map(platform => [platform,
-          environment && terrainRegionLighting(environment, platform) === 'night' ? DARK : DAY])),
-        frame: environment && terrainRegionLighting(environment, { x: 0, y: 0, w: run.level.width, h: run.level.floor ?? run.level.height ?? 1020 }) === 'night' ? DARK : DAY,
-      }
-      this.geometry = { level: run.level, mechanisms, portals, appearance, edges,
-        platforms: terrainDrawOrder(run.level.platforms).map(index => run.level.platforms[index]).reverse(), solids: [...run.level.platforms, ...blockers] }
-      this.key = ''
+    const blockers = poses.filter(shape => portals.some(light => reaches(light, shape)))
+    const terrain = previous?.terrain ?? [Object.assign([...run.level.platforms], { boundary: terrainBoundary(run.level.platforms) })]
+    const environment = run.level.environment
+    const appearance = previous?.appearance ?? {
+      terrain: new Map(run.level.platforms.map(platform => [platform,
+        environment && terrainRegionLighting(environment, platform) === 'night' ? DARK : DAY])),
+      frame: environment && terrainRegionLighting(environment, { x: 0, y: 0, w: run.level.width, h: run.level.floor ?? run.level.height ?? 1020 }) === 'night' ? DARK : DAY,
     }
+    this.geometry = { level: run.level, terrain, poses, portals, appearance,
+      platforms: previous?.platforms ?? terrainDrawOrder(run.level.platforms).map(index => run.level.platforms[index]).reverse(), blockers }
     return this.geometry
   }
   /**
@@ -176,34 +199,60 @@ export class EnvironmentLighting {
    * opening can shadow its light: the rest of the level is left out, and the path is rebuilt only when a door or
    * lift near it moves.
    */
-  private portalShadow(scene: Scene, index: number) {
+  private portalShadow(scene: Scene, index: number, moved: Box[]) {
     if (this.portalShades?.level !== scene.level) this.portalShades = { level: scene.level, shades: [] }
     const light = scene.portals[index]
     const x0 = Math.min(light.a[0], light.b[0]) - REACH, x1 = Math.max(light.a[0], light.b[0]) + REACH
     const y0 = Math.min(light.a[1], light.b[1]) - REACH, y1 = Math.max(light.a[1], light.b[1]) + REACH
-    const near = (box: Box) => box.x <= x1 && box.x + box.w >= x0 && box.y <= y1 && box.y + box.h >= y0
-    // The solids after the level's own platforms are its doors and lifts, where they stand now.
-    const key = scene.solids.slice(scene.level.platforms.length).filter(near).map(m => `${m.x},${m.y},${m.w},${m.h}`).join(';')
     const saved = this.portalShades.shades[index]
-    if (saved?.key === key) return saved.path
-    const edges = scene.edges.filter(([a, b]) => Math.max(a[0], b[0]) >= x0 && Math.min(a[0], b[0]) <= x1 && Math.max(a[1], b[1]) >= y0 && Math.min(a[1], b[1]) <= y1)
-    // Every face's shadow, and the solids casting them, are one path: neighbouring shadows join without
-    // antialiased seams, and each shadow joins its rock.
-    const path = new Path2D()
-    for (const shape of scene.solids) if (near(shape)) {
-      polygonPoints(shape).forEach(([x, y], i) => i ? path.lineTo(x, y) : path.moveTo(x, y)); path.closePath()
-    }
-    for (const [a, b] of edges) if (isExitEdge(light, [a, b])) {
+    if (saved && !moved.some(shape => reaches(light, shape))) return saved.path
+    // Daylight masks out both the body and its shadow. For this union, an exit edge hidden inside
+    // another body adds no shade: that body and its shadow already cover it. Keep the static part
+    // of the path across lift motion. Point queries still use the actual exposed boundary.
+    const blockers = saved?.blockers ?? []
+    const shadow = (path: Path2D, [a, b]: TerrainEdge) => {
       const points = shadowQuad(light, a, b, REACH * 3)
       if (polygonArea(points) < 0) points.reverse()
       points.forEach(([x, y], i) => i ? path.lineTo(x, y) : path.moveTo(x, y)); path.closePath()
     }
-    this.portalShades.shades[index] = { key, path }
+    const fixed = saved?.fixed ?? new Path2D()
+    if (!saved) {
+      for (const shape of scene.level.platforms) if (reaches(light, shape)) {
+        polygonPoints(shape).forEach(([x, y], i) => i ? fixed.lineTo(x, y) : fixed.moveTo(x, y)); fixed.closePath()
+      }
+      for (const edge of scene.terrain[0].boundary!) {
+        const [a, b] = edge
+        if (Math.max(a[0], b[0]) < x0 || Math.min(a[0], b[0]) > x1 || Math.max(a[1], b[1]) < y0 || Math.min(a[1], b[1]) > y1 || !isExitEdge(light, edge)) continue
+        shadow(fixed, edge)
+        blockers.push(a[0], a[1], b[0], b[1])
+      }
+    }
+    let path = fixed
+    for (const shape of scene.blockers) {
+      if (!reaches(light, shape)) continue
+      if (path === fixed) path = new Path2D(fixed)
+      path.rect(shape.x, shape.y, shape.w, shape.h)
+      const points = polygonPoints(shape)
+      for (let j = 0; j < points.length; j++) {
+        const edge: TerrainEdge = [points[j], points[(j + 1) % points.length]]
+        if (isExitEdge(light, edge)) shadow(path, edge)
+      }
+    }
+    this.portalShades.shades[index] = { path, fixed, blockers }
     return path
   }
+  /** Only night-side point queries need the exposed union. Outdoors the player can
+   * stay in daylight for a long time with the tower lift still moving behind them. */
+  private edges(scene: Scene) {
+    if (!scene.edges) {
+      const { fixed, moving } = this.structures.update(scene.terrain, [scene.blockers])
+      scene.edges = [...fixed, ...moving].flatMap(group => group.boundary ?? [])
+    }
+    return scene.edges
+  }
   exposureAt(run: LightingWorld, x: number, y: number) {
-    const { portals, edges } = this.scene(run)
-    return airExposure(run.level, portals, edges, x, y)
+    const scene = this.scene(run)
+    return airExposure(run.level, scene.portals, () => this.edges(scene), x, y)
   }
   private terrainValue(scene: Scene, x: number, y: number) {
     const host = scene.platforms.find(p => x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h && pointInside(p, x, y))
@@ -228,25 +277,30 @@ export class EnvironmentLighting {
     const scene = this.scene(run), x = run.player.x, y = run.player.y - (run.player.inverted ? -31 : 31)
     const saved = this.playerAppearance
     if (saved?.scene === scene && saved.x === x && saved.y === y) return saved.materials
-    const exposure = airExposure(run.level, scene.portals, scene.edges, x, y)
+    const exposure = airExposure(run.level, scene.portals, () => this.edges(scene), x, y)
     const materials = androidDaylightMaterials((exposure - DARK) / (DAY - DARK))
     this.playerAppearance = { scene, x, y, materials }
     return materials
   }
   /** `fieldPixels` bounds the air field: the light field's by default, less in a Canvas renderer's frame. */
-  render(run: LightingWorld, view: LightingView, software = false, fieldPixels?: number) {
+  render(run: LightingWorld, view: LightingView, software = false, fieldPixels?: number, ambientOnly = false) {
     if (this.software !== software) { this.release(); this.software = software }
     const scene = this.scene(run)
     // Doors, gates and lifts are painted into the field at their own shade, so it changes when they move.
-    const key = `${view.x}:${view.y}:${view.zoom}:${view.width}:${view.height}:${run.mechanisms.map(m => `${m.x},${m.y}`).join(';')}`
+    const viewKey = `${view.x}:${view.y}:${view.zoom}:${view.width}:${view.height}:${fieldPixels}:${ambientOnly}`
     const fields = this.fields ??= { ambient: buffer(software), readable: buffer(software) }
-    if (this.key === key) return { ...fields, ambient: this.boundedAmbient!, readableCrop: this.readableCrop }
+    if (this.lastView === viewKey && this.air?.scene === scene) return { ...fields, ambient: this.boundedAmbient!, readableCrop: this.readableCrop }
+    const old = this.air
+    const moved = old?.level === run.level ? movedBoxes(old.scene.poses, scene.poses) : []
     if (this.shadowPaths?.scene !== scene) {
-      const solids = new Path2D()
-      for (const shape of scene.solids) {
-        polygonPoints(shape).forEach(([x, y], i) => i ? solids.lineTo(x, y) : solids.moveTo(x, y)); solids.closePath()
+      const kept = this.shadowPaths?.scene.level === run.level ? this.shadowPaths.terrain : undefined
+      const terrain = kept ?? new Path2D()
+      if (!kept) for (const shape of run.level.platforms) {
+        polygonPoints(shape).forEach(([x, y], i) => i ? terrain.lineTo(x, y) : terrain.moveTo(x, y)); terrain.closePath()
       }
-      this.shadowPaths = { scene, solids, shades: scene.portals.map((_, index) => this.portalShadow(scene, index)) }
+      const solids = new Path2D(terrain)
+      for (const m of scene.blockers) solids.rect(m.x, m.y, m.w, m.h)
+      this.shadowPaths = { scene, terrain, solids, shades: scene.portals.map((_, index) => this.portalShadow(scene, index, moved)) }
     }
     const { shades, solids } = this.shadowPaths
     // The air field is at the lamps' light-field resolution, so its shadows read as sharp as theirs. It is kept as
@@ -264,17 +318,30 @@ export class EnvironmentLighting {
         surface.canvas.width = Math.max(surface.canvas.width, fieldWidth); surface.canvas.height = Math.max(surface.canvas.height, fieldHeight)
       }
     }
-    const old = this.air
     const reuse = old?.level === run.level && old.zoom === zoom && old.width === fieldWidth && old.height === fieldHeight
     const inside = reuse && left >= old.ox + border && top >= old.oy + border
       && left + width <= old.ox + fieldWidth - border && top + height <= old.oy + fieldHeight - border
     const air = this.air = inside ? { ...old, scene, shades } : { level: run.level, scene, shades, zoom, width: fieldWidth, height: fieldHeight,
       ox: Math.floor(left) - FIELD_MARGIN, oy: Math.floor(top) - FIELD_MARGIN }
+    const incremental = inside && this.lastView === viewKey
+    let changed: Box | undefined
+    const include = (x: number, y: number, right: number, bottom: number) => {
+      if (!incremental) return
+      const x0 = Math.max(0, Math.floor((x - view.x) * view.zoom) - 2), y0 = Math.max(0, Math.floor((y - view.y) * view.zoom) - 2)
+      const x1 = Math.min(view.width, Math.ceil((right - view.x) * view.zoom) + 2), y1 = Math.min(view.height, Math.ceil((bottom - view.y) * view.zoom) + 2)
+      if (x1 <= x0 || y1 <= y0) return
+      const left = Math.min(x0, changed?.x ?? x0), top = Math.min(y0, changed?.y ?? y0)
+      changed = { x: left, y: top, w: Math.max(x1, changed ? changed.x + changed.w : x1) - left,
+        h: Math.max(y1, changed ? changed.y + changed.h : y1) - top }
+    }
+    // Also cover the old and new silhouettes of mechanisms outside every opening's reach.
+    for (const m of moved) include(m.x, m.y, m.x + m.w, m.y + m.h)
     const levelHeight = run.level.floor ?? run.level.height ?? 1020
     /** Paints the field's pixels in a rectangle: the walls' regions, then each opening that reaches it. */
     const paint = (x: number, y: number, w: number, h: number) => {
       const x0 = Math.max(0, x), y0 = Math.max(0, y), x1 = Math.min(fieldWidth, x + w), y1 = Math.min(fieldHeight, y + h)
       if (x1 <= x0 || y1 <= y0) return
+      include((x0 + air.ox - 1) / zoom, (y0 + air.oy - 1) / zoom, (x1 + air.ox + 1) / zoom, (y1 + air.oy + 1) / zoom)
       const ctx = field.ctx
       ctx.save(); ctx.resetTransform(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'
       ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.clip()
@@ -309,6 +376,12 @@ export class EnvironmentLighting {
         const py1 = Math.min(y1, Math.ceil((Math.max(light.a[1], light.b[1]) + REACH) * zoom - air.oy))
         if (px1 <= px0 || py1 <= py0) continue
         lit = true
+        // Floors cut off most of the other storeys. Keep a texel around the patch for antialiasing.
+        if (incremental) {
+          const l = (px0 + air.ox - 1) / zoom, t = (py0 + air.oy - 1) / zoom
+          const r = (px1 + air.ox + 1) / zoom, b = (py1 + air.oy + 1) / zoom
+          if (regionDark(light.x, light.y, [l, t, r, t, r, b, l, b], this.portalShades!.shades[index].blockers)) continue
+        }
         const s = scratch.ctx
         s.save(); s.resetTransform(); s.globalAlpha = 1; s.globalCompositeOperation = 'source-over'
         s.beginPath(); s.rect(px0, py0, px1 - px0, py1 - py0); s.clip()
@@ -359,18 +432,26 @@ export class EnvironmentLighting {
         }
         // A door or lift that moved changes an opening's light only where it stands, stood, or casts its shadow from
         // that opening: paint those areas, within the reach of the openings whose shadows changed.
-        const boxes = (solids: Scene['solids'], from: number) => new Map(solids.slice(from).map(m => [`${m.x},${m.y},${m.w},${m.h}`, m]))
-        const before = boxes(old.scene.solids, old.scene.level.platforms.length), after = boxes(scene.solids, scene.level.platforms.length)
-        const moved = [...[...before].filter(([key]) => !after.has(key)), ...[...after].filter(([key]) => !before.has(key))].map(([, box]) => box)
         let dirty: [number, number, number, number] | null = null
         for (const [index, path] of shades.entries()) if (path !== old.shades[index]) {
           let [x, y, w, h] = reach(index)
           if (moved.length) {
             const light = scene.portals[index], xs: number[] = [], ys: number[] = []
-            for (const box of moved) for (const [cx, cy] of [[box.x, box.y], [box.x + box.w, box.y], [box.x, box.y + box.h], [box.x + box.w, box.y + box.h]]) {
-              const far = REACH * 3 / Math.max(1, Math.hypot(cx - light.x, cy - light.y))
-              xs.push(cx, light.x + (cx - light.x) * Math.max(1, far)); ys.push(cy, light.y + (cy - light.y) * Math.max(1, far))
+            // A ray stops at the edge of the strip or its caps. Bound its scale by the
+            // nearest point of this blocker, not a long projection through every floor.
+            const radius = REACH + Math.hypot(light.a[0] - light.x, light.a[1] - light.y)
+            for (const box of moved) {
+              if (!reaches(light, box)) continue
+              const dx = Math.max(0, box.x - light.x, light.x - box.x - box.w)
+              const dy = Math.max(0, box.y - light.y, light.y - box.y - box.h)
+              const distance = Math.hypot(dx, dy)
+              if (distance > radius + 4 / zoom) continue
+              if (!distance) { xs.push(light.x - radius, light.x + radius); ys.push(light.y - radius, light.y + radius); continue }
+              const far = Math.max(1, radius / distance)
+              xs.push(box.x, box.x + box.w, light.x + (box.x - light.x) * far, light.x + (box.x + box.w - light.x) * far)
+              ys.push(box.y, box.y + box.h, light.y + (box.y - light.y) * far, light.y + (box.y + box.h - light.y) * far)
             }
+            if (!xs.length) continue
             const pad = 4 / zoom
             const sx0 = Math.floor((Math.min(...xs) - pad) * zoom - air.ox), sy0 = Math.floor((Math.min(...ys) - pad) * zoom - air.oy)
             const sx1 = Math.ceil((Math.max(...xs) + pad) * zoom - air.ox), sy1 = Math.ceil((Math.max(...ys) + pad) * zoom - air.oy)
@@ -383,6 +464,9 @@ export class EnvironmentLighting {
         if (dirty) paint(...dirty)
       }
     }
+    this.lastView = viewKey
+    if (incremental && !changed) return { ...fields, ambient: this.boundedAmbient!, readableCrop: this.readableCrop }
+    this.changed = changed
     const crop = { x: left - air.ox, y: top - air.oy, w: view.width / view.zoom * zoom, h: view.height / view.zoom * zoom }
     // Terrain shade belongs to each authored piece. Native paths keep its
     // silhouette exact, with no interpolated terrain grid or per-frame queries.
@@ -407,7 +491,9 @@ export class EnvironmentLighting {
     const bounded = this.boundedAmbient ??= buffer(software)
     if (bounded.canvas.width !== view.width || bounded.canvas.height !== view.height) { bounded.canvas.width = view.width; bounded.canvas.height = view.height }
     const target = bounded.ctx
-    target.resetTransform(); target.globalCompositeOperation = 'source-over'; target.fillStyle = gray(scene.appearance.frame); target.fillRect(0, 0, view.width, view.height)
+    target.save(); target.resetTransform()
+    if (changed) { target.beginPath(); target.rect(changed.x, changed.y, changed.w, changed.h); target.clip() }
+    target.globalCompositeOperation = 'source-over'; target.fillStyle = gray(scene.appearance.frame); target.fillRect(0, 0, view.width, view.height)
     target.save(); target.setTransform(view.zoom, 0, 0, view.zoom, -view.x * view.zoom, -view.y * view.zoom)
     target.beginPath(); target.rect(0, 0, run.level.width, run.level.floor ?? run.level.height ?? 1020); target.clip(); target.resetTransform()
     target.drawImage(field.canvas, crop.x, crop.y, crop.w, crop.h, 0, 0, view.width, view.height)
@@ -433,6 +519,9 @@ export class EnvironmentLighting {
       polygonPoints(shape).forEach(([x, y], i) => i ? target.lineTo(x, y) : target.moveTo(x, y)); target.fill()
     }
     target.restore()
+    target.restore()
+    this.revision++
+    if (ambientOnly) return { ...fields, ambient: bounded, readableCrop: this.readableCrop }
     // Both surfaces are GPU-backed, so this downsample does not read pixels
     // back to the CPU and retains the final, accurately clipped silhouette.
     // The readability floor is small: a stretched copy of the view, lifted to 65%.
@@ -445,7 +534,6 @@ export class EnvironmentLighting {
     readable.ctx.drawImage(bounded.canvas, 0, 0, view.width, view.height, 0, 0, readableCrop.w, readableCrop.h)
     readable.ctx.globalCompositeOperation = 'lighten'; readable.ctx.fillStyle = gray(.65); readable.ctx.fillRect(0, 0, readableWidth, readableHeight)
     this.readableCrop = readableCrop
-    this.key = key; this.revision++
     return { ...fields, ambient: bounded, readableCrop }
   }
   resolve(view: LightingView, drawField: (ctx: CanvasRenderingContext2D) => void) {
@@ -468,8 +556,9 @@ export class EnvironmentLighting {
     this.terrainPaths = undefined
     this.shadowPaths = undefined; this.portalShades = undefined
     this.playerAppearance = undefined; this.mechanismShades = undefined
+    this.structures.reset(); this.changed = undefined; this.lastView = ''
     this.air = undefined
     this.boundedAmbient = undefined
-    this.fields = undefined; this.geometry = undefined; this.key = ''
+    this.fields = undefined; this.geometry = undefined
   }
 }

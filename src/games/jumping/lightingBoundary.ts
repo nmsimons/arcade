@@ -15,15 +15,20 @@ export function edgeTouchesShape([a, b]: TerrainEdge, shape: Platform) {
  * crossings split edges; a real gap, however small, remains exposed.
  * Probe on the edge itself for a moving face that must yield to coincident terrain. */
 export function exposedBoundary(edges: readonly TerrainEdge[], covers: readonly Platform[], probe = .0001): TerrainEdge[] {
-  const polygons = covers.map(polygonPoints), result: TerrainEdge[] = []
+  if (!covers.length) return edges.slice()
+  // Moving gates have many rounded edges but only a few neighbours. Keep one scratch
+  // list for the outline and only copy polygons for covers that actually touch it.
+  const polygons: Vec[][] = [], result: TerrainEdge[] = [], neighbors: number[] = []
   for (const edge of edges) {
     const [a, b] = edge, dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy)
-    const neighbors = covers.flatMap((shape, j) => edgeTouchesShape(edge, shape) ? [j] : [])
+    neighbors.length = 0
+    for (let j = 0; j < covers.length; j++) if (edgeTouchesShape(edge, covers[j])) neighbors.push(j)
     if (!neighbors.length) { result.push(edge); continue }
     const cuts = [0, 1]
     for (const j of neighbors) {
-      const other = polygons[j]
-      for (const [k, c] of other.entries()) {
+      const other = polygons[j] ??= polygonPoints(covers[j])
+      for (let k = 0; k < other.length; k++) {
+        const c = other[k]
         const d = other[(k + 1) % other.length], sx = d[0] - c[0], sy = d[1] - c[1]
         const denominator = cross(dx, dy, sx, sy), cx = c[0] - a[0], cy = c[1] - a[1]
         if (Math.abs(denominator) > EPS) {

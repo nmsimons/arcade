@@ -1122,8 +1122,8 @@ export class World3DFrame {
       }
       const width = Math.max(1, Math.ceil(r.w * r.zoom)), height = Math.max(1, Math.ceil(r.h * r.zoom))
       const fieldPixels = LIGHTING_PIXEL_BUDGET.ordinary * width * height / Math.max(1, mask.width * mask.height)
-      const source = this.environment.render(run, { x: r.x, y: r.y, zoom: r.zoom, width, height }, false, fieldPixels).ambient.canvas
-      region = { source, revision: this.environment.revision, rect: [r.x, r.y, width / r.zoom, height / r.zoom] }
+      const source = this.environment.render(run, { x: r.x, y: r.y, zoom: r.zoom, width, height }, false, fieldPixels, true).ambient.canvas
+      region = { source, changed: this.environment.changed, revision: this.environment.revision, rect: [r.x, r.y, width / r.zoom, height / r.zoom] }
     } else this.regionRect = undefined
     const lampAmbient = night ? ambientExposure(lighting.ambient) : DAY_AMBIENT_EXPOSURE
     const v = vanishingPoint(view), r = rounding(view)

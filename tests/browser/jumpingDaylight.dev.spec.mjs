@@ -222,3 +222,76 @@ test('a moving door rebuilds only the daylight shadows of openings within its re
   expect(built.first).toBeGreaterThanOrEqual(built.openings)
   expect(built.moved).toBeLessThan(built.first / 4)
 })
+
+test('Exit II updates only the lift and gate shadows, including the uploaded 3D texture', async ({ page }) => {
+  await page.goto('/tests/fixtures/jumping/lighting-prototype.json')
+  const result = await page.evaluate(async level => {
+    const { parseLevel } = await import('/src/games/jumping/level.ts')
+    const { createRun } = await import('/src/games/jumping/challenge.ts')
+    const { EnvironmentLighting } = await import('/src/games/jumping/environmentLighting.ts')
+    const { Gl3D } = await import('/src/games/jumping/world3d/gl3d.ts')
+    const run = createRun(parseLevel(level)), light = new EnvironmentLighting()
+    const lift = run.mechanisms.find(m => m.definition.kind === 'lift')
+    const gate = run.mechanisms.find(m => m.x === 9740 && m.y === 1815)
+    const view = { x: 8367.25, y: 1500.5, width: 1500, height: 1200, zoom: .8 }
+    const { width, height } = view
+    // Exercise the real texture upload and read it back independently of the scene shaders.
+    const gl = document.createElement('canvas').getContext('webgl2')
+    const gpu = Object.assign(Object.create(Gl3D.prototype), { gl })
+    const fbo = gl.createFramebuffer(), pixels = new Uint8Array(width * height * 4)
+    const upload = gl.texSubImage2D.bind(gl)
+    let area
+    gl.texSubImage2D = (...args) => {
+      area = args[4] * args[5] / (width * height)
+      return upload(...args)
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo)
+    const sample = () => {
+      area = 1
+      const source = light.render(run, view, false, undefined, true).ambient.canvas
+      const texture = gpu.regionTexture({ source, revision: light.revision, changed: light.changed })
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0)
+      gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+      const actual = source.getContext('2d').getImageData(0, 0, width, height).data
+      const fresh = new EnvironmentLighting()
+      const reference = fresh.render(run, view).ambient.ctx.getImageData(0, 0, width, height).data
+      fresh.release()
+      let errors = 0, large = 0, max = 0
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i] !== actual[i]) errors++
+        const d = Math.abs(actual[i] - reference[i])
+        if (d > 3) large++
+        max = Math.max(max, d)
+      }
+      return { errors, large, max, area, glError: gl.getError() }
+    }
+    const first = sample()
+    gate.y -= 45
+    const opening = sample()
+    gate.y -= 55
+    const open = sample()
+    lift.y = 2480
+    const travel = sample()
+    lift.y -= 2
+    const moving = sample()
+    // One frame never reached WebGL. The next patch alone cannot restore its missing pixels.
+    gate.y += 100
+    light.render(run, view, false, undefined, true)
+    lift.y -= 2
+    const skipped = sample()
+    view.x = 11600
+    const pan = sample(), revision = light.revision
+    lift.y -= 2
+    light.render(run, view, false, undefined, true)
+    return { first, opening, open, travel, moving, skipped, pan, offscreen: light.revision - revision }
+  }, JSON.parse(readFileSync(new URL('../../public/levels/jumping/exit2.jump-level.json', import.meta.url), 'utf8')))
+  for (const sample of [result.first, result.opening, result.open, result.travel, result.moving, result.skipped, result.pan]) {
+    expect(sample.glError, JSON.stringify(result)).toBe(0)
+    expect(sample.errors, JSON.stringify(result)).toBe(0)
+    expect(sample.large, JSON.stringify(result)).toBe(0)
+  }
+  expect(result.moving.area).toBeLessThan(.25)
+  expect(result.skipped.area).toBe(1)
+  expect(result.pan.area).toBe(1)
+  expect(result.offscreen).toBe(0)
+})

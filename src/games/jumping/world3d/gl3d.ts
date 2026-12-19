@@ -164,7 +164,7 @@ export interface Frame3DPlan {
    * A level's lighting regions at night: today's air field, when it last changed, and the side-view rectangle it covers
    * (world units): the view and a margin round it, kept while the view stays inside (frame3d.ts).
    */
-  region?: { source: TexImageSource; revision: number; rect: readonly [number, number, number, number] }
+  region?: { source: TexImageSource; changed?: { x: number; y: number; w: number; h: number }; revision: number; rect: readonly [number, number, number, number] }
   room: readonly [number, number, number, number]
   /** The vanishing point (world), and each plane's rounding at the cut, the play plane and the wall (canvas pixels). */
   vanishing: { x: number; y: number }; rounding: { cut: readonly number[]; play: readonly number[]; wall: readonly number[] }
@@ -1073,6 +1073,17 @@ export class Gl3D {
     gl.bindTexture(gl.TEXTURE_2D, region.texture)
     if (region.revision !== field.revision) {
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+      // A delta is relative to the immediately preceding upload. On a new context,
+      // a skipped revision or a camera crop change, replace the entire texture.
+      const patch = region.revision === field.revision - 1 ? field.changed : undefined
+      if (patch) {
+        const { x, y, w, h } = patch
+        gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, x); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y)
+        try { gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, w, h, gl.RGBA, gl.UNSIGNED_BYTE, field.source) }
+        finally { gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0) }
+        region.revision = field.revision
+        return region.texture
+      }
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, field.source)
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)

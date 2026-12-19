@@ -24,7 +24,6 @@ import { repulsorBotPresentation } from '../repulsorBotRig.ts'
 import { goalEase } from '../goal.ts'
 import type { framePassages, Passage } from './passages3d.ts'
 import { BAY_FRONT_Z } from './bays3d.ts'
-import { stripValue } from './space.ts'
 import { propDepth } from './props3d.ts'
 export { STRIP_DEPTH } from './space.ts'
 
@@ -161,12 +160,6 @@ export function bodyMeets(body: Body, region: readonly Vec[]) {
   return true
 }
 /**
- * The strips' side-view shapes over `rect`, in world units from its corner, appended to `out`: each body and every
- * edge of it swept `reach` away from the light (`away` gives the unit direction at a point), clipped to the rectangle.
- * Returns the run of vertices added, batched by their value in the mask (`stripValue`: opacity and contact).
- * `longest`, when given, limits each sweep to that many times the body's own size (LONGEST_LAMP_SHADOW).
- */
-/**
  * A convex polygon's triangles, from `rect`'s corner, unless it lies wholly to one side of `rect`. They are not clipped
  * to it: the mask's viewport clips them, and strips are drawn with MAX, so where pieces overlap nothing changes.
  */
@@ -191,8 +184,14 @@ function fanQuad(ax: number, ay: number, bx: number, by: number, cx: number, cy:
 /** The far ends of a body's sweep (stripShadows), kept between calls. */
 const castScratch: number[] = []
 
+/**
+ * The strips' side-view shapes over `rect`, in world units from its corner, appended to `out`: each body and every
+ * edge of it swept `reach` away from the light (`away` gives the unit direction at a point), clipped to the rectangle.
+ * Returns the run of vertices added, batched by opacity and contact depth.
+ * `longest`, when given, limits each sweep to that many times the body's own size (LONGEST_LAMP_SHADOW).
+ */
 export function stripShadows(bodies: readonly Body[], away: (x: number, y: number) => readonly [number, number], farthest: number, rect: Rect, out: number[], longest = Infinity) {
-  const runs: { start: number; count: number; opacity: number }[] = []
+  const runs: { start: number; count: number; opacity: number; near: number }[] = []
   for (const body of bodies) {
     const points = body.points
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
@@ -209,9 +208,9 @@ export function stripShadows(bodies: readonly Body[], away: (x: number, y: numbe
     fan(points, rect, out)
     const count = out.length / 2 - start
     if (!count) continue
-    const last = runs.at(-1), value = stripValue(body.opacity, body.near)
-    if (last && last.opacity === value && last.start + last.count === start) last.count += count
-    else runs.push({ start, count, opacity: value })
+    const last = runs.at(-1), { opacity, near = 0 } = body
+    if (last && last.opacity === opacity && last.near === near && last.start + last.count === start) last.count += count
+    else runs.push({ start, count, opacity, near })
   }
   return runs
 }

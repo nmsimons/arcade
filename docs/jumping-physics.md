@@ -1226,6 +1226,16 @@ back to the ordinary airborne pose over 0.28 seconds.
 The same state runs in the reflected gravity frame. Respawn clears it.
 Regression coverage lives in `tests/jumping-free-fall.test.mjs`.
 
+Holding Down during a long fall pitches the player into a hands-first dive
+over both land and water. Water entry blends into swimming. On dry ground a
+dive at least halfway into its pose rolls over the shoulders and recovers in
+0.08 seconds. Ground braking eases back to full strength over the first 0.22
+seconds after impact, carrying the incoming horizontal speed. A vertical
+dive gains no forward speed. Reversing brakes immediately, jumping interrupts
+the roll, and keeping Down held leads into a crouch. The fixed simulation
+step handles the roll even with animation disabled. See
+`tests/jumping-dive.test.mjs`.
+
 Hard prone landings (downward speed above 1000, prone blend above 0.35) and
 strong humanoid repulsor impulses (at least 750) trigger a short constrained
 ragdoll response. Angular springs carry impact momentum through the torso, neck,

@@ -124,9 +124,9 @@ export interface FieldPlan {
    * Loose things' strips (the third channel), drawn each frame: they fall only on structure, across the band's depth.
    * `things`, on trial: the shadows they cast on each other (the fourth channel), which only loose things take.
    */
-  strips?: { vertices: Float32Array; origin: readonly [number, number]; runs: readonly StripRun[]; things: readonly StripRun[] }
+  strips?: { vertices: Float32Array; origin: readonly [number, number]; runs: readonly (StripRun & { near: number })[]; things: readonly StripRun[] }
 }
-/** A run of strip triangles and the value it writes into the strip channel (`stripValue`: its opacity, or a crate's contact). */
+/** A run of triangles with the same shadow strength. */
 export interface StripRun { start: number; count: number; opacity: number }
 /** A lamp's cone: where it stands, its aim, half its spread, and how far it is faded in. */
 export interface LampCone { x: number; y: number; aimX: number; aimY: number; halfAngle: number; fade: number }
@@ -183,7 +183,7 @@ uniform vec4 lampA[LAMP_SLOTS];   // x, y, unused, fade
 uniform vec4 lampB[LAMP_SLOTS];   // aim x, aim y, half angle, unused
 uniform int lampCount;
 uniform int lampTotal;              // with the unmasked lamps after lampCount, which only shadowless matter takes
-uniform highp sampler2DArray masks;
+uniform highp sampler2DArray masks, contacts;
 uniform vec4 maskRect;              // world x, y, w, h
 uniform vec4 regionRect;            // the air field's: world x, y, w, h
 uniform vec4 room;
@@ -208,12 +208,22 @@ float thingKinds = 0.;
 float shadowless = 0.;
 // Whether the surface being lit is a solid's face (a mesh) rather than art on a plane: set by the mesh shader.
 float solidFace = 0.;
+// The blue channel holds strip coverage. The contact texture holds distance toward the camera
+// multiplied by that same coverage. Undo the weighting after MSAA and linear filtering so a
+// partially covered crate edge fades in place instead of sliding back toward the play plane.
+float stripShade(vec3 spot, float coverage, float z) {
+  if (looseGround < .5 || coverage <= 0.) return 0.;
+  float near = ${CUT_Z.toFixed(1)} * clamp(texture(contacts, spot).r / coverage, 0., 1.);
+  float band = clamp((z - near) / looseDepthStep + .5, 0., 1.) * clamp((near + ${STRIP_DEPTH.toFixed(1)} - z) / looseDepthStep + .5, 0., 1.);
+  return coverage * band;
+}
 // A figure's shadow on a thing is written at one half (thingShade), and so is the middle of the soft edge of any other
 // thing's shadow there: taken for a figure's, that edge drew a thin dark line along a ball's or a crate's shadow on
 // its neighbour. A figure's is one half all round the point as well; an edge is not.
 vec4 maskAt(int i, vec3 P, vec3 N) {
   vec3 spot = vec3((P.xy + N.xy * .75 - maskRect.xy) / maskRect.zw, float(i));
   vec4 m = texture(masks, spot);
+  m.b = stripShade(spot, m.b, P.z);
   if (looseThing > .5 && thingKinds != 2. && m.a > .4 && m.a <= .6) {
     vec2 texel = 1.25 / vec2(textureSize(masks, 0).xy);
     for (int k = 0; k < 4; k++) {
@@ -222,17 +232,6 @@ vec4 maskAt(int i, vec3 P, vec3 N) {
     }
   }
   return m;
-}
-// How much of field i reaches P: structure's shadows read in the side view just off the surface, on the wall the slim
-// shadows of what stands proud of it, and on structure the loose things' strips: each from its thing's contact through
-// the depth back toward the wall, so the thing is always in front of its shadow. The strip channel's value says where
-// the contact is (space.ts stripValue): under one half a figure's or a ball's, on the play plane, at twice its opacity;
-// over one half a crate's front bottom edge, that far in front of the play plane.
-float stripShade(float b, float z) {
-  if (looseGround < .5 || b <= 0.) return 0.;
-  float crate = step(.5, b), near = crate * (b - .5) * 2. * ${CUT_Z.toFixed(1)};
-  float band = clamp((z - near) / looseDepthStep + .5, 0., 1.) * clamp((near + ${STRIP_DEPTH.toFixed(1)} - z) / looseDepthStep + .5, 0., 1.);
-  return mix(2. * b, 1., crate) * band;
 }
 // A thing's shadow on another thing (strips3d.ts thingValue). A crate's or a ball's goes through the whole depth and
 // the room. A figure's is a short contact shadow under it (THIN_SHADOW_LENGTH); a ball takes it at each point, and a
@@ -248,7 +247,7 @@ float thingShade(float a, float z) {
 }
 float fieldLight(vec4 m, vec3 P) {
   if (shadowless > .5) return 1.;
-  return (1. - m.r) * (P.z > ${(WALL_Z - .5).toFixed(1)} ? 1. - m.g : 1.) * (1. - stripShade(m.b, P.z)) * (1. - thingShade(m.a, P.z));
+  return (1. - m.r) * (P.z > ${(WALL_Z - .5).toFixed(1)} ? 1. - m.g : 1.) * (1. - m.b) * (1. - thingShade(m.a, P.z));
 }
 // The brightest lamp reaching P on a surface facing N: today's wedge in the side view, at P's own x and y.
 // The dominant visible lamp also supplies the direction for satin shells.
@@ -558,9 +557,11 @@ uniform vec3 place;
 void main() { gl_Position = vec4((position + place.xy) * place.z / size * 2. - 1., 0., 1.); }`
 const MASK_FRAGMENT = `#version 300 es
 precision highp float;
-uniform float opacity;
-out vec4 color;
-void main() { color = vec4(opacity); }`
+uniform vec4 ink;
+uniform float contact;
+layout(location = 0) out vec4 color;
+layout(location = 1) out float depthWeight;
+void main() { color = ink; depthWeight = contact; }`
 
 // The light in the air: the beam under each lamp and the glow at it, as today's 2D field shapes them, placed on the
 // lamps' plane and kept out of structure's shadows.
@@ -623,10 +624,11 @@ interface Target {
 interface MaskTarget {
   width: number; height: number; layers: number
   fbo: WebGLFramebuffer; color: WebGLRenderbuffer; stencil: WebGLRenderbuffer
+  contact: WebGLRenderbuffer; contacts: WebGLTexture
   array: WebGLTexture; resolve: WebGLFramebuffer
 }
 
-const LIGHT_UNIFORMS = ['lampA', 'lampB', 'lampCount', 'lampTotal', 'masks', 'maskRect', 'room', 'ambient', 'day', 'region', 'regionOn', 'regionRect']
+const LIGHT_UNIFORMS = ['lampA', 'lampB', 'lampCount', 'lampTotal', 'masks', 'contacts', 'maskRect', 'room', 'ambient', 'day', 'region', 'regionOn', 'regionRect']
 
 export class Gl3D {
   readonly canvas: HTMLCanvasElement | OffscreenCanvas
@@ -677,7 +679,7 @@ export class Gl3D {
     const ordinary = this.lampPrograms(MAX_LAMPS)
     this.programSets.set(MAX_LAMPS, ordinary)
     this.flat = ordinary.flat; this.cover = ordinary.cover; this.mesh = ordinary.mesh; this.airProgram = ordinary.air
-    this.maskProgram = this.program(DEVICE_VERTEX, MASK_FRAGMENT, ['size', 'place', 'opacity'])
+    this.maskProgram = this.program(DEVICE_VERTEX, MASK_FRAGMENT, ['size', 'place', 'ink', 'contact'])
     this.stream = this.flatArray()
     this.pairs = this.pairArray()
     this.quad = this.pairArray()
@@ -789,7 +791,7 @@ export class Gl3D {
   /** GPU memory held for targets, in bytes. */
   get targetBytes() {
     const t = this.target, m = this.maskTarget
-    return (t ? t.width * t.height * (this.samples * 8 + 1) : 0) + (m ? m.width * m.height * (this.samples * 3 + m.layers * 2) : 0)
+    return (t ? t.width * t.height * (this.samples * 8 + 1) : 0) + (m ? m.width * m.height * (Math.max(1, this.samples) * 6 + m.layers * 5) : 0)
   }
 
   /** A framebuffer with `attach`'s attachments; one the GPU cannot complete is deleted, and throws. */
@@ -854,26 +856,40 @@ export class Gl3D {
     this.target = undefined
   }
 
+  private releaseMasks() {
+    const gl = this.gl, m = this.maskTarget
+    if (!m) return
+    gl.deleteFramebuffer(m.fbo); gl.deleteFramebuffer(m.resolve)
+    gl.deleteRenderbuffer(m.color); gl.deleteRenderbuffer(m.contact); gl.deleteRenderbuffer(m.stencil)
+    gl.deleteTexture(m.array); gl.deleteTexture(m.contacts)
+    this.maskTarget = undefined
+  }
+
   private masks(width: number, height: number, fields: number): MaskTarget {
     const gl = this.gl, m = this.maskTarget, layers = Math.min(Math.ceil((MAX_SOURCES + 1) / 4) * 4, Math.max(4, Math.ceil(fields / 4) * 4))
     if (m?.width === width && m.height === height && m.layers >= layers) return m
-    if (m) { gl.deleteFramebuffer(m.fbo); gl.deleteFramebuffer(m.resolve); gl.deleteRenderbuffer(m.color); gl.deleteRenderbuffer(m.stencil); gl.deleteTexture(m.array) }
-    // Gone, whether or not the new one can be made: a failed frame never draws into deleted objects next time.
-    this.maskTarget = undefined
+    this.releaseMasks()
     const made: (WebGLFramebuffer | WebGLRenderbuffer | WebGLTexture)[] = []
     this.maskTarget = this.allocating(made, () => {
       const color = this.storage(gl.RGBA8, width, height), stencil = this.storage(gl.STENCIL_INDEX8, width, height)
-      made.push(color, stencil)
+      const contact = this.storage(gl.R8, width, height)
+      made.push(color, contact, stencil)
       const fbo = this.framebuffer(() => {
         gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, color)
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.RENDERBUFFER, contact)
         gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.STENCIL_ATTACHMENT, gl.RENDERBUFFER, stencil)
+        gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1])
       })
-      const array = gl.createTexture()!
-      made.push(fbo, array)
-      gl.bindTexture(gl.TEXTURE_2D_ARRAY, array); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, width, height, layers)
-      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, v)
-      gl.bindTexture(gl.TEXTURE_2D_ARRAY, null)
-      return { width, height, layers, fbo, color, stencil, array, resolve: gl.createFramebuffer()! }
+      made.push(fbo)
+      const layersTexture = (format: number) => {
+        const array = gl.createTexture()!
+        made.push(array)
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, array); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, format, width, height, layers)
+        for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, v)
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, null)
+        return array
+      }
+      return { width, height, layers, fbo, color, contact, stencil, array: layersTexture(gl.RGBA8), contacts: layersTexture(gl.R8), resolve: gl.createFramebuffer()! }
     })
     return this.maskTarget
   }
@@ -964,6 +980,7 @@ export class Gl3D {
     this.glassPlane = false; this.current.plane = -2
     this.st.blendEquation(gl.FUNC_ADD); this.st.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, masks.array)
+    gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D_ARRAY, masks.contacts)
     gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, plan.region ? this.regionTexture(plan.region) : null)
     gl.activeTexture(gl.TEXTURE0)
     this.current = { program: null, paint: -1, texture: null, placement: null, light: '', plane: -2 }
@@ -972,7 +989,7 @@ export class Gl3D {
     this.passes(plan.passes, plan.textures, target, 0, null, undefined, scenes, this.stream.vao)
     gl.bindVertexArray(null)
     this.st.disable(gl.STENCIL_TEST); this.st.disable(gl.BLEND); this.st.disable(gl.DEPTH_TEST); this.st.depthMask(false)
-    for (const unit of [4, 1, 0]) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, null); gl.bindTexture(gl.TEXTURE_2D_ARRAY, null) }
+    for (const unit of [5, 4, 1, 0]) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, null); gl.bindTexture(gl.TEXTURE_2D_ARRAY, null) }
 
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, target.fbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null)
     gl.blitFramebuffer(0, 0, view.width, view.height, 0, 0, view.width, view.height, gl.COLOR_BUFFER_BIT, gl.NEAREST)
@@ -999,7 +1016,7 @@ export class Gl3D {
         let stamp = 0
         const fill = (channel: 'r' | 'g', opacity: number) => {
           this.st.colorMask(channel === 'r', channel === 'g', false, false); this.st.stencilFunc(gl.EQUAL, stamp, 0xff); this.st.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP)
-          gl.uniform1f(mask.uniforms.opacity, opacity); gl.drawArrays(gl.TRIANGLES, 0, 6)
+          gl.uniform4f(mask.uniforms.ink, opacity, opacity, 0, opacity); gl.drawArrays(gl.TRIANGLES, 0, 6)
         }
         const mark = (start: number, count: number) => {
           if (++stamp === 256) { gl.clear(gl.STENCIL_BUFFER_BIT); stamp = 1 }
@@ -1015,22 +1032,35 @@ export class Gl3D {
         if (field.fittings.count) { mark(field.fittings.start, field.fittings.count); fill('g', 1) }
         this.st.disable(gl.STENCIL_TEST); this.st.disable(gl.BLEND); this.st.colorMask(true, true, true, true)
       }
-      // Loose things' strips into the third, each run at its own value (the largest kept where they overlap).
+      // MAX keeps the foremost contact where strips overlap. Crates are opaque and
+      // fading figures are on the play plane, so the winning coverage goes with it.
       const strips = field.strips
       if (strips && (strips.runs.length || strips.things.length)) {
         gl.bindVertexArray(this.pairs.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.pairs.buffer)
         gl.bufferData(gl.ARRAY_BUFFER, strips.vertices, gl.STREAM_DRAW)
         gl.uniform3f(mask.uniforms.place, strips.origin[0] - plan.mask.x, strips.origin[1] - plan.mask.y, plan.mask.zoom)
-        this.st.enable(gl.BLEND); this.st.blendEquation(gl.MAX); this.st.colorMask(false, false, true, false)
-        for (const run of strips.runs) { gl.uniform1f(mask.uniforms.opacity, run.opacity); gl.drawArrays(gl.TRIANGLES, run.start, run.count) }
+        // Both attachments share a colour mask. MAX with zero leaves structure's red channel intact.
+        this.st.enable(gl.BLEND); this.st.blendEquation(gl.MAX); this.st.colorMask(true, false, true, false)
+        for (const run of strips.runs) {
+          gl.uniform4f(mask.uniforms.ink, 0, 0, run.opacity, 0)
+          gl.uniform1f(mask.uniforms.contact, run.opacity * run.near / CUT_Z)
+          gl.drawArrays(gl.TRIANGLES, run.start, run.count)
+        }
+        gl.uniform1f(mask.uniforms.contact, 0)
         this.st.colorMask(false, false, false, true)
-        for (const run of strips.things) { gl.uniform1f(mask.uniforms.opacity, run.opacity); gl.drawArrays(gl.TRIANGLES, run.start, run.count) }
+        for (const run of strips.things) { gl.uniform4f(mask.uniforms.ink, 0, 0, 0, run.opacity); gl.drawArrays(gl.TRIANGLES, run.start, run.count) }
         this.st.blendEquation(gl.FUNC_ADD); this.st.disable(gl.BLEND); this.st.colorMask(true, true, true, true)
       }
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, m.resolve)
-      gl.framebufferTextureLayer(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, m.array, 0, i)
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, m.fbo)
-      gl.blitFramebuffer(0, 0, m.width, m.height, 0, 0, m.width, m.height, gl.COLOR_BUFFER_BIT, gl.NEAREST)
+      const resolve = (source: number, texture: WebGLTexture) => {
+        gl.readBuffer(source)
+        gl.framebufferTextureLayer(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, texture, 0, i)
+        gl.blitFramebuffer(0, 0, m.width, m.height, 0, 0, m.width, m.height, gl.COLOR_BUFFER_BIT, gl.NEAREST)
+      }
+      resolve(gl.COLOR_ATTACHMENT0, m.array)
+      // An empty blue channel short-circuits stripShade before it samples contacts.
+      if (strips?.runs.length) resolve(gl.COLOR_ATTACHMENT1, m.contacts)
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindVertexArray(null)
   }
@@ -1059,6 +1089,7 @@ export class Gl3D {
     gl.uniform4fv(u.lampA, a); gl.uniform4fv(u.lampB, b); gl.uniform1i(u.lampCount, off ? 0 : plan.lamps.length)
     if (u.lampTotal !== undefined) gl.uniform1i(u.lampTotal, off ? 0 : plan.lamps.length + plan.unmasked.length)
     gl.uniform1i(u.masks, 1)
+    if (u.contacts !== undefined) gl.uniform1i(u.contacts, 5)
     if (u.region !== undefined) { gl.uniform1i(u.region, 4); gl.uniform1f(u.regionOn, plan.region ? 1 : 0) }
     if (u.regionRect !== undefined) gl.uniform4f(u.regionRect, ...(plan.region?.rect ?? [0, 0, 1, 1]))
     gl.uniform4f(u.maskRect, plan.mask.x, plan.mask.y, plan.mask.w, plan.mask.h)
@@ -1333,8 +1364,7 @@ export class Gl3D {
     for (const entry of this.textures.values()) gl.deleteTexture(entry.texture)
     this.textures.clear()
     this.releaseTarget()
-    const m = this.maskTarget
-    if (m) { gl.deleteFramebuffer(m.fbo); gl.deleteFramebuffer(m.resolve); gl.deleteRenderbuffer(m.color); gl.deleteRenderbuffer(m.stencil); gl.deleteTexture(m.array) }
+    this.releaseMasks()
     if (this.region) gl.deleteTexture(this.region.texture)
     for (const { buffer, vao } of [this.stream, this.pairs, this.quad, this.structure, this.looseMesh]) { gl.deleteBuffer(buffer); gl.deleteVertexArray(vao) }
     for (const set of this.programSets.values()) if (set) for (const { program } of [set.flat, set.cover, set.mesh, set.air]) gl.deleteProgram(program)

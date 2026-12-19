@@ -40,10 +40,10 @@ function fallFrame(p: Player, stage = 0): AthletePose {
  * changes the motor or acquires a grip. Called in the player's gravity frame. */
 /** How far above the soles the landing probe looks for a surface (landingPreparation). */
 const LANDING_PROBE_RISE = 4
-export function landingPreparation(p: Player): number {
+export function landingPreparation(p: Player, horizon = .16): number {
   if (p.grounded) return p.landing > 0 ? 1 : 0
   if (p.vy <= 0 || !p.terrain?.length) return 0
-  const horizon = .16, dy = p.vy * horizon + (p.gravity ?? TUNING.gravity) * horizon ** 2 / 2
+  const dy = p.vy * horizon + (p.gravity ?? TUNING.gravity) * horizon ** 2 / 2
   if (dy <= 0) return 0
   const x = p.x + p.vx * horizon, y = p.y + dy
   // Most airborne frames have no nearby floor. Avoid a full hull query then. Look under the body as well as where

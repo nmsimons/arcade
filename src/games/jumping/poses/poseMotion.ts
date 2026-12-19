@@ -73,12 +73,15 @@ export function movingPose(p: Player, pose: AthletePose): AthletePose {
   // A swimming robot already has a continuous stroke shared by the body and hand.
   if (p.armAim && p.waterMotion && !p.grounded) return pose
   const from = p.facing === m.facing ? m.pose : reflectAthletePose(m.pose)
+  // A rolling landing unfolds into the next stride before an ordinary get-up.
+  // Let the rig track that faster arc while still limiting each joint's travel.
+  const dt = m.dt * (p.dive?.roll ? 1.55 : 1)
   const span = Math.max(distance(from.hip, pose.hip), distance(from.waist, pose.waist), distance(from.shoulder, pose.shoulder), distance(from.head, pose.head))
   const loaded = !!p.pushing && p.pushing.amount >= 1 && !!p.pushing.palms
   // The slide transfer already fits the whole lower body to the slope.
   // Elsewhere the trunk can ease as far as the planted feet and palms allow.
   const sliding = !!(p.sliding?.active || p.anim.slideEntry)
-  let t = sliding ? 1 : Math.min(1, TRUNK_SPEED * m.dt / span)
+  let t = sliding ? 1 : Math.min(1, TRUNK_SPEED * dt / span)
   if (t < 1) {
     const hip = mix(from.hip, pose.hip, t), shoulder = mix(from.shoulder, pose.shoulder, t)
     const outOfReach = (leg: Leg) => leg.planted && distance(hip, leg.root) > SOCKET_REACH && distance(hip, leg.end) > THIGH + SHIN - .02
@@ -87,7 +90,7 @@ export function movingPose(p: Player, pose: AthletePose): AthletePose {
   }
   const trunk = t === 1 ? pose : seatHead({ ...pose, hip: mix(from.hip, pose.hip, t), waist: mix(from.waist, pose.waist, t),
     shoulder: mix(from.shoulder, pose.shoulder, t), head: mix(from.head, pose.head, t) })
-  const travel = LIMB_SPEED * m.dt
+  const travel = LIMB_SPEED * dt
   const arm = (key: 'frontArm' | 'backArm') => {
     const a = from[key], b = pose[key]
     const equipped = p.heldTool && key === (p.facing < 0 ? 'backArm' : 'frontArm')

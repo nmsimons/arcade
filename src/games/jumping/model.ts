@@ -144,11 +144,13 @@ export function respawn(p: Player) {
   delete p.rebound; delete p.weightless
   delete p.waterBob
   delete p.waterCamera
+  delete p.dive
 }
 const approach = (value: number, target: number, delta: number) => value + Math.max(-delta, Math.min(delta, target - value))
 const overlaps = (x: number, y: number, b: Platform, height: number = TUNING.height) => bodyIntersects(x, y, b, height)
 function launch(p: Player, baseSpeed: number = TUNING.jumpSpeed, maxSpeed: number = TUNING.directedJumpSpeed) {
   p.freeFall = null
+  delete p.dive
   p.anim.ragdoll = null
   const extraSpeed = maxSpeed - baseSpeed
   p.jumpLift = p.jumpStrength === undefined
@@ -311,6 +313,9 @@ function absorbLanding(p: Player, downwardSpeed: number) {
   p.landingImpact = ease((downwardSpeed - 150) / 850)
   p.landing = 1
   if (p.freeFall && p.freeFall.amount > 0 && p.freeFall.recovery === null) {
+    if (p.dive && p.dive.amount >= .5 && !p.waterMotion) {
+      p.dive.roll = { time: 0, facing: p.facing }
+    } else delete p.dive
     p.freeFall.recovery = 0
     p.freeFall.impact = { vx: p.vx, vy: downwardSpeed, gait: p.anim.gait }
   }
@@ -332,7 +337,8 @@ function advanceFreeFall(p: Player, dt: number, floating = false, swimming = fal
     if (p.freeFall.getUp !== undefined) p.freeFall.getUp += dt
     // Steering gets up faster. The motor ends the fall on its own clock; the
     // presented get-up blends on in the animation.
-    if (p.freeFall.recovery >= TUNING.fallRecoveryTime || (p.freeFall.getUp ?? 0) >= STEERED_GET_UP - 1e-9) { p.freeFall = null; p.landing = 0 }
+    const recovery = p.dive?.roll ? TUNING.rollGetUp : TUNING.fallRecoveryTime
+    if (p.freeFall.recovery >= recovery || (p.freeFall.getUp ?? 0) >= STEERED_GET_UP - 1e-9) { p.freeFall = null; p.landing = 0 }
   } else if (!p.grounded && floating) {
     // Steering and gliding retain the extended rig. A quiet rest unwinds into
     // upright floating while submerged neutral control still holds the depth.
@@ -364,6 +370,22 @@ function advanceFreeFall(p: Player, dt: number, floating = false, swimming = fal
     if (!p.freeFall.amount) p.freeFall = null
   } else p.freeFall = null
 }
+/** The fixed step owns the dive and its landing, including when animation is off. */
+function advanceDive(p: Player, input: JumpInput, dt: number, wet: boolean) {
+  const dive = p.dive
+  if (dive?.roll) {
+    dive.roll.time += dt
+    if (wet || !p.grounded || dive.roll.time >= TUNING.rollCarry) delete p.dive
+  } else if (!wet && !p.grounded && input.descend && p.freeFall?.amount && p.freeFall.time >= TUNING.freeFallTime
+    && p.vy > 80 && (p.gravity ?? TUNING.gravity) > 0) {
+    p.dive = { amount: Math.min(1, (dive?.amount ?? 0) + dt / TUNING.freeFallBlendTime),
+      pitch: Math.atan2(p.vy, Math.abs(p.vx)) / (Math.PI / 2) }
+  } else if (dive) {
+    dive.amount -= dt / (wet ? TUNING.swimPitchTime : .2)
+    if (dive.amount <= 0 || p.grounded || !wet && !p.freeFall) delete p.dive
+  }
+}
+
 /** The floor carries the weight where it meets an incline without enough grip.
  * Resolve both contacts together; projecting onto the incline alone lifts the
  * feet off the floor and repeatedly restarts the walking/sliding cycle. */
@@ -597,6 +619,7 @@ export function stepPlayer(p: Player, input: JumpInput, dt = STEP, platforms: re
     !p.grounded && (underwater > .5
       ? Math.hypot(swimDirection.x, swimDirection.y) > .01 || Math.hypot(p.vx, p.vy) > 20
       : !reversing && !input.climb && (diving || Math.abs(input.move) > .1)))
+  advanceDive(p, input, dt, inWater)
   if (inWater && reversing && p.freeFall) p.freeFall.amount = Math.max(Math.min(.45, p.waterMotion?.amount ?? 0), p.freeFall.amount)
   if (inWater && !p.hang && !p.mantle && !p.climbing && !p.releaseTurn) {
     p.waterMotion ??= { amount: 0, dive: 0, phase: 0 }
@@ -1268,6 +1291,8 @@ export function finishPlayerStep(p: Player, input: JumpInput, dt: number, world:
     finally { p.size = size; leaveSizeFrame(p, frame, true, world) }
     return
   }
+  if (p.dive && (p.hang || p.climbing || p.mantle || p.releaseTurn || p.wallBrace?.active || p.sliding?.active
+    || p.dive.roll && !p.grounded)) delete p.dive
   const rawFrom = from
   const contacts = playerContacts(p, input, world, dt)
   const carrier = contacts.support?.collider.robot
@@ -1934,7 +1959,12 @@ function stepMotion(p: Player, input: JumpInput, dt: number, platforms: readonly
   }
   // Feet grip by the body's weight: lighter gravity gives walking and crawling less to push and brake with.
   const traction = Math.min(1, Math.abs(gravity) / TUNING.gravity)
-  const groundSteering = (move ? TUNING.acceleration : TUNING.braking) * traction * (1 - waterControl) + TUNING.swimHorizontalAcceleration * waterControl
+  // Carry only the speed still present after contacts. Ease the brakes back
+  // in as the boots plant. Opposite input and acceleration keep full grip.
+  const roll = p.dive?.roll
+  const brake = roll && !waterControl && target * p.vx >= 0 && Math.abs(target) < Math.abs(p.vx)
+    ? .06 + .94 * ease((roll.time - TUNING.rollGetUp) / (TUNING.rollCarry - TUNING.rollGetUp)) : 1
+  const groundSteering = brake * (move ? TUNING.acceleration : TUNING.braking) * traction * (1 - waterControl) + TUNING.swimHorizontalAcceleration * waterControl
   if (p.wallJump && p.wallJump.time < TUNING.wallJumpControlTime) {
     // A short outward push survives holding toward the wall; ordinary steering follows.
     p.vx = p.wallJump.direction * TUNING.wallJumpPush; p.facing = p.wallJump.direction

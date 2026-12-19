@@ -12,6 +12,8 @@ export const TUNING = {
   coyoteTime: .1, jumpBuffer: .13, width: 24, height: 62, crouchHeight: 40, hangReach: 74,
   climbTime: LEDGE_CLIMB_TIME,
   freeFallTime: .9, freeFallBlendTime: .28, fallRecoveryTime: .95,
+  // A dive plants the boots before the roll's remaining speed gives way to normal braking.
+  rollGetUp: .08, rollCarry: .22,
   // Air resists a weightless body: lightly at a drift, more as it speeds up (`zeroGravityAirDrag` per unit of
   // speed), so a slow float carries on and a fast one settles. The boots' thrust keeps accelerating against it,
   // up to the speed where the two balance (about 520 here).

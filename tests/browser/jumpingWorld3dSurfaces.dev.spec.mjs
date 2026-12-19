@@ -70,3 +70,43 @@ test('a crate side brightens gradually as it rolls up toward an overhead lamp', 
   expect(values.at(-1) - values[0]).toBeGreaterThan(90)
   expect(Math.max(...values.slice(1).map((v, i) => Math.abs(v - values[i])))).toBeLessThan(24)
 })
+
+test('the soft ends of a crate shadow stay within its depth on the floor', async ({ page }) => {
+  await page.goto('/tests/fixtures/jumping/lighting-prototype.json')
+  const result = await page.evaluate(async () => {
+    const { WorldRenderer } = await import('/src/games/jumping/worldRenderer.ts')
+    const { LightingRenderer } = await import('/src/games/jumping/lightingRender.ts')
+    const { lightingForLevel } = await import('/src/games/jumping/lightingDefinition.ts')
+    const { parseLevel, blankTrial } = await import('/src/games/jumping/level.ts')
+    const { createActiveRun } = await import('/tests/helpers/jumping-active-run.mjs')
+    const { propDepth } = await import('/src/games/jumping/world3d/props3d.ts')
+    const { project, STRIP_DEPTH } = await import('/src/games/jumping/world3d/space.ts')
+    const run = createActiveRun(parseLevel({ ...blankTrial(), props: [{ kind: 'box', x: 900, y: 920, size: 70 }] }))
+    const view = { x: 840, y: 838, width: 640, height: 380, zoom: 4, lightScale: .5 }
+    const canvas = () => Object.assign(document.createElement('canvas'), { width: view.width, height: view.height })
+    const c = document.body.appendChild(canvas()), probe = canvas().getContext('2d', { willReadFrequently: true })
+    const renderer = new WorldRenderer(new LightingRenderer(), c, 'software')
+    try {
+      if (!renderer.world3d) return null
+      const box = run.props[0], back = propDepth(box).front + STRIP_DEPTH
+      // Look beyond the right face, across the sunlit floor and the tip of the shadow.
+      const x = Math.ceil(project(view, box.x + box.size / 2, box.y, propDepth(box).front).x) + 5
+      const y = Math.round(project(view, box.x, box.y, back).y)
+      function frame() {
+        if (renderer.render(c.getContext('2d'), run, lightingForLevel(run.level), view, 0).renderer !== '3d') throw Error('3D fallback')
+        probe.drawImage(c.nextElementSibling, 0, 0)
+        return [y - 7, y + 3].map(row => probe.getImageData(x, row, 160, 5).data)
+      }
+      const shadow = frame()
+      const image = probe.canvas.toDataURL()
+      run.props.length = 0
+      const clear = frame()
+      const darkened = shadow.map((pixels, i) => pixels.reduce((n, v, j) => n + Number(clear[i][j] - v > 3), 0))
+      return { darkened, image }
+    } finally { renderer.dispose(); c.remove() }
+  })
+  test.skip(!result, 'WebGL 2 unavailable')
+  await test.info().attach('crate-shadow', { body: Buffer.from(result.image.split(',')[1], 'base64'), contentType: 'image/png' })
+  expect(result.darkened[1]).toBeGreaterThan(100)
+  expect(result.darkened[0]).toBe(0)
+})

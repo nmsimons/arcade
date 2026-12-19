@@ -35,6 +35,7 @@ function ControlsReference({ connected, touchReference }: { connected: boolean; 
     ['Jump', [
       ['Jump', touch ? 'Tap' : jump],
       ['Jump higher', touch ? 'Flick up' : <>Hold {jump}</>],
+      ['Dive during a long fall', touch ? 'Drag down and hold' : <>Hold {down}</>],
     ]],
     ['Climb', [
       ['Climb onto a ledge', touch ? 'Drag up' : up],

@@ -14,6 +14,7 @@ import { ANKLE_FLEX_LIMIT, limbOnBend, limbReach, openAnkle } from './limbPose.t
 import type { Limb, Point } from './limbPose.ts'
 import { climbingAimArm, climbingPose } from './poses/climbingPose.ts'
 import { movingPose } from './poses/poseMotion.ts'
+import { divePose } from './poses/divePose.ts'
 import { fallPose } from './poses/fallPose.ts'
 import { ledgePose, prepareReturningStepPose } from './poses/ledgePose.ts'
 import { locomotionPose } from './poses/locomotionPose.ts'
@@ -515,6 +516,10 @@ export function resolveAthletePose(p: Player, deferLooseClearance = false): Athl
   if (p.mantle?.step) return prepareReturningStepPose(p)
   if (p.hang || p.mantle) return ledgePose(p)
   if (p.climbing) return climbingPose(p)
+  if (p.dive && (p.dive.roll || !p.grounded && (p.freeFall || p.waterMotion))) {
+    const base = { ...p, dive: undefined }
+    return divePose(p, () => resolveAthletePose(base, deferLooseClearance), deferLooseClearance)
+  }
   if (p.waterMotion && !p.jumpLift && !p.waterJump) return waterPose(p)
   const float = p.anim.float
   if (float?.blend && !p.anim.ragdoll && !p.releaseTurn && !p.hang && !p.mantle && !p.climbing && !p.waterMotion) {

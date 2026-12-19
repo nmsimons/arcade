@@ -68,7 +68,7 @@ export function captureRopeTurnRelease(p: Player): NonNullable<Player['releaseTu
  * Relax the presentation offset as space opens; drawing never changes it. */
 export function settleFallClearance(p: Player, dt: number, previousFacing: number) {
   const fall = p.freeFall
-  if (!fall?.amount || p.waterMotion || p.anim.recovery) return
+  if (!fall?.amount || p.waterMotion || p.anim.recovery || p.dive?.roll) return
   const offset = fall.bodyOffset ?? [0, 0]
   if (p.facing !== previousFacing) offset[0] *= -1
   const relaxed = offset.map(v => v - Math.sign(v) * Math.min(Math.abs(v), dt * 240)) as Point
@@ -125,7 +125,7 @@ export function advanceMovingRecovery(p: Player, dt: number, traveling: boolean,
  * gravity frame. This never changes the motor, contact hull or input rules. */
 export function startImpactRagdoll(p: Player, velocity: Point, kind: ImpactKind) {
   // Presentation only: an unanimated actor has no rig to recoil.
-  if (p.anim.cadence === 'off') return
+  if (p.anim.cadence === 'off' || kind === 'landing' && p.dive?.roll) return
   const size = bodySize(p)
   if (size !== 1) {
     // Seeded in a larger body's frame, where the same recoil fits its rig (sizeFrame.ts). The ragdoll is

@@ -191,6 +191,8 @@ export interface Player {
     ladder?: { climb: Climbing; x: number; y: number; entry: number };
     descending?: { platform: number; caught: Climbing['caught']; climbable: Climbing | null } } | null
   landing: number; landingImpact: number; spawnX: number; spawnY: number; checkpoint: number
+  /** A held dive turns into a roll on impact or fades into the live swim. */
+  dive?: { amount: number; pitch: number; roll?: { time: number; facing: number } }
   freeFall: { time: number; amount: number; recovery: number | null; bodyOffset?: [number, number]; /** Flung prone by weight returning to a body flying flat out without it; falls until it lands. */ flung?: boolean; impact?: { vx: number; vy: number; gait: GaitPose | null }; /** Seconds since steering began during a grounded recovery; a steered get-up ends the fall early. */ getUp?: number } | null
   jumpStart: number; jumpHeight: number; bestHeight: number
   crouching: boolean; crouch: number; reach: number

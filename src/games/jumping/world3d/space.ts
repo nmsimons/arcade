@@ -30,15 +30,6 @@ export const THIN_SHADOW_REACH = 19
  * contact with the surface and runs back toward the wall, so the thing is always in front of its shadow (section 6.2).
  */
 export const STRIP_DEPTH = 48
-/**
- * A strip's value in the mask's strip channel. A figure's or a ball's contact is on the play plane: its value is half
- * its opacity (under one half). A crate's contact is its front bottom edge, `near` (between the cut and the play
- * plane; crates never fade): its value is over one half, how far in front of the play plane its front stands.
- * Where strips overlap the larger value is kept, so the most forward contact wins.
- */
-export function stripValue(opacity: number, near = 0) {
-  return near < -.01 ? .5 + .5 * Math.min(1, -near / -CUT_Z) : .5 * opacity
-}
 /** Characters and guns share this identity to receive prop shadows without their own projected silhouettes. */
 export const FIGURE_SELF = 1
 /** A plane of matter in the air (dust, splash spray): it takes the room's light and shade but no shadow, its own or structure's. */

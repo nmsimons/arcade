@@ -210,7 +210,7 @@ function animateStepIn(p: Player, { input, dt, world, from, contacts, verticalUs
   advanceCrouchStep(p, dt)
   // Residual flight drift or a contact correction is not a requested step.
   // Only active steering starts the faster get-up after a prone impact.
-  advanceMovingRecovery(p, dt, Math.abs(input.move) > .01 && Math.abs(contacts.motion.x) > .05, turnFrame)
+  if (!p.dive?.roll) advanceMovingRecovery(p, dt, Math.abs(input.move) > .01 && Math.abs(contacts.motion.x) > .05, turnFrame)
   advanceDryTurn(p, input, dt, turnFrame)
   advanceSlideEntry(p, dt, slideEntryFrame, input)
   advanceSwimAnimation(p, input, dt)

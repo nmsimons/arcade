@@ -11,6 +11,7 @@
 //     --browser msedge        Playwright's browser channel (default msedge, the reference laptop's; chrome elsewhere).
 //     --episodes 3            Episodes per bundle, section and DPR (default 3), alternating bundles.
 //     --seconds 8             Measured play per episode (default 8).
+//     --cpu-rate 2            Slow the browser main thread by this factor for timed play (default 1, native).
 //     --adaptive              Leave adaptive quality on. By default it is off, so resolution never changes mid-run.
 //     --skip <name>=<layers>  A variant of the first bundle that leaves those drawing layers out (comma-separated:
 //                             lighting, backdrop, gravity, displays, pickups, terrain, ground-cover, terrain-edges,
@@ -104,6 +105,8 @@ if (flag('profile')) {
   const built = await readFile(join(bundles[0].dir, 'perf-build.json'), 'utf8').then(JSON.parse, () => ({}))
   if (!built.readable) console.warn(`${bundles[0].name} is minified: --profile names will be mangled. Build one with --build <dir> --readable.`)
 }
+const cpuRate = Number(option('cpu-rate') ?? 1)
+if (!Number.isFinite(cpuRate) || cpuRate < 1) throw new Error('--cpu-rate must be at least 1')
 const episodes = Number(option('episodes') ?? 3), seconds = Number(option('seconds') ?? 8)
 /** Each measured size: a CSS viewport and its device pixel ratio, named as `1280x800@1.5`. */
 const sizes = option('sizes')
@@ -298,7 +301,8 @@ try {
       const loadMs = await page.evaluate(() => Math.round(performance.now()))
       await page.waitForFunction(() => { const s = document.querySelector('.jumping-state')?.textContent; return s && !/Entering|Waking/.test(s) }, null, { timeout: 60000 })
       await canvas.focus(); await page.waitForTimeout(1500)
-      const cdp = profiled || traced || sampling ? await page.context().newCDPSession(page) : null
+      const cdp = profiled || traced || sampling || cpuRate > 1 ? await page.context().newCDPSession(page) : null
+      if (cpuRate > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpuRate })
       // Allocation sampling: every allocation, collected or not, sampled about every 8 KB, for where per-frame garbage comes from.
       if (sampling) { await cdp.send('HeapProfiler.enable'); await cdp.send('HeapProfiler.startSampling', { samplingInterval: 8192, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true }) }
       if (profiled) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 500 }); await cdp.send('Profiler.start') }
@@ -325,7 +329,7 @@ try {
       const world3dStats = drawn3d ? { frames: drawn3d, lampsPerFrame: per3d('lamps'), darkLampsPerFrame: per3d('darkLamps'), recordMs: per3d('recordMs'), buildMs: per3d('buildMs'), drawMs: per3d('drawMs') } : undefined
       const { frames: log, states, entryWorst, glAfter, allocated, rendered } = await page.evaluate(() => { window.perfOn = false; window.perfDrawn.close(); return { rendered: window.perfDrawn.counts(), frames: window.perfFrames, states: window.perfStates, entryWorst: window.perfEntryWorst, glAfter: window.perfGl ? { ...window.perfGl, calls: { ...window.perfGl.calls } } : null, allocated: window.perfHeap.allocated } })
       const profile = profiled ? (await cdp.send('Profiler.stop')).profile : null
-      const allocation = sampling ? allocationSummary((await cdp.send('HeapProfiler.stopSampling')).profile, Math.max(1, log.length)) : undefined
+      const allocation = sampling ? allocationSummary((await cdp.send('HeapProfiler.stopSampling')).profile, Math.max(1, rendered.frames)) : undefined
       let threads, gc
       if (traced) {
         await page.evaluate(() => console.timeStamp('perf-end'))
@@ -345,7 +349,7 @@ try {
       // The display refresh is the fastest common interval: the median frame may already span two refreshes.
       const steadyIntervals = intervals(steady), vsync = steadyIntervals.toSorted((a, b) => a - b)[Math.floor(steadyIntervals.length * .05)]
       const stateCounts = {}; for (const [, s] of states) stateCounts[s] = (stateCounts[s] ?? 0) + 1
-      const frameCount = Math.max(1, log.length)
+      const frameCount = Math.max(1, rendered.frames)
       const webgl = glBefore && glAfter ? { drawCallsPerFrame: +((glAfter.draws - glBefore.draws) / frameCount).toFixed(1), trianglesPerFrame: Math.round((glAfter.triangles - glBefore.triangles) / frameCount),
         uploadKBPerFrame: +((glAfter.uploads - glBefore.uploads) / frameCount / 1024).toFixed(1), gpuMemoryMB: +(glAfter.held / 1048576).toFixed(1),
         ...glCallCounts(glBefore.calls, glAfter.calls, frameCount) } : undefined
@@ -440,7 +444,7 @@ try {
   const report = {
     level: file, snapshot: { path: snapshotPath, sha256: createHash('sha256').update(snapshotText).digest('hex'), modified: (await stat(snapshotPath)).mtime },
     commit, browser: browser.version(), gpu: gpu.devices[0].deviceString, sizes: sizes.map(s => s.name), adaptiveQuality: flag('adaptive'),
-    episodes, seconds, sections, bundles, variants, summary, attribution, threads: traces, allocations, results,
+    episodes, seconds, cpuRate, sections, bundles, variants, summary, attribution, threads: traces, allocations, results,
   }
   await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 1) + '\n')
   for (const row of summary) console.log(`${row.size}  ${row.section.padEnd(10)} ` + variants.map(b => {

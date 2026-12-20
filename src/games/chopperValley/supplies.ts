@@ -1,0 +1,125 @@
+import { roadFrame } from './roadFrame.ts'
+import type { Flight } from './flight.ts'
+import { ease } from './gait.ts'
+import { footing } from './traversal.ts'
+import { visitDuration } from './boarding.ts'
+
+type Action = 'pack' | 'take' | 'pick' | 'put' | 'load' | 'unload'
+type Transfer = {
+  action: Action
+  x: number
+  y: number
+  yaw: number
+  side: number
+  elapsed: number
+  time: number
+}
+
+// One physical bag per flight, initially on the apron beside the starting pad.
+export function medicalBag(start = { x: 0, y: 0, z: 0 }) {
+  return {
+    x: start.x + 5,
+    y: start.y + 2.4,
+    z: start.z,
+    yaw: 0,
+    place: 'ground' as 'ground' | 'hands' | 'aboard' | 'truck',
+    transfer: null as Transfer | null,
+  }
+}
+
+// Share the exact target between the hint, the face button and the pilot.
+export function bagAction(f: Flight): Action | undefined {
+  const p = f.pilot,
+    bag = f.kit
+  if (p.mode !== 'walking' || p.travel.mode !== 'ground' || bag.transfer) return
+  if (bag.place === 'ground') {
+    if (Math.abs(p.z - bag.z) < 0.24 && Math.hypot(bag.x - p.x, bag.y - p.y) < 1.42) return 'pick'
+    return
+  }
+  const d = f.truck
+  if (
+    !f.region &&
+    bag.place !== 'aboard' &&
+    Math.abs(p.z - d.z + 2.9 * d.slope) < 0.48 &&
+    Math.hypot(p.x - d.x + 2.9 * d.c, p.y - d.y + 2.9 * d.s) < 1.72
+  )
+    return bag.place === 'truck' ? 'take' : 'pack'
+  if (bag.place === 'truck') return
+  const dx = p.x - f.x,
+    dy = p.y - f.y
+  const along = dx * Math.cos(f.yaw) + dy * Math.sin(f.yaw)
+  const across = dy * Math.cos(f.yaw) - dx * Math.sin(f.yaw)
+  if (Math.abs(f.z - p.z) < 0.29 && Math.hypot(along + 0.95, Math.abs(across) - 1.72) < 1.55) {
+    if (bag.place === 'hands') return 'load'
+    // Keep the cockpit action at the step. Take the kit out at the rear slider.
+    if (along < -1.08) return 'unload'
+  }
+  if (bag.place === 'hands') return 'put'
+}
+
+export function startTransfer(f: Flight, action: Action) {
+  const p = f.pilot,
+    bag = f.kit
+  let { x, y, yaw } = p
+  let side = 1
+  if (action === 'pick') {
+    yaw = Math.atan2(bag.y - y, bag.x - x)
+    // An end-on approach needs room between the leading boot and
+    // the near handle as the pilot turns the bag across the body.
+    const space = 0.48 + 0.076 * ease(Math.abs(Math.sin(yaw - bag.yaw)) / 0.5)
+    x = bag.x - space * Math.cos(yaw)
+    y = bag.y - space * Math.sin(yaw)
+  } else if (action === 'put') {
+    const c = Math.cos(yaw),
+      s = Math.sin(yaw)
+    const a = x + 0.48 * c,
+      b = y + 0.48 * s
+    const z = footing(f, a, b, p.z)
+    if (z === undefined || z < 0 || Math.abs(z - p.z) > 0.14) return false
+    for (const i of [-0.16, 0.16])
+      for (const j of [-0.23, 0.23]) {
+        const floor = footing(f, a + i * c - j * s, b + i * s + j * c, z)
+        if (floor === undefined || Math.abs(floor - z) > 0.055) return false
+      }
+    Object.assign(bag, { x: a, y: b, z, yaw })
+  } else if (action === 'pack' || action === 'take') {
+    const d = f.truck
+    yaw = Math.atan2(d.s, d.c)
+    // Line up with the tilted tailgate at waist height.
+    const mark = roadFrame(d).place([-2.9, 0, 1.069])
+    x = mark[0]
+    y = mark[1]
+  } else {
+    const c = Math.cos(f.yaw),
+      s = Math.sin(f.yaw)
+    side = (y - f.y) * c - (x - f.x) * s > 0 ? 1 : -1
+    if (f.rider && f.rider.mode !== 'riding' && f.rider.side === side) return false
+    if (p.passengers < visitDuration && p.passengerSide === side) return false
+    x = f.x - 0.95 * c - side * 1.72 * s
+    y = f.y - 0.95 * s + side * 1.72 * c
+    yaw = f.yaw - (side * Math.PI) / 2
+  }
+  if (footing(f, x, y, p.z) === undefined) return false
+  bag.transfer = { action, x, y, yaw, side, elapsed: 0, time: 0 }
+  return true
+}
+
+export const stowedAt = 1.086
+export const liftedAt = 0.5
+export const throughDoor = (t: Transfer) => t.action === 'load' || t.action === 'unload'
+export const tailgate = (t: Transfer) => t.action === 'take' || t.action === 'pack'
+export const transferDuration = (t: Transfer) => (throughDoor(t) || tailgate(t) ? 1.86 : 1.14)
+export function tailgateOpen(bag: Flight['kit']) {
+  const t = bag.transfer
+  return t && tailgate(t) ? ease((t.time - 0.15) / 0.38) * ease((1.71 - t.time) / 0.38) : 0
+}
+export function sliderOpen(bag: Flight['kit']) {
+  const t = bag.transfer
+  return t && throughDoor(t) ? 0.86 * ease((t.time - 0.15) / 0.38) * ease((1.71 - t.time) / 0.38) : 0
+}
+
+// A packed kit weighs a quarter of one passenger. The collective mark
+// and actual lift use the same weight, independently of occupied seats.
+export const payload = (f: Flight, passengers: number) =>
+  Math.max(0, passengers - Number(!!f.pilot.visitor), Number(f.rider?.mode === 'riding')) +
+  (f.kit.place === 'aboard' ? 0.25 : 0)

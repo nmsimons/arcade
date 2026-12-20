@@ -1,0 +1,51 @@
+import { ease, patrol } from './gait.ts'
+
+// A round trip begins and ends in the seat. Cross the sill one foot at
+// a time, walk out, turn on planted feet, then approach the same doorway.
+// Use the same patrol clock on both legs, including acceleration and braking.
+const stride = 0.62
+const steps = 4
+const beat = 0.54
+export const walk = (steps + 1) * beat
+const turn = 5 * beat
+export const cross = 2.24
+export const returnStart = cross + walk + turn
+export const visitDuration = returnStart + walk + cross
+
+// The pose and sound follow the same boot contacts, reversed on boarding.
+export const bootTimes = {
+  lead: { leaveSeat: 0.52, step: 1.08, leaveStep: 1.21, ground: 1.81 },
+  trail: { leaveSeat: 0.76, step: 1.38, leaveStep: 1.56, ground: 2.16 },
+}
+
+export const cabBootTimes = {
+  lead: { leaveSeat: 0.44, step: 1.02, leaveStep: 1.18, ground: 1.86 },
+  trail: { leaveSeat: 0.81, step: 1.36, leaveStep: 1.62, ground: 2.28 },
+}
+
+// Leave time to reach the latch from either side before the hinge swings.
+export const frontDoor = (time: number) => ease((time - 0.22) / 0.53) * (1 - ease((time - 2.06) / 0.55))
+
+export const trafficWait = 5
+export function visit(time: number) {
+  if (!(time >= 0 && time < visitDuration)) return
+  const entering = time >= returnStart
+  const age = Math.min(time, visitDuration - time)
+  const progress = ease((age - 0.51) / (cross - 0.51))
+  const gait = age >= cross ? patrol(time - cross, stride * steps, 2) : undefined
+  const distance = gait ? gait.along + (stride * steps) / 2 : 0
+  const open = ease(age / 0.59) * (1 - ease((age - cross) / 0.57))
+  return { entering, progress, gait, distance, open }
+}
+export type Visit = NonNullable<ReturnType<typeof visit>>
+
+// A driver with equipment walks round from the cab, works the locker
+// while stationary, then retraces the route and takes the same seat.
+export function equipmentVisit(time: number) {
+  const arrival = cross + walk
+  const pause = 2.86
+  const held = Math.max(0, Math.min(time - arrival, pause))
+  const user = visit(time - held)
+  const open = ease(held / 0.7) * ease((pause - held) / 0.7)
+  return { user, open }
+}

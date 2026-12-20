@@ -1,0 +1,305 @@
+import type { Flight, Point } from './flight.ts'
+import type { Mesh } from './geometry.ts'
+import type { BoardingPose } from './crew.ts'
+import { roadFrame } from './roadFrame.ts'
+import { slideOffset, slideTravel } from './doors.ts'
+import { panels } from './forms.ts'
+import { ease } from './gait.ts'
+import { liftedAt, stowedAt, bagAction, sliderOpen, tailgateOpen, tailgate, throughDoor, transferDuration } from './supplies.ts'
+
+// Two reinforced end grips, a rubber base and a white first-aid mark.
+export function bagModel(MeshType: new () => Mesh) {
+  const m = new MeshType()
+  panels(
+    m,
+    [
+      [-0.15, 0.15, 0.218, 0, 0.039],
+      [-0.17, 0.17, 0.244, 0.046, 0.042],
+      [-0.17, 0.17, 0.244, 0.226, 0.042],
+      [-0.13, 0.13, 0.205, 0.292, 0.039],
+    ],
+    [0x384049, 0xd63426, 0xf1462e],
+  )
+  for (const s of [-1, 1]) {
+    m.box(-0.083, 0.245 * s - 0.017, 0.18, 0.166, 0.034, 0.042, 0x263d46)
+    // The straps sit 4 mm proud of the fabric on both sides.
+    m.box(-0.174, s * 0.151 - 0.016, 0.042, 0.348, 0.032, 0.182, 0xffbc44)
+  }
+  m.box(-0.097, -0.031, 0.292, 0.194, 0.062, 0.004, 0xfff6df)
+  m.box(-0.031, -0.097, 0.292, 0.062, 0.194, 0.004, 0xfff6df)
+  return m
+}
+
+const mix = (a: number, b: number, t: number) => a + (b - a) * t
+
+type Transfer = NonNullable<Flight['kit']['transfer']>
+const cabinX = -0.86
+
+const onWayIn = (t: Transfer) => t.action === 'load' || t.action === 'pack' || t.action === 'pick'
+const motionTime = (t: Transfer) => (onWayIn(t) ? t.time : transferDuration(t) - t.time)
+
+// Keep the kit with the pilot in the visibility pass while it can be
+// picked up or is in motion. A stowed bag belongs inside its vehicle.
+export function handlingBag(f: Flight) {
+  const { place, transfer } = f.kit
+  if (!transfer) return place === 'hands' || (place === 'ground' && bagAction(f) === 'pick')
+  return (!throughDoor(transfer) && !tailgate(transfer)) || motionTime(transfer) < stowedAt
+}
+
+type Placement = { x: number; y: number; z: number; yaw: number }
+
+// The stow and retrieve motions share the same clock, running in
+// opposite directions. Keep both end grips available through the lift.
+function stow(
+  f: Flight,
+  pose: BoardingPose | undefined,
+  t: Transfer,
+  time: number,
+  heldZ: number,
+  target: Placement,
+) {
+  const p = f.pilot,
+    gate = tailgate(t),
+    side = t.side
+  const c = Math.cos(p.yaw),
+    s = Math.sin(p.yaw)
+  const r = (a: number, b: number) => ease((time - a) / (b - a))
+  // Tuck the kit under one arm until the other hand has cleared the opening.
+  const tuck = r(0, 0.285) * (1 - r(0.488, 0.758))
+  const lift = r(0.436, 0.733)
+  const travel = r(gate ? 0.674 : 0.49, stowedAt)
+  const reach = r(gate ? 0.718 : 0.52, 1.036) * (1 - r(1.078, gate ? 1.433 : 1.46))
+  const down = r(0.967, 1.087)
+  const near = gate ? 0.298 : 0.36
+  const advance = mix(0.405, near, tuck) - (gate ? 0.116 : 0) * lift * (1 - r(0.69, 0.911))
+  const across = -(gate ? 0.075 : 0.082) * side * tuck
+  // Follow the opening around the front corner of the seat back.
+  const offset = gate ? 0 : 0.102 * side * r(0.505, 0.745) * (1 - r(0.93, 1.093))
+  const x = mix(p.x + c * advance - s * across, target.x, travel) - s * offset
+  const y = mix(p.y + s * advance + c * across, target.y, travel) + c * offset
+  const z = mix(
+    mix(heldZ - (gate ? 0.166 : 0.046) * tuck, target.z + (gate ? 0.129 : 0.199), lift),
+    target.z,
+    down,
+  )
+  const result = { x, y, z, yaw: p.yaw }
+  if (!pose) return result
+  // Reach for the outer latch on the way in. When the kit is down,
+  // the other hand can draw the slider back by its leading edge.
+  const first = r(0, 0.154) * (1 - r(gate ? 0.446 : 0.263, gate ? 0.621 : 0.492))
+  const last = r(1.146, 1.367) * (1 - r(gate ? 1.71 : 1.529, gate ? 1.86 : 1.839))
+  const brace = first + last
+  const low = Math.max(0, p.z - (gate ? f.truck.z - 2.114 * f.truck.slope : f.z)) * first
+  const puller = gate || time < 0.93 ? side : -side
+  const withdraw = r(stowedAt, gate ? 1.384 : 1.478)
+  const grip = 1 - r(gate ? 1.32 : 1.477, gate ? 1.584 : 1.823)
+  const latch = gate ? tailgateOpen(f.kit) : sliderOpen(f.kit)
+  pose.duck += low * 0.42 + brace * (gate ? 0.278 : 0.245) + reach * (gate ? 0.883 : 1.651)
+  pose.hipX =
+    0.267 * low +
+    brace * (gate ? 0.06 : 0.041) +
+    reach * (gate ? 0.187 : 0.696) -
+    tuck * (gate ? 0.152 : 0.119) -
+    (gate ? 0.087 : 0) * lift * (1 - r(0.68, 0.899))
+  pose.elbowDown = 0.485 * (1 - r(0.39, 0.639)) + 0.463 * last
+  pose.elbowDown += (gate ? -0.94 : 1.132) * r(0.501, 0.936) * (1 - r(1.358, 1.595))
+  pose.look = (pose.look ?? 0) - 0.114 * brace
+  pose.glance = (pose.glance ?? 0) + puller * brace * 0.292
+  const boot = pose.foot!
+  if (gate) {
+    pose.hips = (pose.gait?.height ?? 0.97) + 0.067 * reach - 0.34 * low
+    pose.foot = (d) => {
+      const sole = boot(d)
+      return { ...sole, pitch: sole.pitch - 0.464 * reach }
+    }
+  } else {
+    // The second boot follows once the first lands. Both soles stay
+    // on the step while reaching between the rear seats.
+    const step = r(0.163, 0.529) * (1 - r(1.481, 1.842))
+    const trailing = r(0.537, 0.919) * (1 - r(1.087, 1.471))
+    pose.hips =
+      (pose.gait?.height ?? 0.971) -
+      0.294 * low +
+      (0.356 + f.z - p.z) * trailing -
+      0.082 * Math.sin(Math.PI * step)
+    pose.foot = (d) => {
+      const a = boot(d)
+      const plant = d !== side ? trailing : step
+      return {
+        x: mix(a.x, d === side ? 0.467 : 0.509, plant),
+        y: mix(a.y, (d === side ? 0.159 : 0.116) * d, plant),
+        clearance: mix(a.clearance, 0.462 + f.z - p.z, plant) + 0.267 * Math.sin(plant * Math.PI),
+        pitch: mix(a.pitch, 0.018, plant),
+        yaw: mix(Math.atan2(Math.sin(a.yaw), Math.cos(a.yaw)), d * (d === side ? 0.76 : 0.452), plant),
+        slope: (a.slope ?? 0) * (1 - plant),
+        camber: (a.camber ?? 0) * (1 - plant),
+      }
+    }
+    pose.kneeOut = 1.59 * step
+    pose.shift = (pose.shift ?? pose.gait?.shift ?? 0) + side * 0.161 * trailing
+    pose.roll = -0.147 * side * trailing
+  }
+  pose.gripWeight = (d) =>
+    d === puller && time > 1 ? 1 - r(gate ? 1.689 : 1.456, gate ? 1.86 : 1.813) : grip
+  pose.hand = (d): Point => {
+    const dx = x - p.x,
+      dy = y - p.y
+    // Match the height of the two end grips as the kit rolls onto a banked bed.
+    const tilt = gate ? 0.245 * f.truck.grade * travel * d : 0
+    const end: Point = [
+      dx * c + dy * s - (gate ? 0.052 : 0.081) * reach,
+      dy * c - dx * s + (gate ? 0.269 : 0.278) * d,
+      z - p.z + 0.2 + tilt,
+    ]
+    if (d !== puller || (time < 1 && !brace))
+      return [
+        mix(end[0], 0.304, withdraw),
+        mix(end[1], d * (gate ? 0.367 : 0.299), withdraw),
+        mix(end[2], 1.215, withdraw) + 0.228 * Math.sin(Math.PI * withdraw),
+      ]
+    let handle: Point
+    if (gate) {
+      const angle = (latch * Math.PI) / 2,
+        cos = Math.cos(angle),
+        sin = Math.sin(angle)
+      const rim = 0.224 + 0.166 * ease(latch / 0.57)
+      const clear = 0.098 - 0.074 * ease((latch - 0.36) / 0.46)
+      const [u, v, h] = roadFrame(f.truck).place([
+        -2.114 - rim * sin - clear * cos,
+        0.145 + 0.146 * latch,
+        1.069 + rim * cos - clear * sin,
+      ])
+      handle = [(u - p.x) * c + (v - p.y) * s, (v - p.y) * c - (u - p.x) * s, h - p.z]
+    } else {
+      const back = slideTravel(latch)
+      handle = [
+        0.573 - slideOffset(latch, time < 1 ? 0.127 : 0.065) - 0.187 * r(1.412, 1.621),
+        side * (time < 1 ? 0.485 - back : Math.min(0.088, 0.742 - back)),
+        1.212 + f.z - p.z,
+      ]
+    }
+    const press = time < 1 ? first : r(1.084, 1.349)
+    return [
+      mix(end[0], handle[0], gate && time > 1 ? press * (1.86 - 0.86 * press) : press),
+      mix(end[1], handle[1], press) + d * (!gate && time > 1 ? -0.19 : 0.153) * Math.sin(press * Math.PI),
+      mix(end[2], handle[2], press) + (time > 1 ? 0.187 : 0.057) * Math.sin(press * Math.PI),
+    ]
+  }
+  return result
+}
+
+// Evaluate the pick and the set-down on the same path in reverse. The
+// bag stays put until the gloves have closed around the handles.
+export function bagPose(f: Flight, pose?: BoardingPose) {
+  const p = f.pilot,
+    bag = f.kit,
+    t = bag.transfer
+  const floor = { x: bag.x, y: bag.y, z: bag.z, yaw: bag.yaw }
+  const aboard = {
+    x: f.x + cabinX * Math.cos(f.yaw),
+    y: f.y + cabinX * Math.sin(f.yaw),
+    z: f.z + 0.888,
+    yaw: f.yaw - Math.PI / 2,
+  }
+  const d = f.truck
+  const bed = () => {
+    const [x, y, z] = roadFrame(d).place([-1.72, 0, 1.094])
+    return { x, y, z, yaw: Math.atan2(d.s, d.c) }
+  }
+  if (bag.place === 'truck' && !t?.time) return bed()
+  if (!t?.time && bag.place !== 'hands') return bag.place === 'ground' ? floor : aboard
+  const c = Math.cos(p.yaw),
+    s = Math.sin(p.yaw)
+  const bob = pose?.gait ? 0.52 * (pose.gait.height - 0.956) : 0
+  let x = p.x + 0.405 * c,
+    y = p.y + 0.405 * s,
+    z = p.z + 0.87 + bob,
+    yaw = p.yaw
+  let angleTurn = 0,
+    aim = 0
+  let grip = 1,
+    bend = 0,
+    sink = 0
+  if (t?.time) {
+    const time = motionTime(t)
+    if (throughDoor(t) || tailgate(t)) {
+      return stow(f, pose, t, time, z, tailgate(t) ? bed() : aboard)
+    } else {
+      const lift = ease((time - liftedAt) / (transferDuration(t) - liftedAt))
+      const reach = ease(time / 0.48)
+      // Bring the palms forward clear of the bent knees, then lower
+      // them onto the ends. Turn only once both grips are loaded.
+      aim = 1 - ease((time - 0.22) / 0.248)
+      const sweep = 0.084 * Math.sin(lift * Math.PI)
+      x = mix(floor.x, x, lift) + c * sweep
+      y = mix(floor.y, y, lift) + s * sweep
+      z = mix(floor.z, z, lift)
+      // The two ends are interchangeable. Turn by at most a quarter turn.
+      const angle = 2 * (bag.yaw - yaw)
+      angleTurn = 0.5 * Math.atan2(Math.sin(angle), Math.cos(angle)) * (1 - ease((time - 0.497) / 0.331))
+      yaw += angleTurn
+      grip = ease(time / (0.336 + 0.069 * Math.abs(Math.sin(angleTurn))))
+      bend = reach * (1 - lift)
+      sink = 0.421 * bend
+    }
+  }
+  if (pose) {
+    const endOn = Math.sin(angleTurn),
+      turn = Math.abs(endOn)
+    pose.duck += bend * 1.831
+    pose.hipX = (pose.hipX ?? 0) - (0.231 - 0.109 * turn) * bend
+    pose.kneeOut = mix(pose.kneeOut ?? 0, 0.487, ease(bend / 0.68))
+    pose.elbowDown = -1.215 * bend
+    pose.twist = (pose.twist ?? 0) + 0.156 * endOn * bend
+    if (pose.gait) pose.gait.height -= sink
+    pose.gripWeight = () => grip
+    pose.hand = (side): Point => {
+      const hold = 0.278,
+        u = 0.075 * side * endOn
+      const dx = x - p.x - side * hold * Math.sin(yaw) + u * Math.cos(yaw),
+        dy = y - p.y + side * hold * Math.cos(yaw) + u * Math.sin(yaw)
+      const target: Point = [
+        dx * c + dy * s + 0.12 * aim * (1 - Math.max(0, -side * endOn)),
+        dy * c - dx * s - 0.07 * side * aim,
+        z - p.z + 0.218 + (0.328 + 0.117 * turn) * aim + 0.043 * turn,
+      ]
+      return target
+    }
+  }
+  return { x, y, z, yaw }
+}
+
+export function drawBag(m: Mesh, model: Mesh, f: Flight, pose?: BoardingPose) {
+  const place = m.transform
+  const { x, y, z, yaw } = bagPose(f, pose)
+  if (f.kit.place === 'ground' && !f.kit.transfer && m.pixelsPerMetre < 4) {
+    const w = Math.max(0.21, 0.53 / m.pixelsPerMetre)
+    m.transform = (p) => p
+    const mat = m.material
+    m.material = 0
+    m.box(x - w, y - w, z, w * 2, w * 2, 0.29, 0xe23421)
+    m.material = mat
+    m.transform = place
+    return
+  }
+  const t = f.kit.transfer
+  if (f.kit.place === 'truck' || (t?.time && tailgate(t))) {
+    // Roll onto the bed during the lift. The first resting frame is
+    // identical to the last one in the pilot's hands.
+    const weight = t?.time ? ease((motionTime(t) - 0.688) / (stowedAt - 0.688)) : 1
+    const frame = roadFrame(f.truck, true, weight)
+    const [a, b, h] = frame.place([0, 0, 0])
+    m.transform = (point) => {
+      const [u, v, w] = frame.place(point)
+      return [x + u - a, y + v - b, z + w - h]
+    }
+  } else if (f.kit.place === 'aboard' && !f.kit.transfer?.time) {
+    m.transform = ([a, b, h]) => place([cabinX + b, -a, h - 0.562])
+  } else {
+    const c = Math.cos(yaw),
+      s = Math.sin(yaw)
+    m.transform = ([a, b, h]) => [x + c * a - s * b, y + s * a + c * b, z + h]
+  }
+  m.stamp(model)
+  m.transform = place
+}

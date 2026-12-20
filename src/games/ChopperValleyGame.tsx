@@ -1,0 +1,797 @@
+import {passengerAction} from './chopperValley/passenger'
+import { bagAction } from './chopperValley/supplies'
+import { hoseAction } from './chopperValley/hose'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { KeyboardDialog } from './hardVacuum/KeyboardDialog'
+import { fuelHint, powerHint } from './chopperValley/engine'
+import { hoverBlocker, initialFlight, dt, step } from './chopperValley/flight'
+import { pads as originalSites } from './chopperValley/valley'
+import {
+  flightCamera,
+  flightLook,
+  footCamera,
+  orbitPilot,
+  fixedRotation,
+  behind,
+  followRotation,
+  framing,
+  groundFollow,
+  nextZoom,
+} from './chopperValley/view'
+import { createRenderer } from './chopperValley/renderer'
+import { FLIGHT_PIXEL_SIZES, flightCanvasSizer, storedPixelSize, storePixelSize } from './chopperValley/resolution'
+import { AdaptiveLighting } from './jumping/adaptiveLighting'
+import { instruments, instrumentScale, type HudMessage } from './chopperValley/hud'
+import { nearLine } from './chopperValley/traversal'
+import {
+  collectivePosition,
+  createInput,
+  isNeutral,
+  onFoot,
+  truckSteer,
+  truckThrottle,
+} from './chopperValley/input'
+import { rotorSound } from './chopperValley/audio'
+import './chopperValley/flight.css'
+
+type Menu = 'Flying' | 'Paused' | 'Stopped' | 'Graphics unavailable'
+const defaults = {
+  wind: 0,
+  passengers: 0,
+  follow: true,
+  steep: false,
+  wide: false,
+  sound: true,
+}
+export default function ChopperValleyGame({
+  onExit,
+  region,
+  start,
+  onChooseValley,
+}: {
+  start: number
+  onChooseValley: () => void
+  onExit: () => void
+  region?: import('./chopperValley/region').Region
+}) {
+  const landingSites = region?.pads ?? originalSites
+  const valleyName = region?.name ?? 'Riverside'
+  const world = useRef<HTMLCanvasElement>(null),
+    overlay = useRef<HTMLCanvasElement>(null)
+  const [menu, setMenu] = useState<Menu>('Flying')
+  const [reason, setReason] = useState('')
+  const [driving, setDriving] = useState(false)
+  const [hover, setHover] = useState<'off' | 'on' | 'ground' | 'blocked'>('ground')
+  const [descent, setDescent] = useState('')
+  const [onFootMode, setOnFootMode] = useState(false)
+  const [engineOff, setEngineOff] = useState(true)
+  const [intro, setIntro] = useState(true)
+  const [message, setMessage] = useState<HudMessage>()
+  const [controllerActive, setControllerActive] = useState(false)
+  const [settings, setSettings] = useState(() => ({ ...defaults, pixelSize: storedPixelSize() }))
+  const [showPixels, setShowPixels] = useState(false)
+  const pixelLabel = settings.pixelSize ? `${settings.pixelSize}×` : 'Auto'
+  const options = useRef(settings)
+  const actions = useRef<{ pause: () => void; toggleHover: () => void; fly: (reset: boolean) => void }>({
+    pause: () => {},
+    toggleHover: () => {},
+    fly: () => {},
+  })
+  function change(next: Partial<typeof settings>) {
+    options.current = { ...options.current, ...next }
+    setSettings(options.current)
+  }
+  function cyclePixels() {
+    const index = FLIGHT_PIXEL_SIZES.indexOf(options.current.pixelSize)
+    const pixelSize = FLIGHT_PIXEL_SIZES[(index + 1) % FLIGHT_PIXEL_SIZES.length]
+    change({ pixelSize })
+    storePixelSize(pixelSize)
+  }
+  const cycleFromKeyboard = useEffectEvent(cyclePixels)
+  useEffect(() => {
+    const canvas = world.current!,
+      hud = overlay.current!,
+      c = hud.getContext('2d')!
+    let renderer: ReturnType<typeof createRenderer> | undefined
+    const resolution = new AdaptiveLighting()
+    const resize = flightCanvasSizer(canvas, c)
+    let audio: ReturnType<typeof rotorSound> | undefined
+    let silentContext: AudioContext | undefined
+    let mode: Menu = 'Flying',
+      f = initialFlight(region, start, true),
+      rotation = behind(f.yaw),
+      acc = 0,
+      last = 0,
+      frame = 0,
+      speedZoom = 0
+    let orbit = footCamera(rotation)
+    let overhead = false
+    let overheadHeld = false
+    let overheadBlend = 0
+    let look = flightLook()
+    let easeOverhead = flightCamera()
+    let followGround = groundFollow()
+    function toggleOverhead() {
+      if (f.pilot.mode === 'seated') overhead = !overhead
+    }
+    let destination = start === 1 ? 0 : 1
+    const cyclePad = () => {
+      destination = destination === landingSites.length - 1 ? -1 : destination + 1
+    }
+    let interact = false,
+      vehicle = false,
+      faceJump = false,
+      actionHeld = false
+    let vehicleHeld = false,
+      hoverHeld = false,
+      toggleHover = false
+    let active: string | undefined,
+      armed = false,
+      menuHeld = false,
+      showIntro = true
+    let sample = createInput()
+    let waiting = ''
+    let displayed: HudMessage | undefined
+    let pixelTimer = 0
+    function hidePixels() {
+      window.clearTimeout(pixelTimer)
+      pixelTimer = 0
+      setShowPixels(false)
+    }
+    const keys = new Set<string>()
+    function sound() {
+      if (options.current.sound && window.AudioContext) {
+        try {
+          audio ??= rotorSound(silentContext)
+          silentContext = undefined
+          audio.resume()
+        } catch {
+          // An unavailable output device must not interrupt controller polling.
+          options.current = { ...options.current, sound: false }
+          setSettings(options.current)
+        }
+      }
+    }
+    function screen(next: Menu) {
+      resolution.suspend()
+      hidePixels()
+      mode = next
+      setMenu(next)
+      keys.clear()
+      f.engine.cutoffTime = 0
+      f.engine.idlePress = 0
+      if (f.engine.stage === 'starting') f.engine.stage = 'off'
+      f.pilot.travel.lift = f.pilot.travel.buffer = 0
+      toggleHover = faceJump = vehicle = interact = false
+      sample = createInput()
+      waiting = ''
+      armed = false
+      acc = 0
+      last = 0
+      audio?.update(f, false)
+    }
+    function pause() {
+      if (mode === 'Flying') screen('Paused')
+    }
+    function fly(reset: boolean) {
+      if (mode === 'Graphics unavailable') return
+      if (reset) {
+        resolution.reset()
+        f = initialFlight(region, start, true)
+        setDriving(false)
+        setOnFootMode(false)
+        rotation = behind(f.yaw)
+        orbit = footCamera(rotation)
+        overhead = false
+        overheadBlend = 0
+        look = flightLook()
+        easeOverhead = flightCamera()
+        followGround = groundFollow()
+        speedZoom = 0
+        setReason('')
+        showIntro = true
+        setIntro(true)
+      }
+      sound()
+      screen('Flying')
+      hud.focus({ preventScroll: true })
+    }
+    function requestHover() {
+      if (mode === 'Flying' && f.pilot.mode === 'seated' && !f.grounded) toggleHover = true
+    }
+    actions.current = { pause, fly, toggleHover: requestHover }
+    function down(e: KeyboardEvent) {
+      if (e.repeat || e.altKey || e.ctrlKey || e.metaKey) return
+      if (e.code === 'KeyV' && (mode === 'Flying' || mode === 'Paused')) {
+        cycleFromKeyboard()
+        if (mode === 'Flying') {
+          setShowPixels(true)
+          window.clearTimeout(pixelTimer)
+          pixelTimer = window.setTimeout(hidePixels, 1500)
+        }
+        return
+      }
+      if (e.code === 'KeyP' && mode === 'Paused') {
+        fly(false)
+        return
+      }
+      if (e.code === 'KeyR' && mode === 'Stopped') {
+        fly(true)
+        return
+      }
+      if (mode !== 'Flying') return
+      if (e.code === 'Escape' || e.code === 'KeyP') {
+        pause()
+        return
+      }
+      if (e.code === 'KeyH') requestHover()
+      if (e.code === 'KeyF' && f.pilot.mode === 'seated') keys.add(e.code)
+      if (e.code === 'KeyI' && f.pilot.mode === 'seated') {
+        sound()
+        keys.add('powerPress')
+        keys.add(e.code)
+      }
+      if (e.code === 'KeyM') cyclePad()
+      if (e.code === 'KeyO') toggleOverhead()
+      if (e.code === 'KeyE') {
+        sound()
+        interact = true
+      }
+      if (e.code === 'KeyC' || e.code.startsWith('Shift')) keys.add(e.code)
+      if (f.pilot.mode !== 'seated' && (e.code === 'Space' || e.code === 'KeyQ')) {
+        e.preventDefault()
+        keys.add(e.code)
+        if (e.code === 'Space') keys.add('jumpPress')
+        if (e.code === 'KeyQ' && f.pilot.travel.mode === 'rappel') keys.add('dropPress')
+      }
+      if (e.code === 'KeyR') {
+        fly(true)
+        return
+      }
+      if (
+        ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)
+      ) {
+        e.preventDefault()
+        keys.add(e.code)
+        sound()
+      }
+    }
+    const up = (e: KeyboardEvent) => keys.delete(e.code)
+    function controller() {
+      let pads: Gamepad[] = []
+      try {
+        pads = [...(navigator.getGamepads?.() ?? [])].filter(
+          (p): p is Gamepad => !!p?.connected && p.mapping === 'standard',
+        )
+      } catch {
+        /* Keyboard only */
+      }
+      const id = (p: Gamepad) => p.index + ':' + p.id
+      const pad = pads.find((p) => id(p) === active) ?? pads[0]
+      const key = pad && id(pad)
+      const pressed = !!pad?.buttons[9]?.pressed
+      if (active !== key) {
+        if (active) pause()
+        active = key
+        setControllerActive(!!key)
+        armed = false
+        menuHeld = pressed
+      }
+      if (pressed && !menuHeld && document.hasFocus() && !document.hidden) {
+        if (mode === 'Paused') fly(false)
+        else pause()
+      }
+      menuHeld = pressed
+      if (!pad || mode !== 'Flying') return
+      if (!armed) armed = isNeutral(pad)
+      const bumper = !!pad.buttons[5]?.pressed
+      if (armed && bumper && !hoverHeld) requestHover()
+      hoverHeld = bumper
+      const viewButton = !!pad.buttons[11]?.pressed
+      if (armed && viewButton && !overheadHeld) toggleOverhead()
+      overheadHeld = viewButton
+      const door = !!pad.buttons[3]?.pressed
+      if (armed && door && !vehicleHeld) {
+        if (pad.buttons[2]?.pressed || keys.has('KeyC')) cyclePad()
+        else vehicle = true
+      }
+      vehicleHeld = door
+      // Keep a held grab from becoming a jump halfway up a ladder.
+      const action = !!pad.buttons[0]?.pressed
+      if (!action) faceJump = false
+      if (armed && action && !actionHeld && f.pilot.mode === 'walking') {
+        const p = f.pilot
+        if (
+          f.hose.transfer ||
+          f.hose.place !== 'pump' ||
+          hoseAction(f) ||
+          f.kit.transfer ||
+          bagAction(f) ||
+          passengerAction(f) ||
+          (p.travel.mode === 'ground' && !region && !pad.buttons[1]?.pressed && !keys.has('KeyQ') && nearLine(p))
+        ) interact = true
+        else {
+          faceJump = true
+          keys.add('jumpPress')
+        }
+      }
+      actionHeld = action
+      return armed ? pad : undefined
+    }
+    function graphics() {
+      try {
+        const gl = canvas.getContext('webgl2', { antialias: true, alpha: false })
+        if (!gl || gl.isContextLost()) throw Error('WebGL 2 is needed to fly.')
+        renderer = createRenderer(gl, region)
+        if (mode === 'Graphics unavailable') screen(f.stopped ? 'Stopped' : 'Paused')
+      } catch (error) {
+        setReason(String(error))
+        screen('Graphics unavailable')
+      }
+    }
+    function lost(e: Event) {
+      e.preventDefault()
+      renderer = undefined
+      setReason('Waiting for WebGL 2 to reconnect.')
+      screen('Graphics unavailable')
+    }
+    const hidden = () => {
+      if (document.hidden) pause()
+    }
+    function tick(now: number) {
+      frame = requestAnimationFrame(tick)
+      if (!renderer) return
+      const pad = controller()
+      const refuel = f.pilot.mode === 'seated' && (keys.has('KeyF') || !!pad?.buttons[1]?.pressed)
+      const { wide, wind, passengers, sound: enabled } = options.current
+      const w = window.innerWidth,
+        h = window.innerHeight
+      if (!w || !h) return
+      const resized = resize(
+        w,
+        h,
+        window.devicePixelRatio || 1,
+        resolution.reduced,
+        options.current.pixelSize,
+      )
+      if (resized) {
+        // Reserve at least the height of the pickup speedometer even on a short screen.
+        const height = Math.max(60, 90 * instrumentScale(w, h))
+        hud.parentElement!.style.setProperty('--instrument-height', height + 'px')
+      }
+      if (mode === 'Flying') {
+        // At 120 Hz controller polling is still useful, but avoid submitting
+        // identical geometry twice between the 60 Hz flight steps.
+        const firstFrame = !last
+        if (f.time === 0 && active) f.lever = 0
+        // Round elapsed time to the nearest flight tick. A 16.6/16.7 ms
+        // display cadence must not alternate between zero and two steps.
+        acc = firstFrame ? dt / 2 : acc + Math.min(0.1, (now - last) / 1000)
+        last = now
+        if (!firstFrame && !resized && acc < dt) return
+        // Count presented frames, excluding the extra controller polls at 120 Hz.
+        if (!document.hidden) resolution.observe(now)
+        while (acc >= dt) {
+          acc -= dt
+          const input = sample(keys, f.lever, armed ? pad : undefined)
+          waiting = input.waitForRelease
+            ? 'Release RT to switch from keys'
+            : pad &&
+                input.collectiveTarget === undefined &&
+                pad.buttons[7]?.value > 0.05 &&
+                !input.lever
+              ? 'Squeeze RT to match collective'
+              : ''
+          const power = keys.delete('powerPress') || keys.has('KeyI') || !!pad?.buttons[4]?.pressed
+          if (!audio && pad && (power || vehicle || interact || input.lever || input.collectiveTarget)) sound()
+          const inTruck = f.pilot.mode === 'driving'
+          const outside = f.pilot.mode !== 'seated'
+          const looking = !!input.look && f.pilot.mode === 'walking' && f.pilot.travel.mode === 'ground' && !f.kit.transfer && !f.hose.transfer
+          const inspecting = looking || !!orbit.eye
+          const walk = outside ? onFoot(keys, inspecting ? orbit.rotation : orbit, pad, f.pilot.travel.mode) : undefined
+          if (walk && inTruck) Object.assign(walk, { across: truckSteer(keys, pad), throttle: truckThrottle(keys, pad) })
+          if (walk && keys.delete('dropPress')) walk.drop = true
+          if (walk && (keys.delete('jumpPress') || (pad && faceJump))) walk.jump = true
+          const wasHovering = f.autoHover
+          const running = f.engine.stage === 'running'
+          if (inspecting) {
+            faceJump = false
+            keys.delete('Space')
+          }
+          step(f, { ...input, walk, interact, vehicle, toggleHover, inspecting, power }, wind, passengers)
+          toggleHover = false
+          if ((wasHovering && !f.autoHover && f.engine.stage === 'running') || (!running && f.engine.stage === 'running' && !outside)) {
+            // Start manual flight with a fresh collective input, even if
+            // RT was held through the power-up or released in hover.
+            sample = createInput()
+            keys.clear()
+            armed = false
+          }
+          if (inTruck !== (f.pilot.mode === 'driving')) setDriving(!inTruck)
+          vehicle = interact = false
+          if (outside !== (f.pilot.mode !== 'seated')) {
+            if (!outside) orbit = look.leave(options.current.follow ? rotation : fixedRotation)
+            setOnFootMode(!outside)
+            sample = createInput()
+            if (outside) {
+              // A held run trigger or movement key must never lift the helicopter.
+              keys.clear()
+              armed = false
+            }
+          }
+          if (walk) orbitPilot(orbit, f, walk, options.current.follow, dt, looking)
+          if (f.pilot.mode !== 'seated') {
+            overhead = false
+            if (look.view.tilt) look.step(undefined, dt, true)
+          } else if (outside) {
+            look.board(orbit, options.current.follow ? rotation : fixedRotation, options.current.steep)
+          } else look.step(input.look, dt)
+          overheadBlend = easeOverhead(overhead && !input.look, dt)
+          rotation = followRotation(rotation, f.yaw, dt)
+          speedZoom = nextZoom(f, speedZoom, dt)
+          if (showIntro && !f.grounded) {
+            showIntro = false
+            setIntro(false)
+          }
+          if (f.stopped) {
+            setReason(f.stopped)
+            screen('Stopped')
+            break
+          }
+        }
+        audio?.update(f, enabled && !f.stopped)
+      } else if (!resized) return
+      const view = framing(
+        f,
+        speedZoom,
+        w,
+        h,
+        wide,
+        options.current.steep,
+        f.pilot.mode !== 'seated' ? orbit.rotation : options.current.follow ? rotation : undefined,
+        f.pilot.mode !== 'seated' ? orbit.tilt : 0,
+        overheadBlend,
+        followGround,
+        f.pilot.mode === 'seated' || look.view.tilt ? look.view : undefined,
+        orbit.eye,
+      )
+      renderer.draw(f, view, wind, resolution.reduced)
+      const blocked = hoverBlocker(f)
+      const hoverHint = blocked && f.hoverHintUntil > f.time ? 'Auto-hover · ' + blocked : ''
+      const stage = f.engine.stage
+      const fuelMessage = f.pilot.mode === 'seated' && !f.crash ? fuelHint(f, !!active, refuel) : ''
+      const engineHint = f.pilot.mode === 'seated' && !f.crash &&
+        !(showIntro && (stage === 'off' || stage === 'running')) &&
+        (!f.touchdown || f.time - f.touchdown > 2.5 || (stage !== 'running' && stage !== 'stopping'))
+          ? powerHint(f, !!active)
+          : ''
+      const hint =
+        mode !== 'Flying'
+          ? ''
+          : fuelMessage || hoverHint || f.pilot.feedback
+            ? fuelMessage || hoverHint || f.pilot.feedback
+            : active && !armed
+              ? 'Release controls to fly'
+              : engineHint || (f.autoHover && f.pilot.mode === 'seated' && !refuel
+                ? !f.hoverAnchor
+                  ? 'Auto-hover · Settling'
+                  : (active ? 'Y / △' : 'E') + '  Rappel · 25 m line'
+                : waiting)
+      const chart = mode === 'Flying' && (keys.has('KeyC') || !!pad?.buttons[2]?.pressed)
+      const pickup = !f.autoHover && waiting && pad ? collectivePosition(pad.buttons[7]?.value ?? 0) : undefined
+      const target = refuel && !f.grounded ? 0 : destination
+      const next = instruments(c, f, view, passengers, hint, target, chart, pickup, !!active, region, !!pixelTimer)
+      // Most frames repeat the same prompt. Only update React when its content changes.
+      if (
+        next?.text !== displayed?.text ||
+        next?.tone !== displayed?.tone ||
+        next?.detail !== displayed?.detail ||
+        next?.softLanding !== displayed?.softLanding
+      ) {
+        displayed = next
+        setMessage(next)
+      }
+      if (f.rooms) {
+        hud.dataset.room = f.rooms.name
+        hud.dataset.storey = String(f.rooms.level)
+      }
+      hud.dataset.kit = f.kit.transfer?.action ?? f.kit.place
+      hud.dataset.hose = f.hose.transfer?.action ?? f.hose.place
+      if (!region) {
+        hud.dataset.truckSpeed = f.truck.speed.toFixed(2)
+        hud.dataset.truckX = f.truck.x.toFixed(2)
+        hud.dataset.truckY = f.truck.y.toFixed(2)
+      }
+      const status = f.grounded || f.crash ? 'ground' : f.autoHover ? 'on' : blocked ? 'blocked' : 'off'
+      if (hud.dataset.hover !== status) {
+        hud.dataset.hover = status
+        setHover(status)
+      }
+      if (hud.dataset.engine !== stage) {
+        hud.dataset.engine = stage
+        setEngineOff(stage === 'off')
+      }
+      hud.dataset.rpm = f.rpm.toFixed(3)
+      hud.dataset.fuel = f.engine.fuel.toFixed(3)
+      hud.dataset.cutoff = f.engine.cutoffTime.toFixed(2)
+      hud.dataset.pilot = f.pilot.mode
+      const motion = f.pilot.travel.mode
+      const descent = f.pilot.travel.parachute ? 'Parachute' : motion === 'rappel' ? 'On line' : ''
+      if (hud.dataset.descent !== descent) {
+        hud.dataset.descent = descent
+        setDescent(descent)
+      }
+      hud.dataset.motion = motion
+      hud.dataset.pilotZ = f.pilot.z.toFixed(2)
+      hud.dataset.pilotX = f.pilot.x.toFixed(2)
+      hud.dataset.pilotY = f.pilot.y.toFixed(2)
+      const hintState = next ? 'active' : ''
+      if (hud.dataset.hint !== hintState) hud.dataset.hint = hintState
+      hud.dataset.flight = f.stopped ? 'stopped' : f.crash ? 'crashing' : f.grounded ? 'landed' : 'flying'
+      const chartMode = chart ? 'valley' : 'local'
+      if (hud.dataset.chart !== chartMode) hud.dataset.chart = chartMode
+      hud.dataset.pad = landingSites[target]?.name ?? ''
+      hud.dataset.clearance = view.clearance.toFixed(2)
+      hud.dataset.collective = String(f.lever.toFixed(3))
+      hud.dataset.heading = String(f.yaw.toFixed(3))
+      hud.dataset.camera = view.transition > 0 && view.transition < 1 ? 'transition' : view.firstPerson ? 'first-person' : 'external'
+      hud.dataset.rotation = view.rotation.toFixed(3)
+      hud.dataset.elevation = Math.atan2(view.sin, view.cos).toFixed(3)
+    }
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    window.addEventListener('blur', pause)
+    document.addEventListener('visibilitychange', hidden)
+    canvas.addEventListener('webglcontextlost', lost)
+    canvas.addEventListener('webglcontextrestored', graphics)
+    frame = requestAnimationFrame((now) => {
+      graphics()
+      // Opening the audio device can stall the main thread for several
+      // frames. Do it during startup, leaving playback gated on input.
+      if (renderer && !audio && options.current.sound && window.AudioContext) {
+        try {
+          silentContext = new AudioContext()
+        } catch {
+          /* Retry on a user gesture. */
+        }
+      }
+      tick(now)
+    })
+    return () => {
+      cancelAnimationFrame(frame)
+      window.clearTimeout(pixelTimer)
+      renderer?.dispose()
+      audio?.dispose()
+      void silentContext?.close()
+      window.removeEventListener('keydown', down)
+      window.removeEventListener('keyup', up)
+      window.removeEventListener('blur', pause)
+      document.removeEventListener('visibilitychange', hidden)
+      canvas.removeEventListener('webglcontextlost', lost)
+      canvas.removeEventListener('webglcontextrestored', graphics)
+    }
+  }, [region, landingSites, start])
+  const paused = menu === 'Paused',
+    error = menu === 'Graphics unavailable'
+  return (
+    <main className="chopper-valley">
+      <canvas ref={world} className="chopper-valley-world" aria-hidden="true" />
+      <canvas ref={overlay} tabIndex={0} aria-label="Chopper Valley free flight" />
+      <header>
+        <div>
+          <strong>CHOPPER VALLEY</strong>
+          {driving ? (
+            'Pickup'
+          ) : descent ? (
+            descent
+          ) : onFootMode ? (
+            'On foot'
+          ) : (
+            valleyName
+          )}
+          {settings.wind > 0 && ' · W 4 m/s'}
+          {settings.passengers > 0 && ' · 3 aboard'}
+        </div>
+        {menu === 'Flying' && (
+          <span className="chopper-valley-flight-actions">
+            {!onFootMode && hover !== 'ground' && (
+              <button
+                aria-pressed={hover === 'on'}
+                disabled={hover === 'blocked'}
+                title={hover === 'blocked' ? 'Hold a steady, level hover first' : undefined}
+                aria-keyshortcuts="H"
+                onClick={() => {
+                  actions.current.toggleHover()
+                  overlay.current?.focus({ preventScroll: true })
+                }}
+              >
+                {controllerActive ? 'RB / R1' : 'H'} · Auto-hover{hover === 'on' && ' ✓'}
+              </button>
+            )}
+            <button onClick={() => actions.current.pause()}>Ⅱ Pause</button>
+          </span>
+        )}
+      </header>
+      {menu === 'Flying' && (message || showPixels || (intro && !onFootMode)) && (
+        <div className="chopper-valley-tip" data-tone={message?.tone}>
+          {message ? (
+            <>
+              {message.tone === 'danger' && (
+                <strong className="chopper-valley-danger">
+                  <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+                    <path fill="currentColor" d="M10.3 3a2 2 0 0 1 3.4 0l9.1 15.5A2 2 0 0 1 21.1 22H2.9a2 2 0 0 1-1.7-3.5Z" />
+                    <path stroke="#a21910" strokeWidth="2.5" strokeLinecap="round" d="M12 9v4.5M12 18v.1" />
+                  </svg>
+                  Danger
+                </strong>
+              )}
+              <div className="chopper-valley-prompt">
+                {message.text.split(/ {4,}/).map((part, index) => <span key={index}>{part}</span>)}
+              </div>
+              {message.detail && <span data-soft={message.softLanding}>{message.detail}</span>}
+            </>
+          ) : !showPixels && (
+            <div className="chopper-valley-intro">
+              {engineOff ? (
+                <>Hold <b>{controllerActive ? 'LB / L1' : 'I'}</b> to start the turbine</>
+              ) : (
+                <>
+                  <b>{controllerActive ? 'RT / R2' : 'W'}</b>{' '}
+                  {controllerActive
+                    ? settings.passengers
+                      ? 'Squeeze about three quarters'
+                      : 'Squeeze just past halfway'
+                    : 'Hold to raise collective'}{' '}
+                  to lift off
+                </>
+              )}
+              <br />
+              <b>Left stick · Arrows</b> Tilt &nbsp; <b>Right stick ↔ · A D</b> Turn &nbsp;{' '}
+              {engineOff ? <><b>{controllerActive ? 'Y / △' : 'E'}</b> Exit</> : 'Shut down before exit'}
+            </div>
+          )}
+          {showPixels && <output>Pixel size · {pixelLabel}</output>}
+        </div>
+      )}
+      {menu !== 'Flying' && (
+        <KeyboardDialog
+          globalMenu
+          label="Chopper Valley"
+          className={menu === 'Stopped' ? 'menu-overlay chopper-valley-wreck' : 'menu-overlay'}
+          focusKey={menu}
+          onClose={() => (paused ? actions.current.fly(false) : onExit())}
+        >
+          <section className="menu-surface">
+            <div className="chopper-valley-brief" data-controller-scroll>
+              <small>CHOPPER VALLEY / {valleyName.toUpperCase()}</small>
+              <h2>{menu === 'Stopped' ? reason : menu}</h2>
+              {menu === 'Stopped' ? null : error ? (
+                <p>{reason}</p>
+              ) : (
+                <>
+                  <dl>
+                    {driving ? (
+                      <>
+                        <dt>Drive / reverse</dt>
+                        <dd>RT / LT · W S</dd>
+                        <dt>Steer</dt>
+                        <dd>Left stick · A D</dd>
+                        <dt>Brake</dt>
+                        <dd>B · Space</dd>
+                        <dt>Exit</dt>
+                        <dd>Stop, then Y / △ · E</dd>
+                        <dt>Look</dt>
+                        <dd>Right stick</dd>
+                      </>
+                    ) : (
+                      <>
+                        <dt>Engine</dt>
+                        <dd>LB / L1 · I · Hold to start or stop, tap for flight RPM</dd>
+                        <dt>Fuel</dt>
+                        <dd>Hold B / ○ or F to find {landingSites[0].name}. Stop the rotors, then use A / × or E at the pump and filler.</dd>
+                        <dt>Autorotation</dt>
+                        <dd>Hold LB / L1 or I for 2 s in flight to cut fuel. Release early to cancel.</dd>
+                        <dt>Lift</dt>
+                        <dd>RT / R2 · W S</dd>
+                        <dt>Tilt</dt>
+                        <dd>Left stick · Arrows</dd>
+                        <dt>Turn</dt>
+                        <dd>Right stick ↔ · A D</dd>
+                        {!onFootMode && (
+                          <>
+                            <dt>Free look</dt>
+                            <dd>Hold LT / L2 · Right stick</dd>
+                          </>
+                        )}
+                        <dt>Hover</dt>
+                        <dd>RB / R1 · H</dd>
+                        <dt>Door</dt>
+                        <dd>Y / △ · E to enter or exit</dd>
+                        <dt>Rappel</dt>
+                        <dd>Y / △ · E · Left stick ↕ or S / W</dd>
+                        <dt>Move</dt>
+                        <dd>Left stick · WASD + Shift</dd>
+                        <dt>Jump / vault</dt>
+                        <dd>A / × · Space · Hold for height</dd>
+                        <dt>Climb</dt>
+                        <dd>A / × · E then ↑ ↓ · B / Q to drop</dd>
+                        <dt>{onFootMode ? 'Look' : 'Overhead'}</dt>
+                        <dd>{onFootMode ? 'Right stick · Hold LT / L2 for first person' : 'R3 · O'}</dd>
+                      </>
+                    )}
+                    <dt>Pad</dt>
+                    <dd>Hold X, tap Y · M</dd>
+                    <dt>Map</dt>
+                    <dd>Hold X / □ · C</dd>
+                  </dl>
+                  {driving ? (
+                    <p>Carry the medical bag to the tailgate to stow it.</p>
+                  ) : (
+                    <>
+                      <p>Squeeze RT halfway to hover empty. The white tick shows hover power.</p>
+                      <p>Hold a steady, level hover to enable auto-hover. The line ends at 25 m. Press B / Q to let go. The parachute opens on long drops.</p>
+                    </>
+                  )}
+                </>
+              )}
+            </div>
+            <div className="chopper-valley-actions">
+              {!error && (
+                <>
+                  {paused && (
+                    <button className="menu-button" onClick={() => actions.current.fly(false)}>
+                      {onFootMode ? 'Resume' : 'Resume flight'}
+                    </button>
+                  )}
+                  {paused && (
+                    <>
+                      <button className="menu-button" onClick={() => change({ follow: !settings.follow })}>
+                        View · {settings.follow ? 'Follow' : 'Fixed'}
+                      </button>
+                      <button className="menu-button" onClick={() => change({ wide: !settings.wide })}>
+                        Camera · {settings.wide ? 'Wide' : 'Close'}
+                      </button>
+                      <button className="menu-button" onClick={() => change({ steep: !settings.steep })}>
+                        {settings.follow ? 'Hover angle' : 'Elevation'} · {settings.steep ? '45°' : '35°'}
+                      </button>
+                      <button
+                        className="menu-button"
+                        aria-keyshortcuts="V"
+                        title="Press V during flight to cycle Auto, 1×, 2×, 3× and 4×"
+                        onClick={cyclePixels}
+                      >
+                        Pixel size · {pixelLabel}
+                        <kbd aria-hidden="true">V</kbd>
+                      </button>
+                      <button className="menu-button" onClick={() => change({ wind: settings.wind ? 0 : 4 })}>
+                        {settings.wind ? 'West wind · 4 m/s' : 'Calm air'}
+                      </button>
+                      <button
+                        className="menu-button"
+                        onClick={() => change({ passengers: settings.passengers ? 0 : 3 })}
+                      >
+                        {settings.passengers ? 'Three passengers' : 'Empty cabin'}
+                      </button>
+                      <button className="menu-button" onClick={() => change({ sound: !settings.sound })}>
+                        Sound · {settings.sound ? 'On' : 'Off'}
+                      </button>
+                    </>
+                  )}
+                  <button className="menu-button chopper-valley-reset" onClick={() => actions.current.fly(true)}>
+                    Reset to {landingSites[start].name}
+                  </button>
+                </>
+              )}
+              <button className="menu-button" onClick={onChooseValley}>
+                Choose valley and starting site
+              </button>
+              <button className="menu-button" onClick={onExit}>
+                Back to arcade
+              </button>
+            </div>
+          </section>
+        </KeyboardDialog>
+      )}
+    </main>
+  )
+}

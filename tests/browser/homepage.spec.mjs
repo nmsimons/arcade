@@ -13,6 +13,8 @@ for (const width of [320, 390, 768, 1280]) {
     expect(await page.evaluate(async () => (await document.fonts.load('850 24px Archivo')).length)).toBeGreaterThan(0)
     expect(await page.locator('.arcade-logo').evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true)
     await expect(page.locator('.arcade-choice')).toHaveCount(titles.length)
+    await expect(page.getByText(/Chopper Valley|Dish Jam/i)).toHaveCount(0)
+    await expect(page.locator('[data-menu-id="dishJam"], a[href*="dish-jam"], a[href*="chopper-valley"]')).toHaveCount(0)
     const version = page.locator('.arcade-footer .arcade-version')
     await expect(version).toBeVisible()
     await expect(version).toHaveText(/^v\d+\.\d+\.\d+(-preview)?$/)

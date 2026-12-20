@@ -26,7 +26,8 @@ try {
     )
     const [terrain, overlay] = document.querySelectorAll('canvas')
     const { renderSize } = await import(root + 'resolution.ts')
-    const size = renderSize(overlay.width, overlay.height, reduced)
+    const size = renderSize(overlay.width, overlay.height, reduced, window.devicePixelRatio)
+    terrain.style.imageRendering = 'pixelated'
     terrain.style.width = overlay.width + 'px'
     terrain.style.height = overlay.height + 'px'
     terrain.width = size.width
@@ -84,7 +85,7 @@ try {
         stepOperation(s, input, 1 / 60)
         s.cues.length = 0
         stepVehicleVisuals(v, [[s.jeep, 'jeep'], ...s.tanks.map((t) => [t, 'tank'])], 1 / 60, region)
-        const view = camera(s.jeep.pos, overlay.width, overlay.height)
+        const view = camera(s.jeep.pos, overlay.width, overlay.height, undefined, terrain)
         landscape.draw(view, s, v)
         drawOverlay(c, s, v, view, 'M', null)
       }

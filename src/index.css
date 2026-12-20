@@ -10,6 +10,14 @@
 @import "./games/bumperBall/bumperBall.css";
 @import "./games/urbanFire/urbanFire.css";
 
+.game-world { image-rendering: pixelated; }
+
+/* One HUD sample per CSS pixel. Preserve its edges at integer magnification
+   and let the browser smooth text at fractional display scales. */
+@media (resolution: 2dppx), (resolution: 3dppx), (resolution: 4dppx) {
+  .game-hud { image-rendering: pixelated; }
+}
+
 html,
 body,
 #root {

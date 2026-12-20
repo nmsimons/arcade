@@ -47,7 +47,7 @@ export function advanceFinale(f: Finale, dt: number, sound: Pick<ArmorSoundSyste
   return f.time >= f.duration
 }
 
-export function finaleView(f: Finale, w: number, h: number) {
+export function finaleView(f: Finale, w: number, h: number, surface?: HTMLCanvasElement) {
   const base = camera(f.origin, w, h)
   const t = f.time
   if (f.buses) {
@@ -59,12 +59,12 @@ export function finaleView(f: Finale, w: number, h: number) {
       offset.y = 0
     }
     const center = { x: mix(f.origin.x, 9210 + offset.x - 36, pan), y: mix(f.origin.y, 5600 + offset.y, pan) }
-    return { view: camera(center, w, h, mix(base.scale, Math.min(w / 470, h / 790), pan)), offset }
+    return { view: camera(center, w, h, mix(base.scale, Math.min(w / 470, h / 790), pan), surface), offset }
   }
   const target = f.blasts[0]?.pos ?? f.origin
   const pan = f.reduced ? 0 : smooth(t / 0.58) * (1 - smooth((t - 0.84) / 1.01))
   const center = { x: mix(f.origin.x, target.x, pan), y: mix(f.origin.y, target.y, pan) }
-  return { view: camera(center, w, h, base.scale * (1 + 0.47 * pan)) }
+  return { view: camera(center, w, h, base.scale * (1 + 0.47 * pan), surface) }
 }
 
 function wake(c: Context, offset: Vector2, t: number) {

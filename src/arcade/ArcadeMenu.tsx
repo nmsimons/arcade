@@ -1,7 +1,7 @@
 import { ArrowUpRight, Gamepad2, Play, Star } from 'lucide-react'
 import { KeyboardDialog } from '../games/hardVacuum/KeyboardDialog'
 import { useControlHints } from '../games/hardVacuum/controlHints'
-import { ARCADE_GAMES, MUSIC_APP_PATH } from './games'
+import { HOME_GAMES, MUSIC_APP_PATH } from './games'
 import { AccountSurface } from '../accounts/AccountSurface'
 import { getPlatform } from '../platform/runtime'
 import { LabLogo } from '../branding/LabLogo'
@@ -28,8 +28,8 @@ export function ArcadeMenu({ selectedIndex, onSelection, onPlay }: {
 }) {
   const { connected, hint } = useControlHints()
   const platform = getPlatform()
-  const [featured, ...games] = ARCADE_GAMES
-  const gameButton = (game: typeof ARCADE_GAMES[number], index: number) => (
+  const [featured, ...games] = HOME_GAMES
+  const gameButton = (game: typeof HOME_GAMES[number], index: number) => (
     <button key={game.id} data-menu-id={game.id} data-initial-focus={selectedIndex === index || undefined}
       aria-label={game.label} aria-describedby={`${game.id}-description`}
       onFocus={() => onSelection(index)} onClick={() => onPlay(game.path)}

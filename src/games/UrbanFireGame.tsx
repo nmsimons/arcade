@@ -77,13 +77,13 @@ function Arcade({
 
   return (
     <div ref={rootRef} className="relative w-screen h-screen overflow-hidden font-mono">
-      <canvas ref={terrainRef} aria-hidden="true" className="absolute inset-0 w-full h-full" />
+      <canvas ref={terrainRef} aria-hidden="true" className="game-world absolute inset-0 w-full h-full" />
       <canvas
         ref={canvasRef}
         tabIndex={-1}
         role="img"
         aria-label="Urban Fire battlefield"
-        className="absolute inset-0 outline-none"
+        className="game-hud absolute inset-0 outline-none"
       />
       {blocked && (
         <KeyboardDialog label={error} focusKey={error} className="urban-overlay" onClose={exitToGameSelect}>

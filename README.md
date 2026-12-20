@@ -1,6 +1,6 @@
 # Bring a Controller (React + TypeScript + Vite)
 
-A retro-style arcade with four featured games optimized for controllers. You can also play with a keyboard.
+A retro-style arcade with five featured games optimized for controllers. You can also play with a keyboard.
 
 ## Tech Stack
 
@@ -33,17 +33,23 @@ registrations, production configuration, security boundaries and live testing.
 - **No Exit** — arena shooter with force-field bounces
 - **Urban Fire** — top-down combat with tanks + helicopters
 - **Bumper Ball** — bumper-car soccer with quick games and double-elimination tournaments
+- [**Chopper Valley**](docs/chopper-valley-design.md) — fly a rescue helicopter, drive and explore the valley on foot
+- **Dish Jam** — load two dishwasher racks and get water to every dish
 - **Sling Load** — helicopter sling-load delivery / survival
 - **Hello World** — vector display “HELLO WORLD” screen
 - **L.A.B. Experiments (Leaps and Bounds)** — a timed, nonlethal puzzle platformer with local JSON levels and a level builder
+
+See [Game resolution and pixels](docs/game-resolution.md) for the suite’s rendering guidelines and vector exceptions.
 
 ## Controls
 
 **Arcade menu**
 
 L.A.B. Experiments is the featured game and initial selection, followed by Hard
-Vacuum, Bumper Ball and Urban Fire. Static WebP covers in `public/covers/` match
-the game paths. The selector doesn't start a renderer, audio or a save session.
+Vacuum, Bumper Ball and Urban Fire. Chopper Valley (`/chopper-valley`) and
+Dish Jam (`/dish-jam`) are available by direct link and stay off the homepage.
+Static WebP covers in `public/covers/` match the game paths.
+The selector doesn't start a renderer, audio or a save session.
 Piggy Banks Online links to the budgeting app in a separate tab.
 
 Connect a controller and press any button. Use the stick or D-pad to choose a
@@ -458,6 +464,31 @@ The region plan and narrative are documented in [the campaign notes](docs/hard-v
   and lead moving targets. Helicopters make passes at standoff range.
 
 See [the battlefield and enemy behavior notes](docs/urban-fire.md) for details and validation scenarios.
+
+**Dish Jam**
+
+Nine dishwasher puzzles at `/dish-jam`, from a mug and pan to a seven-piece
+load on two 4×4 racks. Water reaches the matching slot above an empty space,
+a pan handle or the grill plate's center vent. A cross marks a dry well.
+Every dish must fit and every well must get water. As you move a dish, green
+checks show where it fits. An amber crossed-out drop marks a blocked water
+path on both racks. You can still place the dish there. A red × marks an
+overlap or overhang that prevents placement.
+
+- Hold A / × to carry a dish with the D-pad or left stick. Release to place,
+  or tap once to pick up and again to place. LT / RT (L2 / R2) turn around
+  the slot you grabbed. X / □ also turns clockwise. Supported pads give a
+  short vibration on contact.
+- On the keyboard, use arrows / WASD to move, Enter / Space to lift or
+  place, and Q / R to turn left or right.
+- Y / △ or Tab cycles the counter, racks and Next load. While carrying,
+  switch to the counter and confirm to put a dish aside. B / ○ or Esc cancels.
+- Once the load is solved, press X / □ from anywhere to advance. On the
+  last load, the same button opens the load picker.
+- LB / RB or Z / Y undo and redo, including resets. Menu / Options or P
+  pauses. Choose a load from pause or click its title to switch or replay.
+- With a mouse or touchscreen, drag a dish or tap it and its destination. Tap
+  its counter space again to put it back. Progress lasts until you leave.
 
 **Bumper Ball**
 

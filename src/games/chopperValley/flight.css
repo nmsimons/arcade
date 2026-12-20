@@ -1,0 +1,387 @@
+.chopper-valley,
+.chopper-valley canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  outline: none;
+}
+.chopper-valley .chopper-valley-world {
+  image-rendering: pixelated;
+}
+.chopper-valley {
+  font:
+    600 13px/1.45 system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: #fff7df;
+  background: #102321;
+  user-select: none;
+}
+.chopper-valley header {
+  position: absolute;
+  inset: 16px 18px auto;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.chopper-valley header div,
+.chopper-valley header button,
+.chopper-valley-tip {
+  background: #0c201fee;
+  box-shadow: 0 2px 8px #08171026;
+  border: 1px solid #ffffff36;
+  border-radius: 6px;
+  padding: 9px 14px;
+}
+.chopper-valley header button {
+  pointer-events: auto;
+  cursor: pointer;
+}
+.chopper-valley header button:disabled {
+  cursor: not-allowed;
+  color: #b8c8c4;
+  background: #102321b8;
+  border-color: transparent;
+}
+.chopper-valley-flight-actions {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  white-space: nowrap;
+}
+.chopper-valley header button[aria-pressed='true'] {
+  color: #91f4ce;
+  border-color: currentColor;
+}
+.chopper-valley header strong,
+.chopper-valley small {
+  color: #ffbb51;
+  letter-spacing: 0.1em;
+  margin-right: 14px;
+}
+.chopper-valley-tip {
+  position: absolute;
+  bottom: calc(var(--instrument-height, 90px) + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  text-align: center;
+  width: max-content;
+  max-width: min(540px, 96%);
+  box-sizing: border-box;
+  line-height: 1.55;
+}
+.chopper-valley-tip span,
+.chopper-valley-tip output {
+  display: block;
+  white-space: pre-wrap;
+}
+.chopper-valley-prompt {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: 1.2em;
+  text-wrap: balance;
+}
+.chopper-valley-tip[data-tone='warning'],
+.chopper-valley-tip [data-soft='false'] {
+  color: #ffbb51;
+}
+.chopper-valley .chopper-valley-tip[data-tone='danger'] {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  padding: 0;
+  overflow: hidden;
+  color: #fff8e6;
+  background: #670f0e;
+  border: 2px solid #ffb19a;
+  box-shadow: 0 2px 10px #31050088;
+  font-size: clamp(13px, 1.6vw, 15px);
+  font-weight: 750;
+}
+.chopper-valley-danger {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  background: #c62617;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.chopper-valley-danger + .chopper-valley-prompt {
+  align-self: center;
+  padding: 9px 14px;
+  column-gap: 0.85em;
+}
+.chopper-valley-tip[data-tone='danger'] output {
+  grid-column: 1 / -1;
+  background: #0c201f;
+  font-size: 12px;
+}
+@media (max-width: 460px) {
+  .chopper-valley-danger {
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    padding: 6px 9px;
+    font-size: 11px;
+  }
+  .chopper-valley-danger + .chopper-valley-prompt {
+    padding: 6px 9px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .chopper-valley-tip[data-tone='danger'] {
+    animation: chopper-valley-danger 800ms ease-in-out 2;
+  }
+  @keyframes chopper-valley-danger {
+    45% {
+      background: #a21c12;
+      border-color: #fff4cf;
+      box-shadow: 0 0 0 5px #ff452b80, 0 0 24px #ff381ed9;
+    }
+  }
+}
+.chopper-valley-tip [data-soft='true'],
+.chopper-valley-tip output {
+  color: #91f4ce;
+}
+.chopper-valley-intro {
+  color: #c5d3cd;
+}
+.chopper-valley:has([data-chart='valley']) .chopper-valley-tip:has(.chopper-valley-intro) {
+  display: none;
+}
+.chopper-valley-tip b {
+  color: #ffcb71;
+}
+.chopper-valley .menu-overlay {
+  background: #07171190;
+}
+.chopper-valley .menu-surface {
+  max-width: 640px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  padding: 22px;
+}
+.chopper-valley h2 {
+  font: bold 28px system-ui;
+  margin: 5px 0 14px;
+}
+.chopper-valley p {
+  font: 15px/1.45 system-ui;
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+.chopper-valley .menu-button {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 8px;
+}
+@media (max-height: 530px) {
+  .chopper-valley-tip {
+    padding: 4px 8px;
+    font-size: 12px;
+  }
+  .chopper-valley header {
+    inset: 6px 8px auto;
+  }
+}
+@media (max-width: 540px) {
+  .chopper-valley-tip {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+  .chopper-valley header button {
+    padding: 7px 8px;
+  }
+  .chopper-valley header {
+    font-size: 11px;
+  }
+}
+
+.chopper-valley dl {
+  display: grid;
+  grid-template-columns: 12ch minmax(0, 1fr);
+  gap: 7px;
+  font-size: 12px;
+  margin-bottom: 20px;
+}
+.chopper-valley dt {
+  color: #91f4ce;
+  font-weight: 700;
+}
+.chopper-valley .chopper-valley-actions {
+  display: grid;
+  gap: 5px;
+}
+/* Keep every flight action on screen while the control reference scrolls. */
+.chopper-valley .menu-surface:has(dl) {
+  max-width: 770px;
+}
+.chopper-valley-brief:has(dl) {
+  max-height: calc(100dvh - 100px);
+  overflow-y: auto;
+  padding-right: 8px;
+  scrollbar-width: thin;
+}
+.chopper-valley .chopper-valley-actions button {
+  margin: 0;
+  min-height: 36px;
+  padding: 6px 4px;
+}
+@media (max-height: 550px) {
+  .chopper-valley-brief:has(dl) {
+    max-height: calc(100dvh - 40px);
+  }
+  .chopper-valley .menu-overlay {
+    padding: 6px;
+  }
+  .chopper-valley .menu-surface {
+    padding: 10px 16px;
+  }
+  .chopper-valley .chopper-valley-actions {
+    gap: 3px;
+  }
+  .chopper-valley .chopper-valley-actions button {
+    min-height: 30px;
+    padding: 4px;
+  }
+  .chopper-valley p {
+    font-size: 13px;
+  }
+}
+@media (min-width: 571px) and (max-height: 440px) {
+  .chopper-valley .chopper-valley-brief h2 {
+    font-size: 22px;
+    margin: 2px 0;
+  }
+  .chopper-valley dl {
+    gap: 4px;
+    margin: 4px 0 6px;
+  }
+  .chopper-valley p {
+    font-size: 12px;
+    margin: 0 0 4px;
+  }
+}
+@media (max-width: 570px) {
+  .chopper-valley .menu-surface:has(dl) .chopper-valley-actions {
+    grid-row: 1;
+  }
+  .chopper-valley .menu-surface {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .chopper-valley p {
+    font-size: 13px;
+  }
+  .chopper-valley .menu-overlay {
+    padding: 8px;
+  }
+}
+.chopper-valley .chopper-valley-wreck {
+  align-items: end;
+  background: #08181338;
+  padding: 0 10px min(4vh, 28px);
+}
+.chopper-valley .chopper-valley-wreck .menu-surface {
+  margin-block: auto 0;
+  width: min(96vw, 580px);
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  align-items: center;
+  padding: 12px 18px;
+}
+.chopper-valley .chopper-valley-wreck h2 {
+  font-size: clamp(16px, 3vw, 24px);
+  margin: 4px 0;
+}
+
+.chopper-valley header div {
+  border-left: 4px solid #ff942e;
+  color: #c1d4ca;
+}
+.chopper-valley header strong {
+  color: #fff4d6;
+  font-weight: 850;
+  letter-spacing: 0.075em;
+}
+.chopper-valley header button {
+  font: inherit;
+  color: #fff7df;
+}
+.chopper-valley header button:hover,
+.chopper-valley header button:focus-visible {
+  background: #23544e;
+}
+.chopper-valley .menu-surface {
+  color: #fff7df;
+  background: #102625;
+  border: 1px solid #86a99f80;
+  border-top: 4px solid #fba441;
+  border-radius: 10px;
+}
+.chopper-valley .chopper-valley-actions button {
+  color: #dfefe8;
+  background: #193633;
+  border: 1px solid #46605b;
+  border-radius: 5px;
+  font:
+    600 14px/1.2 system-ui,
+    sans-serif;
+}
+.chopper-valley .chopper-valley-actions .chopper-valley-reset {
+  margin-top: 6px;
+  color: #ffdb9b;
+}
+.chopper-valley .chopper-valley-actions kbd {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  padding: 1px 4px;
+  font: 600 11px/1.2 system-ui, sans-serif;
+}
+.chopper-valley .chopper-valley-actions button:first-child {
+  background: #266857;
+  font-weight: 750;
+  color: white;
+}
+.chopper-valley .chopper-valley-actions button:is(:hover, :focus, :focus-visible) {
+  color: #172623;
+  background: #ffbd58;
+  outline: 2px solid #fff3c7;
+  outline-offset: 0;
+}
+@media (max-height: 510px) {
+  .chopper-valley .chopper-valley-actions button {
+    font-size: 12px;
+    min-height: 26px;
+  }
+  .chopper-valley .chopper-valley-actions .chopper-valley-reset {
+    margin-top: 2px;
+  }
+}
+@media (max-width: 540px) {
+  .chopper-valley header {
+    inset: 10px 8px auto;
+    gap: 5px;
+  }
+  .chopper-valley header div,
+  .chopper-valley header button {
+    padding: 8px;
+  }
+  .chopper-valley header button {
+    white-space: nowrap;
+    align-self: start;
+  }
+}

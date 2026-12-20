@@ -1,0 +1,173 @@
+import { lazy, useEffect, useRef, useState } from 'react'
+import { ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight, Helicopter, Navigation } from 'lucide-react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { KeyboardDialog } from '../hardVacuum/KeyboardDialog'
+import { cruiseSpeed } from './flight'
+import { departureChart } from './riversideChart'
+import { boundary, pads } from './valley'
+import { chart } from './wattle/chart'
+import { survey, grove, tileSize } from './wattle/survey'
+import { rooms } from './wattle/rooms'
+import { tile } from './wattle/scenery'
+import { pads as wattlePads } from './wattle/plan'
+import riversideImage from './riverside.webp'
+import wattleImage from './wattle.webp'
+import './dispatch.css'
+
+const ChopperValleyGame = lazy(() => import('../ChopperValleyGame'))
+
+const wattleNotes: Record<string, string> = {
+  base: 'The apron opens onto a grass strip between the river and the highway. Follow the river south to town or cross Mill Bridge for the timber yard.',
+  hospital:
+    'Approach the roof over the east end of town. The stair tower and cooling plant are on the north side. The ambulance bay faces Hospital Road.',
+  mill: 'The roof overlooks the log yard on the freight side of the river. Keep clear of the cyclone on the east wall.',
+  works:
+    'The turbine hall and pump house stand between the pond circuit and the road south. Follow the tailrace to the road bridge.',
+  gorge:
+    'A grass bench above the gorge. Pick up the narrow trail behind the cabin and follow the east bank upstream.',
+  south:
+    'The last service road ends at the intake. From here the river winds north through the gorge to the pondage.',
+  lodge:
+    'The mountain road swings across the spur below the guest rooms. Land beside the lodge and follow the road down towards town.',
+  camp: 'A mess, bunkhouse and machinery shed at the end of the forestry road. The walking track climbs east towards Eagle Spur.',
+  spur: 'A small clearing near the high shelter. The nearest vehicle access is back at Timber Camp, several kilometres down the track.',
+  orchard:
+    'Rows of fruit trees on the east bank. The packing shed trucks use Orchard Bridge to reach the highway without going through town.',
+  stock:
+    'The northern station sits between fenced pasture and the through road. Follow the lane west to the stock barn and shearing shed.',
+  dairy:
+    'A working dairy on the western flats. The farm lane meets the highway between Mill Bridge and Orchard Bridge.',
+  pass: 'The western highway climbs through this saddle. The roadside shelter overlooks a clearing north of the road.',
+  hut: 'The last section from the forestry turnaround is on foot. Look for the cabin below the tree line on the southwest ridge.',
+}
+
+const riversideNotes: Record<string, string> = {
+  Riverside: 'Lift off beside the hangar and follow the river past the timber bridge. The rescue yard is a short walk from the pad.',
+  'Mill roof': 'Start on the mill roof across the river from the hangar. Follow the haul road north towards the logging camp.',
+  'East field': 'The landing circle sits just south of the river. Follow the road east to the shops and hospital.',
+  'Bush clinic': 'Start beside the clinic on the western edge of the settlement. Look northwest for the fire lookout.',
+  'Fire lookout': 'From the high pad, look southeast across the mill and the river to the hangar.',
+  Stockyard: 'Head north for Riverside or fly south over the paddocks to South muster.',
+  'District hospital': 'The rooftop pad overlooks town. Follow the river west to the bridge and Riverside.',
+  'Dam works': 'Start at the western end of the valley. Follow the water downstream towards the mill.',
+  'Logging camp': 'Fly south over the timber country to reach the mill and the bridge.',
+  'South muster': 'Cross the southern paddocks towards the stockyard. Riverside lies just beyond it.',
+  'River ferry': 'Follow the river upstream from the eastern end of the valley. The hospital roof marks the town.',
+}
+
+const wattle = { ...survey, rooms, chart, grove, tile, tileSize }
+const valleys = [
+  {
+    id: 'riverside', name: 'Riverside', image: riversideImage, boundary, chart: departureChart,
+    sites: pads.map(p => ({ ...p, id: p.name.toLowerCase().replaceAll(' ', '-'), note: riversideNotes[p.name] })),
+    scale: 200, region: undefined,
+  },
+  {
+    id: 'wattle', name: survey.name, image: wattleImage, boundary: survey.boundary, chart,
+    sites: wattlePads.map(p => ({ ...p, note: wattleNotes[p.id] })),
+    scale: 1000, region: wattle,
+  },
+]
+type Valley = (typeof valleys)[number]
+
+function Dispatch({ initial, start, onExit }: { initial: Valley; start: number; onExit: () => void }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  const [valley, choose] = useState(initial)
+  const [starts, setStarts] = useState({ [initial.id]: start })
+  const { sites, boundary, scale } = valley
+  const index = starts[valley.id] ?? 0
+  const select = (i: number) => setStarts({ ...starts, [valley.id]: (i + sites.length) % sites.length })
+  const site = sites[index]
+  const metres = Math.hypot(site.x, site.y)
+  const seconds = Math.round((index ? metres : boundary * 2) / cruiseSpeed)
+  const path = '/chopper-valley/' + valley.id + (index ? '?start=' + site.id : '')
+  useEffect(() => {
+    const c = ref.current!.getContext('2d')!
+    const zoom = c.canvas.width / (2 * boundary)
+    c.setTransform(zoom, 0, 0, zoom, boundary * zoom, boundary * zoom)
+    c.clearRect(-boundary, -boundary, 2 * boundary, 2 * boundary)
+    valley.chart(c, zoom)
+  }, [boundary, valley])
+  return (
+    <KeyboardDialog className="valley-dispatch" label="Chopper Valley" globalMenu focusKey="dispatch" onClose={onExit}>
+      <main>
+        <aside data-menu-grid>
+          <header>
+            <small><Helicopter size={24} /> CHOPPER VALLEY</small>
+            <button data-slot="back" onClick={onExit}><ArrowLeft size={16} /> Arcade</button>
+          </header>
+          <h1>Choose a valley</h1>
+          <div className="valley-choices">
+            {valleys.map(v => (
+              <button key={v.id} data-slot="valley" data-initial-focus={v === initial || undefined}
+                aria-label={v.name} aria-pressed={valley === v} onClick={() => choose(v)}>
+                <img src={v.image} alt="" width="512" height="256" />
+                <strong>{v.name}</strong>
+                <span>{(v.boundary * 2 / 1000).toFixed(1)} km across</span>
+                {valley === v && <Check size={20} strokeWidth={3} />}
+              </button>
+            ))}
+          </div>
+          <label htmlFor="departure-site">Starting site</label>
+          <div className="valley-site">
+            <button data-slot="previous" aria-label="Previous starting site" onClick={() => select(index - 1)}>
+              <ChevronLeft />
+            </button>
+            <select id="departure-site" value={index} onChange={e => select(Number(e.target.value))}
+              onKeyDown={e => { if (e.key !== 'Tab') e.stopPropagation() }}>
+              {sites.map((p, i) => <option key={p.id} value={i}>{p.name}</option>)}
+            </select>
+            <button data-slot="next" aria-label="Next starting site" onClick={() => select(index + 1)}>
+              <ChevronRight />
+            </button>
+          </div>
+          <p aria-live="polite"><span className="sr-only">{site.name}. </span>{site.note}</p>
+          <dl>
+            {index === 0 ? (
+              <>
+                <div><dt>Starting sites</dt><dd>{sites.length}</dd></div>
+                <div><dt>Valley width</dt><dd>{(boundary * 2).toLocaleString('en-US')} m</dd></div>
+              </>
+            ) : (
+              <>
+                <div><dt>Above base</dt><dd>{site.z} m</dd></div>
+                <div><dt>From base</dt><dd>{metres < 1000 ? Math.round(metres) + ' m' : (metres / 1000).toFixed(2) + ' km'}</dd></div>
+              </>
+            )}
+            <div><dt>{index ? 'At cruise' : 'Across at cruise'}</dt><dd>
+              {seconds >= 60 && Math.floor(seconds / 60) + ' min '}{seconds % 60 > 0 && seconds % 60 + ' sec'}
+            </dd></div>
+          </dl>
+          <Link data-menu-link to={path} className="valley-fly">Start flight <ArrowRight size={20} /></Link>
+        </aside>
+        <section aria-label={valley.name + ' starting sites'}>
+          <canvas ref={ref} width={1440} height={1440} aria-hidden="true" />
+          {sites.map((p, i) => (
+            <button key={p.id} data-slot="pin" data-menu-secondary
+              className={'valley-pin' + (p.x > boundary * 0.55 || p.id === 'mill' ? ' west' : '') +
+                (valley.id === 'riverside' && ['riverside', 'fire-lookout', 'bush-clinic'].includes(p.id) ? ' west' : '') +
+                (p.id === 'district-hospital' ? ' north' : '')}
+              style={{ left: 50 + (50 * p.x) / boundary + '%', top: 50 + (50 * p.y) / boundary + '%' }}
+              aria-label={p.name === 'Riverside' ? 'Riverside pad' : p.name} aria-pressed={index === i} onClick={() => select(i)}>
+              <span>{p.name}</span>
+            </button>
+          ))}
+          <b><Navigation size={12} fill="currentColor" /> N</b>
+          <em style={{width: 50 * scale / boundary + '%'}}>{scale === 1000 ? '1 km' : '200 m'}</em>
+        </section>
+      </main>
+    </KeyboardDialog>
+  )
+}
+
+export default function ChopperValley({ onExit }: { onExit: () => void }) {
+  const { valley } = useParams()
+  const [query] = useSearchParams()
+  const navigate = useNavigate()
+  const selected = valleys.find(v => v.id === valley)
+  const initial = selected ?? valleys[0]
+  const start = Math.max(0, initial.sites.findIndex(p => p.id === query.get('start')))
+  if (!selected || query.has('chart')) return <Dispatch initial={initial} start={start} onExit={onExit} />
+  return <ChopperValleyGame key={start} onExit={onExit} region={selected.region} start={start}
+    onChooseValley={() => navigate('?chart&start=' + selected.sites[start].id, { replace: true })} />
+}

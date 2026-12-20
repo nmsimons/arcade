@@ -1,5 +1,73 @@
 # LAB performance notes
 
+## Exit II tower daylight while the lift runs
+
+The crate on the top right pressure plate holds two gates open and powers the
+lift. The lift can keep moving as the camera follows the player outside. A
+benchmark that jumps over the plate or leaves the crate against the shut gate
+misses the expensive part of the route.
+
+The tower has 28 daylight samples. Moving the lift used to rebuild the
+level's combined outline, reconstruct paths for nearby openings and repaint a
+rectangle that often touched all 28 samples. Even a tiny change sent the
+entire ambient canvas to WebGL. In a 1600×900 view, freezing that field saved
+about 1.2 ms of main-thread work per frame. Removing the lamps alone saved
+about 0.3 ms.
+
+The renderer now keeps terrain shadows, clips the affected area to daylight's
+reach and checks for intervening floors. It sends only the changed pixels to
+the 3D texture. Moving the retained camera rectangle, losing the texture or
+missing a revision requires a full upload. The daylight browser test compares
+the updated pixels with fresh renders and reads the WebGL result back.
+
+### Measurements
+
+Chrome 159 on an Apple M5 Pro, 1920×1080 at DPR 2, default two-device-pixel
+art and adaptive quality disabled. The baseline was the L.A.B. renderer at
+`75a821fe`. Each row gives the median of three five-second episodes per build,
+interleaved. The frame timing excludes the first second of input. All timed
+frames were drawn by the 3D renderer.
+
+| Measurement | Before | After |
+| --- | ---: | ---: |
+| Native frame rate | 60 fps | 60 fps |
+| Native CPU time per frame, median / p95 | 6.2 / 8.5 ms | 5.1 / 7.3 ms |
+| Frame rate with 2.5× CPU slowdown | 45.4 fps | 57.8 fps |
+| Slow CPU time per frame, median / p95 | 19.4 / 32.6 ms | 13.7 / 21.5 ms |
+| Slow CPU frame intervals over 1.5 refreshes per episode | 66 | 11 |
+
+One separate native trace per build measured 23.3 → 0.85 MiB of WebGL uploads
+per animation frame and 25.5% → 15.6% GPU process busy time. Upload sizes
+count submitted pixels. Drivers may copy a different number of bytes.
+The stressed runs still missed refreshes. The harness exercises the departure
+from a prepared switch state and does not replay the whole campaign.
+
+### Reproducing the crossing
+
+Build each revision with `node scripts/profile-jumping-level.mjs --build <dir> --readable`.
+Use the same snapshot and profiler for both. This prepares a copy with the
+crate already holding the switch and starts the player just to its right.
+
+```sh
+mkdir -p .local/perf
+node --input-type=module <<'JS'
+import { writeFileSync } from 'node:fs'
+import level from './public/levels/jumping/exit2.jump-level.json' with { type: 'json' }
+level.props.find(p => p.kind === 'box' && p.y === 1935 && p.x === 9635).x = 9500
+writeFileSync('.local/perf/exit-load.json', JSON.stringify(level))
+JS
+node scripts/profile-jumping-level.mjs exit2.jump-level.json \
+  --snapshot .local/perf/exit-load.json --sections 9570:1935 \
+  --bundle base=.local/perf/exit-base --bundle fixed=.local/perf/exit-v2 \
+  --renderer base=3d --renderer fixed=3d --browser chrome \
+  --sizes 1920x1080@2 --episodes 3 --seconds 5 --trace
+```
+
+Replace `--trace` with `--cpu-rate 2.5` for a separate main-thread stress run.
+Throttling starts after the level loads and leaves GPU speed alone. WebGL
+uploads and allocation counts use distinct animation frames as the denominator.
+Multiple callbacks can run in one frame.
+
 ## December 14, 2026: the 3D renderer's out-of-view pass
 
 Measured and written up with the reference laptop's other passes, in

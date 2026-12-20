@@ -82,7 +82,7 @@ function panel(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h
 
 type ArcadeDisplay = Battlefield & { bullets: Bullet[]; progress: { armor: number; weapon: number } }
 export function drawInstruments(ctx: CanvasRenderingContext2D, field: Display | ArcadeDisplay, width: number, height: number,
-  scale: number, score: number, wave: number, mission?: Mission) {
+  scale: number, score: number, wave: number, mission?: Mission, center = field.jeep.pos) {
   const loadout = 'progress' in field ? field.progress : undefined
   const { jeep, tanks, helicopters } = field
   ctx.save()
@@ -101,14 +101,14 @@ export function drawInstruments(ctx: CanvasRenderingContext2D, field: Display | 
     if (actor.state === 'exploding') continue
     if (actor.state === 'incoming') inbound++
     else active++
-    if (jeep.state === 'active') drawThreat(ctx, actor, (actor.pos.x-jeep.pos.x)*scale, (actor.pos.y-jeep.pos.y)*scale, width, height, scale)
+    if (jeep.state === 'active') drawThreat(ctx, actor, (actor.pos.x-center.x)*scale, (actor.pos.y-center.y)*scale, width, height, scale)
   }
 
   const rest = mission?.phase === 'resupply'
   const damaged = jeep.health < JEEP_MAX_HEALTH
   const critical = jeep.health <= 1
   function supply(item: ArmorUpgrade, color: string, medical: boolean) {
-    const dx = (item.pos.x - jeep.pos.x)*scale, dy = (item.pos.y - jeep.pos.y)*scale
+    const dx = (item.pos.x - center.x)*scale, dy = (item.pos.y - center.y)*scale
     const { x, y, edge } = bearing(dx, dy, width, height, 18*scale + 8)
     if (!edge && item.arrival && !item.arrival.landed) return
     ctx.save()

@@ -40,6 +40,7 @@ export function mountArcade(
     buttons = controller.layout.buttons
   let finale: Finale | undefined
   const keys = new Set<string>()
+  let dpr = 1
   const adaptive = new AdaptiveLighting()
   let resolution: Resolution = 'Auto'
   try {
@@ -80,11 +81,12 @@ export function mountArcade(
   }
   function resize() {
     adaptive.suspend()
-    overlay.width = root.clientWidth
-    overlay.height = root.clientHeight
-    const size = renderSize(overlay.width, overlay.height, reduced())
-    terrain.width = size.width
-    terrain.height = size.height
+    dpr = window.devicePixelRatio || 1
+    if (overlay.width !== root.clientWidth) overlay.width = root.clientWidth
+    if (overlay.height !== root.clientHeight) overlay.height = root.clientHeight
+    const size = renderSize(overlay.width, overlay.height, reduced(), dpr)
+    if (terrain.width !== size.width) terrain.width = size.width
+    if (terrain.height !== size.height) terrain.height = size.height
     renderer?.resizeShadow(size.shadow)
     dirty = true
   }
@@ -257,15 +259,16 @@ export function mountArcade(
         scrollDialog(dialog, pad.scroll * 450 * delta)
       }
     }
+    if (dpr !== (window.devicePixelRatio || 1)) resize()
     if (mode !== 'playing' || !focused) adaptive.suspend()
     else if (resolution === 'Auto' && !adaptive.reduced && adaptive.observe(now)) resize()
     if (dirty && renderer && mode !== 'menu') {
       if (finale && (mode === 'finale' || mode === 'victory')) {
-        const { view } = finaleView(finale, overlay.width, overlay.height)
+        const { view } = finaleView(finale, overlay.width, overlay.height, terrain)
         renderer.draw(view, s, s.visuals)
         drawFinale(c, finale, view)
       } else {
-        const view = camera(s.jeep.pos, overlay.width, overlay.height)
+        const view = camera(s.jeep.pos, overlay.width, overlay.height, undefined, terrain)
         renderer.draw(view, s, s.visuals)
         drawArcade(c, s, view)
       }

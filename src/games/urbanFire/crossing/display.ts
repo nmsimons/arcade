@@ -156,7 +156,7 @@ export function drawOverlay(
 ) {
   const { width: w, height: h } = c.canvas
   const { jeep: j, progress: p } = s
-  const { x, y } = j.pos
+  const { x, y } = view.center
   const { project, scale } = view
   const visible = (a: Vector2) => inView(view.bounds, a, 95)
   const { target } = order(s)

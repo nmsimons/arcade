@@ -1,0 +1,46 @@
+# Chopper Valley sound credits
+
+The pickup and pilot use short edits of field recordings from Freesound. Each creator released their recording under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The game plays local files, with no requests to Freesound.
+
+## Pickup V8
+
+[v8.mp3](../src/games/chopperValley/v8.mp3) contains four mono loops. The [pickup engine](../src/games/chopperValley/v8.ts) blends them according to revs and throttle. Each loop has 100 ms of its own tail before the start and 100 ms of its head after the end to accommodate decoder padding. Keep the loop points in sync with the edits.
+
+| Loop | Recording | Creator |
+| --- | --- | --- |
+| Idle and low revs | [Chevrolet Caprice](https://freesound.org/people/romanholtwick/sounds/391671/) | romanholtwick |
+| High revs | [Big Block V8 Rev 2](https://freesound.org/people/Henaway/sounds/127981/) | Henaway |
+| Exhaust | [v8 engine rev](https://freesound.org/people/overmedium/sounds/651534/) | overmedium |
+
+The low and high revs were resampled along the original pitch sweep. The higher register and exhaust use overlapping sections of the revs with their levels evened out across frequency bands to sustain a steady throttle. Passing traffic and the pickup's fallback sound use the [synthesised motor](../src/games/chopperValley/motor.ts).
+
+## Pilot
+
+The mono recording bank is [pilot.mp3](../src/games/chopperValley/pilot.mp3). Its [cue table](../src/games/chopperValley/foley.ts) gives the start time, spacing between takes in milliseconds and take count. Change both files together when replacing a recording. [The pilot sound code](../src/games/chopperValley/pilotAudio.ts) selects the take, pitch and level when the animation or physics reaches a contact.
+
+| Game sound | Recording | Creator |
+| --- | --- | --- |
+| Boot soles | [Footsteps Mountain Boots Rock Walk Sequence Mono](https://freesound.org/people/Nox_Sound/sounds/558472/) | Nox_Sound |
+| Heel strikes | [Footsteps Mountain Boots Tile Mono](https://freesound.org/people/Nox_Sound/sounds/555868/) | Nox_Sound |
+| Stone | [Hiking Boot Footsteps on Stone](https://freesound.org/people/Fission9/sounds/521590/) | Fission9 |
+| Grass | [Hiking Boot Footsteps on Grass](https://freesound.org/people/Fission9/sounds/521587/) | Fission9 |
+| Grass | [Footsteps Mountain Boots Grass Mono](https://freesound.org/people/Nox_Sound/sounds/556042/) | Nox_Sound |
+| Gravel | [Hiking Boot Footsteps on Gravel](https://freesound.org/people/Fission9/sounds/521588/) | Fission9 |
+| Dirt | [Footsteps Boots Gritty Ground Stones Leaves Mono](https://freesound.org/people/Nox_Sound/sounds/530384/) | Nox_Sound |
+| Timber and hand contacts | [Hiking Boot Footsteps on Wooden Planks](https://freesound.org/people/Fission9/sounds/521589/) | Fission9 |
+| Timber | [Footsteps Boots Wood Mono](https://freesound.org/people/Nox_Sound/sounds/533044/) | Nox_Sound |
+| Metal | [Footsteps on Metal](https://freesound.org/people/IENBA/sounds/698697/) | IENBA |
+| Ladder and running boards | [Climbing Metal Ladder hands and feet](https://freesound.org/people/DeqstersLab/sounds/767343/) | DeqstersLab |
+| Jump, landing and scuff | [Footsteps Mountain Boots Rock Jump Sequence Mono](https://freesound.org/people/Nox_Sound/sounds/558477/) | Nox_Sound |
+| Jacket | [Foley Clothes Jacket Whoosh Sequence Stereo](https://freesound.org/people/Nox_Sound/sounds/495390/) | Nox_Sound |
+| Gloves | [Cloth Grabbing](https://freesound.org/people/j1987/sounds/237047/) | j1987 |
+| Rope tension | [rope leathery creaking](https://freesound.org/people/vestibule-door/sounds/664929/) | vestibule-door |
+| Rope catching | [ROPE GOES TIGHT](https://freesound.org/people/dansotak/sounds/137711/) | dansotak |
+| Sliding rope | [Rope Sliding](https://freesound.org/people/cmilo1269/sounds/491960/) | cmilo1269 |
+| Harness | [Carabiner Attach to Harness](https://freesound.org/people/Kinoton/sounds/399926/) | Kinoton |
+| Clipping in | [Karabiner Click 01](https://freesound.org/people/Rudmer_Rotteveel/sounds/457457/) | Rudmer_Rotteveel |
+| Entering water | [Jumping to a Lake](https://freesound.org/people/lurpsis/sounds/444015/) | lurpsis |
+| Swim strokes | [Water Paddle med 012](https://freesound.org/people/EpicWizard/sounds/316591/) | EpicWizard |
+| Swim strokes | [Water Splashes](https://freesound.org/people/alegemaate/sounds/364701/) | alegemaate |
+| Door and latch | [Vehicle Car Peugeot Bipper Door Open Close Mono](https://freesound.org/people/Nox_Sound/sounds/558146/) | Nox_Sound |
+| Door and latch | [Truck Door Open and Close](https://freesound.org/people/Jofae/sounds/361823/) | Jofae |

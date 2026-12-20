@@ -1,0 +1,381 @@
+import { pilotSounds } from './pilotAudio.ts'
+import { motors } from './motor.ts'
+import { tyreSounds } from './tyreAudio.ts'
+import { pickupEngine } from './v8.ts'
+import type { Flight } from './flight'
+import { creek, bank, dam, ground, randomStream } from './valley.ts'
+
+// Follow the listener out of the cabin. Rotor pitch and wash still belong
+// to the aircraft, even if the pilot walks all the way to the water.
+export function listeningPosition(f: Flight) {
+  const p = f.pilot
+  const x = f.x + p.focus * (p.x - f.x),
+    y = f.y + p.focus * (p.y - f.y),
+    z = f.z + p.focus * (p.z - f.z)
+  const distance = Math.hypot(x - f.x, y - f.y, z - f.z)
+  const edge = f.region ? (f.region.riverDistance?.(x, y) ?? Infinity) : Math.abs(y - creek(x)) - bank(x)
+  const falls = f.region ? 0 : Math.max(0, 1 - Math.hypot(x - dam.x, y - dam.y, z - 9) / 84)
+  const low = Math.max(0, 1 - Math.abs(z - (f.region?.ground ?? ground)(x, y)) / 14)
+  return {
+    proximity: 1 / Math.sqrt(1 + (distance / 6) ** 2),
+    wet: Math.max(0, 1 - Math.max(0, edge) / 6),
+    falls,
+    low,
+  }
+}
+
+// An integral number of rotor revolutions keeps the loop seamless. Each
+// blade passage excites a short low resonance and a burst of filtered air.
+export function rotorLoop(rate: number) {
+  const turns = 17,
+    samples = Math.round((turns * rate * 2 * Math.PI) / 35)
+  const data = new Float32Array(samples),
+    rand = randomStream(8395)
+  let rumble = 0,
+    air = 0
+  for (let i = 0; i < samples; i++) {
+    const rev = (i * turns) / samples,
+      blade = rev * 4
+    const phase = blade % 1,
+      pulse = Math.exp(-phase * 5) * Math.min(1, phase * 50)
+    const beat = 1 + 0.32 * Math.cos(rev * 2 * Math.PI)
+    const noise = rand() * 2 - 1
+    air += (noise - air) * 0.22
+    rumble += (air - rumble) * 0.04
+    data[i] =
+      Math.sin(blade * 4 * Math.PI) * 0.055 +
+      pulse * beat * (0.26 * Math.sin(phase * 7 * Math.PI) + 0.54 * air) +
+      rumble * 0.56 +
+      // Casing and tail rotor harmonics follow the rotor through spin-down.
+      Math.sin(2 * Math.PI * rev * 13) * 0.027 * beat +
+      Math.sin(2 * Math.PI * rev * 47) * 0.011 +
+      Math.sin(2 * Math.PI * rev * 24) * pulse * 0.05
+  }
+  return data
+}
+
+// Keep impacts and the outside world audible through rotor spin-down.
+// The graph can also be rendered on an offline context for mix checks.
+export function flightMix(ctx: BaseAudioContext) {
+  const master = ctx.createGain()
+  master.gain.value = 0
+  master.connect(ctx.destination)
+  function channel(output: AudioNode = master) {
+    const g = ctx.createGain()
+    g.gain.value = 0
+    g.connect(output)
+    return g
+  }
+  const engine = channel()
+  const data = rotorLoop(ctx.sampleRate)
+  const buffer = ctx.createBuffer(1, data.length, ctx.sampleRate)
+  buffer.copyToChannel(data, 0)
+  const rotor = ctx.createBufferSource(),
+    filter = ctx.createBiquadFilter()
+  filter.type = 'lowpass'
+  rotor.buffer = buffer
+  rotor.loop = true
+  rotor.connect(filter).connect(engine)
+  rotor.start()
+  const turbine = ctx.createOscillator(),
+    tone = ctx.createGain()
+  tone.gain.value = 0
+  turbine.connect(tone).connect(master)
+  turbine.start()
+
+  const grit = ctx.createBuffer(2, Math.floor(ctx.sampleRate * 2.7), ctx.sampleRate)
+  const rand = randomStream(9823)
+  for (let i = 0; i < 2; i++) {
+    const samples = grit.getChannelData(i)
+    for (let k = 0; k < samples.length; k++) samples[k] = rand() * 2 - 1
+  }
+  function air(frequency: number, rate: number, output?: AudioNode) {
+    const source = ctx.createBufferSource(),
+      band = ctx.createBiquadFilter(),
+      gain = channel(output)
+    source.buffer = grit
+    source.loop = true
+    source.playbackRate.value = rate
+    band.type = 'bandpass'
+    band.Q.value = 0.52
+    band.frequency.value = frequency
+    source.connect(band).connect(gain)
+    source.start()
+    return { level: gain.gain, frequency: band.frequency }
+  }
+  const rush = air(300, 0.89),
+    wash = air(600, 1.1),
+    river = air(1450, 0.77)
+  // Start these voices on the first drive. Keep the tread separate from
+  // engine speed so braking and coasting have their own sound.
+  const motor = motors(ctx)
+  function truckMix() {
+    return { rev: pickupEngine(ctx, master, motor), tyres: air(520, 0.64) }
+  }
+  let truck: ReturnType<typeof truckMix> | undefined
+  // Two reusable sources follow the nearest road user on either side.
+  // Their pitch drops naturally as relative velocity changes sign.
+  function passingMix() {
+    const pan = ctx.createStereoPanner()
+    pan.connect(master)
+    return { rev: motor(pan, true), tyres: air(520, 0.64, pan), pan }
+  }
+  let passing: ReturnType<typeof passingMix>[] | undefined
+  function neighbours(f: Flight, t: number) {
+    const p = f.pilot,
+      forward = Math.cos(p.yaw),
+      side = Math.sin(p.yaw)
+    for (const sign of [-1, 1]) {
+      let nearest: Flight['traffic'][number] | undefined
+      let distance = 26
+      if (p.focus > 0.5 && !f.region)
+        for (const car of f.traffic) {
+          if (car.kind === 'launch') continue
+          const dx = car.x - p.x,
+            dy = car.y - p.y
+          if ((dy * forward - dx * side < 0 ? -1 : 1) !== sign) continue
+          const d = Math.hypot(dx, dy, car.z - p.z)
+          if (d < distance) {
+            nearest = car
+            distance = d
+          }
+        }
+      if (nearest) passing ??= [passingMix(), passingMix()]
+      if (!passing) continue
+      const v = passing[sign > 0 ? 1 : 0]
+      if (!nearest) {
+        v.rev(t, 850, 0, 0)
+        v.tyres.level.setTargetAtTime(0, t, 0.08)
+        continue
+      }
+      const car = nearest
+      const dx = car.x - p.x,
+        dy = car.y - p.y
+      const speed = p.mode === 'driving' ? f.truck.speed : 0
+      const approach =
+        ((speed * forward - car.c * car.speed) * dx + (speed * side - car.s * car.speed) * dy) /
+        Math.max(1, distance)
+      const strength = (1 - distance / 26) ** 2 / (1 + (distance / 10) ** 2)
+      const heavy = car.kind === 'bus' || car.kind === 'timber'
+      v.pan.pan.setTargetAtTime(
+        Math.max(-0.78, Math.min(0.78, (dy * forward - dx * side) / Math.max(4, distance))),
+        t,
+        0.08,
+      )
+      const rpm =
+        (heavy ? 670 + 79 * Math.abs(car.speed) : 800 + 119 * Math.abs(car.speed)) * (1 + approach / 343)
+      v.rev(t, rpm, car.braking ? 0 : 0.44, (heavy ? 0.061 : 0.038) * strength)
+      v.tyres.level.setTargetAtTime(
+        strength * Math.min(0.06, 0.0036 * (Math.abs(car.speed) + Math.abs(approach))),
+        t,
+        0.062,
+      )
+      v.tyres.frequency.setTargetAtTime((car.dirt ? 1130 : 740) + approach * 9, t, 0.08)
+    }
+  }
+  let joint = 0,
+    surface: ReturnType<typeof tyreSounds> | undefined,
+    road: ReturnType<typeof air> | undefined,
+    scrub: ReturnType<typeof air> | undefined,
+    lastBump = -1
+  function knock(t: number, strength: number, pitch: number) {
+    const oscillator = ctx.createOscillator(),
+      gain = ctx.createGain()
+    oscillator.frequency.setValueAtTime(pitch, t)
+    oscillator.frequency.exponentialRampToValueAtTime(42, t + 0.14)
+    gain.gain.setValueAtTime(0, t)
+    gain.gain.linearRampToValueAtTime(strength, t + 0.004)
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.31)
+    oscillator.connect(gain).connect(master)
+    oscillator.start(t)
+    oscillator.stop(t + 0.32)
+  }
+  // Short filtered transients reuse the same noise buffer as the wash.
+  function tap(t: number, hz: number, volume: number, tail: number) {
+    const hit = ctx.createBufferSource(),
+      band = ctx.createBiquadFilter(),
+      env = ctx.createGain()
+    hit.buffer = grit
+    band.type = 'bandpass'
+    band.frequency.value = hz
+    band.Q.value = 1.1
+    env.gain.setValueAtTime(0, t)
+    env.gain.linearRampToValueAtTime(volume, t + 0.003)
+    env.gain.exponentialRampToValueAtTime(0.0001, t + tail)
+    hit.connect(band).connect(env).connect(master)
+    hit.start(t, rand() * 2, tail)
+  }
+  const pilot = pilotSounds(ctx, master)
+  const pump = ctx.createOscillator(), motorLevel = channel()
+  pump.type = 'triangle'
+  pump.connect(motorLevel)
+  pump.start()
+  let pumping = false
+  let lastNozzle: Flight['hose']['place'] = 'pump'
+  let previous: Flight | undefined
+  let lastStage: Flight['engine']['stage'] | undefined
+  let lastHit: Flight['impact'] = null
+  let contact = 0,
+    live = false
+  return function update(f: Flight, active: boolean, t = ctx.currentTime) {
+    const p = f.pilot
+    pilot(f, active, t)
+    const flowing = f.engine.refuelling
+    if (flowing || pumping) {
+      pump.frequency.setTargetAtTime(flowing ? 131 + Math.sin(t * 23) * 3 : 54, t, 0.085)
+      motorLevel.gain.setTargetAtTime(flowing ? 0.048 : 0, t, 0.044)
+    }
+    if (active && live && f === previous) {
+      if (pumping && !flowing) {
+        tap(t, 2140, 0.27, 0.09)
+        knock(t + 0.035, 0.059, 270)
+      }
+      if (lastNozzle !== f.hose.place) tap(t, 1160, 0.19, 0.16)
+      if (f.engine.stage !== lastStage) {
+        if (f.engine.stage === 'starting') tap(t, 1160, 0.17, 0.18)
+        if (f.engine.stage === 'ignition') {
+          knock(t, 0.086, 134)
+          tap(t, 420, 0.32, 0.81)
+        }
+        if (f.engine.stage === 'stopping' || f.engine.stage === 'flameout') tap(t, 780, 0.17, 0.46)
+      }
+    }
+    lastStage = f.engine.stage
+    lastNozzle = f.hose.place
+    pumping = flowing
+    previous = f
+    if (active !== live) {
+      live = active
+      master.gain.setTargetAtTime(active ? 0.83 : 0, t, 0.014)
+    }
+    if (active) {
+      const speed = Math.min(1, Math.hypot(f.vx, f.vy) / 35)
+      const { low, wet, falls, proximity } = listeningPosition(f)
+      const indoor = f.rooms?.name ? f.rooms.focus : 0
+      const d = f.truck
+      if (p.mode === 'mounting' || p.mode === 'driving') truck ??= truckMix()
+      if (p.focus || passing) neighbours(f, t)
+      if (truck) {
+        const on = p.mode === 'driving'
+        if (on && live && previous === f && d.bumpTime > lastBump && f.time - d.bumpTime < 0.1) {
+          const hit = d.bump
+          if (d.metal) {
+            // Buckling panels and a shorter second hit as the mounts settle.
+            tap(t + 0.009, 2350, 0.28 * hit, 0.13)
+            tap(t + 0.031, 516, 0.54 * hit, 0.31)
+            tap(t + 0.068, 1490, 0.23 * hit, 0.23)
+            knock(t + 0.054, 0.19 * hit, 148)
+          }
+          if (d.scrape > 0.18) {
+            const grit = Math.min(0.28, d.scrape * 0.34)
+            tap(t + 0.032, 725, grit, 0.42)
+            tap(t + 0.085, 1170, grit * 0.6, 0.33)
+            tap(t + 0.152, 615, grit * 0.42, 0.27)
+          }
+          knock(t, 0.47 * hit, 88)
+          tap(t, 398, 0.82 * hit, 0.29)
+          tap(t + 0.012, 1850, 0.42 * hit, 0.13)
+          tap(t + 0.049, 730, 0.38 * hit, 0.21)
+          knock(t + 0.102, 0.15 * hit, 77)
+          tap(t + 0.147, 1320, 0.15 * hit, 0.18)
+        }
+        lastBump = d.bumpTime
+        const rolling = Math.abs(d.speed)
+        const deck = d.deck
+        const pace = Math.min(1, rolling / 15)
+        truck.rev(d, on, t)
+        road ??= air(160, 0.72)
+        scrub ??= air(840, 1.12)
+        surface ??= tyreSounds(ctx, master)
+        const tread = on ? Math.min(1, Math.hypot(rolling, d.slide) / 14) ** 0.74 : 0
+        surface(d, tread, t)
+        const gravelRoad = !deck && !d.paved
+        road.level.setTargetAtTime(tread * (deck ? 0.138 : 0.09), t, 0.072)
+        road.frequency.setTargetAtTime(107 + rolling * 5, t, 0.075)
+        truck.tyres.level.setTargetAtTime(tread * (gravelRoad ? 0.071 - 0.021 * d.grass : 0.052), t, 0.08)
+        truck.tyres.frequency.setTargetAtTime(
+          deck ? 360 : d.paved ? 472 + rolling * 15 : 680 + rolling * 17 - d.grass * 287,
+          t,
+          0.07,
+        )
+        const slip = Math.abs(d.slide) + 1.5 * Math.abs(d.spin)
+        scrub.level.setTargetAtTime(
+          on ? Math.min(deck ? 0.18 : 0.1, 0.033 * slip + 0.03 * Number(d.braking) * pace) : 0,
+          t,
+          0.035,
+        )
+        scrub.frequency.setTargetAtTime((d.paved ? 1040 : 530) + 52 * slip, t, 0.05)
+        const plank = Math.floor(d.distance * 0.5)
+        if (on && deck && plank !== joint) {
+          tap(t, 282, 0.22 * tread, 0.16)
+          knock(t, 0.041 * tread, 87 + 14 * rand())
+        }
+        joint = plank
+      }
+      const cabin = p.mode === 'driving' ? 0.27 : 1
+      rush.level.setTargetAtTime(0.18 * speed * speed, t, 0.18)
+      rush.frequency.setTargetAtTime(220 + speed * 490, t, 0.16)
+      wash.level.setTargetAtTime(
+        cabin * proximity * (1 - 0.74 * indoor) * low * f.lever * f.rpm * (0.126 + 0.111 * wet),
+        t,
+        0.105,
+      )
+      wash.frequency.setTargetAtTime(390 + wet * 1700 + 210 * speed, t, 0.13)
+      const outdoors = p.mode === 'driving' ? 0 : p.focus
+      if (outdoors || wet || falls) river.frequency.setTargetAtTime(1450 - 826 * outdoors, t, 0.21)
+      river.level.setTargetAtTime(
+        cabin * (1 - 0.76 * indoor) * (0.048 - 0.017 * outdoors) * wet * low +
+          (0.29 - 0.14 * outdoors) * falls * falls,
+        t,
+        0.25,
+      )
+      rotor.playbackRate.setTargetAtTime(Math.max(0.03, f.rpm), t, 0.05)
+      filter.frequency.setTargetAtTime(
+        (1 - 0.68 * indoor) *
+          (600 + f.lever * 1750 + speed * 3325 + 530 * p.focus) *
+          (0.42 + 0.58 * proximity),
+        t,
+        0.1,
+      )
+      const distanceGain = cabin * proximity * (1 - 0.56 * indoor) * (1 - .32*outdoors)
+      const spin = f.crash || f.engine.stage === 'running' ? f.rpm : f.engine.turbine
+      turbine.frequency.setTargetAtTime(85 + 305 * spin + f.lever * 90, t, 0.09)
+      tone.gain.setTargetAtTime(distanceGain * spin * (f.engine.stage === 'starting' ? 0.035 : 0.005 + 0.006 * f.lever), t, 0.06)
+      engine.gain.setTargetAtTime(
+        f.crash ? 0.55 * f.rpm : distanceGain * (0.34 + f.lever * 0.48) * f.rpm,
+        t,
+        0.08,
+      )
+      if (f.impact && f.impact !== lastHit) {
+        const { surface, strength } = f.impact
+        const metal = surface === 'metal',
+          water = surface === 'water'
+        const duration = f.crash ? 0.65 : water ? 0.45 : 0.22
+        const noise = ctx.createBufferSource(),
+          resonance = ctx.createBiquadFilter(),
+          level = ctx.createGain()
+        noise.buffer = grit
+        resonance.type = metal ? 'bandpass' : 'lowpass'
+        resonance.frequency.setValueAtTime(metal ? 3200 : water ? 2100 : surface === 'leaves' ? 4100 : 980, t)
+        resonance.frequency.exponentialRampToValueAtTime(metal ? 630 : 170, t + duration)
+        level.gain.setValueAtTime(0.52 * strength, t)
+        level.gain.exponentialRampToValueAtTime(0.0001, t + duration)
+        noise.connect(resonance).connect(level).connect(master)
+        noise.start(t)
+        noise.stop(t + duration)
+        if (f.crash || metal) knock(t, 0.31 * strength, metal ? 184 : 102)
+        if (f.crash) {
+          knock(t + 0.083, 0.121 * strength, 118)
+          knock(t + 0.216, 0.058 * strength, 96)
+        }
+      }
+      if (f.touchdown && f.touchdown !== contact) knock(t, Math.min(0.26, 0.067 + 0.047 * f.landingRate), 135)
+    }
+    lastHit = f.impact
+    contact = f.touchdown
+  }
+}
+
+export function rotorSound(ctx = new AudioContext()) {
+  return { update: flightMix(ctx), resume: () => void ctx.resume(), dispose: () => void ctx.close() }
+}

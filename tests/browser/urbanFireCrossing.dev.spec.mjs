@@ -94,7 +94,7 @@ test('WebGL context loss pauses the operation and restoration rebuilds terrain',
         return [gl.drawingBufferWidth, gl.drawingBufferHeight, gl.getError()]
       }),
     )
-    .toEqual([1024, 640, 0])
+    .toEqual([512, 320, 0])
   await expect(page.getByRole('img', { name: 'The Crossing battlefield' })).toBeVisible()
   await page.keyboard.press('m')
   await expect(page.getByRole('img', { name: 'South River tactical map' })).toBeVisible()
@@ -122,64 +122,69 @@ test('Both modes explain the WebGL requirement and Arcade can retry', async ({ p
   await expect(page.getByRole('img', { name: 'Urban Fire battlefield' })).toBeVisible()
 })
 
-test('Performance scales only the 3D layer and survives a reload without changing a checkpoint', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 })
-  await page.goto('/urban-fire?mission=crossing')
-  const sizes = () =>
-    page.locator('canvas').evaluateAll((cs) => cs.map((c) => [c.width, c.height, c.clientWidth, c.clientHeight]))
-  const full = [1280, 800, 1280, 800],
-    low = [853, 533, 1280, 800]
-  await button(page, 'Graphics · Auto').click()
-  await expect.poll(sizes).toEqual([low, full])
-  await button(page, 'Start operation').click()
-  await page.keyboard.press('p')
-  const before = await page.evaluate((key) => localStorage.getItem(key), saveKey)
-  await button(page, 'Graphics · Performance').click()
-  await expect.poll(sizes).toEqual([full, full])
-  await button(page, 'Graphics · Full').click()
-  await button(page, 'Graphics · Auto').click()
-  await page.reload()
-  await expect(button(page, 'Graphics · Performance')).toBeVisible()
-  await expect.poll(sizes).toEqual([low, full])
-  expect(await page.evaluate((key) => localStorage.getItem(key), saveKey)).toBe(before)
-  await page.getByRole('button', { name: /Continue/ }).click()
-  await page.keyboard.press('m')
-  await expect(page.getByRole('img', { name: 'South River tactical map' })).toBeVisible()
-  await expect.poll(sizes).toEqual([low, full])
-  expect(
-    await page
-      .locator('canvas')
-      .first()
-      .evaluate((c) => c.getContext('webgl2').getError()),
-  ).toBe(0)
-})
+test.describe('Retina graphics', () => {
+  test.use({ deviceScaleFactor: 2 })
 
-test('Auto reduces sustained slow gameplay without resizing the map', async ({ page }) => {
-  await page.setViewportSize({ width: 900, height: 600 })
-  await page.addInitScript(() => {
-    const raf = window.requestAnimationFrame.bind(window)
-    let last = 0
-    window.requestAnimationFrame = (cb) =>
-      raf((time) => {
-        last = Math.max(time, last + 50)
-        cb(last)
-      })
+  test('Performance scales only the 3D layer and survives a reload without changing a checkpoint', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.goto('/urban-fire?mission=crossing')
+    await expect(page.locator('.game-hud')).toHaveCSS('image-rendering', 'pixelated')
+    const sizes = () =>
+      page.locator('canvas').evaluateAll((cs) => cs.map((c) => [c.width, c.height, c.clientWidth, c.clientHeight]))
+    const full = [1280, 800, 1280, 800],
+      low = [853, 533, 1280, 800]
+    await button(page, 'Graphics · Auto').click()
+    await expect.poll(sizes).toEqual([low, full])
+    await button(page, 'Start operation').click()
+    await page.keyboard.press('p')
+    const before = await page.evaluate((key) => localStorage.getItem(key), saveKey)
+    await button(page, 'Graphics · Performance').click()
+    await expect.poll(sizes).toEqual([full, full])
+    await button(page, 'Graphics · Full').click()
+    await button(page, 'Graphics · Auto').click()
+    await page.reload()
+    await expect(button(page, 'Graphics · Performance')).toBeVisible()
+    await expect.poll(sizes).toEqual([low, full])
+    expect(await page.evaluate((key) => localStorage.getItem(key), saveKey)).toBe(before)
+    await page.getByRole('button', { name: /Continue/ }).click()
+    await page.keyboard.press('m')
+    await expect(page.getByRole('img', { name: 'South River tactical map' })).toBeVisible()
+    await expect.poll(sizes).toEqual([low, full])
+    expect(
+      await page
+        .locator('canvas')
+        .first()
+        .evaluate((c) => c.getContext('webgl2').getError()),
+    ).toBe(0)
   })
-  await page.goto('/urban-fire?mission=crossing')
-  await button(page, 'Start operation').click()
-  await expect
-    .poll(
-      () =>
-        page
-          .locator('canvas')
-          .first()
-          .evaluate((c) => c.width),
-      { timeout: 15000 },
-    )
-    .toBe(600)
-  await page.keyboard.press('p')
-  await expect(button(page, 'Graphics · Auto (reduced)')).toBeVisible()
-  await expect(page.getByRole('img', { name: 'The Crossing battlefield' })).toHaveAttribute('width', '900')
+
+  test('Auto reduces sustained slow gameplay without resizing the map', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.addInitScript(() => {
+      const raf = window.requestAnimationFrame.bind(window)
+      let last = 0
+      window.requestAnimationFrame = (cb) =>
+        raf((time) => {
+          last = Math.max(time, last + 50)
+          cb(last)
+        })
+    })
+    await page.goto('/urban-fire?mission=crossing')
+    await button(page, 'Start operation').click()
+    await expect
+      .poll(
+        () =>
+          page
+            .locator('canvas')
+            .first()
+            .evaluate((c) => c.width),
+        { timeout: 15000 },
+      )
+      .toBe(853)
+    await page.keyboard.press('p')
+    await expect(button(page, 'Graphics · Auto (reduced)')).toBeVisible()
+    await expect(page.getByRole('img', { name: 'The Crossing battlefield' })).toHaveAttribute('width', '1280')
+  })
 })
 
 test('the port crane hides only the part of the jeep underneath it', async ({ page }) => {

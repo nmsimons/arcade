@@ -1,0 +1,582 @@
+import { drawParachute } from './parachute.ts'
+import { drawHose } from './hoseModel.ts'
+import { fillerX } from './hose.ts'
+import { atDoor, capturePose } from './poseTransfer.ts'
+import { wake } from './swim.ts'
+import { drawRappel, hanging, ontoLine, skidOffset, takeWeight } from './rappel.ts'
+import { pilotPose } from './footwork.ts'
+import { riderDoor, type Passenger } from './passenger.ts'
+import { bagModel, drawBag, handlingBag } from './medicalBag.ts'
+import { sliderOpen } from './supplies.ts'
+import { bootTimes, frontDoor, visit, visitDuration } from './boarding.ts'
+import { climbingLine, traveller, type BoardingPose } from './crew.ts'
+import { drawDoors, drawVisit, hingeGrip, slideOffset, slideTravel, type Leaf } from './doors.ts'
+import type { Flight, Point } from './flight.ts'
+import { ease } from './gait.ts'
+import type { LiveMesh, Mesh } from './geometry.ts'
+import { crossingTime, pilotId } from './pilot.ts'
+import { outdoorPose } from './traversalPose.ts'
+
+const orange = 0xf9610d,
+  ivory = 0xfff0c9,
+  rubber = 0x1a2529,
+  alloy = 0xa4aca8
+const sill = -0.61,
+  rail = 0.773,
+  hinge = 1.23,
+  frontEdge = 0.025,
+  doorHandle = frontEdge + 0.067,
+  doorSkin = 1.022
+const widthAt = (z: number) => 1 - 0.082 * z
+const skin = (x: number, z: number, offset = 0): Point => [x, widthAt(z) + offset, z]
+type Builder = new () => Mesh
+
+// Use the same cross section for the roof, sill, door edges and first
+// row of windscreen facets. No cuts through the glazing or the seat.
+function ring(x: number, w: number, h: number, z: number): Point[] {
+  return [
+    [x, w, z],
+    [x, widthAt(rail) * w, z + rail * h],
+    [x, 0.63 * w, z + 0.886 * h],
+    [x, 0, z + 0.914 * h],
+    [x, -0.63 * w, z + 0.886 * h],
+    [x, -widthAt(rail) * w, z + rail * h],
+    [x, -w, z],
+    [x, -widthAt(sill) * w, z + sill * h],
+    [x, -0.62 * w, z - 0.89 * h],
+    [x, 0, z - 0.94 * h],
+    [x, 0.62 * w, z - 0.89 * h],
+    [x, widthAt(sill) * w, z + sill * h],
+  ]
+}
+
+function leaf(MeshType: Builder, side: number, front: boolean): Leaf {
+  const start = front ? frontEdge : -1.625,
+    end = front ? hinge : -0.275
+  const panel = new MeshType()
+  panel.material = 5
+  // The frame rolls around the corners of the glazing. Return the edge
+  // of the pressed panel to the inside so the open door has thickness.
+  const rounded = (a: number, b: number, lo: number, hi: number, r: number, d: number) => [
+    skin(a + r, lo, d),
+    skin(b - r, lo, d),
+    skin(b, lo + r, d),
+    skin(b, hi - r, d),
+    skin(b - r, hi, d),
+    skin(a + r, hi, d),
+    skin(a, hi - r, d),
+    skin(a, lo + r, d),
+  ]
+  function band(a: Point[], b: Point[], color: number) {
+    for (let i = 0; i < 8; i++) {
+      const j = (i + 1) % 8
+      panel.quad(a[i], a[j], b[j], b[i], color)
+    }
+  }
+  const rim = rounded(start, end, sill, rail, 0.025, 0)
+  const paint = front ? orange : ivory
+  const waist = front ? -0.145 : -0.055
+  const pane = rounded(start + 0.085, end - 0.088, waist + 0.015, rail - 0.08, 0.1, -0.008)
+  // Raked forward light and a divided rear slider.
+  if (front) {
+    pane[3][0] -= 0.134
+    pane[4][0] -= 0.134
+    pane[5][0] += 0.02
+  }
+  band(rim, rounded(start, end, sill, rail, 0.025, -0.052), paint)
+  band(rim, pane, paint)
+  if (front) {
+    panel.quad(
+      skin(start, sill, 0.007),
+      skin(end, sill, 0.007),
+      skin(end, -0.505, 0.007),
+      skin(start, -0.31, 0.007),
+      ivory,
+    )
+  }
+  if (!front)
+    panel.quad(
+      skin(-0.99, waist, 0.023),
+      skin(-0.91, waist, 0.023),
+      skin(-0.91, rail - 0.06, 0.023),
+      skin(-0.99, rail - 0.06, 0.023),
+      ivory,
+    )
+  const x = front ? doorHandle : end - 0.285
+  panel.box(x, 1.03, -0.26, 0.19, 0.045, 0.043, rubber)
+  panel.box(x, 0.929, -0.303, 0.194, 0.063, 0.049, rubber)
+  // The existing translucent pass for the rotor also handles tinted glazing.
+  // Stamp glass after the occupant and all opaque cabin fittings.
+  panel.material = 6
+  for (let i = 2; i < 8; i++) {
+    panel.vertex(pane[0], 0x28526a)
+    panel.vertex(pane[i - 1], 0x28526a)
+    panel.vertex(pane[i], 0x28526a)
+  }
+  return {
+    face: side > 0 ? 'right' : 'left',
+    motion: front ? 'hinge' : 'slide',
+    start,
+    end,
+    bottom: sill,
+    top: rail,
+    outside: doorSkin,
+    inside: 0.61,
+    panel,
+  }
+}
+
+export function aircraftCabin(MeshType: Builder, body: Mesh, aft: (j: number) => Point) {
+  const glass = new MeshType(),
+    interior = new MeshType()
+  interior.material = 5
+  glass.material = 6
+  const leaves: Leaf[] = []
+  const profiles = [
+    Array.from({ length: 12 }, (_, j) => aft(j)),
+    ring(-1.725, 1, 1, 0),
+    ring(-0.275, 1, 1, 0),
+    ring(hinge, 1, 1, 0),
+    ring(1.31, 0.956, 0.991, -0.025),
+    ring(1.68, 0.881, 0.671, -0.251),
+    ring(2.115, 0.736, 0.474, -0.347),
+    ring(2.485, 0.51, 0.312, -0.418),
+    ring(2.62, 0.26, 0.121, -0.481),
+  ]
+  // The windshield ends at the brow of a distinct short nose. Keep
+  // three curved bands around each corner rather than one flat plane.
+  for (const j of [0, 6]) {
+    profiles[3][j] = skin(hinge, -0.146)
+    if (j === 6) profiles[3][j][1] *= -1
+    profiles[4][j][0] = 1.472
+    profiles[4][j][2] = -0.159
+    profiles[5][j][0] = 1.64
+    profiles[5][j][2] = -0.255
+  }
+  const brow = profiles[4],
+    chin = profiles[5]
+  for (let j = 1; j <= 5; j++) {
+    const d = Math.abs(j - 3)
+    brow[j][0] = 1.433 - 0.062 * d
+    brow[j][2] = 0.884 - 0.033 * d
+    chin[j][0] = 1.842 - 0.073 * d
+    chin[j][2] = -0.009 - 0.058 * d
+    profiles[6][j][2] = -0.106 - 0.075 * d
+    profiles[7][j][2] = -0.293 - 0.042 * d
+  }
+  for (let i = 1; i < profiles.length; i++) {
+    const a = profiles[i - 1],
+      b = profiles[i]
+    for (let j = 0; j < 12; j++) {
+      const k = (j + 1) % 12
+      if ((i === 2 || i === 3) && [0, 5, 6, 11].includes(j)) continue
+      const window = i === 5 && j >= 1 && j <= 4
+      const m = window ? glass : body
+      const color = window
+        ? j === 1 || j === 4
+          ? 0x1a4261
+          : 0x5984a6
+        : i <= 3 && (j === 0 || j >= 5)
+          ? ivory
+          : orange
+      m.quad(a[j], b[j], b[k], a[k], color)
+    }
+  }
+  const end = profiles[8]
+  for (let i = 2; i < 12; i++) for (const p of [end[0], end[i - 1], end[i]]) body.vertex(p, orange)
+  body.tube(brow[3], chin[3], 0.025, orange, 5)
+  for (const side of [1, -1]) {
+    leaves.push(leaf(MeshType, side, false), leaf(MeshType, side, true))
+    body.transform = interior.transform = ([x, y, z]) => [x, y * side, z]
+    for (const [a, b] of [
+      [-1.725, -1.625],
+      [-0.275, 0.025],
+    ]) {
+      body.quad(skin(a, sill), skin(b, sill), skin(b, rail), skin(a, rail), ivory)
+    }
+    body.box(-1.886, 0.958, 0.7, 1.626, 0.059, 0.044, ivory)
+    // Step between the skid and deck. Keep the struts below the doorway.
+    body.box(-1.32, 0.987, -1.046, 1.95, 0.26, 0.058, rubber)
+    // Stop the trim short of both rubber end faces.
+    body.box(-1.31, 1.22, -1.04, 1.93, 0.029, 0.029, alloy)
+    for (const x of [-0.75, 0.47]) body.tube([x, 0.99, -1.38], [x, 1.13, -1.04], 0.041, rubber, 5)
+    // Bucket seats, harness backs and controls sit behind the actual glass.
+    for (const x of [-1.2, 0.355]) {
+      interior.box(x, 0.29, -0.56, 0.475, 0.502, 0.145, 0x273035)
+      interior.box(x - 0.08, 0.296, -0.485, 0.085, 0.481, 0.695, 0x16202a)
+      interior.box(x - 0.064, 0.361, 0.189, 0.109, 0.35, 0.186, 0x34434b)
+    }
+    interior.tube([0.97, 0.54, -0.54], [0.91, 0.54, -0.01], 0.025, rubber, 5)
+    interior.tube([0.91, 0.54, -0.01], [0.86, 0.54, 0.046], 0.033, rubber, 5)
+    interior.box(1.05, 0.33, -0.562, 0.221, 0.42, 0.041, 0x635f58)
+    // The grip is just inside the trailing edge of the cockpit opening.
+    interior.tube([0.045, 0.939, -0.183], [0.045, 0.898, 0.314], 0.028, alloy, 5)
+    interior.tube([0.045, 0.898, 0.314], [0.002, 0.965, 0.314], 0.028, rubber, 5)
+    interior.tube([0.045, 0.939, -0.183], [0.002, 1.009, -0.183], 0.028, rubber, 5)
+    interior.quad([1.12, 0, 0.039], [1.12, 0.68, -0.072], [1.61, 0.68, -0.164], [1.75, 0, -0.121], rubber)
+    interior.quad([1.12, 0, 0.039], [1.12, 0.68, -0.072], [1.21, 0.68, -0.53], [1.21, 0, -0.53], 0x192832)
+    interior.quad(
+      [1.12, 0.68, -0.072],
+      [1.61, 0.68, -0.164],
+      [1.61, 0.68, -0.53],
+      [1.21, 0.68, -0.53],
+      rubber,
+    )
+  }
+  // Fit the filler to the sloping skin behind the left slider. Both
+  // the close and flight meshes inherit it from the fixed fuselage.
+  const aftEdge = profiles[0][6], seam = profiles[1][6]
+  body.transform = ([x, y, z]) => {
+    const u = (x - seam[0]) / (aftEdge[0] - seam[0])
+    const skinY = seam[1] + u * (aftEdge[1] - seam[1]) + 0.082 * (z - u * aftEdge[2])
+    return [x, skinY + y, z]
+  }
+  body.tube([fillerX, 0.004, -0.205], [fillerX, -0.012, -0.205], 0.079, 0x535752)
+  body.tube([fillerX, -0.012, -0.205], [fillerX, -0.018, -0.205], 0.055, 0xd9a343)
+  body.transform = interior.transform = (p) => p
+  interior.box(-1.704, -0.988, sill, 2.96, 1.976, 0.048, 0x212527)
+  interior.box(-1.756, -0.876, sill, 0.048, 1.752, 1.34, 0x1e303a)
+  const model = { body, leaves }
+  const shut = new MeshType()
+  drawDoors(shut, model, 0)
+  const distant = new MeshType()
+  distant.stamp(body)
+  distant.material = 5
+  distant.box(-1.71, -0.98, -0.57, 2.96, 1.96, 0.06, 0x212527)
+  distant.box(-1.74, -0.88, -0.49, 0.05, 1.76, 1.31, 0x1e303a)
+  return {
+    body,
+    interior,
+    leaves,
+    glass,
+    shut,
+    distant,
+    bag: bagModel(MeshType),
+    seats: new Map<number, Mesh>(),
+    MeshType,
+  }
+}
+
+type Cabin = ReturnType<typeof aircraftCabin>
+
+// Follow the same hips, boots and gloves between the controls and apron.
+// Times run outwards from the seat. Each boot pauses on the fixed step.
+export function cockpitPose(
+  side: number,
+  t: number,
+  entering: boolean,
+  rear = false,
+  groundZ = 0,
+  stance?: BoardingPose,
+) {
+  const ramp = (start: number, end: number) => ease((t - start) / (end - start))
+  const pivot = ramp(0.16, 0.88)
+  const stand = ramp(0.93, 1.62)
+  const clear = ramp(1.22, 2.19)
+  const doorX = rear ? -0.95 : -0.63
+  const seatX = rear ? -0.95 : 0.605
+  const settle = rear ? 0 : ramp(1.97, 2.59)
+  const x = rear ? seatX : seatX - 0.241 * pivot - 0.83 * ramp(0.98, 2.12) - 0.164 * settle
+  const y = 0.54 + 0.25 * pivot + 0.44 * stand + 0.322 * clear
+  const yaw = ((side * Math.PI) / 2) * (entering ? -ramp(0.69, 1.97) : pivot)
+  const c = Math.cos(yaw),
+    s = Math.sin(yaw)
+  const local = (a: number, b: number, z: number): Point => [
+    (a - x) * c + (b - y) * side * s,
+    -(a - x) * s + (b - y) * side * c,
+    z,
+  ]
+  const lean = entering && !rear ? ramp(1.795, 2.26) * (1 - ramp(2.615, 2.81)) : 0
+  const stepUp = entering && !rear ? ramp(1.595, 1.97) * (1 - ramp(2.166, 2.37)) : 0
+  // Both grips travel with the leaf around its real hinge.
+  function latch(outside: boolean) {
+    const [a, b] = hingeGrip(hinge, doorSkin, doorHandle + 0.095, outside ? 1.091 : 0.949, frontDoor(t))
+    return local(a, b, outside ? 1.214 : 1.177)
+  }
+  const pose: BoardingPose = {
+    hips:
+      1.124 +
+      0.129 * ramp(0.45, 0.8) +
+      0.088 * ramp(0.55, 0.74) * (1 - ramp(0.84, 1.29)) -
+      0.275 * clear +
+      groundZ * clear +
+      0.027 * Math.sin(Math.PI * settle),
+    duck: 0.84 * ramp(0.24, 0.89) * (1 - ramp(1.24, 1.94)) + 0.242 * lean + 0.313 * stepUp,
+    shift: side * 0.072 * lean,
+    roll: -side * 0.19 * lean,
+    glance: side * 0.55 * lean,
+    reach: 0,
+    elbowDown: rear ? 0 : 0.75 * (1 - ramp(0.25, 0.61)),
+    kneeOut: (entering ? 0.46 : 0.18) * ramp(0.21, 0.67) * (1 - ramp(1.04, 1.52)),
+    foot(d) {
+      const outside = entering ? d !== side : d === side
+      const contact = outside ? bootTimes.lead : bootTimes.trail
+      // Carry the heel over the floor edge before lowering it to the tread.
+      const tuck = entering && outside
+      const on = ramp(contact.leaveSeat, contact.step - (tuck ? 0.084 : 0))
+      const across = ramp(contact.leaveSeat + (tuck ? 0.043 : 0), contact.step - (tuck ? 0.195 : 0.2))
+      const lower = ramp(contact.leaveSeat + 0.46 * (contact.step - contact.leaveSeat), contact.step)
+      const down = ramp(contact.leaveStep, contact.ground)
+      const shuffle = outside && !rear ? ramp(2.17, 2.59) : 0
+      const sole = stance?.foot!(d)
+      const facing = entering ? -1 : 1
+      const z =
+        (rear ? 0.888 : 0.929) * (1 - lower) +
+        0.462 * lower +
+        (groundZ + (sole?.clearance ?? 0) - 0.462) * down +
+        0.045 * Math.sin(Math.PI * shuffle) +
+        0.105 * (Math.sin(Math.PI * on) + Math.sin(Math.PI * down))
+      const step = rear ? doorX + (outside ? -0.134 : 0.134) : outside ? 0.104 : 0.347
+      const ground = doorX - (sole?.y ?? 0.132 * d) * side * facing
+      const land = ground + (!rear && outside ? 0.072 * (1 - shuffle) : 0)
+      const pedal = seatX + 0.493
+      const boot = local(
+        pedal + (step - pedal) * on + (land - step) * down,
+        (0.54 + 0.134 * d * side) * (1 - across) + 1.166 * across + (0.386 + facing * (sole?.x ?? 0)) * down,
+        z,
+      )
+      const rotation = ((side * Math.PI) / 2) * (entering ? -down : on)
+      return {
+        x: boot[0],
+        y: boot[1],
+        clearance: boot[2],
+        yaw: 0.085 * d * (1 - down) + down * (sole?.yaw ?? 0.085 * d) + rotation - yaw,
+        pitch: (sole?.pitch ?? 0) * down,
+        slope: (sole?.slope ?? 0) * down,
+        camber: (sole?.camber ?? 0) * down,
+      }
+    },
+    gripWeight(d) {
+      if (rear) return 1 - ((d === side) === entering ? ramp(1.36, 1.9) : ramp(0.35, 1.05))
+      if (entering && d === side) return 1 - ramp(0.26, 0.572) + ramp(1.307, 1.646) * (1 - ramp(2.618, 2.81))
+      if (entering) return 1 - ramp(1.391, 1.785)
+      return 1 - (d === side ? ramp(1.354, 1.774) : ramp(0.46, 0.94))
+    },
+    hand(d) {
+      const outer = side === d
+      if (rear) {
+        // Brace against the fixed jamb while the slider runs aft.
+        const brace = outer === entering ? ramp(0.27, 0.86) : 0
+        const grip = local(-0.275, 1, 1.524)
+        return [
+          0.351 + brace * (grip[0] - 0.351),
+          0.136 * d + brace * (grip[1] - 0.136 * d),
+          1.23 + brace * (grip[2] - 1.23),
+        ]
+      }
+      const post = outer !== entering ? 0.045 : 0.911
+      const goal = entering && !outer ? local(post, 0.926, 1.395) : local(post, 0.922, 1.614)
+      const cyclic = local(0.865, 0.54 + 0.06 * d * side, 1.48)
+      const mix = (a: Point, b: Point, u: number): Point => [
+        a[0] + (b[0] - a[0]) * u,
+        a[1] + (b[1] - a[1]) * u,
+        a[2] + (b[2] - a[2]) * u,
+      ]
+      if (entering && outer && t > 1) {
+        // Withdraw around the free edge before grasping the jamb.
+        const hold = local(0.045, 0.911, 1.637)
+        const clear = mix(hold, local(0.012, 1.636, 1.282), ramp(2.056, 2.399))
+        return mix(clear, latch(true), ramp(2.37, 2.516))
+      }
+      if (!outer) return mix(cyclic, goal, entering ? ramp(0.41, 1.252) : ramp(0, 0.65))
+      const handle = latch(false)
+      const u = ramp(0, 0.211),
+        v = 4 * u * (1 - u)
+      // Keep the elbow inside while coming off the cyclic.
+      const hand = mix(cyclic, handle, u)
+      hand[0] -= 0.085 * v
+      hand[1] -= 0.148 * side * v
+      hand[2] -= 0.112 * v
+      return mix(hand, goal, ramp(0.27, 0.615))
+    },
+  }
+  // Keep the real stagger and slope of the last two footprints while
+  // the shoulders ease between walking and reaching for the handle.
+  if (stance && t > crossingTime - 0.24) {
+    const joined = atDoor(capturePose(stance, 0.24), pose, crossingTime - t, groundZ)
+    return { x, y: side * y, yaw, pose: joined }
+  }
+  return { x, y: side * y, yaw, pose }
+}
+
+// Descend facing the aircraft, keeping a hand on the jamb until both
+// boots are down. The leading edge is within reach before the recessed
+// handle on a fully open slider.
+export function riderPose(r: Passenger) {
+  const { side, clock: t } = r
+  const stance = t > bootTimes.lead.leaveStep ? pilotPose(r.person) : undefined
+  const part = cockpitPose(side, t, true, true, r.ground, stance)
+  const { x, y, yaw, pose } = part
+  const opening = r.mode === 'boarding'
+  const ramp = (a: number, b: number) => ease((t - a) / (b - a))
+  const outside = ramp(1.69, 2.046) * (1 - ramp(2.56, 2.81))
+  const inside = ramp(0.013, 0.218) * (1 - ramp(0.596, 0.856))
+  const push = ramp(1.421, 1.794) * (1 - ramp(1.948, 2.191))
+  pose.duck += 0.19 * outside + 0.232 * push
+  pose.shift = (pose.shift ?? 0) + side * (0.068 * push - (opening ? 0 : 0.061) * outside)
+  pose.twist = side * (0.28 * inside + (opening ? 0.34 : -0.42) * outside)
+  pose.glance = side * (0.48 * inside + (opening ? 0.44 : -0.46) * outside)
+  pose.elbowDown = 1.03 * ramp(0, 0.21) * (1 - ramp(1.506, 1.91)) + 0.59 * outside
+  const open = riderDoor(r)
+  const travel = slideTravel(open)
+  const pop = slideOffset(open)
+  const c = Math.cos(yaw),
+    s = Math.sin(yaw)
+  const local = (a: number, b: number, h: number): Point => [
+    (a - x) * c + (side * b - y) * s,
+    (side * b - y) * c - (a - x) * s,
+    h,
+  ]
+  const mix = (a: Point, b: Point, u: number): Point => [
+    a[0] + u * (b[0] - a[0]),
+    a[1] + u * (b[1] - a[1]),
+    a[2] + u * (b[2] - a[2]),
+  ]
+  pose.gripWeight = (d) => {
+    if (d === side) return 1 - (opening ? ramp(2.61, 2.809) : ramp(1.793, 2.227))
+    return (
+      1 - ramp(0.368, 1.006) + ramp(1.29, 1.754) * (1 - (opening ? ramp(1.99, 2.362) : ramp(2.333, 2.637)))
+    )
+  }
+  pose.hand = (d) => {
+    const lap: Point = [0.351, 0.136 * d, 1.23]
+    if (d !== side)
+      return t < 1.19 ? lap : local(-1.56 + (opening ? 0 : Math.min(0.617, 1.35 - travel)), 1.122, 1.492)
+    const post = local(-0.275, 1, 1.524)
+    const inner = opening
+      ? local(Math.max(-1.24, -0.365 - travel), 0.927 + pop, 1.29 + open * 0.208)
+      : local(-0.56 - Math.min(0.497, travel), 0.899 + pop, 1.161)
+    const clear = ramp(opening ? 0.554 : 0.433, 0.988)
+    const grip = mix(mix(lap, inner, ramp(0, 0.216)), post, clear)
+    const sweep = 4 * clear * (1 - clear)
+    grip[1] += 0.218 * side * sweep
+    grip[2] += 0.158 * sweep
+    if (!opening) return grip
+    return mix(grip, local(-0.56 - Math.min(0.644, travel), 1.065 + pop, 1.192), ramp(1.88, 2.344))
+  }
+  return part
+}
+
+// Each seat is baked once in cabin space. The crew member using the
+// slider leaves their own seat empty until they climb back in.
+function seated(
+  m: Mesh,
+  cabin: Cabin,
+  side: number,
+  rear: boolean,
+  id: number,
+  person?: Flight['staff'][number],
+) {
+  const key = (person ? person.index + 100 : id + 1) * side
+  let seat = cabin.seats.get(key)
+  if (!seat) {
+    seat = new cabin.MeshType()
+    const { x, y, yaw, pose } = cockpitPose(side, 0, false, rear)
+    if (!rear && id !== pilotId) pose.hand = (d) => [0.351, 0.136 * d, 1.23]
+    const origin = { x: 0, y: 0, z: 0, focus: 0 }
+    traveller(seat, { ...origin, pilot: origin, time: 0, crash: null }, [x, y, -1.45], yaw, id, pose, person)
+    cabin.seats.set(key, seat)
+  }
+  m.stamp(seat)
+}
+
+export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number) {
+  const p = f.pilot
+  const inside = p.mode === 'seated'
+  const crossing = p.mode === 'exiting' || p.mode === 'entering'
+  const time = p.mode === 'entering' ? crossingTime - p.clock : p.clock
+  const open = crossing ? frontDoor(time) : 0
+  const roped = p.travel.mode === 'rappel' && !crossing
+  if (p.travel.parachute || p.travel.releasedCanopy) drawParachute(m, p)
+  if (p.rappel && !roped) drawRappel(m, p, time, crossing)
+  const passenger = visit(p.passengers)
+  const r = f.rider
+  const slider = (r?.side ?? p.passengerSide) > 0 ? 0 : 2
+  const rearOpen = riderDoor(r) || passenger?.open || 0
+  const place = m.transform
+  if (p.visitor) {
+    const { x, y, z, yaw, side, clock } = p.visitor
+    const c = Math.cos(yaw),
+      s = Math.sin(yaw)
+    m.transform = ([a, b, h]) => [x + c * a - s * b, y + s * a + c * b, z + 1.45 + h]
+    drawVisit(m, f, cabin, side > 0 ? 0 : 2, visit(clock)!, 0, -1.45)
+    m.transform = place
+  }
+  const away = p.mode === 'driving' || p.mode === 'mounting' || p.mode === 'dismounting'
+  const pose = !inside && !crossing && !away ? (p.travel.mode === 'rappel' ? hanging(p) : outdoorPose(p)) : undefined
+  const cargo = sliderOpen(f.kit)
+  if (f.hose.place !== 'pump' || f.hose.transfer) drawHose(m, f, pose)
+  if (pose) {
+    const carrying = handlingBag(f)
+    if (p.travel.mode === 'swim' || p.travel.hold?.fromWater) wake(m, p)
+    if (carrying) m.pilotStart = m.length
+    const roofBag =
+      f.kit.place === 'ground' && !carrying && f.rooms?.showing?.onRoof(f.kit.x, f.kit.y, f.kit.z)
+    if (!roofBag) drawBag(m, cabin.bag, f, pose)
+    if (!carrying) m.pilotStart = m.length
+    if (p.travel.line) {
+      const line=p.travel.line
+      climbingLine(m, line,p.travel.swing,p.travel.cords.find(r=>r.line===line))
+    }
+    if (roped) drawRappel(m, p, time, false)
+    m.bodyStart = m.length
+    traveller(m, f, [p.x, p.y, p.z], p.yaw, pilotId, pose)
+    m.pilotEnd = m.length
+    m.aircraftStart = m.length
+    if (roofBag) drawBag(m, cabin.bag, f, pose)
+  }
+  if (!pose && (f.kit.place !== 'aboard' || !inside || zoom >= 19)) drawBag(m, cabin.bag, f)
+  if (inside && zoom < 19 && !passenger && (!r || r.mode === 'riding')) {
+    // At flight scale keep four seat backs or jacket silhouettes behind
+    // the real glazing. The pilot stays on the same side through the handoff.
+    m.stamp(cabin.distant)
+    function seat(x: number, side: number, jacket: number, head: number) {
+      const y = side * 0.54
+      const a = jacket ? x : x - 0.18
+      m.box(a - 0.18, y - 0.225, -0.46, 0.32, 0.45, 0.65, jacket || 0x223342)
+      m.box(a - 0.128, y - 0.145, 0.19, 0.292, 0.29, jacket ? 0.29 : 0.17, jacket ? head : 0x34434b)
+    }
+    const side = r?.side ?? p.passengerSide
+    seat(0.605, p.side, 0x208eaf, 0xffedc5)
+    seat(0.605, -p.side, p.cabinLoad >= 3 ? 0xffbf27 : 0, 0xffbf27)
+    seat(-0.95, side, r?.person.jacket ?? (p.cabinLoad && !p.visitor ? 0xff6221 : 0), 0xfff5d8)
+    seat(-0.95, -side, p.cabinLoad >= 2 ? 0x29a49f : 0, 0xffba28)
+    m.stamp(cabin.shut)
+    m.stamp(cabin.glass)
+    return
+  }
+  m.stamp(cabin.body)
+  m.stamp(cabin.interior)
+  if (p.cabinLoad >= 3) seated(m, cabin, -p.side, false, 2)
+  if (p.cabinLoad >= 2) seated(m, cabin, -(r?.side ?? p.passengerSide), true, 1)
+  if (r?.mode === 'riding') seated(m, cabin, r.side, true, 0, r.person)
+  else if (r && (r.mode === 'boarding' || r.mode === 'leaving')) {
+    const { x, y, yaw, pose } = riderPose(r)
+    traveller(m, f, place([x, y, -1.45]), f.yaw + yaw, 0, pose, r.person)
+  } else if (passenger?.gait) drawVisit(m, f, cabin, slider, passenger, 0, -1.45)
+  else if (passenger) {
+    const age = Math.min(p.passengers, visitDuration - p.passengers)
+    const { x, y, yaw, pose } = cockpitPose(p.passengerSide, age, passenger.entering, true)
+    traveller(m, f, place([x, y, -1.45]), f.yaw + yaw, 0, pose)
+  } else if (!r && p.cabinLoad && !p.visitor) seated(m, cabin, p.passengerSide, true, 0)
+  if (inside) {
+    seated(m, cabin, p.side, false, pilotId)
+  } else if (crossing) {
+    const stance = !p.rappel && time > bootTimes.lead.leaveStep ? outdoorPose(p) : undefined
+    const { x, y, yaw, pose } = cockpitPose(
+      p.side,
+      time,
+      !!p.rappel || p.mode === 'entering',
+      false,
+      p.z - f.z,
+      stance,
+    )
+    const across = y + (p.rappel ? p.side * skidOffset * takeWeight(time) : 0)
+    const transfer = p.rappel && time >= 1.26 ? ontoLine(p, pose, time, x, across, yaw) : pose
+    traveller(m, f, place([x, across, -1.45]), f.yaw + yaw, pilotId, transfer)
+  }
+  if (cargo) drawDoors(m, cabin, cargo, f.kit.transfer!.side > 0 ? 0 : 2, slider, rearOpen)
+  else if (!open && !rearOpen) m.stamp(cabin.shut)
+  else drawDoors(m, cabin, open, p.side === 1 ? 1 : 3, slider, rearOpen)
+  m.stamp(cabin.glass)
+}

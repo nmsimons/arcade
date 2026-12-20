@@ -1,0 +1,156 @@
+import { moveBearing, type footCamera } from './view.ts'
+import { ease } from './gait.ts'
+import { walkSpeed, jogSpeed, runSpeed } from './pilot.ts'
+import { triggerPressure } from '../hardVacuum/controllerInput.ts'
+import { approach, clamp, neutral } from './flight.ts'
+import type { Controls, Flight } from './flight.ts'
+type Pad = Pick<Gamepad, 'axes' | 'buttons'>
+
+function curve(x: number) {
+  const t = clamp((Math.abs(x) - 0.13) / 0.87, 0, 1)
+  return Math.sign(x) * t * (0.44 + 0.56 * t)
+}
+
+// Match both slopes at half travel so small corrections around hover feel
+// the same in either direction. The first part of the squeeze spans zero to
+// approach power. Cabin load changes lift, never the lever position.
+export function collectivePosition(pressure: number) {
+  const t = triggerPressure(pressure)
+  const middle = triggerPressure(0.5)
+  if (t === 0) return 0
+  if (t <= middle) {
+    const gap = 1 - t / middle
+    return 0.54 - 0.18 * gap - 0.36 * gap ** 4
+  }
+  const travel = (t - middle) / (1 - middle)
+  return 0.54 + 0.2 * travel + 0.26 * travel ** 5
+}
+
+function lookHeld(pad: Pad | undefined, held = false) {
+  const button = pad?.buttons[6]
+  return !!button && (button.pressed || button.value > (held ? 0.074 : 0.14))
+}
+
+export function padControls(pad?: Pad, looking = lookHeld(pad)): Controls {
+  if (!pad) return neutral()
+  const x = pad.axes[0] || 0,
+    y = pad.axes[1] || 0
+  const r = Math.hypot(x, y),
+    gain = r ? curve(r) / r : 0
+  return {
+    lever: 0,
+    forward: -y * gain,
+    right: x * gain,
+    pedal: looking ? 0 : curve(pad.axes[2] || 0),
+  }
+}
+export function isNeutral(pad: Pad) {
+  return (
+    Object.values(padControls(pad)).every((v) => !v) &&
+    !lookHeld(pad) &&
+    !triggerPressure(pad.buttons[7]?.value) &&
+    !pad.buttons.some((b) => b.pressed)
+  )
+}
+export function createInput() {
+  const k = neutral()
+  let captured = false
+  let waitForRelease = false
+  let looking = false
+  let waitForCentre = false
+  return function sample(keys: Set<string>, current: number, pad?: Pad) {
+    const axis = (a: string, b: string) => Number(keys.has(a)) - Number(keys.has(b))
+    const lever = axis('KeyW', 'KeyS')
+    k.lever = lever ? approach(k.lever * lever < 0 ? 0 : k.lever, lever, 4) : 0
+    const yaw = axis('KeyD', 'KeyA')
+    k.pedal = approach(k.pedal, yaw, yaw ? 6 : 16)
+    k.forward = approach(k.forward, axis('ArrowUp', 'ArrowDown'), 3.8)
+    k.right = approach(k.right, axis('ArrowRight', 'ArrowLeft'), 3.8)
+    const x = pad?.axes[2] || 0,
+      y = pad?.axes[3] || 0
+    looking = lookHeld(pad, looking)
+    // The camera and the aircraft share a stick. Returning from a
+    // pan with the stick still over must not kick the tail around.
+    waitForCentre = looking || (waitForCentre && Math.abs(x) > 0.13)
+    const look = looking ? { orbit: curve(x), tilt: curve(y) } : undefined
+    const input = padControls(pad, waitForCentre)
+    for (const name of Object.keys(k) as (keyof typeof k)[]) input[name] = clamp(input[name] + k[name], -1, 1)
+    // After a pause or keyboard adjustment, pick up the current lever position
+    // on the way up. An idle or stale trigger must never dump collective.
+    if (pad) {
+      const pressure = pad.buttons[7]?.value ?? 0
+      const pulled = triggerPressure(pressure) > 0
+      const target = collectivePosition(pressure)
+      if (lever) {
+        captured = false
+        waitForRelease = pulled
+      } else if (waitForRelease) {
+        waitForRelease = pulled
+      } else if (captured || (pulled && target >= current - 0.005)) {
+        captured = true
+        input.collectiveTarget = target
+      }
+    }
+    return { ...input, waitForRelease, look }
+  }
+}
+
+// One radial dead zone preserves stick angle and equal speeds on diagonals.
+// Half travel is a walk, full deflection a run. Keyboard users hold Shift.
+export function onFoot(
+  keys: Set<string>,
+  view: number | ReturnType<typeof footCamera>,
+  pad?: Pad,
+  mode: Flight['pilot']['travel']['mode'] = 'ground',
+) {
+  const onLine = mode === 'rope' || mode === 'swing' || mode === 'abseil' || mode === 'rappel'
+  const key = (letter: string, arrow: string) => Number(keys.has(letter) || keys.has(arrow))
+  const x = key('KeyD', 'ArrowRight') - key('KeyA', 'ArrowLeft')
+  const y = key('KeyS', 'ArrowDown') - key('KeyW', 'ArrowUp')
+  const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 1 : walkSpeed / runSpeed
+  const stride = speed / Math.max(1, Math.hypot(x, y))
+  const a = pad?.axes[0] || 0,
+    b = pad?.axes[1] || 0
+  const radius = Math.hypot(a, b)
+  // Leave the lower half of the stick and the climbing controls alone.
+  // Blend the extra sprint speed into the outer half of travel.
+  const tilt = clamp((radius - 0.13) / 0.87, 0, 1)
+  const axis = radius ? tilt / radius : 0
+  const jog = tilt * (3.75 + (jogSpeed - 3.75) * ease((tilt - 0.45) / 0.55))
+  // Ease into a flat outer rim. A thumb tracing the gate should hold
+  // one pace, even when the reported radius changes around the rim.
+  const pace = jog + (runSpeed - jog) * ease((tilt - 0.6) / 0.37)
+  const gain = radius ? pace / (radius * runSpeed) : 0
+  const right = x * stride + a * gain,
+    down = y * stride + b * gain
+  const rotation = typeof view === 'number' ? view : moveBearing(view, right, down)
+  const c = Math.cos(rotation),
+    s = Math.sin(rotation)
+  return {
+    x: right * c + down * s,
+    y: down * c - right * s,
+    jump: keys.has('Space'),
+    push: onLine ? triggerPressure(pad?.buttons[7]?.value) || Number(!!pad?.buttons[7]?.pressed) : 0,
+    drop: keys.has('KeyQ') || !!pad?.buttons[1]?.pressed,
+    across: Math.max(-1, Math.min(1, x + a * axis)),
+    climb: Math.max(-1, Math.min(1, -y - b * axis)),
+    orbit: curve(pad?.axes[2] || 0),
+    tilt: curve(pad?.axes[3] || 0),
+  }
+}
+
+export function truckSteer(keys: Set<string>, pad?: Pad) {
+  const right = Number(keys.has('KeyD') || keys.has('ArrowRight'))
+  const left = Number(keys.has('KeyA') || keys.has('ArrowLeft'))
+  return clamp(right - left + curve(pad?.axes[0] || 0), -1, 1)
+}
+
+export function truckThrottle(keys: Set<string>, pad?: Pad) {
+  const forward = Number(keys.has('KeyW') || keys.has('ArrowUp'))
+  const reverse = Number(keys.has('KeyS') || keys.has('ArrowDown'))
+  return clamp(
+    forward - reverse + triggerPressure(pad?.buttons[7]?.value) - triggerPressure(pad?.buttons[6]?.value),
+    -1,
+    1,
+  )
+}

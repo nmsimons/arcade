@@ -1,5 +1,11 @@
 # Repository instructions
 
+## Game rendering
+
+Follow [Game resolution and pixels](docs/game-resolution.md) when creating a game
+or changing a renderer. Use the shared art pixel grid for shaded game worlds.
+Keep vector line work, screen text and controls legible at their own resolution.
+
 ## Creating and revising Untitled Jumping Game levels
 
 These instructions apply to built-in levels and to local level collections created

@@ -66,9 +66,9 @@ function CrossingRun({ onBack, sounds, openStudio, test }: Props & { openStudio?
   )
   return (
     <div ref={root} className="relative w-screen h-screen overflow-hidden font-mono">
-      <canvas className="absolute inset-0 w-full h-full" ref={terrain} aria-hidden="true" />
+      <canvas className="game-world absolute inset-0 w-full h-full" ref={terrain} aria-hidden="true" />
       <canvas
-        className="absolute inset-0"
+        className="game-hud absolute inset-0"
         role="img"
         ref={overlay}
         aria-label={mode === 'map' ? 'South River tactical map' : 'The Crossing battlefield'}

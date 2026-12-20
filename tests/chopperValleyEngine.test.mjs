@@ -1,0 +1,101 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { initialFlight, neutral, step } from '../src/games/chopperValley/flight.ts'
+import { helicopter, LiveMesh } from '../src/games/chopperValley/geometry.ts'
+import { survey } from '../src/games/chopperValley/wattle/survey.ts'
+
+const run = (f, frames, power = false, input = {}) => {
+  for (let i = 0; i < frames; i++) step(f, { ...neutral(), power, ...input })
+}
+
+test('a cold start needs sustained ignition and a distinct governor tap in either valley', () => {
+  for (const region of [undefined, survey]) {
+    const f = initialFlight(region, 0, true)
+    const z = f.z
+    const parked = f.phase
+    run(f, 100, false, { collectiveTarget: 1, forward: 1 })
+    assert.equal(f.phase, parked)
+    assert.equal(f.lever, 0)
+    run(f, 40, true)
+    assert.ok(f.engine.turbine > 0 && !f.rpm)
+    run(f, 60)
+    assert.equal(f.engine.stage, 'off')
+    assert.equal(f.engine.turbine, 0)
+    run(f, 92, true)
+    assert.equal(f.engine.stage, 'ignition')
+    assert.ok(f.rpm > 0 && f.rpm < 0.2)
+    run(f, 200, true, { collectiveTarget: 1 })
+    assert.equal(f.engine.stage, 'idle')
+    assert.equal(f.rpm, 0.52)
+    assert.equal(f.z, z)
+    run(f, 5)
+    run(f, 8, true)
+    run(f, 45)
+    assert.ok(f.engine.stage === 'spooling' && f.rpm > 0.6 && f.rpm < 1)
+    run(f, 60)
+    assert.equal(f.engine.stage, 'running')
+    assert.equal(f.rpm, 1)
+    run(f, 110, false, { collectiveTarget: 1 })
+    assert.ok(!f.grounded && f.z > z)
+    run(f, 40, true)
+    assert.equal(f.engine.stage, 'running')
+  }
+})
+
+test('shutdown unloads the rotor before cutting fuel and coasts to a real stop', () => {
+  const f = initialFlight()
+  run(f, 4, true)
+  assert.equal(f.engine.stage, 'running')
+  run(f, 10, false, { collectiveTarget: 0 })
+  run(f, 64, true)
+  assert.ok(f.rpm > 0.52 && f.rpm < 1)
+  run(f, 90)
+  assert.equal(f.engine.stage, 'idle')
+  run(f, 57, true)
+  assert.equal(f.engine.stage, 'stopping')
+  const angle = f.phase
+  run(f, 65)
+  assert.equal(f.engine.turbine, 0)
+  assert.ok(f.rpm > 0 && f.phase > angle)
+  run(f, 180)
+  assert.equal(f.engine.stage, 'off')
+  assert.equal(f.rpm, 0)
+  const stopped = f.phase
+  run(f, 120)
+  assert.equal(f.phase, stopped)
+  const mesh = new LiveMesh()
+  helicopter(f, 0, undefined, mesh)
+  assert.equal(mesh.shadowLength, mesh.solidLength)
+  for (let i = mesh.aircraftStart + 4; i < mesh.solidLength; i += 5)
+    assert.notEqual(Math.floor(mesh.buffer[i]), 7)
+})
+
+test('four solid parked blades droop at the tips and straighten by idle', () => {
+  const f = initialFlight(undefined, 0, true)
+  const mesh = new LiveMesh()
+  const parked = f.phase
+  assert.ok(Math.abs(Math.sin(2 * parked)) > 0.8)
+  for (const rpm of [0, 0.52, 1]) {
+    f.rpm = rpm
+    const a = helicopter(f, 0, undefined, mesh)
+    for (let blade = 0; blade < 4; blade++) {
+      const angle = f.yaw + parked + blade * Math.PI / 2
+      const c = Math.cos(angle), s = Math.sin(angle)
+      const chord = [], tips = []
+      for (let i = mesh.aircraftStart; i < mesh.solidLength; i += 5) {
+        if (Math.floor(a[i + 4]) !== 6 || a[i + 2] < 2.8) continue
+        const radius = c * a[i] + s * a[i + 1]
+        if (radius > 3 && radius < 4) chord.push(c * a[i + 1] - s * a[i])
+        if (radius > 5.4) {
+          tips.push(a[i + 2])
+          assert.equal(a[i + 3], 0xfff0c9)
+          if (!rpm) assert.ok(a[i + 4] > 6.55)
+        }
+      }
+      assert.ok(chord.length && tips.length)
+      const width = Math.max(...chord) - Math.min(...chord)
+      assert.ok(rpm ? width < 0.2 : width > 0.3)
+      assert.ok(rpm ? Math.min(...tips) > 3.07 : Math.max(...tips) < 2.95)
+    }
+  }
+})

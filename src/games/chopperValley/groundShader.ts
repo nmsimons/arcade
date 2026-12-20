@@ -1,0 +1,141 @@
+// Metres across a dirt formation. Let the original survey paint take
+// over at altitude. All grain stays fixed to the ground as the view turns.
+export const dirtDetail = `
+float aggregate(float scatter, float grit, vec4 flecks){
+  return .053*scatter+.037*grit+.192*flecks.g+.08*flecks.a
+    +.108*smoothstep(.35,.44,grit)-.085*smoothstep(.33,.43,-grit);
+}
+vec3 dirtRoad(vec3 base, float side, float edge, float wear, bool wide, vec4 flecks){
+  vec2 p=world.xy;
+  float closeUp=1.-smoothstep(14.,46.,length(world-viewer));
+  float mottle=noise(p*.72)+.47*noise(p*.27);
+  float grit=noise(p*6.4);
+  float scatter=noise(p*2.6)+.62*grit;
+  float lip=edge+.19*scatter+.23*mottle+.08*flecks.a;
+  float verge=smoothstep(-.51,.04,lip);
+  float tread=wide?abs(side-1.35)-.79:side-.88;
+  float rut=abs(tread+.17*mottle+.054*scatter);
+  float worn=wear*(1.-smoothstep(.06,.36,rut+.13*scatter))*(.86+.52*mottle);
+  float rim=wear*(1.-smoothstep(.02,.12,abs(rut-.265+.07*scatter)));
+  // Compacted wheel paths, a shallow ridge of loose soil and small
+  // broken clusters of light and dark stone between the tracks.
+  float loose=1.-.74*worn;
+  vec3 clay=vec3(.684,.547,.383)+vec3(.10,.084,.061)*mottle;
+  clay+=vec3(.097,.111,.103)*worn-.062*rim*(.68+mottle);
+  clay+=loose*aggregate(scatter,grit,flecks);
+  float grass=smoothstep(.05,.37,mottle+.59*scatter);
+  float crown=wear*(1.-smoothstep(.1,.54,side+.19*scatter));
+  clay=mix(clay,vec3(.462,.479,.251)+.12*scatter,grass*(wide?.18:.72)*crown);
+  clay=mix(clay,vec3(.49,.47,.275)+.13*scatter,verge*grass*.64*wear);
+  return mix(base,clay,closeUp*(1.-smoothstep(-.25,.22,lip)));
+}
+`
+
+// Broad, world-anchored colour breaks. Keep the same meadow through the
+// seam between flat ground, the riverbank and the first foothills.
+export const groundShader = `
+vec4 flecks=vec4(0.);
+if(land||material==3||material==9||material>=22)
+  flecks=texture(brushes,uv/18.)-vec4(128./255.);
+if(land){
+  vec2 field=mat2(.92,.39,-.39,.92)*uv;
+  float zone=noise(field*vec2(.033,.047))+.46*noise(uv*.081);
+  float tufts=noise(uv*.24+zone*.36);
+  float swath=zone+tufts*.17-soil.r*.38;
+  float dry=smoothstep(-.31,.44,swath);
+  float terrace=smoothstep(-.04,.018,swath)+smoothstep(.25,.32,swath)-.82;
+  c=mix(vec3(.315,.473,.278),vec3(.701,.684,.369),dry*.45+.28);
+  c+=terrace*vec3(.068,.048,.014)+flecks.r*vec3(.192,.18,.09)+flecks.a*vec3(.092,.081,.044);
+  if(material==11){
+    // The mesh supplies the planes, slope and hollows. Group the ridge
+    // into sunlit granite, cool cuts, and unbroken snow caps.
+    float z=world.z;
+    float grade=color.r;
+    float cleft=color.g-.5;
+    float aspect=color.b-.5;
+    float fold=noise(uv*.053+z*.01);
+    float level=z+dot(uv,vec2(.09,-.037))+fold*2.6;
+    float bed=smoothstep(.44,.54,fract(level/14.));
+    float channel=cleft+.18*fold;
+    #ifdef LARGE_REGION
+    float stone=smoothstep(.11,.26,grade+.26*smoothstep(195.,320.,z)+zone*.065);
+    #else
+    float stone=smoothstep(.095,.225,grade+smoothstep(12.,74.,z)*.17+z*.0011+zone*.065);
+    #endif
+    float wall=smoothstep(.18,.35,grade-.28*channel);
+    vec3 rock=mix(vec3(.594,.585,.598),vec3(.344,.367,.417),wall);
+    rock+=.034*bed+.044*fold+.047*zone;
+    rock*=1.+.57*aspect-.43*channel;
+    rock*=mix(vec3(1.),vec3(.75,.85,1.),smoothstep(-.1,.38,channel-aspect));
+    c=mix(c,rock,stone*smoothstep(.0,2.,z));
+    float bench=1.-smoothstep(1.,5.,abs(mod(level+11.,37.)-18.5));
+    float drift=channel-.36*aspect+.27*zone+.13*fold+smoothstep(35.,130.,z)*.68-grade*.73+bench*.35;
+    #ifdef LARGE_REGION
+    float snow=smoothstep(.53,.6,drift)*smoothstep(295.,420.,z);
+    #else
+    float rim=max(max(abs(uv.x),abs(uv.y)),length(uv)*.82);
+    float snow=smoothstep(.45,.51,drift)*smoothstep(35.,65.,z)*(1.-smoothstep(775.,866.,rim));
+    #endif
+    c=mix(c,vec3(1.04,1.085,1.13)+.085*aspect-.1*max(0.,cleft),snow);
+  }
+
+  // The wear atlas joins paths, gates and loading areas. Only the
+  // shoulder breaks up. The tread itself is quiet under moving tyres.
+  float cut=soil.g+tufts*.21+zone*.035+flecks.a*.073;
+  float nearDirt=1.-smoothstep(14.,46.,length(world-viewer));
+  cut+=nearDirt*(.27*flecks.r+.18*flecks.g+.12*flecks.a);
+  float wear=.23*smoothstep(.15,.55,cut)+.77*smoothstep(.365,.437,cut);
+  vec3 dirt=vec3(.704,.583,.418)+zone*.048+flecks.g*.173+flecks.a*.044;
+  if(nearDirt>0. && cut>.1){
+    float grit=noise(uv*6.4);
+    float scatter=noise(uv*2.6)+.62*grit;
+    vec3 apron=vec3(.684,.547,.383)+.084*(noise(uv*.72)+.47*noise(uv*.27));
+    dirt=mix(dirt,apron+aggregate(scatter,grit,flecks),nearDirt*.87);
+  }
+  c=mix(c,dirt,wear);
+  if(material==21)c=mix(c,vec3(.284,.313,.329)+flecks.b*.1,smoothstep(.36,.53,color.r+tufts*.12));
+  if(material==20){
+    float wet=1.-smoothstep(-.91,-.62,world.z+tufts*.12);
+    float mud=smoothstep(.056,.154,-world.z+.1*tufts);
+    c=mix(c,mix(vec3(.745,.663,.49),vec3(.516,.525,.369),wet)+flecks.g*.17,mud);
+  }
+  if(material==19){
+    // Both arms share the same worn earth at their join. Only the
+    // directional tracks and shoulders belong to an individual ribbon.
+    vec3 roadbed=c;
+    float approach=color.g;
+    if(color.b>.25){
+      float side=abs((color.r-.5)*6.9);
+      float wheel=abs(abs(side-1.35)-.79);
+      float shoulder=side+zone*.14+tufts*.22;
+      float track=color.g*(1.-smoothstep(.145,.344,wheel+.144*tufts+.054*flecks.a));
+      vec3 gravel=dirt+.018+.039*track-.027*color.g*(1.-smoothstep(.12,.49,side));
+      gravel-=.043*smoothstep(2.47,2.59,shoulder);
+      c=mix(c,gravel,1.-smoothstep(2.86,3.22,shoulder));
+      c=mix(roadbed,dirtRoad(c,side,side-2.93,color.g,true,flecks),approach);
+      if(color.b<.75){
+        float seal=1.-smoothstep(2.84,3.05,side+tufts*.09+flecks.g*.055);
+        float edgeDistance=min(world.x-119.,574.-world.x);
+        float broken=edgeDistance+tufts*1.6+flecks.a*.82+noise(uv*2.)*.86;
+        seal*=smoothstep(-3.1,2.1,broken);
+        vec3 bitumen=vec3(.29,.329,.342)+.016*zone+.093*flecks.b-.019*track;
+        bitumen=mix(bitumen,dirt,(1.-smoothstep(0.,6.,broken))*(.32+.45*flecks.g));
+        c=mix(c,bitumen,seal);
+      }
+    }else{
+      float side=abs((color.r-.5)*3.7);
+      float rut=abs(side+tufts*.06-.88);
+      c+=color.g*(1.-smoothstep(.12,.36,rut))*.063;
+      c=mix(roadbed,dirtRoad(c,side,side-1.61,color.g,false,flecks),approach);
+    }
+  }
+  c+=wash*.046*exp(-abs(dist-4.)*.7)*sin(dist*3.-clock*6.);
+}
+if(material==3 && color.r<.8)c+=flecks.b*.102;
+if(material==9 && color.r<.8){
+  // Expansion joints in the landing pad stay below the painted circle.
+  vec2 seam=abs(fract(uv*.32+.5)-.5);
+  c*=1.-.115*(1.-smoothstep(.004,.012,min(seam.x,seam.y)));
+  c+=.083*flecks.b;
+}
+`

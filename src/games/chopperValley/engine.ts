@@ -1,0 +1,169 @@
+import type { Flight } from './flight.ts'
+import { ground, pads } from './valley.ts'
+import { canPump, inReach } from './hose.ts'
+
+type Stage = 'off' | 'starting' | 'ignition' | 'idle' | 'spooling' | 'running' | 'cooling' | 'stopping' | 'flameout'
+
+export const tankLitres = 240
+export const reserveLitres = tankLitres * 0.25
+export const criticalLitres = tankLitres * 0.1
+const cutoffSeconds = 2
+
+export function engine(cold: boolean) {
+  return {
+    stage: (cold ? 'off' : 'running') as Stage,
+    turbine: cold ? 0 : 1,
+    fuel: tankLitres,
+    fuelAlertUntil: 0,
+    refuelling: false,
+    cutoffTime: 0,
+    held: false,
+    idlePress: 0,
+  }
+}
+
+const idle = 0.52
+const approach = (x: number, target: number, step: number) =>
+  x + Math.max(-step, Math.min(step, target - x))
+
+function cutFuel(f: Flight) {
+  const e = f.engine
+  e.stage = f.grounded ? 'stopping' : 'flameout'
+  e.idlePress = e.cutoffTime = 0
+  f.autoHover = false
+  f.hoverAnchor = null
+  f.hoverHintUntil = f.steadyTime = 0
+}
+
+// Accelerated game time. A full tank lasts 15 minutes at full collective
+// and about 25 minutes in an empty hover. The starter alone burns nothing.
+export function updateFuel(f: Flight, dt: number) {
+  const e = f.engine
+  e.refuelling = e.fuel < tankLitres && canPump(f)
+  f.hose.flowTime = e.refuelling ? f.hose.flowTime + dt : 0
+  if (e.refuelling) {
+    // Let the pump wind up before reaching its full delivery rate.
+    e.fuel = Math.min(tankLitres, e.fuel + 24 * dt * Math.min(1, f.hose.flowTime ** 2))
+    if (e.fuel === tankLitres) e.refuelling = false
+    e.fuelAlertUntil = 0
+    return
+  }
+  if (e.stage === 'off' || e.stage === 'starting' || e.stage === 'stopping' || e.stage === 'flameout') return
+  const flow = e.stage === 'running' ? 3 + 13 * f.lever : 1 + 2 * e.turbine
+  const previous = e.fuel
+  e.fuel = Math.max(0, e.fuel - flow * dt / 60)
+  if ((previous > reserveLitres && e.fuel <= reserveLitres) ||
+      (previous > criticalLitres && e.fuel <= criticalLitres)) e.fuelAlertUntil = f.time + 5
+  if (!e.fuel) cutFuel(f)
+}
+
+export function fuelHint(f: Flight, controller: boolean, fill: boolean) {
+  const e = f.engine
+  const base = (f.region?.pads ?? pads)[0]
+  if (e.cutoffTime) return 'Fuel cut in ' + (cutoffSeconds - e.cutoffTime).toFixed(1) + ' s · Release to cancel'
+  if (e.stage === 'flameout') {
+    // Keyboard collective takes longer to travel from zero to full.
+    const flare = f.z - (f.region?.ground ?? ground)(f.x, f.y) < (controller ? 9 : 17)
+    if (flare) return 'Flare · ' + (controller ? 'Squeeze RT / R2' : 'Hold W')
+    return 'Autorotation · ' + (controller ? 'Release RT / R2' : 'Hold S')
+  }
+  if (fill && !f.grounded) return ''
+  if (fill && f.grounded && e.stage !== 'off') return 'Shut down and wait for rotor stop'
+  if (e.stage === 'off' && e.fuel < tankLitres && inReach(f))
+    return (controller ? 'Y / △' : 'E') + '  Exit to refuel' + (e.fuel ? ' · Hold ' + (controller ? 'LB' : 'I') + ' to start' : '')
+  if (!e.fuel && e.stage === 'off') return 'Fuel empty · Restart from Pause'
+  if (fill || (e.fuelAlertUntil > f.time && e.stage === 'running'))
+    return (e.fuel <= criticalLitres ? 'Fuel critical' : e.fuel <= reserveLitres ? 'Low fuel' : 'Refuel') + ' · ' + base.name
+  return ''
+}
+
+// Only the seated pilot can change power. Once lit, the turbine runs
+// independently, and the rotor keeps its inertia even after shutdown.
+export function groundPower(f: Flight, button: boolean, dt: number) {
+  const e = f.engine
+  const seated = f.pilot.mode === 'seated'
+  const held = seated && button
+  const press = held && !e.held
+  e.held = held
+  // A fresh press must start in flight. Never carry a hold through
+  // takeoff, touchdown, a bounce or a change of pilot.
+  if (e.stage === 'running' && !f.grounded && !f.bouncing && !f.wet && held && (press || e.cutoffTime)) {
+    e.cutoffTime += dt
+    if (e.cutoffTime + 1e-9 < cutoffSeconds) return false
+    cutFuel(f)
+  } else e.cutoffTime = 0
+  if (e.stage === 'flameout') {
+    if (!f.grounded) {
+      e.turbine = approach(e.turbine, 0, dt * 0.7)
+      return false
+    }
+    e.stage = 'stopping'
+    f.vx = f.vy = 0
+  }
+  if (e.stage === 'running') {
+    if (!press) return false
+    if (!f.grounded || f.bouncing || f.wet || Math.hypot(f.vx, f.vy) > 0.1 || f.lever > 0.05) {
+      f.pilot.feedback = f.grounded ? 'Stop and lower collective to idle' : 'Land before switching to idle'
+      f.pilot.clock = 1.6
+      return false
+    }
+    e.stage = 'cooling'
+    f.pilot.feedback = ''
+  } else if (e.stage === 'off' && press && e.fuel && f.hose.place === 'pump' && !f.hose.transfer) {
+    e.stage = 'starting'
+  } else if (e.stage === 'starting' && !held) {
+    e.stage = 'off'
+  } else if (e.stage === 'idle') {
+    // Holding through light-off cannot double as a shutdown request.
+    // A fresh tap engages the governor. A long press cuts fuel instead.
+    if (held && (press || e.idlePress)) {
+      e.idlePress += dt
+      if (e.idlePress >= 0.85) {
+        e.stage = 'stopping'
+        e.idlePress = 0
+      }
+    } else if (!held && e.idlePress) {
+      if (seated && e.idlePress < 0.4) e.stage = 'spooling'
+      e.idlePress = 0
+    }
+  } else if (e.stage === 'spooling' && press) e.stage = 'cooling'
+
+  const flight = e.stage === 'spooling'
+  const lit = flight || e.stage === 'ignition' || e.stage === 'idle' || e.stage === 'cooling'
+  const target = flight ? 1 : lit ? 0.62 : e.stage === 'starting' ? 0.45 : 0
+  e.turbine = approach(e.turbine, target, dt * (e.stage === 'starting' ? 0.36 : 0.7))
+  const rotor = flight ? 1 : lit ? idle : 0
+  const rate = rotor > f.rpm ? 0.31 : 0.12 + f.rpm * 0.18
+  f.rpm = approach(f.rpm, rotor, dt * rate)
+  f.phase += dt * 35 * f.rpm
+  f.lever = f.discPitch = f.discRoll = 0
+  if (e.stage === 'starting' && e.turbine >= 0.45) e.stage = 'ignition'
+  if (e.stage === 'ignition' && f.rpm === idle) e.stage = 'idle'
+  if (flight && f.rpm === 1 && e.turbine === 1) e.stage = 'running'
+  if (e.stage === 'cooling' && f.rpm === idle) {
+    e.stage = 'idle'
+    if (held) e.idlePress = 0.4
+  }
+  if (e.stage === 'stopping' && !f.rpm) e.stage = 'off'
+  return true
+}
+
+// Use the existing flight hint strip, leaving the aircraft in view.
+export function powerHint(f: Flight, controller: boolean) {
+  const key = controller ? 'LB / L1' : 'I'
+  const e = f.engine
+  switch (e.stage) {
+    case 'flameout': return ''
+    case 'off': return 'Hold ' + key + ' to start turbine'
+    case 'starting': return 'Keep holding ' + key + ' · Starter ' + Math.floor(e.turbine / 0.45 * 100) + '%'
+    case 'ignition': return 'Turbine lit · Blades turning'
+    case 'idle':
+      if (e.idlePress) return 'Hold to cut fuel · ' + Math.floor(e.idlePress / 0.85 * 100) + '%'
+      if (e.held) return 'Idle · Release ' + key
+      return key + ' · Tap to fly, hold to shut down'
+    case 'spooling': return 'Building flight RPM'
+    case 'cooling': return 'Reducing to idle · Hold to shut down'
+    case 'stopping': return 'Fuel off · Rotor coasting'
+    case 'running': return f.grounded && f.lever <= 0.05 ? 'Hold ' + key + ' to shut down before exit' : ''
+  }
+}

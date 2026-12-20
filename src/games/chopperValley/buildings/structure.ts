@@ -1,0 +1,209 @@
+import { Mesh } from '../geometry.ts'
+import type { Point } from '../flight.ts'
+import { door, palette, type Building } from './inventory.ts'
+
+export const cream = 0xf8ebca,
+  glass = 0x274453,
+  glint = 0x587682,
+  steel = 0x344145,
+  stone = 0x918679,
+  dark = 0x362d26
+const { cedar, bark, larch } = palette
+// All facade parts face +Y. Turn a local work plane to dress any wall.
+export function at(m: Mesh, x: number, y: number, z: number, turn: number, draw: () => void) {
+  const place = m.transform,
+    c = Math.cos(turn),
+    s = Math.sin(turn)
+  m.transform = ([a, b, h]) => place([x + a * c - b * s, y + a * s + b * c, z + h])
+  draw()
+  m.transform = place
+}
+export function row(span: number, count: number, draw: (x: number, i: number) => void) {
+  for (let i = 0; i < count; i++) draw(span * ((i + 0.5) / count - 0.5), i)
+}
+export function beam(m: Mesh, a: Point, b: Point, r: number, color: number) {
+  m.tube(a, b, r, color, 4)
+}
+// Let the base, eaves and openings describe the wall. Only long timber
+// sheds need the rhythm of structural bays across their blank sides.
+function wall(m: Mesh, w: number, h: number, color: number) {
+  if (w < 10 || ![cedar, larch, bark, palette.rust].includes(color)) return
+  const bays = Math.round(w / 3.5)
+  for (let i = 1; i < bays; i++) {
+    const x = w * (i / bays - 0.5)
+    m.quad(
+      [x - 0.06, 0.012, 0.37],
+      [x + 0.06, 0.012, 0.37],
+      [x + 0.06, 0.012, h],
+      [x - 0.06, 0.012, h],
+      color - 0x130e0a,
+    )
+  }
+}
+export function shell(m: Mesh, w: number, d: number, h: number, color: number) {
+  m.box(-w / 2, -d / 2, 0, w, d, h, color)
+  m.box(-w / 2 - 0.055, -d / 2 - 0.055, 0, w + 0.11, d + 0.11, 0.36, stone)
+  for (const sign of [-1, 1]) {
+    at(m, 0, (sign * d) / 2, 0, sign === 1 ? 0 : Math.PI, () => wall(m, w, h, color))
+    at(m, (sign * w) / 2, 0, 0, (-sign * Math.PI) / 2, () => wall(m, d, h, color))
+    for (const t of [-1, 1]) {
+      m.box((sign * w) / 2 - 0.075, (t * d) / 2 - 0.075, 0.36, 0.15, 0.15, h - 0.36, color - 0x231e17)
+    }
+  }
+}
+function gable(
+  m: Mesh,
+  w: number,
+  d: number,
+  h: number,
+  rise: number,
+  color: number,
+  metal: number,
+  hip: boolean,
+) {
+  const a = w / 2,
+    b = d / 2,
+    over = 0.49,
+    r = a + over,
+    end = b + over
+  const hipRun = hip ? Math.min(a, b * 0.75) : 0
+  const ridge = b - hipRun,
+    top = h + rise,
+    low = h - (over * rise) / a
+  for (const side of [-1, 1]) {
+    if (!hip) {
+      for (const p of [
+        [-a, b * side, h],
+        [a, b * side, h],
+        [0, b * side, top],
+      ] as Point[])
+        m.vertex(p, color)
+      // Verge boards carry the roof well past the end wall.
+      for (const t of [-1, 1]) {
+        beam(m, [0, side * end, top], [t * r, side * end, low], 0.105, cream)
+        beam(
+          m,
+          [0, side * (b + 0.06), top - 0.24],
+          [t * (a - 0.26), side * (b + 0.06), h],
+          0.085,
+          color - 0x221c17,
+        )
+      }
+      if (rise > 1.25) {
+        m.box(-0.36, side * (b + 0.045) - 0.035, h + 0.23, 0.72, 0.07, 0.52, steel)
+        for (let i = 0; i < 4; i++)
+          m.box(-0.34, side * (b + 0.093) - 0.024, h + 0.28 + 0.116 * i, 0.68, 0.048, 0.048, palette.zinc)
+      }
+    } else {
+      const peak: Point = [0, ridge * side, top]
+      for (const p of [[-r, end * side, low], [r, end * side, low], peak] as Point[]) m.vertex(p, metal)
+      m.box(-r, end * side - 0.065, low - 0.14, 2 * r, 0.13, 0.16, cream)
+      for (const t of [-1, 1]) beam(m, peak, [t * r, end * side, low], 0.08, metal + 0x10100c)
+    }
+    const run = hip ? ridge : end
+    m.quad([0, -run, top], [0, run, top], [side * r, end, low], [side * r, -end, low], metal)
+    m.box(side * r - 0.07, -end, low - 0.15, 0.14, 2 * end, 0.17, cream)
+    m.box(side * (r + 0.075) - 0.06, -end, low - 0.095, 0.12, 2 * end, 0.1, steel)
+    const x = side * (a + 0.135),
+      y = -b + 0.2
+    m.box(x - 0.05, y - 0.05, 0, 0.1, 0.1, low - 0.37, steel)
+    beam(m, [x, y, low - 0.37], [side * r, y, low - 0.06], 0.066, steel)
+  }
+  m.box(-0.105, hip ? -ridge : -end, top - 0.08, 0.21, 2 * (hip ? ridge : end), 0.15, metal + 0x171718)
+}
+export function roof(
+  m: Mesh,
+  w: number,
+  d: number,
+  h: number,
+  rise: number,
+  kind: Building['roof'],
+  color: number,
+  metal: number,
+) {
+  if (kind === 'flat') {
+    m.box(-w / 2 - 0.1, -d / 2 - 0.1, h - 0.19, w + 0.2, d + 0.2, 0.19, metal)
+    m.sheet(-w / 2, -d / 2, h + 0.012, w, d, metal)
+    for (const s of [-1, 1]) {
+      m.box(-w / 2 - 0.11, (s * d) / 2 - 0.115, h - 0.12, w + 0.22, 0.23, 0.44, stone)
+      m.box((s * w) / 2 - 0.115, -d / 2, h - 0.12, 0.23, d, 0.44, stone)
+      m.box(-w / 2 - 0.15, (s * d) / 2 - 0.15, h + 0.32, w + 0.3, 0.3, 0.07, cream)
+      m.box((s * w) / 2 - 0.15, -d / 2, h + 0.32, 0.3, d, 0.07, cream)
+    }
+  } else if (kind === 'gable') gable(m, w, d, h, rise, color, metal, false)
+  else at(m, 0, 0, 0, Math.PI / 2, () => gable(m, d, w, h, rise, color, metal, kind === 'hip'))
+}
+// Record the position after any wing or facade transforms so both views
+// use the same window locations, including the offsets on projecting bays.
+export class Exterior extends Mesh {
+  windows: { x: number; y: number; z: number; turn: number; w: number; h: number }[] = []
+}
+export function windowUnit(m: Mesh, x: number, z: number, w = 1.36, h = 1.35, trim = cream) {
+  if (m instanceof Exterior) {
+    const [u, v, height] = m.transform([x, 0, z])
+    const [right, down] = m.transform([x + 1, 0, z])
+    m.windows.push({ x: u, y: v, z: height, w, h, turn: Math.atan2(down - v, right - u) })
+  }
+  const a = x - w / 2
+  // One pane, a reflection and a projecting sill. Keep the full surround
+  // off the glass, especially on repeating upper-storey windows.
+  m.box(a, 0.015, z, w, 0.104, h, glass)
+  const line = z + h * 0.68
+  m.quad([a, 0.12, line], [a + w, 0.12, line], [a + w, 0.12, z + h], [a, 0.12, z + h], glint)
+  if (w >= 1.25) m.box(x - 0.037, 0.12, z, 0.074, 0.055, h, trim)
+  if (h > 1.68) m.box(a, 0.127, line - 0.04, w, 0.052, 0.08, trim)
+  m.box(a - 0.135, 0.022, z - 0.135, w + 0.27, 0.235, 0.103, trim)
+}
+export function entry(m: Mesh, x: number, paint: number, double = false) {
+  const n = double ? 2 : 1,
+    w = door.width * n,
+    h = door.height
+  m.box(x - w / 2 - 0.107, 0.02, 0, w + 0.214, 0.121, h + 0.158, cream)
+  row(w, n, (u) => {
+    const a = x + u - door.width / 2
+    m.box(a, 0.143, 0, door.width, 0.042, h, paint)
+    m.box(a + 0.12, 0.186, 0.99, door.width - 0.24, 0.022, 0.95, glass)
+    m.box(a + 0.12, 0.209, 1.66, door.width - 0.24, 0.022, 0.04, cream)
+    m.box(a + 0.109, 0.19, 0.19, door.width - 0.218, 0.016, 0.58, paint - 0x10100b)
+    m.box(a + (u <= 0 ? 0.79 : 0.1), 0.212, 0.89, 0.07, 0.072, 0.16, 0xf1bc63)
+  })
+  m.box(x - w / 2 - 0.185, 0.03, 0, w + 0.37, 0.36, 0.075, stone)
+}
+export function canopy(
+  m: Mesh,
+  w: number,
+  d: number,
+  h: number,
+  metal: number,
+  posts: boolean,
+  stripes = false,
+) {
+  const low = h - 0.32
+  const n = stripes ? 2 * Math.floor(w / 1.42) + 1 : 1
+  row(w, n, (x, i) => {
+    const color = i % 2 ? cream : metal,
+      a = x - w / (2 * n),
+      b = x + w / (2 * n)
+    m.quad([a, 0, h], [b, 0, h], [b, d, low], [a, d, low], color)
+    m.box(a, d - 0.061, low - 0.155, w / n, 0.122, 0.17, color)
+  })
+  for (const side of [-1, 1]) beam(m, [(side * w) / 2, 0, h], [(side * w) / 2, d, low], 0.07, steel)
+  if (!posts) return
+  const count = Math.max(2, Math.ceil(w / 4) + 1)
+  for (let i = 0; i < count; i++) {
+    const x = (w / 2 - 0.2) * ((2 * i) / (count - 1) - 1)
+    if (Math.abs(x) < 0.7) continue
+    m.box(x - 0.08, d - 0.32, 0, 0.16, 0.16, low - 0.07, cream)
+    m.box(x - 0.14, d - 0.38, 0, 0.28, 0.28, 0.47, stone)
+    for (const s of [-1, 1])
+      if (Math.abs(x + s * 0.58) < w / 2)
+        beam(m, [x, d - 0.24, low - 0.72], [x + s * 0.58, d - 0.24, low - 0.1], 0.077, cream)
+  }
+  m.box(-w / 2, d - 0.32, low - 0.19, w, 0.16, 0.13, cream)
+}
+export function chimney(m: Mesh, x: number, y: number, h: number, broad = false) {
+  const r = broad ? 0.58 : 0.32
+  m.box(x - r, y - r, 0, 2 * r, 2 * r, h, palette.brick)
+  m.box(x - r - 0.09, y - r - 0.09, h - 0.21, r * 2 + 0.18, r * 2 + 0.18, 0.22, stone)
+  for (const s of [-1, 1]) m.cone(x + s * r * 0.5, y, h + 0.01, 0.119, 0.14, 0.35, steel, 8)
+}

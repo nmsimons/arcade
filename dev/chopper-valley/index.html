@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Chopper Valley · Building inventory</title>
+    <link rel="stylesheet" href="./review.css" />
+  </head>
+  <body>
+    <header>
+      <a href="/chopper-valley">CHOPPER VALLEY</a><span>Building inventory</span><small id="number"></small>
+    </header>
+    <main>
+      <aside>
+        <input type="search" placeholder="Find a building" aria-label="Find a building" />
+        <nav aria-label="Building inventory"></nav>
+      </aside>
+      <article>
+        <section class="title">
+          <div>
+            <small id="group"></small>
+            <h1></h1>
+          </div>
+          <div class="steps">
+            <button id="inside" aria-pressed="false">Interior</button>
+            <button id="prev" aria-label="Previous building">←</button
+            ><button id="next" aria-label="Next building">→</button>
+          </div>
+        </section>
+        <p id="usage"></p>
+        <section class="viewer">
+          <canvas aria-label="3D building preview"></canvas>
+          <div id="labels"></div>
+          <div class="views">
+            <button id="orbit">3D</button><button id="front">Front</button><button id="plan">Plan</button>
+          </div>
+          <div class="zoom">
+            <button id="out" aria-label="Zoom out">−</button><button id="fit">Fit</button
+            ><button id="in" aria-label="Zoom in">+</button>
+          </div>
+          <div id="ruler"></div>
+          <span id="guide">Drag to orbit · Shift-drag to pan</span>
+        </section>
+        <section id="walk" hidden>
+          <label
+            >View
+            <select id="floor"></select
+          ></label>
+          <label><input id="cut" type="checkbox" checked />Cutaway</label>
+          <label><input id="names" type="checkbox" />Room names</label>
+          <label
+            >Walk to
+            <select id="goal"></select
+          ></label>
+          <button id="tour" aria-pressed="false">NPC tour</button>
+          <button id="reset">Reset</button>
+        </section>
+        <output id="status" hidden></output>
+        <section class="options">
+          <label
+            >Compare with
+            <select id="actor"></select
+          ></label>
+          <label><input type="checkbox" id="lock" />Keep scale</label>
+          <label><input type="checkbox" id="grid" checked />1 m grid</label>
+        </section>
+        <dl></dl>
+        <footer></footer>
+      </article>
+    </main>
+    <script type="module" src="./review.mjs"></script>
+  </body>
+</html>

@@ -132,19 +132,43 @@ test('jeep tires have circular tread rings and independent signed roll and front
   }
 })
 
-test('render budgets cap large screens and cut shadow and color buffers in Performance', () => {
-  for (const [w, h] of [
-    [1280, 800],
-    [1920, 1080],
-    [3840, 2160],
-    [390, 844],
+test('both quality settings retain whole device pixels and budget shadows independently', () => {
+  for (const [w, h, dpr, fullWidth, lowWidth] of [
+    [1280, 800, 1, 640, 640],
+    [1280, 800, 2, 1280, 853],
+    [1920, 1080, 2, 1920, 1280],
+    [3840, 2160, 2, 3840, 1280],
+    [390, 844, 3, 585, 390],
+    [901, 541, 1.5, 676, 676],
   ]) {
-    const full = renderSize(w, h, false),
-      low = renderSize(w, h, true)
-    assert.ok(full.width * full.height <= 2100000 + w + h)
-    assert.ok(low.width * low.height <= 921600 + w + h)
-    assert.ok(low.width * low.height < full.width * full.height * 0.5)
-    assert.equal(low.shadow * 2, full.shadow)
+    const full = renderSize(w, h, false, dpr), low = renderSize(w, h, true, dpr)
+    assert.equal(full.width, fullWidth)
+    assert.equal(low.width, lowWidth)
+    assert.equal(full.shadow, 2048)
+    assert.equal(low.shadow, 1024)
+    for (const size of [full, low]) {
+      const step = Math.round(w * dpr / size.width)
+      assert.ok(step >= 2)
+      assert.equal(size.width, Math.round(w * dpr / step))
+      assert.equal(size.height, Math.round(h * dpr / step))
+      assert.ok(size.width * size.height <= (size === full ? 8_400_000 : 1_000_000) + w + h)
+    }
+  }
+})
+
+test('the drawn camera snaps to the rounded world buffer without moving the jeep or changing coverage', () => {
+  const target = Object.freeze({ x: 122.125, y: 689.723 })
+  const w = 901, h = 541, base = camera(target, w, h)
+  for (const dpr of [1, 1.5, 2, 3]) {
+    const size = renderSize(w, h, false, dpr)
+    const view = camera(target, w, h, undefined, size)
+    assert.equal(view.halfWidth, base.halfWidth)
+    assert.equal(view.halfHeight, base.halfHeight)
+    for (const [axis, ratio] of [['x', size.width / w], ['y', size.height / h]]) {
+      const origin = view.project({ x: 0, y: 0 })[axis] * ratio
+      assert.ok(Math.abs(origin - Math.round(origin)) < 1e-8)
+      assert.ok(Math.abs(view.project(target)[axis] * ratio) <= .5)
+    }
   }
 })
 

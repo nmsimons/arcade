@@ -64,6 +64,7 @@ export function mountCrossing(
   } catch {
     temporary = true
   }
+  let dpr = 1
   const adaptive = new AdaptiveLighting()
   let resolution: Resolution = 'Auto'
   try {
@@ -192,7 +193,7 @@ export function mountCrossing(
     command(landscape ? beforeLoss : 'unsupported')
   }
   function size() {
-    return renderSize(overlay.width, overlay.height, reduced())
+    return renderSize(overlay.width, overlay.height, reduced(), dpr)
   }
   function resizeTerrain() {
     const { width, height, shadow } = size()
@@ -203,13 +204,14 @@ export function mountCrossing(
   }
   function resize() {
     adaptive.suspend()
-    overlay.width = root.clientWidth
-    overlay.height = root.clientHeight
+    dpr = window.devicePixelRatio || 1
+    if (overlay.width !== root.clientWidth) overlay.width = root.clientWidth
+    if (overlay.height !== root.clientHeight) overlay.height = root.clientHeight
     resizeTerrain()
   }
   function click(e: MouseEvent) {
     if (guide) {
-      const view = guideView(overlay.width, overlay.height, guide.selected)
+      const view = guideView(overlay.width, overlay.height, guide.selected, terrain)
       select(
         inspect(guide.entries, {
           x: view.bounds.left + e.offsetX / view.scale,
@@ -352,20 +354,24 @@ export function mountCrossing(
         scrollDialog(dialog, pad.scroll * 450 * delta)
       }
     }
+    if (dpr !== (window.devicePixelRatio || 1)) resize()
     if (mode !== 'playing' || !focused) adaptive.suspend()
     else if (resolution === 'Auto' && !adaptive.reduced && adaptive.observe(now)) resizeTerrain()
     if (dirty && landscape) {
       const { width: w, height: h } = overlay
       const mapKey = pad.connected ? controllerButtonLabel(buttons.map) : 'M'
       if (guide) {
-        const view = guideView(w, h, guide.selected)
+        const view = guideView(w, h, guide.selected, terrain)
         landscape.draw(view, s, visuals)
         // Capture the paused scene together with its marker. A browser
         // can discard the WebGL back buffer before compositing this layer.
+        c.save()
+        c.imageSmoothingEnabled = false
         c.drawImage(terrain, 0, 0, w, h)
+        c.restore()
         markParcel(c, guide.selected, view)
       } else if (finale && (mode === 'finale' || mode === 'complete')) {
-        const { view, offset } = finaleView(finale, w, h)
+        const { view, offset } = finaleView(finale, w, h, terrain)
         landscape.draw(
           view,
           { ...s, ferryOffset: offset, progress: { ...s.progress, elapsed: s.progress.elapsed + finale.time } },
@@ -374,7 +380,7 @@ export function mountCrossing(
         drawFinale(c, finale, view, offset)
       } else if (mode === 'map') drawMap(c, s, pin, mapKey)
       else {
-        const view = camera(s.jeep.pos, w, h)
+        const view = camera(s.jeep.pos, w, h, undefined, terrain)
         landscape.draw(view, s, visuals)
         if (mode === 'playing') drawOverlay(c, s, visuals, view, mapKey, pin)
         else c.clearRect(0, 0, w, h)

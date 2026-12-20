@@ -30,7 +30,7 @@ async function setup(page, controller = false) {
       return loc
     }
     gl.uniform2f=function(loc,x,y){
-      if(names.get(loc)==='center')window.cameraCenter={x,y}
+      if(names.get(loc)==='center')window.cameraCenter={x,y,width:this.drawingBufferWidth,height:this.drawingBufferHeight}
       if(names.get(loc)==='projection')window.zoom=x*innerWidth/2
       return pair.call(this,loc,x,y)
     }
@@ -93,7 +93,7 @@ async function setup(page, controller = false) {
   await page.clock.runFor(32)
 }
 const frame = async page => { await page.clock.runFor(32); return page.evaluate(() => window.urbanFrame) }
-const position = f => f.center
+const position = f => ({ x: f.jeep.x, y: f.jeep.y })
 const hudCanvas = page => page.getByLabel('Urban Fire battlefield')
 
 test('static battlefield resources survive deployment and pause, and a paused frame only redraws on resize',async({page})=>{
@@ -117,8 +117,11 @@ test('static battlefield resources survive deployment and pause, and a paused fr
   expect(await page.evaluate(()=>window.urbanWork.cities)).toBe(uploads)
 })
 function centered(f) {
-  expect(f.jeep.x).toBeCloseTo(f.center.x, 0)
-  expect(f.jeep.y).toBeCloseTo(f.center.y, 0)
+  for (const [axis, ratio] of [['x', f.center.width / f.width], ['y', f.center.height / f.height]]) {
+    const pixel = f.center[axis] * f.zoom * ratio
+    expect(pixel).toBeCloseTo(Math.round(pixel), 5)
+    expect(Math.abs(f.jeep[axis] * f.zoom * ratio - pixel)).toBeLessThan(.501)
+  }
   for (const h of f.hud) expect(h.transform).toEqual({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 })
 }
 
@@ -239,13 +242,17 @@ test('reversing into the armor garage stops at the back wall and installs one pl
   await page.keyboard.down('ArrowDown'); await advanceSimulation(page,2500)
   expect((await frame(page)).hud.map(h=>h.text)).toContain('Installing armor plate')
   await advanceSimulation(page,2500)
-  const stopped = position(await frame(page))
+  const parked = await frame(page)
+  const stopped = position(parked)
   expect(stopped.x).toBeCloseTo(start.x, 2)
   expect(stopped.y).toBeCloseTo(1006)
   expect((await frame(page)).hud.map(item=>item.text)).toContain('ARMOR 5/5  GUN 1')
   expect(await page.evaluate(()=>window.impactAudio.started)).toBe(1)
   await advanceSimulation(page,500); await page.keyboard.up('ArrowDown')
-  expect(position(await frame(page)).y).toBeCloseTo(stopped.y, 2)
+  const held = await frame(page)
+  expect(held.center).toEqual(parked.center)
+  // The visible hull pitches slightly as the suspension settles against the wall.
+  expect(position(held).y).toBeCloseTo(stopped.y, 1)
   expect(await page.evaluate(()=>window.impactAudio.started),'holding the throttle against the building stays quiet').toBe(1)
   const hints = /Park here|Ready ·|Re-enter|Repairs|Armor plate|Rapid loader|High velocity|^[AW+]$/
   await advanceSimulation(page,1500)
@@ -341,34 +348,39 @@ test('holding controller confirm across deployment stays safe until release, the
   expect((await frame(page)).shots).toHaveLength(3)
 })
 
-test('Arcade restores the paused run after WebGL loss and shares graphics settings without touching saves',async({page})=>{
-  await page.setViewportSize({ width: 1280, height: 800 })
-  await page.addInitScript(()=>{
-    for(const key of ['urban-fire:crossing:v1','urban-fire:crossing:studio:v1'])localStorage.setItem(key,'preserve')
+test.describe('Retina graphics', () => {
+  test.use({ deviceScaleFactor: 2 })
+
+  test('Arcade restores the paused run after WebGL loss and shares graphics settings without touching saves',async({page})=>{
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.addInitScript(()=>{
+      for(const key of ['urban-fire:crossing:v1','urban-fire:crossing:studio:v1'])localStorage.setItem(key,'preserve')
+    })
+    await page.goto('/urban-fire')
+    const button=name=>page.getByRole('button',{name,exact:true})
+    await button('Graphics · Auto').click()
+    await button('Deploy').click()
+    const world=page.locator('canvas[aria-hidden=true]')
+    await expect(world).toHaveAttribute('width','853')
+    await expect(hudCanvas(page)).toHaveAttribute('width','1280')
+    await expect(hudCanvas(page)).toHaveCSS('image-rendering', 'pixelated')
+    await page.keyboard.down('s')
+    await page.waitForTimeout(800)
+    await world.evaluate(c=>{
+      window.lose=c.getContext('webgl2').getExtension('WEBGL_lose_context')
+      window.lose.loseContext()
+    })
+    await expect(page.getByRole('heading',{name:'Graphics interrupted'})).toBeVisible()
+    await page.keyboard.up('s')
+    await page.evaluate(()=>window.lose.restoreContext())
+    await expect(button('Resume')).toBeVisible()
+    await button('Graphics · Performance').click()
+    await expect(world).toHaveAttribute('width','1280')
+    await button('Resume').click()
+    await page.keyboard.press('p')
+    expect(await world.evaluate(c=>c.getContext('webgl2').getError())).toBe(0)
+    expect(await page.evaluate(()=>['urban-fire:crossing:v1','urban-fire:crossing:studio:v1','urban-fire:crossing:resolution'].map(k=>localStorage.getItem(k)))).toEqual(['preserve','preserve','Full'])
   })
-  await page.goto('/urban-fire')
-  const button=name=>page.getByRole('button',{name,exact:true})
-  await button('Graphics · Auto').click()
-  await button('Deploy').click()
-  const world=page.locator('canvas[aria-hidden=true]')
-  await expect(world).toHaveAttribute('width','853')
-  await expect(hudCanvas(page)).toHaveAttribute('width','1280')
-  await page.keyboard.down('s')
-  await page.waitForTimeout(800)
-  await world.evaluate(c=>{
-    window.lose=c.getContext('webgl2').getExtension('WEBGL_lose_context')
-    window.lose.loseContext()
-  })
-  await expect(page.getByRole('heading',{name:'Graphics interrupted'})).toBeVisible()
-  await page.keyboard.up('s')
-  await page.evaluate(()=>window.lose.restoreContext())
-  await expect(button('Resume')).toBeVisible()
-  await button('Graphics · Performance').click()
-  await expect(world).toHaveAttribute('width','1280')
-  await button('Resume').click()
-  await page.keyboard.press('p')
-  expect(await world.evaluate(c=>c.getContext('webgl2').getError())).toBe(0)
-  expect(await page.evaluate(()=>['urban-fire:crossing:v1','urban-fire:crossing:studio:v1','urban-fire:crossing:resolution'].map(k=>localStorage.getItem(k)))).toEqual(['preserve','preserve','Full'])
 })
 
 test('holding and mashing fire through defeat leaves the report open until a deliberate press', async ({page}) => {

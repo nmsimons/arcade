@@ -9,12 +9,12 @@ import type { Battle } from './battle'
 
 export function drawArcade(c: CanvasRenderingContext2D, s: Battle, view: Camera) {
   const { width: w, height: h } = c.canvas
-  const { jeep, progress: p, visuals, streak } = s
+  const { progress: p, visuals, streak } = s
   c.clearRect(0, 0, w, h)
   c.save()
   c.translate(w / 2, h / 2)
   c.scale(view.scale, view.scale)
-  c.translate(-jeep.pos.x, -jeep.pos.y)
+  c.translate(-view.center.x, -view.center.y)
   drawSkidMarks(c, visuals.tires)
   for (const tank of s.tanks) if (tank.state === 'incoming') drawTankArrivalGround(c, tank)
   drawCombat(c, s, visuals, view)
@@ -32,5 +32,5 @@ export function drawArcade(c: CanvasRenderingContext2D, s: Battle, view: Camera)
     c.fillRect(x + 12, x + 80, (100 * Math.max(0, streak.until - p.elapsed)) / streakSeconds, 3)
   }
   c.restore()
-  drawInstruments(c, s, w, h, view.scale, p.points, p.wave, p)
+  drawInstruments(c, s, w, h, view.scale, p.points, p.wave, p, view.center)
 }

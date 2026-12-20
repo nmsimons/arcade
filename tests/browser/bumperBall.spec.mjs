@@ -48,16 +48,19 @@ async function frame(page) {
 
 function playerPosition(output) {
   const camera = output.fixtures[0].transform
-  return { x: (output.width / 2 - camera.e) / camera.a, y: (output.height / 2 - camera.f) / camera.d }
+  const player = output.cars['#409eff']
+  return { x: (player.e - camera.e) / camera.a, y: (player.f - camera.f) / camera.d }
 }
 
 function expectCentered(output, minimumZoom = 1) {
   const player = output.cars['#409eff']
   // Browser canvas transforms use single-precision components internally.
-  expect(player.e).toBeCloseTo(output.width / 2, 3)
-  expect(player.f).toBeCloseTo(output.height / 2, 3)
+  expect(Math.abs(player.e - output.width / 2)).toBeLessThan(.501)
+  expect(Math.abs(player.f - output.height / 2)).toBeLessThan(.501)
   const camera = output.fixtures[0].transform
-  expect(camera.a).toBeGreaterThanOrEqual(minimumZoom)
+  expect(camera.e).toBeCloseTo(Math.round(camera.e), 3)
+  expect(camera.f).toBeCloseTo(Math.round(camera.f), 3)
+  expect(camera.a).toBeGreaterThanOrEqual(minimumZoom / 2)
   expect(camera.d).toBe(camera.a)
   for (const text of output.text) {
     expect(text.transform).toEqual({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 })
@@ -181,13 +184,16 @@ test('larger windows zoom in while preserving the fixed arena, centered player a
     [{ width: 900, height: 700 }, 1],
   ]) {
     await page.setViewportSize(viewport)
-    await expect(page.locator('canvas')).toHaveAttribute('width', String(viewport.width))
-    await expect(page.locator('canvas')).toHaveAttribute('height', String(viewport.height))
+    const arena = page.getByLabel('Bumper Ball arena')
+    await expect(arena).toHaveAttribute('width', String(viewport.width / 2))
+    await expect(arena).toHaveAttribute('height', String(viewport.height / 2))
+    await expect(arena).toHaveCSS('image-rendering', 'pixelated')
+    await expect(page.locator('canvas[aria-hidden=true]')).toHaveAttribute('width', String(viewport.width))
     const after = await frame(page)
     expectCentered(after)
-    expect(after.fixtures[0].transform.a).toBeCloseTo(zoom, 5)
+    expect(after.fixtures[0].transform.a).toBeCloseTo(zoom / 2, 5)
     // Car and fixtures enlarge together, while HUD text remains unscaled.
-    expect(Math.hypot(after.cars['#409eff'].a, after.cars['#409eff'].b)).toBeCloseTo(zoom, 5)
+    expect(Math.hypot(after.cars['#409eff'].a, after.cars['#409eff'].b)).toBeCloseTo(zoom / 2, 5)
     expect(after.walls).toEqual(before.walls)
     expect(fixtures(after)).toEqual(fixtures(before))
     expect(after.ball).toEqual(before.ball)
@@ -249,7 +255,7 @@ test('controller navigates menus, starts, turns proportionally without stick thr
   await page.evaluate(() => { window.testPad.axes[1] = 0 })
   await expect(page.getByRole('button', { name: 'Quick game', exact: true })).toBeFocused()
   await tap(page, 0)
-  await expect(page.locator('canvas')).toBeFocused()
+  await expect(page.getByLabel('Bumper Ball arena')).toBeFocused()
   const initial = await frame(page)
   for (const y of [-1, 1, 0]) {
     await page.evaluate(y => { window.testPad.axes[1] = y; window.testPad.axes[0] = .1 }, y)
@@ -457,7 +463,7 @@ test('an offscreen goal shows the net, freezes on pause and restarts with a fres
   const camera = output.fixtures[0].transform
   const ballX = camera.e + camera.a * output.ball.x
   expect(ballX).toBeGreaterThan(output.width / 2)
-  expect(ballX).toBeLessThan(output.width - 30)
+  expect(ballX).toBeLessThan(output.width - 15)
   await page.keyboard.press('p')
   const paused = await frame(page)
   await page.clock.runFor(1800)
@@ -517,7 +523,7 @@ test('a bank shot replay freezes during pause and Space skips without boosting t
     if (replaying(output)) break
   }
   expect(replaying(output)).toBe(true)
-  expect(output.fixtures[0].transform.a).toBeLessThan(1)
+  expect(output.fixtures[0].transform.a).toBeLessThan(.5)
   await page.keyboard.press('p')
   const paused = await frame(page)
   await page.clock.runFor(4800)

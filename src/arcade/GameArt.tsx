@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react'
-import type { GameTheme } from './games'
 
 const scenes = {
   vacuum: () => import('./previews/vacuum'),
@@ -10,7 +9,7 @@ const scenes = {
 
 /** A still rendered by the real game renderers, without starting a game, audio,
  * animation loop, or touching the player's save. Resize at display resolution. */
-export function GameArt({ theme, compact = false }: { theme: GameTheme; compact?: boolean }) {
+export function GameArt({ theme, compact = false }: { theme: keyof typeof scenes; compact?: boolean }) {
   const ref = useRef<HTMLImageElement>(null)
   useEffect(() => {
     const image = ref.current!

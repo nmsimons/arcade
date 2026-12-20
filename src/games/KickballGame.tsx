@@ -1,4 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState, useCallback } from 'react'
+import { worldSize, snapCamera } from './artPixels'
+import { AdaptiveLighting } from './jumping/adaptiveLighting'
 import { createControllerReader } from './hardVacuum/controllerInput'
 import { controllerButtonLabel, controllerTurnLabel } from './hardVacuum/controllerLayouts'
 import { controllerDialog, controlDialog, scrollDialog } from './hardVacuum/controllerUi'
@@ -241,6 +243,8 @@ interface KickballGameProps {
 export function KickballGame({ onExit }: KickballGameProps) {
   const rootRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const hudRef = useRef<HTMLCanvasElement>(null)
+  const [adaptive] = useState(() => new AdaptiveLighting())
   const [gameState, setGameState] = useState<GameState>('menu')
   const [redScore, setRedScore] = useState(0)  // Left side (computer)
   const [blueScore, setBlueScore] = useState(0) // Right side (player)
@@ -308,6 +312,7 @@ export function KickballGame({ onExit }: KickballGameProps) {
     controller.reset()
     setRedScore(0)
     setBlueScore(0)
+    adaptive.reset()
     clockRef.current = new MatchClock()
     resetPositions(0, rival, (run?.car ?? preference).chassis)
     setGameState('playing')
@@ -379,16 +384,23 @@ export function KickballGame({ onExit }: KickballGameProps) {
     if (!canvas) return
 
     const ctx = canvas.getContext('2d')
-    if (!ctx) return
+    const hud = hudRef.current?.getContext('2d')
+    if (!ctx || !hud) return
 
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
     let needsRedraw = true
+    let dpr = 1
     const resize = () => {
+      adaptive.suspend()
+      dpr = window.devicePixelRatio || 1
       const width = window.innerWidth, height = window.innerHeight
       // Assigning even the same dimensions clears the backing surface. Keep
       // the last frame intact when a menu, score or controller state changes.
-      if (canvas.width !== width) canvas.width = width
-      if (canvas.height !== height) canvas.height = height
+      const world = worldSize(width, height, dpr, adaptive.reduced)
+      if (canvas.width !== world.width) canvas.width = world.width
+      if (canvas.height !== world.height) canvas.height = world.height
+      if (hud.canvas.width !== width) hud.canvas.width = width
+      if (hud.canvas.height !== height) hud.canvas.height = height
       viewportSizeRef.current = { width, height }
       needsRedraw = true
     }
@@ -596,7 +608,7 @@ export function KickballGame({ onExit }: KickballGameProps) {
     const draw = () => {
       const { width, height } = viewportSizeRef.current
       ctx.fillStyle = INK
-      ctx.fillRect(0, 0, width, height)
+      ctx.fillRect(0, 0, canvas.width, canvas.height)
 
       const match = matchRef.current
       const { goals, highlights } = match
@@ -614,15 +626,19 @@ export function KickballGame({ onExit }: KickballGameProps) {
       const shake = !motion.matches && impact && !scoring && !endSequenceRef.current
         ? Math.max(0, 1 - impact.age / .16) * impact.strength * 3 * nearby : 0
       ctx.save()
-      ctx.translate(width / 2 + shake * Math.sin(111 * visualTime), height / 2 + shake * Math.cos(89 * visualTime))
-      ctx.scale(zoom, zoom)
+      const sx = zoom * canvas.width / width, sy = zoom * canvas.height / height
+      ctx.translate(canvas.width / 2, canvas.height / 2)
+      ctx.scale(sx, sy)
       // Fit the net during the celebration and the whole shot during a replay.
       const focus = scoring?.pos
       const marginX = Math.max(0, width / (2 * zoom) - 125)
       const marginY = Math.max(0, height / (2 * zoom) - 165)
       const cameraX = focus ? Math.max(focus.x - marginX, Math.min(focus.x + marginX, player.pos.x)) : player.pos.x
       const cameraY = focus ? Math.max(focus.y - marginY, Math.min(focus.y + marginY, player.pos.y)) : player.pos.y
-      ctx.translate(-(shot?.x ?? cameraX), -(shot?.y ?? cameraY))
+      ctx.translate(
+        -snapCamera((shot?.x ?? cameraX) - shake * Math.sin(111 * visualTime) / zoom, sx),
+        -snapCamera((shot?.y ?? cameraY) - shake * Math.cos(89 * visualTime) / zoom, sy),
+      )
 
       drawCourt(ctx, goals)
       for (const goal of goals) drawGoal(ctx, goal)
@@ -679,14 +695,15 @@ export function KickballGame({ onExit }: KickballGameProps) {
       }
       ctx.restore()
 
+      hud.clearRect(0, 0, width, height)
       const button = controllerConnected ? controllerButtonLabel(controller.layout.buttons.confirm) : 'SPACE'
       if (!replay && !endSequenceRef.current) {
-        drawLights(ctx, width, height, clock, scoring?.side, elapsed, motion.matches)
+        drawLights(hud, width, height, clock, scoring?.side, elapsed, motion.matches)
       }
-      drawInstruments(ctx, width, height, zoom, match, redScore, blueScore, clock.remaining, button,
+      drawInstruments(hud, width, height, zoom, match, redScore, blueScore, clock.remaining, button,
         !scoring && !endSequenceRef.current && (clock.remaining > 0 || redScore === blueScore), clock.overtime)
-      if (replay) drawReplayLabel(ctx, width, height, button, highlights.elapsed / highlights.duration)
-      else if (scoring) drawGoalCelebration(ctx, width, height, scoring.side === 'left', elapsed, clock.overtime, match.ai.opponent)
+      if (replay) drawReplayLabel(hud, width, height, button, highlights.elapsed / highlights.duration)
+      else if (scoring) drawGoalCelebration(hud, width, height, scoring.side === 'left', elapsed, clock.overtime, match.ai.opponent)
     }
 
     const gameLoop = (time: number) => {
@@ -695,6 +712,9 @@ export function KickballGame({ onExit }: KickballGameProps) {
 
       if (!pollController(time, dt)) sounds.silenceEngine()
       else if (dt > 0) update(dt)
+      if (dpr !== (window.devicePixelRatio || 1)) resize()
+      if (gameState !== 'playing' || !document.hasFocus() || document.hidden) adaptive.suspend()
+      else if (!adaptive.reduced && adaptive.observe(time)) resize()
       // Menus keep polling input, but their frozen backdrop needs no animation
       // or repeated blur compositing. A viewport change still repaints it.
       if (needsRedraw || gameState === 'playing' || gameState === 'goal') {
@@ -720,7 +740,7 @@ export function KickballGame({ onExit }: KickballGameProps) {
       window.removeEventListener('focus', handleFocus)
       document.removeEventListener('visibilitychange', handleVisibility)
     }
-  }, [gameState, controller, controllerConnected, pauseGame, resumeGame, resetPositions, onExit, redScore, blueScore, tournament, car])
+  }, [adaptive, gameState, controller, controllerConnected, pauseGame, resumeGame, resetPositions, onExit, redScore, blueScore, tournament, car])
 
   return (
     <div ref={rootRef} data-controller-connected={controllerConnected} className="relative w-screen h-screen overflow-hidden bg-black"
@@ -732,7 +752,8 @@ export function KickballGame({ onExit }: KickballGameProps) {
         const button = (event.target as HTMLElement).closest<HTMLButtonElement>('.bumper-button')
         if (button && !button.disabled && button !== document.activeElement) button.focus({ preventScroll: true })
       }}>
-      <canvas ref={canvasRef} tabIndex={0} aria-label="Bumper Ball arena" className="block w-full h-full outline-none" />
+      <canvas ref={canvasRef} tabIndex={0} aria-label="Bumper Ball arena" className="game-world block w-full h-full outline-none" />
+      <canvas ref={hudRef} aria-hidden="true" className="game-hud absolute inset-0 pointer-events-none" />
 
       {!tournament && (gameState === 'garage' || gameState === 'tournamentGarage') && (
         <Garage car={car} onClose={closeGarage} onApply={choice => {

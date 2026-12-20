@@ -1,5 +1,5 @@
 import { LightingRenderer, lightingPixelRatio } from './jumping/lightingRender'
-import { DEFAULT_ART_PIXEL_SIZE, artPixelRatio, crispPixelRatio, forcedPixelRatio, parseArtPixelSize, type ArtPixelSize } from './jumping/lightingBudget'
+import { DEFAULT_ART_PIXEL_SIZE, artPixelRatio, crispPixelRatio, forcedPixelRatio, parseArtPixelSize, snapCamera, type ArtPixelSize } from './artPixels'
 import { WorldRenderer, worldRendererSetting } from './jumping/worldRenderer'
 import type { WebGLWorldFrame } from './jumping/worldFrame'
 import { castsOnThings, compare3d, PREVIEW_SAVE, showing3d, switch3d, switchCastOnThings } from './jumping/world3d/compare'
@@ -1096,7 +1096,7 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
     // resampled half a pixel off, and screens' dot lettering (dotText.ts) lands exactly on the pixel grid.
     const onPixelGrid = <T extends { x: number; y: number; zoom: number }>(camera: T, scale: number): T => {
       const z = camera.zoom * scale
-      return { ...camera, x: Math.round(camera.x * z) / z, y: Math.round(camera.y * z) / z }
+      return { ...camera, x: snapCamera(camera.x, z), y: snapCamera(camera.y, z) }
     }
     const drawFrame = (dt = 0) => {
       if (!width || !height || screenRef.current === 'building' || screenRef.current === 'menu') return

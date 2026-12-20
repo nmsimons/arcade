@@ -1,0 +1,269 @@
+import { timberY } from './access.ts'
+import { reelOutlet } from './hose.ts'
+import { orchardTree, hayRoll } from './crops.ts'
+import type { Cell, Mesh } from './geometry.ts'
+import { fixtures, crops, fields, pads, randomStream } from './valley.ts'
+import type { Point } from './flight.ts'
+const iron = 0x405055,
+  tin = 0xb9c2b6,
+  cream = 0xf5e8c4,
+  red = 0xbc4929,
+  wood = 0x785738
+
+// A bunded aviation fuel tank with saddle straps, pump, delivery hose and spill kit.
+export function bowser(m: Mesh, x: number, y: number) {
+  m.box(x - 2.3, y - 1.2, 0, 4.6, 2.4, 0.18, 0x8c8a77)
+  for (const a of [-1.25, 0.85]) {
+    m.box(x + a - 0.14, y - 0.7, 0.15, 0.28, 1.4, 0.49, iron)
+    m.tube([x + a - 0.05, y, 1.25], [x + a + 0.05, y, 1.25], 0.89, iron, 16)
+  }
+  m.tube([x - 1.94, y, 1.25], [x + 1.56, y, 1.25], 0.86, cream, 16)
+  m.tube([x - 0.77, y, 1.25], [x - 0.4, y, 1.25], 0.87, red, 16)
+  m.cone(x - 0.57, y, 2.02, 0.26, 0.26, 0.2, iron, 12)
+  m.cone(x - 0.57, y, 2.22, 0.28, 0.28, 0.04, 0xf4ba31, 12)
+  m.box(x + 1.6, y - 0.42, 0.18, 0.57, 0.84, 1.37, red)
+  m.box(x + 1.55, y - 0.48, 1.31, 0.67, 0.96, 0.65, cream)
+  m.box(x + 1.62, y + 0.48, 1.55, 0.5, 0.04, 0.23, iron)
+  m.box(x + 2.22, y - 0.34, 1.46, 0.04, 0.68, 0.33, iron)
+  m.box(x + 2.26, y - 0.24, 1.56, 0.022, 0.48, 0.13, 0x9edaca)
+  m.box(x + 2.17, y - 0.15, 1.03, 0.13, 0.3, 0.31, iron)
+  // Side-mounted reel. The flanges enclose both ends of the winding.
+  const axle = (d: number): Point => [x + 1.82, y + d, 1.025]
+  m.tube(axle(0.38), axle(0.99), 0.104, iron, 10)
+  m.tube(axle(0.5), axle(0.93), 0.247, 0x202b2c, 16)
+  for (const d of [0.48, 0.91]) m.tube(axle(d), axle(d + 0.04), 0.335, iron, 16)
+  m.tube(axle(0.95), axle(0.965), 0.264, red, 16)
+  m.tube(axle(0.99), axle(1.011), 0.071, tin, 8)
+  for (let i = 0; i < 4; i++) {
+    const d = 0.525 + i * 0.095
+    m.tube(axle(d), axle(d + 0.082), 0.281, 0x1c292c, 16)
+  }
+  const guide: Point = [x + reelOutlet[0], y + reelOutlet[1], reelOutlet[2]]
+  m.tube([x + 1.94, guide[1], 0.819], guide, 0.048, 0x1c292c, 8)
+  m.tube([guide[0] - 0.084, guide[1], guide[2]], guide, 0.08, tin, 8)
+  for (const a of [-2.17, 2.17])
+    for (const b of [-1, 1]) {
+      m.cone(x + a, y + b, 0.1, 0.083, 0.083, 0.79, 0xf5b621, 6)
+      m.cone(x + a, y + b, 0.64, 0.087, 0.087, 0.11, iron, 6)
+    }
+  m.material = 3
+  m.sheet(x - 2.7, y - 1.65, 0.011, 5.4, 3.3, 0x858375)
+  for (const edge of [-1.54, 1.42]) m.sheet(x - 2.6, y + edge, 0.018, 5.2, 0.106, 0xeeb847)
+  m.sheet(x - 2.6, y - 1.45, 0.019, 0.106, 2.98, 0xeeb847)
+  for (let k = 0; k < 6; k++) m.sheet(x + 2.42, y - 1.43 + k * 0.52, 0.019, 0.13, 0.27, 0xffc63e)
+}
+
+// Triangulated legs carry the lookout or the header tank clear of surrounding roofs.
+function tower(m: Mesh, x: number, y: number, z: number, watch: boolean) {
+  for (const s of [-1, 1])
+    for (const t of [-1, 1]) {
+      const a = x + s * 2.04,
+        b = y + t * 2.04
+      m.box(a - 0.28, b - 0.28, z - 0.48, 0.56, 0.56, 0.9, 0x928d7d)
+      m.box(a - 0.14, b - 0.14, z, 0.28, 0.28, 8.5, wood)
+      for (let j = 0; j < 2; j++) m.tube([a, b, z + j * 4], [a, y - t * 2.04, z + 4 + j * 4], 0.082, wood, 5)
+      for (let j = 0; j <= 2; j++) m.box(a - 0.14, y - 2.18, z + j * 4, 0.28, 4.35, 0.23, wood)
+      m.tube([a, b, z], [x - s * 2.04, b, z + 8], 0.068, iron, 5)
+    }
+  for (let j = 0; j < 25; j++) m.box(x - 0.38, y + 2.15, z + 0.34 * j, 0.76, 0.11, 0.083, tin)
+  for (const s of [-1, 1]) m.box(x + s * 0.38, y + 2.13, z, 0.08, 0.11, 9.32, iron)
+  m.box(x - 3.15, y - 3.15, z + 8.2, 6.3, 6.3, 0.28, wood)
+  if (watch) {
+    m.box(x - 2.3, y - 2.3, z + 8.45, 4.6, 4.6, 1.04, 0xaa5333)
+    m.box(x - 2.27, y - 2.27, z + 9.45, 4.54, 4.54, 1.62, 0x254349)
+    for (const s of [-1, 1]) {
+      for (let j = -2; j <= 2; j++) {
+        m.box(x + j * 1.12 - 0.07, y + s * 2.26 - 0.07, z + 9.44, 0.14, 0.14, 1.74, cream)
+        m.box(x + s * 2.26 - 0.07, y + j * 1.12 - 0.07, z + 9.44, 0.14, 0.14, 1.74, cream)
+        m.box(x + j * 1.49, y + s * 3, z + 8.48, 0.09, 0.09, 1, wood)
+      }
+      m.box(x - 3.1, y + s * 3, z + 9.43, 6.2, 0.1, 0.1, wood)
+      m.box(x + s * 3, y - 3.1, z + 9.43, 0.1, 6.2, 0.1, wood)
+      m.quad(
+        [x - 2.87, y, z + 12.57],
+        [x + 2.87, y, z + 12.57],
+        [x + 2.87, y + s * 2.87, z + 11],
+        [x - 2.87, y + s * 2.87, z + 11],
+        red,
+      )
+    }
+    m.box(x - 2.9, y - 0.08, z + 12.57, 5.8, 0.16, 0.09, 0xe58244)
+  } else {
+    m.cone(x, y, 8.48, 2.76, 2.76, 3.61, 0x698888, 18)
+    for (let j = 0; j < 6; j++) m.cone(x, y, 8.5 + j * 0.69, 2.8, 2.8, 0.085, iron, 18)
+    m.cone(x, y, 12.09, 2.94, 0.41, 0.87, tin, 18)
+  }
+}
+
+export function yards(cell: Cell) {
+  const random = randomStream(9342)
+  for (const { x, y, w, h, use } of fixtures) {
+    const m = cell(x, y)
+    m.material = 8
+    switch (use) {
+      case 'bowser':
+        bowser(m, x, y)
+        break
+      case 'windsock':
+      case 'floodlight':
+        m.cone(x, y, 0, 0.32, 0.29, 0.31, iron)
+        for (let j = 0; j < 8; j++)
+          m.cone(x, y, (j * (h - 0.25)) / 8, 0.068, 0.068, (h - 0.25) / 8, j % 2 ? cream : red)
+        if (use === 'floodlight') {
+          m.box(x - 0.49, y - 0.14, h - 0.37, 0.98, 0.28, 0.37, iron)
+          m.box(x - 0.5, y - 0.11, h - 0.34, 0.02, 0.22, 0.31, cream)
+        }
+        break
+      case 'water':
+      case 'lookout':
+        tower(m, x, y, use === 'water' ? 0 : 42, use === 'lookout')
+        break
+      case 'timber':
+        for (let j = 0; j < 4; j++)
+          for (let i = 0; i < 10 - j; i++) {
+            const b = y + (i + j * 0.5 - 4.5) * 0.66,
+              z = 0.35 + 0.586 * j,
+              a = x + random() * 0.44
+            m.tube([a - 4.72, b, z], [a + 4.24, b, z], 0.33, i % 3 ? wood : 0x664329, 7)
+            for (const t of [-4.76, 4.24]) m.tube([a + t, b, z], [a + t + 0.04, b, z], 0.28, 0xe9b978, 7)
+          }
+        break
+      case 'cyclone':
+        m.cone(x, y, 0, w * 0.65, w * 0.65, 7, 0x997158, 14)
+        m.cone(x, y, 7, w * 0.65, w, 3, tin, 14)
+        m.cone(x, y, 10, w, w, 2, iron, 14)
+        m.cone(x, y, 12, w, 0.2, 1, tin, 14)
+        m.tube([x, y, 11], [x + 9, y, 3], 0.34, iron)
+        break
+      case 'grain':
+      case 'bin':
+      case 'chimney':
+        m.cone(x, y, 0, w, w, h - 1, use === 'chimney' ? 0x95472d : tin, 16)
+        for (const z of [0, h - 1.26])
+          m.cone(x, y, z, w + 0.04, w + 0.04, 0.24, use === 'chimney' ? iron : 0x648185, 16)
+        m.cone(
+          x,
+          y,
+          h - 1,
+          w + 0.12,
+          use === 'chimney' ? w : 0.29,
+          1,
+          use === 'chimney' ? iron : 0x687974,
+          16,
+        )
+        for (let i = 0; i < h - 1; i += 0.49) m.box(x - 0.27, y + w, 0.1 + i, 0.54, 0.09, 0.077, 0x687574)
+        for (const s of [-1, 1]) m.box(x + s * 0.27, y + w, 0, 0.076, 0.103, h - 0.81, iron)
+        break
+    }
+  }
+  // From the cutting yard to the kiln. Doors face the hardstand and log stacks.
+  for (const [x, y] of [
+    [-18, -92],
+    [-32, -90],
+    [9, -514],
+    [22, -515],
+  ]) {
+    const m = cell(x, y)
+    m.material = 3
+    for (const a of [-2.3, 2.3]) m.sheet(x + a, y + 3, 0.012, 0.52, 7, 0xb69a72)
+  }
+  // Sawn boards leave the hall in banded packs. The loading apron and
+  // gantry stripe show the route between the roller door and the truck.
+  const mill = cell(-8, -72)
+  mill.material = 8
+  mill.sheet(-9.4, -75, 0.018, 6.4, 6, 0x978b72)
+  for (const sign of [-1, 1]) {
+    const y = -72 + sign * 2.18
+    mill.box(-9.52, y - 0.08, 0.01, 0.24, 0.16, 4.39, iron)
+    for (let k = 0; k < 4; k++) mill.box(-9.26, y - 0.14, 0.41 * k, 0.32, 0.29, 0.4, k % 2 ? iron : 0xe6a134)
+    for (let i = 0; i < 6; i++) mill.sheet(-8.85 + 0.92 * i, y - 0.08, 0.034, 0.51, 0.16, 0xffc752)
+  }
+  mill.box(-9.55, -74.65, 3.91, 0.83, 5.3, 0.22, 0xba4b30)
+  for (let i = 0; i < 4; i++) mill.box(-9.51, -79.7 + i * 1.28, 3.44, 0.11, 1.16, 1.22, 0x476064)
+  for (let i = 0; i < 8; i++)
+    mill.box(-7.94, -80.4, 0.05 + i * 0.16, 2.68, 4.55, 0.14, i % 2 ? 0xca955b : 0xb9834d)
+  for (const y of [-79.5, -77.07]) mill.box(-7.97, y, 0.04, 2.75, 0.12, 1.31, iron)
+  for (let j = 0; j < 2; j++) {
+    mill.box(-8 + j * 1.3, timberY - 1.18, 0, 1.23, 2.35, 1.58, 0x915731)
+    for (const z of [0.31, 1.25]) mill.box(-8.04 + j * 1.3, timberY - 1.22, z, 1.31, 2.43, 0.11, wood)
+    for (let i = 0; i < 5; i++) mill.box(-8 + j * 1.3 + i * 0.25, timberY - 1.18, 1.58, 0.234, 2.35, 0.066, 0xc89960)
+  }
+  // Galvanised troughs at the low end of the two holding pens.
+  for (const [x, y] of [
+    [-27, 107],
+    [-13, 511],
+  ]) {
+    const m = cell(x, y)
+    m.material = 8
+    m.box(x - 2, y - 0.61, 0, 4, 1.22, 0.78, tin)
+    m.sheet(x - 1.91, y - 0.53, 0.8, 3.82, 1.06, 0x39635e)
+    for (let j = -2; j <= 2; j++) m.box(x + j * 0.94, y - 0.64, 0.06, 0.085, 1.28, 0.7, iron)
+  }
+  // Orchard rows, freshly cut strips, and grain awaiting collection.
+  fields.forEach(([x, y, w, d], i) => {
+    const m = cell(x + w / 2, y + d / 2)
+    m.material = 3
+    const orchard = i === 5 || i === 8 || i === 10
+    const rows = i % 3 === 1
+    const headland = orchard ? 0x818849 : rows ? 0x947748 : 0xc9a854
+    // Broken ends where the tractor lifted and turned.
+    for (let j = 0; j < d; j++) {
+      const inset = 0.12 + random() * 0.44 + Math.max(0, 2 - Math.min(j, d - 1 - j)) ** 2 * 0.6
+      m.sheet(x + inset, y + j, 0.009, w - 2 * inset, 1, headland)
+    }
+    for (let b = 1.4; b < d - 1; b += orchard ? 5 : rows ? 2.12 : 3.6) {
+      const turn = 1.6 + random() * 1.6
+      if (rows && !orchard) {
+        // Break the soft crown of each row at the tractor lane. Keep the
+        // ends inside the headland.
+        const lane = x + 0.46 * w
+        for (const [a, end] of [
+          [x + turn, lane - 1.1],
+          [lane + 1.1, x + w - turn],
+        ]) {
+          const c = y + b + 0.52
+          const n = Math.ceil((end - a) / 4.2)
+          function crown(i: number): Point {
+            const x = a + ((end - a) * i) / n
+            if (!i || i === n) return [x, c, 0.02]
+            return [x, c + 0.11 * Math.sin(x + b), 0.14 + 0.062 * Math.sin(x * 3.8 + b)]
+          }
+          for (let i = 0; i < n; i++) {
+            const p = crown(i),
+              q = crown(i + 1)
+            for (const side of [-1, 1]) {
+              const edge = (v: Point): Point => [
+                v[0],
+                c + side * (0.72 + 0.14 * Math.sin(v[0] * side + b)),
+                0.013,
+              ]
+              m.quad(edge(p), edge(q), q, p, side === 1 ? 0x87933f : 0x98a144)
+            }
+          }
+        }
+        continue
+      }
+      m.sheet(x + turn, y + b, 0.018, w - 2 * turn, orchard ? 0.61 : 1.53, orchard ? 0xa38d4a : 0xd8b967)
+    }
+  })
+  for (const { x, y, orchard } of crops) {
+    const m = cell(x, y)
+    if (orchard) orchardTree(m, x, y, random() > 0.5)
+    else hayRoll(m, x, y)
+  }
+  const clinic = cell(-86, 45)
+  clinic.material = 3
+  clinic.sheet(-101, 41, 0.014, 22, 7, 0x999788)
+  clinic.sheet(-87, 47, 0.017, 4, 6, 0xcdbf99)
+  for (const { x, y, z } of pads) {
+    const m = cell(x, y, 1)
+    m.material = 0
+    for (let j = 0; j < 12; j++) {
+      const a = (j * Math.PI) / 6,
+        b = x + 6.55 * Math.cos(a),
+        d = y + 6.55 * Math.sin(a)
+      m.cone(b, d, z + 0.05, 0.15, 0.117, 0.05, iron, 6)
+      m.cone(b, d, z + 0.1, 0.09, 0.078, 0.05, 0xb8ffd2, 6)
+    }
+  }
+}

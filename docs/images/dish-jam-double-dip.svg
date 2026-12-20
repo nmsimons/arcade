@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="900" height="560" viewBox="0 0 900 560" role="img" aria-labelledby="title desc">
+  <title id="title">Double Dip — turn the red pan</title>
+  <desc id="desc">The red pan blocks the upper bowl's left well at B2. Trading the positions of the pan body and its open handle leaves two adjacent jets under B2 and C2.</desc>
+  <defs>
+    <pattern id="wire" width="78" height="78" patternUnits="userSpaceOnUse">
+      <rect width="78" height="78" fill="#376466" stroke="#82afa1" stroke-width="3"/>
+      <circle cx="39" cy="39" r="5" fill="#243e43"/>
+    </pattern>
+    <g id="rack">
+      <rect x="-4" y="-4" width="242" height="164" rx="16" fill="url(#wire)" stroke="#fff2d5" stroke-width="6"/>
+      <g fill="#fff2d5" font-size="17">
+        <text x="39" y="-17">A</text><text x="117" y="-17">B</text><text x="195" y="-17">C</text>
+        <text x="-24" y="45">1</text><text x="-24" y="123">2</text>
+      </g>
+    </g>
+    <path id="jet" d="M0 -16 Q5 -8 10 -1 A12 12 0 1 1 -10 -1 Z" fill="#7eeeff" stroke="#173f4c" stroke-width="3"/>
+    <g id="pan">
+      <path d="M22 0 H57" stroke="#f6c85b" stroke-width="14"/>
+      <circle cx="78" r="21" fill="none" stroke="#f6c85b" stroke-width="9"/>
+      <circle r="32" fill="currentColor" stroke="#1c3840" stroke-width="3"/>
+      <circle r="24" fill="none" stroke="#fff2d5" stroke-width="3"/>
+    </g>
+    <g id="lower">
+      <use xlink:href="#rack"/>
+      <rect x="7" y="7" width="142" height="64" rx="12" fill="#bacbc4" stroke="#243e43" stroke-width="3"/>
+      <rect x="14" y="14" width="128" height="50" rx="7" fill="#62808a" stroke="#fff2d5" stroke-width="2"/>
+      <use xlink:href="#pan" color="#409eff" transform="translate(195 39) rotate(90)"/>
+      <use xlink:href="#jet" x="195" y="117"/>
+    </g>
+    <g id="upper">
+      <use xlink:href="#rack"/>
+      <rect x="83" y="83" width="146" height="68" rx="33" fill="#fff2d5" stroke="#243e43" stroke-width="3"/>
+      <circle cx="117" cy="117" r="24" fill="#d49e73"/>
+      <circle cx="195" cy="117" r="24" fill="#4d817a"/>
+      <use xlink:href="#jet" x="195" y="117"/>
+    </g>
+  </defs>
+  <rect width="900" height="560" rx="22" fill="#19363c"/>
+  <g font-family="Trebuchet MS, sans-serif" font-weight="bold" font-size="22" fill="#fff2d5">
+    <text x="32" y="158">Handles apart</text>
+    <text x="32" y="193" fill="#ff9680">B2 stays dry</text>
+    <text x="32" y="399">Pan turned 180°</text>
+    <text x="32" y="434" fill="#7eeeff">Both wells wet</text>
+    <path d="M32 295 H868" stroke="#376466" stroke-width="2"/>
+    <g text-anchor="middle">
+      <text x="363" y="40">Lower rack</text>
+      <text x="716" y="40">Upper rack</text>
+      <g transform="translate(246 96)">
+        <use xlink:href="#lower"/>
+        <use xlink:href="#pan" color="#ef6250" transform="translate(117 117) rotate(180)"/>
+        <use xlink:href="#jet" x="39" y="117"/>
+        <use xlink:href="#upper" x="353"/>
+        <use xlink:href="#jet" x="392" y="117"/>
+        <path d="M460 107 l20 20 M460 127 l20 -20" stroke="#682c27" stroke-width="7" stroke-linecap="round"/>
+      </g>
+      <g transform="translate(246 350)">
+        <use xlink:href="#lower"/>
+        <use xlink:href="#pan" color="#ef6250" x="39" y="117"/>
+        <use xlink:href="#jet" x="117" y="117"/>
+        <use xlink:href="#upper" x="353"/>
+        <use xlink:href="#jet" x="470" y="117"/>
+      </g>
+    </g>
+  </g>
+</svg>

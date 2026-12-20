@@ -1,10 +1,16 @@
 // Keep entry-point branding independent of the lazily loaded game engines.
 import { LAB_NAME, LAB_PATH } from '../branding/lab'
-export const ARCADE_GAMES = [
+export const HOME_GAMES = [
   { id: 'jumping', path: LAB_PATH, label: LAB_NAME, theme: 'jumping', detail: 'Jump, swing, and think your way to freedom.' },
   { id: 'hardVacuum', path: '/hard-vacuum', label: 'Hard Vacuum', theme: 'vacuum', detail: 'Space salvage & survival' },
   { id: 'kickball', path: '/bumper-ball', label: 'Bumper Ball', theme: 'bumper', detail: 'Bumper car soccer' },
   { id: 'urbanFire', path: '/urban-fire', label: 'Urban Fire', theme: 'urban', detail: 'Armored street combat' },
+] as const
+
+// Unlisted games can still use the branded loading screen on a direct visit.
+export const ARCADE_GAMES = [
+  ...HOME_GAMES,
+  { id: 'dishJam', path: '/dish-jam', label: 'Dish Jam', theme: 'dish', detail: 'Dishwasher puzzles' },
 ] as const
 export type GameTheme = typeof ARCADE_GAMES[number]['theme']
 export const gameForPath = (path: string) => {

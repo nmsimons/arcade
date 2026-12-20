@@ -1,0 +1,562 @@
+import { collapseTime } from './parachute.ts'
+import { fromPump, handleHose, reach } from './hose.ts'
+import { traceLine } from './abseil.ts'
+import { outdoorPose } from './traversalPose.ts'
+import { moveRopes } from './swing.ts'
+import { scramble, faceSlope } from './scramble.ts'
+import { attach, atLine, catchHoist, releaseLine, rig, rappel, type Rappel } from './rappel.ts'
+import { handlePassenger, updatePassenger } from './passenger.ts'
+import { updateTruck } from './pickup.ts'
+import { bagAction, startTransfer, transferDuration } from './supplies.ts'
+import type { Flight, Controls } from './flight.ts'
+import { clearSolids, pilotPassage } from './pilotClearance.ts'
+import { pads, displayDepth, nearbyPost, nearbyTrees, verandaCorner } from './valley.ts'
+import { checkStride, footing, stepOff, strideRoom, trunkClearance, traversal, traverse } from './traversal.ts'
+import { cross, returnStart, visitDuration } from './boarding.ts'
+import { ease } from './gait.ts'
+import {
+  balance,
+  footwork,
+  hillPace,
+  jogSpeed,
+  runSpeed,
+  stand,
+  steer,
+  stepToMark,
+  stride,
+} from './footwork.ts'
+
+type Mode =
+  | 'seated'
+  | 'exiting'
+  | 'walking'
+  | 'approaching'
+  | 'entering'
+  | 'toTruck'
+  | 'mounting'
+  | 'driving'
+  | 'dismounting'
+export type FootInput = {
+  x: number
+  y: number
+  jump?: boolean
+  push?: number
+  throttle?: number
+  climb?: number
+  across?: number
+  drop?: boolean
+}
+
+export function pilot(floor?: (x: number, y: number) => number) {
+  return {
+    mode: 'seated' as Mode,
+    side: 1,
+    x: 0,
+    y: 0,
+    z: 0,
+    yaw: 0,
+    ...footwork(),
+    floor,
+    parking: undefined as import('./parking.ts').Parking | undefined,
+    travel: traversal(),
+    rappel: null as Rappel | null,
+    clock: 0,
+    focus: 0,
+    feedback: '',
+    messageUntil: 0,
+    lastStop: -1,
+    passengers: visitDuration,
+    cabinLoad: 0,
+    visitor: null as null | { x: number; y: number; z: number; yaw: number; clock: number; side: number },
+    passengerSide: -1,
+  }
+}
+
+export const pilotId = 52
+export const walkSpeed = 1.52
+export { jogSpeed, runSpeed }
+export const doorway = (f: Flight, side = f.pilot.side) => ({
+  x: f.x - 0.63 * Math.cos(f.yaw) - side * 1.552 * Math.sin(f.yaw),
+  y: f.y - 0.63 * Math.sin(f.yaw) + side * 1.552 * Math.cos(f.yaw),
+})
+
+export function nearDoor(f: Flight) {
+  const p = f.pilot
+  if (p.rappel || f.crash || !f.grounded) return 0
+  for (const side of [1, -1]) {
+    const door = doorway(f, side)
+    const lateral = (p.y - f.y) * Math.cos(f.yaw) - (p.x - f.x) * Math.sin(f.yaw)
+    if (lateral * side > 1 && Math.abs(p.z - f.z) < 0.35 && Math.hypot(p.x - door.x, p.y - door.y) < 1.75)
+      return side
+  }
+  return 0
+}
+
+// Spend the last stride slowing the closing speed. A glancing
+// approach to a person or post should retain the tangential step.
+type Brush = { x: number; y: number; radius: number }
+function stepAround(
+  f: Flight,
+  move: FootInput,
+  length: number,
+  vx: number,
+  vy: number,
+  dt: number,
+): { vx: number; vy: number; brush?: Brush; nearestGap: number } {
+  const p = f.pilot
+  let brush: Brush | undefined
+  let nearestGap = Infinity
+  function avoid(x: number, y: number, clearance: number, radius: number) {
+    const u = x - p.x,
+      v = y - p.y
+    const r2 = u * u + v * v
+    if (r2 > 1.4 ** 2 || r2 < 0.0001) return
+    const r = Math.sqrt(r2)
+    const gap = Math.max(0, r - clearance)
+    if (gap < nearestGap) {
+      nearestGap = gap
+      brush = radius ? { x, y, radius } : undefined
+    }
+    const closing = (u * vx + v * vy) / r
+    if (closing <= 0) return
+    const limit = Math.sqrt(64 * gap + (16 * dt) ** 2) - 16 * dt
+    if (closing > limit) {
+      const brake = closing - limit
+      const tangent = (u * vy - v * vx) / r
+      // Redirect only an oblique push. Bound the sidestep by the
+      // forward speed given up, even on a nearly parallel pass.
+      const ratio = Math.min(0.47, closing / (closing + 2 * Math.abs(tangent)))
+      // A nearly centred push stops squarely. Tiny stick error
+      // should not choose a side once the player has stopped.
+      const miss = length ? Math.abs(u * move.y - v * move.x) / length : 1
+      const square = (1 - ease((miss - 0.03) / 0.065)) * (1 - ease(Math.abs(tangent) / 0.56))
+      const slide =
+        ratio * brake * Math.tanh(tangent / 0.68) * ease(length) * (1 - square) -
+        (square * tangent * brake) / closing
+      vx -= (u * brake + v * slide) / r
+      vy -= (v * brake - u * slide) / r
+    }
+  }
+  // Slow only the component into the closest face so an oblique
+  // approach can keep its stride along the runner or the skid.
+  function hull(x: number, y: number, c: number, s: number, min: number, max: number, width: number) {
+    const dx = p.x - x,
+      dy = p.y - y
+    const u = Math.max(min, Math.min(max, dx * c + dy * s))
+    const v = Math.max(-width, Math.min(width, dy * c - dx * s))
+    avoid(x + u * c - v * s, y + u * s + v * c, 0.434, 0)
+  }
+  if (!f.rooms?.cut) {
+    if (!p.rappel && Math.abs(p.x - f.x) < 9 && Math.abs(p.y - f.y) < 9) {
+      const c = Math.cos(f.yaw),
+        s = Math.sin(f.yaw)
+      hull(f.x, f.y, c, s, -1.95, 2.61, 1)
+      hull(f.x, f.y, c, s, -6.76, -1.93, 0.491)
+    }
+    const d = f.truck
+    if (!f.region && p.z < d.z + 0.66 && Math.abs(p.x - d.x) < 4.5 && Math.abs(p.y - d.y) < 4.5)
+      hull(d.x, d.y, d.c, d.s, -2.16, 2.16, 0.95)
+  }
+  if (!f.rooms?.cut && p.mode === 'walking') {
+    const corner = !f.region && p.z < 0.36 && verandaCorner(p.x, p.y)
+    if (corner) avoid(corner.x, corner.y, 0.579, 0)
+    const post = !f.region && nearbyPost(p.x, p.y, p.z)
+    if (post) avoid(post.x, post.y, 0.591 + post.w, post.w + 0.112)
+    for (const tree of (f.region?.nearbyTrees ?? nearbyTrees)(p.x, p.y)) {
+      // The grip solved both shoulders against the fork. Do not also
+      // steer the departing wrists around the root at ground height.
+      if (tree === p.travel.branch && p.travel.time < 0.26) continue
+      if (p.z < tree.z + tree.h) avoid(tree.x, tree.y, trunkClearance, 0.257)
+    }
+    for (const a of f.staff) if (Math.abs(a.z - p.z) < 1.65) avoid(a.x, a.y, 0.647, 0.342)
+    // Keep the passenger's landing free during the handoff to cabin space.
+    const r = f.rider
+    if (r && (r.mode === 'boarding' || r.mode === 'leaving') && Math.abs(r.person.z - p.z) < 1.65)
+      avoid(r.person.x, r.person.y, 0.647, 0.342)
+  }
+  return { vx, vy, brush, nearestGap }
+}
+
+function walk(f: Flight, move: FootInput, dt: number, speed = runSpeed) {
+  const p = f.pilot
+  if (f.rooms?.cut && !f.kit.transfer) move = f.rooms.guide(p.x, p.y, move)
+  const length = Math.hypot(move.x, move.y)
+  const pace = length ? hillPace(p, move.x / length, move.y / length) : 1
+  // On stairs transfer weight to the pivot foot before driving away.
+  // On an open slope only an uphill reversal needs the full pause.
+  const plant =
+    p.turn && !p.turn.transferred
+      ? p.tread?.(p.x, p.y)
+        ? 1
+        : ease((p.gradeX * move.x + p.gradeY * move.y) / 1.2)
+      : 0
+  const grade = Math.hypot(p.gradeX, p.gradeY)
+  const ceiling = jogSpeed + (speed - jogSpeed) * (1 - ease((grade - 0.16) / 0.64))
+  const top = f.rooms?.cut ? Math.min(speed, 2.65 / Math.max(0.01, length)) : ceiling
+  const scale = ((1 - 0.62 * plant) * pace * top * (1 - 0.69 * p.travel.crouch)) / Math.max(1, length)
+  const dx = move.x * scale - p.vx,
+    dy = move.y * scale - p.vy
+  const braking = dx * p.vx + dy * p.vy < 0
+  // Keep the existing walking response. Push harder out of a sprint
+  // plant so a longer stride doesn't increase the turning circle.
+  const target = Math.min(1, length) * scale
+  const sprint = ease((Math.max(p.speed, target) - 1.65) / (jogSpeed - 1.65))
+  const burst = ease((target - jogSpeed) / (runSpeed - jogSpeed))
+  const brake = ease((p.speed - jogSpeed) / (runSpeed - jogSpeed))
+  // A decisive push comes from the supporting leg. Taper it as the
+  // runner opens their stride and keep small stick corrections precise.
+  const push = sprint * (p.turn ? 1 : 0.35) * (1 - ease(p.speed / 3.7))
+  const acceleration = braking
+    ? length
+      ? 16 + 13 * sprint + 45 * Math.max(brake, burst)
+      : 24 + 15 * sprint + 56 * brake
+    : 14 + 4 * sprint + 6 * push + 9 * burst
+  // Filter small stick corrections while running. Large cuts, takeoff
+  // and releasing the stick still get the full impulse on the first tick.
+  const change = Math.hypot(dx, dy)
+  const trim = ease((Math.min(target, p.speed) - jogSpeed) / 2) * (1 - ease(change / 1.6))
+  const gain = Math.min(
+    1 - trim * Math.exp(-dt / 0.053),
+    (dt * (p.turn && !p.turn.transferred && !braking ? Math.min(18, acceleration) : acceleration)) /
+      Math.max(0.001, change),
+  )
+  const x0 = p.x,
+    y0 = p.y,
+    previous = p.speed,
+    yaw = p.yaw
+  // Resolve axes separately to slide along walls and skids.
+  // Spend the end of a sprint braking on the approach to a face.
+  // Clamp the normal velocity only, leaving wall-parallel motion free.
+  let roomX = 0,
+    roomY = 0,
+    nearest = Infinity
+  function travel(v: number, axisX: number, axisY: number) {
+    if (Math.abs(v) < 0.01 || f.rooms?.cut) return v * dt
+    const sign = Math.sign(v)
+    const space = strideRoom(f, axisX * sign, axisY * sign, (v * v) / 84 + Math.abs(v) * dt)
+    if (space < nearest) {
+      nearest = space
+      roomX = axisX * sign
+      roomY = axisY * sign
+    }
+    if (!Number.isFinite(space)) return v * dt
+    const front = axisY && !f.region && p.z < 2.6 ? displayDepth(p.x, p.y + sign * space, 0.28) : 0
+    const gap = Math.max(0, space - 0.46 - front)
+    if (gap < 0.003) return 0
+    // Include this tick in the stopping distance. The last stride
+    // would otherwise use up its braking room before the last plant.
+    const half = 21 * dt
+    const limit = Math.sqrt(84 * gap + half * half) - half
+    return sign * Math.min(Math.abs(v) * dt, limit * dt, gap)
+  }
+  const { vx, vy, brush, nearestGap } = stepAround(f, move, length, p.vx + dx * gain, p.vy + dy * gain, dt)
+  // Take both components of the last stride through the lip, even
+  // when just the first axis leaves the deck.
+  function leaveEdge() {
+    p.vx = (p.x - x0) / dt
+    p.vy = (p.y - y0) / dt
+    p.travel.launchSpeed = p.travel.strideSpeed = p.speed = Math.hypot(p.vx, p.vy)
+  }
+  const x = p.x + travel(vx, 1, 0)
+  const zx = footing(f, x, p.y, p.z)
+  const hose = f.hose.place === 'hands'
+  const carrying = f.kit.place === 'hands' || hose
+  if (!carrying && !f.kit.transfer && zx === undefined && stepOff(f, x, p.y)) {
+    p.x = x
+    p.y += travel(vy, 0, 1)
+    leaveEdge()
+    return
+  }
+  if (zx !== undefined && (!carrying || zx >= 0) && (!hose || fromPump(x, p.y) <= reach)) {
+    p.x = x
+    p.z = zx
+  }
+  const y = p.y + travel(vy, 0, 1)
+  const zy = footing(f, p.x, y, p.z)
+  if (!carrying && !f.kit.transfer && zy === undefined && stepOff(f, p.x, y)) {
+    p.y = y
+    leaveEdge()
+    return
+  }
+  if (zy !== undefined && (!carrying || zy >= 0) && (!hose || fromPump(p.x, y) <= reach)) {
+    p.y = y
+    p.z = zy
+  }
+  clearSolids(f, p.z, x0, y0)
+  p.vx = (p.x - x0) / dt
+  p.vy = (p.y - y0) / dt
+  p.speed = Math.hypot(p.vx, p.vy)
+  const climb = !carrying && !f.kit.transfer ? faceSlope(p, dt) : undefined
+  // Keep looking along the chosen course through a shoulder brush.
+  // The brief lateral stride is not a second change of direction.
+  const pass = (length && brush ? 0.52 : 1) * ease(1 - nearestGap / 0.51)
+  // When a wall removes almost the entire stride, the small
+  // remaining sidestep shouldn't start another turn every few ticks.
+  const into = length && (move.x * roomX + move.y * roomY) / length
+  const sidle = ease((0.88 - nearest) / 0.32) * ease((into - 0.78) / 0.2) * (1 - 0.67 * ease(p.speed / 2))
+  const aim =
+    climb ??
+    steer(
+      p,
+      length > 0.01 ? Math.atan2(move.y, move.x) : undefined,
+      dt,
+      length * scale,
+      p.travel.landing,
+      Math.max(pass, sidle),
+    )
+  balance(p, previous, yaw, aim, dt)
+  // Holding a direction against an obstacle is still active input.
+  if (length > 0.05) p.idle = 0
+  const room = p.speed > 0.02 ? strideRoom(f, Math.cos(p.yaw), Math.sin(p.yaw)) : Infinity
+  checkStride(f, nearest - roomX * (p.x - x0) - roomY * (p.y - y0), roomX, roomY, dt)
+  // Clear the near face with the toe on a cut. Only the boot
+  // in flight can change its destination.
+  let near
+  if (brush && nearestGap < 0.58) {
+    const yaw = Math.atan2(brush.y - p.y, brush.x - p.x)
+    const reach = brush.radius - 0.075
+    near = { x: brush.x - Math.cos(yaw) * reach, y: brush.y - Math.sin(yaw) * reach, yaw }
+  }
+  stride(p, dt, room, p.travel.scramble?.weight, p.travel.stop ?? undefined, near)
+  if (!carrying && !f.kit.transfer) scramble(p, dt)
+  return brush
+}
+
+// Take the last step with the normal gait. Keep both feet planted while
+// reaching down or passing through the door.
+function lineUp(f: Flight, target: { x: number; y: number; yaw: number }, dt: number) {
+  const p = f.pilot
+  const dx = target.x - p.x,
+    dy = target.y - p.y
+  const distance = Math.hypot(dx, dy)
+  const shuffle = distance < 0.434
+  if (!shuffle || p.speed > 0.32) {
+    const brake = shuffle || (p.speed > walkSpeed && distance < (p.speed * p.speed) / 38)
+    const rate = brake ? 0 : Math.min(walkSpeed * 1.2, Math.sqrt(16 * distance)) / distance / runSpeed
+    walk(f, { x: dx * rate, y: dy * rate }, dt)
+    return false
+  }
+  return stepToMark(p, target, dt, (x, y) => footing(f, x, y, p.z))
+}
+
+function handleBag(f: Flight, input: Controls, dt: number) {
+  const p = f.pilot,
+    bag = f.kit
+  const action = input.interact && bagAction(f)
+  if (action && !startTransfer(f, action)) {
+    p.feedback = action === 'put' ? 'Find level ground' : 'Approach from a clear side'
+    p.messageUntil = f.time + 1.4
+    return true
+  }
+  const t = bag.transfer
+  if (!t) return false
+  p.feedback = ''
+  p.travel.crouch *= Math.exp(-dt / 0.084)
+  t.elapsed += dt
+  if (!t.time && !lineUp(f, t, dt)) {
+    if (t.elapsed > 2.25 || input.walk?.drop) bag.transfer = null
+    return true
+  }
+  t.time += dt
+  if (t.time >= transferDuration(t)) {
+    bag.place =
+      t.action === 'pack' ? 'truck' : t.action === 'load' ? 'aboard' : t.action === 'put' ? 'ground' : 'hands'
+    bag.transfer = null
+  }
+  return true
+}
+
+export const crossingTime = cross + 0.57
+
+export function updatePilot(f: Flight, input: Controls, dt: number, passengers: number) {
+  const p = f.pilot
+  if (!f.region && (f.parking.mask || p.mode === 'walking')) p.parking = f.parking
+  const t = p.travel
+  if (t.releasedCanopy && (t.releasedCanopy.age += dt) >= collapseTime) t.releasedCanopy = null
+  t.canopyView = Math.max(0, Math.min(1, t.canopyView + (t.parachute ? dt / 0.61 : -dt / 1.24)))
+  updatePassenger(f, dt)
+  p.cabinLoad = passengers
+  const parked = f.grounded && !f.bouncing && !f.crash && f.lever < 0.45 && Math.hypot(f.vx, f.vy) < 0.1
+  // Only an occupied rear cabin gets a stop. Leave the opposite doorway
+  // available for the player. Never hold a flying aircraft for an animation.
+  if (p.visitor) p.visitor.clock = Math.min(returnStart, p.visitor.clock + dt)
+  if (!parked || !passengers || f.rider) {
+    const age = Math.min(p.passengers, visitDuration - p.passengers)
+    if (age > 1.42) {
+      // A crew member already clear of the cabin stays on the pad if
+      // the aircraft departs early. Keep walking away from the skid.
+      p.visitor = { x: f.x, y: f.y, z: f.z, yaw: f.yaw, clock: Math.max(cross, age), side: p.passengerSide }
+    }
+    p.passengers = visitDuration
+  } else if (
+    !p.visitor &&
+    !f.kit.transfer &&
+    p.lastStop !== f.touchdown &&
+    f.time - f.touchdown >= 2 &&
+    (f.region?.pads ?? pads).some(
+      (site) => Math.abs(site.z - f.z) < 0.3 && Math.hypot(site.x - f.x, site.y - f.y) < 4,
+    )
+  ) {
+    p.lastStop = f.touchdown
+    p.passengerSide = -p.side
+    p.passengers = 0
+  } else p.passengers = Math.min(visitDuration, p.passengers + dt)
+
+  if (p.mode === 'walking') {
+    if (f.time >= p.messageUntil) p.feedback = ''
+    if (input.inspecting && t.mode === 'ground') {
+      // Plant immediately, even mid-sprint. Don't bank an action for
+      // when the trigger comes back up. The rest of the world keeps going.
+      if (p.speed || p.turn || p.vx || p.vy) stand(p, true)
+      t.buffer = 0
+      t.held = !!input.walk?.jump
+      t.dropping = !!input.walk?.drop
+      t.time += dt
+      t.landing = Math.max(0, t.landing - dt * 4)
+      moveRopes(f, dt)
+      return
+    }
+    if (p.travel.mode === 'rappel') {
+      const m = input.walk ?? { x: 0, y: 0 }
+      const leap = !!m.jump && !t.held
+      t.held = !!m.jump
+      if (m.drop || leap) releaseLine(f, !m.drop && leap)
+      else rappel(f, m, dt, !!input.interact)
+      return
+    }
+    if (p.travel.releaseLine) {
+      if ((input.walk?.climb ?? 0) < -0.05 && !input.walk?.jump && !input.vehicle && !input.interact)
+        input = { ...input, walk: { x: 0, y: 0 } }
+      else p.travel.releaseLine = false
+    }
+    if (handleHose(f, !!input.interact, dt, lineUp)) return
+    if (f.hose.place === 'pump' && handleBag(f, input, dt)) return
+    if (f.kit.place === 'hands' || f.hose.place === 'hands') {
+      const { x, y } = input.walk ?? { x: 0, y: 0 }
+      const scale = Math.max(1, (Math.hypot(x, y) * runSpeed) / 2.65)
+      walk(f, { x: x / scale, y: y / scale }, dt)
+      return
+    }
+  }
+  const door = input.vehicle || input.interact
+  if (door && atLine(p)) {
+    p.clock = 0
+    p.mode = 'approaching'
+    return
+  }
+  if (input.interact && handlePassenger(f)) return
+  if (updateTruck(f, input, dt, lineUp)) return
+  if (p.mode !== 'walking') p.travel.held = !!input.walk?.jump
+  if (door && p.mode === 'seated') {
+    const line = parked ? undefined : rig(f)
+    if (line) {
+      p.rappel = line
+      p.z = line.top
+      p.travel = traversal()
+      attach(p, line)
+      p.mode = 'exiting'
+      p.clock = 0
+      p.feedback = ''
+    } else if (!parked) {
+      p.feedback = f.grounded
+        ? 'Land and lower collective to exit'
+        : 'Move over a clear landing spot'
+      p.clock = 2
+    } else {
+      p.feedback = 'Doorway blocked'
+      p.clock = 2
+      for (const side of [p.side, -p.side]) {
+        const door = doorway(f, side)
+        const z = footing(f, door.x, door.y, f.z)
+        if (z === undefined) continue
+        p.side = side
+        p.x = door.x
+        p.y = door.y
+        p.z = z
+        p.yaw = f.yaw + (side * Math.PI) / 2
+        stand(p)
+        p.travel = traversal()
+        p.mode = 'exiting'
+        p.clock = 0
+        p.feedback = ''
+        f.lever = 0
+        break
+      }
+    }
+  } else if (door && p.mode === 'walking' && p.travel.mode === 'ground' && nearDoor(f)) {
+    if (f.rider && f.rider.mode !== 'riding') {
+      p.feedback = 'Wait for the passenger'
+      p.messageUntil = f.time + 1.2
+      return
+    }
+    p.side = nearDoor(f)
+    p.mode = 'approaching'
+    p.clock = 0
+  }
+
+  if (p.mode === 'seated') {
+    if (p.feedback && (p.clock -= dt) <= 0) p.feedback = ''
+    return
+  }
+  p.clock += dt
+  if (p.mode === 'exiting') {
+    p.focus = ease((p.clock - 0.5) / cross)
+    if (p.clock >= crossingTime) p.mode = 'walking'
+  } else if (p.mode === 'entering') {
+    p.focus = 1 - ease(p.clock / cross)
+    if (p.clock >= crossingTime) {
+      p.mode = 'seated'
+      p.rappel = null
+      p.travel = traversal()
+      p.focus = 0
+    }
+  } else if (p.mode === 'approaching') {
+    if (!p.rappel && (!f.grounded || f.crash)) {
+      p.mode = 'walking'
+      return
+    }
+    const target = p.rappel ?? { ...doorway(f), yaw: f.yaw - (p.side * Math.PI) / 2 }
+    if (lineUp(f, target, dt)) {
+      p.clock = 0
+      if (p.rappel) {
+        p.mode = 'walking'
+        attach(p, p.rappel)
+      } else p.mode = 'entering'
+    } else if (p.clock > 2.25) p.mode = 'walking'
+  } else {
+    const axis = input.walk ?? { x: 0, y: 0 }
+    // Keep fine footwork and wall-relative actions at running sensitivity.
+    // Extra stick travel above a jog adds speed along the same direction.
+    const length = Math.hypot(axis.x, axis.y)
+    const pace = Math.max(jogSpeed, runSpeed * Math.min(1, length))
+    const gain = runSpeed / pace
+    const move = { ...axis, x: axis.x * gain, y: axis.y * gain }
+    const t = p.travel
+    const moving = (p.rappel && catchHoist(p, move)) || traverse(f, move, !!input.interact, dt, pace)
+    if (t.descent || t.lifeline) traceLine(p, outdoorPose(p), dt)
+    // The sleeve still has to clear the trunk during a jump. Keep the
+    // same contact plane across takeoff and the first frame of landing.
+    const brush = !moving
+      ? walk(f, move, dt, pace)
+      : t.mode === 'air' || t.mode === 'ground'
+        ? stepAround(f, move, 0, 0, 0, dt).brush
+        : undefined
+    moveRopes(f, dt)
+    t.passage =
+      !f.rooms?.cut &&
+      !t.driveStep &&
+      !t.edge &&
+      (t.mode === 'air' || t.mode === 'ground' || t.mode === 'wall')
+        ? pilotPassage(f)
+        : undefined
+    if (brush) {
+      // Keep the passing arm inside the available space.
+      const dx = brush.x - p.x,
+        dy = brush.y - p.y
+      const angle = Math.atan2(dy, dx) - p.yaw
+      const gap = Math.hypot(dx, dy) - brush.radius
+      const space = (t.passage ??= { post: undefined, wall: undefined })
+      if (!space.post || space.post.gap > gap) space.post = { x: Math.cos(angle), y: Math.sin(angle), gap }
+    }
+  }
+}

@@ -2,7 +2,7 @@ import { camera, type Camera } from './camera.ts'
 import type { Entry } from './directory.ts'
 
 // Fit the selected parcel in the uncovered area next to the directory.
-export function guideView(w: number, h: number, entry: Entry) {
+export function guideView(w: number, h: number, entry: Entry, surface?: HTMLCanvasElement) {
   const portrait = w < 620
   const width = portrait ? w : w - Math.min(390, w * 0.44)
   const height = portrait ? h * 0.48 : h
@@ -16,6 +16,7 @@ export function guideView(w: number, h: number, entry: Entry) {
     w,
     h,
     scale,
+    surface,
   )
 }
 

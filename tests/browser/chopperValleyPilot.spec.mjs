@@ -1,10 +1,12 @@
-import { startTurbine } from './helpers/chopperValley.mjs'
+import { advanceFlight, installFlightClock, pauseFlight, startTurbine } from './helpers/chopperValley.mjs'
 import { test, expect } from './helpers/test.mjs'
-import { pauseSimulation, advanceSimulation } from './helpers/simulation.mjs'
+
+// Include shader compilation and the software WebGL draws at each checkpoint.
+test.describe.configure({ timeout: 60_000 })
 
 async function cockpit(page, route = '/chopper-valley/riverside') {
   await page.setViewportSize({ width: 800, height: 500 })
-  await page.clock.install()
+  await installFlightClock(page)
   await page.addInitScript(() => {
     window.pad = {
       index: 0,
@@ -18,7 +20,7 @@ async function cockpit(page, route = '/chopper-valley/riverside') {
   })
   await page.goto(route)
   const hud = page.locator('[data-pilot]')
-  const advance = (ms) => advanceSimulation(page, ms)
+  const advance = (ms) => advanceFlight(page, ms)
   const state = () => hud.evaluate((c) => ({ ...c.dataset }))
   const button = (i, pressed) =>
     page.evaluate(
@@ -27,8 +29,8 @@ async function cockpit(page, route = '/chopper-valley/riverside') {
       },
       [i, pressed],
     )
-  await expect(hud).toHaveAttribute('data-pilot', 'seated')
-  await pauseSimulation(page)
+  await expect(hud).toHaveAttribute('data-pilot', 'seated', { timeout: 15000 })
+  await pauseFlight(page)
   return { advance, state, button }
 }
 
@@ -255,7 +257,6 @@ test('hover, rappel, brake, touch down and come back through the cockpit door', 
 
 
 test('the 25 m line can end in midair and the pilot can release into a parachute', async ({ page }, info) => {
-  test.setTimeout(60000)
   const { advance, state, button } = await cockpit(page)
   await startTurbine(page)
   await button(7, 1)

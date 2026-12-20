@@ -1,6 +1,7 @@
 import { test, expect } from './helpers/test.mjs'
 
 test('mountains behind the road leave the pickup visible at either zoom', async ({ page }) => {
+  test.setTimeout(90000)
   await page.route('**/road-view', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<canvas width="570" height="340"></canvas>' }),
   )

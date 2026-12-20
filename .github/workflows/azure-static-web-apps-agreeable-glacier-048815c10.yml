@@ -107,15 +107,16 @@ jobs:
     container:
       image: ${{ needs.validate.outputs.playwright-image }}
       options: --init --ipc=host
-    name: ${{ needs.validate.outputs.fast == 'true' && 'Homepage smoke checks' || format('Browser checks ({0}/3)', matrix.shard) }}
-    # Both production and WebKit shards can approach 30 minutes before upload.
+    name: ${{ needs.validate.outputs.fast == 'true' && 'Homepage smoke checks' || format('Browser checks ({0}/4)', matrix.shard) }}
+    # Spread the software WebGL sweeps and WebKit checks across four jobs.
+    # Leave room for artifact upload within the existing 45-minute limit.
     timeout-minutes: 45
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(needs.validate.outputs.fast == 'true' && '[1]' || '[1, 2, 3]') }}
+        shard: ${{ fromJSON(needs.validate.outputs.fast == 'true' && '[1]' || '[1, 2, 3, 4]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -132,7 +133,7 @@ jobs:
         run: npm run test:homepage -- --reporter=line
       - name: Test browser routes, recovery and controls
         if: needs.validate.outputs.fast != 'true'
-        run: npm run test:browser -- --shard=${{ matrix.shard }}/3 --reporter=line,json
+        run: npm run test:browser -- --shard=${{ matrix.shard }}/4 --reporter=line,json
         env:
           PLAYWRIGHT_JSON_OUTPUT_NAME: browser-timings/shard-${{ matrix.shard }}.json
       - name: Retain browser test timings

@@ -1,11 +1,13 @@
-import { startTurbine } from './helpers/chopperValley.mjs'
+import { advanceFlight, installFlightClock, pauseFlight, startTurbine } from './helpers/chopperValley.mjs'
+import { advanceSimulation } from './helpers/simulation.mjs'
 import { test, expect } from './helpers/test.mjs'
-import { advanceSimulation, pauseSimulation } from './helpers/simulation.mjs'
+
+test.describe.configure({ timeout: 60_000 })
 
 test('Chopper Valley flies, pauses, gates the sticks after reconnect and resets', async ({ page }) => {
   test.setTimeout(90000)
   await page.setViewportSize({ width: 800, height: 500 })
-  await page.clock.install()
+  await installFlightClock(page)
   await page.addInitScript(() => {
     window.pad = {
       index: 0,
@@ -19,12 +21,12 @@ test('Chopper Valley flies, pauses, gates the sticks after reconnect and resets'
   })
   await page.goto('/chopper-valley/riverside')
   const hud = page.locator('[data-collective]')
-  await expect(hud).toHaveAttribute('data-collective', '0.000')
+  await expect(hud).toHaveAttribute('data-collective', '0.000', { timeout: 15000 })
   await expect(page.getByText('Left stick · Arrows', { exact: true })).toBeVisible()
   await expect(page.getByText('Right stick ↔ · A D', { exact: true })).toBeVisible()
-  await pauseSimulation(page)
+  await pauseFlight(page)
   const state = () => hud.evaluate((c) => ({ ...c.dataset }))
-  const advance = (ms) => advanceSimulation(page, ms)
+  const advance = (ms) => advanceFlight(page, ms)
   await page.keyboard.down('c')
   await advance(50)
   expect((await state()).chart).toBe('valley')
@@ -195,7 +197,7 @@ test('Chopper Valley flies, pauses, gates the sticks after reconnect and resets'
 
 test('rounded 60 Hz frame times draw once per tick and a 120 Hz display holds the cap', async ({ page }) => {
   await page.setViewportSize({ width: 640, height: 360 })
-  await page.clock.install()
+  await installFlightClock(page)
   await page.addInitScript(() => {
     // Feed all callbacks on a display refresh the same rounded timestamp.
     // Observe the HUD clear, which happens exactly once per presented flight.
@@ -220,7 +222,7 @@ test('rounded 60 Hz frame times draw once per tick and a 120 Hz display holds th
   })
   await page.goto('/chopper-valley/riverside')
   await page.waitForSelector('[data-flight]')
-  await pauseSimulation(page)
+  await pauseFlight(page)
   for (const hz of [60, 120]) {
     await page.evaluate((rate) => {
       window.refreshRate = rate
@@ -229,4 +231,45 @@ test('rounded 60 Hz frame times draw once per tick and a 120 Hz display holds th
     await page.clock.runFor(16 * 24)
     expect(await page.evaluate(() => window.presented)).toBe((24 * 60) / hz)
   }
+})
+
+// Exercise the same cockpit exit both ways. A fast replay must still present
+// the current world, including moving pilot, door and camera, at a checkpoint.
+test('a batched cockpit exit matches all flight readings and the rendered frame', async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 360 })
+  await installFlightClock(page)
+  await page.addInitScript(() => {
+    const context = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (type, options) {
+      if (type === 'webgl2') options = { ...options, preserveDrawingBuffer: true }
+      return context.call(this, type, options)
+    }
+    const clear = WebGL2RenderingContext.prototype.clear
+    WebGL2RenderingContext.prototype.clear = function (mask) {
+      if (mask & this.COLOR_BUFFER_BIT) window.worldFrames++
+      return clear.call(this, mask)
+    }
+  })
+  await page.goto('/chopper-valley/riverside')
+  const hud = page.locator('canvas[data-flight]')
+  await expect(hud).toHaveAttribute('data-pilot', 'seated', { timeout: 15000 })
+  await pauseFlight(page)
+  const exit = async (advance) => {
+    await page.keyboard.press('r')
+    await page.keyboard.press('e')
+    await page.evaluate(() => { window.worldFrames = 0 })
+    await advance(page, 800)
+    return hud.evaluate(canvas => ({
+      readings: { ...canvas.dataset },
+      draws: window.worldFrames,
+      image: document.querySelector('.chopper-valley-world').toDataURL(),
+    }))
+  }
+  const normal = await exit(advanceSimulation)
+  const batched = await exit(advanceFlight)
+  expect(normal.readings.pilot).not.toBe('seated')
+  expect(normal.draws).toBeGreaterThan(1)
+  expect(batched.draws).toBe(1)
+  expect(batched.readings).toEqual(normal.readings)
+  expect(batched.image === normal.image).toBe(true)
 })

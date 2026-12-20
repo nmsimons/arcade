@@ -1,10 +1,10 @@
-import { startTurbine } from './helpers/chopperValley.mjs'
+import { advanceFlight, installFlightClock, pauseFlight, startTurbine } from './helpers/chopperValley.mjs'
 import { test, expect } from './helpers/test.mjs'
-import { pauseSimulation, advanceSimulation } from './helpers/simulation.mjs'
 
 async function apron(page, info, path = '/chopper-valley/riverside') {
+  test.setTimeout(60000)
   await page.setViewportSize({ width: 1140, height: 680 })
-  await page.clock.install()
+  await installFlightClock(page)
   await page.addInitScript(() => {
     window.pad = {
       index: 0,
@@ -19,7 +19,7 @@ async function apron(page, info, path = '/chopper-valley/riverside') {
   await page.goto(path)
   const hud = page.locator('[data-pilot]')
   const state = () => hud.evaluate((c) => ({ ...c.dataset }))
-  const advance = (ms) => advanceSimulation(page, ms)
+  const advance = (ms) => advanceFlight(page, ms)
   const frame = async (name) => {
     if (process.env.CHOPPER_VALLEY_REVIEW) await page.screenshot({ path: info.outputPath(name + '.png') })
   }
@@ -46,8 +46,8 @@ async function apron(page, info, path = '/chopper-valley/riverside') {
     await page.evaluate(() => (window.pad.axes = [0, 0, 0, 0]))
     await advance(320)
   }
-  await expect(hud).toHaveAttribute('data-kit', 'ground')
-  await pauseSimulation(page)
+  await expect(hud).toHaveAttribute('data-kit', 'ground', { timeout: 15000 })
+  await pauseFlight(page)
   await use(3130, 3)
   expect((await state()).pilot).toBe('walking')
   await frame('01-exit')

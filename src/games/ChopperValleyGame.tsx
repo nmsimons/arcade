@@ -93,6 +93,11 @@ export default function ChopperValleyGame({
       hud = overlay.current!,
       c = hud.getContext('2d')!
     let renderer: ReturnType<typeof createRenderer> | undefined
+    // A replay can batch world draws between checkpoints while the
+    // controller, flight clock, view and instruments continue in real time.
+    const { flightRendering } = window as Window & {
+      flightRendering?: { paused: boolean; pending?: () => void }
+    }
     const resolution = new AdaptiveLighting()
     const resize = flightCanvasSizer(canvas, c)
     let audio: ReturnType<typeof rotorSound> | undefined
@@ -455,7 +460,9 @@ export default function ChopperValleyGame({
         f.pilot.mode === 'seated' || look.view.tilt ? look.view : undefined,
         orbit.eye,
       )
-      renderer.draw(f, view, wind, resolution.reduced)
+      if (flightRendering?.paused) {
+        flightRendering.pending = () => renderer?.draw(f, view, wind, resolution.reduced)
+      } else renderer.draw(f, view, wind, resolution.reduced)
       const blocked = hoverBlocker(f)
       const hoverHint = blocked && f.hoverHintUntil > f.time ? 'Auto-hover · ' + blocked : ''
       const stage = f.engine.stage
@@ -559,6 +566,7 @@ export default function ChopperValleyGame({
     })
     return () => {
       cancelAnimationFrame(frame)
+      if (flightRendering) flightRendering.pending = undefined
       window.clearTimeout(pixelTimer)
       renderer?.dispose()
       audio?.dispose()

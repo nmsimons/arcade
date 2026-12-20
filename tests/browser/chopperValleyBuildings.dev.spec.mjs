@@ -1,13 +1,16 @@
+import { installFlightClock, pauseFlight } from './helpers/chopperValley.mjs'
 import { test, expect } from './helpers/test.mjs'
 
-test('Chopper Valley opens from the arcade and offers a separate scale review', async ({ page }) => {
+test('Chopper Valley opens by direct link and offers a separate scale review', async ({ page }) => {
+  test.setTimeout(60000)
   await page.goto('/')
-  const game = page.getByRole('link', { name: 'Chopper Valley' })
-  await expect(game).toHaveAttribute('href', '/chopper-valley')
-  await game.click()
+  await expect(page.getByRole('heading', { name: 'Bring a Controller', exact: true })).toBeVisible()
+  await expect(page.getByText(/Chopper Valley|Dish Jam/i)).toHaveCount(0)
+  await expect(page.locator('a[href^="/chopper-valley"], a[href^="/dish-jam"]')).toHaveCount(0)
+  await page.goto('/chopper-valley')
   await expect(page).toHaveURL(/\/chopper-valley$/)
   await page.getByRole('link', { name: 'Start flight' }).click()
-  await expect(page.getByLabel('Chopper Valley free flight')).toHaveAttribute('data-flight', 'landed')
+  await expect(page.getByLabel('Chopper Valley free flight')).toHaveAttribute('data-flight', 'landed', { timeout: 15000 })
   await page.goto('/dev/chopper-valley/#hangar')
   await expect(page.locator('h1')).toHaveText('Riverside hangar')
   await expect(page.locator('footer')).toContainText('Helicopter')
@@ -28,11 +31,13 @@ test('Chopper Valley opens from the arcade and offers a separate scale review', 
 })
 
 test('walk through the chalet, climb to a bedroom and let the crew enter independently', async ({ page }) => {
-  await page.clock.install()
+  test.setTimeout(120000)
+  await page.setViewportSize({ width: 820, height: 520 })
+  await installFlightClock(page)
   await page.goto('/dev/chopper-valley/?inside#chalet')
   const status = page.locator('#status')
-  await expect(status).toHaveAttribute('data-location', 'Outside')
-  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 1000)))
+  await expect(status).toHaveAttribute('data-location', 'Outside', { timeout: 15000 })
+  await pauseFlight(page)
   const walk = async (steps) => {
     for (let i = 0; i < steps; i++) await page.clock.fastForward(75)
   }

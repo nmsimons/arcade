@@ -294,6 +294,14 @@ real time pass while keys are held. Studio and menu
 checks gain nothing: they do not draw the world, and each advance would add two
 page round trips. Compare a spec's time before and after opting in.
 
+For Chopper Valley, `installFlightClock` and `pauseFlight` use a fixed pause
+instant far enough ahead of shader compilation on software WebGL. The pilot,
+driving and flight control tests use `advanceFlight` to present the world once
+per held input. The original `advanceSimulation` still runs all controller
+polls, simulation steps, camera updates and instrument draws. The cockpit exit
+test compares the readings and WebGL pixels with both methods. Pixel probes,
+display cadence and adaptive lighting tests still render every frame.
+
 Playwright's clock also waits on a real `setTimeout(0)` after every fake timer
 it fires, and Chrome clamps nested zero-delay timeouts to 4 ms. An advance
 therefore costs at least 4 ms of idle real time per animation frame and per
@@ -502,7 +510,7 @@ What to run, and what to leave out:
   runs, running the tier as well adds 19 minutes and checks nothing new.
 - **On Windows ARM, leave the plain set to CI.** Playwright ships only x64 Windows builds of Chromium and WebKit,
   so there they run under emulation: 88 minutes for the plain set, with a dozen failures that are the machine's.
-  CI runs the same set on every pull request in three shards of 23 to 28 minutes. Push the branch first, and run
+  CI runs the same set on every pull request in four shards. Push the branch first, and run
   locally what CI cannot: the `JUMPING_WEBGL=1` set, which needs Edge and a GPU.
 - **The `*-edge-canvas` projects are a baseline, not routine coverage.** They are over half of the GPU set's test
   time and exist to tell a failure of the browser from a failure of the renderer. Run the two 3D projects, then

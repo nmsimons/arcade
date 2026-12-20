@@ -3,8 +3,9 @@ import { test, expect } from './helpers/test.mjs'
 test('people, grazing cattle, birds and traffic leave visible pixels throughout a pullback', async ({
   page,
 }) => {
+  test.setTimeout(420_000)
   await page.route('**/distance-review', (route) =>
-    route.fulfill({ contentType: 'text/html', body: '<canvas width="570" height="340"></canvas>' }),
+    route.fulfill({ contentType: 'text/html', body: '<canvas width="36" height="340"></canvas>' }),
   )
   await page.goto('/distance-review')
   const evidence = await page.evaluate(async () => {
@@ -39,6 +40,9 @@ test('people, grazing cattle, birds and traffic leave visible pixels throughout 
         for (let j = 0; j < 6; j++) {
           const v = framing(f, 0, 1140, 680, true, false, j * 0.84)
           Object.assign(v, {
+            // Keep the camera height, lens and pixel density. Only render
+            // the central strip around the 24 × 24 sample on software GL.
+            w: 2 * gl.drawingBufferWidth,
             centerX: j * 0.13,
             centerY: -j * 0.27,
             centerZ: z + 0.7,
@@ -50,7 +54,7 @@ test('people, grazing cattle, birds and traffic leave visible pixels throughout 
             a.x = x
             renderer.draw(f, v)
             const pixels = new Uint8Array(24 * 24 * 4)
-            gl.readPixels(273, 165, 24, 24, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+            gl.readPixels(gl.drawingBufferWidth / 2 - 12, 165, 24, 24, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
             return pixels
           }
           const shown = sample(0),

@@ -1,20 +1,27 @@
 import { test, expect } from './helpers/test.mjs'
-import { advanceSimulation, pauseSimulation } from './helpers/simulation.mjs'
+import { installFlightClock, pauseFlight } from './helpers/chopperValley.mjs'
+import { advanceSimulation } from './helpers/simulation.mjs'
+
+test.describe.configure({ timeout: 60_000 })
 
 test('live pixel cycling and the pause menu share a saved choice without changing the HUD', async ({ page }) => {
+  await installFlightClock(page)
   await page.setViewportSize({ width: 900, height: 540 })
   await page.goto('/chopper-valley/riverside')
   const world = page.locator('.chopper-valley-world')
   const hud = page.locator('canvas[data-flight]')
   const button = page.getByRole('button', { name: /Pixel size/ })
-  await expect(hud).toBeVisible()
+  await expect(hud).toBeVisible({ timeout: 15000 })
   const labKey = 'jumping:art-pixel-size'
   const labSize = await page.evaluate((key) => localStorage.getItem(key), labKey)
-  await expect(world).toHaveAttribute('width', '450')
+  await expect(world).toHaveAttribute('width', '450', { timeout: 15000 })
+  await pauseFlight(page)
   await page.keyboard.press('v')
+  await page.clock.runFor(32)
   await expect(page.locator('.chopper-valley output')).toHaveText('Pixel size · 3×')
   await expect(world).toHaveAttribute('width', '300')
   await page.keyboard.press('v')
+  await page.clock.runFor(32)
   await expect(page.locator('.chopper-valley output')).toHaveText('Pixel size · 4×')
   await expect(world).toHaveJSProperty('width', 225)
   await expect(world).toHaveJSProperty('height', 135)
@@ -30,6 +37,7 @@ test('live pixel cycling and the pause menu share a saved choice without changin
     ['3×', 300],
     ['4×', 225],
   ]) {
+    await page.clock.runFor(32)
     await expect(button).toHaveAccessibleName('Pixel size · ' + label)
     await expect(button).toBeFocused()
     await expect(world).toHaveAttribute('width', String(width))
@@ -39,8 +47,9 @@ test('live pixel cycling and the pause menu share a saved choice without changin
   }
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.clock.resume()
   await page.reload()
-  await expect(hud).toBeVisible()
+  await expect(hud).toBeVisible({ timeout: 15000 })
   await expect(world).toHaveJSProperty('width', 225)
   await expect(world).toHaveJSProperty('height', 135)
   await expect(world).toHaveCSS('image-rendering', 'pixelated')
@@ -54,7 +63,7 @@ test('the world scales in whole device pixels and the instruments retain their o
   await page.goto('/chopper-valley/riverside')
   const world = page.locator('.chopper-valley-world')
   const hud = page.locator('canvas[data-flight]')
-  await expect(hud).toBeVisible()
+  await expect(hud).toBeVisible({ timeout: 15000 })
   await expect(world).toHaveCSS('image-rendering', 'pixelated')
   await expect(world).toHaveAttribute('width', '570')
   await expect(world).toHaveAttribute('height', '340')
@@ -86,7 +95,6 @@ test.describe('Retina flight', () => {
   test.use({ deviceScaleFactor: 2, viewport: { width: 1280, height: 800 } })
 
   test('sustained slow frames lower world resolution until the next flight', async ({ page }) => {
-    test.setTimeout(60000)
     // Count actual depth passes, independent of the world's buffer size.
     await page.addInitScript(() => {
       let passes = 0
@@ -101,12 +109,12 @@ test.describe('Retina flight', () => {
       }
     })
     const shadowPasses = () => page.evaluate(() => window.shadowPasses)
-    await page.clock.install()
+    await installFlightClock(page)
     await page.goto('/chopper-valley/riverside')
     const hud = page.locator('canvas[data-flight]')
     const world = page.locator('.chopper-valley-world')
-    await expect(hud).toBeVisible()
-    await pauseSimulation(page)
+    await expect(hud).toBeVisible({ timeout: 15000 })
+    await pauseFlight(page)
     // Start a fresh performance window after the clock installation hitch.
     await page.keyboard.press('r')
     await advanceSimulation(page, 1100)

@@ -975,8 +975,8 @@ function forest() {
         creekDepth(x, y) > 0 ||
         alongLane(x, y) ||
         (Math.abs(x) < 9 && Math.abs(y) < 95) ||
-        // Keep the practice cliff's approach clear of the pine canopy.
-        (x > 0 && x < 13.4 && y > 26 && y < 39.5) ||
+        // Keep both the approach and the run off the scramble ridge clear.
+        (x > 0 && x < 24 && y > 26 && y < 44) ||
         insideField(x, y, 3) ||
         (x > -21 && x < 53 && y > 456 && y < 521) ||
         (x > -4 && x < 48 && y < -484 && y > -524) ||

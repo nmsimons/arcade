@@ -117,7 +117,7 @@ function survey(p: Walker) {
   const axis = (a: number, b: number) => {
     const front = face(x + a, y + b) - z,
       back = z - face(x - a, y - b)
-    if (!shingle && Math.abs(front - back) > 0.44) return 0
+    if ((!p.terrain || p.floor) && Math.abs(front - back) > 0.44) return 0
     return (front + back) / (2 * radius)
   }
   p.gradeX = axis(radius, 0)
@@ -135,7 +135,14 @@ export function hillPace(p: Walker, x: number, y: number, airborne = false) {
   const next = airborne ? grade : (sample(p.x + x * 0.86, p.y + y * 0.86) - p.z) / 0.86
   const rise = Math.abs(next - grade) < 2.2 ? Math.max(Math.abs(grade), Math.abs(next)) : Math.abs(grade)
   const cross = y * p.gradeX - x * p.gradeY
-  const pace = 1 / Math.sqrt(1 + 2.8 * rise ** 2 + 0.55 * rise ** 4 + 0.56 * cross ** 2)
+  let pace = 1 / Math.sqrt(1 + 2.8 * rise ** 2 + 0.55 * rise ** 4 + 0.56 * cross ** 2)
+  // A sprint can eat up a second stride while we are braking.
+  // Only probe open ground. A room's height field includes roofs.
+  if (!airborne && pace > 0.36 && !p.tread && !p.floor && !onBank(p.x, p.y)) {
+    const ledge = sample(p.x + 1.83 * x, p.y + 1.83 * y)
+    const pitch = Math.abs((ledge - p.z - 0.86 * next) / 0.97)
+    pace = Math.min(pace, 1 - 0.61 * ease((pitch - 0.38) / 0.66))
+  }
   // Above a walking grade the next hold sets the pace. Side steps
   // need more time on the supporting boot to clear the other ankle.
   const brace = ease((Math.hypot(grade, cross) - 1.03) / 0.69)
@@ -154,6 +161,45 @@ function orient(p: Walker, f: Pose & { slope: number; camber: number }) {
   }
   f.slope = Math.atan(incline(p, f.yaw))
   f.camber = Math.atan(incline(p, f.yaw + Math.PI / 2) * Math.cos(f.slope))
+}
+
+// A toe can be on the next face while the body is still below
+// the crease. Fit the sole between heel and toe on landing, then
+// keep the whole plant fixed while the heel peels off.
+function ridgeSole(p: Walker, f: Foot, support: number, x: number, y: number, dt: number) {
+  if (!p.terrain || p.tread) return
+  const strength = Math.max(support, ease((Math.hypot(p.gradeX, p.gradeY) - 0.18) / 0.362))
+  if (!strength || (!p.floor && onBank(p.x, p.y))) return
+  const sample = p.floor ?? naturalGround
+  // Rounding a sharp ridge, a small sideways correction can suddenly
+  // put the next boot well down the other face. Limit its travel along
+  // the rock, including the rise under the ankle.
+  const dx = f.x - x,
+    dy = f.y - y
+  let groundZ = sample(f.x, f.y)
+  const length = Math.hypot(dx, dy, groundZ - sample(x, y))
+  const limit = (9.65 + 2.55 * fullStride(p.speed)) * dt
+  if (length > limit) {
+    const step = 1 - strength * (1 - limit / length)
+    f.x = x + step * dx
+    f.y = y + step * dy
+    groundZ = sample(f.x, f.y)
+  }
+  const c = Math.cos(f.yaw),
+    s = Math.sin(f.yaw)
+  const at = (x: number) => sample(f.x + x * c, f.y + x * s)
+  const edge = at(0.177) - at(-0.079)
+  const slope = Math.atan(edge / 0.256)
+  const horizontal = Math.cos(slope)
+  const heel = at(-0.097 * horizontal),
+    toe = at(0.219 * horizontal)
+  const angle = Math.min(1.19, Math.max(-1.29, Math.atan2(toe - heel, 0.316 * horizontal)))
+  const lift = f.start ? ease(f.lift / 0.09) : 0
+  const floor = Math.max(groundZ, toe - 0.219 * Math.sin(angle), heel + 0.097 * Math.sin(angle))
+  const fit = strength * (1 - 0.57 * lift)
+  f.slope += fit * (angle - f.slope)
+  const base = floor + Math.min(0.11, Math.max(0, f.z - floor)) * lift
+  f.z = f.start ? f.z + strength * (base - f.z) : groundZ
 }
 
 // Treads are shorter than a boot. Fit the uphill end of the sole and
@@ -1047,7 +1093,7 @@ export function stride(
         previousY = foot.y
       // Heel strike clears the target. Keep its surface through this tick so
       // steering or braking cannot project it back onto the smooth incline.
-      const carry = !brace && !foot.startLift && !foot.recovery && foot.startAge < 0.71
+      const carry = !foot.startLift && !foot.recovery && foot.startAge < 0.71
       const onSteps =
         swing(p, foot, landing, fraction, run, p.effort, sprint, carry ? 2 / cadence : 0) || tread
       // When braking, the old full-stride destination can disappear
@@ -1076,7 +1122,7 @@ export function stride(
       }
       // A cut during that braking step can put the new footprint
       // across the planted leg. Keep the swing within sprint speed.
-      if (!brace && !onSteps) {
+      if (!onSteps) {
         // A slow reversal can leave the old target beyond the knee
         // when the stick opens up. Shorten the reach before touchdown.
         const weight = ease(Math.max(p.cutLoad, p.drive * ease((4.8 - v) / 2)) / 0.115)
@@ -1152,6 +1198,7 @@ export function stride(
       }
       clearWall(foot, wall)
       if (near) clearWall(foot, near)
+      ridgeSole(p, foot, brace, previousX, previousY, dt)
     } else {
       // Settle the heel, take the weight over a flat sole, then rise
       // on the ball of the foot. soleFrame keeps that toe planted.

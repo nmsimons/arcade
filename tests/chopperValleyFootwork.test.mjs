@@ -11,7 +11,8 @@ import { onFoot } from '../src/games/chopperValley/input.ts'
 import { pilotId, updatePilot } from '../src/games/chopperValley/pilot.ts'
 import { support } from '../src/games/chopperValley/traversal.ts'
 import { outdoorPose } from '../src/games/chopperValley/traversalPose.ts'
-import { bank, bridge, bridgePiles, creek, ground, nearbyTrees, riverBank, slips } from '../src/games/chopperValley/valley.ts'
+import { bank, bridge, bridgePiles, creek, ground, naturalGround, nearbyTrees, riverBank, slips } from '../src/games/chopperValley/valley.ts'
+import { ridge } from '../src/games/chopperValley/practiceRidge.ts'
 import { framing } from '../src/games/chopperValley/view.ts'
 import { survey } from '../src/games/chopperValley/wattle/survey.ts'
 
@@ -1397,4 +1398,79 @@ test('a held shimmy has a steady pace, keeps one palm locked and reverses withou
   tick({ across: -0.6 })
   for (let i = 0; i < 44; i++) tick()
   assert.ok(Math.abs(p.x - at) < 0.04)
+})
+
+test('a held run scrambles over the practice ridge in alternating loaded diagonals', () => {
+  const { p, t, control, joints } = outside(ridge.x + 0.8, 46, -Math.PI / 2)
+  let top = 0, climbs = 0, grips = 0, diagonals = 0, changes = 0
+  let previous = joints(), last
+  for (let i = 0; i < 470; i++) {
+    control({ x: 0, y: -1 })
+    const rig = joints()
+    assert.equal(t.mode, 'ground')
+    top = Math.max(top, p.z)
+    const grade = Math.hypot(p.gradeX, p.gradeY)
+    if (grade > 0.38) {
+      // Include both transitions, where a step used to jump a whole facet.
+      for (const k of [3, 4, 9, 10]) assert.ok(distance(rig[k], previous[k]) < 0.28)
+    }
+    if (t.scramble?.weight > 0.94) {
+      climbs++
+      const hands = [7, 13]
+      const travel = hands.map((k) => distance(rig[k], previous[k]))
+      const side = travel[0] < travel[1] ? 0 : 1
+      const [x, y, z] = rig[hands[side]]
+      const gap = (z - naturalGround(x, y)) / Math.hypot(1, grade)
+      if (travel[side] < 0.004 && gap > 0.025 && gap < 0.085) {
+        grips++
+        if (!p.feet[1 - side].start) diagonals++
+        if (travel[1 - side] > 0.025 && side !== last) {
+          last = side
+          changes++
+        }
+      }
+    }
+    previous = rig
+  }
+  assert.ok(climbs > 240 && grips > 0.9 * climbs && diagonals > 0.7 * climbs && changes >= 12)
+  assert.equal(top, ridge.h)
+  assert.ok(p.z === 0 && p.y < 31 && p.vy < -9)
+})
+
+test('resting on rock keeps four contacts through the idle motion and steps away cleanly', () => {
+  const { p, control, joints } = outside(ridge.x + 0.8, 46, -Math.PI / 2)
+  const climb = { x: 0, y: -1 }, restStick = { x: 0, y: 0 }
+  for (let i = 0; i < 115; i++) control(climb)
+  for (let i = 0; i < 36; i++) control(restStick)
+  const rest = joints(), z = p.z
+  let motion = 0
+  for (let i = 0; i < 76; i++) {
+    control(restStick)
+    const rig = joints()
+    for (const k of [4, 7, 10, 13]) assert.ok(distance(rig[k], rest[k]) < 0.002)
+    motion = Math.max(motion, distance(rig[1], rest[1]))
+  }
+  assert.ok(motion > 0.008 && motion < 0.06)
+  let last = joints()
+  for (let i = 0; i < 66; i++) {
+    control(climb)
+    const rig = joints()
+    for (const k of [1, 3, 9]) assert.ok(distance(rig[k], last[k]) < 0.15)
+    last = rig
+  }
+  assert.ok(p.z > z + 1.5)
+})
+
+test('crossing a sharp mountain crest keeps the boots and knees with the body', () => {
+  const { p, control, joints } = outside(375, -301, Math.atan2(0.25, 0.91))
+  const start = p.z
+  let crest = start, previous = joints()
+  for (let i = 0; i < 227; i++) {
+    control({ x: 0.91, y: 0.25 })
+    crest = Math.max(crest, p.z)
+    const rig = joints()
+    for (const k of [3, 4, 9, 10]) assert.ok(distance(rig[k], previous[k]) < 0.26)
+    previous = rig
+  }
+  assert.ok(crest - start > 2 && crest - p.z > 2)
 })

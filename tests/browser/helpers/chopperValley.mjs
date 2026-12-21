@@ -12,21 +12,28 @@ export async function pauseFlight(page) {
   await page.clock.pauseAt(new Date('2026-01-01T01:00:00Z'))
 }
 
-// Present the last WebGL frame of each continuous input. Keep every physics
-// step, camera update and HUD refresh. Pixel and cadence tests use the clock
-// directly so they still exercise each intermediate draw.
-export async function advanceFlight(page, ms) {
+// Long controller sequences can span several inputs between checkpoints.
+// Run every tick, camera update and HUD refresh. Defer only the WebGL draw.
+export async function simulateFlight(page, ms) {
   await page.evaluate(() => { window.flightRendering.paused = true })
+  await advanceSimulation(page, ms)
+}
+
+export async function presentFlight(page) {
+  await page.evaluate(() => {
+    const frames = window.flightRendering
+    frames.paused = false
+    const draw = frames.pending
+    frames.pending = undefined
+    draw?.()
+  })
+}
+
+export async function advanceFlight(page, ms) {
   try {
-    await advanceSimulation(page, ms)
+    await simulateFlight(page, ms)
   } finally {
-    await page.evaluate(() => {
-      const frames = window.flightRendering
-      frames.paused = false
-      const draw = frames.pending
-      frames.pending = undefined
-      draw?.()
-    })
+    await presentFlight(page)
   }
 }
 

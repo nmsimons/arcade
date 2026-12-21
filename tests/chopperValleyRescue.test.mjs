@@ -5,10 +5,12 @@ import { firstMorning } from '../src/games/chopperValley/workingDay.ts'
 import { neutral, dt } from '../src/games/chopperValley/flight.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
 import { handleMark, passengerAction, riderDoor } from '../src/games/chopperValley/passenger.ts'
-import { jobSites, order, waypoint } from '../src/games/chopperValley/jobs.ts'
+import { jobHint, jobSites, order, waypoint } from '../src/games/chopperValley/jobs.ts'
+import { footbridge } from '../src/games/chopperValley/footbridge.ts'
+import { landing } from '../src/games/chopperValley/canyon.ts'
 import { lastSeen, northBank, rescueAction, rescueStart, shelf } from '../src/games/chopperValley/rescue.ts'
-import { walkingHeight } from '../src/games/chopperValley/valley.ts'
-import { surface } from '../src/games/chopperValley/traversal.ts'
+import { nearbyTrees, walkingHeight } from '../src/games/chopperValley/valley.ts'
+import { surface, trunkClearance } from '../src/games/chopperValley/traversal.ts'
 
 const hospital = jobSites().find((s) => s.name === 'Riverside hospital')
 const camp = jobSites().find((s) => s.name === 'Logging camp')
@@ -42,17 +44,21 @@ function route(day, start) {
     stand(p)
     session.save()
   }
-  function walk(points, pace = 0.42) {
+  function walk(points, pace = 0.42, { check, radius = 0.185 } = {}) {
     const p = pilot()
     for (const [x, y] of points) {
-      for (let i = 0; Math.hypot(x - p.x, y - p.y) > 0.185; i++) {
+      for (let i = 0; Math.hypot(x - p.x, y - p.y) > radius; i++) {
         assert.ok(i < 470, 'blocked walking to ' + [x, y] + ' near ' + [p.x, p.y, p.z])
         const d = Math.hypot(x - p.x, y - p.y)
         const speed = Math.min(pace, Math.max(0.17, d * 0.57)) / d
         tick(1, { x: (x - p.x) * speed, y: (y - p.y) * speed })
+        check?.()
       }
     }
-    tick(25)
+    for (let i = 0; i < 25; i++) {
+      tick(1)
+      check?.()
+    }
   }
   function reload() {
     const p = pilot(),
@@ -212,6 +218,98 @@ test('the same search can start without a whistle, and all alternates have open 
     assert.equal(job().rescue.stage, 'guide')
   }
   assert.equal(locations.size, 3)
+})
+
+for (const pace of [0.2, 0.54])
+  test(`pilot and Lou clear both bends in the northern woods at ${pace} stick`, () => {
+    for (const [start, bend, next] of [
+      [
+        [84.16, -562.25],
+        [82.6, -561.8],
+        [82.8, -556],
+      ],
+      [
+        [86.02, -562.59],
+        [87, -561.9],
+        [87, -555],
+      ],
+    ]) {
+      const { tick, use, place, guest, job, pilot, walk, reload } = route(29, camp)
+      place(...start)
+      use()
+      tick(94)
+      assert.equal(job().rescue.stage, 'guide')
+      let before = { x: guest().x, y: guest().y, z: guest().z }
+      function check() {
+        const a = guest()
+        assert.ok(near(a, before) <= 4.9 * dt, 'no skipped steps')
+        for (const tree of nearbyTrees(a.x, a.y))
+          assert.ok(Math.hypot(a.x - tree.x, a.y - tree.y) >= trunkClearance, 'keep shoulders clear')
+        before = { x: a.x, y: a.y, z: a.z }
+      }
+      walk([bend, next], pace, { check, radius: 0.28 })
+      reload()
+      walk(
+        [
+          [84, -548],
+          [84, -534],
+        ],
+        pace,
+        { check, radius: 0.28 },
+      )
+      tick(260)
+      assert.ok(near(pilot(), guest()) < 1.8, 'Lou should reach the next clearing')
+    }
+  })
+
+test('the larger canyon clearing offers a route to the ledge and back across the bridge', () => {
+  const { state, job, pilot, guest, place, walk, tick, use, reload } = route(10, landing)
+  const { x, y, half } = footbridge
+  place(1060.4, 55.2, 6)
+  assert.match(jobHint(state(), job()), /suspension bridge/)
+  assert.equal(waypoint(state()).y, y + half)
+  place(x, y + half, footbridge.h)
+  assert.equal(waypoint(state()).y, y - half)
+  walk(
+    [
+      [x, y],
+      [x, y - half],
+      [994, -50],
+    ],
+    0.42,
+  )
+  assert.equal(waypoint(state()).label, 'Ledge')
+  place(shelf.x - 1.2, shelf.y, shelf.z)
+  use()
+  tick(245)
+  tick(540, { climb: -1 })
+  assert.equal(job().rescue.stage, 'guide')
+  assert.equal(waypoint(state()).y, y - half)
+  walk(
+    [
+      [990, -58],
+      [994, -50],
+      [x, y - half],
+    ],
+    0.28,
+  )
+  tick(275)
+  assert.equal(waypoint(state()).y, y + half)
+  walk([[x, y]], 0.28)
+  tick(240)
+  reload()
+  assert.ok(near(pilot(), guest()) < 2)
+  assert.ok(guest().z > 2 && guest().z < 2.3)
+  walk(
+    [
+      [x, y + half],
+      [997, 4],
+    ],
+    0.28,
+  )
+  tick(280)
+  assert.ok(near(pilot(), guest()) < 2)
+  assert.equal(waypoint(state()).label, 'Heli')
 })
 
 test('climb, rig two real lines, brake, haul, resume in midair and walk Robin into Treatment', () => {

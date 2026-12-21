@@ -117,7 +117,10 @@ function stepAround(
     }
     const closing = (u * vx + v * vy) / r
     if (closing <= 0) return
-    const limit = Math.sqrt(64 * gap + (16 * dt) ** 2) - 16 * dt
+    // Within the last millimetre the braking curve alone permits up to
+    // twice the remaining gap. A rejected step would also lose the
+    // tangential motion and pin a walker brushing past a trunk.
+    const limit = Math.min(gap / dt, Math.sqrt(64 * gap + (16 * dt) ** 2) - 16 * dt)
     if (closing > limit) {
       const brake = closing - limit
       const tangent = (u * vy - v * vx) / r

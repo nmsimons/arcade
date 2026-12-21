@@ -208,7 +208,8 @@ export function surface(
   for (const tree of (f.region?.nearbyTrees ?? nearbyTrees)(x, y)) {
     if (tree === trunk) continue
     const r2 = (x - tree.x) ** 2 + (y - tree.y) ** 2
-    if (r2 < trunkClearance ** 2 && r2 <= (f.pilot.x - tree.x) ** 2 + (f.pilot.y - tree.y) ** 2) return
+    const walker = ignore ?? f.pilot
+    if (r2 < trunkClearance ** 2 && r2 <= (walker.x - tree.x) ** 2 + (walker.y - tree.y) ** 2) return
   }
   for (const car of f.traffic) {
     const a = x - car.x,

@@ -1,4 +1,10 @@
-import { advanceFlight, installFlightClock, pauseFlight, startTurbine } from './helpers/chopperValley.mjs'
+import {
+  installFlightClock,
+  pauseFlight,
+  presentFlight,
+  simulateFlight,
+  startTurbine,
+} from './helpers/chopperValley.mjs'
 import { test, expect } from './helpers/test.mjs'
 
 async function apron(page, info, path = '/chopper-valley/riverside') {
@@ -19,8 +25,9 @@ async function apron(page, info, path = '/chopper-valley/riverside') {
   await page.goto(path)
   const hud = page.locator('[data-pilot]')
   const state = () => hud.evaluate((c) => ({ ...c.dataset }))
-  const advance = (ms) => advanceFlight(page, ms)
+  const advance = (ms) => simulateFlight(page, ms)
   const frame = async (name) => {
+    await presentFlight(page)
     if (process.env.CHOPPER_VALLEY_REVIEW) await page.screenshot({ path: info.outputPath(name + '.png') })
   }
   const button = (index, value) =>
@@ -112,7 +119,7 @@ test('walk to the pickup, drive, brake, get out and find it parked', async ({ pa
   const orbit = await state()
   expect(Number(orbit.rotation)).toBeLessThan(Number(rotation) - 0.2)
   expect(orbit.elevation).toBe(tilt)
-  await page.evaluate(() => (window.pad.axes.fill(0)))
+  await page.evaluate(() => window.pad.axes.fill(0))
   await frame('04-driving')
   await button(7, 1)
   await advance(1650)
@@ -153,6 +160,7 @@ test('walk to the pickup, drive, brake, get out and find it parked', async ({ pa
   await expect(page.getByRole('button', { name: /Tilt preset/ })).toHaveCount(0)
   await page.keyboard.press('Escape')
   await advance(100)
+  await frame('08-resumed')
   expect((await state()).elevation).toBe(tilt)
 })
 

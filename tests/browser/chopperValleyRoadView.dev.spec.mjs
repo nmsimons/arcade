@@ -42,10 +42,20 @@ test('mountains behind the road leave the pickup visible at either zoom', async 
         lead: 12,
       })
       Object.assign(f.pilot, { mode: 'driving', x, y, z: f.truck.z, focus: 1, yaw })
-      for (const wide of [false, true])
-        for (const tilt of [-0.3, 0, 0.5]) {
+      for (const wide of [false, true]) {
+        // The cab locks the camera. Compare all the projection inputs,
+        // then run the expensive readback and occlusion sequence once.
+        let projection
+        for (const tilt of [0, -0.3, 0.5]) {
           const v = framing(f, 0, width, height, wide, false, rotation, tilt)
           if (Math.abs(Math.asin(v.sin) - Math.PI / 36) > 1e-9) throw Error('Driving tilt changed')
+          if (projection) {
+            for (const key of Object.keys(v))
+              if (typeof v[key] !== 'function' && v[key] !== projection[key])
+                throw Error(`Driving ${key} changed at ${x}, ${y} with tilt ${tilt}`)
+            continue
+          }
+          projection = v
           const scene = { ...f }
           renderer.draw(scene, v)
           gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
@@ -105,6 +115,7 @@ test('mountains behind the road leave the pickup visible at either zoom', async 
             if (paint || revealed < minimum) failures.push({ x, y, wide, tilt, paint, revealed })
           }
         }
+      }
     }
     renderer.dispose()
     return failures

@@ -1,6 +1,5 @@
 import { test, expect } from './helpers/test.mjs'
-import { installFlightClock, pauseFlight } from './helpers/chopperValley.mjs'
-import { advanceSimulation } from './helpers/simulation.mjs'
+import { advanceFlight, installFlightClock, pauseFlight } from './helpers/chopperValley.mjs'
 
 test.describe.configure({ timeout: 60_000 })
 
@@ -115,13 +114,14 @@ test.describe('Retina flight', () => {
     const world = page.locator('.chopper-valley-world')
     await expect(hud).toBeVisible({ timeout: 15000 })
     await pauseFlight(page)
-    // Start a fresh performance window after the clock installation hitch.
+    // Keep the full sequence of slow timestamps. Read the real WebGL
+    // passes immediately before and after the resolution change.
     await page.keyboard.press('r')
-    await advanceSimulation(page, 1100)
+    await advanceFlight(page, 1100)
     await expect(world).toHaveAttribute('width', '1280')
     expect(await shadowPasses()).toBe(2)
     const hudWidth = await hud.getAttribute('width')
-    await advanceSimulation(page, 1200)
+    await advanceFlight(page, 1200)
     await expect(world).toHaveAttribute('width', '853')
     expect(await shadowPasses()).toBe(1)
     await expect(world).toHaveAttribute('height', '533')

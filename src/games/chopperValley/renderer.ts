@@ -11,6 +11,7 @@ import { bakeSurface, surfaceHeight, surfaceOrigin, surfaceWidth } from './surfa
 import { tunnel } from './blackwood'
 import { bridge, rockHeight, trees } from './valley'
 import { LiveMesh, helicopter, landscape, treeMesh } from './geometry'
+import { goalPainter, type Goal } from './goals'
 import { lakeBuildings } from './lakeBuildings'
 import { roomBackdrop } from './buildings/rooms'
 import { moonBuildings, moonLamps, moonSky, moonShade, roomLight } from './moonlight'
@@ -165,7 +166,7 @@ void main(){
   #endif
   // Parked models carry their displacement index above the material.
   int finish=int(kind)&1023;
-  if(finish==26 || finish==27 || finish==28)material=finish;
+  if(finish==26 || finish==27 || finish==28 || finish==30 || finish==31)material=finish;
   #ifndef LARGE_REGION
   if(kind==29.){
     if(depth || !insideRock()){
@@ -504,6 +505,21 @@ void main(){
   }
   #endif
   ${headlights}
+  // Lit paint with a slow emissive pulse. Keep some of the underlying
+  // surface and shadow visible even at the brightest point.
+  float alpha=material==7?vapor.z:material==6?.44+vapor.z:1.;
+  if(material==30 || material==31){
+    float pulse=.5+.5*cos(clock*3.141593);
+    if(material==30){
+      float wear=noise(uv*5.2)+.45*noise(uv*2.3);
+      c=mix(c,color,.29+.38*pulse);
+      c*=.83+.22*pulse+.09*wear;
+      alpha=vapor.z*(.73+.24*pulse-.24*smoothstep(.29,.5,wear));
+    }else{
+      c=color*(.82+.27*pulse);
+      alpha=vapor.z*(.75+.25*pulse);
+    }
+  }
   float eyeRange=flightView.w;
   if(flightView.z>0. && length(eye)>eyeRange*.5){
     vec3 ray=normalize((world-center)*lens-vec3(azimuth.yx*elevation.y,elevation.x));
@@ -518,8 +534,7 @@ void main(){
     c=mix(c,vec3(.018,.037,.052),shade);
   }
   #endif
-  // Glass and fast blades share finish 6. Slow blades regain opacity.
-  pixel=vec4(c,material==7?vapor.z:material==6?.44+vapor.z:1.);
+  pixel=vec4(c,alpha);
   // At a low driving angle the chase camera can be several tree lengths
   // behind the cab. Clear the sightline through distant foreground scenery
   // while keeping the immediate surroundings solid for reversing.
@@ -736,6 +751,7 @@ void main(){
   // constrained device can keep flying without retrying every frame.
   let actorMap: ReturnType<typeof depthTarget> | undefined
   const stream = new LiveMesh()
+  const paintGoal = goalPainter()
   const terrain = gl.createBuffer(),
     actor = gl.createBuffer()
   const cells = region ? [] : landscape(marks).sort((a, b) => a.detail - b.detail || a.x - b.x || a.y - b.y)
@@ -958,7 +974,7 @@ void main(){
     gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 20, 16)
   }
   return {
-    draw(f: Flight, v: View, wind = 0, reduced = false) {
+    draw(f: Flight, v: View, wind = 0, reduced = false, goal?: Goal) {
       const dusk = night ? lighting === 'cycle' && f.day ? ease(sunlightLost(f.day, f.time)) : 1 : 0
       if (night) {
         // One moving light for the shadow atlas and the live scenery.
@@ -978,7 +994,8 @@ void main(){
       const threshold = enclosed > 0 && !indoors && !f.rooms?.showing?.landing
       const visible = tiles.visible(v, f.rooms?.showing)
       const lampsOn = dusk > lightLevel
-      const actors = (onlyRoom: boolean) => helicopter(f, wind, v, stream, gl.drawingBufferWidth / v.w, lampsOn, onlyRoom)
+      const cue = goal && paintGoal(goal, v, f.time)
+      const actors = (onlyRoom: boolean) => helicopter(f, wind, v, stream, gl.drawingBufferWidth / v.w, lampsOn, onlyRoom, cue)
       let live = actors(indoors)
       // See under the deck through the same two passes used for an
       // occupied roof. Leave the piers, their shade and vehicles solid.

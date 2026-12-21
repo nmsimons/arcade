@@ -16,6 +16,8 @@ This is a working premise for the cast and layout. It should be possible to disc
 
 **Up on the D-pad** or **J** opens the job board. The cabin charts and the board at Dispatch also work with **A / ×** or **E**. Track either job on a two-job day. The pilot can finish the other first.
 
+The tracked job uses the same pulsing markers as flight school. Dashed circles mark landing spots and delivery areas. A continuous ring floats over a hover or flyover target. A single chevron points to a person, doorway or item. To resume job guidance after cycling through pads, track the job again on the board.
+
 Collect freight from the actual bench, crate or counter. Carry it to the pickup tailgate or the helicopter’s rear slider. Deliveries pay when the parcel is resting at its destination. Driving is often convenient. The far side of the reservoir, the lookout and the canyon favour flight.
 
 For a passenger, land within 20 m on level ground. Lower collective and tap **RB / R1** or **I** for idle. Step out with **Y / △** or **E**. Meet the guest, invite them with **A / ×** or **E**, then use the same button at the indicated rear door. At the destination, idle, get out and open that door for them. Leave a clear path off the step.
@@ -58,7 +60,7 @@ Select the generator job on day 3. In a local development build, [practise above
 1. Settle 5–10 m above the yellow generator, within 4 m of its centre. Engage auto-hover with **LB / L1** or **H**.
 2. Press **Y / △** or **E** to deploy the pilot line and the belly hook. Pull down or hold **S** to rappel. Stand beside the generator and press **A / ×** or **E** to attach the tether.
 3. Return to the pilot line, clip in with **Y / △** or **E** and push up or hold **W** to climb back aboard. Disengage auto-hover and raise collective slowly. The 10 m tether takes the weight at about 12 m above level ground.
-4. Fly north to Logging camp. Keep the load above the trees and brake early to let the swing settle. The hollow ring shows where the generator is over the ground. Lower it inside the yellow circle and press **A / ×** or **Q** in the cockpit to release.
+4. Fly north to Logging camp. Keep the load above the trees and brake early to let the swing settle. The hollow ring shows where the generator is over the ground. Lower it inside the pulsing circle and press **A / ×** or **Q** in the cockpit to release.
 
 A soft delivery earns $327. If the generator lands just outside the circle, rappel down and rig it again. A hard impact or a drop away from both sites returns the generator to the mill.
 

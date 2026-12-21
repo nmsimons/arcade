@@ -1,22 +1,11 @@
 import { sweep } from './cord.ts'
-import type { Flight, Point } from './flight.ts'
+import type { Flight } from './flight.ts'
 import type { Mesh } from './geometry.ts'
-import { dropRadius, eyeHeight, hookHeight, type Cargo } from './tether.ts'
+import { eyeHeight, hookHeight, type Cargo } from './tether.ts'
 
 export function drawGenerator(m: Mesh, f: Flight, q: Cargo) {
   m.material = 5
   m.transform = (p) => p
-  if (!q.delivered) {
-    const point = (i: number, r: number): Point => [
-      q.to.x + r * Math.cos(i * Math.PI / 24),
-      q.to.y + r * Math.sin(i * Math.PI / 24), q.to.z + 0.065,
-    ]
-    for (let i = 0; i < 48; i++) {
-      if (i % 3 === 2) continue
-      m.quad(point(i, dropRadius), point(i + 1, dropRadius),
-        point(i + 1, dropRadius - 0.3), point(i, dropRadius - 0.3), 0xffd258)
-    }
-  }
   const iron = 0x263337, steel = 0x8c9995, paint = 0xffb722
   const line = q.line ?? f.pilot.rappel?.tether
   if (line) {

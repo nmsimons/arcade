@@ -9,6 +9,7 @@ import type { Flight } from './flight.ts'
 import type { Parcel } from './supplies.ts'
 
 type Position = {
+  entrance: { x: number; y: number; z: number }
   x: number
   y: number
   z: number
@@ -28,10 +29,11 @@ function surface(
   yaw: number,
   where: string,
 ): Position {
-  const props = walkAt(lot)(0).floor.props
+  const { props, entry } = walkAt(lot)(0).floor
   const prop = props.find((q) => q.item === item && (item !== 'crate' || (q.x < 5 && q.y > 3)))!
   const point = worldPoint(lot, prop.x, prop.y)
-  return { x: point.x + dx, y: point.y + dy, z: lot.z + sill, yaw, shelf, where }
+  const entrance = { ...worldPoint(lot, entry.x, entry.y), z: lot.z }
+  return { x: point.x + dx, y: point.y + dy, z: lot.z + sill, yaw, shelf, where, entrance }
 }
 
 const pickups: Partial<Record<Parcel, Position>> = {}

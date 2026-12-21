@@ -106,9 +106,11 @@ function crossing(f: Flight, r: Rescue) {
 
 export function rescueGoal(f: Flight, r: Rescue, person: Person) {
   const p = f.pilot
+  const guest = (label = person.profile.name.split(' ')[0]) =>
+    ({ x: person.x, y: person.y, z: person.z, height: person.trip?.motion === 'rest' ? 0.75 : 1.9, label })
   if (r.stage === 'search') {
     if (r.call === 'woods') {
-      if (distance(p, person) < 7) return { x: person.x, y: person.y, z: person.z, label: 'Lou' }
+      if (distance(p, person) < 7) return guest()
       if (r.bearing !== undefined && r.answer && f.time - r.answer < 3.18)
         return {
           x: p.x + 30 * Math.cos(r.bearing),
@@ -118,15 +120,16 @@ export function rescueGoal(f: Flight, r: Rescue, person: Person) {
           bearing: true,
         }
       if (distance(p, lastSeen) > 16 && (!r.lastCall || (r.bearing === undefined && r.answer !== undefined)))
-        return { ...lastSeen, label: 'Pack' }
+        return { ...lastSeen, height: 0.55, label: 'Pack' }
       return { x: p.x, y: p.y, z: p.z, label: '' }
     }
     return crossing(f, r) ?? { ...shelf, label: 'Ledge' }
   }
+  if (r.stage === 'rig' || r.stage === 'descent') return guest()
   if (r.stage === 'ward' || r.stage === 'escort') return { ...entrance, label: 'Hospital' }
   if (r.stage === 'guide' && distance(p, person) > 11)
-    return { x: person.x, y: person.y, z: person.z, label: 'Wait' }
-  return crossing(f, r) ?? { x: f.x, y: f.y, z: f.z, label: 'Heli' }
+    return guest('Wait')
+  return crossing(f, r) ?? { x: f.x, y: f.y, z: f.z, height: 3.4, label: 'Heli' }
 }
 
 export function rescueTask(f: Flight, r: Rescue, a: Person) {

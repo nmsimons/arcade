@@ -11,6 +11,7 @@ type Person = Flight['staff'][number]
 const hospital = riverside.surgery.lot
 const bed = { x: cotSide.x + .887, y: cotSide.y + .078 }
 export const entrance = { x: hospital.x, y: hospital.y + 6.15, z: hospital.z }
+export const treatmentCot = localPoint(hospital, 0, bed)
 
 function follow(a: Person, path: Point[]) {
   const trip = begin(path)
@@ -41,8 +42,7 @@ export function onDuty(f: Flight, r: Rescue) {
 
 export function escortInside(a: Person, start: NonNullable<Rescue['admission']>) {
   const route = visit(hospital, 0, { x: -5.61, y: -3.88 })
-  const end = localPoint(hospital, 0, bed)
-  route.push(pause(end, 'Waiting for Sal', Infinity, 0, 'cot'))
+  route.push(pause(treatmentCot, 'Waiting for Sal', Infinity, 0, 'cot'))
   follow(a, [trail(start.x, start.y, start.z), ...route])
 }
 

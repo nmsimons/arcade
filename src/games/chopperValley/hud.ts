@@ -169,6 +169,7 @@ export function instruments(
   lesson?: SchoolMark,
 ): HudMessage | undefined {
   const sites = region?.pads ?? (f.day ? jobSites() : pads)
+  const goalColor = lesson || f.day ? '#79f9db' : '#ffbb51'
   const { w, h, project } = v
   const door = controller ? 'Y / △' : 'E'
   const danger = dangerMessage(f, door)
@@ -387,7 +388,7 @@ export function instruments(
         c.beginPath()
         c.roundRect(-span, -14, span*2, 28, 6)
         c.fill()
-        c.fillStyle = '#ffcb71'
+        c.fillStyle = point ? goalColor : '#ffcb71'
         const at = point ?? f
         const range = Math.round(Math.hypot(at.x - player.x, at.y - player.y))
         c.fillText(point?.bearing ? point.label : (point ? point.label + ' · ' : '') + range + ' m', 8, 5, span*2-26)
@@ -407,7 +408,7 @@ export function instruments(
   }
   const onGround = f.pilot.mode !== 'seated'
   const observer = onGround ? f.pilot : f
-  if (lesson && !overview && !onGround) trainingMarker(c, v, f, lesson)
+  if (lesson && !overview && !onGround) courseBearing(c, v, f, lesson)
   const gap = v.clearance,
     p = project(f.x, f.y, f.z - gap),
     speed = Math.hypot(f.vx, f.vy)
@@ -608,7 +609,7 @@ export function instruments(
         c.moveTo(-5, -10)
         c.lineTo(5, 0)
         c.lineTo(-5, 10)
-        stroke(amber, 4)
+        stroke(goalColor, 4)
         c.restore()
       }
     }
@@ -688,7 +689,7 @@ export function instruments(
         c.lineTo(x, y)
         c.setLineDash([3, 4])
         c.lineWidth = 1.25
-        c.strokeStyle = amber
+        c.strokeStyle = goalColor
         c.stroke()
         c.setLineDash([])
         c.beginPath()
@@ -696,13 +697,13 @@ export function instruments(
         c.fillStyle = '#102321'
         c.fill()
         c.stroke()
-        if (lesson?.gate) text(String(lesson.gate), x, y + 4, 11, amber)
+        if (lesson?.gate) text(String(lesson.gate), x, y + 4, 11, goalColor)
         else if (target?.surface === 'grass' || target?.surface === 'gravel' || lesson && !sites.includes(lesson.site)) {
           c.beginPath()
           c.arc(x, y, 3, 0, Math.PI * 2)
-          c.fillStyle = amber
+          c.fillStyle = goalColor
           c.fill()
-        } else text('H', x, y + 4, 11, amber)
+        } else text('H', x, y + 4, 11, goalColor)
       }
     }
     if (f.training && (overview || zoom > 0.37)) {
@@ -764,82 +765,54 @@ function belowCoach(w: number, h: number, x: number) {
   return x < Math.min(420, w * 0.37 + 98) ? (h < 540 || w <= 850 ? 141 : 178) : 84
 }
 
-// Project the course mark through the same camera as the aircraft. At
-// close range leave the middle open for the drift and descent instruments.
-function trainingMarker(c: CanvasRenderingContext2D, v: View, f: Flight, mark: SchoolMark) {
+// Only the bearing and range belong on the glass. Place the badge
+// beyond the far edge of the world-space ring whenever there is room.
+function courseBearing(c: CanvasRenderingContext2D, v: View, f: Flight, mark: SchoolMark) {
   const { site, radius, gate, floor = 0 } = mark
   const { w, h, project } = v
   const dx = site.x - f.x, dy = site.y - f.y
   const distance = Math.hypot(dx, dy)
+  if (distance <= 7) return
   const a = project(site.x, site.y, site.z + floor)
   const onScreen = a.x > 0 && a.y > 0 && a.x < w && a.y < h
-  c.save()
-  c.lineWidth = 2.5
-  c.strokeStyle = '#ffcd61'
-  c.shadowColor = '#122622'
-  c.shadowBlur = 2
+  const bearing = v.groundVector(dx, dy)
+  const angle = Math.atan2(bearing.y, bearing.x)
+  const cos = Math.cos(angle), sin = Math.sin(angle)
+  const extent = Math.min((w * 0.5 - 94) / Math.abs(cos), (h * 0.46 - 110) / Math.abs(sin))
+  let x = onScreen ? clamp(a.x, 86, w - 86) : w * 0.5 + extent * cos
+  let y = h * 0.48 + extent * sin
   if (onScreen) {
-    c.save()
-    c.beginPath()
-    c.rect(0, 0, w, h - 90)
-    c.clip()
-    // Set the circuit ring at the lowest passing altitude. Four short
-    // posts connect it to its ground track, leaving the approach open.
-    if (gate) {
-      c.save()
-      c.strokeStyle = '#fff6d4aa'
-      c.lineWidth = 1.5
-      c.setLineDash([3, 5])
-      c.beginPath()
-      for (let j = 0; j < 4; j++) {
-        const x = site.x + radius * Math.cos(j * Math.PI / 2)
-        const y = site.y + radius * Math.sin(j * Math.PI / 2)
-        const foot = project(x, y, site.z), top = project(x, y, site.z + floor)
-        c.moveTo(foot.x, foot.y)
-        c.lineTo(top.x, top.y)
-      }
-      c.stroke()
-      c.restore()
-    }
-    c.beginPath()
-    for (let i = 0; i < 64; i++) {
-      const angle = i * Math.PI / 32
-      const p = project(site.x + radius * Math.cos(angle), site.y + radius * Math.sin(angle), site.z + floor + 0.05)
-      if (!i || !gate && i % 8 === 0) c.moveTo(p.x, p.y)
-      else c.lineTo(p.x, p.y)
-    }
-    if (gate) {
-      c.closePath()
-      c.fillStyle = '#ffcd6112'
-      c.fill()
-    }
-    c.stroke()
-    c.restore()
-  }
-  if (distance > 7) {
-    const bearing = v.groundVector(dx, dy)
-    const angle = Math.atan2(bearing.y, bearing.x)
-    const cos = Math.cos(angle), sin = Math.sin(angle)
-    const extent = Math.min((w * 0.5 - 94) / Math.abs(cos), (h * 0.46 - 110) / Math.abs(sin))
-    const x = onScreen ? clamp(a.x, 86, w - 86) : w * 0.5 + extent * cos
+    y = project(site.x - radius * v.s, site.y - radius * v.c, site.z + floor).y - 24
     const top = belowCoach(w, h, x)
-    const y = clamp(onScreen ? a.y - 36 : h * 0.48 + extent * sin, top, h - 130)
-    c.translate(x, y)
-    c.fillStyle = '#102724ef'
-    c.beginPath()
-    c.roundRect(-81, -14, 162, 28, 6)
-    c.fill()
-    c.font = 'bold 12px system-ui'
-    c.textAlign = 'center'
-    c.fillStyle = '#ffdc89'
-    c.fillText((gate ? gate + ' · ' : '') + site.name + ' · ' + Math.round(distance) + ' m', 9, 4, 133)
-    c.translate(-65, 0)
-    c.rotate(angle)
-    c.beginPath()
-    c.moveTo(-4, -6)
-    c.lineTo(4, 0)
-    c.lineTo(-4, 6)
-    c.stroke()
+    if (y < top) {
+      // Slide around the ellipse as it enters the view from above.
+      const edge = project(site.x + radius * v.c, site.y - radius * v.s, site.z + floor)
+      const offset = (edge.x - a.x) * 1.08 + 98
+      const rise = clamp((a.y - top) / Math.max(1, a.y - y), 0, 1)
+      const shift = offset * Math.sqrt(1 - rise * rise)
+      if (a.x + offset < w - 86) x = a.x + shift
+      else if (a.x - offset > 86) x = a.x - shift
+    }
   }
+  y = clamp(y, belowCoach(w, h, x), h - 130)
+  c.save()
+  c.translate(x, y)
+  c.fillStyle = '#102724ef'
+  c.beginPath()
+  c.roundRect(-81, -14, 162, 28, 6)
+  c.fill()
+  c.font = 'bold 12px system-ui'
+  c.textAlign = 'center'
+  c.fillStyle = '#a8ffeb'
+  c.fillText((gate ? gate + ' · ' : '') + site.name + ' · ' + Math.round(distance) + ' m', 9, 4, 133)
+  c.translate(-65, 0)
+  c.rotate(angle)
+  c.lineWidth = 2.5
+  c.strokeStyle = '#51ffe0'
+  c.beginPath()
+  c.moveTo(-4, -6)
+  c.lineTo(4, 0)
+  c.lineTo(-4, 6)
+  c.stroke()
   c.restore()
 }

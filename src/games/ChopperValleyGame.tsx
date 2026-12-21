@@ -41,7 +41,7 @@ import { atGenerator } from './chopperValley/tether'
 import { practiceSession, workingSession } from './chopperValley/autosave'
 import { atDesk, atHome, type WorkingFlight } from './chopperValley/workingDay'
 import { rescueAction } from './chopperValley/rescue'
-import { jobHint, jobSite, jobSites } from './chopperValley/jobs'
+import { jobGoal, jobHint, jobSite, jobSites } from './chopperValley/jobs'
 import { balance, fuelBill, money, phaseOfDay, sunlightLost, wakeTime } from './chopperValley/daybook'
 import { lightLevel } from './chopperValley/lights'
 import { ease } from './chopperValley/gait'
@@ -640,9 +640,6 @@ export default function ChopperValleyGame({
         f.pilot.mode === 'seated' || look.view.tilt || look.view.close ? look.view : undefined,
         orbit.eye,
       )
-      if (flightRendering?.paused) {
-        flightRendering.pending = () => renderer?.draw(f, view, wind, resolution.reduced)
-      } else renderer.draw(f, view, wind, resolution.reduced)
       const blocked = hoverBlocker(f)
       const hoverHint = blocked && f.hoverHintUntil > f.time ? 'Auto-hover · ' + blocked : ''
       const stage = f.engine.stage
@@ -679,6 +676,12 @@ export default function ChopperValleyGame({
       }
       const target = refuel && !f.grounded ? 0 : destination
       const mark = !refuel && target < 0 ? lesson : undefined
+      const goal = chart || refuel || f.crash || f.stopped ? undefined :
+        session && followJob ? jobGoal(session.flight, landingSites[target]) :
+        mark?.onFoot || f.pilot.mode === 'seated' ? mark : undefined
+      if (flightRendering?.paused) {
+        flightRendering.pending = () => renderer?.draw(f, view, wind, resolution.reduced, goal)
+      } else renderer.draw(f, view, wind, resolution.reduced, goal)
       const next = instruments(c, f, view, passengers, hint, target, chart, pickup, !!active, region, !!pixelTimer, mark)
       if (school) {
         const guide = chart ? undefined : school.guidance(!!active)

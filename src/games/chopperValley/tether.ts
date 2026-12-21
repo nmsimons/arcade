@@ -10,6 +10,8 @@ export const eyeHeight = 2.25
 export const hookHeight = 0.55
 export const tetherLength = 10
 export const dropRadius = 5
+export const rigRadius = 4
+export const rigFloor = 5
 const loadRatio = 0.18 // generator mass relative to the empty aircraft
 const range = (a: Pick<Spot, 'x' | 'y'>, b: Spot) => Math.hypot(a.x - b.x, a.y - b.y)
 
@@ -35,7 +37,7 @@ export function atGenerator(f: Flight) {
 }
 
 function riggingBlocker(f: Flight, q: Cargo) {
-  if (range(f.hoverAnchor ?? f, q) > 4 || f.z - q.z < 5 || f.z - q.z > 10.5) return 'Hover 5–10 m over the generator'
+  if (range(f.hoverAnchor ?? f, q) > rigRadius || f.z - q.z < rigFloor || f.z - q.z > 10.5) return 'Hover 5–10 m over the generator'
   if (!f.autoHover || !f.hoverAnchor) return 'Engage auto-hover over the generator'
   return ''
 }

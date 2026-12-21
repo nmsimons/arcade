@@ -82,6 +82,8 @@ The **Finch** has two seats side by side, a bubble nose, a short pair of skids a
 
 Open the **Pilot logbook** with **D-pad up** or **J**. Choose any lesson, go straight to free practice or fly the six lessons in order without a break. Sign off all six to earn your wings.
 
+Look for a pulsing dashed circle on the apron or deck. In the circuit, a continuous ring floats at the minimum crossing height. Fly over its centre and keep below 45 m.
+
 1. **Cold start.** Start up on Alpha and bring the rotor through idle to flight RPM.
 2. **Light on the skids.** Lift off and hold a steady hover inside the circle for two seconds. Try to keep the vertical speed close to zero.
 3. **Hover taxi.** Follow the yellow line through the halfway marker below 7 m. Tilt back gently to slow over Bravo.

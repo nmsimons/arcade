@@ -118,7 +118,7 @@ const key = 'chopper-valley:flight-school:v1'
 export function qualified(book: RecordBook) {
   return lessons.every((l) => book.completed.includes(l.id))
 }
-// Flight scoring and the projected cues share one cylinder. In the gym
+// Flight scoring and the visible rings share one cylinder. In the gym
 // the bearing points to the actual platform, rope or ridge on the chart.
 export type SchoolMark = {
   site: Site

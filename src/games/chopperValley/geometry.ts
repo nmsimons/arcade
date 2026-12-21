@@ -788,7 +788,7 @@ function fleetMeshes() {
   return (mobile ??= fleetModels(Mesh))
 }
 
-export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(), pixelRatio = 1, night = false, roomsOnly = false) {
+export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(), pixelRatio = 1, night = false, roomsOnly = false, cue?: Float32Array) {
   const m = stream
   m.length = 0
   m.storeyStart = m.storeyEnd = m.upperStoreyEnd = 0
@@ -801,6 +801,7 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
     m.pilotStart = m.bodyStart = m.pilotEnd = m.aircraftStart = m.length
     drawCabin(m, airframe(f), f, v?.zoom ?? Infinity, true)
     m.shadowLength = m.solidLength = m.length
+    if (cue) m.appendWorld(cue)
     return m.buffer.subarray(0, m.length)
   }
   if (f.pilot.travel.lifeline) drawLifeline(m, f.pilot.travel.lifeline)
@@ -898,6 +899,9 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
   }
   m.solidLength = m.length
   if (f.crash || f.rpm < 0.08) m.shadowLength = m.length
+  // Depth-test goals against the scene, without casting a shadow or
+  // writing depth into the rotor, particle or visibility passes.
+  if (cue) m.appendWorld(cue)
   if (v) atmosphere(m, f, v, wind)
   return m.buffer.subarray(0, m.length)
 }

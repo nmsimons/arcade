@@ -15,7 +15,7 @@ Choose **Interior** on any model or open [Ridge chalet](/dev/chopper-valley/?ins
 - Use **View** to jump to a floor and reset the pilot there. Switch off **Cutaway** to see full-height walls.
 - Start **NPC tour** to watch a crew member enter from the rear and visit each room. **Reset** stops the tour and returns the pilot to the front entrance.
 
-The pilot and crew use the same doorways, stairs and collision boundaries. They can pass through each other. Pedestrian doors are open in the walkthrough, while vehicle bays stay closed. The exterior preview shows the building with its doors shut.
+The pilot and crew use the same doorways, stairs and collision boundaries. They can pass through each other. The walkthrough leaves the outside pedestrian doors open and the bays shut. Inside, bedroom, washroom and treatment doors slide into the wall as someone crosses. Passing along the corridor leaves them closed. The exterior preview shows the building with its doors shut.
 
 ## Scale
 
@@ -33,6 +33,17 @@ One world unit is one metre. The [viewer](../dev/chopper-valley/references.mjs) 
 | Helicopter | 12.71 m long, 10.9 m across the rotor, 3.62 m high | 14 × 5 m door and 17 m of storage depth |
 
 The low-gloss metal roofs take their cues from [Victoria’s alpine design guidance](https://planning-schemes.app.planning.vic.gov.au/Alpine%20Resorts/ordinance/15.01-4S). The town shops use recessed entrances, transoms and display windows like those in [Gardnerville’s storefront guide](https://www.townofgardnerville.gov/wp-content/uploads/2020/01/12-26-19-Gardnerville-Design-Guidelines-V4-compressed.pdf#page=21).
+
+## Laying out a room
+
+Start with who uses the space. Walk through an ordinary day from the outside door. A cook needs room between the fridge, sink and stove. A mechanic needs a clear path along the vehicle to a tool bench. A visitor should be able to find reception without walking through someone’s bedroom. Keep the working side of each fixture accessible and give a double bed space on both sides.
+
+Use [`walkAt(lot)(level)`](../src/games/chopperValley/buildings/walking.ts) to inspect a particular address. This picks up the building’s actual footprint, entrances, windows and household. The viewer uses the stock plan for each model. In Blackwood, for example, the Bells need a separate bed for Evie and Lucia and Jo Solis each need their own bed.
+
+- Author the walls, openings and furniture together. [Fixture footprints](../src/games/chopperValley/buildings/dimensions.ts) drive both drawing and collision. The pilot has a 0.305 m walking radius. Single and double bed frames measure 1.16 and 1.72 m across, both 2.12 m long.
+- Leave landing space at both ends of a 1.42 m stair flight. Each tread runs 0.267 m, with an equal rise of at most 0.176 m. Keep workbenches, chairs, door panels and rugs clear of the route.
+- Check sill heights against tall fittings, especially in washrooms. A [sliding panel](../src/games/chopperValley/buildings/privacy.ts) needs an uninterrupted section of wall long enough to contain it. Watch a person approach, pass by and cross the threshold while carrying a parcel.
+- Check the room from the walking camera too. Face each worker toward their tools. Walk the stairs in both directions with someone on the other floor, then reload a save halfway up.
 
 ## Building schedule
 
@@ -109,4 +120,4 @@ Main walls give frontage × depth. Overall dimensions include projections such a
 - The Riverside hangar needs a new plot. Its main walls alone measure 20 × 21 m. Keep the apron, adjacent fuel equipment and pad clear of the blades and tail. The sawmill and hospital retain 6 m and 16 m landing surfaces. Check nearby obstructions and approaches after siting them.
 - Recheck footpaths, traffic, sightlines, roof landings and rendering cost in the flight scene after placement. The review board uses separate studio lighting and shows one model at a time.
 
-Run `node --test tests/chopperValleyBuildings.test.mjs tests/chopperValleyInteriors.test.mjs` to check the meshes, scale, roofs, furniture clearances and routes through every room.
+Run `node --test tests/chopperValleyBuildings.test.mjs tests/chopperValleyInteriors.test.mjs tests/chopperValleyFurnishings.test.mjs tests/chopperValleyRoomSaves.test.mjs` to check the meshes, scale, rooms, working positions, doors, walking routes and saved positions.

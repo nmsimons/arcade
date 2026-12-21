@@ -1,3 +1,4 @@
+import { airport } from '../src/games/chopperValley/airport.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { initialFlight, neutral, step } from '../src/games/chopperValley/flight.ts'
@@ -8,7 +9,7 @@ import { footCamera, framing, groundFollow, orbitPilot } from '../src/games/chop
 import { falling } from '../src/games/chopperValley/fall.ts'
 
 function onRoof(x, y, yaw, training = false) {
-  const f = initialFlight(undefined,0,false,training)
+  const f = initialFlight(training ? airport : undefined)
   const p = f.pilot
   p.parking = f.parking
   Object.assign(p, { x, y, yaw, z: support(x, y,f.parking), mode: 'walking', focus: 1 })
@@ -68,7 +69,7 @@ test('a long drop accelerates past 14 m/s and approaches a terminal speed withou
   }
 })
 
-test('Follow moves alongside the rim during the pivot and keeps a released pilot in sight', () => {
+test('Follow holds its bearing through the rim pivot and tracks the released pilot down', () => {
   const { f, p, t } = onRoof(-9.6, -72, 0)
   const camera = footCamera(-Math.PI / 2),
     follow = groundFollow()
@@ -82,7 +83,7 @@ test('Follow moves alongside the rim during the pivot and keeps a released pilot
     const v = framing(f, 0, 1140, 680, false, false, camera.rotation, camera.tilt, 0, follow)
     if (t.mode === 'air') {
       dropped = true
-      assert.ok(v.s > 0)
+      assert.equal(v.rotation, -Math.PI / 2)
       assert.ok(v.project(p.x, p.y, p.z).y < 590)
     }
     if (dropped && t.mode === 'ground' && t.landing === 1) assert.ok(v.centerZ > p.z + 1.7)

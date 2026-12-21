@@ -34,6 +34,27 @@ export function rearPosition(f: Flight, side: number, across: number, along = -0
   }
 }
 
+export function pickupVehicle(f: Flight, person: Flight['staff'][number]) {
+  const heli = Math.hypot(person.x - f.x, person.y - f.y)
+  const truck = Math.hypot(person.x - f.truck.x, person.y - f.truck.y)
+  const canFly = heli < 21 && Math.abs(person.z - f.z) < 0.31
+  if (f.day && truck < 45 && Math.abs(person.z - f.truck.z) < 0.4 && (!canFly || truck < heli))
+    return 'truck'
+  if (canFly) return 'heli'
+}
+
+// A selects the slider along the whole rear cabin. Keep the forward
+// step free for E to enter the cockpit when somebody is already aboard.
+export function rearReach(f: Flight, unloading: boolean) {
+  if (!f.aircraft.rearSeats) return 0
+  const dx = f.pilot.x - f.x, dy = f.pilot.y - f.y
+  const c = Math.cos(f.yaw), s = Math.sin(f.yaw)
+  const along = dx * c + dy * s, across = dy * c - dx * s
+  if (Math.abs(f.pilot.z - f.z) > 0.4 || Math.abs(across) < 1 ||
+      Math.abs(across) > 3.35 || along < -2.55 || along > (unloading ? 0.54 : 1.55)) return 0
+  return Math.sign(across)
+}
+
 // Leave the step to the guest. The pilot stands beside the forward
 // jamb, slightly turned towards the latch on the same side as the seat.
 export function handleMark(f: Flight, side: number) {

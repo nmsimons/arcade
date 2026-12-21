@@ -1,3 +1,4 @@
+import { rearReach } from './boarding.ts'
 import { roadFrame } from './roadFrame.ts'
 import type { Flight } from './flight.ts'
 import { ease } from './gait.ts'
@@ -15,11 +16,12 @@ type Transfer = {
   time: number
 }
 
-// The grips sit at the same span on all three parcels. Their shells
+// The grips sit at the same span on all parcels. Their shells
 // change, but the pick, stow and set-down all use the same hand targets.
 export const parcels = {
   relay: { name: 'yellow case', label: 'Relay', color: 0xffc43a },
   filters: { name: 'filter carton', label: 'Filters', color: 0x4c9bb4 },
+  bolts: { name: 'bolt kit', label: 'Bolts', color: 0x48a99e },
   shears: { name: 'toolbox', label: 'Tools', color: 0xdb5536 },
 }
 export type Parcel = keyof typeof parcels
@@ -57,17 +59,10 @@ export function bagAction(f: Flight): Action | undefined {
   )
     return bag.place === 'truck' ? 'take' : 'pack'
   if (bag.place === 'truck') return
-  const dx = p.x - f.x,
-    dy = p.y - f.y
-  const along = dx * Math.cos(f.yaw) + dy * Math.sin(f.yaw)
-  const across = dy * Math.cos(f.yaw) - dx * Math.sin(f.yaw)
   // As with passengers, never lock the pilot into a door animation
   // during the brief window to regain control at flight RPM.
-  if (f.grounded && !f.unattended && Math.abs(f.z - p.z) < 0.29 && Math.hypot(along + 0.95, Math.abs(across) - 1.72) < 1.55) {
-    if (bag.place === 'hands') return 'load'
-    // Keep the cockpit action at the step. Take the kit out at the rear slider.
-    if (along < -1.08) return 'unload'
-  }
+  if (f.grounded && !f.bouncing && !f.unattended && rearReach(f, bag.place === 'aboard'))
+    return bag.place === 'hands' ? 'load' : 'unload'
   if (bag.place === 'hands') return 'put'
 }
 
@@ -115,7 +110,7 @@ export function startTransfer(f: Flight, action: Action) {
     const c = Math.cos(f.yaw),
       s = Math.sin(f.yaw)
     side = (y - f.y) * c - (x - f.x) * s > 0 ? 1 : -1
-    if (f.rider && f.rider.mode !== 'riding' && f.rider.side === side) return false
+    if (f.rider && !f.rider.truck && f.rider.mode !== 'riding' && f.rider.side === side) return false
     x = f.x - 0.95 * c - side * 1.72 * s
     y = f.y - 0.95 * s + side * 1.72 * c
     yaw = f.yaw - (side * Math.PI) / 2
@@ -142,5 +137,5 @@ export function sliderOpen(bag: Flight['kit']) {
 // A packed kit weighs a quarter of one passenger. The collective mark
 // and actual lift use the same weight, independently of occupied seats.
 export const payload = (f: Flight, passengers: number) =>
-  Math.max(0, passengers, Number(f.rider?.mode === 'riding')) +
+  Math.max(0, passengers, Number(f.rider?.mode === 'riding' && !f.rider.truck)) +
   (f.kit.place === 'aboard' ? 0.25 : 0)

@@ -1,4 +1,5 @@
-import { bays, buildings, palette, type BuildingId, type Lot, type Pane } from './buildings/inventory.ts'
+import { porchDoor, riversidePanes } from './buildings/glazing.ts'
+import { bays, buildings, palette, type BuildingId, type Household, type Lot, type Pane } from './buildings/inventory.ts'
 
 export const shopFront = { glass: 0.09, door: 0.235, pull: 0.346, half: 1.28, handle: 0.19 }
 
@@ -24,7 +25,10 @@ function streetWindows(use: BuildingId, w: number, d: number, h: number) {
       for (const back of [false,true]) end(side*3.33,back,4.12,2.18,1.54)
       for (const y of [-1,1]) {
         flank(y*d*.32,4.12,1.8,1.54)
-        if (y>0 || side<0) flank(y*d*.32,1,1.8,1.48)
+        if (y>0 || side<0) {
+          const aboveBooks = side > 0 && y > 0
+          flank(y*d*.32, aboveBooks ? 2.02 : 1, 1.8, aboveBooks ? .84 : 1.48)
+        }
       }
       flank(0,4.89,.95,.73)
     } else {
@@ -32,12 +36,17 @@ function streetWindows(use: BuildingId, w: number, d: number, h: number) {
       const bay = (w/2 - shopFront.half - .57)/n
       for(let i=0;i<n;i++) end(side*(shopFront.half+.14+(i+.5)*bay),false,.62,bay-.14,2.02)
       if(use!=='produce') {
-        for(const back of [false,true]) end(side*w*.224,back,h/2+.84,1.78,1.47)
+        for (const back of [false, true]) {
+          const high = side > 0 && (back ? use === 'hardware' : use === 'bakery')
+          end(side*w*.224, back, h/2 + (high ? 2 : .84), 1.78, high ? .686 : 1.47)
+        }
         for(const y of [-1,0,1]) flank(y*d*.316,h/2+.84,1.58,1.47)
       }
-      flank(d*.237,1.16,2.09,1.32)
+      if (side > 0 && use === 'hardware') flank(d*.237,2.113,2.09,.816)
+      else flank(d*.237,1.16,2.09,1.32)
     }
-    end(side*w*.27,true,1.47,1.45,1.02)
+    const stock = use === 'hardware' || (use === 'produce' && side > 0)
+    end(side*w*.27,true,stock ? 2.044 : 1.47,1.45,stock ? .812 : 1.02)
   }
   return panes
 }
@@ -85,9 +94,11 @@ export const flues=[mainStreet.bakery,mainStreet.hotel].map(b=>{
 function range<I extends BuildingId>(
   use: string, name: string, plan: I, x: number, y: number, w: number, d: number, h: number,
 ) {
+  const rearX = use === 'powerhouse' ? 4.75 : 0
   const lot:Lot = {
     id:plan, x, y, z:0, turn:0,
-    envelope:{width:w, depth:d, eaves:h, veranda:true, rearX:use==='powerhouse'?4.75:0},
+    household:use==='cottage'?'bell':use==='ferryman'?'vale':undefined,
+    envelope:{width:w, depth:d, eaves:h, veranda:true, rearX,sideShutter:!porchDoor(use),windows:riversidePanes(use,w,d,rearX,h)},
   }
   return {use,name,x,y,w,d,h,lot}
 }
@@ -116,19 +127,19 @@ export const riverside = {
 }
 export const houses = Object.values(riverside)
 
-function dwelling(name:string,id:BuildingId,x:number,y:number,turn:number,metal:number) {
-  const lot: Lot={id,x,y,z:0,turn,metal}
+function dwelling(household: Household,name:string,id:BuildingId,x:number,y:number,turn:number,metal:number) {
+  const lot: Lot={household,id,x,y,z:0,turn,metal}
   return {name,lot}
 }
 export const neighbours = {
-  dale: dwelling('Dale Cottage','cottage',403,100,0,palette.pine),
-  cole: dwelling('Cole House','cottage',277,147,Math.PI,palette.red),
-  hart: dwelling('Hart House','cottage',299,159,Math.PI,palette.blue),
-  fran: dwelling('McKay Cabin','cabin',297,137,Math.PI,palette.pine),
-  pilot: dwelling('Pilot’s Cabin','cabin',-27,23,Math.PI,palette.blue),
-  orchard: dwelling('Vega Farm','farmhouse',-125,68,Math.PI,palette.pine),
-  homestead: dwelling('Rhodes Farm','farmhouse',50,128,Math.PI,palette.red),
-  wharf: dwelling('Solis Cottage','cottage',611,34,0,palette.blue),
+  dale: dwelling('dale','Dale Cottage','cottage',403,100,0,palette.pine),
+  cole: dwelling('cole','Cole House','cottage',277,147,Math.PI,palette.red),
+  hart: dwelling('hart','Hart House','cottage',299,159,Math.PI,palette.blue),
+  fran: dwelling('mckay','McKay Cabin','cabin',297,137,Math.PI,palette.pine),
+  pilot: dwelling('pilot','Pilot’s Cabin','cabin',-27,23,Math.PI,palette.blue),
+  orchard: dwelling('vega','Vega Farm','farmhouse',-125,68,Math.PI,palette.pine),
+  homestead: dwelling('rhodes','Rhodes Farm','farmhouse',50,128,Math.PI,palette.red),
+  wharf: dwelling('solis','Solis Cottage','cottage',611,34,0,palette.blue),
 }
 const {width,depth,eaves}=buildings.cabin
 neighbours.pilot.lot.envelope={width,depth,eaves,use:'pilot'}

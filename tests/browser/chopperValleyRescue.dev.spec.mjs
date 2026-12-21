@@ -132,3 +132,14 @@ test('the cliff call is playable with the ordinary jump, holds, contextual A and
   expect(Number((await read()).pilotZ)).toBeCloseTo(5, 1)
   expect(await page.evaluate((k) => localStorage.getItem(k), slot)).toBe('the regular save')
 })
+
+test('A invites Doug into the pickup and leaves the working save alone', async ({ page }) => {
+  const { stick, hud } = await practise(page, 'pickup')
+  await expect(hud).toHaveAttribute('data-day', '2')
+  await expect(page.locator('.chopper-valley-tip')).toContainText('Invite into pickup')
+  await stick(0, 0, 180, 0)
+  await stick(0, 0, 11500)
+  await expect(page.locator('.valley-task')).toContainText('Doug is in the pickup')
+  await expect(hud).toHaveAttribute('data-cash', '42000')
+  expect(await page.evaluate(key => localStorage.getItem(key), slot)).toBe('the regular save')
+})

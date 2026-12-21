@@ -11,15 +11,18 @@ export const west = -1544
 export const poolEdge = dam.x - 2
 export const upstream = (x: number) => x < poolEdge
 export const waterLevel = (x: number, region?: Survey) => region ? -1 : upstream(x) ? dam.pool : riverLevel(x)
-export const lakePad = { name: 'Lake shore', surface: 'grass' as const, x: -1088, y: -248, z: 24 }
+export const lakePad = { name: 'Lake shore', corners: true, surface: 'grass' as const, x: -1088, y: -248, z: 24 }
+
+export const southPad = { name: 'South cove', corners: true, surface: 'grass' as const, x: -1280, y: 224, z: 24 }
+export const lakePads = [lakePad, southPad]
 
 // Two small settlements on opposing gravel shelves. Doors face the water.
 export const cottages: Lot[] = [
-  { id: 'cottage', x: -1136, y: -282, z: 26, turn: 0, metal: palette.blue },
+  { id: 'cottage', household: 'ito', x: -1136, y: -282, z: 26, turn: 0, metal: palette.blue },
   { id: 'chalet', x: -1112, y: -292, z: 26, turn: 0 },
-  { id: 'cottage', x: -1053, y: -280, z: 26, turn: 0, metal: palette.pine },
-  { id: 'cabin', x: -1264, y: 255, z: 25, turn: Math.PI },
-  { id: 'cottage', x: -1238, y: 250, z: 25, turn: Math.PI },
+  { id: 'cottage', household: 'pine', x: -1053, y: -280, z: 26, turn: 0, metal: palette.pine },
+  { id: 'cabin', household: 'north', x: -1264, y: 255, z: 25, turn: Math.PI },
+  { id: 'cottage', household: 'birch', x: -1238, y: 250, z: 25, turn: Math.PI },
 ]
 
 // The cabin and cottages have a sloped veranda. Keep the posts separate
@@ -69,6 +72,7 @@ export const walks = [
   [[-1060, -270], [-1063, -265], [-1061, -257]],
   [[-1264, 250], [-1262, 246], [-1253, 240], [-1243, 242], [-1238, 245]],
   [[-1253, 240], [-1253, 232]],
+  [[-1280, 230], [-1276, 236], [-1262, 246]],
 ]
 
 function smooth(lo: number, hi: number, z: number) {
@@ -156,6 +160,9 @@ export function lakeHeight(x: number, y: number, folded: number) {
     const grade = dam.pool + Math.min(2, Math.max((y - shore) * 0.15, (y - 232) * 0.25)) +
       bluff * smooth(1, 2.2, reach) * (15 + 6 * Math.sin(vein))
     h += (grade - h) * apron
+    // Leave the jetty in open water east of this small gravel spit.
+    const point = Math.hypot(x - southPad.x, y - southPad.y)
+    h += (southPad.z - h) * (1 - smooth(11.4, 20, point))
   }
   // Round the highest summits off just below the ceiling, retaining
   // channels through the range that can be crossed in level flight.

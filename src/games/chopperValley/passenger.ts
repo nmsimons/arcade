@@ -1,9 +1,10 @@
 import type { Flight } from './flight.ts'
 import type { createStaff } from './staff.ts'
-import { cross, frontDoor, rearPosition as position, handleMark } from './boarding.ts'
-import { booked } from './jobs.ts'
+import { cross, frontDoor, rearPosition as position, handleMark, rearReach, pickupVehicle } from './boarding.ts'
+import { booked, atPassengerStop } from './jobs.ts'
 import { balance, stand, stepToMark, stride, steer } from './footwork.ts'
-import { insideTruck } from './pickup.ts'
+import { canExit, insideTruck, truckStep } from './pickup.ts'
+import { passingTraffic } from './traffic.ts'
 import { footing, support } from './traversal.ts'
 
 type Person = ReturnType<typeof createStaff>[number]
@@ -16,13 +17,15 @@ export type Passenger = {
   clock: number
   wait: number
   ground: number
-  assist?: { elapsed: number; ready: boolean }
+  truck?: boolean
+  getOut?: boolean
+  assist?: { elapsed: number; ready: boolean; around?: boolean }
 }
 
 const crossing = cross + 0.57
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 export function riderDoor(r: Passenger | null) {
-  return r && (r.mode === 'boarding' || r.mode === 'leaving') ? frontDoor(r.clock) : 0
+  return r && !r.truck && (r.mode === 'boarding' || r.mode === 'leaving') ? frontDoor(r.clock) : 0
 }
 
 export { handleMark }
@@ -42,25 +45,27 @@ export function passengerAction(f: Flight) {
     return
   if (r) {
     if (r.assist) return
+    if (r.truck) {
+      if (r.mode === 'riding' && distance(p, truckStep(f.truck, 1)) < 2.5 && !r.getOut)
+        return { label: 'Let out of pickup', person: r.person, open: true }
+      if (r.mode === 'coming' && distance(p, r.person) < 2) return { label: 'Wait here', person: r.person }
+      return
+    }
     const outside = r.mode === 'coming' || r.mode === 'waiting'
-    const along = (p.x - f.x) * Math.cos(f.yaw) + (p.y - f.y) * Math.sin(f.yaw)
-    if (
-      (outside || r.mode === 'riding') && along > -.73 &&
-      Math.abs(f.z - p.z) < 0.32 &&
-      distance(p, handleMark(f, r.side)) < 1.44
-    )
+    if ((outside || r.mode === 'riding') && rearReach(f, !outside) === r.side)
       return { label: outside ? 'Open door to board' : 'Open door to let out', person: r.person, open: true }
     if (outside && distance(r.person, p) < 1.6) return { label: r.mode === 'waiting' ? 'Cancel pickup' : 'Wait here', person: r.person }
     return
   }
   if (p.ballast) return
   const person = f.staff.find((a) => (!a.trip || (!a.trip.inside && a.trip.wait > 0 && a.speed < 0.1)) &&
-    Math.abs(a.z - p.z) < 0.29 && distance(a, p) < 1.55 && booked(f, a.profile.id))
-  if (person && distance(person, f) < 21 && Math.abs(person.z - f.z) < 0.31)
-    return { label: 'Invite aboard', person }
+    Math.abs(a.z - p.z) < 0.29 && distance(a, p) < 2.2 && booked(f, a.profile.id))
+  if (!person) return
+  const vehicle = pickupVehicle(f, person)
+  if (vehicle) return { label: vehicle === 'truck' ? 'Invite into pickup' : 'Invite aboard', person }
 }
 
-function clear(f: Flight, a: Person, from: Point, to: Point) {
+function clear(f: Flight, a: Person, from: Point, to: Point, level = a.z) {
   const n = Math.max(1, Math.ceil(distance(from, to) / 0.104))
   const c = Math.cos(f.yaw),
     s = Math.sin(f.yaw)
@@ -71,8 +76,8 @@ function clear(f: Flight, a: Person, from: Point, to: Point) {
     const across = Math.abs((y - f.y) * c - (x - f.x) * s)
     if (along > -8.15 && along < 2.96 && across < (along < -5.1 ? 1.55 : 1.35)) return false
     if (insideTruck(f.truck, x, y, 0.336)) return false
-    const z = footing(f, x, y, f.z, a)
-    if (z === undefined || Math.abs(z - f.z) > 0.19) return false
+    const z = footing(f, x, y, level, a)
+    if (z === undefined || Math.abs(z - level) > 0.24) return false
   }
   return true
 }
@@ -85,7 +90,7 @@ function detour(f: Flight, a: Person, end: Point) {
   const corners = [position(f, 1, 1.81, 3.44), position(f, -1, 1.81, 3.44)]
   if ((a.x - f.x) * Math.cos(f.yaw) + (a.y - f.y) * Math.sin(f.yaw) < -8.15)
     corners.push(position(f, 1, 2.57, -8.79), position(f, -1, 2.57, -8.79))
-  if (distance(truck, f) < distance(a, f) + 4) {
+  if (distance(truck, end) < 5 || distance(truck, f) < distance(a, f) + 4) {
     for (const u of [-2.84, 2.84])
       for (const v of [-1.62, 1.62])
         corners.push({ x: truck.x + truck.c * u - truck.s * v, y: truck.y + truck.c * v + truck.s * u })
@@ -126,6 +131,32 @@ function arrival(f: Flight, a: Person) {
   }
 }
 
+function truckArrival(f: Flight, a: Person) {
+  const step = truckStep(f.truck, 1)
+  if (!canExit(f, 1, a)) return
+  const path = clear(f, a, a, step) ? [] : detour(f, a, step)
+  if (path) return { side: 1, path: [...path, step] }
+}
+
+// The guest takes the right-hand seat and gets out after the driver.
+// A blocked shoulder keeps the passenger aboard until the next safe stop.
+function leaveTruck(f: Flight, r: Passenger) {
+  const d = f.truck, a = r.person
+  const step = truckStep(d, 1)
+  const ground = footing(f, step.x, step.y, d.z)
+  r.getOut = false
+  if (ground === undefined || !canExit(f, 1) || passingTraffic(f, 1) || distance(f.pilot, step) < 1) {
+    say(f, 'Clear the passenger side or park again')
+    return
+  }
+  const away = { x: step.x - 1.3 * d.s, y: step.y + 1.3 * d.c }
+  Object.assign(a, step, { z: ground, yaw: step.yaw + Math.PI })
+  stand(a)
+  r.ground = ground - d.z
+  r.path = [clear(f, a, step, away) ? away : step]
+  r.mode = 'leaving'
+}
+
 function departure(f: Flight, a: Person, side: number, step: Point) {
   // If the straight walk is short, go forward along the cabin.
   for (const to of [
@@ -134,7 +165,7 @@ function departure(f: Flight, a: Person, side: number, step: Point) {
     position(f, side, 2.19, 3.26),
     position(f, side, 1.69, 3.26),
   ])
-    if (clear(f, a, step, to)) return to
+    if (clear(f, a, step, to, f.z)) return to
 }
 
 // Look one stride around a bend. Shorten that stride if the inside of
@@ -170,26 +201,30 @@ export function handlePassenger(f: Flight) {
     p = f.pilot,
     r = f.rider
   if (!r) {
-    const route = arrival(f, a)
+    const truck = pickupVehicle(f, a) === 'truck'
+    const route = truck ? truckArrival(f, a) : arrival(f, a)
     if (route) {
       a.trip=undefined
       a.tread=undefined
       a.crossing=false
       a.floor = (x, y) => support(x, y, f.parking)
       stand(a)
-      f.rider = { person: a, ...route, mode: 'coming', clock: crossing, wait: 0, ground: 0 }
-      say(f, 'Meet at the rear door')
-    } else say(f, 'Land with a clear path to the rear door')
+      f.rider = { person: a, truck, ...route, mode: 'coming', clock: crossing, wait: 0, ground: 0 }
+      say(f, truck ? 'Meet at the pickup · Use the driver’s door' : 'Meet at the rear door')
+    } else say(f, truck ? 'Park with a clear path to the passenger door' : 'Land with a clear path to the rear door')
   } else if (!action.open) {
     f.rider = null
     say(f, 'Passenger waiting')
+  } else if (r.truck) {
+    leaveTruck(f, r)
   } else {
     const mark = handleMark(f,r.side)
     const ground = footing(f, mark.x, mark.y, f.z)
     if (ground === undefined || Math.abs(ground-f.z) > .24) say(f,'Doorway blocked')
     else {
       p.feedback = ''
-      r.assist = { elapsed: 0, ready: false }
+      const along = (p.x - f.x) * Math.cos(f.yaw) + (p.y - f.y) * Math.sin(f.yaw)
+      r.assist = { elapsed: 0, ready: false, around: r.mode === 'waiting' && along < -0.87 }
     }
   }
   return true
@@ -205,8 +240,12 @@ export function assistPassenger(
   const a = r.person
   if (!help.ready) {
     help.elapsed += dt
-    if (lineUp(f, handleMark(f,r.side),dt)) help.ready = true
-    else if (help.elapsed > 2.35) {
+    const mark = handleMark(f, r.side)
+    if (help.around) {
+      const bend = position(f, r.side, 2.65, -0.73)
+      if (lineUp(f, { ...bend, yaw: f.yaw }, dt)) help.around = false
+    } else if (lineUp(f, mark, dt)) help.ready = true
+    if (!help.ready && help.elapsed > 4.5) {
       r.assist = undefined
       say(f,'Move nearer the door handle')
     }
@@ -239,6 +278,7 @@ export function assistPassenger(
 
 export function updatePassenger(f: Flight, dt: number) {
   const r = f.rider
+  if (r?.truck && r.getOut && f.pilot.mode === 'walking') leaveTruck(f, r)
   if (!r || r.mode === 'riding' || r.mode === 'waiting') return
   const a = r.person,
     p = f.pilot
@@ -257,6 +297,13 @@ export function updatePassenger(f: Flight, dt: number) {
     f.staff.push(a)
     r.mode = 'walking'
     r.assist = undefined
+    if (r.truck && !atPassengerStop(f, a) && distance(a, f) < 21 && Math.abs(a.z - f.z) < 0.31) {
+      const route = arrival(f, a)
+      if (route) {
+        Object.assign(r, route, { truck: false, mode: 'coming' })
+        say(f, 'Changing to the helicopter · Meet at the rear door')
+      }
+    }
     return
   }
   const to = nextMark(f, a, r.path)
@@ -287,17 +334,26 @@ export function updatePassenger(f: Flight, dt: number) {
   const ahead = Math.min(0.31, dist)
   const blocked = yielding || footing(f, a.x + dx * ahead, a.y + dy * ahead, a.z, a) === undefined
   r.wait = blocked && !yielding ? r.wait + dt : 0
-  if (r.wait > 5) {
+  // A guest with a booking keeps their place in the queue. If the way
+  // out is blocked after a ride, let them wait on the safe step instead.
+  if (r.wait > 5 && (!f.day || r.mode === 'walking')) {
     f.rider = null
     say(f, 'Passenger waiting')
     return
   }
   if (entering && done && !blocked && pace < 0.33) {
-    const mark = { ...to, yaw: f.yaw - (r.side * Math.PI) / 2 }
+    const mark = r.truck ? truckStep(f.truck, 1) : { ...to, yaw: f.yaw - (r.side * Math.PI) / 2 }
     if (stepToMark(a, mark, dt, (x, y) => footing(f, x, y, a.z, a))) {
-      r.mode = 'waiting'
-      r.ground = a.z - f.z
-      if (!r.assist) say(f, 'Open the rear door')
+      if (r.truck) {
+        if (passingTraffic(f, 1)) return
+        r.mode = 'boarding'
+        r.ground = a.z - f.truck.z
+        f.staff.splice(f.staff.indexOf(a), 1)
+      } else {
+        r.mode = 'waiting'
+        r.ground = a.z - f.z
+        if (!r.assist) say(f, 'Open the rear door')
+      }
     }
     return
   }

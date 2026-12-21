@@ -25,9 +25,10 @@ export function cabPose(
   groundZ = 0,
   stance?: Flight['truck']['stance'],
   contact?: (p: Point) => Point,
+  guest = false,
 ) {
   const ramp = (a: number, b: number) => ease((t - a) / (b - a))
-  const slide = side > 0 ? ramp(0.067, 0.702) : 0
+  const slide = guest ? 1 : side > 0 ? ramp(0.067, 0.702) : 0
   const pivot = ramp(0.36, 1.12)
   const rise = ramp(0.72, 1.43)
   const step = ramp(1.25, 2.14)
@@ -140,7 +141,7 @@ export function cabPose(
     },
     hand(d) {
       const rim = wheel((d > 0 ? 0.27 : Math.PI - 0.27) - steer)
-      const start = local(...rim)
+      const start = guest ? local(0.25, -seat + d * 0.14, 0.94) : local(...rim)
       const jamb = local(-0.37, 0.828 * side, 1.281)
       if (d !== side) {
         if (!entering && t > 0.45) {
@@ -266,4 +267,13 @@ export function drawDriver(
     cab.seated.set(turn, actor)
   }
   m.stamp(actor)
+}
+
+// The right-hand door uses the same tread and latch. The passenger
+// stays on that end of the bench, with both hands clear of the wheel.
+export function drawTruckGuest(m: Mesh, guest: NonNullable<Flight['rider']>) {
+  const entering = guest.mode === 'boarding'
+  const { x, y, yaw, pose } = cabPose(1, guest.clock, entering, 0, guest.ground, undefined, undefined, true)
+  traveller(m, localView, [x, y, 0], yaw, 0, pose, guest.person, m.transform)
+  return cabDoor(guest.clock, 1, entering)
 }

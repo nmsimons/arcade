@@ -563,10 +563,15 @@ export type Envelope = Pick<Building, 'width' | 'depth' | 'eaves'> & {
   veranda?: boolean
   floors?: number
   shutter?: ServiceBay
+  sideShutter?: boolean
   rearX?: number
-  use?: 'watch' | 'hoist' | 'pilot' | 'freight' | 'signal'
+  use?: 'watch' | 'hoist' | 'pilot' | 'freight' | 'signal' | 'ready' | 'maintenance' | 'briefing' | 'rescue' | 'tower'
 }
+// A household can move without changing the footprint or facade of its home.
+export type Household = 'ito' | 'dale' | 'cole' | 'hart' | 'mckay' | 'solis' | 'bell' | 'vale' |
+  'vega' | 'rhodes' | 'pilot' | 'pine' | 'birch' | 'north'
 export type Lot = {
+  household?: Household
   id: BuildingId
   x: number
   y: number

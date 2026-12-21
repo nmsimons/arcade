@@ -196,8 +196,6 @@ test('equal skid clearance gives the same instrument reading and framing across 
     { ...crossings[0], region: survey, z: 0 },
   ]
   for (const { x, y, z, region, name } of sites) {
-    // Look out from the low ground for ridge-side sites so the terrain
-    // occlusion correction doesn't pitch the camera above its preset.
     const yaw = (name === 'Freight depot' || name === 'Box Canyon') ? Math.PI / 2 : -Math.PI / 2
     const f = { ...initialFlight(region), x, y, yaw, grounded: false, vy: 24 * Math.sin(yaw) }
     for (const gap of [7, 65]) {
@@ -405,26 +403,21 @@ test('the bridge converges at the 22 degree field of view and retains a level de
   assert.ok(Math.abs((Math.atan((inv * v.h) / (2 * v.zoom)) * 360) / Math.PI - 22) < 1e-6)
 })
 
-test('the on-foot view eases under the adjoining clinic roofs and back into the street', () => {
+test('the walking view holds its pitch under the adjoining clinic roofs and back into the street', () => {
   const f = initialFlight(),
     p = f.pilot
   Object.assign(p, { x: -86, y: 47, z: 0, mode: 'walking', focus: 1 })
   const follow = groundFollow()
-  let previous, normal
   for (let i = 0; i < 215; i++) {
     p.vy = i < 60 ? -5.31 : i < 110 ? 0 : i < 170 ? 5.31 : 0
     p.y += p.vy * dt
     f.time += dt
     const v = framing(f, 0, 1140, 680, false, false, 0.28, 0, 0, follow)
-    normal ??= v.sin
-    if (previous) assert.ok(Math.abs(previous - v.sin) < 0.025)
-    if (i === 109) {
-      assert.ok(v.sin < normal - 0.12)
-      assert.ok(1.73 + (((45.6 - p.y) / Math.cos(0.28)) * v.sin) / v.cos < 3.52)
-    }
-    previous = v.sin
+    assert.equal(v.rotation, 0.28)
+    assert.equal(v.sin, Math.sin(35 * Math.PI / 180))
+    // The ray actually hits the canopy. The colour pass must handle it.
+    if (i === 109) assert.ok(1.73 + ((45.6 - p.y) / v.c) * v.sin / v.cos > 3.52)
   }
-  assert.ok(Math.abs(normal - previous) < 0.01)
 })
 
 test('free look carries across the cockpit sill in both directions', () => {
@@ -461,10 +454,10 @@ test('free look carries across the cockpit sill in both directions', () => {
       for (let i = 0; i < 175; i++) {
         step(f, neutral())
         orbitPilot(camera, f, still, true, dt)
+        if (p.mode === 'exiting') assert.equal(camera.rotation, before.rotation)
         look.step(undefined, dt, { leaving: true })
       }
       assert.equal(p.mode, 'walking')
-      assert.ok(Math.cos(camera.rotation + f.yaw) * p.side > 0.44)
       const a = camera.rotation
       orbitPilot(camera, f, { ...still, orbit: 1 }, true, dt)
       assert.ok(camera.rotation < a)
@@ -533,7 +526,7 @@ test('the walking orbit reaches 5° from either preset and streams through the h
   }
 })
 
-test('a downhill walking orbit clears the bank and settles back to 5° on open ground', () => {
+test('a downhill walking orbit holds 5° even with the eye inside the bank', () => {
   const f = initialFlight()
   const follow = groundFollow()
   const frame = (x, y, bearing) => {
@@ -544,12 +537,23 @@ test('a downhill walking orbit clears the bank and settles back to 5° on open g
   const v = frame(773, -11, -1.24)
   const distance = 1 / inverseFocal(v)
   const bank = terrainHeight(v.centerX + v.s * v.cos * distance, v.centerY + v.c * v.cos * distance)
-  assert.ok(v.centerZ + v.sin * distance > bank + 0.25)
-  assert.ok(v.sin > Math.sin(Math.PI / 36))
-  const first = frame(1052, 41, -Math.PI / 2)
-  assert.ok(Math.abs(first.sin - v.sin) < 0.001)
-  for (let i = 0; i < 300; i++) frame(1052, 41, -Math.PI / 2)
-  assert.ok(Math.abs(frame(1052, 41, -Math.PI / 2).sin - Math.sin(Math.PI / 36)) < 0.001)
+  assert.ok(v.centerZ + v.sin * distance < bank)
+  assert.ok(Math.abs(v.sin - Math.sin(Math.PI / 36)) < 1e-9)
+  assert.equal(frame(1052, 41, -Math.PI / 2).sin, v.sin)
+})
+
+test('Follow traces the same orbit with or without a parked cabin between the pilot and the eye', () => {
+  const f = initialFlight()
+  Object.assign(f.pilot, { mode: 'walking', x: 0, y: -2, z: 0, focus: 1, yaw: -Math.PI / 2 })
+  const near = footCamera(0.45), far = footCamera(0.45)
+  for (let i = 0; i < 320; i++) {
+    for (const camera of [near, far]) {
+      Object.assign(f, { x: camera === near ? 0 : 30, y: 0, z: 0, yaw: 0 })
+      orbitPilot(camera, f, { x: 0, y: 0, orbit: 0, tilt: 0 }, true, dt)
+    }
+    assert.equal(near.rotation, far.rotation)
+  }
+  assert.ok(Math.abs(near.rotation) < 0.02)
 })
 
 test('the Box Canyon summit keeps the far side of Blackwood visible in both walking views', () => {

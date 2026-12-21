@@ -1,3 +1,4 @@
+import { overCargo } from './tether.ts'
 import { falling, untilLanding, fallDistance } from './fall.ts'
 import { descend, fromRim, fromSlope, type Descent, type Lifeline } from './abseil.ts'
 import { atHolds } from './gym.ts'
@@ -24,7 +25,7 @@ import { insideTruck } from './pickup.ts'
 import type { Flight } from './flight.ts'
 import type { FootInput } from './pilot.ts'
 import { clearSolids, narrowDrop } from './pilotClearance.ts'
-import { lines,trainingLines, type Line } from './access.ts'
+import { lines, schoolLines, type Line } from './access.ts'
 import {
   deckHeight,
   creekDepth,
@@ -197,12 +198,13 @@ export function surface(
     across = Math.abs(dy * c - dx * s)
   if (
     !f.pilot.rappel && height > f.z - 2 &&
-    along > -7.05 && along < 2.9 && across < (along < -2.18 ? 0.78 : 1.29)
+    along > f.aircraft.tail - 0.64 && along < f.aircraft.nose + 0.29 && across < (along < f.aircraft.aft - 0.23 ? 0.78 : 1.29)
   ) return
   if (!f.region && Math.abs(f.truck.speed) > 0.15 && insideTruck(f.truck, x, y, 0.28)) return
+  if (f.cargo && f.pilot.mode !== 'seated' && overCargo(f.cargo, x, y, 0.24) && height < f.cargo.z + 1.55 && height + 1.8 > f.cargo.z) return
   const floor = f.rooms?.surface(x, y)
   if (floor !== undefined) return floor === null || staffAt(f,x,y,floor,0.53,ignore) ? undefined : floor
-  const z = f.region ? f.region.ground(x, y) : walkingHeight(x, y, height, f.parking, 0.42)
+  const z = f.region ? f.ground(x, y, height) : walkingHeight(x, y, height, f.parking, 0.42)
   if (staffAt(f, x, y, z, 0.53, ignore)) return
   if (cattleHeight(f.wildlife, x, y, 0.24) > Math.max(0, z + 0.28)) return
   for (const tree of (f.region?.nearbyTrees ?? nearbyTrees)(x, y)) {
@@ -237,7 +239,7 @@ export function footing(f: Flight, x: number, y: number, fromZ: number, ignore?:
 }
 
 function barrier(f: Flight, x: number, y: number, margin: number, sweep: true | 'body' = true) {
-  return f.region ? f.region.obstruction(x, y, margin) : deckHeight(x, y, margin, sweep, f.parking)
+  return f.region ? (f.region.walkingBarrier ?? f.region.obstruction)(x, y, margin) : deckHeight(x, y, margin, sweep, f.parking)
 }
 
 function blocked(f: Flight, x: number, y: number, z: number, margin: number) {
@@ -374,7 +376,7 @@ function linePoint(p: Approach, l: Line) {
 }
 
 export function nearLine(p: Approach) {
-  return (p.parking?.training ? trainingLines : lines).find((l) => {
+  return (p.parking?.training ? schoolLines : lines).find((l) => {
     if (p.z < (l.base??0) - 1.8 || p.z >= l.top + 0.2 || Math.abs(l.x - p.x) > l.top + 1 || Math.abs(l.y - p.y) > l.top + 1) return false
     const hit = linePoint(p, l)
     return hit && (hit.x - p.x) ** 2 + (hit.y - p.y) ** 2 < (p.z > l.top - 0.3 ? 1.35 : 0.86) ** 2
@@ -766,7 +768,7 @@ function vault(f: Flight, dx: number, dy: number, dt: number, drive = 0, lookAhe
   const base = airborne ? t.start.z : p.z
   // From street level the awning is the first catch. A leap from
   // a high vehicle deck can already clear it on the way to the roof.
-  const overhead = !f.region && coverHeight(p.x, p.y,f.training)
+  const overhead = (!f.region || f.training) && coverHeight(p.x, p.y,f.training)
   if (overhead && p.z < overhead - 0.5) return false
   const search = base < 1.32 && !f.region && !overhead ? Infinity : base
   const reach = airborne ? Math.max(1.57, lookAhead) : Math.min(2.25, 0.84 + 0.37 * approach)
@@ -851,7 +853,7 @@ function runAhead(f: Flight, dx: number, dy: number, speed: number) {
   const floor = f.ground
   const terrain = f.terrain
   const reach = Math.min(1.97, 0.47 + speed * 0.277)
-  const overhead = !f.region && coverHeight(p.x, p.y,f.training)
+  const overhead = (!f.region || f.training) && coverHeight(p.x, p.y,f.training)
   if (overhead && p.z < overhead - 0.5) return
   const above = !f.region && (p.z > 2.6 || (p.z < 1.32 && !overhead))
   let previous = p.z
@@ -1097,7 +1099,7 @@ function turnFromEdge(
 function catchLip(f: Flight, dx: number, dy: number, dt: number, edge?: Release) {
   const p = f.pilot,
     t = p.travel
-  const overhead = !f.region && coverHeight(p.x, p.y,f.training)
+  const overhead = (!f.region || f.training) && coverHeight(p.x, p.y,f.training)
   if (overhead && p.z < overhead - 0.5) return false
   const search = !f.region && !overhead ? Infinity : p.z
   let previous = f.region ? f.region.ground(p.x, p.y) : walkingHeight(p.x, p.y, p.z, f.parking)
@@ -1439,7 +1441,7 @@ function startAscent(f: Flight, a: Ascent, m: FootInput) {
 function highFace(f: Flight, dx: number, dy: number, m: FootInput) {
   const p = f.pilot,
     t = p.travel
-  if (!f.region && coverHeight(p.x, p.y,f.training) > p.z + 0.5) return false
+  if ((!f.region || f.training) && coverHeight(p.x, p.y,f.training) > p.z + 0.5) return false
   const distance = 0.766
   const x = p.x + dx * distance,
     y = p.y + dy * distance
@@ -1461,7 +1463,7 @@ function highFace(f: Flight, dx: number, dy: number, m: FootInput) {
   t.grip = { x: gx, y: gy, z: surface(f, gx, gy, undefined, Infinity) ?? top }
   if (!alignGrip(f, dx, dy, 'climb')) return false
   const wall = wallBelow(f)
-  if (!wall || (!f.region && coverAt(t.grip.x, t.grip.y, f.training))) return false
+  if (!wall || ((!f.region || f.training) && coverAt(t.grip.x, t.grip.y, f.training))) return false
   const d = hangBack - wall.inset
   const floor = surface(f, t.grip.x - d * dx, t.grip.y - d * dy)
   if (floor === undefined || floor > p.z + 0.29 || t.grip.z - floor < 2.25) return false
@@ -1564,7 +1566,7 @@ export function traverse(f: Flight, m: FootInput, use: boolean, dt: number, runS
   if (t.mode === 'air' && t.coyote && fresh) launch(p)
   t.landing = Math.max(0, t.landing - dt / (0.256 - 0.052 * p.blend))
   t.crouch += ((m.drop && t.mode === 'ground' ? 1 : 0) - t.crouch) * (1 - Math.exp(-dt / 0.084))
-  const line = f.region ? undefined : nearLine(p)
+  const line = f.region && !f.training ? undefined : nearLine(p)
   if (t.mode === 'rope' || t.mode === 'ladder') {
     climb(f, m, dt, use)
     return true
@@ -1786,14 +1788,14 @@ export function traverse(f: Flight, m: FootInput, use: boolean, dt: number, runS
     }
   }
   if (
-    !f.region &&
+    (!f.region || f.training) &&
     !t.lock &&
     !m.drop &&
     !t.parachute &&
     (t.mode === 'air' || t.mode === 'wall') &&
     t.time > 0.102
   ) {
-    const site = atHolds(p.x, p.y, 0.714, 0, f.training)
+    const site = atHolds(p.x, p.y, 0.714, f.training)
     if (
       site &&
       p.vy * site.normal >= -0.08 &&
@@ -1862,7 +1864,7 @@ export function traverse(f: Flight, m: FootInput, use: boolean, dt: number, runS
       // Keep the ground-relative push on an incline. A jump on the
       // way down should not accelerate into a leap across the valley.
       t.vz += clamp(p.vx * p.gradeX + p.vy * p.gradeY, -1.8, 2.15)
-      const ceiling = !f.region && coverAt(p.x, p.y, f.training)?.clearance
+      const ceiling = (!f.region || f.training) && coverAt(p.x, p.y, f.training)?.clearance
       if (ceiling && p.z < ceiling - 0.5)
         t.vz = Math.min(t.vz, Math.sqrt(36 * Math.max(0, ceiling - 1.77 - p.z)))
     } else if (m.drop && (len > 0.1 || release)) {
@@ -2032,7 +2034,7 @@ export function traverse(f: Flight, m: FootInput, use: boolean, dt: number, runS
       Math.max(p.z + 1.83, t.launchZ + 2.58)
   t.brace = clamp(t.brace + (upper ? 6.9 : -7.25) * dt, 0, 1)
   let next = p.z + (ballistic ? fall : t.vz * dt)
-  const overhead = !f.region && coverAt(p.x, p.y, f.training)
+  const overhead = (!f.region || f.training) && coverAt(p.x, p.y, f.training)
   const inPassage = overhead && overhead.clearance > p.z + 0.6
   let wall = false,
     impact = 0
@@ -2113,7 +2115,7 @@ export function traverse(f: Flight, m: FootInput, use: boolean, dt: number, runS
   p.speed = Math.hypot(p.vx, p.vy)
   // A second push in mid-air continues the same camera arc.
   t.rise = Math.max(0, next - t.start.z + t.launchRise * Math.exp(-t.time / 0.32))
-  const floor = bottom(f, p.x, p.y, f.region ? f.region.ground(p.x, p.y) : walkingHeight(p.x, p.y, Math.max(next, p.z), f.parking))
+  const floor = bottom(f, p.x, p.y, f.region ? f.ground(p.x, p.y, Math.max(next, p.z)) : walkingHeight(p.x, p.y, Math.max(next, p.z), f.parking))
   p.z = next
   // Meet the surface on a dive. A jump into the shallows finishes on
   // the bottom, with the same leg compression as a landing on land.

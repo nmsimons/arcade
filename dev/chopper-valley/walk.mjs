@@ -4,6 +4,7 @@ import { pilotId } from '../../src/games/chopperValley/pilot.ts'
 import { traveller } from '../../src/games/chopperValley/crew.ts'
 import { bodyMotion } from '../../src/games/chopperValley/gait.ts'
 import { buildings } from '../../src/games/chopperValley/buildings/inventory.ts'
+import { drawPanel, movePanel, partitions } from '../../src/games/chopperValley/buildings/privacy.ts'
 import { interiorMesh } from '../../src/games/chopperValley/buildings/rooms.ts'
 import {
   advanceWalker,
@@ -59,11 +60,18 @@ export function walkthrough(renderer, draw, rotation) {
     stop = 0,
     wait = 0,
     message = ''
-  function render() {
+  let panels = []
+  function render(dt = 0) {
     const m = new Mesh()
+    const users = []
     for (const p of [pilot, npc]) {
       if (!p || p.level + Math.min(0, p.climb) !== level.level) continue
       person(m, flight, p, level, p === pilot ? pilotId : 0)
+      users.push({ x: p.x, y: p.y, vx: 1.64*p.pace*Math.cos(p.yaw), vy: 1.64*p.pace*Math.sin(p.yaw) })
+    }
+    for (const panel of panels) {
+      movePanel(panel, users, dt)
+      drawPanel(m, panel, $('#cut').checked)
     }
     renderer.figures(m)
     draw()
@@ -103,6 +111,7 @@ export function walkthrough(renderer, draw, rotation) {
   $('#names').onchange = roomNames
   function show(index) {
     level = site(index).floor
+    panels = partitions(level)
     floor.value = String(index)
     const m = interiorMesh(level, $('#cut').checked)
     // Keep a fixed border around the building as the actors walk.
@@ -143,7 +152,7 @@ export function walkthrough(renderer, draw, rotation) {
     }
     const follow = pilot.level + Math.min(0, pilot.climb)
     if (follow !== level.level) show(follow)
-    else render()
+    else render(dt)
     if (npc || pilot.path.length || pilot.climb || keys.size || pilot.pace > 0.005) queue()
   }
   function walk(q) {

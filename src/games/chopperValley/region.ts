@@ -1,3 +1,4 @@
+import type { Aircraft } from './aircraft.ts'
 import type { LiveMesh, Mesh } from './geometry.ts'
 import type { Flight } from './flight.ts'
 
@@ -30,6 +31,8 @@ export type Site = { x: number; y: number; z: number; name: string; surface?: 'r
 // Ground-plan half extents, absolute top, and optional local forward axis.
 export type SolidVisitor = (x: number, y: number, w: number, d: number, top: number, c?: number, s?: number) => void
 export type Survey = {
+  training?: boolean
+  aircraft?: Aircraft
   nearbySolids?: (x: number, y: number, visit: SolidVisitor) => void
   parked?: { x: number; y: number; z: number; paint: number }[]
   pastures: import('./wildlife.ts').Pasture[]
@@ -40,8 +43,9 @@ export type Survey = {
   pads: Site[]
   footing?: (x: number, y: number, z: number) => 'grass' | 'gravel' | 'tread' | 'metal'
   riverDistance?: (x: number, y: number) => number
-  ground: (x: number, y: number) => number
+  ground: (x: number, y: number, fromZ?: number) => number
   terrainHeight: (x: number, y: number) => number
+  walkingBarrier?: (x: number, y: number, margin: number) => number
   obstruction: (x: number, y: number, margin: number) => number
   nearbyTrees: (x: number, y: number) => Tree[]
 }

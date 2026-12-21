@@ -1,3 +1,4 @@
+import { airport } from '../src/games/chopperValley/airport.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { jog } from './helpers/chopper-valley-pilot.mjs'
@@ -13,7 +14,7 @@ import {
   tower,
 } from '../src/games/chopperValley/gym.ts'
 import { shelves, splitRock } from '../src/games/chopperValley/crag.ts'
-import { trainingSoil as naturalGround } from '../src/games/chopperValley/valley.ts'
+import { naturalGround } from '../src/games/chopperValley/valley.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
 import { support } from '../src/games/chopperValley/traversal.ts'
 import { outdoorPose } from '../src/games/chopperValley/traversalPose.ts'
@@ -26,13 +27,13 @@ const distance = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]))
 const close = (a, b, epsilon = 0.001) => assert.ok(Math.abs(a - b) <= epsilon, a + ' versus ' + b)
 const ahead = Math.PI / 2
 
-test('Blackwood and the Training Yard can run together with independent geometry and starts',async()=>{
+test('Blackwood and Kestrel Field can run together with independent geometry and starts',async()=>{
   const {atStation,stations}=await import('../src/games/chopperValley/training.ts')
   const {nearLine}=await import('../src/games/chopperValley/traversal.ts')
   const {obstruction,coverAt}=await import('../src/games/chopperValley/valley.ts')
   const {ridge}=await import('../src/games/chopperValley/practiceRidge.ts')
   const normal=initialFlight()
-  const gym=initialFlight(undefined,0,false,true)
+  const gym=initialFlight(airport)
   for (const f of [gym,normal,gym,normal]) {
     for(const b of [tower,climbingWall,...swingLandings]) {
       assert.equal(support(b.x,b.y,f.parking),f.training ? b.h : 0)
@@ -44,7 +45,7 @@ test('Blackwood and the Training Yard can run together with independent geometry
     assert.equal(!!nearLine({...practiceRope,z:0,parking:f.parking}),f.training)
   }
   for (const [i,s] of stations.entries()) {
-    const f=initialFlight(undefined,0,true,true)
+    const f=initialFlight(airport, 0, true)
     atStation(f,i)
     for (let n=0;n<90;n++) step(f,neutral())
     const p=f.pilot
@@ -57,8 +58,9 @@ test('Blackwood and the Training Yard can run together with independent geometry
     assert.equal(f.grounded,true)
   }
 })
-function outside(x, y, yaw = ahead) {
-  const f = initialFlight(undefined,0,false,true),
+const blackwood = null
+function outside(x, y, yaw = ahead, region = airport) {
+  const f = initialFlight(region ?? undefined),
     p = f.pilot
   p.parking=f.parking
   Object.assign(p, { x, y, yaw, z: support(x, y,f.parking), mode: 'walking', focus: 1 })
@@ -210,14 +212,13 @@ test('the traverse moves from a loaded boot to a free hang and back without inte
 })
 
 test('a held jump climbs tall faces while keeping one glove planted right to the rim', () => {
-  for (const [x, y, goal] of [
-    [climbingWall.x, 18, climbingWall.h],
-    [tower.x, 31.1, tower.h],
-    [cliff.x, 29.7, cliff.h],
-    [-4, -72, 6],
+  for (const [x, y, goal, face, region] of [
+    [climbingWall.x, 18, climbingWall.h, ahead, airport],
+    [tower.x, 31.1, tower.h, -ahead, airport],
+    [cliff.x, 29.7, cliff.h, -ahead, airport],
+    [-4, -72, 6, Math.PI, blackwood],
   ]) {
-    const face = x === -4 ? Math.PI : y === 18 ? ahead : -ahead
-    const { tick, p, t, joints } = outside(x, y, face)
+    const { tick, p, t, joints } = outside(x, y, face, region)
     let previous = joints(),
       time = 0,
       mask = 0
@@ -309,7 +310,7 @@ test('the descent follows real terrain, with the hands, knees and both boot sole
     [-135, -91, 0.43],
     [375, -301, 2.9],
   ]) {
-    const { f, tick, p, t, joints } = outside(x, y, yaw)
+    const { f, tick, p, t, joints } = outside(x, y, yaw, blackwood)
     const height = p.z
     let last = joints(),
       line = 0,
@@ -352,7 +353,7 @@ test('the descent follows real terrain, with the hands, knees and both boot sole
 test('the drivable pickup supports a running step through the bed and cab after parking on a grade', async () => {
   const { roadFrame } = await import('../src/games/chopperValley/roadFrame.ts')
   const { surface } = await import('../src/games/chopperValley/traversal.ts')
-  const { f, p, t, tick } = outside(5.6, 8.6, 0)
+  const { f, p, t, tick } = outside(5.6, 8.6, 0, blackwood)
   const d = f.truck
   const deck = []
   for (let i = 0; i < 144; i++) {
@@ -551,14 +552,14 @@ test('a side catch loads a moving line through the hands before the boots clamp 
 })
 
 test('a tapped jump reaches wall and free ropes with the button up, while holding drop passes them', () => {
-  for (const [x, y, yaw, dx, dy, expected] of [
-    [practiceRope.x + 0.94, practiceRope.y, Math.PI, -1, 0, 'rope'],
-    [-4.46, 27.41, ahead, 0, 1, 'swing'],
-    [-15, -61.71, -ahead, 0, -1, 'rope'],
-    [-11, 6, Math.PI, -1, 0, 'rope'],
+  for (const [x, y, yaw, dx, dy, expected, region] of [
+    [practiceRope.x + 0.94, practiceRope.y, Math.PI, -1, 0, 'rope', airport],
+    [-4.46, 27.41, ahead, 0, 1, 'swing', airport],
+    [-15, -61.71, -ahead, 0, -1, 'rope', blackwood],
+    [-11, 6, Math.PI, -1, 0, 'rope', blackwood],
   ])
     for (const drop of [false, true]) {
-      const { t, tick } = outside(x, y, yaw)
+      const { t, tick } = outside(x, y, yaw, region)
       tick({ x: dx, y: dy, jump: true, drop })
       assert.equal(t.mode, 'air')
       let caught = false
@@ -946,12 +947,13 @@ test('the broken rock shelf can be jumped, bypassed on foot, or released partway
   }
 })
 
-test('automatic follow opens a sideways approach to the crag without turning the running stick', async () => {
+test('a sideways approach to the crag follows the same course and orbit as open ground', async () => {
   const { footCamera, orbitPilot, moveBearing } = await import('../src/games/chopperValley/view.ts')
   const { p, f } = outside(climbingWall.x, cliff.y + cliff.d + 3.1, Math.PI)
   const start = -3.03,
     camera = footCamera(start),
-    manual = footCamera(start)
+    manual = footCamera(start),
+    open = footCamera(start)
   const gap = climbingWall.x - cliff.x + 1.08
   let last = start
   for (let i = 0; i < 112; i++) {
@@ -961,15 +963,17 @@ test('automatic follow opens a sideways approach to the crag without turning the
     const drive = { x: -1, y: 0, orbit: 0, tilt: 0 }
     orbitPilot(camera, f, drive, true, 1 / 60)
     orbitPilot(manual, f, { ...drive, tilt: 0.06 }, true, 1 / 60)
+    orbitPilot(open, { ...f, pilot: { ...p, y: p.y + 100 } }, drive, true, 1 / 60)
+    close(camera.rotation, open.rotation)
     close(moveBearing(camera, 1, 0), start)
     close(manual.rotation, start)
     assert.ok(Math.abs(camera.rotation - last) < 0.039)
     last = camera.rotation
   }
-  assert.ok(Math.cos(camera.rotation) > 0.11)
+  assert.ok(Math.cos(camera.rotation) < 0)
 })
 
-test('Follow clears a blind sprint over both rails and a run off the high deck before the first grip', async () => {
+test('Follow holds a reverse view over both rails and off the high deck until the first grip', async () => {
   const { onFoot } = await import('../src/games/chopperValley/input.ts')
   const { footCamera, framing, orbitPilot } = await import('../src/games/chopperValley/view.ts')
   for (const [site, x, y, direction] of [
@@ -980,7 +984,7 @@ test('Follow clears a blind sprint over both rails and a run off the high deck b
     const camera = footCamera(direction > 0 ? 0 : Math.PI)
     const pad = { axes: [0, 1, 0, 0], buttons: [] }
     const face = site.y - direction * site.d
-    let grips = 0, vaults = 0
+    let grips = 0, vaults = 0, blocked = false
     for (let i = 0; i < 240 && grips < 40; i++) {
       const walk = onFoot(new Set(), camera, pad, t.mode)
       const approach = (face - p.y) * direction
@@ -992,16 +996,14 @@ test('Follow clears a blind sprint over both rails and a run off the high deck b
       if (t.mode === 'climb') grips++
       assert.ok(Math.abs(camera.rotation - angle) < 0.04)
       if (!grips) close(p.x, x)
-      // From the helmet, the sight line must clear the top or one side.
       const v = framing(f, 0, 1140, 680, false, false, camera.rotation, camera.tilt)
-      if (v.c * direction <= 0) continue
+      if (grips) continue
+      close(v.c, direction)
       const distance = (face - p.y) / v.c
-      assert.ok(
-        Math.abs(p.x + distance * v.s - site.x) > site.w ||
-          p.z + 1.85 + distance * v.sin / v.cos > site.h,
-        `hidden at ${p.x}, ${p.y} on frame ${i}`,
-      )
+      if (distance > 0 && Math.abs(p.x + distance * v.s - site.x) <= site.w &&
+          p.z + 1.85 + distance * v.sin / v.cos < site.h) blocked = true
     }
+    assert.ok(blocked, 'exercise the obstructed side of the wall')
     assert.equal(grips, 40)
     assert.equal(vaults, direction > 0 ? 2 : 0)
   }

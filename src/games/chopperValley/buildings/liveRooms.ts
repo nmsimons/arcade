@@ -1,3 +1,4 @@
+import { drawPanel, movePanel, partitions, type Approach, type Panel } from './privacy.ts'
 import { rollerDoor } from './shutter.ts'
 import { obscured } from './facades.ts'
 import { inFrame } from '../visibility.ts'
@@ -5,16 +6,17 @@ import { ease } from '../gait.ts'
 import { Mesh } from '../geometry.ts'
 import { at } from './structure.ts'
 import { buildings, type Lot } from './inventory.ts'
-import { interiorMesh, jambInset } from './rooms.ts'
-import { advanceWalker, walkAt, goTo, inside, roomAt, walker, type Site } from './walking.ts'
+import { interiorMesh, jambInset, maskStairwell } from './rooms.ts'
+import { advanceWalker, walkAt, goTo, inside, landing, roomAt, walker, type Site } from './walking.ts'
 import { stairCount, type Floor, type XY } from './interiors.ts'
-import { traveller } from '../crew.ts'
+import { activity, traveller } from '../crew.ts'
 import { balance, footwork, pilotPose, stand, steer, stride } from '../footwork.ts'
 import type { Rooms } from '../region.ts'
 
 import { local, localVector, worldVector, worldPoint } from './axes.ts'
 
 const sill = 0.075
+const guardedEnd = (floor: Floor, y: number) => floor.level === floor.floors - 1 && y > 0
 const grazing = (v: XY) => Math.abs(v.y) < Math.abs(v.x)*.62
 const nearDoor = (floor: Floor, p: XY, range: number) =>
   floor.doors.some(
@@ -27,6 +29,15 @@ function prepare(lot: Lot, staffed = false) {
   const site = walkAt(lot),
     base = site(0)
   const floors = new Map<number, Mesh>()
+  const leavesByFloor = new Map<number, Panel[]>()
+  function panels(level: number) {
+    let list = leavesByFloor.get(level)
+    if (!list) {
+      list = partitions(site(level).floor)
+      leavesByFloor.set(level, list)
+    }
+    return list
+  }
   function model(level: number, descending = false) {
     // A middle storey can have another staircase directly over the one in use.
     const hideUpper = descending && level > 0 && level + 1 < (lot.envelope?.floors ?? buildings[lot.id].floors)
@@ -36,6 +47,7 @@ function prepare(lot: Lot, staffed = false) {
       mesh = new Mesh()
       const floor = site(level).floor
       const room = interiorMesh(floor, true, !hideUpper)
+      maskStairwell(room, floor)
       at(mesh, lot.x, lot.y, lot.z + sill + floor.z, lot.turn, () => mesh!.stamp(room))
       floors.set(key, mesh)
     }
@@ -57,7 +69,7 @@ function prepare(lot: Lot, staffed = false) {
     }
   }
   const visitor = staffed ? attendant(site) : undefined
-  return { lot, site, model, cutaway, base, visitor, leaves: new Map<number, number>() }
+  return { lot, site, model, cutaway, base, visitor, panels, leaves: new Map<number, number>() }
 }
 
 function attendant(site: Site) {
@@ -244,13 +256,51 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
     open: false,
     contains(x, y, z) {
       if (!current || !state.cut) return false
-      const { floor } = current.site(state.level)
+      // A loose parcel also belongs to the visible slab, even if the
+      // pilot is still walking the last few steps down from above.
+      const { floor } = current.site(visibleLevel)
       return Math.abs(z - current.lot.z - floor.z) < 0.45 && inside(floor, local(current.lot, x, y))
     },
     resume(f, level) {
-      // Rebuild the cutaway, stairs and floor callbacks at the saved
-      // level. A normal walk into a building still begins at its sill.
-      state.level = level
+      // The normal door search deliberately ignores roofs. On reload we
+      // already know the storey. Match the saved height to the floor or
+      // the slope of the actual flight, even halfway down the stairs.
+      const p = f.pilot
+      if (p.mode === 'walking' && p.travel.mode === 'ground' && Number.isInteger(level) && level >= 0) {
+        for (const lot of lots) {
+          const b = lot.envelope ?? buildings[lot.id]
+          const floors = lot.envelope?.floors ?? buildings[lot.id].floors
+          if (level >= floors || p.z < lot.z - .2 || p.z > lot.z + b.eaves) continue
+          const q = local(lot, p.x, p.y)
+          if (Math.abs(q.x) > b.width / 2 + 6 || Math.abs(q.y) > b.depth / 2 + 3) continue
+          const nav = walkAt(lot)(level)
+          const { floor } = nav
+          if (!inside(floor, q)) continue
+          const { stair, height } = floor
+          const z = p.z - lot.z - sill
+          const onLine = stair && Math.abs(q.x - stair.x) <= stair.w / 2 - .26
+          if (stair && onLine && Math.abs(q.y) <= stair.d / 2) {
+            const progress = .5 - q.y / stair.d
+            const base = Math.round(z / height - progress)
+            if (base < 0 || base + 1 >= floors || Math.abs(z - (base + progress) * height) > .2) continue
+            flight = base
+          } else if (Math.abs(z - floor.z) > .2) continue
+          else if (!nav.clear(q) && !(stair && onLine && !guardedEnd(floor, q.y) && Math.abs(q.y) <= stair.d / 2 + .31)) {
+            // An older save can predate a partition or a piece of furniture.
+            // Find the nearest free spot connected to this floor's entrance.
+            const entry = level ? landing(floor, -1) : {x: floor.entry.x, y: floor.entry.y - 2.04}
+            const safe = nav.route(entry, q, b.width + b.depth).at(-1)
+            if (safe) {
+              Object.assign(p, worldPoint(lot, safe.x, safe.y))
+              stand(p)
+            }
+          }
+          current = staffed.get(lot) ?? prepare(lot)
+          state.level = level
+          state.cut = current.cutaway(current.model(level))
+          break
+        }
+      }
       state.update(f, 0)
       if (state.cut) reveal = state.focus = 1
       if (state.name) enclosure = state.enclosed = 1
@@ -312,6 +362,7 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
       )
         return
       if (stair && Math.abs(q.y) <= stair.d / 2 + 0.31 && Math.abs(q.x - stair.x) < stair.w / 2) {
+        if (flight < 0 && guardedEnd(floor, q.y)) return null
         if (Math.abs(q.y) > stair.d / 2 && Math.abs(q.x - stair.x) <= stair.w / 2 - 0.26)
           return floorHeight(x, y)
         if (Math.abs(q.x - stair.x) > stair.w / 2 - 0.26) return null
@@ -460,7 +511,12 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
         for (const d of floor.doors) if (d.outside)
           distance = Math.min(distance, Math.hypot(Math.max(0,Math.abs(q.x-d.x)-d.width/2),q.y-d.y))
       }
-      state.framing = inside(floor,q) ? ease(distance / 4) : 0
+      // The pilot can be beside the bed and still only a stride from a
+      // door. On a small floor the full four-metre blend would leave the
+      // camera aimed at empty space behind the cutaway.
+      const { w, d } = floor.slabs[0]
+      const approach = Math.min(4, Math.max(2, Math.min(w, d) / 3))
+      state.framing = inside(floor, q) ? ease(distance / approach) : 0
       // Use distance along this flight in both directions. Finish before
       // the leading boot lands, even when the pilot reverses mid-step.
       let opacity = 0
@@ -481,6 +537,28 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
         state.cut.landing ??= { mesh: model(flight + 1, true), opacity }
         state.cut.landing.opacity = opacity
       } else state.cut.landing = undefined
+      // Interior panels belong only to the exposed storey. Check both
+      // sets during the stair dissolve, with no work across the valley.
+      const occupied = current
+      function updatePanels(level: number) {
+        const { lot, visitor } = occupied
+        const panels = occupied.panels(level)
+        if (!panels.length) return
+        const height = lot.z + sill + site(level).floor.z
+        const here: Approach[] = []
+        function include(a: XY & {z: number; vx: number; vy: number}, carrying = false) {
+          if (Math.abs(a.z - height) > .31) return
+          const pos = local(lot, a.x, a.y)
+          const velocity = localVector(lot, a.vx, a.vy)
+          here.push({ x: pos.x, y: pos.y, vx: velocity.x, vy: velocity.y, carrying })
+        }
+        include(p, f.kit.place === 'hands')
+        if (visitor && !level) here.push(visitor.a)
+        for (const a of f.staff) if (a.trip?.inside === lot) include(a)
+        for (const leaf of panels) movePanel(leaf, here, dt)
+      }
+      updatePanels(visibleLevel)
+      if (state.cut.landing) updatePanels(visibleLevel + 1)
       state.showing = state.cut
       p.floor = floorHeight
       p.tread = stair ? tread : undefined
@@ -531,13 +609,14 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
       function drawSite(site: ReturnType<typeof prepare>) {
         const { lot, visitor, base, leaves } = site
         if (view && !inFrame(view, lot.x, lot.y, lot.z, 25)) return
-        if (site === current && visibleLevel) return
+        const above = site === current && visibleLevel > 0
         const prev = m.transform
         m.transform = (p) => p
         const exposed = state.showing?.lot === lot
         const start = m.length
         at(m, lot.x, lot.y, lot.z + sill, lot.turn, () => {
           m.material = 8
+          if (above) return
           for (const [i, amount] of leaves) {
             const d = base.floor.doors[i]
             if (!exposed && !amount) continue
@@ -571,15 +650,31 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
             }
           }
         })
-        if (site === current && state.cut?.landing) {
-          m.doorStart = start
-          m.doorEnd = m.length
-        }
-        if (visitor) {
+        if (visitor && !above) {
           const { a } = visitor
           if (roomsOnly ? inside(base.floor, a) : exposed || !inside(base.floor, a)) {
             const {x,y} = worldPoint(lot,a.x,a.y)
             traveller(m, f, [x, y, lot.z + sill], lot.turn + a.yaw, 1, pilotPose(a))
+          }
+        }
+        if (site === current && exposed) {
+          function drawStorey(level: number) {
+            // The visible floor changes before the pilot steps off the
+            // last stair. Draw its occupants with the matching geometry.
+            if (roomsOnly && !f.region) activity(m, f, 0, view, true, level)
+            const panels = site.panels(level)
+            if (!panels.length) return
+            m.material = 8
+            at(m, lot.x, lot.y, lot.z + sill + site.site(level).floor.z, lot.turn, () => {
+              for (const panel of panels) drawPanel(m, panel)
+            })
+          }
+          drawStorey(visibleLevel)
+          if (state.cut?.landing) {
+            m.storeyStart = start
+            m.storeyEnd = m.length
+            drawStorey(visibleLevel + 1)
+            m.upperStoreyEnd = m.length
           }
         }
         m.transform = prev

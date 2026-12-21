@@ -1,6 +1,6 @@
 import { drawParachute } from './parachute.ts'
 import { drawHose } from './hoseModel.ts'
-import { fillerX } from './hose.ts'
+import { utilityShip } from './aircraft.ts'
 import { atDoor, capturePose } from './poseTransfer.ts'
 import { wake } from './swim.ts'
 import { drawRappel, hanging, ontoLine, skidOffset, takeWeight } from './rappel.ts'
@@ -18,8 +18,7 @@ import { crossingTime, pilotId } from './pilot.ts'
 import { outdoorPose } from './traversalPose.ts'
 import { wakeTime } from './daybook.ts'
 
-const orange = 0xf9610d,
-  ivory = 0xfff0c9,
+const ivory = 0xfff0c9,
   rubber = 0x1a2529,
   alloy = 0xa4aca8
 const sill = -0.61,
@@ -51,7 +50,7 @@ function ring(x: number, w: number, h: number, z: number): Point[] {
   ]
 }
 
-function leaf(MeshType: Builder, side: number, front: boolean): Leaf {
+function leaf(MeshType: Builder, side: number, front: boolean, paintColor: number): Leaf {
   const start = front ? frontEdge : -1.625,
     end = front ? hinge : -0.275
   const panel = new MeshType()
@@ -75,7 +74,7 @@ function leaf(MeshType: Builder, side: number, front: boolean): Leaf {
     }
   }
   const rim = rounded(start, end, sill, rail, 0.025, 0)
-  const paint = front ? orange : ivory
+  const paint = front ? paintColor : ivory
   const waist = front ? -0.145 : -0.055
   const pane = rounded(start + 0.085, end - 0.088, waist + 0.015, rail - 0.08, 0.1, -0.008)
   // Raked forward light and a divided rear slider.
@@ -128,14 +127,14 @@ function leaf(MeshType: Builder, side: number, front: boolean): Leaf {
 }
 
 export function aircraftCabin(MeshType: Builder, body: Mesh, aft: (j: number) => Point) {
-  const glass = new MeshType(),
-    interior = new MeshType()
-  interior.material = 5
+  const { filler: fillerX, paint: orange } = utilityShip
+  const back = -1.725
+  const glass = new MeshType()
   glass.material = 6
   const leaves: Leaf[] = []
   const profiles = [
     Array.from({ length: 12 }, (_, j) => aft(j)),
-    ring(-1.725, 1, 1, 0),
+    ring(back, 1, 1, 0),
     ring(-0.275, 1, 1, 0),
     ring(hinge, 1, 1, 0),
     ring(1.31, 0.956, 0.991, -0.025),
@@ -187,42 +186,17 @@ export function aircraftCabin(MeshType: Builder, body: Mesh, aft: (j: number) =>
   for (let i = 2; i < 12; i++) for (const p of [end[0], end[i - 1], end[i]]) body.vertex(p, orange)
   body.tube(brow[3], chin[3], 0.025, orange, 5)
   for (const side of [1, -1]) {
-    leaves.push(leaf(MeshType, side, false), leaf(MeshType, side, true))
-    body.transform = interior.transform = ([x, y, z]) => [x, y * side, z]
-    for (const [a, b] of [
-      [-1.725, -1.625],
-      [-0.275, 0.025],
-    ]) {
-      body.quad(skin(a, sill), skin(b, sill), skin(b, rail), skin(a, rail), ivory)
-    }
+    leaves.push(leaf(MeshType, side, false, orange))
+    leaves.push(leaf(MeshType, side, true, orange))
+    body.transform = ([x, y, z]) => [x, y * side, z]
+    body.quad(skin(back, sill), skin(-1.625, sill), skin(-1.625, rail), skin(back, rail), ivory)
     body.box(-1.886, 0.958, 0.7, 1.626, 0.059, 0.044, ivory)
+    body.quad(skin(-0.275, sill), skin(frontEdge, sill), skin(frontEdge, rail), skin(-0.275, rail), ivory)
     // Step between the skid and deck. Keep the struts below the doorway.
     body.box(-1.32, 0.987, -1.046, 1.95, 0.26, 0.058, rubber)
     // Stop the trim short of both rubber end faces.
     body.box(-1.31, 1.22, -1.04, 1.93, 0.029, 0.029, alloy)
     for (const x of [-0.75, 0.47]) body.tube([x, 0.99, -1.38], [x, 1.13, -1.04], 0.041, rubber, 5)
-    // Bucket seats, harness backs and controls sit behind the actual glass.
-    for (const x of [-1.2, 0.355]) {
-      interior.box(x, 0.29, -0.56, 0.475, 0.502, 0.145, 0x273035)
-      interior.box(x - 0.08, 0.296, -0.485, 0.085, 0.481, 0.695, 0x16202a)
-      interior.box(x - 0.064, 0.361, 0.189, 0.109, 0.35, 0.186, 0x34434b)
-    }
-    interior.tube([0.97, 0.54, -0.54], [0.91, 0.54, -0.01], 0.025, rubber, 5)
-    interior.tube([0.91, 0.54, -0.01], [0.86, 0.54, 0.046], 0.033, rubber, 5)
-    interior.box(1.05, 0.33, -0.562, 0.221, 0.42, 0.041, 0x635f58)
-    // The grip is just inside the trailing edge of the cockpit opening.
-    interior.tube([0.045, 0.939, -0.183], [0.045, 0.898, 0.314], 0.028, alloy, 5)
-    interior.tube([0.045, 0.898, 0.314], [0.002, 0.965, 0.314], 0.028, rubber, 5)
-    interior.tube([0.045, 0.939, -0.183], [0.002, 1.009, -0.183], 0.028, rubber, 5)
-    interior.quad([1.12, 0, 0.039], [1.12, 0.68, -0.072], [1.61, 0.68, -0.164], [1.75, 0, -0.121], rubber)
-    interior.quad([1.12, 0, 0.039], [1.12, 0.68, -0.072], [1.21, 0.68, -0.53], [1.21, 0, -0.53], 0x192832)
-    interior.quad(
-      [1.12, 0.68, -0.072],
-      [1.61, 0.68, -0.164],
-      [1.61, 0.68, -0.53],
-      [1.21, 0.68, -0.53],
-      rubber,
-    )
   }
   // Fit the filler to the sloping skin behind the left slider. Both
   // the close and flight meshes inherit it from the fixed fuselage.
@@ -234,17 +208,69 @@ export function aircraftCabin(MeshType: Builder, body: Mesh, aft: (j: number) =>
   }
   body.tube([fillerX, 0.004, -0.205], [fillerX, -0.012, -0.205], 0.079, 0x535752)
   body.tube([fillerX, -0.012, -0.205], [fillerX, -0.018, -0.205], 0.055, 0xd9a343)
-  body.transform = interior.transform = (p) => p
-  interior.box(-1.704, -0.988, sill, 2.96, 1.976, 0.048, 0x212527)
-  interior.box(-1.756, -0.876, sill, 0.048, 1.752, 1.34, 0x1e303a)
+  body.transform = p => p
+  return outfitCabin(MeshType, body, leaves, glass, back, true)
+}
+
+// Both airframes use the same pilot rig, hand grips and seat positions.
+// Keep the flight-scale silhouettes in step with the detailed interior.
+export function outfitCabin(MeshType: Builder, body: Mesh, leaves: Leaf[], glass: Mesh, back: number, rearSeats: boolean) {
+  const interior = new MeshType()
+  interior.material = 5
+  for (const side of [1, -1]) {
+    interior.transform = ([x, y, z]) => [x, y * side, z]
+    // Bucket seats, harness backs and controls sit behind the actual glass.
+    for (const x of rearSeats ? [-1.2, 0.355] : [0.355]) {
+      interior.box(x, 0.29, -0.56, 0.475, 0.502, 0.145, rearSeats ? 0x273035 : 0xb77b45)
+      interior.box(x - 0.08, 0.296, -0.485, 0.085, 0.481, 0.695, rearSeats ? 0x16202a : 0x835d3f)
+      interior.box(x - 0.064, 0.361, 0.189, 0.109, 0.35, 0.186, rearSeats ? 0x34434b : 0xb77b45)
+    }
+    interior.tube([0.97, 0.54, -0.54], [0.91, 0.54, -0.01], 0.025, rubber, 5)
+    interior.tube([0.91, 0.54, -0.01], [0.86, 0.54, 0.046], 0.033, rubber, 5)
+    interior.box(1.05, 0.33, -0.562, 0.221, 0.42, 0.041, 0x635f58)
+    // The grip is just inside the trailing edge of the cockpit opening.
+    interior.tube([0.045, 0.939, -0.183], [0.045, 0.898, 0.314], 0.028, alloy, 5)
+    interior.tube([0.045, 0.898, 0.314], [0.002, 0.965, 0.314], 0.028, rubber, 5)
+    interior.tube([0.045, 0.939, -0.183], [0.002, 1.009, -0.183], 0.028, rubber, 5)
+    if (!rearSeats) {
+      // A single pedestal between the pedals leaves the chin clear.
+      interior.box(1.27, 0, -0.564, 0.195, 0.126, 0.53, rubber)
+      if (side > 0) {
+        interior.tube([1.17, 0, -0.119], [1.59, 0, -0.197], 0.249, rubber, 10)
+        interior.tube([1.153, 0, -0.119], [1.17, 0, -0.119], 0.184, 0x495864, 10)
+      }
+      continue
+    }
+    interior.quad([1.12, 0, 0.039], [1.12, 0.68, -0.072], [1.61, 0.68, -0.164], [1.75, 0, -0.121], rubber)
+    if (!rearSeats) {
+      // A single pedestal between the pedals leaves the chin clear.
+      interior.box(1.27, 0, -0.564, 0.195, 0.126, 0.53, rubber)
+      if (side > 0) {
+        interior.tube([1.17, 0, -0.119], [1.59, 0, -0.197], 0.249, rubber, 10)
+        interior.tube([1.153, 0, -0.119], [1.17, 0, -0.119], 0.184, 0x495864, 10)
+      }
+      continue
+    }
+    interior.quad([1.12, 0, 0.039], [1.12, 0.68, -0.072], [1.21, 0.68, -0.53], [1.21, 0, -0.53], 0x192832)
+    interior.quad(
+      [1.12, 0.68, -0.072],
+      [1.61, 0.68, -0.164],
+      [1.61, 0.68, -0.53],
+      [1.21, 0.68, -0.53],
+      rubber,
+    )
+  }
+  interior.transform = (p) => p
+  interior.box(back + 0.021, -0.988, sill, 1.235 - back, 1.976, 0.048, 0x212527)
+  interior.box(back - 0.031, -0.876, sill, 0.048, 1.752, 1.34, 0x1e303a)
   const model = { body, leaves }
   const shut = new MeshType()
   drawDoors(shut, model, 0)
   const distant = new MeshType()
   distant.stamp(body)
   distant.material = 5
-  distant.box(-1.71, -0.98, -0.57, 2.96, 1.96, 0.06, 0x212527)
-  distant.box(-1.74, -0.88, -0.49, 0.05, 1.76, 1.31, 0x1e303a)
+  distant.box(back + 0.015, -0.98, -0.57, 1.235 - back, 1.96, 0.06, 0x212527)
+  distant.box(back - 0.015, -0.88, -0.49, 0.05, 1.76, 1.31, 0x1e303a)
   return {
     body,
     interior,
@@ -256,6 +282,7 @@ export function aircraftCabin(MeshType: Builder, body: Mesh, aft: (j: number) =>
     freight: {
       relay: bagModel(MeshType,'relay'),
       filters: bagModel(MeshType,'filters'),
+      bolts: bagModel(MeshType,'bolts'),
       shears: bagModel(MeshType,'shears'),
     },
     seats: new Map<number, Mesh>(),
@@ -528,7 +555,7 @@ function waking(f: Flight): BoardingPose {
     hips: lift,
     hipX: -.66 * (1 - forward),
     shift: -.032 * (1 - rise),
-    look: (f.day?.dream ? .23 : .07) * (1 - ease(time / .51)) - lean * .18,
+    look: (f.day?.dream || f.dreaming ? .23 : .07) * (1 - ease(time / .51)) - lean * .18,
     glance: -.29 * (1 - rise),
     hand: s => [-.208 + .18 * forward + .061 * s, s * .154, .725 + .1 * rise],
     gripWeight: s => 1 - ease((time - .54 + .04 * s) / .27),
@@ -548,13 +575,13 @@ export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number, ro
   const roped = p.travel.mode === 'rappel' && !crossing
   if (p.travel.parachute || p.travel.releasedCanopy) drawParachute(m, p)
   if (p.rappel && !roped) drawRappel(m, p, time, crossing)
-  const r = f.rider
+  const r = f.rider?.truck ? null : f.rider
   const slider = (r?.side ?? -p.side) > 0 ? 0 : 2
   const rearOpen = riderDoor(r)
   const place = m.transform
   const away = p.mode === 'driving' || p.mode === 'mounting' || p.mode === 'dismounting'
   const pose = !inside && !crossing && !away ?
-    (f.day && f.time < wakeTime ? waking(f) : p.travel.mode === 'rappel' ? hanging(p) : outdoorPose(p)) : undefined
+    ((f.day || f.dreaming) && f.time < wakeTime ? waking(f) : p.travel.mode === 'rappel' ? hanging(p) : outdoorPose(p)) : undefined
   const cargo = sliderOpen(f.kit)
   if (f.hose.place !== 'pump' || f.hose.transfer) drawHose(m, f, pose)
   if (pose) {
@@ -581,7 +608,7 @@ export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number, ro
   }
   if (!pose && (f.kit.place !== 'aboard' || !inside || zoom >= 19)) drawBag(m, bag, f)
   if (inside && zoom < 19 && (!r || r.mode === 'riding')) {
-    // At flight scale keep four seat backs or jacket silhouettes behind
+    // At flight scale keep seat backs or jacket silhouettes behind
     // the real glazing. The pilot stays on the same side through the handoff.
     m.stamp(cabin.distant)
     function seat(x: number, side: number, jacket: number, head: number) {
@@ -593,8 +620,10 @@ export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number, ro
     const side = r?.side ?? -p.side
     seat(0.605, p.side, 0x208eaf, 0xffedc5)
     seat(0.605, -p.side, 0, 0)
-    seat(-0.95, side, r?.person.jacket ?? 0, 0xfff5d8)
-    seat(-0.95, -side, 0, 0)
+    if (f.aircraft.rearSeats) {
+      seat(-0.95, side, r?.person.jacket ?? 0, 0xfff5d8)
+      seat(-0.95, -side, 0, 0)
+    }
     m.stamp(cabin.shut)
     m.stamp(cabin.glass)
     return
@@ -620,10 +649,13 @@ export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number, ro
     )
     const across = y + (p.rappel ? p.side * skidOffset * takeWeight(time) : 0)
     const transfer = p.rappel && time >= 1.26 ? ontoLine(p, pose, time, x, across, yaw) : pose
+    m.pilotStart = m.bodyStart = m.length
     traveller(m, f, place([x, across, -1.45]), f.yaw + yaw, pilotId, transfer)
+    m.pilotEnd = m.length
   }
   if (cargo) drawDoors(m, cabin, cargo, f.kit.transfer!.side > 0 ? 0 : 2, slider, rearOpen)
   else if (!open && !rearOpen) m.stamp(cabin.shut)
+  else if (!f.aircraft.rearSeats) drawDoors(m, cabin, open, p.side === 1 ? 0 : 1)
   else drawDoors(m, cabin, open, p.side === 1 ? 1 : 3, slider, rearOpen)
   m.stamp(cabin.glass)
 }

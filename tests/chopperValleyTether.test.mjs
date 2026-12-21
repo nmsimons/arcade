@@ -1,0 +1,143 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { practiceSession, workingSession } from '../src/games/chopperValley/autosave.ts'
+import { engine } from '../src/games/chopperValley/engine.ts'
+import { firstMorning } from '../src/games/chopperValley/workingDay.ts'
+import { bookings, firstBooking, jobs, jobSites, jobSite } from '../src/games/chopperValley/jobs.ts'
+import { neutral } from '../src/games/chopperValley/flight.ts'
+import { atGenerator, eyeHeight, hookHeight, slingTrim, tetherLength } from '../src/games/chopperValley/tether.ts'
+
+function fly(session, frames, controls = {}) {
+  const input = { ...neutral(), ...controls }
+  for (let i = 0; i < frames; i++) session.tick(input, 0)
+  assert.equal(session.flight.crash, null)
+}
+function rig(session) {
+  const f = session.flight
+  const q = f.cargo
+  fly(session, 1, { toggleHover: true })
+  fly(session, 40)
+  fly(session, 1, { vehicle: true })
+  fly(session, 340, { walk: { x: 0, y: 0, climb: -1 } })
+  assert.equal(f.pilot.travel.mode, 'ground')
+  assert.ok(atGenerator(f))
+  assert.equal(q.line, null)
+  const lowered = f.pilot.rappel.tether
+  assert.ok(lowered.length > 8)
+  fly(session, 1, { interact: true })
+  assert.equal(q.line, lowered)
+  fly(session, 30, { releaseCargo: true })
+  assert.equal(q.line, lowered, 'release requires the cockpit')
+  assert.ok(q.grounded)
+  assert.equal(slingTrim(f), 0)
+  assert.equal(q.x, q.from.x)
+  assert.equal(q.y, q.from.y)
+}
+
+function climb(session) {
+  fly(session, 1, { vehicle: true })
+  fly(session, 720, { walk: { x: 0, y: 0, climb: 1 } })
+  assert.equal(session.flight.pilot.mode, 'seated')
+  assert.ok(session.flight.autoHover)
+  fly(session, 1, { toggleHover: true })
+  fly(session, 90, { collectiveTarget: 0.73 })
+  fly(session, 210, { collectiveTarget: 0.83 })
+  assert.ok(session.flight.cargo.lifted)
+  assert.ok(slingTrim(session.flight) > 0.09)
+}
+
+test('the mill job recurs, requires a rappel from a held hover and allows a retry after an early release', () => {
+  const day = firstBooking('generator')
+  assert.ok(bookings(day + 12).includes('generator'))
+  assert.ok(!bookings(day + 1).includes('generator'))
+  const s = practiceSession('tether')
+  const f = s.flight
+  assert.equal(jobSites()[jobSite(f)].name, 'Mill yard')
+  Object.assign(f.pilot, { mode: 'walking', x: f.x + 1.8, z: 0 })
+  fly(s, 1, { interact: true })
+  assert.equal(f.cargo.line, null)
+  const attempt = practiceSession('tether')
+  rig(attempt)
+  const a = attempt.flight
+  fly(attempt, 1, { interact: true })
+  fly(attempt, 700, { walk: { x: 0, y: 0, climb: 1 } })
+  fly(attempt, 1, { releaseCargo: true })
+  assert.equal(a.cargo.line, null)
+  assert.equal(a.day.earnings, 0)
+  assert.equal(jobSites()[jobSite(a)].name, 'Mill yard')
+  fly(attempt, 1, { interact: true })
+  fly(attempt, 340, { walk: { x: 0, y: 0, climb: -1 } })
+  fly(attempt, 1, { interact: true })
+  assert.ok(a.cargo.line)
+})
+
+test('attached slack, a swinging load and a free drop survive saves with no premature fare', () => {
+  let value = JSON.stringify({ morning: { ...firstMorning(), number: firstBooking('generator') } })
+  const store = { getItem: () => value, setItem: (_, data) => { value = data } }
+  const s = workingSession(store)
+  const f = s.flight
+  Object.assign(f, { ...f.cargo.from, time: 3, z: 9, rpm: 1, lever: 0.54, cushion: 0, engine: engine(false), grounded: false, steadyTime: 1 })
+  Object.assign(f.pilot, { mode: 'seated', x: f.x, y: f.y, z: f.z, focus: 0 })
+  f.rooms.update(f, 1 / 60)
+  s.save()
+  rig(s)
+  s.save()
+  const rejoin = workingSession(store)
+  assert.equal(rejoin.warning, '')
+  assert.deepEqual(rejoin.flight.cargo, f.cargo)
+  climb(rejoin)
+  fly(rejoin, 100, { right: 0.5, collectiveTarget: 0.69 })
+  const ship = rejoin.flight
+  const q = ship.cargo
+  assert.ok(ship.x - q.x > 1)
+  rejoin.save()
+  const resume = workingSession(store)
+  assert.deepEqual(resume.flight.cargo, q)
+  for (const active of [resume, rejoin]) fly(active, 35)
+  assert.deepEqual(resume.flight.cargo, q)
+  const z = q.z, x = q.x
+  fly(rejoin, 1, { releaseCargo: true })
+  assert.equal(q.line, null)
+  assert.ok(q.x > x && Math.abs(q.z - z) < 0.2)
+  const dropped = workingSession(store)
+  assert.deepEqual(dropped.flight.cargo, q)
+  fly(dropped, 220)
+  assert.equal(dropped.flight.day.earnings, 0)
+  assert.equal(dropped.flight.cargo.x, q.from.x)
+  assert.equal(dropped.flight.cargo.grounded, true)
+})
+
+test('fly a suspended generator to camp, set down and release once from the cockpit', () => {
+  const s = practiceSession('tether')
+  const f = s.flight
+  const q = f.cargo
+  rig(s)
+  climb(s)
+  fly(s, 180, { collectiveTarget: 0.64 })
+  assert.equal(jobSites()[jobSite(f)].name, 'Logging camp')
+  // A gentle cyclic approach with velocity feedback. The route uses the
+  // flight controls for the entire trip, including braking and descent.
+  const limit = (x, max) => Math.max(-max, Math.min(max, x))
+  for (let i = 0; i < 7200 && !q.grounded; i++) {
+    const dx = q.to.x - f.x, dy = q.to.y - f.y
+    const ax = limit(dx * 0.26 - f.vx, 1.1) + 0.21 * f.vx
+    const ay = limit(dy * 0.26 - f.vy, 1.1) + 0.21 * f.vy
+    const c = Math.cos(f.yaw), sn = Math.sin(f.yaw)
+    const z = Math.hypot(dx, dy) < 3 ? 10.2 : 32
+    fly(s, 1, {
+      forward: limit((c * ax + sn * ay) / 5.6, 0.45),
+      right: limit((c * ay - sn * ax) / 5.6, 0.45),
+      collectiveTarget: 0.637 + limit((z - f.z) * 0.041 - f.vz * 0.084, 0.23),
+    })
+    assert.ok(q.line)
+    assert.ok(Math.hypot(q.x - f.x, q.y - f.y, q.z + eyeHeight - f.z - hookHeight) <= tetherLength + 1e-6)
+  }
+  assert.ok(q.grounded)
+  assert.equal(f.day.earnings, 0)
+  fly(s, 1, { releaseCargo: true })
+  assert.ok(q.delivered)
+  assert.equal(q.line, null)
+  fly(s, 60, { releaseCargo: true })
+  assert.equal(f.day.earnings, jobs.generator.fare)
+  assert.equal(f.day.jobs[f.day.selected].id, 'tour')
+})

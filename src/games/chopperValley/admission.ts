@@ -2,13 +2,14 @@ import type { Flight } from './flight.ts'
 import { localPoint, pause, begin, journeyFloor, visit, trail, locate, type Point } from './errands.ts'
 import { local } from './buildings/axes.ts'
 import { roomAt, walkAt } from './buildings/walking.ts'
+import { cotSide } from './buildings/village.ts'
 import { riverside } from './district.ts'
 import { stand } from './footwork.ts'
 import type { Rescue } from './rescue.ts'
 
 type Person = Flight['staff'][number]
 const hospital = riverside.surgery.lot
-const bed = { x: -7.293, y: -3.662 }
+const bed = { x: cotSide.x + .887, y: cotSide.y + .078 }
 export const entrance = { x: hospital.x, y: hospital.y + 6.15, z: hospital.z }
 
 function follow(a: Person, path: Point[]) {

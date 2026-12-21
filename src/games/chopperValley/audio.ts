@@ -36,7 +36,7 @@ export function listeningPosition(f: Flight) {
 
 // An integral number of rotor revolutions keeps the loop seamless. Each
 // blade passage excites a short low resonance and a burst of filtered air.
-export function rotorLoop(rate: number) {
+export function rotorLoop(rate: number, blades = 4) {
   const turns = 17,
     samples = Math.round((turns * rate * 2 * Math.PI) / 35)
   const data = new Float32Array(samples),
@@ -45,7 +45,7 @@ export function rotorLoop(rate: number) {
     air = 0
   for (let i = 0; i < samples; i++) {
     const rev = (i * turns) / samples,
-      blade = rev * 4
+      blade = rev * blades
     const phase = blade % 1,
       pulse = Math.exp(-phase * 5) * Math.min(1, phase * 50)
     const beat = 1 + 0.32 * Math.cos(rev * 2 * Math.PI)
@@ -66,7 +66,7 @@ export function rotorLoop(rate: number) {
 
 // Keep impacts and the outside world audible through rotor spin-down.
 // The graph can also be rendered on an offline context for mix checks.
-export function flightMix(ctx: BaseAudioContext) {
+export function flightMix(ctx: BaseAudioContext, blades = 4) {
   const master = ctx.createGain()
   master.gain.value = 0
   master.connect(ctx.destination)
@@ -77,7 +77,7 @@ export function flightMix(ctx: BaseAudioContext) {
     return g
   }
   const engine = channel()
-  const data = rotorLoop(ctx.sampleRate)
+  const data = rotorLoop(ctx.sampleRate, blades)
   const buffer = ctx.createBuffer(1, data.length, ctx.sampleRate)
   buffer.copyToChannel(data, 0)
   const rotor = ctx.createBufferSource(),
@@ -439,6 +439,21 @@ export function flightMix(ctx: BaseAudioContext) {
   }
 }
 
-export function rotorSound(ctx = new AudioContext()) {
-  return { update: flightMix(ctx), resume: () => void ctx.resume(), dispose: () => void ctx.close() }
+export function rotorSound(ctx = new AudioContext(), blades = 4) {
+  // A short rising pair for a sign-off. Leave the low-RPM horn and
+  // turbine clearly audible beneath it. The third note awards wings.
+  function signal(notes: number) {
+    for (let i = 0; i < notes; i++) {
+      const t = ctx.currentTime + i * 0.12
+      const tone = ctx.createOscillator(), gain = ctx.createGain()
+      tone.frequency.value = [523, 784, 1046][i]
+      gain.gain.setValueAtTime(0, t)
+      gain.gain.linearRampToValueAtTime(0.039, t + 0.012)
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.35)
+      tone.connect(gain).connect(ctx.destination)
+      tone.start(t)
+      tone.stop(t + 0.36)
+    }
+  }
+  return { update: flightMix(ctx, blades), signal, resume: () => void ctx.resume(), dispose: () => void ctx.close() }
 }

@@ -1,7 +1,8 @@
 import { along,sweep,type Cord } from './cord.ts'
-import { practiceLadder, practiceRope, practiceYard } from './gym.ts'
+import { practiceLadder, practiceRope } from './gym.ts'
 import { mainStreet,ridge, type Shop } from './district.ts'
 import { towerLadder } from './lookout.ts'
+import { cabLadder, deckLadder } from './schoolBuildings.ts'
 import { rung } from './ladder.ts'
 import type { Cell, Mesh } from './geometry.ts'
 
@@ -20,7 +21,8 @@ export const lines:Line[] = [
   { x: -9.1, y: -68.53, dx: -1, dy: 0, top: 6, ladder: true },
   towerLadder,
 ]
-export const trainingLines:Line[] = [...lines,practiceLadder,practiceRope]
+export const gymLines: Line[] = [practiceLadder, practiceRope]
+export const schoolLines: Line[] = [...gymLines, deckLadder, cabLadder]
 
 // Keep the foot of each ladder clear of the delivery stacks.
 export const timberY = -64.6
@@ -32,8 +34,7 @@ export const cargo = [
   { x: -9.55, y: 12.59, w: 1.18, d: 0.44, h: 0.9 },
 ]
 
-export function accessGear(cell: Cell, training = false) {
-  if (training) practiceYard(cell)
+export function accessGear(cell: Cell) {
   for (const { x, y, w, d, h } of cargo) {
     const m = cell(x, y)
     m.material = 0
@@ -51,7 +52,11 @@ export function accessGear(cell: Cell, training = false) {
       m.box(x - 0.25, y - d - 0.025, z + 0.32, 0.5, 2 * d + 0.05, 0.21, 0xffefd2)
     }
   }
-  for (const line of training ? trainingLines : lines) {
+  lineFrames(cell, lines)
+}
+
+export function lineFrames(cell: Cell, lines: Line[]) {
+  for (const line of lines) {
     const { x, y, top, dx, dy, ladder } = line
     const m = cell(x, y)
     m.material = 0

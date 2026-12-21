@@ -1,8 +1,5 @@
-import { underPortal, tunnel } from './blackwood.ts'
-import { atHolds } from './gym.ts'
 import { eyeRange, inverseFocal } from './visibility.ts'
 import { mapCenter, overviewRadius } from './relief.ts'
-import { coverAt, deckHeight, nearbyTrees, underBridge } from './valley.ts'
 import { ease } from './gait.ts'
 import { clamp, clearance, cruiseSpeed } from './flight.ts'
 import type { Flight } from './flight.ts'
@@ -63,15 +60,31 @@ const relativeTilt = (base: number, angle: number) =>
 
 // Store the pilot's chosen elevation in radians so speed and altitude
 // can't move it. Free look is a temporary orbit around that view.
-export function flightLook() {
-  const view = { rotation: 0, tilt: 0, elevation: undefined as number | undefined }
+export function flightLook(closeUp = false) {
+  // A first cold start can frame the parked aircraft from the side.
+  // Turn behind the tail during spool-up. Free look takes over at once.
+  let preflight = closeUp ? 1 : 0
+  const view = { rotation: 0, tilt: 0, elevation: undefined as number | undefined, close: 0 }
+  function inspect() {
+    view.close = ease(preflight)
+    view.rotation = 1.59 * view.close
+    view.tilt = -0.74 * view.close
+  }
+  if (preflight) inspect()
   let spin = 0,
     pitch = 0
   function step(
     input: { orbit: number; tilt: number } | undefined,
     dt: number,
-    { stickTilt = 0, steep = false, leaving = false } = {},
+    { stickTilt = 0, steep = false, leaving = false, parked = false } = {},
   ) {
+    if (input || stickTilt) preflight = 0
+    if (preflight) {
+      if (!parked || preflight < 1) preflight = Math.max(0, preflight - dt / 2.3)
+      inspect()
+      return
+    }
+    view.close = Math.max(0, view.close - dt / 0.85)
     const damping = 1 - Math.exp(-dt / (input ? 0.066 : 0.052))
     const orbit = input ? -input.orbit * 2.92 : clamp(-view.rotation * 4.8, -3.9, 3.9)
     if (!input && stickTilt) {
@@ -94,11 +107,14 @@ export function flightLook() {
   // The pilot inherits the current bearing. Keep any flight-only
   // pitch in the lens until it eases out over the exit.
   function leave(rotation: number, steep = false) {
-    const camera = footCamera(rotation + view.rotation)
+    // Only a player-chosen orbit changes the walking controls. Ease the
+    // parked view away independently while the pilot climbs out.
+    const camera = footCamera(rotation + (preflight ? 0 : view.rotation))
     if (view.elevation !== undefined) {
       view.tilt = relativeTilt(presetPitch(steep), tiltedPitch(view.elevation, view.tilt))
     }
-    view.rotation = spin = pitch = 0
+    if (!preflight) view.rotation = 0
+    spin = pitch = 0
     return camera
   }
   function board(camera: Camera, rotation: number, steep: boolean) {
@@ -119,8 +135,6 @@ export function groundFollow() {
   let surfaceSpring: ReturnType<typeof dampedValue> | undefined
   let elapsed = 0
   let groundTarget = 0
-  let footSlope: ReturnType<typeof dampedValue> | undefined
-  let screen = 0
   let dropping: ReturnType<typeof dampedValue> | undefined
   let running: ReturnType<typeof dampedValue> | undefined
   let recent = 0
@@ -128,7 +142,7 @@ export function groundFollow() {
     if (!surfaceSpring || time < last) {
       surfaceSpring = dampedValue(surface, 9)
       groundTarget = surface
-      dropping = running = footSlope = undefined
+      dropping = running = undefined
     }
     elapsed = Math.max(0, time - last)
     last = time
@@ -162,102 +176,7 @@ export function groundFollow() {
     if (!falling && lag < 0.003) dropping = undefined
     return z + 1.86 * Math.tanh(Math.max(0, lag) / 1.86)
   }
-  follow.foot = (angle: number) => {
-    if (!footSlope) {
-      screen = angle
-      footSlope = dampedValue(angle, 9)
-    }
-    screen = angle < 0 ? angle : angle + Math.max(0, screen - angle) * Math.exp(-elapsed * 1.6)
-    return footSlope(screen, elapsed)
-  }
   return follow
-}
-
-// Over a shop-lined street the usual low follow angle can put the
-// entire pilot behind a roof. Rise just enough to see the pavement.
-// Roofs include a margin above the helmet. The ground is handled separately.
-function streetAngle(f: Flight, c: number, s: number, resting: number) {
-  const p = f.pilot
-  if (p.focus < 0.25 || f.rooms?.cut || p.mode === 'driving' || f.truck.blend === 1) return 0
-  const floor = f.ground
-  const terrain = f.terrain
-  const height = p.z - 0.76 * p.travel.rise
-  let angle = 0
-  for (let d = 0.7; d < 23; d += 0.9) {
-    const x = p.x + s * d,
-      y = p.y + c * d
-    // A covered footpath is visible from street level. Pitching over
-    // the awning would put the roof squarely in front of the pilot.
-    if (!f.region && p.travel.mode === 'swim' && underBridge(x, y)) continue
-    const roof =
-      f.training && Math.abs(x - 6) < 16 && Math.abs(y - 27) < 16
-        ? Math.max(floor(x, y, height), deckHeight(x, y,0,false,f.parking))
-        : floor(x, y, height)
-    const rise = roof - height
-    if (rise < 1.8 || roof <= terrain(x, y) + 0.45) continue
-    const need = Math.atan2(rise + 0.72, d)
-    angle = Math.max(angle, need)
-    if (angle > 0.99) break
-  }
-  // Look beneath a canopy as the pilot moves into its shade. A
-  // steep manual view still wins. Check the open side of the roof
-  // and the line of sight through any nearby stand of trees.
-  let pitch = resting
-  if (
-    !f.region &&
-    p.mode === 'walking' &&
-    height < 1.6 &&
-    resting < 0.82 &&
-    (p.travel.mode === 'ground' || p.travel.mode === 'air' || p.travel.mode === 'wall')
-  ) {
-    const x = p.x + 0.17 * p.vx,
-      y = p.y + 0.17 * p.vy
-    const cover = coverAt(x, y, f.training)
-    if (cover && cover.clearance > height + 1.8 && c * cover.direction > 0) {
-      let low = resting
-      // Where one canopy joins another, the far lip can be the one
-      // hiding the helmet. Trace through both in the viewing direction.
-      let span: typeof cover | undefined = cover
-      for (let i = 0; span && i < 2; i++) {
-        const front: number = (span.front + span.depth * span.direction - y) / c
-        const side = s ? (span.x + (Math.sign(s) * span.width) / 2 - x) / s : Infinity
-        const d: number = Math.min(front, side)
-        low = Math.min(low, Math.max(0.277, Math.atan2(span.clearance - height - 1.8, d)))
-        span = i ? undefined : coverAt(x + s * (d + 0.01), y + c * (d + 0.01),f.training)
-      }
-      if (low < resting)
-        for (const tree of nearbyTrees(x + s * 10, y + c * 10)) {
-          const dx = tree.x - x,
-            dy = tree.y - y
-          const d = dx * s + dy * c
-          if (d < 0 || d > 22 || Math.abs(dy * s - dx * c) > tree.h * 0.25 + 0.34) continue
-          low = Math.max(low, Math.atan2(tree.z + tree.h - height, d))
-        }
-      pitch -= Math.max(0, resting - low) * ease((0.82 - resting) / 0.18)
-    }
-  }
-  return Math.max(pitch, Math.min(0.99, angle)) - resting
-}
-
-// Lift the walking camera only where the bank behind the pilot would
-// intersect its sightline. A steep wall can also clear the camera when
-// the horizontal reach of the orbit falls short of the wall.
-function bankAngle(f: Flight, c: number, s: number, lens: number, pitch: number) {
-  const p = f.pilot
-  const terrain = f.terrain
-  // Follow the surface instead of chasing the swimmer's bob on every stroke.
-  const z = p.travel.mode === 'swim' ? p.travel.waterZ + 0.08 : p.z + 1 - 0.76 * p.travel.rise
-  let grade = Math.tan(pitch)
-  const reach = Math.min(96, Math.cos(pitch) / lens)
-  for (let d = 1; d < reach; d += 0.5) {
-    const x = p.x + s * d, y = p.y + c * d
-    if (!f.region && z < tunnel.roof && underPortal(x, y)) continue
-    const rise = terrain(x, y) - z + 0.6
-    if (rise <= d * grade) continue
-    const height = Math.sqrt(1 / (lens * lens) - d * d)
-    grade = Math.max(grade, Math.min(rise, height) / d)
-  }
-  return Math.max(0, Math.atan(grade) - pitch)
 }
 
 export function framing(
@@ -271,7 +190,7 @@ export function framing(
   tilt = 0,
   overhead = 0,
   followGround?: ReturnType<typeof groundFollow>,
-  look?: { rotation: number; tilt: number; elevation?: number },
+  look?: { rotation: number; tilt: number; elevation?: number; close?: number },
   eye?: Eye | null,
 ) {
   if (eye && eye.blend >= 0.5) return eyeView(f, eye, w, h)
@@ -319,28 +238,16 @@ export function framing(
   // Pull out as the parachute fills, then ease back to walking scale.
   const canopy = ease(f.pilot.travel.canopyView)
   const push = eye ? 1 + 0.62 * ease(eye.blend * 2) : 1
+  const close = look?.close ?? 0
   const zoom =
-    push *
+    (1 + close * 1.17) * push *
     ((1 + focus * (0.94 - 0.52 * canopy)) / (roadScale + 0.083 * sprint)) *
     (speedScale ** -5 + altitudeScale ** -5) ** -0.2
   const lens = inverseFocal({ zoom, h, overhead })
   const room = f.rooms?.focus ?? 0
-  // The selected flight pitch remains fixed through turns in tight valleys.
-  // The colour pass keeps foreground ridges clear of the cabin.
-  const swimming = pilot.mode === 'walking' && pilot.travel.mode === 'swim'
-  const bank = (onFoot || swimming) && lens > 0 ? bankAngle(f, c, s, lens, resting) : 0
-  const streetPitch = streetAngle(f, c, s, resting)
-  const target = bank > 0 ? Math.max(bank, streetPitch) : streetPitch
-  // Rise in time to clear the bank, then settle back through the usual spring.
-  const eased = followGround ? followGround.foot(target) : target
-  const street = bank > 0 ? Math.max(bank, eased) : eased
-  const clear = resting + focus * Math.min(street, Math.max(0, 1.23 - resting))
-  const outsidePitch =
-    Math.max(Math.min(look ? lowPitch : 0.33, level), clear) +
-    overhead * (Math.PI / 2 - clear) +
-    room * Math.min(0.32, 1.26 - resting)
-  // Blend through the cab door. Once driving, even a lingering roof
-  // correction or a diagonal orbit input must leave the road angle fixed.
+  // Scenery never steers the camera. The renderer fades foreground
+  // surfaces at the chosen angle, even below a bank or an awning.
+  const outsidePitch = resting + overhead * (Math.PI / 2 - resting) + room * Math.min(0.32, 1.26 - resting)
   const elevation = outsidePitch * (1 - driving) + lowPitch * driving
   const sin = Math.sin(elevation),
     cos = overhead === 1 ? 0 : Math.cos(elevation)
@@ -387,7 +294,7 @@ export function framing(
     (f.z * 0.47 + baseZ * 0.53 + 1.5) * (1 - focus) +
     (shoulder + 1 - 0.76 * travel.rise - .42 * inset) * focus +
     shallow * (0.53 * (f.z - baseZ) + ((0.055 + 0.05 * chase) * h) / zoom) +
-    (driving * 0.115 * h) / zoom
+    ((driving * 0.115 - close * 0.092) * h) / zoom
   const floor = f.region?.terrainHeight(centerX, centerY) ?? 0
   const depth = Math.max(0, centerZ - Math.min(floor, baseZ))
   // Intersect the top edge of the lens with the valley floor. It sees
@@ -523,28 +430,6 @@ export function moveBearing(camera: Camera, right: number, down: number) {
   return camera.steering
 }
 
-// Follow must not put the cabin between the viewer and a disembarking
-// pilot. Check the near part of the sight line in aircraft coordinates.
-function cabinInFront(f: Flight, rotation: number) {
-  const p = f.pilot
-  const x = p.x - f.x,
-    y = p.y - f.y
-  if (x * x + y * y > 42 || Math.abs(p.z - f.z) > 2.5) return false
-  const c = Math.cos(f.yaw),
-    s = Math.sin(f.yaw)
-  const along = x * c + y * s,
-    across = y * c - x * s
-  const a = Math.sin(rotation + f.yaw),
-    b = Math.cos(rotation + f.yaw)
-  for (let d = 0.25; d < 3.6; d += 0.24) {
-    const u = along + a * d,
-      v = across + b * d
-    if (u > -2.35 && u < 2.62 && Math.abs(v) < 1.21) return true
-    if (u > -6.95 && u <= -2.35 && Math.abs(v) < 0.5) return true
-  }
-  return false
-}
-
 export function orbitPilot(
   camera: ReturnType<typeof footCamera>,
   f: Flight,
@@ -586,87 +471,29 @@ export function orbitPilot(
   camera.rotation += spin
   camera.steering += spin
   camera.hold = manual ? 1.36 : Math.max(0, camera.hold - dt)
-  if (p.mode === 'entering' || p.mode === 'seated' || p.mode === 'exiting') {
-    // Come round just far enough to see the skid on the pilot's side.
-    // Keep a manually chosen angle while the thumb is still looking.
-    if (camera.hold || (p.mode === 'exiting' && !follow)) camera.followRate = 0
+  if (p.mode === 'entering' || p.mode === 'seated') {
+    // Blend back to the flight bearing as control returns to the aircraft.
+    if (camera.hold) camera.followRate = 0
     else {
-      const exit = p.mode === 'exiting'
-      const target = exit ? behind(f.yaw) + (p.side * Math.PI) / 2 : follow ? behind(f.yaw) : fixedRotation
-      const angle = arc(target - camera.rotation)
-      const delta = exit ? angle - clamp(angle, -0.88, 0.88) : angle
-      const visible = exit && !camera.followRate && !cabinInFront(f, camera.rotation)
-      const rate = visible ? 0 : clamp(delta * 2.7, -1.83, 1.83) * (exit ? 1 : 1 - p.focus)
+      const target = follow ? behind(f.yaw) : fixedRotation
+      const rate = clamp(arc(target - camera.rotation) * 2.7, -1.83, 1.83) * (1 - p.focus)
       camera.followRate += (rate - camera.followRate) * damping
       camera.rotation += camera.followRate * dt
       camera.tilt *= Math.exp(-dt / 0.51)
     }
-  } else if (follow && !camera.hold && p.travel.scramble && p.travel.scramble.weight > 0.16) {
-    // Keep the eye on the valley side on a downclimb. The held
-    // stick still follows its original bearing during the pan.
-    const uphill = Math.atan2(p.gradeY, p.gradeX)
-    const angle = arc(behind(uphill) - camera.rotation)
-    const desired = angle - clamp(angle, -1.08, 1.08)
-    const rate = clamp(desired * 2.9, -1.75, 1.75)
-    camera.followRate += (rate - camera.followRate) * damping
-    camera.rotation += camera.followRate * dt
-    camera.tilt += (-0.115 - camera.tilt) * (1 - Math.exp(-dt / 0.54))
-  } else if (follow && !camera.hold && (p.travel.ascent || p.travel.descent)) {
-    // Keep both hands and the next grip visible. An orbit chosen on
-    // the right stick takes priority, including a side view of a jump.
-    const face = behind((p.travel.ascent ?? p.travel.descent!).yaw)
-    const angle = arc(camera.rotation - face)
-    // On a field of handholds let the player compare lateral gaps
-    // without foreshortening the route, even during an airborne reach.
-    const onHolds = !!p.travel.ascent?.route
-    const target = onHolds
-      ? clamp(angle, -0.227, 0.227)
-      : (Math.sign(angle) || 1) * clamp(Math.abs(angle), 0.385, 0.894)
+  } else if (follow && !camera.hold && p.travel.ascent?.route) {
+    // Traversing a field of holds uses wall-relative controls. Align
+    // left and right only after the catch, regardless of foreground.
+    const angle = arc(camera.rotation - behind(p.travel.ascent.yaw))
+    const target = clamp(angle, -0.227, 0.227)
     camera.followRate += (clamp((target - angle) * 3.4, -2.36, 2.36) - camera.followRate) * damping
     camera.rotation += camera.followRate * dt
-    camera.tilt += ((onHolds ? -0.258 : -0.196) - camera.tilt) * (1 - Math.exp(-dt / 0.46))
-  } else if (follow && !camera.hold && p.travel.line?.ladder) {
-    // From a roof approach the building can hide the entire descent.
-    // Ease around the nearer upright and keep both rail tips visible.
-    const line = p.travel.line
-    const delta = arc(behind(Math.atan2(line.dy, line.dx)) - camera.rotation)
-    const limit = Math.min(0.78, Math.abs(delta))
-    camera.rotation += (delta - Math.sign(delta) * limit) * (1 - Math.exp(-dt / 0.38))
-    camera.followRate = 0
-  } else if (follow && !camera.hold && p.travel.mode === 'rope' && p.travel.time > 0.22) {
-    // Come just far enough around the climber to see one hand pass
-    // the other, without looking back through the supporting wall.
-    const offset = arc(camera.rotation - behind(p.yaw))
-    const side = Math.sign(offset) || 1
-    const target = side * clamp(Math.abs(offset), 1.04, 1.38)
-    camera.rotation += clamp(target - offset, -1, 1) * (1 - Math.exp(-dt / 0.55))
-    camera.tilt += (-0.18 - camera.tilt) * (1 - Math.exp(-dt / 0.58))
-    camera.followRate = 0
-  } else if (follow && !camera.hold && p.travel.mode === 'rappel') {
-    // See the brake hand and the landing past the skid in one shot.
-    const target = behind(f.yaw) + p.side * 0.49
-    camera.rotation += arc(target - camera.rotation) * (1 - Math.exp(-dt / 0.58))
-    camera.tilt += (-0.14 - camera.tilt) * (1 - Math.exp(-dt / 0.7))
-  } else if (
-    follow &&
-    !camera.hold &&
-    (f.truck.blend || p.mode === 'toTruck' || p.mode === 'mounting' || p.mode === 'dismounting')
-  ) {
+  } else if (follow && !camera.hold && f.truck.blend) {
     const d = f.truck
-    // Come round the rear quarter as the pilot approaches. Keep the
-    // running board in view, then settle behind the cab for the road.
-    const face =
-      p.mode === 'toTruck'
-        ? 1
-        : p.mode === 'mounting'
-          ? 1 - ease((d.clock - 1.05) / 1.46)
-          : p.mode === 'dismounting'
-            ? ease(d.clock / 1.4)
-            : 0
     // Follow the road through a slide so the driver sees the tail swing
     // out. Fade back to the cab heading for parking and reversing.
     const slip = Math.atan2(d.slide, Math.max(5, d.speed)) * ease(d.speed / 9)
-    const target = behind(Math.atan2(d.s, d.c) + 0.6 * slip) + face * d.side * 0.78 - d.bend
+    const target = behind(Math.atan2(d.s, d.c) + 0.6 * slip) - d.bend
     const response = 3.2 + 2.25 * ease(d.pace / 10)
     // Keep up with a sustained powerslide so the view never laps the truck.
     const limit = 1.58 + 1.8 * ease((d.pace - 11) / 11)
@@ -684,50 +511,6 @@ export function orbitPilot(
     const desired = moving ? clamp(angle + excursion, -0.63, 0.63) - excursion : angle
     let rate = clamp(desired * (moving ? 1.08 : 0.67), -0.85, 0.85) * weight
     if (f.rooms?.cut || f.kit.transfer || !free || p.turn || (!moving && camera.neutral < 0.38)) rate = 0
-    // Start alongside the rim while the pilot pivots. Waiting until
-    // the gloves let go would leave the whole descent behind the roof.
-    const travel = p.travel
-    if (travel.mode === 'lower' || travel.mode === 'hang') {
-      const face = Math.atan2(travel.end.y - travel.grip.y, travel.end.x - travel.grip.x)
-      const offset = arc(behind(face) - camera.rotation)
-      rate = clamp((offset - clamp(offset, -1.21, 1.21)) * 3.68, -1.81, 1.81)
-    }
-    // A held stick keeps the same course while the wall comes into view.
-    if (
-      !f.region &&
-      !f.rooms?.cut &&
-      !f.kit.transfer &&
-      (free || p.travel.mode === 'air' || p.travel.mode === 'wall' || p.travel.mode === 'vault')
-    ) {
-      // At a sprint the camera needs most of a second to get clear
-      // of a wall. Start easing across on the approach, including
-      // a vault over a fence, only if the run is headed for the face.
-      const speed = Math.abs(p.vy)
-      const look = 3.62 + 4.2 * ease(speed / 3.5) + 1.08 * speed
-      const site =
-        atHolds(p.x, p.y, 3.62, 0, f.training) ??
-        (speed < 0.7
-          ? atHolds(p.x + p.vx * 0.52, p.y, 3.62, 0, f.training)
-          : atHolds(p.x, p.y, look, p.vx / speed, f.training))
-      if (site && p.z < site.bottom + 2.85 + 1.3 * ease(speed / 4) && p.vy * site.normal > -0.33) {
-        const face = behind((site.normal * Math.PI) / 2)
-        const side = arc(camera.rotation - face)
-        const cone = 1.34 - 0.83 * ease((site.normal * p.vy - 0.28) / 2.6)
-        const gap = (site.y - p.y) * site.normal
-        const limit = 1.54 + 0.58 * ease((9 - gap) / 6)
-        const clear = clamp((clamp(side, -cone, cone) - side) * 3.12, -limit, limit)
-        const risk = ease((Math.abs(side) - cone + 0.3) / 0.3) * ease((site.normal * p.vy + 0.33) / 0.33)
-        const enter = ease((look - gap) / (0.17 * look))
-        rate += (clear - rate) * risk * enter
-      }
-    }
-    if (cabinInFront(f, camera.rotation + rate * 0.22)) {
-      if (!cabinInFront(f, camera.rotation)) rate = 0
-      else {
-        const side = Math.cos(camera.rotation) * (p.x - f.x) - Math.sin(camera.rotation) * (p.y - f.y)
-        rate = side >= 0 ? 0.85 : -0.85
-      }
-    }
     camera.followRate += (rate - camera.followRate) * (1 - Math.exp(-dt / 0.16))
     camera.rotation += camera.followRate * dt
     camera.tilt *= Math.exp(-dt / 1.45)

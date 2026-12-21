@@ -165,15 +165,16 @@ test('outdoor shadows stay smooth on pine crowns, jetty posts and rock ledges', 
     const { initialFlight } = await import('/src/games/chopperValley/flight.ts')
     const { framing } = await import('/src/games/chopperValley/view.ts')
     const gl = document.querySelector('canvas').getContext('webgl2', { alpha: false, antialias: true })
-    const renderer = createRenderer(gl, undefined, true)
-    const f = initialFlight(undefined, 0, true, true)
-    function draw(x, y, z, rotation, tilt, zoom, shadowRadius) {
-      const view = framing(f, 0, 920, 492, false, false, rotation)
+    const { airport } = await import('/src/games/chopperValley/airport.ts')
+    const renderer = createRenderer(gl)
+    const f = initialFlight(undefined, 0, true)
+    function draw(x, y, z, rotation, tilt, zoom, shadowRadius, scene = renderer, flight = f) {
+      const view = framing(flight, 0, 920, 492, false, false, rotation)
       Object.assign(view, {
         centerX: x, centerY: y, centerZ: z, zoom, radius: 110, shadowRadius,
         sin: Math.sin(tilt), cos: Math.cos(tilt),
       })
-      renderer.draw(f, view)
+      scene.draw(flight, view)
     }
     function greens(x, y, w, h) {
       const data = new Uint8Array(4 * w * h)
@@ -188,16 +189,6 @@ test('outdoor shadows stay smooth on pine crowns, jetty posts and rock ledges', 
     // The post facing the skiff used to acquire a dark band just above the boards.
     draw(2.18, -19.4, 0, 3.502, 0.64, 270, 39)
     const post = greens(450, 150, 20, 62)
-    // Follow the diagonal lip of the tallest gym rock. The shadow should
-    // fade down the face without alternating bright and dark teeth along it.
-    draw(10.04, 18.99, 2.97, 2.33, 0.595, 310, 12)
-    const rock = greens(430, 190, 73, 110)
-    const strip = (depth) => Array.from({ length: 73 }, (_, i) => {
-      const y = Math.round(194 + 0.21 * i) + depth
-      return rock[(299 - y) * 73 + i]
-    })
-    const mean = (row) => row.reduce((sum, g) => sum + g, 0) / row.length
-    const edge = strip(45)
     // In a low hover the edge of the summit buttress used to cast a
     // staircase across the steep terrain just right of the climbing holds.
     Object.assign(f, { x: 998, y: -54, z: 54.4, yaw: -Math.PI / 2 + 0.1, grounded: false })
@@ -211,6 +202,18 @@ test('outdoor shadows stay smooth on pine crowns, jetty posts and rock ledges', 
       }
     })
     renderer.dispose()
+    // Follow the diagonal lip of the tallest gym rock. The shadow should
+    // fade down the face without alternating bright and dark teeth along it.
+    const field = createRenderer(gl, airport)
+    draw(10.04, 18.99, 2.97, 2.33, 0.595, 310, 12, field, initialFlight(airport, 0, true))
+    const rock = greens(430, 190, 73, 110)
+    field.dispose()
+    const strip = (depth) => Array.from({ length: 73 }, (_, i) => {
+      const y = Math.round(194 + 0.21 * i) + depth
+      return rock[(299 - y) * 73 + i]
+    })
+    const mean = (row) => row.reduce((sum, g) => sum + g, 0) / row.length
+    const edge = strip(45)
     return {
       cliff,
       crownRange: sunlit - Math.min(...pine),

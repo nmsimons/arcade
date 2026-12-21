@@ -3,7 +3,7 @@ import type { BoardingPose } from './crew.ts'
 import type { Flight, Point } from './flight.ts'
 import type { Mesh } from './geometry.ts'
 import type { FootInput } from './pilot.ts'
-import { lines,trainingLines, type Line } from './access.ts'
+import { gymLines, lines, type Line } from './access.ts'
 import { along as atLength, cord, integrate, jacket, sweep, intercept, type Cord } from './cord.ts'
 import { swings, swingLandings, swingPosts } from './gym.ts'
 import { suitContact } from './ropeGuard.ts'
@@ -39,7 +39,7 @@ const clamp = (n: number, a: number, b: number) => Math.max(a, Math.min(b, n))
 const reach = 1.803
 const forward = 0.342
 export const hangingLines = lines.filter((line) => !line.ladder)
-export const courseLines = [...swings, ...trainingLines.filter((line) => !line.ladder)]
+export const gymRopes = [...swings, ...gymLines.filter(line => !line.ladder)]
 const lowerGrip = 0.104
 const upperGrip = 0.067
 
@@ -368,10 +368,10 @@ function touch(p: Pilot, held?: Swing) {
 export function moveRopes(f: Flight, dt: number) {
   const p = f.pilot,
     t = p.travel
-  if (f.region) return
+  if (f.region && !f.training) return
   // The same small list feeds the static render cache. Do no work
   // beyond this bounds check for lines nobody has touched.
-  for (const line of f.training ? courseLines : hangingLines) {
+  for (const line of f.training ? gymRopes : hangingLines) {
     if (line !== t.line && line !== t.pendulum?.line) {
       if (
         Math.abs(line.x - p.x) > 0.282 ||

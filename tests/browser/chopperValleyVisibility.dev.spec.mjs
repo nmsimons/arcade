@@ -1,6 +1,6 @@
 import { test, expect } from './helpers/test.mjs'
 
-test('only sustained full cover reveals the pilot behind a vehicle or wall', async ({
+test('the pilot stays visible through a vehicle or wall before the surrounding foreground fades', async ({
   page,
 }) => {
   await page.route('**/visibility-review', (route) =>
@@ -54,7 +54,7 @@ test('only sustained full cover reveals the pilot behind a vehicle or wall', asy
       Object.assign(p, { x, y, z: 0, yaw: 0.45, mode: 'walking', focus: 1 })
       stand(p)
       const v = framing(f, 0, 1140, 680, false, false, 0, -0.13)
-      const times = [0, 2, 2.45, 2.95]
+      const times = [0, 0.4, 0.5]
       const shots = []
       for (const time of times) {
         f.time = time
@@ -71,22 +71,22 @@ test('only sustained full cover reveals the pilot behind a vehicle or wall', asy
     renderer.dispose()
     return frames
   })
-  for (const [start, waiting, halfway, full] of checks.slice(0, 2)) {
-    expect(start.body).toBe(0)
-    expect(waiting.body).toBe(0)
-    expect(halfway.contrast / full.contrast).toBeGreaterThan(0.3)
-    expect(halfway.contrast / full.contrast).toBeLessThan(0.7)
-    expect(full.body).toBeGreaterThan(110)
-    expect(full.surroundings).toBeLessThan(24)
+  for (const [start, , full] of checks.slice(0, 2)) {
+    // The first frame already shows the body. Full cover then fades
+    // the foreground around the pilot so the next step is visible.
+    expect(start.body).toBeGreaterThan(110)
+    expect(start.surroundings).toBeLessThan(24)
+    expect(full.surroundings).toBeGreaterThan(400)
+    expect(full.contrast).toBeGreaterThan(start.contrast)
   }
-  // The pilot is partly visible in the last shot, so no extra silhouette appears.
-  const partial = checks[2]
-  expect(partial[0].body).toBeGreaterThan(0)
-  expect(partial.at(-1).body).toBeLessThan(partial[0].body * 1.5)
-  expect(partial.at(-1).surroundings).toBeLessThan(24)
+  // A partly exposed pilot needs only the silhouette-sized reveal.
+  for (const shot of checks[2]) {
+    expect(shot.body).toBeGreaterThan(110)
+    expect(shot.surroundings).toBeLessThan(24)
+  }
 })
 
-test('the walking camera waits for full cover and distinguishes a blocked view from a nearby wall', async ({ page }) => {
+test('walking fades stacked obstructions locally before opening a fully blocked view', async ({ page }) => {
   await page.route('**/camera-cover', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<canvas width="570" height="340"></canvas>' }),
   )
@@ -135,45 +135,62 @@ test('the walking camera waits for full cover and distinguishes a blocked view f
       const v = framing(f, 0, 1140, 680, false, false, 0, -0.13)
       const frames = []
       const sync = new Uint8Array(4)
-      for (const time of [0, 2, 2.45, 3.2]) {
+      async function sample(view, time) {
         f.time = time
         // The broad test is queued only after the original silhouette
         // query confirms full cover. Drain both on the same game tick.
         for (let i = 0; i < 3; i++) {
-          renderer.draw(f, v)
+          renderer.draw(f, view)
           gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, sync)
           await new Promise(requestAnimationFrame)
         }
-        renderer.draw(f, v)
+        renderer.draw(f, view)
         const a = new Uint8Array(180 * 80 * 4)
         gl.readPixels(195, 130, 180, 80, gl.RGBA, gl.UNSIGNED_BYTE, a)
-        frames.push(a)
+        return a
+      }
+      for (const time of [0, 0.18, 0.4, 2, 2.45, 3.2]) frames.push(await sample(v, time))
+      if (x === lanes[0][0]) {
+        // Turn away from both walls, wait for the fade to clear, then
+        // return to the same view before a new fade can begin.
+        const away = framing(f, 0, 1140, 680, false, false, Math.PI, -0.13)
+        await sample(away, 3.3)
+        await sample(away, 3.7)
+        frames.push(await sample(v, 3.8))
       }
       checks.push(frames.slice(1).map((frame) => {
-        let pilot = 0, sides = 0
+        let pilot = 0, nearby = 0, sides = 0
         for (let i = 0; i < frame.length; i += 4) {
           const dx = Math.abs((i / 4) % 180 - 90)
           const delta = Math.abs(frame[i + 1] - frames[0][i + 1])
-          // Below the helmet, so natural idle motion in the open sliver
-          // does not count as the hidden body becoming visible.
+          // Exclude helmet movement from the central sample.
           if (dx < 14 && Math.floor(i / 720) < 60 && delta > 12) pilot++
-          if (dx > 40) sides += delta
+          if (dx > 14 && dx < 30) nearby += delta
+          if (dx > 75) sides += delta
         }
-        return { pilot, sides }
+        return { pilot, nearby, sides }
       }))
     }
     renderer.dispose()
     return checks
   })
   const [blocked, beside, post, glimpse] = samples
-  for (const [waiting] of samples) expect(waiting).toEqual({ pilot: 0, sides: 0 })
-  expect(blocked[2].sides).toBeGreaterThan(100000)
-  expect(blocked[2].pilot).toBeGreaterThan(100)
-  expect(blocked[1].sides / blocked[2].sides).toBeGreaterThan(0.35)
-  expect(blocked[1].sides / blocked[2].sides).toBeLessThan(0.65)
-  for (const [, , full] of [beside, post]) {
+  for (const [half, full, waiting] of [blocked, beside, post]) {
     expect(full.pilot).toBeGreaterThan(100)
-    expect(full.sides).toBe(0)
+    expect(full.nearby).toBeGreaterThan(50000)
+    expect(half.nearby / full.nearby).toBeGreaterThan(0.35)
+    expect(half.nearby / full.nearby).toBeLessThan(0.65)
+    expect(waiting.sides).toBeLessThan(1500)
   }
-  for (const shot of glimpse) expect(shot).toEqual({ pilot: 0, sides: 0 })
+  // Only the wall filling the lens should fade out to the edges.
+  expect(blocked[4].sides).toBeGreaterThan(100000)
+  expect(blocked[3].sides / blocked[4].sides).toBeGreaterThan(0.35)
+  expect(blocked[3].sides / blocked[4].sides).toBeLessThan(0.65)
+  expect(blocked[5].nearby).toBe(0)
+  expect(blocked[5].sides).toBe(0)
+  for (const lane of [beside, post]) expect(lane[4].sides).toBeLessThan(1500)
+  for (const shot of glimpse) {
+    expect(shot.nearby).toBe(0)
+    expect(shot.sides).toBe(0)
+  }
 })

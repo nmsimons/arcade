@@ -1,3 +1,5 @@
+import { onFinal, type SchoolMark } from './training.ts'
+import { atGenerator, inDropZone, slingTrim } from './tether.ts'
 import { canLower } from './abseil.ts'
 import { jobSites, waypoint } from './jobs.ts'
 import { deliverySurface } from './consignments.ts'
@@ -11,12 +13,13 @@ import { nearTruck } from './pickup.ts'
 import { bagAction, payload, parcels } from './supplies.ts'
 import { nearLine } from './traversal.ts'
 import { nearDoor } from './pilot.ts'
-import { basis, bounceRate, clamp, hardLandingRate, hoverLever, rotorRadius } from './flight'
+import { basis, bounceRate, clamp, hardLandingRate, hoverLever, softLandingLimits } from './flight'
 import { criticalLitres, idleCollectiveRaised, reserveLitres, tankLitres } from './engine'
 import { filler, fromPump, hoseAction, inReach, interlock, pump, reach } from './hose.ts'
 import type { Flight } from './flight'
 import type { View } from './view'
-import { pads } from './valley'
+import { pads, townGreen } from './valley'
+import { onGreen } from './flyingRules'
 import { riversideChart } from './riversideChart'
 import { mapCenter, overviewRadius } from './relief'
 
@@ -63,6 +66,8 @@ function verticalInstrument(
   climb: number,
   rate: string,
   color: string,
+  rotorRadius: number,
+  onApproach: boolean,
 ) {
   const { w, h, zoom } = v
   const size = clamp(Math.min(w / 430, h / 400), 0.88, 1)
@@ -99,6 +104,14 @@ function verticalInstrument(
   c.strokeStyle = '#ffbb51'
   c.lineWidth = 2
   c.stroke()
+  if (onApproach) {
+    // The interval just below zero is the gentle touchdown window.
+    const extent = rateOffset(-softLandingLimits.descent)
+    c.fillStyle = ink
+    c.fillRect(16, 1, 7, extent)
+    c.fillStyle = '#91f4ce'
+    c.fillRect(17, 2, 5, extent - 2)
+  }
   const pointer = rateOffset(climb)
   c.fillStyle = color
   c.beginPath()
@@ -153,6 +166,7 @@ export function instruments(
   controller = false,
   region?: import('./region.ts').Region,
   pixelNotice = false,
+  lesson?: SchoolMark,
 ): HudMessage | undefined {
   const sites = region?.pads ?? (f.day ? jobSites() : pads)
   const { w, h, project } = v
@@ -180,7 +194,7 @@ export function instruments(
     const jump = controller ? 'A / ×' : 'Space'
     const drop = controller ? 'B' : 'Q'
     const near = motion === 'ground' && nearDoor(f)
-    const line = region ? undefined : nearLine(player)
+    const line = region && !f.training ? undefined : nearLine(player)
     const controls = controller ? 'Left stick  Move    LT  First person' : 'WASD  Move    Shift  Run'
     const kit = bagAction(f)
     const task = f.kit.transfer
@@ -250,6 +264,7 @@ export function instruments(
       (player.travel.parachute && (controller ? 'Left stick' : 'WASD') + '  Steer parachute') ||
       player.feedback ||
       (player.rappel && player.mode === 'approaching' && 'Clipping in') ||
+      (atGenerator(f) && action + '  Attach tether') ||
       winch ||
       (f.day && rescueHint(f,controller)) ||
       (motion === 'ground' &&
@@ -274,8 +289,8 @@ export function instruments(
           '  Let go') ||
       (player.mode === 'walking' &&
         motion === 'ground' &&
-        !f.region &&
-        atHolds(player.x, player.y, 2.5, 0, f.training) &&
+        (!f.region || f.training) &&
+        atHolds(player.x, player.y, 2.5, f.training) &&
         jump + '  Jump to holds    ↑ ↓  Climb') ||
       (rider && action + '  ' + rider.label + ' · ' + rider.person.profile.name) ||
       bagHint ||
@@ -353,7 +368,9 @@ export function instruments(
       }
       const foot = project(player.x, player.y, player.z)
       const line = player.rappel
-      const point = f.day && !line && !f.rooms?.cut && !task && hose.place === 'pump' ? waypoint(f as WorkingFlight) : undefined
+      const navigating = !line && !f.rooms?.cut && !task && hose.place === 'pump'
+      const point = !navigating ? undefined : f.day ? waypoint(f as WorkingFlight) :
+        lesson?.onFoot ? { ...lesson.site, label: lesson.site.name, bearing: false } : undefined
       const home = line ? project(line.x, line.y, lineEnd(line)) :
         point ? project(point.x,point.y,point.z+.67) : project(f.x, f.y, f.z + 1.45)
       const dx = home.x - foot.x,
@@ -364,7 +381,8 @@ export function instruments(
         (dy > 0 ? h - (moving ? 84 : 60) - foot.y : foot.y - (point ? 112 : 68)) / Math.abs(dy),
       )
       if (scale > 0 && scale < 1 && !near && !f.rooms?.cut && motion !== 'rappel' && !player.travel.parachute) {
-        c.translate(foot.x + dx * scale, foot.y + dy * scale)
+        const x = foot.x + dx * scale, y = foot.y + dy * scale
+        c.translate(x, f.training ? Math.max(y, belowCoach(w, h, x)) : y)
         c.fillStyle = '#0c201fee'
         c.beginPath()
         c.roundRect(-span, -14, span*2, 28, 6)
@@ -389,6 +407,7 @@ export function instruments(
   }
   const onGround = f.pilot.mode !== 'seated'
   const observer = onGround ? f.pilot : f
+  if (lesson && !overview && !onGround) trainingMarker(c, v, f, lesson)
   const gap = v.clearance,
     p = project(f.x, f.y, f.z - gap),
     speed = Math.hypot(f.vx, f.vy)
@@ -397,7 +416,9 @@ export function instruments(
     white = '#fff7df'
   const climb = Math.abs(f.vz) < 0.05 ? 0 : f.vz
   const rate = (climb > 0 ? '+' : '') + climb.toFixed(1) + ' m/s'
-  const rateColor = climb < -hardLandingRate ? '#ff806a' : climb < -bounceRate ? amber : mint
+  const onApproach = onFinal(f, lesson)
+  const tooFast = onApproach ? climb <= -softLandingLimits.descent : climb < -bounceRate
+  const rateColor = climb < -hardLandingRate ? '#ff806a' : tooFast ? amber : mint
   c.lineJoin = 'round'
   c.lineCap = 'round'
   function stroke(color: string, width: number) {
@@ -408,12 +429,24 @@ export function instruments(
     c.lineWidth = width
     c.stroke()
   }
+  const cargo = f.cargo
+  if (cargo?.line && !onGround) {
+    const floor = f.ground(cargo.x, cargo.y)
+    const mark = project(cargo.x, cargo.y, floor)
+    c.save()
+    c.translate(mark.x, mark.y)
+    c.scale(1, v.sin)
+    c.beginPath()
+    c.arc(0, 0, 22, 0, Math.PI * 2)
+    stroke(inDropZone(cargo) ? mint : amber, 2)
+    c.restore()
+  }
   const centre = project(f.x, f.y, f.z + 1.45)
   if (gap > 0.35 && gap < 26 && speed < 14) {
     c.save()
     // In Follow the tail can sit between the mast and the footprint.
     // Keep the drift cue clear of the projected tail even while banking.
-    const [dx, dy, dz] = basis(f.yaw, f.pitch, f.roll)(-6.7, 0, -0.2)
+    const [dx, dy, dz] = basis(f.yaw, f.pitch, f.roll)(f.aircraft.tail - 0.29, 0, -0.2)
     const tail = project(f.x + dx, f.y + dy, f.z + 1.45 + dz)
     const separation = p.y - Math.max(centre.y, tail.y)
     c.globalAlpha =
@@ -494,7 +527,7 @@ export function instruments(
       ['COLLECTIVE', Math.round(f.lever * 100) + '%', f.lever > 0.8 ? amber : white],
       ['ROTOR RPM', Math.round(f.rpm * 100) + '%', f.rpm < 0.98 ? amber : white],
       ['CLIMB', rate, rateColor],
-      ['SPEED', speed.toFixed(1) + ' m/s', white],
+      ['SPEED', speed.toFixed(1) + ' m/s', onApproach && speed >= softLandingLimits.speed ? amber : white],
       [
         'HEADING',
         String(Math.round((((f.yaw * 180) / Math.PI + 90) % 360) + 360) % 360).padStart(3, '0') + '°',
@@ -512,7 +545,7 @@ export function instruments(
       text(value, x, -30, 18, color)
     })
     for (const [x, value, mark, color] of [
-      [-225, f.lever, hoverLever(payload(f, passengers)), amber],
+      [-225, f.lever, hoverLever(payload(f, passengers)) + slingTrim(f), amber],
       [-45, clamp(0.5 + climb / 14, 0, 1), 0.5, rateColor],
       [225, fuel / tankLitres, reserveLitres / tankLitres, fuelColor],
     ] as const) {
@@ -532,7 +565,7 @@ export function instruments(
     }
   }
   c.restore()
-  const target = sites[destination]
+  const target = lesson?.site ?? sites[destination]
   const landed = f.grounded && f.touchdown > 0
   const portrait = w < 540
   const bottom = h - 90 * size
@@ -549,9 +582,9 @@ export function instruments(
     let top = portrait ? 92 : h < 530 ? 52 : 64
     if (overview && portrait) top = Math.max(top, mapBottom + 8)
     else if (overview && compact) top = h < 520 ? 101 : 138
-    verticalInstrument(c, v, centre, top, climb, rate, rateColor)
+    verticalInstrument(c, v, centre, top, climb, rate, rateColor, f.aircraft.rotor, onApproach)
   }
-  if (target && !notice && !f.stopped && (!landed || overview || !compact)) {
+  if ((!lesson || overview) && target && !notice && !f.stopped && (!landed || overview || !compact)) {
     const dx = target.x - observer.x,
       dy = target.y - observer.y,
       dist = Math.hypot(dx, dy)
@@ -562,12 +595,12 @@ export function instruments(
       const short = h < 520 && !portrait
       // Keep the compact destination clear of the height tape throughout
       // the climb. The full chart needs the left side while held open.
-      const x = portrait ? w / 2 : compact && !overview ? 115 : w - 115
+      const x = portrait ? w / 2 : compact && !overview && !f.training ? 115 : w - 115
       const y = portrait ? bottom - 39 : !compact ? h - 54 : short ? 71 : 98
       if (w > 540 || overview) {
         panel(x - 98, y - (short ? 22 : 32), 196, short ? 44 : 64)
         text(target.name, x + 18, y - (short ? 3 : 6), 13)
-        text(Math.round(dist) + ' m   ' + (controller ? 'X + Y' : 'M'), x + 18, y + (short ? 13 : 15), 11, '#a9bdb5')
+        text(Math.round(dist) + (lesson ? ' m' : ' m   ' + (controller ? 'X + Y' : 'M')), x + 18, y + (short ? 13 : 15), 11, '#a9bdb5')
         c.save()
         c.translate(x - 73, y)
         c.rotate(angle)
@@ -663,7 +696,8 @@ export function instruments(
         c.fillStyle = '#102321'
         c.fill()
         c.stroke()
-        if (target?.surface === 'grass' || target?.surface === 'gravel') {
+        if (lesson?.gate) text(String(lesson.gate), x, y + 4, 11, amber)
+        else if (target?.surface === 'grass' || target?.surface === 'gravel' || lesson && !sites.includes(lesson.site)) {
           c.beginPath()
           c.arc(x, y, 3, 0, Math.PI * 2)
           c.fillStyle = amber
@@ -703,6 +737,11 @@ export function instruments(
     c.fill()
     c.restore()
   }
+  if (cargo?.line && !onGround && !danger && !hint) {
+    const height = Math.max(0, cargo.z - f.ground(cargo.x, cargo.y))
+    const status = cargo.grounded ? 'On ground' : height.toFixed(1) + ' m clear'
+    return { text: 'Generator · ' + status + '    ' + (controller ? 'A / ×' : 'Q') + '  Release tether' }
+  }
   if (danger || hint) return {
     text: danger || hint,
     tone: danger || f.engine.cutoffTime
@@ -710,11 +749,97 @@ export function instruments(
       : f.engine.stage === 'flameout' || idleCollectiveRaised(f) ? 'warning' : undefined,
   }
   if (!landed || overview || onGround) return
-  const pad = sites.find((p) => Math.hypot(p.x - f.x, p.y - f.y) < 5.5)
+  const pad = sites.find((p) => p === townGreen ? onGreen(f.x, f.y) : Math.hypot(p.x - f.x, p.y - f.y) < 5.5)
   return {
     text: (pad?.name ?? 'Off field') + '  ·  ' + (f.softLanding ? 'Soft landing' : 'Landed') +
       '  ' + f.landingRate.toFixed(1) + ' m/s',
     detail: 'Drift ' + f.landingSpeed.toFixed(1) + ' m/s   Tilt ' + Math.round((f.landingTilt * 180) / Math.PI) + '°',
     softLanding: f.softLanding,
   }
+}
+
+// Keep bearings clear of the instructor in the upper left on both
+// the walking and flight cameras.
+function belowCoach(w: number, h: number, x: number) {
+  return x < Math.min(420, w * 0.37 + 98) ? (h < 540 || w <= 850 ? 141 : 178) : 84
+}
+
+// Project the course mark through the same camera as the aircraft. At
+// close range leave the middle open for the drift and descent instruments.
+function trainingMarker(c: CanvasRenderingContext2D, v: View, f: Flight, mark: SchoolMark) {
+  const { site, radius, gate, floor = 0 } = mark
+  const { w, h, project } = v
+  const dx = site.x - f.x, dy = site.y - f.y
+  const distance = Math.hypot(dx, dy)
+  const a = project(site.x, site.y, site.z + floor)
+  const onScreen = a.x > 0 && a.y > 0 && a.x < w && a.y < h
+  c.save()
+  c.lineWidth = 2.5
+  c.strokeStyle = '#ffcd61'
+  c.shadowColor = '#122622'
+  c.shadowBlur = 2
+  if (onScreen) {
+    c.save()
+    c.beginPath()
+    c.rect(0, 0, w, h - 90)
+    c.clip()
+    // Set the circuit ring at the lowest passing altitude. Four short
+    // posts connect it to its ground track, leaving the approach open.
+    if (gate) {
+      c.save()
+      c.strokeStyle = '#fff6d4aa'
+      c.lineWidth = 1.5
+      c.setLineDash([3, 5])
+      c.beginPath()
+      for (let j = 0; j < 4; j++) {
+        const x = site.x + radius * Math.cos(j * Math.PI / 2)
+        const y = site.y + radius * Math.sin(j * Math.PI / 2)
+        const foot = project(x, y, site.z), top = project(x, y, site.z + floor)
+        c.moveTo(foot.x, foot.y)
+        c.lineTo(top.x, top.y)
+      }
+      c.stroke()
+      c.restore()
+    }
+    c.beginPath()
+    for (let i = 0; i < 64; i++) {
+      const angle = i * Math.PI / 32
+      const p = project(site.x + radius * Math.cos(angle), site.y + radius * Math.sin(angle), site.z + floor + 0.05)
+      if (!i || !gate && i % 8 === 0) c.moveTo(p.x, p.y)
+      else c.lineTo(p.x, p.y)
+    }
+    if (gate) {
+      c.closePath()
+      c.fillStyle = '#ffcd6112'
+      c.fill()
+    }
+    c.stroke()
+    c.restore()
+  }
+  if (distance > 7) {
+    const bearing = v.groundVector(dx, dy)
+    const angle = Math.atan2(bearing.y, bearing.x)
+    const cos = Math.cos(angle), sin = Math.sin(angle)
+    const extent = Math.min((w * 0.5 - 94) / Math.abs(cos), (h * 0.46 - 110) / Math.abs(sin))
+    const x = onScreen ? clamp(a.x, 86, w - 86) : w * 0.5 + extent * cos
+    const top = belowCoach(w, h, x)
+    const y = clamp(onScreen ? a.y - 36 : h * 0.48 + extent * sin, top, h - 130)
+    c.translate(x, y)
+    c.fillStyle = '#102724ef'
+    c.beginPath()
+    c.roundRect(-81, -14, 162, 28, 6)
+    c.fill()
+    c.font = 'bold 12px system-ui'
+    c.textAlign = 'center'
+    c.fillStyle = '#ffdc89'
+    c.fillText((gate ? gate + ' · ' : '') + site.name + ' · ' + Math.round(distance) + ' m', 9, 4, 133)
+    c.translate(-65, 0)
+    c.rotate(angle)
+    c.beginPath()
+    c.moveTo(-4, -6)
+    c.lineTo(4, 0)
+    c.lineTo(-4, 6)
+    c.stroke()
+  }
+  c.restore()
 }

@@ -24,27 +24,15 @@ import { bridgeSurface } from './footbridge.ts'
 import { besideTrack, canyonForest } from './canyonForest.ts'
 import { granite } from './granite.ts'
 import { pitches } from './cliffRoutes.ts'
-import { cottages, dam, lakeDocks, lakePad, moorings, cottagePorch, porchPillars, upstream, walks, west } from './lake.ts'
+import { cottages, dam, lakeDocks, lakePad, lakePads, southPad, moorings, cottagePorch, porchPillars, upstream, walks, west } from './lake.ts'
 import { roofHeight } from './buildings/roofHeight.ts'
 import { buildings } from './buildings/inventory.ts'
 export { boundary, bank, creek, dam, west, east }
 export const canyonRock = granite(randomStream(715))
 
 export const terrainHeight = surveyHeight
-// The training ground is a separate use of this survey. Its small ridge
-// and overhead traverse do not change the flying surface in Blackwood.
-export function trainingTerrain(x: number, y: number) {
-  return y >= 32 && y < 44 && x >= 8 && x < 24 ? ridgeHeight(x, y) : surveyHeight(x, y)
-}
-export function trainingGround(x: number, y: number, fromZ = Infinity) {
-  if (fromZ >= span.h - 0.28 && Math.abs(y-span.y)<=span.d && Math.abs(x-span.x)<=span.w) return span.h
-  return y >= 32 && y < 44 && x >= 8 && x < 24 ? ridgeHeight(x,y) : ground(x,y,fromZ)
-}
 export function soilUnder(p: { parking?: Parking }) {
-  return p.parking?.training ? trainingSoil : naturalGround
-}
-export function trainingSoil(x: number, y: number) {
-  return y >= 32 && y < 44 && x >= 8 && x < 24 ? ridgeHeight(x,y) : naturalGround(x,y)
+  return p.parking?.training ? ridgeHeight : naturalGround
 }
 
 // Solid terrain along a camera sightline, including the climbable faces.
@@ -137,7 +125,7 @@ function porchHeight(h: number, offset: number) {
 // The rim, opening and posts serve both the reaching hands and
 // the camera looking under them. No position search scans the mesh.
 export function coverAt(x: number, y: number, training = false) {
-  if (training && Math.abs(y - span.y) <= span.d + 1e-7 && Math.abs(x-span.x)<=span.w) return crossing
+  if (training) return Math.abs(y - span.y) <= span.d + 1e-7 && Math.abs(x - span.x) <= span.w ? crossing : undefined
   for (const b of inTown(x, y) ? awnings : verandas) {
     if (Math.abs(x - b.x) > b.width / 2) continue
     const d = (y - b.front) * b.direction
@@ -150,6 +138,7 @@ export function coverHeight(x: number, y: number, training = false) {
   return b ? b.back - ((b.back - b.lip) * Math.abs(y - b.front)) / b.depth : 0
 }
 
+export const townGreen: Site = { x: 363, y: 94, z: 0, name: 'Town green', surface: 'grass', corners: true }
 export const pads: Site[] = [
   { x: 0, y: 0, z: 0, name: 'Riverside' },
   { x: 6, y: -76, z: 0, name: 'Mill yard', surface: 'gravel' },
@@ -157,7 +146,7 @@ export const pads: Site[] = [
   { x: -85, y: 60, z: 0, name: 'Riverside hospital' },
   lookout,
   { x: 18, y: 111, z: 0, name: 'Stockyard', surface: 'grass' },
-  { x: 363, y: 94, z: 0, name: 'Town green', surface: 'grass' },
+  townGreen,
   { x: -677, y: 54, z: 0, name: 'Dam works', surface: 'gravel', corners: true },
   { x: 32, y: -495, z: 0, name: 'Logging camp', surface: 'gravel' },
   { x: 12, y: 503, z: 0, name: 'South muster', surface: 'grass' },
@@ -165,6 +154,7 @@ export const pads: Site[] = [
   lakePad,
   freightPad,
   landing,
+  southPad,
 ]
 const inYards = (x:number,y:number) => y>14 && y<137 && (x< -16 && x> -142 || x>35 && x<61 || x>601 && x<620) || (x>265 && x<415 && y>85 && y<170)
 // The two farm kitchens have a lower return roof off the main range.
@@ -177,8 +167,7 @@ export function verandaPosts(x: number, w: number) {
   return [0, 1, 2, 3].map((i) => x - w / 2 + (w * i) / 3 + 0.06)
 }
 
-export const porchDoor = (use: string) =>
-  ['cottage', 'bunkhouse', 'surgery', 'bakery', 'store', 'mess', 'ferryman', 'wharf'].includes(use)
+export { porchDoor } from './buildings/glazing.ts'
 export const doorCap = { height: 2.41, depth: 0.34, width: 1.78 }
 
 export const clinicCover = { width: 6, depth: 2.9, thickness: 0.18, post: 2.8 }
@@ -494,7 +483,7 @@ export function nearbySolids(x: number, y: number, visit: SolidVisitor, parking:
   const local = bins.get(Math.floor(x / 24) * 512 + Math.floor(y / 24))
   if (local)
     for (const b of local) {
-      if (b.training && !parking.training) continue
+      if (!!b.training !== parking.training) continue
       if ('canopy' in b || ('pillar' in b && b.pillar)) continue
       if (b.bay) {
         if (parking.mask & (1 << b.bay.index)) continue
@@ -502,6 +491,7 @@ export function nearbySolids(x: number, y: number, visit: SolidVisitor, parking:
         visit(b.x, b.y, b.w, b.bay.width, base + vehicleDeck(b.bay, b.bay.c*(x - b.x), b.bay.c*(y - b.y)))
       } else visit(b.x, b.y, b.w, b.d, b.h)
     }
+  if (parking.training) return
   if (upstream(x) || inYards(x,y)) for (const l of upstream(x) ? cottages : homes) {
     if (Math.abs(x - l.x) > 10 || Math.abs(y - l.y) > 10) continue
     const b = buildings[l.id]
@@ -613,7 +603,7 @@ export function obstruction(x: number, y: number, margin = 0, parking?: Parking 
   let h = 0
   if (local)
     for (const b of local) {
-      if (b.training && !parking?.training) continue
+      if (!!b.training !== !!parking?.training) continue
       // The low mooring caps constrain individual limbs. The jetty
       // deck already supplies the aircraft's broad contact surface.
       if ('walkOnly' in b && b.walkOnly) continue
@@ -705,7 +695,7 @@ export function deckHeight(
   let z = parking?.truck ? pickupDeck(parking.truck, x, y, margin) : 0
   if (local)
     for (const b of local) {
-      if (b.training && !parking?.training) continue
+      if (!!b.training !== !!parking?.training) continue
       const a = x - b.x,
         lateral = y - b.y
       // A drop off a vehicle has to clear its deck. Even when that
@@ -763,11 +753,12 @@ export function streetGround(x: number, y: number, stride = 0) {
 }
 
 export function walkingHeight(x: number, y: number, fromZ: number, parking?: Parking, stride = 0) {
-  const base = beach(
-    x,
-    y,
-    deckHeight(x, y, 0, false, parking) || (parking?.training ? trainingGround : ground)(x, y, fromZ) || pavementHeight(x, y, stride),
-  )
+  const deck = deckHeight(x, y, 0, false, parking)
+  if (parking?.training) {
+    const canopy = coverHeight(x, y, true)
+    return (fromZ >= canopy - 0.28 && canopy) || deck || ridgeHeight(x, y)
+  }
+  const base = beach(x, y, deck || ground(x, y, fromZ) || pavementHeight(x, y, stride))
   if (fromZ < shopCover.lip - 0.28 || !inTown(x, y)) return base
   const top = coverHeight(x, y)
   return top > base && top <= fromZ + 0.28 ? top : base
@@ -957,7 +948,7 @@ function forest() {
       const shelter = Math.sin(0.037 * x - 0.046 * y) + Math.cos(0.053 * y + 0.017 * x) +
         0.6 * Math.cos(0.18 * x - 0.119 * y)
       if (occupied.has(key) || z > 54 + 15 * shelter || Math.abs(y - dam.y) < 52 && x > dam.x - 40) continue
-      if (Math.hypot(x - lakePad.x, y - lakePad.y) < 20 ||
+      if (lakePads.some(p => Math.hypot(x - p.x, y - p.y) < 20) ||
           cottages.some((c) => Math.abs(c.x - x) < buildings[c.id].width / 2 + 4 &&
             Math.abs(c.y - y) < buildings[c.id].depth / 2 + 5) ||
           walks.some(path => path.some(([a,b], k) => {

@@ -18,10 +18,10 @@ export function bagModel(MeshType: new () => Mesh, freight?: Parcel) {
     for (const s of [-1,1]) m.box(-.076,s*.244-.004,.196,.152,.008,.04,0x694328)
     return m
   }
-  if (freight === 'shears') {
+  if (freight === 'shears' || freight === 'bolts') {
     // Low enamel tool chest with a folded handle.
     panels(m, [[-.147,.147,.228,0,.016],[-.154,.154,.239,.176,.016],
-      [-.154,.154,.239,.222,.016],[-.105,.105,.208,.27,.018]], [0xb73220,0x742c23,parcels.shears.color])
+      [-.154,.154,.239,.222,.016],[-.105,.105,.208,.27,.018]], [freight === 'bolts' ? 0x31766f : 0xb73220,0x343d40,parcels[freight].color])
     m.box(-.022,-.087,.27,.044,.174,.019,0x343d40)
     for (const s of [-1,1]) m.box(-.075,s*.24-.02,.17,.15,.04,.05,0xb8b6a2)
     return m

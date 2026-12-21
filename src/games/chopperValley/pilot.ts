@@ -1,3 +1,4 @@
+import { attachTether } from './tether.ts'
 import { collapseTime } from './parachute.ts'
 import { fromPump, handleHose, reach } from './hose.ts'
 import { helpHiker } from './rescue.ts'
@@ -151,9 +152,11 @@ function stepAround(
     if (!p.rappel && Math.abs(p.x - f.x) < 9 && Math.abs(p.y - f.y) < 9) {
       const c = Math.cos(f.yaw),
         s = Math.sin(f.yaw)
-      hull(f.x, f.y, c, s, -1.95, 2.61, 1)
-      hull(f.x, f.y, c, s, -6.76, -1.93, 0.491)
+      hull(f.x, f.y, c, s, f.aircraft.aft, f.aircraft.nose, 1)
+      hull(f.x, f.y, c, s, f.aircraft.tail - 0.35, f.aircraft.aft + 0.02, 0.491)
     }
+    const q = f.cargo
+    if (q && p.z < q.z + 1.55 && p.z + 1.8 > q.z) hull(q.x, q.y, 1, 0, -1.2, 1.2, 0.8)
     const d = f.truck
     if (!f.region && p.z < d.z + 0.66 && Math.abs(p.x - d.x) < 4.5 && Math.abs(p.y - d.y) < 4.5)
       hull(d.x, d.y, d.c, d.s, -2.16, 2.16, 0.95)
@@ -359,7 +362,7 @@ function handleBag(f: Flight, input: Controls, dt: number) {
   p.travel.crouch *= Math.exp(-dt / 0.084)
   t.elapsed += dt
   if (!t.time && !lineUp(f, t, dt)) {
-    if (t.elapsed > 2.25 || input.walk?.drop) {
+    if (t.elapsed > (t.action === 'load' || t.action === 'unload' ? 4 : 2.25) || input.walk?.drop) {
       if (t.action === 'put') bag.shelf = 0
       bag.transfer = null
     }
@@ -379,7 +382,7 @@ export const crossingTime = cross + 0.57
 
 export function updatePilot(f: Flight, input: Controls, dt: number, passengers: number) {
   const p = f.pilot
-  if (!f.region && (f.parking.mask || p.mode === 'walking')) p.parking = f.parking
+  if ((!f.region || f.training) && (f.parking.mask || p.mode === 'walking')) p.parking = f.parking
   const t = p.travel
   if (t.releasedCanopy && (t.releasedCanopy.age += dt) >= collapseTime) t.releasedCanopy = null
   t.canopyView = Math.max(0, Math.min(1, t.canopyView + (t.parachute ? dt / 0.61 : -dt / 1.24)))
@@ -419,6 +422,7 @@ export function updatePilot(f: Flight, input: Controls, dt: number, passengers: 
         input = { ...input, walk: { x: 0, y: 0 } }
       else p.travel.releaseLine = false
     }
+    if (input.interact && f.cargo && attachTether(f)) return
     if (input.interact && handlePassenger(f)) return
     if (handleHose(f, !!input.interact, dt, lineUp)) return
     if (f.hose.place === 'pump' && handleBag(f, input, dt)) return
@@ -438,7 +442,18 @@ export function updatePilot(f: Flight, input: Controls, dt: number, passengers: 
   if (updateTruck(f, input, dt, lineUp)) return
   if (p.mode !== 'walking') p.travel.held = !!input.walk?.jump
   if (door && p.mode === 'seated') {
-    const line = parked ? undefined : rig(f)
+    if (f.cargo?.line) {
+      p.feedback = 'Release the tether before leaving the cockpit'
+      p.clock = 2
+      return
+    }
+    let line = parked ? undefined : rig(f)
+    if (!line && f.autoHover && f.cargo) {
+      // The generator can occupy one skid's landing patch.
+      p.side *= -1
+      line = rig(f)
+      if (!line) p.side *= -1
+    }
     if (line) {
       p.rappel = line
       p.z = line.top
@@ -474,7 +489,7 @@ export function updatePilot(f: Flight, input: Controls, dt: number, passengers: 
       }
     }
   } else if (door && p.mode === 'walking' && p.travel.mode === 'ground' && nearDoor(f)) {
-    if (f.rider && f.rider.mode !== 'riding') {
+    if (f.rider && (f.rider.truck || f.rider.mode !== 'riding')) {
       p.feedback = 'Wait for the passenger'
       p.messageUntil = f.time + 1.2
       return

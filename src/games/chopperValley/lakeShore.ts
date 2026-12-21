@@ -1,6 +1,6 @@
 import type { Cell } from './geometry.ts'
 import { dinghy } from './boats.ts'
-import { dam, lakeDocks, lakePad, moorings } from './lake.ts'
+import { dam, lakeDocks, lakePad, lakePads, moorings } from './lake.ts'
 import { stone, tussock } from './scenery.ts'
 import { alongPath, randomStream, terrainHeight } from './valley.ts'
 
@@ -60,7 +60,7 @@ export function lakeShore(cell: Cell) {
     const x = -1420 + rand() * 628, y = -296 + rand() * 584
     const z = terrainHeight(x, y)
     if (alongPath(x,y) || z < dam.pool - 0.48 || z > dam.pool + 2.2) continue
-    if (Math.hypot(x - lakePad.x, y - lakePad.y) < 9) continue
+    if (lakePads.some(p => Math.hypot(x - p.x, y - p.y) < 9)) continue
     if (lakeDocks.some((d) => x > d.left - 3 && x < d.right + 4 && Math.abs(y - d.shore) < 25)) continue
     const r = 0.24 + rand() ** 2 * 0.96
     const patch = Math.cos(0.079 * x + 0.117 * y) + 0.64 * Math.sin(0.26 * x - 0.074 * y)

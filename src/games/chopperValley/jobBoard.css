@@ -136,6 +136,13 @@
 .valley-order svg {
   flex-shrink: 0;
 }
+.valley-flight-rules {
+  display: grid;
+  gap: 6px;
+  margin-top: 15px;
+  padding-top: 14px;
+  border-top: 1px solid #203d3642;
+}
 .valley-book-buttons {
   margin-top: auto;
   flex-wrap: wrap;

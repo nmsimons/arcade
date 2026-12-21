@@ -5,7 +5,7 @@ import { ridge, scrambleRidge } from './practiceRidge.ts'
 import type { Cell, Mesh } from './geometry.ts'
 import type { Point } from './flight.ts'
 
-// Riverside rescue yard. The vehicle joins the normal parking survey,
+// Flight school gym. The vehicle joins the normal parking survey,
 // the apron and roofs use the same world units as the collision field.
 export const practiceCar = { training: true, x: 1.55, y: 15.67, length: 4, color: 0xf0d49d }
 export const tower = { x: 1.55, y: 24.25, w: 2.04, d: 1.97, h: 5.15, deck: true }
@@ -79,13 +79,11 @@ const climbs = [
   },
   { x: cliff.x, y: cliff.y + cliff.d, w: cliff.w - 0.3, normal: -1, face: cliffFace, bottom: 0 },
 ]
-// The follow camera can project lateral travel to the face. Physical
-// contact and HUD prompts always use the current position.
-export function atHolds(px: number, py: number, reach: number, drift = 0, training = false) {
+export function atHolds(px: number, py: number, reach: number, training = false) {
   if (px <= 650 && !training) return
   for (const site of px > 650 ? pitches : climbs) {
     const gap = (site.y - py) * site.normal
-    if (gap >= -0.018 && gap <= reach && Math.abs(px + drift * gap - site.x) < site.w) return site
+    if (gap >= -0.018 && gap <= reach && Math.abs(px - site.x) < site.w) return site
   }
 }
 export const practiceRope = {

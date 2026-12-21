@@ -1,7 +1,7 @@
 import { partnerPose } from './rescueRope.ts'
 import { drawProp, workingPose, type HandProp } from './chores.ts'
 import type { Cord } from './cord.ts'
-import { courseLines, hangingLines, swingLine } from './swing.ts'
+import { gymRopes, hangingLines, swingLine } from './swing.ts'
 import { pads, signalMast, type ContactPlane } from './valley.ts'
 import type { View } from './view.ts'
 import { inFrame, localScale } from './visibility.ts'
@@ -733,12 +733,12 @@ export function climbingLine(m: Mesh, line: Line, swing: number,body?:Cord) {
 
 // Unoccupied lines are baked once, even when a different line is
 // swinging nearby. Only lines with moving particles rebuild their mesh.
-const atRest = new WeakMap<(typeof courseLines)[number] | Point, Float32Array>()
+const atRest = new WeakMap<(typeof gymRopes)[number] | Point, Float32Array>()
 export function yardLines(m: Mesh, f: Flight, view?: View) {
-  if (f.region) return
+  if (f.region && !f.training) return
   const t = f.pilot.travel
   const eye = f.pilot.focus ? f.pilot : f
-  for (const line of f.training ? courseLines : hangingLines) {
+  for (const line of f.training ? gymRopes : hangingLines) {
     if (line === t.line || (eye.x - line.x) ** 2 + (eye.y - line.y) ** 2 > 116 ** 2) continue
     const body = t.cords.length ? t.cords.find((r) => r.line === line) : undefined
     const half = line.top * 0.5
@@ -781,15 +781,19 @@ function pack() {
   return m
 }
 
-export function activity(m: Mesh, f: Flight, wind: number, view?: View, roomsOnly = false) {
+export function activity(m: Mesh, f: Flight, wind: number, view?: View, roomsOnly = false, level = f.rooms?.level) {
   const density = m.pixelsPerMetre
   for (const person of f.staff) {
     const { x, y, z, yaw, jacket, index } = person
     if (view && !inFrame(view, x, y, z + 0.9, 3)) continue
     const j = person.trip
-    if (roomsOnly && !j?.inside && !f.rooms?.contains(x, y, z)) continue
-    if (j?.inside && (f.rooms?.showing?.lot !== j.inside ||
-      (f.rooms.level !== j.level && (j.stairs === undefined || Math.abs(f.rooms.level - j.stairs - 0.5) > 0.5)))) continue
+    if (roomsOnly && !j?.inside && (level !== f.rooms?.level || !f.rooms?.contains(x, y, z))) continue
+    if (j?.inside) {
+      if (f.rooms?.showing?.lot !== j.inside) continue
+      // A person on the connecting flight is visible from either landing.
+      // Everyone else, including their shadow, stays on their own floor.
+      if (level !== j.level && (j.stairs === undefined || (j.stairs !== level && j.stairs + 1 !== level))) continue
+    }
     if (view) m.pixelsPerMetre = density * localScale(view, x, y, z)
     worker(
       m,

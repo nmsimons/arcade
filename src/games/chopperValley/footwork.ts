@@ -140,10 +140,14 @@ export function hillPace(p: Walker, x: number, y: number, airborne = false) {
   let pace = 1 / Math.sqrt(1 + 2.8 * rise ** 2 + 0.55 * rise ** 4 + 0.56 * cross ** 2)
   // A sprint can eat up a second stride while we are braking.
   // Only probe open ground. A room's height field includes roofs.
-  if (!airborne && pace > 0.36 && !p.tread && !p.floor && !onBank(p.x, p.y)) {
-    const ledge = sample(p.x + 1.83 * x, p.y + 1.83 * y)
-    const pitch = Math.abs((ledge - p.z - 0.86 * next) / 0.97)
-    pace = Math.min(pace, 1 - 0.61 * ease((pitch - 0.38) / 0.66))
+  if (!airborne && pace > 0.36 && !p.tread) {
+    const field = p.parking?.training
+    const slope = field ? soilUnder(p) : sample
+    if (field ? Math.abs(slope(p.x, p.y) - p.z) < 0.04 : !p.floor && !onBank(p.x, p.y)) {
+      const ledge = slope(p.x + 1.83 * x, p.y + 1.83 * y)
+      const pitch = Math.abs((ledge - p.z - 0.86 * next) / 0.97)
+      pace = Math.min(pace, 1 - 0.61 * ease((pitch - 0.38) / 0.66))
+    }
   }
   // Above a walking grade the next hold sets the pace. Side steps
   // need more time on the supporting boot to clear the other ankle.

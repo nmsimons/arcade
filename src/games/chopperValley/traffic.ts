@@ -151,6 +151,7 @@ export type Vehicle = ReturnType<typeof createDrive> & {
   height: number
 }
 type World = {
+  rider?: { truck?: boolean; mode: string } | null
   parking?: import('./parking.ts').Parking
   staff?: { crossing: boolean; along: number }[]
   truck?: { x: number; y: number; z: number; c: number; s: number; speed: number; side?: number }
@@ -408,6 +409,9 @@ function driver(f: World, i: number, kind: RoadKind, dt: number) {
   ) {
     pedestrian = Math.min(pedestrian, doorClearance(car, path, truck, truck.side))
   }
+  if (truck && f.rider?.truck && (f.rider.mode === 'boarding' || f.rider.mode === 'leaving') &&
+      Math.abs(truck.z - car.z) < 2)
+    pedestrian = Math.min(pedestrian, doorClearance(car, path, truck, 1))
   const pickup =
     truck && Math.abs(truck.z - car.z) < 2 ? laneClearance(car, path, truck.x, truck.y, truck) : Infinity
   let following = Infinity

@@ -29,13 +29,22 @@ function balcony(m: Mesh, x: number, z: number, w: number, paint: number) {
   row(w, Math.ceil(w / 0.23), (u) => m.box(x + u - 0.034, 1.34, z, 0.068, 0.074, 1, paint))
   m.box(x - w / 2, 1.31, z + 0.96, w, 0.15, 0.1, cream)
 }
+// Workshop storage, bathroom screens and lockers need a solid wall
+// behind them. Align the high lights across each service elevation.
+// The inside face uses these exact sill heights and openings.
+function highLight(m: Mesh, x: number, w: number, height: number, floor = 0) {
+  const sill = Math.max(2.18, height - 1.82)
+  windowUnit(m, x, floor + sill, w, Math.min(1.12, height - sill - .33))
+}
+
 function wing(m: Mesh, x: number, y: number, w: number, d: number, h: number, b: Building) {
   at(m, x, y, 0, 0, () => {
     shell(m, w, d, h, b.wall)
     roof(m, w, d, h, 1.75, 'gable', b.wall, b.metal)
     at(m, 0, d / 2, 0, 0, () => {
       entry(m, -1, b.trim)
-      windowUnit(m, 1, 0.94, 1.25, 1.16)
+      if (b.bay) highLight(m, 1, 1.25, h)
+      else windowUnit(m, 1, 0.94, 1.25, 1.16)
     })
     at(m, w / 2, 0, 0, -Math.PI / 2, () => windowUnit(m, 0, 1, 1.6, 1.12))
   })
@@ -232,7 +241,9 @@ function civic(m: Mesh, id: BuildingId, b: Building) {
     for (let i = 0; i < b.floors; i++)
       row(w, Math.floor(w / 3), (x) => {
         if (!i && Math.abs(x) < (school ? 3.6 : 2.2)) return
-        windowUnit(m, x, 0.93 + (i * h) / b.floors, 1.94, 1.78)
+        if (hall || (id === 'hospital' && x > 0 && x < 3 && i))
+          highLight(m, x, 1.94, h / b.floors, (i * h) / b.floors)
+        else windowUnit(m, x, 0.93 + (i * h) / b.floors, 1.94, 1.78)
       })
     if (chapel || school || hall) {
       const span = school ? 6 : 4,
@@ -374,8 +385,12 @@ function returns(m: Mesh, id: BuildingId, b: Building) {
         row(d, n, (x) => {
           if (id === 'cabin' && s === -1) return
           if (s === 1 && (id === 'dairy' || id === 'sawmill') && Math.abs(x + 3) < 3) return
-          if (high) windowUnit(m, x, 1.25, 1.47, h - 2)
-          else if (b.bay) windowUnit(m, x, h - 1.81, 2.14, 1.05, cream)
+          const service = id === 'school' || id === 'surgery' || id === 'wharf' ||
+            (s > 0 && (id === 'mess' || ((id === 'lodge' || id === 'hotel') && (!i || x < 0))))
+          if (id === 'hall') windowUnit(m, x, 2.18, 1.47, h - 2.93)
+          else if (high) windowUnit(m, x, 1.25, 1.47, h - 2)
+          else if (b.bay) highLight(m, x, 2.14, h)
+          else if (service) highLight(m, x, 1.33, h / floors, (i * h) / floors)
           else windowUnit(m, x, (i * h) / floors + 0.92, 1.33, 1.3)
         })
     })
@@ -384,7 +399,11 @@ function returns(m: Mesh, id: BuildingId, b: Building) {
     for (let i = 0; i < floors; i++)
       row(w, Math.floor(w / 3.4), (x) => {
         if ((!i && Math.abs(x) < 1.65) || id === 'kiln') return
-        windowUnit(m, x, 0.94 + (i * h) / floors, 1.55, 1.28)
+        const utilities = ['ward', 'hospital', 'hotel', 'lodge'].includes(id) && x < 0
+        const service = b.bay || (store && !i) || utilities ||
+          ['school', 'surgery', 'hall', 'bunkhouse', 'wharf'].includes(id)
+        if (service) highLight(m, x, 1.55, h / floors, (i * h) / floors)
+        else windowUnit(m, x, 0.94 + (i * h) / floors, 1.55, 1.28)
       })
     if (store) canopy(m, 3, 1.4, 2.76, iron, false)
   })

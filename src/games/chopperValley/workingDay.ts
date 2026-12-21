@@ -1,4 +1,5 @@
-import { initialFlight, rotorRadius, step, type Controls, type Flight } from './flight.ts'
+import { stepCargo, releaseTether } from './tether.ts'
+import { dt, initialFlight, rotorRadius, step, type Controls, type Flight } from './flight.ts'
 import { reserveLitres } from './engine.ts'
 import { inReach } from './hose.ts'
 import { insideTruck } from './pickup.ts'
@@ -9,6 +10,7 @@ import { worldPoint } from './buildings/axes.ts'
 import { walkAt } from './buildings/walking.ts'
 import { sill } from './errands.ts'
 import { fuelBill, money, notify, openDay, takeHome, wakeTime, type Day, type Morning } from './daybook.ts'
+import { checkFlying } from './flyingRules.ts'
 import { bookings, setUpJobs, checkJobs } from './jobs.ts'
 
 export type WorkingFlight = Flight & { day: Day }
@@ -113,11 +115,17 @@ export function tomorrow(f: WorkingFlight, requestRecovery = false): Morning {
 
 export function stepDay(f: WorkingFlight, input: Controls, wind: number) {
   const { engine, day } = f
+  const wasGrounded = f.grounded
   const refuelling = engine.refuelling
   if (f.time < wakeTime) step(f, { lever: 0, forward: 0, right: 0, pedal: 0 }, wind)
-  else step(f, input, wind)
+  else {
+    if (input.releaseCargo) releaseTether(f)
+    step(f, input, wind)
+  }
   if (f.crash) return
+  if (f.cargo) stepCargo(f, dt, wind)
   if (refuelling && !engine.refuelling) notify(day, f.time, 'Fuel today  ·  ' + money(fuelBill(day)))
+  checkFlying(f, wasGrounded)
   if (day.dusk !== null) return
   if (day.finished == null) checkJobs(f)
   if (day.finished != null) {

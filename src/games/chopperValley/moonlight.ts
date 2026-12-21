@@ -1,4 +1,6 @@
 import { buildings, type Lot } from './buildings/inventory.ts'
+import { worldPoint } from './buildings/axes.ts'
+import { walkAt } from './buildings/walking.ts'
 import { lamps } from './townPaving.ts'
 import { dam, poolEdge } from './lake.ts'
 import { lakeBuildings, lots } from './lakeBuildings.ts'
@@ -23,18 +25,33 @@ const lighted = new Set([
 ])
 const buildingUse = (lot: Lot) => lot.envelope?.use ?? lot.id
 
-// Only the room under the lifted roof is visible. Include the people inside
-// in the same light without lighting the veranda or the rest of the street.
-const litRooms = new Map<object, [number, number, number, number]>()
-const dark: [number, number, number, number] = [0, 0, 0, 0]
-for (const lot of lots) {
-  if (!lighted.has(buildingUse(lot))) continue
-  const { width, depth } = lot.envelope ?? buildings[lot.id]
-  const across = Math.abs(Math.sin(lot.turn)) > 0.5
-  litRooms.set(lot, [lot.x, lot.y, (across ? depth : width) / 2, (across ? width : depth) / 2])
-}
-export function roomLight(lot?: object) {
-  return lot ? (litRooms.get(lot) ?? dark) : dark
+// The shop can be dark from the street and still have a work light
+// when someone goes in. The occupied interior includes the whole floor,
+// including the farmhouse kitchen wing. Cache its bounds on first entry.
+type LightBounds = [number, number, number, number]
+const litRooms = new Map<object, LightBounds>()
+const dark: LightBounds = [0, 0, 0, 0]
+export function roomLight(key?: object): LightBounds {
+  if (!key) return dark
+  const cached = litRooms.get(key)
+  if (cached) return cached
+  const lot = lots.find(l => l === key)
+  if (!lot) return dark
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity
+  for (const slab of walkAt(lot)(0).floor.slabs) {
+    for (const sx of [-1, 1])
+      for (const sy of [-1, 1]) {
+        const { x, y } = worldPoint(lot, slab.x + sx * slab.w / 2, slab.y + sy * slab.d / 2)
+        x0 = Math.min(x0, x)
+        x1 = Math.max(x1, x)
+        y0 = Math.min(y0, y)
+        y1 = Math.max(y1, y)
+      }
+  }
+  // Coordinates are wall centrelines. Include the cap and window sills.
+  const bounds: LightBounds = [(x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2 + 0.14, (y1 - y0) / 2 + 0.14]
+  litRooms.set(lot, bounds)
+  return bounds
 }
 const panes = new Set([0x27434d, 0x345264, 0x31515a, 0x2c4649, 0x274453])
 const transoms = new Set([0x52717a, 0x668b97, 0x54737a, 0x587682])
@@ -49,13 +66,17 @@ export const moonBuildings = {
     for (const [key, [first, end]] of tile.facades!) {
       const lot = key as Lot
       const use = buildingUse(lot)
-      if (!lighted.has(use)) continue
+      const flat = use === 'bakery' || use === 'hardware'
+      if (!lighted.has(use) && !flat) continue
       for (let k = first * 5; k < end * 5; k += 15) {
         const top = transoms.has(d[k + 3])
         if (!top && !panes.has(d[k + 3])) continue
         const x = (Math.min(d[k], d[k + 5], d[k + 10]) + Math.max(d[k], d[k + 5], d[k + 10])) / 2
         const y = (Math.min(d[k + 1], d[k + 6], d[k + 11]) + Math.max(d[k + 1], d[k + 6], d[k + 11])) / 2
         const upper = d[k + 2] - lot.z > 3.1
+        // June and Martin live above their shops. Leave the display
+        // windows and the street-level transom dark after closing.
+        if (flat && !upper) continue
         // Keep a single lit room in a cottage. Guests upstairs at the
         // Switchback leave a mix of bright and curtained rooms.
         const bay = Math.round(x - lot.x) + Math.round(y - lot.y)

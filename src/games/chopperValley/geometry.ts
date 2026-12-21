@@ -1,3 +1,6 @@
+import { finch } from './finch.ts'
+import { trainer, utilityShip } from './aircraft.ts'
+import { drawGenerator } from './generatorModel.ts'
 import { searchLamp } from './lights.ts'
 import { drawLifeline } from './abseil.ts'
 import { suspension } from './footbridge.ts'
@@ -53,6 +56,8 @@ export class Mesh {
   // Baked and close-up meshes retain full proportions. The live pass sets
   // the pixel scale of the world buffer, independent of CSS and HUD size.
   pixelsPerMetre = Infinity
+  // Roof-off rooms are only seen from above, including in the shadow pass.
+  boxUndersides = true
   transform = (p: Point) => p
   material = 0
   vertex(p: Point, color: number) {
@@ -91,7 +96,7 @@ export class Mesh {
   }
   box(x: number, y: number, z: number, w: number, d: number, h: number, color: number) {
     this.sheet(x, y, z + h, w, d, color)
-    this.sheet(x, y, z, w, d, color)
+    if (this.boxUndersides) this.sheet(x, y, z, w, d, color)
     const corners = [
       [x, y],
       [x + w, y],
@@ -154,8 +159,10 @@ export class LiveMesh extends Mesh {
   solidLength = 0
   shadowLength = 0
   aircraftStart = 0
-  doorStart = 0
-  doorEnd = 0
+  // Contiguous lower and upper storey actors, only during a stair crossing.
+  storeyStart = 0
+  storeyEnd = 0
+  upperStoreyEnd = 0
   truckStart = 0
   truckEnd = 0
   pilotStart = 0
@@ -191,7 +198,7 @@ export class LiveMesh extends Mesh {
 
 // Detail 0 is always visible. Detail 1 is for close work.
 export type Cell = (x: number, y: number, detail?: number) => Mesh
-export function landscape(marks = bakeSurface(), training = false) {
+export function landscape(marks = bakeSurface()) {
   const cells = new Map<string, { x: number; y: number; m: Mesh; detail: number; span?: boolean }>()
   function cell(x: number, y: number, detail = 0) {
     // Divide subpixel ground cover into four deterministic distance bands.
@@ -390,7 +397,7 @@ export function landscape(marks = bakeSurface(), training = false) {
   suspension(cell)
   anglingDeck(cell)
   jetty(cell(1, -17))
-  accessGear(cell,training)
+  accessGear(cell)
   station(cell)
   freightYard(cell)
   camp(cell)
@@ -399,7 +406,7 @@ export function landscape(marks = bakeSurface(), training = false) {
   township(cell, false)
   const { parked } = fleetMeshes()
   for (const [index, { x, y, model, place, paint }] of parked.entries()) {
-    if (!training && parked[index].training) continue
+    if (parked[index].training) continue
     const m = cell(x, y)
     m.transform = place
     const start = m.data.length
@@ -506,16 +513,17 @@ export function riversideBuilding(m: Mesh, { x, y, w, d, h, use, lot }: (typeof 
   } else barn(m, x, y, w, d, h, use)
   // Centre each window in a bay, clear of the veranda posts. The
   // shorter sky pane and sill carry the shape without a dark border.
-  const bays = w >= 15 ? 6 : 3
-  for (let i = 0; i < bays; i++) {
-    const span = Math.min(2.1, w / bays - 0.59)
-    const u = x + w * ((i + 0.5) / bays - 0.5) - span / 2
-    if (u < x + 1.04 && u + span > x - 1.04) continue
+  for (const pane of lot.envelope!.windows!) {
+    if (pane.y <= 0 || pane.z > 3) continue
+    const span = pane.w
+    const u = x + pane.x - span / 2
     const v = y + d / 2
     const face = v + porch.glass
-    m.quad([u, face, 1], [u + span, face, 1], [u + span, face, 1.9], [u, face, 1.9], 0x31515a)
-    m.quad([u, face, 1.9], [u + span, face, 1.9], [u + span, face, 2.34], [u, face, 2.34], 0x54737a)
-    m.box(u - 0.08, v, 0.89, span + 0.16, 0.19, 0.12, 0xe5d4af)
+    const top = pane.z + pane.h
+    const split = pane.z + pane.h * .67
+    m.quad([u, face, pane.z], [u + span, face, pane.z], [u + span, face, split], [u, face, split], 0x31515a)
+    m.quad([u, face, split], [u + span, face, split], [u + span, face, top], [u, face, top], 0x54737a)
+    m.box(u - 0.08, v, pane.z - .11, span + 0.16, 0.19, 0.12, 0xe5d4af)
   }
   for (const s of [-1, 1]) {
     m.box(x + w / 2, y + s * (d / 2 - 0.15), 0, 0.08, 0.15, h - (mill ? 0.18 : 1.08), 0x745342)
@@ -525,19 +533,22 @@ export function riversideBuilding(m: Mesh, { x, y, w, d, h, use, lot }: (typeof 
     const back = y + side * (d / 2 + 0.02)
     m.box(x - w / 2, back - 0.064, 0.08, w, 0.128, 0.41, 0x706852)
     m.box(x - w / 2, back - 0.12, mill ? h - 0.48 : h - 1.39, w, 0.24, 0.17, 0x655242)
-    for (let a = -w / 2 + 0.13; a < w / 2; a += 2.1) {
-      if (side < 0 && Math.abs(a + 1 - (lot.envelope?.rearX ?? 0)) < 1.82) continue
-      if (side < 0 && mill) m.box(x + a, back - 0.09, 0.14, 0.1, 0.18, h - 0.51, 0x9d8264)
-      if (side < 0 && a < w / 2 - 1.58) {
-        m.box(x + a + 0.32, back - 0.069, 1.14, 1.3, 0.12, 1.09, 0x2c4649)
-        m.box(x + a + 0.92, back - 0.093, 1.14, 0.079, 0.13, 1.09, 0xdbca9f)
-        m.box(x + a + 0.2, back - 0.11, 1.04, 1.54, 0.19, 0.12, 0xefddb9)
+    if (mill && side < 0) {
+      for (let a = -w / 2 + .13; a < w / 2; a += 2.1) {
+        if (Math.abs(a + 1 - (lot.envelope?.rearX ?? 0)) < 1.82) continue
+        m.box(x + a, back - .09, .14, .1, .18, h - .51, 0x9d8264)
       }
     }
-    if (mill) {
-      for (let a = -7; a < 8; a += 3) {
-        m.box(x + a, back - 0.13, 3.36, 2.1, 0.2, 1.42, 0x35515a)
-        m.box(x + a + 1, back - 0.17, 3.36, 0.13, 0.29, 1.42, 0xb7baae)
+    for (const pane of lot.envelope!.windows!) {
+      if (pane.y * side <= 0) continue
+      const left = x + pane.x - pane.w / 2
+      if (pane.z > 3) {
+        m.box(left, back - .13, pane.z, pane.w, .2, pane.h, 0x35515a)
+        m.box(left + 1, back - .17, pane.z, .13, .29, pane.h, 0xb7baae)
+      } else if (side < 0) {
+        m.box(left, back - .069, pane.z, pane.w, .12, pane.h, 0x2c4649)
+        m.box(left + .6, back - .093, pane.z, .079, .13, pane.h, 0xdbca9f)
+        m.box(left - .12, back - .11, pane.z - .1, 1.54, .19, .12, 0xefddb9)
       }
     }
   }
@@ -627,13 +638,13 @@ export function landingPad(m: Mesh, { x, y, z, surface, corners }: Site) {
   m.sheet(x - 0.99, y - 0.37, paint, 1.98, 0.74, 0xfff7da)
 }
 
-const orange = 0xf9610d,
-  cream = 0xfff0c9,
+const cream = 0xfff0c9,
   black = 0x293239
-export function fuselage() {
+export function fuselage(ship = utilityShip) {
+  if (!ship.rearSeats) return finch(Mesh)
+  const { paint: orange, tail } = ship
   const m = new Mesh()
   m.material = 5
-  // The boom meets the cabin at the aft bulkhead.
   const sections = [
     [-6.7, 0.12, 0.16, 0.6],
     [-4, 0.3, 0.285, 0.44],
@@ -674,9 +685,10 @@ export function fuselage() {
     ],
     [orange],
   )
+  m.box(-5.75, -1.13, 0.46, 0.57, 2.26, 0.09, orange)
+  for (const s of [-1, 1]) m.box(-5.74, s * 1.13 - 0.045, 0.36, 0.52, 0.09, 0.32, orange)
   for (const s of [-1, 1]) {
     const out = s * 0.99
-    m.box(-5.74, s * 1.13 - 0.045, 0.36, 0.52, 0.09, 0.32, orange)
     // Bent skid runners and raked struts.
     m.tube([-1.83, out, -1.39], [1.85, out, -1.39], 0.061, black)
     m.tube([1.85, out, -1.39], [2.23, out, -1.2], 0.061, black)
@@ -684,7 +696,6 @@ export function fuselage() {
     m.tube([-1.48, s * 0.39, 0.96], [-1.97, s * 0.39, 0.92], 0.155, 0x79766f)
     m.tube([-1.97, s * 0.39, 0.92], [-1.99, s * 0.39, 0.92], 0.115, black)
   }
-  m.box(-5.75, -1.13, 0.46, 0.57, 2.26, 0.09, orange)
   // A rolled cowling narrows around the transmission and the air intake.
   panels(
     m,
@@ -701,7 +712,7 @@ export function fuselage() {
   m.cone(0, 0, 1.32, 0.095, 0.095, 0.33, 0x9aa0a0)
   m.cone(0, 0, 1.59, 0.32, 0.32, 0.13, black)
   m.cone(0, 0, 1.72, 0.18, 0.13, 0.06, 0x9a9b92)
-  m.tube([-6.41, -0.14, 0.62], [-6.41, 0.32, 0.62], 0.117, black)
+  m.tube([tail, -0.14, 0.62], [tail, 0.32, 0.62], 0.117, black)
   return aircraftCabin(Mesh, m, (j) => boomSection(3, j))
 }
 function rotorBlade(blur: number) {
@@ -731,7 +742,7 @@ function rotorBlade(blur: number) {
         [x, y + w, z + h * 0.52], [x, y + w * 0.4, z + h], [x, y - w, z + 0.004],
       ]
     }),
-    (band) => band === 4 ? cream : band === 3 ? orange : black,
+    (band) => band === 4 ? cream : band === 3 ? utilityShip.paint : black,
   )
   if (!blur) return m
   // Keep a narrow blade at the actual rotor radius. Fade the motion
@@ -761,10 +772,14 @@ function rotorBlade(blur: number) {
   strip(tip, rotorRadius, cream)
   return m
 }
-// Reuse the same four blades at steady idle and flight speed. Only bake
+// Reuse the same blades at steady idle and flight speed. Only bake
 // intermediate meshes during spin-up and coast-down.
 const bladeFrames: Mesh[] = []
 let cabin: ReturnType<typeof fuselage> | undefined
+let schoolCabin: typeof cabin
+function airframe(f: Flight) {
+  return !f.aircraft.rearSeats ? (schoolCabin ??= fuselage(trainer)) : (cabin ??= fuselage())
+}
 // Crew and vehicle models both depend on Mesh. Bake the fleet once at
 // scene construction, after all model modules have finished loading.
 let livestock: ReturnType<typeof cattleModels> | undefined
@@ -776,15 +791,15 @@ function fleetMeshes() {
 export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(), pixelRatio = 1, night = false, roomsOnly = false) {
   const m = stream
   m.length = 0
-  m.doorStart = m.doorEnd = 0
+  m.storeyStart = m.storeyEnd = m.upperStoreyEnd = 0
   m.truckStart = m.truckEnd = 0
+  m.pilotStart = m.bodyStart = m.pilotEnd = 0
   m.pixelsPerMetre = v ? v.zoom * pixelRatio : Infinity
   if (roomsOnly) {
-    if (!f.region) activity(m, f, wind, v, true)
     f.rooms?.draw(m, f, v, true)
     m.transform = (p) => p
     m.pilotStart = m.bodyStart = m.pilotEnd = m.aircraftStart = m.length
-    drawCabin(m, (cabin ??= fuselage()), f, v?.zoom ?? Infinity, true)
+    drawCabin(m, airframe(f), f, v?.zoom ?? Infinity, true)
     m.shadowLength = m.solidLength = m.length
     return m.buffer.subarray(0, m.length)
   }
@@ -792,6 +807,8 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
   if (!f.region) {
     activity(m, f, wind, v)
     if (v) movement(m, f, v, fleetMeshes())
+  } else if (f.training) {
+    activity(m, f, wind, v)
   } else if (v) {
     if (f.region.parked && m.pixelsPerMetre < 2) {
       const density = m.pixelsPerMetre
@@ -806,17 +823,17 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
     drawCattle(m, f, v, (livestock ??= cattleModels(Mesh)))
   }
   if (v) f.rooms?.draw(m, f, v)
+  if (f.cargo) drawGenerator(m, f, f.cargo)
   debris(m, f)
   if (v && f.hose.place === 'pump' && !f.hose.transfer && inFrame(v, pump.x, pump.y, 1, 2))
     drawHose(m, f)
-  m.pilotStart = m.bodyStart = m.pilotEnd = 0
   m.aircraftStart = m.length
   const body = basis(f.yaw, f.pitch, f.roll)
   const place = ([a, b, c]: Point): Point => [f.x + a, f.y + b, f.z + 1.45 + c]
   const local = (p: Point) => place(body(...p))
   m.transform = local
   m.material = 5
-  drawCabin(m, (cabin ??= fuselage()), f, v?.zoom ?? Infinity)
+  drawCabin(m, airframe(f), f, v?.zoom ?? Infinity)
   const powered = f.engine.stage !== 'off' && (!night || (f.engine.stage !== 'stopping' && f.engine.stage !== 'flameout'))
   const flashing = powered && Math.sin(f.time * 6) > 0.5
   if (searchLamp(f)) {
@@ -837,7 +854,8 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
     if (flashing) m.box(-6.62 - width * .6, -width * .6, 2.09, width * 1.2, width * 1.2, width, 0xff7050)
     m.material = 5
   }
-  if (!night || !flashing) m.box(-6.72, -0.07, 2.09, 0.18, 0.14, 0.082, flashing ? 0xfffbf0 : 0x951909)
+  const { tail, blades: count, rotor, beacon } = f.aircraft
+  if (!night || !flashing) m.box(tail - 0.31, -0.07, beacon, 0.18, 0.14, 0.082, flashing ? 0xfffbf0 : 0x951909)
   // A depth map freezes spinning blades into solid bars across the
   // cabin. Only the fixed mast and hub cast a shadow at flight RPM.
   m.shadowLength = m.length
@@ -847,12 +865,13 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
   const frame = Math.round(32 * speed * (2 - speed))
   const blur = frame / 32
   const blades = (bladeFrames[frame] ??= rotorBlade(blur))
-  for (let i = 0; i < 4; i++) {
-    const angle = f.phase + (i * Math.PI) / 2,
+  const scale = rotor / rotorRadius
+  for (let i = 0; i < count; i++) {
+    const angle = f.phase + (i * tau) / count,
       c = Math.cos(angle),
       s = Math.sin(angle)
     m.transform = ([x, y, z]) => {
-      const [a, b, d] = disc(x * c - y * s, x * s + y * c, z)
+      const [a, b, d] = disc(scale * (x * c - y * s), scale * (x * s + y * c), z)
       return [hub[0] + a, hub[1] + b, hub[2] + d]
     }
     m.material = 5
@@ -865,12 +884,17 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
     m.stamp(blades)
     const u = Math.cos(angle + f.phase * 2.1),
       v = Math.sin(angle + f.phase * 2.1)
-    m.transform = ([x, y, z]) => local([-6.41 + x * u - y * v, 0.24 + z + y * 0.28, 0.62 + x * v + y * u])
+    m.transform = ([x, y, z]) => local([tail + x * u - y * v, 0.24 + z + y * 0.28, 0.62 + x * v + y * u])
     m.material = 6 + 0.56 * (1 - blur)
     // Give the blade an edge in the rear view. Butt the tip up against
     // the dark section so the two colours never compete for depth.
-    m.box(0.075, -0.08, -0.014, 0.615, 0.16, 0.028, black)
-    m.box(0.69, -0.08, -0.014, 0.17, 0.16, 0.028, cream)
+    if (count === 2) {
+      for (let j = 0; j < 6; j++)
+        m.box(0.075 + j * 0.105, -0.057, -0.014, 0.105, 0.114, 0.028, j % 2 ? 0xfffdf6 : 0x1a2023)
+    } else {
+      m.box(0.075, -0.08, -0.014, 0.615, 0.16, 0.028, black)
+      m.box(0.69, -0.08, -0.014, 0.17, 0.16, 0.028, cream)
+    }
   }
   m.solidLength = m.length
   if (f.crash || f.rpm < 0.08) m.shadowLength = m.length

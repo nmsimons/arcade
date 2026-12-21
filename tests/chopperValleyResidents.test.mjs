@@ -52,7 +52,7 @@ test('Blackwood keeps one small hospital and reserves the full landing paint for
     }
   }
   assert.deepEqual(marked,['Riverside','Riverside hospital'])
-  assert.deepEqual(corners,['Fire lookout','Dam works','Freight depot'])
+  assert.deepEqual(corners,['Fire lookout','Town green','Dam works','Lake shore','Freight depot','South cove'])
   assert.equal(pads.filter(p=>p.surface==='roof').length,0)
 })
 

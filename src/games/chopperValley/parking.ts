@@ -4,7 +4,7 @@ import { bays, ground, streetGround } from './valley.ts'
 import { nearPaving } from './roadSurface.ts'
 
 export function createParking(truck?: ReturnType<typeof import('./pickup.ts').pickup>, training = false) {
-  const cars = bays.filter((bay)=>training || !bay.training).map((bay) => ({
+  const cars = bays.filter(bay => bay.training === training).map((bay) => ({
     ...bay,
     s: 0,
     z: bay.tray ? 0.01 : 0.007,

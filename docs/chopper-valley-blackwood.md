@@ -20,21 +20,47 @@ Collect freight from the actual bench, crate or counter. Carry it to the pickup 
 
 For a passenger, land within 20 m on level ground. Lower collective and tap **RB / R1** or **I** for idle. Step out with **Y / △** or **E**. Meet the guest, invite them with **A / ×** or **E**, then use the same button at the indicated rear door. At the destination, idle, get out and open that door for them. Leave a clear path off the step.
 
+You can also meet a client in the **pickup**. Park within 45 m, leave the right side clear and invite them with **A / ×** or **E**. If both vehicles are close, the prompt names the nearer one. Once they’re aboard, get in on the left. Park within about 15 m of the helicopter and get out. Your passenger follows, walks to the rear door and waits for you. If the path is blocked, clear it and invite them again. There’s no countdown.
+
+Use **A / ×** or **E** alongside the rear cabin to help a passenger or move a parcel. The pilot takes the last few steps to the handle. Use **Y / △** to board yourself, or move forward towards the nose and press **E**.
+
+### Flying over Blackwood
+
+- **Town green** is the one routine town landing. Look for four white corners in the grass north of Main Street, east of Pike Hardware. Landing elsewhere in town costs $85. Landing on the highway or the timber bridge outside town costs $65.
+- **Homes** have a 25 m minimum height by day and 40 m at night, measured from the house’s ground level. Flying low within 18 m for 0.4 seconds draws a $35 complaint, or $70 at night. One low pass across several homes counts once. Four seconds clear separates passes.
+- **Emergencies** include a flameout or carrying a rescue patient in the helicopter. Having an open rescue on the board alone gives no exemption.
+- Fines come straight out of your balance and appear in the accounts. Finish every job without a fine for **$15 extra at bedtime**. The pickup is free to drive. Shut down the helicopter to save fuel and maintenance while you’re away.
+
+Above the dam, approach the two marked clearings over water. [Lake shore](/chopper-valley/blackwood?start=lake-shore) serves the north cottages. [South cove](/chopper-valley/blackwood?start=south-cove) is just west of the south jetty. Follow the path inland to the cabin, cottage and dock.
+
 ### First twelve days
 
-The board repeats after twelve days. There are fifteen bookings, including two rescues. Calls are scheduled for now. The search location changes on later rotations.
+The board repeats after twelve days. The rotation includes two rescues. Calls are scheduled for now. The search location changes on later rotations.
 
 | Day | Work |
 | --- | --- |
 | 1 | Take Ken’s yellow relay case from the Dispatch office to the porch at Blackwood Hydro. |
 | 2 | Collect Doug North at Town green after he picks up his ropes. Fly him beyond the rapids into Box Canyon. |
-| 3 | Fly Sylvie past the fire tower and the dam in order, then back to town. Hold each view for 1.6 seconds at 18–100 m above the site and at most 21 m/s. |
+| 3 | Fly Sylvie past the fire tower and the dam in order, then back to town. Hold each view for 1.6 seconds at 18–100 m above the site and at most 21 m/s. Carry the mill’s generator to Logging camp. |
 | 4 | Pick Doug up on the granite summit and return him to Canyon camp. Collect the filter carton inside the freight depot and leave it beside the sink in the logging camp mess. |
 | 5 | Search the forest northeast of the logging camp for Lou Marshal. Return to the hospital where Sal is waiting by the pad. |
-| 6–7 | Take Nate up to the lookout, deliver the red toolbox from Pike Hardware to South muster and pick Nate up the next day. |
+| 6–7 | Take Nate up to the lookout, deliver the red toolbox from Pike Hardware to South muster and pick Nate up the next day. On day 7 collect Doug’s green bolt kit at Pike Hardware and take it to the south wall in Box Canyon. |
 | 8–9 | Take Sal to the lake cottages. The next day, bring Sal back and drop Robin Lee at the far end of Box Canyon. |
 | 10 | Climb to Robin above the suspension bridge. Take Robin to Treatment at Riverside hospital. |
 | 11–12 | Fly Lou back to camp from the lake. On the last day, fly Miho from the dam to the gauge above it. |
+
+Try the [pickup handoff](/chopper-valley/blackwood?practice=pickup) or [canyon delivery](/chopper-valley/blackwood?practice=canyon) on the local Vite server. These use temporary saves. For the delivery, drive into town, carry the kit from Pike’s counter to the tailgate, then transfer it to the helicopter at Riverside. Land in Box Canyon and walk 24 m south to the foot of the wall.
+
+### Power for the camp
+
+Select the generator job on day 3. In a local development build, [practise above Mill yard](/chopper-valley/blackwood?practice=tether) with an isolated save. Resume the flight to begin.
+
+1. Settle 5–10 m above the yellow generator, within 4 m of its centre. Engage auto-hover with **LB / L1** or **H**.
+2. Press **Y / △** or **E** to deploy the pilot line and the belly hook. Pull down or hold **S** to rappel. Stand beside the generator and press **A / ×** or **E** to attach the tether.
+3. Return to the pilot line, clip in with **Y / △** or **E** and push up or hold **W** to climb back aboard. Disengage auto-hover and raise collective slowly. The 10 m tether takes the weight at about 12 m above level ground.
+4. Fly north to Logging camp. Keep the load above the trees and brake early to let the swing settle. The hollow ring shows where the generator is over the ground. Lower it inside the yellow circle and press **A / ×** or **Q** in the cockpit to release.
+
+A soft delivery earns $327. If the generator lands just outside the circle, rappel down and rig it again. A hard impact or a drop away from both sites returns the generator to the mill.
 
 ### Two whistles
 
@@ -82,7 +108,7 @@ Bo Ward diagnoses the fault by radio. Mel Hart has the spare at the tunnel depot
 
 At the current 35 m/s cruise, the straight distances from Riverside to the dam works, the canyon clearing and the lake shore represent about 19, 30 and 32 seconds respectively, before taking off, avoiding terrain or landing. **A list of destinations will run out quickly.** Try the same area as a visitor, an operator and a rescuer. Can someone point out yesterday's route from the air? Does their second landing differ because they know what follows? Can a quiet day be worth playing twice?
 
-Keep testing full days, including the walk home and the next morning. Watch where players make a choice, where they wait and whether they recognise someone without a label. Extend the map when a job needs a physical situation Blackwood cannot offer. Keep free flight and the separate Training Yard available throughout.
+Keep testing full days, including the walk home and the next morning. Watch where players make a choice, where they wait and whether they recognise someone without a label. Extend the map when a job needs a physical situation Blackwood cannot offer. Keep free flight and the separate [Kestrel Field flight school](/chopper-valley/training) available throughout.
 
 ## How to build it
 

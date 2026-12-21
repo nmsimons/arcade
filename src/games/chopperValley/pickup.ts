@@ -295,20 +295,20 @@ function roadContact(d: Truck) {
       d.grass += 0.25 * verge(d.x + x * d.c - y * d.s, d.y + x * d.s + y * d.c)
 }
 
-function canExit(f: Flight, side: number) {
+export function canExit(f: Flight, side: number, ignore?: Flight['staff'][number]) {
   const d = f.truck,
     step = truckStep(d, side)
   // Measure each foothold against the road plane under that part of
   // the truck. On a bank the uphill edge can be a step above the cab.
   const floor = (x: number, y: number) => d.z + x * d.slope + side * y * d.grade
-  const z = footing(f, step.x, step.y, floor(truckFoot.along, truckFoot.across))
+  const z = footing(f, step.x, step.y, floor(truckFoot.along, truckFoot.across), ignore)
   if (z === undefined || z < 0) return false
   // Leave enough room for the door to swing, as well as both boots.
   for (const x of [-0.25, 0.37, 0.8])
     for (const y of [1.4, 1.94]) {
       const u = d.x + x * d.c - side * y * d.s,
         v = d.y + x * d.s + side * y * d.c
-      if (footing(f, u, v, floor(x, y)) === undefined) return false
+      if (footing(f, u, v, floor(x, y), ignore) === undefined) return false
     }
   return true
 }
@@ -385,6 +385,11 @@ export function updateTruck(
   if (door && p.mode === 'walking') {
     const side = nearTruck(f)
     if (!side) return false
+    if (f.rider?.truck && (f.rider.mode !== 'riding' || side > 0)) {
+      p.feedback = f.rider.mode === 'riding' ? 'Use the driver’s door' : 'Wait for the passenger'
+      p.messageUntil = f.time + 1.5
+      return true
+    }
     const blocked = !canExit(f, side)
     if (blocked || passingTraffic(f, side)) {
       p.feedback = blocked ? 'Door blocked' : 'Wait for traffic'
@@ -438,7 +443,7 @@ export function updateTruck(
     else {
       let passing = false
       for (const side of [d.side, -d.side]) {
-        if (!canExit(f, side)) continue
+        if ((f.rider?.truck && side > 0) || !canExit(f, side)) continue
         if (passingTraffic(f, side)) {
           passing = true
           continue
@@ -454,6 +459,7 @@ export function updateTruck(
         const walker = { ...p, ...footwork(), ...at, yaw: at.yaw + Math.PI, z: streetGround(at.x, at.y, 0.42) }
         stand(walker, true)
         d.stance = capturePose(outdoorPose(walker), 0.24)
+        if (f.rider?.truck) f.rider.getOut = true
         p.mode = 'dismounting'
         p.feedback = ''
         return true

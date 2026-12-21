@@ -16,8 +16,8 @@ import { pads as wattlePads } from './wattle/plan'
 import riversideImage from './riverside.webp'
 import wattleImage from './wattle.webp'
 import trainingImage from './training.webp'
-import trainingMap from './training-map.webp'
-import { stations } from './training'
+import { airport } from './airport'
+import { checkpoint, drills, lessons, logbook, qualified, stations } from './training'
 import './dispatch.css'
 
 const ChopperValleyGame = lazy(() => import('../ChopperValleyGame'))
@@ -54,8 +54,9 @@ const blackwoodNotes: Record<string, string> = {
   'Riverside hospital': 'The hospital pad is across the lane from the covered patient entrance. Look northwest for the fire lookout.',
   'Fire lookout': 'The track from the tractor workshop climbs to the foot of the tower. Take the ladder up to the watch cabin.',
   Stockyard: 'Head north for Riverside or fly south over the pastures to South Muster.',
-  'Town green': 'Land on the grass north of Main Street. Follow the path to the shops, opposite the hotel and volunteer fire hall.',
+  'Town green': 'The only town landing during a working day. Look for four white marks north of Main Street. Walk west to Pike Hardware.',
   'Dam works': 'Fly west over the spillway to reach the lake, or follow the river east towards the mill.',
+  'South cove': 'Approach over the water west of the south jetty. Follow the path from the four white marks to the cabin and cottage.',
   'Lake shore': 'Start by the cottages on the north shore. Follow the path down to the docks or fly east through the pass to the dam.',
   'Logging camp': 'Fly south over the timber country to reach the mill and the bridge.',
   'South muster': 'Follow the road south past the freight depot to the one-lane tunnel through the Cascades.',
@@ -73,9 +74,9 @@ const valleys = [
     scale: 200, region: undefined,
   },
   {
-    id: 'training', name: 'Training Yard', image: trainingImage, chart: undefined,
-    center: 5, radius: 32, depth: 32,
-    sites: stations, scale: 10, region: undefined,
+    id: 'training', name: 'Flight school', image: trainingImage, chart: airport.chart,
+    center: 0, radius: airport.boundary, depth: airport.boundary,
+    sites: stations, scale: 50, region: airport,
   },
   {
     id: 'wattle', name: survey.name, image: wattleImage, chart,
@@ -96,7 +97,16 @@ function Dispatch({ initial, start, onExit }: { initial: Valley; start: number; 
   const select = (i: number) => setStarts({ ...starts, [valley.id]: (i + sites.length) % sites.length })
   const site = sites[index]
   const training = valley.id === 'training'
-  const offset = training ? 21 : 0
+  const [book] = useState(logbook)
+  const passed = lessons.filter(l => book.completed.includes(l.id)).length
+  const returning = passed > 0 || book.current !== 'start'
+  const lesson = lessons.find(l => l.id === book.current)!
+  const next = checkpoint(book)
+  const note = training && !index && qualified(book)
+    ? 'Your wings are in the logbook. Take the Finch up for free practice or pick a lesson to fly again.'
+    : training && !index && returning
+      ? 'Continue ' + lesson.name + (next ? ' · ' + next : '') + '. ' + lesson.brief
+      : site.note
   const metres = Math.hypot(site.x, site.y)
   const seconds = Math.round((index ? metres : radius * 2) / cruiseSpeed)
   const blackwood = valley.id === 'blackwood'
@@ -124,7 +134,7 @@ function Dispatch({ initial, start, onExit }: { initial: Valley; start: number; 
                 aria-label={v.name} aria-pressed={valley === v} onClick={() => choose(v)}>
                 <img src={v.image} alt="" width="512" height="256" />
                 <strong>{v.name}</strong>
-                <span>{v.id === 'training' ? 'Practise movement' : (v.radius * 2 / 1000).toFixed(1) + ' km across'}</span>
+                <span>{v.id === 'training' ? (qualified(book) ? 'Qualified · Kestrel Field' : 'Kestrel Field · Optional') : (v.radius * 2 / 1000).toFixed(1) + ' km across'}</span>
                 {valley === v && <Check size={20} strokeWidth={3} />}
               </button>
             ))}
@@ -142,13 +152,13 @@ function Dispatch({ initial, start, onExit }: { initial: Valley; start: number; 
               <ChevronRight />
             </button>
           </div>
-          <p aria-live="polite"><span className="sr-only">{site.name}. </span>{site.note}</p>
+          <p aria-live="polite"><span className="sr-only">{site.name}. </span>{note}</p>
           <dl>
             {training ? (
               <>
-                <div><dt>Starting sites</dt><dd>{sites.length}</dd></div>
-                <div><dt>Start</dt><dd>{site.id === 'helipad' ? 'In cockpit' : 'On foot'}</dd></div>
-                <div><dt>Elevation</dt><dd>{site.z.toFixed(1)} m</dd></div>
+                <div><dt>Flight lessons</dt><dd>{passed} / {lessons.length}</dd></div>
+                <div><dt>Gym drills</dt><dd>{book.completed.length - passed} / {drills.length}</dd></div>
+                <div><dt>Aircraft</dt><dd>Finch</dd></div>
               </>
             ) : index === 0 ? (
               <>
@@ -170,21 +180,20 @@ function Dispatch({ initial, start, onExit }: { initial: Valley; start: number; 
               {morning ? 'Continue day ' + morning.number : 'Start day 1'} <ArrowRight size={18}/>
             </Link>}
             <Link data-menu-link to={path} className="valley-fly" title={blackwood ? 'Free flight at the selected site' : undefined}>
-              {training ? 'Start practice' : 'Start flight'} <ArrowRight size={18} />
+              {training ? index || qualified(book) ? 'Start practice' : returning ? 'Continue training' : 'Start training' : 'Start flight'} <ArrowRight size={18} />
             </Link>
           </div>
         </aside>
         <section aria-label={valley.name + ' starting sites'} style={{ aspectRatio: radius / depth }} data-valley={valley.id}>
-          {training ? <img className="yard-plan" src={trainingMap} alt="" /> :
-            <canvas ref={ref} width={1440} height={Math.round(1440 * depth / radius)} aria-hidden="true" />}
-          {sites.map((p, i) => (
+          <canvas ref={ref} width={1440} height={Math.round(1440 * depth / radius)} aria-hidden="true" />
+          {sites.map((p, i) => training && i >= 2 && i !== Math.max(2, index) ? null : (
             <button key={p.id} data-slot="pin" data-menu-secondary data-site={p.id}
               className={'valley-pin' + (p.x - center > radius * 0.55 || p.id === 'mill' ? ' west' : '') +
-                (training && ['start-line','ropes','helipad'].includes(p.id) ? ' west' : '') +
+                (training && ['ready-room','start-line','ropes'].includes(p.id) ? ' west' : '') +
                 (valley.id === 'blackwood' && ['riverside', 'fire-lookout', 'riverside-hospital', 'dam-works', 'freight-depot'].includes(p.id) ? ' west' : '') +
                 (p.id === 'town-green' ? ' north' : '')}
-              style={{ left: 50 + (50 * (p.x - center)) / radius + '%', top: 50 + (50 * (p.y-offset)) / depth + '%' }}
-              aria-label={p.name === 'Riverside' ? 'Riverside pad' : p.name} aria-pressed={index === i} onClick={() => select(i)}>
+              style={{ left: 50 + (50 * (p.x - center)) / radius + '%', top: 50 + (50 * p.y) / depth + '%' }}
+              aria-label={p.name === 'Riverside' ? 'Riverside pad' : p.id === 'helipad' ? 'Flight school pad' : p.name} aria-pressed={index === i} onClick={() => select(i)}>
               <span>{p.name}</span>
             </button>
           ))}
@@ -205,6 +214,6 @@ export default function ChopperValley({ onExit }: { onExit: () => void }) {
   const start = Math.max(0, initial.sites.findIndex(p => p.id === query.get('start')))
   if (!selected || query.has('chart')) return <Dispatch initial={initial} start={start} onExit={onExit} />
   const working = valley === 'blackwood' && !query.has('start') && !query.has('night')
-  return <ChopperValleyGame key={selected.id + start + working} working={working} onExit={onExit} region={selected.region} start={start} training={selected.id==='training'}
+  return <ChopperValleyGame key={selected.id + start + working} working={working} onExit={onExit} region={selected.region} start={start}
     onChooseValley={() => navigate('?chart&start=' + selected.sites[start].id, { replace: true })} />
 }

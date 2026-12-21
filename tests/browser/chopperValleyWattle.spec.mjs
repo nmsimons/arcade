@@ -76,13 +76,13 @@ test('Wattle Valley dispatch starts at a selected site and preserves the origina
   await expect(hud).toHaveAttribute('data-pad', 'Mill yard', { timeout: 15000 })
 })
 
-test('Blackwood and Training Yard share site selection, reset and the return to dispatch', async ({ page }) => {
+test('Blackwood and Flight school share site selection, reset and the return to dispatch', async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 500 })
   await page.goto('/chopper-valley')
   const blackwood = page.getByRole('button', { name: 'Blackwood Valley', exact: true })
-  const yard = page.getByRole('button', { name: 'Training Yard', exact: true })
+  const yard = page.getByRole('button', { name: 'Flight school', exact: true })
   const site = page.getByRole('combobox', { name: 'Starting site' })
-  const fly = page.getByRole('link', { name: /Start (flight|practice)/ })
+  const fly = page.getByRole('link', { name: /Start (flight|practice|training)/ })
   await expect(blackwood).toBeFocused()
   await expect(yard).toBeInViewport()
   await expect(fly).toBeInViewport()
@@ -92,7 +92,7 @@ test('Blackwood and Training Yard share site selection, reset and the return to 
   await expect(site.locator('option')).toHaveCount(6)
   await site.selectOption({ label: 'Climbing wall' })
   await blackwood.click()
-  await expect(site.locator('option')).toHaveCount(14)
+  await expect(site.locator('option')).toHaveCount(15)
   await expect(site.locator('option:checked')).toHaveText('Riverside')
   await page.getByRole('button', { name: 'Next starting site' }).click()
   await expect(site.locator('option:checked')).toHaveText('Mill yard')
@@ -100,17 +100,17 @@ test('Blackwood and Training Yard share site selection, reset and the return to 
   await expect(site.locator('option:checked')).toHaveText('Climbing wall')
   await blackwood.click()
   await expect(site.locator('option:checked')).toHaveText('Mill yard')
-  for (const [name, pad] of [['Blackwood Valley', 'Mill yard'], ['Training Yard', 'Start line']]) {
+  for (const [name, pad] of [['Blackwood Valley', 'Mill yard'], ['Flight school', 'Flight school']]) {
     await fly.click()
     const hud = page.locator('canvas[data-flight]')
     await expect(hud).toHaveAttribute('data-flight', 'landed', { timeout: 15000 })
-    if (name === 'Training Yard') {
-      await expect(page.locator('header')).toContainText('On foot')
-      await expect(hud).toHaveAttribute('data-pilot','walking')
-      await expect(hud).toHaveAttribute('data-pilot-y','12.25')
+    if (name === 'Flight school') {
+      await expect(page.locator('header')).toContainText('Finch')
+      await expect(hud).toHaveAttribute('data-pilot','seated')
+      await expect(hud).toHaveAttribute('data-lesson','start')
     } else await expect(page.locator('header')).toContainText(name)
     await page.keyboard.press('p')
-    await page.getByRole('button', { name: 'Reset to ' + pad }).click()
+    await page.getByRole('button', { name: name === 'Flight school' ? 'Retry training' : 'Reset to ' + pad }).click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await page.keyboard.press('p')
     const changeValley = page.getByRole('button', { name: 'Choose map and starting site' })

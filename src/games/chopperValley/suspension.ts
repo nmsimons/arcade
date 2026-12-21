@@ -62,7 +62,7 @@ export function takeHold(f: Flight): Hold {
     wall: t.ascending ? undefined : wallBelow(f),
     posts: canopy?.posts,
     openSpan:
-      !f.region &&
+      f.training &&
       Math.abs(g.z - span.h) < 0.01 &&
       Math.abs(g.y - span.y) <= span.d + 0.01 &&
       Math.abs(g.x - span.x) <= span.w + 3.31,

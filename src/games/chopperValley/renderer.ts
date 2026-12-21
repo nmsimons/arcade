@@ -12,6 +12,7 @@ import { tunnel } from './blackwood'
 import { bridge, rockHeight, trees } from './valley'
 import { LiveMesh, helicopter, landscape, treeMesh } from './geometry'
 import { lakeBuildings } from './lakeBuildings'
+import { roomBackdrop } from './buildings/rooms'
 import { moonBuildings, moonLamps, moonSky, moonShade, roomLight } from './moonlight'
 import { sunlightLost } from './daybook'
 import { movingLights, headlights, lightLevel, lightUniforms } from './lights'
@@ -38,6 +39,7 @@ vec3 sun(vec3 p){
 }`
 const orientation = `
 uniform vec2 azimuth;
+uniform vec2 obstruction;
 uniform float lens;
 uniform vec3 center;
 #ifndef LARGE_REGION
@@ -59,12 +61,23 @@ float tunnelSlice(){
 vec2 cameraPlane(vec2 p){
   return mat2(azimuth.x,azimuth.y,-azimuth.y,azimuth.x)*p;
 }
+// Use the same cut through the foreground for the ground and its contents.
+// invW is the projected scale at the surface, or at the foot of a tree.
+float ridgeOpacity(vec3 p,float invW,float cover){
+  float behind=dot(p.xy,azimuth.yx);
+  float rise=(p.z+flightView.y)*elevation.y-behind*elevation.x*.41;
+  float cut=step(7.,behind)*step(0.,rise);
+  // Include the lower lip of a bank at shallow angles, then clear the
+  // last layer entirely when it is right against the lens.
+  float low=smoothstep(6.,10.,behind)*smoothstep(-3.5,-1.,rise);
+  float nearBank=smoothstep(1.4,2.4,invW)*shallow*smoothstep(6.,12.,behind)*smoothstep(.2,3.,rise);
+  return (1.-.75*cover*mix(cut,low,shallow))*(1.-nearBank);
+}
 `
 // Even looking down, the upper corners can see beyond the last ridge.
 // Every downward ray has the same sky colour. Clear to that colour and
 // only run the sky shader when the top of the frame reaches the horizon.
 const horizon = [0.79, 0.846, 0.84] as const
-const roomBackdrop = [.068, .127, .134] as const
 const skyVertex = `#version 300 es
 uniform vec2 projection,elevation,azimuth;
 out vec3 ray;
@@ -108,6 +121,7 @@ layout(location=0) in vec3 position;
 layout(location=1) in float paint;
 layout(location=2) in float kind;
 layout(location=3) in vec4 instance;
+layout(location=4) in float bankCover;
 
 uniform vec4 roadEye;
 uniform vec3 viewer;
@@ -127,13 +141,15 @@ out vec3 vapor;
 out vec3 world;
 out vec3 color;
 flat out int material;
-flat out float treeCover;
+flat out float treeOpacity;
 ${orientation}
 ${light}
 void main(){
-  vec3 local=position*instance.w;
+  // A scale of one is a real eight-metre tree. Non-instanced draws use zero.
+  bool tree=instance.w>0.;
+  vec3 local=tree?position*instance.w:position;
   float variation=fract(dot(instance.xy,vec2(.2163,.5791)));
-  if(instance.w!=1.){
+  if(tree){
     float angle=variation*6.283185;
     local.xy=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*local.xy;
   }
@@ -165,7 +181,7 @@ void main(){
   if(kind==40. || kind==41.)vapor.z=-1.;
   // Bend only the flexible part of foliage. All passes share the
   // displacement so nearby crowns keep their shadows in the downwash.
-  if(material==10 || (material==4 && instance.w!=1.)){
+  if(material==10 || (material==4 && tree)){
     vec2 offset=world.xy-craft.xy;
     float h=material==10?4.*fract(kind):max(0.,position.z-2.)*.13;
     float gust=sin(clock*1.6+world.x*.39+world.y*.28);
@@ -174,7 +190,7 @@ void main(){
   }
   int rgb=int(paint);
   color=vec3(rgb>>16,(rgb>>8)&255,rgb&255)/255.;
-  if(instance.w!=1.)color*=mix(vec3(.76,.89,.99),vec3(1.21,1.1,.87),variation);
+  if(tree)color*=mix(vec3(.76,.89,.99),vec3(1.21,1.1,.87),variation);
   vec3 d=world-center;
   vec2 plane=cameraPlane(d.xy);
   // Refract just the swimmer into the top of the water. Retain the
@@ -186,14 +202,22 @@ void main(){
     plane.y+=.57*under*elevation.y/max(.55,elevation.x);
   }
   vec3 cam=vec3(plane.x,plane.y*elevation.x-d.z*elevation.y,-plane.y*elevation.y-d.z*elevation.x);
+  // If the walking eye is inside a slope, its back faces leave a
+  // gap below the trail. Continue the ground towards the bottom edge
+  // behind the boots. Keep the path ahead and both shadow maps intact.
+  if(!depth && roadEye.w==1. && material==11 && lens<1.){
+    float rear=dot(world.xy-viewer.xy,azimuth.yx);
+    float rise=(world.z-viewer.z-.15)*elevation.y-rear*.75*elevation.x;
+    cam.y+=max(0.,rise)*smoothstep(.6,5.,rear);
+  }
   // A ground-level view otherwise sees peaks hundreds of
   // metres behind the driver. Keep the foreground terrain continuous,
   // bounding its projected rise beyond the rear of the truck. Leave the
   // world positions, lighting, shadow map and road ahead untouched.
-  if(!depth && roadEye.w!=1. && roadEye.z>0. && (material==11 || instance.w!=1.) &&
+  if(!depth && roadEye.w!=1. && roadEye.z>0. && (material==11 || tree) &&
      !(viewer.y>600. && viewer.z<5. && world.y>=640. && abs(world.x-${tunnel.x}.)<40.)){
     // Use the root for instanced trees so the whole crown moves together.
-    vec3 base=instance.w==1.?world:instance.xyz;
+    vec3 base=tree?instance.xyz:world;
     float behind=dot(base.xy-roadEye.xy,azimuth.yx);
     // Reference the truck bed, not the raised aim point of the wide lens.
     float limit=roadEye.w==2. ? viewer.z+.5 : center.z+1.5;
@@ -201,21 +225,34 @@ void main(){
     float excess=max(0.,rise-behind*.17*elevation.x);
     cam.y+=excess*smoothstep(0.,7.,behind)*roadEye.z;
   }
-  // The flight camera and the mountain vertices keep their real positions.
-  // Fade the entire tree when its crown crosses the cabin or its roots
-  // are on a slope we're seeing from underneath.
-  treeCover=-1.;
-  if(!depth && instance.w!=1. && flightView.y>0.){
-    vec3 root=instance.xyz-craft;
-    vec2 offset=cameraPlane(root.xy);
-    float rise=root.z*elevation.y-offset.y*elevation.x;
-    float crown=rise+instance.w*8.*elevation.y;
-    float across=1.-smoothstep(1.8,4.2,abs(offset.x)/max(.31,1.+lens*cam.z));
-    float bank=flightView.x*smoothstep(-3.,0.,crown+flightView.y);
-    treeCover=smoothstep(7.,14.,offset.y)*max(bank,.75*across*smoothstep(-2.,.5,crown));
+  // Keep each trunk and crown together, even across a cut through its roots.
+  treeOpacity=-1.;
+  if(!depth && tree && (flightView.y>0. || obstruction.x>0.)){
+    vec3 dRoot=instance.xyz-center;
+    float rootW=1.-lens*(dot(dRoot.xy,azimuth.yx)*elevation.y+dRoot.z*elevation.x);
+    if(obstruction.x>0. && rootW*obstruction.x<1. && instance.z>obstruction.y){
+      gl_Position=vec4(2.,2.,2.,1.);
+      return;
+    }
+    if(flightView.y>0.){
+      vec3 root=instance.xyz-craft;
+      vec2 offset=cameraPlane(root.xy);
+      treeOpacity=min(1.-bankCover,ridgeOpacity(root,1./max(.001,rootW),flightView.x));
+      // A crown can also hide the cabin on an otherwise clear slope.
+      float crown=(root.z+instance.w*8.)*elevation.y-offset.y*elevation.x;
+      float across=1.-smoothstep(1.8,4.2,abs(offset.x)/max(.31,rootW));
+      float bank=flightView.x*smoothstep(-3.,0.,crown+flightView.y);
+      float low=smoothstep(7.,14.,offset.y)*max(bank,.75*across*smoothstep(-2.,.5,crown));
+      float cabin=abs(offset.x)<5. && offset.y>=7. && crown+flightView.y>=0.?.75:0.;
+      treeOpacity=min(treeOpacity,1.-mix(cabin,low,shallow));
+    }
   }
-  // The far-depth pass only fills otherwise empty samples below the
-  // aircraft when the eye is underground. It never moves a visible crest.
+  // Fill uncovered samples with terrain only. Replaying props here would
+  // put an opaque copy behind the faded one.
+  if(!depth && flightView.x<0. && material!=11 && material!=14 && material!=1 && material!=2 && material!=20){
+    gl_Position=vec4(2.,2.,2.,1.);
+    return;
+  }
   if(!depth && flightView.x<0. && (material==11 || material==14)){
     float approach=-lens*cam.z;
     float edge=.25*max(.31,1.-approach)/lens;
@@ -229,7 +266,7 @@ void main(){
   // from the eye, with the optical centre just above mid-screen.
   float w=1.+cam.z*lens;
   gl_Position=depth?vec4(sun(world),1.):vec4(cam.xy*projection+vec2(0.,.04*w),cam.z*depthScale,w);
-  // Only the fully obscured subject is drawn again at close depth.
+  // Reserve close depth for the subject, including its held equipment.
   if(!depth && gl_VertexID>=aircraftStart && material!=13)gl_Position.z=gl_Position.z*.08-.9*w;
 }`
 const fragment = `#version 300 es
@@ -237,7 +274,7 @@ precision highp float;
 precision highp sampler2DShadow;
 uniform sampler2DShadow shadowMap, closeMap;
 uniform bool visibilityProbe;
-uniform vec2 obstruction;
+uniform bool scenery;
 uniform float swimLevel;
 uniform vec3 closeLight;
 uniform sampler2D grain,surface,brushes;
@@ -257,7 +294,7 @@ in vec3 world;
 in vec3 color;
 in vec3 vapor;
 flat in int material;
-flat in float treeCover;
+flat in float treeOpacity;
 uniform float shallow;
 out vec4 pixel;
 ${orientation}
@@ -303,8 +340,18 @@ void main(){
   }
   if(material==29)discard;
   #endif
+  float opacity=1.;
+  if(scenery && flightView.y>0. && material!=2){
+    vec3 p=world-craft;
+    float cover=material==4 && abs(cameraPlane(p.xy).x)<5.?1.:flightView.x;
+    opacity=treeOpacity>=0.?treeOpacity:ridgeOpacity(p,gl_FragCoord.w,cover);
+    if(opacity<=0.)discard;
+    #ifdef SINGLE_SAMPLE
+    if(opacity<.5 && mod(floor(gl_FragCoord.x)+2.*floor(gl_FragCoord.y),4.)>0.)discard;
+    #endif
+  }
   if(material==28){
-    pixel=vec4(color,1.);
+    pixel=vec4(color,opacity);
     return;
   }
   if(material==13){
@@ -482,28 +529,11 @@ void main(){
     float rear=smoothstep(7.,12.,offset.y);
     pixel.a*=1.-rear*(1.-smoothstep(2.8,5.,abs(offset.x)));
   }
-  if(flightView.y>0. && (material==11 || material==14 || material==4)){
-    float behind=dot(p.xy,azimuth.yx);
-    float rise=(p.z+flightView.y)*elevation.y-behind*elevation.x*.41;
-    float cut=step(7.,behind)*step(0.,rise);
-    // A single tree on a clear slope can still hide the entire cabin.
-    float cover=flightView.x;
-    if(material==4 && abs(cameraPlane(p.xy).x)<5.)cover=1.;
-    // Include the near bank below the sightline. Its lower lip otherwise
-    // cuts across the river at the bottom of a shallow chase view.
-    float low=treeCover<0.?.75*smoothstep(6.,10.,behind)*smoothstep(-3.5,-1.,rise)*cover:treeCover;
-    pixel.a=mix(1.-cut*.75*cover,1.-low,shallow);
-    // Avoid a second screen-sized layer of rock right against the lens.
-    if(treeCover<0.)pixel.a*=1.-smoothstep(1.4,2.4,gl_FragCoord.w)*shallow*smoothstep(6.,12.,behind)*smoothstep(.2,3.,rise);
-    if(pixel.a<=0.)discard;
-    #ifdef SINGLE_SAMPLE
-    if(pixel.a<.5 && mod(floor(gl_FragCoord.x)+2.*floor(gl_FragCoord.y),4.)>0.)discard;
-    #endif
-  }
+  pixel.a*=opacity;
 }`
 
-export function createRenderer(gl: WebGL2RenderingContext, region?: Region, training = false, lighting: boolean | 'cycle' = false) {
-  const night = !!lighting && !region && !training
+export function createRenderer(gl: WebGL2RenderingContext, region?: Region, lighting: boolean | 'cycle' = false) {
+  const night = !!lighting && !region
   const tiles = tileStream(gl, region ?? (night ? moonBuildings : lakeBuildings))
   // Use one direction for shading, shadow projection and cell bounds.
   let sunX = 0.022, sunY = -0.009
@@ -539,6 +569,7 @@ export function createRenderer(gl: WebGL2RenderingContext, region?: Region, trai
       depthScale: u('depthScale'),
       roadEye: u('roadEye'),
       flightView: u('flightView'),
+      scenery: u('scenery'),
       shallow: u('shallow'),
       swimLevel: u('swimLevel'),
       elevation: u('elevation'),
@@ -579,13 +610,21 @@ void main(){
 precision highp float;
 uniform sampler2D landing;
 uniform float opacity;
+uniform vec4 focus;
 out vec4 pixel;
-void main(){pixel=vec4(texelFetch(landing,ivec2(gl_FragCoord.xy),0).rgb,opacity);}`,
+void main(){
+  // Near the subject, fade through all layers together and feather the
+  // edge. Retain the wider view when the obstruction fills the lens.
+  float d=length((gl_FragCoord.xy-focus.xy)*focus.z);
+  float weight=mix(opacity,focus.w,smoothstep(1.,2.2,d));
+  pixel=vec4(texelFetch(landing,ivec2(gl_FragCoord.xy),0).rgb,weight);
+}`,
     `#version 300 es
 void main(){
   gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.);
 }`)
     const opacity = gl.getUniformLocation(program, 'opacity')
+    const focus = gl.getUniformLocation(program, 'focus')
     gl.uniform1i(gl.getUniformLocation(program, 'landing'), 5)
     const texture = gl.createTexture()
     gl.activeTexture(gl.TEXTURE5)
@@ -602,8 +641,10 @@ void main(){
         }
         gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, width, height)
       },
-      mix(amount: number) {
+      mix(amount: number, area?: { x: number; y: number; scale: number; outside: number }) {
         gl.useProgram(program)
+        if (area) gl.uniform4f(focus, area.x, area.y, area.scale, area.outside)
+        else gl.uniform4f(focus, 0, 0, 0, 0)
         gl.uniform1f(opacity, amount)
         gl.disable(gl.DEPTH_TEST)
         gl.drawArrays(gl.TRIANGLES, 0, 3)
@@ -697,7 +738,7 @@ void main(){
   const stream = new LiveMesh()
   const terrain = gl.createBuffer(),
     actor = gl.createBuffer()
-  const cells = region ? [] : landscape(marks, training).sort((a, b) => a.detail - b.detail || a.x - b.x || a.y - b.y)
+  const cells = region ? [] : landscape(marks).sort((a, b) => a.detail - b.detail || a.x - b.x || a.y - b.y)
   const data = new Float32Array(cells.reduce((n, b) => n + b.m.data.length, 0))
   let offset = 0
   const ranges = cells.map(({ detail, m, span }) => {
@@ -750,8 +791,10 @@ void main(){
     if (!patches.has(key)) patches.set(key, [])
     patches.get(key)!.push(t)
   }
-  const groups = species.map(() => ({ length: 0, shadows: 0, close: 0, data: new Float32Array(1024) }))
-  function gather(v: View, x: number, y: number, radius: number, closeX: number, closeY: number) {
+  const stride = 5 // root xyz, scale, cover from the underside of a bank
+  const groups = species.map(() => ({ length: 0, shadows: 0, close: 0, data: new Float32Array(256 * stride) }))
+  function gather(v: View, x: number, y: number, radius: number, closeX: number, closeY: number, ridge: number) {
+    const lens = inverseFocal(v)
     const patch = groves?.(v)
     for (const g of groups) g.length = g.shadows = g.close = 0
     // At shallow elevation a high stand can project into the frame long
@@ -783,20 +826,36 @@ void main(){
           const close = Math.abs(u - closeX) <= closeRadius + margin && Math.abs(b - closeY) <= closeRadius + margin
           let at = g.length
           if (close || (Math.abs(u - x) <= radius + margin && Math.abs(b - y) <= radius + margin)) {
-            if (at !== g.shadows) g.data.copyWithin(at, g.shadows, g.shadows + 4)
+            if (at !== g.shadows) g.data.copyWithin(at, g.shadows, g.shadows + stride)
             at = g.shadows
-            g.shadows += 4
+            g.shadows += stride
             if (close) {
-              if (at !== g.close) g.data.copyWithin(at, g.close, g.close + 4)
+              if (at !== g.close) g.data.copyWithin(at, g.close, g.close + stride)
               at = g.close
-              g.close += 4
+              g.close += stride
             }
           }
           g.data[at] = t.x
           g.data[at + 1] = t.y
           g.data[at + 2] = t.z
           g.data[at + 3] = t.h / 8
-          g.length += 4
+          // The upper face of a steep bank can turn away from the eye even
+          // beside the aircraft, outside the foreground cut. Probe the ray
+          // from the root toward the eye. Fade only nearby trees on that
+          // hidden face, keeping distant silhouettes and both shadow maps.
+          let cover = 0
+          if (ridge && t.z > 0) {
+            const front = lens * ((t.x - v.centerX) * v.s + (t.y - v.centerY) * v.c)
+            if (front > -0.5) {
+              const dx = (v.centerX - t.x) * lens + v.s * v.cos
+              const dy = (v.centerY - t.y) * lens + v.c * v.cos
+              const dz = (v.centerZ - t.z) * lens + v.sin
+              const rise = ridgeHeight(t.x + dx, t.y + dy) - t.z - dz
+              cover = ridge * ease(rise * 8) * ease(2 + 4 * front)
+            }
+          }
+          g.data[at + 4] = cover
+          g.length += stride
         }
       }
     gl.bindBuffer(gl.ARRAY_BUFFER, instances)
@@ -809,7 +868,7 @@ void main(){
       }
   }
   for (let i = 0; i < 3; i++) gl.enableVertexAttribArray(i)
-  gl.vertexAttrib4f(3, 0, 0, 0, 1)
+  gl.vertexAttrib4f(3, 0, 0, 0, 0)
   gl.clearColor(...horizon, 1)
   gl.enable(gl.DEPTH_TEST)
   gl.depthFunc(gl.LEQUAL)
@@ -826,7 +885,7 @@ void main(){
     gl.depthFunc(gl.LEQUAL)
   }
   // Test the same triangles against the final scene depth. A single
-  // uncovered sample keeps the scene solid, even at the 4x pixel size.
+  // uncovered sample prevents a wider cutaway, even at the 4x pixel size.
   // Query results arrive asynchronously. Never wait for the GPU or
   // read a pixel back to the CPU. Keep the line out of the body test.
   const queries = Array.from({ length: 3 }, () => ({
@@ -834,7 +893,7 @@ void main(){
   }))
   let pending = 0, head = 0, stale = 0, subject = ''
   let flight: Flight | undefined
-  let fade = occlusionFade(), amount = 0
+  let fade = occlusionFade(0.06, 0.24), amount = 0
   let block = occlusionFade(0.12, 0.26), obstruction = 0
   let checkWindow = false
   function visibility(f: Flight, next: string) {
@@ -842,8 +901,8 @@ void main(){
       flight = f
       subject = next
       stale = pending
-      fade = occlusionFade()
-      block = occlusionFade(0.12, 0.26)
+      fade = occlusionFade(0.06, 0.24)
+      block = next === 'walking' ? occlusionFade() : occlusionFade(0.12, 0.26)
       amount = obstruction = 0
       checkWindow = false
     }
@@ -855,10 +914,9 @@ void main(){
         const hidden = !gl.getQueryParameter(query, gl.QUERY_RESULT)
         amount = fade(time, hidden)
         const blocked = block(time, hidden && wide && !gl.getQueryParameter(window, gl.QUERY_RESULT))
-        // On foot the full two-second rule applies even to a blocked lens.
-        obstruction = next === 'walking' ? Math.min(amount, blocked) : blocked
+        obstruction = Math.min(amount, blocked)
         // The usual clear view only pays for the original subject query.
-        checkWindow = hidden || obstruction > 0
+        checkWindow = hidden || amount > 0
       }
       pending--
       head = (head + 1) % queries.length
@@ -953,7 +1011,7 @@ void main(){
       const pz = f.z + p.focus * (p.z - f.z)
       const closeX = Math.round((px - sunX * pz) / closeStep) * closeStep
       const closeY = Math.round((py - sunY * pz) / closeStep) * closeStep
-      if (!indoors) gather(v, x, y, r, closeX, closeY)
+      if (!indoors) gather(v, x, y, r, closeX, closeY, ridge)
       const density = v.zoom * gl.drawingBufferWidth / v.w
       const strength = reduced ? 0 : ease((density - 8) / 6)
       // Keep the target through zoom changes. Reduced quality lasts until
@@ -986,13 +1044,19 @@ void main(){
         (mode === 'walking' || mode === 'driving' || mode === 'seated')
         ? { ...v.project(px, py, height), depth: gate * scale / (1 + gate * lens) }
         : undefined
-      // When the eye is inside several layers, clearing only the first
-      // one can expose the back of the next. Retain a solid margin for
-      // the subject, including a swinging pilot or a turning rotor.
-      const margin = mode === 'seated' ? 8.5 : mode === 'driving' ? 3.5 : 1.9
+      // Leave room for a turning rotor or cab. The walking pass redraws
+      // the whole pilot so its cut can reach a wall right at their back.
+      const margin = mode === 'seated' ? 8.5 : mode === 'driving' ? 3.5 : 0.28
       // Only a blocked camera needs a second colour pass. Keep its original
       // depth for both probes and reuse the meshes and both shadow maps.
-      const clear = window && window.depth > -1 ? obstruction : 0
+      const radiusMetres = mode === 'seated' ? 4 : mode === 'driving' ? 2.7 : 1.25
+      const clear = window ? transparency : 0
+      const local = window && clear ? {
+        x: window.x * gl.drawingBufferWidth / v.w,
+        y: (1 - window.y / v.h) * gl.drawingBufferHeight,
+        scale: (1 + distance * lens) * v.h / (radiusMetres * v.zoom * gl.drawingBufferHeight),
+        outside: window.depth > -1 ? 1 - 0.75 * obstruction : 1,
+      } : undefined
       // Only during a doorway crossing, composite a view of the room
       // over the valley. Keep the walls, people and stairs fully opaque.
       const passes = landing ? targets.concat(targets) : clear || threshold ? targets.concat(null) : targets
@@ -1029,7 +1093,7 @@ void main(){
         gl.uniform1f(pass.clock, f.time)
         gl.uniform1f(pass.wind, wind)
         if (!depth) {
-          if (v.skyBlend && !opening && !roomOnly) {
+          if (v.skyBlend && !roomOnly) {
             gl.useProgram(sky.program)
             if (night) gl.uniform1f(sky.dusk, dusk)
             gl.uniform2f(sky.elevation, v.sin, v.cos)
@@ -1049,6 +1113,7 @@ void main(){
           gl.uniform3f(closeLight, closeX, closeY, actorMap ? strength : 0)
           gl.uniform4f(pass.roadEye, p.x, p.y, f.region || v.firstPerson ? 0 : p.focus,
             p.mode === 'driving' ? 2 : Number(p.mode === 'walking'))
+          gl.uniform1i(pass.scenery, 1)
           gl.uniform4f(pass.flightView, ridge, flying ? 0.01 + v.clearance * 0.55 : 0, v.skyBlend, v.radius - 10)
           if (coverage) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE)
           gl.uniform1f(pass.shallow, v.shallow)
@@ -1146,6 +1211,8 @@ void main(){
           }
           gl.enableVertexAttribArray(3)
           gl.vertexAttribDivisor(3, 1)
+          gl.enableVertexAttribArray(4)
+          gl.vertexAttribDivisor(4, 1)
           let offset = 0
           for (let i = 0; i < groups.length; i++) {
             const group = groups[i]
@@ -1156,14 +1223,18 @@ void main(){
             const shape = species[i]
             bind(shape.buffer)
             gl.bindBuffer(gl.ARRAY_BUFFER, instances)
-            gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 16, start)
-            gl.drawArraysInstanced(gl.TRIANGLES, 0, shape.count, length / 4)
+            gl.vertexAttribPointer(3, 4, gl.FLOAT, false, stride * 4, start)
+            gl.vertexAttribPointer(4, 1, gl.FLOAT, false, stride * 4, start + 16)
+            gl.drawArraysInstanced(gl.TRIANGLES, 0, shape.count, length / stride)
           }
           gl.disableVertexAttribArray(3)
           gl.vertexAttribDivisor(3, 0)
+          gl.disableVertexAttribArray(4)
+          gl.vertexAttribDivisor(4, 0)
         }
         bind(actor)
         if (!depth) {
+          gl.uniform1i(pass.scenery, 0)
           if (coverage) gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE)
           gl.enable(gl.BLEND)
           // Only the nearest submerged face should tint the water.
@@ -1175,9 +1246,11 @@ void main(){
           }
         }
         const endSolid = rooftop ? stream.aircraftStart : depth ? stream.shadowLength : opaque
-        // The moving entrance leaves belong only to the ground storey.
-        const startSolid = upstairs ? stream.doorEnd : 0
-        if (startSolid) gl.drawArrays(gl.TRIANGLES, 0, stream.doorStart / 5)
+        // Each stair pass includes its own people and doors in both the
+        // colour and shadow maps. Keep the pilot in both passes.
+        const skipStart = upstairs ? stream.storeyStart : stream.storeyEnd
+        const startSolid = upstairs ? stream.storeyEnd : stream.upperStoreyEnd
+        if (startSolid) gl.drawArrays(gl.TRIANGLES, 0, skipStart / 5)
         if (!depth && v.firstPerson) {
           // Keep the pilot in the sun pass without drawing the inside of the helmet.
           gl.drawArrays(gl.TRIANGLES, startSolid / 5, (stream.bodyStart - startSolid) / 5)
@@ -1202,23 +1275,31 @@ void main(){
           bind(actor)
           if (rooftop) blendSurface(stream.aircraftStart / 5, (opaque - stream.aircraftStart) / 5, 1 - revealRoom)
         }
-        if (!roomOnly && !depth && mode && !upstairs) {
+        if (!depth && mode) {
           const driving = mode === 'driving'
-          const first = driving ? stream.truckStart : mode === 'seated' ? stream.aircraftStart : stream.bodyStart
-          const end = driving ? stream.truckEnd : mode === 'seated' ? stream.shadowLength : stream.pilotEnd
-          if (!opening) testSubject(first, end, f.time, v, window)
-          if (transparency && first < end && !reveal && !revealRoom && (!clear || opening)) {
-            // A handrail, car or wall right against the subject stays
-            // opaque even when another object is blocking the lens.
+          const vehicle = driving || mode === 'seated'
+          const first = driving ? stream.truckStart : vehicle ? stream.aircraftStart : stream.bodyStart
+          const end = driving ? stream.truckEnd : vehicle ? stream.shadowLength : stream.pilotEnd
+          if (!roomOnly && !upstairs && !opening) testSubject(first, end, f.time, v, window)
+          // On foot even a partial obstruction can hide a jump or a grip.
+          // Composite the nearest face of the pilot once over the finished
+          // scene. Exposed pixels keep their colour, and every layer in
+          // front of a covered pixel shares the same remaining opacity.
+          // Keep the wider, delayed cutaway independent of this pass.
+          const start = vehicle ? first : stream.pilotStart
+          const pilotOpacity = 0.78 * p.focus * (1 - f.truck.blend)
+          const opacity = opening ? 1 : vehicle ? (clear || revealRoom ? 0 : 0.75 * transparency) : pilotOpacity
+          if (opacity && start < end) {
+            if (opening) gl.uniform2f(pass.obstruction, 0, 0)
             gl.clear(gl.DEPTH_BUFFER_BIT)
-            gl.uniform1i(pass.aircraftStart, first / 5)
-            blendSurface(first / 5, (end - first) / 5, 0.64 * transparency)
+            gl.uniform1i(pass.aircraftStart, start / 5)
+            blendSurface(start / 5, (end - start) / 5, opacity)
           }
         }
         if (!depth && (landing || clear || threshold)) {
           blend ??= sceneBlend()
           if (upstairs || (clear && !opening) || (threshold && !roomOnly)) blend.capture()
-          else blend.mix(landing ? landing.opacity : threshold ? 1 - enclosed : 1 - 0.75 * clear)
+          else blend.mix(landing ? landing.opacity : threshold ? 1 - enclosed : 1 - 0.75 * clear, local)
         }
         gl.disable(gl.BLEND)
       }

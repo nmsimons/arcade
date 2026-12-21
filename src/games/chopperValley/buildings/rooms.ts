@@ -1,8 +1,8 @@
 import { Mesh } from '../geometry.ts'
-import { at, beam, cream, glass, row, steel } from './structure.ts'
+import { at, beam, cream, glass, steel } from './structure.ts'
 import { buildings, bays, door, palette } from './inventory.ts'
 import { bayCentres, buildingMesh } from './models.ts'
-import { stairCount, type Floor, type Rect } from './interiors.ts'
+import { stairCount, type Floor, type Room, type Rect } from './interiors.ts'
 import { furnish } from './furniture.ts'
 
 // Wrap the wall end past the 18 mm skirting and cap. Flush inner faces
@@ -53,9 +53,13 @@ export function wallRuns(f: Floor, overhang: number) {
   })
 }
 
-function floorFinish(m: Mesh, r: Rect, kind: string, z: number) {
+function floorFinish(m: Mesh, r: Rect, kind: Room['finish'], z: number) {
   const left = r.x - r.w / 2,
     back = r.y - r.d / 2
+  if (kind === 'straw') {
+    m.sheet(left, back, z, r.w, r.d, 0xcfab66)
+    return
+  }
   const tile = kind === 'tile',
     concrete = kind === 'concrete'
   const paint = tile ? 0xc8d9d1 : concrete ? 0xaba99e : 0xc99260
@@ -73,23 +77,6 @@ function floorFinish(m: Mesh, r: Rect, kind: string, z: number) {
       m.sheet(left, y, z + 0.002, r.w, 0.024, paint - 0x111112)
     for (let x = left + size; x < left + r.w - 0.025; x += size)
       m.sheet(x, back, z + 0.002, 0.024, r.d, paint - 0x111112)
-  }
-  if (kind === 'rug') {
-    const w = Math.min(r.w * 0.58, 3.1),
-      d = Math.min(r.d * 0.6, 2.4)
-    for (const [i, c] of [0xe1af6e, 0x99452e].entries()) {
-      m.sheet(
-        r.x - w / 2 + i * 0.061,
-        r.y - d / 2 + i * 0.061,
-        z + 0.005 + i * 0.002,
-        w - i * 0.122,
-        d - i * 0.122,
-        c,
-      )
-    }
-    row(w * 0.58, 4, (x) =>
-      at(m, r.x + x, r.y, z + 0.015, Math.PI / 4, () => m.sheet(-0.082, -0.082, 0, 0.164, 0.164, cream)),
-    )
   }
 }
 
@@ -114,6 +101,38 @@ function flight(m: Mesh, r: Rect, h: number, down: boolean) {
   })
 }
 
+// On the highest landing the foot of the stair is an open drop.
+// Leave this same end clear on intermediate floors for the next flight.
+function landingRail(m: Mesh, stair: Rect) {
+  const span = stair.w - 0.08
+  const y = stair.d / 2 - 0.044
+  for (const x of [stair.x - span / 2, stair.x, stair.x + span / 2])
+    m.box(x - 0.031, y - 0.031, 0, 0.062, 0.062, 0.99, steel)
+  m.box(stair.x - stair.w / 2, y - 0.021, 0.47, stair.w, 0.042, 0.044, steel)
+  m.box(stair.x - stair.w / 2, y - 0.045, 0.986, stair.w, 0.09, 0.068, palette.larch)
+}
+
+const backdrop = 0x112022
+export const roomBackdrop = [(backdrop >> 16) / 255, ((backdrop >> 8) & 255) / 255, (backdrop & 255) / 255] as const
+
+// In the isolated game view the stairs descend into the floor below.
+// Keep the treads visible through the opening, but mask the part that
+// would otherwise protrude outside the cutaway when the camera turns.
+// These four unlit faces share the room draw call and its clear colour.
+export function maskStairwell(m: Mesh, f: Floor) {
+  if (!f.level || !f.stair) return
+  const { w, d } = f.slabs[0]
+  const x = w / 2 + 0.04, y = d / 2 + 0.04
+  const corners = [[-x, -y], [x, -y], [x, y], [-x, y]]
+  const material = m.material
+  m.material = 28
+  for (let i = 0; i < 4; i++) {
+    const [a, b] = corners[i], [c, e] = corners[(i + 1) % 4]
+    m.quad([a, b, -f.height], [c, e, -f.height], [c, e, 0], [a, b, 0], backdrop)
+  }
+  m.material = material
+}
+
 // Local z=0 is the top of the finished floor. Whole-height walls and
 // inspection cutaways share each wall segment, doorway and prop.
 export function interiorMesh(f: Floor, cut = true, showAbove = true) {
@@ -121,11 +140,21 @@ export function interiorMesh(f: Floor, cut = true, showAbove = true) {
     b = { ...buildings[f.id], width: f.slabs[0].w, depth: f.slabs[0].d },
     step = f.stair
   m.material = 8
+  m.boxUndersides = !cut
   const h = cut ? 0.72 : f.height - 0.13
+  const primary = f.rooms.find(r => r.w === b.width && r.d === b.depth)
+  const finish = primary?.finish ?? (b.bay && !f.veranda ? 'concrete' :
+    ['hospital', 'ward', 'surgery'].includes(f.id) ? 'tile' : 'wood')
   for (const r of f.slabs) {
-    const finish = b.bay ? 'concrete' : b.group === 'Community' ? 'tile' : 'wood'
     if (step && r === f.slabs[0] && f.level) {
+      const left = step.x - step.w / 2
       const end = step.x + step.w / 2
+      // Line the stairwell down to the lower treads. The narrow ledge
+      // between the outside wall and the stringer is part of this slab.
+      const ledge = left + r.w / 2
+      m.box(-r.w / 2, -step.d / 2, -f.height, ledge, step.d, f.height, palette.cedar)
+      m.box(end, -step.d / 2, -f.height, 0.075, step.d, f.height - 0.012, palette.cedar)
+      m.box(left, step.d / 2, -f.height, step.w, 0.075, f.height - 0.012, palette.bark)
       floorFinish(m, { x: (end + r.w / 2) / 2, y: 0, w: r.w / 2 - end, d: r.d }, finish, 0)
       for (const s of [-1, 1])
         floorFinish(
@@ -136,7 +165,17 @@ export function interiorMesh(f: Floor, cut = true, showAbove = true) {
         )
     } else floorFinish(m, r, finish, 0)
   }
-  for (const r of f.rooms) floorFinish(m, { ...r, w: r.w - 0.13, d: r.d - 0.13 }, r.finish, 0.005)
+  for (const r of f.rooms) {
+    if (r.finish !== finish) floorFinish(m, { ...r, w: r.w - 0.13, d: r.d - 0.13 }, r.finish, 0.005)
+  }
+  // Soft furnishings belong to a seating group, leaving the traffic paths bare.
+  for (const {x, y, w, d, color} of f.rugs) {
+    m.sheet(x - w/2, y - d/2, .014, w, d, color)
+    for (const s of [-1, 1]) {
+      if (w > d) m.sheet(x + s * (w/2 - .13) - .032, y - d/2, .018, .064, d, palette.chalk)
+      else m.sheet(x - w/2, y + s * (d/2 - .13) - .032, .018, w, .064, palette.chalk)
+    }
+  }
   for (const { x, y, w, d, outer } of wallRuns(f, 0))
     m.box(x, y, 0.127, w, d, h - 0.187, outer ? 0xe9dfc7 : 0xf8efda)
   for (const { x, y, w, d, outer } of wallRuns(f, trim)) {
@@ -168,14 +207,41 @@ export function interiorMesh(f: Floor, cut = true, showAbove = true) {
       depth = Math.min(bays[b.bay].depth, b.depth - (f.shutter ? 1.6 : 0.32)),
       front = b.depth / 2
     for (const x of f.shutter ? [f.shutter.x] : bayCentres(b)) {
-      for (const s of [-1, 1])
-        m.sheet(x + s * (width / 2 - 0.075) - 0.045, front - depth, 0.026, 0.09, depth - 0.12, 0xf7be43)
-      m.sheet(x - width / 2, front - depth, 0.026, width, 0.096, 0xf7be43)
+      if (b.bay !== 'stock' && f.id !== 'barn') {
+        for (const s of [-1, 1])
+          m.sheet(x + s * (width / 2 - 0.075) - 0.045, front - depth, 0.026, 0.09, depth - 0.12, 0xf7be43)
+        m.sheet(x - width / 2, front - depth, 0.026, width, 0.096, 0xf7be43)
+      }
+      // Mark the Finch's rotor clearance and skid guides in the school
+      // hangars. Leave an unbroken lead-in through the open roller door.
+      if (f.id === 'hangar' && f.shutter) {
+        const y = front - depth / 2
+        const edge = (i: number, r: number): [number, number, number] =>
+          [x + Math.cos(i * Math.PI / 32) * r, y + Math.sin(i * Math.PI / 32) * r, 0.026]
+        for (let i = 0; i < 64; i += 2) {
+          m.quad(edge(i, 4.36), edge(i, 4.49), edge(i + 1, 4.49), edge(i + 1, 4.36), 0xf7be43)
+        }
+        for (const side of [-1, 1]) {
+          m.sheet(x + side * 0.94 - 0.11, y - 1.88, 0.026, 0.22, 3.76, cream)
+          for (const end of [-1, 1])
+            m.sheet(x + side * 0.94 - 0.31, y + end * 2.09 - 0.054, 0.026, 0.62, 0.108, 0xf7be43)
+        }
+        m.sheet(x - 0.1, y + 2.87, 0.027, 0.2, front - y - 2.87, 0xf7be43)
+      }
       if (f.shutter) continue
       m.box(x - width / 2, front - 0.13, 0, width, 0.06, Math.min(h, height), b.trim)
       for (let z = 0.35; z < Math.min(h, height); z += 0.36)
         m.box(x - width / 2, front - 0.151, z, width, 0.026, 0.029, steel)
     }
+  }
+  // The east loading shutter is closed, with the same glass and bottom
+  // rail as its street face. It is separate from the two foot entrances.
+  if (f.sideShutter) {
+    const x = b.width / 2
+    m.box(x - .16, -1.5, 0, .066, 3, Math.min(h + .012, 2.8), 0x526c69)
+    m.box(x - .188, -1.49, .05, .047, 2.98, .16, 0x8b9487)
+    if (!cut) for (const y of [-1.31, .09]) m.box(x - .173, y, 1.58, .024, 1.22, .49, glass)
+    m.sheet(x - .384, -1.5, .021, .251, 3, 0x958d7c)
   }
   // Reverse the exterior frames at the inside face of the wall. Project
   // shop displays onto their recessed wall and leave bay glazing in the shutter.
@@ -183,7 +249,7 @@ export function interiorMesh(f: Floor, cut = true, showAbove = true) {
   for (const pane of panes) {
     const bottom = Math.max(0.15, pane.z - f.z),
       top = Math.min(f.height - 0.2, pane.z + pane.h - f.z)
-    if (top - bottom < 0.18) continue
+    if (top - bottom < 0.18 || (cut && bottom > 3)) continue
     const front = pane.y >= b.depth / 2 - 0.01 && Math.abs(pane.turn) < 0.01
     if (b.bay && front && pane.y > b.depth / 2 + 0.15) continue
     const display = front && b.group === 'Main Street'
@@ -206,8 +272,9 @@ export function interiorMesh(f: Floor, cut = true, showAbove = true) {
   }
   if (step) {
     if (f.level) flight(m, step, f.height, true)
+    if (f.level === f.floors - 1) landingRail(m, step)
     if (showAbove && f.level < f.floors - 1) flight(m, step, f.height, false)
   }
-  for (const p of f.props) furnish(m, p.item, p.x, p.y, p.turn)
+  for (const p of f.props) furnish(m, p.item, p.x, p.y, p.turn, p.cloth)
   return m
 }

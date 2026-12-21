@@ -1,3 +1,4 @@
+import { utilityShip } from './aircraft.ts'
 import type { Flight, Point } from './flight.ts'
 import { ease } from './gait.ts'
 
@@ -6,7 +7,7 @@ export const fuelTank = { x: -12, y: -7, w: 2.3, d: 1.2, h: 2.6 }
 export const reelOutlet: Point = [2.25, 0.755, 0.785]
 export const pump = { x: fuelTank.x + 2.95, y: fuelTank.y, yaw: Math.PI }
 export const reach = 20
-export const fillerX = -1.82
+export const fillerX = utilityShip.filler
 export const handlingTime = 0.65
 type Action = 'take' | 'connect' | 'disconnect' | 'return'
 type Mark = typeof pump
@@ -27,6 +28,7 @@ export const fromPump = (x: number, y: number) => Math.hypot(x - pump.x, y - pum
 // The filler stays on the left rear quarter, regardless of heading.
 export function filler(f: Flight): Mark {
   const c = Math.cos(f.yaw), s = Math.sin(f.yaw)
+  const fillerX = f.aircraft.filler
   return {
     x: f.x + fillerX * c + 1.72 * s,
     y: f.y + fillerX * s - 1.72 * c,

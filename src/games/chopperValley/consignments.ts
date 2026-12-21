@@ -61,7 +61,8 @@ export function collection(parcel: Parcel) {
         'the crates inside the freight depot',
       ))
     case 'shears':
-      return (pickups.shears = surface(
+    case 'bolts':
+      return (pickups[parcel] = surface(
         mainStreet.hardware.lot,
         'counter',
         0.143,

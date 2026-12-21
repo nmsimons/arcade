@@ -1,3 +1,4 @@
+import { overCargo } from './tether.ts'
 import { ropeArc, swingArc } from './ropeArc.ts'
 import { suitContact } from './ropeGuard.ts'
 import { basis } from './flight.ts'
@@ -16,6 +17,7 @@ import { footing, surface, traversal } from './traversal.ts'
 
 type Pilot = Flight['pilot']
 export type Rappel = {
+  tether?: Cord
   tail?: Cord
   velocity?: Point
   catch?: { x: number; y: number; yaw: number; angle: number }
@@ -52,6 +54,7 @@ export function rig(f: Flight): Rappel | undefined {
   const line = { x, y, side, yaw: f.yaw - (side * Math.PI) / 2, top: f.z, floor }
   if (floor >= f.z) return
   if (f.z - floor > lineLength) return line
+  if (f.cargo && overCargo(f.cargo, x, y, 0.46)) return
   const patch = surface(f, x, y, undefined, f.z)
   if (patch === undefined || patch < 0 || patch >= f.z) return
   line.floor = patch

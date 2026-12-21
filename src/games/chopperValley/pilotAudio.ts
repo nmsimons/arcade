@@ -1,6 +1,6 @@
 import { bootTimes, cabBootTimes, frontDoor } from './boarding.ts'
 import { riderDoor } from './passenger.ts'
-import { cabVisit } from './pickup.ts'
+import { cabDoor, cabVisit } from './pickup.ts'
 import {
   liftedAt,
   stowedAt,
@@ -83,6 +83,8 @@ function equipment(play: Play) {
     const ajar =
       (cabin && frontDoor(clock) > 0.015) ||
       riderDoor(f.rider) > 0.015 ||
+      (f.rider?.truck && (f.rider.mode === 'boarding' || f.rider.mode === 'leaving') &&
+        cabDoor(f.rider.clock, 1, f.rider.mode === 'boarding') > 0.015) ||
       sliderOpen(f.kit) > 0.015 ||
       tailgateOpen(f.kit) > 0.015 ||
       (cab?.open ?? 0) > 0.015 ||

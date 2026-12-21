@@ -18,7 +18,7 @@ Spot a coat halfway down a bluff. From the air, pick a patch of grass big enough
 
 ## Play the prototype
 
-Open [Chopper Valley](/chopper-valley) to choose a working day, a free flight or the [Training Yard](/chopper-valley/training). A [working day](/chopper-valley/blackwood) starts in the pilot’s cabin or resumes the autosave. Open the job board with **D-pad up** or **J**. The [Blackwood guide](chopper-valley-blackwood.md) covers fares, deliveries, two rescue routes, the accounts and sleep.
+Open [Chopper Valley](/chopper-valley) to choose a working day, a free flight or the [flight school at Kestrel Field](/chopper-valley/training). A [working day](/chopper-valley/blackwood) starts in the pilot’s cabin or resumes the autosave. Open the job board with **D-pad up** or **J**. The [Blackwood guide](chopper-valley-blackwood.md) covers fares, deliveries, two rescue routes, the accounts and sleep.
 
 Select **Start flight** for a separate [free flight at Riverside](/chopper-valley/blackwood?start=riverside) or another starting site. Reset returns you to that site. The original [Riverside link](/chopper-valley/riverside) and [Wattle study](/chopper-valley/wattle) remain available. See the [play review](chopper-valley-review.md) for trips on foot, by road and in the air.
 
@@ -44,7 +44,7 @@ Fly with **left stick for cyclic**, **right stick left and right for pedals** an
 
 Hold **X / □** and tap **Y / △**, or press **M**, to cycle through the landing sites and the unmarked setting. Try lifting off, turning over the creek and landing on the mill. Check the touchdown speed and drift. Repeat with a west wind or a full cabin.
 
-Park and lower collective. Press **Y / △** or **E** to step out. Ease the left stick from a walk into a run, use the right stick to look around, then let Follow ease in behind you. Push the right stick forward to lower the walking camera to 5° above horizontal. The camera lifts over an uphill bank behind you and settles back on open ground. From a summit, you can see across Blackwood Valley to the far ridges. Hold **LT / L2** on the ground to stop and look around in first person with the right stick. Release the trigger to return to the outside camera and move again. On keyboard use WASD or arrows and hold Shift to run. Approach either clear cabin door and press the same button to board.
+Park and lower collective. Press **Y / △** or **E** to step out. Ease the left stick from a walk into a run, use the right stick to look around, then let Follow ease in behind you. Push the right stick forward to lower the walking camera to 5° above horizontal. If a bank, roof or parked vehicle gets in the way, the foreground fades around you. From a summit, you can see across Blackwood Valley to the far ridges. Hold **LT / L2** on the ground to stop and look around in first person with the right stick. Release the trigger to return to the outside camera and move again. On keyboard use WASD or arrows and hold Shift to run. Approach either clear cabin door and press the same button to board.
 
 In either valley, press **LB / L1** or **H** in flight to toggle **Auto-hover**. You can also click the button beside Pause. First hold a controlled hover for 0.35 seconds. Keep ground speed at or below 1 m/s, climb or descent within 0.6 m/s and bank and pitch within 10°. Steady the cyclic, collective and pedals until the button lights up. An early press gives a hint and leaves you in control. Once engaged, it holds altitude and heading while making small banking corrections around the hover point. A west wind makes it work a little harder. Press again to resume manual flight. Release the controls, then squeeze RT back to the current collective.
 
@@ -73,6 +73,29 @@ At [Wattle Airfield](/chopper-valley/wattle), go around the nose and cross the a
 *River pickup, an [art study](images/bac-concept-prompts.md#chopper-valley) with instruments hidden. The shadow falls downstream. The ripples show where the aircraft actually hovers.*
 
 The following sections mix flight tuning targets with proposals for later playtests. The cargo hook, rescue basket and calls are future work.
+
+## Flight school at Kestrel Field
+
+The school is a separate 400 m square airport. Pick **Blackwood Valley** at any time to skip training. At Kestrel the sun stays up, there are no fares, and the school logbook is saved separately from the working day. A soft limit keeps the pilot on the field.
+
+The **Finch** has two seats side by side, a bubble nose, a short pair of skids and a two-bladed rotor. Use the same controls as the utility chopper. Its smaller rotor disc and shorter tail change how much room you need. There’s no rear cabin or passenger load. Find the filler on the left, just behind the seat.
+
+Open the **Pilot logbook** with **D-pad up** or **J**. Choose any lesson, go straight to free practice or fly the six lessons in order without a break. Sign off all six to earn your wings.
+
+1. **Cold start.** Start up on Alpha and bring the rotor through idle to flight RPM.
+2. **Light on the skids.** Lift off and hold a steady hover inside the circle for two seconds. Try to keep the vertical speed close to zero.
+3. **Hover taxi.** Follow the yellow line through the halfway marker below 7 m. Tilt back gently to slow over Bravo.
+4. **Side step.** Slide across to Charlie. Turn to heading 090° and settle both skids on the pad.
+5. **Around the field.** Cross the four numbered rings at 10–45 m. The clock starts at the first ring and stops at the last. A continuous run can set a personal best. There’s no time limit.
+6. **Check ride.** Climb clear of the 8 m high deck before approaching. Land on the roof, return to Alpha and shut down.
+
+On final approach, the green band on the climb gauge shows the gentle descent range. Brake to less than 1 m/s of drift, level the skids and descend at less than 1 m/s. A firm landing still counts once the Finch settles inside the ring.
+
+**Retry training** in Pause or **R** sets up another attempt at the current step. A crash ends in a bad dream. Wake up in the ready room and take the east door to the apron. The Finch waits on Alpha except on the homeward leg of the check ride. For that leg, follow the markers to the high deck or use Retry to start in the cockpit on the roof. The logbook keeps the completed lessons and the current flight checkpoint. An interrupted lap can still earn a sign-off.
+
+Walk through the wide doors on the apron to explore the Finch workshop and flight briefing hall. The ready room and briefing hall have scale models of the circuit. Climb the ladder on the south side of the control tower to reach the radio desk. The rescue bay under the high deck has a ladder on its south wall that takes you back to the helipad.
+
+Walk south from Alpha to the **gym**, or pick a starting point in the logbook. Race up the rescue tower from the wagon, choose a route up the climbing wall, swing across both ropes or sprint up the scramble ridge. The logbook shows where to continue a flight after a break at the gym. Select an active lesson again to fly it from the beginning. Each drill keeps its own best time. The clock starts when you move. Use Retry after finishing to race again. These drills are optional.
 
 ## A call from the mill
 
@@ -139,6 +162,8 @@ The hook and load swing in three dimensions. A slack line exerts no pull. A taut
 ## Reading a landing from an angle
 
 Keep [The Crossing's orthographic projection](../src/games/urbanFire/crossing/camera.ts). In **Follow**, let the nose lead each turn. Ease the camera behind it along the shortest arc, leaving about 20° of lag at full pedal. The pilot can back away from a roof or slide sideways along the creek without swinging the view. Keep cyclic relative to the fuselage in both views.
+
+**Keep the view steady through obstructions.** In third person, fade whatever comes between the eye and the pilot, pickup or helicopter. Never pitch or orbit the camera to clear the view. Keep the pilot visible immediately, including during a jump or a step through a cab door. When several objects overlap, fade them together so the next step remains visible. Leave the surrounding scenery, shadows and collisions intact. Follow still tracks movement and aligns with the controls once the pilot catches a climbing hold.
 
 Start 35° above the ground. Keep the angle the pilot sets through acceleration, braking and climbs. At shallow angles, frame the cabin below centre and keep the lens steady through turns. Ease the foreground behind the tail out of the way when it would hide the aircraft. As forward speed builds, leave more room ahead of the nose. Let altitude and horizontal speed independently widen the frame. At 35 m/s just above the creek, show at least two seconds of ground ahead. Pull back quickly on acceleration, then ease into the close view as the pilot slows near the ground. For close work, ease the camera directly overhead and centre the aircraft. Keep tracking speed and heading so returning to Follow is one continuous movement, even if the pilot turns or brakes during the switch. Never chase a swinging load with the camera. **Pause → View → Fixed** keeps the original 45° diagonal across the valley for comparison.
 

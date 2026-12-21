@@ -189,3 +189,26 @@ test('wind bends the tips of reservoir reeds by blade height and keeps their roo
     assert.ok(Math.abs(4 * (kind - 10) - (m.data[j + 2] - dam.pool)) < 1e-6)
   }
 })
+
+test('South cove has a level rotor disc and a dry walk to the jetty junction', () => {
+  const site = pads.find(p => p.name === 'South cove')
+  const f = initialFlight(undefined, pads.indexOf(site), true)
+  f.rooms = cottageRooms()
+  for (let i = 0; i < 72; i++) {
+    const a = i * Math.PI / 36
+    assert.equal(terrainHeight(site.x + 7.99 * Math.cos(a), site.y + 7.99 * Math.sin(a)), site.z)
+  }
+  step(f, { ...neutral(), vehicle: true })
+  for (let i = 0; i < 180; i++) step(f, neutral())
+  const p = f.pilot
+  assert.equal(p.mode, 'walking')
+  for (const [x,y] of [[-1277,226],[-1277,234],[-1262,246],[-1253,240],[-1253,232]]) {
+    for (let i = 0; i < 620; i++) {
+      const d = Math.hypot(x-p.x,y-p.y)
+      if (d < .35) break
+      step(f, { ...neutral(), walk: { x: .46*(x-p.x)/d, y: .46*(y-p.y)/d } })
+      assert.equal(p.travel.mode, 'ground')
+    }
+    assert.ok(Math.hypot(x-p.x,y-p.y) < .35, [x,y,p.x,p.y].join())
+  }
+})

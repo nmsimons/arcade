@@ -1,3 +1,5 @@
+import { utilityShip } from './aircraft.ts'
+import { overCargo, slingTrim, type Cargo } from './tether.ts'
 import { engine, groundPower, updateFuel } from './engine.ts'
 import { fuelHose, stepHose } from './hose.ts'
 import { createParking, updateParking } from './parking.ts'
@@ -9,7 +11,7 @@ import { createWildlife, updateWildlife, cattleHeight } from './wildlife.ts'
 import { pilot, updatePilot, type FootInput } from './pilot.ts'
 import { followLine, stepHoist } from './rappel.ts'
 import { createTraffic, updateTraffic } from './traffic.ts'
-import { west, inTown, pads, boundary, ground, trainingGround, trainingTerrain, nearbyTrees, terrainHeight, obstruction } from './valley.ts'
+import { west, inTown, pads, boundary, ground, nearbyTrees, terrainHeight, obstruction } from './valley.ts'
 import { freightPad } from './blackwood.ts'
 import { lakePad, waterLevel } from './lake.ts'
 import { east, landing, mouth } from './canyon.ts'
@@ -19,6 +21,7 @@ export const ceilingStart = 150
 // limits for the descent cue as the skids use for a dry landing.
 export const bounceRate = 1.8
 export const hardLandingRate = 7.2
+export const softLandingLimits = { speed: 1, tilt: 0.14, descent: 1 }
 export const dt = 1 / 60
 export const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x))
 export const approach = (a: number, b: number, rate: number) => a + clamp(b - a, -rate * dt, rate * dt)
@@ -27,6 +30,7 @@ export type Controls = {
   inspecting?: boolean
   toggleHover?: boolean
   toggleLight?: boolean
+  releaseCargo?: boolean
   interact?: boolean
   whistle?: boolean
   vehicle?: boolean
@@ -43,16 +47,19 @@ export const hoverLever = (passengers: number) => 0.54 * massRatio(passengers)
 // Walking contacts and the renderer read the same truck after a drive.
 function roadFleet(training: boolean) {
   const truck = pickup()
-  return { truck, parking: createParking(truck,training) }
+  return { truck, parking: createParking(training ? undefined : truck, training) }
 }
-export const initialFlight = (region?: import('./region.ts').Survey, start = 0, cold = false, training = false) => ({
+export const initialFlight = (region?: import('./region.ts').Survey, start = 0, cold = false) => ({
   region,
+  aircraft: region?.aircraft ?? utilityShip,
+  dreaming: false,
   day: undefined as import('./daybook.ts').Day | undefined,
-  training,
-  ground: region?.ground ?? (training ? trainingGround : ground),
-  terrain: region?.terrainHeight ?? (training ? trainingTerrain : terrainHeight),
+  training: !!region?.training,
+  ground: region?.ground ?? ground,
+  terrain: region?.terrainHeight ?? terrainHeight,
   engine: engine(cold),
   hose: fuelHose(),
+  cargo: null as Cargo | null,
   x: (region?.pads ?? pads)[start].x,
   y: (region?.pads ?? pads)[start].y,
   z: (region?.pads ?? pads)[start].z,
@@ -70,8 +77,8 @@ export const initialFlight = (region?: import('./region.ts').Survey, start = 0, 
   discRoll: 0,
   lever: cold ? 0 : 0.32,
   rpm: cold ? 0 : 1,
-  // Park diagonally so the blades clear the boom in the initial view.
-  phase: cold ? Math.PI / 4 : 0,
+  // Park the blades clear of the boom in each initial view.
+  phase: cold ? (region?.aircraft ?? utilityShip).restAngle : 0,
   time: 0,
   grounded: true,
   unattended: 0,
@@ -81,9 +88,9 @@ export const initialFlight = (region?: import('./region.ts').Survey, start = 0, 
   hoverHintUntil: 0,
   hoverAnchor: null as { x: number; y: number } | null,
   cushion: 1,
-  traffic: createTraffic(),
+  traffic: region?.training ? [] : createTraffic(),
   pilot: pilot(region?.ground),
-  ...roadFleet(training),
+  ...roadFleet(!!region?.training),
   rooms: region?.rooms?.(),
   rider: null as import('./passenger.ts').Passenger | null,
   staff: region ? [] : createStaff(),
@@ -131,10 +138,10 @@ function groundEffect(f: Flight) {
   }
   return near / samples.length
 }
-export const rotorRadius = 5.45
+export const rotorRadius = utilityShip.rotor
 const rotorRim = Array.from({ length: 24 }, (_, i) => {
   const a = (i * Math.PI) / 12
-  return [rotorRadius * Math.cos(a), rotorRadius * Math.sin(a)]
+  return [Math.cos(a), Math.sin(a)]
 })
 const maxTilt = 0.5
 export const cruiseSpeed = 35
@@ -206,6 +213,7 @@ function impact(f: Flight, x: number, y: number, z: number, surface: Impact['sur
 function blockHeight(f: Flight, x: number, y: number, margin: number) {
   let fixed = f.region ? f.region.obstruction(x,y,margin) : obstruction(x, y, margin, f.parking)
   if (!f.region && insideTruck(f.truck,x,y,margin)) fixed = Math.max(fixed,f.truck.z+1.85)
+  if (f.cargo && overCargo(f.cargo, x, y, margin)) fixed = Math.max(fixed, f.cargo.z + 1.55)
   return f.z > 8 ? fixed : Math.max(fixed, cattleHeight(f.wildlife, x, y, margin))
 }
 
@@ -294,7 +302,8 @@ function wreck(f: Flight, crash: Crash) {
 function contacts(f: Flight) {
   if (!f.region && f.z > 14 && Math.max(Math.abs(f.x), Math.abs(f.y)) < 122) return
   const rotate = basis(f.yaw, f.pitch, f.roll)
-  const [tx, ty, tz] = rotate(-6.5, 0, 0.6)
+  const { tail: hub, rotor, skid } = f.aircraft
+  const [tx, ty, tz] = rotate(hub - 0.09, 0, 0.6)
   const tail = f.z + 0.6 + tz
   const tailTop = Math.max(f.ground(f.x + tx, f.y + ty), blockHeight(f, f.x + tx, f.y + ty, 0.25) || -Infinity)
   if (tail < tailTop) return deflect(f, f.x + tx, f.y + ty, tail, tailTop, 'Tail strike')
@@ -310,12 +319,12 @@ function contacts(f: Flight) {
     if (Math.hypot(x - tx, y - ty) < 1.3 && tail < top) return deflect(f, t.x, t.y, tail, top, 'Tail strike', true)
     if (Math.hypot(x, y) < 1.6 && f.z < top) return deflect(f, t.x, t.y, f.z, top, 'Tree contact', true)
     const height = rotorHeight(x, y)
-    if (Math.hypot(x - mx, y - my) < rotorRadius + 1 && height < top)
+    if (Math.hypot(x - mx, y - my) < rotor + 1 && height < top)
       return deflect(f, t.x, t.y, height, top, 'Rotor strike', true)
   }
   for (const [rx, ry] of rotorRim) {
-    const x = mx + rx,
-      y = my + ry
+    const x = mx + rx * rotor,
+      y = my + ry * rotor
     const height = rotorHeight(x, y)
     const top = Math.max(f.ground(f.x + x, f.y + y), blockHeight(f, f.x + x, f.y + y, 0.15) || -Infinity)
     if (height < top) return deflect(f, f.x + x, f.y + y, height, top, 'Rotor strike')
@@ -341,7 +350,7 @@ function contacts(f: Flight) {
     hx = f.x,
     hy = f.y
   for (const side of [-0.94, 0.94])
-    for (const end of [-1.45, 1.45]) {
+    for (const end of [-skid, skid]) {
       const [x, y, z] = rotate(end, side, -1.45)
       const floor = f.ground(f.x + x, f.y + y)
       const block = blockHeight(f, f.x + x, f.y + y, 0.18)
@@ -378,7 +387,8 @@ function contacts(f: Flight) {
     return
   }
   if (!f.grounded) {
-    const gentle = speed < 1 && Math.hypot(f.pitch, f.roll) < 0.14 && down < 1
+    const gentle = speed < softLandingLimits.speed && Math.hypot(f.pitch, f.roll) < softLandingLimits.tilt &&
+      down < softLandingLimits.descent
     f.touchdown = f.time
     f.landingRate = Math.max(f.bouncing ? f.landingRate : 0, down)
     f.landingSpeed = Math.max(f.bouncing ? f.landingSpeed : 0, speed)
@@ -491,7 +501,7 @@ function autoHover(f: Flight, passengers: number, wind: number) {
   f.yaw += f.yawRate * dt
   f.vz = approach(f.vz, 0, 6)
   f.cushion = groundEffect(f)
-  f.lever = hoverLever(payload(f, passengers)) / (1 + 0.062 * f.cushion)
+  f.lever = (hoverLever(payload(f, passengers)) + slingTrim(f)) / (1 + 0.062 * f.cushion)
   f.rpm += (1 - f.rpm) * dt * 2.4
   f.phase += dt * 35 * f.rpm
   advanceAircraft(f)
@@ -642,7 +652,10 @@ export function step(f: Flight, input: Controls, wind = 0, passengers = 0) {
   const reserve = clamp((lever - powerLimit) / (1 - powerLimit), 0, 1)
   const dive = 1 - (1 - forward) ** (3 - 1.5 * reserve * reserve)
   const trim = lever * Math.cos(f.discRoll) * (unpowered ? f.rpm ** 2 : 1)
-  const support = lift * nz * (1 - dive) + trim * dive
+  // Full forward flight normally consumes all surplus lift. Retain the
+  // loaded hover margin at full power to balance the tether reaction.
+  const loadedTrim = unpowered ? trim : trim + (slingTrim(f) / hover) * reserve
+  const support = lift * nz * (1 - dive) + loadedTrim * dive
   const az = nz * thrust + flying * (9.81 * support * ceiling - nz * thrust)
   // Tail compensation trails changes in rotor power, then balances it at
   // any collective. Never feed pilot yaw or banked turns into the trim.

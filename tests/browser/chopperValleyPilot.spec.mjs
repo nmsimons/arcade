@@ -171,11 +171,12 @@ test('the pilot walks, runs, reboards and hands movement controls back to the he
   expect((await state()).flight).toBe('flying')
 })
 
-test('follow keeps the exit in view and a running jump carries over the Riverside rail', async ({ page }) => {
+test('Follow settles behind the pilot across the cabin and a running jump clears the Riverside rail', async ({ page }) => {
   const { advance, state, button } = await onFoot(page)
   await advance(3400)
-  expect(Math.abs(Number((await state()).rotation))).toBeLessThan(0.3)
-  await page.evaluate(() => (window.pad.axes[0] = 1))
+  const bearing = Number((await state()).rotation)
+  expect(Math.abs(bearing + Math.PI / 2)).toBeLessThan(0.15)
+  await page.evaluate((r) => (window.pad.axes = [Math.cos(r), Math.sin(r), 0, 0]), bearing)
   // Turn at the Riverside fence, before running past the far post.
   await advance(1460)
   const approach = await state()
@@ -597,7 +598,8 @@ test('vault both rails, catch the climbing wall, traverse, leap back and pull ov
   await advance(3400)
   // Approach both rails at a steady 5.4 m/s, leaving room for the last push to the wall.
   const pace = 0.7656
-  await stick(pace, 0)
+  const bearing = Number((await state()).rotation)
+  await stick(Math.cos(bearing) * pace, Math.sin(bearing) * pace)
   await advance(2690)
   // Keep one bearing straight across the road as the orbit follows the turn.
   const r = Number((await state()).rotation)
@@ -606,7 +608,7 @@ test('vault both rails, catch the climbing wall, traverse, leap back and pull ov
   await button(0, true)
   await advance(130)
   expect((await state()).motion).toBe('vault')
-  await advance(1550)
+  await advance(1780)
   expect((await state()).motion).toBe('vault')
   await advance(1400)
   await button(0, false)

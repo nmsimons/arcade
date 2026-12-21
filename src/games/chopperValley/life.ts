@@ -5,7 +5,7 @@ import { roadFrame } from './roadFrame.ts'
 import { inFrame, localScale } from './visibility.ts'
 import { tailgateOpen } from './supplies.ts'
 import { cabVisit } from './pickup.ts'
-import { pickupCab, drawDriver } from './truckCab.ts'
+import { pickupCab, drawDriver, drawTruckGuest } from './truckCab.ts'
 import { trafficWait, visit } from './boarding.ts'
 import { drawDoors, drawVisit, fitDoors, mobileDoors, type DoorModel } from './doors.ts'
 import { form } from './forms.ts'
@@ -185,11 +185,16 @@ export function movement(m: LiveMesh, f: Flight, v: View, models: ReturnType<typ
     drawGear(m, truck.gear, d, v.zoom)
     const gate = tailgateOpen(f.kit)
     const driving = f.pilot.mode === 'driving'
-    if (gate || user || driving || (Math.hypot(d.x - f.pilot.x, d.y - f.pilot.y) < 28 && f.pilot.focus)) {
+    const guest = f.rider?.truck && (f.rider.mode === 'riding' || f.rider.mode === 'boarding' || f.rider.mode === 'leaving')
+      ? f.rider : undefined
+    if (gate || user || driving || guest || (Math.hypot(d.x - f.pilot.x, d.y - f.pilot.y) < 28 && f.pilot.focus)) {
       m.stamp(truck.interior)
+      if (user) m.pilotStart = m.bodyStart = m.length
       if (user || driving) drawDriver(m, truck, d, user)
+      if (user) m.pilotEnd = m.length
+      const passengerDoor = guest ? drawTruckGuest(m, guest) : 0
       m.stamp(truck.body)
-      drawDoors(m, truck, gate || user?.open || 0, gate ? 2 : d.side > 0 ? 0 : 1)
+      drawDoors(m, truck, gate || user?.open || 0, gate ? 2 : !guest && d.side > 0 ? 0 : 1, 0, passengerDoor)
     } else m.stamp(v.zoom < 16 ? truck.distant : truck.closed)
     if (d.headlights) lenses(m, d)
     m.truckEnd = m.length

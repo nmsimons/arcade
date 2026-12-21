@@ -30,7 +30,8 @@ function faces(
   if (!p.rappel && z >= f.z - 1.5 && Math.abs(p.x - f.x) < 4 && Math.abs(p.y - f.y) < 4) {
     const c = Math.cos(f.yaw),
       s = Math.sin(f.yaw)
-    box(f.x + c * 0.33, f.y + s * 0.33, 2.28, 1.04, f.z + 2.3, c, s)
+    const center = (f.aircraft.nose + f.aircraft.aft) / 2
+    box(f.x + c * center, f.y + s * center, f.aircraft.nose - center, 1.04, f.z + 2.3, c, s)
   }
 }
 

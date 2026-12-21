@@ -1,3 +1,4 @@
+import { airport } from '../src/games/chopperValley/airport.ts'
 import { createTraffic } from './helpers/chopper-valley-traffic.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -14,7 +15,7 @@ import { pilotId, updatePilot } from '../src/games/chopperValley/pilot.ts'
 import { soleSound } from '../src/games/chopperValley/pilotAudio.ts'
 import { support } from '../src/games/chopperValley/traversal.ts'
 import { outdoorPose } from '../src/games/chopperValley/traversalPose.ts'
-import { bank, bridge, bridgePiles, creek, ground, trainingSoil as naturalGround, nearbyTrees, pads, riverBank, fishingPier } from '../src/games/chopperValley/valley.ts'
+import { bank, bridge, bridgePiles, creek, ground, nearbyTrees, pads, riverBank, fishingPier } from '../src/games/chopperValley/valley.ts'
 import { ridge } from '../src/games/chopperValley/practiceRidge.ts'
 import { framing } from '../src/games/chopperValley/view.ts'
 import { survey } from '../src/games/chopperValley/wattle/survey.ts'
@@ -23,9 +24,9 @@ const distance = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]))
 
 // Use the clear straight beyond the rescue yard for flat-ground checks.
 function outside(x = 1, y = 48, yaw = 0, region) {
-  const f = initialFlight(region,0,false,!region),
+  const f = initialFlight(region),
     p = f.pilot
-  if (!region) p.parking=f.parking
+  if (!region || region.training) p.parking=f.parking
   Object.assign(p, { x, y, z: region ? region.ground(x, y) : support(x, y,f.parking), mode: 'walking', focus: 1, yaw })
   stand(p)
   const control = (walk = {}, interact = false) => {
@@ -72,7 +73,7 @@ function legs(p) {
 }
 
 test('both soles meet the paint at a prepared pad and the terrain in clearings', () => {
-  for (const region of [undefined, survey]) {
+  for (const region of [undefined, survey, airport]) {
     for (const site of region?.pads ?? pads) {
       const { x, y, z, name, surface } = site
       const field = surface === 'grass' || surface === 'gravel'
@@ -114,7 +115,7 @@ test('the heel folds up on a sprint without folding the toe into the shin', () =
 })
 
 test('the leading toe takes the slope before the hips and stays fixed while the heel lifts', () => {
-  const { p, control, joints } = outside(ridge.x + 0.8, 43.55, -Math.PI / 2)
+  const { p, control, joints } = outside(ridge.x + 0.8, 43.55, -Math.PI / 2, airport)
   const planted = []
   let contacts = 0
   for (let i = 0; i < 230; i++) {
@@ -123,7 +124,7 @@ test('the leading toe takes the slope before the hips and stays fixed while the 
     joints(boots)
     boots.forEach(({ toe, fold }, j) => {
       const foot = p.feet[j]
-      const gap = toe[2] - naturalGround(toe[0], toe[1])
+      const gap = toe[2] - airport.terrainHeight(toe[0], toe[1])
       assert.ok(gap > -0.013)
       if (foot.start || foot.slope < 0.72) {
         planted[j] = null
@@ -142,7 +143,7 @@ test('the leading toe takes the slope before the hips and stays fixed while the 
 
 test('the last uphill knee clears the rock as the pilot turns into a walk or a run', () => {
   for (const [start, pace] of [[36.13, 0.29], [43.55, 1]]) {
-    const { p, control, joints } = outside(ridge.x + 0.8, start, -Math.PI / 2)
+    const { p, control, joints } = outside(ridge.x + 0.8, start, -Math.PI / 2, airport)
     let previous, steps = 0
     for (let i = 0; i < 470 && p.y > 32; i++) {
       control({ x: 0, y: -pace })
@@ -151,7 +152,7 @@ test('the last uphill knee clears the rock as the pilot turns into a walk or a r
       const grade = Math.hypot(p.gradeX, p.gradeY)
       for (const j of [0, 1]) {
         const knee = rig[3 + j * 6], [x, y, z] = knee
-        assert.ok((z - naturalGround(x, y)) / Math.hypot(1, grade) > 0.02)
+        assert.ok((z - airport.terrainHeight(x, y)) / Math.hypot(1, grade) > 0.02)
         if (!p.feet[j].start) assert.ok(boots[j].fold < 0.8)
         if (previous && grade > 0.38) assert.ok(distance(knee, previous[3 + j * 6]) < 0.24)
       }
@@ -805,13 +806,13 @@ test('jogging beside solids and stepping off their tops keep the whole pilot cle
   const mesh = new LiveMesh()
   const [[tx,ty]]=deliveries
   for (const [name, x, y, ticks, left, right, front, top, region] of [
-    ['practice platform', -7.04, 21.05, 45, -5.84, -3.08, 20.79, 1.83],
+    ['practice platform', -7.04, 21.05, 45, -5.84, -3.08, 20.79, 1.83, airport],
     ['fence', 9.72, 12.34, 112, 10.92, 20.68, 12.08, 1.1],
     ['delivery pallets', tx-1.2, ty+1.36, 57, tx, tx+4, ty+1.1, 0.95],
     ['parked pickup', -15.4, 0.41, 61, -14.2, -9.8, 0.15, 1.1],
     ['Wattle pickup', -40.4, -3.74, 61, -39.2, -34.8, -4, 1.84, survey],
     ['drivable pickup', 10.6, 9.347, 25, 8.465, 12.735, 9.497, 1.11],
-    ['tower', 1.55, 26.07, 25, -0.49, 3.59, 26.22, 5.15],
+    ['tower', 1.55, 26.07, 25, -0.49, 3.59, 26.22, 5.15, airport],
     ['sawmill', -18, -63.65, 25, -26.5, -9.5, -63.5, 6],
   ]) {
     const drop = y < front
@@ -1535,7 +1536,7 @@ test('a held shimmy has a steady pace, keeps one palm locked and reverses withou
 })
 
 test('a held run scrambles over the practice ridge in alternating loaded diagonals', () => {
-  const { p, t, control, joints } = outside(ridge.x + 0.8, 46, -Math.PI / 2)
+  const { p, t, control, joints } = outside(ridge.x + 0.8, 46, -Math.PI / 2, airport)
   let top = 0, climbs = 0, grips = 0, diagonals = 0, changes = 0
   let previous = joints(), last
   for (let i = 0; i < 470; i++) {
@@ -1554,7 +1555,7 @@ test('a held run scrambles over the practice ridge in alternating loaded diagona
       const travel = hands.map((k) => distance(rig[k], previous[k]))
       const side = travel[0] < travel[1] ? 0 : 1
       const [x, y, z] = rig[hands[side]]
-      const gap = (z - naturalGround(x, y)) / Math.hypot(1, grade)
+      const gap = (z - airport.terrainHeight(x, y)) / Math.hypot(1, grade)
       if (travel[side] < 0.004 && gap > 0.025 && gap < 0.085) {
         grips++
         if (!p.feet[1 - side].start) diagonals++
@@ -1572,7 +1573,7 @@ test('a held run scrambles over the practice ridge in alternating loaded diagona
 })
 
 test('resting on rock keeps four contacts through the idle motion and steps away cleanly', () => {
-  const { p, control, joints } = outside(ridge.x + 0.8, 46, -Math.PI / 2)
+  const { p, control, joints } = outside(ridge.x + 0.8, 46, -Math.PI / 2, airport)
   const climb = { x: 0, y: -1 }, restStick = { x: 0, y: 0 }
   for (let i = 0; i < 115; i++) control(climb)
   for (let i = 0; i < 36; i++) control(restStick)

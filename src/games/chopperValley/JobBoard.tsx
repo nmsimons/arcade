@@ -1,8 +1,12 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { ArrowRight, Check, Moon, Navigation, NotebookText, X } from 'lucide-react'
 import { KeyboardDialog } from '../hardVacuum/KeyboardDialog'
 import {
   balance,
+  bonus,
+  cleanDayBonus,
+  fines,
+  type Violation,
   money,
   fuelBill,
   maintenance,
@@ -17,6 +21,7 @@ import {
 } from './daybook'
 import { client, introduction, jobHint, order } from './jobs'
 import { bedtimeBlocker, recoveryStatus, type WorkingFlight } from './workingDay'
+import { quietHeight } from './flyingRules'
 import { reserveLitres } from './engine'
 import './jobBoard.css'
 
@@ -213,6 +218,15 @@ export function JobBoard({
               <dd>+{money(day.earnings, true)}</dd>
               <dt>Fuel · {day.litres.toFixed(1)} L</dt>
               <dd>−{money(fuelBill(day), true)}</dd>
+              {(Object.keys(fines) as Violation[]).map(kind => {
+                const count = day.record.counts[kind]
+                return count > 0 && (
+                  <Fragment key={kind}>
+                    <dt data-debt>{fines[kind].title}{count > 1 && ' × ' + count}</dt>
+                    <dd data-debt>−{money(count * fines[kind].cents, true)}</dd>
+                  </Fragment>
+                )
+              })}
               <dt>Balance now</dt>
               <dd>{money(balance(day), true)}</dd>
             </dl>
@@ -230,6 +244,12 @@ export function JobBoard({
                   <dd>{recover ? '−' + money(recoveryFee, true) : '—'}</dd>
                 </>
               )}
+              {bonus(day) > 0 && (
+                <>
+                  <dt>Clean day bonus</dt>
+                  <dd>+{money(bonus(day), true)}</dd>
+                </>
+              )}
               <dt>After bills</dt>
               <dd data-debt={afterBills < 0}>{money(afterBills, true)}</dd>
             </dl>
@@ -242,6 +262,19 @@ export function JobBoard({
               Riverside pump · {money(litrePrice, true)}/L
               {desk === 'Job board' && recovery && <p>Arrange helicopter recovery at bedtime in your cabin.</p>}
             </div>
+            {desk === 'Job board' && (
+              <div className="valley-flight-rules">
+                <h4>Flying over Blackwood</h4>
+                <p>Use the white corners on Town green north of Main Street.
+                  Other town landings cost {money(fines.town.cents)}.
+                  Blocking the highway or bridge costs {money(fines.road.cents)}.</p>
+                <p>Keep {quietHeight.day} m above homes by day and {quietHeight.night} m at night.
+                  Fines are {money(fines.noise.cents)} and {money(fines.night.cents)}.
+                  Flameouts and rescue patients aboard are exempt.</p>
+                <p>Finish all jobs without a fine for {money(cleanDayBonus)} extra at bedtime.
+                  The pickup is free to drive.</p>
+              </div>
+            )}
           </aside>
         </div>
       </section>

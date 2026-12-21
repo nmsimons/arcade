@@ -1,32 +1,43 @@
+import { machinery } from './machinery.ts'
+import { equipment } from './equipment.ts'
 import type { Mesh } from '../geometry.ts'
 import { footprint, type Item } from './dimensions.ts'
 export { footprint, type Item }
 import { palette } from './inventory.ts'
 import { at, cream, dark, glass, row, steel } from './structure.ts'
 
-const { larch, cedar, bark, blue, iron, zinc, red, pine, teal, ochre, sage } = palette
+const { larch, cedar, bark, brick, blue, iron, zinc, red, pine, teal, ochre, sage } = palette
 const white = 0xfff9e5,
   linen = 0xd2e1dc,
   brass = 0xe9b14d,
   leather = 0xa75032
 
-export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number) {
+export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number, cloth?: number) {
   const { w, d } = footprint(item, 0),
     a = w / 2,
     b = d / 2
   at(m, x, y, 0, (turn * Math.PI) / 2, () => {
-    const box = (u: number, v: number, z: number, width: number, depth: number, height: number, color: number) =>
-      m.box(u - width / 2, v - depth / 2, z, width, depth, height, color)
+    const box = (
+      u: number,
+      v: number,
+      z: number,
+      width: number,
+      depth: number,
+      height: number,
+      color: number,
+    ) => m.box(u - width / 2, v - depth / 2, z, width, depth, height, color)
     const slab = (z: number, h: number, c: number) => box(0, 0, z, w, d, h, c)
     const legs = (h: number, c = bark) => {
       for (const i of [-1, 1])
         for (const j of [-1, 1]) box(i * (a - 0.065), j * (b - 0.065), 0, 0.075, 0.075, h, c)
     }
     const cabinet = (h: number, c: number, n = 3) => {
-      slab(0.065, h - 0.065, c)
+      // Recess the carcass. The drawer fronts, pulls and toe kick must
+      // live inside the reserved depth without being buried in the block.
+      box(0, -0.032, 0.065, w, d - 0.064, h - 0.065, c)
       row(w, n, (u) => {
-        box(u, b - 0.02, 0.1, w / n - 0.04, 0.038, h - 0.14, c + 0x131211)
-        box(u, b - 0.006, h - 0.18, Math.min(0.17, w / n - 0.08), 0.012, 0.042, steel)
+        box(u, b - 0.044, 0.09, w / n - 0.018, 0.04, h - 0.11, c + 0x131211)
+        box(u, b - 0.012, Math.min(1.04, h - 0.13), Math.min(0.17, w / n - 0.08), 0.024, 0.036, steel)
       })
       box(0, 0, 0, w - 0.08, d - 0.08, 0.07, steel)
     }
@@ -38,6 +49,55 @@ export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number)
         box(u - 0.07, -0.016, z + 0.29 + 0.063 * i, 0.24 - i * 0.045, 0.01, 0.02, 0x89e9c2)
     }
     switch (item) {
+      case 'bladeRack':
+        // Three padded cradles supporting a matched pair of spare blades.
+        for (const u of [-1.6, 0, 1.6]) {
+          box(u, 0, 0, 0.14, d, 0.095, iron)
+          box(u, -0.31, 0.095, 0.086, 0.09, 1.37, teal)
+          for (const z of [0.49, 1.11]) {
+            box(u, 0, z, 0.12, 0.72, 0.08, teal)
+            box(u, 0.08, z + 0.08, 0.11, 0.36, 0.045, dark)
+          }
+        }
+        for (const z of [0.615, 1.235]) {
+          box(-1.94, 0.07, z, 0.38, 0.21, 0.1, steel)
+          box(0.06, 0.07, z, 3.62, 0.286, 0.07, 0x30383b)
+          box(1.925, 0.07, z, 0.11, 0.286, 0.07, cream)
+          box(2.055, 0.07, z, 0.15, 0.286, 0.07, 0xff681d)
+        }
+        break
+      case 'fieldTable': {
+        legs(0.79, iron)
+        slab(0.75, 0.09, larch)
+        // The strip to the east, the apron and three helipads and the
+        // four corners of the circuit are easy to recognise from above.
+        box(0, 0, 0.84, 1.52, 1.03, 0.018, cream)
+        box(0, 0, 0.858, 1.43, 0.94, 0.012, sage)
+        box(0.157, 0, 0.87, 0.071, 0.84, 0.012, steel)
+        for (let i = -3; i <= 3; i++) box(0.157, i * 0.108, 0.882, 0.01, 0.064, 0.007, white)
+        box(-0.074, -0.014, 0.87, 0.29, 0.084, 0.014, zinc)
+        for (const x of [-0.182, -0.092]) box(x, -0.083, 0.87, 0.065, 0.056, 0.044, teal)
+        for (const [x, y] of [
+          [0, 0],
+          [0, -0.108],
+          [0.092, -0.108],
+        ])
+          m.cone(x, y, 0.885, 0.028, 0.028, 0.008, white, 8)
+        const lap = [
+          [0.157, -0.327],
+          [-0.289, -0.292],
+          [-0.289, 0.221],
+          [0.157, 0.327],
+        ]
+        for (let i = 0; i < lap.length; i++) {
+          const [x, y] = lap[i]
+          if (i) m.tube([lap[i - 1][0], lap[i - 1][1], 0.893], [x, y, 0.893], 0.009, white, 4)
+          m.cone(x, y, 0.886, 0.029, 0.024, 0.08, 0xff6624, 6)
+        }
+        box(0.575, -0.16, 0.87, 0.18, 0.3, 0.025, white)
+        for (let i = 0; i < 3; i++) box(0.56, -0.24 + i * 0.064, 0.895, 0.111, 0.017, 0.006, steel)
+        break
+      }
       case 'bed':
       case 'double':
       case 'cot':
@@ -49,32 +109,133 @@ export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number)
         for (const z of item === 'bunk' ? [0.32, 1.59] : [hospital ? 0.54 : 0.36]) {
           slab(z - 0.1, 0.12, frame)
           box(0, 0, z, w - 0.09, d - 0.09, 0.18, white)
-          box(0, 0.26, z + 0.16, w - 0.085, d - 0.62, 0.085, hospital ? 0x5aaca2 : double ? leather : blue)
-          box(0, 0.71, z + 0.25, w - 0.07, 0.14, 0.025, linen)
+          box(
+            0,
+            0.26,
+            z + 0.16,
+            w - 0.085,
+            d - 0.62,
+            0.085,
+            hospital ? 0x5aaca2 : (cloth ?? (double ? leather : blue)),
+          )
+          box(0, -0.392, z + 0.245, w - 0.082, 0.16, 0.027, linen)
           row(w, double ? 2 : 1, (u) => box(u, -b + 0.31, z + 0.17, double ? 0.65 : 0.74, 0.39, 0.115, linen))
-          box(0, -b + 0.04, z, w, 0.08, 0.45, frame)
+          box(0, -b + 0.043, z - 0.05, w, 0.086, 0.59, frame)
           if (hospital) box(0, b - 0.04, z, w, 0.08, 0.34, frame)
         }
-        if (item === 'bunk') for (let i = 1; i < 6; i++) box(a - 0.055, 0.57, i * 0.27, 0.075, 0.62, 0.044, larch)
+        // Small rooms get two pull-out drawers under the single bed.
+        if (item === 'bed') {
+          box(0, 0, 0.055, w - 0.09, d - 0.12, 0.202, cedar)
+          for (const s of [-1, 1])
+            for (const j of [-1, 1]) {
+              box(s * (a - 0.036), j * 0.495, 0.068, 0.033, 0.968, 0.168, larch)
+              box(s * (a - 0.012), j * 0.495, 0.152, 0.024, 0.164, 0.034, bark)
+            }
+        }
+        if (item === 'bunk') {
+          for (const s of [-1, 1]) {
+            box(s * (a - 0.035), -0.31, 1.98, 0.068, 1.37, 0.11, larch)
+            box(a - 0.047, 0.66 + s * 0.26, 0, 0.083, 0.064, 2.08, bark)
+          }
+          for (let i = 1; i < 6; i++) box(a - 0.055, 0.66, i * 0.27, 0.075, 0.52, 0.044, larch)
+        }
         break
       }
       case 'sofa':
-      case 'chair':
-      case 'pew':
-      case 'bench': {
-        const couch = item === 'sofa'
-        legs(0.4)
-        slab(0.39, 0.098, couch ? pine : cedar)
-        if (item !== 'bench') box(0, -b + 0.056, 0.46, w, 0.112, couch ? 0.45 : 0.43, couch ? pine : bark)
-        if (couch) {
-          for (const s of [-1, 1]) {
-            box(s * (a - 0.09), 0, 0.46, 0.18, d, 0.27, pine)
-            box(s * 0.415, 0.063, 0.475, 0.805, 0.7, 0.105, 0x638779)
-            box(s * 0.62, -0.21, 0.59, 0.31, 0.22, 0.33, s > 0 ? ochre : cream)
-          }
+      case 'armchair': {
+        const fabric = cloth ?? pine
+        legs(0.29)
+        slab(0.18, 0.14, fabric)
+        box(0, -b + 0.113, 0.32, w, 0.226, 0.57, fabric)
+        for (const s of [-1, 1]) box(s * (a - 0.076), 0.09, 0.32, 0.152, d - 0.18, 0.31, fabric)
+        const n = item === 'sofa' ? 2 : 1
+        row(w - 0.31, n, (u) => {
+          box(u, 0.115, 0.32, (w - 0.31) / n - 0.015, d - 0.232, 0.146, fabric + 0x131617)
+          box(u, -0.154, 0.46, (w - 0.31) / n - 0.012, 0.174, 0.45, fabric + 0x0a0e0b)
+        })
+        if (n === 2) {
+          box(-0.62, 0.04, 0.467, 0.34, 0.22, 0.32, ochre)
+          box(0.63, 0.066, 0.467, 0.31, 0.197, 0.29, cream)
         }
         break
       }
+      case 'chair':
+      case 'pew':
+      case 'pianoSeat':
+      case 'bench':
+        legs(0.402)
+        slab(0.399, item === 'bench' ? 0.089 : 0.058, cedar)
+        if (item !== 'bench' && item !== 'pianoSeat') {
+          for (const s of [-1, 1]) box(s * (a - 0.065), -b + 0.036, 0.45, 0.067, 0.072, 0.42, bark)
+          box(0, -b + 0.04, 0.686, w, 0.08, 0.175, cedar)
+        }
+        break
+      case 'windowSeat':
+        // A lift-up seat stores spare bedding under the window.
+        box(0, 0, 0, w - 0.04, d - 0.04, 0.385, cedar)
+        slab(0.385, 0.043, larch)
+        box(0, 0, 0.428, w - 0.054, d - 0.037, 0.066, cloth ?? pine)
+        break
+      case 'dresser':
+        cabinet(0.752, cedar, 2)
+        slab(0.752, 0.056, larch)
+        for (let i = 0; i < 3; i++)
+          box(-0.282, 0, 0.808 + i * 0.055, 0.445 - 0.019 * i, 0.331, 0.054, [teal, cream, ochre][i])
+        break
+      case 'wardrobe':
+        cabinet(1.92, cedar, 2)
+        slab(1.92, 0.052, bark)
+        break
+      case 'nightstand':
+        cabinet(0.5, cedar, 1)
+        slab(0.5, 0.045, larch)
+        m.cone(0, 0, 0.545, 0.1, 0.082, 0.14, cloth ?? teal, 8)
+        m.cone(0, 0, 0.685, 0.174, 0.112, 0.19, cream, 8)
+        break
+      case 'lowTable':
+        legs(0.393)
+        slab(0.38, 0.055, larch)
+        box(-0.19, -0.04, 0.435, 0.29, 0.24, 0.053, cloth ?? blue)
+        box(-0.198, -0.044, 0.446, 0.29, 0.226, 0.029, white)
+        m.cone(0.29, 0.047, 0.435, 0.063, 0.07, 0.106, cream, 8)
+        break
+      case 'firewood':
+        slab(0, 0.08, bark)
+        for (const s of [-1, 1]) box(s * 0.36, 0, 0.08, 0.052, d, 0.47, iron)
+        for (let i = 0; i < 2; i++)
+          row((3 - i) * 0.197, 3 - i, (u) => {
+            const z = 0.186 + i * 0.175
+            m.tube([u, -0.2, z], [u, 0.188, z], 0.098, bark, 6)
+            // A split end is a single flat face on the log.
+            m.quad(
+              [u - 0.077, 0.19, z],
+              [u, 0.19, z + 0.075],
+              [u + 0.077, 0.19, z],
+              [u, 0.19, z - 0.075],
+              larch,
+            )
+          })
+        break
+      case 'linenBench':
+        legs(0.407)
+        slab(0.385, 0.06, larch)
+        for (const s of [-1, 1]) {
+          const x = s * 0.21
+          box(x, 0, 0.445, 0.365, 0.345, 0.081, cream)
+          box(x, 0, 0.526, 0.36, 0.32, 0.073, linen)
+          box(x, 0.087, 0.599, 0.36, 0.038, 0.005, cloth ?? sage)
+        }
+        break
+      case 'luggage':
+        legs(0.35)
+        slab(0.34, 0.05, cedar)
+        box(0.035, 0, 0.39, 0.68, 0.4, 0.29, cloth ?? blue)
+        for (const s of [-1, 1]) box(0.035 + s * 0.21, 0, 0.39, 0.047, 0.416, 0.303, bark)
+        box(0.035, 0.212, 0.5, 0.172, 0.048, 0.078, iron)
+        break
+      case 'dropLeaf':
+      case 'trailDesk':
+      case 'writing':
       case 'desk':
       case 'charts':
       case 'dining':
@@ -86,80 +247,180 @@ export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number)
       case 'pulpit':
       case 'cart': {
         const h =
-          item === 'pulpit' ? 1.12 : item === 'counter' ? 1 :
-            item === 'cart' || item === 'worktop' || item === 'waterBench' ? 0.9 : 0.74
+          item === 'pulpit'
+            ? 1.12
+            : item === 'counter'
+              ? 1
+              : item === 'cart' || item === 'worktop' || item === 'waterBench'
+                ? 0.9
+                : 0.74
         if (item === 'counter' || item === 'pulpit') cabinet(h, cedar)
         else legs(h, iron)
         slab(h - 0.045, 0.075, item === 'cart' ? zinc : larch)
         if (item === 'desk' || item === 'counter') {
-          screen(-0.37, h + 0.03)
+          // Leave the end facing the stockroom free for the shears.
+          screen(item === 'counter' && turn === 1 ? 0.37 : -0.37, h + 0.03)
           box(-0.37, 0.16, h + 0.032, 0.41, 0.15, 0.024, iron)
-          box(0.39, 0.01, h + 0.033, 0.31, 0.27, 0.021, white)
-          m.cone(0.47, -0.2, h + 0.033, 0.062, 0.068, 0.118, teal)
-        } else if (item==='charts') {
-          // A folded valley chart and one mug on the pilot's kitchen table.
-          box(-.1,0,h+.037,1.04,.67,.014,white)
-          box(-.1,0,h+.048,.97,.60,.011,0x9eaf80)
-          const river = [[-.58,-.17],[-.36,-.17],[-.15,.05],[.07,.05],[.18,-.08],[.395,-.08]]
-          for(let i=1;i<river.length;i++) {
-            const [x,y]=river[i-1],[a,b]=river[i]
-            m.tube([x,y,h+.055],[a,b,h+.055],.033,0x4d93a6,5)
+          if (item === 'desk') {
+            box(0.39, 0.01, h + 0.033, 0.31, 0.27, 0.021, white)
+            m.cone(0.47, -0.2, h + 0.033, 0.062, 0.068, 0.118, teal)
           }
-          m.cone(-.19,-.11,h+.054,.064,.064,.02,0xf46420,6)
-          m.cone(.63,-.16,h+.03,.082,.089,.14,teal,8)
-          m.cone(.63,-.16,h+.17,.067,.067,.007,dark,8)
+        } else if (item === 'writing' || item === 'trailDesk') {
+          if (item === 'trailDesk') {
+            box(0.128, 0.016, h + 0.031, 0.635, 0.401, 0.022, white)
+            box(0.128, 0.016, h + 0.053, 0.581, 0.354, 0.008, 0x95aa75)
+            for (let i = 0; i < 3; i++)
+              box(-0.058 + i * 0.18, (i - 1) * 0.067, h + 0.061, 0.187, 0.073, 0.009, 0x4e899e)
+          } else {
+            for (const s of [-1, 1]) box(0.084 + s * 0.092, 0.045, h + 0.031, 0.181, 0.24, 0.034, white)
+            box(0.062, 0.104, h + 0.068, 0.017, 0.182, 0.009, brick)
+            box(0.323, 0.03, h + 0.03, 0.018, 0.18, 0.021, ochre)
+          }
+          m.cone(-0.349, -0.134, h + 0.031, 0.081, 0.087, 0.18, cloth ?? teal, 8)
+          m.cone(-0.349, -0.134, h + 0.211, 0.178, 0.112, 0.185, cream, 8)
+        } else if (item === 'dropLeaf') {
+          box(0, 0.05, 0, 0.375, 0.34, 0.116, bark)
+          m.cone(0, 0.05, 0.116, 0.06, 0.06, 0.28, iron)
+          m.cone(0, 0.05, 0.396, 0.187, 0.198, 0.062, teal, 8)
+          box(-0.108, 0.02, h + 0.036, 0.324, 0.26, 0.031, white)
+          m.cone(0.296, -0.042, h + 0.034, 0.072, 0.077, 0.12, cloth ?? blue, 8)
+        } else if (item === 'charts') {
+          // A folded valley chart and one mug on the pilot's kitchen table.
+          box(-0.1, 0, h + 0.037, 1.04, 0.67, 0.014, white)
+          box(-0.1, 0, h + 0.048, 0.97, 0.6, 0.011, 0x9eaf80)
+          const river = [
+            [-0.58, -0.17],
+            [-0.36, -0.17],
+            [-0.15, 0.05],
+            [0.07, 0.05],
+            [0.18, -0.08],
+            [0.395, -0.08],
+          ]
+          for (let i = 1; i < river.length; i++) {
+            const [x, y] = river[i - 1],
+              [a, b] = river[i]
+            m.tube([x, y, h + 0.055], [a, b, h + 0.055], 0.033, 0x4d93a6, 5)
+          }
+          m.cone(-0.19, -0.11, h + 0.054, 0.064, 0.064, 0.02, 0xf46420, 6)
+          m.cone(0.63, -0.16, h + 0.03, 0.082, 0.089, 0.14, teal, 8)
+          m.cone(0.63, -0.16, h + 0.17, 0.067, 0.067, 0.007, dark, 8)
         } else if (item === 'waterBench') {
           // Incoming filters sit beside the twin canisters. Keep the
           // right end empty until the pilot actually puts them there.
-          m.box(-.87,-.19,h+.03,.65,.4,.076,iron)
-          for (const x of [-.69,-.39]) {
-            m.cone(x,0,h+.106,.116,.116,.42,teal,8)
-            m.cone(x,0,h+.526,.125,.125,.065,white,8)
+          m.box(-0.87, -0.19, h + 0.03, 0.65, 0.4, 0.076, iron)
+          for (const x of [-0.69, -0.39]) {
+            m.cone(x, 0, h + 0.106, 0.116, 0.116, 0.42, teal, 8)
+            m.cone(x, 0, h + 0.526, 0.125, 0.125, 0.065, white, 8)
           }
-          box(-.54,0,h+.595,.48,.068,.071,zinc)
+          box(-0.54, 0, h + 0.595, 0.48, 0.068, 0.071, zinc)
         } else if (item === 'breakfast') {
-          box(-.33,.044,h+.031,.62,.44,.035,bark)
-          box(-.36,.03,h+.066,.39,.24,.1,ochre)
-          box(-.36,.03,h+.166,.32,.17,.042,larch)
-          for (const s of [-1,1]) {
-            m.cone(s*.64,.23*s,h+.032,.077,.091,.151,s>0 ? white : red,8)
-            m.cone(s*.64,.23*s,h+.183,.073,.073,.006,bark,8)
+          box(-0.33, 0.044, h + 0.031, 0.62, 0.44, 0.035, bark)
+          box(-0.36, 0.03, h + 0.066, 0.39, 0.24, 0.1, ochre)
+          box(-0.36, 0.03, h + 0.166, 0.32, 0.17, 0.042, larch)
+          for (const s of [-1, 1]) {
+            m.cone(s * 0.64, 0.23 * s, h + 0.032, 0.077, 0.091, 0.151, s > 0 ? white : red, 8)
+            m.cone(s * 0.64, 0.23 * s, h + 0.183, 0.073, 0.073, 0.006, bark, 8)
           }
-          m.cone(.31,-.08,h+.032,.12,.12,.29,pine,8)
-          m.cone(.31,-.08,h+.322,.12,.058,.068,iron,8)
+          m.cone(0.31, -0.08, h + 0.032, 0.12, 0.12, 0.29, pine, 8)
+          m.cone(0.31, -0.08, h + 0.322, 0.12, 0.058, 0.068, iron, 8)
         } else if (item === 'dining') {
           for (const u of [-0.52, 0.52])
             for (const v of [-0.24, 0.24]) m.cone(u, v, h + 0.03, 0.125, 0.139, 0.026, white, 10)
           m.cone(0, 0, h + 0.03, 0.1, 0.16, 0.12, pine, 8)
-          for (let i = 0; i < 3; i++) m.cone((i - 1) * 0.071, 0, h + 0.145, 0.061, 0.05, 0.075, i ? red : ochre)
+          for (let i = 0; i < 3; i++)
+            m.cone((i - 1) * 0.071, 0, h + 0.145, 0.061, 0.05, 0.075, i ? red : ochre)
         } else if (item === 'worktop') {
           box(-0.71, 0.13, h + 0.03, 0.29, 0.37, 0.18, iron)
-          for (let i = 0; i < 4; i++) box(0.21 + i * 0.14, -0.02, h + 0.03, 0.06, 0.33, 0.04, i % 2 ? red : steel)
+          for (let i = 0; i < 4; i++)
+            box(0.21 + i * 0.14, -0.02, h + 0.03, 0.06, 0.33, 0.04, i % 2 ? red : steel)
         } else if (item === 'cart') {
           slab(0.19, 0.049, iron)
           for (const s of [-1, 1]) box(0.16 * s, 0, h + 0.03, 0.265, 0.33, 0.14, s === 1 ? red : white)
         } else box(0, 0, h + 0.031, 0.4, 0.27, 0.03, item === 'school' ? blue : white)
         break
       }
-      case 'pegs':
-        for (const s of [-1,1]) box(s*.71,-.14,0,.071,.075,1.75,bark)
-        box(0,-.14,1.49,1.62,.083,.17,cedar)
-        for (const [x,coat] of [[-.47,ochre],[.23,pine]]) {
-          box(x,-.05,.74,.41,.18,.64,coat)
-          box(x,-.05,1.34,.28,.17,.14,coat)
-          box(x,-.05,1.14,.42,.188,.07,cream)
-          for (const s of [-1,1]) {
-            box(x+s*.112,.025,0,.162,.34,.118,iron)
-            box(x+s*.112,-.04,.118,.15,.199,.136,leather)
+      case 'shoeRack':
+        // Low enough to sit below a porch window and to sit on.
+        for (const s of [-1, 1]) box(s * 0.62, 0, 0, 0.085, 0.46, 0.442, bark)
+        slab(0.407, 0.072, larch)
+        for (const pair of [-0.311, 0.298])
+          for (const s of [-1, 1]) {
+            const x = pair + s * 0.113
+            box(x, 0.047, 0, 0.17, 0.345, 0.126, iron)
+            box(
+              x,
+              -0.014,
+              0.126,
+              0.157,
+              0.204,
+              pair > 0 ? 0.198 : 0.097,
+              pair > 0 ? (cloth ?? pine) : leather,
+            )
+          }
+        break
+      case 'bootBench':
+      case 'pegs': {
+        const seat = item === 'bootBench'
+        const back = -b + 0.085
+        for (const s of [-1, 1]) box(s * 0.71, back, 0, 0.071, 0.075, 1.75, bark)
+        box(0, back, 1.49, 1.62, 0.083, 0.17, cedar)
+        if (seat) {
+          box(0, 0.085, 0.384, 1.62, 0.469, 0.073, larch)
+          for (const s of [-1, 1]) box(s * 0.695, 0.085, 0, 0.084, 0.43, 0.389, bark)
+        }
+        for (const [x, coat] of [
+          [-0.43, cloth ?? ochre],
+          [0.29, cloth === teal ? 0xdf6a28 : pine],
+        ]) {
+          box(x, back + 0.096, 0.728, 0.412, 0.18, 0.655, coat)
+          box(x, back + 0.096, 1.34, 0.276, 0.17, 0.146, coat)
+          box(x, back + 0.096, 1.13, 0.412, 0.193, 0.064, cream)
+          for (const s of [-1, 1]) {
+            box(x + s * 0.112, 0.027, 0, 0.162, 0.34, 0.118, iron)
+            box(x + s * 0.112, -0.04, 0.118, 0.15, 0.199, 0.136, leather)
           }
         }
+        break
+      }
+      case 'prep':
+      case 'kettle':
+        cabinet(0.858, sage, item === 'kettle' ? 1 : 2)
+        slab(0.858, 0.048, larch)
+        if (item === 'prep') {
+          box(-0.16, 0, 0.906, 0.47, 0.32, 0.036, cream)
+          box(-0.415, 0, 0.906, 0.107, 0.106, 0.036, cream)
+          m.cone(0.345, -0.1, 0.906, 0.109, 0.117, 0.19, teal, 8)
+          for (const s of [-1, 1])
+            m.tube([0.345, -0.1, 1.065], [0.345 + s * 0.081, -0.1, 1.25], 0.027, bark, 5)
+        } else {
+          m.cone(-0.116, -0.045, 0.906, 0.135, 0.098, 0.221, iron, 8)
+          m.cone(-0.116, -0.045, 1.127, 0.105, 0.048, 0.042, steel, 8)
+          m.tube([-0.21, -0.045, 0.954], [-0.31, -0.045, 1.117], 0.037, iron, 6)
+          m.cone(0.194, 0.066, 0.906, 0.06, 0.064, 0.104, cream, 8)
+        }
+        break
+      case 'washer':
+        box(0, -0.013, 0, w, d - 0.026, 0.876, linen)
+        box(0, b - 0.034, 0.702, w, 0.059, 0.106, iron)
+        m.tube([0, b - 0.045, 0.394], [0, b - 0.009, 0.394], 0.237, steel, 12)
+        m.tube([0, b - 0.01, 0.394], [0, b, 0.394], 0.173, glass, 12)
+        for (let i = 0; i < 2; i++) box(0, 0.019, 0.876 + 0.068 * i, 0.43, 0.33, 0.068, i ? white : teal)
+        break
+      case 'icebox':
+        cabinet(0.855, zinc, 1)
+        slab(0.855, 0.051, larch)
+        box(0, b - 0.012, 0.634, w, 0.024, 0.028, steel)
+        box(0.165, -0.09, 0.906, 0.235, 0.18, 0.147, cream)
+        box(0.165, -0.09, 1.053, 0.25, 0.19, 0.037, cloth ?? teal)
         break
       case 'sink':
       case 'range':
       case 'stove':
       case 'oven':
       case 'fridge': {
-        const h = item === 'stove' ? 0.76 : item === 'oven' ? 1.6 : item === 'fridge' ? 1.87 : 0.91
+        const h = item === 'stove' ? 0.76 : item === 'oven' ? 1.6 : item === 'fridge' ? 1.81 : 0.86
+        // Non-combustible stone extends in front of the firebox.
+        if (item === 'stove') m.sheet(-0.464, -0.429, 0.021, 0.928, 1.119, 0x8d8272)
         cabinet(h, item === 'stove' ? iron : item === 'sink' ? sage : zinc, item === 'sink' ? 2 : 1)
         slab(h, 0.047, item === 'stove' ? steel : linen)
         if (item === 'sink') {
@@ -167,8 +428,10 @@ export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number)
           box(-0.12, 0, h + 0.07, 0.55, 0.34, 0.014, 0x8bb3b2)
           box(-0.12, -0.23, h + 0.045, 0.05, 0.05, 0.23, steel)
           box(-0.12, -0.14, h + 0.26, 0.05, 0.21, 0.04, steel)
-        } else if (item !== 'fridge') {
-          box(0, b - 0.025, 0.22, w * 0.8, 0.054, h - 0.39, dark)
+        } else if (item === 'fridge') {
+          box(0, b - 0.015, 1.28, w, 0.024, 0.042, iron)
+        } else {
+          box(0, b - 0.027, 0.22, w * 0.8, 0.054, h - 0.39, dark)
           if (item === 'range')
             for (const s of [-1, 1])
               for (const t of [-1, 1]) m.cone(s * 0.172, t * 0.155, h + 0.047, 0.123, 0.123, 0.024, steel, 10)
@@ -177,21 +440,47 @@ export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number)
         }
         break
       }
+      case 'shower':
+        // A walk-in tray with one splash wall. The open side faces the
+        // centre of the room so the overhead camera can see the fittings.
+        slab(0, 0.078, linen)
+        box(0, 0, 0.078, w - 0.097, d - 0.097, 0.012, 0x9dbcbf)
+        m.cone(0, -0.22, 0.09, 0.066, 0.066, 0.01, zinc, 7)
+        box(0, -b + 0.034, 0.078, w, 0.068, 1.94, 0x78a6a3)
+        box(0, -b + 0.073, 1.71, w, 0.026, 0.098, linen)
+        box(0, -0.374, 0.97, 0.039, 0.04, 0.985, steel)
+        box(0, -0.276, 1.91, 0.04, 0.246, 0.046, steel)
+        m.cone(0, -0.155, 1.883, 0.135, 0.081, 0.062, zinc, 8)
+        box(0, -0.37, 0.945, 0.33, 0.093, 0.075, steel)
+        break
+      case 'basin':
+        cabinet(0.76, teal, 1)
+        slab(0.76, 0.093, white)
+        box(0, 0.047, 0.853, 0.466, 0.278, 0.019, 0xacc6c8)
+        box(0, -0.153, 0.853, 0.044, 0.051, 0.182, iron)
+        box(0, -0.09, 1.004, 0.044, 0.165, 0.037, iron)
+        break
       case 'bath':
+        slab(0, 0.51, white)
+        box(0, 0.05, 0.51, w - 0.16, d - 0.29, 0.018, 0x9bbfc1)
+        box(0, -0.76, 0.51, 0.065, 0.058, 0.17, iron)
+        box(0, -0.67, 0.64, 0.065, 0.216, 0.045, iron)
+        box(-0.373, 0.35, 0.513, 0.101, 0.48, 0.044, teal)
+        break
       case 'toilet':
-        slab(0, item === 'bath' ? 0.54 : 0.42, white)
-        box(0, 0.056, item === 'bath' ? 0.54 : 0.42, w - 0.16, d - 0.29, 0.018, 0x9bbfc1)
-        if (item === 'toilet') box(0, -0.285, 0.42, w, 0.17, 0.37, linen)
-        else m.cone(0, -0.76, 0.54, 0.054, 0.054, 0.18, steel)
+        box(0, -0.264, 0, w, 0.212, 0.814, linen)
+        box(0, -0.265, 0.814, w, 0.21, 0.042, white)
+        m.cone(0, 0.05, 0, 0.137, 0.205, 0.351, linen, 9, 1.285)
+        m.cone(0, 0.105, 0.351, 0.215, 0.215, 0.058, white, 10, 1.19)
+        m.cone(0, 0.094, 0.409, 0.142, 0.142, 0.019, 0x92b2b7, 10, 1.29)
         break
       case 'locker':
         cabinet(1.86, blue)
         break
       case 'tool':
-      case 'mail':
-        cabinet(item === 'mail' ? 1.85 : 0.95, item === 'mail' ? iron : red)
-        for (let i = 0; i < 6; i++)
-          box(0, b - 0.012, 0.14 + i * (item === 'mail' ? 0.29 : 0.13), w - 0.08, 0.026, 0.038, steel)
+        cabinet(0.94, red, 1)
+        slab(0.94, 0.041, iron)
+        for (let i = 0; i < 5; i++) box(0, b - 0.017, 0.151 + i * 0.144, w - 0.08, 0.034, 0.036, steel)
         break
       case 'bread':
       case 'produce': {
@@ -203,8 +492,8 @@ export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number)
         slab(0.19, 0.058, cedar)
         slab(top - 0.08, 0.08, bread ? 0xe0b576 : larch)
         for (const s of [-1, 1]) {
-          box(0, s*(b - 0.026), top, w, 0.052, 0.092, cedar)
-          box(s*(a - 0.026), 0, top, 0.052, d-0.104, 0.092, cedar)
+          box(0, s * (b - 0.026), top, w, 0.052, 0.092, cedar)
+          box(s * (a - 0.026), 0, top, 0.052, d - 0.104, 0.092, cedar)
         }
         if (bread) {
           row(w - 0.13, 5, (u, i) => {
@@ -213,12 +502,12 @@ export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number)
           })
         } else {
           row(w - 0.16, 5, (u, i) => {
-            for (const s of [-1, 1]) m.cone(u, s * 0.14, top, 0.124, 0.093, 0.18, [red, ochre, sage][Math.floor((i+1) / 2) % 3], 6)
+            for (const s of [-1, 1])
+              m.cone(u, s * 0.14, top, 0.124, 0.093, 0.18, [red, ochre, sage][Math.floor((i + 1) / 2) % 3], 6)
           })
         }
         break
       }
-      case 'parts':
       case 'shelf':
       case 'medicine':
       case 'books':
@@ -229,18 +518,20 @@ export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number)
         for (let i = 0; i < count; i++) {
           const z = 0.16 + (i * (h - 0.16)) / count
           slab(z, 0.06, item === 'medicine' ? white : cedar)
-          row(w - 0.11, item === 'books' ? 9 : 5, (u, j) => {
+          const groups = item === 'books' ? 6 : 5
+          row(w - 0.11, groups, (u, j) => {
             const color = [teal, ochre, red, linen, blue, larch][(i * 3 + j) % 6]
-            if (item === 'medicine') m.cone(u, 0.04, z + 0.06, 0.081, 0.093, 0.19, j % 2 ? white : teal)
+            if (item === 'medicine' && (i + j) % 3 === 1)
+              m.cone(u, 0.04, z + 0.06, 0.081, 0.093, 0.19, teal, 6)
             else
               box(
                 u,
                 0,
                 z + 0.06,
-                (w - 0.15) / (item === 'books' ? 9 : 5) - 0.021,
+                (w - 0.15) / groups - 0.021,
                 d - 0.126,
                 0.19 + 0.039 * ((i + j) % 4),
-                color,
+                item === 'medicine' ? [white, linen, sage][j % 3] : color,
               )
           })
         }
@@ -271,8 +562,14 @@ export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number)
         legs(0.88, iron)
         box(0, 0, 0.67, w, 0.125, item === 'tv' ? 0.69 : 1.25, bark)
         box(0, 0.065, 0.72, w - 0.1, 0.03, item === 'tv' ? 0.59 : 1.15, item === 'tv' ? glass : pine)
-        if (item === 'board')
-          for (let j = 0; j < 4; j++) box(-0.51, 0.086, 1.21 + j * 0.15, 0.66 + (j % 2) * 0.21, 0.02, 0.03, white)
+        if (item === 'board') {
+          for (let j = 0; j < 3; j++)
+            box(-0.421, 0.086, 1.19 + j * 0.132, 0.676 + (j % 2) * 0.19, 0.02, 0.026, cream)
+          for (const x of [0.311, 0.714]) {
+            box(x, 0.089, x > 0.5 ? 1.08 : 1.228, 0.331, 0.02, 0.437, x > 0.5 ? ochre : white)
+            box(x, 0.109, x > 0.5 ? 1.446 : 1.592, 0.062, 0.039, 0.059, red)
+          }
+        }
         break
       case 'piano':
         cabinet(1.18, dark)
@@ -286,17 +583,26 @@ export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number)
         break
       case 'turbine':
       case 'tank':
-        m.cone(0, 0, 0, a, a, 0.2, steel, 16)
-        m.cone(0, 0, 0.2, a - 0.11, a - 0.11, 1.45, teal, 16)
-        for (const z of [0.33, 1.36, 1.65]) m.cone(0, 0, z, a, a, 0.086, zinc, 16)
-        m.cone(0, 0, 1.736, a - 0.11, item === 'tank' ? 0.2 : a - 0.11, 0.25, iron, 16)
-        m.cone(0, 0, 1.986, 0.18, 0.18, 0.12, brass, 10)
-        break
       case 'pump':
       case 'hose':
-        slab(0, 0.22, iron)
-        m.tube([-0.56, 0, 0.56], [0.56, 0, 0.56], 0.31, item === 'pump' ? teal : red, 12)
-        for (let i = -3; i <= 3; i++) m.tube([i * 0.14, 0, 0.56], [i * 0.14 + 0.04, 0, 0.56], 0.34, steel, 12)
+      case 'gearbox':
+      case 'tyres':
+      case 'compressor':
+      case 'airTank':
+      case 'logDeck':
+      case 'sawLine':
+      case 'logs':
+      case 'fans':
+      case 'pipeValve':
+      case 'feeder':
+      case 'gate':
+      case 'rail':
+      case 'saddle':
+      case 'fleece':
+      case 'press':
+      case 'wool':
+      case 'milker':
+        machinery(item, { m, box, slab, legs, cabinet, w, d, a, b })
         break
       case 'belt':
         legs(0.9, iron)
@@ -321,11 +627,14 @@ export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number)
         const n = item === 'timber' ? 7 : 2
         for (let i = 0; i < n; i++) {
           const h = item === 'timber' ? 0.15 : 0.51
-          slab(i * h, h - 0.02, item === 'bales' ? 0xd5aa4e : i % 2 ? cedar : larch)
+          box(0, 0, i * h, w, d - 0.012, h - 0.02, item === 'bales' ? 0xd5aa4e : i % 2 ? cedar : larch)
         }
         for (const s of [-1, 1])
-          box(s * w * 0.31, 0, 0, 0.047, d + 0.003, n === 7 ? 1.052 : 1.02, item === 'bales' ? cream : bark)
+          box(s * w * 0.31, 0, 0, 0.047, d, n === 7 ? 1.052 : 1.02, item === 'bales' ? cream : bark)
+        break
       }
+      default:
+        equipment(item, { m, box, slab, legs, cabinet, w, d, a, b, cloth })
     }
   })
 }

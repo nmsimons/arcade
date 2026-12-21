@@ -129,12 +129,12 @@ export function landing(f: Floor, dir: number) {
   return { x: stair.x, y: dir * (stair.d / 2 + 0.6) }
 }
 export type Storey = ReturnType<typeof navigation>
-export function buildingWalk(id: Floor['id'], envelope?: Envelope) {
+export function buildingWalk(id: Floor['id'], envelope?: Envelope, household?: Lot['household']) {
   const floors = new Map<number, Storey>()
   return (index: number) => {
     let storey = floors.get(index)
     if (!storey) {
-      storey = navigation(floorPlan(id, index, envelope))
+      storey = navigation(floorPlan(id, index, envelope, household))
       floors.set(index, storey)
     }
     return storey
@@ -160,7 +160,7 @@ const entrances = new WeakMap<Lot, Site>()
 export function walkAt(lot: Lot) {
   let site = entrances.get(lot)
   if (!site) {
-    site = buildingWalk(lot.id, lot.envelope)
+    site = buildingWalk(lot.id, lot.envelope, lot.household)
     entrances.set(lot, site)
   }
   return site

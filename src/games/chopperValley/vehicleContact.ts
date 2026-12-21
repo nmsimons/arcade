@@ -1,3 +1,4 @@
+import { overCargo } from './tether.ts'
 import { boundary, west, bridge, ground, nearbyTrees, obstruction } from './valley.ts'
 import { underPortal } from './blackwood.ts'
 import { upstream, dam } from './lake.ts'
@@ -18,6 +19,7 @@ export function free(f: Flight, x: number, y: number, z: number) {
   if (x < west + 1 || Math.max(x, Math.abs(y)) > boundary - 1 || Math.abs(floor - z) > 0.36 ||
       floor < 0 || (upstream(x) && floor <= dam.pool))
     return false
+  if (f.cargo && f.cargo.z < z + 1.85 && overCargo(f.cargo, x, y, 0.32)) return false
   if (obstruction(x, y, 0.32, null) > z + 0.19 || cattleHeight(f.wildlife, x, y, 0.36) > z + 0.19)
     return false
   if (

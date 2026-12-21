@@ -380,9 +380,9 @@ export function workingSession(store?: Store) {
       )
         save()
     },
-    sleep() {
+    sleep(recover = false) {
       if (bedtimeBlocker(f)) return f
-      return wake(tomorrow(f), false)
+      return wake(tomorrow(f, recover), false)
     },
     restart() {
       return wake(f.day.morning, !!f.crash)

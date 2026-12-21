@@ -54,7 +54,9 @@ For local Vite playtests, use [the search clearing](/chopper-valley/blackwood?pr
 
 The final fare warms the light. Return to Riverside on foot, by road or on the skids to start dusk. The helicopter searchlight and truck headlights use **D-pad down** or **L**. Shut the turbine down, put the hose back and walk home. Sleep by the bed with **A / ×** or **E**. Turning in early forfeits outstanding fares.
 
-The first morning starts with $420 and 180 L. The pump charges $1.80 per litre. Nightly costs are $42 rent, $18 food and $12 maintenance plus $6 per engine minute. The tank and both vehicles stay as you left them. There is no finish line. A crash wakes the pilot back at the start of that morning, undoing the day’s income, expenses and work.
+The first morning starts with $420 and 180 L. The pump charges $1.80 per litre. Nightly costs are $42 rent, $18 food and $12 maintenance plus $6 per engine minute. There is no finish line. A crash wakes the pilot back at the start of that morning, undoing the day’s income, expenses and work.
+
+Both vehicles stay where you park them. If the helicopter is beyond hose reach with 60 L or less, Bo Ward can recover it to the Riverside pad overnight for $120. Leave the pad clear and select **Recover helicopter** at bedtime to add the charge. The tank stays exactly as you left it. You still work the pump yourself.
 
 The game [autosaves in this browser](../src/games/chopperValley/autosave.ts). An active rope or climb is reconstructed from inputs since the last stable position. An airborne reload pauses for the pilot to take over. The morning checkpoint is also available through **Restart day**.
 

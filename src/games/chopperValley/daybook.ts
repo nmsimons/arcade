@@ -36,6 +36,7 @@ export const food = 1800
 export const litrePrice = 180
 export const serviceBase = 1200
 export const servicePerMinute = 600
+export const recoveryFee = 12000
 export const duskDuration = 26
 export const wakeTime = 2.15
 
@@ -59,7 +60,8 @@ export const fuelBill = (day: Day) => Math.round(day.litres * litrePrice)
 export const maintenance = (day: Day) => serviceBase + Math.round((day.engineTicks * servicePerMinute) / 3600)
 export const costsDue = (day: Day) => rent + food + maintenance(day)
 export const balance = (day: Day) => day.morning.balance + day.earnings - fuelBill(day)
-export const takeHome = (day: Day) => balance(day) - costsDue(day)
+export const takeHome = (day: Day, recover = false) =>
+  balance(day) - costsDue(day) - (recover ? recoveryFee : 0)
 
 export function money(cents: number, exact = false) {
   return (cents < 0 ? '−$' : '$') + (Math.abs(cents) / 100).toFixed(exact || cents % 100 ? 2 : 0)

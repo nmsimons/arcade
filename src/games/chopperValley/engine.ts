@@ -77,7 +77,8 @@ export function fuelHint(f: Flight, controller: boolean, fill: boolean) {
   if (fill && f.grounded && e.stage !== 'off') return 'Shut down and wait for rotor stop'
   if (e.stage === 'off' && e.fuel < tankLitres && inReach(f))
     return (controller ? 'Y / △' : 'E') + '  Exit to refuel' + (e.fuel ? ' · Hold ' + (controller ? powerButton.label : 'I') + ' to start' : '')
-  if (!e.fuel && e.stage === 'off') return 'Fuel empty · Restart from Pause'
+  if (!e.fuel && e.stage === 'off')
+    return f.day ? 'Fuel empty · Arrange recovery at bedtime' : 'Fuel empty · Restart from Pause'
   if (fill || (e.fuelAlertUntil > f.time && e.stage === 'running'))
     return (e.fuel <= criticalLitres ? 'Fuel critical' : e.fuel <= reserveLitres ? 'Low fuel' : 'Refuel') + ' · ' + base.name
   return ''

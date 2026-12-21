@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { ArrowRight, Check, Moon, Navigation, NotebookText, X } from 'lucide-react'
 import { KeyboardDialog } from '../hardVacuum/KeyboardDialog'
 import {
@@ -12,9 +13,10 @@ import {
   litrePrice,
   serviceBase,
   servicePerMinute,
+  recoveryFee,
 } from './daybook'
 import { client, introduction, jobHint, order } from './jobs'
-import { bedtimeBlocker, type WorkingFlight } from './workingDay'
+import { bedtimeBlocker, recoveryStatus, type WorkingFlight } from './workingDay'
 import { reserveLitres } from './engine'
 import './jobBoard.css'
 
@@ -32,7 +34,7 @@ export function JobBoard({
   desk: Desk
   close: () => void
   track: (index: number) => void
-  confirm: () => void
+  confirm: (recover: boolean) => void
   warning: string
 }) {
   const { day, engine, time } = flight
@@ -41,6 +43,10 @@ export function JobBoard({
   const restart = desk === 'Restart day'
   const unfinished = jobs.some((job) => !job.paid)
   const blocked = bedtime && bedtimeBlocker(flight)
+  const [requested, setRequested] = useState(false)
+  const recovery = !blocked && !restart && recoveryStatus(flight)
+  const recover = bedtime && recovery === 'available' && requested
+  const afterBills = takeHome(day, recover)
   const fuel = Math.floor(engine.fuel)
   const minutes = Math.floor(day.engineTicks / 3600)
   const seconds = Math.floor(day.engineTicks / 60) % 60
@@ -74,8 +80,32 @@ export function JobBoard({
                       ? 'You still have work on the board. Sleeping gives up the remaining fares. You’ll still pay tonight’s bills.'
                       : 'Everyone’s accounted for. Sleep until morning and settle tonight’s bills.')}
                 </p>
-                <p>
-                  You’ll wake up with <b>{money(takeHome(day))}</b> and <b>{fuel} L</b> in the tank.
+                {recovery === 'blocked' && <p>Move your pickup off the Riverside pad to arrange recovery.</p>}
+                {recovery === 'available' && (
+                  <button
+                    data-slot="button"
+                    className="valley-order"
+                    aria-pressed={recover}
+                    onClick={() => setRequested(!recover)}
+                  >
+                    <span className="valley-order-title">
+                      <b>Recover helicopter</b>
+                      <strong>{money(recoveryFee)}</strong>
+                    </span>
+                    <span>Bo Ward can bring it back to Riverside overnight. You’ll still need to refuel.</span>
+                    <span className="valley-order-task">
+                      {recover ? (
+                        <>
+                          <Check size={14} /> Added to tonight’s bills
+                        </>
+                      ) : (
+                        'Add to tonight’s bills'
+                      )}
+                    </span>
+                  </button>
+                )}
+                <p aria-live="polite">
+                  You’ll wake up with <b>{money(afterBills)}</b> and <b>{fuel} L</b> in the tank.
                 </p>
               </>
             ) : (
@@ -156,7 +186,7 @@ export function JobBoard({
                       data-slot="button"
                       className="valley-accept"
                       data-initial-focus={(!unfinished && !restart) || undefined}
-                      onClick={confirm}
+                      onClick={() => confirm(recover)}
                     >
                       {bedtime ? (
                         <>
@@ -194,8 +224,14 @@ export function JobBoard({
               <dd>−{money(food, true)}</dd>
               <dt>Maintenance</dt>
               <dd>−{money(maintenance(day), true)}</dd>
+              {bedtime && recovery === 'available' && (
+                <>
+                  <dt>Recovery</dt>
+                  <dd>{recover ? '−' + money(recoveryFee, true) : '—'}</dd>
+                </>
+              )}
               <dt>After bills</dt>
-              <dd data-debt={takeHome(day) < 0}>{money(takeHome(day), true)}</dd>
+              <dd data-debt={afterBills < 0}>{money(afterBills, true)}</dd>
             </dl>
             <p>
               {money(serviceBase)} daily + {money(servicePerMinute)}/min · {minutes}m {seconds}s logged
@@ -204,6 +240,7 @@ export function JobBoard({
               <b>{fuel} L remaining</b>
               <br />
               Riverside pump · {money(litrePrice, true)}/L
+              {desk === 'Job board' && recovery && <p>Arrange helicopter recovery at bedtime in your cabin.</p>}
             </div>
           </aside>
         </div>

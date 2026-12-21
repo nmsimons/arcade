@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { firstMorning, atDesk, bedtimeBlocker } from '../src/games/chopperValley/workingDay.ts'
+import { firstMorning, atDesk, bedtimeBlocker, recoveryStatus } from '../src/games/chopperValley/workingDay.ts'
+import { fuelHint, reserveLitres } from '../src/games/chopperValley/engine.ts'
 import { workingSession, saveKey } from '../src/games/chopperValley/autosave.ts'
 import {
   balance,
@@ -159,6 +160,61 @@ test('the pickup can complete a delivery, take the long way back and pay one nig
   assert.equal(balance(again.flight.day), 50600)
   assert.equal(again.flight.truck.x, next.truck.x)
   assert.equal(phaseOfDay(again.flight.day, again.flight.time), 'Morning')
+})
+
+test('a stranded save can be recovered at bedtime without a free litre or a second charge', () => {
+  const store = storage()
+  const s = ready(store)
+  const f = s.flight
+  Object.assign(f, { x: 990, y: -59, z: 5 })
+  f.engine.fuel = 0
+  assert.match(fuelHint(f, false, false), /recovery at bedtime/)
+  assert.equal(recoveryStatus(f), 'available')
+  const declined = s.sleep()
+  assert.equal(declined.x, 990)
+  assert.equal(declined.engine.fuel, 0)
+  assert.equal(balance(declined.day), 34800)
+  const resumed = ready(store)
+  assert.equal(resumed.flight.x, 990)
+  const tomorrow = resumed.sleep(true)
+  assert.deepEqual(tomorrow.day.morning.aircraft, { ...firstMorning().aircraft, fuel: 0 })
+  assert.equal(tomorrow.truck.x, f.truck.x)
+  assert.equal(balance(tomorrow.day), 15600)
+  const next = ready(store)
+  assert.equal(next.flight.engine.fuel, 0)
+  assert.equal(recoveryStatus(next.flight), undefined)
+  assert.equal(balance(next.flight.day), 15600)
+  fuel(next)
+  assert.ok(next.flight.engine.fuel > 0)
+  assert.ok(balance(next.flight.day) < 15600)
+  const reset = next.restart()
+  assert.equal(reset.engine.fuel, 0)
+  assert.equal(reset.x, 0)
+  assert.equal(balance(reset.day), 15600)
+})
+
+test('Bo needs a clear pad and only moves a parked aircraft outside hose reach on reserve', () => {
+  const s = ready()
+  const f = s.flight
+  f.engine.fuel = 0
+  assert.equal(recoveryStatus(f), undefined)
+  f.x = 100
+  f.engine.fuel = reserveLitres + 0.01
+  assert.equal(recoveryStatus(f), undefined)
+  f.engine.fuel = reserveLitres
+  assert.equal(recoveryStatus(f), 'available')
+  Object.assign(f.truck, { x: 2, y: -1 })
+  assert.equal(recoveryStatus(f), 'blocked')
+  const blocked = s.sleep(true)
+  assert.equal(blocked.x, 100)
+  assert.equal(balance(blocked.day), 34800)
+  tick(s, 150)
+  Object.assign(blocked.truck, { x: 19, y: 4 })
+  blocked.engine.fuel = 8.375
+  const recovered = s.sleep(true)
+  assert.equal(recovered.x, 0)
+  assert.equal(recovered.engine.fuel, 8.375)
+  assert.equal(recovered.truck.x, 19)
 })
 
 test('only pumped litres are billed, including when resuming a partial fill', () => {

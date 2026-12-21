@@ -96,7 +96,7 @@ export default function ChopperValleyGame({
   const deskActions = useRef<{
     open: (desk: Desk) => void
     track: (index: number) => void
-    confirm: (desk: Desk) => void
+    confirm: (desk: Desk, recover: boolean) => void
   }>({ open() {}, track() {}, confirm() {} })
   const pixelLabel = settings.pixelSize ? `${settings.pixelSize}×` : 'Auto'
   const options = useRef(settings)
@@ -282,9 +282,9 @@ export default function ChopperValleyGame({
         session.save()
         fly(false)
       },
-      confirm(desk) {
+      confirm(desk, recover) {
         if (!session) return
-        if (desk === 'Turn in') session.sleep()
+        if (desk === 'Turn in') session.sleep(recover)
         else session.restart()
         screen('Sleeping')
         if (curtain.current) curtain.current.style.opacity = '1'
@@ -842,7 +842,7 @@ export default function ChopperValleyGame({
       )}
       {working && <div className="valley-curtain" ref={curtain} aria-hidden="true" />}
       {menu === 'Book' && book && <JobBoard {...book} close={() => actions.current.fly(false)}
-        track={i => deskActions.current.track(i)} confirm={() => deskActions.current.confirm(book.desk)} />}
+        track={i => deskActions.current.track(i)} confirm={recover => deskActions.current.confirm(book.desk, recover)} />}
       {menu !== 'Flying' && menu !== 'Book' && menu !== 'Sleeping' && (
         <KeyboardDialog
           globalMenu

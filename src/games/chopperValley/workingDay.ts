@@ -1,4 +1,7 @@
-import { initialFlight, step, type Controls, type Flight } from './flight.ts'
+import { initialFlight, rotorRadius, step, type Controls, type Flight } from './flight.ts'
+import { reserveLitres } from './engine.ts'
+import { inReach } from './hose.ts'
+import { insideTruck } from './pickup.ts'
 import { cottageRooms } from './lakeBuildings.ts'
 import { stand } from './footwork.ts'
 import { neighbours, riverside } from './district.ts'
@@ -22,10 +25,11 @@ const board = furniture(dispatch, 'board')
 
 export const atHome = (f: Flight) => f.rooms?.cut?.lot === cabin
 
+const homePad = { x: 0, y: 0, z: 0, yaw: -Math.PI / 2 }
 export const firstMorning = (): Morning => ({
   number: 1,
   balance: 42000,
-  aircraft: { x: 0, y: 0, z: 0, yaw: -Math.PI / 2, fuel: 180 },
+  aircraft: { ...homePad, fuel: 180 },
 })
 
 export function startDay(
@@ -87,14 +91,22 @@ export function bedtimeBlocker(f: Flight) {
   return ''
 }
 
+export function recoveryStatus(f: WorkingFlight) {
+  if (!f.grounded || f.crash || f.engine.stage !== 'off' || f.engine.fuel > reserveLitres || inReach(f)) return
+  if (f.rider || f.hose.place !== 'pump') return
+  return insideTruck(f.truck, homePad.x, homePad.y, rotorRadius) ? 'blocked' : 'available'
+}
+
 // Closing the books is the only operation that advances the date. The
 // next opening balance already includes tonight's bills. Never top up.
-export function tomorrow(f: WorkingFlight): Morning {
+export function tomorrow(f: WorkingFlight, requestRecovery = false): Morning {
   const { x, y, z, c, s, slope, grade } = f.truck
+  const recover = requestRecovery && recoveryStatus(f) === 'available'
+  const pad = recover ? homePad : { x: f.x, y: f.y, z: f.z, yaw: f.yaw }
   return {
     number: f.day.morning.number + 1,
-    balance: takeHome(f.day),
-    aircraft: { x: f.x, y: f.y, z: f.z, yaw: f.yaw, fuel: f.engine.fuel },
+    balance: takeHome(f.day, recover),
+    aircraft: { ...pad, fuel: f.engine.fuel },
     pickup: { x, y, z, c, s, slope, grade },
   }
 }

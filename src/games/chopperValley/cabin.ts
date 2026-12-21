@@ -508,7 +508,7 @@ export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number) {
   if (f.hose.place !== 'pump' || f.hose.transfer) drawHose(m, f, pose)
   if (pose) {
     const carrying = handlingBag(f)
-    if (p.travel.mode === 'swim' || p.travel.hold?.fromWater) wake(m, p)
+    if (p.travel.mode === 'swim' || p.travel.ripples.length) wake(m, p)
     if (carrying) m.pilotStart = m.length
     const roofBag =
       f.kit.place === 'ground' && !carrying && f.rooms?.showing?.onRoof(f.kit.x, f.kit.y, f.kit.z)

@@ -16,6 +16,7 @@ import type { View } from './view.ts'
 import { activity } from './crew.ts'
 import { basis, rotorRadius } from './flight.ts'
 import type { Flight, Point } from './flight.ts'
+import type { Site } from './region.ts'
 import {
   bank,
   bridge,
@@ -29,12 +30,13 @@ import {
   randomStream,
   alongLane,
   insideField,
-  walkingHeight,
   riverBank,
 } from './valley.ts'
 
-import { bakeSurface, surfaceSize } from './surface.ts'
-import { contours, extent, terrainHeight } from './relief.ts'
+import { bakeSurface, surfaceIndex } from './surface.ts'
+import { columns, contours, extent, terrainHeight } from './relief.ts'
+import { dam } from './lake.ts'
+import { lakeShore } from './lakeShore.ts'
 import { barn, bushTree, station, stone, tussock } from './scenery.ts'
 const tau = 2 * Math.PI
 export class Mesh {
@@ -196,7 +198,7 @@ export function landscape(marks = bakeSurface()) {
   const random = randomStream(bed.seed)
   // The creek has its own fine banks. Lay the folded ridges over the
   // two grass strips only where the ground rises above them.
-  const grid = contours.map((y) => Float32Array.from(contours, (x) => terrainHeight(x, y)))
+  const grid = contours.map((y) => Float32Array.from(columns, (x) => terrainHeight(x, y)))
   // Bake slope, shelter and side light into the existing paint bytes.
   // Concave shelves catch snow and convex ribs stay wind-scoured. The
   // broader sample picks up gullies without a per-frame horizon search.
@@ -206,7 +208,7 @@ export function landscape(marks = bakeSurface()) {
         b = Math.min(row.length - 1, i + 1)
       const u = Math.max(0, j - 1),
         v = Math.min(grid.length - 1, j + 1)
-      const dx = (row[b] - row[a]) / (contours[b] - contours[a])
+      const dx = (row[b] - row[a]) / (columns[b] - columns[a])
       const dy = (grid[v][i] - grid[u][i]) / (contours[v] - contours[u])
       const slope = Math.sqrt(1 + dx * dx + dy * dy)
       const basin = (row[a] + row[b] + grid[u][i] + grid[v][i]) * 0.25 - z
@@ -225,16 +227,29 @@ export function landscape(marks = bakeSurface()) {
   for (let j = 1; j < contours.length; j++) {
     const y = contours[j - 1],
       v = contours[j]
-    for (let i = 1; i < contours.length; i++) {
-      const x = contours[i - 1],
-        u = contours[i]
+    for (let i = 1; i < columns.length; i++) {
+      const x = columns[i - 1],
+        u = columns[i]
       const a = grid[j - 1][i - 1],
         b = grid[j - 1][i],
         c = grid[j][i],
         d = grid[j][i - 1]
       const height = Math.max(a, b, c, d)
-      if (y >= -64 && y < 32 && x >= -extent && x < extent && !height) continue
+      if (y >= -64 && y < 32 && x >= dam.x && x < extent && !height) continue
       const m = cell((x + u) / 2, (y + v) / 2)
+      if (x < dam.x && Math.min(a, b, c, d) < dam.pool) {
+        // The two submerged triangles supply depth at the exact same
+        // diagonal as the bank. Stop the last strip inside the dam wall.
+        const right = Math.min(u, dam.x)
+        const color = (z: number) => Math.round(Math.max(0, Math.min(1, (z - dam.pool + 12) / 32)) * 255) << 16
+        m.material = 2
+        m.vertex([x, y, dam.pool], color(a))
+        m.vertex([right, y, dam.pool], color(b))
+        m.vertex([right, v, dam.pool], color(c))
+        m.vertex([right, v, dam.pool], color(c))
+        m.vertex([x, v, dam.pool], color(d))
+        m.vertex([x, y, dam.pool], color(a))
+      }
       m.material = height ? 11 : 1
       m.vertex([x, y, a], slopes[j - 1][i - 1])
       m.vertex([u, y, b], slopes[j - 1][i])
@@ -244,13 +259,13 @@ export function landscape(marks = bakeSurface()) {
       m.vertex([x, y, a], slopes[j - 1][i - 1])
     }
   }
-  for (let x = -extent; x < extent; x++) {
+  for (let x = dam.x; x < extent; x++) {
     // Beyond the flight boundary, meet the distant mesh at its datum.
     // Leaving the creek a metre below it exposes a slit across the gorge.
     const shore = (x: number, s: number, r: number, z: number): Point => [
       x,
       creek(x) + s * (bank(x) + r),
-      z * Math.min(1, (extent - Math.abs(x)) / 16),
+      z * Math.min(1, (extent - x) / 16),
     ]
     const water = cell(x, creek(x))
     water.material = 2
@@ -323,6 +338,7 @@ export function landscape(marks = bakeSurface()) {
     }
   }
   spillway(cell)
+  lakeShore(cell)
   ferry(cell)
   jetty(cell(1, -17))
   accessGear(cell)
@@ -436,7 +452,7 @@ export function landscape(marks = bakeSurface()) {
           m.box(x + a, back - 0.13, 3.36, 2.1, 0.2, 1.42, 0x35515a)
           m.box(x + a + 1, back - 0.17, 3.36, 0.13, 0.29, 1.42, 0xb7baae)
         }
-        for (let i = 0; i < 11; i++) m.sheet(x - 8 + i * 1.55, back - side * 0.82, h + 0.025, 0.82, 0.48, 0xf2b136)
+        for (let i = 0; i < 11; i++) m.sheet(x - 8 + i * 1.55, back - side * 0.82, h + 0.004, 0.82, 0.48, 0xf2b136)
       }
     }
     if (porchDoor(use)) {
@@ -460,7 +476,7 @@ export function landscape(marks = bakeSurface()) {
     for (const a of [-1.31, 0.09]) m.box(x + w / 2, y + a, 1.58, 0.079, 1.22, 0.49, 0x324b56)
     m.box(x + w / 2, y - 1.49, 0.05, 0.093, 2.98, 0.16, 0x8b9487)
   }
-  for (const { x, y, z } of pads) landingPad(cell(x, y), x, y, z)
+  for (const pad of pads) landingPad(cell(pad.x, pad.y), pad)
   for (let i = 0; i < 6300; i++) {
     const x = random() * 450 - 225,
       y = random() * 450 - 225
@@ -469,7 +485,7 @@ export function landscape(marks = bakeSurface()) {
       alongLane(x, y) ||
       terrainHeight(x, y) > 0 ||
       insideField(x, y) ||
-      marks[2 * ((Math.floor(y) + surfaceSize / 2) * surfaceSize + Math.floor(x) + surfaceSize / 2) + 1] > 80 ||
+      marks[surfaceIndex(x, y) + 1] > 80 ||
       pads.some((p) => Math.hypot(x - p.x, y - p.y) < 8)
     )
       continue
@@ -488,17 +504,49 @@ export function landscape(marks = bakeSurface()) {
   return [...cells.values()].filter(({ m }) => m.data.length)
 }
 
-export function landingPad(m: Mesh, x: number, y: number, z: number) {
-  m.material = 9
-  if (z !== 6 && z !== 16) m.cone(x, y, z - 0.05, 8, 7.8, 0.08, 0x9c9478, 40)
-  m.cone(x, y, z + 0.032, 6.7, 6.7, 0.01, 0x485453, 48)
-  m.cone(x, y, z + 0.05, 5.45, 5.45, 0.01, 0xffcd65, 48)
-  m.cone(x, y, z + 0.065, 5.12, 5.12, 0.01, 0x495556, 48)
-  for (const s of [-1, 1]) {
-    m.sheet(x + s * 1.35 - 0.36, y - 2.18, z + 0.083, 0.72, 4.36, 0xfff7da)
-    for (const t of [-1, 1]) m.sheet(x + s * 4.65 - 0.34, y + t * 4.65 - 0.34, z + 0.06, 0.68, 0.68, 0xffbf49)
+// Keep the two thin draw layers clear of terrain without adding a step
+// to the flight or walking simulation. Boots meet the finished surface.
+const padDeck = 0.007, grassAspect = 0.82
+export const padPaint = 0.009
+const padRadius = (surface: Site['surface']) => surface === 'grass' ? 10.2 : surface === 'roof' ? 6.7 : 7.8
+
+export function padInset({ surface }: Site, dx: number, dy: number) {
+  return padRadius(surface) - Math.hypot(dx, surface === 'grass' ? dy / grassAspect : dy)
+}
+
+export function landingPad(m: Mesh, { x, y, z, surface }: Site) {
+  const radius = padRadius(surface)
+  if (surface === 'grass') {
+    m.material = 0
+    m.cone(x, y, z - 0.04, radius + 0.2, radius, 0.04 + padDeck, 0xa5a65c, 18, grassAspect)
+    for (const s of [-1, 1])
+      for (const t of [-1, 1]) m.sheet(x + s * 6 - 0.5, y + t * 5 - 0.16, z + padPaint, 1, 0.32, 0xfff0c8)
+    return
   }
-  m.sheet(x - 1.35, y - 0.37, z + 0.083, 2.7, 0.74, 0xfff7da)
+  m.material = 9
+  // One plane with shared edges, including the painted circle. Stacking
+  // solid discs here hid the soles and the skids under the paint.
+  const deck = z + padDeck, paint = z + padPaint
+  const centre: Point = [x, y, deck]
+  for (let i = 0; i < 48; i++) {
+    const edge = (j: number, r: number): Point => [
+      x + r * Math.cos((tau * j) / 48), y + r * Math.sin((tau * j) / 48), deck,
+    ]
+    const a = edge(i, 5.12), b = edge(i + 1, 5.12)
+    const c = edge(i, 5.45), d = edge(i + 1, 5.45)
+    const e = edge(i, 6.7), f = edge(i + 1, 6.7)
+    m.vertex(centre, 0x495556)
+    m.vertex(a, 0x495556)
+    m.vertex(b, 0x495556)
+    m.quad(a, c, d, b, 0xffcd65)
+    m.quad(c, e, f, d, 0x485453)
+    if (surface !== 'roof') m.quad(e, edge(i, radius), edge(i + 1, radius), f, 0x9c9478)
+  }
+  for (const s of [-1, 1]) {
+    m.sheet(x + s * 1.35 - 0.36, y - 2.18, paint, 0.72, 4.36, 0xfff7da)
+    for (const t of [-1, 1]) m.sheet(x + s * 4.65 - 0.34, y + t * 4.65 - 0.34, paint, 0.68, 0.68, 0xffbf49)
+  }
+  m.sheet(x - 0.99, y - 0.37, paint, 1.98, 0.74, 0xfff7da)
 }
 
 const orange = 0xf9610d,
@@ -647,68 +695,6 @@ function fleetMeshes() {
   return (mobile ??= fleetModels(Mesh))
 }
 
-// Keep the heel and toe readable even when a roof casts a solid shadow.
-// These small patches join the existing translucent geometry. Sample the
-// surface at their edges so they cannot hang out over an open drop.
-const footRing = Array.from({ length: 10 }, (_, i) => [Math.cos((i * tau) / 10), Math.sin((i * tau) / 10)])
-function contactShadows(m: LiveMesh, f: Flight, v: View) {
-  const p = f.pilot,
-    feet = m.soles
-  if (!m.pilotEnd || p.mode !== 'walking' || m.pixelsPerMetre < 9 || p.travel.mode === 'swim') return
-  const floor = (x: number, y: number) =>
-    f.rooms?.surface(x, y) ?? f.region?.ground(x, y) ?? walkingHeight(x, y, p.z, f.parking)
-  for (let at = 0; at < feet.length; at += 6) {
-    const hx = feet[at],
-      hy = feet[at + 1],
-      tx = feet[at + 3],
-      ty = feet[at + 4]
-    const heel = feet[at + 2] - floor(hx, hy),
-      toe = feet[at + 5] - floor(tx, ty)
-    const h = Math.min(heel, toe)
-    if (h < -0.095 || h > 0.24) continue
-    const lift = Math.min(1, Math.max(-1, (heel - toe) / 0.183))
-    const dx = tx - hx,
-      dy = ty - hy,
-      len = Math.hypot(dx, dy) || 1
-    const c = dx / len,
-      s = dy / len
-    const x = hx + dx * (0.5 + 0.38 * lift),
-      y = hy + dy * (0.5 + 0.38 * lift),
-      z = floor(x, y)
-    const extent = 0.159 + 0.5 * len * (1 - Math.abs(lift))
-    const alpha = 0.152 * (1 - Math.max(0, (h - 0.024) / 0.216))
-    // Material 7 already carries per-triangle alpha in its fractional
-    // part. These triangles never enter the sun's depth pass.
-    // Clear the painted road markings without lifting the footprint
-    // in screen space. Follow the viewing ray toward the eye.
-    const bias = Math.abs(z) < 0.01 ? 0.085 : 0.019
-    const near = (bias * v.cos) / Math.max(0.24, v.sin)
-    const write = (x: number, y: number, z: number) =>
-      m.write(x + near * v.s, y + near * v.c, z + bias, 0, 7 + alpha)
-    let px = 0,
-      py = 0,
-      pz: number | undefined
-    for (let i = 0; i <= footRing.length; i++) {
-      const [a, b] = footRing[i % footRing.length]
-      const u = x + c * a * extent - s * b * 0.162,
-        w = y + s * a * extent + c * b * 0.162
-      const level = floor(u, w)
-      if (Math.abs(level - z) > Math.max(0.14, Math.abs(p.gradeX * (u - x) + p.gradeY * (w - y)) + 0.06)) {
-        pz = undefined
-        continue
-      }
-      if (pz !== undefined) {
-        write(x, y, z)
-        write(px, py, pz)
-        write(u, w, level)
-      }
-      px = u
-      py = w
-      pz = level
-    }
-  }
-}
-
 export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(), pixelRatio = 1) {
   const m = stream
   m.length = 0
@@ -731,8 +717,8 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
       m.pixelsPerMetre = density
     }
     drawCattle(m, f, v, (livestock ??= cattleModels(Mesh)))
-    f.rooms?.draw(m, f, v)
   }
+  if (v) f.rooms?.draw(m, f, v)
   debris(m, f)
   if (v && f.hose.place === 'pump' && !f.hose.transfer && inFrame(v, pump.x, pump.y, 1, 2))
     drawHose(m, f)
@@ -781,10 +767,7 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
   }
   m.solidLength = m.length
   if (f.crash || f.rpm < 0.08) m.shadowLength = m.length
-  if (v) {
-    contactShadows(m, f, v)
-    atmosphere(m, f, v, wind)
-  }
+  if (v) atmosphere(m, f, v, wind)
   return m.buffer.subarray(0, m.length)
 }
 

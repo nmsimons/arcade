@@ -9,7 +9,8 @@ if(material==2){
   float edge=min(1.,color.r*(2.2/1.2));
   #else
   vec2 flow=uv;
-  float edge=abs(color.r*2.-1.);
+  bool lake=world.z>0.;
+  float edge=lake?min(1.,color.r*(32./12.)):abs(color.r*2.-1.);
   #endif
   float bend=noise(flow*vec2(.067,.17));
   vec2 drift=flow-vec2(clock*.73,0.);
@@ -19,6 +20,14 @@ if(material==2){
   c=mix(vec3(.135,.325,.368),vec3(.276,.527,.487),shelf);
   c+=.024*step(.19,bend+.29*swell);
   c=mix(c,vec3(.431,.614,.512),step(.93,shore));
+  #ifndef LARGE_REGION
+  if(lake){
+    float shoal=.52*step(.55,shore)+.48*step(.79,shore);
+    c=mix(vec3(.092,.291,.362),vec3(.208,.551,.512),shoal);
+    c+=vec3(.021,.036,.032)*step(.22,noise(uv*.039)+.36*bend);
+    c=mix(c,vec3(.448,.653,.551),step(.925,shore));
+  }
+  #endif
   // The same filtered brush as grass. Stretch along the current and
   // bring up only a few glints at the crest of each passing wave.
   vec4 mark=texture(brushes,(drift+vec2(0.,bend*.45))/vec2(34.,13.))-vec4(128./255.);
@@ -35,7 +44,7 @@ if(material==2){
   c+=wash*(.1+.41*crest)*smoothstep(.4,3.,ring)*(1.-smoothstep(3.,8.,ring))*(.76+swell);
 }
 if(material==12){
-  if(world.z<0.)c=vec3(.778,.915,.874)+.095*noise(uv*vec2(.85,1.3)-vec2(clock*1.8,0.));
+  if(world.z<0. || world.z>=${dam.pool}.0)c=vec3(.778,.915,.874)+.095*noise(uv*vec2(.85,1.3)-vec2(clock*1.8,0.));
   else{
     vec2 fall=vec2(uv.y,world.z+clock*9.);
     float run=noise(fall*vec2(1.7,.26));

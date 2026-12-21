@@ -155,6 +155,8 @@ function footstep(g: Patrol, side: number) {
   }
 }
 
+export const ankleHeight = 0.104
+
 export function soleFrame(
   foot: { x: number; y: number; yaw: number; pitch: number; slope?: number; camber?: number },
   clearance: number,
@@ -174,9 +176,9 @@ export function soleFrame(
   const across = Math.sin(roll),
     up = Math.cos(roll)
   const ankle: Point = [
-    foot.x + fx * (base - 0.104 * pitch * up) + fy * 0.104 * across,
-    foot.y + fy * (base - 0.104 * pitch * up) - fx * 0.104 * across,
-    height + 0.104 * level * up,
+    foot.x + fx * (base - ankleHeight * pitch * up) + fy * ankleHeight * across,
+    foot.y + fy * (base - ankleHeight * pitch * up) - fx * ankleHeight * across,
+    height + ankleHeight * level * up,
   ]
   return { fx, fy, pitch, level, base, height, ankle, across, up }
 }
@@ -188,7 +190,7 @@ export function plant(
   side: number,
   sway: number,
   hipTurn: number,
-  step?: ReturnType<typeof footstep> & { slope?: number; camber?: number },
+  step?: ReturnType<typeof footstep> & { slope?: number; camber?: number; lift?: number },
   hipRoll?: number,
   hipX = 0,
 ) {
@@ -209,7 +211,7 @@ export function plant(
   // Keep a gap for the folded shin as a high heel passes under the
   // seat. Once the knee opens sideways the pelvis is free to settle.
   const fold = ankle[2] - hip[2] + 0.212 - 1.96 * span
-  return { side, foot, ...sole, hip, reach, fold }
+  return { side, foot, ...sole, hip, reach, fold, lift: step?.lift ?? 0, slope: step?.slope ?? 0 }
 }
 
 export function bentKnee(hip: Point, ankle: Point, side: number, fy: number, out = 0): Point {

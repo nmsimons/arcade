@@ -186,6 +186,21 @@ function motionPose(p: Flight['pilot']): BoardingPose {
     const gather = (1 - p.blend) * sink
     pose.action.spread += 1.29 * sink + 1.03 * gather
     pose.action.fold += 2.1 * gather
+    // Let the arms float away from the jacket as the water rises.
+    // Keep the counter-swing of the planted stride underneath it.
+    if (p.bed) {
+      const waist = ease((t.waterZ - p.z - 0.12) / 0.87)
+      pose.action.spread += 0.37 * waist
+      pose.action.fold += 0.76 * waist
+      pose.action.swing *= 1 - 0.46 * waist
+      const step = pose.foot
+      pose.foot = (side) => {
+        const sole = step(side)
+        const boot = p.feet[side > 0 ? 1 : 0]
+        sole.clearance += 0.098 * waist * ease(boot.lift / 0.093)
+        return sole
+      }
+    }
     pose.duck = 0.65 * t.crouch + 1.92 * sink + 0.16 * t.landing
     const hipX =
       pose.hipX * (1 - t.landing) - 0.088 * t.crouch - (0.61 - 0.41 * p.blend) * sink - 0.031 * t.landing

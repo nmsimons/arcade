@@ -1,0 +1,20 @@
+import { buildings, type BuildingId } from './inventory.ts'
+
+// Houses in the two surveys face due north or south, so their roof
+// footprints and pitches can be sampled in the same world axes.
+export function roofHeight(lots: { id: BuildingId; x: number; y: number; z: number }[], x: number, y: number) {
+  for (const l of lots) {
+    const u = Math.abs(x - l.x),
+      v = Math.abs(y - l.y)
+    if (u > 17 || v > 16) continue
+    const b = buildings[l.id]
+    if (u > b.width / 2 + 0.25 || v > b.depth / 2 + 0.25) continue
+    const pitch =
+      b.roof === 'long'
+        ? (2 * v) / b.depth
+        : b.roof === 'hip'
+          ? Math.max(1 - (b.width / 2 - u) / Math.min(b.depth / 2, b.width * 0.375), (2 * v) / b.depth)
+          : (2 * u) / b.width
+    return l.z + b.eaves + (b.roof === 'flat' ? 0 : b.rise * Math.max(0, 1 - pitch))
+  }
+}

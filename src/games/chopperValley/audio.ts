@@ -3,7 +3,8 @@ import { motors } from './motor.ts'
 import { tyreSounds } from './tyreAudio.ts'
 import { pickupEngine } from './v8.ts'
 import type { Flight } from './flight'
-import { creek, bank, dam, ground, randomStream } from './valley.ts'
+import { creek, bank, dam, ground, randomStream, terrainHeight } from './valley.ts'
+import { upstream } from './lake.ts'
 
 // Follow the listener out of the cabin. Rotor pitch and wash still belong
 // to the aircraft, even if the pilot walks all the way to the water.
@@ -13,7 +14,8 @@ export function listeningPosition(f: Flight) {
     y = f.y + p.focus * (p.y - f.y),
     z = f.z + p.focus * (p.z - f.z)
   const distance = Math.hypot(x - f.x, y - f.y, z - f.z)
-  const edge = f.region ? (f.region.riverDistance?.(x, y) ?? Infinity) : Math.abs(y - creek(x)) - bank(x)
+  const edge = f.region ? (f.region.riverDistance?.(x, y) ?? Infinity)
+    : upstream(x) ? (terrainHeight(x, y) - dam.pool) * 5 : Math.abs(y - creek(x)) - bank(x)
   const falls = f.region ? 0 : Math.max(0, 1 - Math.hypot(x - dam.x, y - dam.y, z - 9) / 84)
   const low = Math.max(0, 1 - Math.abs(z - (f.region?.ground ?? ground)(x, y)) / 14)
   return {

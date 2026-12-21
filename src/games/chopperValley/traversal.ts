@@ -9,7 +9,8 @@ import { inReach, swing, type Swing } from './swing.ts'
 import { canopyPose, inflation } from './parachute.ts'
 import { pushOff, type Release } from './ledgeRelease.ts'
 import { scramble, type Scramble } from './scramble.ts'
-import { swimBlocked, dockReach, paddle, waterline } from './swim.ts'
+import { swimBlocked, swimDepth, standDepth, dockReach, paddle, waterline, type Ripple } from './swim.ts'
+import { waterLevel, west } from './lake.ts'
 import { haulSpeed, lowerSpeed, ropeEdge, ropeLimit, ropeStep } from './ropeClimb.ts'
 import { plantWall, driveUp, wallLimit, wallSpeed, type WallStep } from './wallStep.ts'
 import { takeHold, wallBelow, type Hold } from './suspension.ts'
@@ -30,11 +31,11 @@ import {
   pierAt,
   underBridge,
   ground,
-  dam,
   boundary,
   nearbyTrees,
   terrainHeight,
   naturalGround,
+  streamBed,
   walkingHeight,
   coverHeight,
   coverAt,
@@ -145,8 +146,11 @@ export const traversal = () => ({
   restZ: 0,
   cycle: 0,
   kick: 0,
+  waterZ: -1,
   immersion: 0,
   stroke: 0,
+  ripples: [] as Ripple[],
+  wetBoots: 0,
   facing: 0,
   front: -1,
   span: 0,
@@ -170,6 +174,11 @@ export function support(x: number, y: number, parking?: Flight['parking']) {
   return walkingHeight(x, y, 0, parking, 0.42)
 }
 
+function bottom(f: Flight, x: number, y: number, z: number) {
+  if (z > waterLevel(x, f.region) + 0.001) return z
+  return Math.min(z, (f.region?.terrainHeight ?? streamBed)(x, y))
+}
+
 // A missing surface is a solid exclusion, never a ledge or a landing.
 export function surface(
   f: Flight,
@@ -179,7 +188,8 @@ export function surface(
   height = f.pilot.z,
   trunk?: Ascent['tree'],
 ) {
-  if (Math.max(Math.abs(x), Math.abs(y)) > (f.region?.boundary ?? boundary) - 0.5) return
+  const limit = f.region?.boundary ?? boundary
+  if (x < (f.region ? -limit : west) + 0.5 || Math.max(x, Math.abs(y)) > limit - 0.5) return
   const dx = x - f.x,
     dy = y - f.y,
     c = Math.cos(f.yaw),
@@ -195,7 +205,6 @@ export function surface(
   if (floor !== undefined) return floor ?? undefined
   const z = f.region ? f.region.ground(x, y) : walkingHeight(x, y, height, f.parking, 0.42)
   if (staffAt(f, x, y, z, 0.53, ignore)) return
-  if (!f.region && x < dam.x - 2 && z === dam.pool) return
   if (cattleHeight(f.wildlife, x, y, 0.24) > Math.max(0, z + 0.28)) return
   for (const tree of (f.region?.nearbyTrees ?? nearbyTrees)(x, y)) {
     if (tree === trunk) continue
@@ -212,7 +221,7 @@ export function surface(
     )
       return
   }
-  return z
+  return bottom(f, x, y, z)
 }
 
 export function footing(f: Flight, x: number, y: number, fromZ: number, ignore?: Flight['staff'][number]) {
@@ -255,7 +264,7 @@ export function strideRoom(f: Flight, dx: number, dy: number, stopping = 0) {
     const d = i * spacing,
       x = p.x + dx * d,
       y = p.y + dy * d
-    const z = roof && !f.region ? walkingHeight(x, y, p.z, f.parking) : floor(x, y, p.z)
+    const z = bottom(f, x, y, roof && !f.region ? walkingHeight(x, y, p.z, f.parking) : floor(x, y, p.z))
     const deck = barrier(f, x, y, 0.108)
     const high = Math.max(0, p.z + d * rise + 0.32)
     // A terrain crease can gain more than a step between probes. Only a
@@ -342,6 +351,11 @@ export function stepOff(f: Flight, x: number, y: number) {
   if (p.travel.mode !== 'ground' || p.mode !== 'walking') return false
   const z = surface(f, x, y)
   if (z === undefined || p.z - z <= 0.27 || blocked(f, x, y, p.z, 0)) return false
+  if (p.z <= p.travel.waterZ + 0.07 && z <= p.travel.waterZ - swimDepth) {
+    // Walk off the submerged foot of a rock directly into a stroke.
+    beginSwim(f)
+    return true
+  }
   if (narrowDrop(f, x, y, z)) return false
   launch(p, 0, true)
   p.travel.coyote = 0.105
@@ -980,12 +994,18 @@ function finishStep(f: Flight, forward: number, dt: number) {
   }
 }
 
-// Water is at −1 m. A rock that barely breaks the surface cannot take
-// a standing stride. Predict that crossing when preparing to dive.
-const wadingEdge = -0.938
+// Keep the waterline through the whole catch and climb onto a dock.
+function beginSwim(f: Flight) {
+  const p = f.pilot
+  const wading = p.travel.mode === 'ground'
+  p.travel.waterZ = waterLevel(p.x, f.region)
+  moveTo(p, 'swim')
+  if (wading && p.z < p.travel.waterZ - standDepth) p.travel.immersion = 1
+}
+
+// Predict the depth of the landing, including solid footing on stones.
 function afloat(f: Flight, x: number, y: number, z: number) {
-  if (f.region) return z <= -0.999
-  return z < wadingEdge && creekDepth(x, y) >= 0.999
+  return bottom(f, x, y, z) <= waterLevel(x, f.region) - swimDepth
 }
 
 function swimmingFloor(f: Flight, x: number, y: number) {
@@ -993,10 +1013,11 @@ function swimmingFloor(f: Flight, x: number, y: number) {
     if (swimBlocked(f.pilot, x, y)) return
     // A swimmer passes below the road, its guardrails and its traffic.
     // At the banks there is too little headroom to stand under the deck.
-    if (underBridge(x, y, 0.52)) return creekDepth(x, y) >= 0.999 ? -1 : undefined
+    if (underBridge(x, y, 0.52)) return creekDepth(x, y) >= 0.999 ? Math.min(-2.1, streamBed(x, y)) : undefined
   }
   const z = surface(f, x, y)
-  if (z !== undefined && z < -0.5 && barrier(f, x, y, 0.2) <= 0.1) return z
+  const level = waterLevel(x, f.region)
+  if (z !== undefined && z < level + 0.5 && barrier(f, x, y, 0.2) <= level + 1.1) return z
 }
 
 function catchFromWater(f: Flight, g: Position, top: Position) {
@@ -1158,7 +1179,7 @@ function lower(f: Flight, dx: number, dy: number) {
     // Make room for two steps if the approach faces out over the drop.
     const face = Math.atan2(p.y - t.grip.y, p.x - t.grip.x)
     const below = surface(f, t.grip.x - hangBack * Math.cos(face), t.grip.y - hangBack * Math.sin(face)) ?? z
-    t.lowerFloor = below < -0.88 ? below - 0.95 : below
+    t.lowerFloor = below < waterLevel(x, f.region) + 0.12 ? below - 0.95 : below
     const turn = Math.abs(wrap(face - p.yaw))
     t.span = lowerTime + (turn > 0.6 ? 0.19 + 0.078 * turn : 0)
     p.vx = p.vy = p.speed = 0
@@ -1525,6 +1546,8 @@ export function traverse(f: Flight, m: FootInput, use: boolean, dt: number, runS
   const p = f.pilot,
     t = p.travel
   const len = Math.hypot(m.x, m.y)
+  t.waterZ = waterLevel(p.x, f.region)
+  p.bed = p.z < t.waterZ + 0.32 && !f.rooms?.cut ? f.region?.terrainHeight ?? streamBed : undefined
   const dx = len ? m.x / len : Math.cos(p.yaw),
     dy = len ? m.y / len : Math.sin(p.yaw)
   const fresh = m.jump && !t.held
@@ -1584,10 +1607,10 @@ export function traverse(f: Flight, m: FootInput, use: boolean, dt: number, runS
   if (t.mode === 'hang') {
     const face = Math.atan2(t.end.y - t.grip.y, t.end.x - t.grip.x)
     if (t.buffer || release) {
-      if (t.hold?.fromWater && (f.region?.ground ?? ground)(p.x, p.y) <= -0.999) {
+      if (t.hold?.fromWater && (f.region?.ground ?? ground)(p.x, p.y) <= t.waterZ + 0.001) {
         // The boots are still in the water. A push off the planks
         // gives a strong backwards glide. Dropping just lets go.
-        moveTo(p, 'swim')
+        beginSwim(f)
         t.lock = 0.33
         t.immersion = 0.51
         p.speed = release ? 1.27 : 4.4
@@ -1854,7 +1877,7 @@ export function traverse(f: Flight, m: FootInput, use: boolean, dt: number, runS
         }
       }
       return false
-    } else if (p.z <= -0.999 && (f.region || creekDepth(p.x, p.y))) moveTo(p, 'swim')
+    } else if (p.bed && afloat(f, p.x, p.y, p.z)) beginSwim(f)
     else return false
   }
   if (t.mode === 'swim') {
@@ -1869,7 +1892,7 @@ export function traverse(f: Flight, m: FootInput, use: boolean, dt: number, runS
     }
     const x = p.x + p.vx * dt,
       y = p.y + p.vy * dt
-    const terrain = f.region?.ground ?? naturalGround
+    const terrain = f.region?.terrainHeight ?? streamBed
     let z = swimmingFloor(f, x, y)
     if (z !== undefined) {
       p.x = x
@@ -1897,10 +1920,9 @@ export function traverse(f: Flight, m: FootInput, use: boolean, dt: number, runS
     const ax = p.x + 0.3 * p.vx,
       ay = p.y + 0.3 * p.vy,
       ahead = terrain(ax, ay)
-    if (afloat(f, p.x, p.y, z)) z = -1
     const stayLow = !f.region && underBridge(p.x, p.y, 0.52)
-    waterline(p, z, afloat(f, ax, ay, ahead) || stayLow ? -1 : ahead, dt)
-    if (z > -0.999 && t.immersion <= 0.04 && Math.abs(z - p.z) < 0.021) land(p, z)
+    waterline(p, z, stayLow ? z : ahead, dt)
+    if (z >= t.waterZ - standDepth && t.immersion <= 0.04 && Math.abs(z - p.z) < 0.021) land(p, z)
     return true
   }
   // An impulse, then continuous deceleration. Let go to cut the climb,
@@ -2090,30 +2112,29 @@ export function traverse(f: Flight, m: FootInput, use: boolean, dt: number, runS
   p.speed = Math.hypot(p.vx, p.vy)
   // A second push in mid-air continues the same camera arc.
   t.rise = Math.max(0, next - t.start.z + t.launchRise * Math.exp(-t.time / 0.32))
-  const floor = f.region ? f.region.ground(p.x, p.y) : walkingHeight(p.x, p.y, Math.max(next, p.z), f.parking)
+  const floor = bottom(f, p.x, p.y, f.region ? f.region.ground(p.x, p.y) : walkingHeight(p.x, p.y, Math.max(next, p.z), f.parking))
   p.z = next
-  // Carry a committed water entry over the last few centimetres of a
-  // submerged ledge. A planted running step here would unfold both
-  // legs instantly, before the swimmer's feet reach the river.
-  const water =
-    afloat(f, p.x, p.y, floor) ||
-    (!f.region && t.waterEntry > 0.5 && floor < wadingEdge + 0.08 && creekDepth(p.x, p.y) >= 0.999)
-  const distance = Math.max(0, next - (water ? -1 : floor))
+  // Meet the surface on a dive. A jump into the shallows finishes on
+  // the bottom, with the same leg compression as a landing on land.
+  const level = waterLevel(p.x, f.region)
+  const wadingEdge = level + 0.062
+  const water = floor <= level - swimDepth
+  const distance = Math.max(0, next - (water ? level : floor))
   // Crossing the lip of a drop can change the floor several metres
   // in a single tick. Let the legs reopen over the following frames.
   t.airGap = t.time <= dt || t.vz > 0 ? distance : Math.min(distance, t.airGap + dt * 5.7)
   let splash = water
-  if (!f.region && t.vz < 0 && next < 1.85 && floor < 0.26) {
+  if (t.vz < 0 && next < level + 2.85 && floor < level + 1.26) {
     const eta = Math.min(0.24, untilLanding(t.vz, Math.max(0, next - wadingEdge), ballistic))
     const cx = p.x + eta * p.vx,
       cy = p.y + eta * p.vy
-    splash = afloat(f, cx, cy, walkingHeight(cx, cy, next, f.parking))
+    splash = afloat(f, cx, cy, f.region ? f.region.ground(cx, cy) : walkingHeight(cx, cy, next, f.parking))
   }
   t.waterEntry = clamp(t.waterEntry + (splash && t.vz < 0 ? dt * 6.8 : -dt * 6.8), 0, 1)
   if (t.mode === 'air' && t.vz <= 0 && distance < 2.5) {
     // Open the heels to the slope at the landing, independent of
     // the push-off slope and of the steering force in the air.
-    const sample = p.floor ?? naturalGround
+    const sample = p.bed ?? p.floor ?? naturalGround
     const a = 0.22 * Math.cos(p.yaw),
       b = 0.22 * Math.sin(p.yaw)
     const slope =
@@ -2122,9 +2143,9 @@ export function traverse(f: Flight, m: FootInput, use: boolean, dt: number, runS
         : 0
     t.airSlope += clamp(clamp(slope, -1, 1) - t.airSlope, -dt * 5.3, dt * 5.3)
   }
-  if (next <= (water ? -1 : floor) && t.vz <= 0) {
+  if (next <= (water ? level : floor) && t.vz <= 0) {
     if (water) {
-      moveTo(p, 'swim')
+      beginSwim(f)
     } else land(p, floor)
   }
   return true

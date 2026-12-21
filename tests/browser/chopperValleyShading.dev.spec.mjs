@@ -99,3 +99,115 @@ test('the cowling casts a clean edge while the parked blade still shades the roo
   expect(result.dark).toBeLessThan(10)
   expect(result.blade).toBeLessThan(180)
 })
+
+test('the sloping dam and spillway stay free of shadow bands at both survey scales', async ({ page }) => {
+  await page.route('**/dam-light', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<canvas width="920" height="492"></canvas>' }),
+  )
+  await page.goto('/dam-light')
+  const samples = await page.evaluate(async () => {
+    const { createRenderer } = await import('/src/games/chopperValley/renderer.ts')
+    const { initialFlight } = await import('/src/games/chopperValley/flight.ts')
+    const { framing } = await import('/src/games/chopperValley/view.ts')
+    const { dam } = await import('/src/games/chopperValley/valley.ts')
+    const gl = document.querySelector('canvas').getContext('webgl2', { alpha: false, antialias: true })
+    const renderer = createRenderer(gl)
+    const f = initialFlight(undefined, 0, true)
+    Object.assign(f, { x: dam.x + 80, y: dam.y + 90, z: 42 })
+    // Magnify the face while keeping the coarse shadow footprint of a wide flight view.
+    const v = framing(f, 0, 920, 492, false, false, Math.PI / 2 - 0.07)
+    Object.assign(v, {
+      centerX: dam.x + 5, centerY: dam.y, centerZ: 14, zoom: 13,
+      sin: Math.sin(0.217), cos: Math.cos(0.217), radius: 640,
+    })
+    const pixels = new Uint8Array(920 * 492 * 4)
+    const green = (x, y) => pixels[4 * ((491 - y) * 920 + x) + 1]
+    // Individual foam streaks change brightness. A shadow band changes a whole row.
+    function maxJump(left, right) {
+      let last, jump = 0
+      for (let y = 162; y < 356; y++) {
+        let row = 0
+        for (let x = left; x < right; x++) row += green(x, y)
+        if (last !== undefined) jump = Math.max(jump, Math.abs(row - last))
+        last = row
+      }
+      return jump / (right - left)
+    }
+    const result = [255, 540].map((radius) => {
+      v.shadowRadius = radius
+      renderer.draw(f, v)
+      gl.readPixels(0, 0, 920, 492, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+      return {
+        concrete: maxJump(285, 300),
+        water: maxJump(345, 574),
+        gateShadow: green(292, 225) - green(292, 110),
+      }
+    })
+    renderer.dispose()
+    return result
+  })
+  for (const { concrete, water, gateShadow } of samples) {
+    expect(concrete).toBeLessThan(2)
+    expect(water).toBeLessThan(2)
+    expect(gateShadow).toBeGreaterThan(6)
+  }
+})
+
+test('outdoor shadows stay smooth on pine crowns, jetty posts and rock ledges', async ({ page }) => {
+  await page.route('**/outdoor-light', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<canvas width="920" height="492"></canvas>' }),
+  )
+  await page.goto('/outdoor-light')
+  const result = await page.evaluate(async () => {
+    const { createRenderer } = await import('/src/games/chopperValley/renderer.ts')
+    const { initialFlight } = await import('/src/games/chopperValley/flight.ts')
+    const { framing } = await import('/src/games/chopperValley/view.ts')
+    const gl = document.querySelector('canvas').getContext('webgl2', { alpha: false, antialias: true })
+    const renderer = createRenderer(gl)
+    const f = initialFlight(undefined, 0, true)
+    function draw(x, y, z, rotation, tilt, zoom, shadowRadius) {
+      const view = framing(f, 0, 920, 492, false, false, rotation)
+      Object.assign(view, {
+        centerX: x, centerY: y, centerZ: z, zoom, radius: 110, shadowRadius,
+        sin: Math.sin(tilt), cos: Math.cos(tilt),
+      })
+      renderer.draw(f, view)
+    }
+    function greens(x, y, w, h) {
+      const data = new Uint8Array(4 * w * h)
+      gl.readPixels(x, 492 - y - h, w, h, gl.RGBA, gl.UNSIGNED_BYTE, data)
+      return data.filter((_, i) => i % 4 === 1)
+    }
+    // Magnify a crown south of Riverside while retaining a flight-sized shadow grid.
+    draw(-48.29737, 196.19619, 5, 1.931, 0.31, 42, 250)
+    const pine = greens(747, 185, 9, 123)
+    const sunlit = Math.max(...pine)
+    const lower = greens(680, 339, 34, 26)
+    // The post facing the skiff used to acquire a dark band just above the boards.
+    draw(2.18, -19.4, 0, 3.502, 0.64, 270, 39)
+    const post = greens(450, 150, 20, 62)
+    // Follow the diagonal lip of the tallest gym rock. The shadow should
+    // fade down the face without alternating bright and dark teeth along it.
+    draw(10.04, 18.99, 2.97, 2.33, 0.595, 310, 12)
+    const rock = greens(430, 190, 73, 110)
+    const strip = (depth) => Array.from({ length: 73 }, (_, i) => {
+      const y = Math.round(194 + 0.21 * i) + depth
+      return rock[(299 - y) * 73 + i]
+    })
+    const mean = (row) => row.reduce((sum, g) => sum + g, 0) / row.length
+    const edge = strip(45)
+    renderer.dispose()
+    return {
+      crownRange: sunlit - Math.min(...pine),
+      shaded: lower.filter((g) => g < sunlit - 20).length / lower.length,
+      postRange: Math.max(...post) - Math.min(...post),
+      edgeVariation: edge.slice(1).reduce((sum, g, i) => sum + Math.abs(g - edge[i]), 0),
+      ledgeShadow: mean(strip(86)) - mean(strip(10)),
+    }
+  })
+  expect(result.crownRange).toBeLessThan(3)
+  expect(result.shaded).toBeGreaterThan(0.55)
+  expect(result.postRange).toBeLessThan(3)
+  expect(result.edgeVariation).toBeLessThan(35)
+  expect(result.ledgeShadow).toBeGreaterThan(12)
+})

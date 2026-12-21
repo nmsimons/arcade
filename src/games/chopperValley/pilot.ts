@@ -3,6 +3,7 @@ import { fromPump, handleHose, reach } from './hose.ts'
 import { traceLine } from './abseil.ts'
 import { outdoorPose } from './traversalPose.ts'
 import { moveRopes } from './swing.ts'
+import { wetSteps } from './swim.ts'
 import { scramble, faceSlope } from './scramble.ts'
 import { attach, atLine, catchHoist, releaseLine, rig, rappel, type Rappel } from './rappel.ts'
 import { handlePassenger, updatePassenger } from './passenger.ts'
@@ -193,7 +194,11 @@ function walk(f: Flight, move: FootInput, dt: number, speed = runSpeed) {
   const grade = Math.hypot(p.gradeX, p.gradeY)
   const ceiling = jogSpeed + (speed - jogSpeed) * (1 - ease((grade - 0.16) / 0.64))
   const top = f.rooms?.cut ? Math.min(speed, 2.65 / Math.max(0.01, length)) : ceiling
-  const scale = ((1 - 0.62 * plant) * pace * top * (1 - 0.69 * p.travel.crouch)) / Math.max(1, length)
+  const depth = p.bed ? Math.max(0, p.travel.waterZ - p.z) : 0
+  const drag = ease(depth / 0.96)
+  const landPace = pace * top * (1 - 0.69 * p.travel.crouch)
+  const wadePace = 1.92 * (2.12 - 1.12 * Math.min(1, length))
+  const scale = ((1 - 0.62 * plant) * (landPace - drag * Math.max(0, landPace - wadePace))) / Math.max(1, length)
   const dx = move.x * scale - p.vx,
     dy = move.y * scale - p.vy
   const braking = dx * p.vx + dy * p.vy < 0
@@ -541,6 +546,7 @@ export function updatePilot(f: Flight, input: Controls, dt: number, passengers: 
       : t.mode === 'air' || t.mode === 'ground'
         ? stepAround(f, move, 0, 0, 0, dt).brush
         : undefined
+    if (p.bed || t.wetBoots || t.ripples.length) wetSteps(p, dt)
     moveRopes(f, dt)
     t.passage =
       !f.rooms?.cut &&

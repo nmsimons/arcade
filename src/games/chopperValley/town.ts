@@ -280,7 +280,7 @@ function building(cell: Cell, b: (typeof blocks)[number]) {
   }
   if (use === 'hospital') {
     for (const s of [-1, 1])
-      for (let i = -11; i < 12; i += 2) m.sheet(x + i, y + 10 * s, h + 0.035, 1, 0.46, amber)
+      for (let i = -11; i < 12; i += 2) m.sheet(x + i, y + 10 * s, h + 0.004, 1, 0.46, amber)
     m.box(left + 0.5, top + 0.5, h, 3.1, 4, 2.8, teal)
     const cap = liftCab
     m.box(cap.x - cap.w, cap.y - cap.d, h + 2.8, cap.w * 2, cap.d * 2, cap.h - h - 2.8, cream)
@@ -481,8 +481,8 @@ export function township(cell: Cell) {
   m.sheet(297.28, 127.56, 2.71, 3.55, 1.58, 0x89a3a1)
   // Keep the marked ambulance route clear all the way to the lift.
   for (let j = 0; j < 7; j++) {
-    m.sheet(347.5 + j * 0.71, 88 + j * 0.51, 16.035, 0.48, 0.25, amber)
-    m.sheet(348.4 + j * 0.71, 87 + j * 0.51, 16.035, 0.48, 0.25, amber)
+    m.sheet(347.5 + j * 0.71, 88 + j * 0.51, 16.004, 0.48, 0.25, amber)
+    m.sheet(348.4 + j * 0.71, 87 + j * 0.51, 16.004, 0.48, 0.25, amber)
   }
   for (const b of blocks) building(cell, b)
 }

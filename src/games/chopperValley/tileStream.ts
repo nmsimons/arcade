@@ -4,7 +4,8 @@ import type { View } from './view.ts'
 
 // Retain an extra tile past the camera frustum. Keep all render passes
 // on the same list and free old GL buffers as the aircraft crosses the map.
-export function tileStream(gl: WebGL2RenderingContext, region: Region) {
+type TileSource = Pick<Region, 'tile' | 'tileSize'> & { cells?: { i: number; j: number }[] }
+export function tileStream(gl: WebGL2RenderingContext, region: TileSource) {
   type Batch = {
     buffer: WebGLBuffer
     count: number
@@ -105,7 +106,7 @@ export function tileStream(gl: WebGL2RenderingContext, region: Region) {
         // Beyond the ordinary footprint only the visible strip needs
         // extending. Walk both grid axes to cover diagonal camera pans.
         const toward = front >= 0 ? 1 : -1
-        if (!v.firstPerson && strip && ring >= reach && (toward > 0 ? near <= halfHeight * scale : !above)) {
+        if (!region.cells && !v.firstPerson && strip && ring >= reach && (toward > 0 ? near <= halfHeight * scale : !above)) {
           if (v.s) include(a + toward * Math.sign(v.s), b)
           if (v.c) include(a, b + toward * Math.sign(v.c))
         }
@@ -133,7 +134,12 @@ export function tileStream(gl: WebGL2RenderingContext, region: Region) {
           }
         }
       }
-      for (let a = i - reach; a <= i + reach; a++) for (let b = j - reach; b <= j + reach; b++) include(a, b)
+      if (region.cells) {
+        for (const cell of region.cells)
+          if (Math.abs(cell.i - i) <= reach && Math.abs(cell.j - j) <= reach) include(cell.i, cell.j)
+      } else {
+        for (let a = i - reach; a <= i + reach; a++) for (let b = j - reach; b <= j + reach; b++) include(a, b)
+      }
       for (const [k, t] of cache)
         if (t.seen < frame - 60) {
           gl.deleteBuffer(t.buffer)

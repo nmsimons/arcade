@@ -47,6 +47,7 @@ export function padControls(pad?: Pad, looking = lookHeld(pad)): Controls {
 export function isNeutral(pad: Pad) {
   return (
     Object.values(padControls(pad)).every((v) => !v) &&
+    !curve(pad.axes[3] || 0) &&
     !lookHeld(pad) &&
     !triggerPressure(pad.buttons[7]?.value) &&
     !pad.buttons.some((b) => b.pressed)
@@ -72,7 +73,8 @@ export function createInput() {
     // The camera and the aircraft share a stick. Returning from a
     // pan with the stick still over must not kick the tail around.
     waitForCentre = looking || (waitForCentre && Math.abs(x) > 0.13)
-    const look = looking ? { orbit: curve(x), tilt: curve(y) } : undefined
+    const cameraTilt = curve(y)
+    const look = looking ? { orbit: curve(x), tilt: cameraTilt } : undefined
     const input = padControls(pad, waitForCentre)
     for (const name of Object.keys(k) as (keyof typeof k)[]) input[name] = clamp(input[name] + k[name], -1, 1)
     // After a pause or keyboard adjustment, pick up the current lever position
@@ -91,7 +93,7 @@ export function createInput() {
         input.collectiveTarget = target
       }
     }
-    return { ...input, waitForRelease, look }
+    return { ...input, waitForRelease, look, cameraTilt }
   }
 }
 

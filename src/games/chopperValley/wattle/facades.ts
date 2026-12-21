@@ -5,12 +5,13 @@ import { inverseFocal } from '../visibility.ts'
 import type { Lot } from './plan.ts'
 import type { Flight } from '../flight.ts'
 
-const models = new Map<BuildingId, ReturnType<typeof buildingMesh>>()
-export function exterior(id: BuildingId) {
-  let mesh = models.get(id)
+const models = new Map<string, ReturnType<typeof buildingMesh>>()
+export function exterior(id: BuildingId, metal?: number) {
+  const key = metal === undefined ? id : id + metal
+  let mesh = models.get(key)
   if (!mesh) {
-    mesh = buildingMesh(id)
-    models.set(id, mesh)
+    mesh = buildingMesh(id, metal)
+    models.set(key, mesh)
   }
   return mesh
 }

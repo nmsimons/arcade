@@ -10,14 +10,14 @@ export function clearing(m: Mesh) {
   function tread(points: number[][], z: number) {
     let previous: Point[] = []
     for (let i = 0; i < points.length; i++) {
-      const [x, y, r] = points[i]
+      const [x, y, r, height = z] = points[i]
       const [x0, y0] = points[Math.max(0, i - 1)]
       const [x1, y1] = points[Math.min(points.length - 1, i + 1)]
       const len = Math.hypot(x1 - x0, y1 - y0)
       const row: Point[] = []
       for (const u of [-1.26, -0.94, 0.94, 1.26]) {
         const span = (u + (random() - 0.5) * 0.16) * r
-        row.push([x + (span * (y1 - y0)) / len, y - (span * (x1 - x0)) / len, z])
+        row.push([x + (span * (y1 - y0)) / len, y - (span * (x1 - x0)) / len, height])
       }
       m.material = 9
       if (previous.length)
@@ -28,8 +28,8 @@ export function clearing(m: Mesh) {
   }
   tread(
     [
-      [312.5, 3917, 1.28],
-      [313.6, 3920, 0.96],
+      [312.5, 3917, 1.28, 0.004],
+      [313.6, 3920, 0.96, 0.004],
       [314.3, 3924, 0.8],
       [314.45, 3928, 0.87],
       [315.3, 3932, 0.86],

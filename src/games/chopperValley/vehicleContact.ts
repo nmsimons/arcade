@@ -1,4 +1,5 @@
-import { boundary, bridge, ground, nearbyTrees, obstruction } from './valley.ts'
+import { boundary, west, bridge, ground, nearbyTrees, obstruction } from './valley.ts'
+import { upstream, dam } from './lake.ts'
 import { cattleHeight } from './wildlife.ts'
 import type { Flight } from './flight.ts'
 import type { Parked } from './parking.ts'
@@ -13,7 +14,8 @@ const clamp = (v: number, max: number) => Math.max(-max, Math.min(max, v))
 // vehicles exchange impulses separately at their oriented hulls.
 export function free(f: Flight, x: number, y: number, z: number) {
   const floor = ground(x, y)
-  if (Math.max(Math.abs(x), Math.abs(y)) > boundary - 1 || Math.abs(floor - z) > 0.36 || floor < 0)
+  if (x < west + 1 || Math.max(x, Math.abs(y)) > boundary - 1 || Math.abs(floor - z) > 0.36 ||
+      floor < 0 || (upstream(x) && floor <= dam.pool))
     return false
   if (obstruction(x, y, 0.32, null) > z + 0.19 || cattleHeight(f.wildlife, x, y, 0.36) > z + 0.19)
     return false

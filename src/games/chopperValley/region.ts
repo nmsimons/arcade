@@ -22,7 +22,7 @@ export type Rooms = {
 }
 
 export type Tree = { x: number; y: number; z: number; h: number; kind: number }
-export type Site = { x: number; y: number; z: number; name: string }
+export type Site = { x: number; y: number; z: number; name: string; surface?: 'roof' | 'grass' }
 // Ground-plan half extents, absolute top, and optional local forward axis.
 export type SolidVisitor = (x: number, y: number, w: number, d: number, top: number, c?: number, s?: number) => void
 export type Survey = {

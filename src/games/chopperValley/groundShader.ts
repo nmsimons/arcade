@@ -1,3 +1,5 @@
+import { dam } from './lake.ts'
+import { mapCenter } from './relief.ts'
 // Metres across a dirt formation. Let the original survey paint take
 // over at altitude. All grain stays fixed to the ground as the view turns.
 export const dirtDetail = `
@@ -73,10 +75,21 @@ if(land){
     #ifdef LARGE_REGION
     float snow=smoothstep(.53,.6,drift)*smoothstep(295.,420.,z);
     #else
-    float rim=max(max(abs(uv.x),abs(uv.y)),length(uv)*.82);
+    vec2 rimPoint=vec2(max(uv.x,${2 * mapCenter}.-uv.x),uv.y);
+    float rim=max(max(rimPoint.x,abs(uv.y)),length(vec2(max(0.,rimPoint.x),uv.y))*.82);
     float snow=smoothstep(.45,.51,drift)*smoothstep(35.,65.,z)*(1.-smoothstep(775.,866.,rim));
     #endif
     c=mix(c,vec3(1.04,1.085,1.13)+.085*aspect-.1*max(0.,cleft),snow);
+    #ifndef LARGE_REGION
+    if(uv.x<${dam.x}. && z<${dam.pool+3}.){
+      float line=z-${dam.pool}.+.28*zone+.17*tufts+.12*flecks.a;
+      float granite=smoothstep(.078,.19,grade+.073*zone+.044*tufts);
+      float gravel=(1.-granite)*(1.-smoothstep(1.37,1.46,line+grade*1.7));
+      c=mix(c,rock*.91,granite);
+      vec3 sand=mix(vec3(.642,.593,.451),vec3(.782,.696,.521),step(.112,line));
+      c=mix(c,sand+.072*zone+.13*flecks.g+.066*flecks.a,gravel);
+    }
+    #endif
   }
 
   // The wear atlas joins paths, gates and loading areas. Only the

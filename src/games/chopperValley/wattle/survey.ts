@@ -1,5 +1,6 @@
 import { segments, fixtures, rails, type Segment } from './roads.ts'
 import { buildings } from '../buildings/inventory.ts'
+import { roofHeight } from '../buildings/roofHeight.ts'
 import { randomStream } from '../valley.ts'
 import { fuelTank } from '../hose.ts'
 import {
@@ -249,20 +250,8 @@ export function obstruction(x: number, y: number, margin = 0) {
   return top
 }
 export function ground(x: number, y: number) {
-  for (const l of lots) {
-    const u = Math.abs(x - l.x),
-      v = Math.abs(y - l.y)
-    if (u > 17 || v > 16) continue
-    const b = buildings[l.id]
-    if (u > b.width / 2 + 0.25 || v > b.depth / 2 + 0.25) continue
-    const pitch =
-      b.roof === 'long'
-        ? (2 * v) / b.depth
-        : b.roof === 'hip'
-          ? Math.max(1 - (b.width / 2 - u) / Math.min(b.depth / 2, b.width * 0.375), (2 * v) / b.depth)
-          : (2 * u) / b.width
-    return l.z + b.eaves + (b.roof === 'flat' ? 0 : b.rise * Math.max(0, 1 - pitch))
-  }
+  const roof = roofHeight(lots, x, y)
+  if (roof !== undefined) return roof
   for (const b of crossings)
     if (Math.abs(x - b.x) < b.length / 2 && Math.abs(y - b.y) < (b.foot ? 1.4 : 4.5)) return 0
   return Math.max(-1, terrainHeight(x, y))

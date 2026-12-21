@@ -10,8 +10,8 @@ import { stairCount, type Floor, type XY } from '../buildings/interiors.ts'
 import { traveller } from '../crew.ts'
 import { balance, footwork, pilotPose, stand, steer, stride } from '../footwork.ts'
 import type { Rooms } from '../region.ts'
-import { lots, type Lot } from './plan.ts'
-import { ground } from './survey.ts'
+import { lots as wattleLots, type Lot } from './plan.ts'
+import { ground as wattleGround } from './survey.ts'
 
 const sign = (l: Lot) => (l.turn ? -1 : 1)
 const local = (l: Lot, x: number, y: number) => ({ x: (x - l.x) * sign(l), y: (y - l.y) * sign(l) })
@@ -173,7 +173,7 @@ function attendant(site: ReturnType<typeof buildingWalk>) {
   return { a, tick }
 }
 
-export function rooms(): Rooms {
+export function rooms(lots = wattleLots, ground = wattleGround): Rooms {
   let current: ReturnType<typeof prepare> | undefined
   let flight = -1
   let hideUpper = false
@@ -182,7 +182,7 @@ export function rooms(): Rooms {
   let preview: Rooms['cut']
   let previewAmount = 0
   let observed = -1
-  // These five routes outlive the nearby building selected for collision.
+  // Staff routes outlive the nearby building selected for collision.
   // Leaving the doorway or gaining altitude must not reset the walker.
   const staffed = new Map(
     lots.filter((l) => l.id === 'hangar' || l.id === 'cabin').map((l) => [l, prepare(l)]),
@@ -391,7 +391,7 @@ export function rooms(): Rooms {
           hideUpper = false
           visibleLevel = 0
           state.name = ''
-          p.floor = ground
+          p.floor = f.region?.ground
           p.tread = undefined
         }
         return

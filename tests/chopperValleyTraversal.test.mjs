@@ -814,7 +814,7 @@ test('the swimmer glides, treads water, turns, kicks and runs back up the bank',
   assert.ok(p.y < y - 0.1 && p.y > y - 0.44 && p.speed === 0)
   assert.ok(outdoorPose(p).duck < 0.25)
   advance(42, { x: 1 })
-  assert.ok(Math.abs(p.yaw) < 0.1 && p.speed > 1.7 && outdoorPose(p).duck > 1.4)
+  assert.ok(Math.abs(p.yaw) < 0.1 && p.speed > 1.7 && t.stroke > 0.96 && outdoorPose(p).duck > 1.2)
   tick({ x: 1, jump: true })
   advance(20, { x: 1 })
   assert.ok(p.speed > 2.8 && t.mode === 'swim')
@@ -829,6 +829,9 @@ test('the swimmer glides, treads water, turns, kicks and runs back up the bank',
 test('a slow swimmer stands smoothly even when crossing the last shallows diagonally', () => {
   const { p, t, advance, tick } = outside(5, -11, -Math.PI / 2)
   advance(96, { y: -0.28 })
+  assert.equal(t.mode, 'ground')
+  assert.ok(t.waterZ - p.z > 0.6 && t.waterZ - p.z < 1)
+  advance(64, { y: -0.28 })
   advance(80)
   assert.equal(t.mode, 'swim')
   for (let i = 0; i < 225 && t.mode === 'swim'; i++) {

@@ -1,26 +1,27 @@
 import { utilityPaint } from '../vehicles.ts'
 import type { BuildingId } from '../buildings/inventory.ts'
+import type { Site } from '../region.ts'
 
 // Wattle Valley. Local metres, east and south positive. Datum is the airstrip.
 // Road nodes are shared by the chart, the road surface and the earthworks.
 export const boundary = 6300
 export type XY = [number, number]
 export type XYZ = [number, number, number]
-export const pads = [
+export const pads: (Site & { id: string })[] = [
   { id: 'base', name: 'Wattle Airfield', x: 0, y: 0, z: 0 },
-  { id: 'hospital', name: 'District Hospital', x: 212, y: 1104, z: 16 },
-  { id: 'mill', name: 'Sawyers Mill', x: -1264, y: 360, z: 6 },
+  { id: 'hospital', name: 'District Hospital', x: 212, y: 1104, z: 16, surface: 'roof' },
+  { id: 'mill', name: 'Sawyers Mill', x: -1264, y: 360, z: 6, surface: 'roof' },
   { id: 'works', name: 'Hydro Works', x: -226, y: 1780, z: 0 },
-  { id: 'gorge', name: 'Gorge Bend', x: 310, y: 3910, z: 0 },
+  { id: 'gorge', name: 'Gorge Bend', x: 310, y: 3910, z: 0, surface: 'grass' },
   { id: 'south', name: 'South Intake', x: 1370, y: 5970, z: 0 },
   { id: 'lodge', name: 'Snowgum Lodge', x: 4530, y: 2950, z: 128 },
   { id: 'camp', name: 'Timber Camp', x: 3080, y: -2180, z: 62 },
-  { id: 'spur', name: 'Eagle Spur', x: 5700, y: -4024, z: 205 },
-  { id: 'orchard', name: 'Pear Tree', x: 740, y: -3810, z: 0 },
-  { id: 'stock', name: 'North Station', x: -1040, y: -5950, z: 0 },
-  { id: 'dairy', name: 'Flat Creek', x: -1300, y: -2180, z: 0 },
-  { id: 'pass', name: 'Wattle Gap', x: -5560, y: -1020, z: 156 },
-  { id: 'hut', name: 'Ridge Hut', x: -4140, y: 3940, z: 194 },
+  { id: 'spur', name: 'Eagle Spur', x: 5700, y: -4024, z: 205, surface: 'grass' },
+  { id: 'orchard', name: 'Pear Tree', x: 740, y: -3810, z: 0, surface: 'grass' },
+  { id: 'stock', name: 'North Station', x: -1040, y: -5950, z: 0, surface: 'grass' },
+  { id: 'dairy', name: 'Flat Creek', x: -1300, y: -2180, z: 0, surface: 'grass' },
+  { id: 'pass', name: 'Wattle Gap', x: -5560, y: -1020, z: 156, surface: 'grass' },
+  { id: 'hut', name: 'Ridge Hut', x: -4140, y: 3940, z: 194, surface: 'grass' },
 ]
 export const riverNodes: XY[] = [
   [-380, -7000],

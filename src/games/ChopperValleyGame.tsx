@@ -1,7 +1,7 @@
 import {passengerAction} from './chopperValley/passenger'
 import { bagAction } from './chopperValley/supplies'
 import { hoseAction } from './chopperValley/hose'
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { KeyboardDialog } from './hardVacuum/KeyboardDialog'
 import { fuelHint, powerHint } from './chopperValley/engine'
 import { hoverBlocker, initialFlight, dt, step } from './chopperValley/flight'
@@ -19,6 +19,7 @@ import {
   nextZoom,
 } from './chopperValley/view'
 import { createRenderer } from './chopperValley/renderer'
+import { cottageRooms } from './chopperValley/lakeBuildings'
 import { FLIGHT_PIXEL_SIZES, flightCanvasSizer, storedPixelSize, storePixelSize } from './chopperValley/resolution'
 import { AdaptiveLighting } from './jumping/adaptiveLighting'
 import { instruments, instrumentScale, type HudMessage } from './chopperValley/hud'
@@ -77,10 +78,10 @@ export default function ChopperValleyGame({
     toggleHover: () => {},
     fly: () => {},
   })
-  function change(next: Partial<typeof settings>) {
+  const change = useCallback((next: Partial<typeof settings>) => {
     options.current = { ...options.current, ...next }
     setSettings(options.current)
-  }
+  }, [])
   function cyclePixels() {
     const index = FLIGHT_PIXEL_SIZES.indexOf(options.current.pixelSize)
     const pixelSize = FLIGHT_PIXEL_SIZES[(index + 1) % FLIGHT_PIXEL_SIZES.length]
@@ -102,8 +103,13 @@ export default function ChopperValleyGame({
     const resize = flightCanvasSizer(canvas, c)
     let audio: ReturnType<typeof rotorSound> | undefined
     let silentContext: AudioContext | undefined
+    const createFlight = () => {
+      const flight = initialFlight(region, start, true)
+      if (!region) flight.rooms = cottageRooms()
+      return flight
+    }
     let mode: Menu = 'Flying',
-      f = initialFlight(region, start, true),
+      f = createFlight(),
       rotation = behind(f.yaw),
       acc = 0,
       last = 0,
@@ -114,6 +120,7 @@ export default function ChopperValleyGame({
     let overheadHeld = false
     let overheadBlend = 0
     let look = flightLook()
+    let steep = options.current.steep
     let easeOverhead = flightCamera()
     let followGround = groundFollow()
     function toggleOverhead() {
@@ -182,7 +189,7 @@ export default function ChopperValleyGame({
       if (mode === 'Graphics unavailable') return
       if (reset) {
         resolution.reset()
-        f = initialFlight(region, start, true)
+        f = createFlight()
         setDriving(false)
         setOnFootMode(false)
         rotation = behind(f.yaw)
@@ -190,6 +197,7 @@ export default function ChopperValleyGame({
         overhead = false
         overheadBlend = 0
         look = flightLook()
+        if (options.current.steep) change({ steep: false })
         easeOverhead = flightCamera()
         followGround = groundFollow()
         speedZoom = 0
@@ -365,6 +373,10 @@ export default function ChopperValleyGame({
         hud.parentElement!.style.setProperty('--instrument-height', height + 'px')
       }
       if (mode === 'Flying') {
+        if (steep !== options.current.steep) {
+          steep = options.current.steep
+          look.view.elevation = undefined
+        }
         // At 120 Hz controller polling is still useful, but avoid submitting
         // identical geometry twice between the 60 Hz flight steps.
         const firstFrame = !last
@@ -415,7 +427,7 @@ export default function ChopperValleyGame({
           if (inTruck !== (f.pilot.mode === 'driving')) setDriving(!inTruck)
           vehicle = interact = false
           if (outside !== (f.pilot.mode !== 'seated')) {
-            if (!outside) orbit = look.leave(options.current.follow ? rotation : fixedRotation)
+            if (!outside) orbit = look.leave(options.current.follow ? rotation : fixedRotation, steep)
             setOnFootMode(!outside)
             sample = createInput()
             if (outside) {
@@ -427,10 +439,10 @@ export default function ChopperValleyGame({
           if (walk) orbitPilot(orbit, f, walk, options.current.follow, dt, looking)
           if (f.pilot.mode !== 'seated') {
             overhead = false
-            if (look.view.tilt) look.step(undefined, dt, true)
+            if (look.view.tilt) look.step(undefined, dt, { leaving: true })
           } else if (outside) {
             look.board(orbit, options.current.follow ? rotation : fixedRotation, options.current.steep)
-          } else look.step(input.look, dt)
+          } else look.step(input.look, dt, { stickTilt: overhead ? 0 : input.cameraTilt, steep })
           overheadBlend = easeOverhead(overhead && !input.look, dt)
           rotation = followRotation(rotation, f.yaw, dt)
           speedZoom = nextZoom(f, speedZoom, dt)
@@ -578,7 +590,7 @@ export default function ChopperValleyGame({
       canvas.removeEventListener('webglcontextlost', lost)
       canvas.removeEventListener('webglcontextrestored', graphics)
     }
-  }, [region, landingSites, start])
+  }, [region, landingSites, start, change])
   const paused = menu === 'Paused',
     error = menu === 'Graphics unavailable'
   return (
@@ -688,8 +700,8 @@ export default function ChopperValleyGame({
                         <dd>B · Space</dd>
                         <dt>Exit</dt>
                         <dd>Stop, then Y / △ · E</dd>
-                        <dt>Look</dt>
-                        <dd>Right stick</dd>
+                        <dt>Camera</dt>
+                        <dd>Right stick ↔ Orbit</dd>
                       </>
                     ) : (
                       <>
@@ -707,6 +719,8 @@ export default function ChopperValleyGame({
                         <dd>Right stick ↔ · A D</dd>
                         {!onFootMode && (
                           <>
+                            <dt>Camera tilt</dt>
+                            <dd>Right stick ↕</dd>
                             <dt>Free look</dt>
                             <dd>Hold LT / L2 · Right stick</dd>
                           </>
@@ -759,9 +773,11 @@ export default function ChopperValleyGame({
                       <button className="menu-button" onClick={() => change({ wide: !settings.wide })}>
                         Camera · {settings.wide ? 'Wide' : 'Close'}
                       </button>
-                      <button className="menu-button" onClick={() => change({ steep: !settings.steep })}>
-                        {settings.follow ? 'Hover angle' : 'Elevation'} · {settings.steep ? '45°' : '35°'}
-                      </button>
+                      {!driving && (
+                        <button className="menu-button" onClick={() => change({ steep: !settings.steep })}>
+                          Tilt preset · {settings.steep ? '45°' : '35°'}
+                        </button>
+                      )}
                       <button
                         className="menu-button"
                         aria-keyshortcuts="V"

@@ -393,8 +393,8 @@ function returns(m: Mesh, id: BuildingId, b: Building) {
     if (store) canopy(m, 3, 1.4, 2.76, iron, false)
   })
 }
-export function buildingMesh(id: BuildingId) {
-  const b = buildings[id],
+export function buildingMesh(id: BuildingId, metal = buildings[id].metal) {
+  const b = { ...buildings[id], metal },
     m = new Exterior()
   m.material = 8
   shell(m, b.width, b.depth, b.eaves, b.wall)

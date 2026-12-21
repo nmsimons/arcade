@@ -85,22 +85,14 @@ for (const lot of lots)
       m.stamp(exterior(id))
       // A rooftop pad belongs to the exterior draw range, including its
       // shadow. Cut it away with the roof when the pilot goes inside.
-      const pad = pads.find((site) => site.x === x && site.y === y && site.z > z)
-      if (pad) landingPad(m, 0, 0, pad.z - z)
+      const pad = pads.find((site) => site.x === x && site.y === y && site.surface === 'roof')
+      if (pad) landingPad(m, { ...pad, x: 0, y: 0, z: pad.z - z })
       m.facades ??= new Map()
       m.facades.set(lot, [start, m.data.length / 5])
     })
   })
-for (const { x, y, z, id } of pads)
-  add(x, y, (m) => {
-    if (['spur', 'hut', 'gorge', 'stock', 'orchard', 'dairy', 'pass'].includes(id)) {
-      // Bush landing grounds are recognisable clearings without painted asphalt.
-      m.material = 0
-      m.cone(x, y, z - 0.04, 10.4, 10.2, 0.064, 0xa5a65c, 18, 0.82)
-      for (const s of [-1, 1])
-        for (const t of [-1, 1]) m.sheet(x + s * 6 - 0.5, y + t * 5 - 0.16, z + 0.04, 1, 0.32, 0xfff0c8)
-    } else if (!lots.some((lot) => lot.x === x && lot.y === y && lot.z < z)) landingPad(m, x, y, z)
-  })
+for (const pad of pads)
+  if (pad.surface !== 'roof') add(pad.x, pad.y, (m) => landingPad(m, pad))
 for (const { x, y, z, length, paint } of parked)
   add(x, y, (m) => {
     const body = new Mesh()
@@ -121,7 +113,7 @@ for (let y = -30; y < 770; y += 100)
   })
 add(0, 0, (m) => {
   m.material = 9
-  m.sheet(-43, -12.5, 0.014, 65, 45, 0x8c8c7e)
+  m.sheet(-43, -12.5, 0.004, 65, 45, 0x8c8c7e)
   m.sheet(20, 2, 0.023, 121, 12, 0x918f7e)
   m.material = 0
   for (const side of [-1, 1]) m.sheet(-42, side * 10 - 0.08, 0.026, 60, 0.16, 0xffca54)
@@ -270,7 +262,7 @@ for (const [x, y, X, Y, z] of [
   add(x, y, (m) => {
     m.material = 9
     at(m, x, y, z, Math.atan2(Y - y, X - x), () =>
-      m.sheet(0, -0.82, 0.016, Math.hypot(X - x, Y - y), 1.64, 0xb9a577),
+      m.sheet(0, -0.82, 0.004, Math.hypot(X - x, Y - y), 1.64, 0xb9a577),
     )
   })
 }

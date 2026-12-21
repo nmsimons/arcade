@@ -253,8 +253,8 @@ export function yards(cell: Cell) {
   }
   const clinic = cell(-86, 45)
   clinic.material = 3
-  clinic.sheet(-101, 41, 0.014, 22, 7, 0x999788)
-  clinic.sheet(-87, 47, 0.017, 4, 6, 0xcdbf99)
+  clinic.sheet(-101, 41, 0.002, 22, 7, 0x999788)
+  clinic.sheet(-87, 47, 0.003, 4, 6, 0xcdbf99)
   for (const { x, y, z } of pads) {
     const m = cell(x, y, 1)
     m.material = 0
@@ -262,8 +262,8 @@ export function yards(cell: Cell) {
       const a = (j * Math.PI) / 6,
         b = x + 6.55 * Math.cos(a),
         d = y + 6.55 * Math.sin(a)
-      m.cone(b, d, z + 0.05, 0.15, 0.117, 0.05, iron, 6)
-      m.cone(b, d, z + 0.1, 0.09, 0.078, 0.05, 0xb8ffd2, 6)
+      m.cone(b, d, z, 0.15, 0.117, 0.05, iron, 6)
+      m.cone(b, d, z + 0.05, 0.09, 0.078, 0.05, 0xb8ffd2, 6)
     }
   }
 }

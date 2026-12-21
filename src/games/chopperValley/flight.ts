@@ -9,7 +9,8 @@ import { createWildlife, updateWildlife, cattleHeight } from './wildlife.ts'
 import { pilot, updatePilot, type FootInput } from './pilot.ts'
 import { followLine, stepHoist } from './rappel.ts'
 import { createTraffic, updateTraffic } from './traffic.ts'
-import { dam, inTown, pads, boundary, ground, nearbyTrees, terrainHeight, obstruction } from './valley.ts'
+import { west, inTown, pads, boundary, ground, nearbyTrees, terrainHeight, obstruction } from './valley.ts'
+import { lakePad, waterLevel } from './lake.ts'
 
 export const ceilingStart = 150
 // Vertical speed at contact, in metres per second. The HUD uses the same
@@ -50,7 +51,7 @@ export const initialFlight = (region?: import('./region.ts').Survey, start = 0, 
   vx: 0,
   vy: 0,
   vz: 0,
-  yaw: -Math.PI / 2,
+  yaw: !region && pads[start] === lakePad ? Math.PI / 2 : -Math.PI / 2,
   yawRate: 0,
   uncompensatedPower: 0,
   pitch: 0,
@@ -149,8 +150,7 @@ function cruiseThrust(lever: number, hover: number) {
 function contain(f: Flight) {
   const limit = f.region?.boundary ?? boundary
   if (Math.max(Math.abs(f.x), Math.abs(f.y)) < limit - 182) return
-  const west = !f.region && Math.abs(f.y - dam.y) < 55 ? dam.x + 16 : -limit
-  f.vx = clamp(f.vx, -Math.max(0, f.x - west), Math.max(0, limit - f.x))
+  f.vx = clamp(f.vx, -Math.max(0, f.x - (f.region ? -limit : west)), Math.max(0, limit - f.x))
   f.vy = clamp(f.vy, -Math.max(0, limit + f.y), Math.max(0, limit - f.y))
   // Cushion the last stretch into rising rock before the rotor reaches it.
   const speed = Math.hypot(f.vx, f.vy)
@@ -260,7 +260,7 @@ function wreck(f: Flight, crash: Crash) {
   f.vz -= 10 * dt
   f.z += f.vz * dt
   const floor = (f.region?.ground ?? ground)(f.x, f.y)
-  const water = floor <= -0.99
+  const water = floor <= waterLevel(f.x, f.region) + 0.01
   if (f.z <= floor) {
     if (!crash.settled) {
       crash.settled = f.time
@@ -348,7 +348,7 @@ function contacts(f: Flight) {
     }
   if (f.z > contact + 1e-8 || ((f.wet || f.bouncing) && f.vz > 0 && f.z >= high)) {
     f.grounded = false
-    if (f.z > -0.45) f.wet = 0
+    if (f.z > waterLevel(f.x, f.region) + 0.55) f.wet = 0
     return
   }
   const slope = (f.region?.terrainHeight ?? terrainHeight)(f.x, f.y) > 0 && high - low > 0.38
@@ -357,7 +357,7 @@ function contacts(f: Flight) {
     return deflect(f, hx, hy, f.z, contact, 'Edge strike')
   const down = -f.vz
   const speed = Math.hypot(f.vx, f.vy)
-  if (surface <= -0.99) {
+  if (surface <= waterLevel(f.x, f.region) + 0.01) {
     if (!f.wet) f.wet = f.time
     const loss = down > 6 || f.time - f.wet > 1.65
     impact(f, f.x, f.y, surface, 'water', down, loss ? 'Water landing' : '')

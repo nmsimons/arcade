@@ -1,5 +1,5 @@
 import { dinghy } from './boats.ts'
-import { dam, creek, penstock, jettyDeck, skiff, slips, ferryHull } from './valley.ts'
+import { dam, penstock, jettyDeck, skiff, slips, ferryHull } from './valley.ts'
 import type { Cell, Mesh } from './geometry.ts'
 import type { Point } from './flight.ts'
 
@@ -22,13 +22,7 @@ export function spillway(cell: Cell) {
   const valve = penstock[0]
   hall.box(valve.x - 2, valve.y - 2, -1, 4, 4, valve.h + 1, 0x7f8075)
   hall.box(valve.x - 2.3, valve.y - 2.3, valve.h, 4.6, 4.6, 0.23, 0x985634)
-  const { x, y, crest, pool } = dam
-  for (let i = x; i > x - 352; i -= 16) {
-    const m = cell(i, y)
-    m.material = 2
-    const shore = (u: number, v: number): Point => [u, creek(u) + v, pool]
-    m.quad(shore(i, -45), shore(i, 45), shore(i - 16, 45), shore(i - 16, -45), 0x800000)
-  }
+  const { x, y, crest } = dam
   const m = cell(x, y)
   const concrete = 0xb5ab94,
     cap = 0xdad6bd,

@@ -57,6 +57,7 @@ export function mixFoot(a: Foot, b: Foot, u: number): Foot {
     y: mix(a.y, b.y),
     clearance: mix(a.clearance, b.clearance),
     pitch: mix(a.pitch, b.pitch),
+    lift: mix(a.lift ?? 0, b.lift ?? 0),
     slope: mix(a.slope ?? 0, b.slope ?? 0),
     camber: mix(a.camber ?? 0, b.camber ?? 0),
     yaw: a.yaw + u * Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw)),

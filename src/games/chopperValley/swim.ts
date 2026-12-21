@@ -1,5 +1,6 @@
 import { underBridge, bridgePiles, pierAt, skiff, ferryHull } from './valley.ts'
-import { ease } from './gait.ts'
+import { moorings, upstream } from './lake.ts'
+import { ease, soleFrame } from './gait.ts'
 import type { BoardingPose } from './crew.ts'
 import type { Flight } from './flight.ts'
 import type { LiveMesh } from './geometry.ts'
@@ -7,7 +8,52 @@ import type { LiveMesh } from './geometry.ts'
 type Pilot = Flight['pilot']
 const mix = (a: number, b: number, u: number) => a + (b - a) * u
 const tau = Math.PI * 2
-const kick = (p: Pilot) => Math.sin(Math.PI * ease(p.travel.kick / 0.56))
+const pulse = (u: number, start: number, peak: number, end: number) =>
+  ease((u - start) / (peak - start)) * ease((end - u) / (end - peak))
+const kick = (p: Pilot) => pulse(0.56 - p.travel.kick, 0.035, 0.252, 0.56)
+const breath = (u: number) => pulse(u, 0.124, 0.36, 0.656)
+
+// Enough separation for a turn on a slope to keep its footing. A
+// swimmer stands up in shallower water than a wader pushes off in.
+export const swimDepth = 1.04
+export const standDepth = 0.78
+
+export type Ripple = {
+  x: number
+  y: number
+  angle: number
+  age: number
+  strength: number
+  kind: 'hands' | 'feet' | 'step'
+}
+const foamTime = 0.78
+
+// A footfall displaces a small patch of water, even when the boot
+// is completely under. Never emit again from a planted foot.
+export function wetSteps(p: Pilot, dt: number) {
+  const t = p.travel
+  for (const r of t.ripples) r.age += dt
+  while (t.ripples.length && t.ripples[0].age >= foamTime) t.ripples.shift()
+  let wet = 0
+  if (t.mode === 'ground' && p.bed) {
+    for (const boot of p.feet) {
+      if (boot.start || boot.z >= t.waterZ - 0.016) continue
+      const bit = boot.side < 0 ? 1 : 2
+      wet |= bit
+      if (t.wetBoots & bit || p.speed < 0.1) continue
+      const lift = ease((t.waterZ - boot.z) / 1.21) * 0.64
+      t.ripples.push({
+        x: mix(boot.x, p.x, lift),
+        y: mix(boot.y, p.y, lift),
+        angle: boot.yaw,
+        age: 0,
+        strength: 0.39 + 0.4 * ease(p.speed / 4),
+        kind: 'step',
+      })
+    }
+  }
+  t.wetBoots = wet
+}
 
 // A glancing stroke along a piling carries on around its side. Push
 // squarely against the wood and the swimmer comes upright to tread.
@@ -43,8 +89,8 @@ function glance(p: Pilot, dt: number) {
   }
 }
 
-// Angle the chest into the turn before pushing off. Glide through a
-// release, then scull upright. Phase measures one left/right pair.
+// The catch, pull, kick and glide share one clock with the pose and
+// the wake. Steering still works between strokes, even at a dead stop.
 export function paddle(p: Pilot, dx: number, dy: number, stick: number, dt: number) {
   const t = p.travel
   t.kick = Math.max(0, t.kick - dt)
@@ -55,30 +101,44 @@ export function paddle(p: Pilot, dx: number, dy: number, stick: number, dt: numb
   const push = kick(p)
   const angle = Math.atan2(dy, dx) - p.yaw
   const release = t.lock && !t.fromAir ? ease((t.time - 0.048) / 0.155) : 1
-  if (stick > 0.03)
-    p.yaw +=
-      release *
-      Math.max(
-        -8.7 * dt,
-        Math.min(8.7 * dt, Math.atan2(Math.sin(angle), Math.cos(angle)) * (1 - Math.exp(-16 * dt))),
-      )
+  const turn = Math.atan2(Math.sin(angle), Math.cos(angle))
+  const rudder = stick > 0.03 ? Math.max(-7.9, Math.min(7.9, turn * 11)) * release : 0
+  t.spin += (rudder - t.spin) * (1 - Math.exp(-dt * 23))
+  p.yaw += t.spin * dt
   const c = Math.cos(p.yaw),
     s = Math.sin(p.yaw)
+  const u = (t.cycle % tau) / tau
+  // A brief insweep and a stronger snap of the boots, then coast.
+  const pull = pulse(u, 0.16, 0.305, 0.477)
+  const snap = pulse(u, 0.515, 0.64, 0.804)
+  const effort = stick * (1.73 - 0.73 * stick)
   const speed =
-    stick *
-      (1.65 - 0.65 * stick) *
-      (1.99 - 0.16 * Math.cos(2 * t.cycle)) *
-      (0.55 + 0.45 * (dx * c + dy * s)) +
-    1.85 * push
-  const gain = 1 - Math.exp(-dt * mix(2.5, stick ? 10 : 6.2, release))
+    (effort * (1.824 + 0.74 * pull + 1.17 * snap) + 1.91 * push) * (0.55 + 0.45 * (dx * c + dy * s))
+  const gain = 1 - Math.exp(-dt * mix(2.5, stick || push ? 9.4 : 5.9, release))
   p.vx += (c * speed - p.vx) * gain
   p.vy += (s * speed - p.vy) * gain
   if (!p.floor && underBridge(p.x, p.y, 2.1)) glance(p, dt)
   p.speed = Math.hypot(p.vx, p.vy)
   if (p.speed < 0.01) p.speed = p.vx = p.vy = 0
   const forward = Math.max(0, p.vx * c + p.vy * s)
-  t.stroke += (ease(forward / 1.58) * release - t.stroke) * (1 - Math.exp(-dt * 8))
-  t.cycle += dt * (3.1 + 2.45 * t.stroke + 2.6 * push)
+  const prone = ease(forward / 0.91) * release
+  t.stroke += (prone - t.stroke) * (1 - Math.exp(-dt * (prone > t.stroke ? 8.9 : 5.7)))
+  t.cycle += dt * (2.82 + 1.21 * t.stroke + 0.94 * effort + 1.62 * push)
+  // Leave the displaced water at the catch, even through a U-turn.
+  // At most two or three pairs are still spreading at any one time.
+  const next = (t.cycle % tau) / tau
+  const feet = u < 0.611 && next >= 0.611
+  if (t.stroke > 0.2 && (feet || (u < 0.223 && next >= 0.223))) {
+    const at = feet ? -0.583 : 0.833
+    t.ripples.push({
+      x: p.x + c * at,
+      y: p.y + s * at,
+      angle: p.yaw,
+      age: 0,
+      strength: t.stroke * (0.63 + 0.37 * effort + 0.34 * push),
+      kind: feet ? 'feet' : 'hands',
+    })
+  }
 }
 
 // The root is at the hips. Leave space for a horizontal stroke when
@@ -86,9 +146,10 @@ export function paddle(p: Pilot, dx: number, dy: number, stick: number, dt: numb
 // the hull to push away or continue parallel to it.
 export function swimBlocked(p: Pilot, x: number, y: number) {
   const deck = pierAt(x, y, 0.83)
-  const boat = Math.abs(x - ferryHull.x) < ferryHull.w + 1 ? ferryHull : skiff
+  const boat = upstream(x) ? moorings.find((b) => Math.abs(x - b.x) < b.w + 1)
+    : Math.abs(x - ferryHull.x) < ferryHull.w + 1 ? ferryHull : skiff
   const bridge = underBridge(x, y, 1.26)
-  if (!bridge && !deck && (Math.abs(x - boat.x) > boat.w + 0.72 || Math.abs(y - boat.y) > boat.d + 0.72))
+  if (!bridge && !deck && (!boat || Math.abs(x - boat.x) > boat.w + 0.72 || Math.abs(y - boat.y) > boat.d + 0.72))
     return false
   const nearer = (l: number, r: number, b: number, t: number, gap: number) => {
     const d = (u: number, v: number) => Math.max(l - u, 0, u - r) ** 2 + Math.max(b - v, 0, v - t) ** 2
@@ -105,7 +166,7 @@ export function swimBlocked(p: Pilot, x: number, y: number) {
   return (
     (!!deck &&
       nearer(deck.left, deck.right, Math.min(deck.end, deck.shore), Math.max(deck.end, deck.shore), 0.83)) ||
-    nearer(boat.x - boat.w, boat.x + boat.w, boat.y - boat.d, boat.y + boat.d, 0.72)
+    (!!boat && nearer(boat.x - boat.w, boat.x + boat.w, boat.y - boat.d, boat.y + boat.d, 0.72))
   )
 }
 
@@ -156,63 +217,82 @@ export function dockReach(p: Pilot, dx: number, dy: number) {
   }
 }
 
-// Both valleys have the same water elevation. In the deep river the
-// surveyed floor is well below it. Recover the feet before reaching land.
+// Recover the feet before reaching land, relative to the local surface.
 export function waterline(p: Pilot, z: number, ahead: number, dt: number) {
   const t = p.travel
-  // Lead the change of buoyancy by part of a stroke. A slow swimmer
-  // has less lookahead, so finish the rise even after input stops.
-  const depth = z > -0.999 ? 0 : ahead < -0.3 ? ease((-ahead - 0.74) / 0.26) : 1
-  t.immersion += Math.min(dt * 3.9, Math.max(-dt * 4.35, depth - t.immersion))
-  const bob = 0.031 * mix(Math.sin(t.cycle), Math.sin(2 * t.cycle), t.stroke) + 0.078 * kick(p)
+  const level = t.waterZ
+  // The heels sink to find the rising bed before the torso stands.
+  // Never let a deep drop ahead pull a wader off the ground.
+  const depth = level - z
+  const shoal = Math.min(depth, Math.max(depth - 0.18, level - ahead))
+  const float = ease((shoal - standDepth) / 0.29)
+  t.immersion += Math.min(dt * 3.9, Math.max(-dt * 4.35, float - t.immersion))
+  const lift = breath((t.cycle % tau) / tau)
+  const bob = mix(0.031 * Math.sin(t.cycle), 0.028 * lift, t.stroke) + 0.025 * kick(p)
   const previous = p.z
-  p.z = mix(Math.max(z, -1), -2.245 + 0.31 * t.stroke + bob, ease(t.immersion))
-  if (t.lock && !t.fromAir) p.z = mix(t.start.z, p.z, ease(t.time / 0.195))
+  const buoyant = level - 1.26 + 0.342 * t.stroke + bob
+  const initial = t.fromAir ? level : t.start.z
+  p.z = mix(initial, buoyant, ease(t.time / (t.lock ? 0.195 : 0.251)))
   if (t.fromAir && t.time < 0.37) {
     // Carry the last falling velocity below the surface. Water takes
     // the weight over a short stroke, with a little recoil on the way up.
     const u = Math.min(1, t.time * 3.9)
     const sink = Math.min(1, -t.incomingVz / 10)
     p.z +=
-      (t.start.z + 1 + t.incomingVz * t.time) * (1 - u) ** 2 -
+      (t.start.z - level + t.incomingVz * t.time) * (1 - u) ** 2 -
       0.147 * sink * Math.sin((Math.PI * t.time) / 0.37) ** 2
   }
   // A shallow stone may catch the feet halfway through a plunge.
   // Surface at the wading rate before returning to the ground stride.
-  p.z = Math.min(previous + dt * 7.65, p.z)
+  p.z = Math.min(previous + dt * 7.65, Math.max(z, p.z))
 }
 
 export function swimPose(p: Pilot): BoardingPose {
   const t = p.travel
   const drive = t.stroke * ease(t.immersion)
-  const roll = Math.sin(t.cycle)
+  const u = (t.cycle % tau) / tau
+  const lift = breath(u)
+  const spread = pulse(u, 0.03, 0.264, 0.473)
+  const draw = pulse(u, 0.102, 0.341, 0.651)
+  const scoop = pulse(u, 0.206, 0.354, 0.568)
+  const heels = pulse(u, 0.302, 0.516, 0.71)
+  const whip = pulse(u, 0.405, 0.598, 0.776)
+  const push = kick(p)
+  const turn = Math.tanh(t.spin / 6)
+  const scull = Math.cos(t.cycle)
+  const duck = mix(0.16, 1.77 - 0.525 * lift, drive)
   return {
-    hips: 0.91 - 0.165 * drive,
-    shift: 0.044 * roll * drive,
-    duck: 0.16 + 1.45 * drive,
-    look: 0.08 + 0.67 * drive,
-    twist: -0.33 * roll * drive,
+    hips: mix(0.91, 0.79 - 0.03 * lift, drive),
+    duck,
+    look: 0.45 * duck + mix(0.04, -0.33 + 0.45 * lift, drive),
+    glance: 0.235 * turn,
+    roll: -0.097 * turn * drive,
+    twist: 0.111 * turn * drive,
     reach: 0,
     recovery: drive,
+    kneeOut: drive * (0.1 + 0.85 * heels),
     hand(side) {
-      // Reach, sweep below the chest, recover outside the shoulder.
-      // Treading hands scull just below the surface.
-      const reach = side * Math.cos(t.cycle),
-        pull = side * roll
+      // Sweep out together, gather under the chin and spear forward
+      // just before the kick. The gloves skim the surface on the glide.
       return [
-        mix(0.24 + 0.14 * reach, 0.49 + 0.58 * reach, drive),
-        side * mix(0.56 + 0.14 * pull, 0.285 + 0.235 * Math.max(0, -pull), drive),
-        mix(1.18 + 0.07 * reach, 0.93 - 0.31 * pull, drive),
+        mix(0.25 + 0.1 * scull, 1.109 - 0.558 * draw, drive),
+        side * mix(0.516 + 0.147 * Math.sin(t.cycle), 0.088 + 0.629 * spread, drive),
+        mix(1.236 + 0.035 * scull, 0.934 - 0.161 * scoop, drive),
       ]
     },
     foot(side) {
-      const beat = side * Math.sin(3 * t.cycle - 0.6)
+      // The boots turn out with the heels close to the seat. Extend
+      // the legs before sweeping the ankles together behind the hips.
+      const tread = side * Math.sin(t.cycle - 0.61)
+      const pitch = mix(-0.59, -1.36 + 0.774 * heels, drive)
+      const yaw = side * mix(0.18, 0.073 + 0.83 * whip, drive)
+      const { ankle } = soleFrame({ x: 0, y: 0, pitch, yaw }, 0)
       return {
-        x: mix(-0.12 + 0.19 * side * roll, -1.026 + 0.055 * beat, drive),
-        y: side * (0.17 - 0.068 * drive),
-        pitch: mix(-0.46, -1.29, drive),
-        yaw: side * 0.075,
-        clearance: mix(0.066 + 0.094 * side * roll, 0.382 + 0.139 * beat, drive),
+        x: mix(-0.1 + 0.16 * tread, -0.851 + 0.55 * heels + 0.038 * whip, drive) - ankle[0],
+        y: side * mix(0.211, 0.104 + (0.349 + 0.045 * push) * whip, drive) - ankle[1],
+        pitch,
+        yaw,
+        clearance: mix(0.238 + 0.08 * tread, 0.592 + 0.203 * heels + 0.093 * whip, drive) - ankle[2],
       }
     },
   }
@@ -222,7 +302,7 @@ export function swimPose(p: Pilot): BoardingPose {
 // pushes through. Faster entries throw the tips higher and further.
 function splash(m: LiveMesh, p: Pilot) {
   const t = p.travel
-  if (t.time >= 0.59) return
+  if (t.time >= 0.59 || t.start.z < t.waterZ - 0.5) return
   const speed = Math.min(1, t.carry / 5.4)
   const force = t.fromAir ? Math.min(1, 0.14 + Math.max(0, -t.incomingVz) * 0.082) : 0.48 * speed
   if (force < 0.16) return
@@ -246,7 +326,7 @@ function splash(m: LiveMesh, p: Pilot) {
       const w = (0.094 + 0.172 * force) * span * size
       const h = lift * size
       const point = (d: number, lateral: number, height: number, color = 0xcdeee6) =>
-        m.write(x + d * c - lateral * s, y + d * s + lateral * c, -0.974 + height, color, 12)
+        m.write(x + d * c - lateral * s, y + d * s + lateral * c, t.waterZ + 0.026 + height, color, 12)
       const edge = r + 0.164 * h
       point(r - 0.27 * w, -w, 0)
       point(edge, 0.17 * w, 0.311 * h * h)
@@ -267,50 +347,45 @@ function splash(m: LiveMesh, p: Pilot) {
     }
 }
 
-// Flat tapered strokes on the surface. Emit directly in world space,
-// outside the pilot highlight and the aircraft transform.
+// Each sweep leaves a pair of small, broken ripples. They spread in
+// the water's frame and dwindle independently of the next stroke.
 export function wake(m: LiveMesh, p: Pilot) {
   const t = p.travel
-  const exit = t.hold?.fromWater ? t.hold.time : 0
   if (t.mode === 'swim') splash(m, p)
-  const wet = ease((t.immersion - 0.28) / 0.72) * (1 - ease(exit / 0.65))
-  if (!wet) return
-  const origin = t.mode === 'swim' ? p : t.start
-  const angle = t.mode === 'swim' ? p.yaw : t.facing
-  const c = Math.cos(angle),
-    s = Math.sin(angle)
-  const mark = (x: number, y: number) =>
-    m.write(origin.x + c * x - s * y, origin.y + s * x + c * y, -0.973, 0xc6eae1, 12)
-  const drive = t.stroke * (1 - ease(exit / 0.66))
-  for (const side of [-1, 1]) {
-    const a = t.cycle + (side < 0 ? Math.PI : 0)
-    const catchTime = ((a + 0.19) % tau) / tau
-    const w = wet * (0.024 + 0.027 * drive + 0.023 * kick(p))
-    // Two broken bow waves run down the flanks and taper behind.
-    for (let i = 0; i < 2; i++) {
-      const x = 0.33 + 0.49 * drive - i * (0.39 + 0.38 * drive)
-      const y = side * (0.29 + i * 0.235 + 0.045 * Math.sin(a))
-      const length = 0.31 + 0.45 * drive
-      const mid = x - 0.39 * length
-      const tip = y + side * 0.153
-      mark(x, y)
-      mark(mid, tip + side * w)
-      mark(mid, tip - side * w)
-      mark(mid, tip - side * w)
-      mark(mid, tip + side * w)
-      mark(x - length, y + side * 0.23)
-    }
-    if (catchTime < 0.43 && drive > 0.08) {
-      const u = catchTime / 0.43
-      const x = 1.06 - 0.79 * u,
-        y = side * (0.27 + 0.25 * u)
-      for (let j = 0; j < 3; j++) {
-        const r = w * Math.sin(u * Math.PI) * drive
-        const h = x + 0.11 * j,
-          k = y + side * (0.12 * j + 0.08 * u)
-        mark(h - r, k)
-        mark(h + r, k - 0.05)
-        mark(h + 0.03, k + r)
+  const level = t.waterZ + 0.027
+  for (const r of t.ripples) {
+    const step = r.kind === 'step', feet = r.kind === 'feet'
+    const u = r.age / (step ? 0.55 : foamTime)
+    if (u >= 1) continue
+    const travel = 1 - (1 - u) ** 2
+    const crest = r.strength * pulse(u, 0, 0.14, 1)
+    const c = Math.cos(r.angle),
+      s = Math.sin(r.angle)
+    for (const side of [-1, 1]) {
+      const x = step ? 0 : -(feet ? 0.52 : 0.18) * travel
+      const y = step ? 0.105 + 0.31 * travel : (feet ? 0.419 : 0.636) + travel * (feet ? 0.18 : 0.4)
+      const mark = (a: number, b: number, color = 0xc6eae1) =>
+        m.write(r.x + c * a - s * side * b, r.y + s * a + c * side * b, level, color, color === 0xc6eae1 ? 12 : 0)
+      const radius = step ? y : 0.105 + 0.39 * travel
+      // One curved crest, broken away at the ends. Leave a little
+      // cooler water in its lee once the brightest foam has gone.
+      const angle = step ? Math.PI / 2 : feet ? 2.32 : 1.31
+      for (let i = 0; i < 3; i++) {
+        const a = angle + (i - 1) * 0.78 + 0.095 * side
+        const dx = Math.cos(a), dy = Math.sin(a)
+        const length = radius * (i === 1 ? 0.43 : 0.27)
+        const thickness = crest * (i === 1 ? 0.042 : 0.023)
+        const h = x + radius * (dx - Math.cos(angle)), k = y + radius * (dy - Math.sin(angle))
+        mark(h - dy * length - dx * 0.055, k + dx * length - dy * 0.055)
+        mark(h + dx * thickness, k + dy * thickness)
+        mark(h - dx * thickness, k - dy * thickness)
+        mark(h - dx * thickness, k - dy * thickness)
+        mark(h + dx * thickness, k + dy * thickness)
+        mark(h + dy * length - dx * 0.055, k - dx * length - dy * 0.055)
+        const dot = crest * (0.054 - i * 0.009)
+        mark(h - dx * 0.13 - dot, k - dy * 0.13, 0x6baead)
+        mark(h - dx * 0.13 + dot, k - dy * 0.13 + dot, 0x6baead)
+        mark(h - dx * 0.13, k - dy * 0.13 - dot, 0x6baead)
       }
     }
   }

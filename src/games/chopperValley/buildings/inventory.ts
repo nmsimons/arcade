@@ -14,6 +14,12 @@ export const bays = {
 } as const
 export type Bay = keyof typeof bays
 export const door = { width: 0.96, height: 2.12 }
+
+export function canopyPosts(width: number) {
+  const count = Math.max(2, Math.ceil(width / 4) + 1)
+  return Array.from({ length: count }, (_, i) => (width / 2 - 0.2) * ((2 * i) / (count - 1) - 1))
+    .filter((x) => Math.abs(x) >= 0.7)
+}
 export const palette = {
   pine: 0x38635b,
   iron: 0x43555c,

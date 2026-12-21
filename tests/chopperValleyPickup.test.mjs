@@ -6,7 +6,7 @@ import { stand } from '../src/games/chopperValley/footwork.ts'
 import { bridge, ground } from '../src/games/chopperValley/valley.ts'
 import { chassis } from '../src/games/chopperValley/driving.ts'
 import { roadFrame } from '../src/games/chopperValley/roadFrame.ts'
-import { behind, footCamera, orbitPilot } from '../src/games/chopperValley/view.ts'
+import { behind, footCamera, framing, orbitPilot } from '../src/games/chopperValley/view.ts'
 import { bagPose } from '../src/games/chopperValley/medicalBag.ts'
 import { tailgateOpen } from '../src/games/chopperValley/supplies.ts'
 
@@ -47,6 +47,39 @@ test('both pickup steps lead back to the same seat and held throttle does not st
     assert.deepEqual([p.x, p.y], [truckStep(d, side).x, truckStep(d, side).y])
     assert.equal(f.lever, 0)
     assert.equal(f.engine.stage, 'off')
+  }
+})
+
+test('driving locks pitch while following turns, orbiting, accelerating and reversing', () => {
+  const f = initialFlight()
+  Object.assign(f.pilot, { mode: 'driving', focus: 1 })
+  Object.assign(f.truck, { blend: 1, c: 1, s: 0 })
+  for (const follow of [true, false]) {
+    const camera = footCamera(behind(0))
+    camera.tilt = 0.34
+    const frame = () => framing(f, 0, 1140, 680, false, false, camera.rotation, camera.tilt)
+    function adjust(tilt, ticks, orbit = 0) {
+      for (let i = 0; i < ticks; i++) orbitPilot(camera, f, { x: 0, y: 0, orbit, tilt }, follow, 1 / 60)
+      return frame()
+    }
+    const parked = frame()
+    assert.equal(parked.sin, Math.sin(Math.PI / 12))
+    Object.assign(f.truck, { speed: 17, pace: 17, lead: 17, bend: 0.25 })
+    const fast = adjust(0, 5)
+    assert.equal(fast.sin, parked.sin)
+    assert.ok(fast.zoom < parked.zoom)
+    const vertical = adjust(1, 15)
+    assert.equal(vertical.sin, parked.sin)
+    if (follow) assert.ok(vertical.rotation < fast.rotation)
+    else assert.equal(vertical.rotation, fast.rotation)
+    const diagonal = adjust(-0.5, 25, 0.8)
+    assert.ok(diagonal.rotation < vertical.rotation - 0.4)
+    assert.equal(diagonal.sin, parked.sin)
+    assert.equal(adjust(0, 360).sin, parked.sin)
+    Object.assign(f.truck, { speed: -6, pace: 6, lead: -6, bend: 0 })
+    assert.equal(adjust(1, 120).sin, parked.sin)
+    Object.assign(f.truck, { speed: 0, pace: 0, lead: 0 })
+    assert.equal(adjust(0, 360).sin, parked.sin)
   }
 })
 

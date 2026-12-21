@@ -43,8 +43,9 @@ test('mountains behind the road leave the pickup visible at either zoom', async 
       })
       Object.assign(f.pilot, { mode: 'driving', x, y, z: f.truck.z, focus: 1, yaw })
       for (const wide of [false, true])
-        for (const tilt of [-0.24, 0]) {
+        for (const tilt of [-0.3, 0, 0.5]) {
           const v = framing(f, 0, width, height, wide, false, rotation, tilt)
+          if (Math.abs(Math.asin(v.sin) - Math.PI / 12) > 1e-9) throw Error('Driving tilt changed')
           const scene = { ...f }
           renderer.draw(scene, v)
           gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
@@ -67,10 +68,10 @@ test('mountains behind the road leave the pickup visible at either zoom', async 
           }
           const minimum = 0.14 * v.zoom * v.zoom
           if (clear || (!foreground && paint < minimum)) failures.push({ x, y, wide, tilt, clear, paint })
-          // The tree and wide camera leave some of the truck exposed.
+          const hidden = foreground === 'shed'
           // Compare to an empty view since the visible part can be just
           // a glint of the roof or wheel.
-          if (foreground && (foreground === 'tree' || wide)) {
+          if (foreground && !hidden) {
             const partial = pixels.slice()
             renderer.draw({ ...scene, truck: { ...scene.truck, x: x + 100 } }, v)
             gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
@@ -83,9 +84,8 @@ test('mountains behind the road leave the pickup visible at either zoom', async 
             }
             if (!exposed) failures.push({ x, y, wide, tilt, exposed })
           }
-          // At normal zoom the shed covers it completely. Check the
-          // delayed translucent silhouette against the original roof.
-          if (foreground === 'shed' && !wide) {
+          // Check the delayed translucent silhouette against the original roof.
+          if (hidden) {
             const roof = pixels.slice()
             // Drain any pending queries from the previous camera before
             // advancing the two seconds of continuous obstruction.

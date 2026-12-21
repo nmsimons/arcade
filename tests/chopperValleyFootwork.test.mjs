@@ -5,13 +5,14 @@ import { cargo, lines } from '../src/games/chopperValley/access.ts'
 import { traveller } from '../src/games/chopperValley/crew.ts'
 import { initialFlight, neutral, step } from '../src/games/chopperValley/flight.ts'
 import { jogSpeed, runSpeed, stand } from '../src/games/chopperValley/footwork.ts'
-import { plant } from '../src/games/chopperValley/gait.ts'
-import { helicopter, LiveMesh, Mesh } from '../src/games/chopperValley/geometry.ts'
+import { ankleHeight, plant } from '../src/games/chopperValley/gait.ts'
+import { helicopter, landingPad, LiveMesh, Mesh } from '../src/games/chopperValley/geometry.ts'
 import { onFoot } from '../src/games/chopperValley/input.ts'
 import { pilotId, updatePilot } from '../src/games/chopperValley/pilot.ts'
+import { soleSound } from '../src/games/chopperValley/pilotAudio.ts'
 import { support } from '../src/games/chopperValley/traversal.ts'
 import { outdoorPose } from '../src/games/chopperValley/traversalPose.ts'
-import { bank, bridge, bridgePiles, creek, ground, naturalGround, nearbyTrees, riverBank, slips } from '../src/games/chopperValley/valley.ts'
+import { bank, bridge, bridgePiles, creek, ground, naturalGround, nearbyTrees, pads, riverBank, slips } from '../src/games/chopperValley/valley.ts'
 import { ridge } from '../src/games/chopperValley/practiceRidge.ts'
 import { framing } from '../src/games/chopperValley/view.ts'
 import { survey } from '../src/games/chopperValley/wattle/survey.ts'
@@ -32,9 +33,19 @@ function outside(x = 1, y = 48, yaw = 0, region) {
   // Inspect the actual transformed joint roots. Smooth hand and boot
   // targets alone miss an elbow or knee changing its bend direction.
   const mesh = new Mesh()
-  function joints() {
+  function joints(boots) {
     const points = []
-    mesh.stamp = () => points.push(mesh.transform([0, 0, 0]))
+    mesh.stamp = () => {
+      if (boots && (points.length === 4 || points.length === 10)) {
+        const ankle = mesh.transform([0, 0, ankleHeight])
+        const toe = mesh.transform([0.219, 0, 0])
+        const axis = mesh.transform([1, 0, ankleHeight])
+        const shin = points.at(-1).map((v, j) => v - ankle[j])
+        const fold = shin.reduce((v, a, j) => v + a * (axis[j] - ankle[j]), 0) / Math.hypot(...shin)
+        boots.push({ toe, heel: mesh.transform([-0.097, 0, 0]), fold })
+      }
+      points.push(mesh.transform([0, 0, 0]))
+    }
     traveller(mesh, f, [p.x, p.y, p.z], p.yaw, pilotId, outdoorPose(p))
     assert.ok(points.length >= 14)
     return points
@@ -56,6 +67,97 @@ function legs(p) {
     ),
   )
 }
+
+test('both soles meet the top of the painted pad on the ground, on roofs and in clearings', () => {
+  for (const region of [undefined, survey]) {
+    for (const site of region?.pads ?? pads) {
+      const { x, y, z, name, surface } = site
+      const grass = surface === 'grass'
+      const { f, p, joints, control } = outside(x + (grass ? 6 : 1.35), y + (grass ? 5 : 0.4), -Math.PI / 2, region)
+      for (let i = 0; i < 30; i++) control({ x: 0, y: 0 })
+      const mesh = new Mesh(), boots = []
+      landingPad(mesh, site)
+      let top = z
+      for (let i = 2; i < mesh.data.length; i += 5) top = Math.max(top, mesh.data[i])
+      joints(boots)
+      assert.equal(boots.length, 2)
+      assert.equal(p.z, z, name)
+      assert.equal(soleSound(f, site), grass ? 'grass' : 'tread', name)
+      for (const { heel, toe } of boots) {
+        assert.ok(Math.abs(heel[2] - top) < 0.001, name)
+        assert.ok(Math.abs(toe[2] - top) < 0.001, name)
+      }
+    }
+  }
+})
+
+test('the heel folds up on a sprint without folding the toe into the shin', () => {
+  for (const pace of [0.55, 0.8, 1]) {
+    const { p, control, joints } = outside()
+    let pickups = 0
+    for (let i = 0; i < 112; i++) {
+      control({ x: pace, y: 0 })
+      const boots = []
+      joints(boots)
+      boots.forEach(({ fold, toe }, j) => {
+        assert.ok(toe[2] > -0.001)
+        if (p.feet[j].lift <= 0.21) return
+        assert.ok(fold < 0.58)
+        pickups++
+      })
+    }
+    assert.ok(pickups > 38)
+  }
+})
+
+test('the leading toe takes the slope before the hips and stays fixed while the heel lifts', () => {
+  const { p, control, joints } = outside(ridge.x + 0.8, 43.55, -Math.PI / 2)
+  const planted = []
+  let contacts = 0
+  for (let i = 0; i < 230; i++) {
+    control({ x: 0, y: -0.27 })
+    const boots = []
+    joints(boots)
+    boots.forEach(({ toe, fold }, j) => {
+      const foot = p.feet[j]
+      const gap = toe[2] - naturalGround(toe[0], toe[1])
+      assert.ok(gap > -0.013)
+      if (foot.start || foot.slope < 0.72) {
+        planted[j] = null
+        return
+      }
+      assert.ok(gap < 0.035 && fold < 0.72)
+      if (planted[j]) {
+        assert.ok(distance(toe, planted[j]) < 0.001)
+        contacts++
+      }
+      planted[j] = toe
+    })
+  }
+  assert.ok(contacts > 120)
+})
+
+test('the last uphill knee clears the rock as the pilot turns into a walk or a run', () => {
+  for (const [start, pace] of [[36.13, 0.29], [43.55, 1]]) {
+    const { p, control, joints } = outside(ridge.x + 0.8, start, -Math.PI / 2)
+    let previous, steps = 0
+    for (let i = 0; i < 470 && p.y > 32; i++) {
+      control({ x: 0, y: -pace })
+      if (p.y > 34.25) continue
+      const boots = [], rig = joints(boots)
+      const grade = Math.hypot(p.gradeX, p.gradeY)
+      for (const j of [0, 1]) {
+        const knee = rig[3 + j * 6], [x, y, z] = knee
+        assert.ok((z - naturalGround(x, y)) / Math.hypot(1, grade) > 0.02)
+        if (!p.feet[j].start) assert.ok(boots[j].fold < 0.8)
+        if (previous && grade > 0.38) assert.ok(distance(knee, previous[3 + j * 6]) < 0.24)
+      }
+      previous = rig
+      steps++
+    }
+    assert.ok(steps > 45 && p.y <= 32 && Math.sin(p.yaw) < -0.9)
+  }
+})
 
 test('stick radius controls pace continuously and holds top speed around the rim', () => {
   const speed = (input) => runSpeed * Math.hypot(input.x, input.y)
@@ -398,7 +500,27 @@ test('the occupied rope or ladder is drawn with the climber through a foreground
   }
 })
 
-test('a swim stroke rolls over both shoulders without switching elbow direction', () => {
+test('both gloves sweep together, the head lifts to breathe and the heels gather before the glide', () => {
+  const { p, t, joints } = outside(5, -13)
+  Object.assign(t, { mode: 'swim', immersion: 1, stroke: 1 })
+  p.z = -1.918
+  function phase(u) {
+    t.cycle = 2 * Math.PI * u
+    return joints().map(([x, y, z]) => [x - p.x, y - p.y, z - p.z])
+  }
+  const sweep = phase(0.245), breath = phase(0.37), gather = phase(0.51), glide = phase(0.85)
+  assert.ok(outdoorPose(p).duck > 1.65)
+  assert.ok(breath[1][2] > glide[1][2] + 0.1)
+  for (const [side, knee, boot, glove] of [[-1, 3, 4, 7], [1, 9, 10, 13]]) {
+    assert.ok(side * sweep[glove][1] > 0.62)
+    assert.ok(breath[glove][0] < 0.62)
+    assert.ok(side * gather[knee][1] > 0.39 && gather[boot][2] > glide[boot][2] + 0.12)
+    assert.ok(glide[glove][0] > 1.06 && Math.abs(glide[glove][1]) < 0.12)
+    assert.ok(glide[boot][0] < -0.9 && Math.abs(glide[boot][1]) < 0.13)
+  }
+})
+
+test('the paired breaststroke stays continuous from treading to full extension', () => {
   const { p, t, joints } = outside(5, -13)
   Object.assign(t, { mode: 'swim', immersion: 1 })
   p.z = -1.94
@@ -724,7 +846,7 @@ test('a narrow gap between shops stops a walking step but allows a jump to the l
   }
 })
 
-test('the small contact shadows leave with the boots and stay out of the aircraft shadow pass', () => {
+test('the boots cast the pilot shadow without extra black ovals on the ground', () => {
   const { f, p, tick } = outside(-40, 48.8, -Math.PI / 2)
   const m = new LiveMesh()
   const contacts = () => {
@@ -742,15 +864,15 @@ test('the small contact shadows leave with the boots and stay out of the aircraf
   }
   for (let i = 0; i < 62; i++) tick({ y: i < 53 ? -1 : 0 })
   assert.ok(p.y < 46.3)
-  const planted = contacts()
-  assert.ok(planted > 0 && planted <= 20)
+  assert.equal(contacts(), 0)
+  assert.ok(m.pilotEnd > m.bodyStart && m.pilotEnd <= m.shadowLength)
   tick({ jump: true })
-  assert.ok(p.z > 0 && contacts() === planted)
+  assert.ok(p.z > 0 && contacts() === 0)
   for (let i = 0; i < 14; i++) tick({ jump: true })
   assert.ok(p.z > 0.45)
   assert.equal(contacts(), 0)
   for (let i = 0; i < 36; i++) tick()
-  assert.equal(contacts(), planted)
+  assert.equal(contacts(), 0)
   p.mode = 'seated'
   assert.equal(contacts(), 0)
 })
@@ -912,14 +1034,17 @@ test('the pilot carries a jump through the surface and can turn back to climb th
 })
 
 test('running down the cut bank keeps the folded knee coming through under the hip', () => {
-  const { t, tick, joints } = outside(5, -7.5, -Math.PI / 2)
+  const { p, t, tick, joints } = outside(5, -7.5, -Math.PI / 2)
   let previous = joints()
-  for (let i = 0; i < 82; i++) {
+  let wading = 0
+  for (let i = 0; i < 126; i++) {
     tick({ y: -1 })
+    if (t.mode === 'ground' && p.z < -1.05) wading++
     const pose = joints()
     for (const k of [0, 3, 4, 9, 10]) assert.ok(distance(previous[k], pose[k]) < 0.23)
     previous = pose
   }
+  assert.ok(wading >= 20)
   assert.equal(t.mode, 'swim')
 })
 

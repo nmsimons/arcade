@@ -11,24 +11,30 @@ import {
   pads,
   penstock,
 } from './valley.ts'
+import { cottages, walks, lakePad } from './lake.ts'
+import { buildings } from './buildings/inventory.ts'
+import { mapCenter } from './relief.ts'
 
 // One texel per metre. Red stores sky occlusion, green stores worn ground.
 // Static marks share the collision survey and cost one filtered fetch in flight.
-export const surfaceSize = 1600
+export const surfaceHeight = 1600
+export const surfaceWidth = surfaceHeight - 2 * mapCenter
+export const surfaceOrigin = surfaceWidth / 2 - mapCenter
+export const surfaceIndex = (x: number, y: number) =>
+  2 * ((Math.floor(y) + surfaceHeight / 2) * surfaceWidth + Math.floor(x) + surfaceOrigin)
 export function bakeSurface() {
-  const size = surfaceSize,
-    data = new Uint8Array(size * size * 2)
+  const data = new Uint8Array(surfaceWidth * surfaceHeight * 2)
   function stamp(x: number, y: number, w: number, d: number, r: number, shade: number, wear: number) {
-    const a = x + size / 2 - 0.5,
-      b = y + size / 2 - 0.5,
+    const a = x + surfaceOrigin - 0.5,
+      b = y + surfaceHeight / 2 - 0.5,
       inv = 1 / (r * r)
-    for (let j = Math.max(0, Math.ceil(b - d - r)); j <= Math.min(size - 1, b + d + r); j++) {
+    for (let j = Math.max(0, Math.ceil(b - d - r)); j <= Math.min(surfaceHeight - 1, b + d + r); j++) {
       const dy = Math.max(0, Math.abs(j - b) - d)
-      for (let i = Math.max(0, Math.ceil(a - w - r)); i <= Math.min(size - 1, a + w + r); i++) {
+      for (let i = Math.max(0, Math.ceil(a - w - r)); i <= Math.min(surfaceWidth - 1, a + w + r); i++) {
         const dx = Math.max(0, Math.abs(i - a) - w)
         const k = 1 - (dx * dx + dy * dy) * inv
         if (k <= 0) continue
-        const index = (j * size + i) * 2
+        const index = (j * surfaceWidth + i) * 2
         data[index] = Math.max(data[index], shade * k * k)
         data[index + 1] = Math.max(data[index + 1], wear * k)
       }
@@ -50,6 +56,12 @@ export function bakeSurface() {
     stamp(x, y, 0, 0, 1.9, 239, 0)
   }
   for (const points of lanes) trail(throughRoads.has(points) ? 4.65 : 3.6, 245, points)
+  for (const path of walks) trail(1.63, 221, path)
+  for (const { id, x, y } of cottages) {
+    const { width, depth } = buildings[id]
+    stamp(x, y, width / 2, depth / 2, 2.9, 218, 117)
+  }
+  stamp(lakePad.x, lakePad.y, 0, 0, 8.5, 69, 255)
   for (const { x, y, w, d } of [...houses, ...blocks]) {
     stamp(x, y, w / 2, d / 2, 4.1, 208, 91)
     stamp(x, y, w / 2, d / 2, 1.65, 255, 119)

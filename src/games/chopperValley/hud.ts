@@ -13,6 +13,7 @@ import type { Flight } from './flight'
 import type { View } from './view'
 import { pads } from './valley'
 import { riversideChart } from './riversideChart'
+import { mapCenter, overviewRadius } from './relief'
 
 function hoseHint(f: Flight, key: string) {
   const h = f.hose
@@ -568,11 +569,11 @@ export function instruments(
     }
   }
   if (overview || (w >= 870 && h >= 490)) {
-    const cx = overview ? 0 : f.x,
-      cy = overview ? 0 : f.y
+    const cx = overview ? (region ? 0 : mapCenter) : observer.x,
+      cy = overview ? 0 : observer.y
     const zoom =
       radius /
-      (overview ? (region ? region.boundary * 1.45 : 1080) : 116 + speed * 5 + Math.max(0, gap) * 0.72)
+      (overview ? (region ? region.boundary * 1.45 : overviewRadius) : 116 + speed * 5 + Math.max(0, gap) * 0.72)
     const squish = overview ? 1 : v.sin
     c.save()
     c.translate(overview && portrait ? w / 2 : radius + 17, overview ? (mapTop + mapBottom) / 2 : h - 85)

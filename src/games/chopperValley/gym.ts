@@ -198,6 +198,7 @@ function rock(m: Mesh, block: Block, n: number) {
       if (split && (i === 4 || i === 5)) return [x + u, y + v, z]
       return [x + u + Math.sign(u) * change, y + v + Math.sign(v) * change, z]
     })
+  const original = m.material
   let from = ring(0)
   for (let j = 1; j <= band; j++) {
     const to = ring(j)
@@ -205,7 +206,9 @@ function rock(m: Mesh, block: Block, n: number) {
     for (let i = 0; i < 8; i++) {
       const k = (i + 1) % 8
       const light = (i + n * 3 + j) % 6
-      if (!split || i !== 4)
+      if (!split || i !== 4) {
+        // Only the steep sides need a wider shadow filter below the lip.
+        m.material = 14
         m.quad(
           from[i],
           from[k],
@@ -213,6 +216,8 @@ function rock(m: Mesh, block: Block, n: number) {
           to[i],
           light < 2 ? color + 0x090706 : light > 4 ? color - 0x080806 : color,
         )
+        m.material = original
+      }
       if (j === band) {
         for (const p of [[x, y, h] as Point, to[i], to[k]]) m.vertex(p, 0xc5b79a)
       }

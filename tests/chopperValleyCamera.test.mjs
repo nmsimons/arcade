@@ -46,7 +46,51 @@ test('glimpses reset the delay and pausing cannot advance an occlusion fade', ()
   assert.equal(fade(7.5, true), 1)
 })
 
-test('free look borrows only the right stick and hands it back at centre', () => {
+test('ordinary flight holds the chosen elevation through yaw, cruise, climbing and free look', () => {
+  const pad = { axes: [0, 0, 0.65, 0], buttons: [] }
+  const sample = createInput()
+  const keys = new Set()
+  for (const rotation of [0, undefined]) {
+    const f = { ...initialFlight(), grounded: false, z: 25, vy: -23 }
+    const camera = flightLook()
+    const frame = () => framing(f, nextZoom(f, 0, 10), 800, 500, false, false, rotation, 0, 0, undefined, camera.view)
+    const base = frame()
+    function hold(y, ticks) {
+      pad.axes[3] = y
+      const input = sample(keys, f.lever, pad)
+      assert.equal(input.look, undefined)
+      assert.ok(input.pedal > 0)
+      for (let i = 0; i < ticks; i++) camera.step(input.look, dt, { stickTilt: input.cameraTilt })
+      assert.equal(frame().rotation, base.rotation)
+      return frame().sin
+    }
+    const partial = hold(0.5, 18)
+    assert.ok(partial > base.sin && partial < base.sin + 0.12)
+    assert.equal(hold(0.09, 120), partial)
+    f.vy = 0
+    f.z = 142
+    assert.ok(frame().zoom < base.zoom)
+    assert.equal(hold(0, 240), partial)
+    for (let i = 0; i < 25; i++) camera.step({ orbit: 1, tilt: 1 }, dt)
+    assert.ok(frame().sin > partial)
+    assert.equal(hold(0, 180), partial)
+    const ahead = hold(-0.5, 10)
+    assert.ok(ahead < partial)
+    assert.equal(hold(0, 180), ahead)
+    f.pilot.mode = 'exiting'
+    const walking = camera.leave(base.rotation)
+    assert.ok(Math.abs(frame().sin - ahead) < 1e-6)
+    assert.equal(walking.rotation, base.rotation)
+    for (let i = 0; i < 300; i++) camera.step(undefined, dt, { leaving: true })
+    assert.equal(frame().sin, base.sin)
+    f.pilot.mode = 'seated'
+    camera.board(walking, base.rotation, false)
+    assert.ok(Math.abs(frame().sin - base.sin) < 1e-6)
+    assert.equal(hold(0, 180), ahead)
+  }
+})
+
+test('free look borrows yaw and hands it back at centre', () => {
   const buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 }))
   const pad = { axes: [0, 0, 0, 0], buttons }
   const sample = createInput()
@@ -117,7 +161,7 @@ test('equal skid clearance gives the same instrument reading and framing across 
     { ...roof, region: survey, z: survey.ground(roof.x, roof.y) },
     { ...crossings[0], region: survey, z: 0 },
   ]
-  for (const { x, y, z, region, name } of sites) {
+  for (const { x, y, z, region } of sites) {
     const f = { ...initialFlight(region), x, y, grounded: false, vy: -24 }
     for (const gap of [7, 65]) {
       f.z = z + gap
@@ -125,19 +169,26 @@ test('equal skid clearance gives the same instrument reading and framing across 
       const flat = flightView(24, 0, gap)
       assert.ok(Math.abs(v.clearance - gap) < 1e-9)
       assert.ok(Math.abs(v.zoom - flat.zoom) < 1e-9)
-      if (name === 'South muster' && gap === 7) {
-        // The descending ridge crosses the normal chase sight line here.
-        // Keep the scale and instrument reading, but lift above the peak.
-        const d = 233
-        const rise = terrainHeight(x, y + d) - f.z
-        assert.ok((d * flat.sin) / flat.cos < rise)
-        assert.ok((d * v.sin) / v.cos > rise + 3)
-        const clear = framing({ ...f, vy: 24 }, nextZoom(f, 0, 10), 800, 500, false, false, Math.PI)
-        assert.ok(Math.abs(clear.sin - flat.sin) < 1e-9)
-      } else assert.ok(Math.abs(v.sin - flat.sin) < 1e-9)
+      assert.ok(Math.abs(v.sin - flat.sin) < 1e-9)
       assert.ok(Math.abs(v.centerZ - z - flat.centerZ) < 1e-9)
     }
   }
+})
+
+test('a low manual angle clears the ridge at South muster and returns when the ridge is behind the camera', () => {
+  const { x, y, z } = pads.find((pad) => pad.name === 'South muster')
+  const f = { ...initialFlight(), x, y, z: z + 7, grounded: false, vy: -24 }
+  const look = { rotation: 0, tilt: 0, elevation: 0.39 }
+  const frame = (bearing) => framing(f, nextZoom(f, 0, 10), 800, 500, false, false, bearing, 0, 0, undefined, look)
+  const ridge = frame(0)
+  const distance = 233
+  const rise = terrainHeight(x, y + distance) - f.z
+  assert.ok(distance * Math.tan(look.elevation) < rise)
+  assert.ok(distance * ridge.sin / ridge.cos > rise + 3)
+  const clear = frame(Math.PI)
+  assert.equal(clear.sin, Math.sin(0.39))
+  assert.equal(clear.zoom, ridge.zoom)
+  assert.equal(ridge.clearance, 7)
 })
 
 test('crossing the hospital edge updates the instrument immediately while the camera eases both ways', () => {
@@ -220,17 +271,19 @@ test('braking over higher ground restores precise hover framing', () => {
   assert.equal(follow(0, 0, 0), 0)
 })
 
-test('Follow lowers behind a forward run and leaves more room ahead of the nose', () => {
+test('Follow keeps 35 degrees from hover to cruise and leaves more room ahead of the nose', () => {
   for (const yaw of [0, -Math.PI / 2, 2.5]) {
     const views = [0, 8, 14, 20, 35].map((speed) => flightView(speed, 0, 9, yaw))
     for (let i = 1; i < views.length; i++) {
       const a = views[i - 1],
         b = views[i]
-      assert.ok(b.sin <= a.sin)
+      assert.equal(b.sin, a.sin)
       assert.ok(b.project(0, 0, 9).y >= a.project(0, 0, 9).y)
     }
-    assert.ok(views.at(-1).sin < views[0].sin - 0.15)
-    assert.ok(flightView(-14, 0, 9, yaw).sin >= views[0].sin)
+    assert.equal(views[0].sin, Math.sin(35 * Math.PI / 180))
+    assert.equal(flightView(-14, 0, 9, yaw).sin, views[0].sin)
+    assert.equal(flightView(35, 0, 150, yaw).sin, views[0].sin)
+    assert.equal(flightView(0, 0, 150, yaw).sin, views[0].sin)
   }
 })
 
@@ -286,7 +339,7 @@ test('convergence follows the pitch spring through a reversal without changing f
   }
 })
 
-test('a quick second press preserves camera velocity and settles at the new flight angle', () => {
+test('a quick second press preserves camera velocity and settles at the original flight angle', () => {
   const camera = flightCamera()
   const before = camera(true, 0.16)
   const reversing = camera(false, dt)
@@ -294,7 +347,7 @@ test('a quick second press preserves camera velocity and settles at the new flig
   const blend = camera(false, 2)
   assert.equal(blend, 0)
   assert.equal(flightView(35, blend).sin, flightView(35).sin)
-  assert.ok(flightView(35, blend).sin < flightView(0).sin)
+  assert.equal(flightView(35, blend).sin, flightView(0).sin)
 })
 
 test('the bridge converges at the 22 degree field of view and retains a level deck', () => {
@@ -364,14 +417,14 @@ test('free look carries across the cockpit sill in both directions', () => {
       step(f, { ...neutral(), vehicle: true })
       assert.equal(p.mode, 'exiting')
       const camera = look.leave(rotation)
-      look.step(undefined, dt, true)
+      look.step(undefined, dt, { leaving: true })
       const after = view(camera)
       assert.ok(Math.abs(after.rotation - before.rotation) < 0.001)
       assert.ok(Math.abs(Math.asin(after.sin) - Math.asin(before.sin)) < 0.013)
       for (let i = 0; i < 175; i++) {
         step(f, neutral())
         orbitPilot(camera, f, still, true, dt)
-        look.step(undefined, dt, true)
+        look.step(undefined, dt, { leaving: true })
       }
       assert.equal(p.mode, 'walking')
       assert.ok(Math.cos(camera.rotation + f.yaw) * p.side > 0.44)
@@ -435,10 +488,22 @@ test('manual tilt shows more of the road on foot while the top ray still meets t
     assert.ok(v.project(24, -70, 0).y > 0)
     assert.ok(Number.isFinite(v.radius))
   }
-  f.truck.blend = 1
-  f.pilot.mode = 'driving'
-  for (let i = 0; i < 70; i++) orbitPilot(camera, f, look, true, dt)
-  assert.equal(camera.tilt, -0.26)
+})
+
+test('the pickup starts at 15 degrees independent of flight preset and keeps the road and tailgate in view', () => {
+  const f = initialFlight()
+  Object.assign(f.pilot, { mode: 'driving', x: 0, y: 0, z: 0, focus: 1, yaw: -Math.PI / 2 })
+  Object.assign(f.truck, { blend: 1, pace: 50 / 3.6, lead: 50 / 3.6 })
+  for (const steep of [false, true]) {
+    for (const wide of [false, true]) {
+      const v = framing(f, 0, 1140, 680, wide, steep, 0)
+      assert.ok(Math.abs(Math.asin(v.sin) - Math.PI / 12) < 1e-9)
+      assert.ok(v.project(0, wide ? -200 : -125, 0).y > 0)
+      assert.ok(v.project(0, 2.5, 0).y < v.h * 0.9)
+      assert.ok(v.sin > v.cos * inverseFocal(v) * 0.48 * v.h / v.zoom)
+      assert.ok(Number.isFinite(v.radius))
+    }
+  }
 })
 
 test('first person streams beyond the distant sky fade without expanding the shadow map', () => {

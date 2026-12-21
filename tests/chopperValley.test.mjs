@@ -10,6 +10,7 @@ import {
   creek,
   trees,
   boundary,
+  west,
   dam,
   lanes,
   houses,
@@ -273,8 +274,11 @@ test('analogue input, dead zones, keyboard release and reconnect gating', () => 
   assert.equal(sample(new Set(), 0.32).lever, 0)
 })
 
-test('left cyclic and right pedal are independent and right stick vertical travel is ignored', () => {
+test('right stick tilt counts for controller arming but never feeds cyclic or pedals', () => {
   const pad = { axes: [0, 0, 0, -1], buttons: [] }
+  assert.ok(!isNeutral(pad))
+  assert.ok(Object.values(padControls(pad)).every((axis) => axis === 0))
+  pad.axes[3] = 0.1
   assert.ok(isNeutral(pad))
   pad.axes = [0.5, -0.5, 0, 1]
   const tilt = padControls(pad)
@@ -335,7 +339,8 @@ test('follow view keeps body axes aligned even in reverse or sideways flight', (
       assert.ok(Math.abs(ahead.x) < 1e-9 && ahead.y < 0)
       assert.ok(Math.abs(right.y) < 1e-9 && right.x > 0)
       const transit = framing(f, 1, 1280, 800, false, false, behind(yaw))
-      assert.ok(transit.sin > v.sin && transit.zoom < v.zoom)
+      assert.equal(transit.sin, v.sin)
+      assert.ok(transit.zoom < v.zoom)
     }
   }
 })
@@ -537,10 +542,12 @@ test('sustained outbound cruise loses only outward speed and can fly back from e
     [0, -580, -Math.PI / 2],
     [0, 580, Math.PI / 2],
   ]) {
-    const f = run({ ...hover(), yaw, x, y, z: 140, lever: 1 }, 1600, { forward: 1, collectiveTarget: 1 })
+    const f = run({ ...hover(), yaw, x, y, z: 140, lever: 1 }, x < 0 ? 2500 : 1600, { forward: 1, collectiveTarget: 1 })
     assert.equal(f.stopped, '')
     const edge = Math.max(Math.abs(f.x), Math.abs(f.y))
-    assert.ok(edge > 675 && edge <= boundary && Math.abs(x ? f.vx : f.vy) < 0.1)
+    const limit = x < 0 ? -west : boundary
+    const reached = x < 0 ? -west - 1 : 675
+    assert.ok(edge > reached && edge <= limit && Math.abs(x ? f.vx : f.vy) < 0.1)
     run(f, 170, { forward: -1, collectiveTarget: 0.62 })
     assert.ok(Math.max(Math.abs(f.x), Math.abs(f.y)) < edge - 6 && !f.stopped)
   }
@@ -616,11 +623,11 @@ test('the reusable actor stream separates soft particles and resets after a cras
 })
 
 test('baked surfaces carry continuous road wear and canopy shade without covering the landing paint', async () => {
-  const { bakeSurface, surfaceSize } = await import('../src/games/chopperValley/surface.ts')
+  const { bakeSurface, surfaceWidth, surfaceHeight, surfaceOrigin } = await import('../src/games/chopperValley/surface.ts')
   const map = bakeSurface()
-  assert.equal(map.length, surfaceSize ** 2 * 2)
+  assert.equal(map.length, surfaceWidth * surfaceHeight * 2)
   const sample = (x, y, channel) =>
-    map[2 * ((Math.floor(y) + surfaceSize / 2) * surfaceSize + Math.floor(x) + surfaceSize / 2) + channel]
+    map[2 * ((Math.floor(y) + surfaceHeight / 2) * surfaceWidth + Math.floor(x) + surfaceOrigin) + channel]
   for (const lane of lanes) for (const [x, y] of lane) assert.ok(sample(x, y, 1) > 200)
   for (const tree of trees) {
     assert.ok(sample(tree.x, tree.y, 0) > 160)

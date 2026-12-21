@@ -1,6 +1,7 @@
 import type { Mesh } from './geometry.ts'
 import { clamp, type Flight, type Point } from './flight.ts'
 import { dam, creekDepth, ground } from './valley.ts'
+import { waterLevel } from './lake.ts'
 import type { View } from './view.ts'
 import { drawTracks } from './tyreTracks.ts'
 
@@ -160,8 +161,9 @@ export function atmosphere(m: Mesh, f: Flight, v: View, wind: number) {
       const x = f.x + Math.cos(a) * r - f.vx * k * 0.25,
         y = f.y + Math.sin(a) * r - f.vy * k * 0.25
       const z = (f.region?.ground ?? ground)(x, y)
-      if (Math.abs(z - floor) > 1.1 || z > 0) continue
-      const spray = f.region ? z <= -0.99 : creekDepth(x, y) > 0.9
+      const level = waterLevel(x, f.region)
+      if (Math.abs(z - floor) > 1.1 || z > Math.max(0, level)) continue
+      const spray = f.region || level > 0 ? z <= level + 0.01 : creekDepth(x, y) > 0.9
       puff(
         m,
         v,
@@ -193,7 +195,7 @@ export function atmosphere(m: Mesh, f: Flight, v: View, wind: number) {
       )
     }
   }
-  if (!f.crash || floor < -0.9) return
+  if (!f.crash || floor < waterLevel(f.x, f.region) + 0.1) return
   const t = f.time - f.crash.start
   for (let i = 0; i < 15; i++) {
     const k = (t * 0.45 + i / 15) % 1

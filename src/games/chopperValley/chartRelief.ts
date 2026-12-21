@@ -1,17 +1,18 @@
 // The same ink is used on the flight instruments and on the dispatch chart.
-export function chartRelief(boundary: number, elevation: (x: number, y: number) => number) {
+export function chartRelief(boundary: number, elevation: (x: number, y: number) => number, depth = boundary) {
   const canvas = document.createElement('canvas')
   const n = 576,
     unit = (2 * boundary) / n
-  canvas.width = canvas.height = n
+  canvas.width = n
+  canvas.height = Math.round(n * depth / boundary)
   const c = canvas.getContext('2d')!,
-    data = c.createImageData(n, n)
+    data = c.createImageData(n, canvas.height)
   const last = new Float32Array(n)
-  for (let j = 0; j < n; j++) {
+  for (let j = 0; j < canvas.height; j++) {
     let prev = 0
     for (let i = 0; i < n; i++) {
       const x = (i + 0.5) * unit - boundary,
-        y = (j + 0.5) * unit - boundary
+        y = (j + 0.5) * unit - depth
       const z = elevation(x, y)
       const slope = ((i ? z - prev : 0) + (j ? z - last[i] : 0)) / unit
       const shade = Math.min(1.34, Math.max(0.6, 1 + slope * 0.64)) * (z > 6 && z % 40 < 2 ? 0.87 : 1)

@@ -3,20 +3,22 @@ import { riverbed } from './riverbed.ts'
 import { fuelTank } from './hose.ts'
 import { pavementHeight } from './townPaving.ts'
 import type { Parking } from './parking.ts'
-import type { SolidVisitor } from './region.ts'
+import type { Site, SolidVisitor } from './region.ts'
 import { cargo, deliveries, timberY, lines } from './access.ts'
 // Metres, positive z up. Scenery and contacts share the same survey.
 
 import { boundary, bank, creek, terrainHeight as surveyHeight, lookout } from './relief.ts'
 import { ridgeHeight } from './practiceRidge.ts'
-export { boundary, bank, creek }
+import { cottages, dam, lakeDocks, lakePad, moorings, cottagePorch, porchPillars, upstream, walks, west } from './lake.ts'
+import { roofHeight } from './buildings/roofHeight.ts'
+import { buildings } from './buildings/inventory.ts'
+export { boundary, bank, creek, dam, west }
 
 // The gym has its own closely spaced rock faces in the level apron.
 export function terrainHeight(x: number, y: number) {
   return y >= 32 && y < 44 && x >= 8 && x < 24 ? ridgeHeight(x, y) : surveyHeight(x, y)
 }
 
-export const dam = { x: 4 - boundary, y: creek(4 - boundary), crest: 27, pool: 23 }
 export const bridge = { x: 24, y: creek(24), width: 6, length: 34, height: 0.6 }
 // Road and river share the crossing. Only these piles reach the water.
 export const bridgePiles = [-1, 1].flatMap((side) =>
@@ -123,18 +125,19 @@ export function coverHeight(x: number, y: number) {
   return b ? b.back - ((b.back - b.lip) * Math.abs(y - b.front)) / b.depth : 0
 }
 
-export const pads = [
+export const pads: Site[] = [
   { x: 0, y: 0, z: 0, name: 'Riverside' },
-  { x: -18, y: -72, z: 6, name: 'Mill roof' },
+  { x: -18, y: -72, z: 6, name: 'Mill roof', surface: 'roof' },
   { x: 93, y: 22, z: 0, name: 'East field' },
   { x: -85, y: 57, z: 0, name: 'Bush clinic' },
   lookout,
   { x: 18, y: 111, z: 0, name: 'Stockyard' },
-  { x: 358, y: 93, z: 16, name: 'District hospital' },
+  { x: 358, y: 93, z: 16, name: 'District hospital', surface: 'roof' },
   { x: -677, y: 54, z: 0, name: 'Dam works' },
   { x: 32, y: -495, z: 0, name: 'Logging camp' },
   { x: 12, y: 503, z: 0, name: 'South muster' },
   { x: 612, y: 68, z: 0, name: 'River ferry' },
+  lakePad,
 ]
 // Centrelines of the four timber posts under a veranda. The hanging
 // pilot can swing under the span but has to clear each upright.
@@ -414,6 +417,10 @@ export const slips = [-1, 1].map((side) => {
 })
 
 export function pierAt(x: number, y: number, margin = 0) {
+  if (upstream(x))
+    return lakeDocks.find((d) =>
+      x >= d.left - margin && x <= d.right + margin &&
+      y >= Math.min(d.shore, d.end) - margin && y <= Math.max(d.shore, d.end) + margin)
   const deck = Math.abs(x - ferryHull.x) <= 2 + margin ? slips[y < ferryHull.y ? 0 : 1] : jettyDeck
   if (
     x >= deck.left - margin &&
@@ -425,7 +432,7 @@ export function pierAt(x: number, y: number, margin = 0) {
 }
 
 const obstacles = [
-  ...[jettyDeck, ...slips].flatMap(({ sides, rows, radius, cap }) =>
+  ...[jettyDeck, ...slips, ...lakeDocks].flatMap(({ sides, rows, radius, cap }) =>
     sides.flatMap((x) =>
       rows.map((y) => ({ x, y, w: radius, d: radius, h: cap, pillar: true, walkOnly: true })),
     ),
@@ -517,6 +524,8 @@ const obstacles = [
   ].map(([x, y]) => ({ x, y, w: 2, d: 0.61, h: 0.78 })),
   skiff,
   ferryHull,
+  ...moorings,
+  ...porchPillars,
   ...[295, 306, 319, 330, 351, 367, 382, 397].map((x) => ({
     x,
     y: 128,
@@ -560,6 +569,11 @@ export function nearbySolids(x: number, y: number, visit: SolidVisitor, parking:
         visit(b.x, b.y, b.w, b.bay.width, base + vehicleDeck(b.bay, x - b.x, y - b.y))
       } else visit(b.x, b.y, b.w, b.d, b.h)
     }
+  if (upstream(x)) for (const l of cottages) {
+    if (Math.abs(x - l.x) > 10 || Math.abs(y - l.y) > 10) continue
+    const b = buildings[l.id]
+    visit(l.x, l.y, b.width / 2, b.depth / 2, l.z + b.eaves)
+  }
   for (const b of inTown(x, y) ? blocks : houses) {
     if (Math.abs(x - b.x) > b.w / 2 + 1 || Math.abs(y - b.y) > b.d / 2 + 1) continue
     visit(b.x, b.y, b.w / 2, b.d / 2, b.h)
@@ -813,9 +827,11 @@ export function walkingHeight(x: number, y: number, fromZ: number, parking?: Par
 }
 
 export function creekDepth(x: number, y: number) {
+  if (upstream(x)) return Math.min(1, Math.max(0, dam.pool - terrainHeight(x, y)))
   return Math.min(1, Math.max(0, bank(x) + 2 - Math.abs(y - creek(x))) * 0.5)
 }
 export function onBank(x: number, y: number) {
+  if (upstream(x)) return Math.abs(terrainHeight(x, y) - dam.pool) < 0.9
   return Math.abs(y + 26) < 35 && Math.abs(Math.abs(y - creek(x)) - bank(x)) < 4.8
 }
 function beach(x: number, y: number, z: number) {
@@ -823,15 +839,24 @@ function beach(x: number, y: number, z: number) {
 }
 
 export function naturalGround(x: number, y: number) {
+  if (upstream(x)) return Math.max(dam.pool, terrainHeight(x, y))
   return beach(x, y, terrainHeight(x, y) - creekDepth(x, y) || 0)
+}
+
+// Aircraft and boats meet the surface. A boot continues down the
+// surveyed lake bed or the same 1:2 grade as the exposed riverbank.
+export function streamBed(x: number, y: number) {
+  if (upstream(x)) return terrainHeight(x, y)
+  const bankDistance = Math.abs(y - creek(x)) - bank(x)
+  return beach(x, y, Math.max(-4, Math.min(0, -1 + 0.5 * bankDistance)))
 }
 
 export function ground(x: number, y: number, fromZ = Infinity) {
   if (fromZ >= span.h - .28 && Math.abs(y - span.y)<=span.d && Math.abs(x-span.x)<=span.w) return span.h
-  if (x <= dam.x + 7 && Math.abs(y - dam.y) < 46) {
-    if (x >= dam.x - 2) return Math.max(terrainHeight(x, y), dam.crest - Math.max(0, x - dam.x - 2) * 4.9)
-    return Math.max(dam.pool, terrainHeight(x, y))
-  }
+  if (upstream(x))
+    return pierAt(x, y)?.height ?? roofHeight(cottages, x, y) ?? cottagePorch(x, y, fromZ) ?? naturalGround(x, y)
+  if (x <= dam.x + 7 && Math.abs(y - dam.y) < 46)
+    return Math.max(terrainHeight(x, y), dam.crest - Math.max(0, x - dam.x - 2) * 4.9)
   if (inTown(x, y))
     for (const b of blocks) if (Math.abs(x - b.x) <= b.w / 2 && Math.abs(y - b.y) <= b.d / 2) return b.h
   for (const b of houses) {
@@ -968,7 +993,7 @@ function forest() {
         h = (4.5 + rand() * 7) * (1 - Math.min(0.4, z / 155))
       const key = Math.floor(x / 3) * 1024 + Math.floor(y / 3)
       if (
-        (x < dam.x + 20 && Math.abs(y - dam.y) < 52) ||
+        upstream(x) || (x < dam.x + 20 && Math.abs(y - dam.y) < 52) ||
         inTown(x, y) ||
         occupied.has(key) ||
         z > 84 ||
@@ -1005,6 +1030,37 @@ function forest() {
       }
       occupied.add(key)
       trees.push({ x, y, h, z, kind: z < 6 && h < 7.7 ? 2 : h > 9 ? 1 : 0 })
+    }
+  }
+  // A separate seed keeps every downstream tree and clearing intact.
+  // Break the timber into groups with bare ribs above the coves.
+  const seed = randomStream(2841)
+  for (let i = 0; i < 4200; i++) {
+    const cx = west + seed() * (dam.x - west)
+    const cy = (2 * seed() - 1) * (boundary + 40)
+    for (let j = 0; j < 9; j++) {
+      const x = cx + 48 * (seed() - 0.5), y = cy + 48 * (seed() - 0.5)
+      if (!upstream(x) || Math.abs(y) > boundary + 40) continue
+      const z = terrainHeight(x, y)
+      if (z < dam.pool + 1.17 || z > 88) continue
+      const key = Math.floor(x / 3.7) * 1024 + Math.floor(y / 3.7)
+      const shelter = Math.sin(0.037 * x - 0.046 * y) + Math.cos(0.053 * y + 0.017 * x) +
+        0.6 * Math.cos(0.18 * x - 0.119 * y)
+      if (occupied.has(key) || z > 54 + 15 * shelter || Math.abs(y - dam.y) < 52 && x > dam.x - 40) continue
+      if (Math.hypot(x - lakePad.x, y - lakePad.y) < 20 ||
+          cottages.some((c) => Math.abs(c.x - x) < buildings[c.id].width / 2 + 4 &&
+            Math.abs(c.y - y) < buildings[c.id].depth / 2 + 5) ||
+          walks.some(path => path.some(([a,b], k) => {
+            if (!k) return false
+            const dx = path[k-1][0] - a, dy = path[k-1][1] - b
+            const t = Math.min(1, Math.max(0, ((x-a)*dx + (y-b)*dy) / (dx*dx + dy*dy)))
+            return (x-a-t*dx)**2 + (y-b-t*dy)**2 < 3.6**2
+          }))) continue
+      if (Math.abs(terrainHeight(x + 2, y) - terrainHeight(x - 2, y)) > 2.64 ||
+          Math.abs(terrainHeight(x, y + 2) - terrainHeight(x, y - 2)) > 2.64) continue
+      occupied.add(key)
+      const h = (7 + 6.4 * seed()) * (1 - (z - 24) * 0.008)
+      trees.push({ x, y, z, h, kind: z < 32 && h < 8.6 ? 2 : h > 8 ? 1 : 0 })
     }
   }
   trees.push(practiceTree)

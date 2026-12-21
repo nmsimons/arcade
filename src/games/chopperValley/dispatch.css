@@ -4,7 +4,7 @@
   display: flex;
   overflow: auto;
   padding: clamp(14px, 3vw, 48px);
-  background: radial-gradient(ellipse at 75% 45%, #21433c, #102725 65%, #0c201f);
+  background: #102725;
   color: #fff7df;
   font: 15px/1.45 system-ui, sans-serif;
 }
@@ -228,8 +228,28 @@
   left: auto;
 }
 .valley-pin.north span {
+  right: auto;
   top: 18px;
   left: 0;
+}
+[data-valley='riverside'] [data-site='riverside'] span {
+  bottom: 5px;
+}
+[data-valley='riverside'] [data-site='bush-clinic'] span {
+  top: 7px;
+}
+[data-valley='riverside'] [data-site='stockyard'] span {
+  left: auto;
+  right: 2px;
+  top: 21px;
+}
+[data-valley='riverside'] [data-site='district-hospital'] span {
+  top: 22px;
+  left: -19px;
+}
+[data-valley='riverside'] [data-site='river-ferry'] span {
+  right: 2px;
+  bottom: 32px;
 }
 .valley-pin:is(:hover, :focus, [aria-pressed='true']) {
   z-index: 2;

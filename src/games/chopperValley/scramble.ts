@@ -49,7 +49,7 @@ export function faceSlope(p: Pilot, dt: number) {
     p.speed > 0.35 &&
     !p.turn &&
     x * p.vx + y * p.vy < -0.63 * steep * p.speed &&
-    (p.travel.scramble || (p.speed < 4.5 && Math.abs(p.turnRate) > 1.8))
+    (p.travel.scramble || (p.speed < 4.5 && Math.abs(p.turnRate) > 0.25))
   const transverse = Math.abs(x * p.vy - y * p.vx) / Math.max(0.4, steep * p.speed)
   const shallow = steep < (p.travel.scramble ? 1.02 : 1.17) + 0.167 * ease((transverse - 0.65) / 0.32)
   if (shallow || backing) {
@@ -59,11 +59,11 @@ export function faceSlope(p: Pilot, dt: number) {
       b = p.y + (0.88 * p.vy) / p.speed
     const drop = p.z - ground(a, b)
     if (drop < 0.84) {
-      // Open the downhill shoulder as the last boot takes the load.
-      // Both hands must be coming free before turning into a run.
+      // The hands come free before the last uphill boot. Ease into
+      // the turn as the slope runs out so that knee clears the face.
       if (backing) {
         const open = ease((0.84 - drop) / 0.3) * (1 - ease((p.travel.scramble?.weight ?? 0) / 0.61))
-        return turnTo(p, p.vx, p.vy, dt, open)
+        return turnTo(p, p.vx, p.vy, dt, open * (1 - ease(steep / 1.75)))
       }
       return
     }

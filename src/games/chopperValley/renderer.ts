@@ -7,9 +7,11 @@ import { roadShader } from './wattle/roadShader'
 import { tileStream } from './tileStream'
 import { groveStream } from './groveStream'
 import type { Region } from './region'
-import { bakeSurface, surfaceSize } from './surface'
+import { bakeSurface, surfaceHeight, surfaceOrigin, surfaceWidth } from './surface'
 import { bridge, trees } from './valley'
 import { LiveMesh, helicopter, landscape, treeMesh } from './geometry'
+import { lakeBuildings } from './lakeBuildings'
+import { dam, poolEdge } from './lake'
 import type { Flight } from './flight'
 import type { View } from './view'
 
@@ -17,6 +19,7 @@ import type { View } from './view'
 // for light, shadow projection and the shadow pass's cell bounds.
 const sunX = 0.022,
   sunY = -0.009
+const landscapeSize = 2048
 // Ten metres across the player, with the outer metre reserved for blending.
 const closeRadius = 5, closeSize = 1024
 const closeStep = (2 * closeRadius) / closeSize
@@ -72,6 +75,7 @@ layout(location=2) in float kind;
 layout(location=3) in vec4 instance;
 
 uniform vec3 roadEye;
+uniform float swimLevel;
 uniform vec2 projection,lightCenter,elevation;
 uniform float depthScale;
 uniform float radius;
@@ -112,7 +116,7 @@ void main(){
   // displacement so nearby crowns keep their shadows in the downwash.
   if(material==10 || (material==4 && instance.w!=1.)){
     vec2 offset=world.xy-craft.xy;
-    float h=material==10?max(0.,position.z):max(0.,position.z-2.)*.13;
+    float h=material==10?4.*fract(kind):max(0.,position.z-2.)*.13;
     float gust=sin(clock*1.6+world.x*.39+world.y*.28);
     float wash=downwash*(1.-smoothstep(3.,12.,length(offset)))*(1.-smoothstep(4.,16.,abs(world.z-craft.z)));
     world.xy+=h*h*(vec2(.055+.038*wind,.045)*gust+wash*offset*.065);
@@ -122,6 +126,14 @@ void main(){
   if(instance.w!=1.)color*=mix(vec3(.76,.89,.99),vec3(1.21,1.1,.87),variation);
   vec3 d=world-center;
   vec2 plane=cameraPlane(d.xy);
+  // Refract just the swimmer into the top of the water. Retain the
+  // original body for lighting, depth order and both shadow passes.
+  if(!depth && material==26 && swimLevel>=-1. && distance(world.xy,roadEye.xy)<1.65){
+    vapor.z=swimLevel-world.z;
+    float under=max(0.,vapor.z+.014);
+    d.z+=.988*under;
+    plane.y+=.57*under*elevation.y/max(.55,elevation.x);
+  }
   vec3 cam=vec3(plane.x,plane.y*elevation.x-d.z*elevation.y,-plane.y*elevation.y-d.z*elevation.x);
   // A ground-level view otherwise sees peaks hundreds of
   // metres behind the driver. Keep the foreground terrain continuous,
@@ -157,6 +169,7 @@ const fragment = `#version 300 es
 precision highp float;
 precision highp sampler2DShadow;
 uniform sampler2DShadow shadowMap, closeMap;
+uniform bool visibilityProbe;
 uniform vec3 closeLight;
 uniform sampler2D grain,surface,brushes;
 uniform vec2 lightCenter,elevation;
@@ -177,12 +190,35 @@ ${dirtDetail}
 void main(){
   // The screen Y flip makes the upper side of the terrain clockwise.
   if(material==11 && gl_FrontFacing)discard;
+  if(visibilityProbe){
+    // An edge-on triangle can extrapolate metres past its surface at
+    // a single MSAA sample, even through a solid roof. Ignore only
+    // these unstable depth hits. An ordinary exposed pixel still counts.
+    vec3 span=fwidth(world);
+    if(dot(span,span)>16. || (material==26 && vapor.z>1.02))discard;
+    pixel=vec4(0.);
+    return;
+  }
   // The close depth range is reserved for the occlusion reveal.
   // A dock may cover the swimmer, but water must cover submerged limbs.
-  if(material==26 && world.z < -1. && gl_FragCoord.z < .1)discard;
+  if(material==26 && gl_FragCoord.z < .1){
+    float level=-1.;
+    #ifndef LARGE_REGION
+    if(world.x<${poolEdge}.)level=${dam.pool}.;
+    #endif
+    if(world.z<level)discard;
+  }
   if(material==13){
     float mask=max(0.,1.-dot(vapor.xy,vapor.xy));
     pixel=vec4(color,mask*mask*vapor.z);
+    return;
+  }
+  // Blend over the actual colour of the water so pale shallows
+  // show through a wet boot. Light falls away in flat steps.
+  if(material==26 && vapor.z>0.){
+    if(vapor.z>1.02)discard;
+    float tint=vapor.z>.62?.16:vapor.z>.25?.34:.55;
+    pixel=vec4(vec3(.012,.086,.138)+.27*color,tint);
     return;
   }
   vec3 n=-normalize(cross(dFdx(world),dFdy(world)));
@@ -194,7 +230,7 @@ void main(){
   bool land=material==1||material==11||material==19||material==20||material==21;
   bool ground=land||material==3||((material==0||material==9)&&world.z<.2);
   vec2 soil=vec2(0.);
-  if(ground)soil=texture(surface,uv/${surfaceSize}.+.5).rg;
+  if(ground)soil=texture(surface,(uv+vec2(${surfaceOrigin}.,${surfaceHeight / 2}.))/vec2(${surfaceWidth}.,${surfaceHeight}.)).rg;
   ${groundShader}
   if(ground)c*=1.-vec3(.5,.425,.34)*soil.r;
   ${waterShader}
@@ -205,11 +241,41 @@ void main(){
     c+=vec3(.078,.109,.127)*smoothstep(.45,.95,angle);
   }
   vec3 eye=world-viewer;
-  float direct=max(0.,dot(n,normalize(vec3(sunSlope,1.))));
+  vec3 ray=vec3(sunSlope,1.);
+  float direct=max(0.,dot(n,normalize(ray)));
   vec3 samplePos=sun(world)*.5+.5;
-  samplePos.z-=.00019+(.0004+radius*.000006)*(1.-direct);
-  if(material==11)samplePos.z-=radius*.000009;
-  float lit=texture(shadowMap,samplePos);
+  float landscapeBias=.00019+(.0004+radius*.000006)*(1.-direct);
+  if(material==11)landscapeBias+=radius*.000009;
+  bool prop=material==0 || material==3;
+  bool rockSide=material==14;
+  bool solid=material==8 || rockSide;
+  if(prop || material==4 || solid || material==11 || material==12 || material==20){
+    // The bilinear comparison can reach one texel uphill on both axes.
+    // Only terrain needs the extra range for near-vertical cliffs.
+    const float size=${landscapeSize}.;
+    float rise=abs(n.x)+abs(n.y);
+    if(rockSide)rise*=1.5; // Include the half-texel offsets below.
+    float minIncidence=material==11?.055:.16;
+    if(material==4){
+      // A whole texel can reach through the next bough. Use the actual
+      // distance to the uphill corner of the four filtered samples.
+      vec2 f=fract(samplePos.xy*size-.5);
+      // Leave a small margin for rasterisation and depth rounding.
+      rise=dot(n.xy,f)+max(-n.x,0.)+max(-n.y,0.)+.05;
+      minIncidence=.09;
+    }
+    float slope=rise/max(minIncidence,abs(dot(n,ray)));
+    landscapeBias=max(landscapeBias,radius*slope/(size*sunDepth));
+  }
+  samplePos.z-=landscapeBias;
+  float lit;
+  if(rockSide){
+    // A diagonal ledge projects a staircase down the steep face below.
+    // Average four half-texel offsets without softening the landing surface.
+    vec3 d=vec3(.5,-.5,0.)/${landscapeSize}.;
+    lit=.25*(texture(shadowMap,samplePos+d.xxz)+texture(shadowMap,samplePos+d.xyz)+
+             texture(shadowMap,samplePos+d.yxz)+texture(shadowMap,samplePos+d.yyz));
+  }else lit=texture(shadowMap,samplePos);
   // Do not smear a clamped edge texel over distant slopes outside the shadow atlas.
   float edge=max(abs(samplePos.x-.5),abs(samplePos.y-.5));
   lit=mix(lit,1.,smoothstep(.47,.499,edge));
@@ -233,11 +299,11 @@ void main(){
   // Grazing sunlight contributes almost nothing on upright panels.
   // A single shadow texel from a rail can otherwise cover a whole door.
   if(material==5 || material==6)lit=mix(.94,lit,smoothstep(.12,.55,direct));
-  // Vertical faces mostly receive skylight. Suppress grazing self-shadow
-  // stripes on the foliage and keep deep verandas warm enough to read.
-  if(material==0)lit=mix(.34+.48*lit,lit,smoothstep(.04,.32,direct));
+  // Upright posts, ladders and crates receive mostly skylight. Fade out
+  // the unstable grazing comparison while retaining shadows on their tops.
+  if(prop)lit=mix(.68,lit,smoothstep(.04,.32,direct));
   if(material==4)lit=mix(.57,lit,smoothstep(.02,.39,direct));
-  if(material==8)lit=mix(.52,lit,smoothstep(.02,.45,direct));
+  if(solid)lit=mix(.52,lit,smoothstep(.02,.45,direct));
   // A hat brim or a thin bed rail covers several shadow samples on
   // a vertical face. Keep skylight independent of that overhead mask.
   // Faces still turn away from the sun, and cast full shadows on land.
@@ -279,7 +345,7 @@ void main(){
 }`
 
 export function createRenderer(gl: WebGL2RenderingContext, region?: Region) {
-  const tiles = region && tileStream(gl, region)
+  const tiles = tileStream(gl, region ?? lakeBuildings)
   const defines = region ? '\n#define LARGE_REGION' : ''
   function link(fs: string, vs = vertex) {
     const program = gl.createProgram()
@@ -306,6 +372,7 @@ export function createRenderer(gl: WebGL2RenderingContext, region?: Region) {
       lens: u('lens'),
       depthScale: u('depthScale'),
       roadEye: u('roadEye'),
+      swimLevel: u('swimLevel'),
       elevation: u('elevation'),
       azimuth: u('azimuth'),
       center: u('center'),
@@ -317,6 +384,7 @@ export function createRenderer(gl: WebGL2RenderingContext, region?: Region) {
       viewer: u('viewer'),
       depth: u('depth'),
       aircraftStart: u('aircraftStart'),
+      visibilityProbe: u('visibilityProbe'),
     }
   }
   const shadow = link('#version 300 es\nflat in highp int material;void main(){if(material==7||material==13)discard;}')
@@ -393,8 +461,7 @@ void main(){
   gl.activeTexture(gl.TEXTURE2)
   gl.bindTexture(gl.TEXTURE_2D, surface)
   const marks = region ? new Uint8Array(2) : bakeSurface()
-  const extent = region ? 1 : surfaceSize
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, extent, extent, 0, gl.RG, gl.UNSIGNED_BYTE, marks)
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, region ? 1 : surfaceWidth, region ? 1 : surfaceHeight, 0, gl.RG, gl.UNSIGNED_BYTE, marks)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
   for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE)
   gl.generateMipmap(gl.TEXTURE_2D)
@@ -427,7 +494,7 @@ void main(){
     }
     return { frame, size, dispose }
   }
-  const landscapeMap = depthTarget(gl.TEXTURE1, 2048)
+  const landscapeMap = depthTarget(gl.TEXTURE1, landscapeSize)
   if (!landscapeMap) throw Error('Depth buffer unavailable')
   // Undefined until needed. A failed allocation leaves this null so a
   // constrained device can keep flying without retrying every frame.
@@ -577,9 +644,11 @@ void main(){
     gl.depthFunc(gl.EQUAL)
     const slot = queries[(head + pending++) % queries.length]
     slot.time = time
+    gl.uniform1i(valley.visibilityProbe, 1)
     gl.beginQuery(gl.ANY_SAMPLES_PASSED, slot.query)
     gl.drawArrays(gl.TRIANGLES, first / 5, (end - first) / 5)
     gl.endQuery(gl.ANY_SAMPLES_PASSED)
+    gl.uniform1i(valley.visibilityProbe, 0)
     gl.depthFunc(gl.LEQUAL)
     gl.depthMask(true)
     gl.colorMask(true, true, true, true)
@@ -595,7 +664,7 @@ void main(){
       const mode = v.firstPerson || f.crash ? '' : f.pilot.mode
       const transparency = visibility(f, mode)
       const revealRoom = v.firstPerson ? 1 : f.rooms?.reveal?.(f, v, transparency) ?? f.rooms?.focus ?? 0
-      const visible = tiles?.visible(v, f.rooms?.showing)
+      const visible = tiles.visible(v, f.rooms?.showing)
       gather(v)
       const live = helicopter(f, wind, v, stream, gl.drawingBufferWidth / v.w)
       const opaque = stream.solidLength
@@ -676,6 +745,7 @@ void main(){
           gl.uniform1i(closeSampler, actorMap ? 4 : 1)
           gl.uniform3f(closeLight, closeX, closeY, actorMap ? strength : 0)
           gl.uniform3f(pass.roadEye, p.x, p.y, f.region || v.firstPerson ? 0 : p.focus)
+          gl.uniform1f(pass.swimLevel, p.bed || p.travel.mode === 'swim' || p.travel.hold?.fromWater ? p.travel.waterZ : -2)
           gl.uniform3f(pass.viewer, px, py, pz)
           gl.uniform1i(pass.aircraftStart, 0x7fffffff)
           gl.uniform3f(pass.center, v.centerX, v.centerY, v.centerZ)
@@ -686,7 +756,7 @@ void main(){
           gl.uniform1f(pass.depthScale, v.firstPerson ? 0.075 : lens * 0.18 + v.overhead / 1550)
           gl.uniform2f(pass.projection, (2 * v.zoom) / v.w, (-2 * v.zoom) / v.h)
         }
-        if (visible) for (const t of visible) {
+        for (const t of visible) {
           if (t.landing !== undefined && t.landing !== upstairs) continue
           // The horizon can extend kilometres past the shadow footprint.
           if (depth && (t.left - sunX * t.hi > lightX + radius + 1 || t.right - sunX * t.lo < lightX - radius - 1 ||
@@ -750,6 +820,13 @@ void main(){
         bind(actor)
         if (!depth) {
           gl.enable(gl.BLEND)
+          // Only the nearest submerged face should tint the water.
+          // The tiny depth prepass is local to a wet pilot.
+          if (!v.firstPerson && f.pilot.bed && stream.pilotEnd > stream.bodyStart) {
+            gl.colorMask(false, false, false, false)
+            gl.drawArrays(gl.TRIANGLES, stream.bodyStart / 5, (stream.pilotEnd - stream.bodyStart) / 5)
+            gl.colorMask(true, true, true, true)
+          }
         }
         const endSolid = rooftop ? stream.aircraftStart : depth ? stream.shadowLength : opaque
         // The moving entrance leaves belong only to the ground storey.
@@ -770,7 +847,7 @@ void main(){
           blendSurface(crossing.start, crossing.end - crossing.start, 1 - reveal)
           bind(actor)
         }
-        if (!depth && tiles?.exterior && revealRoom < 1) {
+        if (!depth && tiles.exterior && revealRoom < 1) {
           // Fade just the occupied building. The depth prepass keeps the
           // roof, chimney, windows and inner walls from stacking opacity.
           const {buffer,first,count}=tiles.exterior
@@ -810,7 +887,7 @@ void main(){
       gl.deleteBuffer(actor)
       gl.deleteBuffer(instances)
       for (const s of species) gl.deleteBuffer(s.buffer)
-      tiles?.dispose()
+      tiles.dispose()
       stairs?.dispose()
       gl.deleteBuffer(terrain)
       gl.deleteProgram(sky.program)

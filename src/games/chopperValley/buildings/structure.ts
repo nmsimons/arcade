@@ -1,6 +1,6 @@
 import { Mesh } from '../geometry.ts'
 import type { Point } from '../flight.ts'
-import { door, palette, type Building } from './inventory.ts'
+import { canopyPosts, door, palette, type Building } from './inventory.ts'
 
 export const cream = 0xf8ebca,
   glass = 0x274453,
@@ -123,7 +123,7 @@ export function roof(
 ) {
   if (kind === 'flat') {
     m.box(-w / 2 - 0.1, -d / 2 - 0.1, h - 0.19, w + 0.2, d + 0.2, 0.19, metal)
-    m.sheet(-w / 2, -d / 2, h + 0.012, w, d, metal)
+    m.sheet(-w / 2, -d / 2, h + 0.003, w, d, metal)
     for (const s of [-1, 1]) {
       m.box(-w / 2 - 0.11, (s * d) / 2 - 0.115, h - 0.12, w + 0.22, 0.23, 0.44, stone)
       m.box((s * w) / 2 - 0.115, -d / 2, h - 0.12, 0.23, d, 0.44, stone)
@@ -189,10 +189,7 @@ export function canopy(
   })
   for (const side of [-1, 1]) beam(m, [(side * w) / 2, 0, h], [(side * w) / 2, d, low], 0.07, steel)
   if (!posts) return
-  const count = Math.max(2, Math.ceil(w / 4) + 1)
-  for (let i = 0; i < count; i++) {
-    const x = (w / 2 - 0.2) * ((2 * i) / (count - 1) - 1)
-    if (Math.abs(x) < 0.7) continue
+  for (const x of canopyPosts(w)) {
     m.box(x - 0.08, d - 0.32, 0, 0.16, 0.16, low - 0.07, cream)
     m.box(x - 0.14, d - 0.38, 0, 0.28, 0.28, 0.47, stone)
     for (const s of [-1, 1])

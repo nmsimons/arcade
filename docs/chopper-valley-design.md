@@ -34,9 +34,9 @@ To shut down, land, come to a stop and lower collective fully. Hold **LB / L1** 
 
 Release **RT / R2** or hold **S** to lower collective and keep the rotor turning as you descend. Steer towards the pad. When the flare cue appears, squeeze **RT / R2** or hold **W** to spend rotor speed slowing the descent. The keyboard cue comes earlier to allow for the slower rise in collective. Check the landing rate and drift, then let the blades stop before restarting.
 
-Try the [building walkthrough](chopper-valley-buildings.md#walk-through-a-building) at `/dev/chopper-valley/?inside#chalet`. Walk in with WASD and start **NPC tour** to watch a crew member enter independently. Wattle uses these same plans in live play. Riverside still uses the original buildings.
+Try the [building walkthrough](chopper-valley-buildings.md#walk-through-a-building) at `/dev/chopper-valley/?inside#chalet`. Walk in with WASD and start **NPC tour** to watch a crew member enter independently. Wattle and the cottages above Riverside’s dam use these plans in live play. The rest of Riverside keeps its original buildings.
 
-Fly with **left stick for cyclic**, **right stick left and right for pedals** and **RT / R2 for collective**. The camera settles behind the chopper as you pick up speed. Click the right stick **(R3)** or press **O** to ease into a straight-down view. Press again to return. Squeeze halfway for a gentle empty takeoff, or about three quarters with three passengers. Ease off slightly to descend. Releasing the trigger completely sets collective to zero, even with passengers. After pausing, release the controls and squeeze back to the previous setting to take over. Hold **LT / L2** and move the right stick to look around.
+Fly with **left stick for cyclic**, **right stick left and right for pedals** and **RT / R2 for collective**. Push the right stick forward to see farther ahead or pull it back to look down. Release the stick to keep that angle through climbs and speed changes. Each flight starts at 35°. Use **Tilt preset** in the pause menu to switch between 35° and 45°. The camera settles behind the chopper as you pick up speed. Click the right stick **(R3)** or press **O** to ease into a straight-down view. Press again to return. Squeeze halfway for a gentle empty takeoff, or about three quarters with three passengers. Ease off slightly to descend. Releasing the trigger completely sets collective to zero, even with passengers. After pausing, release the controls and squeeze back to the previous setting to take over. Hold **LT / L2** and move the right stick to look around.
 
 Hold **X / □** and tap **Y / △**, or press **M**, to cycle through the landing sites and the unmarked setting. Try lifting off, turning over the creek and landing on the mill. Check the touchdown speed and drift. Repeat with a west wind or a full cabin.
 
@@ -52,9 +52,11 @@ Pull the left stick down or hold **S** to descend. Centre the stick or release t
 
 On foot **A / ×** or **Space** jumps. Hold for more height. Run at the low rail by the pickup and jump to vault it. On the original map, land at Mill roof and look for the gold rail tips beside the loading bay. Press **A / ×** or **E** to take the ladder, then move up or down. Try stopping between rungs, reversing and stepping back onto the roof. Jump to push off or use **B / ○** or **Q** to drop.
 
+At [Lake shore](/chopper-valley/riverside?start=lake-shore), step out and walk down the gravel beach in front of the helicopter. The boots follow the lake bed and the water slows each stride. At about a metre deep the pilot pushes off into breaststroke. Use the movement stick or WASD to steer, release to tread water, or tap **A / ×** or **Space** for an extra kick. Swim into the end of a dock and keep pressing towards the planks to climb out.
+
 Use **E** or **A / ×** beside the red medical bag. Take it to either rear slider, stow it, board and lift off. The hover mark changes with the load. After landing, stand a step aft of the cockpit to unload. Use the same button to set it down on clear ground.
 
-The rust-coloured pickup beside Riverside carries the same bag. Stow it at the tailgate and board at either cab door. Steer with **left stick** or **A / D**, drive and reverse with **RT / LT** or **W / S**, brake with **B** or **Space**. Stop before getting out. Return to the tailgate for the bag.
+The rust-coloured pickup beside Riverside carries the same bag. Stow it at the tailgate and board at either cab door. Steer with **left stick** or **A / D**, drive and reverse with **RT / LT** or **W / S**, brake with **B** or **Space**. The pickup camera stays at 15° for a long view up the road. Move the right stick sideways to orbit. Vertical stick movement has no effect while driving. Stop before getting out. Return to the tailgate for the bag.
 
 The pickup keeps full steering lock up to 100 km/h. Use small inputs to hold a line. Hold the throttle and throw the stick hard over to swing the tail out. Steer into the slide to catch it, or hold opposite lock to flick the tail the other way.
 
@@ -91,6 +93,7 @@ At the clinic the skids settle beside a waiting stretcher. The crew rolls it ins
 | Raise / lower collective | Squeeze / ease off RT or R2 | W / S |
 | Cyclic, relative to the nose | Left stick | Arrow keys |
 | Left / right pedal | Right stick left / right | A / D |
+| Look ahead / down in flight | Right stick forward / back | — |
 | Enter or exit a vehicle | Y / △ | E |
 | Toggle overhead view | Click right stick (R3) | O |
 | Toggle auto-hover | RB / R1 | H |
@@ -133,7 +136,7 @@ The hook and load swing in three dimensions. A slack line exerts no pull. A taut
 
 Keep [The Crossing's orthographic projection](../src/games/urbanFire/crossing/camera.ts). In **Follow**, let the nose lead each turn. Ease the camera behind it along the shortest arc, leaving about 20° of lag at full pedal. The pilot can back away from a roof or slide sideways along the creek without swinging the view. Keep cyclic relative to the fuselage in both views.
 
-Start 35° above the ground. As forward speed builds, lower the view towards 22° at low cruise and leave more room ahead of the nose. Keep a higher angle for sideways and reversing approaches. Let altitude and horizontal speed independently widen the frame. At 35 m/s just above the creek, show at least two seconds of ground ahead. Pull back quickly on acceleration, then ease into the close view as the pilot slows near the ground. For close work, ease the camera directly overhead and centre the aircraft. Keep tracking speed and heading so returning to Follow is one continuous movement, even if the pilot turns or brakes during the switch. Never chase a swinging load with the camera. **Pause → View → Fixed** keeps the original 45° diagonal across the valley for comparison.
+Start 35° above the ground. Keep the angle the pilot sets through acceleration, braking and climbs. Lift the camera temporarily when a ridge blocks the aircraft. As forward speed builds, leave more room ahead of the nose. Let altitude and horizontal speed independently widen the frame. At 35 m/s just above the creek, show at least two seconds of ground ahead. Pull back quickly on acceleration, then ease into the close view as the pilot slows near the ground. For close work, ease the camera directly overhead and centre the aircraft. Keep tracking speed and heading so returning to Follow is one continuous movement, even if the pilot turns or brakes during the switch. Never chase a swinging load with the camera. **Pause → View → Fixed** keeps the original 45° diagonal across the valley for comparison.
 
 - **Where am I pointing?** A broad orange nose, dark wraparound glass and a white striped tail read through the turning blades. Repeat the nose direction as a small wedge on the surface directly below the mast. A thin arrow shows actual drift and shrinks to a dot at rest. Both use the same projection as the terrain and fade on fast, low passes when they would cover the tail.
 - **What's under me?** Use the near-noon shadow directly beneath the aircraft and rotor wash to read height. Leave the space between the helicopter and the ground clear. Measure skid clearance straight down beneath the mast to terrain, water, a roof or a bridge deck. Use that same clearance for zoom and the altitude instrument. Show the reading immediately and ease the camera across sudden changes in surface height. Fade foreground foliage that hides the aircraft or work site. Keep the silhouettes of collision hazards visible.
@@ -155,7 +158,7 @@ On a prepared site like the pump house, grapple the eye of the basket on site. F
 
 ### The free-flight valley
 
-The airspace spans 1,488 m on each axis. Full lift is available to 150 m above the valley floor. Climb fades progressively above that. The clearance instrument measures the distance to the local surface, so expect a lower reading crossing the lookout shelf at the same altitude. Ridges and the upstream dam close the valley. In gaps, ease away outward momentum without warning or resetting the pilot. Terrain, trees and buildings still make contact.
+Riverside spans 2,288 m east to west and 1,488 m north to south. Full lift is available to 150 m above the valley floor. Climb fades progressively above that. The clearance instrument measures the distance to the local surface, so expect a lower reading crossing the lookout shelf or the raised lake at the same altitude. Ridges surround the reservoir west of the dam. In gaps, ease away outward momentum without warning or resetting the pilot. Terrain, trees and buildings still make contact.
 
 **Let the pilot fly out of a mistake.** Glance off the mill and keep sliding along its wall. Catch a skid and feel the airframe rock back. A dip in the creek throws spray and leaves a moment to climb out. Leaves, grit and sparks show where the aircraft touched. Only a severe impact or a sustained dunk ends free flight. Keep the camera on the aircraft through the fall, bounce and rotor spin-down. Leave the wreck visible above **Reset to Riverside**.
 
@@ -165,7 +168,7 @@ Hold **X / □** or **C** for the valley chart. Tap **Y / △** with the chart o
 
 **Give every object a job.** At Riverside the fuel tank needs a pump, a hose, a protected apron and a route to the aircraft. The dock needs a boat, a mooring, a way ashore. Test new places in the same way. During a flyover you should be able to tell who works here, what arrives and what leaves.
 
-- **Follow the water.** The dam feeds the turbine hall by twin penstocks. Downstream the launch crew work out of Riverside. A ferry waits at the end of the eastern road.
+- **Follow the water.** Fly upstream past the turbine hall and over the dam. The islands split the lake into two reaches. Look for three docks and two small groups of cottages facing one another across the water. Downstream the launch crew work out of Riverside. A ferry waits at the end of the eastern road.
 - **Follow the timber.** From the northern logging camp, take the haul road to the sawmill. Look for the stack ends, kiln roof lights and dust collector. A cross-braced lookout sits above the tree line on a 42 m shelf.
 - **Follow the harvest.** The orchard and hay strips lead to packing sheds, the header tank, stockyards and the southern muster. The small clinic beside the orchards feeds the district hospital. Look for matching green crosses and ambulance markings.
 - **Follow Main Street.** Bread ovens need flues. The produce store needs refrigeration. Both take deliveries on the rear service lane. Across the crossing are the hotel, flats, fire appliances and coach bays. The hospital lift house leaves the centre of the 16 m roof clear.

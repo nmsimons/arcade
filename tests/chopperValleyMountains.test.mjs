@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { landscape } from '../src/games/chopperValley/geometry.ts'
 import { extent, terrainHeight } from '../src/games/chopperValley/relief.ts'
 import { trees } from '../src/games/chopperValley/valley.ts'
+import { dam, upstream, west } from '../src/games/chopperValley/lake.ts'
 
 test('both halves of each mountain cell match the collision survey inside the flight area', () => {
   let triangles = 0
@@ -12,7 +13,7 @@ test('both halves of each mountain cell match the collision survey inside the fl
       if (a[i + 4] !== 11) continue
       const x = (a[i] + a[i + 5] + a[i + 10]) / 3
       const y = (a[i + 1] + a[i + 6] + a[i + 11]) / 3
-      if (Math.max(Math.abs(x), Math.abs(y)) >= extent) continue
+      if (x < west || Math.max(x, Math.abs(y)) >= extent) continue
       const z = (a[i + 2] + a[i + 7] + a[i + 12]) / 3
       assert.ok(Math.abs(z - terrainHeight(x, y)) < 0.0001, 'height mismatch at ' + [x, y])
       triangles++
@@ -22,7 +23,7 @@ test('both halves of each mountain cell match the collision survey inside the fl
 })
 
 test('mountain conifers stay rooted in the same terrain as their shadows', () => {
-  const high = trees.filter((t) => t.z > 12)
+  const high = trees.filter((t) => t.z > 12 + (upstream(t.x) ? dam.pool : 0))
   assert.ok(high.length > 100)
   for (const t of high) {
     assert.equal(t.z, terrainHeight(t.x, t.y))

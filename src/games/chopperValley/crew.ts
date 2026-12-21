@@ -1,6 +1,6 @@
 import type { Cord } from './cord.ts'
 import { hangingLines, swingLine } from './swing.ts'
-import type { ContactPlane } from './valley.ts'
+import { pads, type ContactPlane } from './valley.ts'
 import type { View } from './view.ts'
 import { inFrame, localScale } from './visibility.ts'
 import type { Outfit } from './staff.ts'
@@ -9,12 +9,12 @@ import { ladderFrame, rope, type Line } from './access.ts'
 // with the profile plane along the walk and the third axis across the body.
 import { limbOnBend, limbReach } from '../jumping/limbPose.ts'
 import type { Point, Flight } from './flight.ts'
-import { LiveMesh, Mesh } from './geometry.ts'
+import { LiveMesh, Mesh, padInset, padPaint } from './geometry.ts'
 import { form } from './forms.ts'
 import { flightSuit } from './flightSuit.ts'
 import { pilotPose } from './footwork.ts'
 import { pilotId } from './pilot.ts'
-import { bentKnee, ease, patrol, plant, spineFrame } from './gait.ts'
+import { ankleHeight, bentKnee, ease, patrol, plant, spineFrame } from './gait.ts'
 
 const navy = 0x233745,
   sole = 0x2b2424,
@@ -230,6 +230,7 @@ export type BoardingPose = {
 }
 
 type CrewView = Pick<Flight, 'x' | 'y' | 'z' | 'time' | 'crash'> & {
+  region?: Flight['region']
   pilot: Pick<Flight['pilot'], 'x' | 'y' | 'z' | 'focus'>
 }
 
@@ -348,8 +349,20 @@ function worker(
   // The feet stay in the world. Loading a jump or braking over
   // the heels moves the whole pelvis relative to those anchors.
   const hipX = pose?.hipX ?? 0
-  const left = plant(routeGait, -1, sway, hipTurn, pose?.foot?.(-1), action?.hipRoll, hipX)
-  const right = plant(routeGait, 1, sway, hipTurn, pose?.foot?.(1), action?.hipRoll, hipX)
+  const pad = !frame && gait && pose?.foot &&
+    (f.region?.pads ?? pads).find(p => Math.abs(p.x - x) < 12 && Math.abs(p.y - y) < 12 && Math.abs(p.z - z) < 0.01)
+  function footprint(side: number) {
+    const step = pose?.foot?.(side)
+    if (!step || !pad) return step
+    // Sample each planted boot independently. Lifting the whole rig at
+    // the rim would move the supporting foot before it leaves the grass.
+    const dx = x - pad.x + c * step.x - s * step.y
+    const dy = y - pad.y + s * step.x + c * step.y
+    const onDeck = ease((padInset(pad, dx, dy) + 0.11) / 0.22)
+    return { ...step, clearance: step.clearance + onDeck * padPaint }
+  }
+  const left = plant(routeGait, -1, sway, hipTurn, footprint(-1), action?.hipRoll, hipX)
+  const right = plant(routeGait, 1, sway, hipTurn, footprint(1), action?.hipRoll, hipX)
   const desired = pose?.hips ?? gait?.height ?? 0.976 - 0.009 * (rest / 0.045) ** 2
   // Ease the pelvis down just before either knee reaches full extension.
   const reach = Math.min(left.reach, right.reach)
@@ -448,19 +461,43 @@ function worker(
       )
     m.stamp(mesh)
   }
-  for (const { side, foot, fx, fy, pitch, level, base, height, ankle, hip, across, up } of [left, right]) {
+  for (const leg of [left, right]) {
+    const { side, fx, fy, ankle, hip, across, up, lift, slope } = leg
     hip[2] += hips
-    const knee = bentKnee(hip, ankle, side, fy, pose?.kneeOut)
+    // The last uphill boot still bears weight as the shoulders turn
+    // downhill. Open that knee over the turned toe until the leg extends.
+    let out = pose?.kneeOut ?? 0
+    if (slope > 0.12) {
+      const high = ease((ankle[2] - hip[2] + 0.82) / 0.35)
+      const turn = ease((side * fy - 0.08) / 0.53)
+      out = Math.max(out, high * ease((slope - 0.12) / 0.65) * (0.84 + 3.4 * turn))
+    }
+    const knee = bentKnee(hip, ankle, side, fy, out)
     bone(kit.thigh, hip, knee)
     bone(kit.shin, knee, ankle)
+    // When the heel comes up behind a folded knee, let the toes trail
+    // the shin. Turn about the solved ankle only while clear of the ground.
+    let { pitch, level } = leg
+    if (lift > 0) {
+      const dx = knee[0] - ankle[0], dy = knee[1] - ankle[1], dz = knee[2] - ankle[2]
+      const forward = dx * fx + dy * fy
+      const fold = (forward * level + dz * pitch) / Math.hypot(dx, dy, dz)
+      if (fold > 0.38 && forward > 0) {
+        const angle = Math.atan2(pitch, level)
+        const limit = Math.atan2(dz, forward) - 1.11
+        const bend = ease((fold - 0.38) / 0.35) * ease(lift / 0.175) * ease(forward / 0.16)
+        pitch = Math.sin(angle + (limit - angle) * bend)
+        level = Math.cos(angle + (limit - angle) * bend)
+      }
+    }
     m.transform = ([a, b, h]) => {
-      const vertical = h * up + b * across
-      const lateral = b * up - h * across
-      const front = base + a * level - vertical * pitch
+      const vertical = (h - ankleHeight) * up + b * across
+      const lateral = b * up - (h - ankleHeight) * across
+      const front = a * level - vertical * pitch
       return place(
-        foot.x + fx * front - fy * lateral,
-        foot.y + fy * front + fx * lateral,
-        height + vertical * level + a * pitch,
+        ankle[0] + fx * front - fy * lateral,
+        ankle[1] + fy * front + fx * lateral,
+        ankle[2] + vertical * level + a * pitch,
       )
     }
     if (i === pilotId + 60 && m instanceof LiveMesh) {
@@ -567,13 +604,12 @@ function worker(
       const pull = pose.elbowDown ?? 0
       const recovery = pose.recovery ?? 0
       const flare = pose.elbowOut ?? 0
-      // The recovering swimmer leads with a high elbow, then rolls it
-      // back into the water as the palm presses down.
-      const clear = recovery * ease((goal[2] - root[2] + 0.38) / 0.42)
+      // In breaststroke the elbows stay wide while the hands come
+      // together. Never carry a sleeve over the back of the helmet.
       const pole = [
-        -0.6 + 0.43 * pull + 0.43 * clear - 0.61 * flare,
-        -0.48 - 0.52 * pull + 1.51 * clear,
-        (0.86 - 0.51 * pull - 0.44 * clear + 1.13 * flare) * side,
+        -0.6 + 0.43 * pull + 0.183 * recovery - 0.61 * flare,
+        -0.48 - 0.52 * pull + 0.526 * recovery,
+        (0.86 - 0.51 * pull + 0.14 * recovery + 1.13 * flare) * side,
       ]
       if (weight < 1) {
         const rimX = goal[0],

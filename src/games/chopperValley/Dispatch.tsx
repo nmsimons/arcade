@@ -5,6 +5,7 @@ import { KeyboardDialog } from '../hardVacuum/KeyboardDialog'
 import { cruiseSpeed } from './flight'
 import { departureChart } from './riversideChart'
 import { boundary, pads } from './valley'
+import { mapCenter, mapRadius } from './relief'
 import { chart } from './wattle/chart'
 import { survey, grove, tileSize } from './wattle/survey'
 import { rooms } from './wattle/rooms'
@@ -49,7 +50,8 @@ const riversideNotes: Record<string, string> = {
   'Fire lookout': 'From the high pad, look southeast across the mill and the river to the hangar.',
   Stockyard: 'Head north for Riverside or fly south over the paddocks to South muster.',
   'District hospital': 'The rooftop pad overlooks town. Follow the river west to the bridge and Riverside.',
-  'Dam works': 'Start at the western end of the valley. Follow the water downstream towards the mill.',
+  'Dam works': 'Fly west over the spillway to reach the lake, or follow the river east towards the mill.',
+  'Lake shore': 'Start by the cottages on the north shore. Follow the path down to the docks or fly east through the pass to the dam.',
   'Logging camp': 'Fly south over the timber country to reach the mill and the bridge.',
   'South muster': 'Cross the southern paddocks towards the stockyard. Riverside lies just beyond it.',
   'River ferry': 'Follow the river upstream from the eastern end of the valley. The hospital roof marks the town.',
@@ -58,12 +60,14 @@ const riversideNotes: Record<string, string> = {
 const wattle = { ...survey, rooms, chart, grove, tile, tileSize }
 const valleys = [
   {
-    id: 'riverside', name: 'Riverside', image: riversideImage, boundary, chart: departureChart,
+    id: 'riverside', name: 'Riverside', image: riversideImage, chart: departureChart,
+    center: mapCenter, radius: mapRadius, depth: boundary,
     sites: pads.map(p => ({ ...p, id: p.name.toLowerCase().replaceAll(' ', '-'), note: riversideNotes[p.name] })),
     scale: 200, region: undefined,
   },
   {
-    id: 'wattle', name: survey.name, image: wattleImage, boundary: survey.boundary, chart,
+    id: 'wattle', name: survey.name, image: wattleImage, chart,
+    center: 0, radius: survey.boundary, depth: survey.boundary,
     sites: wattlePads.map(p => ({ ...p, note: wattleNotes[p.id] })),
     scale: 1000, region: wattle,
   },
@@ -74,20 +78,20 @@ function Dispatch({ initial, start, onExit }: { initial: Valley; start: number; 
   const ref = useRef<HTMLCanvasElement>(null)
   const [valley, choose] = useState(initial)
   const [starts, setStarts] = useState({ [initial.id]: start })
-  const { sites, boundary, scale } = valley
+  const { sites, center, radius, depth, scale } = valley
   const index = starts[valley.id] ?? 0
   const select = (i: number) => setStarts({ ...starts, [valley.id]: (i + sites.length) % sites.length })
   const site = sites[index]
   const metres = Math.hypot(site.x, site.y)
-  const seconds = Math.round((index ? metres : boundary * 2) / cruiseSpeed)
+  const seconds = Math.round((index ? metres : radius * 2) / cruiseSpeed)
   const path = '/chopper-valley/' + valley.id + (index ? '?start=' + site.id : '')
   useEffect(() => {
     const c = ref.current!.getContext('2d')!
-    const zoom = c.canvas.width / (2 * boundary)
-    c.setTransform(zoom, 0, 0, zoom, boundary * zoom, boundary * zoom)
-    c.clearRect(-boundary, -boundary, 2 * boundary, 2 * boundary)
+    const zoom = c.canvas.width / (2 * radius)
+    c.setTransform(zoom, 0, 0, zoom, (radius - center) * zoom, depth * zoom)
+    c.clearRect(center - radius, -depth, 2 * radius, 2 * depth)
     valley.chart(c, zoom)
-  }, [boundary, valley])
+  }, [center, depth, radius, valley])
   return (
     <KeyboardDialog className="valley-dispatch" label="Chopper Valley" globalMenu focusKey="dispatch" onClose={onExit}>
       <main>
@@ -103,7 +107,7 @@ function Dispatch({ initial, start, onExit }: { initial: Valley; start: number; 
                 aria-label={v.name} aria-pressed={valley === v} onClick={() => choose(v)}>
                 <img src={v.image} alt="" width="512" height="256" />
                 <strong>{v.name}</strong>
-                <span>{(v.boundary * 2 / 1000).toFixed(1)} km across</span>
+                <span>{(v.radius * 2 / 1000).toFixed(1)} km across</span>
                 {valley === v && <Check size={20} strokeWidth={3} />}
               </button>
             ))}
@@ -126,7 +130,7 @@ function Dispatch({ initial, start, onExit }: { initial: Valley; start: number; 
             {index === 0 ? (
               <>
                 <div><dt>Starting sites</dt><dd>{sites.length}</dd></div>
-                <div><dt>Valley width</dt><dd>{(boundary * 2).toLocaleString('en-US')} m</dd></div>
+                <div><dt>Valley width</dt><dd>{(radius * 2).toLocaleString('en-US')} m</dd></div>
               </>
             ) : (
               <>
@@ -140,20 +144,20 @@ function Dispatch({ initial, start, onExit }: { initial: Valley; start: number; 
           </dl>
           <Link data-menu-link to={path} className="valley-fly">Start flight <ArrowRight size={20} /></Link>
         </aside>
-        <section aria-label={valley.name + ' starting sites'}>
-          <canvas ref={ref} width={1440} height={1440} aria-hidden="true" />
+        <section aria-label={valley.name + ' starting sites'} style={{ aspectRatio: radius / depth }} data-valley={valley.id}>
+          <canvas ref={ref} width={1440} height={Math.round(1440 * depth / radius)} aria-hidden="true" />
           {sites.map((p, i) => (
-            <button key={p.id} data-slot="pin" data-menu-secondary
-              className={'valley-pin' + (p.x > boundary * 0.55 || p.id === 'mill' ? ' west' : '') +
-                (valley.id === 'riverside' && ['riverside', 'fire-lookout', 'bush-clinic'].includes(p.id) ? ' west' : '') +
+            <button key={p.id} data-slot="pin" data-menu-secondary data-site={p.id}
+              className={'valley-pin' + (p.x - center > radius * 0.55 || p.id === 'mill' ? ' west' : '') +
+                (valley.id === 'riverside' && ['riverside', 'fire-lookout', 'bush-clinic', 'dam-works'].includes(p.id) ? ' west' : '') +
                 (p.id === 'district-hospital' ? ' north' : '')}
-              style={{ left: 50 + (50 * p.x) / boundary + '%', top: 50 + (50 * p.y) / boundary + '%' }}
+              style={{ left: 50 + (50 * (p.x - center)) / radius + '%', top: 50 + (50 * p.y) / depth + '%' }}
               aria-label={p.name === 'Riverside' ? 'Riverside pad' : p.name} aria-pressed={index === i} onClick={() => select(i)}>
               <span>{p.name}</span>
             </button>
           ))}
           <b><Navigation size={12} fill="currentColor" /> N</b>
-          <em style={{width: 50 * scale / boundary + '%'}}>{scale === 1000 ? '1 km' : '200 m'}</em>
+          <em style={{width: 50 * scale / radius + '%'}}>{scale === 1000 ? '1 km' : '200 m'}</em>
         </section>
       </main>
     </KeyboardDialog>

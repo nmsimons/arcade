@@ -3,21 +3,26 @@ import test from 'node:test'
 import { clearance, initialFlight, neutral, step } from '../src/games/chopperValley/flight.ts'
 import { landscape } from '../src/games/chopperValley/geometry.ts'
 import { extent, terrainHeight } from '../src/games/chopperValley/relief.ts'
+import { dam } from '../src/games/chopperValley/lake.ts'
 import { tile } from '../src/games/chopperValley/wattle/scenery.ts'
 import { spacing, survey, tileSize } from '../src/games/chopperValley/wattle/survey.ts'
 
-test('the creek joins the distant ground at both ends without a vertical gap', () => {
-  const edges = new Set()
+test('the creek meets distant ground to the east and both water surfaces meet the dam in the west', () => {
+  const edges = new Set(), crest = new Set()
   for (const { m } of landscape()) {
     const { data } = m
     for (let k = 0; k < data.length; k += 5) {
       const x = data[k]
-      if (Math.abs(x) !== extent || data[k + 4] !== 2) continue
-      assert.ok(Math.abs(data[k + 2] - terrainHeight(x, data[k + 1])) < 1e-5)
-      edges.add(x)
+      if (data[k + 4] !== 2) continue
+      const z = data[k + 2]
+      if (x === dam.x) crest.add(z)
+      if (x < dam.x) assert.equal(z, dam.pool)
+      if (x === extent) assert.ok(Math.abs(z - terrainHeight(x, data[k + 1])) < 1e-5)
+      if (Math.abs(x) === extent) edges.add(x)
     }
   }
   assert.deepEqual(edges, new Set([-extent, extent]))
+  assert.deepEqual(crest, new Set([dam.pool, -1]))
 })
 
 test('a low pass can leave the ridge but cannot fly through the rising face', () => {

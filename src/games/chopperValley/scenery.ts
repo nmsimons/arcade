@@ -8,6 +8,7 @@ import {
   porchDisplay,
   verandaPosts,
   hipWidth,
+  pads,
   lanes,
   throughRoads,
   turnouts,
@@ -55,17 +56,21 @@ export function stone(
 }
 
 export function tussock(m: Mesh, x: number, y: number, r: number, rand: () => number) {
-  m.material = 10
   const light = rand() > 0.45
   for (let i = 0; i < 9; i++) {
     const a = i * 2.4 + x * 0.83 + y * 2.3,
       c = Math.cos(a) * r,
       s = Math.sin(a) * r
     const color = light ? (i % 2 ? 0xc1af5e : 0xad9d44) : i % 2 ? 0x737a3a : 0x929044
+    // Retain local height for the wind pass when baked onto a raised bank.
+    m.material = 10
     m.vertex([x + c * 0.12 + s * 0.26, y + s * 0.12 - c * 0.26, 0], color)
     m.vertex([x + c * 0.12 - s * 0.26, y + s * 0.12 + c * 0.26, 0], color)
-    m.vertex([x + c, y + s, r * (0.39 + rand() * 0.87)], color)
+    const h = r * (0.39 + rand() * 0.87)
+    m.material = 10 + h / 4
+    m.vertex([x + c, y + s, h], color)
   }
+  m.material = 10
 }
 
 // Local units are metres for an 8 m specimen. Keep forks, crown centres
@@ -230,13 +235,16 @@ function lane(cell: Cell, survey: number[][], trunk = false) {
     const [u, v] = points[i + 1] ?? after?.[1] ?? points[i]
     const [a, b] = points[i - 1] ?? before?.at(-2) ?? points[i]
     const len = Math.hypot(u - a, v - b)
+    // Recess the gravel where a track joins a level landing apron.
+    // Preserve the relative order of connecting road ribbons.
+    const apron = pads.some((p) => !p.z && (x - p.x) ** 2 + (y - p.y) ** 2 < 14 ** 2)
     const width = turnout
       ? Math.min(1, 0.51 + 0.08 * Math.min(Math.hypot(x - start[0], y - start[1]), Math.hypot(x - end[0], y - end[1])))
       : 1
     return (r: number, z: number): Point => [
       x + ((v - b) * r * width) / len,
       y - ((u - a) * r * width) / len,
-      z,
+      apron ? z * 0.2 : z,
     ]
   })
   let length = 0

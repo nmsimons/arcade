@@ -63,6 +63,7 @@ try {
     const sync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
     const results = []
     const { bridge } = await import('/src/games/chopperValley/valley.ts')
+    const { cottageRooms } = await import('/src/games/chopperValley/lakeBuildings.ts')
     const { updateStaff } = await import('/src/games/chopperValley/staff.ts')
     const { stand } = await import('/src/games/chopperValley/footwork.ts')
     const cruise = nextZoom({ vx: 0, vy: -cruiseSpeed }, 0, 8)
@@ -84,14 +85,19 @@ try {
       ['Ambulance', 0, 0, 0, 0, 0, [360, 111.4]],
       ['Loaded crossing', 0, 0, 0, 0, 0],
       ['Hotel wall', 0, 0, 0, 0, 0, [325, 131.4]],
+      ['Reservoir', -990, -40, 145, 1.57, cruise],
+      ['Lake approach', -1102, -202, 79, 0.1, 1.18],
+      ['Lake dock', -1088, -248, 24, 0.42, 0, [-1127, -248, 23.72]],
+      ['Swimming', -1088, -248, 24, Math.PI, 0, [-1127, -212, 23]],
     ]) {
-      const f = { ...initialFlight(), x, y, z, yaw: -Math.PI / 2 - rotation, grounded: z === 0 }
+      const f = { ...initialFlight(), x, y, z, yaw: -Math.PI / 2 - rotation, grounded: z === 0 || !!foot }
+      f.rooms = cottageRooms()
       // Follow frames the route using both airframe heading and ground velocity.
       const speed = zoom === cruise ? cruiseSpeed : zoom * 17.8
       f.vx = Math.cos(f.yaw) * speed
       f.vy = Math.sin(f.yaw) * speed
       if (foot) {
-        Object.assign(f.pilot, { x: foot[0], y: foot[1], z: 0, mode: 'walking', focus: 1 })
+        Object.assign(f.pilot, { x: foot[0], y: foot[1], z: foot[2] ?? 0, mode: 'walking', focus: 1 })
         if (view === 'Load on foot') f.kit.place = 'hands'
         stand(f.pilot)
       }
@@ -114,12 +120,14 @@ try {
       const render = () => {
         triangles = calls = 0
         if (driving) step(f, { ...neutral(), walk: { x: 0, y: 0, throttle: 0.2 } })
+        else if (view === 'Swimming') step(f, { ...neutral(), walk: { x: 0, y: 1 } })
         else {
           f.time += 1 / 60
           f.phase += 35 / 60
           updateTraffic(f, 1 / 60)
           updateWildlife(f, 1 / 60)
           updateStaff(f, 1 / 60)
+          f.rooms.update(f, 1 / 60)
         }
         const angle = view === 'Cabin orbit' ? f.time * 2.62 : rotation
         const v = framing(f, zoom, w, h, false, false, angle)
@@ -137,6 +145,7 @@ try {
         await new Promise(requestAnimationFrame)
       }
       if (driving && f.truck.y > 0) throw Error('The loaded pickup did not reach the bridge')
+      if (view === 'Swimming' && f.pilot.travel.mode !== 'swim') throw Error('The swimmer left the lake')
       times.sort((a, b) => a - b)
       results.push({ view, triangles, calls, medianBatchMs: Number(times[2].toFixed(2)) })
     }

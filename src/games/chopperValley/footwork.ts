@@ -43,6 +43,7 @@ type Turn = {
 type Tread = { y: number; z: number; run: number; up: number; center: number; width: number }
 export const footwork = () => ({
   tread: undefined as undefined | ((x: number, y: number) => Tread | undefined),
+  bed: undefined as undefined | ((x: number, y: number) => number),
   gradeX: 0,
   gradeY: 0,
   terrain: false,
@@ -102,7 +103,7 @@ export function landingTurn(p: Walker, spin: number) {
 // Use the walking surface, excluding steps, roofs and the vertical
 // sides of props. The valley and Wattle have different height surveys.
 function survey(p: Walker) {
-  const sample = p.floor ?? naturalGround
+  const sample = p.bed ?? p.floor ?? naturalGround
   const { x, y, z } = p
   p.gradeX = p.gradeY = 0
   p.terrain = Math.abs(sample(x, y) - z) < 0.04
@@ -131,7 +132,7 @@ export function hillPace(p: Walker, x: number, y: number, airborne = false) {
   // Read one step ahead so the last planted foot on a crest can
   // slow the body before the next one drops down the steeper face.
   const grade = x * p.gradeX + y * p.gradeY
-  const sample = p.floor ?? naturalGround
+  const sample = p.bed ?? p.floor ?? naturalGround
   const next = airborne ? grade : (sample(p.x + x * 0.86, p.y + y * 0.86) - p.z) / 0.86
   const rise = Math.abs(next - grade) < 2.2 ? Math.max(Math.abs(grade), Math.abs(next)) : Math.abs(grade)
   const cross = y * p.gradeX - x * p.gradeY
@@ -168,9 +169,19 @@ function orient(p: Walker, f: Pose & { slope: number; camber: number }) {
 // keep the whole plant fixed while the heel peels off.
 function ridgeSole(p: Walker, f: Foot, support: number, x: number, y: number, dt: number) {
   if (!p.terrain || p.tread) return
-  const strength = Math.max(support, ease((Math.hypot(p.gradeX, p.gradeY) - 0.18) / 0.362))
+  const sample = p.bed ?? p.floor ?? naturalGround
+  const c = Math.cos(f.yaw),
+    s = Math.sin(f.yaw)
+  const at = (x: number) => sample(f.x + x * c, f.y + x * s)
+  // The leading toe can hit rock while the ankle and hips are
+  // still over level ground. Start fitting at the tip of the boot.
+  let strength = Math.max(
+    support,
+    ease((Math.hypot(p.gradeX, p.gradeY) - 0.18) / 0.362),
+    ease((Math.abs(f.z - p.z) - 0.019) / 0.068),
+  )
+  if (strength < 1) strength = Math.max(strength, ease((at(0.219) - f.z - 0.012) / 0.084))
   if (!strength || (!p.floor && onBank(p.x, p.y))) return
-  const sample = p.floor ?? naturalGround
   // Rounding a sharp ridge, a small sideways correction can suddenly
   // put the next boot well down the other face. Limit its travel along
   // the rock, including the rise under the ankle.
@@ -185,9 +196,6 @@ function ridgeSole(p: Walker, f: Foot, support: number, x: number, y: number, dt
     f.y = y + step * dy
     groundZ = sample(f.x, f.y)
   }
-  const c = Math.cos(f.yaw),
-    s = Math.sin(f.yaw)
-  const at = (x: number) => sample(f.x + x * c, f.y + x * s)
   const edge = at(0.177) - at(-0.079)
   const slope = Math.atan(edge / 0.256)
   const horizontal = Math.cos(slope)
@@ -231,7 +239,7 @@ function target(p: Walker, side: number, time: number, yaw = p.yaw, spread = 0, 
     x -= Math.max(0, time - 0.14) * p.vx
     return { x, y: treadPosition(step, facing), z: step.z, yaw: facing }
   }
-  let level = p.floor ? p.floor(x, y) : walkingHeight(x, y, p.z, p.parking)
+  let level = p.bed ? p.bed(x, y) : p.floor ? p.floor(x, y) : walkingHeight(x, y, p.z, p.parking)
   if (!p.floor && level < 0.13 && mainStreet(x, y)) {
     const c = Math.cos(facing),
       s = Math.sin(facing)
@@ -651,7 +659,7 @@ function swing(
   } else if (p.terrain && (p.gradeX || p.gradeY)) {
     // A swinging foot crosses the crease between terrain triangles.
     // Interpolating endpoint heights cuts right through convex ridges.
-    const z = (p.floor ?? naturalGround)(foot.x, foot.y)
+    const z = (p.bed ?? p.floor ?? naturalGround)(foot.x, foot.y)
     if (Math.abs(z - p.z - (foot.x - p.x) * p.gradeX - (foot.y - p.y) * p.gradeY) < 0.9)
       foot.z = z + foot.startLift * (1 - progress)
   }
@@ -816,7 +824,7 @@ function clearAnkle(p: Walker, free: Foot, support: Foot, progress: number, widt
   free.x -= s * widen
   free.y += c * widen
   if (widen && p.terrain && !stairs) {
-    const z = (p.floor ?? naturalGround)(free.x, free.y)
+    const z = (p.bed ?? p.floor ?? naturalGround)(free.x, free.y)
     if (
       Math.abs(z - free.z) < 0.36 ||
       Math.abs(z - p.z - (free.x - p.x) * p.gradeX - (free.y - p.y) * p.gradeY) < 0.16
@@ -1090,7 +1098,8 @@ export function stride(
         Math.abs(p.corner) * 0.055 + brace * (0.067 + (0.5 * sideStep) / cadence),
       )
       const previousX = foot.x,
-        previousY = foot.y
+        previousY = foot.y,
+        previousSlope = foot.slope
       // Heel strike clears the target. Keep its surface through this tick so
       // steering or braking cannot project it back onto the smooth incline.
       const carry = !foot.startLift && !foot.recovery && foot.startAge < 0.71
@@ -1147,7 +1156,7 @@ export function stride(
           foot.y = previousY + dy * (limit / step)
         }
         if (p.terrain && (brake || step > limit) && (p.gradeX || p.gradeY)) {
-          const floor = (p.floor ?? naturalGround)(foot.x, foot.y)
+          const floor = (p.bed ?? p.floor ?? naturalGround)(foot.x, foot.y)
           if (Math.abs(floor - p.z) < 0.42) foot.z = floor + foot.startLift * (1 - ease(fraction))
         }
       }
@@ -1185,7 +1194,7 @@ export function stride(
         const trim = ease((fraction - 0.36) / 0.36) * (1 - 0.238 / (p.z - foot.z))
         foot.x += trim * (p.x - foot.x)
         foot.y += trim * (p.y - foot.y)
-        foot.z = (p.floor ?? naturalGround)(foot.x, foot.y)
+        foot.z = (p.bed ?? p.floor ?? naturalGround)(foot.x, foot.y)
       }
       if (foot.recovery) {
         const c = Math.cos(p.yaw),
@@ -1199,6 +1208,12 @@ export function stride(
       clearWall(foot, wall)
       if (near) clearWall(foot, near)
       ridgeSole(p, foot, brace, previousX, previousY, dt)
+      // A boot over a crest can see both faces in consecutive ticks.
+      // Turn it through the intervening angles while it is airborne.
+      if (p.terrain && foot.start && !onSteps && foot.lift > 0.043) {
+        const limit = dt * 11.3
+        foot.slope = previousSlope + Math.max(-limit, Math.min(limit, foot.slope - previousSlope))
+      }
     } else {
       // Settle the heel, take the weight over a flat sole, then rise
       // on the ball of the foot. soleFrame keeps that toe planted.
@@ -1327,16 +1342,24 @@ export function pilotPose(p: Walker) {
     kneeOut: p.tread ? 0.29 * inward : 0.346 * inward + 0.355 * folded,
     foot(side: number) {
       const f = p.feet[side > 0 ? 1 : 0]
-      const dx = f.x - p.x,
-        dy = f.y - p.y
+      // On a steep face the toe takes the weight. A flat sole here
+      // would fold the instep into the shin. Move the toe pivot down
+      // the original sole, then lift the heel around that fixed point.
+      const edge = p.terrain ? ease((f.slope - 0.075) / 0.57) : 0
+      const shift = 0.164 * edge
+      const back = shift * Math.cos(f.slope)
+      const dx = f.x - p.x - back * Math.cos(f.yaw),
+        dy = f.y - p.y - back * Math.sin(f.yaw)
+      const pitch = -f.slope - 0.181 + 0.35 * Math.min(0, f.pitch)
       return {
         x: c * dx + s * dy,
         y: c * dy - s * dx,
         yaw: f.yaw - p.yaw,
-        pitch: f.pitch,
+        pitch: f.pitch + edge * (pitch - f.pitch),
         slope: f.slope,
         camber: f.camber,
-        clearance: f.z - p.z + f.lift,
+        lift: f.lift,
+        clearance: f.z - p.z + f.lift - shift * Math.sin(f.slope),
       }
     },
   }

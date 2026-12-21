@@ -17,7 +17,8 @@ import { pitch, practiceDecks, span } from './gym.ts'
 import { rung } from './ladder.ts'
 import { onDeck, onStreet, verge } from './roadSurface.ts'
 import { pullSpan } from './ropeClimb.ts'
-import { pads, randomStream } from './valley.ts'
+import { pads, randomStream, pierAt, onBank } from './valley.ts'
+import { upstream, waterLevel } from './lake.ts'
 
 type Pilot = Flight['pilot']
 type Play = (sound: Foley, time: number, volume: number, rate?: number) => void
@@ -27,10 +28,13 @@ const unit = (n: number) => Math.max(0, Math.min(n, 1))
 // boards while the trailing boot is still running through long grass.
 export function soleSound(f: Flight, { x, y, z }: Pick<Pilot, 'x' | 'y' | 'z'> = f.pilot): Foley {
   if (f.rooms?.name) return 'boards'
+  if (z < waterLevel(x, f.region) - 0.015) return 'scoop'
   for (const pad of f.region?.pads ?? pads)
-    if (Math.abs(z - pad.z) < 0.21 && (x - pad.x) ** 2 + (y - pad.y) ** 2 < 6.7 ** 2) return 'tread'
+    if (Math.abs(z - pad.z) < 0.21 && (x - pad.x) ** 2 + (y - pad.y) ** 2 < 6.7 ** 2)
+      return pad.surface === 'grass' ? 'grass' : 'tread'
   if (f.region) return f.region.footing?.(x, y, z) ?? 'grass'
-  if (onDeck(x, y) || z === 0.18 || z === 0.22) return 'boards'
+  if (onDeck(x, y) || z === 0.18 || z === 0.22 || pierAt(x, y)?.height === z) return 'boards'
+  if (upstream(x) && onBank(x, y)) return 'gravel'
   if (z > 0.45) {
     const d = f.truck
     if (Math.abs(x - d.x) < 2.57 && Math.abs(y - d.y) < 2.57 && z > d.z + 0.66 && z < d.z + 2.13)
@@ -164,7 +168,7 @@ export function pilotContacts(play: Play) {
       t.ascent?.route?.grips ??
       Math.floor(
         t.mode === 'swim'
-          ? t.cycle / Math.PI
+          ? t.cycle / (2 * Math.PI) - 0.223
           : t.mode === 'ladder'
             ? p.z / rung + 0.068
             : climbing
@@ -216,9 +220,10 @@ export function pilotContacts(play: Play) {
         play('cloth', now + 0.033, 0.043, 1.029)
       }
       if (t.mode === 'swim') {
-        if (changed) play('splash', now, 0.125 + 0.111 * unit(-falling / 9), 1.07)
+        if (changed && t.fromAir) play('splash', now, 0.125 + 0.111 * unit(-falling / 9), 1.07)
+        else if (changed) play('scoop', now, 0.044, 0.91)
         else if (beat !== stroke && t.stroke > 0.24 && p.speed > 0.23)
-          play('scoop', now, 0.073 * t.stroke * unit(p.speed / 1.6))
+          play('scoop', now, 0.063 * t.stroke * unit(p.speed / 1.6))
       }
       if (
         changed &&

@@ -1,10 +1,16 @@
+import { bank, creek, dam, lakeHeight, west } from './lake.ts'
+export { bank, creek }
+
 // The survey and the rendered triangles share the same diagonal in each 8 m square.
 const spacing = 8
 export const extent = 848
 export const boundary = 744
-const stride = (2 * extent) / spacing + 1
-export const creek = (x: number) => -26 + 6 * Math.sin(x * 0.052) + 13 * Math.sin(x * 0.021)
-export const bank = (x: number) => 10 + 2 * Math.cos(x * 0.082)
+export const mapCenter = (boundary + west) / 2
+export const mapRadius = (boundary - west) / 2
+export const overviewRadius = Math.ceil(Math.hypot(mapRadius, boundary) / spacing) * spacing + 16
+const left = west - (extent - boundary)
+const stride = (extent - left) / spacing + 1
+const rows = (2 * extent) / spacing + 1
 export const lookout = { x: -164, y: -108, z: 42, name: 'Fire lookout' }
 
 function smooth(a: number, b: number, n: number) {
@@ -57,6 +63,7 @@ function survey(x: number, y: number) {
   const distance = Math.max(Math.abs(x), Math.abs(y), r * 0.82)
   const folded =
     13 * Math.sin(0.041 * x + 0.024 * y) + 10 * Math.sin(0.055 * y - 0.021 * x) + 6 * Math.cos(0.081 * x - 0.062 * y)
+  if (x <= dam.x - 108) return lakeHeight(x, y, folded)
   const ridge = 1 - Math.abs(Math.sin(0.021 * x + 0.018 * y + 0.65 * Math.sin(y * 0.061) + 0.46 * Math.cos(0.081 * x)))
   const scree = Math.sin(x * 3 + y) * Math.cos(4 * y - x * 7)
   // Preserve the crest of the spillway, the channel and the graded
@@ -88,24 +95,27 @@ function survey(x: number, y: number) {
   const hinterland = spur * (31 + folded * 0.74 + ridge * 48)
 
   const apron = smooth(0, 27, Math.max(Math.abs(x + 654) - 56, Math.abs(y - 51) - 38))
-  return (
+  const original = (
     (peaks + hinterland) * (1 - shelf) * apron +
     shelf * (lookout.z + (1 - shelf) * (ridge * 18 + folded * 0.54 + scree * 9))
   )
+  if (x >= dam.x - 4) return original
+  const transition = smooth(4, 108, dam.x - x)
+  return original + (lakeHeight(x, y, folded) - original) * transition
 }
 
-const grid = Float32Array.from({ length: stride * stride }, (_, i) =>
-  survey((i % stride) * spacing - extent, Math.floor(i / stride) * spacing - extent),
+const grid = Float32Array.from({ length: stride * rows }, (_, i) =>
+  survey((i % stride) * spacing + left, Math.floor(i / stride) * spacing - extent),
 )
 export function terrainHeight(x: number, y: number) {
   if (Math.max(Math.abs(x), Math.abs(y)) < 110) return 0
-  const a = (x + extent) / spacing,
+  const a = (x - left) / spacing,
     b = (y + extent) / spacing
   const i = Math.floor(a),
     j = Math.floor(b),
     u = a - i,
     v = b - j
-  if (i < 0 || j < 0 || i >= stride - 1 || j >= stride - 1) return survey(x, y)
+  if (i < 0 || j < 0 || i >= stride - 1 || j >= rows - 1) return survey(x, y)
   const n = j * stride + i
   return u > v
     ? grid[n] * (1 - u) + grid[n + 1] * (u - v) + grid[n + stride + 1] * v
@@ -113,8 +123,12 @@ export function terrainHeight(x: number, y: number) {
 }
 
 // Gradually widen the grid beyond reachable terrain, without cracks at the seam.
-export const contours = Array.from({ length: stride + 24 }, (_, i) => {
-  const n = i - 12 - (stride - 1) / 2
-  const beyond = Math.max(0, Math.abs(n) - extent / spacing)
-  return n * spacing + Math.sign(n) * beyond * beyond * 6.8
-})
+function axis(start: number, count: number) {
+  return Array.from({ length: count + 24 }, (_, i) => {
+    const n = i - 12
+    const beyond = Math.max(0, -n, n - count + 1)
+    return start + n * spacing + Math.sign(n) * beyond * beyond * 6.8
+  })
+}
+export const columns = axis(left, stride)
+export const contours = axis(-extent, rows)

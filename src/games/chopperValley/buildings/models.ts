@@ -1,4 +1,6 @@
 import type { Mesh } from '../geometry.ts'
+import { bayCentres } from './dimensions.ts'
+export { bayCentres }
 import { bays, buildings, palette, type BuildingId, type Building } from './inventory.ts'
 import {
   at,
@@ -92,12 +94,6 @@ function homes(m: Mesh, id: BuildingId, b: Building) {
         }
     })
   }
-}
-// The door dimensions are the panel inside the jambs. Every bay has
-// its own reserved lane. Leave a separate foot entrance on the right.
-export function bayCentres(b: Building) {
-  const span = b.width - 2.4
-  return Array.from({ length: b.count }, (_, i) => span * ((i + 0.5) / b.count - 0.5) - 0.95)
 }
 function service(m: Mesh, id: BuildingId, b: Building) {
   if (!b.bay) return

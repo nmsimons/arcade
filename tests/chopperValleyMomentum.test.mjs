@@ -1,13 +1,15 @@
+import { createTraffic, impactTraffic } from './helpers/chopper-valley-traffic.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { initialFlight, neutral, step } from '../src/games/chopperValley/flight.ts'
 import { contact } from '../src/games/chopperValley/vehicleContact.ts'
+import { mainStreet } from '../src/games/chopperValley/district.ts'
 import { obstruction, deckHeight, bays } from '../src/games/chopperValley/valley.ts'
 import { combustion } from '../src/games/chopperValley/motor.ts'
 import { pickupRpm } from '../src/games/chopperValley/v8.ts'
 
-function approach(x, y, yaw, speed) {
-  const f = initialFlight(),
+function approach(x, y, yaw, speed, traffic=createTraffic()) {
+  const f = { ...initialFlight(), traffic },
     d = f.truck
   Object.assign(d, { x, y, c: Math.cos(yaw), s: Math.sin(yaw), speed, ready: true, blend: 1 })
   Object.assign(f.pilot, { mode: 'driving', x, y, z: d.z, focus: 1, yaw })
@@ -16,7 +18,7 @@ function approach(x, y, yaw, speed) {
 }
 
 test('a rear impact accelerates the saloon and both drivers keep rolling', () => {
-  const { f, d, tick } = approach(347, 122.52, 0, 21)
+  const { f, d, tick } = approach(317.06, 122.5, 0, 21,impactTraffic())
   const a = f.traffic.find((c) => c.kind === 'sedan')
   const start = a.speed
   for (let i = 0; i < 50 && d.bumpTime < 0; i++) tick(1)
@@ -49,7 +51,7 @@ test('vehicle contact conserves linear momentum, accounts for weight and does no
 })
 
 test('a side strike displaces the other driver before the tyres recover and the lane follower resumes', () => {
-  const { f, d, tick } = approach(358.5, 117, 1.6, 17)
+  const { f, d, tick } = approach(328.56, 117, 1.6, 17,impactTraffic())
   const a = f.traffic.find((c) => c.kind === 'sedan')
   const start = a.y
   let rotation = 0
@@ -72,7 +74,7 @@ test('handbrakes hold a light tap but a hard shove clears the bay and moves the 
   const { f, d, tick } = approach(293.64, 113.25, 0, 10)
   for (let i = 0; i < 10 && !d.metal; i++) tick()
   const car = f.parking.moved[0]
-  assert.ok(car.speed > d.speed && d.speed > 4)
+  assert.ok(car.speed * car.c - car.slide * car.s > d.speed && d.speed > 4)
   for (let i = 0; i < 180; i++) tick()
   assert.ok(car.x > 302 && car.x < 303 && !car.speed)
   for (const [x, occupied] of [
@@ -88,17 +90,19 @@ test('handbrakes hold a light tap but a hard shove clears the bay and moves the 
   assert.ok(obstruction(298, 113.25, 0, initialFlight().parking) > 1)
 })
 
-test('a parked coach slides less than a saloon and a corner hit turns the body clear of the wall', () => {
-  const bus = approach(372.44, 139, 0, 10)
+test('a parked fire engine slides less than a saloon and a corner hit turns the body clear of the wall', () => {
+  const bay = bays.find((b) => b.id === 'engine')
+  const heavy = approach(bay.x - bay.length / 2 - 2.36, bay.y, 0, 10)
   const corner = approach(299.55, 118, -Math.PI / 2, 13)
+  const face=mainStreet.bakery.y+mainStreet.bakery.d/2
   for (let i = 0; i < 180; i++) {
-    bus.tick()
+    heavy.tick()
     corner.tick()
     const car = corner.f.parking.moved[0]
-    if (car) assert.ok(car.z < 0.16 && car.y - Math.abs(car.s) * 2 - Math.abs(car.c) * car.width > 109)
+    if (car) assert.ok(car.z < 0.16 && car.y - Math.abs(car.s) * 2 - Math.abs(car.c) * car.width > face + .34)
   }
-  const coach = bus.f.parking.moved[0]
-  assert.ok(coach.x > 380.15 && coach.x < 381)
+  const engine = heavy.f.parking.moved[0]
+  assert.ok(engine.x > bay.x + .15 && engine.x < bay.x + 1)
   assert.ok(Math.abs(corner.f.parking.moved[0].s) > 0.25)
 })
 

@@ -1,6 +1,8 @@
+import { partnerPose } from './rescueRope.ts'
+import { drawProp, workingPose, type HandProp } from './chores.ts'
 import type { Cord } from './cord.ts'
-import { hangingLines, swingLine } from './swing.ts'
-import { pads, type ContactPlane } from './valley.ts'
+import { courseLines, hangingLines, swingLine } from './swing.ts'
+import { pads, signalMast, type ContactPlane } from './valley.ts'
 import type { View } from './view.ts'
 import { inFrame, localScale } from './visibility.ts'
 import type { Outfit } from './staff.ts'
@@ -10,7 +12,8 @@ import { ladderFrame, rope, type Line } from './access.ts'
 import { limbOnBend, limbReach } from '../jumping/limbPose.ts'
 import type { Point, Flight } from './flight.ts'
 import { LiveMesh, Mesh, padInset, padPaint } from './geometry.ts'
-import { form } from './forms.ts'
+import { lastSeen } from './rescue.ts'
+import { form, panels } from './forms.ts'
 import { flightSuit } from './flightSuit.ts'
 import { pilotPose } from './footwork.ts'
 import { pilotId } from './pilot.ts'
@@ -205,6 +208,7 @@ function uniform(jacket: number, i: number, far: boolean, outfit: Outfit) {
 // A traveller uses the ordinary walk until the last footprint at the door.
 // There the soles move independently between the pavement and the tread.
 export type BoardingPose = {
+  prop?: HandProp
   gait?: ReturnType<typeof patrol> | ReturnType<typeof pilotPose>['gait']
   foot?: (side: number) => NonNullable<Parameters<typeof plant>[4]>
   action?: ReturnType<typeof pilotPose>['action']
@@ -301,11 +305,7 @@ function worker(
   frame?: Mesh['transform'],
 ) {
   const [x, y, z, yaw, jacket] = person
-  // Let waiting crew follow the pilot's approach after touchdown.
   const eye = f.pilot.focus ? f.pilot : f
-  const dx = f.x + (eye.x - f.x) * f.pilot.focus - x,
-    dy = f.y + (eye.y - f.y) * f.pilot.focus - y
-  const distance = dx * dx + dy * dy
   const rangeSq = (eye.x - x) ** 2 + (eye.y - y) ** 2
   if (m.pixelsPerMetre < 5 && i !== pilotId + 60) return figure(m, person, i, outfit, pose)
   const far = eye.z - z > 22 || rangeSq > 32 ** 2
@@ -321,30 +321,14 @@ function worker(
   const face = yaw + (gait?.facing ?? 0)
   const c = Math.cos(face),
     s = Math.sin(face)
-  const range = Math.sqrt(distance)
-  const attention = pose ? 0 : ease((30 - range) / 10)
-  const bearing = Math.atan2(dy, dx) - face
-  const glance = attention * ease(range / 1.5) * Math.sin(bearing)
-  // Notice the aircraft, lift the arm, give two sweeps and let it drop.
-  // Stagger the greetings so adjacent crew do not signal in unison.
-  const greeting = time % (6.7 + (i % 3) * 0.64)
-  const wave =
-    !attention || f.crash
-      ? 0
-      : ease(range / 3) *
-        ease((21 - 13 * f.pilot.focus - range) / 5) *
-        ease((20 - (f.z - z)) / 6) *
-        ease(Math.cos(bearing) + 0.45) *
-        ease(greeting / 0.76) *
-        (1 - ease((greeting - 2.23) / 0.92))
   const walk = gait?.walk ?? 0
   const run = gait?.run ?? 0
   const cycle = gait?.cycle ?? 0
   const lead = gait?.lead ?? 0
   const opposite = walk * Math.cos(cycle - 0.22)
   const rest = gait ? 0 : 0.036 * Math.sin(1.09 * time) + 0.015 * Math.sin(time * 0.72)
-  const sway = pose?.shift ?? gait?.shift ?? rest - wave * 0.025
-  const hipTurn = gait?.pelvis ?? 0.12 * glance
+  const sway = pose?.shift ?? gait?.shift ?? rest
+  const hipTurn = gait?.pelvis ?? 0
   const action = pose?.action
   // The feet stay in the world. Loading a jump or braking over
   // the heels moves the whole pelvis relative to those anchors.
@@ -369,7 +353,7 @@ function worker(
   const stand = action ? Math.max(desired, left.fold, right.fold) : desired
   const hips = Math.min(stand, reach) - Math.max(0, 0.012 - Math.abs(stand - reach)) ** 2 / 0.048
   const turn = action ? (0.168 + 0.094 * action.run) * action.swing : (0.13 + 0.09 * run) * opposite
-  const twist = (pose?.twist ?? 0) - turn + 0.48 * lead + 0.36 * glance - 0.11 * wave
+  const twist = (pose?.twist ?? 0) - turn + 0.48 * lead
   const duck = pose?.duck ?? 0
   const brake = action?.brake ?? 0
   const bank = action?.bank ?? 0
@@ -380,11 +364,10 @@ function worker(
     (action?.lean ?? 0) +
     0.022 +
     0.051 * walk +
-    0.145 * run -
-    0.045 * wave +
+    0.145 * run +
     balance * 0.01 * Math.sin(time * 2.25) +
     (action?.pitch ?? 0)
-  const tilt = (pose?.roll ?? 0) + 0.8 * (sway * 0.86 + 0.05 * wave - bank) - (action?.hipRoll ?? 0) * 0.74
+  const tilt = (pose?.roll ?? 0) + 0.8 * (sway * 0.86 - bank) - (action?.hipRoll ?? 0) * 0.74
   const breath = balance * 0.005 * Math.sin(time * 2.28)
   // A rigid rib cage. Pitch and bank the spine, then turn the shoulders
   // around it. Both arm sockets and the pack use these same axes.
@@ -417,12 +400,10 @@ function worker(
   const gaze =
     (pose?.glance ?? 0) +
     lead +
-    glance * 1.22 +
-    0.28 * scan * (1 - attention) * (action ? 1 - walk : 1) +
+    0.28 * scan * (action ? 1 - walk : 1) +
     0.035 * opposite
   const look =
-    (pose?.look ?? 0) +
-    attention * Math.min(0.39, Math.max(0, (f.z - z) * 0.051)) -
+    (pose?.look ?? 0) -
     0.23 * radio -
     0.45 * duck -
     0.07 * walk +
@@ -509,7 +490,6 @@ function worker(
 
     // L.A.B.'s forward fold and open backswing, scaled for a human jog.
     // The elbow leads, the glove follows and swings in toward the zip.
-    const raised = side > 0 ? wave : 0
     const listen = side > 0 ? radio : 0
     const pace = (action?.run ?? run) * (1 - listen)
     const swing =
@@ -523,7 +503,6 @@ function worker(
       shoulder +
         (pose?.shrug ?? 0) +
         side * 0.209 * lateralAxis[2] +
-        0.034 * raised +
         (0.011 + 0.014 * pace) * swing,
     ]
     const relaxed = 'turnWaist' in kit && action ? (1 - walk) * (1 - listen) * (1 - ease(duck / 0.55)) : 0
@@ -537,7 +516,6 @@ function worker(
       (0.5 + 0.35 * pace) * swing -
       0.32 * pace +
       0.035 * Math.sin(time * 2.1 + side) * (1 - walk) +
-      0.33 * raised +
       (pose?.reach ?? 0) * (side > 0 ? 1.18 : 0.45)
     const elbowBend =
       (action?.fold ?? 0) +
@@ -560,14 +538,11 @@ function worker(
       0.24 * listen +
       0.41 * brake +
       0.96 * Math.max(0, -side * bank) +
-      1.89 * raised +
       0.08 * (gait?.pivot ?? 0)
-    const signal = 2 * Math.PI * 2 * ease((greeting - 0.51) / 1.92)
     const lower =
       0.04 +
       1.72 * Math.max(0, (action?.spread ?? 0) - 0.75) +
-      0.61 * listen +
-      raised * (3.02 + 0.54 * Math.sin(signal))
+      0.61 * listen
     // A shallow diagonal carries the elbow clear of the pack on the way
     // back, then brings the hand inward without crossing the midline.
     const plane = twist - side * (0.13 + 0.065 * pace) * Math.abs(swing)
@@ -583,7 +558,7 @@ function worker(
       ]
     }
     const elbow = extend(root, 0.312, arm, spread)
-    const wrist = extend(elbow, 0.282, forearm * (1 - raised) + 0.08 * raised, lower)
+    const wrist = extend(elbow, 0.282, forearm, lower)
     // Blend the running glove into the world grip before solving the
     // elbow. The free arm can keep swinging through a one-handed vault.
     const weight = pose?.hand ? (pose.gripWeight?.(side) ?? 1) : 0
@@ -693,6 +668,7 @@ function worker(
         root[2] + arm.joint[1] / 10,
       ]
       const hand: Point = [root[0] + arm.end[0] / 10, root[1] + arm.endDepth! / 10, root[2] + arm.end[1] / 10]
+      if (!far && side < 0 && pose.prop && weight > 0.43) drawProp(m, pose.prop, hand, place)
       const wristGap = 0.16 + 0.105 * flare * weight
       const cuff: Point = [
         hand[0] + (bent[0] - hand[0]) * wristGap,
@@ -715,9 +691,9 @@ function worker(
     bone(kit.sleeve, root, elbow)
     bone(kit.cuff, elbow, wrist)
     if (!far) {
-      const glove = (forearm + 0.13 * follow) * (1 - raised)
-      const hand = extend(wrist, 0.062, glove, lower + raised * 0.24 * Math.sin(signal - 0.6))
-      const angle = glove - 0.09 * (1 - raised)
+      const glove = forearm + 0.13 * follow
+      const hand = extend(wrist, 0.062, glove, lower)
+      const angle = glove - 0.09
       const fingers = Math.sin(angle),
         palm = Math.cos(angle)
       m.transform = ([a, b, h]) => {
@@ -757,12 +733,12 @@ export function climbingLine(m: Mesh, line: Line, swing: number,body?:Cord) {
 
 // Unoccupied lines are baked once, even when a different line is
 // swinging nearby. Only lines with moving particles rebuild their mesh.
-const atRest = new WeakMap<(typeof hangingLines)[number] | Point, Float32Array>()
+const atRest = new WeakMap<(typeof courseLines)[number] | Point, Float32Array>()
 export function yardLines(m: Mesh, f: Flight, view?: View) {
   if (f.region) return
   const t = f.pilot.travel
   const eye = f.pilot.focus ? f.pilot : f
-  for (const line of hangingLines) {
+  for (const line of f.training ? courseLines : hangingLines) {
     if (line === t.line || (eye.x - line.x) ** 2 + (eye.y - line.y) ** 2 > 116 ** 2) continue
     const body = t.cords.length ? t.cords.find((r) => r.line === line) : undefined
     const half = line.top * 0.5
@@ -787,48 +763,83 @@ export function yardLines(m: Mesh, f: Flight, view?: View) {
   }
 }
 
-export function activity(m: Mesh, f: Flight, wind: number, view?: View) {
+// Lou's pack and rolled mat are the last familiar things before the
+// unmarked stretch of forest. Keep the clue in place after discovery.
+let fieldPack: Mesh | undefined
+function pack() {
+  const m = new Mesh()
+  const {x,y,z}=lastSeen
+  m.transform=([u,v,h])=>[x+.8*u-.6*v,y+.6*u+.8*v,z+h]
+  panels(m,[[-.18,.13,.19,0,.06],[-.2,.19,.24,.14,.07],[-.18,.133,.23,.46,.06],[-.12,.067,.19,.55,.05]],
+    [0x304653,0xe37523,0xffac29])
+  m.tube([-.06,-.37,.63],[-.06,.37,.63],.125,0x27807d,8)
+  for(const side of [-1,1]) {
+    const v=side*.163
+    m.tube([-.06,v-.022,.63],[-.06,v+.022,.63],.133,0x284652,8)
+    m.box(.136,v-.017,.12,.025,.034,.27,0x334151)
+  }
+  return m
+}
+
+export function activity(m: Mesh, f: Flight, wind: number, view?: View, roomsOnly = false) {
   const density = m.pixelsPerMetre
   for (const person of f.staff) {
     const { x, y, z, yaw, jacket, index } = person
     if (view && !inFrame(view, x, y, z + 0.9, 3)) continue
+    const j = person.trip
+    if (roomsOnly && !j?.inside && !f.rooms?.contains(x, y, z)) continue
+    if (j?.inside && (f.rooms?.showing?.lot !== j.inside ||
+      (f.rooms.level !== j.level && (j.stairs === undefined || Math.abs(f.rooms.level - j.stairs - 0.5) > 0.5)))) continue
     if (view) m.pixelsPerMetre = density * localScale(view, x, y, z)
     worker(
       m,
       f,
       [x, y, z, yaw, jacket],
       index,
-      person.route || f.rider?.person === person ? pilotPose(person) : undefined,
+      (f.day && partnerPose(m,person)) || workingPose(person, f.time),
       person.outfit,
     )
   }
   m.pixelsPerMetre = density
+  m.material = 0
   m.transform = (p) => p
+  if (roomsOnly) return
+  if (f.day?.jobs.some(job=>job.rescue?.call==='woods') && (!view || inFrame(view,lastSeen.x,lastSeen.y,0,2)))
+    m.stamp(fieldPack ??= pack())
   yardLines(m, f, view)
-  // Cloth rings trail east in a westerly. Rotor wash pushes the sock away
-  // from the mast at close range, even when ambient wind is calm.
-  const x = 11,
-    y = -6,
-    dx = x - f.x,
-    dy = y - f.y
-  if (dx * dx + dy * dy > 320 ** 2) return
-  const wash = 4 * Math.max(0, 1 - Math.hypot(dx, dy, f.z - 4) / 23)
-  const angle = Math.atan2(wash * dy, wind * 10 + wash * dx + 0.3) + 0.15 * Math.sin(f.time * 2)
-  const run = Math.min(0.98, 0.36 + wind * 0.14 + wash * 0.16),
-    fall = Math.sqrt(1 - run * run)
-  const ring = (k: number, i: number): Point => {
-    const phi = i * Math.PI * 0.25,
-      r = 0.25 - k * 0.018
-    const d = k * 0.32
-    const u = run * d + Math.cos(phi) * r * fall
-    const v = Math.sin(phi) * r + 0.028 * k * Math.sin(f.time * 5 - k * 0.8)
-    return [
-      x + Math.cos(angle) * u - Math.sin(angle) * v,
-      y + Math.sin(angle) * u + Math.cos(angle) * v,
-      5.34 - d * fall + r * Math.cos(phi) * run,
-    ]
+  if (!view || inFrame(view, signalMast.x, signalMast.y, signalMast.h-1, 4)) windsock(m,wind,f.time)
+}
+
+// Leave the mouth on its yoke. The first band folds over the lower
+// edge of the hoop and the unsupported cloth collapses as it hangs.
+export function windsock(m:Mesh,wind:number,time:number) {
+  const {x,y,h}=signalMast
+  const s=wind<0?-1:1
+  const fill=Math.min(1,Math.abs(wind)/4)
+  const mouth:Point=[x+s*.52,y,h-.28]
+  for(const side of [-1,1]) m.tube([x,y,h-.09],[mouth[0],y+side*.232,mouth[2]],.022,0x626d69,5)
+  const ring=(k:number):Point[]=>{
+    const t=k/7, collapse=(1-fill)*Math.min(1,k*.72)
+    const radius=.249-.128*t
+    const phase=5.6*time-k*.78
+    const a=mouth[0]+s*(fill*.313*k+(1-fill)*[0,.178,.223,.248,.226,.238,.216,.238][k])
+    const b=y+fill*.108*t*t*Math.sin(phase)
+    const z=mouth[2]-(1-fill)*.31*k-fill*t*(.28+.085*Math.sin(phase+.8))
+    const tilt=collapse*1.55+fill*t*.16
+    const depth=radius*(1-.8*collapse),width=radius*(1+.34*collapse)
+    const dx=s*depth*Math.sin(tilt),dz=depth*Math.cos(tilt)
+    return Array.from({length:8},(_,i)=>{
+      const angle=i*Math.PI/4
+      return [a+dx*Math.cos(angle),b+width*Math.sin(angle),z+dz*Math.cos(angle)]
+    })
   }
-  for (let k = 0; k < 7; k++)
-    for (let i = 0; i < 8; i++)
-      m.quad(ring(k, i), ring(k, i + 1), ring(k + 1, i + 1), ring(k + 1, i), k % 2 ? 0xfff9e0 : 0xff4b18)
+  let previous=ring(0)
+  for(let k=1;k<=7;k++){
+    const next=ring(k)
+    for(let i=0;i<8;i++){
+      const j=(i+1)%8
+      m.quad(previous[i],previous[j],next[j],next[i],k%2?0xff531d:0xfff6d6)
+    }
+    previous=next
+  }
 }

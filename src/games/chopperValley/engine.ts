@@ -1,4 +1,5 @@
 import type { Flight } from './flight.ts'
+import { powerButton } from './bumpers.ts'
 import { ground, pads } from './valley.ts'
 import { canPump, inReach } from './hose.ts'
 
@@ -23,6 +24,8 @@ export function engine(cold: boolean) {
 }
 
 const idle = 0.52
+// Allow half a percent at the lower stop, where the gauge reads zero.
+export const idleCollectiveRaised = (f: Flight) => f.engine.stage === 'idle' && f.lever >= 0.005
 const approach = (x: number, target: number, step: number) =>
   x + Math.max(-step, Math.min(step, target - x))
 
@@ -43,7 +46,9 @@ export function updateFuel(f: Flight, dt: number) {
   f.hose.flowTime = e.refuelling ? f.hose.flowTime + dt : 0
   if (e.refuelling) {
     // Let the pump wind up before reaching its full delivery rate.
-    e.fuel = Math.min(tankLitres, e.fuel + 24 * dt * Math.min(1, f.hose.flowTime ** 2))
+    const litres = Math.min(tankLitres - e.fuel, 24 * dt * Math.min(1, f.hose.flowTime ** 2))
+    e.fuel += litres
+    if (f.day) f.day.litres += litres
     if (e.fuel === tankLitres) e.refuelling = false
     e.fuelAlertUntil = 0
     return
@@ -51,6 +56,7 @@ export function updateFuel(f: Flight, dt: number) {
   if (e.stage === 'off' || e.stage === 'starting' || e.stage === 'stopping' || e.stage === 'flameout') return
   const flow = e.stage === 'running' ? 3 + 13 * f.lever : 1 + 2 * e.turbine
   const previous = e.fuel
+  if (f.day && previous > 0) f.day.engineTicks++
   e.fuel = Math.max(0, e.fuel - flow * dt / 60)
   if ((previous > reserveLitres && e.fuel <= reserveLitres) ||
       (previous > criticalLitres && e.fuel <= criticalLitres)) e.fuelAlertUntil = f.time + 5
@@ -70,7 +76,7 @@ export function fuelHint(f: Flight, controller: boolean, fill: boolean) {
   if (fill && !f.grounded) return ''
   if (fill && f.grounded && e.stage !== 'off') return 'Shut down and wait for rotor stop'
   if (e.stage === 'off' && e.fuel < tankLitres && inReach(f))
-    return (controller ? 'Y / △' : 'E') + '  Exit to refuel' + (e.fuel ? ' · Hold ' + (controller ? 'LB' : 'I') + ' to start' : '')
+    return (controller ? 'Y / △' : 'E') + '  Exit to refuel' + (e.fuel ? ' · Hold ' + (controller ? powerButton.label : 'I') + ' to start' : '')
   if (!e.fuel && e.stage === 'off') return 'Fuel empty · Restart from Pause'
   if (fill || (e.fuelAlertUntil > f.time && e.stage === 'running'))
     return (e.fuel <= criticalLitres ? 'Fuel critical' : e.fuel <= reserveLitres ? 'Low fuel' : 'Refuel') + ' · ' + base.name
@@ -123,7 +129,7 @@ export function groundPower(f: Flight, button: boolean, dt: number) {
         e.idlePress = 0
       }
     } else if (!held && e.idlePress) {
-      if (seated && e.idlePress < 0.4) e.stage = 'spooling'
+      if (seated && e.idlePress < 0.4 && !idleCollectiveRaised(f)) e.stage = 'spooling'
       e.idlePress = 0
     }
   } else if (e.stage === 'spooling' && press) e.stage = 'cooling'
@@ -132,11 +138,17 @@ export function groundPower(f: Flight, button: boolean, dt: number) {
   const lit = flight || e.stage === 'ignition' || e.stage === 'idle' || e.stage === 'cooling'
   const target = flight ? 1 : lit ? 0.62 : e.stage === 'starting' ? 0.45 : 0
   e.turbine = approach(e.turbine, target, dt * (e.stage === 'starting' ? 0.36 : 0.7))
-  const rotor = flight ? 1 : lit ? idle : 0
+  // At fixed idle power, extra blade drag lowers the equilibrium speed.
+  // Ease into that speed within the existing spin-up and coast-down rates.
+  const atIdle = e.stage === 'idle'
+  const idleSpeed = atIdle ? idle / Math.sqrt(1 + 2.4 * f.lever ** 2) : idle
+  const rotor = flight ? 1 : lit ? idleSpeed : 0
   const rate = rotor > f.rpm ? 0.31 : 0.12 + f.rpm * 0.18
-  f.rpm = approach(f.rpm, rotor, dt * rate)
+  const response = atIdle ? Math.min(rate, 0.015 + 2.6 * Math.abs(rotor - f.rpm)) : rate
+  f.rpm = approach(f.rpm, rotor, dt * response)
   f.phase += dt * 35 * f.rpm
-  f.lever = f.discPitch = f.discRoll = 0
+  if (!atIdle) f.lever = 0
+  f.discPitch = f.discRoll = 0
   if (e.stage === 'starting' && e.turbine >= 0.45) e.stage = 'ignition'
   if (e.stage === 'ignition' && f.rpm === idle) e.stage = 'idle'
   if (flight && f.rpm === 1 && e.turbine === 1) e.stage = 'running'
@@ -150,7 +162,7 @@ export function groundPower(f: Flight, button: boolean, dt: number) {
 
 // Use the existing flight hint strip, leaving the aircraft in view.
 export function powerHint(f: Flight, controller: boolean) {
-  const key = controller ? 'LB / L1' : 'I'
+  const key = controller ? powerButton.label : 'I'
   const e = f.engine
   switch (e.stage) {
     case 'flameout': return ''
@@ -159,11 +171,13 @@ export function powerHint(f: Flight, controller: boolean) {
     case 'ignition': return 'Turbine lit · Blades turning'
     case 'idle':
       if (e.idlePress) return 'Hold to cut fuel · ' + Math.floor(e.idlePress / 0.85 * 100) + '%'
+      if (idleCollectiveRaised(f)) return 'Low rotor RPM · Lower collective'
       if (e.held) return 'Idle · Release ' + key
       return key + ' · Tap to fly, hold to shut down'
     case 'spooling': return 'Building flight RPM'
     case 'cooling': return 'Reducing to idle · Hold to shut down'
     case 'stopping': return 'Fuel off · Rotor coasting'
-    case 'running': return f.grounded && f.lever <= 0.05 ? 'Hold ' + key + ' to shut down before exit' : ''
+    case 'running': return f.grounded && f.lever <= 0.05 ?
+      'Tap ' + key + ' for ground idle before exit · Hold to shut down' : ''
   }
 }

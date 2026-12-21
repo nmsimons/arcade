@@ -3,7 +3,7 @@ import type { Mesh } from './geometry.ts'
 import type { BoardingPose } from './crew.ts'
 import { ease, soleFrame } from './gait.ts'
 import { hangBack, hangDepth } from './ledge.ts'
-import { naturalGround } from './valley.ts'
+import { soilUnder } from './valley.ts'
 import { cord, integrate, sweep, type Cord } from './cord.ts'
 import { ropeStroke, haulSpeed } from './ropeClimb.ts'
 
@@ -110,7 +110,7 @@ export function fromRim(p: Pilot, sample: Sample) {
 // rope share the sampled section. Only high points redirect tension.
 export function fromSlope(p: Pilot, sample: Sample) {
   if (!p.terrain || p.tread?.(p.x, p.y) || p.z < 2.6) return
-  const floor = p.floor ?? naturalGround
+  const floor = p.floor ?? soilUnder(p)
   const x = p.x,
     y = p.y
   const gx = (floor(x + 0.21, y) - floor(x - 0.21, y)) / 0.42
@@ -189,7 +189,7 @@ export function descend(p: Pilot, r: Descent, up: number, dt: number) {
   r.offset = mix(r.lip ? hangBack : 0, standOff + arc, r.load)
   p.x = mix(t.start.x, r.x - r.c * (d + r.offset), r.load)
   p.y = mix(t.start.y, r.y - r.s * (d + r.offset), r.load)
-  p.z = r.lip ? z : Math.max(z, (p.floor ?? naturalGround)(p.x, p.y))
+  p.z = r.lip ? z : Math.max(z, (p.floor ?? soilUnder(p))(p.x, p.y))
   t.vz = -r.speed * sine
   if (r.travel >= r.length && (downhill || r.speed > 0.04)) return 'ground'
   if (r.travel <= 0 && haul && r.load === 1) return r.lip ? 'rim' : 'top'
@@ -368,7 +368,7 @@ export function traceLine(p: Pilot, pose: BoardingPose, dt: number) {
   }
   const anchor = path[path.length - 1]
   for (let k = 0; k < 3; k++) rope.p[0][k] = anchor[k]
-  const ground = r?.lip ? r.profile[1].z : r ? (p.floor ?? naturalGround)(p.x, p.y) : p.z - 2
+  const ground = r?.lip ? r.profile[1].z : r ? (p.floor ?? soilUnder(p))(p.x, p.y) : p.z - 2
   integrate(rope, undefined, dt, (b) => {
     if (b[2] < ground + 0.055) b[2] = ground + 0.055
     if (!r) return
@@ -405,7 +405,7 @@ export function drawLifeline(m: Mesh, line: Lifeline) {
 export function seatBoots(p: Pilot, r: Descent, pose: BoardingPose) {
   const c = Math.cos(p.yaw),
     s = Math.sin(p.yaw)
-  const ground = p.floor ?? naturalGround
+  const ground = p.floor ?? soilUnder(p)
   const along = r.c * c + r.s * s
   const side = r.s * c - r.c * s
   const sample = pose.foot!

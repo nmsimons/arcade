@@ -79,7 +79,7 @@ export function clearSolids(f: Flight, z: number, startX = f.pilot.x, startY = f
 
 export function pilotPassage(f: Flight): ReturnType<typeof passage> {
   const p = f.pilot
-  const space = f.region ? undefined : passage(p.x, p.y, p.z, p.yaw)
+  const space = f.region ? undefined : passage(p.x, p.y, p.z, p.yaw, f.training)
   let wall = space?.wall,
     opposite: ContactPlane | undefined
   faces(f, p.z, 0.86, (nx, ny, distance, height) => {

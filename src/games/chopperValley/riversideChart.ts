@@ -1,13 +1,24 @@
 import { creek, boundary, trees, houses, lanes, dam, blocks, fields, terrainHeight } from './valley.ts'
+import { warehouse, office, tunnel } from './blackwood.ts'
+import { highway } from './roadSurvey.ts'
+import { highwayHalfWidth, sealEnd } from './townPaving.ts'
 import { clamp } from './flight.ts'
 import { chartRelief } from './chartRelief.ts'
 import { mapCenter, mapRadius, overviewRadius } from './relief.ts'
-import { cottages, lakeDocks, walks, west } from './lake.ts'
+import { cottages, lakeDocks, west } from './lake.ts'
+import { footpaths } from './paths.ts'
+import { watch } from './lookout.ts'
+import { gallery } from './reservoir.ts'
+import { homes } from './district.ts'
 import { buildings } from './buildings/inventory.ts'
+import { brink, crags, mouth, riverLevel, sink, tracks } from './canyon.ts'
+import { tents } from './camp.ts'
+import { footbridge } from './footbridge.ts'
 
 // Share the same cached survey between dispatch and the flight instruments.
 function survey() {
   const roads = new Path2D(),
+    paved = new Path2D(),
     river = new Path2D(),
     lake = new Path2D(),
     shores = new Path2D(),
@@ -35,9 +46,23 @@ function survey() {
     roads.moveTo(route[0][0], route[0][1])
     for (let i = 2; i < route.length; i += 2) roads.lineTo(route[i][0], route[i][1])
   }
-  roads.moveTo(277, 121)
-  roads.lineTo(416, 121)
-  for (let x = dam.x; x <= 860; x += 4) river.lineTo(x, creek(x))
+  paved.moveTo(tunnel.x, tunnel.mouth)
+  for (const [x, y] of highway) {
+    if (x > sealEnd) break
+    if (y < tunnel.mouth) paved.lineTo(x, y)
+  }
+  for (let x = dam.x; x <= mouth; x += 4) river.lineTo(x, creek(x))
+  for (let x = mouth; x < sink; x += 2) {
+    let start: number | undefined
+    const level = riverLevel(x + 1)
+    for (let y = -86; y <= 64; y += 2) {
+      if (terrainHeight(x + 1, y + 1) < level) start ??= y
+      else if (start !== undefined) {
+        lake.rect(x, start, 2, y - start)
+        start = undefined
+      }
+    }
+  }
   // Cache horizontal spans of the actual flooded survey. Islands and
   // small coves stay aligned at both chart scales, without another map.
   for (let y = -boundary; y < boundary; y += 2) {
@@ -50,7 +75,7 @@ function survey() {
       }
     }
   }
-  for (const path of walks) {
+  for (const path of [...footpaths,...tracks]) {
     shores.moveTo(path[0][0], path[0][1])
     for (const [x, y] of path.slice(1)) shores.lineTo(x, y)
   }
@@ -59,13 +84,20 @@ function survey() {
     shores.moveTo(x, d.shore)
     shores.lineTo(x, d.end)
   }
-  for (const l of cottages) {
+  for (const b of tents) town.rect(b.x-b.w,b.y-b.d,2*b.w,2*b.d)
+  shores.moveTo(dam.x,dam.y-35)
+  shores.lineTo(dam.x,dam.y+35)
+  town.rect(watch.x-watch.half,watch.y-watch.depth,watch.half*2,watch.depth*2)
+  for(const l of gallery) town.rect(l.x-2.9,l.y-2,5.8,4)
+  for (const l of [...cottages,...homes]) {
     const b = buildings[l.id]
     town.rect(l.x - b.width / 2, l.y - b.depth / 2, b.width, b.depth)
   }
   for (const b of [...blocks, ...houses]) town.rect(b.x - b.w / 2, b.y - b.d / 2, b.w, b.d)
+  for (const b of [warehouse, office]) town.rect(b.x - b.w, b.y - b.d, 2 * b.w, 2 * b.d)
+  town.rect(tunnel.x - 8, tunnel.mouth, 16, tunnel.end - tunnel.mouth)
   for (const [x, y, w, d] of fields) farms.rect(x, y, w, d)
-  return { roads, river, town, farms, relief, lake, shores }
+  return { roads, paved, river, town, farms, relief, lake, shores }
 }
 let chart: ReturnType<typeof survey> | undefined
 
@@ -93,6 +125,9 @@ export function riversideChart(c: CanvasRenderingContext2D, zoom: number, daylig
   c.strokeStyle = daylight ? '#ffe099' : '#b09976'
   c.lineWidth = Math.max(3.5, 1 / zoom)
   c.stroke(chart.roads)
+  c.strokeStyle = daylight ? '#fff2cc' : '#e6dcbd'
+  c.lineWidth = Math.max(2 * highwayHalfWidth, 1.65 / zoom)
+  c.stroke(chart.paved)
   c.strokeStyle = daylight ? '#368394' : '#478283'
   c.lineWidth = 20
   c.stroke(chart.river)
@@ -101,6 +136,18 @@ export function riversideChart(c: CanvasRenderingContext2D, zoom: number, daylig
   c.strokeStyle = daylight ? '#ffe099' : '#b09976'
   c.lineWidth = Math.max(2, 0.88 / zoom)
   c.stroke(chart.shores)
+  c.fillStyle = daylight ? '#af6736' : '#e8c694'
+  const half = Math.max(1.2, 1.1/zoom)
+  c.fillRect(footbridge.x - half, footbridge.y - footbridge.half, 2*half, 2*footbridge.half)
+  c.fillStyle = daylight ? '#f8f6d8' : '#bbceb6'
+  for (const { x, y, normal } of crags) {
+    c.beginPath()
+    c.moveTo(x - 7, y)
+    c.lineTo(x, y + normal * 10)
+    c.lineTo(x + 7, y)
+    c.fill()
+  }
+  for (const x of [693, 704, 731, 744, 785, 800, brink]) c.fillRect(x - 1.5, creek(x) - 5, 3, 10)
   c.fillStyle = '#fff7df'
   c.fillRect(dam.x - 4, dam.y - 42, 8, 84)
 }

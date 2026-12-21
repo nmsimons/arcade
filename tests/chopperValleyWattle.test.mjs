@@ -6,6 +6,7 @@ import { buildingMesh, measure } from '../src/games/chopperValley/buildings/mode
 import {
   boundary,
   crossings,
+  runway,
   lots,
   pads,
   river,
@@ -41,29 +42,33 @@ test('the low walking orbit stops at the skyline and eye-level pans keep distant
     },
   )
   const f = initialFlight(survey)
-  Object.assign(f.pilot, { mode: 'walking', x: 112, y: 928, focus: 1 })
+  Object.assign(f.pilot, { mode: 'walking', x: 112, y: 428, focus: 1 })
   const low = framing(f, 0, 1140, 646, false, false, Math.PI, -0.38)
   stream.visible(low)
   assert.ok(loads < 32, 'flat ground should not extend the view by several extra rows')
   for (let i = 0; i < 8; i++) {
     const rotation = i * Math.PI / 4
-    const v = eyeView(f, { rotation, tilt: 0, blend: 1 }, 1140, 646)
-    const tiles = stream.visible(v)
-    const x = Math.floor((f.pilot.x - v.s * (eyeRange - 1)) / tileSize)
-    const y = Math.floor((f.pilot.y - v.c * (eyeRange - 1)) / tileSize)
-    assert.ok(tiles.some((t) => t.i === x && t.j === y))
-    const before = loads
-    stream.visible(v)
-    assert.equal(loads, before)
+    for (const v of [
+      eyeView(f, { rotation, tilt: 0, blend: 1 }, 1140, 646),
+      framing(f, 0, 1140, 646, false, false, rotation, -0.6),
+    ]) {
+      const tiles = stream.visible(v)
+      const x = Math.floor((f.pilot.x - v.s * (eyeRange - 1)) / tileSize)
+      const y = Math.floor((f.pilot.y - v.c * (eyeRange - 1)) / tileSize)
+      assert.ok(tiles.some((t) => t.i === x && t.j === y))
+      const before = loads
+      stream.visible(v)
+      assert.equal(loads, before)
+    }
   }
   stream.dispose()
 })
 
-test('six minutes at cruise covers the valley without changing Riverside', () => {
+test('three minutes at cruise covers the valley without changing Blackwood', () => {
   assert.equal(originalBoundary, 744)
   assert.equal(originalPads[0].name, 'Riverside')
   assert.equal(initialFlight().region, undefined)
-  assert.equal((2 * boundary) / cruiseSpeed, 360)
+  assert.equal((2 * boundary) / cruiseSpeed, 180)
   const f = {
     ...initialFlight(survey),
     y: boundary - 20,
@@ -74,13 +79,24 @@ test('six minutes at cruise covers the valley without changing Riverside', () =>
     discPitch: 0.5,
     pitch: 0.5,
   }
-  for (let i = 0; i < 21600; i++) step(f, { ...neutral(), forward: 1 })
+  for (let i = 0; i < 10800; i++) step(f, { ...neutral(), forward: 1 })
   assert.ok(!f.crash && !f.stopped)
   assert.ok(f.y <= -boundary + 12 && f.y >= -boundary)
-  assert.equal(initialFlight().traffic.length > 0, true)
+  assert.deepEqual(f.traffic, [])
+})
+test('the full runway and its shoulders stay clear of the highway into town', () => {
+  for (let y = runway.start; y <= runway.start + runway.length; y += 2) {
+    for (const x of [runway.x - 20, runway.x, runway.x + 20]) {
+      assert.equal(ground(x, y), 0)
+      const { d, width } = nearestRoad(x, y)
+      assert.ok(d > width / 2 + 3, `road inside airstrip at ${x},${y}`)
+    }
+  }
 })
 test('every start clears the rotor and tail, allows exit, and supports takeoff', () => {
+  assert.equal(pads.length, 14)
   for (const [i, p] of pads.entries()) {
+    assert.ok(Math.max(Math.abs(p.x), Math.abs(p.y)) < boundary - 100, p.name)
     const f = initialFlight(survey, i)
     assert.equal(ground(p.x, p.y), p.z, p.name)
     for (let a = 0; a < 48; a++) {
@@ -115,7 +131,7 @@ test('building plots are level, clear of fields and off the carriageway', () => 
   for (const [x, y, w, d] of fields)
     for (let a = 0; a <= w; a += 12)
       for (let b = 0; b <= d; b += 12) {
-        assert.ok(terrainHeight(x + a, y + b) < 0.06, 'field slope ' + x + ' ' + y)
+        assert.ok(Math.abs(terrainHeight(x + a, y + b)) < 0.06, 'field slope ' + x + ' ' + y)
         assert.ok(nearestRoad(x + a, y + b).d > 4.2, 'road through field ' + x + ' ' + y)
       }
 })
@@ -159,12 +175,12 @@ test('routes connect, stay above water across their width and have usable grades
 })
 test('tile seams and sampled midpoints match the walkable terrain on both sides of zero', () => {
   for (const [i, j] of [
-    [-39, -7],
+    [-20, -4],
     [0, 0],
-    [0, 8],
-    [32, 20],
+    [0, 4],
+    [16, 10],
     [-3, -1],
-    [10, 37],
+    [5, 19],
   ]) {
     const m = tile(i, j)
     assert.ok(m.data.length % 15 === 0 && m.data.every(Number.isFinite))
@@ -214,9 +230,9 @@ test('both edges of every bend meet at full width and markings keep their distan
     }
   }
   const armsAt = (x, y) => junctions.find((j) => Math.hypot(j.x - x, j.y - y) < 1)?.arms.length
-  assert.equal(armsAt(90, 1210), 4)
-  assert.equal(armsAt(850, -2240), 3)
-  assert.equal(armsAt(-112, 1136), 2)
+  assert.equal(armsAt(90, 610), 4)
+  assert.equal(armsAt(426, -1120), 3)
+  assert.equal(armsAt(-112, 536), 2)
 })
 
 test('roadside posts and guardrails have collision coverage clear of traffic', () => {

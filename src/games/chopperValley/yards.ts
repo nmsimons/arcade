@@ -1,3 +1,4 @@
+import { watch as towerPlan } from './lookout.ts'
 import { timberY } from './access.ts'
 import { reelOutlet } from './hose.ts'
 import { orchardTree, hayRoll } from './crops.ts'
@@ -65,30 +66,25 @@ function tower(m: Mesh, x: number, y: number, z: number, watch: boolean) {
       for (let j = 0; j <= 2; j++) m.box(a - 0.14, y - 2.18, z + j * 4, 0.28, 4.35, 0.23, wood)
       m.tube([a, b, z], [x - s * 2.04, b, z + 8], 0.068, iron, 5)
     }
-  for (let j = 0; j < 25; j++) m.box(x - 0.38, y + 2.15, z + 0.34 * j, 0.76, 0.11, 0.083, tin)
-  for (const s of [-1, 1]) m.box(x + s * 0.38, y + 2.13, z, 0.08, 0.11, 9.32, iron)
-  m.box(x - 3.15, y - 3.15, z + 8.2, 6.3, 6.3, 0.28, wood)
   if (watch) {
-    m.box(x - 2.3, y - 2.3, z + 8.45, 4.6, 4.6, 1.04, 0xaa5333)
-    m.box(x - 2.27, y - 2.27, z + 9.45, 4.54, 4.54, 1.62, 0x254349)
-    for (const s of [-1, 1]) {
-      for (let j = -2; j <= 2; j++) {
-        m.box(x + j * 1.12 - 0.07, y + s * 2.26 - 0.07, z + 9.44, 0.14, 0.14, 1.74, cream)
-        m.box(x + s * 2.26 - 0.07, y + j * 1.12 - 0.07, z + 9.44, 0.14, 0.14, 1.74, cream)
-        m.box(x + j * 1.49, y + s * 3, z + 8.48, 0.09, 0.09, 1, wood)
+    const {deck,edge,rail,gate}=towerPlan
+    m.box(x-edge,y-edge,deck-.28,2*edge,2*edge,.28,wood)
+    // The ladder comes up through a break in the rail. Brackets carry
+    // both sides of the landing, leaving space to turn back onto it.
+    for (const s of [-1,1]) {
+      for(const t of [-1,1]) {
+        m.tube([x+s*2.04,y+t*2.04,deck-2.3],[x+s*3.5,y+t*3.5,deck-.28],.127,wood,6)
+        for(const u of t>0?[0,rail/2,rail]:[rail/2,rail]) m.box(x+s*rail-.058,y+t*u-.058,deck,.116,.116,.988,wood)
+        for(const u of [gate,rail/2]) m.box(x+s*u-.058,y+t*rail-.058,deck,.116,.116,.988,wood)
       }
-      m.box(x - 3.1, y + s * 3, z + 9.43, 6.2, 0.1, 0.1, wood)
-      m.box(x + s * 3, y - 3.1, z + 9.43, 0.1, 6.2, 0.1, wood)
-      m.quad(
-        [x - 2.87, y, z + 12.57],
-        [x + 2.87, y, z + 12.57],
-        [x + 2.87, y + s * 2.87, z + 11],
-        [x - 2.87, y + s * 2.87, z + 11],
-        red,
-      )
+      m.box(x+s*rail-.069,y-rail,deck+.91,.138,rail*2,.114,wood)
+      m.box(x+(s<0?-rail:gate),y+rail-.06,deck+.91,rail-gate,.12,.114,wood)
     }
-    m.box(x - 2.9, y - 0.08, z + 12.57, 5.8, 0.16, 0.09, 0xe58244)
+    m.box(x-rail,y-rail-.06,deck+.91,rail*2,.12,.114,wood)
   } else {
+    for (let j = 0; j < 25; j++) m.box(x - 0.38, y + 2.15, z + 0.34 * j, 0.76, 0.11, 0.083, tin)
+    for (const s of [-1, 1]) m.box(x + s * 0.38, y + 2.13, z, 0.08, 0.11, 9.32, iron)
+    m.box(x - 3.15, y - 3.15, z + 8.2, 6.3, 6.3, 0.28, wood)
     m.cone(x, y, 8.48, 2.76, 2.76, 3.61, 0x698888, 18)
     for (let j = 0; j < 6; j++) m.cone(x, y, 8.5 + j * 0.69, 2.8, 2.8, 0.085, iron, 18)
     m.cone(x, y, 12.09, 2.94, 0.41, 0.87, tin, 18)
@@ -111,12 +107,14 @@ export function yards(cell: Cell) {
           m.cone(x, y, (j * (h - 0.25)) / 8, 0.068, 0.068, (h - 0.25) / 8, j % 2 ? cream : red)
         if (use === 'floodlight') {
           m.box(x - 0.49, y - 0.14, h - 0.37, 0.98, 0.28, 0.37, iron)
+          m.material = 40
           m.box(x - 0.5, y - 0.11, h - 0.34, 0.02, 0.22, 0.31, cream)
+          m.material = 8
         }
         break
       case 'water':
       case 'lookout':
-        tower(m, x, y, use === 'water' ? 0 : 42, use === 'lookout')
+        tower(m, x, y, use === 'water' ? 0 : towerPlan.base, use === 'lookout')
         break
       case 'timber':
         for (let j = 0; j < 4; j++)
@@ -137,18 +135,17 @@ export function yards(cell: Cell) {
         break
       case 'grain':
       case 'bin':
-      case 'chimney':
-        m.cone(x, y, 0, w, w, h - 1, use === 'chimney' ? 0x95472d : tin, 16)
+        m.cone(x, y, 0, w, w, h - 1, tin, 16)
         for (const z of [0, h - 1.26])
-          m.cone(x, y, z, w + 0.04, w + 0.04, 0.24, use === 'chimney' ? iron : 0x648185, 16)
+          m.cone(x, y, z, w + 0.04, w + 0.04, 0.24, 0x648185, 16)
         m.cone(
           x,
           y,
           h - 1,
           w + 0.12,
-          use === 'chimney' ? w : 0.29,
+          0.29,
           1,
-          use === 'chimney' ? iron : 0x687974,
+          0x687974,
           16,
         )
         for (let i = 0; i < h - 1; i += 0.49) m.box(x - 0.27, y + w, 0.1 + i, 0.54, 0.09, 0.077, 0x687574)
@@ -255,7 +252,8 @@ export function yards(cell: Cell) {
   clinic.material = 3
   clinic.sheet(-101, 41, 0.002, 22, 7, 0x999788)
   clinic.sheet(-87, 47, 0.003, 4, 6, 0xcdbf99)
-  for (const { x, y, z } of pads) {
+  for (const { x, y, z, surface } of pads) {
+    if (surface) continue
     const m = cell(x, y, 1)
     m.material = 0
     for (let j = 0; j < 12; j++) {

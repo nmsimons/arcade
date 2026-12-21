@@ -9,6 +9,48 @@
 .chopper-valley .chopper-valley-world {
   image-rendering: pixelated;
 }
+.valley-curtain {
+  position: absolute;
+  inset: 0;
+  background: #061216;
+  pointer-events: none;
+  transition: opacity .38s ease;
+}
+.valley-task {
+  position: absolute;
+  top: 60px;
+  left: 18px;
+  max-width: min(340px, 42vw);
+  border-radius: 5px;
+  background: #0c201fd9;
+  color: #ffe6ae;
+  padding: 6px 11px;
+  font-size: 13px;
+  pointer-events: none;
+}
+.chopper-valley[data-working] header > div {
+  color: #ffd078;
+}
+@media (max-width: 600px), (max-height: 510px) {
+  .chopper-valley[data-working] header {
+    inset: 8px 8px auto;
+    gap: 4px;
+  }
+  .chopper-valley[data-working] header :is(div,button) {
+    padding: 6px;
+    font-size: 11px;
+  }
+  .chopper-valley[data-working] .chopper-valley-flight-actions {
+    gap: 4px;
+  }
+  .valley-task {
+    top: 43px;
+    left: 8px;
+    max-width: 45vw;
+    font-size: 11px;
+    padding: 4px 7px;
+  }
+}
 .chopper-valley {
   font:
     600 13px/1.45 system-ui,
@@ -169,11 +211,11 @@
   gap: 24px;
   padding: 22px;
 }
-.chopper-valley h2 {
+.chopper-valley .menu-surface h2 {
   font: bold 28px system-ui;
   margin: 5px 0 14px;
 }
-.chopper-valley p {
+.chopper-valley .menu-surface p {
   font: 15px/1.45 system-ui;
   margin-bottom: 12px;
   overflow-wrap: anywhere;
@@ -206,14 +248,14 @@
   }
 }
 
-.chopper-valley dl {
+.chopper-valley .menu-surface dl {
   display: grid;
   grid-template-columns: 12ch minmax(0, 1fr);
   gap: 7px;
   font-size: 12px;
   margin-bottom: 20px;
 }
-.chopper-valley dt {
+.chopper-valley .menu-surface dt {
   color: #91f4ce;
   font-weight: 700;
 }
@@ -253,7 +295,7 @@
     min-height: 30px;
     padding: 4px;
   }
-  .chopper-valley p {
+  .chopper-valley .menu-surface p {
     font-size: 13px;
   }
 }
@@ -262,11 +304,11 @@
     font-size: 22px;
     margin: 2px 0;
   }
-  .chopper-valley dl {
+  .chopper-valley .menu-surface dl {
     gap: 4px;
     margin: 4px 0 6px;
   }
-  .chopper-valley p {
+  .chopper-valley .menu-surface p {
     font-size: 12px;
     margin: 0 0 4px;
   }
@@ -279,7 +321,7 @@
     grid-template-columns: 1fr;
     gap: 4px;
   }
-  .chopper-valley p {
+  .chopper-valley .menu-surface p {
     font-size: 13px;
   }
   .chopper-valley .menu-overlay {

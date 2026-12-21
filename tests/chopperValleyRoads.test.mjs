@@ -6,8 +6,10 @@ import { helicopter, LiveMesh, Mesh } from '../src/games/chopperValley/geometry.
 import { truckSteer } from '../src/games/chopperValley/input.ts'
 import { laneWear, onDeck, onStreet, verge } from '../src/games/chopperValley/roadSurface.ts'
 import { station } from '../src/games/chopperValley/scenery.ts'
-import { township } from '../src/games/chopperValley/town.ts'
-import { createTraffic, updateTraffic } from '../src/games/chopperValley/traffic.ts'
+import { villageRoad,streetLevel } from '../src/games/chopperValley/townPaving.ts'
+import { freightYard } from '../src/games/chopperValley/freightYard.ts'
+import { createTraffic, village } from './helpers/chopper-valley-traffic.mjs'
+import { createTraffic as placeVehicles, updateTraffic } from '../src/games/chopperValley/traffic.ts'
 import { bridge, ground, lanes, obstruction, pads, streetGround, throughRoads } from '../src/games/chopperValley/valley.ts'
 
 const world = () => ({ x: 0, y: 0, z: 25, time: 0, traffic: createTraffic() })
@@ -18,7 +20,7 @@ function advance(f, frames) {
   }
 }
 
-test('the two-way gravel road to town clears East Field and the farm', () => {
+test('the two-way highway to town clears East Field and the farm', () => {
   const pad = pads.find((site) => site.name === 'East field')
   for (const lane of [lanes[2], lanes[11]]) {
     assert.ok(throughRoads.has(lane))
@@ -67,12 +69,12 @@ test('steering is independent of stick fore and aft travel, with a quiet centre'
 })
 
 test('a driver brakes around a bend, holds behind the pickup with doors shut, and resumes', () => {
-  const free = world(),
-    f = world()
-  const i = f.traffic.findIndex((a) => a.kind === 'sedan' && a.y < -200 && a.s < 0)
-  advance(free, 138)
-  const car = f.traffic[i]
-  const parked = (f.truck = { ...free.traffic[i], speed: 0 })
+  // Just past the last house, the road turns out of sight toward Riverside.
+  const bend = () => ({ ...world(), traffic: placeVehicles([village(278, 'sedan', 9, -1)]) })
+  const free = bend(), f = bend()
+  advance(free, 133) // A stationary pickup 20 m up the curved lane.
+  const car = f.traffic[0]
+  const parked = (f.truck = { ...free.traffic[0], speed: 0 })
   assert.ok(Math.abs((parked.x - car.x) * car.s - (parked.y - car.y) * car.c) > 4)
   const initial = car.speed
   advance(f, 6)
@@ -178,13 +180,14 @@ test('side tracks dissolve into a T junction while the continuous road keeps its
 
 test('road patches meet without competing for the same depth', () => {
   const approaches = roadFaces(station, (m) => m === 19)
-  const town = roadFaces(township, (m, z) => m === 3 && z === 0.033)
-  assert.ok(approaches.length > 1000 && town.length > 40)
+  const receiving = roadFaces(freightYard, (m, z) => m===21 && z===0.033)
+  assert.ok(approaches.length > 1000)
+  assert.equal(receiving.length, 2, 'only the loading stand is separate from the through road')
   function separated(a, b) {
     const winding = Math.sign(side(...a))
     return a.some((v, i) => b.every((p) => side(v, a[(i + 1) % 3], p) * winding <= 0.00001))
   }
-  for (const faces of [approaches, town]) {
+  for (const faces of [approaches,receiving]) {
     for (const [i, a] of faces.entries()) {
       for (let j = i + 1; j < faces.length && faces[j].left < a.right; j++) {
         const b = faces[j]
@@ -195,20 +198,24 @@ test('road patches meet without competing for the same depth', () => {
   }
 })
 
-test('the road, pavement and cut through the kerb support boots at the rendered height', () => {
-  const road = roadFaces(township, (m, z) => m === 3 && z >= 0.03 && z <= 0.124)
-  for (const [x, y, z] of [
-    [316, 120.97, 0.033],
-    [317.4, 120.97, 0.033],
-    [316, 114.61, 0.123],
-    [331, 115.2, 0.046],
-    [318, 126.7, 0.123],
-  ]) {
-    const top = road.filter(({ points }) => {
-      const sign = Math.sign(side(...points))
-      return sign && points.every((a, i) => side(a, points[(i + 1) % 3], [x, y]) * sign >= 0)
-    })
-    assert.equal(Math.max(...top.map((t) => t.z)), z)
-    assert.equal(streetGround(x, y), z)
+test('one road of constant width carries through town with both shoulders and boots at the rendered height',()=>{
+  const road=roadFaces(station,m=>m===19)
+  for(const [x,y] of villageRoad){
+    // Both edges occur at the same radius in the actual submitted ribbon.
+    const edges=new Set()
+    for(const {points} of road)for(const [u,v] of points)
+      if(Math.abs(Math.hypot(u-x,v-y)-3.45)<.0001)edges.add([u,v].join())
+    assert.equal(edges.size,2,`road edge at ${x},${y}`)
+    for(const offset of [-3.38,-2.89,0,2.89,3.38]){
+      const top=road.filter(({points})=>{
+        const sign=Math.sign(side(...points))
+        return sign&&points.every((a,i)=>side(a,points[(i+1)%3],[x,y+offset])*sign>=-.0001)
+      })
+      const z=Math.max(...top.map(t=>t.z))
+      assert.equal(z,streetLevel,`road at ${x},${y+offset}`)
+      assert.equal(streetGround(x,y+offset),z)
+      assert.equal(onStreet(x,y+offset),Math.abs(offset)<=2.89)
+    }
+    for(const sign of [-1,1])assert.equal(streetGround(x,y+sign*3.56),0)
   }
 })

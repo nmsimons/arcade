@@ -3,7 +3,7 @@ import type { BoardingPose } from './crew.ts'
 import type { Flight, Point } from './flight.ts'
 import type { Mesh } from './geometry.ts'
 import type { FootInput } from './pilot.ts'
-import { lines, type Line } from './access.ts'
+import { lines,trainingLines, type Line } from './access.ts'
 import { along as atLength, cord, integrate, jacket, sweep, intercept, type Cord } from './cord.ts'
 import { swings, swingLandings, swingPosts } from './gym.ts'
 import { suitContact } from './ropeGuard.ts'
@@ -38,7 +38,8 @@ export type Swing = Pendulum & {
 const clamp = (n: number, a: number, b: number) => Math.max(a, Math.min(b, n))
 const reach = 1.803
 const forward = 0.342
-export const hangingLines = [...swings, ...lines.filter((line) => !line.ladder)]
+export const hangingLines = lines.filter((line) => !line.ladder)
+export const courseLines = [...swings, ...trainingLines.filter((line) => !line.ladder)]
 const lowerGrip = 0.104
 const upperGrip = 0.067
 
@@ -71,7 +72,7 @@ export function inReach(f: Flight, dx: number, dy: number, use: boolean, dt: num
   const p = f.pilot,
     t = p.travel
   if (t.coyote && !use && t.vz <= 0) return
-  if (f.region || Math.abs(p.x - swings[0].x) > 4 || p.y < 24 || p.y > 39) return
+  if (!f.training || Math.abs(p.x - swings[0].x) > 4 || p.y < 24 || p.y > 39) return
   for (const line of swings) {
     if (t.released === line || line.top - p.z < 2.86 || Math.abs(p.y - line.y) > 4.8) continue
     const z = p.z + reach
@@ -370,7 +371,7 @@ export function moveRopes(f: Flight, dt: number) {
   if (f.region) return
   // The same small list feeds the static render cache. Do no work
   // beyond this bounds check for lines nobody has touched.
-  for (const line of hangingLines) {
+  for (const line of f.training ? courseLines : hangingLines) {
     if (line !== t.line && line !== t.pendulum?.line) {
       if (
         Math.abs(line.x - p.x) > 0.282 ||

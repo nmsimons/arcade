@@ -1,17 +1,21 @@
+import { lookoutTrail } from './lookout.ts'
+import { reservoirWalks } from './reservoir.ts'
+import { tunnel } from './blackwood.ts'
 import { bank, creek, dam, lakeHeight, west } from './lake.ts'
+import { canyonHeight, east, mouth } from './canyon.ts'
 export { bank, creek }
 
 // The survey and the rendered triangles share the same diagonal in each 8 m square.
 const spacing = 8
 export const extent = 848
 export const boundary = 744
-export const mapCenter = (boundary + west) / 2
-export const mapRadius = (boundary - west) / 2
+export const mapCenter = (east + west) / 2
+export const mapRadius = (east - west) / 2
 export const overviewRadius = Math.ceil(Math.hypot(mapRadius, boundary) / spacing) * spacing + 16
 const left = west - (extent - boundary)
-const stride = (extent - left) / spacing + 1
+const stride = (east + extent - boundary - left) / spacing + 1
 const rows = (2 * extent) / spacing + 1
-export const lookout = { x: -164, y: -108, z: 42, name: 'Fire lookout' }
+export const lookout = { x: -164, y: -108, z: 42, name: 'Fire lookout', surface: 'grass' as const, corners: true }
 
 function smooth(a: number, b: number, n: number) {
   const t = Math.min(1, Math.max(0, (n - a) / (b - a)))
@@ -64,6 +68,7 @@ function survey(x: number, y: number) {
   const folded =
     13 * Math.sin(0.041 * x + 0.024 * y) + 10 * Math.sin(0.055 * y - 0.021 * x) + 6 * Math.cos(0.081 * x - 0.062 * y)
   if (x <= dam.x - 108) return lakeHeight(x, y, folded)
+  if (x >= 864) return canyonHeight(x, y, folded)
   const ridge = 1 - Math.abs(Math.sin(0.021 * x + 0.018 * y + 0.65 * Math.sin(y * 0.061) + 0.46 * Math.cos(0.081 * x)))
   const scree = Math.sin(x * 3 + y) * Math.cos(4 * y - x * 7)
   // Preserve the crest of the spillway, the channel and the graded
@@ -99,27 +104,93 @@ function survey(x: number, y: number) {
     (peaks + hinterland) * (1 - shelf) * apron +
     shelf * (lookout.z + (1 - shelf) * (ridge * 18 + folded * 0.54 + scree * 9))
   )
+  if (x >= mouth) {
+    const join = smooth(48, 170, Math.abs(y + 16))
+    const t = 1 - join * (1 - smooth(784, 864, x))
+    return original + (canyonHeight(x, y, folded) - original) * t
+  }
+  // The ridge comes right down to the portal. The last two road
+  // triangles are cut out below, leaving the full slope over the bore.
+  if (y >= 600 && y <= 704 && Math.abs(x - tunnel.x) < 48) {
+    const dx = Math.abs(x - tunnel.x)
+    const edge = smooth(24, 48, dx)
+    // Leave the operator's desk and both doorsteps on the same bench.
+    const ledge = smooth(8, 24, dx) * smooth(x>tunnel.x && dx<=24 ? 624 : 620, 654, y)
+    const rock = Math.max(original, 17 + folded * 0.19)
+    const crown = tunnel.roof + (rock - tunnel.roof) * smooth(648, 673, y)
+    const grade = Math.max(rock * ledge, y < 648 ? 0 : crown)
+    return grade + (original - grade) * edge
+  }
   if (x >= dam.x - 4) return original
   const transition = smooth(4, 108, dam.x - x)
   return original + (lakeHeight(x, y, folded) - original) * transition
 }
 
-const grid = Float32Array.from({ length: stride * rows }, (_, i) =>
-  survey((i % stride) * spacing + left, Math.floor(i / stride) * spacing - extent),
-)
-export function terrainHeight(x: number, y: number) {
-  if (Math.max(Math.abs(x), Math.abs(y)) < 110) return 0
-  const a = (x - left) / spacing,
-    b = (y + extent) / spacing
+// Bench the hikes once, on the same survey used for feet, shadows and
+// the rendered triangles. The grade eases back into the rock at the edges.
+function bench(x:number,y:number,z:number,paths:number[][][], shelf=7.5) {
+  let best=15,level=z
+  for(const path of paths) for(let i=1;i<path.length;i++) {
+    const [a,b,h]=path[i-1],[u,v,k]=path[i]
+    if(x<Math.min(a,u)-best||x>Math.max(a,u)+best||y<Math.min(b,v)-best||y>Math.max(b,v)+best)continue
+    const t=Math.max(0, Math.min(1, ((x-a)*(u-a)+(y-b)*(v-b))/((u-a)**2+(v-b)**2)))
+    const d=Math.hypot(x-a-(u-a)*t,y-b-(v-b)*t)
+    if(d>=best)continue
+    best=d
+    level=h+(k-h)*t
+  }
+  return z+(level-z)*(1-smooth(shelf,15,best))
+}
+
+const grid = Float32Array.from({ length: stride * rows }, (_, i) => {
+  const x=(i%stride)*spacing+left,y=Math.floor(i/stride)*spacing-extent
+  const z=survey(x,y)
+  if(x>-198 && x< -112 && y> -194 && y< -120) return bench(x,y,z,[lookoutTrail])
+  if(x>=-1256 && x< -680 && y>=-292 && y<=298) {
+    if(x>=-696 && y>=24)return z
+    // Seat the steel deck just above the lip on both abutments. A vertex
+    // flush with the deck would flicker and tilt a boot towards the gorge.
+    if(Math.abs(x-dam.x)<=4 && Math.abs(y-dam.y)<42) {
+      const offset=Math.abs(y-dam.y)
+      if(offset>30) return dam.crest-.058
+      if(offset>21) return dam.crest-5
+    }
+    return bench(x,y,z,reservoirWalks,x> -785 ? 10.75 : 8.5)
+  }
+  return z
+})
+function sample(grid: Float32Array, stride: number, a: number, b: number) {
   const i = Math.floor(a),
     j = Math.floor(b),
     u = a - i,
     v = b - j
-  if (i < 0 || j < 0 || i >= stride - 1 || j >= rows - 1) return survey(x, y)
   const n = j * stride + i
   return u > v
     ? grid[n] * (1 - u) + grid[n + 1] * (u - v) + grid[n + stride + 1] * v
     : grid[n] * (1 - v) + grid[n + stride] * (v - u) + grid[n + stride + 1] * u
+}
+
+// Give the narrow walking benches, whitewater and climbing approaches a
+// two-metre mesh. All four edges interpolate the coarser triangles, so
+// there is no seam to catch the light or a descending boot.
+export const cut = { left: mouth, right: 1408, top: -184, bottom: 128, step: 2 }
+const nx = (cut.right - cut.left) / cut.step + 1
+const ny = (cut.bottom - cut.top) / cut.step + 1
+const detail = Float32Array.from({ length: nx * ny }, (_, i) => {
+  const u = i % nx, v = Math.floor(i / nx)
+  const x = cut.left + u * cut.step, y = cut.top + v * cut.step
+  if (!v || v === ny - 1 || u === nx - 1 || (!u && (y < -64 || y > 32)))
+    return sample(grid, stride, (x - left) / spacing, (y + extent) / spacing)
+  return survey(x, y)
+})
+export function terrainHeight(x: number, y: number) {
+  if (Math.max(Math.abs(x), Math.abs(y)) < 110) return 0
+  if (y > 640 && y < 648 && Math.abs(x - tunnel.x) < 8) return 0
+  if (x >= cut.left && x < cut.right && y >= cut.top && y < cut.bottom)
+    return sample(detail, nx, (x - cut.left) / cut.step, (y - cut.top) / cut.step)
+  const a = (x - left) / spacing, b = (y + extent) / spacing
+  if (a < 0 || b < 0 || a >= stride - 1 || b >= rows - 1) return survey(x, y)
+  return sample(grid, stride, a, b)
 }
 
 // Gradually widen the grid beyond reachable terrain, without cracks at the seam.
@@ -132,3 +203,5 @@ function axis(start: number, count: number) {
 }
 export const columns = axis(left, stride)
 export const contours = axis(-extent, rows)
+export const reachColumns = Array.from({ length: nx }, (_, i) => cut.left + i * cut.step)
+export const reachContours = Array.from({ length: ny }, (_, i) => cut.top + i * cut.step)

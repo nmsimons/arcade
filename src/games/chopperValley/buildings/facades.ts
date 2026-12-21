@@ -1,8 +1,8 @@
-import type { BuildingId } from '../buildings/inventory.ts'
-import { buildingMesh } from '../buildings/models.ts'
+import { localVector } from './axes.ts'
+import type { BuildingId, Lot } from './inventory.ts'
+import { buildingMesh } from './models.ts'
 import type { View } from '../view.ts'
 import { inverseFocal } from '../visibility.ts'
-import type { Lot } from './plan.ts'
 import type { Flight } from '../flight.ts'
 
 const models = new Map<string, ReturnType<typeof buildingMesh>>()
@@ -18,17 +18,15 @@ export function exterior(id: BuildingId, metal?: number) {
 
 // Keep only broad faces that can hide a walker. A handrail, mullion or
 // chimney cap crossing the silhouette shouldn't dissolve an entire house.
-const faces = new Map<BuildingId, Float32Array>()
-function panels(id: BuildingId) {
-  let cached = faces.get(id)
-  if (cached) return cached
-  const { data } = exterior(id)
+const faces = new Map<BuildingId | Lot, Float32Array>()
+function panels(data: number[], start = 0, lot?: Lot) {
+  const x0 = lot?.x ?? 0, y0 = lot?.y ?? 0, z0 = lot?.z ?? 0
   const result: number[] = []
-  for (let i = 0; i < data.length; i += 15) {
+  for (let i = start; i < data.length; i += 15) {
     const x = data[i],
       y = data[i + 1],
       z = data[i + 2]
-    if (Math.max(z, data[i + 7], data[i + 12]) < 1.64) continue
+    if (Math.max(z, data[i + 7], data[i + 12]) < z0 + 1.64) continue
     const ax = data[i + 5] - x,
       ay = data[i + 6] - y,
       az = data[i + 7] - z
@@ -36,22 +34,37 @@ function panels(id: BuildingId) {
       by = data[i + 11] - y,
       bz = data[i + 12] - z
     if (Math.hypot(ay * bz - az * by, bx * az - bz * ax, ax * by - bx * ay) < 0.38) continue
-    result.push(x, y, z, ax, ay, az, bx, by, bz)
+    result.push(x - x0, y - y0, z-z0, ax, ay, az, bx, by, bz)
   }
-  cached = new Float32Array(result)
-  faces.set(id, cached)
-  return cached
+  return new Float32Array(result)
+}
+// Custom street elevations are baked in world coordinates and may include
+// their own verandas and awnings. Use those exact surfaces for visibility.
+export function recordFacade(lot: Lot, data: number[], start: number) {
+  if (!faces.has(lot)) faces.set(lot,panels(data,start,lot))
+}
+function walls(lot: Lot) {
+  const key = lot.envelope ? lot : lot.id
+  if (!faces.has(key)) {
+    if (lot.envelope) return
+    faces.set(key, panels(exterior(lot.id).data))
+  }
+  return faces.get(key)
 }
 
 export function obscured(lot: Lot, p: Flight['pilot'], view: View) {
-  const sign = lot.turn ? -1 : 1
+  // A custom facade is already oriented in the landscape. Only shared
+  // catalogue meshes need the sightline transformed to building space.
   const focal = inverseFocal(view)
-  const x = (p.x - lot.x) * sign,
-    y = (p.y - lot.y) * sign
-  const dx = sign * (view.s * view.cos + (view.centerX - p.x) * focal)
-  const dy = sign * (view.c * view.cos + (view.centerY - p.y) * focal)
-  const m = panels(lot.id)
+  const a = p.x-lot.x, b = p.y-lot.y
+  const u = view.s * view.cos + (view.centerX - p.x) * focal
+  const w = view.c * view.cos + (view.centerY - p.y) * focal
+  const { x,y }=lot.envelope ? {x:a,y:b} : localVector(lot,a,b)
+  const { x:dx,y:dy }=lot.envelope ? {x:u,y:w} : localVector(lot,u,w)
+  const m = walls(lot)
+  if (!m) return 0
   function hit(height: number) {
+    if (!m) return false
     const z = p.z - lot.z + height
     const dz = Math.max(0.15, view.sin + (view.centerZ - p.z - height) * focal)
     const u = dx / dz,

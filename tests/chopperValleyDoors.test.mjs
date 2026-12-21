@@ -1,7 +1,8 @@
+import { createTraffic } from './helpers/chopper-valley-traffic.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { jog } from './helpers/chopper-valley-pilot.mjs'
-import { equipmentVisit, visit, visitDuration, trafficWait } from '../src/games/chopperValley/boarding.ts'
+import { equipmentVisit, visit, trafficWait } from '../src/games/chopperValley/boarding.ts'
 import { doorway, nearDoor, runSpeed, walkSpeed } from '../src/games/chopperValley/pilot.ts'
 import { updateTraffic } from '../src/games/chopperValley/traffic.ts'
 import { onFoot } from '../src/games/chopperValley/input.ts'
@@ -10,20 +11,20 @@ import { plant } from '../src/games/chopperValley/gait.ts'
 import { framing, footCamera, orbitPilot, behind } from '../src/games/chopperValley/view.ts'
 import { drawDoors } from '../src/games/chopperValley/doors.ts'
 import { initialFlight, neutral, step } from '../src/games/chopperValley/flight.ts'
-import { helicopter, Mesh } from '../src/games/chopperValley/geometry.ts'
+import { helicopter, fuselage, Mesh } from '../src/games/chopperValley/geometry.ts'
 import { fleetModels } from '../src/games/chopperValley/life.ts'
-import { bridge, trucks, fleet } from '../src/games/chopperValley/valley.ts'
+import { bridge, bays } from '../src/games/chopperValley/valley.ts'
 
 test('each door panel moves independently and closes back onto its original skin', () => {
   const models = fleetModels(Mesh)
-  assert.equal(models.parked.length, trucks.length + fleet.length + 1)
+  assert.equal(models.parked.length, bays.length)
   const moving = ['car', 'sedan', 'ambulance', 'timber', 'bus'].map((k) => models[k])
   assert.deepEqual(
     moving.map((m) => m.leaves.length),
     [5, 4, 4, 2, 2],
   )
   const motions = new Set()
-  for (const model of [...moving, ...models.parked.map((p) => p.model)]) {
+  for (const model of [fuselage(), ...moving, ...models.parked.map((p) => p.model)]) {
     assert.ok(model.leaves.length)
     for (const leaf of model.leaves) {
       motions.add(leaf.motion)
@@ -78,18 +79,18 @@ test('one person moves just the door they use, including both leaves on a bus', 
 })
 
 test('vehicles wait for walkers and stay closed on the bridge', () => {
-  const f = { ...initialFlight(), x: bridge.x, y: bridge.y, z: bridge.height }
+  const f = { ...initialFlight(), traffic: createTraffic(), x: bridge.x, y: bridge.y, z: bridge.height }
   advance(f, 720)
   const truck = f.traffic.find((car) => car.kind === 'timber' && car.pace === 0)
   assert.equal(truck.door, 0)
-  const world = { ...initialFlight(), x: 335, y: 119 }
+  const world = { ...initialFlight(), traffic: createTraffic(), x: 335, y: 119 }
   const bus = world.traffic.find((car) => car.kind === 'bus')
   let left = false,
     returned = false
   for (let i = 0; i < 1800; i++) {
     world.time += 1 / 60
     updateTraffic(world, 1 / 60)
-    for (const car of world.traffic) if (car.speed > 0 || car.kind === 'launch') assert.equal(car.door, 0)
+    for (const car of world.traffic) if (car.speed > 0) assert.equal(car.door, 0)
     const v = visit(bus.waiting - trafficWait)
     if (!v) continue
     assert.equal(bus.speed, 0)
@@ -103,18 +104,18 @@ test('vehicles wait for walkers and stay closed on the bridge', () => {
   assert.ok(left && returned && bus.speed > 0)
 })
 
-test('only occupied seats request a cabin stop and an early departure leaves the walker on the pad', () => {
+test('ballast affects the aircraft without creating a passenger or a visit to the pad', () => {
   const f = initialFlight()
+  const people = f.staff.map(person => person.profile.id)
   advance(f, 480, { collectiveTarget: 0 })
   assert.equal(f.pilot.mode, 'seated')
-  assert.equal(visit(f.pilot.passengers), undefined)
-  advance(f, 90, {}, 3)
-  assert.equal(visit(f.pilot.passengers).open, 1)
-  advance(f, 205, {}, 3)
-  assert.equal(visit(f.pilot.passengers).open, 0)
+  advance(f, 295, {}, 3)
+  assert.equal(f.pilot.ballast, 3)
   advance(f, 120, { collectiveTarget: 1 }, 3)
-  assert.ok(!f.grounded && f.pilot.visitor && f.pilot.visitor.z === 0)
-  assert.equal(f.pilot.passengers, visitDuration)
+  assert.ok(!f.grounded)
+  assert.equal(f.rider, null)
+  assert.deepEqual(f.staff.map(person => person.profile.id), people)
+  assert.equal(f.pilot.visitor, undefined)
 })
 
 test('the pilot exits onto the ground, runs, walks back, boards and flies again', () => {

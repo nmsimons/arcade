@@ -32,7 +32,7 @@ test('Chopper Valley flies, pauses, gates the sticks after reconnect and resets'
   expect((await state()).chart).toBe('valley')
   for (let i = 0; i < 5; i++) await page.keyboard.press('m')
   await advance(50)
-  expect((await state()).pad).toBe('District hospital')
+  expect((await state()).pad).toBe('Town green')
   await page.keyboard.up('c')
   await page.evaluate(() => {
     window.pad.buttons[2].pressed = true
@@ -93,20 +93,22 @@ test('Chopper Valley flies, pauses, gates the sticks after reconnect and resets'
   expect(Number(ground.elevation)).toBeGreaterThan(Number(held.elevation) + 0.25)
   await page.evaluate(() => (window.pad.axes[3] = -1))
   await advance(900)
+  expect(Number((await state()).elevation)).toBeLessThan(Number(held.elevation) - 0.15)
+  await advance(450)
   const ahead = await state()
-  expect(Number(ahead.elevation)).toBeLessThan(Number(held.elevation) - 0.15)
+  expect(Number(ahead.elevation)).toBeCloseTo(Math.PI / 36, 3)
   expect(ahead.heading).toBe(held.heading)
   expect(ahead.collective).toBe(held.collective)
   await page.evaluate(() => (window.pad.axes[3] = 0))
-  await advance(750)
+  await advance(300)
   expect((await state()).elevation).toBe(ahead.elevation)
   // R3 still locks straight down regardless of stick tilt.
   await page.evaluate(() => (window.pad.buttons[11].pressed = true))
-  await advance(160)
+  await advance(220)
   const rising = Number((await state()).elevation)
   expect(rising).toBeGreaterThan(Number(held.elevation))
   expect(rising).toBeLessThan(Math.PI / 2 - 0.2)
-  await advance(1500)
+  await advance(1440)
   await page.evaluate(() => {
     window.pad.buttons[11].pressed = false
     window.pad.axes[3] = 1
@@ -155,7 +157,8 @@ test('Chopper Valley flies, pauses, gates the sticks after reconnect and resets'
   await expect(page.getByRole('button', { name: 'View · Fixed' })).toBeVisible()
   await page.getByRole('button', { name: 'Tilt preset · 35°' }).click()
   await expect(page.getByRole('button', { name: /^Collective/ })).toHaveCount(0)
-  await expect(page.getByText('RB / R1 · H', { exact: true })).toBeVisible()
+  await expect(page.getByText('LB / L1 · H', { exact: true })).toBeVisible()
+  await expect(page.getByText('RB / R1 · I · Hold to start or stop, tap for flight RPM')).toBeVisible()
   await page.keyboard.press('Escape')
   await advance(300)
   expect((await state()).collective).toBe(frozen.collective)

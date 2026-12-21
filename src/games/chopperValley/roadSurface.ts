@@ -1,5 +1,6 @@
-import { townPaving } from './townPaving.ts'
-import { bridge, lanes, throughRoads, inTown, sealed } from './valley.ts'
+import { onFreightPaving, tunnel } from './blackwood.ts'
+import { bridge, lanes, throughRoads, turnouts, fork, highwaySections, trunk, roadEnd } from './roadSurvey.ts'
+import { highwayHalfWidth, highwayShoulder, sealEnd, streetLevel } from './townPaving.ts'
 
 // The same centrelines generate the painted wheel tracks. Index segments,
 // not vertices, so long straight sections do not develop gaps between samples.
@@ -13,9 +14,10 @@ type Segment = {
   path: number[][]
 }
 const grid = new Map<number, Segment[]>()
+const tarmac = new Map<number, Segment[]>()
 const cell = (v: number) => Math.floor(v / 12)
-for (const path of lanes) {
-  const width = throughRoads.has(path) ? 2.85 : 1.85
+for (const path of [...lanes,...turnouts]) {
+  const turning = turnouts.includes(path)
   for (let i = 1; i < path.length; i++) {
     const [x, y] = path[i - 1],
       [a, b] = path[i]
@@ -23,6 +25,9 @@ for (const path of lanes) {
       v = b - y
     const length2 = u * u + v * v
     if (!length2) continue
+    const highway = highwaySections.has(path) || (path === trunk && y >= fork)
+    const flare = path === lanes[12] && a > 574
+    const width = turning || flare ? 3.54 : throughRoads.has(path) ? highwayHalfWidth : 1.85
     const segment = { x, y, u, v, length2, width, path }
     // Include the approach where the wheel paths merge into a junction.
     const margin = width + 4
@@ -32,6 +37,11 @@ for (const path of lanes) {
         const bucket = grid.get(key)
         if (bucket) bucket.push(segment)
         else grid.set(key, [segment])
+        if (highway && x <= sealEnd) {
+          const road = tarmac.get(key)
+          if (road) road.push(segment)
+          else tarmac.set(key, [segment])
+        }
       }
   }
 }
@@ -40,14 +50,29 @@ export function onDeck(x: number, y: number) {
   return Math.abs(x - bridge.x) <= bridge.width / 2 && Math.abs(y - bridge.y) <= bridge.length / 2
 }
 
+function distanceToRoad(x: number, y: number) {
+  if (x > sealEnd) return Infinity
+  if (y >= roadEnd) return y<=tunnel.end ? (x-tunnel.x)**2 : Infinity
+  const segments = tarmac.get(cell(x) * 512 + cell(y))
+  if (!segments) return Infinity
+  let dist = Infinity
+  for(const segment of segments) dist = Math.min(dist, distance2(x, y, segment))
+  return dist
+}
+
 export function onStreet(x: number, y: number) {
-  if (x >= 119 && x <= 574) {
-    const segments = grid.get(cell(x) * 512 + cell(y))
-    if (segments)
-      for (const segment of segments)
-        if (sealed(segment.path, x) && distance2(x, y, segment) <= 2.92 ** 2) return true
-  }
-  return inTown(x, y) && townPaving(x, y)
+  return onFreightPaving(x, y) || distanceToRoad(x,y) <= highwayHalfWidth ** 2
+}
+
+// A narrow gravel shoulder is graded level with the asphalt. Tyres
+// blend over the lip, while an individual boot meets the top exactly.
+export const nearPaving = (x:number,y:number) => distanceToRoad(x,y) <= (highwayShoulder+.42)**2
+export function pavementHeight(x: number, y: number, stride=0) {
+  const dist = highwayShoulder - Math.sqrt(distanceToRoad(x,y))
+  if (dist>=stride) return streetLevel
+  if (dist<=-stride) return 0
+  const u=.5+.5*dist/stride
+  return streetLevel*u*u*(3-2*u)
 }
 
 function distance2(x: number, y: number, s: Segment) {
@@ -75,6 +100,7 @@ export function laneWear(path: number[][], x: number, y: number, before?: number
 export function verge(x: number, y: number) {
   // Compacted service apron between the hangar, pad and fuel point.
   if (x >= -14 && x <= 17 && Math.abs(y) <= 9) return 0
+  if (onFreightPaving(x, y)) return 0
   const segments = grid.get(cell(x) * 512 + cell(y))
   let grass = 1
   if (segments)

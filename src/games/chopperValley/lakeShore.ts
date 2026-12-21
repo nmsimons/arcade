@@ -2,7 +2,7 @@ import type { Cell } from './geometry.ts'
 import { dinghy } from './boats.ts'
 import { dam, lakeDocks, lakePad, moorings } from './lake.ts'
 import { stone, tussock } from './scenery.ts'
-import { randomStream, terrainHeight } from './valley.ts'
+import { alongPath, randomStream, terrainHeight } from './valley.ts'
 
 export function lakeShore(cell: Cell) {
   for (const d of lakeDocks) {
@@ -32,7 +32,7 @@ export function lakeShore(cell: Cell) {
     const sign = Math.sign(dock.end - dock.shore)
     const place = m.transform
     m.transform = ([a, b, h]) => [x - sign * b, y + sign * a, dam.pool + h]
-    dinghy(m, false)
+    dinghy(m)
     m.transform = place
     for (const side of [-1, 1]) {
       const a = y + side * 1.5
@@ -59,7 +59,7 @@ export function lakeShore(cell: Cell) {
   for (let i = 0; i < 10900; i++) {
     const x = -1420 + rand() * 628, y = -296 + rand() * 584
     const z = terrainHeight(x, y)
-    if (z < dam.pool - 0.48 || z > dam.pool + 2.2) continue
+    if (alongPath(x,y) || z < dam.pool - 0.48 || z > dam.pool + 2.2) continue
     if (Math.hypot(x - lakePad.x, y - lakePad.y) < 9) continue
     if (lakeDocks.some((d) => x > d.left - 3 && x < d.right + 4 && Math.abs(y - d.shore) < 25)) continue
     const r = 0.24 + rand() ** 2 * 0.96

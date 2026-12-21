@@ -1,5 +1,53 @@
 import { test, expect } from './helpers/test.mjs'
 
+test('pulling pitch at idle slows the blade beats under a low RPM horn', async ({ page }) => {
+  await page.route('**/idle-sound', route => route.fulfill({ contentType: 'text/html', body: '<body></body>' }))
+  await page.goto('/idle-sound')
+  const mix = await page.evaluate(async () => {
+    const { flightMix } = await import('/src/games/chopperValley/audio.ts')
+    const { initialFlight, neutral, step } = await import('/src/games/chopperValley/flight.ts')
+    const f = initialFlight(undefined, 0, true)
+    for (let i = 0; i < 205; i++) step(f, { ...neutral(), power: i < 90 })
+    const rate = 48000
+    const ctx = new OfflineAudioContext(1, rate * 9, rate)
+    const update = flightMix(ctx)
+    let slow = 0
+    for (let i = 0; i < 9 * 60; i++) {
+      const t = i / 60
+      step(f, { ...neutral(), collectiveTarget: t >= 1.5 && t < 6 ? 1 : 0 })
+      update(f, t < 4.5 || t >= 5, t)
+      if (t === 4) slow = f.rpm
+    }
+    const data = (await ctx.startRendering()).getChannelData(0)
+    // Measure the actual horn and the second harmonic of four blade
+    // passes per revolution, independent of the turbine and ambient noise.
+    function level(start, hz, seconds = 1) {
+      let a = 0, b = 0
+      const n = Math.round(rate * seconds)
+      for (let i = 0; i < n; i++) {
+        const phase = 2 * Math.PI * hz * i / rate
+        const sample = data[Math.round(start * rate) + i]
+        a += sample * Math.cos(phase)
+        b += sample * Math.sin(phase)
+      }
+      return 2 * Math.hypot(a, b) / n
+    }
+    const blades = rpm => 8 * 35 * rpm / (2 * Math.PI)
+    return {
+      beats: [0.4, 3.4, 7.9].map(t => [level(t, blades(0.52)), level(t, blades(slow))]),
+      horn: [0.5, 3.5, 4.7, 5.3, 6.2].map(t => level(t, 690, 0.25)),
+      peak: data.reduce((v, n) => Math.max(v, Math.abs(n)), 0),
+    }
+  })
+  const [before, loaded, after] = mix.beats
+  for (const [idle, slow] of [before, after]) expect(idle).toBeGreaterThan(2 * slow)
+  expect(loaded[1]).toBeGreaterThan(2 * loaded[0])
+  const [quiet, horn, muted, resumed, released] = mix.horn
+  expect(Math.max(quiet, muted, released)).toBeLessThan(0.003)
+  expect(Math.min(horn, resumed)).toBeGreaterThan(0.01)
+  expect(mix.peak).toBeLessThan(1)
+})
+
 for (const missing of [false, true]) {
   test(`pickup plays the ${missing ? 'fallback motor' : 'recorded V8'} and quietens on exit`, async ({ page }) => {
     await page.route('**/pickup-sound', (route) =>

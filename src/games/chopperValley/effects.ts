@@ -1,6 +1,7 @@
 import type { Mesh } from './geometry.ts'
 import { clamp, type Flight, type Point } from './flight.ts'
 import { dam, creekDepth, ground } from './valley.ts'
+import { flues } from './district.ts'
 import { waterLevel } from './lake.ts'
 import type { View } from './view.ts'
 import { drawTracks } from './tyreTracks.ts'
@@ -215,7 +216,5 @@ export function atmosphere(m: Mesh, f: Flight, v: View, wind: number) {
 const stacks = [
   [-65.69, 38, 6.4],
   [-42, -75, 13],
-  [-100, 36, 8],
-  [299.42, 102.4, 9.38],
-  [325.42, 142.4, 12.38],
+  ...flues.map(b=>[b.x,b.y,b.h]),
 ]

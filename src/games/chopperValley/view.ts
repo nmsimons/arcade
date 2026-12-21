@@ -1,6 +1,8 @@
+import { underPortal, tunnel } from './blackwood.ts'
 import { atHolds } from './gym.ts'
 import { eyeRange, inverseFocal } from './visibility.ts'
-import { coverAt, deckHeight, ground, nearbyTrees, terrainHeight, underBridge } from './valley.ts'
+import { mapCenter, overviewRadius } from './relief.ts'
+import { coverAt, deckHeight, nearbyTrees, underBridge } from './valley.ts'
 import { ease } from './gait.ts'
 import { clamp, clearance, cruiseSpeed } from './flight.ts'
 import type { Flight } from './flight.ts'
@@ -40,13 +42,19 @@ export function flightCamera() {
 }
 
 const presetPitch = (steep: boolean) => ((steep ? 45 : 35) * Math.PI) / 180
-// Give the walking orbit another seven degrees toward the horizon.
-// Keep the top ray pointing down so the terrain footprint stays finite.
-const footReach = 0.12
-// At 15° the upper edge of the 22° lens still points down the road.
-const roadPitch = Math.PI / 12
+// Lowest flight and walking view, also the fixed pickup elevation.
+const lowPitch = Math.PI / 36
+// Blackwood's terrain is resident. Keep the opposite rim in sight even
+// from the canyon summit. Wattle generates tiles, so grow its horizon
+// with elevation instead of loading distant slopes at street level.
+function skyRadius(f: Flight) {
+  const subject = f.pilot.mode === 'seated' ? f : f.pilot
+  return f.region
+    ? eyeRange + 10 + 800 * ease(subject.z / 150)
+    : overviewRadius + Math.abs(subject.x - mapCenter)
+}
 
-const lowPitch = 0.295, highPitch = 1.415
+const highPitch = 1.415
 const tiltRate = 1.1
 const tiltedPitch = (base: number, tilt: number) =>
   base + tilt * (tilt > 0 ? highPitch - base : base - lowPitch)
@@ -109,10 +117,7 @@ export function flightLook() {
 export function groundFollow() {
   let last = -1
   let surfaceSpring: ReturnType<typeof dampedValue> | undefined
-  let slope: ReturnType<typeof dampedValue> | undefined
   let elapsed = 0
-  let ridgePitch = 0
-  let heading = 0
   let groundTarget = 0
   let footSlope: ReturnType<typeof dampedValue> | undefined
   let screen = 0
@@ -123,7 +128,7 @@ export function groundFollow() {
     if (!surfaceSpring || time < last) {
       surfaceSpring = dampedValue(surface, 9)
       groundTarget = surface
-      dropping = running = footSlope = slope = undefined
+      dropping = running = footSlope = undefined
     }
     elapsed = Math.max(0, time - last)
     last = time
@@ -135,22 +140,6 @@ export function groundFollow() {
     groundTarget =
       delay > 0.02 ? surface + Math.min(0, groundTarget - surface) * Math.exp(-elapsed / delay) : surface
     return surfaceSpring(groundTarget, elapsed / timeScale)
-  }
-  follow.slope = (pitch: number, rotation: number) => {
-    if (!slope) {
-      heading = rotation
-      ridgePitch = pitch
-      slope = dampedValue(pitch, 5)
-    }
-    // Lift for a real obstruction, then settle through gaps between peaks.
-    ridgePitch = pitch + Math.max(0, ridgePitch - pitch) * Math.exp(-elapsed * 1.3)
-    // A quick turn can swing a ridge between the camera and the rotor in a
-    // few frames. Follow the rise on angular travel as well as elapsed time.
-    // Keep the original response on a steady bearing.
-    const turn = rotation - heading
-    heading = rotation
-    const sweep = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn)))
-    return slope(ridgePitch, elapsed + Math.min(elapsed * 4, sweep * 2))
   }
   // Ride through the braking plant of a reversal. Slow back to the
   // close camera on a real stop or when the pilot starts to climb.
@@ -186,12 +175,12 @@ export function groundFollow() {
 
 // Over a shop-lined street the usual low follow angle can put the
 // entire pilot behind a roof. Rise just enough to see the pavement.
-// Exclude sloping land here; the ridge already has a foreground pass.
+// Roofs include a margin above the helmet. The ground is handled separately.
 function streetAngle(f: Flight, c: number, s: number, resting: number) {
   const p = f.pilot
   if (p.focus < 0.25 || f.rooms?.cut || p.mode === 'driving' || f.truck.blend === 1) return 0
-  const floor = f.region?.ground ?? ground
-  const terrain = f.region?.terrainHeight ?? terrainHeight
+  const floor = f.ground
+  const terrain = f.terrain
   const height = p.z - 0.76 * p.travel.rise
   let angle = 0
   for (let d = 0.7; d < 23; d += 0.9) {
@@ -201,8 +190,8 @@ function streetAngle(f: Flight, c: number, s: number, resting: number) {
     // the awning would put the roof squarely in front of the pilot.
     if (!f.region && p.travel.mode === 'swim' && underBridge(x, y)) continue
     const roof =
-      !f.region && Math.abs(x - 6) < 16 && Math.abs(y - 27) < 16
-        ? Math.max(floor(x, y, height), deckHeight(x, y))
+      f.training && Math.abs(x - 6) < 16 && Math.abs(y - 27) < 16
+        ? Math.max(floor(x, y, height), deckHeight(x, y,0,false,f.parking))
         : floor(x, y, height)
     const rise = roof - height
     if (rise < 1.8 || roof <= terrain(x, y) + 0.45) continue
@@ -223,7 +212,7 @@ function streetAngle(f: Flight, c: number, s: number, resting: number) {
   ) {
     const x = p.x + 0.17 * p.vx,
       y = p.y + 0.17 * p.vy
-    const cover = coverAt(x, y)
+    const cover = coverAt(x, y, f.training)
     if (cover && cover.clearance > height + 1.8 && c * cover.direction > 0) {
       let low = resting
       // Where one canopy joins another, the far lip can be the one
@@ -234,7 +223,7 @@ function streetAngle(f: Flight, c: number, s: number, resting: number) {
         const side = s ? (span.x + (Math.sign(s) * span.width) / 2 - x) / s : Infinity
         const d: number = Math.min(front, side)
         low = Math.min(low, Math.max(0.277, Math.atan2(span.clearance - height - 1.8, d)))
-        span = i ? undefined : coverAt(x + s * (d + 0.01), y + c * (d + 0.01))
+        span = i ? undefined : coverAt(x + s * (d + 0.01), y + c * (d + 0.01),f.training)
       }
       if (low < resting)
         for (const tree of nearbyTrees(x + s * 10, y + c * 10)) {
@@ -248,6 +237,27 @@ function streetAngle(f: Flight, c: number, s: number, resting: number) {
     }
   }
   return Math.max(pitch, Math.min(0.99, angle)) - resting
+}
+
+// Lift the walking camera only where the bank behind the pilot would
+// intersect its sightline. A steep wall can also clear the camera when
+// the horizontal reach of the orbit falls short of the wall.
+function bankAngle(f: Flight, c: number, s: number, lens: number, pitch: number) {
+  const p = f.pilot
+  const terrain = f.terrain
+  // Follow the surface instead of chasing the swimmer's bob on every stroke.
+  const z = p.travel.mode === 'swim' ? p.travel.waterZ + 0.08 : p.z + 1 - 0.76 * p.travel.rise
+  let grade = Math.tan(pitch)
+  const reach = Math.min(96, Math.cos(pitch) / lens)
+  for (let d = 1; d < reach; d += 0.5) {
+    const x = p.x + s * d, y = p.y + c * d
+    if (!f.region && z < tunnel.roof && underPortal(x, y)) continue
+    const rise = terrain(x, y) - z + 0.6
+    if (rise <= d * grade) continue
+    const height = Math.sqrt(1 / (lens * lens) - d * d)
+    grade = Math.max(grade, Math.min(rise, height) / d)
+  }
+  return Math.max(0, Math.atan(grade) - pitch)
 }
 
 export function framing(
@@ -294,55 +304,8 @@ export function framing(
     (pilot.travel.mode === 'ground' || pilot.travel.mode === 'air' || pilot.travel.mode === 'vault')
   const run = onFoot ? ease((pilot.speed - 3.6) / 6.65) : 0
   const sprint = walking * (1 - overhead) * (followGround ? followGround.run(run, !!pilot.turn) : run)
-  const level = clamp(base + tilt - 0.185 * sprint, 0.36 - footReach * walking, 1.23)
+  const level = clamp(base + tilt - 0.185 * sprint, 0.36 + (lowPitch - 0.36) * walking, 1.23)
   const resting = tiltedPitch(pilot.mode === 'seated' ? look?.elevation ?? level : level, look?.tilt ?? 0)
-  const room = f.rooms?.focus ?? 0
-  // Find the silhouette behind the helicopter, including summits beyond
-  // the visible valley floor. Both valleys use an 8 m terrain lattice.
-  // Cover the rotor span. Peaks farther off-axis should pass beside us
-  // without pitching the camera as we fly parallel to the ridge.
-  const height = f.region?.terrainHeight ?? terrainHeight
-  const top = f.region ? 660 : 220
-  let grade = 0
-  if (focus < 1 && overhead < 1) {
-    const baseline = Math.tan(resting - 0.075)
-    for (let d = 8; d <= 512 && f.z + d * Math.max(baseline, grade) <= top + 8; d += d < 192 ? 8 : 16) {
-      const x = f.x + s * d,
-        y = f.y + c * d
-      const span = Math.min(6, d * 0.28)
-      const rise = Math.max(
-        height(x, y),
-        height(x + c * span, y - s * span) - span * 0.32,
-        height(x - c * span, y + s * span) - span * 0.32,
-      )
-      // A wooded shoulder just behind the aircraft can mask the cabin
-      // even with the rock itself below the sightline. Estimate the tree
-      // line from the slope so passing each pine can't rock the view.
-      const crest = ease((rise - f.z + 4) / 14)
-      const treetops = Math.min(f.region ? 15 : 10, d * 0.55)
-      const margin = Math.min(7, d * 0.12)
-      grade = Math.max(grade, (rise - f.z + margin + crest * (treetops - margin)) / d)
-    }
-  }
-  const obstacle = clamp(Math.atan(grade) - resting + 0.075, 0, Math.max(0, 1.21 - resting))
-  const streetPitch = streetAngle(f, c, s, resting)
-  const street = followGround ? followGround.foot(streetPitch) : streetPitch
-  // A quick pan from a ridge to the valley floor can outrun the slope
-  // filter. Never carry its last correction past the overhead position.
-  const ridge = followGround ? followGround.slope(obstacle, rotation) : obstacle
-  const clear =
-    resting +
-    (1 - focus) * Math.min(ridge, highPitch - resting) +
-    focus * Math.min(street, Math.max(0, 1.23 - resting))
-  const outsidePitch =
-    Math.max(Math.min(look ? lowPitch : 0.33, level), clear) +
-    overhead * (Math.PI / 2 - clear) +
-    room * Math.min(0.32, 1.26 - resting)
-  // Blend through the cab door. Once driving, even a lingering roof
-  // correction or a diagonal orbit input must leave the road angle fixed.
-  const elevation = outsidePitch * (1 - driving) + roadPitch * driving
-  const sin = Math.sin(elevation),
-    cos = overhead === 1 ? 0 : Math.cos(elevation)
   // A lower angle shows more of the route at the same scale. Keep the
   // aircraft readable and let altitude widen the view independently.
   const pullback = 1 + (follow === undefined ? 1.44 : 0.27 + 0.13 * transit + 0.14 * speedZoom) * speedZoom
@@ -360,22 +323,50 @@ export function framing(
     push *
     ((1 + focus * (0.94 - 0.52 * canopy)) / (roadScale + 0.083 * sprint)) *
     (speedScale ** -5 + altitudeScale ** -5) ** -0.2
-  // Pivot the ridge correction around the aircraft. Its projected height
-  // should stay put as the camera lifts, including on the way to overhead.
-  const compensation =
-    overhead === 1 ? 0 : 0.53 * altitude * (cos - Math.cos(resting + overhead * (Math.PI / 2 - resting)))
+  const lens = inverseFocal({ zoom, h, overhead })
+  const room = f.rooms?.focus ?? 0
+  // The selected flight pitch remains fixed through turns in tight valleys.
+  // The colour pass keeps foreground ridges clear of the cabin.
+  const swimming = pilot.mode === 'walking' && pilot.travel.mode === 'swim'
+  const bank = (onFoot || swimming) && lens > 0 ? bankAngle(f, c, s, lens, resting) : 0
+  const streetPitch = streetAngle(f, c, s, resting)
+  const target = bank > 0 ? Math.max(bank, streetPitch) : streetPitch
+  // Rise in time to clear the bank, then settle back through the usual spring.
+  const eased = followGround ? followGround.foot(target) : target
+  const street = bank > 0 ? Math.max(bank, eased) : eased
+  const clear = resting + focus * Math.min(street, Math.max(0, 1.23 - resting))
+  const outsidePitch =
+    Math.max(Math.min(look ? lowPitch : 0.33, level), clear) +
+    overhead * (Math.PI / 2 - clear) +
+    room * Math.min(0.32, 1.26 - resting)
+  // Blend through the cab door. Once driving, even a lingering roof
+  // correction or a diagonal orbit input must leave the road angle fixed.
+  const elevation = outsidePitch * (1 - driving) + lowPitch * driving
+  const sin = Math.sin(elevation),
+    cos = overhead === 1 ? 0 : Math.cos(elevation)
   // At steep angles leave room for two seconds of low cruise ahead.
   // The same extra lead offsets the aircraft rising in frame over deep gullies.
   const steepView = ease((resting - presetPitch(false)) / (presetPitch(true) - presetPitch(false)))
   const ahead = 0.14 + 0.04 * Math.max(steepView, high)
+  // Near the horizon, lead measured along the ground can pull the eye
+  // almost into the tail. Limit that travel and aim above the cabin instead.
+  const shallow = (1 - focus) * ease((25 - (elevation * 180) / Math.PI) / 15)
+  // A rotating background must never change the lens or scale. The
+  // foreground is resolved in the colour pass at the selected elevation.
   const lead =
-    compensation / sin +
-    (chase * (1 - overhead) * h * ahead) / (sin * zoom) +
+    (chase * (1 - overhead) * (1 - shallow) * h * ahead) / (sin * zoom) +
     driving * clamp(f.truck.lead * 0.736, -4, Math.min(13, (h * 0.19) / (sin * zoom)))
   // Let the aircraft move against a steady landscape during corrections.
   const subject = f.hoverAnchor ?? f
-  const centerX = subject.x + focus * (f.pilot.x - subject.x) - s * lead
-  const centerY = subject.y + focus * (f.pilot.y - subject.y) - c * lead
+  // Give the room a little more of the frame, without losing sight of
+  // the walker near the walls of a large hangar or in a narrow viewport.
+  const home = f.rooms?.cut?.lot
+  const inset = (f.rooms?.framing ?? 0) * (1 - driving)
+  const roomX = home ? home.x - f.pilot.x : 0
+  const roomY = home ? home.y - f.pilot.y : 0
+  const bias = inset * Math.min(.86, .19 * Math.min(w,h) / (zoom * Math.max(1,Math.hypot(roomX,roomY))))
+  const centerX = subject.x + focus * (f.pilot.x - subject.x) - s * lead + roomX * bias
+  const centerY = subject.y + focus * (f.pilot.y - subject.y) - c * lead + roomY * bias
   // Let the pilot move within the frame on takeoff. Follow the fall
   // below the launch surface so long drops never leave the screen.
   const { travel, z } = f.pilot
@@ -391,31 +382,42 @@ export function framing(
       shoulder,
       travel.mode === 'air' && travel.freeFall && travel.vz < 0 && !travel.parachute,
     )
+  // Keep the cab below the lane ahead as the driving view widens.
   const centerZ =
-    (f.z * 0.47 + baseZ * 0.53 + 1.5) * (1 - focus) + (shoulder + 1 - 0.76 * travel.rise) * focus
-  const lens = inverseFocal({ zoom, h, overhead })
+    (f.z * 0.47 + baseZ * 0.53 + 1.5) * (1 - focus) +
+    (shoulder + 1 - 0.76 * travel.rise - .42 * inset) * focus +
+    shallow * (0.53 * (f.z - baseZ) + ((0.055 + 0.05 * chase) * h) / zoom) +
+    (driving * 0.115 * h) / zoom
   const floor = f.region?.terrainHeight(centerX, centerY) ?? 0
   const depth = Math.max(0, centerZ - Math.min(floor, baseZ))
   // Intersect the top edge of the lens with the valley floor. It sees
   // farther than the centre plane, especially at road speed.
   const topEdge = (h * 0.48) / zoom
   const slope = topEdge * lens
-  const far = (topEdge + depth * (cos + slope * sin)) / (sin - slope * cos)
-  const shadowRadius = Math.hypot(w / 2, (h * 0.52 + depth * cos * zoom) / sin) / zoom
+  // As the upper ray approaches horizontal, switch to the same bounded
+  // skyline as first person before the ground intersection goes to infinity.
+  const descent = sin - slope * cos
+  const skyBlend = ease((0.04 - descent) / 0.02)
+  const far = skyBlend ? 0 : (topEdge + depth * (cos + slope * sin)) / descent
+  const shadowRadius = Math.min(
+    skyBlend ? 80 : Infinity,
+    Math.hypot(w / 2, (h * 0.52 + depth * cos * zoom) / sin) / zoom,
+  )
   // In plan view the lower half extends slightly farther than the upper.
-  const radius = Math.max(
+  const radius = skyBlend ? skyRadius(f) : Math.max(
     shadowRadius,
     Math.hypot(((w * 0.5) / zoom) * (1 + lens * (far * cos + depth * sin)), far),
   )
   return projection({
     firstPerson: false,
+    shallow,
+    skyBlend,
     transition: eye?.blend ?? 0,
     w,
     h,
     zoom,
     overhead,
     clearance: gap,
-    ridgeInFront: grade * cos > sin,
     centerX,
     centerY,
     centerZ,
@@ -441,17 +443,19 @@ export function eyeView(f: Flight, eye: Eye, w: number, h: number) {
   const height = 1.63 - 0.54 * p.travel.crouch - 0.17 * p.travel.landing
   return projection({
     firstPerson: true,
+    shallow: 0,
+    skyBlend: 1,
     transition: eye.blend,
     w, h, zoom: h * (0.78 + 0.15 * ease(2 - 2 * eye.blend)), overhead: 0,
-    clearance: clearance(f), ridgeInFront: false,
+    clearance: clearance(f),
     centerX: p.x - s * cos, centerY: p.y - c * cos, centerZ: p.z + height - sin,
-    radius: eyeRange + 10, shadowRadius: 39, sin, cos, rotation, c, s,
+    radius: skyRadius(f), shadowRadius: 39, sin, cos, rotation, c, s,
   })
 }
 
 function projection(v: {
-  firstPerson: boolean; transition: number; w: number; h: number; zoom: number; overhead: number
-  clearance: number; ridgeInFront: boolean; centerX: number; centerY: number; centerZ: number
+  firstPerson: boolean; shallow: number; skyBlend: number; transition: number; w: number; h: number; zoom: number; overhead: number
+  clearance: number; centerX: number; centerY: number; centerZ: number
   radius: number; shadowRadius: number; sin: number; cos: number; rotation: number; c: number; s: number
 }) {
   const { w, h, zoom, centerX, centerY, centerZ, sin, cos, c, s } = v
@@ -482,7 +486,7 @@ export function nextZoom(f: Flight, current: number, seconds: number) {
   const rate = target > current ? 2.8 : 1.25
   return current + (target - current) * (1 - Math.exp(-seconds * rate))
 }
-export type View = ReturnType<typeof framing>
+export type View = ReturnType<typeof projection>
 
 export function footCamera(rotation: number) {
   return {
@@ -548,6 +552,7 @@ export function orbitPilot(
   follow: boolean,
   dt: number,
   looking = false,
+  steep = false,
 ) {
   const p = f.pilot
   // Keep the external orbit fixed. The same short push and blink runs
@@ -575,7 +580,7 @@ export function orbitPilot(
   if (driving) camera.lift = 0
   else {
     camera.lift += (input.tilt * 0.94 - camera.lift) * damping
-    camera.tilt = clamp(camera.tilt + camera.lift * dt, -0.26 - footReach, 0.5)
+    camera.tilt = clamp(camera.tilt + camera.lift * dt, lowPitch - presetPitch(steep), 0.5)
   }
   const spin = camera.orbit * dt
   camera.rotation += spin
@@ -692,7 +697,6 @@ export function orbitPilot(
       !f.region &&
       !f.rooms?.cut &&
       !f.kit.transfer &&
-      p.z < 2.85 + 1.3 * ease(Math.abs(p.vy) / 4) &&
       (free || p.travel.mode === 'air' || p.travel.mode === 'wall' || p.travel.mode === 'vault')
     ) {
       // At a sprint the camera needs most of a second to get clear
@@ -701,11 +705,11 @@ export function orbitPilot(
       const speed = Math.abs(p.vy)
       const look = 3.62 + 4.2 * ease(speed / 3.5) + 1.08 * speed
       const site =
-        atHolds(p.x, p.y, 3.62) ??
+        atHolds(p.x, p.y, 3.62, 0, f.training) ??
         (speed < 0.7
-          ? atHolds(p.x + p.vx * 0.52, p.y, 3.62)
-          : atHolds(p.x, p.y, look, p.vx / speed))
-      if (site && p.vy * site.normal > -0.33) {
+          ? atHolds(p.x + p.vx * 0.52, p.y, 3.62, 0, f.training)
+          : atHolds(p.x, p.y, look, p.vx / speed, f.training))
+      if (site && p.z < site.bottom + 2.85 + 1.3 * ease(speed / 4) && p.vy * site.normal > -0.33) {
         const face = behind((site.normal * Math.PI) / 2)
         const side = arc(camera.rotation - face)
         const cone = 1.34 - 0.83 * ease((site.normal * p.vy - 0.28) / 2.6)

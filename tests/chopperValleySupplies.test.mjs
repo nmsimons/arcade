@@ -24,9 +24,25 @@ test('the starting kit rests on a reachable surface in each launch area', () => 
   }
 })
 
+test('a pilot who left at flight RPM can still get back in without starting a transfer', () => {
+  const f = initialFlight()
+  f.kit.place = 'aboard'
+  f.lever = 0
+  step(f, { ...rest, vehicle: true })
+  for (let i = 0; i < 190; i++) step(f, rest)
+  assert.ok(f.unattended && f.grounded)
+  standAt(f, 1.72, 1.3, Math.PI)
+  assert.equal(bagAction(f), undefined)
+  step(f, { ...rest, vehicle: true })
+  for (let i = 0; i < 260; i++) step(f, rest)
+  assert.equal(f.kit.place, 'aboard')
+  assert.equal(f.pilot.mode, 'seated')
+  assert.equal(f.unattended, 0)
+})
+
 test('the rear door follows the pilot on either side and the bag clears its sill', () => {
   for (const side of [-1, 1]) {
-    const f = initialFlight()
+    const f = initialFlight(undefined, 0, true)
     standAt(f, 1.72 * side, 0.95, side > 0 ? Math.PI : 0)
     f.kit.place = 'hands'
     const camera = footCamera(0.6 * side)
@@ -64,7 +80,7 @@ test('a load changes hover power without occupying a seat or changing the pilot 
   for (const f of [a, b]) {
     Object.assign(f, { grounded: false, z: 30, lever: 0.54 })
     for (let i = 0; i < 60; i++) step(f, rest)
-    assert.equal(f.pilot.cabinLoad, 0)
+    assert.equal(f.pilot.ballast, 0)
     assert.equal(f.lever, 0.54)
   }
   assert.ok(payload(b, 3) > 3)

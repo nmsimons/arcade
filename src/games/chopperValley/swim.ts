@@ -1,4 +1,4 @@
-import { underBridge, bridgePiles, pierAt, skiff, ferryHull } from './valley.ts'
+import { underBridge, bridgePiles, pierAt, skiff } from './valley.ts'
 import { moorings, upstream } from './lake.ts'
 import { ease, soleFrame } from './gait.ts'
 import type { BoardingPose } from './crew.ts'
@@ -147,7 +147,7 @@ export function paddle(p: Pilot, dx: number, dy: number, stick: number, dt: numb
 export function swimBlocked(p: Pilot, x: number, y: number) {
   const deck = pierAt(x, y, 0.83)
   const boat = upstream(x) ? moorings.find((b) => Math.abs(x - b.x) < b.w + 1)
-    : Math.abs(x - ferryHull.x) < ferryHull.w + 1 ? ferryHull : skiff
+    : skiff
   const bridge = underBridge(x, y, 1.26)
   if (!bridge && !deck && (!boat || Math.abs(x - boat.x) > boat.w + 0.72 || Math.abs(y - boat.y) > boat.d + 0.72))
     return false

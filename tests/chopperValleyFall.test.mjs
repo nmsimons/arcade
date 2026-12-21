@@ -2,14 +2,16 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { initialFlight, neutral, step } from '../src/games/chopperValley/flight.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
+import { walkingHeight } from '../src/games/chopperValley/valley.ts'
 import { support } from '../src/games/chopperValley/traversal.ts'
 import { footCamera, framing, groundFollow, orbitPilot } from '../src/games/chopperValley/view.ts'
 import { falling } from '../src/games/chopperValley/fall.ts'
 
-function onRoof(x, y, yaw) {
-  const f = initialFlight()
+function onRoof(x, y, yaw, training = false) {
+  const f = initialFlight(undefined,0,false,training)
   const p = f.pilot
-  Object.assign(p, { x, y, yaw, z: support(x, y), mode: 'walking', focus: 1 })
+  p.parking = f.parking
+  Object.assign(p, { x, y, yaw, z: support(x, y,f.parking), mode: 'walking', focus: 1 })
   stand(p)
   return { f, p, t: p.travel }
 }
@@ -20,7 +22,7 @@ test('a step off the climbing wall keeps both axes of the last stride until the 
     [-0.33, 1],
     [0.33, 0.6],
   ]) {
-    const { f, p, t } = onRoof(16, 23.6, yaw)
+    const { f, p, t } = onRoof(16, 23.6, yaw, true)
     let left
     for (let i = 0; i < 190; i++) {
       const x = p.x,
@@ -37,8 +39,9 @@ test('a step off the climbing wall keeps both axes of the last stride until the 
         const travelled = Math.hypot(p.x - left.x, p.y - left.y)
         assert.ok(travelled > left.speed * seconds * 0.95 && travelled <= left.speed * seconds + 1e-6)
         if (t.mode === 'ground') {
-          assert.ok(Math.abs(seconds - Math.sqrt((2 * left.z) / 9.81)) < 0.022)
-          assert.ok(-vz > 12 && p.z === 0 && t.impact > 0.2)
+          const surface = walkingHeight(p.x, p.y, 0, f.parking)
+          assert.ok(Math.abs(seconds - Math.sqrt((2 * (left.z - surface)) / 9.81)) < 0.022)
+          assert.ok(-vz > 12 && p.z === surface && t.impact > 0.2)
           break
         }
         assert.ok(t.vz < vz && (vz - t.vz) * 60 < 9.82)

@@ -1,3 +1,4 @@
+import { at } from './axes.ts'
 import { Mesh } from '../geometry.ts'
 import type { Point } from '../flight.ts'
 import { canopyPosts, door, palette, type Building } from './inventory.ts'
@@ -9,15 +10,7 @@ export const cream = 0xf8ebca,
   stone = 0x918679,
   dark = 0x362d26
 const { cedar, bark, larch } = palette
-// All facade parts face +Y. Turn a local work plane to dress any wall.
-export function at(m: Mesh, x: number, y: number, z: number, turn: number, draw: () => void) {
-  const place = m.transform,
-    c = Math.cos(turn),
-    s = Math.sin(turn)
-  m.transform = ([a, b, h]) => place([x + a * c - b * s, y + a * s + b * c, z + h])
-  draw()
-  m.transform = place
-}
+export { at }
 export function row(span: number, count: number, draw: (x: number, i: number) => void) {
   for (let i = 0; i < count; i++) draw(span * ((i + 0.5) / count - 0.5), i)
 }
@@ -84,7 +77,7 @@ function gable(
         beam(
           m,
           [0, side * (b + 0.06), top - 0.24],
-          [t * (a - 0.26), side * (b + 0.06), h],
+          [t * (a - 0.26), side * (b + 0.06), h - 0.098],
           0.085,
           color - 0x221c17,
         )

@@ -1,0 +1,122 @@
+import { initialFlight, step, type Controls, type Flight } from './flight.ts'
+import { cottageRooms } from './lakeBuildings.ts'
+import { stand } from './footwork.ts'
+import { neighbours, riverside } from './district.ts'
+import { worldPoint } from './buildings/axes.ts'
+import { walkAt } from './buildings/walking.ts'
+import { sill } from './errands.ts'
+import { fuelBill, money, notify, openDay, takeHome, wakeTime, type Day, type Morning } from './daybook.ts'
+import { bookings, setUpJobs, checkJobs } from './jobs.ts'
+
+export type WorkingFlight = Flight & { day: Day }
+
+const cabin = neighbours.pilot.lot
+const dispatch = riverside.hangar.lot
+function furniture(lot: typeof cabin, item: string) {
+  const prop = walkAt(lot)(0).floor.props.find((p) => p.item === item)!
+  return worldPoint(lot, prop.x, prop.y)
+}
+const bed = furniture(cabin, 'bed')
+const charts = furniture(cabin, 'charts')
+const board = furniture(dispatch, 'board')
+
+export const atHome = (f: Flight) => f.rooms?.cut?.lot === cabin
+
+export const firstMorning = (): Morning => ({
+  number: 1,
+  balance: 42000,
+  aircraft: { x: 0, y: 0, z: 0, yaw: -Math.PI / 2, fuel: 180 },
+})
+
+export function startDay(
+  morning = firstMorning(),
+  dream = false,
+  slate = bookings(morning.number),
+): WorkingFlight {
+  const day = openDay(morning, slate, dream)
+  const f = Object.assign(initialFlight(undefined, 0, true), { day })
+  const { fuel, ...position } = morning.aircraft
+  Object.assign(f, position)
+  f.engine.fuel = fuel
+  if (morning.pickup) Object.assign(f.truck, morning.pickup)
+  const p = f.pilot
+  Object.assign(p, {
+    mode: 'walking',
+    x: bed.x - 1.12,
+    y: bed.y,
+    z: cabin.z + sill,
+    yaw: Math.PI,
+    focus: 1,
+    parking: f.parking,
+  })
+  f.rooms = cottageRooms()
+  setUpJobs(f)
+  f.rooms.resume?.(f, 0)
+  stand(p)
+  return f
+}
+
+export function atDesk(f: Flight): 'board' | 'bed' | undefined {
+  const p = f.pilot
+  if (
+    !f.day ||
+    f.time < wakeTime ||
+    f.crash ||
+    p.mode !== 'walking' ||
+    p.travel.mode !== 'ground' ||
+    f.kit.place === 'hands' ||
+    f.kit.transfer ||
+    f.hose.place === 'hands' ||
+    f.hose.transfer
+  )
+    return
+  const near = (point: typeof bed, distance: number) => Math.hypot(point.x - p.x, point.y - p.y) < distance
+  const lot = f.rooms?.cut?.lot
+  if (lot === cabin) {
+    if (near(bed, 1.83)) return 'bed'
+    if (near(charts, 1.95)) return 'board'
+  }
+  if (lot === dispatch && near(board, 2.66)) return 'board'
+}
+
+export function bedtimeBlocker(f: Flight) {
+  if (atDesk(f) !== 'bed') return 'Walk to the bed in your cabin.'
+  if (f.rider) return 'See your passenger off first.'
+  if (!f.grounded || f.engine.stage !== 'off') return 'Park and shut down the helicopter first.'
+  if (f.hose.place !== 'pump') return 'Return the fuel hose to the pump first.'
+  return ''
+}
+
+// Closing the books is the only operation that advances the date. The
+// next opening balance already includes tonight's bills. Never top up.
+export function tomorrow(f: WorkingFlight): Morning {
+  const { x, y, z, c, s, slope, grade } = f.truck
+  return {
+    number: f.day.morning.number + 1,
+    balance: takeHome(f.day),
+    aircraft: { x: f.x, y: f.y, z: f.z, yaw: f.yaw, fuel: f.engine.fuel },
+    pickup: { x, y, z, c, s, slope, grade },
+  }
+}
+
+export function stepDay(f: WorkingFlight, input: Controls, wind: number) {
+  const { engine, day } = f
+  const refuelling = engine.refuelling
+  if (f.time < wakeTime) step(f, { lever: 0, forward: 0, right: 0, pedal: 0 }, wind)
+  else step(f, input, wind)
+  if (f.crash) return
+  if (refuelling && !engine.refuelling) notify(day, f.time, 'Fuel today  ·  ' + money(fuelBill(day)))
+  if (day.dusk !== null) return
+  if (day.finished == null) checkJobs(f)
+  if (day.finished != null) {
+    // Deliveries can also come back by road. A parked aircraft at home
+    // doesn't count while the pilot is still away in the pickup.
+    const p = f.pilot
+    const arrived =
+      p.mode === 'seated'
+        ? f.grounded && Math.hypot(f.x, f.y) < 35
+        : (p.mode === 'driving' || (p.mode === 'walking' && p.travel.mode === 'ground')) &&
+          Math.hypot(p.x, p.y) < 42
+    if (arrived) day.dusk = f.time
+  }
+}

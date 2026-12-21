@@ -9,8 +9,10 @@ import { createWildlife, updateWildlife, cattleHeight } from './wildlife.ts'
 import { pilot, updatePilot, type FootInput } from './pilot.ts'
 import { followLine, stepHoist } from './rappel.ts'
 import { createTraffic, updateTraffic } from './traffic.ts'
-import { west, inTown, pads, boundary, ground, nearbyTrees, terrainHeight, obstruction } from './valley.ts'
+import { west, inTown, pads, boundary, ground, trainingGround, trainingTerrain, nearbyTrees, terrainHeight, obstruction } from './valley.ts'
+import { freightPad } from './blackwood.ts'
 import { lakePad, waterLevel } from './lake.ts'
+import { east, landing, mouth } from './canyon.ts'
 
 export const ceilingStart = 150
 // Vertical speed at contact, in metres per second. The HUD uses the same
@@ -24,7 +26,9 @@ export type Controls = {
   power?: boolean
   inspecting?: boolean
   toggleHover?: boolean
+  toggleLight?: boolean
   interact?: boolean
+  whistle?: boolean
   vehicle?: boolean
   walk?: FootInput
   lever: number
@@ -37,12 +41,16 @@ export const neutral = () => ({ lever: 0, forward: 0, right: 0, pedal: 0 })
 const massRatio = (passengers: number) => 1 + passengers * 0.075
 export const hoverLever = (passengers: number) => 0.54 * massRatio(passengers)
 // Walking contacts and the renderer read the same truck after a drive.
-function roadFleet() {
+function roadFleet(training: boolean) {
   const truck = pickup()
-  return { truck, parking: createParking(truck) }
+  return { truck, parking: createParking(truck,training) }
 }
-export const initialFlight = (region?: import('./region.ts').Survey, start = 0, cold = false) => ({
+export const initialFlight = (region?: import('./region.ts').Survey, start = 0, cold = false, training = false) => ({
   region,
+  day: undefined as import('./daybook.ts').Day | undefined,
+  training,
+  ground: region?.ground ?? (training ? trainingGround : ground),
+  terrain: region?.terrainHeight ?? (training ? trainingTerrain : terrainHeight),
   engine: engine(cold),
   hose: fuelHose(),
   x: (region?.pads ?? pads)[start].x,
@@ -51,7 +59,7 @@ export const initialFlight = (region?: import('./region.ts').Survey, start = 0, 
   vx: 0,
   vy: 0,
   vz: 0,
-  yaw: !region && pads[start] === lakePad ? Math.PI / 2 : -Math.PI / 2,
+  yaw: !region && (pads[start] === freightPad || pads[start] === lakePad || pads[start] === landing) ? Math.PI / 2 : -Math.PI / 2,
   yawRate: 0,
   uncompensatedPower: 0,
   pitch: 0,
@@ -68,13 +76,14 @@ export const initialFlight = (region?: import('./region.ts').Survey, start = 0, 
   grounded: true,
   unattended: 0,
   autoHover: false,
+  searchlight: false,
   steadyTime: 0,
   hoverHintUntil: 0,
   hoverAnchor: null as { x: number; y: number } | null,
   cushion: 1,
-  traffic: region ? [] : createTraffic(),
+  traffic: createTraffic(),
   pilot: pilot(region?.ground),
-  ...roadFleet(),
+  ...roadFleet(training),
   rooms: region?.rooms?.(),
   rider: null as import('./passenger.ts').Passenger | null,
   staff: region ? [] : createStaff(),
@@ -108,7 +117,7 @@ export function basis(yaw: number, pitch: number, roll: number) {
     return [c * f - s * b, s * f + c * b, q * a - p * x]
   }
 }
-export const clearance = (f: Flight) => f.z - (f.region?.ground ?? ground)(f.x, f.y)
+export const clearance = (f: Flight) => f.z - f.ground(f.x, f.y)
 const samples = Array.from({ length: 8 }, (_, i) => [
   3.8 * Math.cos((i * Math.PI) / 4),
   3.8 * Math.sin((i * Math.PI) / 4),
@@ -117,7 +126,7 @@ function groundEffect(f: Flight) {
   if (clearance(f) > 16) return 0
   let near = 0
   for (const [dx, dy] of samples) {
-    const gap = f.z - (f.region?.ground ?? ground)(f.x + dx, f.y + dy)
+    const gap = f.z - f.ground(f.x + dx, f.y + dy)
     if (gap >= -0.1) near += Math.max(0, 1 - gap / 9) ** 2
   }
   return near / samples.length
@@ -150,7 +159,7 @@ function cruiseThrust(lever: number, hover: number) {
 function contain(f: Flight) {
   const limit = f.region?.boundary ?? boundary
   if (Math.max(Math.abs(f.x), Math.abs(f.y)) < limit - 182) return
-  f.vx = clamp(f.vx, -Math.max(0, f.x - (f.region ? -limit : west)), Math.max(0, limit - f.x))
+  f.vx = clamp(f.vx, -Math.max(0, f.x - (f.region ? -limit : west)), Math.max(0, (f.region ? limit : east) - f.x))
   f.vy = clamp(f.vy, -Math.max(0, limit + f.y), Math.max(0, limit - f.y))
   // Cushion the last stretch into rising rock before the rotor reaches it.
   const speed = Math.hypot(f.vx, f.vy)
@@ -160,7 +169,7 @@ function contain(f: Flight) {
   for (let reach = 8; reach < speed + 10; reach += 2) {
     const x = f.x + dx * reach,
       y = f.y + dy * reach
-    if ((f.region?.terrainHeight ?? terrainHeight)(x, y) <= Math.max(0, f.z + 0.15)) continue
+    if (f.terrain(x, y) <= f.z + 0.15) continue
     const fraction = Math.min(1, (reach - 8) / speed)
     f.vx *= fraction
     f.vy *= fraction
@@ -207,7 +216,7 @@ function deflect(f: Flight, x: number, y: number, z: number, top: number, reason
   // A rotor sample is on a circle. On a flat wall its radial direction
   // would steal along-wall speed. Probe the lip to find the wall normal.
   if (!foliage && reason === 'Rotor strike') {
-    const solid = (u: number, v: number) => Number(Math.max((f.region?.ground ?? ground)(u, v), blockHeight(f, u, v, 0.15)) > z)
+    const solid = (u: number, v: number) => Number(Math.max(f.ground(u, v), blockHeight(f, u, v, 0.15)) > z)
     const a = solid(x - 0.45, y) - solid(x + 0.45, y),
       b = solid(x, y - 0.45) - solid(x, y + 0.45)
     if (a * dx + b * dy > 0) {
@@ -259,7 +268,7 @@ function wreck(f: Flight, crash: Crash) {
   f.y += f.vy * dt
   f.vz -= 10 * dt
   f.z += f.vz * dt
-  const floor = (f.region?.ground ?? ground)(f.x, f.y)
+  const floor = f.ground(f.x, f.y)
   const water = floor <= waterLevel(f.x, f.region) + 0.01
   if (f.z <= floor) {
     if (!crash.settled) {
@@ -287,7 +296,7 @@ function contacts(f: Flight) {
   const rotate = basis(f.yaw, f.pitch, f.roll)
   const [tx, ty, tz] = rotate(-6.5, 0, 0.6)
   const tail = f.z + 0.6 + tz
-  const tailTop = Math.max((f.region?.ground ?? ground)(f.x + tx, f.y + ty), blockHeight(f, f.x + tx, f.y + ty, 0.25))
+  const tailTop = Math.max(f.ground(f.x + tx, f.y + ty), blockHeight(f, f.x + tx, f.y + ty, 0.25) || -Infinity)
   if (tail < tailTop) return deflect(f, f.x + tx, f.y + ty, tail, tailTop, 'Tail strike')
   const disc = basis(f.yaw, f.discPitch, f.discRoll)
   const [nx, ny, nz] = disc(0, 0, 1)
@@ -308,7 +317,7 @@ function contacts(f: Flight) {
     const x = mx + rx,
       y = my + ry
     const height = rotorHeight(x, y)
-    const top = Math.max((f.region?.ground ?? ground)(f.x + x, f.y + y), blockHeight(f, f.x + x, f.y + y, 0.15))
+    const top = Math.max(f.ground(f.x + x, f.y + y), blockHeight(f, f.x + x, f.y + y, 0.15) || -Infinity)
     if (height < top) return deflect(f, f.x + x, f.y + y, height, top, 'Rotor strike')
   }
   if (f.z < 4)
@@ -323,7 +332,7 @@ function contacts(f: Flight) {
         y = car.y + car.s * l + car.c * r
       if ((f.x - x) ** 2 + (f.y - y) ** 2 < 1.3 ** 2) return deflect(f, x, y, f.z, top, 'Vehicle strike')
     }
-  const surface = (f.region?.ground ?? ground)(f.x, f.y)
+  const surface = f.ground(f.x, f.y)
   const obstacle = blockHeight(f, f.x, f.y, 1.25)
   if (obstacle && f.z < obstacle) return deflect(f, f.x, f.y, f.z, obstacle, 'Obstacle strike')
   let high = surface,
@@ -334,7 +343,7 @@ function contacts(f: Flight) {
   for (const side of [-0.94, 0.94])
     for (const end of [-1.45, 1.45]) {
       const [x, y, z] = rotate(end, side, -1.45)
-      const floor = (f.region?.ground ?? ground)(f.x + x, f.y + y)
+      const floor = f.ground(f.x + x, f.y + y)
       const block = blockHeight(f, f.x + x, f.y + y, 0.18)
       if (block && f.z + 1.45 + z < block)
         return deflect(f, f.x + x, f.y + y, f.z + 1.45 + z, block, 'Obstacle strike')
@@ -351,8 +360,8 @@ function contacts(f: Flight) {
     if (f.z > waterLevel(f.x, f.region) + 0.55) f.wet = 0
     return
   }
-  const slope = (f.region?.terrainHeight ?? terrainHeight)(f.x, f.y) > 0 && high - low > 0.38
-  const roof = !f.region && surface > 1 && surface < 6 && !terrainHeight(f.x, f.y) && !inTown(f.x, f.y)
+  const slope = (!f.region && f.x >= mouth || f.terrain(f.x, f.y) > 0) && high - low > 0.38
+  const roof = !f.region && surface > 1 && surface < 6 && !f.terrain(f.x, f.y) && !inTown(f.x, f.y)
   if (slope || roof || high - low > 0.65 || contact - f.z > 0.55)
     return deflect(f, hx, hy, f.z, contact, 'Edge strike')
   const down = -f.vz
@@ -511,6 +520,12 @@ function looseControls(f: Flight, wind: number): Controls {
   }
 }
 
+// The same lever moves the blades at ground idle and at flight power.
+function nextCollective(lever: number, input: Controls) {
+  if (input.collectiveTarget === undefined) return clamp(lever + 0.4 * input.lever * dt, 0, 1)
+  return input.collectiveTarget === 0 ? 0 : approach(lever, input.collectiveTarget, 2.4)
+}
+
 // Fixed-step, reduced rotor model. The stick deflects the disc ahead of the
 // fuselage. The mast moment then brings the body around with damped inertia.
 export function step(f: Flight, input: Controls, wind = 0, passengers = 0) {
@@ -533,6 +548,10 @@ export function step(f: Flight, input: Controls, wind = 0, passengers = 0) {
   }
   if (f.bouncing && (clearance(f) > 1.5 || f.time - f.touchdown > 2.5)) f.bouncing = false
   const outside = f.pilot.mode !== 'seated'
+  if (input.toggleLight) {
+    if (!outside) f.searchlight = !f.searchlight
+    if (f.pilot.mode === 'driving') f.truck.headlights = !f.truck.headlights
+  }
   if (!outside && input.toggleHover && !f.grounded && !f.bouncing && !f.wet) {
     if (hoverBlocker(f)) {
       // A rejected request never interrupts manual flight or arms a later capture.
@@ -552,6 +571,9 @@ export function step(f: Flight, input: Controls, wind = 0, passengers = 0) {
   updateFuel(f, dt)
   const returning = f.pilot.mode === 'entering' && !f.pilot.rappel
   if (f.pilot.mode === 'seated' || returning || f.engine.stage !== 'running' || f.autoHover) f.unattended = 0
+  // Check the actual lever position on the tick the governor is requested.
+  if (f.engine.stage === 'idle')
+    f.lever = !outside && f.pilot.mode === 'seated' ? nextCollective(f.lever, input) : 0
   if (groundPower(f, !outside && !!input.power, dt)) return
   if (f.autoHover) {
     autoHover(f, passengers, wind)
@@ -568,12 +590,7 @@ export function step(f: Flight, input: Controls, wind = 0, passengers = 0) {
     if (!f.grounded && f.pilot.mode !== 'seated') input.lever = -0.25
   }
   const previousPower = rotorPower(f.lever)
-  f.lever =
-    input.collectiveTarget === undefined
-      ? clamp(f.lever + 0.4 * input.lever * dt, 0, 1)
-      : input.collectiveTarget === 0
-        ? 0
-        : approach(f.lever, input.collectiveTarget, 2.4)
+  f.lever = nextCollective(f.lever, input)
   const lever = f.lever
   const governedRpm = 1 - 0.16 * Math.max(0, lever - powerLimit)
   const unpowered = f.engine.stage === 'flameout'

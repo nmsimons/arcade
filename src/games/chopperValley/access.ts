@@ -1,30 +1,30 @@
 import { along,sweep,type Cord } from './cord.ts'
 import { practiceLadder, practiceRope, practiceYard } from './gym.ts'
+import { mainStreet,ridge, type Shop } from './district.ts'
+import { towerLadder } from './lookout.ts'
 import { rung } from './ladder.ts'
 import type { Cell, Mesh } from './geometry.ts'
 
 // The pilot faces (dx,dy) when gripping a line. Position is the actual
 // centre of the rope or the existing ladder rungs, top is the roof lip.
-export const lines = [
+function fireLadder(b:Shop) {
+  const x=b.x+(b.use==='hotel'?5.52:4.52), y=b.y-b.d/2-.67
+  return {x,y,dx:0,dy:1,top:ridge(b,x,y+.94),ladder:true}
+}
+export type Line = {x:number;y:number;dx:number;dy:number;top:number;base?:number;ladder:boolean}
+export const lines:Line[] = [
   { x: -12.16, y: 6, dx: -1, dy: 0, top: 3.6, ladder: false },
   { x: -15, y: -62.96, dx: 0, dy: -1, top: 6, ladder: false },
-  { x: 330.52, y: 92.72, dx: 0, dy: 1, top: 8.7, ladder: true },
-  { x: 330.52, y: 132.22, dx: 0, dy: 1, top: 9.8, ladder: true },
+  fireLadder(mainStreet.hardware),
+  fireLadder(mainStreet.hotel),
   { x: -9.1, y: -68.53, dx: -1, dy: 0, top: 6, ladder: true },
-  practiceLadder,
-  practiceRope,
+  towerLadder,
 ]
-export type Line = (typeof lines)[number]
+export const trainingLines:Line[] = [...lines,practiceLadder,practiceRope]
 
 // Keep the foot of each ladder clear of the delivery stacks.
 export const timberY = -64.6
-export const deliveries = [
-  [294, 91],
-  [309, 91],
-  [324, 91],
-  [330, 87],
-  [396, 142],
-]
+export const deliveries = [[336.5,100.1]]
 
 // Flight cases beside the hangar. Half extents match the valley survey.
 export const cargo = [
@@ -32,8 +32,8 @@ export const cargo = [
   { x: -9.55, y: 12.59, w: 1.18, d: 0.44, h: 0.9 },
 ]
 
-export function accessGear(cell: Cell) {
-  practiceYard(cell)
+export function accessGear(cell: Cell, training = false) {
+  if (training) practiceYard(cell)
   for (const { x, y, w, d, h } of cargo) {
     const m = cell(x, y)
     m.material = 0
@@ -51,7 +51,7 @@ export function accessGear(cell: Cell) {
       m.box(x - 0.25, y - d - 0.025, z + 0.32, 0.5, 2 * d + 0.05, 0.21, 0xffefd2)
     }
   }
-  for (const line of lines) {
+  for (const line of training ? trainingLines : lines) {
     const { x, y, top, dx, dy, ladder } = line
     const m = cell(x, y)
     m.material = 0
@@ -68,17 +68,17 @@ export function accessGear(cell: Cell) {
   }
 }
 
-export function ladderFrame(m: Mesh, { x, y, dx, dy, top }: Line) {
+export function ladderFrame(m: Mesh, { x, y, dx, dy, top, base=0 }: Line) {
   // Draw in the same local frame used by the gloves and toes. Leave
   // the gap between the two handrails clear above the last rung.
   const place = m.transform
   m.transform = ([a, b, h]) => [x + dx * a - dy * b, y + dy * a + dx * b, h]
-  for (let j = 0; j < top; j += rung) m.box(-0.045, -0.425, j, 0.09, 0.85, 0.071, 0x516575)
+  for (let j = base; j < top; j += rung) m.box(-0.045, -0.425, j, 0.09, 0.85, 0.071, 0x516575)
   for (const side of [-1, 1]) {
     const edge = 0.383 * side - 0.045
-    m.box(-0.05, edge, 0, 0.09, 0.09, top + 0.63, 0x394b50)
+    m.box(-0.05, edge, base, 0.09, 0.09, top-base + 0.63, 0x394b50)
     m.box(-0.05, edge, top + 0.63, 0.09, 0.09, 0.24, 0xffb531)
-    for (const h of [0.42, top - 0.32]) m.box(0.04, edge, h, 0.37, 0.09, 0.084, 0x394b50)
+    for (const h of [base+0.42, top - 0.32]) m.box(0.04, edge, h, 0.37, 0.09, 0.084, 0x394b50)
   }
   m.transform = place
 }

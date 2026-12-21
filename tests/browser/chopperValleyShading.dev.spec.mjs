@@ -138,7 +138,9 @@ test('the sloping dam and spillway stay free of shadow bands at both survey scal
       renderer.draw(f, v)
       gl.readPixels(0, 0, 920, 492, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
       return {
-        concrete: maxJump(285, 300),
+        // The near bank reaches x=289 at the bottom of the sample.
+        // Stay on the concrete, between the rock and the spillway rib.
+        concrete: maxJump(290, 315),
         water: maxJump(345, 574),
         gateShadow: green(292, 225) - green(292, 110),
       }
@@ -163,8 +165,8 @@ test('outdoor shadows stay smooth on pine crowns, jetty posts and rock ledges', 
     const { initialFlight } = await import('/src/games/chopperValley/flight.ts')
     const { framing } = await import('/src/games/chopperValley/view.ts')
     const gl = document.querySelector('canvas').getContext('webgl2', { alpha: false, antialias: true })
-    const renderer = createRenderer(gl)
-    const f = initialFlight(undefined, 0, true)
+    const renderer = createRenderer(gl, undefined, true)
+    const f = initialFlight(undefined, 0, true, true)
     function draw(x, y, z, rotation, tilt, zoom, shadowRadius) {
       const view = framing(f, 0, 920, 492, false, false, rotation)
       Object.assign(view, {
@@ -196,8 +198,21 @@ test('outdoor shadows stay smooth on pine crowns, jetty posts and rock ledges', 
     })
     const mean = (row) => row.reduce((sum, g) => sum + g, 0) / row.length
     const edge = strip(45)
+    // In a low hover the edge of the summit buttress used to cast a
+    // staircase across the steep terrain just right of the climbing holds.
+    Object.assign(f, { x: 998, y: -54, z: 54.4, yaw: -Math.PI / 2 + 0.1, grounded: false })
+    const cliff = [140, 170, 200].map(radius => {
+      draw(993, -78, 34, -0.1, 0.295, 10.25, radius)
+      const wall = greens(550, 162, 13, 11)
+      const ledge = greens(540, 207, 19, 12)
+      return {
+        wallRange: Math.max(...wall) - Math.min(...wall),
+        ledgeRange: Math.max(...ledge) - Math.min(...ledge),
+      }
+    })
     renderer.dispose()
     return {
+      cliff,
       crownRange: sunlit - Math.min(...pine),
       shaded: lower.filter((g) => g < sunlit - 20).length / lower.length,
       postRange: Math.max(...post) - Math.min(...post),
@@ -210,4 +225,54 @@ test('outdoor shadows stay smooth on pine crowns, jetty posts and rock ledges', 
   expect(result.postRange).toBeLessThan(3)
   expect(result.edgeVariation).toBeLessThan(35)
   expect(result.ledgeShadow).toBeGreaterThan(12)
+  for (const { wallRange, ledgeRange } of result.cliff) {
+    expect(wallRange).toBeLessThan(10)
+    expect(ledgeRange).toBeGreaterThan(16)
+  }
+})
+
+test('the low walking camera keeps the canyon trail in place and the downhill bank intact', async ({ page }) => {
+  await page.route('**/trail-view', route =>
+    route.fulfill({ contentType: 'text/html', body: '<canvas width="900" height="510"></canvas>' }),
+  )
+  await page.goto('/trail-view')
+  const result = await page.evaluate(async () => {
+    const { createRenderer } = await import('/src/games/chopperValley/renderer.ts')
+    const { initialFlight } = await import('/src/games/chopperValley/flight.ts')
+    const { terrainHeight } = await import('/src/games/chopperValley/valley.ts')
+    const { stand } = await import('/src/games/chopperValley/footwork.ts')
+    const { framing } = await import('/src/games/chopperValley/view.ts')
+    const gl = document.querySelector('canvas').getContext('webgl2', { alpha: false, antialias: true })
+    const renderer = createRenderer(gl)
+    const f = initialFlight()
+    function walk(x, y, angle) {
+      Object.assign(f.pilot, { x, y, z: terrainHeight(x, y), yaw: -Math.PI / 2 - angle, mode: 'walking', focus: 1 })
+      stand(f.pilot)
+      const v = framing(f, 0, 900, 510, false, false, angle, -0.6)
+      renderer.draw(f, v)
+      return v
+    }
+    // A fixed patch of ochre dirt just before the junction should move
+    // with its world position, even in the bottom quarter of the frame.
+    const dirt = []
+    const pixels = new Uint8Array(9 * 9 * 4)
+    for (const x of [1050, 1051, 1052]) {
+      const v = walk(x, 41, -1.57)
+      const point = v.project(1039.5, 35.57, terrainHeight(1039.5, 35.57))
+      gl.readPixels(Math.round(point.x) - 4, 509 - Math.round(point.y) - 4, 9, 9, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+      let ochre = 0
+      for (let i = 0; i < pixels.length; i += 4) if (pixels[i] > pixels[i + 1] + 10) ochre++
+      dirt.push(ochre)
+    }
+    // A near-plane cut through this grade used to expose sky below the path.
+    walk(773, -11, -1.24)
+    const row = new Uint8Array(900 * 4)
+    gl.readPixels(0, 4, 900, 1, gl.RGBA, gl.UNSIGNED_BYTE, row)
+    let sky = 0
+    for (let i = 0; i < row.length; i += 4) if (row[i + 1] > 205 && row[i + 2] > 205) sky++
+    renderer.dispose()
+    return { dirt, sky }
+  })
+  expect(Math.min(...result.dirt)).toBeGreaterThan(65)
+  expect(result.sky).toBe(0)
 })

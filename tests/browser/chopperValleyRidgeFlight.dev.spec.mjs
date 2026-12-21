@@ -43,7 +43,7 @@ test('the east peaks occlude the forest at wide cruise zoom', async ({ page }) =
           // actually draws it. At cruise the bare projection can hit
           // visible forest *above* the ridge or even leave the canvas.
           const approach = 1 - 1 / localScale(v, x, y, z)
-          const t = Math.min(1, Math.max(0, (approach - 0.38) / 0.35))
+          const t = Math.min(1, Math.max(0, (approach - 0.38) / 0.28))
           const bottom = v.h * 0.48 + (0.25 * v.zoom) / inverseFocal(v)
           p.y += t * t * (3 - 2 * t) * Math.max(0, bottom - p.y)
           if (p.x < 13 || p.x > v.w - 13 || p.y < 13 || p.y > v.h - 13)
@@ -96,17 +96,17 @@ test('steep Wattle slopes cover the view through oblique turns at low clearance'
     const renderer = createRenderer(gl, region)
     const pixels = new Uint8Array(width * height * 4)
     const issues = []
-    // The first ridge used to lose the bottom of the frame. The second
-    // only opened on a diagonal while the chase camera was catching up.
+    // Cross the rising face behind Ridge Hut, then the wooded diagonal
+    // to the east where the chase camera can pass under tree crowns.
     for (const [x, y, start, rate = 8, direction = 1] of [
-      [-4200, 4080, 0],
-      [-3984, 4080, -Math.PI / 4],
-      // A pine across the ridge can hide the cabin for just three frames
-      // between the coarse samples. Sweep past it at play speed both ways.
-      [-3984, 4080, -Math.PI / 4, 60],
-      [-3984, 4080, -Math.PI / 4, 60, -1],
-      [-3552, 3360, 0],
-      [4440, 3072, 0],
+      [-2176, 2112, 0],
+      [-1984, 2112, -Math.PI / 4],
+      // A pine can hide the cabin between coarse samples. Sweep past it
+      // at play speed both ways.
+      [-1984, 2112, -Math.PI / 4, 60],
+      [-1984, 2112, -Math.PI / 4, 60, -1],
+      [-1776, 1680, 0],
+      [2220, 1536, 0],
     ]) {
       const f = initialFlight(region)
       const ground = groundFollow()
@@ -147,4 +147,51 @@ test('steep Wattle slopes cover the view through oblique turns at low clearance'
     return issues
   })
   expect(faults).toEqual([])
+})
+
+test('the 5° chase view keeps the river and both banks intact below the canyon bridge', async ({ page }) => {
+  await page.route('**/canyon-flight', route =>
+    route.fulfill({ contentType: 'text/html', body: '<canvas width="540" height="304"></canvas>' }),
+  )
+  await page.goto('/canyon-flight')
+  const rows = await page.evaluate(async () => {
+    const { createRenderer } = await import('/src/games/chopperValley/renderer.ts')
+    const { initialFlight } = await import('/src/games/chopperValley/flight.ts')
+    const { behind, framing } = await import('/src/games/chopperValley/view.ts')
+    const { channel, riverLevel } = await import('/src/games/chopperValley/canyon.ts')
+    const gl = document.querySelector('canvas').getContext('webgl2', { alpha: false, antialias: true })
+    const renderer = createRenderer(gl)
+    const f = Object.assign(initialFlight(), { x: 886, y: -5, z: 21, yaw: -0.12, grounded: false })
+    const look = { rotation: 0, tilt: 0, elevation: Math.PI / 36 }
+    const pixels = new Uint8Array(540 * 4)
+    const rows = []
+    for (const wide of [false, true]) {
+      const v = framing(f, 0, 1080, 608, wide, false, behind(f.yaw), 0, 0, undefined, look)
+      renderer.draw(f, v)
+      // Previously the bottom of the river hung above open sky and the
+      // foreground road and tree roots floated across the channel.
+      // Follow the bend at both zooms. The channel runs right of the
+      // helicopter here and its left bank crosses the screen centre.
+      for (const east of [904, 911, 918]) {
+        const point = v.project(east, channel(east), riverLevel(east))
+        const centre = Math.round(point.x / 2)
+        const y = 303 - Math.floor(point.y / 2)
+        if (y < 0 || y >= 304 || centre < 20 || centre > 520) throw Error('River sample outside the view')
+        gl.readPixels(0, y, 540, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+        let gaps = 0, water = 0
+        for (let x = 0; x < 540; x++) {
+          const r = pixels[x * 4], g = pixels[x * 4 + 1], b = pixels[x * 4 + 2]
+          if (r + g + b === 0 || (g > 205 && b > 205)) gaps++
+          if (x >= centre - 20 && x < centre + 20 && g > r + 20 && b > r + 20) water++
+        }
+        rows.push({ wide, y, gaps, water })
+      }
+    }
+    renderer.dispose()
+    return rows
+  })
+  for (const row of rows) {
+    expect(row.gaps, JSON.stringify(row)).toBe(0)
+    expect(row.water, JSON.stringify(row)).toBeGreaterThan(32)
+  }
 })

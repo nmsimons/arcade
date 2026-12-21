@@ -1,3 +1,5 @@
+import { createTraffic } from './helpers/chopper-valley-traffic.mjs'
+import { tunnel } from '../src/games/chopperValley/blackwood.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { initialFlight, step, neutral, clearance, hoverLever, dt } from '../src/games/chopperValley/flight.ts'
@@ -11,6 +13,7 @@ import {
   trees,
   boundary,
   west,
+  east,
   dam,
   lanes,
   houses,
@@ -195,7 +198,7 @@ test('disc cushion, airspeed, governor, breeze and cabin weight affect flight', 
 })
 
 test('roof, bridge, water, tree and impact outcomes', () => {
-  const roof = pads[1]
+  const roof = { x: -18, y: -72 }
   for (const p of [roof, bridge]) {
     const z = ground(p.x, p.y)
     assert.ok(z > 0)
@@ -537,21 +540,22 @@ test('full climb clears 150 m loaded or empty and leaves a controlled descent', 
 
 test('sustained outbound cruise loses only outward speed and can fly back from every edge', () => {
   for (const [x, y, yaw] of [
-    [550, 0, 0],
+    // The lower pass clears the mountains beyond the blind canyon.
+    [550, 423, 0],
     [-620, -30, Math.PI],
     [0, -580, -Math.PI / 2],
     [0, 580, Math.PI / 2],
   ]) {
-    const f = run({ ...hover(), yaw, x, y, z: 140, lever: 1 }, x < 0 ? 2500 : 1600, { forward: 1, collectiveTarget: 1 })
+    const f = run({ ...hover(), yaw, x, y, z: 140, lever: 1 }, x ? 2500 : 1600, { forward: 1, collectiveTarget: 1 })
     assert.equal(f.stopped, '')
     const edge = Math.max(Math.abs(f.x), Math.abs(f.y))
-    const limit = x < 0 ? -west : boundary
-    const reached = x < 0 ? -west - 1 : 675
+    const limit = x < 0 ? -west : x > 0 ? east : boundary
+    const reached = x ? limit - 1 : 675
     assert.ok(edge > reached && edge <= limit && Math.abs(x ? f.vx : f.vy) < 0.1)
     run(f, 170, { forward: -1, collectiveTarget: 0.62 })
     assert.ok(Math.max(Math.abs(f.x), Math.abs(f.y)) < edge - 6 && !f.stopped)
   }
-  const drift = run({ ...hover(), z: 95, x: boundary - 0.1, y: creek(boundary), vx: 13, vy: 6 }, 4)
+  const drift = run({ ...hover(), z: 140, x: east - 0.1, y: 0, vx: 13, vy: 6 }, 4)
   assert.ok(drift.vx < 0.11 && drift.vy > 5.5 && !drift.stopped)
 })
 
@@ -577,22 +581,25 @@ test('towers, orchards and trees on the ridge register contacts', () => {
   assert.ok(f.impact && !f.crash)
 })
 
-test('traffic follows the surveyed lanes and the launches stay clear of the dock', async () => {
+test('road test vehicles stay on the surveyed lanes', async () => {
   const { updateTraffic } = await import('../src/games/chopperValley/traffic.ts')
-  const f = hover()
+  const f = { ...hover(), traffic: createTraffic() }
   for (let i = 0; i <= 2500; i++) {
     f.time = i / 10
     updateTraffic(f, 0)
     for (const car of f.traffic) {
-      assert.ok(Math.abs(ground(car.x, car.y) - car.z) < 0.1)
-      assert.equal(obstruction(car.x, car.y, 1), 0)
       assert.ok(Math.abs(car.c ** 2 + car.s ** 2 - 1) < 1e-6)
+      // The hidden return trip runs beyond the surveyed road. In the
+      // gallery test the road surface below the ridge, not the overburden.
+      if (car.y >= tunnel.end) continue
+      assert.ok(Math.abs(ground(car.x, car.y, car.z) - car.z) < 0.1)
+      if (car.y < tunnel.end - 1) assert.equal(obstruction(car.x, car.y, 1), 0)
     }
   }
 })
 
 test('traffic yields to a helicopter parked on the bridge, then moves off', () => {
-  const f = { ...initialFlight(), x: bridge.x, y: bridge.y, z: bridge.height }
+  const f = { ...initialFlight(), traffic: createTraffic(), x: bridge.x, y: bridge.y, z: bridge.height }
   run(f, 720)
   const truck = f.traffic.find((car) => car.kind === 'timber' && car.pace < 0.01)
   assert.ok(truck && !f.impact && f.grounded)
@@ -639,14 +646,14 @@ test('baked surfaces carry continuous road wear and canopy shade without coverin
   assert.ok(sample(0, 0, 0) < 80)
 })
 
-test('the lookout landing disc stays level and the ferry has solid landings on both banks', () => {
+test('the lookout disc stays level and the fishing pier leaves the far bank and channel open', () => {
   const p = pads.find((p) => p.name === 'Fire lookout')
   for (let k = 0; k < 72; k++) {
     const a = (k * Math.PI) / 36
     assert.ok(Math.abs(terrainHeight(p.x + 7.8 * Math.cos(a), p.y + 7.8 * Math.sin(a)) - p.z) < 0.001)
   }
   const channel = creek(628)
-  assert.equal(ground(628, channel - 8), 0.22)
+  assert.equal(ground(628, channel - 8), -1)
   assert.equal(ground(628, channel + 5), 0.22)
   assert.equal(ground(628, channel), -1)
   for (const s of [-1, 1]) assert.ok(obstruction(dam.x, dam.y + 15 * s) > dam.crest + 4)

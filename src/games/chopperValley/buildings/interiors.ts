@@ -1,6 +1,5 @@
-import { bays, buildings, door, type BuildingId } from './inventory.ts'
-import { bayCentres } from './models.ts'
-import { footprint, type Item } from './furniture.ts'
+import { bays, buildings, door, type BuildingId, type Envelope } from './inventory.ts'
+import { bayCentres, footprint, type Item } from './dimensions.ts'
 
 export const stairCount = (height: number) => Math.ceil(height / 0.176)
 export type XY = { x: number; y: number }
@@ -11,7 +10,11 @@ export type Room = Rect & { name: string; finish: 'wood' | 'tile' | 'rug' | 'con
 export type Portal = XY & { width: number; side: boolean; outside: boolean }
 export type Floor = {
   id: BuildingId
+  windows?: Envelope['windows']
+  veranda?: boolean
+  shutter?: Envelope['shutter']
   level: number
+  floors: number
   z: number
   height: number
   slabs: Rect[]
@@ -160,15 +163,17 @@ function guestFloors(): Suites[] {
     ['Guest room', 'Bathroom', 'Guest room'],
   ])
 }
-export function floorPlan(id: BuildingId, level = 0): Floor {
-  const b = buildings[id],
+export function floorPlan(id: BuildingId, level = 0, envelope?: Envelope): Floor {
+  // Lay out the rooms inside the surveyed shell. Doors, stairs, furniture
+  // and the people walking past them always keep their real dimensions.
+  const b = envelope ? { ...buildings[id], ...envelope } : buildings[id],
     a = b.width / 2,
     d = b.depth / 2,
     height = b.eaves / b.floors
   if (!Number.isInteger(level) || level < 0 || level >= b.floors) throw RangeError('No such floor')
-  const porch = level ? 0 : id === 'lodge' ? 3 : ['school', 'hall', 'chapel'].includes(id) ? 1.9 : 0
+  const porch = level || envelope ? 0 : id === 'lodge' ? 3 : ['school', 'hall', 'chapel'].includes(id) ? 1.9 : 0
   const porchHalf = id === 'lodge' ? 3.3 : id === 'school' ? 3 : 2
-  const wing = level
+  const wing = level || envelope
     ? undefined
     : id === 'farmhouse'
       ? { w: 4.75, y: -0.85, d: 6.8 }
@@ -177,7 +182,7 @@ export function floorPlan(id: BuildingId, level = 0): Floor {
         : id === 'station'
           ? { w: 1.85, y: -d + 2.1, d: 4 }
           : undefined
-  const mainX = b.bay
+  const mainX = envelope?.shutter ? envelope.shutter.doorX : envelope?.veranda ? 0 : b.bay
     ? a - 1.12
     : id === 'bunkhouse'
       ? -4
@@ -186,7 +191,11 @@ export function floorPlan(id: BuildingId, level = 0): Floor {
         : 0
   const f: Floor = {
     id,
+    veranda: envelope?.veranda,
+    windows: envelope?.windows,
+    shutter: envelope?.shutter,
     level,
+    floors:b.floors,
     z: level * height,
     height,
     slabs: [{ x: 0, y: 0, w: b.width, d: b.depth }],
@@ -195,12 +204,12 @@ export function floorPlan(id: BuildingId, level = 0): Floor {
     props: [],
     doors: [],
     entry: { x: mainX, y: d + porch + 1.15 },
-    rear: { x: 0, y: -d - 1.1 },
+    rear: { x: envelope?.rearX ?? 0, y: -d - 1.1 },
   }
   const stair = b.floors > 1 ? { x: -a + 0.94, y: 0, w: 1.42, d: stairCount(height) * 0.267 } : undefined
   f.stair = stair
   // A line is split into solid lengths at the exact door centres. Gaps are
-  // walkable. Bay shutters stay closed, including in the inspection view.
+  // walkable. A working roller door shares this survey with the personnel door.
   function line(side: boolean, fixed: number, lo: number, hi: number, holes: number[][] = [], outer = false) {
     const thickness = outer ? 0.21 : 0.135
     function segment(start: number, end: number) {
@@ -225,9 +234,13 @@ export function floorPlan(id: BuildingId, level = 0): Floor {
   const double =
     !!porch ||
     (!b.bay && (b.group === 'Main Street' || b.group === 'Community' || id === 'flats' || id === 'chalet'))
-  const entries = level ? [] : [[mainX, door.width * (double ? 2 : 1)]]
-  if (id === 'bunkhouse') entries.push([4, door.width])
-  line(false, -d, -a, a, level ? [] : [[0, door.width]], true)
+  const entries = level ? [] : [[mainX, envelope?.shop ? 2 * envelope.shop.half : door.width * (double ? 2 : 1)]]
+  if (f.shutter && !level) {
+    entries[0][1] = f.shutter.doorWidth
+    entries.push([f.shutter.x, f.shutter.width])
+  }
+  if (id === 'bunkhouse' && !envelope) entries.push([4, door.width])
+  line(false, -d, -a, a, level ? [] : [[f.rear.x, door.width]], true)
   line(true, -a, -d, d, [], true)
   line(true, a, -d, d, wing ? [[wing.y, 1.3]] : [], !wing)
   if (wing) {
@@ -358,7 +371,9 @@ export function floorPlan(id: BuildingId, level = 0): Floor {
   }
   function suite(name: string, l: number, t: number, r: number, bot: number, s: number) {
     const medical = ['hospital', 'ward', 'surgery'].includes(id)
-    if (r - l > 8.4 && name !== 'Classroom' && id !== 'hardware') {
+    // An extra division down the shop flat would split the stair landing
+    // from the only door into the next room.
+    if (r - l > 8.4 && name !== 'Classroom' && id !== 'hardware' && id !== 'bakery') {
       const auxiliary: Record<string, string> = {
         Treatment: 'Sterilising',
         Recovery: 'Examination',
@@ -441,14 +456,113 @@ export function floorPlan(id: BuildingId, level = 0): Floor {
         suite(names[i], l, top, r, top + span, s)
       }
     }
+  } else if (f.veranda && id === 'hangar') {
+    area('Dispatch', -a, -d, a, d)
+    put('desk', -2.2, -1.08, 2)
+    put('chair', -2, -1.86)
+    put('board', -2.2, -d + 0.38)
+    put('locker', a - 0.47, -1.85, 1)
+    put('locker', a - 0.47, -0.5, 1)
+    put('worktop', 2, d - 0.61, 2)
+    put('bench', -2.38, d - 0.59, 2)
+    put('medicine', -a + 0.48, 0.69, 3)
+  } else if (f.veranda && id === 'mess') {
+    const cafe = a < 6
+    const hatch = -a + 3.45
+    line(true, hatch, -d, d, [[0, 1.32]])
+    suite('Kitchen', -a, -d, hatch, d, -1)
+    area(cafe ? 'Café' : 'Mess room', hatch, -d, a, d)
+    for (const x of cafe ? [2.32] : [-1.86, 1.66])
+      for (const y of [-d*0.48,d*0.48]) {
+        const plans = x < 0 && y > 0
+        put(plans ? 'charts' : !cafe && x > 0 ? 'breakfast' : 'dining', x, y, y > 0 ? 0 : 2)
+        for (const s of [-1, 1]) if (!plans || s > 0) put('bench', x, y + s * 0.91)
+      }
+    if (cafe) {
+      put('bread', a-0.67,-1.77,1)
+      put('plant',a-0.58,d-0.6)
+      put('counter',hatch+0.52,d-1.36,3)
+    } else {
+      const bench = f.props.find(p => p.item === 'worktop')!
+      bench.item = 'waterBench'
+      put('pegs',a-.48,d-1.33,1)
+      put('bench',a-1.3,d-1.33,1)
+      put('stove',a-1.1,-d+1.13)
+      put('board',a-3.06,-d+.45)
+      put('locker',a-.54,-.64,1)
+    }
+  } else if (f.veranda && id === 'packing') {
+    area('Sorting room', -a, -d, a, d, 'concrete')
+    put('belt',-3.95,0)
+    put('produce',-5.33,d-0.7,2)
+    put('worktop',-3.8,-d+0.72)
+    put('locker',-1.3,-d+0.61)
+    put('desk',2.48,-d+0.7)
+    put('chair',2.48,-d+1.57,2)
+    for (const y of [-2.8,-1.5,2]) for (const x of [4.5,5.77]) put('crate',x,y)
+  } else if (f.veranda && id === 'powerhouse') {
+    area('Turbine hall', -a, -d, a, d, 'concrete')
+    for (const x of [-3.42,3.42]) {
+      for (const y of [-3.9,1.04]) put('turbine',x,y)
+      put('console',x,4.86,2)
+    }
+    put('tool',-a+0.55,4.5,3)
+  } else if (f.veranda && id === 'dairy') {
+    area('Milking parlour', -a, -d, a, d, 'tile')
+    put('tank',-2.9,-1.86)
+    put('pump',-2.8,1.09)
+    put('sink',2.59,-d+0.6)
+    for (const y of [-0.33,1.88]) put('trough',a-0.58,y,1)
+  } else if (f.veranda && id === 'shearing') {
+    area('Shearing floor', -a, -d, a, d, 'wood')
+    for (const y of [-3.72,0.12,3.76]) {
+      put('worktop', -a + 1.21, y, 3)
+      put('bales', a - 1.58,y)
+    }
+    put('locker',-2.74,-d+0.47)
+    put('tool',-1.27,-d+0.58)
+    put('bench',2.35,-d+0.48)
+  } else if (envelope?.use === 'freight') {
+    area('Freight depot',-a,-d,a,d,'concrete')
+    // A clear lane connects the shutter to the rear path. Small consignments
+    // go across the counter, with the waybill ledger under the side windows.
+    put('counter',-5.58,2.23,2)
+    put('cart',-3.64,1.88,1)
+    put('desk',-a+.76,-1.2,3)
+    put('mail',-a+.59,.74,3)
+    put('board',-6.57,-d+.47)
+    put('locker',-3.24,-d+.55)
+    for (const x of [3.27,6.22]) put('rack',x,-d+.65)
+    for (const y of [-2.13,1.02,3.79]) put('rack',a-.6,y,1)
+    for (const x of [4.54,5.77]) for (const y of [-1.67,-.44,3.24]) put('crate',x,y)
+  } else if (envelope?.use === 'signal') {
+    area('Tunnel control',-a,-d,a,d,'concrete')
+    put('console',-2.35,d-.78,2)
+    put('chair',-2.36,d-1.67)
+    put('tool',-a+.63,-1.6,3)
+    put('board',-1.89,-d+.45)
+    put('desk',2.67,d-.76,2)
+    put('locker',a-.54,-1.46,1)
+  } else if (envelope?.use === 'hoist') {
+    area('Spillway controls',-a,-d,a,d,'concrete')
+    put('console',-a+.68,0,1)
+    put('pump',a-.78,.76,3)
+    put('tool',a-.66,-.96,3)
+  } else if (envelope?.use === 'watch') {
+    area('Fire lookout', -a,-d,a,d)
+    put('desk', -a+.54, -.82, 1)
+    put('board', a-.36, -.77, 3)
+    put('books', a-.45, .93, 3)
+    put('bench', -a+.48, .92, 1)
   } else if (id === 'cabin') {
-    area('Living room', -a, -d, a, d)
+    const pilot = envelope?.use==='pilot'
+    area(pilot?'Pilot’s Cabin':'Living room', -a, -d, a, d)
     put('bed', -2.12, -2.55)
     put('stove', -1.66, -0.85)
     put('sink', 2.45, -2.68, 1)
     put('range', 2.45, -1.58, 1)
     put('books', -2.51, 0.8, 3)
-    put('dining', 1.77, 1.27, 1)
+    put(pilot?'charts':'dining', 1.77, 1.27, 1)
     put('chair', 1, 1.29, 3)
     put('chair', 1.81, 2.62, 2)
     put('sofa', -1.85, 3.26, 2)
@@ -462,10 +576,11 @@ export function floorPlan(id: BuildingId, level = 0): Floor {
       ])
     line(false, split, left, a, [[0, 1.24]])
     if (level) {
-      suite(id === 'bakery' ? 'Kitchen' : 'Office', left, -d, a, split, 1)
+      const home = id === 'bakery' || (id === 'hardware' && !!envelope)
+      suite(home ? 'Kitchen' : 'Office', left, -d, a, split, 1)
       line(false, 2, left, a, [[0, 1.18]])
-      suite(id === 'bakery' ? 'Lounge' : 'Lecture room', left, split, a, 2, -1)
-      suite(id === 'bakery' ? 'Bedroom' : 'Stores', left, 2, a, d, 1)
+      suite(home ? 'Lounge' : 'Lecture room', left, split, a, 2, -1)
+      suite(home ? 'Bedroom' : 'Stores', left, 2, a, d, 1)
     } else {
       const name =
         id === 'bakery'
@@ -506,7 +621,7 @@ export function floorPlan(id: BuildingId, level = 0): Floor {
       for (const s of [-1, 1]) put('plant', s * (a - 0.64), d - 0.62)
     }
   } else if (id === 'wharf' || id === 'pump') {
-    area(id === 'wharf' ? 'Ticket office' : 'Pump room', -a, -d, a, d, 'concrete')
+    area(id === 'wharf' ? 'Camp office' : 'Pump room', -a, -d, a, d, 'concrete')
     if (id === 'wharf') {
       put('counter', 1.45, 1.83)
       put('chair', 1.49, 1.03)
@@ -517,6 +632,25 @@ export function floorPlan(id: BuildingId, level = 0): Floor {
       for (const y of [-1, 1]) put('pump', 1.78, y)
       put('console', -2.38, -1.78, 3)
       put('tool', 1.9, 3.28)
+    }
+  } else if (f.shutter) {
+    // A single appliance leaves a turning lane. A roster and kit lockers
+    // belong on the back wall, hoses and tools within reach of the truck.
+    const fire = id === 'station'
+    area(fire ? 'Engine bay' : 'Repair bay', -a, -d, a, d, 'concrete')
+    if(fire){
+      put('board', -2.13, -d+.46)
+      put('console', 2.4, -d+.77)
+      for(const y of [-.08,1.65]) put('hose',a-.55,y,1)
+      put('tool',a-.55,-2.23,1)
+      for(const y of [-2.5,-1.21,.08]) put('locker',-a+.5,y,3)
+      put('bench', -a+1.38, -1.21,3)
+    }else{
+      put('worktop',-2.13,-d+.83)
+      put('tool',-a+.66,-d+1.1,3)
+      put('locker',a-.62,-d+1.07,1)
+      for(const y of [-1.44,.48]) put('parts',a-.59,y,1)
+      put('cart',-a+.74,2.66,3)
     }
   } else if (b.bay) {
     const bay = bays[b.bay],
@@ -533,7 +667,11 @@ export function floorPlan(id: BuildingId, level = 0): Floor {
               : id === 'hangar'
                 ? 'Aircraft floor'
                 : 'Working bays'
-    area(use, -a, -d, a, d, 'concrete')
+    const places:Partial<Record<BuildingId,string>> = {
+      kiln:'Timber stacks', ambulance:'Ambulance bay', machinery:'Tractor workshop',
+      station:'Appliance bay', depot:'Coach garage',
+    }
+    area(places[id] ?? use, -a, -d, a, d, 'concrete')
     // Keep the door's entire marked depth free. Stock lanes have pens
     // alongside them. Tall vehicles need room to turn outside the building.
     for (const s of [-1, 1]) {

@@ -4,7 +4,7 @@ import type { Flight } from './flight.ts'
 export type Tile = Mesh & { facades?: Map<object, [number, number]> }
 export type Rooms = {
   cut?: {
-    lot: object
+    lot: { x: number; y: number }
     mesh: Mesh
     landing?: { mesh: Mesh; opacity: number }
     onRoof(x: number, y: number, z: number): boolean
@@ -15,14 +15,18 @@ export type Rooms = {
   level: number
   open: boolean
   focus: number
+  enclosed: number
+  framing: number
+  contains(x: number, y: number, z: number): boolean
   guide(x: number, y: number, input: { x: number; y: number }): { x: number; y: number }
   update(f: Flight, dt: number): void
+  resume?(f: Flight, level: number): void
   surface(x: number, y: number): number | null | undefined
-  draw(m: LiveMesh, f: Flight, view?: import('./view.ts').View): void
+  draw(m: LiveMesh, f: Flight, view?: import('./view.ts').View, roomsOnly?: boolean): void
 }
 
 export type Tree = { x: number; y: number; z: number; h: number; kind: number }
-export type Site = { x: number; y: number; z: number; name: string; surface?: 'roof' | 'grass' }
+export type Site = { x: number; y: number; z: number; name: string; surface?: 'roof' | 'grass' | 'gravel'; corners?: boolean }
 // Ground-plan half extents, absolute top, and optional local forward axis.
 export type SolidVisitor = (x: number, y: number, w: number, d: number, top: number, c?: number, s?: number) => void
 export type Survey = {

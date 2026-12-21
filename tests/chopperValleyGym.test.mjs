@@ -13,7 +13,7 @@ import {
   tower,
 } from '../src/games/chopperValley/gym.ts'
 import { shelves, splitRock } from '../src/games/chopperValley/crag.ts'
-import { naturalGround } from '../src/games/chopperValley/valley.ts'
+import { trainingSoil as naturalGround } from '../src/games/chopperValley/valley.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
 import { support } from '../src/games/chopperValley/traversal.ts'
 import { outdoorPose } from '../src/games/chopperValley/traversalPose.ts'
@@ -25,10 +25,43 @@ import { along, cord, integrate, intercept, sweep } from '../src/games/chopperVa
 const distance = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]))
 const close = (a, b, epsilon = 0.001) => assert.ok(Math.abs(a - b) <= epsilon, a + ' versus ' + b)
 const ahead = Math.PI / 2
+
+test('Blackwood and the Training Yard can run together with independent geometry and starts',async()=>{
+  const {atStation,stations}=await import('../src/games/chopperValley/training.ts')
+  const {nearLine}=await import('../src/games/chopperValley/traversal.ts')
+  const {obstruction,coverAt}=await import('../src/games/chopperValley/valley.ts')
+  const {ridge}=await import('../src/games/chopperValley/practiceRidge.ts')
+  const normal=initialFlight()
+  const gym=initialFlight(undefined,0,false,true)
+  for (const f of [gym,normal,gym,normal]) {
+    for(const b of [tower,climbingWall,...swingLandings]) {
+      assert.equal(support(b.x,b.y,f.parking),f.training ? b.h : 0)
+      assert.equal(obstruction(b.x,b.y,0,f.parking)>0,f.training)
+    }
+    assert.equal(f.terrain(ridge.x,ridge.y),f.training?ridge.h:0)
+    assert.equal(!!coverAt(span.x,span.y,f.training),f.training)
+    assert.equal(f.parking.cars.some(c=>c.training),f.training)
+    assert.equal(!!nearLine({...practiceRope,z:0,parking:f.parking}),f.training)
+  }
+  for (const [i,s] of stations.entries()) {
+    const f=initialFlight(undefined,0,true,true)
+    atStation(f,i)
+    for (let n=0;n<90;n++) step(f,neutral())
+    const p=f.pilot
+    assert.equal(p.mode,s.id==='helipad'?'seated':'walking')
+    if (s.id==='helipad') continue
+    close(p.x,s.x)
+    close(p.y,s.y)
+    close(p.z,s.z)
+    assert.equal(p.travel.mode,'ground')
+    assert.equal(f.grounded,true)
+  }
+})
 function outside(x, y, yaw = ahead) {
-  const f = initialFlight(),
+  const f = initialFlight(undefined,0,false,true),
     p = f.pilot
-  Object.assign(p, { x, y, yaw, z: support(x, y), mode: 'walking', focus: 1 })
+  p.parking=f.parking
+  Object.assign(p, { x, y, yaw, z: support(x, y,f.parking), mode: 'walking', focus: 1 })
   stand(p)
   function tick(walk = {}, use = false) {
     step(f, { ...neutral(), walk: jog(walk), interact: use })

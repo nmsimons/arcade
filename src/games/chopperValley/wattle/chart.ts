@@ -1,4 +1,4 @@
-import { boundary, fields, lots, river, waterWidth, roads, widths } from './plan.ts'
+import { boundary, fields, lots, river, waterWidth, runway, roads, widths } from './plan.ts'
 import { buildings } from '../buildings/inventory.ts'
 import { elevation } from './survey.ts'
 import { chartRelief } from '../chartRelief.ts'
@@ -46,7 +46,7 @@ export function chart(c: CanvasRenderingContext2D, zoom: number) {
     if (trail) c.setLineDash([])
   }
   c.fillStyle = '#eee3bb'
-  c.fillRect(141, -30, 22, 800)
+  c.fillRect(runway.x - runway.width / 2, runway.start, runway.width, runway.length)
   c.fillStyle = '#703f31'
   for (const { x, y, id } of lots) {
     const { width, depth } = buildings[id]

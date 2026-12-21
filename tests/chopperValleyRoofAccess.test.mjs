@@ -56,9 +56,10 @@ test('shop awnings, including printed signs, have one pitched walking surface an
   }
 })
 
-test('the workshop glazing runs flush, and each roof unit has a single landable deck', async () => {
+test('every village roof has one walkable pitch, a solid underside and a solid cap on each flue', async () => {
   const { township } = await import('../src/games/chopperValley/town.ts')
-  const { blocks, condensers, liftCab, walkingHeight } = await import('../src/games/chopperValley/valley.ts')
+  const {blocks,flues,overhang}=await import('../src/games/chopperValley/district.ts')
+  const {walkingHeight}=await import('../src/games/chopperValley/valley.ts')
   const mesh = new Mesh()
   township(() => mesh)
   const covers = (x, y, w, d, z) => {
@@ -72,8 +73,24 @@ test('the workshop glazing runs flush, and each roof unit has a single landable 
     }
     assert.ok(Math.abs(total - w * d) < 1e-6, `${x}, ${y}: ${total} / ${w * d}`)
   }
-  for (const { use, x, y, w, d, h } of blocks) if (use === 'station' || use === 'depot') covers(x, y, w, d, h)
-  for (const { x, y, w, d, h } of [...condensers, liftCab]) {
+  for (const {name,x,y,w,d,h,rise} of blocks){
+    let surface=0, soffit=0
+    const area=(w+2*overhang)*(d+2*overhang)
+    assert.equal(ground(x,y),h+rise)
+    for(let i=0;i<mesh.data.length;i+=15){
+      const [a,b,c]=[0,5,10].map(j=>mesh.data.slice(i+j,i+j+3))
+      const [u,v,z]=a.map((n,k)=>(n+b[k]+c[k])/3)
+      if(Math.abs(u-x)>w/2+overhang||Math.abs(v-y)>d/2+overhang||z<h-.15)continue
+      const da=Math.abs((a[0]-c[0])*(b[1]-c[1])-(a[1]-c[1])*(b[0]-c[0]))/2
+      const diff=ground(u,v)-z
+      if(Math.abs(diff)<1e-6)surface+=da
+      if(Math.abs(diff-.15)<1e-6)soffit+=da
+    }
+    assert.ok(Math.abs(surface-area)<1e-6,name+' top')
+    assert.ok(Math.abs(soffit-area)<1e-6,name+' underside')
+  }
+  assert.ok(flues.length>0)
+  for (const { x, y, w, d, h } of flues) {
     covers(x, y, 2 * w, 2 * d, h)
     assert.equal(walkingHeight(x, y, h), h)
     for (const sign of [-1, 1]) {

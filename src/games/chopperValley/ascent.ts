@@ -66,8 +66,8 @@ export function facade(f: Flight, base: number, inset: number): Ascent | undefin
     t = p.travel,
     g = t.grip
   const yaw = Math.atan2(t.end.y - g.y, t.end.x - g.x)
-  const site = f.region ? undefined : atHolds(g.x, g.y, 0.019)
-  const route = site ? climbOn(site.face(), p, site.x, site.y, base, yaw) : undefined
+  const site = f.region ? undefined : atHolds(g.x, g.y, 0.019, 0, f.training)
+  const route = site ? climbOn(site.face(), p, site.x, site.y, site.bottom, site.normal * Math.PI / 2) : undefined
   if (site && !route) return
   return {
     yaw,

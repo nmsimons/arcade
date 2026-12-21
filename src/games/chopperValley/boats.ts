@@ -1,16 +1,15 @@
 import type { Mesh } from './geometry.ts'
 import type { Point } from './flight.ts'
-import { form, panels } from './forms.ts'
+import { panels } from './forms.ts'
 
 const cream = 0xffedc8,
   steel = 0x334349,
   red = 0xd64620
 
-// The gunwale sweeps up towards the stem. Keep the chines submerged
-// through the pitch cycle, with an open cockpit aft of the foredeck.
-export function dinghy(m: Mesh, survey: boolean) {
-  const side = survey ? red : 0xa8bab5,
-    rail = survey ? cream : 0x2e5459
+// Moored skiffs have a low gunwale and an open cockpit aft of the foredeck.
+export function dinghy(m: Mesh) {
+  const side = 0xa8bab5,
+    rail = 0x2e5459
   const stations = [
     [-1.93, 0.797, 0.586],
     [-1.41, 0.891, 0.61],
@@ -38,9 +37,9 @@ export function dinghy(m: Mesh, survey: boolean) {
     for (let i = 1; i < rings.length; i++) {
       const a = rings[i - 1],
         b = rings[i]
-      const colors = [steel, side, survey ? 0xeb6729 : side, rail, rail, side, 0x887560]
+      const colors = [steel, side, side, rail, rail, side, 0x887560]
       for (let j = 0; j < colors.length; j++) m.quad(a[j], b[j], b[j + 1], a[j + 1], colors[j])
-      if (i >= (survey ? 4 : 5)) m.quad(a[5], b[5], [b[5][0], 0, b[5][2]], [a[5][0], 0, a[5][2]], cream)
+      if (i >= 5) m.quad(a[5], b[5], [b[5][0], 0, b[5][2]], [a[5][0], 0, a[5][2]], cream)
     }
   }
   m.box(-1.931, -0.78, -0.091, 0.102, 1.56, 0.67, side)
@@ -54,144 +53,6 @@ export function dinghy(m: Mesh, survey: boolean) {
     ],
     [steel, red, steel],
   )
-  if (!survey) {
-    for (const x of [-1.49, -0.283, 0.987]) m.box(x, -0.739, 0.395, 0.321, 1.478, 0.08, 0xefb267)
-    for (const s of [-1, 1]) m.tube([-0.984, s * 0.578, 0.511], [1.636, s * 0.509, 0.707], 0.042, cream, 5)
-    return
-  }
-
-  // Raked screen, canvas on swept stanchions, seated operator at the wheel.
-  panels(
-    m,
-    [
-      [0.332, 0.896, 0.747, 0.227, 0.091],
-      [0.384, 0.91, 0.734, 0.891, 0.129],
-      [0.37, 0.856, 0.711, 0.986, 0.072],
-    ],
-    [cream],
-  )
-  m.material = 5
-  panels(
-    m,
-    [
-      [0.657, 0.802, 0.708, 0.98, 0.068],
-      [0.427, 0.532, 0.639, 1.432, 0.063],
-    ],
-    [0x335261],
-    cream,
-  )
-  m.material = 0
-  for (const s of [-1, 1]) {
-    m.tube([0.779, s * 0.683, 0.831], [0.128, s * 0.649, 2.016], 0.037, cream, 5)
-    m.tube([-0.96, s * 0.76, 0.527], [-0.631, s * 0.651, 2.016], 0.038, steel, 5)
-    m.tube([1.028, s * 0.768, 0.657], [1.18, s * 0.701, 0.988], 0.026, steel, 4)
-    m.tube([1.18, s * 0.701, 0.988], [2.174, 0, 1.047], 0.029, steel, 4)
-  }
-  m.tube([2.174, 0, 1.047], [2.182, 0, 0.883], 0.028, steel, 4)
-  panels(
-    m,
-    [
-      [-0.92, 0.518, 0.801, 1.973, 0.117],
-      [-0.938, 0.536, 0.828, 2.039, 0.116],
-      [-0.831, 0.407, 0.625, 2.152, 0.102],
-    ],
-    [0xbd6222, 0xffbc33],
-  )
-  m.box(-0.496, -0.54, 0.227, 0.424, 0.495, 0.493, steel)
-  form(
-    m,
-    [
-      [-0.289, -0.298, 0.72, 0.168, 0.185],
-      [-0.254, -0.298, 1.136, 0.151, 0.217],
-      [-0.199, -0.298, 1.232, 0.132, 0.139],
-    ],
-    [0xf96118],
-    7,
-  )
-  form(
-    m,
-    [
-      [-0.175, -0.298, 1.197, 0.087, 0.083],
-      [-0.135, -0.298, 1.398, 0.142, 0.127],
-      [-0.104, -0.298, 1.427, 0.179, 0.153],
-      [-0.154, -0.298, 1.541, 0.108, 0.109],
-    ],
-    [0xb87549, steel, cream],
-    7,
-  )
-  for (const b of [-0.484, -0.109]) {
-    m.tube([-0.217, b, 1.104], [-0.058, b, 0.902], 0.081, 0x24546a, 5)
-    m.tube([-0.058, b, 0.902], [0.239, b, 1.017], 0.059, 0xc27d4b, 5)
-  }
-  m.box(-1.675, 0.051, 0.228, 0.69, 0.528, 0.405, 0x358183)
-  m.box(-1.693, 0.034, 0.633, 0.726, 0.562, 0.071, cream)
-}
-
-export function riverFerry(m: Mesh) {
-  panels(
-    m,
-    [
-      [-3.92, 3.92, 1.933, -1.181, 0.42],
-      [-4.555, 4.555, 2.217, -0.422, 0.432],
-      [-4.555, 4.555, 2.217, -0.248, 0.432],
-      [-4.501, 4.501, 2.171, 0.077, 0.422],
-    ],
-    [steel, red, steel],
-  )
-  panels(
-    m,
-    [
-      [-4.388, 4.388, 2.063, 0.073, 0.413],
-      [-4.342, 4.342, 2.014, 0.118, 0.406],
-    ],
-    [0xa49477],
-  )
-  panels(
-    m,
-    [
-      [-3.974, -1.343, 1.347, 0.11, 0.231],
-      [-3.883, -1.432, 1.247, 1.219, 0.214],
-      [-3.883, -1.432, 1.247, 1.361, 0.214],
-    ],
-    [cream, red],
-  )
-  m.material = 5
-  panels(
-    m,
-    [
-      [-3.882, -1.431, 1.247, 1.361, 0.214],
-      [-4.036, -1.184, 1.356, 2.504, 0.231],
-    ],
-    [0x29444f],
-    cream,
-  )
-  m.material = 0
-  panels(
-    m,
-    [
-      [-4.183, -1.043, 1.482, 2.487, 0.232],
-      [-4.183, -1.043, 1.482, 2.601, 0.232],
-      [-4.014, -1.266, 1.242, 2.765, 0.218],
-    ],
-    [cream, 0xf7ad2a],
-  )
-  for (const s of [-1, 1]) {
-    m.tube([-2.647, 1.246 * s, 1.313], [-2.647, 1.373 * s, 2.513], 0.061, cream, 5)
-    for (const v of [-0.365, 0.365])
-      m.tube([-2.659 + s * 1.226, v, 1.331], [-2.611 + s * 1.432, v, 2.517], 0.048, cream, 5)
-    m.box(4.261 * s - 0.041, -1.803, 0.793, 0.082, 3.606, 0.088, 0xffb832)
-    for (let i = 0; i < 5; i++) m.box(4.261 * s - 0.038, -1.834 + i * 0.9, 0.104, 0.076, 0.076, 0.713, cream)
-    m.box(-4.214, s * 1.891 - 0.041, 0.799, 3.322, 0.082, 0.091, 0xffb832)
-    for (let i = 0; i < 4; i++) m.box(-4.232 + i * 1.09, s * 1.891 - 0.04, 0.111, 0.077, 0.08, 0.71, cream)
-    m.sheet(-0.66, s * 1.484, 0.132, 4.593, 0.077, cream)
-    for (const x of [-3.433, -1.271, 3.131]) {
-      m.tube([x, s * 2.163, -0.494], [x, s * 2.238, 0.112], 0.159, 0x242c31)
-      m.cone(x, s * 1.832, 0.112, 0.097, 0.108, 0.204, steel)
-    }
-  }
-  m.cone(-3, 0, 2.76, 0.141, 0.141, 0.237, steel)
-  m.cone(-3, 0, 2.997, 0.135, 0.095, 0.15, red)
-  m.box(-2.377, -0.62, 2.753, 0.42, 1.24, 0.145, cream)
-  // Hinged boarding ramp to the landing.
-  m.quad([0.041, 1.847, 0.137], [1.871, 1.847, 0.137], [1.871, 2.625, 0.24], [0.041, 2.625, 0.24], steel)
+  for (const x of [-1.49, -0.283, 0.987]) m.box(x, -0.739, 0.395, 0.321, 1.478, 0.08, 0xefb267)
+  for (const s of [-1, 1]) m.tube([-0.984, s * 0.578, 0.511], [1.636, s * 0.509, 0.707], 0.042, cream, 5)
 }

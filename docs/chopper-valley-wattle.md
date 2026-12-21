@@ -2,7 +2,7 @@
 
 Apply [less detail, more attention to detail](chopper-valley-feel.md#what-earns-its-place) at every height. Check that a road, riverbank or clearing reads from the air, then land and check the same edge at walking speed. Keep the ground quiet where the player needs to judge clearance.
 
-[Choose a starting site](/chopper-valley/wattle?chart) or [fly from Wattle Airfield](/chopper-valley/wattle). The [valley chooser](/chopper-valley) offers both Riverside and Wattle Valley. Press **M** to cycle landing sites, hold **C** for the valley chart and use **E** with the collective down to step out. The pause menu lets you reset to your chosen site or choose a new site in either valley.
+[Choose a starting site](/chopper-valley/wattle?chart) or [fly from Wattle Airfield](/chopper-valley/wattle). The [valley chooser](/chopper-valley) offers both Blackwood Valley and Wattle Valley. Press **M** to cycle landing sites, hold **C** for the valley chart and use **E** with the collective down to step out. The pause menu lets you reset to your chosen site or choose a new site in either valley.
 
 ## The place
 

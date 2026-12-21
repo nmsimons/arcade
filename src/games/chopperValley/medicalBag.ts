@@ -5,11 +5,35 @@ import { roadFrame } from './roadFrame.ts'
 import { slideOffset, slideTravel } from './doors.ts'
 import { panels } from './forms.ts'
 import { ease } from './gait.ts'
-import { liftedAt, stowedAt, bagAction, sliderOpen, tailgateOpen, tailgate, throughDoor, transferDuration } from './supplies.ts'
+import { liftedAt, stowedAt, bagAction, sliderOpen, tailgateOpen, tailgate, throughDoor, transferDuration, parcels, type Parcel } from './supplies.ts'
 
 // Two reinforced end grips, a rubber base and a white first-aid mark.
-export function bagModel(MeshType: new () => Mesh) {
+export function bagModel(MeshType: new () => Mesh, freight?: Parcel) {
   const m = new MeshType()
+  if (freight === 'filters') {
+    // Kraft carton with a blue sleeve and end slots.
+    m.box(-.164,-.244,0,.328,.488,.34,0xc99053)
+    m.box(-.166,-.106,.002,.332,.212,.34,parcels.filters.color)
+    m.box(-.113,-.071,.342,.226,.142,.004,0xfff1cc)
+    for (const s of [-1,1]) m.box(-.076,s*.244-.004,.196,.152,.008,.04,0x694328)
+    return m
+  }
+  if (freight === 'shears') {
+    // Low enamel tool chest with a folded handle.
+    panels(m, [[-.147,.147,.228,0,.016],[-.154,.154,.239,.176,.016],
+      [-.154,.154,.239,.222,.016],[-.105,.105,.208,.27,.018]], [0xb73220,0x742c23,parcels.shears.color])
+    m.box(-.022,-.087,.27,.044,.174,.019,0x343d40)
+    for (const s of [-1,1]) m.box(-.075,s*.24-.02,.17,.15,.04,.05,0xb8b6a2)
+    return m
+  }
+  if (freight === 'relay') {
+    m.box(-.17,-.244,.007,.34,.488,.225,0xf3aa20)
+    m.box(-.174,-.248,.219,.348,.496,.021,0x404944)
+    m.box(-.17,-.244,.24,.34,.488,.055,parcels.relay.color)
+    for(const s of [-1,1]) m.box(-.081,s*.245-.017,.18,.162,.034,.042,0x263d46)
+    m.box(-.07,-.122,.295,.14,.244,.003,0xfff0ca)
+    return m
+  }
   panels(
     m,
     [
@@ -194,7 +218,7 @@ export function bagPose(f: Flight, pose?: BoardingPose) {
   const p = f.pilot,
     bag = f.kit,
     t = bag.transfer
-  const floor = { x: bag.x, y: bag.y, z: bag.z, yaw: bag.yaw }
+  const floor = { x: bag.x, y: bag.y, z: bag.z + (bag.shelf || 0), yaw: bag.yaw }
   const aboard = {
     x: f.x + cabinX * Math.cos(f.yaw),
     y: f.y + cabinX * Math.sin(f.yaw),
@@ -230,16 +254,16 @@ export function bagPose(f: Flight, pose?: BoardingPose) {
       // Bring the palms forward clear of the bent knees, then lower
       // them onto the ends. Turn only once both grips are loaded.
       aim = 1 - ease((time - 0.22) / 0.248)
-      const sweep = 0.084 * Math.sin(lift * Math.PI)
+      const sweep = bag.shelf ? 0 : 0.084 * Math.sin(lift * Math.PI)
       x = mix(floor.x, x, lift) + c * sweep
       y = mix(floor.y, y, lift) + s * sweep
-      z = mix(floor.z, z, lift)
+      z = bag.shelf ? mix(floor.z,z,ease((lift-.33)/.67)) + .102*Math.sin(lift*Math.PI) : mix(floor.z, z, lift)
       // The two ends are interchangeable. Turn by at most a quarter turn.
       const angle = 2 * (bag.yaw - yaw)
       angleTurn = 0.5 * Math.atan2(Math.sin(angle), Math.cos(angle)) * (1 - ease((time - 0.497) / 0.331))
       yaw += angleTurn
       grip = ease(time / (0.336 + 0.069 * Math.abs(Math.sin(angleTurn))))
-      bend = reach * (1 - lift)
+      bend = reach * (1 - lift) * Math.max(.105,1-(bag.shelf || 0) / .98)
       sink = 0.421 * bend
     }
   }
@@ -277,7 +301,7 @@ export function drawBag(m: Mesh, model: Mesh, f: Flight, pose?: BoardingPose) {
     m.transform = (p) => p
     const mat = m.material
     m.material = 0
-    m.box(x - w, y - w, z, w * 2, w * 2, 0.29, 0xe23421)
+    m.box(x - w, y - w, z, w * 2, w * 2, 0.29, f.kit.freight ? parcels[f.kit.freight].color : 0xe23421)
     m.material = mat
     m.transform = place
     return

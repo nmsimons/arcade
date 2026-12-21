@@ -1,9 +1,11 @@
 import { pilotSounds } from './pilotAudio.ts'
+import { idleCollectiveRaised } from './engine.ts'
 import { motors } from './motor.ts'
 import { tyreSounds } from './tyreAudio.ts'
 import { pickupEngine } from './v8.ts'
 import type { Flight } from './flight'
 import { creek, bank, dam, ground, randomStream, terrainHeight } from './valley.ts'
+import { brink, channel, mouth, riverLevel, sink } from './canyon.ts'
 import { upstream } from './lake.ts'
 
 // Follow the listener out of the cabin. Rotor pitch and wash still belong
@@ -15,8 +17,14 @@ export function listeningPosition(f: Flight) {
     z = f.z + p.focus * (p.z - f.z)
   const distance = Math.hypot(x - f.x, y - f.y, z - f.z)
   const edge = f.region ? (f.region.riverDistance?.(x, y) ?? Infinity)
-    : upstream(x) ? (terrainHeight(x, y) - dam.pool) * 5 : Math.abs(y - creek(x)) - bank(x)
-  const falls = f.region ? 0 : Math.max(0, 1 - Math.hypot(x - dam.x, y - dam.y, z - 9) / 84)
+    : x >= sink ? Infinity : upstream(x) ? (terrainHeight(x, y) - dam.pool) * 5 : Math.abs(y - creek(x)) - bank(x)
+  let falls = f.region ? 0 : Math.max(0, 1 - Math.hypot(x - dam.x, y - dam.y, z - 9) / 84)
+  if (!f.region && x > mouth - 50) {
+    const run = Math.max(684, Math.min(810,x))
+    const whitewater = 1 - Math.hypot(x-run,y-channel(run),z-riverLevel(run))/58
+    const plunge = 1 - Math.hypot(x-brink,y-channel(brink),z-riverLevel(brink))/88
+    falls = Math.max(0, .89*whitewater, plunge)
+  }
   const low = Math.max(0, 1 - Math.abs(z - (f.region?.ground ?? ground)(x, y)) / 14)
   return {
     proximity: 1 / Math.sqrt(1 + (distance / 6) ** 2),
@@ -85,6 +93,16 @@ export function flightMix(ctx: BaseAudioContext) {
   turbine.connect(tone).connect(master)
   turbine.start()
 
+  // A steady cockpit horn sits above the slowing blade pulses. Fade its
+  // edges to avoid clicks when the collective crosses the lower stop.
+  const horn = ctx.createOscillator()
+  const hornLevel = channel()
+  horn.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(5), new Float32Array([0, 1, 0.36, 0.23, 0.09])))
+  horn.frequency.value = 690
+  horn.connect(hornLevel)
+  horn.start()
+  let sounding = false
+
   const grit = ctx.createBuffer(2, Math.floor(ctx.sampleRate * 2.7), ctx.sampleRate)
   const rand = randomStream(9823)
   for (let i = 0; i < 2; i++) {
@@ -132,7 +150,6 @@ export function flightMix(ctx: BaseAudioContext) {
       let distance = 26
       if (p.focus > 0.5 && !f.region)
         for (const car of f.traffic) {
-          if (car.kind === 'launch') continue
           const dx = car.x - p.x,
             dy = car.y - p.y
           if ((dy * forward - dx * side < 0 ? -1 : 1) !== sign) continue
@@ -207,6 +224,26 @@ export function flightMix(ctx: BaseAudioContext) {
     hit.connect(band).connect(env).connect(master)
     hit.start(t, rand() * 2, tail)
   }
+  // A breath into one rising note, answered by two shorter calls.
+  // Only start sources on the actual call, never when loading a save.
+  function whistle(when: number, hz: number, vol: number, duration: number, pan: number) {
+    const note=ctx.createOscillator(), gain=ctx.createGain(), stereo=ctx.createStereoPanner()
+    stereo.pan.value=pan
+    const end=when+duration
+    note.frequency.setValueAtTime(hz*.83,when)
+    note.frequency.exponentialRampToValueAtTime(hz,when+.066)
+    note.frequency.exponentialRampToValueAtTime(hz*1.036,end-.07)
+    note.frequency.exponentialRampToValueAtTime(hz*.93,end)
+    gain.gain.setValueAtTime(0,when)
+    gain.gain.linearRampToValueAtTime(vol,when+.049)
+    gain.gain.linearRampToValueAtTime(vol*.74,end-.074)
+    gain.gain.linearRampToValueAtTime(0,end)
+    note.connect(gain).connect(stereo).connect(master)
+    note.start(when)
+    note.stop(end)
+    tap(when,hz*1.29,vol*.71,duration)
+  }
+  let called: number | undefined, heard: number | undefined
   const pilot = pilotSounds(ctx, master)
   const pump = ctx.createOscillator(), motorLevel = channel()
   pump.type = 'triangle'
@@ -221,7 +258,29 @@ export function flightMix(ctx: BaseAudioContext) {
     live = false
   return function update(f: Flight, active: boolean, t = ctx.currentTime) {
     const p = f.pilot
+    const warning = active && idleCollectiveRaised(f)
+    if (warning !== sounding) {
+      hornLevel.gain.setTargetAtTime(warning ? 0.025 : 0, t, 0.012)
+      sounding = warning
+    }
     pilot(f, active, t)
+    const search=f.day?.jobs.find(job=>job.rescue?.stage==='search' && job.rescue.call==='woods')?.rescue
+    if (search && active && live && f===previous) {
+      if (search.lastCall!==undefined && search.lastCall!==called)
+        whistle(t,1330,.041,.42,0)
+      if (search.answer!==undefined && search.answer!==heard && search.bearing!==undefined) {
+        const hiker=f.staff.find(a=>a.profile.id===search.id)
+        if (hiker) {
+          const dx=hiker.x-p.x,dy=hiker.y-p.y
+          const strength=.041/(1+Math.hypot(dx,dy)*.043)
+          const side=.74*Math.sin(Math.atan2(dy,dx)-p.yaw)
+          whistle(t,1125,strength,.229,side)
+          whistle(t+.36,1220,strength*.89,.274,side)
+        }
+      }
+    }
+    called=search?.lastCall
+    heard=search?.answer
     const flowing = f.engine.refuelling
     if (flowing || pumping) {
       pump.frequency.setTargetAtTime(flowing ? 131 + Math.sin(t * 23) * 3 : 54, t, 0.085)
@@ -341,7 +400,9 @@ export function flightMix(ctx: BaseAudioContext) {
       )
       const distanceGain = cabin * proximity * (1 - 0.56 * indoor) * (1 - .32*outdoors)
       const spin = f.crash || f.engine.stage === 'running' ? f.rpm : f.engine.turbine
-      turbine.frequency.setTargetAtTime(85 + 305 * spin + f.lever * 90, t, 0.09)
+      // Pulling pitch at ground idle loads the rotor without opening the throttle.
+      const throttle = f.engine.stage === 'idle' ? 0 : f.lever
+      turbine.frequency.setTargetAtTime(85 + 305 * spin + throttle * 90, t, 0.09)
       tone.gain.setTargetAtTime(distanceGain * spin * (f.engine.stage === 'starting' ? 0.035 : 0.005 + 0.006 * f.lever), t, 0.06)
       engine.gain.setTargetAtTime(
         f.crash ? 0.55 * f.rpm : distanceGain * (0.34 + f.lever * 0.48) * f.rpm,

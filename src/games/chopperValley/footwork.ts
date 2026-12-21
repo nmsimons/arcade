@@ -1,6 +1,6 @@
 import { bodyMotion, ease, soleFrame, stepRise } from './gait.ts'
-import { mainStreet, pavementHeight } from './townPaving.ts'
-import { walkingHeight, ground, naturalGround, onBank, coverHeight } from './valley.ts'
+import { nearPaving, pavementHeight } from './roadSurface.ts'
+import { walkingHeight, ground, soilUnder, onBank, coverHeight } from './valley.ts'
 
 type Pose = { x: number; y: number; z: number; yaw: number }
 const sole = (side: number) => ({
@@ -69,6 +69,7 @@ type Walker = Pose &
     floor?: typeof ground
     parking?: import('./parking.ts').Parking
   }
+const surfaceAt = (p: Walker) => p.bed ?? p.floor ?? soilUnder(p)
 const arc = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle))
 const clamp = (x: number) => Math.min(1, Math.max(0, x))
 
@@ -103,7 +104,7 @@ export function landingTurn(p: Walker, spin: number) {
 // Use the walking surface, excluding steps, roofs and the vertical
 // sides of props. The valley and Wattle have different height surveys.
 function survey(p: Walker) {
-  const sample = p.bed ?? p.floor ?? naturalGround
+  const sample = surfaceAt(p)
   const { x, y, z } = p
   p.gradeX = p.gradeY = 0
   p.terrain = Math.abs(sample(x, y) - z) < 0.04
@@ -132,7 +133,7 @@ export function hillPace(p: Walker, x: number, y: number, airborne = false) {
   // Read one step ahead so the last planted foot on a crest can
   // slow the body before the next one drops down the steeper face.
   const grade = x * p.gradeX + y * p.gradeY
-  const sample = p.bed ?? p.floor ?? naturalGround
+  const sample = surfaceAt(p)
   const next = airborne ? grade : (sample(p.x + x * 0.86, p.y + y * 0.86) - p.z) / 0.86
   const rise = Math.abs(next - grade) < 2.2 ? Math.max(Math.abs(grade), Math.abs(next)) : Math.abs(grade)
   const cross = y * p.gradeX - x * p.gradeY
@@ -169,7 +170,7 @@ function orient(p: Walker, f: Pose & { slope: number; camber: number }) {
 // keep the whole plant fixed while the heel peels off.
 function ridgeSole(p: Walker, f: Foot, support: number, x: number, y: number, dt: number) {
   if (!p.terrain || p.tread) return
-  const sample = p.bed ?? p.floor ?? naturalGround
+  const sample = surfaceAt(p)
   const c = Math.cos(f.yaw),
     s = Math.sin(f.yaw)
   const at = (x: number) => sample(f.x + x * c, f.y + x * s)
@@ -240,7 +241,7 @@ function target(p: Walker, side: number, time: number, yaw = p.yaw, spread = 0, 
     return { x, y: treadPosition(step, facing), z: step.z, yaw: facing }
   }
   let level = p.bed ? p.bed(x, y) : p.floor ? p.floor(x, y) : walkingHeight(x, y, p.z, p.parking)
-  if (!p.floor && level < 0.13 && mainStreet(x, y)) {
+  if (!p.floor && level < 0.13 && nearPaving(x, y)) {
     const c = Math.cos(facing),
       s = Math.sin(facing)
     level = Math.max(
@@ -258,7 +259,7 @@ function target(p: Walker, side: number, time: number, yaw = p.yaw, spread = 0, 
       (p.terrain &&
         !p.floor &&
         onBank(p.x, p.y) &&
-        level === naturalGround(x, y) &&
+        level === surfaceAt(p)(x, y) &&
         Math.abs(level - p.z) < 0.69)
         ? level
         : p.z,
@@ -578,15 +579,11 @@ function swing(
   const hill = ease(Math.abs(rise) / 0.75)
   const fast = pivoting ? 0 : fullStride(p.speed)
   const delay = (run * 0.15 - 0.056 * sprint) * (1 - hill) * (1 - fast)
-  // On a slow step down, get the heel past the kerb while the boot
-  // is still high. On the way up, lift the toes before moving across.
-  const kerb =
-    !p.floor && p.z < 0.25 && mainStreet(to.x, to.y) && !foot.startLift
-      ? Math.max(-1, Math.min(1, (to.z - from.z) / 0.07))
-      : 0
+  // A graded gravel shoulder only changes the sole height. Re-timing
+  // the swing as its target crosses the asphalt snaps the knee forward.
   const stepOver = stairs
     ? Math.max(-0.19, Math.min(pivoting ? 0.12 : 0.148, (to.z - from.z) * 1.55))
-    : kerb * (0.238 - 0.092 * run)
+    : 0
   const across = stepOver ? clamp((t - Math.max(0, stepOver)) / (1 - Math.abs(stepOver))) : t
   // A longer flight gives the boot time to fold behind the knee,
   // then pull back under the body before contact. Save the full
@@ -625,10 +622,8 @@ function swing(
     (0.055 + (0.163 * run + fast * 0.068) * (1.5 - t) + sprint * 0.083) * arcHeight ** 2 +
     sprint * (pickup * arcHeight + knee)
   if (pivoting?.side === foot.side) foot.lift *= 1 - 0.86 * pivoting.approach
-  if (kerb) {
-    const lift = ease(t + kerb * 0.257 * arcHeight)
-    foot.z = from.z + (to.z - from.z) * lift
-    foot.lift += (1 - run) * Math.min(0.124, Math.abs(to.z - from.z)) * arcHeight ** 2
+  if (run < 1 && !p.floor && !foot.startLift && p.z < 0.25 && nearPaving(to.x, to.y)) {
+    foot.lift += (1 - run) * Math.abs(to.z - from.z) * arcHeight ** 2
   }
   // A landing can start this step with the heel already folded high.
   // Carry that lift through toe-off, then absorb it into the new arc.
@@ -659,7 +654,7 @@ function swing(
   } else if (p.terrain && (p.gradeX || p.gradeY)) {
     // A swinging foot crosses the crease between terrain triangles.
     // Interpolating endpoint heights cuts right through convex ridges.
-    const z = (p.bed ?? p.floor ?? naturalGround)(foot.x, foot.y)
+    const z = (surfaceAt(p))(foot.x, foot.y)
     if (Math.abs(z - p.z - (foot.x - p.x) * p.gradeX - (foot.y - p.y) * p.gradeY) < 0.9)
       foot.z = z + foot.startLift * (1 - progress)
   }
@@ -824,7 +819,7 @@ function clearAnkle(p: Walker, free: Foot, support: Foot, progress: number, widt
   free.x -= s * widen
   free.y += c * widen
   if (widen && p.terrain && !stairs) {
-    const z = (p.bed ?? p.floor ?? naturalGround)(free.x, free.y)
+    const z = (surfaceAt(p))(free.x, free.y)
     if (
       Math.abs(z - free.z) < 0.36 ||
       Math.abs(z - p.z - (free.x - p.x) * p.gradeX - (free.y - p.y) * p.gradeY) < 0.16
@@ -1156,7 +1151,7 @@ export function stride(
           foot.y = previousY + dy * (limit / step)
         }
         if (p.terrain && (brake || step > limit) && (p.gradeX || p.gradeY)) {
-          const floor = (p.bed ?? p.floor ?? naturalGround)(foot.x, foot.y)
+          const floor = (surfaceAt(p))(foot.x, foot.y)
           if (Math.abs(floor - p.z) < 0.42) foot.z = floor + foot.startLift * (1 - ease(fraction))
         }
       }
@@ -1194,7 +1189,7 @@ export function stride(
         const trim = ease((fraction - 0.36) / 0.36) * (1 - 0.238 / (p.z - foot.z))
         foot.x += trim * (p.x - foot.x)
         foot.y += trim * (p.y - foot.y)
-        foot.z = (p.bed ?? p.floor ?? naturalGround)(foot.x, foot.y)
+        foot.z = (surfaceAt(p))(foot.x, foot.y)
       }
       if (foot.recovery) {
         const c = Math.cos(p.yaw),

@@ -19,7 +19,9 @@ test('the landing circle is flush with the deck and the markings clear the soles
       assert.ok(height >= 0 && height < 0.01, name)
       if (paint !== 0xfff7da && paint !== 0xffbf49 && paint !== 0xfff0c8) deck.add(height)
     }
-    assert.equal(deck.size, 1, name)
+    if (surface === 'grass' || surface === 'gravel') {
+      assert.equal(mesh.data.length, site.corners ? 4 * 6 * 5 : 0, name)
+    } else assert.equal(deck.size, 1, name)
   }
 })
 
@@ -48,7 +50,8 @@ test('rooftop landing letters cut away with the hospital and mill', () => {
 test('pedestrians continue walking during a high pass', () => {
   const f = initialFlight()
   f.z = 140
-  const a = f.staff.find((p) => p.index === 11)
+  const a = f.staff.find((p) => p.profile.id === 'kit')
+  for (let i=0; i<20*120; i++) updateStaff(f,1/120)
   const { x, y } = a
   for (let i = 0; i < 120; i++) updateStaff(f, 1 / 120)
   assert.ok(Math.hypot(a.x - x, a.y - y) > 0.25)

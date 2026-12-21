@@ -95,7 +95,7 @@ test('an upper landing returns to the same stair and the pilot can reverse en ro
 })
 
 test('the landing fades with stair travel, holds at rest and reverses on the same treads', () => {
-  for (const lot of lots.filter((l) => ['chalet', 'hospital'].includes(l.id))) {
+  for (const lot of lots.filter((l) => ['chalet', 'hotel'].includes(l.id))) {
     const { stair } = floorPlan(lot.id)
     const { f, tick } = approach(lot, stair.x, stair.d / 2 + 0.62, 0.075)
     const lower = f.rooms.cut.mesh
@@ -175,7 +175,9 @@ for (const loaded of [false, true])
     'from the Gorge Bend seat through the cabin and onto the trail ' +
       (loaded ? 'carrying the kit' : 'at a run'),
     () => {
-      const f = initialFlight({ ...survey, rooms }, 4)
+      const site = survey.pads.findIndex((p) => p.name === 'Gorge Bend')
+      const cabin = lots.findLast((l) => l.id === 'cabin')
+      const f = initialFlight({ ...survey, rooms }, site)
       const p = f.pilot
       function use() {
         for (let i = 0; i < 183; i++) step(f, { ...neutral(), interact: i === 0 })
@@ -197,12 +199,12 @@ for (const loaded of [false, true])
         assert.fail('Blocked at ' + [p.x, p.y, p.z])
       }
       if (loaded) {
-        walkTo(314.56, 3912.21, 0.5)
+        walkTo(f.x + 4.56, f.y + 2.21, 0.5)
         use()
         assert.equal(f.kit.place, 'hands')
       }
-      walkTo(320, 3953.2, 1)
-      walkTo(320, 3958.9, 0.31)
+      walkTo(cabin.x, cabin.y - 5.8, 1)
+      walkTo(cabin.x, cabin.y - 0.1, 0.31)
       assert.equal(f.rooms.name, 'Living room')
       if (loaded) {
         use()
@@ -211,7 +213,7 @@ for (const loaded of [false, true])
         use()
         assert.equal(f.kit.place, 'hands')
       }
-      walkTo(320, 3965.9, 0.43)
+      walkTo(cabin.x, cabin.y + 6.9, 0.43)
       assert.equal(f.rooms.cut, undefined)
       assert.ok(entries >= 2)
       assert.equal(f.stopped, '')

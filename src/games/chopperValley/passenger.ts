@@ -1,6 +1,7 @@
 import type { Flight } from './flight.ts'
 import type { createStaff } from './staff.ts'
-import { cross, frontDoor } from './boarding.ts'
+import { cross, frontDoor, rearPosition as position, handleMark } from './boarding.ts'
+import { booked } from './jobs.ts'
 import { balance, stand, stepToMark, stride, steer } from './footwork.ts'
 import { insideTruck } from './pickup.ts'
 import { footing, support } from './traversal.ts'
@@ -10,53 +11,51 @@ type Point = { x: number; y: number }
 export type Passenger = {
   person: Person
   side: number
-  mode: 'coming' | 'boarding' | 'riding' | 'leaving' | 'walking'
+  mode: 'coming' | 'waiting' | 'boarding' | 'riding' | 'leaving' | 'walking'
   path: Point[]
   clock: number
   wait: number
   ground: number
+  assist?: { elapsed: number; ready: boolean }
 }
 
 const crossing = cross + 0.57
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
-function position(f: Flight, side: number, across: number, along = -0.95) {
-  return {
-    x: f.x + along * Math.cos(f.yaw) - side * across * Math.sin(f.yaw),
-    y: f.y + along * Math.sin(f.yaw) + side * across * Math.cos(f.yaw),
-  }
-}
 export function riderDoor(r: Passenger | null) {
   return r && (r.mode === 'boarding' || r.mode === 'leaving') ? frontDoor(r.clock) : 0
 }
+
+export { handleMark }
 
 export function passengerAction(f: Flight) {
   const p = f.pilot,
     r = f.rider
   if (
     f.region ||
-    !f.grounded ||
+    !f.grounded || f.bouncing || f.unattended || Math.hypot(f.vx,f.vy) > .1 ||
     p.mode !== 'walking' ||
     p.travel.mode !== 'ground' ||
     f.kit.transfer ||
-    f.kit.place === 'hands'
+    f.kit.place === 'hands' ||
+    f.hose.place !== 'pump' || f.hose.transfer
   )
     return
   if (r) {
-    if (r.mode === 'coming' && distance(r.person, p) < 1.6) return { label: 'Wait here', person: r.person }
-    // Keep the forward step free for boarding. The pilot can signal from
-    // either rear window and stand clear of the passenger's step.
+    if (r.assist) return
+    const outside = r.mode === 'coming' || r.mode === 'waiting'
     const along = (p.x - f.x) * Math.cos(f.yaw) + (p.y - f.y) * Math.sin(f.yaw)
     if (
-      r.mode === 'riding' &&
-      along < -1.22 &&
+      (outside || r.mode === 'riding') && along > -.73 &&
       Math.abs(f.z - p.z) < 0.32 &&
-      Math.min(distance(p, position(f, 1, 1.7)), distance(p, position(f, -1, 1.7))) < 1.65
+      distance(p, handleMark(f, r.side)) < 1.44
     )
-      return { label: 'Let passenger out', person: r.person }
+      return { label: outside ? 'Open door to board' : 'Open door to let out', person: r.person, open: true }
+    if (outside && distance(r.person, p) < 1.6) return { label: r.mode === 'waiting' ? 'Cancel pickup' : 'Wait here', person: r.person }
     return
   }
-  if (p.cabinLoad) return
-  const person = f.staff.find((a) => !a.route && Math.abs(a.z - p.z) < 0.29 && distance(a, p) < 1.55)
+  if (p.ballast) return
+  const person = f.staff.find((a) => (!a.trip || (!a.trip.inside && a.trip.wait > 0 && a.speed < 0.1)) &&
+    Math.abs(a.z - p.z) < 0.29 && distance(a, p) < 1.55 && booked(f, a.profile.id))
   if (person && distance(person, f) < 21 && Math.abs(person.z - f.z) < 0.31)
     return { label: 'Invite aboard', person }
 }
@@ -173,41 +172,81 @@ export function handlePassenger(f: Flight) {
   if (!r) {
     const route = arrival(f, a)
     if (route) {
+      a.trip=undefined
+      a.tread=undefined
+      a.crossing=false
       a.floor = (x, y) => support(x, y, f.parking)
       stand(a)
       f.rider = { person: a, ...route, mode: 'coming', clock: crossing, wait: 0, ground: 0 }
-      say(f, 'Passenger coming aboard')
+      say(f, 'Meet at the rear door')
     } else say(f, 'Land with a clear path to the rear door')
-  } else if (r.mode === 'coming') {
+  } else if (!action.open) {
     f.rider = null
     say(f, 'Passenger waiting')
   } else {
-    const step = position(f, r.side, 1.552),
-      away = departure(f, a, r.side, step)
-    const ground = footing(f, step.x, step.y, f.z)
-    if (!away || ground === undefined || Math.abs(ground - f.z) > 0.19) say(f, 'Rear step blocked')
-    else if (distance(step, p) < 0.76) say(f, 'Stand clear of the rear step')
+    const mark = handleMark(f,r.side)
+    const ground = footing(f, mark.x, mark.y, f.z)
+    if (ground === undefined || Math.abs(ground-f.z) > .24) say(f,'Doorway blocked')
     else {
-      r.mode = 'leaving'
-      r.ground = ground - f.z
-      Object.assign(a, step, { z: ground, yaw: f.yaw - (r.side * Math.PI) / 2 })
-      stand(a)
-      r.path = [away]
-      say(f, 'Passenger getting out')
+      p.feedback = ''
+      r.assist = { elapsed: 0, ready: false }
     }
+  }
+  return true
+}
+
+export function assistPassenger(
+  f: Flight, dt: number,
+  lineUp: (f: Flight, mark: Point & { yaw: number }, dt: number) => boolean,
+) {
+  const r = f.rider
+  if (!r?.assist) return false
+  const help = r.assist
+  const a = r.person
+  if (!help.ready) {
+    help.elapsed += dt
+    if (lineUp(f, handleMark(f,r.side),dt)) help.ready = true
+    else if (help.elapsed > 2.35) {
+      r.assist = undefined
+      say(f,'Move nearer the door handle')
+    }
+    return true
+  }
+  if (r.mode === 'coming') {
+    // A pilot who arrives first may still step away to clear the route.
+    return true
+  }
+  if (r.mode === 'waiting') {
+    r.mode = 'boarding'
+    f.staff.splice(f.staff.indexOf(a), 1)
+  } else if (r.mode === 'riding') {
+    const step = position(f, r.side, 1.552)
+    const away = departure(f, a, r.side, step)
+    const ground = footing(f, step.x, step.y, f.z)
+    if (!away || ground === undefined || Math.abs(ground - f.z) > .19) {
+      say(f,'Rear step blocked')
+      r.assist = undefined
+      return true
+    }
+    r.mode = 'leaving'
+    r.ground = ground - f.z
+    Object.assign(a, step, { z: ground, yaw: f.yaw - (r.side * Math.PI) / 2 })
+    stand(a)
+    r.path = [away]
   }
   return true
 }
 
 export function updatePassenger(f: Flight, dt: number) {
   const r = f.rider
-  if (!r || r.mode === 'riding') return
+  if (!r || r.mode === 'riding' || r.mode === 'waiting') return
   const a = r.person,
     p = f.pilot
   if (r.mode === 'boarding') {
     r.clock = Math.max(0, r.clock - dt)
     if (!r.clock) {
       r.mode = 'riding'
+      r.assist = undefined
       say(f, 'Passenger aboard')
     }
     return
@@ -217,6 +256,7 @@ export function updatePassenger(f: Flight, dt: number) {
     if (r.clock < crossing) return
     f.staff.push(a)
     r.mode = 'walking'
+    r.assist = undefined
     return
   }
   const to = nextMark(f, a, r.path)
@@ -255,9 +295,9 @@ export function updatePassenger(f: Flight, dt: number) {
   if (entering && done && !blocked && pace < 0.33) {
     const mark = { ...to, yaw: f.yaw - (r.side * Math.PI) / 2 }
     if (stepToMark(a, mark, dt, (x, y) => footing(f, x, y, a.z, a))) {
-      r.mode = 'boarding'
+      r.mode = 'waiting'
       r.ground = a.z - f.z
-      f.staff.splice(f.staff.indexOf(a), 1)
+      if (!r.assist) say(f, 'Open the rear door')
     }
     return
   }

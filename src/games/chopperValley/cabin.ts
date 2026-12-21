@@ -8,14 +8,15 @@ import { pilotPose } from './footwork.ts'
 import { riderDoor, type Passenger } from './passenger.ts'
 import { bagModel, drawBag, handlingBag } from './medicalBag.ts'
 import { sliderOpen } from './supplies.ts'
-import { bootTimes, frontDoor, visit, visitDuration } from './boarding.ts'
+import { bootTimes, frontDoor } from './boarding.ts'
 import { climbingLine, traveller, type BoardingPose } from './crew.ts'
-import { drawDoors, drawVisit, hingeGrip, slideOffset, slideTravel, type Leaf } from './doors.ts'
+import { drawDoors, hingeGrip, slideOffset, slideTravel, type Leaf } from './doors.ts'
 import type { Flight, Point } from './flight.ts'
 import { ease } from './gait.ts'
 import type { LiveMesh, Mesh } from './geometry.ts'
 import { crossingTime, pilotId } from './pilot.ts'
 import { outdoorPose } from './traversalPose.ts'
+import { wakeTime } from './daybook.ts'
 
 const orange = 0xf9610d,
   ivory = 0xfff0c9,
@@ -252,6 +253,11 @@ export function aircraftCabin(MeshType: Builder, body: Mesh, aft: (j: number) =>
     shut,
     distant,
     bag: bagModel(MeshType),
+    freight: {
+      relay: bagModel(MeshType,'relay'),
+      filters: bagModel(MeshType,'filters'),
+      shears: bagModel(MeshType,'shears'),
+    },
     seats: new Map<number, Mesh>(),
     MeshType,
   }
@@ -433,7 +439,9 @@ export function riderPose(r: Passenger) {
     a[2] + u * (b[2] - a[2]),
   ]
   pose.gripWeight = (d) => {
-    if (d === side) return 1 - (opening ? ramp(2.61, 2.809) : ramp(1.793, 2.227))
+    // On boarding, wait until the pilot's glove and the leading
+    // edge have both cleared the jamb before reaching for it.
+    if (d === side) return 1 - (opening ? ramp(2.04, 2.34) : ramp(1.793, 2.227))
     return (
       1 - ramp(0.368, 1.006) + ramp(1.29, 1.754) * (1 - (opening ? ramp(1.99, 2.362) : ramp(2.333, 2.637)))
     )
@@ -443,18 +451,43 @@ export function riderPose(r: Passenger) {
     if (d !== side)
       return t < 1.19 ? lap : local(-1.56 + (opening ? 0 : Math.min(0.617, 1.35 - travel)), 1.122, 1.492)
     const post = local(-0.275, 1, 1.524)
-    const inner = opening
-      ? local(Math.max(-1.24, -0.365 - travel), 0.927 + pop, 1.29 + open * 0.208)
-      : local(-0.56 - Math.min(0.497, travel), 0.899 + pop, 1.161)
-    const clear = ramp(opening ? 0.554 : 0.433, 0.988)
+    if (!opening) return mix(lap,post,ramp(.39,.89))
+    const inner = local(Math.max(-1.24, -0.365 - travel), 0.927 + pop, 1.29 + open * 0.208)
+    const clear = ramp(.554, .988)
     const grip = mix(mix(lap, inner, ramp(0, 0.216)), post, clear)
     const sweep = 4 * clear * (1 - clear)
     grip[1] += 0.218 * side * sweep
     grip[2] += 0.158 * sweep
-    if (!opening) return grip
-    return mix(grip, local(-0.56 - Math.min(0.644, travel), 1.065 + pop, 1.192), ramp(1.88, 2.344))
+    return grip
   }
   return part
+}
+
+// The pilot pops the latch, slides the door aft and lets it coast the
+// last part of its travel. The passenger has both hands free for the step.
+export function tendDoor(f: Flight, pose: BoardingPose) {
+  const r = f.rider
+  if (!r?.assist?.ready || (r.mode !== 'boarding' && r.mode !== 'leaving')) return
+  const p = f.pilot
+  const t = r.mode === 'boarding' ? crossingTime - r.clock : r.clock
+  const easeIn = ease(t / .2)
+  const weight = easeIn * (1 - ease((t - .39) / .17))
+  const bend = easeIn * (1 - ease((t - .5) / .32))
+  const slide = riderDoor(r)
+  const angle = f.yaw - p.yaw, c = Math.cos(angle), s = Math.sin(angle)
+  const u = -.465 - Math.min(.37,slideTravel(slide))
+  const v = r.side * (1.078 + slideOffset(slide))
+  const a = f.x - p.x, b = f.y - p.y
+  pose.gripWeight = side => side === -r.side ? weight : 0
+  pose.hand = () => [
+    u*c - v*s + a*Math.cos(p.yaw) + b*Math.sin(p.yaw),
+    v*c + u*s + b*Math.cos(p.yaw) - a*Math.sin(p.yaw), f.z - p.z + 1.212,
+  ]
+  pose.glance = -r.side * (.56 * easeIn * (1-ease((t-2.1)/.69)))
+  pose.look = -.18 * bend
+  pose.duck += .29 * bend
+  pose.twist = -r.side * .23 * bend
+  pose.shift = -r.side * .091 * bend
 }
 
 // Each seat is baked once in cabin space. The crew member using the
@@ -480,8 +513,34 @@ function seated(
   m.stamp(seat)
 }
 
-export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number) {
+// The heels stay at their first walking contacts. Sit on the edge of
+// the mattress, fold over the boots and push off the thighs to stand.
+function waking(f: Flight): BoardingPose {
+  const time = f.time / wakeTime
+  const rock = ease((time - .2) / .38)
+  const rise = ease((time - .47) / .39)
+  const forward = ease((time - .34) / .42)
+  const lift = .674 + .302 * rise
+  const lean = .17 * (1 - rise) + .55 * (rock - rise)
+  return {
+    reach: 0,
+    duck: lean,
+    hips: lift,
+    hipX: -.66 * (1 - forward),
+    shift: -.032 * (1 - rise),
+    look: (f.day?.dream ? .23 : .07) * (1 - ease(time / .51)) - lean * .18,
+    glance: -.29 * (1 - rise),
+    hand: s => [-.208 + .18 * forward + .061 * s, s * .154, .725 + .1 * rise],
+    gripWeight: s => 1 - ease((time - .54 + .04 * s) / .27),
+    elbowOut: .65,
+    kneeOut: .25 * (1 - rise),
+    foot: s => ({ x: s * .083, y: s * .148, yaw: s * .16, pitch: 0, clearance: 0 }),
+  }
+}
+
+export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number, roomsOnly = false) {
   const p = f.pilot
+  const bag = f.kit.freight ? cabin.freight[f.kit.freight] : cabin.bag
   const inside = p.mode === 'seated'
   const crossing = p.mode === 'exiting' || p.mode === 'entering'
   const time = p.mode === 'entering' ? crossingTime - p.clock : p.clock
@@ -489,30 +548,24 @@ export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number) {
   const roped = p.travel.mode === 'rappel' && !crossing
   if (p.travel.parachute || p.travel.releasedCanopy) drawParachute(m, p)
   if (p.rappel && !roped) drawRappel(m, p, time, crossing)
-  const passenger = visit(p.passengers)
   const r = f.rider
-  const slider = (r?.side ?? p.passengerSide) > 0 ? 0 : 2
-  const rearOpen = riderDoor(r) || passenger?.open || 0
+  const slider = (r?.side ?? -p.side) > 0 ? 0 : 2
+  const rearOpen = riderDoor(r)
   const place = m.transform
-  if (p.visitor) {
-    const { x, y, z, yaw, side, clock } = p.visitor
-    const c = Math.cos(yaw),
-      s = Math.sin(yaw)
-    m.transform = ([a, b, h]) => [x + c * a - s * b, y + s * a + c * b, z + 1.45 + h]
-    drawVisit(m, f, cabin, side > 0 ? 0 : 2, visit(clock)!, 0, -1.45)
-    m.transform = place
-  }
   const away = p.mode === 'driving' || p.mode === 'mounting' || p.mode === 'dismounting'
-  const pose = !inside && !crossing && !away ? (p.travel.mode === 'rappel' ? hanging(p) : outdoorPose(p)) : undefined
+  const pose = !inside && !crossing && !away ?
+    (f.day && f.time < wakeTime ? waking(f) : p.travel.mode === 'rappel' ? hanging(p) : outdoorPose(p)) : undefined
   const cargo = sliderOpen(f.kit)
   if (f.hose.place !== 'pump' || f.hose.transfer) drawHose(m, f, pose)
   if (pose) {
+    tendDoor(f,pose)
     const carrying = handlingBag(f)
     if (p.travel.mode === 'swim' || p.travel.ripples.length) wake(m, p)
     if (carrying) m.pilotStart = m.length
     const roofBag =
       f.kit.place === 'ground' && !carrying && f.rooms?.showing?.onRoof(f.kit.x, f.kit.y, f.kit.z)
-    if (!roofBag) drawBag(m, cabin.bag, f, pose)
+    if (!roofBag && (!roomsOnly || carrying ||
+      (f.kit.place === 'ground' && f.rooms?.contains(f.kit.x, f.kit.y, f.kit.z)))) drawBag(m, bag, f, pose)
     if (!carrying) m.pilotStart = m.length
     if (p.travel.line) {
       const line=p.travel.line
@@ -523,10 +576,11 @@ export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number) {
     traveller(m, f, [p.x, p.y, p.z], p.yaw, pilotId, pose)
     m.pilotEnd = m.length
     m.aircraftStart = m.length
-    if (roofBag) drawBag(m, cabin.bag, f, pose)
+    if (roomsOnly) return
+    if (roofBag) drawBag(m, bag, f, pose)
   }
-  if (!pose && (f.kit.place !== 'aboard' || !inside || zoom >= 19)) drawBag(m, cabin.bag, f)
-  if (inside && zoom < 19 && !passenger && (!r || r.mode === 'riding')) {
+  if (!pose && (f.kit.place !== 'aboard' || !inside || zoom >= 19)) drawBag(m, bag, f)
+  if (inside && zoom < 19 && (!r || r.mode === 'riding')) {
     // At flight scale keep four seat backs or jacket silhouettes behind
     // the real glazing. The pilot stays on the same side through the handoff.
     m.stamp(cabin.distant)
@@ -536,29 +590,22 @@ export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number) {
       m.box(a - 0.18, y - 0.225, -0.46, 0.32, 0.45, 0.65, jacket || 0x223342)
       m.box(a - 0.128, y - 0.145, 0.19, 0.292, 0.29, jacket ? 0.29 : 0.17, jacket ? head : 0x34434b)
     }
-    const side = r?.side ?? p.passengerSide
+    const side = r?.side ?? -p.side
     seat(0.605, p.side, 0x208eaf, 0xffedc5)
-    seat(0.605, -p.side, p.cabinLoad >= 3 ? 0xffbf27 : 0, 0xffbf27)
-    seat(-0.95, side, r?.person.jacket ?? (p.cabinLoad && !p.visitor ? 0xff6221 : 0), 0xfff5d8)
-    seat(-0.95, -side, p.cabinLoad >= 2 ? 0x29a49f : 0, 0xffba28)
+    seat(0.605, -p.side, 0, 0)
+    seat(-0.95, side, r?.person.jacket ?? 0, 0xfff5d8)
+    seat(-0.95, -side, 0, 0)
     m.stamp(cabin.shut)
     m.stamp(cabin.glass)
     return
   }
   m.stamp(cabin.body)
   m.stamp(cabin.interior)
-  if (p.cabinLoad >= 3) seated(m, cabin, -p.side, false, 2)
-  if (p.cabinLoad >= 2) seated(m, cabin, -(r?.side ?? p.passengerSide), true, 1)
   if (r?.mode === 'riding') seated(m, cabin, r.side, true, 0, r.person)
   else if (r && (r.mode === 'boarding' || r.mode === 'leaving')) {
     const { x, y, yaw, pose } = riderPose(r)
     traveller(m, f, place([x, y, -1.45]), f.yaw + yaw, 0, pose, r.person)
-  } else if (passenger?.gait) drawVisit(m, f, cabin, slider, passenger, 0, -1.45)
-  else if (passenger) {
-    const age = Math.min(p.passengers, visitDuration - p.passengers)
-    const { x, y, yaw, pose } = cockpitPose(p.passengerSide, age, passenger.entering, true)
-    traveller(m, f, place([x, y, -1.45]), f.yaw + yaw, 0, pose)
-  } else if (!r && p.cabinLoad && !p.visitor) seated(m, cabin, p.passengerSide, true, 0)
+  }
   if (inside) {
     seated(m, cabin, p.side, false, pilotId)
   } else if (crossing) {

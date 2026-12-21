@@ -1,4 +1,5 @@
 import { boundary, west, bridge, ground, nearbyTrees, obstruction } from './valley.ts'
+import { underPortal } from './blackwood.ts'
 import { upstream, dam } from './lake.ts'
 import { cattleHeight } from './wildlife.ts'
 import type { Flight } from './flight.ts'
@@ -13,7 +14,7 @@ const clamp = (v: number, max: number) => Math.max(-max, Math.min(max, v))
 // Fixed scenery is shared by the driving and skid sweeps. Other road
 // vehicles exchange impulses separately at their oriented hulls.
 export function free(f: Flight, x: number, y: number, z: number) {
-  const floor = ground(x, y)
+  const floor = underPortal(x, y) ? 0 : ground(x, y)
   if (x < west + 1 || Math.max(x, Math.abs(y)) > boundary - 1 || Math.abs(floor - z) > 0.36 ||
       floor < 0 || (upstream(x) && floor <= dam.pool))
     return false
@@ -42,7 +43,7 @@ function extent(body: Body, x: number, y: number, l: number, w: number) {
 // Four separating axes of the two oriented bodies. The midpoint of the
 // overlapping faces gives a central hit no torque and a corner hit leverage.
 export function contact(d: Truck | Parked | Vehicle, car: Vehicle | Parked) {
-  if (('kind' in car && car.kind === 'launch') || Math.abs(d.z - car.z) > 1.6) return
+  if (Math.abs(d.z - car.z) > 1.6) return
   const dx = car.x - d.x,
     dy = car.y - d.y
   const half = 'length' in d ? d.length * 0.5 : 2.16

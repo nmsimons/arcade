@@ -13,6 +13,7 @@ import {
   parked,
   pastures,
   river,
+  runway,
   waterWidth,
   widths,
 } from './plan.ts'
@@ -75,16 +76,16 @@ function noise(x: number, y: number, scale: number) {
     (sample(i, j + 1) * (1 - a) + sample(i + 1, j + 1) * a) * b
   )
 }
-// Terraces for the two alpine shelters and the inhabited passes. Cut into
-// the natural slope before grading the approach road across the shoulder.
+// Keep a level bench under the buildings, their clearings and the path
+// out from the pad. Ease the edge into the wider spur before grading roads.
 const benches = [
-  [-5580, -990, 176, 88, 156],
-  [4590, 2980, 158, 96, 128],
-  [3160, -2210, 150, 94, 62],
-  [5710, -4070, 104, 94, 205],
-  [-4150, 3960, 88, 76, 194],
-  [350, 3950, 135, 105, 0],
-  [1400, 5990, 120, 88, 0],
+  [-2800, -484, 84, 68, 156],
+  [2320, 1500, 111, 70, 128],
+  [1600, -1120, 113, 74, 62],
+  [2860, -2050, 85, 80, 205],
+  [-2090, 1988, 69, 61, 194],
+  [179, 1984, 57, 82, 0],
+  [830, 2970, 60, 65, 0],
 ]
 export function elevation(x: number, y: number) {
   const u = river(y)
@@ -92,31 +93,38 @@ export function elevation(x: number, y: number) {
   if (edge < 9) return Math.min(0, Math.max(-2.2, (edge - 7) / 6))
   // The gorge narrows upstream. Two forested spurs divide the catchments
   // on each side. The road to the gap follows a low saddle across the range.
-  const throat = smooth((y - 1800) / 1800)
-  const apron = (1 - throat) * 1820 + throat * 440
-  const centre = u * (0.24 + 0.76 * throat)
-  const warp = 240 * noise(x, y, 650) + 65 * noise(x, y, 207)
-  const ripple = noise(x + warp, y, 545)
-  const rise = Math.max(0, Math.abs(x - centre) - apron + 330 * ripple)
-  const ridge = 1 - Math.abs(noise(x, y + warp, 1070))
-  const facet = 1 - Math.abs(noise(x + warp, y, 325))
-  const grade = 0.029 + 0.043 * ridge + 0.015 * facet
-  const texture = 44 * ripple + 11 * noise(x, y, 127) + 3 * noise(x, y, 41)
-  let h = Math.max(0, rise * grade + smooth(rise / 550) * texture)
-  const gap = Math.abs(y + 1100 + 240 * Math.sin(x * 0.002))
-  if (x < 0) h *= 1 - 0.43 * smooth(1 - gap / 1400)
-  if (y > 2600)
-    h += smooth((y - 2600) / 1600) * smooth((edge - 125) / 240) * (55 + 36 * ridge + texture * 0.34)
-  h *= smooth((edge - 35) / 230)
+  // The orchard flats spread out to the north. An east spur narrows
+  // the valley above the airstrip. Let the gorge wind independently of
+  // the high country, so distant ridges don't copy every river bend.
+  const throat = smooth((y - 930) / 870) * smooth((1840 - Math.abs(x)) / 1230)
+  const east = x > 0 ? smooth((y + 1920) / 1330) * smooth((1090 - y) / 520) : 0
+  const apron = 1080 - 836 * throat - 420 * east
+  const centre = u * (0.14 + 0.86 * throat)
+  const warp = 120 * noise(x, y, 325) + 32 * noise(x, y, 104)
+  const ripple = noise(x + warp, y, 272)
+  const rise = Math.max(0, Math.abs(x - centre) - apron + 150 * ripple)
+  const ridge = 1 - Math.abs(noise(x, y + warp, 535))
+  const facet = 1 - Math.abs(noise(x + warp, y, 163))
+  const grade = 0.058 + 0.086 * ridge + 0.023 * facet
+  const texture = 51 * ripple + 10 * noise(x, y, 77) + 2.6 * noise(x, y, 32)
+  let h = Math.max(0, rise * grade + smooth(rise / 290) * texture)
+  const gap = Math.abs(y + 550 + 120 * Math.sin(x * 0.004))
+  if (x < 0) h *= 1 - 0.43 * smooth(1 - gap / 700)
+  if (y > 1300)
+    h += smooth((y - 1300) / 800) * smooth((edge - 80) / 160) * (42 + 40 * ridge + texture * 0.37)
+  // The river leaves through a pass beyond the northern station.
+  if (y < -3150) h += smooth((-y - 3150) / 860) * smooth((edge - 90) / 600) * (126 + 150 * ridge + texture)
+  if (h > 340) h = 340 + 175 * (1 - 175 / (h - 165))
+  h *= smooth((edge - 28) / 130)
   for (const [cx, cy, w, d, z] of benches) {
-    const a = smooth(
-      1 - Math.hypot(Math.max(0, Math.abs(x - cx) - w), Math.max(0, Math.abs(y - cy) - d)) / 210,
-    )
-    if (a) h += (z - h) * a
+    if (Math.abs(x - cx) > w + 384 || Math.abs(y - cy) > d + 384) continue
+    const rim = (Math.hypot((x - cx) / w, (y - cy) / d) - 1) * Math.min(w, d)
+    const feather = 190 + 0.28 * warp
+    h += (z - h) * smooth(1 - rim / feather)
   }
   const road = nearestRoad(x, y)
   const apronWidth = road.width / 2 + 11
-  const gradeWeight = smooth(1 - (road.d - apronWidth) / 142)
+  const gradeWeight = smooth(1 - (road.d - apronWidth) / 132)
   return h + (road.z - h) * gradeWeight
 }
 // Physics samples exactly the same two triangles as the visible hillside.
@@ -193,8 +201,8 @@ for (const lot of lots) {
       top: z + (id === 'school' ? 6.35 : 5.42),
     })
 }
-for (const [x, y, z] of parking)
-  extras.push({ x, y, w: y === 1127 ? 2.96 : 2.2, d: 1, top: z + (y === 1127 ? 2.61 : 1.84) })
+for (const { x, y, z, length } of parked)
+  extras.push({ x, y, w: length === 5.8 ? 2.96 : 2.2, d: 1, top: z + (length === 5.8 ? 2.61 : 1.84) })
 extras.push({ x: 11, y: -6, w: 0.11, d: 0.11, top: 5.45 })
 extras.push({ ...fuelTank, top: fuelTank.h })
 for (const bridge of crossings)
@@ -211,7 +219,7 @@ for (const [x, y, w, d] of fields) {
   for (const u of [x, x + w]) extras.push({ x: u, y: y + d / 2, w: 0.07, d: d / 2, top: 0.64 })
 }
 for (const { x, y, turn } of lots)
-  if (y === 1229 || y === 1300) {
+  if (y === 629 || y === 700) {
     const s = turn ? -1 : 1
     extras.push({ x, y: y - 26 * s, w: 10.5, d: 0.18, top: 0.67 })
     for (const side of [-1, 1]) extras.push({ x: x + side * 10.5, y: y - 7 * s, w: 0.21, d: 19, top: 0.64 })
@@ -304,26 +312,26 @@ function nearbySolids(x: number, y: number, visit: SolidVisitor) {
 // Clumps around the Gorge Bend approach frame the walk without
 // overhanging the rotor clearance or either cabin door.
 const planted: Tree[] = [
-  [299, 3923, 9],
-  [303, 3925, 6],
-  [304, 3930, 10],
-  [324, 3923, 7],
-  [328, 3926, 12],
-  [307, 3938, 8],
-  [311, 3940, 5],
-  [324, 3939, 6],
-  [331, 3944, 10],
-  [311, 3949, 9],
-  [307, 3956, 11],
-  [311, 3965, 7],
-  [329, 3952, 6],
-  [332, 3962, 10],
-  [330, 3968, 6],
-  [311, 3974, 9],
-  [326, 3976, 6],
-  [328, 3978, 11],
+  [164, 1963, 9],
+  [168, 1965, 6],
+  [169, 1970, 10],
+  [189, 1963, 7],
+  [193, 1966, 12],
+  [172, 1978, 8],
+  [176, 1980, 5],
+  [189, 1979, 6],
+  [196, 1984, 10],
+  [176, 1989, 9],
+  [172, 1996, 11],
+  [176, 2005, 7],
+  [194, 1992, 6],
+  [197, 2002, 10],
+  [195, 2008, 6],
+  [176, 2014, 9],
+  [191, 2016, 6],
+  [193, 2018, 11],
 ].map(([x, y, h], i) => ({ x, y, h, z: 0, kind: i % 3 ? 1 : 0 }))
-for (const y of [1128, 1144, 1203, 1217, 1313, 1327])
+for (const y of [528, 544, 603, 617, 713, 727])
   for (let x = -97; x < 281; x += 13) {
     if (
       fixtures.some((p) => Math.hypot(p.x - x, p.y - y) < 3) ||
@@ -333,12 +341,12 @@ for (const y of [1128, 1144, 1203, 1217, 1313, 1327])
       continue
     if (lots.some((l) => Math.abs(y - l.y) < 23 && Math.abs(l.x - x) < (buildings[l.id].bay ? 12 : 3)))
       continue
-    if ((y === 1327 && Math.abs(x + 24) < 5) || (y === 1203 && x < 47) || (y === 1128 && x > 120)) continue
+    if ((y === 727 && Math.abs(x + 24) < 5) || (y === 603 && x < 47) || (y === 528 && x > 120)) continue
     planted.push({ x, y, z: 0, h: 5 + 2 * Math.sin(x * 0.17 + y), kind: 2 })
   }
 for (let x = -95; x < 270; x += 11)
-  for (const y of [1164, 1262, 1371]) {
-    if (Math.abs(x - 90) < 14 || (x > 102 && y === 1164 && x < 245) || (x > -54 && x < 58 && y === 1371))
+  for (const y of [564, 662, 771]) {
+    if (Math.abs(x - 90) < 14 || (x > 102 && y === 564 && x < 245) || (x > -54 && x < 58 && y === 771))
       continue
     planted.push({ x, y: y + 4 * Math.sin(x * 0.31), z: 0, h: 7 + 2 * Math.sin(x), kind: 2 })
   }
@@ -360,7 +368,8 @@ export function grove(i: number, j: number) {
   for (let n = 0; n < 44; n++) {
     const x = (i + rand()) * 48,
       y = (j + rand()) * 48
-    if ((x > -90 && x < 192 && y > -100 && y < 805) || (x > -148 && x < 320 && y > 1050 && y < 1450)) continue
+    if ((x > -90 && x < 192 && y > -100 && y < runway.start + runway.length + 35) ||
+      (x > -148 && x < 320 && y > 450 && y < 850)) continue
     if (
       (hasFields && fieldAt(x, y) !== -1) ||
       (hasPads && pads.some((p) => (p.x - x) ** 2 + (p.y - y) ** 2 < 26 ** 2)) ||
@@ -373,7 +382,7 @@ export function grove(i: number, j: number) {
       0.33 * Math.sin(x * 0.027 + y * 0.018) +
       0.32 * Math.sin(y * 0.06 - x * 0.024) +
       0.23 * Math.sin(x * 0.009 + y * 0.012)
-    const bush = Math.abs(x) > 1640 || y > 2500 || (Math.abs(x) > 850 && Math.abs(y) < 1100)
+    const bush = Math.abs(x) > 865 || y > 1250 || (Math.abs(x) > 500 && Math.abs(y) < 545)
     if (rand() > (bush ? 0.57 : bank < 42 ? 0.42 : -0.19) + cover) continue
     const road = nearestRoad(x, y)
     if (road.d < road.width / 2 + 3.5) continue

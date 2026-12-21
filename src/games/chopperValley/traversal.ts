@@ -24,17 +24,16 @@ import { insideTruck } from './pickup.ts'
 import type { Flight } from './flight.ts'
 import type { FootInput } from './pilot.ts'
 import { clearSolids, narrowDrop } from './pilotClearance.ts'
-import { lines, type Line } from './access.ts'
+import { lines,trainingLines, type Line } from './access.ts'
 import {
   deckHeight,
   creekDepth,
   pierAt,
   underBridge,
-  ground,
   boundary,
+  east,
   nearbyTrees,
-  terrainHeight,
-  naturalGround,
+  soilUnder,
   streamBed,
   walkingHeight,
   coverHeight,
@@ -189,7 +188,7 @@ export function surface(
   trunk?: Ascent['tree'],
 ) {
   const limit = f.region?.boundary ?? boundary
-  if (x < (f.region ? -limit : west) + 0.5 || Math.max(x, Math.abs(y)) > limit - 0.5) return
+  if (x < (f.region ? -limit : west) + 0.5 || x > (f.region ? limit : east) - 0.5 || Math.abs(y) > limit - 0.5) return
   const dx = x - f.x,
     dy = y - f.y,
     c = Math.cos(f.yaw),
@@ -202,7 +201,7 @@ export function surface(
   ) return
   if (!f.region && Math.abs(f.truck.speed) > 0.15 && insideTruck(f.truck, x, y, 0.28)) return
   const floor = f.rooms?.surface(x, y)
-  if (floor !== undefined) return floor ?? undefined
+  if (floor !== undefined) return floor === null || staffAt(f,x,y,floor,0.53,ignore) ? undefined : floor
   const z = f.region ? f.region.ground(x, y) : walkingHeight(x, y, height, f.parking, 0.42)
   if (staffAt(f, x, y, z, 0.53, ignore)) return
   if (cattleHeight(f.wildlife, x, y, 0.24) > Math.max(0, z + 0.28)) return
@@ -251,7 +250,7 @@ function blocked(f: Flight, x: number, y: number, z: number, margin: number) {
 export function strideRoom(f: Flight, dx: number, dy: number, stopping = 0) {
   const p = f.pilot
   if (f.rooms?.cut) return Infinity
-  const floor = f.region?.ground ?? ground
+  const floor = f.ground
   const rise = p.gradeX * dx + p.gradeY * dy
   let before = p.z
   const roof = !p.terrain && p.z > 2.3
@@ -271,7 +270,7 @@ export function strideRoom(f: Flight, dx: number, dy: number, stopping = 0) {
     // separate surface above the terrain presents a vertical riser.
     if (
       deck > high ||
-      (z > high && z - before > 0.42 && z > (f.region?.terrainHeight ?? terrainHeight)(x, y) + 0.04)
+      (z > high && z - before > 0.42 && z > (f.terrain)(x, y) + 0.04)
     ) {
       let lo = d - spacing,
         hi = d
@@ -365,7 +364,7 @@ export function stepOff(f: Flight, x: number, y: number) {
 
 // Pick up a moving strand at the actual height of the approaching
 // glove. The bracket is still the reference for a step off the roof.
-type Approach = Position & { travel?: Pilot['travel'] }
+type Approach = Position & { travel?: Pilot['travel']; parking?: Pilot['parking'] }
 function linePoint(p: Approach, l: Line) {
   if (l.ladder || p.z > l.top - 0.3 || !p.travel?.cords.length || p.travel.line === l) return l
   const r = p.travel.cords.find((r) => r.line === l)
@@ -374,8 +373,8 @@ function linePoint(p: Approach, l: Line) {
 }
 
 export function nearLine(p: Approach) {
-  return lines.find((l) => {
-    if (p.z >= l.top + 0.2 || Math.abs(l.x - p.x) > l.top + 1 || Math.abs(l.y - p.y) > l.top + 1) return false
+  return (p.parking?.training ? trainingLines : lines).find((l) => {
+    if (p.z < (l.base??0) - 1.8 || p.z >= l.top + 0.2 || Math.abs(l.x - p.x) > l.top + 1 || Math.abs(l.y - p.y) > l.top + 1) return false
     const hit = linePoint(p, l)
     return hit && (hit.x - p.x) ** 2 + (hit.y - p.y) ** 2 < (p.z > l.top - 0.3 ? 1.35 : 0.86) ** 2
   })
@@ -729,7 +728,7 @@ function crossingStep(p: Pilot, dt: number) {
     1.26 * out -
     0.117 * (1 - high) * ease((lift - 0.27) / 0.59)
   t.setback = t.stepUp
-    ? ease((heightAbove - 0.57) / 0.57) *
+    ? ease((heightAbove - 0.5) / 0.53) *
       ease(t.time / (0.086 + 0.077 * high)) *
       ease((1 - out) / 0.87) *
       Math.max(0, space - gap)
@@ -766,7 +765,7 @@ function vault(f: Flight, dx: number, dy: number, dt: number, drive = 0, lookAhe
   const base = airborne ? t.start.z : p.z
   // From street level the awning is the first catch. A leap from
   // a high vehicle deck can already clear it on the way to the roof.
-  const overhead = !f.region && coverHeight(p.x, p.y)
+  const overhead = !f.region && coverHeight(p.x, p.y,f.training)
   if (overhead && p.z < overhead - 0.5) return false
   const search = base < 1.32 && !f.region && !overhead ? Infinity : base
   const reach = airborne ? Math.max(1.57, lookAhead) : Math.min(2.25, 0.84 + 0.37 * approach)
@@ -848,17 +847,17 @@ function vault(f: Flight, dx: number, dy: number, dt: number, drive = 0, lookAhe
 // sheer drops, sharp turns and walking never generate another jump.
 function runAhead(f: Flight, dx: number, dy: number, speed: number) {
   const p = f.pilot
-  const floor = f.region?.ground ?? ground
-  const terrain = f.region?.terrainHeight ?? terrainHeight
+  const floor = f.ground
+  const terrain = f.terrain
   const reach = Math.min(1.97, 0.47 + speed * 0.277)
-  const overhead = !f.region && coverHeight(p.x, p.y)
+  const overhead = !f.region && coverHeight(p.x, p.y,f.training)
   if (overhead && p.z < overhead - 0.5) return
   const above = !f.region && (p.z > 2.6 || (p.z < 1.32 && !overhead))
   let previous = p.z
   for (let d = 0.18; d <= reach; d += 0.18) {
     const x = p.x + dx * d,
       y = p.y + dy * d
-    const groundZ = above ? coverHeight(x, y) || floor(x, y) : floor(x, y)
+    const groundZ = above ? coverHeight(x, y, f.training) || floor(x, y) : floor(x, y)
     const deck = barrier(f, x, y, 0.065)
     const z = Math.max(groundZ, deck)
     if (z > p.z + 0.32 && z - previous > 0.27 && (deck > 0 || groundZ > terrain(x, y) + 0.2)) {
@@ -1017,7 +1016,7 @@ function swimmingFloor(f: Flight, x: number, y: number) {
   }
   const z = surface(f, x, y)
   const level = waterLevel(x, f.region)
-  if (z !== undefined && z < level + 0.5 && barrier(f, x, y, 0.2) <= level + 1.1) return z
+  if (z !== undefined && z < level + 0.5 && barrier(f, x, y, 0.2) <= Math.max(0, level + 1.1)) return z
 }
 
 function catchFromWater(f: Flight, g: Position, top: Position) {
@@ -1097,7 +1096,7 @@ function turnFromEdge(
 function catchLip(f: Flight, dx: number, dy: number, dt: number, edge?: Release) {
   const p = f.pilot,
     t = p.travel
-  const overhead = !f.region && coverHeight(p.x, p.y)
+  const overhead = !f.region && coverHeight(p.x, p.y,f.training)
   if (overhead && p.z < overhead - 0.5) return false
   const search = !f.region && !overhead ? Infinity : p.z
   let previous = f.region ? f.region.ground(p.x, p.y) : walkingHeight(p.x, p.y, p.z, f.parking)
@@ -1160,7 +1159,7 @@ function catchLip(f: Flight, dx: number, dy: number, dt: number, edge?: Release)
   return false
 }
 
-function lower(f: Flight, dx: number, dy: number) {
+export function lower(f: Flight, dx: number, dy: number) {
   const p = f.pilot,
     t = p.travel
   for (let i = 1; i <= 8; i++) {
@@ -1346,7 +1345,8 @@ function climb(f: Flight, m: FootInput, dt: number, use = false) {
   }
   // Climbing pays in line. Swing height cannot turn into free rope on the next tick.
   if (ride) p.z -= ride.rise
-  const height = clamp(t.start.z, 0.04, limit)
+  const foot = l.base ?? 0
+  const height = clamp(t.start.z, foot+0.04, limit)
   const pull = t.fromAir ? ease((t.time / entry - 0.5) * 2) : t.time < entry ? 0 : 1
   const pace = l.ladder
     ? 1.71 * (1 - 0.14 * Math.cos((2 * Math.PI * p.z) / rung))
@@ -1361,7 +1361,7 @@ function climb(f: Flight, m: FootInput, dt: number, use = false) {
   t.boost *= Math.exp(-dt / 0.125)
   if (t.time > entry && up <= 0) t.carry *= Math.exp(-dt / 0.19)
   if (t.time < entry && (!t.fromAir || t.start.z > limit)) p.z = mix(t.start.z, height, ease(t.time / entry))
-  else p.z = clamp(p.z + rise, 0, limit)
+  else p.z = clamp(p.z + rise, foot, limit)
   const base = p.z
   if (ride) {
     t.catchDepth *= Math.exp(-dt * 9.4)
@@ -1406,14 +1406,14 @@ function climb(f: Flight, m: FootInput, dt: number, use = false) {
   }
   t.grip = { x: p.x + l.dx * back, y: p.y + l.dy * back, z: p.z + 1.81 }
   if (t.time < entry) return
-  if (base <= 0.001 && p.z < 0.055 && up < -0.08) {
-    land(p, (f.region?.ground ?? ground)(p.x, p.y))
+  if (base <= foot+0.001 && p.z < foot+0.055 && up < -0.08) {
+    land(p, (f.ground)(p.x, p.y))
     return
   }
   if (base >= limit - 0.001 && up > 0.08) {
     // Step beside the rope bracket. Transfer both hands to the roof lip.
     const { x, y } = lineLanding(l)
-    const z = f.region ? f.region.ground(x, y) : support(x, y, f.parking)
+    const z = f.region ? f.region.ground(x, y) : walkingHeight(x,y,l.top,f.parking,0.42)
     if (Math.abs(z - l.top) < 0.2 && mantle(f, { x, y, z })) {
       t.line = l
       t.span = l.ladder ? stepOver : ropeStep - 0.13 * ease(t.carry / 3)
@@ -1438,7 +1438,7 @@ function startAscent(f: Flight, a: Ascent, m: FootInput) {
 function highFace(f: Flight, dx: number, dy: number, m: FootInput) {
   const p = f.pilot,
     t = p.travel
-  if (!f.region && coverHeight(p.x, p.y) > p.z + 0.5) return false
+  if (!f.region && coverHeight(p.x, p.y,f.training) > p.z + 0.5) return false
   const distance = 0.766
   const x = p.x + dx * distance,
     y = p.y + dy * distance
@@ -1460,7 +1460,7 @@ function highFace(f: Flight, dx: number, dy: number, m: FootInput) {
   t.grip = { x: gx, y: gy, z: surface(f, gx, gy, undefined, Infinity) ?? top }
   if (!alignGrip(f, dx, dy, 'climb')) return false
   const wall = wallBelow(f)
-  if (!wall || (!f.region && coverAt(t.grip.x, t.grip.y))) return false
+  if (!wall || (!f.region && coverAt(t.grip.x, t.grip.y, f.training))) return false
   const d = hangBack - wall.inset
   const floor = surface(f, t.grip.x - d * dx, t.grip.y - d * dy)
   if (floor === undefined || floor > p.z + 0.29 || t.grip.z - floor < 2.25) return false
@@ -1607,7 +1607,7 @@ export function traverse(f: Flight, m: FootInput, use: boolean, dt: number, runS
   if (t.mode === 'hang') {
     const face = Math.atan2(t.end.y - t.grip.y, t.end.x - t.grip.x)
     if (t.buffer || release) {
-      if (t.hold?.fromWater && (f.region?.ground ?? ground)(p.x, p.y) <= t.waterZ + 0.001) {
+      if (t.hold?.fromWater && (f.ground)(p.x, p.y) <= t.waterZ + 0.001) {
         // The boots are still in the water. A push off the planks
         // gives a strong backwards glide. Dropping just lets go.
         beginSwim(f)
@@ -1635,7 +1635,7 @@ export function traverse(f: Flight, m: FootInput, use: boolean, dt: number, runS
     p.y = mix(t.start.y, t.grip.y - b * hangBack, u) + b * coast
     // Sample below the grip, away from the top plane. Under a
     // projecting eave the pilot's centre may still cross that plane.
-    const floor = t.hold?.floor ?? (f.region?.ground ?? ground)(p.x, p.y)
+    const floor = t.hold?.floor ?? (f.ground)(p.x, p.y)
     p.z = mix(t.start.z, Math.max(floor, t.grip.z - hangDepth), ease(phase))
     // A continuous stroke into a dock carries up onto it even in a
     // side view. Release or turn along the edge to hang and shimmy.
@@ -1792,7 +1792,7 @@ export function traverse(f: Flight, m: FootInput, use: boolean, dt: number, runS
     (t.mode === 'air' || t.mode === 'wall') &&
     t.time > 0.102
   ) {
-    const site = atHolds(p.x, p.y, 0.714)
+    const site = atHolds(p.x, p.y, 0.714, 0, f.training)
     if (
       site &&
       p.vy * site.normal >= -0.08 &&
@@ -1861,7 +1861,7 @@ export function traverse(f: Flight, m: FootInput, use: boolean, dt: number, runS
       // Keep the ground-relative push on an incline. A jump on the
       // way down should not accelerate into a leap across the valley.
       t.vz += clamp(p.vx * p.gradeX + p.vy * p.gradeY, -1.8, 2.15)
-      const ceiling = !f.region && coverAt(p.x, p.y)?.clearance
+      const ceiling = !f.region && coverAt(p.x, p.y, f.training)?.clearance
       if (ceiling && p.z < ceiling - 0.5)
         t.vz = Math.min(t.vz, Math.sqrt(36 * Math.max(0, ceiling - 1.77 - p.z)))
     } else if (m.drop && (len > 0.1 || release)) {
@@ -2027,11 +2027,11 @@ export function traverse(f: Flight, m: FootInput, use: boolean, dt: number, runS
     !t.lock &&
     p.speed > 1.55 &&
     len > 0.2 &&
-    (f.region?.ground ?? ground)(p.x + dx * 1.38, p.y + dy * 1.38, p.z) >
+    (f.ground)(p.x + dx * 1.38, p.y + dy * 1.38, p.z) >
       Math.max(p.z + 1.83, t.launchZ + 2.58)
   t.brace = clamp(t.brace + (upper ? 6.9 : -7.25) * dt, 0, 1)
   let next = p.z + (ballistic ? fall : t.vz * dt)
-  const overhead = !f.region && coverAt(p.x, p.y)
+  const overhead = !f.region && coverAt(p.x, p.y, f.training)
   const inPassage = overhead && overhead.clearance > p.z + 0.6
   let wall = false,
     impact = 0
@@ -2077,7 +2077,7 @@ export function traverse(f: Flight, m: FootInput, use: boolean, dt: number, runS
       (z <= Math.max(p.z, next) + 0.045 ||
         (t.vz < 0 &&
           z <= p.z + 0.27 &&
-          Math.abs((f.region?.terrainHeight ?? terrainHeight)(x, y) - z) < 0.01)) &&
+          Math.abs((f.terrain)(x, y) - z) < 0.01)) &&
       !blocked(f, x, y, Math.max(z, next - 0.18), next < p.z && t.start.z > z + 0.27 ? 0 : 0.18)
     ) {
       p[axis] = axis === 'x' ? x : y
@@ -2134,7 +2134,7 @@ export function traverse(f: Flight, m: FootInput, use: boolean, dt: number, runS
   if (t.mode === 'air' && t.vz <= 0 && distance < 2.5) {
     // Open the heels to the slope at the landing, independent of
     // the push-off slope and of the steering force in the air.
-    const sample = p.bed ?? p.floor ?? naturalGround
+    const sample = p.bed ?? p.floor ?? soilUnder(p)
     const a = 0.22 * Math.cos(p.yaw),
       b = 0.22 * Math.sin(p.yaw)
     const slope =

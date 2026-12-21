@@ -1,3 +1,5 @@
+import { mainStreet, ridge as roofRidge } from '../src/games/chopperValley/district.ts'
+import { streetLevel } from '../src/games/chopperValley/townPaving.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { jog } from './helpers/chopper-valley-pilot.mjs'
@@ -31,7 +33,7 @@ test('a held run links real obstacles without auto-jumping on flat ground', () =
   for (const [x, y, dx, dy, start, frames, links, z] of [
     [16, 0, 0, 1, 24, 181, 1, 0],
     [-4.5, 10.45, -1, 0, 27, 147, 1, 2.3],
-    [316, 117, 0, -1, 38, 161, 1, 4.6],
+    [316, 117, 0, -1, 38, 161, 1, roofRidge(mainStreet.produce,316,104.71)],
     [1, 48, 1, 0, 14, 181, 0, 0],
   ]) {
     const { p, t, tick } = outside(x, y, Math.atan2(dy, dx))
@@ -157,7 +159,7 @@ test('hang on a tall case, pull up, lower back over the edge and let go', () => 
   assert.equal(p.z, 0)
 })
 
-test('both rescue ropes and both town ladders support a stationary grip and two-way roof access', () => {
+test('both rescue ropes and every ladder support a stationary grip and two-way roof access', () => {
   for (const l of lines) {
     const { p, t, tick, advance } = outside(l.x - l.dx * 0.3, l.y - l.dy * 0.3)
     const mode = l.ladder ? 'ladder' : 'rope'
@@ -176,7 +178,7 @@ test('both rescue ropes and both town ladders support a stationary grip and two-
     assert.equal(t.mode, mode)
     advance(420, { climb: -1 })
     assert.equal(t.mode, 'ground')
-    assert.equal(p.z, 0)
+    assert.equal(p.z, l.base ?? 0)
   }
 })
 
@@ -276,7 +278,7 @@ test('parked truck hood and cab have separate landings and a clear run off the o
     assert.ok(Math.abs(p.z - h) < 0.05)
     advance(86, { y: 1 })
     assert.equal(t.mode, 'ground')
-    assert.equal(p.z, x < 0 ? 0 : 0.033)
+    assert.equal(p.z, x < 0 ? 0 : streetLevel)
     assert.equal(p.z, support(p.x, p.y))
     assert.ok(p.y > (x < 0 ? 1 : 115))
   }
@@ -761,7 +763,7 @@ test('oblique catches square both gloves to the lip and keep the ankles below th
   }
 })
 
-test('backing down a low vehicle roof transfers directly to the pavement', () => {
+test('backing down a low vehicle roof transfers directly to the gravel', () => {
   const { p, t, tick } = outside(316, 113, Math.PI / 2)
   let descent = 0
   for (let i = 0; i < 110; i++) {
@@ -772,7 +774,7 @@ test('backing down a low vehicle roof transfers directly to the pavement', () =>
   }
   assert.ok(descent > 40)
   assert.equal(t.mode, 'ground')
-  assert.equal(p.z, 0.123)
+  assert.equal(p.z, 0)
   for (const boot of p.feet) assert.equal(boot.z + boot.lift, p.z)
 })
 
@@ -963,7 +965,7 @@ test('a veranda has two routes, around the posts at street level or across the r
   for (const [x, y, stop] of [
     [-38.27, 48.83, 47.6],
     [-44, 48.83, 46.9],
-    [-60, 68.1, 66.7],
+    [-63.54, 68.1, 66.7],
     [308, 112.21, 110.44],
   ]) {
     const { p, advance } = outside(x, y, -Math.PI / 2)

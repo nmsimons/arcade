@@ -94,13 +94,13 @@ test('every ladder has a clear approach, a loaded hand and toe, and a roof step 
     Object.assign(p, {
       x: l.x - l.dx * 0.7,
       y: l.y - l.dy * 0.7,
-      z: 0,
+      z: l.base ?? 0,
       mode: 'walking',
       focus: 1,
       yaw: Math.atan2(l.dy, l.dx),
     })
     stand(p)
-    assert.equal(footing(f, p.x, p.y, 0), 0)
+    assert.equal(footing(f, p.x, p.y, p.z), l.base ?? 0)
     step(f, { ...neutral(), interact: true })
     let checked = 0
     for (const direction of [1, -1]) {
@@ -119,18 +119,18 @@ test('every ladder has a clear approach, a loaded hand and toe, and a roof step 
             assert.ok(leg.reach >= a.hips - 0.005)
             if (offset + boot.x + 0.219 > 0.27) assert.ok(p.z + boot.clearance >= l.top - 0.005)
           }
-          const atRung = (h) => Math.abs(h - Math.round(h / rung) * rung) < 1e-5
+          const atRung = h=>Math.abs((h-(l.base??0))/rung - Math.round((h-(l.base??0))/rung))<1e-5
           const glove = a.hand(side)
           if (Math.abs(glove[0] + offset) < 0.001 && atRung(p.z + glove[2] - 0.035)) hand = true
           if (Math.abs(boot.x + offset + 0.166) < 0.001 && atRung(p.z + boot.clearance - 0.055)) sole = true
         }
-        if (p.z > 0.5 && p.z < l.top - 2.1) {
+        if (p.z > (l.base ?? 0)+0.5 && p.z < l.top - 2.1) {
           assert.ok(hand && sole)
           checked++
         }
       }
       assert.equal(p.travel.mode, 'ground')
-      assert.equal(p.z, direction > 0 ? l.top : 0)
+      assert.equal(p.z, direction > 0 ? l.top : l.base ?? 0)
     }
     assert.ok(checked > 160)
   }
@@ -237,7 +237,7 @@ test('one boot supports the pilot all the way from the upper rungs onto the roof
     Object.assign(p, {
       x: l.x - 0.64 * l.dx,
       y: l.y - 0.64 * l.dy,
-      z: 0,
+      z: l.base ?? 0,
       yaw: Math.atan2(l.dy, l.dx),
       mode: 'walking',
       focus: 1,
@@ -256,7 +256,7 @@ test('one boot supports the pilot all the way from the upper rungs onto the roof
           const foot = pose.foot(s)
           const h = p.z + foot.clearance
           if (along + foot.x > 0.27 && Math.abs(h - l.top) < 0.001) return true
-          const at = (h - 0.055) / rung
+          const at = (h - (l.base??0) - 0.055) / rung
           return Math.abs(along + foot.x + 0.166) < 0.001 && Math.abs(at - Math.round(at)) < 0.001
         })
         assert.ok(support, 'Lost both footholds at ' + p.z)

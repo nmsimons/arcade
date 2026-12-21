@@ -42,6 +42,7 @@ export const pickup = () => ({
   tracks: tyreTracks(),
   power: 0,
   ready: false,
+  headlights: false,
   clock: 0,
   lead: 0,
   queue: 0,
@@ -336,7 +337,7 @@ function followingLimit(f: Pick<Flight, 'traffic' | 'truck' | 'staff'>) {
   // At speed the wheels can point well inside the truck's actual arc.
   const curvature = d.curvature
   for (const car of f.traffic) {
-    if (car.kind === 'launch' || Math.abs(car.z - d.z) > 1.65) continue
+    if (Math.abs(car.z - d.z) > 1.65) continue
     const x = car.x - d.x,
       y = car.y - d.y
     const along = x * d.c + y * d.s

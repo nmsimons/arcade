@@ -8,9 +8,9 @@ import type { Tile } from '../region.ts'
 import { Mesh, landingPad } from '../geometry.ts'
 import { at } from '../buildings/structure.ts'
 import { buildings } from '../buildings/inventory.ts'
-import { exterior } from './facades.ts'
+import { exterior } from '../buildings/facades.ts'
 import { utility, vehicle } from '../vehicles.ts'
-import { pads, lots, crossings, parked, pastures, fields } from './plan.ts'
+import { pads, lots, crossings, parked, pastures, fields, runway } from './plan.ts'
 import { tileSize, spacing, lattice, elevation, segments } from './survey.ts'
 
 const paint = [0x96a651, 0xafae60, 0x81974c, 0xc7ac63, 0x9c9f4d]
@@ -101,15 +101,16 @@ for (const { x, y, z, length, paint } of parked)
     at(m, x, y, z + 0.032, 0, () => m.stamp(body))
   })
 // Grass airstrip with a paved taxiway clear of the highway to the north.
-for (let y = -30; y < 770; y += 100)
-  add(152, y, (m) => {
+for (let y = runway.start; y < runway.start + runway.length; y += 50)
+  add(runway.x, y, (m) => {
+    const { x, width, start, length } = runway
     m.material = 0
-    m.sheet(132, y, 0.009, 40, 100, 0x91a35c)
-    m.sheet(141, y, 0.016, 22, 100, 0xb2b16c)
+    m.sheet(x - 20, y, 0.009, 40, 50, 0x91a35c)
+    m.sheet(x - width / 2, y, 0.016, width, 50, 0xb2b16c)
     for (const side of [-1, 1])
-      for (let i = 0; i < 100; i += 25) m.sheet(152 + 11 * side - 0.4, y + i, 0.027, 0.8, 2.3, 0xfff2c8)
-    if (y === -30 || y === 670)
-      for (let j = -4; j <= 4; j++) m.sheet(151.6 + 2 * j, y + (y < 0 ? 5 : 87), 0.028, 0.8, 8, 0xfff9da)
+      for (let i = 0; i < 50; i += 25) m.sheet(x + (width * side) / 2 - 0.4, y + i, 0.027, 0.8, 2.3, 0xfff2c8)
+    if (y === start || y === start + length - 50)
+      for (let j = -4; j <= 4; j++) m.sheet(x - 0.4 + 2 * j, y + (y === start ? 5 : 37), 0.028, 0.8, 8, 0xfff9da)
   })
 add(0, 0, (m) => {
   m.material = 9
@@ -195,35 +196,35 @@ export function tile(i: number, j: number) {
 }
 
 // Connected pavements, loading aprons and a marked crossing to the school.
-add(64, 1220, (m) => {
+add(64, 620, (m) => {
   m.material = 9
-  for (const y of [1136, 1210, 1320]) {
+  for (const y of [536, 610, 720]) {
     for (const x of acrossStreet)
       for (let a = -3; a <= 3; a++) m.sheet(x, y + a - 0.25, 0.052, 2.6, 0.5, 0xede6ca)
   }
   for (const y of acrossHighway)
     for (let u = -3; u <= 3; u++) m.sheet(90 + u - 0.24, y, 0.06, 0.48, 2.6, 0xede6ca)
   // High Street shopfronts, bus bays and a shared emergency forecourt.
-  m.sheet(-93, 1198, 0.023, 135, 8, 0xaaa393)
-  m.sheet(-93, 1204, 0.029, 135, 2.4, 0xbfb293)
-  m.sheet(-82, 1123, 0.019, 143, 9.5, 0x888881)
-  m.sheet(126, 1111, 0.019, 137, 21.5, 0x97968e)
-  m.sheet(126, 1076, 0.018, 137, 15, 0x989689)
-  m.sheet(148, 1164, 0.02, 80, 13, 0x99948a)
+  m.sheet(-93, 598, 0.023, 135, 8, 0xaaa393)
+  m.sheet(-93, 604, 0.029, 135, 2.4, 0xbfb293)
+  m.sheet(-82, 523, 0.019, 143, 9.5, 0x888881)
+  m.sheet(126, 511, 0.019, 137, 21.5, 0x97968e)
+  m.sheet(126, 476, 0.018, 137, 15, 0x989689)
+  m.sheet(148, 564, 0.02, 80, 13, 0x99948a)
   for (const [x, y, n] of [
-    [127, 1127, 10],
-    [235, 1127, 9],
-    [-48, 1126, 10],
-    [152, 1170, 18],
+    [127, 527, 10],
+    [235, 527, 9],
+    [-48, 526, 10],
+    [152, 570, 18],
   ]) {
     for (let k = 0; k <= n; k++) m.sheet(x + 3.3 * k, y, 0.03, 0.09, 5.4, 0xf7ebcd)
   }
   // A service alley gives deliveries a route behind the row of shops.
-  m.sheet(-110, 1171, 0.021, 197, 5, 0xb7a176)
-  for (const x of [-79, -57, -42, -24, -5, 30]) m.sheet(x - 1.3, 1175, 0.018, 2.6, 14, 0xb7a176)
+  m.sheet(-110, 571, 0.021, 197, 5, 0xb7a176)
+  for (const x of [-79, -57, -42, -24, -5, 30]) m.sheet(x - 1.3, 575, 0.018, 2.6, 14, 0xb7a176)
   // Lawns and garden boundaries set the houses back from the footpath.
   for (const { x, y, turn } of lots) {
-    if (y !== 1229 && y !== 1300) continue
+    if (y !== 629 && y !== 700) continue
     const dir = turn ? -1 : 1
     m.material = 0
     m.sheet(x - 11, y - (dir > 0 ? 28 : 15), 0.009, 22, 43, 0x899e58)
@@ -234,30 +235,30 @@ add(64, 1220, (m) => {
   }
 })
 // School oval and a clear emergency landing alternative at street level.
-add(28, 1398, (m) => {
+add(28, 798, (m) => {
   m.material = 0
-  m.cone(28, 1398, -0.06, 58, 58, 0.085, 0x879945, 54, 0.71)
-  m.cone(28, 1398, 0.026, 53, 53, 0.006, 0xe8dbac, 54, 0.7)
-  m.cone(28, 1398, 0.033, 52.7, 52.7, 0.006, 0x81964b, 54, 0.7)
-  m.cone(28, 1398, 0.041, 7, 7, 0.006, 0xe8dbac, 36)
-  m.cone(28, 1398, 0.048, 6.75, 6.75, 0.005, 0x81964b, 36)
-  m.sheet(27.9, 1361, 0.055, 0.2, 74, 0xefe4b6)
+  m.cone(28, 798, -0.06, 58, 58, 0.085, 0x879945, 54, 0.71)
+  m.cone(28, 798, 0.026, 53, 53, 0.006, 0xe8dbac, 54, 0.7)
+  m.cone(28, 798, 0.033, 52.7, 52.7, 0.006, 0x81964b, 54, 0.7)
+  m.cone(28, 798, 0.041, 7, 7, 0.006, 0xe8dbac, 36)
+  m.cone(28, 798, 0.048, 6.75, 6.75, 0.005, 0x81964b, 36)
+  m.sheet(27.9, 761, 0.055, 0.2, 74, 0xefe4b6)
 })
-add(320, 3959, clearing)
+add(185, 1999, clearing)
 
 // Short pedestrian routes from the pads to the first public threshold.
 for (const [x, y, X, Y, z] of [
-  [4530, 2957, 4530, 3010, 128],
-  [3080, -2187, 3080, -2220, 62],
-  [-5560, -1013, -5560, -970, 156],
-  [-4140, 3947, -4140, 3990, 194],
-  [5700, -4031, 5700, -4070, 205],
+  [2260, 1477, 2260, 1530, 128],
+  [1540, -1097, 1540, -1130, 62],
+  [-2780, -503, -2780, -460, 156],
+  [-2070, 1977, -2070, 2020, 194],
+  [2850, -2017, 2850, -2056, 205],
 
-  [-226, 1773, -226, 1740, 0],
-  [1370, 5977, 1340, 6020, 0],
-  [740, -3817, 740, -3830, 0],
-  [-1040, -5943, -1040, -5910, 0],
-  [-1300, -2173, -1300, -2140, 0],
+  [-156, 898, -156, 865, 0],
+  [820, 2957, 790, 3000, 0],
+  [380, -1902, 380, -1915, 0],
+  [-560, -2973, -560, -2940, 0],
+  [-660, -1083, -660, -1050, 0],
 ]) {
   add(x, y, (m) => {
     m.material = 9

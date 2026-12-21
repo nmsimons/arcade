@@ -1,5 +1,5 @@
 import { dinghy } from './boats.ts'
-import { dam, penstock, jettyDeck, skiff, slips, ferryHull } from './valley.ts'
+import { dam, penstock, jettyDeck, skiff, fishingPier } from './valley.ts'
 import type { Cell, Mesh } from './geometry.ts'
 import type { Point } from './flight.ts'
 
@@ -22,14 +22,19 @@ export function spillway(cell: Cell) {
   const valve = penstock[0]
   hall.box(valve.x - 2, valve.y - 2, -1, 4, 4, valve.h + 1, 0x7f8075)
   hall.box(valve.x - 2.3, valve.y - 2.3, valve.h, 4.6, 4.6, 0.23, 0x985634)
-  const { x, y, crest } = dam
+  // The pipe chamber has a lockable inspection panel facing the track.
+  hall.box(valve.x-.78,valve.y+2,1.05,1.56,.12,1.35,0x425861)
+  hall.box(valve.x-.69,valve.y+2.12,1.14,1.38,.065,1.17,0xb6b7ac)
+  hall.box(valve.x+.39,valve.y+2.18,1.53,.11,.09,.42,0xd78e32)
+  const { x, y } = dam
+  const crest = dam.crest - .42
   const m = cell(x, y)
   const concrete = 0xb5ab94,
     cap = 0xdad6bd,
     steel = 0x394448
   m.material = 8
-  m.box(x - 2, y - 46, -1, 4, 92, crest + 1, concrete)
-  for (let i = -45; i < 45; i += 5) {
+  m.box(x - 2, y - 35, -1, 4, 70, crest + 1, concrete)
+  for (let i = -35; i < 35; i += 5) {
     const a = y + i
     m.quad(
       [x + 2, a, crest],
@@ -43,9 +48,11 @@ export function spillway(cell: Cell) {
     // The deck is a service gallery, with a marked path to the hoists.
     m.sheet(x - 1.86, a, crest + 0.43, 3.72, 0.099, 0x616e69)
     for (const side of [-1, 1]) m.sheet(x + side * 1.64, a, crest + 0.44, 0.11, 5, 0xe6bb55)
-    for (const s of [-1, 1]) {
-      m.box(x + s * 2.2 - 0.09, a, crest + 0.3, 0.18, 0.25, 1.05, steel)
-      m.box(x + s * 2.2 - 0.06, a, crest + 1.28, 0.12, 5, 0.12, 0xe29d35)
+    if(i>=-30 && i<30) for (const s of [-1, 1]) {
+      const start=Math.abs(i)===15?2.04:0, end=Math.abs(i+5)===15?2.04:0
+      if (i===25)m.box(x+s*2.2-.09,a+4.75,crest+.3,.18,.25,1.05,steel)
+      m.box(x + s * 2.2 - 0.09, a+start, crest + 0.3, 0.18, 0.25, 1.05, steel)
+      m.box(x + s * 2.2 - 0.06, a+start, crest + 1.28, 0.12, 5-start-end, 0.12, 0xe29d35)
     }
     if (i >= -10 && i < 10) {
       m.material = 12
@@ -68,23 +75,14 @@ export function spillway(cell: Cell) {
       m.quad([x + 1, b, crest], [x + 2, b, crest], [x + 8.8, b, -1], [x + 1, b, -1], concrete)
   }
   for (const s of [-1, 1]) {
-    // Closed maintenance gates at the rock abutments.
+    // Short vehicle barriers leave the centre open for people on foot.
     const stop = y + s * 28
     for (const side of [-1, 1]) {
       m.box(x + side * 1.86 - 0.16, stop - 0.16, crest, 0.32, 0.32, 2.6, cap)
       m.box(x + side * 1.86 - 0.19, stop - 0.19, crest + 2.6, 0.38, 0.38, 0.31, 0xf8a233)
     }
-    for (let i = -4; i <= 4; i++)
-      m.box(x + i * 0.41 - 0.205, stop - 0.1, crest + 1.25, 0.41, 0.2, 0.35, i % 2 ? steel : 0xffc049)
-    const a = y + s * 15
-    m.box(x - 2.9, a - 2, crest + 0.38, 5.8, 4, 3.6, concrete)
-    m.box(x - 2.95, a - 2.1, crest + 2.4, 5.98, 4.2, 1.23, 0x283e46)
-    m.box(x - 3.4, a - 2.42, crest + 4, 6.8, 4.84, 0.35, 0xaf492d)
-    for (const side of [-1, 1]) {
-      m.box(x - 1, a + side * 2 - 0.05, crest + 0.4, 2, 0.1, 2.13, steel)
-      m.box(x - 0.06, a + side * 2 - 0.1, crest + 0.4, 0.12, 0.2, 2.13, cap)
-    }
-    for (const b of [-1.9, 0, 1.9]) m.box(x + 2.98, a + b - 0.1, crest + 2.4, 0.13, 0.2, 1.36, cap)
+    for (const side of [-1, 1]) for (let i=0;i<3;i++)
+      m.box(x+side*(1.02+i*.32)-.16,stop-.09,crest+1.24,.32,.18,.28,i%2?steel:0xffc049)
   }
 }
 
@@ -111,7 +109,7 @@ export function jetty(m: Mesh) {
   // Moored aluminium skiff, with ribs, thwarts, gunwales and an outboard.
   const { x, y } = skiff
   m.transform = ([a, b, h]) => [x + b, y - a, h - 1]
-  dinghy(m, false)
+  dinghy(m)
   m.transform = (p) => p
   // Tie each end to the nearest post. Let the rope sag between contacts.
   for (const s of [-1, 1]) {
@@ -133,33 +131,19 @@ export function jetty(m: Mesh) {
   }
 }
 
-// At the end of the access road a shallow-draft ferry loads off the slip.
-export function ferry(cell: Cell) {
-  const { x, y } = ferryHull,
-    m = cell(x, y)
-  m.material = 0
-  for (const { end: lip, shore: end, rows, sides, cap, height } of slips) {
-    const side = Math.sign(end - lip)
-    const start = Math.min(lip, end),
-      length = Math.abs(lip - end)
-    m.box(x - 2, start, -1.1, 4, length, height + 1.1, 0x98846a)
-    for (let j = 0; j < length; j += 0.44) m.sheet(x - 2, start + j, 0.226, 4, 0.036, 0x614e3a)
-    for (const sign of [-1, 1]) {
-      m.sheet(x + sign * 1.71 - 0.06, start, 0.23, 0.12, length, 0xffca55)
-      const post = sides[sign > 0 ? 1 : 0]
-      for (const row of rows) {
-        m.cone(post, row, -1, 0.155, 0.14, cap + 0.93, 0x58452e, 6)
-        m.cone(post, row, cap - 0.08, 0.156, 0.16, 0.08, 0xffe4ac, 6)
-      }
+export function anglingDeck(cell: Cell) {
+  const {left,right,end,shore,rows,sides,cap,height,radius} = fishingPier
+  const m=cell(left,end)
+  m.material=0
+  const count = Math.round((shore-end)/.35)
+  const span = (shore-end)/count
+  for(const x of sides) {
+    m.box(x-.065,end,height-.27,.13,shore-end,.19,0x7c5940)
+    for (const y of rows) {
+      m.cone(x,y,-1.48,radius,radius,cap+1.48,0x77563a,7)
+      m.cone(x,y,cap-.04,radius,radius,.04,0xe3bd86,7)
     }
-    for (let j = -3; j <= 3; j++)
-      m.sheet(
-        x - 0.245 + j * 0.49,
-        end - (side > 0 ? 0.65 : 0),
-        0.24,
-        0.45,
-        0.56,
-        j % 2 ? 0xfbc551 : 0x33393a,
-      )
   }
+  for(let i=0;i<count;i++)
+    m.box(left,end+i*span,height-.09,right-left,span-.012,.09,i%7===2?0xb38655:0xbe945e)
 }

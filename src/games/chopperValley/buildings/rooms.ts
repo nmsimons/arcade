@@ -118,7 +118,7 @@ function flight(m: Mesh, r: Rect, h: number, down: boolean) {
 // inspection cutaways share each wall segment, doorway and prop.
 export function interiorMesh(f: Floor, cut = true, showAbove = true) {
   const m = new Mesh(),
-    b = buildings[f.id],
+    b = { ...buildings[f.id], width: f.slabs[0].w, depth: f.slabs[0].d },
     step = f.stair
   m.material = 8
   const h = cut ? 0.72 : f.height - 0.13
@@ -157,19 +157,21 @@ export function interiorMesh(f: Floor, cut = true, showAbove = true) {
         m.box(-span / 2, -0.124, door.height, span, 0.248, 0.096, jamb)
       }
       m.sheet(-w / 2, -0.116, 0.022, w, 0.232, 0x936543)
-      if (p.outside) {
+      if (p.outside && (!f.shutter || p.x !== f.shutter.x)) {
         const side = p.y < 0 ? -1 : 1
         m.sheet(-w / 2, side * 0.57 - 0.33, 0.023, w, 0.66, 0x35665c)
         m.sheet(-w * 0.38, side * 0.57 - 0.05, 0.024, w * 0.76, 0.1, 0x74a38a)
       }
     })
-  if (b.bay) {
-    const { depth, width, height } = bays[b.bay],
+  if (b.bay && !f.veranda) {
+    const { width, height } = bays[b.bay],
+      depth = Math.min(bays[b.bay].depth, b.depth - (f.shutter ? 1.6 : 0.32)),
       front = b.depth / 2
-    for (const x of bayCentres(b)) {
+    for (const x of f.shutter ? [f.shutter.x] : bayCentres(b)) {
       for (const s of [-1, 1])
         m.sheet(x + s * (width / 2 - 0.075) - 0.045, front - depth, 0.026, 0.09, depth - 0.12, 0xf7be43)
       m.sheet(x - width / 2, front - depth, 0.026, width, 0.096, 0xf7be43)
+      if (f.shutter) continue
       m.box(x - width / 2, front - 0.13, 0, width, 0.06, Math.min(h, height), b.trim)
       for (let z = 0.35; z < Math.min(h, height); z += 0.36)
         m.box(x - width / 2, front - 0.151, z, width, 0.026, 0.029, steel)
@@ -177,7 +179,8 @@ export function interiorMesh(f: Floor, cut = true, showAbove = true) {
   }
   // Reverse the exterior frames at the inside face of the wall. Project
   // shop displays onto their recessed wall and leave bay glazing in the shutter.
-  for (const pane of buildingMesh(f.id).windows) {
+  const panes = f.windows ?? (f.veranda ? [] : buildingMesh(f.id).windows)
+  for (const pane of panes) {
     const bottom = Math.max(0.15, pane.z - f.z),
       top = Math.min(f.height - 0.2, pane.z + pane.h - f.z)
     if (top - bottom < 0.18) continue
@@ -203,7 +206,7 @@ export function interiorMesh(f: Floor, cut = true, showAbove = true) {
   }
   if (step) {
     if (f.level) flight(m, step, f.height, true)
-    if (showAbove && f.level < b.floors - 1) flight(m, step, f.height, false)
+    if (showAbove && f.level < f.floors - 1) flight(m, step, f.height, false)
   }
   for (const p of f.props) furnish(m, p.item, p.x, p.y, p.turn)
   return m

@@ -6,9 +6,9 @@ import { framing } from '../src/games/chopperValley/view.ts'
 import { inFrame } from '../src/games/chopperValley/visibility.ts'
 import { grove, nearbyTrees, survey } from '../src/games/chopperValley/wattle/survey.ts'
 
-function horizon(rotation = 0) {
+function horizon(rotation = 0, elevation = Math.PI / 36) {
   const f = Object.assign(initialFlight(survey), { z: 320, grounded: false })
-  return framing(f, 0, 1440, 900, false, false, 0, 0, 0, undefined, { rotation, tilt: -1 })
+  return framing(f, 0, 1440, 900, false, false, 0, 0, 0, undefined, { rotation, tilt: 0, elevation })
 }
 
 test('the high horizon survives repeat scans, a turn and a return to the same view', () => {
@@ -22,11 +22,14 @@ test('the high horizon survives repeat scans, a turn and a return to the same vi
       for (let j = -reach; j <= reach; j++) patch(i, j)
     return loads - before
   }
-  const v = horizon()
+  // At 5° the sky caps streaming. Keep this stress case at the former
+  // minimum where the top ray still intersects the distant valley floor.
+  const pitch = 0.295
+  const v = horizon(0, pitch)
   const first = scan(v)
   assert.ok(first > 2200 && first < 25921, 'exercise a view larger than the old cache and reject offscreen patches')
   assert.equal(scan(v), 0)
-  assert.ok(scan(horizon(0.1)) < first / 4)
+  assert.ok(scan(horizon(0.1, pitch)) < first / 4)
   assert.equal(scan(v), 0)
   for (let i = 0; i < 80; i++) stream(v)
   assert.equal(scan(v), first, 'unseen patches eventually expire')
@@ -60,7 +63,7 @@ test('patch rejection keeps every visible crown at the edges of a free look', ()
 })
 
 test('contact and rendered patches agree after travelling away and returning', () => {
-  for (const [i, j] of [[6, 82], [16, -78], [-89, 84]]) {
+  for (const [i, j] of [[3, 41], [8, -38], [-44, 42]]) {
     const x = i * 48 + 24, y = j * 48 + 24
     const trees = grove(i, j)
     assert.ok(trees.length > 0)

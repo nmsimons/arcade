@@ -1,5 +1,8 @@
-import { dam } from './lake.ts'
-import { mapCenter } from './relief.ts'
+import { highwayHalfWidth, highwayShoulder, sealEnd } from './townPaving.ts'
+import { tunnel } from './blackwood.ts'
+import { dam, west } from './lake.ts'
+import { boundary } from './relief.ts'
+import { east, mouth } from './canyon.ts'
 // Metres across a dirt formation. Let the original survey paint take
 // over at altitude. All grain stays fixed to the ground as the view turns.
 export const dirtDetail = `
@@ -75,12 +78,28 @@ if(land){
     #ifdef LARGE_REGION
     float snow=smoothstep(.53,.6,drift)*smoothstep(295.,420.,z);
     #else
-    vec2 rimPoint=vec2(max(uv.x,${2 * mapCenter}.-uv.x),uv.y);
+    vec2 rimPoint=vec2(max(uv.x-${east-boundary}.,${west + boundary}.-uv.x),uv.y);
     float rim=max(max(rimPoint.x,abs(uv.y)),length(vec2(max(0.,rimPoint.x),uv.y))*.82);
     float snow=smoothstep(.45,.51,drift)*smoothstep(35.,65.,z)*(1.-smoothstep(775.,866.,rim));
+    if(uv.x>=${mouth}. && abs(uv.y+12.)<216.)
+      snow*=smoothstep(55.,111.,z)*(1.-smoothstep(.26,.49,grade));
     #endif
     c=mix(c,vec3(1.04,1.085,1.13)+.085*aspect-.1*max(0.,cleft),snow);
     #ifndef LARGE_REGION
+    if(uv.x>=${mouth}. && abs(uv.y+12.)<216.){
+      float low=z+fold*1.8+zone;
+      float rockCut=smoothstep(.13,.22,grade+.11*zone);
+      float seam=fract((low+.24*uv.x+.33*uv.y+channel*6.)/23.);
+      float face=grade-.24*channel+.23*fold;
+      vec3 granite=mix(vec3(.58,.528,.463),vec3(.462,.462,.482),smoothstep(.22,.47,face));
+      granite+=vec3(.071,.048,.031)*step(.62,seam)*step(.06,fold+.17*zone);
+      granite*=1.+.42*aspect-.24*channel+.08*step(.58,face)-.05*step(.54,channel+fold);
+      float beach=step(low,-2.2)*step(uv.x,1345.)*step(712.,uv.x);
+      vec3 shore=mix(vec3(.733,.659,.51),vec3(.566,.539,.433),step(.08,grade));
+      c=mix(c,shore+.092*flecks.g,beach);
+      c=mix(c,granite+.062*zone,rockCut*(1.-snow)*(1.-smoothstep(150.,216.,abs(uv.y+12.))));
+      if(uv.x>1322.)c*=1.-.27*step(7.,-z)-.34*step(16.,-z)-.27*step(24.,-z);
+    }
     if(uv.x<${dam.x}. && z<${dam.pool+3}.){
       float line=z-${dam.pool}.+.28*zone+.17*tufts+.12*flecks.a;
       float granite=smoothstep(.078,.19,grade+.073*zone+.044*tufts);
@@ -118,7 +137,7 @@ if(land){
     vec3 roadbed=c;
     float approach=color.g;
     if(color.b>.25){
-      float side=abs((color.r-.5)*6.9);
+      float side=abs((color.r-.5)*${2*highwayShoulder});
       float wheel=abs(abs(side-1.35)-.79);
       float shoulder=side+zone*.14+tufts*.22;
       float track=color.g*(1.-smoothstep(.145,.344,wheel+.144*tufts+.054*flecks.a));
@@ -127,11 +146,15 @@ if(land){
       c=mix(c,gravel,1.-smoothstep(2.86,3.22,shoulder));
       c=mix(roadbed,dirtRoad(c,side,side-2.93,color.g,true,flecks),approach);
       if(color.b<.75){
-        float seal=1.-smoothstep(2.84,3.05,side+tufts*.09+flecks.g*.055);
-        float edgeDistance=min(world.x-119.,574.-world.x);
+        float seal=1.-smoothstep(${highwayHalfWidth}-.08,${highwayHalfWidth}+.13,side+tufts*.09+flecks.g*.055);
+        float edgeDistance=${sealEnd.toFixed(1)}-world.x;
         float broken=edgeDistance+tufts*1.6+flecks.a*.82+noise(uv*2.)*.86;
         seal*=smoothstep(-3.1,2.1,broken);
         vec3 bitumen=vec3(.29,.329,.342)+.016*zone+.093*flecks.b-.019*track;
+        if(world.y>=${tunnel.mouth}.){
+          if(side>2.94)discard;
+          seal=1.;
+        }
         bitumen=mix(bitumen,dirt,(1.-smoothstep(0.,6.,broken))*(.32+.45*flecks.g));
         c=mix(c,bitumen,seal);
       }

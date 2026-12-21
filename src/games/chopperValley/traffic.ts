@@ -1,8 +1,10 @@
-import { zebra, usingZebra } from './townPaving.ts'
+import { approachLane, tunnel, tunnelLight, warehouse } from './blackwood.ts'
+import { villageRoad, zebra, usingZebra } from './townPaving.ts'
 import { onStreet } from './roadSurface.ts'
 import { trafficWait, visit, visitDuration } from './boarding.ts'
 import { chassis, createDrive, drive, resistance, steeringLock, type RoadKind } from './driving.ts'
-import { bridge, creek, ground, lanes, track, turnouts } from './valley.ts'
+import { bridge, ground, lanes, track, turnouts } from './valley.ts'
+import { turningHead } from './roadSurvey.ts'
 
 // Half-metre stations let drivers measure braking distances, look ahead
 // through corners and keep a gap to the next vehicle along their lane.
@@ -30,11 +32,22 @@ function circuit(points: number[][]) {
   }
   return path
 }
-function shuttle(points: number[][], offset: number, start: number[][] = [], end: number[][] = []) {
+function shuttle(
+  points: number[][],
+  offset: number | ((x:number) => number),
+  start: number[][] = [],
+  end: number[][] = [],
+  approach?: typeof approachLane,
+) {
   const sides = points.map(([x, y], i) => {
+    if (approach && y >= 534)
+      return [
+        [approach(y, false), y],
+        [approach(y, true), y],
+      ]
     const [a, b] = points[Math.max(0, i - 1)],
       [u, v] = points[Math.min(points.length - 1, i + 1)]
-    const scale = offset / Math.hypot(u - a, v - b)
+    const scale = (typeof offset==='function'?offset(x):offset) / Math.hypot(u - a, v - b)
     return [
       [x + (b - v) * scale, y + (u - a) * scale],
       [x - (b - v) * scale, y - (u - a) * scale],
@@ -42,83 +55,53 @@ function shuttle(points: number[][], offset: number, start: number[][] = [], end
   })
   return circuit([...sides.map((p) => p[0]), ...end, ...sides.reverse().map((p) => p[1]), ...start])
 }
-// Two continuous lanes around the block. The bus takes the tighter
-// inside line, with room for its rear axle to cut across each corner.
-function townLane(x0: number, x1: number, y0: number, y1: number, reverse: boolean) {
-  const points = [
-    [x0, y0],
-    [x0 + 8, y0],
-    [x1 - 10, y0],
-    [x1, y0],
-    [x1, y0 + 11],
-    [x1, y1 - (reverse ? 14 : 8)],
-    [x1, y1],
-    [x1 - (reverse ? 14 : 8), y1],
-    [x0 + (reverse ? 14 : 8), y1],
-    [x0, y1],
-    [x0, y1 - (reverse ? 14 : 8)],
-    [x0, y0 + 8],
-  ]
-  return circuit(reverse ? points.reverse() : points)
-}
-const town = townLane(283.44, 408.56, 122.52, 161.6, false)
-const outbound = townLane(279.15, 412.85, 118.44, 166.1, true)
+// A return loop under the far side of the ridge keeps the same drivers,
+// wheel motion and queue spacing throughout a trip outside the valley.
 const trunk = shuttle(
-  Array.from({ length: 151 }, (_, i) => [track(i * 6 - 450), i * 6 - 450]),
+  Array.from({ length: 194 }, (_, i) => [track(i * 6 - 450), i * 6 - 450]),
   1.35,
   turnouts[0],
-  turnouts[1],
+  [
+    [30, 714],
+    [23, 721],
+    [23, 733],
+    [32, 739],
+    [41, 733],
+    [41, 721],
+    [34, 714],
+  ],
+  approachLane,
 )
+// Use the same station numbers on both lanes of the apron. A driver
+// passing a stopped box truck can join the common queue further ahead.
+const through = trunk.map(([x, y]) => (y > 532 && y < 600 && x > tunnel.x ? [tunnel.x + 1.6, y] : [x, y]))
 const west = shuttle(
   [...lanes[3].filter(([x]) => x < 0), ...lanes[9].slice(1), ...lanes[10].slice(1).filter(([x]) => x > -604)],
   1.18,
-  turnouts[2],
-  turnouts[3],
+  // Close the traffic test circuit without painting a roundabout
+  // across the middle of a through route on the playable map.
+  turningHead(16, 52, 1, 0, 5.8),
+  turnouts[1],
 )
+// The east road goes all the way from the fields to the campsite. Town
+// shares its centreline, both directions and a single queue at the crossing.
 const east = shuttle(
-  lanes[11].filter(([x]) => x >= 109 && x <= 249),
-  1.35,
-  turnouts[4],
-  turnouts[5],
+  [...lanes[11].filter(([x]) => x >= 113), ...villageRoad.slice(1), ...lanes[12].slice(1).filter(([x])=>x<581)],
+  // Start separating before the gravel fan, so a long rear overhang
+  // clears an oncoming driver when the front wheels unwind.
+  x=>1.52+Math.max(0,(132-x)*.022,(x-562)*.004),
+  turningHead(98.8, 6.39, -0.988, -0.153, 6.75, 1.62),
+  turnouts[2],
 )
-const launches = (start: number, end: number) =>
-  shuttle(
-    Array.from({ length: 1 + Math.floor((end - start) / 4) }, (_, i) => [
-      start + i * 4,
-      creek(start + i * 4),
-    ]),
-    2.5,
-  )
-const upper = launches(-683, -7),
-  lower = launches(41, 612)
-const routes = [
-  { path: town, start: 11, speed: 7, kind: 'bus' },
-  { path: town, start: 69, speed: 7, kind: 'sedan' },
-  { path: town, start: 118, speed: 7, kind: 'ambulance' },
-  { path: town, start: 205, speed: 7, kind: 'car' },
-  { path: town, start: 262, speed: 7, kind: 'sedan' },
-  { path: trunk, start: 47, speed: 9, kind: 'sedan' },
-  { path: trunk, start: 406, speed: 9, kind: 'timber' },
-  { path: trunk, start: 770, speed: 9, kind: 'car' },
-  { path: trunk, start: 1155, speed: 9, kind: 'timber' },
-  { path: trunk, start: 1420, speed: 9, kind: 'car' },
-  { path: trunk, start: 1730, speed: 9, kind: 'sedan' },
-  { path: west, start: 32, speed: 8, kind: 'ambulance' },
-  { path: west, start: 326, speed: 8, kind: 'sedan' },
-  { path: west, start: 803, speed: 8, kind: 'car' },
-  { path: east, start: 38, speed: 10.5, kind: 'sedan' },
-  { path: east, start: 227, speed: 10.5, kind: 'car' },
-  { path: outbound, start: 29, speed: 6.6, kind: 'sedan' },
-  { path: outbound, start: 123, speed: 8.2, kind: 'car' },
-  { path: outbound, start: 195, speed: 7.5, kind: 'sedan' },
-  { path: outbound, start: 281, speed: 7.9, kind: 'car' },
-  { path: upper, start: 688, speed: 6, kind: 'launch' },
-  { path: lower, start: 234, speed: 6, kind: 'launch' },
-] as const
-// Entries on a circuit are ordered by their initial distance along it.
-const leaders = routes.map(({ path }, i) =>
-  routes[i + 1]?.path === path ? i + 1 : routes.findIndex((route) => route.path === path),
-)
+export const trafficLanes = {trunk, west, east}
+type DrivePlan = {
+  headlights?: boolean
+  lane: keyof typeof trafficLanes
+  start: number
+  speed: number
+  kind: Exclude<RoadKind, 'pickup'>
+  freight?: boolean
+}
 
 // Estimate curvature across seven metres to suppress survey noise. A
 // backward pass carries the braking requirement upstream of each corner.
@@ -148,9 +131,12 @@ function cornerSpeeds(path: number[][]) {
     ),
   )
 }
-const corners = new Map([town, outbound, trunk, west, east].map((path) => [path, cornerSpeeds(path)]))
+const corners = new Map([trunk, through, west, east].map((path) => [path, cornerSpeeds(path)]))
 export type Vehicle = ReturnType<typeof createDrive> & {
-  kind: (typeof routes)[number]['kind']
+  freight: boolean
+  received: boolean
+  trip: DrivePlan
+  kind: DrivePlan['kind']
   z: number
   dirt: boolean
   slope: number
@@ -176,8 +162,14 @@ type World = {
   z: number
   vz?: number
 }
-export function createTraffic() {
-  const traffic: Vehicle[] = routes.map(({ kind }) => ({
+// Only explicitly scheduled trips put vehicles on the road.
+export function createTraffic(trips: readonly DrivePlan[] = []) {
+  const traffic: Vehicle[] = trips.map((trip) => {
+    const {kind} = trip
+    return {
+    trip,
+    freight: !!trip.freight,
+    received: false,
     ...createDrive(),
     kind,
     z: 0,
@@ -191,20 +183,21 @@ export function createTraffic() {
     waiting: 0,
     signal: 0,
     length:
-      kind === 'bus' ? 9 : kind === 'timber' ? 7 : kind === 'launch' ? 4.6 : kind === 'ambulance' ? 5.8 : 4,
+      kind === 'bus' ? 9 : kind === 'timber' ? 7 : kind === 'ambulance' ? 5.8 : 4,
     height:
-      kind === 'bus'
-        ? 3.25
-        : kind === 'timber' || kind === 'ambulance'
-          ? 2.65
-          : kind === 'launch'
-            ? 2.18
+      trip.freight
+        ? 3.18
+        : kind === 'bus'
+          ? 3.25
+          : kind === 'timber' || kind === 'ambulance'
+            ? 2.65
             : 1.65,
-  }))
+    }
+  })
   updateTraffic({ time: 0, traffic, x: 0, y: 0, z: 0 }, 0)
   return traffic
 }
-// Direct placement for the initial survey, time seeks and the river launches.
+// Direct placement for the initial survey and time seeks.
 function place(car: Vehicle, path: number[][], station: number) {
   car.station = station % path.length
   const i = Math.floor(car.station),
@@ -337,21 +330,57 @@ const serviceBrake = (kind: RoadKind) => (kind === 'bus' || kind === 'timber' ? 
 export function passingTraffic(f: World, side: number) {
   const truck = f.truck
   if (!truck) return false
-  return f.traffic.some((car, i) => {
-    if (car.kind === 'launch' || Math.abs(car.z - truck.z) >= 2 || car.speed <= 0) return false
-    const room = doorClearance(car, routes[i].path, truck, side)
+  return f.traffic.some((car) => {
+    if (Math.abs(car.z - truck.z) >= 2 || car.speed <= 0) return false
+    const room = doorClearance(car, roadPath(car), truck, side)
     return room < car.speed ** 2 / (2 * serviceBrake(car.kind)) + car.speed * 0.22
   })
 }
 
+// The front bumper commits on green or when too close to stop on
+// amber. Once over the line the driver must clear the opposing approach.
+function signalDistance(f: World, car: Vehicle, decel: number) {
+  const inbound = car.s < 0
+  const distance = (inbound ? car.y - tunnel.farStop : tunnel.stop - car.y) - car.length / 2
+  if (distance < 0 || distance > 36) return Infinity
+  const aspect = tunnelLight(f.time, f.traffic, inbound, f.truck)
+  if (aspect === 'green' || (aspect === 'amber' && distance < car.speed ** 2 / (2 * decel))) return Infinity
+  return Math.max(0, distance - 0.65)
+}
+
+function roadPath(car: Vehicle) {
+  const path = trafficLanes[car.trip.lane]
+  return path === trunk && !car.freight ? through : path
+}
+
+// Order can only change at the depot. Let through traffic pass a truck
+// fully in the bay, then reserve space before the lanes come together.
+function nextDriver(traffic: Vehicle[], i: number) {
+  const car = traffic[i]
+  const length = roadPath(car).length
+  let best = length
+  let leader = car
+  for (let j = 0; j < traffic.length; j++) {
+    if (j === i || traffic[j].trip.lane !== car.trip.lane) continue
+    const other = traffic[j]
+    const gap = (other.station - car.station + length) % length
+    if (gap >= best) continue
+    if (car.freight !== other.freight && other.y > 556 && other.y < 580 && other.s < 0) continue
+    leader = other
+    best = gap
+  }
+  return leader
+}
+
 function driver(f: World, i: number, kind: RoadKind, dt: number) {
   const car = f.traffic[i],
-    { path, speed } = routes[i],
+    path = roadPath(car),
+    { speed } = car.trip,
     spec = chassis[kind]
   const heavy = kind === 'bus' || kind === 'timber'
   const decel = serviceBrake(kind)
-  const leader = f.traffic[leaders[i]]
-  const gap =
+  const leader = nextDriver(f.traffic, i)
+  const gap = leader === car ? Infinity :
     (((leader.station - car.station + path.length) % path.length) - car.length - leader.length) * 0.5 - 2.5
   const obstacle = roadblock(f, car, path)
   const walker = f.pilot
@@ -362,7 +391,7 @@ function driver(f: World, i: number, kind: RoadKind, dt: number) {
   // Reserve the full zebra while occupied. A crossing is a brief
   // yield, so a queue here never starts a boarding animation.
   if (
-    (path === town || path === outbound) &&
+    path === east &&
     Math.abs(car.y - zebra.y) < 4 &&
     (zebra.x - car.x) * car.c > 0 &&
     f.staff?.some(usingZebra)
@@ -405,7 +434,13 @@ function driver(f: World, i: number, kind: RoadKind, dt: number) {
     car.pitchRate -= Math.min(1.2, car.speed * 0.14)
     car.speed = 0
   }
-  const space = Math.min(obstacle, available, pedestrian, gap + leader.speed ** 2 / (2 * decel))
+  const gate = car.y > 565 ? signalDistance(f, car, decel) : Infinity
+  // A receiving stop uses the existing crew visit. Traffic waiting at
+  // either signal must stay in the cab, even if a convoy is delayed.
+  if (car.y < 520) car.received = false
+  const unloading = car.freight && !car.received && car.s < 0 && car.y > warehouse.y - 1 && car.y < 600
+  const bay = unloading ? Math.max(0, car.y - warehouse.y) : Infinity
+  const space = Math.min(gate, bay, obstacle, available, pedestrian, gap + leader.speed ** 2 / (2 * decel))
   const stop = space < 0.18
   const desired = stop
     ? 0
@@ -421,11 +456,13 @@ function driver(f: World, i: number, kind: RoadKind, dt: number) {
   // brakes for their whole round trip, including the walk with doors shut.
   const visiting = car.waiting >= trafficWait && car.waiting < trafficWait + visitDuration
   const clear =
+    ((car.y < 530 && gap > 0.18) || (unloading && bay < 0.18)) &&
     available === Infinity &&
     pedestrian === Infinity &&
     Math.abs(car.y - bridge.y) > 28 &&
     Math.abs(car.slope) < 0.02
   car.waiting = (stop && clear && car.speed === 0) || visiting ? car.waiting + dt : 0
+  if (unloading && car.waiting >= trafficWait + visitDuration) car.received = true
   car.door = visit(car.waiting - trafficWait)?.open ?? 0
 
   // Pure pursuit from the rear axle. Small lookahead at low speeds gives
@@ -437,11 +474,11 @@ function driver(f: World, i: number, kind: RoadKind, dt: number) {
     [u, v] = path[(j + 1) % path.length]
   let dx = x + (u - x) * t - car.x + spec.rear * car.c,
     dy = y + (v - y) * t - car.y + spec.rear * car.s
-  // Round the target over 15 m on either side. Without this the
-  // long front overhang swings into oncoming traffic at corner exit.
+  // Smooth the target over one wheelbase. A wider average clips the
+  // verge on the approach bends and cuts inside the turning head.
   if (kind === 'bus') {
-    const [a, b] = path[(j + path.length - 30) % path.length]
-    const [l, r] = path[(j + 30) % path.length]
+    const [a, b] = path[(j + path.length - 11) % path.length]
+    const [l, r] = path[(j + 11) % path.length]
     dx += (a + l - 2 * x) * 0.18
     dy += (b + r - 2 * y) * 0.18
   }
@@ -482,43 +519,31 @@ function driver(f: World, i: number, kind: RoadKind, dt: number) {
 }
 
 export function updateTraffic(f: World, dt: number) {
-  for (let i = 0; i < routes.length; i++) {
-    const { path, start, kind, speed } = routes[i]
+  for (let i = 0; i < f.traffic.length; i++) {
     const car = f.traffic[i]
+    const { start, kind, speed } = car.trip
+    const path = roadPath(car)
     if (!dt) {
       place(car, path, (start + f.time * speed) * 2)
-      car.speed = kind === 'launch' ? speed : Math.min(speed, cornerLimit(car, path, kind))
+      car.speed = Math.min(speed, cornerLimit(car, path, kind))
       car.pace = car.speed / speed
-    } else if (kind === 'launch') {
-      const dx = f.x - car.x,
-        dy = f.y - car.y,
-        ahead = dx * car.c + dy * car.s
-      const pace =
-        f.z < car.z + car.height + 3 && ahead > 0 && Math.abs(dx * car.s - dy * car.c) < 5
-          ? Math.max(0, (ahead - car.length * 0.5 - 6) / 8)
-          : 1
-      car.pace = Math.min(1, pace, car.pace + dt * 0.66)
-      car.speed = car.pace * speed
-      place(car, path, car.station + car.speed * dt * 2)
     } else driver(f, i, kind, dt)
 
-    // Signal a turn at an actual junction before decelerating, and
-    // cancel once the rear axle clears it. No flashing on winding roads.
-    if (path === town || path === outbound) {
-      const i = Math.floor(car.station)
-      const ahead = path[(i + Math.ceil(car.length + Math.max(0, car.speed) * 3 + 8)) % path.length]
-      const along = (ahead[0] - car.x) * car.c + (ahead[1] - car.y) * car.s
-      const across = (ahead[1] - car.y) * car.c - (ahead[0] - car.x) * car.s
-      // Half-metre route samples can straddle the threshold on successive
-      // ticks. Wait for a straighter line before cancelling the signal.
-      const turning = Math.abs(across) > along * (car.signal ? 0.1 : 0.16) || Math.abs(car.steer) > 0.11
-      car.signal = car.y < 145 && turning ? (path === town ? 1 : -1) : 0
+    // Signal only the turn into a terminal loop, never the gentle bend
+    // along Main Street. Cancel on the way out of the turning head.
+    if(path===east) {
+      const ahead=path[(Math.floor(car.station)+Math.ceil(car.length+Math.max(0,car.speed)*3+8))%path.length]
+      car.signal = (ahead[0]<112 && car.c<0) || (ahead[0]>583 && car.c>0) ? -1 : 0
+    }
+    if (car.freight) {
+      const pullingIn = car.s < 0 && car.y > 579 && car.y < 608
+      const pullingOut = car.s < 0 && car.received && car.y > 532 && car.y < 567
+      car.signal = pullingIn ? 1 : pullingOut ? -1 : 0
     }
     car.slope = 0
     car.lift = 0
     car.dirt = false
-    if (kind === 'launch') car.z = -1
-    else if (path === trunk && Math.abs(car.y - bridge.y) < 28) {
+    if ((path === trunk || path === through) && Math.abs(car.y - bridge.y) < 28) {
       const { rear, front } = chassis[kind]
       const back = ground(car.x - rear * car.c, car.y - rear * car.s)
       const nose = ground(car.x + front * car.c, car.y + front * car.s)
@@ -526,9 +551,8 @@ export function updateTraffic(f: World, dt: number) {
       car.z = ground(car.x, car.y) + 0.028
       car.lift = back + rear * car.slope + 0.028 - car.z
     } else {
-      const urban = path === town || path === outbound
-      car.dirt = !urban && (path !== east || !onStreet(car.x, car.y))
-      car.z = urban ? 0.065 : 0.025
+      car.dirt = car.y < tunnel.end && !onStreet(car.x, car.y)
+      car.z = car.y >= 532 && !car.dirt ? 0.034 : 0.025
     }
   }
 }

@@ -16,8 +16,11 @@ test('people, grazing cattle, birds and traffic leave visible pixels throughout 
     const renderer = createRenderer(gl)
     const f = initialFlight()
     Object.assign(f, { x: 82, y: 0, z: 154, grounded: false })
-    const worker = f.staff.find((a) => a.index === 10)
-    const car = f.traffic.find((a) => a.kind === 'car')
+    // Bring Kit out of Dispatch and stand on the empty apron for this shot.
+    const worker = f.staff.find((a) => a.profile.id === 'kit')
+    Object.assign(worker, { trip: undefined, z: 0 })
+    const { createTraffic } = await import('/src/games/chopperValley/traffic.ts')
+    const [car] = createTraffic([{ lane: 'east', kind: 'car', start: 0, speed: 7 }])
     const flock = f.wildlife.flocks[0]
     const herd = f.wildlife.herds[0]
     const bird = flock.birds[0],

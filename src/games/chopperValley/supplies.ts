@@ -2,7 +2,7 @@ import { roadFrame } from './roadFrame.ts'
 import type { Flight } from './flight.ts'
 import { ease } from './gait.ts'
 import { footing } from './traversal.ts'
-import { visitDuration } from './boarding.ts'
+import { deliverySurface } from './consignments.ts'
 
 type Action = 'pack' | 'take' | 'pick' | 'put' | 'load' | 'unload'
 type Transfer = {
@@ -15,13 +15,24 @@ type Transfer = {
   time: number
 }
 
-// One physical bag per flight, initially on the apron beside the starting pad.
+// The grips sit at the same span on all three parcels. Their shells
+// change, but the pick, stow and set-down all use the same hand targets.
+export const parcels = {
+  relay: { name: 'yellow case', label: 'Relay', color: 0xffc43a },
+  filters: { name: 'filter carton', label: 'Filters', color: 0x4c9bb4 },
+  shears: { name: 'toolbox', label: 'Tools', color: 0xdb5536 },
+}
+export type Parcel = keyof typeof parcels
+
 export function medicalBag(start = { x: 0, y: 0, z: 0 }) {
   return {
     x: start.x + 5,
     y: start.y + 2.4,
     z: start.z,
     yaw: 0,
+    freight: null as Parcel | null,
+    shelf: 0,
+    delivered: false,
     place: 'ground' as 'ground' | 'hands' | 'aboard' | 'truck',
     transfer: null as Transfer | null,
   }
@@ -31,8 +42,9 @@ export function medicalBag(start = { x: 0, y: 0, z: 0 }) {
 export function bagAction(f: Flight): Action | undefined {
   const p = f.pilot,
     bag = f.kit
-  if (p.mode !== 'walking' || p.travel.mode !== 'ground' || bag.transfer) return
+  if (p.mode !== 'walking' || p.travel.mode !== 'ground' || bag.transfer || bag.delivered) return
   if (bag.place === 'ground') {
+    if (bag.shelf && !f.rooms?.contains(bag.x,bag.y,bag.z)) return
     if (Math.abs(p.z - bag.z) < 0.24 && Math.hypot(bag.x - p.x, bag.y - p.y) < 1.42) return 'pick'
     return
   }
@@ -49,7 +61,9 @@ export function bagAction(f: Flight): Action | undefined {
     dy = p.y - f.y
   const along = dx * Math.cos(f.yaw) + dy * Math.sin(f.yaw)
   const across = dy * Math.cos(f.yaw) - dx * Math.sin(f.yaw)
-  if (Math.abs(f.z - p.z) < 0.29 && Math.hypot(along + 0.95, Math.abs(across) - 1.72) < 1.55) {
+  // As with passengers, never lock the pilot into a door animation
+  // during the brief window to regain control at flight RPM.
+  if (f.grounded && !f.unattended && Math.abs(f.z - p.z) < 0.29 && Math.hypot(along + 0.95, Math.abs(across) - 1.72) < 1.55) {
     if (bag.place === 'hands') return 'load'
     // Keep the cockpit action at the step. Take the kit out at the rear slider.
     if (along < -1.08) return 'unload'
@@ -62,13 +76,21 @@ export function startTransfer(f: Flight, action: Action) {
     bag = f.kit
   let { x, y, yaw } = p
   let side = 1
+  const bench=action==='put' && deliverySurface(f)
   if (action === 'pick') {
-    yaw = Math.atan2(bag.y - y, bag.x - x)
+    yaw = bag.shelf ? bag.yaw : Math.atan2(bag.y - y, bag.x - x)
     // An end-on approach needs room between the leading boot and
     // the near handle as the pilot turns the bag across the body.
-    const space = 0.48 + 0.076 * ease(Math.abs(Math.sin(yaw - bag.yaw)) / 0.5)
+    const space = bag.shelf ? .651 : 0.48 + 0.076 * ease(Math.abs(Math.sin(yaw - bag.yaw)) / 0.5)
     x = bag.x - space * Math.cos(yaw)
     y = bag.y - space * Math.sin(yaw)
+  } else if (bench) {
+    const b = bench
+    yaw = b.yaw
+    x = b.x - .651 * Math.cos(yaw)
+    y = b.y - .651 * Math.sin(yaw)
+    if (footing(f,x,y,p.z) === undefined) return false
+    Object.assign(bag,{x:b.x,y:b.y,z:b.z,shelf:b.shelf,yaw})
   } else if (action === 'put') {
     const c = Math.cos(yaw),
       s = Math.sin(yaw)
@@ -81,7 +103,7 @@ export function startTransfer(f: Flight, action: Action) {
         const floor = footing(f, a + i * c - j * s, b + i * s + j * c, z)
         if (floor === undefined || Math.abs(floor - z) > 0.055) return false
       }
-    Object.assign(bag, { x: a, y: b, z, yaw })
+    Object.assign(bag, { x: a, y: b, z, yaw, shelf: 0 })
   } else if (action === 'pack' || action === 'take') {
     const d = f.truck
     yaw = Math.atan2(d.s, d.c)
@@ -94,7 +116,6 @@ export function startTransfer(f: Flight, action: Action) {
       s = Math.sin(f.yaw)
     side = (y - f.y) * c - (x - f.x) * s > 0 ? 1 : -1
     if (f.rider && f.rider.mode !== 'riding' && f.rider.side === side) return false
-    if (p.passengers < visitDuration && p.passengerSide === side) return false
     x = f.x - 0.95 * c - side * 1.72 * s
     y = f.y - 0.95 * s + side * 1.72 * c
     yaw = f.yaw - (side * Math.PI) / 2
@@ -121,5 +142,5 @@ export function sliderOpen(bag: Flight['kit']) {
 // A packed kit weighs a quarter of one passenger. The collective mark
 // and actual lift use the same weight, independently of occupied seats.
 export const payload = (f: Flight, passengers: number) =>
-  Math.max(0, passengers - Number(!!f.pilot.visitor), Number(f.rider?.mode === 'riding')) +
+  Math.max(0, passengers, Number(f.rider?.mode === 'riding')) +
   (f.kit.place === 'aboard' ? 0.25 : 0)

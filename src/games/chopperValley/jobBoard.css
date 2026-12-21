@@ -1,0 +1,294 @@
+.game-dialog.valley-book {
+  position: absolute;
+  z-index: 10;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  background: #091c20ad;
+  padding: clamp(8px, 3vh, 28px);
+  color: #192e2c;
+  font:
+    500 15px/1.44 system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.valley-book section {
+  background: #fff6df;
+  border-radius: 12px;
+  width: min(840px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  scrollbar-color: #b2a88b #efe4c8;
+  scrollbar-width: thin;
+  box-shadow: 0 16px 44px #03120f47;
+}
+.valley-book button {
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.valley-book button:focus {
+  outline: 3px solid #d87317;
+  outline-offset: 3px;
+}
+.valley-book[data-input-method='pointer'] button:focus:not(:focus-visible) {
+  outline: none;
+}
+.valley-book-head,
+.valley-order-title,
+.valley-order-route,
+.valley-order-task,
+.valley-book-buttons,
+.valley-book-buttons button,
+.valley-ledger h3 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.valley-book-head {
+  background: #173d38;
+  color: #fff6df;
+  padding: 13px clamp(15px, 3vw, 30px);
+  gap: 18px;
+}
+.valley-book-head span,
+.valley-ledger h4 {
+  text-transform: uppercase;
+  font-weight: 800;
+  letter-spacing: 0.13em;
+  font-size: 12px;
+  margin: 0;
+}
+.valley-book-head span {
+  color: #ffca72;
+  margin-right: auto;
+}
+.valley-book-head button {
+  display: grid;
+  place-items: center;
+  min-height: 30px;
+}
+.valley-book-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(265px, 36%);
+}
+.valley-orders,
+.valley-ledger {
+  padding: clamp(18px, 3vw, 30px);
+}
+.valley-orders {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  align-items: flex-start;
+}
+.valley-orders h2 {
+  font:
+    700 clamp(28px, 4.5vh, 37px) / 1.07 Georgia,
+    serif;
+  letter-spacing: -0.035em;
+  margin: 0 0 3px;
+}
+.valley-orders p,
+.valley-ledger p {
+  margin: 0;
+}
+.valley-orders button.valley-order {
+  display: grid;
+  gap: 7px;
+  width: 100%;
+  text-align: left;
+  padding: 14px 17px;
+  background: #f4e9cc;
+  border-radius: 6px;
+}
+.valley-orders button.valley-order[aria-pressed='true'],
+.valley-orders .valley-order:hover:not(:disabled) {
+  background: #fffdf5;
+}
+.valley-order:disabled {
+  cursor: default;
+  color: #4d655e;
+}
+.valley-order-title {
+  justify-content: space-between;
+  font-size: 18px;
+}
+.valley-order-title strong {
+  color: #13624b;
+  white-space: nowrap;
+}
+.valley-order-route {
+  font-size: 13px;
+  color: #546358;
+  font-weight: 700;
+}
+.valley-order-task {
+  margin-top: 4px;
+  font-size: 14px;
+  color: #16624f;
+  font-weight: 750;
+}
+.valley-order svg {
+  flex-shrink: 0;
+}
+.valley-book-buttons {
+  margin-top: auto;
+  flex-wrap: wrap;
+}
+.valley-book-buttons button {
+  font-weight: 750;
+  padding: 11px 15px;
+  border-radius: 6px;
+}
+.valley-book-buttons button:hover {
+  background: #efe2c7;
+}
+.valley-book-buttons .valley-accept {
+  color: #fff9de;
+  background: #175247;
+}
+.valley-book-buttons .valley-accept:hover {
+  background: #297465;
+}
+.valley-ledger {
+  background: #efe4c8;
+  font-size: 14px;
+}
+.valley-ledger h3 {
+  margin: 0;
+  font-weight: 750;
+  font-size: 16px;
+}
+.valley-ledger h4 {
+  color: #55665a;
+}
+.valley-ledger dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 0;
+  margin: 10px 0 18px;
+}
+.valley-ledger dd {
+  text-align: right;
+  margin: 0;
+}
+.valley-ledger dt:last-of-type,
+.valley-ledger dd:last-of-type {
+  font-weight: 800;
+  padding-top: 6px;
+  border-top: 1px solid #203d3642;
+}
+.valley-ledger p {
+  color: #526155;
+  font-size: 13px;
+}
+.valley-ledger-fuel {
+  margin-top: 15px;
+}
+.valley-book [data-debt='true'],
+.valley-book [data-low='true'],
+.valley-book [role='alert'] {
+  color: #983c18;
+}
+@media (max-height: 570px) {
+  .valley-orders,
+  .valley-ledger {
+    padding: 16px;
+  }
+  .valley-book-head {
+    padding-block: 5px;
+  }
+  .valley-orders {
+    gap: 11px;
+    font-size: 14px;
+  }
+  .valley-order-title {
+    font-size: 16px;
+  }
+  .valley-ledger dl {
+    margin-block: 4px 9px;
+    gap: 2px;
+  }
+  .valley-orders button.valley-order {
+    padding: 10px 12px;
+    gap: 4px;
+  }
+}
+@media (max-height: 465px) and (min-width: 575px) {
+  .game-dialog.valley-book {
+    padding: 6px;
+  }
+  .valley-book-grid {
+    grid-template-columns: 1fr minmax(225px, 37%);
+  }
+  .valley-book-head {
+    padding-block: 2px;
+    font-size: 13px;
+  }
+  .valley-orders,
+  .valley-ledger {
+    padding: 11px 14px;
+    font-size: 13px;
+  }
+  .valley-orders {
+    gap: 8px;
+  }
+  .valley-orders h2 {
+    font-size: 24px;
+    margin: 0;
+  }
+  .valley-order-title {
+    font-size: 15px;
+  }
+  .valley-orders button.valley-order {
+    padding: 8px;
+    gap: 3px;
+  }
+  .valley-book-buttons button {
+    padding: 8px 12px;
+  }
+  .valley-order-task {
+    font-size: 13px;
+    margin-top: 1px;
+  }
+  .valley-book-buttons {
+    position: sticky;
+    bottom: 4px;
+    background: #fff6df;
+    box-shadow: 0 0 0 4px #fff6df;
+  }
+  .valley-ledger h3 {
+    font-size: 14px;
+  }
+  .valley-ledger dl {
+    margin: 3px 0 7px;
+    gap: 1px 0;
+  }
+  .valley-ledger dt:last-of-type,
+  .valley-ledger dd:last-of-type {
+    padding-top: 2px;
+  }
+  .valley-ledger-fuel {
+    margin-top: 6px;
+  }
+  .valley-ledger p {
+    font-size: 12px;
+  }
+}
+@media (max-width: 574px) {
+  .valley-book-grid {
+    grid-template-columns: 1fr;
+  }
+  .valley-book-head {
+    gap: 10px;
+    font-size: 13px;
+  }
+  .valley-book-head span {
+    font-size: 10px;
+  }
+}

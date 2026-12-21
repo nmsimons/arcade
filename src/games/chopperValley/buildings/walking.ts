@@ -1,4 +1,4 @@
-import { buildings } from './inventory.ts'
+import { type Envelope, type Lot } from './inventory.ts'
 import { floorPlan, type Floor, type Rect, type XY } from './interiors.ts'
 
 const radius = 0.305,
@@ -57,11 +57,16 @@ export function navigation(f: Floor) {
     rows = Math.ceil((bottom - top) / step) + 1
   const point = (i: number) => ({ x: left + (i % cols) * step, y: top + Math.floor(i / cols) * step })
   const cells = Uint8Array.from({ length: cols * rows }, (_, i) => Number(clear(point(i))))
-  function route(start: XY, target: XY, limit = 0.38) {
+  function route(start: XY, target: XY, limit = 0.38, avoid?: XY) {
+    // Reuse the floor grid for a passing encounter. The extra occupant
+    // affects this one path only and never enters the storey cache.
+    const guest = avoid && { ...avoid, w:.96, d:.96 }
+    const obstacles = guest ? [...blocks, guest] : blocks
+    const open = (cell: number) => cells[cell] && (!guest || !inBox(point(cell),guest,radius))
     if (!clear(start)) return []
     // A visit to another room should not take a shortcut via the yard.
     const stayInside = inside(f, start) && inside(f, target)
-    if (clear(target) && segmentClear(start, target, blocks)) return [target]
+    if (clear(target) && segmentClear(start, target, obstacles)) return [target]
     const from = new Int32Array(cells.length).fill(-1),
       queue = new Int32Array(cells.length)
     let head = 0,
@@ -73,7 +78,7 @@ export function navigation(f: Floor) {
     for (let x = ix - 1; x <= ix + 1; x++)
       for (let y = iy - 1; y <= iy + 1; y++) {
         const i = y * cols + x
-        if (cells[i] && (!stayInside || inside(f, point(i))) && segmentClear(start, point(i), blocks)) {
+        if (open(i) && (!stayInside || inside(f, point(i))) && segmentClear(start, point(i), obstacles)) {
           queue[end++] = i
           from[i] = i
         }
@@ -89,7 +94,7 @@ export function navigation(f: Floor) {
       }
       for (const j of [i - 1, i + 1, i - cols, i + cols]) {
         if (
-          !cells[j] ||
+          !open(j) ||
           from[j] !== -1 ||
           Math.abs((j % cols) - (i % cols)) > 1 ||
           (stayInside && !inside(f, point(j)))
@@ -101,7 +106,7 @@ export function navigation(f: Floor) {
     }
     if (best < 0) return []
     const nodes = []
-    if (clear(target) && segmentClear(point(best), target, blocks)) nodes.push(target)
+    if (clear(target) && segmentClear(point(best), target, obstacles)) nodes.push(target)
     for (let i = best; ; i = from[i]) {
       nodes.push(point(i))
       if (i === from[i]) break
@@ -109,7 +114,7 @@ export function navigation(f: Floor) {
     const path: XY[] = []
     let anchor = start
     while (nodes.length) {
-      const n = nodes.findIndex((q) => segmentClear(anchor, q, blocks))
+      const n = nodes.findIndex((q) => segmentClear(anchor, q, obstacles))
       if (n === -1) return []
       anchor = nodes[n]
       path.push(anchor)
@@ -117,19 +122,19 @@ export function navigation(f: Floor) {
     }
     return path
   }
-  return { floor: f, clear, route }
+  return { floor: f, clear, route, direct: (a: XY,b: XY) => segmentClear(a,b,blocks), across: (a: XY,b: XY) => segmentClear(a,b,f.walls) }
 }
 export function landing(f: Floor, dir: number) {
   const stair = f.stair!
   return { x: stair.x, y: dir * (stair.d / 2 + 0.6) }
 }
 export type Storey = ReturnType<typeof navigation>
-export function buildingWalk(id: Floor['id']) {
+export function buildingWalk(id: Floor['id'], envelope?: Envelope) {
   const floors = new Map<number, Storey>()
   return (index: number) => {
     let storey = floors.get(index)
     if (!storey) {
-      storey = navigation(floorPlan(id, index))
+      storey = navigation(floorPlan(id, index, envelope))
       floors.set(index, storey)
     }
     return storey
@@ -150,8 +155,18 @@ export function walker(storey: Storey, start: XY = storey.floor.entry) {
 }
 export type Walker = ReturnType<typeof walker>
 export type Site = ReturnType<typeof buildingWalk>
+// Visitors and the pilot share the same doors, obstacles and stair landings.
+const entrances = new WeakMap<Lot, Site>()
+export function walkAt(lot: Lot) {
+  let site = entrances.get(lot)
+  if (!site) {
+    site = buildingWalk(lot.id, lot.envelope)
+    entrances.set(lot, site)
+  }
+  return site
+}
 export function goTo(site: Site, p: Walker, target: XY, level = p.level, limit = 0.38) {
-  if (p.climb || level < 0 || level >= buildings[site(0).floor.id].floors) return false
+  if (p.climb || level < 0 || level >= site(0).floor.floors) return false
   const { route, floor } = site(p.level)
   const dir = Math.sign(level - p.level)
   const path = dir ? route(p, landing(floor, dir)) : route(p, target, limit)
@@ -196,7 +211,7 @@ export function advanceWalker(site: Site, p: Walker, seconds: number, manual?: X
           dir &&
           Math.abs(p.y - landing(f, dir).y) < 0.36 &&
           p.level + dir >= 0 &&
-          p.level + dir < buildings[f.id].floors
+          p.level + dir < f.floors
         ) {
           p.x = f.stair.x
           p.climb = dir

@@ -555,5 +555,25 @@ export const buildings = {
   ),
 } as const
 export type BuildingId = keyof typeof buildings
+export type Pane = { x: number; y: number; z: number; turn: number; w: number; h: number }
+export type ServiceBay = { x: number; width: number; height: number; doorX: number; doorWidth: number; panel: number }
+export type Envelope = Pick<Building, 'width' | 'depth' | 'eaves'> & {
+  windows?: Pane[]
+  shop?: { half: number; pull: number }
+  veranda?: boolean
+  floors?: number
+  shutter?: ServiceBay
+  rearX?: number
+  use?: 'watch' | 'hoist' | 'pilot' | 'freight' | 'signal'
+}
+export type Lot = {
+  id: BuildingId
+  x: number
+  y: number
+  z: number
+  turn: number
+  metal?: number
+  envelope?: Envelope
+}
 export type Building = (typeof buildings)[BuildingId]
 export const buildingIds = Object.keys(buildings) as BuildingId[]

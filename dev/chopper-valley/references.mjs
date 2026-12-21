@@ -7,7 +7,6 @@ import { pilotId } from '../../src/games/chopperValley/pilot.ts'
 import { traveller } from '../../src/games/chopperValley/crew.ts'
 import { cattleModels, drawCattle } from '../../src/games/chopperValley/cattle.ts'
 import { vehicle, timber, utility } from '../../src/games/chopperValley/vehicles.ts'
-import { fleet } from '../../src/games/chopperValley/valley.ts'
 import { measure } from '../../src/games/chopperValley/buildings/models.ts'
 
 export function references() {
@@ -23,12 +22,11 @@ export function references() {
   add('Car', (m) => vehicle(m, 4, 0xb95436))
   add('Utility', (m) => utility(m, -12))
   add('Log truck', (m) => timber(m))
-  for (const [name, size] of [
-    ['Ambulance', 5.8],
-    ['Fire engine', 6.6],
-    ['Bus', 10.4],
+  for (const [name, length, color] of [
+    ['Ambulance', 5.8, 0x268476],
+    ['Fire engine', 6.6, 0xc64327],
+    ['Bus', 10.4, 0xe69621],
   ]) {
-    const { length, color } = fleet.find((v) => v.length === size)
     add(name, (m) => vehicle(m, length, color))
   }
   add('Helicopter', (m) => {

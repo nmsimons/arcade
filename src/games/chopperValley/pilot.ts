@@ -1,19 +1,20 @@
 import { collapseTime } from './parachute.ts'
 import { fromPump, handleHose, reach } from './hose.ts'
+import { helpHiker } from './rescue.ts'
 import { traceLine } from './abseil.ts'
 import { outdoorPose } from './traversalPose.ts'
 import { moveRopes } from './swing.ts'
 import { wetSteps } from './swim.ts'
 import { scramble, faceSlope } from './scramble.ts'
 import { attach, atLine, catchHoist, releaseLine, rig, rappel, type Rappel } from './rappel.ts'
-import { handlePassenger, updatePassenger } from './passenger.ts'
+import { assistPassenger, handlePassenger, updatePassenger } from './passenger.ts'
 import { updateTruck } from './pickup.ts'
 import { bagAction, startTransfer, transferDuration } from './supplies.ts'
 import type { Flight, Controls } from './flight.ts'
 import { clearSolids, pilotPassage } from './pilotClearance.ts'
-import { pads, displayDepth, nearbyPost, nearbyTrees, verandaCorner } from './valley.ts'
+import { displayDepth, nearbyPost, nearbyTrees, verandaCorner } from './valley.ts'
 import { checkStride, footing, stepOff, strideRoom, trunkClearance, traversal, traverse } from './traversal.ts'
-import { cross, returnStart, visitDuration } from './boarding.ts'
+import { cross } from './boarding.ts'
 import { ease } from './gait.ts'
 import {
   balance,
@@ -65,11 +66,7 @@ export function pilot(floor?: (x: number, y: number) => number) {
     focus: 0,
     feedback: '',
     messageUntil: 0,
-    lastStop: -1,
-    passengers: visitDuration,
-    cabinLoad: 0,
-    visitor: null as null | { x: number; y: number; z: number; yaw: number; clock: number; side: number },
-    passengerSide: -1,
+    ballast: 0,
   }
 }
 
@@ -161,7 +158,7 @@ function stepAround(
   if (!f.rooms?.cut && p.mode === 'walking') {
     const corner = !f.region && p.z < 0.36 && verandaCorner(p.x, p.y)
     if (corner) avoid(corner.x, corner.y, 0.579, 0)
-    const post = !f.region && nearbyPost(p.x, p.y, p.z)
+    const post = !f.region && nearbyPost(p.x, p.y, p.z, f.training)
     if (post) avoid(post.x, post.y, 0.591 + post.w, post.w + 0.112)
     for (const tree of (f.region?.nearbyTrees ?? nearbyTrees)(p.x, p.y)) {
       // The grip solved both shoulders against the fork. Do not also
@@ -359,11 +356,15 @@ function handleBag(f: Flight, input: Controls, dt: number) {
   p.travel.crouch *= Math.exp(-dt / 0.084)
   t.elapsed += dt
   if (!t.time && !lineUp(f, t, dt)) {
-    if (t.elapsed > 2.25 || input.walk?.drop) bag.transfer = null
+    if (t.elapsed > 2.25 || input.walk?.drop) {
+      if (t.action === 'put') bag.shelf = 0
+      bag.transfer = null
+    }
     return true
   }
   t.time += dt
   if (t.time >= transferDuration(t)) {
+    if (t.action === 'pick') bag.shelf = 0
     bag.place =
       t.action === 'pack' ? 'truck' : t.action === 'load' ? 'aboard' : t.action === 'put' ? 'ground' : 'hands'
     bag.transfer = null
@@ -380,35 +381,16 @@ export function updatePilot(f: Flight, input: Controls, dt: number, passengers: 
   if (t.releasedCanopy && (t.releasedCanopy.age += dt) >= collapseTime) t.releasedCanopy = null
   t.canopyView = Math.max(0, Math.min(1, t.canopyView + (t.parachute ? dt / 0.61 : -dt / 1.24)))
   updatePassenger(f, dt)
-  p.cabinLoad = passengers
+  p.ballast = passengers
   const parked = f.grounded && !f.bouncing && !f.crash && f.lever < 0.45 && Math.hypot(f.vx, f.vy) < 0.1
-  // Only an occupied rear cabin gets a stop. Leave the opposite doorway
-  // available for the player. Never hold a flying aircraft for an animation.
-  if (p.visitor) p.visitor.clock = Math.min(returnStart, p.visitor.clock + dt)
-  if (!parked || !passengers || f.rider) {
-    const age = Math.min(p.passengers, visitDuration - p.passengers)
-    if (age > 1.42) {
-      // A crew member already clear of the cabin stays on the pad if
-      // the aircraft departs early. Keep walking away from the skid.
-      p.visitor = { x: f.x, y: f.y, z: f.z, yaw: f.yaw, clock: Math.max(cross, age), side: p.passengerSide }
-    }
-    p.passengers = visitDuration
-  } else if (
-    !p.visitor &&
-    !f.kit.transfer &&
-    p.lastStop !== f.touchdown &&
-    f.time - f.touchdown >= 2 &&
-    (f.region?.pads ?? pads).some(
-      (site) => Math.abs(site.z - f.z) < 0.3 && Math.hypot(site.x - f.x, site.y - f.y) < 4,
-    )
-  ) {
-    p.lastStop = f.touchdown
-    p.passengerSide = -p.side
-    p.passengers = 0
-  } else p.passengers = Math.min(visitDuration, p.passengers + dt)
 
   if (p.mode === 'walking') {
     if (f.time >= p.messageUntil) p.feedback = ''
+    const guest = f.rider
+    if (guest?.mode === 'coming' && guest.assist?.ready &&
+        (Math.hypot(input.walk?.x ?? 0,input.walk?.y ?? 0) > .2 || input.vehicle || input.walk?.jump)) guest.assist = undefined
+    if (guest?.assist && assistPassenger(f, dt, lineUp)) return
+    if (f.day && helpHiker(f,input,dt)) return
     if (input.inspecting && t.mode === 'ground') {
       // Plant immediately, even mid-sprint. Don't bank an action for
       // when the trigger comes back up. The rest of the world keeps going.
@@ -434,6 +416,7 @@ export function updatePilot(f: Flight, input: Controls, dt: number, passengers: 
         input = { ...input, walk: { x: 0, y: 0 } }
       else p.travel.releaseLine = false
     }
+    if (input.interact && handlePassenger(f)) return
     if (handleHose(f, !!input.interact, dt, lineUp)) return
     if (f.hose.place === 'pump' && handleBag(f, input, dt)) return
     if (f.kit.place === 'hands' || f.hose.place === 'hands') {
@@ -449,7 +432,6 @@ export function updatePilot(f: Flight, input: Controls, dt: number, passengers: 
     p.mode = 'approaching'
     return
   }
-  if (input.interact && handlePassenger(f)) return
   if (updateTruck(f, input, dt, lineUp)) return
   if (p.mode !== 'walking') p.travel.held = !!input.walk?.jump
   if (door && p.mode === 'seated') {

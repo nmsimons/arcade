@@ -1,5 +1,6 @@
 import type { Point } from './flight.ts'
 import { extent, creek, bank } from './relief.ts'
+import { mouth } from './canyon.ts'
 
 type Boulder = {
   x: number
@@ -13,12 +14,13 @@ type Boulder = {
 type Grass = { x: number; y: number; r: number; seed: number }
 
 // Project onto the same triangles the boots are drawn against.
-function triangle(x: number, y: number, a: Point, b: Point, c: Point) {
+export function triangle(x: number, y: number, a: Point, b: Point, c: Point) {
   const u = b[0] - a[0],
     v = b[1] - a[1],
     p = c[0] - a[0],
     q = c[1] - a[1]
   const det = u * q - v * p
+  if (Math.abs(det) < 1e-9) return -Infinity
   const s = ((x - a[0]) * q - (y - a[1]) * p) / det
   const t = ((y - a[1]) * u - (x - a[0]) * v) / det
   return s >= -1e-6 && t >= -1e-6 && s + t <= 1.000001
@@ -81,6 +83,7 @@ export function riverbed(damX: number, bridgeX: number, random: (() => number) &
           b.base.push([u + dx, v + dy, outer - 0.027])
           b.rim.push([u + k * dx, v + k * dy, z - 0.19 * depth + tilt * 0.52 * dy + 0.34 * (outer - shoreZ)])
         }
+        if (u >= mouth - 2) continue
         rocks.push(b)
         for (let j = Math.floor(u - 1.14 * r); j <= Math.floor(u + 1.14 * r); j++)
           (bins[extent + j + 2] ??= []).push(b)
@@ -88,7 +91,8 @@ export function riverbed(damX: number, bridgeX: number, random: (() => number) &
       if (random() < 0.76) {
         const u = x + random(),
           v = creek(u) + side * (bank(u) + random() * 1.7 + 2.1)
-        tufts.push({ x: u, y: v, r: 0.24 + random() * 0.48, seed: random.seed() })
+        const r = 0.24 + random() * 0.48
+        if (u < mouth) tufts.push({ x: u, y: v, r, seed: random.seed() })
         // Preserve the original stream after the tuft's colour and nine blades.
         for (let i = 0; i < 10; i++) random()
       }

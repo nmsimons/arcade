@@ -49,7 +49,7 @@ export function sample(s: Segment, along: number, side: number): XY {
     s.a[1] + t * s.dy + side * (s.start[1] + t * (s.end[1] - s.start[1])),
   ]
 }
-export const town = (x: number, y: number) => x >= -113 && x <= 285 && y >= 1100 && y <= 1340
+export const town = (x: number, y: number) => x >= -113 && x <= 285 && y >= 500 && y <= 740
 export const paved = (kind: RoadKind) => kind === 'highway' || kind === 'street'
 export const marked = (s: Segment) =>
   s.kind === 'highway' || s.name === 'Snowgum Road' || s.name === 'Orchard Bridge'
@@ -164,7 +164,7 @@ for (const j of junctions) {
     })
   }
 }
-for (const y of [1136, 1210, 1320])
+for (const y of [536, 610, 720])
   for (const x of [-87, -28, 57, 144, 207, 255]) {
     const side = x === -28 || x === 144 || x === 255 ? 1 : -1
     fixtures.push({ x, y: y + 4.02 * side, angle: 0, kind: 'lamp', height: 5.38, side })
@@ -172,4 +172,4 @@ for (const y of [1136, 1210, 1320])
 
 // Stripe origins also locate the pedestrian kerb ramps on both sides.
 export const acrossStreet = [-96, 78, 102, 273]
-export const acrossHighway = [1126, 1146, 1200, 1220, 1310, 1330]
+export const acrossHighway = [526, 546, 600, 620, 710, 730]

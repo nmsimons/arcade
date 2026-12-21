@@ -36,12 +36,13 @@ try {
     }
     const renderer = createRenderer(gl, region)
     const rows = []
-    for (const [site, x, y, z, rotation] of [
-      ['Airfield', 0, 0, 145, 0],
-      ['Snowgum Lodge', 4530, 2950, 320, 0],
-      ['Ridge Hut', -4140, 3940, 330, Math.PI],
-      ['Airfield', 0, 0, 320, 0],
+    for (const [id, z, rotation] of [
+      ['base', 145, 0],
+      ['lodge', 320, 0],
+      ['hut', 330, Math.PI],
+      ['base', 320, 0],
     ]) {
+      const { x, y, name: site } = survey.pads.find((pad) => pad.id === id)
       const f = Object.assign(initialFlight(region), { x, y, z, grounded: false })
       const look = flightLook()
       function frame(orbit, tilt) {

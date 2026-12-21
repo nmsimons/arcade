@@ -1,7 +1,8 @@
+import { apron as stageKit } from './helpers/chopper-valley-people.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { initialFlight, neutral, step } from '../src/games/chopperValley/flight.ts'
-import { passengerAction, riderDoor } from '../src/games/chopperValley/passenger.ts'
+import { passengerAction, riderDoor, handleMark } from '../src/games/chopperValley/passenger.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
 import { payload } from '../src/games/chopperValley/supplies.ts'
 
@@ -15,6 +16,7 @@ function tick(f, n = 1, interact = false, passengers = 0) {
 }
 function apron() {
   const f = initialFlight(undefined, 0, true)
+  stageKit(f)
   walk(f, -8.8, -3.5)
   const person = passengerAction(f).person
   assert.equal(person.jacket, 0xff7327)
@@ -22,15 +24,33 @@ function apron() {
   return { person, f }
 }
 
+function openDoor(f) {
+  const r = f.rider
+  const from = r.mode
+  assert.ok(from === 'waiting' || from === 'riding')
+  assert.equal(riderDoor(r), 0)
+  const mark = handleMark(f, r.side)
+  f.pilot.yaw = mark.yaw
+  walk(f,mark.x,mark.y)
+  assert.match(passengerAction(f).label, /^Open door/)
+  tick(f,1,true)
+  for (let n=0;n<90 && r.mode===from;n++) tick(f)
+  assert.equal(r.mode,from==='waiting'?'boarding':'leaving')
+}
+
 test('one person walks to a closed slider, occupies one seat, gets out and stays at the new site', () => {
   const { person, f } = apron()
   const count = f.staff.length
   let opened = false
-  for (let i = 0; i < 620; i++) {
+  for (let i = 0; i < 780; i++) {
     const r = f.rider
     if (r.mode === 'coming') {
       assert.equal(riderDoor(r), 0)
       assert.ok(f.staff.includes(person))
+    } else if (r.mode==='waiting') {
+      assert.ok(f.staff.includes(person))
+      tick(f,180)
+      openDoor(f)
     } else {
       assert.ok(!f.staff.includes(person))
       if (riderDoor(r) > 0) opened = true
@@ -44,8 +64,8 @@ test('one person walks to a closed slider, occupies one seat, gets out and stays
   assert.equal(f.staff.length, count - 1)
   Object.assign(f, { x: 93, y: 22, yaw: 0 })
   walk(f, 91.1, 23.8)
-  assert.equal(passengerAction(f).label, 'Let passenger out')
-  tick(f, 1, true)
+  assert.equal(passengerAction(f),undefined,'the opposite window is not a remote door switch')
+  openDoor(f)
   assert.equal(f.rider.mode, 'leaving')
   tick(f, 95)
   assert.equal(riderDoor(f.rider), 1)
@@ -81,16 +101,19 @@ test('a pilot in the approach path makes the rider wait before opening the door'
   assert.ok(Math.hypot(person.x - f.pilot.x, person.y - f.pilot.y) > 0.7)
   walk(f, 1.7, 0.65)
   tick(f, 390)
+  openDoor(f)
+  tick(f, 180)
   assert.equal(f.rider.mode, 'riding')
   walk(f, -1.58, 1.48)
   tick(f, 1, true)
   assert.equal(f.rider.mode, 'riding')
-  assert.equal(f.pilot.feedback, 'Stand clear of the rear step')
+  assert.equal(passengerAction(f),undefined)
 })
 
 test('a blocked slider sends the passenger around the nose, yielding while the pilot is in the way', () => {
   const f = initialFlight(undefined, 0, true)
   Object.assign(f.truck, { x: -2.74, y: 0, z: 0, c: 0, s: 1 })
+  stageKit(f)
   walk(f, -8.8, -3.5)
   tick(f, 1, true)
   const r = f.rider
@@ -115,22 +138,25 @@ test('a blocked slider sends the passenger around the nose, yielding while the p
     tick(f)
   }
   assert.ok(passed)
+  openDoor(f)
   assert.equal(r.mode, 'boarding')
   tick(f, 180)
   assert.equal(r.mode, 'riding')
   assert.equal(riderDoor(r), 0)
 })
 
-test('the last walking stance survives the step transfer and the glove meets the slider before it moves', async () => {
-  const { riderPose } = await import('../src/games/chopperValley/cabin.ts')
+test('the last walking stance survives the transfer and the pilot meets the slider before it moves', async () => {
+  const { riderPose, tendDoor } = await import('../src/games/chopperValley/cabin.ts')
   const { pilotPose } = await import('../src/games/chopperValley/footwork.ts')
   for (const side of [-1, 1]) {
     const f = initialFlight(undefined, 0, true)
     f.yaw = (side * Math.PI) / 2
+    stageKit(f)
     walk(f, -8.8, -3.5)
     tick(f, 1, true)
     const r = f.rider
     for (let i = 0; i < 550 && r.mode === 'coming'; i++) tick(f)
+    openDoor(f)
     assert.equal(r.mode, 'boarding')
     assert.equal(r.side, side)
     const a = r.person,
@@ -150,10 +176,11 @@ test('the last walking stance survives the step transfer and the glove meets the
       )
     }
     tick(f, 12)
-    const part = riderPose(r)
-    const [x, y, z] = joint(part, part.pose.hand(side))
-    assert.ok(part.pose.gripWeight(side) > 0.99)
+    const pose=pilotPose(f.pilot)
+    tendDoor(f,pose)
+    const [x, y, z] = joint({x:.055,y:side*1.615,yaw:f.pilot.yaw-f.yaw}, pose.hand(-side))
+    assert.ok(pose.gripWeight(-side) > 0.99)
     assert.ok(riderDoor(r) < 0.001)
-    assert.ok(Math.hypot(x + 0.56, side * y - 1.03, z - 1.19) < 0.06)
+    assert.ok(Math.hypot(x + 0.465, side * y - 1.078, z - 1.212) < 0.02)
   }
 })

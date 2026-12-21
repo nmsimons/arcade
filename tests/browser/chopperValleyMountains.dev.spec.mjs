@@ -54,3 +54,45 @@ test('the foreground ridge covers the frame without hiding the aircraft during a
   })
   expect(failures).toEqual([])
 })
+
+test('the skyline stays lit at altitude as the camera tilts below the horizon', async ({ page }) => {
+  await page.route('**/high-ridge', route =>
+    route.fulfill({ contentType: 'text/html', body: '<canvas width="680" height="410"></canvas>' }),
+  )
+  await page.goto('/high-ridge')
+  const result = await page.evaluate(async () => {
+    const { createRenderer } = await import('/src/games/chopperValley/renderer.ts')
+    const { initialFlight } = await import('/src/games/chopperValley/flight.ts')
+    const { framing } = await import('/src/games/chopperValley/view.ts')
+    const canvas = document.querySelector('canvas')
+    const gl = canvas.getContext('webgl2', { alpha: false, antialias: true })
+    const renderer = createRenderer(gl)
+    const strip = new Uint8Array(canvas.width * 32 * 4)
+    const rows = []
+    for (const [x, y, z, bearing] of [[663, 272, 102, 37], [1064, 56, 90, 47]]) {
+      const rotation = bearing * 2 * Math.PI / 64
+      const f = Object.assign(initialFlight(), {
+        x, y, z, grounded: false, yaw: -rotation - Math.PI / 2,
+        vx: -15.84 * Math.sin(rotation), vy: -15.84 * Math.cos(rotation),
+      })
+      // The top ray can hit the valley floor in theory, yet run out
+      // of map first. Previously the clear colour appeared above the rim.
+      for (const degrees of [5, 12, 13, 14, 15, 18, 26, 35]) {
+        const look = { rotation: 0, tilt: 0, elevation: degrees * Math.PI / 180 }
+        const v = framing(f, .72, 1360, 820, true, false, rotation, 0, 0, undefined, look)
+        renderer.draw(f, v)
+        gl.readPixels(0, canvas.height - 32, canvas.width, 32, gl.RGBA, gl.UNSIGNED_BYTE, strip)
+        let black = 0, sky = 0
+        for (let i = 0; i < strip.length; i += 4) {
+          if (strip[i] + strip[i + 1] + strip[i + 2] === 0) black++
+          if (strip[i] > 170 && strip[i + 1] > 203 && strip[i + 2] > 200) sky++
+        }
+        rows.push({ x, degrees, black, sky })
+      }
+    }
+    renderer.dispose()
+    return rows
+  })
+  for (const row of result) expect(row.black, JSON.stringify(row)).toBe(0)
+  expect(result.find(row => row.x === 663 && row.degrees === 14).sky).toBeGreaterThan(1000)
+})

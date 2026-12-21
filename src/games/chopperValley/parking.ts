@@ -1,15 +1,14 @@
 import type { Flight } from './flight.ts'
 import { contact, free } from './vehicleContact.ts'
-import { bays, ground, inTown, streetGround } from './valley.ts'
-import { townPaving, mainStreet } from './townPaving.ts'
+import { bays, ground, streetGround } from './valley.ts'
+import { nearPaving } from './roadSurface.ts'
 
-export function createParking(truck?: ReturnType<typeof import('./pickup.ts').pickup>) {
-  const cars = bays.map((bay) => ({
+export function createParking(truck?: ReturnType<typeof import('./pickup.ts').pickup>, training = false) {
+  const cars = bays.filter((bay)=>training || !bay.training).map((bay) => ({
     ...bay,
-    c: 1,
     s: 0,
-    z: bay.kerb ? 0.064 : bay.color ? 0.007 : 0.01,
-    grade: bay.kerb ? 0.064 : 0,
+    z: bay.tray ? 0.01 : 0.007,
+    grade: 0,
     slope: 0,
     speed: 0,
     slide: 0,
@@ -19,7 +18,7 @@ export function createParking(truck?: ReturnType<typeof import('./pickup.ts').pi
     pitchRate: 0,
     rollRate: 0,
   }))
-  return { cars, moved: [] as typeof cars, mask: 0, truck }
+  return { cars, moved: [] as typeof cars, mask: 0, truck, training }
 }
 export type Parking = ReturnType<typeof createParking>
 export type Parked = Parking['cars'][number]
@@ -31,11 +30,9 @@ function release(f: Flight, car: Parked) {
   f.parking.moved.push(car)
 }
 
-// Keep all four corners on the approach to the shops. The kerb steps
-// up onto the sidewalk and down to the road over a tyre contact patch.
+// Blend onto the crown of the road over a tyre contact patch.
 function tread(x: number, y: number) {
-  if (mainStreet(x, y)) return streetGround(x, y, 0.32) + 0.007
-  if (inTown(x, y) && townPaving(x, y)) return 0.069
+  if (nearPaving(x, y)) return streetGround(x, y, 0.32) + 0.007
   return ground(x, y) + 0.007
 }
 function place(f: Flight, car: Parked, x: number, y: number, c = car.c, s = car.s) {
@@ -143,6 +140,6 @@ export function updateParking(f: Flight, dt: number) {
   for (const car of f.parking.moved) {
     if (car.speed || car.slide || car.spin)
       for (const other of f.parking.cars) if (other !== car) collide(f, car, other)
-    for (const driver of f.traffic) if (driver.kind !== 'launch') collide(f, driver, car)
+    for (const driver of f.traffic) collide(f, driver, car)
   }
 }

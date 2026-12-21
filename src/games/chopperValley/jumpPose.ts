@@ -12,7 +12,7 @@ import {
 } from './footwork.ts'
 import { reachBack } from './ledgeRelease.ts'
 import { ease, plant } from './gait.ts'
-import { naturalGround, onBank } from './valley.ts'
+import { soilUnder, onBank } from './valley.ts'
 
 function cap(height: number, limit: number, band: number) {
   const blend = Math.max(0, band - Math.abs(height - limit))
@@ -56,13 +56,13 @@ export function jumpMotion(p: Flight['pilot'], time: number, vz: number) {
     !p.floor &&
     recover > 0 &&
     onBank(p.x, p.y) &&
-    Math.abs(p.z - distance - naturalGround(p.x, p.y)) < 0.11
+    Math.abs(p.z - distance - soilUnder(p)(p.x, p.y)) < 0.11
   const contactX = p.x + p.vx * untilContact
   const contactY = p.y + p.vy * untilContact
   let camber = 0
   if (shore) {
-    const gx = (naturalGround(contactX + 0.49, contactY) - naturalGround(contactX - 0.49, contactY)) / 0.98
-    const gy = (naturalGround(contactX, contactY + 0.49) - naturalGround(contactX, contactY - 0.49)) / 0.98
+    const gx = (soilUnder(p)(contactX + 0.49, contactY) - soilUnder(p)(contactX - 0.49, contactY)) / 0.98
+    const gy = (soilUnder(p)(contactX, contactY + 0.49) - soilUnder(p)(contactX, contactY - 0.49)) / 0.98
     grade += (gx * Math.cos(p.yaw) + gy * Math.sin(p.yaw) - grade) * recover
     camber = gy * Math.cos(p.yaw) - gx * Math.sin(p.yaw)
   }
@@ -297,11 +297,11 @@ export function jumpMotion(p: Flight['pilot'], time: number, vz: number) {
       if (shore) {
         const forward = finish + still * rest
         const lateral = side * (0.132 - 0.054 * step + 0.018 * still)
-        const contact = naturalGround(
+        const contact = soilUnder(p)(
           contactX + c * forward - s * lateral,
           contactY + s * forward + c * lateral,
         )
-        const dz = contact - naturalGround(contactX, contactY)
+        const dz = contact - soilUnder(p)(contactX, contactY)
         const offset = dz - grade * finish
         foot.clearance += Math.max(-0.44, Math.min(0.44, offset)) * recover * (1 - from)
         foot.camber += (Math.atan(camber / Math.hypot(1, grade)) - boot.camber) * recover

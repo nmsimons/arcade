@@ -1,4 +1,7 @@
+import { searchLamp } from './lights.ts'
 import { drawLifeline } from './abseil.ts'
+import { suspension } from './footbridge.ts'
+import { buildings, door } from './buildings/inventory.ts'
 import { pump } from './hose.ts'
 import { drawHose } from './hoseModel.ts'
 import { distantPaint } from './vehicles.ts'
@@ -10,7 +13,7 @@ import { aircraftCabin, drawCabin } from './cabin.ts'
 import { fleetModels, movement } from './life.ts'
 import { township } from './town.ts'
 import { yards } from './yards.ts'
-import { jetty, spillway, ferry } from './river.ts'
+import { jetty, spillway, anglingDeck } from './river.ts'
 import { debris, atmosphere } from './effects.ts'
 import type { View } from './view.ts'
 import { activity } from './crew.ts'
@@ -29,14 +32,20 @@ import {
   pads,
   randomStream,
   alongLane,
+  alongPath,
   insideField,
   riverBank,
+  canyonRock,
 } from './valley.ts'
 
 import { bakeSurface, surfaceIndex } from './surface.ts'
-import { columns, contours, extent, terrainHeight } from './relief.ts'
+import { columns, contours, cut, reachColumns, reachContours, terrainHeight } from './relief.ts'
+import { flowPaint, mouth, riverLevel, sink } from './canyon.ts'
 import { dam } from './lake.ts'
 import { lakeShore } from './lakeShore.ts'
+import { tunnel } from './blackwood.ts'
+import { camp } from './camp.ts'
+import { freightYard } from './freightYard.ts'
 import { barn, bushTree, station, stone, tussock } from './scenery.ts'
 const tau = 2 * Math.PI
 export class Mesh {
@@ -182,7 +191,7 @@ export class LiveMesh extends Mesh {
 
 // Detail 0 is always visible. Detail 1 is for close work.
 export type Cell = (x: number, y: number, detail?: number) => Mesh
-export function landscape(marks = bakeSurface()) {
+export function landscape(marks = bakeSurface(), training = false) {
   const cells = new Map<string, { x: number; y: number; m: Mesh; detail: number; span?: boolean }>()
   function cell(x: number, y: number, detail = 0) {
     // Divide subpixel ground cover into four deterministic distance bands.
@@ -196,77 +205,115 @@ export function landscape(marks = bakeSurface()) {
   }
   const bed = riverBank()
   const random = randomStream(bed.seed)
-  // The creek has its own fine banks. Lay the folded ridges over the
-  // two grass strips only where the ground rises above them.
-  const grid = contours.map((y) => Float32Array.from(columns, (x) => terrainHeight(x, y)))
-  // Bake slope, shelter and side light into the existing paint bytes.
-  // Concave shelves catch snow and convex ribs stay wind-scoured. The
-  // broader sample picks up gullies without a per-frame horizon search.
-  const slopes = grid.map((row, j) =>
-    row.map((z, i) => {
-      const a = Math.max(0, i - 1),
-        b = Math.min(row.length - 1, i + 1)
-      const u = Math.max(0, j - 1),
-        v = Math.min(grid.length - 1, j + 1)
-      const dx = (row[b] - row[a]) / (columns[b] - columns[a])
-      const dy = (grid[v][i] - grid[u][i]) / (contours[v] - contours[u])
-      const slope = Math.sqrt(1 + dx * dx + dy * dy)
-      const basin = (row[a] + row[b] + grid[u][i] + grid[v][i]) * 0.25 - z
-      const ravine =
-        (row[Math.max(0, i - 3)] +
-          row[Math.min(i + 3, row.length - 1)] +
-          grid[Math.max(0, j - 3)][i] +
-          grid[Math.min(j + 3, grid.length - 1)][i]) *
-          0.25 -
-        z
-      const shade = (dx * 0.44 + dy * 0.3) / slope
-      const byte = (value: number) => Math.round(Math.min(1, Math.max(0, value)) * 255)
-      return (byte(1 - 1 / slope) << 16) | (byte(0.5 + 0.059 * basin + 0.016 * ravine) << 8) | byte(0.5 + shade)
-    }),
-  )
-  for (let j = 1; j < contours.length; j++) {
-    const y = contours[j - 1],
-      v = contours[j]
-    for (let i = 1; i < columns.length; i++) {
-      const x = columns[i - 1],
-        u = columns[i]
-      const a = grid[j - 1][i - 1],
-        b = grid[j - 1][i],
-        c = grid[j][i],
-        d = grid[j][i - 1]
-      const height = Math.max(a, b, c, d)
-      if (y >= -64 && y < 32 && x >= dam.x && x < extent && !height) continue
-      const m = cell((x + u) / 2, (y + v) / 2)
-      if (x < dam.x && Math.min(a, b, c, d) < dam.pool) {
-        // The two submerged triangles supply depth at the exact same
-        // diagonal as the bank. Stop the last strip inside the dam wall.
-        const right = Math.min(u, dam.x)
-        const color = (z: number) => Math.round(Math.max(0, Math.min(1, (z - dam.pool + 12) / 32)) * 255) << 16
-        m.material = 2
-        m.vertex([x, y, dam.pool], color(a))
-        m.vertex([right, y, dam.pool], color(b))
-        m.vertex([right, v, dam.pool], color(c))
-        m.vertex([right, v, dam.pool], color(c))
-        m.vertex([x, v, dam.pool], color(d))
-        m.vertex([x, y, dam.pool], color(a))
+  function land(columns: number[], contours: number[], fine: boolean) {
+    // The creek has its own fine banks. Lay the folded ridges over the
+    // two grass strips only where the ground rises above them.
+    const grid = contours.map((y) => Float32Array.from(columns, (x) => terrainHeight(x, y)))
+    // Bake slope, shelter and side light into the existing paint bytes.
+    // Concave shelves catch snow and convex ribs stay wind-scoured. The
+    // broader sample picks up gullies without a per-frame horizon search.
+    const slopes = grid.map((row, j) =>
+      row.map((z, i) => {
+        const a = Math.max(0, i - 1),
+          b = Math.min(row.length - 1, i + 1)
+        const u = Math.max(0, j - 1),
+          v = Math.min(grid.length - 1, j + 1)
+        const dx = (row[b] - row[a]) / (columns[b] - columns[a])
+        const dy = (grid[v][i] - grid[u][i]) / (contours[v] - contours[u])
+        const slope = Math.sqrt(1 + dx * dx + dy * dy)
+        const basin = (row[a] + row[b] + grid[u][i] + grid[v][i]) * 0.25 - z
+        const ravine =
+          (row[Math.max(0, i - 3)] +
+            row[Math.min(i + 3, row.length - 1)] +
+            grid[Math.max(0, j - 3)][i] +
+            grid[Math.min(j + 3, grid.length - 1)][i]) *
+            0.25 -
+          z
+        const shade = (dx * 0.44 + dy * 0.3) / slope
+        const byte = (value: number) => Math.round(Math.min(1, Math.max(0, value)) * 255)
+        return (byte(1 - 1 / slope) << 16) | (byte(0.5 + 0.059 * basin + 0.016 * ravine) << 8) | byte(0.5 + shade)
+      }),
+    )
+    for (let j = 1; j < contours.length; j++) {
+      const y = contours[j - 1],
+        v = contours[j]
+      for (let i = 1; i < columns.length; i++) {
+        const x = columns[i - 1],
+          u = columns[i]
+        const a = grid[j - 1][i - 1],
+          b = grid[j - 1][i],
+          c = grid[j][i],
+          d = grid[j][i - 1]
+        const height = Math.max(a, b, c, d)
+        if (y === 640 && x >= tunnel.x - 8 && u <= tunnel.x + 8) continue
+        if (!fine && x >= cut.left && x < cut.right && y >= cut.top && y < cut.bottom) continue
+        if (y >= -64 && y < 32 && x >= dam.x && x < mouth && !height) continue
+        const m = cell((x + u) / 2, (y + v) / 2)
+        if (fine && x < sink && (Math.min(a, d) < riverLevel(x) || Math.min(b, c) < riverLevel(u))) {
+          m.material = 2
+          const near = riverLevel(x), far = riverLevel(u)
+          const nw = flowPaint(x, y, near - a), ne = flowPaint(u, y, far - b)
+          const se = flowPaint(u, v, far - c), sw = flowPaint(x, v, near - d)
+          m.write(x, y, near, nw, 2)
+          m.write(u, y, far, ne, 2)
+          m.write(u, v, far, se, 2)
+          m.write(u, v, far, se, 2)
+          m.write(x, v, near, sw, 2)
+          m.write(x, y, near, nw, 2)
+        } else if (x < dam.x && Math.min(a, b, c, d) < dam.pool) {
+          // The two submerged triangles supply depth at the exact same
+          // diagonal as the bank. Stop the last strip inside the dam wall.
+          const right = Math.min(u, dam.x)
+          const color = (z: number) => Math.round(Math.max(0, Math.min(1, (z - dam.pool + 12) / 32)) * 255) << 16
+          m.material = 2
+          m.vertex([x, y, dam.pool], color(a))
+          m.vertex([right, y, dam.pool], color(b))
+          m.vertex([right, v, dam.pool], color(c))
+          m.vertex([right, v, dam.pool], color(c))
+          m.vertex([x, v, dam.pool], color(d))
+          m.vertex([x, y, dam.pool], color(a))
+        }
+        m.material = height ? 11 : 1
+        const nw = slopes[j - 1][i - 1], ne = slopes[j - 1][i]
+        const se = slopes[j][i], sw = slopes[j][i - 1]
+        // The foreground lens bends a steep ridge at its vertices. Split
+        // the bordering course at every fine vertex, keeping the original
+        // diagonal and its collision plane on both sides of the join.
+        const along = !fine && x >= cut.left && u <= cut.right
+        const across = !fine && y >= cut.top && v <= cut.bottom
+        if (along && y === cut.bottom) stitch(m, [x,y,a,nw], [u,y,b,ne], [u,v,c,se])
+        else if (across && u === cut.left) stitch(m, [u,y,b,ne], [u,v,c,se], [x,y,a,nw])
+        else {
+          m.write(x,y,a,nw,m.material)
+          m.write(u,y,b,ne,m.material)
+          m.write(u,v,c,se,m.material)
+        }
+        if (along && v === cut.top) stitch(m, [u,v,c,se], [x,v,d,sw], [x,y,a,nw])
+        else if (across && x === cut.right) stitch(m, [x,v,d,sw], [x,y,a,nw], [u,v,c,se])
+        else {
+          m.write(u,v,c,se,m.material)
+          m.write(x,v,d,sw,m.material)
+          m.write(x,y,a,nw,m.material)
+        }
       }
-      m.material = height ? 11 : 1
-      m.vertex([x, y, a], slopes[j - 1][i - 1])
-      m.vertex([u, y, b], slopes[j - 1][i])
-      m.vertex([u, v, c], slopes[j][i])
-      m.vertex([u, v, c], slopes[j][i])
-      m.vertex([x, v, d], slopes[j][i - 1])
-      m.vertex([x, y, a], slopes[j - 1][i - 1])
     }
   }
-  for (let x = dam.x; x < extent; x++) {
-    // Beyond the flight boundary, meet the distant mesh at its datum.
-    // Leaving the creek a metre below it exposes a slit across the gorge.
-    const shore = (x: number, s: number, r: number, z: number): Point => [
-      x,
-      creek(x) + s * (bank(x) + r),
-      z * Math.min(1, (extent - x) / 16),
-    ]
+  function stitch(m: Mesh, a: number[], b: number[], corner: number[]) {
+    const n = (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1])) / cut.step
+    let last = a
+    for (let i = 1; i <= n; i++) {
+      const t = i / n
+      const blend = (k: number) => a[k] + (b[k] - a[k]) * t
+      const color = (k: number) => Math.round(((a[3] >> k) & 255) * (1 - t) + ((b[3] >> k) & 255) * t) << k
+      const next = [blend(0), blend(1), blend(2), color(16) | color(8) | color(0)]
+      for (const p of [last, next, corner]) m.write(p[0], p[1], p[2], p[3], m.material)
+      last = next
+    }
+  }
+  land(columns, contours, false)
+  land(reachColumns, reachContours, true)
+  for (let x = dam.x; x < mouth; x++) {
+    const shore = (x: number, s: number, r: number, z: number): Point => [x, creek(x) + s * (bank(x) + r), z]
     const water = cell(x, creek(x))
     water.material = 2
     // Interpolated red encodes the cross-stream position, bank to bank.
@@ -317,7 +364,7 @@ export function landscape(marks = bakeSurface()) {
       const a = cx + r * (2 * rubble() - 1),
         b = cy + r * (2 * rubble() - 1)
       const z = terrainHeight(a, b)
-      if (z < 0.12 || z > 18 || alongLane(a, b) || Math.abs(b - creek(a)) < bank(a) + 5) continue
+      if (z < 0.12 || z > 18 || alongLane(a, b) || alongPath(a,b) || Math.abs(b - creek(a)) < bank(a) + 5) continue
       const gradient = Math.hypot(
         terrainHeight(a + 2, b) - terrainHeight(a - 2, b),
         terrainHeight(a, b + 2) - terrainHeight(a, b - 2),
@@ -339,13 +386,20 @@ export function landscape(marks = bakeSurface()) {
   }
   spillway(cell)
   lakeShore(cell)
-  ferry(cell)
+  canyonRock.draw(cell)
+  suspension(cell)
+  anglingDeck(cell)
   jetty(cell(1, -17))
-  accessGear(cell)
+  accessGear(cell,training)
   station(cell)
+  freightYard(cell)
+  camp(cell)
   yards(cell)
-  township(cell)
-  for (const [index, { x, y, model, place, paint }] of fleetMeshes().parked.entries()) {
+  // Main Street roofs share the interior cutaway pass with the cottages.
+  township(cell, false)
+  const { parked } = fleetMeshes()
+  for (const [index, { x, y, model, place, paint }] of parked.entries()) {
+    if (!training && parked[index].training) continue
     const m = cell(x, y)
     m.transform = place
     const start = m.data.length
@@ -411,72 +465,8 @@ export function landscape(marks = bakeSurface()) {
   }
   for (const { x, y, half } of bridgePiles)
     deck.box(x - half, y - half, -1.1, 2 * half, 2 * half, 1.5, 0x674934)
-  for (const { x, y, w, d, h, use } of houses) {
-    const m = cell(x, y)
-    m.material = 8
-    const mill = use === 'sawmill'
-    if (mill) {
-      m.box(x - w / 2, y - d / 2, 0, w, d, h - 0.2, 0xb49978)
-      m.box(x - w / 2 - 0.18, y - d / 2 - 0.18, h - 0.22, w + 0.36, d + 0.36, 0.22, 0x777c72)
-    } else barn(m, x, y, w, d, h, use)
-    // Centre each window in a bay, clear of the veranda posts. The
-    // shorter sky pane and sill carry the shape without a dark border.
-    const bays = w >= 15 ? 6 : 3
-    for (let i = 0; i < bays; i++) {
-      const span = Math.min(2.1, w / bays - 0.59)
-      const u = x + w * ((i + 0.5) / bays - 0.5) - span / 2
-      const v = y + d / 2
-      const face = v + porch.glass
-      m.quad([u, face, 1], [u + span, face, 1], [u + span, face, 1.9], [u, face, 1.9], 0x31515a)
-      m.quad([u, face, 1.9], [u + span, face, 1.9], [u + span, face, 2.34], [u, face, 2.34], 0x54737a)
-      m.box(u - 0.08, v, 0.89, span + 0.16, 0.19, 0.12, 0xe5d4af)
-    }
-    for (const s of [-1, 1]) {
-      m.box(x + w / 2, y + s * (d / 2 - 0.15), 0, 0.08, 0.15, h - (mill ? 0.18 : 1.08), 0x745342)
-      m.box(x + s * (w / 2 - 0.15), y + d / 2, 0, 0.15, 0.08, h - (mill ? 0.18 : 1.08), 0x775941)
-    }
-    for (const side of [-1, 1]) {
-      const back = y + side * (d / 2 + 0.02)
-      m.box(x - w / 2, back - 0.064, 0.08, w, 0.128, 0.41, 0x706852)
-      m.box(x - w / 2, back - 0.12, mill ? h - 0.48 : h - 1.39, w, 0.24, 0.17, 0x655242)
-      for (let a = -w / 2 + 0.13; a < w / 2; a += 2.1) {
-        if (side < 0 && mill) m.box(x + a, back - 0.09, 0.14, 0.1, 0.18, h - 0.51, 0x9d8264)
-        if (side < 0 && a < w / 2 - 1.58) {
-          m.box(x + a + 0.32, back - 0.069, 1.14, 1.3, 0.12, 1.09, 0x2c4649)
-          m.box(x + a + 0.92, back - 0.093, 1.14, 0.079, 0.13, 1.09, 0xdbca9f)
-          m.box(x + a + 0.2, back - 0.11, 1.04, 1.54, 0.19, 0.12, 0xefddb9)
-        }
-      }
-      if (mill) {
-        for (let a = -7; a < 8; a += 3) {
-          m.box(x + a, back - 0.13, 3.36, 2.1, 0.2, 1.42, 0x35515a)
-          m.box(x + a + 1, back - 0.17, 3.36, 0.13, 0.29, 1.42, 0xb7baae)
-        }
-        for (let i = 0; i < 11; i++) m.sheet(x - 8 + i * 1.55, back - side * 0.82, h + 0.004, 0.82, 0.48, 0xf2b136)
-      }
-    }
-    if (porchDoor(use)) {
-      m.box(x + w / 2, y - 0.61, 0.02, 0.1, 1.22, 2.21, 0x8a5033)
-      m.box(x + w / 2 + 0.1, y - 0.44, 1.11, 0.06, 0.88, 0.91, 0x395866)
-      m.box(x + w / 2 + 0.1, y + 0.36, 0.9, 0.099, 0.11, 0.16, 0xf1ba53)
-      m.box(
-        x + w / 2,
-        y - doorCap.width / 2,
-        doorCap.height - 0.16,
-        doorCap.depth,
-        doorCap.width,
-        0.16,
-        0xf1ddac,
-      )
-      m.box(x + w / 2, y - 0.82, 0.01, 0.74, 1.64, 0.15, 0x908b77)
-      continue
-    }
-    m.box(x + w / 2, y - 1.6, 2.89, 0.31, 3.2, 0.13, 0x785b42)
-    m.box(x + w / 2, y - 1.5, 0, 0.05, 3, 2.8, 0x526c69)
-    for (const a of [-1.31, 0.09]) m.box(x + w / 2, y + a, 1.58, 0.079, 1.22, 0.49, 0x324b56)
-    m.box(x + w / 2, y - 1.49, 0.05, 0.093, 2.98, 0.16, 0x8b9487)
-  }
-  for (const pad of pads) landingPad(cell(pad.x, pad.y), pad)
+  for (const pad of pads)
+    if (!pad.surface || pad.corners) landingPad(cell(pad.x, pad.y), pad)
   for (let i = 0; i < 6300; i++) {
     const x = random() * 450 - 225,
       y = random() * 450 - 225
@@ -506,23 +496,109 @@ export function landscape(marks = bakeSurface()) {
 
 // Keep the two thin draw layers clear of terrain without adding a step
 // to the flight or walking simulation. Boots meet the finished surface.
-const padDeck = 0.007, grassAspect = 0.82
-export const padPaint = 0.009
-const padRadius = (surface: Site['surface']) => surface === 'grass' ? 10.2 : surface === 'roof' ? 6.7 : 7.8
-
-export function padInset({ surface }: Site, dx: number, dy: number) {
-  return padRadius(surface) - Math.hypot(dx, surface === 'grass' ? dy / grassAspect : dy)
-}
-
-export function landingPad(m: Mesh, { x, y, z, surface }: Site) {
-  const radius = padRadius(surface)
-  if (surface === 'grass') {
-    m.material = 0
-    m.cone(x, y, z - 0.04, radius + 0.2, radius, 0.04 + padDeck, 0xa5a65c, 18, grassAspect)
-    for (const s of [-1, 1])
-      for (const t of [-1, 1]) m.sheet(x + s * 6 - 0.5, y + t * 5 - 0.16, z + padPaint, 1, 0.32, 0xfff0c8)
+const padDeck = 0.007
+export function riversideBuilding(m: Mesh, { x, y, w, d, h, use, lot }: (typeof houses)[number]) {
+  m.material = 8
+  const mill = use === 'sawmill'
+  if (mill) {
+    m.box(x - w / 2, y - d / 2, 0, w, d, h - 0.2, 0xb49978)
+    m.box(x - w / 2 - 0.18, y - d / 2 - 0.18, h - 0.22, w + 0.36, d + 0.36, 0.22, 0x777c72)
+  } else barn(m, x, y, w, d, h, use)
+  // Centre each window in a bay, clear of the veranda posts. The
+  // shorter sky pane and sill carry the shape without a dark border.
+  const bays = w >= 15 ? 6 : 3
+  for (let i = 0; i < bays; i++) {
+    const span = Math.min(2.1, w / bays - 0.59)
+    const u = x + w * ((i + 0.5) / bays - 0.5) - span / 2
+    if (u < x + 1.04 && u + span > x - 1.04) continue
+    const v = y + d / 2
+    const face = v + porch.glass
+    m.quad([u, face, 1], [u + span, face, 1], [u + span, face, 1.9], [u, face, 1.9], 0x31515a)
+    m.quad([u, face, 1.9], [u + span, face, 1.9], [u + span, face, 2.34], [u, face, 2.34], 0x54737a)
+    m.box(u - 0.08, v, 0.89, span + 0.16, 0.19, 0.12, 0xe5d4af)
+  }
+  for (const s of [-1, 1]) {
+    m.box(x + w / 2, y + s * (d / 2 - 0.15), 0, 0.08, 0.15, h - (mill ? 0.18 : 1.08), 0x745342)
+    m.box(x + s * (w / 2 - 0.15), y + d / 2, 0, 0.15, 0.08, h - (mill ? 0.18 : 1.08), 0x775941)
+  }
+  for (const side of [-1, 1]) {
+    const back = y + side * (d / 2 + 0.02)
+    m.box(x - w / 2, back - 0.064, 0.08, w, 0.128, 0.41, 0x706852)
+    m.box(x - w / 2, back - 0.12, mill ? h - 0.48 : h - 1.39, w, 0.24, 0.17, 0x655242)
+    for (let a = -w / 2 + 0.13; a < w / 2; a += 2.1) {
+      if (side < 0 && Math.abs(a + 1 - (lot.envelope?.rearX ?? 0)) < 1.82) continue
+      if (side < 0 && mill) m.box(x + a, back - 0.09, 0.14, 0.1, 0.18, h - 0.51, 0x9d8264)
+      if (side < 0 && a < w / 2 - 1.58) {
+        m.box(x + a + 0.32, back - 0.069, 1.14, 1.3, 0.12, 1.09, 0x2c4649)
+        m.box(x + a + 0.92, back - 0.093, 1.14, 0.079, 0.13, 1.09, 0xdbca9f)
+        m.box(x + a + 0.2, back - 0.11, 1.04, 1.54, 0.19, 0.12, 0xefddb9)
+      }
+    }
+    if (mill) {
+      for (let a = -7; a < 8; a += 3) {
+        m.box(x + a, back - 0.13, 3.36, 2.1, 0.2, 1.42, 0x35515a)
+        m.box(x + a + 1, back - 0.17, 3.36, 0.13, 0.29, 1.42, 0xb7baae)
+      }
+    }
+  }
+  // Visitors and the pilot use the same two thresholds. Each opening
+  // sits between posts and the shopfront stock, clear of the side shutter.
+  for (const side of [-1, 1]) {
+    const front = y + side * d/2
+    const n = side === 1 && !buildings[lot.id].bay && ['Community','Main Street'].includes(buildings[lot.id].group) ? 2 : 1
+    const width = n * door.width
+    const center = side === 1 ? x : x + (lot.envelope?.rearX ?? 0)
+    m.box(center-width/2-.071, front-.106, 0,width+.142,.212,2.24,0xefe4ca)
+    for (let i=0;i<n;i++) {
+      const u=center-width/2+i*door.width
+      m.box(u,front+side*.142-.039,.043,door.width,.078,2.11,buildings[lot.id].trim)
+      m.box(u+.11,front+side*.191-.016,1.08,door.width-.22,.032,.85,0x3e6271)
+      m.box(u+(i?.09:door.width-.19),front+side*.22-.034,.88,.10,.068,.06,0xefba57)
+    }
+  }
+  if (porchDoor(use)) {
+    m.box(x + w / 2, y - 0.61, 0.89, 0.1, 1.22, 1.35, 0xf1ddac)
+    m.box(x + w / 2 + 0.1, y - 0.44, 1.11, 0.06, 0.88, 0.91, 0x395866)
+    m.box(
+      x + w / 2,
+      y - doorCap.width / 2,
+      doorCap.height - 0.16,
+      doorCap.depth,
+      doorCap.width,
+      0.16,
+      0xf1ddac,
+    )
     return
   }
+  m.box(x + w / 2, y - 1.6, 2.89, 0.31, 3.2, 0.13, 0x785b42)
+  m.box(x + w / 2, y - 1.5, 0, 0.05, 3, 2.8, 0x526c69)
+  for (const a of [-1.31, 0.09]) m.box(x + w / 2, y + a, 1.58, 0.079, 1.22, 0.49, 0x324b56)
+  m.box(x + w / 2, y - 1.49, 0.05, 0.093, 2.98, 0.16, 0x8b9487)
+}
+
+
+export const padPaint = 0.009
+const padRadius = (surface: Site['surface']) => surface === 'roof' ? 6.7 : 7.8
+
+// A clearing is the terrain itself. Only the four laid-out corner strips
+// raise a boot. There is no circular deck or rim under a grass landing.
+export function padInset({ surface, corners }: Site, dx: number, dy: number) {
+  if (surface === 'grass' || surface === 'gravel') {
+    if (!corners) return -1
+    return Math.min(0.8 - Math.abs(Math.abs(dx) - 6), 0.28 - Math.abs(Math.abs(dy) - 5))
+  }
+  return padRadius(surface) - Math.hypot(dx, dy)
+}
+
+export function landingPad(m: Mesh, { x, y, z, surface, corners }: Site) {
+  if (surface === 'grass' || surface === 'gravel') {
+    if (!corners) return
+    m.material = 0
+    for (const s of [-1, 1])
+      for (const t of [-1, 1]) m.sheet(x + s * 6 - 0.8, y + t * 5 - 0.28, z + padPaint, 1.6, 0.56, 0xfff0c8)
+    return
+  }
+  const radius = padRadius(surface)
   m.material = 9
   // One plane with shared edges, including the painted circle. Stacking
   // solid discs here hid the soles and the skids under the paint.
@@ -544,7 +620,9 @@ export function landingPad(m: Mesh, { x, y, z, surface }: Site) {
   }
   for (const s of [-1, 1]) {
     m.sheet(x + s * 1.35 - 0.36, y - 2.18, paint, 0.72, 4.36, 0xfff7da)
+    m.material = 41
     for (const t of [-1, 1]) m.sheet(x + s * 4.65 - 0.34, y + t * 4.65 - 0.34, paint, 0.68, 0.68, 0xffbf49)
+    m.material = 9
   }
   m.sheet(x - 0.99, y - 0.37, paint, 1.98, 0.74, 0xfff7da)
 }
@@ -552,7 +630,7 @@ export function landingPad(m: Mesh, { x, y, z, surface }: Site) {
 const orange = 0xf9610d,
   cream = 0xfff0c9,
   black = 0x293239
-function fuselage() {
+export function fuselage() {
   const m = new Mesh()
   m.material = 5
   // The boom meets the cabin at the aft bulkhead.
@@ -695,12 +773,21 @@ function fleetMeshes() {
   return (mobile ??= fleetModels(Mesh))
 }
 
-export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(), pixelRatio = 1) {
+export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(), pixelRatio = 1, night = false, roomsOnly = false) {
   const m = stream
   m.length = 0
   m.doorStart = m.doorEnd = 0
   m.truckStart = m.truckEnd = 0
   m.pixelsPerMetre = v ? v.zoom * pixelRatio : Infinity
+  if (roomsOnly) {
+    if (!f.region) activity(m, f, wind, v, true)
+    f.rooms?.draw(m, f, v, true)
+    m.transform = (p) => p
+    m.pilotStart = m.bodyStart = m.pilotEnd = m.aircraftStart = m.length
+    drawCabin(m, (cabin ??= fuselage()), f, v?.zoom ?? Infinity, true)
+    m.shadowLength = m.solidLength = m.length
+    return m.buffer.subarray(0, m.length)
+  }
   if (f.pilot.travel.lifeline) drawLifeline(m, f.pilot.travel.lifeline)
   if (!f.region) {
     activity(m, f, wind, v)
@@ -730,7 +817,27 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
   m.transform = local
   m.material = 5
   drawCabin(m, (cabin ??= fuselage()), f, v?.zoom ?? Infinity)
-  m.box(-6.72, -0.07, 2.09, 0.18, 0.14, 0.082, f.engine.stage !== 'off' && Math.sin(f.time * 6) > 0.5 ? 0xfffbf0 : 0x951909)
+  const powered = f.engine.stage !== 'off' && (!night || (f.engine.stage !== 'stopping' && f.engine.stage !== 'flameout'))
+  const flashing = powered && Math.sin(f.time * 6) > 0.5
+  if (searchLamp(f)) {
+    m.material = 5
+    m.tube([1.69,0,-.69], [1.76,0,-.91], .133, 0x49545b, 8)
+    m.material = 28
+    m.tube([1.76,0,-.91], [1.771,0,-.938], .103, 0xffffdc, 8)
+    m.material = 5
+  }
+  if (night && powered) {
+    // A small steady red and green pair on the ends of the stabiliser
+    // keeps the aircraft's heading readable as the rotor fades at altitude.
+    const width = Math.min(.35, Math.max(.113, 1.32 / m.pixelsPerMetre))
+    m.material = 28
+    for (const side of [-1, 1]) {
+      m.box(-5.64 - width / 2, 1.13 * side - width / 2, .659, width, width, width * .75, side < 0 ? 0xff5935 : 0x65ffc2)
+    }
+    if (flashing) m.box(-6.62 - width * .6, -width * .6, 2.09, width * 1.2, width * 1.2, width, 0xff7050)
+    m.material = 5
+  }
+  if (!night || !flashing) m.box(-6.72, -0.07, 2.09, 0.18, 0.14, 0.082, flashing ? 0xfffbf0 : 0x951909)
   // A depth map freezes spinning blades into solid bars across the
   // cabin. Only the fixed mast and hub cast a shadow at flight RPM.
   m.shadowLength = m.length

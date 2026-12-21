@@ -1,3 +1,4 @@
+import type { Tray } from './motorPool.ts'
 import { roadFrame } from './roadFrame.ts'
 import type { Mesh } from './geometry.ts'
 import type { Point } from './flight.ts'
@@ -355,9 +356,11 @@ function cross(m: Mesh, x: number, z: number, size: number) {
 
 const fleetPaint = [0x527893, 0x417b73, 0x798352, 0x8d9999, 0x476177]
 export const wagonPaint = 0x953c4b
-export function utilityPaint(x: number | 'player') {
+type Utility = number | 'player' | {color:number;tray?:Tray}
+export function utilityPaint(x: Utility) {
+  if(typeof x==="object") return x.color
   if (x === 'player') return 0xd44b21
-  return x === -12 ? 0xe8c68c : x === -94 ? ivory : fleetPaint[Math.floor(Math.abs(x)) % fleetPaint.length]
+  return fleetPaint[Math.floor(Math.abs(x)) % fleetPaint.length]
 }
 
 // Span at least one sample across the body. At ordinary scales this
@@ -372,9 +375,10 @@ export function distantPaint(m: Mesh, paint: number) {
   m.material = material
 }
 
-export function utility(m: Mesh, x: number | 'player', gear?: Gear, open = false) {
+export function utility(m: Mesh, x: Utility, gear?: Gear, open = false) {
   m.material = 27
   const paint = utilityPaint(x)
+  const tray=typeof x==="object"? x.tray : typeof x==="number"? (x%2?"canvas":"tools") : undefined
   chassis(m, 2.148, 0.897, 1.085, paint, [-1.386, 1.407], 0.397, gear, open)
   cabin(m, [-0.512, 1.19, 0.815, 1.08, 0.104], [-0.426, 0.849, 0.759, 1.735, 0.102], paint, x === 'player' ? ivory : paint, [], open)
   if (open) {
@@ -392,10 +396,10 @@ export function utility(m: Mesh, x: number | 'player', gear?: Gear, open = false
   for (const s of [-1, 1]) {
     m.box(-0.824, 0.91 * s - 0.068, 0.288, 1.704, 0.136, 0.084, steel)
     if (!open) m.box(-0.428, 0.896 * s - 0.014, 0.874, 0.201, 0.028, 0.047, chrome)
-    if (x === 'player' || x === -12 || x === -94)
-      m.box(-2.014, 0.896 * s - 0.009, 0.916, 4.025, 0.018, 0.062, x === -12 ? 0xd54a1a : ivory)
+    if (x === 'player' || tray === 'flight' || tray === 'medical')
+      m.box(-2.014, 0.896 * s - 0.009, 0.916, 4.025, 0.018, 0.062, tray === 'flight' ? 0xd54a1a : ivory)
   }
-  if (x === -94) {
+  if (tray === 'medical') {
     panels(
       m,
       [
@@ -429,7 +433,7 @@ export function utility(m: Mesh, x: number | 'player', gear?: Gear, open = false
     // Leave 1 mm clearance at the hinge and against each tray rail.
     m.box(-2.114, -0.724, 1.07, 0.081, 1.448, 0.301, paint)
     m.box(-0.564, -0.76, 1.085, 0.064, 1.52, 0.33, paint)
-    if (x === -12) {
+    if (tray === 'flight') {
       panels(
         m,
         [
@@ -448,7 +452,7 @@ export function utility(m: Mesh, x: number | 'player', gear?: Gear, open = false
       // load or a cross-bed toolbox. Leave the player's timber tray open.
       for (const s of [-1, 1]) m.box(-0.672, s * 0.702 - 0.036, 1.1, 0.072, 0.072, 0.67, steel)
       m.box(-0.672, -0.74, 1.71, 0.072, 1.48, 0.065, steel)
-      if (x % 2) {
+      if (tray === 'canvas') {
         m.box(-1.926, -0.652, 1.1, 1.21, 1.304, 0.38, 0x747552)
         for (const a of [-1.72, -0.98]) m.box(a, -0.664, 1.1, 0.061, 1.328, 0.393, 0x483e32)
       } else {
@@ -559,9 +563,9 @@ export function vehicle(m: Mesh, length: number, paint: number, gear?: Gear) {
   return length > 8 ? 'bus' : length > 5 ? 'rescue' : wagon ? 'wagon' : 'car'
 }
 
-export function timber(m: Mesh, gear?: Gear) {
+export function timber(m: Mesh, gear?: Gear, freight = false) {
   m.material = 27
-  const red = 0xc74421
+  const paint = freight ? 0x206454 : 0xc74421
   m.box(-3.418, -0.789, 0.554, 6.741, 1.578, 0.405, steel)
   if (gear) {
     gear.tail = -3.465
@@ -576,20 +580,20 @@ export function timber(m: Mesh, gear?: Gear) {
       [1.282, 3.449, 1.016, 1.582, 0.116],
       [1.298, 3.38, 0.951, 1.68, 0.124],
     ],
-    [red],
+    [paint],
   )
   cabin(
     m,
     [1.323, 3.381, 0.955, 1.658, 0.103],
     [1.43, 3.112, 0.912, 2.519, 0.129],
-    red,
+    paint,
     ivory,
     [],
     false,
     gear?.occupied,
   )
   m.box(2.293, -0.84, 0.326, 0.279, 1.68, 0.299, rubber)
-  m.box(3.125, -0.949, 0.716, 0.323, 1.898, 0.211, red)
+  m.box(3.125, -0.949, 0.716, 0.323, 1.898, 0.211, paint)
   m.box(3.428, -0.638, 0.909, 0.058, 1.276, 0.542, rubber)
   m.box(3.297, -1.031, 0.601, 0.191, 2.062, 0.222, chrome)
   for (const z of [1.045, 1.209, 1.373]) m.box(3.484, -0.546, z, 0.017, 1.092, 0.041, steel)
@@ -597,19 +601,29 @@ export function timber(m: Mesh, gear?: Gear) {
   m.box(-3.402, -0.953, 0.32, 0.16, 1.906, 0.148, steel)
   for (const s of [-1, 1]) {
     m.box(3.414, s * 0.791 - 0.122, 1.071, 0.077, 0.244, 0.197, ivory)
-    m.box(1.487, s * 0.961 - 0.082, 0.598, 0.405, 0.164, 0.33, red)
-    m.box(3.075, s * 0.961 - 0.082, 0.617, 0.304, 0.164, 0.332, red)
+    m.box(1.487, s * 0.961 - 0.082, 0.598, 0.405, 0.164, 0.33, paint)
+    m.box(3.075, s * 0.961 - 0.082, 0.617, 0.304, 0.164, 0.332, paint)
     for (let j = 0; j < 6; j++) {
       const point = (k: number, rad: number): Point => [
         2.482 + rad * Math.cos((k * Math.PI) / 6),
         s * 1.06,
         0.52 + rad * Math.sin((k * Math.PI) / 6),
       ]
-      m.quad(point(j, 0.56), point(j + 1, 0.56), point(j + 1, 0.64), point(j, 0.64), red)
+      m.quad(point(j, 0.56), point(j + 1, 0.56), point(j + 1, 0.64), point(j, 0.64), paint)
     }
     m.box(1.392, s * 0.96 - 0.082, 0.426, 0.489, 0.164, 0.102, steel)
     m.box(1.41, s * 1.019 - 0.012, 1.314, 1.901, 0.024, 0.124, ivory)
-    for (const x of [-2.842, 0.427]) m.box(x, s * 0.968 - 0.057, 0.864, 0.127, 0.114, 1.35, steel)
+    if (!freight) for (const x of [-2.842, 0.427]) m.box(x, s * 0.968 - 0.057, 0.864, 0.127, 0.114, 1.35, steel)
+  }
+  if (freight) {
+    m.box(-3.44, -1.05, 0.94, 4.58, 2.1, 2.24, 0xe9e4cf)
+    for (const s of [-1, 1]) {
+      m.box(-3.44, s * 1.052 - 0.012, 1.33, 4.58, 0.024, 0.33, paint)
+      m.box(-3.44, s * 1.052 - 0.012, 1.71, 4.58, 0.024, 0.12, 0xf9a528)
+      m.box(-3.46, s * 0.5 - 0.47, 1.08, 0.03, 0.94, 1.96, 0xbcc5bb)
+      m.box(-3.49, s * 0.22 - 0.03, 1.14, 0.04, 0.06, 1.84, steel)
+    }
+    return
   }
   m.box(1.149, -1.019, 0.954, 0.138, 2.038, 1.281, steel)
   for (let i = 0; i < 5; i++) {

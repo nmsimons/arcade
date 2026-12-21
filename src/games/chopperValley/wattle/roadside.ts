@@ -197,8 +197,8 @@ export function footways(add: Add) {
     [90, 284],
   ])
     for (const [y0, y1] of [
-      [1136, 1210],
-      [1210, 1320],
+      [536, 610],
+      [610, 720],
     ]) {
       const l = x0 + (x0 === 90 ? hw : sw),
         r = x1 - (x1 === 90 ? hw : sw),
@@ -215,7 +215,7 @@ export function footways(add: Add) {
   // Follow the two perimeter streets around the outside of town.
   // Turn in at the highway and the two hospital entrances.
   for (const sy of [-1, 1]) {
-    const y = sy < 0 ? 1136 : 1320,
+    const y = sy < 0 ? 536 : 720,
       edge = y + sy * sw
     let x = -112
     for (const [cx, w] of sy < 0
@@ -232,7 +232,7 @@ export function footways(add: Add) {
     strip([x, edge], [284, edge], sy)
     for (const sx of [-1, 1]) {
       const cx = sx < 0 ? -112 : 284
-      if (sy < 0) strip([cx + sx * sw, 1136], [cx + sx * sw, 1320], -sx)
+      if (sy < 0) strip([cx + sx * sw, 536], [cx + sx * sw, 720], -sx)
       corner(cx, y, (t, q) => [
         cx + sx * (sw + q) * Math.cos((t * Math.PI) / 2),
         y + sy * (sw + q) * Math.sin((t * Math.PI) / 2),

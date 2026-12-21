@@ -90,6 +90,40 @@ test('ordinary flight holds the chosen elevation through yaw, cruise, climbing a
   }
 })
 
+test('the stick reaches 5° from either flight preset and keeps the cabin below centre through cruise', () => {
+  for (const steep of [false, true]) {
+    const f = Object.assign(initialFlight(), { x: 459, y: 4, z: 49, grounded: false })
+    const camera = flightLook()
+    const frame = (wide, overhead = 0) =>
+      framing(f, nextZoom(f, 0, 10), 1080, 608, wide, steep, Math.PI / 2, 0, overhead, undefined, camera.view)
+    assert.equal(frame(false).sin, Math.sin(((steep ? 45 : 35) * Math.PI) / 180))
+    for (let i = 0; i < 90; i++) camera.step(undefined, dt, { stickTilt: -1, steep })
+    for (const wide of [false, true]) {
+      for (const speed of [0, 18, 35]) {
+        f.vx = -speed
+        camera.step(undefined, dt, { steep })
+        const v = frame(wide)
+        assert.equal(v.sin, Math.sin(Math.PI / 36))
+        assert.equal(v.skyBlend, 1)
+        const cabin = v.project(f.x, f.y, f.z + 1.5)
+        assert.ok(cabin.y > v.h * 0.5 && cabin.y < v.h * 0.65)
+      }
+      assert.equal(frame(wide, 1).cos, 0)
+      assert.equal(frame(wide).sin, Math.sin(Math.PI / 36))
+    }
+  }
+})
+
+test('temporary free look reaches the flight horizon and returns to the default', () => {
+  const f = initialFlight()
+  const camera = flightLook()
+  const frame = () => framing(f, 0, 900, 510, false, false, undefined, 0, 0, undefined, camera.view)
+  for (let i = 0; i < 90; i++) camera.step({ orbit: 0, tilt: -1 }, dt)
+  assert.ok(Math.abs(Math.asin(frame().sin) - Math.PI / 36) < 1e-9)
+  for (let i = 0; i < 180; i++) camera.step(undefined, dt)
+  assert.equal(frame().sin, Math.sin((35 * Math.PI) / 180))
+})
+
 test('free look borrows yaw and hands it back at centre', () => {
   const buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 }))
   const pad = { axes: [0, 0, 0, 0], buttons }
@@ -161,12 +195,15 @@ test('equal skid clearance gives the same instrument reading and framing across 
     { ...roof, region: survey, z: survey.ground(roof.x, roof.y) },
     { ...crossings[0], region: survey, z: 0 },
   ]
-  for (const { x, y, z, region } of sites) {
-    const f = { ...initialFlight(region), x, y, grounded: false, vy: -24 }
+  for (const { x, y, z, region, name } of sites) {
+    // Look out from the low ground for ridge-side sites so the terrain
+    // occlusion correction doesn't pitch the camera above its preset.
+    const yaw = (name === 'Freight depot' || name === 'Box Canyon') ? Math.PI / 2 : -Math.PI / 2
+    const f = { ...initialFlight(region), x, y, yaw, grounded: false, vy: 24 * Math.sin(yaw) }
     for (const gap of [7, 65]) {
       f.z = z + gap
-      const v = framing(f, nextZoom(f, 0, 10), 800, 500, false, false, 0)
-      const flat = flightView(24, 0, gap)
+      const v = framing(f, nextZoom(f, 0, 10), 800, 500, false, false, behind(f.yaw))
+      const flat = flightView(24, 0, gap, f.yaw)
       assert.ok(Math.abs(v.clearance - gap) < 1e-9)
       assert.ok(Math.abs(v.zoom - flat.zoom) < 1e-9)
       assert.ok(Math.abs(v.sin - flat.sin) < 1e-9)
@@ -175,7 +212,7 @@ test('equal skid clearance gives the same instrument reading and framing across 
   }
 })
 
-test('a low manual angle clears the ridge at South muster and returns when the ridge is behind the camera', () => {
+test('a ridge crossing the line of sight at South muster leaves the chosen angle alone', () => {
   const { x, y, z } = pads.find((pad) => pad.name === 'South muster')
   const f = { ...initialFlight(), x, y, z: z + 7, grounded: false, vy: -24 }
   const look = { rotation: 0, tilt: 0, elevation: 0.39 }
@@ -184,22 +221,22 @@ test('a low manual angle clears the ridge at South muster and returns when the r
   const distance = 233
   const rise = terrainHeight(x, y + distance) - f.z
   assert.ok(distance * Math.tan(look.elevation) < rise)
-  assert.ok(distance * ridge.sin / ridge.cos > rise + 3)
+  assert.equal(ridge.sin, Math.sin(look.elevation))
   const clear = frame(Math.PI)
   assert.equal(clear.sin, Math.sin(0.39))
   assert.equal(clear.zoom, ridge.zoom)
   assert.equal(ridge.clearance, 7)
 })
 
-test('crossing the hospital edge updates the instrument immediately while the camera eases both ways', () => {
-  const f = { ...initialFlight(), grounded: false, x: 343.9, y: 93, z: 24 }
+test('crossing the sawmill roof edge updates the instrument immediately while the camera eases both ways', () => {
+  const f = { ...initialFlight(), grounded: false, x: -26.9, y: -72, z: 24 }
   const follow = groundFollow()
   const draw = () => framing(f, 0, 800, 500, false, false, 0, 0, 0, follow)
   let previous = draw()
   assert.equal(previous.clearance, 24)
   for (const [x, gap] of [
-    [344.1, 8],
-    [343.9, 24],
+    [-26.7, 18],
+    [-26.9, 24],
   ]) {
     f.x = x
     const target = flightView(0, 0, gap).zoom
@@ -475,33 +512,73 @@ test('the sprint opens the path ahead, rides through a reversal and settles back
   assert.ok(Math.abs(view.zoom - close.zoom) < 0.1)
 })
 
-test('manual tilt shows more of the road on foot while the top ray still meets the ground', () => {
+test('the walking orbit reaches 5° from either preset and streams through the horizon', () => {
   const f = initialFlight()
   Object.assign(f.pilot, { mode: 'walking', x: 24, y: -10, z: 0.6, focus: 1 })
-  const camera = footCamera(0)
   const look = { x: 0, y: 0, orbit: 0, tilt: -1 }
-  for (let i = 0; i < 70; i++) orbitPilot(camera, f, look, true, dt)
-  for (const wide of [false, true]) {
-    const v = framing(f, 0, 1140, 646, wide, false, 0, camera.tilt)
-    assert.ok(Math.asin(v.sin) < 0.26)
-    assert.ok(v.sin > v.cos * inverseFocal(v) * 0.48 * v.h / v.zoom)
-    assert.ok(v.project(24, -70, 0).y > 0)
-    assert.ok(Number.isFinite(v.radius))
+  for (const steep of [false, true]) {
+    const camera = footCamera(0)
+    for (let i = 0; i < 70; i++) {
+      orbitPilot(camera, f, look, true, dt, false, steep)
+      for (const wide of [false, true]) {
+        const v = framing(f, 0, 1140, 646, wide, steep, 0, camera.tilt)
+        assert.ok(v.radius > 0 && v.radius < 2000)
+        if (i < 69) continue
+        assert.ok(Math.abs(Math.asin(v.sin) - Math.PI / 36) < 1e-9)
+        assert.equal(v.skyBlend, 1)
+        assert.ok(v.project(24, -600, 0).y > 0)
+        assert.ok(v.radius > 600 && v.shadowRadius <= 80)
+      }
+    }
   }
 })
 
-test('the pickup starts at 15 degrees independent of flight preset and keeps the road and tailgate in view', () => {
+test('a downhill walking orbit clears the bank and settles back to 5° on open ground', () => {
+  const f = initialFlight()
+  const follow = groundFollow()
+  const frame = (x, y, bearing) => {
+    f.time += dt
+    Object.assign(f.pilot, { mode: 'walking', x, y, z: terrainHeight(x, y), focus: 1 })
+    return framing(f, 0, 900, 510, false, false, bearing, -0.6, 0, follow)
+  }
+  const v = frame(773, -11, -1.24)
+  const distance = 1 / inverseFocal(v)
+  const bank = terrainHeight(v.centerX + v.s * v.cos * distance, v.centerY + v.c * v.cos * distance)
+  assert.ok(v.centerZ + v.sin * distance > bank + 0.25)
+  assert.ok(v.sin > Math.sin(Math.PI / 36))
+  const first = frame(1052, 41, -Math.PI / 2)
+  assert.ok(Math.abs(first.sin - v.sin) < 0.001)
+  for (let i = 0; i < 300; i++) frame(1052, 41, -Math.PI / 2)
+  assert.ok(Math.abs(frame(1052, 41, -Math.PI / 2).sin - Math.sin(Math.PI / 36)) < 0.001)
+})
+
+test('the Box Canyon summit keeps the far side of Blackwood visible in both walking views', () => {
+  const f = initialFlight()
+  Object.assign(f.pilot, { mode: 'walking', x: 988, y: -100, z: 138, focus: 1 })
+  const rotation = Math.PI / 2
+  const walking = framing(f, 0, 1140, 646, false, false, rotation, -0.6)
+  const eye = eyeView(f, { rotation, tilt: 0, blend: 1 }, 1140, 646)
+  for (const v of [walking, eye]) {
+    assert.equal(v.skyBlend, 1)
+    assert.ok(v.radius > 2500 && v.shadowRadius <= 80)
+    const shore = v.project(-1088, -248, 24)
+    assert.ok(shore.x > 0 && shore.x < v.w && shore.y > 0 && shore.y < v.h)
+  }
+})
+
+test('the pickup starts at 5 degrees independent of flight preset and keeps the road and tailgate in view', () => {
   const f = initialFlight()
   Object.assign(f.pilot, { mode: 'driving', x: 0, y: 0, z: 0, focus: 1, yaw: -Math.PI / 2 })
   Object.assign(f.truck, { blend: 1, pace: 50 / 3.6, lead: 50 / 3.6 })
   for (const steep of [false, true]) {
     for (const wide of [false, true]) {
       const v = framing(f, 0, 1140, 680, wide, steep, 0)
-      assert.ok(Math.abs(Math.asin(v.sin) - Math.PI / 12) < 1e-9)
-      assert.ok(v.project(0, wide ? -200 : -125, 0).y > 0)
+      assert.ok(Math.abs(Math.asin(v.sin) - Math.PI / 36) < 1e-9)
+      assert.ok(v.project(0, -600, 0).y > 0)
+      assert.ok(v.project(0, -25, 0).y < v.project(0, 0, 1.9).y, 'lane ahead clears the cab roof')
       assert.ok(v.project(0, 2.5, 0).y < v.h * 0.9)
-      assert.ok(v.sin > v.cos * inverseFocal(v) * 0.48 * v.h / v.zoom)
-      assert.ok(Number.isFinite(v.radius))
+      assert.equal(v.skyBlend, 1)
+      assert.ok(Number.isFinite(v.radius) && v.radius > 600)
     }
   }
 })

@@ -1,5 +1,5 @@
 import type { Mesh } from '../geometry.ts'
-import { crossings, widths, type XY, type RoadKind } from './plan.ts'
+import { roads, crossings, widths, type XY, type RoadKind } from './plan.ts'
 import { junctions, segments, marked, paved, sample, town } from './roads.ts'
 import { spacing, terrainHeight } from './survey.ts'
 
@@ -163,15 +163,16 @@ export function pavement(add: Add) {
     })
   }
   // Rounded gravel turning heads at the point where vehicle access ends.
-  for (const [x, y, r] of [
-    [-3500, 2850, 10],
-    [3230, -2220, 11],
-    [-1470, -2140, 8],
-    [-1220, -5910, 8],
-    [4700, 3010, 10],
-    [1340, 6020, 8],
-    [-330, 1740, 8],
-  ]) {
+  for (const [name, r] of [
+    ['Ridge Track', 10],
+    ['Sawyers Track', 11],
+    ['Dairy Lane', 8],
+    ['Station Lane', 8],
+    ['Snowgum Road', 10],
+    ['Gorge Road', 8],
+    ['Powerhouse Lane', 8],
+  ] as const) {
+    const [x, y] = roads.find((road) => road.name === name)!.points.at(-1)!
     add(x, y, (m) => {
       m.material = 24
       for (let i = 0; i < 32; i++) {

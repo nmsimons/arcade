@@ -19,6 +19,9 @@ import { onDeck, onStreet, verge } from './roadSurface.ts'
 import { pullSpan } from './ropeClimb.ts'
 import { pads, randomStream, pierAt, onBank } from './valley.ts'
 import { upstream, waterLevel } from './lake.ts'
+import { mouth } from './canyon.ts'
+import { besideTrack } from './canyonForest.ts'
+import { footbridge, deck as plankHeight } from './footbridge.ts'
 
 type Pilot = Flight['pilot']
 type Play = (sound: Foley, time: number, volume: number, rate?: number) => void
@@ -31,8 +34,13 @@ export function soleSound(f: Flight, { x, y, z }: Pick<Pilot, 'x' | 'y' | 'z'> =
   if (z < waterLevel(x, f.region) - 0.015) return 'scoop'
   for (const pad of f.region?.pads ?? pads)
     if (Math.abs(z - pad.z) < 0.21 && (x - pad.x) ** 2 + (y - pad.y) ** 2 < 6.7 ** 2)
-      return pad.surface === 'grass' ? 'grass' : 'tread'
+      return pad.surface === 'grass' || pad.surface === 'gravel' ? pad.surface : 'tread'
   if (f.region) return f.region.footing?.(x, y, z) ?? 'grass'
+  if (x >= mouth) {
+    if (Math.abs(x - footbridge.x) <= footbridge.w && Math.abs(y - footbridge.y) <= footbridge.half &&
+        Math.abs(z - plankHeight(y)) < .18) return 'boards'
+    if (onBank(x,y) || besideTrack(x,y,1.05)) return 'gravel'
+  }
   if (onDeck(x, y) || z === 0.18 || z === 0.22 || pierAt(x, y)?.height === z) return 'boards'
   if (upstream(x) && onBank(x, y)) return 'gravel'
   if (z > 0.45) {

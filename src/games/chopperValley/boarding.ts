@@ -1,3 +1,4 @@
+import type { Flight } from './flight.ts'
 import { ease, patrol } from './gait.ts'
 
 // A round trip begins and ends in the seat. Cross the sill one foot at
@@ -25,6 +26,19 @@ export const cabBootTimes = {
 
 // Leave time to reach the latch from either side before the hinge swings.
 export const frontDoor = (time: number) => ease((time - 0.22) / 0.53) * (1 - ease((time - 2.06) / 0.55))
+
+export function rearPosition(f: Flight, side: number, across: number, along = -0.95) {
+  return {
+    x: f.x + along * Math.cos(f.yaw) - side * across * Math.sin(f.yaw),
+    y: f.y + along * Math.sin(f.yaw) + side * across * Math.cos(f.yaw),
+  }
+}
+
+// Leave the step to the guest. The pilot stands beside the forward
+// jamb, slightly turned towards the latch on the same side as the seat.
+export function handleMark(f: Flight, side: number) {
+  return { ...rearPosition(f, side, 1.615, .055), yaw: f.yaw - side * (Math.PI/2 + .41) }
+}
 
 export const trafficWait = 5
 export function visit(time: number) {

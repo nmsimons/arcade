@@ -1,3 +1,5 @@
+import { highwayShoulder, sealEnd, streetLevel } from './townPaving.ts'
+import { fork, highway, highwaySections, trunk } from './roadSurvey.ts'
 import { pitchedRoof, awning } from './roofs.ts'
 import { laneWear } from './roadSurface.ts'
 import type { Mesh } from './geometry'
@@ -11,9 +13,7 @@ import {
   pads,
   lanes,
   throughRoads,
-  turnouts,
   bridge,
-  sealed,
   guides,
   randomStream,
   fences,
@@ -182,7 +182,8 @@ export function bushTree(m: Mesh, kind: number, distant: boolean) {
 // The interior of each route keeps a single flat roadbed.
 const raisedLanes = new Set<number[][]>()
 for (const [i, path] of lanes.entries()) {
-  if (turnouts.includes(path)) continue
+  // The village ribbon joins both approaches edge to edge.
+  if (highwaySections.has(path)) continue
   const [a, b] = path[0],
     [u, v] = path.at(-1)!
   for (const other of lanes.slice(0, i)) {
@@ -194,32 +195,14 @@ for (const [i, path] of lanes.entries()) {
   }
 }
 
-// Round the survey corners of a turning head just as the traffic does,
-// keeping both ends pinned where they run into the approach.
-function roundTurnout(points: number[][]) {
-  for (let pass = 0; pass < 2; pass++) {
-    const smooth = [points[0]]
-    for (let i = 1; i < points.length; i++) {
-      const [x, y] = points[i - 1], [u, v] = points[i]
-      smooth.push([0.75 * x + 0.25 * u, 0.75 * y + 0.25 * v], [0.25 * x + 0.75 * u, 0.25 * y + 0.75 * v])
-    }
-    smooth.push(points.at(-1)!)
-    points = smooth
-  }
-  return points
-}
-
 // Draw wheel ruts as parallel curves, with a continuous shoulder between them.
-function lane(cell: Cell, survey: number[][], trunk = false) {
-  const wide = trunk || throughRoads.has(survey)
-  const turnout = turnouts.includes(survey)
-  const points = turnout ? roundTurnout(survey) : survey
+function lane(cell: Cell, points: number[][], route=points) {
+  const main = points === highway
+  const wide = main || throughRoads.has(route)
   // A branch arriving at a junction must land above the ribbon it
   // joins. Keep every layer below the paint, including the bridge road.
-  const upper = raisedLanes.has(survey)
-  const bed = trunk ? 0.025 : wide ? (upper ? 0.022 : 0.019) : turnout ? 0.008 : upper ? 0.016 : 0.013
-  // The two bridge approaches are slices of the same through road.
-  const route = trunk ? lanes.at(-1)! : survey
+  const upper = raisedLanes.has(route)
+  const bed = main ? streetLevel : route===trunk ? .016 : wide ? (upper ? .014 : .012) : upper ? .010 : .008
   // Consecutive surveys of one road need the same tangent and full
   // tread across the joint. A side entrance instead wears into the bed.
   const same = (a: number[], b: number[]) => a[0] === b[0] && a[1] === b[1]
@@ -227,9 +210,10 @@ function lane(cell: Cell, survey: number[][], trunk = false) {
   const before = wide ? [...throughRoads].find((p) => same(p.at(-1)!, start)) : undefined
   const after = wide ? [...throughRoads].find((p) => same(p[0], end)) : undefined
   const wear = points.map(([x, y]) => {
+    if (main && x < sealEnd + 12) return 255
     const from = before ? Infinity : Math.hypot(x - start[0], y - start[1])
     const to = after ? Infinity : Math.hypot(x - end[0], y - end[1])
-    return Math.round(255 * Math.min(from / 4, to / 4, laneWear(route, x, y, before, after)))
+    return Math.round(255 * Math.min(from / 4, to / 4, laneWear(main?lanes[12]:route, x, y, before, after)))
   })
   const offsets = points.map(([x, y], i) => {
     const [u, v] = points[i + 1] ?? after?.[1] ?? points[i]
@@ -237,13 +221,10 @@ function lane(cell: Cell, survey: number[][], trunk = false) {
     const len = Math.hypot(u - a, v - b)
     // Recess the gravel where a track joins a level landing apron.
     // Preserve the relative order of connecting road ribbons.
-    const apron = pads.some((p) => !p.z && (x - p.x) ** 2 + (y - p.y) ** 2 < 14 ** 2)
-    const width = turnout
-      ? Math.min(1, 0.51 + 0.08 * Math.min(Math.hypot(x - start[0], y - start[1]), Math.hypot(x - end[0], y - end[1])))
-      : 1
+    const apron = pads.some((p) => !p.surface && !p.z && (x - p.x) ** 2 + (y - p.y) ** 2 < 14 ** 2)
     return (r: number, z: number): Point => [
-      x + ((v - b) * r * width) / len,
-      y - ((u - a) * r * width) / len,
+      x + ((v - b) * r) / len,
+      y - ((u - a) * r) / len,
       apron ? z * 0.2 : z,
     ]
   })
@@ -252,8 +233,7 @@ function lane(cell: Cell, survey: number[][], trunk = false) {
     const [x, y] = points[i],
       m = cell(x, y)
     const [prevX, prevY] = points[i - 1]
-    const sealedRoad = sealed(points, (x + prevX) * 0.5)
-    const transition = (points === lanes[11] && x > 110) || (points === lanes[12] && x < 584)
+    const transition = main && prevX < sealEnd + 7
     const a = offsets[i - 1],
       b = offsets[i]
     // The atlas supplies the roadbed. Interpolate distance across it for
@@ -270,27 +250,24 @@ function lane(cell: Cell, survey: number[][], trunk = false) {
       [a, -1, i - 1],
     ] as const)
       m.vertex(
-        edge(side * (wide ? 3.45 : 1.85), bed),
+        edge(side * (wide ? highwayShoulder : 1.85), bed),
         paint(side, index) | (transition ? 128 : wide ? 255 : 0),
       )
-    if (sealedRoad && prevX > 122 && x < 571) {
+    if (main && prevY <= 600 && x < sealEnd - 3) {
       // Metre-spaced markings stay continuous and keep their cadence
       // across changes in the spacing of the survey points.
       const run = Math.hypot(x - prevX, y - prevY)
       const mark = (t: number, r: number): Point => {
         const u = a(r, 0),
           v = b(r, 0)
-        return [u[0] + t * (v[0] - u[0]), u[1] + t * (v[1] - u[1]), 0.028]
+        return [u[0] + t * (v[0] - u[0]), u[1] + t * (v[1] - u[1]), streetLevel + .009]
       }
       m.material = 3
-      for (const side of [-1, 1]) {
-        const r = side * 2.749
-        m.quad(a(r - 0.055, 0.028), a(r + 0.055, 0.028), b(r + 0.055, 0.028), b(r - 0.055, 0.028), 0xe6d7b2)
-      }
+      // A faded centre dash is the only paint on this country road.
       for (let k = Math.floor(length / 7) * 7; k < length + run; k += 7) {
         const t = Math.max(0, (k - length) / run),
           u = Math.min(1, (k + 3 - length) / run)
-        if (u > t) m.quad(mark(t, -0.073), mark(t, 0.073), mark(u, 0.073), mark(u, -0.073), 0xefbc56)
+        if (u > t) m.quad(mark(t, -0.058), mark(t, 0.058), mark(u, 0.058), mark(u, -0.058), 0xd8b86d)
       }
       length += run
     }
@@ -331,18 +308,19 @@ export function station(cell: Cell) {
         )
     }
   }
-  const trunk = lanes.at(-1)!
+  lane(cell,highway)
   for (const points of lanes) {
+    if (highwaySections.has(points)) continue
     if (points === trunk) {
       lane(
         cell,
         points.filter(([, y]) => y <= Math.ceil(bridge.y - bridge.length / 2)),
-        true,
+        trunk,
       )
       lane(
         cell,
-        points.filter(([, y]) => y >= Math.floor(bridge.y + bridge.length / 2)),
-        true,
+        points.filter(([, y]) => y >= Math.floor(bridge.y + bridge.length / 2) && y <= fork),
+        trunk,
       )
     } else lane(cell, points)
   }
@@ -364,7 +342,7 @@ export function barn(m: Mesh, x: number, y: number, w: number, d: number, h: num
   const hip = hipWidth(use, w)
   const eave = h - 1.05,
     edge = w / 2 + 0.32
-  const red = ['surgery', 'ambulance', 'pump', 'powerhouse'].includes(use)
+  const red = ['surgery', 'pump', 'powerhouse'].includes(use)
       ? 0x387675
       : ['dairy', 'packing', 'kiln', 'shearing', 'store', 'harvester'].includes(use)
         ? 0x5c7075
@@ -445,8 +423,9 @@ export function barn(m: Mesh, x: number, y: number, w: number, d: number, h: num
         m.cone(a + 0.12 + k * 0.14, front + 0.64, 0.74, 0.092, 0.063, 0.14, i % 2 ? 0xd85927 : 0x8f9c42, 5)
     }
   } else if (porchDisplay(use) === 'bench') {
-    m.box(x - 1.5, front + 0.46, 0, 2.9, 0.43, 0.49, 0x7d5a37)
-    m.box(x - 1.5, front + 0.35, 0.44, 2.9, 0.12, 0.56, 0x95673d)
+    const seat = x - w/2 + 0.51
+    m.box(seat, front + 0.46, 0, 2.9, 0.43, 0.49, 0x7d5a37)
+    m.box(seat, front + 0.35, 0.44, 2.9, 0.12, 0.56, 0x95673d)
     m.box(x - w * 0.3, y - 0.36, h - 0.34, 0.62, 0.64, 1.19, 0x894632)
     m.box(x - w * 0.3 - 0.07, y - 0.4, h + 0.85, 0.76, 0.72, 0.14, 0x4a4e4a)
   }

@@ -1,13 +1,18 @@
 import { canLower } from './abseil.ts'
+import { jobSites, waypoint } from './jobs.ts'
+import { deliverySurface } from './consignments.ts'
+import type { WorkingFlight } from './workingDay.ts'
 import { atHolds, tower } from './gym.ts'
 import { atLine, lineEnd } from './rappel.ts'
+import { rescueHint } from './rescue.ts'
 import { passengerAction } from './passenger.ts'
+import { neighbour } from './staff.ts'
 import { nearTruck } from './pickup.ts'
-import { bagAction, payload } from './supplies.ts'
+import { bagAction, payload, parcels } from './supplies.ts'
 import { nearLine } from './traversal.ts'
 import { nearDoor } from './pilot.ts'
 import { basis, bounceRate, clamp, hardLandingRate, hoverLever, rotorRadius } from './flight'
-import { criticalLitres, reserveLitres, tankLitres } from './engine'
+import { criticalLitres, idleCollectiveRaised, reserveLitres, tankLitres } from './engine'
 import { filler, fromPump, hoseAction, inReach, interlock, pump, reach } from './hose.ts'
 import type { Flight } from './flight'
 import type { View } from './view'
@@ -149,21 +154,17 @@ export function instruments(
   region?: import('./region.ts').Region,
   pixelNotice = false,
 ): HudMessage | undefined {
-  const sites = region?.pads ?? pads
+  const sites = region?.pads ?? (f.day ? jobSites() : pads)
   const { w, h, project } = v
   const door = controller ? 'Y / △' : 'E'
   const danger = dangerMessage(f, door)
   c.clearRect(0, 0, w, h)
   if (v.transition > 0 && v.transition < 1) {
-    // Close briefly over the change of lens. Keep the edge soft at any
-    // window size, and reverse in place on a short trigger squeeze.
+    // Close briefly over the lens change, reversing on a short squeeze.
     const closed = Math.min(1, (0.5 - Math.abs(v.transition - 0.5)) / 0.44)
     const lid = closed * closed * (3 - 2 * closed) * h * 0.62
-    const shade = c.createLinearGradient(0, lid - 0.12 * h, 0, lid)
-    shade.addColorStop(0, '#071416')
-    shade.addColorStop(1, '#07141600')
     c.save()
-    c.fillStyle = shade
+    c.fillStyle = '#071416'
     c.fillRect(0, 0, w, lid)
     c.translate(0, h)
     c.scale(1, -1)
@@ -199,10 +200,13 @@ export function instruments(
       load: 'Loading',
       unload: 'Unloading',
     }
+    const cargo = f.kit.freight ? ' ' + parcels[f.kit.freight].name : ' medical bag'
     const bagHint = task
-      ? progress[task.action] + ' medical bag'
+      ? progress[task.action] + cargo
+      : kit === 'put' && deliverySurface(f)
+        ? action + '  Leave filters beside sink'
       : kit
-        ? action + '  ' + label[kit] + ' medical bag'
+        ? action + '  ' + label[kit] + cargo
         : near && f.kit.place === 'aboard'
           ? door + '  Board    Move to rear door to unload'
           : ''
@@ -241,11 +245,13 @@ export function instruments(
       danger ||
       (v.firstPerson && 'Right stick  Look    Release LT / L2  Return') ||
       hoseHint(f, action) ||
+      (f.day && hint) ||
       (f.autoHover && f.engine.fuelAlertUntil > f.time && 'Low fuel · Return to the chopper') ||
       (player.travel.parachute && (controller ? 'Left stick' : 'WASD') + '  Steer parachute') ||
       player.feedback ||
       (player.rappel && player.mode === 'approaching' && 'Clipping in') ||
       winch ||
+      (f.day && rescueHint(f,controller)) ||
       (motion === 'ground' &&
         player.z > 2.6 &&
         (player.travel.scramble?.weight ?? 0) > 0.47 &&
@@ -269,11 +275,12 @@ export function instruments(
       (player.mode === 'walking' &&
         motion === 'ground' &&
         !f.region &&
-        atHolds(player.x, player.y, 2.5) &&
+        atHolds(player.x, player.y, 2.5, 0, f.training) &&
         jump + '  Jump to holds    ↑ ↓  Climb') ||
+      (rider && action + '  ' + rider.label + ' · ' + rider.person.profile.name) ||
       bagHint ||
-      (rider && action + '  ' + rider.label) ||
       truckHint ||
+      neighbour(f) ||
       (f.rooms?.cut && (f.rooms.name || controls)) ||
       (player.mode !== 'walking'
         ? player.mode === 'exiting'
@@ -346,22 +353,27 @@ export function instruments(
       }
       const foot = project(player.x, player.y, player.z)
       const line = player.rappel
-      const home = line ? project(line.x, line.y, lineEnd(line)) : project(f.x, f.y, f.z + 1.45)
+      const point = f.day && !line && !f.rooms?.cut && !task && hose.place === 'pump' ? waypoint(f as WorkingFlight) : undefined
+      const home = line ? project(line.x, line.y, lineEnd(line)) :
+        point ? project(point.x,point.y,point.z+.67) : project(f.x, f.y, f.z + 1.45)
       const dx = home.x - foot.x,
         dy = home.y - foot.y
+      const span = point ? 62 : 40
       const scale = Math.min(
-        (w / 2 - 53) / Math.abs(dx),
-        (dy > 0 ? h - (moving ? 84 : 38) - foot.y : foot.y - 68) / Math.abs(dy),
+        (w / 2 - span - 13) / Math.abs(dx),
+        (dy > 0 ? h - (moving ? 84 : 60) - foot.y : foot.y - (point ? 112 : 68)) / Math.abs(dy),
       )
       if (scale > 0 && scale < 1 && !near && !f.rooms?.cut && motion !== 'rappel' && !player.travel.parachute) {
         c.translate(foot.x + dx * scale, foot.y + dy * scale)
         c.fillStyle = '#0c201fee'
         c.beginPath()
-        c.roundRect(-40, -14, 80, 28, 6)
+        c.roundRect(-span, -14, span*2, 28, 6)
         c.fill()
         c.fillStyle = '#ffcb71'
-        c.fillText(Math.round(Math.hypot(f.x - player.x, f.y - player.y)) + ' m', 8, 5)
-        c.translate(-26, 0)
+        const at = point ?? f
+        const range = Math.round(Math.hypot(at.x - player.x, at.y - player.y))
+        c.fillText(point?.bearing ? point.label : (point ? point.label + ' · ' : '') + range + ' m', 8, 5, span*2-26)
+        c.translate(14-span, 0)
         c.rotate(Math.atan2(dy, dx))
         c.beginPath()
         c.moveTo(8, 0)
@@ -621,7 +633,7 @@ export function instruments(
         (there && Math.hypot(p.x - there.x, p.y - there.y) < 14)
       )
         continue
-      if (overview || zoom < 0.28) {
+      if (overview || zoom < 0.28 || pad.surface === 'grass' || pad.surface === 'gravel') {
         c.beginPath()
         c.arc(p.x, p.y, 2.25, 0, Math.PI * 2)
         c.fillStyle = white
@@ -651,10 +663,15 @@ export function instruments(
         c.fillStyle = '#102321'
         c.fill()
         c.stroke()
-        text('H', x, y + 4, 11, amber)
+        if (target?.surface === 'grass' || target?.surface === 'gravel') {
+          c.beginPath()
+          c.arc(x, y, 3, 0, Math.PI * 2)
+          c.fillStyle = amber
+          c.fill()
+        } else text('H', x, y + 4, 11, amber)
       }
     }
-    if (!region && (overview || zoom > 0.37)) {
+    if (f.training && (overview || zoom > 0.37)) {
       const yard = place(tower.x, tower.y)
       const dx = yard.x - here.x,
         dy = yard.y - here.y
@@ -688,12 +705,14 @@ export function instruments(
   }
   if (danger || hint) return {
     text: danger || hint,
-    tone: danger || f.engine.cutoffTime ? 'danger' : f.engine.stage === 'flameout' ? 'warning' : undefined,
+    tone: danger || f.engine.cutoffTime
+      ? 'danger'
+      : f.engine.stage === 'flameout' || idleCollectiveRaised(f) ? 'warning' : undefined,
   }
   if (!landed || overview || onGround) return
   const pad = sites.find((p) => Math.hypot(p.x - f.x, p.y - f.y) < 5.5)
   return {
-    text: (pad?.name ?? 'Off pad') + '  ·  ' + (f.softLanding ? 'Soft landing' : 'Landed') +
+    text: (pad?.name ?? 'Off field') + '  ·  ' + (f.softLanding ? 'Soft landing' : 'Landed') +
       '  ' + f.landingRate.toFixed(1) + ' m/s',
     detail: 'Drift ' + f.landingSpeed.toFixed(1) + ' m/s   Tilt ' + Math.round((f.landingTilt * 180) / Math.PI) + '°',
     softLanding: f.softLanding,

@@ -1,20 +1,20 @@
-import type { Lot } from './wattle/plan.ts'
+import { homes } from './district.ts'
 import type { Survey } from './region.ts'
-import { buildings, canopyPosts, palette } from './buildings/inventory.ts'
+import { buildings, canopyPosts, palette, type Lot } from './buildings/inventory.ts'
+import { channel, riverLevel, width } from './canyon.ts'
 
-// Only the west arm grows. Keep the survey origin, dam and all downstream
-// sites in their original metre coordinates.
-export const creek = (x: number) => -26 + 6 * Math.sin(x * 0.052) + 13 * Math.sin(x * 0.021)
-export const bank = (x: number) => 10 + 2 * Math.cos(x * 0.082)
-export const dam = { x: -740, y: creek(-740), crest: 27, pool: 23 }
+// The two surveys meet just beyond the fishing pier.
+export const creek = (x: number) => x > 648 ? channel(x) : -26 + 6 * Math.sin(x * 0.052) + 13 * Math.sin(x * 0.021)
+export const bank = (x: number) => x > 648 ? width(x) : 10 + 2 * Math.cos(x * 0.082)
+export const dam = { x: -740, y: creek(-740), crest: 27.42, pool: 23 }
 export const west = -1544
 export const poolEdge = dam.x - 2
 export const upstream = (x: number) => x < poolEdge
-export const waterLevel = (x: number, region?: Survey) => !region && upstream(x) ? dam.pool : -1
-export const lakePad = { name: 'Lake shore', x: -1088, y: -248, z: 24 }
+export const waterLevel = (x: number, region?: Survey) => region ? -1 : upstream(x) ? dam.pool : riverLevel(x)
+export const lakePad = { name: 'Lake shore', surface: 'grass' as const, x: -1088, y: -248, z: 24 }
 
 // Two small settlements on opposing gravel shelves. Doors face the water.
-export const cottages: (Lot & { metal?: number })[] = [
+export const cottages: Lot[] = [
   { id: 'cottage', x: -1136, y: -282, z: 26, turn: 0, metal: palette.blue },
   { id: 'chalet', x: -1112, y: -292, z: 26, turn: 0 },
   { id: 'cottage', x: -1053, y: -280, z: 26, turn: 0, metal: palette.pine },
@@ -24,7 +24,7 @@ export const cottages: (Lot & { metal?: number })[] = [
 
 // The cabin and cottages have a sloped veranda. Keep the posts separate
 // from the top so the pilot can walk under it or land on it from above.
-const porches = cottages.filter((l) => l.id !== 'chalet').map(({ x, y, z, id, turn }) => {
+const porches = [...cottages,...homes].filter((l) => l.id !== 'chalet').map(({ x, y, z, id, turn }) => {
   const s = turn ? -1 : 1
   const width = buildings[id].width - 0.24, depth = id === 'cabin' ? 1.7 : 2.12
   return { x, y: y + s * buildings[id].depth / 2, top: z + 2.74, s, width, depth }
@@ -55,7 +55,9 @@ function dock(x: number, shore: number, end: number, width: number) {
   }
 }
 export const lakeDocks = [dock(-1127, -264, -242, 2.6), dock(-1061, -257, -243, 2.2), dock(-1253, 232, 216, 2.4)]
-export const moorings = [lakeDocks[0], lakeDocks[2]].map((d) => ({
+export const moorings = [lakeDocks[0], lakeDocks[2]].map((d,i) => ({
+  id: i ? 'southBoat' as const : 'surveyBoat' as const,
+  name: i ? 'Hydro tender' : 'Survey boat',
   x: d.right + 1.09, y: d.end + Math.sign(d.shore - d.end) * 3.12,
   w: 0.92, d: 2.32, h: dam.pool + 0.78, dock: d,
 }))

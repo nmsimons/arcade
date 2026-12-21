@@ -5,7 +5,7 @@ import type { Mesh } from './geometry.ts'
 import type { Flight, Point } from './flight.ts'
 
 type Motion = 'hinge' | 'reverse' | 'slide' | 'lift' | 'drop' | 'shutter'
-type Face = 'left' | 'right' | 'rear' | 'front'
+type Face = 'left' | 'right' | 'rear'
 export type Leaf = {
   face: Face
   motion: Motion
@@ -20,7 +20,7 @@ export type Leaf = {
 
 export type DoorModel = { body: Mesh; leaves: Leaf[] }
 type MeshClass = new () => Mesh
-type Kind = 'car' | 'wagon' | 'utility' | 'driver' | 'clinic' | 'bus' | 'rescue' | 'timber' | 'ferry'
+type Kind = 'car' | 'wagon' | 'utility' | 'driver' | 'clinic' | 'bus' | 'rescue' | 'timber'
 
 // Work in the plane of the opening. u runs along the sill, v points out
 // of the vehicle. The very same transform takes the panel back to the body.
@@ -30,8 +30,6 @@ function frame(face: Face, [u, v, z]: Point): Point {
       return [u, -v, z]
     case 'right':
       return [u, v, z]
-    case 'front':
-      return [v, u, z]
     case 'rear':
       return [-v, u, z]
   }
@@ -125,8 +123,6 @@ export function fitDoors(MeshType: MeshClass, body: Mesh, kind: Kind, length = 0
   if (kind === 'bus') {
     add('right', l - 1.31, l - 0.793, 0.434, 2.78, 1.176, 0.89, 'reverse')
     add('right', l - 0.793, l - 0.269, 0.434, 2.78, 1.176, 0.89)
-  } else if (kind === 'ferry') {
-    add('front', -0.43, 0.43, 0.18, 2.33, -1.327, -1.68, 'slide')
   } else {
     for (const side of ['right', 'left'] as const) {
       switch (kind) {
@@ -263,7 +259,7 @@ export function drawDoors(m: Mesh, model: DoorModel, open: number, index = 0, ot
       if (motion === 'shutter') return place(frame(face, [u, v, top + (z - top) * (1 - 0.94 * t)]))
       if (motion === 'slide') {
         const travel = slideTravel(t, end - start)
-        return place(frame(face, [u - travel, v + slideOffset(t, face === 'front' ? 0.27 : 0.127), z]))
+        return place(frame(face, [u - travel, v + slideOffset(t), z]))
       }
       if (motion === 'lift' || motion === 'drop') {
         const pivot = motion === 'lift' ? top : bottom

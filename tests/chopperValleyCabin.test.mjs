@@ -59,7 +59,7 @@ test('the front door is shut at rest and clear before the pilot takes the step',
   assert.equal(f.pilot.side, -1)
 })
 
-test('an occupied cabin fills seats close up and keeps a single exterior at survey scale', () => {
+test('a named passenger fills a seat close up, and ballast adds no people at either scale', () => {
   const f = initialFlight()
   const stream = new LiveMesh()
   const view = framing(f, 0, 1140, 680, false)
@@ -69,15 +69,18 @@ test('an occupied cabin fills seats close up and keeps a single exterior at surv
     return (stream.solidLength - stream.aircraftStart) / 15
   }
   const distant = triangles(10)
-  let near = triangles(60)
+  const near = triangles(60)
   assert.ok(distant < near)
   for (const n of [1, 2, 3]) {
     step(f, neutral(), 0, n)
-    const occupied = triangles(60)
-    assert.ok(occupied > near)
-    near = occupied
+    assert.equal(triangles(60), near)
     assert.equal(triangles(10), distant)
   }
+  f.pilot.ballast = 0
+  const person = f.staff.splice(f.staff.findIndex(a=>a.profile.id==='kit'),1)[0]
+  f.rider={mode:'riding', side:1,person}
+  assert.ok(triangles(60)>near)
+  assert.equal(triangles(10),distant)
 })
 
 test('the river comes into earshot as the pilot leaves the aircraft', () => {

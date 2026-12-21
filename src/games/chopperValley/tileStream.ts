@@ -58,7 +58,7 @@ export function tileStream(gl: WebGL2RenderingContext, region: TileSource) {
           dy = (b + 0.5) * size - v.centerY
         const side = v.c * dx - v.s * dy
         const front = v.s * dx + v.c * dy
-        if (v.firstPerson) {
+        if (v.skyBlend) {
           // Keep a tile of overhang for fields and buildings. At eye
           // level the distant corners of the square are fully in haze.
           const x = Math.max(0, Math.abs(dx) - size * 1.5)
@@ -106,7 +106,7 @@ export function tileStream(gl: WebGL2RenderingContext, region: TileSource) {
         // Beyond the ordinary footprint only the visible strip needs
         // extending. Walk both grid axes to cover diagonal camera pans.
         const toward = front >= 0 ? 1 : -1
-        if (!region.cells && !v.firstPerson && strip && ring >= reach && (toward > 0 ? near <= halfHeight * scale : !above)) {
+        if (!region.cells && !v.skyBlend && strip && ring >= reach && (toward > 0 ? near <= halfHeight * scale : !above)) {
           if (v.s) include(a + toward * Math.sign(v.s), b)
           if (v.c) include(a, b + toward * Math.sign(v.c))
         }

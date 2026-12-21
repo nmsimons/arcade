@@ -1,9 +1,11 @@
+import { runner, pedestrian, stage } from './helpers/chopper-valley-people.mjs'
+import { createTraffic } from './helpers/chopper-valley-traffic.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { initialFlight, neutral, step } from '../src/games/chopperValley/flight.ts'
 import { truckStep, cabVisit, nearTruck } from '../src/games/chopperValley/pickup.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
-import { bridge, ground } from '../src/games/chopperValley/valley.ts'
+import { bridge, ground, streetGround } from '../src/games/chopperValley/valley.ts'
 import { chassis } from '../src/games/chopperValley/driving.ts'
 import { roadFrame } from '../src/games/chopperValley/roadFrame.ts'
 import { behind, footCamera, framing, orbitPilot } from '../src/games/chopperValley/view.ts'
@@ -63,7 +65,7 @@ test('driving locks pitch while following turns, orbiting, accelerating and reve
       return frame()
     }
     const parked = frame()
-    assert.equal(parked.sin, Math.sin(Math.PI / 12))
+    assert.equal(parked.sin, Math.sin(Math.PI / 36))
     Object.assign(f.truck, { speed: 17, pace: 17, lead: 17, bend: 0.25 })
     const fast = adjust(0, 5)
     assert.equal(fast.sin, parked.sin)
@@ -120,7 +122,7 @@ test('the follow camera keeps looking down the path of a full circle slide in th
 })
 
 test('a loaded pickup meets both ramps on its axles and passes oncoming timber traffic', () => {
-  const f = initialFlight(),
+  const f = { ...initialFlight(), traffic: createTraffic() },
     d = f.truck,
     p = f.pilot
   Object.assign(d, { x: bridge.x + 1.35, y: 10, c: 0, s: -1, ready: true, blend: 1 })
@@ -167,7 +169,7 @@ test('the apron runner waits for crossing traffic and resumes from planted boots
   const f = initialFlight(),
     d = f.truck,
     p = f.pilot,
-    worker = f.staff[11]
+    worker = runner(f)
   Object.assign(d, { x: 15, y: 1, c: -1, s: 0, speed: 4, ready: true, blend: 1 })
   Object.assign(p, { mode: 'driving', focus: 1, x: d.x, y: d.y })
   let stopped = false,
@@ -187,11 +189,11 @@ test('the apron runner waits for crossing traffic and resumes from planted boots
   assert.ok(stopped && resumed)
 })
 
-test('a parked pickup turns the runner back and an approaching driver can stop and reverse clear', () => {
+test('a parked pickup interrupts a runner and an approaching driver can stop and reverse clear', () => {
   const f = initialFlight(),
     d = f.truck,
     p = f.pilot,
-    worker = f.staff[11]
+    worker = runner(f)
   Object.assign(d, { x: 9.5, y: 8, c: 0, s: -1, speed: 3, ready: true, blend: 1 })
   Object.assign(p, { mode: 'driving', focus: 1, x: d.x, y: d.y })
   for (let i = 0; i < 146; i++) {
@@ -201,7 +203,8 @@ test('a parked pickup turns the runner back and an approaching driver can stop a
   assert.equal(d.speed, 0)
   const y = d.y
   tick(f, 80)
-  assert.equal(worker.dir, -1)
+  assert.equal(worker.speed, 0)
+  assert.ok(worker.waiting > 0 && d.y - worker.y > 2.52)
   tick(f, 90, { throttle: -0.8 })
   assert.ok(d.y > y + 1.5)
 })
@@ -249,15 +252,15 @@ test('either door leads to the same wheel and each boot pauses on the running bo
       }
 })
 
-test('the kerb supports the tyres, the running board exit and both boots', () => {
+test('the gravel shoulder supports the low tyres and the pavement supports both boots on exit', () => {
   const f = initialFlight(),
     d = f.truck,
     p = f.pilot
-  Object.assign(d, { x: 304, y: 116.81, c: 1, s: 0, speed: 2.41, blend: 1, ready: true })
+  Object.assign(d, { x: 304, y: 124.5, c: 1, s: 0, speed: 2.41, blend: 1, ready: true })
   Object.assign(p, { mode: 'driving', focus: 1, x: d.x, y: d.y, yaw: 0 })
   tick(f, 38, { jump: true })
   tick(f, 7)
-  assert.ok(d.grade < -0.05 && d.grade > -0.06)
+  assert.ok(Math.abs(d.grade + streetGround(304,123)/(2*chassis.pickup.halfTrack))<1e-6 && d.grade<0)
   tick(f, 1, {}, true)
   assert.equal(p.mode, 'dismounting')
   for (let i = 0; i < 180 && p.mode === 'dismounting'; i++) {
@@ -265,7 +268,7 @@ test('the kerb supports the tyres, the running board exit and both boots', () =>
     assert.equal(d.cabCover, 1)
   }
   assert.equal(p.mode, 'walking')
-  assert.equal(p.z, 0.123)
+  assert.equal(p.z, 0.019)
   for (const foot of p.feet) assert.equal(foot.z + foot.lift, p.z)
   tick(f, 28)
   assert.equal(d.cabCover, 0)
@@ -273,10 +276,13 @@ test('the kerb supports the tyres, the running board exit and both boots', () =>
 
 test('the door waits for a passing bus and a distant bus yields to the open door', () => {
   for (const x of [316, 325]) {
-    const f = initialFlight(),
+    const f = { ...initialFlight(), traffic: createTraffic() },
       d = f.truck,
       p = f.pilot,
       bus = f.traffic[0]
+    pedestrian(f)
+    // Keep the other exit occupied, or the pilot can leave on that side.
+    stage(f,'val',[{x:x-.18, y:126.83,z:0}],1.9)
     assert.equal(bus.kind, 'bus')
     Object.assign(d, { x, y: 125.4, c: -1, s: 0, speed: 3.55, side: 1, blend: 1, ready: true })
     Object.assign(p, { mode: 'driving', focus: 1, x: d.x, y: d.y, yaw: Math.PI })
@@ -298,7 +304,7 @@ test('the door waits for a passing bus and a distant bus yields to the open door
       assert.ok(Math.abs(bus.x - d.x) > bus.length / 2 + 1.18)
     }
     assert.equal(p.mode, 'walking')
-    assert.equal(p.z, 0.033)
+    assert.equal(p.z, 0.019)
     if (x === 325) assert.ok(bus.speed < 0.1)
   }
 })

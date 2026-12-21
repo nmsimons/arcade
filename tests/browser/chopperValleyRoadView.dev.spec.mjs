@@ -45,7 +45,7 @@ test('mountains behind the road leave the pickup visible at either zoom', async 
       for (const wide of [false, true])
         for (const tilt of [-0.3, 0, 0.5]) {
           const v = framing(f, 0, width, height, wide, false, rotation, tilt)
-          if (Math.abs(Math.asin(v.sin) - Math.PI / 12) > 1e-9) throw Error('Driving tilt changed')
+          if (Math.abs(Math.asin(v.sin) - Math.PI / 36) > 1e-9) throw Error('Driving tilt changed')
           const scene = { ...f }
           renderer.draw(scene, v)
           gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels)

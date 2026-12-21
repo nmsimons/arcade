@@ -1,7 +1,9 @@
+import { createTraffic } from './helpers/chopper-valley-traffic.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { jog } from './helpers/chopper-valley-pilot.mjs'
-import { cargo, lines } from '../src/games/chopperValley/access.ts'
+import { pallets } from '../src/games/chopperValley/blackwood.ts'
+import { cargo, deliveries, lines } from '../src/games/chopperValley/access.ts'
 import { traveller } from '../src/games/chopperValley/crew.ts'
 import { initialFlight, neutral, step } from '../src/games/chopperValley/flight.ts'
 import { jogSpeed, runSpeed, stand } from '../src/games/chopperValley/footwork.ts'
@@ -12,7 +14,7 @@ import { pilotId, updatePilot } from '../src/games/chopperValley/pilot.ts'
 import { soleSound } from '../src/games/chopperValley/pilotAudio.ts'
 import { support } from '../src/games/chopperValley/traversal.ts'
 import { outdoorPose } from '../src/games/chopperValley/traversalPose.ts'
-import { bank, bridge, bridgePiles, creek, ground, naturalGround, nearbyTrees, pads, riverBank, slips } from '../src/games/chopperValley/valley.ts'
+import { bank, bridge, bridgePiles, creek, ground, trainingSoil as naturalGround, nearbyTrees, pads, riverBank, fishingPier } from '../src/games/chopperValley/valley.ts'
 import { ridge } from '../src/games/chopperValley/practiceRidge.ts'
 import { framing } from '../src/games/chopperValley/view.ts'
 import { survey } from '../src/games/chopperValley/wattle/survey.ts'
@@ -21,9 +23,10 @@ const distance = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]))
 
 // Use the clear straight beyond the rescue yard for flat-ground checks.
 function outside(x = 1, y = 48, yaw = 0, region) {
-  const f = initialFlight(region),
+  const f = initialFlight(region,0,false,!region),
     p = f.pilot
-  Object.assign(p, { x, y, z: region ? region.ground(x, y) : support(x, y), mode: 'walking', focus: 1, yaw })
+  if (!region) p.parking=f.parking
+  Object.assign(p, { x, y, z: region ? region.ground(x, y) : support(x, y,f.parking), mode: 'walking', focus: 1, yaw })
   stand(p)
   const control = (walk = {}, interact = false) => {
     updatePilot(f, { ...neutral(), walk, interact }, 1 / 60, 0)
@@ -68,12 +71,12 @@ function legs(p) {
   )
 }
 
-test('both soles meet the top of the painted pad on the ground, on roofs and in clearings', () => {
+test('both soles meet the paint at a prepared pad and the terrain in clearings', () => {
   for (const region of [undefined, survey]) {
     for (const site of region?.pads ?? pads) {
       const { x, y, z, name, surface } = site
-      const grass = surface === 'grass'
-      const { f, p, joints, control } = outside(x + (grass ? 6 : 1.35), y + (grass ? 5 : 0.4), -Math.PI / 2, region)
+      const field = surface === 'grass' || surface === 'gravel'
+      const { f, p, joints, control } = outside(x + (site.corners ? 6 : 1.35), y + (site.corners ? 5 : 0.4), -Math.PI / 2, region)
       for (let i = 0; i < 30; i++) control({ x: 0, y: 0 })
       const mesh = new Mesh(), boots = []
       landingPad(mesh, site)
@@ -82,7 +85,7 @@ test('both soles meet the top of the painted pad on the ground, on roofs and in 
       joints(boots)
       assert.equal(boots.length, 2)
       assert.equal(p.z, z, name)
-      assert.equal(soleSound(f, site), grass ? 'grass' : 'tread', name)
+      assert.equal(soleSound(f, site), field ? surface : 'tread', name)
       for (const { heel, toe } of boots) {
         assert.ok(Math.abs(heel[2] - top) < 0.001, name)
         assert.ok(Math.abs(toe[2] - top) < 0.001, name)
@@ -466,8 +469,10 @@ test('turning jumps keep the gloves clear of the knees and land facing the exit'
 })
 
 test('a drop while backing off any roof clears the edge, the line and the lip in one motion', () => {
-  for (const { x, y, dx, dy, ladder } of lines) {
+  for (const { x, y, dx, dy, ladder, top, base=0 } of lines) {
     const { p, t, tick, joints } = outside(x + 0.94 * dx, y + 0.94 * dy, Math.atan2(dy, dx) + Math.PI)
+    p.z=top
+    stand(p,true)
     let last = joints(),
       released = false
     for (let i = 0; i < 135; i++) {
@@ -484,7 +489,7 @@ test('a drop while backing off any roof clears the edge, the line and the lip in
     }
     assert.ok(released)
     assert.equal(t.mode, 'ground')
-    assert.equal(p.z, 0)
+    assert.equal(p.z, base)
   }
 })
 
@@ -798,10 +803,11 @@ test('the pilot clears the flight cases when dropping from either lid or jogging
 
 test('jogging beside solids and stepping off their tops keep the whole pilot clear on both maps', () => {
   const mesh = new LiveMesh()
+  const [[tx,ty]]=deliveries
   for (const [name, x, y, ticks, left, right, front, top, region] of [
     ['practice platform', -7.04, 21.05, 45, -5.84, -3.08, 20.79, 1.83],
     ['fence', 9.72, 12.34, 112, 10.92, 20.68, 12.08, 1.1],
-    ['delivery pallets', 292.8, 92.36, 57, 294, 298, 92.1, 0.95],
+    ['delivery pallets', tx-1.2, ty+1.36, 57, tx, tx+4, ty+1.1, 0.95],
     ['parked pickup', -15.4, 0.41, 61, -14.2, -9.8, 0.15, 1.1],
     ['Wattle pickup', -40.4, -3.74, 61, -39.2, -34.8, -4, 1.84, survey],
     ['drivable pickup', 10.6, 9.347, 25, 8.465, 12.735, 9.497, 1.11],
@@ -835,14 +841,17 @@ test('jogging beside solids and stepping off their tops keep the whole pilot cle
   }
 })
 
-test('a narrow gap between shops stops a walking step but allows a jump to the lower roof', () => {
-  for (const pace of [0.04, 0.25]) {
-    const { p, control } = outside(304.85, 102)
-    for (let i = 0; i < 28; i++) control({ x: 0.04, y: 0 })
-    assert.equal(p.z, 6.8)
-    for (let i = 0; i < 112; i++) control({ x: i < 44 ? pace : 0, y: 0, jump: i < 11 })
-    assert.ok(p.x >= 305.5)
-    assert.equal(p.z, 4.6)
+test('the narrow gap between loaded pallets stops a walking step but allows a jump onto the lower stack', () => {
+  const [,upper,lower]=pallets
+  assert.ok(lower.y-lower.d-upper.y-upper.d<.78)
+  for(const pace of [.04,.25]){
+    const { p,control }=outside(upper.x,upper.y+upper.d-.21,Math.PI/2)
+    for(let i=0;i<70;i++)control({x:0,y:.04})
+    assert.equal(p.z,upper.h)
+    assert.ok(p.y<=upper.y+upper.d)
+    for(let i=0;i<112;i++)control({x:0,y:i<44?pace:0,jump:i<11})
+    assert.ok(p.y>=lower.y-lower.d)
+    assert.equal(p.z,lower.h)
   }
 })
 
@@ -877,9 +886,10 @@ test('the boots cast the pilot shadow without extra black ovals on the ground', 
   assert.equal(contacts(), 0)
 })
 
-test('a last-step vault takes weight on the unit without pushing a knee through its front', () => {
+test('a last-step vault takes weight on the flight case without pushing a knee through its front', () => {
   for (const jump of [27, 49, 53, 55, 59, 75]) {
-    const { p, t, tick, joints } = outside(296, 104, -Math.PI / 2)
+    const box=cargo[1], face=box.y+box.d
+    const { p, t, tick, joints } = outside(box.x,face+4.54, -Math.PI / 2)
     let vault = false,
       planted = 0,
       last
@@ -888,21 +898,21 @@ test('a last-step vault takes weight on the unit without pushing a knee through 
       const rig = joints()
       if (t.mode === 'vault') {
         vault = true
-        assert.ok(Math.abs(t.grip.y - 99.46) < 0.004)
+        assert.ok(Math.abs(t.grip.y - face) < 0.004)
         for (const j of [3, 9]) {
           const [, y, z] = rig[j]
-          assert.ok(y >= 99.46 + 0.067 || z >= 7.9 + 0.067, `knee at ${jump}/${i}`)
+          assert.ok(y >= face + 0.067 || z >= box.h + 0.067, `knee at ${jump}/${i}`)
         }
         if (last) {
           for (const j of [7, 13]) assert.ok(distance(last[j], rig[j]) < 0.31)
           const lead = t.front > 0 ? 10 : 4
-          if (rig[lead][1] < 99.46 && distance(last[lead], rig[lead]) < 0.002) planted++
+          if (rig[lead][1] < face && distance(last[lead], rig[lead]) < 0.002) planted++
         }
       }
       if (vault && t.mode === 'ground') break
       last = rig
     }
-    assert.ok(vault && t.mode === 'ground' && Math.abs(p.z - 7.9) < 0.001)
+    assert.ok(vault && t.mode === 'ground' && Math.abs(p.z - box.h) < 0.001)
     if (jump >= 59) assert.ok(planted >= 4)
   }
 })
@@ -935,11 +945,11 @@ test('a jog brakes into a person and carries through either open side', () => {
   }
 })
 
-test('a diagonal creep along the ambulance holds its facing and commits the last few centimetres of each step', () => {
+test('a diagonal creep along the hardware wagon holds its facing and commits the last few centimetres of each step', () => {
   for (const angle of [4.799, 5.144, 5.27, 5.39]) {
     const dx = Math.cos(angle),
       dy = Math.sin(angle)
-    const { p, tick } = outside(359 - 3.15 * dx, 115 - 3.15 * dy, angle)
+    const { p, tick } = outside(325 - 3.15 * dx, 115 - 3.15 * dy, angle)
     let before
     let previousYaw
     for (let i = 0; i < 490; i++) {
@@ -956,7 +966,7 @@ test('a diagonal creep along the ambulance holds its facing and commits the last
         }
       before = p.feet.map(({ x, y, lift }) => ({ x, y, lift }))
     }
-    assert.ok(p.x > 359.15 && p.y > 114.43 && p.y < 114.54)
+    assert.ok(p.x > 325.15 && p.y > 114.54 && p.y < 114.65)
   }
 })
 
@@ -964,16 +974,16 @@ test('a glancing run past the streetlight bends without losing an axis of motion
   const yaw = Math.PI * (1 - 2.5 * 0.055)
   const dx = Math.cos(yaw),
     dy = Math.sin(yaw)
-  const { p, tick, joints } = outside(369 - 2.63 * dx, 127 - 2.63 * dy, yaw)
+  const { p, tick, joints } = outside(337 - 2.63 * dx, 127 - 2.63 * dy, yaw)
   for (let i = 0; i < 104; i++) {
     const speed = p.speed
     tick({ x: dx, y: dy })
     assert.ok(speed - p.speed < 0.62)
-    assert.ok(Math.hypot(p.x - 367, p.y - 128) > 0.74)
+    assert.ok(Math.hypot(p.x - 335, p.y - 128) > 0.74)
     const pose = joints()
-    for (const j of [4, 7, 10, 13]) assert.ok(Math.hypot(pose[j][0] - 367, pose[j][1] - 128) > 0.285)
+    for (const j of [4, 7, 10, 13]) assert.ok(Math.hypot(pose[j][0] - 335, pose[j][1] - 128) > 0.285)
   }
-  assert.ok(p.x < 365 && p.speed > 5)
+  assert.ok(p.x < 333 && p.speed > 5)
 })
 
 test('the last stroke finds clear planks and settles both gloves on the dock at any approach speed', () => {
@@ -1149,12 +1159,10 @@ test('a running jump onto the last stone has a single landing before the first s
   assert.deepEqual(modes, ['ground', 'air', 'ground', 'swim'])
 })
 
-test('a stroke from either side of a ferry slip clears the cap and brings a knee onto the deck', () => {
-  for (const [index, direction, y] of [
-    [1, 1, -7.21],
-    [0, -1, -21.7],
-  ]) {
-    const dock = slips[index]
+test('a stroke from either side of the fishing pier clears the cap and brings a knee onto the deck', () => {
+  const dock = fishingPier
+  for (const direction of [-1,1]) {
+    const y = (dock.rows[0]+dock.rows[1])/2 - direction*.31
     const a = (17 * Math.PI) / 180 + (direction > 0 ? 0 : Math.PI)
     const dx = Math.cos(a),
       dy = Math.sin(a)
@@ -1204,6 +1212,7 @@ test('after a jump tap, pressing into a trunk stays active and releases the shou
 
 test('traffic and the swimmer cross at different heights on the same patch of river', () => {
   const { f, p, t, joints } = outside(bridge.x - 6, bridge.y - 2.25)
+  f.traffic = createTraffic()
   let overlap = 0
   for (let i = 0; i < 454; i++) {
     step(f, { ...neutral(), walk: jog({ x: i < 143 ? 0 : 1, jump: i === 188 || i === 259 || i === 341 }) })

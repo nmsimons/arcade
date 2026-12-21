@@ -1,54 +1,57 @@
 import { utilityPaint } from '../vehicles.ts'
-import type { BuildingId } from '../buildings/inventory.ts'
+import type { BuildingId, Lot } from '../buildings/inventory.ts'
 import type { Site } from '../region.ts'
 
 // Wattle Valley. Local metres, east and south positive. Datum is the airstrip.
 // Road nodes are shared by the chart, the road surface and the earthworks.
-export const boundary = 6300
+export const boundary = 3150
+export const runway = { x: 152, start: -30, length: 350, width: 22 }
 export type XY = [number, number]
 export type XYZ = [number, number, number]
 export const pads: (Site & { id: string })[] = [
   { id: 'base', name: 'Wattle Airfield', x: 0, y: 0, z: 0 },
-  { id: 'hospital', name: 'District Hospital', x: 212, y: 1104, z: 16, surface: 'roof' },
-  { id: 'mill', name: 'Sawyers Mill', x: -1264, y: 360, z: 6, surface: 'roof' },
-  { id: 'works', name: 'Hydro Works', x: -226, y: 1780, z: 0 },
-  { id: 'gorge', name: 'Gorge Bend', x: 310, y: 3910, z: 0, surface: 'grass' },
-  { id: 'south', name: 'South Intake', x: 1370, y: 5970, z: 0 },
-  { id: 'lodge', name: 'Snowgum Lodge', x: 4530, y: 2950, z: 128 },
-  { id: 'camp', name: 'Timber Camp', x: 3080, y: -2180, z: 62 },
-  { id: 'spur', name: 'Eagle Spur', x: 5700, y: -4024, z: 205, surface: 'grass' },
-  { id: 'orchard', name: 'Pear Tree', x: 740, y: -3810, z: 0, surface: 'grass' },
-  { id: 'stock', name: 'North Station', x: -1040, y: -5950, z: 0, surface: 'grass' },
-  { id: 'dairy', name: 'Flat Creek', x: -1300, y: -2180, z: 0, surface: 'grass' },
-  { id: 'pass', name: 'Wattle Gap', x: -5560, y: -1020, z: 156, surface: 'grass' },
-  { id: 'hut', name: 'Ridge Hut', x: -4140, y: 3940, z: 194, surface: 'grass' },
+  { id: 'hospital', name: 'District Hospital', x: 212, y: 504, z: 16, surface: 'roof' },
+  { id: 'mill', name: 'Sawyers Mill', x: -760, y: 170, z: 6, surface: 'roof' },
+  { id: 'works', name: 'Hydro Works', x: -156, y: 905, z: 0 },
+  { id: 'gorge', name: 'Gorge Bend', x: 175, y: 1950, z: 0, surface: 'grass' },
+  { id: 'south', name: 'South Intake', x: 820, y: 2950, z: 0 },
+  { id: 'lodge', name: 'Snowgum Lodge', x: 2260, y: 1470, z: 128 },
+  { id: 'camp', name: 'Timber Camp', x: 1540, y: -1090, z: 62 },
+  { id: 'spur', name: 'Eagle Spur', x: 2850, y: -2010, z: 205, surface: 'grass' },
+  { id: 'orchard', name: 'Pear Tree', x: 380, y: -1895, z: 0, surface: 'grass' },
+  { id: 'stock', name: 'North Station', x: -560, y: -2980, z: 0, surface: 'grass' },
+  { id: 'dairy', name: 'Flat Creek', x: -660, y: -1090, z: 0, surface: 'grass' },
+  { id: 'pass', name: 'Wattle Gap', x: -2780, y: -510, z: 156, surface: 'grass' },
+  { id: 'hut', name: 'Ridge Hut', x: -2070, y: 1970, z: 194, surface: 'grass' },
 ]
 export const riverNodes: XY[] = [
-  [-380, -7000],
-  [-410, -5950],
-  [160, -5400],
-  [360, -4890],
-  [-60, -4400],
-  [-140, -3830],
-  [150, -3180],
-  [-90, -2520],
-  [-370, -1900],
-  [-570, -1480],
-  [-200, -720],
-  [-270, -80],
-  [-510, 480],
-  [-520, 1080],
-  [-490, 1650],
-  [-560, 2060],
-  [-240, 2490],
-  [-290, 2890],
-  [120, 3330],
-  [80, 3920],
-  [610, 4490],
-  [580, 5000],
-  [1000, 5500],
-  [1190, 6020],
-  [1660, 7000],
+  [-180, -3500],
+  [-205, -2990],
+  [85, -2700],
+  [163, -2445],
+  [-35, -2200],
+  [-70, -1915],
+  [77, -1590],
+  [-47, -1260],
+  [-180, -950],
+  [-270, -740],
+  [-135, -360],
+  [-176, -80],
+  [-302, 260],
+  [-306, 405],
+  [-276, 600],
+  [-325, 790],
+  [-315, 900],
+  [-305, 1030],
+  [-120, 1245],
+  [-145, 1445],
+  [60, 1665],
+  [49, 1975],
+  [285, 2245],
+  [270, 2500],
+  [495, 2750],
+  [598, 3010],
+  [815, 3500],
 ]
 export function river(y: number) {
   let i = 1
@@ -56,18 +59,18 @@ export function river(y: number) {
   const [x0, y0] = riverNodes[i - 1],
     [x1, y1] = riverNodes[i]
   const u = (y - y0) / (y1 - y0)
-  return x0 + (x1 - x0) * u * u * (3 - 2 * u) + Math.sin(y * 0.014) * 24 + Math.sin(y * 0.027) * 8
+  return x0 + (x1 - x0) * u * u * (3 - 2 * u) + Math.sin(y * 0.028) * 12 + Math.sin(y * 0.054) * 4
 }
 export const bank = (y: number) => 15 + 3 * Math.sin(0.019 * y) + 2 * Math.sin(0.053 * y)
 // A broad hydro basin above the northern outlet. Both banks converge back
 // on the river well before the southern road bridge.
-export const basin = (y: number) => Math.sqrt(Math.max(0, 1 - ((y - 1130) / 475) ** 2)) * 242
+export const basin = (y: number) => Math.sqrt(Math.max(0, 1 - ((y - 557) / 233) ** 2)) * 108
 export const waterWidth = (y: number) => bank(y) + basin(y)
-export const crossings = [-3830, -80, 2060, 600, 1640].map((y) => ({
+export const crossings = [-1915, -80, 1030, 300, 820].map((y) => ({
   x: river(y),
   y,
   length: 82,
-  foot: y === 600 || y === 1640,
+  foot: y === 300 || y === 820,
 }))
 export type RoadKind = 'highway' | 'street' | 'track' | 'trail'
 export const widths = { highway: 7.4, street: 6.5, track: 4.6, trail: 1.45 }
@@ -103,186 +106,194 @@ function road(name: string, kind: RoadKind, ...nodes: Node[]) {
 road(
   'Valley Highway',
   'highway',
-  [-860, -6700],
-  [-930, -6070],
-  [-930, -5700],
-  [-580, -5100],
-  [-780, -4220],
-  [-780, -3380],
-  [-1090, -2600],
-  [-1090, -1740],
-  [-970, -940],
-  [-970, 590],
-  [-1120, 1500],
-  [-930, 1990],
-  [-930, 2060],
-  [-930, 2200],
+  [-435, -3350],
+  [-450, -3140],
+  [-450, -2940],
+  [-450, -2830],
+  [-303, -2550],
+  [-390, -2110],
+  [-390, -1690],
+  [-550, -1300],
+  [-550, -870],
+  [-610, -470],
+  [-610, -350],
+  [-610, 200],
+  [-610, 285],
+  [-650, 708],
+  [-530, 954],
+  [-530, 1030],
+  [-530, 1125],
 )
-road('Orchard Bridge', 'street', [-780, -3830], [990, -3830])
+road('Orchard Bridge', 'street', [-390, -1915], [630, -1915])
 road(
   'Mill Bridge',
   'highway',
-  [-970, -80],
-  [105, -80],
+  [-610, -80],
+  [125, -80],
   [320, -80],
-  [320, 680],
-  [90, 960],
-  [90, 1520],
-  [300, 1780],
-  [300, 1850],
-  [300, 2340],
+  [320, 250],
+  [90, 442],
+  [90, 536],
+  [90, 720],
+  [90, 770],
+  [270, 892],
+  [270, 925],
+  [270, 1170],
 )
-road('Tailrace Road', 'highway', [-930, 2060], [300, 2060])
+road('Tailrace Road', 'highway', [-530, 1030], [270, 1030])
 road(
   'Gorge Road',
   'track',
-  [300, 2340],
-  [300, 2400],
-  [80, 2630],
-  [230, 2980],
-  [476, 3370],
-  [370, 3680],
-  [370, 3980],
-  [370, 4070],
-  [880, 4480],
-  [860, 4980],
-  [1440, 5670],
-  [1440, 6020],
-  [1340, 6020],
+  [270, 1170],
+  [270, 1220],
+  [75, 1340],
+  [130, 1490],
+  [252, 1675],
+  [235, 1840],
+  [235, 2020],
+  [235, 2075],
+  [475, 2240],
+  [433, 2450],
+  [610, 2630],
+  [890, 2815],
+  [890, 3000],
+  [790, 3000],
 )
-road('Hospital Road', 'street', [-112, 1136], [284, 1136])
-road('High Street', 'street', [-112, 1210], [284, 1210])
-road('School Lane', 'street', [-112, 1320], [284, 1320])
-road('Lake Street', 'street', [-112, 1136], [-112, 1320])
-road('Church Street', 'street', [284, 1136], [284, 1320])
-road('Powerhouse Lane', 'street', [300, 1850], [-120, 1850], [-190, 1740], [-330, 1740])
+road('Hospital Road', 'street', [-112, 536], [284, 536])
+road('High Street', 'street', [-112, 610], [284, 610])
+road('School Lane', 'street', [-112, 720], [284, 720])
+road('Lake Street', 'street', [-112, 536], [-112, 720])
+road('Church Street', 'street', [284, 536], [284, 720])
+road('Powerhouse Lane', 'street', [270, 925], [-57, 925], [-107, 865], [-260, 865])
 road('Airfield Lane', 'street', [-56, -80], [-56, 54], [35, 54])
-road('Timber Yard', 'street', [-970, 390], [-1380, 390])
-road('Station Lane', 'track', [-930, -5910], [-1220, -5910])
-road('Dairy Lane', 'track', [-1090, -2140], [-1470, -2140])
+road('Timber Yard', 'street', [-610, 200], [-876, 200])
+road('Station Lane', 'track', [-450, -2940], [-740, -2940])
+road('Dairy Lane', 'track', [-550, -1050], [-830, -1050])
 road(
   'East Bank Road',
   'track',
-  [960, -3830],
-  [1120, -3120],
-  [850, -2240],
-  [640, -1570],
-  [780, -940],
-  [450, 54],
-  [410, 150],
-  [320, 150],
+  [600, -1915],
+  [625, -1610],
+  [456, -1205],
+  [426, -1120],
+  [396, -1035],
+  [341, -820],
+  [437, -500],
+  [314, -180],
+  [395, 8],
+  [382, 132],
+  [320, 132],
 )
 road(
   'Sawyers Track',
   'track',
-  [849, -2240],
-  [1280, -2330],
-  [1850, -1900, 15],
-  [2450, -2400, 37],
-  [2840, -2220, 62],
-  [3230, -2220, 62],
+  [426, -1120],
+  [640, -1160],
+  [888, -956, 19],
+  [1170, -1195, 42],
+  [1420, -1130, 62],
+  [1690, -1130, 62],
 )
 road(
   'Eagle Track',
   'trail',
-  [3230, -2220, 62],
-  [3690, -2380, 87],
-  [3910, -2970, 110],
-  [4480, -3180, 136],
-  [4910, -3690, 147],
-  [5310, -3720, 176],
-  [5620, -4070, 205],
-  [5770, -4070, 205],
+  [1690, -1130, 62],
+  [1845, -1190, 87],
+  [1955, -1485, 110],
+  [2240, -1590, 136],
+  [2455, -1845, 147],
+  [2655, -1860, 176],
+  [2770, -2056, 205],
+  [2920, -2056, 205],
 )
 road(
   'Gap Road',
   'highway',
-  [-970, -700],
-  [-1700, -730],
-  [-2280, -1160, 22],
-  [-2690, -928, 37],
-  [-3030, -935, 49],
-  [-3360, -1320, 70],
-  [-3940, -1190, 89],
-  [-4660, -1570, 112],
-  [-5070, -970, 156],
-  [-5430, -970, 156],
-  [-5770, -970, 156],
-  [-6550, -1490, 119],
+  [-610, -350],
+  [-838, -389, 3],
+  [-1120, -640, 29],
+  [-1370, -464, 49],
+  [-1530, -467, 62],
+  [-1690, -712, 82],
+  [-1970, -639, 103],
+  [-2300, -795, 129],
+  [-2540, -460, 156],
+  [-2670, -460, 156],
+  [-3000, -460, 156],
+  [-3330, -740, 126],
 )
 road(
   'Snowgum Road',
   'street',
-  [300, 2060],
-  [1050, 2000],
-  [1270, 2136, 0],
-  [1840, 2490, 22],
-  [2180, 2390, 30],
-  [2560, 2420, 40],
-  [3030, 2870, 64],
-  [3740, 2550, 91],
-  [4080, 3010, 128],
-  [4700, 3010, 128],
+  [270, 1030],
+  [548, 979],
+  [644, 1081, 7],
+  [911, 1280, 31],
+  [1100, 1166, 47],
+  [1270, 1207, 60],
+  [1520, 1500, 86],
+  [1860, 1265, 110],
+  [2025, 1530, 128],
+  [2430, 1530, 128],
 )
 road(
   'Ridge Track',
   'track',
-  [-930, 2200],
-  [-930, 2250],
-  [-1530, 2490],
-  [-1950, 2600, 12],
-  [-2510, 2400, 34],
-  [-3040, 2880, 65],
-  [-3460, 2850, 89],
-  [-3500, 2850, 89],
+  [-530, 1125],
+  [-530, 1170],
+  [-738, 1245],
+  [-950, 1326, 17],
+  [-1240, 1178, 40],
+  [-1536, 1518, 72],
+  [-1750, 1425, 89],
+  [-1790, 1425, 89],
 )
 road(
   'Hut trail',
   'trail',
-  [-3500, 2850, 89],
-  [-3500, 2890, 89],
-  [-3470, 3300, 122],
-  [-3970, 3490, 155],
-  [-4060, 3990, 194],
-  [-4200, 3990, 194],
+  [-1790, 1425, 89],
+  [-1790, 1465, 89],
+  [-1735, 1650, 119],
+  [-1985, 1745, 155],
+  [-1990, 2020, 194],
+  [-2130, 2020, 194],
 )
-road('Mill service lane', 'track', [-1150, 390], [-1150, 320], [-1360, 320], [-1360, 390])
-road('Packing lane', 'track', [774, -3830], [774, -3890], [878, -3890], [878, -3830])
+road('Mill service lane', 'track', [-646, 200], [-646, 130], [-856, 130], [-856, 200])
+road('Packing lane', 'track', [414, -1915], [414, -1975], [518, -1975], [518, -1915])
 road('Airfield gate', 'street', [35, 54], [35, 8])
-road('Intake walk', 'trail', [1340, 6020], [1260, 6020], [1238, 6070])
-road('Medical drive', 'street', [117, 1136], [117, 1073], [265, 1073], [265, 1136])
-road('Gorge walk', 'trail', [370, 3980], [254, 4030], [400, 4180], [540, 4320], [687, 4480], [684, 4660])
+road('Intake walk', 'trail', [790, 3000], [710, 3000], [688, 3050])
+road('Medical drive', 'street', [117, 536], [117, 473], [265, 473], [265, 536])
+road('Gorge walk', 'trail', [235, 2020], [125, 2055], [212, 2108], [305, 2190], [344, 2250], [327, 2330])
 road(
   'Pond circuit',
   'trail',
-  [-112, 1210],
-  [-205, 1210],
-  [-240, 1490],
-  [-370, 1640],
-  [-640, 1640],
-  [-710, 1540],
-  [-870, 1270],
-  [-880, 970],
-  [-756, 690],
-  [-630, 600],
-  [-376, 600],
-  [-270, 746],
-  [-205, 960],
-  [-205, 1210],
-  [-112, 1210],
+  [-112, 610],
+  [-142, 610],
+  [-153, 733],
+  [-207, 820],
+  [-410, 820],
+  [-493, 759],
+  [-487, 660],
+  [-472, 523],
+  [-487, 393],
+  [-418, 300],
+  [-202, 300],
+  [-162, 400],
+  [-110, 510],
+  [-142, 610],
+  [-112, 610],
 )
 
 // A frontage faces the street. Deep plots leave room for reversing and loading.
-export type Lot = { id: BuildingId; x: number; y: number; z: number; turn: number }
 export const lots: Lot[] = []
 function row(y: number, z: number, north: boolean, ...items: [BuildingId, number][]) {
   for (const [id, x] of items) lots.push({ id, x, y, z, turn: north ? Math.PI : 0 })
 }
 row(-23, 0, false, ['hangar', -21])
-row(1104, 0, false, ['surgery', 144], ['ambulance', 174], ['hospital', 212], ['ward', 248])
-row(1118, 0, false, ['station', -60], ['depot', -5], ['workshop', 34])
+row(504, 0, false, ['surgery', 144], ['ambulance', 174], ['hospital', 212], ['ward', 248])
+row(518, 0, false, ['station', -60], ['depot', -5], ['workshop', 34])
 row(
-  1193,
+  593,
   0,
   false,
   ['hotel', -79],
@@ -296,7 +307,7 @@ row(
   ['cottage', 220],
 )
 row(
-  1229,
+  629,
   0,
   true,
   ['flats', -71],
@@ -309,7 +320,7 @@ row(
   ['farmhouse', 228],
 )
 row(
-  1300,
+  700,
   0,
   false,
   ['farmhouse', -70],
@@ -320,72 +331,72 @@ row(
   ['cottage', 192],
   ['farmhouse', 224],
 )
-row(1341, 0, true, ['school', -24], ['chapel', 160])
-row(360, 0, false, ['sawmill', -1264], ['kiln', -1300], ['machinery', -1332])
-row(415, 0, true, ['bunkhouse', -1190], ['mess', -1224])
-row(1716, 0, false, ['powerhouse', -308], ['pump', -269])
-row(-5935, 0, false, ['stable', -1100], ['barn', -1134], ['shearing', -1170])
-row(-5888, 0, true, ['farmhouse', -1030], ['garage', -1055])
-row(-2165, 0, false, ['dairy', -1370], ['stable', -1410], ['machinery', -1440])
-row(-2118, 0, true, ['farmhouse', -1275], ['garage', -1300])
-row(-3854, 0, false, ['packing', 805], ['machinery', 850])
-row(-3808, 0, true, ['farmhouse', 633], ['garage', 657])
-row(-2244, 62, false, ['bunkhouse', 3124], ['mess', 3155], ['machinery', 3190])
-row(-995, 156, false, ['cabin', -5610])
-row(-4100, 205, false, ['cabin', 5750])
-row(2969, 128, false, ['lodge', 4600], ['chalet', 4650])
-row(3965, 194, false, ['cabin', -4180])
-row(5995, 0, false, ['pump', 1374])
-row(3959, 0, false, ['cabin', 320])
+row(741, 0, true, ['school', -24], ['chapel', 160])
+row(170, 0, false, ['sawmill', -760], ['kiln', -796], ['machinery', -828])
+row(225, 0, true, ['bunkhouse', -686], ['mess', -720])
+row(841, 0, false, ['powerhouse', -238], ['pump', -199])
+row(-2965, 0, false, ['stable', -620], ['barn', -654], ['shearing', -690])
+row(-2918, 0, true, ['farmhouse', -550], ['garage', -575])
+row(-1075, 0, false, ['dairy', -730], ['stable', -770], ['machinery', -800])
+row(-1028, 0, true, ['farmhouse', -635], ['garage', -660])
+row(-1939, 0, false, ['packing', 445], ['machinery', 490])
+row(-1893, 0, true, ['farmhouse', 273], ['garage', 297])
+row(-1154, 62, false, ['bunkhouse', 1584], ['mess', 1615], ['machinery', 1650])
+row(-485, 156, false, ['cabin', -2830])
+row(-2086, 205, false, ['cabin', 2900])
+row(1489, 128, false, ['lodge', 2330], ['chalet', 2380])
+row(1995, 194, false, ['cabin', -2110])
+row(2975, 0, false, ['pump', 824])
+row(1999, 0, false, ['cabin', 185])
 export const fields: [number, number, number, number][] = []
 // Origin, width and depth of each holding. Preserve access from the farm lanes.
 for (const [x, y, w, d, n, m] of [
-  [-1570, -5830, 270, 225, 2, 3],
-  [-1570, -6410, 288, 190, 2, 2],
-  [-1600, -2020, 228, 265, 2, 3],
-  [-1570, -2870, 198, 202, 2, 3],
-  [410, -4380, 235, 219, 3, 2],
-  [510, -3750, 217, 189, 2, 3],
-  [-701, -3650, 255, 235, 2, 3],
-  [-765, -900, 208, 225, 2, 3],
-  [-803, 110, 217, 173, 1, 2],
-  [454, -1800, 185, 210, 1, 3],
-  [520, 1790, 166, 142, 3, 1],
-  [-486, -5170, 215, 235, 2, 2],
-  [-1560, 600, 230, 235, 2, 3],
+  [-842, -2877, 152, 115, 2, 3],
+  [-838, -3142, 156, 73, 2, 2],
+  [-863, -1005, 117, 126, 2, 3],
+  [-853, -1460, 126, 108, 2, 3],
+  [197, -2200, 183, 105, 2, 2],
+  [185, -1854, 145, 99, 2, 4],
+  [-337, -1840, 127, 117, 2, 3],
+  [-504, -446, 112, 106, 2, 3],
+  [-558, 28, 96, 104, 1, 2],
+  [118, -897, 175, 132, 1, 3],
+  [373, 741, 96, 96, 3, 1],
+  [-246, -2600, 141, 96, 2, 2],
+  [-917, 298, 129, 119, 2, 3],
 ]) {
   for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) fields.push([x + i * w, y + j * d, w - 6, d - 6])
 }
 
 export const parking: XYZ[] = [
   [-37, -5, 0],
-  [53, 1128, 0],
-  [179, 1175, 0],
-  [247, 1129, 0],
-  [142, 1129, 0],
-  [-58, 1140.5, 0],
-  [-1, 1140.5, 0],
-  [-12, 1315.5, 0],
-  [30, 1315.5, 0],
-  [188, 1214.5, 0],
-  [12, 1220, 0],
+  [53, 528, 0],
+  [179, 575, 0],
+  [247, 529, 0],
+  [142, 529, 0],
+  [-58, 540.5, 0],
+  [-1, 540.5, 0],
+  [-12, 715.5, 0],
+  [30, 715.5, 0],
+  [188, 614.5, 0],
+  [12, 620, 0],
   [-36, 15, 0],
-  [-1232, 372, 0],
-  [-1340, 408, 0],
-  [-1310, -2120, 0],
-  [647, -3821, 0],
-  [3120, -2230, 62],
-  [4578, 2986, 128],
-  [178, 1127, 0],
-  [22, 1205.5, 0],
-  [-43, 1205.5, 0],
-  [130, 1214.5, 0],
-  [-34, 1129, 0],
-  [-270, 1731, 0],
+  [-728, 182, 0],
+  [-836, 218, 0],
+  [-670, -1030, 0],
+  [287, -1906, 0],
+  [1580, -1140, 62],
+  [2308, 1506, 128],
+  [178, 527, 0],
+  [22, 605.5, 0],
+  [-43, 605.5, 0],
+  [130, 614.5, 0],
+  [-34, 529, 0],
+  [-200, 856, 0],
 ]
 
 export const parked = parking.map(([x, y, z]) => {
-  const length = y === 1127 ? 5.8 : y > 1100 && y < 1300 ? 4.15 : 0
+  const length = y === 527 ? 5.8 : y > 500 && y < 700 ? 4.15 : 0
   const paint = !length ? utilityPaint(x) : length === 5.8 ? 0x268476 : x > 0 ? 0xf0d49d : 0x557f75
   return { x, y, z, length, paint }
 })

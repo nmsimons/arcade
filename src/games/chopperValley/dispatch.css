@@ -161,12 +161,24 @@
   font-variant-numeric: tabular-nums;
   margin: 3px 0 0;
 }
+.valley-departures {
+  display: flex;
+  gap: 10px;
+}
+.valley-departures .valley-fly + .valley-fly {
+  background: #30544c;
+  color: #fffbe7;
+}
+.valley-departures .valley-fly + .valley-fly:hover {
+  background: #3a665c;
+}
 .valley-fly {
-  font: 750 17px system-ui;
+  flex: 1;
+  font: 750 clamp(13px, 1.5vw, 16px) system-ui;
   justify-content: center;
   background: #ffca72;
   color: #152b26;
-  padding: 14px;
+  padding: 14px 6px;
   border-radius: 7px;
   text-decoration: none;
 }
@@ -184,6 +196,7 @@
   box-shadow: 0 15px 45px #02161355;
   container-type: inline-size;
 }
+.valley-dispatch .yard-plan,
 .valley-dispatch canvas {
   position: absolute;
   inset: 0;
@@ -232,22 +245,22 @@
   top: 18px;
   left: 0;
 }
-[data-valley='riverside'] [data-site='riverside'] span {
+[data-valley='blackwood'] [data-site='riverside'] span {
   bottom: 5px;
 }
-[data-valley='riverside'] [data-site='bush-clinic'] span {
+[data-valley='blackwood'] [data-site='riverside-hospital'] span {
   top: 7px;
 }
-[data-valley='riverside'] [data-site='stockyard'] span {
+[data-valley='blackwood'] [data-site='stockyard'] span {
   left: auto;
   right: 2px;
   top: 21px;
 }
-[data-valley='riverside'] [data-site='district-hospital'] span {
+[data-valley='blackwood'] [data-site='town-green'] span {
   top: 22px;
   left: -19px;
 }
-[data-valley='riverside'] [data-site='river-ferry'] span {
+[data-valley='blackwood'] [data-site='canyon-camp'] span {
   right: 2px;
   bottom: 32px;
 }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { initialFlight, neutral, step } from '../src/games/chopperValley/flight.ts'
+import { idleCollectiveRaised, powerHint } from '../src/games/chopperValley/engine.ts'
 import { helicopter, LiveMesh } from '../src/games/chopperValley/geometry.ts'
 import { survey } from '../src/games/chopperValley/wattle/survey.ts'
 
@@ -24,7 +25,7 @@ test('a cold start needs sustained ignition and a distinct governor tap in eithe
     run(f, 92, true)
     assert.equal(f.engine.stage, 'ignition')
     assert.ok(f.rpm > 0 && f.rpm < 0.2)
-    run(f, 200, true, { collectiveTarget: 1 })
+    run(f, 200, true)
     assert.equal(f.engine.stage, 'idle')
     assert.equal(f.rpm, 0.52)
     assert.equal(f.z, z)
@@ -40,6 +41,64 @@ test('a cold start needs sustained ignition and a distinct governor tap in eithe
     run(f, 40, true)
     assert.equal(f.engine.stage, 'running')
   }
+})
+
+test('idle collective slows the rotor without liftoff and blocks a governor tap until unloaded', () => {
+  for (const region of [undefined, survey]) {
+    const f = initialFlight(region, 0, true)
+    const z = f.z
+    run(f, 90, true)
+    run(f, 115)
+    assert.equal(f.engine.stage, 'idle')
+    assert.equal(idleCollectiveRaised(f), false)
+    const pull = { collectiveTarget: 1 }
+    run(f, 1, false, pull)
+    assert.ok(idleCollectiveRaised(f))
+    assert.match(powerHint(f, true), /Low rotor RPM/)
+    assert.ok(f.rpm < 0.52 && f.rpm > 0.51)
+    run(f, 120, false, { collectiveTarget: 0.5 })
+    const partial = f.rpm
+    assert.ok(partial < 0.52 && partial > 0.35)
+    run(f, 150, false, pull)
+    assert.equal(f.lever, 1)
+    assert.ok(f.rpm < partial && f.rpm > 0.25 && f.rpm < 0.31)
+    const phase = f.phase
+    run(f, 6, true, pull)
+    run(f, 54, false, pull)
+    assert.ok(Math.abs(f.phase - phase - 35 * f.rpm) < 1e-6)
+    assert.equal(f.engine.stage, 'idle')
+    assert.equal(f.engine.turbine, 0.62)
+    assert.ok(f.grounded && f.z === z && f.vz === 0 && !f.crash)
+    run(f, 1, false, { collectiveTarget: 0 })
+    assert.equal(idleCollectiveRaised(f), false)
+    assert.ok(f.rpm < partial)
+    run(f, 120)
+    assert.equal(f.rpm, 0.52)
+    assert.equal(f.engine.stage, 'idle')
+    run(f, 6, true)
+    run(f, 100)
+    assert.equal(f.engine.stage, 'running')
+    assert.equal(f.lever, 0)
+  }
+})
+
+test('keyboard collective holds at idle, lowers with S and cannot prevent fuel cutoff', () => {
+  const f = initialFlight(undefined, 0, true)
+  run(f, 90, true)
+  run(f, 115)
+  run(f, 90, false, { lever: 1 })
+  const raised = f.lever
+  run(f, 60)
+  assert.equal(f.lever, raised)
+  assert.ok(idleCollectiveRaised(f))
+  run(f, 100, false, { lever: -1 })
+  assert.equal(f.lever, 0)
+  assert.equal(idleCollectiveRaised(f), false)
+  run(f, 120, false, { lever: 1 })
+  run(f, 60, true)
+  assert.equal(f.engine.stage, 'stopping')
+  assert.equal(f.lever, 0)
+  assert.equal(idleCollectiveRaised(f), false)
 })
 
 test('shutdown unloads the rotor before cutting fuel and coasts to a real stop', () => {

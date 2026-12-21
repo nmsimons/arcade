@@ -2,7 +2,7 @@ import type { Point, Flight } from './flight.ts'
 import type { pilotPose } from './footwork.ts'
 import type { BoardingPose } from './crew.ts'
 import { ease } from './gait.ts'
-import { naturalGround, onBank } from './valley.ts'
+import { soilUnder, onBank } from './valley.ts'
 
 type Pilot = Flight['pilot']
 export type Scramble = {
@@ -54,7 +54,7 @@ export function faceSlope(p: Pilot, dt: number) {
   const shallow = steep < (p.travel.scramble ? 1.02 : 1.17) + 0.167 * ease((transverse - 0.65) / 0.32)
   if (shallow || backing) {
     if (p.speed < 0.02) return
-    const ground = p.floor ?? naturalGround
+    const ground = p.floor ?? soilUnder(p)
     const a = p.x + (0.88 * p.vx) / p.speed,
       b = p.y + (0.88 * p.vy) / p.speed
     const drop = p.z - ground(a, b)
@@ -89,7 +89,7 @@ export function scramble(p: Pilot, dt: number) {
   if (!state && (grade < 0.36 || steppingStone(p))) return
   const u = grade ? p.gradeX / grade : 0,
     v = grade ? p.gradeY / grade : 0
-  const floor = p.floor ?? naturalGround
+  const floor = p.floor ?? soilUnder(p)
   const face = (floor(p.x + 0.68 * u, p.y + 0.68 * v) - p.z) / 0.68
   const pitch = Math.max(grade, face)
   const c = Math.cos(p.yaw),

@@ -638,7 +638,13 @@ test('vault both rails, catch the climbing wall, traverse, leap back and pull ov
   expect(caught.motion).toBe('climb')
   expect(Number(caught.pilotX)).toBeGreaterThan(Number(side.pilotX) + 1)
   await stick(0, -1)
-  await advance(2707)
+  // The leap can catch adjacent holds. Keep climbing until the hands
+  // reach the rim, then release the stick before walking off the deck.
+  await advance(2000)
+  for (let i = 0; i < 16 && (await state()).motion !== 'mantle'; i++) await advance(200)
+  expect((await state()).motion).toBe('mantle')
+  await stick(0, 0)
+  await advance(900)
   const top = await state()
   expect(top.motion).toBe('ground')
   expect(Number(top.pilotZ)).toBeCloseTo(8.26)

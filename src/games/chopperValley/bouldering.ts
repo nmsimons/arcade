@@ -83,7 +83,7 @@ function direction(p: Pilot, climb: Climb, m: FootInput) {
 
 // Shift over the planted toe before stepping through. On a long reach
 // the nearer leg can only carry the first part of the pull.
-function transfer(from: Stance, to: Stance) {
+function transfer(from: Stance, to: Stance, match: boolean) {
   if (from.leftBoot === to.leftBoot || from.rightBoot === to.rightBoot)
     return { first: 0, change: 0, overlap: 0 }
   const span = (step: Stance, side: number, t: number) => {
@@ -108,9 +108,9 @@ function transfer(from: Stance, to: Stance) {
       first = left < right ? -1 : 1
     }
   }
-  // For a long pull the trailing leg peels off sooner. Keep the
-  // hips within leg reach instead of tugging them down mid-step.
-  const overlap = 0.092 + 0.279 * ease((low - 0.945) / 0.41)
+  // Plant one toe before lifting the other. On a long traverse the
+  // trailing leg peels off sooner as the hands share a hold.
+  const overlap = match ? 0.092 + 0.279 * ease((low - 0.945) / 0.41) : 0
   return { first, change, overlap }
 }
 
@@ -120,12 +120,14 @@ function reach(from: Stance, to: Stance, leap: boolean) {
   const match = matchGrip(from, to)
   const direction = match || leap ? Math.sign(du) || 1 : from.left === to.left ? 1 : -1
   const flight = leap ? 0.514 - 0.05 * dz : 0
-  const step = leap ? undefined : transfer(from, to)
+  const step = leap ? undefined : transfer(from, to, match)
+  // Allow time to set a glove and stand up on the supporting foot.
+  const distance = Math.hypot(du, dz)
   const duration = flight
     ? flight + 0.235
     : match
       ? 0.257 + 0.302 * Math.abs(du)
-      : Math.max(step?.first ? 0.324 : 0.218, 0.112 + Math.hypot(du, dz) * (dz < 0 ? 0.293 : 0.248))
+      : 0.225 + distance * (dz < 0 ? 0.43 : 0.37) + (step?.first ? 0.045 : 0)
   return { to, phase: 0, step, speed: 1, match, direction, flight, duration }
 }
 
@@ -187,9 +189,9 @@ export function moveOnFace(p: Pilot, r: Climb, m: FootInput, dt: number) {
       move.speed += Math.max(-dt * 21, Math.min(dt * 21, rate - move.speed))
     }
     move.phase = clamp(move.phase + (dt * move.speed) / move.duration)
-    let load = mix(move.phase, ease(move.phase), move.match ? 0.86 : 0.37)
+    let load = move.match ? mix(move.phase, ease(move.phase), 0.86) : ease((move.phase - 0.06) / 0.88)
     let rise = 0,
-      back = (move.match ? 0.065 : 0.033) * arc(load)
+      back = (move.match ? 0.065 : 0) * arc(load)
     if (move.flight) {
       const { push, air, catchTime } = bound(move)
       load = air
@@ -248,35 +250,45 @@ export function facePose(p: Pilot, r: Climb): BoardingPose {
   const z = p.z - r.bottom
   const back = (r.x - p.x) * c + (r.y - p.y) * s
   const breathe = Math.sin(p.travel.time * 2.9)
-  const support = mix(from.right.z - from.left.z, to.right.z - to.left.z, ease(phase))
-  const lift = mix(from.rightBoot.z - from.leftBoot.z, to.rightBoot.z - to.leftBoot.z, ease(phase))
+  // Reach from the lower stance, then pull the chest in over the foot
+  // and bring the unloaded boot up last. Downclimbing reverses that order.
+  const down = to.z < from.z
+  const stroke = down ? 1 - phase : phase
+  const pivot = !jump && !matching
+  const grip = pivot ? ease((stroke - 0.04) / 0.47) : ease(stroke)
+  const handProgress = down ? 1 - grip : grip
+  const support = mix(from.right.z - from.left.z, to.right.z - to.left.z, handProgress)
+  const brace = pivot ? arc(ease(stroke / 0.48)) : 0
+  const press = pivot ? arc(ease((stroke - 0.18) / 0.82)) : 0
+  // On a two-step move the weight crosses to the first boot to land.
+  const standing = m?.step?.first
+    ? m.step.first * (2 * ease((phase - m.step.change + 0.19) / 0.38) - 1)
+    : Number(from.rightBoot === to.rightBoot) - Number(from.leftBoot === to.leftBoot)
+  const weight = standing * (0.051 * brace + 0.083 * press)
   const travel = lead * bob
   const gaze = r.aim?.across ?? 0,
     high = r.aim?.up ?? 0
   const ready = Math.hypot(gaze, high)
   const rest = ease(r.rest ?? 0)
   const sway = rest * Math.sin(p.travel.time * 2.11)
-  const hips =
-    0.854 -
-    0.082 * ready +
-    0.013 * sway +
-    0.014 * breathe -
-    0.089 * load +
-    0.031 * Math.sin(phase * Math.PI * 2)
+  const hips = 0.873 - 0.082 * ready + 0.013 * sway + 0.014 * breathe - 0.089 * load - 0.041 * brace
+  const drawIn = matching ? bob : press
+  const sight = mix(0.21, -0.56, ease((from.z - to.z) / 0.35))
   return {
     reach: 0,
     hips,
-    hipX: -0.067 - 0.039 * ready + 0.016 * sway - 0.066 * load + (matching ? 0.012 : -0.018) * bob,
-    shift: 0.069 * gaze + 0.029 * sway + 0.09 * support - 0.063 * lift + 0.045 * travel,
-    twist: 0.135 * gaze + 0.068 * sway - 0.246 * support - 0.17 * travel,
-    duck: 0.162 + 0.078 * ready + 0.023 * rest * breathe + 0.17 * load + (matching ? -0.004 : 0.067) * bob,
-    roll: 0.088 * gaze + 0.054 * sway + 0.217 * support + 0.109 * travel,
-    shrug: 0.042 + 0.047 * ready + 0.014 * sway + 0.033 * bob + 0.03 * load,
-    kneeOut: 1.45 - 0.167 * bob,
-    look: 0.341 + 0.222 * high + 0.056 * sway + 0.047 * breathe + 0.126 * bob,
-    glance: 0.564 * gaze + 0.117 * rest * breathe + 0.5 * travel + 0.171 * support,
+    hipX: -0.102 - 0.039 * ready + 0.016 * sway - 0.066 * load - 0.036 * brace + 0.067 * drawIn,
+    shift: 0.069 * gaze + 0.029 * sway + 0.049 * support + weight,
+    twist: 0.135 * gaze + 0.068 * sway - 0.26 * support - 0.21 * travel,
+    duck: 0.19 + 0.078 * ready + 0.023 * rest * breathe + 0.17 * load + 0.115 * brace - 0.075 * press,
+    roll: 0.088 * gaze + 0.054 * sway + 0.174 * support + 0.08 * travel,
+    shrug: 0.025 + 0.047 * ready + 0.014 * sway + 0.043 * arc(grip) + 0.03 * load,
+    kneeOut: 0.74 - 0.09 * press,
+    look: 0.341 + 0.222 * high + 0.056 * sway + 0.047 * breathe + sight * bob,
+    glance: 0.564 * gaze + 0.117 * rest * breathe + 0.37 * travel + 0.171 * support,
     elbowDown: 1,
-    elbowOut: 0.246 + (matching ? 0.838 * bob : 0),
+    elbowOut: 0.04 + (matching ? 0.838 * bob : 0),
+    palm: 0.58 * (1 - arc(air)),
     hand(side) {
       const left = side < 0,
         leading = side === lead
@@ -310,13 +322,13 @@ export function facePose(p: Pilot, r: Climb): BoardingPose {
             ? leading
               ? ease((phase - 0.414) / 0.409)
               : ease((phase - 0.004) / 0.357)
-            : ease((phase - 0.017) / 0.821)
+            : handProgress
       const curl = Math.sin(progress * Math.PI)
       const tuck = matching && !leading ? 0.128 * progress * (1 - ease((phase - 0.884) / 0.116)) : 0
       return [
         back - mix(a.depth, b.depth, progress) - 0.014 - 0.073 * curl,
-        mix(a.u, b.u, progress) - u + side * (tuck + 0.057 * curl),
-        mix(a.z, b.z, progress) - z + 0.052 + (matching ? -0.067 : 0.039) * curl,
+        mix(a.u, b.u, progress) - u + side * (tuck + 0.02 * curl),
+        mix(a.z, b.z, progress) - z + 0.052 + (matching ? -0.067 : 0.066) * curl,
       ]
     },
     foot(side) {
@@ -325,22 +337,27 @@ export function facePose(p: Pilot, r: Climb): BoardingPose {
       const first = m?.step?.first,
         cut = m?.step?.change ?? 0.5
       const overlap = m?.step?.overlap ?? 0
+      // Release a fully extended trailing leg early so the hips
+      // can rise smoothly without waiting for the boot to lift.
+      const low = down ? b.z - to.z : a.z - from.z
+      const release = 0.15 - 0.11 * ease((-low - 0.09) / 0.13)
       const progress = jump
         ? ease((air - 0.225) / 0.737)
         : !first
-          ? ease((phase - 0.062) / 0.874)
+          ? ease((phase - (down ? 0.04 : release)) / (0.96 - release))
           : first === side
             ? ease(phase / (cut + overlap))
             : ease((phase - cut + overlap) / (1 + overlap - cut))
       const step = Math.min(1, Math.hypot(a.u - b.u, a.z - b.z) / 0.347)
       const curl = jump ? arc(air) : step * Math.sin(Math.PI * progress)
-      let x =
-        back -
-        mix(a.depth + (a.width ? 0.223 : 0.248), b.depth + (b.width ? 0.223 : 0.248), progress) -
-        0.121 * curl
-      let y = mix(a.u, b.u, progress) - u + side * (0.052 * curl - 0.027)
-      if (side * y < 0.118) y = side * (0.085 + 0.033 * Math.max(0, 1 + (side * y - 0.118) / 0.066) ** 2)
-      let height = mix(a.z, b.z, progress) - z - 0.009 + 0.087 * curl
+      // The toe is 0.216 m ahead at this yaw. Let it overlap the lip a
+      // little when standing on an edge, or press flat against bare rock.
+      const edge = mix(a.width ? 1 : 0, b.width ? 1 : 0, progress)
+      const toe = 0.216 - 0.018 * edge
+      let x = back - mix(a.depth, b.depth, progress) - toe - 0.121 * curl
+      const across = mix(a.u, b.u, progress) - u
+      let y = side * Math.max(0.085, side * across - 0.048 * curl - 0.011)
+      let height = mix(a.z, b.z, progress) - z + 0.045 * curl
       if (jump) {
         const take = ease(air / 0.342),
           land = ease((air - 0.642) / 0.358)
@@ -348,33 +365,29 @@ export function facePose(p: Pilot, r: Climb): BoardingPose {
         const plant = ease((air - 0.896) / 0.104)
         x = mix(
           fly(
-            from.depth - a.depth + (a.width ? 0.128 : 0.103),
+            from.depth - a.depth + 0.351 - toe,
             side === lead ? 0.064 : -0.146,
-            to.depth - b.depth + (b.width ? 0.128 : 0.103),
+            to.depth - b.depth + 0.351 - toe,
           ),
           x,
           plant,
         )
         x -= 0.074 * arc(air)
         y = mix(
-          fly(a.u - from.u - side * 0.027, side * 0.241 - lead * 0.142, b.u - to.u - side * 0.027),
+          fly(a.u - from.u - side * 0.011, side * 0.241 - lead * 0.142, b.u - to.u - side * 0.011),
           y,
           plant,
         )
-        height = mix(
-          fly(a.z - from.z - 0.009, side === lead ? 0.291 : 0.036, b.z - to.z - 0.009),
-          height,
-          plant,
-        )
+        height = mix(fly(a.z - from.z, side === lead ? 0.291 : 0.036, b.z - to.z), height, plant)
       }
       const clearance = tuckHeight(Math.max(r.bottom - p.z, height), hips + 0.065)
       const rock = ridgeDepth(r.face.holds, r.face.surface, u + y + side * 0.04, z + clearance)
-      x = Math.min(x, back - rock - 0.216)
+      x = Math.min(x, back - rock - toe)
       return {
         x,
         y,
         clearance,
-        pitch: -0.327 - 0.274 * curl - 0.17 * nudge * (1 - air),
+        pitch: -0.327 - 0.29 * edge - 0.274 * curl - 0.17 * nudge * (1 - air),
         yaw: side * (0.169 + 0.19 * curl),
       }
     },

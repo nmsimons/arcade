@@ -10,7 +10,12 @@ export type Stance = {
   leftBoot: Hold
   rightBoot: Hold
 }
-export type Face = { holds: Hold[]; stances: Stance[]; height: number; surface: (z: number) => number }
+export type Face = {
+  holds: Hold[]
+  stances: Stance[]
+  height: number
+  surface: (z: number) => number
+}
 export type Axis = { across: number; up: number }
 
 // When there is no useful top edge under the boot, smear against
@@ -155,13 +160,35 @@ export function nextGrip(face: Face, from: Stance, across: number, up: number, j
 function canStand(h: Hold, s: Stance, side: number) {
   const rise = h.z - s.z,
     width = side * (h.u - s.u)
-  // The heel comes up and the boot rotates around its toe.
+  // A shelf can take the tip of the boot with the heel raised. On
+  // bare stone keep more rubber against the face and the heel lower.
+  const hipToAnkle = h.width ? 0.61 : 0.686
   return (
-    width > 0.148 &&
+    width > (h.width ? 0.096 : 0.148) &&
     rise < 0.438 &&
-    rise > -0.17 &&
-    (0.199 + s.depth - h.depth) ** 2 + (width - 0.127) ** 2 + (0.686 - rise) ** 2 < 0.879 ** 2
+    rise > -0.245 &&
+    (0.199 + s.depth - h.depth) ** 2 + (width - 0.099) ** 2 + (hipToAnkle - rise) ** 2 < 0.879 ** 2
   )
+}
+
+// A shelf can span two stances even when its centre is out of reach.
+// Choose one point on the lip where the toe can stay through the push.
+function sharedEdge(holds: Hold[], a: Stance, b: Stance, side: number, u: number, z: number) {
+  const underHip = b.u + side * 0.19
+  let best: Hold | undefined
+  let cost = 0.34 ** 2
+  for (const h of holds) {
+    const rise = h.z - z
+    if (rise * rise >= cost) continue
+    const toe = Math.max(h.u - h.width * 0.34, Math.min(h.u + h.width * 0.34, underHip))
+    const distance = (toe - u) ** 2 + rise * rise
+    if (distance >= cost) continue
+    const edge = toe === h.u ? h : { ...h, u: toe }
+    if (!canStand(edge, a, side) || !canStand(edge, b, side)) continue
+    best = edge
+    cost = distance
+  }
+  return best
 }
 
 // Leave the standing boot alone. Set the other where it can take the
@@ -174,7 +201,9 @@ export function stepFeet(face: Face, a: Stance, b: Stance, next: Stance | undefi
     const other = side < 0 ? next.leftBoot : next.rightBoot
     const u = (b.u + next.u) * 0.5 + 0.273 * side
     const z = Math.max(b.z, next.z) - 0.067
-    const step = canStand(other, b, side) ? other : smear(face.holds, face.surface, u, z)
+    const step =
+      sharedEdge(face.holds, b, next, side, u, z) ??
+      (canStand(other, b, side) ? other : smear(face.holds, face.surface, u, z))
     if (canStand(step, b, side) && canStand(step, next, side)) {
       if (side < 0) left = step
       else right = step

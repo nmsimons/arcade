@@ -663,10 +663,10 @@ test('climb through a free swing, reverse the pull and carry the tangent into a 
 test('jump taps catch the nearest reachable training holds without committing to a wall run', () => {
   const edge = climbingWall.y - climbingWall.d
   for (const run of [false, true])
-    for (const x of [12.34, 12.77, 13.52, 14.25, 14.97, 15.73, 16.12]) {
+    for (const x of [12.34, 12.77, 13.52, 14.25, 14.97, 15.73, 16.12, climbingWall.x, 19.86]) {
       const { tick, p, t } = outside(x, edge - (run ? 2.47 : 1.19))
       let caught = false
-      for (let i = 0; i < 335; i++) {
+      for (let i = 0; i < 450; i++) {
         tick({ y: t.mode === 'mantle' ? 0 : run ? 1 : 0.28, jump: i === 4, climb: -1, across: 0 })
         if (t.mode === 'climb') {
           assert.ok(t.ascent.route)
@@ -704,7 +704,7 @@ test('the broken lines stop at the gap until a directional jump reaches the uppe
     const up = { y: 1, climb: 1 }
     advance(10, up)
     tick({ ...up, jump: true })
-    advance(167, up)
+    advance(210, up)
     const z = p.z
     assert.equal(t.mode, 'climb')
     assert.ok(z > 2 && z < 4)
@@ -825,7 +825,9 @@ test('continuous pulls on the centre line leave a planted toe for most of the as
     feet = pose
   }
   assert.equal(t.mode, 'hang')
-  assert.ok(frames > 100 && planted > frames * 0.79)
+  // Twelve full-stick reaches at the same pace as the crag, about five seconds.
+  assert.ok(frames > 260 && frames < 320)
+  assert.ok(planted > frames * 0.79)
   assert.ok(p.z > 6)
 })
 
@@ -901,6 +903,52 @@ test('every grip on the crag meets the front edge of a rendered shelf', () => {
     const contact = [cliff.x + u, cliff.y + cliff.d + depth, z, color]
     assert.ok(vertices.has(contact.join(',')), `missing shelf at ${u}, ${z}`)
   }
+})
+
+test('the pilot stands on one boot and pulls past the new grip before the other boot settles', () => {
+  const { tick, advance, t, joints } = outside(cliff.x, cliff.y + cliff.d + 2.32, -ahead)
+  const up = { y: -1, climb: 1 }
+  advance(10, up)
+  tick({ ...up, jump: true })
+  for (let i = 0; i < 40 && t.mode !== 'climb'; i++) tick(up)
+  advance(40)
+  assert.equal(t.mode, 'climb')
+  let shelvesUsed = 0
+  for (const climb of [1, 1, 1, 1, -1, -1, -1]) {
+    const frames = [joints()]
+    tick({ climb })
+    const route = t.ascent.route
+    const move = route.move
+    assert.ok(move)
+    const left = move.direction < 0
+    const hand = left ? 7 : 13
+    const anchor = left ? 13 : 7
+    const boot = left ? 4 : 10
+    const freeBoot = left ? 10 : 4
+    if ((left ? route.at.leftBoot : route.at.rightBoot).width) shelvesUsed++
+    while (route.move && frames.length < 50) {
+      frames.push(joints())
+      tick({ climb })
+    }
+    assert.equal(route.at, move.to)
+    frames.push(joints())
+    // Read both directions from low to high. On descent the high hand
+    // stays put through the first part of the lowering motion.
+    if (climb < 0) frames.reverse()
+    const low = frames[0], high = frames.at(-1)
+    for (const frame of frames) {
+      assert.ok(distance(frame[boot], low[boot]) < 0.002)
+      assert.ok(distance(frame[anchor], low[anchor]) < 0.002)
+    }
+    // Measure the drawn joints, including the arm and leg reach limits.
+    const grip = frames.find(frame => distance(frame[hand], high[hand]) < 0.002)
+    const span = (frame, tip) => distance(frame[tip - 2], frame[tip])
+    assert.ok(high[0][2] - grip[0][2] > 0.08, 'hips keep rising after contact')
+    assert.ok(span(grip, hand) > span(high, hand) + 0.03, 'arm bends under load')
+    assert.ok(span(high, boot) > span(low, boot) + 0.2, 'supporting leg straightens')
+    assert.ok(distance(grip[freeBoot], high[freeBoot]) > 0.2, 'trailing boot follows the hand')
+  }
+  assert.ok(shelvesUsed >= 5)
 })
 
 test('the broken rock shelf can be jumped, bypassed on foot, or released partway through', () => {

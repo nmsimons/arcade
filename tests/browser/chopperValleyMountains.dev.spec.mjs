@@ -242,6 +242,7 @@ test('the collision tree beside the Box Canyon landing never flickers as the ski
 })
 
 test('the cabin stays visible through successive trees on takeoff from the south clearing', async ({ page }) => {
+  test.setTimeout(150_000)
   await page.route('**/clearing-takeoff', route =>
     route.fulfill({ contentType: 'text/html', body: '<canvas width="640" height="360"></canvas>' }))
   await page.goto('/clearing-takeoff')

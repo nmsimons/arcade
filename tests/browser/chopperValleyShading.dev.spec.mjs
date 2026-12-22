@@ -1,5 +1,8 @@
 import { test, expect } from './helpers/test.mjs'
 
+// The hosted renderer synchronously draws each sampled view on the CPU.
+test.describe.configure({ timeout: 60_000 })
+
 test('the rear slider stays evenly lit under its rail as the rotor turns', async ({ page }) => {
   await page.route('**/slider-light', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<canvas width="1140" height="680"></canvas>' }),

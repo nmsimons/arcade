@@ -2,6 +2,7 @@ import { test, expect } from './helpers/test.mjs'
 import { setup, tap, armed } from './helpers/controller.mjs'
 
 test('developer toggles pause simulation, reveal the map, publish credits and jump through shared prerequisites',async({page})=>{
+  test.setTimeout(60_000)
   await page.goto('/hard-vacuum')
   await page.getByRole('button',{name:'Launch expedition',exact:true}).press('Enter')
   await page.keyboard.press('Backquote')

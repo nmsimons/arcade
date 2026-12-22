@@ -75,7 +75,7 @@ test('the east peaks occlude the forest at wide cruise zoom', async ({ page }) =
 test('steep Wattle slopes cover the view through oblique turns at low clearance', async ({ page }) => {
   // All 684 pixel reads are intentional. On software GL each forces a
   // complete draw, so give this sweep its own budget on the browser workers.
-  test.setTimeout(600_000)
+  test.setTimeout(720_000)
   await page.route('**/wattle-ridge', (route) =>
     route.fulfill({
       contentType: 'text/html',

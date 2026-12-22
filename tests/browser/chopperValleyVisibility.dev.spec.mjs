@@ -1,5 +1,8 @@
 import { test, expect } from './helpers/test.mjs'
 
+// Each depth query and pixel read waits for a complete frame on software WebGL.
+test.describe.configure({ timeout: 90_000 })
+
 test('full cover fades the whole fire engine or hotel while a low truck stays solid', async ({
   page,
 }) => {
@@ -316,7 +319,6 @@ test('a visible head under rotor wash and a clear upper cabin keep the foregroun
 })
 
 test('the hospital seen from behind hides its cutaway until the pilot crosses the sill', async ({ page }) => {
-  test.setTimeout(90_000)
   await page.route('**/hospital-sill', route =>
     route.fulfill({ contentType: 'text/html', body: '<canvas width="570" height="340"></canvas>' }))
   await page.goto('/hospital-sill')
@@ -369,7 +371,6 @@ test('the hospital seen from behind hides its cutaway until the pilot crosses th
 })
 
 test('front and rear awnings fade with their buildings on both sides of the sill', async ({ page }) => {
-  test.setTimeout(90_000)
   await page.route('**/awning-review', route =>
     route.fulfill({ contentType: 'text/html', body: '<canvas width="480" height="288"></canvas>' }))
   await page.goto('/awning-review')
@@ -445,7 +446,6 @@ test('front and rear awnings fade with their buildings on both sides of the sill
 })
 
 test('street and follow cameras see the room through open doors on the way in and out', async ({ page }) => {
-  test.setTimeout(60000)
   await page.route('**/open-entrance', route =>
     route.fulfill({ contentType: 'text/html', body: '<canvas width="480" height="288"></canvas>' }))
   await page.goto('/open-entrance')

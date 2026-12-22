@@ -46,6 +46,8 @@ test('homepage policy links are reachable and open with the keyboard', async ({ 
 test('controller navigation can select and open a homepage policy link', async ({ page }) => {
   await setup(page, undefined, 'standard', '/')
   for (let i = 0; i < 4; i++) await tap(page, 13)
+  await expect(page.getByRole('button', { name: 'Chopper Valley', exact: true })).toBeFocused()
+  await tap(page, 13)
   await expect(page.getByRole('link', { name: 'Visit piggybanksonline.com', exact: true })).toBeFocused()
   await tap(page, 13)
   await expect(page.getByRole('link', { name: 'Downloads', exact: true })).toBeFocused()

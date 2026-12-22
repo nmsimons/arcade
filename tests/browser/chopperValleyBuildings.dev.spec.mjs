@@ -9,6 +9,7 @@ test('Chopper Valley opens by direct link and offers a separate scale review', a
   await expect(page.locator('a[href^="/chopper-valley"], a[href^="/dish-jam"]')).toHaveCount(0)
   await page.goto('/chopper-valley')
   await expect(page).toHaveURL(/\/chopper-valley$/)
+  await page.getByRole('link', { name: 'Free flight' }).click()
   await page.getByRole('link', { name: 'Start flight' }).click()
   await expect(page.getByLabel('Chopper Valley free flight')).toHaveAttribute('data-flight', 'landed', { timeout: 15000 })
   await page.goto('/dev/chopper-valley/#hangar')

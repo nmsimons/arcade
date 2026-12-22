@@ -111,40 +111,36 @@
   .school-row { margin-top: 5px; gap: 7px; }
   .school-dialog footer { margin-top: 13px; gap: 6px; }
 }
-@media (max-height: 475px) and (min-width: 661px) {
+@media (max-height: 475px) and (min-width: 550px) {
   .school-status p, .school-heading b, .school-row small { display: none !important; }
   .school-dialog article { padding: 8px 12px; }
   .school-status { margin: 5px 0; padding: 4px 7px; }
   .school-status svg { height: 21px; width: auto; }
   .game-dialog.school-dialog .school-row { margin-top: 4px; min-height: 31px; padding: 3px 7px; }
   .school-row span { height: 21px; width: 21px; }
+  .school-dialog footer { margin-top: 5px; }
+  .game-dialog.school-dialog footer button { font-size: 12px; padding-inline: 4px; }
+}
+@media (max-height: 345px) and (min-width: 550px) {
+  .game-dialog.school-dialog { padding: 5px; }
+  .game-dialog.school-dialog .school-row { min-height: 28px; margin-top: 3px; }
+  .game-dialog.school-dialog .school-resume { min-height: 30px; }
+  .school-status { padding-block: 2px; margin-block: 4px; }
 }
 .school-coach {
-  position: absolute;
-  top: 66px;
-  left: 18px;
   width: min(312px, 32vw);
-  border-left: 3px solid #ffbd56;
-  padding: 9px 13px;
-  border-radius: 4px;
-  background: #0c201fee;
-  pointer-events: none;
   text-wrap: pretty;
 }
 .school-coach strong { display: block; color: #ffc867; margin-bottom: 3px; }
 .school-coach i { display: block; margin-top: 6px; height: 3px; background: #91edc6; }
 @media (max-width: 540px) {
-  .chopper-valley[data-training] header strong { display: none; }
   .school-dialog .school-heading h2 { font-size: 22px; }
   .school-heading b { font-size: 9px; }
   .game-dialog.school-dialog .school-resume { min-width: 78px; }
 }
-@media (max-width: 660px) {
+@media (max-width: 549px), (max-width: 660px) and (min-height: 476px) {
   .school-list { grid-template-columns: 1fr; }
 }
 @media (max-width: 850px), (max-height: 540px) {
-  .school-coach { top: 46px; left: 8px; font-size: 11px; width: min(242px, 37vw); padding: 6px 8px; }
-  .chopper-valley[data-training] header { inset: 8px 8px auto; gap: 4px; }
-  .chopper-valley[data-training] header :is(button,div) { padding: 6px; font-size: 11px; }
-  .chopper-valley[data-training] .chopper-valley-flight-actions { gap: 4px; }
+  .school-coach { width: min(242px, 37vw); }
 }

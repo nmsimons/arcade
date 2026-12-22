@@ -202,7 +202,6 @@ export function instruments(
     const drop = controller ? 'B' : 'Q'
     const near = motion === 'ground' && nearDoor(f)
     const line = region && !f.training ? undefined : nearLine(player)
-    const controls = controller ? 'Left stick  Move    LT  First person' : 'WASD  Move    Shift  Run'
     const kit = bagAction(f)
     const task = f.kit.transfer
     const label = {
@@ -235,10 +234,7 @@ export function instruments(
       player.mode === 'driving' && !f.truck.ready
         ? 'Release controls to drive'
         : player.mode === 'driving'
-          ? (controller ? 'RT / LT  Drive / reverse    B  Brake' : 'W / S  Drive / reverse    Space  Brake') +
-            '    ' +
-            door +
-            '  Exit'
+          ? door + '  Exit pickup'
           : player.mode === 'dismounting'
             ? 'Getting out'
             : player.mode === 'toTruck' || player.mode === 'mounting'
@@ -255,27 +251,18 @@ export function instruments(
     const talk = speaker && 'Talk to ' + speaker.profile.name
     const greet = talk && action + '  ' + talk
     const rope = player.rappel
-    const lineControls =
-      '↑ ↓  Climb    ← →  Swing    ' +
-      (controller ? 'RT' : 'E') +
-      '  Push    ' +
-      jump +
-      '  Leap    ' +
-      drop +
-      '  Drop'
     const winch =
       player.mode === 'walking' && motion === 'rappel' && rope
-        ? lineControls + '    ' + (rope.top - player.z + (player.travel.ride?.rise ?? 0)).toFixed(1) + ' / 25 m'
+        ? 'Pilot line · ' + (rope.top - player.z + (player.travel.ride?.rise ?? 0)).toFixed(1) + ' / 25 m'
         : atLine(player) && f.kit.place !== 'hands' && !task
-          ? jump + '  Grab rope    ' + door + '  Clip in    ↑  Return to cabin'
+          ? door + '  Clip into pilot line'
           : ''
     const message =
       danger ||
-      (v.firstPerson && 'Right stick  Look    Release LT / L2  Return') ||
+      (v.firstPerson && 'Release LT / L2 to return') ||
       hoseHint(f, action) ||
       (f.day && hint) ||
       (f.autoHover && f.engine.fuelAlertUntil > f.time && 'Low fuel · Return to the chopper') ||
-      (player.travel.parachute && (controller ? 'Left stick' : 'WASD') + '  Steer parachute') ||
       player.feedback ||
       (f.daisy?.ride?.call && 'Letting Daisy out') ||
       (player.rappel && player.mode === 'approaching' && 'Clipping in') ||
@@ -285,28 +272,13 @@ export function instruments(
       (motion === 'ground' &&
         player.z > 2.6 &&
         (player.travel.scramble?.weight ?? 0) > 0.47 &&
-        drop + '  Clip in    ↓  Rappel    ' + jump + '  Jump') ||
-      ((motion === 'rope' || motion === 'swing') && lineControls) ||
-      (motion === 'abseil' && '↓  Rappel    ↑  Climb    ' + jump + '  Leap    ' + drop + '  Let go') ||
-      (player.travel.ascent?.route &&
-        (controller ? 'Left stick' : 'WASD') +
-          '  Climb    Aim + ' +
-          jump +
-          '  Leap    ' +
-          drop +
-          '  Let go') ||
-      ((motion === 'climb' || motion === 'tree') &&
-        '↑ ↓  Climb    ' +
-          (motion === 'tree' ? '← →  Turn    ' : '') +
-          jump +
-          '  Leap    ' +
-          drop +
-          '  Let go') ||
+        drop + '  Clip in to rappel') ||
+      (motion === 'hang' && canLower(player) && '↓  Rappel') ||
       (player.mode === 'walking' &&
         motion === 'ground' &&
         (!f.region || f.training) &&
         atHolds(player.x, player.y, 2.5, f.training) &&
-        jump + '  Jump to holds    ↑ ↓  Climb') ||
+        jump + '  Jump to holds') ||
       (rider && latch + '  ' + rider.label + (rider.person ? ' · ' + rider.person.profile.name : '') + board) ||
       bagHint ||
       ((controller || (!near && !truckHint)) && greet) ||
@@ -315,34 +287,20 @@ export function instruments(
       neighbour(f, person ?? null) ||
       (!near && !talk && player.speed < .45 && canPetDaisy(f) &&
         (controller ? action : 'X') + '  Pet Daisy') ||
-      (f.rooms?.cut && (f.rooms.name || controls)) ||
+      (f.rooms?.cut && f.rooms.name) ||
       (player.mode !== 'walking'
         ? player.mode === 'exiting'
           ? 'Stepping out'
           : 'Boarding'
-        : motion === 'ladder'
-          ? '↑ ↓  Climb    ' + jump + '  Jump off    ' + drop + '  Drop'
-          : motion === 'hang'
-            ? '← →  Shimmy    ↑  Pull up    ' +
-              (canLower(player) ? '↓  Rappel    ' : '') +
-              jump +
-              '  Jump off    ' +
-              drop +
-              '  Drop'
-            : motion === 'wall'
-              ? jump + '  Wall jump'
-              : motion === 'swim'
-                ? (controller ? 'Left stick' : 'WASD') + '  Swim    ' + jump + '  Kick'
-                : near
-                  ? controls + '    ' + door + '  Board    ' + jump + '  Jump'
-                  : line
-                    ? action + '  Grab ' + (line.ladder ? 'ladder' : 'rope') + '    ↑ ↓  Climb'
-                    : controls + '    ' + jump + '  Jump / vault    ' + drop + '  Crouch')
+        : near
+          ? door + '  Board'
+          : motion === 'ground' && line
+            ? action + '  Grab ' + (line.ladder ? 'ladder' : 'rope')
+            : '')
     c.save()
     c.textAlign = 'center'
     c.font = '600 13px system-ui,sans-serif'
-    // Once moving, keep the speed and gear fixed in place. Restore the
-    // controls and exit hint when parked.
+    // Keep speed and gear fixed in place while moving. Show the exit prompt when parked.
     const moving = player.mode === 'driving' && f.truck.ready && f.truck.pace > 0.32
     if (moving) {
       const d = f.truck
@@ -432,7 +390,8 @@ export function instruments(
       }
       if (help) return { text: message + help }
     }
-    return { text: message, tone: danger ? 'danger' : undefined }
+    if (message) return { text: message, tone: danger ? 'danger' : undefined }
+    return
   }
   const onGround = f.pilot.mode !== 'seated'
   const observer = onGround ? f.pilot : f
@@ -631,7 +590,7 @@ export function instruments(
         panel(x - 98, y - (short ? 22 : 32), 196, short ? 44 : 64)
         text(target.name, x + 18, y - (short ? 3 : 6), 13)
         const cycle = controller ? chartButton(onGround && f.pilot.mode !== 'driving').short + ' + Y' : 'M'
-        text(Math.round(dist) + (lesson ? ' m' : ' m   ' + cycle), x + 18, y + (short ? 13 : 15), 11, '#a9bdb5')
+        text(Math.round(dist) + (overview && !lesson ? ' m   ' + cycle : ' m'), x + 18, y + (short ? 13 : 15), 11, '#a9bdb5')
         c.save()
         c.translate(x - 73, y)
         c.rotate(angle)

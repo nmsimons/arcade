@@ -34,11 +34,13 @@ export function Logbook({
   close,
   choose,
   leave,
+  fromPause,
 }: {
   school: School
   close: () => void
   choose: (id: string) => void
   leave: () => void
+  fromPause: boolean
 }) {
   const { book, awarded, warning } = school
   const passed = qualified(book)
@@ -82,7 +84,7 @@ export function Logbook({
             <h2>{awarded ? 'You earned your wings' : 'Pilot logbook'}</h2>
           </div>
           <button className="school-resume" data-initial-focus onClick={close}>
-            {awarded ? 'Keep flying' : 'Resume'}
+            {awarded ? 'Keep flying' : fromPause ? 'Back' : 'Resume'}
           </button>
         </div>
         <div className="school-status" data-awarded={awarded || undefined}>
@@ -116,7 +118,7 @@ export function Logbook({
               <button onClick={() => choose(free.id)}>
                 <Helicopter size={15} /> Free practice
               </button>
-              <button onClick={leave}>Choose map</button>
+              <button onClick={leave}>Main menu</button>
             </footer>
           </section>
         </div>

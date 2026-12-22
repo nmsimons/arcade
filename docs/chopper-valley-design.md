@@ -16,13 +16,17 @@ Spot a coat halfway down a bluff. From the air, pick a patch of grass big enough
 
 **Current priority.** Judge the mechanics by playing a [working day in Blackwood](chopper-valley-blackwood.md). Test the [environment at every scale](chopper-valley-feel.md#the-environment-is-part-of-the-controls) and [measure performance](chopper-valley-feel.md#rendering-and-performance-at-every-scale) through the transitions. Keep the games of flying, driving and moving on foot worth playing in isolation. The mill call and basket designs below are future sketches.
 
-## Play the prototype
+## Start playing
 
 Open [Chopper Valley](/chopper-valley) to choose a working day, a free flight or the [flight school at Kestrel Field](/chopper-valley/training). A [working day](/chopper-valley/blackwood) starts in the pilot’s cabin or resumes the autosave. Start each morning by checking the board with **D-pad up** or **J**. The pilot chooses which jobs to accept. Emergencies and late requests on the dispatch radio leave the current route intact until the pilot responds. The [Blackwood guide](chopper-valley-blackwood.md) covers fares, deliveries, five rescues, the accounts and sleep.
 
 The [Blackwood story](../public/stories/blackwood.json) supplies the missions, schedule, calls, daily stories and conversations. [Write and rehearse a shift](chopper-valley-story.md) in the local editor. Give the pilot a reason to combine trips, change plans and feel they earned the fare. A rushed request pays more. Let the people who keep asking for rides notice the absurdity of how much they travel. Give every line a reason to happen to this person, in this place, after this particular choice.
 
-Select **Start flight** for a separate [free flight at Riverside](/chopper-valley/blackwood?start=riverside) or another starting site. Reset returns you to that site. The original [Riverside link](/chopper-valley/riverside) and [Wattle study](/chopper-valley/wattle) remain available. See the [play review](chopper-valley-review.md) for trips on foot, by road and in the air.
+Choose **Free flight** to pick a Blackwood starting site on the [chart](/chopper-valley/blackwood?chart). Select **Start flight** to fly from [Riverside](/chopper-valley/blackwood?start=riverside) or another site. Reset returns you there. **Change starting site** reopens the chart with that site selected. Free flight leaves your working day and school logbook alone.
+
+Open **Controls** from the main menu or pause to look up keyboard and controller actions. During play the guide opens to your current activity. The HUD keeps nearby interactions, flight warnings and the current lesson in view. Press **Esc**, **P** or the controller’s **Menu / Options** button to pause. **Settings** remembers sound, camera distance and pixel size in this browser. Opening the job board, logbook, controls or settings from pause lets you go back without resuming play.
+
+In a development build press **backquote** (<kbd>&#96;</kbd>) from the title, during play or on pause to open the developer panel. It links to the [Wattle study](/chopper-valley/wattle), training sites, night flying, the story editor and the building inventory. In play you can also test fixed and follow cameras, tilt presets and wind. Passenger ballast is available in free flight. Close the panel with the same key or **Esc**. See the [play review](chopper-valley-review.md) for trips on foot, by road and in the air.
 
 At a fresh start the engine is off. From the pilot’s seat, hold **RB / R1** or **I** until the turbine catches, then release. When the blades reach 52% idle, tap the same button to bring them up to flight speed. Use **RT / R2** or **W** to lift off.
 
@@ -42,7 +46,7 @@ Release **RT / R2** or hold **S** to lower collective and keep the rotor turning
 
 Try the [building walkthrough](chopper-valley-buildings.md#walk-through-a-building) at `/dev/chopper-valley/?inside#chalet`. Walk in with WASD and start **NPC tour** to watch a crew member enter independently. Blackwood uses the same floor plans fitted to its own building footprints. The pilot and residents share the front doors, stairs and corridors.
 
-Fly with **left stick for cyclic**, **right stick left and right for pedals** and **RT / R2 for collective**. Push the right stick forward to lower the view to 5° or pull it back to look down. Release the stick to keep that angle through climbs and speed changes. Each flight starts at 35°. Use **Tilt preset** in the pause menu to switch between 35° and 45°. The camera settles behind the chopper as you pick up speed. Click the right stick **(R3)** or press **O** to ease into a straight-down view. Press again to return. Squeeze halfway for a gentle empty takeoff, or about three quarters with three passengers. Ease off slightly to descend. Releasing the trigger completely sets collective to zero, even with passengers. After pausing, release the controls and squeeze back to the previous setting to take over. Hold **LT / L2** and move the right stick to look around.
+Fly with **left stick for cyclic**, **right stick left and right for pedals** and **RT / R2 for collective**. Push the right stick forward to lower the view to 5° or pull it back to look down. Release the stick to keep that angle through climbs and speed changes. Each flight starts at 35°. In development builds use **Tilt preset** in the developer panel to switch between 35° and 45°. The camera settles behind the chopper as you pick up speed. Click the right stick **(R3)** or press **O** to ease into a straight-down view. Press again to return. Squeeze halfway for a gentle empty takeoff, or about three quarters with three passengers. Ease off slightly to descend. Releasing the trigger completely sets collective to zero, even with passengers. After pausing, release the controls and squeeze back to the previous setting to take over. Hold **LT / L2** and move the right stick to look around.
 
 Hold **X / □** and tap **Y / △**, or press **M**, to cycle through the landing sites and the unmarked setting. Try lifting off, turning over the creek and landing on the mill. Check the touchdown speed and drift. Repeat with a west wind or a full cabin.
 
@@ -80,7 +84,7 @@ The following sections mix flight tuning targets with proposals for later playte
 
 ## Flight school at Kestrel Field
 
-The school is a separate 400 m square airport. Pick **Blackwood Valley** at any time to skip training. At Kestrel the sun stays up, there are no fares, and the school logbook is saved separately from the working day. A soft limit keeps the pilot on the field.
+Choose **Training** to start or continue a lesson. Kestrel Field is a separate 400 m square airport. You can start a working day in Blackwood without completing training. At Kestrel the sun stays up, there are no fares, and the school logbook is saved separately from the working day. A soft limit keeps the pilot on the field.
 
 The **Finch** has two seats side by side, a bubble nose, a short pair of skids and a two-bladed rotor. Use the same controls as the utility chopper. Its smaller rotor disc and shorter tail change how much room you need. There’s no rear cabin or passenger load. Find the filler on the left, just behind the seat.
 

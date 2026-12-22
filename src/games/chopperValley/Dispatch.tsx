@@ -1,11 +1,10 @@
 import { lazy, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight, Helicopter, Navigation } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Helicopter, Navigation } from 'lucide-react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { KeyboardDialog } from '../hardVacuum/KeyboardDialog'
-import { cruiseSpeed } from './flight'
+import { MainMenu } from './MainMenu'
 import { departureChart } from './riversideChart'
 import { valleyName } from './blackwood'
-import { savedMorning } from './autosave'
 import { boundary, pads } from './valley'
 import { mapCenter, mapRadius } from './relief'
 import { chart } from './wattle/chart'
@@ -13,11 +12,8 @@ import { survey, grove, tileSize } from './wattle/survey'
 import { rooms } from './wattle/rooms'
 import { tile } from './wattle/scenery'
 import { pads as wattlePads } from './wattle/plan'
-import riversideImage from './riverside.webp'
-import wattleImage from './wattle.webp'
-import trainingImage from './training.webp'
 import { airport } from './airport'
-import { checkpoint, drills, lessons, logbook, qualified, stations } from './training'
+import { checkpoint, lessons, logbook, qualified, stations } from './training'
 import './dispatch.css'
 
 const ChopperValleyGame = lazy(() => import('../ChopperValleyGame'))
@@ -68,18 +64,18 @@ const blackwoodNotes: Record<string, string> = {
 const wattle = { ...survey, rooms, chart, grove, tile, tileSize }
 const valleys = [
   {
-    id: 'blackwood', name: valleyName, image: riversideImage, chart: departureChart,
+    id: 'blackwood', name: valleyName, chart: departureChart,
     center: mapCenter, radius: mapRadius, depth: boundary,
     sites: pads.map(p => ({ ...p, id: p.name.toLowerCase().replaceAll(' ', '-'), note: blackwoodNotes[p.name] })),
     scale: 200, region: undefined,
   },
   {
-    id: 'training', name: 'Flight school', image: trainingImage, chart: airport.chart,
+    id: 'training', name: 'Flight school', chart: airport.chart,
     center: 0, radius: airport.boundary, depth: airport.boundary,
     sites: stations, scale: 50, region: airport,
   },
   {
-    id: 'wattle', name: survey.name, image: wattleImage, chart,
+    id: 'wattle', name: survey.name, chart,
     center: 0, radius: survey.boundary, depth: survey.boundary,
     sites: wattlePads.map(p => ({ ...p, note: wattleNotes[p.id] })),
     scale: 1000, region: wattle,
@@ -87,19 +83,15 @@ const valleys = [
 ]
 type Valley = (typeof valleys)[number]
 
-function Dispatch({ initial, start, onExit }: { initial: Valley; start: number; onExit: () => void }) {
-  const [morning] = useState(savedMorning)
+function Dispatch({ valley, start, back }: { valley: Valley; start: number; back: () => void }) {
   const ref = useRef<HTMLCanvasElement>(null)
-  const [valley, choose] = useState(initial)
-  const [starts, setStarts] = useState({ [initial.id]: start })
+  const [index, setIndex] = useState(start)
   const { sites, center, radius, depth, scale } = valley
-  const index = starts[valley.id] ?? 0
-  const select = (i: number) => setStarts({ ...starts, [valley.id]: (i + sites.length) % sites.length })
+  const select = (i: number) => setIndex((i + sites.length) % sites.length)
   const site = sites[index]
   const training = valley.id === 'training'
   const [book] = useState(logbook)
-  const passed = lessons.filter(l => book.completed.includes(l.id)).length
-  const returning = passed > 0 || book.current !== 'start'
+  const returning = book.completed.length > 0 || book.current !== 'start'
   const lesson = lessons.find(l => l.id === book.current)!
   const next = checkpoint(book)
   const note = training && !index && qualified(book)
@@ -107,8 +99,6 @@ function Dispatch({ initial, start, onExit }: { initial: Valley; start: number; 
     : training && !index && returning
       ? 'Continue ' + lesson.name + (next ? ' · ' + next : '') + '. ' + lesson.brief
       : site.note
-  const metres = Math.hypot(site.x, site.y)
-  const seconds = Math.round((index ? metres : radius * 2) / cruiseSpeed)
   const blackwood = valley.id === 'blackwood'
   const path = '/chopper-valley/' + valley.id + (index || blackwood ? '?start=' + site.id : '')
   useEffect(() => {
@@ -120,25 +110,15 @@ function Dispatch({ initial, start, onExit }: { initial: Valley; start: number; 
     valley.chart(c, zoom)
   }, [center, depth, radius, valley])
   return (
-    <KeyboardDialog className="valley-dispatch" label="Chopper Valley" globalMenu focusKey="dispatch" onClose={onExit}>
+    <KeyboardDialog className="valley-dispatch" label={training ? 'Training sites' : 'Free flight'} globalMenu focusKey="dispatch" onClose={back}>
       <main>
         <aside data-menu-grid>
           <header>
             <small><Helicopter size={24} /> CHOPPER VALLEY</small>
-            <button data-slot="back" onClick={onExit}><ArrowLeft size={16} /> Arcade</button>
+            <button data-slot="back" onClick={back}><ArrowLeft size={16} /> Main menu</button>
           </header>
-          <h1>Choose a map</h1>
-          <div className="valley-choices">
-            {valleys.filter(v => v.id === 'blackwood' || v.id === (initial.id === 'wattle' ? 'wattle' : 'training')).map(v => (
-              <button key={v.id} data-slot="valley" data-initial-focus={v === initial || undefined}
-                aria-label={v.name} aria-pressed={valley === v} onClick={() => choose(v)}>
-                <img src={v.image} alt="" width="512" height="256" />
-                <strong>{v.name}</strong>
-                <span>{v.id === 'training' ? (qualified(book) ? 'Qualified · Kestrel Field' : 'Kestrel Field · Optional') : (v.radius * 2 / 1000).toFixed(1) + ' km across'}</span>
-                {valley === v && <Check size={20} strokeWidth={3} />}
-              </button>
-            ))}
-          </div>
+          <h1>{training ? 'Training' : 'Free flight'}</h1>
+          <h2>{valley.name}</h2>
           <label htmlFor="departure-site">Starting site</label>
           <div className="valley-site">
             <button data-slot="previous" aria-label="Previous starting site" onClick={() => select(index - 1)}>
@@ -153,36 +133,10 @@ function Dispatch({ initial, start, onExit }: { initial: Valley; start: number; 
             </button>
           </div>
           <p aria-live="polite"><span className="sr-only">{site.name}. </span>{note}</p>
-          <dl>
-            {training ? (
-              <>
-                <div><dt>Flight lessons</dt><dd>{passed} / {lessons.length}</dd></div>
-                <div><dt>Gym drills</dt><dd>{book.completed.length - passed} / {drills.length}</dd></div>
-                <div><dt>Aircraft</dt><dd>Finch</dd></div>
-              </>
-            ) : index === 0 ? (
-              <>
-                <div><dt>Starting sites</dt><dd>{sites.length}</dd></div>
-                <div><dt>Valley width</dt><dd>{(radius * 2).toLocaleString('en-US')} m</dd></div>
-              </>
-            ) : (
-              <>
-                <div><dt>Above base</dt><dd>{site.z} m</dd></div>
-                <div><dt>From base</dt><dd>{metres < 1000 ? Math.round(metres) + ' m' : (metres / 1000).toFixed(2) + ' km'}</dd></div>
-              </>
-            )}
-            {!training && <div><dt>{index ? 'At cruise' : 'Across at cruise'}</dt><dd>
-              {seconds >= 60 && Math.floor(seconds / 60) + ' min '}{seconds % 60 > 0 && seconds % 60 + ' sec'}
-            </dd></div>}
-          </dl>
-          <div className="valley-departures">
-            {blackwood && <Link data-menu-link to="/chopper-valley/blackwood" className="valley-fly">
-              {morning ? 'Continue day ' + morning.number : 'Start day 1'} <ArrowRight size={18}/>
-            </Link>}
-            <Link data-menu-link to={path} className="valley-fly" title={blackwood ? 'Free flight at the selected site' : undefined}>
-              {training ? index || qualified(book) ? 'Start practice' : returning ? 'Continue training' : 'Start training' : 'Start flight'} <ArrowRight size={18} />
-            </Link>
-          </div>
+          <Link data-menu-link data-initial-focus to={path} className="valley-fly">
+            {training ? index || qualified(book) ? 'Start practice' : returning ? 'Continue training' : 'Start training' : 'Start flight'}
+            <ArrowRight size={18} />
+          </Link>
         </aside>
         <section aria-label={valley.name + ' starting sites'} style={{ aspectRatio: radius / depth }} data-valley={valley.id}>
           <canvas ref={ref} width={1440} height={Math.round(1440 * depth / radius)} aria-hidden="true" />
@@ -210,10 +164,14 @@ export default function ChopperValley({ onExit }: { onExit: () => void }) {
   const [query] = useSearchParams()
   const navigate = useNavigate()
   const selected = valleys.find(v => v.id === (valley === 'riverside' ? 'blackwood' : valley))
-  const initial = selected ?? valleys[0]
-  const start = Math.max(0, initial.sites.findIndex(p => p.id === query.get('start')))
-  if (!selected || query.has('chart')) return <Dispatch initial={initial} start={start} onExit={onExit} />
+  if (!selected) return <MainMenu onExit={onExit} />
+  const start = Math.max(0, selected.sites.findIndex(p => p.id === query.get('start')))
   const working = valley === 'blackwood' && !query.has('start') && !query.has('night')
-  return <ChopperValleyGame key={selected.id + start + working} working={working} onExit={onExit} region={selected.region} start={start}
-    onChooseValley={() => navigate('?chart&start=' + selected.sites[start].id, { replace: true })} />
+  const mainMenu = () => navigate('/chopper-valley', {
+    replace: true, state: { from: selected.id === 'training' ? 'training' : working ? undefined : 'flight' },
+  })
+  if (query.has('chart')) return <Dispatch valley={selected} start={start} back={mainMenu} />
+  return <ChopperValleyGame key={selected.id + start + working} working={working} onMainMenu={mainMenu}
+    region={selected.region} start={start}
+    onChangeSite={() => navigate('?chart&start=' + selected.sites[start].id, { replace: true })} />
 }

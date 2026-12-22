@@ -610,8 +610,6 @@
 }
 
 .valley-book-buttons .valley-accept:hover { background: #0b493a; }
-.valley-book-buttons [data-restart='true'] { background: #993e25; }
-.valley-book-buttons [data-restart='true']:hover { background: #7a2d1c; }
 
 @media (max-height: 835px) {
   .game-dialog.valley-book {

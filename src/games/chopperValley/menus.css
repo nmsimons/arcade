@@ -1,0 +1,454 @@
+.valley-home,
+.valley-title {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: #fff6dd;
+  background-color: #0c2322;
+}
+
+.valley-home::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: url('./blackwood-menu.webp') 56% 38% / cover no-repeat;
+}
+
+.valley-title {
+  display: flex;
+  overflow-y: auto;
+  background: linear-gradient(90deg, #041c1bde, #051d1bb0 22%, #051d1b00 51%),
+              linear-gradient(0deg, #06171870, transparent 28%);
+  padding: clamp(24px, 7vw, 130px);
+  padding-block: 24px;
+  font: 600 16px/1.3 system-ui, sans-serif;
+}
+
+.valley-title main {
+  margin-block: auto;
+  width: clamp(316px, 31vw, 470px);
+  max-width: 100%;
+}
+
+.valley-title h1 {
+  margin: 0 0 clamp(28px, 6vh, 66px);
+  font: 950 clamp(56px, 5.7vw, 88px)/0.87 Archivo, system-ui, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: -.052em;
+  transform: skewX(-8deg);
+  color: #fff5d8;
+}
+
+.valley-title h1 span {
+  display: flex;
+  align-items: center;
+  gap: .12em;
+  color: #ffc059;
+}
+
+.valley-title h1 span::after {
+  content: '';
+  width: .68em;
+  height: .58em;
+  transform: skewX(-16deg);
+  background: linear-gradient(90deg, #ff873c 24%, transparent 24% 38%, #ffab4c 38% 62%, transparent 62% 76%, #ffd380 76%);
+}
+
+.valley-title nav {
+  display: grid;
+  gap: 12px;
+}
+
+.valley-title :is(button, a),
+.valley-menu :is(button, a) {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+  text-align: left;
+  cursor: pointer;
+  border: 1px solid #517067;
+  border-radius: 8px;
+  padding: 12px 18px;
+  background: #193b36f0;
+  scroll-margin: 10px;
+}
+
+.valley-title nav > a > span {
+  display: grid;
+  gap: 2px;
+}
+
+.valley-title nav strong {
+  font-size: clamp(18px, 1.5vw, 22px);
+  font-weight: 760;
+  letter-spacing: -.02em;
+}
+
+.valley-title nav span span {
+  font-size: 14px;
+  font-weight: 550;
+  text-wrap: balance;
+  color: #c0d8ce;
+}
+
+.valley-title nav > a > svg:last-child {
+  margin-left: auto;
+  width: 20px;
+}
+
+.valley-title svg,
+.valley-menu svg {
+  flex-shrink: 0;
+}
+
+.valley-title .valley-shortcuts,
+.valley-topics {
+  display: flex;
+  gap: 10px;
+}
+
+.valley-shortcuts > :is(button, a) {
+  flex: 1 1 auto;
+  font-size: 15px;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 4px;
+}
+
+.valley-title button[data-slot="exit"] {
+  padding: 9px 3px;
+  margin-top: clamp(18px, 4vh, 38px);
+  background: none;
+  border-color: transparent;
+  gap: 8px;
+  color: #c4d9ce;
+  font-size: 14px;
+}
+
+.valley-title :is(button, a):hover,
+.valley-menu :is(button, a):hover {
+  color: #fff7df;
+  background: #2b514b;
+  border-color: #a4bfb4;
+}
+
+.valley-title .valley-play,
+.valley-menu .valley-play {
+  color: #112823;
+  border-color: #ffcb79;
+  background: #ffc161;
+  font-weight: 750;
+}
+
+.valley-title .valley-play:hover,
+.valley-menu .valley-play:hover {
+  color: #112823;
+  background: #ffd58c;
+}
+
+.valley-title .valley-play span span {
+  color: #4c3b21;
+}
+
+.valley-title :is(button, a):focus,
+.valley-menu :is(button, a):focus {
+  outline: 3px solid #a5f6d5;
+  outline-offset: 3px;
+}
+
+:is(.valley-title, .valley-menu)[data-input-method="pointer"] :is(button, a):focus:not(:focus-visible) {
+  outline: none;
+}
+
+.valley-menu {
+  background: #03171691;
+  font: 600 16px/1.35 system-ui, sans-serif;
+  color: #fff7df;
+  padding: 16px;
+}
+
+.valley-menu .menu-surface {
+  max-width: 390px;
+  background: #102b28;
+  border: 1px solid #537169;
+  --menu-x: 24px;
+  --menu-y: 24px;
+  padding: var(--menu-y) var(--menu-x);
+}
+
+.valley-menu-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.valley-menu-heading[data-scene] {
+  --scene: url('./blackwood-menu.webp');
+  background: linear-gradient(90deg, #102b28 2%, #102b28df 29%, #102b2800 62%),
+              linear-gradient(0deg, #102b28, #102b2800 35%),
+              var(--scene) right 25% / 91% auto no-repeat;
+  margin: calc(-1 * var(--menu-y)) calc(-1 * var(--menu-x)) 6px;
+  border-radius: 11px 11px 0 0;
+  padding: var(--menu-y) var(--menu-x);
+  min-height: clamp(78px, 17vh, 134px);
+}
+.valley-menu-heading[data-scene='school'] {
+  --scene: url('./kestrel-menu.webp');
+  background-position: center, center, right 56%;
+}
+
+.valley-menu h2 {
+  font: 830 34px/1.1 Archivo, system-ui, sans-serif;
+  letter-spacing: -.035em;
+  margin: 0;
+}
+
+.valley-menu-context {
+  color: #ffc574;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: .13em;
+  margin-bottom: 6px;
+}
+
+.valley-menu p {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: #c5dbce;
+  overflow-wrap: anywhere;
+  margin: 0 0 18px;
+}
+
+.valley-menu-list {
+  display: grid;
+  gap: 9px;
+}
+
+.valley-menu #valley-pixels { margin: 14px 0 0; font-size: 13px; }
+
+.valley-menu-list + .valley-menu-list {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid #3d5a51;
+}
+
+.valley-menu-list :is(button, a) {
+  min-height: 46px;
+  padding: 10px 14px;
+  background: #193b36;
+  border-color: #3e6057;
+  border-radius: 6px;
+}
+
+.valley-menu-list svg {
+  width: 18px;
+  height: 18px;
+}
+.valley-menu-list a svg,
+.valley-menu-list svg + svg,
+.valley-menu-list button span {
+  margin-left: auto;
+}
+
+.valley-menu-list button span {
+  color: #ffcd83;
+  font-size: .92em;
+}
+
+.valley-menu [data-slot="back"] {
+  font-size: 14px;
+  padding: 9px 12px;
+  gap: 6px;
+}
+
+.valley-menu .valley-development {
+  max-width: 460px;
+}
+.valley-development h2 { font-size: 26px; }
+.valley-menu .valley-controls {
+  max-width: 720px;
+  max-height: min(840px, 100dvh - 32px);
+  display: flex;
+  flex-direction: column;
+}
+
+.valley-topics {
+  gap: 7px;
+  margin-bottom: 12px;
+}
+
+.valley-topics button {
+  flex: 1;
+  justify-content: center;
+  font-size: 14px;
+  padding: 11px 4px;
+  border-radius: 5px;
+}
+
+.valley-topics button[aria-pressed="true"] {
+  background: #ffc161;
+  color: #132c26;
+  border-color: #ffd384;
+}
+
+.valley-bindings {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #79a399 transparent;
+}
+
+.valley-bindings table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 14px;
+  text-align: left;
+  font-weight: 500;
+}
+
+.valley-bindings :is(th, td) {
+  padding: clamp(4px, 1.5vh - 8px, 7px) 8px;
+}
+
+.valley-bindings th {
+  font-weight: 680;
+}
+
+.valley-bindings thead {
+  position: sticky;
+  top: 0;
+  background: #102b28;
+  color: #9ee2c8;
+}
+
+.valley-bindings svg {
+  display: inline-block;
+  vertical-align: -3px;
+  margin-right: 3px;
+}
+
+.valley-bindings tbody tr {
+  border-top: 1px solid #294a43;
+}
+
+.valley-bindings td {
+  color: #d6e5de;
+}
+
+.valley-bindings p {
+  margin: 12px 8px 0;
+  font-size: 13px;
+  color: #f2ce94;
+}
+
+.valley-menu.chopper-valley-wreck {
+  background: #08181338;
+  padding-bottom: min(4vh, 28px);
+}
+
+.chopper-valley-wreck .menu-surface {
+  margin-bottom: 0;
+  max-width: 580px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  align-items: center;
+  padding: 12px 18px;
+}
+
+.chopper-valley-wreck .valley-menu-heading { margin: 0; }
+.chopper-valley-wreck h2 { font-size: clamp(20px, 3vw, 26px); }
+
+@media (max-width: 850px) {
+  .valley-title {
+    padding-inline: 5vw;
+    background: linear-gradient(90deg, #041c1bdb 12%, #041c1b9c 36%, transparent 61%);
+  }
+  .valley-home::before { left: 12%; mask-image: linear-gradient(90deg, transparent, #000 24%); }
+}
+
+@media (min-aspect-ratio: 19/10) {
+  .valley-home::before {
+    left: calc(100% - 184vh);
+    mask-image: linear-gradient(90deg, transparent, #000 24%);
+  }
+}
+
+@media (orientation: portrait) {
+  .valley-home::before { inset: 0 0 38%; background-position: 78% 43%; mask-image: linear-gradient(0deg, transparent, #000 36%); }
+  .valley-title {
+    padding: 18px;
+    background: linear-gradient(0deg, #0c2322 35%, #0c2322e6 49%, #0c232200 79%);
+  }
+  .valley-title main { margin: auto auto 0; width: min(100%, 412px); }
+  .valley-title h1 { font-size: clamp(42px, 12.8vw, 65px); margin-bottom: 22px; }
+  .valley-title button[data-slot="exit"] { margin-top: 12px; }
+}
+
+@media (max-height: 600px) {
+  .valley-title { padding-block: 14px; }
+  .valley-title nav { gap: 9px; }
+  .valley-title nav > a { padding-block: 8px; }
+  .valley-title h1 { font-size: clamp(36px, 10vh, 55px); margin-bottom: 18px; }
+  .valley-title button[data-slot="exit"] { margin-top: 10px; }
+  .valley-menu { padding: 8px; font-size: 14px; }
+  .valley-menu .menu-surface { --menu-y: 14px; --menu-x: 18px; }
+  .valley-menu .valley-controls { max-height: calc(100dvh - 16px); }
+  .valley-menu h2 { font-size: 25px; }
+  .valley-menu-heading { margin-bottom: 10px; }
+  .valley-menu-list { gap: 7px; }
+  .valley-menu-list + .valley-menu-list { padding-top: 10px; margin-top: 10px; }
+  .valley-menu-list :is(button, a) { min-height: 36px; padding-block: 6px; }
+  .valley-topics button { padding-block: 7px; }
+  .valley-bindings :is(th, td) { padding-block: 5px; }
+}
+
+@media (max-height: 390px) {
+  .valley-menu-heading[data-scene] { min-height: 68px; padding-block: 10px; }
+  .valley-menu-list { gap: 6px; }
+  .valley-menu-list + .valley-menu-list { padding-top: 8px; margin-top: 8px; }
+}
+
+@media (max-width: 650px) and (orientation: landscape) {
+  .valley-title { padding-inline: 4vw; }
+  .valley-title main { width: 47vw; }
+  .valley-title nav > a { padding-inline: 10px; gap: 8px; }
+  .valley-shortcuts > :is(button, a) { gap: 5px; font-size: 14px; }
+  .valley-title h1 { font-size: min(10vh, 8vw); }
+}
+
+@media (max-height: 345px) {
+  .valley-menu { padding-block: 5px; }
+  .valley-title { padding-block: 8px; }
+  .valley-title nav { gap: 8px; }
+  .valley-title nav > a { padding-block: 5px; }
+  .valley-title h1 { margin-bottom: 12px; }
+  .valley-shortcuts > :is(button, a) { padding-block: 8px; }
+  .valley-title button[data-slot="exit"] { margin-top: 4px; padding-block: 6px; }
+  .valley-menu .menu-surface { --menu-y: 10px; }
+  .valley-menu-list { gap: 5px; }
+  .valley-menu-list :is(button, a) { min-height: 32px; padding-block: 4px; }
+  .valley-menu-heading[data-scene] { padding-block: 6px; min-height: 60px; }
+}
+
+@media (max-width: 540px) {
+  .valley-menu { padding: 8px; }
+  .valley-menu .menu-surface { --menu-y: 16px; --menu-x: 12px; }
+  .valley-menu-heading { margin-bottom: 12px; }
+  .valley-menu h2 { font-size: 26px; }
+  .valley-topics { gap: 3px; }
+  .valley-topics button { font-size: 12px; padding: 9px 2px; }
+  .valley-topics button:focus { outline-offset: 0; }
+  .valley-bindings table { font-size: 12px; }
+  .valley-bindings :is(th, td) { padding-inline: 3px; }
+  .valley-bindings svg { display: none; }
+  .chopper-valley-wreck .menu-surface { grid-template-columns: auto; gap: 0; }
+}

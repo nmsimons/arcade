@@ -106,12 +106,9 @@ test('walk out of the ready room, board, pick a drill, retry and leave via the c
   await expect(hud).toHaveAttribute('data-lesson', 'free')
   await expect(hud).toHaveAttribute('data-pilot', 'seated')
   await page.keyboard.press('j')
-  await book.getByRole('button', { name: 'Choose map' }).click()
-  await expect(page.getByRole('button', { name: 'Flight school', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  )
-  await expect(page.getByRole('button', { name: 'Blackwood Valley', exact: true })).toBeVisible()
+  await book.getByRole('button', { name: 'Main menu' }).click()
+  await expect(page.getByRole('link', { name: /training/i })).toBeFocused()
+  await expect(page.getByRole('link', { name: /Start day 1/ })).toBeVisible()
 })
 
 test('a break at the gym keeps the current flight step and the option to restart it', async ({ page }) => {
@@ -243,7 +240,8 @@ test('shutting down after the check ride awards permanent wings without requirin
   await expect(hud).toHaveAttribute('data-lesson', 'free')
   await expect(book).toHaveCount(0)
   await page.keyboard.press('j')
-  await book.getByRole('button', { name: 'Choose map' }).click()
-  await expect(page.getByText('Qualified · Kestrel Field')).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Start practice' })).toBeVisible()
+  await book.getByRole('button', { name: 'Main menu' }).click()
+  const training = page.getByRole('link', { name: /Training/ })
+  await expect(training).toContainText('Qualified · Free practice')
+  await expect(training).toBeFocused()
 })

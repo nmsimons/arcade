@@ -6,3 +6,10 @@ export const powerButton = { index: 5, label: 'RB / R1' }
 
 // Keep the left thumb on the stick while reading the chart on foot.
 export const chartButton = (onFoot: boolean) => (onFoot ? hoverButton : actionButton)
+
+export function developerKey(event: KeyboardEvent) {
+  return (event.code === 'Backquote' || event.key === '`') &&
+    !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
+    !event.repeat && !event.isComposing &&
+    !(event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]'))
+}

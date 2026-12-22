@@ -25,7 +25,7 @@ per art pixel. Round twice the display's DPR to the nearest whole device-pixel
 step, rounding ties up. At 100%, 125%, 150%, 175% and 200% scaling this gives
 2×, 3×, 3×, 4× and 4×. The normal and reduced budgets can require a larger
 step. Auto shows the resulting size and follows display changes even on pause.
-Press **V** or use **Pixel size** in the pause menu to cycle Auto and 1×–4×.
+Press **V** or choose **Pause → Settings → Pixel size** to cycle Auto and 1×–4×.
 The game remembers the choice in this browser. Instruments keep their own scale.
 
 Shadows have their own resolution. The landscape defaults to 4096 × 4096

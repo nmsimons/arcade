@@ -4,7 +4,7 @@
 
 You’re the pilot people in a mountain valley call when they need a lift, a search, supplies or help. Flying the chopper is a pleasure in its own right. The bigger ambition is that you can land beside almost anything that catches your eye, step out, and find a place that holds up to your curiosity. Getting back into your familiar seat and lifting off should feel like coming home.
 
-**What we’re building now** is the ability to fly, land, move, handle things, drive and go inside with the same confidence and pleasure. The immediate work is mechanics, assets, rendering and controls. Test them together in small, reusable scenes. Use the [continuous review](chopper-valley-review.md) to test the [playable prototype](chopper-valley-design.md#play-the-prototype). The final geography, map size, missions and story can wait.
+**What we’re building now** is the ability to fly, land, move, handle things, drive and go inside with the same confidence and pleasure. The immediate work is mechanics, assets, rendering and controls. Test them together in small, reusable scenes. Use the [continuous review](chopper-valley-review.md) to test the [game](chopper-valley-design.md#start-playing). The final geography, map size, missions and story can wait.
 
 ## What holds the game together
 

@@ -256,6 +256,7 @@ export function JobBoard({
   flight,
   desk,
   close,
+  fromPause,
   track,
   confirm,
   warning,
@@ -263,6 +264,7 @@ export function JobBoard({
   flight: WorkingFlight
   desk: Desk
   close: () => void
+  fromPause: boolean
   track: (index: number) => void
   confirm: (recover: boolean) => void
   warning: string
@@ -272,7 +274,6 @@ export function JobBoard({
   const jobs = boardJobs(day)
   const incoming = jobs.filter(job => job.offer === 'radio')
   const bedtime = desk === 'Turn in'
-  const restart = desk === 'Restart day'
   const completed = jobs.filter(job => job.paid).length
   const unfinished = day.finished === null
   const available = jobs.filter(job => job.offer === 'board').length
@@ -284,12 +285,29 @@ export function JobBoard({
   const blocked = bedtime && bedtimeBlocker(flight)
   const [requested, setRequested] = useState(false)
   const [rules, setRules] = useState(false)
-  const recovery = !blocked && !restart && recoveryStatus(flight)
+  if (desk === 'Restart day') {
+    return (
+      <KeyboardDialog className="menu-overlay valley-menu" label="Restart day?" focusKey={desk}
+        globalMenu confirmation onClose={close}>
+        <section className="menu-surface">
+          <div className="valley-menu-heading"><h2>Restart day {morning.number}?</h2></div>
+          <p>Today’s jobs, earnings and expenses will reset. You’ll wake up in your cabin
+            with <b>{money(morning.balance)}</b> and <b>{Math.floor(morning.aircraft.fuel)} L</b> of fuel.</p>
+          {warning && <p role="alert">{warning}</p>}
+          <div className="valley-menu-list">
+            <button data-slot="cancel" data-initial-focus onClick={close}><ChevronLeft /> Cancel</button>
+            <button data-slot="restart" onClick={() => confirm(false)}><RotateCcw /> Restart day</button>
+          </div>
+        </section>
+      </KeyboardDialog>
+    )
+  }
+  const recovery = !blocked && recoveryStatus(flight)
   const offer = bedtime && recovery === 'available'
   const recover = offer && requested
   const phase = phaseOfDay(day, time)
   const Light = { Morning: Sunrise, Afternoon: Sun, Dusk: Sunset, Night: Moon }[phase]
-  const title = rules ? 'Flying rules' : bedtime ? 'Daily report' : restart ? 'Restart day?' :
+  const title = rules ? 'Flying rules' : bedtime ? 'Daily report' :
     incoming.length && jobs.length === 1 ? 'Dispatch radio' : 'Job board'
   const back = () => setRules(false)
   return (
@@ -302,7 +320,7 @@ export function JobBoard({
             <span className="valley-label"><Helicopter size={19} /> Riverside Dispatch</span>
             <h2>{title}</h2>
             <div><Light size={16} /> Day {morning.number} · {phase}
-              {!rules && !restart && <span>{status}</span>}
+              {!rules && <span>{status}</span>}
             </div>
           </div>
           <button data-slot="button" onClick={close} aria-label="Close"><X size={20} /></button>
@@ -315,31 +333,21 @@ export function JobBoard({
                   <>
                     {bedtime && <DailyResult day={day} recover={recover} />}
                     <WorkLog jobs={jobs} />
-                    {restart ? (
-                      <p className="valley-advice" data-alert>
-                        <TriangleAlert size={20} />
-                        <span>Restart in your cabin with <b>{money(morning.balance)}</b> and <b>{Math.floor(morning.aircraft.fuel)} L</b> in the tank.
-                          Today’s work, pay and spending will be undone.</span>
-                      </p>
-                    ) : (
-                      <>
-                        {offer && (
-                          <button data-slot="button" className="valley-recovery" aria-pressed={recover} onClick={() => setRequested(!recover)}>
-                            <span className="valley-toggle">{recover && <Check size={16} />}</span>
-                            <b>Recover helicopter</b>
-                            <strong>{money(recoveryFee)}</strong>
-                            <span>Bo Ward can bring it back to Riverside overnight. You’ll still need to refuel.</span>
-                          </button>
-                        )}
-                        {recovery === 'blocked' && <p>Move your pickup off the Riverside pad to arrange recovery.</p>}
-                        <p className="valley-advice" data-alert={!!blocked || unfinished}>
-                          {blocked || unfinished ? <TriangleAlert size={19} /> : <CircleCheck size={19} />}
-                          {blocked || (unfinished
-                            ? 'Sleeping gives up the remaining fares. You’ll still pay tonight’s bills.'
-                            : 'All jobs complete. Sleep until morning to settle tonight’s bills.')}
-                        </p>
-                      </>
+                    {offer && (
+                      <button data-slot="button" className="valley-recovery" aria-pressed={recover} onClick={() => setRequested(!recover)}>
+                        <span className="valley-toggle">{recover && <Check size={16} />}</span>
+                        <b>Recover helicopter</b>
+                        <strong>{money(recoveryFee)}</strong>
+                        <span>Bo Ward can bring it back to Riverside overnight. You’ll still need to refuel.</span>
+                      </button>
                     )}
+                    {recovery === 'blocked' && <p>Move your pickup off the Riverside pad to arrange recovery.</p>}
+                    <p className="valley-advice" data-alert={!!blocked || unfinished}>
+                      {blocked || unfinished ? <TriangleAlert size={19} /> : <CircleCheck size={19} />}
+                      {blocked || (unfinished
+                        ? 'Sleeping gives up the remaining fares. You’ll still pay tonight’s bills.'
+                        : 'All jobs complete. Sleep until morning to settle tonight’s bills.')}
+                    </p>
                   </>
                 )}
                 {desk === 'Job board' && recovery && <p>Arrange helicopter recovery at bedtime in your cabin.</p>}
@@ -357,18 +365,18 @@ export function JobBoard({
             <>
               <button data-slot="button" onClick={() => setRules(true)}><BookOpen size={17} /> Flying rules</button>
               <button data-slot="button" className="valley-accept" onClick={close} data-initial-focus={!unfinished || undefined}>
-                Back to the valley <ArrowRight size={18} />
+                {fromPause ? 'Back to pause' : 'Back to the valley'} <ArrowRight size={18} />
               </button>
             </>
           ) : (
             <>
-              <button data-slot="button" data-initial-focus={unfinished || restart || !!blocked || undefined} onClick={close}>
-                <ChevronLeft size={17} /> {restart ? 'Keep going' : 'Stay up'}
+              <button data-slot="button" data-initial-focus={unfinished || !!blocked || undefined} onClick={close}>
+                <ChevronLeft size={17} /> Stay up
               </button>
               {!blocked && (
-                <button data-slot="button" className="valley-accept" data-restart={restart}
-                  data-initial-focus={(!unfinished && !restart) || undefined} onClick={() => confirm(recover)}>
-                  {bedtime ? <><Moon size={17} /> Sleep until morning</> : <><RotateCcw size={17} /> Restart day</>}
+                <button data-slot="button" className="valley-accept"
+                  data-initial-focus={!unfinished || undefined} onClick={() => confirm(recover)}>
+                  <Moon size={17} /> Sleep until morning
                 </button>
               )}
             </>

@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
-import { Radio } from 'lucide-react'
+import {
+  ArrowLeft, BookOpen, Camera, ChevronRight, ClipboardList, Gamepad2, Grid2X2,
+  House, MapPin, Pause, Play, Radio, RotateCcw, Settings, Volume2,
+} from 'lucide-react'
+import { Controls } from './chopperValley/Controls'
+import { DevelopmentPanel } from './chopperValley/DevelopmentPanel'
 import { KeyboardDialog } from './hardVacuum/KeyboardDialog'
 import { fuelHint, powerHint } from './chopperValley/engine'
-import { actionButton, chartButton, hoverButton, jumpButton, powerButton } from './chopperValley/buttons'
+import { actionButton, chartButton, developerKey, hoverButton, jumpButton, powerButton } from './chopperValley/buttons'
 import { hoverBlocker, initialFlight, dt, step } from './chopperValley/flight'
 import { valleyName as blackwood } from './chopperValley/blackwood'
 import { pads as originalSites } from './chopperValley/valley'
@@ -48,37 +53,48 @@ import { ConversationPanel } from './chopperValley/ConversationPanel'
 import type { Conversation, TalkInput } from './chopperValley/conversation'
 import './chopperValley/flight.css'
 
-type Menu = 'Flying' | 'Paused' | 'Stopped' | 'Graphics unavailable' | 'Book' | 'Sleeping' | 'Logbook'
-const defaults = {
-  wind: 0,
-  passengers: 0,
-  follow: true,
-  steep: false,
-  wide: false,
-  sound: true,
+type Menu = 'Controls' | 'Settings' | 'Developer panel' | 'Flying' | 'Paused' | 'Stopped' | 'Graphics unavailable' | 'Book' | 'Sleeping' | 'Logbook'
+const preferencesKey = 'chopper-valley:preferences'
+function initialSettings() {
+  const settings = {
+    wind: 0, passengers: 0, follow: true, steep: false,
+    wide: false, sound: true, pixelSize: storedPixelSize(),
+  }
+  try {
+    const saved = JSON.parse(localStorage.getItem(preferencesKey) ?? 'null')
+    if (typeof saved?.wide === 'boolean') settings.wide = saved.wide
+    if (typeof saved?.sound === 'boolean') settings.sound = saved.sound
+  } catch {
+    // Play with the defaults when browser storage is unavailable.
+  }
+  return settings
 }
+
 export default function ChopperValleyGame({
-  onExit,
+  onMainMenu,
   region,
   start,
   working = false,
-  onChooseValley,
+  onChangeSite,
 }: {
   start: number
   working?: boolean
-  onChooseValley: () => void
-  onExit: () => void
+  onChangeSite: () => void
+  onMainMenu: () => void
   region?: import('./chopperValley/region').Region
 }) {
   const training = !!region?.training
+  const freeFlight = !working && !training
   const landingSites = region?.pads ?? (working ? jobSites() : originalSites)
   const valleyName = region?.name ?? blackwood
   const footStart = working || (training && stations[start].yaw !== undefined)
   const world = useRef<HTMLCanvasElement>(null),
     overlay = useRef<HTMLCanvasElement>(null)
   const [menu, setMenu] = useState<Menu>('Flying')
+  const [pauseAction, setPauseAction] = useState<Desk | 'Pilot logbook'>()
   const [reason, setReason] = useState('')
   const [driving, setDriving] = useState(false)
+  const [climbing, setClimbing] = useState(false)
   const [hover, setHover] = useState<'off' | 'on' | 'ground' | 'blocked'>('ground')
   const [lamp, setLamp] = useState<'off' | 'on' | 'hidden'>('hidden')
   const lampSwitch = useRef(() => {})
@@ -90,7 +106,7 @@ export default function ChopperValleyGame({
   const [conversation, setConversation] = useState<Conversation>()
   const respond = useRef<(choice: TalkInput) => void>(() => {})
   const [controllerActive, setControllerActive] = useState(false)
-  const [settings, setSettings] = useState(() => ({ ...defaults, pixelSize: storedPixelSize() }))
+  const [settings, setSettings] = useState(initialSettings)
   const [autoPixelSize, setAutoPixelSize] = useState<number>()
   const [showPixels, setShowPixels] = useState(false)
   const [book, setBook] = useState<{ desk: Desk; flight: WorkingFlight; warning: string }>()
@@ -108,14 +124,30 @@ export default function ChopperValleyGame({
   }>({ open() {}, track() {}, confirm() {} })
   const pixelLabel = settings.pixelSize ? `${settings.pixelSize}×` : autoPixelSize ? `Auto (${autoPixelSize}×)` : 'Auto'
   const options = useRef(settings)
-  const actions = useRef<{ pause: () => void; toggleHover: () => void; fly: (reset: boolean) => void }>({
+  const actions = useRef<{
+    pause: () => void
+    back: () => void
+    show: (panel: 'Controls' | 'Settings') => void
+    toggleHover: () => void
+    fly: (reset: boolean) => void
+  }>({
     pause: () => {},
+    back: () => {},
+    show: () => {},
     toggleHover: () => {},
     fly: () => {},
   })
   const change = useCallback((next: Partial<typeof settings>) => {
     options.current = { ...options.current, ...next }
     setSettings(options.current)
+    if (next.sound !== undefined || next.wide !== undefined) {
+      const { sound, wide } = options.current
+      try {
+        localStorage.setItem(preferencesKey, JSON.stringify({ sound, wide }))
+      } catch {
+        // The change still applies to this flight.
+      }
+    }
   }, [])
   function cyclePixels() {
     const index = FLIGHT_PIXEL_SIZES.indexOf(options.current.pixelSize)
@@ -234,10 +266,17 @@ export default function ChopperValleyGame({
         }
       }
     }
+    let fromPause = false
     function screen(next: Menu) {
+      fromPause = mode === 'Paused'
+      if (next === 'Controls') {
+        const travel = f.pilot.travel
+        setClimbing(!!travel.parachute || !['ground', 'air', 'vault', 'swim'].includes(travel.mode))
+      }
+      if (next === 'Flying') setPauseAction(undefined)
       talk = undefined
       f.conversation = undefined
-      if (session && next !== 'Flying' && next !== 'Sleeping' && next !== 'Book') session.save()
+      if (session && mode === 'Flying' && next !== 'Flying' && next !== 'Sleeping' && next !== 'Book') session.save()
       resolution.suspend()
       hidePixels()
       mode = next
@@ -298,9 +337,16 @@ export default function ChopperValleyGame({
     function requestHover() {
       if (mode === 'Flying' && f.pilot.mode === 'seated' && !f.grounded) toggleHover = true
     }
-    actions.current = { pause, fly, toggleHover: requestHover }
+    // A guide, board or logbook opened from pause returns there. A direct
+    // shortcut from the game returns to play, with the input gate rearmed.
+    function back() {
+      if (fromPause && mode !== 'Paused') screen('Paused')
+      else fly(false)
+    }
+    actions.current = { pause, fly, back, show: screen, toggleHover: requestHover }
     function openLog() {
       if (!school || f.crash || (mode !== 'Flying' && mode !== 'Paused')) return
+      setPauseAction(mode === 'Paused' ? 'Pilot logbook' : undefined)
       screen('Logbook')
       setLog(school)
     }
@@ -308,7 +354,7 @@ export default function ChopperValleyGame({
       open: openLog,
       close() {
         school?.dismiss()
-        fly(false)
+        back()
       },
       choose(id) {
         school?.select(id)
@@ -330,6 +376,7 @@ export default function ChopperValleyGame({
         session.board('open')
         signalDispatch(before)
       } else session.save()
+      setPauseAction(mode === 'Paused' ? desk : undefined)
       screen('Book')
       setBook({ desk, flight: session.flight, warning: session.warning })
     }
@@ -354,17 +401,24 @@ export default function ChopperValleyGame({
     }
     function down(e: KeyboardEvent) {
       if (e.repeat || e.altKey || e.ctrlKey || e.metaKey) return
+      if (import.meta.env.DEV && developerKey(e)) {
+        e.preventDefault()
+        if (mode === 'Developer panel') back()
+        else if (mode === 'Flying' || mode === 'Paused') screen('Developer panel')
+        return
+      }
+      if (import.meta.env.DEV && mode === 'Developer panel') return
       if (school && e.code === 'KeyJ') {
         if (mode === 'Logbook') schoolActions.current.close()
         else openLog()
         return
       }
       if (session && e.code === 'KeyJ') {
-        if (mode === 'Book') fly(false)
+        if (mode === 'Book') back()
         else openBook('Job board')
         return
       }
-      if (e.code === 'KeyV' && (mode === 'Flying' || mode === 'Paused')) {
+      if (e.code === 'KeyV' && (mode === 'Flying' || mode === 'Settings')) {
         cycleFromKeyboard()
         if (mode === 'Flying') {
           setShowPixels(true)
@@ -373,7 +427,7 @@ export default function ChopperValleyGame({
         }
         return
       }
-      if (e.code === 'KeyP' && mode === 'Paused') {
+      if (e.code === 'KeyP' && (mode === 'Paused' || mode === 'Settings' || mode === 'Controls')) {
         fly(false)
         return
       }
@@ -467,7 +521,7 @@ export default function ChopperValleyGame({
         menuHeld = pressed
       }
       if (pressed && !menuHeld && document.hasFocus() && !document.hidden) {
-        if (mode === 'Paused') fly(false)
+        if (mode === 'Paused' || mode === 'Settings' || mode === 'Controls') fly(false)
         else pause()
       }
       menuHeld = pressed
@@ -916,15 +970,15 @@ export default function ChopperValleyGame({
       canvas.removeEventListener('webglcontextrestored', graphics)
     }
   }, [region, landingSites, start, change, training, footStart, working])
-  const mapButton = chartButton(onFootMode && !driving)
   const paused = menu === 'Paused',
     error = menu === 'Graphics unavailable'
+  const scene = training ? 'school' : !region ? 'blackwood' : undefined
   return (
     <main className="chopper-valley" data-working={working || undefined} data-training={training || undefined}>
       <canvas ref={world} className="chopper-valley-world" aria-hidden="true" />
       <canvas ref={overlay} tabIndex={0} aria-label={training ? 'Kestrel Field flight school' : working ? 'Blackwood Valley' : 'Chopper Valley free flight'} />
       <header>
-        <div>
+        <div className="valley-readout valley-status">
           {!working && <strong>{training ? 'KESTREL FIELD' : 'CHOPPER VALLEY'}</strong>}
           {working ? account : driving ? (
             'Pickup'
@@ -935,23 +989,23 @@ export default function ChopperValleyGame({
           ) : (
             training ? 'Finch' : valleyName
           )}
-          {!working && settings.wind > 0 && ' · W 4 m/s'}
-          {settings.passengers > 0 && ' · Ballast'}
+          {import.meta.env.DEV && !working && settings.wind > 0 && ' · W 4 m/s'}
+          {import.meta.env.DEV && settings.passengers > 0 && ' · Ballast'}
         </div>
         {menu === 'Flying' && (
           <span className="chopper-valley-flight-actions">
             {training && <button aria-keyshortcuts="J" onClick={() => schoolActions.current.open()}>
-              {controllerActive ? '↑' : 'J'} · Logbook
+              Logbook
             </button>}
             {working && <button aria-keyshortcuts="J" onClick={() => deskActions.current.open('Job board')}>
-              {controllerActive ? '↑' : 'J'} · {radio ? 'Radio' : 'Jobs'}
+              {radio ? 'Radio' : 'Jobs'}
             </button>}
             {lamp !== 'hidden' && <button aria-keyshortcuts="L" aria-pressed={lamp === 'on'}
               title={driving ? 'Headlights' : 'Searchlight · Requires engine power'} onClick={() => {
                 lampSwitch.current()
                 overlay.current?.focus({ preventScroll: true })
               }}>
-              {controllerActive ? '↓' : 'L'} · {driving ? 'Lights' : 'Light'}{lamp === 'on' && ' ✓'}
+              {driving ? 'Lights' : 'Light'}{lamp === 'on' && ' ✓'}
             </button>}
             {!onFootMode && hover !== 'ground' && (
               <button
@@ -964,32 +1018,34 @@ export default function ChopperValleyGame({
                   overlay.current?.focus({ preventScroll: true })
                 }}
               >
-                {controllerActive ? hoverButton.label : 'H'} · Auto-hover{hover === 'on' && ' ✓'}
+                Auto-hover{hover === 'on' && ' ✓'}
               </button>
             )}
-            <button onClick={() => actions.current.pause()}>Ⅱ Pause</button>
+            <button aria-keyshortcuts="Escape P" onClick={() => actions.current.pause()}>
+              <Pause size={13} fill="currentColor" /> Pause
+            </button>
           </span>
         )}
+        {training && menu === 'Flying' && coach && <output className="valley-readout school-coach">
+          <strong>{coach.heading}</strong>{coach.prompt}
+          {coach.progress > 0 && <i style={{ width: coach.progress + '%' }} />}
+        </output>}
+        {working && menu === 'Flying' && (task || radio) && !conversation && (
+          <output className="valley-readout valley-task">
+            {task}
+            {radio && (
+              <span className="valley-radio" role="status">
+                <Radio size={16} /> <span>{radio}</span>
+                <kbd>{controllerActive ? 'D-pad ↑' : 'J'} · Radio</kbd>
+              </span>
+            )}
+          </output>
+        )}
       </header>
-      {training && menu === 'Flying' && coach && <output className="school-coach">
-        <strong>{coach.heading}</strong>{coach.prompt}
-        {coach.progress > 0 && <i style={{ width: coach.progress + '%' }} />}
-      </output>}
       {conversation && menu === 'Flying' && (
         <ConversationPanel talk={conversation} controller={controllerActive} respond={choice => respond.current(choice)} />
       )}
-      {working && menu === 'Flying' && (task || radio) && !conversation && (
-        <output className="valley-task">
-          {task}
-          {radio && (
-            <span className="valley-radio" role="status">
-              <Radio size={16} /> <span>{radio}</span>
-              <kbd>{controllerActive ? 'D-pad ↑' : 'J'} · Radio</kbd>
-            </span>
-          )}
-        </output>
-      )}
-      {!conversation && menu === 'Flying' && (message || showPixels || (intro && !onFootMode)) && (
+      {!conversation && menu === 'Flying' && (message || showPixels || (intro && !onFootMode && !coach)) && (
         <div className="chopper-valley-tip" data-tone={message?.tone}>
           {message ? (
             <>
@@ -1022,9 +1078,6 @@ export default function ChopperValleyGame({
                   to lift off
                 </>
               )}
-              <br />
-              <b>Left stick · Arrows</b> Tilt &nbsp; <b>Right stick ↔ · A D</b> Turn &nbsp;{' '}
-              {engineOff ? <><b>{controllerActive ? 'Y / △' : 'E'}</b> Exit</> : 'Shut down before exit'}
             </div>
           )}
           {showPixels && <output>Pixel size · {pixelLabel}</output>}
@@ -1032,185 +1085,90 @@ export default function ChopperValleyGame({
       )}
       {(working || training) && <div className="valley-curtain" ref={curtain} aria-hidden="true" />}
       {menu === 'Logbook' && log && <Logbook school={log} close={() => schoolActions.current.close()}
-        choose={id => schoolActions.current.choose(id)} leave={onChooseValley} />}
-      {menu === 'Book' && book && <JobBoard {...book} close={() => actions.current.fly(false)}
+        choose={id => schoolActions.current.choose(id)} leave={onMainMenu} fromPause={!!pauseAction} />}
+      {menu === 'Book' && book && <JobBoard {...book} close={() => actions.current.back()} fromPause={!!pauseAction}
         track={i => deskActions.current.track(i)} confirm={recover => deskActions.current.confirm(book.desk, recover)} />}
       {menu !== 'Flying' && menu !== 'Book' && menu !== 'Logbook' && menu !== 'Sleeping' && (
-        <KeyboardDialog
-          globalMenu
-          label="Chopper Valley"
-          className={menu === 'Stopped' ? 'menu-overlay chopper-valley-wreck' : 'menu-overlay'}
-          focusKey={menu}
-          onClose={() => (paused ? actions.current.fly(false) : onExit())}
-        >
-          <section className="menu-surface">
-            <div className="chopper-valley-brief" data-controller-scroll>
-              <small>CHOPPER VALLEY / {valleyName.toUpperCase()}</small>
-              <h2>{menu === 'Stopped' ? reason : menu}</h2>
-              {menu === 'Stopped' ? null : error ? (
-                <p>{reason}</p>
-              ) : (
-                <>
-                  <dl>
-                    {driving ? (
-                      <>
-                        <dt>Drive / reverse</dt>
-                        <dd>RT / LT · W S</dd>
-                        <dt>Steer</dt>
-                        <dd>Left stick · A D</dd>
-                        <dt>Brake</dt>
-                        <dd>B · Space</dd>
-                        <dt>Headlights</dt>
-                        <dd>D-pad down · L</dd>
-                        {working && <><dt>Job board</dt><dd>D-pad up · J</dd></>}
-                        <dt>Exit</dt>
-                        <dd>Stop, then Y / △ · E</dd>
-                        <dt>Camera</dt>
-                        <dd>Right stick ↔ Orbit</dd>
-                      </>
-                    ) : (
-                      <>
-                        <dt>Engine</dt>
-                        <dd>{powerButton.label} · I · Hold to start or stop, tap for flight RPM</dd>
-                        {working && <><dt>Job board</dt><dd>D-pad up · J</dd></>}
-                        {training ? <>
-                          <dt>Logbook</dt>
-                          <dd>D-pad up · J · Choose a lesson or try the gym</dd>
-                          <dt>Retry</dt>
-                          <dd>Pause → Retry training · R</dd>
-                        </> : <>
-                          <dt>Lights</dt>
-                          <dd>D-pad down · L · Pickup headlights or helicopter searchlight with engine power</dd>
-                        </>}
-                        <dt>Fuel</dt>
-                        <dd>Hold B / ○ or F to find {landingSites[0].name}. Stop the rotors, then use {actionButton.label} or E at the pump and filler.</dd>
-                        <dt>Autorotation</dt>
-                        <dd>Hold {powerButton.label} or I for 2 s in flight to cut fuel. Release early to cancel.</dd>
-                        <dt>Lift</dt>
-                        <dd>RT / R2 · W S</dd>
-                        <dt>Tilt</dt>
-                        <dd>Left stick · Arrows</dd>
-                        <dt>Turn</dt>
-                        <dd>Right stick ↔ · A D</dd>
-                        {!onFootMode && (
-                          <>
-                            <dt>Camera tilt</dt>
-                            <dd>Right stick ↕</dd>
-                            <dt>Free look</dt>
-                            <dd>Hold LT / L2 · Right stick</dd>
-                          </>
-                        )}
-                        <dt>Hover</dt>
-                        <dd>{hoverButton.label} · H</dd>
-                        <dt>Door</dt>
-                        <dd>Y / △ · E to enter or exit</dd>
-                        {region?.aircraft?.rearSeats !== false && <><dt>Rear door</dt><dd>{actionButton.label} · X to open or close</dd></>}
-                        {working && <><dt>Tether</dt><dd>Attach on foot with {actionButton.label} or E · Release in flight with A / × or Q</dd></>}
-                        <dt>Rappel</dt>
-                        <dd>Y / △ · E · Left stick ↕ or S / W</dd>
-                        <dt>Move</dt>
-                        <dd>Left stick · WASD + Shift</dd>
-                        <dt>Action</dt>
-                        <dd>{actionButton.label} · E · Use, carry, talk or help</dd>
-                        {working && <><dt>Call Daisy out</dt><dd>D-pad ← or Z beside a front door · She hops out on her own at Riverside</dd></>}
-                        {working && <><dt>Carry patient</dt><dd>RT / R2 or G to lift or set down · {actionButton.label} or E at a rear door</dd></>}
-                        {!region && <><dt>Conversation</dt><dd>← → Choose · X / E Ask · B / Q Leave · D-pad → or T to talk beside another action</dd></>}
-                        <dt>Jump / vault</dt>
-                        <dd>{jumpButton.label} · Space · Hold for height</dd>
-                        <dt>Climb</dt>
-                        <dd>{actionButton.label} or E to grab · ↑ ↓ to climb · B / Q to drop</dd>
-                        <dt>{onFootMode ? 'Look' : 'Overhead'}</dt>
-                        <dd>{onFootMode ? 'Right stick · Hold LT / L2 for first person' : 'R3 · O'}</dd>
-                      </>
-                    )}
-                    <dt>Pad</dt>
-                    <dd>Hold {mapButton.short}, tap Y · M</dd>
-                    <dt>Map</dt>
-                    <dd>Hold {mapButton.label} · C</dd>
-                  </dl>
-                  {driving ? (
-                    <p>Carry the medical bag to the tailgate to stow it.</p>
-                  ) : (
-                    <>
-                      <p>Squeeze RT halfway to hover empty. The white tick shows hover power.</p>
-                      <p>Hold a steady, level hover to enable auto-hover. The line ends at 25 m. Press B / Q to let go. The parachute opens on long drops.</p>
-                    </>
-                  )}
-                </>
+        <KeyboardDialog globalMenu focusKey={menu}
+          label={menu === 'Stopped' ? reason : menu}
+          className={'menu-overlay valley-menu' + (menu === 'Stopped' ? ' chopper-valley-wreck' : '')}
+          onClose={() => error || menu === 'Stopped' ? onMainMenu() : actions.current.back()}>
+          {menu === 'Controls' ? (
+            <Controls initial={driving ? 'Pickup' : !onFootMode ? 'Helicopter' : climbing ? 'Climbing' : 'On foot'}
+              working={working} training={training} pickup={!region}
+              back={() => actions.current.back()} />
+          ) : menu === 'Settings' ? (
+            <section className="menu-surface">
+              <div className="valley-menu-heading">
+                <h2>Settings</h2>
+                <button data-slot="back" onClick={() => actions.current.back()}><ArrowLeft size={17} /> Back</button>
+              </div>
+              <div className="valley-menu-list">
+                <button data-slot="option" data-menu-id="sound" data-initial-focus aria-pressed={settings.sound}
+                  onClick={() => change({ sound: !settings.sound })}>
+                  <Volume2 /> Sound <span>{settings.sound ? 'On' : 'Off'}</span>
+                </button>
+                <button data-slot="option" data-menu-id="camera" onClick={() => change({ wide: !settings.wide })}>
+                  <Camera /> Camera distance <span>{settings.wide ? 'Wide' : 'Close'}</span>
+                </button>
+                <button data-slot="option" data-menu-id="pixels" aria-keyshortcuts="V" aria-label={'Pixel size · ' + pixelLabel}
+                  aria-describedby="valley-pixels" onClick={cyclePixels}>
+                  <Grid2X2 /> Pixel size <span>{pixelLabel}</span>
+                </button>
+              </div>
+              <p id="valley-pixels">Auto matches your display. Larger pixels help the game run faster.</p>
+            </section>
+          ) : import.meta.env.DEV && menu === 'Developer panel' ? (
+            <DevelopmentPanel close={() => actions.current.back()}
+              flight={{ settings, change, driving, freeFlight }} />
+          ) : (
+            <section className="menu-surface">
+              <div className="valley-menu-heading" data-scene={paused ? scene : undefined}>
+                <div>
+                  <div className="valley-menu-context">{freeFlight && !region ? 'Free flight' : valleyName}</div>
+                  <h2>{menu === 'Stopped' ? reason : menu}</h2>
+                </div>
+              </div>
+              {error && <p>{reason}</p>}
+              {paused && (
+                <div className="valley-menu-list">
+                  <button data-slot="resume" className="valley-play" onClick={() => actions.current.fly(false)}>
+                    <Play fill="currentColor" /> {onFootMode ? 'Resume' : 'Resume flight'}
+                  </button>
+                  {training && <button data-slot="retry" aria-keyshortcuts="R" onClick={() => actions.current.fly(true)}>
+                    <RotateCcw /> Retry training
+                  </button>}
+                  {training && <button data-slot="book" aria-keyshortcuts="J" onClick={() => schoolActions.current.open()}
+                    data-initial-focus={pauseAction === 'Pilot logbook' || undefined}>
+                    <BookOpen /> Pilot logbook <ChevronRight />
+                  </button>}
+                  {working && <button data-slot="book" aria-keyshortcuts="J" onClick={() => deskActions.current.open('Job board')}
+                    data-initial-focus={pauseAction === 'Job board' || undefined}>
+                    <ClipboardList /> Job board <ChevronRight />
+                  </button>}
+                  <button data-slot="controls" onClick={() => actions.current.show('Controls')}>
+                    <Gamepad2 /> Controls <ChevronRight />
+                  </button>
+                  <button data-slot="settings" onClick={() => actions.current.show('Settings')}>
+                    <Settings /> Settings <ChevronRight />
+                  </button>
+                </div>
               )}
-            </div>
-            <div className="chopper-valley-actions">
-              {!error && (
-                <>
-                  {paused && (
-                    <button className="menu-button" onClick={() => actions.current.fly(false)}>
-                      {onFootMode ? 'Resume' : 'Resume flight'}
-                    </button>
-                  )}
-                  {training && (
-                    <button className="menu-button" aria-keyshortcuts="R" onClick={() => actions.current.fly(true)}>
-                      Retry training
-                      <kbd aria-hidden="true">R</kbd>
-                    </button>
-                  )}
-                  {paused && (
-                    <>
-                      {training && <button className="menu-button" aria-keyshortcuts="J" onClick={() => schoolActions.current.open()}>
-                        Pilot logbook
-                        <kbd aria-hidden="true">J</kbd>
-                      </button>}
-                      {working && <button className="menu-button" onClick={() => deskActions.current.open('Job board')}>
-                        Job board
-                      </button>}
-                      <button className="menu-button" onClick={() => change({ follow: !settings.follow })}>
-                        View · {settings.follow ? 'Follow' : 'Fixed'}
-                      </button>
-                      <button className="menu-button" onClick={() => change({ wide: !settings.wide })}>
-                        Camera · {settings.wide ? 'Wide' : 'Close'}
-                      </button>
-                      {!driving && (
-                        <button className="menu-button" onClick={() => change({ steep: !settings.steep })}>
-                          Tilt preset · {settings.steep ? '45°' : '35°'}
-                        </button>
-                      )}
-                      <button
-                        className="menu-button"
-                        aria-keyshortcuts="V"
-                        title="Auto follows display scaling. Press V to cycle Auto, 1×, 2×, 3× and 4×"
-                        onClick={cyclePixels}
-                      >
-                        Pixel size · {pixelLabel}
-                        <kbd aria-hidden="true">V</kbd>
-                      </button>
-                      <button className="menu-button" onClick={() => change({ wind: settings.wind ? 0 : 4 })}>
-                        {settings.wind ? 'West wind · 4 m/s' : 'Calm air'}
-                      </button>
-                      {!working && !training && <button
-                        className="menu-button"
-                        onClick={() => change({ passengers: settings.passengers ? 0 : 3 })}
-                      >
-                        {settings.passengers ? 'Ballast · Heavy' : 'Ballast · None'}
-                      </button>}
-                      <button className="menu-button" onClick={() => change({ sound: !settings.sound })}>
-                        Sound · {settings.sound ? 'On' : 'Off'}
-                      </button>
-                    </>
-                  )}
-                  {!training && (
-                    <button className="menu-button chopper-valley-reset" onClick={() => working ? deskActions.current.open('Restart day') : actions.current.fly(true)}>
-                      {working ? 'Restart day' : 'Reset to ' + landingSites[start].name}
-                    </button>
-                  )}
-                </>
-              )}
-              <button className="menu-button" onClick={onChooseValley}>
-                Choose map and starting site
-              </button>
-              <button className="menu-button" onClick={onExit}>
-                Back to arcade
-              </button>
-            </div>
-          </section>
+              <div className="valley-menu-list">
+                {!error && !training && (
+                  <button data-slot="restart" className={paused ? undefined : 'valley-play'}
+                    data-initial-focus={pauseAction === 'Restart day' || undefined}
+                    onClick={() => working ? deskActions.current.open('Restart day') : actions.current.fly(true)}>
+                    <RotateCcw /> {working ? 'Restart day' : 'Reset to ' + landingSites[start].name}
+                  </button>
+                )}
+                {paused && freeFlight && <button data-slot="site" onClick={onChangeSite}>
+                  <MapPin /> Change starting site <ChevronRight />
+                </button>}
+                <button data-slot="home" onClick={onMainMenu}><House /> Main menu</button>
+              </div>
+            </section>
+          )}
         </KeyboardDialog>
       )}
     </main>

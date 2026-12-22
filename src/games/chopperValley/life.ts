@@ -202,8 +202,8 @@ export function movement(m: LiveMesh, f: Flight, v: View, models: ReturnType<typ
     const driving = f.pilot.mode === 'driving'
     const guest = f.rider?.truck && (f.rider.mode === 'riding' || f.rider.mode === 'boarding' || f.rider.mode === 'leaving')
       ? f.rider : undefined
-    const dogRide = f.daisy?.ride?.kind === 'truck' ? f.daisy.ride : undefined
-    const dog = riding(f.daisy, 'truck')
+    const dogRide = f.pepper?.ride?.kind === 'truck' ? f.pepper.ride : undefined
+    const dog = riding(f.pepper, 'truck')
     if (gate || user || driving || guest || dog || (Math.hypot(d.x - f.pilot.x, d.y - f.pilot.y) < 28 && f.pilot.focus)) {
       m.stamp(truck.interior)
       if (!driving) m.part(shell, d, m.length)
@@ -211,7 +211,7 @@ export function movement(m: LiveMesh, f: Flight, v: View, models: ReturnType<typ
       if (user || driving) drawDriver(m, truck, d, user, undefined, dogRide)
       if (user) m.pilotEnd = m.length
       shell = m.length
-      const passengerDoor = guest ? drawTruckGuest(m, guest) : 0
+      const passengerDoor = guest ? drawTruckGuest(m, guest, dogRide) : 0
       if(dog)dogOnSeat(m,f,dog)
       if ((guest && guest.mode !== 'riding') || (dog && dog.stage !== 'riding')) shell = m.length
       m.stamp(truck.body)

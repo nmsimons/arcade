@@ -3,6 +3,7 @@ import type { Flight } from './flight.ts'
 import type { createStaff } from './staff.ts'
 import { atSlider, cross, rearPosition as position, handleMark, rearReach, pickupVehicle, readyForPassenger, slider } from './boarding.ts'
 import { bagAction } from './supplies.ts'
+import { pepperOffering } from './ball.ts'
 import { booked, atPassengerStop } from './jobs.ts'
 import { balance, stand, stepToMark, stride, steer } from './footwork.ts'
 import { paceLimit } from './injury.ts'
@@ -41,6 +42,9 @@ export function passengerAction(f: Flight) {
     (!a.trip || (!a.trip.inside && a.trip.wait > 0 && a.speed < 0.1 && !approaching(a))) &&
     Math.abs(a.z - p.z) < 0.29 && distance(a, p) < 2.2 && booked(f, a.profile.id))
   if (side && !bagAction(f) && (!person || atSlider(f, side))) {
+    // At the cockpit step the empty rear door is also within reach.
+    // Accept the ball before offering to open an unused cabin.
+    if (!r && !person && !slider(f,side).open && pepperOffering(f)) return
     const guest = r && !r.truck && side === r.side ? r : undefined
     const label = slider(f, side).open ? 'Close rear door' :
       guest?.assisted && guest.mode === 'riding' ? 'Lift out' :
@@ -233,8 +237,9 @@ export function handlePassenger(f: Flight, cockpit = false) {
   const a = action.person, r = f.rider
   if (!r) {
     const truck = pickupVehicle(f, a) === 'truck'
-    if (truck && f.daisy?.ride?.kind === 'truck') {
-      say(f, f.daisy.ride.stage === 'leaving' ? 'Daisy’s hopping out' : 'Call Daisy out to free the passenger seat')
+    const dog = f.pepper?.ride
+    if (truck && dog?.kind === 'truck' && (dog.stage === 'leaving' || dog.call)) {
+      say(f, 'Pepper’s hopping out')
       return true
     }
     const route = truck ? truckArrival(f, a) : arrival(f, a)

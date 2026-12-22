@@ -1,5 +1,6 @@
 import { onFinal, type SchoolMark } from './training.ts'
-import { canPetDaisy } from './daisy.ts'
+import { canPetPepper } from './pepper.ts'
+import { ballHint } from './ball.ts'
 import { actionButton, chartButton, jumpButton } from './buttons.ts'
 import { atGenerator, inDropZone, slingTrim } from './tether.ts'
 import { canLower } from './abseil.ts'
@@ -13,9 +14,10 @@ import { passengerAction } from './passenger.ts'
 import { neighbour, nearbyPerson } from './staff.ts'
 import { available } from './conversation.ts'
 import { nearTruck } from './pickup.ts'
+import { chassis, oneMph } from './driving.ts'
 import { bagAction, payload, parcels } from './supplies.ts'
 import { nearLine } from './traversal.ts'
-import { daisyDoor, nearDoor } from './pilot.ts'
+import { pepperDoor, nearDoor } from './pilot.ts'
 import { basis, bounceRate, clamp, hardLandingRate, hoverLever, softLandingLimits } from './flight'
 import { criticalLitres, idleCollectiveRaised, reserveLitres, tankLitres } from './engine'
 import { filler, fromPump, hoseAction, inReach, interlock, pump, reach } from './hose.ts'
@@ -264,7 +266,7 @@ export function instruments(
       (f.day && hint) ||
       (f.autoHover && f.engine.fuelAlertUntil > f.time && 'Low fuel · Return to the chopper') ||
       player.feedback ||
-      (f.daisy?.ride?.call && 'Letting Daisy out') ||
+      (f.pepper?.ride?.call && 'Letting Pepper out') ||
       (player.rappel && player.mode === 'approaching' && 'Clipping in') ||
       (atGenerator(f) && action + '  Attach tether') ||
       winch ||
@@ -282,11 +284,12 @@ export function instruments(
       (rider && latch + '  ' + rider.label + (rider.person ? ' · ' + rider.person.profile.name : '') + board) ||
       bagHint ||
       ((controller || (!near && !truckHint)) && greet) ||
+      ballHint(f,controller ? action : 'X',drop) ||
       truckHint ||
       (near && talk && door + '  Board') ||
       neighbour(f, person ?? null) ||
-      (!near && !talk && player.speed < .45 && canPetDaisy(f) &&
-        (controller ? action : 'X') + '  Pet Daisy') ||
+      (!near && !talk && player.speed < .45 && canPetPepper(f) &&
+        (controller ? action : 'X') + '  Pet Pepper') ||
       (f.rooms?.cut && f.rooms.name) ||
       (player.mode !== 'walking'
         ? player.mode === 'exiting'
@@ -317,10 +320,11 @@ export function instruments(
       c.fillRect(-21, -11, 1, 22)
       c.fillStyle = '#fff7df'
       c.font = '700 22px system-ui,sans-serif'
-      c.fillText(String(Math.round(Math.hypot(d.speed, d.slide) * 3.6)), 2, 7)
+      const speed = Math.min(chassis.pickup.top, Math.hypot(d.speed, d.slide))
+      c.fillText(String(Math.round(speed / oneMph)), 2, 7)
       c.fillStyle = '#b0c7bd'
       c.font = '600 11px system-ui,sans-serif'
-      c.fillText('km/h', 37, 6)
+      c.fillText('mph', 37, 6)
       c.restore()
     }
     if (!v.firstPerson && (player.mode === 'walking' || player.mode === 'driving')) {
@@ -357,7 +361,8 @@ export function instruments(
         (w / 2 - span - 13) / Math.abs(dx),
         (dy > 0 ? h - (moving ? 84 : 60) - foot.y : foot.y - (point ? 112 : 68)) / Math.abs(dy),
       )
-      if ((!f.day || f.day.selected >= 0 || line) && scale > 0 && scale < 1 && !near && !f.rooms?.cut && motion !== 'rappel' && !player.travel.parachute) {
+      const direction = line || (f.day ? f.day.selected >= 0 && point?.label && !('vehicle' in point && point.vehicle) : point)
+      if (direction && scale > 0 && scale < 1 && !near && !f.rooms?.cut && motion !== 'rappel' && !player.travel.parachute) {
         const x = foot.x + dx * scale, y = foot.y + dy * scale
         c.translate(x, f.training ? Math.max(y, belowCoach(w, h, x)) : y)
         c.fillStyle = '#0c201fee'
@@ -382,7 +387,7 @@ export function instruments(
     if (moving && message === truckHint) return
     if (!danger && !v.firstPerson && !player.feedback) {
       const lift = f.day && liftHint(f, controller)
-      const call = daisyDoor(f) ? (controller ? 'D-pad ←' : 'Z') + '  Call Daisy out' : ''
+      const call = pepperDoor(f) ? (controller ? 'D-pad ←' : 'Z') + '  Call Pepper out' : ''
       const help = lift || call ? '    ' + (lift || call) : ''
       if (talk && message !== greet) {
         const extra = lift || rider?.person === speaker ? 'Talk' : talk

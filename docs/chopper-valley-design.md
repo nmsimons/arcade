@@ -70,7 +70,7 @@ The rust-coloured pickup beside Riverside carries the same bag. Stow it at the t
 
 The pickup camera looks down at 5°. Move the right stick sideways to orbit. Vertical stick movement has no effect while driving. As the pilot climbs in, ease from a 22° vertical field of view to 50° and bring the camera closer. Keep that lens in Close and Wide. Pull back gently with speed so the lane stays visible over the cab and the verge and bridge rails sweep past the truck.
 
-The pickup keeps full steering lock up to 100 km/h. Use small inputs to hold a line. Hold the throttle and throw the stick hard over to swing the tail out. Steer into the slide to catch it, or hold opposite lock to flick the tail the other way.
+The pickup speedometer reads in mph and includes sideways motion. The truck keeps full steering lock up to its 60 mph limit. Use small inputs to hold a line. Hold the throttle and throw the stick hard over to swing the tail out. Steer into the slide to catch it, or hold opposite lock to flick the tail the other way.
 
 Reserve the orange body, cream roof and open timber tray for the pilot. A hard slide leaves paired marks at the rear tyres, dark on tarmac and earthy on gravel, with a little smoke as the tyres slip. At driving height, follow the worn tracks through bends. The main ruts continue past side roads while joining tracks feather into the shared gravel. As the helicopter climbs, let the finer stones and ruts recede.
 

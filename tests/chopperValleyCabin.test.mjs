@@ -1,15 +1,85 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { cockpitPose } from '../src/games/chopperValley/cabin.ts'
+import { flightSeat, trainer, utilityShip } from '../src/games/chopperValley/aircraft.ts'
+import { traveller } from '../src/games/chopperValley/crew.ts'
 import { bootTimes, frontDoor } from '../src/games/chopperValley/boarding.ts'
 import { listeningPosition } from '../src/games/chopperValley/audio.ts'
-import { helicopter, LiveMesh } from '../src/games/chopperValley/geometry.ts'
+import { airframe, helicopter, LiveMesh } from '../src/games/chopperValley/geometry.ts'
 import { initialFlight, neutral, step } from '../src/games/chopperValley/flight.ts'
-import { crossingTime, doorway } from '../src/games/chopperValley/pilot.ts'
+import { crossingTime, doorway, pilotId } from '../src/games/chopperValley/pilot.ts'
 import { framing } from '../src/games/chopperValley/view.ts'
 import { creek } from '../src/games/chopperValley/valley.ts'
 
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} should equal ${b}`)
+
+// Read back the solved joint origins and the actual boots. A change
+// to the foot targets alone doesn't guarantee the knees came down.
+class CockpitRig extends LiveMesh {
+  stamp(mesh) {
+    this.joints.push(this.transform([0, 0, 0]))
+    super.stamp(mesh)
+  }
+  at(side, time, entering = false) {
+    const { x, y, yaw, pose } = cockpitPose(side, time, entering)
+    this.length = 0
+    this.joints = []
+    const origin = { x: 0, y: 0, z: 0, focus: 0 }
+    traveller(this, { ...origin, pilot: origin, time: 0, crash: null }, [x, y, 0], yaw, pilotId, pose)
+    return this.joints
+  }
+}
+
+test('both cockpits give the pilot legroom, two pedal contacts and separate grips', () => {
+  const rig = new CockpitRig()
+  for (const aircraft of [utilityShip, trainer]) {
+    const cabin = airframe({ aircraft })
+    for (const side of [-1, 1]) {
+      const joints = rig.at(side, 0)
+      const [hips, neck] = joints
+      close(hips[2], flightSeat.cushion + 0.1)
+      assert.ok(Math.abs(neck[0] - hips[0]) < 0.09)
+      for (let foot = 0; foot < 2; foot++) {
+        const [hip, knee] = joints.slice(2 + 6 * foot)
+        const [hx, hy, hz, tx, ty, tz] = rig.soles.slice(6 * foot)
+        assert.ok(hx - hip[0] > 0.73 && hip[2] - hz > 0.3, 'heel well forward of the cushion')
+        assert.ok(knee[0] - hip[0] > 0.41 && knee[2] < hip[2] + 0.12, 'thigh nearly level')
+        assert.ok(tx > hx + 0.17 && tz > hz + 0.1, 'toe up on the pedal')
+        // A real crossbar runs under each toe in both airframes.
+        const data = cabin.interior.data
+        let contact = false
+        for (let i = 0; i < data.length; i += 5) {
+          if (Math.abs(data[i + 1] - ty) < 0.09 && Math.hypot(data[i] - tx, data[i + 2] + 1.45 - tz) < 0.04)
+            contact = true
+        }
+        assert.ok(contact && Math.abs(hy - ty) < 0.01)
+      }
+      const left = joints[7], right = joints[13]
+      assert.ok(left[1] < hips[1] - 0.26 && left[2] > hips[2], 'collective beside the left thigh')
+      assert.ok(Math.abs(right[1] - hips[1]) < 0.05 && right[2] > joints[9][2] + 0.15, 'cyclic above the knees')
+      assert.deepEqual(rig.at(side, 0, true), joints)
+    }
+  }
+})
+
+test('the legs clear the cockpit floor while turning from either set of pedals to the tread', () => {
+  const rig = new CockpitRig()
+  for (const side of [-1, 1]) for (const entering of [false, true]) {
+    let previous
+    for (let tick = 0; tick <= 100; tick++) {
+      const joints = rig.at(side, tick / 60, entering)
+      const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+      assert.ok(distance(joints[3], joints[9]) > 0.19, 'knees stay apart')
+      if (previous) for (const i of [3, 4, 9, 10])
+        assert.ok(distance(joints[i], previous[i]) < 0.085, 'no one-frame knee or boot jump')
+      for (let i = 0; i < rig.length; i += 5) {
+        if (Math.abs(rig.buffer[i + 1]) < 0.98 && rig.buffer[i] < 1.235)
+          assert.ok(rig.buffer[i + 2] >= 0.887, 'no part of a boot or shin below the cabin floor')
+      }
+      previous = joints
+    }
+  }
+})
 
 test('each boot clears the sill, holds the tread and lands at the doorway on either side', () => {
   for (const side of [1, -1])

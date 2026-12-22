@@ -8,6 +8,7 @@ import { commute, stationPoint } from '../src/games/chopperValley/commute.ts'
 import { converse, startConversation } from '../src/games/chopperValley/conversation.ts'
 import { reportForDuty, takeWalk, walkBetween } from '../src/games/chopperValley/dailyLife.ts'
 import { checkBoard, settle, updateRadio } from '../src/games/chopperValley/daybook.ts'
+import { hospitalGarden } from '../src/games/chopperValley/district.ts'
 import { stations } from '../src/games/chopperValley/destinations.ts'
 import { pause, trail } from '../src/games/chopperValley/errands.ts'
 import { dt, neutral } from '../src/games/chopperValley/flight.ts'
@@ -72,7 +73,7 @@ test('a pre-timeline hotel walk cannot reset the shift when the guest has a new 
   f.engine.fuel = 118
   const loaded = game.resume((state) => {
     delete state.dog
-    delete state.daisy
+    delete state.pepper
     const guest = state.staff.find((a) => a.id === 'sylvie')
     // The previous build had Sylvie leaving the hotel at this point.
     // Her new stop is the meeting place for the sightseeing flight.
@@ -91,7 +92,7 @@ test('a pre-timeline hotel walk cannot reset the shift when the guest has a new 
   assert.equal(loaded.time, 32)
   assert.equal(loaded.engine.fuel, 118)
   assert.deepEqual(loaded.day.jobs, f.day.jobs)
-  assert.ok(loaded.daisy && loaded.dog)
+  assert.ok(loaded.pepper && loaded.dog)
   const sylvie = person(loaded, 'sylvie')
   assert.equal(sylvie.trip.period, 'pickup')
   assert.equal(gap(sylvie, person(f, 'sylvie')), 0)
@@ -116,10 +117,11 @@ test('every resident has a routine and every authored stop is connected to the s
     assert.deepEqual(commute(home, p).at(-1), p, id)
     assert.deepEqual(commute(p, home).at(-1), home, id)
   }
-  // Cabin exits on the far side of the pump, the hospital and the crown.
+  // Cabin exits beyond the pump, the village, the hospital and the crown.
   for (const [x, y, z] of [
     [-14.5, 0, 0],
     [-82.91, 75.86, 0],
+    [hospitalGarden.gate, hospitalGarden.back + 2, 0],
     [992.2, -99.79, 137.93],
   ])
     assert.equal(commute(trail(x, y, z), home).at(-1), home)

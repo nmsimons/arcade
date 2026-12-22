@@ -5,7 +5,8 @@ import { inReach } from './hose.ts'
 import { insideTruck } from './pickup.ts'
 import { cottageRooms } from './lakeBuildings.ts'
 import { stand } from './footwork.ts'
-import { canPetDaisy, daisy } from './daisy.ts'
+import { canPetPepper, pepper } from './pepper.ts'
+import { tennisBall } from './ball.ts'
 import { atRiverside, neighbours, riverside } from './district.ts'
 import { worldPoint } from './buildings/axes.ts'
 import { walkAt } from './buildings/walking.ts'
@@ -20,7 +21,7 @@ const cabin = neighbours.pilot.lot
 const dispatch = riverside.hangar.lot
 function furniture(lot: typeof cabin, item: string) {
   const prop = walkAt(lot)(0).floor.props.find((p) => p.item === item)!
-  return { ...worldPoint(lot, prop.x, prop.y), z: lot.z + sill }
+  return { ...worldPoint(lot, prop.x, prop.y), z: lot.z + sill, prop }
 }
 const bed = furniture(cabin, 'bed')
 const charts = furniture(cabin, 'charts')
@@ -58,7 +59,8 @@ export function startDay(
     parking: f.parking,
   })
   f.rooms = cottageRooms()
-  f.daisy=daisy()
+  f.pepper=pepper()
+  f.ball=tennisBall()
   setUpJobs(f)
   f.rooms.resume?.(f, 0)
   stand(p)
@@ -70,7 +72,7 @@ export function atDesk(f: Flight, waking = false): 'board' | 'bed' | undefined {
   if (
     !f.day ||
     f.carry ||
-    f.daisy?.pet ||
+    f.pepper?.pet ||
     f.time < wakeTime ||
     f.crash ||
     p.mode !== 'walking' ||
@@ -86,20 +88,26 @@ export function atDesk(f: Flight, waking = false): 'board' | 'bed' | undefined {
   if (lot === cabin) {
     // The turn-in prompt is hidden when we first wake. Don't let a
     // hidden bed action steal the visible greeting beside the stove.
-    if (near(bed, 1.83) && ((!waking && near(bed, 1.47)) || !canPetDaisy(f))) return 'bed'
+    if (near(bed, 1.83) && ((!waking && near(bed, 1.47)) || !canPetPepper(f))) return 'bed'
     if (near(charts, 1.95)) return 'board'
   }
   if (lot === dispatch && near(board, 2.66)) return 'board'
 }
 
 export function boardGoal(f: WorkingFlight) {
-  if (f.pilot.mode !== 'walking' || f.day.selected >= 0 || f.time < wakeTime) return
+  if (f.pilot.mode !== 'walking' || f.time < wakeTime || f.conversation) return
+  if (f.day.dusk !== null) {
+    if (atHome(f)) return { site: bed, radius: 0, subject: bed.prop }
+    if (!f.rooms?.showing) return { site: cabin, radius: 0, door: cabin }
+    return
+  }
+  if (f.day.selected >= 0) return
   // Once checked in, the radio reaches the pilot anywhere. Don't keep
   // pointing back to an empty board while waiting for or answering a call.
   if (f.day.checkedIn !== undefined && !f.day.jobs.some(job => job.offer === 'board')) return
   const lot = f.rooms?.cut?.lot
   const desk = lot === cabin ? charts : lot === dispatch ? board : undefined
-  if (desk) return { site: desk, radius: 0, floor: 1.15 }
+  if (desk) return { site: desk, radius: 0, subject: desk.prop }
 }
 
 export function bedtimeBlocker(f: Flight) {

@@ -4,7 +4,7 @@ import { onStreet } from './roadSurface.ts'
 import { trafficWait, visit, visitDuration } from './boarding.ts'
 import { chassis, createDrive, drive, resistance, steeringLock, type RoadKind } from './driving.ts'
 import { bridge, ground, lanes, track, turnouts } from './valley.ts'
-import { turningHead } from './roadSurvey.ts'
+import { eastReturn, westReturn } from './roadSurvey.ts'
 
 // Half-metre stations let drivers measure braking distances, look ahead
 // through corners and keep a gap to the next vehicle along their lane.
@@ -80,7 +80,7 @@ const west = shuttle(
   1.18,
   // Close the traffic test circuit without painting a roundabout
   // across the middle of a through route on the playable map.
-  turningHead(16, 52, 1, 0, 5.8),
+  westReturn,
   turnouts[1],
 )
 // The east road goes all the way from the fields to the campsite. Town
@@ -90,7 +90,7 @@ const east = shuttle(
   // Start separating before the gravel fan, so a long rear overhang
   // clears an oncoming driver when the front wheels unwind.
   x=>1.52+Math.max(0,(132-x)*.022,(x-562)*.004),
-  turningHead(98.8, 6.39, -0.988, -0.153, 6.75, 1.62),
+  eastReturn,
   turnouts[2],
 )
 export const trafficLanes = {trunk, west, east}

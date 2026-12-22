@@ -7,6 +7,7 @@ test('backquote opens local tools from the title, free flight and pause, returni
   await page.goto('/chopper-valley')
   const tools = page.getByRole('dialog', { name: 'Developer panel' })
   await expect(page.getByRole('link', { name: /Start day 1/ })).toBeFocused()
+  await expect(page.getByRole('button', { name: 'New game' })).toHaveCount(0)
   await page.keyboard.press('Backquote')
   await expect(tools.getByRole('link', { name: 'Wattle Valley' })).toHaveAttribute('href', '/chopper-valley/wattle?chart')
   await expect(tools.getByRole('link', { name: 'Story editor' })).toHaveAttribute('href', '/chopper-valley/story')
@@ -37,6 +38,7 @@ test('backquote opens local tools from the title, free flight and pause, returni
   expect(Number(await hud.getAttribute('data-elevation'))).toBeCloseTo(Math.PI / 4, 3)
   await expect(page.locator('header')).toContainText('W 4 m/s · Ballast')
   await page.keyboard.press('p')
+  await expect(page.getByRole('button', { name: 'New game' })).toHaveCount(0)
   await page.keyboard.press('Backquote')
   await tools.getByRole('button', { name: 'View Fixed' }).click()
   await page.keyboard.press('Escape')
@@ -45,4 +47,15 @@ test('backquote opens local tools from the title, free flight and pause, returni
   await advanceFlight(page, 100)
   expect(Number(await hud.getAttribute('data-rotation'))).toBe(0)
   expect(Number(await hud.getAttribute('data-elevation'))).toBeCloseTo(35 * Math.PI / 180, 3)
+})
+
+test('rehearsing a day offers a restart but cannot replace the real game', async ({ page }) => {
+  const key = 'chopper-valley:blackwood:day:1'
+  await page.addInitScript(key => localStorage.setItem(key, 'real shift'), key)
+  await page.goto('/chopper-valley/blackwood?practice=day-2')
+  await expect(page.locator('canvas[data-day]')).toHaveAttribute('data-day', '2', { timeout: 15000 })
+  await page.keyboard.press('p')
+  await expect(page.getByRole('button', { name: 'Restart day' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'New game' })).toHaveCount(0)
+  expect(await page.evaluate(key => localStorage.getItem(key), key)).toBe('real shift')
 })

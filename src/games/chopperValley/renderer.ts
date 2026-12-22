@@ -15,6 +15,7 @@ import { tunnel } from './blackwood'
 import { terrainHeight, trees } from './valley'
 import { LiveMesh, helicopter, landscape, treeMesh } from './geometry'
 import { goalPainter, type Goal } from './goals'
+import { missionFocus, outlineBounds, outlineFragment } from './goalOutline'
 import { lakeBuildings } from './lakeBuildings'
 import { roomBackdrop } from './buildings/rooms'
 import { moonBuildings, moonLamps, moonSky, moonShade, roomLight } from './moonlight'
@@ -611,6 +612,10 @@ export function createRenderer(gl: WebGL2RenderingContext, region?: Region, ligh
   const shadow = link('#version 300 es\nflat in highp int material;void main(){if(material==7||material==13)discard;}')
   gl.uniform1i(shadow.depth, 1)
   const sky = link(skyFragment, skyVertex)
+  const screenTriangle = `#version 300 es
+void main(){
+  gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.);
+}`
   // Mix the two finished views once, without stacking opacity through
   // layers of walls and furniture. Only allocate a copy when needed.
   function sceneBlend() {
@@ -621,11 +626,7 @@ uniform float opacity;
 out vec4 pixel;
 void main(){
   pixel=vec4(texelFetch(landing,ivec2(gl_FragCoord.xy),0).rgb,opacity);
-}`,
-    `#version 300 es
-void main(){
-  gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.);
-}`)
+}`, screenTriangle)
     const opacity = gl.getUniformLocation(program, 'opacity')
     gl.uniform1i(gl.getUniformLocation(program, 'landing'), 5)
     function snapshot() {
@@ -714,7 +715,7 @@ void main(){
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
   for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE)
   gl.generateMipmap(gl.TEXTURE_2D)
-  function depthTarget(unit: number, size: number) {
+  function depthTarget(unit: number, size: number, comparison = true) {
     const frame = gl.createFramebuffer()
     const texture = gl.createTexture()
     function dispose() {
@@ -729,9 +730,9 @@ void main(){
     const previous = gl.getParameter(gl.TEXTURE_BINDING_2D)
     gl.bindTexture(gl.TEXTURE_2D, texture)
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, size, size, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null)
-    for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR)
+    for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, comparison ? gl.LINEAR : gl.NEAREST)
     for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE)
+    if (comparison) gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE)
     gl.bindFramebuffer(gl.FRAMEBUFFER, frame)
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, texture, 0)
     gl.drawBuffers([gl.NONE])
@@ -753,6 +754,49 @@ void main(){
     })
   const stream = new LiveMesh()
   const paintGoal = goalPainter()
+  const focusOn = missionFocus()
+  let mask: ReturnType<typeof depthTarget> | undefined
+  function outlineProgram() {
+    const pass = link(outlineFragment, screenTriangle)
+    const u = (name: string) => gl.getUniformLocation(pass.program, name)
+    gl.uniform1i(u('silhouette'), 7)
+    return { ...pass, bounds: u('bounds'), opacity: u('opacity'), stroke: u('stroke') }
+  }
+  let outline: ReturnType<typeof outlineProgram> | undefined
+  function drawOutline(data: ArrayLike<number>, start: number, end: number, v: View, time: number, opacity: number) {
+    const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight
+    const box = outlineBounds(data, start, end, v, w, h)
+    if (!box || mask === null) return
+    const { left, bottom, width, height } = box
+    const size = Math.max(width, height)
+    if (!mask || mask.size < size) {
+      mask?.dispose()
+      mask = depthTarget(gl.TEXTURE7, 2 ** Math.ceil(Math.log2(Math.max(128, size))), false)
+      if (!mask) return
+    }
+    // Replay just this range in the same camera. An integer viewport
+    // shift preserves pixel centres without a copy of the scene.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, mask.frame)
+    gl.enable(gl.SCISSOR_TEST)
+    gl.scissor(0, 0, width, height)
+    gl.viewport(-left, -bottom, w, h)
+    gl.clear(gl.DEPTH_BUFFER_BIT)
+    gl.drawArrays(gl.TRIANGLES, start / 5, (end - start) / 5)
+    gl.disable(gl.SCISSOR_TEST)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.viewport(left, bottom, width, height)
+    const edge = outline ??= outlineProgram()
+    gl.useProgram(edge.program)
+    gl.uniform4i(edge.bounds, left, bottom, width, height)
+    gl.uniform1i(edge.stroke, h < 310 ? 1 : 2)
+    gl.uniform1f(edge.clock, time)
+    gl.uniform1f(edge.opacity, opacity)
+    gl.depthMask(false)
+    gl.drawArrays(gl.TRIANGLES, 0, 3)
+    gl.depthMask(true)
+    gl.viewport(0, 0, w, h)
+    gl.useProgram(valley.program)
+  }
   const terrain = gl.createBuffer(),
     actor = gl.createBuffer()
   const cells = region ? [] : landscape(marks).sort((a, b) => a.detail - b.detail || a.x - b.x || a.y - b.y)
@@ -1070,6 +1114,8 @@ void main(){
       const visible = tiles.visible(v, f.rooms?.showing, f.rooms?.openings)
       const lampsOn = dusk > lightLevel
       const cue = goal && paintGoal(goal, v, f.time)
+      const focus = focusOn(f, goal)
+      stream.subject = focus?.subject
       const actors = (onlyRoom: boolean, view = v) =>
         helicopter(f, wind, view, stream, gl.drawingBufferWidth / v.w, lampsOn, onlyRoom, cue)
       let live = actors(indoors)
@@ -1212,6 +1258,7 @@ void main(){
           gl.uniform1f(pass.depthScale, scale)
           gl.uniform2f(pass.projection, (2 * v.zoom) / v.w, (-2 * v.zoom) / v.h)
         }
+        let roomBuffer: WebGLBuffer | undefined
         for (const t of visible) {
           if (roomOnly && t.landing === undefined) continue
           if (street && t.landing !== undefined) continue
@@ -1221,6 +1268,7 @@ void main(){
               t.top - sunY * t.lo > lightY + radius + 1 || t.bottom - sunY * t.hi < lightY - radius - 1)) continue
           bind(t.buffer)
           drawBatch(t.first ?? 0, t.count, t.parts, separate)
+          if (t.landing !== undefined) roomBuffer = t.buffer
         }
         if (street && tiles.exterior) {
           const { buffer, first, count, parts } = tiles.exterior
@@ -1349,6 +1397,21 @@ void main(){
           gl.drawArrays(gl.TRIANGLES, opaque / 5, (live.length - opaque) / 5)
           gl.depthMask(true)
         }
+        if (!depth && focus) {
+          const { subjectStart: a, subjectEnd: b } = stream
+          if (b > a && (b <= skipStart || (a >= startSolid && b <= endSolid))) {
+            drawOutline(live, a, b, v, f.time, focus.opacity)
+          } else if (roomBuffer) {
+            const cut = f.rooms?.showing
+            const mesh = upstairs ? cut?.landing?.mesh : cut?.mesh
+            const prop = mesh?.parts.find(part => part.key === focus.subject)
+            if (mesh && prop) {
+              bind(roomBuffer)
+              drawOutline(mesh.data, prop.first * 5, prop.end * 5, v, f.time, focus.opacity)
+              bind(actor)
+            }
+          }
+        }
         if (separate && (deferred.length || overlays.length)) drawForeground()
         if (!depth && tracked && !roomOnly && firstView) testSubject(tracked, f.time, v)
         if (!depth && (landing || threshold)) {
@@ -1362,6 +1425,8 @@ void main(){
     dispose() {
       for (const { query } of queries) gl.deleteQuery(query)
       mapsForSun.dispose()
+      mask?.dispose()
+      if (outline) gl.deleteProgram(outline.program)
       gl.deleteTexture(brushes)
       gl.deleteTexture(noise)
       gl.deleteTexture(surface)

@@ -1,6 +1,6 @@
 import { creek, boundary, trees, houses, lanes, dam, blocks, fields, terrainHeight } from './valley.ts'
 import { warehouse, office, tunnel } from './blackwood.ts'
-import { highway } from './roadSurvey.ts'
+import { bridgeRoad, highway, hospitalDrive, landingDrive } from './roadSurvey.ts'
 import { highwayHalfWidth, sealEnd } from './townPaving.ts'
 import { clamp } from './flight.ts'
 import { chartRelief } from './chartRelief.ts'
@@ -43,13 +43,16 @@ function survey() {
     }
   ink.putImageData(image, 0, 0)
   for (const route of lanes) {
-    roads.moveTo(route[0][0], route[0][1])
-    for (let i = 2; i < route.length; i += 2) roads.lineTo(route[i][0], route[i][1])
+    const path = route === hospitalDrive || route === landingDrive ? paved : roads
+    path.moveTo(route[0][0], route[0][1])
+    for (let i = 2; i < route.length; i += 2) path.lineTo(route[i][0], route[i][1])
   }
   paved.moveTo(tunnel.x, tunnel.mouth)
+  for (const [x, y] of bridgeRoad) if (y < tunnel.mouth) paved.lineTo(x, y)
+  paved.moveTo(lanes[2][0][0], lanes[2][0][1])
   for (const [x, y] of highway) {
     if (x > sealEnd) break
-    if (y < tunnel.mouth) paved.lineTo(x, y)
+    paved.lineTo(x, y)
   }
   for (let x = dam.x; x <= mouth; x += 4) river.lineTo(x, creek(x))
   for (let x = mouth; x < sink; x += 2) {

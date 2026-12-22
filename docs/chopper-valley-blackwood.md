@@ -6,17 +6,25 @@ Open [Blackwood Valley](/chopper-valley/blackwood) to start or resume a working 
 
 Use [free flight](/chopper-valley/blackwood?start=riverside) or [full moon](/chopper-valley/blackwood?night=full) to practise without changing the saved day.
 
-## Daisy
+## Pepper
 
-Look beside the stove when you wake up. Daisy is the pilot’s blue merle Australian shepherd. Stand near her with your hands free and press **X / □** or keyboard **X** to kneel down and scratch her head. Walk away whenever you like. A nearby person, parcel or door gets first use of the action button.
+Look beside the stove when you wake up. Pepper is the pilot’s blue merle Australian shepherd. Stand near her with your hands free and press **X / □** or keyboard **X** to kneel down and scratch her head. Walk away whenever you like. A nearby person, parcel or door gets first use of the action button.
 
 She follows your footsteps through doorways, around fences and up stairs. She can clear a low rail. She’ll wait at the water’s edge or the foot of a steep climb. Come back the same way to pick her up. Take her to the jetty by the lake and see who notices whom first.
 
-Board as usual with Daisy nearby. She jumps through your door and scooches over to the spare seat. If you climb in through the pickup’s passenger door, she waits for you to get behind the wheel first.
+Find the tennis ball on the path outside your cabin. Press **X / □** or keyboard **X** to pick it up. Tap again for an underarm toss, or hold to wind up and release for a longer throw. Steer with the left stick or movement keys while winding up. **B / ○** or **Q** puts it down.
+
+Pepper chases the bounce, jumps low fences and paddles out for a floating ball. On the bank she shakes off with the ball still in her mouth. Press **X** as she comes up to you to take it back. You can walk, run and jump with the ball in your hand.
+
+A throw can glance off a window or roll under a truck. If Pepper can’t reach it, she comes back empty-handed. Press **X** at the tray under the cabin porch to take a spare. There are three each morning. Balls you leave behind stay in the valley for the rest of the day. If you find one, you can play with it again.
+
+Board with **Y / △** or keyboard **E**. If you’re holding the ball when you climb in, you drop it beside the door. Pepper scoops it up and jumps in through your door, then scooches over to the spare seat. If you climb in through the pickup’s passenger door, she waits for you to get behind the wheel first.
 
 At Riverside base she hops down beside you through the same door. At other stops she keeps her seat. Stand beside a front door and press **D-pad left** or **Z** to whistle her out. She’ll use the door you’re standing at. If the ground is unsafe, try the other side. She follows you again on foot and climbs back in with you when there’s room.
 
-The helicopter’s rear cabin stays free for a fare. In the pickup, a passenger gets the bench first. Daisy waits where you left her if there’s no room or no clear route to the door. She stays aboard while you rappel and waits for a safe step down after landing. Sleeping or waking from a bad dream brings her home.
+When you offer someone a lift in the pickup, Pepper scooches into the middle and takes the window back after they get out. Whistle from the driver’s side while you have a passenger. The bed stays free for freight.
+
+The helicopter’s rear cabin stays free for a fare. Pepper stays aboard while you rappel and waits for a safe step down after landing. Sleeping or waking from a bad dream brings her home.
 
 ## Following a neighbour
 
@@ -56,7 +64,7 @@ The alert shows the location and keeps your current route in place. Press **D-pa
 
 ### Following a job
 
-The tracked job uses the same pulsing markers as flight school. Dashed circles mark landing spots and delivery areas. A continuous ring floats over a hover or flyover target. A single chevron points to a person, doorway or item. To resume job guidance after cycling through pads, track the job again on the board.
+When you're tracking a job, a dashed circle shows where to land. Four short bars mark a flyover. On foot, look for a pulsing outline around the door, then around the person, parcel or piece of furniture you need. The outline fades as a person responds and leaves a parcel when you lift it. A thin rectangle shows where the delivery fits. You can choose how to get there without an arrow pointing back to your pickup or helicopter. To resume guidance after cycling through pads, track the job again on the board.
 
 Collect freight from the actual bench, crate or counter. Carry it to the pickup tailgate or the helicopter’s rear slider. Deliveries pay when the parcel is resting at its destination. Driving is often convenient. The far side of the reservoir, the lookout and the canyon favour flight.
 
@@ -86,15 +94,15 @@ The schedule repeats after twelve days. There are 16 advance bookings and 13 rad
 | Day | Work |
 | --- | --- |
 | 1 | Take Ken’s yellow relay case from the Dispatch office to the porch at Blackwood Hydro. Bo calls for a ride back to Riverside. |
-| 2 | Fly Doug North from Town green into Box Canyon. Lucia Solis has hurt her arm at Canyon camp. Find her on the fishing pier and bring her to Riverside hospital. |
+| 2 | Fly Doug North from Town green into Box Canyon. Lucia Solis has hurt her arm at Canyon camp. Find her on the fishing pier and bring her to Riverside Hospital. |
 | 3 | Fly Sylvie past the fire tower and the dam in order, then back to town. Hold each view for 1.6 seconds at 18–100 m above the site and at most 21 m/s. Carry the mill’s generator to Logging camp. |
 | 4 | Take Doug from the summit to Canyon camp. Collect the filters at the freight depot and leave them beside the sink in the logging camp mess. Mel calls for a ride back to the depot. |
-| 5 | Find Lou Marshal in the forest northeast of the logging camp and bring him to Sal at the hospital pad. Ray calls from camp to bring Lou’s field guide. |
+| 5 | Find Lou Marshal in the forest northeast of the logging camp and bring him to Sal at the Riverside pad. Ray calls from camp to bring Lou’s field guide. |
 | 6 | Take Nate up to the lookout and deliver the toolbox from Pike Hardware to South muster. After Nate arrives, Fran asks for a flight over the mill and lookout. |
 | 7 | Pick Nate up at the lookout and take Doug’s green bolt kit to Box Canyon. Art calls from South muster. Joy has hurt her arm in the gate. |
 | 8 | Take Sal to the lake cottages. Val calls for a lift from the west jetty to Town green. |
 | 9 | Bring Sal back and drop Robin Lee at the far end of Box Canyon. Fran asks you to bring Nate’s binoculars from Pike Hardware to the fire tower. |
-| 10 | Climb to Robin above the suspension bridge. Take Robin to Treatment at Riverside hospital. Doug then calls for a ride from Canyon camp to Town green. |
+| 10 | Climb to Robin above the suspension bridge. Take Robin to Treatment at Riverside Hospital. Doug then calls for a ride from Canyon camp to Town green. |
 | 11 | Drop Evie at the west jetty with a letter to sign for. Fly Lou back to camp from the lake. |
 | 12 | Fly Miho from the dam to the gauge above it. Rescue Sylvie at South cove and take her to the hospital. Val calls from Town green to visit her. |
 
@@ -107,9 +115,9 @@ Select the generator job on day 3. In a local development build, [practise above
 1. Settle 5–10 m above the yellow generator, within 4 m of its centre. Engage auto-hover with **LB / L1** or **H**.
 2. Press **Y / △** or **E** to deploy the pilot line and the belly hook. Pull down or hold **S** to rappel. Stand beside the generator and press **X / □** or **E** to attach the tether.
 3. Return to the pilot line, clip in with **Y / △** or **E** and push up or hold **W** to climb back aboard. Disengage auto-hover and raise collective slowly. The 10 m tether takes the weight at about 12 m above level ground.
-4. Fly north to Logging camp. Keep the load above the trees and brake early to let the swing settle. The hollow ring shows where the generator is over the ground. Lower it inside the pulsing circle and press **A / ×** or **Q** in the cockpit to release.
+4. Fly north to Logging camp. Keep the load above the trees and brake early to let the swing settle. The hollow ring shows where the generator is over the ground. Lower it onto the pulsing rectangle and press **A / ×** or **Q** in the cockpit to release.
 
-A soft delivery earns the fare on the board. If the generator lands just outside the circle, rappel down and rig it again. A hard impact or a drop away from both sites returns the generator to the mill.
+A soft delivery earns the fare on the board. If the generator misses its spot, rappel down and rig it again. A hard impact or a drop away from both sites returns the generator to the mill.
 
 ### The last cast
 
@@ -123,7 +131,7 @@ Walk over and press **X / □** or **E** to lead Lou back. Pick a route around t
 
 ### The other side of the gate
 
-Meet Joy on the east side of the South muster landing site. Her left arm is in a sling. Lead her to the rear cabin, open the door and give her space to climb in. At Riverside hospital, take her inside to Sal. If you met Joy on shearing day, she may recognise the culprit.
+Meet Joy on the east side of the South muster landing site. Her left arm is in a sling. Lead her to the rear cabin, open the door and give her space to climb in. Land at Riverside and take her across the lane to Sal. If you met Joy on shearing day, she may recognise the culprit.
 
 ### Above the bridge
 
@@ -135,7 +143,7 @@ Robin favours a wrapped right ankle and can’t keep up with a running pilot. Wa
 
 Land at South cove and follow the path southeast to the cabin. Look for Sylvie in a red jacket, one hand at her head. She won’t wave. Press **X / □** or **E** beside her to start the walk back. She takes short, slow steps. If you get more than four metres ahead, wait for her to catch up.
 
-On the way back, follow the lake to the dam. Flying over its centre takes you through a gap in the ridge. The compass switches to Riverside hospital as you reach the dam.
+On the way back, follow the lake to the dam. Flying over its centre takes you through a gap in the ridge. The compass switches to Riverside as you reach the dam.
 
 ### Carrying an injured patient
 
@@ -143,13 +151,15 @@ Stand beside Lucia, Joy, Robin or Sylvie and tap **RT / R2** or **G** to lift th
 
 On a long walk, pause beside Robin or Sylvie when the rest warning appears. If they run out of strength, they sit down and the compass points back to them. **X / □** or **E** also lifts a seated patient. To put someone down, face a clear patch of dry, level ground and tap **RT / R2** or **G** again. They’ll wait there for you.
 
-At either rear cabin door, press **X / □** or **E** to slide the door open and settle the patient into the seat. Close the door and get in the front. At Riverside hospital, step out and use the same rear door to lift the patient out.
+At either rear cabin door, press **X / □** or **E** to slide the door open and settle the patient into the seat. Close the door and get in the front. Land on the white H at Riverside, step out and use the same rear door to lift the patient out.
 
 Aim through the middle of the hospital doors and keep walking. The pilot sidesteps to line up with the opening. If you reverse halfway through, the pilot backs out with the patient still facing the same way.
 
-### Checking in at Riverside hospital
+### Checking in at Riverside Hospital
 
-If your patient can walk, lead them to an open rear door or invite them aboard on the way there. At the hospital, get out and open their door. Walk together or carry the patient to the covered entrance. Follow the hall to the last door on the left. In Treatment, hand over to Sal with **X / □** or **E** to earn the fare. If you’re carrying the patient, the pilot helps them onto the cot.
+The hospital shares the white H with Riverside Dispatch. From the pad, follow the marked crossing south to the covered doors. By road, turn into the shared entrance just south of the timber bridge. Two visitor spaces sit beside the crossing. Keep the ambulance side clear. The footpath from the dirt road leads through the back garden. The flight cases sit in the yellow loading bay at the northwest corner of Dispatch.
+
+If your patient can walk, lead them to an open rear door or invite them aboard on the way there. At Riverside, get out and open their door. Walk together or carry the patient to the covered entrance. Follow the hall to the last door on the left. In Treatment, hand over to Sal with **X / □** or **E** to earn the fare. If you’re carrying the patient, the pilot helps them onto the cot.
 
 After the handoff, Sal checks Lucia’s or Joy’s arm, Robin’s ankle or Sylvie’s vision. You can talk to the patient again from the aisle. Lou’s check takes place outside by the pad.
 
@@ -178,6 +188,8 @@ A firm touchdown that settles without a bounce costs nothing extra. Repeated bou
 Both vehicles stay where you park them. If the helicopter is beyond hose reach with 60 L or less, Bo Ward can recover it to the Riverside pad overnight for $120. Leave the pad clear and select **Recover helicopter** at bedtime to add the charge. The tank stays exactly as you left it. You still work the pump yourself.
 
 The game [autosaves in this browser](../src/games/chopperValley/autosave.ts). An active rope or climb is reconstructed from inputs since the last stable position. An airborne reload pauses for the pilot to take over. The morning checkpoint is also available through **Restart day**.
+
+To start Blackwood over, choose **New game** from the main menu or pause menu, then **Start day 1**. This replaces your entire Blackwood save. Your flight school logbook and settings are kept.
 
 ## Ideas for later
 

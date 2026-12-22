@@ -1,4 +1,4 @@
-import { mainStreet, ridge as roofRidge } from '../src/games/chopperValley/district.ts'
+import { mainStreet, riverside, ridge as roofRidge } from '../src/games/chopperValley/district.ts'
 import { streetLevel } from '../src/games/chopperValley/townPaving.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -11,8 +11,11 @@ import { stand } from '../src/games/chopperValley/footwork.ts'
 import { plant } from '../src/games/chopperValley/gait.ts'
 import { support } from '../src/games/chopperValley/traversal.ts'
 import { outdoorPose } from '../src/games/chopperValley/traversalPose.ts'
-import { lines } from '../src/games/chopperValley/access.ts'
+import { cargo, lines } from '../src/games/chopperValley/access.ts'
 import { deckHeight, fixtures, obstruction } from '../src/games/chopperValley/valley.ts'
+
+const [tallCase, lowCase] = cargo
+const caseFace = tallCase.x + tallCase.w
 
 function outside(x = 2, y = 4, yaw = 0) {
   const f = initialFlight(),
@@ -96,9 +99,10 @@ test('logs block a ground stride and only the vertical end has space to hang', (
 test('a held run links real obstacles without auto-jumping on flat ground', () => {
   // Fences, the cargo case beside the hangar, a parked car and the shop,
   // and a clear stretch of road. Count takeoffs after the initial press.
+  const dxCase = Math.cos(Math.PI / 5), dyCase = Math.sin(Math.PI / 5)
   for (const [x, y, dx, dy, start, frames, links, z] of [
     [16, 0, 0, 1, 24, 181, 1, 0],
-    [-4.5, 10.45, -1, 0, 27, 147, 1, 2.3],
+    [tallCase.x - 5.05 * dxCase, tallCase.y - 5.05 * dyCase, dxCase, dyCase, 27, 147, 1, 3.2],
     [316, 117, 0, -1, 38, 161, 1, roofRidge(mainStreet.produce,316,104.71)],
     [1, 48, 1, 0, 14, 181, 0, 0],
   ]) {
@@ -205,7 +209,7 @@ test('the rail is vaulted with clearance and running momentum', () => {
 })
 
 test('hang on a tall case, pull up, lower back over the edge and let go', () => {
-  const { p, t, tick, advance } = outside(-6.75, 10.45, Math.PI)
+  const { p, t, tick, advance } = outside(caseFace + 1.62, tallCase.y, Math.PI)
   advance(17, { x: -1 })
   advance(15, { x: -1, jump: true })
   advance(23)
@@ -322,7 +326,7 @@ test('leap from rest, take a short step off the flight cases, and jump just past
   const run = outside()
   run.advance(18, { x: 1, jump: true })
   assert.ok(run.p.x > 2.8 && run.p.z > 0.8)
-  const { t, p, tick } = outside(-9.3, 12.59, Math.PI / 2)
+  const { t, p, tick } = outside(lowCase.x + .25, lowCase.y, Math.PI / 2)
   while (t.mode === 'ground' && p.clock < 1) tick({ y: 1 })
   assert.equal(t.mode, 'air')
   tick({ y: 1 })
@@ -358,7 +362,7 @@ test('a running jump carries the same stride through a rail, truck and high case
     [16, -1.15, 0, 1, 21, 0, true],
     [-10.43, -4.4, 0, 1, 23, 1.095, false],
     [-12, -3.8, 0, 1, 18, 1.854, false],
-    [-6, 10.45, -1, 0, 20, 2.08, false],
+    [caseFace + 2.37, tallCase.y, -1, 0, 20, 2.08, false],
   ]) {
     const { p, t, tick, advance } = outside(x, y, Math.atan2(dy, dx))
     const move = { x: dx, y: dy }
@@ -388,7 +392,7 @@ test('a running jump carries the same stride through a rail, truck and high case
 })
 
 test('a press just after hitting the face can still convert the run-up into a high step', () => {
-  const { p, t, tick, advance } = outside(-6, 10.45, Math.PI)
+  const { p, t, tick, advance } = outside(caseFace + 2.37, tallCase.y, Math.PI)
   advance(44, { x: -1 })
   assert.ok(p.speed < 0.5)
   tick({ x: -1, jump: true })
@@ -432,8 +436,8 @@ test('the toes clear the rail and stay on the near side of a tall face until lif
     [17, 1, 0, 1, 35],
     [16, -0.68, 0, 1, 32],
     [-12, -3.62, 0, 1, 27],
-    [-6, 10.45, -1, 0, 24],
-    [-6, 10.45, -1, 0, 41],
+    [caseFace + 2.37, tallCase.y, -1, 0, 24],
+    [caseFace + 2.37, tallCase.y, -1, 0, 41],
   ]) {
     const { p, t, tick, advance } = outside(x, y, Math.atan2(dy, dx))
     advance(at, { x: dx, y: dy })
@@ -535,7 +539,7 @@ test('a jump pushes off immediately, decelerates to one apex and lands running',
 test('a tap or hold flows through an early or late approach to a rail, case or rooftop', () => {
   for (const [x, y, dx, dy, z] of [
     [16, 3, 0, 1, 0],
-    [-8.37, 10.45, -1, 0, 2.08],
+    [caseFace, tallCase.y, -1, 0, 2.08],
     [-12.7, 4.5, -1, 0, 3.1],
   ]) {
     for (const distance of [0.34, 0.7, 1.25, 2, 2.45, 3.4, 4, 4.5])
@@ -657,7 +661,7 @@ test('a sloping trail stays a jump, with no false lip or downhill launch', () =>
 })
 
 test('a late catch preserves the pose, then a lateral reach keeps one hand fixed and respects the corner', () => {
-  const { p, t, advance, tick } = outside(-6.75, 10.45, Math.PI)
+  const { p, t, advance, tick } = outside(caseFace + 1.62, tallCase.y, Math.PI)
   advance(17, { x: -1 })
   advance(15, { x: -1, jump: true })
   const before = outdoorPose(p)
@@ -698,7 +702,7 @@ test('a late catch preserves the pose, then a lateral reach keeps one hand fixed
 })
 
 test('turning to lower from a case keeps a planted foot and clears the face in both directions', () => {
-  const { p, t, tick } = outside(-9.7, 10.45, 0)
+  const { p, t, tick } = outside(tallCase.x - .15, tallCase.y, 0)
   let lower = 0,
     climb = 0
   let contact
@@ -805,7 +809,7 @@ test('oblique catches square both gloves to the lip and keep the ankles below th
     const yaw = Math.PI - (angle * Math.PI) / 180
     const x = Math.cos(yaw),
       y = Math.sin(yaw)
-    const { p, t, tick, advance } = outside(-8.37 - x * 1.62, 10.45 - y * 1.62, yaw)
+    const { p, t, tick, advance } = outside(caseFace - x * 1.62, tallCase.y - y * 1.62, yaw)
     advance(17, { x, y })
     advance(15, { x, y, jump: true })
     advance(30)
@@ -813,7 +817,7 @@ test('oblique catches square both gloves to the lip and keep the ankles below th
     for (const side of [-1, 1]) {
       const [a, b] = outdoorPose(p).hand(side)
       const glove = p.x + Math.cos(p.yaw) * a - Math.sin(p.yaw) * b
-      assert.ok(Math.abs(glove + 8.37) < 0.008)
+      assert.ok(Math.abs(glove - caseFace) < 0.008)
     }
     tick({ climb: 1 })
     assert.equal(t.mode, 'mantle')
@@ -1008,14 +1012,16 @@ test('a shop canopy leaves the street, its underside and the hotel ladder access
 })
 
 test('a veranda has two routes, around the posts at street level or across the roof', () => {
-  for (const [x, y, front, clearance] of [
+  const clinic = riverside.surgery
+  for (const [x, y, front, clearance, direction = 1] of [
     [-40, 48.83, 45.5, 2.51],
     [-17, 12.5, 9, 2.01],
-    [-86, 47.3, 41, 3.51],
+    [clinic.x, clinic.y - 11.3, clinic.y - clinic.d / 2, 3.51, -1],
   ]) {
-    const { p, t, advance, tick } = outside(x, y, -Math.PI / 2)
-    advance(90, { y: -1 })
-    assert.ok(p.y > front + 0.55 && p.y < front + 0.85)
+    const { p, t, advance, tick } = outside(x, y, -direction * Math.PI / 2)
+    advance(90, { y: -direction })
+    const depth = () => direction * (p.y - front)
+    assert.ok(depth() > 0.55 && depth() < 0.85)
     assert.equal(p.z, 0)
     let peak = 0
     for (let i = 0; i < 64; i++) {
@@ -1024,8 +1030,8 @@ test('a veranda has two routes, around the posts at street level or across the r
       peak = Math.max(peak, p.z)
     }
     assert.ok(peak > 0.06 && peak + 1.72 < clearance)
-    advance(86, { y: 1 })
-    assert.ok(p.y > front + 1.8)
+    advance(86, { y: direction })
+    assert.ok(depth() > 1.8)
     assert.equal(p.z, 0)
   }
   for (const [x, y, stop] of [

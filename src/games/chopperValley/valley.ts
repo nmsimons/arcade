@@ -1,15 +1,15 @@
-import { blocks, houses, homes, shopFront, flues, ridge, overhang } from './district.ts'
+import { blocks, houses, homes, shopFront, flues, ridge, overhang, riverside, hospitalGarden, gardenGate } from './district.ts'
 import { freightPad, freightSolids, freightHeight, tunnel, underPortal } from './blackwood.ts'
 import { footpaths, backPaths, yardTracks } from './paths.ts'
 import { watch,towerHeight } from './lookout.ts'
 import { gallery } from './reservoir.ts'
 import { bays, vehicleDeck } from './motorPool.ts'
 export { bays }
-import { practiceDecks, rigging, practiceTree, crossing, span } from './gym.ts'
+import { practiceDecks, rigging, crossing, span } from './gym.ts'
 import { riverbed } from './riverbed.ts'
 import { fuelTank, fuelDeck, fuelSolids } from './hose.ts'
 import { pavementHeight } from './roadSurface.ts'
-import { bridge, lanes, throughRoads, turnouts } from './roadSurvey.ts'
+import { bridge, eastReturn, lanes, throughRoads, turnouts, westReturn } from './roadSurvey.ts'
 export { bridge, lanes, throughRoads, turnouts, roadStart, roadEnd, track } from './roadSurvey.ts'
 import type { Parking } from './parking.ts'
 import type { Site, SolidVisitor } from './region.ts'
@@ -144,7 +144,6 @@ export const pads: Site[] = [
   { x: 0, y: 0, z: 0, name: 'Riverside' },
   { x: 6, y: -76, z: 0, name: 'Mill yard', surface: 'gravel' },
   { x: 93, y: 22, z: 0, name: 'East field', surface: 'grass' },
-  { x: -85, y: 60, z: 0, name: 'Riverside hospital' },
   lookout,
   { x: 18, y: 111, z: 0, name: 'Stockyard', surface: 'grass' },
   townGreen,
@@ -162,10 +161,11 @@ const inYards = (x:number,y:number) => y>14 && y<137 && (x< -16 && x> -142 || x>
 const kitchens = homes.filter(l=>l.id==='farmhouse').map(l=>({
   x:l.x-7.5, y:l.y+0.85, w:2.75,d:3.4,h:3.25,
 }))
-// Centrelines of the four timber posts under a veranda. The hanging
-// pilot can swing under the span but has to clear each upright.
-export function verandaPosts(x: number, w: number) {
-  return [0, 1, 2, 3].map((i) => x - w / 2 + (w * i) / 3 + 0.06)
+// The hospital's outer spans use wall brackets to keep the ambulance
+// bay clear. The renderer, walking and climbing share the remaining posts.
+export function verandaPosts(x: number, w: number, use: string, direction = 1) {
+  const supports = use === 'surgery' ? [1, 2] : [0, 1, 2, 3]
+  return supports.map((i) => x - w / 2 + (w * i) / 3 + direction * 0.06)
 }
 
 export { porchDoor } from './buildings/glazing.ts'
@@ -174,31 +174,31 @@ export const doorCap = { height: 2.41, depth: 0.34, width: 1.78 }
 export const clinicCover = { width: 6, depth: 2.9, thickness: 0.18, post: 2.8 }
 const verandas = houses
   .filter((b) => b.use !== 'sawmill')
-  .map(({ x, y, d, w, h }) => {
+  .map(({ x, y, d, w, h, use, direction }) => {
     const lip = h - porch.drop
     return {
       x,
-      direction: 1,
+      direction,
       depth: porch.lip - porch.eave,
-      front: y + d / 2 + porch.eave,
+      front: y + direction * (d / 2 + porch.eave),
       width: w + 0.64,
       back: lip + 0.28,
       lip,
       clearance: h - porch.beam,
-      posts: verandaPosts(x, w),
+      posts: verandaPosts(x, w, use, direction),
     }
   })
-const surgery = houses.find((b) => b.use === 'surgery')!
+const surgery = riverside.surgery
 const portico = {
   x: surgery.x,
-  direction: 1,
-  front: surgery.y + surgery.d / 2 + porch.lip,
+  direction: surgery.direction,
+  front: surgery.y + surgery.direction * (surgery.d / 2 + porch.lip),
   width: clinicCover.width,
   depth: clinicCover.depth,
   back: surgery.h - porch.drop,
   lip: surgery.h - porch.drop,
   clearance: surgery.h - porch.drop - clinicCover.thickness,
-  posts: [surgery.x - clinicCover.post + 0.08, surgery.x + clinicCover.post + 0.08],
+  posts: [-1, 1].map(side => surgery.x + side * clinicCover.post + surgery.direction * 0.08),
 }
 verandas.push(portico)
 export const hipWidth = (use: string, w: number) =>
@@ -230,6 +230,11 @@ export const fences = [
   [58, 56, 14, 2.65, 0], [100, 56, 2, 2.4, 0],
   [-108, 75, 10, 2.6, 0],
   [-62, 71, 10, 2.4, 0],
+  // Continue both rear corners to the lane, leaving the back walk open.
+  [hospitalGarden.left, hospitalGarden.back, 3, 0, hospitalGarden.depth / 3],
+  [hospitalGarden.right, hospitalGarden.back, 3, 0, hospitalGarden.depth / 3],
+  [hospitalGarden.left, gardenGate[1], 4, (surgery.w - hospitalGarden.opening) / 8, 0],
+  [gardenGate[0] + hospitalGarden.opening / 2, gardenGate[1], 4, (surgery.w - hospitalGarden.opening) / 8, 0],
 ] as const
 // Each staggered row supports boots across the seams between adjacent logs.
 // The sawn ends vary a little in x, so use their mean length for footing.
@@ -257,7 +262,7 @@ export const fixtures = [
   { use: 'timber', x: 22, y: -515, w: 5, d: 3.5, h: 2.8 },
   { use: 'grain', x: 59, y: 513, w: 2.6, d: 2.6, h: 11 },
   { use: 'water', x: -649, y: 47, w: 3.4, d: 3.4, h: 13 },
-  { use: 'floodlight', x: 13, y: 4, w: 0.4, d: 0.4, h: 4 },
+  { use: 'floodlight', x: 13, y: 2.4, w: 0.4, d: 0.4, h: 4 },
 ]
 export const timberPiles = fixtures.filter(b => b.use === 'timber')
 
@@ -407,7 +412,7 @@ const obstacles = [
   { x: -6.8, y: timberY, w: 1.4, d: 1.3, h: 1.65, deck: true },
   {
     x: portico.x,
-    y: portico.front + portico.depth / 2,
+    y: portico.front + portico.direction * portico.depth / 2,
     w: portico.width / 2,
     d: portico.depth / 2,
     h: portico.lip,
@@ -415,7 +420,7 @@ const obstacles = [
   },
   ...portico.posts.map((x) => ({
     x,
-    y: portico.front + portico.depth - 0.22,
+    y: portico.front + portico.direction * (portico.depth - 0.22),
     w: 0.08,
     d: 0.08,
     h: portico.lip,
@@ -433,11 +438,11 @@ const obstacles = [
   ...fixtures,
   ...houses
     .filter((b) => b.use !== 'sawmill')
-    .flatMap(({ x, y, w, d, h, use }) => {
-      const front = y + d / 2
-      const fixtures = verandaPosts(x, w).map((u) => ({
+    .flatMap(({ x, y, w, d, h, use, direction }) => {
+      const front = y + direction * d / 2
+      const fixtures = verandaPosts(x, w, use, direction).map((u) => ({
         x: u,
-        y: front + porch.post,
+        y: front + direction * porch.post,
         w: 0.06,
         d: 0.06,
         h: h - porch.drop,
@@ -446,9 +451,9 @@ const obstacles = [
       }))
       const display = porchDisplay(use)
       if (display === 'crates')
-        fixtures.push({ x: x - w / 2 + 1.61, y: front + 0.58, w: 1.28, d: 0.43, h: 0.86, pillar: false, deck: true })
+        fixtures.push({ x: x + direction * (1.61 - w / 2), y: front + direction * 0.58, w: 1.28, d: 0.43, h: 0.86, pillar: false, deck: true })
       if (display === 'bench')
-        fixtures.push({ x: x - w/2 + 1.96, y: front + 0.62, w: 1.45, d: 0.27, h: 1, pillar: false, deck: true })
+        fixtures.push({ x: x + direction * (1.96 - w / 2), y: front + direction * 0.62, w: 1.45, d: 0.27, h: 1, pillar: false, deck: true })
       return fixtures
     }),
   ...awnings.flatMap((b) =>
@@ -489,6 +494,7 @@ const obstacles = [
     pillar: true,
   })),
   ...fences.map(([x, y, n, dx, dy]) => ({
+    fence: true,
     x: x + (n * dx) / 2,
     y: y + (n * dy) / 2,
     w: Math.abs(n * dx) / 2 + 0.08,
@@ -583,11 +589,12 @@ export function nearbyPost(x: number, y: number, z: number, training = false) {
 // front wall can be picked up by a probe along the direction of travel.
 export function verandaCorner(x: number, y: number) {
   for (const b of verandas) {
-    const front = b.front - porch.eave
-    if (b === portico || y < front || y > front + 1.3) continue
+    const front = b.front - b.direction * porch.eave
+    const depth = (y - front) * b.direction
+    if (b === portico || depth < 0 || depth > 1.3) continue
     const side = b.width / 2 - 0.32
     const end = b.x + (x < b.x ? -side : side)
-    if (Math.abs(end - x) <= 1.3) return { x: end, y: front + porch.glass }
+    if (Math.abs(end - x) <= 1.3) return { x: end, y: front + b.direction * porch.glass }
   }
 }
 
@@ -615,7 +622,7 @@ export function passage(x: number, y: number, z: number, yaw: number, training =
       // Use the closest point on the actual facade when coming
       // around a corner. The post is a separate, narrower constraint.
       const dx = Math.abs(b.x - x) - b.width / 2
-      const dy = y - b.front + porch.eave
+      const dy = (y - b.front) * b.direction + porch.eave
       if (dx > 0.88 || dy < 0 || dy > 2.0 || b === portico) continue
       // A hand can brush the end of the roof during a drop.
       if (dx > 0 && dy > porch.eave && z > b.lip - 1.85 && z < b.lip - 0.35) {
@@ -625,7 +632,7 @@ export function passage(x: number, y: number, z: number, yaw: number, training =
         const end = Math.max(0, dx + 0.32)
         const d = Math.hypot(end, dy)
         if (d > 1.2) continue
-        const angle = Math.atan2(-dy, b.x > x ? end : -end) - yaw
+        const angle = Math.atan2(-dy * b.direction, b.x > x ? end : -end) - yaw
         wall = { x: Math.cos(angle), y: Math.sin(angle), gap: d - porch.glass - 0.102 }
       }
       break
@@ -700,11 +707,14 @@ export function deckHeight(
   x: number,
   y: number,
   margin = 0,
-  includeBarriers: boolean | 'body' = false,
+  includeBarriers: boolean | 'body' | 'ball' = false,
   parking?: Parking,
 ) {
   const local = bins.get(Math.floor(x / 24) * 512 + Math.floor(y / 24))
-  let z = parking?.truck ? pickupDeck(parking.truck, x, y, margin) : 0
+  // A tennis ball fits under a truck and between individual timber
+  // rails. Its flight tests those surfaces directly in ballContact.
+  const ball = includeBarriers === 'ball'
+  let z = !ball && parking?.truck ? pickupDeck(parking.truck, x, y, margin) : 0
   if (local)
     for (const b of local) {
       if (!!b.training !== !!parking?.training) continue
@@ -717,6 +727,7 @@ export function deckHeight(
         continue
       }
       if (Math.abs(a) > b.w + margin || Math.abs(lateral) > b.d + margin) continue
+      if (ball && (b.bay || 'fence' in b)) continue
       if ('canopy' in b) continue
       if ('rise' in b && typeof b.rise === 'number') {
         z=Math.max(z,b.h-b.rise*Math.abs(a)/b.w)
@@ -753,7 +764,7 @@ export function deckHeight(
         z = Math.max(z, towerHeight(x, y, Infinity))
       } else if (includeBarriers || ('deck' in b && b.deck) || cargo.includes(b)) z = Math.max(z, b.h)
     }
-  if (parking?.mask)
+  if (!ball && parking?.mask)
     for (const car of parking.moved) {
       const dx = x - car.x,
         dy = y - car.y,
@@ -772,8 +783,8 @@ export function streetGround(x: number, y: number, stride = 0) {
   return ground(x, y) || pavementHeight(x, y, stride)
 }
 
-export function walkingHeight(x: number, y: number, fromZ: number, parking?: Parking, stride = 0) {
-  const deck = deckHeight(x, y, 0, false, parking)
+export function walkingHeight(x: number, y: number, fromZ: number, parking?: Parking, stride = 0, ballRadius = 0) {
+  const deck = deckHeight(x, y, ballRadius, ballRadius ? 'ball' : false, parking)
   if (parking?.training) {
     const canopy = coverHeight(x, y, true)
     return (fromZ >= canopy - 0.28 && canopy) || deck || ridgeHeight(x, y)
@@ -852,7 +863,7 @@ export function ground(x: number, y: number, fromZ = Infinity) {
     if (b.use === 'sawmill') {
       if (offset <= b.d / 2) return b.h
     } else {
-      const depth = y - b.y - b.d / 2
+      const depth = (y - b.y) * b.direction - b.d / 2
       if (
         b.use === 'surgery' &&
         depth > porch.lip &&
@@ -868,7 +879,7 @@ export function ground(x: number, y: number, fromZ = Infinity) {
         const end = hip ? 1 - (b.w / 2 + 0.32 - Math.abs(x - b.x)) / hip : 0
         return b.h - 1.12 * Math.max(end, offset / (b.d / 2 + 0.36))
       }
-      if (y > b.y && depth <= porch.lip) return porchHeight(b.h, depth)
+      if (depth > 0 && depth <= porch.lip) return porchHeight(b.h, depth)
     }
   }
   if (Math.abs(x - bridge.x) <= bridge.width / 2) {
@@ -924,8 +935,9 @@ function forest() {
         creekDepth(x, y) > 0 ||
         alongLane(x, y) ||
         (Math.abs(x) < 9 && Math.abs(y) < 95) ||
-        // Keep both the approach and the run off the scramble ridge clear.
-        (x > 0 && x < 24 && y > 26 && y < 44) ||
+        // Clear sightlines across the hospital entrance and both turns.
+        (x > 0 && x < 47 && y > 11 && y < 36) ||
+        (x > 0 && x < 24 && y >= 36 && y < 48) ||
         insideField(x, y, 3) ||
         (x > -21 && x < 53 && y > 456 && y < 521) ||
         (x > -4 && x < 48 && y < -484 && y > -524) ||
@@ -988,7 +1000,11 @@ function forest() {
     }
   }
   canyonForest(trees, occupied, randomStream(1542), canyonRock.height)
-  trees.push(practiceTree)
+  // Shade either end of the garden without crowding the path or windows.
+  trees.push(
+    { x: hospitalGarden.left + 3, y: hospitalGarden.back + 4.8, z: 0, h: 5.6, kind: 2 },
+    { x: hospitalGarden.right - 3.2, y: hospitalGarden.back + 3.35, z: 0, h: 4.7, kind: 2 },
+  )
   // Keep light over the entrances and grow the forest back between the plots.
   const clusters = [
     [274,129],[279,131],[280,154],[289,139],[307,135],[292,150],[304,150],
@@ -1069,7 +1085,7 @@ for (const path of throughRoads) {
       [u, v] = path[i + 1]
     const len = Math.hypot(u - a, v - b)
     distance += Math.hypot(x - a, y - b)
-    if (y > 530 || distance < 22 || (path === lanes.at(-1) && Math.abs(y - bridge.y) < 26)) continue
+    if ((x > 11 && x < 42 && y > 0 && y < 34) || y > 530 || distance < 22 || (path === lanes.at(-1) && Math.abs(y - bridge.y) < 26)) continue
     const c = (u - a) / len,
       s = (v - b) / len
     const curve = (x - a) * (v - y) - (y - b) * (u - x)
@@ -1077,6 +1093,7 @@ for (const path of throughRoads) {
     const px = x - side * s * 4.98,
       py = y + side * c * 4.98
     if (
+      [eastReturn, westReturn].some(turn => turn.some(([x,y]) => (x-px)**2 + (y-py)**2 < 4**2)) ||
       alongPath(px,py) || obstruction(px, py, 1.1) ||
       ground(px, py) !== 0 ||
       insideField(px, py, 0.7) ||

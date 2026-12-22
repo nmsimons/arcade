@@ -1,5 +1,6 @@
 import { watch as towerPlan } from './lookout.ts'
 import { timberY } from './access.ts'
+import { landing } from './landing.ts'
 import { reelOutlet } from './hose.ts'
 import { orchardTree, hayRoll } from './crops.ts'
 import type { Cell, Mesh } from './geometry.ts'
@@ -249,10 +250,7 @@ export function yards(cell: Cell) {
     const m = cell(x, y)
     m.object(() => orchard ? orchardTree(m, x, y, random() > 0.5) : hayRoll(m, x, y))
   }
-  const clinic = cell(-86, 45)
-  clinic.material = 3
-  clinic.sheet(-101, 41, 0.002, 22, 7, 0x999788)
-  clinic.sheet(-87, 47, 0.003, 4, 6, 0xcdbf99)
+  landing(cell)
   for (const { x, y, z, surface } of pads) {
     if (surface) continue
     const m = cell(x, y, 1)

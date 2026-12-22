@@ -1,6 +1,7 @@
 import { openWalk } from './commute.ts'
+import { jumpTime } from './dogMotion.ts'
 import type { Flight } from './flight.ts'
-import { deckHeight, nearbyTrees, walkingHeight } from './valley.ts'
+import { deckHeight, fences, nearbyTrees, walkingHeight } from './valley.ts'
 import { waterLevel } from './lake.ts'
 
 export type Track = { x: number; y: number; z: number; arc?: number }
@@ -47,9 +48,23 @@ export function openToDog(f: Flight, a: Track, b: Track) {
   return true
 }
 
+// The walk collision box covers the posts as well as the two rails.
+// A tucked paw needs to clear the top rail between posts, not the
+// full post height at every point along the span.
+function railHeight(x: number, y: number, z: number, height: number) {
+  if (Math.abs(z + height - 1.1) > 0.025) return height
+  for (const [a, b, n, dx, dy] of fences) {
+    const along = dx ? (x - a) / dx : (y - b) / dy
+    if (along < 0 || along > n || Math.abs(dx ? y - b : x - a) > 0.16) continue
+    const post = Math.abs(along - Math.round(along)) * Math.abs(dx || dy) < 0.45
+    return (post ? 1.12 : 0.92) - z
+  }
+  return height
+}
+
 // A low rail is a real jump, with a takeoff run and a clear landing
 // on the other side. Reject trees, vehicles, drops and deep water.
-function fence(f: Flight, a: Track, b: Track) {
+function fence(f: Flight, a: Track, b: Track, run: number) {
   const dx = b.x - a.x,
     dy = b.y - a.y,
     len = Math.hypot(dx, dy)
@@ -68,11 +83,13 @@ function fence(f: Flight, a: Track, b: Track) {
     )
       return
     const h = deckHeight(x, y, 0.27, true, f.parking)
-    if (h > z + 1.2) return
-    if (h > z + 0.28) {
+    if (!h) continue
+    const base = walkingHeight(x, y, z, f.parking, 0.18)
+    if (h > base + 1.2 || Math.abs(base - z) > 0.6) return
+    if (h > base + 0.28) {
       first = Math.min(first, u)
       last = u
-      high = Math.max(high, h - z)
+      high = Math.max(high, h - base)
     }
   }
   if (!high || last - first > 1 || first < 0.48 || len - last < 0.48) return
@@ -81,24 +98,49 @@ function fence(f: Flight, a: Track, b: Track) {
     const { x, y } = sample(u)
     return { x, y, z: walkingHeight(x, y, a.z, f.parking, 0.17) }
   }
-  const span = Math.min(1.66, middle, len - middle)
-  if (span < 1.08) return
-  const off = at(middle - span),
-    on = at(middle + span)
-  if (Math.abs(on.z - off.z) > 0.42 || !openToDog(f, a, off) || !openToDog(f, on, b)) return
-  return [off, { ...on, arc: high + 0.29 }, b]
+  const top = at(middle)
+  const height = railHeight(top.x, top.y, top.z, high)
+  // Carry the run through the jump if the far side has clear ground.
+  // The short option is still needed near a bend or a second fence.
+  const duration = jumpTime(0, height)
+  // A running pilot will be clear by touchdown. Someone waiting for
+  // the ball will still be there. Reserve a metre and a braking run
+  // after landing (speed = 2 * span / duration).
+  const returning =
+    f.ball?.place === 'mouth' && Math.hypot(f.pilot.x - b.x, f.pilot.y - b.y) < 0.5 && f.pilot.speed < 0.6
+  // Solve span + speed²/(2a) = available run. Off a short run-up
+  // she cannot acquire a gallop in the first frame off the ground.
+  const halfSpan = (distance: number, acceleration: number) => {
+    const k = 2 / (acceleration * duration * duration)
+    return Math.max(1.08, (Math.sqrt(1 + 4 * k * Math.max(0, distance)) - 1) / (2 * k))
+  }
+  const fetching = returning || f.ball?.chase
+  const takeoff = fetching ? halfSpan(middle - 0.15, 14) : middle
+  const room = fetching ? halfSpan(len - middle - (returning ? 0.98 : 0.12), 19) : len - middle + 1.15
+  const short = Math.min(run ? 1.18 : 1.58, middle, len - middle, room)
+  const reach = Math.min(2.42, middle, takeoff, room, run * duration * 0.5)
+  for (const span of reach > short ? [reach, short] : [short]) {
+    if (span < 1.08) continue
+    const off = at(middle - span),
+      on = at(middle + span)
+    if (Math.abs(on.z - off.z) > 0.42 || !openToDog(f, a, off) || !openToDog(f, on, b)) continue
+    const arc = height + (span < 1.55 ? 0.065 : 0)
+    const steps = [off, { ...on, arc }]
+    if (middle + span + 0.05 < len) steps.push(b)
+    return steps
+  }
 }
 
 // Reconnecting after a leap or going around an obstructed door is
 // uncommon. Probe a few passing lines here, never a map-wide search.
-export function reconnect(f: Flight, a: Track, b: Track, leap = true): Track[] | undefined {
+export function reconnect(f: Flight, a: Track, b: Track, leap = true, run = 0): Track[] | undefined {
   const dx = b.x - a.x,
     dy = b.y - a.y,
     len = Math.hypot(dx, dy)
-  if (len > 16 || Math.abs(b.z - a.z) > 4) return
+  if (len > (run ? 30 : 16) || Math.abs(b.z - a.z) > 4) return
   if (openToDog(f, a, b)) return [b]
   if (len < 0.15 || occupied(f, b.x, b.y, b.z)) return
-  const jump = leap && fence(f, a, b)
+  const jump = leap && fence(f, a, b, run)
   if (jump) return jump
   for (const reach of [1.1, 2.35, 3.75, 5.5, 7.7])
     for (const side of [reach, -reach]) {

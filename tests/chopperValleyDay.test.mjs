@@ -23,7 +23,10 @@ import { passengerAction, handleMark } from '../src/games/chopperValley/passenge
 import { rearOpening } from '../src/games/chopperValley/boarding.ts'
 import { bagAction } from '../src/games/chopperValley/supplies.ts'
 import { filler, hoseAction, pump } from '../src/games/chopperValley/hose.ts'
-import { free } from '../src/games/chopperValley/vehicleContact.ts'
+import { contact, free } from '../src/games/chopperValley/vehicleContact.ts'
+import { canExit } from '../src/games/chopperValley/pickup.ts'
+import { cargo, caseStop } from '../src/games/chopperValley/dispatchBay.ts'
+import { hospitalGarden, riverside } from '../src/games/chopperValley/district.ts'
 import { lanes } from '../src/games/chopperValley/valley.ts'
 import { movingLights } from '../src/games/chopperValley/lights.ts'
 import { framing } from '../src/games/chopperValley/view.ts'
@@ -165,6 +168,11 @@ test('the pickup can deliver the relay, answer Bo’s call and bring him back be
   waitForGuest(f, bo, order(ride))
   // Park on the gravel apron with the passenger side towards Bo.
   Object.assign(f.truck, { x: -674, y: 59, c: -1, s: 0 })
+  // Pepper came up with the relay and stayed on the bench at the dam.
+  Object.assign(f.pepper, {
+    awake: true, nap: 0,
+    ride: { kind: 'truck', side: 1, stage: 'riding', path: [], clock: 1.4, door: 0, ground: 0, angle: 0 },
+  })
   standAt(f, bo.x, bo.y + 1.4)
   assert.equal(passengerAction(f)?.person, bo)
   tick(resumed, 1, { interact: true })
@@ -172,6 +180,8 @@ test('the pickup can deliver the relay, answer Bo’s call and bring him back be
   standAt(f, -673.43, 60.5)
   tick(resumed, 660)
   assert.equal(f.rider?.mode, 'riding', f.pilot.feedback)
+  assert.equal(f.pepper.ride.bench, 1)
+  assert.equal(f.pepper.ride.door, 0)
   tick(resumed, 1, { vehicle: true })
   tick(resumed, 275)
   assert.equal(f.pilot.mode, 'driving')
@@ -182,6 +192,7 @@ test('the pickup can deliver the relay, answer Bo’s call and bring him back be
   tick(resumed, 1, { vehicle: true })
   tick(resumed, 560)
   assert.equal(f.rider, null)
+  assert.equal(f.pepper.ride, undefined)
   assert.equal(ride.paid, true)
   const fare = order(ride).fare
   assert.equal(jobSite(f), 0)
@@ -201,6 +212,121 @@ test('the pickup can deliver the relay, answer Bo’s call and bring him back be
   assert.equal(again.flight.truck.x, next.truck.x)
   assert.equal(phaseOfDay(again.flight.day, again.flight.time), 'Morning')
   assert.equal(requestFor(story, storyState(again.flight, true), 'crag').event, 'return-first')
+})
+
+test('a day saved before the garden fence moves only the trapped pickup, once', () => {
+  const store = storage(10)
+  const day = ready(store)
+  const f = day.flight
+  Object.assign(f.truck, { x: -3.9, y: 31.3, c: -1, s: 0, headlights: true })
+  f.day.morning.balance = 89999
+  day.save()
+  const save = JSON.parse(store.getItem(saveKey))
+  save.state.survey = 2
+  store.setItem(saveKey, JSON.stringify(save))
+  const restored = workingSession(store)
+  const g = restored.flight
+  assert.ok(restored.resumed)
+  assert.equal(g.day.morning.balance, 89999)
+  assert.deepEqual([g.time, g.x, g.y, g.pilot.x, g.pilot.y], [f.time, f.x, f.y, f.pilot.x, f.pilot.y])
+  assert.deepEqual(g.day.jobs.map(j => j.id), f.day.jobs.map(j => j.id))
+  assert.ok(g.truck.x < hospitalGarden.left - 2)
+  assert.equal(g.truck.y, 31.3)
+  assert.equal(g.truck.headlights, true)
+  assert.equal(JSON.parse(store.getItem(saveKey)).state.truck.x, g.truck.x)
+  for (const side of [-1, 1]) assert.ok(canExit(g, side))
+  for (let y = g.truck.y; y < 49; y += .4)
+    for (const dx of [-1, 0, 1]) assert.ok(free(g, g.truck.x + dx, y, 0))
+  // Driving back through the opening later must not trigger another tow.
+  Object.assign(g.truck, { x: hospitalGarden.gate, y: hospitalGarden.back + 4 })
+  restored.save()
+  const parked = workingSession(store).flight.truck
+  assert.deepEqual([parked.x, parked.y], [hospitalGarden.gate, hospitalGarden.back + 4])
+})
+
+test('an occupied hospital moves once with its staff while a pickup parked beside it stays put', () => {
+  const store = storage(10)
+  ready(store).save()
+  const save = JSON.parse(store.getItem(saveKey))
+  const { pilot, truck, staff, pepper } = save.state
+  save.state.survey = 4
+  Object.assign(pilot, { mode: 'walking', x: 3.5, y: 22, z: .075 })
+  Object.assign(truck, { x: -9.6, y: 31.3, c: 0, s: 1 })
+  Object.assign(pepper, { x: 3.5, y: 21, trail: [{ x: 3.5, y: 21.5, z: 0 }] })
+  for (const a of staff) if (a.id === 'anita' || a.id === 'sal') a.y -= 10
+  store.setItem(saveKey, JSON.stringify(save))
+  for (let i = 0; i < 2; i++) {
+    const session = workingSession(store)
+    const f = session.flight
+    assert.ok(session.resumed)
+    assert.equal(f.rooms.cut?.lot, riverside.surgery.lot)
+    assert.deepEqual([f.pilot.x, f.pilot.y, f.truck.x, f.truck.y], [3.5, 32, -9.6, 31.3])
+    assert.deepEqual([f.pepper.y, f.pepper.trail[0].y], [31, 31.5])
+    for (const id of ['anita', 'sal']) assert.equal(f.staff.find(a => a.profile.id === id).trip.inside?.id, 'surgery')
+    session.save()
+  }
+})
+
+test('older parking clears both projecting eaves and the edge of the new ambulance bay', () => {
+  const diagonal = Math.SQRT1_2
+  for (const [x, y, c, s] of [[-8.5, 33, diagonal, diagonal], [15.5, 37, diagonal, diagonal], [15.5, 20, 1, 0]]) {
+    const store = storage(10)
+    ready(store).save()
+    const save = JSON.parse(store.getItem(saveKey))
+    save.state.survey = 4
+    Object.assign(save.state.truck, { x, y, c, s })
+    store.setItem(saveKey, JSON.stringify(save))
+    const f = workingSession(store).flight
+    assert.notEqual(f.truck.x, x)
+    for (const car of f.parking.cars) assert.ok(!contact(f.truck, car), car.id)
+    for (const side of [-1, 1]) assert.ok(canExit(f, side))
+  }
+})
+
+test('the driver stays in the recovered cab and a clear morning parking spot stays put', () => {
+  const store = storage(10)
+  ready(store).save()
+  const save = JSON.parse(store.getItem(saveKey))
+  save.state.survey = 2
+  save.morning.pickup = { x: -2, y: 15, z: .025, c: 1, s: 0, slope: 0, grade: 0 }
+  Object.assign(save.state.truck, { x: 12.5, y: 39, c: -1, s: 0, speed: 3, slide: .7, spin: .5 })
+  Object.assign(save.state.pilot, { mode: 'driving', x: 12.5, y: 39, yaw: Math.PI })
+  store.setItem(saveKey, JSON.stringify(save))
+  const restored = workingSession(store)
+  const { truck, pilot } = restored.flight
+  assert.equal(pilot.mode, 'driving')
+  assert.deepEqual([pilot.x, pilot.y, pilot.yaw], [truck.x, truck.y, Math.PI / 2])
+  assert.deepEqual([truck.speed, truck.slide, truck.spin], [0, 0, 0])
+  assert.ok(truck.x > hospitalGarden.right + 2)
+  tick(restored, 10)
+  for (let i = 0; i < 600 && truck.y < 51; i++)
+    tick(restored, 1, { walk: { x: 0, y: 0, throttle: .6 } })
+  assert.ok(truck.y >= 51)
+  const morning = restored.restart().truck
+  assert.deepEqual([morning.x, morning.y], [-2, 15])
+})
+
+test('loading an older day frees a truck under the flight cases and redirects the case worker', () => {
+  const store = storage()
+  ready(store).save()
+  const save = JSON.parse(store.getItem(saveKey))
+  save.state.survey = 3
+  const kit = save.state.staff.find(a => a.id === 'kit')
+  Object.assign(kit, { x: -11.44, y: 12.54, yaw: 0, speed: 0 })
+  Object.assign(save.state.truck, { x: cargo[0].x, y: cargo[0].y, c: 1, s: 0 })
+  save.morning.pickup = { x: -9.6, y: 31.3, z: .025, c: 0, s: 1, slope: 0, grade: 0 }
+  store.setItem(saveKey, JSON.stringify(save))
+  const session = workingSession(store)
+  assert.ok(session.resumed)
+  const f = session.flight
+  const worker = f.staff.find(a => a.profile.id === 'kit')
+  assert.deepEqual([worker.x, worker.y, worker.yaw], [caseStop.x, caseStop.y, Math.PI])
+  assert.ok(f.truck.y > cargo[1].y + cargo[1].d + 2.2)
+  for (const side of [-1, 1]) assert.ok(canExit(f, side))
+  for (let y = f.truck.y - 2.2; y < f.truck.y + 5; y += .2)
+    for (const x of [-1, 0, 1]) assert.ok(free(f, f.truck.x + x, y, 0))
+  const morning = session.restart().truck
+  assert.deepEqual([morning.x, morning.y], [-9.6, 31.3])
 })
 
 test('a stranded save can be recovered at bedtime without a free litre or a second charge', () => {
@@ -377,6 +503,68 @@ test('switches are independent, manual, and keep their state through an autosave
   assert.ok(rig.direction[2] < -0.7)
   tick(s, 1, { toggleLight: true })
   assert.equal(beams(f), 0)
+})
+
+test('new game replaces the morning and the active shift, including replay inputs and memories', () => {
+  const store = storage(4)
+  const session = ready(store)
+  session.board('open')
+  const old = session.flight
+  old.engine.fuel = 40
+  old.day.earnings = 24000
+  old.memories = { bo: { greeting: 'Talked at the depot', day: 4 } }
+  old.ball.place = 'hand'
+  old.truck.x = 82
+  old.pepper.awake = true
+  session.save()
+  const otherTab = workingSession(store)
+  tick(session, 20, { walk: { x: 1, y: 0 } })
+  assert.equal(session.newGame(), undefined)
+  assert.equal(session.warning, '')
+  otherTab.save()
+  assert.match(otherTab.warning, /Another tab/)
+  const fresh = workingSession(storage()).flight
+  for (const f of [session.flight, workingSession(store).flight]) {
+    assert.deepEqual(f.day.morning, firstMorning())
+    assert.equal(f.day.earnings, 0)
+    assert.equal(f.day.selected, -1)
+    assert.equal(f.day.checkedIn, undefined)
+    assert.equal(f.day.jobs[0].offer, 'board')
+    assert.equal(f.memories, undefined)
+    assert.equal(f.time, 0)
+    assert.equal(f.rooms.name, 'Pilot’s Cabin')
+    assert.equal(f.pepper.awake, false)
+    assert.equal(f.ball.place, 'ground')
+    assert.equal(f.truck.x, fresh.truck.x)
+    assert.equal(f.engine.fuel, 180)
+  }
+  tick(session, 150)
+  session.board('open')
+  session.save()
+  const resumed = workingSession(store).flight
+  assert.equal(resumed.day.morning.number, 1)
+  assert.equal(resumed.time, session.flight.time)
+  assert.equal(resumed.day.checkedIn, session.flight.day.checkedIn)
+})
+
+test('new game keeps the current shift when another tab saved or storage refuses the write', () => {
+  const store = storage(3)
+  const active = ready(store)
+  const before = active.flight
+  const stale = workingSession(store)
+  active.save()
+  assert.match(stale.newGame(), /Another tab/)
+  const current = store.getItem(saveKey)
+  const write = store.setItem
+  store.setItem = () => { throw Error('denied') }
+  assert.match(active.newGame(), /unavailable/)
+  assert.equal(active.flight, before)
+  assert.equal(store.getItem(saveKey), current)
+  assert.equal(workingSession(store).flight.day.morning.number, 3)
+  store.setItem = write
+  assert.equal(active.newGame(), undefined)
+  assert.equal(workingSession(store).flight.day.morning.number, 1)
+  assert.match(stale.newGame(), /Another tab/)
 })
 
 test('a stale tab and disabled storage do not silently overwrite a later day', () => {

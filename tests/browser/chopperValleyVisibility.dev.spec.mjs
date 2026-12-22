@@ -325,6 +325,7 @@ test('the hospital seen from behind hides its cutaway until the pilot crosses th
     const { stand } = await import('/src/games/chopperValley/footwork.ts')
     const { cottageRooms } = await import('/src/games/chopperValley/lakeBuildings.ts')
     const { riverside } = await import('/src/games/chopperValley/district.ts')
+    const { worldPoint } = await import('/src/games/chopperValley/buildings/axes.ts')
     const { walkAt } = await import('/src/games/chopperValley/buildings/walking.ts')
     const { framing } = await import('/src/games/chopperValley/view.ts')
     const gl = document.querySelector('canvas').getContext('webgl2', { alpha: false, antialias: true })
@@ -338,15 +339,15 @@ test('the hospital seen from behind hides its cutaway until the pilot crosses th
     // Look out from behind the building so the whole facade must fade.
     // Paint the prepared room magenta to catch even a partial reveal.
     for (const outside of [.4, .02, -.24, -.8, -.24, .02, .4]) {
-      Object.assign(p, { mode: 'walking', focus: 1, yaw: -Math.PI / 2,
-        x: lot.x + door.x, y: lot.y + door.y + outside, z: lot.z })
+      Object.assign(p, worldPoint(lot, door.x, door.y + outside),
+        { mode: 'walking', focus: 1, yaw: lot.turn - Math.PI / 2, z: lot.z })
       stand(p)
       f.rooms.update(f, .1)
       const { data } = f.rooms.cut.mesh
       for (let i = 3; i < data.length; i += 5) data[i] = 0xff00ff
       for (const delta of [.05, .1, .35, .1]) {
         f.time += delta
-        const v = framing(f, 0, 1140, 680, false, false, Math.PI, -.13)
+        const v = framing(f, 0, 1140, 680, false, false, Math.PI - lot.turn, -.13)
         renderer.draw(f, v)
         gl.readPixels(0, 0, 570, 340, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
         await new Promise(requestAnimationFrame)

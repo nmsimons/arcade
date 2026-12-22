@@ -1,7 +1,7 @@
 import type { BoardingPose } from './crew.ts'
 import type { Flight, Point } from './flight.ts'
 import type { Injury } from './injury.ts'
-import { treatmentCot } from './admission.ts'
+import { besideCot, treatmentCot } from './admission.ts'
 import { rearPosition, transferDistance } from './boarding.ts'
 import { carryDuration, liftingGap } from './carry.ts'
 import { cotEdge, cotSeat } from './chores.ts'
@@ -240,8 +240,8 @@ export function carryPose(f: Flight, pilot: BoardingPose, seated: (side: number)
       return { ...foot, x: foot.x + extra * (d < 0 ? .91 : .38) }
     }
   }
-  const rest: Point = floor ? [move.ground.x, move.ground.y, move.ground.z] :
-    [treatmentCot.x + cotEdge, treatmentCot.y, treatmentCot.z]
+  const restAt = floor ? move.ground : besideCot(cotEdge)
+  const rest: Point = [restAt.x, restAt.y, floor ? move.ground.z : treatmentCot.z]
   // If the lift is lined up beside a rail, shift in from the edge
   // before swinging the extended boot around.
   if (floor && t > 0) {
@@ -250,7 +250,7 @@ export function carryPose(f: Flight, pilot: BoardingPose, seated: (side: number)
     rest[1] -= c * offset
   }
   const end = floor ? move.seated ? restingPose(injury, 1) : upright : cotSeat(injury)
-  const yaw = floor ? move.ground.yaw : 0
+  const yaw = floor ? move.ground.yaw : treatmentCot.yaw
   const angle = Math.atan2(Math.sin(yaw - p.yaw), Math.cos(yaw - p.yaw))
   // On a side approach, turn across the clear side, away from the
   // pilot's boots. A head-on lift already leaves room for the short arc.

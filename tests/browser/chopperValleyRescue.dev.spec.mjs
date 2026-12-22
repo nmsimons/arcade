@@ -53,7 +53,7 @@ for (const [name, day, title, person, injury, path] of [
     await expect(order).toHaveAttribute('aria-pressed', 'true')
     await expect(order).toContainText(person)
     await expect(order).toContainText(injury)
-    await expect(order).toContainText('Riverside hospital')
+    await expect(order.locator('.valley-order-route span').last()).toHaveText('Riverside')
     if (process.env.CHOPPER_VALLEY_REVIEW) await page.screenshot({path:info.outputPath(name+'-board.png')})
     await page.keyboard.press('Escape')
     await stick(0,0,390)

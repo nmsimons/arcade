@@ -14,7 +14,7 @@ import {
   tower,
 } from '../src/games/chopperValley/gym.ts'
 import { shelves, splitRock } from '../src/games/chopperValley/crag.ts'
-import { naturalGround } from '../src/games/chopperValley/valley.ts'
+import { ground, naturalGround } from '../src/games/chopperValley/valley.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
 import { support } from '../src/games/chopperValley/traversal.ts'
 import { outdoorPose } from '../src/games/chopperValley/traversalPose.ts'
@@ -36,7 +36,12 @@ test('Blackwood and Kestrel Field can run together with independent geometry and
   const gym=initialFlight(airport)
   for (const f of [gym,normal,gym,normal]) {
     for(const b of [tower,climbingWall,...swingLandings]) {
-      assert.equal(support(b.x,b.y,f.parking),f.training ? b.h : 0)
+      // The southern pair of platforms overlaps the hospital roof in Blackwood.
+      const roof = b === swingLandings[1] || b === swingLandings[2]
+      const height = ground(b.x,b.y)
+      if (roof) assert.ok(height > 4.2 && height < 4.3)
+      else assert.equal(height,0)
+      assert.equal(support(b.x,b.y,f.parking),f.training ? b.h : height)
       assert.equal(obstruction(b.x,b.y,0,f.parking)>0,f.training)
     }
     assert.equal(f.terrain(ridge.x,ridge.y),f.training?ridge.h:0)

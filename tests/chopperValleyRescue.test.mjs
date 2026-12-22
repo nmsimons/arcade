@@ -4,20 +4,29 @@ import { practiceSession, workingSession } from '../src/games/chopperValley/auto
 import { campPaths } from '../src/games/chopperValley/camp.ts'
 import { dam, walks } from '../src/games/chopperValley/lake.ts'
 import { workingPose } from '../src/games/chopperValley/chores.ts'
+import { riverside } from '../src/games/chopperValley/district.ts'
+import { worldPoint } from '../src/games/chopperValley/buildings/axes.ts'
 import { paceLimit } from '../src/games/chopperValley/injury.ts'
 import { firstMorning } from '../src/games/chopperValley/workingDay.ts'
 import { neutral, dt } from '../src/games/chopperValley/flight.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
 import { handleMark, passengerAction } from '../src/games/chopperValley/passenger.ts'
 import { rearOpening } from '../src/games/chopperValley/boarding.ts'
-import { jobHint, jobSite, jobSites, jobVia, order, waypoint } from '../src/games/chopperValley/jobs.ts'
+import { atPassengerStop, checkJobs, jobHint, jobSite, jobSites, jobVia, order, waypoint } from '../src/games/chopperValley/jobs.ts'
 import { footbridge } from '../src/games/chopperValley/footbridge.ts'
 import { landing } from '../src/games/chopperValley/canyon.ts'
 import { lastSeen, liftHint, northBank, rescueAction, rescueHint, rescueStart, shelf } from '../src/games/chopperValley/rescue.ts'
 import { fishingPier, nearbyTrees, walkingHeight } from '../src/games/chopperValley/valley.ts'
 import { surface, trunkClearance } from '../src/games/chopperValley/traversal.ts'
 
-const hospital = jobSites().find((s) => s.name === 'Riverside hospital')
+const padAtHome = jobSites().find(s => s.name === 'Riverside')
+const clinic = (u, v) => {
+  const { x, y } = worldPoint(riverside.surgery.lot, u, v)
+  return [x, y]
+}
+const toTreatment = [clinic(0, 4), clinic(0, -2.77), clinic(-3.21, -3.06)]
+// Clear the tail boom on either side, then use the path across the lane.
+const toHospital = side => [[3 * side, 1], [3 * side, 6], [3.5, 10], clinic(0, 6.57)]
 const camp = jobSites().find((s) => s.name === 'Logging camp')
 const near = (p, q) => Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z)
 
@@ -130,15 +139,15 @@ function route(day, start) {
     // The ferry legs have their own handling tests. Stage cruise and
     // landing, then actually invite the same passenger out of the cabin.
     Object.assign(pilot(), { mode: 'seated', focus: 0 })
+    assert.equal(jobSites()[jobSite(f)], padAtHome)
     if (job().rescue.call === 'cove') {
       assert.equal(jobVia(f).x, dam.x)
-      assert.equal(jobSites()[jobSite(f)], hospital)
-      assert.match(jobHint(f, job()), /Sylvie over the dam to Riverside hospital/)
+      assert.match(jobHint(f, job()), /Sylvie over the dam to Riverside/)
       f.x = dam.x
       assert.equal(jobVia(f), undefined)
-      assert.equal(jobHint(f, job()), 'Fly Sylvie to Riverside hospital')
+      assert.equal(jobHint(f, job()), 'Fly Sylvie to Riverside')
     } else assert.equal(jobVia(f), undefined)
-    Object.assign(f, { x: hospital.x, y: hospital.y, z: 42, grounded: false, rpm: 1, lever: 0.58 })
+    Object.assign(f, { x: padAtHome.x, y: padAtHome.y, z: 42, grounded: false, rpm: 1, lever: 0.58 })
     Object.assign(f.engine, { stage: 'running', turbine: 1 })
     tick(12)
     assert.ok(job().aboard)
@@ -149,8 +158,8 @@ function route(day, start) {
     assert.equal(f.rider.mode, 'riding')
     assert.ok(!f.staff.includes(passenger))
     Object.assign(f, {
-      x: hospital.x,
-      y: hospital.y,
+      x: padAtHome.x,
+      y: padAtHome.y,
       z: 0,
       yaw: -Math.PI / 2,
       vx: 0,
@@ -172,12 +181,12 @@ function route(day, start) {
     assert.equal(job().rescue.stage, 'escort')
     assert.match(jobHint(state(), job()), new RegExp(first))
     reload()
-    walk([[-82, 59], [-82, 55], [-85.91, 48.8], [-86, 42.57]], 0.32)
+    walk(toHospital(Math.sign(pilot().x)), 0.32)
     for (let i = 0; i < 1200 && job().rescue.stage === 'escort'; i++) tick(1)
     assert.equal(job().rescue.stage, 'ward', JSON.stringify([guest().x, guest().y, guest().yaw, job().rescue.trail.length]))
     reload()
     assert.equal(rescueAction(state()), undefined)
-    walk([[-86, 40], [-86, 33.23], [-89.21, 32.94]], 0.29)
+    walk(toTreatment, 0.29)
     for (let i = 0; i < 900 && !rescueAction(state()); i++) tick(1)
     assert.equal(state().rooms.name, 'Treatment')
     assert.equal(guest().trip.inside, state().rooms.cut.lot)
@@ -236,7 +245,7 @@ test('a medical call uses the specified landing side, remembers the sheep and pa
 })
 
 test('the low crossing guides the South cove approach without changing the landing site', () => {
-  const { state, job, pilot } = route(12, hospital)
+  const { state, job, pilot } = route(12, padAtHome)
   const f = state()
   pilot().mode = 'seated'
   assert.equal(jobVia(f), undefined)
@@ -306,7 +315,7 @@ for (const [practice, day, patient, injury, motion, path] of [
     assert.equal(state().day.selected, 0)
     assert.equal(state().day.finished, null)
     assert.equal(state().memories[patient].helped[job().id], day)
-    walk([[-91.52, 32.63]], .23)
+    walk([clinic(-5.52, -3.37)], .23)
     tick(1, {}, {talk:'open'})
     assert.equal(state().conversation?.id, patient)
     if (practice === 'arm') assert.match(state().conversation.line, /red float/)
@@ -398,8 +407,7 @@ for (const [practice, day, patient, injury, motion, path] of [
     assert.equal(job().rescue.stage, 'escort')
     assert.equal(waypoint(state()).label, 'Hospital')
     assert.equal(state().day.earnings, 0)
-    walk([[hospital.x + 3 * side, 59], [hospital.x + 3 * side, 55], [-85.91, 48.8], [-86, 42.57],
-      [-86, 40], [-86, 33.23], [-89.21, 32.94]], .4)
+    walk([...toHospital(side), ...toTreatment], .4)
     assert.equal(state().rooms.name, 'Treatment')
     assert.equal(rescueHint(state(), false), 'E  Hand over to Sal')
     use()
@@ -523,7 +531,7 @@ test('a whistle gives a bearing, not a precise fix, and Lou walks the turns back
   reload()
   assert.equal(guest().trip.action, 'Checking in with Sal')
   const sal = state().staff.find((a) => a.profile.id === 'sal')
-  assert.ok(near(sal, hospital) < 13)
+  assert.ok(near(sal, padAtHome) < 13)
 })
 
 test('an unanswered call still gives the search party a way to find the pack', () => {
@@ -534,6 +542,29 @@ test('an unanswered call still gives the search party a way to find the pack', (
   tick(76)
   assert.match(state().day.notice, /No reply/)
   assert.equal(waypoint(state()).label, 'Pack')
+})
+
+test('an injured passenger reaching the hospital by road can go directly to Treatment', () => {
+  const f = practiceSession('arm').flight
+  const job = f.day.jobs.find(j => j.rescue)
+  f.day.selected = f.day.jobs.indexOf(job)
+  const person = f.staff.find(a => a.profile.id === job.rescue.id)
+  job.aboard = true
+  job.transport = 'truck'
+  job.rescue.stage = 'pickup'
+  f.rider = { person, mode: 'riding', truck: true }
+  f.pilot.mode = 'driving'
+  Object.assign(f.truck, { x: 27, y: 16, z: .025 })
+  assert.equal(waypoint(f).label, 'Hospital')
+  assert.match(jobHint(f, job), /covered hospital entrance/)
+  Object.assign(f.truck, { x: 16.2, y: 15 })
+  assert.match(jobHint(f, job), /Park and step out/)
+  Object.assign(person, { x: 16, y: 16.5, z: 0 })
+  assert.equal(atPassengerStop(f, person), true)
+  f.rider = null
+  checkJobs(f)
+  assert.equal(job.rescue.stage, 'escort')
+  assert.equal(job.paid, false)
 })
 
 test('the search leaves the pickup door and freight interaction available on the same key', () => {
@@ -816,9 +847,9 @@ test('climb, rig two real lines, brake, haul, resume in midair and walk Robin in
   handover('ankle')
   walk(
     [
-      [-86, 32.9],
-      [-86, 40.7],
-      [-86, 44.1],
+      clinic(0, -3.1),
+      clinic(0, 4.7),
+      clinic(0, 8.1),
     ],
     0.34,
   )

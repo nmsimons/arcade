@@ -1,4 +1,5 @@
 import { bootTimes, cabBootTimes, frontDoor, rearOpening } from './boarding.ts'
+import { leadPlant } from './ball.ts'
 import { cabDoor, cabVisit } from './pickup.ts'
 import {
   liftedAt,
@@ -72,7 +73,10 @@ export function soleSound(f: Flight, { x, y, z }: Pick<Pilot, 'x' | 'y' | 'z'> =
 function equipment(play: Play) {
   let open = 0,
     crossing = -1,
-    bagTime = 0
+    bagTime = 0,
+    cast = 0,
+    bounces = 0,
+    floating = false
   return (f: Flight, now: number, continued: boolean) => {
     const p = f.pilot
     const cab = cabVisit(f)
@@ -81,7 +85,7 @@ function equipment(play: Play) {
     const clock = cab ? cab.time : cabin ? (entering ? crossingTime - p.clock : p.clock) : -1
     const otherDoor =
       (cabin && frontDoor(clock) > 0.015) ||
-      (f.daisy?.ride?.door ?? 0) > 0.015 ||
+      (f.pepper?.ride?.door ?? 0) > 0.015 ||
       (f.rider?.truck && (f.rider.mode === 'boarding' || f.rider.mode === 'leaving') &&
         cabDoor(f.rider.clock, 1, f.rider.mode === 'boarding') > 0.015) ||
       tailgateOpen(f.kit) > 0.015 ||
@@ -93,7 +97,21 @@ function equipment(play: Play) {
       (rearOpening(f, 1) > 0.015 || cargo === 1 ? 2 : 0) |
       (rearOpening(f, -1) > 0.015 || cargo === -1 ? 4 : 0)
     const bag = f.kit.transfer
+    const ball=f.ball, thrower=ball?.play
+    const swing=thrower?.kind==='throw' && thrower.go!==undefined?thrower.time-thrower.go:0
+    const wet=!!ball && ball.place==='flying' && ball.z<=waterLevel(ball.x)+.032
     if (continued) {
+      // A soft plant under the turn and one jacket swish. The free
+      // stride already supplies all the sound while carrying the ball.
+      if(thrower && cast<leadPlant && swing>=leadPlant){
+        play(soleSound(f),now,.013+.01*thrower.power)
+        play('cloth',now+.018,.012+.021*thrower.power,1.16)
+      }
+      if(ball && ball.place==='flying' && (ball.bounces>bounces || (wet && !floating))){
+        const volume=.044/(1+.028*((ball.x-p.x)**2+(ball.y-p.y)**2))
+        if(wet)play('scoop',now,volume,1.28)
+        else play('grip',now,volume/ball.bounces,1.43)
+      }
       const pitch = f.rooms?.name ? 0.84 : 1
       if (ajar & ~open) play('latch', now, 0.088, pitch)
       if (open & ~ajar) play('shut', now, 0.147, pitch)
@@ -121,6 +139,9 @@ function equipment(play: Play) {
         }
       }
     }
+    cast=swing
+    bounces=ball?.bounces??0
+    floating=wet
     crossing = clock
     open = ajar
     bagTime = bag?.time ?? 0

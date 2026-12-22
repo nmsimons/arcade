@@ -1,5 +1,21 @@
 import type { Controls, Flight } from './flight.ts'
-import { dogAt, attention, delta, limited, distance, trot, pawContacts, type Footfalls } from './dogMotion.ts'
+import {
+  dogAt,
+  attention,
+  aussieScale,
+  delta,
+  limited,
+  distance,
+  trot,
+  turnDog,
+  coast,
+  arrival,
+  jumpTime,
+  jumpHeight,
+  leadWithForepaw,
+  pawContacts,
+  type Footfalls,
+} from './dogMotion.ts'
 import { local, worldPoint } from './buildings/axes.ts'
 import { walkAt } from './buildings/walking.ts'
 import type { Lot } from './buildings/inventory.ts'
@@ -14,14 +30,16 @@ import { wakeTime } from './daybook.ts'
 import { rideAlong, type DogRide } from './dogRide.ts'
 import { walkingHeight } from './valley.ts'
 import { waterLevel } from './lake.ts'
+import { chaseBall, passesPilot, waterContact } from './fetch.ts'
 
+const footprintRadius = 0.068
 const spot = ({ x, y, z }: Track): Track => ({ x, y, z })
 
 export function atHearth() {
   const home = neighbours.pilot.lot
   return { ...worldPoint(home, -0.975, 0.145), z: home.z + sill }
 }
-export function daisy() {
+export function pepper() {
   const { x, y, z } = atHearth()
   return {
     ...dogAt(x, y, z, Math.PI * 0.51),
@@ -31,31 +49,53 @@ export function daisy() {
     awake: false,
     footfalls: undefined as Footfalls | undefined,
     pet: 0,
+    paddle: 0,
+    soaked: false,
+    shake: 0,
     lost: false,
     vx: 0,
     vy: 0,
+    spin: 0,
     sidestep: undefined as Track | undefined,
     retry: 0,
     jump: undefined as { from: Track; to: Track; time: number; duration: number } | undefined,
     ride: undefined as DogRide | undefined,
   }
 }
-export type Daisy = ReturnType<typeof daisy>
+export type Pepper = ReturnType<typeof pepper>
 
 // Use the pilot's footprints as a short, local path. This records which
 // side of a fence the pilot used and the actual doors and stair treads.
-// Keep only the part of the walk Daisy still has to cover.
-function remember(f: Flight, d: Daisy) {
+// Keep only the part of the walk Pepper still has to cover.
+function remember(f: Flight, d: Pepper, dt: number) {
   const p = f.pilot
-  if (p.mode !== 'walking' || p.travel.mode !== 'ground' || d.pet) return
+  if (p.mode !== 'walking' || d.pet) return
+  const steps = d.trail,
+    last: Track = steps.at(-1) ?? d
+  // A running vault commits to a landing. Check Pepper's own route
+  // once at takeoff so she can gather for the rail without waiting
+  // motionless at the pilot's last footprint.
+  if (p.travel.mode === 'vault' && !p.travel.stepUp && !d.lost && p.travel.time <= dt) {
+    const start = !d.jump && distance(last, d) < 5 && clearStep(f, d, last) ? d : last
+    const route = reconnect(f, start, spot(p.travel.end), true, p.speed)
+    if (route?.some((step) => step.arc)) {
+      if (start === d) steps.length = 0
+      steps.push(...route)
+    }
+  }
+  if (p.travel.mode !== 'ground') return
   if (p.z < waterLevel(p.x) - 0.1) {
-    // The pilot can wade well past the point where Daisy has footing.
+    // The pilot can wade well past the point where Pepper has footing.
     d.lost = true
     return
   }
-  const steps = d.trail,
-    last = steps.at(-1) ?? d
   const gap = distance(p, last)
+  if (last.arc && gap < 1.4) {
+    // A running landing can be ahead of the pilot's first footprint.
+    // Don't queue a backwards step between landing and the run-out.
+    const from = steps.at(-2) ?? d.jump?.from ?? d
+    if ((p.x - last.x) * (last.x - from.x) + (p.y - last.y) * (last.y - from.y) < 0) return
+  }
   if ((!d.lost && gap < 0.19) || (d.lost && f.time < d.retry) || steps.length > 104) return
   const broken = d.lost || gap > 1.1 || Math.abs(p.z - last.z) > 0.48
   if (broken) {
@@ -78,10 +118,8 @@ function remember(f: Flight, d: Daisy) {
   steps.push(spot(p))
 }
 
-function settle(d: Daisy, dt: number) {
-  d.speed = Math.max(0, d.speed - 14 * dt)
-  d.vx = d.vy = 0
-  d.grade *= 1 - Math.min(1, dt * 5)
+function settle(f: Flight, d: Pepper, dt: number) {
+  coast(d, dt, (next) => !!d.paddle || clearStep(f, d, next))
 }
 
 function clearStep(f: Flight, d: Track, goal: Track) {
@@ -97,18 +135,33 @@ function clearStep(f: Flight, d: Track, goal: Track) {
 
 // Watch the next couple of steps, including a sudden reversal by
 // the pilot. On a jetty there's only room for a half step to the side.
-function dodge(f: Flight, d: Daisy, x: number, y: number, vx: number, vy: number, speed: number) {
-  if (speed < 0.35 || Math.abs(x) > 2.45 || Math.abs(y) > 2.45) return
+function dodge(f: Flight, d: Pepper, x: number, y: number, vx: number, vy: number, speed: number) {
+  if (speed < 0.35 || Math.abs(x) > 5.6 || Math.abs(y) > 5.6) return
   const dx = vx / speed,
     dy = vy / speed
   const along = dx * x + dy * y,
     side = dx * y - dy * x
-  if (along <= 0 || along > 0.99 + speed * 0.33 || Math.abs(side) > 0.65) return
-  const sign = side > 0 ? 1 : -1
-  for (const reach of [0.905, 0.68])
+  // At a sprint both bodies are closing the gap. Allow for her
+  // braking distance so she can carve a bend instead of a right angle.
+  const toward = Math.max(0, -d.vx * dx - d.vy * dy)
+  const sprint = ease((toward - 4) / 5)
+  const stopping = Math.min(0.24, toward / 46)
+  const pass = side + stopping * (dx * d.vy - dy * d.vx)
+  if (
+    along <= 0 ||
+    along > 1.05 + speed * 0.39 + toward * 0.47 ||
+    Math.min(Math.abs(pass), Math.abs(side)) > 0.65 + 0.22 * sprint
+  )
+    return
+  const sign = pass > 0 ? 1 : -1
+  const lead = Math.min(0.55 * along, toward * stopping)
+  // A pilot coming out of a turn can still be straightening up.
+  // Give them at least a shoulder's width when there's space.
+  const room = Math.max(0.905 + 0.49 * sprint, Math.abs(side) + 0.42)
+  for (const reach of [room, 0.68])
     for (const off of [sign, -sign]) {
       const step = reach * off - side
-      const next = { x: d.x - dy * step, y: d.y + dx * step, z: d.z }
+      const next = { x: d.x - dy * step - dx * lead, y: d.y + dx * step - dy * lead, z: d.z }
       if (
         !clearStep(f, d, next) ||
         distance(f.pilot, next) < 0.63 ||
@@ -122,7 +175,7 @@ function dodge(f: Flight, d: Daisy, x: number, y: number, vx: number, vy: number
 
 // The normal avoidance step is wider than half a staircase. Move
 // across the current tread, keeping the body parallel to the rail.
-function shareStairs(f: Flight, d: Daisy, dt: number) {
+function shareStairs(f: Flight, d: Pepper, dt: number) {
   const p = f.pilot,
     rooms = f.rooms,
     lot = rooms?.showing?.lot as Lot | undefined
@@ -147,18 +200,20 @@ function shareStairs(f: Flight, d: Daisy, dt: number) {
   const target = centre + side * (stair.w / 2 - 0.196)
   if (ahead < 0 && Math.abs(d.x - centre) < 0.17) return false
   d.sit = Math.max(0, d.sit - 4.6 * dt)
-  const step = limited(target - d.x, dt * 2.8 * (1 - d.sit))
+  const gap = target - d.x
+  const pace = Math.sign(gap) * Math.min(2.8, arrival(Math.abs(gap))) * (1 - d.sit)
+  const step = limited((d.vx + limited(pace - d.vx, dt * 19)) * dt, Math.abs(gap))
   d.x += step
-  d.vx = step / dt
+  d.vx = Math.abs(step) < 0.0001 ? 0 : step / dt
   d.vy = 0
   d.speed = Math.abs(d.vx)
-  d.stride += Math.abs(step)
+  turnDog(d, 0, 4.9, dt)
   d.idle = 0
   d.trail.length = 0
   return true
 }
 
-function giveWay(f: Flight, d: Daisy, dt: number) {
+function giveWay(f: Flight, d: Pepper, dt: number) {
   if (d.pet || d.trail[0]?.arc) return false
   const p = f.pilot
   if (!d.sidestep && p.mode === 'walking' && shareStairs(f, d, dt)) return true
@@ -181,14 +236,15 @@ function giveWay(f: Flight, d: Daisy, dt: number) {
   const next = d.sidestep
   if (!next) return false
   d.idle = 0
-  trot(d, next, 3.8, dt)
+  const face = Math.atan2(p.y + p.vy * 0.34 - next.y, p.x + p.vx * 0.34 - next.x)
+  trot(d, next, Math.min(7.8, arrival(distance(d, next))), dt, (at) => clearStep(f, d, at), face)
   if (distance(d, next) < 0.03) d.sidestep = undefined
   return true
 }
 
 // Read a bend a few strides ahead. Preserve exact stair treads, doors
 // and takeoffs, and never cut across a fence or a parked vehicle.
-function nextFootprint(f: Flight, d: Daisy) {
+function nextFootprint(f: Flight, d: Pepper) {
   const trail = d.trail
   if (trail.length < 2 || d.speed < 0.7 || f.rooms?.cut || d.lost) return trail[0]
   const reach = Math.min(1.15, 0.18 + d.speed * 0.156)
@@ -196,19 +252,43 @@ function nextFootprint(f: Flight, d: Daisy) {
     length = distance(d, trail[0])
   while (length < reach && i + 1 < trail.length) {
     const next = trail[i + 1]
-    if (next.arc || Math.abs(next.z - d.z) > 0.13 || distance(trail[i], next) > 0.55) break
+    if (next.arc || (Math.abs(next.z - d.z) > 0.13 && !f.ball?.chase && f.ball?.place !== 'mouth')) break
     length += distance(trail[i], next)
     i++
   }
-  if (i && openToDog(f, d, trail[i])) trail.splice(0, i)
+  if (i && !(f.ball?.chase && passesPilot(f, d, trail[i])) && openToDog(f, d, trail[i])) trail.splice(0, i)
   return trail[0]
 }
 
-function follow(f: Flight, d: Daisy, dt: number) {
+function airTime(arc: number, dt: number) {
+  return Math.ceil(jumpTime(0, arc) / dt) * dt
+}
+
+function follow(f: Flight, d: Pepper, dt: number) {
   const p = f.pilot
   const gap = distance(d, p)
   const trail = d.trail
   const facing = Math.atan2(p.y - d.y, p.x - d.x)
+  if (d.shake) {
+    // Finish the last wet step and brace on the bank. Keep the return
+    // route intact, even when it starts with a jump back over a fence.
+    settle(f, d, dt)
+    d.idle = 0
+    turnDog(d, 0, 4, dt)
+    attention(d, dt, 0, 0.58, -0.32)
+    d.shake = d.shake + dt < 1.14 ? d.shake + dt : 0
+    return
+  }
+  if (f.ball?.play?.kind === 'take' && f.ball.place === 'mouth') {
+    d.trail.length = 0
+    d.sidestep = undefined
+    settle(f, d, dt)
+    const turn = delta(facing, d.yaw)
+    turnDog(d, turn, 6.4, dt)
+    attention(d, dt, turn, 1.4)
+    d.sit = Math.min(1, d.sit + dt * 3.5)
+    return
+  }
   if (!d.awake) {
     d.nap = 1 - ease((f.time - 0.38) / 1.12)
     d.tilt = 0.245 * ease((f.time - 1.57) / 0.45) * ease((3.56 - f.time) / 0.68)
@@ -218,73 +298,185 @@ function follow(f: Flight, d: Daisy, dt: number) {
     }
     d.awake = true
   }
+  const chasing = chaseBall(f, d, dt)
+  const ball = f.ball
+  const mouth = ball?.place === 'mouth'
   const incoming = (p.x - d.x) * p.vx + (p.y - d.y) * p.vy < -0.02
-  if (!d.pet && gap < 3.1 && incoming && !trail[0]?.arc && Math.abs(p.z - d.z) < 0.55 && clearStep(f, d, p)) {
+  if (
+    !chasing &&
+    !d.pet &&
+    gap < 3.1 &&
+    incoming &&
+    !trail[0]?.arc &&
+    Math.abs(p.z - d.z) < 0.55 &&
+    clearStep(f, d, p)
+  ) {
     trail.length = 0
     attention(d, dt, delta(facing, d.yaw), 0.96)
     if (!giveWay(f, d, dt)) {
-      settle(d, dt)
+      settle(f, d, dt)
+      turnDog(d, delta(facing, d.yaw), 5.1, dt)
       d.sit = Math.max(0, d.sit - 2.9 * dt)
     }
     return
   }
-  if (giveWay(f, d, dt)) return
+  if (!chasing && giveWay(f, d, dt)) return
+  // With the ball right beside a rail there's no run-up for the
+  // turn. Raise the muzzle and line up both shoulders before leaping.
+  if (mouth && trail[1]?.arc && d.speed < 1 && distance(d, trail[0]) < 0.56) {
+    const landing = trail[1]
+    const turn = delta(Math.atan2(landing.y - d.y, landing.x - d.x), d.yaw)
+    if (Math.abs(turn) > Math.PI / 3 || ball.lift > 0.05) {
+      settle(f, d, dt)
+      turnDog(d, turn, 6.6, dt)
+      attention(d, dt, turn, 1.4)
+      return
+    }
+  }
   // Clear a reversal promptly. If the pilot retraces the last few
   // steps, there is no reason to run to the end of the old path.
-  while (trail.length && distance(d, trail[0]) < 0.068) trail.shift()
-  if (gap < 1.15 && Math.abs(p.z - d.z) < 0.38 && (!trail.length || clearStep(f, d, p))) {
+  while (trail.length && !trail[0].arc) {
+    // A takeoff mark can lie between two ticks of a running stride.
+    // Leave on the last footfall instead of braking for half a step.
+    const reach = trail[1]?.arc ? Math.max(footprintRadius, (d.speed + 14 * dt) * dt) : footprintRadius
+    const next = trail[1]
+    const gap = distance(d, trail[0])
+    if (gap > reach) {
+      // On an oblique run-up the last paw can be alongside the mark.
+      // Start across the rail instead of doubling back to its centre.
+      if (!next?.arc || gap > 0.34) break
+      const u = next.x - trail[0].x,
+        v = next.y - trail[0].y
+      if ((trail[0].x - d.x) * u + (trail[0].y - d.y) * v > reach * Math.hypot(u, v)) break
+    }
+    trail.shift()
+  }
+  if (!chasing && gap < 1.15 && Math.abs(p.z - d.z) < 0.38 && (!trail.length || clearStep(f, d, p))) {
     trail.length = 0
     d.lost = false
   }
-  remember(f, d)
+  if (!chasing) remember(f, d, dt)
   if (trail[0]?.arc) {
     const to = trail[0]
-    d.jump = { from: spot(d), to, time: 0, duration: Math.sqrt((8 * to.arc!) / 9.81) }
+    d.jump = { from: spot(d), to, time: 0, duration: airTime(to.arc!, dt) }
     return
   }
   const close = gap < 3.8 && Math.abs(p.z - d.z) < 1.35
   const owner = close || d.pet > 0
   const other = f.dog
   const hello =
-    other && d.idle < 3 && !d.pet && !other.paw && Math.abs(other.z - d.z) < 1 && distance(other, d) < 2.42
+    !mouth &&
+    other &&
+    d.idle < 3 &&
+    !d.pet &&
+    !other.paw &&
+    Math.abs(other.z - d.z) < 1 &&
+    distance(other, d) < 2.42
   const look = hello ? Math.atan2(other.y - d.y, other.x - d.x) : facing
-  attention(
-    d,
-    dt,
-    hello || owner ? delta(look, d.yaw) : 0.17 * Math.sin(f.time * 2.4),
-    d.pet || hello ? 1.4 : owner ? 0.92 : 0.16,
-    hello ? -0.22 : undefined,
-  )
-  const near = 1.22 + (f.carry ? 0.62 : 0)
+  if (!chasing)
+    attention(
+      d,
+      dt,
+      hello || owner ? delta(look, d.yaw) : 0.17 * Math.sin(f.time * 2.4),
+      d.pet || hello || mouth ? 1.4 : owner ? 0.92 : 0.16,
+      hello ? -0.22 : undefined,
+    )
+  const near = (mouth ? 0.965 : 1.22) + (f.carry ? 0.62 : 0)
   const room = f.rooms?.showing?.lot
   const match = !!room && f.rooms?.contains(d.x, d.y, d.z)
   const side = d.pet && d.sidestep
   const goal = d.pet ? (side ? 0 : 0.93) : near
-  let length = 0
-  for (let i = 0; i < trail.length; i++) length += distance(i ? trail[i - 1] : d, trail[i])
-  if (!d.lost && p.mode === 'walking') length += distance(trail.at(-1) ?? d, p)
-  const walk = length > goal + (d.speed ? 0.02 : 0.32)
+  let length = 0,
+    approach = Infinity,
+    launch = 0,
+    bend = Infinity
+  for (let i = 0; i < trail.length; i++) {
+    const arc = trail[i].arc
+    const a = i ? trail[i - 1] : d,
+      b = trail[i],
+      c = trail[i + 1]
+    const step = distance(a, b)
+    if (arc && approach === Infinity) {
+      launch = step / airTime(arc, dt)
+      approach = arrival(length - footprintRadius, launch)
+    }
+    length += step
+    // A fetch uses long, straight runs. Brake before a tight bend
+    // around a post or the end of a fence, on both legs of the trip.
+    if ((chasing || mouth) && c && !arc && !c.arc && length < 7) {
+      const cosine =
+        ((b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y)) / Math.max(0.001, step * distance(b, c))
+      const corner = 1.92 + 5.2 * ease((cosine - 0.48) / 0.52)
+      bend = Math.min(bend, arrival(length - 0.65, corner))
+    }
+  }
+  if (chasing) {
+    const b = f.ball!
+    const face = Math.atan2(b.y - d.y, b.x - d.x)
+    const mark = nextFootprint(f, d)
+    if (mark) {
+      let pace = Math.min(10.7, approach, bend, Math.max(launch, arrival(length)))
+      const last = trail.length === 1
+      if (b.chase?.shore) {
+        if (last) pace = Math.min(pace, 2.88 - 0.78 * d.paddle)
+        else if (trail.length === 2) pace = Math.min(pace, arrival(distance(d, mark), 3.44))
+      }
+      if (last && b.place === 'flying') {
+        // Match the rolling ball's pace as it reaches the end of its
+        // bounce. Running straight to its future stop would overtake it.
+        const x = b.x - d.x,
+          y = b.y - d.y
+        const speed = (x * b.vx + y * b.vy) / Math.max(0.1, Math.hypot(x, y))
+        pace = Math.min(pace, arrival(distance(d, b) - 0.433, Math.max(0, speed)))
+        if (distance(d, b) < 0.33 && speed < 0.32) pace = arrival(length)
+      }
+      trot(
+        d,
+        mark,
+        pace,
+        dt,
+        (at) => !!d.paddle || clearStep(f, d, at),
+        last && !mouth && !b.chase?.returning ? face : undefined,
+      )
+    } else {
+      settle(f, d, dt)
+      turnDog(d, delta(face, d.yaw), 6.7, dt)
+    }
+    return
+  }
+  if (!d.lost && p.mode === 'walking' && p.travel.mode === 'ground') length += distance(trail.at(-1) ?? d, p)
+  if (p.travel.mode === 'vault' && Number.isFinite(approach)) length = Math.max(gap, near + 0.15)
+  const walk = length > goal + (d.speed > 0.12 ? 0.012 : 0.24)
   const move = d.pet ? side || p : walk && nextFootprint(f, d)
   const reach = side ? distance(d, side) : gap
   if (move && (d.pet ? reach > goal + 0.026 : walk)) {
     d.idle = 0
-    const pace = d.pet
-      ? 2.7
-      : Math.min(12.4, 1.52 + Math.max(0, length - near) * 2.96 + (d.lost ? 0 : p.speed * 0.64))
-    const brake = Math.sqrt(Math.max(0, (d.pet ? reach : length) - goal) * 26)
-    trot(d, move, Math.min(brake, pace), dt)
+    const remaining = (d.pet ? reach : length) - goal
+    const speed = d.lost ? 0 : p.speed
+    const pace = d.pet ? 2.7 : Math.min(12.4, speed * 0.78 + remaining * (3.35 + 4 * ease(1 - speed)))
+    let brake = Math.min(approach, Math.max(launch, arrival(remaining)))
+    if (!d.pet && trail.length === 1 && (p.travel.mode !== 'ground' || d.lost))
+      brake = Math.min(brake, arrival(distance(d, move)))
+    trot(
+      d,
+      move,
+      Math.min(brake, bend, Math.max(pace, launch)),
+      dt,
+      (next) => clearStep(f, d, next),
+      d.pet ? facing : undefined,
+    )
   } else {
-    settle(d, dt)
+    settle(f, d, dt)
     d.idle += dt
     if (owner && (gap > 0.43 || d.pet)) {
       const turn = delta(facing + (hello && d.idle < 1.78 ? 0.48 * delta(look, facing) : 0), d.yaw)
       if (Math.abs(turn) > 0.83) d.sit = Math.max(0, d.sit - dt * 3.4)
-      d.yaw += limited(turn, dt * (d.pet ? 7.7 : 4.9))
-    }
-    const rest = (d.idle > 0.87 || d.pet) && !p.tread?.(d.x, d.y)
+      turnDog(d, turn, d.pet ? 6.5 : 4.9, dt)
+    } else turnDog(d, 0, 4.9, dt)
+    const rest = (d.idle > (mouth ? 0.21 : 0.87) || d.pet) && !p.tread?.(d.x, d.y)
     d.sit = Math.max(0, Math.min(1, d.sit + dt * (rest ? 2.23 : -2.6)))
     const home = match && room === neighbours.pilot.lot
-    const nap = home && d.idle > 19 && !d.pet
+    const nap = home && d.idle > 19 && !d.pet && !mouth
     d.nap = Math.max(0, Math.min(1, d.nap + (nap ? 0.65 : -2) * dt))
   }
   const curious =
@@ -294,25 +486,29 @@ function follow(f: Flight, d: Daisy, dt: number) {
   d.tilt += (curious - d.tilt) * Math.min(1, dt * 6)
 }
 
-export function updateDaisy(f: Flight, dt: number) {
-  const d = f.daisy
+export function updatePepper(f: Flight, dt: number) {
+  const d = f.pepper
   if (!d || f.crash) return
   const x = d.x,
     y = d.y,
     yaw = d.yaw
+  if (d.jump) {
+    if (!f.ball?.chase) remember(f, d, dt)
+  } else if (!rideAlong(f, d, dt)) follow(f, d, dt)
   const bound = d.jump
   if (bound) {
-    remember(f, d)
     const { from, to, duration } = bound
-    const t = Math.min(1, (bound.time += dt) / duration)
+    bound.time += dt
+    const t = bound.time + 1e-8 >= duration ? 1 : bound.time / duration
     const h = 4 * t * (1 - t)
     d.x = from.x + (to.x - from.x) * t
     d.y = from.y + (to.y - from.y) * t
-    d.z = from.z + (to.z - from.z) * t + h * to.arc!
+    d.z = from.z + (to.z - from.z) * t + jumpHeight(duration, t)
     d.vx = (to.x - from.x) / duration
     d.vy = (to.y - from.y) / duration
     d.speed = Math.hypot(d.vx, d.vy)
-    d.yaw += limited(delta(Math.atan2(d.vy, d.vx), d.yaw), 7 * dt)
+    if (bound.time >= duration / 2 && bound.time - dt < duration / 2) leadWithForepaw(d, dt)
+    turnDog(d, delta(Math.atan2(d.vy, d.vx), d.yaw), 6.5, dt)
     d.leap = h
     d.grade = 0.53 * Math.sin(2 * Math.PI * t)
     d.sit = 0
@@ -320,8 +516,7 @@ export function updateDaisy(f: Flight, dt: number) {
       d.jump = undefined
       d.trail.shift()
     }
-  } else {
-    if (!rideAlong(f, d, dt)) follow(f, d, dt)
+  } else if (!waterContact(f, d)) {
     // A detour around a parked vehicle can cross a change of grade.
     // Follow the actual bank between waypoints, keeping indoor steps.
     if (
@@ -338,13 +533,18 @@ export function updateDaisy(f: Flight, dt: number) {
   else pawContacts(d, x, y, yaw, dt)
 }
 
-export function canPetDaisy(f: Flight) {
+export function canPetPepper(f: Flight) {
   const p = f.pilot,
-    d = f.daisy
+    d = f.pepper
   if (
     !d ||
+    f.ball?.chase ||
+    f.ball?.play ||
+    f.ball?.place === 'mouth' ||
+    f.ball?.place === 'hand' ||
     f.time < wakeTime ||
     d.pet ||
+    d.shake ||
     d.jump ||
     d.ride ||
     f.conversation ||
@@ -371,7 +571,7 @@ export function canPetDaisy(f: Flight) {
 
 // Come in beside the pilot's knee. From behind the pilot's shoulders
 // this keeps both faces in view. Keep room for her tail when she sits.
-function greetingSpot(f: Flight, d: Daisy) {
+function greetingSpot(f: Flight, d: Pepper) {
   const p = f.pilot
   const yaw = Math.atan2(d.y - p.y, d.x - p.x)
   const side = delta(yaw, p.yaw) > 0 ? 1 : -1
@@ -388,13 +588,13 @@ function greetingSpot(f: Flight, d: Daisy) {
 
 // An ordinary greeting uses the same on-foot action as talking. Any
 // movement can interrupt it, without holding up a jump or a boarding.
-export function greetDaisy(f: Flight, input: Controls, use: boolean, dt: number) {
-  const d = f.daisy
+export function greetPepper(f: Flight, input: Controls, use: boolean, dt: number) {
+  const d = f.pepper
   if (!d) return false
   const p = f.pilot
   const move = input.walk
   if (!d.pet) {
-    if (!use || !canPetDaisy(f)) return false
+    if (!use || !canPetPepper(f)) return false
     d.pet = 0.001
     d.trail.length = 0
     d.sidestep = greetingSpot(f, d)
@@ -437,23 +637,28 @@ export function greetDaisy(f: Flight, input: Controls, use: boolean, dt: number)
 }
 
 export function petPose(f: Flight, pose: BoardingPose) {
-  const d = f.daisy
+  const d = f.pepper
   if (!d?.pet) return
   const t = d.pet,
     down = ease((t - 0.18) / 0.71) * ease((2.77 - t) / 0.67)
-  const reach = distance(d, f.pilot) - 0.233,
+  const reach = distance(d, f.pilot) - 0.253 * aussieScale,
+    floor = d.z - f.pilot.z,
     pat = Math.sin(t * 10)
   pose.hips = 0.956 - 0.442 * down
   pose.hipX = 0.065 * down
-  pose.duck = 0.68 * down + 0.35 * Math.sin(down * Math.PI)
-  pose.look = -0.56 * down
+  pose.duck = 0.79 * down + 0.35 * Math.sin(down * Math.PI)
+  pose.look = -0.65 * down
   pose.kneeOut = 0.15 * down
   pose.twist = 0.091 * down * pat
   pose.gripWeight = () => down
   pose.hand = (side) =>
     side > 0
-      ? [reach + 0.064 * pat, 0.043, 0.821 + 0.015 * pat + (d.z - f.pilot.z) + 0.6 * (1 - down)]
-      : [reach - 0.091, -0.133, 0.562 + 0.37 * (1 - down)]
+      ? [
+          reach + 0.069 * aussieScale * pat,
+          0.047 * aussieScale,
+          floor + aussieScale * (0.892 + 0.016 * pat) + 0.76 * (1 - down),
+        ]
+      : [reach - 0.099 * aussieScale, -0.145 * aussieScale, floor + 0.611 * aussieScale + 0.48 * (1 - down)]
   const lot = f.rooms?.cut?.lot as Lot | undefined
   const p = f.pilot
   const back =

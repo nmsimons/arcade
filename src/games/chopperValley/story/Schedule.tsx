@@ -22,6 +22,7 @@ import {
 import {
   collectionPoints,
   consignments,
+  fixedRoutes,
   handoffs,
   dayMissions,
   forecasts,
@@ -328,7 +329,7 @@ export function PersonDetails({ selected, book, edit, create }: Tools) {
 }
 
 const stops = Object.fromEntries(places.map((k) => [k, k]))
-const medicalStops = Object.fromEntries(places.filter((k) => k !== 'Riverside hospital').map((k) => [k, k]))
+const medicalStops = Object.fromEntries(places.filter((k) => k !== fixedRoutes.medevac.to).map((k) => [k, k]))
 const poses = { read: 'Reading', watch: 'Looking around' }
 const parcels = Object.fromEntries(Object.entries(consignments).map(([k, v]) => [k, v[2]]))
 
@@ -456,7 +457,7 @@ export function MissionDetails({ book, selected, edit, create }: Tools) {
             <p className="bw-hint">
               {m.injury
                 ? 'Take the patient to Sal in Treatment.'
-                : 'Sal will meet you at the hospital landing pad.'}
+                : 'Sal will meet you at the Riverside pad.'}
             </p>
           </>
         )}

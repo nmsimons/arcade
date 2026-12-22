@@ -4,12 +4,18 @@ import { advanceFlight, installFlightClock, pauseFlight } from './helpers/choppe
 
 test.describe.configure({ timeout: 60_000 })
 
-test('the main menu offers a saved day and current lesson without exposing development tools', async ({ page }) => {
-  await page.addInitScript(() => {
+const saveKey = 'chopper-valley:blackwood:day:1'
+async function savedDay(page) {
+  await page.addInitScript(key => {
+    if (localStorage.getItem(key)) return
     const aircraft = { x: 0, y: 0, z: 0, yaw: -Math.PI / 2, fuel: 165 }
-    localStorage.setItem('chopper-valley:blackwood:day:1', JSON.stringify({ morning: { number: 2, balance: 42000, aircraft } }))
+    localStorage.setItem(key, JSON.stringify({ morning: { number: 2, balance: 29700, aircraft } }))
     localStorage.setItem('chopper-valley:flight-school:v1', JSON.stringify({ current: 'taxi', completed: ['start', 'hover'] }))
-  })
+  }, saveKey)
+}
+
+test('the main menu offers a saved day and current lesson without exposing development tools', async ({ page }) => {
+  await savedDay(page)
   await page.goto('/chopper-valley')
   const day = page.getByRole('link', { name: /Continue day 2/ })
   const training = page.getByRole('link', { name: /Continue training/ })
@@ -32,14 +38,14 @@ test('the main menu offers a saved day and current lesson without exposing devel
   await expect(training).toBeFocused()
   for (const [width, height] of [[320, 560], [568, 320], [667, 375], [1280, 800]]) {
     await page.setViewportSize({ width, height })
-    for (const item of [day, training, guide, page.getByRole('button', { name: 'Back to arcade' })]) {
+    for (const item of [day, training, guide, page.getByRole('button', { name: 'Back to arcade' }), page.getByRole('button', { name: 'New game' })]) {
       await expect(item).toBeInViewport({ ratio: 1 })
     }
     await guide.click()
     const dialog = page.getByRole('dialog', { name: 'Controls' })
     await expect(dialog.getByRole('table')).toHaveAccessibleName('On foot controls')
     await expect(dialog.getByRole('button', { name: 'On foot', pressed: true })).toBeFocused()
-    await expect(dialog.getByRole('row', { name: /Call Daisy out/ })).toBeVisible()
+    await expect(dialog.getByRole('row', { name: /Call Pepper out/ })).toBeVisible()
     expect(await dialog.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThan(2)
     await dialog.getByRole('button', { name: 'Pickup' }).click()
     await expect(dialog.getByRole('table')).toHaveAccessibleName('Pickup controls')
@@ -54,7 +60,7 @@ test('the main menu offers a saved day and current lesson without exposing devel
   await page.keyboard.press('Escape')
   const pause = page.getByRole('dialog', { name: 'Paused' })
   await page.keyboard.press('Backquote')
-  await expect(pause.getByRole('button')).toHaveText(['Resume', 'Job board', 'Controls', 'Settings', 'Restart day', 'Main menu'])
+  await expect(pause.getByRole('button')).toHaveText(['Resume', 'Job board', 'Controls', 'Settings', 'Restart day', 'New game', 'Main menu'])
   await expect(pause.getByRole('table')).toHaveCount(0)
   await expect(pause).not.toContainText(/Developer|Ballast|View|Tilt preset|Starting site|Wattle/)
   await page.getByRole('button', { name: 'Restart day' }).click()
@@ -86,14 +92,63 @@ test('the main menu offers a saved day and current lesson without exposing devel
   await expect(page.getByRole('table')).toHaveAccessibleName('Helicopter controls')
   await expect(page.getByRole('button', { name: 'Pickup' })).toHaveCount(0)
   await page.getByRole('button', { name: 'On foot' }).click()
-  await expect(page.getByRole('table')).not.toContainText(/Daisy|Job board|Rear door/)
+  await expect(page.getByRole('table')).not.toContainText(/Pepper|Job board|Rear door/)
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Pilot logbook' }).click()
   await page.getByRole('button', { name: 'Back', exact: true }).click()
   await expect(pause.getByRole('button', { name: 'Pilot logbook' })).toBeFocused()
 })
 
-test('controller back walks out of the controls guide one screen at a time without acting on the pilot', async ({ page }) => {
+test('New game on the title screen defaults to Cancel and replaces only Blackwood on confirmation', async ({ page }) => {
+  await savedDay(page)
+  await page.goto('/chopper-valley')
+  await expect(page.getByRole('link', { name: 'Continue day 2' })).toBeFocused()
+  const before = await page.evaluate(key => localStorage.getItem(key), saveKey)
+  await page.evaluate(() => localStorage.setItem('chopper-valley:preferences', '{"sound":false,"wide":true}'))
+  const button = page.getByRole('button', { name: 'New game' })
+  const dialog = page.getByRole('alertdialog', { name: 'New game' })
+  await page.keyboard.press('End')
+  await expect(button).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(dialog).toContainText('Day 2')
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Escape')
+  await expect(button).toBeFocused()
+  expect(await page.evaluate(key => localStorage.getItem(key), saveKey)).toBe(before)
+  await button.click()
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
+  await dialog.getByRole('button', { name: 'Start day 1' }).click()
+  const hud = page.locator('canvas[data-day]')
+  await expect(hud).toHaveAttribute('data-day', '1', { timeout: 15000 })
+  await expect(hud).toHaveAttribute('data-room', 'Pilot’s Cabin')
+  await expect(hud).toHaveAttribute('data-cash', '42000')
+  await expect(hud).toHaveAttribute('data-fuel', '180.000')
+  await page.reload()
+  await expect(hud).toHaveAttribute('data-day', '1', { timeout: 15000 })
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Main menu' }).click()
+  await expect(page.getByRole('link', { name: 'Continue day 1' })).toBeFocused()
+  await expect(page.getByRole('link', { name: 'Continue training' })).toContainText('Hover taxi')
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('chopper-valley:preferences')))).toEqual({ sound: false, wide: true })
+})
+
+test('an older menu cannot replace a newer save from another tab', async ({ page }) => {
+  await savedDay(page)
+  await page.goto('/chopper-valley')
+  await page.getByRole('button', { name: 'New game' }).click()
+  await page.evaluate(key => {
+    const newer = JSON.parse(localStorage.getItem(key))
+    newer.morning.number++
+    localStorage.setItem(key, JSON.stringify(newer))
+  }, saveKey)
+  await page.getByRole('button', { name: 'Start day 1' }).click()
+  await expect(page.getByRole('alert')).toContainText('Another tab')
+  await page.reload()
+  await expect(page.getByRole('link', { name: 'Continue day 3' })).toBeFocused()
+})
+
+async function controller(page) {
   await installFlightClock(page)
   await page.addInitScript(() => {
     window.testPad = {
@@ -102,6 +157,51 @@ test('controller back walks out of the controls guide one screen at a time witho
     }
     Object.defineProperty(navigator, 'getGamepads', { value: () => [window.testPad] })
   })
+}
+
+test('a controller can cancel and start over from a compact Blackwood pause menu', async ({ page }) => {
+  await savedDay(page)
+  await controller(page)
+  await page.setViewportSize({ width: 568, height: 320 })
+  await page.goto('/chopper-valley/blackwood')
+  const hud = page.locator('canvas[data-day]')
+  await expect(hud).toHaveAttribute('data-day', '2', { timeout: 15000 })
+  await pauseFlight(page)
+  await advanceFlight(page, 2700)
+  const press = index => tap(page, index)
+  await press(9)
+  await expect(page.getByRole('button', { name: 'Main menu' })).toBeInViewport({ ratio: 1 })
+  for (let i = 0; i < 4; i++) await press(13)
+  await expect(page.getByRole('button', { name: 'Restart day' })).toBeFocused()
+  await press(15)
+  const button = page.getByRole('button', { name: 'New game' })
+  await expect(button).toBeFocused()
+  // On a short screen, the second click used to land on Start day 1.
+  await button.dblclick()
+  await advanceFlight(page, 800)
+  await expect(hud).toHaveAttribute('data-day', '2')
+  // Depending on font metrics the second click hits Cancel or the panel.
+  if (await page.getByRole('alertdialog').isVisible()) await press(1)
+  await expect(button).toBeFocused()
+  await press(0)
+  await expect(page.getByRole('button', { name: 'Cancel' })).toBeFocused()
+  await press(1)
+  await expect(button).toBeFocused()
+  await expect(hud).toHaveAttribute('data-day', '2')
+  await press(0)
+  await press(13)
+  await expect(page.getByRole('button', { name: 'Start day 1' })).toBeFocused()
+  await press(0)
+  await advanceFlight(page, 3200)
+  await expect(hud).toHaveAttribute('data-day', '1')
+  await expect(hud).toHaveAttribute('data-room', 'Pilot’s Cabin')
+  await expect(hud).toHaveAttribute('data-cash', '42000')
+  await expect(hud).toHaveAttribute('data-fuel', '180.000')
+  await expect(hud).toBeFocused()
+})
+
+test('controller back walks out of the controls guide one screen at a time without acting on the pilot', async ({ page }) => {
+  await controller(page)
   await page.goto('/chopper-valley/blackwood')
   const hud = page.locator('canvas[data-day]')
   await expect(hud).toHaveAttribute('data-day', '1', { timeout: 15000 })

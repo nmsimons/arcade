@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { flightSeat } from '../src/games/chopperValley/aircraft.ts'
 import { workingSession } from '../src/games/chopperValley/autosave.ts'
 import { frontDoor } from '../src/games/chopperValley/boarding.ts'
 import { local, worldPoint } from '../src/games/chopperValley/buildings/axes.ts'
 import { landing, walkAt } from '../src/games/chopperValley/buildings/walking.ts'
 import { activity } from '../src/games/chopperValley/crew.ts'
-import { canPetDaisy, updateDaisy } from '../src/games/chopperValley/daisy.ts'
+import { canPetPepper, updatePepper } from '../src/games/chopperValley/pepper.ts'
 import { mainStreet } from '../src/games/chopperValley/district.ts'
 import { aussieScale, gait, pawArc } from '../src/games/chopperValley/dogMotion.ts'
 import { reconnect } from '../src/games/chopperValley/dogPath.ts'
@@ -16,7 +17,7 @@ import { stand } from '../src/games/chopperValley/footwork.ts'
 import { LiveMesh } from '../src/games/chopperValley/geometry.ts'
 import { waterLevel } from '../src/games/chopperValley/lake.ts'
 import { cabVisit, insideTruck, truckStep } from '../src/games/chopperValley/pickup.ts'
-import { crossingTime, daisyDoor, doorway } from '../src/games/chopperValley/pilot.ts'
+import { crossingTime, pepperDoor, doorway } from '../src/games/chopperValley/pilot.ts'
 import { payload } from '../src/games/chopperValley/supplies.ts'
 import { walkingHeight } from '../src/games/chopperValley/valley.ts'
 import { atDesk } from '../src/games/chopperValley/workingDay.ts'
@@ -35,12 +36,12 @@ function shift() {
         session.tick({ ...neutral(), ...controls(session.flight, i) }, 0)
     },
     restore() {
-      const dog = JSON.stringify(session.flight.daisy)
+      const dog = JSON.stringify(session.flight.pepper)
       session.save()
       session = workingSession(store)
       assert.ok(session.resumed)
       assert.equal(session.warning, '')
-      assert.deepEqual(JSON.parse(JSON.stringify(session.flight.daisy)), JSON.parse(dog))
+      assert.deepEqual(JSON.parse(JSON.stringify(session.flight.pepper)), JSON.parse(dog))
     },
   }
 }
@@ -54,9 +55,9 @@ function approach(x, y, pace = 0.32) {
   }
 }
 
-test('Daisy wakes beside the stove, comes to the pilot for a head scratch and follows through the front door', () => {
+test('Pepper wakes beside the stove, comes to the pilot for a head scratch and follows through the front door', () => {
   const game = shift()
-  const dog = game.f.daisy
+  const dog = game.f.pepper
   assert.equal(dog.nap, 1)
   assert.notEqual(dog, game.f.dog)
   game.run(2.5)
@@ -65,28 +66,28 @@ test('Daisy wakes beside the stove, comes to the pilot for a head scratch and fo
   assert.ok(dog.interest > 0.91)
   game.run(1.32, approach(-26.05, 24, 0.22))
   assert.equal(atDesk(game.f), undefined)
-  assert.ok(canPetDaisy(game.f))
+  assert.ok(canPetPepper(game.f))
   game.run(1.56, (_, i) => ({ action: !i }))
   assert.equal(atDesk(game.f), undefined)
   assert.ok(dog.pet > 1 && dog.sit > 0.96)
   assert.ok(Math.abs(gap(game.f.pilot, dog) - 0.93) < 0.05)
   game.restore()
   game.run(0.92, approach(-27, 22.48))
-  assert.equal(game.f.daisy.pet, 0)
+  assert.equal(game.f.pepper.pet, 0)
   game.run(3.75, approach(-27, 16, 0.28))
   game.run(1.8)
   const f = game.f,
-    d = f.daisy
+    d = f.pepper
   assert.ok(!f.rooms.cut)
   assert.ok(d.y < 18 && Math.abs(d.x + 27) < 0.33)
   assert.ok(gap(f.pilot, d) > 0.9 && gap(f.pilot, d) < 1.8)
   assert.equal(d.sit, 1)
 })
 
-test('Daisy stretches on the rug, rises without sinking through it and keeps a silhouette from the air', () => {
+test('Pepper stretches on the rug, rises without sinking through it and keeps a silhouette from the air', () => {
   const game = shift()
   const { f } = game,
-    d = f.daisy
+    d = f.pepper
   const m = new LiveMesh()
   function height() {
     m.length = 0
@@ -106,20 +107,21 @@ test('Daisy stretches on the rug, rises without sinking through it and keeps a s
   const stretching = height()
   game.run(1.3)
   const alert = height()
+  assert.ok(Math.abs(aussieScale - 0.736) < 1e-8)
   assert.ok(stretching > asleep + 0.12 && alert > stretching + 0.07)
   const close = m.length
   m.pixelsPerMetre = 19
   assert.ok(Math.abs(height() - alert) < 0.06)
   assert.ok(m.length < close * 0.55)
   m.pixelsPerMetre = 6
-  assert.ok(height() > 0.66)
+  assert.ok(Math.abs(height() - alert) < 0.075)
   assert.ok(m.length > 0 && m.length < close * 0.25)
 })
 
-test('loaded paws stay planted when Daisy brakes and turns to follow the pilot', () => {
+test('loaded paws stay planted when Pepper brakes and turns to follow the pilot', () => {
   const game = shift(),
     f = game.f,
-    d = f.daisy,
+    d = f.pepper,
     p = f.pilot
   Object.assign(p, { x: -4.7, y: 8, z: 0, yaw: 0 })
   stand(p)
@@ -162,7 +164,7 @@ test('loaded paws stay planted when Daisy brakes and turns to follow the pilot',
   assert.ok(d.x < 0 && Math.cos(d.yaw) < -0.82)
 })
 
-test('Daisy stays on the connecting stairs in both room passes and steps aside on a reversal', () => {
+test('Pepper stays on the connecting stairs in both room passes and steps aside on a reversal', () => {
   for (const [lot, turn] of [
     [mainStreet.hardware.lot, 180],
     [mainStreet.hotel.lot, 260],
@@ -170,7 +172,7 @@ test('Daisy stays on the connecting stairs in both room passes and steps aside o
     const game = shift(),
       f = game.f,
       p = f.pilot,
-      d = f.daisy
+      d = f.pepper
     // Leave only the dog in the indoor actor batch.
     f.staff = []
     f.time = 3
@@ -211,11 +213,11 @@ test('Daisy stays on the connecting stairs in both room passes and steps aside o
   }
 })
 
-test('on the narrow jetty Daisy greets Stanley and gives the pilot room to turn around', () => {
+test('on the narrow jetty Pepper greets Stanley and gives the pilot room to turn around', () => {
   const game = shift(),
     f = game.f,
     p = f.pilot,
-    d = f.daisy
+    d = f.pepper
   const x = -1127,
     y = -258.1
   Object.assign(p, { x, y, z: 23.72, yaw: Math.PI / 2 })
@@ -236,11 +238,11 @@ test('on the narrow jetty Daisy greets Stanley and gives the pilot room to turn 
   assert.ok(gap(d, p) < 1.4 && d.y < -256 && d.sit === 1)
 })
 
-test('Daisy waits on the cut bank while the pilot swims and catches up on the return walk', () => {
+test('Pepper waits on the cut bank while the pilot swims and catches up on the return walk', () => {
   const game = shift(),
     f = game.f,
     p = f.pilot,
-    d = f.daisy
+    d = f.pepper
   Object.assign(p, { x: 5, y: -7.5, z: 0, yaw: -Math.PI / 2 })
   stand(p)
   f.rooms.resume(f, 0)
@@ -258,38 +260,77 @@ test('Daisy waits on the cut bank while the pilot swims and catches up on the re
   assert.ok(d.y > -6.1 && gap(p, d) < 1.5)
 })
 
-test('a running vault over the rail gives Daisy a separate jump with a landing and a resumable arc', () => {
-  const game = shift(),
-    f = game.f
-  const p = f.pilot,
-    d = f.daisy
-  Object.assign(p, { x: 16.7, y: 8.65, z: 0, yaw: Math.PI / 2 })
-  stand(p)
-  Object.assign(d, { x: 16.7, y: 7.18, z: 0, yaw: Math.PI / 2, awake: true, nap: 0 })
-  f.time = 3
-  f.rooms.resume(f, 0)
-  const run = (_, i) => ({ walk: { x: 0, y: 0.55, jump: i >= 23 && i < 58 } })
-  game.run(1.5, run)
-  assert.ok(d.jump && p.y > 13)
-  assert.ok(d.z > 1.16)
-  game.restore()
-  let highest = 0
-  game.run(4, (world, i) => {
-    const dog = world.daisy
-    if (Math.abs(dog.y - 12) < 0.23) assert.ok(dog.z > 1.1)
-    highest = Math.max(highest, dog.z)
-    return i < 40 ? run(world, i + 90) : {}
-  })
-  assert.ok(highest < 1.55 && highest > 1.25)
-  assert.equal(game.f.daisy.z, 0)
-  assert.ok(gap(game.f.pilot, game.f.daisy) < 1.75)
-  // The same search may not launch a dog up a cliff.
-  assert.equal(reconnect(f, d, { x: d.x + 1, y: d.y, z: d.z + 8 }), undefined)
-})
+function assertBallistic(points) {
+  assert.ok(points.length > 9)
+  for (let i = 2; i < points.length; i++) {
+    const acceleration = (key) => (points[i][key] - 2 * points[i - 1][key] + points[i - 2][key]) / (dt * dt)
+    assert.ok(Math.hypot(acceleration('x'), acceleration('y')) < 1e-6)
+    assert.ok(Math.abs(acceleration('z') + 22) < 1e-6)
+  }
+}
+
+for (const post of [false, true])
+  test(
+    'Pepper tucks her paws over a ' +
+      (post ? 'fence post' : 'rail') +
+      ' in one continuous running arc across a save',
+    () => {
+      const game = shift(),
+        f = game.f,
+        x = post ? 15.8 : 16.7
+      const p = f.pilot,
+        d = f.pepper
+      Object.assign(p, { x, y: 8.65, z: 0, yaw: Math.PI / 2 })
+      stand(p)
+      Object.assign(d, { x, y: 7.18, z: 0, yaw: Math.PI / 2, awake: true, nap: 0 })
+      f.time = 3
+      f.rooms.resume(f, 0)
+      // The same search may not launch a dog up a cliff.
+      assert.equal(reconnect(f, d, { x: d.x + 1, y: d.y, z: d.z + 8 }), undefined)
+      const m = new LiveMesh(),
+        flight = []
+      m.pixelsPerMetre = 65
+      let clearance = Infinity,
+        high = 0
+      for (let i = 0; i < 180; i++) {
+        game.run(dt, () => (i < 130 ? { walk: { x: 0, y: 0.55, jump: i >= 23 && i < 58 } } : {}))
+        const world = game.f,
+          { pepper: dog } = world
+        if (dog.jump) {
+          const { x, y, z } = dog
+          flight.push({ x, y, z })
+          high = Math.max(high, z)
+          assert.ok(dog.speed > 4.7)
+        }
+        if (Math.abs(dog.y - 12) < 1) {
+          m.length = 0
+          drawDog(m, world, dog, true)
+          for (let j = 0; j < m.length; j += 5) {
+            const x = m.buffer[j],
+              y = m.buffer[j + 1],
+              z = m.buffer[j + 2]
+            if (Math.abs(y - 12.027) < 0.048) clearance = Math.min(clearance, z - 0.92)
+            if (Math.abs(y - 12) < 0.095 && Math.abs(x - 15.8) < 0.096) clearance = Math.min(clearance, z - 1.12)
+          }
+        }
+        if (i === 64) {
+          assert.ok(dog.jump)
+          game.restore()
+        }
+      }
+      assertBallistic(flight)
+      assert.ok(high > (post ? 1.09 : 0.89) && high < (post ? 1.21 : 1.02))
+      assert.ok(clearance > 0.04 && clearance < 0.2)
+      assert.ok(flight.length * dt < 0.67)
+      game.run(1)
+      assert.equal(game.f.pepper.z, 0)
+      assert.ok(game.f.pepper.y > 15 && gap(game.f.pilot, game.f.pepper) < 1.75)
+    },
+  )
 
 function besideDoor(f, road, side = -1) {
   const p = f.pilot,
-    d = f.daisy,
+    d = f.pepper,
     b = road ? f.truck : f
   const pos = road ? truckStep(b, side) : doorway(f, side)
   Object.assign(p, pos, { z: b.z, yaw: (road ? 0 : f.yaw) - (side * Math.PI) / 2 })
@@ -306,10 +347,101 @@ function guest(f, truck) {
   f.rider = { person: a, truck, side: 1, mode: 'riding', clock: 0, path: [], wait: 0, ground: 0 }
 }
 
+test('a ball in hand drops, bounces, and comes aboard and back out in Pepper’s mouth', () => {
+  for (const road of [true, false])
+    for (const side of [-1, 1]) {
+      const game = shift()
+      besideDoor(game.f, road, side)
+      game.f.ball.place = 'hand'
+      if (road && side === -1) guest(game.f, true)
+      // Include the case where the pilot is already lined up, while
+      // Pepper's earlier following route is waiting to try again.
+      game.run(0.36)
+      game.f.pepper.retry = game.f.time + 0.39
+      game.restore()
+      let dropped = false,
+        lowered = false,
+        taken = false,
+        rode = false,
+        away = false
+      for (let i = 0; i < 690; i++) {
+        game.run(dt, () => ({ vehicle: i === 0 || i === 376 }))
+        const { ball, pepper: d, pilot } = game.f
+        if (ball.place === 'flying' && !dropped) {
+          assert.ok(ball.z - pilot.z > 0.71 && gap(ball, pilot) < 0.43)
+          dropped = true
+          game.restore()
+        }
+        if (ball.chase?.scoop) lowered = true
+        if (!taken && ball.place === 'mouth') {
+          assert.ok(dropped && lowered && ball.bounces > 0)
+          assert.ok(gap(ball, d) < 0.55 && Math.abs(ball.z - d.z) < 0.18)
+          taken = true
+        }
+        if (taken || (d.ride && d.ride.stage !== 'approach')) assert.equal(ball.place, 'mouth')
+        if (d.ride?.stage === 'riding' && !rode && pilot.mode === (road ? 'driving' : 'seated')) {
+          rode = true
+          game.restore()
+        }
+        if (rode && !d.ride && pilot.mode === 'walking') away = true
+      }
+      assert.ok(rode && taken && away)
+      game.run(2, (_, i) => ({ action: i === 0 }))
+      assert.equal(game.f.ball.place, 'hand')
+    }
+})
+
+test('a drop while Pepper clears a fence leaves time to land, collect the ball and climb in', () => {
+  for (const road of [true, false])
+    for (const side of [-1, 1]) {
+      const game = shift()
+      const f = game.f,
+        d = f.pepper
+      besideDoor(f, road, side)
+      f.ball.place = 'hand'
+      const at = (width) =>
+        road ? { x: f.truck.x, y: f.truck.y + side * width, z: 0 } : { x: f.x + side * width, y: f.y, z: 0 }
+      const to = at(3.4)
+      d.jump = { from: at(5.9), to, time: 0.05, duration: 0.73 }
+      d.trail = [to]
+      game.restore()
+      game.run(0.32, (_, i) => ({ vehicle: i === 0 }))
+      assert.ok(game.f.pepper.jump && game.f.pepper.z > 0.5)
+      assert.equal(game.f.ball.place, 'flying')
+      game.restore()
+      game.run(5.1)
+      assert.equal(game.f.pepper.ride?.stage, 'riding')
+      assert.equal(game.f.ball.place, 'mouth')
+    }
+})
+
+test('Pepper can round the nose of the chopper to collect the ball and board', () => {
+  const game = shift()
+  besideDoor(game.f, false, 1)
+  Object.assign(game.f.pepper, { x: -2.9, y: 5.64 })
+  game.f.ball.place = 'hand'
+  game.run(8, (_, i) => ({ vehicle: i === 0 }))
+  assert.equal(game.f.pepper.ride?.stage, 'riding')
+  assert.equal(game.f.ball.place, 'mouth')
+})
+
+test('trying a blocked truck door or cancelling the approach keeps the ball in hand', () => {
+  for (const side of [-1, 1]) {
+    const game = shift()
+    besideDoor(game.f, true, side)
+    game.f.ball.place = 'hand'
+    if (side === 1) guest(game.f, true)
+    game.run(dt, () => ({ vehicle: true, walk: { x: 0, y: 0, drop: side === -1 } }))
+    assert.equal(game.f.pilot.mode, 'walking')
+    assert.equal(game.f.ball.place, 'hand')
+    assert.equal(game.f.pepper.ride, undefined)
+  }
+})
+
 for (const road of [true, false])
   for (const side of [-1, 1]) {
     test(
-      'Daisy boards the ' +
+      'Pepper boards the ' +
         (road ? 'pickup' : 'chopper') +
         ' with the pilot entering on the ' +
         (side < 0 ? 'left' : 'right'),
@@ -319,15 +451,16 @@ for (const road of [true, false])
         // Mid-entry saves replay controls from the last firm footing.
         game.restore()
         const stages = new Set()
+        const airborne = { boarding: [], leaving: [] }
         let maximum = 0,
           opened = 0,
           last = 0,
           leapt = false
         for (let i = 0; i < 610; i++) {
-          const { x, y, z } = game.f.daisy
+          const { x, y, z } = game.f.pepper
           game.run(dt, () => ({ vehicle: i === 0 || i === 268 }))
           const f = game.f,
-            d = f.daisy,
+            d = f.pepper,
             r = d.ride
           maximum = Math.max(maximum, Math.hypot(d.x - x, d.y - y, d.z - z))
           if (i >= 268) {
@@ -342,6 +475,7 @@ for (const road of [true, false])
             if (r?.door) assert.equal(r.side, road ? f.truck.side : f.pilot.side)
             if (!r) assert.ok(gap(d, f.pilot) < 1.75)
           }
+          if (r && airborne[r.stage] && seatPose(r).leap > 0.01) airborne[r.stage].push({ x: d.x, y: d.y, z: d.z })
           if (r && !stages.has(r.stage)) {
             stages.add(r.stage)
             game.restore()
@@ -352,7 +486,7 @@ for (const road of [true, false])
             const seat = seatPose(r)
             assert.equal(seat.sit, 1)
             assert.ok(Math.sign(seat.y) === (road ? 1 : -side))
-            const height = (road ? 0.673 : -0.415) - (r.tuck ?? 0) * 0.32
+            const height = (road ? 0.673 : flightSeat.cushion - 1.45) - (r.tuck ?? 0) * 0.32
             assert.ok(Math.abs(seat.z - height) < 0.001)
           }
           if (r?.stage === 'leaving') {
@@ -375,19 +509,21 @@ for (const road of [true, false])
           }
         }
         assert.deepEqual([...stages], ['approach', 'boarding', 'riding', 'leaving'])
+        assertBallistic(airborne.boarding)
+        assertBallistic(airborne.leaving)
         assert.ok(leapt)
         assert.equal(opened, 1)
         assert.equal(last, 0)
         assert.ok(maximum < 0.22)
-        assert.equal(game.f.daisy.ride, undefined)
+        assert.equal(game.f.pepper.ride, undefined)
         assert.equal(payload(game.f, 0), 0)
         assert.equal(game.f.pilot.mode, 'walking')
-        assert.ok(gap(game.f.pilot, game.f.daisy) > 0.93 && gap(game.f.pilot, game.f.daisy) < 1.8)
+        assert.ok(gap(game.f.pilot, game.f.pepper) > 0.93 && gap(game.f.pilot, game.f.pepper) < 1.8)
       },
     )
   }
 
-test('away from Riverside a stop and a second trip leave Daisy aboard until called through the pilot’s door', () => {
+test('away from Riverside a stop and a second trip leave Pepper aboard until called through the pilot’s door', () => {
   for (const road of [false, true])
     for (const side of [-1, 1]) {
       const game = shift()
@@ -400,24 +536,24 @@ test('away from Riverside a stop and a second trip leave Daisy aboard until call
       game.run(5, change)
       game.restore()
       assert.equal(game.f.pilot.mode, 'walking')
-      assert.equal(daisyDoor(game.f), side)
-      const seated = { ...game.f.daisy }
+      assert.equal(pepperDoor(game.f), side)
+      const seated = { ...game.f.pepper }
       game.run(4, change)
       game.run(7, change)
-      const r = game.f.daisy.ride
+      const r = game.f.pepper.ride
       assert.equal(r.stage, 'riding')
       assert.ok(!r.waiting && !r.door)
-      assert.ok(gap(game.f.daisy, seated) < 0.01)
+      assert.ok(gap(game.f.pepper, seated) < 0.01)
       assert.equal(payload(game.f, 0), road ? 0 : 0.25)
-      game.run(0.24, (_, i) => ({ callDaisy: i === 0 }))
-      assert.equal(game.f.daisy.ride.call.side, side)
+      game.run(0.24, (_, i) => ({ callPepper: i === 0 }))
+      assert.equal(game.f.pepper.ride.call.side, side)
       game.restore()
       let jumped = false,
         opened = 0,
         last = 0
       for (let i = 0; i < 260; i++) {
         game.run(dt)
-        const dog = game.f.daisy.ride
+        const dog = game.f.pepper.ride
         if (!dog) break
         if (dog.door && !last) opened++
         last = dog.door
@@ -434,19 +570,19 @@ test('away from Riverside a stop and a second trip leave Daisy aboard until call
       assert.equal(opened, 1)
       assert.equal(last, 0)
       assert.ok(jumped)
-      assert.equal(game.f.daisy.ride, undefined)
-      assert.ok(gap(game.f.daisy, game.f.pilot) < 1.6)
+      assert.equal(game.f.pepper.ride, undefined)
+      assert.ok(gap(game.f.pepper, game.f.pilot) < 1.6)
       game.run(5, change)
-      assert.equal(game.f.daisy.ride.stage, 'riding')
+      assert.equal(game.f.pepper.ride.stage, 'riding')
       // Once she's back aboard, an ordinary return to base needs no call.
       Object.assign(road ? game.f.truck : game.f, road ? { x: -12, y: -0.8 } : { x: 0, y: 0 })
       game.run(4, change)
-      assert.equal(game.f.daisy.ride, undefined)
-      assert.ok(gap(game.f.daisy, game.f.pilot) < 1.6)
+      assert.equal(game.f.pepper.ride, undefined)
+      assert.ok(gap(game.f.pepper, game.f.pilot) < 1.6)
     }
 })
 
-test('returning by the other cockpit door gives Daisy time to stand and cross to the free seat', () => {
+test('returning by the other cockpit door gives Pepper time to stand and cross to the free seat', () => {
   const game = shift()
   const { f } = game
   Object.assign(f, { x: -677, y: 54 })
@@ -454,7 +590,7 @@ test('returning by the other cockpit door gives Daisy time to stand and cross to
   const board = (_, i) => ({ vehicle: !i })
   game.run(5, board)
   game.run(5, board)
-  assert.equal(f.daisy.ride.side, 1)
+  assert.equal(f.pepper.ride.side, 1)
   for (const side of [-1, 1]) {
     const x = f.x + 3.93 * Math.cos(f.yaw) - side * 2.1 * Math.sin(f.yaw)
     const y = f.y + 3.93 * Math.sin(f.yaw) + side * 2.1 * Math.cos(f.yaw)
@@ -462,11 +598,11 @@ test('returning by the other cockpit door gives Daisy time to stand and cross to
   }
   const door = doorway(f, 1)
   game.run(1.74, approach(door.x, door.y, 0.43))
-  assert.equal(daisyDoor(f), 1)
+  assert.equal(pepperDoor(f), 1)
   let crossed = false
   for (let i = 0; i < 240; i++) {
     game.run(dt, () => ({ vehicle: !i }))
-    const r = game.f.daisy.ride
+    const r = game.f.pepper.ride
     assert.equal(r.stage, 'riding')
     const pose = seatPose(r)
     if (Math.abs(pose.y) < 0.1) {
@@ -479,8 +615,8 @@ test('returning by the other cockpit door gives Daisy time to stand and cross to
   assert.ok(crossed)
   assert.equal(game.f.pilot.mode, 'seated')
   assert.equal(game.f.pilot.side, 1)
-  assert.equal(game.f.daisy.ride.side, -1)
-  assert.equal(seatPose(game.f.daisy.ride).sit, 1)
+  assert.equal(game.f.pepper.ride.side, -1)
+  assert.equal(seatPose(game.f.pepper.ride).sit, 1)
 })
 
 test('when the dam building blocks the landing, walk around the nose and call her from the clear door', () => {
@@ -492,10 +628,10 @@ test('when the dam building blocks the landing, walk around the nose and call he
   const x = -666.66,
     y = 50.24
   Object.assign(f, { x, y })
-  game.run(4.7, (_, i) => ({ vehicle: i === 0, callDaisy: i === 207 }))
+  game.run(4.7, (_, i) => ({ vehicle: i === 0, callPepper: i === 207 }))
   assert.match(f.pilot.feedback, /other door/)
-  assert.equal(f.daisy.ride.stage, 'riding')
-  assert.equal(f.daisy.ride.door, 0)
+  assert.equal(f.pepper.ride.stage, 'riding')
+  assert.equal(f.pepper.ride.door, 0)
   for (const [dx, dy] of [
     [1.57, -3.73],
     [-1.52, -3.73],
@@ -504,13 +640,13 @@ test('when the dam building blocks the landing, walk around the nose and call he
     game.run(2.42, approach(x + dx, y + dy, 0.38))
     game.run(0.35)
   }
-  assert.equal(daisyDoor(f), -1)
-  game.run(4, (_, i) => ({ callDaisy: i === 0 }))
-  assert.equal(f.daisy.ride, undefined)
-  assert.ok(f.daisy.x < x - 1.45 && gap(f.daisy, f.pilot) < 1.7)
+  assert.equal(pepperDoor(f), -1)
+  game.run(4, (_, i) => ({ callPepper: i === 0 }))
+  assert.equal(f.pepper.ride, undefined)
+  assert.ok(f.pepper.x < x - 1.45 && gap(f.pepper, f.pilot) < 1.7)
 })
 
-test('one door opens once, Daisy jumps onto the near cushion and clears it before the pilot sits', () => {
+test('one door opens once, Pepper jumps onto the near cushion and clears it before the pilot sits', () => {
   for (const road of [false, true])
     for (const side of [-1, 1]) {
       const game = shift()
@@ -526,7 +662,7 @@ test('one door opens once, Daisy jumps onto the near cushion and clears it befor
         game.run(dt, () => ({ vehicle: i === 0 }))
         const f = game.f,
           p = f.pilot,
-          r = f.daisy.ride
+          r = f.pepper.ride
         const user = road
           ? (cabVisit(f)?.open ?? 0)
           : p.mode === 'entering'
@@ -540,7 +676,7 @@ test('one door opens once, Daisy jumps onto the near cushion and clears it befor
         if (!follows) assert.equal(r.door, 0)
         if (r.stage === 'approach') {
           const b = road ? f.truck : f
-          assert.ok(gap(b, f.daisy) < 3.25)
+          assert.ok(gap(b, f.pepper) < 3.25)
           continue
         }
         const pose = seatPose(r)
@@ -567,16 +703,16 @@ test('one door opens once, Daisy jumps onto the near cushion and clears it befor
       assert.ok(passed && landed)
       assert.equal(crossed, !follows)
       assert.equal(game.f.pilot.mode, road ? 'driving' : 'seated')
-      assert.equal(game.f.daisy.ride.side, road ? 1 : -side)
+      assert.equal(game.f.pepper.ride.side, road ? 1 : -side)
     }
 })
 
-test('if the pilot stops in her landing spot Daisy waits before jumping through the shared door', () => {
+test('if the pilot stops in her landing spot Pepper waits before jumping through the shared door', () => {
   for (const road of [false, true]) {
     const game = shift(),
       f = game.f,
       p = f.pilot,
-      d = f.daisy
+      d = f.pepper
     besideDoor(f, road)
     game.run(5, (_, i) => ({ vehicle: !i }))
     const r = d.ride
@@ -591,7 +727,7 @@ test('if the pilot stops in her landing spot Daisy waits before jumping through 
     const elapse = (seconds) => {
       for (let i = 0; i < seconds / dt; i++) {
         f.time += dt
-        updateDaisy(f, dt)
+        updatePepper(f, dt)
       }
     }
     elapse(0.75)
@@ -612,7 +748,7 @@ test('if the pilot stops in her landing spot Daisy waits before jumping through 
   }
 })
 
-test('on the Riverside cut bank Daisy uses the dry exit and scooches across on re-entry', () => {
+test('on the Riverside cut bank Pepper uses the dry exit and scooches across on re-entry', () => {
   const game = shift()
   const { f } = game
   besideDoor(f, false)
@@ -620,8 +756,8 @@ test('on the Riverside cut bank Daisy uses the dry exit and scooches across on r
   const x = 5.5,
     y = (-11 * Math.sqrt(3)) / 2
   Object.assign(f, { x, y, z: walkingHeight(x, y, 0), yaw: 0 })
-  updateDaisy(f, dt)
-  const r = f.daisy.ride
+  updatePepper(f, dt)
+  const r = f.pepper.ride
   assert.equal(r.side, -f.pilot.side)
   game.run(0.5, (_, i) => ({ vehicle: !i }))
   assert.equal(f.pilot.side, r.side)
@@ -631,19 +767,19 @@ test('on the Riverside cut bank Daisy uses the dry exit and scooches across on r
   assert.equal(r.side, f.pilot.side)
   game.run(1.6)
   assert.equal(f.pilot.mode, 'walking')
-  assert.equal(f.daisy.ride, undefined)
-  assert.ok(gap(f.daisy, f.pilot) < 1.65)
-  assert.ok(f.daisy.z > waterLevel(f.daisy.x))
+  assert.equal(f.pepper.ride, undefined)
+  assert.ok(gap(f.pepper, f.pilot) < 1.65)
+  assert.ok(f.pepper.z > waterLevel(f.pepper.x))
   let between = false
   game.run(4.3, (_, i) => {
-    const back = f.daisy.ride
+    const back = f.pepper.ride
     if (back?.stage === 'boarding' && Math.abs(seatPose(back).y) < 0.1) between = true
     return { vehicle: !i }
   })
   assert.ok(between)
   assert.equal(f.pilot.mode, 'seated')
-  assert.equal(f.daisy.ride.side, -f.pilot.side)
-  assert.ok(!f.daisy.ride.waiting && !f.daisy.ride.door)
+  assert.equal(f.pepper.ride.side, -f.pilot.side)
+  assert.ok(!f.pepper.ride.waiting && !f.pepper.ride.door)
 })
 
 test('driving from the passenger side waits for the shared door to latch even with immediate throttle', () => {
@@ -655,14 +791,14 @@ test('driving from the passenger side waits for the shared door to latch even wi
   game.run(6, (world, i) => {
     const go = pressed
     if (world.pilot.mode === 'driving' && world.truck.ready) pressed = true
-    if (go && world.daisy.ride?.stage !== 'riding') {
+    if (go && world.pepper.ride?.stage !== 'riding') {
       assert.equal(world.truck.speed, 0)
       held++
     }
     return { vehicle: i === 0, walk: { x: 0, y: 0, throttle: go ? 1 : 0 } }
   })
   assert.ok(held > 2)
-  assert.equal(f.daisy.ride.stage, 'riding')
+  assert.equal(f.pepper.ride.stage, 'riding')
   assert.ok(f.truck.speed > 3)
 })
 
@@ -670,15 +806,15 @@ test('the pilot holds the shared door for a late arrival even with the rotor run
   const game = shift(),
     f = game.f
   besideDoor(f, false)
-  Object.assign(f.daisy, { x: -3.74, y: 6.48 })
+  Object.assign(f.pepper, { x: -3.74, y: 6.48 })
   f.engine.stage = 'running'
   f.engine.turbine = f.rpm = 1
   let held = 0,
     pressed = false
   game.run(5.5, (world, i) => {
-    const boarding = world.pilot.mode === 'entering' && world.daisy.ride?.stage !== 'riding'
+    const boarding = world.pilot.mode === 'entering' && world.pepper.ride?.stage !== 'riding'
     const waiting =
-      boarding && world.daisy.ride?.stage === 'approach' && frontDoor(crossingTime - world.pilot.clock) === 1
+      boarding && world.pepper.ride?.stage === 'approach' && frontDoor(crossingTime - world.pilot.clock) === 1
     const turnBack = waiting && !pressed
     if (boarding) {
       assert.ok(world.grounded)
@@ -688,16 +824,16 @@ test('the pilot holds the shared door for a late arrival even with the rotor run
       pressed = true
       held++
     }
-    if (world.pilot.mode === 'seated') assert.equal(world.daisy.ride.stage, 'riding')
+    if (world.pilot.mode === 'seated') assert.equal(world.pepper.ride.stage, 'riding')
     return { vehicle: i === 0 || turnBack, collectiveTarget: 1 }
   })
   assert.ok(held > 12)
-  assert.equal(f.daisy.ride.stage, 'riding')
-  assert.equal(f.daisy.ride.door, 0)
+  assert.equal(f.pepper.ride.stage, 'riding')
+  assert.equal(f.pepper.ride.door, 0)
   assert.ok(!f.grounded && f.z > 0.6)
 })
 
-test('a passenger claims the truck bench first, while a rear cabin fare can fly with Daisy', () => {
+test('Pepper rides between the pilot and a pickup fare, or up front with a rear cabin fare', () => {
   for (const road of [true, false]) {
     const game = shift()
     besideDoor(game.f, road)
@@ -707,24 +843,72 @@ test('a passenger claims the truck bench first, while a rear cabin fare can fly 
     assert.equal(payload(game.f, 0), road ? 0 : 1.25)
     assert.equal(game.f.pilot.mode, road ? 'driving' : 'seated')
     if (road) {
-      assert.match(game.f.pilot.feedback, /Daisy will wait/)
-      const at = { ...game.f.daisy }
+      assert.equal(game.f.pepper.ride.stage, 'riding')
+      assert.ok(Math.abs(seatPose(game.f.pepper.ride).y) < 0.02)
+      const at = { ...game.f.pepper }
       game.run(2.22, () => ({ walk: { x: 0, y: 0, throttle: 0.65 } }))
-      assert.equal(game.f.daisy.ride, undefined)
-      assert.ok(gap(at, game.f.daisy) < 0.2)
-      assert.ok(gap(at, game.f.truck) > 5)
+      assert.ok(gap(at, game.f.pepper) > 5)
+      assert.ok(gap(game.f.pepper, game.f.truck) < 0.26)
+      assert.equal(game.f.rider.person.profile.id, 'bo')
+      assert.equal(game.f.pepper.ride.door, 0)
     } else {
-      assert.equal(game.f.daisy.ride.stage, 'riding')
+      assert.equal(game.f.pepper.ride.stage, 'riding')
       const f = game.f
       f.grounded = false
       f.z = 18
       Object.assign(f.pilot, { mode: 'exiting', rappel: { top: 19 } })
       // Stepping onto a line in midair must not open the other door.
-      for (let i = 0; i < 240; i++) updateDaisy(f, dt)
-      assert.equal(f.daisy.ride.side, -f.pilot.side)
-      assert.equal(f.daisy.ride.stage, 'riding')
-      assert.equal(f.daisy.ride.door, 0)
-      assert.ok(f.daisy.z > 18)
+      for (let i = 0; i < 240; i++) updatePepper(f, dt)
+      assert.equal(f.pepper.ride.side, -f.pilot.side)
+      assert.equal(f.pepper.ride.stage, 'riding')
+      assert.equal(f.pepper.ride.door, 0)
+      assert.ok(f.pepper.z > 18)
     }
   }
+})
+
+test('away from base Pepper stays inside, gives the passenger room and takes the window back after they exit', () => {
+  const game = shift()
+  Object.assign(game.f.truck, { x: 363, y: 94, c: 1, s: 0 })
+  besideDoor(game.f, true)
+  const change = (_, i) => ({ vehicle: !i })
+  game.run(5, change)
+  game.run(5, change)
+  const seat = () => seatPose(game.f.pepper.ride)
+  const window = seat().y
+  assert.ok(window > 0.35)
+  guest(game.f, true)
+  game.run(0.36)
+  assert.ok(seat().y > 0.1 && seat().y < window - 0.1)
+  assert.ok(seat().speed > 0 && seat().sit < 1)
+  game.restore()
+  game.run(1)
+  assert.ok(Math.abs(seat().y) < 0.02)
+  assert.equal(pepperDoor(game.f), -1)
+  const { pilot, truck } = game.f
+  Object.assign(pilot, truckStep(truck, 1))
+  assert.equal(pepperDoor(game.f), 0)
+  Object.assign(pilot, truckStep(truck, -1))
+  stand(pilot)
+  game.run(4, change)
+  assert.equal(game.f.pilot.mode, 'driving')
+  let last = seat().y,
+    leaving = false,
+    moving = false
+  game.run(8, (f, i) => {
+    assert.equal(f.pepper.ride.stage, 'riding')
+    assert.equal(f.pepper.ride.door, 0)
+    if (f.rider?.mode === 'leaving') {
+      leaving = true
+      assert.ok(Math.abs(seat().y) < 0.02)
+    }
+    const next = seat().y
+    assert.ok(next >= last && next - last < 0.03)
+    moving ||= next > last
+    last = next
+    return change(f, i)
+  })
+  assert.ok(leaving && moving)
+  assert.equal(seat().y, window)
+  assert.equal(seat().sit, 1)
 })

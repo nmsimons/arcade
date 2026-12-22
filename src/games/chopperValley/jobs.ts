@@ -1,5 +1,5 @@
-import { cargoHint, dropRadius, generator, rigFloor, rigRadius } from './tether.ts'
-import { admit, inTreatment, onDuty, treatmentCot } from './admission.ts'
+import { cargoHint, generator } from './tether.ts'
+import { admit, cot, entrance, inTreatment, onDuty, treatmentCot } from './admission.ts'
 import type { Goal } from './goals.ts'
 import { carriedToHospital } from './carry.ts'
 import { rescueStart, rescueGoal, rescueTask, updateRescue } from './rescue.ts'
@@ -13,11 +13,11 @@ import { brief } from './story/brief.ts'
 import { pads } from './valley.ts'
 import { dam } from './lake.ts'
 import { people } from './residents.ts'
-import { mainStreet, neighbours, riverside } from './district.ts'
+import { mainStreet, neighbours, onForecourt, riverside } from './district.ts'
 import { begin, journeyFloor, pause, trail } from './errands.ts'
 import { collection, filterBench } from './consignments.ts'
 import { towerLadder } from './lookout.ts'
-import { parcels, type Parcel } from './supplies.ts'
+import { liftedAt, parcels, stowedAt, transferDuration, type Parcel } from './supplies.ts'
 import { crown, descent, northBank } from './summit.ts'
 import { handleMark, pickupVehicle, slider } from './boarding.ts'
 import { stand } from './footwork.ts'
@@ -305,11 +305,18 @@ function taskFor(f: WorkingFlight, id: string) {
   return passenger?.profile.id === id ? passenger : f.staff.find((a) => a.profile.id === id)
 }
 
+// The east end of the hospital forecourt is beyond the shared pad's
+// drop-off radius. Someone getting out there is already at the door.
+function atDropoff(p: Spot, task: Extract<BookingInfo, { kind: 'passenger' }>, radius = 19) {
+  return inRange(p, site(task.to), radius) ||
+    (!!task.call && !!task.injury && onForecourt(p.x, p.y) && Math.abs(p.z - entrance.z) < .42)
+}
+
 export function atPassengerStop(f: Flight, person: Person) {
   return f.day?.jobs.some(job => {
     const task = order(job)
     return !job.paid && job.aboard && task.kind === 'passenger' && task.client === person.profile.id &&
-      !task.sights?.[job.visits] && inRange(person, site(task.to), 19)
+      !task.sights?.[job.visits] && atDropoff(person, task)
   })
 }
 
@@ -336,7 +343,7 @@ export function checkJobs(f: WorkingFlight) {
           const { x, y, z, yaw } = f.pilot
           Object.assign(f.carry.person, { x, y, z, yaw })
         }
-        if (job.aboard && inRange(f.pilot, site(task.to), 19)) carriedToHospital(f, job.rescue)
+        if (job.aboard && atDropoff(f.pilot, task)) carriedToHospital(f, job.rescue)
         continue
       }
       const guest = taskFor(f, task.client)
@@ -367,7 +374,7 @@ export function checkJobs(f: WorkingFlight) {
       // The fee is earned only after a trip and both boots have left the vehicle. A flyover or a pilot arriving alone fails.
       if (!job.aboard || rider?.person === guest) continue
       const r = job.rescue
-      if (r?.stage !== 'treated' && !inRange(guest, site(task.to), 19)) continue
+      if (r?.stage !== 'treated' && !atDropoff(guest, task)) continue
       if (r && guest.injury && r.stage !== 'treated') {
         if (r.stage === 'pickup') {
           r.stage = 'escort'
@@ -511,8 +518,10 @@ export function jobHint(f: WorkingFlight, job: Booking): string {
     if (rider.mode === 'boarding') return first + ' is boarding · Use the driver’s door'
     if (rider.mode !== 'riding' || rider.getOut) return 'Give ' + first + ' room to step out'
     if (p.mode !== 'driving') return first + ' is in the pickup · Get in on the left'
-    if (job.aboard && !task.sights?.[job.visits] && inRange(f.truck, site(task.to), 14))
+    if (job.aboard && !task.sights?.[job.visits] && atDropoff(f.truck, task, 14))
       return 'Park and step out to drop off ' + first
+    if (task.call && task.injury && distance(f.truck, entrance) < 50)
+      return 'Drive ' + first + ' to the covered hospital entrance'
     return distance(f.truck, f) < 16
       ? 'Park and step out · ' + first + ' will change to the helicopter'
       : 'Drive ' + first + ' to the helicopter · Park with the right side clear'
@@ -546,7 +555,9 @@ export function jobHint(f: WorkingFlight, job: Booking): string {
   return p.mode === 'seated' ? 'Step out to let ' + first + ' off' : 'Open the ' + door + ' for ' + first
 }
 
-export function waypoint(f: WorkingFlight): (Spot & { label: string; bearing?: boolean; height?: number; radius?: number }) | undefined {
+type Waypoint = Spot & Pick<Goal, 'subject' | 'drop' | 'door'> & { label: string; bearing?: boolean; height?: number; vehicle?: boolean }
+
+export function waypoint(f: WorkingFlight): Waypoint | undefined {
   const { day, kit, pilot, truck } = f
   if (day.dusk !== null) return { ...neighbours.pilot.lot, label: 'Home' }
   if (day.finished != null) return { ...site('Riverside'), label: 'Base' }
@@ -559,40 +570,48 @@ export function waypoint(f: WorkingFlight): (Spot & { label: string; bearing?: b
     if (kit.place === 'ground') {
       if (kit.shelf && !f.rooms?.contains(kit.x, kit.y, kit.z))
         return { ...collection(task.parcel, task.from).entrance, label: parcels[task.parcel].label }
-      return { x: kit.x, y: kit.y, z: kit.z, height: kit.shelf + 0.38, label: parcels[task.parcel].label }
+      return { x: kit.x, y: kit.y, z: kit.z, subject: kit, label: parcels[task.parcel].label }
     }
     if ('bench' in task && task.bench && kit.place === 'hands' && f.rooms?.cut?.lot === task.porch.lot) {
       const bench = filterBench()
-      return { ...bench, height: bench.shelf, label: 'Bench' }
+      return { ...bench, height: bench.shelf, drop: { parcel: task.parcel, yaw: bench.yaw }, label: 'Bench' }
     }
     if ('drop' in task) {
-      if (kit.place === 'truck' && pilot.mode === 'driving') return { x: f.x, y: f.y, z: f.z, height: 3.4, label: 'Heli' }
-      if (kit.place === 'hands' && distance(pilot, target) < 66) return { ...target, radius: deliveryRadius, label: task.drop.label }
+      if (kit.place === 'truck' && pilot.mode === 'driving') return { x: f.x, y: f.y, z: f.z, vehicle: true, label: 'Heli' }
+      if (kit.place === 'hands' && distance(pilot, target) < 66)
+        return { ...target, drop: { parcel: task.parcel, yaw: Math.PI / 2 }, label: task.drop.label }
     }
-    const tailgate = { x: truck.x - 2.9 * truck.c, y: truck.y - 2.9 * truck.s, z: truck.z, height: 1.1, label: 'Truck' }
-    if (kit.place === 'hands' || pilot.mode === 'driving') {
-      if (distance(pilot, target) < 64 || kit.place === 'truck')
-        return { ...target, radius: 'bench' in task && task.bench ? 0 : deliveryRadius, label: 'Door' }
+    const tailgate = { x: truck.x - 2.9 * truck.c, y: truck.y - 2.9 * truck.s, z: truck.z, vehicle: true, label: 'Truck' }
+    const delivering = kit.place === 'hands' && distance(pilot, target) < 64
+    const driving = kit.place === 'truck' && pilot.mode === 'driving'
+    if ('porch' in task && (delivering || driving)) {
+      const door = task.porch.lot
+      if (task.bench || pilot.mode === 'driving') return { ...target, door, label: 'Door' }
+      return { ...target, drop: { parcel: task.parcel, yaw: door.turn - Math.PI / 2 }, label: 'Door' }
+    }
+    if (kit.place === 'hands') {
       if (distance(pilot, truck) < distance(pilot, f) && !('drop' in task && distance(f, truck) < 22))
         return tailgate
     }
-    if (kit.place === 'truck') return tailgate
+    if (kit.place === 'truck') return { ...tailgate, subject: kit, label: parcels[task.parcel].label, vehicle: false }
   } else if (task.kind === 'sling') {
     const q = f.cargo!
-    if (!q.line && distance(pilot, q) < 35) return { x: q.x, y: q.y, z: q.z, height: 2.4, label: 'Generator' }
+    if (!q.line && distance(pilot, q) < 35) return { x: q.x, y: q.y, z: q.z, subject: q, label: 'Generator' }
   } else if (f.rider?.person.profile.id === task.client) {
     if (f.rider.truck && pilot.mode !== 'driving')
-      return { x: truck.x + 1.5 * truck.s, y: truck.y - 1.5 * truck.c, z: truck.z, label: 'Driver' }
+      return { x: truck.x + 1.5 * truck.s, y: truck.y - 1.5 * truck.c, z: truck.z, vehicle: true, label: 'Driver' }
+    if (f.rider.truck && task.call && task.injury && distance(truck, entrance) < 50)
+      return { ...entrance, door: riverside.surgery.lot, label: 'Hospital' }
     if (!f.rider.truck && (f.rider.mode !== 'riding' || inRange(f, site(task.to), 17)))
-      return { ...handleMark(f, f.rider.side), z: f.z, height: 1.1, label: 'Door' }
+      return { ...handleMark(f, f.rider.side), z: f.z, vehicle: true, label: 'Door' }
   } else {
     const guest = taskFor(f, task.client)
     if (guest && job.rescue && job.rescue.stage !== 'pickup') return rescueGoal(f, job.rescue, guest)
     if (guest && (job.aboard || distance(guest, pilot) < 47 || pilot.mode === 'driving')) {
-      return { x: guest.x, y: guest.y, z: guest.z, height: 1.9, label: client(job).name.split(' ')[0] }
+      return { x: guest.x, y: guest.y, z: guest.z, subject: guest, label: client(job).name.split(' ')[0] }
     }
   }
-  return { x: f.x, y: f.y, z: f.z, height: 3.4, label: 'Heli' }
+  return { x: f.x, y: f.y, z: f.z, vehicle: true, label: 'Heli' }
 }
 
 // Follow the same leg as the chart in flight and the same interaction
@@ -600,28 +619,47 @@ export function waypoint(f: WorkingFlight): (Spot & { label: string; bearing?: b
 export function jobGoal(f: WorkingFlight, stop: Spot, via?: Spot): Goal | undefined {
   const { pilot, day, cargo } = f
   const job = day.jobs[day.selected]
-  if (!job || job.offer || day.dusk !== null || (job.paid && day.finished == null)) return
+  if (!job || job.offer || f.conversation || day.dusk !== null || (job.paid && day.finished == null)) return
   if (pilot.mode === 'seated') {
-    if (via) return { site: via, radius: 18, floor: 12 }
+    if (via) return { site: via, radius: 18, floor: 12, flyover: true }
     if (!job.paid) {
       const task = order(job)
       if (task.kind === 'sling' && cargo && !cargo.delivered) {
         return cargo.line || !cargo.grounded
-          ? { site: cargo.to, radius: dropRadius }
-          : { site: cargo, radius: rigRadius, floor: rigFloor }
+          ? { site: cargo.to, radius: 0, drop: { parcel: 'generator', yaw: 0 } }
+          : { site: cargo, radius: 0, subject: cargo }
       }
       if (task.kind === 'passenger' && f.rider?.person.profile.id === task.client && task.sights?.[job.visits])
-        return { site: stop, radius: sightRadius, floor: sightFloor }
+        return { site: stop, radius: sightRadius, floor: sightFloor, flyover: true }
     }
     return { site: stop, radius: 6, terrain: stop === summitFix || stop === northBank ? f.ground : undefined }
   }
-  if ((pilot.mode !== 'walking' && pilot.mode !== 'driving') || pilot.rappel || f.kit.transfer || f.hose.place !== 'pump') return
+  if ((pilot.mode !== 'walking' && pilot.mode !== 'driving') || f.hose.place !== 'pump') return
+  if (pilot.rappel)
+    return cargo && !cargo.line && !cargo.delivered && order(job).kind === 'sling'
+      ? { site: cargo, radius: 0, subject: cargo } : undefined
+  const t = f.kit.transfer
+  if (t) {
+    // The approach and reach can take a full second. The outline stays
+    // on the parcel until the hands actually lift it off its support.
+    const lift = t.action === 'pick' ? liftedAt :
+      t.action === 'take' || t.action === 'unload' ? transferDuration(t) - stowedAt : 0
+    if (t.time < lift && order(job).kind === 'freight') return { site: f.kit, radius: 0, subject: f.kit }
+    return
+  }
+  if (job.rescue?.stage === 'rig' || job.rescue?.stage === 'descent') return
   const point = waypoint(f)
   if (!point?.label || point.bearing) return
+  const person = point.subject && f.staff.find(a => a === point.subject)
+  const door = point.door ?? person?.trip?.inside
+  if (door && !f.rooms?.showing) return { site: point, radius: 0, door }
   if (f.rooms?.showing) {
     if (job.rescue && f.rooms.cut?.lot === riverside.surgery.lot && (job.rescue.stage === 'ward' || f.carry))
-      return { site: treatmentCot, radius: 0, floor: 0.7 }
+      return { site: treatmentCot, radius: 0, subject: cot }
     if (!f.rooms.contains(point.x, point.y, point.z)) return
   }
-  return { site: point, radius: point.radius ?? 0, floor: point.height }
+  // Directions to a vehicle, bridge or shore are navigation, never a
+  // floating marker. A drop or pickup marks the work itself.
+  if (point.subject) return { site: point, radius: 0, subject: point.subject }
+  if (point.drop) return { site: point, radius: 0, floor: point.height, drop: point.drop }
 }

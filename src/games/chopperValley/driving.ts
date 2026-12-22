@@ -1,5 +1,7 @@
 import { ease } from './gait.ts'
 
+export const oneMph = 0.44704 // metres per second
+
 // Local X is forward. Axles are measured from the model origin, with the
 // timber lorry pivoting midway between the two rear axles.
 const car = {
@@ -15,7 +17,7 @@ const car = {
 export const chassis = {
   car,
   sedan: car,
-  pickup: { ...car, rear: 1.386, front: 1.407, halfTrack: 0.795, top: 100 / 3.6, lock: 0.71 },
+  pickup: { ...car, rear: 1.386, front: 1.407, halfTrack: 0.795, top: 60 * oneMph, lock: 0.71 },
   ambulance: {
     rear: 1.797,
     halfTrack: 0.903,
@@ -144,7 +146,7 @@ export function drive(d: Drive, kind: RoadKind, input: DriveInput, dt: number, c
   // Carry lateral speed into the handling model even when the nose is
   // well across the road. Otherwise a deep slide feels like parking.
   const pace = kind === 'pickup' ? Math.hypot(v, d.slide) : 0
-  if (kind === 'pickup' && d.speed > 0) {
+  if (kind === 'pickup') {
     // Limit road speed without changing the direction of a slide.
     const nextPace = Math.hypot(d.speed, d.slide)
     if (nextPace > spec.top) {

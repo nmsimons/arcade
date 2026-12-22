@@ -1,4 +1,4 @@
-import { admit, entrance } from '../admission.ts'
+import { admit, checkIn, entrance } from '../admission.ts'
 import { startConversation } from '../conversation.ts'
 import { settle } from '../daybook.ts'
 import { bedsideActivity, heading, stageWork } from '../dailyLife.ts'
@@ -98,7 +98,7 @@ function treatment(f: WorkingFlight, actor: Person, id: string) {
   const job = f.day.jobs.find((j) => j.id === id)!
   const r = job.rescue!
   if (!actor.injury) {
-    Object.assign(actor, { x: -84.55, y: 49.75, z: 0 })
+    Object.assign(actor, { x: checkIn.x - 1.35, y: checkIn.y - .63, z: 0 })
     admit(f, r, actor, story.missions[id].arrival)
   } else {
     Object.assign(actor, entrance, { trip: undefined })

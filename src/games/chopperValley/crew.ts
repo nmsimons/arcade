@@ -2,6 +2,10 @@ import { partnerPose } from './rescueRope.ts'
 import { drawDog } from './dogs.ts'
 import { restingPose } from './carryPose.ts'
 import { drawProp, workingPose, type HandProp } from './chores.ts'
+import { drawBallHand, drawBallTray, looseBall } from './ballPose.ts'
+import { ballTray } from './ball.ts'
+import { drawRipples } from './swim.ts'
+import { waterLevel } from './lake.ts'
 import type { Cord } from './cord.ts'
 import { gymRopes, hangingLines, swingLine } from './swing.ts'
 import { pads, signalMast, type ContactPlane } from './valley.ts'
@@ -246,7 +250,8 @@ function uniform(jacket: number, i: number, far: boolean, outfit: Outfit, bandag
 // There the soles move independently between the pavement and the tread.
 export type BoardingPose = {
   injury?: Injury
-  prop?: HandProp
+  prop?: HandProp | 'ball'
+  ballFingers?: number
   propSide?: number
   gait?: ReturnType<typeof patrol> | ReturnType<typeof pilotPose>['gait']
   foot?: (side: number) => NonNullable<Parameters<typeof plant>[4]>
@@ -269,6 +274,7 @@ export type BoardingPose = {
   roll?: number
   palm?: number
   glance?: number
+  focus?: number
   duck: number
   reach: number
 }
@@ -447,7 +453,8 @@ function worker(
   } else m.stamp(kit.vest)
   // The gaze leads a change of direction. Keep the head quieter than the
   // shoulders as the torso turns back against the pelvis.
-  const scan = pose?.look === undefined ? ease(1.35 * Math.sin(time * 0.98)) * Math.sin(time * 0.47) : 0
+  const focus = pose?.focus ?? (pose?.look === undefined ? 0 : 1)
+  const scan = focus < 1 ? (1 - focus) * ease(1.35 * Math.sin(time * 0.98)) * Math.sin(time * 0.47) : 0
   const turnHead =
     lead +
     0.28 * scan * (action ? 1 - walk : 1) +
@@ -752,8 +759,11 @@ function worker(
         root[2] + arm.joint[1] / 10,
       ]
       const hand: Point = [root[0] + arm.end[0] / 10, root[1] + arm.endDepth! / 10, root[2] + arm.end[1] / 10]
-      if (!far && side === (pose.propSide ?? -1) && pose.prop && !sling && !temple && weight > 0.43)
-        drawProp(m, pose.prop, hand, place, side)
+      if (!far && side === (pose.propSide ?? -1) && !sling && !temple) {
+        if (pose.prop === 'ball') drawBallHand(m, hand, bent, place, true, weight)
+        else if (pose.ballFingers) drawBallHand(m, hand, bent, place, false, weight, pose.ballFingers)
+        else if (pose.prop && weight > 0.43) drawProp(m, pose.prop, hand, place, side)
+      }
       const wristGap = 0.16 + 0.105 * flare * weight
       const cuff: Point = [
         hand[0] + (bent[0] - hand[0]) * wristGap,
@@ -795,6 +805,9 @@ function worker(
         )
       }
       m.stamp(kit.hand)
+      // A tennis ball rides the ordinary swinging glove. Carrying it
+      // never asks the arm solver for a different pose.
+      if (side < 0 && pose?.prop === 'ball') drawBallHand(m, hand, elbow, place, true)
     }
   }
 }
@@ -906,13 +919,14 @@ export function activity(m: Mesh, f: Flight, wind: number, view?: View, roomsOnl
       undefined,
       person.injury,
     )
+    if (m instanceof LiveMesh) m.markSubject(person, start)
     // A wall between the camera and the pilot fades with its contents.
     if (doorway && m instanceof LiveMesh) m.part(start, j!.inside, m.length)
   }
   m.pixelsPerMetre = density
   m.material = 0
   m.transform = (p) => p
-  const d = f.daisy
+  const d = f.pepper
   if (d && (!d.ride || d.ride.stage === 'approach') &&
       (!roomsOnly || f.rooms?.contains(d.x, d.y, d.z, level)) &&
       (!view || inFrame(view, d.x, d.y, d.z + 0.43, 1.4))) {
@@ -921,13 +935,23 @@ export function activity(m: Mesh, f: Flight, wind: number, view?: View, roomsOnl
     m.pixelsPerMetre = density
   }
   if (roomsOnly) return
+  const b=f.ball
+  if (b && b.ripples.length && m instanceof LiveMesh) drawRipples(m,b.ripples,waterLevel(b.ripples[0].x))
+  if (b && (b.place==='ground'||b.place==='flying') && (!view || inFrame(view,b.x,b.y,b.z,.17))) looseBall(m,b)
+  if (b) {
+    if (!view || inFrame(view,ballTray.x,ballTray.y,ballTray.z,.35)) drawBallTray(m,b)
+    for (const ball of b.strays) if (!view || inFrame(view,ball.x,ball.y,ball.z,.17)) looseBall(m,ball)
+  }
   if (f.dog && (!view || inFrame(view, f.dog.x, f.dog.y, f.dog.z + 0.43, 1.42))) {
     if (view) m.pixelsPerMetre = density * localScale(view, f.dog.x, f.dog.y, f.dog.z)
     drawDog(m, f, f.dog)
     m.pixelsPerMetre = density
   }
-  if (f.day?.jobs.some(job=>job.rescue?.call==='woods') && (!view || inFrame(view,lastSeen.x,lastSeen.y,0,2)))
+  if (f.day?.jobs.some(job=>job.rescue?.call==='woods') && (!view || inFrame(view,lastSeen.x,lastSeen.y,0,2))) {
+    const start = m instanceof LiveMesh ? m.length : 0
     m.stamp(fieldPack ??= pack())
+    if (m instanceof LiveMesh) m.markSubject(lastSeen, start)
+  }
   yardLines(m, f, view)
   if (!view || inFrame(view, signalMast.x, signalMast.y, signalMast.h-1, 4)) windsock(m,wind,f.time)
 }

@@ -60,8 +60,8 @@ export function brief(m: Mission) {
     cove: 'Look for ' + name + ' by the cabin southeast of the landing at South cove.',
   }
   const handoff = m.injury
-    ? 'Take them to Sal in Treatment at Riverside hospital.'
-    : 'Take them to Sal on the hospital pad at Riverside.'
+    ? 'Land at Riverside and take them across the lane to Sal in Treatment.'
+    : 'Sal will meet you at the Riverside pad.'
   const clue = m.clue?.trim().replace(/[.!?]+$/, '')
   const injury = m.injury && injuryLabel(m.injury)
   const described = injury && clue && new RegExp('\\b' + injury.replace(' injury', '') + '\\b', 'i').test(clue)

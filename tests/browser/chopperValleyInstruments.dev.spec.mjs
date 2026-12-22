@@ -1,10 +1,43 @@
 import { test, expect } from './helpers/test.mjs'
 
-test('the airborne readout leaves terrain visible between the scale and both readings', async ({ page }) => {
+test.beforeEach(async ({ page }) => {
   await page.route('**/flight-instruments', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<canvas width="800" height="500"></canvas>' }),
   )
   await page.goto('/flight-instruments')
+})
+
+test('the pickup reads ground speed in mph up to 60, including slides and reverse', async ({ page }) => {
+  const readings = await page.evaluate(async () => {
+    const { initialFlight } = await import('/src/games/chopperValley/flight.ts')
+    const { framing } = await import('/src/games/chopperValley/view.ts')
+    const { instruments } = await import('/src/games/chopperValley/hud.ts')
+    const f = initialFlight()
+    Object.assign(f.pilot, { mode: 'driving', focus: 1 })
+    const c = document.querySelector('canvas').getContext('2d')
+    const labels = []
+    const draw = c.fillText.bind(c)
+    c.fillText = (text, ...args) => {
+      labels.push(text)
+      draw(text, ...args)
+    }
+    function gauge(speed, slide, gear) {
+      Object.assign(f.truck, { ready: true, speed, slide, gear, pace: Math.hypot(speed, slide) })
+      labels.length = 0
+      instruments(c, f, framing(f, 0, 800, 500, false, false), 0, '', -1)
+      return labels.slice(0, 3)
+    }
+    return [gauge(13.4112, 0, 2), gauge(12, -16, 3), gauge(-5, 0, -1), gauge(27.78, 0, 3)]
+  })
+  expect(readings).toEqual([
+    ['D2', '30', 'mph'],
+    ['D3', '45', 'mph'],
+    ['R', '11', 'mph'],
+    ['D3', '60', 'mph'],
+  ])
+})
+
+test('the airborne readout leaves terrain visible between the scale and both readings', async ({ page }) => {
   const samples = await page.evaluate(async () => {
     const { initialFlight } = await import('/src/games/chopperValley/flight.ts')
     const { framing } = await import('/src/games/chopperValley/view.ts')

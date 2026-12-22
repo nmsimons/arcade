@@ -1,6 +1,6 @@
 import type { Flight } from './flight.ts'
 import { localPoint, pause, begin, journeyFloor, visit, trail, locate, type Point, type Motion } from './errands.ts'
-import { local } from './buildings/axes.ts'
+import { local, worldPoint } from './buildings/axes.ts'
 import { roomAt, walkAt } from './buildings/walking.ts'
 import { cotSide } from './buildings/village.ts'
 import { riverside } from './district.ts'
@@ -11,8 +11,12 @@ import { bedsideActivity, reportForDuty } from './dailyLife.ts'
 type Person = Flight['staff'][number]
 const hospital = riverside.surgery.lot
 const bed = { x: cotSide.x + .887, y: cotSide.y + .078 }
-export const entrance = { x: hospital.x, y: hospital.y + 6.15, z: hospital.z }
-export const treatmentCot = localPoint(hospital, 0, bed)
+export const entrance = { ...worldPoint(hospital, 0, riverside.surgery.d / 2 + 1.15), z: hospital.z }
+// Just outside the southeast rim of the pad, clear of the access lane.
+export const checkIn = { x: 5.75, y: 6.1 }
+export const treatmentCot = { ...localPoint(hospital, 0, bed), yaw: hospital.turn }
+export const besideCot = (x: number, y = 0) => worldPoint(hospital, bed.x + x, bed.y + y)
+export const cot = walkAt(hospital)(0).floor.props.find(p => p.item === 'cot')!
 
 export function inTreatment(f: Flight) {
   return f.rooms?.cut?.lot === hospital && f.rooms.name === 'Treatment'
@@ -33,12 +37,12 @@ export function onDuty(f: Flight, r: Rescue, opening = true) {
   const patient = f.staff.find((person) => person.profile.id === r.id)!
   const outside = !patient.injury
   const arm = patient.injury?.kind === 'arm'
-  const mark = outside ? trail(-85.9, 49.12) : localPoint(hospital, 0, { x: arm ? -7.16 : -6.48, y: arm ? -2.914 : -2.83 })
-  const yaw = outside ? Math.PI / 2 : arm ? -2.15 : patient.injury?.kind === 'head' ? -2.57 : -2.23
+  const mark = outside ? trail(checkIn.x, checkIn.y) : localPoint(hospital, 0, { x: arm ? -7.16 : -6.48, y: arm ? -2.914 : -2.83 })
+  const yaw = outside ? Math.atan2(-mark.y, -mark.x) : hospital.turn + (arm ? -2.15 : patient.injury?.kind === 'head' ? -2.57 : -2.23)
   if (!outside) {
     const paramedic = f.staff.find((a) => a.profile.id === 'anita')!
     const pharmacy = localPoint(hospital, 0, { x: -5.33, y: -0.25 })
-    const supplies=pause(pharmacy,'Preparing supplies',Infinity,-Math.PI/2,'work')
+    const supplies=pause(pharmacy,'Preparing supplies',Infinity,hospital.turn-Math.PI/2,'work')
     if(opening){
       Object.assign(paramedic, { x: pharmacy.x, y: pharmacy.y, z: pharmacy.z, yaw: supplies.face })
       follow(paramedic, [supplies])
@@ -57,7 +61,7 @@ export function onDuty(f: Flight, r: Rescue, opening = true) {
 
 export function escortInside(a: Person, start: NonNullable<Rescue['admission']>, arrival = 'Waiting for Sal') {
   const route = start.carried ? [] : [trail(start.x, start.y, start.z), ...visit(hospital, 0, { x: -5.61, y: -3.88 })]
-  route.push(pause(treatmentCot, arrival, Infinity, 0, 'cot'))
+  route.push(pause(treatmentCot, arrival, Infinity, treatmentCot.yaw, 'cot'))
   follow(a, route)
   if (start.carried) a.trip!.elapsed = 1.35
 }

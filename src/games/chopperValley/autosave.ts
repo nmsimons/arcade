@@ -4,11 +4,15 @@ import { locate, type Journey, type Point } from './errands.ts'
 import { takeWalk, walkBetween } from './dailyLife.ts'
 import { recoverFooting, support } from './traversal.ts'
 import { startDay, stepDay, tomorrow, firstMorning, bedtimeBlocker, type WorkingFlight } from './workingDay.ts'
-import { escortInside } from './admission.ts'
+import { cargo, caseStop } from './dispatchBay.ts'
+import { checkIn, escortInside } from './admission.ts'
+import { bays, clinicCover, porch } from './valley.ts'
+import { clinicFront, forecourt, gardenGate, hospitalGarden, riverside } from './district.ts'
+import { worldPoint } from './buildings/axes.ts'
 import { stand } from './footwork.ts'
 import { order, selectJob, waitHere, firstBooking, jobSites, jobs } from './jobs.ts'
 import { preview, story } from './story/book.ts'
-import type { Mission } from './story/schema.ts'
+import { migrateLanding, type Mission } from './story/schema.ts'
 import { rehearseConversation, rehearseVisit } from './story/practice.ts'
 import { takeSeat } from './chairs.ts'
 import { routine } from './residents.ts'
@@ -18,6 +22,9 @@ import { checkBoard, flightRecord, type Booking, type Morning } from './daybook.
 export const saveKey = 'chopper-valley:blackwood:day:1'
 type Store = Pick<Storage, 'getItem' | 'setItem'>
 type Person = Flight['staff'][number]
+// Unversioned saves predate Riverside. The third survey added the fence.
+const hospitalMove = 2, loadingBay = 4, hospitalSetback = 5
+const currentSurvey = hospitalSetback
 
 // Only the work stops need to survive. Rebuild the route and reattach
 // each floor to its real lot (several cottages share a floor plan).
@@ -76,6 +83,7 @@ function snapshot(f: WorkingFlight) {
   }))
   return {
     ...f,
+    survey: currentSurvey,
     day: { ...f.day, jobs },
     conversation: undefined,
     aircraft: undefined,
@@ -91,6 +99,129 @@ function snapshot(f: WorkingFlight) {
     rider: f.rider && { ...f.rider, person: resident(f.rider.person) },
     carry: f.carry && { ...f.carry, person: resident(f.carry.person) },
   }
+}
+
+// The first Blackwood survey had a south-facing hospital and a separate
+// landing. Rebase only old saves, so a later visit to the meadow stays put.
+type SavedPosition = { x: number; y: number; yaw?: number; vx?: number; vy?: number; face?: number }
+function moveHospital(p: SavedPosition) {
+  const { lot, w, d } = riverside.surgery
+  if (Math.hypot(p.x + 85.9, p.y - 49.12) < .05) {
+    Object.assign(p, checkIn)
+    const angle = Math.atan2(-p.y, -p.x)
+    if (p.face !== undefined) p.face = angle
+    if (p.yaw !== undefined) p.yaw = angle
+  } else if ((Math.abs(p.x + 86) <= w / 2 + .4 && p.y >= 36 - d / 2 - .4 && p.y <= 46) ||
+      (Math.abs(p.x + 86) < 3 && p.y > 46 && p.y <= 51)) {
+    Object.assign(p, worldPoint(lot, p.x + 86, p.y - 36))
+    if (p.yaw !== undefined) p.yaw += lot.turn
+    if (p.face !== undefined) p.face += lot.turn
+    if (p.vx !== undefined) p.vx *= -1
+    if (p.vy !== undefined) p.vy *= -1
+  } else if (Math.hypot(p.x + 85, p.y - 60) < 9) {
+    p.x += 85
+    p.y -= 60
+  } else return false
+  return true
+}
+
+// Keep room coordinates and the veranda intact. The fenced lawn became
+// shorter, so preserve each position's fraction of the way to the gate.
+function setBackHospital(p: SavedPosition) {
+  const { left, right, back, depth } = hospitalGarden
+  const canopy = Math.abs(p.x - 3.5) <= clinicCover.width / 2 ? clinicCover.depth : 0
+  if (p.x < left - .4 || p.x > right + .4 || p.y < 19 - porch.lip - canopy || p.y > 42.2) return false
+  if (p.y <= 29) p.y += riverside.surgery.y - 24
+  else p.y = back + (p.y - 29) * depth / 13.2
+  return true
+}
+
+function moveAircraft(aircraft: Pick<Morning['aircraft'], 'x' | 'y' | 'z'>, survey: number) {
+  const { x, w } = riverside.surgery
+  if (Math.abs(aircraft.x - x) < w / 2 + 5 && aircraft.y > clinicFront - 7 && aircraft.y < gardenGate[1] + 2)
+    Object.assign(aircraft, { x: 0, y: 0, z: 0 })
+  else if (survey < hospitalMove && Math.hypot(aircraft.x + 85, aircraft.y - 60) < 9) moveHospital(aircraft)
+}
+
+// A pickup saved on the old grass can be penned in even if none of
+// its wheels touch a rail. Park beside the garden facing the dirt road.
+function movePickup(truck: Morning['pickup'], survey: number) {
+  if (!truck) return false
+  const park = (x: number, y: number) => {
+    Object.assign(truck, { x, y, z: .025, c: 0, s: 1, slope: 0, grade: 0 })
+    return true
+  }
+  const { left, right } = hospitalGarden
+  const across = 2.16 * Math.abs(truck.c) + .95 * Math.abs(truck.s) + .1
+  const along = 2.16 * Math.abs(truck.s) + .95 * Math.abs(truck.c) + .1
+  // The new loading pad occupies ground that used to be open to parking.
+  if (survey < loadingBay && cargo.some(box =>
+    Math.abs(truck.x - box.x) < across + box.w && Math.abs(truck.y - box.y) < along + box.d))
+    return park(cargo[0].x, 7.25)
+  // The new ambulance bay extends past the old east wall. Move a
+  // pickup parked in its path into the first visitor space.
+  const aid = bays.find(b => b.id === 'aid')!
+  if (Math.abs(truck.x - aid.x) < across + aid.length / 2 && Math.abs(truck.y - aid.y) < along + aid.width)
+    return park(forecourt.left + 1.85, forecourt.bottom - 3.45)
+  const underCover = Math.abs(truck.x - riverside.surgery.x) <= clinicCover.width / 2 + across
+  const start = clinicFront - porch.lip - (underCover ? clinicCover.depth : 0)
+  // The roof projects 32 cm beyond either side of the wall.
+  if (truck.x + across < left - .32 || truck.x - across > right + .32 ||
+      truck.y + along < start || truck.y - along > gardenGate[1]) return false
+  const x = truck.x < hospitalGarden.gate ? left - 3.6 : right + 3.6
+  const y = Math.min(gardenGate[1] - 3, Math.max(clinicFront + 2, truck.y))
+  return park(x, y)
+}
+
+// A saved shift can include a worker checking the cases, or a later
+// appointment there. Move the work stop and its facing with the boxes.
+function moveCaseStop(p: SavedPosition) {
+  if (Math.hypot(p.x + 11.44, p.y - 12.54) > .01) return
+  Object.assign(p, caseStop)
+  if (p.face !== undefined) p.face = Math.PI
+  if (p.yaw !== undefined) p.yaw = Math.PI
+}
+
+function migrateHospital(state: ReturnType<typeof snapshot>, survey: number) {
+  const original = survey < hospitalMove
+  const move = original ? moveHospital : setBackHospital
+  const oldX = original ? -86 : 3.5, oldY = original ? 36 : 24
+  function moveStop(p: ReturnType<typeof stop>) {
+    move(p)
+    if (p.address?.[0] === oldX && p.address[1] === oldY)
+      p.address = [riverside.surgery.x, riverside.surgery.y]
+    if (p.destination === 'Riverside hospital') p.destination = 'Riverside'
+  }
+  const { pilot, carry, rider } = state
+  for (const job of state.day.jobs) {
+    if (original && job.terms) migrateLanding(job.terms)
+    if (job.rescue?.admission) move(job.rescue.admission)
+    job.rescue?.trail?.forEach(move)
+  }
+  const people = [...state.staff]
+  if (carry) people.push(carry.person)
+  if (rider) {
+    people.push(rider.person)
+    rider.path.forEach(move)
+  }
+  for (const a of people) {
+    move(a)
+    a.stops?.forEach(moveStop)
+    if (a.trip?.recall) moveStop(a.trip.recall)
+  }
+  if (carry?.move) {
+    move(carry.move.target)
+    if ('ground' in carry.move) move(carry.move.ground)
+  }
+  if (pilot.mode === 'walking' && move(pilot)) stand(pilot, true)
+  if (state.kit.place === 'ground') move(state.kit)
+  if (state.pepper && !state.pepper.ride) {
+    move(state.pepper)
+    state.pepper.trail?.forEach(move)
+  }
+  if (state.ball?.place === 'ground') move(state.ball)
+  state.ball?.strays?.forEach(move)
+  if (state.grounded) moveAircraft(state, survey)
 }
 
 // Moving a fixture can add or remove corners from a walk. An old index
@@ -153,8 +284,13 @@ function resumeBooking(job: Booking) {
   return resumed
 }
 
-function restore(state: ReturnType<typeof snapshot>) {
-  const { level, parking, staff, rider, carry, truck, pilot, ...body } = state
+function restore(state: ReturnType<typeof snapshot> & { daisy?: Flight['pepper'] }) {
+  if ((state.survey ?? 1) < hospitalSetback) migrateHospital(state, state.survey ?? 1)
+  const { survey = 1, level, parking, staff, rider, carry, truck, pilot, daisy, ...body } = state
+  if (survey < currentSurvey && movePickup(truck, survey)) {
+    Object.assign(truck, { speed: 0, spin: 0, slide: 0, steer: 0, curvature: 0, power: 0 })
+    if (pilot.mode === 'driving') Object.assign(pilot, { x: truck.x, y: truck.y, z: truck.z, yaw: Math.PI / 2 })
+  }
   if (
     !Number.isFinite(body.time) ||
     !Number.isFinite(body.engine.fuel) ||
@@ -170,10 +306,11 @@ function restore(state: ReturnType<typeof snapshot>) {
   const initialKit = f.kit
   // Keep new animation and path fields at their morning defaults
   // when resuming an older save, including one from before the dogs.
-  const { dog, daisy } = f
+  const { dog, pepper } = f
   Object.assign(f, body, { aircraft: f.aircraft, dreaming: false })
   if (dog) f.dog = Object.assign(dog, body.dog)
-  if (daisy) f.daisy = Object.assign(daisy, body.daisy)
+  if (pepper) f.pepper = Object.assign(pepper, body.pepper ?? daisy)
+  if (f.ball) f.ball.strays ??= []
   f.day.record ??= flightRecord()
   const line = f.cargo?.line
   if (line) line.at = Float64Array.from(Object.values(line.at))
@@ -201,6 +338,11 @@ function restore(state: ReturnType<typeof snapshot>) {
   }
   const residents = new Map(f.staff.map((p) => [p.profile.id, p]))
   function actor(saved: ReturnType<typeof resident>) {
+    if (survey < loadingBay) {
+      moveCaseStop(saved)
+      saved.stops?.forEach(moveCaseStop)
+      if (saved.trip?.recall) moveCaseStop(saved.trip.recall)
+    }
     const { id, trip, routeSize, stops, ...pose } = saved
     const a = residents.get(id)!
     const booking = f.day.jobs.find((j) => !j.offer && order(j).kind === 'passenger' && order(j).client === id)
@@ -299,6 +441,7 @@ function packInputs(ticks: Tick[]) {
 }
 type Save = {
   morning: Morning
+  survey?: number
   state?: ReturnType<typeof snapshot>
   dream?: boolean
   tail?: Tick[]
@@ -318,10 +461,31 @@ function validMorning(m: Morning) {
   )
 }
 
-export function savedMorning() {
+// Both menus must replace only the game the player actually saw.
+// Keep the old save intact if a newer tab wrote to it or storage fails.
+function writeSave(store: Store, expected: string | null, data: string) {
   try {
-    const save = JSON.parse(localStorage.getItem(saveKey) ?? 'null')
-    if (save && validMorning(save.morning)) return save.morning as Morning
+    if (store.getItem(saveKey) !== expected) return 'Another tab saved this day. Reload to resume it.'
+    store.setItem(saveKey, data)
+  } catch {
+    return 'Autosave unavailable on this device'
+  }
+}
+
+function newGameSave(flight = startDay()) {
+  return JSON.stringify({ morning: flight.day.morning, state: snapshot(flight) })
+}
+
+export function savedGame() {
+  if (preview) return
+  try {
+    const store = localStorage
+    const current = store.getItem(saveKey)
+    if (!current) return
+    const save = JSON.parse(current) as Save
+    if (save && validMorning(save.morning)) {
+      return { number: save.morning.number, newGame: () => writeSave(store, current, newGameSave()) }
+    }
   } catch {
     /* Storage may be disabled in this browser. */
   }
@@ -436,10 +600,14 @@ export function workingSession(store?: Store) {
     if (!current) return startDay()
     const save = JSON.parse(current) as Save
     if (!validMorning(save.morning)) throw Error('Invalid morning')
+    const survey = save.state?.survey ?? save.survey ?? 1
+    if (survey < hospitalSetback) moveAircraft(save.morning.aircraft, survey)
+    if (survey < currentSurvey) movePickup(save.morning.pickup, survey)
     if (!save.state) return startDay(save.morning, save.dream)
     try {
+      save.state.day.morning = save.morning
       const active = restore(save.state)
-      active.day.morning = save.morning
+      save.state.survey = currentSurvey
       base = JSON.stringify(save.state)
       for (const tick of save.tail ?? []) {
         if ('board' in tick) {
@@ -450,7 +618,9 @@ export function workingSession(store?: Store) {
         const count = tick.repeat ?? 1
         if (!Number.isSafeInteger(count) || count <= 0 || count > 60 * 60 * 24 * 60)
           throw Error('Invalid input sequence')
-        for (let i = 0; i < count; i++) stepDay(active, tick.input, tick.wind)
+        const input = tick.input as Controls & { callDaisy?: boolean }
+        if (input.callDaisy) input.callPepper = true
+        for (let i = 0; i < count; i++) stepDay(active, input, tick.wind)
         recent.push(tick)
       }
       if (active.crash) {
@@ -462,6 +632,8 @@ export function workingSession(store?: Store) {
         const selected = active.day.jobs[save.selected]
         if (selected && !selected.offer && !selected.paid) active.day.selected = save.selected
       }
+      // Persist recovered parking even while the resumed game is paused.
+      if (survey < currentSurvey && checkpoint(active)) base = ''
       resumed = true
       return active
     } catch {
@@ -478,27 +650,25 @@ export function workingSession(store?: Store) {
     f = startDay()
   }
   let savedAt = f.time
-  function write(data: string) {
-    if (ready && store) {
-      try {
-        if (store.getItem(saveKey) !== current) {
-          ready = false
-          status = 'Another tab saved this day. Reload to resume it.'
-          return
-        }
-        store.setItem(saveKey, data)
+  function write(data: string, confirmedReset = false) {
+    // An explicit reset can retry a failed save. The tab check still applies.
+    if ((ready || confirmedReset) && store) {
+      const error = writeSave(store, current, data)
+      if (!error) {
+        ready = true
         current = data
-        return
-      } catch {
-        ready = false
+        return true
       }
+      status = error
+      ready = false
     }
     status ||= 'Autosave unavailable on this device'
+    return false
   }
   function save() {
     const morning = f.day.morning
     if (f.crash) {
-      write(JSON.stringify({ morning, dream: true }))
+      write(JSON.stringify({ morning, dream: true, survey: currentSurvey }))
     } else {
       // A climber or swinging pilot has live references to specific
       // holds and lines. Replay only the steps since the last firm
@@ -588,6 +758,15 @@ export function workingSession(store?: Store) {
     },
     restart() {
       return wake(f.day.morning, !!f.crash)
+    },
+    newGame() {
+      const fresh = startDay()
+      if (!write(newGameSave(fresh), true)) return status
+      f = fresh
+      base = ''
+      recent.length = 0
+      savedAt = f.time
+      status = ''
     },
   }
 }

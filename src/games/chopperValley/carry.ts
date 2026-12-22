@@ -1,4 +1,4 @@
-import { escortInside, inTreatment, treatmentCot } from './admission.ts'
+import { besideCot, escortInside, inTreatment, treatmentCot } from './admission.ts'
 import { handleMark, readyForPassenger, rearReach, slider } from './boarding.ts'
 import { notify, type Booking } from './daybook.ts'
 import type { Controls, Flight } from './flight.ts'
@@ -144,8 +144,8 @@ function finish(f: Flight, r: Rescue, a: Person, move: Move) {
   f.carry = null
   f.staff.push(a)
   if (move.kind === 'cot') {
-    const { x, y, z } = treatmentCot
-    Object.assign(a, { x, y, z, yaw: 0 })
+    const { x, y, z, yaw } = treatmentCot
+    Object.assign(a, { x, y, z, yaw })
     r.stage = 'treated'
     r.admission = { x, y, z, carried: true }
     escortInside(a, r.admission)
@@ -179,8 +179,8 @@ export function handleCarry(f: Flight, job: Booking, input: Controls, use: boole
   p.travel.crouch *= Math.exp(-dt / .08)
   if (!carry.move) {
     if (use && r.stage === 'escort' && inTreatment(f)) {
-      const { x, y } = treatmentCot
-      carry.move = { kind: 'cot', target: { x: x + .756, y: y - .27, yaw: Math.PI - .22 }, time: 0 }
+      const target = { ...besideCot(.756, -.27), yaw: treatmentCot.yaw + Math.PI - .22 }
+      carry.move = { kind: 'cot', target, time: 0 }
     } else if (side && (unloading || !input.carry)) {
       const target = handleMark(f, side)
       const kind = unloading ? 'out' : 'load'

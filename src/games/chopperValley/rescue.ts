@@ -7,6 +7,7 @@ import type { RescueType } from './story/schema.ts'
 import { story } from './story/book.ts'
 import { atSlider, pickupVehicle, rearReach, slider } from './boarding.ts'
 import { entrance, insideTreatment, admit } from './admission.ts'
+import { riverside } from './district.ts'
 import { summit } from './summit.ts'
 import { landing } from './canyon.ts'
 import { footbridge } from './footbridge.ts'
@@ -144,7 +145,7 @@ function crossing(f: Flight, r: Rescue) {
 export function rescueGoal(f: Flight, r: Rescue, person: Person) {
   const p = f.pilot
   const guest = (label = person.profile.name.split(' ')[0]) =>
-    ({ x: person.x, y: person.y, z: person.z, height: person.trip?.motion === 'rest' ? 0.75 : 1.9, label })
+    ({ x: person.x, y: person.y, z: person.z, subject: person, label })
   if (r.resting !== undefined && !f.carry) return guest()
   if (r.stage === 'search') {
     if (r.call === 'medevac') return guest()
@@ -162,20 +163,20 @@ export function rescueGoal(f: Flight, r: Rescue, person: Person) {
           label: 'Whistle',
           bearing: true,
         }
-      if (distance(p, lastSeen) > 16 && (!r.lastCall || (r.bearing === undefined && r.answer !== undefined)))
-        return { ...lastSeen, height: 0.55, label: 'Pack' }
+      if (distance(p, lastSeen) > 2.5 && (!r.lastCall || (r.bearing === undefined && r.answer !== undefined)))
+        return { ...lastSeen, subject: lastSeen, label: 'Pack' }
       return { x: p.x, y: p.y, z: p.z, label: '' }
     }
-    return crossing(f, r) ?? { ...shelf, label: 'Ledge' }
+    return crossing(f, r) ?? guest('Ledge')
   }
   if (r.stage === 'rig' || r.stage === 'descent') return guest()
   if (!f.carry && (r.stage === 'guide' || r.stage === 'escort') && distance(p, person) > waitDistance(person))
     return guest('Wait')
-  if (r.stage === 'ward' || r.stage === 'escort') return { ...entrance, label: 'Hospital' }
+  if (r.stage === 'ward' || r.stage === 'escort') return { ...entrance, door: riverside.surgery.lot, label: 'Hospital' }
   if (r.call === 'pier' && p.y < fishingPier.shore)
     return { x: pierX, y: fishingPier.shore + 1, z: 0, label: 'Shore' }
-  if (!f.carry && pickupVehicle(f, person) === 'truck') return { x: f.truck.x, y: f.truck.y, z: f.truck.z, height: 2, label: 'Truck' }
-  return crossing(f, r) ?? { x: f.x, y: f.y, z: f.z, height: 3.4, label: 'Heli' }
+  if (!f.carry && pickupVehicle(f, person) === 'truck') return { x: f.truck.x, y: f.truck.y, z: f.truck.z, vehicle: true, label: 'Truck' }
+  return crossing(f, r) ?? { x: f.x, y: f.y, z: f.z, vehicle: true, label: 'Heli' }
 }
 
 export function rescueTask(f: Flight, r: Rescue, a: Person, clue?: string, pickup?: { from: string; side: number }) {
@@ -440,7 +441,7 @@ export function updateRescue(f: Flight, job: Booking, person: Person, dt: number
         return
       }
     }
-    if (r.stage === 'escort' && distance(person, entrance) < 2.7 && person.y > entrance.y - 0.6) {
+    if (r.stage === 'escort' && distance(person, entrance) < 2.7 && (person.y - entrance.y) * riverside.surgery.direction > -0.6) {
       r.trail.length = 0
       r.stage = 'ward'
       admit(f, r, person)

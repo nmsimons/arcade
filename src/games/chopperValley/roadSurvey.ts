@@ -1,19 +1,21 @@
 import { receivingLane, tunnel } from './blackwood.ts'
 import { creek } from './lake.ts'
 import { villageRoad } from './townPaving.ts'
+import { forecourt } from './district.ts'
 
 export const bridge = { x: 24, y: creek(24), width: 6, length: 34, height: 0.6 }
 
-// The paved bend is tangent to the northbound approach. The old
-// gravel track carries straight on towards the timber bridge.
-export const fork = 38
+// The sealed road starts at the south ramp. Town traffic turns east
+// well past the hospital entrance, leaving a single through carriageway.
+export const bridgeToe = bridge.y + bridge.length / 2 + 4
+export const townTurn = 27
 
 // Survey stations [metres south, metres east]. The two long straights
 // pass the dairy and the muster shed. Between them the road follows the
 // edge of the hayfields. The gravel haul road skirts the timber stand.
 const survey = [
   [-453, 24], [-315, 15], [-257, 15], [-132, 34], [-78, 34],
-  [-36, bridge.x], [9, bridge.x], [fork, 31], [147, 31],
+  [-36, bridge.x], [9, bridge.x], [38, 31], [147, 31],
   [258, 14], [313, 14], [437, tunnel.x],
 ]
 
@@ -31,10 +33,10 @@ export function track(y: number) {
 
 // Cubic farm lanes. The same samples reserve clearings and paint the chart.
 const routes = [
-  [-11, 6, -4, 13, 12, 6, track(9), 9],
+  [-11, 6, -4, 11, 12, 6, track(9), 9],
   [-35, -63, -15, -49, 10, -61, track(-62), -62],
   // Take the riverside bend north of the fence and East Field's landing circle.
-  [track(fork), fork, track(fork), 10, 45, -.12, 103, 7],
+  [track(townTurn), townTurn, 47, 20, 42, -5.25, 103, 7],
   [track(51), 51, -26, 56, -82, 46, -116, 52],
   [-27, 52, -10, 36, -18, 17, -7.5, 8.75],
   [-34, -62, -68, -62, -41, -96, -99, -89],
@@ -70,6 +72,13 @@ export const lanes = routes.map(([x, y, a, b, c, d, u, v]) =>
     ]
   }),
 )
+// The two sides of a short divider serve the pad and the ambulance bay.
+export const landingDrive = lanes[0]
+export const cabinLane = lanes[4].slice(0,46)
+export const hospitalDrive = [[forecourt.left, forecourt.driveY], [forecourt.right, forecourt.driveY],
+  [track(forecourt.driveY), forecourt.driveY]]
+lanes.push(hospitalDrive)
+
 // Flared gravel turning heads. The same tyre tracks are baked into the
 // terrain, clear the trees and give the longest wheelbase room to turn.
 export function turningHead(x: number, y: number, c: number, s: number, radius: number, lane=1.15) {
@@ -86,6 +95,10 @@ export function turningHead(x: number, y: number, c: number, s: number, radius: 
     point(-14, -lane),
   ]
 }
+// Reserve both shuttle turns for long vehicles, clear of roadside posts.
+// The western turn swings away from the hospital garden.
+export const westReturn = turningHead(16, 55.6, 1, 0, 5.8)
+export const eastReturn = turningHead(98.8, 6.39, -0.988, -0.153, 6.75, 1.62)
 export const turnouts = [
   turningHead(24, -468, 0, -1, 6.7),
   turningHead(-620, 60, -0.986, -0.167, 5.8),
@@ -99,14 +112,14 @@ lanes.push(trunk)
 // Through roads carry two streams of traffic. Spur tracks serve one yard.
 export const throughRoads = new Set([lanes[2], lanes[3], lanes[9], lanes[10], lanes[11], villageRoad, lanes[12], trunk])
 
-// One continuous strip from inside the bore to the edge of town.
-// Continue the survey on gravel to Canyon Camp. Sharing the samples
-// across the seams keeps the shoulders and painted centreline aligned.
-export const highway = [
-  // The rock above the bore stays untouched by the road wear atlas.
+// Both paved routes keep the same shoulder width and dash spacing.
+// The first few metres of the town turn are the flared junction.
+export const bridgeRoad = [
   ...Array.from({ length: tunnel.end - roadEnd }, (_,i) => [tunnel.x,tunnel.end-i]),
-  ...trunk.slice(fork - roadStart).reverse(),
-  ...lanes[2].slice(1), ...lanes[11].slice(1), ...villageRoad.slice(1),
-  ...lanes[12].slice(1),
+  ...trunk.slice(Math.ceil(bridgeToe) + 1 - roadStart).reverse(),
+  [bridge.x, bridgeToe],
+]
+export const highway = [
+  ...lanes[2].slice(9), ...lanes[11].slice(1), ...villageRoad.slice(1), ...lanes[12].slice(1),
 ]
 export const highwaySections = new Set([lanes[2],lanes[11],villageRoad,lanes[12]])

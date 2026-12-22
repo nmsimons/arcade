@@ -11,8 +11,10 @@ import { wetSteps } from './swim.ts'
 import { scramble, faceSlope } from './scramble.ts'
 import { attach, atLine, catchHoist, releaseLine, rig, rappel, type Rappel } from './rappel.ts'
 import { tendSlider, handlePassenger, updatePassenger } from './passenger.ts'
-import { greetDaisy } from './daisy.ts'
-import { boardingClock, boardingDog, jumpDown } from './dogRide.ts'
+import { greetPepper } from './pepper.ts'
+import { playBall } from './ball.ts'
+import { interruptThrow } from './ballPose.ts'
+import { boardingClock, boardingDog, jumpDown, passengerSideBusy } from './dogRide.ts'
 import { canExit, nearTruck, truckStep, updateTruck } from './pickup.ts'
 import { passingTraffic } from './traffic.ts'
 import { bagAction, startTransfer, transferDuration } from './supplies.ts'
@@ -437,21 +439,24 @@ function lineUp(f: Flight, target: { x: number; y: number; yaw: number }, dt: nu
 
 // A separate call leaves X free for the rear door and any passengers.
 // The pilot has to be beside the vehicle to let her out.
-export function daisyDoor(f: Flight) {
-  const r = f.daisy?.ride, p = f.pilot
+export function pepperDoor(f: Flight) {
+  const r = f.pepper?.ride, p = f.pilot
   if (!r || r.stage !== 'riding' || r.call || p.mode !== 'walking' || p.travel.mode !== 'ground' ||
       p.rappel || f.conversation || f.rooms?.cut || f.carry || f.sliders.handle ||
       f.hose.transfer || f.hose.place === 'hands' || f.kit.transfer || f.kit.place === 'hands') return 0
-  if (r.kind === 'truck') return Math.abs(f.truck.speed) < 0.1 ? nearTruck(f) : 0
+  if (r.kind === 'truck') {
+    const side = nearTruck(f)
+    return Math.abs(f.truck.speed) < 0.1 && !(side > 0 && passengerSideBusy(f)) ? side : 0
+  }
   return !f.bouncing && !f.unattended && Math.hypot(f.vx, f.vy) < 0.1 ? nearDoor(f) : 0
 }
 
-function letDaisyOut(f: Flight, input: Controls, dt: number) {
-  const r = f.daisy?.ride, p = f.pilot
+function letPepperOut(f: Flight, input: Controls, dt: number) {
+  const r = f.pepper?.ride, p = f.pilot
   if (!r) return false
   if (!r.call) {
-    if (!input.callDaisy || input.vehicle || input.action || input.interact || input.inspecting) return false
-    const side = daisyDoor(f)
+    if (!input.callPepper || input.vehicle || input.action || input.interact || input.inspecting) return false
+    const side = pepperDoor(f)
     if (!side) return false
     r.call = { side, elapsed: 0 }
     p.feedback = ''
@@ -473,10 +478,11 @@ function letDaisyOut(f: Flight, input: Controls, dt: number) {
     : !f.grounded || f.unattended || footing(f, mark.x, mark.y, f.z) === undefined
   if (!blocked && r.call.elapsed < 2.5) {
     if (!lineUp(f, mark, dt)) return true
+    if (r.bench && r.bench < 1) return true
     if (jumpDown(f, r, side)) return true
   }
   r.call = undefined
-  p.feedback = 'No room for Daisy here · Try the other door'
+  p.feedback = 'No room for Pepper here · Try the other door'
   p.messageUntil = f.time + 2
   return true
 }
@@ -517,6 +523,7 @@ export const crossingTime = cross + 0.57
 export function updatePilot(f: Flight, input: Controls, dt: number, passengers: number) {
   const p = f.pilot
   let use = !!(input.action || input.interact)
+  if (f.ball?.play && (input.vehicle || input.inspecting || input.walk?.jump)) interruptThrow(f, outdoorPose(p))
   if ((f.conversation || input.talk) && converse(f, input, use)) {
     use = false
     if (input.interact) input = { ...input, interact: false }
@@ -532,7 +539,7 @@ export function updatePilot(f: Flight, input: Controls, dt: number, passengers: 
   if (p.mode === 'walking') {
     recoverFooting(f)
     if (f.time >= p.messageUntil) p.feedback = ''
-    if (f.daisy?.ride && letDaisyOut(f, input, dt)) return
+    if (f.pepper?.ride && letPepperOut(f, input, dt)) return
     // A cockpit command can interrupt the latch animation. Leave the
     // rear door independent of the pilot's path to the front seat.
     if (f.sliders.handle && (input.vehicle || (input.interact && !f.rider)) && nearDoor(f))
@@ -585,7 +592,9 @@ export function updatePilot(f: Flight, input: Controls, dt: number, passengers: 
       use = false
       if (input.interact) input = { ...input, interact: false }
     }
-    if(f.daisy && greetDaisy(f,input,use && !input.vehicle && !(input.interact && (nearDoor(f) || nearTruck(f))),dt))return
+    const freeAction = use && !input.vehicle && !(input.interact && (nearDoor(f) || nearTruck(f)))
+    if (f.ball && playBall(f, input, freeAction, dt, lineUp)) return
+    if (f.pepper && greetPepper(f, input, freeAction, dt)) return
   }
   const door = input.vehicle || input.interact
   if (door && atLine(p)) {
@@ -597,7 +606,7 @@ export function updatePilot(f: Flight, input: Controls, dt: number, passengers: 
   if (p.mode !== 'walking') p.travel.held = !!input.walk?.jump
   if (door && p.mode === 'seated') {
     if (boardingDog(f, 'aircraft')) {
-      p.feedback = 'Daisy’s getting in'
+      p.feedback = 'Pepper’s getting in'
       p.clock = 1.2
       return
     }

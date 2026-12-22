@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { practiceSession } from '../src/games/chopperValley/autosave.ts'
 import { rearOpening, rearPosition } from '../src/games/chopperValley/boarding.ts'
 import { walkAt } from '../src/games/chopperValley/buildings/walking.ts'
+import { local, worldPoint } from '../src/games/chopperValley/buildings/axes.ts'
 import { jambInset } from '../src/games/chopperValley/buildings/rooms.ts'
 import { riverside } from '../src/games/chopperValley/district.ts'
 import { deck, footbridge } from '../src/games/chopperValley/footbridge.ts'
@@ -245,14 +246,16 @@ test('lifting a seated hiker on a slope brings their boots in from the bridge ca
 
 test('reversing on the Treatment sill backs the patient through without pivoting into the jamb', () => {
   const { f, p, place, tick } = rescue('cliff')
-  place(-86, 33.18, .075, -Math.PI / 2)
-  for (let i = 0; i < 80; i++) tick(-1,0)
+  const { lot, direction } = riverside.surgery
+  const start = worldPoint(lot, 0, -2.82)
+  place(start.x, start.y, .075, lot.turn - Math.PI / 2)
+  for (let i = 0; i < 80; i++) tick(-direction,0)
   assert.equal(f.rooms.name, 'Treatment')
   for (let i = 0; i < 82; i++) {
-    tick(1,0)
-    if (Math.abs(p.x + 87.26) < .42) assert.ok(Math.cos(p.yaw) < -.95)
+    tick(direction,0)
+    if (Math.abs(local(lot, p.x, p.y).x + 1.26) < .42) assert.ok(Math.cos(p.yaw - lot.turn) < -.95)
   }
-  assert.ok(p.x > -86.63)
+  assert.ok(local(lot, p.x, p.y).x > -.63)
 })
 
 test('carry through the hospital entrance and turn into Treatment off centre, then reach the cot', () => {
@@ -261,11 +264,11 @@ test('carry through the hospital entrance and turn into Treatment off centre, th
   // A later arrival meets the two staff members at the same turn.
   for (const [name, delay] of [['head',0],['arm',0],['cliff',0],['head',90],['cliff',95]]) {
     const { f, p, job, place, tick } = rescue(name)
-    Object.assign(f, { x: -85, y: 60, z: 0 })
+    Object.assign(f, { x: 0, y: 0, z: 0 })
     job.aboard = true
     job.rescue.stage = 'escort'
-    const start = lot.x + (name === 'arm' ? -.76 : .76)
-    place(start, 44, 0, -Math.PI / 2)
+    const start = worldPoint(lot, name === 'arm' ? -.76 : .76, 8)
+    place(start.x, start.y, 0, lot.turn - Math.PI / 2)
     for (let i = 0; i < delay; i++) tick()
     const sal = f.staff.find(a => a.profile.id === 'sal')
     const anita = f.staff.find(a => a.profile.id === 'anita')
@@ -276,11 +279,13 @@ test('carry through the hospital entrance and turn into Treatment off centre, th
       const v = pair.vertices
       // The double doors swing out over the porch, beyond the two
       // fixed jambs. Both people have to pass between the open leaves.
-      for (let j = 0; j < v.length; j += 5)
-        if (v[j+1] > 41 && v[j+1] < 42.27 && Math.abs(v[j] - lot.x) > .9)
+      for (let j = 0; j < v.length; j += 5) {
+        const q = local(lot, v[j], v[j+1])
+        if (q.y > 5 && q.y < 6.27 && Math.abs(q.x) > .9)
           assert.fail(name + ' clipped an open door on the porch')
+      }
       for (const b of walls) {
-        const x = b.x + lot.x, y = b.y + lot.y
+        const { x, y } = worldPoint(lot, b.x, b.y)
         const w = b.w/2 + jambInset, d = b.d/2 + jambInset
         if (Math.abs(p.x - x) > w + 1 || Math.abs(p.y - y) > d + 1) continue
         for (let j = 0; j < v.length; j += 5)
@@ -290,17 +295,18 @@ test('carry through the hospital entrance and turn into Treatment off centre, th
     }
     // Hold a straight heading from an offset start, then aim for the
     // end of the corridor and cut left toward the treatment aisle.
-    for (let i = 0; p.y > 40; i++) {
+    for (let i = 0; local(lot, p.x, p.y).y > 4; i++) {
       assert.ok(i < 240, 'blocked at the entrance')
-      tick(0,-1)
-      if (p.y > 41.25 && p.y < 42) {
+      tick(0,-riverside.surgery.direction)
+      const depth = local(lot, p.x, p.y).y
+      if (depth > 5.25 && depth < 6) {
         assert.equal(f.rooms.showing?.lot, lot)
         assert.equal(f.rooms.interior, 1)
         assert.equal(f.rooms.name, '')
       }
       if (i % 4 === 0) check()
     }
-    for (const [x,y] of [[lot.x,33.23],[-89.21,32.94]]) {
+    for (const { x, y } of [worldPoint(lot, 0, -2.77), worldPoint(lot, -3.21, -3.06)]) {
       for (let k = 0; Math.hypot(x-p.x, y-p.y) > .185; k++) {
         assert.ok(k < 410, 'blocked at ' + [p.x,p.y])
         tick(x-p.x, y-p.y)

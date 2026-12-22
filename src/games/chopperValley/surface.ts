@@ -14,7 +14,8 @@ import {
 import { freightSolids } from './blackwood.ts'
 import { cottages } from './lake.ts'
 import { footpaths, backPaths, yardTracks } from './paths.ts'
-import { homes } from './district.ts'
+import { forecourt, homes } from './district.ts'
+import { hospitalDrive } from './roadSurvey.ts'
 import { buildings } from './buildings/inventory.ts'
 import { boundary, mapCenter, mapRadius } from './relief.ts'
 import { tents, picnicSites } from './camp.ts'
@@ -60,7 +61,15 @@ export function bakeSurface() {
     stamp(x + 0.35, y + 0.17, 0, 0, h * (kind === 2 ? 0.82 : 0.64), 164, 0)
     stamp(x, y, 0, 0, 1.9, 239, 0)
   }
-  for (const points of lanes) trail(throughRoads.has(points) ? 4.65 : 3.6, 245, points)
+  for (const points of lanes) {
+    if (points === hospitalDrive) {
+      // Mark the full yard up to the kerb. A gravel shoulder would
+      // bleed into the grass beside the visitor bays.
+      const { left, right, top, bottom } = forecourt
+      stamp((left+right)/2, (top+bottom)/2, (right-left)/2, (bottom-top)/2, .6, 0, 245)
+      trail(3.6, 245, points.slice(1))
+    } else trail(throughRoads.has(points) ? 4.65 : 3.6, 245, points)
+  }
   for(const path of turnouts) trail(4.76,205,path)
   for (const path of footpaths) trail(1.58, 228, path)
   for (const path of backPaths) trail(1.39, 209, path)
@@ -97,7 +106,6 @@ export function bakeSurface() {
     [-26, -78, 17, 16, 6],
     [-6, -72, 3, 7, 4],
     [14, -502, 14, 16, 6],
-    [-95, 45, 13, 1.8, 5],
     [47, 97, 9, 1.7, 5],
     [6, 99, 1, 1, 6],
     [25, 492, 1, 1, 5],

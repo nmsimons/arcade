@@ -59,7 +59,7 @@ test('a turn into a hospital room clears either jamb without pulling a walk alon
       const f = startDay(),
         p = f.pilot
       f.time = 5
-      Object.assign(p, { x: lot.x, y: lot.y + door.y + offset, z: 0.075, yaw: dir < 0 ? Math.PI : 0 })
+      Object.assign(p, worldPoint(lot, 0, door.y + offset), { z: 0.075, yaw: lot.turn + (dir < 0 ? Math.PI : 0) })
       f.rooms.resume(f, 0)
       stand(p)
       for (const intent of [
@@ -68,9 +68,10 @@ test('a turn into a hospital room clears either jamb without pulling a walk alon
         { x: 0.5, y: -0.5 },
       ])
         assert.deepEqual(f.rooms.guide(p.x, p.y, intent), intent)
-      for (let i = 0; i < 83; i++) step(f, { ...neutral(), walk: { x: 0.41 * dir, y: 0 } }, 0)
+      const walk = worldVector(lot, 0.41 * dir, 0)
+      for (let i = 0; i < 83; i++) step(f, { ...neutral(), walk }, 0)
       assert.equal(f.rooms.name, dir < 0 ? 'Treatment' : 'Washroom')
-      assert.ok(Math.abs(p.y - (lot.y + door.y)) < 0.12)
+      assert.ok(Math.abs(p.y - worldPoint(lot, door.x, door.y).y) < 0.12)
     }
 })
 

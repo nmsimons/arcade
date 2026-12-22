@@ -1,6 +1,7 @@
-import { highwayShoulder, sealEnd, streetLevel } from './townPaving.ts'
-import { fork, highway, highwaySections, trunk } from './roadSurvey.ts'
+import { highwayHalfWidth, highwayShoulder, sealEnd, streetLevel } from './townPaving.ts'
+import { bridgeRoad, cabinLane, highway, highwaySections, trunk, hospitalDrive, landingDrive } from './roadSurvey.ts'
 import { pitchedRoof, awning } from './roofs.ts'
+import { apronEnd, roadHeight, turnEnd, turnStart } from './riversidePaving.ts'
 import { laneWear } from './roadSurface.ts'
 import type { Mesh } from './geometry'
 import type { Point } from './flight'
@@ -199,7 +200,7 @@ for (const [i, path] of lanes.entries()) {
 
 // Draw wheel ruts as parallel curves, with a continuous shoulder between them.
 function lane(cell: Cell, points: number[][], route=points) {
-  const main = points === highway
+  const main = points === highway || points === bridgeRoad
   const wide = main || throughRoads.has(route)
   // A branch arriving at a junction must land above the ribbon it
   // joins. Keep every layer below the paint, including the bridge road.
@@ -224,11 +225,10 @@ function lane(cell: Cell, points: number[][], route=points) {
     // Recess the gravel where a track joins a level landing apron.
     // Preserve the relative order of connecting road ribbons.
     const apron = pads.some((p) => !p.surface && !p.z && (x - p.x) ** 2 + (y - p.y) ** 2 < 14 ** 2)
-    return (r: number, z: number): Point => [
-      x + ((v - b) * r) / len,
-      y - ((u - a) * r) / len,
-      apron ? z * 0.2 : z,
-    ]
+    return (r: number, z: number): Point => {
+      const px = x + ((v-b)*r)/len, py = y - ((u-a)*r)/len
+      return [px, py, points === bridgeRoad ? roadHeight(px,py) : apron ? z * .2 : z]
+    }
   })
   let length = 0
   for (let i = 1; i < points.length; i++) {
@@ -241,8 +241,6 @@ function lane(cell: Cell, points: number[][], route=points) {
     // The atlas supplies the roadbed. Interpolate distance across it for
     // the narrow tyre marks and let them dissolve at both junctions.
     m.material = 19
-    const paint = (side: number, index: number) =>
-      (side > 0 ? 0xff0000 : 0) + (wear[index] << 8)
     for (const [edge, side, index] of [
       [a, -1, i - 1],
       [a, 1, i - 1],
@@ -250,11 +248,18 @@ function lane(cell: Cell, points: number[][], route=points) {
       [b, 1, i],
       [b, -1, i],
       [a, -1, i - 1],
-    ] as const)
-      m.vertex(
-        edge(side * (wide ? highwayShoulder : 1.85), bed),
-        paint(side, index) | (transition ? 128 : wide ? 255 : 0),
-      )
+    ] as const) {
+      // At a sealed junction the shoulder ends at the kerb. Carry the
+      // bitumen right up to the shared vertices of the adjoining fan.
+      const at = points[index][1]
+      const joined = points === bridgeRoad
+        ? side > 0 ? at <= apronEnd : at >= turnStart && at <= turnEnd
+        : points === highway && index === 0
+      const width = joined ? highwayHalfWidth : wide ? highwayShoulder : 1.85
+      const red = joined ? (side > 0 ? 225 : 30) : side > 0 ? 255 : 0
+      const paint = (red << 16) | (wear[index] << 8) | (transition ? 128 : wide ? 255 : 0)
+      m.vertex(edge(side * width, bed), paint)
+    }
     if (main && prevY <= 600 && x < sealEnd - 3) {
       // Metre-spaced markings stay continuous and keep their cadence
       // across changes in the spacing of the survey points.
@@ -262,7 +267,7 @@ function lane(cell: Cell, points: number[][], route=points) {
       const mark = (t: number, r: number): Point => {
         const u = a(r, 0),
           v = b(r, 0)
-        return [u[0] + t * (v[0] - u[0]), u[1] + t * (v[1] - u[1]), streetLevel + .009]
+        return [u[0] + t * (v[0] - u[0]), u[1] + t * (v[1] - u[1]), (points === bridgeRoad ? u[2] + t * (v[2] - u[2]) : streetLevel) + .012]
       }
       m.material = 3
       // A faded centre dash is the only paint on this country road.
@@ -310,21 +315,18 @@ export function station(cell: Cell) {
         )
     }
   }
+  lane(cell,bridgeRoad)
   lane(cell,highway)
   for (const points of lanes) {
-    if (highwaySections.has(points)) continue
+    if (highwaySections.has(points) || points === hospitalDrive || points === landingDrive) continue
     if (points === trunk) {
       lane(
         cell,
         points.filter(([, y]) => y <= Math.ceil(bridge.y - bridge.length / 2)),
         trunk,
       )
-      lane(
-        cell,
-        points.filter(([, y]) => y >= Math.floor(bridge.y + bridge.length / 2) && y <= fork),
-        trunk,
-      )
-    } else lane(cell, points)
+    } else if (points === lanes[4]) lane(cell,cabinLane,points)
+    else lane(cell, points)
   }
   const line = (x: number, y: number, n: number, dx: number, dy: number) => {
     for (let i = 0; i <= n; i++) {
@@ -415,9 +417,18 @@ export function barn(m: Mesh, x: number, y: number, w: number, d: number, h: num
     for (const sign of [-1, 1])
       m.box(x + sign * post, back + depth - 0.3, 0, 0.16, 0.16, lip - 0.12, 0xe0d7b6)
   }
-  for (const post of verandaPosts(x, w))
+  for (const post of verandaPosts(x, w, use))
     m.box(post - 0.06, front + porch.post - 0.06, 0, 0.12, 0.12, h - porch.drop, 0x755432)
   const beam = m.data.length
+  if (use === 'surgery') {
+    // Brace the two ends back to the wall above vehicle headroom.
+    for (const sign of [-1, 1]) {
+      const end = x + sign * (w / 2 - .12), top = h - porch.beam
+      m.box(end - .08, front, top - .97, .16, .13, 1.14, 0x755432)
+      m.box(end - .075, front, top, .15, 1.52, .13, 0x66503f)
+      m.tube([end, front + .08, top - .85], [end, front + 1.46, top + .07], .103, 0x755432, 4)
+    }
+  }
   m.box(x - edge + 0.12, front + 1.52, h - porch.beam, 2 * edge - 0.24, 0.12, 0.138, 0x66503f)
   m.overhang(beam)
   if (porchDisplay(use) === 'crates') {

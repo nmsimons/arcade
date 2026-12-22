@@ -47,6 +47,9 @@ function prepare(lot: Lot, facade: Facade, staffed = false) {
       const room = interiorMesh(floor, true, !hideUpper)
       maskStairwell(room, floor)
       at(mesh, lot.x, lot.y, lot.z + sill + floor.z, lot.turn, () => mesh!.stamp(room))
+      // The room is the entire batch. Preserve its furniture ranges
+      // when placing it so a job can light the exact prop in the room.
+      mesh.parts = room.parts
       floors.set(key, mesh)
     }
     return mesh
@@ -518,7 +521,7 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
         const q = local(lot, p.x, p.y)
         const nearby = p.mode === 'walking' && Math.abs(p.z - lot.z) < 0.32
         const {x:vx,y:vy} = localVector(lot,p.vx,p.vy)
-        const dog = f.daisy
+        const dog = f.pepper
         const movement = dog && !dog.ride && Math.abs(dog.z-lot.z)<.32 && localVector(lot,dog.vx,dog.vy)
         if (visitor && dt > 0) visitor.tick(dt, q, vx, vy, nearby)
         for (const [i, d] of base.floor.doors.entries()) {
@@ -661,7 +664,7 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
           here.push({ x: pos.x, y: pos.y, vx: velocity.x, vy: velocity.y, carrying, patient })
         }
         include(p, f.kit.place === 'hands', !!f.carry)
-        if (f.daisy && !f.daisy.ride) include(f.daisy)
+        if (f.pepper && !f.pepper.ride) include(f.pepper)
         if (visitor && !level) here.push(visitor.a)
         for (const a of f.staff) if (a.trip?.inside === lot) include(a)
         for (const leaf of panels) movePanel(leaf, here, dt)

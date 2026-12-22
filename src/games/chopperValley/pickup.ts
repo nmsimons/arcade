@@ -443,20 +443,16 @@ export function updateTruck(
       d.stance = null
       d.reverseLook = d.lookRate = 0
       if (out) stand(p, true)
-      else if (f.rider?.truck && f.daisy && Math.hypot(d.x-f.daisy.x,d.y-f.daisy.y)<12) {
-        p.feedback = 'Bench full · Daisy will wait here'
-        p.messageUntil = f.time + 2.4
-      }
     }
     return true
   }
   if (p.mode !== 'driving') return false
   if (f.time >= p.messageUntil) p.feedback = ''
-  // When the pilot climbs across the bench, Daisy follows through
+  // When the pilot climbs across the bench, Pepper follows through
   // the same door. Let her finish the hop before taking up drive.
   const boarding = boardingDog(f, 'truck')
   if (door) {
-    if (boarding) p.feedback = 'Daisy’s getting in'
+    if (boarding) p.feedback = 'Pepper’s getting in'
     else if (Math.hypot(d.speed, d.slide, d.spin) > 0.15) p.feedback = 'Stop to get out'
     else {
       let passing = false

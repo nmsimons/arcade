@@ -1,6 +1,7 @@
+import { caseStop } from './dispatchBay.ts'
 import { localPoint, trail, type Point } from './errands.ts'
 import { track, lanes } from './roadSurvey.ts'
-import { riverWalk } from './district.ts'
+import { clinicFront, gardenGate, hospitalGarden, riverWalk } from './district.ts'
 import { walks } from './lake.ts'
 import { lookoutTrail, towerLadder, watch } from './lookout.ts'
 import { gallery, northShore, southShore, valveTrail } from './reservoir.ts'
@@ -117,12 +118,12 @@ export function walkingRoutes() {
     lane(...lookoutTrail.slice(0,-1),bottom,top,[-160.87,-120.93,50.48],[-160.87,-124,50.48]),
     lane([-165,-116.2,42],[-164,-110,42]),
     // Flight base and village lanes.
-    lane(south[0],[17.6,10.58],[10,10.89],[5,11.2],[-3,11.27],[-7.5,11.6],[-7.4,14],[-11.52,14],[-11.44,12.54],[-11.93,11.6],[-17,11.6]),
+    lane(south[0],[17.6,10.58],[10,10.89],[5,11.2],[3.5,11.25],[-3,11.27],[-7.5,11.6],[-17,11.6],[caseStop.x,11.6],[caseStop.x,caseStop.y]),
+    lane([3.5,11.25],[3.5,14],[3.5,clinicFront-1.15]),
+    lane([3,49.88],gardenGate,[hospitalGarden.gate,hospitalGarden.back + 1.15]),
     lane([5,11.2],[7.8,4],[7.6,-5.4],[1.19,-8.5],[1.19,-17.5,.18]),
-    lane([-7.4,14],[-12.48,19],[-13.5,27],[-16,37],[-21,45],[-27,49.62]),
+    lane([-7.5,11.6],[-12.48,19],[-13.5,27],[-16,37],[-21,45],[-27,49.62]),
     lane(south[4],[24,49.36],[3,49.88],[-27,49.62],[-40,49.4],[-51.5,48.64],[-63,47.73],[-75,47.79],[-86,47.9],[-95,48.25],[-107,49],[-116,49.65]),
-    lane([-86,47.9],[-86,45.5],[-86,42.15]),
-    lane([-86,47.9],[-85.9,49.12],[-86.5,54]),
     lane([-63,47.73],[-63,45.05],[-63,42.65]),
     lane([-40,49.4],[-40,46.65]),
     lane([-51.5,48.64],[-51.5,53.42],[-51.5,68.5],[-60,68.5]),

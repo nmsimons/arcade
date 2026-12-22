@@ -1,5 +1,5 @@
 import type { Flight, Point } from './flight.ts'
-import type { Mesh } from './geometry.ts'
+import type { LiveMesh, Mesh } from './geometry.ts'
 import type { BoardingPose } from './crew.ts'
 import { roadFrame } from './roadFrame.ts'
 import { slideOffset, slideTravel } from './doors.ts'
@@ -293,7 +293,8 @@ export function bagPose(f: Flight, pose?: BoardingPose) {
   return { x, y, z, yaw }
 }
 
-export function drawBag(m: Mesh, model: Mesh, f: Flight, pose?: BoardingPose) {
+export function drawBag(m: LiveMesh, model: Mesh, f: Flight, pose?: BoardingPose) {
+  const start = m.length
   const place = m.transform
   const { x, y, z, yaw } = bagPose(f, pose)
   if (f.kit.place === 'ground' && !f.kit.transfer && m.pixelsPerMetre < 4) {
@@ -304,6 +305,7 @@ export function drawBag(m: Mesh, model: Mesh, f: Flight, pose?: BoardingPose) {
     m.box(x - w, y - w, z, w * 2, w * 2, 0.29, f.kit.freight ? parcels[f.kit.freight].color : 0xe23421)
     m.material = mat
     m.transform = place
+    m.markSubject(f.kit, start)
     return
   }
   const t = f.kit.transfer
@@ -325,5 +327,6 @@ export function drawBag(m: Mesh, model: Mesh, f: Flight, pose?: BoardingPose) {
     m.transform = ([a, b, h]) => [x + c * a - s * b, y + s * a + c * b, z + h]
   }
   m.stamp(model)
+  m.markSubject(f.kit, start)
   m.transform = place
 }

@@ -18,7 +18,7 @@ Choose **Missions → New mission**. Give it a short title and pick the type and
 
 - **Passenger** trips need two different stops. **Sightseeing** trips can come back to the pickup. Add the sights in order. Choose the side of the landing area where the guest will wait.
 - **Delivery** lets you mix any of four cases with any of three collection points and five handoffs. Check the actual counter, porch, kitchen bench or patch of rock in the game. **Sling load** uses the generator at the mill and the drop at Logging camp.
-- **Medical evacuation** can start at a surveyed landing site away from the hospital. **Forest search**, **Cliff rescue**, **Fishing pier rescue** and **South cove rescue** use the places built for those operations. Choose the injury and a clue the pilot could see. Sal meets an uninjured arrival on the hospital pad. A patient with an injury needs a handoff in Treatment.
+- **Medical evacuation** can start at any surveyed landing site except Riverside, where the hospital shares the main pad. **Forest search**, **Cliff rescue**, **Fishing pier rescue** and **South cove rescue** use the places built for those operations. Choose the injury and a clue the pilot could see. Sal meets an uninjured arrival beside the white H at Riverside. A patient with an injury needs a handoff in Treatment.
 
 Choose a forecast. The west wind is strongest along the route and tapers out into the valley. It stays with that stretch of country for the day even when the pilot tracks another job.
 
@@ -89,4 +89,4 @@ Run `node scripts/review-blackwood-days.mjs` to follow the checked-in residents 
 
 Add `--reload` to save and resume every 37 seconds of valley time. The review checks that everyone resumes in the same place, doing the same activity, then follows them from that save to the next one. These saves stay in memory and leave your game untouched.
 
-Run `node --test tests/chopperValley{Story,Planning,Conversation,Day,Rescue,Lives,Daisy}.test.mjs` to check schedules, pay, references, memory, handoffs, local saving and rehearsals. The browser checks in `tests/browser/chopperValleyStory*.spec.mjs` and `tests/browser/chopperValleyPlanning.dev.spec.mjs` cover authoring, practice tabs, narrow screens and loading the production story.
+Run `node --test tests/chopperValley{Story,Planning,Conversation,Day,Rescue,Lives,Pepper}.test.mjs` to check schedules, pay, references, memory, handoffs, local saving and rehearsals. The browser checks in `tests/browser/chopperValleyStory*.spec.mjs` and `tests/browser/chopperValleyPlanning.dev.spec.mjs` cover authoring, practice tabs, narrow screens and loading the production story.

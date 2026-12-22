@@ -1,26 +1,39 @@
 import type { Flight, Point } from './flight.ts'
 import type { BoardingPose } from './crew.ts'
 import { basis } from './flight.ts'
+import { flightSeat } from './aircraft.ts'
 import { roadFrame } from './roadFrame.ts'
 import { hingeGrip } from './doors.ts'
 import { cross } from './boarding.ts'
 import { ease } from './gait.ts'
-import { attention, delta, distance, strideLength, trot } from './dogMotion.ts'
-import type { Daisy } from './daisy.ts'
+import {
+  attention,
+  arrival,
+  delta,
+  distance,
+  gait,
+  jumpHeight,
+  jumpTime,
+  strideLength,
+  trot,
+  turnDog,
+} from './dogMotion.ts'
+import type { Pepper } from './pepper.ts'
 import { atRiverside } from './district.ts'
 import { deckHeight, walkingHeight } from './valley.ts'
 import { waterLevel } from './lake.ts'
 import { footing } from './traversal.ts'
-import { reconnect, type Track } from './dogPath.ts'
+import { openToDog, reconnect, type Track } from './dogPath.ts'
 
 type Ride = 'truck' | 'aircraft'
 export type DogRide = {
   kind: Ride
-  // During a transfer, side is the pilot's door and seat is Daisy's
+  // During a transfer, side is the pilot's door and seat is Pepper's
   // cushion. Once seated, side identifies her place in the cabin.
   side: number
   seat?: number
   step?: { x: number; y: number }
+  up?: Point
   stage: 'approach' | 'boarding' | 'riding' | 'leaving'
   path: Track[]
   clock: number
@@ -29,11 +42,27 @@ export type DogRide = {
   angle: number
   call?: { side: number; elapsed: number }
   waiting?: boolean
+  // Independent of the door. Zero at the pickup window, one
+  // between the two people, reversible when an invitation changes.
+  bench?: number
   swap?: number
   tuck?: number
 }
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+// Leave a little more room on the wheel side for the driver's elbow.
+const windowSeat = 0.396,
+  middleSeat = 0.006
+const cockpitPerch = flightSeat.x + 0.047
+export function passengerSideBusy(f: Flight) {
+  return f.rider?.truck && f.rider.mode !== 'walking'
+}
+
+export function benchSpace(r?: DogRide) {
+  // The passenger can stay on board after Pepper has jumped down.
+  if (!r?.bench) return 0
+  return ease(r.bench) * (r.stage === 'leaving' ? 1 - ease((r.clock - 0.75) / 0.58) : 1)
+}
 
 function frameAt(f: Flight, kind: Ride) {
   const truck = kind === 'truck'
@@ -56,10 +85,23 @@ function threshold(truck: boolean, side: number) {
 }
 
 // Match the sprung cab on a bank, including the last paw contact.
-function contact(f: Flight, truck: boolean, at: Track, step: { x: number; y: number }) {
-  if (!truck) return { step, ground: at.z - f.z }
-  const [x, y, ground] = roadFrame(f.truck).local([at.x, at.y, at.z])
-  return { step: { x, y }, ground }
+function contact(f: Flight, truck: boolean, at: Track) {
+  // Store world up in cabin coordinates too. The jump mustn't tilt
+  // with the seat when the truck is parked across a bank.
+  if (truck) {
+    const { local } = roadFrame(f.truck)
+    const [x, y, ground] = local([at.x, at.y, at.z])
+    const [u, v, w] = local([at.x, at.y, at.z + 1])
+    const up: Point = [u - x, v - y, w - ground]
+    return { step: { x, y }, ground, up }
+  }
+  const body = basis(f.yaw, f.pitch, f.roll)
+  const a = body(1, 0, 0),
+    b = body(0, 1, 0),
+    c = body(0, 0, 1)
+  const along = (axis: Point) => (at.x - f.x) * axis[0] + (at.y - f.y) * axis[1] + (at.z - f.z - 1.45) * axis[2]
+  const up: Point = [a[2], b[2], c[2]]
+  return { step: { x: along(a), y: along(b) }, ground: along(c) + 1.45, up }
 }
 
 // A bank can leave room for boots but very little space for a jump.
@@ -84,15 +126,18 @@ function foothold(
     if (ground === undefined || ground <= waterLevel(at.x) + 0.02 || (delayed && distance(f.pilot, at) < 1.03))
       continue
     at.z = ground
-    const local = contact(f, truck, at, step)
+    const local = contact(f, truck, at)
     if (Math.abs(local.ground) > 0.46) continue
-    const mid = toWorld((step.x + (truck ? 0.005 : 0.652)) * 0.5, (step.y + (truck ? 0.396 : 0.54) * side) * 0.5)
+    const mid = toWorld(
+      (step.x + (truck ? 0.005 : cockpitPerch)) * 0.5,
+      (step.y + (truck ? windowSeat : 0.54) * side) * 0.5,
+    )
     if (deckHeight(mid.x, mid.y, 0.19, true, f.parking) > Math.max(0, body.z + 0.52)) continue
     return { at, ...local }
   }
 }
 
-function approach(f: Flight, d: Daisy, kind: Ride): DogRide | undefined {
+function approach(f: Flight, d: Track, kind: Ride): DogRide | undefined {
   const truck = kind === 'truck'
   const frame = frameAt(f, kind)
   const { body, c, s, toWorld } = frame
@@ -142,14 +187,15 @@ function approach(f: Flight, d: Daisy, kind: Ride): DogRide | undefined {
 }
 
 // At this point both boots are still planted and the door is fully
-// open. Start stepping up as soon as Daisy's hind paws clear the sill.
+// open. Start stepping up as soon as Pepper's hind paws clear the sill.
 const hold = 0.75
 function crossesSeats(r: DogRide) {
   return r.seat !== undefined && r.seat !== r.side
 }
 
 export function boardingClock(f: Flight, kind: Ride, next: number) {
-  const r = f.daisy?.ride
+  const r = f.pepper?.ride
+  if (r?.kind === kind && f.ball?.chase?.boarding) return Math.min(next, hold)
   if (r?.kind !== kind || !crossesSeats(r)) return next
   if (r.stage === 'approach' || (r.stage === 'boarding' && r.clock < 0.44)) return Math.min(next, hold)
   return next
@@ -158,7 +204,7 @@ export function boardingClock(f: Flight, kind: Ride, next: number) {
 export function makeRoom(r: DogRide, elapsed: number, pose: BoardingPose) {
   if (r.stage === 'leaving') {
     const pass = ease((elapsed - 1.52) / 0.32) * (1 - ease((elapsed - 2.32) / 0.45))
-    // Release the pickup's window rail before Daisy comes through.
+    // Release the pickup's window rail before Pepper comes through.
     const grip = pose.gripWeight
     if (r.kind === 'truck' && grip) {
       const hold = 1 - ease((elapsed - 1.52) / 0.24)
@@ -181,12 +227,31 @@ export function makeRoom(r: DogRide, elapsed: number, pose: BoardingPose) {
 
 const crossing = 1.4
 const direct = 0.88
-const touchdown = (r: DogRide) => (crossesSeats(r) ? crossing : direct) - 0.07
+const seatContact = 0.63
+const vertical: Point = [0, 0, 1]
+
+// Work from the two actual supports. A jump down needs only enough
+// lift to clear the sill. The higher cockpit has less headroom.
+function planJump(r: DogRide) {
+  const truck = r.kind === 'truck',
+    out = r.stage === 'leaving'
+  const step = r.step ?? threshold(truck, r.side)
+  const up = r.up ?? vertical
+  const dx = (truck ? 0.005 : cockpitPerch) - step.x
+  const dy = (truck ? windowSeat : 0.54) * r.side - step.y
+  const dz = (truck ? 0.673 : flightSeat.cushion) - r.ground
+  const rise = dx * up[0] + dy * up[1] + dz * up[2]
+  const duration = jumpTime(rise, out ? 0.02 : truck ? 0.056 : 0.022)
+  const launch = out ? (crossesSeats(r) ? crossing : direct) - seatContact : Math.max(0.14, seatContact - duration)
+  return { step, up, dx, dy, dz, rise, duration, launch, land: launch + duration }
+}
+
+const touchdown = (r: DogRide) => planJump(r).land
 
 // When called, she listens for the whistle while the pilot turns,
 // reaches for the outside handle and then makes room for the jump.
 export function dogDoorPose(f: Flight, pose: BoardingPose) {
-  const r = f.daisy?.ride
+  const r = f.pepper?.ride
   if (!r?.call || r.stage !== 'leaving') return
   const { side, clock, door } = r
   const road = r.kind === 'truck'
@@ -212,72 +277,92 @@ export function dogDoorPose(f: Flight, pose: BoardingPose) {
   pose.look = -watch * ((road ? 0.24 : 0.08) + 0.52 * ease((clock - clear + 0.56) / 0.5))
 }
 
-// Reverse the arc on the way out, but always lead with the head
-// and drive the paw cycle forward in the direction of travel.
+// Build horizontal speed while pushing off and shed it on the landing.
+// No braking, steering or scooching between those contacts.
+function jumpTravel(elapsed: number, duration: number) {
+  const push = 0.065,
+    brake = 0.084
+  const span = duration + (push + brake) * 0.5
+  if (elapsed < 0) return Math.max(0, push + elapsed) ** 2 / (2 * push * span)
+  if (elapsed > duration) return 1 - Math.max(0, duration + brake - elapsed) ** 2 / (2 * brake * span)
+  return (elapsed + push * 0.5) / span
+}
+
 function transfer(r: DogRide, truck: boolean) {
   const { side } = r
-  const step = r.step ?? threshold(truck, side)
   const across = crossesSeats(r)
   const out = r.stage === 'leaving'
-  const t = out ? (across ? crossing : direct) - r.clock : r.clock
-  const hop = Math.max(0, Math.min(1, (t - 0.07) / (out && truck ? 0.46 : 0.56)))
-  const travel = ease(hop)
-  const arc = 4 * hop * (1 - hop)
-  const slide = across ? ease((t - 0.58) / 0.59) : 0
+  const { step, up, dx, dy, dz, rise, duration, launch, land } = planJump(r)
+  const elapsed = r.clock - launch
+  const phase = Math.max(0, Math.min(1, elapsed / duration))
+  const distance = jumpTravel(elapsed, duration)
+  const travel = out ? 1 - distance : distance
+  // Separate the horizontal push from the vertical component of the
+  // launch. On a bank, up is not parallel to the cab's local z axis.
+  const lift = jumpHeight(duration, phase) + rise * ((out ? 1 - phase : phase) - travel)
+  const arc = 4 * phase * (1 - phase)
+  const t = seatContact + (out ? -elapsed : r.clock - land)
+  const slide = across ? ease((t - seatContact - 0.08) / 0.49) : 0
   const shuffle = Math.sin(Math.PI * slide)
-  const tuck = ease(t / 0.07) * (1 - ease((t - 0.07) / 0.1))
   const onSeat = across ? t - 0.52 : t
-  const inward = -side * (truck ? 1.44 : 1.16)
-  const yaw = out ? side * Math.PI + inward : lerp(r.angle, inward, ease(t / 0.4))
-  const cushion = truck ? 0.396 : 0.54
-  const z = lerp(r.ground, truck ? 0.673 : 1.035, hop) + arc * (truck ? 0.305 : 0.39)
+  const inward = Math.atan2(dy, dx)
+  const yaw = out ? side * Math.PI + inward : lerp(r.angle, inward, ease(r.clock / launch))
+  const cushion = truck ? windowSeat : 0.54
+  const middle = ease(r.bench ?? 0)
+  const span = 2 * cushion - (windowSeat - middleSeat) * middle
+  const gather = Math.sin(Math.PI * ease(1 + elapsed / launch))
+  const absorb = Math.sin(Math.PI * ease((r.clock - land) / (out ? 0.23 : 0.19)))
   return {
-    x: lerp(step.x, truck ? 0.005 : 0.652, travel) + (truck ? 0.123 : 0.04) * arc + 0.08 * shuffle,
-    y: lerp(step.y, side * cushion, travel) - side * 2 * cushion * slide,
-    z: z - (truck ? 0 : 1.45) - 0.045 * tuck,
-    yaw: (yaw - side * 0.3 * shuffle) * (1 - ease((onSeat - 0.44) / 0.39)),
+    x: step.x + dx * travel + up[0] * lift + 0.08 * shuffle,
+    y: step.y + dy * travel + up[1] * lift - side * span * slide,
+    z: r.ground + dz * travel + up[2] * lift - (truck ? 0 : 1.45),
+    // Turn forward early on the short shuffle to the middle so the nose
+    // never has to pass through the passenger's lap.
+    yaw: (yaw - side * 0.3 * shuffle) * (1 - ease((onSeat - 0.44 + 0.43 * middle) / 0.39)),
+    perch: truck ? ease((t - 0.56) / 0.45) : 0,
     fold: ease((t - 0.38) / 0.36),
-    sit: ease((onSeat - 0.55) / 0.33),
-    grade: (out ? -0.32 : 0.32) * arc - 0.145 * Math.sin(Math.PI * ease((t - 0.51) / 0.23)),
+    sit: ease((onSeat - (across ? 0.55 : seatContact)) / (across ? 0.33 : 0.25)),
+    grade: arc * ((out ? -0.24 : 0.24) + 0.66 * (0.5 - phase)),
     leap: arc,
-    airPhase: out ? 1 - hop : hop,
-    compression: Math.sin(Math.PI * ease(out ? (0.07 - t) / 0.22 : (t - 0.63) / 0.19)),
-    stride: 0.17 + (out ? 1 - slide : slide) * ((2 * cushion) / strideLength(0)),
-    speed: 1.54 * shuffle,
+    airPhase: phase,
+    compression: 0.8 * gather + absorb,
+    stride: 0.17 + (out ? 1 - slide : slide) * (span / strideLength(0)),
+    speed: 1.54 * shuffle * (1 - 0.5 * middle),
   }
 }
 
-// Local animation used both to draw Daisy and to keep her world
+// Local animation used both to draw Pepper and to keep her world
 // position for the instant all four paws are on the ground again.
 export function seatPose(ride: DogRide) {
   const { side, kind, stage } = ride
   const truck = kind === 'truck'
   if (stage !== 'riding') return transfer(ride, truck)
-  const x = truck ? 0.005 : 0.652
-  const y = (truck ? 0.396 : 0.54) * side
-  const z = truck ? 0.673 : 1.035 - 1.45
+  const x = truck ? 0.005 : cockpitPerch
+  const y = (truck ? windowSeat : 0.54) * side
+  const z = truck ? 0.673 : flightSeat.cushion - 1.45
   // Stand and turn before crossing to the vacant cushion. Let the
   // hindquarters settle only after the last step across the bench.
-  const swap = ride.swap ?? 0
+  const swap = truck ? (ride.bench ?? 0) : (ride.swap ?? 0)
   const slide = ease((swap - 0.12) / 0.76)
   const stand = ease(swap / 0.26) * (1 - ease((swap - 0.73) / 0.27))
   const shuffle = Math.sin(Math.PI * slide)
   const duck = ride.tuck ?? 0
   return {
-    x: x + 0.08 * shuffle + (truck ? 0.32 : 0.36) * duck,
-    y: y * (1 - 2 * slide),
+    x: x + (truck ? 0.024 : 0.08) * shuffle + (truck ? 0.32 : 0.36) * duck,
+    y: lerp(y, truck ? middleSeat : -y, slide),
     z: z - 0.32 * duck,
-    yaw: -side * 1.29 * stand,
+    yaw: -side * (truck ? 0.36 : 1.29) * stand,
+    perch: truck ? 1 : 0,
     fold: 1,
-    sit: 1 - stand,
-    stride: 0.17 + slide * ((2 * Math.abs(y)) / strideLength(0)),
-    speed: 1.54 * shuffle,
+    sit: 1 - (truck ? 0.56 : 1) * stand,
+    stride: 0.17 + slide * (truck ? 1 : (2 * Math.abs(y)) / strideLength(0)),
+    speed: (truck ? 0.6 : 1.54) * shuffle,
     grade: 0,
     leap: 0,
   }
 }
 
-function place(f: Flight, d: Daisy, r: DogRide) {
+function place(f: Flight, d: Pepper, r: DogRide) {
   const pose = seatPose(r)
   let point: Point, yaw: number
   if (r.kind === 'truck') {
@@ -294,22 +379,23 @@ function place(f: Flight, d: Daisy, r: DogRide) {
   d.yaw = yaw + pose.yaw
 }
 
-export function riding(d: Daisy | undefined, kind: Ride) {
+export function riding(d: Pepper | undefined, kind: Ride) {
   return d?.ride?.kind === kind && d.ride.stage !== 'approach' ? d.ride : undefined
 }
 
 export function boardingDog(f: Flight, kind: Ride) {
-  const r = f.daisy?.ride
+  const r = f.pepper?.ride
   return r?.kind === kind && (r.stage === 'approach' || r.stage === 'boarding')
 }
 
 // With the pilot already outside, give the glove time to reach the
-// latch and open the door before Daisy steps across the cabin.
+// latch and open the door before Pepper steps across the cabin.
 export function jumpDown(f: Flight, r: DogRide, side: number, together = false) {
   const landing = foothold(f, r.kind === 'truck', side, frameAt(f, r.kind), true, !together)
   if (!landing) return false
   r.step = landing.step
   r.ground = landing.ground
+  r.up = landing.up
   r.seat = r.side
   r.side = side
   r.waiting = false
@@ -318,30 +404,48 @@ export function jumpDown(f: Flight, r: DogRide, side: number, together = false) 
   return true
 }
 
-export function rideAlong(f: Flight, d: Daisy, dt: number) {
+// The pilot can reach the latch in one tick if already lined up.
+// Reserve the takeoff point before releasing anything from his hand,
+// even if her ordinary following route is waiting for a retry.
+export function prepareRide(f: Flight, d: Pepper, kind: Ride) {
+  if (d.ride || d.shake || f.ball?.chase?.shore) return
+  // The pilot can reach the handle while Pepper is still clearing a
+  // fence. Reserve from her landing point and let that jump play out.
+  d.ride = approach(f, d.jump?.to ?? d, kind)
+  if (!d.ride) {
+    d.retry = f.time + 0.39
+    return
+  }
+  if (f.ball) f.ball.chase = undefined
+  d.pet = 0
+  d.trail.length = 0
+  d.sidestep = undefined
+  d.lost = false
+  d.awake = true
+}
+
+export function rideAlong(f: Flight, d: Pepper, dt: number) {
   const p = f.pilot
   const truck = p.mode === 'toTruck' || p.mode === 'mounting'
   const copter = (p.mode === 'approaching' || p.mode === 'entering') && f.grounded && !p.rappel
   const opening = truck ? p.mode === 'toTruck' || f.truck.clock < hold : p.mode === 'approaching' || p.clock < hold
-  if (!d.ride && (truck || copter) && opening && f.time >= d.retry) {
-    if (truck && f.rider?.truck) return false
-    d.ride = approach(f, d, truck ? 'truck' : 'aircraft')
-    if (d.ride) {
-      d.pet = 0
-      d.trail.length = 0
-      d.sidestep = undefined
-      d.lost = false
-      d.awake = true
-    } else d.retry = f.time + 0.39
-  }
+  if (!d.ride && (truck || copter) && opening && f.time >= d.retry) prepareRide(f, d, truck ? 'truck' : 'aircraft')
   const r = d.ride
   if (!r) return false
   const road = r.kind === 'truck'
+  if (road && r.stage !== 'leaving') {
+    // Make space while the fare is walking to the pickup. Wait for
+    // them to be all the way out before reclaiming the window.
+    const bench = r.bench ?? 0
+    if (passengerSideBusy(f)) r.bench = Math.min(1, bench + dt / 0.74)
+    else if (bench) r.bench = Math.max(0, bench - dt / 0.74)
+  }
   if (r.stage === 'approach') {
     const stopped = road
       ? p.mode === 'driving' && Math.abs(f.truck.speed) < 0.25
       : p.mode === 'seated' && f.grounded
-    if ((!(road ? truck : copter) && !stopped) || (road && f.rider?.truck)) {
+    if (!(road ? truck : copter) && !stopped) {
+      if (f.ball?.chase?.boarding) f.ball.chase = undefined
       d.ride = undefined
       return false
     }
@@ -353,22 +457,67 @@ export function rideAlong(f: Flight, d: Daisy, dt: number) {
     const leading = crossesSeats(r)
     const open = stopped || (entering && elapsed >= hold)
     // When entering from the right the driver crosses to the wheel
-    // first. Keep that same door open until Daisy follows behind.
+    // first. Keep that same door open until Pepper follows behind.
     if (!leading && open) r.door = 1
+    const yaw = road ? Math.atan2(f.truck.s, f.truck.c) : f.yaw
+    const inward = yaw - r.side * (road ? 1.44 : 1.16)
+    const ball = f.ball
+    const chase = ball?.chase
+    if (ball && chase?.boarding) {
+      // Going round the nose can take several seconds. Only time
+      // the actual pickup in case the ball rolls out of reach.
+      if (last && gap < 0.026) chase.time += dt
+      if (chase.time > 2 || (ball.place === 'ground' && distance(mark, ball) > 0.67 && last))
+        ball.chase = undefined
+    }
     if (last && gap < 0.026) {
       d.speed = d.vx = d.vy = 0
       d.sit = Math.max(0, d.sit - 4.6 * dt)
       d.nap = Math.max(0, d.nap - 4.6 * dt)
-      const yaw = frameAt(f, r.kind).yaw
-      const turn = delta(yaw - r.side * (road ? 1.44 : 1.16), d.yaw)
-      d.yaw += Math.max(-dt * 7, Math.min(dt * 7, turn))
-      if (!d.sit && open && (leading || stopped || elapsed >= 2.16) && Math.abs(turn) < 0.35) {
+      if (ball?.chase?.boarding) {
+        const turn = delta(Math.atan2(ball.y - d.y, ball.x - d.x), d.yaw)
+        turnDog(d, turn, 7.4, dt)
+        attention(d, dt, turn, 1.28, -0.62)
+        if (
+          ball.z - d.z < 0.17 &&
+          Math.abs(ball.z - d.z) < 0.21 &&
+          Math.abs(distance(d, ball) - 0.41) < 0.13 &&
+          Math.abs(turn) < 0.18 &&
+          Math.abs(ball.vz) < 0.96
+        ) {
+          ball.chase.scoop += dt
+          if (ball.chase.scoop >= 0.18) {
+            ball.place = 'mouth'
+            ball.vx = ball.vy = ball.vz = 0
+            ball.lift = 0.21
+            ball.chase = undefined
+          }
+        }
+        return true
+      }
+      const turn = delta(inward, d.yaw)
+      turnDog(d, turn, 6.5, dt)
+      // Finish placing the last turning paw before switching from
+      // ground contacts to the jump in the moving vehicle frame.
+      if (
+        !d.sit &&
+        !ball?.lift &&
+        open &&
+        (leading || stopped || elapsed >= 2.16) &&
+        Math.abs(turn) < 0.08 &&
+        gait(d).walk < 0.085
+      ) {
+        Object.assign(r, contact(f, road, d))
         r.stage = 'boarding'
         r.angle = delta(d.yaw, yaw)
+        d.spin = 0
         r.clock = 0
       }
     } else {
-      trot(d, mark, last ? Math.min(7.4, Math.sqrt(40 * gap)) : 7.9, dt)
+      // Brake before a change of direction at the bonnet or tailgate.
+      // Leave enough momentum to round the corner in one movement.
+      const pace = last ? arrival(gap) : arrival(gap - 0.18, 2.9)
+      trot(d, mark, Math.min(7.4, pace), dt, (at) => openToDog(f, d, at), last ? inward : undefined)
       if (!last && distance(d, mark) < 0.18) r.path.shift()
     }
     attention(d, dt, 0, 0.75)
@@ -444,7 +593,7 @@ export function rideAlong(f: Flight, d: Daisy, dt: number) {
         ? (0.19 + 0.54 * Math.sin(f.time * 0.97)) * r.side
         : 0
   const interest = listen ? 1.37 : watching ? 0.81 : outside ? 0.12 : look ? 0.32 : 0.8
-  attention(d, dt, glance, interest, watching ? 0.24 : interest)
+  attention(d, dt, glance * (1 - 0.72 * benchSpace(r)), interest, watching ? 0.24 : interest)
   const tilt = listen ? 0.28 * listen.side : 0.12 * Math.sin(f.time * 1.3)
   d.tilt += (tilt - d.tilt) * dt * (listen ? 7 : 4)
   return true

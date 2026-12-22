@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft, ArrowRight, Gamepad2, GraduationCap, Helicopter, Play } from 'lucide-react'
-import { Link, useLocation } from 'react-router-dom'
+import { ArrowLeft, ArrowRight, Gamepad2, GraduationCap, Helicopter, Play, Sunrise } from 'lucide-react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { KeyboardDialog } from '../hardVacuum/KeyboardDialog'
-import { savedMorning } from './autosave'
+import { savedGame } from './autosave'
+import { NewGame } from './NewGame'
 import { valleyName } from './blackwood'
 import { Controls } from './Controls'
 import { developerKey } from './buttons'
@@ -11,8 +12,9 @@ import { lessons, logbook, qualified } from './training'
 import './menus.css'
 
 export function MainMenu({ onExit }: { onExit: () => void }) {
-  const [screen, show] = useState<'Chopper Valley' | 'Controls' | 'Developer panel'>('Chopper Valley')
-  const [morning] = useState(savedMorning)
+  const [screen, show] = useState<'Chopper Valley' | 'Controls' | 'Developer panel' | 'New game'>('Chopper Valley')
+  const [game] = useState(savedGame)
+  const navigate = useNavigate()
   const [book] = useState(logbook)
   const { state } = useLocation()
   const home = screen === 'Chopper Valley'
@@ -34,7 +36,7 @@ export function MainMenu({ onExit }: { onExit: () => void }) {
   return (
     <div className="valley-home">
       <KeyboardDialog className={home ? 'valley-title' : 'menu-overlay valley-menu'}
-        label={screen} globalMenu focusKey={screen} onClose={home ? onExit : back}>
+        label={screen} globalMenu focusKey={screen} confirmation={screen === 'New game'} onClose={home ? onExit : back}>
         {home ? (
           <main data-menu-grid="rows">
             <h1>Chopper <span>Valley</span></h1>
@@ -42,7 +44,7 @@ export function MainMenu({ onExit }: { onExit: () => void }) {
               <Link data-menu-link to="/chopper-valley/blackwood" className="valley-play"
                 aria-labelledby="valley-play" aria-describedby="valley-day" data-initial-focus={!state?.from || undefined}>
                 <Play size={23} fill="currentColor" />
-                <span><strong id="valley-play">{morning ? 'Continue day ' + morning.number : 'Start day 1'}</strong>
+                <span><strong id="valley-play">{game ? 'Continue day ' + game.number : 'Start day 1'}</strong>
                   <span id="valley-day">{valleyName}</span></span>
                 <ArrowRight />
               </Link>
@@ -62,8 +64,17 @@ export function MainMenu({ onExit }: { onExit: () => void }) {
                 <button data-slot="controls" onClick={() => show('Controls')}><Gamepad2 size={19} /> Controls</button>
               </div>
             </nav>
-            <button data-slot="exit" onClick={onExit}><ArrowLeft size={16} /> Back to arcade</button>
+            <footer>
+              <button data-slot="exit" onClick={onExit}><ArrowLeft size={16} /> Back to arcade</button>
+              {game && <button data-slot="new-game" onClick={() => show('New game')}><Sunrise size={16} /> New game</button>}
+            </footer>
           </main>
+        ) : screen === 'New game' && game ? (
+          <NewGame day={game.number} cancel={back} start={() => {
+            const error = game.newGame()
+            if (!error) navigate('/chopper-valley/blackwood')
+            return error
+          }} />
         ) : screen === 'Controls' ? <Controls back={back} /> :
           import.meta.env.DEV && <DevelopmentPanel close={back} />}
       </KeyboardDialog>

@@ -2,15 +2,23 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createDrive, drive } from '../src/games/chopperValley/driving.ts'
 import { initialFlight } from '../src/games/chopperValley/flight.ts'
-import { helicopter, LiveMesh, Mesh } from '../src/games/chopperValley/geometry.ts'
+import { helicopter, LiveMesh, Mesh, riversideBuilding } from '../src/games/chopperValley/geometry.ts'
 import { truckSteer } from '../src/games/chopperValley/input.ts'
 import { laneWear, onDeck, onStreet, verge } from '../src/games/chopperValley/roadSurface.ts'
 import { station } from '../src/games/chopperValley/scenery.ts'
+import { yards } from '../src/games/chopperValley/yards.ts'
+import { bridgeToe, track } from '../src/games/chopperValley/roadSurvey.ts'
+import { apronPaving, turnPaving, onAccess } from '../src/games/chopperValley/riversidePaving.ts'
+import { cargo, caseStop } from '../src/games/chopperValley/dispatchBay.ts'
+import { riverside } from '../src/games/chopperValley/district.ts'
+import { bays } from '../src/games/chopperValley/motorPool.ts'
+import { place } from '../src/games/chopperValley/parking.ts'
+import { free } from '../src/games/chopperValley/vehicleContact.ts'
 import { villageRoad,streetLevel } from '../src/games/chopperValley/townPaving.ts'
 import { freightYard } from '../src/games/chopperValley/freightYard.ts'
 import { createTraffic, village } from './helpers/chopper-valley-traffic.mjs'
 import { createTraffic as placeVehicles, updateTraffic } from '../src/games/chopperValley/traffic.ts'
-import { bridge, ground, lanes, obstruction, pads, streetGround, throughRoads } from '../src/games/chopperValley/valley.ts'
+import { bridge, ground, lanes, nearbyTrees, obstruction, pads, streetGround, throughRoads, walkingHeight } from '../src/games/chopperValley/valley.ts'
 
 const world = () => ({ x: 0, y: 0, z: 25, time: 0, traffic: createTraffic() })
 function advance(f, frames) {
@@ -152,6 +160,85 @@ function roadFaces(build, accept) {
 function side([x, y], [u, v], [a, b]) {
   return (u - x) * (b - y) - (v - y) * (a - x)
 }
+
+test('Riverside has a continuous sealed surface from the bridge past both turns', () => {
+  const mesh = new Mesh()
+  station(() => mesh)
+  yards(() => mesh)
+  const paving = []
+  for (let i = 0; i < mesh.data.length; i += 15) {
+    const [x, y, , colour, material] = mesh.data.slice(i, i + 5)
+    if (x < -15 || x > 45 || y < 3 || y > 42) continue
+    if (material === 19) {
+      if (x > 0 && y < 36) assert.equal(colour & 255, 128, 'gravel over the junction at ' + [x, y])
+    } else if (material !== 3 || (colour !== 0x565f62 && colour !== 0x4a5457)) continue
+    paving.push([0, 5, 10].map(offset => mesh.data.slice(i + offset, i + offset + 3)))
+  }
+  for (const tri of [...apronPaving, ...turnPaving]) {
+    assert.ok(side(...tri) > 0, 'folded corner at ' + tri[1])
+    const [x, y] = [0, 1].map(i => tri.reduce((s, v) => s + v[i] / 3, 0))
+    assert.ok(onAccess(x, y))
+    assert.ok(paving.some(face => face.every(([u, v], i) => tri[i][0] === u && tri[i][1] === v)))
+  }
+  function check(x, y) {
+    assert.ok(onStreet(x, y), 'unsealed at ' + [x, y])
+    assert.equal(verge(x, y), 0)
+    assert.ok(paving.some(tri => tri.every((a, i) => side(a, tri[(i + 1) % 3], [x, y]) >= -1e-6)),
+      'gap in the road mesh at ' + [x, y])
+  }
+  for (let y = bridgeToe; y <= 38; y += .25)
+    for (const dx of [-2, 0, 2]) check(track(y) + dx, y)
+  assert.ok(nearbyTrees(24.42, 27.55).every(t => Math.hypot(t.x - 24.42, t.y - 27.55) > 3))
+  assert.equal(onStreet(0, 0), false, 'the shared H is still a legal landing')
+  const f = initialFlight()
+  // Both sides of a pickup clear the parking spaces and the central rail.
+  for (const [start, end, y] of [[7.8, 18, 5.88], [7, 25, 13.9], [-10, 6, 9.2]]) {
+    for (let x = start; x <= end; x += .25) {
+      for (const dy of [-1, 0, 1]) {
+        check(x, y + dy)
+        assert.ok(free(f, x, y + dy, streetGround(x, y + dy)), 'obstacle at ' + [x, y + dy])
+      }
+    }
+  }
+})
+
+test('the hospital awning clears the ambulance from the rear step through the exit', () => {
+  const aid = bays.find(bay => bay.id === 'aid')
+  const hospital = new Mesh()
+  riversideBuilding(hospital, riverside.surgery)
+  const rear = aid.x - aid.length / 2 - .45
+  const halfWidth = aid.width + .4
+  for (let i = 0; i < hospital.data.length; i += 5) {
+    const [x, y, z] = hospital.data.slice(i, i + 3)
+    if (x >= rear && Math.abs(y - aid.y) <= halfWidth)
+      assert.ok(z > aid.height + .4, 'structure in ambulance bay at ' + [x, y, z])
+  }
+  // Check actual contacts independently, ignoring the parked vehicle itself.
+  const f = initialFlight()
+  const ambulance = f.parking.cars.find(car => car.id === aid.id)
+  for (let x = aid.x; x <= track(aid.y); x += .2)
+    assert.ok(place(f, ambulance, x, aid.y), 'blocked rolling out of the bay at ' + x)
+  for (let x = rear; x <= track(aid.y); x += .2)
+    for (const side of [-1, 0, 1]) {
+      const y = aid.y + side * aid.width
+      assert.ok(free(f, x, y, 0), 'blocked ambulance at ' + [x, y])
+      assert.ok(onStreet(x, y))
+    }
+})
+
+test('the flight cases sit on the Dispatch hardstand and leave the former approach clear', () => {
+  for (const { x, y, h } of cargo) {
+    assert.ok(onAccess(x, y))
+    assert.equal(walkingHeight(x, y, 5), h)
+    assert.equal(obstruction(x, y, 0), h)
+  }
+  assert.ok(onAccess(caseStop.x, caseStop.y))
+  assert.equal(obstruction(caseStop.x, caseStop.y, .32), 0)
+  for (const y of [10.45, 12.59]) {
+    assert.ok(onStreet(-9.55, y))
+    assert.equal(obstruction(-9.55, y, 1.5), 0)
+  }
+})
 
 test('side tracks dissolve into a T junction while the continuous road keeps its wheel paths', () => {
   const branch = lanes[15], trunk = lanes.at(-1)

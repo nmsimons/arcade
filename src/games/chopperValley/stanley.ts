@@ -60,7 +60,7 @@ export function updateDog(f: Flight, dog: Dog, dt: number, afternoon: boolean) {
   const near = Math.abs(p.z - dog.z) < 2.6 && px * px + py * py < 25
   const guest = f.time < dog.called
   const sight = near ? Math.atan2(py, px) - dog.yaw : 0
-  const pup = f.daisy
+  const pup = f.pepper
   const hello =
     pup &&
     !guest &&

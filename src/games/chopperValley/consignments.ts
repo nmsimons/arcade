@@ -12,7 +12,7 @@ import { order } from './jobs.ts'
 import type { Parcel } from './supplies.ts'
 
 type Position = {
-  entrance: { x: number; y: number; z: number }
+  entrance: { x: number; y: number; z: number; door: Lot }
   x: number
   y: number
   z: number
@@ -35,7 +35,7 @@ function surface(
   const { props, entry } = walkAt(lot)(0).floor
   const prop = props.find((q) => q.item === item && (item !== 'crate' || (q.x < 5 && q.y > 3)))!
   const point = worldPoint(lot, prop.x, prop.y)
-  const entrance = { ...worldPoint(lot, entry.x, entry.y), z: lot.z }
+  const entrance = { ...worldPoint(lot, entry.x, entry.y), z: lot.z, door: lot }
   return { x: point.x + dx, y: point.y + dy, z: lot.z + sill, yaw, shelf, where, entrance }
 }
 
@@ -85,8 +85,10 @@ export const filterBench = () =>
   (bench ??= surface(
     riverside.mess.lot,
     'waterBench',
-    -0.035,
-    -0.17,
+    // Leave room for the carton grips and the glowing footprint between
+    // the edge of the bench and the two filter canisters.
+    -0.125,
+    -0.105,
     0.93,
     Math.PI / 2,
     'the kitchen bench beside the sink',

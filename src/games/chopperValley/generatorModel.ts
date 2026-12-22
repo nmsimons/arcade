@@ -1,9 +1,9 @@
 import { sweep } from './cord.ts'
 import type { Flight } from './flight.ts'
-import type { Mesh } from './geometry.ts'
+import type { LiveMesh } from './geometry.ts'
 import { eyeHeight, hookHeight, type Cargo } from './tether.ts'
 
-export function drawGenerator(m: Mesh, f: Flight, q: Cargo) {
+export function drawGenerator(m: LiveMesh, f: Flight, q: Cargo) {
   m.material = 5
   m.transform = (p) => p
   const iron = 0x263337, steel = 0x8c9995, paint = 0xffb722
@@ -19,6 +19,7 @@ export function drawGenerator(m: Mesh, f: Flight, q: Cargo) {
     }
   }
   // Skid frame, fork pockets, vented engine cover and lifting bridle.
+  const start = m.length
   m.transform = ([x, y, z]) => [q.x + x, q.y + y, q.z + z]
   m.box(-1.2, -0.8, 0.13, 2.4, 1.6, 0.19, iron)
   m.box(-1.1, -0.7, 0.32, 2.2, 1.4, 1.1, paint)
@@ -36,6 +37,7 @@ export function drawGenerator(m: Mesh, f: Flight, q: Cargo) {
     }
   }
   m.cone(0, 0, eyeHeight - 0.09, 0.14, 0.09, 0.18, q.line ? 0x79efad : 0xf3521e)
+  m.markSubject(q, start)
   m.transform = (p) => p
   m.material = 0
 }

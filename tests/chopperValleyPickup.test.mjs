@@ -91,18 +91,23 @@ test('the Riverside pickup swings left onto the bridge and straightens between t
   Object.assign(d, { ready: true, blend: 1 })
   Object.assign(f.pilot, { mode: 'driving', focus: 1, x: d.x, y: d.y, z: d.z })
   const camera = footCamera(behind(0))
+  // Use the paved approach as the turning reference. Its higher grip
+  // changes when the driver has to wind on lock to hit the centre.
+  let turned = false
   for (let i = 0; i < 340; i++) {
-    const across = i >= 98 && i < 171 ? -1 : 0
+    const across = !turned && d.x >= bridge.x - 7.1 ? -1 : 0
     tick(f, 1, { throttle: 1, across })
     orbitPilot(camera, f, { x: 0, y: 0, orbit: 0, tilt: 0 }, true, 1 / 60)
     assert.ok(d.bumpTime < 0 && d.spin === 0)
-    if (i === 170) {
+    if (across && d.c < .06) {
+      turned = true
       // The view looks between the nose and the direction of travel.
       const offset = camera.rotation - behind(f.pilot.yaw)
       assert.ok(d.slide > 3 && offset < -0.14 && offset > -Math.atan2(d.slide, d.speed))
     }
+    if (Math.abs(d.y - bridge.y) < bridge.length / 2) assert.ok(Math.abs(d.x - bridge.x) < 1)
   }
-  assert.ok(d.y < bridge.y - bridge.length / 2 && d.speed > 15)
+  assert.ok(turned && d.y < bridge.y - bridge.length / 2 && d.speed > 15)
   assert.ok(d.s < -0.99 && d.slide === 0 && Math.abs(camera.rotation) < 0.05)
 })
 

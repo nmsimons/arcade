@@ -1,5 +1,8 @@
 // Dimensions are in the aircraft frame. Both types share the same front
 // bulkhead, controls, door, step height and full-size pilot rig.
+// Heights are measured from the skid contact plane.
+export const flightSeat = { x: 0.465, side: 0.54, cushion: 1.158 }
+
 export const utilityShip = {
   name: 'Utility',
   rearSeats: true,

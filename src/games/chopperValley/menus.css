@@ -118,13 +118,18 @@
   padding: 12px 4px;
 }
 
-.valley-title button[data-slot="exit"] {
-  padding: 9px 3px;
-  margin-top: clamp(18px, 4vh, 38px);
-  background: none;
+.valley-title footer {
+  display: flex;
+  justify-content: space-between;
+  margin-top: clamp(16px, 3vh, 28px);
+}
+
+.valley-title footer button {
+  padding: 9px 10px;
+  background: #0a2521d6;
   border-color: transparent;
   gap: 8px;
-  color: #c4d9ce;
+  color: #e1eee5;
   font-size: 14px;
 }
 
@@ -390,7 +395,7 @@
   }
   .valley-title main { margin: auto auto 0; width: min(100%, 412px); }
   .valley-title h1 { font-size: clamp(42px, 12.8vw, 65px); margin-bottom: 22px; }
-  .valley-title button[data-slot="exit"] { margin-top: 12px; }
+  .valley-title footer { margin-top: 12px; }
 }
 
 @media (max-height: 600px) {
@@ -398,7 +403,7 @@
   .valley-title nav { gap: 9px; }
   .valley-title nav > a { padding-block: 8px; }
   .valley-title h1 { font-size: clamp(36px, 10vh, 55px); margin-bottom: 18px; }
-  .valley-title button[data-slot="exit"] { margin-top: 10px; }
+  .valley-title footer { margin-top: 10px; }
   .valley-menu { padding: 8px; font-size: 14px; }
   .valley-menu .menu-surface { --menu-y: 14px; --menu-x: 18px; }
   .valley-menu .valley-controls { max-height: calc(100dvh - 16px); }
@@ -417,6 +422,20 @@
   .valley-menu-list + .valley-menu-list { padding-top: 8px; margin-top: 8px; }
 }
 
+@media (max-height: 430px) {
+  .valley-menu-list:has([data-slot="new-game"]) {
+    grid-template-columns: 1fr 1fr;
+  }
+  .valley-menu-list [data-slot="home"] { grid-column: 1 / -1; }
+  .valley-menu [data-slot="new-game"] svg:last-child { display: none; }
+  .valley-new-game p { margin-bottom: 10px; font-size: 13px; }
+  .valley-new-game .valley-menu-list button { min-height: 44px; }
+}
+
+@media (max-width: 650px) {
+  .valley-title footer button { gap: 5px; padding-inline: 6px; }
+}
+
 @media (max-width: 650px) and (orientation: landscape) {
   .valley-title { padding-inline: 4vw; }
   .valley-title main { width: 47vw; }
@@ -432,7 +451,8 @@
   .valley-title nav > a { padding-block: 5px; }
   .valley-title h1 { margin-bottom: 12px; }
   .valley-shortcuts > :is(button, a) { padding-block: 8px; }
-  .valley-title button[data-slot="exit"] { margin-top: 4px; padding-block: 6px; }
+  .valley-title footer { margin-top: 4px; }
+  .valley-title footer button { padding-block: 6px; }
   .valley-menu .menu-surface { --menu-y: 10px; }
   .valley-menu-list { gap: 5px; }
   .valley-menu-list :is(button, a) { min-height: 32px; padding-block: 4px; }
@@ -444,6 +464,7 @@
   .valley-menu .menu-surface { --menu-y: 16px; --menu-x: 12px; }
   .valley-menu-heading { margin-bottom: 12px; }
   .valley-menu h2 { font-size: 26px; }
+  .valley-menu-list:has([data-slot="new-game"]) button { gap: 6px; padding-inline: 8px; }
   .valley-topics { gap: 3px; }
   .valley-topics button { font-size: 12px; padding: 9px 2px; }
   .valley-topics button:focus { outline-offset: 0; }

@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { initialFlight, step, neutral } from '../src/games/chopperValley/flight.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
-import { blocks, mainStreet, houses } from '../src/games/chopperValley/district.ts'
+import { blocks, mainStreet, houses, hospitalGarden, gardenGate } from '../src/games/chopperValley/district.ts'
+import { entrance } from '../src/games/chopperValley/admission.ts'
 import { neighbour, updateStaff } from '../src/games/chopperValley/staff.ts'
 import { updateTraffic } from '../src/games/chopperValley/traffic.ts'
 import { windsock } from '../src/games/chopperValley/crew.ts'
@@ -38,9 +39,16 @@ test('in calm air the cloth folds under the hoop and stays still throughout the 
   }
 })
 
-test('Blackwood keeps one small hospital and reserves the full landing paint for it and the flight base', () => {
+test('Blackwood has one small hospital sharing the painted H at Riverside Landing', () => {
   const medical=lots.filter(l=>['hospital','ward','ambulance','surgery'].includes(l.id))
   assert.deepEqual(medical,[houses.find(h=>h.use==='surgery').lot])
+  const pad = pads.find(p => p.name === 'Riverside')
+  const distance = Math.hypot(entrance.x - pad.x, entrance.y - pad.y)
+  assert.ok(entrance.y < medical[0].y && distance > 26 && distance < 30)
+  for (let y = 7; y <= entrance.y; y += .25)
+    for (const dx of [-1, 0, 1]) assert.equal(walkingHeight(entrance.x + dx, y, 0), 0)
+  assert.equal(pads.some(p=>p.name==='Riverside hospital'),false)
+  assert.equal(ground(-86,36),0)
   const marked=[], corners=[]
   for(const pad of pads){
     const m=new Mesh()
@@ -51,9 +59,20 @@ test('Blackwood keeps one small hospital and reserves the full landing paint for
       corners.push(pad.name)
     }
   }
-  assert.deepEqual(marked,['Riverside','Riverside hospital'])
+  assert.deepEqual(marked,['Riverside'])
   assert.deepEqual(corners,['Fire lookout','Town green','Dam works','Lake shore','Freight depot','South cove'])
   assert.equal(pads.filter(p=>p.surface==='roof').length,0)
+})
+
+test('the hospital garden rails enclose the lawn and leave the rear walk open to the dirt road', () => {
+  const { left, right, back } = hospitalGarden
+  const [gate, end] = gardenGate
+  for (const edge of [left, right]) {
+    for (let y = back + .5; y <= end; y += .4) assert.equal(obstruction(edge, y, .15), 1.1)
+    assert.equal(obstruction((edge + gate) / 2, end, .15), 1.1)
+  }
+  for (let y = back + 1; y < 51; y += .25)
+    assert.equal(obstruction(gate, y, .6), 0)
 })
 
 test('a quiet valley has identifiable people, vehicles and boats, with room to open both cab doors', () => {

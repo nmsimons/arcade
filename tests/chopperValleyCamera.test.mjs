@@ -12,8 +12,10 @@ import {
   orbitPilot,
 } from '../src/games/chopperValley/view.ts'
 import { createInput, isNeutral } from '../src/games/chopperValley/input.ts'
+import { chassis, oneMph } from '../src/games/chopperValley/driving.ts'
 import { initialFlight, dt, neutral, step } from '../src/games/chopperValley/flight.ts'
 import { bridge, creek, pads, terrainHeight } from '../src/games/chopperValley/valley.ts'
+import { riverside } from '../src/games/chopperValley/district.ts'
 import { crossings, lots } from '../src/games/chopperValley/wattle/plan.ts'
 import { survey } from '../src/games/chopperValley/wattle/survey.ts'
 import { eyeRange, inverseFocal, localScale, objectFades, occlusionFade, ridgeView } from '../src/games/chopperValley/visibility.ts'
@@ -476,7 +478,7 @@ test('the pickup keeps a strong sense of speed past the bridge rails without cov
   Object.assign(f.pilot, { mode: 'driving', x: 0, y: 0, z: 0, focus: 1, yaw: -Math.PI / 2 })
   for (const [w, h] of [[1280, 720], [1140, 680], [844, 390]]) {
     for (const wide of [false, true]) {
-      for (const speed of [50 / 3.6, 65 / 3.6, 100 / 3.6]) {
+      for (const speed of [30 * oneMph, 40 * oneMph, chassis.pickup.top]) {
         Object.assign(f.truck, { blend: 1, pace: speed, speed, lead: speed })
         const v = framing(f, 0, w, h, wide, false, 0)
         // Track a rail post over the last ten metres before it draws level
@@ -493,17 +495,20 @@ test('the pickup keeps a strong sense of speed past the bridge rails without cov
 test('the walking view holds its pitch under the adjoining clinic roofs and back into the street', () => {
   const f = initialFlight(),
     p = f.pilot
-  Object.assign(p, { x: -86, y: 47, z: 0, mode: 'walking', focus: 1 })
+  const clinic = riverside.surgery
+  const front = clinic.y - clinic.d / 2
+  Object.assign(p, { x: clinic.x, y: front - 6, z: 0, mode: 'walking', focus: 1 })
+  const angle = Math.PI + .28
   const follow = groundFollow()
   for (let i = 0; i < 215; i++) {
-    p.vy = i < 60 ? -5.31 : i < 110 ? 0 : i < 170 ? 5.31 : 0
+    p.vy = i < 60 ? 5.31 : i < 110 ? 0 : i < 170 ? -5.31 : 0
     p.y += p.vy * dt
     f.time += dt
-    const v = framing(f, 0, 1140, 680, false, false, 0.28, 0, 0, follow)
-    assert.equal(v.rotation, 0.28)
+    const v = framing(f, 0, 1140, 680, false, false, angle, 0, 0, follow)
+    assert.equal(v.rotation, angle)
     assert.equal(v.sin, Math.sin(35 * Math.PI / 180))
     // The ray actually hits the canopy. The colour pass must handle it.
-    if (i === 109) assert.ok(1.73 + ((45.6 - p.y) / v.c) * v.sin / v.cos > 3.52)
+    if (i === 109) assert.ok(1.73 + ((front - 4.6 - p.y) / v.c) * v.sin / v.cos > 3.52)
   }
 })
 

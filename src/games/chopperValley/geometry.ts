@@ -1,6 +1,9 @@
 import type { Part } from './foreground.ts'
 import type { Entrance } from './buildings/entrances.ts'
 import { bays } from './motorPool.ts'
+import { hospitalGarden, gardenGate } from './district.ts'
+import { loadingPad } from './dispatchBay.ts'
+import { onAccess } from './riversidePaving.ts'
 import { finch } from './finch.ts'
 import { trainer, utilityShip } from './aircraft.ts'
 import { drawGenerator } from './generatorModel.ts'
@@ -8,6 +11,7 @@ import { searchLamp } from './lights.ts'
 import { drawLifeline } from './abseil.ts'
 import { suspension } from './footbridge.ts'
 import { buildings, door } from './buildings/inventory.ts'
+import { at } from './buildings/axes.ts'
 import { pump } from './hose.ts'
 import { drawHose } from './hoseModel.ts'
 import { distantPaint } from './vehicles.ts'
@@ -213,6 +217,16 @@ export class LiveMesh extends Mesh {
   upperStoreyEnd = 0
   truckStart = 0
   truckEnd = 0
+  // One tracked subject at a time. Reuse its posed triangles, including
+  // any distance simplification, for the mission outline.
+  subject?: object
+  subjectStart = 0
+  subjectEnd = 0
+  markSubject(key: object, start: number) {
+    if (this.subject !== key) return
+    this.subjectStart = start
+    this.subjectEnd = this.length
+  }
   pilotStart = 0
   bodyStart = 0
   torsoEnd = 0
@@ -504,11 +518,11 @@ export function landscape(marks = bakeSurface()) {
   for (const s of [-1, 1]) {
     const y = by + (s * l) / 2
     const ramp = deck.data.length
-    // Carry the same gravel, tyre tracks and grass across the grade.
+    // The south approach is sealed to the timber. The north bank stays gravel.
     // The 6 m ramp uses the middle 6 m of the 6.9 m road (red 17 to 238).
     // A low timber cheek closes the gap beneath the raised shoulder.
     deck.material = 1
-    deck.quad([bx - 3, y, h], [bx + 3, y, h], [bx + 3, y + 4 * s, 0.006], [bx - 3, y + 4 * s, 0.006], 0)
+    deck.quad([bx - 3, y, h], [bx + 3, y, h], [bx + 3, y + 4 * s, .001], [bx - 3, y + 4 * s, .001], 0)
     deck.material = 19
     for (const [dx, end] of [
       [-1, 0],
@@ -518,7 +532,7 @@ export function landscape(marks = bakeSurface()) {
       [-1, 1],
       [-1, 0],
     ])
-      deck.vertex([bx + 3 * dx, y + 4 * end * s, end ? 0.024 : h + 0.017], dx === 1 ? 0xeeffff : 0x11ffff)
+      deck.vertex([bx + 3 * dx, y + 4 * end * s, end ? (s > 0 ? .003 : .024) : h + .017], (dx === 1 ? 0xeeff00 : 0x11ff00) | (s > 0 ? 128 : 255))
     deck.material = 0
     for (const side of [-1, 1]) {
       const x = bx + side * 2.94
@@ -552,7 +566,10 @@ export function landscape(marks = bakeSurface()) {
       stone(m, x, y, -0.05, r, r * 0.75, 0x91826b, random)
     }
     // Consume the same seeded cluster whether or not the yard covers it.
-    if (x > -8 && x < 18 && y > 13 && y < 40) m.data.length = start
+    if (onAccess(x, y) ||
+        (x > hospitalGarden.left - 2 && x < hospitalGarden.right + 2 && y > 13 && y < gardenGate[1]) ||
+        (x > loadingPad.left - .6 && x < loadingPad.right + .6 && y > loadingPad.top - .6 && y < loadingPad.bottom + .6))
+      m.data.length = start
   }
   return [...cells.values()].filter(({ m }) => m.data.length)
 }
@@ -560,7 +577,13 @@ export function landscape(marks = bakeSurface()) {
 // Keep the two thin draw layers clear of terrain without adding a step
 // to the flight or walking simulation. Boots meet the finished surface.
 const padDeck = 0.007
-export function riversideBuilding(m: Mesh, { x, y, w, d, h, use, lot }: (typeof houses)[number]) {
+export function riversideBuilding(m: Mesh, house: (typeof houses)[number]) {
+  const { x, y, lot } = house
+  at(m, x, y, lot.z, lot.turn, () => riversideFacade(m, house))
+}
+
+function riversideFacade(m: Mesh, { w, d, h, use, lot }: (typeof houses)[number]) {
+  const x = 0, y = 0
   m.material = 8
   const mill = use === 'sawmill'
   if (mill) {
@@ -836,7 +859,7 @@ function rotorBlade(blur: number) {
 const bladeFrames: ReturnType<typeof rotorBlade>[] = []
 let cabin: ReturnType<typeof fuselage> | undefined
 let schoolCabin: typeof cabin
-function airframe(f: Flight) {
+export function airframe(f: Flight) {
   return !f.aircraft.rearSeats ? (schoolCabin ??= fuselage(trainer)) : (cabin ??= fuselage())
 }
 // Crew and vehicle models both depend on Mesh. Bake the fleet once at
@@ -853,6 +876,7 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
   m.parts.length = 0
   m.storeyStart = m.storeyEnd = m.upperStoreyEnd = 0
   m.truckStart = m.truckEnd = 0
+  m.subjectStart = m.subjectEnd = 0
   m.pilotStart = m.bodyStart = m.torsoEnd = m.pilotEnd = 0
   m.pixelsPerMetre = v ? v.zoom * pixelRatio : Infinity
   if (roomsOnly) {

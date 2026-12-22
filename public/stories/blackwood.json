@@ -5036,7 +5036,7 @@
       "title": "Two whistles",
       "client": "lou",
       "from": "Logging camp",
-      "to": "Riverside hospital",
+      "to": "Riverside",
       "side": 1,
       "plan": "Listening for a whistle",
       "arrival": "Checking in with Sal",
@@ -5060,7 +5060,7 @@
       "title": "Above the bridge",
       "client": "robin",
       "from": "North bank",
-      "to": "Riverside hospital",
+      "to": "Riverside",
       "side": 1,
       "injury": {
         "kind": "leg",
@@ -5103,12 +5103,12 @@
       "type": "ride",
       "title": "House calls",
       "client": "sal",
-      "from": "Riverside hospital",
+      "from": "Riverside",
       "to": "Lake shore",
       "side": -1,
       "plan": "Reading the visit list",
       "arrival": "Checking the cottage numbers",
-      "request": "Three visits at the cottages above the dam today. Pick me up outside the hospital.",
+      "request": "Three visits at the cottages above the dam today. I’ll meet you on the west side of the Riverside pad.",
       "before": "meet-rounds",
       "after": "after-rounds",
       "waitingPose": "read",
@@ -5167,7 +5167,7 @@
       "title": "Back to the surgery",
       "client": "sal",
       "from": "Lake shore",
-      "to": "Riverside hospital",
+      "to": "Riverside",
       "side": 1,
       "plan": "Finishing the visit notes",
       "arrival": "Reviewing the next appointments",
@@ -5188,7 +5188,7 @@
       "title": "The last cast",
       "client": "lucia",
       "from": "Canyon camp",
-      "to": "Riverside hospital",
+      "to": "Riverside",
       "side": 1,
       "injury": {
         "kind": "arm",
@@ -5211,7 +5211,7 @@
       "title": "A quiet ride",
       "client": "sylvie",
       "from": "South cove",
-      "to": "Riverside hospital",
+      "to": "Riverside",
       "side": 1,
       "injury": {
         "kind": "head"
@@ -5277,7 +5277,7 @@
       "title": "Lost property",
       "client": "ray",
       "from": "Logging camp",
-      "to": "Riverside hospital",
+      "to": "Riverside",
       "side": 1,
       "plan": "Keeping the field guide dry",
       "arrival": "Finding the page Lou folded over",
@@ -5389,7 +5389,7 @@
       "title": "Visiting hours",
       "client": "val",
       "from": "Town green",
-      "to": "Riverside hospital",
+      "to": "Riverside",
       "side": 1,
       "plan": "Keeping an envelope flat",
       "arrival": "Checking the visiting hours",
@@ -5431,7 +5431,7 @@
       "title": "The other side of the gate",
       "client": "joy",
       "from": "South muster",
-      "to": "Riverside hospital",
+      "to": "Riverside",
       "side": 1,
       "injury": {
         "kind": "arm",
@@ -5460,7 +5460,7 @@
         {
           "id": "local",
           "prompt": "Where do I bring people?",
-          "answer": "Use the H south of the hospital. Walk ankle injuries in through the front and follow the hall to the last door on your left.",
+          "answer": "Use the white H at Riverside. The covered entrance is across the lane. Treatment’s the last door on your left.",
           "recall": "One more thing about that pad. Leave room to open the rear door on the patient’s side."
         },
         {
@@ -5988,7 +5988,7 @@
         {
           "id": "local",
           "prompt": "Where’s the orchard?",
-          "answer": "West of the hospital. Follow the dirt off the road to the packing shed with the rows of trees behind it.",
+          "answer": "West of the Bluebird Café. Follow the dirt off the road to the packing shed with the rows of trees behind it.",
           "recall": "If you passed the orchard, you saw why I’m always fixing pumps. Long way to push water."
         },
         {
@@ -6384,7 +6384,7 @@
         {
           "id": "local",
           "prompt": "Where’s breakfast?",
-          "answer": "I do bread here. For something hot try Jo at the Bluebird, between the hospital and the post office.",
+          "answer": "I do bread here. For something hot try Jo at the Bluebird, just west of the post office.",
           "recall": "Get to the Bluebird? Jo still owes me a pan from last winter."
         },
         {
@@ -7249,8 +7249,8 @@
         {
           "id": "local",
           "prompt": "Straight to the hospital?",
-          "answer": "Yes. Follow the river down to Riverside and use the H south of the hospital. I can walk in from there.",
-          "recall": "Take us right to the hospital pad. My afternoon clinic will be waiting."
+          "answer": "Yes. Follow the river down to Riverside and put me down by Dispatch. The hospital’s just across the lane.",
+          "recall": "The white H at Riverside. My afternoon clinic will be waiting."
         },
         {
           "id": "personal",
@@ -7425,7 +7425,7 @@
         {
           "id": "second",
           "prompt": "Can you get the pack?",
-          "answer": "I’ll see to it. You get Lou to Sal at the hospital. White H on the south side.",
+          "answer": "I’ll see to it. Get Lou back to Riverside. Sal’s meeting you at the white H.",
           "recall": "I’ll leave the sandwich in. It’s holding a page."
         }
       ]
@@ -7466,12 +7466,12 @@
     "lou-found-sal": {
       "person": "sal",
       "title": "Ready for Lou",
-      "opening": "Good. Come straight to the hospital pad. I’m right here.",
+      "opening": "Good. Come straight to Riverside. I’m by the pad.",
       "choices": [
         {
           "id": "first",
           "prompt": "Do I walk Lou inside?",
-          "answer": "No need. Put down on the white H south of the building. I’ll take it from there.",
+          "answer": "No need. Put down on the white H by Dispatch. I’ll take it from there.",
           "recall": "Bring Lou to the H. Save those legs for tomorrow."
         },
         {
@@ -7523,7 +7523,7 @@
         {
           "id": "first",
           "prompt": "We’re taking it slowly.",
-          "answer": "Good. Sal’s waiting at the hospital pad. I’ll look after things at Larch.",
+          "answer": "Good. Sal’s waiting at the Riverside pad. I’ll look after things at Larch.",
           "recall": "No hurry getting back here. The tent can wait."
         },
         {
@@ -7560,7 +7560,7 @@
             {
               "id": "second",
               "prompt": "Where should I land?",
-              "answer": "On the H south of the hospital. Leave room to get Robin through the rear door.",
+              "answer": "On the white H at Riverside, across from the hospital. Leave room to get Robin through the rear door.",
               "recall": "As close to the entrance as you can. We’ve got a short walk and one good ankle."
             }
           ]
@@ -8106,7 +8106,7 @@
           "id": "local",
           "prompt": "Where are we going?",
           "answer": "Hospital. I want to give it back before I lose anything else.",
-          "recall": "The landing spot at the hospital will do."
+          "recall": "The Riverside pad will do. I can walk across to the hospital."
         },
         {
           "id": "personal",

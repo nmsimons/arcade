@@ -87,12 +87,28 @@ export type Story = {
   events: StoryEvent[]
 }
 
+// Old drafts and accepted fares used a separate hospital landing.
+// Change only surveyed stops, leaving the author's dialogue intact.
+const oldPad = 'Riverside hospital'
+function usesOldPad(m: Mission) {
+  return m?.from === oldPad || m?.to === oldPad || (Array.isArray(m?.sights) && m.sights.includes(oldPad))
+}
+export function migrateLanding(m: Mission) {
+  if (m.from === oldPad) m.from = 'Riverside'
+  if (m.to === oldPad) m.to = 'Riverside'
+  if (Array.isArray(m.sights)) m.sights = m.sights.map(stop => stop === oldPad ? 'Riverside' : stop)
+}
+
 // A tab may still have an unsaved v1 draft. Carry its authored work
 // forward with the original radio timing. The old fee is now a quote.
 export function migrateStory(value: unknown) {
   const b = value as Story
-  if ((value as { version?: number })?.version !== 1 || !Array.isArray(b.days) || !b.missions) return value
+  const version = (value as { version?: number })?.version
+  if ((version !== 1 && version !== 2) || !Array.isArray(b.days) || !b.missions) return value
+  if (version === 2 && !Object.values(b.missions).some(usesOldPad)) return value
   const copy = structuredClone(b)
+  for (const m of Object.values(copy.missions)) if (usesOldPad(m)) migrateLanding(m)
+  if (version === 2) return copy
   copy.version = 2
   for (const m of Object.values(copy.missions)) if (m && typeof m === 'object') Reflect.deleteProperty(m, 'fare')
   for (const day of copy.days) {
@@ -123,7 +139,6 @@ export const places = [
   'Riverside',
   'Mill yard',
   'East field',
-  'Riverside hospital',
   'Fire lookout',
   'Stockyard',
   'Town green',
@@ -182,11 +197,11 @@ export const handoffs = {
 // need physical fixtures. A free passenger route can use any surveyed site.
 export const fixedRoutes = {
   sling: { from: 'Mill yard', to: 'Logging camp' },
-  medevac: { from: 'South muster', to: 'Riverside hospital' },
-  woods: { from: 'Logging camp', to: 'Riverside hospital' },
-  cliff: { from: 'North bank', to: 'Riverside hospital' },
-  pier: { from: 'Canyon camp', to: 'Riverside hospital' },
-  cove: { from: 'South cove', to: 'Riverside hospital' },
+  medevac: { from: 'South muster', to: 'Riverside' },
+  woods: { from: 'Logging camp', to: 'Riverside' },
+  cliff: { from: 'North bank', to: 'Riverside' },
+  pier: { from: 'Canyon camp', to: 'Riverside' },
+  cove: { from: 'South cove', to: 'Riverside' },
 }
 
 export function isRescue(type: Mission['type']): type is RescueType {

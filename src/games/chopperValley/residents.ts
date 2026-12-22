@@ -1,3 +1,4 @@
+import { caseStop } from './dispatchBay.ts'
 import { dock, receiving } from './blackwood.ts'
 import type { VehicleId } from './motorPool.ts'
 import { mainStreet as town, riverside as river, neighbours } from './district.ts'
@@ -68,9 +69,9 @@ function breakfast() {
 function dispatch() {
   return thereAndBack([
     ...visit(river.hangar.lot,0,{x:-2.2,y:-.27}).reverse(),
-    street(-17,11.6),street(-11.93,11.6),street(-11.44,12.54),
+    street(-17,11.6),street(caseStop.x,11.6),street(caseStop.x,caseStop.y),
   ],task('Writing the load sheet',north,'list',19),
-  task('Checking the flight cases',east,'work',38),task('Logging the freight',north,'list'))
+  task('Checking the flight cases',west,'work',38),task('Logging the freight',north,'list'))
 }
 
 function post() {

@@ -6,7 +6,8 @@ import { fuelHose, stepHose } from './hose.ts'
 import { createParking, updateParking } from './parking.ts'
 import { ease } from './gait.ts'
 import { createStaff, updateStaff } from './staff.ts'
-import { updateDaisy } from './daisy.ts'
+import { updatePepper } from './pepper.ts'
+import { stepBall, type Ball } from './ball.ts'
 import { boardingDog } from './dogRide.ts'
 import { pickup, insideTruck } from './pickup.ts'
 import { medicalBag, payload } from './supplies.ts'
@@ -38,10 +39,11 @@ export type Controls = {
   // E (and saved E presses) can also board. X and Y stay independent.
   interact?: boolean
   action?: boolean
+  actionHeld?: boolean
   carry?: boolean
   talk?: import('./conversation.ts').TalkInput
   whistle?: boolean
-  callDaisy?: boolean
+  callPepper?: boolean
   vehicle?: boolean
   walk?: FootInput
   lever: number
@@ -73,7 +75,8 @@ export const initialFlight = (region?: import('./region.ts').Survey, start = 0, 
   cargo: null as Cargo | null,
   stagedCargo: null as Cargo | null,
   dog: undefined as import('./stanley.ts').Dog | undefined,
-  daisy: undefined as import('./daisy.ts').Daisy | undefined,
+  pepper: undefined as import('./pepper.ts').Pepper | undefined,
+  ball: undefined as Ball | undefined,
   x: (region?.pads ?? pads)[start].x,
   y: (region?.pads ?? pads)[start].y,
   z: (region?.pads ?? pads)[start].z,
@@ -593,7 +596,8 @@ export function step(f: Flight, input: Controls, wind = 0, passengers = 0) {
   }
   updatePilot(f, input, dt, passengers)
   f.rooms?.update(f, dt)
-  if (f.daisy) updateDaisy(f, dt)
+  if (f.ball) stepBall(f, f.ball, dt)
+  if (f.pepper) updatePepper(f, dt)
   // Keep the skids down if a hot pickup resumes mid-boarding.
   if (f.grounded && f.pilot.mode === 'seated' && boardingDog(f, 'aircraft'))
     input = { ...input, lever: 0, collectiveTarget: 0 }

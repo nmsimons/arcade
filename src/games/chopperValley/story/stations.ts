@@ -1,3 +1,6 @@
+import { clinicFront } from '../district.ts'
+import { caseStop } from '../dispatchBay.ts'
+
 // These are stable addresses for the editor, game and JSON validator.
 // A room address is relative to its building and rotates with the lot.
 const north = -Math.PI / 2,
@@ -14,7 +17,7 @@ export const stations = {
   manifest:inside('hangar','Load sheet',-2.2,-.27,north),
   spares:inside('hangar','Parts shelves',2.87,-1.61,north),
   flightBench:inside('hangar','Work bench',2,1.55,south),
-  cases:outside('Riverside · Flight cases',-11.44,12.54,east),
+  cases:outside('Riverside · Flight cases',caseStop.x,caseStop.y,west),
   skiff:outside('Riverside · Jetty',1.19,-17.5,east,.18),
   post:inside('store','Letter rack',-3.71,1.7,west),
   scales:inside('store','Scales',-3.34,.29,east),
@@ -28,7 +31,7 @@ export const stations = {
   pharmacy:inside('surgery','Pharmacy',-5.33,-.25,north),
   consult:inside('surgery','Consulting room',2.27,-.91,east),
   reception:inside('surgery','Reception',-2.62,-.06,south),
-  hospitalDoor:outside('Riverside Hospital · Veranda',-84.68,42.34,south),
+  hospitalDoor:outside('Riverside Hospital · Veranda',2.18,clinicFront-1.34,north),
   visitor:inside('surgery','Treatment visitor',-6.18,-3.83,west),
   waitingRoom:inside('surgery','Waiting room visitor',-4.06,2.59,west),
   hours:inside('surgery','Waiting room leaflets',-3.74,2.31,east),

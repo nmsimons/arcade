@@ -1,4 +1,5 @@
 import { practiceCar } from './gym.ts'
+import { forecourt } from './district.ts'
 
 // These are vehicle identities, not space numbers. Owners can share keys
 // and a vehicle keeps its identity and load when it leaves its usual bay.
@@ -17,7 +18,7 @@ const vehicles=[
   parkingSpace('service','Riverside service truck',-12,-.8,1,0xe8c68c,'flight'),
   parkingSpace('mill','Cole Timber',-24,-61.7,1,0x476177,'tools'),
   parkingSpace('pump','Vega Irrigation',113.5,16.6,-1,0x798352,'tools'),
-  parkingSpace('aid','Hospital response truck',-94,45,1,0xffedc8,'medical'),
+  parkingSpace('aid','Hospital response truck',forecourt.right - 5.5,forecourt.bottom - 1.72,1,0xffedc8,'medical'),
   parkingSpace('herd','Rhodes Farm',54.4,96,-1,0x417b73,'canvas'),
   parkingSpace('workshop','Vale Tractor Repair',-70.3,-91.15,1,0x8d9999,'tools'),
   parkingSpace('felling','Logging truck',14,-487,-1,0x476177,'canvas'),

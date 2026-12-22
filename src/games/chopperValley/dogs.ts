@@ -138,10 +138,10 @@ function link(m: Mesh, a: Point, b: Point, r: number, paint: number, sides: numb
 
 let golden: ReturnType<typeof retriever> | undefined
 export function dogOnSeat(m: Mesh, f: Flight, r: DogRide) {
-  drawDog(m, f, { ...f.daisy!, ...seatPose(r) }, true)
+  drawDog(m, f, { ...f.pepper!, ...seatPose(r) }, true)
 }
-export function drawDog(m: Mesh, f: Flight, d: DogPose, daisy = false) {
-  if (daisy) return drawShepherd(m, f, d)
+export function drawDog(m: Mesh, f: Flight, d: DogPose, pepper = false) {
+  if (pepper) return drawShepherd(m, f, d)
   const kit = (golden ??= retriever())
   const start = m.transform,
     material = m.material

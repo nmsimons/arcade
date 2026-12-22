@@ -30,7 +30,7 @@ test('Chopper Valley flies, pauses, gates the sticks after reconnect and resets'
   await page.keyboard.down('c')
   await advance(50)
   expect((await state()).chart).toBe('valley')
-  for (let i = 0; i < 5; i++) await page.keyboard.press('m')
+  for (let i = 0; i < 4; i++) await page.keyboard.press('m')
   await advance(50)
   expect((await state()).pad).toBe('Town green')
   await page.keyboard.up('c')

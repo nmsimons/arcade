@@ -7,6 +7,7 @@ import { mainStreet } from '../src/games/chopperValley/district.ts'
 import { obstruction, deckHeight, bays } from '../src/games/chopperValley/valley.ts'
 import { combustion } from '../src/games/chopperValley/motor.ts'
 import { pickupRpm } from '../src/games/chopperValley/v8.ts'
+import { chassis, oneMph } from '../src/games/chopperValley/driving.ts'
 
 function approach(x, y, yaw, speed, traffic=createTraffic()) {
   const f = { ...initialFlight(), traffic },
@@ -116,11 +117,11 @@ test('a shunted car can move a second parked car and both settle without passing
   assert.ok(bays.length <= 32)
 })
 
-test('the V8 drops revs on both upshifts and keeps pulling through 100 km/h', () => {
+test('the V8 drops revs on both upshifts and keeps pulling to 60 mph', () => {
   for (const [speed, gear] of [[7.5, 1], [14.5, 2]]) {
     assert.ok(pickupRpm(speed, gear, 1) - pickupRpm(speed, gear + 1, 1) > 500)
   }
-  assert.ok(pickupRpm(100 / 3.6, 3, 1) > pickupRpm(85 / 3.6, 3, 1) + 400)
+  assert.ok(pickupRpm(chassis.pickup.top, 3, 1) > pickupRpm(50 * oneMph, 3, 1) + 400)
   assert.ok(pickupRpm(0, 1, 0) < pickupRpm(0, 1, 1))
   assert.ok(pickupRpm(-5, -1, 1) < pickupRpm(5, 1, 1))
 })

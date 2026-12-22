@@ -45,3 +45,74 @@ for (const school of [true, false]) {
     expect(Math.max(...pulses)).toBeGreaterThan(Math.min(...pulses) * 1.15)
   })
 }
+
+test('job outlines trace the actual furniture, parcel and passenger at both pixel scales', async ({ page }) => {
+  await page.route('**/goal-review', route => route.fulfill({ contentType: 'text/html', body: '<canvas></canvas>' }))
+  await page.goto('/goal-review')
+  const shapes = await page.evaluate(async () => {
+    const { createRenderer } = await import('/src/games/chopperValley/renderer.ts')
+    const { practiceSession } = await import('/src/games/chopperValley/autosave.ts')
+    const { boardGoal, startDay } = await import('/src/games/chopperValley/workingDay.ts')
+    const { selectJob, jobGoal, jobSite, jobSites } = await import('/src/games/chopperValley/jobs.ts')
+    const { cottageRooms } = await import('/src/games/chopperValley/lakeBuildings.ts')
+    const { framing } = await import('/src/games/chopperValley/view.ts')
+    const canvas = document.querySelector('canvas')
+    const gl = canvas.getContext('webgl2', { alpha: false, antialias: true })
+    const renderer = createRenderer(gl, undefined, 'cycle')
+    const results = []
+    for (const scale of [2, 4]) {
+      const w = canvas.width = 1280 / scale
+      const h = canvas.height = 768 / scale
+      function check(name, f) {
+        f.time = 5 // dimmest point of the pulse
+        const goal = boardGoal(f) ?? jobGoal(f, jobSites()[jobSite(f)])
+        const v = framing(f, 0, 1280, 768, false, false, 0.32)
+        function draw(mark) {
+          renderer.draw(f, v, 0, false, mark)
+          const data = new Uint8Array(w * h * 4)
+          gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, data)
+          return data
+        }
+        const base = draw(), image = draw(goal)
+        // A marker should wrap around the model, leave its middle clear,
+        // and stay confined to one subject even in a furnished room.
+        let left = w, right = 0, bottom = h, top = 0, count = 0
+        for (let i = 0; i < w * h; i++) {
+          const j = i * 4
+          if (image[j + 1] - base[j + 1] + image[j + 2] - base[j + 2] <= 30) continue
+          const x = i % w, y = Math.floor(i / w)
+          left = Math.min(left, x)
+          right = Math.max(right, x)
+          bottom = Math.min(bottom, y)
+          top = Math.max(top, y)
+          count++
+        }
+        const width = right - left + 1, height = top - bottom + 1
+        results.push({ name, scale, width, height, count, fraction: count / (width * height), error: gl.getError() })
+      }
+      const f = startDay()
+      check('chart table', f)
+      function enter(x, y) {
+        Object.assign(f.pilot, { x, y, z: 0.075 })
+        f.rooms = cottageRooms()
+        f.rooms.resume(f, 0)
+      }
+      enter(-18.4, 5.7)
+      check('dispatch board', f)
+      selectJob(f, 0)
+      enter(f.kit.x, f.kit.y - 1.35)
+      check('parcel', f)
+      check('passenger', practiceSession('pickup').flight)
+    }
+    renderer.dispose()
+    return results
+  })
+  for (const shape of shapes) {
+    const message = JSON.stringify(shape)
+    expect(shape.error, message).toBe(0)
+    expect(shape.count, message).toBeGreaterThan(16)
+    expect(shape.fraction, message).toBeGreaterThan(0.035)
+    expect(shape.fraction, message).toBeLessThan(0.55)
+    expect(Math.max(shape.width, shape.height) * shape.scale, message).toBeLessThan(250)
+  }
+})

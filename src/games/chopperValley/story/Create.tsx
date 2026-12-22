@@ -142,7 +142,7 @@ export function Create({ tools, target, close }: { tools: Tools; target: Add; cl
               />
             )}
             {type === 'medevac' ? (
-              <p className="bw-hint">Meet the patient at a landing site and take them to Riverside hospital.</p>
+              <p className="bw-hint">Pick up the patient and fly to Riverside. The hospital is across the lane from the pad.</p>
             ) : (
               route && (
                 <p className="bw-hint">

@@ -279,6 +279,10 @@ export function interiorMesh(f: Floor, cut = true, showAbove = true, heads?: Map
     if (f.level === f.floors - 1) landingRail(m, step)
     if (showAbove && f.level < f.floors - 1) flight(m, step, f.height, false)
   }
-  for (const p of f.props) furnish(m, p.item, p.x, p.y, p.turn, p.cloth)
+  for (const p of f.props) {
+    const start = m.data.length
+    furnish(m, p.item, p.x, p.y, p.turn, p.cloth)
+    if (cut) m.part(start, p)
+  }
   return m
 }

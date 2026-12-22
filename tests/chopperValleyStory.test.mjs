@@ -211,6 +211,47 @@ test('a newly earned greeting takes precedence once and a promise belongs to its
   assert.equal(opening(story, state, 'kit').choices.length, 2)
 })
 
+test('an old hospital draft and an accepted shift retain their terms at the shared landing', () => {
+  const old = structuredClone(story)
+  old.missions.ledge.to = old.missions.rounds.from = 'Riverside hospital'
+  const migrated = migrateStory(old)
+  assert.equal(migrated.missions.ledge.to, 'Riverside')
+  assert.equal(migrated.missions.rounds.from, 'Riverside')
+  assert.equal(old.missions.ledge.to, 'Riverside hospital')
+  assert.deepEqual(validateStory(migrated), [])
+
+  let data = JSON.stringify({ morning: { ...firstMorning(), number: 8 } })
+  const store = { getItem: () => data, setItem: (_, s) => { data = s } }
+  const day = workingSession(store)
+  day.board('open')
+  assert.ok(day.board(day.flight.day.jobs.findIndex(j => j.id === 'rounds')))
+  day.save()
+  const save = JSON.parse(data)
+  const { state } = save
+  delete state.survey
+  const job = state.day.jobs.find(j => j.id === 'rounds')
+  job.terms.from = 'Riverside hospital'
+  job.agreed = 18800
+  const sal = state.staff.find(a => a.id === 'sal')
+  Object.assign(sal, { x: -92.5, y: 60 })
+  for (const stop of sal.stops ?? []) Object.assign(stop, { x: sal.x, y: sal.y })
+  Object.assign(state, { x: -85, y: 60 })
+  Object.assign(save.morning.aircraft, { x: -85, y: 60 })
+  Object.assign(state.pilot, { x: -86, y: 34, z: .075, yaw: 0 })
+  data = JSON.stringify(save)
+  const restored = workingSession(store)
+  assert.ok(restored.resumed)
+  const f = restored.flight
+  const trip = order(f.day.jobs.find(j => j.id === 'rounds'))
+  assert.deepEqual([trip.from, trip.fare], ['Riverside', 18800])
+  assert.deepEqual([f.x, f.y], [0, 0])
+  assert.equal(f.rooms.cut?.lot.id, 'surgery')
+  const guest = f.staff.find(a => a.profile.id === 'sal')
+  assert.deepEqual([guest.x, guest.y], [-7.5, 0])
+  const checkpoint = restored.restart()
+  assert.deepEqual([checkpoint.x, checkpoint.y], [0, 0])
+})
+
 test('a changed contract does not strand a saved parcel or rewrite an earned fare', () => {
   let data = null
   const store = {
@@ -330,7 +371,7 @@ test('a second job for the same person never imports the previous brief, injury 
 
 test('a new rescue uses its own patient, search clue and actual injury all the way to Sal', () => {
   const b = structuredClone(story)
-  const hospital = jobSites().find((s) => s.name === 'Riverside hospital')
+  const landing = jobSites().find((s) => s.name === 'Riverside')
   for (const type of ['woods', 'cliff', 'pier', 'cove', 'medevac']) {
     const id = missionTemplate(b, type, 'doug', 'Last of the daylight', 'relay')
     const m = b.missions[id]
@@ -365,7 +406,8 @@ test('a new rescue uses its own patient, search clue and actual injury all the w
       assert.equal(rescueGoal(f, r, patient).label, 'Doug')
       // A healthy arrival meets Sal outside. Any injury needs the hospital
       // handoff, even when the search started in the woods.
-      Object.assign(patient, { x: hospital.x, y: hospital.y, z: hospital.z, trip: undefined })
+      assert.equal(terms.to, landing.name)
+      Object.assign(patient, { x: landing.x, y: landing.y, z: landing.z, trip: undefined })
       r.stage = 'pickup'
       job.aboard = true
       checkJobs(f)

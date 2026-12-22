@@ -44,10 +44,9 @@ const wattleNotes: Record<string, string> = {
 }
 
 const blackwoodNotes: Record<string, string> = {
-  Riverside: 'Your blue-roofed cabin is just southwest of Dispatch. Follow the river west to the dam or the road south to Blackwood Tunnel.',
+  Riverside: 'Dispatch and the hospital share this pad. The covered hospital entrance is across the lane to the south. Your blue-roofed cabin is southwest of Dispatch.',
   'Mill yard': 'Set down on the gravel beside the log stacks. The haul road runs north to the logging camp.',
   'East field': 'Open pasture south of the river. Follow the road east to the Main Street shops and the volunteer fire hall.',
-  'Riverside hospital': 'The hospital pad is across the lane from the covered patient entrance. Look northwest for the fire lookout.',
   'Fire lookout': 'The track from the tractor workshop climbs to the foot of the tower. Take the ladder up to the watch cabin.',
   Stockyard: 'Head north for Riverside or fly south over the pastures to South Muster.',
   'Town green': 'The only town landing during a working day. Look for four white marks north of Main Street. Walk west to Pike Hardware.',
@@ -144,7 +143,7 @@ function Dispatch({ valley, start, back }: { valley: Valley; start: number; back
             <button key={p.id} data-slot="pin" data-menu-secondary data-site={p.id}
               className={'valley-pin' + (p.x - center > radius * 0.55 || p.id === 'mill' ? ' west' : '') +
                 (training && ['ready-room','start-line','ropes'].includes(p.id) ? ' west' : '') +
-                (valley.id === 'blackwood' && ['riverside', 'fire-lookout', 'riverside-hospital', 'dam-works', 'freight-depot'].includes(p.id) ? ' west' : '') +
+                (valley.id === 'blackwood' && ['riverside', 'fire-lookout', 'dam-works', 'freight-depot'].includes(p.id) ? ' west' : '') +
                 (p.id === 'town-green' ? ' north' : '')}
               style={{ left: 50 + (50 * (p.x - center)) / radius + '%', top: 50 + (50 * p.y) / depth + '%' }}
               aria-label={p.name === 'Riverside' ? 'Riverside pad' : p.id === 'helipad' ? 'Flight school pad' : p.name} aria-pressed={index === i} onClick={() => select(i)}>

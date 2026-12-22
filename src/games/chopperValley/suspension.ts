@@ -26,8 +26,8 @@ export function wallBelow(f: Flight, g: { x: number; y: number; z: number } = f.
   if (!f.region)
     for (const b of houses) {
       if (b.use === 'sawmill') continue
-      const dx = g.x - b.x,
-        dy = g.y - b.y
+      const dx = (g.x - b.x) * b.direction,
+        dy = (g.y - b.y) * b.direction
       const x = Math.abs(dx) - b.w / 2,
         y = Math.abs(dy) - b.d / 2
       if (dy > 0 && Math.abs(y - porch.sill) < 0.035 && x < -0.15) return { inset: y - porch.glass, cap: 0 }

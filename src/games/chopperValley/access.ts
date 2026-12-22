@@ -1,3 +1,4 @@
+import { cargo, loadingPad } from './dispatchBay.ts'
 import { along,sweep,type Cord } from './cord.ts'
 import { practiceLadder, practiceRope } from './gym.ts'
 import { mainStreet, ridge, riverside, type Shop } from './district.ts'
@@ -49,13 +50,19 @@ export function ladderSolids({ x, y, dx, dy, top, ladder }: Line) {
 export const timberY = -64.6
 export const deliveries = [[336.5,100.1]]
 
-// Flight cases beside the hangar. Half extents match the valley survey.
-export const cargo = [
-  { x: -9.55, y: 10.45, w: 1.18, d: 0.92, h: 2.08 },
-  { x: -9.55, y: 12.59, w: 1.18, d: 0.44, h: 0.9 },
-]
+export { cargo }
 
 export function accessGear(cell: Cell) {
+  const [top, low] = cargo
+  const bay = cell(top.x, top.y)
+  const left = top.x - top.w - .52, width = 2 * (top.w + .52)
+  const rear = top.y - top.d - .54, depth = low.y + low.d + .54 - rear
+  bay.material = 9
+  bay.sheet(loadingPad.left, loadingPad.top, .003, loadingPad.right - loadingPad.left,
+    loadingPad.bottom - loadingPad.top, 0x868579)
+  // Three painted sides leave the handling aisle open.
+  bay.sheet(left, rear, .006, .09, depth, 0xe2b450)
+  for (const y of [rear, rear + depth - .09]) bay.sheet(left + .09, y, .006, width, .09, 0xe2b450)
   for (const { x, y, w, d, h } of cargo) {
     const m = cell(x, y)
     m.material = 0

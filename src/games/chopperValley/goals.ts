@@ -1,5 +1,10 @@
 import type { Point } from './flight.ts'
 import { Mesh } from './geometry.ts'
+import { worldPoint } from './buildings/axes.ts'
+import { door, type Lot } from './buildings/inventory.ts'
+import { walkAt } from './buildings/walking.ts'
+import { bagModel } from './medicalBag.ts'
+import type { Parcel } from './supplies.ts'
 import type { View } from './view.ts'
 import { inFrame, localScale } from './visibility.ts'
 
@@ -10,6 +15,11 @@ export type Goal = {
   radius: number
   floor?: number
   terrain?: (x: number, y: number) => number
+  // An identity in the live mesh, never a lookalike at the same spot.
+  subject?: { x: number; y: number; profile?: { id: string } }
+  drop?: { parcel: Parcel | 'generator'; yaw: number }
+  door?: Lot
+  flyover?: boolean
 }
 
 const ink = 0x093f4a, teal = 0x00b8b0, mint = 0x51ffe0, white = 0xeffff0
@@ -91,7 +101,72 @@ function ring({ site, radius: r, floor = 0, terrain }: Goal) {
   return new Float32Array(m.data)
 }
 
-// Only a point objective gets a chevron. Keep its tip over the object
+// Measure across the actual handles and feet. The landing tolerance is
+// deliberately generous and has no bearing on the size of a parcel.
+function footprint(parcel: NonNullable<Goal['drop']>['parcel']) {
+  if (parcel === 'generator') return [1.2, 0.82]
+  const { data } = bagModel(Mesh, parcel)
+  let x = 0, y = 0
+  for (let i = 0; i < data.length; i += 5) {
+    x = Math.max(x, Math.abs(data[i]))
+    y = Math.max(y, Math.abs(data[i + 1]))
+  }
+  return [x, y]
+}
+
+// A hollow, constant-width stroke. All four corners share a mitre so
+// they stay the same brightness as the sides throughout the pulse.
+function frame(at: (u: number, v: number) => Point, x: number, y: number, line: number) {
+  const m = new Mesh()
+  const dx = x + line, dy = y + line
+  m.material = luminous + 0.97
+  for (const s of [-1, 1]) {
+    m.quad(at(-x, s*y), at(x, s*y), at(dx, s*dy), at(-dx, s*dy), mint)
+    m.quad(at(s*x, -y), at(s*x, y), at(s*dx, dy), at(s*dx, -dy), mint)
+  }
+  return new Float32Array(m.data)
+}
+
+function dropFrame(site: Goal['site'], height: number, { parcel, yaw }: NonNullable<Goal['drop']>) {
+  const [x, y] = footprint(parcel)
+  const c = Math.cos(yaw), s = Math.sin(yaw)
+  const at = (u: number, v: number): Point =>
+    [site.x + c*u - s*v, site.y + s*u + c*v, site.z + height + (height ? 0.009 : 0.044)]
+  const gap = parcel === 'generator' ? 0.32 : 0.062
+  return frame(at, x + gap, y + gap, gap * 0.59)
+}
+
+// Use the pedestrian opening, even on a rotated facade with a roller
+// shutter. The light stays on the jamb when the door swings open.
+function entranceFrame(lot: Lot) {
+  const { floor } = walkAt(lot)(0)
+  const portal = floor.doors.find(d => d.outside && d.y > 0 && d.x === floor.entry.x)
+  if (!portal) return
+  const shop = lot.envelope?.shop
+  const height = shop ? 2.75 : door.height
+  const face = portal.y + (shop ? 0.25 : 0.215)
+  const at = (u: number, v: number): Point => {
+    const { x, y } = worldPoint(lot, portal.x + u, face)
+    return [x, y, lot.z + height * 0.5 + 0.06 + v]
+  }
+  return frame(at, portal.width / 2 - 0.025, height / 2 - 0.055, 0.055)
+}
+
+// A flyover has no landing surface. Four short gates at the required
+// height leave a clear view of the landmark and the approach.
+function gates({ site, radius, floor = 0 }: Goal) {
+  const m = new Mesh()
+  const z = site.z + floor, w = Math.min(2.4, radius * 0.085)
+  m.material = luminous + 0.96
+  for (let i = 0; i < 4; i++) {
+    const c = Math.cos(i * Math.PI / 2), s = Math.sin(i * Math.PI / 2)
+    m.transform = ([x,y,h]) => [site.x + c*x - s*y, site.y + s*x + c*y, z + h]
+    m.box(radius - w, -radius * 0.21, -w, w, radius * 0.42, w, mint)
+  }
+  return new Float32Array(m.data)
+}
+
+// Only a route point gets a chevron. Keep its tip over the destination
 // as the view turns and limit its size at first-person distances.
 function pointer({ x, y, z }: Goal['site'], v: View, time: number) {
   const m = new Mesh()
@@ -110,16 +185,18 @@ function pointer({ x, y, z }: Goal['site'], v: View, time: number) {
 export function goalPainter() {
   // Rings are stationary. Reuse their triangles across frames and let
   // the simulation clock drive the light, including during a pause.
-  let last: Goal | undefined, vertices: Float32Array
+  let last: Goal | undefined, vertices: Float32Array | undefined
   return (goal: Goal, v: View, time: number) => {
-    const { site, radius, floor, terrain } = goal
+    if (goal.subject) return
+    const { site, radius, floor, terrain, door, drop, flyover } = goal
     const { x, y, z } = site
-    if (!inFrame(v, x, y, z + (floor ?? 0), radius * 1.2 + 1)) return
-    if (!radius) return pointer({ x, y, z: z + (floor ?? 0) }, v, time)
+    if (!inFrame(v, x, y, z + (floor ?? 0), door ? 22 : radius * 1.2 + (drop ? 2 : 1))) return
+    if (!radius && !door && !drop) return pointer({ x, y, z: z + (floor ?? 0) }, v, time)
     if (!last || radius !== last.radius || floor !== last.floor || terrain !== last.terrain ||
+        door !== last.door || flyover !== last.flyover || drop?.parcel !== last.drop?.parcel || drop?.yaw !== last.drop?.yaw ||
         x !== last.site.x || y !== last.site.y || z !== last.site.z) {
-      vertices = ring(goal)
-      last = { site: { x, y, z }, radius, floor, terrain }
+      vertices = door ? entranceFrame(door) : drop ? dropFrame(site, floor ?? 0, drop) : flyover ? gates(goal) : ring(goal)
+      last = { ...goal, site: { x, y, z } }
     }
     return vertices
   }

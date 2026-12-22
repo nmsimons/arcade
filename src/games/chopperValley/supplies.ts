@@ -138,10 +138,10 @@ export function sliderOpen(bag: Flight['kit']) {
   return t && throughDoor(t) ? 0.86 * ease((t.time - 0.15) / 0.38) * ease((1.71 - t.time) / 0.38) : 0
 }
 
-// The kit and Daisy each weigh a quarter of one passenger. The
+// The kit and Pepper each weigh a quarter of one passenger. The
 // collective mark and actual lift use the same load, including a
 // cockpit companion when a paying passenger occupies the back.
 export const payload = (f: Flight, passengers: number) =>
   Math.max(0, passengers, Number(f.rider?.mode === 'riding' && !f.rider.truck)) +
   (f.kit.place === 'aboard' ? 0.25 : 0) +
-  (f.daisy?.ride?.kind === 'aircraft' && f.daisy.ride.stage === 'riding' ? 0.25 : 0)
+  (f.pepper?.ride?.kind === 'aircraft' && f.pepper.ride.stage === 'riding' ? 0.25 : 0)

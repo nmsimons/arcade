@@ -176,9 +176,6 @@
 [data-valley='blackwood'] [data-site='riverside'] span {
   bottom: 5px;
 }
-[data-valley='blackwood'] [data-site='riverside-hospital'] span {
-  top: 7px;
-}
 [data-valley='blackwood'] [data-site='stockyard'] span {
   left: auto;
   right: 2px;

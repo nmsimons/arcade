@@ -352,8 +352,12 @@ function splash(m: LiveMesh, p: Pilot) {
 export function wake(m: LiveMesh, p: Pilot) {
   const t = p.travel
   if (t.mode === 'swim') splash(m, p)
-  const level = t.waterZ + 0.027
-  for (const r of t.ripples) {
+  drawRipples(m,t.ripples,t.waterZ)
+}
+
+export function drawRipples(m:LiveMesh, ripples:Ripple[], surface:number) {
+  const level = surface + 0.027
+  for (const r of ripples) {
     const step = r.kind === 'step', feet = r.kind === 'feet'
     const u = r.age / (step ? 0.55 : foamTime)
     if (u >= 1) continue

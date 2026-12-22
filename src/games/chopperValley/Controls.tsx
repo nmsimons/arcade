@@ -47,10 +47,10 @@ export function Controls({
           ['Choose reply', '← →', 'D-pad ← →'],
           ['Leave conversation', 'Q', 'B / ○'],
           ['Lift or set down patient', 'G', 'RT / R2'],
-          ['Call Daisy out', 'Z', 'D-pad ←'],
-          ['Pet Daisy', 'X', action],
+          ['Call Pepper out', 'Z', 'D-pad ←'],
+          ['Pet Pepper or play fetch', 'X', action],
         )
-        tip = 'Call Daisy beside a front door. She hops out on her own at Riverside.'
+        tip = 'Call Pepper beside a front door. Pick up the ball outside your cabin. Hold to wind up and release to throw.'
       } else tip = 'Hold jump for more height. Run and jump at a low obstacle to vault it.'
       break
     case 'Helicopter':

@@ -8,7 +8,7 @@ import { storyState } from '../src/games/chopperValley/conversation.ts'
 import { neutral, dt } from '../src/games/chopperValley/flight.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
 import { walkAt } from '../src/games/chopperValley/buildings/walking.ts'
-import { local } from '../src/games/chopperValley/buildings/axes.ts'
+import { local, worldVector } from '../src/games/chopperValley/buildings/axes.ts'
 import { cottageRooms } from '../src/games/chopperValley/lakeBuildings.ts'
 import { nearbyPerson } from '../src/games/chopperValley/staff.ts'
 import { people } from '../src/games/chopperValley/residents.ts'
@@ -133,7 +133,8 @@ test('the pilot can leave a conversation on foot, and cannot talk through a hosp
   const sal = visit(f, 'sal')
   const lot = sal.trip.inside
   const nav = walkAt(lot)(0)
-  place(f, sal.x, sal.y + 2.3, sal.z)
+  const across = worldVector(lot, 0, 2.3)
+  place(f, sal.x + across.x, sal.y + across.y, sal.z)
   assert.equal(f.rooms.cut?.lot, lot)
   const here = local(lot, f.pilot.x, f.pilot.y)
   assert.ok(nav.clear(here))

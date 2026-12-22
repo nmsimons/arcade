@@ -5,6 +5,7 @@ import test from 'node:test'
 import { jog } from './helpers/chopper-valley-pilot.mjs'
 import { pallets } from '../src/games/chopperValley/blackwood.ts'
 import { cargo, deliveries, lines } from '../src/games/chopperValley/access.ts'
+import { bays } from '../src/games/chopperValley/motorPool.ts'
 import { traveller } from '../src/games/chopperValley/crew.ts'
 import { initialFlight, neutral, step } from '../src/games/chopperValley/flight.ts'
 import { jogSpeed, runSpeed, stand } from '../src/games/chopperValley/footwork.ts'
@@ -20,10 +21,13 @@ import { ridge } from '../src/games/chopperValley/practiceRidge.ts'
 import { framing } from '../src/games/chopperValley/view.ts'
 import { survey } from '../src/games/chopperValley/wattle/survey.ts'
 
+const [tallCase] = cargo
+const caseFace = tallCase.x + tallCase.w
+
 const distance = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]))
 
 // Use the clear straight beyond the rescue yard for flat-ground checks.
-function outside(x = 1, y = 48, yaw = 0, region) {
+function outside(x = 1, y = 54, yaw = 0, region) {
   const f = initialFlight(region),
     p = f.pilot
   if (!region || region.training) p.parking=f.parking
@@ -262,7 +266,7 @@ test('A launches immediately and extends the same jump up to two metres at rest 
 
 test('the actual hanging rig loads the arms, swings under an awning and braces against a case', () => {
   for (const awning of [true, false]) {
-    const { t, tick, joints } = awning ? outside(-35.86, 48.83, -Math.PI / 2) : outside(-6.75, 10.45, Math.PI)
+    const { t, tick, joints } = awning ? outside(-35.86, 48.83, -Math.PI / 2) : outside(caseFace + 1.62, tallCase.y, Math.PI)
     const toward = awning ? { y: -1 } : { x: -1 }
     for (let i = 0; i < 32; i++) tick({ ...toward, jump: i >= 17 })
     for (let i = 0; i < 24; i++) tick()
@@ -626,7 +630,7 @@ test('a close reach keeps the helmet outside the awning and both hands on the ca
 test('letting go late in a vault lands on the incoming stride and brakes on that foot', () => {
   for (const [x, y, dir, at, stop] of [
     [329, 116, -Math.PI / 2, 27, 70],
-    [-6, 10.45, Math.PI, 22, 40],
+    [caseFace + 2.37, tallCase.y, Math.PI, 22, 40],
     [17, -0.6, Math.PI / 2, 12, 33],
   ]) {
     const { p, t, tick, joints } = outside(x, y, dir)
@@ -650,7 +654,7 @@ test('letting go late in a vault lands on the incoming stride and brakes on that
 
 test('a running stop catches the face with a glove and can turn or climb straight out', () => {
   for (const [x, y, face] of [
-    [-4.43, 10.45, -8.37],
+    [caseFace + 3.94, tallCase.y, caseFace],
     [-9.19, 4, -13],
   ]) {
     for (const turn of [false, true]) {
@@ -690,7 +694,7 @@ test('a running stop catches the face with a glove and can turn or climb straigh
 
 test('a standing high climb takes weight on the roof before the next stride', () => {
   for (const [x, y, yaw, jump] of [
-    [-4.43, 10.45, Math.PI, 55],
+    [caseFace + 3.94, tallCase.y, Math.PI, 55],
     [-12.24, 4, Math.PI, 0],
     [-35.86, 47.65, -Math.PI / 2, 0],
     [329, 111.27, -Math.PI / 2, 0],
@@ -745,12 +749,13 @@ test('landing sideways and running out along a veranda releases the trailing leg
 })
 
 test('a buffered jump off the first landing step keeps the incoming arm swing', () => {
-  const { tick, t, joints } = outside(-86 - 9.5 + (19 * 4) / 23, 44.33, -Math.PI / 2)
+  const aid = bays.find(b => b.id === 'aid')
+  const { tick, t, joints } = outside(aid.x + 1.92, aid.y, 0)
   let last,
     mode,
     caught = false
   for (let i = 0; i < 40; i++) {
-    tick({ x: 0, y: -1, jump: i >= 26 })
+    tick({ x: 1, y: 0, jump: i >= 26 })
     const j = joints()
     if (i > 26 && mode === 'ground' && t.mode === 'air') {
       caught = true
@@ -766,13 +771,13 @@ test('the pilot clears the flight cases when dropping from either lid or jogging
   const mesh = new LiveMesh()
   const [tall, low] = cargo
   for (const [x, y, vx, vy, ticks, landing = 0] of [
-    [-8.72, low.y, 0, -0.24, 15],
+    [low.x + .83, low.y, 0, -0.24, 15],
     // 1.16 m/s drops into the aisle. At 2.52 m/s the pilot clears
     // its 78 cm width before falling to the height of the low lid.
-    [-8.72, tall.y, 0, 0.11, 55],
-    [-8.72, tall.y, 0, 0.24, 32, low.h],
-    [-6.5, 11.63, -0.3, 0, 104],
-    [-11.8, 11.87, 0.3, 0, 100],
+    [tall.x + .83, tall.y, 0, 0.11, 55],
+    [tall.x + .83, tall.y, 0, 0.24, 32, low.h],
+    [tall.x + 3.05, tall.y + 1.18, -0.3, 0, 104],
+    [tall.x - 2.25, tall.y + 1.42, 0.3, 0, 100],
   ]) {
     const { f, p, control } = outside(x, y, Math.atan2(vy, vx))
     for (let i = 0; i < ticks + 60; i++) {
@@ -797,7 +802,7 @@ test('the pilot clears the flight cases when dropping from either lid or jogging
     else assert.ok(p.y > tall.y + tall.d && p.y < low.y - low.d)
   }
   // Continuing toward the higher lip should still carry the pilot up.
-  const { p, control } = outside(-8.72, low.y, -Math.PI / 2)
+  const { p, control } = outside(low.x + .83, low.y, -Math.PI / 2)
   for (let i = 0; i < 106; i++) control({ x: 0, y: i < 26 ? -0.24 : 0 })
   assert.equal(p.z, tall.h)
 })
@@ -1372,7 +1377,7 @@ test('the last approach plants both feet before boarding, even after braking or 
 })
 
 function pushFromLip(awning, side, frames) {
-  const actor = awning ? outside(-35.86, 48.83, -Math.PI / 2) : outside(-6.75, 10.45, Math.PI)
+  const actor = awning ? outside(-35.86, 48.83, -Math.PI / 2) : outside(caseFace + 1.62, tallCase.y, Math.PI)
   const toward = awning ? { y: -1 } : { x: -1 }
   for (let i = 0; i < 32; i++) actor.tick({ ...toward, jump: i >= 17 })
   for (let i = 0; i < 60; i++) actor.tick()

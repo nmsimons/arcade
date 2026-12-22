@@ -2,15 +2,21 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { airport } from '../src/games/chopperValley/airport.ts'
 import { practiceSession } from '../src/games/chopperValley/autosave.ts'
-import { collection } from '../src/games/chopperValley/consignments.ts'
+import { collection, filterBench } from '../src/games/chopperValley/consignments.ts'
+import { local } from '../src/games/chopperValley/buildings/axes.ts'
+import { walkAt } from '../src/games/chopperValley/buildings/walking.ts'
+import { missionFocus } from '../src/games/chopperValley/goalOutline.ts'
 import { goalPainter } from '../src/games/chopperValley/goals.ts'
-import { helicopter, LiveMesh } from '../src/games/chopperValley/geometry.ts'
-import { jobGoal, jobSite, jobSites, order, selectJob } from '../src/games/chopperValley/jobs.ts'
+import { helicopter, LiveMesh, Mesh } from '../src/games/chopperValley/geometry.ts'
+import { firstBooking, jobGoal, jobSite, jobSites, order, selectJob, waypoint } from '../src/games/chopperValley/jobs.ts'
+import { liftedAt } from '../src/games/chopperValley/supplies.ts'
+import { bagModel } from '../src/games/chopperValley/medicalBag.ts'
 import { cottageRooms } from '../src/games/chopperValley/lakeBuildings.ts'
 import { lastSeen } from '../src/games/chopperValley/rescue.ts'
 import { schoolSession } from '../src/games/chopperValley/training.ts'
 import { framing } from '../src/games/chopperValley/view.ts'
-import { firstMorning, startDay } from '../src/games/chopperValley/workingDay.ts'
+import { boardGoal, firstMorning, startDay, stepDay } from '../src/games/chopperValley/workingDay.ts'
+import { neutral } from '../src/games/chopperValley/flight.ts'
 
 const tracked = f => jobGoal(f, jobSites()[jobSite(f)])
 
@@ -74,15 +80,20 @@ test('the North bank landing marker follows the ground and narrows around both e
   }
 })
 
-test('a sling flight marks the actual load, then the drop circle while the hook is attached', () => {
+test('a sling flight outlines the generator until hooked, then marks a rectangular spot for the skid frame', () => {
   const f = practiceSession('tether').flight
   f.cargo.x += 8
   const pickup = tracked(f)
   assert.equal(pickup.site.x, f.cargo.x)
-  assert.equal(pickup.radius, 4)
-  assert.equal(pickup.floor, 5)
+  assert.equal(pickup.subject, f.cargo)
+  assert.equal(pickup.radius, 0)
+  f.pilot.mode = 'walking'
+  f.pilot.rappel = {}
+  assert.equal(tracked(f).subject, f.cargo)
   f.cargo.line = {}
-  assert.deepEqual(tracked(f), { site: f.cargo.to, radius: 5 })
+  assert.equal(tracked(f), undefined)
+  f.pilot.mode = 'seated'
+  assert.deepEqual(tracked(f), { site: f.cargo.to, radius: 0, drop: { parcel: 'generator', yaw: 0 } })
   f.day.jobs[f.day.selected].paid = true
   assert.equal(tracked(f), undefined)
 })
@@ -101,6 +112,7 @@ test('the tour uses the observation volume only while the guest has a sight left
     assert.equal(mark.site.name, name)
     assert.equal(mark.radius, 85)
     assert.equal(mark.floor, 18)
+    assert.equal(mark.flyover, true)
     job.visits++
   }
   assert.equal(tracked(f).site.name, task.to)
@@ -116,14 +128,31 @@ test('the tracked parcel leads to the front door, then the bench, then the deliv
   f.rooms = cottageRooms()
   const spot = collection('relay')
   assert.equal(tracked(f).site.x, spot.entrance.x)
+  assert.equal(tracked(f).door, spot.entrance.door)
   Object.assign(f.pilot, { x: spot.x, y: spot.y - 0.7, z: spot.z })
   f.rooms.resume(f, 0)
   assert.equal(tracked(f).site.x, spot.x)
-  assert.ok(tracked(f).floor > spot.shelf)
+  assert.equal(tracked(f).subject, f.kit)
+  f.kit.transfer = { action: 'pick', time: liftedAt - 0.01 }
+  assert.equal(tracked(f).subject, f.kit)
+  f.kit.transfer.time = liftedAt
+  assert.equal(tracked(f), undefined)
+  f.kit.transfer = null
   f.kit.place = 'hands'
   f.rooms = cottageRooms()
+  for (const [at, label] of [[f, 'Heli'], [f.truck, 'Truck']]) {
+    Object.assign(f.pilot, { x: at.x, y: at.y, z: 0 })
+    assert.equal(waypoint(f).label, label)
+    assert.ok(waypoint(f).vehicle)
+    assert.equal(tracked(f), undefined)
+  }
+  f.kit.place = 'truck'
+  assert.equal(tracked(f).subject, f.kit)
+  assert.ok(!waypoint(f).vehicle)
+  f.kit.place = 'hands'
   Object.assign(f.pilot, { x: -658, y: 60, z: 0 })
-  assert.equal(tracked(f).radius, 3.25)
+  assert.equal(tracked(f).radius, 0)
+  assert.equal(tracked(f).drop.parcel, 'relay')
   f.kit.transfer = { action: 'put' }
   assert.equal(tracked(f), undefined)
 })
@@ -131,8 +160,97 @@ test('the tracked parcel leads to the front door, then the bench, then the deliv
 test('a forest search can mark the pack but never turns a whistle bearing into a visible target', () => {
   const f = practiceSession('forest').flight
   assert.equal(tracked(f).site.x, lastSeen.x)
+  assert.equal(tracked(f).subject, lastSeen)
   Object.assign(f.pilot, lastSeen)
   assert.equal(tracked(f), undefined)
   Object.assign(f.day.jobs[f.day.selected].rescue, { answer: f.time, bearing: 0.4 })
   assert.equal(tracked(f), undefined)
+})
+
+test('the cabin chart table, dispatch board and bed point to their own baked furniture', () => {
+  const f = startDay()
+  f.time = 4
+  for (const [item, x, y] of [['charts', -26, 25], ['board', -18.4, 5.7], ['bed', -26, 25]]) {
+    if (item === 'bed') f.day.dusk = f.time
+    Object.assign(f.pilot, { x, y, z: 0.075 })
+    f.rooms = cottageRooms()
+    f.rooms.resume(f, 0)
+    const mark = boardGoal(f)
+    assert.equal(mark.subject.item, item)
+    assert.ok(f.rooms.showing.mesh.parts.some(p => p.key === mark.subject && p.end > p.first))
+  }
+})
+
+test('only the pedestrian entrance glows, including on the rotated freight depot and double shop doors', () => {
+  const paint = goalPainter()
+  for (const id of ['relay', 'filters', 'bolts']) {
+    const f = startDay({ ...firstMorning(), number: firstBooking(id) })
+    selectJob(f, f.day.jobs.findIndex(j => j.id === id))
+    f.rooms = cottageRooms()
+    const goal = tracked(f)
+    const lot = goal.door
+    const floor = walkAt(lot)(0).floor
+    const main = floor.doors.find(d => d.outside && d.x === floor.entry.x && d.y > 0)
+    Object.assign(f.pilot, goal.site)
+    const v = framing(f, 0, 960, 600, false, false, 0)
+    const cue = paint(goal, v, 0)
+    assert.equal(paint(goal, v, 0.5), cue)
+    assert.ok(cue.length > 0)
+    for (let i = 0; i < cue.length; i += 5) {
+      const p = local(lot, cue[i], cue[i + 1])
+      assert.ok(Math.abs(p.x - main.x) < main.width / 2 + 0.04)
+      assert.ok(p.y > main.y && p.y < main.y + 0.3)
+    }
+  }
+})
+
+test('delivery frames follow each parcel, sit just above the surface and keep their centres empty', () => {
+  const paint = goalPainter()
+  for (const id of ['relay', 'filters', 'bolts', 'shears']) {
+    const f = startDay({ ...firstMorning(), number: firstBooking(id) })
+    selectJob(f, f.day.jobs.findIndex(j => j.id === id))
+    const task = order(f.day.jobs[f.day.selected])
+    const b = task.bench ? filterBench() : task.drop ?? { x: task.porch.x, y: task.porch.y + task.porch.d / 2, z: task.porch.lot.z }
+    f.kit.place = 'hands'
+    Object.assign(f.pilot, { x: b.x, y: b.y + (task.bench ? -1 : 1), z: b.z })
+    f.rooms.resume(f, 0)
+    const goal = tracked(f)
+    const { parcel, yaw } = goal.drop
+    assert.equal(parcel, task.parcel)
+    const data = bagModel(Mesh, parcel).data
+    const extent = k => Math.max(...data.filter((_, i) => i % 5 === k).map(Math.abs))
+    const a = extent(0), d = extent(1)
+    const v = framing(f, 0, 960, 600, false, false, 0)
+    const cue = paint(goal, v, 0)
+    assert.ok(cue.length > 0)
+    for (let i = 0; i < cue.length; i += 5) {
+      const x = cue[i] - goal.site.x, y = cue[i + 1] - goal.site.y
+      const u = Math.abs(x * Math.cos(yaw) + y * Math.sin(yaw)) - a
+      const w = Math.abs(y * Math.cos(yaw) - x * Math.sin(yaw)) - d
+      const lift = cue[i + 2] - goal.site.z - (b.shelf ?? 0)
+      assert.ok(u > 0.05 && u < 0.11 && w > 0.05 && w < 0.11)
+      assert.ok(lift > 0 && lift < 0.06)
+    }
+  }
+})
+
+test('a passenger outline eases away as soon as a conversation or invitation begins', () => {
+  for (const action of [{talk: 'open'}, {interact: true}]) {
+    const f = practiceSession('pickup').flight
+    const focus = missionFocus()
+    const person = tracked(f).subject
+    assert.equal(person.profile.id, 'doug')
+    assert.equal(focus(f, tracked(f)).opacity, 1)
+    stepDay(f, { ...neutral(), ...action }, 0)
+    assert.ok(f.rider || f.conversation)
+    assert.equal(tracked(f), undefined)
+    const first = focus(f, tracked(f))
+    assert.ok(first.opacity < 1 && first.opacity > 0.8)
+    for (let i = 0; i < 5; i++) stepDay(f, neutral(), 0)
+    const middle = focus(f, tracked(f))
+    assert.equal(middle.subject, person)
+    assert.ok(middle.opacity > 0 && middle.opacity < first.opacity)
+    for (let i = 0; i < 7; i++) stepDay(f, neutral(), 0)
+    assert.equal(focus(f, tracked(f)), undefined)
+  }
 })

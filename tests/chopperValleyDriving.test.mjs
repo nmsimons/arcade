@@ -50,25 +50,25 @@ test('the shared controls steer about the rear axle, coast, stop and reverse wit
   assert.ok(d.speed < 0 && d.s * c - d.c * s < 0)
 })
 
-test('the pickup reaches and holds 100 km/h on level road, including a limit on sideways speed', () => {
+test('the pickup reaches and holds 60 mph on level road, including a limit on sideways speed', () => {
   const d = createDrive()
   const input = { throttle: 1, brake: 0, steer: 0 }
-  const kmh = () => 3.6 * Math.hypot(d.speed, d.slide)
+  const mph = () => Math.hypot(d.speed, d.slide) * 3600 / 1609.344
   for (let i = 0; i < 18 * 60; i++) {
     if (i === 15 * 60) input.steer = 1
     drive(d, 'pickup', input, dt)
-    assert.ok(kmh() <= 100 + 1e-8)
-    if (i > 14 * 60 && !input.steer) assert.ok(kmh() > 99.99)
+    assert.ok(mph() <= 60 + 1e-8)
+    if (i > 14 * 60 && !input.steer) assert.ok(mph() > 59.99)
   }
   // At full lock most of the momentum is now sideways.
   assert.ok(-d.slide > d.speed && d.speed > 0 && Math.hypot(d.speed, d.slide) > 20)
   input.steer = 0
   input.brake = 1
   for (let i = 0; i < 4 * 60; i++) drive(d, 'pickup', input, dt)
-  assert.equal(kmh(), 0)
+  assert.equal(mph(), 0)
 })
 
-test('at 100 km/h the pickup can flick from one full lock to the other through a deep slide', () => {
+test('at 60 mph the pickup can flick from one full lock to the other through a deep slide', () => {
   const { top, lock } = chassis.pickup
   for (const hz of [30, 60, 120]) {
     for (const paved of [false, true]) {

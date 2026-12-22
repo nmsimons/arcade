@@ -244,7 +244,7 @@ export function flightMix(ctx: BaseAudioContext, blades = 4) {
     tap(when,hz*1.29,vol*.71,duration)
   }
   let called: number | undefined, heard: number | undefined
-  let callingDaisy = false
+  let callingPepper = false
   const pilot = pilotSounds(ctx, master)
   const pump = ctx.createOscillator(), motorLevel = channel()
   pump.type = 'triangle'
@@ -265,12 +265,12 @@ export function flightMix(ctx: BaseAudioContext, blades = 4) {
       sounding = warning
     }
     pilot(f, active, t)
-    const call = !!f.daisy?.ride?.call
-    if (call && !callingDaisy && live && active && f === previous) {
+    const call = !!f.pepper?.ride?.call
+    if (call && !callingPepper && live && active && f === previous) {
       whistle(t, 1580, .016, .176, 0)
       whistle(t + .195, 1310, .012, .207, 0)
     }
-    callingDaisy = call
+    callingPepper = call
     const search=f.day?.jobs.find(job=>job.rescue?.stage==='search' && job.rescue.call==='woods')?.rescue
     if (search && active && live && f===previous) {
       if (search.lastCall!==undefined && search.lastCall!==called)

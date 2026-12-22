@@ -93,18 +93,18 @@ export const flues=[mainStreet.bakery,mainStreet.hotel].map(b=>{
 
 function range<I extends BuildingId>(
   use: string, name: string, plan: I, x: number, y: number, w: number, d: number, h: number,
+  direction: 1 | -1 = 1,
 ) {
   const rearX = use === 'powerhouse' ? 4.75 : 0
   const lot:Lot = {
-    id:plan, x, y, z:0, turn:0,
+    id:plan, x, y, z:0, turn:direction === 1 ? 0 : Math.PI,
     household:use==='cottage'?'bell':use==='ferryman'?'vale':undefined,
     envelope:{width:w, depth:d, eaves:h, veranda:true, rearX,sideShutter:!porchDoor(use),windows:riversidePanes(use,w,d,rearX,h)},
   }
-  return {use,name,x,y,w,d,h,lot}
+  return {use,name,x,y,w,d,h,lot,direction}
 }
 
-// Dispatch, the pilot's cabin and the parking apron are home. The
-// hospital and the mill have their own stops outside this circle.
+// Dispatch, the cabin and the hospital share Riverside Landing.
 export function atRiverside(at: { x: number; y: number }, arrival: 'road' | 'air') {
   return Math.hypot(at.x, at.y) < (arrival === 'air' ? 35 : 42)
 }
@@ -116,7 +116,7 @@ export const riverside = {
   ferryman: range('ferryman', 'Vale House', 'cottage', 45, -38, 12, 8, 5),
   packing: range('packing', 'Vega Packing House', 'packing', 47, 40, 14, 9, 5),
   pump: range('pump', 'Irrigation Pump', 'pump', 110, 28, 7, 12, 4),
-  surgery: range('surgery', 'Riverside Hospital', 'surgery', -86, 36, 19, 10, 5.1),
+  surgery: range('surgery', 'Riverside Hospital', 'surgery', 3.5, 34, 19, 10, 5.1, -1),
   bakery: range('bakery', 'Bluebird Café', 'mess', -63, 38, 10, 7, 4.4),
   cottage: range('cottage', 'Bell Cottage', 'cottage', -60, 62, 11, 7, 4),
   store: range('store', 'Riverside Post Office', 'post', -40, 42, 10, 7, 4.1),
@@ -132,6 +132,25 @@ export const riverside = {
   wharf: range('wharf', 'Canyon Camp Office', 'wharf', 637, 65, 14, 9, 4.5),
 }
 export const houses = Object.values(riverside)
+
+// The covered doors face north across the access lane. Leave the east
+// end of the forecourt open for the response truck and its drive.
+const clinic = riverside.surgery
+export const clinicFront = clinic.y - clinic.d / 2
+export const forecourt = {
+  left: clinic.x - clinic.w / 2, right: clinic.x + clinic.w / 2 + 4,
+  top: 12.4, bottom: clinicFront - 7.25, driveY: 15,
+}
+export const onForecourt = (x: number, y: number) =>
+  x >= forecourt.left && x <= forecourt.right && y >= forecourt.top && y <= clinicFront
+
+// The rear door and the gap in the rails share a straight walk. Stop the
+// lawn short of the village lane so people can pass along its shoulder.
+export const hospitalGarden = {
+  left: clinic.x - clinic.w / 2, right: clinic.x + clinic.w / 2,
+  back: clinic.y + clinic.d / 2, depth: 7.8, gate: clinic.x, opening: 3,
+}
+export const gardenGate = [hospitalGarden.gate, hospitalGarden.back + hospitalGarden.depth]
 
 function dwelling(household: Household,name:string,id:BuildingId,x:number,y:number,turn:number,metal:number) {
   const lot: Lot={household,id,x,y,z:0,turn,metal}

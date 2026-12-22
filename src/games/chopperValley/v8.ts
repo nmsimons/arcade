@@ -24,7 +24,7 @@ export function loadV8(ctx: BaseAudioContext) {
 }
 
 // The converter lets the engine pick up before the truck moves. Keep
-// gaining revs all the way to 100 km/h, even at full throttle in third.
+// gaining revs all the way to the speed limiter in third.
 export function pickupRpm(speed: number, gear: number, load: number) {
   const ratio = gear === 3 ? 132 : gear === 2 ? 210 : gear === -1 ? 290 : 358
   return Math.hypot(760 + load * 545, speed * ratio) + load * 90

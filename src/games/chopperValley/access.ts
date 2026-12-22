@@ -25,6 +25,26 @@ export const lines:Line[] = [
 export const gymLines: Line[] = [practiceLadder, practiceRope]
 export const schoolLines: Line[] = [...gymLines, deckLadder, cabLadder]
 
+const railOffset = 0.383, railWidth = 0.09, rungWidth = 0.85, railDepth = 0.05
+const handrail = 0.63, cap = 0.24
+
+// Reserve the rung span up to the lip, then just the two handrails.
+// These stop a stride but supply no floor. Gripping and stepping over
+// the lip follow the ladder animation, independently of walking.
+export function ladderSolids({ x, y, dx, dy, top, ladder }: Line) {
+  if (!ladder) return []
+  function part(offset: number, halfWidth: number, h: number) {
+    return {
+      x: x - dy * offset, y: y + dx * offset,
+      w: dx ? railDepth : halfWidth, d: dy ? railDepth : halfWidth, h,
+    }
+  }
+  return [
+    part(0, rungWidth / 2, top),
+    ...[-1, 1].map(side => part(side * railOffset, railWidth / 2, top + handrail + cap)),
+  ]
+}
+
 // Keep the foot of each ladder clear of the delivery stacks.
 export const timberY = -64.6
 export const deliveries = [[336.5,100.1]]
@@ -82,12 +102,13 @@ export function ladderFrame(m: Mesh, { x, y, dx, dy, top, base=0 }: Line) {
   // the gap between the two handrails clear above the last rung.
   const place = m.transform
   m.transform = ([a, b, h]) => [x + dx * a - dy * b, y + dy * a + dx * b, h]
-  for (let j = base; j < top; j += rung) m.box(-0.045, -0.425, j, 0.09, 0.85, 0.071, 0x516575)
+  for (let j = base; j < top; j += rung)
+    m.box(-railWidth / 2, -rungWidth / 2, j, railWidth, rungWidth, 0.071, 0x516575)
   for (const side of [-1, 1]) {
-    const edge = 0.383 * side - 0.045
-    m.box(-0.05, edge, base, 0.09, 0.09, top-base + 0.63, 0x394b50)
-    m.box(-0.05, edge, top + 0.63, 0.09, 0.09, 0.24, 0xffb531)
-    for (const h of [base+0.42, top - 0.32]) m.box(0.04, edge, h, 0.37, 0.09, 0.084, 0x394b50)
+    const edge = railOffset * side - railWidth / 2
+    m.box(-railDepth, edge, base, railWidth, railWidth, top-base + handrail, 0x394b50)
+    m.box(-railDepth, edge, top + handrail, railWidth, railWidth, cap, 0xffb531)
+    for (const h of [base + rung, top - 0.32]) m.box(0.04, edge, h, 0.37, railWidth, 0.084, 0x394b50)
   }
   m.transform = place
 }

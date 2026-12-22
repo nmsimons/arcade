@@ -1,5 +1,6 @@
 import type { Mesh } from '../geometry.ts'
 import { bayCentres } from './dimensions.ts'
+import { bollard, lodgeLobby, pipe, porchPlan, shopStock, shopWindows, woodpile } from './fixtures.ts'
 export { bayCentres }
 import { bays, buildings, palette, type BuildingId, type Building } from './inventory.ts'
 import {
@@ -80,24 +81,24 @@ function homes(m: Mesh, id: BuildingId, b: Building) {
       const start = m.data.length
       balcony(m, 0, h / 2, 7.5, larch)
       m.overhang(start)
-    } else if (!lodge) canopy(m, flats ? 3.9 : w - 0.24, id === 'cabin' ? 1.7 : 2.12, 2.74, metal, { posts: true })
+    }
   })
   if (lodge) {
     at(m, 0, d / 2, 0, 0, () => {
-      shell(m, 6.6, 6, 9.5, bark)
-      roof(m, 6.6, 6, 9.5, 3.55, 'gable', bark, metal)
-      at(m, 0, 3, 0, 0, () => {
+      const { width, depth, height, rise } = lodgeLobby
+      shell(m, width, 2 * depth, height, bark)
+      roof(m, width, 2 * depth, height, rise, 'gable', bark, metal)
+      at(m, 0, depth, 0, 0, () => {
         entry(m, 0, pine, true)
         for (const i of [-2, 0, 2]) windowUnit(m, i, 3.24, 1.6, 5.68, larch)
-        canopy(m, 5.7, 2.5, 3.05, metal, { posts: true })
       })
     })
   }
   if (id === 'farmhouse') wing(m, w / 2 + 2, -0.85, 5.5, 6.8, 3.25, b)
   if (!flats) chimney(m, -w * 0.29, -d * 0.25, h + rise + 0.27, lodge)
   if (id === 'cabin') {
-    at(m, -w / 2, 0, 0, Math.PI / 2, () => canopy(m, 2.4, 1.1, 1.73, metal, { entrance: null }))
     at(m, -w / 2, 0, 0, Math.PI / 2, () => {
+      canopy(m, woodpile.width, woodpile.depth, woodpile.height, metal, { entrance: null })
       for (let i = 0; i < 4; i++)
         for (let j = 0; j < 6 - i; j++) {
           const x = (j - (5 - i) / 2) * 0.29
@@ -137,9 +138,9 @@ function service(m: Mesh, id: BuildingId, b: Building) {
           )
         if (id === 'hangar') m.hinge(from, [x, .193, 0], 0)
         for (const s of [-1, 1]) {
-          const a = x + s * (w / 2 + 0.19)
-          m.cone(a, 0.55, 0, 0.086, 0.086, 0.86, 0xf5b329)
-          m.cone(a, 0.55, 0.62, 0.091, 0.091, 0.093, steel)
+          const a = x + s * (w / 2 + bollard.inset)
+          m.cone(a, bollard.depth, 0, 0.086, 0.086, bollard.height, 0xf5b329)
+          m.cone(a, bollard.depth, 0.62, bollard.radius, bollard.radius, 0.093, steel)
         }
       }
     }
@@ -191,11 +192,11 @@ function storefront(m: Mesh, id: BuildingId, b: Building) {
   const { width: w, depth: d, trim } = b
   at(m, 0, d / 2, 0, 0, () => {
     entry(m, 0, trim, true)
-    const width = w / 2 - 1.48
+    const { span: width, centre, depth, height } = shopWindows(w)
     for (const s of [-1, 1]) {
-      const x = s * (1.25 + width / 2)
-      m.box(x - width / 2 - 0.12, 0, 0, width + 0.24, 0.96, 2.91, b.wall)
-      at(m, x, 0.96, 0, 0, () => windowUnit(m, 0, 0.51, width, 2.07))
+      const x = s * centre
+      m.box(x - width / 2 - 0.12, 0, 0, width + 0.24, depth, height, b.wall)
+      at(m, x, depth, 0, 0, () => windowUnit(m, 0, 0.51, width, 2.07))
       at(m, s * 1.13, 0.49, 0, (s * Math.PI) / 2, () => windowUnit(m, 0, 0.51, 0.64, 2.07))
     }
     canopy(m, w + 0.1, 2.36, 3.14, trim, { striped: id === 'bakery' || id === 'produce' })
@@ -205,18 +206,23 @@ function storefront(m: Mesh, id: BuildingId, b: Building) {
       row(w, Math.floor(w / 2.6), (x) => windowUnit(m, x, 4.39 + (i - 1) * 3.01, 1.43, 1.66))
       if (id === 'hotel') balcony(m, 0, 3.82 + (i - 1) * 3.01, w, iron)
     }
-    if (id === 'produce')
-      for (let i = 0; i < 4; i++) {
-        const x = 1.5 + i * 0.8
-        m.box(x, 1.23, 0, 0.77, 0.66, 0.76, bark)
-        for (let j = 0; j < 4; j++) m.box(x, 1.89, 0.07 + j * 0.18, 0.77, 0.036, 0.096, larch)
+    if (id === 'produce') {
+      const crate = shopStock.produce
+      for (let i = 0; i < crate.count; i++) {
+        const x = crate.x + i * crate.spacing
+        m.box(x, crate.y, 0, crate.w, crate.d, crate.h, bark)
+        for (let j = 0; j < 4; j++) m.box(x, crate.y + crate.d, 0.07 + j * 0.18, crate.w, 0.036, 0.096, larch)
         for (let j = 0; j < 3; j++)
-          m.cone(x + 0.14 + j * 0.23, 1.62, 0.76, 0.133, 0.091, 0.17, i % 2 ? red : ochre, 7)
+          m.cone(x + 0.14 + j * 0.23, crate.y + 0.39, crate.h, 0.133, 0.091, 0.17, i % 2 ? red : ochre, 7)
       }
-    if (id === 'hardware')
-      for (let i = 0; i < 6; i++) m.box(-5, 1.25, 0.1 + 0.16 * i, 3.36, 0.53, 0.136, i % 2 ? larch : ochre)
+    }
+    if (id === 'hardware') {
+      const rack = shopStock.hardware
+      for (let i = 0; i < 6; i++) m.box(rack.x, rack.y, 0.1 + 0.16 * i, rack.w, rack.d, 0.136, i % 2 ? larch : ochre)
+    }
     if (id === 'post') {
-      m.box(1.56, 1.16, 0, 2.63, 0.59, 1.43, red)
+      const boxes = shopStock.post
+      m.box(boxes.x, boxes.y, 0, boxes.w, boxes.d, boxes.h, red)
       for (let j = 0; j < 4; j++)
         row(2.53, 6, (x) => m.box(2.73 + x, 1.74, 0.29 + 0.28 * j, 0.31, 0.035, 0.077, dark))
     }
@@ -237,7 +243,7 @@ function cooler(m: Mesh, x: number, y: number, z: number) {
   }
 }
 function civic(m: Mesh, id: BuildingId, b: Building) {
-  const { width: w, depth: d, eaves: h, metal } = b
+  const { width: w, depth: d, eaves: h } = b
   const chapel = id === 'chapel',
     hall = id === 'hall',
     school = id === 'school'
@@ -254,9 +260,8 @@ function civic(m: Mesh, id: BuildingId, b: Building) {
       const span = school ? 6 : 4,
         height = school ? 4.25 : 3.32
       shell(m, span, 3.8, height, b.wall)
-      roof(m, span, 3.8, height, 2.1, 'gable', b.wall, metal)
+      roof(m, span, 3.8, height, 2.1, 'gable', b.wall, b.metal)
       at(m, 0, 1.9, 0, 0, () => entry(m, 0, school ? red : bark, true))
-      if (school) at(m, 0, 1.9, 0, 0, () => canopy(m, 5.95, 2.7, 2.96, metal, { posts: true }))
       if (hall) {
         m.tube([0, 0, 6.96], [0, 0.26, 6.96], 1.14, steel, 20)
         m.tube([0, 0.26, 6.96], [0, 0.28, 6.96], 1.02, cream, 20)
@@ -265,7 +270,6 @@ function civic(m: Mesh, id: BuildingId, b: Building) {
       }
     } else {
       entry(m, 0, teal, true)
-      canopy(m, wide ? 7.6 : 4.9, wide ? 5.3 : 2.3, wide ? 3.74 : 3.01, teal, { posts: true })
       const sign = m.data.length
       const y = wide ? 5.4 : 2.4,
         z = wide ? 3.3 : 2.57
@@ -364,15 +368,15 @@ function industry(m: Mesh, id: BuildingId, b: Building) {
         for (let j = 0; j < 9; j++) m.box(-0.38, 0.17, 0.79 + j * 0.18, 2.71, 0.13, 0.07, zinc)
       } else {
         row(w * 0.66, id === 'mess' ? 4 : 2, (x) => windowUnit(m, w * 0.13 + x, 0.99, 1.98, 1.31))
-        canopy(m, w, 2.67, 2.79, b.metal, { posts: true })
         if (id === 'wharf') m.box(-1.31, 0.13, 0.9, 5.28, 0.45, 0.11, bark)
       }
     })
     if (id === 'mess') chimney(m, -5, -2, h + b.rise + 0.48, true)
     if (id === 'pump')
-      for (const y of [-1, 1]) {
-        m.tube([w / 2, y, 0.76], [w / 2 + 1.2, y, 0.76], 0.29, teal)
-        m.tube([w / 2 + 1.2, y, 0.76], [w / 2 + 1.2, y, 0], 0.29, teal)
+      for (const y of pipe.ends) {
+        const end = w / 2 + pipe.length
+        m.tube([w / 2, y, pipe.height], [end, y, pipe.height], pipe.radius, teal)
+        m.tube([end, y, pipe.height], [end, y, 0], pipe.radius, teal)
       }
   }
 }
@@ -427,6 +431,12 @@ export function buildingMesh(id: BuildingId, metal = buildings[id].metal) {
   else if (b.group === 'Main Street') storefront(m, id, b)
   else if (b.group === 'Community') civic(m, id, b)
   industry(m, id, b)
+  const porch = porchPlan(id)
+  if (porch) {
+    const paint = b.group === 'Community' && id !== 'school' ? teal : metal
+    at(m, 0, b.depth / 2 + porch.lobby, 0, 0, () =>
+      canopy(m, porch.width, porch.depth, porch.height, paint, { posts: true }))
+  }
   return m
 }
 export function measure(m: Mesh) {

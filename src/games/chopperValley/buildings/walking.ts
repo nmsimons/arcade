@@ -1,4 +1,5 @@
 import { type Envelope, type Lot } from './inventory.ts'
+import { fixturePlan } from './fixtures.ts'
 import { floorPlan, type Floor, type Rect, type XY } from './interiors.ts'
 
 const radius = 0.305,
@@ -36,8 +37,12 @@ function segmentClear(from: XY, to: XY, blocks: Rect[]) {
 }
 // Cache one small occupancy grid per visited storey. Search is cardinal,
 // then pull the path straight using swept clearance, including corners.
-export function navigation(f: Floor) {
+export function navigation(f: Floor, envelope?: Envelope) {
   const blocks: Rect[] = [...f.props, ...f.walls]
+  // The room takes over collision just outside the sill. Keep the same
+  // bollards and displays solid through that handoff, even with a door open.
+  if (!f.level) for (const { x, y, w, d } of fixturePlan(f.id, envelope))
+    blocks.push({ x, y, w: 2 * w, d: 2 * d })
   if (f.stair) blocks.push(f.stair)
   const left = Math.min(...f.slabs.map((r) => r.x - r.w / 2)) - 2
   const right = Math.max(...f.slabs.map((r) => r.x + r.w / 2)) + 2
@@ -134,7 +139,7 @@ export function buildingWalk(id: Floor['id'], envelope?: Envelope, household?: L
   return (index: number) => {
     let storey = floors.get(index)
     if (!storey) {
-      storey = navigation(floorPlan(id, index, envelope, household))
+      storey = navigation(floorPlan(id, index, envelope, household), envelope)
       floors.set(index, storey)
     }
     return storey

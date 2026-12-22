@@ -13,7 +13,7 @@ import { bridge, lanes, throughRoads, turnouts } from './roadSurvey.ts'
 export { bridge, lanes, throughRoads, turnouts, roadStart, roadEnd, track } from './roadSurvey.ts'
 import type { Parking } from './parking.ts'
 import type { Site, SolidVisitor } from './region.ts'
-import { cargo, deliveries, timberY, lines } from './access.ts'
+import { cargo, deliveries, timberY, lines, schoolLines, ladderSolids } from './access.ts'
 // Metres, positive z up. Scenery and contacts share the same survey.
 
 import { boundary, bank, creek, terrainHeight as surveyHeight, lookout } from './relief.ts'
@@ -24,7 +24,8 @@ import { bridgeSurface } from './footbridge.ts'
 import { besideTrack, canyonForest } from './canyonForest.ts'
 import { granite } from './granite.ts'
 import { pitches } from './cliffRoutes.ts'
-import { cottages, dam, lakeDocks, lakePad, lakePads, southPad, moorings, cottagePorch, porchPillars, upstream, walks, west } from './lake.ts'
+import { cottages, dam, lakeDocks, lakePad, lakePads, southPad, moorings, cottagePorch, upstream, walks, west } from './lake.ts'
+import { exteriorFixtures } from './buildings/fixtures.ts'
 import { roofHeight } from './buildings/roofHeight.ts'
 import { buildings } from './buildings/inventory.ts'
 export { boundary, bank, creek, dam, west, east }
@@ -391,6 +392,8 @@ const obstacles = [
     x:bridge.x+side*2.89,y:bridge.y+end*bridge.length/2,w:.15,d:.19,h:bridge.height+.982,
   }))),
   ...cargo,
+  ...lines.flatMap(ladderSolids),
+  ...schoolLines.flatMap(ladderSolids).map(b => ({ ...b, training: true })),
   ...campSolids,
   ...picnicSites,
   ...practiceDecks.map(b=>({...b,training:true})),
@@ -476,7 +479,7 @@ const obstacles = [
   // The outboard sets the aircraft clearance. Boots meet the thwarts.
   { ...skiff, seat: -1 + 0.475 },
   ...moorings.map(b => ({ ...b, seat: dam.pool + 0.475 })),
-  ...porchPillars,
+  ...[...cottages, ...homes].flatMap(exteriorFixtures),
   ...[312,335,351].map((x) => ({
     x,
     y: 128,

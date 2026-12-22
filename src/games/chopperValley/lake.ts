@@ -1,6 +1,7 @@
 import { homes } from './district.ts'
 import type { Survey } from './region.ts'
-import { buildings, canopyPosts, palette, type Lot } from './buildings/inventory.ts'
+import { buildings, palette, type Lot } from './buildings/inventory.ts'
+import { canopyTrim, porchPlan } from './buildings/fixtures.ts'
 import { channel, riverLevel, width } from './canyon.ts'
 
 // The two surveys meet just beyond the fishing pier.
@@ -27,20 +28,18 @@ export const cottages: Lot[] = [
 
 // The cabin and cottages have a sloped veranda. Keep the posts separate
 // from the top so the pilot can walk under it or land on it from above.
-const porches = [...cottages,...homes].filter((l) => l.id !== 'chalet').map(({ x, y, z, id, turn }) => {
+const porches = [...cottages,...homes].flatMap(({ x, y, z, id, turn }) => {
+  const porch = porchPlan(id)
+  if (!porch) return []
   const s = turn ? -1 : 1
-  const width = buildings[id].width - 0.24, depth = id === 'cabin' ? 1.7 : 2.12
-  return { x, y: y + s * buildings[id].depth / 2, top: z + 2.74, s, width, depth }
+  return [{ ...porch, x, y: y + s * (buildings[id].depth / 2 + porch.lobby), top: z + porch.height, s }]
 })
-export const porchPillars = porches.flatMap((p) => canopyPosts(p.width).map((dx) => ({
-  x: p.x + dx, y: p.y + p.s * (p.depth - 0.24), w: 0.14, d: 0.14, h: p.top - 0.32, pillar: true,
-})))
 
 export function cottagePorch(x: number, y: number, fromZ: number) {
   for (const p of porches) {
     const d = (y - p.y) * p.s
     if (fromZ >= p.top - 0.6 && d >= 0 && d <= p.depth && Math.abs(x - p.x) <= p.width / 2)
-      return p.top - 0.32 * d / p.depth
+      return p.top - canopyTrim.drop * d / p.depth
   }
 }
 

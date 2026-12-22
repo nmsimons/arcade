@@ -2,6 +2,7 @@ import { at } from './axes.ts'
 import { Mesh, type OverhangSide } from '../geometry.ts'
 import type { Point } from '../flight.ts'
 import { canopyPosts, door, palette, type Building } from './inventory.ts'
+import { canopyTrim } from './fixtures.ts'
 
 export const cream = 0xf8ebca,
   glass = 0x274453,
@@ -174,25 +175,27 @@ export function canopy(
   { posts, striped, entrance = 'front' }: { posts?: boolean; striped?: boolean; entrance?: OverhangSide | null },
 ) {
   const start = m.data.length
-  const low = h - 0.32
+  const { drop, fascia, beam: radius, inset, base } = canopyTrim
+  const low = h - drop
   const n = striped ? 2 * Math.floor(w / 1.42) + 1 : 1
   row(w, n, (x, i) => {
     const color = i % 2 ? cream : metal,
       a = x - w / (2 * n),
       b = x + w / (2 * n)
     m.quad([a, 0, h], [b, 0, h], [b, d, low], [a, d, low], color)
-    m.box(a, d - 0.061, low - 0.155, w / n, 0.122, 0.17, color)
+    m.box(a, d - fascia, low - 0.155, w / n, 2 * fascia, 0.17, color)
   })
-  for (const side of [-1, 1]) beam(m, [(side * w) / 2, 0, h], [(side * w) / 2, d, low], 0.07, steel)
-  if (posts) m.box(-w / 2, d - 0.32, low - 0.19, w, 0.16, 0.13, cream)
+  for (const side of [-1, 1]) beam(m, [(side * w) / 2, 0, h], [(side * w) / 2, d, low], radius, steel)
+  const rowY = d - inset
+  if (posts) m.box(-w / 2, rowY - 0.08, low - 0.19, w, 0.16, 0.13, cream)
   if (entrance) m.overhang(start, entrance)
   if (!posts) return
   for (const x of canopyPosts(w)) {
-    m.box(x - 0.08, d - 0.32, 0, 0.16, 0.16, low - 0.07, cream)
-    m.box(x - 0.14, d - 0.38, 0, 0.28, 0.28, 0.47, stone)
+    m.box(x - 0.08, rowY - 0.08, 0, 0.16, 0.16, low - 0.07, cream)
+    m.box(x - base, rowY - base, 0, 2 * base, 2 * base, 0.47, stone)
     for (const s of [-1, 1])
       if (Math.abs(x + s * 0.58) < w / 2)
-        beam(m, [x, d - 0.24, low - 0.72], [x + s * 0.58, d - 0.24, low - 0.1], 0.077, cream)
+        beam(m, [x, rowY, low - 0.72], [x + s * 0.58, rowY, low - 0.1], 0.077, cream)
   }
 }
 export function chimney(m: Mesh, x: number, y: number, h: number, broad = false) {

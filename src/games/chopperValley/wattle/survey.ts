@@ -1,5 +1,6 @@
 import { segments, fixtures, rails, type Segment } from './roads.ts'
 import { buildings } from '../buildings/inventory.ts'
+import { exteriorFixtures, lodgeLobby } from '../buildings/fixtures.ts'
 import { roofHeight, wingHeight } from '../buildings/roofHeight.ts'
 import { randomStream } from '../valley.ts'
 import { fuelTank, fuelDeck, fuelSolids } from '../hose.ts'
@@ -201,19 +202,25 @@ for (const lot of lots) {
   if (id === 'chapel') extras.push({ x, y: y + s * (b.depth / 2 - 1.93), w: 1.6, d: 1.6, top: z + 16.3 })
   if (id === 'station')
     extras.push({ x: x + (s * b.width) / 2, y: y - s * (b.depth / 2 - 2), w: 1.85, d: 2.1, top: z + 14.55 })
-  if (['chapel', 'hall', 'school'].includes(id))
+  if (id === 'lodge' || id === 'chapel' || id === 'hall' || id === 'school') {
+    const { width, depth, height, rise } = id === 'lodge'
+      ? lodgeLobby
+      : { width: id === 'school' ? 6 : 4, depth: 1.9, height: id === 'school' ? 4.25 : 3.32, rise: 2.1 }
     extras.push({
       x,
       y: y + (s * b.depth) / 2,
-      w: id === 'school' ? 3 : 2,
-      d: 1.9,
-      top: z + (id === 'school' ? 6.35 : 5.42),
-      deck: u => z + (id === 'school' ? 4.25 : 3.32) + 2.1 * clamp(1 - Math.abs(u - x) / (id === 'school' ? 3 : 2)),
+      w: width / 2,
+      d: depth,
+      top: z + height + rise,
+      deck: u => z + height + rise * clamp(1 - 2 * Math.abs(u - x) / width),
     })
+  }
 }
 // Troughs, annexes and rooftop equipment all have solid tops. Poles,
 // fences and guard rails below only constrain movement.
 for (const b of extras) b.deck ??= true
+for (const lot of lots)
+  for (const { x, y, w, d, h } of exteriorFixtures(lot)) extras.push({ x, y, w, d, top: h })
 for (const { x, y, z, length, paint } of parked) {
   const tray: Tray | undefined = length ? undefined : x % 2 ? 'canvas' : 'tools'
   const car = { length, color: paint, tray }

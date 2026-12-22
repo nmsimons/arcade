@@ -431,6 +431,9 @@ function linePoint(p: Approach, l: Line) {
 export function nearLine(p: Approach) {
   return (p.parking?.training ? schoolLines : lines).find((l) => {
     if (p.z < (l.base??0) - 1.8 || p.z >= l.top + 0.2 || Math.abs(l.x - p.x) > l.top + 1 || Math.abs(l.y - p.y) > l.top + 1) return false
+    // Below the landing, reaching through a ladder would pull the pilot
+    // through the rungs. From the deck, back over the lip as usual.
+    if (l.ladder && p.z < l.top - 0.22 && (p.x - l.x) * l.dx + (p.y - l.y) * l.dy > 0) return false
     const hit = linePoint(p, l)
     return hit && (hit.x - p.x) ** 2 + (hit.y - p.y) ** 2 < (p.z > l.top - 0.3 ? 1.35 : 0.86) ** 2
   })
@@ -828,6 +831,7 @@ function vault(f: Flight, dx: number, dy: number, dt: number, drive = 0, lookAhe
   // At speed, spend the jump's full rise plus arm reach on a high
   // catch. It should not require a held button at exactly the apex.
   const maxHeight = Math.max(approach, drive) > 3.1 ? vaultHeight : Math.max(approach, drive) > 2.2 ? 2.48 : 1.72
+  const railLimit = base + 1.23
   let previous = airborne ? walkingFloor(f, p.x, p.y, base) : base
   let lip = 0,
     high = base,
@@ -843,6 +847,9 @@ function vault(f: Flight, dx: number, dy: number, dt: number, drive = 0, lookAhe
     if (z === undefined) break
     const h = Math.max(z, barrier(f, x, y, 0.06))
     if (h > base + maxHeight) break
+    // A taller barrier needs a place to land. Looking through it for
+    // a higher lip can leave the pilot hanging inside a covered pile.
+    if (h > railLimit && z <= base + 0.32 && barrier(f, x, y, 0) > railLimit) break
     // A continuous hillside is not a ledge, even when it climbs a
     // metre or more over the length of the approach.
     const edge = h - previous > 0.27
@@ -882,9 +889,9 @@ function vault(f: Flight, dx: number, dy: number, dt: number, drive = 0, lookAhe
       const floor = surface(f, x, y, undefined, search)
       return floor === undefined || Math.max(floor, barrier(f, x, y, 0.06)) > base + 0.32
     })
-  const onto = !!step && (!far || !!short || high > base + 1.23 || far - lip > 1.56)
+  const onto = !!step && (!far || !!short || high > railLimit || far - lip > 1.56)
   const d = onto ? step : far
-  if (!d || (!onto && high > base + 1.23)) return false
+  if (!d || (!onto && high > railLimit)) return false
   const x = p.x + dx * d,
     y = p.y + dy * d
   const z = surface(f, x, y, undefined, search)
@@ -960,8 +967,10 @@ function mantle(f: Flight, end: Position) {
 // hang from the same edge needs room for the body below the hands.
 function gripRoom(f: Flight, grip: Position, dx: number, dy: number, vault = false) {
   const { x, y, z } = grip
-  const floor = surface(f, x - dx * hangBack, y - dy * hangBack, undefined, z)
-  return floor !== undefined && floor <= z - (vault ? 0.38 : 1.45)
+  const u = x - dx * hangBack, v = y - dy * hangBack
+  const floor = surface(f, u, v, undefined, z)
+  const clearance = z - (vault ? 0.38 : 1.45)
+  return floor !== undefined && floor <= clearance && barrier(f, u, v, 0) <= Math.max(0, clearance)
 }
 
 // Find the face under both gloves once, on contact. Approaching on
@@ -1210,6 +1219,7 @@ function catchLip(f: Flight, dx: number, dy: number, dt: number, edge?: Release)
       })
     }
     if (t.mode === 'swim') return catchFromWater(f, { x, y, z }, { x: ex, y: ey, z: top })
+    if (!gripRoom(f, { x, y, z }, dx, dy)) return false
     moveTo(p, 'hang')
     t.carry = highCatch && !falling && pace > 2.2 ? 0.61 * pace : 0
     t.grip = { x, y, z }
@@ -1277,6 +1287,7 @@ function shuffle(f: Flight, across: number, pull: boolean, dt: number) {
       Math.abs(palm - t.grip.z) <= 0.06 &&
       free !== undefined &&
       free <= Math.max(-1, p.z + 0.06) &&
+      !blocked(f, p.x + dx, p.y + dy, p.z, 0) &&
       footing(f, t.end.x + dx, t.end.y + dy, t.end.z) !== undefined
     )
   })
@@ -2071,10 +2082,11 @@ export function traverse(f: Flight, m: FootInput, use: boolean, dt: number, runS
     // Survey the whole running approach once, while the knee is still
     // rising, rather than waiting until a descending boot hits a rail.
     // The same sweep sees roof surfaces that have no fence collider.
-    // Let the arms catch the actual edge on a return. Looking a whole
-    // stride ahead here would reverse a fall while still out of reach.
+    // Let the arms catch the actual edge on a return. A ladder kick
+    // can also put the rungs in the vault probe before the roof is in reach.
     const back = edge && toward > 0.54 ? edge : undefined
-    if (!back && t.mode === 'air' && t.time > 0.1 && t.time < 0.79 && p.z >= t.start.z) {
+    const returning = back || (t.letGo?.ladder && dx * t.letGo.dx + dy * t.letGo.dy > 0)
+    if (!returning && t.mode === 'air' && t.time > 0.1 && t.time < 0.79 && p.z >= t.start.z) {
       const forward = p.vx * dx + p.vy * dy
       const survey = t.time >= 0.135 && t.time - dt < 0.135 && len > 0.45 && forward > 2.2
       if (survey && vault(f, dx, dy, dt, 0, forward * 0.71)) return true

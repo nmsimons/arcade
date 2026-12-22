@@ -1,5 +1,6 @@
 import { trainer } from './aircraft.ts'
 import { bayCentres } from './buildings/dimensions.ts'
+import { exteriorFixtures } from './buildings/fixtures.ts'
 import { bays, buildings, door, type Lot } from './buildings/inventory.ts'
 import { local } from './buildings/axes.ts'
 import { roofHeight, wingHeight } from './buildings/roofHeight.ts'
@@ -9,11 +10,9 @@ import { fuelTank, fuelDeck, fuelSolids } from './hose.ts'
 import { createParking } from './parking.ts'
 import type { Site, Survey, Tree } from './region.ts'
 import {
-  cabLadder,
   control,
   controlHeight,
   deckHalf,
-  deckLadder,
   overDeck,
   rooftop,
 } from './schoolBuildings.ts'
@@ -96,7 +95,8 @@ const airframes = planes.flatMap(({ x, y }) => [
   { x, y, w: 5.26, d: 0.83, h: 2.23 },
   { x, y: y - 4.14, w: 1.82, d: 0.48, h: 1.49 },
 ])
-export const fieldFixtures = [signalMast, fuelTank, ...rails, ...pylons, ...airframes]
+const buildingFixtures = schoolLots.flatMap(exteriorFixtures)
+export const fieldFixtures = [signalMast, fuelTank, ...rails, ...pylons, ...airframes, ...buildingFixtures]
 const landingSurfaces = [
   ...airframes,
   ...hangars.map(({ x, y }) => ({
@@ -104,12 +104,7 @@ const landingSurfaces = [
   })),
 ]
 type FieldFixture = { x: number; y: number; w: number; d: number; h: number; deck?: (x: number, y: number) => number }
-const walkingFixtures: FieldFixture[] = [signalMast, ...rails, ...pylons, ...landingSurfaces]
-// The rungs are grips to a pilot on foot, obstacles to a rotor in flight.
-const flightFixtures = [
-  ...fieldFixtures,
-  ...[cabLadder, deckLadder].map(({ x, y, top }) => ({ x, y, w: 0.43, d: 0.05, h: top + 0.87 })),
-]
+const walkingFixtures: FieldFixture[] = [signalMast, ...rails, ...pylons, ...landingSurfaces, ...buildingFixtures]
 const practiceParking = createParking(undefined, true)
 export const loadingBay = { x: rooftop.x + deckHalf, y: rooftop.y - 6, width: 9, depth: 12 }
 export const apron = { left: -81, right: 26, top: -20, bottom: 11 }
@@ -203,7 +198,7 @@ function obstacle(x: number, y: number, margin: number, mode: 'flight' | 'barrie
   let h = mode === 'flight' ? obstruction(x, y, margin, practiceParking)
     : mode === 'floor' ? 0 : deckHeight(x, y, margin, true, practiceParking)
   if (Math.abs(x) > 130 || Math.abs(y) > 130) return h
-  const fixtures: FieldFixture[] = mode === 'flight' ? flightFixtures : mode === 'floor' ? landingSurfaces : walkingFixtures
+  const fixtures: FieldFixture[] = mode === 'flight' ? fieldFixtures : mode === 'floor' ? landingSurfaces : walkingFixtures
   for (const b of fixtures) {
     if (Math.abs(x - b.x) > b.w + margin || Math.abs(y - b.y) > b.d + margin) continue
     h = Math.max(h, mode !== 'flight' && b.deck ? b.deck(x, y) : b.h)

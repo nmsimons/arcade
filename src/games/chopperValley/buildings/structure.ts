@@ -154,11 +154,14 @@ export function entry(m: Mesh, x: number, paint: number, double = false) {
   m.box(x - w / 2 - 0.107, 0.02, 0, w + 0.214, 0.121, h + 0.158, cream)
   row(w, n, (u) => {
     const a = x + u - door.width / 2
+    const from = m.data.length
     m.box(a, 0.143, 0, door.width, 0.042, h, paint)
-    m.box(a + 0.12, 0.186, 0.99, door.width - 0.24, 0.022, 0.95, glass)
-    m.box(a + 0.12, 0.209, 1.66, door.width - 0.24, 0.022, 0.04, cream)
-    m.box(a + 0.109, 0.19, 0.19, door.width - 0.218, 0.016, 0.58, paint - 0x10100b)
-    m.box(a + (u <= 0 ? 0.79 : 0.1), 0.212, 0.89, 0.07, 0.072, 0.16, 0xf1bc63)
+    // Glazing and fittings show on both faces as the door swings out.
+    m.box(a + 0.12, 0.12, 0.99, door.width - 0.24, 0.088, 0.95, glass)
+    m.box(a + 0.12, 0.097, 1.66, door.width - 0.24, 0.134, 0.04, cream)
+    m.box(a + 0.109, 0.122, 0.19, door.width - 0.218, 0.084, 0.58, paint - 0x10100b)
+    m.box(a + (u <= 0 ? 0.79 : 0.1), 0.098, 0.89, 0.07, 0.186, 0.16, 0xf1bc63)
+    m.hinge(from, [a + (u > 0 ? door.width : 0), .164, 0], u > 0 ? -1 : 1)
   })
   m.box(x - w / 2 - 0.185, 0.03, 0, w + 0.37, 0.36, 0.075, stone)
 }

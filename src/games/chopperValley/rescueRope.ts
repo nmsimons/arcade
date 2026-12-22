@@ -78,7 +78,7 @@ export function guideDescent(f: Flight, r: Rescue, a: Person, input: Controls, d
     return true
   }
   const climb = Math.min(0.68, Math.max(-0.69, input.walk?.climb ?? input.walk?.y ?? 0))
-  // Let Robin watch the pilot go over first. Absorb a little less
+  // Let the climber watch the pilot go over first. Absorb a little less
   // rope on each push so the two descents never look like a mirror.
   r.rigging = (r.rigging ?? 0) + dt
   belay(f, climb, dt)
@@ -95,7 +95,7 @@ export function guideDescent(f: Flight, r: Rescue, a: Person, input: Controls, d
     partners.delete(a)
     stand(a)
     r.stage = 'guide'
-    notify(f.day!, f.time, 'Both down · Lead Robin to the helicopter')
+    notify(f.day!, f.time, 'Both down · Lead ' + a.profile.name.split(' ')[0] + ' to the helicopter')
   }
   return true
 }

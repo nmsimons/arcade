@@ -1,0 +1,71 @@
+import { injuryLabel } from '../injury.ts'
+import { people } from '../residents.ts'
+import { consignments, type Mission, type RescueType, type collectionPoints, type handoffs } from './schema.ts'
+
+// Collection hints and dispatch refer to the same piece of furniture.
+export const pickupAt: Record<keyof typeof collectionPoints, string> = {
+  Riverside: 'the bench inside Riverside Dispatch',
+  'Freight depot': 'the crates inside the freight depot',
+  'Town green': 'the counter inside Pike Hardware',
+}
+const leaveAt: Record<keyof typeof handoffs, string> = {
+  'Dam works': 'on the porch at Blackwood Hydro',
+  'South muster': 'at the front of the shearing shed at South muster',
+  'Logging camp': 'beside the sink in the logging camp kitchen',
+  'Box Canyon': 'at the foot of the south wall, 24 m south of the Box Canyon clearing',
+  'Fire lookout': 'at the foot of the fire tower ladder',
+}
+
+// A blank request is intentional. The writer can play a new route before
+// writing a line of dialogue. Leave custom messages exactly as written.
+export function brief(m: Mission) {
+  if (m.request?.trim()) return m.request
+  if (m.type === 'freight') {
+    const parcel = consignments[m.parcel!][2].toLowerCase()
+    return (
+      'Collect the ' +
+      parcel +
+      ' from ' +
+      pickupAt[m.from as keyof typeof pickupAt] +
+      '. Leave it ' +
+      leaveAt[m.to as keyof typeof leaveAt] +
+      '.'
+    )
+  }
+  if (m.type === 'sling')
+    return 'Hover over the generator at the mill, rappel down and attach the tether. Lower it into the circle at Logging camp.'
+  const name = people.find((p) => p.id === m.client)?.name ?? m.client
+  const meet =
+    'Meet ' + name + ' on the ' + (m.side === -1 ? 'west' : 'east') + ' side of the landing at ' + m.from + '.'
+  if (m.type === 'ride') return meet + ' Take them to ' + m.to + '.'
+  if (m.type === 'tour') {
+    const stops = m.sights ?? []
+    const sights = stops.length > 4 ? 'the ' + stops.length + ' sights in order' : stops.join(', then ')
+    return (
+      meet +
+      ' Make a slow pass over ' +
+      sights +
+      '. ' +
+      (m.from === m.to ? 'Return to ' : 'Finish at ') +
+      m.to +
+      '.'
+    )
+  }
+  const search: Record<RescueType, string> = {
+    medevac: meet,
+    woods: 'Look for ' + name + ' in the forest northeast of Logging camp. Whistle and listen for two notes.',
+    pier: 'Meet ' + name + ' on the fishing pier north of the tents at Canyon camp.',
+    cliff:
+      'Find ' + name + ' on the first ledge above the bridge. Climb 12 m up the north face and rig both lines.',
+    cove: 'Look for ' + name + ' by the cabin southeast of the landing at South cove.',
+  }
+  const handoff = m.injury
+    ? 'Take them to Sal in Treatment at Riverside hospital.'
+    : 'Take them to Sal on the hospital pad at Riverside.'
+  const clue = m.clue?.trim().replace(/[.!?]+$/, '')
+  const injury = m.injury && injuryLabel(m.injury)
+  const described = injury && clue && new RegExp('\\b' + injury.replace(' injury', '') + '\\b', 'i').test(clue)
+  return [search[m.type], clue && clue + '.', injury && !described && injury + '.', handoff]
+    .filter(Boolean)
+    .join(' ')
+}

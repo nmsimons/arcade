@@ -1,13 +1,20 @@
 import type { Flight, Controls } from './flight.ts'
+import { actionButton } from './buttons.ts'
+import { canLift, carryHint, carryKey, handleCarry, lift, type LineUp } from './carry.ts'
 import type { Booking } from './daybook.ts'
 import { notify } from './daybook.ts'
+import type { RescueType } from './story/schema.ts'
+import { story } from './story/book.ts'
+import { atSlider, pickupVehicle, rearReach, slider } from './boarding.ts'
 import { entrance, insideTreatment, admit } from './admission.ts'
 import { summit } from './summit.ts'
 import { landing } from './canyon.ts'
 import { footbridge } from './footbridge.ts'
 import { footing, support, trunkClearance } from './traversal.ts'
-import { nearbyTrees } from './valley.ts'
+import { fishingPier, nearbyTrees } from './valley.ts'
+import { cottages } from './lake.ts'
 import { balance, stand, steer, stride } from './footwork.ts'
+import { injuryLabel, paceLimit } from './injury.ts'
 import { beginDescent, guideDescent } from './rescueRope.ts'
 import { nearTruck } from './pickup.ts'
 import { bagAction } from './supplies.ts'
@@ -15,16 +22,18 @@ import { bagAction } from './supplies.ts'
 type Person = Flight['staff'][number]
 type XY = { x: number; y: number }
 type Mark = XY & { z: number }
-export type Call = 'woods' | 'cliff'
 export type Rescue = {
-  call: Call
+  call: RescueType
   id: string
   stage: 'search' | 'rig' | 'descent' | 'guide' | 'pickup' | 'escort' | 'ward' | 'treated'
   trail: Mark[]
-  admission?: Mark
+  admission?: Mark & { carried?: true }
+  effort?: number
+  resting?: number
   lastCall?: number
   answer?: number
   bearing?: number
+  answered?: true
   rigging?: number
   side?: number
 }
@@ -37,14 +46,24 @@ const clearings = [
   [85, -563],
 ]
 export const shelf = { x: summit.x + 1.81, y: summit.y - 0.87, z: summit.z + summit.pitches[0][2] }
-export const northBank = { name: 'North bank', x: summit.x, y: summit.y + 9, z: summit.z }
+export { northBank } from './summit.ts'
+const waitDistance = (a: Person) => a.injury?.kind === 'head' ? 4 : 9
+const pierX = (fishingPier.left + fishingPier.right) / 2
+const cabin = cottages.find(lot => lot.id === 'cabin')!
 const northEnd = { x: footbridge.x, y: footbridge.y - footbridge.half, z: footbridge.h, label: 'Bridge' }
 const southEnd = { ...northEnd, y: footbridge.y + footbridge.half }
 
-export function rescueStart(call: Call, day: number) {
-  if (call === 'cliff') return shelf
-  const [x, y] = clearings[Math.floor((day - 1) / 12) % clearings.length]
-  return { x, y, z: support(x, y) }
+export function rescueStart(call: Exclude<RescueType,'medevac'>, day: number) {
+  if (call === 'cliff') return { ...shelf, yaw: Math.PI / 2 }
+  // Stand off the centre of the approach so the pilot's helmet leaves
+  // the sling and the head dressing visible at conversation distance.
+  if (call === 'pier') return { x: pierX - .54, y: fishingPier.end + 1.9, z: fishingPier.height, yaw: 1.2 }
+  if (call === 'cove') {
+    const x = cabin.x + 1.52, y = cabin.y - 9
+    return { x, y, z: support(x, y), yaw: -2.52 }
+  }
+  const [x, y] = clearings[Math.floor((day - 1) / story.days.length) % clearings.length]
+  return { x, y, z: support(x, y), yaw: 2.4 }
 }
 
 function rescueJob(f: Flight) {
@@ -55,6 +74,7 @@ export function rescueAction(f: Flight) {
   const p = f.pilot
   if (
     !f.day ||
+    f.carry ||
     f.rider ||
     p.mode !== 'walking' ||
     p.travel.mode !== 'ground' ||
@@ -67,13 +87,15 @@ export function rescueAction(f: Flight) {
   )
     return
   const r = rescueJob(f)?.rescue
-  if (!r || (r.stage !== 'search' && r.stage !== 'ward')) return
+  if (!r || (r.stage !== 'search' && r.stage !== 'ward' && r.resting === undefined)) return
   const a = f.staff.find((person) => person.profile.id === r.id)
   if (!a) return
+  if (r.resting !== undefined)
+    return canLift(f, r, a) ? 'Carry ' + a.profile.name.split(' ')[0] : undefined
   if (r.stage === 'ward') return insideTreatment(f, a) ? 'Hand over to Sal' : undefined
   if (f.rooms?.cut) return
   if (distance(p, a) < (r.call === 'cliff' ? 1.92 : 1.63) && Math.abs(p.z - a.z) < 0.36)
-    return r.call === 'woods' ? 'Lead Lou back' : 'Rig ropes with Robin'
+    return r.call === 'cliff' ? 'Rig ropes with ' + a.profile.name.split(' ')[0] : 'Lead ' + a.profile.name.split(' ')[0] + ' back'
   if (
     r.call === 'woods' &&
     distance(p, lastSeen) < 138 &&
@@ -88,10 +110,25 @@ export function rescueAction(f: Flight) {
 export function rescueHint(f: Flight, controller: boolean) {
   const r = rescueJob(f)?.rescue
   if (!r) return
+  const use = controller ? actionButton.label : 'E'
+  if (f.carry) return carryHint(f, r, use, carryKey(controller))
   if (r.stage === 'rig') return 'Clipping into the ropes'
-  if (r.stage === 'descent') return '↓  Lower together    ↑  Climb    Release to hold'
+  if (r.stage === 'descent') {
+    const climber = f.staff.find(a => a.profile.id === r.id)
+    if (f.pilot.travel.mode === 'ground' && climber)
+      return 'On the ground · Waiting for ' + climber.profile.name.split(' ')[0] + ' to unclip'
+    const height = Math.max(f.pilot.z, climber?.z ?? 0) - summit.z
+    return '↓  Lower together    ↑  Climb    Release to hold · ' + Math.max(1, Math.ceil(height)) + ' m to go'
+  }
   const action = rescueAction(f)
-  if (action) return (!controller ? 'E' : action === 'Whistle' ? 'RT' : 'A / ×') + '  ' + action
+  if (action) return use + '  ' + action
+}
+
+export function liftHint(f: Flight, controller: boolean) {
+  const r = rescueJob(f)?.rescue
+  if (!r || f.carry || r.resting !== undefined) return
+  const a = f.staff.find(person => person.profile.id === r.id)
+  if (a && canLift(f, r, a)) return carryKey(controller) + '  Carry ' + a.profile.name.split(' ')[0]
 }
 
 // Pilots can also leave the helicopter in the larger Box Canyon clearing.
@@ -108,7 +145,13 @@ export function rescueGoal(f: Flight, r: Rescue, person: Person) {
   const p = f.pilot
   const guest = (label = person.profile.name.split(' ')[0]) =>
     ({ x: person.x, y: person.y, z: person.z, height: person.trip?.motion === 'rest' ? 0.75 : 1.9, label })
+  if (r.resting !== undefined && !f.carry) return guest()
   if (r.stage === 'search') {
+    if (r.call === 'medevac') return guest()
+    if (r.call === 'pier' || r.call === 'cove') {
+      const label = distance(p, person) < 8 ? person.profile.name.split(' ')[0] : r.call === 'pier' ? 'Pier' : 'Cabin'
+      return guest(label)
+    }
     if (r.call === 'woods') {
       if (distance(p, person) < 7) return guest()
       if (r.bearing !== undefined && r.answer && f.time - r.answer < 3.18)
@@ -126,39 +169,78 @@ export function rescueGoal(f: Flight, r: Rescue, person: Person) {
     return crossing(f, r) ?? { ...shelf, label: 'Ledge' }
   }
   if (r.stage === 'rig' || r.stage === 'descent') return guest()
-  if (r.stage === 'ward' || r.stage === 'escort') return { ...entrance, label: 'Hospital' }
-  if (r.stage === 'guide' && distance(p, person) > 11)
+  if (!f.carry && (r.stage === 'guide' || r.stage === 'escort') && distance(p, person) > waitDistance(person))
     return guest('Wait')
+  if (r.stage === 'ward' || r.stage === 'escort') return { ...entrance, label: 'Hospital' }
+  if (r.call === 'pier' && p.y < fishingPier.shore)
+    return { x: pierX, y: fishingPier.shore + 1, z: 0, label: 'Shore' }
+  if (!f.carry && pickupVehicle(f, person) === 'truck') return { x: f.truck.x, y: f.truck.y, z: f.truck.z, height: 2, label: 'Truck' }
   return crossing(f, r) ?? { x: f.x, y: f.y, z: f.z, height: 3.4, label: 'Heli' }
 }
 
-export function rescueTask(f: Flight, r: Rescue, a: Person) {
+export function rescueTask(f: Flight, r: Rescue, a: Person, clue?: string, pickup?: { from: string; side: number }) {
   const p = f.pilot
+  const first = a.profile.name.split(' ')[0]
+  if (r.resting !== undefined) return distance(p, a) > 1.75
+    ? first + ' can’t walk · Go back to help' : 'Carry ' + first + (r.stage === 'escort' ? ' to Treatment' : ' to the rear cabin door')
+  if (r.stage === 'guide' && (r.effort ?? 0) > 30) return 'Pause with ' + first + ' for a rest or carry them'
   if (r.stage === 'search') {
+    const detail = clue ? clue + ' · ' : ''
+    const condition = a.injury ? ' · ' + injuryLabel(a.injury) : ''
+    if (r.call === 'medevac') {
+      if (pickup && (p.mode !== 'walking' || distance(p, a) > 30))
+        return pickup.from + ' · ' + first + ' on the ' + (pickup.side > 0 ? 'east' : 'west') + ' side' + condition
+      return detail + 'Help ' + first + ' to the vehicle' + condition
+    }
+    if (r.call === 'pier') {
+      if (p.mode !== 'walking' || distance(p, a) > 100) return 'Canyon camp · ' + first + ' is on the pier' + condition
+      if (distance(p, a) > 18) return 'Take the trail north past the tents to the fishing pier'
+      if (distance(p, a) < 3 && a.injury) return injuryLabel(a.injury) + ' · Lead ' + first + ' ashore'
+      return detail + 'Look for ' + first + (a.injury?.kind === 'head' ? ' resting' : ' waving') + ' at the end of the pier'
+    }
+    if (r.call === 'cove') {
+      if (p.mode !== 'walking' || distance(p, a) > 55) return 'Land at South cove · ' + first + condition
+      if (distance(p, a) < 3 && a.injury) return injuryLabel(a.injury) + ' · Walk slowly with ' + first
+      return detail + 'Follow the path to ' + first + ' by the cabin'
+    }
     if (r.call === 'woods') {
       if (distance(p, lastSeen) > 115 || p.mode !== 'walking')
-        return 'Search northeast of the logging camp for Lou'
-      if (distance(p, a) < 7) return 'Orange jacket · Go over to Lou'
-      if (r.lastCall) return 'Listen for Lou’s whistle · Call again as you move'
-      return 'Look for Lou’s pack at the tree line and whistle for a reply'
+        return 'Search northeast of the logging camp for ' + first
+      if (distance(p, a) < 7) return detail + 'Go over to ' + first
+      if (r.lastCall) return 'Listen for ' + first + '’s whistle · Call again as you move'
+      return 'Look for ' + first + '’s pack at the tree line and whistle for a reply'
     }
     if (crossing(f, r)) return 'Follow the path over the suspension bridge to the north face'
     if (p.mode === 'seated' && f.grounded && distance(f, landing) < 24)
       return 'Walk over the suspension bridge or fly across to the north face'
     if (p.mode !== 'walking' || distance(p, shelf) > 45)
       return 'Land below the north face, across the river from Box Canyon'
-    if (p.z < shelf.z - 0.25) return 'Follow the path · Climb the centre crack to Robin, 12 m up'
-    return 'Go over to Robin and rig both ropes'
+    if (p.z < shelf.z - 0.25) return (detail || 'Follow the path · ') + 'Climb the centre crack to ' + first + ', 12 m up'
+    return 'Go over to ' + first + ' and rig both ropes'
   }
-  if (r.stage === 'escort') return 'Walk Robin to the hospital entrance'
-  if (r.stage === 'ward')
-    return insideTreatment(f, a) ? 'Check Robin in with Sal' : 'Meet Sal in Treatment · Last door on the left'
-  if (r.stage === 'rig' || r.stage === 'descent') return 'Lower Robin to the foot of the wall'
+  if ((r.stage === 'guide' || r.stage === 'escort') && distance(p, a) > waitDistance(a))
+    return 'Wait for ' + first + ' to catch up'
+  if (r.stage === 'escort') return distance(p, entrance) < 2.7
+    ? 'Wait for ' + first + ' at the entrance' : 'Walk ' + first + ' to the hospital entrance'
+  if (r.stage === 'ward') {
+    if (insideTreatment(f, a)) return 'Check ' + first + ' in with Sal'
+    if (f.rooms?.name === 'Treatment') return 'Wait here for ' + first + ' to reach Treatment'
+    return 'Meet Sal in Treatment · Last door on the left'
+  }
+  if (r.stage === 'rig') return 'Clip into both ropes with ' + first
+  if (r.stage === 'descent') return p.travel.mode === 'ground'
+    ? 'Wait for ' + first + ' to land' : 'Lower ' + first + ' to the foot of the wall'
   if (r.stage === 'guide') {
-    if (distance(p, a) > 9) return 'Wait for ' + a.profile.name.split(' ')[0] + ' to catch up'
-    if (crossing(f, r)) return 'Walk Robin over the bridge and follow the path to the clearing'
-    if (distance(f, a) > 8 || Math.abs(f.z - a.z) > 0.28)
-      return 'Lead ' + a.profile.name.split(' ')[0] + ' back to the helicopter'
+    if (r.call === 'pier' && p.y < fishingPier.shore) return 'Lead ' + first + ' back along the pier to shore'
+    if (crossing(f, r)) return 'Walk ' + first + ' over the bridge and follow the path to the clearing'
+    const truck = pickupVehicle(f, a) === 'truck'
+    const vehicle = truck ? f.truck : f
+    if (distance(vehicle, a) > 8 || Math.abs(vehicle.z - a.z) > 0.28)
+      return (a.injury?.kind === 'head' ? 'Walk slowly with ' : 'Lead ') + first + ' back to the ' + (truck ? 'pickup' : 'helicopter')
+    const side = !truck && p.mode === 'walking' && rearReach(f, true)
+    if (side && atSlider(f, side)) return slider(f, side).open
+      ? 'Leave the step clear for ' + first
+      : 'Open the rear door for ' + first
   }
 }
 
@@ -177,20 +259,28 @@ function callBack(f: Flight, r: Rescue, a: Person) {
   const step = Math.round((Math.atan2(a.y - p.y, a.x - p.x) * 4) / Math.PI)
   const bearing = directions[(step + 8) % 8]
   r.bearing = (step * Math.PI) / 4
+  r.answered = true
   notify(f.day!, f.time, (d > 42 ? 'A faint whistle' : d > 17 ? 'Two whistles' : 'Close by') + ' · ' + bearing)
 }
 
-export function helpHiker(f: Flight, input: Controls, dt: number) {
+export function helpHiker(f: Flight, input: Controls, dt: number, use: boolean, lineUp: LineUp) {
   const job = rescueJob(f)
   const r = job?.rescue
-  if (!r || f.rider || r.stage === 'guide' || r.stage === 'pickup') return false
+  if (!r || !job) return false
+  if (input.inspecting && f.pilot.travel.mode === 'ground' && !f.carry?.move &&
+      r.stage !== 'rig' && r.stage !== 'descent') return false
+  if (f.carry || f.rider?.assisted) return handleCarry(f, job, input, use, dt, lineUp)
   const a = f.staff.find((person) => person.profile.id === r.id)
   if (!a) return false
   if (r.stage === 'rig' || r.stage === 'descent') return guideDescent(f, r, a, input, dt)
-  if (!input.interact && !input.whistle) return false
+  if ((input.carry || (use && r.resting !== undefined)) && canLift(f, r, a)) {
+    lift(f, job, a)
+    return true
+  }
+  if (!use && !input.whistle) return false
   const action = rescueAction(f)
-  if (!action || (!input.interact && action !== 'Whistle')) return false
-  f.day!.selected = f.day!.jobs.indexOf(job!)
+  if (!action || (!use && action !== 'Whistle')) return false
+  f.day!.selected = f.day!.jobs.indexOf(job)
   if (r.stage === 'ward') {
     r.stage = 'treated'
     return true
@@ -208,7 +298,8 @@ export function helpHiker(f: Flight, input: Controls, dt: number) {
   if (r.call === 'cliff') beginDescent(f, r, a)
   else {
     r.stage = 'guide'
-    notify(f.day!, f.time, 'Lou found · Walk back together')
+    const pace = a.injury?.kind === 'head' ? 'Walk slowly and stay close' : 'Walk back together'
+    notify(f.day!, f.time, a.profile.name.split(' ')[0] + (r.call === 'medevac' ? ' · ' : ' found · ') + pace)
   }
   return true
 }
@@ -255,6 +346,23 @@ function trunkTangent(a: Person, x: number, y: number) {
   }
 }
 
+// When the pilot stops at the helicopter, leave the view over their
+// shoulder clear. Only step off the trail if there is level ground on
+// the open side of the aircraft and a safe way back to the pilot.
+function besidePilot(f: Flight, a: Person, gap: number) {
+  const p = f.pilot
+  if (!f.grounded || p.mode !== 'walking' || p.travel.mode !== 'ground' || p.idle < .35 ||
+      p.turn || gap > 1.48 || gap < .86 || distance(f, p) > 6 || Math.abs(f.z - p.z) > .24) return
+  const c = Math.cos(p.yaw), s = Math.sin(p.yaw)
+  const along = (a.x - p.x) * c + (a.y - p.y) * s
+  const across = (a.y - p.y) * c - (a.x - p.x) * s
+  if (along > -.55 || Math.abs(across) > .85) return
+  const side = Math.sign((p.y - f.y) * c - (p.x - f.x) * s) || 1
+  if (across * side < -.38) return
+  const mark = { x: p.x - .7 * c - side * .94 * s, y: p.y - .7 * s + side * .94 * c, z: p.z }
+  if (canFollow(f, a, a, mark) && canFollow(f, a, mark, p)) return mark
+}
+
 // Remember the actual walk around trunks, over the suspension bridge
 // and between vehicles. A guest cannot follow a leap over a ravine.
 function paceBehind(f: Flight, r: Rescue, a: Person, dt: number) {
@@ -262,14 +370,17 @@ function paceBehind(f: Flight, r: Rescue, a: Person, dt: number) {
   const path = r.trail
   rememberSteps(f, r, a)
   while (path.length && distance(a, path[0]) < 0.08) path.shift()
-  const target = path[0]
+  const gap = distance(a, p)
+  const rest = a.injury && r.stage === 'guide' ? besidePilot(f, a, gap) : undefined
+  if (rest && path.length > 1) path.splice(0, path.length, { x: p.x, y: p.y, z: p.z })
+  const target = rest ?? path[0]
   const previous = a.speed,
     yaw = a.yaw
-  const gap = distance(a, p)
-  let heading = target && gap > 1.22 ? Math.atan2(target.y - a.y, target.x - a.x) : undefined
+  const remaining = rest ? distance(a, rest) : gap - 1.21
+  let heading = target && remaining > .01 ? Math.atan2(target.y - a.y, target.x - a.x) : undefined
   const facing = heading === undefined ? 0 : Math.max(0, Math.cos(heading - yaw))
   let speed = target
-    ? Math.min(r.call === 'woods' ? 4.89 : 2.53, Math.max(0, (gap - 1.21) * 2.09), distance(a, target) / dt) *
+    ? Math.min(paceLimit(a.injury), rest ? .9 : 4.89, Math.max(0, remaining * 2.09), distance(a, target) / dt) *
       facing
     : 0
   speed = Math.min(previous + dt * 4.4, Math.max(previous - dt * 7.1, speed))
@@ -310,10 +421,25 @@ export function updateRescue(f: Flight, job: Booking, person: Person, dt: number
     if (f.rider.mode === 'riding' || f.rider.mode === 'boarding') {
       r.trail.length = 0
       r.stage = 'pickup'
+      r.effort = 0
     } else if (f.rider.mode === 'walking') rememberSteps(f, r, person)
   } else if (r.stage === 'search' && r.call === 'woods') callBack(f, r, person)
   else if (r.stage === 'guide' || r.stage === 'escort') {
+    if (r.resting !== undefined) return
     paceBehind(f, r, person, dt)
+    // A sustained limp or dizzy walk is tiring. A pause together between
+    // stretches gives the patient their breath back. Count real ground won.
+    if (r.stage === 'guide' && (person.injury?.kind === 'leg' || person.injury?.kind === 'head')) {
+      const rest = person.speed < 1 && f.pilot.speed < .2 && distance(f.pilot, person) < 1.85
+      r.effort = Math.max(0, (r.effort ?? 0) + (rest ? -22 : person.speed) * dt)
+      if (r.effort >= 42) {
+        stand(person)
+        r.resting = f.time
+        r.trail.length = 0
+        notify(f.day!, f.time, person.profile.name.split(' ')[0] + ' can’t walk any further · Go back and carry them')
+        return
+      }
+    }
     if (r.stage === 'escort' && distance(person, entrance) < 2.7 && person.y > entrance.y - 0.6) {
       r.trail.length = 0
       r.stage = 'ward'

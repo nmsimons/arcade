@@ -113,6 +113,7 @@ function service(m: Mesh, id: BuildingId, b: Building) {
     entry(m, b.width / 2 - 1.12, paint)
     for (const x of bayCentres(b)) {
       m.box(x - w / 2 - 0.16, 0.015, 0, w + 0.32, 0.145, h + 0.2, steel)
+      const from = m.data.length
       m.box(x - w / 2, 0.16, 0, w, 0.066, h, paint)
       if (barn) {
         for (const s of [-1, 1]) {
@@ -131,6 +132,7 @@ function service(m: Mesh, id: BuildingId, b: Building) {
               windowUnit(m, u, h * 0.52, (w - 0.32) / Math.ceil(w / 1.4) - 0.25, 0.58, steel),
             ),
           )
+        if (id === 'hangar') m.hinge(from, [x, .193, 0], 0)
         for (const s of [-1, 1]) {
           const a = x + s * (w / 2 + 0.19)
           m.cone(a, 0.55, 0, 0.086, 0.086, 0.86, 0xf5b329)

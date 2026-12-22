@@ -1,3 +1,4 @@
+import { staticParts, type StaticPart } from './foreground.ts'
 import { inverseFocal } from './visibility.ts'
 import type { Region, Tile, Rooms } from './region.ts'
 import type { View } from './view.ts'
@@ -9,6 +10,7 @@ export function tileStream(gl: WebGL2RenderingContext, region: TileSource) {
   type Batch = {
     buffer: WebGLBuffer
     count: number
+    parts: StaticPart[]
     i: number
     j: number
     left: number
@@ -22,24 +24,32 @@ export function tileStream(gl: WebGL2RenderingContext, region: TileSource) {
     first?: number
     landing?: boolean
   }
-  const rooms = new Map<Tile, WebGLBuffer>()
-  let exterior: { buffer: WebGLBuffer; first: number; count: number } | undefined
+  type Model = { buffer: WebGLBuffer; first: number; count: number; parts: StaticPart[] }
+  const rooms = new Map<Tile, Model & { seen: number }>()
+  let exterior: Model | undefined
   const cache = new Map<number, Batch>()
   const size = region.tileSize
   let frame = 0
+  function model(mesh: Tile, facade = false) {
+    let batch = rooms.get(mesh)
+    if (!batch) {
+      const buffer = gl.createBuffer()
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(mesh.data), gl.STATIC_DRAW)
+      const count = mesh.data.length / 5
+      const parts = facade ? staticParts(mesh.data, mesh.parts) : []
+      batch = { buffer, first: 0, count, parts, seen: frame }
+      rooms.set(mesh, batch)
+    }
+    batch.seen = frame
+    return batch
+  }
   return {
     get exterior() {
       return exterior
     },
-    visible(v: View, cut?: Rooms['cut']) {
+    visible(v: View, cut?: Rooms['cut'], openings?: Rooms['openings']) {
       exterior = undefined
-      // A reversal reuses both buffers. Keep the landing resident when
-      // it becomes the occupied floor.
-      for (const [mesh, buffer] of rooms) {
-        if (mesh === cut?.mesh || mesh === cut?.landing?.mesh) continue
-        gl.deleteBuffer(buffer)
-        rooms.delete(mesh)
-      }
       const batches: Batch[] = []
       const i = Math.floor(v.centerX / size),
         j = Math.floor(v.centerY / size)
@@ -90,7 +100,8 @@ export function tileStream(gl: WebGL2RenderingContext, region: TileSource) {
             lo = Math.min(lo, z)
             hi = Math.max(hi, z)
           }
-          t = { i: a, j: b, left, right, top, bottom, lo, hi, seen: -1, buffer, count: m.data.length / 5, facades: m.facades }
+          t = { i: a, j: b, left, right, top, bottom, lo, hi, seen: -1, buffer, count: m.data.length / 5,
+            facades: m.facades, parts: staticParts(m.data, m.parts, m.facades) }
           cache.set(k, t)
         }
         if (t.seen === frame) return
@@ -111,28 +122,30 @@ export function tileStream(gl: WebGL2RenderingContext, region: TileSource) {
           if (v.c) include(a, b + toward * Math.sign(v.c))
         }
         if (ring > reach && (!strip || near > halfHeight * scale || above)) return
-        const span = cut && t.facades?.get(cut.lot)
-        if (!span || !cut) batches.push(t)
-        else {
-          exterior = { buffer: t.buffer, first: span[0], count: span[1] - span[0] }
-          // Leave the rest of the tile resident. All render passes
-          // replace just this building with the occupied storey.
-          batches.push(
-            { ...t, count: span[0] },
-            { ...t, first: span[1], count: t.count - span[1] },
-          )
-          for (const mesh of [cut.mesh, cut.landing?.mesh]) {
-            if (!mesh) continue
-            let buffer = rooms.get(mesh)
-            if (!buffer) {
-              buffer = gl.createBuffer()
-              gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
-              gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(mesh.data), gl.STATIC_DRAW)
-              rooms.set(mesh, buffer)
-            }
-            batches.push({ ...t, buffer, landing: mesh !== cut.mesh, count: mesh.data.length / 5 })
-          }
+        if (!t.facades || (!cut && !openings?.size)) {
+          batches.push(t)
+          return
         }
+        // A resident and the pilot can be using different doors on
+        // the same tile. Keep every unaffected range in the static VBO.
+        let first = 0
+        for (const [lot, [start, end]] of t.facades) {
+          const open = openings?.get(lot)
+          if (!open && lot !== cut?.lot) continue
+          if (start > first) batches.push({ ...t, first, count: start - first,
+            parts: t.parts.filter(p => p.first >= first && p.end <= start) })
+          first = end
+          const front = open ? model(open.entrance.mesh, true)
+            : { buffer: t.buffer, first: start, count: end - start, parts: t.parts.filter(p => p.key === lot) }
+          if (cut && lot === cut.lot) {
+            exterior = front
+            batches.push({ ...t, ...model(cut.mesh), landing: false })
+            if (cut.landing) batches.push({ ...t, ...model(cut.landing.mesh), landing: true })
+          } else batches.push({ ...t, ...front })
+        }
+        if (!first) batches.push(t)
+        else if (first < t.count) batches.push({ ...t, first, count: t.count - first,
+          parts: t.parts.filter(p => p.first >= first) })
       }
       if (region.cells) {
         for (const cell of region.cells)
@@ -145,11 +158,18 @@ export function tileStream(gl: WebGL2RenderingContext, region: TileSource) {
           gl.deleteBuffer(t.buffer)
           cache.delete(k)
         }
+      // Both landings and the intact exterior can be in use during
+      // a crossing. Retire each only after its last visible pass.
+      for (const [mesh, batch] of rooms) {
+        if (batch.seen === frame) continue
+        gl.deleteBuffer(batch.buffer)
+        rooms.delete(mesh)
+      }
       return batches
     },
     dispose() {
       for (const { buffer } of cache.values()) gl.deleteBuffer(buffer)
-      for (const buffer of rooms.values()) gl.deleteBuffer(buffer)
+      for (const { buffer } of rooms.values()) gl.deleteBuffer(buffer)
       rooms.clear()
       cache.clear()
     },

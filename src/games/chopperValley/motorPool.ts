@@ -21,7 +21,7 @@ const vehicles=[
   parkingSpace('herd','Rhodes Farm',54.4,96,-1,0x417b73,'canvas'),
   parkingSpace('workshop','Vale Tractor Repair',-70.3,-91.15,1,0x8d9999,'tools'),
   parkingSpace('felling','Logging truck',14,-487,-1,0x476177,'canvas'),
-  parkingSpace('hydro','Blackwood Hydro',-658,64.2,1,0x527893,'tools'),
+  parkingSpace('hydro','Blackwood Hydro',-658,64.2,-1,0x527893,'tools'),
   parkingSpace('wool','Shearing truck',42.3,502,-1,0x798352,'canvas'),
   parkingSpace('cafe','Bluebird wagon',-70.6,45,1,0x557f75,4),
   parkingSpace('campers','Climbers’ wagon',619,49,-1,0x953c4b,4),
@@ -38,3 +38,29 @@ export type VehicleId = typeof vehicles[number]['id']
 // shadow cache and the pilot's contacts all use the same bit per bay.
 const exercise=parkingSpace('practice','Training wagon',practiceCar.x,practiceCar.y,1,practiceCar.color,practiceCar.length)
 export const bays = [...vehicles,exercise].map((bay,index)=>({...bay,index,training:bay===exercise}))
+
+// Contact with the bonnet, cab and tray follows the panels in vehicles.ts.
+export function vehicleDeck(bay: { tray?: Tray; color: number; length: number }, a: number, lateral: number) {
+  if (bay.tray)
+    return a > 1.07
+      ? 1.085
+      : a >= -0.5
+        ? 1.844
+        : bay.tray === 'medical'
+          ? 1.847
+          : bay.tray === 'flight' && a >= -1.28
+            ? 1.54
+            : bay.tray === 'flight' && lateral < -0.13
+              ? 1.63
+              : 1.094
+  const wagon = bay.color === 0x953c4b || bay.color === 0xf0d49d || bay.color === 0x557f75
+  return bay.length > 8
+    ? 2.95
+    : bay.length > 5
+      ? 2.443
+      : a > 0.91 || (!wagon && a < -1.39)
+        ? 0.949
+        : wagon
+          ? 1.629
+          : 1.562
+}

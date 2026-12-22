@@ -4,7 +4,8 @@ import { suitContact } from './ropeGuard.ts'
 import { basis } from './flight.ts'
 import { crossingTime, type FootInput } from './pilot.ts'
 import { cord, feed, regrip, integrate, intercept, jacket, sweep, type Cord } from './cord.ts'
-import { ground, nearbyTrees } from './valley.ts'
+import { nearbyTrees } from './valley.ts'
+import { walkingFloor } from './pilotClearance.ts'
 import type { Flight, Point } from './flight.ts'
 import type { BoardingPose } from './crew.ts'
 import type { LiveMesh } from './geometry.ts'
@@ -50,11 +51,12 @@ export function rig(f: Flight): Rappel | undefined {
     s = Math.sin(f.yaw)
   const x = f.x - 0.63 * c - side * reach * s,
     y = f.y - 0.63 * s + side * reach * c
-  const floor = (f.region?.ground ?? ground)(x, y)
+  const floor = walkingFloor(f, x, y, f.z)
   const line = { x, y, side, yaw: f.yaw - (side * Math.PI) / 2, top: f.z, floor }
   if (floor >= f.z) return
   if (f.z - floor > lineLength) return line
-  if (f.cargo && overCargo(f.cargo, x, y, 0.46)) return
+  const load = f.cargo ?? f.stagedCargo
+  if (load && overCargo(load, x, y, 0.46)) return
   const patch = surface(f, x, y, undefined, f.z)
   if (patch === undefined || patch < 0 || patch >= f.z) return
   line.floor = patch
@@ -155,7 +157,7 @@ export function followLine(f: Flight) {
   drift(r.x, r.y)
   p.z += f.z - r.top
   r.top = f.z
-  r.floor = (f.region?.ground ?? ground)(p.x, p.y)
+  r.floor = walkingFloor(f, p.x, p.y, r.top)
   if (p.z <= r.floor) releaseLine(f)
 }
 

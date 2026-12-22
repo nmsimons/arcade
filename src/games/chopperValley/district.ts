@@ -103,6 +103,12 @@ function range<I extends BuildingId>(
   return {use,name,x,y,w,d,h,lot}
 }
 
+// Dispatch, the pilot's cabin and the parking apron are home. The
+// hospital and the mill have their own stops outside this circle.
+export function atRiverside(at: { x: number; y: number }, arrival: 'road' | 'air') {
+  return Math.hypot(at.x, at.y) < (arrival === 'air' ? 35 : 42)
+}
+
 export const riverside = {
   sawmill: range('sawmill', 'Cole Timber', 'sawmill', -18, -72, 17, 17, 6),
   kiln: range('kiln', 'Drying Kiln', 'kiln', -33, -72, 9, 13, 4),

@@ -55,7 +55,7 @@ export function partitions(floor: Floor) {
 }
 
 export type Panel = ReturnType<typeof partitions>[number]
-export type Approach = XY & { vx: number; vy: number; carrying?: boolean }
+export type Approach = XY & { vx: number; vy: number; carrying?: boolean; patient?: boolean }
 
 // Predict a crossing along the normal. Walking down a corridor parallel
 // to the guest rooms must leave every door on that corridor shut.
@@ -69,9 +69,9 @@ export function movePanel(leaf: Panel, users: Approach[], dt: number) {
     const v = d.side ? user.vx : user.vy
     const drift = d.side ? user.vy : user.vx
     const gap = Math.abs(across)
-    const reach = user.carrying ? 0.63 : 0.35
+    const reach = user.patient ? 1 : user.carrying ? 0.63 : 0.35
     // Also covers loading a save on the sill or turning sharply into it.
-    if (Math.abs(along) < d.width / 2 + 0.12 && (gap < 0.33 || v * across < 0))
+    if (Math.abs(along) < d.width / 2 + 0.12 && (gap < (user.patient ? .98 : .33) || v * across < 0))
       minimum = Math.max(minimum, Math.min(1, (reach + 0.14 - gap) / 0.16))
     if (leaf.progress && gap < reach + 0.16 && Math.abs(along) < d.width / 2 + 0.18) active = true
     if (v * across >= 0 || Math.abs(v) < 0.48 * Math.abs(drift)) continue

@@ -1,6 +1,6 @@
 import { test, expect } from './helpers/test.mjs'
 
-test('the pilot stays visible through a vehicle or wall before the surrounding foreground fades', async ({
+test('full cover fades the whole fire engine or hotel while a low truck stays solid', async ({
   page,
 }) => {
   await page.route('**/visibility-review', (route) =>
@@ -19,28 +19,29 @@ test('the pilot stays visible through a vehicle or wall before the surrounding f
     const frames = []
     function sample(f, v) {
       renderer.draw(f, v)
-      const a = new Uint8Array(96 * 96 * 4)
-      gl.readPixels(237, 128, 96, 96, gl.RGBA, gl.UNSIGNED_BYTE, a)
+      const a = new Uint8Array(240 * 96 * 4)
+      gl.readPixels(165, 128, 240, 96, gl.RGBA, gl.UNSIGNED_BYTE, a)
       return a
     }
     function difference(visible, empty) {
       let body = 0,
         contrast = 0,
-        surroundings = 0
+        left = 0, right = 0
       for (let i = 0; i < visible.length; i += 4) {
-        const col = (i / 4) % 96,
-          row = Math.floor(i / 384)
+        const col = (i / 4) % 240 - 120,
+          row = Math.floor(i / 960)
         const delta =
           Math.abs(visible[i] - empty[i]) +
           Math.abs(visible[i + 1] - empty[i + 1]) +
           Math.abs(visible[i + 2] - empty[i + 2])
         if (delta <= 30) continue
-        if (Math.abs(col - 48) < 14 && Math.abs(row - 48) < 29) {
+        if (Math.abs(col) < 14 && Math.abs(row - 48) < 29) {
           body++
           contrast += delta
-        } else if (Math.abs(col - 48) > 24) surroundings++
+        } else if (col < -65) left++
+        else if (col > 65) right++
       }
-      return { body, contrast, surroundings }
+      return { body, contrast, left, right }
     }
     const engine = bays.find(b => b.id === 'engine')
     const service = bays.find(b => b.id === 'service')
@@ -72,21 +73,21 @@ test('the pilot stays visible through a vehicle or wall before the surrounding f
     return frames
   })
   for (const [start, , full] of checks.slice(0, 2)) {
-    // The first frame already shows the body. Full cover then fades
-    // the foreground around the pilot so the next step is visible.
-    expect(start.body).toBeGreaterThan(110)
-    expect(start.surroundings).toBeLessThan(24)
-    expect(full.surroundings).toBeGreaterThan(400)
+    expect(start.body).toBeLessThan(10)
+    expect(start.left + start.right).toBeLessThan(24)
+    expect(full.body).toBeGreaterThan(110)
     expect(full.contrast).toBeGreaterThan(start.contrast)
+    // Both ends of the vehicle, well beyond the width of the pilot.
+    expect(full.left).toBeGreaterThan(600)
+    expect(full.right).toBeGreaterThan(600)
   }
-  // A partly exposed pilot needs only the silhouette-sized reveal.
   for (const shot of checks[2]) {
-    expect(shot.body).toBeGreaterThan(110)
-    expect(shot.surroundings).toBeLessThan(24)
+    expect(shot.body).toBeGreaterThan(20)
+    expect(shot.left + shot.right).toBeLessThan(24)
   }
 })
 
-test('walking fades stacked obstructions locally before opening a fully blocked view', async ({ page }) => {
+test('walking fades only the objects blocking the pilot, including overlapping walls', async ({ page }) => {
   await page.route('**/camera-cover', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<canvas width="570" height="340"></canvas>' }),
   )
@@ -100,12 +101,14 @@ test('walking fades stacked obstructions locally before opening a fully blocked 
     const { survey } = await import('/src/games/chopperValley/wattle/survey.ts')
     const gl = document.querySelector('canvas').getContext('webgl2', { alpha: false, antialias: true })
     // Isolate size and depth using the same opaque mesh in every lane.
-    // In the last lane only a few pixels of the helmet are exposed.
+    // Compare a sliver at the very top of the helmet with a useful
+    // view of the head over a wall 20 cm lower.
     const lanes = [
       [-40, 20, 15, 24],
       [-16, 20, 2.3, 24],
       [8, 0.8, 15, 24],
       [32, 20, 15, 9.23],
+      [56, 20, 15, 9.03],
     ]
     const region = {
       ...survey,
@@ -137,9 +140,8 @@ test('walking fades stacked obstructions locally before opening a fully blocked 
       const sync = new Uint8Array(4)
       async function sample(view, time) {
         f.time = time
-        // The broad test is queued only after the original silhouette
-        // query confirms full cover. Drain both on the same game tick.
-        for (let i = 0; i < 3; i++) {
+        // Resolve the asynchronous depth test on the same game tick.
+        for (let i = 0; i < 2; i++) {
           renderer.draw(f, view)
           gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, sync)
           await new Promise(requestAnimationFrame)
@@ -149,7 +151,7 @@ test('walking fades stacked obstructions locally before opening a fully blocked 
         gl.readPixels(195, 130, 180, 80, gl.RGBA, gl.UNSIGNED_BYTE, a)
         return a
       }
-      for (const time of [0, 0.18, 0.4, 2, 2.45, 3.2]) frames.push(await sample(v, time))
+      for (const time of [0, 0.18, 0.4, 3.2]) frames.push(await sample(v, time))
       if (x === lanes[0][0]) {
         // Turn away from both walls, wait for the fade to clear, then
         // return to the same view before a new fade can begin.
@@ -174,23 +176,263 @@ test('walking fades stacked obstructions locally before opening a fully blocked 
     renderer.dispose()
     return checks
   })
-  const [blocked, beside, post, glimpse] = samples
-  for (const [half, full, waiting] of [blocked, beside, post]) {
+  const [blocked, beside, post, sliver, head] = samples
+  for (const [half, full, later] of [blocked, beside, post, sliver]) {
     expect(full.pilot).toBeGreaterThan(100)
-    expect(full.nearby).toBeGreaterThan(50000)
-    expect(half.nearby / full.nearby).toBeGreaterThan(0.35)
-    expect(half.nearby / full.nearby).toBeLessThan(0.65)
-    expect(waiting.sides).toBeLessThan(1500)
+    expect(half.pilot).toBeGreaterThan(0)
+    expect(later.sides).toBe(full.sides)
   }
-  // Only the wall filling the lens should fade out to the edges.
-  expect(blocked[4].sides).toBeGreaterThan(100000)
-  expect(blocked[3].sides / blocked[4].sides).toBeGreaterThan(0.35)
-  expect(blocked[3].sides / blocked[4].sides).toBeLessThan(0.65)
-  expect(blocked[5].nearby).toBe(0)
-  expect(blocked[5].sides).toBe(0)
-  for (const lane of [beside, post]) expect(lane[4].sides).toBeLessThan(1500)
-  for (const shot of glimpse) {
+  for (const [half, full] of [blocked, beside, sliver]) {
+    expect(full.sides).toBeGreaterThan(100000)
+    expect(half.sides / full.sides).toBeGreaterThan(0.35)
+    expect(half.sides / full.sides).toBeLessThan(0.65)
+  }
+  for (const shot of post) expect(shot.sides).toBeLessThan(1500)
+  expect(blocked[3].nearby).toBe(0)
+  expect(blocked[3].sides).toBe(0)
+  for (const shot of head) {
     expect(shot.nearby).toBe(0)
     expect(shot.sides).toBe(0)
+  }
+})
+
+test('a hidden walker fades the cabin and passenger together, leaving blades and pedestrians solid', async ({ page }) => {
+  await page.route('**/cabin-cover', route =>
+    route.fulfill({ contentType: 'text/html', body: '<canvas width="720" height="410"></canvas>' }),
+  )
+  await page.goto('/cabin-cover')
+  const checks = await page.evaluate(async () => {
+    const { createRenderer } = await import('/src/games/chopperValley/renderer.ts')
+    const { initialFlight } = await import('/src/games/chopperValley/flight.ts')
+    const { stand } = await import('/src/games/chopperValley/footwork.ts')
+    const { framing } = await import('/src/games/chopperValley/view.ts')
+    const gl = document.querySelector('canvas').getContext('webgl2', { alpha: false, antialias: true })
+    const renderer = createRenderer(gl)
+    async function pair(passenger, pedestrian, phase) {
+      const f = initialFlight()
+      Object.assign(f, { rpm: 0, phase })
+      Object.assign(f.pilot, { x: -2, y: 0, z: 0, yaw: 0.45, mode: 'walking', focus: 1 })
+      stand(f.pilot)
+      const person = f.staff.shift()
+      if (passenger) f.rider = { mode: 'riding', truck: false, person, clock: 0, side: 1, ground: 0 }
+      if (pedestrian) {
+        Object.assign(person, { x: 1.6, y: -1, z: 0, trip: undefined, floor: () => 0, tread: undefined })
+        stand(person)
+        f.staff.push(person)
+      }
+      const v = framing(f, 0, 1140, 650, false, false, Math.PI / 2, -0.35)
+      const shots = []
+      for (const time of [0, 0.4, 0.5, 0.6]) {
+        f.time = time
+        renderer.draw(f, v)
+        const a = new Uint8Array(300 * 180 * 4)
+        gl.readPixels(210, 115, 300, 180, gl.RGBA, gl.UNSIGNED_BYTE, a)
+        if (time === 0 || time === 0.6) shots.push(a)
+        await new Promise(requestAnimationFrame)
+      }
+      return shots
+    }
+    const base = await pair(false, false, 0)
+    // Isolate each person's contribution by rendering the same view
+    // with and without them, before and after the fade has settled.
+    function contrast(pair, left, right, bottom, top) {
+      return pair.map((pixels, frame) => {
+        let total = 0
+        for (let y = bottom; y < top; y++) for (let x = left; x < right; x++) {
+          const i = (y * 300 + x) * 4
+          for (let k = i; k < i + 3; k++) total += Math.abs(pixels[k] - base[frame][k])
+        }
+        return total
+      })
+    }
+    const rider = contrast(await pair(true, false, 0), 85, 140, 75, 125)
+    // Count opaque pixels over the changing background. Their actual
+    // colour must stay fixed even when the contrast behind them changes.
+    const worker = await pair(false, true, 0)
+    let solid = 0
+    for (let i = 0; i < worker[0].length; i += 4) {
+      if (Math.abs(base[0][i] - base[1][i]) < 40) continue
+      if (Math.abs(worker[0][i] - base[0][i]) < 40) continue
+      if (Math.abs(worker[0][i] - worker[1][i]) < 3) solid++
+    }
+    const blades = contrast(await pair(false, false, 0.6), 0, 300, 140, 180)
+    renderer.dispose()
+    return { rider, solid, blades }
+  })
+  expect(checks.solid).toBeGreaterThan(70)
+  expect(checks.rider[0]).toBeGreaterThan(1000)
+  expect(checks.rider[1] / checks.rider[0]).toBeGreaterThan(0.12)
+  expect(checks.rider[1] / checks.rider[0]).toBeLessThan(0.28)
+  expect(checks.blades[0]).toBeGreaterThan(1000)
+  expect(checks.blades[1] / checks.blades[0]).toBeGreaterThan(0.9)
+})
+
+test('a visible head under rotor wash and a clear upper cabin keep the foreground solid', async ({ page }) => {
+  await page.route('**/rotor-view', route =>
+    route.fulfill({ contentType: 'text/html', body: '<canvas width="480" height="274"></canvas>' }))
+  await page.goto('/rotor-view')
+  const views = await page.evaluate(async () => {
+    const { createRenderer } = await import('/src/games/chopperValley/renderer.ts')
+    const { initialFlight } = await import('/src/games/chopperValley/flight.ts')
+    const { stand } = await import('/src/games/chopperValley/footwork.ts')
+    const { framing } = await import('/src/games/chopperValley/view.ts')
+    const gl = document.querySelector('canvas').getContext('webgl2', { alpha: false, antialias: true })
+    const renderer = createRenderer(gl)
+    async function changes(x, y, angle, walking = false) {
+      const f = initialFlight()
+      const yaw = -Math.PI / 2 - angle
+      if (walking) {
+        Object.assign(f.pilot, { x, y, yaw, mode: 'walking', focus: 1 })
+        stand(f.pilot)
+      } else Object.assign(f, { x, y, yaw })
+      const v = framing(f, 0, 960, 548, false, false, angle, 0, 0, undefined,
+        walking ? undefined : { rotation: 0, tilt: 0, elevation: Math.PI / 10 })
+      const pixels = new Uint8Array(160 * 100 * 4)
+      const before = new Uint8Array(pixels.length)
+      for (const time of [0, .1, .4, .6]) {
+        f.time = time
+        renderer.draw(f, v)
+        gl.readPixels(160, 87, 160, 100, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+        if (!time) before.set(pixels)
+        await new Promise(requestAnimationFrame)
+      }
+      let changed = 0
+      for (let i = 0; i < pixels.length; i += 4)
+        if (Math.abs(pixels[i] - before[i]) > 25) changed++
+      return changed
+    }
+    // Hold blade phase fixed. Only its transparent sweep crosses the
+    // exposed helmet. The orange cabin behind it must stay solid.
+    const pilot = await changes(2, 0, 7 * Math.PI / 4, true)
+    const silo = await changes(18, 111, 3 * Math.PI / 4)
+    // At East field the cabin is almost lost behind the water tower.
+    const tower = await changes(93, 22, Math.PI / 8)
+    renderer.dispose()
+    return { pilot, silo, tower }
+  })
+  expect(views.pilot, JSON.stringify(views)).toBeLessThan(100)
+  expect(views.silo, JSON.stringify(views)).toBeLessThan(100)
+  expect(views.tower, JSON.stringify(views)).toBeGreaterThan(500)
+})
+
+test('the hospital seen from behind hides its cutaway until the pilot crosses the sill', async ({ page }) => {
+  await page.route('**/hospital-sill', route =>
+    route.fulfill({ contentType: 'text/html', body: '<canvas width="570" height="340"></canvas>' }))
+  await page.goto('/hospital-sill')
+  const counts = await page.evaluate(async () => {
+    const { createRenderer } = await import('/src/games/chopperValley/renderer.ts')
+    const { initialFlight } = await import('/src/games/chopperValley/flight.ts')
+    const { stand } = await import('/src/games/chopperValley/footwork.ts')
+    const { cottageRooms } = await import('/src/games/chopperValley/lakeBuildings.ts')
+    const { riverside } = await import('/src/games/chopperValley/district.ts')
+    const { walkAt } = await import('/src/games/chopperValley/buildings/walking.ts')
+    const { framing } = await import('/src/games/chopperValley/view.ts')
+    const gl = document.querySelector('canvas').getContext('webgl2', { alpha: false, antialias: true })
+    const renderer = createRenderer(gl)
+    const lot = riverside.surgery.lot
+    const door = walkAt(lot)(0).floor.doors.find(d => d.outside && d.y > 0)
+    const f = initialFlight(), p = f.pilot
+    f.rooms = cottageRooms()
+    const pixels = new Uint8Array(570 * 340 * 4)
+    const result = []
+    // Look out from behind the building so the whole facade must fade.
+    // Paint the prepared room magenta to catch even a partial reveal.
+    for (const outside of [.4, .02, -.24, -.8, -.24, .02, .4]) {
+      Object.assign(p, { mode: 'walking', focus: 1, yaw: -Math.PI / 2,
+        x: lot.x + door.x, y: lot.y + door.y + outside, z: lot.z })
+      stand(p)
+      f.rooms.update(f, .1)
+      const { data } = f.rooms.cut.mesh
+      for (let i = 3; i < data.length; i += 5) data[i] = 0xff00ff
+      for (const delta of [.05, .1, .35, .1]) {
+        f.time += delta
+        const v = framing(f, 0, 1140, 680, false, false, Math.PI, -.13)
+        renderer.draw(f, v)
+        gl.readPixels(0, 0, 570, 340, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+        await new Promise(requestAnimationFrame)
+      }
+      let count = 0
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i] > 85 && pixels[i + 2] > 85 && pixels[i + 1] < 48) count++
+      }
+      result.push(count)
+    }
+    renderer.dispose()
+    return result
+  })
+  for (const i of [0, 1, 5, 6]) expect(counts[i], JSON.stringify(counts)).toBe(0)
+  expect(counts[3]).toBeGreaterThan(5000)
+  for (const i of [2, 4]) expect(counts[i]).toBeLessThan(counts[3])
+})
+
+test('street and follow cameras see the room through open doors on the way in and out', async ({ page }) => {
+  test.setTimeout(60000)
+  await page.route('**/open-entrance', route =>
+    route.fulfill({ contentType: 'text/html', body: '<canvas width="480" height="288"></canvas>' }))
+  await page.goto('/open-entrance')
+  const views = await page.evaluate(async () => {
+    const { createRenderer } = await import('/src/games/chopperValley/renderer.ts')
+    const { initialFlight } = await import('/src/games/chopperValley/flight.ts')
+    const { stand } = await import('/src/games/chopperValley/footwork.ts')
+    const { cottageRooms } = await import('/src/games/chopperValley/lakeBuildings.ts')
+    const { mainStreet, riverside } = await import('/src/games/chopperValley/district.ts')
+    const { walkAt } = await import('/src/games/chopperValley/buildings/walking.ts')
+    const { indoorLight } = await import('/src/games/chopperValley/buildings/windowLights.ts')
+    const { worldPoint, worldVector } = await import('/src/games/chopperValley/buildings/axes.ts')
+    const { eyeView, framing } = await import('/src/games/chopperValley/view.ts')
+    const gl = document.querySelector('canvas').getContext('webgl2', { alpha: false, antialias: true })
+    const renderer = createRenderer(gl)
+    const pixels = new Uint8Array(480 * 288 * 4)
+    const results = []
+    for (const [building, side] of [
+      [riverside.surgery, 1], [riverside.surgery, -1], [mainStreet.hotel, 1],
+      [mainStreet.station, 1], [mainStreet.bakery, 1],
+    ]) {
+      const { lot } = building
+      const d = walkAt(lot)(0).floor.doors.find(d => d.outside && d.y * side > 0)
+      const dir = worldVector(lot, 0, side)
+      const rotation = Math.atan2(dir.x, dir.y)
+      const f = initialFlight(), p = f.pilot
+      f.rooms = cottageRooms()
+      function sample(distance, speed, follow = false) {
+        Object.assign(p, worldPoint(lot, d.x, d.y + side * distance),
+          { mode: 'walking', focus: 1, z: lot.z, yaw: -Math.PI / 2 - rotation })
+        stand(p)
+        p.vx = speed * dir.x
+        p.vy = speed * dir.y
+        // The fire hall shutter takes nearly a second to close.
+        for (let i = 0; i < 60; i++) f.rooms.update(f, 1 / 60)
+        // Make only the room behind the actual wall magenta. A generic
+        // inset or a second closed panel must not obscure those pixels.
+        const data = f.rooms.openings.get(lot)?.entrance.mesh.data
+        if (data) for (let i = 3; i < data.length; i += 5) {
+          if (data[i + 1] === 8 + indoorLight) data[i] = 0xff00ff
+        }
+        const eye = follow ? framing(f, 0, 480, 288, false, false, rotation)
+          : eyeView(f, { rotation, tilt: .16, blend: 1 }, 480, 288)
+        renderer.draw(f, { ...eye, radius: 44 }, 0, true)
+        gl.readPixels(0, 0, 480, 288, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+        let count = 0
+        for (let i = 0; i < pixels.length; i += 4) {
+          if (pixels[i] > 85 && pixels[i + 2] > 85 && pixels[i + 1] < 48) count++
+        }
+        return count
+      }
+      const closed = sample(1.2, 0), entering = sample(1.2, -1)
+      const approach = sample(1.2, -1, true)
+      sample(-.36, -1)
+      const exiting = sample(.72, 1), leaving = sample(.72, 1, true), shut = sample(3.6, 1)
+      results.push({ name: building.use + ' ' + side, closed, entering, exiting, approach, leaving, shut })
+    }
+    renderer.dispose()
+    return results
+  })
+  for (const { name, closed, entering, exiting, approach, leaving, shut } of views) {
+    expect(closed, name).toBe(0)
+    expect(entering, name).toBeGreaterThan(1000)
+    expect(exiting, name).toBeGreaterThan(1000)
+    expect(approach, name).toBeGreaterThan(40)
+    expect(leaving, name).toBeGreaterThan(40)
+    expect(shut, name).toBe(0)
   }
 })

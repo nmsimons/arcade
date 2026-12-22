@@ -1,3 +1,4 @@
+import { jumpButton } from './buttons.ts'
 import {
   apron,
   bravo,
@@ -412,7 +413,7 @@ export function schoolSession(region: Survey, start: number, storage?: StorageAc
         : undefined
     const move = controller ? 'Left stick' : 'Arrow keys'
     const turn = controller ? 'Right stick ↔' : 'A / D'
-    const jump = controller ? 'A / ×' : 'Space'
+    const jump = controller ? jumpButton.label : 'Space'
     const run = controller ? 'Push the left stick fully forward' : 'Hold Shift + W'
     const lift = controller ? 'Squeeze RT halfway' : 'Raise collective to 54% with W'
     const trim = controller ? 'Make tiny RT adjustments' : 'Tap W or S to trim lift'

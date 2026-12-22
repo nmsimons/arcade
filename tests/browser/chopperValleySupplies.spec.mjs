@@ -37,7 +37,7 @@ async function apron(page, info, path = '/chopper-valley/riverside') {
       },
       [index, value],
     )
-  const use = async (ms, index = 0) => {
+  const use = async (ms, index = 2) => {
     await button(index, 1)
     await advance(ms)
     await button(index, 0)
@@ -64,6 +64,10 @@ async function apron(page, info, path = '/chopper-valley/riverside') {
 test('carry the medical bag to the rear door, board, fly and unload on the apron', async ({ page }, info) => {
   const { frame, advance, button, move, use, state } = await apron(page, info)
   await move(0.65, 0.37, 620)
+  await expect(page.locator('.chopper-valley-tip')).toContainText('X / □  Pick up')
+  await use(175, 0)
+  expect(await state()).toMatchObject({ motion: 'air', kit: 'ground' })
+  await advance(980)
   await use(750)
   await frame('02-reach')
   await advance(1550)
@@ -107,11 +111,19 @@ test('walk to the pickup, drive, brake, get out and find it parked', async ({ pa
   const { frame, advance, button, move, use, state } = await apron(page, info)
   await move(0.599, 0.476, 1830)
   await frame('02-approach')
+  await use(300)
+  expect(await state()).toMatchObject({ pilot: 'walking', chart: 'local' })
   await page.keyboard.press('e')
   await advance(1580)
   await frame('03-cab')
   await advance(2820)
   expect((await state()).pilot).toBe('driving')
+  await button(2, 1)
+  await advance(120)
+  expect((await state()).chart).toBe('valley')
+  await button(2, 0)
+  await advance(120)
+  expect((await state()).chart).toBe('local')
   const { elevation: tilt, rotation } = await state()
   expect(Number(tilt)).toBeCloseTo(Math.PI / 36, 3)
   await page.evaluate(() => (window.pad.axes = [0, 0, 0.75, 0.6]))

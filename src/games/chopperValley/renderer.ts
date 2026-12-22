@@ -1,4 +1,6 @@
-import { inverseFocal, inFrame, localScale, occlusionFade, ridgeCover } from './visibility.ts'
+import { foreground, staticParts, subject, type Part } from './foreground.ts'
+import { clearOverhangs } from './cliffRoutes.ts'
+import { flightNear, inverseFocal, inFrame, localScale, objectFades, ridgeView } from './visibility.ts'
 import { ease } from './gait.ts'
 import { waterShader } from './waterShader'
 import { dirtDetail, groundShader } from './groundShader'
@@ -6,10 +8,10 @@ import { groundPaint, paintSize } from './groundPaint'
 import { roadShader } from './wattle/roadShader'
 import { tileStream } from './tileStream'
 import { groveStream } from './groveStream'
-import type { Region } from './region'
+import type { Region, Tree } from './region'
 import { bakeSurface, surfaceHeight, surfaceOrigin, surfaceWidth } from './surface'
 import { tunnel } from './blackwood'
-import { bridge, rockHeight, trees } from './valley'
+import { terrainHeight, trees } from './valley'
 import { LiveMesh, helicopter, landscape, treeMesh } from './geometry'
 import { goalPainter, type Goal } from './goals'
 import { lakeBuildings } from './lakeBuildings'
@@ -40,9 +42,9 @@ vec3 sun(vec3 p){
 }`
 const orientation = `
 uniform vec2 azimuth;
-uniform vec2 obstruction;
 uniform float lens;
 uniform vec3 center;
+uniform float ridgeExit;
 #ifndef LARGE_REGION
 bool insideRock(){
   return roadEye.z>0. && abs(roadEye.x-${tunnel.x}.)<12. &&
@@ -67,12 +69,13 @@ vec2 cameraPlane(vec2 p){
 float ridgeOpacity(vec3 p,float invW,float cover){
   float behind=dot(p.xy,azimuth.yx);
   float rise=(p.z+flightView.y)*elevation.y-behind*elevation.x*.41;
-  float cut=step(7.,behind)*step(0.,rise);
+  float cut=smoothstep(6.,8.,behind)*smoothstep(-.7,1.3,rise);
   // Include the lower lip of a bank at shallow angles, then clear the
   // last layer entirely when it is right against the lens.
   float low=smoothstep(6.,10.,behind)*smoothstep(-3.5,-1.,rise);
   float nearBank=smoothstep(1.4,2.4,invW)*shallow*smoothstep(6.,12.,behind)*smoothstep(.2,3.,rise);
-  return (1.-.75*cover*mix(cut,low,shallow))*(1.-nearBank);
+  float under=ridgeExit>0.?smoothstep(ridgeExit,ridgeExit+3.,behind)*smoothstep(-3.5,-1.,rise):0.;
+  return (1.-.75*cover*mix(cut,low,shallow))*(1.-cover*nearBank)*(1.-under);
 }
 `
 // Even looking down, the upper corners can see beyond the last ridge.
@@ -122,7 +125,7 @@ layout(location=0) in vec3 position;
 layout(location=1) in float paint;
 layout(location=2) in float kind;
 layout(location=3) in vec4 instance;
-layout(location=4) in float bankCover;
+layout(location=4) in vec2 treeCover;
 
 uniform vec4 roadEye;
 uniform vec3 viewer;
@@ -133,7 +136,6 @@ uniform vec2 projection,lightCenter,elevation;
 uniform float depthScale;
 uniform float radius;
 uniform bool depth;
-uniform int aircraftStart;
 uniform float clock,wind;
 uniform vec3 craft;
 uniform float downwash;
@@ -206,10 +208,14 @@ void main(){
   // If the walking eye is inside a slope, its back faces leave a
   // gap below the trail. Continue the ground towards the bottom edge
   // behind the boots. Keep the path ahead and both shadow maps intact.
-  if(!depth && roadEye.w==1. && material==11 && lens<1.){
+  // A swimmer's boots are below the bed. Keep the shore and its paint
+  // together at the waterline, so the bank cannot cover their head.
+  bool shore=swimLevel>-100. && (material==1 || material==20 || material==9);
+  if(!depth && roadEye.w==1. && (material==11 || shore) && lens<1.){
     float rear=dot(world.xy-viewer.xy,azimuth.yx);
-    float rise=(world.z-viewer.z-.15)*elevation.y-rear*.75*elevation.x;
-    cam.y+=max(0.,rise)*smoothstep(.6,5.,rear);
+    float surface=swimLevel>-100.?swimLevel+.06:viewer.z+.15;
+    float rise=(world.z-surface)*elevation.y-rear*.75*elevation.x;
+    cam.y+=max(0.,rise)*smoothstep(.05,1.45,rear);
   }
   // A ground-level view otherwise sees peaks hundreds of
   // metres behind the driver. Keep the foreground terrain continuous,
@@ -228,24 +234,16 @@ void main(){
   }
   // Keep each trunk and crown together, even across a cut through its roots.
   treeOpacity=-1.;
-  if(!depth && tree && (flightView.y>0. || obstruction.x>0.)){
+  if(!depth && tree){
     vec3 dRoot=instance.xyz-center;
     float rootW=1.-lens*(dot(dRoot.xy,azimuth.yx)*elevation.y+dRoot.z*elevation.x);
-    if(obstruction.x>0. && rootW*obstruction.x<1. && instance.z>obstruction.y){
+    if(treeCover.y>0.){
       gl_Position=vec4(2.,2.,2.,1.);
       return;
     }
     if(flightView.y>0.){
       vec3 root=instance.xyz-craft;
-      vec2 offset=cameraPlane(root.xy);
-      treeOpacity=min(1.-bankCover,ridgeOpacity(root,1./max(.001,rootW),flightView.x));
-      // A crown can also hide the cabin on an otherwise clear slope.
-      float crown=(root.z+instance.w*8.)*elevation.y-offset.y*elevation.x;
-      float across=1.-smoothstep(1.8,4.2,abs(offset.x)/max(.31,rootW));
-      float bank=flightView.x*smoothstep(-3.,0.,crown+flightView.y);
-      float low=smoothstep(7.,14.,offset.y)*max(bank,.75*across*smoothstep(-2.,.5,crown));
-      float cabin=abs(offset.x)<5. && offset.y>=7. && crown+flightView.y>=0.?.75:0.;
-      treeOpacity=min(treeOpacity,1.-mix(cabin,low,shallow));
+      treeOpacity=min(1.-treeCover.x,ridgeOpacity(root,1./max(.001,rootW),flightView.x));
     }
   }
   // Fill uncovered samples with terrain only. Replaying props here would
@@ -267,14 +265,16 @@ void main(){
   // from the eye, with the optical centre just above mid-screen.
   float w=1.+cam.z*lens;
   gl_Position=depth?vec4(sun(world),1.):vec4(cam.xy*projection+vec2(0.,.04*w),cam.z*depthScale,w);
-  // Reserve close depth for the subject, including its held equipment.
-  if(!depth && gl_VertexID>=aircraftStart && material!=13)gl_Position.z=gl_Position.z*.08-.9*w;
 }`
 const fragment = `#version 300 es
 precision highp float;
 precision highp sampler2DShadow;
 uniform sampler2DShadow shadowMap, closeMap;
-uniform bool visibilityProbe;
+uniform int visibilityProbe;
+uniform vec4 pilotAxis;
+uniform float pilotRadius;
+uniform sampler2D behindObject;
+uniform float foregroundFade;
 uniform bool scenery;
 uniform float swimLevel;
 uniform vec3 closeLight;
@@ -303,24 +303,36 @@ ${light}
 ${skyColor}
 float noise(vec2 p){return texture(grain,p/128.).r-.5;}
 ${dirtDetail}
-void main(){
+void shade(){
   // The screen Y flip makes the upper side of the terrain clockwise.
   if(material==11 && gl_FrontFacing)discard;
-  // In the alternate view clip the near obstruction, keeping the route
-  // at the pilot's feet and the water underneath a bridge continuous.
-  if(obstruction.x>0. && gl_FragCoord.w>obstruction.x && world.z>obstruction.y)discard;
-  if(visibilityProbe){
+  if(visibilityProbe!=0){
     // An edge-on triangle can extrapolate metres past its surface at
-    // a single MSAA sample, even through a solid roof. Ignore only
-    // these unstable depth hits. An ordinary exposed pixel still counts.
+    // a single MSAA sample, even through a solid roof. Count only
+    // stable, above-water hits on the torso and head or vehicle body.
     vec3 span=fwidth(world);
-    if(dot(span,span)>16. || (material==26 && vapor.z>1.02))discard;
+    if(dot(span,span)>16. || (material==26 && vapor.z>.025))discard;
+    if(visibilityProbe==1){
+      // A single MSAA sample on the rim of a helmet or shoulder is
+      // enough to pass ANY_SAMPLES_PASSED. Require a line of sight to
+      // the solid core of the posed head or torso, even on the ropes.
+      vec2 d=gl_FragCoord.xy-pilotAxis.xy, axis=pilotAxis.zw-pilotAxis.xy;
+      float t=clamp(dot(d,axis)/max(dot(axis,axis),.001),0.,1.);
+      if(length(d-axis*t)>pilotRadius || (swimLevel>-100. && vapor.z>-.055))discard;
+    }else{
+      // Use the centre of the projected cab. A bumper, skid, blade or
+      // tail visible around the corner cannot tell us where to steer.
+      bool pickup=visibilityProbe==2;
+      vec3 p=world-(pickup?viewer:craft);
+      vec2 plane=cameraPlane(p.xy);
+      // Leave a low roof solid while the top of the cabin is visible.
+      // A sliver down one side of the windscreen is less useful.
+      float up=(p.z-(pickup?1.1:1.7))*elevation.y-plane.y*elevation.x;
+      if(abs(plane.x)>(pickup?.42:.34) || abs(up)>(pickup?.34:.41))discard;
+    }
     pixel=vec4(0.);
     return;
   }
-  // The close depth range is reserved for the occlusion reveal.
-  // A dock may cover the swimmer, but water must cover submerged limbs.
-  if(material==26 && gl_FragCoord.z < .1 && world.z<swimLevel)discard;
   #ifndef LARGE_REGION
   // Slice through solid rock behind the cab, leaving the road, lining
   // and lamps on the far side intact. Never alter the shadow pass.
@@ -342,10 +354,9 @@ void main(){
   if(material==29)discard;
   #endif
   float opacity=1.;
-  if(scenery && flightView.y>0. && material!=2){
+  if(scenery && flightView.y>0. && material!=2 && material!=14){
     vec3 p=world-craft;
-    float cover=material==4 && abs(cameraPlane(p.xy).x)<5.?1.:flightView.x;
-    opacity=treeOpacity>=0.?treeOpacity:ridgeOpacity(p,gl_FragCoord.w,cover);
+    opacity=treeOpacity>=0.?treeOpacity:ridgeOpacity(p,gl_FragCoord.w,flightView.x);
     if(opacity<=0.)discard;
     #ifdef SINGLE_SAMPLE
     if(opacity<.5 && mod(floor(gl_FragCoord.x)+2.*floor(gl_FragCoord.y),4.)>0.)discard;
@@ -534,17 +545,12 @@ void main(){
     c=mix(c,vec3(.018,.037,.052),shade);
   }
   #endif
-  pixel=vec4(c,alpha);
-  // At a low driving angle the chase camera can be several tree lengths
-  // behind the cab. Clear the sightline through distant foreground scenery
-  // while keeping the immediate surroundings solid for reversing.
-  // The gallery already has its own cutaway above.
-  if(roadEye.w==2. && (material==4 || (material==8 && world.y<${tunnel.mouth-1}.))){
-    vec2 offset=cameraPlane(world.xy-roadEye.xy);
-    float rear=smoothstep(7.,12.,offset.y);
-    pixel.a*=1.-rear*(1.-smoothstep(2.8,5.,abs(offset.x)));
-  }
-  pixel.a*=opacity;
+  pixel=vec4(c,alpha*opacity);
+}
+void main(){
+  shade();
+  if(foregroundFade>0.)
+    pixel.rgb=mix(pixel.rgb,texelFetch(behindObject,ivec2(gl_FragCoord.xy),0).rgb,foregroundFade);
 }`
 
 export function createRenderer(gl: WebGL2RenderingContext, region?: Region, lighting: boolean | 'cycle' = false) {
@@ -555,7 +561,7 @@ export function createRenderer(gl: WebGL2RenderingContext, region?: Region, ligh
   const defines = (night ? '\n#define FULL_MOON' : '') +
     (region ? '\n#define LARGE_REGION' : '') +
     (gl.getParameter(gl.SAMPLES) > 1 ? '' : '\n#define SINGLE_SAMPLE')
-  const ridgeHeight = region?.terrainHeight ?? rockHeight
+  const ridgeHeight = region?.terrainHeight ?? terrainHeight
   function link(fs: string, vs = vertex) {
     const program = gl.createProgram()
     for (const [kind, source] of [
@@ -584,6 +590,7 @@ export function createRenderer(gl: WebGL2RenderingContext, region?: Region, ligh
       depthScale: u('depthScale'),
       roadEye: u('roadEye'),
       flightView: u('flightView'),
+      ridgeExit: u('ridgeExit'),
       scenery: u('scenery'),
       shallow: u('shallow'),
       swimLevel: u('swimLevel'),
@@ -597,27 +604,14 @@ export function createRenderer(gl: WebGL2RenderingContext, region?: Region, ligh
       displaced: u('displaced'),
       viewer: u('viewer'),
       depth: u('depth'),
-      aircraftStart: u('aircraftStart'),
       visibilityProbe: u('visibilityProbe'),
-      obstruction: u('obstruction'),
+      pilotAxis: u('pilotAxis'),
+      pilotRadius: u('pilotRadius'),
     }
   }
   const shadow = link('#version 300 es\nflat in highp int material;void main(){if(material==7||material==13)discard;}')
   gl.uniform1i(shadow.depth, 1)
   const sky = link(skyFragment, skyVertex)
-  // A second depth test checks for clear space around the subject,
-  // partway towards the eye. Anything seen through a gap counts, even
-  // when a post or a vehicle completely covers the subject itself.
-  const probe = link(`#version 300 es
-out lowp vec4 pixel;
-void main(){pixel=vec4(0.);}`,
-    `#version 300 es
-uniform vec4 windowPlane;
-void main(){
-  vec2 corner=vec2((gl_VertexID&1)==0?-1.:1.,gl_VertexID<2?-1.:1.);
-  gl_Position=vec4(windowPlane.xy+corner*vec2(.42*windowPlane.w,.32),windowPlane.z,1.);
-}`)
-  const windowPlane = gl.getUniformLocation(probe.program, 'windowPlane')
   // Mix the two finished views once, without stacking opacity through
   // layers of walls and furniture. Only allocate a copy when needed.
   function sceneBlend() {
@@ -625,48 +619,49 @@ void main(){
 precision highp float;
 uniform sampler2D landing;
 uniform float opacity;
-uniform vec4 focus;
 out vec4 pixel;
 void main(){
-  // Near the subject, fade through all layers together and feather the
-  // edge. Retain the wider view when the obstruction fills the lens.
-  float d=length((gl_FragCoord.xy-focus.xy)*focus.z);
-  float weight=mix(opacity,focus.w,smoothstep(1.,2.2,d));
-  pixel=vec4(texelFetch(landing,ivec2(gl_FragCoord.xy),0).rgb,weight);
+  pixel=vec4(texelFetch(landing,ivec2(gl_FragCoord.xy),0).rgb,opacity);
 }`,
     `#version 300 es
 void main(){
   gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.);
 }`)
     const opacity = gl.getUniformLocation(program, 'opacity')
-    const focus = gl.getUniformLocation(program, 'focus')
     gl.uniform1i(gl.getUniformLocation(program, 'landing'), 5)
-    const texture = gl.createTexture()
-    gl.activeTexture(gl.TEXTURE5)
-    gl.bindTexture(gl.TEXTURE_2D, texture)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
-    let width = 0, height = 0
+    function snapshot() {
+      const texture = gl.createTexture()
+      gl.activeTexture(gl.TEXTURE5)
+      gl.bindTexture(gl.TEXTURE_2D, texture)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+      return { texture, width: 0, height: 0 }
+    }
+    const scene = snapshot()
+    let yard: ReturnType<typeof snapshot> | undefined
     return {
-      capture() {
+      capture(keepYard = false) {
+        const target = keepYard ? (yard ??= snapshot()) : scene
         gl.activeTexture(gl.TEXTURE5)
-        if (width !== gl.drawingBufferWidth || height !== gl.drawingBufferHeight) {
-          width = gl.drawingBufferWidth
-          height = gl.drawingBufferHeight
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, width, height, 0, gl.RGB, gl.UNSIGNED_BYTE, null)
+        gl.bindTexture(gl.TEXTURE_2D, target.texture)
+        if (target.width !== gl.drawingBufferWidth || target.height !== gl.drawingBufferHeight) {
+          target.width = gl.drawingBufferWidth
+          target.height = gl.drawingBufferHeight
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, target.width, target.height, 0, gl.RGB, gl.UNSIGNED_BYTE, null)
         }
-        gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, width, height)
+        gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, target.width, target.height)
       },
-      mix(amount: number, area?: { x: number; y: number; scale: number; outside: number }) {
+      mix(amount: number, restoreYard = false) {
         gl.useProgram(program)
-        if (area) gl.uniform4f(focus, area.x, area.y, area.scale, area.outside)
-        else gl.uniform4f(focus, 0, 0, 0, 0)
+        gl.activeTexture(gl.TEXTURE5)
+        gl.bindTexture(gl.TEXTURE_2D, restoreYard ? yard!.texture : scene.texture)
         gl.uniform1f(opacity, amount)
         gl.disable(gl.DEPTH_TEST)
         gl.drawArrays(gl.TRIANGLES, 0, 3)
         gl.enable(gl.DEPTH_TEST)
       },
       dispose() {
-        gl.deleteTexture(texture)
+        gl.deleteTexture(scene.texture)
+        if (yard) gl.deleteTexture(yard.texture)
         gl.deleteProgram(program)
       },
     }
@@ -674,6 +669,8 @@ void main(){
   let blend: ReturnType<typeof sceneBlend> | undefined
   const valley = link(fragment)
   gl.useProgram(valley.program)
+  const foregroundFade = gl.getUniformLocation(valley.program, 'foregroundFade')
+  const behindObject = gl.getUniformLocation(valley.program, 'behindObject')
   gl.uniform1i(gl.getUniformLocation(valley.program, 'shadowMap'), 1)
   const closeSampler = gl.getUniformLocation(valley.program, 'closeMap')
   const closeLight = gl.getUniformLocation(valley.program, 'closeLight')
@@ -757,7 +754,7 @@ void main(){
   const cells = region ? [] : landscape(marks).sort((a, b) => a.detail - b.detail || a.x - b.x || a.y - b.y)
   const data = new Float32Array(cells.reduce((n, b) => n + b.m.data.length, 0))
   let offset = 0
-  const ranges = cells.map(({ detail, m, span }) => {
+  const ranges = cells.map(({ detail, m }) => {
     let left = Infinity,
       right = -Infinity,
       top = Infinity,
@@ -783,21 +780,24 @@ void main(){
       dy: (bottom - top) / 2,
       dz: (hi - lo) / 2,
       detail,
-      span,
+      parts: staticParts(m.data, m.parts, undefined, start),
       start,
       end: offset / 5,
     }
   })
-  const crossing = ranges.find((r) => r.span)
+  const blockers = foreground()
+  const fades = objectFades()
+  const terrainParts = ranges.flatMap(r => r.parts)
+  const cliffs = terrainParts.filter(part => part.cliff)
   gl.bindBuffer(gl.ARRAY_BUFFER, terrain)
   gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW)
   const instances = gl.createBuffer()
   const species = Array.from({ length: 6 }, (_, i) => {
-    const mesh = treeMesh(i % 3, i >= 3)
+    const mesh = new Float32Array(treeMesh(i % 3, i >= 3).data)
     const buffer = gl.createBuffer()
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(mesh.data), gl.STATIC_DRAW)
-    return { buffer, count: mesh.data.length / 5 }
+    gl.bufferData(gl.ARRAY_BUFFER, mesh, gl.STATIC_DRAW)
+    return { buffer, mesh, count: mesh.length / 5 }
   })
   // Group trees by their 48 m patch once. Upload each placement once.
   const groves = region && groveStream(region.grove)
@@ -807,11 +807,14 @@ void main(){
     if (!patches.has(key)) patches.set(key, [])
     patches.get(key)!.push(t)
   }
-  const stride = 5 // root xyz, scale, cover from the underside of a bank
+  const stride = 6 // root xyz, scale, bank cover, foreground selection
+  const deferred: { buffer: WebGLBuffer; first: number; count: number; opacity: number; tree?: Tree }[] = []
+  const candidates: Tree[] = []
   const groups = species.map(() => ({ length: 0, shadows: 0, close: 0, data: new Float32Array(256 * stride) }))
-  function gather(v: View, x: number, y: number, radius: number, closeX: number, closeY: number, ridge: number) {
+  function gather(f: Flight, v: View, x: number, y: number, radius: number, closeX: number, closeY: number, ridge: number) {
     const lens = inverseFocal(v)
     const patch = groves?.(v)
+    candidates.length = 0
     for (const g of groups) g.length = g.shadows = g.close = 0
     // At shallow elevation a high stand can project into the frame long
     // before its ground patch reaches the valley's visibility radius.
@@ -828,7 +831,8 @@ void main(){
           // Change one crown at a time. Keep the same placement, yaw and
           // tint in all passes and in both levels of detail.
           const far = v.zoom * localScale(v, t.x, t.y, t.z) < 6.4 + 4.2 * (t.h % 1)
-          const g = groups[t.kind + (far ? 3 : 0)]
+          const kind = t.kind + (far ? 3 : 0)
+          const g = groups[kind]
           if (g.length === g.data.length) {
             const data = new Float32Array(g.length * 2)
             data.set(g.data)
@@ -871,17 +875,34 @@ void main(){
             }
           }
           g.data[at + 4] = cover
+          // Carry a one-based index through the shadow ordering above.
+          // Wait until the whole forest is tested before selecting trees.
+          const hit = blockers.tree(t, species[kind].mesh, v, f)
+          g.data[at + 5] = hit || fades.active.has(t) ? candidates.push(t) : 0
           g.length += stride
         }
       }
+  }
+  function uploadGroves() {
     gl.bindBuffer(gl.ARRAY_BUFFER, instances)
     gl.bufferData(gl.ARRAY_BUFFER, groups.reduce((n, g) => n + g.length, 0) * 4, gl.STREAM_DRAW)
     let offset = 0
-    for (const g of groups)
-      if (g.length) {
-        gl.bufferSubData(gl.ARRAY_BUFFER, offset, g.data, 0, g.length)
-        offset += g.length * 4
+    for (let i = 0; i < groups.length; i++) {
+      const g = groups[i]
+      if (!g.length) continue
+      if (candidates.length) {
+        const { buffer, count } = species[i]
+        for (let k = 5; k < g.length; k += stride) {
+          if (!g.data[k]) continue
+          const tree = candidates[g.data[k] - 1]
+          const opacity = fades.opacity.get(tree)
+          g.data[k] = opacity === undefined ? 0 : 1
+          if (opacity !== undefined) deferred.push({ buffer, first: 0, count, opacity, tree })
+        }
       }
+      gl.bufferSubData(gl.ARRAY_BUFFER, offset, g.data, 0, g.length)
+      offset += g.length * 4
+    }
   }
   for (let i = 0; i < 3; i++) gl.enableVertexAttribArray(i)
   gl.vertexAttrib4f(3, 0, 0, 0, 0)
@@ -889,89 +910,109 @@ void main(){
   gl.enable(gl.DEPTH_TEST)
   gl.depthFunc(gl.LEQUAL)
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
-  function blendSurface(first:number,count:number,opacity:number) {
-    gl.colorMask(false, false, false, false)
-    gl.drawArrays(gl.TRIANGLES, first, count)
-    gl.colorMask(true, true, true, true)
-    gl.depthFunc(gl.EQUAL)
-    gl.blendColor(0, 0, 0, opacity)
-    gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA)
-    gl.drawArrays(gl.TRIANGLES, first, count)
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
-    gl.depthFunc(gl.LEQUAL)
-  }
-  // Test the same triangles against the final scene depth. A single
-  // uncovered sample prevents a wider cutaway, even at the 4x pixel size.
+  // Test the subject's own triangles against the final scene depth.
   // Query results arrive asynchronously. Never wait for the GPU or
   // read a pixel back to the CPU. Keep the line out of the body test.
   const queries = Array.from({ length: 3 }, () => ({
-    query: gl.createQuery()!, window: gl.createQuery()!, wide: false, time: 0,
+    query: gl.createQuery()!, time: 0,
   }))
-  let pending = 0, head = 0, stale = 0, subject = ''
+  let pending = 0, head = 0, stale = 0, previous = ''
   let flight: Flight | undefined
-  let fade = occlusionFade(0.06, 0.24), amount = 0
-  let block = occlusionFade(0.12, 0.26), obstruction = 0
-  let checkWindow = false
+  let hidden = false
   function visibility(f: Flight, next: string) {
-    if (f !== flight || next !== subject) {
+    if (f !== flight || next !== previous) {
+      if (f !== flight || !next || !previous) fades.reset()
       flight = f
-      subject = next
+      previous = next
       stale = pending
-      fade = occlusionFade(0.06, 0.24)
-      block = next === 'walking' ? occlusionFade() : occlusionFade(0.12, 0.26)
-      amount = obstruction = 0
-      checkWindow = false
+      hidden = false
     }
+    let first: number | undefined
     while (pending && gl.getQueryParameter(queries[head].query, gl.QUERY_RESULT_AVAILABLE)) {
-      const { query, time, window, wide } = queries[head]
-      if (wide && !gl.getQueryParameter(window, gl.QUERY_RESULT_AVAILABLE)) break
+      const { query, time } = queries[head]
       if (stale) stale--
       else {
-        const hidden = !gl.getQueryParameter(query, gl.QUERY_RESULT)
-        amount = fade(time, hidden)
-        const blocked = block(time, hidden && wide && !gl.getQueryParameter(window, gl.QUERY_RESULT))
-        obstruction = Math.min(amount, blocked)
-        // The usual clear view only pays for the original subject query.
-        checkWindow = hidden || amount > 0
+        hidden = !gl.getQueryParameter(query, gl.QUERY_RESULT)
+        // The GPU can return several samples in a single frame. Include
+        // the first covered tick, even if the latest one is much later.
+        if (hidden) first ??= time
+        else first = undefined
       }
       pending--
       head = (head + 1) % queries.length
     }
-    return amount
+    // Only an actual covered sample may backdate the start. A new
+    // obstruction found during this turn starts on the current tick.
+    fades.begin(first ?? f.time, f.time)
   }
-  function testSubject(
-    first: number, end: number, time: number, v: View,
-    window: { x: number; y: number; depth: number } | undefined,
-  ) {
+  function testSubject(mode: string, time: number, v: View) {
+    const driving = mode === 'driving', seated = mode === 'seated'
+    const first = driving ? stream.truckStart : seated ? stream.aircraftStart : stream.bodyStart
+    const end = driving ? stream.truckEnd : seated ? stream.shadowLength : stream.torsoEnd
     if (end <= first || pending === queries.length) return
     gl.colorMask(false, false, false, false)
     gl.depthMask(false)
     gl.depthFunc(gl.EQUAL)
     const slot = queries[(head + pending++) % queries.length]
     slot.time = time
-    gl.uniform1i(valley.visibilityProbe, 1)
+    if (!driving && !seated) {
+      const sx = gl.drawingBufferWidth / v.w, sy = gl.drawingBufferHeight / v.h
+      const a = v.project(...stream.chest), b = v.project(...stream.head)
+      gl.uniform4f(valley.pilotAxis, a.x * sx, (v.h - a.y) * sy, b.x * sx, (v.h - b.y) * sy)
+      gl.uniform1f(valley.pilotRadius, Math.max(.8, .05 * v.zoom * sx))
+    }
+    gl.uniform1i(valley.visibilityProbe, driving ? 2 : seated ? 3 : 1)
     gl.beginQuery(gl.ANY_SAMPLES_PASSED, slot.query)
     gl.drawArrays(gl.TRIANGLES, first / 5, (end - first) / 5)
     gl.endQuery(gl.ANY_SAMPLES_PASSED)
     gl.uniform1i(valley.visibilityProbe, 0)
     gl.depthFunc(gl.LEQUAL)
-    slot.wide = !!window
-    if (window) {
-      gl.useProgram(probe.program)
-      gl.uniform4f(windowPlane, 2 * window.x / v.w - 1, 1 - 2 * window.y / v.h, window.depth, v.h / v.w)
-      gl.beginQuery(gl.ANY_SAMPLES_PASSED, slot.window)
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
-      gl.endQuery(gl.ANY_SAMPLES_PASSED)
-      gl.useProgram(valley.program)
-    }
     gl.depthMask(true)
     gl.colorMask(true, true, true, true)
   }
+  // Set aside only the fading objects in the colour pass. Their shadows
+  // and every opaque surface, including bystanders, keep normal depth.
+  let bound: WebGLBuffer
+  function drawBatch(first: number, count: number, parts: Part[], separate: boolean, hold?: object | true) {
+    const end = first + count
+    if (separate || hold) {
+      for (const part of parts) {
+        if (part.first >= end) break
+        if (part.end <= first) continue
+        const opacity = fades.opacity.get(part.key) ?? (hold === true || hold === part.key ? 1 : undefined)
+        if (opacity === undefined) continue
+        if (part.first > first) gl.drawArrays(gl.TRIANGLES, first, part.first - first)
+        const from = Math.max(first, part.first)
+        first = Math.min(end, part.end)
+        deferred.push({ buffer: bound, first: from, count: first - from, opacity })
+      }
+    }
+    if (first < end) gl.drawArrays(gl.TRIANGLES, first, end - first)
+  }
   function bind(buffer: WebGLBuffer) {
+    bound = buffer
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
     gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 20, 0)
     gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 20, 12)
     gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 20, 16)
+  }
+  function drawForeground(keepYard: boolean) {
+    // Mix every layer against the same clear view. A passenger remains
+    // visible through the glass, but multiple panels never stack opacity.
+    // Normal depth writes preserve the obstruction for the next query.
+    blend ??= sceneBlend()
+    blend.capture(keepYard)
+    gl.useProgram(valley.program)
+    gl.uniform1i(behindObject, 5)
+    for (const { buffer, first, count, opacity, tree } of deferred) {
+      if (bound !== buffer) bind(buffer)
+      if (tree) gl.vertexAttrib4f(3, tree.x, tree.y, tree.z, tree.h / 8)
+      gl.uniform1f(foregroundFade, 1 - opacity)
+      gl.drawArrays(gl.TRIANGLES, first, count)
+      if (tree) gl.vertexAttrib4f(3, 0, 0, 0, 0)
+    }
+    gl.uniform1f(foregroundFade, 0)
+    bind(actor)
   }
   return {
     draw(f: Flight, v: View, wind = 0, reduced = false, goal?: Goal) {
@@ -987,35 +1028,29 @@ void main(){
           horizon[2] * (1-dusk) + .225*dusk + .012*evening, 1)
       }
       const mode = v.firstPerson || f.crash ? '' : f.pilot.mode
-      const transparency = visibility(f, mode)
-      const revealRoom = v.firstPerson ? 1 : f.rooms?.reveal?.(f, v, transparency) ?? f.rooms?.focus ?? 0
-      const enclosed = f.rooms?.cut ? f.rooms.enclosed : 0
+      const tracked = mode ? subject(f) : ''
+      visibility(f, tracked)
+      const interior = v.firstPerson || !f.rooms?.showing ? 1 : f.rooms.interior
+      const crossing = interior < 1
+      const enclosed = f.rooms?.showing ? f.rooms.enclosed : 0
       const indoors = enclosed === 1
-      const threshold = enclosed > 0 && !indoors && !f.rooms?.showing?.landing
-      const visible = tiles.visible(v, f.rooms?.showing)
+      const threshold = crossing || (enclosed > 0 && !indoors && !f.rooms?.showing?.landing)
+      const visible = tiles.visible(v, f.rooms?.showing, f.rooms?.openings)
       const lampsOn = dusk > lightLevel
       const cue = goal && paintGoal(goal, v, f.time)
       const actors = (onlyRoom: boolean) => helicopter(f, wind, v, stream, gl.drawingBufferWidth / v.w, lampsOn, onlyRoom, cue)
       let live = actors(indoors)
-      // See under the deck through the same two passes used for an
-      // occupied roof. Leave the piers, their shade and vehicles solid.
-      let reveal = 0
-      if (transparency && crossing && f.pilot.mode === 'walking' && f.pilot.z < -1 && Math.abs(f.pilot.y - bridge.y) < 14) {
-        const line = ((bridge.height + 0.72) * v.cos) / v.sin
-        const d = Math.abs(f.pilot.x + v.s * line - bridge.x)
-        const weight = Math.min(1, Math.max(0, (bridge.width * 0.5 + 1.55 - d) / 2.3))
-        const immersion = Math.min(1, (-1 - f.pilot.z) / 0.65)
-        reveal = 0.693 * weight * weight * (3 - 2 * weight) * immersion * transparency
-      }
       // A parked aircraft is part of the roof reveal. Keep the walker,
       // their gear and their shadows on the occupied floor throughout.
-      const rooftop = f.grounded && f.rooms?.showing?.onRoof(f.x, f.y, f.z)
+      const rooftop = !crossing && f.grounded && f.rooms?.showing?.onRoof(f.x, f.y, f.z)
       gl.bindBuffer(gl.ARRAY_BUFFER, actor)
       gl.bufferData(gl.ARRAY_BUFFER, live, gl.STREAM_DRAW)
       const lens = inverseFocal(v)
       const flying = mode === 'seated' && lens > 0
       const coverage = flying || mode === 'driving'
-      const ridge = flying ? (1 - v.overhead) * ridgeCover(v, f, ridgeHeight) : 0
+      const terrainView = flying ? ridgeView(v, f, ridgeHeight) : undefined
+      const ridge = (1 - v.overhead) * (terrainView?.cover ?? 0)
+      const backdrop = (1 - v.overhead) * (terrainView?.behind ?? 0)
       const r = Math.ceil((v.shadowRadius + 17) / 4) * 4,
         step = (r * 2) / landscapeMap.size
       const x = Math.round(v.centerX / step) * step,
@@ -1028,7 +1063,28 @@ void main(){
       const pz = f.z + p.focus * (p.z - f.z)
       const closeX = Math.round((px - sunX * pz) / closeStep) * closeStep
       const closeY = Math.round((py - sunY * pz) / closeStep) * closeStep
-      if (!indoors) gather(v, x, y, r, closeX, closeY, ridge)
+      const landing = f.rooms?.showing?.landing
+      const fading = !f.rooms?.showing || crossing
+      deferred.length = 0
+      const scan = blockers.begin(f, v, stream, fading ? tracked : '', hidden)
+      blockers.clip(cliffs)
+      if (scan) {
+        blockers.scan(terrainParts, f.parking.mask)
+        for (const t of visible) {
+          if (t.landing === undefined) blockers.scan(t.parts, f.parking.mask)
+        }
+        if (crossing && tiles.exterior) blockers.scan(tiles.exterior.parts, f.parking.mask)
+        for (const part of stream.parts) {
+          if (tracked === 'seated' && part.key === f || tracked === 'driving' && part.key === f.truck) continue
+          blockers.moving(part, live)
+        }
+      }
+      if (!fading) fades.reset()
+      if (!indoors) gather(f, v, x, y, r, closeX, closeY, backdrop)
+      const sweep = blockers.finish()
+      if (cliffs.length && blockers.covered.size) clearOverhangs(blockers.covered, blockers.near)
+      fades.update(blockers.covered, blockers.near, sweep)
+      if (!indoors) uploadGroves()
       const density = v.zoom * gl.drawingBufferWidth / v.w
       const strength = reduced ? 0 : ease((density - 8) / 6)
       // Keep the target through zoom changes. Reduced quality lasts until
@@ -1046,37 +1102,14 @@ void main(){
       const halfW = (v.w * 0.5) / v.zoom,
         halfH = (v.h * 0.52) / v.zoom
       const targets = strength && actorMap ? [landscapeMap, actorMap, null] : [landscapeMap, null]
-      const landing = f.rooms?.showing?.landing
       // Near ground level keep the near plane within a step of the eye.
       const low = mode === 'walking' || mode === 'driving' ? 1 : 0
-      const near = 0.18 + low * (Math.min(0.18, lens * 0.35) - 0.18)
+      const near = low ? Math.min(flightNear, lens * 0.35) : flightNear
       const scale = v.firstPerson ? 0.075 : lens * near + v.overhead / 1550
-      // A blocker has to fill the view well in front of the subject. Keep
-      // the street, the vehicle and anyone standing beside it in the scene.
-      const height = pz + (mode === 'seated' ? 1.55 : 1)
-      const front = v.s * (px - v.centerX) + v.c * (py - v.centerY)
-      const distance = -front * v.cos - (height - v.centerZ) * v.sin
-      const gate = lens ? distance - 0.4 * (1 / lens + distance) : 0
-      const window = checkWindow && lens && !landing && !revealRoom && !reveal &&
-        (mode === 'walking' || mode === 'driving' || mode === 'seated')
-        ? { ...v.project(px, py, height), depth: gate * scale / (1 + gate * lens) }
-        : undefined
-      // Leave room for a turning rotor or cab. The walking pass redraws
-      // the whole pilot so its cut can reach a wall right at their back.
-      const margin = mode === 'seated' ? 8.5 : mode === 'driving' ? 3.5 : 0.28
-      // Only a blocked camera needs a second colour pass. Keep its original
-      // depth for both probes and reuse the meshes and both shadow maps.
-      const radiusMetres = mode === 'seated' ? 4 : mode === 'driving' ? 2.7 : 1.25
-      const clear = window ? transparency : 0
-      const local = window && clear ? {
-        x: window.x * gl.drawingBufferWidth / v.w,
-        y: (1 - window.y / v.h) * gl.drawingBufferHeight,
-        scale: (1 + distance * lens) * v.h / (radiusMetres * v.zoom * gl.drawingBufferHeight),
-        outside: window.depth > -1 ? 1 - 0.75 * obstruction : 1,
-      } : undefined
+      const omitted = fades.opacity.size ? terrainParts.filter(part => fades.opacity.has(part.key)) : []
       // Only during a doorway crossing, composite a view of the room
       // over the valley. Keep the walls, people and stairs fully opaque.
-      const passes = landing ? targets.concat(targets) : clear || threshold ? targets.concat(null) : targets
+      const passes = landing ? targets.concat(targets) : threshold ? targets.concat(null) : targets
       for (const [index, target] of passes.entries()) {
         const roomOnly = indoors || (threshold && index === targets.length)
         if (threshold && roomOnly) {
@@ -1086,8 +1119,9 @@ void main(){
         }
         const opaque = stream.solidLength
         const upstairs = !!landing && index < targets.length
-        const opening = !!clear && index === targets.length
         const depth = target !== null
+        const separate = !depth && !roomOnly && fades.opacity.size > 0
+        const street = crossing && !depth && !roomOnly && tiles.exterior
         const close = depth && target === actorMap
         const pass = depth ? shadow : valley
         const lightX = close ? closeX : x, lightY = close ? closeY : y
@@ -1096,7 +1130,9 @@ void main(){
         gl.bindFramebuffer(gl.FRAMEBUFFER, target?.frame ?? null)
         gl.viewport(0, 0, target?.size ?? gl.drawingBufferWidth, target?.size ?? gl.drawingBufferHeight)
         if (roomOnly && !depth) gl.clearColor(...roomBackdrop, 1)
-        gl.clear(gl.DEPTH_BUFFER_BIT | (depth || opening ? 0 : gl.COLOR_BUFFER_BIT))
+        // Keep the yard under the room for the first step over the sill.
+        // Only once inside do we dissolve the yard into the room backdrop.
+        gl.clear(gl.DEPTH_BUFFER_BIT | (depth || (crossing && roomOnly) ? 0 : gl.COLOR_BUFFER_BIT))
         if (roomOnly && !depth) gl.clearColor(...horizon, 1)
         gl.uniform2f(pass.lightCenter, lightX, lightY)
         if (night) {
@@ -1120,7 +1156,7 @@ void main(){
             gl.useProgram(pass.program)
           }
           gl.uniform1i(closeSampler, actorMap ? 4 : 1)
-          if (litRoom) gl.uniform4fv(litRoom, roomLight(f.rooms?.showing?.lot))
+          if (litRoom) gl.uniform4fv(litRoom, roomLight(crossing && !roomOnly ? undefined : f.rooms?.showing?.lot))
           const beams = roomOnly ? 0 : lightRig.update(f,v)
           gl.uniform1i(lightCount,beams)
           if (beams) {
@@ -1131,29 +1167,33 @@ void main(){
           gl.uniform4f(pass.roadEye, p.x, p.y, f.region || v.firstPerson ? 0 : p.focus,
             p.mode === 'driving' ? 2 : Number(p.mode === 'walking'))
           gl.uniform1i(pass.scenery, 1)
+          gl.uniform1f(pass.ridgeExit, terrainView?.exit ?? 0)
           gl.uniform4f(pass.flightView, ridge, flying ? 0.01 + v.clearance * 0.55 : 0, v.skyBlend, v.radius - 10)
           if (coverage) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE)
           gl.uniform1f(pass.shallow, v.shallow)
           gl.uniform1f(pass.swimLevel, p.bed || p.travel.mode === 'swim' || p.travel.hold?.fromWater ? p.travel.waterZ : -100)
           gl.uniform3f(pass.viewer, px, py, pz)
-          gl.uniform1i(pass.aircraftStart, 0x7fffffff)
           gl.uniform3f(pass.center, v.centerX, v.centerY, v.centerZ)
           gl.uniform2f(pass.elevation, v.sin, v.cos)
           gl.uniform2f(pass.azimuth, v.c, v.s)
           gl.uniform1f(pass.lens, lens)
           gl.uniform1f(pass.depthScale, scale)
-          const floor = p.bed || p.travel.mode === 'swim' ? Math.max(pz, p.travel.waterZ) : pz
-          gl.uniform2f(pass.obstruction, opening ? 1 / (1 + lens * (distance - margin)) : 0, floor + 0.08)
           gl.uniform2f(pass.projection, (2 * v.zoom) / v.w, (-2 * v.zoom) / v.h)
         }
         for (const t of visible) {
           if (roomOnly && t.landing === undefined) continue
+          if (crossing && !depth && !roomOnly && t.landing !== undefined) continue
           if (t.landing !== undefined && t.landing !== upstairs) continue
           // The horizon can extend kilometres past the shadow footprint.
           if (depth && (t.left - sunX * t.hi > lightX + radius + 1 || t.right - sunX * t.lo < lightX - radius - 1 ||
               t.top - sunY * t.lo > lightY + radius + 1 || t.bottom - sunY * t.hi < lightY - radius - 1)) continue
           bind(t.buffer)
-          gl.drawArrays(gl.TRIANGLES, t.first ?? 0, t.count)
+          drawBatch(t.first ?? 0, t.count, t.parts, separate)
+        }
+        if (street) {
+          const { buffer, first, count, parts } = street
+          bind(buffer)
+          drawBatch(first, count, parts, separate, true)
         }
         if (!roomOnly) {
           bind(terrain)
@@ -1191,19 +1231,18 @@ void main(){
                 + cell.dz * Math.abs(v.cos + top * lens * v.sin) + extra < 0) continue
             if (height - halfH * span - reach * Math.abs(v.sin + halfH * lens * v.cos)
                 - cell.dz * Math.abs(v.cos - halfH * lens * v.sin) > extra) continue
-            if (reveal && !depth && cell === crossing) continue
-            if (ridge && foreground) {
+            if (backdrop && foreground) {
               if (corners.at(-1) !== cell.start) corners.push(cell.start, cell.end)
               else corners[corners.length - 1] = cell.end
             }
             if (cell.start !== end) {
-              if (end > start) gl.drawArrays(gl.TRIANGLES, start, end - start)
+              if (end > start) drawBatch(start, end - start, omitted, separate)
               start = cell.start
             }
             end = cell.end
           }
-          if (end > start) gl.drawArrays(gl.TRIANGLES, start, end - start)
-          if (!depth && ridge) {
+          if (end > start) drawBatch(start, end - start, omitted, separate)
+          if (!depth && backdrop) {
             // A camera inside a mountain can have no backdrop at all.
             // Fill only uncovered samples behind the rest of the world.
             gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE)
@@ -1241,7 +1280,7 @@ void main(){
             bind(shape.buffer)
             gl.bindBuffer(gl.ARRAY_BUFFER, instances)
             gl.vertexAttribPointer(3, 4, gl.FLOAT, false, stride * 4, start)
-            gl.vertexAttribPointer(4, 1, gl.FLOAT, false, stride * 4, start + 16)
+            gl.vertexAttribPointer(4, 2, gl.FLOAT, false, stride * 4, start + 16)
             gl.drawArraysInstanced(gl.TRIANGLES, 0, shape.count, length / stride)
           }
           gl.disableVertexAttribArray(3)
@@ -1267,66 +1306,35 @@ void main(){
         // colour and shadow maps. Keep the pilot in both passes.
         const skipStart = upstairs ? stream.storeyStart : stream.storeyEnd
         const startSolid = upstairs ? stream.storeyEnd : stream.upperStoreyEnd
-        if (startSolid) gl.drawArrays(gl.TRIANGLES, 0, skipStart / 5)
+        if (startSolid) drawBatch(0, skipStart / 5, stream.parts, separate)
         if (!depth && v.firstPerson) {
           // Keep the pilot in the sun pass without drawing the inside of the helmet.
           gl.drawArrays(gl.TRIANGLES, startSolid / 5, (stream.bodyStart - startSolid) / 5)
           gl.drawArrays(gl.TRIANGLES, stream.pilotEnd / 5, (endSolid - stream.pilotEnd) / 5)
-        } else gl.drawArrays(gl.TRIANGLES, startSolid / 5, (endSolid - startSolid) / 5)
+        } else drawBatch(startSolid / 5, (endSolid - startSolid) / 5, stream.parts, separate,
+          street ? f.rooms?.showing?.lot : undefined)
         if (!depth && !rooftop && live.length > opaque) {
           gl.depthMask(false)
           gl.drawArrays(gl.TRIANGLES, opaque / 5, (live.length - opaque) / 5)
           gl.depthMask(true)
         }
-        if (!depth && reveal && crossing) {
-          bind(terrain)
-          blendSurface(crossing.start, crossing.end - crossing.start, 1 - reveal)
-          bind(actor)
-        }
-        if (!roomOnly && !depth && tiles.exterior && revealRoom < 1) {
-          // Fade just the occupied building. The depth prepass keeps the
-          // roof, chimney, windows and inner walls from stacking opacity.
-          const {buffer,first,count}=tiles.exterior
-          bind(buffer)
-          blendSurface(first, count, 1 - revealRoom)
-          bind(actor)
-          if (rooftop) blendSurface(stream.aircraftStart / 5, (opaque - stream.aircraftStart) / 5, 1 - revealRoom)
-        }
-        if (!depth && mode) {
-          const driving = mode === 'driving'
-          const vehicle = driving || mode === 'seated'
-          const first = driving ? stream.truckStart : vehicle ? stream.aircraftStart : stream.bodyStart
-          const end = driving ? stream.truckEnd : vehicle ? stream.shadowLength : stream.pilotEnd
-          if (!roomOnly && !upstairs && !opening) testSubject(first, end, f.time, v, window)
-          // On foot even a partial obstruction can hide a jump or a grip.
-          // Composite the nearest face of the pilot once over the finished
-          // scene. Exposed pixels keep their colour, and every layer in
-          // front of a covered pixel shares the same remaining opacity.
-          // Keep the wider, delayed cutaway independent of this pass.
-          const start = vehicle ? first : stream.pilotStart
-          const pilotOpacity = 0.78 * p.focus * (1 - f.truck.blend)
-          const opacity = opening ? 1 : vehicle ? (clear || revealRoom ? 0 : 0.75 * transparency) : pilotOpacity
-          if (opacity && start < end) {
-            if (opening) gl.uniform2f(pass.obstruction, 0, 0)
-            gl.clear(gl.DEPTH_BUFFER_BIT)
-            gl.uniform1i(pass.aircraftStart, start / 5)
-            blendSurface(start / 5, (end - start) / 5, opacity)
-          }
-        }
-        if (!depth && (landing || clear || threshold)) {
+        if (street || (separate && deferred.length)) drawForeground(!!street)
+        if (!depth && tracked && !roomOnly && !upstairs) testSubject(tracked, f.time, v)
+        if (!depth && (landing || threshold)) {
           blend ??= sceneBlend()
-          if (upstairs || (clear && !opening) || (threshold && !roomOnly)) blend.capture()
-          else blend.mix(landing ? landing.opacity : threshold ? 1 - enclosed : 1 - 0.75 * clear, local)
+          if (upstairs || (threshold && !roomOnly)) {
+            blend.capture()
+            // Put the cutaway on the same yard as the street view.
+            // Otherwise everything above the low walls, including the
+            // top of the door, stays opaque until the last frame.
+            if (street) blend.mix(1, true)
+          } else blend.mix(landing ? landing.opacity : 1 - (crossing ? interior : enclosed))
         }
         gl.disable(gl.BLEND)
       }
     },
     dispose() {
-      for (const { query, window } of queries) {
-        gl.deleteQuery(query)
-        gl.deleteQuery(window)
-      }
-      gl.deleteProgram(probe.program)
+      for (const { query } of queries) gl.deleteQuery(query)
       landscapeMap.dispose()
       actorMap?.dispose()
       gl.deleteTexture(brushes)

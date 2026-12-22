@@ -7,11 +7,11 @@ const approaches = [
   [-644, 56, 4.909],
   [625.72, 57.51, 1.374],
   [-93.5, -89.6, 4.32],
-  [46.3, 492.7, 0.393],
   [624, -41, 2.356],
 ]
 const obstructions = [
   [-99, -89, 4.32, 'tree'],
+  [46.3, 492.7, 0.393, 'shed'],
   [49, 502, 0.393, 'shed'],
 ]
 
@@ -20,7 +20,7 @@ for (const wide of [false, true]) {
   test(`mountains behind the road leave the pickup visible at ${zoom} zoom`, async ({ page }) => {
     await checkViews(page, approaches, wide)
   })
-  test(`only the shed fully obscures the pickup at ${zoom} zoom`, async ({ page }) => {
+  test(`the shed and trees fade to reveal the pickup at ${zoom} zoom`, async ({ page }) => {
     await checkViews(page, obstructions, wide)
   })
 }
@@ -87,41 +87,25 @@ async function checkViews(page, positions, wide) {
       }
       const minimum = 0.14 * v.zoom * v.zoom
       if (clear || (!foreground && paint < minimum)) failures.push({ x, y, wide, clear, paint })
-      const hidden = foreground === 'shed'
-      // Compare to an empty view since the visible part can be just
-      // a glint of the roof or wheel.
-      if (foreground && !hidden) {
-        const partial = pixels.slice()
-        renderer.draw({ ...scene, truck: { ...scene.truck, x: x + 100 } }, v)
-        gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
-        let exposed = false
-        for (let i = 0; i < pixels.length; i += 4) {
-          const dx = (i / 4) % width - center.x
-          const dy = height - Math.floor(i / 4 / width) - center.y
-          if (Math.abs(dx) > v.zoom * 3 || Math.abs(dy) > v.zoom * 3) continue
-          if (pixels[i] !== partial[i] || pixels[i + 1] !== partial[i + 1]) exposed = true
-        }
-        if (!exposed) failures.push({ x, y, wide, exposed })
-      }
-      // Check the delayed translucent silhouette against the original roof.
-      if (hidden) {
+      // The low chase view used to cut a strip through the canopy and
+      // the shed before testing visibility. Both now start fully solid.
+      if (foreground) {
         const roof = pixels.slice()
-        // Drain any pending queries from the previous camera before
-        // advancing the two seconds of continuous obstruction.
-        for (const time of [0, 0, 2, 3, 3.1, 3.2]) {
+        for (const time of [0, 0, 0.35, 0.4, 0.45]) {
           await new Promise(requestAnimationFrame)
           scene.time = time
           renderer.draw(scene, v)
           gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
         }
-        let revealed = 0
+        let revealed = 0, red = 0
         for (let i = 0; i < pixels.length; i += 4) {
           const dx = (i / 4) % width - center.x
           const dy = height - Math.floor(i / 4 / width) - center.y
           if (Math.abs(dx) > v.zoom || Math.abs(dy) > v.zoom * 1.7) continue
+          if (pixels[i] > 86 && pixels[i] > 1.5 * pixels[i + 1] && pixels[i] > 1.5 * pixels[i + 2]) red++
           if (Math.abs(pixels[i] - roof[i]) + Math.abs(pixels[i + 1] - roof[i + 1]) > 36) revealed++
         }
-        if (paint || revealed < minimum) failures.push({ x, y, wide, paint, revealed })
+        if (paint || revealed < minimum || red < minimum) failures.push({ x, y, wide, paint, revealed, red })
       }
     }
     renderer.dispose()

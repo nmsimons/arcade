@@ -1,9 +1,11 @@
 import { parkedContact } from './parking.ts'
-import { contact, free } from './vehicleContact.ts'
+import { contact, free, vehicleBlocker } from './vehicleContact.ts'
+import { recordDamage } from './daybook.ts'
 import { zebra, usingZebra } from './townPaving.ts'
 import { onDeck, onStreet, verge } from './roadSurface.ts'
 import { passingTraffic } from './traffic.ts'
 import { cross } from './boarding.ts'
+import { boardingClock, boardingDog } from './dogRide.ts'
 import { createDrive, drive, chassis } from './driving.ts'
 import { trackTyres, tyreTracks } from './tyreTracks.ts'
 import type { Flight, Controls } from './flight.ts'
@@ -77,7 +79,7 @@ export function nearTruck(f: Flight) {
 
 // The standing pose stays behind the door at full swing.
 export const truckFoot = { along: -0.57, across: 1.428 }
-export function truckStep(d: Truck, side: number) {
+export function truckStep(d: Pick<Truck,'x'|'y'|'c'|'s'>, side: number) {
   return {
     x: d.x + truckFoot.along * d.c - side * truckFoot.across * d.s,
     y: d.y + truckFoot.along * d.s + side * truckFoot.across * d.c,
@@ -101,7 +103,7 @@ export function cabVisit(f: Flight) {
   return { time: out, open, entering: mode === 'mounting' }
 }
 
-type Contact = { u: number; v: number; z: number }
+type Contact = { u: number; v: number; z: number; helicopter?: boolean }
 function wheelsDown(f: Flight, contact: Contact) {
   const d = f.truck
   const { front, rear, halfTrack } = chassis.pickup
@@ -115,6 +117,7 @@ function wheelsDown(f: Flight, contact: Contact) {
   const z = (c + e) * 0.5 + slope * rear
   if (Math.abs(z - d.z) > 0.23 || Math.abs(slope) > 0.32 || Math.abs(grade) > 0.25) {
     contact.u = contact.v = 0
+    contact.helicopter = false
     return false
   }
   if (
@@ -122,6 +125,7 @@ function wheelsDown(f: Flight, contact: Contact) {
     f.staff.some((a) => Math.abs(a.z - z) < 1.7 && insideTruck(d, a.x, a.y, 0.42))
   ) {
     contact.u = contact.v = 0
+    contact.helicopter = false
     return false
   }
   // Sample the full swept width at intervals smaller than the contact
@@ -131,10 +135,12 @@ function wheelsDown(f: Flight, contact: Contact) {
       const x = 0.62 * i,
         y = 0.63 * j
       const h = z + slope * x + grade * y
-      if (!free(f, d.x + x * d.c - y * d.s, d.y + x * d.s + y * d.c, h)) {
+      const blocker = vehicleBlocker(f, d.x + x * d.c - y * d.s, d.y + x * d.s + y * d.c, h)
+      if (blocker) {
         contact.u = x
         contact.v = y
         contact.z = h
+        contact.helicopter = blocker === 'helicopter'
         return false
       }
     }
@@ -148,7 +154,7 @@ function wheelsDown(f: Flight, contact: Contact) {
 function moveBody(f: Flight, before: Truck, dt: number) {
   const d = f.truck
   if (d.x === before.x && d.y === before.y && d.turn === before.turn) return
-  const hit = { u: 0, v: 0, z: 0 }
+  const hit: Contact = { u: 0, v: 0, z: 0 }
   if (wheelsDown(f, hit)) return
 
   // Shorten this step to first contact, including the wheel odometers.
@@ -216,6 +222,10 @@ function moveBody(f: Flight, before: Truck, dt: number) {
   )
   const arm = Math.abs(side) < 0.14 && opposite ? 0 : hit.u * side - hit.v * forward
   const closing = -(forward * d.speed + side * d.slide + arm * d.spin)
+  // Only the actual sweep can damage a parked helicopter. Clearance
+  // probes and gentle parking nudges never incur a repair.
+  if (hit.helicopter && f.day && !f.crash && f.grounded && closing > 1.3 && Math.abs(f.z - hit.z) < 1.85)
+    recordDamage(f.day, f.time, 'Vehicle strike')
   // A corner can still graze a rail as the nose turns clear. Carry
   // the unused part of this step along its tangent instead of pinning
   // the truck to the last good position and wiping its rotation.
@@ -420,7 +430,7 @@ export function updateTruck(
       d.queue *= Math.exp(-dt * 3.4)
       drive(d, 'pickup', { steer: 0, throttle: 0, brake: 0 }, dt)
     }
-    d.clock += dt
+    d.clock = out ? d.clock + dt : boardingClock(f, 'truck', d.clock + dt)
     const step = truckStep(d, d.side)
     d.blend = ease(((out ? cross + 0.57 - d.clock : d.clock) - 0.45) / 1.84)
     p.x = step.x + (d.x - step.x) * d.blend
@@ -433,13 +443,21 @@ export function updateTruck(
       d.stance = null
       d.reverseLook = d.lookRate = 0
       if (out) stand(p, true)
+      else if (f.rider?.truck && f.daisy && Math.hypot(d.x-f.daisy.x,d.y-f.daisy.y)<12) {
+        p.feedback = 'Bench full · Daisy will wait here'
+        p.messageUntil = f.time + 2.4
+      }
     }
     return true
   }
   if (p.mode !== 'driving') return false
   if (f.time >= p.messageUntil) p.feedback = ''
+  // When the pilot climbs across the bench, Daisy follows through
+  // the same door. Let her finish the hop before taking up drive.
+  const boarding = boardingDog(f, 'truck')
   if (door) {
-    if (Math.hypot(d.speed, d.slide, d.spin) > 0.15) p.feedback = 'Stop to get out'
+    if (boarding) p.feedback = 'Daisy’s getting in'
+    else if (Math.hypot(d.speed, d.slide, d.spin) > 0.15) p.feedback = 'Stop to get out'
     else {
       let passing = false
       for (const side of [d.side, -d.side]) {
@@ -472,7 +490,7 @@ export function updateTruck(
   const steer = w?.across ?? 0,
     throttle = w?.throttle ?? w?.climb ?? 0
   if (!d.ready && !steer && !throttle && !w?.jump) d.ready = true
-  const brake = !d.ready || w?.jump || w?.drop
+  const brake = boarding || !d.ready || w?.jump || w?.drop
   // Look over the shoulder on selecting reverse. Let the gaze settle
   // after braking or a bump instead of snapping it to the speedometer.
   const backing = d.speed < -0.08 || (d.speed < 0.12 && throttle < -0.08 && !brake)
@@ -505,7 +523,7 @@ export function updateTruck(
     'pickup',
     {
       steer: d.ready ? steer : 0,
-      throttle: d.ready && !coast ? throttle : 0,
+      throttle: d.ready && !coast && !boarding ? throttle : 0,
       brake: brake || yielding ? 1 : 0,
       accelerationLimit: limit,
     },

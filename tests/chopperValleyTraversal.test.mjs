@@ -12,7 +12,7 @@ import { plant } from '../src/games/chopperValley/gait.ts'
 import { support } from '../src/games/chopperValley/traversal.ts'
 import { outdoorPose } from '../src/games/chopperValley/traversalPose.ts'
 import { lines } from '../src/games/chopperValley/access.ts'
-import { deckHeight } from '../src/games/chopperValley/valley.ts'
+import { deckHeight, fixtures, obstruction } from '../src/games/chopperValley/valley.ts'
 
 function outside(x = 2, y = 4, yaw = 0) {
   const f = initialFlight(),
@@ -26,6 +26,72 @@ function outside(x = 2, y = 4, yaw = 0) {
   }
   return { f, p, t: p.travel, tick, advance }
 }
+
+test('a running jump off the mill roof lands on the logs and leaves the pilot free to walk off', () => {
+  const { f, p, t, advance } = outside(-18, -76, -Math.PI / 2)
+  for (let i = 0; i < 130; i++) {
+    step(f, { ...neutral(), walk: { x: 0, y: i < 90 ? -1 : 0, jump: i >= 24 && i < 44 } })
+    if (p.y < -89.7) assert.ok(p.z > 2.43, 'no frame below the top row')
+  }
+  assert.equal(t.mode, 'ground')
+  assert.ok(Math.abs(p.y + 92) < 2 && Math.abs(p.z - 2.438) < 0.001)
+  assert.ok(p.feet.every(foot => Math.abs(foot.z - p.z) < 0.01))
+  advance(115, { x: 1 })
+  assert.ok(p.x > -12)
+  assert.equal(t.mode, 'ground')
+  assert.equal(p.z, 0)
+})
+
+test('the mill and logging camp piles support a single jump and a walk off either side or end', () => {
+  const piles = fixtures.filter(b => b.use === 'timber')
+  assert.equal(piles.length, 4)
+  for (const b of piles) {
+    assert.equal(obstruction(b.x, b.y), b.h, 'retain the aircraft clearance')
+    for (const [offset, height] of [[0, 2.438], [2.5, 1.852], [2.8, 1.266], [3.1, 0.68], [3.4, 0]]) {
+      assert.ok(Math.abs(support(b.x, b.y + offset) - height) < 0.001)
+      assert.equal(deckHeight(b.x, b.y + offset, 0, true), support(b.x, b.y + offset))
+    }
+    for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const { p, t, tick, advance } = outside(b.x + 7 * x, b.y + 7 * y, Math.atan2(-y, -x))
+      const toward = { x: -x, y: -y }
+      const approach = x ? 16 : 32
+      advance(approach, toward)
+      tick({ ...toward, jump: true })
+      assert.equal(t.mode, 'vault')
+      const { grip } = t
+      assert.equal(support(grip.x - 0.01 * x, grip.y - 0.01 * y), grip.z, 'palms meet the upper row')
+      advance(79 - approach, toward)
+      advance(40)
+      assert.equal(t.mode, 'ground')
+      assert.ok(Math.hypot(p.x - b.x, p.y - b.y) < 1 && p.z > 2.4)
+      advance(150, { x: x * 0.6, y: y * 0.6 })
+      assert.equal(t.mode, 'ground')
+      assert.equal(p.z, 0)
+      assert.ok((p.x - b.x) * x + (p.y - b.y) * y > 5)
+    }
+  }
+})
+
+test('logs block a ground stride and only the vertical end has space to hang', () => {
+  const side = outside(-18, -85, -Math.PI / 2)
+  side.advance(80, { y: -1 })
+  assert.ok(side.p.y > -88.7 && side.p.y < -88 && side.p.z === 0)
+  side.tick({ y: -1, jump: true })
+  side.advance(75)
+  assert.equal(side.t.mode, 'ground')
+  assert.ok(side.p.z > 2.4)
+
+  const end = outside(-11, -92, Math.PI)
+  end.advance(80, { x: -1 })
+  assert.ok(end.p.x > -13.48 && end.p.x < -13 && end.p.z === 0)
+  end.tick({ x: -1, jump: true })
+  end.advance(75)
+  assert.equal(end.t.mode, 'hang')
+  end.tick({ drop: true })
+  end.advance(55, { x: 1 })
+  assert.equal(end.t.mode, 'ground')
+  assert.ok(end.p.x > -11 && end.p.z === 0)
+})
 
 test('a held run links real obstacles without auto-jumping on flat ground', () => {
   // Fences, the cargo case beside the hangar, a parked car and the shop,

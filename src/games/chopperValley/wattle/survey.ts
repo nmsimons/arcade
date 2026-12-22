@@ -1,8 +1,9 @@
 import { segments, fixtures, rails, type Segment } from './roads.ts'
 import { buildings } from '../buildings/inventory.ts'
-import { roofHeight } from '../buildings/roofHeight.ts'
+import { roofHeight, wingHeight } from '../buildings/roofHeight.ts'
 import { randomStream } from '../valley.ts'
-import { fuelTank } from '../hose.ts'
+import { fuelTank, fuelDeck, fuelSolids } from '../hose.ts'
+import { vehicleDeck, type Tray } from '../motorPool.ts'
 import {
   boundary,
   crossings,
@@ -162,7 +163,10 @@ export function terrainHeight(x: number, y: number) {
     ? z * (1 - r) + g[index + 1] * (r - t) + far * t
     : z * (1 - t) + g[index + n + 1] * (t - r) + far * r
 }
-type Box = { x: number; y: number; w: number; d: number; top: number }
+type Box = {
+  x: number; y: number; w: number; d: number; top: number
+  deck?: true | ((x: number, y: number, margin: number) => number)
+}
 const extras: Box[] = pastures.map((p) => ({ x: p.trough, y: p.water, w: 2.4, d: 0.58, top: 0.74 }))
 for (const lot of lots) {
   const { x, y, z, id, turn } = lot,
@@ -175,6 +179,7 @@ for (const lot of lots) {
       w: 2.85,
       d: 4,
       top: z + 4.5,
+      deck: u => z + wingHeight(u, x + s * (b.width / 2 + (id === 'farmhouse' ? 2 : 2.5)), id === 'farmhouse'),
     })
   if (id === 'sawmill' || id === 'dairy')
     extras.push({
@@ -183,11 +188,15 @@ for (const lot of lots) {
       w: 2.15,
       d: 2.15,
       top: z + (id === 'sawmill' ? 10.29 : 4.76),
+      deck: (u, v) => {
+        const r = Math.hypot(u - x - s * (b.width / 2 + 2.2), v - y + 3 * s)
+        return id === 'sawmill' ? z + 9 + 1.29 * clamp((2.13 - r) / 1.73) : z + 4 + 0.76 * clamp((1.58 - r) / 1.27)
+      },
     })
   if (id === 'hospital')
     extras.push(
       { x: x - 11, y: y - 9.5, w: 3, d: 2.2, top: z + 19.32 },
-      { x: x + 11, y: y - 10, w: 2, d: 2, top: z + 17.5 },
+      { x: x + 11, y: y - 10, w: 2, d: 2, top: z + 17.5, deck: () => z + b.eaves + 1.07 },
     )
   if (id === 'chapel') extras.push({ x, y: y + s * (b.depth / 2 - 1.93), w: 1.6, d: 1.6, top: z + 16.3 })
   if (id === 'station')
@@ -199,12 +208,22 @@ for (const lot of lots) {
       w: id === 'school' ? 3 : 2,
       d: 1.9,
       top: z + (id === 'school' ? 6.35 : 5.42),
+      deck: u => z + (id === 'school' ? 4.25 : 3.32) + 2.1 * clamp(1 - Math.abs(u - x) / (id === 'school' ? 3 : 2)),
     })
 }
-for (const { x, y, z, length } of parked)
-  extras.push({ x, y, w: length === 5.8 ? 2.96 : 2.2, d: 1, top: z + (length === 5.8 ? 2.61 : 1.84) })
+// Troughs, annexes and rooftop equipment all have solid tops. Poles,
+// fences and guard rails below only constrain movement.
+for (const b of extras) b.deck ??= true
+for (const { x, y, z, length, paint } of parked) {
+  const tray: Tray | undefined = length ? undefined : x % 2 ? 'canvas' : 'tools'
+  const car = { length, color: paint, tray }
+  extras.push({
+    x, y, w: length === 5.8 ? 2.96 : 2.2, d: 1, top: z + (length === 5.8 ? 2.61 : 1.84),
+    deck: (u, v) => z + 0.032 + vehicleDeck(car, u - x, v - y),
+  })
+}
 extras.push({ x: 11, y: -6, w: 0.11, d: 0.11, top: 5.45 })
-extras.push({ ...fuelTank, top: fuelTank.h })
+extras.push({ ...fuelTank, top: fuelTank.h, deck: fuelDeck })
 for (const bridge of crossings)
   for (const s of [-1, 1])
     extras.push({ x: bridge.x, y: bridge.y + s * (bridge.foot ? 1.28 : 4.35), w: 41, d: 0.14, top: 1.08 })
@@ -244,10 +263,15 @@ const walls = indexBoxes(lots.map(({ x, y, z, id }) => {
   return { x, y, w: b.width / 2, d: b.depth / 2, top: z + b.eaves }
 }))
 
-export function obstruction(x: number, y: number, margin = 0) {
+function surveyHeight(x: number, y: number, margin: number, mode: 'flight' | 'barrier' | 'floor') {
   let top = 0
-  for (const b of blocks.get(cell(x, y)) ?? [])
-    if (Math.abs(x - b.x) <= b.w + margin && Math.abs(y - b.y) <= b.d + margin) top = Math.max(top, b.top)
+  for (const b of blocks.get(cell(x, y)) ?? []) {
+    if (mode === 'floor' && !b.deck) continue
+    if (Math.abs(x - b.x) > b.w + margin || Math.abs(y - b.y) > b.d + margin) continue
+    const height = mode !== 'flight' && typeof b.deck === 'function' ? b.deck(x, y, margin) : b.top
+    top = Math.max(top, height)
+  }
+  if (mode === 'floor') return top
   for (const { a, b } of safety.get(cell(x, y)) ?? []) {
     const dx = b[0] - a[0],
       dy = b[1] - a[1]
@@ -256,6 +280,9 @@ export function obstruction(x: number, y: number, margin = 0) {
       top = Math.max(top, terrainHeight(x, y) + 0.84)
   }
   return top
+}
+export function obstruction(x: number, y: number, margin = 0) {
+  return surveyHeight(x, y, margin, 'flight')
 }
 export function ground(x: number, y: number) {
   const roof = roofHeight(lots, x, y)
@@ -292,7 +319,10 @@ for (const rail of rails) {
 function nearbySolids(x: number, y: number, visit: SolidVisitor) {
   const k = cell(x, y)
   const boxes = blocks.get(k)
-  if (boxes) for (const b of boxes) visit(b.x, b.y, b.w, b.d, b.top)
+  if (boxes) for (const b of boxes) {
+    if (b.deck === fuelDeck) fuelSolids(y, visit)
+    else visit(b.x, b.y, b.w, b.d, typeof b.deck === 'function' ? b.deck(x, y, 0) : b.top)
+  }
   const segments = safety.get(k)
   if (segments)
     for (const { a, b } of segments) {
@@ -434,6 +464,8 @@ export const survey: Survey = {
   riverDistance: (x, y) => Math.abs(x - river(y)) - waterWidth(y),
   pads,
   ground,
+  walkingDeck: (x, y) => surveyHeight(x, y, 0, 'floor'),
+  walkingBarrier: (x, y, margin) => surveyHeight(x, y, margin, 'barrier'),
   terrainHeight,
   obstruction,
   nearbySolids,

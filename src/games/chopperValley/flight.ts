@@ -1,12 +1,16 @@
 import { utilityShip } from './aircraft.ts'
 import { overCargo, slingTrim, type Cargo } from './tether.ts'
 import { engine, groundPower, updateFuel } from './engine.ts'
+import { recordDamage, type Damage } from './daybook.ts'
 import { fuelHose, stepHose } from './hose.ts'
 import { createParking, updateParking } from './parking.ts'
 import { ease } from './gait.ts'
 import { createStaff, updateStaff } from './staff.ts'
+import { updateDaisy } from './daisy.ts'
+import { boardingDog } from './dogRide.ts'
 import { pickup, insideTruck } from './pickup.ts'
 import { medicalBag, payload } from './supplies.ts'
+import { rearDoors } from './boarding.ts'
 import { createWildlife, updateWildlife, cattleHeight } from './wildlife.ts'
 import { pilot, updatePilot, type FootInput } from './pilot.ts'
 import { followLine, stepHoist } from './rappel.ts'
@@ -31,8 +35,13 @@ export type Controls = {
   toggleHover?: boolean
   toggleLight?: boolean
   releaseCargo?: boolean
+  // E (and saved E presses) can also board. X and Y stay independent.
   interact?: boolean
+  action?: boolean
+  carry?: boolean
+  talk?: import('./conversation.ts').TalkInput
   whistle?: boolean
+  callDaisy?: boolean
   vehicle?: boolean
   walk?: FootInput
   lever: number
@@ -54,12 +63,17 @@ export const initialFlight = (region?: import('./region.ts').Survey, start = 0, 
   aircraft: region?.aircraft ?? utilityShip,
   dreaming: false,
   day: undefined as import('./daybook.ts').Day | undefined,
+  conversation: undefined as import('./conversation.ts').Conversation | undefined,
+  memories: undefined as import('./conversation.ts').Memories | undefined,
   training: !!region?.training,
   ground: region?.ground ?? ground,
   terrain: region?.terrainHeight ?? terrainHeight,
   engine: engine(cold),
   hose: fuelHose(),
   cargo: null as Cargo | null,
+  stagedCargo: null as Cargo | null,
+  dog: undefined as import('./stanley.ts').Dog | undefined,
+  daisy: undefined as import('./daisy.ts').Daisy | undefined,
   x: (region?.pads ?? pads)[start].x,
   y: (region?.pads ?? pads)[start].y,
   z: (region?.pads ?? pads)[start].z,
@@ -93,6 +107,8 @@ export const initialFlight = (region?: import('./region.ts').Survey, start = 0, 
   ...roadFleet(!!region?.training),
   rooms: region?.rooms?.(),
   rider: null as import('./passenger.ts').Passenger | null,
+  carry: null as import('./carry.ts').Carry | null,
+  sliders: rearDoors(),
   staff: region ? [] : createStaff(),
   kit: medicalBag((region?.pads ?? pads)[start]),
   wildlife: createWildlife(region?.pastures),
@@ -213,11 +229,14 @@ function impact(f: Flight, x: number, y: number, z: number, surface: Impact['sur
 function blockHeight(f: Flight, x: number, y: number, margin: number) {
   let fixed = f.region ? f.region.obstruction(x,y,margin) : obstruction(x, y, margin, f.parking)
   if (!f.region && insideTruck(f.truck,x,y,margin)) fixed = Math.max(fixed,f.truck.z+1.85)
-  if (f.cargo && overCargo(f.cargo, x, y, margin)) fixed = Math.max(fixed, f.cargo.z + 1.55)
+  const load = f.cargo ?? f.stagedCargo
+  if (load && overCargo(load, x, y, margin)) fixed = Math.max(fixed, load.z + 1.55)
   return f.z > 8 ? fixed : Math.max(fixed, cattleHeight(f.wildlife, x, y, margin))
 }
 
-function deflect(f: Flight, x: number, y: number, z: number, top: number, reason: string, foliage = false) {
+type Strike = Exclude<Damage, 'Hard landing' | 'Water contact'>
+
+function deflect(f: Flight, x: number, y: number, z: number, top: number, reason: Strike, foliage = false) {
   let dx = f.x - x,
     dy = f.y - y
   let distance = Math.hypot(dx, dy)
@@ -248,6 +267,7 @@ function deflect(f: Flight, x: number, y: number, z: number, top: number, reason
   const speed = above ? down : incoming
   const fatal = speed > (above ? 7.2 : foliage ? 15 : 12)
   impact(f, x, y, z, foliage ? 'leaves' : 'metal', speed, fatal ? reason : '')
+  if (f.day && !fatal) recordDamage(f.day, f.time, reason)
   // Small separations also resolve a stationary tip or skid caught when
   // rolling in place. Never teleport up onto a roof from below its eave.
   const shove = Math.max(0, (above ? 0.5 : 0.85 + 0.24 * incoming) - leaving)
@@ -376,9 +396,11 @@ function contacts(f: Flight) {
   const down = -f.vz
   const speed = Math.hypot(f.vx, f.vy)
   if (surface <= waterLevel(f.x, f.region) + 0.01) {
-    if (!f.wet) f.wet = f.time
+    const firstContact = !f.wet
+    if (firstContact) f.wet = f.time
     const loss = down > 6 || f.time - f.wet > 1.65
     impact(f, f.x, f.y, surface, 'water', down, loss ? 'Water landing' : '')
+    if (f.day && !loss) recordDamage(f.day, f.time, 'Water contact', !firstContact)
     f.z = surface
     f.vz = Math.max(0.25, down * 0.38)
     f.vx *= 0.86
@@ -407,15 +429,9 @@ function contacts(f: Flight) {
     // Keep the low skid on the surface and kick the high one back towards
     // level. Releasing the cyclic lets the aircraft settle on both runners.
     f.z = contact
-    impact(
-      f,
-      f.x,
-      f.y,
-      surface,
-      'dust',
-      Math.max(down, speed * 0.5),
-      down > hardLandingRate || speed > 16 ? 'Hard landing' : '',
-    )
+    const loss = down > hardLandingRate || speed > 16
+    impact(f, f.x, f.y, surface, 'dust', Math.max(down, speed * 0.5), loss ? 'Hard landing' : '')
+    if (f.day && !loss) recordDamage(f.day, f.time, 'Hard landing', f.bouncing)
     if (tipped) {
       f.rollRate -= 3 * f.roll
       f.pitchRate -= 3 * f.pitch
@@ -577,6 +593,10 @@ export function step(f: Flight, input: Controls, wind = 0, passengers = 0) {
   }
   updatePilot(f, input, dt, passengers)
   f.rooms?.update(f, dt)
+  if (f.daisy) updateDaisy(f, dt)
+  // Keep the skids down if a hot pickup resumes mid-boarding.
+  if (f.grounded && f.pilot.mode === 'seated' && boardingDog(f, 'aircraft'))
+    input = { ...input, lever: 0, collectiveTarget: 0 }
   stepHose(f, dt)
   updateFuel(f, dt)
   const returning = f.pilot.mode === 'entering' && !f.pilot.rappel

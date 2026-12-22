@@ -1,4 +1,6 @@
 import { partnerPose } from './rescueRope.ts'
+import { drawDog } from './dogs.ts'
+import { restingPose } from './carryPose.ts'
 import { drawProp, workingPose, type HandProp } from './chores.ts'
 import type { Cord } from './cord.ts'
 import { gymRopes, hangingLines, swingLine } from './swing.ts'
@@ -16,6 +18,7 @@ import { lastSeen } from './rescue.ts'
 import { form, panels } from './forms.ts'
 import { flightSuit } from './flightSuit.ts'
 import { pilotPose } from './footwork.ts'
+import type { Injury } from './injury.ts'
 import { pilotId } from './pilot.ts'
 import { ankleHeight, bentKnee, ease, patrol, plant, spineFrame } from './gait.ts'
 
@@ -24,8 +27,31 @@ const navy = 0x233745,
   tape = 0xfff3bd
 const uniforms = new Map<number, ReturnType<typeof uniform>>()
 
+// Dressings follow the solved bone, independently of the cached outfit.
+// The contrasting edge stays visible against light sleeves and dark boots.
+const gauze = 0xfff9e6, seam = 0xb5cece, binding = 0x18798a
+const wraps = new Map<string, Mesh>()
+function dressing(kind: 'leg' | 'arm') {
+  let mesh = wraps.get(kind)
+  if (mesh) return mesh
+  mesh = new Mesh()
+  mesh.material = 26
+  const leg = kind === 'leg'
+  const start = leg ? 0.38 : 0.03
+  const radius = leg ? 0.098 : 0.091
+  form(mesh, [
+    [0, 0, start, radius, radius],
+    [0, 0, start + 0.08, radius, radius],
+    [0, 0, 0.71, radius - 0.006, radius - 0.006],
+    [0, 0, 0.76, radius - 0.004, radius - 0.004],
+    [0, 0, 0.96, radius - 0.012, radius - 0.012],
+  ], [binding, gauze, seam, gauze], 8)
+  wraps.set(kind, mesh)
+  return mesh
+}
+
 // Limb meshes run from 0 to 1. Only the local frames change on a step.
-function uniform(jacket: number, i: number, far: boolean, outfit: Outfit) {
+function uniform(jacket: number, i: number, far: boolean, outfit: Outfit, bandaged: boolean) {
   class Clothing extends Mesh {
     override material = 26
   }
@@ -110,7 +136,17 @@ function uniform(jacket: number, i: number, far: boolean, outfit: Outfit) {
     [skin, skin, skin, hair],
     far ? 4 : 6,
   )
-  if (crew) {
+  if (bandaged) {
+    // Replace the hat so the wrap sits above the eyes and under the hair.
+    form(head, [
+      [0.021, 0, 0.177, 0.153, 0.136],
+      [0.021, 0, 0.22, 0.16, 0.142],
+      [0.021, 0, 0.233, 0.161, 0.144],
+      [0.014, 0, 0.277, 0.148, 0.137],
+      [0, 0, 0.325, 0.099, 0.101],
+    ], [gauze, seam, gauze, hair], 10)
+    head.box(0.025, -0.153, 0.144, 0.094, 0.055, 0.111, gauze)
+  } else if (crew) {
     form(
       head,
       [
@@ -208,7 +244,9 @@ function uniform(jacket: number, i: number, far: boolean, outfit: Outfit) {
 // A traveller uses the ordinary walk until the last footprint at the door.
 // There the soles move independently between the pavement and the tread.
 export type BoardingPose = {
+  injury?: Injury
   prop?: HandProp
+  propSide?: number
   gait?: ReturnType<typeof patrol> | ReturnType<typeof pilotPose>['gait']
   foot?: (side: number) => NonNullable<Parameters<typeof plant>[4]>
   action?: ReturnType<typeof pilotPose>['action']
@@ -218,6 +256,7 @@ export type BoardingPose = {
   recovery?: number
   elbowDown?: number
   elbowOut?: number
+  elbowPole?: (side: number) => Point | undefined
   kneeOut?: number
   look?: number
   gripWeight?: (side: number) => number
@@ -259,6 +298,7 @@ export function traveller(
     pose,
     person?.outfit,
     frame,
+    person?.injury,
   )
   m.transform = place
   m.material = material
@@ -303,16 +343,18 @@ function worker(
   pose?: BoardingPose,
   outfit: Outfit = 'crew',
   frame?: Mesh['transform'],
+  injury = pose?.injury,
 ) {
   const [x, y, z, yaw, jacket] = person
   const eye = f.pilot.focus ? f.pilot : f
   const rangeSq = (eye.x - x) ** 2 + (eye.y - y) ** 2
   if (m.pixelsPerMetre < 5 && i !== pilotId + 60) return figure(m, person, i, outfit, pose)
   const far = eye.z - z > 22 || rangeSq > 32 ** 2
-  const id = i * 2 + Number(far)
+  const headInjury = injury?.kind === 'head'
+  const id = i * 4 + Number(far) + 2 * Number(headInjury)
   let kit = uniforms.get(id)
   if (!kit) {
-    kit = uniform(jacket, i, far, outfit)
+    kit = uniform(jacket, i, far, outfit, headInjury)
     uniforms.set(id, kit)
   }
   const time = f.time + 1.37 * i
@@ -360,6 +402,7 @@ function worker(
   const radio = action?.radio ?? 0
   const balance = 1 - (pose?.palm ?? 0)
   const bend =
+    (headInjury ? 0.17 : 0) +
     0.71 * duck +
     (action?.lean ?? 0) +
     0.022 +
@@ -380,6 +423,13 @@ function worker(
   const neck = action ? shoulder + action.head - action.chest + give * 0.28 : shoulder
   const chestX = hipX + 0.022 + spine[0] * 0.48,
     chestY = sway + spine[1] * 0.48
+  function chestPoint(front: number, across: number, height: number): Point {
+    return [
+      chestX + front * forward[0] + across * lateralAxis[0] + height * spine[0],
+      chestY + front * forward[1] + across * lateralAxis[1] + height * spine[1],
+      shoulder + front * forward[2] + across * lateralAxis[2] + height * spine[2],
+    ]
+  }
   const place = (a: number, b: number, h: number): Point => {
     const p: Point = [x + c * a - s * b, y + s * a + c * b, z + h]
     return frame ? frame(p) : p
@@ -397,12 +447,13 @@ function worker(
   // The gaze leads a change of direction. Keep the head quieter than the
   // shoulders as the torso turns back against the pelvis.
   const scan = pose?.look === undefined ? ease(1.35 * Math.sin(time * 0.98)) * Math.sin(time * 0.47) : 0
-  const gaze =
-    (pose?.glance ?? 0) +
+  const turnHead =
     lead +
     0.28 * scan * (action ? 1 - walk : 1) +
     0.035 * opposite
+  const gaze = (pose?.glance ?? 0) + (headInjury ? 0.25 * turnHead : turnHead)
   const look =
+    (headInjury ? -0.36 + 0.045 * Math.sin(time * 2) : 0) +
     (pose?.look ?? 0) -
     0.23 * radio -
     0.45 * duck -
@@ -415,17 +466,26 @@ function worker(
   const bankHead = 0.36 * tilt
   const nod = Math.sin(bankHead),
     still = Math.cos(bankHead)
-  m.transform = ([a, b, h]) => {
+  // The hand at the temple needs the same turn, nod and tilt as the
+  // dressing. The arm solver takes that point in the walker's frame.
+  function headPoint(a: number, b: number, h: number, local = false): Point {
     const front = a * flat - h * up
     const height = h * flat + a * up
     const side = b * still - height * nod
-    return place(
-      chestX + 0.021 + gx * front - gy * side,
-      chestY + gy * front + gx * side,
-      neck + height * still + b * nod,
-    )
+    const x = chestX + 0.021 + gx * front - gy * side
+    const y = chestY + gy * front + gx * side
+    const z = neck + height * still + b * nod
+    return local ? [x, y, z] : place(x, y, z)
   }
+  m.transform = ([a, b, h]) => headPoint(a, b, h)
   m.stamp(kit.head)
+  // These two meshes are the part we need to see to steer. Track their
+  // actual pose while swimming, hanging, ducking or stepping into a cab.
+  if (i === pilotId + 60 && m instanceof LiveMesh) {
+    m.torsoEnd = m.length
+    m.chest = place((hipX + chestX) / 2, (sway + chestY) / 2, (hips + shoulder) / 2)
+    m.head = m.transform([0, 0, 0.16])
+  }
   function bone(mesh: Mesh, root: Point, end: Point) {
     const a = end[0] - root[0],
       b = end[1] - root[1],
@@ -456,6 +516,7 @@ function worker(
     const knee = bentKnee(hip, ankle, side, fy, out)
     bone(kit.thigh, hip, knee)
     bone(kit.shin, knee, ankle)
+    if (injury?.kind === 'leg' && injury.side === side) m.stamp(dressing('leg'))
     // When the heel comes up behind a folded knee, let the toes trail
     // the shin. Turn about the solved ankle only while clear of the ground.
     let { pitch, level } = leg
@@ -561,7 +622,11 @@ function worker(
     const wrist = extend(elbow, 0.282, forearm, lower)
     // Blend the running glove into the world grip before solving the
     // elbow. The free arm can keep swinging through a one-handed vault.
-    const weight = pose?.hand ? (pose.gripWeight?.(side) ?? 1) : 0
+    // Anchor the supported forearm to the moving chest. A head injury
+    // keeps one hand by the temple and the other free to signal.
+    const sling = injury?.kind === 'arm' && injury.side === side
+    const temple = headInjury && side < 0
+    const weight = sling || temple ? 1 : pose?.hand ? (pose.gripWeight?.(side) ?? 1) : 0
     let wall = pose?.wall
     const post = pose?.post
     if (
@@ -575,8 +640,12 @@ function worker(
       (wall.x * wrist[0] + wall.y * wrist[1] + 0.075 > wall.gap ||
         wall.x * elbow[0] + wall.y * elbow[1] + 0.055 > wall.gap)
     if (pose && (weight > 0 || guard)) {
-      const goal = pose.hand?.(side) ?? [0, 0, 0]
-      const pull = pose.elbowDown ?? 0
+      const goal: Point = sling
+        ? chestPoint(.242, -.094 * side, -.147)
+        : temple
+          ? headPoint(.066, -.178, .134, true)
+          : pose.hand?.(side) ?? [0, 0, 0]
+      const pull = sling || temple ? 1 : pose.elbowDown ?? 0
       const recovery = pose.recovery ?? 0
       const flare = pose.elbowOut ?? 0
       // In breaststroke the elbows stay wide while the hands come
@@ -586,6 +655,20 @@ function worker(
         -0.48 - 0.52 * pull + 0.526 * recovery,
         (0.86 - 0.51 * pull + 0.14 * recovery + 1.13 * flare) * side,
       ]
+      // Keep the elbow down relative to the torso, even when the
+      // patient is leaning back across the pilot’s arms.
+      const hint = !sling && !temple && pose.elbowPole?.(side)
+      if (hint) {
+        pole[0] = hint[0]
+        pole[1] = hint[2]
+        pole[2] = hint[1]
+      }
+      if (sling) {
+        const axis = (i: number) => -.17 * forward[i] - spine[i] + .35 * side * lateralAxis[i]
+        pole[0] = axis(0)
+        pole[1] = axis(2)
+        pole[2] = axis(1)
+      }
       if (weight < 1) {
         const rimX = goal[0],
           rimZ = goal[2]
@@ -649,7 +732,7 @@ function worker(
         ease((0.54 - ahead) / 0.54) *
         ease(weight / 0.72) *
         (1 - ease(recovery / 0.18))
-      if (outside) {
+      if (outside && !hint) {
         pole[0] += outside * (-0.66 - pole[0])
         pole[1] += outside * (-1 - pole[1])
         pole[2] += outside * (-0.025 * side - pole[2])
@@ -668,7 +751,8 @@ function worker(
         root[2] + arm.joint[1] / 10,
       ]
       const hand: Point = [root[0] + arm.end[0] / 10, root[1] + arm.endDepth! / 10, root[2] + arm.end[1] / 10]
-      if (!far && side < 0 && pose.prop && weight > 0.43) drawProp(m, pose.prop, hand, place)
+      if (!far && side === (pose.propSide ?? -1) && pose.prop && !sling && !temple && weight > 0.43)
+        drawProp(m, pose.prop, hand, place, side)
       const wristGap = 0.16 + 0.105 * flare * weight
       const cuff: Point = [
         hand[0] + (bent[0] - hand[0]) * wristGap,
@@ -677,6 +761,11 @@ function worker(
       ]
       bone(kit.sleeve, root, bent)
       bone(kit.cuff, bent, cuff)
+      if (sling) {
+        m.stamp(dressing('arm'))
+        m.transform = ([a, b, h]) => place(a, b, h)
+        m.tube(chestPoint(.045, -.139 * side, .043), cuff, 0.027, gauze, 5)
+      }
       // The wrist folds over a horizontal lip. The palm stays flat
       // as the elbow comes around it during a pull-up.
       const palm = (pose.palm ?? 0) * weight
@@ -783,31 +872,57 @@ function pack() {
 
 export function activity(m: Mesh, f: Flight, wind: number, view?: View, roomsOnly = false, level = f.rooms?.level) {
   const density = m.pixelsPerMetre
+  const rest = f.day?.jobs.find(j => j.rescue?.resting !== undefined)?.rescue
   for (const person of f.staff) {
     const { x, y, z, yaw, jacket, index } = person
     if (view && !inFrame(view, x, y, z + 0.9, 3)) continue
     const j = person.trip
+    if (j?.driving) continue // drawn at the cab's solved contacts in movement()
     if (roomsOnly && !j?.inside && (level !== f.rooms?.level || !f.rooms?.contains(x, y, z))) continue
+    let doorway = false
     if (j?.inside) {
-      if (f.rooms?.showing?.lot !== j.inside) continue
+      const cut = f.rooms?.showing?.lot === j.inside && (roomsOnly || view?.firstPerson || f.rooms.interior === 1)
+      if (!cut && (roomsOnly || !f.rooms?.openings.has(j.inside))) continue
+      doorway = !cut
       // A person on the connecting flight is visible from either landing.
       // Everyone else, including their shadow, stays on their own floor.
-      if (level !== j.level && (j.stairs === undefined || (j.stairs !== level && j.stairs + 1 !== level))) continue
+      const visible = cut ? level : 0
+      if (visible !== j.level && (j.stairs === undefined || (j.stairs !== visible && j.stairs + 1 !== visible))) continue
     }
     if (view) m.pixelsPerMetre = density * localScale(view, x, y, z)
+    const start = m instanceof LiveMesh ? m.length : 0
     worker(
       m,
       f,
       [x, y, z, yaw, jacket],
       index,
-      (f.day && partnerPose(m,person)) || workingPose(person, f.time),
+      rest?.id === person.profile.id && person.injury ? restingPose(person.injury, f.time - rest.resting!) :
+      (f.day && partnerPose(m,person)) || workingPose(person, f.time,
+        f.conversation?.id === person.profile.id ? f.conversation.spoken : undefined),
       person.outfit,
+      undefined,
+      person.injury,
     )
+    // A wall between the camera and the pilot fades with its contents.
+    if (doorway && m instanceof LiveMesh) m.part(start, j!.inside, m.length)
   }
   m.pixelsPerMetre = density
   m.material = 0
   m.transform = (p) => p
+  const d = f.daisy
+  if (d && (!d.ride || d.ride.stage === 'approach') &&
+      (!roomsOnly || f.rooms?.contains(d.x, d.y, d.z, level)) &&
+      (!view || inFrame(view, d.x, d.y, d.z + 0.43, 1.4))) {
+    if (view) m.pixelsPerMetre = density * localScale(view, d.x, d.y, d.z)
+    drawDog(m, f, d, true)
+    m.pixelsPerMetre = density
+  }
   if (roomsOnly) return
+  if (f.dog && (!view || inFrame(view, f.dog.x, f.dog.y, f.dog.z + 0.43, 1.42))) {
+    if (view) m.pixelsPerMetre = density * localScale(view, f.dog.x, f.dog.y, f.dog.z)
+    drawDog(m, f, f.dog)
+    m.pixelsPerMetre = density
+  }
   if (f.day?.jobs.some(job=>job.rescue?.call==='woods') && (!view || inFrame(view,lastSeen.x,lastSeen.y,0,2)))
     m.stamp(fieldPack ??= pack())
   yardLines(m, f, view)

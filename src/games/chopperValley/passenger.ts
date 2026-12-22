@@ -1,8 +1,11 @@
+import { approaching } from './dailyLife.ts'
 import type { Flight } from './flight.ts'
 import type { createStaff } from './staff.ts'
-import { cross, frontDoor, rearPosition as position, handleMark, rearReach, pickupVehicle } from './boarding.ts'
+import { atSlider, cross, rearPosition as position, handleMark, rearReach, pickupVehicle, readyForPassenger, slider } from './boarding.ts'
+import { bagAction } from './supplies.ts'
 import { booked, atPassengerStop } from './jobs.ts'
 import { balance, stand, stepToMark, stride, steer } from './footwork.ts'
+import { paceLimit } from './injury.ts'
 import { canExit, insideTruck, truckStep } from './pickup.ts'
 import { passingTraffic } from './traffic.ts'
 import { footing, support } from './traversal.ts'
@@ -18,48 +21,43 @@ export type Passenger = {
   wait: number
   ground: number
   truck?: boolean
+  assisted?: boolean
   getOut?: boolean
-  assist?: { elapsed: number; ready: boolean; around?: boolean }
 }
 
 const crossing = cross + 0.57
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
-export function riderDoor(r: Passenger | null) {
-  return r && !r.truck && (r.mode === 'boarding' || r.mode === 'leaving') ? frontDoor(r.clock) : 0
-}
 
 export { handleMark }
 
 export function passengerAction(f: Flight) {
-  const p = f.pilot,
-    r = f.rider
-  if (
-    f.region ||
-    !f.grounded || f.bouncing || f.unattended || Math.hypot(f.vx,f.vy) > .1 ||
-    p.mode !== 'walking' ||
-    p.travel.mode !== 'ground' ||
-    f.kit.transfer ||
-    f.kit.place === 'hands' ||
-    f.hose.place !== 'pump' || f.hose.transfer
-  )
-    return
+  if (f.carry || !readyForPassenger(f)) return
+  const p = f.pilot, r = f.rider
+  const outside = r && !r.truck && (r.mode === 'coming' || r.mode === 'waiting')
+  const side = rearReach(f, !outside)
+  // Invite someone out on the apron. At either end of the actual
+  // slider, X works the latch even if a guest stands right beside it.
+  const person = r || p.ballast || f.region ? undefined : f.staff.find((a) =>
+    (!a.trip || (!a.trip.inside && a.trip.wait > 0 && a.speed < 0.1 && !approaching(a))) &&
+    Math.abs(a.z - p.z) < 0.29 && distance(a, p) < 2.2 && booked(f, a.profile.id))
+  if (side && !bagAction(f) && (!person || atSlider(f, side))) {
+    const guest = r && !r.truck && side === r.side ? r : undefined
+    const label = slider(f, side).open ? 'Close rear door' :
+      guest?.assisted && guest.mode === 'riding' ? 'Lift out' :
+      guest && outside ? 'Open door to board' :
+      guest?.mode === 'riding' ? 'Open door to let out' : 'Open rear door'
+    return { side, label, person: guest?.person }
+  }
   if (r) {
-    if (r.assist) return
     if (r.truck) {
       if (r.mode === 'riding' && distance(p, truckStep(f.truck, 1)) < 2.5 && !r.getOut)
         return { label: 'Let out of pickup', person: r.person, open: true }
       if (r.mode === 'coming' && distance(p, r.person) < 2) return { label: 'Wait here', person: r.person }
       return
     }
-    const outside = r.mode === 'coming' || r.mode === 'waiting'
-    if ((outside || r.mode === 'riding') && rearReach(f, !outside) === r.side)
-      return { label: outside ? 'Open door to board' : 'Open door to let out', person: r.person, open: true }
     if (outside && distance(r.person, p) < 1.6) return { label: r.mode === 'waiting' ? 'Cancel pickup' : 'Wait here', person: r.person }
     return
   }
-  if (p.ballast) return
-  const person = f.staff.find((a) => (!a.trip || (!a.trip.inside && a.trip.wait > 0 && a.speed < 0.1)) &&
-    Math.abs(a.z - p.z) < 0.29 && distance(a, p) < 2.2 && booked(f, a.profile.id))
   if (!person) return
   const vehicle = pickupVehicle(f, person)
   if (vehicle) return { label: vehicle === 'truck' ? 'Invite into pickup' : 'Invite aboard', person }
@@ -117,9 +115,12 @@ function detour(f: Flight, a: Person, end: Point) {
 
 // Approach the far door around the nose. Keep the tail rotor out of
 // every route and leave enough straight path for the last two steps.
-function arrival(f: Flight, a: Person) {
+function arrival(f: Flight, a: Person, openSide?: number) {
   const near = (a.y - f.y) * Math.cos(f.yaw) - (a.x - f.x) * Math.sin(f.yaw) > 0 ? 1 : -1
-  for (const side of [near, -near]) {
+  // Prefer a door the pilot has prepared. If that route is blocked,
+  // an invited guest can still use the other side.
+  const first = !slider(f, near).open && slider(f, -near).open ? -near : near
+  for (const side of openSide ? [openSide] : [first, -first]) {
     const step = position(f, side, 1.552)
     const elbow = position(f, side, 2.54)
     if (!clear(f, a, step, step)) continue
@@ -194,99 +195,183 @@ function say(f: Flight, message: string) {
   f.pilot.messageUntil = f.time + 1.45
 }
 
-export function handlePassenger(f: Flight) {
+function approachVehicle(f: Flight, a: Person, route: { side: number; path: Point[] }, truck: boolean) {
+  a.trip = undefined
+  a.tread = undefined
+  a.crossing = false
+  a.floor = (x, y) => support(x, y, f.parking)
+  stand(a)
+  f.rider = { person: a, truck, ...route, mode: 'coming', clock: crossing, wait: 0, ground: 0 }
+}
+
+// A patient the pilot is already leading has accepted help. When they
+// catch up at an open slider, follow the same safe walk as an invite.
+// An unaccompanied passenger still waits for an explicit invitation.
+function meetPatient(f: Flight) {
+  const p = f.pilot
+  if (!f.day || f.carry || p.ballast || !readyForPassenger(f)) return
+  const side = rearReach(f, true)
+  if (!side || !atSlider(f, side)) return
+  const door = slider(f, side)
+  if (!door.open || door.phase < 1) return
+  const rescue = f.day.jobs.find(j => !j.paid && j.rescue?.stage === 'guide')?.rescue
+  if (!rescue || rescue.resting !== undefined) return
+  const a = f.staff.find(person => person.profile.id === rescue.id)
+  if (!a || distance(a, p) > 2.2 || pickupVehicle(f, a) !== 'heli') return
+  const route = arrival(f, a, side)
+  if (route) approachVehicle(f, a, route, false)
+}
+
+export function handlePassenger(f: Flight, cockpit = false) {
   const action = passengerAction(f)
   if (!action) return false
-  const a = action.person,
-    p = f.pilot,
-    r = f.rider
+  if (action.side !== undefined) {
+    if (cockpit && !action.person) return false
+    toggleSlider(f, action.side)
+    return true
+  }
+  const a = action.person, r = f.rider
   if (!r) {
     const truck = pickupVehicle(f, a) === 'truck'
+    if (truck && f.daisy?.ride?.kind === 'truck') {
+      say(f, f.daisy.ride.stage === 'leaving' ? 'Daisy’s hopping out' : 'Call Daisy out to free the passenger seat')
+      return true
+    }
     const route = truck ? truckArrival(f, a) : arrival(f, a)
     if (route) {
-      a.trip=undefined
-      a.tread=undefined
-      a.crossing=false
-      a.floor = (x, y) => support(x, y, f.parking)
-      stand(a)
-      f.rider = { person: a, truck, ...route, mode: 'coming', clock: crossing, wait: 0, ground: 0 }
+      approachVehicle(f, a, route, truck)
       say(f, truck ? 'Meet at the pickup · Use the driver’s door' : 'Meet at the rear door')
     } else say(f, truck ? 'Park with a clear path to the passenger door' : 'Land with a clear path to the rear door')
   } else if (!action.open) {
     f.rider = null
     say(f, 'Passenger waiting')
-  } else if (r.truck) {
-    leaveTruck(f, r)
-  } else {
-    const mark = handleMark(f,r.side)
-    const ground = footing(f, mark.x, mark.y, f.z)
-    if (ground === undefined || Math.abs(ground-f.z) > .24) say(f,'Doorway blocked')
-    else {
-      p.feedback = ''
-      const along = (p.x - f.x) * Math.cos(f.yaw) + (p.y - f.y) * Math.sin(f.yaw)
-      r.assist = { elapsed: 0, ready: false, around: r.mode === 'waiting' && along < -0.87 }
-    }
-  }
+  } else if (r.truck) leaveTruck(f, r)
   return true
 }
 
-export function assistPassenger(
-  f: Flight, dt: number,
+function onStep(f: Flight, side: number) {
+  const r = f.rider
+  return r && !r.truck && r.side === side && (r.mode === 'boarding' || r.mode === 'leaving')
+}
+
+function toggleSlider(f: Flight, side: number) {
+  const p = f.pilot, r = f.rider, door = slider(f, side)
+  p.feedback = ''
+  // Reverse a slide from its current position. A second press on the
+  // way to the handle simply cancels the approach.
+  if (f.sliders.handle) {
+    if (f.sliders.handle.time < 0) f.sliders.handle = null
+  } else if (!onStep(f, side)) {
+    const mark = handleMark(f, side)
+    const ground = footing(f, mark.x, mark.y, f.z)
+    if (ground === undefined || Math.abs(ground - f.z) > .24) {
+      say(f, 'Doorway blocked')
+      return
+    }
+    const along = (p.x - f.x) * Math.cos(f.yaw) + (p.y - f.y) * Math.sin(f.yaw)
+    const ready = p.speed < .02 && distance(p, mark) < .04 && Math.cos(p.yaw - mark.yaw) > .99
+    f.sliders.handle = {
+      side, elapsed: 0, time: ready ? 0 : -1,
+      around: r?.mode === 'waiting' && r.side === side && along < -.87,
+    }
+  }
+  door.open = !door.open
+  // Only a fresh opening on the occupied side asks the guest to leave.
+  // Reaching the seat through an open door cannot send them back out.
+  if (r && !r.truck && r.side === side && r.mode === 'riding') {
+    r.getOut = door.open
+    r.wait = 0
+  }
+}
+
+export function tendSlider(
+  f: Flight, dt: number, use: boolean,
   lineUp: (f: Flight, mark: Point & { yaw: number }, dt: number) => boolean,
 ) {
-  const r = f.rider
-  if (!r?.assist) return false
-  const help = r.assist
-  const a = r.person
-  if (!help.ready) {
-    help.elapsed += dt
-    const mark = handleMark(f, r.side)
-    if (help.around) {
-      const bend = position(f, r.side, 2.65, -0.73)
-      if (lineUp(f, { ...bend, yaw: f.yaw }, dt)) help.around = false
-    } else if (lineUp(f, mark, dt)) help.ready = true
-    if (!help.ready && help.elapsed > 4.5) {
-      r.assist = undefined
-      say(f,'Move nearer the door handle')
+  const handle = f.sliders.handle
+  if (!handle) return false
+  const { side } = handle
+  if (use) {
+    toggleSlider(f, side)
+    return true
+  }
+  if (handle.time < 0) {
+    handle.elapsed += dt
+    if (handle.around) {
+      const bend = position(f, side, 2.65, -.73)
+      if (lineUp(f, { ...bend, yaw: f.yaw }, dt)) handle.around = false
+    } else if (lineUp(f, handleMark(f, side), dt)) handle.time = 0
+    if (handle.time < 0 && handle.elapsed > 4.5) {
+      const door = slider(f, side)
+      door.open = door.phase === 1
+      f.sliders.handle = null
+      say(f, 'Move nearer the door handle')
     }
-    return true
+  } else if ((handle.time += dt) >= .83) f.sliders.handle = null
+  return true
+}
+
+function moveSlider(f: Flight, side: number, dt: number) {
+  const door = slider(f, side)
+  const handle = f.sliders.handle
+  if (f.pilot.mode === 'entering' || f.pilot.mode === 'seated') {
+    door.open = false
+    if (f.rider && !f.rider.truck && f.rider.side === side) f.rider.getOut = false
   }
-  if (r.mode === 'coming') {
-    // A pilot who arrives first may still step away to clear the route.
-    return true
+  if (onStep(f, side)) {
+    // Also covers saved games from before the sliders had their own state.
+    door.phase = 1
+    return
   }
+  if (handle?.side === side && handle.time < .2) return
+  door.phase = Math.max(0, Math.min(1, door.phase + (door.open ? dt : -dt) / .53))
+}
+
+function crossRearStep(f: Flight, r: Passenger) {
+  const door = slider(f, r.side)
+  if (!door.open || door.phase < 1) return
+  const a = r.person
   if (r.mode === 'waiting') {
     r.mode = 'boarding'
     f.staff.splice(f.staff.indexOf(a), 1)
-  } else if (r.mode === 'riding') {
+  } else if (r.mode === 'riding' && r.getOut && !r.assisted) {
     const step = position(f, r.side, 1.552)
     const away = departure(f, a, r.side, step)
     const ground = footing(f, step.x, step.y, f.z)
-    if (!away || ground === undefined || Math.abs(ground - f.z) > .19) {
-      say(f,'Rear step blocked')
-      r.assist = undefined
-      return true
+    if (!away || ground === undefined || Math.abs(ground - f.z) > .19 || distance(f.pilot, step) < .76) {
+      if (!r.wait) say(f, 'Rear step blocked')
+      r.wait = 1
+      return
     }
+    r.getOut = false
+    r.wait = 0
     r.mode = 'leaving'
     r.ground = ground - f.z
     Object.assign(a, step, { z: ground, yaw: f.yaw - (r.side * Math.PI) / 2 })
     stand(a)
     r.path = [away]
   }
-  return true
 }
 
 export function updatePassenger(f: Flight, dt: number) {
   const r = f.rider
+  moveSlider(f, -1, dt)
+  moveSlider(f, 1, dt)
   if (r?.truck && r.getOut && f.pilot.mode === 'walking') leaveTruck(f, r)
-  if (!r || r.mode === 'riding' || r.mode === 'waiting') return
+  if (!r) {
+    if (f.sliders.left.open || f.sliders.right.open) meetPatient(f)
+    return
+  }
+  if (r.mode === 'riding' || r.mode === 'waiting') {
+    if (!r.truck && f.grounded) crossRearStep(f, r)
+    return
+  }
   const a = r.person,
     p = f.pilot
   if (r.mode === 'boarding') {
     r.clock = Math.max(0, r.clock - dt)
     if (!r.clock) {
       r.mode = 'riding'
-      r.assist = undefined
       say(f, 'Passenger aboard')
     }
     return
@@ -296,7 +381,6 @@ export function updatePassenger(f: Flight, dt: number) {
     if (r.clock < crossing) return
     f.staff.push(a)
     r.mode = 'walking'
-    r.assist = undefined
     if (r.truck && !atPassengerStop(f, a) && distance(a, f) < 21 && Math.abs(a.z - f.z) < 0.31) {
       const route = arrival(f, a)
       if (route) {
@@ -317,7 +401,7 @@ export function updatePassenger(f: Flight, dt: number) {
   const facing = Math.cos(bearing - a.yaw)
   const target = done
     ? 0
-    : Math.min(1.54, Math.sqrt(10 * (dist - (entering ? 0.18 : 0)))) * Math.max(0, facing)
+    : Math.min(1.54, paceLimit(a.injury), Math.sqrt(10 * (dist - (entering ? 0.18 : 0)))) * Math.max(0, facing)
   const dx = Math.cos(bearing),
     dy = Math.sin(bearing)
   // Brake over the last stride when the pilot steps into the path.
@@ -352,7 +436,7 @@ export function updatePassenger(f: Flight, dt: number) {
       } else {
         r.mode = 'waiting'
         r.ground = a.z - f.z
-        if (!r.assist) say(f, 'Open the rear door')
+        if (!slider(f, r.side).open) say(f, 'Open the rear door')
       }
     }
     return

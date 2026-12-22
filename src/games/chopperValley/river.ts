@@ -6,26 +6,31 @@ import type { Point } from './flight.ts'
 export function spillway(cell: Cell) {
   const hall = cell(-678, 35)
   hall.material = 8
+  const pipes = [{}, {}]
   for (let i = 1; i < penstock.length; i++) {
     const a = penstock[i - 1],
       b = penstock[i]
     for (const s of [-1, 1]) {
+      const start = hall.data.length
       const p = (v: typeof a): Point => [v.x + s * 0.58, v.y - s * 0.99, v.h - 0.95]
       hall.tube(p(a), p(b), 0.89, 0x617478, 9)
       if (i % 3 === 1) {
         const [x, y, z] = p(a)
         hall.tube([x, y, z], [x + 0.19, y + 0.11, z - 0.02], 0.99, 0x435054, 9)
       }
+      hall.part(start, pipes[s < 0 ? 0 : 1])
     }
     if (i % 3 === 1) hall.box(a.x - 1.15, a.y - 1.64, -1, 2.3, 3.28, a.h - 0.3, 0xaea895)
   }
   const valve = penstock[0]
+  const chamber = hall.data.length
   hall.box(valve.x - 2, valve.y - 2, -1, 4, 4, valve.h + 1, 0x7f8075)
   hall.box(valve.x - 2.3, valve.y - 2.3, valve.h, 4.6, 4.6, 0.23, 0x985634)
   // The pipe chamber has a lockable inspection panel facing the track.
   hall.box(valve.x-.78,valve.y+2,1.05,1.56,.12,1.35,0x425861)
   hall.box(valve.x-.69,valve.y+2.12,1.14,1.38,.065,1.17,0xb6b7ac)
   hall.box(valve.x+.39,valve.y+2.18,1.53,.11,.09,.42,0xd78e32)
+  hall.part(chamber)
   const { x, y } = dam
   const crest = dam.crest - .42
   const m = cell(x, y)
@@ -33,6 +38,7 @@ export function spillway(cell: Cell) {
     cap = 0xdad6bd,
     steel = 0x394448
   m.material = 8
+  const wall = m.data.length
   m.box(x - 2, y - 35, -1, 4, 70, crest + 1, concrete)
   for (let i = -35; i < 35; i += 5) {
     const a = y + i
@@ -74,6 +80,7 @@ export function spillway(cell: Cell) {
     for (const b of [a, a + 0.5])
       m.quad([x + 1, b, crest], [x + 2, b, crest], [x + 8.8, b, -1], [x + 1, b, -1], concrete)
   }
+  m.part(wall, dam)
   for (const s of [-1, 1]) {
     // Short vehicle barriers leave the centre open for people on foot.
     const stop = y + s * 28
@@ -90,12 +97,17 @@ export function jetty(m: Mesh) {
   const wood = 0x845b39
   m.material = 0
   for (const x of jettyDeck.sides) {
+    const beam = m.data.length
     m.box(x, -19.54, -0.21, 0.14, 8.78, 0.3, wood)
+    m.part(beam, jettyDeck)
     for (const y of jettyDeck.rows) {
+      const post = m.data.length
       m.cone(x, y, -1.2, 0.135, 0.135, 1.8, wood, 8)
       m.cone(x, y, 0.54, 0.145, 0.145, 0.08, 0xf7e1aa, 8)
+      m.part(post)
     }
   }
+  const planks = m.data.length
   for (let i = 0; i < 32; i++)
     m.box(
       jettyDeck.left,
@@ -106,7 +118,9 @@ export function jetty(m: Mesh) {
       0.11,
       [0xc49b69, 0xb98f61, 0xb98f61, 0xbe966b, 0xb58d61][i % 5],
     )
+  m.part(planks, jettyDeck)
   // Moored aluminium skiff, with ribs, thwarts, gunwales and an outboard.
+  const boat = m.data.length
   const { x, y } = skiff
   m.transform = ([a, b, h]) => [x + b, y - a, h - 1]
   dinghy(m)
@@ -129,6 +143,7 @@ export function jetty(m: Mesh) {
     ]
     m.tube(p(i), p(i + 1), 0.099, i % 4 ? 0xff4815 : 0xfff9dd, 5)
   }
+  m.part(boat, skiff)
 }
 
 export function anglingDeck(cell: Cell) {
@@ -138,12 +153,18 @@ export function anglingDeck(cell: Cell) {
   const count = Math.round((shore-end)/.35)
   const span = (shore-end)/count
   for(const x of sides) {
+    const beam = m.data.length
     m.box(x-.065,end,height-.27,.13,shore-end,.19,0x7c5940)
+    m.part(beam, fishingPier)
     for (const y of rows) {
+      const post = m.data.length
       m.cone(x,y,-1.48,radius,radius,cap+1.48,0x77563a,7)
       m.cone(x,y,cap-.04,radius,radius,.04,0xe3bd86,7)
+      m.part(post)
     }
   }
+  const planks = m.data.length
   for(let i=0;i<count;i++)
     m.box(left,end+i*span,height-.09,right-left,span-.012,.09,i%7===2?0xb38655:0xbe945e)
+  m.part(planks, fishingPier)
 }

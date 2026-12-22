@@ -1,3 +1,6 @@
+import type { Part } from './foreground.ts'
+import type { Entrance } from './buildings/entrances.ts'
+import { bays } from './motorPool.ts'
 import { finch } from './finch.ts'
 import { trainer, utilityShip } from './aircraft.ts'
 import { drawGenerator } from './generatorModel.ts'
@@ -53,6 +56,24 @@ import { barn, bushTree, station, stone, tussock } from './scenery.ts'
 const tau = 2 * Math.PI
 export class Mesh {
   data: number[] = []
+  entrances?: Entrance[]
+  // A zero turn marks a roll-up door. Store offsets into the original
+  // mesh so paint, hardware, panes and night lighting move together.
+  hinge(from: number, pivot: Point, turn: number) {
+    if (this.data.length === from) return
+    this.entrances ??= []
+    this.entrances.push({ from, to: this.data.length, pivot: this.transform(pivot), turn })
+  }
+  parts: Part[] = []
+  // Record whole objects in vertex units for the foreground pass.
+  part(start: number, key: object = {}, end = this.data.length, mask = 0) {
+    if (end > start) this.parts.push({ first: start / 5, end: end / 5, key, mask })
+  }
+  object(draw: () => void) {
+    const start = this.data.length
+    draw()
+    this.part(start)
+  }
   // Baked and close-up meshes retain full proportions. The live pass sets
   // the pixel scale of the world buffer, independent of CSS and HUD size.
   pixelsPerMetre = Infinity
@@ -70,6 +91,15 @@ export class Mesh {
   // Stamp a baked local mesh using three transformed unit vectors. Avoid
   // re-lofting the cabin or allocating a point for every vertex each tick.
   stamp(mesh: Mesh) {
+    // Keep the hinges attached to the correct leaves when a house is
+    // instanced on a rotated lot.
+    if (mesh.entrances) {
+      const offset = this.data.length
+      for (const e of mesh.entrances) {
+        this.entrances ??= []
+        this.entrances.push({ ...e, pivot: this.transform(e.pivot), from: offset + e.from, to: offset + e.to })
+      }
+    }
     const [x, y, z] = this.transform([0, 0, 0])
     const [a, b, c] = this.transform([1, 0, 0]),
       [d, e, f] = this.transform([0, 1, 0]),
@@ -95,6 +125,7 @@ export class Mesh {
     this.quad([x, y, z], [x + w, y, z], [x + w, y + d, z], [x, y + d, z], color)
   }
   box(x: number, y: number, z: number, w: number, d: number, h: number, color: number) {
+    const start = this.data.length
     this.sheet(x, y, z + h, w, d, color)
     if (this.boxUndersides) this.sheet(x, y, z, w, d, color)
     const corners = [
@@ -107,6 +138,7 @@ export class Mesh {
       const [c, e] = corners[(i + 1) % 4]
       this.quad([a, b, z], [c, e, z], [c, e, z + h], [a, b, z + h], color)
     })
+    if (this.data.length > start && (h > 0.5 || (w > 0.8 && d > 0.8))) this.part(start)
   }
   // Octagonal tube between two local points, used for skids, struts and wheels.
   tube(a: Point, b: Point, r: number, color: number, n = 8) {
@@ -159,6 +191,7 @@ export class LiveMesh extends Mesh {
   solidLength = 0
   shadowLength = 0
   aircraftStart = 0
+  aircraftShell = 0
   // Contiguous lower and upper storey actors, only during a stair crossing.
   storeyStart = 0
   storeyEnd = 0
@@ -167,6 +200,9 @@ export class LiveMesh extends Mesh {
   truckEnd = 0
   pilotStart = 0
   bodyStart = 0
+  torsoEnd = 0
+  chest: Point = [0, 0, 0]
+  head: Point = [0, 0, 0]
   pilotEnd = 0
   readonly soles = new Float32Array(12)
   // Copy a stationary world-space batch without rebuilding vertices or
@@ -199,7 +235,7 @@ export class LiveMesh extends Mesh {
 // Detail 0 is always visible. Detail 1 is for close work.
 export type Cell = (x: number, y: number, detail?: number) => Mesh
 export function landscape(marks = bakeSurface()) {
-  const cells = new Map<string, { x: number; y: number; m: Mesh; detail: number; span?: boolean }>()
+  const cells = new Map<string, { x: number; y: number; m: Mesh; detail: number }>()
   function cell(x: number, y: number, detail = 0) {
     // Divide subpixel ground cover into four deterministic distance bands.
     // Group by band at upload so each pass can stop at the first hidden one.
@@ -350,6 +386,7 @@ export function landscape(marks = bakeSurface()) {
   }
   for (const b of bed.rocks) {
     const m = cell(b.x, b.y, b.r > 0.94 ? 0 : 1)
+    const start = m.data.length
     m.material = 0
     for (let i = 0; i < 6; i++) {
       const j = (i + 1) % 6
@@ -358,6 +395,7 @@ export function landscape(marks = bakeSurface()) {
       m.vertex(b.rim[j], b.color)
       m.vertex(b.crown, b.color)
     }
+    m.part(start)
   }
   for (const { x, y, r, seed } of bed.tufts) tussock(cell(x, y, 1), x, y, r, randomStream(seed))
   // Talus follows the toe of the bluff. Keep the upper surface close to
@@ -411,6 +449,7 @@ export function landscape(marks = bakeSurface()) {
     m.transform = place
     const start = m.data.length
     m.stamp(model.body)
+    m.part(start, bays[index], m.data.length, 1 << index)
     // Only tag the static copy. After an impact the same local model
     // is stamped with its new pose in the live mesh, in both passes.
     if (paint !== undefined)
@@ -418,16 +457,15 @@ export function landscape(marks = bakeSurface()) {
     m.transform = (p) => p
   }
   const { x: bx, y: by, length: l, height: h } = bridge
-  const span = new Mesh()
-  cells.set('bridge', { x: bx, y: by, m: span, detail: 0, span: true })
-  span.box(bx - 3, by - l / 2, h - 0.45, 6, l, 0.4, 0x563d29)
+  const deck = cell(bx, by)
+  const start = deck.data.length
+  deck.material = 0
+  deck.box(bx - 3, by - l / 2, h - 0.45, 6, l, 0.4, 0x563d29)
   const boards = randomStream(196)
   const timber = [0xb28e68, 0xb9946c, 0xa88661, 0xb08c66]
   // The subdeck closes the seams. Only the top of each board is exposed.
   for (let i = 0; i < l * 2; i++)
-    span.sheet(bx - 3, by - l / 2 + i * 0.5, h, 6, 0.5, timber[Math.floor(boards() * timber.length)])
-  const deck = cell(bx, by)
-  deck.material = 0
+    deck.sheet(bx - 3, by - l / 2 + i * 0.5, h, 6, 0.5, timber[Math.floor(boards() * timber.length)])
   for (const side of [-1, 1]) {
     const x = bx + side * 2.89
     deck.box(x - 0.093, by - l / 2, h, 0.186, l, 0.115, 0x86654b)
@@ -447,8 +485,10 @@ export function landscape(marks = bakeSurface()) {
         deck.quad(p(-0.139, z), p(0.139, z + 0.174), p(0.139, z + 0.297), p(-0.139, z + 0.123), 0x333638)
     }
   }
+  deck.part(start, bridge)
   for (const s of [-1, 1]) {
     const y = by + (s * l) / 2
+    const ramp = deck.data.length
     // Carry the same gravel, tyre tracks and grass across the grade.
     // The 6 m ramp uses the middle 6 m of the 6.9 m road (red 17 to 238).
     // A low timber cheek closes the gap beneath the raised shoulder.
@@ -469,6 +509,7 @@ export function landscape(marks = bakeSurface()) {
       const x = bx + side * 2.94
       deck.quad([x, y, h], [x, y + 4 * s, 0.004], [x, y + 4 * s, -0.08], [x, y, -0.08], 0x775638)
     }
+    deck.part(ramp)
   }
   for (const { x, y, half } of bridgePiles)
     deck.box(x - half, y - half, -1.1, 2 * half, 2 * half, 1.5, 0x674934)
@@ -562,9 +603,11 @@ export function riversideBuilding(m: Mesh, { x, y, w, d, h, use, lot }: (typeof 
     m.box(center-width/2-.071, front-.106, 0,width+.142,.212,2.24,0xefe4ca)
     for (let i=0;i<n;i++) {
       const u=center-width/2+i*door.width
+      const from = m.data.length
       m.box(u,front+side*.142-.039,.043,door.width,.078,2.11,buildings[lot.id].trim)
-      m.box(u+.11,front+side*.191-.016,1.08,door.width-.22,.032,.85,0x3e6271)
-      m.box(u+(i?.09:door.width-.19),front+side*.22-.034,.88,.10,.068,.06,0xefba57)
+      m.box(u+.11,front+side*.142-.065,1.08,door.width-.22,.13,.85,0x3e6271)
+      m.box(u+(i?.09:door.width-.19),front+side*.165-.089,.88,.10,.178,.06,0xefba57)
+      m.hinge(from, [u + (i ? door.width : 0), front + side * .142, 0], i ? -side : side)
     }
   }
   if (porchDoor(use)) {
@@ -744,7 +787,8 @@ function rotorBlade(blur: number) {
     }),
     (band) => band === 4 ? cream : band === 3 ? utilityShip.paint : black,
   )
-  if (!blur) return m
+  const trail = new Mesh()
+  if (!blur) return { blade: m, trail }
   // Keep a narrow blade at the actual rotor radius. Fade the motion
   // blur away from both edges, with a longer sweep behind the blade.
   const sweep = [
@@ -756,7 +800,7 @@ function rotorBlade(blur: number) {
       const [angle, opacity] = sweep[i]
       const paint = color === black && angle <= -0.2 ? 0xbcc6cb : color
       // Material 7 carries interpolated opacity in its fractional part.
-      m.write(r * Math.cos(angle), r * Math.sin(angle) + offset, 0, paint, 7 + opacity * blur)
+      trail.write(r * Math.cos(angle), r * Math.sin(angle) + offset, 0, paint, 7 + opacity * blur)
     }
     for (let i = 1; i < sweep.length; i++) {
       const offset = sweep[i][0] >= 0 ? 0.04 : -0.04
@@ -770,11 +814,11 @@ function rotorBlade(blur: number) {
   }
   strip(0.4, tip, black)
   strip(tip, rotorRadius, cream)
-  return m
+  return { blade: m, trail }
 }
 // Reuse the same blades at steady idle and flight speed. Only bake
 // intermediate meshes during spin-up and coast-down.
-const bladeFrames: Mesh[] = []
+const bladeFrames: ReturnType<typeof rotorBlade>[] = []
 let cabin: ReturnType<typeof fuselage> | undefined
 let schoolCabin: typeof cabin
 function airframe(f: Flight) {
@@ -791,9 +835,10 @@ function fleetMeshes() {
 export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(), pixelRatio = 1, night = false, roomsOnly = false, cue?: Float32Array) {
   const m = stream
   m.length = 0
+  m.parts.length = 0
   m.storeyStart = m.storeyEnd = m.upperStoreyEnd = 0
   m.truckStart = m.truckEnd = 0
-  m.pilotStart = m.bodyStart = m.pilotEnd = 0
+  m.pilotStart = m.bodyStart = m.torsoEnd = m.pilotEnd = 0
   m.pixelsPerMetre = v ? v.zoom * pixelRatio : Infinity
   if (roomsOnly) {
     f.rooms?.draw(m, f, v, true)
@@ -824,7 +869,8 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
     drawCattle(m, f, v, (livestock ??= cattleModels(Mesh)))
   }
   if (v) f.rooms?.draw(m, f, v)
-  if (f.cargo) drawGenerator(m, f, f.cargo)
+  const load = f.cargo ?? f.stagedCargo
+  if (load) drawGenerator(m, f, load)
   debris(m, f)
   if (v && f.hose.place === 'pump' && !f.hose.transfer && inFrame(v, pump.x, pump.y, 1, 2))
     drawHose(m, f)
@@ -857,6 +903,8 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
   }
   const { tail, blades: count, rotor, beacon } = f.aircraft
   if (!night || !flashing) m.box(tail - 0.31, -0.07, beacon, 0.18, 0.14, 0.082, flashing ? 0xfffbf0 : 0x951909)
+  // A rotor passing overhead should neither trigger nor inherit a cabin fade.
+  if (f.pilot.mode !== 'seated') m.part(m.aircraftShell, f, m.length)
   // A depth map freezes spinning blades into solid bars across the
   // cabin. Only the fixed mast and hub cast a shadow at flight RPM.
   m.shadowLength = m.length
@@ -865,7 +913,8 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
   const speed = Math.min(1, Math.max(0, (f.rpm - 0.1) / 0.78))
   const frame = Math.round(32 * speed * (2 - speed))
   const blur = frame / 32
-  const blades = (bladeFrames[frame] ??= rotorBlade(blur))
+  const { blade, trail } = (bladeFrames[frame] ??= rotorBlade(blur))
+  const sweeps: Mesh['transform'][] = []
   const scale = rotor / rotorRadius
   for (let i = 0; i < count; i++) {
     const angle = f.phase + (i * tau) / count,
@@ -882,7 +931,8 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
       continue
     }
     m.cone(0.57, 0, 0.054, 0.078, 0.078, 0.036, 0xb6b7ae, 6)
-    m.stamp(blades)
+    m.stamp(blade)
+    if (blur) sweeps.push(m.transform)
     const u = Math.cos(angle + f.phase * 2.1),
       v = Math.sin(angle + f.phase * 2.1)
     m.transform = ([x, y, z]) => local([tail + x * u - y * v, 0.24 + z + y * 0.28, 0.62 + x * v + y * u])
@@ -902,6 +952,12 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
   // Depth-test goals against the scene, without casting a shadow or
   // writing depth into the rotor, particle or visibility passes.
   if (cue) m.appendWorld(cue)
+  // Only real blades write depth. Even the nearly invisible end of a
+  // motion trail used to hide the pilot from the visibility query.
+  for (const transform of sweeps) {
+    m.transform = transform
+    m.stamp(trail)
+  }
   if (v) atmosphere(m, f, v, wind)
   return m.buffer.subarray(0, m.length)
 }

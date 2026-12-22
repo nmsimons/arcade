@@ -1,15 +1,20 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { workingSession } from '../src/games/chopperValley/autosave.ts'
+import { practiceSession, workingSession } from '../src/games/chopperValley/autosave.ts'
+import { campPaths } from '../src/games/chopperValley/camp.ts'
+import { dam, walks } from '../src/games/chopperValley/lake.ts'
+import { workingPose } from '../src/games/chopperValley/chores.ts'
+import { paceLimit } from '../src/games/chopperValley/injury.ts'
 import { firstMorning } from '../src/games/chopperValley/workingDay.ts'
 import { neutral, dt } from '../src/games/chopperValley/flight.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
-import { handleMark, passengerAction, riderDoor } from '../src/games/chopperValley/passenger.ts'
-import { jobHint, jobSites, order, waypoint } from '../src/games/chopperValley/jobs.ts'
+import { handleMark, passengerAction } from '../src/games/chopperValley/passenger.ts'
+import { rearOpening } from '../src/games/chopperValley/boarding.ts'
+import { jobHint, jobSite, jobSites, jobVia, order, waypoint } from '../src/games/chopperValley/jobs.ts'
 import { footbridge } from '../src/games/chopperValley/footbridge.ts'
 import { landing } from '../src/games/chopperValley/canyon.ts'
-import { lastSeen, northBank, rescueAction, rescueStart, shelf } from '../src/games/chopperValley/rescue.ts'
-import { nearbyTrees, walkingHeight } from '../src/games/chopperValley/valley.ts'
+import { lastSeen, liftHint, northBank, rescueAction, rescueHint, rescueStart, shelf } from '../src/games/chopperValley/rescue.ts'
+import { fishingPier, nearbyTrees, walkingHeight } from '../src/games/chopperValley/valley.ts'
 import { surface, trunkClearance } from '../src/games/chopperValley/traversal.ts'
 
 const hospital = jobSites().find((s) => s.name === 'Riverside hospital')
@@ -29,9 +34,10 @@ function route(day, start) {
   }
   let session = workingSession(store)
   const state = () => session.flight
-  const job = () => state().day.jobs[0]
+  const job = () => state().day.jobs.find(j => j.rescue)
   const pilot = () => state().pilot
-  const guest = () => state().staff.find((a) => a.profile.id === job().rescue.id) ?? state().rider.person
+  const guest = () => state().staff.find((a) => a.profile.id === job().rescue.id) ??
+    state().carry?.person ?? state().rider.person
   const tick = (n, walk = {}, action = {}) => {
     for (let i = 0; i < n; i++)
       session.tick({ ...neutral(), walk: { x: 0, y: 0, climb: 0, across: 0, ...walk }, ...action }, 0)
@@ -48,7 +54,7 @@ function route(day, start) {
     const p = pilot()
     for (const [x, y] of points) {
       for (let i = 0; Math.hypot(x - p.x, y - p.y) > radius; i++) {
-        assert.ok(i < 470, 'blocked walking to ' + [x, y] + ' near ' + [p.x, p.y, p.z])
+        assert.ok(i < (state().carry ? 1500 : 470), 'blocked walking to ' + [x, y] + ' near ' + [p.x, p.y, p.z])
         const d = Math.hypot(x - p.x, y - p.y)
         const speed = Math.min(pace, Math.max(0.17, d * 0.57)) / d
         tick(1, { x: (x - p.x) * speed, y: (y - p.y) * speed })
@@ -69,41 +75,79 @@ function route(day, start) {
     assert.equal(session.warning, '')
     assert.ok(session.resumed)
     assert.equal(job().rescue.stage, before.rescue.stage)
+    assert.deepEqual(guest().injury, a.injury)
     assert.equal(p.travel.mode, pilot().travel.mode)
     assert.ok(near(p, pilot()) < 0.001)
     assert.ok(near(a, guest()) < 0.001)
-    assert.equal(state().staff.filter((b) => b.profile.id === a.profile.id).length, 1)
+    const people = new Set(state().staff)
+    if (state().rider) people.add(state().rider.person)
+    if (state().carry) {
+      assert.equal(state().rider, null)
+      assert.ok(!people.has(state().carry.person))
+      people.add(state().carry.person)
+    }
+    assert.equal([...people].filter(b => b.profile.id === a.profile.id).length, 1)
   }
   function rearDoor() {
     const f = state()
     const point = handleMark(f, f.rider.side)
     place(point.x, point.y, f.z, point.yaw)
     assert.match(passengerAction(f).label, /Open door/)
+    const { side } = f.rider
     use()
     tick(475)
-    assert.equal(riderDoor(f.rider), 0)
+    assert.equal(rearOpening(f, side), 1)
+    assert.equal(passengerAction(f).label, 'Close rear door')
+    // X closes the unoccupied slider. E at the same spot boards the pilot.
+    tick(1, {}, { action: true })
+    tick(95)
+    assert.equal(rearOpening(f, side), 0)
+    assert.equal(pilot().mode, 'walking')
   }
   function airlift() {
-    const f = state(),
-      a = guest()
+    const f = state()
+    const a = guest()
     assert.equal(passengerAction(f)?.person, a)
     use()
     assert.equal(f.rider?.mode, 'coming')
     place(f.x + 6, f.y - 3)
     tick(590)
     assert.equal(f.rider?.mode, 'waiting')
-    assert.equal(riderDoor(f.rider), 0)
+    assert.equal(rearOpening(f, f.rider.side), 0)
     rearDoor()
     assert.equal(f.rider.mode, 'riding')
     assert.equal(f.staff.includes(a), false)
     assert.equal(f.day.earnings, 0)
+    flyToHospital()
+    const passenger = state().rider.person
+    rearDoor()
+    assert.equal(state().rider, null)
+    assert.equal(passenger, guest())
+  }
+  function flyToHospital() {
+    let f = state()
+    const a = guest()
     // The ferry legs have their own handling tests. Stage cruise and
     // landing, then actually invite the same passenger out of the cabin.
     Object.assign(pilot(), { mode: 'seated', focus: 0 })
+    if (job().rescue.call === 'cove') {
+      assert.equal(jobVia(f).x, dam.x)
+      assert.equal(jobSites()[jobSite(f)], hospital)
+      assert.match(jobHint(f, job()), /Sylvie over the dam to Riverside hospital/)
+      f.x = dam.x
+      assert.equal(jobVia(f), undefined)
+      assert.equal(jobHint(f, job()), 'Fly Sylvie to Riverside hospital')
+    } else assert.equal(jobVia(f), undefined)
     Object.assign(f, { x: hospital.x, y: hospital.y, z: 42, grounded: false, rpm: 1, lever: 0.58 })
     Object.assign(f.engine, { stage: 'running', turbine: 1 })
     tick(12)
     assert.ok(job().aboard)
+    reload()
+    f = state()
+    const passenger = f.rider.person
+    assert.equal(passenger.profile.id, a.profile.id)
+    assert.equal(f.rider.mode, 'riding')
+    assert.ok(!f.staff.includes(passenger))
     Object.assign(f, {
       x: hospital.x,
       y: hospital.y,
@@ -121,16 +165,313 @@ function route(day, start) {
     })
     Object.assign(f.engine, { stage: 'off', turbine: 0 })
     assert.equal(f.day.earnings, 0)
-    rearDoor()
-    assert.equal(f.rider, null)
-    assert.equal(a, guest())
+  }
+  function handover(motion) {
+    const first = guest().profile.name.split(' ')[0]
+    assert.equal(state().day.earnings, 0)
+    assert.equal(job().rescue.stage, 'escort')
+    assert.match(jobHint(state(), job()), new RegExp(first))
+    reload()
+    walk([[-82, 59], [-82, 55], [-85.91, 48.8], [-86, 42.57]], 0.32)
+    for (let i = 0; i < 1200 && job().rescue.stage === 'escort'; i++) tick(1)
+    assert.equal(job().rescue.stage, 'ward', JSON.stringify([guest().x, guest().y, guest().yaw, job().rescue.trail.length]))
+    reload()
+    assert.equal(rescueAction(state()), undefined)
+    walk([[-86, 40], [-86, 33.23], [-89.21, 32.94]], 0.29)
+    for (let i = 0; i < 900 && !rescueAction(state()); i++) tick(1)
+    assert.equal(state().rooms.name, 'Treatment')
+    assert.equal(guest().trip.inside, state().rooms.cut.lot)
+    assert.equal(rescueAction(state()), 'Hand over to Sal')
+    assert.equal(jobHint(state(), job()), 'Check ' + first + ' in with Sal')
+    assert.equal(state().day.earnings, 0)
+    use()
+    assert.equal(job().rescue.stage, 'treated')
+    reload()
+    tick(580)
+    reload()
+    assert.equal(state().day.earnings, order(job()).fare)
+    assert.equal(guest().trip.motion, 'cot')
+    assert.equal(guest().trip.action, order(job()).arrival)
+    const sal = state().staff.find(a => a.profile.id === 'sal')
+    assert.equal(sal.trip.motion, motion)
+    assert.match(sal.trip.action, new RegExp(first))
+    const pose = workingPose(guest(), state().time)
+    assert.equal(pose.foot(1).clearance > pose.foot(-1).clearance, motion === 'ankle')
   }
   tick(158)
-  return { state, pilot, guest, job, tick, place, walk, reload, use, airlift }
+  session.board('open')
+  if (state().day.radioAt !== undefined) tick(Math.ceil((state().day.radioAt - state().time) / dt) + 1)
+  assert.ok(session.board(state().day.jobs.findIndex(j => j.offer === 'radio')))
+  // Exercise switching to a regular fare with a rescue already active.
+  if (state().day.jobs.length > 1) assert.ok(session.board(0))
+  return { state, pilot, guest, job, tick, place, walk, reload, use, airlift, flyToHospital, handover }
 }
+
+test('a medical call uses the specified landing side, remembers the sheep and pays at Treatment', () => {
+  const pad = jobSites().find(s => s.name === 'South muster')
+  const { state, job, guest, pilot, place, walk, tick, use, reload, airlift, handover } = route(7, pad)
+  const f = state()
+  assert.equal(job().rescue.call, 'medevac')
+  assert.equal(job().rescue.id, 'joy')
+  assert.equal(f.day.selected, 0)
+  assert.deepEqual(guest().injury, { kind: 'arm', side: -1 })
+  assert.match(jobHint(f,job()), /South muster.*east side/)
+  f.memories = { joy: { helped: { shears: 6 }, heard: { 'after-shears.second': 6 } } }
+  place(pad.x + 3.8, pad.y + .26, pad.z, 0)
+  walk([[pad.x + 6.32, pad.y]], .3)
+  assert.equal(rescueAction(f), 'Lead Joy back')
+  tick(1, {}, { talk: 'open' })
+  assert.match(f.conversation.line, /poodle/)
+  tick(1, {}, { talk: 'leave' })
+  use()
+  assert.equal(f.day.selected, 2)
+  reload()
+  walk([[pad.x + 3.8, pad.y + .26]], .3)
+  for (let i = 0; i < 600 && near(guest(),pilot()) > 1.5; i++) tick(1)
+  airlift()
+  handover('sling')
+  assert.equal(state().day.selected, 0)
+  assert.equal(state().day.finished, null)
+  assert.equal(state().memories.joy.helped.gate, 7)
+})
+
+test('the low crossing guides the South cove approach without changing the landing site', () => {
+  const { state, job, pilot } = route(12, hospital)
+  const f = state()
+  pilot().mode = 'seated'
+  assert.equal(jobVia(f), undefined)
+  f.day.selected = 1
+  assert.equal(jobSites()[jobSite(f)].name, 'South cove')
+  assert.equal(jobVia(f).y, dam.y)
+  assert.match(jobHint(f, job()), /over the dam to South cove/)
+  f.x = dam.x
+  assert.equal(jobVia(f), undefined)
+  assert.match(jobHint(f, job()), /Land at South cove/)
+})
+
+for (const [practice, day, patient, injury, motion, path] of [
+  ['arm', 2, 'lucia', { kind: 'arm', side: 1 }, 'sling', [...campPaths[2], [628, -5.21]]],
+  // The tail boom extends over the first few metres of the path.
+  ['head', 12, 'sylvie', { kind: 'head' }, 'eyes', walks.at(-1).slice(1)],
+]) {
+  test(`${practice} rescue for ${patient} from the landing site to Treatment`, () => {
+    const start = practiceSession(practice).flight
+    const booking = start.day.jobs[start.day.selected]
+    const pad = jobSites().find(s => s.name === order(booking).from)
+    assert.equal(start.day.morning.number, day)
+    assert.equal(booking.rescue.id, patient)
+    assert.ok(near(start, pad) < .01)
+    const { state, pilot, guest, job, place, tick, walk, use, reload, airlift, handover } = route(day, pad)
+    state().day.selected = 1
+    if (practice === 'head')
+      state().memories = { sylvie: { helped: { tour: 3 }, heard: { 'after-tour.first': 3 } } }
+    place(start.pilot.x, start.pilot.y, start.pilot.z, start.pilot.yaw)
+    assert.deepEqual(guest().injury, injury)
+    assert.equal(guest().trip.motion, practice === 'arm' ? 'signal' : 'rest')
+    assert.equal(waypoint(state()).label, practice === 'arm' ? 'Pier' : 'Cabin')
+    walk(path)
+    reload()
+    const first = guest().profile.name.split(' ')[0]
+    assert.equal(waypoint(state()).label, first)
+    assert.equal(rescueAction(state()), 'Lead ' + first + ' back')
+    assert.equal(passengerAction(state()), undefined)
+    tick(1, {}, {talk:'open'})
+    assert.equal(state().conversation?.id, patient)
+    if (practice === 'arm') {
+      tick(1, {}, {talk:1})
+      tick(1, {}, {talk:0})
+      assert.match(state().conversation.line, /red float/)
+    } else assert.match(state().conversation.line, /flew over the dam/)
+    tick(1, {}, {talk:'leave'})
+    state().day.selected = 0
+    use()
+    assert.equal(state().day.selected, 1)
+    assert.equal(job().rescue.stage, 'guide')
+    if (practice === 'arm') assert.equal(waypoint(state()).label, 'Shore')
+    let top = 0
+    const check = () => { top = Math.max(top, guest().speed) }
+    const back = path.slice(0,-1).reverse()
+    walk([back.shift()], .51, {check})
+    reload()
+    walk([...back, [pad.x + 3.8, pad.y + .26]], .46, {check})
+    assert.ok(top <= paceLimit(injury) && top > .95 * paceLimit(injury))
+    assert.equal(waypoint(state()).label, 'Wait')
+    assert.equal(jobHint(state(), job()), 'Wait for ' + first + ' to catch up')
+    for (let i = 0; i < 2400 && near(guest(),pilot()) > 1.5; i++) tick(1)
+    assert.ok(near(guest(),pilot()) < 1.51, JSON.stringify([guest().x,guest().y,guest().z,job().rescue.trail[0]]))
+    assert.equal(waypoint(state()).label, 'Heli')
+    airlift()
+    handover(motion)
+    assert.deepEqual(guest().injury, injury)
+    assert.equal(state().day.selected, 0)
+    assert.equal(state().day.finished, null)
+    assert.equal(state().memories[patient].helped[job().id], day)
+    walk([[-91.52, 32.63]], .23)
+    tick(1, {}, {talk:'open'})
+    assert.equal(state().conversation?.id, patient)
+    if (practice === 'arm') assert.match(state().conversation.line, /red float/)
+    else assert.equal(state().conversation.choices[0].id, 'wallet')
+    tick(1, {}, {talk:'leave'})
+    assert.equal(state().day.earnings, order(job()).fare)
+  })
+
+  test(`carry ${patient} to a rear seat, resume in flight and deliver to the cot`, () => {
+    const start = practiceSession(practice).flight
+    const pad = jobSites().find(s => s.name === order(start.day.jobs[start.day.selected]).from)
+    const { state, pilot, guest, job, place, tick, walk, use, reload, flyToHospital } = route(day, pad)
+    place(start.pilot.x, start.pilot.y, start.pilot.z, start.pilot.yaw)
+    walk(path)
+    const first = guest().profile.name.split(' ')[0]
+    const side = practice === 'arm' ? -1 : 1
+    const carry = () => tick(1, {}, { carry: true })
+    assert.equal(liftHint(state(), false), 'G  Carry ' + first)
+    tick(1, {}, { inspecting: true, carry: true })
+    assert.equal(state().carry, null)
+    state().day.selected = 0
+    carry()
+    tick(63)
+    assert.equal(state().carry.move.kind, 'lift')
+    assert.equal(state().day.selected, 1)
+    reload()
+    tick(118)
+    assert.equal(state().carry.person, guest())
+    assert.equal(state().carry.move, undefined)
+    assert.equal(passengerAction(state()), undefined)
+    assert.equal(rescueHint(state(), true), 'RT / R2  Set ' + first + ' down')
+    if (practice === 'arm') {
+      assert.equal(waypoint(state()).label, 'Shore')
+      // The last few planks have no room for a seated patient.
+      place(628, fishingPier.end + 1, fishingPier.height)
+      carry()
+      assert.match(pilot().feedback, /level ground/)
+      assert.equal(state().carry.move, undefined)
+      tick(90, { y: 1, jump: true, drop: true }, { vehicle: true, talk: 'open' })
+      assert.equal(pilot().mode, 'walking')
+      assert.equal(pilot().travel.mode, 'ground')
+      assert.ok(pilot().speed > 1 && pilot().speed <= 1.951)
+      assert.ok(!state().conversation)
+      tick(30)
+      carry()
+      tick(53)
+      assert.equal(state().carry.move.kind, 'down')
+      reload()
+      tick(156)
+      const seat = { ...guest() }
+      assert.equal(state().carry, null)
+      assert.equal(rescueAction(state()), 'Carry ' + first)
+      reload()
+      tick(150)
+      assert.ok(near(guest(), seat) < .001)
+      use()
+      tick(176)
+      assert.equal(state().carry.person, guest())
+    }
+    reload()
+    const back = path.slice(0, -1).reverse()
+    if (side < 0) back.push([pad.x + 4, pad.y - 4], [pad.x - 4, pad.y - 4])
+    walk([...back, [pad.x + 3.8 * side, pad.y], [pad.x + 1.92 * side, pad.y + .8]], .63)
+    assert.match(rescueHint(state(), false), /E  Load/)
+    use()
+    tick(78)
+    assert.equal(state().carry.move.kind, 'load')
+    reload()
+    tick(165)
+    assert.equal(state().carry, null)
+    assert.equal(state().rider.side, side)
+    assert.equal(state().rider.assisted, true)
+    assert.equal(state().rider.mode, 'riding')
+    assert.equal(passengerAction(state()).label, 'Close rear door')
+    tick(1, {}, { action: true })
+    tick(130)
+    assert.equal(rearOpening(state(), side), 0)
+    assert.equal(state().rider.mode, 'riding')
+    assert.ok(!job().aboard)
+    flyToHospital()
+    const door = handleMark(state(), side)
+    place(door.x, door.y, 0, door.yaw)
+    assert.equal(passengerAction(state()).label, 'Lift out')
+    use()
+    tick(79)
+    assert.equal(state().carry.move.kind, 'out')
+    reload()
+    tick(160)
+    assert.equal(job().rescue.stage, 'escort')
+    assert.equal(waypoint(state()).label, 'Hospital')
+    assert.equal(state().day.earnings, 0)
+    walk([[hospital.x + 3 * side, 59], [hospital.x + 3 * side, 55], [-85.91, 48.8], [-86, 42.57],
+      [-86, 40], [-86, 33.23], [-89.21, 32.94]], .4)
+    assert.equal(state().rooms.name, 'Treatment')
+    assert.equal(rescueHint(state(), false), 'E  Hand over to Sal')
+    use()
+    tick(119)
+    assert.equal(state().carry.move.kind, 'cot')
+    assert.equal(state().day.earnings, 0)
+    reload()
+    tick(240)
+    assert.equal(state().carry, null)
+    assert.equal(state().rider, null)
+    assert.equal(job().rescue.stage, 'treated')
+    assert.equal(state().day.earnings, order(job()).fare)
+    reload()
+    tick(230)
+    assert.equal(state().day.earnings, order(job()).fare)
+    assert.equal(guest().trip.motion, 'cot')
+    assert.equal(guest().trip.action, order(job()).arrival)
+    assert.deepEqual(guest().injury, injury)
+    assert.equal(state().staff.find(a => a.profile.id === 'sal').trip.motion, motion)
+  })
+}
+
+test('the pilot can take over an invitation and a seated patient waits by an open door', () => {
+  const start = practiceSession('head').flight
+  const { state, pilot, job, guest, place, walk, tick, reload } = route(12, {
+    x: start.x, y: start.y, z: start.z, yaw: start.yaw,
+  })
+  // Use X at the latch. The old combined input can enter the cockpit here.
+  const use = () => tick(1, {}, { action: true })
+  const carry = () => tick(1, {}, { carry: true })
+  place(guest().x - 1.14, guest().y, guest().z)
+  use()
+  walk([[-1276,236], [start.x + 4, start.y + .3]], .34)
+  // Give the injured walker time to reach the pilot at their own pace.
+  for (let i = 0; i < 25 / dt && near(guest(), pilot()) > 1.42; i++) tick(1)
+  assert.equal(passengerAction(state())?.person, guest())
+  use()
+  assert.equal(state().rider.mode, 'coming')
+  carry()
+  tick(180)
+  assert.equal(state().rider, null)
+  assert.equal(state().carry.person, guest())
+  place(start.x + 2.81, start.y + .86, start.z, Math.PI / 2)
+  carry()
+  tick(180)
+  assert.equal(state().carry, null)
+  reload()
+  const seat = { ...guest() }
+  const door = handleMark(state(), 1)
+  place(door.x, door.y, start.z, door.yaw)
+  assert.equal(passengerAction(state()).label, 'Open rear door')
+  use()
+  tick(180)
+  assert.equal(rearOpening(state(), 1), 1)
+  walk([[seat.x - .8, seat.y]])
+  tick(240)
+  assert.ok(near(pilot(), seat) < 1)
+  assert.equal(state().rider, null)
+  assert.ok(near(guest(), seat) < .001)
+  assert.equal(rescueAction(state()), 'Carry Sylvie')
+  use()
+  tick(180)
+  use()
+  tick(240)
+  assert.equal(state().rider?.assisted, true)
+  assert.equal(job().rescue.stage, 'pickup')
+  assert.equal(state().day.earnings, 0)
+})
 
 test('a whistle gives a bearing, not a precise fix, and Lou walks the turns back to camp', () => {
   const { state, job, guest, walk, place, tick, use, reload, airlift } = route(5, camp)
+  assert.equal(guest().injury, undefined)
   const goal = () => waypoint(state())
   place(lastSeen.x, lastSeen.y)
   assert.equal(rescueAction(state()), 'Whistle')
@@ -154,6 +495,8 @@ test('a whistle gives a bearing, not a precise fix, and Lou walks the turns back
   walk(points)
   assert.equal(passengerAction(state()), undefined)
   assert.equal(rescueAction(state()), 'Lead Lou back')
+  tick(1, {}, { carry: true })
+  assert.equal(state().carry, null)
   use()
   assert.equal(job().rescue.stage, 'guide')
   walk(
@@ -312,8 +655,106 @@ test('the larger canyon clearing offers a route to the ledge and back across the
   assert.equal(waypoint(state()).label, 'Heli')
 })
 
+test('a winded Robin waits on the bridge to be carried the rest of the way', () => {
+  const { state, job, pilot, guest, place, walk, tick, use, reload } = route(10, landing)
+  const { x, y, half } = footbridge
+  place(shelf.x - 1.2, shelf.y, shelf.z)
+  tick(1, {}, { carry: true })
+  assert.equal(state().carry, null)
+  assert.equal(rescueAction(state()), 'Rig ropes with Robin')
+  use()
+  tick(245)
+  tick(540, { climb: -1 })
+  let warning = false
+  walk([[990, -58], [994, -50], [x, y - half], [x, y], [x, y + half]], .28, {
+    check: () => { if (jobHint(state(), job()).includes('for a rest')) warning = true },
+  })
+  tick(420)
+  assert.ok(warning)
+  assert.equal(waypoint(state()).label, 'Robin')
+  assert.match(jobHint(state(), job()), /can’t walk/)
+  const seat = { ...guest() }
+  assert.ok(seat.y > y - half && seat.y < y + half)
+  reload()
+  walk([[x, y], [x, seat.y + 1.24]], .34)
+  assert.ok(near(guest(), seat) < .001)
+  assert.equal(rescueAction(state()), 'Carry Robin')
+  use()
+  tick(170)
+  assert.equal(state().carry.person, guest())
+  assert.equal(waypoint(state()).y, y + half)
+  reload()
+  walk([[x, y + half], [997, 4]], .43)
+  assert.ok(near(pilot(), guest()) < .001)
+  assert.equal(waypoint(state()).label, 'Heli')
+})
+
+test('lead Robin straight to a rear door and press X before Robin catches up', () => {
+  const { state, job, guest, pilot, walk, place, tick, use, reload } = route(10, northBank)
+  place(shelf.x - 1.2, shelf.y, shelf.z)
+  use()
+  tick(245)
+  tick(540, { climb: -1 })
+  assert.equal(job().rescue.stage, 'guide')
+  const mark = handleMark(state(), 1)
+  walk([[992.87, -65], [993, -62], [993, -59]], .36)
+  walk([[mark.x, mark.y]], .33)
+  assert.ok(near(pilot(), guest()) > 2.2)
+  assert.equal(state().rider, null)
+  assert.equal(passengerAction(state()).label, 'Open rear door')
+  assert.match(jobHint(state(), job()), /Open the rear door/)
+  tick(1, {}, { action: true })
+  tick(85)
+  assert.equal(rearOpening(state(), 1), 1)
+  assert.equal(passengerAction(state()).label, 'Close rear door')
+  reload()
+  tick(510)
+  assert.equal(state().rider?.mode, 'riding')
+  assert.equal(state().rider.person.profile.id, job().rescue.id)
+  assert.equal(state().rider.side, 1)
+  assert.equal(rearOpening(state(), -1), 0)
+  tick(1, {}, { action: true })
+  tick(80)
+  assert.equal(rearOpening(state(), 1), 0)
+  assert.equal(state().rider.mode, 'riding')
+  assert.equal(state().day.earnings, 0)
+})
+
+test('X closes the door after helping Robin into the seat without lifting Robin back out', () => {
+  const { state, guest, job, walk, place, tick, use } = route(10, northBank)
+  place(shelf.x - 1.2, shelf.y, shelf.z)
+  use()
+  tick(245)
+  tick(540, { climb: -1 })
+  assert.equal(job().rescue.stage, 'guide')
+  const robin = guest()
+  place(robin.x + 1, robin.y, robin.z, Math.PI)
+  tick(1, {}, { carry: true })
+  tick(205)
+  assert.equal(state().carry?.person.profile.id, job().rescue.id)
+  const mark = handleMark(state(), 1)
+  walk([[992.87, -65], [993, -62], [993, -59], [mark.x, mark.y]], .33)
+  const pressX = () => tick(1, {}, { action: true })
+  pressX()
+  tick(285)
+  assert.equal(state().rider?.assisted, true)
+  assert.equal(rearOpening(state(), 1), 1)
+  assert.equal(passengerAction(state()).label, 'Close rear door')
+  pressX()
+  tick(200)
+  assert.equal(rearOpening(state(), 1), 0)
+  assert.equal(state().rider?.person, robin)
+  assert.equal(state().carry, null)
+  pressX()
+  tick(285)
+  assert.equal(rearOpening(state(), 1), 1)
+  assert.equal(state().rider, null)
+  assert.equal(state().carry?.person, robin)
+})
+
 test('climb, rig two real lines, brake, haul, resume in midair and walk Robin into Treatment', () => {
-  const { state, job, guest, pilot, walk, place, tick, use, reload, airlift } = route(10, northBank)
+  const { state, job, guest, pilot, walk, place, tick, use, reload, airlift, handover } = route(10, northBank)
+  assert.deepEqual(guest().injury, { kind: 'leg', side: 1 })
   place(990, -65.2, 5)
   assert.equal(rescueAction(state()), undefined)
   assert.equal(passengerAction(state()), undefined)
@@ -330,6 +771,8 @@ test('climb, rig two real lines, brake, haul, resume in midair and walk Robin in
   walk([[shelf.x - 1.2, shelf.y]], 0.31)
   assert.equal(rescueAction(state()), 'Rig ropes with Robin')
   use()
+  assert.equal(waypoint(state()).label, 'Robin')
+  assert.match(jobHint(state(), job()), /both ropes/)
   tick(220)
   assert.equal(job().rescue.stage, 'descent')
   assert.equal(pilot().travel.mode, 'abseil')
@@ -338,6 +781,8 @@ test('climb, rig two real lines, brake, haul, resume in midair and walk Robin in
   const height = pilot().z
   assert.ok(height > 8 && height < 13)
   assert.ok(guest().z - height > 0.18)
+  assert.equal(waypoint(state()).z, guest().z)
+  assert.ok(rescueHint(state(), false).endsWith(Math.ceil(guest().z - northBank.z) + ' m to go'))
   assert.ok(pilot().travel.lifeline)
   reload()
   tick(67, { jump: true, drop: true })
@@ -359,47 +804,16 @@ test('climb, rig two real lines, brake, haul, resume in midair and walk Robin in
     ],
     0.36,
   )
-  tick(196)
+  tick(256)
+  // On the open bank she can stand clear of the pilot's shoulder,
+  // without stepping into the aircraft or out of invitation range.
+  assert.ok(guest().x > pilot().x + .65)
+  assert.ok(near(pilot(), guest()) < 1.5)
+  const waiting = { x: guest().x, y: guest().y, z: guest().z }
+  tick(120)
+  assert.ok(near(guest(), waiting) < .02)
   airlift()
-  assert.equal(state().day.earnings, 0)
-  assert.equal(job().rescue.stage, 'escort')
-  reload()
-  walk(
-    [
-      [-82, 59],
-      [-82, 55],
-      [-85.91, 48.8],
-      [-86, 42.57],
-    ],
-    0.32,
-  )
-  tick(160)
-  assert.equal(
-    job().rescue.stage,
-    'ward',
-    JSON.stringify([guest().x, guest().y, guest().yaw, job().rescue.trail.length]),
-  )
-  reload()
-  assert.equal(rescueAction(state()), undefined)
-  walk(
-    [
-      [-86, 40],
-      [-86, 33.23],
-      [-89.21, 32.94],
-    ],
-    0.29,
-  )
-  tick(505)
-  assert.equal(state().rooms.name, 'Treatment')
-  assert.equal(guest().trip.inside, state().rooms.cut.lot)
-  assert.equal(rescueAction(state()), 'Hand over to Sal')
-  assert.equal(state().day.earnings, 0)
-  use()
-  tick(286)
-  reload()
-  assert.equal(state().day.earnings, order(job()).fare)
-  assert.equal(guest().trip.motion, 'cot')
-  assert.equal(state().staff.find((a) => a.profile.id === 'sal').trip.motion, 'ankle')
+  handover('ankle')
   walk(
     [
       [-86, 32.9],

@@ -4,6 +4,7 @@ import type { Flight } from './flight.ts'
 import { ease } from './gait.ts'
 import { footing } from './traversal.ts'
 import { deliverySurface } from './consignments.ts'
+import { order } from './jobs.ts'
 
 type Action = 'pack' | 'take' | 'pick' | 'put' | 'load' | 'unload'
 type Transfer = {
@@ -19,7 +20,7 @@ type Transfer = {
 // The grips sit at the same span on all parcels. Their shells
 // change, but the pick, stow and set-down all use the same hand targets.
 export const parcels = {
-  relay: { name: 'yellow case', label: 'Relay', color: 0xffc43a },
+  relay: { name: 'yellow case', label: 'Case', color: 0xffc43a },
   filters: { name: 'filter carton', label: 'Filters', color: 0x4c9bb4 },
   bolts: { name: 'bolt kit', label: 'Bolts', color: 0x48a99e },
   shears: { name: 'toolbox', label: 'Tools', color: 0xdb5536 },
@@ -44,9 +45,12 @@ export function medicalBag(start = { x: 0, y: 0, z: 0 }) {
 export function bagAction(f: Flight): Action | undefined {
   const p = f.pilot,
     bag = f.kit
-  if (p.mode !== 'walking' || p.travel.mode !== 'ground' || bag.transfer || bag.delivered) return
+  if (f.carry || p.mode !== 'walking' || p.travel.mode !== 'ground' || bag.transfer || bag.delivered) return
   if (bag.place === 'ground') {
     if (bag.shelf && !f.rooms?.contains(bag.x,bag.y,bag.z)) return
+    // A parcel offered by radio shares this slot with the spare medical
+    // bag. Keep the slot free until the pilot accepts the delivery.
+    if (f.day?.jobs.some(job => job.offer && order(job).kind === 'freight')) return
     if (Math.abs(p.z - bag.z) < 0.24 && Math.hypot(bag.x - p.x, bag.y - p.y) < 1.42) return 'pick'
     return
   }
@@ -134,8 +138,10 @@ export function sliderOpen(bag: Flight['kit']) {
   return t && throughDoor(t) ? 0.86 * ease((t.time - 0.15) / 0.38) * ease((1.71 - t.time) / 0.38) : 0
 }
 
-// A packed kit weighs a quarter of one passenger. The collective mark
-// and actual lift use the same weight, independently of occupied seats.
+// The kit and Daisy each weigh a quarter of one passenger. The
+// collective mark and actual lift use the same load, including a
+// cockpit companion when a paying passenger occupies the back.
 export const payload = (f: Flight, passengers: number) =>
   Math.max(0, passengers, Number(f.rider?.mode === 'riding' && !f.rider.truck)) +
-  (f.kit.place === 'aboard' ? 0.25 : 0)
+  (f.kit.place === 'aboard' ? 0.25 : 0) +
+  (f.daisy?.ride?.kind === 'aircraft' && f.daisy.ride.stage === 'riding' ? 0.25 : 0)

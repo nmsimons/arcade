@@ -1,15 +1,39 @@
 import type { Flight, Point } from './flight.ts'
 import type { BoardingPose } from './crew.ts'
-import type { Mesh } from './geometry.ts'
+import { Mesh } from './geometry.ts'
 import { pilotPose } from './footwork.ts'
 import { ease } from './gait.ts'
+import type { Injury } from './injury.ts'
+import { watchPose } from './watchChange.ts'
+import { rockPose } from './climbingTrip.ts'
+import { seatedPose } from './chairs.ts'
+import { offerPaw } from './stanley.ts'
 
 type Actor = Flight['staff'][number]
-export type HandProp = 'map'|'clipboard'|'mug'|'glasses'|'radio'|'ratchet'
+export type HandProp = 'map'|'clipboard'|'mug'|'sandwich'|'glasses'|'radio'|'ratchet'|'letter'|'coil'|'camera'
+
+// The examiner's hand and the seated patient's gaze share one rhythm.
+const eyeTest = (t: number) => Math.sin(1.62*t)
+
+// Both the assisted transfer and the examination end up on the same
+// mattress edge. A walking patient starts from a mark in the aisle.
+export const cotEdge = -.58
+export function cotSeat(injury?: Injury, hipX = 0) {
+  const sore = injury?.kind === 'leg' ? injury.side : 0
+  return {
+    hipX, hips: .925, duck: .14, reach: 0, kneeOut: .17, look: -.37,
+    hand: s => s === sore ? [hipX + .393,.162*s,1.022] : [hipX - .09,.226*s,.87],
+    foot: s => ({ x: hipX + (s === sore ? .588 : .366), y:.157*s, yaw:.094*s, pitch:-.17, clearance: s === sore ? .475 : .408 }),
+  } satisfies BoardingPose
+}
 
 // Work is a hand target in the same shoulder frame as a climb. Glance
 // before the next reach, pause to inspect, move on to the next part.
-export function workingPose(a:Actor, clock:number): BoardingPose {
+function taskPose(a:Actor, clock:number): BoardingPose {
+  if (a.trip?.climbing) {
+    const j=a.trip
+    return j.path[j.next-1].climb==='ladder' ? watchPose(a,j) : rockPose(j)??pilotPose(a)
+  }
   const pose:BoardingPose=pilotPose(a)
   const j=a.trip
   if (!j?.motion || j.wait<=0) return pose
@@ -29,25 +53,48 @@ export function workingPose(a:Actor, clock:number): BoardingPose {
   pose.gripWeight=()=>strength
   switch (j.motion) {
     case 'cot': {
-      // Turn first, sit onto the edge of the mattress, ease the sore
-      // foot out towards Sal and steady the body with the other hand.
+      // Only an injured leg is extended towards Sal. With a sling or
+      // head dressing, sit squarely and brace with the free hand.
       const sit=ease((j.elapsed-.61)/.71)
       if (!sit) return pilotPose(a)
-      pose.hipX=-.58*sit
-      pose.hips=.971-.069*sit-.055*Math.sin(sit*Math.PI)
-      pose.duck=.43*Math.sin(sit*Math.PI)+(.14+.045*check)*sit
-      pose.look=-.37*sit
-      pose.kneeOut=.4*sit
-      pose.twist=-.093*sit
+      const sore = a.injury?.kind === 'leg' ? a.injury.side : 0
+      const end = cotSeat(a.injury, cotEdge)
+      pose.shift = (pose.gait?.shift ?? 0)*(1-sit)
+      pose.hipX=end.hipX*sit
+      pose.hips=(pose.gait?.height ?? .971)*(1-sit)+end.hips*sit-.055*Math.sin(sit*Math.PI)
+      pose.duck=.43*Math.sin(sit*Math.PI)+(end.duck+.045*check)*sit
+      pose.look=end.look*sit
+      if (a.injury?.kind === 'head') {
+        const watch=ease((j.elapsed-1.52)/.7)
+        pose.look=.42*watch
+        pose.glance=(.44-.18*eyeTest(clock-.14))*watch
+      }
+      pose.kneeOut=end.kneeOut*sit
+      pose.twist=-.093*sore*sit
       pose.gripWeight=()=>sit
-      pose.hand = side=>side<0 ? [-.67,-.226,.84] : [-.187,.162,1.022]
+      pose.hand = end.hand
+      const pastime=j.recovery?.motion
+      if(pastime) {
+        pose.glance=.12*weight
+        pose.look=-.14-.22*attention
+        const free = a.injury?.kind==='head' ? 1 : a.injury?.kind==='arm' ? -a.injury.side : -1
+        if(pastime==='letter'||pastime==='list'||pastime==='eat'){
+          pose.prop=pastime==='eat'?'sandwich':pastime==='list'?'clipboard':'letter'
+          pose.propSide=free
+          const sip = pastime==='eat' ? ease(1.8*Math.sin(phase*.51)-.57) : 0
+          pose.hand = side => side===free ?
+            [cotEdge+.382-.18*sip,(.128-.04*sip)*free,1.16+.047*weight+.265*sip] :
+            pastime==='list' ? [cotEdge+.31+.027*check,(.07+.048*Math.sin(phase*4.7))*side,1.22+.047*weight] : end.hand(side)
+        }
+      }
       const feet=pose.foot!
       pose.foot=side=>{
         const start=feet(side)
+        const foot=end.foot(side)
         return {
-          x:start.x*(1-sit)+(side<0?-.214:.008)*sit,
-          y:start.y*(1-sit)+side*.157*sit, pitch:-.17*sit,
-          clearance:start.clearance*(1-sit)+(side<0?.23+.013*weight:.36)*sit, yaw:.094*side*sit
+          x:start.x*(1-sit)+foot.x*sit,
+          y:start.y*(1-sit)+foot.y*sit, pitch:start.pitch*(1-sit)+foot.pitch*sit,
+          clearance:start.clearance*(1-sit)+(foot.clearance+(side === sore ? 0 : .013*weight))*sit, yaw:foot.yaw*sit
         }
       }
       break
@@ -62,6 +109,19 @@ export function workingPose(a:Actor, clock:number): BoardingPose {
       pose.foot=side=>({x:side*.279*strength,y:side*.171,pitch:side<0?-.66*strength:0,clearance:0,yaw:side*.18})
       break
     }
+    case 'sling': {
+      pose.duck=(.43+.07*attention)*strength
+      pose.look=-.32*strength
+      pose.hand=side=>side<0 ? [.65+.018*weight,-.11,1.09] : [.71,.038,1.18+.025*check]
+      break
+    }
+    case 'eyes': {
+      // Stay upright and give the seated patient a moving point to follow.
+      pose.duck=.08*strength
+      pose.look=-.055*strength
+      pose.hand=side=>side>0 ? [.553,.06+.21*eyeTest(clock),1.56+.042*check] : [.18,-.16,1.03]
+      break
+    }
     case 'rest': {
       pose.shift=(.06+.01*weight)*strength
       pose.duck=.071+.036*attention
@@ -69,13 +129,112 @@ export function workingPose(a:Actor, clock:number): BoardingPose {
       pose.hand = side=>side<0 ? [.23,-.09,1.04] : [.24,-.03,1.06]
       break
     }
+    case 'camp':
+    case 'paw':
+    case 'kneel': {
+      // Lower onto the right knee to reach a coupling. At camp the
+      // right boot goes forward instead, with a hand braced on the rock.
+      const paw=j.motion==='paw'
+      const fix=j.motion!=='camp'
+      const down=ease((j.elapsed-.28)/.97)*ease(j.wait/.97)
+      const pull=attention*(.53+.47*Math.cos(phase*5.12))
+      const floor=fix?.51:.165
+      const lean=Math.sin(down*Math.PI)
+      const sleep=j.period==='evening'&& !fix
+      const nod=sleep?.43+.082*weight:.16*attention
+      pose.hips=(pose.gait?.height??.956)*(1-down)+floor*down
+      pose.hipX=(fix?-.035:-.145)*down
+      pose.duck=down*(fix?.65+.27*pull:.044+nod*.44)+.52*lean
+      pose.look=down*(fix?-.33+.09*check:-nod)
+      pose.shift=down*(fix?.024+.013*pull:.018*weight)
+      pose.kneeOut=down*(fix?.078:.25)
+      pose.twist=down*(fix?.104*check-.09:.087*weight)
+      const feet=pose.foot!
+      pose.foot=side=>{
+        const foot=feet(side)
+        const right=side>0
+        const step=fix?(right?-.66:.38):(right?.796:.247)
+        const pitch=right?(fix?-1.21:.76):0
+        const x=foot.x+(step-foot.x)*down
+        const y=foot.y+(.181*side-foot.y)*down
+        const lift=(right?.136:.069)*lean
+        const z=a.floor(a.x+x*Math.cos(a.yaw)-y*Math.sin(a.yaw),a.y+y*Math.cos(a.yaw)+x*Math.sin(a.yaw))-a.z
+        return {x,y,yaw:foot.yaw*(1-down)+side*down*(fix?.06:.21),pitch:foot.pitch*(1-down)+pitch*down,
+          clearance:lift+foot.clearance*(1-down)+Math.max(-.15,Math.min(.15,z))*down}
+      }
+      pose.gripWeight=()=>down
+      if(fix&&!paw)pose.prop='ratchet'
+      pose.hand=side=>{
+        const lift=.69*(1-down)
+        if(paw){
+          const shake=offerPaw(j)
+          return side>0?[.534+.037*shake,.119,.519-.148*shake+lift]:[.542+.071*check,-.076,.783+.038*weight+lift]
+        }
+        if(fix)return side<0?[.54+.066*pull,-.087,.606-.161*pull+lift]:[.483,.146,.616+.045*check+lift]
+        return side<0?[.22,-.187,.518+.024*weight+lift]:[-.392,.27,.078+lift]
+      }
+      break
+    }
     case 'signal': {
       const wave = ease(.68+Math.sin(phase*.94))
-      pose.gripWeight = side=>side>0 ? strength*wave : 0
+      const free = a.injury?.kind === 'arm' ? -a.injury.side : 1
+      pose.gripWeight = side=>side===free ? strength*wave : 0
+      if (a.injury?.kind === 'leg') pose.shift = pose.gait?.shift
       pose.look = .23*wave-.08
-      pose.twist = -.17*wave
+      pose.twist = -.17*free*wave
       pose.duck = .04+.05*check
-      pose.hand = ()=>[.16+.08*check,.34+.25*Math.sin(t*6.5),2.01+.065*Math.cos(t*12.99)]
+      pose.hand = ()=>[.16+.08*check,free*(.34+.25*Math.sin(t*6.5)),2.01+.065*Math.cos(t*12.99)]
+      break
+    }
+    case 'photo': {
+      // Check the back of the camera, frame the shot, settle the
+      // elbows and press the shutter once before lowering it again.
+      const frame=(phase*.135)%1, up=ease((frame-.12)/.12)*ease((.76-frame)/.11)
+      const press = ease((frame-.51)/.035)*ease((.58-frame)/.035)
+      pose.prop='camera'
+      pose.duck=(.14-.108*up)*strength
+      pose.look=(-.42+.395*up)*strength
+      pose.twist=(.15*check-.09)*strength
+      pose.glance=(1-up)*.14*weight*strength
+      pose.hand=side=>[.397-.166*up,side*.106,1.19+.395*up+.053*weight*(1-up)-(side>0?.025*press:0)]
+      break
+    }
+    case 'coil': {
+      // The left hand carries the weight of the coil. Pull a length
+      // out and bring the right hand back to lay it over the bundle.
+      const t=phase*3.15, draw=.5-.5*Math.cos(t)
+      pose.prop='coil'
+      pose.duck=(.105+.064*draw)*strength
+      pose.look=(-.24-.155*draw)*strength
+      pose.twist=(.16*draw-.07)*strength
+      pose.hand=side=>side<0 ? [.37,-.138-.065*draw,1.205+.036*weight] :
+        [.39+.048*Math.sin(t),.045+.42*draw,1.185-.22*Math.sin(t)+.036*weight]
+      break
+    }
+    case 'letter': {
+      const height=1.21+.082*attention+.028*weight
+      pose.prop='letter'
+      pose.look=(-.31-.135*attention)*strength
+      pose.hand=side=>[.36+.017*weight,side*.104,height+side*.015*check]
+      break
+    }
+    case 'look': {
+      const shade=ease(.65+1.35*Math.cos(.53*phase))
+      pose.gripWeight=side=>side>0?shade*strength:0
+      pose.glance=.32*weight*strength
+      pose.look=(.094+.175*check)*strength
+      pose.twist=.22*weight*strength
+      pose.duck=.042*strength
+      pose.hand=()=>[.224,.102+.064*weight,1.709+.028*check]
+      break
+    }
+    case 'talk': {
+      const explain=ease(.45+1.55*Math.sin(phase*1.24))
+      pose.look=(-.058+.072*Math.sin(phase*3.6))*strength
+      pose.duck=(.081-.049*explain)*strength
+      pose.glance=.064*check*strength
+      pose.gripWeight=side=>(side>0?explain:attention*.63)*strength
+      pose.hand=side=>[.334+.115*weight,(.218+.085*check)*side,1.19+.115*Math.sin(phase*3.32+side)]
       break
     }
     case 'list':
@@ -111,11 +270,13 @@ export function workingPose(a:Actor, clock:number): BoardingPose {
     }
     case 'pour':
     case 'eat': {
+      const bite=j.motion==='eat'
       const sip=ease(1.8*Math.sin(phase*.51)-.57)
-      pose.look=(.11*sip-.18)*strength
-      pose.prop='mug'
-      pose.gripWeight=side=>side<0?strength:0
-      pose.hand=()=>[.312-.092*sip,-.194+.109*sip,1.11+.355*sip+.019*weight]
+      pose.look=((bite?-.085:.15)*sip-.12)*strength
+      pose.prop=bite?'sandwich':'mug'
+      pose.gripWeight=side=>side<0||j.path[j.next-1].chair?strength:0
+      pose.hand=side=>side>0?[.448,.179+.06*check,1.16]:
+        [.33-.093*sip,-.194+.109*sip,1.19+.291*sip+.019*weight]
       break
     }
     case 'watch': {
@@ -139,15 +300,80 @@ export function workingPose(a:Actor, clock:number): BoardingPose {
   return pose
 }
 
+// Keep the clipboard or mug in the left hand. Look up first, then let
+// the free hand punctuate a reply and settle while the pilot is reading.
+export function workingPose(a:Actor, clock:number, spoken?:number): BoardingPose {
+  const pose = taskPose(a,clock)
+  const j=a.trip
+  const stop=j?.wait && j.path[j.next-1]
+  if(j && stop && (stop.chair || j.motion==='camp' || j.motion==='kneel' || j.motion==='paw')){
+    if(stop.chair)seatedPose(pose,j,stop)
+    const angle=j.gaze??((j.facing??a.yaw)-a.yaw)
+    const glance=Math.atan2(Math.sin(angle),Math.cos(angle))
+    const weight=j.gaze===undefined?1:ease(a.attention)
+    pose.glance=(pose.glance??0)+weight*Math.max(-.78,Math.min(.78,glance))
+    pose.twist=(pose.twist??0)+weight*Math.max(-.24,Math.min(.24,glance*.31))
+    if(a.attention)pose.look=.14
+    return pose
+  }
+  if (!a.attention) return pose
+  const focus = ease(a.attention)
+  const t = spoken === undefined ? 2 : clock-spoken
+  const phase = clock*1.46 + a.index*2.13
+  const nod = ease(t/.18)*ease((.5-t)/.32)
+  const lift = ease((t-.12)/.32)*ease((1.29-t)/.68)
+  const mix = (from = 0, to = 0) => from + (to-from)*focus
+  pose.glance = mix(pose.glance,.047*Math.cos(phase))
+  pose.look = mix(pose.look,.079-.158*nod+.023*Math.sin(phase*1.33))
+  if (a.trip?.motion === 'cot') return pose
+  pose.duck = mix(pose.duck,.024+.069*nod)
+  if (!a.injury) pose.shift = mix(pose.shift,.028*Math.sin(phase*.6)-.018*lift)
+  pose.twist = mix(pose.twist,.04*Math.cos(phase*.6)-.129*lift)
+  const hand = pose.hand, grip = pose.gripWeight
+  pose.elbowDown = mix(pose.elbowDown,.7)
+  pose.gripWeight = side => mix(hand ? grip?.(side) ?? 1 : 0, side<0 ? (pose.prop ? 1 : 0) : .13+.87*lift)
+  pose.hand = side => {
+    const start = hand?.(side) ?? [.14,.29*side,.92]
+    const hold = side<0 && pose.prop
+    return [mix(start[0],hold ? .26 : .12+.28*lift), mix(start[1],hold ? -.25 : (.29+.12*lift)*side),
+      mix(start[2],hold ? 1+.013*Math.cos(phase) : .92+(.36+.06*Math.sin(phase))*lift)]
+  }
+  return pose
+}
+
 // Attach props to the solved glove so even the last centimetre of reach
 // follows the arm through a turn or a change of stance.
-export function drawProp(m:Mesh,prop:HandProp,at:Point,place:(x:number,y:number,z:number)=>Point) {
-  m.transform=([x,y,z])=>place(x+at[0],y+at[1],z+at[2])
+const props = new Map<HandProp,Mesh>()
+export function drawProp(m:Mesh,prop:HandProp,at:Point,place:(x:number,y:number,z:number)=>Point,side=-1) {
+  const shift = side<0 ? 0 : prop==='mug'||prop==='sandwich' ? .146 : .218
+  m.transform=([x,y,z])=>place(x+at[0],y+at[1]-shift,z+at[2])
+  if(!props.has(prop))props.set(prop,buildProp(prop))
+  m.stamp(props.get(prop)!)
+}
+function buildProp(prop:HandProp) {
+  const m=new Mesh()
   switch(prop){
+    case 'camera':
+      m.box(-.047,.005,-.046,.104,.202,.131,0x283c48)
+      m.tube([.049,.105,.017],[.132,.105,.017],.061,0x192d39,8)
+      m.tube([.13,.105,.017],[.136,.105,.017],.041,0x6bafbe,8)
+      m.box(-.038,.014,.083,.087,.184,.012,0xb6bab2)
+      break
+    case 'coil': {
+      const loop=(i:number):Point=>[.025*Math.sin(i),.135*Math.sin(i*Math.PI/5),.204*(Math.cos(i*Math.PI/5)-1)]
+      for(let i=0;i<10;i++)m.tube(loop(i),loop(i+1),.04,0xf2ad32,5)
+      m.box(-.03,-.078,-.049,.093,.156,.094,0x39858c)
+      break
+    }
+    case 'letter':
+      m.transform=([x,y,z])=>[.59*x-.81*z,y,.81*x+.59*z]
+      m.box(-.084,-.006,0,.172,.226,.011,0xffefc3)
+      m.box(.015,.135,.011,.054,.071,.006,0x638a9b)
+      break
     case 'map':
     case 'clipboard': {
       const map=prop==='map', width=map?.299:.233
-      m.transform=([x,y,z])=>place(at[0]+.745*x-.667*z,at[1]+y,at[2]+.667*x+.745*z)
+      m.transform=([x,y,z])=>[.745*x-.667*z,y,.667*x+.745*z]
       m.box(-.12,.015,-.015,.282,width,.022,map?0xffebc1:0x965437)
       if(map) {
         m.box(-.12,width*.54,.006,.28,.018,.005,0x59a8a3)
@@ -170,9 +396,15 @@ export function drawProp(m:Mesh,prop:HandProp,at:Point,place:(x:number,y:number,
       m.cone(0,.073,-.048,.058,.065,.128,0xf6ddb7,8)
       m.cone(0,.073,.08,.046,.045,.006,0x6a432f,8)
       break
+    case 'sandwich':
+      m.box(-.052,.012,-.024,.138,.135,.037,0xe9a85a)
+      m.box(-.059,.009,.012,.148,.142,.029,0x93af49)
+      m.box(-.052,.012,.041,.138,.135,.043,0xffda91)
+      break
     case 'ratchet':
       m.box(-.089,-.018,.012,.241,.037,.032,0x99b4bc)
       m.box(.119,-.032,-.08,.065,.066,.123,0x66848b)
       break
   }
+  return m
 }

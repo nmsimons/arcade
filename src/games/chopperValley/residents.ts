@@ -33,8 +33,8 @@ export type Profile = {
 
 // Occupation, address, uniform and first errand stay together. A shared
 // work truck has one bay, even when two people have keys.
-function person(id:string,name:string,home:Address,job:string,work:Address,
-  outfit:Outfit,jacket:number,morning:()=>Point[],car?:VehicleId,boat?:BoatId):Profile {
+function person<I extends string>(id:I,name:string,home:Address,job:string,work:Address,
+  outfit:Outfit,jacket:number,morning:()=>Point[],car?:VehicleId,boat?:BoatId):Profile & { id: I } {
   return {id,name,home,job,work,outfit,jacket,car,boat,morning,visitor:outfit==='hiker'}
 }
 const task = (action:string,face:number,motion:Motion,seconds=Infinity):Task=>[action,seconds,face,motion]
@@ -165,3 +165,5 @@ export const people = [
   person('june','June Park',{...town.bakery,level:1,room:'Bedroom'},'Baker',town.bakery,'local',0x328d8b,
    ()=>shift(town.bakery,[2.8,1.4,west,'Serving breakfast','serve',114],[2.85,-3.89,north,'Checking the ovens','work'])),
 ]
+
+export type ResidentId = (typeof people)[number]['id']

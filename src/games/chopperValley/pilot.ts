@@ -1,20 +1,26 @@
 import { attachTether } from './tether.ts'
+import { converse, startConversation } from './conversation.ts'
 import { collapseTime } from './parachute.ts'
 import { fromPump, handleHose, reach } from './hose.ts'
 import { helpHiker } from './rescue.ts'
+import { paceLimit } from './injury.ts'
 import { traceLine } from './abseil.ts'
 import { outdoorPose } from './traversalPose.ts'
 import { moveRopes } from './swing.ts'
 import { wetSteps } from './swim.ts'
 import { scramble, faceSlope } from './scramble.ts'
 import { attach, atLine, catchHoist, releaseLine, rig, rappel, type Rappel } from './rappel.ts'
-import { assistPassenger, handlePassenger, updatePassenger } from './passenger.ts'
-import { updateTruck } from './pickup.ts'
+import { tendSlider, handlePassenger, updatePassenger } from './passenger.ts'
+import { greetDaisy } from './daisy.ts'
+import { boardingClock, boardingDog, jumpDown } from './dogRide.ts'
+import { canExit, nearTruck, truckStep, updateTruck } from './pickup.ts'
+import { passingTraffic } from './traffic.ts'
 import { bagAction, startTransfer, transferDuration } from './supplies.ts'
 import type { Flight, Controls } from './flight.ts'
-import { clearSolids, pilotPassage } from './pilotClearance.ts'
+import { carryRadius, clearSolids, holdingPatient, pilotPassage } from './pilotClearance.ts'
+import { footbridge } from './footbridge.ts'
 import { displayDepth, nearbyPost, nearbyTrees, verandaCorner } from './valley.ts'
-import { checkStride, footing, stepOff, strideRoom, trunkClearance, traversal, traverse } from './traversal.ts'
+import { checkStride, footing, recoverFooting, stepOff, strideRoom, trunkClearance, traversal, traverse } from './traversal.ts'
 import { cross } from './boarding.ts'
 import { ease } from './gait.ts'
 import {
@@ -103,6 +109,7 @@ function stepAround(
   dt: number,
 ): { vx: number; vy: number; brush?: Brush; nearestGap: number } {
   const p = f.pilot
+  const patient = holdingPatient(f)
   let brush: Brush | undefined
   let nearestGap = Infinity
   function avoid(x: number, y: number, clearance: number, radius: number) {
@@ -146,13 +153,15 @@ function stepAround(
       dy = p.y - y
     const u = Math.max(min, Math.min(max, dx * c + dy * s))
     const v = Math.max(-width, Math.min(width, dy * c - dx * s))
-    avoid(x + u * c - v * s, y + u * s + v * c, 0.434, 0)
+    avoid(x + u * c - v * s, y + u * s + v * c, patient ? carryRadius + .04 : .434, 0)
   }
   if (!f.rooms?.cut) {
     if (!p.rappel && Math.abs(p.x - f.x) < 9 && Math.abs(p.y - f.y) < 9) {
       const c = Math.cos(f.yaw),
         s = Math.sin(f.yaw)
-      hull(f.x, f.y, c, s, f.aircraft.aft, f.aircraft.nose, 1)
+      // The slider comes out before it runs aft. Keep the full sweep
+      // clear, even during an approach from behind the aircraft.
+      hull(f.x, f.y, c, s, patient ? -3 : f.aircraft.aft, f.aircraft.nose, patient ? 1.15 : 1)
       hull(f.x, f.y, c, s, f.aircraft.tail - 0.35, f.aircraft.aft + 0.02, 0.491)
     }
     const q = f.cargo
@@ -163,16 +172,41 @@ function stepAround(
   }
   if (!f.rooms?.cut && p.mode === 'walking') {
     const corner = !f.region && p.z < 0.36 && verandaCorner(p.x, p.y)
-    if (corner) avoid(corner.x, corner.y, 0.579, 0)
+    if (corner) avoid(corner.x, corner.y, patient ? carryRadius + .14 : .579, 0)
     const post = !f.region && nearbyPost(p.x, p.y, p.z, f.training)
-    if (post) avoid(post.x, post.y, 0.591 + post.w, post.w + 0.112)
+    if (post) {
+      // Mooring posts end below the cradle. Allow for the swinging
+      // boots there. A shoulder-sized margin overlaps the opposite
+      // post's margin and steers the pilot from side to side.
+      const clearance = post.h - p.z <= .45 ? .82 : carryRadius + .112
+      avoid(post.x, post.y, (patient ? clearance : .591) + post.w, post.w + .112)
+    }
     for (const tree of (f.region?.nearbyTrees ?? nearbyTrees)(p.x, p.y)) {
       // The grip solved both shoulders against the fork. Do not also
       // steer the departing wrists around the root at ground height.
       if (tree === p.travel.branch && p.travel.time < 0.26) continue
-      if (p.z < tree.z + tree.h) avoid(tree.x, tree.y, trunkClearance, 0.257)
+      if (p.z < tree.z + tree.h) avoid(tree.x, tree.y, patient ? carryRadius + .257 : trunkClearance, .257)
     }
-    for (const a of f.staff) if (Math.abs(a.z - p.z) < 1.65) avoid(a.x, a.y, 0.647, 0.342)
+    if (patient && !f.region && Math.abs(p.x - footbridge.x) < 2.4) {
+      const { x, y, w, half } = footbridge
+      const along = Math.max(-half, Math.min(half, p.y - y))
+      // The timber uprights have depth and a wider base. A point at
+      // the middle of each post leaves its corners in a sidestep.
+      const end = y + (p.y < y ? -half : half)
+      const postY = end + Math.max(-.28, Math.min(.28, p.y - end))
+      for (const side of [-1, 1]) {
+        avoid(x + side * w, y + along, carryRadius + .056, 0)
+        avoid(x + side * w, postY, carryRadius + .16, 0)
+      }
+    }
+    const seated = f.day?.jobs.find(j => j.rescue?.resting !== undefined)?.rescue
+    for (const a of f.staff) if (Math.abs(a.z - p.z) < 1.65) {
+      avoid(a.x, a.y, patient ? carryRadius + .342 : .647, .342)
+      if (a.profile.id === seated?.id) {
+        const reach = a.injury?.kind === 'leg' ? .73 : .58
+        avoid(a.x + reach * Math.cos(a.yaw), a.y + reach * Math.sin(a.yaw), .61, 0)
+      }
+    }
     // Keep the passenger's landing free during the handoff to cabin space.
     const r = f.rider
     if (r && (r.mode === 'boarding' || r.mode === 'leaving') && Math.abs(r.person.z - p.z) < 1.65)
@@ -183,8 +217,38 @@ function stepAround(
 
 function walk(f: Flight, move: FootInput, dt: number, speed = runSpeed) {
   const p = f.pilot
-  if (f.rooms?.cut && !f.kit.transfer) move = f.rooms.guide(p.x, p.y, move)
-  const length = Math.hypot(move.x, move.y)
+  const patient = holdingPatient(f)
+  let facing: number | undefined
+  if (patient && !f.region && Math.abs(p.x - footbridge.x) < footbridge.w &&
+      Math.abs(p.y - footbridge.y) < footbridge.half + 2 && Math.abs(move.y) > Math.abs(move.x)) {
+    // The portal is narrower than the span. Step across to the centre
+    // before the patient's head or boots reach the timber uprights.
+    const centre = Math.max(-1, Math.min(1, (footbridge.x - p.x) * 4))
+    move = { x: centre * Math.abs(move.y), y: move.y }
+  } else if (f.rooms && (f.rooms.cut || patient) && !f.kit.transfer) {
+    const guided = f.rooms.guide(p.x, p.y, move, patient)
+    facing = guided.facing
+    // Back through a narrow opening if the player reverses before
+    // the patient is clear. There isn't room to pivot on the sill.
+    if (facing !== undefined && Math.cos(facing - p.yaw) < -.25) facing += Math.PI
+    move = guided
+    if (facing !== undefined && patient) {
+      // If a walker interrupts the turn, finish lining up before
+      // advancing into the jamb. Keep the lateral centring step free.
+      const c = Math.cos(facing), s = Math.sin(facing)
+      const forward = c * move.x + s * move.y
+      const wait = ease((Math.abs(Math.sin(facing - p.yaw)) - .28) / .55)
+      move = { x: move.x - c * forward * wait, y: move.y - s * forward * wait }
+    }
+  }
+  // Door and bridge guidance can add a lateral step. Keep the same
+  // walking limit in a diagonal correction and on a straight path.
+  let length = Math.hypot(move.x, move.y)
+  if (patient && length * runSpeed > 1.95) {
+    const scale = 1.95 / (length * runSpeed)
+    move = { x: move.x * scale, y: move.y * scale }
+    length = 1.95 / runSpeed
+  }
   const pace = length ? hillPace(p, move.x / length, move.y / length) : 1
   // On stairs transfer weight to the pivot foot before driving away.
   // On an open slope only an uphill reversal needs the full pause.
@@ -199,7 +263,7 @@ function walk(f: Flight, move: FootInput, dt: number, speed = runSpeed) {
   const top = f.rooms?.cut ? Math.min(speed, 2.65 / Math.max(0.01, length)) : ceiling
   const depth = p.bed ? Math.max(0, p.travel.waterZ - p.z) : 0
   const drag = ease(depth / 0.96)
-  const landPace = pace * top * (1 - 0.69 * p.travel.crouch)
+  const landPace = Math.min(pace * top * (1 - 0.69 * p.travel.crouch), paceLimit(p.injury))
   const wadePace = 1.92 * (2.12 - 1.12 * Math.min(1, length))
   const scale = ((1 - 0.62 * plant) * (landPace - drag * Math.max(0, landPace - wadePace))) / Math.max(1, length)
   const dx = move.x * scale - p.vx,
@@ -258,6 +322,18 @@ function walk(f: Flight, move: FootInput, dt: number, speed = runSpeed) {
     return sign * Math.min(Math.abs(v) * dt, limit * dt, gap)
   }
   const { vx, vy, brush, nearestGap } = stepAround(f, move, length, p.vx + dx * gain, p.vy + dy * gain, dt)
+  // Resolve travel and rotation independently. Backing out of a
+  // tight corner must remain possible, even from an older save.
+  const loaded = patient && (f.rooms?.cut || f.rooms?.open)
+  const space = (x: number, y: number, yaw: number) => f.rooms?.carryRoom?.(f, x, y, yaw) ?? 0
+  let margin = loaded ? space(x0, y0, yaw) : 0
+  const free = (x: number, y: number) => {
+    if (!loaded) return true
+    const next = space(x, y, yaw)
+    if (next < margin) return false
+    margin = next
+    return true
+  }
   // Take both components of the last stride through the lip, even
   // when just the first axis leaves the deck.
   function leaveEdge() {
@@ -268,14 +344,14 @@ function walk(f: Flight, move: FootInput, dt: number, speed = runSpeed) {
   const x = p.x + travel(vx, 1, 0)
   const zx = footing(f, x, p.y, p.z)
   const hose = f.hose.place === 'hands'
-  const carrying = f.kit.place === 'hands' || hose
+  const carrying = f.carry || f.kit.place === 'hands' || hose
   if (!carrying && !f.kit.transfer && zx === undefined && stepOff(f, x, p.y)) {
     p.x = x
     p.y += travel(vy, 0, 1)
     leaveEdge()
     return
   }
-  if (zx !== undefined && (!carrying || zx >= 0) && (!hose || fromPump(x, p.y) <= reach)) {
+  if (zx !== undefined && (!carrying || zx >= 0) && (!hose || fromPump(x, p.y) <= reach) && free(x, p.y)) {
     p.x = x
     p.z = zx
   }
@@ -286,7 +362,7 @@ function walk(f: Flight, move: FootInput, dt: number, speed = runSpeed) {
     leaveEdge()
     return
   }
-  if (zy !== undefined && (!carrying || zy >= 0) && (!hose || fromPump(p.x, y) <= reach)) {
+  if (zy !== undefined && (!carrying || zy >= 0) && (!hose || fromPump(p.x, y) <= reach) && free(p.x, y)) {
     p.y = y
     p.z = zy
   }
@@ -306,12 +382,24 @@ function walk(f: Flight, move: FootInput, dt: number, speed = runSpeed) {
     climb ??
     steer(
       p,
-      length > 0.01 ? Math.atan2(move.y, move.x) : undefined,
+      facing ?? (length > 0.01 ? Math.atan2(move.y, move.x) : undefined),
       dt,
       length * scale,
       p.travel.landing,
-      Math.max(pass, sidle),
+      facing === undefined ? Math.max(pass, sidle) : 1,
     )
+  if (facing !== undefined && p.speed < .03 && !p.turn) {
+    const turn = Math.atan2(Math.sin(facing - yaw), Math.cos(facing - yaw))
+    p.yaw = yaw + Math.max(-dt * 7, Math.min(dt * 7, turn))
+  }
+  if (loaded && space(p.x, p.y, p.yaw) < margin) p.yaw = yaw
+  if (f.conversation && !length && p.speed < .05) {
+    const a = f.staff.find(person => person.profile.id === f.conversation!.id)
+    if (a) {
+      const turn = Math.atan2(a.y-p.y,a.x-p.x) - p.yaw
+      p.yaw += Math.max(-dt*5.6, Math.min(dt*5.6, Math.atan2(Math.sin(turn),Math.cos(turn))))
+    }
+  }
   balance(p, previous, yaw, aim, dt)
   // Holding a direction against an obstacle is still active input.
   if (length > 0.05) p.idle = 0
@@ -347,10 +435,56 @@ function lineUp(f: Flight, target: { x: number; y: number; yaw: number }, dt: nu
   return stepToMark(p, target, dt, (x, y) => footing(f, x, y, p.z))
 }
 
-function handleBag(f: Flight, input: Controls, dt: number) {
+// A separate call leaves X free for the rear door and any passengers.
+// The pilot has to be beside the vehicle to let her out.
+export function daisyDoor(f: Flight) {
+  const r = f.daisy?.ride, p = f.pilot
+  if (!r || r.stage !== 'riding' || r.call || p.mode !== 'walking' || p.travel.mode !== 'ground' ||
+      p.rappel || f.conversation || f.rooms?.cut || f.carry || f.sliders.handle ||
+      f.hose.transfer || f.hose.place === 'hands' || f.kit.transfer || f.kit.place === 'hands') return 0
+  if (r.kind === 'truck') return Math.abs(f.truck.speed) < 0.1 ? nearTruck(f) : 0
+  return !f.bouncing && !f.unattended && Math.hypot(f.vx, f.vy) < 0.1 ? nearDoor(f) : 0
+}
+
+function letDaisyOut(f: Flight, input: Controls, dt: number) {
+  const r = f.daisy?.ride, p = f.pilot
+  if (!r) return false
+  if (!r.call) {
+    if (!input.callDaisy || input.vehicle || input.action || input.interact || input.inspecting) return false
+    const side = daisyDoor(f)
+    if (!side) return false
+    r.call = { side, elapsed: 0 }
+    p.feedback = ''
+  }
+  if (r.stage === 'leaving') {
+    p.travel.time += dt
+    return true
+  }
+  const { side } = r.call
+  const road = r.kind === 'truck'
+  const mark = road ? truckStep(f.truck, side) : { ...doorway(f, side), yaw: f.yaw - side * Math.PI / 2 }
+  if (input.walk?.drop || input.walk?.jump || input.vehicle || input.interact) {
+    r.call = undefined
+    return false
+  }
+  r.call.elapsed += dt
+  const blocked = road
+    ? Math.abs(f.truck.speed) >= 0.1 || passingTraffic(f, side) || !canExit(f, side)
+    : !f.grounded || f.unattended || footing(f, mark.x, mark.y, f.z) === undefined
+  if (!blocked && r.call.elapsed < 2.5) {
+    if (!lineUp(f, mark, dt)) return true
+    if (jumpDown(f, r, side)) return true
+  }
+  r.call = undefined
+  p.feedback = 'No room for Daisy here · Try the other door'
+  p.messageUntil = f.time + 2
+  return true
+}
+
+function handleBag(f: Flight, use: boolean, drop: boolean, dt: number) {
   const p = f.pilot,
     bag = f.kit
-  const action = input.interact && bagAction(f)
+  const action = use && bagAction(f)
   if (action && !startTransfer(f, action)) {
     p.feedback = action === 'put' ? 'Find level ground' : 'Approach from a clear side'
     p.messageUntil = f.time + 1.4
@@ -362,7 +496,7 @@ function handleBag(f: Flight, input: Controls, dt: number) {
   p.travel.crouch *= Math.exp(-dt / 0.084)
   t.elapsed += dt
   if (!t.time && !lineUp(f, t, dt)) {
-    if (t.elapsed > (t.action === 'load' || t.action === 'unload' ? 4 : 2.25) || input.walk?.drop) {
+    if (t.elapsed > (t.action === 'load' || t.action === 'unload' ? 4 : 2.25) || drop) {
       if (t.action === 'put') bag.shelf = 0
       bag.transfer = null
     }
@@ -382,6 +516,11 @@ export const crossingTime = cross + 0.57
 
 export function updatePilot(f: Flight, input: Controls, dt: number, passengers: number) {
   const p = f.pilot
+  let use = !!(input.action || input.interact)
+  if ((f.conversation || input.talk) && converse(f, input, use)) {
+    use = false
+    if (input.interact) input = { ...input, interact: false }
+  }
   if ((!f.region || f.training) && (f.parking.mask || p.mode === 'walking')) p.parking = f.parking
   const t = p.travel
   if (t.releasedCanopy && (t.releasedCanopy.age += dt) >= collapseTime) t.releasedCanopy = null
@@ -391,12 +530,15 @@ export function updatePilot(f: Flight, input: Controls, dt: number, passengers: 
   const parked = f.grounded && !f.bouncing && !f.crash && f.lever < 0.45 && Math.hypot(f.vx, f.vy) < 0.1
 
   if (p.mode === 'walking') {
+    recoverFooting(f)
     if (f.time >= p.messageUntil) p.feedback = ''
-    const guest = f.rider
-    if (guest?.mode === 'coming' && guest.assist?.ready &&
-        (Math.hypot(input.walk?.x ?? 0,input.walk?.y ?? 0) > .2 || input.vehicle || input.walk?.jump)) guest.assist = undefined
-    if (guest?.assist && assistPassenger(f, dt, lineUp)) return
-    if (f.day && helpHiker(f,input,dt)) return
+    if (f.daisy?.ride && letDaisyOut(f, input, dt)) return
+    // A cockpit command can interrupt the latch animation. Leave the
+    // rear door independent of the pilot's path to the front seat.
+    if (f.sliders.handle && (input.vehicle || (input.interact && !f.rider)) && nearDoor(f))
+      f.sliders.handle = null
+    if (tendSlider(f, dt, use, lineUp)) return
+    if (f.day && helpHiker(f, input, dt, use, lineUp)) return
     if (input.inspecting && t.mode === 'ground') {
       // Plant immediately, even mid-sprint. Don't bank an action for
       // when the trigger comes back up. The rest of the world keeps going.
@@ -409,29 +551,41 @@ export function updatePilot(f: Flight, input: Controls, dt: number, passengers: 
       moveRopes(f, dt)
       return
     }
+    if (f.carry) {
+      walk(f, input.walk ?? { x: 0, y: 0 }, dt)
+      return
+    }
     if (p.travel.mode === 'rappel') {
       const m = input.walk ?? { x: 0, y: 0 }
       const leap = !!m.jump && !t.held
       t.held = !!m.jump
       if (m.drop || leap) releaseLine(f, !m.drop && leap)
-      else rappel(f, m, dt, !!input.interact)
+      else rappel(f, m, dt, use)
       return
     }
     if (p.travel.releaseLine) {
-      if ((input.walk?.climb ?? 0) < -0.05 && !input.walk?.jump && !input.vehicle && !input.interact)
+      if ((input.walk?.climb ?? 0) < -0.05 && !input.walk?.jump && !input.vehicle && !use)
         input = { ...input, walk: { x: 0, y: 0 } }
       else p.travel.releaseLine = false
     }
-    if (input.interact && f.cargo && attachTether(f)) return
-    if (input.interact && handlePassenger(f)) return
-    if (handleHose(f, !!input.interact, dt, lineUp)) return
-    if (f.hose.place === 'pump' && handleBag(f, input, dt)) return
+    if (use && f.cargo && attachTether(f)) return
+    if (use && handlePassenger(f, !!input.interact && !!nearDoor(f))) return
+    if (handleHose(f, use, dt, lineUp)) return
+    if (f.hose.place === 'pump' && handleBag(f, use, !!input.walk?.drop, dt)) return
     if (f.kit.place === 'hands' || f.hose.place === 'hands') {
       const { x, y } = input.walk ?? { x: 0, y: 0 }
       const scale = Math.max(1, (Math.hypot(x, y) * runSpeed) / 2.65)
       walk(f, { x: x / scale, y: y / scale }, dt)
       return
     }
+    // A passenger, parcel, fuel coupling or rescue always gets first use
+    // of X. E still operates the vehicle doors when standing at a handle.
+    if (use && !input.vehicle && !(input.interact && (nearDoor(f) || nearTruck(f))) &&
+        startConversation(f)) {
+      use = false
+      if (input.interact) input = { ...input, interact: false }
+    }
+    if(f.daisy && greetDaisy(f,input,use && !input.vehicle && !(input.interact && (nearDoor(f) || nearTruck(f))),dt))return
   }
   const door = input.vehicle || input.interact
   if (door && atLine(p)) {
@@ -442,6 +596,11 @@ export function updatePilot(f: Flight, input: Controls, dt: number, passengers: 
   if (updateTruck(f, input, dt, lineUp)) return
   if (p.mode !== 'walking') p.travel.held = !!input.walk?.jump
   if (door && p.mode === 'seated') {
+    if (boardingDog(f, 'aircraft')) {
+      p.feedback = 'Daisy’s getting in'
+      p.clock = 1.2
+      return
+    }
     if (f.cargo?.line) {
       p.feedback = 'Release the tether before leaving the cockpit'
       p.clock = 2
@@ -508,6 +667,7 @@ export function updatePilot(f: Flight, input: Controls, dt: number, passengers: 
     p.focus = ease((p.clock - 0.5) / cross)
     if (p.clock >= crossingTime) p.mode = 'walking'
   } else if (p.mode === 'entering') {
+    p.clock = boardingClock(f, 'aircraft', p.clock)
     p.focus = 1 - ease(p.clock / cross)
     if (p.clock >= crossingTime) {
       p.mode = 'seated'
@@ -537,7 +697,7 @@ export function updatePilot(f: Flight, input: Controls, dt: number, passengers: 
     const gain = runSpeed / pace
     const move = { ...axis, x: axis.x * gain, y: axis.y * gain }
     const t = p.travel
-    const moving = (p.rappel && catchHoist(p, move)) || traverse(f, move, !!input.interact, dt, pace)
+    const moving = (p.rappel && catchHoist(p, move)) || traverse(f, move, use, dt, pace)
     if (t.descent || t.lifeline) traceLine(p, outdoorPose(p), dt)
     // The sleeve still has to clear the trunk during a jump. Keep the
     // same contact plane across takeoff and the first frame of landing.

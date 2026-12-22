@@ -1,7 +1,7 @@
 import type { Line } from './access.ts'
 import type { BoardingPose } from './crew.ts'
 import type { Flight } from './flight.ts'
-import { lineStep } from './lineEntry.ts'
+import { lineStep, type Climber } from './lineEntry.ts'
 import { ease } from './gait.ts'
 
 export const rung = 0.42
@@ -22,7 +22,7 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t
 // Same path in both directions. Rise between the uprights before carrying
 // the shoulders through them. On descent, back up before lowering a foot.
 export function overEdge(
-  p: Flight['pilot'],
+  p: Pick<Flight['pilot'],'x'|'y'|'z'>,
   line: Line,
   roof: { x: number; y: number; z: number },
   u: number,
@@ -33,7 +33,10 @@ export function overEdge(
   p.z = mix(ladderEnd(line), roof.z, ease(u / 0.79))
 }
 
-export function ladderPose(p: Flight['pilot'], line: Line, incoming?: BoardingPose): BoardingPose {
+type LadderClimber = Climber & {
+  travel:Pick<Flight['pilot']['travel'],'mode'|'end'|'time'|'span'|'fromAir'|'climbRest'|'restZ'>
+}
+export function ladderPose(p: LadderClimber, line: Line, incoming?: BoardingPose): BoardingPose {
   const t = p.travel
   const over = t.mode === 'mantle'
   const descending = !over && t.start.z >= line.top - 0.22

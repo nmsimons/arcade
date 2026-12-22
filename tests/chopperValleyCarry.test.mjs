@@ -1,0 +1,319 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { practiceSession } from '../src/games/chopperValley/autosave.ts'
+import { rearOpening, rearPosition } from '../src/games/chopperValley/boarding.ts'
+import { walkAt } from '../src/games/chopperValley/buildings/walking.ts'
+import { jambInset } from '../src/games/chopperValley/buildings/rooms.ts'
+import { riverside } from '../src/games/chopperValley/district.ts'
+import { deck, footbridge } from '../src/games/chopperValley/footbridge.ts'
+import { cockpitPose } from '../src/games/chopperValley/cabin.ts'
+import { carryPose } from '../src/games/chopperValley/carryPose.ts'
+import { traveller } from '../src/games/chopperValley/crew.ts'
+import { slideOffset, slideTravel } from '../src/games/chopperValley/doors.ts'
+import { neutral } from '../src/games/chopperValley/flight.ts'
+import { stand } from '../src/games/chopperValley/footwork.ts'
+import { Mesh } from '../src/games/chopperValley/geometry.ts'
+import { pilotId } from '../src/games/chopperValley/pilot.ts'
+import { outdoorPose } from '../src/games/chopperValley/traversalPose.ts'
+import { fishingPier } from '../src/games/chopperValley/valley.ts'
+
+function rescue(name) {
+  const session = practiceSession(name)
+  const f = session.flight, p = f.pilot
+  const job = f.day.jobs.find(j => j.rescue)
+  const [person] = f.staff.splice(f.staff.findIndex(a => a.profile.id === job.rescue.id), 1)
+  person.trip = undefined
+  job.rescue.stage = 'guide'
+  f.carry = { person }
+  function place(x, y, z, yaw) {
+    Object.assign(p, { x, y, z, yaw })
+    f.rooms.resume(f, 0)
+    stand(p, true)
+  }
+  function tick(x = 0, y = 0, interact = false) {
+    session.tick({ ...neutral(), walk: { x, y }, interact }, 0)
+  }
+  return { f, p, job, place, tick }
+}
+
+// Test the actual boots, cuffs, pack and helmet. Each rigid piece of the
+// traveller is stamped separately. No assumptions about their draw order.
+function bodies(f) {
+  const p = f.pilot
+  const pilot = outdoorPose(p)
+  const patient = carryPose(f, pilot, side => cockpitPose(side, 0, false, true).pose)
+  const mesh = new Mesh()
+  let parts = []
+  mesh.stamp = function (piece) {
+    const start = this.data.length
+    Mesh.prototype.stamp.call(this, piece)
+    parts.push(this.data.slice(start))
+  }
+  traveller(mesh, f, patient.position, patient.yaw, 0, patient.pose, f.carry.person)
+  const carried = parts
+  parts = []
+  traveller(mesh, f, [p.x, p.y, p.z], p.yaw, pilotId, pilot)
+  return { carried, pilot: parts, vertices: mesh.data }
+}
+
+// A separating plane between each pair of rigid parts rules out deep
+// intersections. Allow a little contact where the gloves bear weight.
+const directions = [[1,0,0], [0,1,0], [0,0,1]]
+for (let i = 0; i < 96; i++) {
+  const z = i / 96, r = Math.sqrt(1 - z * z)
+  directions.push([r * Math.cos(2.4*i), r * Math.sin(2.4*i), z])
+}
+function span(part, [x,y,z]) {
+  let lo = Infinity, hi = -Infinity
+  for (let i = 0; i < part.length; i += 5) {
+    const v = part[i]*x + part[i+1]*y + part[i+2]*z
+    lo = Math.min(lo,v)
+    hi = Math.max(hi,v)
+  }
+  return [lo,hi]
+}
+function checkContact({ carried, pilot }) {
+  for (const a of carried) for (const b of pilot) {
+    assert.ok(directions.some(dir => {
+      const [u,v] = span(a,dir), [x,y] = span(b,dir)
+      return Math.min(v-x, y-u) < .03
+    }), 'patient intersects the pilot by more than 3 cm')
+  }
+}
+
+for (const name of ['arm','head','cliff']) {
+  test(name + ' carry clears both cabin doors, including the approach and sliding panel', () => {
+    for (const side of [-1,1]) {
+      const { f, place, tick } = rescue(name)
+      const q = rearPosition(f, side, 2.48, -2.28)
+      place(q.x, q.y, f.z, f.yaw - side * Math.PI / 2)
+      const c = Math.cos(f.yaw), s = Math.sin(f.yaw)
+      function transfer(kind) {
+        tick(0,0,true)
+        assert.equal(f.carry.move.kind, kind)
+        for (let k = 0; f.carry?.move; k++) {
+          assert.ok(k < 340, 'stalled ' + kind)
+          if (k % 5 === 0) {
+            const pair = bodies(f)
+            checkContact(pair)
+            const v = pair.vertices
+            const open = rearOpening(f,side), outer = slideOffset(open), travel = slideTravel(open)
+            for (let i = 0; i < v.length; i += 5) {
+              const x = v[i] - f.x, y = v[i+1] - f.y, z = v[i+2] - f.z
+              const along = c*x + s*y, across = side*(c*y - s*x)
+              if (across > .93 && across < 1.06 && z > .69 &&
+                (along < -1.625 || along > -.275 || z < .84 || z > 2.15))
+                assert.fail(kind + ' crossed a jamb, sill or rail at tick ' + k)
+              if (across > .91 + outer && across < 1.075 + outer && z > .84 &&
+                along > -1.625 - travel && along < -.275 - travel)
+                assert.fail(kind + ' crossed the moving slider at tick ' + k)
+            }
+          }
+          tick()
+        }
+      }
+      transfer('load')
+      assert.equal(f.rider.side, side)
+      tick(0,0,true)
+      for (let i = 0; i < 180; i++) tick()
+      assert.equal(rearOpening(f,side), 0)
+      transfer('out')
+      assert.equal(f.carry.person.profile.id, f.day.jobs[f.day.selected].rescue.id)
+    }
+  })
+}
+
+test('a steady carry along the fishing pier does not weave or brake between opposing posts', () => {
+  const { end, height, shore, sides, rows, cap, radius } = fishingPier
+  for (const dir of [-1, 1]) {
+    const { f, p, place, tick } = rescue('arm')
+    const x = (sides[0] + sides[1]) / 2, yaw = dir * Math.PI / 2
+    place(x, dir > 0 ? end + 1 : shore - .2, height, yaw)
+    for (let i = 0; dir > 0 ? p.y < shore - .1 : p.y > end + .6; i++) {
+      assert.ok(i < 360)
+      tick(0, dir * .24)
+      assert.ok(Math.abs(p.x - x) < .001 && Math.abs(p.yaw - yaw) < .001)
+      if (i > 10 && p.y < shore - .9 && p.y > end + .9) assert.ok(p.speed > 1.94)
+      if (i % 4) continue
+      const v = bodies(f).vertices
+      for (let k = 0; k < v.length; k += 5) {
+        if (v[k+2] > cap) continue
+        for (const side of sides) for (const row of rows)
+          if (Math.hypot(v[k]-side, v[k+1]-row) < radius) assert.fail('boot hit a mooring post')
+      }
+    }
+  }
+})
+
+test('a turn and a lateral step on the suspension bridge keep the patient between the ropes', () => {
+  const { f, p, place, tick } = rescue('cliff')
+  const { x, y, w } = footbridge
+  place(x, y, deck(y), Math.PI / 2)
+  for (const [dx,dy] of [[1,0],[0,-1],[-1,0],[0,1]]) {
+    for (let i = 0; i < 48; i++) {
+      tick(dx,dy)
+      if (i % 4) continue
+      const pair = bodies(f)
+      checkContact(pair)
+      for (let j = 0; j < pair.vertices.length; j += 5)
+        if (Math.abs(pair.vertices[j] - x) > w - .056) assert.fail('crossed the handrail')
+    }
+  }
+  assert.ok(Math.abs(p.x - x) < .18)
+})
+
+test('approaching either end of the bridge off centre clears the timber posts and their bases', () => {
+  const { x, y, w, half, h } = footbridge
+  for (const dir of [-1, 1]) {
+    const { f, p, place, tick } = rescue('cliff')
+    const end = y - dir * half
+    function checkPortal() {
+      const v = bodies(f).vertices
+      for (let j = 0; j < v.length; j += 5) {
+        const dx = Math.abs(Math.abs(v[j] - x) - w), dy = Math.abs(v[j+1] - end)
+        const z = v[j+2] - h
+        if (z < .3 && dx < .32 && dy < .49) assert.fail('hit the base of the post')
+        if (z >= .3 && dx < .15 && dy < .17) assert.fail('hit the timber post')
+      }
+    }
+    place(x + .7, end - dir * 2.45, h, dir * Math.PI / 2)
+    for (let i = 0; i < 165; i++) {
+      tick(0, dir)
+      if (i % 3 === 0 && Math.abs(p.y - end) < 1.3) checkPortal()
+    }
+    assert.ok((p.y - end) * dir > 1)
+    place(x, end - dir * .65, h, dir * Math.PI / 2)
+    for (let i = 0; i < 45; i++) {
+      tick(1, 0)
+      if (i % 3 === 0) checkPortal()
+    }
+  }
+})
+
+test('a feet-first lift clears either extended leg before the pilot steps in', () => {
+  for (const side of [-1, 1]) {
+    const { f, job, place, tick } = rescue('cliff')
+    const { person } = f.carry
+    f.carry = null
+    f.staff.push(person)
+    job.rescue.resting = f.time - 2
+    person.injury = { kind: 'leg', side }
+    Object.assign(person, { x: -83, y: 50, z: 0, yaw: 0 })
+    stand(person)
+    place(-81.47, 50, 0, Math.PI)
+    tick(0,0,true)
+    assert.equal(f.carry.move.kind, 'lift')
+    for (let i = 0; f.carry.move; i++) {
+      assert.ok(i < 220)
+      if (i % 4 === 0) checkContact(bodies(f))
+      tick()
+    }
+    assert.equal(f.carry.person, person)
+  }
+})
+
+test('lifting a seated hiker on a slope brings their boots in from the bridge cables', () => {
+  const { x, y, w } = footbridge
+  for (const side of [-1, 1]) {
+    const { f, p, job, place, tick } = rescue('cliff')
+    const { person } = f.carry
+    f.carry = null
+    f.staff.push(person)
+    job.rescue.resting = f.time - 2
+    const seat = y + 16 * side
+    Object.assign(person, { x: x + side * .5, y: seat, z: deck(seat), yaw: Math.PI / 2 })
+    stand(person)
+    place(person.x, seat + 3, deck(seat + 3), -Math.PI / 2)
+    for (let i = 0; i < 92; i++) tick(0, -1)
+    assert.ok(p.y > seat + 1.25)
+    tick(0, 0, true)
+    assert.equal(f.carry.move.kind, 'lift')
+    for (let i = 0; f.carry.move; i++) {
+      assert.ok(i < 220)
+      if (i % 3 === 0) {
+        const pair = bodies(f)
+        checkContact(pair)
+        for (let j = 0; j < pair.vertices.length; j += 5) {
+          if (Math.abs(pair.vertices[j] - x) > w - .056) assert.fail('lift crossed the bridge cables')
+        }
+      }
+      tick()
+    }
+    assert.ok(Math.abs(p.x - x) < .02)
+  }
+})
+
+test('reversing on the Treatment sill backs the patient through without pivoting into the jamb', () => {
+  const { f, p, place, tick } = rescue('cliff')
+  place(-86, 33.18, .075, -Math.PI / 2)
+  for (let i = 0; i < 80; i++) tick(-1,0)
+  assert.equal(f.rooms.name, 'Treatment')
+  for (let i = 0; i < 82; i++) {
+    tick(1,0)
+    if (Math.abs(p.x + 87.26) < .42) assert.ok(Math.cos(p.yaw) < -.95)
+  }
+  assert.ok(p.x > -86.63)
+})
+
+test('carry through the hospital entrance and turn into Treatment off centre, then reach the cot', () => {
+  const lot = riverside.surgery.lot
+  const { walls } = walkAt(lot)(0).floor
+  // A later arrival meets the two staff members at the same turn.
+  for (const [name, delay] of [['head',0],['arm',0],['cliff',0],['head',90],['cliff',95]]) {
+    const { f, p, job, place, tick } = rescue(name)
+    Object.assign(f, { x: -85, y: 60, z: 0 })
+    job.aboard = true
+    job.rescue.stage = 'escort'
+    const start = lot.x + (name === 'arm' ? -.76 : .76)
+    place(start, 44, 0, -Math.PI / 2)
+    for (let i = 0; i < delay; i++) tick()
+    const sal = f.staff.find(a => a.profile.id === 'sal')
+    const anita = f.staff.find(a => a.profile.id === 'anita')
+    function check() {
+      assert.ok(Math.hypot(sal.x - anita.x, sal.y - anita.y) > .48, 'both staff chose the same space')
+      const pair = bodies(f)
+      checkContact(pair)
+      const v = pair.vertices
+      // The double doors swing out over the porch, beyond the two
+      // fixed jambs. Both people have to pass between the open leaves.
+      for (let j = 0; j < v.length; j += 5)
+        if (v[j+1] > 41 && v[j+1] < 42.27 && Math.abs(v[j] - lot.x) > .9)
+          assert.fail(name + ' clipped an open door on the porch')
+      for (const b of walls) {
+        const x = b.x + lot.x, y = b.y + lot.y
+        const w = b.w/2 + jambInset, d = b.d/2 + jambInset
+        if (Math.abs(p.x - x) > w + 1 || Math.abs(p.y - y) > d + 1) continue
+        for (let j = 0; j < v.length; j += 5)
+          if (Math.abs(v[j] - x) < w && Math.abs(v[j+1] - y) < d)
+            assert.fail(name + ' touched a frame at ' + [v[j],v[j+1]])
+      }
+    }
+    // Hold a straight heading from an offset start, then aim for the
+    // end of the corridor and cut left toward the treatment aisle.
+    for (let i = 0; p.y > 40; i++) {
+      assert.ok(i < 240, 'blocked at the entrance')
+      tick(0,-1)
+      if (p.y > 41.25 && p.y < 42) {
+        assert.equal(f.rooms.showing?.lot, lot)
+        assert.equal(f.rooms.interior, 1)
+        assert.equal(f.rooms.name, '')
+      }
+      if (i % 4 === 0) check()
+    }
+    for (const [x,y] of [[lot.x,33.23],[-89.21,32.94]]) {
+      for (let k = 0; Math.hypot(x-p.x, y-p.y) > .185; k++) {
+        assert.ok(k < 410, 'blocked at ' + [p.x,p.y])
+        tick(x-p.x, y-p.y)
+        if (k % 5 === 0) check()
+      }
+    }
+    assert.equal(f.rooms.name, 'Treatment')
+    tick(0,0,true)
+    for (let k = 0; f.carry; k++) {
+      assert.ok(k < 330, 'blocked on the way to the cot')
+      if (k % 5 === 0) check()
+      tick()
+    }
+    assert.equal(job.rescue.stage, 'treated')
+  }
+})

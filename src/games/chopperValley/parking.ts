@@ -23,7 +23,7 @@ export function createParking(truck?: ReturnType<typeof import('./pickup.ts').pi
 export type Parking = ReturnType<typeof createParking>
 export type Parked = Parking['cars'][number]
 
-function release(f: Flight, car: Parked) {
+export function release(f: Flight, car: Parked) {
   const bit = 1 << car.index
   if (f.parking.mask & bit) return
   f.parking.mask |= bit
@@ -35,10 +35,10 @@ function tread(x: number, y: number) {
   if (nearPaving(x, y)) return streetGround(x, y, 0.32) + 0.007
   return ground(x, y) + 0.007
 }
-function place(f: Flight, car: Parked, x: number, y: number, c = car.c, s = car.s) {
+export function place(f: Flight, car: Parked, x: number, y: number, c = car.c, s = car.s) {
   const half = car.length / 2
   for (const a of f.staff) {
-    if (Math.abs(a.z - car.z) > 1.7) continue
+    if (Math.abs(a.z - car.z) > 1.7 || a.trip?.driving?.id===car.id) continue
     const u = a.x - x,
       v = a.y - y
     if (Math.abs(u * c + v * s) < half + 0.31 && Math.abs(v * c - u * s) < car.width + 0.31) return false
@@ -136,7 +136,13 @@ export function parkedContact(f: Flight) {
 }
 
 export function updateParking(f: Flight, dt: number) {
-  for (const car of f.parking.moved) move(f, car, dt)
+  for (const car of f.parking.moved) {
+    // A vehicle under power is advanced by its driver. An impact
+    // changes its velocity and hands it back to the normal skid solver.
+    const driver = f.staff.find(a=>a.trip?.driving?.id===car.id)?.trip?.driving
+    if(driver && car.speed===driver.speed && !car.spin && !car.slide)continue
+    move(f, car, dt)
+  }
   for (const car of f.parking.moved) {
     if (car.speed || car.slide || car.spin)
       for (const other of f.parking.cars) if (other !== car) collide(f, car, other)

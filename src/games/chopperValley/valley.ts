@@ -3,11 +3,11 @@ import { freightPad, freightSolids, freightHeight, tunnel, underPortal } from '.
 import { footpaths, backPaths, yardTracks } from './paths.ts'
 import { watch,towerHeight } from './lookout.ts'
 import { gallery } from './reservoir.ts'
-import { bays } from './motorPool.ts'
+import { bays, vehicleDeck } from './motorPool.ts'
 export { bays }
 import { practiceDecks, rigging, practiceTree, crossing, span } from './gym.ts'
 import { riverbed } from './riverbed.ts'
-import { fuelTank } from './hose.ts'
+import { fuelTank, fuelDeck, fuelSolids } from './hose.ts'
 import { pavementHeight } from './roadSurface.ts'
 import { bridge, lanes, throughRoads, turnouts } from './roadSurvey.ts'
 export { bridge, lanes, throughRoads, turnouts, roadStart, roadEnd, track } from './roadSurvey.ts'
@@ -230,6 +230,14 @@ export const fences = [
   [-108, 75, 10, 2.6, 0],
   [-62, 71, 10, 2.4, 0],
 ] as const
+// Each staggered row supports boots across the seams between adjacent logs.
+// The sawn ends vary a little in x, so use their mean length for footing.
+export const logRadius = 0.33, logHalfLength = 4.52
+export const timberRows = Array.from({ length: 4 }, (_, row) => {
+  const count = 10 - row, z = 0.35 + 0.586 * row
+  return { count, z, d: count * logRadius, h: z + logRadius }
+})
+
 // Half extents for towers, machinery and stacked stock.
 export const signalMast = { use: 'windsock', x: 11, y: -6, w: 0.15, d: 0.15, h: 5.6 }
 export const fixtures = [
@@ -250,6 +258,24 @@ export const fixtures = [
   { use: 'water', x: -649, y: 47, w: 3.4, d: 3.4, h: 13 },
   { use: 'floodlight', x: 13, y: 4, w: 0.4, d: 0.4, h: 4 },
 ]
+export const timberPiles = fixtures.filter(b => b.use === 'timber')
+
+// A pilot saved on the dirt under the logs needs room for both boots.
+// Keep their position where possible, moving in to the last full log
+// if they were underneath one of the narrow outer rows.
+export function timberFooting(x: number, y: number) {
+  const top = timberRows[timberRows.length - 1]
+  for (const b of timberPiles) {
+    if (Math.abs(x - b.x) > logHalfLength || Math.abs(y - b.y) > timberRows[0].d) continue
+    const w = logHalfLength - logRadius, d = top.d - logRadius
+    return {
+      x: Math.max(b.x - w, Math.min(b.x + w, x)),
+      y: Math.max(b.y - d, Math.min(b.y + d, y)),
+      z: top.h,
+    }
+  }
+}
+
 // Twin penstocks emerge from the hillside above the turbine hall.
 export const penstock = Array.from({ length: 17 }, (_, i) => {
   const t = i / 16
@@ -374,8 +400,8 @@ const obstacles = [
   ...freightSolids,
   ...rigging.map(b=>({...b,training:true})),
   ...crops,
-  { x: -6.6, y: -78.1, w: 1.4, d: 2.32, h: 1.35 },
-  { x: -6.8, y: timberY, w: 1.4, d: 1.3, h: 1.65 },
+  { x: -6.6, y: -78.1, w: 1.4, d: 2.32, h: 1.35, deck: true },
+  { x: -6.8, y: timberY, w: 1.4, d: 1.3, h: 1.65, deck: true },
   {
     x: portico.x,
     y: portico.front + portico.depth / 2,
@@ -392,14 +418,14 @@ const obstacles = [
     h: portico.lip,
     pillar: true,
   })),
-  ...penstock,
+  ...penstock.map(b => ({ ...b, deck: true })),
   ...gallery.map(l=>({x:l.x,y:l.y,w:2.9,d:2,h:l.z+4.06})),
   ...[-1,1].flatMap(s=>[
     {x:dam.x+s*2.2,y:dam.y,w:.09,d:30,h:dam.crest+.98},
     ...[-1,1].map(t=>({x:dam.x+s*1.48,y:dam.y+t*28,w:.62,d:.17,h:dam.crest+2.5})),
   ]),
   ...bays.map(bay => ({ bay, x:bay.x, y:bay.y, w:bay.length/2,d:bay.width,h:bay.height, training: bay.training })),
-  ...deliveries.map(([x, y]) => ({ x: x + 2, y: y + 0.55, w: 2, d: 0.55, h: 0.95 })),
+  ...deliveries.map(([x, y]) => ({ x: x + 2, y: y + 0.55, w: 2, d: 0.55, h: 0.95, deck: true })),
   ...flues,
   ...fixtures,
   ...houses
@@ -413,12 +439,13 @@ const obstacles = [
         d: 0.06,
         h: h - porch.drop,
         pillar: true,
+        deck: false,
       }))
       const display = porchDisplay(use)
       if (display === 'crates')
-        fixtures.push({ x: x - w / 2 + 1.61, y: front + 0.58, w: 1.28, d: 0.43, h: 0.86, pillar: false })
+        fixtures.push({ x: x - w / 2 + 1.61, y: front + 0.58, w: 1.28, d: 0.43, h: 0.86, pillar: false, deck: true })
       if (display === 'bench')
-        fixtures.push({ x: x - w/2 + 1.96, y: front + 0.62, w: 1.45, d: 0.27, h: 1, pillar: false })
+        fixtures.push({ x: x - w/2 + 1.96, y: front + 0.62, w: 1.45, d: 0.27, h: 1, pillar: false, deck: true })
       return fixtures
     }),
   ...awnings.flatMap((b) =>
@@ -430,6 +457,7 @@ const obstacles = [
     w: rowWidth / 2,
     d: produceStand.depth / 2,
     h: 0.92,
+    deck: true,
   },
   ...houses
     .filter((b) => hipWidth(b.use, b.w) || b.use === 'bakery')
@@ -439,13 +467,15 @@ const obstacles = [
       w: 0.4,
       d: 0.42,
       h: b.h + (b.use === 'bakery' ? 2 : 0.99),
+      deck: true,
     })),
   ...[
     [-27, 107],
     [-13, 511],
-  ].map(([x, y]) => ({ x, y, w: 2, d: 0.61, h: 0.78 })),
-  skiff,
-  ...moorings,
+  ].map(([x, y]) => ({ x, y, w: 2, d: 0.61, h: 0.78, deck: true })),
+  // The outboard sets the aircraft clearance. Boots meet the thwarts.
+  { ...skiff, seat: -1 + 0.475 },
+  ...moorings.map(b => ({ ...b, seat: dam.pool + 0.475 })),
   ...porchPillars,
   ...[312,335,351].map((x) => ({
     x,
@@ -465,7 +495,7 @@ const obstacles = [
 ]
 
 // Index the contact envelopes once. A disc sweep only tests its own patch.
-type Obstacle = (typeof obstacles)[number] & { bay?: (typeof bays)[number]; training?: boolean }
+type Obstacle = (typeof obstacles)[number] & { bay?: (typeof bays)[number]; training?: boolean; seat?: number }
 const bins = new Map<number, Obstacle[]>()
 function indexObstacle(b: (typeof obstacles)[number]) {
   for (let i = Math.floor((b.x - b.w - 3) / 24); i <= Math.floor((b.x + b.w + 3) / 24); i++)
@@ -485,11 +515,15 @@ export function nearbySolids(x: number, y: number, visit: SolidVisitor, parking:
     for (const b of local) {
       if (!!b.training !== parking.training) continue
       if ('canopy' in b || ('pillar' in b && b.pillar)) continue
-      if (b.bay) {
+      if ('use' in b && b.use === 'timber') {
+        for (const row of timberRows) visit(b.x, b.y, logHalfLength, row.d, row.h)
+      } else if ('use' in b && b.use === 'bowser') {
+        fuelSolids(y, visit)
+      } else if (b.bay) {
         if (parking.mask & (1 << b.bay.index)) continue
         const base = b.bay.tray ? 0.01 : 0.007
         visit(b.x, b.y, b.w, b.bay.width, base + vehicleDeck(b.bay, b.bay.c*(x - b.x), b.bay.c*(y - b.y)))
-      } else visit(b.x, b.y, b.w, b.d, b.h)
+      } else visit(b.x, b.y, b.w, b.d, b.seat ?? b.h)
     }
   if (parking.training) return
   if (upstream(x) || inYards(x,y)) for (const l of upstream(x) ? cottages : homes) {
@@ -623,31 +657,6 @@ export function obstruction(x: number, y: number, margin = 0, parking?: Parking 
   return h
 }
 
-function vehicleDeck(bay: (typeof bays)[number], a: number, lateral: number) {
-  if (bay.tray)
-    return a > 1.07
-      ? 1.085
-      : a >= -0.5
-        ? 1.844
-        : bay.tray === 'medical'
-          ? 1.847
-          : bay.tray === 'flight' && a >= -1.28
-            ? 1.54
-            : bay.tray === 'flight' && lateral < -0.13
-              ? 1.63
-              : 1.094
-  const wagon = bay.color === 0x953c4b || bay.color === 0xf0d49d || bay.color === 0x557f75
-  return bay.length > 8
-    ? 2.95
-    : bay.length > 5
-      ? 2.443
-      : a > 0.91 || (!wagon && a < -1.39)
-        ? 0.949
-        : wagon
-          ? 1.629
-          : 1.562
-}
-
 // Vertical ray against the same pitched and rolled local decks as
 // roadFrame. A parked pickup has three useful surfaces. The bed is
 // below the rails, the cab is above them and the bonnet slopes away.
@@ -714,7 +723,11 @@ export function deckHeight(
         z=Math.max(z,flyHeight(b,a,lateral))
         continue
       }
-      if (b.bay) {
+      if ('use' in b && b.use === 'timber') {
+        if (Math.abs(a) <= logHalfLength + margin)
+          for (const row of timberRows)
+            if (Math.abs(lateral) <= row.d + margin) z = Math.max(z, row.h)
+      } else if (b.bay) {
         const bay = b.bay
         if (parking && parking.mask & (1 << bay.index)) continue
         if (Math.abs(lateral) <= bay.width + margin)
@@ -724,13 +737,17 @@ export function deckHeight(
           )
       } else if ('orchard' in b && !b.orchard) {
         z = Math.max(z, 0.75 + Math.sqrt(Math.max(0.18, 0.76 ** 2 - a * a)))
-      } else if (
-        'use' in b &&
-        b.use === 'bowser' &&
-        Math.abs(lateral) < 0.86 + margin &&
-        Math.abs(a) < 1.94 + margin
-      ) {
-        z = Math.max(z, 1.25 + Math.sqrt(Math.max(0.14, 0.86 ** 2 - lateral * lateral)))
+      } else if ('use' in b && b.use === 'bowser') {
+        z = Math.max(z, fuelDeck(x, y, margin))
+      } else if (b.seat !== undefined) {
+        // Zero means no deck. The river boat sits below the airfield datum.
+        z = z ? Math.max(z, b.seat) : b.seat
+      } else if ('use' in b && (b.use === 'grain' || b.use === 'bin' || b.use === 'cyclone' || b.use === 'water')) {
+        const r = Math.hypot(a, lateral)
+        const drop = b.use === 'water' ? 0.87 * (r - 0.41) / 2.53 : (r - 0.29) / (b.w - 0.17)
+        z = Math.max(z, b.h - Math.max(0, Math.min(1, drop)))
+      } else if ('use' in b && b.use === 'lookout') {
+        z = Math.max(z, towerHeight(x, y, Infinity))
       } else if (includeBarriers || ('deck' in b && b.deck) || cargo.includes(b)) z = Math.max(z, b.h)
     }
   if (parking?.mask)
@@ -758,7 +775,10 @@ export function walkingHeight(x: number, y: number, fromZ: number, parking?: Par
     const canopy = coverHeight(x, y, true)
     return (fromZ >= canopy - 0.28 && canopy) || deck || ridgeHeight(x, y)
   }
-  const base = beach(x, y, deck || ground(x, y, fromZ) || pavementHeight(x, y, stride))
+  // Furniture and stock can sit under a veranda or a roof overhang.
+  // Coming from above, the higher surface still catches the pilot.
+  const floor = ground(x, y, fromZ) || pavementHeight(x, y, stride)
+  const base = beach(x, y, deck ? Math.max(deck, floor) : floor)
   if (fromZ < shopCover.lip - 0.28 || !inTown(x, y)) return base
   const top = coverHeight(x, y)
   return top > base && top <= fromZ + 0.28 ? top : base

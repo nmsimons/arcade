@@ -13,21 +13,28 @@ export function lakeShore(cell: Cell) {
     const count = Math.round(length / 0.34)
     const interval = length / count
     // Continuous slab below the planks closes the seams at flight scale.
+    const start = m.data.length
     m.box(left, y, height - 0.23, right - left, length, 0.18, 0x846143)
     for (let i = 0; i < count; i++) {
       const color = [0xbd8c5d, 0xc4996a, 0xb98959, 0xb7865e, 0xc49363][i % 5]
       m.box(left, y + interval * i, height - 0.057, right - left, interval - 0.008, 0.057, color)
     }
+    m.part(start, d)
     for (const x of d.sides) {
+      const beam = m.data.length
       m.box(x - 0.082, y, height - 0.44, 0.164, length, 0.22, 0x745139)
+      m.part(beam, d)
       for (const post of d.rows) {
+        const pile = m.data.length
         m.cone(x, post, dam.pool - 0.3, d.radius, d.radius, d.cap - dam.pool + 0.28, 0x704a33, 7)
         m.cone(x, post, d.cap - 0.12, d.radius + 0.009, d.radius + 0.009, 0.12, 0xf3d799, 7)
+        m.part(pile)
       }
     }
   }
   for (const { x, y, dock } of moorings) {
     const m = cell(x, y)
+    const start = m.data.length
     m.material = 8
     const sign = Math.sign(dock.end - dock.shore)
     const place = m.transform
@@ -39,6 +46,7 @@ export function lakeShore(cell: Cell) {
       const b = dock.rows.reduce((u, v) => Math.abs(a - u) < Math.abs(a - v) ? u : v)
       m.tube([x - 0.69, a, dam.pool + 0.65], [dock.sides[1], b, dock.cap - 0.17], 0.025, 0xe8c58f, 4)
     }
+    m.part(start)
   }
   // Exposed shingle occurs in pockets. Leave clear beaches and keep
   // larger shapes in the solid pass when individual grass fans vanish.

@@ -60,7 +60,7 @@
   letter-spacing: 0.14em;
 }
 .valley-dispatch h1 {
-  font: bold clamp(32px, 3.4vw, 50px)/1.1 Georgia, serif;
+  font: 820 clamp(32px, 3.4vw, 50px)/1.1 Archivo, system-ui, sans-serif;
   letter-spacing: -0.034em;
   margin: clamp(14px, 3.2vh, 36px) 0 20px;
 }

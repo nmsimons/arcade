@@ -7,16 +7,25 @@ import { version } from './package.json'
 import { devLevelsPlugin } from './scripts/dev-levels.ts'
 import { devStressLevelsPlugin } from './scripts/dev-stress-levels.ts'
 import { devMusicPlugin } from './scripts/dev-music.ts'
+import { devStoryPlugin } from './scripts/dev-story.ts'
+import { checkedStory } from './src/games/chopperValley/story/validate.ts'
 
 // https://vite.dev/config/
 export default defineConfig(({ command, mode, isPreview }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const desktop = mode === 'desktop'
   return {
-    plugins: [react(), devStressLevelsPlugin(), ...(desktop ? [] : [devLevelsPlugin(), devMusicPlugin()]), ...(desktop ? [{
+    plugins: [react(), devStressLevelsPlugin(), ...(desktop ? [] : [devLevelsPlugin(), devMusicPlugin(), devStoryPlugin()]), ...(desktop ? [{
       name: 'desktop-entry',
       transformIndexHtml: { order: 'pre' as const, handler(html: string) { return html.replace('/src/main.tsx', '/src/main.desktop.tsx') } },
     }] : []), {
+      name: 'validated-blackwood-story', apply: 'build',
+      buildStart() {
+        const path = resolve('public/stories/blackwood.json')
+        this.addWatchFile(path)
+        checkedStory(JSON.parse(readFileSync(path, 'utf8')))
+      },
+    }, {
       name: 'validated-level-assets', apply: 'build',
       // Direct `vite build` must enforce the same boundary as npm's prebuild.
       buildStart() { execFileSync(process.execPath, [resolve('scripts/jumping-levels.mjs'), 'check'], { stdio: 'inherit' }) },

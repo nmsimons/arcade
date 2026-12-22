@@ -1,5 +1,5 @@
 import type { Flight } from './flight.ts'
-import { powerButton } from './bumpers.ts'
+import { powerButton } from './buttons.ts'
 import { ground, pads } from './valley.ts'
 import { canPump, inReach } from './hose.ts'
 

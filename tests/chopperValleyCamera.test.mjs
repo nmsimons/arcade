@@ -16,34 +16,91 @@ import { initialFlight, dt, neutral, step } from '../src/games/chopperValley/fli
 import { bridge, creek, pads, terrainHeight } from '../src/games/chopperValley/valley.ts'
 import { crossings, lots } from '../src/games/chopperValley/wattle/plan.ts'
 import { survey } from '../src/games/chopperValley/wattle/survey.ts'
-import { eyeRange, inverseFocal, localScale, occlusionFade } from '../src/games/chopperValley/visibility.ts'
+import { eyeRange, inverseFocal, localScale, objectFades, occlusionFade, ridgeView } from '../src/games/chopperValley/visibility.ts'
 
-test('a continuous two-second obstruction gently reveals the subject and clears three times faster', () => {
+test('a second tree has its own delay and an unrelated tree never fades', () => {
+  const fades = objectFades()
+  const a = {}, b = {}, side = {}
+  const opacity = (tree) => fades.opacity.get(tree) ?? 1
+  function sample(time, ...trees) {
+    fades.begin(time, time)
+    fades.update(new Set(trees), new Map())
+    assert.equal(opacity(side), 1)
+  }
+  sample(0, a)
+  sample(.4, a, b)
+  assert.ok(Math.abs(opacity(a) - .2) < 1e-6)
+  assert.equal(opacity(b), 1)
+  sample(.44, b)
+  assert.equal(opacity(b), 1)
+  sample(.59, b)
+  assert.ok(Math.abs(opacity(a) - .6) < 1e-6)
+  assert.ok(opacity(b) > .4 && opacity(b) < .6)
+  sample(.8, b)
+  assert.equal(opacity(a), 1)
+  assert.ok(Math.abs(opacity(b) - .2) < 1e-6)
+  sample(1)
+  sample(1.31)
+  assert.equal(fades.active.size, 0)
+})
+
+test('a quick pan past the rotor mast needs more than one covered frame', () => {
+  const fades = objectFades()
+  const aircraft = {}
+  function sample(time, covered) {
+    fades.begin(time, time)
+    fades.update(new Set(covered ? [aircraft] : []), new Map(), 1)
+    return fades.opacity.get(aircraft) ?? 1
+  }
+  assert.equal(sample(0, true), 1)
+  assert.equal(sample(1 / 30, false), 1)
+  assert.equal(sample(2 / 30, true), 1)
+  const partial = sample(3 / 30, true)
+  assert.ok(partial > .7 && partial < 1)
+  assert.ok(sample(.19, true) < .21)
+})
+
+test('a ridge must actually cross the cabin sightline, even with the eye under a hillside', () => {
+  const f = Object.assign(initialFlight(), { x: 0, y: 0, z: 8, grounded: false })
+  const look = { rotation: 0, tilt: 0, elevation: Math.PI / 36 }
+  const view = framing(f, 0, 1280, 720, false, false, 0, 0, 0, undefined, look)
+  const bank = (x, y) => Math.max(0, y - 24)
+  const peak = (x, y) => Math.max(0, 13 - 2 * Math.abs(y - 16) - 2 * Math.abs(x))
+  assert.equal(ridgeView(view, f, (x, y) => peak(x - 6, y)).cover, 0)
+  assert.equal(ridgeView(view, f, (x, y) => peak(x, y) - 4).cover, 0)
+  assert.equal(ridgeView(view, f, peak).cover, 1)
+  const buried = ridgeView(view, f, bank)
+  assert.equal(buried.behind, 1)
+  assert.equal(buried.cover, 0)
+  assert.equal(ridgeView(view, f, (x, y) => Math.max(bank(x, y), peak(x, y))).cover, 1)
+})
+
+test('sustained cover eases in and out in 300 ms at different frame rates', () => {
   for (const fps of [20, 60, 120]) {
     const fade = occlusionFade()
-    for (let i = 0; i <= 2 * fps; i++) assert.equal(fade(i / fps, true), 0)
-    assert.ok(fade(2.09, true) < 0.05)
-    assert.ok(Math.abs(fade(2.45, true) - 0.5) < 1e-6)
-    assert.equal(fade(2.91, true), 1)
-    assert.equal(fade(3, false), 1)
-    assert.ok(Math.abs(fade(3.15, false) - 0.5) < 1e-6)
-    assert.equal(fade(3.31, false), 0)
+    for (let i = 0; i <= 0.06 * fps; i++) assert.equal(fade(i / fps, true), 0)
+    assert.ok(Math.abs(fade(0.18, true) - 0.5) < 1e-6)
+    assert.equal(fade(0.31, true), 1)
+    assert.equal(fade(0.4, false), 1)
+    assert.ok(Math.abs(fade(0.55, false) - 0.5) < 1e-6)
+    assert.equal(fade(0.71, false), 0)
   }
 })
 
 test('glimpses reset the delay and pausing cannot advance an occlusion fade', () => {
   const fade = occlusionFade()
   assert.equal(fade(0, true), 0)
-  assert.equal(fade(1.95, false), 0)
-  assert.equal(fade(2, true), 0)
-  for (let i = 0; i < 300; i++) assert.equal(fade(3.99, true), 0)
-  const partial = fade(4.45, true)
+  assert.equal(fade(0.05, false), 0)
+  assert.equal(fade(0.1, true), 0)
+  for (let i = 0; i < 300; i++) assert.equal(fade(0.15, true), 0)
+  const partial = fade(0.28, true)
   assert.ok(partial > 0 && partial < 1)
-  assert.equal(fade(4.46, false), partial)
-  assert.ok(fade(4.5, true) < partial)
-  assert.equal(fade(4.8, true), 0)
-  assert.equal(fade(6.5, true), 0)
-  assert.equal(fade(7.5, true), 1)
+  assert.equal(fade(0.29, false), partial)
+  const returning = fade(0.32, false)
+  assert.ok(returning < partial)
+  assert.equal(fade(0.33, true), returning)
+  assert.ok(fade(0.35, true) > returning)
+  assert.equal(fade(0.64, true), 1)
 })
 
 test('ordinary flight holds the chosen elevation through yaw, cruise, climbing and free look', () => {

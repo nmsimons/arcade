@@ -7,7 +7,7 @@ import { triangle } from './riverbed.ts'
 import { summit } from './summit.ts'
 
 type Facet = [Point, Point, Point, number]
-type Block = { x: number; y: number; radius: number; top: number; faces: Facet[] }
+type Block = { x: number; y: number; radius: number; top: number; faces: Facet[]; pitch?: Pitch }
 const slate = [0x686875, 0x797982, 0x857f7a, 0x746e6a, 0x878788]
 const quartz = [0x9b9486, 0xa49985, 0x8a867e, 0xa89a83, 0xa59579]
 
@@ -16,8 +16,8 @@ const quartz = [0x9b9486, 0xa49985, 0x8a867e, 0xa89a83, 0xa59579]
 export function granite(rand: () => number) {
   const rocks: Block[] = []
   const bins = new Map<number, Block[]>()
-  function block(x: number, y: number, radius: number, top: number) {
-    const b: Block = { x, y, radius, top, faces: [] }
+  function block(x: number, y: number, radius: number, top: number, pitch?: Pitch) {
+    const b: Block = { x, y, radius, top, faces: [], pitch }
     rocks.push(b)
     for (let i = Math.floor((x - radius) / 4); i <= Math.floor((x + radius) / 4); i++)
       for (let j = Math.floor((y - radius) / 4); j <= Math.floor((y + radius) / 4); j++) {
@@ -51,7 +51,7 @@ export function granite(rand: () => number) {
       [5,13,0],[-5,12,0],[-left+1,10,-1.4*rand()],[-left,3+rand(),-2*rand()],
       [-left+2.5,-1+rand()*2,-rand()*2], [-5.3, .95*rand(),0],
     ]
-    const faces = block(x,y+4*normal,18,top)
+    const faces = block(x,y+4*normal,18,top,p)
     const snowy = top>130
     const crown: Point = [x, y+4.2*normal, snowy ? top-.37 : top]
     const start = Math.max(crags[p.group].z-5,bottom-18)
@@ -82,9 +82,9 @@ export function granite(rand: () => number) {
 
   // Angular, slanted crowns with a broken shoulder below. Some are
   // just stepping stones, others are the ends of whole beds of rock.
-  function slab(x: number, y: number, base: number, top: number, a: number, b: number, color: number, bevel = 0.32) {
+  function slab(x: number, y: number, base: number, top: number, a: number, b: number, color: number, bevel = 0.32, pitch?: Pitch) {
     const size = Math.max(a,b)
-    const faces = block(x,y,1.45*size,top)
+    const faces = block(x,y,1.45*size,top,pitch)
     const n = a > 3 ? 8 : 6
     const turn = rand() * Math.PI
     const lean = (rand()-.5)*.61, drift = (rand()-.5)*.47
@@ -126,13 +126,13 @@ export function granite(rand: () => number) {
       const shift=side*(w+size+1.15)
       const high = bottom+height*(.47+rand()*.49)
       const tint = slate[Math.floor(rand()*5)]
-      slab(x+shift,y+normal*.7,bottom-.75,high,size,1.24,tint,.17)
+      slab(x+shift,y+normal*.7,bottom-.75,high,size,1.24,tint,.17,p)
       const other = pitches[index+1]
       if (other?.group===p.group && (other.x-x)*side > .5)continue
       if (side*normal>0 || rand()>.4) {
         const u = x+side*(w+1.6+rand())
         const v = y+normal*(1.6+rand())
-        slab(u,v,bottom+height-1.9,bottom+height+.34+rand()*.86,1.15,1.46,quartz[1])
+        slab(u,v,bottom+height-1.9,bottom+height+.34+rand()*.86,1.15,1.46,quartz[1],.32,p)
       }
     }
   }
@@ -203,12 +203,16 @@ export function granite(rand: () => number) {
   function draw(cell: Cell) {
     for (const b of rocks) {
       const m = cell(b.x,b.y)
+      const start = m.data.length
       m.material = 14
       for (const [a,u,v,color] of b.faces) {
         m.vertex(a,color)
         m.vertex(u,color)
         m.vertex(v,color)
       }
+      // A pitch owns its cap, sides, climbing face and individual holds.
+      // The ledge supporting the next pitch is a separate obstruction.
+      m.part(start, b.pitch ?? b)
       m.material = 0
     }
     for (const p of pitches) cracks(cell, p)

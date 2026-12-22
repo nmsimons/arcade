@@ -1,6 +1,7 @@
 import type { Aircraft } from './aircraft.ts'
 import type { LiveMesh, Mesh } from './geometry.ts'
-import type { Flight } from './flight.ts'
+import type { Flight, Point } from './flight.ts'
+import type { Part } from './foreground.ts'
 
 export type Tile = Mesh & { facades?: Map<object, [number, number]> }
 export type Rooms = {
@@ -10,16 +11,19 @@ export type Rooms = {
     landing?: { mesh: Mesh; opacity: number }
     onRoof(x: number, y: number, z: number): boolean
   }
-  showing?: Rooms['cut']
-  reveal?(f: Flight, view: import('./view.ts').View, transparency?: number): number
+  readonly showing?: Rooms['cut']
+  readonly openings: ReadonlyMap<object, { readonly entrance: { mesh: Mesh } }>
+  readonly canopy?: { target: Point; part: Part; data: number[]; amount: number }
   name: string
   level: number
   open: boolean
   focus: number
+  interior: number
   enclosed: number
   framing: number
-  contains(x: number, y: number, z: number): boolean
-  guide(x: number, y: number, input: { x: number; y: number }): { x: number; y: number }
+  contains(x: number, y: number, z: number, storey?: number): boolean
+  guide(x: number, y: number, input: { x: number; y: number }, patient?: boolean): { x: number; y: number; facing?: number }
+  carryRoom?(f: Flight, x: number, y: number, yaw: number): number
   update(f: Flight, dt: number): void
   resume?(f: Flight, level: number): void
   surface(x: number, y: number): number | null | undefined
@@ -45,6 +49,8 @@ export type Survey = {
   riverDistance?: (x: number, y: number) => number
   ground: (x: number, y: number, fromZ?: number) => number
   terrainHeight: (x: number, y: number) => number
+  // A pilot can stand on individual parts of an aircraft obstruction.
+  walkingDeck?: (x: number, y: number) => number
   walkingBarrier?: (x: number, y: number, margin: number) => number
   obstruction: (x: number, y: number, margin: number) => number
   nearbyTrees: (x: number, y: number) => Tree[]

@@ -244,6 +244,7 @@ export function flightMix(ctx: BaseAudioContext, blades = 4) {
     tap(when,hz*1.29,vol*.71,duration)
   }
   let called: number | undefined, heard: number | undefined
+  let callingDaisy = false
   const pilot = pilotSounds(ctx, master)
   const pump = ctx.createOscillator(), motorLevel = channel()
   pump.type = 'triangle'
@@ -264,6 +265,12 @@ export function flightMix(ctx: BaseAudioContext, blades = 4) {
       sounding = warning
     }
     pilot(f, active, t)
+    const call = !!f.daisy?.ride?.call
+    if (call && !callingDaisy && live && active && f === previous) {
+      whistle(t, 1580, .016, .176, 0)
+      whistle(t + .195, 1310, .012, .207, 0)
+    }
+    callingDaisy = call
     const search=f.day?.jobs.find(job=>job.rescue?.stage==='search' && job.rescue.call==='woods')?.rescue
     if (search && active && live && f===previous) {
       if (search.lastCall!==undefined && search.lastCall!==called)
@@ -455,5 +462,24 @@ export function rotorSound(ctx = new AudioContext(), blades = 4) {
       tone.stop(t + 0.36)
     }
   }
-  return { update: flightMix(ctx, blades), signal, resume: () => void ctx.resume(), dispose: () => void ctx.close() }
+  // A short, two-tone dispatch page. The first call can arrive with the
+  // board open, when the rest of the flight mix is suspended.
+  function radio() {
+    const t = ctx.currentTime
+    const tone = ctx.createOscillator(), gain = ctx.createGain()
+    tone.type = 'triangle'
+    tone.frequency.setValueAtTime(930, t)
+    tone.frequency.setValueAtTime(1350, t + 0.16)
+    gain.gain.setValueAtTime(0, t)
+    gain.gain.linearRampToValueAtTime(0.044, t + 0.009)
+    gain.gain.setValueAtTime(0.044, t + 0.13)
+    gain.gain.linearRampToValueAtTime(0, t + 0.15)
+    gain.gain.linearRampToValueAtTime(0.036, t + 0.18)
+    gain.gain.setValueAtTime(0.036, t + 0.38)
+    gain.gain.linearRampToValueAtTime(0, t + 0.42)
+    tone.connect(gain).connect(ctx.destination)
+    tone.start(t)
+    tone.stop(t + 0.43)
+  }
+  return { update: flightMix(ctx, blades), signal, radio, resume: () => void ctx.resume(), dispose: () => void ctx.close() }
 }

@@ -95,6 +95,30 @@ test('pushing the right stick forward on foot lowers the camera to five degrees'
   expect(Number((await state()).elevation)).toBeGreaterThan(0.3)
 })
 
+test('on foot X never boards, LB opens the chart and LB + Y changes pads without boarding', async ({ page }) => {
+  const { advance, state, button } = await onFoot(page)
+  const start = await state()
+  await button(2, true)
+  await advance(480)
+  expect(await state()).toMatchObject({ pilot: 'walking', motion: 'ground', chart: 'local', pad: start.pad })
+  await button(2, false)
+  await button(4, true)
+  await advance(150)
+  expect((await state()).chart).toBe('valley')
+  await button(3, true)
+  await advance(400)
+  const chart = await state()
+  expect(chart.pad).not.toBe(start.pad)
+  expect(chart.pilot).toBe('walking')
+  await button(3, false)
+  await button(4, false)
+  await advance(140)
+  expect(await state()).toMatchObject({ pilot: 'walking', chart: 'local', pad: chart.pad })
+  await button(3, true)
+  await advance(3900)
+  expect((await state()).pilot).toBe('seated')
+})
+
 test('a held A makes one high jump and a keyboard tap survives between ticks', async ({ page }) => {
   const { advance, state, button } = await onFoot(page)
   await button(0, true)
@@ -513,9 +537,9 @@ for (const route of ['/chopper-valley/riverside', '/chopper-valley/wattle']) {
     }
     async function use() {
       if (route.endsWith('wattle')) await page.keyboard.press('e')
-      else await button(0, true)
+      else await button(2, true)
       await advance(120)
-      await button(0, false)
+      await button(2, false)
       await advance(2100)
     }
     const full = (await state()).fuel

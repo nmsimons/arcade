@@ -18,7 +18,9 @@ Spot a coat halfway down a bluff. From the air, pick a patch of grass big enough
 
 ## Play the prototype
 
-Open [Chopper Valley](/chopper-valley) to choose a working day, a free flight or the [flight school at Kestrel Field](/chopper-valley/training). A [working day](/chopper-valley/blackwood) starts in the pilot’s cabin or resumes the autosave. Open the job board with **D-pad up** or **J**. The [Blackwood guide](chopper-valley-blackwood.md) covers fares, deliveries, two rescue routes, the accounts and sleep.
+Open [Chopper Valley](/chopper-valley) to choose a working day, a free flight or the [flight school at Kestrel Field](/chopper-valley/training). A [working day](/chopper-valley/blackwood) starts in the pilot’s cabin or resumes the autosave. Start each morning by checking the board with **D-pad up** or **J**. The pilot chooses which jobs to accept. Emergencies and late requests on the dispatch radio leave the current route intact until the pilot responds. The [Blackwood guide](chopper-valley-blackwood.md) covers fares, deliveries, five rescues, the accounts and sleep.
+
+The [Blackwood story](../public/stories/blackwood.json) supplies the missions, schedule, calls, daily stories and conversations. [Write and rehearse a shift](chopper-valley-story.md) in the local editor. Give the pilot a reason to combine trips, change plans and feel they earned the fare. A rushed request pays more. Let the people who keep asking for rides notice the absurdity of how much they travel. Give every line a reason to happen to this person, in this place, after this particular choice.
 
 Select **Start flight** for a separate [free flight at Riverside](/chopper-valley/blackwood?start=riverside) or another starting site. Reset returns you to that site. The original [Riverside link](/chopper-valley/riverside) and [Wattle study](/chopper-valley/wattle) remain available. See the [play review](chopper-valley-review.md) for trips on foot, by road and in the air.
 
@@ -32,7 +34,7 @@ To shut down, land, come to a stop and lower collective fully. Hold **RB / R1** 
 
 **Fuel.** The 240 L tank lasts about 15 minutes at full collective or 24 minutes in an empty hover. The engine also burns fuel at idle and during auto-hover. The gauge turns amber at 60 L and red at 24 L. Hold **B / ○** or **F** in flight to check the bearing to Riverside or Wattle Airfield. Release to restore the selected destination.
 
-**Refuelling.** Land on the home pad, shut down and step out. At the striped tank northwest of the pad, press **A / ×** or **E** to take the nozzle. Walk the hose to the small brass filler just behind the left sliding door. Press the same button to connect. The interlock requires a complete rotor stop. The pump clicks off when the tank is full. Press again to disconnect whenever you like, then walk back and return the nozzle before boarding.
+**Refuelling.** Land on the home pad, shut down and step out. At the striped tank northwest of the pad, press **X / □** or **E** to take the nozzle. Walk the hose to the small brass filler just behind the left sliding door. Press the same button to connect. The interlock requires a complete rotor stop. The pump clicks off when the tank is full. Press again to disconnect whenever you like, then walk back and return the nozzle before boarding.
 
 **Practise autorotation.** Try it from a steady hover about 35 m over the pad. Hold **RB / R1** or **I** in flight for two seconds. Release during the countdown to cancel. Cutting fuel disengages auto-hover and leaves the remaining fuel in the tank. Running dry also cuts power.
 
@@ -44,7 +46,7 @@ Fly with **left stick for cyclic**, **right stick left and right for pedals** an
 
 Hold **X / □** and tap **Y / △**, or press **M**, to cycle through the landing sites and the unmarked setting. Try lifting off, turning over the creek and landing on the mill. Check the touchdown speed and drift. Repeat with a west wind or a full cabin.
 
-Park and lower collective. Press **Y / △** or **E** to step out. Ease the left stick from a walk into a run, use the right stick to look around, then let Follow ease in behind you. Push the right stick forward to lower the walking camera to 5° above horizontal. If a bank, roof or parked vehicle gets in the way, the foreground fades around you. From a summit, you can see across Blackwood Valley to the far ridges. Hold **LT / L2** on the ground to stop and look around in first person with the right stick. Release the trigger to return to the outside camera and move again. On keyboard use WASD or arrows and hold Shift to run. Approach either clear cabin door and press the same button to board.
+Park and lower collective. Press **Y / △** or **E** to step out. Ease the left stick from a walk into a run, use the right stick to look around, then let Follow ease in behind you. Push the right stick forward to lower the walking camera to 5° above horizontal. If a roof or parked vehicle hides you, the whole obstruction fades while the camera holds its angle. From a summit, you can see across Blackwood Valley to the far ridges. Hold **LT / L2** on the ground to stop and look around in first person with the right stick. Release the trigger to return to the outside camera and move again. On keyboard use WASD or arrows and hold Shift to run. Approach either clear cabin door and press the same button to board.
 
 In either valley, press **LB / L1** or **H** in flight to toggle **Auto-hover**. You can also click the button beside Pause. First hold a controlled hover for 0.35 seconds. Keep ground speed at or below 1 m/s, climb or descent within 0.6 m/s and bank and pitch within 10°. Steady the cyclic, collective and pedals until the button lights up. An early press gives a hint and leaves you in control. Once engaged, it holds altitude and heading while making small banking corrections around the hover point. A west wind makes it work a little harder. Press again to resume manual flight. Release the controls, then squeeze RT back to the current collective.
 
@@ -54,11 +56,11 @@ Pull the left stick down or hold **S** to descend. Centre the stick or release t
 
 **The line runs out at 25 m.** You can hang there, climb back up or press **B / ○** or **Q** to let go. The parachute opens automatically for drops over 5 m. Steer with the left stick or WASD. The lines stretch, the canopy fills and the pilot pulls both toggles to slow down just above the ground. You can walk away while the canopy folds behind you. If the line ends above the ground, you can’t reach it to climb back up.
 
-On foot **A / ×** or **Space** jumps. Hold for more height. Run at the low rail by the pickup and jump to vault it. On the original map, land at Mill roof and look for the gold rail tips beside the loading bay. Press **A / ×** or **E** to take the ladder, then move up or down. Try stopping between rungs, reversing and stepping back onto the roof. Jump to push off or use **B / ○** or **Q** to drop.
+On foot **A / ×** or **Space** jumps, even when you’re standing beside a passenger or parcel. Hold for more height. Use **X / □** or **E** to interact. Run at the low rail by the pickup and jump to vault it. On the original map, land at Mill roof and look for the gold rail tips beside the loading bay. Press **X / □** or **E** to take the ladder, then move up or down. Try stopping between rungs, reversing and stepping back onto the roof. Jump to push off or use **B / ○** or **Q** to drop.
 
 At [Lake shore](/chopper-valley/blackwood?start=lake-shore), step out and walk down the gravel beach in front of the helicopter. The boots follow the lake bed and the water slows each stride. At about a metre deep the pilot pushes off into breaststroke. Use the movement stick or WASD to steer, release to tread water, or tap **A / ×** or **Space** for an extra kick. Swim into the end of a dock and keep pressing towards the planks to climb out.
 
-In free flight, use **E** or **A / ×** beside the red medical bag. Take it to either rear slider, stow it, board and lift off. The hover mark changes with the load. After landing select ground idle, then stand a step aft of the cockpit to unload. Use the same button to set it down on clear ground.
+In free flight, use **X / □** or **E** beside the red medical bag. Take it to either rear slider, stow it, board and lift off. The hover mark changes with the load. After landing select ground idle, then stand a step aft of the cockpit to unload. Use the same button to set it down on clear ground.
 
 The rust-coloured pickup beside Riverside carries the same bag. Stow it at the tailgate and board at either cab door. Steer with **left stick** or **A / D**, drive and reverse with **RT / LT** or **W / S**, brake with **B** or **Space**. The pickup camera stays at 5° for a long view up the road. Move the right stick sideways to orbit. Vertical stick movement has no effect while driving. Stop before getting out. Return to the tailgate for the bag.
 
@@ -118,7 +120,8 @@ At the clinic the skids settle beside a waiting stretcher. The crew rolls it ins
 | On the ground, hold to start or shut down, tap to switch between idle and flight speed | RB / R1 | I |
 | Cut fuel in flight for autorotation | Hold RB / R1 for 2 s | Hold I for 2 s |
 | Find the fuel base in flight | Hold B / ○ | Hold F |
-| Take nozzle, connect, disconnect or return nozzle on foot | A / × | E |
+| On-foot actions, including refuelling, deliveries and rescues | X / □ | E |
+| Lift or set down an injured patient | RT / R2 | G |
 | Raise / lower collective | Squeeze / ease off RT or R2 | W / S |
 | Cyclic, relative to the nose | Left stick | Arrow keys |
 | Left / right pedal | Right stick left / right | A / D |
@@ -131,7 +134,8 @@ At the clinic the skids settle beside a waiting stretcher. The crew rolls it ins
 | Descend / climb | Left stick down / up | S / W |
 | Let go | B / ○ | Q |
 | Jump on foot | A / × | Space |
-| Chart / next pad | Hold X / □, tap Y / △ to cycle | C / M |
+| Chart on foot | Hold LB / L1, tap Y / △ to cycle pads | C / M |
+| Chart in a vehicle | Hold X / □, tap Y / △ to cycle pads | C / M |
 | Pause, read call or inspect map | Menu / Options | P or Esc |
 | Choose / confirm / back in menus | Stick or D-pad · A / × · B / ○ | Arrows · Enter · Esc |
 
@@ -165,7 +169,11 @@ The hook and load swing in three dimensions. A slack line exerts no pull. A taut
 
 Keep [The Crossing's orthographic projection](../src/games/urbanFire/crossing/camera.ts). In **Follow**, let the nose lead each turn. Ease the camera behind it along the shortest arc, leaving about 20° of lag at full pedal. The pilot can back away from a roof or slide sideways along the creek without swinging the view. Keep cyclic relative to the fuselage in both views.
 
-**Keep the view steady through obstructions.** In third person, fade whatever comes between the eye and the pilot, pickup or helicopter. Never pitch or orbit the camera to clear the view. Keep the pilot visible immediately, including during a jump or a step through a cab door. When several objects overlap, fade them together so the next step remains visible. Leave the surrounding scenery, shadows and collisions intact. Follow still tracks movement and aligns with the controls once the pilot catches a climbing hold.
+**Keep the view steady through obstructions.** Never pitch or orbit the camera to clear the view. In third person, let a partial overlap pass. When the pilot, pickup or helicopter disappears behind foreground objects, fade the objects crossing the sightline together. A glimpse of a boot under a chassis is too little to navigate by. Give passing objects 60 ms to clear, then ease the blockers to 20% opacity over 240 ms. Restore them over 300 ms when the subject comes back into view.
+
+Fade an entire vehicle, including its doors, wheels and seated passengers. Keep pedestrians, people stepping in or out, and the helicopter blades overhead at their normal opacity. Preserve shadows, collisions and the solid scenery beyond the obstruction. Follow still tracks movement and aligns with the controls once the pilot catches a climbing hold.
+
+Judge cover against the posed head and torso on foot and the cabin in a vehicle. Leave a tree beside the tail solid, even if its crown reaches into the rotor disc. In a fast turn, a tree or rock sweeping across most of the cabin can fade sooner. Check the slope along the actual sightline to the cabin before fading a ridge. A steep wall at the edge of the screen can stay close to the lens without hiding the aircraft. From outside a building, a fading façade must never reveal a furnished room or its occupants. Reveal that floor on entry.
 
 Start 35° above the ground. Keep the angle the pilot sets through acceleration, braking and climbs. At shallow angles, frame the cabin below centre and keep the lens steady through turns. Ease the foreground behind the tail out of the way when it would hide the aircraft. As forward speed builds, leave more room ahead of the nose. Let altitude and horizontal speed independently widen the frame. At 35 m/s just above the creek, show at least two seconds of ground ahead. Pull back quickly on acceleration, then ease into the close view as the pilot slows near the ground. For close work, ease the camera directly overhead and centre the aircraft. Keep tracking speed and heading so returning to Follow is one continuous movement, even if the pilot turns or brakes during the switch. Never chase a swinging load with the camera. **Pause → View → Fixed** keeps the original 45° diagonal across the valley for comparison.
 
@@ -183,7 +191,7 @@ On a prepared site like the pump house, grapple the eye of the basket on site. F
 
 **Land.** Both skids supported inside the marked zone, level within 8°, horizontal and vertical speed each below 1 m/s for two seconds. Show the unmet condition. Passengers board or leave automatically. A rescue counts when the receiving crew takes over. Save the handoff immediately.
 
-**Recover.** A missed hook costs a pass. A rough landing can bounce. A glancing strike should leave room to recover. A crash during a working day is a nightmare. Wake in the cabin with the original morning’s jobs, balance, fuel and vehicles. Free flight keeps its site reset.
+**Recover.** A missed hook costs a pass. A rough landing can bounce. A glancing strike should leave room to recover. During a working day, show the [repair charge](chopper-valley-blackwood.md#evening-and-autosave) when the aircraft takes damage and collect it with maintenance at bedtime. Count a string of bounces or a sustained scrape as one incident. A crash during a working day is a nightmare. Wake in the cabin with the original morning’s jobs, balance, fuel and vehicles. Free flight keeps its site reset.
 
 ## A season in the original valley
 
@@ -195,7 +203,7 @@ Blackwood Valley spans 3,088 m east to west and 1,488 m north to south. Full lif
 
 **The valley keeps working.** Each resident has a home and somewhere to be. Parked vehicles and moored boats belong to people. Blackwood has no anonymous traffic loops. The convoy simulation remains available to exercise clearance, braking and the tunnel signals in tests. Birds rise ahead of a low pass and cattle lift their heads. Rotor wash should read in grass, treetops, spray and dust.
 
-Hold **X / □** or **C** for the valley chart. Tap **Y / △** with the chart open, or **M** at any time, to cycle pads and the unmarked free-flight setting. Both maps rotate with the view.
+For the valley chart, hold **LB / L1** on foot or **X / □** in a vehicle. On keyboard hold **C** anywhere. Tap **Y / △** with the chart open, or **M** at any time, to cycle pads and the unmarked free-flight setting. Both maps rotate with the view.
 
 **Give every object a job.** At Riverside the fuel tank needs a pump, a hose, a protected apron and a route to the aircraft. The dock needs a boat, a mooring, a way ashore. Test new places in the same way. During a flyover you should be able to tell who works here, what arrives and what leaves.
 

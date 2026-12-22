@@ -47,7 +47,10 @@
   text-transform: uppercase;
   color: #ffca70;
 }
-.school-heading h2 { font: bold clamp(25px, 3vw, 36px)/1.35 Georgia, serif; }
+.school-heading h2 {
+  font: 820 clamp(25px, 3vw, 36px)/1.15 Archivo, system-ui, sans-serif;
+  letter-spacing: -.035em;
+}
 .school-status {
   margin: 14px 0 18px;
   padding: 12px;

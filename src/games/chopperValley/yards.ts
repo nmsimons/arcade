@@ -3,7 +3,7 @@ import { timberY } from './access.ts'
 import { reelOutlet } from './hose.ts'
 import { orchardTree, hayRoll } from './crops.ts'
 import type { Cell, Mesh } from './geometry.ts'
-import { fixtures, crops, fields, pads, randomStream } from './valley.ts'
+import { fixtures, crops, fields, pads, randomStream, logHalfLength, logRadius, timberRows, timberPiles } from './valley.ts'
 import type { Point } from './flight.ts'
 const iron = 0x405055,
   tin = 0xb9c2b6,
@@ -93,8 +93,10 @@ function tower(m: Mesh, x: number, y: number, z: number, watch: boolean) {
 
 export function yards(cell: Cell) {
   const random = randomStream(9342)
-  for (const { x, y, w, h, use } of fixtures) {
+  for (const fixture of fixtures) {
+    const { x, y, w, h, use } = fixture
     const m = cell(x, y)
+    const start = m.data.length
     m.material = 8
     switch (use) {
       case 'bowser':
@@ -117,13 +119,13 @@ export function yards(cell: Cell) {
         tower(m, x, y, use === 'water' ? 0 : towerPlan.base, use === 'lookout')
         break
       case 'timber':
-        for (let j = 0; j < 4; j++)
-          for (let i = 0; i < 10 - j; i++) {
-            const b = y + (i + j * 0.5 - 4.5) * 0.66,
-              z = 0.35 + 0.586 * j,
-              a = x + random() * 0.44
-            m.tube([a - 4.72, b, z], [a + 4.24, b, z], 0.33, i % 3 ? wood : 0x664329, 7)
-            for (const t of [-4.76, 4.24]) m.tube([a + t, b, z], [a + t + 0.04, b, z], 0.28, 0xe9b978, 7)
+        for (const { count, z } of timberRows)
+          for (let i = 0; i < count; i++) {
+            const b = y + (2 * i + 1 - count) * logRadius,
+              a = x + random() * 0.44 - 0.24,
+              left = a - logHalfLength, right = a + logHalfLength
+            m.tube([left + 0.04, b, z], [right - 0.04, b, z], logRadius, i % 3 ? wood : 0x664329, 7)
+            for (const t of [left, right - 0.04]) m.tube([t, b, z], [t + 0.04, b, z], 0.28, 0xe9b978, 7)
           }
         break
       case 'cyclone':
@@ -152,14 +154,10 @@ export function yards(cell: Cell) {
         for (const s of [-1, 1]) m.box(x + s * 0.27, y + w, 0, 0.076, 0.103, h - 0.81, iron)
         break
     }
+    m.part(start, fixture)
   }
   // From the cutting yard to the kiln. Doors face the hardstand and log stacks.
-  for (const [x, y] of [
-    [-18, -92],
-    [-32, -90],
-    [9, -514],
-    [22, -515],
-  ]) {
+  for (const { x, y } of timberPiles) {
     const m = cell(x, y)
     m.material = 3
     for (const a of [-2.3, 2.3]) m.sheet(x + a, y + 3, 0.012, 0.52, 7, 0xb69a72)
@@ -177,13 +175,17 @@ export function yards(cell: Cell) {
   }
   mill.box(-9.55, -74.65, 3.91, 0.83, 5.3, 0.22, 0xba4b30)
   for (let i = 0; i < 4; i++) mill.box(-9.51, -79.7 + i * 1.28, 3.44, 0.11, 1.16, 1.22, 0x476064)
+  const boards = mill.data.length
   for (let i = 0; i < 8; i++)
     mill.box(-7.94, -80.4, 0.05 + i * 0.16, 2.68, 4.55, 0.14, i % 2 ? 0xca955b : 0xb9834d)
   for (const y of [-79.5, -77.07]) mill.box(-7.97, y, 0.04, 2.75, 0.12, 1.31, iron)
+  mill.part(boards)
   for (let j = 0; j < 2; j++) {
+    const start = mill.data.length
     mill.box(-8 + j * 1.3, timberY - 1.18, 0, 1.23, 2.35, 1.58, 0x915731)
     for (const z of [0.31, 1.25]) mill.box(-8.04 + j * 1.3, timberY - 1.22, z, 1.31, 2.43, 0.11, wood)
     for (let i = 0; i < 5; i++) mill.box(-8 + j * 1.3 + i * 0.25, timberY - 1.18, 1.58, 0.234, 2.35, 0.066, 0xc89960)
+    mill.part(start)
   }
   // Galvanised troughs at the low end of the two holding pens.
   for (const [x, y] of [
@@ -245,8 +247,7 @@ export function yards(cell: Cell) {
   })
   for (const { x, y, orchard } of crops) {
     const m = cell(x, y)
-    if (orchard) orchardTree(m, x, y, random() > 0.5)
-    else hayRoll(m, x, y)
+    m.object(() => orchard ? orchardTree(m, x, y, random() > 0.5) : hayRoll(m, x, y))
   }
   const clinic = cell(-86, 45)
   clinic.material = 3

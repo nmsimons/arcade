@@ -2,7 +2,8 @@ import { span } from './gym.ts'
 import { toeStep } from './shimmy.ts'
 import type { Flight } from './flight.ts'
 import { ease, soleFrame, spineFrame } from './gait.ts'
-import { houses, walkingHeight, coverAt, porch, porchDoor, doorCap } from './valley.ts'
+import { houses, coverAt, porch, porchDoor, doorCap } from './valley.ts'
+import { walkingFloor } from './pilotClearance.ts'
 
 type Pilot = Flight['pilot']
 export type Hold = {
@@ -55,7 +56,7 @@ export function takeHold(f: Flight): Hold {
   const lower = t.mode === 'lower'
   const x = g.x - c * 0.32,
     y = g.y - s * 0.32
-  const floor = f.region?.ground(x, y) ?? walkingHeight(x, y, g.z, f.parking)
+  const floor = walkingFloor(f, x, y, g.z)
   return {
     time: 0,
     fromWater: t.ascending,

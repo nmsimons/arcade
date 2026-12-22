@@ -1,3 +1,4 @@
+import { book } from './helpers/blackwood.mjs'
 import { test, expect } from './helpers/test.mjs'
 import { advanceFlight, installFlightClock, pauseFlight } from './helpers/chopperValley.mjs'
 
@@ -10,12 +11,18 @@ test('wake, read the board, sleep, and resume the same morning from the browser 
   await pauseFlight(page)
   await advanceFlight(page, 2670)
   await expect(hud).toHaveAttribute('data-room', 'Pilot’s Cabin')
+  const task = page.locator('.valley-task')
+  await expect(task).toHaveText('Check the job board · J')
   await page.keyboard.press('j')
   await advanceFlight(page, 120)
-  const order = page.getByRole('button', { name: /The spare relay/ })
-  await expect(order).toHaveAttribute('aria-pressed', 'true')
-  await expect(order).toContainText('Riverside Dispatch')
-  await expect(order).toContainText('Blackwood Hydro')
+  const first = book.missions[book.days[0].jobs[0]]
+  const order = page.locator('.valley-order').first()
+  await expect(order).toContainText(first.title)
+  await expect(order).toHaveAttribute('aria-pressed', 'false')
+  await expect(order).toHaveText(/Accept job/)
+  await expect(order).toBeFocused()
+  await expect(order).toContainText(first.request)
+  await expect(order).toContainText(first.to)
   for (const [width, height] of [
     [670, 390],
     [390, 760],
@@ -28,12 +35,14 @@ test('wake, read the board, sleep, and resume the same morning from the browser 
   }
   await page.keyboard.press('Escape')
   await advanceFlight(page, 350)
+  await expect(task).toHaveText('Check the job board · J')
   await page.keyboard.press('e')
   await advanceFlight(page, 150)
   await expect(page.getByRole('dialog')).toContainText('Sleeping gives up the remaining fares')
   await page.getByRole('button', { name: 'Sleep until morning' }).click()
   await advanceFlight(page, 3240)
   await expect(hud).toHaveAttribute('data-day', '2')
+  await expect(task).toHaveText('Check the job board · J')
   await expect(hud).toHaveAttribute('data-cash', '34800')
   await expect(hud).toHaveAttribute('data-fuel', '180.000')
   await page.clock.resume()

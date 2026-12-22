@@ -2,12 +2,13 @@ import { Mesh } from '../geometry.ts'
 import { at, beam, cream, glass, steel } from './structure.ts'
 import { buildings, bays, door, palette } from './inventory.ts'
 import { bayCentres, buildingMesh } from './models.ts'
-import { stairCount, type Floor, type Room, type Rect } from './interiors.ts'
+import { stairCount, type Floor, type Portal, type Room, type Rect } from './interiors.ts'
 import { furnish } from './furniture.ts'
 
 // Wrap the wall end past the 18 mm skirting and cap. Flush inner faces
 // let the plaster sparkle through the timber when the camera moves.
 export const jambInset = 0.024
+export const sill = 0.075
 const jambWidth = 0.068
 const trim = 0.018
 
@@ -135,7 +136,7 @@ export function maskStairwell(m: Mesh, f: Floor) {
 
 // Local z=0 is the top of the finished floor. Whole-height walls and
 // inspection cutaways share each wall segment, doorway and prop.
-export function interiorMesh(f: Floor, cut = true, showAbove = true) {
+export function interiorMesh(f: Floor, cut = true, showAbove = true, heads?: Map<Portal, number>) {
   const m = new Mesh(),
     b = { ...buildings[f.id], width: f.slabs[0].w, depth: f.slabs[0].d },
     step = f.stair
@@ -187,13 +188,16 @@ export function interiorMesh(f: Floor, cut = true, showAbove = true) {
       const w = p.width,
         jamb = p.outside ? b.trim : palette.bark
       const lining = jambWidth + jambInset
+      // Inside an intact building the header must follow its actual
+      // opening, including shopfronts and full-height loading bays.
+      const top = heads?.has(p) ? heads.get(p)! - sill : door.height
       for (const x of [-w / 2 - jambWidth, w / 2 - jambInset])
-        m.box(x, -0.13, 0, lining, 0.26, cut ? h + 0.016 : door.height, jamb)
+        m.box(x, -0.13, 0, lining, 0.26, cut ? h + 0.016 : top, jamb)
       if (!cut) {
-        const header = door.height + 0.096
+        const header = top + 0.096
         const span = w + 2 * jambWidth
-        m.box(-span / 2, -0.073, header, span, 0.146, h - header, cream)
-        m.box(-span / 2, -0.124, door.height, span, 0.248, 0.096, jamb)
+        if (header < h) m.box(-span / 2, -0.073, header, span, 0.146, h - header, cream)
+        m.box(-span / 2, -0.124, top, span, 0.248, 0.096, jamb)
       }
       m.sheet(-w / 2, -0.116, 0.022, w, 0.232, 0x936543)
       if (p.outside && (!f.shutter || p.x !== f.shutter.x)) {

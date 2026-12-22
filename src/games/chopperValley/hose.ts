@@ -1,9 +1,33 @@
 import { utilityShip } from './aircraft.ts'
 import type { Flight, Point } from './flight.ts'
+import type { SolidVisitor } from './region.ts'
 import { ease } from './gait.ts'
 
 // Both home aprons use the same tank. The reel faces the landing pad.
 export const fuelTank = { x: -12, y: -7, w: 2.3, d: 1.2, h: 2.6 }
+// The flight envelope includes the vent and the entire concrete plinth.
+// Use the actual cylinder, pump and reel footprints when walking past or
+// landing on the tank. The plinth extends beyond all three.
+const fuelParts = [
+  { ...fuelTank, h: 0.18 },
+  { x: fuelTank.x - 0.19, y: fuelTank.y, w: 1.75, d: 0.86, h: 2.11, round: true },
+  { x: fuelTank.x + 1.89, y: fuelTank.y, w: 0.34, d: 0.48, h: 1.96 },
+  { x: fuelTank.x + 1.82, y: fuelTank.y + 0.715, w: 0.335, d: 0.235, h: 1.36 },
+]
+function partHeight(b: (typeof fuelParts)[number], y: number) {
+  return b.round ? 1.25 + Math.sqrt(Math.max(0.14, b.d ** 2 - (y - b.y) ** 2)) : b.h
+}
+export function fuelDeck(x: number, y: number, margin: number) {
+  let height = 0
+  for (const b of fuelParts)
+    if (Math.abs(x - b.x) <= b.w + margin && Math.abs(y - b.y) <= b.d + margin)
+      height = Math.max(height, partHeight(b, y))
+  return height
+}
+export function fuelSolids(y: number, visit: SolidVisitor) {
+  for (const b of fuelParts) visit(b.x, b.y, b.w, b.d, partHeight(b, y))
+}
+
 export const reelOutlet: Point = [2.25, 0.755, 0.785]
 export const pump = { x: fuelTank.x + 2.95, y: fuelTank.y, yaw: Math.PI }
 export const reach = 20
@@ -51,7 +75,7 @@ export function interlock(f: Flight) {
 
 export function hoseAction(f: Flight): Action | undefined {
   const p = f.pilot, h = f.hose
-  if (p.mode !== 'walking' || p.travel.mode !== 'ground' || p.rappel || h.transfer ||
+  if (p.mode !== 'walking' || p.travel.mode !== 'ground' || p.rappel || f.carry || h.transfer ||
       f.kit.transfer || f.kit.place === 'hands' || Math.abs(p.z) > 0.3) return
   if (h.place === 'connected') return 'disconnect'
   if (fromPump(p.x, p.y) < 1.55 && p.x > pump.x - 0.65) return h.place === 'hands' ? 'return' : 'take'

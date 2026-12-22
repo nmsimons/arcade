@@ -1,17 +1,33 @@
 import type { Controls, Flight } from './flight.ts'
-import { cottageRooms } from './lakeBuildings.ts'
-import { locate, type Journey } from './errands.ts'
-import { support } from './traversal.ts'
+import { cottageRooms, lots } from './lakeBuildings.ts'
+import { locate, type Journey, type Point } from './errands.ts'
+import { takeWalk, walkBetween } from './dailyLife.ts'
+import { recoverFooting, support } from './traversal.ts'
 import { startDay, stepDay, tomorrow, firstMorning, bedtimeBlocker, type WorkingFlight } from './workingDay.ts'
 import { escortInside } from './admission.ts'
 import { stand } from './footwork.ts'
-import { order, waitHere, firstBooking, jobSites, jobs } from './jobs.ts'
+import { order, selectJob, waitHere, firstBooking, jobSites, jobs } from './jobs.ts'
+import { preview, story } from './story/book.ts'
+import type { Mission } from './story/schema.ts'
+import { rehearseConversation, rehearseVisit } from './story/practice.ts'
+import { takeSeat } from './chairs.ts'
+import { routine } from './residents.ts'
 import { engine, tankLitres } from './engine.ts'
-import { flightRecord, type Morning } from './daybook.ts'
+import { checkBoard, flightRecord, type Booking, type Morning } from './daybook.ts'
 
 export const saveKey = 'chopper-valley:blackwood:day:1'
 type Store = Pick<Storage, 'getItem' | 'setItem'>
 type Person = Flight['staff'][number]
+
+// Only the work stops need to survive. Rebuild the route and reattach
+// each floor to its real lot (several cottages share a floor plan).
+function stop({lot,...point}:Point){
+  return {...point, address:lot && [lot.x,lot.y]}
+}
+function place({address,...point}:ReturnType<typeof stop>):Point{
+  const lot=address && lots.find(l=>l.x===address[0] && l.y===address[1])
+  return {...point,lot}
+}
 
 // Save motion, work and possessions. The surveyed routes, mesh buffers,
 // ground functions and references to other actors belong to this build.
@@ -19,6 +35,7 @@ function resident(person: Person) {
   const { x, y, z, yaw, speed, vx, vy, crossing, along, waiting, trip } = person
   return {
     id: person.profile.id,
+    injury: person.injury,
     x,
     y,
     z,
@@ -30,7 +47,16 @@ function resident(person: Person) {
     along,
     waiting,
     routeSize: trip?.path.length,
+    stops: trip?.period && trip.period!=='morning' ? trip.path.filter((p,i)=>i===0 || p.action).map(stop) : undefined,
     trip: trip && {
+      period: trip.period,
+      recall: trip.recall && stop(trip.recall),
+      climbing: trip.climbing,
+      driving: trip.driving,
+      recovery: trip.recovery,
+      company: trip.company,
+      deferred: trip.deferred,
+      facing: trip.facing,
       next: trip.next,
       passing: trip.passing,
       stalled: trip.stalled,
@@ -45,8 +71,13 @@ function resident(person: Person) {
 }
 
 function snapshot(f: WorkingFlight) {
+  const jobs: Booking[] = f.day.jobs.map(job => ({
+    ...job, agreed: order(job).fare, terms: job.terms ?? story.missions[job.id],
+  }))
   return {
     ...f,
+    day: { ...f.day, jobs },
+    conversation: undefined,
     aircraft: undefined,
     dreaming: undefined,
     ground: undefined,
@@ -58,6 +89,7 @@ function snapshot(f: WorkingFlight) {
     parking: f.parking.moved,
     staff: f.staff.map(resident),
     rider: f.rider && { ...f.rider, person: resident(f.rider.person) },
+    carry: f.carry && { ...f.carry, person: resident(f.carry.person) },
   }
 }
 
@@ -69,7 +101,10 @@ function rejoin(a: Person, j: Journey) {
   const path = j.path
   j.passing = undefined
   j.stalled = 0
-  if (j.wait > 0 || path.length === 1) {
+  // An old walk can now be a single meeting point, or have no
+  // remaining segments of nonzero length. Never reuse a stale index.
+  j.next = 1
+  if (j.wait > 0) {
     const index = j.wait === Infinity ? path.length - 1 : path.findIndex(p => p.action === j.action)
     if (index >= 0) {
       j.next = index + 1
@@ -95,16 +130,31 @@ function rejoin(a: Person, j: Journey) {
     j.next = i
     point = { x, y, z }
   }
-  if (path[j.next - 1]?.lot || path[j.next]?.lot) Object.assign(a, point)
+  if (path[j.next - 1]?.lot || path[j.next]?.lot) {
+    a.x = point.x
+    a.y = point.y
+    a.z = point.z
+  }
+}
+
+function setupOf(m: Mission) {
+  return JSON.stringify([m.type, m.client, m.from, m.to, m.side, m.sights, m.parcel, m.injury, m.weather])
+}
+
+function resumeBooking(job: Booking) {
+  // Old snapshots embedded the original offer in the mission definition.
+  const legacy = (job.terms as { fare?: number } | undefined)?.fare
+  if (job.agreed === undefined && legacy !== undefined) job.agreed = legacy
+  // Leave copy edits live. Swapping the parcel, patient or route out from
+  // under a saved pose, however, can make the shift impossible to finish.
+  if (!job.terms || setupOf(job.terms) !== setupOf(story.missions[job.id])) return job
+  const resumed = { ...job }
+  delete resumed.terms
+  return resumed
 }
 
 function restore(state: ReturnType<typeof snapshot>) {
-  const { level, parking, staff, rider, truck, pilot, ...body } = state
-  const f = startDay(
-    body.day.morning,
-    false,
-    body.day.jobs.map((j) => j.id),
-  )
+  const { level, parking, staff, rider, carry, truck, pilot, ...body } = state
   if (
     !Number.isFinite(body.time) ||
     !Number.isFinite(body.engine.fuel) ||
@@ -115,8 +165,15 @@ function restore(state: ReturnType<typeof snapshot>) {
     body.day.jobs.some((j) => !order(j))
   )
     throw Error('Invalid shift')
+  body.day = { ...body.day, jobs:body.day.jobs.map(resumeBooking) }
+  const f = startDay(body.day.morning, false, body.day.jobs)
   const initialKit = f.kit
+  // Keep new animation and path fields at their morning defaults
+  // when resuming an older save, including one from before the dogs.
+  const { dog, daisy } = f
   Object.assign(f, body, { aircraft: f.aircraft, dreaming: false })
+  if (dog) f.dog = Object.assign(dog, body.dog)
+  if (daisy) f.daisy = Object.assign(daisy, body.daisy)
   f.day.record ??= flightRecord()
   const line = f.cargo?.line
   if (line) line.at = Float64Array.from(Object.values(line.at))
@@ -144,9 +201,13 @@ function restore(state: ReturnType<typeof snapshot>) {
   }
   const residents = new Map(f.staff.map((p) => [p.profile.id, p]))
   function actor(saved: ReturnType<typeof resident>) {
-    const { id, trip, routeSize, ...pose } = saved
+    const { id, trip, routeSize, stops, ...pose } = saved
     const a = residents.get(id)!
-    const booking = f.day.jobs.find((j) => order(j).kind === 'passenger' && order(j).client === id)
+    const booking = f.day.jobs.find((j) => !j.offer && order(j).kind === 'passenger' && order(j).client === id)
+    // Before the timeline a guest kept their ordinary walk right up
+    // to acceptance. Those indices and waits belong to routine(), not
+    // to the new stops. The original walk and actual fares can resume.
+    if (trip && !trip.period && !booking && a.trip?.period && a.trip.path !== routine(a.profile)) return a
     // Waiting guests in old, untouched bookings now use the meeting
     // point printed on the new board. Never move a guest mid-journey.
     if (
@@ -159,10 +220,18 @@ function restore(state: ReturnType<typeof snapshot>) {
     )
       return a
     Object.assign(a, pose)
-    if (trip && booking?.rescue?.admission) escortInside(a, booking.rescue.admission)
-    else if (trip && booking) waitHere(a, pose, pose.yaw, trip.action, trip.motion === 'watch')
+    if (trip?.period && stops) {
+      takeWalk(a,walkBetween(stops.map(place)),trip.period)
+    } else if (trip && booking?.rescue?.admission) {
+      const task = order(booking)
+      escortInside(a, booking.rescue.admission, booking.paid && task.kind === 'passenger' ? task.arrival : undefined)
+    } else if (trip && booking) {
+      waitHere(a, pose, pose.yaw, trip.action, trip.motion === 'watch')
+      if (booking.paid && !booking.rescue) a.trip!.period = 'arrival'
+    }
     if (trip && a.trip) {
       Object.assign(a.trip, trip)
+      if(trip.recall)a.trip.recall=place(trip.recall)
       // JSON encodes an unbounded wait at the end of a route as null.
       a.trip.wait = trip.wait ?? Infinity
       a.trip.duration = trip.duration ?? Infinity
@@ -173,6 +242,7 @@ function restore(state: ReturnType<typeof snapshot>) {
       if (stop?.lot && a.trip.next === a.trip.path.length && !a.speed) {
         a.x = stop.x
         a.y = stop.y
+        if(stop.chair)takeSeat(a,a.trip,stop)
       }
       locate(a.trip, a.x, a.y)
       if (a.trip.inside) a.z = a.floor(a.x, a.y)
@@ -192,13 +262,22 @@ function restore(state: ReturnType<typeof snapshot>) {
   f.staff = staff.map(actor)
   if (rider) f.rider = { ...rider, person: residents.get(rider.person.id)! }
   if (rider && !f.staff.includes(f.rider!.person)) actor(rider.person)
+  if (carry) f.carry = { ...carry, person: actor(carry.person) }
   f.pilot = { ...pilot, parking: f.parking }
   f.rooms = cottageRooms()
   f.rooms.resume?.(f, level)
+  recoverFooting(f, true)
   return f
 }
 
-type Tick = { input: Controls; wind: number; repeat?: number }
+type BoardAction = 'open' | number
+type Tick = { input: Controls; wind: number; repeat?: number } | { board: BoardAction }
+
+function applyBoardAction(f: WorkingFlight, action: BoardAction) {
+  if (action === 'open') checkBoard(f.day, f.time)
+  else return selectJob(f, action)
+  return true
+}
 
 // Keep the exact stick samples for a swing or climb. A long hold on a
 // rope only needs one input and a tick count, even across many saves.
@@ -206,9 +285,13 @@ function packInputs(ticks: Tick[]) {
   const runs: Tick[] = []
   let last = ''
   for (const tick of ticks) {
+    if ('board' in tick) {
+      runs.push(tick)
+      continue
+    }
     const sample = JSON.stringify(tick.input)
     const run = runs.at(-1)
-    if (run && run.wind === tick.wind && sample === last) run.repeat = (run.repeat ?? 1) + (tick.repeat ?? 1)
+    if (run && 'input' in run && run.wind === tick.wind && sample === last) run.repeat = (run.repeat ?? 1) + (tick.repeat ?? 1)
     else runs.push({ ...tick })
     last = sample
   }
@@ -261,29 +344,69 @@ function checkpoint(f: WorkingFlight) {
 // Local playtesting starts at the selected job. Use a fresh in-memory
 // slot so neither a reload nor a crash can alter the player's real day.
 export function practiceSession(name: string | null) {
-  const practice = { tether: 'generator', canyon: 'bolts', pickup: 'crag', forest: 'lost', cliff: 'ledge' } as const
+  // Even a client-side navigation from a draft must not open the real save.
+  if (preview) name = 'day-' + preview.day
+  if (name?.startsWith('day-')) {
+    const day = Number(name.slice(4))
+    const morning = firstMorning()
+    if (Number.isInteger(day) && day > 0 && day <= story.days.length) morning.number = day
+    if (preview?.memories) morning.memories = preview.memories
+    if (preview?.resident) {
+      const isolated=rehearsal(JSON.stringify({morning}))
+      if(rehearseVisit(isolated.flight,preview.resident.id,preview.resident.part))return isolated
+    }
+    if (preview?.scene) {
+      const { key, state } = preview.scene
+      morning.memories = state.memories
+      const calls = story.days[morning.number - 1].calls
+      const f = startDay(morning, false, state.period ? undefined : state.jobs.map(({ id }) => ({
+        id, call: calls?.find(c => c.id === id),
+      })))
+      const session = rehearsal(JSON.stringify({ morning, state: snapshot(f) }))
+      if (rehearseConversation(session.flight, key, state)) return session
+    }
+    return rehearsal(JSON.stringify({ morning }))
+  }
+  const practice = { tether: 'generator', canyon: 'bolts', pickup: 'crag', forest: 'lost', cliff: 'ledge', arm: 'pier', head: 'cove' } as const
   if (!name || !Object.hasOwn(practice, name)) return
   const id = practice[name as keyof typeof practice]
   const morning = firstMorning()
   morning.number = firstBooking(id)
+  if (!morning.number) return rehearsal(JSON.stringify({ morning: firstMorning() }))
   const { x, y, z } = jobSites().find((p) => p.name === jobs[id].from)!
-  if (id === 'lost' || id === 'ledge') Object.assign(morning.aircraft, { x, y, z })
+  const task = jobs[id]
+  if (task.kind === 'passenger' && task.call) Object.assign(morning.aircraft, { x, y, z })
+  // A named rehearsal jumps straight to its own assignment. Other
+  // offers and later calls keep their timing and normal acceptance flow.
   const f = startDay(morning)
-  f.day.selected = f.day.jobs.findIndex(job => job.id === id)
+  f.time = 3
+  checkBoard(f.day, f.time)
+  const slot = f.day.jobs.findIndex(job => job.id === id)
+  const job = f.day.jobs[slot]
+  if (job.offer === 'standby') job.offer = 'radio'
+  selectJob(f, slot)
   if (id === 'generator') {
     Object.assign(f, { x, y, z: z + 9, grounded: false, rpm: 1, lever: 0.54, cushion: 0, steadyTime: 1 })
     f.engine = { ...engine(false), fuel: morning.aircraft.fuel }
     Object.assign(f.pilot, { mode: 'seated', x, y, z: f.z, focus: 0 })
     f.rooms = cottageRooms()
   } else if (id !== 'bolts') {
-    if (id === 'crag') Object.assign(f.truck, { x: x - 1, y: y - 6 })
-    Object.assign(f.pilot, { x: x + (id === 'crag' ? 7.5 : 2.37), y: y + (id === 'crag' ? 1.8 : 0.49), z, yaw: -Math.PI / 2 })
+    if (id === 'crag') {
+      // The pickup tutorial starts at the invitation, after the walk
+      // from the shop. Ordinary days and story previews keep the walk.
+      Object.assign(f.truck, { x: x - 1, y: y - 6 })
+      const visitor=f.staff.find(a=>a.profile.id===task.client)!
+      takeWalk(visitor,[visitor.trip!.path.at(-1)!],'pickup',true)
+    }
+    Object.assign(f.pilot, { x: x + (id === 'crag' ? 7.5 : 2.37), y: y + (id === 'crag' ? 1.8 : 0.49), z, yaw: id === 'cove' ? 1 : -Math.PI / 2 })
     f.rooms = cottageRooms()
     f.rooms.resume?.(f, 0)
   }
-  f.time = 3
   stand(f.pilot)
-  let value = JSON.stringify({ morning, state: snapshot(f) })
+  return rehearsal(JSON.stringify({ morning, state: snapshot(f) }))
+}
+
+function rehearsal(value: string) {
   return workingSession({
     getItem: () => value,
     setItem: (_, data) => {
@@ -319,6 +442,11 @@ export function workingSession(store?: Store) {
       active.day.morning = save.morning
       base = JSON.stringify(save.state)
       for (const tick of save.tail ?? []) {
+        if ('board' in tick) {
+          applyBoardAction(active, tick.board)
+          recent.push(tick)
+          continue
+        }
         const count = tick.repeat ?? 1
         if (!Number.isSafeInteger(count) || count <= 0 || count > 60 * 60 * 24 * 60)
           throw Error('Invalid input sequence')
@@ -330,7 +458,10 @@ export function workingSession(store?: Store) {
         recent.length = 0
         return startDay(save.morning, true)
       }
-      if (save.selected !== undefined && active.day.jobs[save.selected]) active.day.selected = save.selected
+      if (save.selected !== undefined) {
+        const selected = active.day.jobs[save.selected]
+        if (selected && !selected.offer && !selected.paid) active.day.selected = save.selected
+      }
       resumed = true
       return active
     } catch {
@@ -412,10 +543,21 @@ export function workingSession(store?: Store) {
     },
     resumed,
     save,
+    board(action: BoardAction) {
+      if (!applyBoardAction(f, action)) return false
+      // Mid-climb saves replay from the last firm footing. Keep changes
+      // to the board in sequence with inputs, without advancing physics.
+      recent.push({ board: action })
+      save()
+      return true
+    },
     tick(input: Controls, wind: number) {
       const dusk = f.day.dusk
+      const radio = f.day.transmission
       const fines = f.day.record.total
+      const repairs = f.day.repairs?.total
       const earnings = f.day.earnings
+      const memories = f.memories
       const pump = f.engine.refuelling
       const crash = f.crash
       const mode = f.pilot.mode
@@ -428,8 +570,11 @@ export function workingSession(store?: Store) {
       if (
         input.toggleLight ||
         input.releaseCargo ||
+        radio !== f.day.transmission ||
+        memories !== f.memories ||
         f.day.earnings !== earnings ||
         f.day.record.total !== fines ||
+        f.day.repairs?.total !== repairs ||
         dusk !== f.day.dusk ||
         (pump && !f.engine.refuelling) ||
         f.time - savedAt >= (f.engine.refuelling ? 1 : 6) ||

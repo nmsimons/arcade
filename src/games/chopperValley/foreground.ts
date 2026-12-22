@@ -1,0 +1,267 @@
+import type { Flight } from './flight.ts'
+import type { LiveMesh } from './geometry.ts'
+import type { View } from './view.ts'
+import type { Tree } from './region.ts'
+import { ease } from './gait.ts'
+import { flightNear, inverseFocal, visibleRay } from './visibility.ts'
+
+// Vertex indices, like drawArrays. A model can have parts in different
+// buffers (for example, a parked body and its animated doors).
+export type Part = { key: object; mask: number; first: number; end: number }
+
+type Ray = { x: number; y: number; z: number; dx: number; dy: number; dz: number; limit: number }
+
+// Reject whole batches before testing the triangles. Stop at the actual
+// eye, including the offset of the chase camera from the optical axis.
+function crosses(r: Ray, x: number, y: number, z: number, radius: number) {
+  const a = x - r.x, b = y - r.y, c = z - r.z
+  const t = Math.min(r.limit, Math.max(0, a * r.dx + b * r.dy + c * r.dz))
+  return (a - t * r.dx) ** 2 + (b - t * r.dy) ** 2 + (c - t * r.dz) ** 2 <= radius ** 2
+}
+
+// Two-sided ray/triangle intersection. A ray passing through the empty
+// space below a veranda or beside a tail boom must leave the model solid.
+function hit(r: Ray, data: Float32Array | number[], stride: number, first: number, end: number) {
+  for (let i = first * stride; i < end * stride; i += 3 * stride) {
+    const j = i + stride, k = j + stride
+    const ax = data[j] - data[i], ay = data[j + 1] - data[i + 1], az = data[j + 2] - data[i + 2]
+    const bx = data[k] - data[i], by = data[k + 1] - data[i + 1], bz = data[k + 2] - data[i + 2]
+    const px = r.dy * bz - r.dz * by, py = r.dz * bx - r.dx * bz, pz = r.dx * by - r.dy * bx
+    const det = ax * px + ay * py + az * pz
+    if (Math.abs(det) < 1e-8) continue
+    const x = r.x - data[i], y = r.y - data[i + 1], z = r.z - data[i + 2]
+    const u = (x * px + y * py + z * pz) / det
+    if (u < 0 || u > 1) continue
+    const qx = y * az - z * ay, qy = z * ax - x * az, qz = x * ay - y * ax
+    const v = (r.dx * qx + r.dy * qy + r.dz * qz) / det
+    if (v < 0 || u + v > 1) continue
+    const t = (bx * qx + by * qy + bz * qz) / det
+    if (t > 0.04 && t < r.limit) return t
+  }
+  return 0
+}
+
+// Keep positions only for the authored objects, never a copy of the
+// terrain or an entire streamed tile. A facade owns all its submeshes.
+export function staticParts(data: number[], parts: Part[] = [], facades?: Map<object, [number, number]>, offset = 0) {
+  const sorted: Part[] = []
+  facades?.forEach(([first, end], key) => sorted.push({ first, end, key, mask: 0 }))
+  sorted.push(...parts)
+  sorted.sort((a, b) => a.first - b.first || b.end - a.end)
+  const result = []
+  let last = 0
+  for (const { first, end, key, mask } of sorted) {
+    if (first < last || end <= first || end * 5 > data.length) continue
+    last = end
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity
+    const xyz = new Float32Array(3 * (end - first))
+    for (let i = first * 5, j = 0; i < end * 5; i += 5) {
+      const x = xyz[j++] = data[i], y = xyz[j++] = data[i + 1], z = xyz[j++] = data[i + 2]
+      x0 = Math.min(x0, x)
+      x1 = Math.max(x1, x)
+      y0 = Math.min(y0, y)
+      y1 = Math.max(y1, y)
+      z0 = Math.min(z0, z)
+      z1 = Math.max(z1, z)
+    }
+    result.push({
+      first: first + offset, end: end + offset, key, mask, xyz,
+      cliff: data[first * 5 + 4] === 14,
+      x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (z0 + z1) / 2,
+      radius: Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2,
+    })
+  }
+  return result
+}
+
+export type StaticPart = ReturnType<typeof staticParts>[number]
+
+// The pilot is a single subject across walking, lining up at the door
+// and climbing the step. Once inside, follow the vehicle through the
+// rest of the handoff so its shell does not fade over its own driver.
+export function subject(f: Flight) {
+  const p = f.pilot
+  if (p.mode === 'seated' || ((p.mode === 'entering' || p.mode === 'exiting') && p.focus < 0.4)) return 'seated'
+  if (p.mode === 'driving' || ((p.mode === 'mounting' || p.mode === 'dismounting') && f.truck.blend > 0.6))
+    return 'driving'
+  return 'walking'
+}
+
+export function foreground() {
+  const covered = new Set<object>()
+  const near = new Map<object, number>()
+  const samples = new Map<object, number>()
+  const rays: Ray[] = []
+  let previous: Flight | undefined, time = 0, speed = 0, hidden = false, tracked = ''
+  function begin(f: Flight, v: View, stream: LiveMesh, mode: string, obscured: boolean) {
+    const last = previous === f && mode === tracked ? rays[0] : undefined
+    const dt = f.time - time
+    previous = f
+    tracked = mode
+    time = f.time
+    speed = 0
+    hidden = obscured
+    rays.length = 0
+    covered.clear()
+    near.clear()
+    samples.clear()
+    if (!mode) return
+    const lens = inverseFocal(v)
+    function sightline(x: number, y: number, z: number) {
+      const dx = v.s * v.cos + lens * (v.centerX - x)
+      const dy = v.c * v.cos + lens * (v.centerY - y)
+      const dz = v.sin + lens * (v.centerZ - z)
+      const norm = Math.hypot(dx, dy, dz)
+      const w = (dx * v.s + dy * v.c) * v.cos + dz * v.sin
+      const near = f.pilot.mode === 'walking' || f.pilot.mode === 'driving' ? Math.min(flightNear, lens * .35) : flightNear
+      return { x, y, z, dx: dx / norm, dy: dy / norm, dz: dz / norm, limit: visibleRay(w, near) * norm / lens }
+    }
+    const aim = (x: number, y: number, z: number) => rays.push(sightline(x, y, z))
+    const driving = mode === 'driving', walking = mode === 'walking'
+    // An awning can hide the opening while the walking pilot is still
+    // fully visible. Test only the canopy over the active entrance.
+    const canopy = walking && f.rooms?.canopy
+    if (canopy) {
+      const { part, target, data, amount } = canopy
+      if (hit(sightline(...target), data, 5, part.first, part.end)) {
+        covered.add(part.key)
+        near.set(part.key, amount)
+      }
+    }
+    if (!walking) {
+      const { x, y, z } = driving ? f.truck : f
+      aim(x, y, z + (driving ? 0.76 : 1.3))
+      aim(x, y, z + (driving ? 1.42 : 2))
+    } else if (stream.torsoEnd) {
+      const [x, y, z] = stream.chest
+      const t = f.pilot.travel
+      aim(x, y, t.mode === 'swim' ? Math.max(z, t.waterZ + .08) : z)
+      aim(...stream.head)
+    } else return
+    // A treetop can sweep across the entire subject before the depth
+    // query and normal fade have finished. Measure motion across the
+    // sightline in cabin widths, accounting for the narrower pilot.
+    const r = rays[0], side = walking ? .17 : driving ? .48 : .67
+    if (last && dt > 0 && dt < .15) {
+      const reach = Math.min(r.limit * .5, walking ? 10 : 24)
+      speed = Math.hypot(
+        r.x - last.x + reach * (r.dx - last.dx),
+        r.y - last.y + reach * (r.dy - last.dy),
+        r.z - last.z + reach * (r.dz - last.dz),
+      ) / dt * (.67 / side)
+    } else if (mode === 'seated' && !f.grounded) speed = Math.hypot(f.vx, f.vy, f.vz)
+    if (!walking || speed > 3) {
+      for (const offset of [-side, side]) {
+        for (let i = 0; i < 2; i++) {
+          const { x, y, z } = rays[i]
+          aim(x + offset * v.c, y - offset * v.s, z)
+        }
+      }
+    }
+    return hidden || speed > 3
+  }
+  // An object can be split across batches. Count each sightline once,
+  // even when it crosses several panels or layers of foliage.
+  function check(key: object, intersects: (r: Ray) => number) {
+    if (rays.length === 2) {
+      const hit = hidden && (intersects(rays[0]) || intersects(rays[1]))
+      if (hit) covered.add(key)
+      return hit
+    }
+    let mask = samples.get(key) ?? 0
+    for (let i = 0; i < rays.length; i++) {
+      const bit = 1 << i
+      if (!(mask & bit) && intersects(rays[i])) mask |= bit
+    }
+    if (mask) samples.set(key, mask)
+    return mask
+  }
+  function count(mask: number) {
+    let n = 0
+    for (; mask; mask &= mask - 1) n++
+    return n
+  }
+  function finish() {
+    // Two crowns can leave a slit through which a few pixels pass the
+    // depth test. Require five of six samples between them. A lone
+    // grazing branch cannot trigger or join the group.
+    let union = 0
+    for (const mask of samples.values()) if (count(mask) >= 2) union |= mask
+    const total = count(union)
+    const rapid = ease((speed - 3) / 5)
+    const walking = tracked === 'walking'
+    for (const [key, mask] of samples) {
+      const hits = count(mask)
+      const together = total >= 5 && hits >= 2
+      const sweep = !walking && rapid && (mask & 3) === 3 && hits >= 4
+      if (!together && !sweep && !(hidden && (mask & 3))) continue
+      covered.add(key)
+      if (!walking && rapid && (together || sweep)) {
+        const phase = rapid * (.1 + .125 * total)
+        near.set(key, Math.max(near.get(key) ?? 0, phase))
+      }
+    }
+    return walking && total >= 5 ? rapid : 0
+  }
+  // An orbit can put the eye through a cliff between depth samples.
+  // Test the last few metres along the actual sightline, continuing a
+  // little past the eye. Start clearing the rock while it is still
+  // behind the lens so its first projected face cannot blank the frame.
+  function clip(cliffs: StaticPart[]) {
+    const sight = rays[0]
+    if (!sight || !Number.isFinite(sight.limit)) return
+    const distance = sight.limit - 3
+    const r = { ...sight, limit: 6,
+      x: sight.x + sight.dx * distance,
+      y: sight.y + sight.dy * distance,
+      z: sight.z + sight.dz * distance }
+    for (const part of cliffs) {
+      if (!crosses(r, part.x, part.y, part.z, part.radius)) continue
+      const t = hit(r, part.xyz, 3, 0, part.end - part.first)
+      if (!t) continue
+      covered.add(part.key)
+      near.set(part.key, Math.max(near.get(part.key) ?? 0, Math.min(1, (6 - t) / 2.6)))
+    }
+  }
+  function scan(parts: StaticPart[], displaced: number) {
+    if (!rays.length) return
+    for (const part of parts) {
+      if (displaced & part.mask) continue
+      if (!crosses(rays[0], part.x, part.y, part.z, part.radius + 1.5)) continue
+      check(part.key, r => hit(r, part.xyz, 3, 0, part.end - part.first))
+    }
+  }
+  function moving(part: Part, vertices: Float32Array) {
+    if (!rays.length || covered.has(part.key)) return
+    check(part.key, r => hit(r, vertices, 5, part.first, part.end))
+  }
+  function tree(t: Tree, mesh: Float32Array, v: View, f: Flight) {
+    if (!rays.length || (rays.length === 2 && !hidden)) return
+    // The low road view lowers trees with their bank in the image plane.
+    // Apply the same offset before testing the local trunk and branches.
+    let tx = t.x, ty = t.y, tz = t.z
+    const p = f.pilot
+    if (p.mode === 'driving') {
+      const behind = (tx - p.x) * v.s + (ty - p.y) * v.c
+      const rise = (tz - p.z - 0.5) * v.cos
+      const drop = Math.max(0, rise - behind * 0.17 * v.sin) * ease(behind / 7) * p.focus
+      tx += drop * v.sin * v.s
+      ty += drop * v.sin * v.c
+      tz -= drop * v.cos
+    }
+    if (!crosses(rays[0], tx, ty, tz + t.h / 2, t.h * 0.65 + 1.5)) return
+    // Invert the instance transform so the same six meshes can serve
+    // the whole forest. Gaps between branches stay open.
+    const angle = (t.x * 0.2163 + t.y * 0.5791) * 2 * Math.PI
+    const c = Math.cos(angle), s = Math.sin(angle), scale = 8 / t.h
+    return check(t, r => {
+      const x = r.x - tx, y = r.y - ty
+      const local = {
+        x: (c * x + s * y) * scale, y: (c * y - s * x) * scale, z: (r.z - tz) * scale,
+        dx: c * r.dx + s * r.dy, dy: c * r.dy - s * r.dx, dz: r.dz, limit: r.limit * scale,
+      }
+      return hit(local, mesh, 5, 0, mesh.length / 5)
+    })
+  }
+  return { begin, scan, moving, tree, clip, finish, covered, near }
+}

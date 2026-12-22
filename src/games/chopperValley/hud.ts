@@ -1,4 +1,6 @@
 import { onFinal, type SchoolMark } from './training.ts'
+import { canPetDaisy } from './daisy.ts'
+import { actionButton, chartButton, jumpButton } from './buttons.ts'
 import { atGenerator, inDropZone, slingTrim } from './tether.ts'
 import { canLower } from './abseil.ts'
 import { jobSites, waypoint } from './jobs.ts'
@@ -6,18 +8,20 @@ import { deliverySurface } from './consignments.ts'
 import type { WorkingFlight } from './workingDay.ts'
 import { atHolds, tower } from './gym.ts'
 import { atLine, lineEnd } from './rappel.ts'
-import { rescueHint } from './rescue.ts'
+import { liftHint, rescueHint } from './rescue.ts'
 import { passengerAction } from './passenger.ts'
-import { neighbour } from './staff.ts'
+import { neighbour, nearbyPerson } from './staff.ts'
+import { available } from './conversation.ts'
 import { nearTruck } from './pickup.ts'
 import { bagAction, payload, parcels } from './supplies.ts'
 import { nearLine } from './traversal.ts'
-import { nearDoor } from './pilot.ts'
+import { daisyDoor, nearDoor } from './pilot.ts'
 import { basis, bounceRate, clamp, hardLandingRate, hoverLever, softLandingLimits } from './flight'
 import { criticalLitres, idleCollectiveRaised, reserveLitres, tankLitres } from './engine'
 import { filler, fromPump, hoseAction, inReach, interlock, pump, reach } from './hose.ts'
 import type { Flight } from './flight'
 import type { View } from './view'
+import type { Site } from './region.ts'
 import { pads, townGreen } from './valley'
 import { onGreen } from './flyingRules'
 import { riversideChart } from './riversideChart'
@@ -167,6 +171,7 @@ export function instruments(
   region?: import('./region.ts').Region,
   pixelNotice = false,
   lesson?: SchoolMark,
+  via?: Site,
 ): HudMessage | undefined {
   const sites = region?.pads ?? (f.day ? jobSites() : pads)
   const goalColor = lesson || f.day ? '#79f9db' : '#ffbb51'
@@ -188,11 +193,12 @@ export function instruments(
     return danger ? { text: danger, tone: 'danger' } : undefined
   }
   if (f.crash && f.pilot.mode === 'seated') return
+  if (f.conversation && !overview && !danger) return
   if (f.pilot.mode !== 'seated' && !overview) {
     const player = f.pilot
-    const action = controller ? 'A / ×' : 'E'
+    const action = controller ? actionButton.label : 'E'
     const motion = player.travel.mode
-    const jump = controller ? 'A / ×' : 'Space'
+    const jump = controller ? jumpButton.label : 'Space'
     const drop = controller ? 'B' : 'Q'
     const near = motion === 'ground' && nearDoor(f)
     const line = region && !f.training ? undefined : nearLine(player)
@@ -219,7 +225,7 @@ export function instruments(
     const bagHint = task
       ? progress[task.action] + cargo
       : kit === 'put' && deliverySurface(f)
-        ? action + '  Leave filters beside sink'
+        ? action + '  Leave' + cargo + ' beside sink'
       : kit
         ? action + '  ' + label[kit] + cargo
         : near && f.kit.place === 'aboard'
@@ -241,6 +247,13 @@ export function instruments(
                 ? door + '  Drive pickup'
                 : ''
     const rider = passengerAction(f)
+    const latch = rider?.side && near && !controller && !rider.person ? 'X' : action
+    const board = rider?.side && near && (!f.rider || f.rider.mode === 'riding') && (controller || !rider.person)
+      ? '    ' + door + '  Board' : ''
+    const person = nearbyPerson(f)
+    const speaker = available(f, person)
+    const talk = speaker && 'Talk to ' + speaker.profile.name
+    const greet = talk && action + '  ' + talk
     const rope = player.rappel
     const lineControls =
       '↑ ↓  Climb    ← →  Swing    ' +
@@ -264,6 +277,7 @@ export function instruments(
       (f.autoHover && f.engine.fuelAlertUntil > f.time && 'Low fuel · Return to the chopper') ||
       (player.travel.parachute && (controller ? 'Left stick' : 'WASD') + '  Steer parachute') ||
       player.feedback ||
+      (f.daisy?.ride?.call && 'Letting Daisy out') ||
       (player.rappel && player.mode === 'approaching' && 'Clipping in') ||
       (atGenerator(f) && action + '  Attach tether') ||
       winch ||
@@ -293,10 +307,14 @@ export function instruments(
         (!f.region || f.training) &&
         atHolds(player.x, player.y, 2.5, f.training) &&
         jump + '  Jump to holds    ↑ ↓  Climb') ||
-      (rider && action + '  ' + rider.label + ' · ' + rider.person.profile.name) ||
+      (rider && latch + '  ' + rider.label + (rider.person ? ' · ' + rider.person.profile.name : '') + board) ||
       bagHint ||
+      ((controller || (!near && !truckHint)) && greet) ||
       truckHint ||
-      neighbour(f) ||
+      (near && talk && door + '  Board') ||
+      neighbour(f, person ?? null) ||
+      (!near && !talk && player.speed < .45 && canPetDaisy(f) &&
+        (controller ? action : 'X') + '  Pet Daisy') ||
       (f.rooms?.cut && (f.rooms.name || controls)) ||
       (player.mode !== 'walking'
         ? player.mode === 'exiting'
@@ -381,7 +399,7 @@ export function instruments(
         (w / 2 - span - 13) / Math.abs(dx),
         (dy > 0 ? h - (moving ? 84 : 60) - foot.y : foot.y - (point ? 112 : 68)) / Math.abs(dy),
       )
-      if (scale > 0 && scale < 1 && !near && !f.rooms?.cut && motion !== 'rappel' && !player.travel.parachute) {
+      if ((!f.day || f.day.selected >= 0 || line) && scale > 0 && scale < 1 && !near && !f.rooms?.cut && motion !== 'rappel' && !player.travel.parachute) {
         const x = foot.x + dx * scale, y = foot.y + dy * scale
         c.translate(x, f.training ? Math.max(y, belowCoach(w, h, x)) : y)
         c.fillStyle = '#0c201fee'
@@ -404,6 +422,16 @@ export function instruments(
     }
     c.restore()
     if (moving && message === truckHint) return
+    if (!danger && !v.firstPerson && !player.feedback) {
+      const lift = f.day && liftHint(f, controller)
+      const call = daisyDoor(f) ? (controller ? 'D-pad ←' : 'Z') + '  Call Daisy out' : ''
+      const help = lift || call ? '    ' + (lift || call) : ''
+      if (talk && message !== greet) {
+        const extra = lift || rider?.person === speaker ? 'Talk' : talk
+        return { text: message + help + '    ' + (controller ? 'D-pad →' : 'T') + '  ' + extra }
+      }
+      if (help) return { text: message + help }
+    }
     return { text: message, tone: danger ? 'danger' : undefined }
   }
   const onGround = f.pilot.mode !== 'seated'
@@ -566,7 +594,8 @@ export function instruments(
     }
   }
   c.restore()
-  const target = lesson?.site ?? sites[destination]
+  // The compass guides the next leg. The open chart shows the whole route.
+  const target = lesson?.site ?? (!overview && via ? via : sites[destination])
   const landed = f.grounded && f.touchdown > 0
   const portrait = w < 540
   const bottom = h - 90 * size
@@ -601,7 +630,8 @@ export function instruments(
       if (w > 540 || overview) {
         panel(x - 98, y - (short ? 22 : 32), 196, short ? 44 : 64)
         text(target.name, x + 18, y - (short ? 3 : 6), 13)
-        text(Math.round(dist) + (lesson ? ' m' : ' m   ' + (controller ? 'X + Y' : 'M')), x + 18, y + (short ? 13 : 15), 11, '#a9bdb5')
+        const cycle = controller ? chartButton(onGround && f.pilot.mode !== 'driving').short + ' + Y' : 'M'
+        text(Math.round(dist) + (lesson ? ' m' : ' m   ' + cycle), x + 18, y + (short ? 13 : 15), 11, '#a9bdb5')
         c.save()
         c.translate(x - 73, y)
         c.rotate(angle)
@@ -686,19 +716,27 @@ export function instruments(
       if (distance > 1) {
         c.beginPath()
         c.moveTo(here.x, here.y)
+        const turn = overview && via ? place(via.x, via.y) : undefined
+        if (turn) c.lineTo(turn.x, turn.y)
         c.lineTo(x, y)
         c.setLineDash([3, 4])
         c.lineWidth = 1.25
         c.strokeStyle = goalColor
         c.stroke()
         c.setLineDash([])
+        if (turn) {
+          c.fillStyle = goalColor
+          c.beginPath()
+          c.arc(turn.x, turn.y, 3, 0, 2 * Math.PI)
+          c.fill()
+        }
         c.beginPath()
         c.arc(x, y, 9, 0, 2 * Math.PI)
         c.fillStyle = '#102321'
         c.fill()
         c.stroke()
         if (lesson?.gate) text(String(lesson.gate), x, y + 4, 11, goalColor)
-        else if (target?.surface === 'grass' || target?.surface === 'gravel' || lesson && !sites.includes(lesson.site)) {
+        else if (target === via || target?.surface === 'grass' || target?.surface === 'gravel' || lesson && !sites.includes(lesson.site)) {
           c.beginPath()
           c.arc(x, y, 3, 0, Math.PI * 2)
           c.fillStyle = goalColor

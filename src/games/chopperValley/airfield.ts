@@ -2,10 +2,10 @@ import { trainer } from './aircraft.ts'
 import { bayCentres } from './buildings/dimensions.ts'
 import { bays, buildings, door, type Lot } from './buildings/inventory.ts'
 import { local } from './buildings/axes.ts'
-import { roofHeight } from './buildings/roofHeight.ts'
+import { roofHeight, wingHeight } from './buildings/roofHeight.ts'
 import { practiceTree, span } from './gym.ts'
 import { ridgeHeight } from './practiceRidge.ts'
-import { fuelTank } from './hose.ts'
+import { fuelTank, fuelDeck, fuelSolids } from './hose.ts'
 import { createParking } from './parking.ts'
 import type { Site, Survey, Tree } from './region.ts'
 import {
@@ -84,12 +84,27 @@ export const planes = hangars.map((l, i) => ({
   y: -8,
   paint: i ? 0xe04b28 : 0x228599,
 }))
+// The fuselage tapers down both sides of the cabin. The high wing and
+// tailplane take precedence wherever they cover the body.
+function fuselage(a: number) {
+  if (a < -1.3) return 1.78 + 0.115 * (a + 1)
+  if (a > 1.2) return 1.65 - 0.1 * (a - 1.2)
+  return 2.06 - 0.67 * Math.max(0, Math.abs(a) - 0.7)
+}
 const airframes = planes.flatMap(({ x, y }) => [
-  { x, y: y - 0.8, w: 0.66, d: 3.82, h: 2.14 },
+  { x, y: y - 0.8, w: 0.66, d: 3.82, h: 2.14, deck: (_u: number, v: number) => fuselage(v - y) },
   { x, y, w: 5.26, d: 0.83, h: 2.23 },
   { x, y: y - 4.14, w: 1.82, d: 0.48, h: 1.49 },
 ])
 export const fieldFixtures = [signalMast, fuelTank, ...rails, ...pylons, ...airframes]
+const landingSurfaces = [
+  ...airframes,
+  ...hangars.map(({ x, y }) => ({
+    x: x + 12.5, y: y + 2, w: 2.8, d: 4, h: 3.42, deck: (u: number) => wingHeight(u, x + 12.5),
+  })),
+]
+type FieldFixture = { x: number; y: number; w: number; d: number; h: number; deck?: (x: number, y: number) => number }
+const walkingFixtures: FieldFixture[] = [signalMast, ...rails, ...pylons, ...landingSurfaces]
 // The rungs are grips to a pilot on foot, obstacles to a rotor in flight.
 const flightFixtures = [
   ...fieldFixtures,
@@ -184,13 +199,16 @@ function ground(x: number, y: number, fromZ = Infinity) {
 
 // The gym wagon and climbing rig have the same detailed deck tests as
 // Blackwood. Only the dedicated gym fixtures participate in this survey.
-function obstacle(x: number, y: number, margin: number, flying: boolean) {
-  let h = flying
-    ? obstruction(x, y, margin, practiceParking)
-    : deckHeight(x, y, margin, true, practiceParking)
-  if (h === 0 && (Math.abs(x) > 130 || Math.abs(y) > 130)) return 0
-  for (const b of flying ? flightFixtures : fieldFixtures)
-    if (Math.abs(x - b.x) <= b.w + margin && Math.abs(y - b.y) <= b.d + margin) h = Math.max(h, b.h)
+function obstacle(x: number, y: number, margin: number, mode: 'flight' | 'barrier' | 'floor') {
+  let h = mode === 'flight' ? obstruction(x, y, margin, practiceParking)
+    : mode === 'floor' ? 0 : deckHeight(x, y, margin, true, practiceParking)
+  if (Math.abs(x) > 130 || Math.abs(y) > 130) return h
+  const fixtures: FieldFixture[] = mode === 'flight' ? flightFixtures : mode === 'floor' ? landingSurfaces : walkingFixtures
+  for (const b of fixtures) {
+    if (Math.abs(x - b.x) > b.w + margin || Math.abs(y - b.y) > b.d + margin) continue
+    h = Math.max(h, mode !== 'flight' && b.deck ? b.deck(x, y) : b.h)
+  }
+  if (mode !== 'flight') h = Math.max(h, fuelDeck(x, y, margin))
   return h
 }
 
@@ -243,12 +261,15 @@ export const airfield: Survey = {
   pastures: [],
   ground,
   terrainHeight: terrain,
-  obstruction: (x, y, margin) => obstacle(x, y, margin, true),
-  walkingBarrier: (x, y, margin) => obstacle(x, y, margin, false),
+  obstruction: (x, y, margin) => obstacle(x, y, margin, 'flight'),
+  walkingDeck: (x, y) => obstacle(x, y, 0, 'floor'),
+  walkingBarrier: (x, y, margin) => obstacle(x, y, margin, 'barrier'),
   nearbyTrees: (x, y) => borders.filter((t) => Math.abs(x - t.x) < 12 && Math.abs(y - t.y) < 12),
   nearbySolids(x, y, visit) {
     nearbySolids(x, y, visit, practiceParking)
-    for (const b of fieldFixtures) visit(b.x, b.y, b.w, b.d, b.h)
+    fuelSolids(y, visit)
+    for (const b of walkingFixtures)
+      visit(b.x, b.y, b.w, b.d, b.deck?.(x, y) ?? b.h)
     for (const l of hangars) {
       visit(l.x, l.y, 10, 10.5, 6.15)
       visit(l.x + 12.65, l.y + 2, 2.65, 4, 3.42)

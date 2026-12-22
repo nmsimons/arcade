@@ -5,7 +5,7 @@ import { practiceSession } from '../src/games/chopperValley/autosave.ts'
 import { collection } from '../src/games/chopperValley/consignments.ts'
 import { goalPainter } from '../src/games/chopperValley/goals.ts'
 import { helicopter, LiveMesh } from '../src/games/chopperValley/geometry.ts'
-import { jobGoal, jobSite, jobSites, order } from '../src/games/chopperValley/jobs.ts'
+import { jobGoal, jobSite, jobSites, order, selectJob } from '../src/games/chopperValley/jobs.ts'
 import { cottageRooms } from '../src/games/chopperValley/lakeBuildings.ts'
 import { lastSeen } from '../src/games/chopperValley/rescue.ts'
 import { schoolSession } from '../src/games/chopperValley/training.ts'
@@ -89,6 +89,8 @@ test('a sling flight marks the actual load, then the drop circle while the hook 
 
 test('the tour uses the observation volume only while the guest has a sight left to see', () => {
   const f = startDay({ ...firstMorning(), number: 3 })
+  assert.equal(tracked(f), undefined)
+  selectJob(f, 0)
   f.pilot.mode = 'seated'
   const job = f.day.jobs[f.day.selected]
   const task = order(job)
@@ -109,6 +111,8 @@ test('the tour uses the observation volume only while the guest has a sight left
 
 test('the tracked parcel leads to the front door, then the bench, then the delivery area', () => {
   const f = startDay()
+  assert.equal(tracked(f), undefined)
+  selectJob(f, 0)
   f.rooms = cottageRooms()
   const spot = collection('relay')
   assert.equal(tracked(f).site.x, spot.entrance.x)

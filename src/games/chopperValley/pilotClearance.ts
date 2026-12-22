@@ -1,6 +1,15 @@
 import type { Flight } from './flight.ts'
 import type { SolidVisitor } from './region.ts'
-import { ground, nearbySolids, passage, type ContactPlane } from './valley.ts'
+import { walkingHeight, nearbySolids, passage, type ContactPlane } from './valley.ts'
+
+// Use the same support for a footstep, a falling pilot and a ledge probe.
+// Aircraft still use the region's unmodified terrain and roof survey.
+export function walkingFloor(f: Flight, x: number, y: number, fromZ = Infinity, stride = 0) {
+  if (!f.region) return walkingHeight(x, y, fromZ, f.parking, stride)
+  const deck = f.region.walkingDeck?.(x, y)
+  const floor = f.ground(x, y, fromZ)
+  return deck ? Math.max(deck, floor) : floor
+}
 
 // Use the closest point on each box for both sliding and posing. In
 // particular, a corner should deflect a glancing stride along the wall.
@@ -36,8 +45,15 @@ function faces(
 }
 
 // The flight-case aisle fits two shoulder radii.
-const radius = 0.39
-const diameter = 2 * radius - 1e-8
+export const pilotRadius = 0.39
+const diameter = 2 * pilotRadius - 1e-8
+
+// The pilot walks up to a seated or standing patient empty-handed.
+// Once lifted, allow for the boots and pack sweeping round on a turn.
+export const carryRadius = .905
+export function holdingPatient(f: Flight) {
+  return !!f.carry && f.carry.move?.kind !== 'lift' && f.carry.move?.kind !== 'out'
+}
 
 // A short step off a roof must not drop the pilot into a seam too
 // narrow to stand in. A jump can still carry them over to the next roof.
@@ -53,21 +69,22 @@ export function narrowDrop(f: Flight, x: number, y: number, floor: number) {
 export function clearSolids(f: Flight, z: number, startX = f.pilot.x, startY = f.pilot.y) {
   if (f.rooms?.cut) return
   const p = f.pilot
-  faces(f, z, radius, (nx, ny, distance, height) => {
+  const reach = holdingPatient(f) ? carryRadius : pilotRadius
+  faces(f, z, reach, (nx, ny, distance, height) => {
     // A short jump can also end over a narrow seam. Catch the lower
     // roof under the boot before its side pushes us into the other wall.
     if (z < p.z && z + height <= p.z) {
-      const floor = f.region?.ground ?? ground
       const x = p.x - nx * (distance + 1e-6),
         y = p.y - ny * (distance + 1e-6)
-      if (Math.abs(floor(x, y) - (z + height)) < 0.001 && floor(x + nx * diameter, y + ny * diameter) >= z + height) {
+      if (Math.abs(walkingFloor(f, x, y, p.z) - (z + height)) < 0.001 &&
+          walkingFloor(f, x + nx * diameter, y + ny * diameter, p.z) >= z + height) {
         p.x = x
         p.y = y
         return
       }
     }
     // Build clearance progressively below the lip during a drop.
-    const depth = Math.min(radius, height) - distance
+    const depth = Math.min(reach, height) - distance
     // A step already moving out of an overlap needs no extra speed.
     if (depth <= 0 || (p.x - startX) * nx + (p.y - startY) * ny > 1e-8) return
     p.x += nx * depth

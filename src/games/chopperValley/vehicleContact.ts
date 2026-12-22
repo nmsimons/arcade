@@ -14,28 +14,32 @@ const clamp = (v: number, max: number) => Math.max(-max, Math.min(max, v))
 
 // Fixed scenery is shared by the driving and skid sweeps. Other road
 // vehicles exchange impulses separately at their oriented hulls.
-export function free(f: Flight, x: number, y: number, z: number) {
+export function vehicleBlocker(f: Flight, x: number, y: number, z: number) {
   const floor = underPortal(x, y) ? 0 : ground(x, y)
   if (x < west + 1 || Math.max(x, Math.abs(y)) > boundary - 1 || Math.abs(floor - z) > 0.36 ||
       floor < 0 || (upstream(x) && floor <= dam.pool))
-    return false
-  if (f.cargo && f.cargo.z < z + 1.85 && overCargo(f.cargo, x, y, 0.32)) return false
+    return 'scenery'
+  const load = f.cargo ?? f.stagedCargo
+  if (load && load.z < z + 1.85 && overCargo(load, x, y, 0.32)) return 'scenery'
   if (obstruction(x, y, 0.32, null) > z + 0.19 || cattleHeight(f.wildlife, x, y, 0.36) > z + 0.19)
-    return false
+    return 'scenery'
   if (
     Math.abs(y - bridge.y) < bridge.length / 2 + 0.55 &&
     Math.abs(x - bridge.x) > bridge.width / 2 - 0.4 &&
     Math.abs(x - bridge.x) < bridge.width / 2 + 0.35
   )
-    return false
+    return 'scenery'
   const dx = x - f.x,
     dy = y - f.y,
     c = Math.cos(f.yaw),
     s = Math.sin(f.yaw)
   const along = dx * c + dy * s
-  if (along > -7.5 && along < 3.25 && Math.abs(dy * c - dx * s) < (along < -2.3 ? 1 : 1.64)) return false
-  for (const t of nearbyTrees(x, y)) if ((x - t.x) ** 2 + (y - t.y) ** 2 < 0.76 ** 2) return false
-  return true
+  if (f.z - z < 2.1 && along > -7.5 && along < 3.25 && Math.abs(dy * c - dx * s) < (along < -2.3 ? 1 : 1.64)) return 'helicopter'
+  for (const t of nearbyTrees(x, y)) if ((x - t.x) ** 2 + (y - t.y) ** 2 < 0.76 ** 2) return 'scenery'
+}
+
+export function free(f: Flight, x: number, y: number, z: number) {
+  return !vehicleBlocker(f, x, y, z)
 }
 
 function extent(body: Body, x: number, y: number, l: number, w: number) {

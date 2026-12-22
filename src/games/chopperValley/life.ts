@@ -4,8 +4,11 @@ import { signalY, tunnel } from './blackwood.ts'
 import { roadFrame } from './roadFrame.ts'
 import { inFrame, localScale } from './visibility.ts'
 import { tailgateOpen } from './supplies.ts'
-import { cabVisit } from './pickup.ts'
+import { cabDoor, cabVisit } from './pickup.ts'
+import { cabClock } from './serviceRoad.ts'
 import { pickupCab, drawDriver, drawTruckGuest } from './truckCab.ts'
+import { dogOnSeat } from './dogs.ts'
+import { riding } from './dogRide.ts'
 import { trafficWait, visit } from './boarding.ts'
 import { drawDoors, drawVisit, fitDoors, mobileDoors, type DoorModel } from './doors.ts'
 import { form } from './forms.ts'
@@ -67,7 +70,18 @@ export function fleetModels(MeshType: new () => Mesh) {
   utility(hollow, 'player', runningGear(MeshType), true)
   const farPickup = new MeshType()
   utility(farPickup, 'player', runningGear(MeshType, 'far'))
+  let service:DoorModel|undefined
   const models = {
+    // Open a seat well only when the named driver uses the truck.
+    // It shares wheels, the interior and the steering rig with the pickup.
+    hydro(){
+      if(!service){
+        const cab=new MeshType()
+        utility(cab,bays.find(b=>b.id==='hydro')!,runningGear(MeshType),true)
+        service=fitDoors(MeshType,cab,'driver')
+      }
+      return service
+    },
     pickup: {
       ...fitDoors(MeshType, hollow, 'driver'),
       ...pickupCab(MeshType),
@@ -177,6 +191,7 @@ export function movement(m: LiveMesh, f: Flight, v: View, models: ReturnType<typ
   const d = f.truck
   if (inFrame(v, d.x, d.y, d.z, 6)) {
     m.truckStart = m.length
+    let shell = m.length
     const truck = models.pickup
     const user = cabVisit(f)
     m.transform = roadFrame(d).place
@@ -187,30 +202,55 @@ export function movement(m: LiveMesh, f: Flight, v: View, models: ReturnType<typ
     const driving = f.pilot.mode === 'driving'
     const guest = f.rider?.truck && (f.rider.mode === 'riding' || f.rider.mode === 'boarding' || f.rider.mode === 'leaving')
       ? f.rider : undefined
-    if (gate || user || driving || guest || (Math.hypot(d.x - f.pilot.x, d.y - f.pilot.y) < 28 && f.pilot.focus)) {
+    const dogRide = f.daisy?.ride?.kind === 'truck' ? f.daisy.ride : undefined
+    const dog = riding(f.daisy, 'truck')
+    if (gate || user || driving || guest || dog || (Math.hypot(d.x - f.pilot.x, d.y - f.pilot.y) < 28 && f.pilot.focus)) {
       m.stamp(truck.interior)
+      if (!driving) m.part(shell, d, m.length)
       if (user) m.pilotStart = m.bodyStart = m.length
-      if (user || driving) drawDriver(m, truck, d, user)
+      if (user || driving) drawDriver(m, truck, d, user, undefined, dogRide)
       if (user) m.pilotEnd = m.length
+      shell = m.length
       const passengerDoor = guest ? drawTruckGuest(m, guest) : 0
+      if(dog)dogOnSeat(m,f,dog)
+      if ((guest && guest.mode !== 'riding') || (dog && dog.stage !== 'riding')) shell = m.length
       m.stamp(truck.body)
-      drawDoors(m, truck, gate || user?.open || 0, gate ? 2 : !guest && d.side > 0 ? 0 : 1, 0, passengerDoor)
+      const open = user?.open ?? 0
+      drawDoors(m, truck, [
+        Math.max(passengerDoor, d.side > 0 ? open : 0, dogRide?.side === 1 ? dogRide.door : 0),
+        Math.max(d.side < 0 ? open : 0, dogRide?.side === -1 ? dogRide.door : 0),
+        gate,
+      ])
     } else m.stamp(v.zoom < 16 ? truck.distant : truck.closed)
     if (d.headlights) lenses(m, d)
     m.truckEnd = m.length
+    if (!driving) m.part(shell, d, m.length)
   }
   for (let i = 0; i < models.parked.length; i++) {
     if (models.parked[i].training && !f.training) continue
     const { x, y, model, place, paint } = models.parked[i]
     const car = f.parking.mask & (1 << i) ? f.parking.cars[i] : undefined
     if (!inFrame(v, car?.x ?? x, car?.y ?? y, car?.z ?? 0, 8)) continue
-    if (car) {
-      m.transform = roadFrame(car).place
-      m.stamp(model.body)
-    } else m.transform = place
+    const start = m.length
+    m.transform = car ? roadFrame(car).place : place
     m.pixelsPerMetre = density * localScale(v, car?.x ?? x, car?.y ?? y, car?.z ?? 0)
     if (paint !== undefined) distantPaint(m, paint)
-    drawDoors(m, model, 0)
+    const driver=car && f.staff.find(a=>a.trip?.driving?.id===car.id)
+    if(car && driver){
+      const d=driver.trip!.driving!,cab=models.hydro()
+      const time=cabClock(d),entering=d.phase==='enter'
+      const visit=d.phase==='road'?undefined:{time,entering,open:cabDoor(time,-1,entering)}
+      drawGear(m,models.pickup.gear,{...car,...d,lift:0,frontLeft:d.distance+.8*d.turn,frontRight:d.distance-.8*d.turn},v.zoom)
+      m.stamp(models.pickup.interior)
+      drawDriver(m,models.pickup,{...car,steer:d.steer,side:-1,reverseLook:0,stance:null},visit,driver)
+      m.stamp(cab.body)
+      drawDoors(m,cab,visit?.open??0,1)
+      if(f.day?.dusk!=null && d.phase==='road')lenses(m,car,d.braking)
+    }else{
+      if(car)m.stamp(model.body)
+      drawDoors(m, model, 0)
+    }
+    m.part(start, bays[i], m.length)
   }
   if (!f.region && inFrame(v, tunnel.x, signalY, 3, 7)) signalLamps(m, f)
   for (let i = 0; i < f.traffic.length; i++) {
@@ -228,6 +268,7 @@ export function movement(m: LiveMesh, f: Flight, v: View, models: ReturnType<typ
         : variant && kind === 'sedan'
           ? models.saloons[variant - 1]
           : models[kind]
+    const start = m.length
     distantPaint(m, model.color)
     drawGear(m, model.gear, car, v.zoom * scale, f.time)
     const person = visit(car.waiting - trafficWait)
@@ -238,13 +279,14 @@ export function movement(m: LiveMesh, f: Flight, v: View, models: ReturnType<typ
       m.stamp(model.body)
       drawDoors(m, model, person.open, index)
     }
-    if (person) drawVisit(m, f, model, index, person, 32 + i)
     if (travelling(car)) lenses(m, car)
     if (kind === 'ambulance') {
       const flash = Math.sin(f.time * 13) > 0
       m.box(1.4, -0.63, 2.6, 0.28, 0.42, 0.05, flash ? 0xc4faff : 0x286fc3)
       m.box(1.4, 0.21, 2.6, 0.28, 0.42, 0.05, flash ? 0xba3317 : 0xffebd2)
     }
+    m.part(start, car, m.length)
+    if (person) drawVisit(m, f, model, index, person, 32 + i)
   }
   m.pixelsPerMetre = density
   drawCattle(m, f, v, models.cows)

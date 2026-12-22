@@ -1,4 +1,5 @@
 import { cabBootTimes } from './boarding.ts'
+import { type DogRide, makeRoom } from './dogRide.ts'
 import { roadFrame } from './roadFrame.ts'
 import { traveller, type BoardingPose } from './crew.ts'
 import type { Point, Flight } from './flight.ts'
@@ -207,7 +208,8 @@ export function pickupCab(MeshType: new () => Mesh) {
 const localView = { x: 0, y: 0, z: 0, time: 0, crash: null, pilot: { x: 0, y: 0, z: 0, focus: 0 } }
 // Look through the bend. Backing up turns the shoulders partway
 // towards the passenger window while both gloves stay on the rim.
-export function watchRoad(pose: BoardingPose, d: Flight['truck'], weight: number) {
+type DriverView=Pick<Flight['truck'],'steer'|'reverseLook'|'pitch'|'roll'>
+export function watchRoad(pose: BoardingPose, d: DriverView, weight: number) {
   const back = ease(d.reverseLook)
   const ahead = d.steer * (1 - back)
   pose.glance = (pose.glance ?? 0) + (0.79 * ahead + 1.68 * back) * weight
@@ -219,15 +221,17 @@ export function watchRoad(pose: BoardingPose, d: Flight['truck'], weight: number
 export function drawDriver(
   m: Mesh,
   cab: ReturnType<typeof pickupCab>,
-  d: Flight['truck'],
+  d: DriverView & Pick<Flight['truck'],'x'|'y'|'z'|'s'|'c'|'slope'|'grade'|'side'|'stance'>,
   visit: ReturnType<typeof cabVisit>,
+  person?:Flight['staff'][number],
+  dog?: DogRide,
 ) {
   const body = m.transform
   // Bake steady driving and small distant poses. In motion stamp the
   // individual rig parts directly into the same batch as the truck.
   const turn = Math.round(d.steer * 10)
   const active =
-    !!visit ||
+    !!visit || !!person ||
     (m.pixelsPerMetre >= 16 &&
       (d.reverseLook > 0 || Math.abs(d.steer) > 0.009 || Math.abs(d.pitch) + Math.abs(d.roll) > 0.004))
   let actor = active ? undefined : cab.seated.get(turn)
@@ -258,7 +262,8 @@ export function drawDriver(
     )
     if (active) {
       watchRoad(pose, d, 1 - ease((visit?.time ?? 0) / 0.4))
-      traveller(m, localView, [x, y, 0], yaw, pilotId, pose, undefined, m.transform)
+      if (dog && visit) makeRoom(dog, visit.entering ? crossingTime - visit.time : visit.time, pose)
+      traveller(m, localView, [x, y, 0], yaw, pilotId, pose, person, m.transform)
       m.transform = body
       return
     }

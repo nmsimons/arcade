@@ -6,6 +6,9 @@ import { walkAt } from './buildings/walking.ts'
 import { mainStreet, riverside } from './district.ts'
 import { sill } from './errands.ts'
 import type { Flight } from './flight.ts'
+import { consignments } from './story/schema.ts'
+import { pickupAt } from './story/brief.ts'
+import { order } from './jobs.ts'
 import type { Parcel } from './supplies.ts'
 
 type Position = {
@@ -36,43 +39,44 @@ function surface(
   return { x: point.x + dx, y: point.y + dy, z: lot.z + sill, yaw, shelf, where, entrance }
 }
 
-const pickups: Partial<Record<Parcel, Position>> = {}
-export function collection(parcel: Parcel) {
-  const mark = pickups[parcel]
+const pickups: Record<string, Position> = {}
+export function collection(parcel: Parcel, from = consignments[parcel][0]): Position {
+  const mark = pickups[from]
   if (mark) return mark
   const south = Math.PI / 2
-  switch (parcel) {
-    case 'relay':
-      return (pickups.relay = surface(
+  switch (from) {
+    case 'Riverside':
+      return (pickups[from] = surface(
         riverside.hangar.lot,
         'bench',
         0,
         -0.062,
         0.488,
         south,
-        'the bench inside Riverside Dispatch',
+        pickupAt[from],
       ))
-    case 'filters':
-      return (pickups.filters = surface(
+    case 'Freight depot':
+      return (pickups[from] = surface(
         receiving.lot,
         'crate',
         0,
         -0.281,
         1.02,
         south,
-        'the crates inside the freight depot',
+        pickupAt[from],
       ))
-    case 'shears':
-    case 'bolts':
-      return (pickups[parcel] = surface(
+    case 'Town green':
+      return (pickups[from] = surface(
         mainStreet.hardware.lot,
         'counter',
         0.143,
         -0.594,
         1.03,
         Math.PI,
-        'the counter inside Pike Hardware',
+        pickupAt[from],
       ))
+    default:
+      throw Error('Unknown collection point ' + from)
   }
 }
 
@@ -89,7 +93,11 @@ export const filterBench = () =>
   ))
 
 export function deliverySurface(f: Flight) {
-  if (f.kit.freight !== 'filters' || f.rooms?.cut?.lot !== riverside.mess.lot) return
+  if (!f.kit.freight || f.rooms?.cut?.lot !== riverside.mess.lot) return
+  if (!f.day?.jobs.some(job => {
+    const task = order(job)
+    return !job.offer && !job.paid && task.kind === 'freight' && task.to === 'Logging camp'
+  })) return
   const b = filterBench()
   const p = f.pilot
   if (Math.abs(p.x - b.x) < 0.95 && p.y < b.y && b.y - p.y < 1.5 && Math.abs(p.z - b.z) < 0.16) return b

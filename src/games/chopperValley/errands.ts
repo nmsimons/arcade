@@ -5,26 +5,47 @@ import type { Lot } from './buildings/inventory.ts'
 import { walkingHeight } from './valley.ts'
 import { zebra } from './townPaving.ts'
 import { pavementHeight } from './roadSurface.ts'
+import type { Activity,DriveId } from './story/stations.ts'
+import type { Driving } from './serviceRoad.ts'
+import type { Period } from './story/schema.ts'
 
 // Rehearse each walk through the actual floor plan once. Everyone using a
 // flight of stairs, including the pilot, walks the same centre line and treads.
 export const sill = 0.075
-export type Motion = 'cot' | 'ankle' | 'rest' | 'signal' | 'list' | 'work' | 'watch' | 'pour' | 'serve' | 'read' | 'repair' | 'radio' | 'eat'
+export type Motion = 'cot' | 'ankle' | 'sling' | 'eyes' | Activity['motion']
 export type Task = [label:string, seconds:number, yaw:number, motion:Motion]
 export type Point = XY & {
   z: number
+  chair?:XY
   lot?: Lot
   level?: number
   stairs?: number
   crossing?: boolean
+  climb?: 'ladder' | number
+  via?:DriveId
+  cab?:DriveId
   wait?: number
   face?: number
+  destination?:string
+  untilCall?:string
+  interrupt?:string
+  meet?:string
+  after?:Activity['after']
   action?: string
   motion?: Motion
   terrain?: boolean
   pace?: number
 }
 export type Journey = {
+  gaze?:number
+  company?:'waiting'|'present'|'left'
+  deferred?:boolean
+  recall?:Point
+  facing?:number
+  period?: Period | 'pickup' | 'arrival' | 'care'
+  recovery?: { when:Period; motion:Activity['motion'] }
+  climbing?: number
+  driving?:Driving
   passing?: XY[]
   stalled?: number
   path: Point[]
@@ -96,7 +117,9 @@ export function visit(lot: Lot, level: number, target: string | XY, which = 0) {
 }
 
 export function roomWalk(lot: Lot, level: number, start: XY, end: XY) {
-  const route = walkAt(lot)(level).route(start, end, 0.12)
+  // The nearest point on the 20 cm grid can be 14.2 cm from a clear
+  // hand-authored mark. The last segment still has to sweep clear.
+  const route = walkAt(lot)(level).route(start, end, 0.15)
   if (!route.length) throw Error(`Blocked indoor walk in ${lot.id}`)
   return [start, ...route].map((q) => localPoint(lot, level, q))
 }
@@ -120,6 +143,8 @@ export function locate(j: Journey, x: number, y: number) {
   j.door = src.lot ?? dest.lot
   j.inside = undefined
   j.stairs = undefined
+  if (src.climb && src.climb === dest.climb && src !== dest) j.climbing ??= 0
+  else j.climbing = undefined
   const lot = j.door
   if (!lot) return
   const p = local(lot,x,y)

@@ -1,5 +1,4 @@
-import { bootTimes, cabBootTimes, frontDoor } from './boarding.ts'
-import { riderDoor } from './passenger.ts'
+import { bootTimes, cabBootTimes, frontDoor, rearOpening } from './boarding.ts'
 import { cabDoor, cabVisit } from './pickup.ts'
 import {
   liftedAt,
@@ -71,7 +70,7 @@ export function soleSound(f: Flight, { x, y, z }: Pick<Pilot, 'x' | 'y' | 'z'> =
 // The door and both boots use the pose clock, reversed when boarding.
 // Taking the bag runs its transfer in reverse too.
 function equipment(play: Play) {
-  let open = false,
+  let open = 0,
     crossing = -1,
     bagTime = 0
   return (f: Flight, now: number, continued: boolean) => {
@@ -80,18 +79,24 @@ function equipment(play: Play) {
     const cabin = p.mode === 'entering' || p.mode === 'exiting'
     const entering = cab ? cab.entering : p.mode === 'entering'
     const clock = cab ? cab.time : cabin ? (entering ? crossingTime - p.clock : p.clock) : -1
-    const ajar =
+    const otherDoor =
       (cabin && frontDoor(clock) > 0.015) ||
-      riderDoor(f.rider) > 0.015 ||
+      (f.daisy?.ride?.door ?? 0) > 0.015 ||
       (f.rider?.truck && (f.rider.mode === 'boarding' || f.rider.mode === 'leaving') &&
         cabDoor(f.rider.clock, 1, f.rider.mode === 'boarding') > 0.015) ||
-      sliderOpen(f.kit) > 0.015 ||
       tailgateOpen(f.kit) > 0.015 ||
       (cab?.open ?? 0) > 0.015 ||
       !!f.rooms?.open
+    // Each latch still clicks when the opposite door is already open.
+    const cargo = sliderOpen(f.kit) > 0.015 ? f.kit.transfer?.side : 0
+    const ajar = (otherDoor ? 1 : 0) |
+      (rearOpening(f, 1) > 0.015 || cargo === 1 ? 2 : 0) |
+      (rearOpening(f, -1) > 0.015 || cargo === -1 ? 4 : 0)
     const bag = f.kit.transfer
     if (continued) {
-      if (open !== ajar) play(ajar ? 'latch' : 'shut', now, ajar ? 0.088 : 0.147, f.rooms?.name ? 0.84 : 1)
+      const pitch = f.rooms?.name ? 0.84 : 1
+      if (ajar & ~open) play('latch', now, 0.088, pitch)
+      if (open & ~ajar) play('shut', now, 0.147, pitch)
       if (clock >= 0 && crossing >= 0) {
         const pair = cab ? cabBootTimes : bootTimes
         for (const boot of [pair.lead, pair.trail]) {

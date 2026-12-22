@@ -5,6 +5,7 @@ export const summit = {
   pitches: [[0, 0, 12], [-4, 7, 15], [1, 12, 21], [4, 17, 18], [0, 21, 26], [-5, 26, 24], [-2, 31, 17]],
 }
 export const crown = summit.pitches.reduce((z, p) => z + p[2], summit.z)
+export const northBank = { name: 'North bank', x: summit.x, y: summit.y + 9, z: summit.z }
 
 // From the top-out, round the head of the cirque, switch back on the
 // west shoulder and return along the lower bank to the first pitch.

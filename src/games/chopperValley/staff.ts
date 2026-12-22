@@ -2,11 +2,21 @@ import { local, worldPoint } from './buildings/axes.ts'
 import { zebra, usingZebra } from './townPaving.ts'
 import type { Flight } from './flight.ts'
 import { footwork, stand, balance, stride } from './footwork.ts'
+import { injuryLabel, paceLimit } from './injury.ts'
+import { examinePatient, examining } from './admission.ts'
 import { moorings } from './lake.ts'
 import { skiff } from './valley.ts'
 import { people, routine } from './residents.ts'
 import { walkAt } from './buildings/walking.ts'
 import { begin, locate, journeyFloor, journeyTread, type Journey } from './errands.ts'
+import { climbWatch } from './watchChange.ts'
+import { climbRock } from './climbingTrip.ts'
+import { dailyPeriod } from './daybook.ts'
+import { sittingTime, takeSeat } from './chairs.ts'
+import { callStanley, updateDog } from './stanley.ts'
+import { awaitingWork, continueDay, expectedAtCounter, finishOnFoot, heading, meeting, pendingCall, reportForDuty } from './dailyLife.ts'
+import { driveToWork } from './serviceRoad.ts'
+import { goAround, passWalker, walkingPace } from './footTraffic.ts'
 
 export type { Outfit } from './residents.ts'
 
@@ -35,7 +45,7 @@ export function createStaff() {
     const person = {
       ...footwork(), index, profile, trip: trip as Journey | undefined,
       outfit:profile.outfit, jacket:profile.jacket, x,y,z, yaw:face ?? 0,
-      crossing:false, along:y-zebra.y, waiting:0,
+      crossing:false, along:y-zebra.y, waiting:0, attention:0,
       floor:(u:number,v:number)=>journeyFloor(trip,u,v),
     }
     locate(trip,x,y)
@@ -53,6 +63,8 @@ export function staffAt(
   radius: number,
   ignore?: Flight['staff'][number],
 ) {
+  const dog=f.dog
+  if(dog && Math.abs(dog.z-z)<.75 && (dog.x-x)**2+(dog.y-y)**2 < (radius+.08)**2)return true
   return f.staff.some(
     (a) => a !== ignore && Math.abs(a.z - z) < 1.65 && (a.x - x) ** 2 + (a.y - y) ** 2 < radius ** 2,
   )
@@ -95,36 +107,68 @@ function parkedNear(f:Flight) {
   if(name && keeper) return name.name+' · '+keeper
 }
 
-// Discovery belongs in the existing on-foot hint, never a floating name tag.
-export function neighbour(f: Flight) {
+// The hint and the action must agree, even through a cutaway wall.
+// Keep the same partner as the pilot turns or another person walks by.
+export function nearbyPerson(f: Flight, speaker?: string) {
   const p = f.pilot
-  if (p.mode !== 'walking' || p.travel.mode !== 'ground' || p.speed > 2.7) return
-  let best = 2.62 ** 2
+  if (p.mode !== 'walking' || p.travel.mode !== 'ground' || (!speaker && p.speed > 2.7)) return
+  let best = (speaker ? 3.1 : 2.62) ** 2
   let closest
+  let examiner
   for (const person of f.staff) {
+    if (speaker && person.profile.id !== speaker) continue
+    if (person.trip?.climbing !== undefined || person.trip?.driving) continue
     if (Math.abs(person.z-p.z) > 0.74) continue
     const dist = (p.x-person.x)**2+(p.y-person.y)**2
     if (dist > best) continue
     const lot = person.trip?.inside
     if (lot !== f.rooms?.cut?.lot) continue
     if (lot) {
+      if (person.trip!.level !== f.rooms!.level) continue
       if (!walkAt(lot)(f.rooms!.level).across(
         local(lot,p.x,p.y),
         local(lot,person.x,person.y),
       )) continue
     }
+    // Sal stands between the aisle and the cot during an exam. Keep
+    // the patient in reach while reserving Sal's own time for the exam.
+    if (!speaker && examining(person.trip?.motion)) {
+      examiner = person
+      continue
+    }
     closest = person
     best = dist
   }
+  return closest ?? examiner
+}
+
+// Discovery belongs in the existing on-foot hint, never a floating name tag.
+export function neighbour(f: Flight, closest: ReturnType<typeof nearbyPerson> | null = nearbyPerson(f)) {
+  const p = f.pilot
+  if (p.mode !== 'walking' || p.travel.mode !== 'ground' || p.speed > 2.7) return
   if (!closest) return parkedNear(f)
-  const {profile,trip} = closest
-  return profile.name + ' · ' + (trip?.wait ? trip.action : profile.job)
+  const {profile,trip,injury} = closest
+  if (injury && trip?.motion !== 'cot') return profile.name + ' · ' + injuryLabel(injury)
+  return profile.name + ' · ' + (trip?.wait ? trip.action : (trip && heading(trip)) ?? profile.job)
 }
 
 // Reserve the truck's actual travel lane. Give a passing vehicle a
 // moment to clear before choosing to turn back at an obstruction.
 function clear(f: Flight, a: Flight['staff'][number], x: number, y: number) {
+  // Two walkers can be backing out of the same aisle for the carrier.
+  // Give each space to retreat, including along a temporary detour.
+  const trip = a.trip
+  const yielding = f.carry && trip?.inside && trip.inside === f.rooms?.cut?.lot
+  if (yielding) {
+    for (const other of f.staff) {
+      if (other === a || other.trip?.inside !== trip.inside || other.trip?.level !== trip.level) continue
+      const gap = (other.x - x) ** 2 + (other.y - y) ** 2
+      if (gap < .6 ** 2 && gap <= (other.x - a.x) ** 2 + (other.y - a.y) ** 2) return false
+    }
+  }
   const z = a.z
+  const load=f.cargo??f.stagedCargo
+  if(load && Math.abs(z-load.z)<1.75 && Math.abs(load.x-x)<1.55 && Math.abs(load.y-y)<1.15)return false
   if (f.parking?.mask)
     for (const car of f.parking.moved) {
       if (Math.abs(z - car.z) > 1.7) continue
@@ -138,7 +182,7 @@ function clear(f: Flight, a: Flight['staff'][number], x: number, y: number) {
     }
   const d = f.truck,
     p = f.pilot
-  if (p.mode !== 'seated' && Math.abs(z - p.z) < 1.7) {
+  if (p.mode !== 'seated' && p.mode !== 'driving' && Math.abs(z - p.z) < 1.7) {
     // Look to the closest point on the pilot's next stride, including
     // the landing run of a jump. Leave the pilot a clear line through.
     const dx = x - p.x,
@@ -146,7 +190,8 @@ function clear(f: Flight, a: Flight['staff'][number], x: number, y: number) {
     const t = Math.max(0, Math.min(0.9, (dx * p.vx + dy * p.vy) / Math.max(0.01, p.speed ** 2)))
     const ahead = (dx - t * p.vx) ** 2 + (dy - t * p.vy) ** 2
     const here = (a.x - p.x - t * p.vx) ** 2 + (a.y - p.y - t * p.vy) ** 2
-    if (ahead < (a.trip?.inside ? .7 : .95) ** 2 && ahead <= here) return false
+    const radius = yielding ? 1.44 : f.carry ? 1.2 : a.trip?.inside ? .7 : .95
+    if (ahead < radius ** 2 && ahead <= here) return false
   }
   const u = x - d.x,
     v = y - d.y
@@ -172,11 +217,46 @@ function clear(f: Flight, a: Flight['staff'][number], x: number, y: number) {
 function makeRoom(f: Flight, a: Flight['staff'][number], trip: Journey) {
   const lot=trip.inside, p=f.pilot, target=trip.path[trip.next]
   if (!lot || !target || trip.stairs!==undefined || f.rooms?.cut?.lot!==lot ||
-    f.rooms.level!==trip.level || Math.hypot(a.x-p.x,a.y-p.y)>2.25) return
+    f.rooms.level!==trip.level || Math.hypot(a.x-p.x,a.y-p.y)>(f.carry ? 3 : 2.25)) return
   const nav=walkAt(lot)(trip.level)
   const here=local(lot,a.x,a.y), there=local(lot,target.x,target.y)
   const pilot=local(lot,p.x,p.y)
-  const via=nav.route(here,there,.08,pilot)
+  if (f.carry) {
+    // Leave room for both the patient's span and the turn through
+    // the door. If the aisle is too narrow, back up to the next bay.
+    const c = Math.cos(p.yaw - lot.turn), s = Math.sin(p.yaw - lot.turn)
+    const dx = here.x - pilot.x, dy = here.y - pilot.y
+    const side = dy * c - dx * s, ahead = dx * c + dy * s
+    if ((Math.abs(side) > 1.05 || ahead < -.5) && Math.hypot(dx, dy) > 1.48) return
+    const dir = side > 0 ? 1 : -1
+    for (const length of [0, .48, .96, 1.44, 1.92, 2.4]) {
+      for (const width of [1.6, 1.18, 1.08]) for (const edge of [dir, -dir]) {
+        const across = width * edge - side
+        const spot = { x: here.x + c * length - s * across, y: here.y + s * length + c * across }
+        if (Math.hypot(spot.x - pilot.x, spot.y - pilot.y) < 1.58 || !nav.clear(spot)) continue
+        const goal = worldPoint(lot, spot.x, spot.y)
+        const close = (q: { x: number; y: number }) => Math.hypot(goal.x - q.x, goal.y - q.y) < .72
+        if (f.staff.some(b => b !== a && b.trip?.inside === lot && b.trip.level === trip.level &&
+          (close(b) || b.trip.passing?.some(close)))) continue
+        const path = nav.route(here, spot, .15)
+        if (!path.length || path.some(q => (q.x - pilot.x) * c + (q.y - pilot.y) * s < 0)) continue
+        // The floor grid knows the walls. Test the first stride
+        // against the people in the aisle before committing to it.
+        const first = worldPoint(lot, path[0].x, path[0].y)
+        const u = first.x - a.x, v = first.y - a.y
+        const stride = Math.min(1, .35 / Math.max(.01, Math.hypot(u, v)))
+        if (!clear(f, a, a.x + u * stride, a.y + v * stride)) continue
+        const next = nav.route(spot, there, .15)
+        if (!next.length) continue
+        trip.passing = [...path, ...next.slice(0, -1)].map(q => worldPoint(lot, q.x, q.y))
+        return
+      }
+    }
+    return
+  }
+  // The furthest point of a 20 cm grid cell is 14 cm from its centre.
+  // A smaller search leaves a patient stuck behind the pilot in Treatment.
+  const via=nav.route(here,there,.15,pilot)
   if(via.length>1) {
     trip.passing=via.slice(0,-1).map(q=>worldPoint(lot,q.x,q.y))
     return
@@ -193,11 +273,44 @@ function makeRoom(f: Flight, a: Flight['staff'][number], trip: Journey) {
 }
 
 function follow(f: Flight, a: Flight['staff'][number], trip: Journey, dt: number) {
+  const emergency = trip.path[trip.next - 1].interrupt
+  if (emergency && f.day && !pendingCall(f.day, a, emergency)) {
+    // All pre-incident stops share the same patch of ground. Keep
+    // the current pose through the brief pause before signalling.
+    trip.next = trip.path.length - 1
+    trip.wait = 0.67
+  }
   const { path, next } = trip
   trip.elapsed += dt
   const from = path[next-1]
   const dest = path[next] ?? from
-  if(next === path.length && !a.speed && trip.elapsed > 1.5) return
+  const cab=from.cab && dest.cab===from.cab
+  if (trip.climbing !== undefined || cab) {
+    const angle=-Math.PI/2-a.yaw,turn=Math.atan2(Math.sin(angle),Math.cos(angle))
+    a.vx=a.vy=a.speed=0
+    if(!trip.driving && Math.abs(turn)>.03){
+      a.yaw+=Math.max(-dt*5.6,Math.min(dt*5.6,turn))
+      stride(a,dt)
+      return
+    }
+    const result=cab?driveToWork(f,a,trip,dt):from.climb==='ladder'?climbWatch(a,trip,dt):climbRock(f,a,trip,dt)
+    if(result==='walk')return finishOnFoot(a,trip)
+    if(result){
+      trip.next++
+      trip.elapsed=0
+      locate(trip,a.x,a.y)
+      stand(a)
+    }
+    return
+  }
+  const company=from.meet && trip.wait>0 && meeting(f,a,trip,from)
+  const deferred=from.after && trip.wait>0 && f.day && awaitingWork(f.day,trip,from)
+  const calling=from.motion==='paw' && trip.wait>0 && !deferred && !company && callStanley(f,trip,from)
+  const facing=from.chair?from.face:trip.facing??from.face
+  if(from.chair && trip.wait && (trip.elapsed<sittingTime+dt || trip.wait<sittingTime))
+    takeSeat(a,trip,from)
+  if(next === path.length && !a.speed && !a.attention && trip.elapsed > 1.5 &&
+      (facing === undefined || Math.cos(facing-a.yaw) > .99999)) return
   const via=trip.passing?.[0]
   const goalPoint=via ?? dest
   const x = goalPoint.x - a.x, y = goalPoint.y - a.y
@@ -208,22 +321,30 @@ function follow(f: Flight, a: Flight['staff'][number], trip: Journey, dt: number
   a.along = a.y - zebra.y
   const kerb = a.crossing && !usingZebra(a) && a.along * dy < 0 && Math.abs(a.along) < zebra.approach + ahead
   const resting = trip.wait > 0
-  if (resting) trip.wait = Math.max(0, trip.wait - dt)
+  if (resting) {
+    const hold=from.untilCall && f.day && pendingCall(f.day,a,from.untilCall)
+    if(from.untilCall && !hold)trip.wait=Math.min(trip.wait,.67)
+    if(hold)trip.wait=Math.max(.67,trip.wait-dt)
+    if(!hold && !calling && !company && !deferred && !(trip.wait<=(from.chair?sittingTime+dt:1) && expectedAtCounter(f,a,trip)))trip.wait=Math.max(0,trip.wait-dt)
+  }
   else if ((kerb && !canCross(f)) || !clear(f,a,a.x + ahead*dx,a.y + ahead*dy)) a.waiting = 0.14
   else a.waiting = Math.max(0, a.waiting - dt)
-  if (trip.inside && a.waiting && !resting) {
+  if (!kerb && a.waiting && !resting) {
     trip.stalled=(trip.stalled??0)+dt
-    if (trip.stalled>.38) {
-      makeRoom(f,a,trip)
+    if(dest.cab && remaining<2.85 && trip.elapsed>6)return finishOnFoot(a,trip)
+    if (trip.stalled > (trip.inside && f.carry ? .16 : .38)) {
+      if(trip.inside)makeRoom(f,a,trip)
+      else goAround(f,a,trip)
       trip.stalled=0
     }
   } else trip.stalled=0
-  const goal = resting && from.face !== undefined ? from.face : Math.atan2(y,x)
+  const goal = resting && facing !== undefined ? facing : Math.atan2(y,x)
   const turn = Math.atan2(Math.sin(goal-yaw), Math.cos(goal-yaw))
   const after = via ? trip.passing?.[1] ?? dest : path[next+1] ?? dest
   const u = after.x-goalPoint.x, v = after.y-goalPoint.y
   const bend = Math.max(0, 1-(dx*u+dy*v)/(Math.hypot(u,v)||1))
-  const pace = dest.pace ?? (trip.stairs !== undefined ? 1.06 : trip.inside ? 1.3 : 1.5)
+  const freePace = Math.min(paceLimit(a.injury), dest.pace ?? (trip.stairs !== undefined ? 1.06 : trip.inside ? 1.3 : 1.5))
+  const pace = resting ? 0 : walkingPace(f,a,dx,dy,freePace)
   const corner = !via && dest.wait ? 0 : pace * Math.max(0.3,1-bend*0.45)
   const target = resting || a.waiting || Math.abs(turn)>1.84 ? 0 : Math.min(pace,Math.sqrt(corner*corner+6*remaining))
   a.speed = Math.max(speed-dt*7,Math.min(speed+dt*4.2,target))
@@ -233,6 +354,8 @@ function follow(f: Flight, a: Flight['staff'][number], trip: Journey, dt: number
   a.yaw += Math.min(dt*5.6,Math.max(-dt*5.6,turn))
   a.vx = dx*a.speed
   a.vy = dy*a.speed
+  if (!via && !a.waiting && !resting && walk<remaining && trip.elapsed%.14<dt)
+    passWalker(f,a,trip,dx,dy,remaining-walk)
   if (via && walk>=remaining) trip.passing?.shift()
   else if (!resting && walk >= remaining) {
     trip.next++
@@ -240,6 +363,9 @@ function follow(f: Flight, a: Flight['staff'][number], trip: Journey, dt: number
     trip.wait=trip.duration=trip.next === path.length ? Infinity : dest.wait ?? 0
     trip.action=dest.action ?? ''
     trip.motion=dest.motion
+    trip.company=undefined
+    trip.deferred=undefined
+    trip.facing=undefined
   }
   locate(trip,a.x,a.y)
   a.z = a.floor(a.x,a.y)
@@ -248,18 +374,33 @@ function follow(f: Flight, a: Flight['staff'][number], trip: Journey, dt: number
 }
 
 export function updateStaff(f: Flight, dt: number) {
+  const period = dailyPeriod(f.day)
+  if(f.dog)updateDog(f,f.dog,dt,period!=='morning')
   for (const a of f.staff) {
-    if(a.trip) follow(f,a,a.trip,dt)
-  }
-  if (f.day?.jobs.some(j=>j.rescue?.stage==='treated')) {
-    const patient=f.staff.find(a=>a.profile.id==='robin')?.trip
-    if (patient?.motion==='cot' && patient.elapsed>1.34) {
-      const sal=f.staff.find(a=>a.profile.id==='sal')!.trip!
-      if (sal.motion!=='ankle') {
-        sal.action='Examining Robin’s ankle'
-        sal.motion='ankle'
-        sal.elapsed=0
+    if (f.conversation?.id === a.profile.id) {
+      a.attention = Math.min(1, a.attention + dt * 3.6)
+      if (a.trip?.motion === 'cot') continue
+      // Only this person's errand waits. Turn on the planted feet and
+      // let a step in progress settle before gesturing with a free hand.
+      const speed = a.speed, yaw = a.yaw
+      const aim = Math.atan2(f.pilot.y-a.y,f.pilot.x-a.x) - yaw
+      const turn = Math.atan2(Math.sin(aim), Math.cos(aim))
+      if(a.trip?.wait && (a.trip.path[a.trip.next-1].chair || a.trip.motion==='camp' || a.trip.motion==='kneel' || a.trip.motion==='paw')){
+        if(a.trip.motion==='paw')callStanley(f,a.trip,a.trip.path[a.trip.next-1])
+        a.trip.gaze=turn
+        continue
       }
+      a.vx = a.vy = a.speed = 0
+      a.yaw += Math.max(-dt*5.6, Math.min(dt*5.6, turn))
+      balance(a,speed,yaw,turn,dt)
+      stride(a,dt)
+    } else {
+      if(a.trip?.recall)reportForDuty(a,a.trip.recall)
+      else if (f.day && (a.trip?.period && a.trip.period !== period || a.trip?.motion === 'cot')) continueDay(f,a,period)
+      if (a.trip) follow(f,a,a.trip,dt)
+      if (a.attention) a.attention = Math.max(0, a.attention - dt * 1.45)
+      else if(a.trip?.gaze!==undefined)a.trip.gaze=undefined
     }
   }
+  examinePatient(f)
 }

@@ -32,6 +32,26 @@ test('Y only operates a vehicle, even beside a bag or a rope', () => {
   }
 })
 
+test('a standing jump beside the bottom rung leaves the ladder for a deliberate grab', () => {
+  for (const line of lines.filter((l) => l.ladder)) {
+    const f = initialFlight(), p = f.pilot
+    const z = line.base ?? 0
+    Object.assign(p, {
+      mode: 'walking', focus: 1, yaw: Math.atan2(line.dy, line.dx),
+      x: line.x - line.dx * 0.59, y: line.y - line.dy * 0.59, z,
+    })
+    stand(p)
+    const walk = { x: 0, y: 0 }
+    for (let i = 0; i < 10; i++) step(f, { ...neutral(), walk: { ...walk, jump: true } })
+    assert.equal(p.travel.mode, 'air')
+    assert.ok(p.z > z + 0.3)
+    for (let i = 0; i < 65; i++) tick(f)
+    assert.equal(p.travel.mode, 'ground')
+    step(f, { ...neutral(), walk, action: true })
+    assert.equal(p.travel.mode, 'ladder')
+  }
+})
+
 test('a low or high exit works but an obstructed landing patch keeps the pilot inside', () => {
   for (const z of [1.5, 3.8, 24.1, 25, 25.1, 100]) {
     const f = Object.assign(hover(), { z })

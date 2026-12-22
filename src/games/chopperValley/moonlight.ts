@@ -6,24 +6,7 @@ import { dam, poolEdge } from './lake.ts'
 import { lakeBuildings, lots } from './lakeBuildings.ts'
 import { surfaceWidth, surfaceHeight, surfaceOrigin } from './surface.ts'
 
-// The public areas stay lit. Workshop floors, shops and paddocks go dark.
-const lighted = new Set([
-  'cottage',
-  'chalet',
-  'cabin',
-  'farmhouse',
-  'hotel',
-  'surgery',
-  'mess',
-  'bunkhouse',
-  'pilot',
-  'watch',
-  'signal',
-  'station',
-  'hangar',
-  'wharf',
-])
-const buildingUse = (lot: Lot) => lot.envelope?.use ?? lot.id
+import { buildingUse, indoorLight, lighted, lightWindows } from './buildings/windowLights.ts'
 
 // The shop can be dark from the street and still have a work light
 // when someone goes in. The occupied interior includes the whole floor,
@@ -53,47 +36,13 @@ export function roomLight(key?: object): LightBounds {
   litRooms.set(lot, bounds)
   return bounds
 }
-const panes = new Set([0x27434d, 0x345264, 0x31515a, 0x2c4649, 0x274453])
-const transoms = new Set([0x52717a, 0x668b97, 0x54737a, 0x587682])
-
 // Only touch the transient tile. Door geometry, the reusable window mesh
 // and the daylight paint shared by other renderers stay intact.
 export const moonBuildings = {
   ...lakeBuildings,
   tile(i: number, j: number) {
     const tile = lakeBuildings.tile(i, j)
-    const d = tile.data
-    for (const [key, [first, end]] of tile.facades!) {
-      const lot = key as Lot
-      const use = buildingUse(lot)
-      const flat = use === 'bakery' || use === 'hardware'
-      if (!lighted.has(use) && !flat) continue
-      for (let k = first * 5; k < end * 5; k += 15) {
-        const top = transoms.has(d[k + 3])
-        if (!top && !panes.has(d[k + 3])) continue
-        const x = (Math.min(d[k], d[k + 5], d[k + 10]) + Math.max(d[k], d[k + 5], d[k + 10])) / 2
-        const y = (Math.min(d[k + 1], d[k + 6], d[k + 11]) + Math.max(d[k + 1], d[k + 6], d[k + 11])) / 2
-        const upper = d[k + 2] - lot.z > 3.1
-        // June and Martin live above their shops. Leave the display
-        // windows and the street-level transom dark after closing.
-        if (flat && !upper) continue
-        // Keep a single lit room in a cottage. Guests upstairs at the
-        // Switchback leave a mix of bright and curtained rooms.
-        const bay = Math.round(x - lot.x) + Math.round(y - lot.y)
-        if (
-          use === 'hotel'
-            ? upper && Math.abs(bay) % 4 < 2
-            : use === 'station' || use === 'hangar'
-              ? x > lot.x - 1
-              : use !== 'surgery' && use !== 'watch' && x > lot.x + 0.08
-        )
-          continue
-        // Keep the daytime paint. The fractional part of the facade
-        // material carries a lighting group for the dusk transition.
-        const group = use === 'surgery' || use === 'station' ? (top ? 5 : 4) : top ? 3 : upper ? 2 : 1
-        for (let t = k; t < k + 15; t += 5) d[t + 4] = 8 + group / 8
-      }
-    }
+    for (const [lot, [first, end]] of tile.facades!) lightWindows(tile.data, lot as Lot, first, end)
     return tile
   },
 }
@@ -190,7 +139,8 @@ export const moonShade = `
     float spill=light*clamp(1.-max(0.,above-1.55)*.29,0.,1.);
     c+=vec3(1.,.53,.175)*spill*(.15+moonBase*.73);
   }
-  if(all(lessThan(abs(world.xy-litRoom.xy),litRoom.zw))){
+  bool insideWall=material==8 && vapor.z==${indoorLight};
+  if(insideWall || all(lessThan(abs(world.xy-litRoom.xy),litRoom.zw))){
     vec3 lamplight=color*vec3(1.02,.83,.61)*(.57+.22*up+.21*lit);
     c=mix(c,lamplight,.84);
   }
@@ -198,7 +148,7 @@ export const moonShade = `
     float mist=smoothstep(38.,360.,rangeToEye);
     c=mix(c,vec3(.128,.224,.359),mist*.58);
   }
-  if(material==8 && vapor.z>0.){
+  if(material==8 && !insideWall && vapor.z>0.){
     int group=int(round(vapor.z*8.));
     c=(group==1?vec3(255,183,94):group==2?vec3(220,140,82):group==3?vec3(255,224,160):
        group==4?vec3(237,196,133):vec3(255,237,190))/255.;

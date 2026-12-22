@@ -234,13 +234,15 @@ export function clinic(p: Layout, a: number, d: number) {
   area('Treatment', -a, -d, -half, -edge, 'tile')
   const cot = f.veranda ? cotSide : { x: -a + 1.32, y: -d + 1.338 }
   put('cot', cot.x, cot.y)
-  put('monitor', cot.x + 1.184, -d + 0.533)
+  // Keep the transfer side of the Riverside cot clear for the pilot
+  // and the patient's legs. The monitor fits beside the headboard.
+  put('monitor', cot.x + (f.veranda ? -.88 : 1.184), -d + 0.533)
   put('firstAid', -5.501 + width, -edge - 0.491, 2)
   // Keep the wall beyond the jamb clear for a second walker to get
   // around a pilot waiting to hand over the patient.
   if (f.veranda) put('cart', -3.881, -edge - 0.484, 2)
   put('sink', -2.413, -edge - 0.498, 2)
-  put('medicine', cot.x + 2.416, -d + 0.439)
+  put('medicine', f.veranda ? -4.45 : cot.x + 2.416, -d + 0.439)
   area('Pharmacy', -a, -edge, -half, edge, 'tile')
   put('medicineBench', -5.33 + width * 0.534, -edge + 0.585)
   put('medicine', -a + 0.466, 0, 3)

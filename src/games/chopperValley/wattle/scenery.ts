@@ -7,7 +7,7 @@ import { pavement } from './pavement.ts'
 import type { Tile } from '../region.ts'
 import { Mesh, landingPad } from '../geometry.ts'
 import { at } from '../buildings/structure.ts'
-import { buildings } from '../buildings/inventory.ts'
+import { buildings, type Lot } from '../buildings/inventory.ts'
 import { exterior } from '../buildings/facades.ts'
 import { utility, vehicle } from '../vehicles.ts'
 import { pads, lots, crossings, parked, pastures, fields, runway } from './plan.ts'
@@ -61,6 +61,14 @@ for (const [i, [x, y, w, d]] of fields.entries())
       for (let u = 0; u < d; u += 10) m.box(x + s * w, y + u, 0, 0.12, 0.12, 0.96, 0x705535)
     }
   })
+export function facade(m: Mesh, { id, x, y, z, turn }: Lot) {
+  at(m, x, y, z, turn, () => {
+    m.stamp(exterior(id))
+    // The rooftop pad goes with the roof when the pilot enters.
+    const pad = pads.find((site) => site.x === x && site.y === y && site.surface === 'roof')
+    if (pad) landingPad(m, { ...pad, x: 0, y: 0, z: pad.z - z })
+  })
+}
 for (const lot of lots)
   add(lot.x, lot.y, (m: Tile) => {
     const { id, x, y, z, turn } = lot
@@ -81,15 +89,11 @@ for (const lot of lots)
         const span = b.bay ? w : b.group === 'Main Street' ? w : 0.94
         m.sheet(-span, d, 0.022, span * 2, distance - d, 0xb2a78e)
       }
-      const start = m.data.length / 5
-      m.stamp(exterior(id))
-      // A rooftop pad belongs to the exterior draw range, including its
-      // shadow. Cut it away with the roof when the pilot goes inside.
-      const pad = pads.find((site) => site.x === x && site.y === y && site.surface === 'roof')
-      if (pad) landingPad(m, { ...pad, x: 0, y: 0, z: pad.z - z })
-      m.facades ??= new Map()
-      m.facades.set(lot, [start, m.data.length / 5])
     })
+    const start = m.data.length / 5
+    facade(m, lot)
+    m.facades ??= new Map()
+    m.facades.set(lot, [start, m.data.length / 5])
   })
 for (const pad of pads)
   if (pad.surface !== 'roof') add(pad.x, pad.y, (m) => landingPad(m, pad))
@@ -98,7 +102,7 @@ for (const { x, y, z, length, paint } of parked)
     const body = new Mesh()
     if (length) vehicle(body, length, paint)
     else utility(body, x)
-    at(m, x, y, z + 0.032, 0, () => m.stamp(body))
+    at(m, x, y, z + 0.032, 0, () => m.object(() => m.stamp(body)))
   })
 // Grass airstrip with a paved taxiway clear of the highway to the north.
 for (let y = runway.start; y < runway.start + runway.length; y += 50)

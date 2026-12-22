@@ -1,5 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { story } from '../src/games/chopperValley/story/book.ts'
+import { storyState } from '../src/games/chopperValley/conversation.ts'
+import { requestFor } from '../src/games/chopperValley/story/runtime.ts'
+import { dayMissions, passenger } from '../src/games/chopperValley/story/schema.ts'
 import { firstMorning, atDesk, bedtimeBlocker, recoveryStatus } from '../src/games/chopperValley/workingDay.ts'
 import { fuelHint, reserveLitres } from '../src/games/chopperValley/engine.ts'
 import { workingSession, saveKey } from '../src/games/chopperValley/autosave.ts'
@@ -14,7 +18,9 @@ import {
 import { jobSite, jobSites, order, jobHint, introduction, waypoint } from '../src/games/chopperValley/jobs.ts'
 import { neutral, dt } from '../src/games/chopperValley/flight.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
-import { passengerAction, handleMark, riderDoor } from '../src/games/chopperValley/passenger.ts'
+import { updateStaff } from '../src/games/chopperValley/staff.ts'
+import { passengerAction, handleMark } from '../src/games/chopperValley/passenger.ts'
+import { rearOpening } from '../src/games/chopperValley/boarding.ts'
 import { bagAction } from '../src/games/chopperValley/supplies.ts'
 import { filler, hoseAction, pump } from '../src/games/chopperValley/hose.ts'
 import { free } from '../src/games/chopperValley/vehicleContact.ts'
@@ -65,6 +71,8 @@ function handle(session, action) {
   assert.equal(session.flight.kit.transfer, null)
 }
 function deliver(session) {
+  session.board('open')
+  assert.ok(session.board(0))
   const f = session.flight
   standAt(f, -19.38, 7.62, 0.075, Math.PI / 2)
   handle(session, 'pick')
@@ -94,13 +102,17 @@ function fuel(session) {
   assert.ok(f.engine.refuelling)
 }
 
-test('the day opens at home with an isolated room, a named job and two physical boards', () => {
+test('the day opens at home with a posted job, no assignment and two physical boards', () => {
   const session = ready()
   const f = session.flight
   assert.equal(f.rooms.name, 'Pilot’s Cabin')
   assert.equal(f.rooms.enclosed, 1)
   assert.equal(atDesk(f), 'bed')
   assert.equal(f.day.jobs[0].id, 'relay')
+  assert.equal(f.day.jobs[0].offer, 'board')
+  assert.equal(f.day.selected, -1)
+  assert.equal(jobSite(f), -1)
+  assert.equal(waypoint(f), undefined)
   assert.equal(balance(f.day), 42000)
   assert.equal(f.engine.fuel, 180)
   standAt(f, -28.56, 22.52, 0.075)
@@ -108,7 +120,8 @@ test('the day opens at home with an isolated room, a named job and two physical 
   standAt(f, -27, 18.6)
   tick(session, 28)
   assert.equal(f.rooms.enclosed, 0)
-  assert.ok(f.rooms.showing)
+  assert.equal(f.rooms.name, '')
+  assert.equal(f.rooms.showing, undefined)
   standAt(f, -19.2, 4.4, 0.075)
   tick(session, 30)
   assert.equal(atDesk(f), 'board')
@@ -123,7 +136,7 @@ test('the west road clears the Hydro porch, even at the outer front post', () =>
     for (const dy of [-1.55, 0, 1.55]) assert.ok(free(f, x, y + dy, 0), [x, y + dy].join())
 })
 
-test('the pickup can complete a delivery, take the long way back and pay one night of bills', () => {
+test('the pickup can deliver the relay, answer Bo’s call and bring him back before paying one night of bills', () => {
   const store = storage(),
     s = ready(store)
   deliver(s)
@@ -133,9 +146,10 @@ test('the pickup can complete a delivery, take the long way back and pay one nig
   assert.equal(phaseOfDay(f.day, f.time), 'Afternoon')
   tick(s, 2000)
   assert.equal(f.day.dusk, null)
-  assert.equal(sunlightLost(f.day, f.time), 0.24)
+  assert.equal(sunlightLost(f.day, f.time), 0)
   assert.equal(balance(f.day), 57800)
-  assert.equal(jobSite(f), 0)
+  assert.equal(f.day.jobs[1].offer, 'radio')
+  assert.equal(jobSite(f), -1)
   const resumed = workingSession(store)
   f = resumed.flight
   assert.equal(f.kit.delivered, true)
@@ -143,23 +157,50 @@ test('the pickup can complete a delivery, take the long way back and pay one nig
   assert.equal(f.day.dusk, null)
   assert.equal(resumed.warning, '')
   assert.equal(f.truck.x, -653.85)
-  Object.assign(f.truck, { x: 24, y: 10, ready: true, blend: 1 })
-  Object.assign(f.pilot, { mode: 'driving', x: 24, y: 10 })
-  tick(resumed, 2)
+  assert.equal(f.day.selected, -1)
+  resumed.board('open')
+  assert.ok(resumed.board(1))
+  const ride = f.day.jobs[1]
+  const bo = f.staff.find(a => a.profile.id === 'bo')
+  waitForGuest(f, bo, order(ride))
+  // Park on the gravel apron with the passenger side towards Bo.
+  Object.assign(f.truck, { x: -674, y: 59, c: -1, s: 0 })
+  standAt(f, bo.x, bo.y + 1.4)
+  assert.equal(passengerAction(f)?.person, bo)
+  tick(resumed, 1, { interact: true })
+  assert.equal(f.rider?.mode, 'coming', f.pilot.feedback)
+  standAt(f, -673.43, 60.5)
+  tick(resumed, 660)
+  assert.equal(f.rider?.mode, 'riding', f.pilot.feedback)
+  tick(resumed, 1, { vehicle: true })
+  tick(resumed, 275)
+  assert.equal(f.pilot.mode, 'driving')
+  tick(resumed, 70, { walk: { x: 0, y: 0, throttle: 0.7 } })
+  assert.equal(ride.transport, 'truck')
+  tick(resumed, 125, { walk: { x: 0, y: 0, drop: true } })
+  Object.assign(f.truck, { x: 10.6, y: 8.6, c: 1, s: 0 })
+  tick(resumed, 1, { vehicle: true })
+  tick(resumed, 560)
+  assert.equal(f.rider, null)
+  assert.equal(ride.paid, true)
+  const fare = order(ride).fare
+  assert.equal(jobSite(f), 0)
   assert.equal(phaseOfDay(f.day, f.time), 'Dusk')
   tick(resumed, 1600)
   assert.equal(phaseOfDay(f.day, f.time), 'Night')
-  assert.equal(f.day.earnings, 15800)
+  assert.equal(f.day.earnings, 15800 + fare)
   const next = restAtHome(resumed)
   assert.equal(next.day.morning.number, 2)
-  assert.equal(balance(next.day), 52100)
+  assert.equal(balance(next.day), 52100 + fare)
   assert.equal(next.engine.fuel, 180)
   assert.equal(next.day.jobs[0].id, 'crag')
+  assert.equal(next.day.selected, -1)
   assert.equal(next.day.earnings, 0)
   const again = workingSession(store)
-  assert.equal(balance(again.flight.day), 52100)
+  assert.equal(balance(again.flight.day), 52100 + fare)
   assert.equal(again.flight.truck.x, next.truck.x)
   assert.equal(phaseOfDay(again.flight.day, again.flight.time), 'Morning')
+  assert.equal(requestFor(story, storyState(again.flight, true), 'crag').event, 'return-first')
 })
 
 test('a stranded save can be recovered at bedtime without a free litre or a second charge', () => {
@@ -271,6 +312,7 @@ test('a rotor strike rolls back even a paid and refuelled day before the wreck s
     assert.equal(wake.kit.delivered, false)
     assert.equal(wake.kit.x, -19.38)
     assert.equal(wake.day.jobs[0].paid, false)
+    assert.equal(wake.day.selected, -1)
     assert.equal(wake.crash, null)
   }
 })
@@ -286,6 +328,29 @@ test('negative balances carry forward without ending the game or resetting the t
   assert.equal(balance(f.day), 42000 - 8 * 7200)
   assert.equal(f.engine.fuel, 180)
   assert.equal(f.stopped, '')
+})
+
+test('an empty rear door resumes mid-slide and still closes with X after a reload', () => {
+  const store = storage()
+  const session = ready(store)
+  const f = session.flight
+  const mark = handleMark(f, -1)
+  standAt(f, mark.x, mark.y, f.z, mark.yaw)
+  tick(session, 1, { action: true })
+  tick(session, 27)
+  const opening = rearOpening(f, -1)
+  assert.ok(opening > 0 && opening < 1)
+  session.save()
+  const next = workingSession(store)
+  assert.equal(rearOpening(next.flight, -1), opening)
+  tick(next, 60)
+  assert.equal(rearOpening(next.flight, -1), 1)
+  assert.equal(rearOpening(next.flight, 1), 0)
+  assert.equal(passengerAction(next.flight).label, 'Close rear door')
+  tick(next, 1, { action: true })
+  tick(next, 60)
+  assert.equal(rearOpening(next.flight, -1), 0)
+  assert.equal(next.flight.rider, null)
 })
 
 test('switches are independent, manual, and keep their state through an autosave', () => {
@@ -379,34 +444,49 @@ function flyOver(session, site, n, speed = 0) {
   assert.equal(f.crash, null)
 }
 
-for (const [day, slot] of [
-  [2, 0],
-  [3, 0],
-  [4, 0],
-  [11, 0],
-  [6, 0],
-  [7, 0],
-  [8, 0],
-  [9, 0],
-  [9, 1],
-  [12, 0],
-]) {
+// A booking reserves the same individual who was in the shop or at
+// work earlier. Let them reach the landing before testing the doors.
+function waitForGuest(f, a, task) {
+  const pad = fix(task.from)
+  for (let frame = 0; frame < 60 * 400 && (a.trip.next < a.trip.path.length || a.speed); frame++) {
+    const { x, y, z } = a
+    const onRock = a.trip.climbing !== undefined && typeof a.trip.path[a.trip.next - 1].climb === 'number'
+    f.time += dt
+    updateStaff(f, dt)
+    // Pulling over the summit lip is faster than a walking stride.
+    if (onRock) assert.ok(Math.hypot(a.x-x,a.y-y,a.z-z) < .1, 'skipped part of the climb')
+    else assert.ok(Math.hypot(a.x - x, a.y - y) < 2 * dt, a.profile.id + ' skipped part of the walk')
+  }
+  assert.equal(a.trip.next, a.trip.path.length, a.profile.id + ' did not reach ' + task.from)
+  assert.ok(Math.hypot(a.x - pad.x - 7.5 * task.side, a.y - pad.y) < 0.02)
+}
+
+const passengerBookings = story.days.flatMap((d, i) =>
+  dayMissions(d).flatMap((id, slot) => passenger(story.missions[id]) ? [[i + 1, slot]] : []),
+)
+for (const [day, slot] of passengerBookings) {
   test(
     'day ' + day + ' booking ' + (slot + 1) + ' waits for both doors, travels once and earns the fare',
     () => {
       const store = storage(day)
       let s = ready(store),
         f = s.flight
-      f.day.selected = slot
+      // Exercise every passenger's own pickup, both doors and payment in
+      // isolation. The calendar tests run the actual prerequisite chains.
+      const assignment = f.day.jobs[slot]
+      if (assignment.call) assignment.call = { id: assignment.id, when: 'check-in' }
+      s.board('open')
+      assert.ok(s.board(slot))
       const task = order(f.day.jobs[slot])
       const pickup = fix(task.from),
         drop = fix(task.to)
       const guest = () => f.staff.filter((a) => a.profile.id === task.client)
       const count = f.staff.length
       const a = guest()[0]
-      if (day === 2) assert.match(introduction(f.day.jobs[slot]), /Climber.*Otter.*Canyon Camp/)
-      if (day === 3) assert.match(introduction(f.day.jobs[slot]), /Hotel.*11/)
+      if (task.client === 'doug') assert.match(introduction(f.day.jobs[slot]), /Climber.*Otter.*Canyon Camp/)
+      if (task.client === 'sylvie') assert.match(introduction(f.day.jobs[slot]), /Hotel.*11/)
       assert.equal(jobSites()[jobSite(f)], pickup)
+      waitForGuest(f, a, task)
       parkAt(f, pickup)
       standAt(f, a.x, a.y + 1.17, a.z, -Math.PI / 2)
       assert.equal(passengerAction(f)?.person, a)
@@ -414,7 +494,7 @@ for (const [day, slot] of [
       assert.equal(f.rider?.mode, 'coming', f.pilot.feedback)
       tick(s, 600)
       assert.equal(f.rider?.mode, 'waiting', f.pilot.feedback)
-      assert.equal(riderDoor(f.rider), 0)
+      assert.equal(rearOpening(f, f.rider.side), 0)
       assert.equal(guest().length, 1)
       assert.equal(waypoint(f).label, 'Door')
       s.save()
@@ -426,7 +506,7 @@ for (const [day, slot] of [
       tick(s, 1, { interact: true })
       tick(s, 77)
       assert.equal(f.rider.mode, 'boarding', f.pilot.feedback)
-      assert.ok(riderDoor(f.rider) > 0.4)
+      assert.ok(rearOpening(f, f.rider.side) > 0.4)
       s.save()
       s = workingSession(store)
       f = s.flight
@@ -434,11 +514,15 @@ for (const [day, slot] of [
       assert.equal(guest().length, 0)
       tick(s, 184)
       assert.equal(f.rider.mode, 'riding')
-      assert.equal(riderDoor(f.rider), 0)
+      assert.equal(rearOpening(f, f.rider.side), 1)
+      tick(s, 1, { action: true })
+      tick(s, 90)
+      assert.equal(rearOpening(f, f.rider.side), 0)
+      assert.equal(f.rider.mode, 'riding')
       assert.equal(f.staff.length, count - 1)
       assert.equal(f.day.earnings, 0)
       if (task.sights) {
-        flyOver(s, fix(task.sights[1]), 125)
+        if (task.sights.length > 1) flyOver(s, fix(task.sights[1]), 125)
         assert.equal(f.day.jobs[slot].visits, 0)
         flyOver(s, fix(task.sights[0]), 10, 33)
         assert.match(jobHint(f, f.day.jobs[slot]), /Slow to/)
@@ -453,7 +537,7 @@ for (const [day, slot] of [
           assert.equal(f.day.jobs[slot].dwell, dwell)
           tick(s, 70)
         }
-        assert.equal(f.day.jobs[slot].visits, 2)
+        assert.equal(f.day.jobs[slot].visits, task.sights.length)
       } else flyOver(s, drop, 18)
       assert.equal(jobSites()[jobSite(f)], drop)
       parkAt(f, drop)
@@ -472,7 +556,7 @@ for (const [day, slot] of [
       assert.equal(guest()[0].trip?.action, task.arrival)
       assert.equal(f.day.earnings, task.fare)
       assert.equal(f.day.finished === null, f.day.jobs.length > 1)
-      if (f.day.jobs.length > 1) assert.notEqual(f.day.selected, slot)
+      if (f.day.jobs.length > 1) assert.equal(f.day.selected, -1)
       s = workingSession(store)
       f = s.flight
       tick(s, 260)
@@ -493,7 +577,8 @@ for (const [day, kind, building] of [
       f = s.flight,
       b = f.kit
     const job = f.day.jobs.find((j) => order(j).kind === 'freight')
-    f.day.selected = f.day.jobs.indexOf(job)
+    s.board('open')
+    assert.ok(s.board(f.day.jobs.indexOf(job)))
     assert.equal(jobSites()[jobSite(f)].name, order(job).from)
     assert.equal(b.freight, kind)
     assert.ok(b.shelf > 0.47)
@@ -538,7 +623,10 @@ for (const [day, kind, building] of [
 test('a client takes the pickup, waits at the helicopter, then flies in the same booking', () => {
   const store = storage(2)
   let s = ready(store), f = s.flight
+  s.board('open')
+  assert.ok(s.board(0))
   const guest = f.staff.find(a => a.profile.id === 'doug')
+  waitForGuest(f, guest, order(f.day.jobs[0]))
   const count = f.staff.length
   Object.assign(f.truck, { x: 362, y: 88, c: 1, s: 0 })
   standAt(f, guest.x, guest.y + 1.85)
@@ -593,9 +681,53 @@ test('a client takes the pickup, waits at the helicopter, then flies in the same
   assert.equal(f.staff.filter(a => a.profile.id === 'doug').length, 1)
 })
 
+test('agreeing to take Robin triggers a real collection at Pike’s and a handoff at the fire tower', () => {
+  const store = storage(9)
+  let s = ready(store)
+  s.board('open')
+  assert.equal(s.flight.day.jobs[2].offer, 'standby')
+  assert.equal(s.flight.kit.freight, null)
+  assert.ok(s.board(1))
+  assert.equal(s.flight.day.selected, 1)
+  assert.equal(s.flight.day.jobs[2].offer, 'radio')
+  assert.equal(s.flight.day.transmission, 'field-glasses')
+  s = workingSession(store)
+  assert.equal(s.flight.kit.freight, null)
+  assert.ok(s.board(2))
+  const f = s.flight, job = f.day.jobs[2], b = f.kit
+  assert.equal(b.freight, 'relay')
+  assert.equal(jobSites()[jobSite(f)].name, 'Town green')
+  assert.match(jobHint(f, job), /yellow case.*Pike Hardware/)
+  standAt(f, b.x + .82, b.y, b.z, b.yaw)
+  tick(s, 40)
+  assert.equal(f.rooms.name, 'Shop floor')
+  handle(s, 'pick')
+  standAt(f, 2.9, .3)
+  handle(s, 'load')
+  const site = fix('Fire lookout')
+  assert.equal(jobSites()[jobSite(f)], site)
+  flyOver(s, site, 30)
+  parkAt(f, site)
+  standAt(f, f.x + 2.8, f.y + .8, f.z)
+  handle(s, 'unload')
+  const mark = waypoint(f)
+  assert.equal(mark.label, 'Ladder')
+  assert.match(jobHint(f, job), /lookout ladder/)
+  standAt(f, mark.x, mark.y + .5, mark.z, -Math.PI / 2)
+  handle(s, 'put')
+  assert.ok(job.paid)
+  assert.equal(f.day.earnings, order(job).fare)
+  assert.equal(f.day.selected, 1, 'Robin is still waiting')
+  assert.equal(f.memories.fran.helped['field-glasses'], 9)
+  const rejoin = workingSession(store)
+  assert.equal(rejoin.flight.kit.delivered, true)
+  assert.equal(rejoin.flight.day.earnings, f.day.earnings)
+})
+
 test('the canyon kit can go from Pike Hardware to the pickup, helicopter and south wall', () => {
   const s = ready(storage(7)), f = s.flight
-  f.day.selected = 1
+  s.board('open')
+  assert.ok(s.board(1))
   const job = f.day.jobs[1], b = f.kit
   assert.equal(job.id, 'bolts')
   standAt(f, b.x + .82, b.y, b.z, b.yaw)
@@ -650,6 +782,8 @@ test('only a settled landing off Town green incurs a fine, including after a rel
 test('the highway is clear for emergencies and a rescue booking alone gives no exemption', () => {
   for (const kind of ['routine', 'flameout', 'patient']) {
     const s = ready(storage(5))
+    s.board('open')
+    assert.ok(s.board(0))
     const f = s.flight
     if (kind === 'patient') {
       const [person] = f.staff.splice(f.staff.findIndex(a => a.profile.id === 'lou'), 1)

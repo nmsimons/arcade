@@ -24,7 +24,7 @@ import { staffAt } from './staff.ts'
 import { insideTruck } from './pickup.ts'
 import type { Flight } from './flight.ts'
 import type { FootInput } from './pilot.ts'
-import { clearSolids, narrowDrop } from './pilotClearance.ts'
+import { clearSolids, narrowDrop, pilotRadius, walkingFloor } from './pilotClearance.ts'
 import { lines, schoolLines, type Line } from './access.ts'
 import {
   deckHeight,
@@ -36,6 +36,7 @@ import {
   nearbyTrees,
   soilUnder,
   streamBed,
+  timberFooting,
   walkingHeight,
   coverHeight,
   coverAt,
@@ -45,7 +46,7 @@ import {
 } from './valley.ts'
 import { cattleHeight } from './wildlife.ts'
 import { ease } from './gait.ts'
-import { hillPace, ledgeStep, landingTurn, runSpeed as sprintSpeed, touchdown } from './footwork.ts'
+import { hillPace, ledgeStep, landingTurn, runSpeed as sprintSpeed, stand, touchdown } from './footwork.ts'
 
 type Pilot = Flight['pilot']
 type Motion =
@@ -201,10 +202,11 @@ export function surface(
     along > f.aircraft.tail - 0.64 && along < f.aircraft.nose + 0.29 && across < (along < f.aircraft.aft - 0.23 ? 0.78 : 1.29)
   ) return
   if (!f.region && Math.abs(f.truck.speed) > 0.15 && insideTruck(f.truck, x, y, 0.28)) return
-  if (f.cargo && f.pilot.mode !== 'seated' && overCargo(f.cargo, x, y, 0.24) && height < f.cargo.z + 1.55 && height + 1.8 > f.cargo.z) return
+  const load = f.cargo ?? f.stagedCargo
+  if (load && f.pilot.mode !== 'seated' && overCargo(load, x, y, 0.24) && height < load.z + 1.55 && height + 1.8 > load.z) return
   const floor = f.rooms?.surface(x, y)
   if (floor !== undefined) return floor === null || staffAt(f,x,y,floor,0.53,ignore) ? undefined : floor
-  const z = f.region ? f.ground(x, y, height) : walkingHeight(x, y, height, f.parking, 0.42)
+  const z = walkingFloor(f, x, y, height, 0.42)
   if (staffAt(f, x, y, z, 0.53, ignore)) return
   if (cattleHeight(f.wildlife, x, y, 0.24) > Math.max(0, z + 0.28)) return
   for (const tree of (f.region?.nearbyTrees ?? nearbyTrees)(x, y)) {
@@ -239,12 +241,63 @@ export function footing(f: Flight, x: number, y: number, fromZ: number, ignore?:
 }
 
 function barrier(f: Flight, x: number, y: number, margin: number, sweep: true | 'body' = true) {
-  return f.region ? (f.region.walkingBarrier ?? f.region.obstruction)(x, y, margin) : deckHeight(x, y, margin, sweep, f.parking)
+  const top = f.region ? (f.region.walkingBarrier ?? f.region.obstruction)(x, y, margin) : deckHeight(x, y, margin, sweep, f.parking)
+  // The generator's lifting bridle leaves no clear deck. Retain the same
+  // exclusion as surface() when approaching its cover from above.
+  const load = f.cargo ?? f.stagedCargo
+  return load?.grounded && f.pilot.mode !== 'seated' && overCargo(load, x, y, Math.max(0.24, margin))
+    ? Math.max(top, load.z + 1.55)
+    : top
 }
 
 function blocked(f: Flight, x: number, y: number, z: number, margin: number) {
   if (f.rooms?.surface(x, y) === z) return false
   return barrier(f, x, y, margin, 'body') > Math.max(0, z + 0.28)
+}
+
+// A rail, post or tree can stop a stride but cannot support a landing.
+// Find the closest open side, preferring the direction of travel on a tie.
+// Check the destination against other solids too, e.g. at a fence corner.
+function openSide(f: Flight, height: number, obstacle = Infinity) {
+  const p = f.pilot
+  const heading = Math.hypot(p.vx, p.vy) > 0.1 ? Math.atan2(p.vy, p.vx) : p.yaw
+  for (let i = 1; i <= 30; i++) {
+    const distance = i * 0.08
+    let water
+    for (let j = 0; j < 16; j++) {
+      const angle = heading + (j % 2 ? 1 : -1) * Math.ceil(j / 2) * Math.PI / 8
+      const x = p.x + distance * Math.cos(angle), y = p.y + distance * Math.sin(angle)
+      // Skip points still on the same rail before surveying the terrain.
+      const top = barrier(f, x, y, pilotRadius, 'body')
+      if (top >= obstacle) continue
+      const z = surface(f, x, y, undefined, height)
+      if (z === undefined || z > height + 0.27 || top > Math.max(0, z + 0.28)) continue
+      if (z > waterLevel(x, f.region)) return { x, y, z }
+      water ??= { x, y, z }
+    }
+    if (water) return water
+  }
+}
+
+// Older checkpoints could leave a grounded pilot under a newly walkable
+// deck. Keep valid indoor floors and intentional overhangs intact.
+export function recoverFooting(f: Flight, restoring = false) {
+  const p = f.pilot
+  if (p.mode !== 'walking' || p.travel.mode !== 'ground' || f.rooms?.cut) return
+  const top = barrier(f, p.x, p.y, 0)
+  const embedded = top > Math.max(0, p.z + 0.28)
+  // A wall could also have pushed the saved position into a bystander.
+  // Check the restored occupants once, after the room has been resumed.
+  const occupied = restoring && staffAt(f, p.x, p.y, p.z, 0.53)
+  if ((!embedded && !occupied) || f.rooms?.surface(p.x, p.y) !== undefined) return
+  const z = walkingFloor(f, p.x, p.y, p.z)
+  const logs = !f.region && p.z === 0 && timberFooting(p.x, p.y)
+  const target = logs || (embedded && z + 0.28 >= top && !staffAt(f, p.x, p.y, z, 0.53)
+    ? { x: p.x, y: p.y, z }
+    : openSide(f, p.z))
+  if (!target) return
+  Object.assign(p, target)
+  stand(p, true)
 }
 
 // Look a single stride ahead. Deck margins catch even a narrow rail,
@@ -775,11 +828,7 @@ function vault(f: Flight, dx: number, dy: number, dt: number, drive = 0, lookAhe
   // At speed, spend the jump's full rise plus arm reach on a high
   // catch. It should not require a held button at exactly the apex.
   const maxHeight = Math.max(approach, drive) > 3.1 ? vaultHeight : Math.max(approach, drive) > 2.2 ? 2.48 : 1.72
-  let previous = airborne
-    ? f.region
-      ? f.region.ground(p.x, p.y)
-      : walkingHeight(p.x, p.y, base, f.parking)
-    : base
+  let previous = airborne ? walkingFloor(f, p.x, p.y, base) : base
   let lip = 0,
     high = base,
     far = 0,
@@ -799,12 +848,17 @@ function vault(f: Flight, dx: number, dy: number, dt: number, drive = 0, lookAhe
     const edge = h - previous > 0.27
     previous = z
     if (h > base + 0.32 && (lip || edge)) {
-      if (!lip) lip = d
+      // A narrow shelf may have no landing before the next rise. Catch
+      // the lip of the surface we're climbing onto, above the shelf.
+      if (!lip || (!step && h > high + 0.27)) lip = d
       if (
         z > base + 0.32 &&
         d >= lip + 0.27 &&
-        footing(f, x, y, z) !== undefined &&
-        (!step || d <= lip + 0.52)
+        (!step || d <= lip + 0.52) &&
+        // A boot can fit on a narrow row of logs even though the next
+        // row would push the pilot straight back off it on landing.
+        !blocked(f, x, y, z, pilotRadius) &&
+        footing(f, x, y, z) !== undefined
       ) {
         step = d
         top = z
@@ -902,6 +956,14 @@ function mantle(f: Flight, end: Position) {
   return true
 }
 
+// A shallow step can take the palms during a vault. Stopping to
+// hang from the same edge needs room for the body below the hands.
+function gripRoom(f: Flight, grip: Position, dx: number, dy: number, vault = false) {
+  const { x, y, z } = grip
+  const floor = surface(f, x - dx * hangBack, y - dy * hangBack, undefined, z)
+  return floor !== undefined && floor <= z - (vault ? 0.38 : 1.45)
+}
+
 // Find the face under both gloves once, on contact. Approaching on
 // the diagonal should still leave the shoulders parallel to the ledge.
 function alignGrip(f: Flight, dx: number, dy: number, approach: 'jump' | 'lower' | 'climb' = 'jump') {
@@ -948,8 +1010,7 @@ function alignGrip(f: Flight, dx: number, dy: number, approach: 'jump' | 'lower'
   const ex = lowering ? t.end.x : gx + 0.44 * a,
     ey = lowering ? t.end.y : gy + 0.44 * b
   const top = footing(f, ex, ey, z)
-  const free = at(gx - a * hangBack, gy - b * hangBack)
-  if (top === undefined || free === undefined || free > z - (t.mode === 'vault' ? 0.38 : 1.45)) return
+  if (top === undefined || !gripRoom(f, { x: gx, y: gy, z }, a, b, t.mode === 'vault')) return
   // The landing may be several centimetres above the lip of a
   // sloping roof. Place the gloves on the rim itself.
   const rim = at(gx + a * 0.002, gy + b * 0.002) ?? z
@@ -1102,7 +1163,7 @@ function catchLip(f: Flight, dx: number, dy: number, dt: number, edge?: Release)
   const overhead = (!f.region || f.training) && coverHeight(p.x, p.y,f.training)
   if (overhead && p.z < overhead - 0.5) return false
   const search = !f.region && !overhead ? Infinity : p.z
-  let previous = f.region ? f.region.ground(p.x, p.y) : walkingHeight(p.x, p.y, p.z, f.parking)
+  let previous = walkingFloor(f, p.x, p.y, p.z)
   const range = edge && edge.reach > 0.64 && t.grip.z - p.z < 1.73 ? 8 : 7
   for (let i = 1; i <= range; i++) {
     const d = i * 0.08,
@@ -1416,7 +1477,7 @@ function climb(f: Flight, m: FootInput, dt: number, use = false) {
   if (base >= limit - 0.001 && up > 0.08) {
     // Step beside the rope bracket. Transfer both hands to the roof lip.
     const { x, y } = lineLanding(l)
-    const z = f.region ? f.region.ground(x, y) : walkingHeight(x,y,l.top,f.parking,0.42)
+    const z = walkingFloor(f, x, y, l.top, 0.42)
     if (Math.abs(z - l.top) < 0.2 && mantle(f, { x, y, z })) {
       t.line = l
       t.span = l.ladder ? stepOver : ropeStep - 0.13 * ease(t.carry / 3)
@@ -1438,7 +1499,7 @@ function startAscent(f: Flight, a: Ascent, m: FootInput) {
   p.vx = p.vy = p.speed = t.vz = t.carry = 0
 }
 
-function highFace(f: Flight, dx: number, dy: number, m: FootInput) {
+export function highFace(f: Flight, dx: number, dy: number, m: FootInput) {
   const p = f.pilot,
     t = p.travel
   if ((!f.region || f.training) && coverHeight(p.x, p.y,f.training) > p.z + 0.5) return false
@@ -1693,12 +1754,12 @@ export function traverse(f: Flight, m: FootInput, use: boolean, dt: number, runS
         const gx = t.grip.x - p.x + t.setback * Math.cos(p.yaw)
         const gy = t.grip.y - p.y + t.setback * Math.sin(p.yaw)
         const forward = gx * Math.cos(p.yaw) + gy * Math.sin(p.yaw)
-        const stop = (len < 0.1 || m.drop) && forward > 0
+        const face = t.lipAngle ?? p.yaw
+        const a = Math.cos(face),
+          b = Math.sin(face)
+        const stop = (len < 0.1 || m.drop) && forward > 0 && gripRoom(f, t.grip, a, b)
         t.catchWeight = clamp(t.catchWeight + dt * (stop ? 4.24 : -3.87), 0, 1)
         if (stop && t.grip.z - p.z < 1.68 && Math.hypot(gx, gy) < 0.56) {
-          const face = t.lipAngle ?? p.yaw
-          const a = Math.cos(face),
-            b = Math.sin(face)
           t.time -= dt
           moveTo(p, 'hang')
           const x = t.grip.x + 0.44 * a,
@@ -1765,7 +1826,9 @@ export function traverse(f: Flight, m: FootInput, use: boolean, dt: number, runS
         (!t.kickTurn || (line.x - p.x) * p.vx + (line.y - p.y) * p.vy > 0)) ||
       (p.z < line.top - 0.32 &&
         m.x * line.dx + m.y * line.dy >= -0.05 &&
-        (t.buffer ||
+        // At the foot of a ladder, jump in place unless the player aims
+        // into the rungs. The action button can take a stationary grip.
+        ((t.buffer && (!line.ladder || m.x * line.dx + m.y * line.dy > 0.05)) ||
           (t.mode === 'air' &&
             line !== t.letGo &&
             t.start.z < line.top &&
@@ -2112,10 +2175,33 @@ export function traverse(f: Flight, m: FootInput, use: boolean, dt: number, runS
     next = p.z + t.vz * dt
   }
   if (t.vz < 0) clearSolids(f, next)
+  let floor = bottom(f, p.x, p.y, walkingFloor(f, p.x, p.y, Math.max(next, p.z)))
+  if (t.vz < 0 && !f.rooms?.cut) {
+    const top = barrier(f, p.x, p.y, 0.001, 'body')
+    const caught = top > Math.max(0, floor + 0.28, next)
+    // The wall correction above can leave the pilot inside a bystander
+    // or animal beside a drop. Require the same space as an ordinary step.
+    const side = caught ? openSide(f, p.z, top)
+      : next <= floor + 1.65 && surface(f, p.x, p.y) === undefined ? openSide(f, floor) : undefined
+    if (side) {
+      // Slide off at a bounded speed. Keep the feet above the obstruction
+      // until clear, then let the usual fall and shoulder contacts resume.
+      const dx = side.x - p.x, dy = side.y - p.y
+      const distance = Math.hypot(dx, dy)
+      const slide = Math.min(1, (4.8 * dt) / distance)
+      const into = Math.min(0, (p.vx * dx + p.vy * dy) / (distance * distance))
+      p.vx -= into * dx
+      p.vy -= into * dy
+      p.x += dx * slide
+      p.y += dy * slide
+      next = Math.min(p.z, caught ? top : Math.max(next, floor + 0.02))
+      if (caught) t.vz = Math.max(t.vz, -2.25)
+      floor = bottom(f, p.x, p.y, walkingFloor(f, p.x, p.y, p.z))
+    }
+  }
   p.speed = Math.hypot(p.vx, p.vy)
   // A second push in mid-air continues the same camera arc.
   t.rise = Math.max(0, next - t.start.z + t.launchRise * Math.exp(-t.time / 0.32))
-  const floor = bottom(f, p.x, p.y, f.region ? f.ground(p.x, p.y, Math.max(next, p.z)) : walkingHeight(p.x, p.y, Math.max(next, p.z), f.parking))
   p.z = next
   // Meet the surface on a dive. A jump into the shallows finishes on
   // the bottom, with the same leg compression as a landing on land.
@@ -2131,7 +2217,7 @@ export function traverse(f: Flight, m: FootInput, use: boolean, dt: number, runS
     const eta = Math.min(0.24, untilLanding(t.vz, Math.max(0, next - wadingEdge), ballistic))
     const cx = p.x + eta * p.vx,
       cy = p.y + eta * p.vy
-    splash = afloat(f, cx, cy, f.region ? f.region.ground(cx, cy) : walkingHeight(cx, cy, next, f.parking))
+    splash = afloat(f, cx, cy, walkingFloor(f, cx, cy, next))
   }
   t.waterEntry = clamp(t.waterEntry + (splash && t.vz < 0 ? dt * 6.8 : -dt * 6.8), 0, 1)
   if (t.mode === 'air' && t.vz <= 0 && distance < 2.5) {

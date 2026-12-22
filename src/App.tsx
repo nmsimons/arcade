@@ -29,6 +29,7 @@ const ModelReview = import.meta.env.DEV ? lazy(() => import('./games/jumping/Pla
 const EndingReview = import.meta.env.DEV ? lazy(() => import('./games/jumping/EndingReview')) : null
 /** The arcade's music studio (docs/music.md): development-only, as saving songs needs the dev server. */
 const MusicApp = import.meta.env.DEV ? lazy(() => import('./musicApp/MusicApp')) : null
+const StoryEditor = import.meta.env.DEV ? lazy(() => import('./games/chopperValley/story/StoryEditor')) : null
 
 export default function App({ accountControls }: { accountControls?: ReactNode }) {
   const navigate = useNavigate()
@@ -108,6 +109,7 @@ export default function App({ accountControls }: { accountControls?: ReactNode }
       <Route path="/bumper-ball" element={<GameViewport><KickballGame onExit={() => navigate('/', { replace: true })} /></GameViewport>} />
       <Route path="/dish-jam" element={<GameViewport><DishJamGame onExit={onExit} /></GameViewport>} />
       <Route path="/sling-load" element={<GameViewport><SlingLoadGame onExit={() => navigate('/', { replace: true })} /></GameViewport>} />
+      {StoryEditor && <Route path="/chopper-valley/story" element={<StoryEditor />} />}
       <Route path="/chopper-valley/:valley?" element={<GameViewport><ChopperValley onExit={onExit} /></GameViewport>} />
       <Route path="/hello-world" element={<GameViewport><HelloWorldGame onExit={() => navigate('/', { replace: true })} /></GameViewport>} />
       {MusicApp && <Route path={MUSIC_APP_PATH} element={<MusicApp />} />}

@@ -1,26 +1,36 @@
 import { cargoHint, dropRadius, generator, rigFloor, rigRadius } from './tether.ts'
-import { admit, onDuty, treatmentCot } from './admission.ts'
+import { admit, inTreatment, onDuty, treatmentCot } from './admission.ts'
 import type { Goal } from './goals.ts'
-import { northBank, rescueStart, rescueGoal, rescueTask, updateRescue, type Call } from './rescue.ts'
+import { carriedToHospital } from './carry.ts'
+import { rescueStart, rescueGoal, rescueTask, updateRescue } from './rescue.ts'
 import type { WorkingFlight } from './workingDay.ts'
-import { notify, settle, type Booking } from './daybook.ts'
+import { acceptOffer, assignments, notify, settle, type Booking } from './daybook.ts'
+import { rememberJob } from './conversation.ts'
+import { story } from './story/book.ts'
+import { dayMissions, isRescue, offRoad, winds, type Mission, type RescueType } from './story/schema.ts'
+import { price } from './story/rates.ts'
+import { brief } from './story/brief.ts'
 import { pads } from './valley.ts'
+import { dam } from './lake.ts'
 import { people } from './residents.ts'
 import { mainStreet, neighbours, riverside } from './district.ts'
 import { begin, journeyFloor, pause, trail } from './errands.ts'
 import { collection, filterBench } from './consignments.ts'
+import { towerLadder } from './lookout.ts'
 import { parcels, type Parcel } from './supplies.ts'
-import { crown, descent } from './summit.ts'
-import { handleMark, pickupVehicle } from './boarding.ts'
+import { crown, descent, northBank } from './summit.ts'
+import { handleMark, pickupVehicle, slider } from './boarding.ts'
 import { stand } from './footwork.ts'
+import { injuryLabel, type Injury } from './injury.ts'
 import { dt, type Flight } from './flight.ts'
+import { approaching, meetPilot, startPeople, takeWalk } from './dailyLife.ts'
 
 type Building = (typeof riverside)[keyof typeof riverside]
 type Person = Flight['staff'][number]
 type Spot = { x: number; y: number; z: number }
-type Freight = { kind: 'freight' } & (
-  | { parcel: Exclude<Parcel, 'bolts'>; porch: Building }
-  | { parcel: 'bolts'; drop: Spot & { name: string } }
+type Freight = { kind: 'freight'; parcel: Parcel } & (
+  | { porch: Building; bench: boolean }
+  | { drop: Spot & { name: string; label: string } }
 )
 type BookingInfo = {
   title: string
@@ -29,244 +39,45 @@ type BookingInfo = {
   to: string
   fare: number
   request: string
+  weather: Mission['weather']
+  contacts: Mission['contacts']
 } & (
   | Freight
   | { kind: 'sling' }
-  | { kind: 'passenger'; side: number; plan: string; arrival: string; sights?: string[]; call?: Call }
+  | { kind: 'passenger'; side: number; plan: string; arrival: string; sights?: string[]; call?: RescueType; injury?: Injury;
+      waitingPose?: Mission['waitingPose']; arrivalPose?: Mission['arrivalPose']; clue?: string }
 )
 
 // A booking refers to a real address or one particular resident. The
 // dispatch copy, chart, interaction and receipt all use the same record.
-export const jobs = {
-  relay: {
-    title: 'The spare relay',
-    client: 'ken',
-    from: 'Riverside',
-    to: 'Dam works',
-    fare: 15800,
-    kind: 'freight',
-    porch: riverside.powerhouse,
-    parcel: 'relay',
-    request:
-      'Kit has my spare relay at Riverside Dispatch. Can you leave the yellow case on the porch at Blackwood Hydro?',
-  },
-  crag: {
-    title: 'First pitch',
-    client: 'doug',
-    from: 'Town green',
-    to: 'Box Canyon',
-    fare: 19100,
-    kind: 'passenger',
-    side: 1,
-    plan: 'Reading the climbing guide',
-    arrival: 'Picking a line up the face',
-    request:
-      'I’ve got my ropes from Pike’s. Pick me up on the green. Happy to ride back to the helicopter in your truck.',
-  },
-  generator: {
-    title: 'Power for the camp',
-    client: 'ray',
-    from: 'Mill yard',
-    to: 'Logging camp',
-    fare: 32700,
-    kind: 'sling',
-    request:
-      'The generator at the mill won’t fit in the cabin. Hover over it, rappel down and attach the tether. Climb back up and fly it to the pulsing circle at camp. Release from the cockpit.',
-  },
-  tour: {
-    title: 'A window seat',
-    client: 'sylvie',
-    from: 'Town green',
-    to: 'Town green',
-    fare: 25900,
-    kind: 'passenger',
-    side: -1,
-    plan: 'Tracing the flight on a map',
-    arrival: 'Looking back towards the peaks',
-    sights: ['Fire lookout', 'Dam works'],
-    request:
-      'I’d love a good look at the fire tower, then the dam. Two slow passes and back to the green, please.',
-  },
-  filters: {
-    title: 'Clean water',
-    client: 'ray',
-    from: 'Freight depot',
-    to: 'Logging camp',
-    fare: 15300,
-    kind: 'freight',
-    porch: riverside.mess,
-    parcel: 'filters',
-    request:
-      'Our filters came through the tunnel this morning. Put the carton beside the sink in the logging camp kitchen.',
-  },
-  shore: {
-    title: 'Back to the tents',
-    client: 'lou',
-    from: 'Lake shore',
-    to: 'Canyon camp',
-    fare: 21400,
-    kind: 'passenger',
-    side: 1,
-    plan: 'Looking for grebes',
-    arrival: 'Checking the field guide',
-    request:
-      'I’ve spent two days watching the birds up on the lake. Pick me up on the shore and take me back to camp.',
-  },
-  shears: {
-    title: 'Shearing day',
-    client: 'joy',
-    from: 'Town green',
-    to: 'South muster',
-    fare: 11900,
-    kind: 'freight',
-    porch: riverside.shearing,
-    parcel: 'shears',
-    request: 'Pike Hardware has sharpened my blades. The red toolbox goes to the front of the shearing shed.',
-  },
-  bolts: {
-    title: 'At the foot of the wall',
-    client: 'doug',
-    from: 'Town green',
-    to: 'Box Canyon',
-    fare: 19800,
-    kind: 'freight',
-    parcel: 'bolts',
-    drop: { x: 1064, y: 80, z: 6, name: 'South wall' },
-    request:
-      'Pike Hardware has my green bolt kit. Leave it at the foot of the south wall, 24 m south of the canyon clearing. I’d drive into town and fly from Riverside.',
-  },
-  return: {
-    title: 'Off the wall',
-    client: 'doug',
-    from: 'Granite crown',
-    to: 'Canyon camp',
-    fare: 20600,
-    kind: 'passenger',
-    side: -1,
-    plan: 'Looking for the helicopter',
-    arrival: 'Logging the climb',
-    request:
-      'I made the summit! I’m on the rock shelf at the start of the descent trail. Can you take me back to my tent?',
-  },
-  watch: {
-    title: 'Changing the watch',
-    client: 'nate',
-    from: 'Town green',
-    to: 'Fire lookout',
-    fare: 14900,
-    kind: 'passenger',
-    side: 1,
-    plan: 'Reading the weather report',
-    arrival: 'Checking the wind',
-    request: 'I’m on fire watch tonight. Give me a lift to the clearing below the tower with my kit.',
-  },
-  lost: {
-    title: 'Two whistles',
-    client: 'lou',
-    from: 'Logging camp',
-    to: 'Riverside hospital',
-    fare: 28200,
-    kind: 'passenger',
-    side: 1,
-    call: 'woods',
-    plan: 'Listening for a whistle',
-    arrival: 'Waiting for Sal',
-    request:
-      'Ray found Lou’s pack northeast of the logging camp. Orange jacket, two whistles. Bring Lou in for a check.',
-  },
-  ledge: {
-    title: 'Above the bridge',
-    client: 'robin',
-    from: 'North bank',
-    to: 'Riverside hospital',
-    fare: 33600,
-    kind: 'passenger',
-    side: 1,
-    call: 'cliff',
-    plan: 'Signalling from the first ledge',
-    arrival: 'Waiting for an ankle X-ray',
-    request:
-      'Robin twisted an ankle above the canyon bridge. First ledge on the north face. Get up there and rope down together.',
-  },
-  survey: {
-    title: 'The water line',
-    client: 'miho',
-    from: 'Dam works',
-    to: 'Lake shore',
-    fare: 14800,
-    kind: 'passenger',
-    side: -1,
-    plan: 'Reviewing the gauge readings',
-    arrival: 'Checking the level of the lake',
-    request:
-      'I’ve finished at the turbines. I need to get back to the jetty above the dam for the afternoon readings.',
-  },
-  rounds: {
-    title: 'House calls',
-    client: 'sal',
-    from: 'Riverside hospital',
-    to: 'Lake shore',
-    fare: 19600,
-    kind: 'passenger',
-    side: -1,
-    plan: 'Reading the visit list',
-    arrival: 'Checking the cottage numbers',
-    request: 'Three visits at the cottages above the dam today. Pick me up outside the hospital.',
-  },
-  relief: {
-    title: 'End of watch',
-    client: 'nate',
-    from: 'Fire lookout',
-    to: 'Town green',
-    fare: 13600,
-    kind: 'passenger',
-    side: -1,
-    plan: 'Watching the tree line',
-    arrival: 'Filing a report',
-    request: 'Fran’s taken my shift. I’ll walk down to the clearing. Can you take me back to the green?',
-  },
-  hiking: {
-    title: 'A long walk home',
-    client: 'robin',
-    from: 'Town green',
-    to: 'Box Canyon',
-    fare: 18100,
-    kind: 'passenger',
-    side: 1,
-    plan: 'Checking the trail map',
-    arrival: 'Finding the suspension bridge',
-    request:
-      'I want to hike the whole length of the canyon back to the hotel. Start me at the far end, by the sink.',
-  },
-  clinic: {
-    title: 'Back to the surgery',
-    client: 'sal',
-    from: 'Lake shore',
-    to: 'Riverside hospital',
-    fare: 17600,
-    kind: 'passenger',
-    side: 1,
-    plan: 'Finishing the visit notes',
-    arrival: 'Reviewing the next appointments',
-    request: 'My last patient is doing well. I’m ready to head back to Riverside for the afternoon clinic.',
-  },
-} satisfies Record<string, BookingInfo>
+function bookingInfo(m: Mission, radio = false, agreed?: number): BookingInfo {
+  const { title, client, from, to, weather, contacts } = m
+  const fare = agreed ?? price(m, jobSites(), radio).fare
+  const info = { title, client, from, to, fare, request: brief(m), weather, contacts }
+  if (m.type === 'sling') return { ...info, kind: 'sling' }
+  if (m.type === 'freight') {
+    const parcel = m.parcel!
+    if (to === 'Box Canyon')
+      return { ...info, kind: 'freight', parcel, drop: { x: 1064, y: 80, z: 6, name: 'south wall', label: 'Wall' } }
+    if (to === 'Fire lookout')
+      return { ...info, kind: 'freight', parcel, drop: {
+        x: towerLadder.x + 1.1, y: towerLadder.y + 0.8, z: towerLadder.base, name: 'lookout ladder', label: 'Ladder',
+      } }
+    const bench = to === 'Logging camp'
+    const porch = bench ? riverside.mess : to === 'Dam works' ? riverside.powerhouse : riverside.shearing
+    return { ...info, kind: 'freight', parcel, porch, bench }
+  }
+  const call = isRescue(m.type) ? m.type : undefined
+  return {
+    ...info, kind: 'passenger', side: m.side!, plan: m.plan!, arrival: m.arrival!,
+    waitingPose: m.waitingPose, arrivalPose: m.arrivalPose,
+    ...(call && { call, clue: m.clue }), ...(m.injury && { injury: m.injury }), ...(m.sights && { sights: m.sights }),
+  }
+}
 
-export type JobId = keyof typeof jobs
-const roster: JobId[][] = [
-  ['relay'],
-  ['crag'],
-  ['tour', 'generator'],
-  ['return', 'filters'],
-  ['lost'],
-  ['watch', 'shears'],
-  ['relief', 'bolts'],
-  ['rounds'],
-  ['clinic', 'hiking'],
-  ['ledge'],
-  ['shore'],
-  ['survey'],
-]
+export type JobId = string
+const roster = story.days.map(dayMissions)
+
 export function firstBooking(id: JobId) {
   return roster.findIndex((list) => list.includes(id)) + 1
 }
@@ -275,11 +86,31 @@ export function bookings(day: number) {
   return roster[(day - 1) % roster.length]
 }
 
+export function offers(day: number) {
+  return assignments(story.days[(day - 1) % story.days.length])
+}
+
+const retainedOrders = new WeakMap<Booking, BookingInfo>()
 export function order(job: Booking): BookingInfo {
-  return jobs[job.id]
+  if (!job.terms && !job.call && (job.agreed === undefined || job.agreed === jobs[job.id]?.fare)) return jobs[job.id]
+  let saved = retainedOrders.get(job)
+  if (!saved) {
+    saved = bookingInfo(job.terms ?? story.missions[job.id], !!job.call, job.agreed)
+    retainedOrders.set(job, saved)
+  }
+  return saved
 }
 export function client(job: Booking) {
   return people.find((person) => person.id === order(job).client)!
+}
+export function caller(job: Booking) {
+  const id = order(job).contacts?.find(c => c.role === 'caller')?.person
+  if (id) return people.find(p => p.id === id)
+}
+export function incomingMessage(job: Booking) {
+  const task = order(job)
+  if (task.kind === 'passenger' && task.call) return 'Rescue call for ' + client(job).name + ' · ' + task.from
+  return 'Late request at ' + task.from + ' · ' + (caller(job) ?? client(job)).name
 }
 export function introduction(job: Booking) {
   const person = client(job)
@@ -288,15 +119,48 @@ export function introduction(job: Booking) {
   if (home.number !== undefined) return 'Guest at ' + mainStreet.hotel.name + ', room ' + (11 + home.number)
   return (person.id === 'doug' ? 'Climber' : 'Birdwatcher') + ' at ' + home.name + ', Canyon Camp'
 }
+
+export function jobRoute(job: Booking) {
+  const work = order(job)
+  return [work.from, ...(work.kind === 'passenger' ? work.sights ?? [] : []), work.to]
+}
+
 // A navigation fix only. Leave the top of the big climb bare granite.
 const summitFix = { name: 'Granite crown', x: descent[0][0] + 2, y: descent[0][1] - 1, z: crown - 0.143 }
 let fixes: typeof pads
 export const jobSites = () => (fixes ??= [...pads, summitFix, northBank])
+export const jobs: Record<JobId, BookingInfo> =
+  Object.fromEntries(Object.entries(story.missions).map(([id, mission]) => [id, bookingInfo(mission)]))
 const site = (name: string) => jobSites().find((p) => p.name === name)!
+// A weather forecast belongs to the ground along the route, even if
+// another fare is selected. Taper into it over 200 m to avoid a step in
+// cyclic response. The manual free-flight wind is a valley-wide floor.
+const corridors = new WeakMap<Booking, ReturnType<typeof jobSites>>()
+export function routeWind(f: WorkingFlight, ambient: number) {
+  let wind = ambient
+  for (const job of f.day.jobs) {
+    const speed = winds[order(job).weather ?? 'calm']
+    if (speed <= wind) continue
+    let path = corridors.get(job)
+    if (!path) {
+      path = jobRoute(job).map(site)
+      corridors.set(job, path)
+    }
+    for (let i = 1; i < path.length; i++) {
+      const a = path[i - 1], b = path[i]
+      const dx = b.x - a.x, dy = b.y - a.y
+      const x = f.x - a.x, y = f.y - a.y
+      const t = Math.max(0, Math.min(1, (x * dx + y * dy) / (dx * dx + dy * dy || 1)))
+      const u = Math.max(0, Math.min(1, (260 - Math.hypot(x - dx * t, y - dy * t)) / 200))
+      wind = Math.max(wind, speed * u * u * (3 - 2 * u))
+    }
+  }
+  return wind
+}
 const distance = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.y - b.y)
 const porch = (b: Building) => ({ x: b.x, y: b.y + b.d / 2 + 1.15, z: b.lot.z })
+const dropPoint = (task: Freight) => 'drop' in task ? task.drop : porch(task.porch)
 const deliveryRadius = 3.25
-const dropPoint = (task: Freight) => task.parcel === 'bolts' ? task.drop : porch(task.porch)
 const inRange = (pos: Spot, goal: Spot, range: number) =>
   distance(pos, goal) <= range && Math.abs(pos.z - goal.z) < 0.42
 
@@ -322,45 +186,94 @@ export function waitHere(a: Person, spot: Spot, yaw: number, action: string, wat
   stand(a)
 }
 
+function meetingPoint(f: WorkingFlight, task: Extract<BookingInfo,{kind:'passenger'}>) {
+  const landing=site(task.from)
+  const spot=task.call && task.call!=='medevac'
+    ? rescueStart(task.call,f.day.morning.number)
+    : {...landing,x:landing.x+7.5*task.side,yaw:task.side>0?Math.PI:0}
+  const motion=task.call ? task.injury?.kind==='head'?'rest':'signal' : task.waitingPose==='watch'?'watch':'read'
+  return pause({...trail(spot.x,spot.y,spot.z),destination:task.from},task.plan,Infinity,spot.yaw,motion)
+}
+
+function prepare(f: WorkingFlight, job: Booking, opening = false) {
+  const task = order(job)
+  if (task.kind === 'sling') {
+    f.cargo = f.stagedCargo
+    f.stagedCargo = null
+    return
+  }
+  if (task.kind === 'freight') return
+  const person = f.staff.find((a) => a.profile.id === task.client)!
+  const meeting = meetingPoint(f, task)
+  if (opening || person.trip?.period !== 'pickup') takeWalk(person,[meeting],'pickup',true)
+  person.injury = task.injury
+  if (task.call) {
+    job.rescue = { call: task.call, id: task.client, stage: 'search', trail: [] }
+    onDuty(f, job.rescue, opening)
+    // Acceptance changes the rescue state. Never relocate the person
+    // the pilot may already be standing next to.
+    takeWalk(person,[{...meeting,x:person.x,y:person.y,z:person.z}],'pickup')
+    person.trip!.period=undefined
+  }
+}
+
+function millPickup(f: WorkingFlight, mill: ReturnType<typeof site>) {
+  // Leave the generator, the mechanic and the hook approach clear of
+  // both vehicles, even when the aircraft's long tail points into the yard.
+  const c = Math.cos(f.yaw), s = Math.sin(f.yaw)
+  for (const [dx, dy] of [[0, 0], [8, 0], [0, -8], [0, 8], [8, -8], [8, 8]]) {
+    const x = mill.x + dx, y = mill.y + dy
+    const u = x - f.x, v = y - f.y
+    const along = u * c + v * s
+    if (along > -10 && along < 5.8 && Math.abs(u * s - v * c) < 4.5) continue
+    if (Math.hypot(x - f.truck.x, y - f.truck.y) < 5) continue
+    return { ...mill, x, y }
+  }
+  return mill
+}
+
 export function setUpJobs(f: WorkingFlight) {
+  // The crew can work on the generator before the pilot checks the
+  // board. Only an accepted booking enables the sling and hook.
+  const load = f.day.jobs.map(order).find(job => job.kind === 'sling')
+  if (load) {
+    f.stagedCargo = generator(millPickup(f, site(load.from)), site(load.to))
+  }
+  if (f.day.jobs.length) startPeople(f)
   let parcel: Parcel | null = null
+  let counter: string | undefined
   for (const job of f.day.jobs) {
     const task = order(job)
-    if (task.kind === 'sling') {
-      const mill = site(task.from)
-      // Leave room for an aircraft parked here the night before.
-      const pickup = distance(f, mill) < 5 || distance(f.truck, mill) < 5 ? { ...mill, x: mill.x + 8 } : mill
-      f.cargo = generator(pickup, site(task.to))
-      continue
-    }
-    if (task.kind === 'freight') {
+    // A posted fare stays the same across a save, even if the story changes.
+    job.agreed ??= task.fare
+    if (task.kind === 'freight' && job.offer !== 'standby') {
       parcel = task.parcel
-      continue
+      counter = task.from
+    } else if (!job.offer) prepare(f, job, true)
+    else if (task.kind === 'passenger') {
+      const person=f.staff.find(a=>a.profile.id===task.client)!
+      meetPilot(f.day,person,job,meetingPoint(f,task),!!task.call)
     }
-    const person = f.staff.find((a) => a.profile.id === task.client)!
-    if (task.call) {
-      job.rescue = { call: task.call, id: task.client, stage: 'search', trail: [] }
-      onDuty(f, job.rescue)
-      waitHere(
-        person,
-        rescueStart(task.call, f.day.morning.number),
-        task.call === 'woods' ? 2.4 : Math.PI / 2,
-        task.plan,
-      )
-      person.trip!.motion = 'signal'
-      continue
-    }
-    const landing = site(task.from)
-    waitHere(
-      person,
-      { ...landing, x: landing.x + 7.5 * task.side },
-      task.side > 0 ? Math.PI : 0,
-      task.plan,
-      job.id === 'shore' || job.id === 'return',
-    )
   }
-  const { x, y, z, yaw, shelf } = collection(parcel ?? 'relay')
+  const { x, y, z, yaw, shelf } = collection(parcel ?? 'relay', counter)
   Object.assign(f.kit, { freight: parcel, x, y, z, yaw, shelf })
+}
+
+// Accepting a second booking must not reset an existing journey, a
+// suspended load, or a patient already in the helicopter.
+export function selectJob(f: WorkingFlight, index: number) {
+  const job = f.day.jobs[index]
+  if (!job || job.paid || job.offer === 'standby') return false
+  if (acceptOffer(f.day, job, f.time)) {
+    const task = order(job)
+    if (task.kind === 'freight' && !f.kit.freight) {
+      const { x, y, z, yaw, shelf } = collection(task.parcel, task.from)
+      Object.assign(f.kit, { freight: task.parcel, x, y, z, yaw, shelf })
+    }
+    prepare(f, job)
+  }
+  f.day.selected = index
+  return true
 }
 
 export function booked(f: Flight, id: string) {
@@ -368,10 +281,10 @@ export function booked(f: Flight, id: string) {
     !f.day ||
     f.day.jobs.some(
       (j) =>
-        !j.paid &&
+        !j.paid && !j.offer &&
         order(j).kind === 'passenger' &&
         order(j).client === id &&
-        (!j.rescue || j.rescue.stage === 'guide' || j.rescue.stage === 'pickup'),
+        (!j.rescue || (j.rescue.resting === undefined && (j.rescue.stage === 'guide' || j.rescue.stage === 'pickup'))),
     )
   )
 }
@@ -403,24 +316,38 @@ export function atPassengerStop(f: Flight, person: Person) {
 export function checkJobs(f: WorkingFlight) {
   const { day, kit, rider } = f
   for (const job of day.jobs) {
-    if (job.paid) continue
+    if (job.paid || job.offer) continue
     const task = order(job)
     if (task.kind === 'sling') {
       if (!f.cargo?.delivered) continue
     } else if (task.kind === 'freight') {
-      if (kit.place !== 'ground' || kit.transfer || kit.delivered || kit.freight !== task.parcel) continue
-      if (task.parcel === 'filters') {
+      if (kit.transfer || kit.delivered || kit.freight !== task.parcel) continue
+      // Loading the case or changing your mind at the pad isn't a journey.
+      if (kit.place === 'truck' && Math.abs(f.truck.speed) > 0.5) job.transport = 'truck'
+      if (kit.place === 'aboard' && !f.grounded) job.transport = 'helicopter'
+      if (kit.place !== 'ground') continue
+      if ('bench' in task && task.bench) {
         if (kit.shelf !== filterBench().shelf || !inRange(kit, filterBench(), 0.05)) continue
       } else if (!inRange(kit, dropPoint(task), deliveryRadius)) continue
       kit.delivered = true
     } else {
+      if (job.rescue && f.carry?.person.profile.id === task.client) {
+        if (f.carry.move?.kind !== 'lift') {
+          const { x, y, z, yaw } = f.pilot
+          Object.assign(f.carry.person, { x, y, z, yaw })
+        }
+        if (job.aboard && inRange(f.pilot, site(task.to), 19)) carriedToHospital(f, job.rescue)
+        continue
+      }
       const guest = taskFor(f, task.client)
       if (!guest) continue
       if (job.rescue) updateRescue(f, job, guest, dt)
       const riding = rider?.person === guest && rider.mode === 'riding'
       const flying = riding && !rider.truck && !f.grounded && f.pilot.mode === 'seated'
-      if (flying || (riding && rider.truck && f.pilot.mode === 'driving' && Math.abs(f.truck.speed) > 0.5))
+      if (flying || (riding && rider.truck && f.pilot.mode === 'driving' && Math.abs(f.truck.speed) > 0.5)) {
         job.aboard = true
+        job.transport = flying ? 'helicopter' : 'truck'
+      }
       const next = task.sights?.[job.visits]
       if (next) {
         const look = flying && observe(f, job, next)
@@ -432,7 +359,7 @@ export function checkJobs(f: WorkingFlight) {
           notify(
             day,
             f.time,
-            another ? 'Tower in sight · Next stop, ' + another : 'Both sights seen · Back to the green',
+            another ? next + ' in sight · Next stop, ' + another : 'Tour complete · Land at ' + task.to,
           )
         }
         continue
@@ -441,17 +368,22 @@ export function checkJobs(f: WorkingFlight) {
       if (!job.aboard || rider?.person === guest) continue
       const r = job.rescue
       if (r?.stage !== 'treated' && !inRange(guest, site(task.to), 19)) continue
-      if (r?.call === 'cliff' && r.stage !== 'treated') {
+      if (r && guest.injury && r.stage !== 'treated') {
         if (r.stage === 'pickup') {
           r.stage = 'escort'
-          notify(day, f.time, 'Walk Robin to the hospital entrance')
+          notify(day, f.time, 'Walk ' + guest.profile.name.split(' ')[0] + ' to the hospital entrance')
         }
         continue
       }
-      if (r) admit(f, r, guest)
-      else waitHere(guest, guest, guest.yaw, task.arrival, job.id !== 'return')
+      if (r) admit(f, r, guest, task.arrival)
+      else {
+        waitHere(guest, guest, guest.yaw, task.arrival, task.arrivalPose !== 'read')
+        guest.trip!.period = 'arrival'
+        guest.trip!.elapsed = 0
+      }
     }
     settle(day, job, task.fare, f.time, task.title)
+    rememberJob(f, client(job).id, job.id)
   }
 }
 
@@ -468,10 +400,38 @@ function destination(f: WorkingFlight, job: Booking) {
 
 export function jobSite(f: WorkingFlight) {
   if (f.day.finished != null || f.day.dusk !== null) return 0
-  return jobSites().indexOf(site(destination(f, f.day.jobs[f.day.selected])))
+  const job = f.day.jobs[f.day.selected]
+  return job && !job.offer ? jobSites().indexOf(site(destination(f, job))) : -1
+}
+
+// The direct bearing between Riverside and South cove cuts across a high
+// ridge. Guide the pilot through the river gap without requiring a flyover.
+const damCrossing = { x: dam.x, y: dam.y, z: dam.crest, name: 'Over the dam' }
+export function jobVia(f: WorkingFlight, job = f.day.jobs[f.day.selected]) {
+  if (!job || job.offer) return
+  const r = job.rescue
+  if (!r || order(job).from !== 'South cove' || job.paid || f.day.dusk !== null || f.pilot.mode !== 'seated') return
+  if (r.stage === 'search' && f.x > dam.x + 30) return damCrossing
+  const rider = f.rider
+  if (rider?.person.profile.id === r.id && !rider.truck && rider.mode === 'riding' && f.x < dam.x - 30)
+    return damCrossing
 }
 
 export function jobHint(f: WorkingFlight, job: Booking): string {
+  if (!job || job.offer) return 'Check the job board'
+  if (f.carry && job.rescue) {
+    const a = f.carry.person
+    const name = a.profile.name.split(' ')[0]
+    const r = job.rescue
+    if (r.stage === 'escort') {
+      if (inTreatment(f)) return 'Hand ' + name + ' over to Sal'
+      return f.rooms?.cut ? 'Treatment · Last door on the left' : 'Carry ' + name + ' to the hospital entrance'
+    }
+    const goal = rescueGoal(f, r, a)
+    if (goal.label === 'Shore') return 'Carry ' + name + ' back along the pier'
+    if (goal.label === 'Bridge') return 'Carry ' + name + ' across the suspension bridge'
+    return 'Carry ' + name + ' to either rear cabin door'
+  }
   if (job.paid) return 'Paid'
   const { kit, pilot: p } = f
   const task = order(job)
@@ -481,34 +441,36 @@ export function jobHint(f: WorkingFlight, job: Booking): string {
     const target = dropPoint(task)
     const item = parcels[task.parcel].name
     const name = task.parcel === 'relay' ? 'case' : item
-    if (task.parcel === 'bolts') {
-      if (kit.place === 'ground' && kit.shelf) return 'Collect the green bolt kit inside Pike Hardware · The pickup is free'
+    if (kit.place === 'ground' && kit.shelf) return 'Pick up the ' + item + ' from ' + collection(task.parcel, task.from).where
+    if ('drop' in task) {
+      const mark = task.drop.name
       if (kit.place === 'truck') return distance(f.truck, f) < 22
-        ? 'Take the kit from the tailgate to a rear cabin door'
-        : 'Drive back to the helicopter · The road ends before Box Canyon'
+        ? 'Take the ' + name + ' from the tailgate to a rear cabin door'
+        : 'Drive back to the helicopter · The road ends before ' + task.to
       if (kit.place === 'ground') return distance(kit, target) < 66
-        ? 'Move the bolt kit to the foot of the south wall' : 'Collect the bolt kit where you left it'
+        ? 'Move the ' + name + ' to the foot of the ' + mark : 'Collect the ' + name + ' where you left it'
       if (kit.place === 'hands') {
         const metres = distance(p, target)
-        if (metres < 2.7) return 'Set down the bolt kit here'
-        if (metres < 66) return 'Foot of the south wall · ' + Math.round(metres) + ' m'
-        if (distance(p, f) < 22) return 'Load the kit at a rear cabin door'
-        return 'Stow the kit at the tailgate or a rear cabin door'
+        if (metres < 2.7) return 'Set down the ' + name + ' here'
+        if (metres < 66) return 'Foot of the ' + mark + ' · ' + Math.round(metres) + ' m'
+        if (distance(p, f) < 22) return 'Load the ' + name + ' at a rear cabin door'
+        return 'Stow the ' + name + ' at the tailgate or a rear cabin door'
       }
-      if (distance(f, target) > 53 || !f.grounded) return 'Fly to Box Canyon · Land below the south wall'
-      return park ? 'Select ground idle before unloading' : 'Unload the bolt kit at a rear cabin door'
+      if (distance(f, target) > 53 || !f.grounded) return task.to === 'Box Canyon'
+        ? 'Fly to Box Canyon · Land below the south wall'
+        : 'Fly to the lookout · Land in the clearing below the tower'
+      return park ? 'Select ground idle before unloading' : 'Unload the ' + name + ' at a rear cabin door'
     }
     if (kit.place === 'ground') {
-      if (kit.shelf) return 'Pick up the ' + item + ' from ' + collection(task.parcel).where
-      if (task.parcel === 'filters' && inRange(kit, target, 49))
-        return 'Take the carton inside to ' + filterBench().where
+      if (task.bench && inRange(kit, target, 49))
+        return 'Take the ' + name + ' inside to ' + filterBench().where
       if (inRange(kit, target, 49)) return 'Move the ' + name + ' to the front door of ' + task.porch.name
       return 'Collect the ' + item + ' where you left it'
     }
-    if (kit.place === 'hands' && task.parcel === 'filters' && distance(p, target) < 66)
+    if (kit.place === 'hands' && task.bench && distance(p, target) < 66)
       return f.rooms?.cut?.lot === task.porch.lot
-        ? 'Put the filters on ' + filterBench().where
-        : 'Take the carton inside the logging camp mess'
+        ? 'Put the ' + name + ' on ' + filterBench().where
+        : 'Take the ' + name + ' inside the logging camp mess'
     if (kit.place === 'hands')
       return distance(p, target) < 66
         ? 'Set the ' + name + ' down at the front of ' + task.porch.name
@@ -527,16 +489,21 @@ export function jobHint(f: WorkingFlight, job: Booking): string {
   const rider = f.rider
   const first = client(job).name.split(' ')[0]
   const guest = taskFor(f, task.client)
+  if (jobVia(f, job)) return job.rescue?.stage === 'search'
+    ? 'Fly over the dam to South cove · ' + first + (task.injury ? ' · ' + injuryLabel(task.injury) : '')
+    : 'Fly ' + first + ' over the dam to ' + task.to
   if (rider?.person !== guest || !rider) {
     if (park && distance(f, site(task.from)) < 24) return 'Select ground idle before stepping out'
     if (job.rescue && guest) {
-      const help = rescueTask(f, job.rescue, guest)
+      const help = rescueTask(f, job.rescue, guest, task.clue, task)
       if (help) return help
     }
+    if (guest && approaching(guest) && distance(p,site(task.from))<65)
+      return first + ' is on the way to ' + task.from
     if (!guest || (!job.aboard && distance(p, guest) > 48))
       return 'Meet ' + client(job).name + ' at ' + task.from
     const vehicle = pickupVehicle(f, guest)
-    if (!vehicle) return 'Bring the pickup or land within 20 m of ' + first
+    if (!vehicle) return (!job.aboard && offRoad.has(task.from) ? 'Land' : 'Bring the pickup or land') + ' within 20 m of ' + first
     return 'Walk over to ' + first + (vehicle === 'truck' ? ' and invite them into the pickup' : ' and invite them aboard')
   }
   if (rider.truck) {
@@ -552,11 +519,11 @@ export function jobHint(f: WorkingFlight, job: Booking): string {
   }
   const door = (rider.side > 0 ? 'right' : 'left') + ' rear door'
   if (rider.mode === 'coming' || rider.mode === 'waiting')
-    return rider.assist
-      ? 'Waiting for ' + first
+    return slider(f, rider.side).open
+      ? 'Leave the ' + door + ' clear for ' + first
       : 'Open the ' + door + ' for ' + first + ' · Approach that side'
   if (rider.mode === 'boarding') return first + ' is boarding'
-  if (rider.mode !== 'riding') return 'Give ' + first + ' room to step out'
+  if (rider.mode !== 'riding' || rider.getOut) return 'Give ' + first + ' room to step out'
   const sight = task.sights?.[job.visits]
   if (sight) {
     if (f.grounded) return 'Take ' + first + ' up for a view of ' + sight
@@ -575,35 +542,38 @@ export function jobHint(f: WorkingFlight, job: Booking): string {
   }
   if (!job.aboard || !inRange(f, site(task.to), 14)) return 'Fly ' + first + ' to ' + task.to
   if (park) return 'Select ground idle before letting ' + first + ' off'
+  if (rider.assisted) return p.mode === 'seated' ? 'Step out to help ' + first : 'Lift ' + first + ' out at the ' + door
   return p.mode === 'seated' ? 'Step out to let ' + first + ' off' : 'Open the ' + door + ' for ' + first
 }
 
-export function waypoint(f: WorkingFlight): Spot & { label: string; bearing?: boolean; height?: number; radius?: number } {
+export function waypoint(f: WorkingFlight): (Spot & { label: string; bearing?: boolean; height?: number; radius?: number }) | undefined {
   const { day, kit, pilot, truck } = f
   if (day.dusk !== null) return { ...neighbours.pilot.lot, label: 'Home' }
   if (day.finished != null) return { ...site('Riverside'), label: 'Base' }
   const job = day.jobs[day.selected]
+  if (!job || job.offer) return
+  if (f.carry && job.rescue) return rescueGoal(f, job.rescue, f.carry.person)
   const task = order(job)
   if (task.kind === 'freight') {
     const target = dropPoint(task)
     if (kit.place === 'ground') {
       if (kit.shelf && !f.rooms?.contains(kit.x, kit.y, kit.z))
-        return { ...collection(task.parcel).entrance, label: parcels[task.parcel].label }
+        return { ...collection(task.parcel, task.from).entrance, label: parcels[task.parcel].label }
       return { x: kit.x, y: kit.y, z: kit.z, height: kit.shelf + 0.38, label: parcels[task.parcel].label }
     }
-    if (task.parcel === 'filters' && kit.place === 'hands' && f.rooms?.cut?.lot === task.porch.lot) {
+    if ('bench' in task && task.bench && kit.place === 'hands' && f.rooms?.cut?.lot === task.porch.lot) {
       const bench = filterBench()
       return { ...bench, height: bench.shelf, label: 'Bench' }
     }
-    if (task.parcel === 'bolts') {
+    if ('drop' in task) {
       if (kit.place === 'truck' && pilot.mode === 'driving') return { x: f.x, y: f.y, z: f.z, height: 3.4, label: 'Heli' }
-      if (kit.place === 'hands' && distance(pilot, target) < 66) return { ...target, radius: deliveryRadius, label: 'Wall' }
+      if (kit.place === 'hands' && distance(pilot, target) < 66) return { ...target, radius: deliveryRadius, label: task.drop.label }
     }
     const tailgate = { x: truck.x - 2.9 * truck.c, y: truck.y - 2.9 * truck.s, z: truck.z, height: 1.1, label: 'Truck' }
     if (kit.place === 'hands' || pilot.mode === 'driving') {
       if (distance(pilot, target) < 64 || kit.place === 'truck')
-        return { ...target, radius: task.parcel === 'filters' ? 0 : deliveryRadius, label: 'Door' }
-      if (distance(pilot, truck) < distance(pilot, f) && !(task.parcel === 'bolts' && distance(f, truck) < 22))
+        return { ...target, radius: 'bench' in task && task.bench ? 0 : deliveryRadius, label: 'Door' }
+      if (distance(pilot, truck) < distance(pilot, f) && !('drop' in task && distance(f, truck) < 22))
         return tailgate
     }
     if (kit.place === 'truck') return tailgate
@@ -630,7 +600,7 @@ export function waypoint(f: WorkingFlight): Spot & { label: string; bearing?: bo
 export function jobGoal(f: WorkingFlight, stop: Spot, via?: Spot): Goal | undefined {
   const { pilot, day, cargo } = f
   const job = day.jobs[day.selected]
-  if (day.dusk !== null || (job.paid && day.finished == null)) return
+  if (!job || job.offer || day.dusk !== null || (job.paid && day.finished == null)) return
   if (pilot.mode === 'seated') {
     if (via) return { site: via, radius: 18, floor: 12 }
     if (!job.paid) {
@@ -647,9 +617,9 @@ export function jobGoal(f: WorkingFlight, stop: Spot, via?: Spot): Goal | undefi
   }
   if ((pilot.mode !== 'walking' && pilot.mode !== 'driving') || pilot.rappel || f.kit.transfer || f.hose.place !== 'pump') return
   const point = waypoint(f)
-  if (!point.label || point.bearing) return
+  if (!point?.label || point.bearing) return
   if (f.rooms?.showing) {
-    if (job.rescue && f.rooms.cut?.lot === riverside.surgery.lot && job.rescue.stage === 'ward')
+    if (job.rescue && f.rooms.cut?.lot === riverside.surgery.lot && (job.rescue.stage === 'ward' || f.carry))
       return { site: treatmentCot, radius: 0, floor: 0.7 }
     if (!f.rooms.contains(point.x, point.y, point.z)) return
   }

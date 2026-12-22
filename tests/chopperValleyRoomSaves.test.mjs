@@ -44,6 +44,40 @@ function position(f, lot, level, xy, rise = walkAt(lot)(level).floor.z) {
   stand(f.pilot)
 }
 
+test('a checkpoint under a log pile recovers on stable timber without restarting the shift', () => {
+  const { f, reload } = day()
+  for (const [x, y] of [[-18, -90.19], [26.5, -511.9]]) {
+    Object.assign(f.pilot, { x, y, z: 0, yaw: 0 })
+    stand(f.pilot)
+    const session = reload()
+    const p = session.flight.pilot
+    assert.equal(session.flight.time, f.time)
+    assert.ok(Math.hypot(p.x - x, p.y - y) < 1.3)
+    assert.ok(p.z > 2.4 && p.feet.every(foot => foot.z === p.z))
+    for (let i = 0; i < 148; i++) session.tick({ ...neutral(), walk: { x: 0.34, y: 0 } }, 0)
+    assert.ok(p.x > x + 5)
+    assert.equal(p.travel.mode, 'ground')
+    assert.equal(p.z, 0)
+  }
+})
+
+test('old saves inside the mill stock, a rail or the gap beside the freight clerk resume on clear footing', () => {
+  const { f, reload } = day()
+  for (const [x, y, z, height] of [[-6.6, -78.1, 0, 1.35], [15.8, 3, 0, 0], [51.12, 562.57, 1.04, 1.04]]) {
+    Object.assign(f.pilot, { x, y, z, yaw: Math.PI / 2 })
+    stand(f.pilot)
+    const copy = reload()
+    const p = copy.flight.pilot
+    assert.equal(copy.flight.time, f.time)
+    assert.equal(p.z, height)
+    assert.ok(p.feet.every(foot => foot.z === height))
+    assert.ok(Math.hypot(x - p.x, y - p.y) < 0.6)
+    for (let i = 0; i < 100; i++) copy.tick({ ...neutral(), walk: { x: 0, y: 0.32 } }, 0)
+    assert.ok(p.y > y + 4)
+    assert.equal(p.z, z)
+  }
+})
+
 test('a saved upstairs walk loads into the same open room above the street', () => {
   const { f, reload } = day()
   for (const lot of [

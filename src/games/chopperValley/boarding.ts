@@ -43,7 +43,13 @@ export function pickupVehicle(f: Flight, person: Flight['staff'][number]) {
   if (canFly) return 'heli'
 }
 
-// A selects the slider along the whole rear cabin. Keep the forward
+export function readyForPassenger(f: Flight) {
+  return f.grounded && !f.crash && !f.bouncing && !f.unattended && Math.hypot(f.vx, f.vy) <= .1 &&
+    f.pilot.mode === 'walking' && f.pilot.travel.mode === 'ground' && !f.pilot.rappel && !f.rooms?.cut &&
+    !f.kit.transfer && f.kit.place !== 'hands' && f.hose.place === 'pump' && !f.hose.transfer
+}
+
+// X selects the slider along the whole rear cabin. Keep the forward
 // step free for E to enter the cockpit when somebody is already aboard.
 export function rearReach(f: Flight, unloading: boolean) {
   if (!f.aircraft.rearSeats) return 0
@@ -55,10 +61,40 @@ export function rearReach(f: Flight, unloading: boolean) {
   return Math.sign(across)
 }
 
-// Leave the step to the guest. The pilot stands beside the forward
-// jamb, slightly turned towards the latch on the same side as the seat.
+// Face the centre of the opening with room to turn a patient. For an
+// unassisted passenger, leave them the step and stand by the latch.
+export const transferDistance = 2.1
 export function handleMark(f: Flight, side: number) {
-  return { ...rearPosition(f, side, 1.615, .055), yaw: f.yaw - side * (Math.PI/2 + .41) }
+  if (f.carry) return { ...rearPosition(f, side, transferDistance), yaw: f.yaw - side * Math.PI / 2 }
+  const across = f.rider?.assisted ? 1.705 : 1.615
+  return { ...rearPosition(f, side, across, .055), yaw: f.yaw - side * (Math.PI/2 + .41) }
+}
+
+// The handle and the step are closer than the surrounding invitation
+// area. At either end of the slider the pilot can work the latch.
+export function atSlider(f: Flight, side: number) {
+  const p = f.pilot
+  const grip = handleMark(f, side), step = rearPosition(f, side, 1.55)
+  return Math.hypot(p.x - grip.x, p.y - grip.y) < 1.25 ||
+    Math.hypot(p.x - step.x, p.y - step.y) < 1.25
+}
+
+// The latches belong to the aircraft. A guest can arrive at an already
+// open door, and opening one side never moves the other side.
+export function rearDoors() {
+  return {
+    left: { open: false, phase: 0 },
+    right: { open: false, phase: 0 },
+    handle: null as { side: number; elapsed: number; time: number; around: boolean } | null,
+  }
+}
+
+export function slider(f: Flight, side: number) {
+  return side > 0 ? f.sliders.right : f.sliders.left
+}
+
+export function rearOpening(f: Flight, side: number) {
+  return ease(slider(f, side).phase)
 }
 
 export const trafficWait = 5

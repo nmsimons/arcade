@@ -3,26 +3,77 @@ import { ease } from './gait.ts'
 
 // Use the simulation time of each depth sample. Pauses, frame rate and
 // delayed GPU results must not change how long an obstruction has lasted.
-export function occlusionFade(delay = 2, duration = 0.9) {
-  let hiddenSince = Infinity, previous = 0, phase = 0
-  return (time: number, hidden: boolean) => {
-    if (!hidden && hiddenSince !== Infinity) {
-      previous = time
-      hiddenSince = Infinity
+export function occlusionFade(delay = 0.06, duration = 0.24) {
+  let start = 0, from = 0, phase = 0, covered = false
+  return (time: number, hidden: boolean, minimum = 0) => {
+    if (covered !== hidden) {
+      // A brief glimpse between two steps can reverse a fade. Resume
+      // from its current opacity instead of replaying the initial delay.
+      covered = hidden
+      from = phase
+      start = time + (hidden && !phase ? delay : 0)
     }
-    if (hidden && hiddenSince === Infinity) hiddenSince = time
-    // A glimpse resets the delay. Finish fading out even if another
-    // obstruction starts before the foreground is fully solid again.
-    const entering = Math.min(1, (time - hiddenSince - delay) / duration)
-    phase = Math.max(0, entering, phase - (time - previous) / 0.3)
-    previous = time
+    const elapsed = Math.max(0, time - start)
+    phase = hidden ? from + elapsed / duration : from - elapsed / 0.3
+    phase = Math.max(0, Math.min(1, phase))
+    // A face crossing the near plane can cover the entire screen in a
+    // single frame. Carry that correction into the ordinary recovery.
+    if (phase < minimum) {
+      phase = from = minimum
+      start = time
+    }
     return ease(phase)
   }
+}
+
+// A continuous obstruction can involve several different trees, vehicles
+// or walls. Give each one its own transition, including when the player
+// never reappears between them. Only retain objects while fading.
+export function objectFades() {
+  const active = new Map<object, ReturnType<typeof occlusionFade>>()
+  const opacity = new Map<object, number>()
+  let time = 0, start = 0
+  function begin(first: number, last: number) {
+    start = first
+    time = last
+    opacity.clear()
+  }
+  function sample(key: object, hidden: boolean, minimum = 0, speed = 0) {
+    let fade = active.get(key)
+    if (!fade) {
+      if (!hidden) return
+      // During a fast pan on foot, ease in sooner but still start at
+      // full opacity. A single covered frame must never flash a vehicle.
+      fade = occlusionFade(.06 - .05 * speed, .24 - .14 * speed)
+      fade(start, true)
+      active.set(key, fade)
+    }
+    const amount = fade(time, hidden, minimum)
+    if (amount) opacity.set(key, 1 - 0.8 * amount)
+    else if (!hidden) {
+      active.delete(key)
+    }
+  }
+  function update(hits: Set<object>, near: Map<object, number>, speed = 0) {
+    for (const key of hits) sample(key, true, near.get(key), speed)
+    for (const key of active.keys()) if (!hits.has(key)) sample(key, false)
+  }
+  function reset() {
+    active.clear()
+    opacity.clear()
+  }
+  return { begin, update, reset, opacity, active }
 }
 
 // Vertical field of view. Keep the focus plane at the old pixel scale.
 // In camera space a point at depth d has homogeneous weight 1 + d/f.
 export const verticalFov = 22
+export const flightNear = 0.18
+// The GPU clips where cameraZ * depthScale = -w. Express the same
+// plane as a fraction of a segment from the subject towards the eye.
+export function visibleRay(w: number, near: number) {
+  return Math.max(0, 1 - near / ((1 + near) * w))
+}
 // Stream beyond the sky blend so a patch never appears at full contrast.
 export const eyeRange = 420
 const halfAngle = Math.tan((verticalFov * Math.PI) / 360)
@@ -34,28 +85,64 @@ export const inverseFocal = (v: Pick<View, 'zoom' | 'h' | 'overhead'> & { firstP
 // Lead and altitude move the aircraft off the optical axis. Trace from
 // the cabin to the actual eye, not along the centre of the screen. Keep
 // lower peaks solid even when their summits are higher than the aircraft.
-export function ridgeCover(
+export function ridgeView(
   v: View,
   { x, y, z }: { x: number; y: number; z: number },
   height: (x: number, y: number) => number,
 ) {
   const lens = inverseFocal(v)
-  if (!lens || v.firstPerson) return 0
+  if (!lens || v.firstPerson) return { cover: 0, behind: 0, exit: 0 }
   const dx = v.centerX - x + v.s * v.cos / lens
   const dy = v.centerY - y + v.c * v.cos / lens
   const range = Math.hypot(dx, dy)
-  if (range < 7) return 0
-  const slope = (v.centerZ + v.sin / lens - z - 1.5) / range
-  const stop = Math.min(range, 0.7 / lens)
-  let approach = 0
-  // About one sample per terrain edge. Stop early on the first crossing.
-  for (let d = 7; d < stop; d += 1.5 + d * 0.025) {
-    const line = z + 1.5 + d * slope
-    const gap = line - height(x + dx * d / range, y + dy * d / range)
-    if (gap < 1.5) return 1
-    approach = Math.max(approach, 1 - (gap - 1.5) / 4.5)
+  if (range < 7) return { cover: 0, behind: 0, exit: 0 }
+  const dz = v.centerZ + v.sin / lens - z - 1.5
+  const w = lens * ((dx * v.s + dy * v.c) * v.cos + dz * v.sin)
+  // Walk from the near plane towards the cabin. When the eye is inside
+  // a mountain the first crossing is a back face, already discarded
+  // by the terrain shader. It cannot justify fading the opposite wall.
+  const stop = range * visibleRay(w, flightNear)
+  // The survey is linear between grid edges. Visit every row, column
+  // and NW–SE diagonal on the 2 m canyon grid (which also subdivides
+  // the 8 m valley grid). Fixed intervals can skip a narrow peak or
+  // merge two crossings, especially at wide zoom.
+  function edges(origin: number, delta: number) {
+    const stride = 2 * range / Math.abs(delta)
+    const at = origin * Math.sign(delta) / 2
+    return { stride, next: delta ? (Math.floor(at + stop / stride) - at) * stride : -Infinity }
   }
-  return ease(approach)
+  const grid = [edges(x, dx), edges(y, dy), edges(x - y, dx - dy)]
+  let approach = 0, previous = -Infinity, last = stop, behind = 0, exit = 0
+  for (let d = stop; d >= 7;) {
+    const line = z + 1.5 + dz * d / range
+    const gap = line - height(x + dx * d / range, y + dy * d / range)
+    if (d === stop) behind = ease(1 - gap / 2)
+    if (previous > 0 && gap <= 0) return { cover: 1, behind: 1, exit }
+    if (d < stop && previous <= 0 && gap > 0) {
+      // Deep inside a slope, its underside can form a false ceiling
+      // across the valley. Keep a full near-plane width at the rim so
+      // grazing a wall to either side leaves its silhouette intact.
+      const width = v.w / v.zoom * flightNear / (1 + flightNear)
+      const rim = d + (last - d) * gap / (gap - previous)
+      const edge = (rim + width) * (dx * v.s + dy * v.c) / range
+      // Once the whole near plane has passed through, clear the
+      // attached bank down to its foot, keeping the rotor clearance.
+      exit = edge + (7 - edge) * ease((stop - rim - width) / width)
+    }
+    // The cabin subtends a smaller span near the lens. A clear sightline
+    // several metres above a ridge should never make that ridge fade.
+    if (gap > 0 && previous > gap) approach = Math.max(approach, 1 - gap / (.85 * (1 - d / range)))
+    previous = gap
+    if (d === 7) break
+    last = d
+    d = 7
+    for (const edge of grid) {
+      if (edge.next >= last - 1e-7) edge.next -= edge.stride
+      d = Math.max(d, edge.next)
+    }
+  }
+  const cover = ease(approach)
+  return { cover, behind: Math.max(cover, behind), exit }
 }
 
 // Use the object's actual projected scale for distant silhouettes and LOD.

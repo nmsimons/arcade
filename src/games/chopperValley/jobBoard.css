@@ -1,28 +1,44 @@
 .game-dialog.valley-book {
+  --paper: #fffaf0;
+  --ink: #183733;
+  --muted: #59685e;
+  --seam: #d8d3bd;
+  --green: #126149;
+  --pad: clamp(18px, 2.3vw, 28px);
+  --gap: 20px;
   position: absolute;
-  z-index: 10;
   inset: 0;
+  z-index: 10;
   display: grid;
-  place-items: center;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  background: #091c20ad;
-  padding: clamp(8px, 3vh, 28px);
-  color: #192e2c;
-  font:
-    500 15px/1.44 system-ui,
-    sans-serif;
+  place-items: center;
+  padding: clamp(8px, 2.8vh, 26px);
+  background: #071a1cba;
+  backdrop-filter: blur(4px);
+  color: var(--ink);
+  font: 500 15px/1.4 'Archivo', system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
 }
-.valley-book section {
-  background: #fff6df;
-  border-radius: 12px;
-  width: min(840px, 100%);
+
+.valley-book > section {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(100%, 990px);
   max-height: 100%;
-  overflow: auto;
-  scrollbar-color: #b2a88b #efe4c8;
-  scrollbar-width: thin;
-  box-shadow: 0 16px 44px #03120f47;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--paper);
+  box-shadow: 0 18px 70px #00141380, 0 0 0 1px #f6edc944;
 }
+
+.valley-book-scroll {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #ada88e #f2ecd9;
+}
+
 .valley-book button {
   padding: 0;
   font: inherit;
@@ -31,271 +47,696 @@
   background: transparent;
   cursor: pointer;
 }
+
 .valley-book button:focus {
-  outline: 3px solid #d87317;
+  outline: 2px solid #d66a16;
   outline-offset: 3px;
 }
+
 .valley-book[data-input-method='pointer'] button:focus:not(:focus-visible) {
   outline: none;
 }
-.valley-book-head,
-.valley-order-title,
+
+.valley-book button:disabled {
+  cursor: default;
+}
+
+.valley-book svg {
+  flex: none;
+}
+
+.valley-heading > div,
+.valley-label,
+.valley-label em,
 .valley-order-route,
 .valley-order-task,
+.valley-flight-log b,
+.valley-work-log strong,
+.valley-advice,
+.valley-ledger h3,
+.valley-ledger dt,
 .valley-book-buttons,
-.valley-book-buttons button,
-.valley-ledger h3 {
+.valley-book-buttons button {
   display: flex;
-  gap: 8px;
   align-items: center;
+  gap: 8px;
 }
-.valley-book-head {
-  background: #173d38;
-  color: #fff6df;
-  padding: 13px clamp(15px, 3vw, 30px);
-  gap: 18px;
-}
-.valley-book-head span,
-.valley-ledger h4 {
+
+.valley-label {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 750;
+  line-height: 1.3;
   text-transform: uppercase;
-  font-weight: 800;
-  letter-spacing: 0.13em;
-  font-size: 12px;
-  margin: 0;
+  letter-spacing: .1em;
 }
-.valley-book-head span {
-  color: #ffca72;
-  margin-right: auto;
+
+/* The illustration is anchored to the right so the aircraft stays in frame. */
+.valley-book-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: clamp(110px, 14.5vw, 145px);
+  overflow: hidden;
+  padding-inline: var(--pad);
+  color: #fff8e3;
+  background: #0c302e;
 }
-.valley-book-head button {
+
+.valley-panorama {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.valley-heading {
+  position: relative;
+  display: grid;
+  gap: 8px;
+}
+
+.valley-heading .valley-label {
+  color: #ffcf81;
+  letter-spacing: .16em;
+}
+
+.valley-heading h2 {
+  font-size: clamp(34px, 4.6vw, 46px);
+  font-weight: 820;
+  line-height: 1;
+  letter-spacing: -.035em;
+}
+
+.valley-heading > div {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.valley-heading > div span {
+  margin-left: 5px;
+  padding-left: 13px;
+  border-left: 1px solid #fff6db66;
+}
+
+.valley-book-head > button {
+  position: absolute;
+  top: 15px;
+  right: 15px;
   display: grid;
   place-items: center;
-  min-height: 30px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #0a2f2ddd;
+  border: 1px solid #fff6e36b;
 }
-.valley-book-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(265px, 36%);
+
+.valley-book-head > button:hover {
+  background: var(--ink);
 }
-.valley-orders,
-.valley-ledger {
-  padding: clamp(18px, 3vw, 30px);
-}
-.valley-orders {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  align-items: flex-start;
-}
-.valley-orders h2 {
-  font:
-    700 clamp(28px, 4.5vh, 37px) / 1.07 Georgia,
-    serif;
-  letter-spacing: -0.035em;
-  margin: 0 0 3px;
-}
-.valley-orders p,
-.valley-ledger p {
-  margin: 0;
-}
-.valley-orders button.valley-order {
-  display: grid;
-  gap: 7px;
-  width: 100%;
-  text-align: left;
-  padding: 14px 17px;
-  background: #f4e9cc;
-  border-radius: 6px;
-}
-.valley-orders button.valley-order[aria-pressed='true'],
-.valley-orders .valley-order:hover:not(:disabled) {
-  background: #fffdf5;
-}
-.valley-order:disabled {
-  cursor: default;
-  color: #4d655e;
-}
-.valley-order-title {
-  justify-content: space-between;
-  font-size: 18px;
-}
-.valley-order-title strong {
-  color: #13624b;
-  white-space: nowrap;
-}
-.valley-order-route {
-  font-size: 13px;
-  color: #546358;
-  font-weight: 700;
-}
-.valley-order-task {
-  margin-top: 4px;
-  font-size: 14px;
-  color: #16624f;
-  font-weight: 750;
-}
-.valley-order svg {
-  flex-shrink: 0;
-}
+
+.valley-book-grid,
 .valley-flight-rules {
   display: grid;
-  gap: 6px;
-  margin-top: 15px;
-  padding-top: 14px;
-  border-top: 1px solid #203d3642;
+  grid-template-columns: minmax(0, 1fr) 36%;
 }
-.valley-book-buttons {
-  margin-top: auto;
-  flex-wrap: wrap;
+
+.valley-orders,
+.valley-ledger,
+.valley-flight-rules > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  padding: calc(var(--gap) + 4px) var(--pad);
 }
-.valley-book-buttons button {
-  font-weight: 750;
-  padding: 11px 15px;
-  border-radius: 6px;
+
+.valley-book .valley-order {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  gap: 8px;
+  padding: 16px 18px;
+  background: #fffdf6;
+  border: 1px solid #ccc9b4;
+  border-radius: 9px;
+  box-shadow: 0 2px 2px #5335140b;
 }
-.valley-book-buttons button:hover {
-  background: #efe2c7;
+
+.valley-order[aria-pressed='true'] {
+  border-color: var(--green);
+  box-shadow: inset 0 0 0 1px var(--green);
 }
-.valley-book-buttons .valley-accept {
-  color: #fff9de;
-  background: #175247;
+
+.valley-book:not([data-input-method='pointer']) .valley-order:focus {
+  outline-offset: 0;
+  border-color: #d66a16;
+  box-shadow: 0 0 0 5px #ffc67840;
 }
-.valley-book-buttons .valley-accept:hover {
-  background: #297465;
+
+.valley-order:not(:disabled):hover,
+.valley-recovery:hover {
+  background: #fbf9e9;
+  border-color: var(--green);
 }
-.valley-ledger {
-  background: #efe4c8;
-  font-size: 14px;
+
+.valley-order:disabled {
+  background: #f6f4e7;
 }
-.valley-ledger h3 {
-  margin: 0;
-  font-weight: 750;
-  font-size: 16px;
-}
-.valley-ledger h4 {
-  color: #55665a;
-}
-.valley-ledger dl {
+
+.valley-order-title,
+.valley-work-log > div {
   display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 6px 0;
-  margin: 10px 0 18px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
 }
-.valley-ledger dd {
-  text-align: right;
-  margin: 0;
+
+.valley-kind {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: #165d57;
+  background: #d4e8e2;
+  border-radius: 9px;
 }
-.valley-ledger dt:last-of-type,
-.valley-ledger dd:last-of-type {
-  font-weight: 800;
-  padding-top: 6px;
-  border-top: 1px solid #203d3642;
+
+.valley-kind[data-kind='Rescue'] { color: #a03a25; background: #fce0cf; }
+.valley-kind[data-kind='Freight'] { color: #784217; background: #fce4ac; }
+.valley-kind[data-kind='Sling load'] { color: #94471f; background: #ffdbb6; }
+.valley-kind[data-kind='Sightseeing'] { color: #4d5684; background: #e4e4f4; }
+
+.valley-order-title .valley-label {
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  margin-bottom: 2px;
 }
-.valley-ledger p {
-  color: #526155;
+
+.valley-label em {
+  gap: 5px;
+  color: var(--green);
+  font-style: normal;
+}
+
+.valley-order[aria-pressed='true'] em::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #25855f;
+}
+
+.valley-order-title b,
+.valley-work-log b {
+  display: block;
+  font-size: 21px;
+  line-height: 1.15;
+  letter-spacing: -.02em;
+}
+
+.valley-order-title strong,
+.valley-work-log strong {
+  color: var(--green);
+  font-size: 24px;
+  letter-spacing: -.03em;
+}
+
+.valley-book canvas.valley-job-chart {
+  position: static;
+  width: 100%;
+  height: 112px;
+  border-radius: 5px;
+  background: #35584b;
+  margin: 5px 0 1px;
+}
+
+.valley-order-route {
+  flex-wrap: wrap;
+  row-gap: 4px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.valley-order-route span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.valley-order-route svg {
+  color: #b66520;
+}
+
+.valley-client,
+.valley-work-log b + span {
+  color: var(--muted);
   font-size: 13px;
 }
-.valley-ledger-fuel {
-  margin-top: 15px;
+
+.valley-client {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 3px 12px;
 }
-.valley-book [data-debt='true'],
-.valley-book [data-low='true'],
+
+.valley-wind {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #285d6b;
+  font-weight: 700;
+}
+
+.valley-request {
+  line-height: 1.42;
+}
+
+.valley-order-task {
+  margin-top: 4px;
+  color: var(--green);
+  font-size: 14px;
+  line-height: 1.35;
+  font-weight: 700;
+}
+
+.valley-order[aria-pressed='true'] .valley-order-task {
+  padding: 9px 12px;
+  background: #e1efdd;
+  border-radius: 5px;
+}
+
+.valley-order[data-offer] .valley-order-task {
+  align-self: flex-start;
+  padding: 7px 12px;
+  background: var(--green);
+  border-radius: 5px;
+  color: #fffdf4;
+}
+
+.valley-book .valley-order[data-offer='radio'] {
+  border-color: #b84929;
+  background: #fff6e7;
+}
+
+.valley-order[data-offer='radio'] .valley-label { color: #983718; }
+.valley-order[data-offer='radio'] .valley-order-task { background: #9d381e; }
+
+.valley-orders[data-count='2'] .valley-order {
+  gap: 5px;
+  padding-block: 12px;
+}
+
+.valley-orders[data-count='2'] .valley-request {
+  font-size: 14px;
+}
+
+.valley-flight-log {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-top: auto;
+  padding-top: calc(var(--gap) - 3px);
+  border-top: 1px dashed #c7c0a6;
+}
+
+.valley-flight-log > div + div {
+  border-left: 1px solid var(--seam);
+  padding-left: var(--pad);
+}
+
+.valley-flight-log b {
+  margin-block: 3px 1px;
+  font-size: 20px;
+  line-height: 1.25;
+  letter-spacing: -.02em;
+}
+
+.valley-flight-log b + span {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.valley-flight-log meter {
+  appearance: none;
+  width: min(80px, 45%);
+  height: 7px;
+  background: #e2dfcb;
+  border-radius: 3px;
+  border: none;
+}
+
+.valley-flight-log meter::-webkit-meter-bar {
+  background: none;
+  border: none;
+}
+
+.valley-flight-log meter::-webkit-meter-optimum-value { background: var(--green); }
+.valley-flight-log meter::-moz-meter-bar { background: var(--green); }
+
+.valley-flight-log [data-low='true'] {
+  --green: #a64425;
+  color: var(--green);
+}
+
+.valley-book h3 {
+  font-size: 20px;
+  font-weight: 750;
+  letter-spacing: -.02em;
+}
+
+.valley-outcome {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 1px 6px var(--gap) 0;
+  border-bottom: 1px dashed #c7c0a6;
+}
+
+.valley-outcome strong {
+  display: block;
+  color: var(--green);
+  margin-block: 4px;
+  font-size: 38px;
+  font-weight: 780;
+  letter-spacing: -.04em;
+  line-height: 1.1;
+}
+
+.valley-stamp {
+  width: 104px;
+  transform: rotate(9deg);
+  color: #286957;
+  opacity: .82;
+}
+
+.valley-work-log > div {
+  border-bottom: 1px solid var(--seam);
+  padding-block: 17px;
+}
+
+.valley-work-log b,
+.valley-work-log strong {
+  font-size: 18px;
+}
+
+.valley-work-log em {
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 700;
+  color: #96501c;
+}
+
+.valley-book .valley-recovery {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 4px 10px;
+  text-align: left;
+  border: 1px solid #c9c8b7;
+  border-radius: 8px;
+  padding: 14px;
+}
+
+.valley-recovery > span:last-child {
+  grid-column: 2 / -1;
+  font-size: 14px;
+}
+
+.valley-toggle {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid #8d9081;
+  border-radius: 5px;
+  background: #ffffef;
+}
+
+.valley-recovery[aria-pressed='true'] {
+  background: #e2efdd;
+  border-color: var(--green);
+}
+
+.valley-recovery[aria-pressed='true'] .valley-toggle {
+  color: #fff;
+  border-color: var(--green);
+  background: var(--green);
+}
+
+.valley-advice,
 .valley-book [role='alert'] {
-  color: #983c18;
+  padding: 12px 16px;
+  border-radius: 6px;
+  color: #1c5c41;
+  background: #e4efde;
+  gap: 12px;
+  font-size: 15px;
+  line-height: 1.45;
+  font-weight: 550;
 }
-@media (max-height: 570px) {
-  .valley-orders,
-  .valley-ledger {
-    padding: 16px;
-  }
-  .valley-book-head {
-    padding-block: 5px;
-  }
-  .valley-orders {
-    gap: 11px;
-    font-size: 14px;
-  }
-  .valley-order-title {
-    font-size: 16px;
-  }
-  .valley-ledger dl {
-    margin-block: 4px 9px;
-    gap: 2px;
-  }
-  .valley-orders button.valley-order {
-    padding: 10px 12px;
-    gap: 4px;
-  }
+
+.valley-advice[data-alert='true'],
+.valley-book [role='alert'] {
+  color: #7b3e1a;
+  background: #ffebc4;
 }
-@media (max-height: 465px) and (min-width: 575px) {
+
+/* Account totals and the repairs included in the maintenance charge. */
+.valley-ledger,
+.valley-flight-rules > div + div {
+  background: #f3efdf;
+  border-left: 1px solid var(--seam);
+}
+
+.valley-ledger {
+  gap: 14px;
+}
+
+.valley-book dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  row-gap: 8px;
+}
+
+.valley-book dd {
+  font-weight: 650;
+  text-align: right;
+}
+
+.valley-book [data-credit='true'] { color: var(--green); }
+.valley-book [data-debt='true'] { color: #a83e21; }
+
+.valley-subtotal {
+  border-top: 1px solid #ccc6ad;
+  padding-top: 9px;
+  font-weight: 750;
+}
+
+.valley-ledger h4 {
+  margin-top: 8px;
+  color: #64664e;
+}
+
+.valley-ledger .valley-service {
+  color: #656950;
+  font-size: 13px;
+  line-height: 1.25;
+}
+
+.valley-ledger dt.valley-service {
+  padding-left: 12px;
+  border-left: 2px solid #d3cab2;
+  gap: 5px;
+}
+
+.valley-ledger [data-repair] {
+  color: #96421e;
+}
+
+.valley-book .valley-net {
+  align-items: center;
+  margin-top: auto;
+  border-radius: 7px;
+  background: #133e36;
+  color: #fffae9;
+  padding: 14px;
+  font-weight: 700;
+}
+
+.valley-net dd {
+  font-size: 25px;
+  line-height: 1.15;
+  letter-spacing: -.03em;
+  color: #ffcf81;
+}
+
+.valley-book .valley-net[data-debt='true'] {
+  background: #733020;
+  color: #fff9e8;
+}
+
+.valley-flight-rules {
+  grid-template-columns: 1fr 1fr;
+}
+
+.valley-flight-rules dl {
+  border-top: 1px solid var(--seam);
+  padding-top: 12px;
+}
+
+.valley-book-buttons {
+  justify-content: space-between;
+  padding: 14px var(--pad);
+  border-top: 1px solid var(--seam);
+  background: #fffdf4;
+}
+
+.valley-book-buttons button {
+  min-height: 42px;
+  border-radius: 7px;
+  padding-inline: 12px;
+  font-weight: 700;
+}
+
+.valley-book-buttons button:hover { background: #ede8d4; }
+
+.valley-book-buttons .valley-accept {
+  padding-inline: 20px;
+  background: var(--green);
+  color: #fffaf0;
+}
+
+.valley-book-buttons .valley-accept:hover { background: #0b493a; }
+.valley-book-buttons [data-restart='true'] { background: #993e25; }
+.valley-book-buttons [data-restart='true']:hover { background: #7a2d1c; }
+
+@media (max-height: 835px) {
   .game-dialog.valley-book {
+    --gap: 15px;
+    padding: 14px;
+  }
+
+  .valley-book-head { height: min(14.5vw, 125px); }
+  .valley-heading { gap: 6px; }
+  .valley-book-buttons { padding-block: 11px; }
+  .valley-work-log > div { padding-block: 11px; }
+  .valley-stamp { width: 88px; }
+  .valley-orders[data-count='2'] .valley-order { padding-block: 10px; }
+  .valley-orders[data-count='2'] .valley-order-title .valley-kind { width: 39px; height: 39px; }
+  .valley-orders[data-count='2'] .valley-order-title b { font-size: 19px; }
+}
+
+@media (max-width: 850px), (max-height: 750px) {
+  .game-dialog.valley-book {
+    --pad: 16px;
+    --gap: 13px;
+    font-size: 14px;
+    padding: 12px;
+  }
+
+  .valley-book-head { height: 108px; }
+  .valley-panorama { width: min(100%, 830px); }
+  .valley-heading { gap: 4px; }
+  .valley-heading h2 { font-size: 35px; }
+  .valley-heading > div { font-size: 13px; }
+  .valley-book-grid { grid-template-columns: minmax(0, 1fr) max(36%, 245px); }
+  .valley-book .valley-order { padding: 12px; gap: 6px; }
+  .valley-order-title, .valley-work-log > div { gap: 8px; }
+  .valley-kind { width: 36px; height: 36px; }
+  .valley-order-title b, .valley-work-log b, .valley-work-log strong { font-size: 17px; }
+  .valley-order-title strong { font-size: 20px; }
+  .valley-book canvas.valley-job-chart { height: 88px; }
+  .valley-order-task, .valley-client, .valley-request, .valley-advice { font-size: 13px; }
+  .valley-ledger { gap: 10px; }
+  .valley-book h3 { font-size: 18px; }
+  .valley-outcome strong { font-size: 30px; }
+  .valley-stamp { width: 76px; }
+  .valley-work-log > div { padding-block: 9px; }
+  .valley-book dl { row-gap: 5px; }
+  .valley-book .valley-net { padding: 11px; }
+  .valley-net dd { font-size: 21px; }
+  .valley-book-buttons { padding-block: 10px; }
+}
+
+@media (max-height: 580px) {
+  .game-dialog.valley-book {
+    --gap: 10px;
+    --pad: 12px;
     padding: 6px;
   }
-  .valley-book-grid {
-    grid-template-columns: 1fr minmax(225px, 37%);
-  }
-  .valley-book-head {
-    padding-block: 2px;
-    font-size: 13px;
-  }
-  .valley-orders,
-  .valley-ledger {
-    padding: 11px 14px;
-    font-size: 13px;
-  }
-  .valley-orders {
-    gap: 8px;
-  }
-  .valley-orders h2 {
-    font-size: 24px;
-    margin: 0;
-  }
-  .valley-order-title {
-    font-size: 15px;
-  }
-  .valley-orders button.valley-order {
-    padding: 8px;
-    gap: 3px;
-  }
-  .valley-book-buttons button {
-    padding: 8px 12px;
-  }
-  .valley-order-task {
-    font-size: 13px;
-    margin-top: 1px;
-  }
-  .valley-book-buttons {
-    position: sticky;
-    bottom: 4px;
-    background: #fff6df;
-    box-shadow: 0 0 0 4px #fff6df;
-  }
-  .valley-ledger h3 {
-    font-size: 14px;
-  }
-  .valley-ledger dl {
-    margin: 3px 0 7px;
-    gap: 1px 0;
-  }
-  .valley-ledger dt:last-of-type,
-  .valley-ledger dd:last-of-type {
-    padding-top: 2px;
-  }
-  .valley-ledger-fuel {
-    margin-top: 6px;
-  }
-  .valley-ledger p {
-    font-size: 12px;
-  }
+
+  .valley-book-head { height: 70px; }
+  .valley-panorama { width: 540px; }
+  .valley-heading .valley-label, .valley-book canvas.valley-job-chart { display: none; }
+  .valley-heading h2 { font-size: 28px; }
+  .valley-book-head > button { top: 9px; right: 10px; }
+  .valley-book-buttons { padding-block: 7px; }
+  .valley-book-buttons button { min-height: 34px; }
+  .valley-book h3 { font-size: 16px; }
+  .valley-book dl { row-gap: 3px; }
+  .valley-ledger h4 { margin-top: 2px; }
+  .valley-book .valley-net { padding: 9px; }
+  .valley-order[aria-pressed='true'] .valley-order-task { padding: 6px 8px; }
+  .valley-flight-log b + span { font-size: 12px; }
+  .valley-work-log > div { padding-block: 10px; }
+  .valley-advice { padding: 8px 10px; }
 }
+
+@media (min-width: 575px) and (max-width: 810px) and (min-height: 581px) {
+  .valley-book-head::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: #0c302e;
+    clip-path: polygon(0 0, 195px 0, 236px 33%, 277px 71%, 360px 100%, 0 100%);
+  }
+  .valley-panorama { right: -38px; }
+  .valley-heading, .valley-book-head > button { z-index: 1; }
+}
+
 @media (max-width: 574px) {
-  .valley-book-grid {
-    grid-template-columns: 1fr;
+  .game-dialog.valley-book {
+    --pad: 14px;
+    padding: 7px;
   }
-  .valley-book-head {
-    gap: 10px;
-    font-size: 13px;
+
+  .valley-book-grid, .valley-flight-rules { grid-template-columns: minmax(0, 1fr); }
+  .valley-ledger, .valley-flight-rules > div + div {
+    border-left: 0;
+    border-top: 1px solid var(--seam);
   }
-  .valley-book-head span {
-    font-size: 10px;
+
+  .valley-book-head { height: 98px; }
+  .valley-panorama { right: -89px; width: 652px; }
+  .valley-panorama-aircraft {
+    transform-box: fill-box;
+    transform-origin: center;
+    transform: translate(-22px, -8px) scale(.82);
   }
+  .valley-heading h2 { font-size: 28px; }
+  .valley-heading > div { font-size: 12px; }
+  .valley-heading > div span { margin-left: 0; padding-left: 8px; }
+  .valley-heading .valley-label { font-size: 9px; letter-spacing: .09em; gap: 5px; }
+  .valley-book-head::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: #0c302e;
+    clip-path: polygon(0 0, 44% 0, 51% 24%, 60% 66%, 85% 76%, 100% 95%, 100% 100%, 0 100%);
+  }
+
+  .valley-heading, .valley-book-head > button { z-index: 1; }
+  .valley-book-head > button { width: 30px; height: 30px; top: 5px; right: 6px; }
+  .valley-label { font-size: 10px; letter-spacing: .05em; }
+  .valley-order-title b { font-size: 16px; }
+  .valley-order-title strong { font-size: 18px; }
+  .valley-order-route { font-size: 13px; }
+  .valley-flight-log b + span { font-size: 12px; }
+  .valley-book-buttons { padding-inline: 10px; }
+  .valley-book-buttons button { font-size: 13px; gap: 5px; padding-inline: 7px; }
+  .valley-book-buttons .valley-accept { padding-inline: 11px; }
 }

@@ -6,8 +6,10 @@ import { watchCabin, hoistHouse, freightBuilding } from './buildings/outposts.ts
 import { watchHouse } from './lookout.ts'
 import { streetBuilding } from './town.ts'
 import { at } from './buildings/structure.ts'
-import { exterior, recordFacade } from './buildings/facades.ts'
+import { exterior } from './buildings/facades.ts'
+import type { Lot } from './buildings/inventory.ts'
 import { liveRooms } from './buildings/liveRooms.ts'
+import { lightWindows } from './buildings/windowLights.ts'
 import { ground, pads } from './valley.ts'
 import { cottages } from './lake.ts'
 import type { Tile } from './region.ts'
@@ -15,7 +17,24 @@ import type { Tile } from './region.ts'
 const street = new Map(blocks.map((b) => [b.lot, b]))
 const village = new Map(houses.map((b)=>[b.lot,b]))
 export const lots = [...cottages, ...street.keys(), ...village.keys(), ...homes, watchHouse.lot,...gallery,receiving.lot,signalBox.lot]
-export const cottageRooms = () => liveRooms(lots, ground)
+export const cottageRooms = () => liveRooms(lots, ground, (m, lot) => {
+  facade(m, lot)
+  lightWindows(m.data, lot)
+})
+
+function facade(m: Mesh, l: Lot) {
+  const building = street.get(l)
+  const house = village.get(l)
+  if (l === receiving.lot || l === signalBox.lot) freightBuilding(m, l)
+  else if (building || house || l === watchHouse.lot || gallery.includes(l)) {
+    if (l === watchHouse.lot) watchCabin(m)
+    else if (gallery.includes(l)) hoistHouse(m, l)
+    else if (building) streetBuilding(() => m, building)
+    else riversideBuilding(m, house!)
+    const pad = pads.find((p) => p.surface === 'roof' && p.x === l.x && p.y === l.y)
+    if (pad) landingPad(m, pad)
+  } else at(m, l.x, l.y, l.z, l.turn, () => m.stamp(exterior(l.id, l.metal)))
+}
 
 // Only tiles with occupied buildings exchange a roof for an interior.
 const tileSize = 64
@@ -34,18 +53,7 @@ export const lakeBuildings = {
     m.facades = new Map()
     for (const l of sites.get(i * 2048 + j)!.lots) {
       const start = m.data.length / 5
-      const building = street.get(l)
-      const house = village.get(l)
-      if(l===receiving.lot || l===signalBox.lot) freightBuilding(m,l)
-      else if (building || house || l===watchHouse.lot || gallery.includes(l)) {
-        if(l===watchHouse.lot) watchCabin(m)
-        else if(gallery.includes(l))hoistHouse(m,l)
-        else if (building) streetBuilding(() => m, building)
-        else riversideBuilding(m,house!)
-        const pad = pads.find((p) => p.surface === 'roof' && p.x === l.x && p.y === l.y)
-        if (pad) landingPad(m, pad)
-      } else at(m, l.x, l.y, l.z, l.turn, () => m.stamp(exterior(l.id, l.metal)))
-      if (l.envelope) recordFacade(l,m.data,start*5)
+      facade(m, l)
       m.facades.set(l, [start, m.data.length / 5])
     }
     return m

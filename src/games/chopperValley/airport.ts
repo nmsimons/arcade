@@ -25,7 +25,7 @@ import {
   trainingPads,
 } from './airfield.ts'
 import { at } from './buildings/axes.ts'
-import { exterior, recordFacade } from './buildings/facades.ts'
+import { exterior } from './buildings/facades.ts'
 import { liveRooms } from './buildings/liveRooms.ts'
 import type { Lot } from './buildings/inventory.ts'
 import { entry } from './buildings/structure.ts'
@@ -199,7 +199,7 @@ add(0, 0, (m) => {
   }
   const car = new Mesh()
   vehicle(car, practiceCar.length, practiceCar.color)
-  at(m, practiceCar.x, practiceCar.y, 0.007, 0, () => m.stamp(car))
+  at(m, practiceCar.x, practiceCar.y, 0.007, 0, () => m.object(() => m.stamp(car)))
   practiceYard(() => m)
   lineFrames(() => m, gymLines)
 })
@@ -208,15 +208,19 @@ for (const pad of trainingPads) if (pad !== rooftop) add(pad.x, pad.y, (m) => la
 
 // Hide just the enclosed volume on entry. Leave decks, stairs and
 // access equipment in the landscape throughout the transition.
-function facade(m: Tile, lot: Lot, start: number) {
-  recordFacade(lot, m.data, start)
-  m.facades ??= new Map()
-  m.facades.set(lot, [start / 5, m.data.length / 5])
+const facades = new Map<Lot, (m: Mesh) => void>()
+function building(lot: Lot, draw: (m: Mesh) => void) {
+  facades.set(lot, draw)
+  add(lot.x, lot.y, (m: Tile) => {
+    const start = m.data.length / 5
+    draw(m)
+    m.facades ??= new Map()
+    m.facades.set(lot, [start, m.data.length / 5])
+  })
 }
 
 for (const l of schoolLots)
-  add(l.x, l.y, (m) => {
-    const start = m.data.length
+  building(l, (m) => {
     at(m, l.x, l.y, 0, l.turn, () => {
       m.stamp(exterior(l.id, l.metal))
       m.material = 8
@@ -236,7 +240,6 @@ for (const l of schoolLots)
         ),
       )
     })
-    facade(m, l, start)
   })
 
 // Two high-wing aircraft tied down outside the hangars. Keep the wing,
@@ -345,7 +348,10 @@ add(control.x, control.y, (m) => {
     })
   }
   accessLadder(m, cabLadder)
-  const start = m.data.length
+})
+building(towerCab, (m) => {
+  const { x, y, deck } = control
+  m.material = 8
   m.box(x - 3, y - 3, 10.47, 6, 6, 2.63, 0x235075)
   for (const s of [-1, 1])
     for (let i = -3; i <= 3; i += 1.5) {
@@ -355,17 +361,16 @@ add(control.x, control.y, (m) => {
   m.box(x - 3.3, y - 3.3, 13.1, 6.6, 6.6, 0.54, teal)
   m.cone(x, y, 13.64, 0.42, 0.39, 0.36, red)
   for (const s of [-1, 1]) at(m, x, y + 3 * s, deck, s > 0 ? 0 : Math.PI, () => entry(m, 0, teal))
-  facade(m, towerCab, start)
 })
 add(rooftop.x, rooftop.y, (m) => {
-  const { x, y, z } = rooftop,
-    a = deckHalf,
-    wall = loadingBay.x
+  const { y } = rooftop, wall = loadingBay.x
   m.material = 9
   m.sheet(wall, loadingBay.y, 0.003, loadingBay.width, loadingBay.depth, 0x999787)
   for (const side of [-1, 1]) m.sheet(wall, y + side * 2.36 - 0.06, 0.012, 6, 0.12, yellow)
   accessLadder(m, deckLadder)
-  const start = m.data.length
+})
+building(rescueBay, (m) => {
+  const { x, y, z } = rooftop, a = deckHalf, wall = loadingBay.x
   m.material = 8
   m.box(x - a, y - a, 0, 2 * a, 2 * a, z - 1, 0xede2cb)
   for (const h of [1.8, 5.2]) m.box(x - a - 0.02, y - a - 0.02, h, 2 * a + 0.04, 2 * a + 0.04, 1.32, 0x284c65)
@@ -388,7 +393,6 @@ add(rooftop.x, rooftop.y, (m) => {
       if (!i || !j || i === 17 || j === 17)
         m.sheet(x - a + i, y - a + j, z + 0.01, 1, 1, (i + j) % 2 ? cream : red)
   landingPad(m, rooftop)
-  facade(m, rescueBay, start)
 })
 
 // Low inflatable racing pylons mark the turns even during free flight.
@@ -502,5 +506,5 @@ export const airport: Region = {
   tileSize,
   grove,
   chart,
-  rooms: () => liveRooms([...schoolLots, towerCab, rescueBay], airfield.ground),
+  rooms: () => liveRooms([...facades.keys()], airfield.ground, (m, lot) => facades.get(lot)!(m)),
 }

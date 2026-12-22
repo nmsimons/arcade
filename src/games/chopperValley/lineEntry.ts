@@ -4,12 +4,15 @@ import type { Flight } from './flight.ts'
 import { ease } from './gait.ts'
 
 type Pilot = Flight['pilot']
+export type Climber = Pick<Pilot,'x'|'y'|'z'|'yaw'|'feet'> & {
+  travel:Pick<Pilot['travel'],'start'|'facing'>
+}
 const mix = (a: number, b: number, u: number) => a + (b - a) * u
 
 // Step over the left boot, plant the right, then lift the left onto
 // the first rung. On a roof, finish the same turn on the deck. All
 // three contacts are measured in the world before turning the hips.
-export function lineStep(p: Pilot, line: Line, side: number, q: number, x: number, y: number, rise = 0) {
+export function lineStep(p: Climber, line: Line, side: number, q: number, x: number, y: number, rise = 0) {
   const t = p.travel
   const first = side < 0
   const old = p.feet[first ? 0 : 1]

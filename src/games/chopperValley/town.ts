@@ -155,9 +155,11 @@ export function streetBuilding(cell: Cell, b: (typeof blocks)[number]) {
   // The boot-height stone plinth is proud of the wall by 18 cm.
   function entry(u:number, v:number, direction:number, width:number, color:number) {
     const face = v + direction*.216
+    const from = m.data.length
     m.box(u-width/2,face-.035,.04,width,.07,2.12,color)
-    m.box(u-width/2+.11,face+direction*.046-.01,1,width-.22,.02,.96,0x365866)
-    m.box(u-width*.32-.082,face+direction*.07-.032,.89,.164,.064,.06,amber)
+    m.box(u-width/2+.11,face-.056,1,width-.22,.112,.96,0x365866)
+    m.box(u-width*.32-.082,face+direction*.015-.087,.89,.164,.174,.06,amber)
+    m.hinge(from, [u + width / 2, face, 0], -direction)
     m.box(u-width/2-.18, v+direction*.27-.29,2.21,width+.36,.58,.115,cream)
     m.sheet(u-width*.56,v+direction*.65-.42,.026,width*1.12,.84,0x626853)
   }
@@ -187,17 +189,21 @@ export function streetBuilding(cell: Cell, b: (typeof blocks)[number]) {
   } else {
     for (const side of [-1, 1]) {
       const a = x + ((side - 1) * shopFront.half) / 2
-      m.box(a, front - 0.2, 0.1, shopFront.half, 0.4, 2.65, paint)
-      m.box(a + 0.1, front + sign * (shopFront.door - 0.025) - 0.025, 0.65, 1.08, 0.05, 1.8, 0x3e6574)
+      const from = m.data.length
+      const hinge = front + sign * .16
+      const pane = shopFront.door - .16
+      m.box(a, hinge - .04, .075, shopFront.half, .08, 2.675, paint)
+      m.box(a + 0.1, hinge - pane, 0.65, 1.08, 2 * pane, 1.8, 0x3e6574)
       m.box(
         x + side * shopFront.handle - 0.044,
-        front + sign * (shopFront.pull - 0.068) - 0.068,
+        hinge + sign * .04 - (shopFront.pull - .2),
         0.98,
         0.088,
-        0.136,
+        (shopFront.pull - .2) * 2,
         0.57,
         white,
       )
+      m.hinge(from, [x + side * shopFront.half, hinge, 0], -side * sign)
     }
     const cover = canopyPlan(b)
     const colors = use === 'bakery' || use === 'produce' ? [paint, white, paint, white] : [paint]
@@ -261,6 +267,7 @@ export function township(cell: Cell, includeBuildings = true) {
   // The rest of the lane has open grass and drainage shoulders.
   for (const x of lamps) {
     const lamp = cell(x, 128)
+    const start = lamp.data.length
     lamp.material = 8
     lamp.cone(x,128,0,.116,.087,5.2,0x805536,7)
     lamp.box(x-.07,127.16,4.91,.14,1.01,.13,wood)
@@ -268,6 +275,7 @@ export function township(cell: Cell, includeBuildings = true) {
     lamp.cone(x,127.3,4.72,.205,.168,.19,cream,7)
     lamp.material = 8
     lamp.cone(x,127.3,4.855,.326,.105,.14,0x415953,7)
+    lamp.part(start)
   }
   if (includeBuildings) for (const b of blocks) streetBuilding(cell, b)
 }

@@ -2,6 +2,7 @@ import { trafficWait, visit } from './boarding.ts'
 import { basis, type Flight } from './flight.ts'
 import { roadFrame } from './roadFrame.ts'
 import type { Vehicle } from './traffic.ts'
+import type { Parked } from './parking.ts'
 import type { LiveMesh } from './geometry.ts'
 import type { View } from './view.ts'
 import { inFrame } from './visibility.ts'
@@ -34,7 +35,8 @@ function lampPosition(kind: Vehicle['kind'] | 'pickup', length: number) {
   return { front: length / 2 + 0.05, width: 0.642, height: 0.675 }
 }
 
-export function lenses(m: LiveMesh, car: Flight['truck'] | Vehicle) {
+type RoadVehicle = Flight['truck'] | Vehicle | Parked
+export function lenses(m: LiveMesh, car: RoadVehicle, brake = 'braking' in car && car.braking) {
   const material = m.material
   m.material = 28
   const kind = 'kind' in car ? car.kind : 'pickup'
@@ -58,7 +60,6 @@ export function lenses(m: LiveMesh, car: Flight['truck'] | Vehicle) {
     const rear = kind === 'pickup' ? 0.704 : kind === 'timber' ? 0.686 : width
     const z = kind === 'timber' ? 0.656 : 0.728
     const tail = kind === 'pickup' ? -2.188 : kind === 'timber' ? -3.519 : -length / 2 - 0.047
-    const brake = car.braking
     m.box(
       tail,
       side * rear - 0.077 * scale,
@@ -76,7 +77,7 @@ export function movingLights() {
   const source = new Float32Array(maxBeams * 4)
   const direction = new Float32Array(maxBeams * 4)
   let count = 0
-  function road(car: Flight['truck'] | Vehicle) {
+  function road(car: RoadVehicle) {
     const { front, width, height } =
       'kind' in car ? lampPosition(car.kind, car.length) : lampPosition('pickup', 4.296)
     const [x, y, z] = roadFrame(car).place([front, 0, height])
@@ -96,6 +97,11 @@ export function movingLights() {
       count++
     }
     if (f.truck.headlights && inFrame(v, f.truck.x, f.truck.y, f.truck.z, 42)) road(f.truck)
+    if (f.day?.dusk != null) for (const car of f.parking.moved) {
+      if (count >= maxBeams) break
+      const driver = f.staff.find(a => a.trip?.driving?.id === car.id)
+      if (driver?.trip?.driving?.phase === 'road' && inFrame(v, car.x, car.y, car.z, 42)) road(car)
+    }
     for (const car of f.traffic) {
       if (count >= maxBeams) break
       if (travelling(car) && inFrame(v, car.x, car.y, car.z, 39)) road(car)

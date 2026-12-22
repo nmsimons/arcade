@@ -25,6 +25,23 @@ export const pitches = crags.flatMap(({ x, y, z, pitches, normal }, group) => {
 })
 export type Pitch = (typeof pitches)[number]
 
+// A cliff is one connected stack. When a lower tier hides the pilot,
+// the wall above it must not hang in mid-air or flash past the lens as
+// the camera turns. Keep every supporting ledge below the cut intact.
+export function clearOverhangs(covered: Set<object>, near: Map<object, number>) {
+  let group = -1, minimum = 0
+  for (const pitch of pitches) {
+    if (group !== pitch.group) {
+      if (!covered.has(pitch)) continue
+      group = pitch.group
+      minimum = 0
+    }
+    covered.add(pitch)
+    minimum = Math.max(minimum, near.get(pitch) ?? 0)
+    if (minimum) near.set(pitch, minimum)
+  }
+}
+
 function holds(height: number, seed: number, lanes: number, depth: (z: number) => number) {
   const mid = (lanes-1)/2
   const ledges: Hold[] = []
@@ -62,6 +79,7 @@ export function cracks(cell: Cell, p: Pitch) {
   const { x, y, bottom, height, normal, w, rock, depth, seed } = p
   const at = (u: number, q: number, z: number): Point => [x-normal*u,y-normal*q,bottom+z]
   const m = cell(x,y)
+  const start = m.data.length
   const material = m.material
   m.material = 14
   const n = Math.round(height / 1.82)
@@ -85,8 +103,10 @@ export function cracks(cell: Cell, p: Pitch) {
     }
     low = line
   }
+  m.part(start, p)
   m.material = material
   const chips = cell(x,y,1)
+  const chipStart = chips.data.length
   const old = chips.material
   chips.material = 14
   for (const h of rock) {
@@ -113,5 +133,6 @@ export function cracks(cell: Cell, p: Pitch) {
     for(const pt of [palm,flank,toe])chips.vertex(pt,face+0x28221c)
     for(const pt of [left,base,flank,flank,base,toe,toe,base,right])chips.vertex(pt,face-0x100f0c)
   }
+  chips.part(chipStart, p)
   chips.material = old
 }

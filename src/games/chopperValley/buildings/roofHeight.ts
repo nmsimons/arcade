@@ -1,5 +1,11 @@
 import { buildings, type BuildingId } from './inventory.ts'
 
+// The side wings in models.ts have their own gable, below the main roof.
+export function wingHeight(x: number, centre: number, farmhouse = false) {
+  const half = farmhouse ? 2.75 : 2.8
+  return (farmhouse ? 3.25 : 3.42) + 1.75 * Math.max(0, 1 - Math.abs(x - centre) / half)
+}
+
 // Houses in the two surveys face due north or south, so their roof
 // footprints and pitches can be sampled in the same world axes.
 export function roofHeight(lots: { id: BuildingId; x: number; y: number; z: number }[], x: number, y: number) {

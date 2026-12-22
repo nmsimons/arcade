@@ -1,10 +1,8 @@
-import {passengerAction} from './chopperValley/passenger'
-import { bagAction } from './chopperValley/supplies'
-import { hoseAction } from './chopperValley/hose'
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { Radio } from 'lucide-react'
 import { KeyboardDialog } from './hardVacuum/KeyboardDialog'
 import { fuelHint, powerHint } from './chopperValley/engine'
-import { hoverButton, powerButton } from './chopperValley/bumpers'
+import { actionButton, chartButton, hoverButton, jumpButton, powerButton } from './chopperValley/buttons'
 import { hoverBlocker, initialFlight, dt, step } from './chopperValley/flight'
 import { valleyName as blackwood } from './chopperValley/blackwood'
 import { pads as originalSites } from './chopperValley/valley'
@@ -27,7 +25,6 @@ import { Logbook } from './chopperValley/Logbook'
 import { FLIGHT_PIXEL_SIZES, flightCanvasSizer, storedPixelSize, storePixelSize } from './chopperValley/resolution'
 import { AdaptiveLighting } from './jumping/adaptiveLighting'
 import { instruments, instrumentScale, type HudMessage } from './chopperValley/hud'
-import { nearLine } from './chopperValley/traversal'
 import {
   collectivePosition,
   createInput,
@@ -37,15 +34,18 @@ import {
   truckThrottle,
 } from './chopperValley/input'
 import { rotorSound } from './chopperValley/audio'
-import { atGenerator } from './chopperValley/tether'
 import { practiceSession, workingSession } from './chopperValley/autosave'
-import { atDesk, atHome, type WorkingFlight } from './chopperValley/workingDay'
+import { preview } from './chopperValley/story/book'
+import { visitAngle, visitCaption } from './chopperValley/story/practice'
+import { atDesk, atHome, boardGoal, type WorkingFlight } from './chopperValley/workingDay'
 import { rescueAction } from './chopperValley/rescue'
-import { jobGoal, jobHint, jobSite, jobSites } from './chopperValley/jobs'
-import { balance, fuelBill, money, phaseOfDay, sunlightLost, wakeTime } from './chopperValley/daybook'
+import { incomingMessage, jobGoal, jobHint, jobSite, jobSites, jobVia, routeWind } from './chopperValley/jobs'
+import { balance, currentNotice, fuelBill, money, phaseOfDay, sunlightLost, wakeTime } from './chopperValley/daybook'
 import { lightLevel } from './chopperValley/lights'
 import { ease } from './chopperValley/gait'
 import { JobBoard, type Desk } from './chopperValley/JobBoard'
+import { ConversationPanel } from './chopperValley/ConversationPanel'
+import type { Conversation, TalkInput } from './chopperValley/conversation'
 import './chopperValley/flight.css'
 
 type Menu = 'Flying' | 'Paused' | 'Stopped' | 'Graphics unavailable' | 'Book' | 'Sleeping' | 'Logbook'
@@ -87,6 +87,8 @@ export default function ChopperValleyGame({
   const [engineOff, setEngineOff] = useState(true)
   const [intro, setIntro] = useState(true)
   const [message, setMessage] = useState<HudMessage>()
+  const [conversation, setConversation] = useState<Conversation>()
+  const respond = useRef<(choice: TalkInput) => void>(() => {})
   const [controllerActive, setControllerActive] = useState(false)
   const [settings, setSettings] = useState(() => ({ ...defaults, pixelSize: storedPixelSize() }))
   const [showPixels, setShowPixels] = useState(false)
@@ -96,6 +98,7 @@ export default function ChopperValleyGame({
   const schoolActions = useRef({ open() {}, close() {}, choose: (() => {}) as (id: string) => void })
   const [account, setAccount] = useState('')
   const [task, setTask] = useState('')
+  const [radio, setRadio] = useState('')
   const curtain = useRef<HTMLDivElement>(null)
   const deskActions = useRef<{
     open: (desk: Desk) => void
@@ -147,11 +150,14 @@ export default function ChopperValleyGame({
     }
     let mode: Menu = 'Flying',
       f = createFlight(),
-      rotation = behind(f.pilot.mode !== 'seated' ? f.pilot.yaw : f.yaw),
+      // Editor rehearsals open mid-conversation. Keep both faces visible.
+      rotation = behind(f.pilot.mode !== 'seated' ? f.pilot.yaw : f.yaw) + (f.conversation ? 1.08 : 0),
       acc = 0,
       last = 0,
       frame = 0,
       speedZoom = 0
+    const visiting = import.meta.env.DEV && practice && preview?.resident
+    if (visiting) rotation = visitAngle(practice.flight, rotation)
     let orbit = footCamera(rotation)
     if (working && f.time < wakeTime) rotation = orbit.rotation = orbit.steering = 0
     let overhead = false
@@ -175,8 +181,18 @@ export default function ChopperValleyGame({
     let interact = false,
       vehicle = false,
       faceJump = false,
+      jumpHeld = false,
       actionHeld = false
-    let whistleHeld = false, whistle = false
+    let triggerHeld = false, whistle = false
+    let talk: TalkInput | undefined
+    let showingTalk: Conversation | undefined
+    let leftHeld = false, rightHeld = false, leaving = false
+    respond.current = choice => {
+      if (mode === 'Flying' && f.conversation) {
+        talk = choice
+        hud.focus({ preventScroll: true })
+      }
+    }
     let vehicleHeld = false,
       jobsHeld = false,
       lightHeld = false,
@@ -191,7 +207,7 @@ export default function ChopperValleyGame({
     let displayed: HudMessage | undefined
     let pixelTimer = 0
     let sleepTimer = 0
-    let lastAccount = '', lastTask = ''
+    let lastAccount = '', lastTask = '', lastRadio = ''
     function hidePixels() {
       window.clearTimeout(pixelTimer)
       pixelTimer = 0
@@ -218,7 +234,9 @@ export default function ChopperValleyGame({
       }
     }
     function screen(next: Menu) {
-      if (session && next !== 'Flying' && next !== 'Sleeping') session.save()
+      talk = undefined
+      f.conversation = undefined
+      if (session && next !== 'Flying' && next !== 'Sleeping' && next !== 'Book') session.save()
       resolution.suspend()
       hidePixels()
       mode = next
@@ -296,20 +314,32 @@ export default function ChopperValleyGame({
         fly(true)
       },
     }
+    function signalDispatch(before?: string) {
+      const call = session?.flight.day.transmission
+      if (!call || call === before || !options.current.sound) return
+      // Check-in or accepting a fare can be the player's first input.
+      sound()
+      audio?.radio()
+    }
     function openBook(desk: Desk) {
       if (!session || f.crash || (mode !== 'Flying' && mode !== 'Paused')) return
-      if (desk === 'Job board') waking = false
+      if (desk === 'Job board') {
+        waking = false
+        const before = session.flight.day.transmission
+        session.board('open')
+        signalDispatch(before)
+      } else session.save()
       screen('Book')
       setBook({ desk, flight: session.flight, warning: session.warning })
     }
     deskActions.current = {
       open: openBook,
       track(index) {
-        if (!session) return
-        session.flight.day.selected = index
+        const before = session?.flight.day.transmission
+        if (!session?.board(index)) return
+        signalDispatch(before)
         followJob = true
         destination = jobSite(session.flight)
-        session.save()
         fly(false)
       },
       confirm(desk, recover) {
@@ -351,6 +381,16 @@ export default function ChopperValleyGame({
         return
       }
       if (mode !== 'Flying') return
+      if (f.conversation) {
+        if (e.code === 'Escape' || e.code === 'KeyQ' || e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+          e.preventDefault()
+          talk = e.code === 'ArrowLeft' ? 'previous' : e.code === 'ArrowRight' ? 'next' : 'leave'
+          return
+        }
+      } else if (e.code === 'KeyT' && f.pilot.mode === 'walking') {
+        talk = 'open'
+        return
+      }
       if (e.code === 'Escape' || e.code === 'KeyP') {
         pause()
         return
@@ -369,6 +409,15 @@ export default function ChopperValleyGame({
       if (e.code === 'KeyE') {
         sound()
         interact = true
+      }
+      if (e.code === 'KeyX' && f.pilot.mode === 'walking') {
+        sound()
+        keys.add('actionPress')
+      }
+      if (e.code === 'KeyG' && session && f.pilot.mode === 'walking') keys.add('carryPress')
+      if (e.code === 'KeyZ' && session && !f.conversation && f.pilot.mode === 'walking') {
+        sound()
+        keys.add('dogPress')
       }
       if (e.code === 'KeyC' || e.code.startsWith('Shift')) keys.add(e.code)
       if (f.pilot.mode !== 'seated' && (e.code === 'Space' || e.code === 'KeyQ')) {
@@ -391,6 +440,10 @@ export default function ChopperValleyGame({
       }
     }
     const up = (e: KeyboardEvent) => keys.delete(e.code)
+    function chartHeld(pad?: Gamepad) {
+      const onFoot = f.pilot.mode !== 'seated' && f.pilot.mode !== 'driving'
+      return keys.has('KeyC') || !!pad?.buttons[chartButton(onFoot).index]?.pressed
+    }
     function controller() {
       let pads: Gamepad[] = []
       try {
@@ -406,6 +459,7 @@ export default function ChopperValleyGame({
       const pressed = !!pad?.buttons[9]?.pressed
       if (active !== key) {
         if (active) pause()
+        leaving = false
         active = key
         setControllerActive(!!key)
         armed = false
@@ -427,6 +481,21 @@ export default function ChopperValleyGame({
       const light = !!pad.buttons[13]?.pressed
       if (armed && light && !lightHeld) switchLamp()
       lightHeld = light
+      const left = !!pad.buttons[14]?.pressed
+      const right = !!pad.buttons[15]?.pressed
+      if (armed && left && !leftHeld) {
+        if (f.conversation) talk = 'previous'
+        else if (session && f.pilot.mode === 'walking') keys.add('dogPress')
+      }
+      if (armed && right && !rightHeld && f.pilot.mode === 'walking') talk = f.conversation ? 'next' : 'open'
+      leftHeld = left
+      rightHeld = right
+      // Keep B out of crouch/drop until the dismissing press is released.
+      if (!pad.buttons[1]?.pressed) leaving = false
+      else if (armed && f.conversation && !leaving) {
+        leaving = true
+        talk = 'leave'
+      }
       const bumper = !!pad.buttons[hoverButton.index]?.pressed
       if (armed && bumper && !hoverHeld) requestHover()
       hoverHeld = bumper
@@ -435,38 +504,31 @@ export default function ChopperValleyGame({
       overheadHeld = viewButton
       const door = !!pad.buttons[3]?.pressed
       if (armed && door && !vehicleHeld) {
-        if (pad.buttons[2]?.pressed || keys.has('KeyC')) cyclePad()
+        if (chartHeld(pad)) cyclePad()
         else vehicle = true
       }
       vehicleHeld = door
       const trigger = !!pad.buttons[7]?.pressed
-      if (armed && trigger && !whistleHeld && rescueAction(f)==='Whistle') whistle=true
-      whistleHeld=trigger
-      // Keep a held grab from becoming a jump halfway up a ladder.
-      const action = !!pad.buttons[0]?.pressed
-      if (armed && action && !actionHeld && f.pilot.mode === 'seated' && f.cargo?.line) keys.add('releaseCargo')
-      if (!action) faceJump = false
-      if (armed && action && !actionHeld && f.pilot.mode === 'walking') {
-        const p = f.pilot
-        const help=session && rescueAction(f)
-        if (
-          f.hose.transfer ||
-          (session && atDesk(f)) ||
-          f.hose.place !== 'pump' ||
-          hoseAction(f) ||
-          f.kit.transfer ||
-          atGenerator(f) ||
-          bagAction(f) ||
-          passengerAction(f) ||
-          (help && help!=='Whistle') ||
-          (p.travel.mode === 'ground' && (!region || training) && !pad.buttons[1]?.pressed && !keys.has('KeyQ') && nearLine(p))
-        ) interact = true
-        else {
+      if (armed && trigger && !triggerHeld && session && f.pilot.mode === 'walking') {
+        if (rescueAction(f) === 'Whistle') whistle = true
+        else keys.add('carryPress')
+      }
+      triggerHeld = trigger
+      const action = !!pad.buttons[actionButton.index]?.pressed
+      if (armed && action && !actionHeld && f.pilot.mode === 'walking') keys.add('actionPress')
+      actionHeld = action
+      // Only a press that began on foot can extend a jump. Keep short taps
+      // across polls between physics steps, even beside an interaction.
+      const jump = !!pad.buttons[jumpButton.index]?.pressed
+      if (!jump || f.pilot.mode !== 'walking') faceJump = false
+      if (armed && jump && !jumpHeld) {
+        if (f.pilot.mode === 'seated' && f.cargo?.line) keys.add('releaseCargo')
+        if (f.pilot.mode === 'walking') {
           faceJump = true
           keys.add('jumpPress')
         }
       }
-      actionHeld = action
+      jumpHeld = jump
       return armed ? pad : undefined
     }
     function graphics() {
@@ -496,7 +558,8 @@ export default function ChopperValleyGame({
       if (!renderer) return
       const pad = controller()
       const refuel = f.pilot.mode === 'seated' && (keys.has('KeyF') || !!pad?.buttons[1]?.pressed)
-      const { wide, wind, passengers, sound: enabled } = options.current
+      const { wide, wind: ambient, passengers, sound: enabled } = options.current
+      const wind = session ? routeWind(session.flight, ambient) : ambient
       const w = window.innerWidth,
         h = window.innerHeight
       if (!w || !h) return
@@ -545,7 +608,17 @@ export default function ChopperValleyGame({
           const looking = !!input.look && f.pilot.mode === 'walking' && f.pilot.travel.mode === 'ground' && !f.kit.transfer && !f.hose.transfer
           const inspecting = looking || !!orbit.eye
           const walk = outside ? onFoot(keys, inspecting ? orbit.rotation : orbit, pad, f.pilot.travel.mode) : undefined
-          if (!audio && pad && (power || vehicle || interact || whistle || walk?.x || walk?.y || input.lever || input.collectiveTarget)) sound()
+          if (walk && leaving) walk.drop = false
+          // A hidden reply must never be chosen while reading the chart.
+          const readingChart = f.pilot.mode === 'walking' && chartHeld(pad)
+          const action = keys.delete('actionPress') && !readingChart
+          const carry = keys.delete('carryPress') && !readingChart && !inspecting && !f.conversation
+          const callDaisy = keys.delete('dogPress') && !readingChart && !inspecting && !f.conversation
+          if (readingChart) {
+            interact = false
+            talk = undefined
+          }
+          if (!audio && pad && (power || vehicle || interact || action || callDaisy || whistle || walk?.x || walk?.y || input.lever || input.collectiveTarget)) sound()
           if (walk && inTruck) Object.assign(walk, { across: truckSteer(keys, pad), throttle: truckThrottle(keys, pad) })
           if (walk && keys.delete('dropPress')) walk.drop = true
           if (walk && (keys.delete('jumpPress') || (pad && faceJump))) walk.jump = true
@@ -555,14 +628,17 @@ export default function ChopperValleyGame({
             faceJump = false
             keys.delete('Space')
           }
-          const controls = { ...input, releaseCargo: keys.delete('releaseCargo'), walk, interact, whistle, vehicle, toggleHover, toggleLight: keys.delete('lightPress'), inspecting, power }
+          const controls = { ...input, releaseCargo: keys.delete('releaseCargo'), walk, interact, action, callDaisy, carry, talk, whistle, vehicle, toggleHover, toggleLight: keys.delete('lightPress'), inspecting, power }
+          talk = undefined
           if (session) {
-            const desk = interact && atDesk(f)
+            const desk = !f.conversation && (interact || action) && atDesk(f, waking)
             if (desk) {
               openBook(desk === 'bed' ? 'Turn in' : 'Job board')
               break
             }
-            session.tick(controls, wind)
+            const before = session.flight.day.transmission
+            session.tick(controls, ambient)
+            signalDispatch(before)
             if (f.crash && (f.stopped || f.time - f.crash.start > 2.8)) {
               session.restart()
               fly(true)
@@ -600,7 +676,7 @@ export default function ChopperValleyGame({
               armed = false
             }
           }
-          if (walk) orbitPilot(orbit, f, walk, options.current.follow, dt, looking, options.current.steep)
+          if (walk) orbitPilot(orbit, f, walk, options.current.follow && !f.conversation, dt, looking, options.current.steep)
           if (f.pilot.mode !== 'seated') {
             overhead = false
             if (look.view.tilt || look.view.close) look.step(undefined, dt, { leaving: true })
@@ -650,10 +726,10 @@ export default function ChopperValleyGame({
         (!f.touchdown || f.time - f.touchdown > 2.5 || (stage !== 'running' && stage !== 'stopping'))
           ? powerHint(f, !!active)
           : ''
-      const desk = session && atDesk(f)
+      const desk = session && atDesk(f, waking)
       if (waking && (!atHome(f) || desk === 'board')) waking = false
       const deskHint = desk && !(desk === 'bed' && waking) ?
-        (active ? 'A / ×' : 'E') + (desk === 'bed' ? '  Turn in' : '  Job board') : ''
+        (active ? actionButton.label : 'E') + (desk === 'bed' ? '  Turn in' : '  Job board') : ''
       const hint =
         mode !== 'Flying'
           ? ''
@@ -666,7 +742,7 @@ export default function ChopperValleyGame({
                   ? 'Auto-hover · Settling'
                   : (active ? 'Y / △' : 'E') + '  Rappel · 25 m line'
                 : waiting)
-      const chart = mode === 'Flying' && (keys.has('KeyC') || !!pad?.buttons[2]?.pressed)
+      const chart = mode === 'Flying' && chartHeld(pad)
       const pickup = !f.autoHover && waiting && pad ? collectivePosition(pad.buttons[7]?.value ?? 0) : undefined
       if (session && followJob) destination = jobSite(session.flight)
       const lesson = school?.target()
@@ -676,13 +752,14 @@ export default function ChopperValleyGame({
       }
       const target = refuel && !f.grounded ? 0 : destination
       const mark = !refuel && target < 0 ? lesson : undefined
-      const goal = chart || refuel || f.crash || f.stopped ? undefined :
-        session && followJob ? jobGoal(session.flight, landingSites[target]) :
+      const via = session && followJob && !refuel ? jobVia(session.flight) : undefined
+      const goal = chart || refuel || f.conversation || f.crash || f.stopped ? undefined :
+        session && followJob ? boardGoal(session.flight) ?? jobGoal(session.flight, landingSites[target], via) :
         mark?.onFoot || f.pilot.mode === 'seated' ? mark : undefined
       if (flightRendering?.paused) {
         flightRendering.pending = () => renderer?.draw(f, view, wind, resolution.reduced, goal)
       } else renderer.draw(f, view, wind, resolution.reduced, goal)
-      const next = instruments(c, f, view, passengers, hint, target, chart, pickup, !!active, region, !!pixelTimer, mark)
+      const next = instruments(c, f, view, passengers, hint, target, chart, pickup, !!active, region, !!pixelTimer, mark, via)
       if (school) {
         const guide = chart ? undefined : school.guidance(!!active)
         if (guide?.heading !== lastCoach?.heading || guide?.prompt !== lastCoach?.prompt || guide?.progress !== lastCoach?.progress)
@@ -696,6 +773,8 @@ export default function ChopperValleyGame({
         hud.dataset.z = f.z.toFixed(2)
       }
       // Most frames repeat the same prompt. Only update React when its content changes.
+      const speaking = chart ? undefined : f.conversation
+      if (speaking !== showingTalk) setConversation(showingTalk = speaking)
       if (
         next?.text !== displayed?.text ||
         next?.tone !== displayed?.tone ||
@@ -711,19 +790,28 @@ export default function ChopperValleyGame({
       }
       if (session) {
         const { day } = session.flight
+        hud.dataset.carry = f.carry?.move?.kind ?? (f.carry ? 'carrying' : 'none')
         const phase = phaseOfDay(day, f.time)
+        const notice = currentNotice(day, f.time)
+        const call = day.jobs.find(job => job.offer === 'radio' && job.id === day.transmission)
+          ?? day.jobs.find(job => job.offer === 'radio')
+        const incoming = call && !f.crash && !chart ? incomingMessage(call) : ''
         const account = (practice?'Practice · ':'')+'Day ' + day.morning.number + ' · ' + phase + ' · ' + money(balance(day), true)
-        const task = (f.time<7 && session.warning) || (f.crash ? '' :
+          + (wind >= 0.5 ? ' · W ' + Math.round(wind) + ' m/s' : '')
+        const task = (f.time<7 && session.warning) || (visiting && !f.crash && visitCaption(session.flight,visiting.id)) || (f.crash ? '' :
           day.dream && f.time < 5 ? 'Just a bad dream. It’s morning again.' :
-          day.until > f.time ? day.notice :
+          notice ? notice :
           day.record.advisory ? day.record.advisory :
-          waking || (atHome(f) && day.dusk !== null) ? '' :
+          f.time < wakeTime || (atHome(f) && day.dusk !== null) ? '' :
           f.engine.refuelling ? 'Fuel today · ' + money(fuelBill(day), true) :
           day.dusk !== null ? 'Off duty · Sleep at your cabin southwest of Dispatch' :
           day.finished != null ? 'Last job done · Head home to Riverside' :
+          day.selected < 0 ? call ? '' : day.checkedIn !== undefined && day.jobs.every(j => j.paid || j.offer === 'standby')
+            ? 'On standby · Listen for dispatch' : 'Check the job board · ' + (active ? 'D-pad ↑' : 'J') :
           jobHint(session.flight, day.jobs[day.selected]))
         if (account !== lastAccount) setAccount(lastAccount = account)
         if (task !== lastTask) setTask(lastTask = task)
+        if (incoming !== lastRadio) setRadio(lastRadio = incoming)
         hud.dataset.day = String(day.morning.number)
         hud.dataset.phase = phase
         hud.dataset.cash = String(balance(day))
@@ -826,6 +914,7 @@ export default function ChopperValleyGame({
       canvas.removeEventListener('webglcontextrestored', graphics)
     }
   }, [region, landingSites, start, change, training, footStart, working])
+  const mapButton = chartButton(onFootMode && !driving)
   const paused = menu === 'Paused',
     error = menu === 'Graphics unavailable'
   return (
@@ -844,7 +933,7 @@ export default function ChopperValleyGame({
           ) : (
             training ? 'Finch' : valleyName
           )}
-          {settings.wind > 0 && ' · W 4 m/s'}
+          {!working && settings.wind > 0 && ' · W 4 m/s'}
           {settings.passengers > 0 && ' · Ballast'}
         </div>
         {menu === 'Flying' && (
@@ -853,7 +942,7 @@ export default function ChopperValleyGame({
               {controllerActive ? '↑' : 'J'} · Logbook
             </button>}
             {working && <button aria-keyshortcuts="J" onClick={() => deskActions.current.open('Job board')}>
-              {controllerActive ? '↑' : 'J'} · Jobs
+              {controllerActive ? '↑' : 'J'} · {radio ? 'Radio' : 'Jobs'}
             </button>}
             {lamp !== 'hidden' && <button aria-keyshortcuts="L" aria-pressed={lamp === 'on'}
               title={driving ? 'Headlights' : 'Searchlight · Requires engine power'} onClick={() => {
@@ -884,8 +973,21 @@ export default function ChopperValleyGame({
         <strong>{coach.heading}</strong>{coach.prompt}
         {coach.progress > 0 && <i style={{ width: coach.progress + '%' }} />}
       </output>}
-      {working && menu === 'Flying' && task && <output className="valley-task">{task}</output>}
-      {menu === 'Flying' && (message || showPixels || (intro && !onFootMode)) && (
+      {conversation && menu === 'Flying' && (
+        <ConversationPanel talk={conversation} controller={controllerActive} respond={choice => respond.current(choice)} />
+      )}
+      {working && menu === 'Flying' && (task || radio) && !conversation && (
+        <output className="valley-task">
+          {task}
+          {radio && (
+            <span className="valley-radio" role="status">
+              <Radio size={16} /> <span>{radio}</span>
+              <kbd>{controllerActive ? 'D-pad ↑' : 'J'} · Radio</kbd>
+            </span>
+          )}
+        </output>
+      )}
+      {!conversation && menu === 'Flying' && (message || showPixels || (intro && !onFootMode)) && (
         <div className="chopper-valley-tip" data-tone={message?.tone}>
           {message ? (
             <>
@@ -979,7 +1081,7 @@ export default function ChopperValleyGame({
                           <dd>D-pad down · L · Pickup headlights or helicopter searchlight with engine power</dd>
                         </>}
                         <dt>Fuel</dt>
-                        <dd>Hold B / ○ or F to find {landingSites[0].name}. Stop the rotors, then use A / × or E at the pump and filler.</dd>
+                        <dd>Hold B / ○ or F to find {landingSites[0].name}. Stop the rotors, then use {actionButton.label} or E at the pump and filler.</dd>
                         <dt>Autorotation</dt>
                         <dd>Hold {powerButton.label} or I for 2 s in flight to cut fuel. Release early to cancel.</dd>
                         <dt>Lift</dt>
@@ -1000,23 +1102,29 @@ export default function ChopperValleyGame({
                         <dd>{hoverButton.label} · H</dd>
                         <dt>Door</dt>
                         <dd>Y / △ · E to enter or exit</dd>
-                        {working && <><dt>Tether</dt><dd>Attach on foot with A / × or E · Release in flight with A / × or Q</dd></>}
+                        {region?.aircraft?.rearSeats !== false && <><dt>Rear door</dt><dd>{actionButton.label} · X to open or close</dd></>}
+                        {working && <><dt>Tether</dt><dd>Attach on foot with {actionButton.label} or E · Release in flight with A / × or Q</dd></>}
                         <dt>Rappel</dt>
                         <dd>Y / △ · E · Left stick ↕ or S / W</dd>
                         <dt>Move</dt>
                         <dd>Left stick · WASD + Shift</dd>
+                        <dt>Action</dt>
+                        <dd>{actionButton.label} · E · Use, carry, talk or help</dd>
+                        {working && <><dt>Call Daisy out</dt><dd>D-pad ← or Z beside a front door · She hops out on her own at Riverside</dd></>}
+                        {working && <><dt>Carry patient</dt><dd>RT / R2 or G to lift or set down · {actionButton.label} or E at a rear door</dd></>}
+                        {!region && <><dt>Conversation</dt><dd>← → Choose · X / E Ask · B / Q Leave · D-pad → or T to talk beside another action</dd></>}
                         <dt>Jump / vault</dt>
-                        <dd>A / × · Space · Hold for height</dd>
+                        <dd>{jumpButton.label} · Space · Hold for height</dd>
                         <dt>Climb</dt>
-                        <dd>A / × · E then ↑ ↓ · B / Q to drop</dd>
+                        <dd>{actionButton.label} or E to grab · ↑ ↓ to climb · B / Q to drop</dd>
                         <dt>{onFootMode ? 'Look' : 'Overhead'}</dt>
                         <dd>{onFootMode ? 'Right stick · Hold LT / L2 for first person' : 'R3 · O'}</dd>
                       </>
                     )}
                     <dt>Pad</dt>
-                    <dd>Hold X, tap Y · M</dd>
+                    <dd>Hold {mapButton.short}, tap Y · M</dd>
                     <dt>Map</dt>
-                    <dd>Hold X / □ · C</dd>
+                    <dd>Hold {mapButton.label} · C</dd>
                   </dl>
                   {driving ? (
                     <p>Carry the medical bag to the tailgate to stow it.</p>

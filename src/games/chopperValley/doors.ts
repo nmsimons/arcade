@@ -245,12 +245,13 @@ export const slideOffset = (open: number, depth = 0.127) => depth * Math.min(1, 
 
 // A coach entrance or paired rear doors form one aperture. All the
 // unrelated leaves, even on the same side, stay latched.
-export function drawDoors(m: Mesh, model: DoorModel, open: number, index = 0, other = -1, otherOpen = 0) {
+export function drawDoors(m: Mesh, model: DoorModel, open: number | readonly number[], index = 0, other = -1, otherOpen = 0) {
   const place = m.transform
   const pair = model.leaves[index]?.motion === 'reverse'
   for (let i = 0; i < model.leaves.length; i++) {
     const { face, start, end, outside, bottom, top, motion, panel } = model.leaves[i]
-    const t = i === index || (pair && i === index + 1) ? open : i === other ? otherOpen : 0
+    const t = typeof open !== 'number' ? open[i] ?? 0 :
+      i === index || (pair && i === index + 1) ? open : i === other ? otherOpen : 0
     const angle = t * (motion === 'lift' ? 1.71 : motion === 'drop' ? Math.PI / 2 : pair ? 1.57 : hingeSweep)
     const c = Math.cos(angle),
       s = Math.sin(angle)

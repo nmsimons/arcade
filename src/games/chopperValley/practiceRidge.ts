@@ -75,6 +75,7 @@ export function ridgeHeight(x: number, y: number) {
 }
 
 export function scrambleRidge(m: Mesh) {
+  const start = m.data.length
   m.material = 8
   for (const { a, b, c, color } of faces) {
     m.vertex(a, color)
@@ -98,4 +99,5 @@ export function scrambleRidge(m: Mesh) {
     m.sheet(ridge.x + side * 1.526 - 0.067, ridge.y - 0.312, ridge.h + 0.012, 0.134, 0.624, 0xffa21a)
   }
   m.material = 0
+  m.part(start, ridge)
 }

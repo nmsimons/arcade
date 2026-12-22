@@ -1,4 +1,5 @@
 import { bodyMotion, ease, soleFrame, stepRise } from './gait.ts'
+import type { Injury } from './injury.ts'
 import { nearPaving, pavementHeight } from './roadSurface.ts'
 import { walkingHeight, ground, soilUnder, onBank, coverHeight } from './valley.ts'
 
@@ -48,6 +49,7 @@ export const footwork = () => ({
   gradeY: 0,
   terrain: false,
   feet: [sole(-1), sole(1)],
+  injury: undefined as Injury | undefined,
   phase: 0,
   speed: 0,
   blend: 0,
@@ -947,7 +949,8 @@ export function stride(
   const demand = p.turn ? p.turn.effort * ease((p.turn.duration - p.turn.time) / 0.148) : 0
   p.cutLoad += (demand - p.cutLoad) * (1 - Math.exp(-dt / (demand > p.cutLoad ? 0.063 : 0.081)))
   const cut = ease((p.cutLoad - 0.036) / 0.92) * (1 - hill)
-  p.blend = Math.max(ease((v - 1.45) / 1.62), 0.63 * cut)
+  const limp = p.injury?.kind === 'leg' ? p.injury.side : 0
+  p.blend = limp ? 0 : Math.max(ease((v - 1.45) / 1.62), 0.63 * cut)
   p.effort = Math.max(ease(v / 1.24), ease(cut / 0.73))
   const run = p.blend
   const recovering = p.feet[0].recovery || p.feet[1].recovery
@@ -963,6 +966,11 @@ export function stride(
     1.37 * run +
     0.13 * sprint +
     (recovering ? 1.25 * (1 - run) : 0)
+  // Offset the right strike in a two-step cycle. Delay it for a sore
+  // right leg, advance it for a sore left. Keep the full stride short
+  // enough for the supporting boot to stay planted until the transfer.
+  const delay = 0.22 * limp
+  if (limp) cadence = Math.max(cadence, v / 0.61)
   const sideStep = Math.abs(p.vy * Math.cos(p.yaw) - p.vx * Math.sin(p.yaw))
   if (brace)
     cadence += brace * Math.max(0, 2.1 + 1.92 * ease(sideStep / 1.4) + 0.72 * ease(v / 1.9) - cadence)
@@ -989,14 +997,21 @@ export function stride(
     if (settling) {
       // Finish a settling step on restart. Otherwise its old cycle
       // can leave both feet airborne for the whole first stride.
-      p.phase = (settling.side < 0 ? 2 : 1) - (tread ? 0.51 : 0.21)
+      p.phase = (settling.side < 0 ? 2 : 1 + delay) - (tread ? 0.51 : 0.21)
     } else if (p.phase === 0 && p.feet.every((b) => !b.start)) {
-      p.phase = 0.2
+      // Start halfway through support on the good leg. From standing
+      // the feet are together, so the first swing covers half a stride.
+      if (limp) {
+        p.phase = (limp < 0 ? 2 : 1 + delay) - 0.6
+        const sore = p.feet[limp < 0 ? 0 : 1]
+        liftFromHere(sore)
+        sore.startAge = 1.4
+      } else p.phase = 0.2
     }
   }
   const previousPhase = p.phase
   if (planting) {
-    const strike = t.side < 0 ? 1 : 0
+    const strike = t.side < 0 ? 1 + delay : 0
     const distance = (strike - t.phase + 2) % 2
     p.phase =
       t.time >= t.transfer
@@ -1022,7 +1037,7 @@ export function stride(
   if (planting) return turnStep(p, t, wall, near)
   if (v < 0.02) return settle(p, dt, mark)
   for (const foot of p.feet) {
-    const offset = foot.side > 0 ? 1 : 0
+    const offset = foot.side > 0 ? 1 - delay : 0
     const age = (p.phase + offset) % 2
     // A heel strike is the instant that boot's cycle wraps. Even a
     // near-exact step must finish before the next stance starts.
@@ -1034,8 +1049,9 @@ export function stride(
     // The pelvis passes over the forefoot sooner as speed builds.
     // Release on the toe before the rear knee straightens and locks.
     const push = tread
-      ? 1
+      ? 1 - foot.side * delay
       : 1.15 -
+        foot.side * delay -
         (0.43 * run + 0.205 * sprint + (0.27 - 0.115 * fast) * fast + hill * (0.16 - 0.08 * run)) *
           (1 - brace) -
         0.15 * brace
@@ -1087,6 +1103,7 @@ export function stride(
         foot.side,
         (contact +
           0.46 -
+          0.3 * foot.side * delay -
           0.09 * ease((foot.startAge - 1.5) / 0.18) -
           0.176 * run -
           0.085 * sprint -
@@ -1325,6 +1342,18 @@ export function pilotPose(p: Walker) {
     hipPitch,
     pitch,
   }
+  const limp = p.injury?.kind === 'leg' ? p.injury.side : 0
+  if (limp) {
+    // Sink briefly on the injured side, then settle over the sound
+    // leg. At rest keep the sore knee bent with just the toe down.
+    const dip = walk * ease(-limp * Math.sin(cycle - limp * 0.28))
+    gait.height -= 0.105 * dip + 0.032 * rest
+    gait.shift -= limp * (0.04 + 0.045 * rest)
+    action.lean += 0.07 * walk + 0.12 * dip
+    action.bank -= limp * (0.13 * dip + 0.08 * rest)
+    action.swing *= 0.48
+    action.spread += 0.11 * walk
+  }
   // The knees must clear one another as the hips turn across two
   // planted boots, including the first step after a turning jump.
   const [left, right] = p.feet
@@ -1332,6 +1361,7 @@ export function pilotPose(p: Walker) {
   const room = (right.y - left.y) * c - (right.x - left.x) * s
   const folded = ease((0.145 - room) / 0.184)
   return {
+    injury: p.injury,
     gait,
     duck: 0,
     reach: 0,
@@ -1354,7 +1384,7 @@ export function pilotPose(p: Walker) {
         x: c * dx + s * dy,
         y: c * dy - s * dx,
         yaw: f.yaw - p.yaw,
-        pitch: f.pitch + edge * (pitch - f.pitch),
+        pitch: f.pitch + edge * (pitch - f.pitch) - (side === limp ? 0.42 * rest * (1 - edge) : 0),
         slope: f.slope,
         camber: f.camber,
         lift: f.lift,

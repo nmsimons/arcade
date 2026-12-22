@@ -38,6 +38,7 @@ export function cabin(p: Layout, pilot: boolean) {
   put('windowSeat', 1.864, 3.504, 2, cloth)
   put('stove', -2.363, -0.441, 3)
   put('firewood', -2.538, 0.376, 3)
+  if (pilot) rug(-0.975, 0.185, 0.965, 1.47, teal)
   put(pilot || captain ? 'pegs' : 'books', -2.53, 1.774, 3, cloth)
   put('sofa', -1.765, 3.323, 2, captain ? blue : pine)
   put('lowTable', -1.574, 1.99, 0, cloth)

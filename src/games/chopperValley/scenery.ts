@@ -34,6 +34,7 @@ export function stone(
   rand: () => number,
 ) {
   m.material = 0
+  const start = m.data.length
   const rim: Point[] = [],
     foot: Point[] = []
   const tilt = rand() * 0.24,
@@ -53,6 +54,7 @@ export function stone(
     m.vertex(rim[j], color)
     m.vertex([x, y, z + h * 1.12], color)
   }
+  if (h > 0.5) m.part(start)
 }
 
 export function tussock(m: Mesh, x: number, y: number, r: number, rand: () => number) {
@@ -329,9 +331,11 @@ export function station(cell: Cell) {
       const u = x + i * dx,
         v = y + i * dy,
         m = cell(u, v)
+      const start = m.data.length
       m.material = 0
       m.box(u - 0.075, v - 0.075, 0, 0.15, 0.15, 1 + random() * 0.12, 0x76553a)
       if (i < n) for (const z of [0.38, 0.84]) m.box(u, v, z, dx || 0.054, dy || 0.054, 0.08, 0x856342)
+      m.part(start)
       if (random() < 0.7) tussock(m, u + 0.3, v, 0.4, random)
     }
   }

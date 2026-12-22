@@ -287,7 +287,7 @@ function highCourse(m: Mesh) {
   m.box(climbingWall.x - climbingWall.w, 19.22, 0.021, 2 * climbingWall.w, 2.93, 0.041, 0x357c80)
   for (const u of starts) m.sheet(climbingWall.x - u - 0.3, 19.46, 0.076, 0.6, 0.097, cream)
   m.material = 8
-  for (const b of supports) platform(m, b)
+  for (const b of supports) m.object(() => platform(m, b))
   const a = span.x - span.w,
     b = span.y - span.d
   m.box(a, b, span.h - 0.23, 2 * span.w, 2 * span.d, 0.156, gold)
@@ -315,7 +315,7 @@ function highCourse(m: Mesh) {
     m.box(x - 0.046, y - 0.154, top - 0.041, 0.092, 0.308, 0.383, cream)
   }
   m.tube([swingPosts[0].x, swingPosts[0].y, 8.62], [swingPosts[1].x, swingPosts[1].y, 8.62], 0.101, steel, 6)
-  climbingPanel(m)
+  m.object(() => climbingPanel(m))
 }
 
 export function practiceYard(cell: Cell) {
@@ -323,9 +323,9 @@ export function practiceYard(cell: Cell) {
   m.material = 0
   apron(m)
   m.material = 8
-  for (const b of timber) platform(m, b)
-  lookout(m)
-  crags.forEach((b, i) => rock(m, b, i))
+  for (const b of timber) m.object(() => platform(m, b))
+  m.object(() => lookout(m))
+  crags.forEach((b, i) => m.object(() => rock(m, b, i)))
   highCourse(cell(span.x, span.y))
   scrambleRidge(cell(ridge.x, ridge.y))
   m.material = 0

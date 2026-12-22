@@ -34,6 +34,7 @@ export function bridgeSurface(a: number, b: number, fromZ: number, z: number) {
 export function suspension(cell: Cell) {
   const m = cell(x,y)
   const material = m.material
+  const start = m.data.length
   const wood = 0x885436, cap = 0xd7954b, steel = 0x48585d, rope = 0x685e51
   m.material = 8
   for (let i = -half*2; i < half*2; i++) {
@@ -48,7 +49,9 @@ export function suspension(cell: Cell) {
       m.quad([p,u,l],[p,v,r],[p,v,r-.12],[p,u,l-.12],wood)
     }
   }
+  m.part(start, footbridge)
   for(const s of [-1,1]) {
+    const ropes = m.data.length
     const p = x+w*s
     for(let n=-half;n<half;n+=2) {
       const end = n+2
@@ -59,6 +62,8 @@ export function suspension(cell: Cell) {
       ])m.tube([p,y+n,z1],[p,y+end,z2],r,color,5)
       if(n>-half)m.tube([p,y+n,joint(n)-.17],[p,y+n,cable(n)],.032,steel,4)
     }
+    m.part(ropes, footbridge)
+    const portal = m.data.length
     const v = y+s*half
     m.box(x-w-.26,v-.19,h+3.89,2*w+.52,.38,.34,wood)
     for (const side of [-1,1]) {
@@ -70,6 +75,7 @@ export function suspension(cell: Cell) {
       m.tube([u,v,h+4.33],[u+side*1.84,v+s*5.1,h+.16],.067,steel,5)
       m.box(u+side*1.84-.28,v+s*5.1-.28,h-.9,.56,.56,1.23,0x847b69)
     }
+    m.part(portal)
   }
   m.material = material
 }

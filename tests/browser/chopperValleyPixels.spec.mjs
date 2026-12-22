@@ -63,6 +63,7 @@ test('live pixel cycling and the pause menu share a saved choice without changin
 })
 
 test('the world scales in whole device pixels and the instruments retain their own resolution', async ({ page }) => {
+  await installFlightClock(page)
   await page.setViewportSize({ width: 1140, height: 680 })
   await page.goto('/chopper-valley/riverside')
   const world = page.locator('.chopper-valley-world')
@@ -102,8 +103,11 @@ test('the world scales in whole device pixels and the instruments retain their o
     await expect(hud).toHaveJSProperty('height', Math.round(541 * density))
     expect(await world.boundingBox()).toEqual(await hud.boundingBox())
   }
+  // Hold the short-lived notice while a software renderer presents the frame.
+  await pauseFlight(page)
   await page.keyboard.press('p')
   await page.keyboard.press('v')
+  await page.clock.runFor(32)
   await expect(page.locator('.chopper-valley output')).toHaveText('Pixel size · Auto (4×)')
 })
 

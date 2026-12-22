@@ -1,7 +1,9 @@
 import { test, expect } from './helpers/test.mjs'
 
+// Horizon views draw the full valley on the hosted software renderer.
+test.describe.configure({ timeout: 90_000 })
+
 test('the foreground ridge covers the frame without hiding the aircraft during an orbit', async ({ page }) => {
-  test.setTimeout(90000)
   await page.route('**/ridge-test', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<canvas width="960" height="540"></canvas>' }),
   )

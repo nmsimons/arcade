@@ -199,6 +199,7 @@ test('X opens and closes the rear door while Robin is still on the ledge', async
 test('at Robin’s ledge A jumps, X rigs the rescue and the stick brakes both lines', async ({
   page,
 }) => {
+  test.setTimeout(90_000)
   const { stick, hud, read } = await practise(page, 'cliff')
   await expect(hud).toHaveAttribute('data-day', '10')
   await stick(0, -0.78, 1140)

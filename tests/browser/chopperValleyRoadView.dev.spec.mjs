@@ -33,7 +33,7 @@ for (const wide of [false, true]) {
 }
 
 async function checkViews(page, positions, wide) {
-  test.setTimeout(90000)
+  test.setTimeout(240_000)
   await page.route('**/road-view', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<canvas width="570" height="340"></canvas>' }),
   )
@@ -98,11 +98,12 @@ async function checkViews(page, positions, wide) {
       // the shed before testing visibility. Both now start fully solid.
       if (foreground) {
         const roof = pixels.slice()
-        for (const time of [0, 0, 0.35, 0.4, 0.45]) {
+        const frames = [0, 0, 0.35, 0.4, 0.45]
+        for (const [index, time] of frames.entries()) {
           await new Promise(requestAnimationFrame)
           scene.time = time
           renderer.draw(scene, v)
-          gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+          if (index === frames.length - 1) gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
         }
         let revealed = 0, red = 0
         for (let i = 0; i < pixels.length; i += 4) {

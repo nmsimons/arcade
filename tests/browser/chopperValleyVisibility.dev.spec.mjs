@@ -316,6 +316,7 @@ test('a visible head under rotor wash and a clear upper cabin keep the foregroun
 })
 
 test('the hospital seen from behind hides its cutaway until the pilot crosses the sill', async ({ page }) => {
+  test.setTimeout(90_000)
   await page.route('**/hospital-sill', route =>
     route.fulfill({ contentType: 'text/html', body: '<canvas width="570" height="340"></canvas>' }))
   await page.goto('/hospital-sill')
@@ -345,11 +346,12 @@ test('the hospital seen from behind hides its cutaway until the pilot crosses th
       f.rooms.update(f, .1)
       const { data } = f.rooms.cut.mesh
       for (let i = 3; i < data.length; i += 5) data[i] = 0xff00ff
-      for (const delta of [.05, .1, .35, .1]) {
+      const frames = [.05, .1, .35, .1]
+      for (const [index, delta] of frames.entries()) {
         f.time += delta
         const v = framing(f, 0, 1140, 680, false, false, Math.PI - lot.turn, -.13)
         renderer.draw(f, v)
-        gl.readPixels(0, 0, 570, 340, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+        if (index === frames.length - 1) gl.readPixels(0, 0, 570, 340, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
         await new Promise(requestAnimationFrame)
       }
       let count = 0
@@ -367,6 +369,7 @@ test('the hospital seen from behind hides its cutaway until the pilot crosses th
 })
 
 test('front and rear awnings fade with their buildings on both sides of the sill', async ({ page }) => {
+  test.setTimeout(90_000)
   await page.route('**/awning-review', route =>
     route.fulfill({ contentType: 'text/html', body: '<canvas width="480" height="288"></canvas>' }))
   await page.goto('/awning-review')

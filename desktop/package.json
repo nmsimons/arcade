@@ -14,6 +14,11 @@
   },
   "devDependencies": {
     "@electron/packager": "20.3.0",
-    "electron": "42.11.18"
+    "electron": "42.11.18",
+    "plist": "file:./plist-compat",
+    "plist-modern": "npm:plist@5.2.2"
+  },
+  "overrides": {
+    "plist": "$plist"
   }
 }

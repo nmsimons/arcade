@@ -19,5 +19,5 @@ await packager({
   appBundleId: 'com.dreamlarge.arcade',
   appCategoryType: 'public.app-category.games',
   ...macSigningOptions(target.platform),
-  ignore: [/^\/out(?:\/|$)/, /^\/package(?:-lock\.json|\.mjs)$/, /^\/(?:packaging|windows-archive)\.mjs$/],
+  ignore: [/^\/plist-compat(?:\/|$)/, /^\/out(?:\/|$)/, /^\/package(?:-lock\.json|\.mjs)$/, /^\/(?:packaging|windows-archive)\.mjs$/],
 })

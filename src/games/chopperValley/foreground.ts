@@ -106,8 +106,10 @@ export type StaticPart = ReturnType<typeof staticParts>[number]
 export function subject(f: Flight) {
   const p = f.pilot
   if (p.mode === 'seated' || ((p.mode === 'entering' || p.mode === 'exiting') && p.focus < 0.4)) return 'seated'
-  if (p.mode === 'driving' || ((p.mode === 'mounting' || p.mode === 'dismounting') && f.truck.blend > 0.6))
-    return 'driving'
+  // The passenger view swings around the bonnet as soon as the pilot
+  // steps up. From there the windscreen belongs in the shot.
+  const stepping = p.mode === 'mounting' || p.mode === 'dismounting'
+  if (p.mode === 'driving' || (stepping && f.truck.blend > (f.truck.shotgun ? 0.12 : 0.6))) return 'driving'
   return 'walking'
 }
 

@@ -39,7 +39,7 @@ import {
   truckThrottle,
 } from './chopperValley/input'
 import { rotorSound } from './chopperValley/audio'
-import { practiceSession, workingSession } from './chopperValley/autosave'
+import { practiceSession, saveKey, workingSession, type SaveProblem } from './chopperValley/autosave'
 import { preview } from './chopperValley/story/book'
 import { visitAngle, visitCaption } from './chopperValley/story/practice'
 import { atDesk, atHome, boardGoal, type WorkingFlight } from './chopperValley/workingDay'
@@ -53,7 +53,7 @@ import { JobBoard, type Desk } from './chopperValley/JobBoard'
 import { NewGame } from './chopperValley/NewGame'
 import './chopperValley/flight.css'
 
-type Menu = 'Controls' | 'Settings' | 'Developer panel' | 'Flying' | 'Paused' | 'Stopped' | 'Graphics unavailable' | 'Book' | 'Sleeping' | 'Logbook' | 'New game'
+type Menu = 'Controls' | 'Settings' | 'Developer panel' | 'Flying' | 'Paused' | 'Stopped' | 'Graphics unavailable' | 'Book' | 'Sleeping' | 'Logbook' | 'New game' | 'Save conflict'
 const preferencesKey = 'chopper-valley:preferences'
 function initialSettings() {
   const settings = {
@@ -93,6 +93,7 @@ export default function ChopperValleyGame({
   const [menu, setMenu] = useState<Menu>('Flying')
   const [pauseAction, setPauseAction] = useState<Desk | 'Pilot logbook'>()
   const [pauseDay, setPauseDay] = useState<number>()
+  const [saveProblem, setSaveProblem] = useState<SaveProblem>()
   const [reason, setReason] = useState('')
   const [driving, setDriving] = useState(false)
   const [climbing, setClimbing] = useState(false)
@@ -126,7 +127,8 @@ export default function ChopperValleyGame({
   const actions = useRef<{
     pause: () => void
     back: () => void
-    show: (panel: 'Controls' | 'Settings' | 'New game') => void
+    show: (panel: 'Controls' | 'Settings' | 'New game' | 'Paused') => void
+    resolveSave: (choice: 'load' | 'keep') => void
     newGame: () => string | undefined
     toggleHover: () => void
     fly: (reset: boolean) => void
@@ -134,6 +136,7 @@ export default function ChopperValleyGame({
     pause: () => {},
     back: () => {},
     show: () => {},
+    resolveSave: () => {},
     newGame: () => undefined,
     toggleHover: () => {},
     fly: () => {},
@@ -268,7 +271,7 @@ export default function ChopperValleyGame({
         setClimbing(!!travel.parachute || !['ground', 'air', 'vault', 'swim'].includes(travel.mode))
       }
       if (next === 'Flying') setPauseAction(undefined)
-      if (next === 'Paused') setPauseDay(practice ? undefined : session?.flight.day.morning.number)
+      if (next === 'Paused' || next === 'Save conflict') setPauseDay(practice ? undefined : session?.flight.day.morning.number)
       f.conversation = undefined
       if (session && mode === 'Flying' && next !== 'Flying' && next !== 'Sleeping' && next !== 'Book') session.save()
       resolution.suspend()
@@ -291,8 +294,25 @@ export default function ChopperValleyGame({
     function pause() {
       if (mode === 'Flying') screen('Paused')
     }
-    function fly(reset: boolean) {
+    let lastProblem: SaveProblem | undefined
+    function syncSaving() {
+      const problem = session?.problem
+      if (lastProblem === problem) return
+      lastProblem = problem
+      setSaveProblem(problem)
+      if (problem?.kind === 'conflict' && mode !== 'Graphics unavailable') {
+        window.clearTimeout(sleepTimer)
+        screen('Save conflict')
+      }
+    }
+    function storage(event: StorageEvent) {
+      if (!session || practice || (event.key !== saveKey && event.key !== null)) return
+      session.checkForChanges()
+      syncSaving()
+    }
+    function fly(reset: boolean, stayPaused = false) {
       if (mode === 'Graphics unavailable') return
+      if (session?.problem?.kind === 'conflict') return screen('Save conflict')
       if (reset) {
         resolution.reset()
         const dream = !!(school && f.crash)
@@ -302,10 +322,10 @@ export default function ChopperValleyGame({
           destination = -1
           if (curtain.current) curtain.current.style.opacity = dream ? '1' : '0'
         }
-        setDriving(false)
+        setDriving(f.pilot.mode === 'driving')
         const walking = f.pilot.mode !== 'seated'
         setOnFootMode(walking)
-        rotation = working ? 0 : behind(walking ? f.pilot.yaw : f.yaw)
+        rotation = working && f.time < wakeTime ? 0 : behind(walking ? f.pilot.yaw : f.yaw)
         orbit = footCamera(rotation)
         overhead = false
         overheadBlend = 0
@@ -319,11 +339,12 @@ export default function ChopperValleyGame({
         setIntro(true)
         if (session) {
           followJob = true
-          waking = true
+          waking = atHome(f) && f.time < 10
           destination = jobSite(session.flight)
-          if (curtain.current) curtain.current.style.opacity = '1'
+          if (curtain.current) curtain.current.style.opacity = f.time < wakeTime ? '1' : '0'
         }
       }
+      if (stayPaused) return screen('Paused')
       sound()
       screen('Flying')
       hud.focus({ preventScroll: true })
@@ -348,7 +369,14 @@ export default function ChopperValleyGame({
       if (!error) wakeUp()
       return error
     }
-    actions.current = { pause, fly, back, show: screen, newGame, toggleHover: requestHover }
+    function resolveSave(choice: 'load' | 'keep') {
+      if (!session || mode !== 'Save conflict') return
+      const resolved = session.resolveConflict(choice)
+      syncSaving()
+      // Don't start an airborne save until the pilot is ready at the controls.
+      if (resolved) fly(session.flight !== f, true)
+    }
+    actions.current = { pause, fly, back, show: screen, newGame, resolveSave, toggleHover: requestHover }
     function openLog() {
       if (!school || f.crash || (mode !== 'Flying' && mode !== 'Paused')) return
       setPauseAction(mode === 'Paused' ? 'Pilot logbook' : undefined)
@@ -375,6 +403,7 @@ export default function ChopperValleyGame({
     }
     function openBook(desk: Desk) {
       if (!session || f.crash || (mode !== 'Flying' && mode !== 'Paused')) return
+      if (session.problem?.kind === 'conflict') return screen('Save conflict')
       if (desk === 'Job board') {
         waking = false
         const before = session.flight.day.transmission
@@ -592,6 +621,7 @@ export default function ChopperValleyGame({
     function tick(now: number) {
       frame = requestAnimationFrame(tick)
       if (!renderer) return
+      if (session) syncSaving()
       const pad = controller()
       const refuel = f.pilot.mode === 'seated' && (keys.has('KeyF') || !!pad?.buttons[1]?.pressed)
       const { wide, wind: ambient, passengers, sound: enabled } = options.current
@@ -621,9 +651,10 @@ export default function ChopperValleyGame({
         // identical geometry twice between the 60 Hz flight steps.
         const firstFrame = !last
         if (f.time === 0 && active) f.lever = 0
-        // Round elapsed time to the nearest flight tick. A 16.6/16.7 ms
-        // display cadence must not alternate between zero and two steps.
-        acc = firstFrame ? dt / 2 : acc + Math.min(0.1, (now - last) / 1000)
+        // Centre the step boundary between 240 Hz refreshes. This leaves
+        // room for timestamp jitter at 60, 120 and 240 Hz without putting
+        // a 120 Hz refresh right on the threshold.
+        acc = firstFrame ? dt / 8 : acc + Math.min(0.1, (now - last) / 1000)
         last = now
         if (!firstFrame && !resized && acc < dt) return
         // Count presented frames, excluding the extra controller polls at 120 Hz.
@@ -673,6 +704,8 @@ export default function ChopperValleyGame({
             }
             const before = session.flight.day.transmission
             session.tick(controls, ambient)
+            syncSaving()
+            if (session.problem?.kind === 'conflict') break
             signalDispatch(before)
             if (f.crash && (f.stopped || f.time - f.crash.start > 2.8)) {
               session.restart()
@@ -836,7 +869,7 @@ export default function ChopperValleyGame({
         const incoming = call && !f.crash && !chart ? incomingMessage(call) : ''
         const account = (practice?'Practice · ':'')+'Day ' + day.morning.number + ' · ' + phase + ' · ' + money(balance(day), true)
           + (wind >= 0.5 ? ' · W ' + Math.round(wind) + ' m/s' : '')
-        const task = (f.time<7 && session.warning) || (visiting && !f.crash && visitCaption(session.flight,visiting.id)) || (f.crash ? '' :
+        const task = (f.time < 7 && !session.problem && session.warning) || (visiting && !f.crash && visitCaption(session.flight,visiting.id)) || (f.crash ? '' :
           day.dream && f.time < 5 ? 'Just a bad dream. It’s morning again.' :
           notice ? notice :
           day.record.advisory ? day.record.advisory :
@@ -914,6 +947,7 @@ export default function ChopperValleyGame({
     window.addEventListener('keyup', up)
     window.addEventListener('blur', pause)
     window.addEventListener('pagehide', save)
+    if (session && !practice) window.addEventListener('storage', storage)
     document.addEventListener('visibilitychange', hidden)
     canvas.addEventListener('webglcontextlost', lost)
     canvas.addEventListener('webglcontextrestored', graphics)
@@ -947,6 +981,7 @@ export default function ChopperValleyGame({
       window.removeEventListener('keyup', up)
       window.removeEventListener('blur', pause)
       window.removeEventListener('pagehide', save)
+      window.removeEventListener('storage', storage)
       document.removeEventListener('visibilitychange', hidden)
       canvas.removeEventListener('webglcontextlost', lost)
       canvas.removeEventListener('webglcontextrestored', graphics)
@@ -954,6 +989,7 @@ export default function ChopperValleyGame({
   }, [region, landingSites, start, change, training, footStart, working])
   const paused = menu === 'Paused',
     error = menu === 'Graphics unavailable'
+  const conflict = saveProblem?.kind === 'conflict' ? saveProblem : undefined
   const scene = training ? 'school' : !region ? 'blackwood' : undefined
   return (
     <main className="chopper-valley" data-working={working || undefined} data-training={training || undefined}>
@@ -1012,6 +1048,11 @@ export default function ChopperValleyGame({
           <strong>{coach.heading}</strong>{coach.prompt}
           {coach.progress > 0 && <i style={{ width: coach.progress + '%' }} />}
         </output>}
+        {working && menu === 'Flying' && saveProblem && (
+          <span className="valley-readout valley-save-warning" role="alert">
+            {saveProblem.kind === 'storage' ? 'Autosave unavailable · Retrying' : saveProblem.message}
+          </span>
+        )}
         {working && menu === 'Flying' && (task || radio) && (
           <output className="valley-readout valley-task">
             {task}
@@ -1068,11 +1109,34 @@ export default function ChopperValleyGame({
       {menu === 'Book' && book && <JobBoard {...book} close={() => actions.current.back()} fromPause={!!pauseAction}
         track={i => deskActions.current.track(i)} confirm={recover => deskActions.current.confirm(book.desk, recover)} />}
       {menu !== 'Flying' && menu !== 'Book' && menu !== 'Logbook' && menu !== 'Sleeping' && (
-        <KeyboardDialog globalMenu focusKey={menu} confirmation={menu === 'New game'}
+        <KeyboardDialog globalMenu focusKey={menu} confirmation={menu === 'New game' || menu === 'Save conflict'}
           label={menu === 'Stopped' ? reason : menu}
           className={'menu-overlay valley-menu' + (menu === 'Stopped' ? ' chopper-valley-wreck' : '')}
-          onClose={() => error || menu === 'Stopped' ? onMainMenu() : actions.current.back()}>
-          {menu === 'New game' && pauseDay ? (
+          onClose={() => menu === 'Save conflict' ? actions.current.show('Paused') :
+            error || menu === 'Stopped' ? onMainMenu() : actions.current.back()}>
+          {menu === 'Save conflict' && conflict ? (
+            <section className="menu-surface valley-new-game">
+              <div className="valley-menu-heading">
+                <div>
+                  <div className="valley-menu-context">{valleyName} · Paused</div>
+                  <h2>Choose a save</h2>
+                </div>
+              </div>
+              <p role="alert">{conflict.message} {conflict.day && 'Loading it discards unsaved progress here. '}
+                Keeping this session replaces the other save.</p>
+              <div className="valley-menu-list">
+                {conflict.day && <button data-slot="load" onClick={() => actions.current.resolveSave('load')}>
+                  <RotateCcw /> Load other save <span>Day {conflict.day}</span>
+                </button>}
+                <button data-slot="keep" onClick={() => actions.current.resolveSave('keep')}>
+                  <ClipboardList /> Keep this session <span>Day {pauseDay}</span>
+                </button>
+                <button data-slot="cancel" data-initial-focus onClick={() => actions.current.show('Paused')}>
+                  <Pause /> Stay paused
+                </button>
+              </div>
+            </section>
+          ) : menu === 'New game' && pauseDay ? (
             <NewGame day={pauseDay} cancel={() => actions.current.back()} start={() => actions.current.newGame()} />
           ) : menu === 'Controls' ? (
             <Controls initial={driving ? 'SUV' : !onFootMode ? 'Helicopter' : climbing ? 'Climbing' : 'On foot'}
@@ -1111,10 +1175,11 @@ export default function ChopperValleyGame({
                 </div>
               </div>
               {error && <p>{reason}</p>}
+              {paused && saveProblem && <p role="alert">{saveProblem.message}</p>}
               {paused && (
                 <div className="valley-menu-list">
                   <button data-slot="resume" className="valley-play" onClick={() => actions.current.fly(false)}>
-                    <Play fill="currentColor" /> {onFootMode ? 'Resume' : 'Resume flight'}
+                    <Play fill="currentColor" /> {conflict ? 'Choose a save' : onFootMode ? 'Resume' : 'Resume flight'}
                   </button>
                   {training && <button data-slot="retry" aria-keyshortcuts="R" onClick={() => actions.current.fly(true)}>
                     <RotateCcw /> Retry training
@@ -1123,7 +1188,7 @@ export default function ChopperValleyGame({
                     data-initial-focus={pauseAction === 'Pilot logbook' || undefined}>
                     <BookOpen /> Pilot logbook <ChevronRight />
                   </button>}
-                  {working && <button data-slot="book" aria-keyshortcuts="J" onClick={() => deskActions.current.open('Job board')}
+                  {working && !conflict && <button data-slot="book" aria-keyshortcuts="J" onClick={() => deskActions.current.open('Job board')}
                     data-initial-focus={pauseAction === 'Job board' || undefined}>
                     <ClipboardList /> Job board <ChevronRight />
                   </button>}
@@ -1136,14 +1201,14 @@ export default function ChopperValleyGame({
                 </div>
               )}
               <div className="valley-menu-list">
-                {!error && !training && (
+                {!error && !training && !conflict && (
                   <button data-slot="restart" className={paused ? undefined : 'valley-play'}
                     data-initial-focus={pauseAction === 'Restart day' || undefined}
                     onClick={() => working ? deskActions.current.open('Restart day') : actions.current.fly(true)}>
                     <RotateCcw /> {working ? 'Restart day' : 'Reset to ' + landingSites[start].name}
                   </button>
                 )}
-                {paused && pauseDay && <button data-slot="new-game" onClick={() => actions.current.show('New game')}>
+                {paused && pauseDay && !conflict && <button data-slot="new-game" onClick={() => actions.current.show('New game')}>
                   <Sunrise /> New game <ChevronRight />
                 </button>}
                 {paused && freeFlight && <button data-slot="site" onClick={onChangeSite}>

@@ -18,6 +18,7 @@ export type Rooms = {
   name: string
   level: number
   open: boolean
+  entranceClearance?: number
   focus: number
   interior: number
   enclosed: number
@@ -27,7 +28,7 @@ export type Rooms = {
   carryRoom?(f: Flight, x: number, y: number, yaw: number): number
   update(f: Flight, dt: number): void
   resume?(f: Flight, level: number): void
-  surface(x: number, y: number): number | null | undefined
+  surface(x: number, y: number, ignoreVisitor?: boolean): number | null | undefined
   draw(m: LiveMesh, f: Flight, view?: View, roomsOnly?: boolean): void
 }
 

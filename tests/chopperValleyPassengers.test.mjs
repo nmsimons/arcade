@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { dt, neutral } from '../src/games/chopperValley/flight.ts'
 import { workingSession } from '../src/games/chopperValley/autosave.ts'
 import { firstMorning } from '../src/games/chopperValley/workingDay.ts'
-import { checkJobs, jobSites, order, passengerNames, selectJob } from '../src/games/chopperValley/jobs.ts'
+import { checkJobs, jobHint, jobSites, order, passengerNames, selectJob } from '../src/games/chopperValley/jobs.ts'
 import { passengerAction } from '../src/games/chopperValley/passenger.ts'
 import { handleMark, readyToTravel, rearOpening, riderFor } from '../src/games/chopperValley/boarding.ts'
 import { cabDoor, truckStep } from '../src/games/chopperValley/pickup.ts'
@@ -142,6 +142,27 @@ for (const side of [-1,1]) test('a party of three shares slider ' + side + ', a 
   assert.equal(f.riders.length, 0)
   assert.equal(f.day.earnings, order(f.day.jobs[0]).fare)
   for (const who of party) assert.equal(f.staff.filter(p => p.profile.id === who).length, 1)
+})
+
+test('sitting on the wrong side and getting back out keeps the rear passengers and their fare together', () => {
+  const { f, tick, invite } = shift(true, [ride('sylvie', ['robin'])])
+  invite()
+  tick(1200)
+  assert.ok(readyToTravel(f, true))
+  const passengers = f.riders.map(id)
+  assert.equal(passengers.length, 2)
+  walk(f, truckStep(f.truck, 1))
+  tick(1, { vehicle: true })
+  tick(265)
+  assert.ok(f.truck.shotgun && f.pepper.ride.side === -1)
+  assert.match(jobHint(f, f.day.jobs[0]), /driver’s seat/)
+  tick(1, { vehicle: true })
+  tick(245)
+  assert.equal(f.pilot.mode, 'walking')
+  assert.deepEqual(f.riders.map(id), passengers)
+  assert.ok(readyToTravel(f, true))
+  assert.equal(f.day.jobs[0].aboard, false)
+  assert.equal(f.day.earnings, 0)
 })
 
 test('both rear seats fill before Pepper gives up the SUV window and all three can get out again', () => {

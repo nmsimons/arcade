@@ -300,7 +300,19 @@ function openSide(f: Flight, height: number, obstacle = Infinity) {
 // deck. Keep valid indoor floors and intentional overhangs intact.
 export function recoverFooting(f: Flight, restoring = false) {
   const p = f.pilot
-  if (p.mode !== 'walking' || p.travel.mode !== 'ground' || f.rooms?.cut) return
+  if (p.mode !== 'walking' || p.travel.mode !== 'ground') return
+  if (f.rooms?.cut) {
+    // Room collision starts in the yard. An old jump can have stopped just
+    // inside the jamb's margin. Only recover on the outside of that floor,
+    // never through the wall or down from a stair or upper storey.
+    if (f.rooms.level || f.rooms.name || f.rooms.surface(p.x, p.y, true) !== null) return
+    const clear = openSide(f, p.z)
+    if (clear && Math.abs(clear.z - p.z) <= .27) {
+      Object.assign(p, clear)
+      stand(p, true)
+    }
+    return
+  }
   // A regraded hillside can leave an old save below the ground. Match
   // the walkable surface too, so tunnels and underpasses stay usable.
   if (restoring) {
@@ -315,7 +327,11 @@ export function recoverFooting(f: Flight, restoring = false) {
   // A wall could also have pushed the saved position into a bystander.
   // Check the restored occupants once, after the room has been resumed.
   const occupied = restoring && staffAt(f, p.x, p.y, p.z, 0.53)
-  if ((!embedded && !occupied) || f.rooms?.surface(p.x, p.y) !== undefined) return
+  // A pitched awning may extend under a low roof. Older vaults could
+  // finish on that overlap where the next stride sees only the roof.
+  const underEave = restoring && !f.region && inTown(p.x, p.y) && p.z > 0.27 &&
+    Math.abs(coverHeight(p.x, p.y) - p.z) <= 0.27 && walkingFloor(f, p.x, p.y, p.z) > p.z + 0.27
+  if ((!embedded && !occupied && !underEave) || f.rooms?.surface(p.x, p.y) !== undefined) return
   const z = walkingFloor(f, p.x, p.y, p.z)
   const logs = !f.region && p.z === 0 && timberFooting(p.x, p.y)
   const target = logs || (embedded && z + 0.28 >= top && !staffAt(f, p.x, p.y, z, 0.53)
@@ -667,7 +683,9 @@ function crossObstacle(f: Flight, dx: number, dy: number, dt: number, crossing: 
     const x = p.x + dx * i * step,
       y = p.y + dy * i * step
     const floor = footing(f, x, y, floorZ)
-    if (floor === undefined) break
+    // On a pitched landing the last stride can rise into an overhang.
+    // Check the boot's actual height before extending the vault.
+    if (floor === undefined || (floor !== floorZ && footing(f, x, y, floor) === undefined)) break
     distance = i * step
     height = floor
   }

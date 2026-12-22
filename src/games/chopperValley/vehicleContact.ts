@@ -13,19 +13,20 @@ type Body = Pick<Truck, 'x' | 'y' | 's' | 'c' | 'speed' | 'slide' | 'spin' | 'pi
 const clamp = (v: number, max: number) => Math.max(-max, Math.min(max, v))
 
 // Fixed scenery is shared by the driving and skid sweeps. Other road
-// vehicles exchange impulses separately at their oriented hulls.
-export function vehicleBlocker(f: Flight, x: number, y: number, z: number, onBank?: boolean) {
+// vehicles exchange impulses separately at their oriented hulls. A null
+// flight checks permanent obstructions only when restoring a parked truck.
+export function vehicleBlocker(f: Flight | null, x: number, y: number, z: number, onBank?: boolean) {
   const floor = underPortal(x, y) ? 0 : ground(x, y)
   // Bumpers reach the break of the bank before the leading axle.
   const bank = onBank !== undefined && (onBank || floor < 0 || (upstream(x) && floor <= dam.pool + 1))
   if (x < west + 1 || Math.max(x, Math.abs(y)) > boundary - 1 || Math.abs(floor - z) > (bank ? .91 : .36) ||
       (!bank && (floor < 0 || (upstream(x) && floor <= dam.pool))))
     return 'terrain'
-  const load = f.cargo ?? f.stagedCargo
+  const load = f?.cargo ?? f?.stagedCargo
   if (load && load.z < z + 1.85 && overCargo(load, x, y, 0.32)) return 'scenery'
   // Both height queries use zero for empty space, even below the bank.
   const sill = Math.max(0, z + .19)
-  if (obstruction(x, y, 0.32, null) > sill || cattleHeight(f.wildlife, x, y, 0.36) > sill)
+  if (obstruction(x, y, 0.32, null) > sill || (f && cattleHeight(f.wildlife, x, y, 0.36) > sill))
     return 'scenery'
   if (
     Math.abs(y - bridge.y) < bridge.length / 2 + 0.55 &&
@@ -33,12 +34,14 @@ export function vehicleBlocker(f: Flight, x: number, y: number, z: number, onBan
     Math.abs(x - bridge.x) < bridge.width / 2 + 0.35
   )
     return 'scenery'
-  const dx = x - f.x,
-    dy = y - f.y,
-    c = Math.cos(f.yaw),
-    s = Math.sin(f.yaw)
-  const along = dx * c + dy * s
-  if (f.z - z < 2.1 && along > -7.5 && along < 3.25 && Math.abs(dy * c - dx * s) < (along < -2.3 ? 1 : 1.64)) return 'helicopter'
+  if (f) {
+    const dx = x - f.x,
+      dy = y - f.y,
+      c = Math.cos(f.yaw),
+      s = Math.sin(f.yaw)
+    const along = dx * c + dy * s
+    if (f.z - z < 2.1 && along > -7.5 && along < 3.25 && Math.abs(dy * c - dx * s) < (along < -2.3 ? 1 : 1.64)) return 'helicopter'
+  }
   for (const t of nearbyTrees(x, y)) if ((x - t.x) ** 2 + (y - t.y) ** 2 < 0.76 ** 2) return 'scenery'
 }
 
@@ -50,9 +53,9 @@ function extent(body: Body, x: number, y: number, l: number, w: number) {
   return l * Math.abs(x * body.c + y * body.s) + w * Math.abs(x * body.s - y * body.c)
 }
 
-// Four separating axes of the two oriented bodies. The midpoint of the
-// overlapping faces gives a central hit no torque and a corner hit leverage.
-export function contact(d: Truck | Parked | Vehicle, car: Vehicle | Parked) {
+// Four separating axes of the two oriented bodies. A parking probe must
+// not deliver an impulse to either vehicle.
+export function overlap(d: Truck | Parked | Vehicle, car: Vehicle | Parked) {
   if (Math.abs(d.z - car.z) > 1.6) return
   const dx = car.x - d.x,
     dy = car.y - d.y
@@ -76,6 +79,15 @@ export function contact(d: Truck | Parked | Vehicle, car: Vehicle | Parked) {
     return overlap > 0
   }
   if (!axis(d.c, d.s) || !axis(-d.s, d.c) || !axis(car.c, car.s) || !axis(-car.s, car.c)) return
+  return { dx, dy, half, width, l, w, nx, ny, gap }
+}
+
+// The midpoint of the overlapping faces gives a central hit no torque
+// and a corner hit leverage.
+export function contact(d: Truck | Parked | Vehicle, car: Vehicle | Parked) {
+  const hit = overlap(d, car)
+  if (!hit) return
+  const { dx, dy, half, width, l, w, nx, ny, gap } = hit
   const a = extent(d, -ny, nx, half, width),
     b = extent(car, -ny, nx, l, w)
   const offset = dy * nx - dx * ny

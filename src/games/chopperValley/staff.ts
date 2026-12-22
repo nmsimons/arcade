@@ -16,7 +16,7 @@ import { sittingTime, takeSeat } from './chairs.ts'
 import { callStanley, updateDog } from './stanley.ts'
 import { awaitingWork, continueDay, expectedAtCounter, finishOnFoot, leaveForPickup, meeting, pendingCall, reportForDuty } from './dailyLife.ts'
 import { driveToWork } from './serviceRoad.ts'
-import { goAround, passWalker, walkingPace } from './footTraffic.ts'
+import { goAround, landingLane, passWalker, stepClear, walkingPace } from './footTraffic.ts'
 import { insideTruck } from './pickup.ts'
 
 export type { Outfit } from './residents.ts'
@@ -209,14 +209,7 @@ function clear(f: Flight, a: Flight['staff'][number], x: number, y: number) {
       if (next > here + 1e-6) return false
     }
   }
-  if (f.z - z < 2.3) {
-    const c = Math.cos(f.yaw),
-      s = Math.sin(f.yaw),
-      a = x - f.x,
-      b = y - f.y
-    const along = a * c + b * s
-    if (along > -7.7 && along < 3.5 && Math.abs(a * s - b * c) < (along < -2.4 ? 1.2 : 2.2)) return false
-  }
+  if (!trip?.aside && f.z - z < 2.3 && landingLane(f, x, y)) return false
   return true
 }
 
@@ -312,15 +305,25 @@ function follow(f: Flight, a: Flight['staff'][number], trip: Journey, dt: number
     }
     return
   }
+  // A stationary worker never probes the next stride. Interrupt the
+  // activity on approach, without advancing the errand or its wait.
+  const low = !f.grounded && !f.crash && f.z - a.z < 6 && f.z - a.z > -.5
+  if (low && !a.injury && !trip.inside && !from.chair && trip.motion !== 'cot' &&
+      trip.motion !== 'camp' && trip.motion !== 'kneel' && trip.motion !== 'paw' &&
+      landingLane(f, a.x, a.y) && (!trip.aside || landingLane(f, trip.aside.x, trip.aside.y))) {
+    trip.aside = stepClear(f, a)
+  }
+  if (trip.aside && (!low || Math.hypot(f.x - a.x, f.y - a.y) > 9)) trip.aside = undefined
+  const aside = trip.aside
   const company=from.meet && trip.wait>0 && meeting(f,a,trip,from)
   const deferred=from.after && trip.wait>0 && f.day && awaitingWork(f.day,trip,from)
   const calling=from.motion==='paw' && trip.wait>0 && !deferred && !company && callStanley(f,trip,from)
   const facing=from.chair?from.face:trip.facing??from.face
   if(from.chair && trip.wait && (trip.elapsed<sittingTime+dt || trip.wait<sittingTime))
     takeSeat(a,trip,from)
-  if(next === path.length && !a.speed && !a.attention && trip.elapsed > 1.5 &&
+  if(!aside && next === path.length && !a.speed && !a.attention && trip.elapsed > 1.5 &&
       (facing === undefined || Math.cos(facing-a.yaw) > .99999)) return
-  const via=trip.passing?.[0]
+  const via=aside ?? trip.passing?.[0]
   const goalPoint=via ?? dest
   const x = goalPoint.x - a.x, y = goalPoint.y - a.y
   const speed = a.speed, yaw = a.yaw
@@ -329,8 +332,10 @@ function follow(f: Flight, a: Flight['staff'][number], trip: Journey, dt: number
   a.crossing = !!(from.crossing && dest.crossing)
   a.along = a.y - zebra.y
   const kerb = a.crossing && !usingZebra(a) && a.along * dy < 0 && Math.abs(a.along) < zebra.approach + ahead
-  const resting = trip.wait > 0
-  if (resting) {
+  const resting = aside ? remaining < .01 : trip.wait > 0
+  if (aside) {
+    a.waiting = clear(f,a,a.x + ahead*dx,a.y + ahead*dy) ? 0 : .14
+  } else if (resting) {
     const hold=from.untilCall && f.day && pendingCall(f.day,a,from.untilCall)
     if(from.untilCall && !hold)trip.wait=Math.min(trip.wait,.67)
     // A person waiting on the radio is stationary. Keep them out of the
@@ -340,7 +345,7 @@ function follow(f: Flight, a: Flight['staff'][number], trip: Journey, dt: number
   }
   else if ((kerb && !canCross(f)) || !clear(f,a,a.x + ahead*dx,a.y + ahead*dy)) a.waiting = 0.14
   else a.waiting = Math.max(0, a.waiting - dt)
-  if (!kerb && a.waiting && !resting) {
+  if (!aside && !kerb && a.waiting && !resting) {
     trip.stalled=(trip.stalled??0)+dt
     if(dest.cab && remaining<2.85 && trip.elapsed>6)return finishOnFoot(a,trip)
     if (trip.stalled > (trip.inside && f.carry ? .16 : .38)) {
@@ -349,12 +354,13 @@ function follow(f: Flight, a: Flight['staff'][number], trip: Journey, dt: number
       trip.stalled=0
     }
   } else trip.stalled=0
-  const goal = resting && facing !== undefined ? facing : Math.atan2(y,x)
+  const goal = resting && aside ? Math.atan2(f.y - a.y, f.x - a.x) :
+    resting && facing !== undefined ? facing : Math.atan2(y,x)
   const turn = Math.atan2(Math.sin(goal-yaw), Math.cos(goal-yaw))
   const after = via ? trip.passing?.[1] ?? dest : path[next+1] ?? dest
   const u = after.x-goalPoint.x, v = after.y-goalPoint.y
   const bend = Math.max(0, 1-(dx*u+dy*v)/(Math.hypot(u,v)||1))
-  const freePace = Math.min(paceLimit(a.injury), dest.pace ?? (trip.stairs !== undefined ? 1.06 : trip.inside ? 1.3 : 1.5))
+  const freePace = aside ? 2.45 : Math.min(paceLimit(a.injury), dest.pace ?? (trip.stairs !== undefined ? 1.06 : trip.inside ? 1.3 : 1.5))
   const pace = resting ? 0 : walkingPace(f,a,dx,dy,freePace)
   const corner = !via && dest.wait ? 0 : pace * Math.max(0.3,1-bend*0.45)
   const target = resting || a.waiting || Math.abs(turn)>1.84 ? 0 : Math.min(pace,Math.sqrt(corner*corner+6*remaining))
@@ -367,8 +373,8 @@ function follow(f: Flight, a: Flight['staff'][number], trip: Journey, dt: number
   a.vy = dy*a.speed
   if (!via && !a.waiting && !resting && walk<remaining && trip.elapsed%.14<dt)
     passWalker(f,a,trip,dx,dy,remaining-walk)
-  if (via && walk>=remaining) trip.passing?.shift()
-  else if (!resting && walk >= remaining) {
+  if (via && !aside && walk>=remaining) trip.passing?.shift()
+  else if (!aside && !resting && walk >= remaining) {
     trip.next++
     trip.elapsed=0
     trip.wait=trip.duration=trip.next === path.length ? Infinity : dest.wait ?? 0

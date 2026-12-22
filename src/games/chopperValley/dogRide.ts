@@ -5,7 +5,6 @@ import { flightSeat } from './aircraft.ts'
 import { roadFrame } from './roadFrame.ts'
 import { hingeGrip } from './doors.ts'
 import { suv } from './motorPool.ts'
-import { cross } from './boarding.ts'
 import { ease } from './gait.ts'
 import {
   attention,
@@ -47,6 +46,7 @@ export type DogRide = {
   // between the two people, reversible when an invitation changes.
   bench?: number
   swap?: number
+  atWheel?: number
   tuck?: number
 }
 
@@ -144,7 +144,6 @@ function approach(f: Flight, d: Track, kind: Ride): DogRide | undefined {
   const { body, c, s, toWorld } = frame
   if (distance(body, d) > 12 || Math.abs(body.z - d.z) > 1.4 || f.rooms?.contains(d.x, d.y, d.z)) return
   const side = truck ? f.truck.side : f.pilot.side
-  const seat = truck ? 1 : -side
   const along = (d.x - body.x) * c + (d.y - body.y) * s
   const across = (d.y - body.y) * c - (d.x - body.x) * s
   const path: Track[] = []
@@ -176,7 +175,7 @@ function approach(f: Flight, d: Track, kind: Ride): DogRide | undefined {
   return {
     kind,
     side,
-    seat,
+    seat: -side,
     stage: 'approach',
     path: clear,
     clock: 0,
@@ -343,21 +342,23 @@ export function seatPose(ride: DogRide) {
   const z = truck ? 0.673 : flightSeat.cushion - 1.45
   // Stand and turn before crossing to the vacant cushion. Let the
   // hindquarters settle only after the last step across the bench.
-  const swap = truck ? (ride.bench ?? 0) : (ride.swap ?? 0)
+  const middle = truck && !ride.swap
+  const swap = middle ? (ride.bench ?? 0) : (ride.swap ?? 0)
   const slide = ease((swap - 0.12) / 0.76)
   const stand = ease(swap / 0.26) * (1 - ease((swap - 0.73) / 0.27))
   const shuffle = Math.sin(Math.PI * slide)
   const duck = ride.tuck ?? 0
   return {
     x: x + (truck ? 0.024 : 0.08) * shuffle + (truck ? 0.32 : 0.36) * duck,
-    y: lerp(y, truck ? middleSeat : -y, slide),
+    y: lerp(y, middle ? middleSeat : -y, slide),
     z: z - 0.32 * duck,
-    yaw: -side * (truck ? 0.36 : 1.29) * stand,
+    yaw: -side * (middle ? 0.36 : 1.29) * stand,
     perch: truck ? 1 : 0,
+    atWheel: ease(ride.atWheel ?? 0),
     fold: 1,
-    sit: 1 - (truck ? 0.56 : 1) * stand,
-    stride: 0.17 + slide * (truck ? 1 : (2 * Math.abs(y)) / strideLength(0)),
-    speed: (truck ? 0.6 : 1.54) * shuffle,
+    sit: 1 - (middle ? 0.56 : 1) * stand,
+    stride: 0.17 + slide * (middle ? 1 : (2 * Math.abs(y)) / strideLength(0)),
+    speed: (middle ? 0.6 : 1.54) * shuffle,
     grade: 0,
     leap: 0,
   }
@@ -438,8 +439,12 @@ export function rideAlong(f: Flight, d: Pepper, dt: number) {
     // Make space while the fare is walking to the SUV. Wait for
     // them to be all the way out before reclaiming the window.
     const bench = r.bench ?? 0
-    if (passengerSideBusy(f)) r.bench = Math.min(1, bench + dt / 0.74)
-    else if (bench) r.bench = Math.max(0, bench - dt / 0.74)
+    if (passengerSideBusy(f)) {
+      r.bench = Math.min(1, bench + dt / 0.74)
+      // From the middle she'll return to the passenger window, even
+      // if she was minding the wheel while the pilot met the fare.
+      if (r.bench === 1 && r.stage === 'riding') r.side = 1
+    } else if (bench) r.bench = Math.max(0, bench - dt / 0.74)
   }
   if (r.stage === 'approach') {
     const stopped = road
@@ -457,8 +462,8 @@ export function rideAlong(f: Flight, d: Pepper, dt: number) {
     const entering = road ? p.mode === 'mounting' : p.mode === 'entering'
     const leading = crossesSeats(r)
     const open = stopped || (entering && elapsed >= hold)
-    // When entering from the right the driver crosses to the wheel
-    // first. Keep that same door open until Pepper follows behind.
+    // A direct jump already in progress in an older save can still
+    // finish through the same open door.
     if (!leading && open) r.door = 1
     const yaw = road ? Math.atan2(f.truck.s, f.truck.c) : f.yaw
     const inward = yaw - r.side * (road ? 1.44 : 1.16)
@@ -535,15 +540,21 @@ export function rideAlong(f: Flight, d: Pepper, dt: number) {
     // When the bank blocks one door the pilot has to climb across.
     // Duck into the footwell, then take the vacant seat on re-entry.
     const sameSide = (road ? f.truck.side : p.side) === r.side
-    const sharing = sameSide && (road ? leaving || p.mode === 'mounting' : p.mode === 'exiting')
-    const time = road ? (p.mode === 'mounting' ? cross + 0.57 - f.truck.clock : f.truck.clock) : p.clock
+    const sharing = sameSide && (road ? leaving : p.mode === 'exiting')
+    const time = road ? f.truck.clock : p.clock
     r.tuck = sharing ? ease(time / 0.38) * (1 - ease((time - 0.65) / 0.59)) : 0
-    if (!road && sameSide && (p.mode === 'entering' || p.mode === 'seated')) {
+    // She may have waited in the parked vehicle. Cross while the
+    // pilot is opening her door, before the first boot comes inside.
+    if (sameSide && (road ? p.mode === 'mounting' : p.mode === 'entering' || p.mode === 'seated')) {
       r.swap = (r.swap ?? 0) + dt / 0.82
       if (r.swap >= 1) {
         r.side *= -1
         r.swap = undefined
       }
+    }
+    if (road && f.truck.shotgun && r.side < 0) {
+      const up = p.mode === 'driving' || (p.mode === 'mounting' && f.truck.clock > 2.35)
+      r.atWheel = Math.max(0, Math.min(1, (r.atWheel ?? 0) + dt * (up ? 1.6 : -2.5)))
     }
     // The driver passes first. Starting the longer crossing earlier
     // gives both jumps the same landing beat before the door closes.
@@ -594,8 +605,12 @@ export function rideAlong(f: Flight, d: Pepper, dt: number) {
         ? (0.19 + 0.54 * Math.sin(f.time * 0.97)) * r.side
         : 0
   const interest = listen ? 1.37 : watching ? 0.81 : outside ? 0.12 : look ? 0.32 : 0.8
-  attention(d, dt, glance * (1 - 0.72 * benchSpace(r)), interest, watching ? 0.24 : interest)
-  const tilt = listen ? 0.28 * listen.side : 0.12 * Math.sin(f.time * 1.3)
+  // Let the pilot look over first. Then give him the head tilt.
+  const driving = road && look && p.mode === 'driving' && f.truck.shotgun
+  const answer = driving ? ease((f.truck.driverLook - 0.64) / 0.36) : 0
+  const target = driving ? lerp(glance * 0.25, 0.98, answer) : glance
+  attention(d, dt, target * (1 - 0.72 * benchSpace(r)), interest + 0.65 * answer, watching ? 0.24 : interest)
+  const tilt = listen ? 0.28 * listen.side : 0.12 * Math.sin(f.time * 1.3) + 0.33 * answer
   d.tilt += (tilt - d.tilt) * dt * (listen ? 7 : 4)
   return true
 }

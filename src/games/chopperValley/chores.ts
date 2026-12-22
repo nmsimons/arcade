@@ -37,6 +37,10 @@ function taskPose(a:Actor, clock:number): BoardingPose {
   }
   const pose:BoardingPose=pilotPose(a)
   const j=a.trip
+  if (j?.aside) {
+    pose.look = .28
+    return pose
+  }
   if (!j?.motion || j.wait<=0) return pose
   const strength=ease((j.elapsed-.16)/.68)*ease(j.wait/.67)
   if(!strength)return pose

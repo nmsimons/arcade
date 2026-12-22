@@ -4,7 +4,7 @@ import { inFrame } from '../visibility.ts'
 import { ease } from '../gait.ts'
 import { Mesh } from '../geometry.ts'
 import { at } from './structure.ts'
-import { buildings, doorOpeningRate, type Lot } from './inventory.ts'
+import { buildings, doorOpeningRate, outerWallThickness, walkerRadius, type Lot } from './inventory.ts'
 import { interiorMesh, jambInset, maskStairwell, sill } from './rooms.ts'
 import { advanceWalker, walkAt, goTo, inside, landing, roomAt, walker, type Site } from './walking.ts'
 import { stairCount, type Floor, type XY } from './interiors.ts'
@@ -449,14 +449,14 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
       }
       return room
     },
-    surface(x, y) {
+    surface(x, y, ignoreVisitor = false) {
       if (!current) return
       const { lot, site, visitor } = current
       const q = local(lot, x, y)
       const nav = site(state.level),
         floor = nav.floor,
         stair = floor.stair
-      if (visitor && !state.level && (visitor.a.x - q.x) ** 2 + (visitor.a.y - q.y) ** 2 < 0.55 ** 2)
+      if (!ignoreVisitor && visitor && !state.level && (visitor.a.x - q.x) ** 2 + (visitor.a.y - q.y) ** 2 < 0.55 ** 2)
         return null
       if (!state.cut) return
       // The roof survey overhangs the farmhouse kitchen by 60 cm. Use
@@ -528,8 +528,13 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
       entranceDoor = -1
       let nearestDoor = 3.8
       openings.clear()
-      if (current && q && !state.cut && p.mode === 'walking' && nearDoor(current.base.floor, q, 3.4))
+      state.entranceClearance = undefined
+      if (current && q && !state.cut && p.mode === 'walking' && nearDoor(current.base.floor, q, 3.4)) {
+        // Outside boxes end at the wall centreline. Leave the room's full
+        // clearance to the outer face, including rounding in lot coordinates.
+        state.entranceClearance = walkerRadius + outerWallThickness / 2 + 1e-8
         current.model(0)
+      }
       function updateDoors(site: ReturnType<typeof prepare>) {
         const { base, visitor, lot, leaves } = site
         const q = local(lot, p.x, p.y)

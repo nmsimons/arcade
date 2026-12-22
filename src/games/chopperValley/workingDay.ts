@@ -5,7 +5,7 @@ import { stepCargo, releaseTether } from './tether.ts'
 import { dt, initialFlight, rotorRadius, step, type Controls, type Flight } from './flight.ts'
 import { reserveLitres } from './engine.ts'
 import { inReach } from './hose.ts'
-import { insideTruck } from './pickup.ts'
+import { insideTruck, recoverPickup } from './pickup.ts'
 import { cottageRooms } from './lakeBuildings.ts'
 import { stand } from './footwork.ts'
 import { canPetPepper, pepper } from './pepper.ts'
@@ -67,6 +67,7 @@ export function startDay(
   f.pepper=pepper()
   f.ball=tennisBall()
   setUpJobs(f)
+  if (morning.pickup) recoverPickup(f)
   f.rooms.resume?.(f, 0)
   stand(p)
   return f

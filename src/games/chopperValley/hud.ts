@@ -14,6 +14,7 @@ import { liftHint, rescueHint } from './rescue.ts'
 import { passengerAction } from './passenger.ts'
 import { neighbour, nearbyPerson } from './staff.ts'
 import { available } from './conversation.ts'
+import { passengerSideBusy } from './dogRide.ts'
 import { nearTruck } from './pickup.ts'
 import { chassis, oneMph } from './driving.ts'
 import { atCargoDoors, bagAction, payload, parcels } from './supplies.ts'
@@ -233,18 +234,20 @@ export function instruments(
         : near && f.kit.place === 'aboard'
           ? door + '  Board    Move to rear door to unload'
           : ''
+    const side = nearTruck(f)
+    const entryHint = side > 0
+      ? passengerSideBusy(f) ? 'Use the driver’s door' : door + '  Ride shotgun'
+      : side < 0 ? door + '  Drive SUV' : ''
     const truckHint =
-      player.mode === 'driving' && !f.truck.ready
-        ? 'Release controls to drive'
-        : player.mode === 'driving'
-          ? door + '  Exit SUV'
-          : player.mode === 'dismounting'
-            ? 'Getting out'
-            : player.mode === 'toTruck' || player.mode === 'mounting'
-              ? 'Getting in'
-              : nearTruck(f)
-                ? door + '  Drive SUV'
-                : ''
+      player.mode === 'driving'
+        ? f.truck.shotgun
+          ? 'Passenger seat    ' + door + '  Exit SUV'
+          : f.truck.ready ? door + '  Exit SUV' : 'Release controls to drive'
+        : player.mode === 'dismounting'
+          ? 'Getting out'
+          : player.mode === 'toTruck' || player.mode === 'mounting'
+            ? 'Getting in'
+            : entryHint
     const rider = passengerAction(f)
     const latch = rider?.side && near && !controller && !rider.person ? 'X' : action
     const board = rider?.side && near && readyToTravel(f) && (controller || !rider.person)

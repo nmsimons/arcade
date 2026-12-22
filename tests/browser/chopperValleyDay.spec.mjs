@@ -2,6 +2,82 @@ import { book } from './helpers/blackwood.mjs'
 import { test, expect } from './helpers/test.mjs'
 import { advanceFlight, installFlightClock, pauseFlight } from './helpers/chopperValley.mjs'
 
+const saveKey = 'chopper-valley:blackwood:day:1'
+
+test('a late save error stays visible alongside the job until the next autosave succeeds', async ({ page }) => {
+  await page.setViewportSize({ width: 568, height: 320 })
+  await installFlightClock(page)
+  await page.goto('/chopper-valley/blackwood')
+  await expect(page.locator('canvas[data-day]')).toHaveAttribute('data-day', '1', { timeout: 15000 })
+  await pauseFlight(page)
+  await advanceFlight(page, 8100)
+  const last = await page.evaluate(key => {
+    const write = Storage.prototype.setItem
+    Storage.prototype.setItem = function (k, value) {
+      if (k !== key) return write.call(this, k, value)
+      Storage.prototype.setItem = write
+      throw new DOMException('Temporary failure', 'QuotaExceededError')
+    }
+    return localStorage.getItem(key)
+  }, saveKey)
+  await advanceFlight(page, 7400)
+  const warning = page.getByRole('alert')
+  await expect(warning).toContainText('Autosave unavailable')
+  await expect(warning).toBeInViewport({ ratio: 1 })
+  await expect(page.locator('.valley-task')).toHaveText('Check the job board · J')
+  expect(await page.evaluate(key => localStorage.getItem(key), saveKey)).toBe(last)
+  await advanceFlight(page, 4000)
+  await expect(warning).toHaveCount(0)
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).state.time, saveKey)).toBeGreaterThan(17)
+})
+
+test('another tab pauses the day and only an explicit choice can replace its save', async ({ page, context }) => {
+  await page.setViewportSize({ width: 568, height: 320 })
+  await installFlightClock(page)
+  await page.goto('/chopper-valley/blackwood')
+  const hud = page.locator('canvas[data-day]')
+  await expect(hud).toHaveAttribute('data-day', '1', { timeout: 15000 })
+  await pauseFlight(page)
+  await advanceFlight(page, 8500)
+  const other = await context.newPage()
+  await other.route('**/second-tab', route => route.fulfill({ contentType: 'text/html', body: '<title>Second tab</title>' }))
+  await other.goto('/second-tab')
+  const saveDay = number => other.evaluate(({ key, number }) => {
+    const { morning } = JSON.parse(localStorage.getItem(key))
+    localStorage.setItem(key, JSON.stringify({ morning: { ...morning, number } }))
+  }, { key: saveKey, number })
+  const storedDay = () => other.evaluate(key => JSON.parse(localStorage.getItem(key)).morning.number, saveKey)
+  await saveDay(2)
+  await page.bringToFront()
+  const conflict = page.getByRole('alertdialog', { name: 'Save conflict' })
+  await expect(conflict).toHaveText(/Another tab saved/)
+  await expect(conflict.getByRole('button', { name: 'Stay paused' })).toBeFocused()
+  for (const button of await conflict.getByRole('button').all()) await expect(button).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('Escape')
+  await advanceFlight(page, 8000)
+  expect(await storedDay()).toBe(2)
+  await page.keyboard.press('p')
+  await expect(conflict).toBeVisible()
+  await saveDay(3)
+  const keep = conflict.getByRole('button', { name: /Keep this session/ })
+  await keep.click()
+  expect(await storedDay()).toBe(3)
+  await expect(conflict).toHaveText(/saved again/)
+  await conflict.getByRole('button', { name: /Load other save/ }).click()
+  await advanceFlight(page, 150)
+  await expect(hud).toHaveAttribute('data-day', '3')
+  await page.keyboard.press('p')
+  await advanceFlight(page, 3000)
+  await saveDay(4)
+  await expect(conflict).toBeVisible()
+  await keep.click()
+  expect(await storedDay()).toBe(3)
+  await page.keyboard.press('p')
+  await advanceFlight(page, 7100)
+  await expect(conflict).toHaveCount(0)
+  expect(await other.evaluate(key => JSON.parse(localStorage.getItem(key)).state.time, saveKey)).toBeGreaterThan(8)
+})
+
 test('wake, read the board, sleep, and resume the same morning from the browser save', async ({ page }) => {
   await page.setViewportSize({ width: 940, height: 578 })
   await installFlightClock(page)

@@ -1,5 +1,17 @@
 import type { Point } from './flight.ts'
 
+// Cabin coordinates shared by the wheel mesh, gloved hands and Pepper's paws.
+export const driverSeat = -0.38
+const rake = 0.036, rise = 0.153, height = Math.hypot(rake, rise)
+export function steeringWheel(angle: number, radial = 0, depth = 0): Point {
+  const up = Math.sin(angle) * (1 + radial / height)
+  return [
+    0.534 + rake * up + rise * depth / height,
+    driverSeat + (0.17 + radial) * Math.cos(angle),
+    1.184 + rise * up - rake * depth / height,
+  ]
+}
+
 type RoadBody = {
   x: number
   y: number

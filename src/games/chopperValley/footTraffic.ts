@@ -6,11 +6,12 @@ import { trail, type Journey } from './errands.ts'
 import type { Flight } from './flight.ts'
 
 type Walker = Flight['staff'][number]
-type Obstacle = XY & { c: number; s: number; front: number; back: number; width: number }
+type Frame = XY & { c: number; s: number }
+type Obstacle = Frame & { front: number; back: number; width: number }
 const distance = (a: XY, b: XY) => Math.hypot(a.x - b.x, a.y - b.y)
-const along = (p: XY, o: Obstacle) => (p.x - o.x) * o.c + (p.y - o.y) * o.s
-const across = (p: XY, o: Obstacle) => (p.y - o.y) * o.c - (p.x - o.x) * o.s
-const offset = (o: Obstacle, x: number, y: number) => ({ x: o.x + o.c * x - o.s * y, y: o.y + o.s * x + o.c * y })
+const along = (p: XY, o: Frame) => (p.x - o.x) * o.c + (p.y - o.y) * o.s
+const across = (p: XY, o: Frame) => (p.y - o.y) * o.c - (p.x - o.x) * o.s
+const offset = (o: Frame, x: number, y: number) => ({ x: o.x + o.c * x - o.s * y, y: o.y + o.s * x + o.c * y })
 
 function canPass(a: Walker, j: Journey, way: XY[], end: XY) {
   if (j.inside) {
@@ -205,6 +206,41 @@ export function passWalker(f: Flight, a: Walker, j: Journey, dx: number, dy: num
 
 function blocks(p: XY, o: Obstacle) {
   return along(p, o) > o.back && along(p, o) < o.front && Math.abs(across(p, o)) < o.width
+}
+
+// The waiting distance leaves room for people to turn around. The
+// smaller inner margin protects the actual skids, cabin and tail.
+export function landingLane(f: Flight, x: number, y: number, inner = false) {
+  const dx = x - f.x, dy = y - f.y
+  if (Math.abs(dx) > 8 || Math.abs(dy) > 8) return false
+  const c = Math.cos(f.yaw), s = Math.sin(f.yaw)
+  const u = dx * c + dy * s, v = Math.abs(dy * c - dx * s)
+  if (inner) return u > f.aircraft.tail - .55 && u < f.aircraft.nose + .38 &&
+    v < (u < f.aircraft.aft - .38 ? .88 : 1.52)
+  return u > -7.7 && u < 3.5 && v < (u < -2.4 ? 1.2 : 2.2)
+}
+
+// Step to the nearest clear side, or past the nose if that's closer.
+// Check the whole route, including the people sharing this landing site.
+export function stepClear(f: Flight, a: Walker) {
+  const ship = { x: f.x, y: f.y, c: Math.cos(f.yaw), s: Math.sin(f.yaw) }
+  const u = along(a, ship), v = across(a, ship)
+  const side = u < -2.7 ? 1.58 : 2.55
+  const spots = [offset(ship, u, side), offset(ship, u, -side),
+    offset(ship, 3.86, v), offset(ship, -8.06, v)]
+  spots.sort((p, q) => distance(p, a) - distance(q, a))
+  for (const p of spots) {
+    const length = distance(a, p)
+    if (length > 3.8 || !openWalk(a, trail(p.x, p.y, a.z), f.parking, true)) continue
+    const dx = (p.x - a.x) / length, dy = (p.y - a.y) / length
+    if (f.staff.some(b => {
+      if (b === a || Math.abs(b.z - a.z) > 1.7) return false
+      const x = b.x - a.x, y = b.y - a.y
+      const t = Math.max(0, Math.min(length, x * dx + y * dy))
+      return Math.hypot(x - t * dx, y - t * dy) < .65
+    })) continue
+    return p
+  }
 }
 function outsideSegment(a: XY, b: XY, o: Obstacle) {
   const ax = along(a, o),

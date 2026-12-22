@@ -1,4 +1,4 @@
-import { buildings, door, type BuildingId, type Envelope, type Household } from './inventory.ts'
+import { buildings, door, outerWallThickness, type BuildingId, type Envelope, type Household } from './inventory.ts'
 import { wingRoom } from './institutions.ts'
 import { hardwareOffice, riversideWorks, serviceBay, workAnnex, workingBays } from './workplaces.ts'
 import { schoolRoom } from './flightSchool.ts'
@@ -165,7 +165,7 @@ export function floorPlan(id: BuildingId, level = 0, envelope?: Envelope, househ
   // A line is split into solid lengths at the exact door centres. Gaps are
   // walkable. A working roller door shares this survey with the personnel door.
   function line(side: boolean, fixed: number, lo: number, hi: number, holes: number[][] = [], outer = false) {
-    const thickness = outer ? 0.21 : 0.135
+    const thickness = outer ? outerWallThickness : 0.135
     function segment(start: number, end: number) {
       if (end - start < 0.005) return
       const mid = (start + end) / 2

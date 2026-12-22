@@ -108,7 +108,8 @@ function move(f: Flight, car: Parked, dt: number) {
 }
 
 type Striker = Flight['truck'] | Flight['traffic'][number] | Parked
-function collide(f: Flight, d: Striker, car: Parked) {
+type ShiftTruck = (dx: number, dy: number) => void
+function collide(f: Flight, d: Striker, car: Parked, shiftTruck?: ShiftTruck) {
   const hit = contact(d, car)
   if (!hit) return
   const { nx, ny, gap, split, closing } = hit
@@ -122,6 +123,8 @@ function collide(f: Flight, d: Striker, car: Parked) {
   const back = depth - push
   if ('index' in d) {
     if (!place(f, d, d.x - nx * back, d.y - ny * back)) settle(d)
+  } else if (shiftTruck) {
+    shiftTruck(-nx * back, -ny * back)
   } else {
     d.x -= nx * back
     d.y -= ny * back
@@ -129,9 +132,9 @@ function collide(f: Flight, d: Striker, car: Parked) {
   return closing
 }
 
-export function parkedContact(f: Flight) {
+export function parkedContact(f: Flight, shiftTruck: ShiftTruck) {
   let impact = 0
-  for (const car of f.parking.cars) impact = Math.max(impact, collide(f, f.truck, car) ?? 0)
+  for (const car of f.parking.cars) impact = Math.max(impact, collide(f, f.truck, car, shiftTruck) ?? 0)
   return impact
 }
 

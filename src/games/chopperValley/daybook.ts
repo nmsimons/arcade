@@ -37,12 +37,14 @@ export const fines = {
 }
 export type Violation = keyof typeof fines
 export const cleanDayBonus = 1500
+export const contactBreak = 1.5
 export const flightRecord = () => ({
   counts: { town: 0, road: 0, noise: 0, night: 0 },
   total: 0,
   lowTicks: 0,
   homeTicks: undefined as Record<string, number> | undefined,
   lastComplaint: null as number | null,
+  landingContact: undefined as number | undefined,
   advisory: '',
 })
 
@@ -235,7 +237,7 @@ export function recordDamage(day: Day, now: number, kind: Damage, sameContact = 
   // contacts every tick. Allow the pickup's recoil to settle as well.
   // Keep only the costliest hit until 1.5 seconds clear of contact.
   const bill = day.repairs
-  const continuing = bill && (sameContact || now - bill.lastContact < 1.5)
+  const continuing = bill && (sameContact || now - bill.lastContact < contactBreak)
   const counts = bill?.counts ?? {}
   let total = bill?.total ?? 0
   if (continuing) {

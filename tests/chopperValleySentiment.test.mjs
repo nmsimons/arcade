@@ -103,7 +103,7 @@ test('ordinary corrections settle, repeated jolts and sharp road impacts sour on
 })
 
 test('a bad ride survives a reload, cools overnight and is forgotten the next morning without losing receipts', () => {
-  let data
+  let data = null
   const store = { getItem: () => data, setItem: (_, value) => { data = value } }
   const session = workingSession(store)
   const f = session.flight

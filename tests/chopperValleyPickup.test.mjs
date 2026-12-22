@@ -23,7 +23,7 @@ function walking(f, x, y, yaw) {
   stand(f.pilot)
 }
 
-test('both pickup steps lead back to the same seat and held throttle does not start it moving', () => {
+test('each SUV door leads to its own seat and only the driver can move off after releasing the controls', () => {
   for (const side of [-1, 1]) {
     const f = initialFlight(undefined, 0, true),
       d = f.truck,
@@ -41,13 +41,22 @@ test('both pickup steps lead back to the same seat and held throttle does not st
     assert.equal(d.x, x)
     tick(f, 2)
     tick(f, 55, hold)
-    assert.ok(d.x > x + 1)
-    tick(f, 1, hold, true)
-    assert.equal(p.mode, 'driving')
-    tick(f, 55, { jump: true })
+    assert.equal(d.shotgun, side > 0)
+    if (side < 0) {
+      assert.ok(d.x > x + 1)
+      tick(f, 1, hold, true)
+      assert.equal(p.mode, 'driving')
+      tick(f, 55, { jump: true })
+    } else {
+      // No dog in free flight. The passenger still can't drive.
+      assert.equal(f.pepper, undefined)
+      tick(f, 75, { throttle: -1, across: 1 })
+      assert.deepEqual([d.x, d.speed, d.steer, d.power, d.ready], [x, 0, 0, 0, false])
+    }
     tick(f, 205, {}, true)
     assert.equal(p.mode, 'walking')
     assert.equal(nearTruck(f), side)
+    assert.equal(d.shotgun, false)
     assert.deepEqual([p.x, p.y], [truckStep(d, side).x, truckStep(d, side).y])
     assert.equal(f.lever, 0)
     assert.equal(f.engine.stage, 'off')
@@ -310,11 +319,12 @@ test('when the bag and cab overlap the displayed bag action wins', () => {
   assert.equal(f.pilot.mode, 'walking')
 })
 
-test('either door leads to the same wheel and each boot pauses on the running board', async () => {
+test('the pilot’s hands rest on the wheel or in his lap and each boot pauses on the running board', async () => {
   const { cabPose } = await import('../src/games/chopperValley/truckCab.ts')
   const { truckFoot } = await import('../src/games/chopperValley/pickup.ts')
+  const atSeat = (side, t, entering) => cabPose(side, t, entering, 0, 0, null, undefined, side > 0)
   const local = (side, t, entering, d) => {
-    const { x, y, yaw, pose } = cabPose(side, t, entering)
+    const { x, y, yaw, pose } = atSeat(side, t, entering)
     const a = pose.foot(d)
     return [
       x + a.x * Math.cos(yaw) - a.y * Math.sin(yaw),
@@ -325,9 +335,14 @@ test('either door leads to the same wheel and each boot pauses on the running bo
   for (const side of [-1, 1])
     for (const entering of [false, true])
       for (const d of [-1, 1]) {
-        const { pose, x, y, yaw } = cabPose(side, 0, entering)
-        assert.deepEqual([x, y, yaw + 0], [-0.045, -0.38, 0])
-        assert.deepEqual(pose.hand(d), cabPose(1, 0, false).pose.hand(d))
+        const { pose, x, y, yaw } = atSeat(side, 0, entering)
+        assert.deepEqual([x, y, yaw + 0], [-0.045, 0.38 * side, 0])
+        // A blocked driver's door can still send him out through the right one.
+        if (side < 0) assert.deepEqual(pose.hand(d), cabPose(1, 0, false).pose.hand(d))
+        else {
+          const [ahead, across, height] = pose.hand(d)
+          assert.ok(ahead < 0.3 && across * d > 0.1 && height > 1 && height < 1.1)
+        }
         const lead = entering ? side !== d : side === d
         for (const t of lead ? [1.03, 1.17] : [1.37, 1.61]) {
           const [a, b, z] = local(side, t, entering, d)
@@ -410,7 +425,7 @@ test('the pickup keeps the last walking contacts through the reach and plants a 
     for (let i = 0; i < 156 && p.mode === 'toTruck'; i++) tick(f, 1)
     assert.equal(p.mode, 'mounting')
     function check(entering, time) {
-      const { x, y, yaw, pose } = cabPose(side, time, entering, 0, 0, d.stance)
+      const { x, y, yaw, pose } = cabPose(side, time, entering, 0, 0, d.stance, undefined, d.shotgun)
       return p.feet.map((f) => {
         const b = pose.foot(f.side)
         const u = x + Math.cos(yaw) * b.x - Math.sin(yaw) * b.y
@@ -448,7 +463,7 @@ test('the pilot reaches each moving handle and brings the pickup door in while s
       let previous
       for (let i = 0; i < 169; i++) {
         const time = i / 60,
-          { x, y, yaw, pose } = cabPose(side, time, entering)
+          { x, y, yaw, pose } = cabPose(side, time, entering, 0, 0, null, undefined, side > 0)
         const joints = []
         mesh.stamp = () => joints.push(mesh.transform([0, 0, 0]))
         traveller(mesh, f, [x, y, 0], yaw, pilotId, pose)

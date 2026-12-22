@@ -1,5 +1,5 @@
 import { tents } from './camp.ts'
-import { fines, money, notify, phaseOfDay, type Violation } from './daybook.ts'
+import { contactBreak, fines, money, notify, phaseOfDay, type Violation } from './daybook.ts'
 import { homes, mainStreet, riverside } from './district.ts'
 import { cottages } from './lake.ts'
 import { people } from './residents.ts'
@@ -49,13 +49,20 @@ export function checkFlying(f: WorkingFlight, wasGrounded: boolean) {
   const { x, y, z, day, time } = f
   const record = day.record
   record.advisory = ''
+  // One arrival includes every bounce. Count clear time from the last
+  // contact, including a stop on the ground, not from the first charge.
+  if (record.landingContact !== undefined) {
+    if (time - record.landingContact >= contactBreak) record.landingContact = undefined
+    else if (f.grounded) record.landingContact = time
+  }
   if (wasGrounded && f.grounded) return
   const landing = landingRule(x, y)
   const exempt = emergency(f)
   if (f.grounded || exempt) {
     record.lowTicks = 0
     record.homeTicks = undefined
-    if (f.grounded && landing) {
+    if (f.grounded && landing && record.landingContact === undefined) {
+      record.landingContact = time
       if (exempt) notify(day, time, 'Emergency landing · Fine waived')
       else charge(f, landing)
     }

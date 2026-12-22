@@ -431,6 +431,28 @@ test('the rope stops at 25 m, can be climbed back up or released for a steerable
   }
 })
 
+test('a leap off the line keeps the kick and opens the reserve only above five metres', () => {
+  for (const height of [4, 5, 5.1, 31, 111]) {
+    const f = hover(), p = f.pilot
+    f.z = height + 25
+    tick(f, 0, true)
+    for (let i = 0; i < 600; i++) tick(f, -1)
+    assert.equal(p.travel.mode, 'rappel')
+    assert.ok(Math.abs(p.z - p.rappel.floor - height) < .001)
+    step(f, { ...neutral(), walk: { x: 0, y: 0, jump: true } })
+    assert.equal(p.travel.mode, 'air')
+    assert.ok(p.travel.vz > 0 && p.speed > 2)
+    assert.equal(p.travel.parachute, height > 5)
+    let touchdown
+    for (let i = 0; i < 2400 && p.travel.mode === 'air'; i++) {
+      touchdown = p.travel.vz
+      tick(f)
+    }
+    assert.equal(p.travel.mode, 'ground')
+    if (height > 5) assert.ok(touchdown > -2.5 && touchdown < -1)
+  }
+})
+
 test('without auto-hover the rope travels with the aircraft and a cut-away pilot survives its crash', () => {
   const f = initialFlight(), p = f.pilot
   Object.assign(f, { grounded: false, z: 45, vx: 6, lever: hoverLever(0) })

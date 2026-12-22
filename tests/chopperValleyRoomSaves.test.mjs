@@ -10,6 +10,7 @@ import { sill } from '../src/games/chopperValley/errands.ts'
 import { LiveMesh } from '../src/games/chopperValley/geometry.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
 import { neutral } from '../src/games/chopperValley/flight.ts'
+import { footing } from '../src/games/chopperValley/traversal.ts'
 
 function day() {
   let data
@@ -23,6 +24,7 @@ function day() {
   for (let i = 0; i < 160; i++) session.tick(neutral(), 0)
   return {
     f: session.flight,
+    session,
     reload(edit) {
       session.save()
       if (edit) {
@@ -36,6 +38,53 @@ function day() {
     },
   }
 }
+
+test('a jump beside the rear jamb at Pike Hardware can walk clear before and after a reload', () => {
+  const { f, session, reload } = day()
+  const angle = Math.PI / 2 - .15
+  const toward = { x: .51 * Math.cos(angle), y: .51 * Math.sin(angle) }
+  Object.assign(f.pilot, { x: 324.7, y: 94.3, z: 0, yaw: angle })
+  for (let i = 0; i < 2; i++) f.rooms.update(f, 1 / 60)
+  stand(f.pilot)
+  for (let i = 0; i < 110; i++) {
+    const walk = i < 60 ? { ...toward, jump: i >= 7 && i < 25 } : { x: 0, y: 0 }
+    session.tick({ ...neutral(), walk }, 0)
+  }
+  const copy = reload()
+  const old = reload(state => Object.assign(state.pilot, { x: 325.54594085, y: 95.31, z: 0 }))
+  for (const s of [session, copy, old]) {
+    const g = s.flight, p = g.pilot
+    assert.equal(g.rooms.cut?.lot, mainStreet.hardware.lot)
+    assert.equal(g.rooms.name, '')
+    assert.ok(Math.abs(p.y - 95.31) < .1 && Math.abs(p.x - 325.546) < .1)
+    assert.equal(footing(g, p.x, p.y, p.z), 0)
+    for (let i = 0; i < 60; i++) s.tick({ ...neutral(), walk: { x: 0, y: -1 } }, 0)
+    assert.ok(p.y < 93.3)
+    assert.equal(p.travel.mode, 'ground')
+  }
+})
+
+test('a full sprint onto the Valley Produce awning stops clear of the low roof, including in old saves', () => {
+  const { f, session, reload } = day()
+  Object.assign(f.pilot, { x: 309.4, y: 111.12, z: 0, yaw: -Math.PI / 2 })
+  for (let i = 0; i < 2; i++) f.rooms.update(f, 1 / 60)
+  stand(f.pilot)
+  for (let i = 0; i < 110; i++) {
+    const walk = { x: 0, y: i < 60 ? -1 : 0, jump: i >= 7 && i < 25 }
+    session.tick({ ...neutral(), walk }, 0)
+    if (i === 20) assert.equal(f.pilot.travel.mode, 'vault')
+  }
+  const old = reload(state => Object.assign(state.pilot, { y: 109.29043672, z: 3.26956328 }))
+  for (const s of [session, old]) {
+    const g = s.flight, p = g.pilot
+    assert.equal(p.travel.mode, 'ground')
+    assert.ok(p.z > 3 && p.z < 3.3)
+    assert.equal(footing(g, p.x, p.y, p.z), p.z)
+    const x = p.x
+    for (let i = 0; i < 42; i++) s.tick({ ...neutral(), walk: { x: .5, y: 0 } }, 0)
+    assert.ok(p.x - x > 1)
+  }
+})
 
 function position(f, lot, level, xy, rise = walkAt(lot)(level).floor.z) {
   f.rooms = cottageRooms()

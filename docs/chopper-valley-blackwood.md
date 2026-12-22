@@ -88,7 +88,8 @@ Use **X / □** or **E** alongside the rear cabin to help a passenger or move a 
 
 ### Flying over Blackwood
 
-- **Town green** is the one routine town landing. Look for four white corners in the grass north of Main Street, east of Pike Hardware. Landing elsewhere in town costs $85. Landing on the highway or the timber bridge outside town costs $65.
+- **Town green** is the one routine town landing. Look for four white corners in the grass north of Main Street, east of Pike Hardware. Landing elsewhere in town costs $85. Landing on the highway or the timber bridge outside town costs $65. Bouncing on arrival counts once. After 1.5 seconds continuously airborne, a touchdown counts as a new arrival.
+- Give people room to step clear as you approach. If someone is still under the aircraft, **Person below · Move clear** warns you while the helicopter holds off the ground under power. Move sideways to a clear spot.
 - **Homes** have a 25 m minimum height by day and 40 m at night, measured from the house’s ground level. Flying low within 18 m for 0.4 seconds draws a $35 complaint, or $70 at night. One low pass across several homes counts once. Four seconds clear separates passes.
 - **Emergencies** include a flameout or carrying a rescue patient in the helicopter. Having an open rescue on the board alone gives no exemption.
 - Fines come straight out of your balance and appear in the accounts. Finish every job without a fine for **$15 extra at bedtime**. The SUV is free to drive. Shut down the helicopter to save fuel and maintenance while you’re away.
@@ -211,9 +212,13 @@ Both vehicles stay where you park them. If the helicopter is beyond hose reach w
 
 The game [autosaves in this browser](../src/games/chopperValley/autosave.ts). An active rope or climb is reconstructed from inputs since the last stable position. An airborne reload pauses for the pilot to take over. The morning checkpoint is also available through **Restart day**.
 
+If the browser cannot save, a warning stays on screen while the game retries at each autosave. Keep the tab open until the warning clears. If another tab changes the save, play pauses. **Load other save** discards unsaved progress here. **Keep this session** replaces the other save. Choose **Stay paused** to check the other tab before deciding.
+
 To start Blackwood over, choose **New game** from the main menu or pause menu, then **Start day 1**. This replaces your entire Blackwood save. Your flight school logbook and settings are kept.
 
 ## Ideas for later
+
+The [Chopper Valley work list](chopper-valley-work-list.md) tracks the proposed 90-day season, earning the helicopter, extra jobs, the fire lookout and the latest issue review.
 
 ### Other reasons to go back
 

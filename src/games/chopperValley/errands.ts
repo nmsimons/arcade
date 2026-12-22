@@ -49,6 +49,7 @@ export type Journey = {
   climbing?: number
   driving?:Driving
   passing?: XY[]
+  aside?: XY
   stalled?: number
   path: Point[]
   next: number

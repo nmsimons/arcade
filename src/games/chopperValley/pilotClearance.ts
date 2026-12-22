@@ -69,7 +69,7 @@ export function narrowDrop(f: Flight, x: number, y: number, floor: number) {
 export function clearSolids(f: Flight, z: number, startX = f.pilot.x, startY = f.pilot.y) {
   if (f.rooms?.cut) return
   const p = f.pilot
-  const reach = holdingPatient(f) ? carryRadius : pilotRadius
+  const reach = holdingPatient(f) ? carryRadius : (f.rooms?.entranceClearance ?? pilotRadius)
   faces(f, z, reach, (nx, ny, distance, height) => {
     // A short jump can also end over a narrow seam. Catch the lower
     // roof under the boot before its side pushes us into the other wall.

@@ -51,6 +51,7 @@ export type DogPose = ReturnType<typeof dogAt> & {
   compression?: number
   airPhase?: number
   perch?: number
+  atWheel?: number
 }
 
 export function attention(dog: DogPose, dt: number, angle: number, interest: number, gaze = interest) {

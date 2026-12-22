@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { initialFlight, neutral, step, hoverBlocker } from '../src/games/chopperValley/flight.ts'
+import { clearance, initialFlight, neutral, step, hoverBlocker } from '../src/games/chopperValley/flight.ts'
 import { tankLitres, reserveLitres, criticalLitres, fuelHint } from '../src/games/chopperValley/engine.ts'
 import {
   filler, hoseAction, interlock, pump, reach, fromPump, fuelTank, reelOutlet, stowedLoop, nozzle,
@@ -208,6 +208,26 @@ test('a practice flare trades rotor speed for a survivable landing in both contr
   run(missed, 120, { power: true })
   run(missed, 600, { collectiveTarget: 0 })
   assert.equal(missed.crash?.reason, 'Hard landing')
+})
+
+test('an engine-out flare settles on the pad and repeated hillside strikes end the flight', () => {
+  for (const [x, y] of [[0, 0], [309, 385], [-403, -468], [-164, -70], [400, -250], [200, 300]]) {
+    for (const lowerAfterStrike of [false, true]) {
+      const f = initialFlight()
+      Object.assign(f, { x, y, z: f.ground(x, y) + 35, grounded: false, lever: .54 })
+      run(f, 125, { power: true })
+      assert.equal(f.engine.stage, 'flameout')
+      for (let i = 0; i < 900 && !f.grounded && !f.crash; i++) {
+        const flare = clearance(f) < 9 && !(lowerAfterStrike && f.impact)
+        run(f, 1, { collectiveTarget: Number(flare) })
+      }
+      assert.ok(f.grounded || f.crash, 'still bouncing at ' + [x, y])
+      if (!x) assert.ok(f.grounded && !f.crash)
+      run(f, 360)
+      if (f.crash) assert.equal(f.stopped, f.crash.reason)
+      else assert.equal(f.engine.stage, 'off')
+    }
+  }
 })
 
 test('an unattended chopper can yaw, lift and roll over, with an earlier departure in wind', () => {

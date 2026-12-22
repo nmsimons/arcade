@@ -1,6 +1,6 @@
 import { axles, traction, type Bog } from './traction.ts'
 import { parkedContact } from './parking.ts'
-import { contact, free, vehicleBlocker } from './vehicleContact.ts'
+import { contact, free, overlap, vehicleBlocker } from './vehicleContact.ts'
 import { recordDamage } from './daybook.ts'
 import { zebra, usingZebra } from './townPaving.ts'
 import { onDeck, onStreet, verge } from './roadSurface.ts'
@@ -34,6 +34,9 @@ export const pickup = () => ({
   metal: false,
   bumpTime: -1,
   side: -1,
+  // The exit door can change if a bank blocks it. Keep the seat until both boots are out.
+  shotgun: false,
+  driverLook: 0,
   stance: null as ReturnType<typeof capturePose> | null,
   blend: 0,
   cabCover: 0,
@@ -117,8 +120,7 @@ export function cabVisit(f: Flight) {
 }
 
 type Contact = { u: number; v: number; z: number; helicopter?: boolean; terrain?: boolean }
-function wheelsDown(f: Flight, contact: Contact) {
-  const d = f.truck
+function wheelsDown(d: Truck, f: Flight | null, contact: Contact = { u: 0, v: 0, z: 0 }) {
   const { slope, grade, z, warp, bank, depth, blocked } = axles(d.x, d.y, d.c, d.s)
   if (Math.abs(z - d.z) > 0.23 || blocked) {
     contact.u = contact.v = 0
@@ -126,10 +128,10 @@ function wheelsDown(f: Flight, contact: Contact) {
     contact.terrain = true
     return false
   }
-  if (
+  if (f && (
     truckMeetsHerd(f.wildlife, d) ||
     f.staff.some((a) => Math.abs(a.z - z) < 1.7 && insideTruck(d, a.x, a.y, 0.42))
-  ) {
+  )) {
     contact.u = contact.v = 0
     contact.helicopter = contact.terrain = false
     return false
@@ -160,12 +162,36 @@ function wheelsDown(f: Flight, contact: Contact) {
   return true
 }
 
+// Older saves could leave a bumper in a wall after a parked-car impact.
+// Never tow a legal truck just because someone is now walking beside it.
+export function recoverPickup(f: Flight) {
+  const d = f.truck, p = f.pilot
+  if (wheelsDown({ ...d }, null)) return
+  const fits = (t: Truck) => wheelsDown(t, f) && !t.depth &&
+    !(p.mode === 'walking' && Math.abs(p.z - t.z) < 1.7 && insideTruck(t, p.x, p.y, .42)) &&
+    !f.parking.cars.some(car => overlap(t, car)) && !f.traffic.some(car => overlap(t, car))
+  // Keep the original heading. Require enough room to pull forward or
+  // reverse, so the nearest vacant spot isn't another tight pocket.
+  for (let i = 1; i <= 32; i++) {
+    for (let k = 0; k < 16; k++) {
+      // Try square to the road and walls before the diagonals.
+      const angle = (k % 4) * Math.PI / 2 + Math.floor(k / 4) * Math.PI / 8
+      const x = d.x + i * .25 * Math.cos(angle), y = d.y + i * .25 * Math.sin(angle)
+      const t = { ...d, x, y, z: streetGround(x, y) }
+      if (!fits(t) || ![-1, 1].some(dir => fits({ ...t, x: x + dir * t.c, y: y + dir * t.s }))) continue
+      Object.assign(d, t, { speed: 0, spin: 0, slide: 0, steer: 0, curvature: 0, power: 0, bog: null })
+      if (p.mode === 'driving') Object.assign(p, { x, y, z: d.z, yaw: Math.atan2(d.s, d.c) })
+      return
+    }
+  }
+}
+
 // Sweep the combined forward, sideways and turning motion to first contact.
 function moveBody(f: Flight, before: Truck, dt: number) {
   const d = f.truck
   if (d.x === before.x && d.y === before.y && d.turn === before.turn) return
   const hit: Contact = { u: 0, v: 0, z: 0 }
-  if (wheelsDown(f, hit)) return
+  if (wheelsDown(d, f, hit)) return
 
   // Shorten this step to first contact, including the wheel odometers.
   const end = { ...d }
@@ -184,7 +210,7 @@ function moveBody(f: Flight, before: Truck, dt: number) {
     for (let i = 0; i < 6; i++) {
       const t = (lo + hi) * 0.5
       place(t)
-      if (wheelsDown(f, hit)) lo = t
+      if (wheelsDown(d, f, hit)) lo = t
       else hi = t
     }
   place(lo)
@@ -245,7 +271,7 @@ function moveBody(f: Flight, before: Truck, dt: number) {
     const along = ((end.y - y) * nx - (end.x - x) * ny) / length
     d.x -= (ny * along - nx * 0.003) / length
     d.y += (nx * along + ny * 0.003) / length
-    if (!wheelsDown(f, hit)) {
+    if (!wheelsDown(d, f, hit)) {
       d.x = x
       d.y = y
     } else {
@@ -299,6 +325,19 @@ function impact(f: Flight, closing: number, metal: boolean) {
   }
 }
 
+// A collision can leave less room behind the pickup than the separation
+// impulse requests. Test the full hull just as we do under power.
+function shiftTruck(f: Flight, dx: number, dy: number) {
+  const d = f.truck
+  const { x, y } = d
+  d.x += dx
+  d.y += dy
+  if (wheelsDown(d, f)) return true
+  d.x = x
+  d.y = y
+  return false
+}
+
 // Traffic advances before the pickup. Resolve both new positions, even
 // when the player is holding the brake and the other driver hits them.
 function trafficContact(f: Flight) {
@@ -308,15 +347,7 @@ function trafficContact(f: Flight) {
     if (!hit) continue
     const { nx, ny, gap, split, closing } = hit
     let travel = (gap + 0.002) * split
-    const x = d.x,
-      y = d.y
-    d.x -= nx * travel
-    d.y -= ny * travel
-    if (!wheelsDown(f, { u: 0, v: 0, z: 0 })) {
-      d.x = x
-      d.y = y
-      travel = 0
-    }
+    if (!shiftTruck(f, -nx * travel, -ny * travel)) travel = 0
     car.x += nx * (gap + 0.002 - travel)
     car.y += ny * (gap + 0.002 - travel)
     impact(f, closing, true)
@@ -454,6 +485,7 @@ export function updateTruck(
     else if (approach(f, truckStep(d, d.side), dt)) {
       d.stance = capturePose(outdoorPose(p), 0.24)
       p.mode = 'mounting'
+      d.shotgun = d.side > 0
       d.clock = 0
     }
     return true
@@ -470,7 +502,10 @@ export function updateTruck(
     }
     d.clock = out ? d.clock + dt : boardingClock(f, 'truck', d.clock + dt)
     const step = truckStep(d, d.side)
-    d.blend = ease(((out ? cross + 0.57 - d.clock : d.clock) - 0.45) / 1.84)
+    const seated = out ? cross + 0.57 - d.clock : d.clock
+    // Hold the wide side view through Pepper's leap. Then follow the
+    // pilot up the step, reaching the windscreen as the door latches.
+    d.blend = d.shotgun ? ease((seated - 0.75) / 1.95) : ease((seated - 0.45) / 1.84)
     p.x = step.x + (d.x - step.x) * d.blend
     p.y = step.y + (d.y - step.y) * d.blend
     p.z = streetGround(step.x, step.y, 0.42) * (1 - d.blend) + d.z * d.blend
@@ -481,14 +516,17 @@ export function updateTruck(
       p.yaw = out ? step.yaw + Math.PI : Math.atan2(d.s, d.c)
       d.stance = null
       d.reverseLook = d.lookRate = 0
-      if (out) stand(p, true)
+      if (out) {
+        d.shotgun = false
+        d.driverLook = 0
+        stand(p, true)
+      }
     }
     return true
   }
   if (p.mode !== 'driving') return false
   if (f.time >= p.messageUntil) p.feedback = ''
-  // When the pilot climbs across the bench, Pepper follows through
-  // the same door. Let her finish the hop before taking up drive.
+  // Let Pepper finish her hop before taking up drive or opening the door again.
   const boarding = boardingDog(f, 'truck')
   if (door) {
     if (boarding) p.feedback = 'Pepper’s getting in'
@@ -515,7 +553,7 @@ export function updateTruck(
         stand(walker, true)
         d.stance = capturePose(outdoorPose(walker), 0.24)
         // Decide who is due to leave after the pilot clears the front step.
-        if (f.rider?.truck) d.unload = true
+        if (!d.shotgun && f.rider?.truck) d.unload = true
         p.mode = 'dismounting'
         p.feedback = ''
         return true
@@ -527,6 +565,15 @@ export function updateTruck(
   const w = input.walk
   const steer = w?.across ?? 0,
     throttle = w?.throttle ?? w?.climb ?? 0
+  if (d.shotgun) {
+    // Wait a beat after the latch clicks. Trying the pedals earns the
+    // same expectant look across the bench, but never engages drive.
+    d.clock += dt
+    const seated = d.clock - (cross + 0.57)
+    const waiting = seated > 0.36 && (seated < 1.9 || Math.abs(throttle) > 0.1)
+    d.driverLook = Math.max(0, Math.min(1, d.driverLook + dt * (waiting ? 2.1 : -1.7)))
+    return true
+  }
   if (!d.ready && !steer && !throttle && !w?.jump) d.ready = true
   const brake = boarding || !d.ready || w?.jump || w?.drop
   // Look over the shoulder on selecting reverse. Let the gaze settle
@@ -575,7 +622,14 @@ export function updateTruck(
   const slip = bogged ? 1 : terrain?.slip ?? 0
   loseTraction(d, Math.sign(request) * applied * slip, dt)
   trafficContact(f)
-  impact(f, parkedContact(f), true)
+  impact(f, parkedContact(f, (dx, dy) => {
+    if (shiftTruck(f, dx, dy)) return
+    // Wedged between a parked car and a wall. Undo the step into the
+    // car, including the turn, but keep the hit's change in momentum.
+    for (const key of ['x', 'y', 'z', 'c', 's', 'turn', 'distance', 'frontLeft', 'frontRight',
+      'slope', 'grade', 'axleWarp', 'depth'] as const) d[key] = before[key]
+    d.bank = before.bank
+  }), true)
   const angularSpeed = dt > 0 ? (d.turn - before.turn) / dt : 0
   d.bend += (Math.max(-0.174, Math.min(0.174, angularSpeed * 0.215)) - d.bend) * (1 - Math.exp(-dt * 5))
   d.power = d.braking || !d.ready ? 0 : applied

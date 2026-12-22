@@ -1,9 +1,8 @@
-import { type Envelope, type Lot } from './inventory.ts'
+import { walkerRadius as radius, type Envelope, type Lot } from './inventory.ts'
 import { fixturePlan } from './fixtures.ts'
 import { floorPlan, type Floor, type Rect, type XY } from './interiors.ts'
 
-const radius = 0.305,
-  step = 0.2
+const step = 0.2
 const inBox = (p: XY, r: Rect, pad = 0) =>
   Math.abs(p.x - r.x) < r.w / 2 + pad && Math.abs(p.y - r.y) < r.d / 2 + pad
 export function inside(f: Floor, p: XY) {

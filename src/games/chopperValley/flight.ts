@@ -2,11 +2,12 @@ import { utilityShip } from './aircraft.ts'
 import { suv } from './motorPool.ts'
 import { overCargo, slingTrim, type Cargo } from './tether.ts'
 import { engine, groundPower, updateFuel } from './engine.ts'
-import { recordDamage, type Damage } from './daybook.ts'
+import { contactBreak, recordDamage, type Damage } from './daybook.ts'
 import { fuelHose, stepHose } from './hose.ts'
 import { createParking, updateParking } from './parking.ts'
 import { ease } from './gait.ts'
 import { createStaff, updateStaff } from './staff.ts'
+import { landingLane } from './footTraffic.ts'
 import { updatePepper } from './pepper.ts'
 import { stepBall, type Ball } from './ball.ts'
 import { boardingDog } from './dogRide.ts'
@@ -209,6 +210,7 @@ function contain(f: Flight) {
 
 type Impact = {
   time: number
+  unpoweredSince?: number
   x: number
   y: number
   z: number
@@ -272,8 +274,15 @@ function deflect(f: Flight, x: number, y: number, z: number, top: number, reason
   const down = Math.max(0, -f.vz)
   const above = top - z < 0.14 + down * dt && down > incoming * 0.5
   const speed = above ? down : incoming
-  const fatal = speed > (above ? 7.2 : foliage ? 15 : 12)
+  // An unpowered ship can still glance off a lip and settle on safe
+  // ground. If it keeps striking the slope, stop supplying fresh lift
+  // through the separation impulse. A clear interval resets the clock.
+  const unpowered = f.engine.stage === 'flameout'
+  const since = unpowered && f.impact && f.time - f.impact.time < contactBreak
+    ? f.impact.unpoweredSince ?? f.time : f.time
+  const fatal = speed > (above ? 7.2 : foliage ? 15 : 12) || f.time - since >= contactBreak
   impact(f, x, y, z, foliage ? 'leaves' : 'metal', speed, fatal ? reason : '')
+  if (unpowered && f.impact) f.impact.unpoweredSince = since
   if (f.day && !fatal) recordDamage(f.day, f.time, reason)
   // Small separations also resolve a stationary tip or skid caught when
   // rolling in place. Never teleport up onto a roof from below its eave.
@@ -371,6 +380,21 @@ function contacts(f: Flight) {
   const surface = f.ground(f.x, f.y)
   const obstacle = blockHeight(f, f.x, f.y, 1.25)
   if (obstacle && f.z < obstacle) return deflect(f, f.x, f.y, f.z, obstacle, 'Obstacle strike')
+  // A blocked escape, an injured hiker or a late arrival can still be
+  // under a skid. Arrest the descent while the pilot has power. Keep
+  // horizontal control so they can choose a different landing spot.
+  if (!f.grounded) for (const a of f.staff) {
+    if (f.z >= a.z + 2.12 || f.z < a.z - 1 || a.trip?.inside || a.trip?.driving ||
+        !landingLane(f, a.x, a.y, true)) continue
+    if (f.engine.stage === 'flameout') return deflect(f, a.x, a.y, f.z, a.z + 2.12, 'Obstacle strike')
+    f.z = Math.min(a.z + 2.12, f.z - Math.min(0, f.vz) * dt + 1.5 * dt)
+    f.vz = Math.max(0, f.vz)
+    if (f.pilot.mode === 'seated') {
+      f.pilot.feedback = 'Person below · Move clear'
+      f.pilot.clock = .75
+    }
+    return
+  }
   const contact = skidContact(f, surface, rotate)
   if (contact !== undefined) land(f, surface, contact)
 }

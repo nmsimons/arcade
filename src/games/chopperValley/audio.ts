@@ -324,10 +324,10 @@ export function flightMix(ctx: BaseAudioContext, blades = 4) {
       const { low, wet, falls, proximity } = listeningPosition(f)
       const indoor = f.rooms?.name ? f.rooms.focus : 0
       const d = f.truck
-      if (p.mode === 'mounting' || p.mode === 'driving') truck ??= truckMix()
+      if (!d.shotgun && (p.mode === 'mounting' || p.mode === 'driving')) truck ??= truckMix()
       if (p.focus || passing) neighbours(f, t)
       if (truck) {
-        const on = p.mode === 'driving'
+        const on = p.mode === 'driving' && !d.shotgun
         if (on && live && previous === f && d.bumpTime > lastBump && f.time - d.bumpTime < 0.1) {
           const hit = d.bump
           if (d.metal) {

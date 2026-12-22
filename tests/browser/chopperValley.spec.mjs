@@ -220,41 +220,43 @@ test('Chopper Valley flies, pauses, gates the sticks after reconnect and resets'
   await expect(page).toHaveURL(/\/$/)
 })
 
-test('rounded 60 Hz frame times draw once per tick and a 120 Hz display holds the cap', async ({ page }) => {
+test('small timestamp jitter keeps every flight frame evenly spaced at 60, 120 and 240 Hz', async ({ page }) => {
   await page.setViewportSize({ width: 640, height: 360 })
   await installFlightClock(page)
   await page.addInitScript(() => {
     // Feed all callbacks on a display refresh the same rounded timestamp.
     // Observe the HUD clear, which happens exactly once per presented flight.
     const request = window.requestAnimationFrame.bind(window)
-    let previous = -1,
-      tick = 0
+    let previous = -1, tick = 0, refresh = 0
     window.refreshRate = 60
-    window.presented = 0
     window.requestAnimationFrame = (callback) =>
       request((now) => {
         if (now !== previous) {
           previous = now
-          tick += 120 / window.refreshRate
+          tick += 240 / window.refreshRate
+          refresh++
         }
-        callback(Math.round((tick * 10000) / 120) / 10)
+        const jitter = window.presented ? .15 * Math.sin(refresh * 2.4) : 0
+        callback(Math.round((tick * 1000 / 240 + jitter) * 10) / 10)
       })
     const clear = CanvasRenderingContext2D.prototype.clearRect
     CanvasRenderingContext2D.prototype.clearRect = function (...args) {
-      if (this.canvas.hasAttribute('data-flight')) window.presented++
+      if (this.canvas.hasAttribute('data-flight')) window.presented?.push(refresh)
       return clear.apply(this, args)
     }
   })
   await page.goto('/chopper-valley/riverside')
   await page.waitForSelector('[data-flight]')
   await pauseFlight(page)
-  for (const hz of [60, 120]) {
+  for (const hz of [60, 120, 240]) {
     await page.evaluate((rate) => {
       window.refreshRate = rate
-      window.presented = 0
+      window.presented = []
     }, hz)
-    await page.clock.runFor(16 * 24)
-    expect(await page.evaluate(() => window.presented)).toBe((24 * 60) / hz)
+    await page.clock.runFor(16 * 48)
+    const frames = await page.evaluate(() => window.presented)
+    expect(frames).toHaveLength(48 * 60 / hz)
+    expect(frames.map((n, i) => n - frames[0])).toEqual(frames.map((_, i) => i * hz / 60))
   }
 })
 

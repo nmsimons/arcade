@@ -3,6 +3,7 @@ import { cottageRooms, lots } from './lakeBuildings.ts'
 import { locate, type Journey, type Point } from './errands.ts'
 import { takeWalk, walkBetween } from './dailyLife.ts'
 import { recoverFooting, support } from './traversal.ts'
+import { recoverPickup } from './pickup.ts'
 import { startDay, stepDay, tomorrow, firstMorning, bedtimeBlocker, type WorkingFlight } from './workingDay.ts'
 import { cargo, caseStop } from './dispatchBay.ts'
 import { checkIn, escortInside } from './admission.ts'
@@ -67,6 +68,7 @@ function resident(person: Person) {
       facing: trip.facing,
       next: trip.next,
       passing: trip.passing,
+      aside: trip.aside,
       stalled: trip.stalled,
       action: trip.action,
       elapsed: trip.elapsed,
@@ -421,6 +423,7 @@ function restore(state: ReturnType<typeof snapshot> & { daisy?: Flight['pepper']
   })
   if (carry) f.carry = { ...carry, person: actor(carry.person) }
   f.pilot = { ...pilot, parking: f.parking }
+  recoverPickup(f)
   f.rooms = cottageRooms()
   f.rooms.resume?.(f, level)
   recoverFooting(f, true)
@@ -476,14 +479,32 @@ function validMorning(m: Morning) {
   )
 }
 
-// Both menus must replace only the game the player actually saw.
-// Keep the old save intact if a newer tab wrote to it or storage fails.
-function writeSave(store: Store, expected: string | null, data: string) {
+export type SaveProblem =
+  | { kind: 'storage' | 'invalid'; message: string }
+  | { kind: 'conflict'; other: string | null; day?: number; message: string }
+const unavailable: SaveProblem = { kind: 'storage', message: 'Autosave unavailable on this device' }
+
+function conflict(other: string | null, again = false): SaveProblem {
+  let day: number | undefined
   try {
-    if (store.getItem(saveKey) !== expected) return 'Another tab saved this day. Reload to resume it.'
+    const save = other && JSON.parse(other)
+    if (save && validMorning(save.morning)) day = save.morning.number
+  } catch {
+    // Never offer to load a missing or unreadable save.
+  }
+  const message = !day ? 'The other save is missing or unreadable.' :
+    again ? 'Another tab saved again. Please choose again.' : 'Another tab saved this day.'
+  return { kind: 'conflict', other, day, message }
+}
+
+// Check even explicit replacements against the exact save the player saw.
+function writeSave(store: Store, expected: string | null, data: string): SaveProblem | undefined {
+  try {
+    const other = store.getItem(saveKey)
+    if (other !== expected) return conflict(other)
     store.setItem(saveKey, data)
   } catch {
-    return 'Autosave unavailable on this device'
+    return unavailable
   }
 }
 
@@ -499,7 +520,7 @@ export function savedGame() {
     if (!current) return
     const save = JSON.parse(current) as Save
     if (save && validMorning(save.morning)) {
-      return { number: save.morning.number, newGame: () => writeSave(store, current, newGameSave()) }
+      return { number: save.morning.number, newGame: () => writeSave(store, current, newGameSave())?.message }
     }
   } catch {
     /* Storage may be disabled in this browser. */
@@ -592,37 +613,37 @@ function rehearsal(value: string) {
 // even if the tab closes while the aircraft is still coming to rest.
 export function workingSession(store?: Store) {
   let current: string | null = null
-  let ready = true
-  let status = ''
+  let problem: SaveProblem | undefined
+  let notice = ''
   try {
     store ??= localStorage
     current = store.getItem(saveKey)
   } catch {
-    ready = false
+    problem = unavailable
   }
   let f: WorkingFlight
   const recent: Tick[] = []
   let base = ''
   let resumed = false
-  function load() {
-    if (!current) return startDay()
-    const save = JSON.parse(current) as Save
+  function load(data: string) {
+    const save = JSON.parse(data) as Save
     if (!validMorning(save.morning)) throw Error('Invalid morning')
     const survey = save.state?.survey ?? save.survey ?? 1
     if (save.morning.memories) save.morning.memories = restoreMemories(save.morning.memories)
     if (survey < hospitalSetback) moveAircraft(save.morning.aircraft, survey)
     if (survey < currentSurvey) movePickup(save.morning.pickup, survey)
-    if (!save.state) return startDay(save.morning, save.dream)
+    if (!save.state) return { flight: startDay(save.morning, save.dream) }
     try {
       save.state.day.morning = save.morning
       if (save.state.memories) save.state.memories = restoreMemories(save.state.memories)
       const active = restore(save.state)
       save.state.survey = currentSurvey
-      base = JSON.stringify(save.state)
+      const checkpointData = JSON.stringify(save.state)
+      const inputs: Tick[] = []
       for (const tick of save.tail ?? []) {
         if ('board' in tick) {
           applyBoardAction(active, tick.board)
-          recent.push(tick)
+          inputs.push(tick)
           continue
         }
         const count = tick.repeat ?? 1
@@ -631,83 +652,88 @@ export function workingSession(store?: Store) {
         const input = tick.input as Controls & { callDaisy?: boolean }
         if (input.callDaisy) input.callPepper = true
         for (let i = 0; i < count; i++) stepDay(active, input, tick.wind)
-        recent.push(tick)
+        inputs.push(tick)
       }
-      if (active.crash) {
-        base = ''
-        recent.length = 0
-        return startDay(save.morning, true)
-      }
+      if (active.crash) return { flight: startDay(save.morning, true) }
       if (save.selected !== undefined) {
         const selected = active.day.jobs[save.selected]
         if (selected && !selected.offer && !selected.paid) active.day.selected = save.selected
       }
       // Persist recovered parking even while the resumed game is paused.
-      if (survey < currentSurvey && checkpoint(active)) base = ''
-      resumed = true
-      return active
+      return { flight: active, base: survey < currentSurvey && checkpoint(active) ? '' : checkpointData, inputs }
     } catch {
-      base = ''
-      recent.length = 0
-      status = 'Restored the morning checkpoint'
-      return startDay(save.morning)
+      return { flight: startDay(save.morning), notice: 'Restored the morning checkpoint' }
     }
+  }
+  // Build the replacement first. An unreadable save must leave the running
+  // flight, its checkpoint and any mid-climb inputs together.
+  function resume(data: string) {
+    const loaded = load(data)
+    current = data
+    problem = undefined
+    notice = loaded.notice ?? ''
+    resumed = loaded.base !== undefined
+    base = loaded.base ?? ''
+    recent.length = 0
+    for (const input of loaded.inputs ?? []) recent.push(input)
+    return loaded.flight
   }
   try {
-    f = load()
+    f = current ? resume(current) : startDay()
   } catch {
-    ready = false
+    problem = { kind: 'invalid', message: 'Saved day unreadable. Autosave is off.' }
     f = startDay()
   }
-  let savedAt = f.time
-  function write(data: string, confirmedReset = false) {
-    // An explicit reset can retry a failed save. The tab check still applies.
-    if ((ready || confirmedReset) && store) {
-      const error = writeSave(store, current, data)
-      if (!error) {
-        ready = true
-        current = data
-        return true
-      }
-      status = error
-      ready = false
+  let attemptedAt = f.time
+  function write(data: string, expected = current) {
+    try {
+      store ??= localStorage
+      problem = writeSave(store, expected, data)
+    } catch {
+      problem = unavailable
     }
-    status ||= 'Autosave unavailable on this device'
-    return false
+    if (problem) return false
+    current = data
+    return true
+  }
+  function saveData() {
+    const morning = f.day.morning
+    if (f.crash) return JSON.stringify({ morning, dream: true, survey: currentSurvey })
+    // A climber or swinging pilot has live references to specific
+    // holds and lines. Replay only the steps since the last firm
+    // footing, instead of trying to persist the geometry itself.
+    if (checkpoint(f)) {
+      base = JSON.stringify(snapshot(f))
+      recent.length = 0
+    }
+    if (!base) base = JSON.stringify(snapshot(startDay(morning)))
+    if (recent.length > 1) {
+      const runs = packInputs(recent)
+      recent.length = 0
+      for (const run of runs) recent.push(run)
+    }
+    return (
+      '{"morning":' +
+        JSON.stringify(morning) +
+        ',"state":' +
+        base +
+        ',"tail":' +
+        JSON.stringify(recent) +
+        ',"selected":' +
+        f.day.selected +
+        '}'
+    )
   }
   function save() {
-    const morning = f.day.morning
-    if (f.crash) {
-      write(JSON.stringify({ morning, dream: true, survey: currentSurvey }))
-    } else {
-      // A climber or swinging pilot has live references to specific
-      // holds and lines. Replay only the steps since the last firm
-      // footing, instead of trying to persist the geometry itself.
-      if (checkpoint(f)) {
-        base = JSON.stringify(snapshot(f))
-        recent.length = 0
-      }
-      if (!base) base = JSON.stringify(snapshot(startDay(morning)))
-      if (recent.length > 1) {
-        const runs = packInputs(recent)
-        recent.length = 0
-        for (const run of runs) recent.push(run)
-      }
-      write(
-        '{"morning":' +
-          JSON.stringify(morning) +
-          ',"state":' +
-          base +
-          ',"tail":' +
-          JSON.stringify(recent) +
-          ',"selected":' +
-          f.day.selected +
-          '}',
-      )
-    }
-    savedAt = f.time
+    // Storage failures retry at the normal cadence. A conflict or invalid
+    // slot needs the player's decision, including on pagehide and unmount.
+    if (problem?.kind === 'conflict') return
+    attemptedAt = f.time
+    // Still compact the input history if the slot is unreadable.
+    const data = saveData()
+    if (problem?.kind !== 'invalid') write(data)
   }
-  if (!base) save()
+  if (!base && !problem) save()
   function wake(morning: Morning, dream: boolean) {
     f = startDay(morning, dream)
     recent.length = 0
@@ -719,11 +745,50 @@ export function workingSession(store?: Store) {
       return f
     },
     get warning() {
-      return status
+      return problem?.message ?? notice
     },
-    resumed,
+    get problem() {
+      return problem
+    },
+    get resumed() {
+      return resumed
+    },
     save,
+    checkForChanges() {
+      if (!store || problem?.kind === 'conflict') return
+      try {
+        const other = store.getItem(saveKey)
+        if (other !== current) problem = conflict(other)
+      } catch {
+        problem ??= unavailable
+      }
+    },
+    resolveConflict(choice: 'load' | 'keep') {
+      const pending = problem
+      if (pending?.kind !== 'conflict' || !store) return false
+      try {
+        if (choice === 'load') {
+          const latest = store.getItem(saveKey)
+          if (latest !== pending.other) {
+            problem = conflict(latest, true)
+            return false
+          }
+          if (!latest || !pending.day) return false
+          f = resume(latest)
+        } else if (!write(saveData(), pending.other)) {
+          problem = problem?.kind === 'conflict' ? conflict(problem.other, true) :
+            { ...pending, message: 'Unable to save this session. Try again.' }
+          return false
+        }
+      } catch {
+        problem = { ...pending, message: 'Unable to read the other save. Try again.' }
+        return false
+      }
+      attemptedAt = f.time
+      return true
+    },
     board(action: BoardAction) {
+      if (problem?.kind === 'conflict') return false
       if (!applyBoardAction(f, action)) return false
       // Mid-climb saves replay from the last firm footing. Keep changes
       // to the board in sequence with inputs, without advancing physics.
@@ -732,6 +797,7 @@ export function workingSession(store?: Store) {
       return true
     },
     tick(input: Controls, wind: number) {
+      if (problem?.kind === 'conflict') return
       const dusk = f.day.dusk
       const radio = f.day.transmission
       const fines = f.day.record.total
@@ -757,26 +823,33 @@ export function workingSession(store?: Store) {
         f.day.repairs?.total !== repairs ||
         dusk !== f.day.dusk ||
         (pump && !f.engine.refuelling) ||
-        f.time - savedAt >= (f.engine.refuelling ? 1 : 6) ||
+        f.time - attemptedAt >= (f.engine.refuelling ? 1 : 6) ||
         (mode !== f.pilot.mode && checkpoint(f))
       )
         save()
     },
     sleep(recover = false) {
-      if (bedtimeBlocker(f)) return f
+      if (problem?.kind === 'conflict' || bedtimeBlocker(f)) return f
       return wake(tomorrow(f, recover), false)
     },
     restart() {
+      if (problem?.kind === 'conflict') return f
       return wake(f.day.morning, !!f.crash)
     },
     newGame() {
+      if (problem?.kind === 'conflict') return problem.message
       const fresh = startDay()
-      if (!write(newGameSave(fresh), true)) return status
+      const prior = problem
+      if (!write(newGameSave(fresh))) {
+        const message = problem?.message
+        if (prior?.kind === 'invalid' && problem?.kind === 'storage') problem = prior
+        return message
+      }
       f = fresh
       base = ''
       recent.length = 0
-      savedAt = f.time
-      status = ''
+      attemptedAt = f.time
+      notice = ''
     },
   }
 }

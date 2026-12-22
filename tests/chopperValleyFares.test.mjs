@@ -114,7 +114,7 @@ test('two minutes of helicopter operation can lose money on local work at actual
 })
 
 test('dispatch locks a charter and its agreed fare across story edits and reloads', () => {
-  let data
+  let data = null
   const store = { getItem: () => data, setItem: (_, s) => { data = s } }
   workingSession(store).save()
   // The saved contract predates the current story and tariff.
@@ -210,7 +210,7 @@ test('a single press invites Bo immediately and mid-walk, including around the f
 })
 
 test('a remote invitation fades the glow, survives a reload and starts boarding when the SUV arrives', () => {
-  let data
+  let data = null
   const store = { getItem: () => data, setItem: (_, s) => { data = s } }
   const session = workingSession(store), f = session.flight
   const bo = meetBo(f, 80)

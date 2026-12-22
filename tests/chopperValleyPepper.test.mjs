@@ -523,13 +523,13 @@ for (const road of [true, false])
             assert.equal(payload(f, 0), road ? 0 : 0.25)
             const seat = seatPose(r)
             assert.equal(seat.sit, 1)
-            assert.ok(Math.sign(seat.y) === (road ? 1 : -side))
+            assert.equal(Math.sign(seat.y), -side)
             const height = (road ? 0.673 : flightSeat.cushion - 1.45) - (r.tuck ?? 0) * 0.32
             assert.ok(Math.abs(seat.z - height) < 0.001)
           }
           if (r?.stage === 'leaving') {
             assert.equal(r.side, side)
-            assert.equal(r.seat, road ? 1 : -side)
+            assert.equal(r.seat, -side)
             const pose = seatPose(r)
             if (!leapt && pose.leap > 0.68) {
               game.restore()
@@ -690,7 +690,6 @@ test('one door opens once, Pepper jumps onto the near cushion and clears it befo
       const game = shift()
       besideDoor(game.f, road, side)
       game.restore()
-      const follows = road && side === 1
       let opened = 0,
         last = 0,
         passed = false,
@@ -711,7 +710,7 @@ test('one door opens once, Pepper jumps onto the near cushion and clears it befo
         last = amount
         if (r.stage === 'riding') continue
         assert.equal(r.side, side)
-        if (!follows) assert.equal(r.door, 0)
+        assert.equal(r.door, 0)
         if (r.stage === 'approach') {
           const b = road ? f.truck : f
           assert.ok(gap(b, f.pepper) < 3.25)
@@ -739,9 +738,9 @@ test('one door opens once, Pepper jumps onto the near cushion and clears it befo
       assert.equal(opened, 1)
       assert.equal(last, 0)
       assert.ok(passed && landed)
-      assert.equal(crossed, !follows)
+      assert.ok(crossed)
       assert.equal(game.f.pilot.mode, road ? 'driving' : 'seated')
-      assert.equal(game.f.pepper.ride.side, road ? 1 : -side)
+      assert.equal(game.f.pepper.ride.side, -side)
     }
 })
 
@@ -820,24 +819,81 @@ test('on the Riverside cut bank Pepper uses the dry exit and scooches across on 
   assert.ok(!f.pepper.ride.waiting && !f.pepper.ride.door)
 })
 
-test('driving from the passenger side waits for the shared door to latch even with immediate throttle', () => {
-  const game = shift(),
-    f = game.f
-  besideDoor(f, true, 1)
-  let pressed = false,
-    held = 0
-  game.run(6, (world, i) => {
-    const go = pressed
-    if (world.pilot.mode === 'driving' && world.truck.ready) pressed = true
-    if (go && world.pepper.ride?.stage !== 'riding') {
-      assert.equal(world.truck.speed, 0)
-      held++
+test('riding shotgun puts Pepper at the wheel and trying the pedals earns a look, even after reload', () => {
+  const game = shift()
+  besideDoor(game.f, true, 1)
+  const { x, y, c, s } = game.f.truck
+  const change = (_, i) => ({ vehicle: !i })
+  game.run(4.95, change)
+  const atWheel = () => {
+    const { truck, pilot, pepper } = game.f
+    assert.equal(pilot.mode, 'driving')
+    assert.ok(truck.shotgun)
+    assert.equal(truck.ready, false)
+    assert.equal(pepper.ride.side, -1)
+    assert.equal(pepper.ride.stage, 'riding')
+    assert.equal(seatPose(pepper.ride).atWheel, 1)
+    assert.ok(pepper.glance > 0.6 && truck.driverLook === 1)
+    assert.deepEqual([truck.x, truck.y, truck.c, truck.s, truck.steer, truck.power, truck.speed], [x, y, c, s, 0, 0, 0])
+  }
+  atWheel()
+  game.restore()
+  atWheel()
+  game.run(2.2)
+  assert.equal(game.f.truck.driverLook, 0)
+  for (const throttle of [-1, 1]) {
+    game.run(1.1, () => ({ walk: { x: 0, y: 0, throttle, across: 1 } }))
+    atWheel()
+  }
+  game.run(0.51, change)
+  assert.equal(game.f.pepper.ride.atWheel, 0)
+  assert.equal(game.f.truck.side, 1)
+  game.run(3.5)
+  assert.equal(game.f.pilot.mode, 'walking')
+  assert.equal(game.f.pepper.ride, undefined)
+  assert.equal(game.f.truck.shotgun, false)
+  for (const mark of [{ x: x - 3, y: y + 1.8 }, { x: x - 3, y: y - 1.7 }, truckStep(game.f.truck, -1)])
+    game.run(1.65, approach(mark.x, mark.y))
+  game.run(5, change)
+  assert.equal(game.f.pepper.ride.side, 1)
+  game.run(1, () => ({ walk: { x: 0, y: 0, throttle: 1 } }))
+  assert.ok(game.f.truck.speed > 3)
+})
+
+test('Pepper crosses the parked SUV to clear either seat when the pilot returns through her door', () => {
+  const game = shift()
+  Object.assign(game.f.truck, { x: 363, y: 94 })
+  besideDoor(game.f, true, -1)
+  const change = (_, i) => ({ vehicle: !i })
+  game.run(5, change)
+  for (const side of [1, -1]) {
+    game.run(4, change)
+    const { pilot, truck, pepper } = game.f
+    assert.equal(pepper.ride.side, side)
+    Object.assign(pilot, truckStep(truck, side))
+    stand(pilot)
+    game.restore()
+    const seat = () => seatPose(game.f.pepper.ride)
+    let last = seat().y
+    let stepped = false
+    for (let i = 0; i < 235; i++) {
+      game.run(dt, () => change(game.f, i))
+      const pose = seat()
+      assert.ok(Math.abs(pose.y - last) < 0.04)
+      assert.equal(pose.z, 0.673)
+      if (Math.abs(pose.y) < 0.04 && !stepped) {
+        assert.equal(game.f.pilot.mode, 'mounting')
+        assert.ok(pose.speed > 1 && pose.sit < 0.1)
+        game.restore()
+        stepped = true
+      }
+      last = pose.y
     }
-    return { vehicle: i === 0, walk: { x: 0, y: 0, throttle: go ? 1 : 0 } }
-  })
-  assert.ok(held > 2)
-  assert.equal(f.pepper.ride.stage, 'riding')
-  assert.ok(f.truck.speed > 3)
+    assert.ok(stepped)
+    assert.equal(game.f.pepper.ride.side, -side)
+    assert.equal(game.f.truck.shotgun, side === 1)
+    assert.equal(game.f.truck.ready, side === -1)
+  }
 })
 
 test('the pilot holds the shared door for a late arrival even with the rotor running and collective up', () => {

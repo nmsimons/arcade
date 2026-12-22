@@ -274,8 +274,11 @@ export function framing(
   const surface = f.z - gap
   const baseZ = followGround ? followGround(surface, f.time, speed) : surface
   const altitude = Math.max(0, f.z - baseZ) * (1 - focus)
-  const driving = f.pilot.mode === 'driving' ? 1 : f.truck.blend
-  const walking = focus * (1 - driving)
+  const cab = f.pilot.mode === 'driving' ? 1 : f.truck.blend
+  // Keep the walking lens for a parked close-up. Only widen it for the road.
+  const driving = f.truck.shotgun ? 0 : cab
+  const passenger = cab - driving
+  const walking = focus * (1 - cab)
   const pilot = f.pilot
   const onFoot =
     pilot.mode === 'walking' &&
@@ -302,13 +305,13 @@ export function framing(
   const push = eye ? 1 + 0.62 * ease(eye.blend * 2) : 1
   const close = look?.close ?? 0
   const zoom =
-    (1 + close * 1.17) * push *
+    (1 + close * 1.17) * (passenger ? 4.9 ** passenger : 1) * push *
     ((1 + focus * (0.94 - 0.52 * canopy)) / (roadScale + 0.083 * sprint)) *
     (speedScale ** -5 + altitudeScale ** -5) ** -0.2
   const lens = inverseFocal({ zoom, h, overhead, driving })
   const room = f.rooms?.focus ?? 0
   const outsidePitch = resting + overhead * (Math.PI / 2 - resting) + room * Math.min(0.32, 1.26 - resting)
-  const requested = outsidePitch * (1 - driving) + lowPitch * driving
+  const requested = outsidePitch * (1 - cab) + lowPitch * cab
   // At steep angles leave room for two seconds of low cruise ahead.
   // The same extra lead offsets the aircraft rising in frame over deep gullies.
   const steepView = ease((resting - presetPitch(false)) / (presetPitch(true) - presetPitch(false)))
@@ -352,7 +355,7 @@ export function framing(
     (f.z * 0.47 + baseZ * 0.53 + 1.5) * (1 - focus) +
     (shoulder + 1 - 0.76 * travel.rise - .42 * inset) * focus +
     shallow * (0.53 * (f.z - baseZ) + ((0.055 + 0.05 * chase) * h) / zoom) +
-    ((driving * 0.125 - close * 0.092) * h) / zoom
+    ((driving * 0.125 - close * 0.092) * h) / zoom + 0.36 * passenger
   const outside = pilot.mode === 'walking' && !driving && !f.rooms?.cut && !pilot.bed &&
     !(centerZ < 5 && underPortal(centerX, centerY))
   // A steady flight pitch is part of Follow. Moving the free-look
@@ -566,7 +569,10 @@ export function orbitPilot(
     // Follow the road through a slide so the driver sees the tail swing
     // out. Fade back to the cab heading for parking and reversing.
     const slip = Math.atan2(d.slide, Math.max(5, d.speed)) * ease(d.speed / 9)
-    const target = behind(Math.atan2(d.s, d.c) + 0.6 * slip) - d.bend
+    const heading = Math.atan2(d.s, d.c)
+    const target = d.shotgun
+      ? (p.mode === 'dismounting' ? (d.side > 0 ? 0 : Math.PI) : Math.PI / 2 - 0.09) - heading
+      : behind(heading + 0.6 * slip) - d.bend
     const response = 3.2 + 2.25 * ease(d.pace / 10)
     // Keep up with a sustained powerslide so the view never laps the truck.
     const limit = 1.58 + 1.8 * ease((d.pace - 11) / 11)

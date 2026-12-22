@@ -14,7 +14,7 @@ import {
   phaseOfDay,
   sunlightLost,
 } from '../src/games/chopperValley/daybook.ts'
-import { jobSite, jobSites, order, jobHint, introduction, waypoint } from '../src/games/chopperValley/jobs.ts'
+import { jobSite, jobSites, order, jobHint, introduction, waitHere, waypoint } from '../src/games/chopperValley/jobs.ts'
 import { neutral, dt } from '../src/games/chopperValley/flight.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
 import { updateStaff } from '../src/games/chopperValley/staff.ts'
@@ -22,7 +22,7 @@ import { passengerAction, handleMark } from '../src/games/chopperValley/passenge
 import { rearOpening } from '../src/games/chopperValley/boarding.ts'
 import { bagAction } from '../src/games/chopperValley/supplies.ts'
 import { filler, hoseAction, pump } from '../src/games/chopperValley/hose.ts'
-import { contact, free } from '../src/games/chopperValley/vehicleContact.ts'
+import { contact, free, overlap } from '../src/games/chopperValley/vehicleContact.ts'
 import { canExit, insideTruck, truckStep } from '../src/games/chopperValley/pickup.ts'
 import { cargo, caseStop } from '../src/games/chopperValley/dispatchBay.ts'
 import { hospitalGarden, riverside } from '../src/games/chopperValley/district.ts'
@@ -322,6 +322,55 @@ test('older parking clears both projecting eaves and the edge of the new ambulan
     assert.notEqual(f.truck.x, x)
     for (const car of f.parking.cars) assert.ok(!contact(f.truck, car), car.id)
     for (const side of [-1, 1]) assert.ok(canExit(f, side))
+  }
+})
+
+function reverseClear(s) {
+  const d = s.flight.truck, { x, y } = d
+  tick(s) // Let go of the controls before taking up drive.
+  tick(s, 180, { walk: { x: 0, y: 0, throttle: -1 } })
+  assert.ok(Math.hypot(d.x - x, d.y - y) > 3)
+}
+
+test('striking the mechanic’s parked car beside the wall leaves room to reverse', () => {
+  const s = ready(), f = s.flight, d = f.truck
+  const c = Math.cos(2.43), sin = Math.sin(2.43)
+  Object.assign(d, { x: 385.65 - 6 * c, y: 132.85 - 6 * sin, c, s: sin, blend: 1 })
+  Object.assign(f.pilot, { mode: 'driving', focus: 1 })
+  const car = f.parking.cars.find(a => a.id === 'mechanic')
+  tick(s)
+  for (let i = 0; i < 160; i++) {
+    tick(s, 1, { walk: { x: 0, y: 0, throttle: 1 } })
+    assert.ok(!overlap(d, car))
+  }
+  assert.ok(f.parking.moved.includes(car))
+  reverseClear(s)
+})
+
+test('an embedded pickup recovers on reload or next morning and a clear parking spot stays put', () => {
+  for (const overnight of [false, true]) {
+    const store = storage()
+    const s = ready(store), { truck, pilot } = s.flight
+    const pose = { x: 385.65, y: 132.85, c: -.757, s: .6534 }
+    Object.assign(truck, pose)
+    if (overnight) s.sleep()
+    else {
+      Object.assign(pilot, { mode: 'driving', x: pose.x, y: pose.y })
+      s.save()
+    }
+    const next = workingSession(store), f = next.flight, d = f.truck
+    const dist = Math.hypot(d.x - pose.x, d.y - pose.y)
+    assert.ok(dist > 0 && dist <= 1)
+    assert.ok(!f.parking.cars.some(car => overlap(d, car)))
+    assert.equal(f.day.morning.number, overnight ? 2 : 1)
+    if (overnight) {
+      tick(next, 150)
+      Object.assign(f.pilot, { mode: 'driving', focus: 1 })
+    } else assert.deepEqual([f.pilot.x, f.pilot.y, f.pilot.z], [d.x, d.y, d.z])
+    next.save()
+    const copy = workingSession(store)
+    assert.deepEqual([copy.flight.truck.x, copy.flight.truck.y], [d.x, d.y])
+    reverseClear(copy)
   }
 })
 
@@ -627,6 +676,118 @@ test('a stale tab and disabled storage do not silently overwrite a later day', (
   })
   assert.match(blocked.warning, /unavailable/)
   assert.equal(blocked.flight.day.morning.number, 1)
+})
+
+test('a transient read or write failure retries on schedule and saves the latest progress', () => {
+  for (const method of ['getItem', 'setItem']) {
+    const store = storage()
+    const s = ready(store)
+    const before = store.getItem(saveKey)
+    const normal = store[method]
+    let attempts = 0
+    store[method] = (...args) => {
+      if (++attempts === 1) throw Error('temporary')
+      return normal(...args)
+    }
+    tick(s, 240)
+    assert.match(s.warning, /unavailable/)
+    assert.equal(s.problem.kind, 'storage')
+    assert.equal(attempts, 1)
+    store[method] = normal
+    assert.equal(store.getItem(saveKey), before)
+    tick(s, 350)
+    assert.equal(s.problem, undefined)
+    assert.equal(s.warning, '')
+    assert.ok(workingSession(store).flight.time >= 12)
+  }
+})
+
+test('a failed New Game leaves an unreadable slot protected until an explicit replacement succeeds', () => {
+  const store = storage()
+  store.setItem(saveKey, 'broken')
+  const s = workingSession(store)
+  const write = store.setItem
+  store.setItem = () => { throw Error('temporary') }
+  assert.match(s.newGame(), /unavailable/)
+  store.setItem = write
+  tick(s, 720)
+  assert.equal(s.problem.kind, 'invalid')
+  assert.equal(store.getItem(saveKey), 'broken')
+  assert.equal(s.newGame(), undefined)
+  assert.equal(workingSession(store).resumed, true)
+})
+
+test('a failed initial read cannot silently replace the day when storage recovers', () => {
+  const store = storage(4)
+  const read = store.getItem
+  store.getItem = () => { throw Error('temporarily blocked') }
+  const s = workingSession(store)
+  assert.match(s.warning, /unavailable/)
+  store.getItem = read
+  tick(s, 370)
+  assert.equal(s.problem.kind, 'conflict')
+  assert.equal(s.problem.day, 4)
+  assert.equal(s.resolveConflict('load'), true)
+  assert.equal(s.flight.day.morning.number, 4)
+  assert.equal(s.warning, '')
+})
+
+test('a tab conflict freezes play, protects newer saves and allows an explicit takeover', () => {
+  const store = storage()
+  const a = ready(store)
+  const b = workingSession(store)
+  a.flight.day.earnings = 5500
+  tick(b, 180)
+  assert.equal(b.sleep().day.morning.number, 2)
+  a.checkForChanges()
+  assert.equal(a.problem.day, 2)
+  const time = a.flight.time
+  tick(a, 450)
+  assert.equal(a.flight.time, time)
+  assert.equal(a.board('open'), false)
+  assert.equal(a.sleep().day.morning.number, 1)
+  assert.equal(a.restart().time, time)
+  tick(b, 210)
+  b.save()
+  const newer = store.getItem(saveKey)
+  a.save()
+  assert.equal(a.resolveConflict('keep'), false)
+  assert.match(a.warning, /saved again/)
+  assert.equal(store.getItem(saveKey), newer)
+  const write = store.setItem
+  store.setItem = () => { throw Error('cannot save yet') }
+  assert.equal(a.resolveConflict('keep'), false)
+  assert.equal(a.problem.kind, 'conflict')
+  store.setItem = write
+  a.save()
+  assert.equal(store.getItem(saveKey), newer)
+  assert.equal(a.resolveConflict('keep'), true)
+  assert.equal(a.warning, '')
+  tick(a, 390)
+  const result = workingSession(store)
+  assert.ok(result.flight.time > time + 5)
+  assert.equal(result.flight.day.earnings, 5500)
+  b.save()
+  assert.equal(b.problem.kind, 'conflict')
+})
+
+test('loading the other tab checks the exact revision and preserves its live shift', () => {
+  const store = storage()
+  const a = ready(store)
+  const b = workingSession(store)
+  b.board('open')
+  a.save()
+  b.board(0)
+  assert.equal(a.resolveConflict('load'), false)
+  assert.match(a.warning, /saved again/)
+  const expected = store.getItem(saveKey)
+  assert.equal(a.resolveConflict('load'), true)
+  assert.equal(store.getItem(saveKey), expected)
+  assert.equal(a.flight.day.selected, 0)
+  assert.equal(a.flight.day.checkedIn, b.flight.day.checkedIn)
+  assert.equal(a.problem, undefined)
+  tick(a, 420)
+  assert.ok(workingSession(store).flight.time > b.flight.time + 5)
 })
 
 const fix = (name) => jobSites().find((p) => p.name === name)
@@ -1064,6 +1225,50 @@ function approach(s, x, y, z, stage = 'running') {
   Object.assign(f.engine, { stage, turbine: 1 })
 }
 
+test('Lou steps around the tent during an approach, even across a mid-stride reload', () => {
+  const store = storage()
+  let s = ready(store)
+  const lou = () => s.flight.staff.find(a => a.profile.id === 'lou')
+  const { x, y, trip } = lou()
+  approach(s, x, y + .95, 2)
+  s.flight.yaw = 0
+  for (let i = 0; i < 420 && !s.flight.grounded; i++) {
+    const before = { x: lou().x, y: lou().y }
+    tick(s, 1, { collectiveTarget: .47 })
+    if (i === 55) {
+      assert.ok(lou().speed > 0)
+      s.save()
+      s = workingSession(store)
+      assert.ok(s.resumed && lou().trip.aside)
+    }
+    assert.ok(Math.hypot(lou().x - before.x, lou().y - before.y) <= 2.46 * dt)
+    if (s.flight.z < 1.95) assert.ok(Math.abs(lou().y - s.flight.y) > 1.5)
+  }
+  assert.ok(s.flight.grounded && !s.flight.crash && !s.flight.day.repairs)
+  assert.ok(lou().y > s.flight.y + 2.2)
+  tick(s, 90)
+  assert.equal(lou().trip.action, trip.action)
+  assert.equal(lou().trip.aside, undefined)
+  assert.equal(lou().speed, 0)
+})
+
+test('a head injury keeps the patient still and the pilot can steer away to land', () => {
+  const s = ready(), f = s.flight
+  const a = f.staff.find(a => a.profile.id === 'lou')
+  waitHere(a, { x: 0, y: 0, z: 0 }, 0, 'Waiting for help')
+  a.injury = { kind: 'head' }
+  approach(s, 0, 0, 5)
+  f.yaw = 0
+  tick(s, 360, { collectiveTarget: .43 })
+  assert.deepEqual([a.x, a.y], [0, 0])
+  assert.ok(!f.grounded && f.z > 2 && !f.crash && !f.day.repairs)
+  assert.match(f.pilot.feedback, /Person below/)
+  tick(s, 120, { right: 1, collectiveTarget: .475 })
+  tick(s, 280, { collectiveTarget: .38 })
+  assert.ok(f.grounded && f.y > 3 && !f.crash)
+  assert.equal(f.pilot.feedback, '')
+})
+
 test('only a settled landing off Town green incurs a fine, including after a reload', () => {
   const store = storage()
   let s = ready(store)
@@ -1081,6 +1286,36 @@ test('only a settled landing off Town green incurs a fine, including after a rel
   tick(s, 420, { collectiveTarget: 0 })
   assert.equal(balance(s.flight.day), 33500)
   assert.equal(s.restart().day.record.total, 0)
+})
+
+test('wobbling on the skids is one arrival across a reload, and a later flight can be fined again', () => {
+  for (const [x, y, kind, cost] of [[360, 105, 'town', 8500], [31, 70, 'road', 6500]]) {
+    const store = storage()
+    let s = ready(store)
+    approach(s, x, y, .005)
+    s.flight.yaw = -Math.PI / 2
+    let touches = 0
+    for (let i = 0; i < 600; i++) {
+      const grounded = s.flight.grounded
+      tick(s, 1, { collectiveTarget: .48 + .03 * Math.sin(Math.PI * i / 60) })
+      if (!grounded && s.flight.grounded) touches++
+      if (i === 155) {
+        assert.ok(!s.flight.grounded)
+        s.save()
+        s = workingSession(store)
+        assert.ok(s.resumed)
+      }
+    }
+    assert.ok(touches >= 4)
+    assert.equal(s.flight.day.record.counts[kind], 1)
+    assert.equal(s.flight.day.record.total, cost)
+    tick(s, 140, { collectiveTarget: .85 })
+    assert.ok(s.flight.z > 2)
+    approach(s, x, y, .005)
+    tick(s)
+    assert.equal(s.flight.day.record.counts[kind], 2)
+    assert.equal(s.flight.day.record.total, 2 * cost)
+  }
 })
 
 test('the highway is clear for emergencies and a rescue booking alone gives no exemption', () => {

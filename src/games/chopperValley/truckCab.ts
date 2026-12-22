@@ -1,6 +1,6 @@
 import { cabBootTimes } from './boarding.ts'
 import { type DogRide, benchSpace, makeRoom } from './dogRide.ts'
-import { roadFrame } from './roadFrame.ts'
+import { driverSeat as seat, roadFrame, steeringWheel as wheel } from './roadFrame.ts'
 import { traveller, type BoardingPose } from './crew.ts'
 import type { Point, Flight } from './flight.ts'
 import { ease } from './gait.ts'
@@ -12,13 +12,6 @@ import { cabDoor, rearFoot, truckFoot, truckStep, type cabVisit } from './pickup
 import { suv } from './motorPool.ts'
 import { streetGround } from './valley.ts'
 
-// One driving position, reachable from either side of the bench.
-const seat = -0.38
-const wheel = (angle: number): Point => [
-  0.534 + 0.036 * Math.sin(angle),
-  seat + 0.17 * Math.cos(angle),
-  1.184 + 0.153 * Math.sin(angle),
-]
 export function cabPose(
   side: number,
   t: number,
@@ -36,7 +29,9 @@ export function cabPose(
   const foot = rear ? rearFoot : truckFoot
   const shift = foot.along - truckFoot.along
   const hinge = rear ? suv.rearHinge : suv.frontHinge
-  const slide = guest ? Number(side > 0) : side > 0 ? ramp(0.067, 0.702) : 0
+  // Get out through the other door only if the usual step is blocked.
+  const cushion = rear ? Number(side > 0) : Number(guest)
+  const slide = cushion + (Number(side > 0) - cushion) * ramp(0.067, 0.702)
   const pivot = ramp(0.36, 1.12)
   const rise = ramp(0.72, 1.43)
   const step = ramp(1.25, 2.14)
@@ -164,7 +159,9 @@ export function cabPose(
     },
     hand(d) {
       const rim = wheel((d > 0 ? 0.27 : Math.PI - 0.27) - steer)
-      const start = guest ? local(shift + .25, hip + d * (.14 - .037 * room), rear ? .994 : .94) : local(...rim)
+      const start = guest
+        ? local(shift + (rear ? .25 : .21), hip + d * (.14 - .037 * room), rear ? .994 : 1.074)
+        : local(...rim)
       const postX = rear ? suv.rearJamb : service ? -.37 : suv.frontJamb
       const jamb = local(postX + .118, 0.828 * side, 1.281)
       if (d !== side) {
@@ -239,8 +236,20 @@ export function pickupCab(MeshType: new () => Mesh, rear = false) {
   if (!rear) for (const d of [-1, 1]) interior.box(-0.393, d * 0.844 - 0.05, 0.417, 1.177, 0.1, 0.074, lining)
   interior.tube([0.696, seat, 0.946], [0.534, seat, 1.184], 0.048, lining, 6)
   interior.tube(wheel(0), wheel(Math.PI), 0.024, lining, 5)
-  for (let i = 0; i < 12; i++)
-    interior.tube(wheel((i * Math.PI) / 6), wheel(((i + 1) * Math.PI) / 6), 0.017, lining, 4)
+  // A continuous rim shares every bend. The triangles saved on tube
+  // end caps give us twice as many steps around the wheel.
+  const n = 24, grip = 0.017
+  const rim = Array.from({ length: n }, (_, i) => {
+    const a = (2 * Math.PI * i) / n
+    return [wheel(a, grip), wheel(a, 0, grip), wheel(a, -grip), wheel(a, 0, -grip)]
+  })
+  for (let i = 0; i < n; i++) {
+    const a = rim[i], b = rim[(i + 1) % n]
+    for (let j = 0; j < a.length; j++) {
+      const k = (j + 1) % a.length
+      interior.quad(a[j], b[j], b[k], a[k], lining)
+    }
+  }
   return { interior, seated: new Map<number, Mesh>(), guests: new Map<string, Mesh>(), MeshType }
 }
 
@@ -260,7 +269,8 @@ export function watchRoad(pose: BoardingPose, d: DriverView, weight: number, roo
 export function drawDriver(
   m: Mesh,
   cab: ReturnType<typeof pickupCab>,
-  d: DriverView & Pick<Flight['truck'],'x'|'y'|'z'|'s'|'c'|'slope'|'grade'|'side'|'stance'>,
+  d: DriverView & Pick<Flight['truck'],'x'|'y'|'z'|'s'|'c'|'slope'|'grade'|'side'|'stance'> &
+    Partial<Pick<Flight['truck'], 'shotgun' | 'driverLook'>>,
   visit: ReturnType<typeof cabVisit>,
   person?:Flight['staff'][number],
   dog?: DogRide,
@@ -270,9 +280,9 @@ export function drawDriver(
   // individual rig parts directly into the same batch as the truck.
   const turn = Math.round(d.steer * 10)
   const room = benchSpace(dog)
-  const key = room ? turn + 100 : turn
+  const key = d.shotgun ? 200 : room ? turn + 100 : turn
   const active =
-    !!visit || !!person || (room > 0 && room < 1) ||
+    !!visit || !!person || !!d.driverLook || (room > 0 && room < 1) ||
     (m.pixelsPerMetre >= 16 &&
       (d.reverseLook > 0 || Math.abs(d.steer) > 0.009 || Math.abs(d.pitch) + Math.abs(d.roll) > 0.004))
   let actor = active ? undefined : cab.seated.get(key)
@@ -300,13 +310,19 @@ export function drawDriver(
       floor,
       d.stance,
       contact,
-      false,
+      d.shotgun,
       room,
       false,
       !!person,
     )
     if (active) {
-      watchRoad(pose, d, 1 - ease((visit?.time ?? 0) / 0.4), room)
+      const seated = 1 - ease((visit?.time ?? 0) / 0.4)
+      if (d.shotgun) {
+        const glance = seated * ease(d.driverLook ?? 0)
+        pose.glance = (pose.glance ?? 0) - 1.04 * glance
+        pose.twist = -0.19 * glance
+        pose.look = -0.17 * glance
+      } else watchRoad(pose, d, seated, room)
       if (dog && visit) makeRoom(dog, visit.entering ? crossingTime - visit.time : visit.time, pose)
       traveller(m, localView, [x, y, 0], yaw, pilotId, pose, person, m.transform)
       m.transform = body

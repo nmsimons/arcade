@@ -3,6 +3,7 @@ import type { Mesh } from './geometry.ts'
 import { ease } from './gait.ts'
 import { aussieScale, gait, limited, pawArc, type DogPose } from './dogMotion.ts'
 import { shepherd } from './shepherd.ts'
+import { steeringWheel } from './roadFrame.ts'
 import { ballMesh } from './ballPose.ts'
 
 const pi = Math.PI,
@@ -95,8 +96,11 @@ export function drawShepherd(m: Mesh, f: Flight, d: DogPose) {
   const wriggle = eager * (1 - walk) * (0.94 - 0.55 * sit)
   const sway = walk * (1 - run) * 0.019 * swing
   const weight = Math.sin(time * 2.79) * 0.006 * (1 - walk)
+  // Gather the haunches underneath her, then bring the chest upright.
+  // The back feet stay on the cushion as she reaches over the dash.
+  const wheel = d.atWheel ?? 0
   const hips =
-    0.435 -
+    0.435 + 0.102 * wheel -
     0.031 * brace -
     0.228 * sit -
     0.242 * nap +
@@ -108,7 +112,7 @@ export function drawShepherd(m: Mesh, f: Flight, d: DogPose) {
     0.094 * gather -
     paddle * (0.027 + 0.016 * Math.sin(stroke * 2))
   const shoulder =
-    0.455 -
+    0.455 + 0.307 * wheel -
     0.063 * brace +
     0.018 * shoulderRoll ** 2 -
     0.012 * sit -
@@ -122,9 +126,9 @@ export function drawShepherd(m: Mesh, f: Flight, d: DogPose) {
     0.037 * gather -
     0.139 * scoop +
     paddle * (0.031 + 0.019 * Math.sin(stroke * 2 - 0.4))
-  const rearX = -0.23 - 0.018 * sit + 0.068 * collect + 0.057 * nap - 0.062 * stretch
+  const rearX = -0.23 + 0.294 * wheel - 0.018 * sit + 0.068 * collect + 0.057 * nap - 0.062 * stretch
   const rearY = 0.076 * wag * wriggle - sway - 0.052 * bend - 0.059 * rumpRoll
-  const frontX = 0.226 - 0.025 * sit - 0.036 * collect + 0.057 * nap + 0.074 * stretch
+  const frontX = 0.226 + 0.077 * wheel - 0.025 * sit - 0.036 * collect + 0.057 * nap + 0.074 * stretch
   const frontY =
     -0.014 * wag * wriggle + sway + 0.027 * bend + paddle * 0.038 * Math.cos(stroke) - 0.081 * shoulderRoll
   const barrel = 0.227 * shoulderRoll + 0.096 * rumpRoll,
@@ -133,9 +137,9 @@ export function drawShepherd(m: Mesh, f: Flight, d: DogPose) {
   m.transform = ([x, y, z]) => {
     const u = (x + 0.23) / 0.448
     return place(
-      mix(rearX, frontX, u),
+      mix(rearX, frontX, u) - 0.53 * z * wheel,
       y * cr - z * sr + mix(rearY, frontY, u),
-      z * cr + y * sr + mix(hips, shoulder, u),
+      z * cr * (1 - 0.15 * wheel) + y * sr + mix(hips, shoulder, u),
     )
   }
   m.stamp(far ? kit.far : near ? kit.body : kit.smallBody)
@@ -327,18 +331,27 @@ export function drawShepherd(m: Mesh, f: Flight, d: DogPose) {
     const sweep = stroke + (front ? 0 : pi - 0.44)
     const stepX =
       mix(anchor ? u + (anchor.dx * c + anchor.dy * s) / size : u, front ? 0.55 : -0.356, stretch) + reach
-    const x = mix(stepX, (front ? 0.311 : -0.367) + side * 0.16 * Math.sin(sweep), paddle)
-    const y = (anchor ? v + (anchor.dy * c - anchor.dx * s) / size : v) + side * 0.046 * paddle
+    let x = mix(stepX, (front ? 0.311 : -0.367) + side * 0.16 * Math.sin(sweep), paddle)
+    let y = (anchor ? v + (anchor.dy * c - anchor.dx * s) / size : v) + side * 0.046 * paddle
     const tread = stair && stair(d.x + size * (c * x - s * y), d.y + size * (s * x + c * y))
     const floor =
       tread && Math.abs(tread.z - d.z) < 0.48 ? mix((tread.z - d.z) / size, x * grade, ease(up / 0.14)) : x * grade
     const correct = anchor?.lift ? 0.074 * Math.sin(pi * anchor.lift) : 0
     const gather = lead * (0.22 * (0.5 - airPhase) - side * 0.029)
-    const z = mix(
+    let z = mix(
       floor + Math.max(up, correct) + 0.141 * leap + gather + 0.025 * Math.sin(pi * stretch),
       0.121 + 0.068 * side * Math.cos(sweep),
       paddle,
     )
+    // Lift one paw just ahead of the other. Clear the near edge of the
+    // rim before settling the pads at ten and two in the cab's frame.
+    const grip = front ? ease((wheel - (side > 0 ? 0.12 : 0)) / 0.88) : 0
+    if (grip) {
+      const rim = steeringWheel(side > 0 ? pi / 3 : 2 * pi / 3)
+      x = mix(x, (rim[0] - d.x - 0.018) / size, grip) - 0.091 * Math.sin(pi * grip)
+      y = mix(y, (rim[1] - d.y) / size, grip)
+      z = mix(z, (rim[2] - d.z + 0.01) / size, grip) + 0.14 * Math.sin(pi * grip)
+    }
     const root: Point = front
       ? [frontX + 0.22 * stride, frontY + side * 0.109, shoulder]
       : [rearX + 0.15 * stride, rearY + side * 0.102, hips]
@@ -362,6 +375,12 @@ export function drawShepherd(m: Mesh, f: Flight, d: DogPose) {
         y,
         z + 0.115 + 0.035 * fold - 0.054 * stretch,
       ]
+      if (grip) {
+        elbow[0] -= 0.044 * grip
+        elbow[2] += 0.124 * grip
+        wrist[0] -= 0.061 * grip
+        wrist[2] -= 0.058 * grip
+      }
       if (near) {
         bone(kit.upper, root, elbow)
         bone(kit.fore, elbow, wrist)
@@ -372,12 +391,12 @@ export function drawShepherd(m: Mesh, f: Flight, d: DogPose) {
       }
     } else {
       const knee: Point = [
-        root[0] + 0.112 + 0.033 * sit + 0.044 * nap + 0.34 * stride + 0.041 * flex + 0.032 * compress,
+        root[0] + 0.112 - 0.094 * wheel + 0.033 * sit + 0.044 * nap + 0.34 * stride + 0.041 * flex + 0.032 * compress,
         side * (0.136 + 0.024 * sit),
         hips - 0.146 + 0.102 * sit + 0.104 * nap + 0.095 * flex + 0.067 * leap + 0.026 * compress,
       ]
       const hock: Point = [
-        x - 0.08 - 0.132 * sit - 0.114 * nap - 0.43 * stride - 0.016 * flex,
+        x - 0.08 + 0.161 * wheel - 0.132 * sit - 0.114 * nap - 0.43 * stride - 0.016 * flex,
         y,
         z + 0.149 - 0.087 * sit - 0.08 * nap - 0.039 * flex,
       ]
@@ -386,7 +405,7 @@ export function drawShepherd(m: Mesh, f: Flight, d: DogPose) {
       bone(near ? kit.wrist : kit.smallLeg, hock, foot)
     }
     const angle = front
-      ? -0.95 * fold + (airPhase * 1.75 - 0.94) * leap
+      ? -0.49 * grip - 0.95 * fold + (airPhase * 1.75 - 0.94) * leap
       : -0.72 * flex - (0.86 - 0.64 * airPhase) * leap
     const pc = Math.cos(angle),
       ps = Math.sin(angle)

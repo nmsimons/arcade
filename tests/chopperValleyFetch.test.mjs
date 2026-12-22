@@ -230,7 +230,7 @@ test('a running pilot can plant, change aim and release once, or cancel with jum
 })
 
 function saveSlot() {
-  let contents = ''
+  let contents = null
   const store = {
     getItem: () => contents,
     setItem: (_, v) => {

@@ -576,7 +576,8 @@ export function jobHint(f: WorkingFlight, job: Booking): string {
     if (rider.mode === 'coming') return 'Leave the ' + (rider.side > 0 ? 'right' : 'left') + (rider.front ? ' front' : ' rear') + ' door clear for ' + first
     if (rider.mode === 'boarding') return first + ' is boarding · Use the driver’s door'
     if (rider.mode !== 'riding' || rider.getOut) return 'Give ' + first + ' room to step out'
-    if (p.mode !== 'driving') return first + (task.party.length > 1 ? ' are' : ' is') + ' in the SUV · Take the front seat'
+    if (p.mode !== 'driving' || f.truck.shotgun)
+      return first + (task.party.length > 1 ? ' are' : ' is') + ' in the SUV · Take the driver’s seat'
     if (job.aboard && !task.sights?.[job.visits] && atDropoff(f.truck, task, 14))
       return 'Park and step out to drop off ' + first
     if (task.call && task.injury && distance(f.truck, entrance) < 50)

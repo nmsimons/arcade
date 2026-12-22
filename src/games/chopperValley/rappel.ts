@@ -110,7 +110,7 @@ export function releaseLine(f: Flight, leap = false) {
   t.launchZ = p.z
   t.start = { x: p.x, y: p.y, z: p.z }
   t.airGap = Math.max(0, p.z - r.floor)
-  t.parachute = t.airGap > 5 && !leap
+  t.parachute = t.airGap > 5
   t.freeFall = !leap
 }
 

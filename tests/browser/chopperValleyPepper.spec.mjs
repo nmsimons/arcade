@@ -130,6 +130,56 @@ function installPad() {
   Object.defineProperty(navigator, 'getGamepads', { value: () => [pad] })
 }
 
+test('right-hand Y boards as a passenger and the triggers cannot drive Pepper’s SUV', async ({ page }, info) => {
+  let saved = null
+  const session = workingSession({ getItem: () => saved, setItem: (_, value) => (saved = value) })
+  const f = session.flight
+  f.time = 5
+  const mark = truckStep(f.truck, 1)
+  Object.assign(f.pilot, mark, { z: 0 })
+  stand(f.pilot)
+  Object.assign(f.pepper, { x: mark.x - 1.13, y: mark.y - 0.13, z: 0, nap: 0, awake: true })
+  f.rooms.resume(f, 0)
+  session.save()
+  await page.setViewportSize({ width: 1100, height: 680 })
+  await installFlightClock(page)
+  await page.addInitScript(installPad)
+  await page.addInitScript(([key, data]) => localStorage.setItem(key, data), [saveKey, saved])
+  await page.goto('/chopper-valley/blackwood')
+  await expect(page.locator('canvas[data-day]')).toHaveAttribute('data-day', '1', { timeout: 15000 })
+  await pauseFlight(page)
+  const tip = page.locator('.chopper-valley-tip')
+  const button = async (i, pressed) => {
+    await page.evaluate(([i, pressed]) => {
+      window.pad.buttons[i] = { pressed, value: Number(pressed) }
+    }, [i, pressed])
+    await advanceFlight(page, 100)
+  }
+  await advanceFlight(page, 400)
+  await expect(tip).toContainText('Ride shotgun')
+  await button(3, true)
+  await button(3, false)
+  await advanceFlight(page, 4800)
+  await expect(tip).toContainText('Passenger seat')
+  await expect(tip).toContainText('Exit SUV')
+  if (process.env.CHOPPER_VALLEY_REVIEW) await page.screenshot({ path: info.outputPath('shotgun.png') })
+  for (const trigger of [7, 6]) {
+    await button(trigger, true)
+    await advanceFlight(page, 1000)
+    await button(trigger, false)
+    const { truck, pepper } = await save(page)
+    expect([truck.x, truck.y, truck.power, truck.speed]).toEqual([f.truck.x, f.truck.y, 0, 0])
+    expect(pepper.ride.side).toBe(-1)
+    expect(pepper.ride.atWheel).toBe(1)
+  }
+  await button(3, true)
+  await button(3, false)
+  await advanceFlight(page, 3700)
+  const after = await save(page)
+  expect(after.pilot.mode).toBe('walking')
+  expect(after.pepper.ride).toBeUndefined()
+})
+
 for (const truck of [false, true]) {
   test(
     'call Pepper out of the ' + (truck ? 'pickup with D-pad left' : 'helicopter with Z'),

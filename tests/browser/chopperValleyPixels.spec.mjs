@@ -15,10 +15,12 @@ test('live pixel cycling and the pause menu share a saved choice without changin
   const labSize = await page.evaluate((key) => localStorage.getItem(key), labKey)
   await expect(world).toHaveAttribute('width', '450', { timeout: 15000 })
   await pauseFlight(page)
-  await page.keyboard.press('v')
-  await page.clock.runFor(32)
-  await expect(page.locator('.chopper-valley output')).toHaveText('Pixel size · 3×')
-  await expect(world).toHaveAttribute('width', '300')
+  for (const [label, width] of [['1×', 900], ['2×', 450], ['3×', 300]]) {
+    await page.keyboard.press('v')
+    await page.clock.runFor(32)
+    await expect(page.locator('.chopper-valley output')).toHaveText('Pixel size · ' + label)
+    await expect(world).toHaveJSProperty('width', width)
+  }
   await page.keyboard.press('v')
   await page.clock.runFor(32)
   await expect(page.locator('.chopper-valley output')).toHaveText('Pixel size · 4×')
@@ -30,7 +32,7 @@ test('live pixel cycling and the pause menu share a saved choice without changin
   const frozen = await hud.getAttribute('data-collective')
   await button.click()
   for (const [label, width] of [
-    ['Auto', 900],
+    ['Auto (2×)', 450],
     ['1×', 900],
     ['2×', 450],
     ['3×', 300],
@@ -77,8 +79,17 @@ test('the world scales in whole device pixels and the instruments retain their o
   expect(await world.boundingBox()).toEqual(await hud.boundingBox())
 
   const button = page.getByRole('button', { name: /Pixel size/ })
-  await button.click()
-  await button.click()
+  // Move between displays without a CSS resize. Half steps round up.
+  for (const [density, size] of [[1, 2], [1.25, 3], [1.5, 3], [1.75, 4], [2, 4]]) {
+    await page.evaluate(value => Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value }), density)
+    await expect(button).toHaveAccessibleName(`Pixel size · Auto (${size}×)`)
+    await expect(world).toHaveJSProperty('width', Math.round(901 * density / size))
+    await expect(world).toHaveJSProperty('height', Math.round(541 * density / size))
+    await expect(hud).toHaveJSProperty('width', Math.round(901 * density))
+    expect(await world.boundingBox()).toEqual(await hud.boundingBox())
+  }
+
+  for (let i = 0; i < 4; i++) await button.click()
   await expect(button).toHaveAccessibleName('Pixel size · 4×')
   for (const [density, width, height] of [[1, 225, 135], [1.5, 338, 203], [2, 451, 271]]) {
     await page.evaluate(value => Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value }), density)
@@ -88,21 +99,30 @@ test('the world scales in whole device pixels and the instruments retain their o
     await expect(hud).toHaveJSProperty('height', Math.round(541 * density))
     expect(await world.boundingBox()).toEqual(await hud.boundingBox())
   }
+  await page.keyboard.press('p')
+  await page.keyboard.press('v')
+  await expect(page.locator('.chopper-valley output')).toHaveText('Pixel size · Auto (4×)')
 })
 
 test.describe('Retina flight', () => {
-  test.use({ deviceScaleFactor: 2, viewport: { width: 1280, height: 800 } })
+  // At 4× this scene just exceeds the reduced one-million-pixel budget.
+  test.use({ deviceScaleFactor: 2, viewport: { width: 2560, height: 1600 } })
 
   test('sustained slow frames lower world resolution until the next flight', async ({ page }) => {
-    // Count actual depth passes, independent of the world's buffer size.
+    // Inspect the actual shadow viewports independently of world resolution.
     await page.addInitScript(() => {
-      let passes = 0
-      const clear = WebGL2RenderingContext.prototype.clear
-      WebGL2RenderingContext.prototype.clear = function (mask) {
-        if (mask === this.DEPTH_BUFFER_BIT) passes++
+      const proto = WebGL2RenderingContext.prototype
+      const { clear, viewport } = proto
+      let passes = [], side = 0
+      proto.viewport = function (x, y, width, height) {
+        side = width
+        return viewport.call(this, x, y, width, height)
+      }
+      proto.clear = function (mask) {
+        if (mask === this.DEPTH_BUFFER_BIT) passes.push(side)
         if (mask & this.COLOR_BUFFER_BIT) {
           window.shadowPasses = passes
-          passes = 0
+          passes = []
         }
         return clear.call(this, mask)
       }
@@ -119,23 +139,24 @@ test.describe('Retina flight', () => {
     await page.keyboard.press('r')
     await advanceFlight(page, 1100)
     await expect(world).toHaveAttribute('width', '1280')
-    expect(await shadowPasses()).toBe(2)
+    expect(await shadowPasses()).toEqual([4096, 2048])
     const hudWidth = await hud.getAttribute('width')
     await advanceFlight(page, 1200)
-    await expect(world).toHaveAttribute('width', '853')
-    expect(await shadowPasses()).toBe(1)
-    await expect(world).toHaveAttribute('height', '533')
+    await expect(world).toHaveAttribute('width', '1024')
+    expect(await shadowPasses()).toEqual([2048])
+    await expect(world).toHaveAttribute('height', '640')
     await expect(hud).toHaveAttribute('width', hudWidth)
     await page.keyboard.press('p')
+    await expect(page.getByRole('button', { name: 'Pixel size · Auto (5×)' })).toBeVisible()
     await page.clock.fastForward(5000)
     await page.keyboard.press('p')
     await page.clock.runFor(100)
-    await expect(world).toHaveAttribute('width', '853')
-    expect(await shadowPasses()).toBe(1)
+    await expect(world).toHaveAttribute('width', '1024')
+    expect(await shadowPasses()).toEqual([2048])
     await page.keyboard.press('r')
     await page.clock.runFor(50)
     await expect(world).toHaveAttribute('width', '1280')
-    expect(await shadowPasses()).toBe(2)
+    expect(await shadowPasses()).toEqual([4096, 2048])
     await expect(hud).toHaveAttribute('width', hudWidth)
   })
 })

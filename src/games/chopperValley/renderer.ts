@@ -2,6 +2,7 @@ import { foreground, staticParts, subject, type Part } from './foreground.ts'
 import { clearOverhangs } from './cliffRoutes.ts'
 import { flightNear, inverseFocal, inFrame, localScale, objectFades, ridgeView } from './visibility.ts'
 import { ease } from './gait.ts'
+import { shadowLimit, shadowMaps } from './shadowMaps'
 import { waterShader } from './waterShader'
 import { dirtDetail, groundShader } from './groundShader'
 import { groundPaint, paintSize } from './groundPaint'
@@ -22,10 +23,8 @@ import { movingLights, headlights, lightLevel, lightUniforms } from './lights'
 import type { Flight } from './flight'
 import type { View } from './view'
 
-const landscapeSize = 2048
 // Ten metres across the player, with the outer metre reserved for blending.
-const closeRadius = 5, closeSize = 1024
-const closeStep = (2 * closeRadius) / closeSize
+const closeRadius = 5
 const light = `
 #ifdef LARGE_REGION
 const float sunDepth = 660.;
@@ -406,6 +405,7 @@ void shade(){
   vec3 ray=vec3(sunSlope,1.);
   float direct=max(0.,dot(n,normalize(ray)));
   vec3 samplePos=sun(world)*.5+.5;
+  float size=float(textureSize(shadowMap,0).x);
   float landscapeBias=.00019+(.0004+radius*.000006)*(1.-direct);
   if(material==11)landscapeBias+=radius*.000009;
   bool prop=material==0 || material==3;
@@ -418,7 +418,6 @@ void shade(){
   if(prop || material==4 || solid || material==11 || material==12 || material==20){
     // The bilinear comparison can reach one texel uphill on both axes.
     // Only terrain needs the extra range for near-vertical cliffs.
-    const float size=${landscapeSize}.;
     float rise=abs(n.x)+abs(n.y);
     if(rockSide)rise*=1.+spread;
     float minIncidence=material==11?.055:.16;
@@ -437,7 +436,7 @@ void shade(){
   float lit;
   if(rockSide){
     // Taper the four sample offsets back to a single lookup on gentler slopes.
-    vec3 d=vec3(spread,-spread,0.)/${landscapeSize}.;
+    vec3 d=vec3(spread,-spread,0.)/size;
     lit=.25*(texture(shadowMap,samplePos+d.xxz)+texture(shadowMap,samplePos+d.xyz)+
              texture(shadowMap,samplePos+d.yxz)+texture(shadowMap,samplePos+d.yyz));
   }else lit=texture(shadowMap,samplePos);
@@ -727,6 +726,7 @@ void main(){
       return null
     }
     gl.activeTexture(unit)
+    const previous = gl.getParameter(gl.TEXTURE_BINDING_2D)
     gl.bindTexture(gl.TEXTURE_2D, texture)
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, size, size, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null)
     for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR)
@@ -739,16 +739,18 @@ void main(){
     const complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
     if (!complete) {
+      gl.bindTexture(gl.TEXTURE_2D, previous)
       dispose()
       return null
     }
-    return { frame, size, dispose }
+    return { frame, texture, size, dispose }
   }
-  const landscapeMap = depthTarget(gl.TEXTURE1, landscapeSize)
-  if (!landscapeMap) throw Error('Depth buffer unavailable')
-  // Undefined until needed. A failed allocation leaves this null so a
-  // constrained device can keep flying without retrying every frame.
-  let actorMap: ReturnType<typeof depthTarget> | undefined
+  const mapsForSun = shadowMaps(shadowLimit(gl),
+    (size, close) => depthTarget(close ? gl.TEXTURE4 : gl.TEXTURE1, size),
+    map => {
+      gl.activeTexture(gl.TEXTURE1)
+      gl.bindTexture(gl.TEXTURE_2D, map.texture)
+    })
   const stream = new LiveMesh()
   const paintGoal = goalPainter()
   const terrain = gl.createBuffer(),
@@ -1082,6 +1084,11 @@ void main(){
       const terrainView = flying ? ridgeView(v, f, ridgeHeight) : undefined
       const ridge = (1 - v.overhead) * (terrainView?.cover ?? 0)
       const backdrop = (1 - v.overhead) * (terrainView?.behind ?? 0)
+      const density = v.zoom * gl.drawingBufferWidth / v.w
+      const strength = reduced ? 0 : ease((density - 8) / 6)
+      mapsForSun.prepare(strength > 0, reduced)
+      const { landscape: landscapeMap, near: actorMap } = mapsForSun
+      const closeStep = (2 * closeRadius) / (landscapeMap.size / 2)
       const r = Math.ceil((v.shadowRadius + 17) / 4) * 4,
         step = (r * 2) / landscapeMap.size
       const x = Math.round(v.centerX / step) * step,
@@ -1116,15 +1123,6 @@ void main(){
       fades.update(blockers.covered, blockers.near, sweep)
       if (!indoors) uploadGroves()
       const deferredTrees = deferred.length
-      const density = v.zoom * gl.drawingBufferWidth / v.w
-      const strength = reduced ? 0 : ease((density - 8) / 6)
-      // Keep the target through zoom changes. Reduced quality lasts until
-      // restart, so give the memory back as well as skipping the extra pass.
-      if (reduced && actorMap) {
-        actorMap.dispose()
-        actorMap = undefined
-      }
-      if (strength && actorMap === undefined) actorMap = depthTarget(gl.TEXTURE4, closeSize)
       // Test the projected cell boxes for all passes. At survey scale,
       // omit subpixel ground clutter.
       const detail = Math.min(4, Math.max(0, Math.floor(v.zoom - 6)))
@@ -1363,8 +1361,7 @@ void main(){
     },
     dispose() {
       for (const { query } of queries) gl.deleteQuery(query)
-      landscapeMap.dispose()
-      actorMap?.dispose()
+      mapsForSun.dispose()
       gl.deleteTexture(brushes)
       gl.deleteTexture(noise)
       gl.deleteTexture(surface)

@@ -100,6 +100,35 @@ test('the cowling casts a clean edge while the parked blade still shades the roo
   expect(result.blade).toBeLessThan(180)
 })
 
+test('a rejected 4K framebuffer leaves both 2K and 1K shadows working', async ({ page }) => {
+  await page.route('**/limited-light', route =>
+    route.fulfill({ contentType: 'text/html', body: '<canvas width="920" height="492"></canvas>' }),
+  )
+  await page.goto('/limited-light')
+  const result = await page.evaluate(async () => {
+    const { createRenderer } = await import('/src/games/chopperValley/renderer.ts')
+    const { initialFlight } = await import('/src/games/chopperValley/flight.ts')
+    const { framing } = await import('/src/games/chopperValley/view.ts')
+    const gl = document.querySelector('canvas').getContext('webgl2', { alpha: false, antialias: true })
+    const status = gl.checkFramebufferStatus.bind(gl), clear = gl.clear.bind(gl)
+    const passes = []
+    let attempts = 0
+    gl.checkFramebufferStatus = target => ++attempts === 1 ? gl.FRAMEBUFFER_UNSUPPORTED : status(target)
+    gl.clear = mask => {
+      if (mask === gl.DEPTH_BUFFER_BIT) passes.push(gl.getParameter(gl.VIEWPORT)[2])
+      clear(mask)
+    }
+    const renderer = createRenderer(gl)
+    const f = initialFlight(undefined, 0, true)
+    const v = framing(f, 0, 920, 492, false, false, 0)
+    renderer.draw(f, v)
+    renderer.draw(f, v)
+    renderer.dispose()
+    return { attempts, passes, error: gl.getError() }
+  })
+  expect(result).toEqual({ attempts: 3, passes: [2048, 1024, 2048, 1024], error: 0 })
+})
+
 test('the sloping dam and spillway stay free of shadow bands at both survey scales', async ({ page }) => {
   await page.route('**/dam-light', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<canvas width="920" height="492"></canvas>' }),
@@ -123,9 +152,9 @@ test('the sloping dam and spillway stay free of shadow bands at both survey scal
     const pixels = new Uint8Array(920 * 492 * 4)
     const green = (x, y) => pixels[4 * ((491 - y) * 920 + x) + 1]
     // Individual foam streaks change brightness. A shadow band changes a whole row.
-    function maxJump(left, right) {
+    function maxJump(left, right, top) {
       let last, jump = 0
-      for (let y = 162; y < 356; y++) {
+      for (let y = top; y < 356; y++) {
         let row = 0
         for (let x = left; x < right; x++) row += green(x, y)
         if (last !== undefined) jump = Math.max(jump, Math.abs(row - last))
@@ -133,25 +162,31 @@ test('the sloping dam and spillway stay free of shadow bands at both survey scal
       }
       return jump / (right - left)
     }
-    const result = [255, 540].map((radius) => {
+    function sample(radius, reduced) {
       v.shadowRadius = radius
-      renderer.draw(f, v)
+      renderer.draw(f, v, 0, reduced)
       gl.readPixels(0, 0, 920, 492, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
       return {
         // The near bank reaches x=289 at the bottom of the sample.
         // Stay on the concrete, between the rock and the spillway rib.
-        concrete: maxJump(290, 315),
-        water: maxJump(345, 574),
-        gateShadow: green(292, 225) - green(292, 110),
+        concrete: maxJump(290, 315, 162),
+        // The metal lip casts a real shadow down to row 168 at 4K.
+        // Check for bands below it and for shade under the gate itself.
+        water: maxJump(345, 574, 175),
+        gateShadow: green(430, 185) - green(430, 135),
+        // Sample inside the hoist tower's shadow, clear of its sharper edge.
+        towerShadow: green(280, 225) - green(280, 110),
       }
-    })
+    }
+    const result = [false, true].flatMap(reduced => [255, 540].map(radius => sample(radius, reduced)))
     renderer.dispose()
     return result
   })
-  for (const { concrete, water, gateShadow } of samples) {
+  for (const { concrete, water, gateShadow, towerShadow } of samples) {
     expect(concrete).toBeLessThan(2)
     expect(water).toBeLessThan(2)
-    expect(gateShadow).toBeGreaterThan(6)
+    expect(gateShadow).toBeGreaterThan(15)
+    expect(towerShadow).toBeGreaterThan(6)
   }
 })
 

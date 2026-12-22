@@ -18,6 +18,24 @@ when a player changes displays or lowers graphics quality.
 The renderer alone does not determine the style. Hard Vacuum uses WebGL for
 vector strokes. Bumper Ball draws a shaded arena with Canvas paths.
 
+### Chopper Valley
+
+[Flight Auto](../src/games/chopperValley/resolution.ts) targets two CSS pixels
+per art pixel. Round twice the display's DPR to the nearest whole device-pixel
+step, rounding ties up. At 100%, 125%, 150%, 175% and 200% scaling this gives
+2×, 3×, 3×, 4× and 4×. The normal and reduced budgets can require a larger
+step. Auto shows the resulting size and follows display changes even on pause.
+Press **V** or use **Pixel size** in the pause menu to cycle Auto and 1×–4×.
+The game remembers the choice in this browser. Instruments keep their own scale.
+
+Shadows have their own resolution. The landscape defaults to 4096 × 4096
+with a 2048 × 2048 close-up map for actors. A lower texture or viewport limit,
+or a failed 4K allocation, selects 2048 × 2048 and 1024 × 1024 instead.
+The close-up map is optional. After two consecutive seconds below 35 fps,
+use a single 2048 × 2048 landscape map for the rest of the flight. A restart
+restores the highest supported quality. Keep the light anchored to the active
+shadow grid when the resolution changes.
+
 ## Implement a world canvas
 
 1. Measure the visible viewport in CSS pixels. Pass its dimensions, the current

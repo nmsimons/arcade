@@ -91,6 +91,7 @@ export default function ChopperValleyGame({
   const respond = useRef<(choice: TalkInput) => void>(() => {})
   const [controllerActive, setControllerActive] = useState(false)
   const [settings, setSettings] = useState(() => ({ ...defaults, pixelSize: storedPixelSize() }))
+  const [autoPixelSize, setAutoPixelSize] = useState<number>()
   const [showPixels, setShowPixels] = useState(false)
   const [book, setBook] = useState<{ desk: Desk; flight: WorkingFlight; warning: string }>()
   const [log, setLog] = useState<School>()
@@ -105,7 +106,7 @@ export default function ChopperValleyGame({
     track: (index: number) => void
     confirm: (desk: Desk, recover: boolean) => void
   }>({ open() {}, track() {}, confirm() {} })
-  const pixelLabel = settings.pixelSize ? `${settings.pixelSize}×` : 'Auto'
+  const pixelLabel = settings.pixelSize ? `${settings.pixelSize}×` : autoPixelSize ? `Auto (${autoPixelSize}×)` : 'Auto'
   const options = useRef(settings)
   const actions = useRef<{ pause: () => void; toggleHover: () => void; fly: (reset: boolean) => void }>({
     pause: () => {},
@@ -571,6 +572,7 @@ export default function ChopperValleyGame({
         options.current.pixelSize,
       )
       if (resized) {
+        setAutoPixelSize(resized.autoSize)
         // Reserve at least the height of the pickup speedometer even on a short screen.
         const height = Math.max(60, 90 * instrumentScale(w, h))
         hud.parentElement!.style.setProperty('--instrument-height', height + 'px')
@@ -1174,7 +1176,7 @@ export default function ChopperValleyGame({
                       <button
                         className="menu-button"
                         aria-keyshortcuts="V"
-                        title="Press V during flight to cycle Auto, 1×, 2×, 3× and 4×"
+                        title="Auto follows display scaling. Press V to cycle Auto, 1×, 2×, 3× and 4×"
                         onClick={cyclePixels}
                       >
                         Pixel size · {pixelLabel}

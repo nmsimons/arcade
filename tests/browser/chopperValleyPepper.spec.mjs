@@ -1,5 +1,5 @@
 import { test, expect } from './helpers/test.mjs'
-import { advanceFlight, installFlightClock, pauseFlight } from './helpers/chopperValley.mjs'
+import { advanceFlight, installFlightClock, pauseFlight, simulateFlight } from './helpers/chopperValley.mjs'
 import { saveKey, workingSession } from '../../src/games/chopperValley/autosave.ts'
 import { stand } from '../../src/games/chopperValley/footwork.ts'
 import { doorway } from '../../src/games/chopperValley/pilot.ts'
@@ -153,7 +153,9 @@ test('right-hand Y boards as a passenger and the triggers cannot drive Pepper’
     await page.evaluate(([i, pressed]) => {
       window.pad.buttons[i] = { pressed, value: Number(pressed) }
     }, [i, pressed])
-    await advanceFlight(page, 100)
+    // Only the controller state changes here. Keep every simulation tick
+    // and draw the world at the boarding and exit checkpoints.
+    await simulateFlight(page, 100)
   }
   await advanceFlight(page, 400)
   await expect(tip).toContainText('Ride shotgun')
@@ -165,7 +167,7 @@ test('right-hand Y boards as a passenger and the triggers cannot drive Pepper’
   if (process.env.CHOPPER_VALLEY_REVIEW) await page.screenshot({ path: info.outputPath('shotgun.png') })
   for (const trigger of [7, 6]) {
     await button(trigger, true)
-    await advanceFlight(page, 1000)
+    await simulateFlight(page, 1000)
     await button(trigger, false)
     const { truck, pepper } = await save(page)
     expect([truck.x, truck.y, truck.power, truck.speed]).toEqual([f.truck.x, f.truck.y, 0, 0])

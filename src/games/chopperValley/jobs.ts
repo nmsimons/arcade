@@ -312,11 +312,11 @@ function atDropoff(p: Spot, task: Extract<BookingInfo, { kind: 'passenger' }>, r
     (!!task.call && !!task.injury && onForecourt(p.x, p.y) && Math.abs(p.z - entrance.z) < .42)
 }
 
-export function atPassengerStop(f: Flight, person: Person) {
+export function atPassengerStop(f: Flight, person: Person, position: Spot = person) {
   return f.day?.jobs.some(job => {
     const task = order(job)
     return !job.paid && job.aboard && task.kind === 'passenger' && task.client === person.profile.id &&
-      !task.sights?.[job.visits] && atDropoff(person, task)
+      !task.sights?.[job.visits] && atDropoff(position, task)
   })
 }
 

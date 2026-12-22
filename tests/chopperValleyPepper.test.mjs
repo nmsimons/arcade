@@ -7,7 +7,7 @@ import { local, worldPoint } from '../src/games/chopperValley/buildings/axes.ts'
 import { landing, walkAt } from '../src/games/chopperValley/buildings/walking.ts'
 import { activity } from '../src/games/chopperValley/crew.ts'
 import { canPetPepper, updatePepper } from '../src/games/chopperValley/pepper.ts'
-import { mainStreet } from '../src/games/chopperValley/district.ts'
+import { mainStreet, neighbours } from '../src/games/chopperValley/district.ts'
 import { aussieScale, gait, pawArc } from '../src/games/chopperValley/dogMotion.ts'
 import { reconnect } from '../src/games/chopperValley/dogPath.ts'
 import { seatPose } from '../src/games/chopperValley/dogRide.ts'
@@ -82,6 +82,44 @@ test('Pepper wakes beside the stove, comes to the pilot for a head scratch and f
   assert.ok(d.y < 18 && Math.abs(d.x + 27) < 0.33)
   assert.ok(gap(f.pilot, d) > 0.9 && gap(f.pilot, d) < 1.8)
   assert.equal(d.sit, 1)
+})
+
+test('coming home off centre, the pilot and Pepper clear either door and reach the bed', () => {
+  const home = neighbours.pilot.lot
+  const doors = walkAt(home)(0).floor.doors.filter(door => door.outside)
+  assert.equal(doors.length, 2)
+  for (const door of doors) for (const offset of [-.78, .78]) {
+    const game = shift()
+    game.run(2.5)
+    const { pilot: p, pepper: dog, rooms } = game.f
+    const sill = worldPoint(home, door.x, door.y)
+    const inward = Math.sign(home.y - sill.y)
+    const x = sill.x + offset, y = sill.y - 3 * inward
+    Object.assign(p, { x, y, z: 0, yaw: inward * Math.PI / 2 })
+    rooms.update(game.f, dt)
+    rooms.update(game.f, dt)
+    stand(p)
+    Object.assign(dog, { x, y: y - 1.25 * inward, z: 0, yaw: p.yaw, awake: true, nap: 0 })
+    // Walk straight from the edge of the porch, without nudging sideways.
+    game.run(3.75, () => (p.y - sill.y) * inward < 1.61 ? { walk: { x: 0, y: .38 * inward } } : {})
+    assert.equal(rooms.cut?.lot, home)
+    assert.ok((p.y - sill.y) * inward > 1.6)
+    assert.ok((dog.y - sill.y) * inward > .71)
+    assert.ok(gap(p, dog) > .78)
+    assert.equal(rooms.open, false)
+    // Back out with Pepper behind us, then return at an angle.
+    game.run(2, approach(sill.x + offset, sill.y - 1.6 * inward, .46))
+    assert.ok((p.y - sill.y) * inward < -.9)
+    game.restore()
+    game.run(2.5, approach(sill.x, sill.y + 1.8 * inward, .5))
+    if (inward > 0) game.run(2.2, approach(-27, 24, .43))
+    game.run(2.8, approach(-26, 25.55))
+    game.run(1.8)
+    const f = game.f, d = f.pepper
+    assert.equal(atDesk(f), 'bed')
+    assert.equal(d.lost, false)
+    assert.ok(f.rooms.contains(d.x, d.y, d.z))
+  }
 })
 
 test('Pepper stretches on the rug, rises without sinking through it and keeps a silhouette from the air', () => {

@@ -7,7 +7,7 @@ import { deck, footbridge } from '../src/games/chopperValley/footbridge.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
 import { soleSound } from '../src/games/chopperValley/pilotAudio.ts'
 import { crown, descent, summit } from '../src/games/chopperValley/summit.ts'
-import { support } from '../src/games/chopperValley/traversal.ts'
+import { recoverFooting, support } from '../src/games/chopperValley/traversal.ts'
 import { ground, pads, streamBed, terrainHeight } from '../src/games/chopperValley/valley.ts'
 import { free } from '../src/games/chopperValley/vehicleContact.ts'
 
@@ -91,6 +91,53 @@ test('the camp path leads to the brink and back on foot without a road into the 
   assert.ok(f.pilot.x > brink - 3)
   assert.equal(free(f, f.pilot.x, f.pilot.y, f.pilot.z), false)
   hike(f, [...trail].reverse().concat([[612, 68]]))
+})
+
+test('the hollow beside the narrows has a walkable way back to the trail', () => {
+  const f = outside(757.29, -6.5, Math.PI / 2)
+  const trailZ = f.pilot.z
+  hike(f, [[757.29, -3.05], [758, 0]], .58, true, .27)
+  assert.ok(f.pilot.z < trailZ - 3)
+  hike(f, [[758, -6.7]], .65, true)
+  assert.ok(Math.abs(f.pilot.z - trailZ) < .35)
+})
+
+test('a pilot saved on the old shoulder resumes at the same spot with solid footing', () => {
+  const f = outside(757.29, -3.05)
+  const z = f.pilot.z
+  f.pilot.z = 12.60
+  stand(f.pilot)
+  recoverFooting(f, true)
+  assert.deepEqual([f.pilot.x, f.pilot.y, f.pilot.z], [757.29, -3.05, z])
+  hike(f, [[757.29, -6.5]], .6, true)
+})
+
+test('unmarked cliffs stop uphill running and repeated jumps but leave a downhill escape', () => {
+  for (const [x, y, dx, dy] of [
+    [750, -5, 0, 1], [802, -22, 0, 1], [903, -92, 0, 1],
+    [-131, -108, -1, 0], [375, -301, .91, .25],
+  ]) {
+    for (const jumping of [false, true]) {
+      const f = outside(x, y, Math.atan2(dy, dx)), p = f.pilot
+      const start = p.z
+      for (let i = 0; i < 240; i++) {
+        tick(f, { x: dx, y: dy, jump: jumping && i % 60 < 19 })
+        if (p.travel.mode === 'ground') assert.ok(p.z < start + 1, `scaled the wall at ${x},${y}`)
+      }
+      for (let i = 0; i < 65; i++) tick(f)
+      assert.equal(p.travel.mode, 'ground')
+      assert.ok(p.z < start + 1)
+      const edge = p.x * dx + p.y * dy
+      for (let i = 0; i < 95; i++) tick(f, { x: -dx, y: -dy })
+      assert.ok(p.x * dx + p.y * dy < edge - .6, `couldn't retreat at ${x},${y}`)
+    }
+  }
+})
+
+test('the marked switchbacks remain climbable on foot all the way to the summit', () => {
+  const f = outside(990, -58)
+  hike(f, descent.slice(0, -1).reverse(), .69, true)
+  assert.ok(Math.abs(f.pilot.z - crown) < .5)
 })
 
 test('leave the helicopter, cross the river, climb the main wall and walk back down', () => {

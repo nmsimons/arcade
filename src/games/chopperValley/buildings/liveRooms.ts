@@ -349,10 +349,11 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
       const sideways = Math.abs(input.x) > Math.abs(input.y)
       const forward = sideways ? input.x : input.y
       const across = sideways ? input.y : input.x
-      if (!forward || (!patient && Math.abs(across) > 0.42 * Math.abs(forward))) return intent
+      if (!forward) return intent
+      const straight = Math.abs(across) <= .42 * Math.abs(forward)
       const q = local(lot, x, y)
       const { stair, doors } = site(state.level).floor
-      if (state.cut && stair && !sideways) {
+      if (state.cut && stair && !sideways && (straight || patient)) {
         const dx = stair.x - q.x
         const depth = stair.d / 2 - Math.abs(q.y)
         // Turn toward the clear strip between the rails only when walking
@@ -367,10 +368,10 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
       }
       for (const door of doors) {
         if (door.side !== sideways || door.width > 3) continue
+        if (!state.cut && !door.outside) continue
         const offset = sideways ? door.y - q.y : door.x - q.x
         const depth = sideways ? door.x - q.x : door.y - q.y
         if (patient) {
-          if (!state.cut && !door.outside) continue
           // Square up before the patient's shoulders reach the jamb.
           // Walk sideways to centre the load without turning it into
           // the wall. Hold the line until both elbows are through.
@@ -387,6 +388,19 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
           const normal = sideways ? worldVector(lot, forward, 0) : worldVector(lot, 0, forward)
           return { ...step, facing: Math.atan2(normal.y, normal.x) }
         }
+        if (door.outside && door.width < 1.5) {
+          // Start lining up on the porch, before switching to room
+          // collision. An angled approach must aim through the opening.
+          const distance = depth * Math.sign(forward)
+          if (distance < -.24 || distance > 1.85 || Math.abs(offset) > door.width / 2 + .38) continue
+          const miss = Math.abs(offset - depth * across / forward)
+          if (!straight && (miss > door.width / 2 + .08 || Math.abs(across) > .8 * Math.abs(forward))) continue
+          if (offset * across < 0 && miss > door.width / 2 + .38) continue
+          const turn = Math.max(-.9, Math.min(.9, offset * 2.6 / Math.max(.85, distance)))
+          const advance = Math.hypot(forward, across) / Math.hypot(1, turn)
+          return worldVector(lot, advance * turn, advance * Math.sign(forward))
+        }
+        if (!straight || !state.cut) continue
         if (Math.abs(depth) > 1.35 || Math.abs(offset) > (sideways ? .67 : .56) || depth * forward < -.14)
           continue
         if (Math.abs(offset) < door.width / 2 - .34 && Math.abs(depth) > .5) continue

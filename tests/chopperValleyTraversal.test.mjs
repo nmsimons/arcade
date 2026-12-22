@@ -606,7 +606,7 @@ test('successive running jumps push from the last landing foot and drive the oth
 test('lookout climbs, descents and traverses keep the supporting boot planted and both legs in reach', () => {
   for (const [x, y, dx, dy] of [
     [-120, -108, -1, 0],
-    [-131, -108, -1, 0],
+    [-130, -79, -1, 0],
     [-147, -108, 1, 0],
     [-125, -112, 0, 1],
   ])

@@ -123,11 +123,17 @@ function bench(x: number, y: number, z: number) {
   while (i < trail.length - 1 && x > trail[i][0]) i++
   const a = trail[i - 1], b = trail[i]
   const t = Math.min(1, (x - a[0]) / (b[0] - a[0]))
-  const reach = Math.abs(y - a[1] - t * (b[1] - a[1]))
+  const side = y - a[1] - t * (b[1] - a[1])
+  const reach = Math.abs(side)
   const slot = smooth(676, 716, x) * (1 - smooth(814, 871, x))
   const w = 4.8 - 2.8 * slot
   const fit = 1 - smooth(w, w + 14 - 8.5 * slot, reach)
-  return z + (a[2] + (b[2] - a[2]) * t - z) * fit * (1 - smooth(1326, 1332, x))
+  const path = a[2] + (b[2] - a[2]) * t
+  const surface = z + (path - z) * fit * (1 - smooth(1326, 1332, x))
+  // Grade the uphill shoulder where the trail crosses a hollow in the
+  // narrows. Keep a way back to the track without filling the river side.
+  const shoulder = path - .83 * Math.max(0, side - w)
+  return side > w ? surface + Math.max(0, shoulder - surface) * slot * (1 - smooth(10, 18, side)) : surface
 }
 
 // Split granite rises in broad steps. The buttresses and the top of

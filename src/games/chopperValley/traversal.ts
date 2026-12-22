@@ -228,9 +228,26 @@ export function surface(
   return bottom(f, x, y, z)
 }
 
+// An unmarked slope has to support both boots. Measure the whole face,
+// not just the rise along one axis, or a diagonal can scale a cliff.
+// Training slabs and authored ledges have their own climbing routes.
+const scrambleLimit = Math.tan(55 * Math.PI / 180)
+function steepFace(f: Flight, x: number, y: number, z: number) {
+  const h = f.terrain
+  if (f.training || f.rooms?.cut || Math.abs(z - h(x, y)) > .04) return false
+  const r = .22
+  if (Math.hypot(h(x + r, y) - h(x - r, y), h(x, y + r) - h(x, y - r)) <= 2 * r * scrambleLimit) return false
+  // At a top-out the walkable lip can bridge the last few centimetres
+  // of a steep triangle. Use the same support as a planted boot.
+  const floor = (u: number, v: number) => walkingFloor(f, u, v, z, .42)
+  return Math.hypot(floor(x + r, y) - floor(x - r, y), floor(x, y + r) - floor(x, y - r)) > 2 * r * scrambleLimit
+}
+
 export function footing(f: Flight, x: number, y: number, fromZ: number, ignore?: Flight['staff'][number]) {
   const z = surface(f, x, y, ignore, fromZ)
   if (z === undefined || Math.abs(z - fromZ) > 0.27) return
+  // Leave a downhill escape for an old save or a landing above the limit.
+  if (z > fromZ + 1e-6 && steepFace(f, x, y, z)) return
   if (blocked(f, x, y, z, 0.25)) {
     // A short drop can leave a boot beside the bumper. Allow the pilot
     // to walk clear of that margin, never through the solid itself.
@@ -284,6 +301,15 @@ function openSide(f: Flight, height: number, obstacle = Infinity) {
 export function recoverFooting(f: Flight, restoring = false) {
   const p = f.pilot
   if (p.mode !== 'walking' || p.travel.mode !== 'ground' || f.rooms?.cut) return
+  // A regraded hillside can leave an old save below the ground. Match
+  // the walkable surface too, so tunnels and underpasses stay usable.
+  if (restoring) {
+    const soil = f.terrain(p.x, p.y)
+    if (soil > p.z + .02 && walkingFloor(f, p.x, p.y, p.z) === soil) {
+      p.z = soil
+      stand(p, true)
+    }
+  }
   const top = barrier(f, p.x, p.y, 0)
   const embedded = top > Math.max(0, p.z + 0.28)
   // A wall could also have pushed the saved position into a bystander.
@@ -2152,6 +2178,8 @@ export function traverse(f: Flight, m: FootInput, use: boolean, dt: number, runS
       else p.vy = 0
     } else if (
       z !== undefined &&
+      // Repeated jumps cannot turn the same face into a staircase.
+      !(z > t.launchZ && z > f.terrain(p.x, p.y) && steepFace(f, x, y, z)) &&
       (z <= Math.max(p.z, next) + 0.045 ||
         (t.vz < 0 &&
           z <= p.z + 0.27 &&

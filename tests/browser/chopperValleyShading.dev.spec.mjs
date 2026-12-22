@@ -270,6 +270,7 @@ test('outdoor shadows stay smooth on pine crowns, jetty posts and rock ledges', 
 })
 
 test('the low walking camera keeps the canyon trail in place and the downhill bank intact', async ({ page }) => {
+  test.setTimeout(90_000)
   await page.route('**/trail-view', route =>
     route.fulfill({ contentType: 'text/html', body: '<canvas width="900" height="510"></canvas>' }),
   )
@@ -283,11 +284,12 @@ test('the low walking camera keeps the canyon trail in place and the downhill ba
     const gl = document.querySelector('canvas').getContext('webgl2', { alpha: false, antialias: true })
     const renderer = createRenderer(gl)
     const f = initialFlight()
-    function walk(x, y, angle) {
+    function walk(x, y, angle, speed = 0, fixed) {
       Object.assign(f.pilot, { x, y, z: terrainHeight(x, y), yaw: -Math.PI / 2 - angle, mode: 'walking', focus: 1 })
       stand(f.pilot)
-      const v = framing(f, 0, 900, 510, false, false, angle, -0.6)
-      renderer.draw(f, v)
+      f.pilot.speed = speed
+      const v = fixed ?? framing(f, 0, 900, 510, false, false, angle, speed ? 0 : -0.6)
+      renderer.draw(f, v, 0, !!speed)
       return v
     }
     // A fixed patch of ochre dirt just before the junction should move
@@ -308,9 +310,35 @@ test('the low walking camera keeps the canyon trail in place and the downhill ba
     gl.readPixels(0, 4, 900, 1, gl.RGBA, gl.UNSIGNED_BYTE, row)
     let sky = 0
     for (let i = 0; i < row.length; i += 4) if (row[i + 1] > 205 && row[i + 2] > 205) sky++
+    // Lock the view while the pilot runs six metres down the trail.
+    // The cliff on the right used to warp around the moving pilot.
+    const angle = -Math.PI / 2 - Math.atan2(-6, 22)
+    const fixed = walk(755, -5.91, angle, 10.25)
+    const cliff = () => {
+      const patch = new Uint8Array(180 * 100 * 4)
+      gl.readPixels(720, 100, 180, 100, gl.RGBA, gl.UNSIGNED_BYTE, patch)
+      return patch
+    }
+    const before = cliff()
+    walk(761, -7.55, angle, 10.25, fixed)
+    const after = cliff()
+    let changed = 0
+    for (let i = 0; i < before.length; i += 4) if (Math.abs(before[i] - after[i]) > 5) changed++
+
+    // From below the path the bank crosses the lower legs. Check that
+    // the blue trousers are still visible through it just above the boots.
+    const hollow = walk(757.29, -3.05, 9 * Math.PI / 8)
+    const feet = hollow.project(f.pilot.x, f.pilot.y, f.pilot.z)
+    const legs = new Uint8Array(34 * 10 * 4)
+    gl.readPixels(Math.round(feet.x) - 17, 520 - Math.round(feet.y), 34, 10, gl.RGBA, gl.UNSIGNED_BYTE, legs)
+    let blue = 0
+    for (let i = 0; i < legs.length; i += 4)
+      if (legs[i + 1] > 1.15 * legs[i] && legs[i + 2] > 1.15 * legs[i] && legs[i + 2] > .94 * legs[i + 1]) blue++
     renderer.dispose()
-    return { dirt, sky }
+    return { dirt, sky, changed, blue }
   })
   expect(Math.min(...result.dirt)).toBeGreaterThan(65)
   expect(result.sky).toBe(0)
+  expect(result.changed).toBeLessThan(100)
+  expect(result.blue).toBeGreaterThan(60)
 })

@@ -17,6 +17,7 @@ import { callStanley, updateDog } from './stanley.ts'
 import { awaitingWork, continueDay, expectedAtCounter, finishOnFoot, heading, meeting, pendingCall, reportForDuty } from './dailyLife.ts'
 import { driveToWork } from './serviceRoad.ts'
 import { goAround, passWalker, walkingPace } from './footTraffic.ts'
+import { insideTruck } from './pickup.ts'
 
 export type { Outfit } from './residents.ts'
 
@@ -197,8 +198,15 @@ function clear(f: Flight, a: Flight['staff'][number], x: number, y: number) {
     v = y - d.y
   if (Math.abs(z - d.z) < 1.7 && Math.abs(u * d.s - v * d.c) < 1.67) {
     const along = u * d.c + v * d.s
-    if (Math.abs(along) < 2.94 || (along * d.speed > 0 && Math.abs(along) < 2.94 + Math.abs(d.speed) * 0.72))
-      return false
+    if (Math.abs(along) < 2.94 || (along * d.speed > 0 && Math.abs(along) < 2.94 + Math.abs(d.speed) * 0.72)) {
+      // The passenger step is inside the normal passing distance.
+      // Let someone already there walk out alongside a parked pickup.
+      if (Math.abs(d.speed) >= .24 || insideTruck(d, x, y, .336)) return false
+      const dx = a.x - d.x, dy = a.y - d.y
+      const here = Math.min(2.94 - Math.abs(dx * d.c + dy * d.s), 1.67 - Math.abs(dx * d.s - dy * d.c))
+      const next = Math.min(2.94 - Math.abs(along), 1.67 - Math.abs(u * d.s - v * d.c))
+      if (next > here + 1e-6) return false
+    }
   }
   if (f.z - z < 2.3) {
     const c = Math.cos(f.yaw),

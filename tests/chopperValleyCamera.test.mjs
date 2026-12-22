@@ -18,7 +18,7 @@ import { bridge, creek, pads, terrainHeight } from '../src/games/chopperValley/v
 import { riverside } from '../src/games/chopperValley/district.ts'
 import { crossings, lots } from '../src/games/chopperValley/wattle/plan.ts'
 import { survey } from '../src/games/chopperValley/wattle/survey.ts'
-import { eyeRange, inverseFocal, localScale, objectFades, occlusionFade, ridgeView } from '../src/games/chopperValley/visibility.ts'
+import { eyeRange, inverseFocal, localScale, objectFades, occlusionFade, ridgeView, walkingCover } from '../src/games/chopperValley/visibility.ts'
 
 test('a second tree has its own delay and an unrelated tree never fades', () => {
   const fades = objectFades()
@@ -618,20 +618,82 @@ test('the walking orbit reaches 5° from either preset and streams through the h
   }
 })
 
-test('a downhill walking orbit holds 5° even with the eye inside the bank', () => {
+function eyeClearance(v) {
+  const r = 1 / inverseFocal(v)
+  const ground = terrainHeight(v.centerX + v.s * v.cos * r, v.centerY + v.c * v.cos * r)
+  return v.centerZ + v.sin * r - ground
+}
+
+test('manual flight look clears the canyon rim and hands the chosen view back to Follow', () => {
+  for (const wide of [false, true]) {
+    const f = Object.assign(initialFlight(), { x: 1318, y: -24, z: 15, grounded: false })
+    const camera = flightLook(), follow = groundFollow()
+    let last, peak = 0
+    for (let i = 0; i < 480; i++) {
+      camera.step(i < 170 ? { orbit: -1, tilt: -1 } : undefined, dt)
+      f.time += dt
+      const look = camera.view
+      const v = framing(f, 0, 1360, 820, wide, false, 0, 0, 0, follow, look)
+      if (look.rotation || look.tilt) assert.ok(eyeClearance(v) > .75)
+      assert.equal(v.rotation, look.rotation)
+      const pitch = Math.asin(v.sin)
+      if (last !== undefined) assert.ok(Math.abs(pitch - last) < .065)
+      peak = Math.max(peak, pitch)
+      last = pitch
+    }
+    assert.ok(peak > Math.PI / 3)
+    assert.ok(Math.abs(last - 35 * Math.PI / 180) < 1e-8)
+  }
+})
+
+test('a low walking orbit clears the bank and returns to the chosen pitch out in the open', () => {
   const f = initialFlight()
   const follow = groundFollow()
   const frame = (x, y, bearing) => {
     f.time += dt
     Object.assign(f.pilot, { mode: 'walking', x, y, z: terrainHeight(x, y), focus: 1 })
-    return framing(f, 0, 900, 510, false, false, bearing, -0.6, 0, follow)
+    return framing(f, 0, 900, 510, false, false, bearing, -.6, 0, follow)
   }
-  const v = frame(773, -11, -1.24)
-  const distance = 1 / inverseFocal(v)
-  const bank = terrainHeight(v.centerX + v.s * v.cos * distance, v.centerY + v.c * v.cos * distance)
-  assert.ok(v.centerZ + v.sin * distance < bank)
+  const downhill = frame(773, -11, -1.24)
+  assert.ok(eyeClearance(downhill) > .75)
+  assert.ok(Math.asin(downhill.sin) > Math.PI / 36)
+  let v = downhill
+  for (let i = 0; i < 90; i++) v = frame(1052, 41, -Math.PI / 2)
   assert.ok(Math.abs(v.sin - Math.sin(Math.PI / 36)) < 1e-9)
-  assert.equal(frame(1052, 41, -Math.PI / 2).sin, v.sin)
+  assert.equal(v.zoom, downhill.zoom)
+})
+
+test('both walking zooms can turn all the way around in the trail hollow without entering the wall', () => {
+  for (const wide of [false, true]) for (const [x, y] of [[757.29, -3.05], [758, 0], [773, -11]]) {
+    const f = initialFlight(), follow = groundFollow()
+    Object.assign(f.pilot, { mode: 'walking', x, y, z: terrainHeight(x, y), focus: 1 })
+    const camera = footCamera(0)
+    let previous
+    for (let i = 0; i < 210; i++) {
+      orbitPilot(camera, f, { x: 0, y: 0, orbit: -1, tilt: -1 }, false, dt)
+      f.time += dt
+      const v = framing(f, 0, 900, 510, wide, false, camera.rotation, camera.tilt, 0, follow)
+      assert.ok(eyeClearance(v) > .75)
+      assert.equal(v.rotation, camera.rotation)
+      const pitch = Math.asin(v.sin)
+      if (previous !== undefined) assert.ok(Math.abs(pitch - previous) < .065, `jump at ${camera.rotation}`)
+      previous = pitch
+    }
+    assert.ok(camera.rotation > 2 * Math.PI)
+  }
+})
+
+test('walking fades only banks that enter the sightline to the boots', () => {
+  const f = initialFlight(), p = f.pilot
+  Object.assign(p, { mode: 'walking', x: 0, y: 0, z: 0, focus: 1 })
+  const v = framing(f, 0, 900, 510, false, false, 0, -.6)
+  const bank = (x, y) => Math.max(0, 2 - 2 * Math.abs(y - 5) - Math.abs(x))
+  assert.equal(walkingCover(v, p, bank), 1)
+  assert.equal(walkingCover(v, p, (x, y) => bank(x + 3, y)), 0)
+  assert.equal(walkingCover(v, p, (x, y) => bank(x, -y)), 0)
+  assert.equal(walkingCover(v, p, (x, y) => bank(x, y - 40)), 0)
+  const amount = walkingCover(v, p, (x, y) => bank(x, y) - 1.1)
+  assert.ok(amount > 0 && amount < 1)
 })
 
 test('Follow traces the same orbit with or without a parked cabin between the pilot and the eye', () => {

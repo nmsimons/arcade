@@ -74,7 +74,11 @@ The pickup speedometer reads in mph and includes sideways motion. The truck keep
 
 Reserve the orange body, cream roof and open timber tray for the pilot. A hard slide leaves paired marks at the rear tyres, dark on tarmac and earthy on gravel, with a little smoke as the tyres slip. At driving height, follow the worn tracks through bends. The main ruts continue past side roads while joining tracks feather into the shared gravel. As the helicopter climbs, let the finer stones and ruts recede.
 
+At Riverside, leave room for the pickup passenger to step down. If a fence blocks the next stride, the passenger walks along the pickup to a clear end. At the pilot’s house, walking toward either door gently lines up the last couple of steps. Pepper can step aside and follow through the opening even if you turn back on the porch.
+
 At [Wattle Airfield](/chopper-valley/wattle), go around the nose and cross the apron to the small door beside the hangar shutter. Walk straight in. At [Gorge Bend](/chopper-valley/wattle?start=gorge), cross the clearing south of the pad, enter the cabin and walk out the other side. In a multi-storey building, approach the staircase from the lower landing and walk up. Turn back at any point.
+
+On the [Box Canyon trail](/chopper-valley/blackwood?start=canyon-camp), a natural slope steeper than 55° stops uphill strides and repeated jumps. Check the full slope across both boots, including on a diagonal. Leave a downhill escape. The marked climbing pitches and training walls retain their own holds.
 
 ![A civilian helicopter lowering a basket to a hiker beside a rocky river](images/chopper-valley-concept.webp)
 
@@ -175,7 +179,9 @@ The hook and load swing in three dimensions. A slack line exerts no pull. A taut
 
 Keep [The Crossing's orthographic projection](../src/games/urbanFire/crossing/camera.ts). In **Follow**, let the nose lead each turn. Ease the camera behind it along the shortest arc, leaving about 20° of lag at full pedal. The pilot can back away from a roof or slide sideways along the creek without swinging the view. Keep cyclic relative to the fuselage in both views.
 
-**Keep the view steady through obstructions.** Never pitch or orbit the camera to clear the view. In third person, let a partial overlap pass. When the pilot, pickup or helicopter disappears behind foreground objects, fade the objects crossing the sightline together. A glimpse of a boot under a chassis is too little to navigate by. Give passing objects 60 ms to clear, then ease the blockers to 20% opacity over 240 ms. Restore them over 300 ms when the subject comes back into view.
+**Keep the view steady through obstructions.** On foot and in helicopter free look, lift the eye just enough to stay above the terrain. Keep the chosen bearing and zoom, anticipate the next part of a turn and ease back to the requested pitch when clear. On foot, blend the bank where it crosses the pilot’s silhouette. The rock and trail keep their world positions. Ordinary flight holds its pitch through turns.
+
+In third person, let a partial overlap pass. When the pilot, pickup or helicopter disappears behind foreground objects, fade the objects crossing the sightline together. A glimpse of a boot under a chassis is too little to navigate by. Give passing objects 60 ms to clear, then ease the blockers to 20% opacity over 240 ms. Restore them over 300 ms when the subject comes back into view.
 
 Fade an entire vehicle, including its doors, wheels and seated passengers. Keep pedestrians, people stepping in or out, and the helicopter blades overhead at their normal opacity. Preserve shadows, collisions and the solid scenery beyond the obstruction. Follow still tracks movement and aligns with the controls once the pilot catches a climbing hold.
 

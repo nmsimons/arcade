@@ -1,6 +1,6 @@
 import { foreground, staticParts, subject, type Part } from './foreground.ts'
 import { clearOverhangs } from './cliffRoutes.ts'
-import { flightNear, inverseFocal, inFrame, localScale, objectFades, ridgeView } from './visibility.ts'
+import { flightNear, inverseFocal, inFrame, localScale, objectFades, ridgeView, walkingCover } from './visibility.ts'
 import { ease } from './gait.ts'
 import { shadowLimit, shadowMaps } from './shadowMaps'
 import { waterShader } from './waterShader'
@@ -45,6 +45,8 @@ uniform vec2 azimuth;
 uniform float lens;
 uniform vec3 center;
 uniform float ridgeExit;
+// -1 holds back the near bank, +1 draws that bank alone.
+uniform highp int bankPass;
 #ifndef LARGE_REGION
 bool insideRock(){
   return roadEye.z>0. && abs(roadEye.x-${tunnel.x}.)<12. &&
@@ -194,6 +196,10 @@ void main(){
   int rgb=int(paint);
   color=vec3(rgb>>16,(rgb>>8)&255,rgb&255)/255.;
   if(tree)color*=mix(vec3(.76,.89,.99),vec3(1.21,1.1,.87),variation);
+  if(bankPass>0 && material!=11){
+    gl_Position=vec4(2.,2.,2.,1.);
+    return;
+  }
   vec3 d=world-center;
   vec2 plane=cameraPlane(d.xy);
   // Refract just the swimmer into the top of the water. Retain the
@@ -205,16 +211,12 @@ void main(){
     plane.y+=.57*under*elevation.y/max(.55,elevation.x);
   }
   vec3 cam=vec3(plane.x,plane.y*elevation.x-d.z*elevation.y,-plane.y*elevation.y-d.z*elevation.x);
-  // If the walking eye is inside a slope, its back faces leave a
-  // gap below the trail. Continue the ground towards the bottom edge
-  // behind the boots. Keep the path ahead and both shadow maps intact.
   // A swimmer's boots are below the bed. Keep the shore and its paint
   // together at the waterline, so the bank cannot cover their head.
-  bool shore=swimLevel>-100. && (material==1 || material==20 || material==9);
-  if(!depth && roadEye.w==1. && (material==11 || shore) && lens<1.){
+  bool shore=material==11 || material==1 || material==20 || material==9;
+  if(!depth && roadEye.w==1. && swimLevel>-100. && shore && lens<1.){
     float rear=dot(world.xy-viewer.xy,azimuth.yx);
-    float surface=swimLevel>-100.?swimLevel+.06:viewer.z+.15;
-    float rise=(world.z-surface)*elevation.y-rear*.75*elevation.x;
+    float rise=(world.z-swimLevel-.06)*elevation.y-rear*.75*elevation.x;
     cam.y+=max(0.,rise)*smoothstep(.05,1.45,rear);
   }
   // A ground-level view otherwise sees peaks hundreds of
@@ -306,6 +308,11 @@ ${dirtDetail}
 void shade(){
   // The screen Y flip makes the upper side of the terrain clockwise.
   if(material==11 && gl_FrontFacing)discard;
+  if(bankPass!=0 && material==11){
+    float rear=dot(world.xy-viewer.xy,azimuth.yx);
+    bool bank=rear>0. && world.z>viewer.z+.04;
+    if(bank!=(bankPass>0))discard;
+  }
   if(visibilityProbe!=0){
     // An edge-on triangle can extrapolate metres past its surface at
     // a single MSAA sample, even through a solid roof. Count only
@@ -549,8 +556,15 @@ void shade(){
 }
 void main(){
   shade();
-  if(foregroundFade>0.)
-    pixel.rgb=mix(pixel.rgb,texelFetch(behindObject,ivec2(gl_FragCoord.xy),0).rgb,foregroundFade);
+  if(foregroundFade>0.){
+    float fade=foregroundFade;
+    if(bankPass>0){
+      vec2 plane=cameraPlane(world.xy-viewer.xy);
+      fade*=smoothstep(0.,.65,plane.y)*smoothstep(.04,.5,world.z-viewer.z)
+        *(1.-smoothstep(1.35,3.4,abs(plane.x)*gl_FragCoord.w));
+    }
+    pixel.rgb=mix(pixel.rgb,texelFetch(behindObject,ivec2(gl_FragCoord.xy),0).rgb,fade);
+  }
 }`
 
 export function createRenderer(gl: WebGL2RenderingContext, region?: Region, lighting: boolean | 'cycle' = false) {
@@ -672,6 +686,7 @@ void main(){
   const valley = link(fragment)
   gl.useProgram(valley.program)
   const foregroundFade = gl.getUniformLocation(valley.program, 'foregroundFade')
+  const bankPass = gl.getUniformLocation(valley.program, 'bankPass')
   const behindObject = gl.getUniformLocation(valley.program, 'behindObject')
   gl.uniform1i(gl.getUniformLocation(valley.program, 'shadowMap'), 1)
   const closeSampler = gl.getUniformLocation(valley.program, 'closeMap')
@@ -1050,7 +1065,7 @@ void main(){
     gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 20, 12)
     gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 20, 16)
   }
-  function drawForeground() {
+  function drawForeground(bank: number, drawBank: () => void) {
     // Mix every layer against the same clear view. A passenger remains
     // visible through the glass, but multiple panels never stack opacity.
     // Normal depth writes preserve the obstruction for the next query.
@@ -1058,6 +1073,12 @@ void main(){
     blend.capture(true)
     gl.useProgram(valley.program)
     gl.uniform1i(behindObject, 5)
+    if (bank) {
+      gl.uniform1i(bankPass, 1)
+      gl.uniform1f(foregroundFade, .8 * bank)
+      drawBank()
+      gl.uniform1i(bankPass, 0)
+    }
     for (const { buffer, first, count, opacity, tree } of deferred) {
       if (bound !== buffer) bind(buffer)
       if (tree) gl.vertexAttrib4f(3, tree.x, tree.y, tree.z, tree.h / 8)
@@ -1142,6 +1163,8 @@ void main(){
       // Track the subject in light space, independent of the chase camera's
       // look-ahead. Snap both grids so a slow pan cannot move a parked shadow.
       const p = f.pilot
+      const bank = mode === 'walking' && !indoors && !p.bed && p.travel.mode !== 'swim' && !p.travel.hold?.fromWater
+        ? walkingCover(v, p, ridgeHeight) : 0
       const px = f.x + p.focus * (p.x - f.x)
       const py = f.y + p.focus * (p.y - f.y)
       const pz = f.z + p.focus * (p.z - f.z)
@@ -1201,6 +1224,8 @@ void main(){
         const opaque = stream.solidLength
         const upstairs = !!landing && firstView
         const depth = target !== null
+        const cutBank = !depth && !roomOnly ? bank : 0
+        const bankBase = cutBank ? pz : f.z - v.clearance
         const separate = !depth && !roomOnly && fades.opacity.size > 0
         const close = depth && target === actorMap
         const pass = depth ? shadow : valley
@@ -1258,6 +1283,19 @@ void main(){
           gl.uniform1f(pass.depthScale, scale)
           gl.uniform2f(pass.projection, (2 * v.zoom) / v.w, (-2 * v.zoom) / v.h)
         }
+        const corners: number[] = []
+        function drawBank() {
+          bind(terrain)
+          for (let i = 0; i < corners.length; i += 2)
+            gl.drawArrays(gl.TRIANGLES, corners[i], corners[i + 1] - corners[i])
+          if (region) for (const t of visible) {
+            const front = v.s * ((v.s > 0 ? t.right : t.left) - px) + v.c * ((v.c > 0 ? t.bottom : t.top) - py)
+            if (front < (cutBank ? 0 : 7) || t.hi < bankBase) continue
+            bind(t.buffer)
+            gl.drawArrays(gl.TRIANGLES, t.first ?? 0, t.count)
+          }
+        }
+        if (cutBank) gl.uniform1i(bankPass, -1)
         let roomBuffer: WebGLBuffer | undefined
         for (const t of visible) {
           if (roomOnly && t.landing === undefined) continue
@@ -1279,7 +1317,6 @@ void main(){
           bind(terrain)
           let start = 0,
             end = 0
-          const corners: number[] = []
           for (const cell of ranges) {
             if (cell.detail && (depth || cell.detail > detail)) break
             const dx = cell.x - v.centerX,
@@ -1298,8 +1335,8 @@ void main(){
             const halfDepth = reach * v.cos + cell.dz * Math.abs(v.sin)
             // Near the lens an uphill cell can fold down into the bottom
             // of the frame even if its original bounds lie entirely above.
-            const foreground = !depth && flying && front + reach > 0 && front - reach < 1 / lens &&
-              cell.z + cell.dz >= f.z - v.clearance && Math.abs(v.c * dx - v.s * dy) < halfW + c * cell.dx + s * cell.dy
+            const foreground = !depth && (flying || cutBank) && front + reach > 0 && front - reach < 1 / lens &&
+              cell.z + cell.dz >= bankBase && Math.abs(v.c * dx - v.s * dy) < halfW + c * cell.dx + s * cell.dy
             if (!foreground && Math.abs(v.c * dx - v.s * dy) >
                 halfW * (span + lens * halfDepth) + c * cell.dx + s * cell.dy +
                 (depth ? 2 + 0.025 * (cell.z + cell.dz) : 0)) continue
@@ -1311,7 +1348,7 @@ void main(){
                 + cell.dz * Math.abs(v.cos + top * lens * v.sin) + extra < 0) continue
             if (height - halfH * span - reach * Math.abs(v.sin + halfH * lens * v.cos)
                 - cell.dz * Math.abs(v.cos - halfH * lens * v.sin) > extra) continue
-            if (backdrop && foreground) {
+            if ((backdrop || cutBank) && foreground) {
               if (corners.at(-1) !== cell.start) corners.push(cell.start, cell.end)
               else corners[corners.length - 1] = cell.end
             }
@@ -1322,6 +1359,16 @@ void main(){
             end = cell.end
           }
           if (end > start) drawBatch(start, end - start, omitted, separate)
+          if (cutBank) {
+            // Keep the real rock as the backdrop just behind the pilot.
+            // Only its depth changes. The same triangles will be blended
+            // at their true depth once the people and props are drawn.
+            gl.uniform1i(bankPass, 1)
+            gl.depthRange(.5 + scale, .5 + 2 * scale)
+            drawBank()
+            gl.depthRange(0, 1)
+            gl.uniform1i(bankPass, 0)
+          }
           if (!depth && backdrop) {
             // A camera inside a mountain can have no backdrop at all.
             // Fill only uncovered samples behind the rest of the world.
@@ -1332,14 +1379,7 @@ void main(){
               gl.enable(gl.SCISSOR_TEST)
               gl.scissor(0, 0, gl.drawingBufferWidth, Math.ceil(gl.drawingBufferHeight * 0.5))
             }
-            for (let i = 0; i < corners.length; i += 2)
-              gl.drawArrays(gl.TRIANGLES, corners[i], corners[i + 1] - corners[i])
-            if (region) for (const t of visible) {
-              const front = v.s * ((v.s > 0 ? t.right : t.left) - f.x) + v.c * ((v.c > 0 ? t.bottom : t.top) - f.y)
-              if (front < 7 || t.hi < f.z - v.clearance) continue
-              bind(t.buffer)
-              gl.drawArrays(gl.TRIANGLES, t.first ?? 0, t.count)
-            }
+            drawBank()
             gl.depthRange(0, 1)
             gl.disable(gl.SCISSOR_TEST)
             gl.uniform4f(pass.flightView, ridge, 0.01 + v.clearance * 0.55, v.skyBlend, v.radius - 10)
@@ -1412,7 +1452,7 @@ void main(){
             }
           }
         }
-        if (separate && (deferred.length || overlays.length)) drawForeground()
+        if (cutBank || (separate && (deferred.length || overlays.length))) drawForeground(cutBank, drawBank)
         if (!depth && tracked && !roomOnly && firstView) testSubject(tracked, f.time, v)
         if (!depth && (landing || threshold)) {
           blend ??= sceneBlend()

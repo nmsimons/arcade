@@ -227,7 +227,7 @@ function walk(f: Flight, move: FootInput, dt: number, speed = runSpeed) {
     // before the patient's head or boots reach the timber uprights.
     const centre = Math.max(-1, Math.min(1, (footbridge.x - p.x) * 4))
     move = { x: centre * Math.abs(move.y), y: move.y }
-  } else if (f.rooms && (f.rooms.cut || patient) && !f.kit.transfer) {
+  } else if (f.rooms && !f.kit.transfer) {
     const guided = f.rooms.guide(p.x, p.y, move, patient)
     facing = guided.facing
     // Back through a narrow opening if the player reverses before

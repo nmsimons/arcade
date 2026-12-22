@@ -87,6 +87,32 @@ export function inverseFocal(v: Pick<View, 'zoom' | 'h' | 'overhead' | 'driving'
   return (2 * angle * (1 - v.overhead) * v.zoom) / v.h
 }
 
+// Trace from just above the boots to the actual eye. A wall beside the path
+// can fill half the screen without ever crossing this line. Start clearing
+// the bank as it reaches the feet, before it can cover the body.
+export function walkingCover(
+  v: View,
+  { x, y, z }: { x: number; y: number; z: number },
+  height: (x: number, y: number) => number,
+) {
+  const lens = inverseFocal(v)
+  if (!lens || v.firstPerson) return 0
+  const dx = v.centerX - x + v.s * v.cos / lens
+  const dy = v.centerY - y + v.c * v.cos / lens
+  const dz = v.centerZ - z + v.sin / lens
+  // At least two samples per metre on the 2 m canyon mesh. Include the
+  // eye itself so a bank clears before crossing the near plane.
+  const steps = Math.min(256, Math.ceil(2 * Math.hypot(dx, dy)))
+  let cover = 0
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps
+    const rise = height(x + dx * t, y + dy * t) - z - dz * t
+    cover = Math.max(cover, rise / Math.max(.16, .58 * (1 - t)))
+    if (cover >= 1) return 1
+  }
+  return ease(cover)
+}
+
 // Lead and altitude move the aircraft off the optical axis. Trace from
 // the cabin to the actual eye, not along the centre of the screen. Keep
 // lower peaks solid even when their summits are higher than the aircraft.

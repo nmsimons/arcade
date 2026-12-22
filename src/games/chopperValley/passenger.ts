@@ -1,4 +1,5 @@
 import { approaching } from './dailyLife.ts'
+import { openWalk } from './commute.ts'
 import type { Flight } from './flight.ts'
 import type { createStaff } from './staff.ts'
 import { atSlider, cross, rearPosition as position, handleMark, rearReach, pickupVehicle, readyForPassenger, slider } from './boarding.ts'
@@ -143,6 +144,20 @@ function truckArrival(f: Flight, a: Person) {
   if (path) return { side: 1, path: [...path, step] }
 }
 
+// Leave the door clear even when the pickup is parallel to a fence.
+// Prefer the usual step away, then walk along the body to either end.
+// Keep a valid drop-off in range when choosing a place to stop.
+function truckDeparture(f: Flight, a: Person) {
+  const d = f.truck, arrived = atPassengerStop(f, a)
+  for (const [along, across] of [[0, 1.3], [-2.8, .42], [3.9, .42], [-2.8, 0], [3.9, 0], [0, .42]]) {
+    const to = { x: a.x + d.c * along - d.s * across, y: a.y + d.s * along + d.c * across, z: a.z }
+    if (arrived && !atPassengerStop(f, a, to)) continue
+    // Allow enough shoulder room to resume a normal walk past the last fence post.
+    if (openWalk(a, to, f.parking) && clear(f, a, a, to)) return to
+  }
+  return { x: a.x, y: a.y }
+}
+
 // The guest takes the right-hand seat and gets out after the driver.
 // A blocked shoulder keeps the passenger aboard until the next safe stop.
 function leaveTruck(f: Flight, r: Passenger) {
@@ -154,11 +169,10 @@ function leaveTruck(f: Flight, r: Passenger) {
     say(f, 'Clear the passenger side or park again')
     return
   }
-  const away = { x: step.x - 1.3 * d.s, y: step.y + 1.3 * d.c }
   Object.assign(a, step, { z: ground, yaw: step.yaw + Math.PI })
   stand(a)
   r.ground = ground - d.z
-  r.path = [clear(f, a, step, away) ? away : step]
+  r.path = [truckDeparture(f, a)]
   r.mode = 'leaving'
 }
 

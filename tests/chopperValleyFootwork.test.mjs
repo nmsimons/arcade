@@ -1602,7 +1602,8 @@ test('resting on rock keeps four contacts through the idle motion and steps away
 })
 
 test('crossing a sharp mountain crest keeps the boots and knees with the body', () => {
-  const { p, control, joints } = outside(375, -301, Math.atan2(0.25, 0.91))
+  // Approach on a climbable shoulder, then cross onto the steeper descent.
+  const { p, control, joints } = outside(364, -281, Math.atan2(0.25, 0.91))
   const start = p.z
   let crest = start, previous = joints()
   for (let i = 0; i < 227; i++) {

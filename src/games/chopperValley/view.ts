@@ -1,5 +1,6 @@
 import { eyeRange, inverseFocal } from './visibility.ts'
 import { mapCenter, overviewRadius } from './relief.ts'
+import { underPortal } from './blackwood.ts'
 import { ease } from './gait.ts'
 import { clamp, clearance, cruiseSpeed } from './flight.ts'
 import type { Flight } from './flight.ts'
@@ -57,6 +58,40 @@ const tiltedPitch = (base: number, tilt: number) =>
   base + tilt * (tilt > 0 ? highPitch - base : base - lowPitch)
 const relativeTilt = (base: number, angle: number) =>
   angle === base ? 0 : (angle - base) / (angle > base ? highPitch - base : base - lowPitch)
+
+// The end of the orbit must stay above the survey. On foot also clear
+// the bulk of a ridge between the eye and the pilot. Leave the last
+// couple of metres to the fade so a single step can't tip the whole view.
+function clearOrbit(
+  height: Flight['terrain'], x: number, y: number, z: number,
+  rotation: number, radius: number, pitch: number, walking: boolean,
+) {
+  const s = Math.sin(rotation), c = Math.cos(rotation)
+  const rise = (d: number) => height(x + s * d, y + c * d) - z
+  let reach = radius * Math.cos(pitch)
+  const stride = Math.max(.4, reach / 150)
+  let slope = Math.tan(pitch)
+  for (let d = stride; d < reach; d += stride) {
+    const h = rise(d)
+    // A free-look eye can swing into a second ridge as it lifts over
+    // the first one. Keep that arc clear, leaving cabin cover to the fade.
+    if (!walking && h + .8 < Math.sqrt(radius * radius - d * d)) continue
+    const next = (h + .46 + .9 * d / reach) / Math.max(2.5, d)
+    if (next <= slope) continue
+    slope = next
+    reach = radius / Math.hypot(1, slope)
+    pitch = Math.atan(slope)
+  }
+  // A steep edge can cross the final fraction of a step. Check the eye
+  // itself, including the near plane, at the resulting angle.
+  while (pitch < Math.PI / 2) {
+    const ground = rise(reach)
+    if (ground + .8 <= radius * Math.sin(pitch)) break
+    pitch = Math.min(Math.PI / 2, Math.max(pitch + .01, Math.atan2(ground + 1.25, reach)))
+    reach = radius * Math.cos(pitch)
+  }
+  return pitch
+}
 
 // Store the pilot's chosen elevation in radians so speed and altitude
 // can't move it. Free look is a temporary orbit around that view.
@@ -138,11 +173,14 @@ export function groundFollow() {
   let dropping: ReturnType<typeof dampedValue> | undefined
   let running: ReturnType<typeof dampedValue> | undefined
   let recent = 0
+  let bearing = NaN, orbitFloor = 0
   function follow(surface: number, time: number, speed = 0) {
     if (!surfaceSpring || time < last) {
       surfaceSpring = dampedValue(surface, 9)
       groundTarget = surface
       dropping = running = undefined
+      bearing = NaN
+      orbitFloor = 0
     }
     elapsed = Math.max(0, time - last)
     last = time
@@ -175,6 +213,28 @@ export function groundFollow() {
     const lag = dropping(z, elapsed) - z
     if (!falling && lag < 0.003) dropping = undefined
     return z + 1.86 * Math.tanh(Math.max(0, lag) / 1.86)
+  }
+  // Look ahead through a fast orbit. Spread the lift over the approach
+  // to a wall, then ease back down without changing the stored stick tilt.
+  follow.orbit = (angle: number, pitch: number, limit?: (angle: number, from: number) => number) => {
+    const spin = elapsed && Number.isFinite(bearing) ? arc(angle - bearing) / elapsed : 0
+    bearing = limit ? angle : NaN
+    if (!limit && !orbitFloor) return pitch
+    const contact = limit?.(angle, pitch) ?? pitch
+    let next = contact
+    if (limit && Math.abs(spin) > .1 && Math.abs(spin) < 4) {
+      for (let i = 1; i <= 27; i++) {
+        const time = i / 60
+        next = Math.max(next, limit(angle + spin * time, pitch) - time * 1.9)
+      }
+    }
+    const start = Math.max(orbitFloor, pitch)
+    const drop = Math.min(2 * elapsed, (start - next) * (1 - Math.exp(-elapsed * 9)))
+    const eased = next > start ? Math.min(next, start + 2.2 * elapsed) : start - drop
+    // A higher pitch can put the eye on a different, closer ridge.
+    orbitFloor = eased > contact ? limit?.(angle, eased) ?? eased : contact
+    if (orbitFloor - pitch < .0001) orbitFloor = 0
+    return Math.max(contact, orbitFloor)
   }
   return follow
 }
@@ -247,23 +307,19 @@ export function framing(
     (speedScale ** -5 + altitudeScale ** -5) ** -0.2
   const lens = inverseFocal({ zoom, h, overhead, driving })
   const room = f.rooms?.focus ?? 0
-  // Scenery never steers the camera. The renderer fades foreground
-  // surfaces at the chosen angle, even below a bank or an awning.
   const outsidePitch = resting + overhead * (Math.PI / 2 - resting) + room * Math.min(0.32, 1.26 - resting)
-  const elevation = outsidePitch * (1 - driving) + lowPitch * driving
-  const sin = Math.sin(elevation),
-    cos = overhead === 1 ? 0 : Math.cos(elevation)
+  const requested = outsidePitch * (1 - driving) + lowPitch * driving
   // At steep angles leave room for two seconds of low cruise ahead.
   // The same extra lead offsets the aircraft rising in frame over deep gullies.
   const steepView = ease((resting - presetPitch(false)) / (presetPitch(true) - presetPitch(false)))
   const ahead = 0.14 + 0.04 * Math.max(steepView, high)
   // Near the horizon, lead measured along the ground can pull the eye
   // almost into the tail. Limit that travel and aim above the cabin instead.
-  const shallow = (1 - focus) * ease((25 - (elevation * 180) / Math.PI) / 15)
+  const shallow = (1 - focus) * ease((25 - (requested * 180) / Math.PI) / 15)
   // A rotating background must never change the lens or scale. The
   // foreground is resolved in the colour pass at the selected elevation.
   const lead =
-    (chase * (1 - overhead) * (1 - shallow) * h * ahead) / (sin * zoom) +
+    (chase * (1 - overhead) * (1 - shallow) * h * ahead) / (Math.sin(requested) * zoom) +
     driving * clamp(f.truck.lead * 0.14, -1, 2.5)
   // Let the aircraft move against a steady landscape during corrections.
   const subject = f.hoverAnchor ?? f
@@ -297,6 +353,17 @@ export function framing(
     (shoulder + 1 - 0.76 * travel.rise - .42 * inset) * focus +
     shallow * (0.53 * (f.z - baseZ) + ((0.055 + 0.05 * chase) * h) / zoom) +
     ((driving * 0.125 - close * 0.092) * h) / zoom
+  const outside = pilot.mode === 'walking' && !driving && !f.rooms?.cut && !pilot.bed &&
+    !(centerZ < 5 && underPortal(centerX, centerY))
+  // A steady flight pitch is part of Follow. Moving the free-look
+  // camera around the aircraft is a manual orbit, like looking on foot.
+  const freeLook = pilot.mode === 'seated' && look && !close && (look.rotation || look.tilt)
+  const limit = (outside || freeLook) && lens && requested < Math.PI / 2
+    ? (angle: number, from: number) => clearOrbit(f.terrain, centerX, centerY, centerZ, angle, 1 / lens, from, outside)
+    : undefined
+  const elevation = followGround ? followGround.orbit(rotation, requested, limit) : limit?.(rotation, requested) ?? requested
+  const sin = Math.sin(elevation),
+    cos = overhead === 1 ? 0 : Math.cos(elevation)
   const floor = f.region?.terrainHeight(centerX, centerY) ?? 0
   const depth = Math.max(0, centerZ - Math.min(floor, baseZ))
   // Intersect the top edge of the lens with the valley floor. It sees

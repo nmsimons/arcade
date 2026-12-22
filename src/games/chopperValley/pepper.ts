@@ -101,11 +101,20 @@ function remember(f: Flight, d: Pepper, dt: number) {
   if (broken) {
     const room = f.rooms
     const lot = room?.cut?.lot as Lot | undefined
-    if (lot && room?.contains(last.x, last.y, last.z)) {
-      const route = walkAt(lot)(room.level).route(local(lot, last.x, last.y), local(lot, p.x, p.y), 0.16)
-      if (route.length) for (const q of route) steps.push({ ...worldPoint(lot, q.x, q.y), z: p.z })
-      d.lost = !route.length
-      return
+    if (lot && room) {
+      const nav = walkAt(lot)(room.level)
+      const from = local(lot, last.x, last.y)
+      // Backing out and turning around can leave Pepper off to one
+      // side of the porch. The outdoor route sees a solid building.
+      const onPorch = !room.level && Math.abs(last.z - lot.z) < .32 && room.contains(p.x, p.y, p.z) &&
+        nav.floor.doors.some(door => door.outside && Math.abs(from.x - door.x) < door.width / 2 + 1.3 &&
+          Math.abs(from.y - door.y) < 1.9)
+      if (room.contains(last.x, last.y, last.z) || onPorch) {
+        const route = nav.route(from, local(lot, p.x, p.y), 0.16)
+        for (const q of route) steps.push({ ...worldPoint(lot, q.x, q.y), z: p.z })
+        d.lost = !route.length
+        return
+      }
     }
     // At the bottom of a climb wait for the pilot. A shortcut is only
     // valid if there's a continuous walk between the two positions.
@@ -131,6 +140,21 @@ function clearStep(f: Flight, d: Track, goal: Track) {
     return nav.clear(to) && nav.direct(local(lot, d.x, d.y), to)
   }
   return openToDog(f, d, goal)
+}
+
+// When the pilot stops just inside, follow a little closer so Pepper
+// can bring her hind legs through before settling by the door.
+function followGap(f: Flight, d: Pepper, gap: number) {
+  const p = f.pilot, lot = f.rooms?.cut?.lot as Lot | undefined
+  if (!lot || f.rooms?.level || p.speed > .6 || f.carry) return gap
+  const pilot = local(lot, p.x, p.y), dog = local(lot, d.x, d.y)
+  for (const door of walkAt(lot)(0).floor.doors) {
+    if (!door.outside || door.width >= 1.5 || Math.abs(door.x - pilot.x) > door.width / 2 + .5) continue
+    const depth = (door.y - pilot.y) * Math.sign(door.y)
+    if (depth > 1 && Math.abs(door.x - dog.x) < door.width / 2 + .3 && Math.abs(door.y - dog.y) < 1.4)
+      return Math.min(gap, Math.max(.82, depth - .85))
+  }
+  return gap
 }
 
 // Watch the next couple of steps, including a sudden reversal by
@@ -385,7 +409,8 @@ function follow(f: Flight, d: Pepper, dt: number) {
   const room = f.rooms?.showing?.lot
   const match = !!room && f.rooms?.contains(d.x, d.y, d.z)
   const side = d.pet && d.sidestep
-  const goal = d.pet ? (side ? 0 : 0.93) : near
+  const following = close && !chasing && !d.pet ? followGap(f, d, near) : near
+  const goal = d.pet ? (side ? 0 : 0.93) : following
   let length = 0,
     approach = Infinity,
     launch = 0,

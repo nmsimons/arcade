@@ -24,7 +24,7 @@ import { rearOpening } from '../src/games/chopperValley/boarding.ts'
 import { bagAction } from '../src/games/chopperValley/supplies.ts'
 import { filler, hoseAction, pump } from '../src/games/chopperValley/hose.ts'
 import { contact, free } from '../src/games/chopperValley/vehicleContact.ts'
-import { canExit } from '../src/games/chopperValley/pickup.ts'
+import { canExit, insideTruck, truckStep } from '../src/games/chopperValley/pickup.ts'
 import { cargo, caseStop } from '../src/games/chopperValley/dispatchBay.ts'
 import { hospitalGarden, riverside } from '../src/games/chopperValley/district.ts'
 import { lanes } from '../src/games/chopperValley/valley.ts'
@@ -139,7 +139,7 @@ test('the west road clears the Hydro porch, even at the outer front post', () =>
     for (const dy of [-1.55, 0, 1.55]) assert.ok(free(f, x, y + dy, 0), [x, y + dy].join())
 })
 
-test('the pickup can deliver the relay, answer Bo’s call and bring him back before paying one night of bills', () => {
+function drivingBoHome() {
   const store = storage(),
     s = ready(store)
   deliver(s)
@@ -188,6 +188,11 @@ test('the pickup can deliver the relay, answer Bo’s call and bring him back be
   tick(resumed, 70, { walk: { x: 0, y: 0, throttle: 0.7 } })
   assert.equal(ride.transport, 'truck')
   tick(resumed, 125, { walk: { x: 0, y: 0, drop: true } })
+  return { store, resumed, f, ride }
+}
+
+test('the pickup can deliver the relay, answer Bo’s call and bring him back before paying one night of bills', () => {
+  const { store, resumed, f, ride } = drivingBoHome()
   Object.assign(f.truck, { x: 10.6, y: 8.6, c: 1, s: 0 })
   tick(resumed, 1, { vehicle: true })
   tick(resumed, 560)
@@ -212,6 +217,43 @@ test('the pickup can deliver the relay, answer Bo’s call and bring him back be
   assert.equal(again.flight.truck.x, next.truck.x)
   assert.equal(phaseOfDay(again.flight.day, again.flight.time), 'Morning')
   assert.equal(requestFor(story, storyState(again.flight, true), 'crag').event, 'return-first')
+})
+
+test('Bo walks along the pickup at either Riverside fence, clears the post and carries on after the fare', () => {
+  const { store, resumed } = drivingBoHome()
+  resumed.save()
+  const saved = store.getItem(saveKey)
+  for (const [y, angle, legacy] of [[9.5, 0], [5.5, Math.PI], [9.4, -.31], [9.5, 0, true]]) {
+    store.setItem(saveKey, saved)
+    const session = workingSession(store)
+    const f = session.flight, truck = f.truck, bo = f.rider.person
+    Object.assign(truck, { x: 12.3, y, c: Math.cos(angle), s: Math.sin(angle) })
+    assert.ok(canExit(f, -1) && canExit(f, 1))
+    const step = truckStep(truck, 1)
+    tick(session, 1, { vehicle: true })
+    tick(session, 300)
+    assert.equal(f.rider?.mode, 'leaving')
+    // Older games handed Bo back to his day right at the open door.
+    if (legacy) f.rider.path = [step]
+    for (let i = 0; i < 240; i++) {
+      const { x, y } = bo
+      tick(session)
+      assert.ok(Math.hypot(bo.x - x, bo.y - y) < .04)
+      assert.ok(!insideTruck(truck, bo.x, bo.y, .32))
+      if (bo.x >= 10.7 && bo.x <= 20.9) assert.ok(bo.y > 3.3 && bo.y < 11.7)
+    }
+    assert.equal(f.rider, null)
+    assert.equal(f.day.jobs[1].paid, true)
+    assert.equal(f.pepper.ride, undefined)
+    if (!legacy) assert.ok(Math.hypot(bo.x - step.x, bo.y - step.y) > 2.5)
+    session.save()
+    const next = workingSession(store)
+    assert.ok(next.resumed)
+    const guest = next.flight.staff.find(a => a.profile.id === 'bo')
+    assert.ok(Math.hypot(guest.x - bo.x, guest.y - bo.y) < .05)
+    tick(next, 60 * 35)
+    assert.ok(Math.hypot(guest.x - bo.x, guest.y - bo.y) > 10, 'still beside the pickup')
+  }
 })
 
 test('a day saved before the garden fence moves only the trapped pickup, once', () => {

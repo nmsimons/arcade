@@ -1,5 +1,4 @@
 import {
-  canTravel,
   collectionPoints,
   consignments,
   dayMissions,
@@ -10,14 +9,14 @@ import {
   meetsAtLanding,
   migrateStory,
   passenger,
-  phases,
+  party,
   periods,
   places,
   roles,
   treating,
   winds,
 } from './schema.ts'
-import type { Choice, Mission, Problem, Section, Story } from './schema.ts'
+import type { Mission, Problem, Section, Story } from './schema.ts'
 import { activities, drives, milestones, stations, type Activity } from './stations.ts'
 
 const object = (v: unknown) => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -25,17 +24,18 @@ const key = (id: string) =>
   typeof id === 'string' && /^[a-z][a-z0-9-]{0,63}$/.test(id) && !Object.hasOwn(Object.prototype, id)
 const text = (v: unknown, max: number) => typeof v === 'string' && !!v.trim() && v.length <= max
 const has = (map: object, id: string) => key(id) && Object.hasOwn(map, id)
-const conditionKeys = new Set(['day', 'mission', 'phase', 'completed', 'heard', 'transport', 'whistle'])
 
 function dayConflict(jobs: Mission[]) {
   if (!jobs.length) return 'Schedule a mission before starting this day.'
-  if (new Set(jobs.map((m) => m.client)).size < jobs.length)
+  const travellers = jobs.flatMap(party)
+  if (new Set(travellers).size < travellers.length)
     return 'One person cannot take two bookings on the same day.'
   if (jobs.filter((m) => m.type === 'freight').length > 1) return 'Only one parcel can be in the world at a time.'
   if (jobs.filter((m) => m.type === 'sling').length > 1) return 'There is only one generator at the mill.'
   const rescue = jobs.filter((m) => isRescue(m.type))
   if (rescue.length > 1) return 'The hospital can take one rescue at a time.'
-  if (rescue.length && jobs.some((m) => passenger(m) && treating(rescue[0], m.client)))
+  if (rescue.length && jobs.some((m) => passenger(m) &&
+      party(m).some(id => treating(rescue[0], id))))
     return 'The treatment team must be at the hospital for this rescue.'
   const spots = jobs.filter(meetsAtLanding).map((m) => m.from + m.side)
   if (new Set(spots).size < spots.length)
@@ -59,6 +59,8 @@ function checkRoute(m: Mission) {
   }
   if (m.clue !== undefined && (!isRescue(m.type) || !text(m.clue, 44)))
     return 'Give the search a clue of up to 44 characters or leave it blank.'
+  if (m.helicopter !== undefined && (m.type !== 'ride' || m.helicopter !== true))
+    return 'Only a passenger can request a helicopter. Leave it unset for the usual service.'
   if (m.type === 'ride' && m.from === m.to) return 'Give this passenger a destination.'
   if (
     [m.waitingPose, m.arrivalPose].some(
@@ -97,7 +99,6 @@ function validSteps(steps: Activity[],cast:Story['cast'],person:string,roster:st
     (s.meet===undefined || s.meet!==person && has(cast,s.meet)) &&
     (s.after===undefined || !s.meet && object(s.after) && roster.includes(s.after.mission) && has(milestones,s.after.when)) &&
     (s.via===undefined || i>0 && has(drives,s.via) && drives[s.via].owner===person && drives[s.via].to===s.at) &&
-    (s.untilCall === undefined || typeof s.untilCall==='boolean') &&
     (s.seconds === undefined || (Number.isInteger(s.seconds) && s.seconds >= 1 && s.seconds <= 3600)))
 }
 
@@ -112,11 +113,10 @@ export function validateStory(input: unknown, previous?: Story): Problem[] {
   const book = input as Story
   if (
     !object(input) ||
-    book.version !== 2 ||
+    book.version !== 3 ||
     !Array.isArray(book.days) ||
     !book.days.length ||
-    !Array.isArray(book.events) ||
-    ![book.cast, book.missions, book.scenes].every(
+    ![book.cast, book.missions].every(
       (o) => object(o) && Object.keys(o).length && Object.keys(o).every(key) && Object.values(o).every(object),
     ) ||
     !book.days.every(
@@ -124,13 +124,12 @@ export function validateStory(input: unknown, previous?: Story): Problem[] {
         object(d) &&
         Array.isArray(d.jobs) &&
         (d.calls === undefined || (Array.isArray(d.calls) && d.calls.every(object))),
-    ) ||
-    !book.events.every((e) => object(e) && key(e.id) && object(e.when))
+    )
   ) {
     fail('This is not a Blackwood story file.')
     return results
   }
-  const { days, cast, missions, scenes, events } = book
+  const { days, cast, missions } = book
   if (previous) {
     if (
       Object.keys(previous.cast).some((id) => !has(cast, id)) ||
@@ -198,11 +197,6 @@ export function validateStory(input: unknown, previous?: Story): Problem[] {
             else if (part.steps !== undefined && !validSteps(part.steps,cast,person,roster))
               results.push({section:'days',id:String(i+1),timeline:person,period:time as keyof typeof periods,
                 message:'Check '+person+'’s '+time+' stops. Choose a place, activity, short action and 1–3,600 seconds. Only wait for people or missions on this day.'})
-            else if (
-              part.scene !== undefined &&
-              (!has(scenes, part.scene) || scenes[part.scene].person !== person)
-            )
-              issue('The timeline conversation must belong to this person.')
           }
         }
     }
@@ -213,15 +207,23 @@ export function validateStory(input: unknown, previous?: Story): Problem[] {
       Object.entries(p.routine).some(([time,steps])=>!has(periods,time) || !validSteps(steps,cast,id))))
       issue('Check the usual routine for this person.')
     if (!note(p.note)) issue('Keep the character notes under 1,500 characters.')
-    if (!has(scenes, p.scene) || scenes[p.scene].person !== id) issue('Choose this person’s everyday scene.')
   }
   for (const [id, m] of Object.entries(missions)) {
     const issue = report('missions', id)
     if (!text(m.title, 64)) issue('Give the mission a title of up to 64 characters.')
     if (typeof m.request !== 'string' || m.request.length > 360)
-      issue('Use up to 360 characters or leave the request blank for dispatch.')
+      issue('Use up to 360 characters or leave the mission brief blank for dispatch.')
     if (!has(cast, m.client)) issue('Choose a member of the cast.')
+    if (m.companions !== undefined) {
+      if (!passenger(m)) issue('Only a passenger trip or tour can have companions.')
+      if (!Array.isArray(m.companions) || m.companions.length > 2)
+        issue('Choose up to two companions. There are three passenger seats.')
+      else if (m.companions.some(id => !has(cast, id)) || new Set(party(m)).size !== m.companions.length + 1)
+        issue('Choose a different cast member for each seat.')
+    }
     if (Object.hasOwn(m, 'fare')) issue('Remove the fixed fare. Dispatch calculates the price.')
+    if (['mood', 'sentiment', 'before', 'after'].some(field => Object.hasOwn(m, field)))
+      issue('Keep the story in the brief. Each person reacts to their own experience.')
     if (m.parcel !== undefined && m.type !== 'freight') issue('Only a delivery can include a parcel.')
     if (m.weather !== undefined && !has(winds, m.weather)) issue('Choose a weather forecast.')
     if (m.contacts !== undefined) {
@@ -231,104 +233,31 @@ export function validateStory(input: unknown, previous?: Story): Problem[] {
       )
         issue('Choose a named person and their role.')
       else {
-        if (new Set([m.client, ...m.contacts.map((c) => c.person)]).size !== m.contacts.length + 1)
+        if (m.contacts.some(c => party(m).includes(c.person)) ||
+            new Set(m.contacts.map((c) => c.person)).size !== m.contacts.length)
           issue('Give each person one role in this job.')
         if (m.contacts.filter((c) => c.role === 'caller').length > 1) issue('Choose just one caller.')
       }
     }
-    if ([m.before, m.after].some((k) => !has(scenes, k) || scenes[k].person !== m.client))
-      issue('Both scenes must belong to the client.')
+    if (m.briefs !== undefined) {
+      if (!Array.isArray(m.briefs)) issue('Check the alternate briefs.')
+      else {
+        const seen = new Set<string>()
+        for (const b of m.briefs) {
+          if (!object(b) || !has(missions, b.after) || b.after === id) {
+            issue('Choose a different earlier mission for the alternate brief.')
+            continue
+          }
+          if (b.visit !== undefined && typeof b.visit !== 'boolean') issue('Check the visit after the job.')
+          if (!text(b.request, 360)) issue('Write an alternate brief of up to 360 characters.')
+          const condition = b.after + (b.visit ? '.visit' : '')
+          if (seen.has(condition)) issue('Two briefs have the same conditions.')
+          seen.add(condition)
+        }
+      }
+    }
     const badRoute = checkRoute(m)
     if (badRoute) issue(badRoute)
-  }
-  const signals = new Set<string>()
-  function checkChoices(id: string, list: Choice[], issue: (s: string) => void, depth = 0) {
-    if (!Array.isArray(list) || !list.length || list.length > 3 || depth > 2)
-      return issue('Allow one to three replies and at most three exchanges.')
-    for (const option of list) {
-      if (!object(option) || !key(option.id)) {
-        issue('A reply needs a stable ID.')
-        continue
-      }
-      const ref = id + '.' + option.id
-      if (signals.has(ref)) issue('Two replies share the same memory.')
-      signals.add(ref)
-      if (!text(option.prompt, 60)) issue('Write a pilot reply of up to 60 characters.')
-      if (!text(option.answer, 220) || !text(option.recall, 220))
-        issue('Write both the answer and the return line, up to 220 characters each.')
-      if (option.replies !== undefined) checkChoices(id, option.replies, issue, depth + 1)
-    }
-  }
-  for (const [id, scene] of Object.entries(scenes)) {
-    const issue = report('scenes', id)
-    if (!has(cast, scene.person)) issue('Choose the speaker.')
-    if (!text(scene.title, 80)) issue('Give this scene a title of up to 80 characters.')
-    if (!text(scene.opening, 220)) issue('Write an opening line of up to 220 characters.')
-    checkChoices(id, scene.choices, issue)
-  }
-  const ids = new Set<string>()
-  for (const event of events) {
-    const { id, when } = event
-    const issue = report('events', id)
-    if (ids.has(id)) issue('Two events share an ID.')
-    ids.add(id)
-    if (!text(event.title, 80)) issue('Give the event a title of up to 80 characters.')
-    if (event.effect !== 'request' && !has(scenes, event.scene)) issue('Choose a scene.')
-    if (event.effect === 'question') {
-      if (scenes[event.scene]?.choices?.length >= 3)
-        issue('Leave space for the extra question by giving the scene one or two choices.')
-      checkChoices(event.scene, [event.question], issue)
-    } else if (event.effect === 'opening') {
-      if (!text(event.line, 220)) issue('Write an alternate opening of up to 220 characters.')
-    } else if (event.effect === 'request') {
-      if (!has(missions, event.target)) issue('Choose the request to change.')
-      if (!text(event.line, 360)) issue('Write a request of up to 360 characters.')
-      if (when.day && (!days[when.day - 1] || !dayMissions(days[when.day - 1]).includes(event.target)))
-        issue('That request is not on the board that day.')
-      if (
-        when.mission &&
-        when.mission !== event.target &&
-        !days.some((d) => dayMissions(d).includes(event.target) && dayMissions(d).includes(when.mission!))
-      )
-        issue('The two jobs never appear on the same board.')
-    } else if (event.effect !== 'scene') issue('Choose what happens.')
-    if (!(when.day || when.mission || when.completed || when.heard)) issue('Set at least one condition.')
-    for (const field of Object.keys(when))
-      if (!conditionKeys.has(field)) issue('Unknown condition “' + field + '”.')
-    if (when.day !== undefined && (!Number.isInteger(when.day) || when.day < 1 || when.day > days.length))
-      issue('Choose an existing day.')
-    if (when.mission !== undefined) {
-      if (!has(missions, when.mission)) issue('Choose the active mission.')
-      else if (!phases(missions[when.mission].type).includes(when.phase ?? 'open'))
-        issue('Choose a stage of this mission.')
-      else if (when.phase === 'sight' && missions[when.mission].sights?.length === 1)
-        issue('Choose a tour with at least two sights for a halfway point.')
-      else if (when.day && (!days[when.day - 1] || !dayMissions(days[when.day - 1]).includes(when.mission)))
-        issue('That mission is not on the board that day.')
-    } else if (when.phase !== undefined) issue('Select a mission for this stage.')
-    const active = when.mission && missions[when.mission]
-    if (
-      when.transport !== undefined &&
-      (!active || !canTravel(active.type, when.phase) || !['truck', 'helicopter'].includes(when.transport))
-    )
-      issue('Choose a vehicle and a mission stage after the journey has started.')
-    if (when.whistle !== undefined && (when.whistle !== true || !active || active.type !== 'woods'))
-      issue('Only the forest search has an answering whistle.')
-    if (when.completed !== undefined && !has(missions, when.completed)) issue('Choose a completed mission.')
-  }
-  for (const event of events) {
-    const { id, when } = event
-    if (
-      when.heard !== undefined &&
-      (!Array.isArray(when.heard) || !when.heard.length || when.heard.some((k) => !signals.has(k)))
-    )
-      report('events', id)('The reply this event remembers is missing. Choose another one.')
-    else if (
-      event.effect === 'question' &&
-      when.heard?.length &&
-      when.heard.every((k) => k === event.scene + '.' + event.question?.id)
-    )
-      report('events', id)('A question cannot depend on its own answer.')
   }
   return results
 }

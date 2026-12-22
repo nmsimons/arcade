@@ -1,4 +1,4 @@
-import { commute, stationPoint } from './commute.ts'
+import { commute, roundTurns, stationPoint } from './commute.ts'
 import { local } from './buildings/axes.ts'
 import { walkAt } from './buildings/walking.ts'
 import { chairFor, sittingTime, takeSeat } from './chairs.ts'
@@ -12,7 +12,7 @@ import { cabStops } from './serviceRoad.ts'
 import { stanley } from './stanley.ts'
 import { stations } from './destinations.ts'
 import type { Activity } from './story/stations.ts'
-import type { Period } from './story/schema.ts'
+import { passenger, type Period } from './story/schema.ts'
 
 type Person = Flight['staff'][number]
 type PeriodOfWork = NonNullable<Journey['period']>
@@ -26,7 +26,6 @@ function mark(previous: Point, step: Activity, call?: string) {
   stop.chair = seated?.chair
   if (step.motion === 'camp' && step.at === 'otter') stop.face = Math.PI
   stop.destination = step.at === 'here' ? previous.destination : stations[step.at].name
-  stop.untilCall = step.untilCall ? call : undefined
   // A fare may be reassigned to a different resident in the editor.
   // Never make the passenger wait for completion of their own trip.
   if (!call) {
@@ -43,6 +42,7 @@ function mark(previous: Point, step: Activity, call?: string) {
 export function takeWalk(a: Person, path: Point[], period: PeriodOfWork, spawn = false) {
   const j = begin(path)
   j.period = period
+  if (period === 'pickup') j.beforeRide = path.some((p, i) => i < path.length - 1 && !!p.action && !p.interrupt)
   if (!spawn) j.elapsed = 0
   a.trip = j
   a.floor = (x, y) => journeyFloor(j, x, y)
@@ -107,7 +107,7 @@ export function walkBetween(stops: Point[]) {
     path[i - 1] = { ...p, x: p.x - offset }
     path[i] = { ...q, x: q.x - offset }
   }
-  return path
+  return roundTurns(path)
 }
 
 // A moved truck or blocked road can change the rest of an errand.
@@ -156,10 +156,55 @@ export function meetPilot(day: Shift, a: Person, job: Booking, meeting: Point, r
   const steps = beforePickup(story, day.morning.number, a.profile.id, rescue, radio)
   if (rescue && !radio) a.injury = (job.terms ?? story.missions[job.id]).injury
   const stops = stopsFor(steps, meeting, job.id)
+  if (!rescue && !radio) {
+    // A job posted at wake-up has no intervening errands. Start where
+    // the person lives or works and head directly to the meeting.
+    const start = stops[0]
+    if (start && Math.hypot(start.x - meeting.x, start.y - meeting.y) > .05) {
+      const { x, y, z, lot, level, terrain, face } = start
+      takeWalk(a, walkBetween([{ x, y, z, lot, level, terrain, face }, meeting]), 'pickup', true)
+    } else takeWalk(a, [meeting], 'pickup', true)
+    return
+  }
   // An accident interrupts any earlier activity at the scene. Only
   // the final one should keep the person busy until the radio call.
   if (rescue && radio) for (const stop of stops.slice(0, -1)) stop.interrupt = job.id
+  if (stops.length) stops[stops.length - 1].untilCall = job.id
   walk(a, 'pickup', [...stops, meeting], true)
+}
+
+// A call interrupts the current activity, even before the pilot accepts.
+// Redirect from the resident's actual position. Finish a crossing, stair
+// or climb before taking a new bearing from solid ground.
+export function leaveForPickup(day: Shift, a: Person, j: Journey) {
+  const job = day.jobs.find(job => {
+    const task = job.terms ?? story.missions[job.id]
+    return (task?.client === a.profile.id || task?.companions?.includes(a.profile.id)) && passenger(task)
+  })
+  if (job?.offer === 'standby') return
+  const destination = j.path.at(-1)!
+  if (!job || j.next === j.path.length || job.paid) {
+    j.beforeRide = false
+    return
+  }
+  const from = j.path[j.next - 1], to = j.path[j.next]
+  if (!j.wait && (j.climbing !== undefined || j.driving || from.stairs !== undefined ||
+    to.stairs !== undefined || a.crossing || from.lot !== to.lot || (j.door && !j.inside))) return
+  j.beforeRide = false
+  if (!j.path.slice(j.next, -1).some(p => p.action)) {
+    // Already on the last leg. Do not replace a path around an obstacle.
+    if (j.wait) j.wait = from.chair ? Math.min(j.wait, sittingTime) : 0
+    return
+  }
+  const start = j.wait && from.chair ? from : {
+    x: a.x, y: a.y, z: a.z, lot: j.inside, level: j.inside ? j.level : undefined, terrain: j.terrain,
+  }
+  takeWalk(a, walkBetween([start, destination]), 'pickup')
+  a.trip!.beforeRide = false
+  if (start.chair) {
+    a.trip!.elapsed = j.elapsed
+    a.trip!.wait = sittingTime
+  }
 }
 
 // The host starts the exchange when the visitor actually reaches

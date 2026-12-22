@@ -3,14 +3,15 @@ import { lenses, travelling } from './lights.ts'
 import { signalY, tunnel } from './blackwood.ts'
 import { roadFrame } from './roadFrame.ts'
 import { inFrame, localScale } from './visibility.ts'
-import { tailgateOpen } from './supplies.ts'
+import { cargoOpening } from './supplies.ts'
 import { cabDoor, cabVisit } from './pickup.ts'
 import { cabClock } from './serviceRoad.ts'
+import { expedition } from './suv.ts'
 import { pickupCab, drawDriver, drawTruckGuest } from './truckCab.ts'
 import { dogOnSeat } from './dogs.ts'
 import { riding } from './dogRide.ts'
 import { trafficWait, visit } from './boarding.ts'
-import { drawDoors, drawVisit, fitDoors, mobileDoors, type DoorModel } from './doors.ts'
+import { drawDoors, drawVisit, fitDoors, mobileDoors, seatedDriver, takeGlass } from './doors.ts'
 import { form } from './forms.ts'
 import type { LiveMesh, Mesh } from './geometry.ts'
 import type { Flight, Point } from './flight.ts'
@@ -20,85 +21,113 @@ import { cattleModels, drawCattle } from './cattle.ts'
 import { bays } from './motorPool.ts'
 
 export function fleetModels(MeshType: new () => Mesh) {
-  // Only cut the doors on the shell used during a visit. The traveller
-  // replaces the baked driver until reboarding. Bus passengers use the
-  // folding door while the driver stays at the wheel.
+  // Keep the uncut road body for cruising and separate the doors
+  // once for boarding. A driver uses one seat in both versions.
   const road = (length: number, color: number, cargo?: 'logs' | 'freight') => {
     const bake = (
       body: Mesh,
       gear: ReturnType<typeof runningGear>,
-    ): ReturnType<typeof vehicle> | 'timber' => {
+    ): ReturnType<typeof vehicle> | 'timber' | 'freight' => {
       if (!cargo) return vehicle(body, length, color, gear)
       timber(body, gear, cargo === 'freight')
-      return 'timber' as const
+      return cargo === 'freight' ? 'freight' : 'timber'
     }
     const gear = runningGear(MeshType)
-    const closed = new MeshType(),
-      distant = new MeshType(),
-      stopped = new MeshType()
-    const kind = bake(closed, gear)
+    const shell = new MeshType(), distant = new MeshType()
+    const kind = bake(shell, gear)
     bake(distant, runningGear(MeshType, 'far'))
-    if (kind === 'bus') stopped.data = closed.data
-    else bake(stopped, runningGear(MeshType, 'empty'))
-    const access = mobileDoors(MeshType, stopped, kind, length)
+    const access = mobileDoors(MeshType, shell, kind, length)
+    const seats = new Map<number, Mesh>()
     // Bus passengers board on the right. Other traffic uses the
     // forward left cab door, independent of rear doors and shutters.
     const door = kind === 'bus'
       ? 0
       : access.leaves.findIndex((leaf) => leaf.face === 'left' && leaf.end > 0 && leaf.motion === 'hinge')
-    return { ...access, door, stopped: access.closed, closed, gear, distant, color }
+    return {
+      ...access, door, gear, distant, color,
+      driver(id: number) {
+        let actor = seats.get(id)
+        if (!actor) seats.set(id, actor = seatedDriver(MeshType, gear.seat!, id))
+        return actor
+      },
+    }
   }
-  // Bake the stationary shells into their terrain cells. Only the leaves
-  // use the actor stream, with the same placement as the fixed body.
-  const parked: { x: number; y: number; training?:boolean; paint?: number; model: DoorModel; place: (p: Point) => Point }[] = []
-  for (const bay of bays) {
-    const {x,y,c,color,tray,length,training}=bay
-    const body = new MeshType()
-    if(tray) utility(body,bay)
-    const kind = tray ? tray==='medical'?'clinic':'utility' : vehicle(body,length,color)
+  // Bake both complete poses into the yard's coordinates. A parked
+  // vehicle then needs one typed-array copy and no transform per frame.
+  const bench = pickupCab(MeshType).interior
+  const parked = bays.map((bay) => {
+    const { x, y, c, color, tray, length } = bay
+    const build = (m: Mesh, gear?: ReturnType<typeof runningGear>) => {
+      if (!tray) return vehicle(m, length, color, gear, bay.id)
+      utility(m, bay, gear)
+      return tray === 'medical' ? 'clinic' : 'utility'
+    }
+    const shell = new MeshType()
+    build(shell)
+    const glass = takeGlass(MeshType, shell)
+    if (tray) shell.stamp(bench)
     const floor = tray ? .01 : .007
-    parked.push({
-      x,y,training,paint:color,
-      model:fitDoors(MeshType,body,kind,length),
-      place:([a,b,h])=>[x+c*a,y+c*b,h+floor],
-    })
-  }
-  const pickupBody = new MeshType(),
-    pickupGear = runningGear(MeshType)
-  utility(pickupBody, 'player', pickupGear)
-  const hollow = new MeshType()
-  utility(hollow, 'player', runningGear(MeshType), true)
-  const farPickup = new MeshType()
-  utility(farPickup, 'player', runningGear(MeshType, 'far'))
-  let service:DoorModel|undefined
+    const place = ([a, b, h]: Point): Point => [x + c * a, y + c * b, h + floor]
+    const bake = (...meshes: Mesh[]) => {
+      const world = new Float32Array(meshes.reduce((n, mesh) => n + mesh.data.length, 0))
+      let j = 0
+      for (const { data } of meshes) {
+        for (let i = 0; i < data.length; i += 5) {
+          world[j++] = x + c * data[i]
+          world[j++] = y + c * data[i + 1]
+          world[j++] = floor + data[i + 2]
+          world[j++] = data[i + 3]
+          world[j++] = data[i + 4]
+        }
+      }
+      return world
+    }
+    const distant = new MeshType()
+    build(distant, runningGear(MeshType, 'parked'))
+    const small = bake(distant), full = bake(shell, glass)
+    // No need to clip every triangle in a closed vehicle or keep two
+    // copies of all the moving parts until someone actually uses it.
+    let hinged: ReturnType<typeof fitDoors> | undefined
+    return {
+      x, y, c, floor, paint: color, small, full,
+      get model() {
+        if (!hinged) {
+          const body = new MeshType()
+          hinged = fitDoors(MeshType, body, build(body), length)
+        }
+        return hinged
+      },
+      place,
+    }
+  })
+  let service: (ReturnType<typeof fitDoors> & ReturnType<typeof pickupCab> & { gear: ReturnType<typeof runningGear> }) | undefined
+  // A valley with no scheduled road traffic should pay nothing for
+  // clipping a coach or a lorry into doors, windows and moving gear.
+  type Mobile = ReturnType<typeof road>
+  const traffic: Partial<Record<'bus' | 'ambulance' | 'car' | 'sedan' | 'timber' | 'freight', Mobile>> = {}
+  let wagons: Mobile[] | undefined, saloons: Mobile[] | undefined
   const models = {
     // Open a seat well only when the named driver uses the truck.
-    // It shares wheels, the interior and the steering rig with the pickup.
-    hydro(){
-      if(!service){
-        const cab=new MeshType()
-        utility(cab,bays.find(b=>b.id==='hydro')!,runningGear(MeshType),true)
-        service=fitDoors(MeshType,cab,'driver')
+    // The Hydro pickup keeps its shorter tyres and its original axle positions.
+    hydro() {
+      if (!service) {
+        const cab = new MeshType(), gear = runningGear(MeshType)
+        utility(cab, bays.find(b => b.id === 'hydro')!, gear)
+        service = { ...fitDoors(MeshType, cab, 'driver'), ...pickupCab(MeshType), gear }
       }
       return service
     },
-    pickup: {
-      ...fitDoors(MeshType, hollow, 'driver'),
-      ...pickupCab(MeshType),
-      closed: pickupBody,
-      distant: farPickup,
-      gear: pickupGear,
-    },
+    pickup: { ...expedition(MeshType), ...pickupCab(MeshType, true) },
     parked,
     cows: cattleModels(MeshType),
-    bus: road(9, 0xe59a22),
-    ambulance: road(5.8, 0x268476),
-    car: road(4, wagonPaint),
-    sedan: road(4, 0x458499),
-    wagons: [road(4, 0x557f75), road(4, 0xf0d49d)],
-    saloons: [road(4, 0xc48b38), road(4, 0x3c6865)],
-    timber: road(7, 0xc74421, 'logs'),
-    freight: road(7, 0x206454, 'freight'),
+    get bus() { return traffic.bus ??= road(9, 0xe59a22) },
+    get ambulance() { return traffic.ambulance ??= road(5.8, 0x268476) },
+    get car() { return traffic.car ??= road(4, wagonPaint) },
+    get sedan() { return traffic.sedan ??= road(4, 0x458499) },
+    get wagons() { return wagons ??= [road(4, 0x557f75), road(4, 0xf0d49d)] },
+    get saloons() { return saloons ??= [road(4, 0xc48b38), road(4, 0x3c6865)] },
+    get timber() { return traffic.timber ??= road(7, 0xc74421, 'logs') },
+    get freight() { return traffic.freight ??= road(7, 0x206454, 'freight') },
     gull: new MeshType(),
     hawk: new MeshType(),
   }
@@ -198,59 +227,84 @@ export function movement(m: LiveMesh, f: Flight, v: View, models: ReturnType<typ
     m.pixelsPerMetre = density * localScale(v, d.x, d.y, d.z)
     distantPaint(m, utilityPaint('player'))
     drawGear(m, truck.gear, d, v.zoom)
-    const gate = tailgateOpen(f.kit)
+    const gate = cargoOpening(f)
     const driving = f.pilot.mode === 'driving'
-    const guest = f.rider?.truck && (f.rider.mode === 'riding' || f.rider.mode === 'boarding' || f.rider.mode === 'leaving')
-      ? f.rider : undefined
+    const guests = f.riders.some(r => r.truck && (r.mode === 'riding' || r.mode === 'boarding' || r.mode === 'leaving'))
     const dogRide = f.pepper?.ride?.kind === 'truck' ? f.pepper.ride : undefined
     const dog = riding(f.pepper, 'truck')
-    if (gate || user || driving || guest || dog || (Math.hypot(d.x - f.pilot.x, d.y - f.pilot.y) < 28 && f.pilot.focus)) {
+    if (gate || user || driving || guests || dog || (Math.hypot(d.x - f.pilot.x, d.y - f.pilot.y) < 28 && f.pilot.focus)) {
       m.stamp(truck.interior)
       if (!driving) m.part(shell, d, m.length)
       if (user) m.pilotStart = m.bodyStart = m.length
       if (user || driving) drawDriver(m, truck, d, user, undefined, dogRide)
       if (user) m.pilotEnd = m.length
       shell = m.length
-      const passengerDoor = guest ? drawTruckGuest(m, guest, dogRide) : 0
-      if(dog)dogOnSeat(m,f,dog)
-      if ((guest && guest.mode !== 'riding') || (dog && dog.stage !== 'riding')) shell = m.length
-      m.stamp(truck.body)
       const open = user?.open ?? 0
-      drawDoors(m, truck, [
-        Math.max(passengerDoor, d.side > 0 ? open : 0, dogRide?.side === 1 ? dogRide.door : 0),
+      const doors = [
+        Math.max(d.side > 0 ? open : 0, dogRide?.side === 1 ? dogRide.door : 0),
         Math.max(d.side < 0 ? open : 0, dogRide?.side === -1 ? dogRide.door : 0),
-        gate,
-      ])
-    } else m.stamp(v.zoom < 16 ? truck.distant : truck.closed)
+        0, 0, gate, gate,
+      ]
+      for (const r of f.riders) {
+        if (!r.truck || (r.mode !== 'riding' && r.mode !== 'boarding' && r.mode !== 'leaving')) continue
+        const i = r.front ? 0 : r.side > 0 ? 2 : 3
+        doors[i] = Math.max(doors[i], drawTruckGuest(m, truck, d, r, dogRide))
+        if (r.mode !== 'riding') shell = m.length
+      }
+      if (dog) dogOnSeat(m, f, dog)
+      if (dog && dog.stage !== 'riding') shell = m.length
+      if (doors.some(Boolean)) {
+        m.stamp(truck.body)
+        drawDoors(m, truck, doors)
+        m.stamp(truck.glazing.body)
+        drawDoors(m, truck.glazing, doors)
+      } else m.stamp(truck.closed)
+    } else if (v.zoom < 16) m.stamp(truck.distant)
+    else {
+      m.stamp(truck.interior)
+      m.stamp(truck.closed)
+    }
     if (d.headlights) lenses(m, d)
     m.truckEnd = m.length
     if (!driving) m.part(shell, d, m.length)
   }
-  for (let i = 0; i < models.parked.length; i++) {
-    if (models.parked[i].training && !f.training) continue
-    const { x, y, model, place, paint } = models.parked[i]
-    const car = f.parking.mask & (1 << i) ? f.parking.cars[i] : undefined
+  for (const site of f.parking.cars) {
+    const i = site.index
+    const { x, y, c, floor, place, paint, small, full } = models.parked[i]
+    const car = f.parking.mask & (1 << i) ? site : undefined
     if (!inFrame(v, car?.x ?? x, car?.y ?? y, car?.z ?? 0, 8)) continue
     const start = m.length
     m.transform = car ? roadFrame(car).place : place
     m.pixelsPerMetre = density * localScale(v, car?.x ?? x, car?.y ?? y, car?.z ?? 0)
     if (paint !== undefined) distantPaint(m, paint)
-    const driver=car && f.staff.find(a=>a.trip?.driving?.id===car.id)
-    if(car && driver){
-      const d=driver.trip!.driving!,cab=models.hydro()
-      const time=cabClock(d),entering=d.phase==='enter'
-      const visit=d.phase==='road'?undefined:{time,entering,open:cabDoor(time,-1,entering)}
-      drawGear(m,models.pickup.gear,{...car,...d,lift:0,frontLeft:d.distance+.8*d.turn,frontRight:d.distance-.8*d.turn},v.zoom)
-      m.stamp(models.pickup.interior)
-      drawDriver(m,models.pickup,{...car,steer:d.steer,side:-1,reverseLook:0,stance:null},visit,driver)
+    const driver = car && f.staff.find(a => a.trip?.driving?.id === car.id)
+    if (car && driver) {
+      const d = driver.trip!.driving!, cab = models.hydro()
+      const time = cabClock(d), entering = d.phase === 'enter'
+      const visit = d.phase === 'road' ? undefined : { time, entering, open: cabDoor(time, -1, entering) }
+      drawGear(m, cab.gear, {
+        ...car, ...d, lift: 0, frontLeft: d.distance + .8 * d.turn, frontRight: d.distance - .8 * d.turn,
+      }, v.zoom)
+      m.stamp(cab.interior)
+      drawDriver(m, cab, { ...car, steer: d.steer, side: -1, reverseLook: 0, stance: null }, visit, driver)
       m.stamp(cab.body)
-      drawDoors(m,cab,visit?.open??0,1)
-      if(f.day?.dusk!=null && d.phase==='road')lenses(m,car,d.braking)
-    }else{
-      if(car)m.stamp(model.body)
-      drawDoors(m, model, 0)
+      drawDoors(m, cab, visit?.open ?? 0, 1)
+      m.stamp(cab.glazing.body)
+      drawDoors(m, cab.glazing, visit?.open ?? 0, 1)
+      if (f.day?.dusk != null && d.phase === 'road') lenses(m, car, d.braking)
+    } else {
+      const vertices = m.pixelsPerMetre >= 12 ? full : small
+      if (!car) m.appendWorld(vertices)
+      else {
+        // Rebase the same baked batch after an impact. Convert out of
+        // the original parking space once per transform, including glass.
+        const moved = m.transform
+        m.transform = ([u, v, h]) => moved([c * (u - x), c * (v - y), h - floor])
+        m.stampVertices(vertices)
+        m.transform = moved
+      }
     }
-    m.part(start, bays[i], m.length)
+    m.part(start, bays[i], m.length, site)
   }
   if (!f.region && inFrame(v, tunnel.x, signalY, 3, 7)) signalLamps(m, f)
   for (let i = 0; i < f.traffic.length; i++) {
@@ -273,20 +327,28 @@ export function movement(m: LiveMesh, f: Flight, v: View, models: ReturnType<typ
     drawGear(m, model.gear, car, v.zoom * scale, f.time)
     const person = visit(car.waiting - trafficWait)
     const index = model.door
-    if (!person?.open)
-      m.stamp(v.zoom * scale < 16 ? model.distant : person?.progress ? model.stopped : model.closed)
+    const far = m.pixelsPerMetre < 12 && !person?.open
+    const bus = kind === 'bus'
+    if (!far && (bus || !person?.progress)) m.stamp(model.driver((bus ? 48 : 32) + i))
+    const transferring = person?.open && person.progress && !person.gait
+    if (transferring)
+      drawVisit(m, f, model, index, person, 32 + i, 0, bus ? undefined : model.gear.seat)
+    if (far) m.stamp(model.distant)
+    else if (!person?.open) m.stamp(model.closed)
     else {
       m.stamp(model.body)
       drawDoors(m, model, person.open, index)
+      m.stamp(model.glazing.body)
+      drawDoors(m, model.glazing, person.open, index)
     }
     if (travelling(car)) lenses(m, car)
     if (kind === 'ambulance') {
       const flash = Math.sin(f.time * 13) > 0
-      m.box(1.4, -0.63, 2.6, 0.28, 0.42, 0.05, flash ? 0xc4faff : 0x286fc3)
-      m.box(1.4, 0.21, 2.6, 0.28, 0.42, 0.05, flash ? 0xba3317 : 0xffebd2)
+      m.box(1.252, -.684, 2.603, .296, .408, .041, flash ? 0xc4faff : 0x286fc3)
+      m.box(1.252, .276, 2.603, .296, .408, .041, flash ? 0xba3317 : 0xffebd2)
     }
-    m.part(start, car, m.length)
-    if (person) drawVisit(m, f, model, index, person, 32 + i)
+    m.part(start, car, m.length, car)
+    if (person?.gait) drawVisit(m, f, model, index, person, 32 + i)
   }
   m.pixelsPerMetre = density
   drawCattle(m, f, v, models.cows)

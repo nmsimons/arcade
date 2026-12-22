@@ -1,5 +1,6 @@
 import { trafficWait, visit } from './boarding.ts'
 import { basis, type Flight } from './flight.ts'
+import { lamps, litLens } from './roadLamps.ts'
 import { roadFrame } from './roadFrame.ts'
 import type { Vehicle } from './traffic.ts'
 import type { Parked } from './parking.ts'
@@ -27,50 +28,17 @@ export function travelling(car: Vehicle) {
   )
 }
 
-function lampPosition(kind: Vehicle['kind'] | 'pickup', length: number) {
-  if (kind === 'pickup') return { front: 2.225, width: 0.601, height: 0.772 }
-  if (kind === 'timber') return { front: 3.492, width: 0.791, height: 1.071 }
-  if (kind === 'bus') return { front: length / 2 + 0.05, width: 0.833, height: 0.758 }
-  if (kind === 'ambulance') return { front: length / 2 + 0.05, width: 0.727, height: 0.858 }
-  return { front: length / 2 + 0.05, width: 0.642, height: 0.675 }
-}
-
 type RoadVehicle = Flight['truck'] | Vehicle | Parked
+const lights = (car: RoadVehicle) => lamps['kind' in car ? car.kind : 'id' in car ? 'utility' : 'pickup']
+
 export function lenses(m: LiveMesh, car: RoadVehicle, brake = 'braking' in car && car.braking) {
-  const material = m.material
-  m.material = 28
-  const kind = 'kind' in car ? car.kind : 'pickup'
-  const length = 'length' in car ? car.length : 4.296
-  const { front, width, height } = lampPosition(kind, length)
+  const set = lights(car)
   const scale = Math.max(1, Math.min(2.1, 7 / m.pixelsPerMetre))
   for (const side of [-1, 1]) {
-    const y = side * width
-    if (kind === 'pickup')
-      m.tube([front - 0.004, y, height], [front + 0.012, y, height], 0.104 * scale, 0xfff3c0, 8)
-    else
-      m.box(
-        front - 0.018,
-        y - 0.108 * scale,
-        height - 0.064 * scale,
-        0.033,
-        0.216 * scale,
-        0.128 * scale,
-        0xfff2c1,
-      )
-    const rear = kind === 'pickup' ? 0.704 : kind === 'timber' ? 0.686 : width
-    const z = kind === 'timber' ? 0.656 : 0.728
-    const tail = kind === 'pickup' ? -2.188 : kind === 'timber' ? -3.519 : -length / 2 - 0.047
-    m.box(
-      tail,
-      side * rear - 0.077 * scale,
-      z - 0.047 * scale,
-      0.029,
-      0.154 * scale,
-      0.094 * scale,
-      brake ? 0xff7740 : 0xd6331e,
-    )
+    litLens(m, set.beam, side, 0xfff3c0, scale)
+    // The brake lights are already in the running gear on a close pass.
+    if (!brake || scale > 1) litLens(m, set.brake, side, brake ? 0xff7740 : 0xd6331e, scale)
   }
-  m.material = material
 }
 
 export function movingLights() {
@@ -78,8 +46,7 @@ export function movingLights() {
   const direction = new Float32Array(maxBeams * 4)
   let count = 0
   function road(car: RoadVehicle) {
-    const { front, width, height } =
-      'kind' in car ? lampPosition(car.kind, car.length) : lampPosition('pickup', 4.296)
+    const [front, width, height] = lights(car).beam
     const [x, y, z] = roadFrame(car).place([front, 0, height])
     const q = count++ * 4
     source.set([x, y, z, width], q)

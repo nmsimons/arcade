@@ -1,5 +1,5 @@
 import type { Cell } from './geometry.ts'
-import { dinghy } from './boats.ts'
+import { dinghy, painter } from './boats.ts'
 import { dam, lakeDocks, lakePad, lakePads, moorings } from './lake.ts'
 import { stone, tussock } from './scenery.ts'
 import { alongPath, randomStream, terrainHeight } from './valley.ts'
@@ -32,19 +32,20 @@ export function lakeShore(cell: Cell) {
       }
     }
   }
-  for (const { x, y, dock } of moorings) {
+  for (const { id, x, y, dock } of moorings) {
     const m = cell(x, y)
     const start = m.data.length
     m.material = 8
     const sign = Math.sign(dock.end - dock.shore)
     const place = m.transform
     m.transform = ([a, b, h]) => [x - sign * b, y + sign * a, dam.pool + h]
-    dinghy(m)
+    const boat = m.transform
+    dinghy(m, id)
     m.transform = place
     for (const side of [-1, 1]) {
       const a = y + side * 1.5
       const b = dock.rows.reduce((u, v) => Math.abs(a - u) < Math.abs(a - v) ? u : v)
-      m.tube([x - 0.69, a, dam.pool + 0.65], [dock.sides[1], b, dock.cap - 0.17], 0.025, 0xe8c58f, 4)
+      painter(m, boat, sign, side === sign, [dock.sides[1], b, dock.cap - .17])
     }
     m.part(start)
   }

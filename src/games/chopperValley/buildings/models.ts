@@ -13,7 +13,6 @@ import {
   dark,
   entry,
   glass,
-  roof,
   row,
   shell,
   steel,
@@ -40,8 +39,7 @@ function highLight(m: Mesh, x: number, w: number, height: number, floor = 0) {
 
 function wing(m: Mesh, x: number, y: number, w: number, d: number, h: number, b: Building) {
   at(m, x, y, 0, 0, () => {
-    shell(m, w, d, h, b.wall)
-    roof(m, w, d, h, 1.75, 'gable', b.wall, b.metal)
+    shell(m, w, d, h, 1.75, 'gable', b.wall, b.metal)
     at(m, 0, d / 2, 0, 0, () => {
       entry(m, -1, b.trim)
       if (b.bay) highLight(m, 1, 1.25, h)
@@ -86,8 +84,7 @@ function homes(m: Mesh, id: BuildingId, b: Building) {
   if (lodge) {
     at(m, 0, d / 2, 0, 0, () => {
       const { width, depth, height, rise } = lodgeLobby
-      shell(m, width, 2 * depth, height, bark)
-      roof(m, width, 2 * depth, height, rise, 'gable', bark, metal)
+      shell(m, width, 2 * depth, height, rise, 'gable', bark, metal)
       at(m, 0, depth, 0, 0, () => {
         entry(m, 0, pine, true)
         for (const i of [-2, 0, 2]) windowUnit(m, i, 3.24, 1.6, 5.68, larch)
@@ -113,12 +110,13 @@ function service(m: Mesh, id: BuildingId, b: Building) {
   const { width: w, height: h } = bays[b.bay]
   const barn = b.bay === 'stock' || id === 'barn'
   const paint = b.trim
+  const jamb = 0.16, thickness = 0.066, face = jamb + thickness
   at(m, 0, b.depth / 2, 0, 0, () => {
     entry(m, b.width / 2 - 1.12, paint)
     for (const x of bayCentres(b)) {
       m.box(x - w / 2 - 0.16, 0.015, 0, w + 0.32, 0.145, h + 0.2, steel)
       const from = m.data.length
-      m.box(x - w / 2, 0.16, 0, w, 0.066, h, paint)
+      m.box(x - w / 2, jamb, 0, w, thickness, h, paint)
       if (barn) {
         for (const s of [-1, 1]) {
           const a = x + (s * w) / 2
@@ -129,14 +127,14 @@ function service(m: Mesh, id: BuildingId, b: Building) {
         m.box(x - 0.043, 0.24, 0, 0.086, 0.07, h, bark)
         m.box(x - w * 0.69, 0.22, h + 0.09, w * 1.38, 0.12, 0.1, steel)
       } else {
-        for (let j = 0.45; j < h; j += 0.45) m.box(x - w / 2, 0.225, j, w, 0.022, 0.035, iron)
+        for (let j = 0.45; j < h; j += 0.45) m.box(x - w / 2, face, j, w, 0.022, 0.035, iron)
         if (id !== 'kiln')
-          at(m, x, 0.226, 0, 0, () =>
+          at(m, x, face, 0, 0, () =>
             row(w - 0.32, Math.ceil(w / 1.4), (u) =>
               windowUnit(m, u, h * 0.52, (w - 0.32) / Math.ceil(w / 1.4) - 0.25, 0.58, steel),
             ),
           )
-        if (id === 'hangar') m.hinge(from, [x, .193, 0], 0)
+        if (id === 'hangar') m.hinge(from, [x, jamb + thickness / 2, 0], 0)
         for (const s of [-1, 1]) {
           const a = x + s * (w / 2 + bollard.inset)
           m.cone(a, bollard.depth, 0, 0.086, 0.086, bollard.height, 0xf5b329)
@@ -259,8 +257,7 @@ function civic(m: Mesh, id: BuildingId, b: Building) {
     if (chapel || school || hall) {
       const span = school ? 6 : 4,
         height = school ? 4.25 : 3.32
-      shell(m, span, 3.8, height, b.wall)
-      roof(m, span, 3.8, height, 2.1, 'gable', b.wall, b.metal)
+      shell(m, span, 3.8, height, 2.1, 'gable', b.wall, b.metal)
       at(m, 0, 1.9, 0, 0, () => entry(m, 0, school ? red : bark, true))
       if (hall) {
         m.tube([0, 0, 6.96], [0, 0.26, 6.96], 1.14, steel, 20)
@@ -336,8 +333,7 @@ function industry(m: Mesh, id: BuildingId, b: Building) {
   }
   if (id === 'station') {
     at(m, w / 2, -d / 2 + 2, 0, 0, () => {
-      shell(m, 3.7, 4.2, 12.6, brick)
-      roof(m, 3.7, 4.2, 12.6, 1.88, 'hip', brick, iron)
+      shell(m, 3.7, 4.2, 12.6, 1.88, 'hip', brick, iron)
       at(m, 0, 2.1, 0, 0, () => windowUnit(m, 0, 10.2, 2.15, 1.5, steel))
     })
   }
@@ -423,8 +419,7 @@ export function buildingMesh(id: BuildingId, metal = buildings[id].metal) {
   const b = { ...buildings[id], metal },
     m = new Exterior()
   m.material = 8
-  shell(m, b.width, b.depth, b.eaves, b.wall)
-  roof(m, b.width, b.depth, b.eaves, b.rise, b.roof, b.wall, b.metal)
+  shell(m, b.width, b.depth, b.eaves, b.rise, b.roof, b.wall, b.metal)
   returns(m, id, b)
   if (b.bay) service(m, id, b)
   else if (b.group === 'Homes & lodging') homes(m, id, b)

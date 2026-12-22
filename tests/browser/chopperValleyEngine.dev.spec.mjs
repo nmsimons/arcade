@@ -69,7 +69,8 @@ for (const missing of [false, true]) {
       const bank = await loadV8(ctx)
       if (bank && Object.values(v8Loops).some(([, end]) => end > bank.duration))
         throw new Error('V8 loop extends beyond the decoded recording')
-      const d = { speed: 0, power: 0, gear: 1 }
+      const { pickup } = await import('/src/games/chopperValley/pickup.ts')
+      const d = pickup()
       rev(d, true, 0)
       Object.assign(d, { speed: 27, power: 1, gear: 3 })
       for (let i = 60; i < 180; i++) {

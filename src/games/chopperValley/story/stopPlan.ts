@@ -1,6 +1,6 @@
 import { stations } from '../destinations.ts'
 import { beforePickup, itinerary, onWard } from './itinerary.ts'
-import { dayMissions, isRescue, passenger, type Period, type Story } from './schema.ts'
+import { dayMissions, isRescue, passenger, party, type Period, type Story } from './schema.ts'
 
 export const places = Object.fromEntries(
   Object.entries(stations)
@@ -13,7 +13,7 @@ export function planFor(book: Story, id: string, part: Period, n?: number) {
   const booking = day
     ? dayMissions(day).find((k) => {
         const mission = book.missions[k]
-        return mission?.client === id && (passenger(mission) || isRescue(mission.type))
+        return mission && party(mission).includes(id) && (passenger(mission) || isRescue(mission.type))
       })
     : undefined
   const task = booking && book.missions[booking]
@@ -44,8 +44,12 @@ export function planFor(book: Story, id: string, part: Period, n?: number) {
 }
 
 export function shortPlan(book: Story, n: number, id: string, part: Period) {
-  const { steps, here, ride } = planFor(book, id, part, n)
+  const { steps, here, ride, call, accident } = planFor(book, id, part, n)
   const stop = steps[0]
+  if (ride && !call && !accident) {
+    const start = stop && stop.at !== 'here' ? places[stop.at].split(' · ')[0] : undefined
+    return start ? start + ' → ' + ride.from : 'Pickup at ' + ride.from
+  }
   return stop
     ? stop.action + ' · ' + (stop.at === 'here' ? here : places[stop.at].split(' · ')[0])
     : ride

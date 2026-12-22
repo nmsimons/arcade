@@ -17,7 +17,8 @@ const car = {
 export const chassis = {
   car,
   sedan: car,
-  pickup: { ...car, rear: 1.386, front: 1.407, halfTrack: 0.795, top: 60 * oneMph, lock: 0.71 },
+  // The SUV has a short nose and the extra overhang behind the rear axle.
+  pickup: { ...car, rear: 1.224, front: 1.569, halfTrack: 0.823, top: 60 * oneMph, lock: 0.71 },
   ambulance: {
     rear: 1.797,
     halfTrack: 0.903,
@@ -41,8 +42,14 @@ export const chassis = {
   },
 }
 export type RoadKind = keyof typeof chassis
-export type DriveInput = { steer: number; throttle: number; brake: number; accelerationLimit?: number }
-type Contact = { grass: number; paved: boolean; slope: number }
+export type DriveInput = {
+  steer: number
+  throttle: number
+  brake: number
+  accelerationLimit?: number
+  traction?: { direction: number; limit: number; stuck: boolean }
+}
+type Contact = { grass: number; paved: boolean; slope: number; bank?: boolean }
 export const createDrive = () => ({
   x: 0,
   y: 0,
@@ -118,14 +125,16 @@ export function drive(d: Drive, kind: RoadKind, input: DriveInput, dt: number, c
   const v = d.speed,
     speed = Math.abs(v)
   const throttle = clamp(input.throttle, 1)
-  const reversing = throttle * v < 0
+  const terrain = input.traction
+  const reversing = throttle * v < 0 && !terrain?.stuck
   let brake = Math.max(reversing ? Math.abs(throttle) : 0, Math.min(1, input.brake))
   const limit = throttle < 0 ? 7 : spec.top
   const power = spec.power * (throttle < 0 ? 0.68 : 1)
   const grass = contact?.grass ?? 0
   const grip = (contact?.paved ? 1.12 : 1) - grass * 0.32
   // Let the grade load the engine without rolling away at rest.
-  const hill = (contact?.slope ?? 0) * 6.8 * Math.min(1, speed)
+  // Low range has enough pull to climb back out of a gravel bank.
+  const hill = (contact?.slope ?? 0) * (contact?.bank ? 2.2 : 6.8) * Math.min(1, speed)
   // Closed-throttle engine braking on the pickup. Ease out of it over
   // the first part of trigger travel for fine control in a queue.
   const lift = kind === 'pickup' ? Math.max(0, 1 - Math.abs(throttle) / 0.23) * (1 - brake) : 0
@@ -143,6 +152,8 @@ export function drive(d: Drive, kind: RoadKind, input: DriveInput, dt: number, c
   }
   const rolling = v + (push - hill) * dt
   d.speed = rolling - clamp(rolling, (drag + brake * spec.brakes * grip) * dt)
+  if (terrain && (terrain.stuck || d.speed * terrain.direction > terrain.limit))
+    d.speed = terrain.direction * terrain.limit || 0
   // Carry lateral speed into the handling model even when the nose is
   // well across the road. Otherwise a deep slide feels like parking.
   const pace = kind === 'pickup' ? Math.hypot(v, d.slide) : 0
@@ -180,6 +191,7 @@ export function drive(d: Drive, kind: RoadKind, input: DriveInput, dt: number, c
     const swing = planted * v / 16 + rack * 0.085 * fast
     curvature = planted + load * swing * (0.66 + 0.34 * applied)
   } else curvature = clamp(Math.tan(d.steer) / wheelbase, maxCurve)
+  if (terrain?.stuck) curvature = 0
   d.curvature = curvature
   const angle = travel * curvature
   const cos = Math.cos(angle),

@@ -34,18 +34,61 @@ export function rearPosition(f: Flight, side: number, across: number, along = -0
   }
 }
 
-export function pickupVehicle(f: Flight, person: Flight['staff'][number]) {
-  const heli = Math.hypot(person.x - f.x, person.y - f.y)
-  const truck = Math.hypot(person.x - f.truck.x, person.y - f.truck.y)
-  const canFly = heli < 21 && Math.abs(person.z - f.z) < 0.31
-  if (f.day && truck < 45 && Math.abs(person.z - f.truck.z) < 0.4 && (!canFly || truck < heli))
+// Both vehicles carry three fares. A door and a seat are separate:
+// the whole party can file through one slider on the utility aircraft.
+export const passengerCapacity = 3
+export const benchPitch = .632
+
+export function riderFor(f: Flight, id: string) {
+  return f.riders.find(r => r.person.profile.id === id)
+}
+
+export function rearSeat(f: Flight, side: number) {
+  return f.riders.find(r => !r.truck && (r.seat ?? r.side) === side && r.mode !== 'walking')
+}
+
+export function atStep(f: Flight, side: number) {
+  return f.riders.find(r => !r.truck && r.side === side && (r.mode === 'boarding' || r.mode === 'leaving'))
+}
+
+export function takeSeat(f: Flight, passenger: NonNullable<Flight['rider']>) {
+  if (f.riders.length >= passengerCapacity) throw Error('No passenger seats available')
+  f.riders.push(passenger)
+}
+
+export function releaseSeat(f: Flight, passenger: NonNullable<Flight['rider']>) {
+  const i = f.riders.indexOf(passenger)
+  if (i >= 0) f.riders.splice(i, 1)
+}
+
+export function readyToTravel(f: Flight, road = false) {
+  return f.riders.every(r => !!r.truck === road && r.mode === 'riding' && !r.slide &&
+    (!r.group || r.group.every(id => riderFor(f, id))))
+}
+
+export function pickupVehicle(
+  f: Flight,
+  person: Flight['staff'][number],
+  trip?: { flight: boolean; charter: boolean },
+  party = [person],
+) {
+  const range = (a: typeof person, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y)
+  const canFly = f.aircraft.rearSeats && party.every(a => range(a, f) < 21 && Math.abs(a.z - f.z) < .31)
+  const canDrive = f.day && party.every(a => range(a, f.truck) < 45 && Math.abs(a.z - f.truck.z) < .4)
+  // A charter is flown from pickup. For other remote trips the SUV
+  // can still ferry guests to an aircraft parked away from them.
+  if (trip?.charter) return canFly && !f.rider?.truck ? 'heli' : undefined
+  // A second invitation is for the vehicle the first guest is using.
+  if (f.rider) return f.rider.truck ? (canDrive ? 'truck' : undefined) : (canFly ? 'heli' : undefined)
+  if (trip?.flight && canFly) return 'heli'
+  if (canDrive && (!canFly || range(person, f.truck) < range(person, f)))
     return 'truck'
   if (canFly) return 'heli'
 }
 
-export function readyForPassenger(f: Flight) {
+export function readyForPassenger(f: Flight, allowIndoorInvite = false) {
   return f.grounded && !f.crash && !f.bouncing && !f.unattended && Math.hypot(f.vx, f.vy) <= .1 &&
-    f.pilot.mode === 'walking' && f.pilot.travel.mode === 'ground' && !f.pilot.rappel && !f.rooms?.cut &&
+    f.pilot.mode === 'walking' && f.pilot.travel.mode === 'ground' && !f.pilot.rappel && (allowIndoorInvite || !f.rooms?.cut) &&
     !f.kit.transfer && f.kit.place !== 'hands' && f.hose.place === 'pump' && !f.hose.transfer
 }
 
@@ -66,7 +109,7 @@ export function rearReach(f: Flight, unloading: boolean) {
 export const transferDistance = 2.1
 export function handleMark(f: Flight, side: number) {
   if (f.carry) return { ...rearPosition(f, side, transferDistance), yaw: f.yaw - side * Math.PI / 2 }
-  const across = f.rider?.assisted ? 1.705 : 1.615
+  const across = rearSeat(f, side)?.assisted ? 1.705 : 1.615
   return { ...rearPosition(f, side, across, .055), yaw: f.yaw - side * (Math.PI/2 + .41) }
 }
 

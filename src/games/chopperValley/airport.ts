@@ -31,9 +31,9 @@ import type { Lot } from './buildings/inventory.ts'
 import { entry } from './buildings/structure.ts'
 import { rollerDoor } from './buildings/shutter.ts'
 import type { Point } from './flight.ts'
-import { form, panels } from './forms.ts'
+import { highWing } from './airplane.ts'
 import { lettering } from './lettering.ts'
-import { landingPad, Mesh } from './geometry.ts'
+import { landingPad, Mesh, parkVehicle } from './geometry.ts'
 import { practiceCar, practiceYard } from './gym.ts'
 import { fuelTank } from './hose.ts'
 import type { Region, Tile } from './region.ts'
@@ -55,6 +55,8 @@ const yellow = 0xffc13d,
   teal = 0x22666b,
   iron = 0x324951,
   red = 0xe65425
+const exercise = { ...practiceCar, paint: practiceCar.color, z: .007 }
+const apronPlanes = planes.map(plane => ({ ...plane, z: 0 }))
 const tileSize = 64
 const parts = new Map<number, ((m: Tile) => void)[]>()
 function add(x: number, y: number, paint: (m: Tile) => void) {
@@ -199,7 +201,7 @@ add(0, 0, (m) => {
   }
   const car = new Mesh()
   vehicle(car, practiceCar.length, practiceCar.color)
-  at(m, practiceCar.x, practiceCar.y, 0.007, 0, () => m.object(() => m.stamp(car)))
+  at(m, exercise.x, exercise.y, exercise.z, 0, () => parkVehicle(m, exercise, car))
   practiceYard(() => m)
   lineFrames(() => m, gymLines)
 })
@@ -242,71 +244,11 @@ for (const l of schoolLots)
     })
   })
 
-// Two high-wing aircraft tied down outside the hangars. Keep the wing,
-// tailplane and fuselage separate so the pilot can walk between them.
-for (const { x, y, paint } of planes)
-  add(x, y, (m) => {
-    at(m, x, y, 0, Math.PI / 2, () => {
-      m.material = 8
-      form(
-        m,
-        [
-          [-4.58, 0, 1.23, 0.11, 0.14],
-          [-1, 0, 1.26, 0.54, 0.54],
-          [0.86, 0, 1.21, 0.58, 0.46],
-          [1.98, 0, 1.23, 0.46, 0.41],
-          [2.22, 0, 1.23, 0.27, 0.27],
-        ],
-        (band, face) => (band > 1 || face === 0 || face === 5 ? paint : cream),
-        10,
-        true,
-      )
-      panels(
-        m,
-        [
-          [-1.3, 1.2, 0.54, 1.43, 0.12],
-          [-0.7, 0.67, 0.48, 2.06, 0.13],
-        ],
-        [0x234b63],
-        iron,
-      )
-      panels(
-        m,
-        [
-          [-4.6, -3.32, 0.09, 1.4, 0.04],
-          [-4.58, -4.09, 0.06, 2.48, 0.03],
-        ],
-        [paint],
-      )
-      panels(
-        m,
-        [
-          [-0.85, 0.81, 5.26, 2.05, 0.34],
-          [-0.8, 0.78, 5.22, 2.23, 0.34],
-        ],
-        [cream],
-      )
-      panels(
-        m,
-        [
-          [-4.63, -3.66, 1.82, 1.38, 0.25],
-          [-4.6, -3.69, 1.78, 1.49, 0.25],
-        ],
-        [cream],
-      )
-      for (const s of [-1, 1]) {
-        m.box(-0.81, 4.55 * s - 0.21, 2.23, 1.59, 0.42, 0.012, paint)
-        m.box(-0.81, 4.08 * s - 0.07, 2.23, 1.59, 0.14, 0.012, paint)
-        m.tube([0.51, 0.39 * s, 0.99], [0.23, 3.32 * s, 2.07], 0.053, iron)
-        m.tube([-0.33, 0.36 * s, 1.16], [-0.43, 1.16 * s, 0.26], 0.087, iron)
-        m.tube([-0.43, 1.04 * s, 0.27], [-0.43, 1.26 * s, 0.27], 0.27, 0x253237, 10)
-        m.tube([2.29, 0, 1.23], [2.29, 0.72 * s, 1.23 + 0.59 * s], 0.083, iron)
-        m.tube([2.29, 0.72 * s, 1.23 + 0.59 * s], [2.29, 0.86 * s, 1.23 + 0.71 * s], 0.083, yellow)
-      }
-      m.tube([2.22, 0, 1.23], [2.52, 0, 1.23], 0.16, cream)
-      m.tube([1.68, 0, 1.06], [1.78, 0, 0.2], 0.056, iron)
-      m.tube([1.78, -0.1, 0.22], [1.78, 0.1, 0.22], 0.22, 0x253237)
-    })
+for (const plane of apronPlanes)
+  add(plane.x, plane.y, m => {
+    const body = new Mesh()
+    highWing(body, plane.paint)
+    at(m, plane.x, plane.y, 0, Math.PI / 2, () => parkVehicle(m, plane, body))
   })
 
 function accessLadder(m: Mesh, ladder: typeof deckLadder) {
@@ -502,6 +444,7 @@ function chart(c: CanvasRenderingContext2D, zoom: number) {
 
 export const airport: Region = {
   ...airfield,
+  parked: [exercise, ...apronPlanes],
   tile,
   tileSize,
   grove,

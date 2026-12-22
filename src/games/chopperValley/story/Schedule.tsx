@@ -1,21 +1,18 @@
 import { useRef } from 'react'
 import { Stops } from './Stops'
 import type { Period } from './schema'
-import { BookOpen, Plus, X } from 'lucide-react'
+import { Plus, X } from 'lucide-react'
 import { money } from '../daybook'
 import { Block, Field, IconButton, LinkTo, Order, Pick, type Tools, type Edit } from './controls'
 import {
   assignClient,
   clients,
-  condition,
   dayIDs,
   move,
   names,
   pad,
   profiles,
-  relatedEvents,
   route,
-  scenesForJob,
   shiftDay,
   reconfigure,
 } from './library'
@@ -28,16 +25,16 @@ import {
   forecasts,
   roles,
   treating,
-  eventScene,
   isRescue,
   kinds,
   meetsAtLanding,
   offRoad,
   passenger,
+  party,
+  partyNames,
   places,
   type Mission,
   type Story,
-  type StoryEvent,
 } from './schema'
 import { RouteMap } from './RouteMap'
 import { brief } from './brief'
@@ -45,40 +42,6 @@ import { DaySlots, ScheduleJob } from './DispatchPlan'
 import { callFor, participants, partIn } from './planning'
 import { jobSites } from '../jobs'
 import { price } from './rates'
-
-export function SceneIndex({ book, scenes }: { book: Story; scenes: string[] }) {
-  return (
-    <div className="bw-index">
-      {[...new Set(scenes)].map((key) => {
-        const s = book.scenes[key]
-        return (
-          <LinkTo key={key} section="scenes" id={key}>
-            <span>
-              <small>{names[s.person]}</small>
-              <b>{s.title}</b>
-              <span>{s.opening}</span>
-            </span>
-          </LinkTo>
-        )
-      })}
-    </div>
-  )
-}
-
-export function EventIndex({ book, events }: { book: Story; events: StoryEvent[] }) {
-  return (
-    <div className="bw-index">
-      {events.map((e) => (
-        <LinkTo key={e.id} section="events" id={e.id}>
-          <span>
-            <b>{e.title}</b>
-            <span>{condition(book, e)}</span>
-          </span>
-        </LinkTo>
-      ))}
-    </div>
-  )
-}
 
 function Ticket({ id, book }: { book: Story; id: string }) {
   const m = book.missions[id]
@@ -104,31 +67,17 @@ function Ticket({ id, book }: { book: Story; id: string }) {
 }
 
 export function DayDetails(tools: Tools) {
-  const { book, selected, edit, create, go } = tools
+  const { book, selected, edit, go } = tools
   const n = Number(selected.id),
     day = book.days[n - 1]
   const ids = dayMissions(day)
-  const scenes = [
-    ...ids.flatMap((id) => scenesForJob(book, id)),
-    ...Object.values(day.lives ?? {}).flatMap((plan) =>
-      Object.values(plan).flatMap((p) => (p.scene ? [p.scene] : [])),
-    ),
-  ]
-  const events = book.events.filter(
-    (e) =>
-      e.when.day === n ||
-      (!!e.when.mission && ids.includes(e.when.mission)) ||
-      scenes.includes(eventScene(book, e)),
-  )
   const cast = [
     ...new Set([
       ...ids.flatMap((k) => [...participants(book.missions[k]).keys()]),
       ...Object.keys(day.lives ?? {}),
-      ...events.map((e) => book.scenes[eventScene(book, e)]?.person),
     ]),
   ]
   const days = book.days.length
-  const hasEvents = book.events.some((e) => e.when.day === n)
   const shift = (by: number) => {
     edit((b) => shiftDay(b, n - 1, by))
     go('days', String(n + by))
@@ -176,23 +125,6 @@ export function DayDetails(tools: Tools) {
           </div>
         </Block>
       )}
-      {scenes.length > 0 && (
-        <Block title="Conversations">
-          <SceneIndex book={book} scenes={scenes} />
-        </Block>
-      )}
-      <Block
-        title="Callbacks"
-        action={
-          <button className="bw-add" onClick={() => create({ section: 'events', day: n })}>
-            <Plus size={15} />
-            New callback
-          </button>
-        }
-      >
-        <EventIndex book={book} events={events} />
-      </Block>
-      {hasEvents && <p className="bw-hint">Move callbacks tied to this date before removing the day.</p>}
       <div className="bw-foot">
         <Order
           name={'day ' + n}
@@ -200,19 +132,18 @@ export function DayDetails(tools: Tools) {
           total={days}
           move={shift}
           remove={
-            days > 1 && !hasEvents
+            days > 1
               ? () => {
                   if (
                     !confirm(
                       'Remove day ' +
                         n +
-                        ' from the schedule? Its missions and dialogue will remain in the library.',
+                        ' from the schedule? Its missions will remain in the library.',
                     )
                   )
                     return
                   edit((b) => {
                     b.days.splice(n - 1, 1)
-                    for (const { when } of b.events) if (when.day && when.day > n) when.day--
                   })
                   go('days', String(Math.min(days - 1, n)))
                 }
@@ -231,13 +162,6 @@ export function PersonDetails({ selected, book, edit, create }: Tools) {
   const { id } = selected
   const p = profiles[id],
     person = book.cast[id]
-  const scenes = Object.entries(book.scenes).filter(([, s]) => s.person === id)
-  const missions = Object.keys(book.missions).filter((k) => !!partIn(book, k, id))
-  const events = book.events.filter(
-    (e) =>
-      book.scenes[eventScene(book, e)]?.person === id ||
-      e.when.heard?.some((k) => book.scenes[k.split('.')[0]]?.person === id),
-  )
   return (
     <>
       <h1>{p.name}</h1>
@@ -270,21 +194,6 @@ export function PersonDetails({ selected, book, edit, create }: Tools) {
         rows={3}
         limit={1500}
       />
-      <div className="bw-jump">
-        <Pick
-          label="Everyday conversation"
-          value={person.scene}
-          options={Object.fromEntries(scenes.map(([k, s]) => [k, s.title]))}
-          set={(v) =>
-            edit((b) => {
-              b.cast[id].scene = v
-            })
-          }
-        />
-        <LinkTo section="scenes" id={person.scene}>
-          Edit
-        </LinkTo>
-      </div>
       <Block title="Usual routine">
         <p className="bw-hint">Applies to every day unless a booking or a personal plan takes its place.</p>
         {(['morning','afternoon','evening'] as Period[]).map(part=>
@@ -295,35 +204,12 @@ export function PersonDetails({ selected, book, edit, create }: Tools) {
           })}/>
         )}
       </Block>
-      <Block
-        title="Missions"
-        action={
+      <div className="bw-foot">
           <button className="bw-add" onClick={() => create({ section: 'missions', person: id })}>
             <Plus size={15} />
             New mission
           </button>
-        }
-      >
-        {missions.map((k) => (
-          <Ticket key={k} book={book} id={k} />
-        ))}
-      </Block>
-      <Block
-        title="Dialogue"
-        action={
-          <button className="bw-add" onClick={() => create({ section: 'scenes', person: id })}>
-            <Plus size={15} />
-            New scene
-          </button>
-        }
-      >
-        <SceneIndex book={book} scenes={scenes.map(([k]) => k)} />
-      </Block>
-      {!!events.length && (
-        <Block title="Connections">
-          <EventIndex book={book} events={events} />
-        </Block>
-      )}
+      </div>
     </>
   )
 }
@@ -333,31 +219,26 @@ const medicalStops = Object.fromEntries(places.filter((k) => k !== fixedRoutes.m
 const poses = { read: 'Reading', watch: 'Looking around' }
 const parcels = Object.fromEntries(Object.entries(consignments).map(([k, v]) => [k, v[2]]))
 
-export function MissionDetails({ book, selected, edit, create }: Tools) {
+export function PersonMissions({ book, id }: { book: Story; id: string }) {
+  const missions = Object.keys(book.missions).filter(k => partIn(book, k, id))
+  return (
+    <aside className="bw-reader" aria-label="Missions">
+      <h2>Missions</h2>
+      {missions.map(key => <Ticket key={key} book={book} id={key} />)}
+      {!missions.length && <p className="bw-hint">No missions yet for {names[id]}.</p>}
+    </aside>
+  )
+}
+
+export function MissionDetails({ book, selected, edit }: Tools) {
   const { id } = selected
   const dates = dayIDs(book, id)
   const addToDay = useRef<HTMLSelectElement>(null)
   const m = book.missions[id],
     flexible = passenger(m)
-  const scenes = Object.fromEntries(
-    Object.entries(book.scenes)
-      .filter(([, s]) => s.person === m.client)
-      .map(([k, s]) => [k, s.title]),
-  )
   const change = (patch: Partial<Mission>) => edit((b) => Object.assign(b.missions[id], patch))
   const unused = places.filter((p) => !m.sights?.includes(p))
   const remote = [...new Set([m.from, m.to].filter((p) => offRoad.has(p)))]
-  const witnesses = isRescue(m.type)
-    ? book.events.flatMap((e) =>
-        e.effect === 'scene' &&
-        e.when.mission === id &&
-        (e.when.phase === 'search' || e.when.phase === 'open' || !e.when.phase) &&
-        e.scene !== m.before &&
-        book.scenes[e.scene].person === m.client
-          ? [e.scene]
-          : [],
-      )
-    : []
   return (
     <>
       <Field
@@ -369,7 +250,7 @@ export function MissionDetails({ book, selected, edit, create }: Tools) {
       />
       <p className="bw-occupation bw-job-dates">
         <span>
-          {kinds[m.type]} · {names[m.client]}
+          {kinds[m.type]} · {partyNames(party(m).map(who => names[who]))}
         </span>
         {dates.map((n) => (
           <LinkTo key={n} section="days" id={String(n)}>
@@ -412,17 +293,6 @@ export function MissionDetails({ book, selected, edit, create }: Tools) {
             set={(v) => edit((b) => assignClient(b, id, v))}
           />
         </div>
-        <Contacts book={book} id={id} edit={edit} />
-        {Array.from(new Set(witnesses)).map((k) => (
-          <p className="bw-warning" key={k}>
-            {names[m.client]} also speaks in{' '}
-            <LinkTo section="scenes" id={k}>
-              {book.scenes[k].title}
-            </LinkTo>{' '}
-            during the search. That scene takes priority when its conditions match. Check who should say those
-            lines.
-          </p>
-        ))}
         {isRescue(m.type) && (
           <>
             <Field
@@ -488,7 +358,43 @@ export function MissionDetails({ book, selected, edit, create }: Tools) {
         {!meetsAtLanding(m) && m.type !== 'freight' && (
           <p className="bw-hint">This operation uses fixed locations in the valley.</p>
         )}
-        {remote.length > 0 && <p className="bw-hint">No road access at {remote.join(' or ')}.</p>}
+        {m.type === 'ride' && !remote.length && (
+          <label className="bw-choice">
+            <input
+              type="checkbox"
+              checked={!!m.helicopter}
+              onChange={(e) => change({ helicopter: e.target.checked || undefined })}
+            />
+            Customer requires a helicopter
+          </label>
+        )}
+        {remote.length > 0 && (
+          <p className="bw-hint">
+            {m.type === 'ride' || m.type === 'freight' ? 'Helicopter required. ' : ''}
+            No road access at {remote.join(' or ')}.
+          </p>
+        )}
+        {flexible && (
+          <div className={m.companions?.length ? 'bw-pair' : undefined}>
+            {(m.companions?.length ? [0, 1] : [0]).map((i) => (
+              <Pick
+                key={i}
+                label={i ? 'Third passenger' : 'Second passenger'}
+                value={m.companions?.[i] ?? ''}
+                empty={i ? 'No third passenger' : 'Travelling solo'}
+                options={Object.fromEntries(Object.entries(names).filter(([who]) =>
+                  who !== m.client && !m.contacts?.some(c => c.person === who) &&
+                  !m.companions?.some((other, slot) => slot !== i && other === who)))}
+                set={(who) => {
+                  const companions = [...(m.companions ?? [])]
+                  if (who) companions[i] = who
+                  else companions.splice(i)
+                  change({ companions: companions.length ? companions : undefined })
+                }}
+              />
+            ))}
+          </div>
+        )}
         {m.sights && (
           <>
             {m.sights.map((p, i) => (
@@ -541,7 +447,7 @@ export function MissionDetails({ book, selected, edit, create }: Tools) {
           )}
         </div>
         <Field
-          label="Request"
+          label="Mission brief"
           rows={3}
           limit={360}
           value={m.request}
@@ -551,8 +457,8 @@ export function MissionDetails({ book, selected, edit, create }: Tools) {
         <div className="bw-auto-request">
           <p className="bw-hint">
             {m.request.trim()
-              ? 'Clear the request to let dispatch describe the job.'
-              : 'Dispatch updates this request as you edit the job.'}
+              ? 'Clear the brief to let dispatch describe the job.'
+              : 'Dispatch updates this brief as you edit the job.'}
           </p>
           {!m.request.trim() && (
             <button className="bw-add" onClick={() => change({ request: brief(m) })}>
@@ -560,8 +466,12 @@ export function MissionDetails({ book, selected, edit, create }: Tools) {
             </button>
           )}
         </div>
+        <AlternateBriefs book={book} id={id} change={change} />
       </Block>
       <ScheduleJob book={book} edit={edit} id={id} addToDay={addToDay} />
+      <Block title="Other people">
+        <Contacts book={book} id={id} edit={edit} />
+      </Block>
       {m.plan !== undefined && (
         <Block title="Passenger activity">
           <div className="bw-pair">
@@ -591,43 +501,53 @@ export function MissionDetails({ book, selected, edit, create }: Tools) {
           )}
         </Block>
       )}
-      <Block
-        title="Dialogue"
-        action={
-          <button className="bw-add" onClick={() => create({ section: 'scenes', person: m.client, mission: id })}>
-            <BookOpen size={15} />
-            New scene
-          </button>
-        }
-      >
-        <p className="bw-hint">
-          New jobs come with starter lines. Edit them here or pick a conversation you’ve written.
-        </p>
-        {(['before', 'after'] as const).map((part) => (
-          <div className="bw-jump" key={part}>
-            <Pick
-              label={part === 'before' ? 'Before payment' : 'After payment'}
-              options={scenes}
-              value={m[part]}
-              set={(v) => change({ [part]: v })}
-            />
-            <LinkTo section="scenes" id={m[part]}>
-              Edit
-            </LinkTo>
+    </>
+  )
+}
+
+function AlternateBriefs({ book, id, change }: {
+  book: Story
+  id: string
+  change: (patch: Partial<Mission>) => void
+}) {
+  const mission = book.missions[id]
+  const briefs = mission.briefs ?? []
+  const jobs = Object.keys(book.missions).filter(key => key !== id)
+  const options = Object.fromEntries(jobs.map(key => [key, book.missions[key].title]))
+  const first = jobs.find(key => !briefs.some(b => b.after === key))
+  const set = (next: typeof briefs) => change({ briefs: next.length ? next : undefined })
+  return (
+    <>
+      {briefs.map((b, i) => {
+        const update = (patch: Partial<typeof b>) => set(briefs.map((v, j) => i === j ? { ...v, ...patch } : v))
+        return (
+          <div className="bw-ticket" key={i}>
+            <div className="bw-heading">
+              <b>Alternate brief {i + 1}</b>
+              <Order name={'Alternate brief ' + (i + 1)} index={i} total={briefs.length}
+                move={by => {
+                  const next = [...briefs]
+                  move(next, i, by)
+                  set(next)
+                }}
+                remove={() => set(briefs.filter((_, j) => i !== j))} />
+            </div>
+            <Pick label="After completing" value={b.after} options={options} set={after => update({ after })} />
+            <label className="bw-choice">
+              <input type="checkbox" checked={!!b.visit} onChange={e => update({ visit: e.target.checked || undefined })} />
+              {' '}Also require a visit to {names[book.missions[b.after]?.client]} after that job
+            </label>
+            <Field label={'Alternate brief ' + (i + 1)} rows={3} limit={360} value={b.request} set={request => update({ request })} />
           </div>
-        ))}
-      </Block>
-      <Block
-        title="Callbacks"
-        action={
-          <button className="bw-add" onClick={() => create({ section: 'events', mission: id })}>
-            <Plus size={15} />
-            New callback
-          </button>
-        }
-      >
-        <EventIndex book={book} events={relatedEvents(book, id)} />
-      </Block>
+        )
+      })}
+      {briefs.length > 1 && <p className="bw-hint">If more than one brief applies, dispatch uses the last one.</p>}
+      {first && (
+        <button className="bw-add" onClick={() => set([...briefs, { after: first, request: brief(mission) }])}>
+          <Plus size={15} />
+          Add alternate brief
+        </button>
+      )}
     </>
   )
 }

@@ -18,7 +18,8 @@ export function missionFocus() {
     }
     const id = subject?.profile?.id
     if (subject && id && f.time - last < 0.18 &&
-        (f.conversation?.id === id || f.rider?.person === subject || f.carry?.person === subject ||
+        (f.conversation?.id === id || (f.day?.invitation && f.day.invitation.id === f.day.jobs[f.day.selected]?.id) ||
+          f.riders.some(r => r.person === subject) || f.carry?.person === subject ||
           f.day?.jobs.some(j => j.rescue?.id === id && j.rescue.stage !== 'search'))) {
       return { subject, opacity: 1 - ease((f.time - last) / 0.18) }
     }

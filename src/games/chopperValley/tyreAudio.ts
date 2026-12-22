@@ -57,7 +57,8 @@ export function tyreSounds(ctx: BaseAudioContext, output: AudioNode) {
     squeal.gain.setTargetAtTime(asphalt ? 0.075 * skid * tread : 0, t, 0.032)
     const flutter = 0.037 * Math.sin(23 * t) + 0.022 * Math.sin(39 * t)
     squeal.pitch.setTargetAtTime(0.73 + 0.13 * tread + (0.31 + flutter) * skid, t, 0.055)
-    gravel.gain.setTargetAtTime(loose * tread * (0.2 + 0.1 * d.power + 0.18 * skid), t, 0.044)
-    gravel.pitch.setTargetAtTime(0.52 + 0.61 * tread + 0.2 * skid, t, 0.07)
+    const spin = asphalt || d.deck || d.depth ? 0 : Math.min(1, Math.abs(d.wheelSlip) / 7)
+    gravel.gain.setTargetAtTime(loose * tread * (0.2 + 0.1 * d.power + 0.18 * skid) + .093 * spin, t, 0.044)
+    gravel.pitch.setTargetAtTime(0.52 + 0.61 * Math.max(tread, .7 * spin) + 0.2 * skid, t, 0.07)
   }
 }

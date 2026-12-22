@@ -1,3 +1,4 @@
+import { greetingSounds } from './voices.ts'
 import { pilotSounds } from './pilotAudio.ts'
 import { idleCollectiveRaised } from './engine.ts'
 import { motors } from './motor.ts'
@@ -246,6 +247,7 @@ export function flightMix(ctx: BaseAudioContext, blades = 4) {
   let called: number | undefined, heard: number | undefined
   let callingPepper = false
   const pilot = pilotSounds(ctx, master)
+  const greet = greetingSounds(ctx, master)
   const pump = ctx.createOscillator(), motorLevel = channel()
   pump.type = 'triangle'
   pump.connect(motorLevel)
@@ -265,6 +267,7 @@ export function flightMix(ctx: BaseAudioContext, blades = 4) {
       sounding = warning
     }
     pilot(f, active, t)
+    greet(f, active, t)
     const call = !!f.pepper?.ride?.call
     if (call && !callingPepper && live && active && f === previous) {
       whistle(t, 1580, .016, .176, 0)

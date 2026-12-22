@@ -914,7 +914,7 @@ export function activity(m: Mesh, f: Flight, wind: number, view?: View, roomsOnl
       index,
       rest?.id === person.profile.id && person.injury ? restingPose(person.injury, f.time - rest.resting!) :
       (f.day && partnerPose(m,person)) || workingPose(person, f.time,
-        f.conversation?.id === person.profile.id ? f.conversation.spoken : undefined),
+        f.conversation?.id === person.profile.id ? f.conversation : undefined),
       person.outfit,
       undefined,
       person.injury,

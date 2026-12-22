@@ -8,7 +8,10 @@ import { flightNear, inverseFocal, visibleRay } from './visibility.ts'
 
 // Vertex indices, like drawArrays. A model can have parts in different
 // buffers (for example, a parked body and its animated doors).
-export type Part = { key: object; mask: number; first: number; end: number; facade?: object }
+export type Part = {
+  key: object; first: number; end: number; facade?: object
+  vehicle?: { x: number; y: number; z: number; length: number }
+}
 
 // A door opening or shutting swaps the whole mesh. Keep a stable fade
 // for each side of this address across both meshes and streamed tiles.
@@ -19,7 +22,7 @@ export function overhangPart(facade: object, side: OverhangSide, from: number, t
     keys = { front: {}, rear: {} }
     covers.set(facade, keys)
   }
-  return { key: keys[side], facade, first: from / 5, end: to / 5, mask: 0 }
+  return { key: keys[side], facade, first: from / 5, end: to / 5 }
 }
 
 type Ray = { x: number; y: number; z: number; dx: number; dy: number; dz: number; limit: number }
@@ -61,17 +64,17 @@ export function staticParts({ data, parts = [], facades, overhangs }: Tile, offs
   facades?.forEach(([first, end], key) => {
     for (const { from, to, side } of overhangs ?? []) {
       if (from < first * 5 || to > end * 5) continue
-      if (first < from / 5) sorted.push({ first, end: from / 5, key, mask: 0 })
+      if (first < from / 5) sorted.push({ first, end: from / 5, key })
       sorted.push(overhangPart(key, side, from, to))
       first = to / 5
     }
-    if (first < end) sorted.push({ first, end, key, mask: 0 })
+    if (first < end) sorted.push({ first, end, key })
   })
   sorted.push(...parts)
   sorted.sort((a, b) => a.first - b.first || b.end - a.end)
   const result = []
   let last = 0
-  for (const { first, end, key, mask, facade } of sorted) {
+  for (const { first, end, key, facade } of sorted) {
     if (first < last || end <= first || end * 5 > data.length) continue
     last = end
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity
@@ -86,7 +89,7 @@ export function staticParts({ data, parts = [], facades, overhangs }: Tile, offs
       z1 = Math.max(z1, z)
     }
     result.push({
-      first: first + offset, end: end + offset, key, mask, facade, xyz,
+      first: first + offset, end: end + offset, key, facade, xyz,
       cliff: data[first * 5 + 4] === 14,
       x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (z0 + z1) / 2,
       radius: Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2,
@@ -260,16 +263,19 @@ export function foreground() {
       near.set(part.key, Math.max(near.get(part.key) ?? 0, Math.min(1, (6 - t) / 2.6)))
     }
   }
-  function scan(parts: StaticPart[], displaced: number) {
+  function scan(parts: StaticPart[]) {
     if (!rays.length) return
     for (const part of parts) {
-      if (displaced & part.mask) continue
       if (!crosses(rays[0], part.x, part.y, part.z, part.radius + 1.5)) continue
       check(part.key, r => hit(r, part.xyz, 3, 0, part.end - part.first))
     }
   }
   function moving(part: Part, vertices: Float32Array) {
     if (!rays.length || covered.has(part.key)) return
+    // The sightlines are close together. Reject the whole vehicle before
+    // testing its wheel wells, cabin and load against each ray.
+    const v = part.vehicle
+    if (v && !crosses(rays[0], v.x, v.y, v.z + 1, v.length * .5 + 3)) return
     check(part.key, r => hit(r, vertices, 5, part.first, part.end))
   }
   function tree(t: Tree, mesh: Float32Array, v: View, f: Flight) {

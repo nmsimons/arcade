@@ -356,14 +356,13 @@
 .valley-flight-log {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  margin-top: auto;
   padding-top: calc(var(--gap) - 3px);
   border-top: 1px dashed #c7c0a6;
 }
 
 .valley-flight-log > div + div {
   border-left: 1px solid var(--seam);
-  padding-left: var(--pad);
+  padding-left: 12px;
 }
 
 .valley-flight-log b {
@@ -374,7 +373,7 @@
 }
 
 .valley-flight-log b + span {
-  font-size: 13px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -558,7 +557,6 @@
 
 .valley-book .valley-net {
   align-items: center;
-  margin-top: auto;
   border-radius: 7px;
   background: #133e36;
   color: #fffae9;

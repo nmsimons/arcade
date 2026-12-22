@@ -2,10 +2,41 @@ import type { Flight, Point } from './flight.ts'
 import type { LiveMesh, Mesh } from './geometry.ts'
 import type { BoardingPose } from './crew.ts'
 import { roadFrame } from './roadFrame.ts'
-import { slideOffset, slideTravel } from './doors.ts'
+import { suv } from './motorPool.ts'
+import { hingeGrip, slideOffset, slideTravel } from './doors.ts'
 import { panels } from './forms.ts'
 import { ease } from './gait.ts'
-import { liftedAt, stowedAt, bagAction, sliderOpen, tailgateOpen, tailgate, throughDoor, transferDuration, parcels, type Parcel } from './supplies.ts'
+import { liftedAt, stowedAt, bagAction, sliderOpen, cargoOpening, tailgate, throughDoor, transferDuration, parcels, type Parcel } from './supplies.ts'
+
+function cargoGrip(f: Flight, open: number, hand: number): Point {
+  const p = f.pilot, c = Math.cos(p.yaw), s = Math.sin(p.yaw)
+  const [across, back] = hand > 0
+    ? hingeGrip(suv.tailHinge, 2.148, suv.tailHandle, 2.2, open)
+    : hingeGrip(-suv.tailHinge, 2.148, -.297, 2.18, -open)
+  const [x, y, z] = roadFrame(f.truck).place([-back, across, hand > 0 ? .748 : 1.029])
+  return [(x - p.x) * c + (y - p.y) * s, (y - p.y) * c - (x - p.x) * s, z - p.z]
+}
+
+// The right glove works the latch under the spare. The other catches
+// the free edge of the small door as the two leaves swing apart.
+export function tendCargoPose(f: Flight, pose: BoardingPose) {
+  const t = f.truck.cargoHandle?.time
+  if (!t) return
+  const weight = ease(t / .224) * ease((.96 - t) / .232)
+  const open = cargoOpening(f)
+  // The spare describes a wide arc. Lead with the left shoulder, sit
+  // back on the heels as it passes and let the heavy door finish the turn.
+  const clear = ease(open / .68)
+  pose.duck += (.83 - .653 * clear) * weight
+  pose.hipX = (.143 - .237 * clear) * weight
+  pose.hips = (pose.gait?.height ?? .97) - (.181 - .096 * clear) * weight
+  pose.shift = -.048 * weight
+  pose.look = -.39 * weight
+  pose.twist = (.076 - .391 * clear) * weight
+  pose.elbowDown = .78
+  pose.gripWeight = side => weight * (side > 0 ? 1 - ease((open - .72) / .28) : 1)
+  pose.hand = side => cargoGrip(f, open, side)
+}
 
 // Two reinforced end grips, a rubber base and a white first-aid mark.
 export function bagModel(MeshType: new () => Mesh, freight?: Parcel) {
@@ -57,7 +88,9 @@ export function bagModel(MeshType: new () => Mesh, freight?: Parcel) {
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 
 type Transfer = NonNullable<Flight['kit']['transfer']>
-const cabinX = -0.86
+// The centre passage between the front seats stays clear of all six
+// boots on the rear bench, even with the wide relay case aboard.
+const cabinX = .035
 
 const onWayIn = (t: Transfer) => t.action === 'load' || t.action === 'pack' || t.action === 'pick'
 const motionTime = (t: Transfer) => (onWayIn(t) ? t.time : transferDuration(t) - t.time)
@@ -117,7 +150,7 @@ function stow(
   const puller = gate || time < 0.93 ? side : -side
   const withdraw = r(stowedAt, gate ? 1.384 : 1.478)
   const grip = 1 - r(gate ? 1.32 : 1.477, gate ? 1.584 : 1.823)
-  const latch = gate ? tailgateOpen(f.kit) : sliderOpen(f.kit)
+  const latch = gate ? cargoOpening(f) : sliderOpen(f.kit)
   pose.duck += low * 0.42 + brace * (gate ? 0.278 : 0.245) + reach * (gate ? 0.883 : 1.651)
   pose.hipX =
     0.267 * low +
@@ -160,7 +193,7 @@ function stow(
       }
     }
     pose.kneeOut = 1.59 * step
-    pose.shift = (pose.shift ?? pose.gait?.shift ?? 0) + side * 0.161 * trailing
+    pose.shift = (pose.shift ?? pose.gait?.shift ?? 0) + side * 0.286 * trailing
     pose.roll = -0.147 * side * trailing
   }
   pose.gripWeight = (d) =>
@@ -183,17 +216,7 @@ function stow(
       ]
     let handle: Point
     if (gate) {
-      const angle = (latch * Math.PI) / 2,
-        cos = Math.cos(angle),
-        sin = Math.sin(angle)
-      const rim = 0.224 + 0.166 * ease(latch / 0.57)
-      const clear = 0.098 - 0.074 * ease((latch - 0.36) / 0.46)
-      const [u, v, h] = roadFrame(f.truck).place([
-        -2.114 - rim * sin - clear * cos,
-        0.145 + 0.146 * latch,
-        1.069 + rim * cos - clear * sin,
-      ])
-      handle = [(u - p.x) * c + (v - p.y) * s, (v - p.y) * c - (u - p.x) * s, h - p.z]
+      handle = cargoGrip(f, latch, 1)
     } else {
       const back = slideTravel(latch)
       handle = [
@@ -227,7 +250,7 @@ export function bagPose(f: Flight, pose?: BoardingPose) {
   }
   const d = f.truck
   const bed = () => {
-    const [x, y, z] = roadFrame(d).place([-1.72, 0, 1.094])
+    const [x, y, z] = roadFrame(d).place([-1.72, 0, suv.loadHeight])
     return { x, y, z, yaw: Math.atan2(d.s, d.c) }
   }
   if (bag.place === 'truck' && !t?.time) return bed()

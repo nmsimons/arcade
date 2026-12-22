@@ -240,7 +240,7 @@ test('a late customer keeps the shopkeeper at the till, then walks to the climbi
   advance(f, 32)
   assert.equal(gap(doug, window), 0)
   assert.equal(martin.trip.company, 'waiting')
-  converse(f, { ...neutral(), talk: 'leave' }, false)
+  converse(f, neutral(), true)
   let prev = { ...window },
     door = false,
     sale = false

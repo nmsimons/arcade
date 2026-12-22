@@ -382,7 +382,7 @@ function besideDoor(f, road, side = -1) {
 function guest(f, truck) {
   const a = f.staff.find((a) => a.profile.id === 'bo')
   f.staff = f.staff.filter((q) => q !== a)
-  f.rider = { person: a, truck, side: 1, mode: 'riding', clock: 0, path: [], wait: 0, ground: 0 }
+  f.rider = { person: a, truck, front: truck, side: 1, mode: 'riding', clock: 0, path: [], wait: 0, ground: 0 }
 }
 
 test('a ball in hand drops, bounces, and comes aboard and back out in Pepper’s mouth', () => {
@@ -871,7 +871,7 @@ test('the pilot holds the shared door for a late arrival even with the rotor run
   assert.ok(!f.grounded && f.z > 0.6)
 })
 
-test('Pepper rides between the pilot and a pickup fare, or up front with a rear cabin fare', () => {
+test('Pepper rides between the pilot and a front seat SUV fare, or up front with a rear cabin fare', () => {
   for (const road of [true, false]) {
     const game = shift()
     besideDoor(game.f, road)

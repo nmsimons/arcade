@@ -2,6 +2,7 @@ import { local } from './buildings/axes.ts'
 import { landing, walkAt } from './buildings/walking.ts'
 import { localPoint, roomWalk, trail, visit, type Point } from './errands.ts'
 import type { Flight } from './flight.ts'
+import { onVillageRoad } from './townPaving.ts'
 import { waterLevel } from './lake.ts'
 import { deckHeight, nearbyTrees, walkingHeight } from './valley.ts'
 import { walkingRoutes } from './walkways.ts'
@@ -47,7 +48,7 @@ type Entrance = { node: Node; turn?: Point }
 const links = new WeakMap<Point, Entrance>()
 // The final few metres from a path to a veranda or a parked helicopter
 // must also be clear. Never cut straight across a building or the water.
-export function openWalk(a: Point, b: Point, parking?: Flight['parking']) {
+export function openWalk(a: Point, b: Point, parking?: Flight['parking'], avoidRoad = false) {
   const n = Math.ceil(separation(a, b) / 0.22)
   let z = a.z
   for (let i = 1; i <= n; i++) {
@@ -56,6 +57,7 @@ export function openWalk(a: Point, b: Point, parking?: Flight['parking']) {
     const h = walkingHeight(x, y, z, parking, 0.27)
     // A zero deck means no obstacle, even below the airfield datum.
     if (
+      (avoidRoad && onVillageRoad(x, y)) ||
       Math.abs(h - z) > 0.31 ||
       h <= waterLevel(x) + 0.02 ||
       deckHeight(x, y, 0.32, true, parking) > Math.max(0, h + 0.29) ||
@@ -91,7 +93,7 @@ function join(p: Point) {
         }
       }
   }
-  if (!node) throw Error('No path to ' + p.x + ', ' + p.y)
+  if (!node) return
   const link = { node, turn }
   links.set(p, link)
   return link
@@ -125,24 +127,86 @@ function between(start: Node, end: Node) {
   for (let node: Node | undefined = end; node; node = previous.get(node)) path.push(node.point)
   return path.reverse()
 }
-function outdoors(a: Point, b: Point) {
-  if (separation(a, b) < 10 && openWalk(a, b)) return []
+// Use the surveyed walk for long journeys. Within a yard, take the
+// longest clear stride towards the destination instead of walking back
+// to a junction just to turn around. Preserve each side of a crossing,
+// every ladder and the points that lead through a building.
+function acrossYard(a: Point, b: Point) {
+  return Math.abs(a.z - b.z) < .55 && separation(a, b) <= 26 && openWalk(a, b, undefined, true)
+}
+
+function simplify(path: Point[]) {
+  const walk: Point[] = []
+  let start = 0
+  while (start < path.length - 1) {
+    const a = path[start]
+    let last = start + 1
+    for (let i = last; i < path.length - 1; i++) {
+      const p = path[i]
+      if (p.crossing || p.climb || p.lot || p.cab || separation(a, p) > 28) break
+      last = i + 1
+    }
+    while (last > start + 1 && !acrossYard(a, path[last])) last--
+    if (last < path.length - 1) walk.push(path[last])
+    start = last
+  }
+  return walk
+}
+
+// A vehicle can park off the surveyed network. Offer its passenger
+// the same bends around buildings as a regular walk, when reachable.
+export function outdoorBends(a: Point, b: Point) {
+  if (acrossYard(a, b)) return []
   const start = join(a),
     end = join(b)
+  if (!start || !end) return
   const path = between(start.node, end.node)
   if (start.turn) path.unshift(start.turn)
   if (end.turn) path.push(end.turn)
-  // Keep the important points (a kerb, stair, ladder, or door) even
-  // when a traveller starts partway along a segment of the path.
-  const skip = (p: Point, via: Point, next: Point) =>
-    !via.lot &&
-    !via.climb &&
-    !via.crossing &&
-    (separation(p, via) < 0.06 ||
-      (next && !next.climb && separation(p, next) < separation(via, next) && openWalk(p, next)))
-  if (path.length && skip(a, path[0], path[1])) path.shift()
-  if (path.length && skip(b, path.at(-1)!, path.at(-2)!)) path.pop()
-  return path
+  return simplify([a, ...path, b])
+}
+
+// Round ordinary walking corners before the journey starts. Each bend
+// stays on the same floor, leaves the adjoining straights tangent and
+// falls back to the surveyed turn where there isn't enough elbow room.
+export function roundTurns(path: Point[]) {
+  if (path.length < 3) return path
+  const result = [path[0]]
+  for (let i = 1; i < path.length - 1; i++) {
+    const a = path[i - 1], b = path[i], c = path[i + 1]
+    const bend = turn(a, b, c)
+    if (bend) result.push(...bend)
+    else result.push(b)
+  }
+  result.push(path[path.length - 1])
+  return result
+}
+
+function turn(a: Point, b: Point, c: Point) {
+  if (b.action || b.wait || b.chair || [a, b, c].some(p =>
+    p.stairs !== undefined || p.cab || p.climb || p.crossing || p.lot !== b.lot || p.level !== b.level
+  )) return
+  const dx = a.x - b.x, dy = a.y - b.y, ex = c.x - b.x, ey = c.y - b.y
+  const entry = Math.hypot(dx, dy), exit = Math.hypot(ex, ey)
+  const radius = Math.min(entry * .43, exit * .43, b.lot ? .72 : 1.75)
+  if (radius < .22 || (dx * ex + dy * ey) / (entry * exit) < -.94) return
+  const lot = b.lot, floor = lot && walkAt(lot)(b.level ?? 0)
+  for (const reach of [radius, radius * .42]) {
+    const bend: Point[] = []
+    for (let i = 0; i <= 4; i++) {
+      const t = i / 4
+      const u = (1 - t) ** 2 * reach / entry, v = t * t * reach / exit
+      const x = b.x + dx * u + ex * v, y = b.y + dy * u + ey * v
+      const p = lot ? localPoint(lot, b.level ?? 0, local(lot, x, y)) : trail(x, y, b.z)
+      const prev = bend.at(-1)
+      if (lot && floor) {
+        const here = local(lot, x, y)
+        if (!floor.clear(here) || (prev && !floor.direct(local(lot, prev.x, prev.y), here))) break
+      } else if (prev && !acrossYard(prev, p)) break
+      bend.push(p)
+    }
+    if (bend.length === 5) return bend
+  }
 }
 
 const entries = new WeakMap<Point, Point[]>()
@@ -173,5 +237,7 @@ export function commute(from: Point, to: Point): Point[] {
   if (from.lot && from.lot === to.lot) return indoors(from, to)
   const a = entrance(from),
     b = entrance(to)
-  return [...a.slice().reverse(), ...outdoors(a[0], b[0]), ...b]
+  const bends = outdoorBends(a[0], b[0])
+  if (!bends) throw Error('No path from ' + from.x + ', ' + from.y + ' to ' + to.x + ', ' + to.y)
+  return [...a.slice().reverse(), ...bends, ...b]
 }

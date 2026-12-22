@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { CalendarDays, ChevronLeft, ChevronRight, MessageCircle, Plus, Radio, Search, X } from 'lucide-react'
+import { CalendarDays, ChevronLeft, ChevronRight, Plus, Radio, Search, X } from 'lucide-react'
 import { Stops, Visit } from './Stops'
 import { shortPlan } from './stopPlan'
 import { money } from '../daybook'
 import { jobSites } from '../jobs'
-import { Block, Field, IconButton, LinkTo, Pick, type Tools } from './controls'
+import { Block, Field, IconButton, LinkTo, type Tools } from './controls'
 import { names, pad, profiles, route } from './library'
 import { callFor, describeCall, earliestPeriod, partIn } from './planning'
 import { dayQuote } from './rates'
@@ -23,21 +23,16 @@ function crossings(book: Story, id: string) {
 }
 type Crossings = ReturnType<typeof crossings>[number]
 
-function PersonalPlan({ tools, person, n, work }: { tools: Tools; person: string; n: number; work: Crossings }) {
+function PersonalPlan({ tools, person, n }: { tools: Tools; person: string; n: number }) {
   const { book, edit, create } = tools
   const plan = book.days[n - 1].lives?.[person]
-  const scenes = Object.fromEntries(
-    Object.entries(book.scenes)
-      .filter(([, s]) => s.person === person)
-      .map(([k, s]) => [k, s.title]),
-  )
   function change(part: Period, patch: Partial<PeriodPlan>) {
     edit((b) => {
       const day = b.days[n - 1]
       day.lives ??= {}
       const draft: PersonalDay = (day.lives[person] ??= {})
       const moment = Object.assign((draft[part] ??= { note: '' }), patch)
-      if (!moment.scene && !moment.note && !moment.steps) delete draft[part]
+      if (!moment.note && !moment.steps) delete draft[part]
       if (!Object.keys(draft).length) delete day.lives[person]
       if (!Object.keys(day.lives).length) delete day.lives
     })
@@ -58,7 +53,6 @@ function PersonalPlan({ tools, person, n, work }: { tools: Tools; person: string
       </p>
       {parts.map((part) => {
         const beat = plan?.[part]
-        const scene = beat?.scene
         return (
           <section className="bw-moment" data-part={part} key={part}>
             <div className="bw-heading">
@@ -77,33 +71,7 @@ function PersonalPlan({ tools, person, n, work }: { tools: Tools; person: string
               set={(note) => change(part, { note })}
             />
             <Stops book={book} n={n} id={person} part={part} set={steps=>change(part,{steps})}/>
-            <div className="bw-jump">
-              <Pick
-                compact
-                label={periods[part] + ' conversation'}
-                empty="Everyday dialogue"
-                options={scenes}
-                value={scene ?? ''}
-                set={(v) => change(part, { scene: v || undefined })}
-              />
-              {scene && (
-                <LinkTo section="scenes" id={scene}>
-                  Edit
-                </LinkTo>
-              )}
-              {!scene && (
-                <button
-                  className="bw-add"
-                  onClick={() => create({ section: 'scenes', person, day: n, period: part })}
-                >
-                  New scene
-                </button>
-              )}
-            </div>
-            <Visit book={book} id={person} n={n} part={part}/>
-            {part === 'afternoon' && scene && work.some((j) => book.missions[j.key].client === person) && (
-              <small>After accepting this person’s job, you’ll hear their mission dialogue.</small>
-            )}
+            <Visit book={book} id={person} n={n} part={part} />
           </section>
         )
       })}
@@ -128,7 +96,6 @@ function Moment({
   const plan = day.lives?.[who]
   const beat = part && plan?.[part]
   const story = part ? beat?.note : parts.map((p) => plan?.[p]?.note).find(Boolean)
-  const scene = part && beat?.scene && book.scenes[beat.scene]
   return (
     <>
       {work.map((j) => (
@@ -145,18 +112,8 @@ function Moment({
           <b>{story}</b>
         </span>
       )}
-      {scene && (
-        <span data-type="story">
-          <MessageCircle size={13} />
-          <b>{scene.title}</b>
-        </span>
-      )}
-      {!part && !story && plan && (Object.values(plan).some(p=>p?.steps) ?
-        <span data-type="story"><b>{Object.values(plan).find(p=>p?.steps)?.steps?.[0].action}</b></span> :
-        <span data-type="story">
-          <MessageCircle size={13} />
-          Conversation
-        </span>
+      {!part && !story && plan && (
+        <span data-type="story"><b>{Object.values(plan).find(p=>p?.steps?.length)?.steps?.[0].action}</b></span>
       )}
       {!part && !plan && !work.length && (
         <span className="bw-empty">
@@ -166,7 +123,7 @@ function Moment({
       {part && who!=='pilot' && (beat?.steps || !story) && (
         <span className="bw-ordinary">{shortPlan(book,n,who,part)}</span>
       )}
-      {part && who==='pilot' && !work.length && !story && !scene && (
+      {part && who==='pilot' && !work.length && !story && (
         <span className="bw-ordinary">
           {part === 'evening'
               ? 'Back to Riverside for the night'
@@ -441,7 +398,7 @@ export function Timeline({ tools, person, period }: { tools: Tools; person: stri
             </button>
           </div>
         ) : (
-          <PersonalPlan tools={tools} person={person} n={n} work={work} />
+          <PersonalPlan tools={tools} person={person} n={n} />
         )}
       </aside>
     </div>

@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { workingSession } from '../src/games/chopperValley/autosave.ts'
-import { storyState } from '../src/games/chopperValley/conversation.ts'
 import { bonus, checkBoard, settle } from '../src/games/chopperValley/daybook.ts'
 import { neutral } from '../src/games/chopperValley/flight.ts'
 import { booked, checkJobs, jobGoal, jobSite, jobVia, order, selectJob, waypoint } from '../src/games/chopperValley/jobs.ts'
@@ -32,7 +31,7 @@ test('every morning waits for the board, even beyond the usual radio delay', () 
     assert.equal(f.day.transmission, undefined)
     assert.equal(f.day.radioAt, undefined)
     assert.ok(f.day.jobs.every(job => job.offer && !job.rescue))
-    assert.deepEqual(storyState(f).jobs, [])
+    assert.ok(f.day.jobs.every(j => j.offer))
     assert.equal(f.cargo, null)
     assert.equal(jobSite(f), -1)
     assert.equal(waypoint(f), undefined)
@@ -51,8 +50,8 @@ test('reading and dismissing an offer never starts its route, collection or scri
   assert.equal(waypoint(f), undefined)
   assert.equal(jobGoal(f), undefined)
   assert.ok(boardGoal(f))
-  assert.deepEqual(storyState(f).jobs, [])
-  assert.equal(storyState(f, true).jobs[0].id, 'relay')
+  assert.ok(f.day.jobs.every(j => j.offer))
+  assert.equal(f.day.jobs.find(j => j.offer === 'board').id, 'relay')
   Object.assign(f.pilot, { x: f.kit.x - 0.5, y: f.kit.y, z: f.kit.z })
   f.rooms.resume(f, 0)
   assert.equal(bagAction(f), undefined)
@@ -63,7 +62,7 @@ test('reading and dismissing an offer never starts its route, collection or scri
   assert.equal(bagAction(f), 'pick')
   const saved = load().flight
   assert.equal(saved.day.selected, 0)
-  assert.equal(storyState(saved).jobs[0].phase, 'waiting')
+  assert.ok(saved.kit.shelf && saved.kit.place === 'ground')
   assert.equal(jobSite(saved), 0)
 })
 
@@ -131,7 +130,7 @@ test('a timed dispatch call persists, leaves the current job alone and starts on
   assert.equal(f.day.jobs[1].offer, 'radio')
   assert.equal(f.day.jobs[1].rescue, undefined)
   assert.equal(f.staff.find(p => p.profile.id === 'lucia').injury, undefined)
-  assert.equal(storyState(f).jobs.length, 1)
+  assert.equal(f.day.jobs.filter(j => !j.offer).length, 1)
   called.board('open')
   assert.equal(f.day.radioAt, undefined)
   assert.ok(called.board(1))

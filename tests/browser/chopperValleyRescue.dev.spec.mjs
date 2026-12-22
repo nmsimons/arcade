@@ -1,4 +1,3 @@
-import { book } from './helpers/blackwood.mjs'
 import { test, expect } from './helpers/test.mjs'
 import { advanceFlight, installFlightClock, pauseFlight } from './helpers/chopperValley.mjs'
 
@@ -46,7 +45,7 @@ for (const [name, day, title, person, injury, path] of [
   ['arm', 2, 'The last cast', 'Lucia Solis', 'right arm', [[626, 56], [627.6, 9], [628, -5.2]]],
   ['head', 12, 'A quiet ride', 'Sylvie Marin', 'head', [[-1276, 236], [-1263.7, 245.5]]],
 ]) {
-  test(`${title} shows both jobs, then offers talk and rescue at the patient`, async ({page}, info) => {
+  test(`${title} shows both jobs, then offers direct help at the patient`, async ({page}, info) => {
     const {stick, hud, read} = await practise(page, name)
     await expect(hud).toHaveAttribute('data-day', String(day))
     await page.keyboard.press('j')
@@ -79,11 +78,10 @@ for (const [name, day, title, person, injury, path] of [
     await expect(page.locator('.valley-task')).toContainText(name === 'arm' ? 'Right arm injury' : 'Head injury')
     await expect(tip).toContainText('X / □  ' + lead)
     await expect(tip).toContainText('RT / R2  Carry ' + person.split(' ')[0])
-    await expect(tip).toContainText('D-pad →  Talk')
+    await expect(tip).not.toContainText('Greet')
     if (process.env.CHOPPER_VALLEY_REVIEW) await page.screenshot({path:info.outputPath(name+'-rescue.png')})
     await stick(0,0,220,15)
-    await expect(page.getByRole('region', {name:'Talking to '+person})).toBeVisible()
-    await stick(0,0,160,1)
+    await expect(hud).toHaveAttribute('data-greeting','')
     await stick(0,0,200,2)
     await expect(page.locator('.valley-task')).toContainText(person.split(' ')[0]+' found')
     await stick(0,0,240)
@@ -246,16 +244,16 @@ test('at Robin’s ledge A jumps, X rigs the rescue and the stick brakes both li
   expect(await page.evaluate((k) => localStorage.getItem(k), slot)).toBe('the regular save')
 })
 
-test('X invites Doug into the pickup and leaves the working save alone', async ({ page }) => {
+test('X invites Doug into the SUV and leaves the working save alone', async ({ page }) => {
   const { stick, hud } = await practise(page, 'pickup')
   await expect(hud).toHaveAttribute('data-day', '2')
-  await expect(page.locator('.chopper-valley-tip')).toContainText('X / □  Invite into pickup')
+  await expect(page.locator('.chopper-valley-tip')).toContainText('X / □  Invite into SUV')
   await stick(0, 0, 180, 0)
   await expect(hud).toHaveAttribute('data-motion', 'air')
   await stick(0, 0, 1120)
   await stick(0, 0, 180, 2)
   await stick(0, 0, 11500)
-  await expect(page.locator('.valley-task')).toContainText('Doug is in the pickup')
+  await expect(page.locator('.valley-task')).toContainText('Doug is in the SUV')
   await expect(hud).toHaveAttribute('data-cash', '42000')
   expect(await page.evaluate(key => localStorage.getItem(key), slot)).toBe('the regular save')
 })
@@ -274,31 +272,17 @@ test('X opens the bedside ledger and A never turns in', async ({page}) => {
   await expect(hud).toHaveAttribute('data-day','7')
 })
 
-test('Doug can tell a story before boarding without taking over X or A', async ({page}, info) => {
+test('the highlighted rider has one action and no alternate greeting button', async ({page}) => {
   const {stick, hud} = await practise(page, 'pickup')
   const tip = page.locator('.chopper-valley-tip')
-  const talk = page.getByRole('region', {name:'Talking to Doug North'})
-  await expect(tip).toContainText('D-pad →  Talk')
-  await stick(0,0,430,15)
-  const scene = book.scenes[book.missions.crag.before]
-  const topic = scene.choices.at(-1)
-  await expect(talk).toContainText(scene.opening)
-  if (process.env.CHOPPER_VALLEY_REVIEW) await page.screenshot({path:info.outputPath('doug.png')})
-  await stick(0,0,83)
-  await stick(0,0,340,14)
-  await expect(talk.locator('[aria-current=true]')).toContainText(topic.prompt)
-  await stick(0,0,710,2)
-  await expect(talk).toContainText(topic.answer)
-  if (process.env.CHOPPER_VALLEY_REVIEW) await page.screenshot({path:info.outputPath('story.png')})
-  await stick(0,0,310,1)
-  await expect(talk).toHaveCount(0)
-  await expect(tip).toContainText('Invite into pickup')
-  await stick(0,0,90)
+  await expect(tip).toContainText('Invite into SUV')
+  await expect(tip).not.toContainText(/Greet|D-pad →/)
   await stick(0,0,145,15)
-  await expect(talk).toContainText(topic.recall)
-  await stick(0,0,153,0)
-  await expect(hud).toHaveAttribute('data-motion','air')
-  await expect(talk).toHaveCount(0)
-  await stick(0,0,1320)
-  await expect(tip).toContainText('Invite into pickup')
+  await page.keyboard.press('t')
+  await stick(0,0,194)
+  await expect(hud).toHaveAttribute('data-greeting','')
+  await expect(tip).toContainText('Invite into SUV')
+  await stick(0,0,220,2)
+  await expect(page.locator('.valley-task')).toContainText(/passenger doors|right (?:rear |front )?door|boarding/)
+  await expect(hud).toHaveAttribute('data-greeting','')
 })

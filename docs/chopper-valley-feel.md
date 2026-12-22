@@ -62,7 +62,7 @@ A good surface tells you what you can do next. You should be able to pick a land
 | --- | --- | --- |
 | Flying | Coupled flight, changing load and wind, landings, impacts and recovery | Decisions about the approach that carry through to the work on the ground |
 | The pilot | One pilot rig from seat to ground, boarding from either side, analogue walk and run, planted feet, camera orbit and follow | Natural movement through turns, stops and changes of scale. Check hand, boot and seat contact on uneven landings |
-| Travel | Drive and park the Riverside pickup, load its bed, brake for staff and meet traffic on the bridge | Additional vehicles, natural seat contact in the cab and longer routes with people aboard |
+| Travel | Drive and park the Riverside SUV, load the cargo compartment, brake for staff and meet traffic on the bridge | Additional vehicles, natural seat contact in the cab and longer routes with people aboard |
 | Environment | A shared terrain survey, broad ground shading, instanced trees, water, shadows and wash | Close surfaces, convincing edges and stable visibility as the camera changes scale |
 | Buildings | Live entry and stairs in Wattle, with crew visiting the hangar and cabins. All 36 models have furnished [walkthroughs](chopper-valley-buildings.md#walk-through-a-building) | Smooth the roof reveal, extend crew trips through town and check meetings in tight corridors. |
 | Helping | The pilot can carry, stow, fly and deliver one medical bag. Passengers board and wildlife reacts | Persistent people you can help, suspended loads, firefighting and deliberate herding |
@@ -98,6 +98,8 @@ Take a bag from a room, set it down, carry it to a utility truck, drive, park, u
 
 Follow the bag with your eyes and feel when its weight passes from hand to vehicle. Follow a passenger the same way, including their approach, step, seat, ride and exit. Use one consistent interaction for the obvious nearby action, make its target clear and let the player change their mind before committing. Try every transition on keyboard and pad, including pause and reconnect.
 
+You should be able to pick out the pilot’s orange SUV across the car park. Only it has wide tyres and cream three-slot wheels, including the spare. Give each neighbour’s vehicle its own stance and put something in the tray or on the rack that tells you where they work or why they came here. Keep the silhouette, load and tyre contact when you pull back to flying height. Up close, look through both windows, check that boots meet the floor and follow a hand from the door to the wheel.
+
 ### 4. Prove the working tools in free play
 
 Test one person who can signal, accept help and travel to safety. Try a suspended load that catches, swings and settles. Dip a bucket and see water affect a fire. Learn to move a small herd with the aircraft. These are tests of motion, control, feedback and cause and effect. Keep each independently repeatable. The test is whether players can see what happened, recover from a mistake and enjoy trying again.
@@ -111,7 +113,7 @@ Test one person who can signal, accept help and travel to safety. Try a suspende
 - Prepare a room before the player crosses the sill. Draw only what the camera can see. Keep people and objects in their proper places even when their detailed models are hidden. Check the first visit for a hitch and repeated visits for memory growth.
 - Compare the same inputs, device, viewport and [art pixel setting](../src/games/chopperValley/resolution.ts) before and after each pass. Check standard and Retina displays. Record frame times including the slowest one percent, missed frames, draw calls, triangles and resolution changes. At 60 Hz a frame has about 16.7 ms. A drop in resolution can conceal a slowdown.
 
-The [benchmark](../scripts/benchmark-chopper-valley.mjs) covers twelve flight views, four walking views and a moving pickup. Its warm batch timings include GPU readback. The [real-time check](../scripts/review-chopper-valley.mjs) measures world draws during flight, boarding, camera movement and a trip through the hangar in the running app.
+The [benchmark](../scripts/benchmark-chopper-valley.mjs) covers twelve flight views, four walking views and a moving SUV. Its warm batch timings include GPU readback. The [real-time check](../scripts/review-chopper-valley.mjs) measures world draws during flight, boarding, camera movement and a trip through the hangar in the running app.
 
 **Initial comparison.** On an Apple M5 Pro at 1140 × 680 with a 570 × 340 world buffer, a temporary extension of that benchmark measured 0.86 ms per frame in the high view above, 0.49 ms in the hover, 0.63 ms by the bridge and 0.73 ms beside the shop. These are medians from five warm batches of twelve renders with traffic and wildlife active. The two ground views used a stationary pilot. These samples establish a rendering reference only. See the [current pass](chopper-valley-review.md#current-pass) for later measurements.
 

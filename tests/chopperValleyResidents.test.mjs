@@ -60,7 +60,7 @@ test('Blackwood has one small hospital sharing the painted H at Riverside Landin
     }
   }
   assert.deepEqual(marked,['Riverside'])
-  assert.deepEqual(corners,['Fire lookout','Town green','Dam works','Lake shore','Freight depot','South cove'])
+  assert.deepEqual(corners,['Fire lookout','Town green','Dam works','Lake shore','Freight depot','South cove','Spruce hollow','Fox ridge'])
   assert.equal(pads.filter(p=>p.surface==='roof').length,0)
 })
 

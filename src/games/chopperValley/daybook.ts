@@ -41,6 +41,7 @@ export const flightRecord = () => ({
   counts: { town: 0, road: 0, noise: 0, night: 0 },
   total: 0,
   lowTicks: 0,
+  homeTicks: undefined as Record<string, number> | undefined,
   lastComplaint: null as number | null,
   advisory: '',
 })
@@ -70,6 +71,8 @@ export type Day = {
   morning: Morning
   jobs: Booking[]
   selected: number
+  // A passenger can accept before the pilot has parked within walking range.
+  invitation?: { id: string; retry: number }
   radioAt?: number
   checkedIn?: number
   transmission?: string

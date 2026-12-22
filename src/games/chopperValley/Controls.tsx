@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ArrowLeft, Gamepad2, Keyboard } from 'lucide-react'
 import { actionButton, chartButton, hoverButton, jumpButton, powerButton } from './buttons'
 
-type Topic = 'On foot' | 'Helicopter' | 'Climbing' | 'Pickup'
+type Topic = 'On foot' | 'Helicopter' | 'Climbing' | 'SUV'
 type Binding = [action: string, keyboard: string, controller: string]
 
 export function Controls({
@@ -20,7 +20,7 @@ export function Controls({
 }) {
   const [topic, select] = useState(initial)
   const topics: Topic[] = ['On foot', 'Helicopter', 'Climbing']
-  if (pickup) topics.push('Pickup')
+  if (pickup) topics.push('SUV')
   const action = actionButton.label
   const jump = jumpButton.label
   const power = powerButton.label
@@ -35,7 +35,7 @@ export function Controls({
         ['Run', 'Hold Shift', 'Full left stick'],
         ['Jump, vault or swim kick', 'Space', jump],
         ['Crouch or drop', 'Q', 'B / ○'],
-        [working ? 'Use, carry or talk' : 'Use or carry', 'E', action],
+        [working ? 'Interact or greet' : 'Use or carry', 'E', action],
         ['Enter vehicle', 'E', door],
         ['Look around', '—', 'Right stick'],
         ['First person', '—', 'Hold LT / L2'],
@@ -43,9 +43,6 @@ export function Controls({
       if (working) {
         rows.push(
           ['Rear door', 'X', action],
-          ['Start conversation', 'T', 'D-pad →'],
-          ['Choose reply', '← →', 'D-pad ← →'],
-          ['Leave conversation', 'Q', 'B / ○'],
           ['Lift or set down patient', 'G', 'RT / R2'],
           ['Call Pepper out', 'Z', 'D-pad ←'],
           ['Pet Pepper or play fetch', 'X', action],
@@ -86,7 +83,7 @@ export function Controls({
       )
       tip = 'The helicopter line reaches 25 m. Climb all the way up to board. Your parachute opens automatically on long drops.'
       break
-    case 'Pickup':
+    case 'SUV':
       rows.push(
         ['Drive', 'W', 'RT / R2'],
         ['Reverse', 'S', 'LT / L2'],

@@ -1,11 +1,13 @@
-import { approaching } from './dailyLife.ts'
-import { openWalk } from './commute.ts'
+import { rememberMeeting } from './conversation.ts'
+import { openWalk, outdoorBends } from './commute.ts'
+import { trail } from './errands.ts'
+import type { Booking } from './daybook.ts'
 import type { Flight } from './flight.ts'
-import type { createStaff } from './staff.ts'
-import { atSlider, cross, rearPosition as position, handleMark, rearReach, pickupVehicle, readyForPassenger, slider } from './boarding.ts'
+import { nearbyPerson, type createStaff } from './staff.ts'
+import { atSlider, atStep, cross, passengerCapacity, rearPosition as position, handleMark, rearReach, pickupVehicle, readyForPassenger, rearSeat, releaseSeat, riderFor, slider, takeSeat } from './boarding.ts'
 import { bagAction } from './supplies.ts'
 import { pepperOffering } from './ball.ts'
-import { booked, atPassengerStop } from './jobs.ts'
+import { booked, atPassengerStop, order } from './jobs.ts'
 import { balance, stand, stepToMark, stride, steer } from './footwork.ts'
 import { paceLimit } from './injury.ts'
 import { canExit, insideTruck, truckStep } from './pickup.ts'
@@ -23,6 +25,13 @@ export type Passenger = {
   wait: number
   ground: number
   truck?: boolean
+  // Shared booking, individual door, seat and animation clock.
+  group?: string[]
+  front?: boolean
+  seat?: number
+  slide?: { from: number; to: number; time: number; duration: number }
+  // A place in line lasts until the passenger ahead clears the sill.
+  queue?: number
   assisted?: boolean
   getOut?: boolean
 }
@@ -32,40 +41,90 @@ const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 
 export { handleMark }
 
-export function passengerAction(f: Flight) {
-  if (f.carry || !readyForPassenger(f)) return
-  const p = f.pilot, r = f.rider
-  const outside = r && !r.truck && (r.mode === 'coming' || r.mode === 'waiting')
-  const side = rearReach(f, !outside)
-  // Invite someone out on the apron. At either end of the actual
-  // slider, X works the latch even if a guest stands right beside it.
-  const person = r || p.ballast || f.region ? undefined : f.staff.find((a) =>
-    (!a.trip || (!a.trip.inside && a.trip.wait > 0 && a.speed < 0.1 && !approaching(a))) &&
-    Math.abs(a.z - p.z) < 0.29 && distance(a, p) < 2.2 && booked(f, a.profile.id))
-  if (side && !bagAction(f) && (!person || atSlider(f, side))) {
+// The highlighted customer owns the interaction. Their travel schedule,
+// walking speed and distance from the advertised pad are immaterial.
+function rideOffer(f: Flight) {
+  const day = f.day
+  if (!day || f.region || f.pilot.ballast || day.dusk !== null) return
+  const job = day.jobs[day.selected]
+  if (!job || job.offer || job.rescue || job.paid || day.invitation?.id === job.id) return
+  const task = order(job)
+  if (task.kind !== 'passenger') return
+  const waiting = task.party.filter(id => !riderFor(f, id))
+  if (!waiting.length) return
+  const person = waiting.map(id => nearbyPerson(f, id)).find(a => a && distance(a, f.pilot) <= 2.62)
+  if (!person) return
+  const invite = waiting.length === 3 ? 'Invite all three' : waiting.length === 2 ? 'Invite both' : 'Invite'
+  const label = invite + (pickupVehicle(f, person, task) === 'truck' ? ' into SUV' : ' aboard')
+  return { person, booking: job, label }
+}
+
+// The passenger on the sill has priority. A party waiting for a door
+// can use it even if the first person is headed to the far window.
+function atDoor(f: Flight, side: number) {
+  if (!side) return
+  return atStep(f, side) ??
+    f.riders.find(r => !r.truck && r.side === side && (r.mode === 'waiting' || r.mode === 'coming')) ??
+    rearSeat(f, side) ??
+    f.riders.find(r => !r.truck && r.mode === 'riding' && r.side === side)
+}
+
+type PassengerAction = { label: string } & (
+  | { side: number; person?: Person; booking?: never; open?: never }
+  | { side?: never; person: Person; booking?: Booking; open?: boolean }
+)
+
+export function passengerAction(f: Flight): PassengerAction | undefined {
+  if (f.carry || !readyForPassenger(f, true)) return
+  const offer = rideOffer(f)
+  if (offer) return offer
+  if (f.rooms?.cut) return
+  const p = f.pilot
+  const side = rearReach(f, false)
+  const guest = atDoor(f, side)
+  const outside = guest && (guest.mode === 'coming' || guest.mode === 'waiting')
+  // Rescues have their own approach and assistance rules. Preserve the
+  // stationary visitor interaction on free flights without a job board.
+  const person = f.riders.length >= passengerCapacity || f.riders.some(r => r.mode !== 'riding') || p.ballast || f.region ? undefined : f.staff.find((a) =>
+    !riderFor(f, a.profile.id) &&
+    (!a.trip || (!a.trip.inside && a.trip.wait > 0 && a.speed < 0.1)) &&
+    Math.abs(a.z - p.z) < 0.29 && distance(a, p) < 2.2 &&
+    (!f.day || f.day.jobs.some(j => j.rescue?.id === a.profile.id)) && booked(f, a.profile.id))
+  if (side && (outside || rearReach(f, true)) && !bagAction(f) && (!person || atSlider(f, side))) {
     // At the cockpit step the empty rear door is also within reach.
     // Accept the ball before offering to open an unused cabin.
-    if (!r && !person && !slider(f,side).open && pepperOffering(f)) return
-    const guest = r && !r.truck && side === r.side ? r : undefined
+    if (!guest && !person && !slider(f,side).open && pepperOffering(f)) return
     const label = slider(f, side).open ? 'Close rear door' :
       guest?.assisted && guest.mode === 'riding' ? 'Lift out' :
       guest && outside ? 'Open door to board' :
       guest?.mode === 'riding' ? 'Open door to let out' : 'Open rear door'
     return { side, label, person: guest?.person }
   }
-  if (r) {
-    if (r.truck) {
-      if (r.mode === 'riding' && distance(p, truckStep(f.truck, 1)) < 2.5 && !r.getOut)
-        return { label: 'Let out of pickup', person: r.person, open: true }
-      if (r.mode === 'coming' && distance(p, r.person) < 2) return { label: 'Wait here', person: r.person }
-      return
+  let nearest, reach = 2.16
+  for (const r of f.riders) {
+    if (r.truck && r.mode === 'riding' && !r.getOut) {
+      const gap = distance(p, truckStep(f.truck, r.side, !r.front))
+      if (gap < reach) {
+        reach = gap
+        nearest = r
+      }
     }
-    if (outside && distance(r.person, p) < 1.6) return { label: r.mode === 'waiting' ? 'Cancel pickup' : 'Wait here', person: r.person }
-    return
+    if ((r.mode === 'coming' || r.mode === 'waiting') && distance(r.person, p) < 1.6)
+      return { label: r.mode === 'waiting' ? 'Cancel pickup' : 'Wait here', person: r.person }
   }
+  if (nearest) return { label: 'Let out of SUV', person: nearest.person, open: true }
   if (!person) return
   const vehicle = pickupVehicle(f, person)
-  if (vehicle) return { label: vehicle === 'truck' ? 'Invite into pickup' : 'Invite aboard', person }
+  if (vehicle) return { label: vehicle === 'truck' ? 'Invite into SUV' : 'Invite aboard', person }
+}
+
+// A free-flight visitor is only offering a ride when the same action
+// that drives the prompt can invite them aboard.
+export function freeFlightGuest(f: Flight) {
+  if (f.day || f.region || f.pilot.mode !== 'walking') return
+  const action = passengerAction(f)
+  const a = action?.person
+  if (a && action.side === undefined && !riderFor(f, a.profile.id)) return { site: a, subject: a, radius: 0 }
 }
 
 function clear(f: Flight, a: Person, from: Point, to: Point, level = a.z) {
@@ -85,14 +144,22 @@ function clear(f: Flight, a: Person, from: Point, to: Point, level = a.z) {
   return true
 }
 
-// Try the direct walk first. When a vehicle divides the apron, only
-// use its corners and a wide berth around the aircraft.
-// Do this once at invitation, never as part of a normal walking tick.
+// A building or fence can divide the yard even with both doors clear.
+// Combine the surveyed bends with the vehicle corners. Recheck each
+// candidate leg against the actual people and vehicles present today.
 function detour(f: Flight, a: Person, end: Point) {
   const truck = f.truck
-  const corners = [position(f, 1, 1.81, 3.44), position(f, -1, 1.81, 3.44)]
-  if ((a.x - f.x) * Math.cos(f.yaw) + (a.y - f.y) * Math.sin(f.yaw) < -8.15)
-    corners.push(position(f, 1, 2.57, -8.79), position(f, -1, 2.57, -8.79))
+  const corners: Point[] = []
+  const bends = outdoorBends({ x: a.x, y: a.y, z: a.z }, trail(end.x, end.y, a.z))
+  for (const b of bends ?? []) {
+    if (!b.climb && !b.lot && Math.abs(b.z - a.z) < .55 && distance(a, b) + distance(b, end) < distance(a, end) + 26)
+      corners.push({ x: b.x, y: b.y })
+  }
+  if (distance(f, end) < 6 || distance(f, a) < distance(a, end) + 9) {
+    corners.push(position(f, 1, 1.81, 3.44), position(f, -1, 1.81, 3.44))
+    if ((a.x - f.x) * Math.cos(f.yaw) + (a.y - f.y) * Math.sin(f.yaw) < -8.15)
+      corners.push(position(f, 1, 2.57, -8.79), position(f, -1, 2.57, -8.79))
+  }
   if (distance(truck, end) < 5 || distance(truck, f) < distance(a, f) + 4) {
     for (const u of [-2.84, 2.84])
       for (const v of [-1.62, 1.62])
@@ -120,37 +187,31 @@ function detour(f: Flight, a: Person, end: Point) {
 
 // Approach the far door around the nose. Keep the tail rotor out of
 // every route and leave enough straight path for the last two steps.
-function arrival(f: Flight, a: Person, openSide?: number) {
-  const near = (a.y - f.y) * Math.cos(f.yaw) - (a.x - f.x) * Math.sin(f.yaw) > 0 ? 1 : -1
-  // Prefer a door the pilot has prepared. If that route is blocked,
-  // an invited guest can still use the other side.
-  const first = !slider(f, near).open && slider(f, -near).open ? -near : near
-  for (const side of openSide ? [openSide] : [first, -first]) {
-    const step = position(f, side, 1.552)
-    const elbow = position(f, side, 2.54)
-    if (!clear(f, a, step, step)) continue
-    const start = clear(f, a, step, elbow) ? elbow : step
-    const end = start === step ? [step] : [elbow, step]
-    if (clear(f, a, a, start)) return { side, path: end }
-    const via = detour(f, a, start)
-    if (via) return { side, path: [...via, ...end] }
-  }
+function arrival(f: Flight, a: Person, side: number) {
+  const step = position(f, side, 1.552)
+  const elbow = position(f, side, 2.54)
+  if (!clear(f, a, step, step)) return
+  const start = clear(f, a, step, elbow) ? elbow : step
+  const end = start === step ? [step] : [elbow, step]
+  if (clear(f, a, a, start)) return { side, path: end }
+  const via = detour(f, a, start)
+  if (via) return { side, path: [...via, ...end] }
 }
 
-function truckArrival(f: Flight, a: Person) {
-  const step = truckStep(f.truck, 1)
-  if (!canExit(f, 1, a)) return
+function truckArrival(f: Flight, a: Person, side: number, front: boolean) {
+  if (!canExit(f, side, a, !front)) return
+  const step = truckStep(f.truck, side, !front)
   const path = clear(f, a, a, step) ? [] : detour(f, a, step)
-  if (path) return { side: 1, path: [...path, step] }
+  if (path) return { side, front, path: [...path, step] }
 }
 
 // Leave the door clear even when the pickup is parallel to a fence.
 // Prefer the usual step away, then walk along the body to either end.
 // Keep a valid drop-off in range when choosing a place to stop.
-function truckDeparture(f: Flight, a: Person) {
+function truckDeparture(f: Flight, a: Person, side: number) {
   const d = f.truck, arrived = atPassengerStop(f, a)
-  for (const [along, across] of [[0, 1.3], [-2.8, .42], [3.9, .42], [-2.8, 0], [3.9, 0], [0, .42]]) {
-    const to = { x: a.x + d.c * along - d.s * across, y: a.y + d.s * along + d.c * across, z: a.z }
+  for (const [along, across] of [[0, 1.3], [-2.8, .42], [4.85, .42], [-2.8, 0], [4.85, 0], [0, .42]]) {
+    const to = { x: a.x + d.c * along - d.s * across * side, y: a.y + d.s * along + d.c * across * side, z: a.z }
     if (arrived && !atPassengerStop(f, a, to)) continue
     // Allow enough shoulder room to resume a normal walk past the last fence post.
     if (openWalk(a, to, f.parking) && clear(f, a, a, to)) return to
@@ -158,21 +219,26 @@ function truckDeparture(f: Flight, a: Person) {
   return { x: a.x, y: a.y }
 }
 
-// The guest takes the right-hand seat and gets out after the driver.
+// A fare uses its own door once the driver has stepped clear.
 // A blocked shoulder keeps the passenger aboard until the next safe stop.
 function leaveTruck(f: Flight, r: Passenger) {
   const d = f.truck, a = r.person
-  const step = truckStep(d, 1)
-  const ground = footing(f, step.x, step.y, d.z)
+  const neighbour = f.riders.find(o => o !== r && o.truck && o.side === r.side)
+  if (neighbour?.mode === 'leaving' ||
+      (neighbour?.mode === 'walking' && distance(neighbour.person, truckStep(d, r.side)) < 1.02)) return
+  const step = truckStep(d, r.side, !r.front)
+  const floor = d.z + (step.x - d.x) * (d.c * d.slope - d.s * d.grade) +
+    (step.y - d.y) * (d.s * d.slope + d.c * d.grade)
+  const ground = footing(f, step.x, step.y, floor)
   r.getOut = false
-  if (ground === undefined || !canExit(f, 1) || passingTraffic(f, 1) || distance(f.pilot, step) < 1) {
+  if (ground === undefined || !canExit(f, r.side, undefined, !r.front) || passingTraffic(f, r.side) || distance(f.pilot, step) < .77) {
     say(f, 'Clear the passenger side or park again')
     return
   }
   Object.assign(a, step, { z: ground, yaw: step.yaw + Math.PI })
   stand(a)
   r.ground = ground - d.z
-  r.path = [truckDeparture(f, a)]
+  r.path = [truckDeparture(f, a, r.side)]
   r.mode = 'leaving'
 }
 
@@ -180,11 +246,17 @@ function departure(f: Flight, a: Person, side: number, step: Point) {
   // If the straight walk is short, go forward along the cabin.
   for (const to of [
     position(f, side, 4.08),
+    position(f, side, 4.04, -2.08),
+    position(f, side, 4.04, .18),
     position(f, side, 3.23),
     position(f, side, 2.19, 3.26),
     position(f, side, 1.69, 3.26),
   ])
-    if (clear(f, a, step, to, f.z)) return to
+    if (clear(f, a, step, to, f.z)) {
+      const dx = to.x - step.x, dy = to.y - step.y
+      const u = Math.min(1, Math.max(0, ((f.pilot.x - step.x) * dx + (f.pilot.y - step.y) * dy) / (dx * dx + dy * dy)))
+      if (Math.hypot(step.x + u * dx - f.pilot.x, step.y + u * dy - f.pilot.y) >= .8) return to
+    }
 }
 
 // Look one stride around a bend. Shorten that stride if the inside of
@@ -213,13 +285,106 @@ function say(f: Flight, message: string) {
   f.pilot.messageUntil = f.time + 1.45
 }
 
-function approachVehicle(f: Flight, a: Person, route: { side: number; path: Point[] }, truck: boolean) {
+function leaveErrand(f: Flight, a: Person) {
   a.trip = undefined
   a.tread = undefined
   a.crossing = false
   a.floor = (x, y) => support(x, y, f.parking)
   stand(a)
-  f.rider = { person: a, truck, ...route, mode: 'coming', clock: crossing, wait: 0, ground: 0 }
+}
+
+type Route = Pick<Passenger, 'side' | 'path' | 'seat' | 'front' | 'queue'>
+
+function slideAcross(r: Passenger, from: number, to: number) {
+  r.seat = to
+  if (from !== to) r.slide = { from, to, time: 0, duration: .54 * Math.abs(from - to) }
+}
+
+// Plan against the stationary world, then yield to the other walkers
+// on the way. A party forms a single line at the nearest usable slider.
+function cabinRoutes(f: Flight, people: Person[], occupied: Passenger[], requested?: number) {
+  const a = people[0]
+  const near = (a.y - f.y) * Math.cos(f.yaw) - (a.x - f.x) * Math.sin(f.yaw) > 0 ? 1 : -1
+  const first = !slider(f, near).open && slider(f, -near).open ? -near : near
+  for (const side of requested ? [requested] : [first, -first]) {
+    // Keep the far window for the first guest and the near window for
+    // the last. Never ask an assisted passenger to shuffle out of the way.
+    const seated = occupied.slice().sort((u, v) => side * ((u.seat ?? u.side) - (v.seat ?? v.side)))
+    if (seated.some((r, i) => r.assisted && r.side !== (i - 1) * side)) continue
+    const routes: Route[] = []
+    for (const person of people) {
+      const route = arrival(f, person, side)
+      if (!route) break
+      routes.push(route)
+    }
+    if (routes.length !== people.length) continue
+    const order = routes.map((route, i) => {
+      let previous: Point = people[i], length = 0
+      for (const mark of route.path) {
+        length += distance(previous, mark)
+        previous = mark
+      }
+      return { route, length }
+    }).sort((a, b) => a.length - b.length)
+    seated.forEach((r, i) => {
+      slideAcross(r, r.seat ?? r.side, (i - 1) * side)
+      r.side = -side
+    })
+    order.forEach(({ route }, i) => {
+      route.queue = i
+      route.seat = i === order.length - 1 ? side : (i + seated.length - 1) * side
+    })
+    return routes
+  }
+}
+
+// A short wheelbase between the two steps makes crossing routes
+// awkward. Compare the handful of possible arrangements before anyone
+// starts walking. Reserve the front for Pepper until it is needed.
+function roadRoutes(f: Flight, people: Person[], occupied: Passenger[]) {
+  const seats = [{ side: 1, front: false }, { side: -1, front: false }, { side: 1, front: true }]
+    .filter(seat => !occupied.some(r => r.side === seat.side && !!r.front === seat.front))
+  const choices = people.map(person => seats.map(({ side, front }) => truckArrival(f, person, side, front)))
+  let best: Route[] | undefined, shortest = Infinity
+  function fit(routes: Route[], used: number, length: number) {
+    if (length >= shortest) return
+    if (routes.length === people.length) {
+      best = routes
+      shortest = length
+      return
+    }
+    choices[routes.length].forEach((route, i) => {
+      if (!route || used & (1 << i)) return
+      let cost = length + (route.front ? 100 : route.side < 0 ? 12 : 0)
+      let from: Point = people[routes.length]
+      for (const mark of route.path) {
+        cost += distance(from, mark)
+        from = mark
+      }
+      fit([...routes, route], used | (1 << i), cost)
+    })
+  }
+  fit([], 0, 0)
+  return best
+}
+
+function inviteParty(f: Flight, people: Person[], truck: boolean, group?: string[], side?: number) {
+  const occupied = f.riders.filter(r => !people.includes(r.person))
+  if (!people.length || occupied.length + people.length > passengerCapacity ||
+      occupied.some(r => !!r.truck !== truck || r.mode !== 'riding' || r.getOut || r.slide)) return false
+  const yard = people.length === 1 ? f : { ...f, staff: f.staff.filter(a => !people.includes(a)) }
+  const routes = truck ? roadRoutes(yard, people, occupied) : cabinRoutes(yard, people, occupied, side)
+  if (!routes) return false
+  people.forEach((person, i) => {
+    leaveErrand(f, person)
+    const passenger: Passenger = {
+      person, truck, group, ...routes[i], mode: 'coming', clock: crossing, wait: 0, ground: 0,
+    }
+    const transfer = riderFor(f, person.profile.id)
+    if (transfer) Object.assign(transfer, passenger, { front: false, group: transfer.group })
+    else takeSeat(f, passenger)
+  })
+  return true
 }
 
 // A patient the pilot is already leading has accepted help. When they
@@ -235,52 +400,95 @@ function meetPatient(f: Flight) {
   const rescue = f.day.jobs.find(j => !j.paid && j.rescue?.stage === 'guide')?.rescue
   if (!rescue || rescue.resting !== undefined) return
   const a = f.staff.find(person => person.profile.id === rescue.id)
-  if (!a || distance(a, p) > 2.2 || pickupVehicle(f, a) !== 'heli') return
-  const route = arrival(f, a, side)
-  if (route) approachVehicle(f, a, route, false)
+  if (!a || riderFor(f, rescue.id) || distance(a, p) > 2.2 || pickupVehicle(f, a) !== 'heli') return
+  inviteParty(f, [a], false, undefined, side)
+}
+
+// The invitation lasts through a doorway, a blocked passenger step or a
+// trip to fetch the vehicle. It never locks the pilot out of the controls.
+function collectGuest(f: Flight) {
+  const day = f.day
+  const invite = day?.invitation
+  if (!day || !invite || f.time < invite.retry) return
+  const job = day.jobs.find(j => j.id === invite.id)
+  if (!job || job.paid) {
+    delete day.invitation
+    return
+  }
+  const task = order(job)
+  const { party } = task
+  const waiting = party.filter(id => !riderFor(f, id))
+  if (!waiting.length) {
+    delete day.invitation
+    return
+  }
+  invite.retry = f.time + .58
+  if (!readyForPassenger(f) || f.carry || f.pilot.ballast) return
+  const guests: Person[] = []
+  for (const id of waiting) {
+    const person = f.staff.find(p => p.profile.id === id)
+    // Finish the last stair, crossing or doorway together.
+    if (!person || person.trip?.inside || person.trip?.driving || person.trip?.climbing !== undefined || person.crossing) return
+    guests.push(person)
+  }
+  // Let a group converge while their vehicle is out of reach, without
+  // stopping them on opposite sides of town or requiring a fixed mark.
+  const vehicle = pickupVehicle(f, guests[0], task, guests)
+  if (guests.length > 1 && !vehicle) return
+  const truck = vehicle === 'truck'
+  if (vehicle && inviteParty(f, guests, truck, party.length > 1 ? party : undefined)) {
+    delete day.invitation
+    say(f, truck ? 'Leave the passenger doors clear' : 'Meet at the rear door')
+    return
+  }
+  for (const a of guests) if (a.trip && !a.trip.door) leaveErrand(f, a)
+}
+
+function cancelApproach(f: Flight, r: Passenger) {
+  for (const guest of f.riders.slice()) {
+    if (guest !== r && !r.group?.includes(guest.person.profile.id)) continue
+    if (guest === r || guest.mode === 'coming' || guest.mode === 'waiting') releaseSeat(f, guest)
+  }
+  say(f, 'Passenger waiting')
 }
 
 export function handlePassenger(f: Flight, cockpit = false) {
   const action = passengerAction(f)
   if (!action) return false
+  if (action.booking && f.day) {
+    const task = order(action.booking)
+    for (const id of task.party) rememberMeeting(f, id)
+    f.day.invitation = { id: action.booking.id, retry: f.time }
+    collectGuest(f)
+    return true
+  }
   if (action.side !== undefined) {
     if (cockpit && !action.person) return false
     toggleSlider(f, action.side)
     return true
   }
-  const a = action.person, r = f.rider
+  const a = action.person, r = riderFor(f, a.profile.id)
   if (!r) {
     const truck = pickupVehicle(f, a) === 'truck'
-    const dog = f.pepper?.ride
-    if (truck && dog?.kind === 'truck' && (dog.stage === 'leaving' || dog.call)) {
-      say(f, 'Pepper’s hopping out')
-      return true
-    }
-    const route = truck ? truckArrival(f, a) : arrival(f, a)
-    if (route) {
-      approachVehicle(f, a, route, truck)
-      say(f, truck ? 'Meet at the pickup · Use the driver’s door' : 'Meet at the rear door')
+    if (inviteParty(f, [a], truck)) {
+      say(f, truck ? 'Keep the rear door clear' : 'Meet at the rear door')
     } else say(f, truck ? 'Park with a clear path to the passenger door' : 'Land with a clear path to the rear door')
-  } else if (!action.open) {
-    f.rider = null
-    say(f, 'Passenger waiting')
-  } else if (r.truck) leaveTruck(f, r)
+  } else if (!action.open) cancelApproach(f, r)
+  else if (r.truck) {
+    for (const guest of f.riders)
+      if (guest === r || r.group?.includes(guest.person.profile.id)) guest.getOut = guest.mode === 'riding'
+  }
   return true
 }
 
-function onStep(f: Flight, side: number) {
-  const r = f.rider
-  return r && !r.truck && r.side === side && (r.mode === 'boarding' || r.mode === 'leaving')
-}
-
 function toggleSlider(f: Flight, side: number) {
-  const p = f.pilot, r = f.rider, door = slider(f, side)
+  const p = f.pilot, r = atDoor(f, side), door = slider(f, side)
   p.feedback = ''
   // Reverse a slide from its current position. A second press on the
   // way to the handle simply cancels the approach.
   if (f.sliders.handle) {
     if (f.sliders.handle.time < 0) f.sliders.handle = null
-  } else if (!onStep(f, side)) {
+  } else if (!atStep(f, side)) {
     const mark = handleMark(f, side)
     const ground = footing(f, mark.x, mark.y, f.z)
     if (ground === undefined || Math.abs(ground - f.z) > .24) {
@@ -295,11 +503,16 @@ function toggleSlider(f: Flight, side: number) {
     }
   }
   door.open = !door.open
-  // Only a fresh opening on the occupied side asks the guest to leave.
-  // Reaching the seat through an open door cannot send them back out.
-  if (r && !r.truck && r.side === side && r.mode === 'riding') {
-    r.getOut = door.open
-    r.wait = 0
+  // A fresh opening invites only this booking out. Nobody follows a
+  // neighbouring fare off the aircraft, even at a shared landing site.
+  for (const guest of f.riders) {
+    if (guest.truck || guest.mode !== 'riding') continue
+    if (!door.open && guest.side === side) guest.getOut = false
+    if (!door.open || !r || r.mode !== 'riding' || r.slide) continue
+    if (guest !== r && !r.group?.includes(guest.person.profile.id)) continue
+    guest.side = side
+    guest.getOut = true
+    guest.wait = 0
   }
 }
 
@@ -335,9 +548,9 @@ function moveSlider(f: Flight, side: number, dt: number) {
   const handle = f.sliders.handle
   if (f.pilot.mode === 'entering' || f.pilot.mode === 'seated') {
     door.open = false
-    if (f.rider && !f.rider.truck && f.rider.side === side) f.rider.getOut = false
+    for (const r of f.riders) if (!r.truck && r.side === side) r.getOut = false
   }
-  if (onStep(f, side)) {
+  if (atStep(f, side)) {
     // Also covers saved games from before the sliders had their own state.
     door.phase = 1
     return
@@ -348,13 +561,22 @@ function moveSlider(f: Flight, side: number, dt: number) {
 
 function crossRearStep(f: Flight, r: Passenger) {
   const door = slider(f, r.side)
-  if (!door.open || door.phase < 1) return
+  if (!door.open || door.phase < 1 || atStep(f, r.side) || f.riders.some(o => o.slide)) return
   const a = r.person
   if (r.mode === 'waiting') {
     r.mode = 'boarding'
     f.staff.splice(f.staff.indexOf(a), 1)
   } else if (r.mode === 'riding' && r.getOut && !r.assisted) {
+    const seat = r.seat ?? r.side
+    if (seat !== r.side) {
+      if (f.riders.some(o => !o.truck && o.mode === 'riding' && (o.seat ?? o.side) * r.side > seat * r.side)) return
+      slideAcross(r, seat, r.side)
+      return
+    }
     const step = position(f, r.side, 1.552)
+    // Let the first walker clear the apron before choosing another
+    // stopping place, so the second guest never aims through the pilot.
+    if (f.riders.some(o => o.mode === 'walking' && o.side === r.side && distance(o.person, step) < 2.1)) return
     const away = departure(f, a, r.side, step)
     const ground = footing(f, step.x, step.y, f.z)
     if (!away || ground === undefined || Math.abs(ground - f.z) > .19 || distance(f.pilot, step) < .76) {
@@ -372,15 +594,60 @@ function crossRearStep(f: Flight, r: Passenger) {
   }
 }
 
+// A stop is for the people whose trip ends here. Otherwise a stop by
+// the aircraft is a transfer. Other errands leave passengers in their seats.
+function unloadTruck(f: Flight) {
+  f.truck.unload = false
+  const here = (r: Passenger) => atPassengerStop(f, r.person, f.truck)
+  const transfer = !f.riders.some(here) && distance(f.truck, f) < 21 && Math.abs(f.truck.z - f.z) < .31
+  for (const r of f.riders)
+    if (r.truck && r.mode === 'riding') r.getOut = !!here(r) || transfer || !booked(f, r.person.profile.id) || !f.day
+}
+
+function transferPassengers(f: Flight) {
+  if (f.riders.some(r => !r.truck || r.mode !== 'walking')) return
+  const people = f.riders.map(r => r.person)
+  if (people.some(a => atPassengerStop(f, a) || distance(a, f) >= 21 || Math.abs(a.z - f.z) >= .31)) return
+  if (inviteParty(f, people, false)) say(f, 'Changing to the helicopter · Meet at the rear door')
+}
+
 export function updatePassenger(f: Flight, dt: number) {
-  const r = f.rider
   moveSlider(f, -1, dt)
   moveSlider(f, 1, dt)
-  if (r?.truck && r.getOut && f.pilot.mode === 'walking') leaveTruck(f, r)
-  if (!r) {
-    if (f.sliders.left.open || f.sliders.right.open) meetPatient(f)
+  if (f.truck.unload && f.pilot.mode === 'walking') unloadTruck(f)
+  if (f.day?.invitation) collectGuest(f)
+  if (f.riders.length < passengerCapacity && (f.sliders.left.open || f.sliders.right.open)) meetPatient(f)
+  // Leaving a seat removes that record. Advance the next guest once.
+  for (let i = 0; i < f.riders.length;) {
+    const guest = f.riders[i]
+    advance(f, guest, dt)
+    if (f.riders[i] === guest) i++
+  }
+}
+
+// Both doors on the kerb side need the same patch of ground. Whoever
+// reaches the steps first boards first. The next person brakes a stride
+// short of either mark, leaving the sweep of the rear door clear.
+function spaceAtTruck(f: Flight, r: Passenger) {
+  const other = f.riders.find(o => o !== r && o.truck && o.side === r.side)
+  if (!other || (other.mode !== 'boarding' && other.mode !== 'coming')) return Infinity
+  const step = truckStep(f.truck, r.side, !r.front)
+  const next = truckStep(f.truck, r.side, !other.front)
+  const gap = Math.min(distance(r.person, step), distance(r.person, next))
+  if (other.mode === 'coming') {
+    const theirGap = Math.min(distance(other.person, step), distance(other.person, next))
+    if (gap < theirGap || (gap === theirGap && !r.front)) return Infinity
+  } else if (other.clock < .56) return Infinity
+  return gap - 1.03
+}
+
+function advance(f: Flight, r: Passenger, dt: number) {
+  if (r.slide) {
+    r.slide.time += dt
+    if (r.slide.time >= r.slide.duration) r.slide = undefined
     return
   }
+  if (r.truck && r.getOut && f.pilot.mode === 'walking') leaveTruck(f, r)
   if (r.mode === 'riding' || r.mode === 'waiting') {
     if (!r.truck && f.grounded) crossRearStep(f, r)
     return
@@ -391,7 +658,8 @@ export function updatePassenger(f: Flight, dt: number) {
     r.clock = Math.max(0, r.clock - dt)
     if (!r.clock) {
       r.mode = 'riding'
-      say(f, 'Passenger aboard')
+      if (!r.truck) slideAcross(r, r.side, r.seat ?? r.side)
+      if (f.riders.every(o => o.mode === 'riding')) say(f, f.riders.length > 1 ? 'Everyone aboard' : 'Passenger aboard')
     }
     return
   }
@@ -400,13 +668,7 @@ export function updatePassenger(f: Flight, dt: number) {
     if (r.clock < crossing) return
     f.staff.push(a)
     r.mode = 'walking'
-    if (r.truck && !atPassengerStop(f, a) && distance(a, f) < 21 && Math.abs(a.z - f.z) < 0.31) {
-      const route = arrival(f, a)
-      if (route) {
-        Object.assign(r, route, { truck: false, mode: 'coming' })
-        say(f, 'Changing to the helicopter · Meet at the rear door')
-      }
-    }
+    if (r.truck) transferPassengers(f)
     return
   }
   const to = nextMark(f, a, r.path)
@@ -418,9 +680,22 @@ export function updatePassenger(f: Flight, dt: number) {
   const done = last && dist < (entering ? 0.204 : 0.035)
   const bearing = Math.atan2(to.y - a.y, to.x - a.x)
   const facing = Math.cos(bearing - a.yaw)
-  const target = done
+  let target = done
     ? 0
     : Math.min(1.54, paceLimit(a.injury), Math.sqrt(10 * (dist - (entering ? 0.18 : 0)))) * Math.max(0, facing)
+  const roomAtDoor = r.truck && r.mode === 'coming' ? spaceAtTruck(f, r) : Infinity
+  if (roomAtDoor < 1) target = Math.min(target, Math.sqrt(10 * Math.max(0, roomAtDoor)))
+  if (r.queue && !r.truck && r.mode === 'coming') {
+    let ahead = 0
+    for (const other of f.riders) {
+      if (!other.truck && other.side === r.side && (other.queue ?? 0) < r.queue &&
+          (other.mode === 'coming' || other.mode === 'waiting' || other.mode === 'boarding')) ahead++
+    }
+    if (ahead) {
+      const left = distance(a, r.path[r.path.length - 1]) - ahead * .99
+      target = Math.min(target, Math.sqrt(10 * Math.max(0, left)))
+    }
+  }
   const dx = Math.cos(bearing),
     dy = Math.sin(bearing)
   // Brake over the last stride when the pilot steps into the path.
@@ -440,15 +715,14 @@ export function updatePassenger(f: Flight, dt: number) {
   // A guest with a booking keeps their place in the queue. If the way
   // out is blocked after a ride, let them wait on the safe step instead.
   if (r.wait > 5 && (!f.day || r.mode === 'walking')) {
-    f.rider = null
-    say(f, 'Passenger waiting')
+    cancelApproach(f, r)
     return
   }
-  if (entering && done && !blocked && pace < 0.33) {
-    const mark = r.truck ? truckStep(f.truck, 1) : { ...to, yaw: f.yaw - (r.side * Math.PI) / 2 }
+  if (entering && done && !blocked && roomAtDoor > 0 && pace < 0.33) {
+    const mark = r.truck ? truckStep(f.truck, r.side, !r.front) : { ...to, yaw: f.yaw - (r.side * Math.PI) / 2 }
     if (stepToMark(a, mark, dt, (x, y) => footing(f, x, y, a.z, a))) {
       if (r.truck) {
-        if (passingTraffic(f, 1)) return
+        if (passingTraffic(f, r.side)) return
         r.mode = 'boarding'
         r.ground = a.z - f.truck.z
         f.staff.splice(f.staff.indexOf(a), 1)
@@ -474,5 +748,10 @@ export function updatePassenger(f: Flight, dt: number) {
   if (!a.speed) a.yaw += Math.max(-dt * 6, Math.min(dt * 6, Math.atan2(Math.sin(bearing - a.yaw), facing)))
   balance(a, speed, yaw, aim, dt)
   stride(a, dt)
-  if (done && !blocked && r.mode === 'walking' && !a.feet.some((b) => b.start)) f.rider = null
+  if (done && !blocked && r.mode === 'walking' && !a.feet.some(b => b.start)) {
+    // Keep the party together until the last guest has had an opportunity
+    // to transfer. Earlier walkers can clear their doors in the meantime.
+    if (r.truck && f.riders.some(o => o.truck && (o.mode === 'leaving' || o.getOut))) return
+    releaseSeat(f, r)
+  }
 }

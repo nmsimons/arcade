@@ -14,14 +14,18 @@ const clamp = (v: number, max: number) => Math.max(-max, Math.min(max, v))
 
 // Fixed scenery is shared by the driving and skid sweeps. Other road
 // vehicles exchange impulses separately at their oriented hulls.
-export function vehicleBlocker(f: Flight, x: number, y: number, z: number) {
+export function vehicleBlocker(f: Flight, x: number, y: number, z: number, onBank?: boolean) {
   const floor = underPortal(x, y) ? 0 : ground(x, y)
-  if (x < west + 1 || Math.max(x, Math.abs(y)) > boundary - 1 || Math.abs(floor - z) > 0.36 ||
-      floor < 0 || (upstream(x) && floor <= dam.pool))
-    return 'scenery'
+  // Bumpers reach the break of the bank before the leading axle.
+  const bank = onBank !== undefined && (onBank || floor < 0 || (upstream(x) && floor <= dam.pool + 1))
+  if (x < west + 1 || Math.max(x, Math.abs(y)) > boundary - 1 || Math.abs(floor - z) > (bank ? .91 : .36) ||
+      (!bank && (floor < 0 || (upstream(x) && floor <= dam.pool))))
+    return 'terrain'
   const load = f.cargo ?? f.stagedCargo
   if (load && load.z < z + 1.85 && overCargo(load, x, y, 0.32)) return 'scenery'
-  if (obstruction(x, y, 0.32, null) > z + 0.19 || cattleHeight(f.wildlife, x, y, 0.36) > z + 0.19)
+  // Both height queries use zero for empty space, even below the bank.
+  const sill = Math.max(0, z + .19)
+  if (obstruction(x, y, 0.32, null) > sill || cattleHeight(f.wildlife, x, y, 0.36) > sill)
     return 'scenery'
   if (
     Math.abs(y - bridge.y) < bridge.length / 2 + 0.55 &&

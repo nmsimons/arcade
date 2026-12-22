@@ -1,6 +1,4 @@
 import { admit, checkIn, entrance } from '../admission.ts'
-import { startConversation } from '../conversation.ts'
-import { settle } from '../daybook.ts'
 import { bedsideActivity, heading, stageWork } from '../dailyLife.ts'
 import { deckHeight } from '../valley.ts'
 import type { Period } from './schema.ts'
@@ -14,7 +12,6 @@ import { footing } from '../traversal.ts'
 import type { WorkingFlight } from '../workingDay.ts'
 import { story } from './book.ts'
 import { stanley } from '../stanley.ts'
-import type { StoryState } from './runtime.ts'
 
 type Person = WorkingFlight['staff'][number]
 
@@ -59,12 +56,12 @@ function inTheWay(actor:Person,x:number,y:number,clearance:number) {
 
 // Rehearse only in an isolated dev session. Put the pilot on the
 // speaker's actual floor, within earshot and clear of furniture.
-function visit(f: WorkingFlight, actor: Person, speak=true, clearance=speak?0:1.14):boolean {
+function visit(f: WorkingFlight, actor: Person, clearance=1.14):boolean {
   const p = f.pilot
   const level = actor.trip?.level ?? 0
   for (const radius of [1.5, 1.26, 1.72, 1.05, 2.04, .91, 2.32, .77]) {
     for (let i = 0; i < 32; i++) {
-      const angle = actor.yaw + (speak ? 0 : Math.PI*.7) + ((i % 2 ? -1 : 1) * Math.ceil(i / 2) * Math.PI) / 16
+      const angle = actor.yaw + Math.PI*.7 + ((i % 2 ? -1 : 1) * Math.ceil(i / 2) * Math.PI) / 16
       const x = actor.x + radius * Math.cos(angle),
         y = actor.y + radius * Math.sin(angle)
       if(clearance && inTheWay(actor,x,y,clearance))continue
@@ -86,12 +83,12 @@ function visit(f: WorkingFlight, actor: Person, speak=true, clearance=speak?0:1.
       clearSolids(f, floor)
       if (p.x !== x || p.y !== y) continue
       stand(p)
-      if (!speak || startConversation(f)) return true
+      return true
     }
   }
   // A small kitchen sometimes has no full metre of spare aisle.
   // Prefer room to pass on foot before taking the last open spot.
-  return !!clearance && visit(f,actor,speak,clearance>1?.79:0)
+  return !!clearance && visit(f,actor,clearance>1?.79:0)
 }
 
 function treatment(f: WorkingFlight, actor: Person, id: string) {
@@ -145,7 +142,11 @@ export function rehearseVisit(f:WorkingFlight,id:string,part:Period){
           if(guest.injury)guest.trip!.elapsed=30
         }else{
           const stop=jobSites().find(s=>s.name===info.to)!
-          waitHere(guest,{...stop,x:stop.x+4.1},Math.PI,info.arrival,info.arrivalPose!=='read')
+          info.party.forEach((who, index) => {
+            const rider = f.staff.find(a => a.profile.id === who)!
+            const spot = { ...stop, x: stop.x + 4.1, y: stop.y + [0, -1.6, 1.6][index] }
+            waitHere(rider, spot, Math.PI, info.arrival, info.arrivalPose !== 'read')
+          })
         }
       }
       delete job.offer
@@ -161,57 +162,5 @@ export function rehearseVisit(f:WorkingFlight,id:string,part:Period){
       else stageWork(f,actor,part)
     }
   }
-  return visit(f,person,false)
-}
-
-export function rehearseConversation(f: WorkingFlight, key: string, state: StoryState) {
-  f.time = 3
-  f.memories = state.memories
-  const speaker = story.scenes[key].person
-  for (const { id, phase, started, transport, whistle } of state.jobs) {
-    const job = f.day.jobs.find((j) => j.id === id)!
-    if (job.offer) {
-      job.offer = 'board'
-      selectJob(f, f.day.jobs.indexOf(job))
-    }
-    job.transport = transport
-    if (job.rescue) job.rescue.answered = whistle
-    const info = order(job)
-    if (info.kind === 'passenger') {
-      job.aboard = !!started
-      if (info.sights)
-        job.visits = phase === 'sight' ? 1 : phase === 'toured' || phase === 'paid' ? info.sights.length : 0
-      if (phase === 'found' && job.rescue) job.rescue.stage = 'pickup'
-      // A sight is viewed before the final landing. Putting a returning
-      // tourist at the pickup point would immediately settle a round trip.
-      if (phase === 'paid' || job.visits) {
-        const guest = f.staff.find((a) => a.profile.id === info.client)!
-        const there = phase === 'paid' ? info.to : info.sights![job.visits - 1]
-        const stop = jobSites().find((s) => s.name === there)!
-        if (job.rescue) treatment(f, guest, id)
-        else {
-          // A new radio passenger may be waiting 7.5 m from the same
-          // landing site. Keep arrivals at the normal cabin exit instead.
-          waitHere(
-            guest,
-            { ...stop, x: stop.x + (phase === 'paid' ? 4.08 : 7.5) },
-            Math.PI,
-            phase === 'paid' ? info.arrival : info.plan,
-            phase === 'paid' ? info.arrivalPose !== 'read' : info.waitingPose === 'watch',
-          )
-        }
-      }
-    } else if (info.kind === 'freight' && (phase === 'collected' || phase === 'paid')) {
-      f.kit.shelf = 0
-      if (phase === 'collected') f.kit.place = transport === 'truck' ? 'truck' : 'aboard'
-      else f.kit.delivered = true
-    } else if (info.kind === 'sling' && phase === 'paid' && f.cargo) {
-      Object.assign(f.cargo, f.cargo.to, { delivered: true })
-    }
-    if (phase === 'paid') settle(f.day, job, info.fare, f.time, info.title)
-  }
-  if (state.period === 'evening') f.day.dusk = f.time - 26
-  const person = f.staff.find((a) => a.profile.id === speaker)!
-  if (state.period && state.period!=='morning' && !person.injury) stageWork(f,person,state.period)
-  return visit(f, person) && f.conversation?.scene === key
+  return visit(f,person)
 }

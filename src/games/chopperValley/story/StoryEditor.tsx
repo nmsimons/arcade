@@ -1,6 +1,5 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import {
-  BookOpen,
   CalendarDays,
   Check,
   ChevronLeft,
@@ -8,7 +7,6 @@ import {
   CircleAlert,
   Download,
   ListFilter,
-  MessagesSquare,
   Play,
   Plus,
   Redo2,
@@ -23,13 +21,10 @@ import {
 } from 'lucide-react'
 import { IconButton, type Add, type Tools } from './controls'
 import { Create } from './Create'
-import { FullScript } from './FullScript'
-import { Reader } from './Reader'
 import { PlanPreviewPanel } from './DispatchPlan'
 import { DispatchRun } from './DispatchRun'
 import { Timeline } from './Timeline'
-import { DayDetails, PersonDetails, MissionDetails } from './Schedule'
-import { SceneDetails, EventDetails } from './Script'
+import { DayDetails, PersonDetails, PersonMissions, MissionDetails } from './Schedule'
 import { dayFor, library, names, pad, tabs } from './library'
 import { exportDraft, keepDraft, loadSource, previousDraft, rehearse, writeSource, type Source } from './storage'
 import { validateStory } from './validate'
@@ -43,16 +38,13 @@ const icons = {
   days: CalendarDays,
   timeline: CalendarRange,
   cast: Users,
-  scenes: MessagesSquare,
 }
 const pages = {
   days: DayDetails,
   cast: PersonDetails,
   missions: MissionDetails,
-  scenes: SceneDetails,
-  events: EventDetails,
 }
-const singular = { days: 'Day', cast: 'Person', missions: 'Mission', scenes: 'Scene', events: 'Callback' }
+const singular = { days: 'Day', cast: 'Person', missions: 'Mission' }
 
 function address(): Selection {
   const [section, id, person, moment] = location.hash.slice(1).split('/')
@@ -67,35 +59,23 @@ function address(): Selection {
 }
 
 function Inspector({ book, selected }: Pick<Tools, 'book' | 'selected'>) {
-  const [view, show] = useState<'plan' | 'run' | 'script'>('plan')
-  const canPlan = selected.section === 'days' || selected.section === 'missions'
+  const [running, run] = useState(false)
+  if (selected.section === 'cast') return <PersonMissions book={book} id={selected.id} />
+  if (selected.section === 'missions') return <PlanPreviewPanel book={book} selected={selected} />
   return (
     <>
-      {canPlan && (
-        <div className="bw-views">
-          <button aria-pressed={view === 'plan'} onClick={() => show('plan')}>
-            {selected.section === 'days' ? 'Day plan' : 'Fare'}
-          </button>
-          {selected.section === 'days' && (
-            <button aria-pressed={view === 'run'} onClick={() => show('run')}>
-              Try dispatch
-            </button>
-          )}
-          <button aria-pressed={view === 'script'} onClick={() => show('script')}>
-            Dialogue
-          </button>
-        </div>
-      )}
-      {canPlan && view === 'plan' ? (
-        <PlanPreviewPanel book={book} selected={selected} />
-      ) : view === 'run' ? (
+      <div className="bw-views">
+        <button aria-pressed={!running} onClick={() => run(false)}>Day plan</button>
+        <button aria-pressed={running} onClick={() => run(true)}>Try dispatch</button>
+      </div>
+      {running ? (
         <DispatchRun
           book={book}
           n={Number(selected.id)}
           key={JSON.stringify([book.days[Number(selected.id) - 1].jobs, book.days[Number(selected.id) - 1].calls])}
         />
       ) : (
-        <Reader book={book} selected={selected} />
+        <PlanPreviewPanel book={book} selected={selected} />
       )}
     </>
   )
@@ -168,7 +148,6 @@ function Workspace({ file }: { file: Source }) {
   const [adding, setAdding] = useState<Add>()
   const [drawer, showDrawer] = useState(false)
   const [reading, showReading] = useState(false)
-  const [script, showScript] = useState(false)
   const group = useRef<Element | null>(null)
   const search = useRef<HTMLInputElement>(null)
   const libraryPane = useRef<HTMLDivElement>(null)
@@ -179,7 +158,6 @@ function Workspace({ file }: { file: Source }) {
     lists[selection.section].find((e) => e.id === selection.id) ?? lists[selection.section][0] ?? lists.days[0]
   const { section, id } = selected
   const { timeline, period } = selection
-  const scriptSection = section === 'events' || section === 'scenes'
   const focus = section + '/' + id
   const list = lists[section]
   const cursor = list.indexOf(selected)
@@ -200,7 +178,6 @@ function Workspace({ file }: { file: Source }) {
     setQuery('')
     showDrawer(false)
     showReading(false)
-    showScript(false)
     group.current = null
   }
   const edit: Tools['edit'] = (change) => {
@@ -268,7 +245,6 @@ function Workspace({ file }: { file: Source }) {
     setQuery('')
     showDrawer(false)
     showReading(false)
-    showScript(false)
     group.current = null
   })
   useEffect(() => {
@@ -297,7 +273,7 @@ function Workspace({ file }: { file: Source }) {
     libraryPane.current?.querySelector('[aria-current=page]')?.scrollIntoView({ block: 'nearest' })
   }, [focus, drawer])
   const shortcut = useEffectEvent((e: KeyboardEvent) => {
-    if (adding || script) return
+    if (adding) return
     if (!e.metaKey && !e.ctrlKey) {
       if (e.key === 'Escape') {
         showDrawer(false)
@@ -331,7 +307,6 @@ function Workspace({ file }: { file: Source }) {
     return () => window.removeEventListener('keydown', listener)
   }, [])
   const tools = { book, selected, edit, create: setAdding, go }
-  const newTarget: Add = section === 'cast' ? { section: 'scenes', person: id } : { section }
   const problem = issues[0]
   return (
     <main className="bw-editor" data-drawer={drawer} data-reading={reading}>
@@ -343,9 +318,7 @@ function Workspace({ file }: { file: Source }) {
             return (
               <button
                 key={key}
-                aria-pressed={
-                  timeline ? key === 'timeline' : key === section || (key === 'scenes' && scriptSection)
-                }
+                aria-pressed={timeline ? key === 'timeline' : key === section}
                 onClick={() => {
                   if (key === 'timeline')
                     return go('days', String(page || 1), timeline ?? (section === 'cast' ? id : 'pilot'))
@@ -371,13 +344,18 @@ function Workspace({ file }: { file: Source }) {
             {changed ? <Save size={16} /> : <Check size={16} />}
             {busy ? 'Saving' : changed ? 'Save' : 'Saved'}
           </button>
-          {page && (
+          {(page || section === 'missions') && (
             <button
               className="bw-primary"
               title="Play this draft in a new tab with a separate save"
               onClick={() => {
                 try {
-                  rehearse(book, page)
+                  if (page) rehearse(book, page)
+                  else {
+                    // Give an unscheduled draft a private test day.
+                    const day = { title: book.missions[id].title, jobs: [id], note: '' }
+                    rehearse({ ...book, days: [...book.days, day] }, book.days.length + 1)
+                  }
                 } catch (e) {
                   setMessage((e as Error).message)
                 }
@@ -385,7 +363,7 @@ function Workspace({ file }: { file: Source }) {
               disabled={!!problem}
             >
               <Play size={14} fill="currentColor" />
-              Play day {page}
+              {page ? 'Play day ' + page : 'Try mission'}
             </button>
           )}
         </div>
@@ -427,32 +405,16 @@ function Workspace({ file }: { file: Source }) {
       ) : (
         <div className="bw-shell">
           <aside className="bw-library" aria-label="Story library">
-            {scriptSection && (
-              <div className="bw-views">
-                <button aria-pressed={section === 'scenes'} onClick={() => go('scenes', lists.scenes[0].id)}>
-                  Scenes
-                </button>
-                <button
-                  aria-pressed={section === 'events'}
-                  onClick={() =>
-                    lists.events.length ? go('events', lists.events[0].id) : setAdding({ section: 'events' })
-                  }
-                >
-                  Callbacks
-                </button>
-              </div>
-            )}
-            {section === 'events' && (
-              <p className="bw-hint">Change a line or request when someone remembers what happened.</p>
-            )}
             <div className="bw-heading">
               <h2>
                 {term ? 'Results' : tabs[section]} <small>{results.length}</small>
               </h2>
-              <button className="bw-add" onClick={() => setAdding(newTarget)}>
-                <Plus size={15} />
-                New {singular[newTarget.section].toLowerCase()}
-              </button>
+              {section !== 'cast' && (
+                <button className="bw-add" onClick={() => setAdding({ section })}>
+                  <Plus size={15} />
+                  New {singular[section].toLowerCase()}
+                </button>
+              )}
             </div>
             <label className="bw-search">
               <Search size={16} />
@@ -510,18 +472,9 @@ function Workspace({ file }: { file: Source }) {
                 <span className="bw-cap">
                   {singular[section]} {pad(cursor + 1)} / {pad(list.length)}
                 </span>
-                <button
-                  className="bw-show-script"
-                  aria-label="Full script"
-                  title="Read every branch"
-                  onClick={() => showScript(true)}
-                >
-                  <BookOpen size={16} />
-                  <span>Full script</span>
-                </button>
                 <button className="bw-show-reader" onClick={() => showReading(true)}>
-                  <MessagesSquare size={16} />
-                  {section === 'missions' || section === 'days' ? 'Preview' : 'Read'}
+                  <ListFilter size={16} />
+                  Preview
                 </button>
                 <IconButton
                   title="Previous"
@@ -544,7 +497,7 @@ function Workspace({ file }: { file: Source }) {
           <div className="bw-side" key={'read-' + focus}>
             <button className="bw-hide" onClick={() => showReading(false)}>
               <X size={15} />
-              Close reader
+              Close preview
             </button>
             <Inspector book={book} selected={selected} />
           </div>
@@ -559,7 +512,6 @@ function Workspace({ file }: { file: Source }) {
         </div>
       )}
       {adding && <Create tools={tools} target={adding} close={() => setAdding(undefined)} />}
-      {script && <FullScript tools={tools} list={list} close={() => showScript(false)} />}
     </main>
   )
 }

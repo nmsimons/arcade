@@ -8,7 +8,7 @@
 .bw-editor button:disabled { opacity:.42; cursor:default }
 .bw-editor svg { flex:none }
 .bw-editor :focus-visible { outline:2px solid #c5732d; outline-offset:2px }
-.bw-editor :is(button,.bw-actions,.bw-heading,.bw-order,.bw-links,.bw-foot,.bw-daytag,.bw-jump,.bw-pager,.bw-switch,.bw-link) {
+.bw-editor :is(button,.bw-actions,.bw-heading,.bw-order,.bw-links,.bw-foot,.bw-jump,.bw-pager,.bw-switch,.bw-link) {
   display:inline-flex; align-items:center; gap:6px; font-weight:600;
 }
 .bw-editor :is(.bw-heading,.bw-foot,.bw-pager) { display:flex; justify-content:space-between }
@@ -110,9 +110,9 @@
 .bw-editor .bw-switch { margin-bottom:11px; flex-wrap:wrap; font-size:12px }
 .bw-switch button { padding:5px 10px; background:#e8ece4; border-radius:6px }
 .bw-switch button[aria-pressed=true] { background:#234a40; color:white }
-.bw-ticket,.bw-option,.bw-trigger { padding:16px 19px; border:1px solid var(--rule); border-radius:9px; background:white; margin-bottom:10px }
-.bw-editor :is(.bw-ticket,.bw-option,.bw-trigger)>header { display:flex; align-items:center; gap:10px; margin-bottom:8px; font-size:13px }
-.bw-editor :is(.bw-ticket,.bw-option,.bw-trigger)>header .bw-cap { margin-right:auto; color:#9d511e }
+.bw-ticket { padding:16px 19px; border:1px solid var(--rule); border-radius:9px; background:white; margin-bottom:10px }
+.bw-editor .bw-ticket>header { display:flex; align-items:center; gap:10px; margin-bottom:8px; font-size:13px }
+.bw-editor .bw-ticket>header .bw-cap { margin-right:auto; color:#9d511e }
 .bw-ticket>.bw-heading { font-size:18px }
 .bw-ticket>.bw-heading .bw-link { font-weight:690; gap:6px; color:#143c33 }
 .bw-ticket strong { color:#12573f; font-weight:700 }
@@ -120,44 +120,19 @@
 .bw-ticket .bw-request { margin:5px 0 10px; line-height:1.55; font-size:15px }
 .bw-ticket .bw-links { border-top:1px solid #e4e9e2; margin:15px 0 0; padding-top:12px }
 .bw-ticket+.bw-field select { background:transparent; border-style:dashed; color:#386357 }
-.bw-index .bw-link { display:flex; align-items:center; gap:18px; justify-content:space-between; padding:12px 0; border-top:1px solid #e0e5df }
-.bw-index .bw-link>span { display:flex; flex-direction:column; gap:3px }
-.bw-index .bw-link>span>span { color:var(--soft); font-size:13px; font-weight:400 }
-.bw-index small { color:#946035; font-size:12px }
-.bw-option,.bw-trigger { margin-bottom:15px; padding:13px 16px; background:#f4f5ef }
-.bw-choices .bw-choices { margin:14px -3px; padding-left:12px; border-left:2px solid #d2dfd6 }
-.bw-choices .bw-choices .bw-option { background:#fff; padding:9px 12px }
-.bw-choice-actions { display:flex; flex-wrap:wrap; gap:4px 16px; justify-content:space-between }
 .bw-side { background:#eef2ed; border-left:1px solid var(--rule); padding:26px clamp(17px,1.9vw,31px) 60px }
+.bw-choice { display:flex; align-items:center; gap:9px; cursor:pointer; font-size:14px; font-weight:550;
+  color:var(--green); width:fit-content; margin:0 0 16px; min-height:26px }
+.bw-choice input { width:17px; height:17px; margin:0; flex:none; accent-color:var(--accent); cursor:pointer }
 .bw-reader>.bw-heading { margin-bottom:19px; font-size:12px }
 .bw-reader .bw-field { margin-bottom:10px }
 .bw-reader select { font-size:13px; height:38px }
-.bw-reader .bw-context,.bw-reader .bw-warning { font-size:13px; color:#4c655b; margin:10px 0 14px }
+.bw-reader .bw-warning { font-size:13px; color:#4c655b; margin:10px 0 14px }
 .bw-editor .bw-warning { color:#8c400f }
 .bw-block>.bw-warning { background:#fcf0d9; padding:10px 12px; font-size:13px; border-radius:6px; margin:0 0 14px }
-.bw-reading { padding:18px; background:#183e35; color:#fbf8ec; border-radius:10px; margin-top:16px }
-.bw-reading header { display:flex; align-items:center; gap:11px }
-.bw-initials { display:flex; align-items:center; justify-content:center; background:#f1ce86; color:#183e35;
-  border-radius:50%; height:36px; width:36px; font-size:12px; flex:none; font-weight:760 }
-.bw-reading header strong,.bw-reading header small { display:block }
-.bw-reading header small { color:#c5d7ce; font-size:12px; margin-top:1px }
-.bw-reading header button { margin-left:auto; color:#b7d4c5 }
-.bw-reading .bw-line { font:400 21px/1.37 Georgia,serif; margin:22px 0; text-wrap:pretty }
-.bw-reading .bw-earlier,.bw-reading .bw-said { margin:14px 0 0; font-size:14px; color:#ceded4 }
-.bw-reading .bw-said { display:flex; align-items:center; gap:7px; color:#f2d299; margin-top:7px }
-.bw-reading .bw-cap { color:#adc9ba }
-.bw-editor .bw-say { margin-top:7px; padding:10px; display:flex; width:100%; text-align:left; color:#183e35; font-size:13px;
-  background:#e7efe3; border-radius:6px; gap:10px; font-weight:620 }
-.bw-say:hover { background:#ffda8c }
-.bw-say b { flex:none; color:#4b6159; border-right:1px solid #b4c8ba; padding:0 9px 0 2px; font:650 12px/1.45 system-ui,sans-serif }
-.bw-reader-tools { display:flex; justify-content:space-between; margin-top:16px; color:#d9e9df; font-size:12px }
-.bw-reader-tools button:hover { color:#ffda8c }
 .bw-editor .bw-meet { display:flex; width:100%; justify-content:center; color:var(--green); border:1px solid #bacebf;
   border-radius:7px; padding:10px; gap:9px; margin-top:12px; font-size:13px }
 .bw-editor .bw-meet:not(:disabled):hover { background:#dce9dc }
-.bw-recall { padding:0 7px; margin-top:22px }
-.bw-recall p { margin:6px 0 17px; font-size:15px; color:#334e45 }
-.bw-recall a { display:flex!important; margin-top:5px; font-size:13px }
 .bw-modal { margin:auto; color:var(--ink); background:#fcfbf7; width:min(420px,94vw); border:0; border-radius:13px; padding:22px; max-height:94dvh }
 .bw-modal::backdrop { background:#0d2825aa }
 .bw-modal form>.bw-heading { margin-bottom:15px }
@@ -165,39 +140,9 @@
 .bw-modal footer { display:flex; align-items:center; justify-content:flex-end; gap:25px; margin-top:20px }
 .bw-modal .bw-primary { background:var(--green); color:white }
 .bw-editor .bw-modal .bw-primary:hover { background:#326157 }
-.bw-editor .bw-show-script { color:var(--accent); margin-right:8px; font-size:13px; white-space:nowrap }
-.bw-editor .bw-show-script:hover { text-decoration:underline }
-.bw-modal.bw-script { width:min(810px,96vw); max-height:none; height:92dvh; padding:0 }
-.bw-script[open] { display:flex; flex-direction:column }
-.bw-script>.bw-heading { border-bottom:1px solid var(--rule); padding:10px 16px; gap:4px }
-.bw-script label { display:flex; align-items:center; gap:6px; margin:0 12px 0 auto; font-size:13px }
-.bw-script input { accent-color:var(--accent) }
-.bw-pages { overflow-y:auto; padding:24px clamp(16px,5vw,58px) 70px; overscroll-behavior:contain }
-.bw-pages h1 { font:600 34px/1.2 Georgia,serif; margin:4px 0 8px }
-.bw-editor .bw-pages .bw-hint { margin:10px 0 18px }
-.bw-script-job { padding:14px; background:#edf2ea; border-radius:8px; margin-bottom:8px }
-.bw-script-job strong,.bw-script-job small { display:block }
-.bw-script-job small { margin:3px 0 10px; font-size:13px; color:#455f54 }
-.bw-passage { padding:20px 0 12px; border-bottom:1px solid var(--rule) }
-.bw-editor .bw-pages button { display:flex; align-items:baseline; text-align:left; width:100%; gap:10px;
-  font:400 17px/1.42 Georgia,serif; padding:5px; border-radius:4px; overflow-wrap:anywhere }
-.bw-pages button:hover { background:#faebcd }
-.bw-pages button span { color:var(--accent); flex:0 0 64px; font:650 12px/1.4 system-ui,sans-serif }
-.bw-editor .bw-pages .bw-scene-title { color:var(--green); font:650 15px/1.5 system-ui,sans-serif; margin-bottom:6px }
-.bw-editor .bw-pages .bw-direction { font:550 13px/1.4 system-ui,sans-serif; color:#8e481d }
-.bw-branches { padding:0; margin:0; list-style:none }
-.bw-branches li,.bw-variant { border-left:2px solid #cbdbce; padding-left:12px; margin:12px 0 6px 6px }
-.bw-variant { border-color:#eda664 }
-.bw-editor .bw-pages .bw-again { font-style:italic; color:#536960 }
-@media(max-width:550px) {
-  .bw-show-script span,.bw-script>.bw-heading h2 svg { display:none }
-  .bw-script>.bw-heading { padding:8px; gap:1px }
-  .bw-script>.bw-heading h2 { font-size:14px; white-space:nowrap }
-  .bw-script label { font-size:11px; margin-right:3px }
-  .bw-branches li,.bw-variant { padding-left:4px; margin-left:1px }
-  .bw-editor .bw-pages button { font-size:16px; gap:5px }
-  .bw-pages button span { flex-basis:49px; font-size:11px }
-}
+
+
+
 .bw-editor :is(.bw-outside,.bw-show-list,.bw-hide,.bw-show-reader) { display:none }
 @media(max-width:1150px) {
   .bw-top { gap:17px; padding:0 14px }
@@ -239,7 +184,7 @@
   .bw-actions .bw-icon { padding:4px }
   .bw-side { padding-top:15px }
   .bw-pair { grid-template-columns:1fr; gap:0 }
-  .bw-ticket,.bw-option,.bw-trigger { padding:12px }
+  .bw-ticket { padding:12px }
   .bw-inner { padding-inline:14px }
 }
 @media(max-width:385px) {

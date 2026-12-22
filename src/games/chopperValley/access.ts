@@ -109,8 +109,9 @@ export function ladderFrame(m: Mesh, { x, y, dx, dy, top, base=0 }: Line) {
   // the gap between the two handrails clear above the last rung.
   const place = m.transform
   m.transform = ([a, b, h]) => [x + dx * a - dy * b, y + dy * a + dx * b, h]
+  const inside = railOffset - railWidth / 2
   for (let j = base; j < top; j += rung)
-    m.box(-railWidth / 2, -rungWidth / 2, j, railWidth, rungWidth, 0.071, 0x516575)
+    m.box(-railWidth / 2, -inside, j, railWidth, 2 * inside, 0.071, 0x516575)
   for (const side of [-1, 1]) {
     const edge = railOffset * side - railWidth / 2
     m.box(-railDepth, edge, base, railWidth, railWidth, top-base + handrail, 0x394b50)

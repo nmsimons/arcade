@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { clearance, initialFlight, neutral, step } from '../src/games/chopperValley/flight.ts'
+import { basis, clearance, hoverLever, initialFlight, neutral, step } from '../src/games/chopperValley/flight.ts'
 import { landscape } from '../src/games/chopperValley/geometry.ts'
 import { extent, terrainHeight } from '../src/games/chopperValley/relief.ts'
 import { dam } from '../src/games/chopperValley/lake.ts'
@@ -9,6 +9,43 @@ import { framing, groundFollow } from '../src/games/chopperValley/view.ts'
 import { inverseFocal, localScale } from '../src/games/chopperValley/visibility.ts'
 import { tile } from '../src/games/chopperValley/wattle/scenery.ts'
 import { spacing, survey, tileSize } from '../src/games/chopperValley/wattle/survey.ts'
+
+test('a gentle landing on uneven ground can lift again from the uphill skid', () => {
+  for (const [region, x, y, yaw] of [
+    [undefined, 992, -109, -Math.PI / 2], // Granite crown, beside the descent trail
+    [undefined, 995.25, -110, -125 * Math.PI / 180],
+    [undefined, 989, -114, Math.PI / 2],
+    [survey, 2160, 1420, 0], // The shoulder below Snowgum Lodge
+  ]) {
+    for (const passengers of [0, 3]) {
+      const f = initialFlight(region)
+      const floor = f.ground(x, y)
+      const rotate = basis(yaw, 0, 0)
+      const heights = [-f.aircraft.skid, f.aircraft.skid].flatMap(end =>
+        [-0.94, 0.94].map(side => {
+          const [dx, dy] = rotate(end, side, 0)
+          return f.ground(x + dx, y + dy)
+        }))
+      const high = Math.max(...heights)
+      assert.ok(high > floor + 0.01 && high - Math.min(...heights) < 0.38)
+      Object.assign(f, { x, y, yaw, z: high + 0.32, vz: -0.45, lever: hoverLever(passengers) * 0.91, grounded: false })
+      if (passengers) Object.assign(f, { pitch: -0.047, roll: 0.047, z: high + 0.145, vz: -0.79 })
+      for (let i = 0; i < 90 && !f.grounded; i++) step(f, neutral(), 0, passengers)
+      assert.ok(f.grounded && f.softLanding && !f.impact, 'settle without a bounce')
+      assert.ok(Math.abs(f.z - high) < 1e-6, 'both runners stay above the terrain as the skids level')
+      const landed = f.touchdown
+      for (let i = 0; i < 45; i++) step(f, neutral(), 0, passengers)
+      assert.ok(f.grounded && f.touchdown === landed, 'levelling does not cause a second touchdown')
+      // Older saves parked at the lower height directly below the mast.
+      if (passengers) f.z = floor
+      const raise = passengers ? { lever: 1 } : { collectiveTarget: 1 }
+      for (let i = 0; i < 120; i++) step(f, { ...neutral(), ...raise }, 0, passengers)
+      assert.ok(!f.grounded && f.vz > 1 && f.z > high + 2, 'climb with either collective control')
+      assert.equal(f.touchdown, landed, 'no second touchdown on departure')
+      assert.equal(f.impact, null)
+    }
+  }
+})
 
 test('turning between the canyon walls never pumps the lens or the cabin scale', () => {
   for (const [x, y, z] of [[743, channel(743), 9], [990, -30, 58], [1318, -24, 15]]) {

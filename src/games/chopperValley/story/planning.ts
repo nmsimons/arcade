@@ -84,6 +84,7 @@ export function schedule(day: StoryDay, id: string, when: Timing) {
 export function participants(m: Mission) {
   const cast = new Map<string, string>()
   cast.set(m.client, isRescue(m.type) ? 'Patient' : passenger(m) ? 'Passenger' : 'Client')
+  for (const id of m.companions ?? []) cast.set(id, 'Passenger')
   for (const c of m.contacts ?? []) cast.set(c.person, roles[c.role])
   if (isRescue(m.type)) {
     cast.set('sal', 'Doctor')
@@ -92,11 +93,5 @@ export function participants(m: Mission) {
   return cast
 }
 export function partIn(book: Story, id: string, who: string) {
-  const m = book.missions[id]
-  const role = participants(m).get(who)
-  if (role) return role
-  for (const e of book.events) {
-    if (e.effect === 'scene' && e.when.mission === id && book.scenes[e.scene]?.person === who)
-      return 'Conversation'
-  }
+  return participants(book.missions[id]).get(who)
 }

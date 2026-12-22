@@ -1,12 +1,12 @@
-import { consignments, kinds, offRoad, winds, type Mission, type Story, type StoryDay } from './schema.ts'
+import { consignments, kinds, party, remoteLandings, serviceFor, winds, type Mission, type Story, type StoryDay } from './schema.ts'
 
 // All rates are in whole dollars. Round each component once, then convert
 // to cents for the same ledger used by dispatch and the evening report.
 export const callPremium = 20
 const base = {
-  ride: 95,
-  tour: 110,
-  freight: 100,
+  ride: 105,
+  tour: 120,
+  freight: 115,
   sling: 260,
   medevac: 110,
   woods: 185,
@@ -14,6 +14,10 @@ const base = {
   pier: 110,
   cove: 110,
 }
+// The quote is fixed when the job is posted. Flying an ordinary errand
+// is the operator's choice and never raises the price the customer pays.
+const local = { ride: 16, freight: 18 }
+const roadHandling = { relay: 4, filters: 3, bolts: 7, shears: 5 }
 const handling = { relay: 10, filters: 6, bolts: 25, shears: 12 }
 const assistance = { leg: 28, arm: 20, head: 35 }
 type Stop = { name: string; x: number; y: number; z: number }
@@ -28,16 +32,25 @@ export function price(m: Mission, sites: Stop[], radio = false) {
   function add(label: string, dollars: number) {
     if (dollars) lines.push({ label, cents: dollars * 100 })
   }
-  add(kinds[m.type], base[m.type])
-  add(Math.round(metres).toLocaleString('en') + ' m at $7 per 100 m', Math.round(metres * 0.07))
-  if (m.parcel) add(consignments[m.parcel][2], handling[m.parcel])
+  const service = serviceFor(m)
+  const road = service === 'local'
+  const rate = road ? 2 : 7
+  if (road) add('Local ' + kinds[m.type].toLowerCase(), m.type === 'ride' ? local.ride : local.freight)
+  else add(service === 'charter' ? 'Private helicopter' : kinds[m.type], base[m.type])
+  add(Math.round(metres).toLocaleString('en') + ' m at $' + rate + ' per 100 m', Math.round(metres * rate / 100))
+  const extraSeats = party(m).length - 1
+  if (extraSeats) add('Extra passenger' + (extraSeats > 1 ? 's' : '') + ' × ' + extraSeats, extraSeats * (road ? 7 : 29))
+  if (m.parcel) add(consignments[m.parcel][2], (road ? roadHandling : handling)[m.parcel])
   if (m.sights) add('Slow passes × ' + m.sights.length, m.sights.length * 10)
   if (m.injury) add('Assistance · ' + m.injury.kind + ' injury', assistance[m.injury.kind])
-  for (const stop of new Set([path[0], path[path.length - 1]])) {
-    if (offRoad.has(stop.name)) add('Remote landing · ' + stop.name, stop.z > 100 ? 60 : 20)
+  // A return to the same clearing earns one landing premium. A view
+  // from the air is already included in a tour's slow passes.
+  for (const stop of new Set([m.from, m.to])) {
+    if (Object.hasOwn(remoteLandings, stop))
+      add('Remote landing · ' + stop, remoteLandings[stop as keyof typeof remoteLandings])
   }
   const wind = winds[m.weather ?? 'calm']
-  if (wind) add('West wind · ' + wind + ' m/s', wind * 5)
+  if (wind && !road) add('West wind · ' + wind + ' m/s', wind * 5)
   const regular = lines.reduce((sum, l) => sum + l.cents, 0)
   const extra = radio ? Math.round((regular * callPremium) / 10000) : 0
   add('Short notice · +' + callPremium + '%', extra)

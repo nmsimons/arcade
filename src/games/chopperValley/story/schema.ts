@@ -4,17 +4,9 @@ import type { Injury } from '../injury.ts'
 import type { Activity } from './stations.ts'
 
 export type RescueType = 'medevac' | 'woods' | 'cliff' | 'pier' | 'cove'
-export type Choice = {
-  id: string
-  prompt: string
-  answer: string
-  recall: string
-  replies?: Choice[]
-}
-export type Scene = { person: string; title: string; opening: string; choices: Choice[] }
 export const periods = { morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening' }
 export type Period = keyof typeof periods
-export type Moment = { note: string; scene?: string; steps?: Activity[] }
+export type Moment = { note: string; steps?: Activity[] }
 export type PersonalDay = Partial<Record<Period, Moment>>
 export type Call =
   | { id: string; when: 'check-in' }
@@ -35,17 +27,23 @@ export type Contact = { person: string; role: keyof typeof roles }
 export function dayMissions(day: StoryDay) {
   return [...day.jobs, ...(day.calls ?? []).map((c) => c.id)]
 }
+// A later brief can follow a completed job and an optional visit to
+// its client after payment. Neither condition specifies a reaction.
+export type AlternateBrief = { after: string; visit?: boolean; request: string }
 export type Mission = {
   type: 'ride' | 'tour' | 'freight' | 'sling' | RescueType
   title: string
   client: string
+  // The client and their guests share a route, invitation and payment.
+  companions?: string[]
+  // A client can book a flight even when both landings have road access.
+  helicopter?: true
   from: string
   to: string
   weather?: keyof typeof winds
   contacts?: Contact[]
   request: string
-  before: string
-  after: string
+  briefs?: AlternateBrief[]
   parcel?: 'relay' | 'shears' | 'bolts' | 'filters'
   plan?: string
   arrival?: string
@@ -57,38 +55,16 @@ export type Mission = {
   clue?: string
 }
 
-export type Phase = 'open' | 'paid' | 'waiting' | 'collected' | 'search' | 'found' | 'sight' | 'toured' | 'aboard'
 export type Transport = 'truck' | 'helicopter'
-export type Trigger = {
-  day?: number
-  mission?: string
-  phase?: Phase
-  transport?: Transport
-  whistle?: true
-  completed?: string
-  heard?: string[]
-}
-export type StoryEvent = {
-  id: string
-  title: string
-  when: Trigger
-} & (
-  | { effect: 'scene'; scene: string }
-  | { effect: 'opening'; scene: string; line: string }
-  | { effect: 'question'; scene: string; question: Choice }
-  | { effect: 'request'; target: string; line: string }
-)
 export type Story = {
-  version: 2
+  version: 3
   days: StoryDay[]
-  cast: Record<string, { note: string; scene: string; routine?: Partial<Record<Period, Activity[]>> }>
+  cast: Record<string, { note: string; routine?: Partial<Record<Period, Activity[]>> }>
   missions: Record<string, Mission>
-  scenes: Record<string, Scene>
-  events: StoryEvent[]
 }
 
 // Old drafts and accepted fares used a separate hospital landing.
-// Change only surveyed stops, leaving the author's dialogue intact.
+// Change only surveyed stops, leaving agreed fares and destinations intact.
 const oldPad = 'Riverside hospital'
 function usesOldPad(m: Mission) {
   return m?.from === oldPad || m?.to === oldPad || (Array.isArray(m?.sights) && m.sights.includes(oldPad))
@@ -99,41 +75,63 @@ export function migrateLanding(m: Mission) {
   if (Array.isArray(m.sights)) m.sights = m.sights.map(stop => stop === oldPad ? 'Riverside' : stop)
 }
 
-// A tab may still have an unsaved v1 draft. Carry its authored work
-// forward with the original radio timing. The old fee is now a quote.
+// Preserve the dispatch plan, personal routines and later mission briefs
+// from older stories. Scripted exchanges no longer belong to a mission.
+type OldEvent = {
+  effect: string
+  target: string
+  line: string
+  when?: { completed?: string; heard?: string[]; met?: string[] }
+}
 export function migrateStory(value: unknown) {
   const b = value as Story
   const version = (value as { version?: number })?.version
-  if ((version !== 1 && version !== 2) || !Array.isArray(b.days) || !b.missions) return value
-  if (version === 2 && !Object.values(b.missions).some(usesOldPad)) return value
+  if (![1, 2, 3].includes(version ?? 0) || !Array.isArray(b.days) || !b.missions) return value
+  if (version === 3 && !('scenes' in b) && !Object.values(b.missions).some(usesOldPad)) return value
   const copy = structuredClone(b)
   for (const m of Object.values(copy.missions)) if (usesOldPad(m)) migrateLanding(m)
-  if (version === 2) return copy
-  copy.version = 2
-  for (const m of Object.values(copy.missions)) if (m && typeof m === 'object') Reflect.deleteProperty(m, 'fare')
-  for (const day of copy.days) {
-    if (!Array.isArray(day?.jobs)) continue
-    const calls = day.jobs.filter((id) => isRescue(copy.missions[id]?.type))
-    if (!calls.length) continue
-    day.jobs = day.jobs.filter((id) => !calls.includes(id))
-    day.calls = calls.map((id) =>
-      day.jobs.length ? { id, when: 'either', seconds: 45, after: day.jobs[0] } : { id, when: 'check-in' },
-    )
+  if (version === 3 && !('scenes' in b)) return copy
+  if (version === 1) {
+    for (const m of Object.values(copy.missions)) if (m && typeof m === 'object') Reflect.deleteProperty(m, 'fare')
+    for (const day of copy.days) {
+      if (!Array.isArray(day?.jobs)) continue
+      const calls = day.jobs.filter((id) => isRescue(copy.missions[id]?.type))
+      if (!calls.length) continue
+      day.jobs = day.jobs.filter((id) => !calls.includes(id))
+      day.calls = calls.map((id) =>
+        day.jobs.length ? { id, when: 'either', seconds: 45, after: day.jobs[0] } : { id, when: 'check-in' },
+      )
+    }
   }
+  copy.version = 3
+  const remove = (part: object, key: string) => {
+    if (part && typeof part === 'object') Reflect.deleteProperty(part, key)
+  }
+  for (const m of Object.values(copy.missions)) {
+    remove(m, 'before')
+    remove(m, 'after')
+  }
+  for (const person of Object.values(copy.cast ?? {})) remove(person, 'scene')
+  for (const day of copy.days)
+    for (const plan of Object.values(day?.lives ?? {}))
+      for (const part of Object.values(plan ?? {})) remove(part, 'scene')
+  const events = (copy as Story & { events?: OldEvent[] }).events
+  if (Array.isArray(events)) for (const event of events) {
+    const after = event?.when?.completed
+    if (event?.effect !== 'request' || !after || !Object.hasOwn(copy.missions, event.target)) continue
+    const visit = !!(event.when?.heard?.length || event.when?.met?.length)
+    const mission = copy.missions[event.target]
+    if (mission && typeof mission === 'object')
+      (mission.briefs ??= []).push({ after, ...(visit && { visit }), request: event.line })
+  }
+  remove(copy, 'scenes')
+  remove(copy, 'events')
   return copy
 }
 
-export type Section = 'days' | 'cast' | 'missions' | 'scenes' | 'events'
+export type Section = 'days' | 'cast' | 'missions'
 export type Selection = { section: Section; id: string; timeline?: string; period?: Period }
 export type Problem = Selection & { message: string }
-
-// A booking can be reassigned or given new dialogue. Its radio message
-// always travels with the booking, independently of the speaker's script.
-export function eventScene(book: Story, e: StoryEvent) {
-  if (e.effect !== 'request') return e.scene
-  const job = book.missions[e.target]
-  return e.when.mission === e.target && e.when.phase === 'paid' ? job.after : job.before
-}
 
 export const places = [
   'Riverside',
@@ -152,16 +150,40 @@ export const places = [
   'South cove',
   'Granite crown',
   'North bank',
+  'Spruce hollow',
+  'Fox ridge',
 ]
-// A player can still improvise a transfer. These sites have no road in.
-export const offRoad = new Set([
-  'Fire lookout',
-  'Lake shore',
-  'South cove',
-  'Box Canyon',
-  'Granite crown',
-  'North bank',
-])
+// Road access, quotes and dispatch instructions use the same survey.
+// Dam works is on the road below the spillway. Both shores are above it.
+export const remoteLandings = {
+  'Lake shore': 60,
+  'South cove': 60,
+  'Fire lookout': 55,
+  'Box Canyon': 65,
+  'Granite crown': 90,
+  'North bank': 75,
+  'Spruce hollow': 70,
+  'Fox ridge': 70,
+}
+export const offRoad = new Set(Object.keys(remoteLandings))
+
+// A booking has one service, independent of how the pilot reaches it.
+// A remote flight permits an SUV transfer. A charter starts at the helicopter.
+export function serviceFor(m: Mission) {
+  if (isRescue(m.type)) return 'rescue'
+  if (m.type === 'tour' || m.type === 'sling' || offRoad.has(m.from) || offRoad.has(m.to)) return 'flight'
+  return m.helicopter ? 'charter' : 'local'
+}
+
+export function travelLabel(m: Mission) {
+  return {
+    rescue: undefined,
+    charter: 'Helicopter only',
+    flight: 'Helicopter required',
+    local: 'SUV or helicopter',
+  }[serviceFor(m)]
+}
+
 export const kinds = {
   ride: 'Passenger',
   tour: 'Sightseeing',
@@ -192,6 +214,10 @@ export const handoffs = {
   'Logging camp': 'Logging camp · Kitchen bench',
   'Box Canyon': 'Box Canyon · South wall',
   'Fire lookout': 'Fire lookout · Foot of ladder',
+  'Lake shore': 'Lake shore · East cottage',
+  'South cove': 'South cove · Cabin',
+  'Spruce hollow': 'Spruce hollow · Tent',
+  'Fox ridge': 'Fox ridge · Trail sign',
 }
 // Concrete rescue staging, handover and the sling-load training circle
 // need physical fixtures. A free passenger route can use any surveyed site.
@@ -214,46 +240,17 @@ export function treating(m: Pick<Mission, 'type' | 'injury'>, id: string) {
   return isRescue(m.type) && (id === 'sal' || (!!m.injury && id === 'anita'))
 }
 
+export function party(m: Pick<Mission, 'client' | 'companions'>) {
+  return Array.isArray(m.companions) ? [m.client, ...m.companions] : [m.client]
+}
+
+export function partyNames(names: string[]) {
+  return names.length === 1 ? names[0] : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1]
+}
+
 export function passenger(m: Mission) {
   return m.type === 'ride' || m.type === 'tour'
 }
 export function meetsAtLanding(m: Mission) {
   return passenger(m) || m.type === 'medevac'
-}
-export function canTravel(type: Mission['type'], phase?: Phase) {
-  return type !== 'sling' && phase !== 'waiting' && phase !== 'search'
-}
-
-export const phaseLabels: Record<Phase, string> = {
-  open: 'On the board',
-  paid: 'Finished today',
-  waiting: 'Waiting for collection',
-  collected: 'Collected',
-  search: 'Still missing',
-  found: 'Found',
-  sight: 'Partway through tour',
-  toured: 'All sights seen',
-  aboard: 'Trip started',
-}
-
-export function phases(type: Mission['type']): Phase[] {
-  const common: Phase[] = ['open', 'paid']
-  if (isRescue(type)) return [...common, 'search', 'found']
-  switch (type) {
-    case 'freight':
-      return [...common, 'waiting', 'collected']
-    case 'tour':
-      return [...common, 'aboard', 'sight', 'toured']
-    case 'ride':
-      return [...common, 'aboard']
-    default:
-      return common
-  }
-}
-export function chooseIn(choices: Choice[], id: string): Choice | undefined {
-  for (const c of choices) {
-    if (c.id === id) return c
-    const child = c.replies && chooseIn(c.replies, id)
-    if (child) return child
-  }
 }

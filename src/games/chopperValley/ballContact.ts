@@ -2,6 +2,7 @@ import { basis, type Flight, type Point } from './flight.ts'
 import { airframe, Mesh } from './geometry.ts'
 import { roadFrame } from './roadFrame.ts'
 import { fences, nearbyTrees } from './valley.ts'
+import { suvContact } from './suv.ts'
 import { timber, utility, vehicle } from './vehicles.ts'
 
 export const ballRadius = 0.069
@@ -115,28 +116,31 @@ function aircraft(f: Flight, dx: number, dy: number, dz: number) {
 }
 
 // Use the same model builders with the wheels included in the body.
-// Paint, driver, door animation and wheel rotation do not affect play.
+// The cargo doors can stay open. Cache both resting positions rather
+// than rebuilding a mesh or a spatial index while the ball is moving.
 type Car = Flight['parking']['cars'][number] | Flight['traffic'][number] | Flight['truck']
 const shells = new Map<string, Mesh>()
 function roadShell(body: Car) {
-  const key = 'id' in body ? body.id : 'kind' in body ? (body.freight ? 'freight' : body.kind) : 'player'
+  // The depot saloon and the delivery lorry share an owner, not a shell.
+  const key = 'id' in body ? body.id : 'kind' in body ? (body.freight ? 'freightHaul' : body.kind) :
+    body.cargoOpen ? 'openSUV' : 'player'
   let mesh = shells.get(key)
   if (!mesh) {
     mesh = new Mesh()
     if ('id' in body) {
       if (body.tray) utility(mesh, body)
-      else vehicle(mesh, body.length, body.color)
+      else vehicle(mesh, body.length, body.color, undefined, body.id)
     } else if ('kind' in body) {
       if (body.kind === 'timber') timber(mesh, undefined, body.freight)
-      else vehicle(mesh, body.length, body.kind === 'car' ? 0x557f75 : 0x458499)
-    } else utility(mesh, 'player')
+      else vehicle(mesh, body.length, body.kind === 'car' ? 0x557f75 : body.kind === 'ambulance' ? 0x268476 : 0x458499)
+    } else suvContact(mesh, Mesh, body.cargoOpen)
     shells.set(key, mesh)
   }
   return mesh
 }
 
 function carContact(car: Car, x: number, y: number, z: number, remaining: number) {
-  const radius = 'length' in car ? car.length / 2 + 0.7 : 2.68
+  const radius = 'length' in car ? car.length / 2 + 0.7 : car.cargoOpen ? 3.13 : 2.68
   if (Math.abs(x - car.x) > radius + 1 || Math.abs(y - car.y) > radius + 1 || z < car.z - 0.7 || z > car.z + 4.4)
     return
   // Road vehicles have already moved for the full tick. Test each

@@ -32,8 +32,11 @@ export function restingPose(injury: Injury, elapsed: number): BoardingPose {
 // Slide the pack forward and tuck the outer elbow inside the glazing.
 // Match the occupied seat to the last frame of the transfer.
 export function passengerSeat(pose: BoardingPose, person: Flight['staff'][number], side: number, amount = 1) {
+  // Hands in lap and elbows close to the ribs, even in the middle seat.
+  pose.elbowDown = amount
+  pose.elbowOut = -.45 * amount
+  if (amount === 1) pose.hand = d => [.28, .12 * d, 1.29]
   if (person.injury) {
-    pose.elbowDown = amount
     pose.shift = (pose.shift ?? 0) - side * .075 * amount
   }
   if (person.outfit === 'hiker') pose.hipX = .057 * amount

@@ -53,6 +53,8 @@ const blackwoodNotes: Record<string, string> = {
   'Dam works': 'Fly west over the spillway to reach the lake, or follow the river east towards the mill.',
   'South cove': 'Approach over the water west of the south jetty. Follow the path from the four white marks to the cabin and cottage.',
   'Lake shore': 'Start by the cottages on the north shore. Follow the path down to the docks or fly east through the pass to the dam.',
+  'Spruce hollow': 'Look for the orange tent in the northwest woods. The short path west from the grass clearing leads to camp.',
+  'Fox ridge': 'Set down in the northeast woods. The trail sign east of the clearing points up the switchbacks to the ridge.',
   'Logging camp': 'Fly south over the timber country to reach the mill and the bridge.',
   'South muster': 'Follow the road south past the freight depot to the one-lane tunnel through the Cascades.',
   'Freight depot': 'Four markers pick out the freight clearing beside the tunnel road. Goods for the valley come in at the loading dock.',

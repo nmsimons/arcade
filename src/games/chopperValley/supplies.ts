@@ -1,4 +1,4 @@
-import { rearReach } from './boarding.ts'
+import { atStep, rearReach } from './boarding.ts'
 import { roadFrame } from './roadFrame.ts'
 import type { Flight } from './flight.ts'
 import { ease } from './gait.ts'
@@ -39,6 +39,58 @@ export function medicalBag(start = { x: 0, y: 0, z: 0 }) {
     place: 'ground' as 'ground' | 'hands' | 'aboard' | 'truck',
     transfer: null as Transfer | null,
   }
+}
+
+// The pilot can inspect the load space even on a day with no parcel.
+// Keep this reach behind the bumper, clear of the side-door controls.
+export function atCargoDoors(f: Flight) {
+  const d = f.truck, p = f.pilot
+  if (f.region || p.mode !== 'walking' || p.travel.mode !== 'ground' ||
+      f.carry || p.ballast || f.kit.transfer || f.kit.place === 'hands' || f.kit.place === 'truck' ||
+      f.hose.place !== 'pump' || f.hose.transfer || f.ball?.play || f.conversation) return false
+  const x = p.x - d.x, y = p.y - d.y
+  const along = x * d.c + y * d.s
+  return along < -2 && Math.hypot(along + 2.9, y * d.c - x * d.s) < 1.34 &&
+    Math.abs(p.z - d.z + 2.9 * d.slope) < .48
+}
+
+export function tendCargoDoors(
+  f: Flight, dt: number, use: boolean, cancel: boolean,
+  lineUp: (f: Flight, mark: { x: number; y: number; yaw: number }, dt: number) => boolean,
+) {
+  const d = f.truck
+  if (!d.cargoHandle) {
+    if (!use || !atCargoDoors(f)) return false
+    const [x, y] = roadFrame(d).place([-3.084, -.225, .748])
+    if (footing(f, x, y, f.pilot.z) === undefined) {
+      f.pilot.feedback = 'Clear the space behind the SUV'
+      f.pilot.messageUntil = f.time + 1.2
+      return true
+    }
+    d.cargoHandle = { x, y, yaw: Math.atan2(d.s, d.c), elapsed: 0, time: 0 }
+    f.pilot.feedback = ''
+  }
+  const t = d.cargoHandle
+  if (!t.time && !lineUp(f, t, dt)) {
+    if (cancel || (t.elapsed += dt) > 2.25) d.cargoHandle = null
+    return true
+  }
+  t.time += dt
+  if (t.time >= .96) {
+    d.cargoOpen = !d.cargoOpen
+    d.cargoHandle = null
+  }
+  return true
+}
+
+export function cargoOpening(f: Flight) {
+  const d = f.truck
+  if (d.cargoHandle) {
+    const turn = ease((d.cargoHandle.time - .236) / .486)
+    return d.cargoOpen ? 1 - turn : turn
+  }
+  if (d.cargoOpen) return f.pilot.mode === 'mounting' ? 1 - ease(d.clock / .64) : 1
+  return tailgateOpen(f.kit)
 }
 
 // Share the exact target between the hint, the face button and the pilot.
@@ -114,9 +166,9 @@ export function startTransfer(f: Flight, action: Action) {
     const c = Math.cos(f.yaw),
       s = Math.sin(f.yaw)
     side = (y - f.y) * c - (x - f.x) * s > 0 ? 1 : -1
-    if (f.rider && !f.rider.truck && f.rider.mode !== 'riding' && f.rider.side === side) return false
-    x = f.x - 0.95 * c - side * 1.72 * s
-    y = f.y - 0.95 * s + side * 1.72 * c
+    if (atStep(f, side) || f.riders.some(r => !r.truck && (r.slide || (r.side === side && r.mode !== 'riding')))) return false
+    x = f.x - .38 * c - side * 1.72 * s
+    y = f.y - .38 * s + side * 1.72 * c
     yaw = f.yaw - (side * Math.PI) / 2
   }
   if (footing(f, x, y, p.z) === undefined) return false
@@ -142,6 +194,6 @@ export function sliderOpen(bag: Flight['kit']) {
 // collective mark and actual lift use the same load, including a
 // cockpit companion when a paying passenger occupies the back.
 export const payload = (f: Flight, passengers: number) =>
-  Math.max(0, passengers, Number(f.rider?.mode === 'riding' && !f.rider.truck)) +
+  Math.max(passengers, f.riders.reduce((n, r) => n + Number(!r.truck && r.mode === 'riding'), 0)) +
   (f.kit.place === 'aboard' ? 0.25 : 0) +
   (f.pepper?.ride?.kind === 'aircraft' && f.pepper.ride.stage === 'riding' ? 0.25 : 0)

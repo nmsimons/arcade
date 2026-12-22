@@ -8,10 +8,6 @@ export type Add = {
   person?: string
   day?: number
   radio?: boolean
-  period?: Period
-  scene?: string
-  mission?: string
-  heard?: string
 }
 export type Tools = {
   book: Story

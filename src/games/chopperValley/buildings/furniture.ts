@@ -42,7 +42,7 @@ export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number,
       box(0, 0, 0, w - 0.08, d - 0.08, 0.07, steel)
     }
     const screen = (u: number, z: number) => {
-      box(u, -0.08, z, 0.09, 0.12, 0.33, iron)
+      box(u, -0.11, z, 0.09, 0.12, 0.33, iron)
       box(u, -0.08, z + 0.2, 0.48, 0.085, 0.34, steel)
       box(u, -0.03, z + 0.23, 0.425, 0.02, 0.275, glass)
       for (let i = 0; i < 3; i++)
@@ -166,7 +166,7 @@ export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number,
         legs(0.402)
         slab(0.399, item === 'bench' ? 0.089 : 0.058, cedar)
         if (item !== 'bench' && item !== 'pianoSeat') {
-          for (const s of [-1, 1]) box(s * (a - 0.065), -b + 0.036, 0.45, 0.067, 0.072, 0.42, bark)
+          for (const s of [-1, 1]) box(s * (a - 0.065), -b + 0.04, 0.45, 0.067, 0.064, 0.42, bark)
           box(0, -b + 0.04, 0.686, w, 0.08, 0.175, cedar)
         }
         break
@@ -254,7 +254,7 @@ export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number,
               : item === 'cart' || item === 'worktop' || item === 'waterBench'
                 ? 0.9
                 : 0.74
-        if (item === 'counter' || item === 'pulpit') cabinet(h, cedar)
+        if (item === 'counter' || item === 'pulpit') cabinet(h - 0.045, cedar)
         else legs(h, iron)
         slab(h - 0.045, 0.075, item === 'cart' ? zinc : larch)
         if (item === 'desk' || item === 'counter') {
@@ -328,7 +328,7 @@ export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number,
             for (const v of [-0.24, 0.24]) m.cone(u, v, h + 0.03, 0.125, 0.139, 0.026, white, 10)
           m.cone(0, 0, h + 0.03, 0.1, 0.16, 0.12, pine, 8)
           for (let i = 0; i < 3; i++)
-            m.cone((i - 1) * 0.071, 0, h + 0.145, 0.061, 0.05, 0.075, i ? red : ochre)
+            m.cone((i - 1) * 0.095, i === 1 ? 0.045 : -0.034, h + 0.145, 0.058, 0.05, 0.075, i ? red : ochre)
         } else if (item === 'worktop') {
           box(-0.71, 0.13, h + 0.03, 0.29, 0.37, 0.18, iron)
           for (let i = 0; i < 4; i++)
@@ -374,7 +374,7 @@ export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number,
         ]) {
           box(x, back + 0.096, 0.728, 0.412, 0.18, 0.655, coat)
           box(x, back + 0.096, 1.34, 0.276, 0.17, 0.146, coat)
-          box(x, back + 0.096, 1.13, 0.412, 0.193, 0.064, cream)
+          box(x, back + 0.096, 1.13, 0.426, 0.193, 0.064, cream)
           for (const s of [-1, 1]) {
             box(x + s * 0.112, 0.027, 0, 0.162, 0.34, 0.118, iron)
             box(x + s * 0.112, -0.04, 0.118, 0.15, 0.199, 0.136, leather)
@@ -401,7 +401,7 @@ export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number,
         break
       case 'washer':
         box(0, -0.013, 0, w, d - 0.026, 0.876, linen)
-        box(0, b - 0.034, 0.702, w, 0.059, 0.106, iron)
+        box(0, b - 0.013, 0.702, w, 0.026, 0.106, iron)
         m.tube([0, b - 0.045, 0.394], [0, b - 0.009, 0.394], 0.237, steel, 12)
         m.tube([0, b - 0.01, 0.394], [0, b, 0.394], 0.173, glass, 12)
         for (let i = 0; i < 2; i++) box(0, 0.019, 0.876 + 0.068 * i, 0.43, 0.33, 0.068, i ? white : teal)
@@ -431,7 +431,8 @@ export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number,
         } else if (item === 'fridge') {
           box(0, b - 0.015, 1.28, w, 0.024, 0.042, iron)
         } else {
-          box(0, b - 0.027, 0.22, w * 0.8, 0.054, h - 0.39, dark)
+          // Fit the inset between the door and its projecting handle.
+          box(0, b - 0.018, 0.22, w * 0.8, 0.012, h - 0.39, dark)
           if (item === 'range')
             for (const s of [-1, 1])
               for (const t of [-1, 1]) m.cone(s * 0.172, t * 0.155, h + 0.047, 0.123, 0.123, 0.024, steel, 10)
@@ -447,7 +448,7 @@ export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number,
         box(0, 0, 0.078, w - 0.097, d - 0.097, 0.012, 0x9dbcbf)
         m.cone(0, -0.22, 0.09, 0.066, 0.066, 0.01, zinc, 7)
         box(0, -b + 0.034, 0.078, w, 0.068, 1.94, 0x78a6a3)
-        box(0, -b + 0.073, 1.71, w, 0.026, 0.098, linen)
+        box(0, -b + 0.077, 1.71, w, 0.018, 0.098, linen)
         box(0, -0.374, 0.97, 0.039, 0.04, 0.985, steel)
         box(0, -0.276, 1.91, 0.04, 0.246, 0.046, steel)
         m.cone(0, -0.155, 1.883, 0.135, 0.081, 0.062, zinc, 8)
@@ -488,7 +489,7 @@ export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number,
         // Put the stock on the counter where it reads from the doorway.
         const bread = item === 'bread'
         const top = bread ? 0.93 : 0.78
-        legs(top, bark)
+        legs(top - 0.08, bark)
         slab(0.19, 0.058, cedar)
         slab(top - 0.08, 0.08, bread ? 0xe0b576 : larch)
         for (const s of [-1, 1]) {
@@ -607,7 +608,7 @@ export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number,
       case 'belt':
         legs(0.9, iron)
         slab(0.82, 0.094, steel)
-        row(w - 0.22, 16, (u) => m.tube([u, -b, 0.91], [u, b, 0.91], 0.081, zinc, 7))
+        row(w - 0.22, 16, (u) => m.tube([u, -b + 0.04, 0.91], [u, b - 0.04, 0.91], 0.081, zinc, 7))
         box(0.15, 0, 1, 0.83, 0.7, 0.49, cedar)
         break
       case 'lift':

@@ -4,12 +4,13 @@ import { dock, dockRamps, freightPad, loadingDecks, onFreightPaving, receiving, 
 import { worldPoint,worldVector } from '../src/games/chopperValley/buildings/axes.ts'
 import { walkAt } from '../src/games/chopperValley/buildings/walking.ts'
 import { tents, picnicSites } from '../src/games/chopperValley/camp.ts'
-import { initialFlight, neutral, step } from '../src/games/chopperValley/flight.ts'
+import { initialFlight, neutral, rotorRadius, step } from '../src/games/chopperValley/flight.ts'
 import { footbridge } from '../src/games/chopperValley/footbridge.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
 import { dam, lakeDocks } from '../src/games/chopperValley/lake.ts'
 import { cottageRooms, lots } from '../src/games/chopperValley/lakeBuildings.ts'
 import { lookoutTrail, towerLadder, watchHouse } from '../src/games/chopperValley/lookout.ts'
+import { foxTrail, northWoods, trailhead, woodPaths } from '../src/games/chopperValley/northWoods.ts'
 import { gallery, northShore, southShore, valveTrail } from '../src/games/chopperValley/reservoir.ts'
 import { bakeSurface, surfaceIndex, surfaceWidth } from '../src/games/chopperValley/surface.ts'
 import { bays, bridge, creekDepth,deckHeight,fishingPier,fixtures,ground,jettyDeck,nearbyTrees, pads,terrainHeight,walkingHeight } from '../src/games/chopperValley/valley.ts'
@@ -72,6 +73,8 @@ test('every entrance, vehicle, workplace and jetty has a route to the tunnel roa
    for(const s of [-1,1])check(b.id,b.x-.57*b.c,b.y+s*(b.width+.55))
  for(const {use,x,y,d} of fixtures)if(use!=='lookout')check(use,x,y+d+.85,.5)
  for(const t of tents)check(t.name,t.x+(t.turn?-2:0),t.y+(t.turn?0:2),.5)
+ check('Fox ridge trailhead',trailhead.x,trailhead.y+1.5,.5)
+ check('Fox ridge viewpoint',...foxTrail.at(-1),.5)
  for(const p of picnicSites.filter(p=>p.h>.6))check('table',p.x+1.67,p.y,.5)
  for(const {left,right,shore,end} of [jettyDeck,fishingPier,...lakeDocks])
    check('pier',(left+right)/2,shore+Math.sign(shore-end)*.75,.5)
@@ -152,6 +155,35 @@ test('both reservoir walks lead from the works to the cottages across dry ground
    const expected=new Set(shore===northShore?gallery:[])
    assert.deepEqual(hike(f,path),expected)
    assert.deepEqual(hike(f,path.reverse()),expected)
+ }
+})
+
+test('the north woods paths connect the logging camp, campsite, landing clearings and overlook on foot',()=>{
+ for(const route of woodPaths){
+   const start=outside(...route[0])
+   assert.deepEqual(hike(start,route),new Set())
+   if(route===foxTrail)assert.ok(start.pilot.z>18)
+   assert.deepEqual(hike(start,route.toReversed()),new Set())
+ }
+})
+
+test('the two forest landings allow a soft touchdown from any heading clear of the trails',()=>{
+ for(const pad of northWoods){
+   assert.ok(pads.includes(pad))
+   assert.equal(pad.surface,'grass')
+   // A hiker sticking to the path must stay clear of the whole rotor disc.
+   for(const path of woodPaths)for(let j=1;j<path.length;j++){
+     const [x,y]=path[j-1],dx=path[j][0]-x,dy=path[j][1]-y
+     const t=Math.max(0,Math.min(1,((pad.x-x)*dx+(pad.y-y)*dy)/(dx*dx+dy*dy)))
+     assert.ok(Math.hypot(pad.x-x-t*dx,pad.y-y-t*dy)>rotorRadius+1.5,pad.name)
+   }
+   for(let i=0;i<16;i++){
+     const f=initialFlight(undefined,pads.indexOf(pad))
+     Object.assign(f,{yaw:i*Math.PI/8,z:pad.z+.005,vz:-.5,rpm:1,lever:.5,grounded:false,time:3})
+     f.engine.stage='running'
+     step(f,neutral())
+     assert.ok(!f.crash&&f.grounded&&f.softLanding,pad.name+' at '+f.yaw)
+   }
  }
 })
 

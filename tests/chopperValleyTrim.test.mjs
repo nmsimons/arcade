@@ -14,19 +14,33 @@ function extent(data, axis, paint, include) {
   return [Math.min(...points), Math.max(...points)]
 }
 
-test('tray caps meet the painted sides at a seam and stay off the moving tailgate', () => {
+test('the SUV has two glazed rows, working doors and a spare on the wide cargo door at the back', () => {
   const { pickup } = fleetModels(Mesh)
   for (const { data } of [pickup.body, pickup.closed, pickup.distant]) {
-    for (const side of [-1, 1]) {
-      const rail = (x, y, z) => x < -1 && side * y > 0.82 && z > 1
-      const [, top] = extent(data, 2, 0xd44b21, rail)
-      const [bottom] = extent(data, 2, 0xd1c4a4, rail)
-      assert.equal(top, bottom)
+    const [back, front] = extent(data, 0, 0xfff6df, (x,y,z) => z > 1.84)
+    assert.ok(back < -2 && front > .65)
+  }
+  for (const face of ['left','right']) {
+    const doors = pickup.glazing.leaves.filter(leaf => leaf.face === face)
+    assert.equal(doors.length, 2)
+    assert.ok(doors[0].start > doors[1].end)
+    for (const { panel, motion } of doors) {
+      assert.equal(motion, 'hinge')
+      const [sill, rail] = extent(panel.data, 2, 0x426374, () => true)
+      assert.ok(sill > 1 && rail > 1.7)
     }
   }
-  const gate = pickup.leaves.find((leaf) => leaf.motion === 'drop')
-  const [left, right] = extent(gate.panel.data, 0, 0xd1c4a4, () => true)
-  assert.ok(left >= -0.17 && right <= 0.17, 'only the central latch should move with the gate')
+  const gates = pickup.leaves.filter(leaf => leaf.face === 'rear')
+  assert.deepEqual(gates.map(g => g.motion), ['hinge','reverse'])
+  const wheel = pickup.gear.wheels.find(w => w.y > 0)
+  const [low, high] = extent(gates[0].panel.data, 2, 0x202327, () => true)
+  assert.ok(Math.abs(high - low - 2 * wheel.r) < 1e-6)
+  const paint = data => data.filter((_, i) => i % 5 === 3)
+  const rim = paint(wheel.mesh.data)
+  const door = paint(gates[0].panel.data)
+  const start = door.indexOf(rim[0])
+  assert.deepEqual(door.slice(start, start + rim.length), rim, 'spare has a different rim')
+  assert.equal(gates[0].start, gates[1].end)
 })
 
 test('step trim ends inside the rubber tread on both skids', () => {

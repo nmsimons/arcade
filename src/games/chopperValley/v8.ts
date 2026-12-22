@@ -81,7 +81,7 @@ export function pickupEngine(ctx: BaseAudioContext, output: AudioNode, motor: Re
     if (on && gear > 0 && d.gear > gear) shifted = t
     gear = on ? d.gear : 0
     const load = d.power * (0.22 + 0.78 * ease((t - shifted - 0.045) / 0.16))
-    const rpm = pickupRpm(d.speed, d.gear, load)
+    const rpm = pickupRpm(d.speed + d.wheelSlip, d.gear, load)
     if (recorded) {
       recorded(t, rpm, load, on)
       fallback?.(t, rpm, load, 0)

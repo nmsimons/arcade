@@ -140,7 +140,7 @@ test('the tracked parcel leads to the front door, then the bench, then the deliv
   f.kit.transfer = null
   f.kit.place = 'hands'
   f.rooms = cottageRooms()
-  for (const [at, label] of [[f, 'Heli'], [f.truck, 'Truck']]) {
+  for (const [at, label] of [[f, 'Heli'], [f.truck, 'SUV']]) {
     Object.assign(f.pilot, { x: at.x, y: at.y, z: 0 })
     assert.equal(waypoint(f).label, label)
     assert.ok(waypoint(f).vehicle)
@@ -234,15 +234,16 @@ test('delivery frames follow each parcel, sit just above the surface and keep th
   }
 })
 
-test('a passenger outline eases away as soon as a conversation or invitation begins', () => {
-  for (const action of [{talk: 'open'}, {interact: true}]) {
+test('a passenger outline eases away on the first keyboard or controller interaction', () => {
+  for (const action of [{action: true}, {interact: true}]) {
     const f = practiceSession('pickup').flight
     const focus = missionFocus()
     const person = tracked(f).subject
     assert.equal(person.profile.id, 'doug')
     assert.equal(focus(f, tracked(f)).opacity, 1)
     stepDay(f, { ...neutral(), ...action }, 0)
-    assert.ok(f.rider || f.conversation)
+    assert.equal(f.rider?.person, person)
+    assert.equal(f.conversation, undefined)
     assert.equal(tracked(f), undefined)
     const first = focus(f, tracked(f))
     assert.ok(first.opacity < 1 && first.opacity > 0.8)

@@ -43,7 +43,9 @@ function door(MeshType: Builder, right: boolean): Leaf {
     const j = (i + 1) % rim.length
     const inner = ([x, y, z]: Point): Point => [x, y - 0.038, z]
     panel.quad(rim[i], rim[j], pane[j], pane[i], i === 0 || i === 7 ? orange : white)
-    panel.quad(rim[i], rim[j], inner(rim[j]), inner(rim[i]), white)
+    panel.quad(rim[i], rim[j], inner(rim[j]), inner(rim[i]), i === 0 ? orange : white)
+    panel.quad(inner(rim[i]), inner(rim[j]), inner(pane[j]), inner(pane[i]), 0xbbb9a6)
+    panel.quad(pane[i], pane[j], inner(pane[j]), inner(pane[i]), white)
   }
   panel.quad(
     side(0.025, -0.155, 0.005),
@@ -56,7 +58,7 @@ function door(MeshType: Builder, right: boolean): Leaf {
   panel.box(0.092, 0.929, -0.303, 0.194, 0.063, 0.049, black)
   panel.material = 6
   for (let i = 2; i < pane.length; i++)
-    for (const p of [pane[0], pane[i - 1], pane[i]]) panel.vertex(p, 0x467591)
+    for (const [x, y, z] of [pane[0], pane[i - 1], pane[i]]) panel.vertex([x, y - .014, z], 0x467591)
   return {
     face: right ? 'right' : 'left',
     motion: 'hinge',
@@ -175,9 +177,6 @@ function engine(m: Mesh) {
   m.transform = (p) => p
   // Tall orange mast fairing with a black articulated rotor head.
   m.cone(0, 0, 0.742, 0.364, 0.209, 0.681, orange, 10, 0.7)
-  for (const s of [-1, 1])
-    for (let i = 0; i < 3; i++)
-      m.tube([-0.137 + i * 0.056, s * 0.142, 1.303], [-0.128 + i * 0.056, s * 0.137, 1.402], 0.011, black, 4)
   m.cone(0, 0, 1.422, 0.093, 0.093, 0.228, steel)
   m.cone(0, 0, 1.451, 0.164, 0.118, 0.063, black)
   m.cone(0, 0, 1.577, 0.195, 0.201, 0.128, black)

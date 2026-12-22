@@ -1,11 +1,12 @@
 import type { Flight, Controls } from './flight.ts'
+import { rememberMeeting } from './conversation.ts'
 import { actionButton } from './buttons.ts'
 import { canLift, carryHint, carryKey, handleCarry, lift, type LineUp } from './carry.ts'
 import type { Booking } from './daybook.ts'
 import { notify } from './daybook.ts'
 import type { RescueType } from './story/schema.ts'
 import { story } from './story/book.ts'
-import { atSlider, pickupVehicle, rearReach, slider } from './boarding.ts'
+import { atSlider, passengerCapacity, pickupVehicle, rearReach, riderFor, slider } from './boarding.ts'
 import { entrance, insideTreatment, admit } from './admission.ts'
 import { riverside } from './district.ts'
 import { summit } from './summit.ts'
@@ -76,7 +77,7 @@ export function rescueAction(f: Flight) {
   if (
     !f.day ||
     f.carry ||
-    f.rider ||
+    f.riders.length >= passengerCapacity ||
     p.mode !== 'walking' ||
     p.travel.mode !== 'ground' ||
     p.ballast ||
@@ -270,11 +271,12 @@ export function helpHiker(f: Flight, input: Controls, dt: number, use: boolean, 
   if (!r || !job) return false
   if (input.inspecting && f.pilot.travel.mode === 'ground' && !f.carry?.move &&
       r.stage !== 'rig' && r.stage !== 'descent') return false
-  if (f.carry || f.rider?.assisted) return handleCarry(f, job, input, use, dt, lineUp)
+  if (f.carry || riderFor(f, r.id)?.assisted) return handleCarry(f, job, input, use, dt, lineUp)
   const a = f.staff.find((person) => person.profile.id === r.id)
   if (!a) return false
   if (r.stage === 'rig' || r.stage === 'descent') return guideDescent(f, r, a, input, dt)
   if ((input.carry || (use && r.resting !== undefined)) && canLift(f, r, a)) {
+    if (r.stage === 'search') rememberMeeting(f, a.profile.id)
     lift(f, job, a)
     return true
   }
@@ -292,6 +294,7 @@ export function helpHiker(f: Flight, input: Controls, dt: number, use: boolean, 
     notify(f.day!, f.time, 'Listening…')
     return true
   }
+  rememberMeeting(f, a.profile.id)
   a.trip = undefined
   a.tread = undefined
   a.floor = (x, y) => support(x, y, f.parking)
@@ -418,12 +421,13 @@ function paceBehind(f: Flight, r: Rescue, a: Person, dt: number) {
 
 export function updateRescue(f: Flight, job: Booking, person: Person, dt: number) {
   const r = job.rescue!
-  if (f.rider?.person === person) {
-    if (f.rider.mode === 'riding' || f.rider.mode === 'boarding') {
+  const ride = riderFor(f, r.id)
+  if (ride) {
+    if (ride.mode === 'riding' || ride.mode === 'boarding') {
       r.trail.length = 0
       r.stage = 'pickup'
       r.effort = 0
-    } else if (f.rider.mode === 'walking') rememberSteps(f, r, person)
+    } else if (ride.mode === 'walking') rememberSteps(f, r, person)
   } else if (r.stage === 'search' && r.call === 'woods') callBack(f, r, person)
   else if (r.stage === 'guide' || r.stage === 'escort') {
     if (r.resting !== undefined) return

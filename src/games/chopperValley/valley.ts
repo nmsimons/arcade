@@ -1,9 +1,10 @@
+import { northWoods } from './northWoods.ts'
 import { blocks, houses, homes, shopFront, flues, ridge, overhang, riverside, hospitalGarden, gardenGate } from './district.ts'
 import { freightPad, freightSolids, freightHeight, tunnel, underPortal } from './blackwood.ts'
 import { footpaths, backPaths, yardTracks } from './paths.ts'
 import { watch,towerHeight } from './lookout.ts'
 import { gallery } from './reservoir.ts'
-import { bays, vehicleDeck } from './motorPool.ts'
+import { bays, suv, vehicleDeck } from './motorPool.ts'
 export { bays }
 import { practiceDecks, rigging, crossing, span } from './gym.ts'
 import { riverbed } from './riverbed.ts'
@@ -155,6 +156,7 @@ export const pads: Site[] = [
   freightPad,
   landing,
   southPad,
+  ...northWoods,
 ]
 const inYards = (x:number,y:number) => y>14 && y<137 && (x< -16 && x> -142 || x>35 && x<61 || x>601 && x<620) || (x>265 && x<415 && y>85 && y<170)
 // The two farm kitchens have a lower return roof off the main range.
@@ -557,11 +559,10 @@ export function nearbySolids(x: number, y: number, visit: SolidVisitor, parking:
   }
   const d = parking.truck
   if (d && Math.abs(d.speed) <= 0.15 && !d.blend) {
-    // Keep the bonnet and bed below the cab so a step off either
-    // end gains clearance gradually as the pilot drops.
     const base = d.z + d.lift
-    visit(d.x, d.y, 2.135, 0.897, base + 1.099, d.c, d.s)
-    visit(d.x + 0.226 * d.c, d.y + 0.226 * d.s, 0.694, 0.793, base + 1.844, d.c, d.s)
+    visit(d.x, d.y, 2.135, .897, base + suv.bonnet, d.c, d.s)
+    const centre = (suv.back + suv.front) / 2
+    visit(d.x + centre * d.c, d.y + centre * d.s, (suv.front - suv.back) / 2, suv.halfWidth, base + suv.roof, d.c, d.s)
   }
 }
 
@@ -668,8 +669,7 @@ export function obstruction(x: number, y: number, margin = 0, parking?: Parking 
 }
 
 // Vertical ray against the same pitched and rolled local decks as
-// roadFrame. A parked pickup has three useful surfaces. The bed is
-// below the rails, the cab is above them and the bonnet slopes away.
+// roadFrame. The SUV's roof spans both rows and the cargo compartment.
 function pickupDeck(d: NonNullable<Parking['truck']>, x: number, y: number, margin: number) {
   const dx = x - d.x,
     dy = y - d.y
@@ -683,15 +683,27 @@ function pickupDeck(d: NonNullable<Parking['truck']>, x: number, y: number, marg
   const scale = Math.sqrt(1 + a * a + b * b)
   const pivot = dot / (scale + 1) - 0.398
   const base = d.z + d.lift + dot
-  const roof = 1.844
+  // At rest the two open doors project different distances behind
+  // the bumper. Leave the gap between them clear for loading.
+  if (d.cargoOpen && u < -1.7) {
+    const back = -(u + a * (pivot + 1.08)) - 2.148
+    const side = v + b * (pivot + 1.08)
+    if (back > -margin && back < (side > 0 ? .82 : .39) + margin) {
+      const edge = suv.tailHinge - .19 * back - .035
+      if (Math.abs(Math.abs(side) - edge) < margin + .042) return base + 1.795 * scale
+      if (side > .5 - margin && side < .88 + margin && back > .06 - margin)
+        return base + 1.518 * scale
+    }
+  }
+  const roof = suv.roof
   const along = u + a * (pivot + roof)
   if (
-    along >= -0.468 - margin &&
-    along <= 0.92 + margin &&
-    Math.abs(v + b * (pivot + roof)) <= 0.793 + margin
+    along >= suv.back - margin &&
+    along <= suv.front + margin &&
+    Math.abs(v + b * (pivot + roof)) <= suv.halfWidth + margin
   )
     return base + roof * scale
-  const height = u < -0.49 ? 1.099 : 1.085
+  const height = suv.bonnet
   if (
     Math.abs(u + a * (pivot + height)) > 2.135 + margin ||
     Math.abs(v + b * (pivot + height)) > 0.897 + margin
@@ -701,7 +713,7 @@ function pickupDeck(d: NonNullable<Parking['truck']>, x: number, y: number, marg
 }
 
 // The broad aircraft envelopes include mirrors and the empty space over
-// a pickup bed. On foot the pilot can land on the individual decks.
+// a car roof. On foot the pilot can land on the individual decks.
 // Match the local axes, camber and roof panels in vehicles.ts and life.ts.
 export function deckHeight(
   x: number,
@@ -820,11 +832,12 @@ export function naturalGround(x: number, y: number) {
 
 // Aircraft and boats meet the surface. A boot continues down the
 // surveyed lake bed or the same 1:2 grade as the exposed riverbank.
-export function streamBed(x: number, y: number) {
+export function streamBed(x: number, y: number, stones = true) {
   if (x >= mouth) return rockHeight(x, y)
   if (upstream(x)) return terrainHeight(x, y)
   const bankDistance = Math.abs(y - creek(x)) - bank(x)
-  return beach(x, y, Math.max(-4, Math.min(0, -1 + 0.5 * bankDistance)))
+  const z = Math.max(-4, Math.min(0, -1 + 0.5 * bankDistance))
+  return stones ? beach(x, y, z) : z
 }
 
 export function ground(x: number, y: number, fromZ = Infinity) {

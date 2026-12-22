@@ -14,7 +14,7 @@ import { climbRock } from './climbingTrip.ts'
 import { dailyPeriod } from './daybook.ts'
 import { sittingTime, takeSeat } from './chairs.ts'
 import { callStanley, updateDog } from './stanley.ts'
-import { awaitingWork, continueDay, expectedAtCounter, finishOnFoot, heading, meeting, pendingCall, reportForDuty } from './dailyLife.ts'
+import { awaitingWork, continueDay, expectedAtCounter, finishOnFoot, leaveForPickup, meeting, pendingCall, reportForDuty } from './dailyLife.ts'
 import { driveToWork } from './serviceRoad.ts'
 import { goAround, passWalker, walkingPace } from './footTraffic.ts'
 import { insideTruck } from './pickup.ts'
@@ -72,7 +72,7 @@ export function staffAt(
 }
 
 // Each vehicle follows its named driver or crew, even if a bump has
-// pushed it out of its original space. The pilot has the red pickup.
+// pushed it out of its original space. The pilot has the orange SUV.
 const keepers = new Map<string,string>()
 for(const person of people) {
   for(const id of [person.car,person.boat]) if(id){
@@ -150,7 +150,8 @@ export function neighbour(f: Flight, closest: ReturnType<typeof nearbyPerson> | 
   if (!closest) return parkedNear(f)
   const {profile,trip,injury} = closest
   if (injury && trip?.motion !== 'cot') return profile.name + ' · ' + injuryLabel(injury)
-  return profile.name + ' · ' + (trip?.wait ? trip.action : (trip && heading(trip)) ?? profile.job)
+  // Activity descriptions are direction for the author, visible only in rehearsal.
+  return profile.name + ' · ' + profile.job
 }
 
 // Reserve the truck's actual travel lane. Give a passing vehicle a
@@ -332,7 +333,9 @@ function follow(f: Flight, a: Flight['staff'][number], trip: Journey, dt: number
   if (resting) {
     const hold=from.untilCall && f.day && pendingCall(f.day,a,from.untilCall)
     if(from.untilCall && !hold)trip.wait=Math.min(trip.wait,.67)
-    if(hold)trip.wait=Math.max(.67,trip.wait-dt)
+    // A person waiting on the radio is stationary. Keep them out of the
+    // short departure window that tells following walkers to queue up.
+    if(hold)trip.wait=Math.max(2,trip.wait-dt)
     if(!hold && !calling && !company && !deferred && !(trip.wait<=(from.chair?sittingTime+dt:1) && expectedAtCounter(f,a,trip)))trip.wait=Math.max(0,trip.wait-dt)
   }
   else if ((kerb && !canCross(f)) || !clear(f,a,a.x + ahead*dx,a.y + ahead*dy)) a.waiting = 0.14
@@ -405,6 +408,7 @@ export function updateStaff(f: Flight, dt: number) {
     } else {
       if(a.trip?.recall)reportForDuty(a,a.trip.recall)
       else if (f.day && (a.trip?.period && a.trip.period !== period || a.trip?.motion === 'cot')) continueDay(f,a,period)
+      if (a.trip?.beforeRide && f.day) leaveForPickup(f.day, a, a.trip)
       if (a.trip) follow(f,a,a.trip,dt)
       if (a.attention) a.attention = Math.max(0, a.attention - dt * 1.45)
       else if(a.trip?.gaze!==undefined)a.trip.gaze=undefined

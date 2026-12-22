@@ -5,12 +5,14 @@ import assert from 'node:assert/strict'
 import { initialFlight, neutral, step } from '../src/games/chopperValley/flight.ts'
 import { truckStep, cabVisit, nearTruck } from '../src/games/chopperValley/pickup.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
-import { bridge, ground, streetGround } from '../src/games/chopperValley/valley.ts'
+import { bridge, ground, streetGround, creek, bank } from '../src/games/chopperValley/valley.ts'
 import { chassis } from '../src/games/chopperValley/driving.ts'
 import { roadFrame } from '../src/games/chopperValley/roadFrame.ts'
 import { behind, footCamera, framing, orbitPilot } from '../src/games/chopperValley/view.ts'
 import { bagPose } from '../src/games/chopperValley/medicalBag.ts'
-import { tailgateOpen } from '../src/games/chopperValley/supplies.ts'
+import { ballContact } from '../src/games/chopperValley/ballContact.ts'
+import { footing } from '../src/games/chopperValley/traversal.ts'
+import { cargoOpening, tailgateOpen } from '../src/games/chopperValley/supplies.ts'
 
 function tick(f, n, controls = {}, interact = false) {
   for (let i = 0; i < n; i++)
@@ -140,7 +142,7 @@ test('a loaded pickup meets both ramps on its axles and passes oncoming timber t
     tick(f, 1, { throttle: 0.72 })
     const bag = bagPose(f)
     const [u, v, h] = roadFrame(d).local([bag.x, bag.y, bag.z])
-    assert.ok(Math.hypot(u + 1.72, v, h - 1.094) < 0.001)
+    assert.ok(Math.hypot(u + 1.72, v, h - .934) < 0.001)
     assert.equal(tailgateOpen(f.kit), 0)
     for (const a of [-chassis.pickup.rear, chassis.pickup.front]) {
       assert.ok(Math.abs(d.z + d.slope * a - ground(d.x, d.y - a) - 0.025) < 1e-6)
@@ -166,8 +168,90 @@ test('a fence stops the chassis without spinning its wheels and reverse backs aw
   const distance = d.distance
   tick(f, 50, { throttle: 1 })
   assert.equal(d.distance, distance)
+  assert.equal(d.wheelSlip, 0)
   tick(f, 50, { throttle: -1 })
   assert.ok(d.y < stopped - 0.5)
+})
+
+function offRoad(x, y, s, speed = 0) {
+  const f = initialFlight(), z = streetGround(x, y) + .025
+  Object.assign(f.truck, { x, y, z, c: 0, s, ready: true, blend: 1, speed })
+  Object.assign(f.pilot, { mode: 'driving', focus: 1, x, y, z, yaw: s * Math.PI / 2 })
+  return f
+}
+
+test('a steep hill bleeds off speed, slips back and settles with only the tyres and springs moving', () => {
+  const f = offRoad(-465, -182, -1), d = f.truck
+  let high = d.y, decelerating = 0
+  for (let i = 0; i < 410; i++) {
+    const speed = d.speed
+    tick(f, 1, { throttle: 1 })
+    high = Math.min(high, d.y)
+    if (speed > d.speed && speed > .05) decelerating++
+    assert.ok(speed - d.speed < .24)
+    assert.equal(d.reverseLook, 0)
+  }
+  assert.ok(high < -190 && d.y - high > .35 && d.y - high < .95)
+  assert.ok(decelerating > 45 && d.bumpTime < 0 && d.power > .96 && d.wheelSlip > 6)
+  const stationary = () => [d.x, d.y, d.speed, d.distance, d.frontLeft, d.frontRight, d.turn]
+  const rested = stationary(), spin = d.slipTravel
+  const roll = [], pitch = []
+  for (let i = 0; i < 180; i++) {
+    tick(f, 1, { throttle: 1, across: .42 })
+    roll.push(d.roll)
+    pitch.push(d.pitch)
+  }
+  assert.deepEqual(stationary(), rested)
+  assert.ok(Math.max(...roll) - Math.min(...roll) > .025 && Math.max(...pitch) - Math.min(...pitch) > .01)
+  assert.ok(d.slipTravel > spin + 16 && d.tracks.puffs.length > 0 && d.tracks.puffs.length <= 144)
+  assert.equal(d.tracks.marks.length, 0)
+  tick(f, 70)
+  assert.ok(!d.wheelSlip && !d.speed && Math.abs(d.pitch) < .001 && Math.abs(d.roll) < .001)
+  tick(f, 90, { throttle: -1 })
+  assert.ok(d.y > rested[1] + 1)
+})
+
+test('both ends of the SUV can dip into the river, but even a full-speed run cannot ford it', () => {
+  for (const [x, side, direction, approach, speed] of [[-100, 1, 1, 7, 0], [-100, 1, -1, 7, 0], [-617, -1, 1, 45, 26.82]]) {
+    const shore = creek(x) + side * bank(x)
+    const f = offRoad(x, shore + side * approach, -side * direction, speed)
+    const d = f.truck
+    let deepest = 0
+    for (let i = 0; i < 480; i++) {
+      tick(f, 1, { throttle: direction })
+      deepest = Math.max(deepest, d.depth)
+      assert.ok((d.y - shore) * side > 0 && d.depth < .431)
+    }
+    assert.ok(deepest > .33 && d.depth > .2 && d.depth < deepest)
+    assert.ok(d.tracks.spray.length > 0 && d.tracks.spray.length <= 24)
+    assert.ok(d.bumpTime < 0 && !d.speed && direction * d.wheelSlip > 4)
+    const stop = d.y
+    tick(f, 180, { throttle: -direction })
+    assert.ok((d.y - stop) * side > 3 && d.depth === 0 && d.wheelSlip === 0)
+  }
+})
+
+test('the empty split cargo doors latch on X and the spare moves with the door for the pilot and ball', () => {
+  const f = initialFlight(), d = f.truck
+  walking(f, d.x - 2.9, d.y, 0)
+  f.kit.delivered = true
+  const centre = () => ballContact(f, d.x - 2.15, d.y, d.z + 1.01)
+  const swung = () => ballContact(f, d.x - 2.66, d.y + .48, d.z + 1.01)
+  assert.ok(centre() && !swung())
+  for (const open of [true, false]) {
+    step(f, { ...neutral(), action: true })
+    let moving = false
+    for (let i = 0; i < 110; i++) {
+      tick(f, 1)
+      if (cargoOpening(f) > .05 && cargoOpening(f) < .95) moving = true
+    }
+    assert.ok(moving)
+    assert.equal(d.cargoOpen, open)
+    assert.equal(cargoOpening(f), Number(open))
+    assert.equal(!!centre(), !open)
+    assert.equal(!!swung(), open)
+    assert.equal(footing(f, d.x - 2.66, d.y + .48, .025) === undefined, open)
+  }
 })
 
 test('the apron runner waits for crossing traffic and resumes from planted boots', () => {
@@ -386,12 +470,12 @@ test('the pilot reaches each moving handle and brings the pickup door in while s
           const [u, v] = hingeGrip(
             0.784,
             0.898,
-            pull ? 0.126 : -0.26,
+            pull ? 0.126 : -0.097,
             pull ? 0.733 : outside ? 0.97 : 0.778,
             open,
           )
           const glove = joints[(pull ? -side : side) > 0 ? 13 : 7]
-          assert.ok(distance(glove, [u, side * v, pull ? 1.166 : 0.899]) < 0.005, `missed grip at ${i}`)
+          assert.ok(distance(glove, [u, side * v, pull ? 1.166 : 1.012]) < 0.005, `missed grip at ${i}`)
         }
         if (time < release) assert.equal(open, 0)
         previous = joints

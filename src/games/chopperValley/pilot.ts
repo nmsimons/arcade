@@ -17,13 +17,13 @@ import { interruptThrow } from './ballPose.ts'
 import { boardingClock, boardingDog, jumpDown, passengerSideBusy } from './dogRide.ts'
 import { canExit, nearTruck, truckStep, updateTruck } from './pickup.ts'
 import { passingTraffic } from './traffic.ts'
-import { bagAction, startTransfer, transferDuration } from './supplies.ts'
+import { bagAction, startTransfer, tendCargoDoors, transferDuration } from './supplies.ts'
 import type { Flight, Controls } from './flight.ts'
 import { carryRadius, clearSolids, holdingPatient, pilotPassage } from './pilotClearance.ts'
 import { footbridge } from './footbridge.ts'
 import { displayDepth, nearbyPost, nearbyTrees, verandaCorner } from './valley.ts'
 import { checkStride, footing, recoverFooting, stepOff, strideRoom, trunkClearance, traversal, traverse } from './traversal.ts'
-import { cross } from './boarding.ts'
+import { cross, readyToTravel } from './boarding.ts'
 import { ease } from './gait.ts'
 import {
   balance,
@@ -210,9 +210,10 @@ function stepAround(
       }
     }
     // Keep the passenger's landing free during the handoff to cabin space.
-    const r = f.rider
-    if (r && (r.mode === 'boarding' || r.mode === 'leaving') && Math.abs(r.person.z - p.z) < 1.65)
-      avoid(r.person.x, r.person.y, 0.647, 0.342)
+    for (const r of f.riders) {
+      if ((r.mode === 'boarding' || r.mode === 'leaving') && Math.abs(r.person.z - p.z) < 1.65)
+        avoid(r.person.x, r.person.y, 0.647, 0.342)
+    }
   }
   return { vx, vy, brush, nearestGap }
 }
@@ -509,6 +510,9 @@ function handleBag(f: Flight, use: boolean, drop: boolean, dt: number) {
     return true
   }
   t.time += dt
+  // If the hatch was left open, hand the doors back to the parcel
+  // animation only once it reaches the fully-open part of its travel.
+  if (t.action === 'pack' && t.time >= .53) f.truck.cargoOpen = false
   if (t.time >= transferDuration(t)) {
     if (t.action === 'pick') bag.shelf = 0
     bag.place =
@@ -524,10 +528,8 @@ export function updatePilot(f: Flight, input: Controls, dt: number, passengers: 
   const p = f.pilot
   let use = !!(input.action || input.interact)
   if (f.ball?.play && (input.vehicle || input.inspecting || input.walk?.jump)) interruptThrow(f, outdoorPose(p))
-  if ((f.conversation || input.talk) && converse(f, input, use)) {
-    use = false
-    if (input.interact) input = { ...input, interact: false }
-  }
+  const greeting = !!f.conversation
+  if (greeting) converse(f, input, use)
   if ((!f.region || f.training) && (f.parking.mask || p.mode === 'walking')) p.parking = f.parking
   const t = p.travel
   if (t.releasedCanopy && (t.releasedCanopy.age += dt) >= collapseTime) t.releasedCanopy = null
@@ -539,6 +541,7 @@ export function updatePilot(f: Flight, input: Controls, dt: number, passengers: 
   if (p.mode === 'walking') {
     recoverFooting(f)
     if (f.time >= p.messageUntil) p.feedback = ''
+    if (f.truck.cargoHandle && tendCargoDoors(f, dt, false, !!input.walk?.drop, lineUp)) return
     if (f.pepper?.ride && letPepperOut(f, input, dt)) return
     // A cockpit command can interrupt the latch animation. Leave the
     // rear door independent of the pilot's path to the front seat.
@@ -587,12 +590,13 @@ export function updatePilot(f: Flight, input: Controls, dt: number, passengers: 
     }
     // A passenger, parcel, fuel coupling or rescue always gets first use
     // of X. E still operates the vehicle doors when standing at a handle.
-    if (use && !input.vehicle && !(input.interact && (nearDoor(f) || nearTruck(f))) &&
+    if (use && !greeting && !input.vehicle && !(input.interact && (nearDoor(f) || nearTruck(f))) &&
         startConversation(f)) {
       use = false
       if (input.interact) input = { ...input, interact: false }
     }
     const freeAction = use && !input.vehicle && !(input.interact && (nearDoor(f) || nearTruck(f)))
+    if (freeAction && tendCargoDoors(f, dt, true, false, lineUp)) return
     if (f.ball && playBall(f, input, freeAction, dt, lineUp)) return
     if (f.pepper && greetPepper(f, input, freeAction, dt)) return
   }
@@ -657,7 +661,7 @@ export function updatePilot(f: Flight, input: Controls, dt: number, passengers: 
       }
     }
   } else if (door && p.mode === 'walking' && p.travel.mode === 'ground' && nearDoor(f)) {
-    if (f.rider && (f.rider.truck || f.rider.mode !== 'riding')) {
+    if (!readyToTravel(f)) {
       p.feedback = 'Wait for the passenger'
       p.messageUntil = f.time + 1.2
       return

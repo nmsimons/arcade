@@ -5,7 +5,7 @@ import {
   liftedAt,
   stowedAt,
   sliderOpen,
-  tailgateOpen,
+  cargoOpening,
   tailgate,
   throughDoor,
   transferDuration,
@@ -76,7 +76,9 @@ function equipment(play: Play) {
     bagTime = 0,
     cast = 0,
     bounces = 0,
-    floating = false
+    floating = false,
+    wading = false,
+    churn = -1
   return (f: Flight, now: number, continued: boolean) => {
     const p = f.pilot
     const cab = cabVisit(f)
@@ -86,14 +88,16 @@ function equipment(play: Play) {
     const otherDoor =
       (cabin && frontDoor(clock) > 0.015) ||
       (f.pepper?.ride?.door ?? 0) > 0.015 ||
-      (f.rider?.truck && (f.rider.mode === 'boarding' || f.rider.mode === 'leaving') &&
-        cabDoor(f.rider.clock, 1, f.rider.mode === 'boarding') > 0.015) ||
-      tailgateOpen(f.kit) > 0.015 ||
+      cargoOpening(f) > 0.015 ||
       (cab?.open ?? 0) > 0.015 ||
       !!f.rooms?.open
     // Each latch still clicks when the opposite door is already open.
     const cargo = sliderOpen(f.kit) > 0.015 ? f.kit.transfer?.side : 0
-    const ajar = (otherDoor ? 1 : 0) |
+    const stepDoor = (side: number, front = false) => {
+      return f.riders.some(r => r.truck && !!r.front === front && r.side === side && (r.mode === 'boarding' || r.mode === 'leaving') &&
+        cabDoor(r.clock, 1, r.mode === 'boarding') > .015)
+    }
+    const ajar = (otherDoor ? 1 : 0) | (stepDoor(1) ? 8 : 0) | (stepDoor(-1) ? 16 : 0) | (stepDoor(1, true) ? 32 : 0) |
       (rearOpening(f, 1) > 0.015 || cargo === 1 ? 2 : 0) |
       (rearOpening(f, -1) > 0.015 || cargo === -1 ? 4 : 0)
     const bag = f.kit.transfer
@@ -139,6 +143,19 @@ function equipment(play: Play) {
         }
       }
     }
+    const wheelsWet = p.mode === 'driving' && f.truck.depth > .012
+    if (wheelsWet && continued && now > churn) {
+      const pace = Math.abs(f.truck.speed), slip = Math.abs(f.truck.wheelSlip)
+      if (!wading) {
+        play('splash', now, .035 + .053 * unit(pace / 2), .83)
+        churn = now + .52
+      } else if (slip > 1 || pace > .52) {
+        const beat = Math.sin(f.truck.slipTravel * 1.13)
+        play('scoop', now, .021 + .018 * unit(slip / 7), .9 + .12 * beat)
+        churn = now + .42 + .08 * beat
+      }
+    }
+    wading = wheelsWet
     cast=swing
     bounces=ball?.bounces??0
     floating=wet

@@ -7,7 +7,7 @@ import { IconButton, LinkTo, Pick } from './controls'
 import { names, route } from './library'
 import { describeCall } from './planning'
 import { price } from './rates'
-import { dispatchState, laterLines } from './rehearsal'
+import { receipts, laterChanges } from './rehearsal'
 import { rehearse } from './storage'
 import { validateStory } from './validate'
 import { requestFor } from './runtime'
@@ -17,7 +17,7 @@ function Later({ book, n, paid }: { book: Story; n: number; paid: string[] }) {
   const [pick, select] = useState('')
   const [skipped, compare] = useState('')
   const [error, fail] = useState('')
-  const lines = laterLines(book, n, paid)
+  const lines = laterChanges(book, n, paid)
   const hit = lines.find((l) => l.id === pick) ?? lines[0]
   if (!hit) return null
   const skip = hit.id === skipped
@@ -27,9 +27,7 @@ function Later({ book, n, paid }: { book: Story; n: number; paid: string[] }) {
       'Day ' +
         l.day +
         ' · ' +
-        ('target' in l
-          ? 'Request for “' + book.missions[l.target].title + '”'
-          : (l.isQuestion ? 'Ask ' : '') + names[l.person]),
+        'Brief for “' + book.missions[l.target].title + '”',
     ]),
   )
   function play() {
@@ -68,8 +66,8 @@ function Later({ book, n, paid }: { book: Story; n: number; paid: string[] }) {
           <button onClick={() => compare(skip ? '' : hit.id)}>
             {skip ? 'With this job' : 'Without this job'}
           </button>
-          <LinkTo section="events" id={hit.id}>
-            Edit callback
+          <LinkTo section="missions" id={hit.target}>
+            Edit brief
           </LinkTo>
         </div>
       </div>
@@ -83,7 +81,7 @@ function Later({ book, n, paid }: { book: Story; n: number; paid: string[] }) {
         </p>
       )}
       <p className="bw-hint">
-        People remember the work you chose here. The pilot starts with a fresh balance and no prior conversations.
+        People remember the work you chose here. The pilot starts with a fresh balance and no prior meetings.
       </p>
     </section>
   )
@@ -103,7 +101,7 @@ export function DispatchRun({ book, n }: { book: Story; n: number }) {
   const checked = day.checkedIn !== undefined
   const work = boardJobs(day).filter((j) => !j.paid)
   const incoming = work.filter((j) => j.offer === 'radio')
-  const state = dispatchState(book, n, day.jobs)
+  const memories = receipts(book, n, day.jobs.filter(j => j.paid).map(j => j.id))
   const clock = day.radioAt
   const finished = day.finished !== null
   const period = finished ? 'evening' : day.jobs.some((j) => j.paid) ? 'afternoon' : 'morning'
@@ -208,7 +206,7 @@ export function DispatchRun({ book, n }: { book: Story; n: number }) {
               <strong>{money(price(m, jobSites(), !!j.call).fare)}</strong>
             </div>
             <p className="bw-route">{route(m)}</p>
-            {j.offer === 'radio' && <p className="bw-request">{requestFor(book, state, j.id).line}</p>}
+            {j.offer === 'radio' && <p className="bw-request">{requestFor(book, n, j.id, memories)}</p>}
             {j.call && <small>{describeCall(book, j.call)}</small>}
             {checked && (
               <button

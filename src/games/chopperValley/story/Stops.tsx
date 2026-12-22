@@ -41,14 +41,29 @@ export function Stops({
       .filter(([key]) => key !== id)
       .map(([key, name]) => [key, 'Wait for ' + name]),
   )
-  const final = ride
-    ? accident
-      ? 'Until the call'
-      : null
-    : part === 'evening'
-      ? 'For the night'
-      : 'Until the next shift'
-  const label = n ? (custom ? 'Today’s stops' : ride ? 'Before pickup' : 'Usual routine') : when
+  if (ride && !accident && !call) {
+    const start = steps[0]?.at ?? 'here'
+    return (
+      <div className="bw-stops" role="group" aria-label="Morning pickup">
+        <Pick
+          label="Starting place"
+          compact
+          value={start}
+          options={{ here, ...places }}
+          set={(v) =>
+            set(v === 'here' ? undefined : [{ at: v as Activity['at'], motion: 'look', action: 'Heading to pickup' }])
+          }
+        />
+        <small>
+          {start === 'here'
+            ? 'Waits for the pilot at ' + ride.from + '.'
+            : 'Heads straight to ' + ride.from + '. You can pick them up on the way.'}
+        </small>
+      </div>
+    )
+  }
+  const final = ride ? 'Until the call' : part === 'evening' ? 'For the night' : 'Until the next shift'
+  const label = call ? 'Before the call' : n ? (custom ? 'Today’s stops' : ride ? 'Rescue' : 'Usual routine') : when
   function arrange(next: Activity[]) {
     // Travel belongs to an incoming leg. A first stop has no such leg.
     if (next[0]?.via) next[0] = { ...next[0], via: undefined }
@@ -88,8 +103,7 @@ export function Stops({
         {steps.map((step, i) => {
           const title = when + ' stop ' + (i + 1)
           const end = i === steps.length - 1 ? final : null
-          const triggered = call && step.untilCall
-          const duration = triggered ? 'Until the call' : (end ?? (step.seconds ?? 16) + ' s')
+          const duration = end ?? (step.seconds ?? 16) + ' s'
           const place = step.at === 'here' ? (i ? 'Same place' : here) : places[step.at]
           const rideTo = Object.keys(drives).find(
             (k) => drives[k as DriveId].owner === id && drives[k as DriveId].to === step.at,
@@ -182,17 +196,7 @@ export function Stops({
                           onChange={(e) => update(i, { seconds: Number(e.target.value) })}
                         />
                       </label>
-                      {call && !accident && (
-                        <label>
-                          <input
-                            type="checkbox"
-                            checked={!!step.untilCall}
-                            onChange={(e) => update(i, { untilCall: e.target.checked || undefined })}
-                          />
-                          Wait for the call
-                        </label>
-                      )}
-                      {call && accident && <small>The rescue call interrupts this activity.</small>}
+                      {call && <small>The call interrupts this activity.</small>}
                     </div>
                   )}
                   {end && <small>{end}</small>}
@@ -220,7 +224,7 @@ export function Stops({
           <li className="bw-booking-stop">
             <div>
               <b>{ride.plan}</b>
-              <small>{accident ? ride.from + ' · Rescue' : ride.from + ' · Wait for the pilot'}</small>
+              <small>{accident ? ride.from + ' · Rescue' : 'Heads to ' + ride.from + ' when called. You can pick them up on the way.'}</small>
             </div>
           </li>
         )}

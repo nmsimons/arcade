@@ -122,6 +122,7 @@ export function awning(
   m.overhang(start)
 }
 
+export const roofDrop = 1.12
 const below = ([x, y, z]: Point): Point => [x, y, z - 0.142]
 function fascia(m: Mesh, a: Point, b: Point, color: number) {
   m.quad(a, b, below(b), below(a), color)
@@ -142,7 +143,7 @@ export function pitchedRoof(
     depth = d / 2 + 0.36
   const daylight = ['kiln', 'packing', 'dairy', 'powerhouse', 'hangar', 'shearing', 'stable'].includes(use)
   for (const side of [-1, 1]) {
-    const point = (u: number, v: number): Point => [x + u, y + depth * side * v, h - 1.12 * Math.abs(v)]
+    const point = (u: number, v: number): Point => [x + u, y + depth * side * v, h - roofDrop * Math.abs(v)]
     const a = point(-width + hip, 0),
       b = point(width - hip, 0),
       c = point(width, 1),

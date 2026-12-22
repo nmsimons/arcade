@@ -233,9 +233,10 @@ export function interiorMesh(f: Floor, cut = true, showAbove = true, heads?: Map
         m.sheet(x - 0.1, y + 2.87, 0.027, 0.2, front - y - 2.87, 0xf7be43)
       }
       if (f.shutter) continue
-      m.box(x - width / 2, front - 0.13, 0, width, 0.06, Math.min(h, height), b.trim)
+      const face = front - 0.13
+      m.box(x - width / 2, face, 0, width, 0.06, Math.min(h, height), b.trim)
       for (let z = 0.35; z < Math.min(h, height); z += 0.36)
-        m.box(x - width / 2, front - 0.151, z, width, 0.026, 0.029, steel)
+        m.box(x - width / 2, face - 0.021, z, width, 0.021, 0.029, steel)
     }
   }
   // The east loading shutter is closed, with the same glass and bottom

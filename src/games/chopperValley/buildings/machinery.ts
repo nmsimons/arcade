@@ -163,7 +163,7 @@ export function machinery(item: Item, { m, box, slab, legs, w, d, a, b }: Fixtur
     }
     case 'feeder':
       legs(0.572, bark)
-      slab(0.531, 0.166, cedar)
+      slab(0.531, 0.16, cedar)
       for (const s of [-1, 1]) {
         box(0, s * (b - 0.061), 0.691, w, 0.109, 0.337, larch)
         box(s * (a - 0.055), 0, 0.691, 0.11, d - 0.218, 0.337, larch)
@@ -179,7 +179,7 @@ export function machinery(item: Item, { m, box, slab, legs, w, d, a, b }: Fixtur
           box(x, s * 0.274, 0.953, 0.513, 0.127, 0.457, cedar)
           box(x, s * 0.265, 1.402, 0.319, 0.134, 0.142, bark)
         }
-        box(x, 0.281, 0.68, 0.137, 0.092, 0.342, bark)
+        box(x, 0.287, 0.68, 0.137, 0.092, 0.342, bark)
         box(x, 0.287, 0.666, 0.278, 0.104, 0.084, zinc)
       }
       break
@@ -199,10 +199,10 @@ export function machinery(item: Item, { m, box, slab, legs, w, d, a, b }: Fixtur
       box(0, 0, 0.2, 0.921, 1.002, 0.776, cream)
       break
     case 'wool':
-      for (let j = 0; j < 2; j++) {
+      for (let j = 0; j < 2; j++)
         box(0, 0, 0.564 * j, w - 0.042, d - 0.044, 0.564, j ? cream : 0xd9cbac)
-        for (const s of [-1, 1]) box(s * 0.493, 0, 0.564 * j, 0.052, d, 0.564, blue)
-      }
+      // A continuous strap wraps the stack and sits proud of the top.
+      for (const s of [-1, 1]) box(s * 0.493, 0, 0, 0.052, d, 1.14, blue)
       break
     case 'milker':
       for (const s of [-1, 1]) {

@@ -4,7 +4,8 @@ import { ballHint } from './ball.ts'
 import { actionButton, chartButton, jumpButton } from './buttons.ts'
 import { atGenerator, inDropZone, slingTrim } from './tether.ts'
 import { canLower } from './abseil.ts'
-import { jobSites, waypoint } from './jobs.ts'
+import { readyToTravel } from './boarding.ts'
+import { jobSites, passengerNames, waypoint } from './jobs.ts'
 import { deliverySurface } from './consignments.ts'
 import type { WorkingFlight } from './workingDay.ts'
 import { atHolds, tower } from './gym.ts'
@@ -15,7 +16,7 @@ import { neighbour, nearbyPerson } from './staff.ts'
 import { available } from './conversation.ts'
 import { nearTruck } from './pickup.ts'
 import { chassis, oneMph } from './driving.ts'
-import { bagAction, payload, parcels } from './supplies.ts'
+import { atCargoDoors, bagAction, payload, parcels } from './supplies.ts'
 import { nearLine } from './traversal.ts'
 import { pepperDoor, nearDoor } from './pilot.ts'
 import { basis, bounceRate, clamp, hardLandingRate, hoverLever, softLandingLimits } from './flight'
@@ -236,22 +237,21 @@ export function instruments(
       player.mode === 'driving' && !f.truck.ready
         ? 'Release controls to drive'
         : player.mode === 'driving'
-          ? door + '  Exit pickup'
+          ? door + '  Exit SUV'
           : player.mode === 'dismounting'
             ? 'Getting out'
             : player.mode === 'toTruck' || player.mode === 'mounting'
               ? 'Getting in'
               : nearTruck(f)
-                ? door + '  Drive pickup'
+                ? door + '  Drive SUV'
                 : ''
     const rider = passengerAction(f)
     const latch = rider?.side && near && !controller && !rider.person ? 'X' : action
-    const board = rider?.side && near && (!f.rider || f.rider.mode === 'riding') && (controller || !rider.person)
+    const board = rider?.side && near && readyToTravel(f) && (controller || !rider.person)
       ? '    ' + door + '  Board' : ''
     const person = nearbyPerson(f)
     const speaker = available(f, person)
-    const talk = speaker && 'Talk to ' + speaker.profile.name
-    const greet = talk && action + '  ' + talk
+    const greet = speaker && action + '  Greet ' + speaker.profile.name
     const rope = player.rappel
     const winch =
       player.mode === 'walking' && motion === 'rappel' && rope
@@ -262,6 +262,7 @@ export function instruments(
     const message =
       danger ||
       (v.firstPerson && 'Release LT / L2 to return') ||
+      (rider?.booking && action + '  ' + rider.label + ' · ' + passengerNames(rider.booking, true)) ||
       hoseHint(f, action) ||
       (f.day && hint) ||
       (f.autoHover && f.engine.fuelAlertUntil > f.time && 'Low fuel · Return to the chopper') ||
@@ -284,11 +285,13 @@ export function instruments(
       (rider && latch + '  ' + rider.label + (rider.person ? ' · ' + rider.person.profile.name : '') + board) ||
       bagHint ||
       ((controller || (!near && !truckHint)) && greet) ||
+      (f.truck.cargoHandle && (f.truck.cargoOpen ? 'Closing cargo doors' : 'Opening cargo doors')) ||
+      (atCargoDoors(f) && action + (f.truck.cargoOpen ? '  Close cargo doors' : '  Open cargo doors')) ||
       ballHint(f,controller ? action : 'X',drop) ||
       truckHint ||
-      (near && talk && door + '  Board') ||
+      (near && greet && door + '  Board') ||
       neighbour(f, person ?? null) ||
-      (!near && !talk && player.speed < .45 && canPetPepper(f) &&
+      (!near && !greet && player.speed < .45 && canPetPepper(f) &&
         (controller ? action : 'X') + '  Pet Pepper') ||
       (f.rooms?.cut && f.rooms.name) ||
       (player.mode !== 'walking'
@@ -389,10 +392,6 @@ export function instruments(
       const lift = f.day && liftHint(f, controller)
       const call = pepperDoor(f) ? (controller ? 'D-pad ←' : 'Z') + '  Call Pepper out' : ''
       const help = lift || call ? '    ' + (lift || call) : ''
-      if (talk && message !== greet) {
-        const extra = lift || rider?.person === speaker ? 'Talk' : talk
-        return { text: message + help + '    ' + (controller ? 'D-pad →' : 'T') + '  ' + extra }
-      }
       if (help) return { text: message + help }
     }
     if (message) return { text: message, tone: danger ? 'danger' : undefined }

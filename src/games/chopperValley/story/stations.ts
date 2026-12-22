@@ -1,3 +1,4 @@
+import { pitch, trailhead, overlook, ridge } from '../northWoods.ts'
 import { clinicFront } from '../district.ts'
 import { caseStop } from '../dispatchBay.ts'
 
@@ -13,6 +14,10 @@ function inside<T extends string>(building: T, name: string, x: number, y: numbe
 const outside = (name: string, x: number, y: number, yaw: number, height = 0) => ({ name, x, y, yaw, height })
 // prettier-ignore
 export const stations = {
+  sprucePitch:outside('Spruce hollow · Orange tent',pitch.x,pitch.y+2.6,north),
+  trailSign:outside('Fox ridge · Trail sign',trailhead.x,trailhead.y+1.5,north),
+  foxView:outside('Fox ridge · Overlook',overlook[0],overlook[1],south),
+  ridgeTop:outside('Fox ridge · Top of trail',ridge[0],ridge[1],west),
   // Riverside
   manifest:inside('hangar','Load sheet',-2.2,-.27,north),
   spares:inside('hangar','Parts shelves',2.87,-1.61,north),
@@ -202,7 +207,6 @@ export type Activity = {
   action: string
   motion: keyof typeof activities
   seconds?: number
-  untilCall?: boolean
   meet?: string
   after?: { mission: string; when: keyof typeof milestones }
   via?: DriveId

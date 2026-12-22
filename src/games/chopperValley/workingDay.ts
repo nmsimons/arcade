@@ -1,3 +1,6 @@
+import { passengerAction } from './passenger.ts'
+import { available } from './conversation.ts'
+import { nearbyPerson } from './staff.ts'
 import { stepCargo, releaseTether } from './tether.ts'
 import { dt, initialFlight, rotorRadius, step, type Controls, type Flight } from './flight.ts'
 import { reserveLitres } from './engine.ts'
@@ -13,6 +16,8 @@ import { walkAt } from './buildings/walking.ts'
 import { sill } from './errands.ts'
 import { fuelBill, money, notify, openDay, takeHome, updateRadio, wakeTime, type Assignment, type Day, type Morning } from './daybook.ts'
 import { checkFlying } from './flyingRules.ts'
+import { checkRide } from './sentiment.ts'
+import { overnight } from './story/runtime.ts'
 import { offers, setUpJobs, checkJobs, routeWind } from './jobs.ts'
 
 export type WorkingFlight = Flight & { day: Day }
@@ -83,7 +88,7 @@ export function atDesk(f: Flight, waking = false): 'board' | 'bed' | undefined {
     f.hose.transfer
   )
     return
-  const near = (point: typeof bed, distance: number) => Math.hypot(point.x - p.x, point.y - p.y) < distance
+  const near = (point: { x: number; y: number }, distance: number) => Math.hypot(point.x - p.x, point.y - p.y) < distance
   const lot = f.rooms?.cut?.lot
   if (lot === cabin) {
     // The turn-in prompt is hidden when we first wake. Don't let a
@@ -91,7 +96,13 @@ export function atDesk(f: Flight, waking = false): 'board' | 'bed' | undefined {
     if (near(bed, 1.83) && ((!waking && near(bed, 1.47)) || !canPetPepper(f))) return 'bed'
     if (near(charts, 1.95)) return 'board'
   }
-  if (lot === dispatch && near(board, 2.66)) return 'board'
+  if (lot === dispatch && near(board, 2.66)) {
+    // Kit works beside the board. Use the closer target, except that a
+    // highlighted invitation always takes priority over either of them.
+    if (passengerAction(f)?.booking) return
+    const person = available(f, nearbyPerson(f))
+    if (!person || !near(person, Math.hypot(board.x - p.x, board.y - p.y))) return 'board'
+  }
 }
 
 export function boardGoal(f: WorkingFlight) {
@@ -133,7 +144,7 @@ export function tomorrow(f: WorkingFlight, requestRecovery = false): Morning {
   return {
     number: f.day.morning.number + 1,
     balance: takeHome(f.day, recover),
-    ...(f.memories && { memories: f.memories }),
+    ...(f.memories && { memories: overnight(f.memories, f.day.morning.number) }),
     aircraft: { ...pad, fuel: f.engine.fuel },
     pickup: { x, y, z, c, s, slope, grade },
   }
@@ -153,6 +164,7 @@ export function stepDay(f: WorkingFlight, input: Controls, ambient: number) {
   if (f.cargo) stepCargo(f, dt, wind)
   if (refuelling && !engine.refuelling) notify(day, f.time, 'Fuel today  ·  ' + money(fuelBill(day)))
   checkFlying(f, wasGrounded)
+  checkRide(f, dt)
   if (day.dusk !== null) return
   updateRadio(day, f.time)
   if (day.finished == null) checkJobs(f)

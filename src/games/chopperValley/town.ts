@@ -173,7 +173,9 @@ export function streetBuilding(cell: Cell, b: (typeof blocks)[number]) {
       m.box(apron + t*(bay/2+.112)-.105,front-.26,0,.21,.36,service.height+.19,cream)
 
     }
-    m.box(apron-bay/2-.22,front-.31,service.height+.05,bay+.44,.51,.16,cream)
+    // The lintel laps the top of the roller door. With the shutter up,
+    // its underside must clear the lining at the head of the opening.
+    m.box(apron-bay/2-.22,front-.31,service.height+.03,bay+.44,.51,.18,cream)
     if (use==='station') {
       // A single warm flame over the walk-in entrance.
       const v=front-.063

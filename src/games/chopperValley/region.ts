@@ -41,11 +41,12 @@ export type Tree = { x: number; y: number; z: number; h: number; kind: number }
 export type Site = { x: number; y: number; z: number; name: string; surface?: 'roof' | 'grass' | 'gravel'; corners?: boolean }
 // Ground-plan half extents, absolute top, and optional local forward axis.
 export type SolidVisitor = (x: number, y: number, w: number, d: number, top: number, c?: number, s?: number) => void
+export type StaticVehicle = { x: number; y: number; z: number; paint: number; glass?: Mesh }
 export type Survey = {
   training?: boolean
   aircraft?: Aircraft
   nearbySolids?: (x: number, y: number, visit: SolidVisitor) => void
-  parked?: { x: number; y: number; z: number; paint: number }[]
+  parked?: StaticVehicle[]
   pastures: import('./wildlife.ts').Pasture[]
   rooms?: () => Rooms
   name: string

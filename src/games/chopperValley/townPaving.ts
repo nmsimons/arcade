@@ -7,6 +7,8 @@ export const streetLevel = .019
 export const highwayHalfWidth = 2.92
 export const highwayShoulder = 3.45
 export const sealEnd = east + 6
+export const onVillageRoad = (x: number, y: number) =>
+  x >= west && x <= sealEnd && Math.abs(y - centre(x)) < highwayShoulder
 
 // A common sight line between the two footpaths, without city kerbs.
 export const lamps = [312, 335, 351]

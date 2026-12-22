@@ -1,11 +1,12 @@
+import { axles, traction, type Bog } from './traction.ts'
 import { parkedContact } from './parking.ts'
 import { contact, free, vehicleBlocker } from './vehicleContact.ts'
 import { recordDamage } from './daybook.ts'
 import { zebra, usingZebra } from './townPaving.ts'
 import { onDeck, onStreet, verge } from './roadSurface.ts'
 import { passingTraffic } from './traffic.ts'
-import { cross } from './boarding.ts'
-import { boardingClock, boardingDog } from './dogRide.ts'
+import { cross, readyToTravel } from './boarding.ts'
+import { boardingClock, boardingDog, passengerSideBusy } from './dogRide.ts'
 import { createDrive, drive, chassis } from './driving.ts'
 import { trackTyres, tyreTracks } from './tyreTracks.ts'
 import type { Flight, Controls } from './flight.ts'
@@ -36,6 +37,9 @@ export const pickup = () => ({
   stance: null as ReturnType<typeof capturePose> | null,
   blend: 0,
   cabCover: 0,
+  unload: false,
+  cargoOpen: false,
+  cargoHandle: null as null | { x: number; y: number; yaw: number; time: number; elapsed: number },
   pace: 0,
   grass: 0,
   paved: false,
@@ -43,6 +47,12 @@ export const pickup = () => ({
   gear: 1,
   tracks: tyreTracks(),
   power: 0,
+  wheelSlip: 0,
+  slipTravel: 0,
+  axleWarp: 0,
+  bank: false,
+  depth: 0,
+  bog: null as Bog | null,
   ready: false,
   headlights: false,
   clock: 0,
@@ -79,10 +89,13 @@ export function nearTruck(f: Flight) {
 
 // The standing pose stays behind the door at full swing.
 export const truckFoot = { along: -0.57, across: 1.428 }
-export function truckStep(d: Pick<Truck,'x'|'y'|'c'|'s'>, side: number) {
+// The rear doors are shorter, with the step just behind their arc.
+export const rearFoot = { along: -1.412, across: 1.428 }
+export function truckStep(d: Pick<Truck,'x'|'y'|'c'|'s'>, side: number, rear = false) {
+  const foot = rear ? rearFoot : truckFoot
   return {
-    x: d.x + truckFoot.along * d.c - side * truckFoot.across * d.s,
-    y: d.y + truckFoot.along * d.s + side * truckFoot.across * d.c,
+    x: d.x + foot.along * d.c - side * foot.across * d.s,
+    y: d.y + foot.along * d.s + side * foot.across * d.c,
     yaw: Math.atan2(d.s, d.c) - (side * Math.PI) / 2,
   }
 }
@@ -103,21 +116,14 @@ export function cabVisit(f: Flight) {
   return { time: out, open, entering: mode === 'mounting' }
 }
 
-type Contact = { u: number; v: number; z: number; helicopter?: boolean }
+type Contact = { u: number; v: number; z: number; helicopter?: boolean; terrain?: boolean }
 function wheelsDown(f: Flight, contact: Contact) {
   const d = f.truck
-  const { front, rear, halfTrack } = chassis.pickup
-  const at = (x: number, y: number) => streetGround(d.x + x * d.c - y * d.s, d.y + x * d.s + y * d.c, 0.32)
-  const a = at(front, -halfTrack),
-    b = at(front, halfTrack),
-    c = at(-rear, -halfTrack),
-    e = at(-rear, halfTrack)
-  const slope = ((a + b - c - e) * 0.5) / (front + rear)
-  const grade = ((b + e - a - c) * 0.25) / halfTrack
-  const z = (c + e) * 0.5 + slope * rear
-  if (Math.abs(z - d.z) > 0.23 || Math.abs(slope) > 0.32 || Math.abs(grade) > 0.25) {
+  const { slope, grade, z, warp, bank, depth, blocked } = axles(d.x, d.y, d.c, d.s)
+  if (Math.abs(z - d.z) > 0.23 || blocked) {
     contact.u = contact.v = 0
     contact.helicopter = false
+    contact.terrain = true
     return false
   }
   if (
@@ -125,7 +131,7 @@ function wheelsDown(f: Flight, contact: Contact) {
     f.staff.some((a) => Math.abs(a.z - z) < 1.7 && insideTruck(d, a.x, a.y, 0.42))
   ) {
     contact.u = contact.v = 0
-    contact.helicopter = false
+    contact.helicopter = contact.terrain = false
     return false
   }
   // Sample the full swept width at intervals smaller than the contact
@@ -135,18 +141,22 @@ function wheelsDown(f: Flight, contact: Contact) {
       const x = 0.62 * i,
         y = 0.63 * j
       const h = z + slope * x + grade * y
-      const blocker = vehicleBlocker(f, d.x + x * d.c - y * d.s, d.y + x * d.s + y * d.c, h)
+      const blocker = vehicleBlocker(f, d.x + x * d.c - y * d.s, d.y + x * d.s + y * d.c, h, bank)
       if (blocker) {
         contact.u = x
         contact.v = y
         contact.z = h
         contact.helicopter = blocker === 'helicopter'
+        contact.terrain = blocker === 'terrain'
         return false
       }
     }
   d.z = z + 0.025
   d.slope = slope
   d.grade = grade
+  d.axleWarp = warp
+  d.bank = bank
+  d.depth = depth
   return true
 }
 
@@ -186,7 +196,7 @@ function moveBody(f: Flight, before: Truck, dt: number) {
     d.pitchRate = before.pitchRate + (-before.pitch * 172 - before.pitchRate * 17) * dt
     d.pitch = before.pitch + d.pitchRate * dt
     d.braking = true
-    return
+    return hit.terrain
   }
 
   // Probe only the struck point, using the same shapes as the sweep.
@@ -257,6 +267,27 @@ function moveBody(f: Flight, before: Truck, dt: number) {
   impact(f, closing, false)
 }
 
+// Only tyre travel is lost to wheelspin. Never feed that distance into
+// the speedometer, camera, collision sweep, jobs or the driven route.
+function loseTraction(d: Truck, effort: number, dt: number) {
+  if (!effort && !d.wheelSlip) return
+  const target = effort * (effort < 0 ? 5.3 : 7.4)
+  const tau = !target || d.wheelSlip * target < 0 ? .082 : .24
+  d.wheelSlip += (target - d.wheelSlip) * (1 - Math.exp(-dt / tau))
+  if (Math.abs(d.wheelSlip) < .015) d.wheelSlip = 0
+  d.slipTravel += d.wheelSlip * dt
+  if (!effort) return
+  d.braking = false
+  // A tyre bites, winds up the springs, then slips free. Feed unequal
+  // loads into the sprung body without ever shaking the wheel contacts.
+  const wind = Math.min(1, Math.abs(d.wheelSlip) / 5.2) * effort
+  const phase = d.slipTravel
+  const bite = .5 + .32 * Math.sin(1.69 * phase) + .18 * Math.sin(3.87 * phase)
+  const rock = .78 * Math.sin(1.32 * phase) + .37 * Math.sin(2.24 * phase + 1.1)
+  d.pitchRate += 172 * wind * (.011 + .06 * bite) * dt
+  d.rollRate += 118 * wind * (.044 * rock + .027 * d.steer) * dt
+}
+
 function impact(f: Flight, closing: number, metal: boolean) {
   const d = f.truck
   const strength = Math.min(1, closing / 13)
@@ -305,16 +336,17 @@ function roadContact(d: Truck) {
       d.grass += 0.25 * verge(d.x + x * d.c - y * d.s, d.y + x * d.s + y * d.c)
 }
 
-export function canExit(f: Flight, side: number, ignore?: Flight['staff'][number]) {
+export function canExit(f: Flight, side: number, ignore?: Flight['staff'][number], rear = false) {
   const d = f.truck,
-    step = truckStep(d, side)
+    foot = rear ? rearFoot : truckFoot,
+    step = truckStep(d, side, rear)
   // Measure each foothold against the road plane under that part of
   // the truck. On a bank the uphill edge can be a step above the cab.
   const floor = (x: number, y: number) => d.z + x * d.slope + side * y * d.grade
-  const z = footing(f, step.x, step.y, floor(truckFoot.along, truckFoot.across), ignore)
+  const z = footing(f, step.x, step.y, floor(foot.along, foot.across), ignore)
   if (z === undefined || z < 0) return false
   // Leave enough room for the door to swing, as well as both boots.
-  for (const x of [-0.25, 0.37, 0.8])
+  for (const x of rear ? [-1.24, -.86, -.42] : [-0.25, 0.37, 0.8])
     for (const y of [1.4, 1.94]) {
       const u = d.x + x * d.c - side * y * d.s,
         v = d.y + x * d.s + side * y * d.c
@@ -395,8 +427,13 @@ export function updateTruck(
   if (door && p.mode === 'walking') {
     const side = nearTruck(f)
     if (!side) return false
-    if (f.rider?.truck && (f.rider.mode !== 'riding' || side > 0)) {
-      p.feedback = f.rider.mode === 'riding' ? 'Use the driver’s door' : 'Wait for the passenger'
+    if (!readyToTravel(f, true)) {
+      p.feedback = f.rider?.truck ? 'Wait for the passenger' : 'See the helicopter passenger off first'
+      p.messageUntil = f.time + 1.5
+      return true
+    }
+    if (side > 0 && passengerSideBusy(f)) {
+      p.feedback = 'Use the driver’s door'
       p.messageUntil = f.time + 1.5
       return true
     }
@@ -424,6 +461,7 @@ export function updateTruck(
   if (p.mode === 'mounting' || p.mode === 'dismounting') {
     const out = p.mode === 'dismounting'
     if (out) {
+      loseTraction(d, 0, dt)
       d.bend *= Math.exp(-dt * 6)
       d.pace *= Math.exp(-dt * 3.4)
       d.lead *= Math.exp(-dt * 3.4)
@@ -438,6 +476,7 @@ export function updateTruck(
     p.z = streetGround(step.x, step.y, 0.42) * (1 - d.blend) + d.z * d.blend
     if (d.clock >= cross + 0.57) {
       d.ready = false
+      if (!out) d.cargoOpen = false
       p.mode = out ? 'walking' : 'driving'
       p.yaw = out ? step.yaw + Math.PI : Math.atan2(d.s, d.c)
       d.stance = null
@@ -457,7 +496,7 @@ export function updateTruck(
     else {
       let passing = false
       for (const side of [d.side, -d.side]) {
-        if ((f.rider?.truck && side > 0) || !canExit(f, side)) continue
+        if ((side > 0 && passengerSideBusy(f)) || !canExit(f, side)) continue
         if (passingTraffic(f, side)) {
           passing = true
           continue
@@ -465,6 +504,8 @@ export function updateTruck(
         d.side = side
         d.clock = 0
         d.speed = d.slide = d.spin = 0
+        d.bog = null
+        d.power = 0
         d.braking = false
         // Plant the feet at the door before blending the camera to them.
         // The pickup may have travelled far from the last walking step.
@@ -473,7 +514,8 @@ export function updateTruck(
         const walker = { ...p, ...footwork(), ...at, yaw: at.yaw + Math.PI, z: streetGround(at.x, at.y, 0.42) }
         stand(walker, true)
         d.stance = capturePose(outdoorPose(walker), 0.24)
-        if (f.rider?.truck) f.rider.getOut = true
+        // Decide who is due to leave after the pilot clears the front step.
+        if (f.rider?.truck) d.unload = true
         p.mode = 'dismounting'
         p.feedback = ''
         return true
@@ -489,12 +531,12 @@ export function updateTruck(
   const brake = boarding || !d.ready || w?.jump || w?.drop
   // Look over the shoulder on selecting reverse. Let the gaze settle
   // after braking or a bump instead of snapping it to the speedometer.
-  const backing = d.speed < -0.08 || (d.speed < 0.12 && throttle < -0.08 && !brake)
+  const backing = (d.speed < -0.08 && (!d.bog || d.bog.direction < 0) && d.wheelSlip <= 0) || (d.speed < 0.12 && throttle < -0.08 && !brake)
   d.lookRate += ((backing ? 2.46 : -2.02) - d.lookRate) * (1 - Math.exp(-dt / 0.064))
   d.reverseLook = Math.max(0, Math.min(1, d.reverseLook + d.lookRate * dt))
   // Give someone already crossing the right of way, including in
   // reverse. Leave the other direction free to back out.
-  const direction = Math.sign(d.speed || throttle)
+  const direction = d.bog?.direction ?? Math.sign(d.speed || throttle)
   const yielding =
     direction &&
     f.staff.some((a) => {
@@ -514,6 +556,8 @@ export function updateTruck(
   // Allow the suspension to return before the transmission takes up
   // drive again. A held trigger should not cancel the rebound.
   const coast = d.bump > 0.29 && f.time - d.bumpTime < 0.26 * d.bump
+  const request = brake || yielding || coast ? 0 : throttle
+  const terrain = traction(d, request, dt)
   const applied = drive(
     d,
     'pickup',
@@ -522,18 +566,21 @@ export function updateTruck(
       throttle: d.ready && !coast && !boarding ? throttle : 0,
       brake: brake || yielding ? 1 : 0,
       accelerationLimit: limit,
+      traction: terrain,
     },
     dt,
     d,
   )
-  moveBody(f, before, dt)
+  const bogged = moveBody(f, before, dt)
+  const slip = bogged ? 1 : terrain?.slip ?? 0
+  loseTraction(d, Math.sign(request) * applied * slip, dt)
   trafficContact(f)
   impact(f, parkedContact(f), true)
   const angularSpeed = dt > 0 ? (d.turn - before.turn) / dt : 0
   d.bend += (Math.max(-0.174, Math.min(0.174, angularSpeed * 0.215)) - d.bend) * (1 - Math.exp(-dt * 5))
   d.power = d.braking || !d.ready ? 0 : applied
   // Hold the lower gear after a corner instead of hunting at the change point.
-  if (d.speed < -0.05 && throttle < 0) d.gear = -1
+  if ((d.speed < -0.05 || d.wheelSlip < -.05) && throttle < 0) d.gear = -1
   else if (d.speed < 5.5) d.gear = 1
   else if (d.speed > 14.5) d.gear = 3
   else if ((d.gear === 1 && d.speed > 7.5) || (d.gear === 3 && d.speed < 11.5)) d.gear = 2

@@ -1,3 +1,4 @@
+import type { DriverSeat } from './coachwork.ts'
 import type { Visit } from './boarding.ts'
 import { traveller, type BoardingPose } from './crew.ts'
 import { ease } from './gait.ts'
@@ -20,7 +21,7 @@ export type Leaf = {
 
 export type DoorModel = { body: Mesh; leaves: Leaf[] }
 type MeshClass = new () => Mesh
-type Kind = 'car' | 'wagon' | 'utility' | 'driver' | 'clinic' | 'bus' | 'rescue' | 'timber'
+type Kind = 'car' | 'compact' | 'wagon' | 'utility' | 'driver' | 'clinic' | 'bus' | 'rescue' | 'timber' | 'freight'
 
 // Work in the plane of the opening. u runs along the sill, v points out
 // of the vehicle. The very same transform takes the panel back to the body.
@@ -97,9 +98,26 @@ function cut(body: Mesh, leaf: Leaf) {
   body.transform = (p) => p
 }
 
+// Only actors blend with what is behind them. Keep all the panels before
+// the panes, including the ones on the opposite side of an open vehicle.
+export function takeGlass(MeshType: MeshClass, mesh: Mesh) {
+  const glass = new MeshType(), solid: number[] = []
+  const data = mesh.data
+  for (let i = 0; i < data.length; i += 5) {
+    const out = data[i + 4] === 6 ? glass.data : solid
+    out.push(data[i], data[i + 1], data[i + 2], data[i + 3], data[i + 4])
+  }
+  mesh.data = solid
+  return glass
+}
+
+export function glassLast(MeshType: MeshClass, mesh: Mesh) {
+  mesh.stamp(takeGlass(MeshType, mesh))
+}
+
 // Each leaf carries its own skin in local coordinates. Cut all apertures
 // before adding the jambs, seats and steps, which stay with the vehicle.
-export function fitDoors(MeshType: MeshClass, body: Mesh, kind: Kind, length = 0): DoorModel {
+export function fitDoors(MeshType: MeshClass, body: Mesh, kind: Kind, length = 0) {
   const leaves: Leaf[] = []
   const add = (
     face: Face,
@@ -121,8 +139,8 @@ export function fitDoors(MeshType: MeshClass, body: Mesh, kind: Kind, length = 0
   }
   const l = length * 0.5
   if (kind === 'bus') {
-    add('right', l - 1.31, l - 0.793, 0.434, 2.78, 1.176, 0.89, 'reverse')
-    add('right', l - 0.793, l - 0.269, 0.434, 2.78, 1.176, 0.89)
+    add('right', l - 1.064, l - .66, 0.434, 2.78, 1.176, 0.89, 'reverse')
+    add('right', l - .66, l - .256, 0.434, 2.78, 1.176, 0.89)
   } else {
     for (const side of ['right', 'left'] as const) {
       switch (kind) {
@@ -133,6 +151,10 @@ export function fitDoors(MeshType: MeshClass, body: Mesh, kind: Kind, length = 0
           // the frame when cutting the lower edge of the door.
           add(side, -0.393, 0.784, 0.491, 1.718, 0.898, 0.66)
           break
+        case 'compact':
+          add(side, -1.074, -.337, .692, 1.496, .889, .59)
+          add(side, -.317, .803, .497, 1.496, .889, .59)
+          break
         case 'car':
         case 'wagon':
           add(side, -1.074, -0.337, 0.692, kind === 'wagon' ? 1.5 : 1.433, 0.889, 0.59)
@@ -141,6 +163,7 @@ export function fitDoors(MeshType: MeshClass, body: Mesh, kind: Kind, length = 0
         case 'rescue':
           add(side, l - 2.277, l - 0.901, 0.852, 2.25, 1.004, 0.72)
           break
+        case 'freight':
         case 'timber':
           add(side, 1.526, 2.955, 1.015, 2.503, 1.016, 0.756)
       }
@@ -150,24 +173,46 @@ export function fitDoors(MeshType: MeshClass, body: Mesh, kind: Kind, length = 0
       // The longer fire appliance carries roll-up equipment lockers.
       if (length > 6)
         for (const side of ['right', 'left'] as const)
-          add(side, -l + 0.187, l - 2.604, 1.51, 2.129, 1.053, 0.876, 'shutter')
+          for (const x of [-3.077, -1.743]) add(side, x - .01, x + 1.247, 1.274, 2.186, 1.082, .876, 'shutter')
     }
+    if (kind === 'freight') pair(.966, 1.103, 3.049, 3.484)
     if (kind === 'clinic') pair(0.773, 0.689, 1.722, 2.146)
     // Cut between the tray rails so the chrome stays on the truck when the gate drops.
     if (kind === 'utility' || kind === 'driver') add('rear', -0.725, 0.725, 1.069, 1.379, 2.114, 2.032, 'drop')
+    if (kind === 'compact') add('rear', -.642, .642, .616, 1.497, 1.106, 1.077, 'lift')
     if (kind === 'wagon') add('rear', -0.654, 0.654, 0.683, 1.496, 1.67, 1.617, 'lift')
   }
-  const trim = 0x28343a
   for (const { face, start, end, inside, outside, bottom, top, motion, panel } of leaves) {
     const w = end - start,
       h = top - bottom
     body.transform = (p) => frame(face, p)
     body.material = panel.material = 0
-    if (motion !== 'drop' && kind !== 'driver') {
+    if (motion === 'shutter' || (face === 'rear' && motion !== 'lift' && motion !== 'drop')) {
       // Recessed lining, lower bench and bright tread at the sill.
       body.box(start, inside - 0.057, bottom, w, 0.055, h, 0x172128)
       body.box(start, inside, bottom, w, (outside - inside) * 0.71, 0.042, 0xb7b098)
       if (h > 0.8) body.box(start + 0.034, inside, bottom + h * 0.138, w - 0.068, 0.087, 0.109, 0x545658)
+    }
+    if (kind === 'bus') {
+      panel.box(start, 1.104, bottom, w, .041, .877, 0x646e6c)
+      panel.box(start, 1.052, 1.311, w, .09, .054, 0xbcbca2)
+    }
+    if (kind === 'freight' && face === 'rear') {
+      for (let i = 0; i < 2; i++) {
+        body.box(start + .074, inside, bottom + .044 + .439 * i, w - .148, .073, .426, 0xb47c4c)
+        body.box(start + w * .45, inside + .07, bottom + .045 + .439 * i, w * .1, .015, .424, 0xe9c181)
+      }
+    }
+    if (kind !== 'driver' && kind !== 'bus' && face !== 'rear' && motion === 'hinge') {
+      // Return the door skin at the latch. Through the opening the bench
+      // remains in the cab and the armrest follows the moving panel.
+      const shoulder = kind === 'utility' || kind === 'clinic' ? .985 :
+        kind === 'rescue' ? 1.106 : kind === 'timber' || kind === 'freight' ? 1.56 : .849
+      const edge = outside - .061
+      panel.material = 27
+      panel.box(start, edge, bottom, w, .055, shoulder - bottom, 0x455052)
+      panel.box(start + w * .24, edge - .056, shoulder - .115, w * .45, .064, .047, 0x30383a)
+      panel.material = 0
     }
     if (kind === 'driver' && motion === 'hinge') {
       // Return the painted shell around the free edge and the window
@@ -214,20 +259,15 @@ export function fitDoors(MeshType: MeshClass, body: Mesh, kind: Kind, length = 0
     if (motion === 'shutter') {
       body.box(start + 0.065, inside, bottom + 0.072, w * 0.44, 0.086, 0.18, 0xda542e)
       body.box(start + w * 0.56, inside, bottom + 0.079, w * 0.31, 0.105, 0.264, 0xd8af51)
-      panel.box(start + 0.07, outside, bottom + 0.028, w - 0.14, 0.023, 0.051, trim)
       continue
-    }
-    if (kind === 'bus' || motion === 'drop') continue
-    const edge = motion === 'reverse' ? end : start
-    const handle = edge + (motion === 'reverse' ? -0.211 : 0.054)
-    const level = kind === 'driver' ? 0.875 : bottom + Math.min(0.32, h * 0.29)
-    const v = motion === 'lift' ? 1.853 : outside
-    if (motion !== 'lift') {
-      panel.box(handle, v + 0.003, level, 0.159, 0.035, 0.041, trim)
     }
   }
   body.transform = (p) => p
-  return { body, leaves }
+  const glazing = {
+    body: takeGlass(MeshType, body),
+    leaves: leaves.map(leaf => ({ ...leaf, panel: takeGlass(MeshType, leaf.panel) })),
+  }
+  return { body, leaves, glazing }
 }
 
 export const hingeSweep = 1.38
@@ -285,7 +325,32 @@ export function drawDoors(m: Mesh, model: DoorModel, open: number | readonly num
 export function mobileDoors(MeshType: MeshClass, body: Mesh, kind: Kind, length = 0) {
   const closed = new MeshType()
   closed.data = body.data
-  return { ...fitDoors(MeshType, body, kind, length), closed }
+  const fitted = fitDoors(MeshType, body, kind, length)
+  glassLast(MeshType, closed)
+  return { ...fitted, closed }
+}
+
+const cabView = { x: 0, y: 0, z: 0, time: 0, crash: null, pilot: { x: 0, y: 0, z: 0, focus: 0 } }
+
+function seated(seat: DriverSeat): BoardingPose {
+  return {
+    hips: seat.hips, duck: -.045, reach: 0, look: 0, elbowDown: 1,
+    hand(side) {
+      const [x, y, z] = seat.wheel(side > 0 ? .48 : Math.PI - .48)
+      return [x - seat.x, y - seat.y, z]
+    },
+    foot(side) {
+      return { x: .489, y: .134 * side, yaw: side * .068, pitch: .144, clearance: seat.floor }
+    },
+  }
+}
+
+// Use the same rig, clothing and helmet inside and outside. Only the
+// short transfer to the sill needs a new solve once the cab is built.
+export function seatedDriver(MeshType: MeshClass, seat: DriverSeat, id: number) {
+  const actor = new MeshType()
+  traveller(actor, cabView, [seat.x, seat.y, 0], 0, id, seated(seat))
+  return actor
 }
 
 // The outward normal and the sill are measured on the model itself. Reuse
@@ -315,10 +380,11 @@ export function drawVisit(
   person: Visit,
   id: number,
   floor = 0,
+  seat?: DriverSeat,
 ) {
   const { face, motion, start, end, bottom, top, inside, outside } = model.leaves[index]
   const { progress, entering, gait, distance, open } = person
-  // The opaque interior hides the occupant as soon as they clear the lining.
+  // The seated mesh stays in place while the driver opens the door.
   if (progress === 0) return
   const pair = motion === 'reverse'
   const centre = (start + (pair ? model.leaves[index + 1].end : end)) / 2
@@ -360,6 +426,35 @@ export function drawVisit(
         clearance: rise * (1 - travel) + 0.11 * Math.sin(Math.PI * travel),
       }
     }
+  }
+  if (seat && !gait && progress < .62) {
+    // Turn on the cushion first, then slide forward to the step. Keep the
+    // trailing foot inside the cab until the leading boot has swung clear.
+    const riding = seated(seat)
+    const turn = ease(progress / .48), shift = ease(progress / .62)
+    const x = seat.x + (u - seat.x) * shift
+    const y = seat.y + (-v - seat.y) * shift
+    const yaw = (inward ? 1 : -1) * Math.PI * .5 * turn
+    const step = pose.foot!
+    pose.foot = side => {
+      const start = riding.foot!(side), end = step(side)
+      const move = ease((progress - ((side > 0) === inward ? .12 : 0)) / .45)
+      return {
+        x: start.x + (end.x - start.x) * move,
+        y: start.y + (end.y - start.y) * move,
+        clearance: start.clearance + (end.clearance - start.clearance) * move,
+        yaw: start.yaw + (end.yaw - start.yaw) * move,
+        pitch: start.pitch * (1 - move),
+      }
+    }
+    pose.hand = riding.hand
+    pose.gripWeight = () => 1 - ease(progress / .226)
+    pose.hips = seat.hips + (pose.hips! - seat.hips) * shift
+    pose.duck = riding.duck + (pose.duck - riding.duck) * turn
+    pose.look = 0
+    pose.elbowDown = 1 - turn
+    traveller(m, cabView, [x, y, floor], yaw, id, pose, undefined, m.transform)
+    return
   }
   atDoor(m, f, id, face, u, v, floor, inward, pose)
 }

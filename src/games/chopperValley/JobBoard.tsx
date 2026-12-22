@@ -10,10 +10,9 @@ import {
   service, takeHome, phaseOfDay, rent, food, litrePrice, serviceBase, servicePerMinute,
   recoveryFee, type Booking, type Damage, type Day, type Violation,
 } from './daybook'
-import { caller, client, introduction, jobHint, jobRoute, order } from './jobs'
+import { caller, passengerNames, introduction, jobHint, jobRoute, order } from './jobs'
 import { forecasts } from './story/schema'
 import { callPremium } from './story/rates'
-import { storyState } from './conversation'
 import { story } from './story/book'
 import { requestFor } from './story/runtime'
 import { bedtimeBlocker, recoveryStatus, type WorkingFlight } from './workingDay'
@@ -36,7 +35,6 @@ function jobType(job: Booking) {
 
 function Orders({ flight, jobs, track }: { flight: WorkingFlight; jobs: Booking[]; track: (index: number) => void }) {
   const { day } = flight
-  const state = storyState(flight, true)
   const initial = jobs.find(job => job.offer === 'radio') ?? day.jobs[day.selected] ?? jobs.find(job => !job.paid)
   return (
     <>
@@ -77,13 +75,14 @@ function Orders({ flight, jobs, track }: { flight: WorkingFlight; jobs: Booking[
               ))}
             </span>
             <span className="valley-client">
-              <span><b>{client(job).name}</b> · {introduction(job)}</span>
+              <span><b>{passengerNames(job)}</b> · {request.party.length > 1 ? request.party.length + ' passengers' : introduction(job)}</span>
+              {request.travel && <span>{request.travel}</span>}
               {request.weather && request.weather !== 'calm' && (
                 <span className="valley-wind"><Wind size={15} /> {forecasts[request.weather]}</span>
               )}
             </span>
             {source && <span className="valley-client">Called in by {source.name}</span>}
-            <span className="valley-request">{requestFor(story, state, job.id).line}</span>
+            <span className="valley-request">{requestFor(story, flight.day.morning.number, job.id, flight.memories, job.terms)}</span>
             {!job.paid && <span className="valley-order-task">
               {radio ? <><Radio size={17} /> Respond to call</> :
                 job.offer ? <><Check size={16} /> Accept job</> :
@@ -118,7 +117,7 @@ function FlightLog({ flight }: { flight: WorkingFlight }) {
       <div data-low={engine.fuel <= reserveLitres}>
         <span className="valley-label"><Fuel size={15} /> Fuel remaining</span>
         <b>{Math.floor(engine.fuel)} L <meter aria-label="Fuel remaining" max={tankLitres} value={engine.fuel} /></b>
-        <span>Riverside pump · {money(litrePrice, true)}/L</span>
+        <span>Riverside · {money(litrePrice, true)}/L</span>
       </div>
     </div>
   )
@@ -152,7 +151,7 @@ function WorkLog({ jobs }: { jobs: Booking[] }) {
             <span className="valley-kind" data-kind={name}><Icon size={21} /></span>
             <span>
               <b>{request.title}</b>
-              <span>{client(job).name} · {request.to}</span>
+              <span>{passengerNames(job)} · {request.to}</span>
             </span>
             {job.paid
               ? <strong><CircleCheck size={15} /> +{money(job.received ?? request.fare)}</strong>
@@ -164,7 +163,8 @@ function WorkLog({ jobs }: { jobs: Booking[] }) {
   )
 }
 
-function Accounts({ day, recover, offer }: { day: Day; recover: boolean; offer: boolean }) {
+function Accounts({ flight, recover, offer }: { flight: WorkingFlight; recover: boolean; offer: boolean }) {
+  const { day } = flight
   const { repairs } = day
   const afterBills = takeHome(day, recover)
   return (
@@ -219,6 +219,7 @@ function Accounts({ day, recover, offer }: { day: Day; recover: boolean; offer: 
         <dt><Sunrise size={19} /> After bills</dt>
         <dd>{money(afterBills, true)}</dd>
       </dl>
+      <FlightLog flight={flight} />
     </aside>
   )
 }
@@ -233,7 +234,8 @@ function FlyingRules() {
         <p>Stay {quietHeight.day} m above homes by day and {quietHeight.night} m at night.
           A noise complaint costs {money(fines.noise.cents)} by day or {money(fines.night.cents)} at night.</p>
         <p>Fines come out of your balance immediately. Flameouts and rescue patients aboard are exempt.</p>
-        <p>Finish all jobs without a fine for {money(cleanDayBonus)} extra at bedtime. The pickup is free to drive.</p>
+        <p>Finish all jobs without a fine for {money(cleanDayBonus)} extra at bedtime. The SUV is free to drive.</p>
+        <p>Flying a local job pays the same fare. Fuel and service can cost more than you earn.</p>
       </div>
       <div>
         <h3>Helicopter maintenance</h3>
@@ -341,7 +343,7 @@ export function JobBoard({
                         <span>Bo Ward can bring it back to Riverside overnight. You’ll still need to refuel.</span>
                       </button>
                     )}
-                    {recovery === 'blocked' && <p>Move your pickup off the Riverside pad to arrange recovery.</p>}
+                    {recovery === 'blocked' && <p>Move your SUV off the Riverside pad to arrange recovery.</p>}
                     <p className="valley-advice" data-alert={!!blocked || unfinished}>
                       {blocked || unfinished ? <TriangleAlert size={19} /> : <CircleCheck size={19} />}
                       {blocked || (unfinished
@@ -351,9 +353,8 @@ export function JobBoard({
                   </>
                 )}
                 {desk === 'Job board' && recovery && <p>Arrange helicopter recovery at bedtime in your cabin.</p>}
-                <FlightLog flight={flight} />
               </div>
-              <Accounts day={day} recover={recover} offer={offer} />
+              <Accounts flight={flight} recover={recover} offer={offer} />
             </div>
           )}
         </div>

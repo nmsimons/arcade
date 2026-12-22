@@ -1,6 +1,6 @@
 import { highwayHalfWidth, highwayShoulder, sealEnd, streetLevel } from './townPaving.ts'
 import { bridgeRoad, cabinLane, highway, highwaySections, trunk, hospitalDrive, landingDrive } from './roadSurvey.ts'
-import { pitchedRoof, awning } from './roofs.ts'
+import { pitchedRoof, awning, roofDrop } from './roofs.ts'
 import { apronEnd, roadHeight, turnEnd, turnStart } from './riversidePaving.ts'
 import { laneWear } from './roadSurface.ts'
 import type { Mesh } from './geometry'
@@ -346,7 +346,9 @@ export function station(cell: Cell) {
 
 export function barn(m: Mesh, x: number, y: number, w: number, d: number, h: number, use: string) {
   const hip = hipWidth(use, w)
-  const eave = h - 1.05,
+  // Terminate walls inside the roof thickness even on the deepest sheds,
+  // where the slope at the wall is almost down to the fascia.
+  const eave = h - roofDrop,
     edge = w / 2 + 0.32
   const red = ['surgery', 'pump', 'powerhouse'].includes(use)
       ? 0x387675
@@ -370,7 +372,7 @@ export function barn(m: Mesh, x: number, y: number, w: number, d: number, h: num
       const gable = x + (s * w) / 2
       m.vertex([gable, y - d / 2, eave], 0xe0c8a2)
       m.vertex([gable, y + d / 2, eave], 0xe0c8a2)
-      m.vertex([gable, y, h], 0xe0c8a2)
+      m.vertex([gable, y, h - 0.07], 0xe0c8a2)
     }
   pitchedRoof(m, x, y, w, d, h, hip, red, use)
   if (use === 'bakery') {
@@ -390,7 +392,7 @@ export function barn(m: Mesh, x: number, y: number, w: number, d: number, h: num
     2 * edge,
     front + porch.eave,
     front + porch.lip,
-    eave - 0.07,
+    eave,
     h - porch.drop,
     striped ? 0.236 : 0.128,
     colors,
@@ -442,7 +444,7 @@ export function barn(m: Mesh, x: number, y: number, w: number, d: number, h: num
   } else if (porchDisplay(use) === 'bench') {
     const seat = x - w/2 + 0.51
     m.box(seat, front + 0.46, 0, 2.9, 0.43, 0.49, 0x7d5a37)
-    m.box(seat, front + 0.35, 0.44, 2.9, 0.12, 0.56, 0x95673d)
+    m.box(seat, front + 0.35, 0.44, 2.9, 0.11, 0.56, 0x95673d)
     m.box(x - w * 0.3, y - 0.36, h - 0.34, 0.62, 0.64, 1.19, 0x894632)
     m.box(x - w * 0.3 - 0.07, y - 0.4, h + 0.85, 0.76, 0.72, 0.14, 0x4a4e4a)
   }

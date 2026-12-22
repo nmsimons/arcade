@@ -1,6 +1,6 @@
 import { injuryLabel } from '../injury.ts'
 import { people } from '../residents.ts'
-import { consignments, type Mission, type RescueType, type collectionPoints, type handoffs } from './schema.ts'
+import { consignments, party, partyNames, type Mission, type RescueType, type collectionPoints, type handoffs } from './schema.ts'
 
 // Collection hints and dispatch refer to the same piece of furniture.
 export const pickupAt: Record<keyof typeof collectionPoints, string> = {
@@ -14,10 +14,13 @@ const leaveAt: Record<keyof typeof handoffs, string> = {
   'Logging camp': 'beside the sink in the logging camp kitchen',
   'Box Canyon': 'at the foot of the south wall, 24 m south of the Box Canyon clearing',
   'Fire lookout': 'at the foot of the fire tower ladder',
+  'Lake shore': 'outside the easternmost cottage on the north shore',
+  'South cove': 'outside the log cabin southeast of the South cove clearing',
+  'Spruce hollow': 'outside the orange tent west of the Spruce hollow clearing',
+  'Fox ridge': 'by the trail sign east of the Fox ridge clearing',
 }
 
-// A blank request is intentional. The writer can play a new route before
-// writing a line of dialogue. Leave custom messages exactly as written.
+// Dispatch can supply a complete brief from the route until the author writes one.
 export function brief(m: Mission) {
   if (m.request?.trim()) return m.request
   if (m.type === 'freight') {
@@ -34,7 +37,8 @@ export function brief(m: Mission) {
   }
   if (m.type === 'sling')
     return 'Hover over the generator at the mill, rappel down and attach the tether. Lower it into the circle at Logging camp.'
-  const name = people.find((p) => p.id === m.client)?.name ?? m.client
+  const resident = (id: string) => people.find((p) => p.id === id)?.name ?? id
+  const name = partyNames(party(m).map(resident))
   const meet =
     'Meet ' + name + ' on the ' + (m.side === -1 ? 'west' : 'east') + ' side of the landing at ' + m.from + '.'
   if (m.type === 'ride') return meet + ' Take them to ' + m.to + '.'

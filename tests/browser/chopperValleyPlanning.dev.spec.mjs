@@ -1,3 +1,4 @@
+import { greetInPractice } from './helpers/blackwood.mjs'
 import { test, expect } from './helpers/test.mjs'
 import { story } from '../../src/games/chopperValley/story/book.ts'
 import { price, dayQuote } from '../../src/games/chopperValley/story/rates.ts'
@@ -95,7 +96,7 @@ test('north and south stops stay on the editor map through resizes and changes o
   }
 })
 
-test('a new day can begin with a medical call and run without writing any dialogue', async ({
+test('a new day can begin with a medical call and run without a custom brief', async ({
   page,
   context,
 }, info) => {
@@ -114,7 +115,7 @@ test('a new day can begin with a medical call and run without writing any dialog
   await expect(field(page, 'Timing for The return journey on day ' + n)).toHaveValue('check-in')
   await field(page, 'From').selectOption('Stockyard')
   await field(page, 'Injury').selectOption('leg1')
-  const request = field(page, 'Request')
+  const request = field(page, 'Mission brief')
   await expect(request).toHaveValue('')
   await expect(request).toHaveAttribute('placeholder', /Joy Rhodes.*Stockyard.*Right leg injury.*Treatment/)
   const words = await request.getAttribute('placeholder')
@@ -245,17 +246,15 @@ test('rehearse a delivery, compare the next morning with and without it and play
   await button(run, 'Answer Keep an eye out').click()
   await expect(later).toHaveCount(0)
   await button(run, 'Finish Keep an eye out').click()
-  await expect(later).toContainText('Nate never saw Robin')
+  await expect(later).toContainText(story.missions.ledge.briefs[0].request)
   await button(run, 'Finish A long walk home').click()
   await button(run, 'Accept Back to the surgery').click()
   await button(run, 'Finish Back to the surgery').click()
-  await field(later, 'Later moment').selectOption('night-watch')
-  await expect(later).toContainText('Nate rang me')
-  await field(later, 'Later moment').selectOption('no-sighting')
+  await expect(later).toContainText('Edit brief')
   await capture(page, info, 'later')
   for (const delivered of [true, false]) {
     if (!delivered) await button(later, 'Without this job').click()
-    const words = delivered ? story.events.find((e) => e.id === 'no-sighting').line : story.missions.ledge.request
+    const words = delivered ? story.missions.ledge.briefs[0].request : story.missions.ledge.request
     await expect(later).toContainText(words)
     const launch = context.waitForEvent('page')
     await button(later, 'Play this version of day 10').click()
@@ -395,7 +394,7 @@ test('an unsaved call arrives on accepting Robin’s ride without stealing the r
   await page.addInitScript((k) => localStorage.setItem(k, 'my own game'), slot)
   await page.goto(editor + '#missions/field-glasses')
   const words = 'The case is on the counter. Leave it by the ladder.'
-  await field(page, 'Request').fill(words)
+  await field(page, 'Mission brief').fill(words)
   await field(page, 'Route weather').selectOption('breeze')
   const quote = await field(page, 'Calculated fare').textContent()
   await expect(field(page, 'Timing for ' + story.missions['field-glasses'].title + ' on day 9')).toHaveValue(
@@ -436,37 +435,28 @@ test('an unsaved call arrives on accepting Robin’s ride without stealing the r
   }
 })
 
-test('a personal note stays in the editor and its optional scene is heard on the right morning', async ({
+test('a personal note stays in the editor and a resident offers a wordless greeting', async ({
   page,
   context,
 }, info) => {
   test.setTimeout(65000)
   await page.goto(editor + '#timeline/1/kit/morning')
   await field(page, 'Kit Ward · Morning').fill('Do not let the pilot see the old invoice.')
-  await button(page.locator('[data-part="morning"]'), 'New scene').click()
-  await field(page, 'Title').fill('The till')
-  await button(page, 'Create scene').click()
-  const words = 'Very good news. The till balanced on the fourth try.'
-  await field(page, 'Opening line').fill(words)
-  await field(page, 'Pilot').fill('How did you manage that?')
-  await field(page, 'Kit replies').fill('Paid for my coffee.')
-  await field(page, 'On your return').fill('It was quite a lot of coffee.')
+  await expect(page.locator('[data-part="morning"]').first()).not.toContainText(/Mood|New interaction/)
   const launch = context.waitForEvent('page')
-  await button(page, 'Meet Kit in game').click()
+  await button(page, 'Visit Kit Ward · Morning').click()
   const game = await launch
   try {
-    await expect(game.locator('.valley-talk')).toContainText(words, { timeout: 25000 })
-    await expect(game.locator('.valley-talk')).not.toContainText('old invoice')
+    await greetInPractice(game, 'kit', 'happy')
+    await expect(game.locator('body')).not.toContainText(/old invoice|The till/)
     await capture(game, info, 'kit')
   } finally {
     await game.close()
   }
-  await page.getByRole('link', { name: 'Day 1 · morning' }).click()
-  await expect(page).toHaveURL(/#timeline\/1\/kit\/morning$/)
-  await expect(page.locator('.bw-scroll [aria-pressed=true]')).toContainText('The till')
+  await expect(field(page, 'Kit Ward · Morning')).toHaveValue(/old invoice/)
 })
 
-test('an authored medical pickup remembers what the pilot heard and shows the same fare on the real board', async ({
+test('an authored medical pickup has matching details and fare on the real board', async ({
   page,
   context,
 }, info) => {
@@ -479,17 +469,16 @@ test('an authored medical pickup remembers what the pilot heard and shows the sa
   await expect(field(page, 'Role for Art Rhodes')).toHaveValue('caller')
   await field(page, 'From').selectOption('Stockyard')
   await field(page, 'Injury').selectOption('leg1')
+  await field(page, 'Timing for ' + story.missions.gate.title + ' on day 7').selectOption('check-in')
   const quote = fare({ ...story.missions.gate, from: 'Stockyard', injury: { kind: 'leg', side: 1 } }, true)
   await expect(field(page, 'Calculated fare')).toHaveText(quote)
-  await page.goto(editor + '#events/gate-poodle')
   const launch = context.waitForEvent('page')
-  await button(page, 'Meet Joy in game').click()
+  await button(page, 'Play day 7').click()
   const game = await launch
   try {
-    await expect(game.locator('.valley-talk')).toContainText(/poodle/, { timeout: 25000 })
-    await capture(game, info, 'joy')
-    await game.keyboard.press('q')
+    await expect(game.locator('.valley-task')).toContainText(/Check the job board/, { timeout: 25000 })
     await game.keyboard.press('j')
+    await capture(game, info, 'joy')
     const job = game.locator('.valley-order').filter({ hasText: story.missions.gate.title })
     await expect(job).toContainText(quote)
     await expect(job).toContainText('Stockyard')
@@ -529,8 +518,9 @@ test('visit an edited resident in the right room, observe the next stop and talk
     await expect(game.locator('canvas[data-day]')).toHaveAttribute('data-room', 'Shop floor')
     await expect(task).toHaveText('Doug North · Counting out the last of his cash', { timeout: 18000 })
     await capture(game, info, 'visiting-doug')
-    await game.keyboard.press('t')
-    await expect(game.locator('.valley-talk')).toContainText('Doug')
+    await game.keyboard.press('e')
+    await expect(game.locator('canvas[data-day]')).toHaveAttribute('data-greeting', 'doug')
+    await expect(game.locator('canvas[data-day]')).toHaveAttribute('data-mood', 'awkward')
     expect(await game.evaluate((k) => localStorage.getItem(k), slot)).toBe('my own game')
   } finally {
     await game.close()
@@ -558,4 +548,47 @@ test('travel, partner and delivery conditions stay with the right stops in the t
   await button(page, 'Use usual routine').click()
   expect(await stops()).toBeUndefined()
   await expect(button(page, 'Save')).toBeEnabled()
+})
+
+test('a customer can book a helicopter, add guests or choose a remote handoff and see the actual quote', async ({ page, context }) => {
+  test.setTimeout(60000)
+  await page.goto(editor + '#missions/spare-seat')
+  const quote = field(page, 'Calculated fare')
+  const job = story.missions['spare-seat']
+  const direct = field(page, 'Customer requires a helicopter')
+  await expect(quote).toHaveText(fare(job, true))
+  await expect(direct).not.toBeChecked()
+  await direct.check()
+  const charter = { ...job, helicopter: true }
+  await expect(quote).toHaveText(fare(charter, true))
+  await field(page, 'Second passenger').selectOption('lou')
+  await field(page, 'Third passenger').selectOption('robin')
+  const trio = { ...charter, companions: ['lou', 'robin'] }
+  await expect(quote).toHaveText(fare(trio, true))
+  await expect(page.locator('.bw-quote')).toContainText('Extra passengers × 2')
+  await field(page, 'Timing for ' + job.title + ' on day 1').selectOption('check-in')
+  const launch = context.waitForEvent('page')
+  await button(page, 'Play day 1').click()
+  const game = await launch
+  try {
+    await expect(game.locator('.valley-task')).toContainText('Check the job board', { timeout: 20000 })
+    await game.keyboard.press('j')
+    const preview = game.locator('.valley-order').filter({ hasText: job.title })
+    await expect(preview).toContainText(fare(trio, true))
+    await expect(preview).toContainText('Helicopter only')
+    await expect(preview).toContainText('3 passengers')
+  } finally {
+    await game.close()
+  }
+  await field(page, 'To').selectOption('Fox ridge')
+  await expect(direct).toHaveCount(0)
+  await expect(page.getByText('Helicopter required. No road access at Fox ridge.')).toBeVisible()
+  await expect(quote).toHaveText(fare({ ...trio, to: 'Fox ridge' }, true))
+  await field(page, 'From').selectOption('Spruce hollow')
+  await expect(quote).toHaveText(fare({ ...trio, from: 'Spruce hollow', to: 'Fox ridge' }, true))
+  await expect(page.locator('.bw-quote')).toContainText('Remote landing · Spruce hollow')
+  await field(page, 'Mission type').selectOption('freight')
+  await field(page, 'To').selectOption('Lake shore')
+  await expect(page.locator('.bw-quote')).toContainText('Remote landing · Lake shore')
+  await expect(page.locator('.bw-quote')).not.toContainText('Extra passenger')
 })

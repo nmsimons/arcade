@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { workingSession } from '../src/games/chopperValley/autosave.ts'
+import { suv } from '../src/games/chopperValley/motorPool.ts'
 import {
   ballHint,
   ballRadius,
@@ -485,30 +486,31 @@ test('the ball glances off glass, bodywork, timber and walls and fits through re
   assert.ok(lob(-26.45, 17.3, 2.1, 0, 0, 5, 12).vz < -3, 'underside of veranda')
 })
 
-test('a loose ball in the moving pickup rolls against the tailgate', () => {
+test('a loose ball falls off the long SUV roof when the pilot drives away', () => {
   const f = outside(startDay())
-  const b = Object.assign(f.ball, { x: 9.64, y: 8.11, z: 1.28, vz: -0.05, place: 'flying' })
+  const b = Object.assign(f.ball, { x: 9.64, y: 8.11, z: 2.18, vz: -0.05, place: 'flying' })
   for (let i = 0; i < 90; i++) stepBall(f, b, dt)
   assert.equal(b.place, 'ground')
-  assert.ok(b.z > 1.18)
+  assert.ok(Math.abs(b.z - f.truck.z - suv.roof - ballRadius) < .005)
   for (let i = 0; i < 180; i++) {
     f.truck.speed += 4 * dt
     f.truck.x += f.truck.speed * dt
     stepBall(f, b, dt)
-    assert.ok(b.z > 1.17 && b.z < 1.21, 'stays in the open bed')
+    if (f.truck.x - b.x < 2) assert.ok(b.z > 2, 'resting on the roof')
   }
-  assert.ok(f.truck.x - b.x > 1.8 && f.truck.x - b.x < 2)
-  assert.ok(Math.abs(b.vx - f.truck.speed) < 0.2)
+  assert.equal(b.place, 'ground')
+  assert.equal(b.z, ballRadius)
+  assert.ok(f.truck.x - b.x > 3)
 })
 
 test('a spare cannot freeze the previous ball in midair after moving the truck', () => {
   const game = saveSlot()
   const f = outside(game.f, ballTray.x, ballTray.y - 1, Math.PI / 2)
-  const b = Object.assign(f.ball, { x: 9.64, y: 8.11, z: 1.28, vz: -0.05, place: 'flying' })
+  const b = Object.assign(f.ball, { x: 9.64, y: 8.11, z: 2.18, vz: -0.05, place: 'flying' })
   for (let i = 0; i < 90; i++) tick(f)
   for (let i = 0; i < 116; i++) tick(f, press(i, 0))
   assert.equal(b.place, 'hand')
-  assert.ok(b.strays[0].z > 1.18)
+  assert.ok(b.strays[0].z > 2)
   game.reload()
   game.f.truck.x += 8
   for (let i = 0; i < 180; i++) stepBall(game.f, game.f.ball, dt)
@@ -518,10 +520,11 @@ test('a spare cannot freeze the previous ball in midair after moving the truck',
 
 test('a ball under the truck stays there when Pepper comes back without it', () => {
   const game = saveSlot()
-  const f = outside(game.f, 16.7, 9, Math.PI)
+  // Roll a short toss under the front bumper of the taller vehicle.
+  const f = outside(game.f, 16.7, 9, Math.PI + .1)
   let nearest = Infinity
   for (let i = 0; i < 900; i++) {
-    tick(f, press(i, 22))
+    tick(f, press(i, 9))
     if (f.ball.place === 'ground') nearest = Math.min(nearest, gap(f.pepper, f.ball))
   }
   assert.ok(nearest < gap(f.pilot, f.ball) - 1)

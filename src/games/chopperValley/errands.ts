@@ -43,6 +43,8 @@ export type Journey = {
   recall?:Point
   facing?:number
   period?: Period | 'pickup' | 'arrival' | 'care'
+  // Derived from the current route, including on reload.
+  beforeRide?: boolean
   recovery?: { when:Period; motion:Activity['motion'] }
   climbing?: number
   driving?:Driving

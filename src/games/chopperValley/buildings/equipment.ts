@@ -146,7 +146,7 @@ export function equipment(item: Item, fixture: Fixture) {
       box(-0.124, -0.024, 1.248, 0.794, 0.522, 0.176, teal)
       box(-0.124, 0.222, 1.283, 0.723, 0.043, 0.071, enamel)
       for (const x of [-0.309, 0.019]) {
-        m.cone(x, 0.083, 1.189, 0.072, 0.074, 0.059, steel, 8)
+        m.cone(x, 0.083, 1.189, 0.072, 0.074, 0.069, steel, 8)
         mug(x, 0.083, 0.97, white)
       }
       for (let i = 0; i < 3; i++)
@@ -209,7 +209,7 @@ export function equipment(item: Item, fixture: Fixture) {
       box(0, -0.207, 1.241, 0.294, 0.026, 0.104, cream)
       break
     case 'produceCrate':
-      slab(0.006, 0.367, larch)
+      slab(0.006, 0.36, larch)
       box(0, 0, 0.367, w - 0.062, d - 0.066, 0.031, bark)
       for (const s of [-1, 1]) {
         box(0, s * (b - 0.031), 0.366, w, 0.062, 0.127, cedar)

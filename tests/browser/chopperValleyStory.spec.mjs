@@ -25,7 +25,8 @@ test('the production board reads the separately served Blackwood story', async (
   await expect(order).toContainText(title)
   await expect(order).toContainText(request)
   await expect(order).toContainText('West wind · 4 m/s')
-  await expect(order).toContainText('$178') // $158 relay fare plus $20 for the wind
+  await expect(order).toContainText('SUV or helicopter')
+  await expect(order).toContainText('$36') // Wind does not add a flight premium on a road route.
   await expect(order).toContainText('Accept job')
   expect(reads).toBe(1)
 })

@@ -20,30 +20,47 @@ export function beam(m: Mesh, a: Point, b: Point, r: number, color: number) {
 }
 // Let the base, eaves and openings describe the wall. Only long timber
 // sheds need the rhythm of structural bays across their blank sides.
-function wall(m: Mesh, w: number, h: number, color: number) {
+const batten = 0.012
+function wall(m: Mesh, w: number, top: number, color: number) {
   if (w < 10 || ![cedar, larch, bark, palette.rust].includes(color)) return
   const bays = Math.round(w / 3.5)
   for (let i = 1; i < bays; i++) {
     const x = w * (i / bays - 0.5)
     m.quad(
-      [x - 0.06, 0.012, 0.37],
-      [x + 0.06, 0.012, 0.37],
-      [x + 0.06, 0.012, h],
-      [x - 0.06, 0.012, h],
+      [x - 0.06, batten, 0.37],
+      [x + 0.06, batten, 0.37],
+      [x + 0.06, batten, top],
+      [x - 0.06, batten, top],
       color - 0x130e0a,
     )
   }
 }
-export function shell(m: Mesh, w: number, d: number, h: number, color: number) {
+export function shell(
+  m: Mesh,
+  w: number,
+  d: number,
+  h: number,
+  rise: number,
+  kind: Building['roof'],
+  color: number,
+  metal: number,
+) {
+  // The roof falls past the wall line. Cut the posts and battens to
+  // the height at their outer edges so they meet the underside.
+  const pitch = kind === 'flat' ? 0 : (2 * rise) / (kind === 'gable' ? w : d)
+  const post = 0.15, top = h - (post / 2) * pitch
+  const front = kind === 'gable' ? h : h - batten * pitch
+  const side = kind === 'long' ? h : h - batten * pitch
   m.box(-w / 2, -d / 2, 0, w, d, h, color)
   m.box(-w / 2 - 0.055, -d / 2 - 0.055, 0, w + 0.11, d + 0.11, 0.36, stone)
   for (const sign of [-1, 1]) {
-    at(m, 0, (sign * d) / 2, 0, sign === 1 ? 0 : Math.PI, () => wall(m, w, h, color))
-    at(m, (sign * w) / 2, 0, 0, (-sign * Math.PI) / 2, () => wall(m, d, h, color))
+    at(m, 0, (sign * d) / 2, 0, sign === 1 ? 0 : Math.PI, () => wall(m, w, front, color))
+    at(m, (sign * w) / 2, 0, 0, (-sign * Math.PI) / 2, () => wall(m, d, side, color))
     for (const t of [-1, 1]) {
-      m.box((sign * w) / 2 - 0.075, (t * d) / 2 - 0.075, 0.36, 0.15, 0.15, h - 0.36, color - 0x231e17)
+      m.box((sign * w - post) / 2, (t * d - post) / 2, 0.36, post, post, top - 0.36, color - 0x231e17)
     }
   }
+  roof(m, w, d, h, rise, kind, color, metal)
 }
 function gable(
   m: Mesh,
@@ -64,6 +81,9 @@ function gable(
   const ridge = b - hipRun,
     top = h + rise,
     low = h - (over * rise) / a
+  // The underside meets the walls. The outer sheet sits just inside
+  // the 2 cm lip of the fascia, clear of the wall and gable edges.
+  const sheet = 0.016
   for (const side of [-1, 1]) {
     if (!hip) {
       for (const p of [
@@ -90,14 +110,22 @@ function gable(
       }
     } else {
       const peak: Point = [0, ridge * side, top]
-      for (const p of [[-r, end * side, low], [r, end * side, low], peak] as Point[]) m.vertex(p, metal)
+      for (const dz of [0, sheet]) {
+        m.vertex([-r, end * side, low + dz], metal)
+        m.vertex([r, end * side, low + dz], metal)
+        m.vertex([0, ridge * side, top + dz], metal)
+      }
       m.box(-r, end * side - 0.065, low - 0.14, 2 * r, 0.13, 0.16, cream)
       for (const t of [-1, 1]) beam(m, peak, [t * r, end * side, low], 0.08, metal + 0x10100c)
     }
     const run = hip ? ridge : end
-    m.quad([0, -run, top], [0, run, top], [side * r, end, low], [side * r, -end, low], metal)
-    m.box(side * r - 0.07, -end, low - 0.15, 0.14, 2 * end, 0.17, cream)
-    m.box(side * (r + 0.075) - 0.06, -end, low - 0.095, 0.12, 2 * end, 0.1, steel)
+    for (const dz of [0, sheet])
+      m.quad([0, -run, top + dz], [0, run, top + dz], [side * r, end, low + dz], [side * r, -end, low + dz], metal)
+    // The gutter sits outside the fascia, with a separate end cap.
+    const fascia = 0.14, gutter = 0.065
+    m.box(side * r - fascia / 2, -end, low - 0.15, fascia, 2 * end, 0.17, cream)
+    const edge = side * (r + fascia / 2)
+    m.box(side < 0 ? edge - gutter : edge, -end, low - 0.095, gutter, 2 * end, 0.1, steel)
     const x = side * (a + 0.135),
       y = -b + 0.2
     m.box(x - 0.05, y - 0.05, 0, 0.1, 0.1, low - 0.37, steel)
@@ -152,14 +180,17 @@ export function entry(m: Mesh, x: number, paint: number, double = false) {
   const n = double ? 2 : 1,
     w = door.width * n,
     h = door.height
-  m.box(x - w / 2 - 0.107, 0.02, 0, w + 0.214, 0.121, h + 0.158, cream)
+  // Run the casing back to the wall. An open doorway exposes its back
+  // at the edge of the neighbouring shutters and window bands.
+  m.box(x - w / 2 - 0.107, 0, 0, w + 0.214, 0.141, h + 0.158, cream)
   row(w, n, (u) => {
     const a = x + u - door.width / 2
     const from = m.data.length
     m.box(a, 0.143, 0, door.width, 0.042, h, paint)
     // Glazing and fittings show on both faces as the door swings out.
     m.box(a + 0.12, 0.12, 0.99, door.width - 0.24, 0.088, 0.95, glass)
-    m.box(a + 0.12, 0.097, 1.66, door.width - 0.24, 0.134, 0.04, cream)
+    // Seat the crossbar in the stiles beyond the edges of the glass.
+    m.box(a + 0.1, 0.097, 1.66, door.width - 0.2, 0.134, 0.04, cream)
     m.box(a + 0.109, 0.122, 0.19, door.width - 0.218, 0.084, 0.58, paint - 0x10100b)
     m.box(a + (u <= 0 ? 0.79 : 0.1), 0.098, 0.89, 0.07, 0.186, 0.16, 0xf1bc63)
     m.hinge(from, [a + (u > 0 ? door.width : 0), .164, 0], u > 0 ? -1 : 1)

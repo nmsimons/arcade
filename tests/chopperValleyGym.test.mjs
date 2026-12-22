@@ -355,7 +355,7 @@ test('the descent follows real terrain, with the hands, knees and both boot sole
   }
 })
 
-test('the drivable pickup supports a running step through the bed and cab after parking on a grade', async () => {
+test('the SUV supports a run across both rows of its roof after parking on a grade', async () => {
   const { roadFrame } = await import('../src/games/chopperValley/roadFrame.ts')
   const { surface } = await import('../src/games/chopperValley/traversal.ts')
   const { f, p, t, tick } = outside(5.6, 8.6, 0, blackwood)
@@ -366,17 +366,16 @@ test('the drivable pickup supports a running step through the bed and cab after 
     tick({ x: i < 116 ? 1 : 0, jump: i >= 13 && i < 89 })
     if (t.mode === 'ground' && before !== t.mode) deck.push(p.z)
   }
-  assert.equal(deck.length, 3)
-  close(deck[0], d.z + 1.099)
-  close(deck[1], d.z + 1.844)
-  close(deck[2], 0)
+  assert.equal(deck.length, 2)
+  close(deck[0], d.z + 2.03)
+  close(deck[1], 0)
   assert.ok(p.x > d.x + 3)
   Object.assign(d, { x: 2, y: 50, c: Math.cos(0.93), s: Math.sin(0.93), slope: 0.155, grade: -0.102 })
   const frame = roadFrame(d)
   for (const at of [
-    [-1.45, 0.48, 1.099],
-    [0.25, -0.46, 1.844],
-    [1.49, 0.25, 1.085],
+    [-1.45, 0.48, 2.03],
+    [0.25, -0.46, 2.03],
+    [1.49, 0.25, 1.162],
   ]) {
     const [x, y, z] = frame.place(at)
     close(surface(f, x, y), z)

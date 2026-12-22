@@ -1,3 +1,4 @@
+import { pitch, trailhead } from './northWoods.ts'
 import type { Point } from './flight.ts'
 import type { Cell, Mesh } from './geometry.ts'
 
@@ -10,7 +11,8 @@ export const campsites = {
   larch: tent('Larch pitch',633.4,22.1,0,0xbd4530,0xf99a44),
   otter: tent('Otter pitch',644.9,21.6,1,0x18726d,0x4caea4),
 }
-export const tents = Object.values(campsites)
+export const tents = [...Object.values(campsites), tent('Spruce pitch', pitch.x, pitch.y, 0, 0xdb641f, 0xffb935)]
+const trailSign = { ...trailhead, w: .67, d: .12, h: 1.65 }
 function picnic(x:number,y:number) {
   const table = { x,y,w:1.14,d:0.46,h:0.79,deck:true }
   return [table,...[-1,1].map(s=>({...table,y:y+s*.854,d:.182,h:.46}))]
@@ -18,7 +20,7 @@ function picnic(x:number,y:number) {
 const [table,...seats] = picnic(638.21,26.68)
 export const picnicSites=[...picnic(389,90.75), ...picnic(385.9,10.66)]
 const packs = [{x:635.1,y:23.12},{x:643.8,y:23.35}].map(p=>({...p,w:0.26,d:0.22,h:0.67,deck:true}))
-export const campSolids=[...tents,table,...seats,...packs]
+export const campSolids=[...tents,table,...seats,...packs,trailSign]
 export const campPaths = [
   [[636.6,37.4],[636.75,32.64],[636,29.12],[635.8,25.86],[633.4,24]],
   [[636,29.12],[639.4,29.1],[641.74,27.52],[642.74,21.6]],
@@ -66,7 +68,20 @@ function shelter(m:Mesh,t:typeof tents[number]) {
 export function camp(cell:Cell) {
   const m=cell(table.x,table.y)
   m.material=8
-  for(const t of tents) shelter(m,t)
+  for (const t of tents) {
+    const tent = cell(t.x, t.y)
+    tent.material = 8
+    shelter(tent, t)
+  }
+  // A timber fingerboard with a white and orange trail blaze.
+  const { x, y } = trailSign
+  const sign = cell(x, y)
+  sign.material = 8
+  sign.box(x-.07,y-.07,0,.14,.14,1.65,0x785132)
+  sign.box(x-.67,y+.07,1.17,1.34,.05,.33,0x594230)
+  sign.box(x-.52,y+.122,1.26,.3,.01,.15,0xf68b31)
+  sign.box(x-.04,y+.122,1.30,.46,.01,.067,0xffefd1)
+  sign.quad([x+.35,y+.132,1.22],[x+.55,y+.132,1.335],[x+.35,y+.132,1.45],[x+.35,y+.132,1.33],0xffefd1)
   for(const b of [table,...seats,...picnicSites]){
     const m=cell(b.x,b.y)
     m.material=8

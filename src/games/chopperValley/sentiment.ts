@@ -1,0 +1,78 @@
+import type { Flight } from './flight.ts'
+
+// Sentiment belongs to the person, never to the mission or an editor cue.
+export const moods = {
+  happy: 'Happy',
+  awkward: 'Awkward',
+  anxious: 'Anxious',
+  grumpy: 'Grumpy',
+  cool: 'Cool',
+}
+export type Mood = keyof typeof moods
+
+export function reaction(visitor: boolean, hurt: boolean, daysSinceUpset = Infinity): Mood {
+  if (hurt) return 'anxious'
+  if (daysSinceUpset === 0) return 'grumpy'
+  if (daysSinceUpset === 1) return 'cool'
+  return visitor ? 'awkward' : 'happy'
+}
+
+type Person = Flight['staff'][number]
+export function sentiment(f: Flight, person: Person) {
+  const { id, visitor } = person.profile
+  const upset = f.memories?.[id]?.upset
+  return reaction(visitor, !!person.injury, upset === undefined ? Infinity : (f.day?.morning.number ?? 1) - upset)
+}
+
+// Stamp a game day once per person. Keep the morning snapshot immutable
+// so a restart or bad dream takes back just this day's incidents.
+export function upset(f: Flight, id: string) {
+  const day = f.day?.morning.number ?? 1
+  const before = f.memories?.[id]
+  if (before?.upset === day) return
+  f.memories = { ...f.memories, [id]: { ...before, upset: day } }
+}
+
+type Rider = NonNullable<Flight['rider']>
+// Only the incident survives the ride. A brief correction by itself
+// should never sour the trip. Let a smooth stretch settle the passenger.
+const motion = new WeakMap<Rider, { speed: number; rough: number }>()
+
+function observe(f: Flight, rider: Rider, dt: number) {
+  if (rider.mode !== 'riding') return
+  const id = rider.person.profile.id
+  if (f.memories?.[id]?.upset === f.day?.morning.number) return
+  const truck = f.truck
+  const road = !!rider.truck
+  const speed = road ? truck.speed : f.vz
+  let sample = motion.get(rider)
+  if (!sample) {
+    sample = { speed, rough: 0 }
+    motion.set(rider, sample)
+  }
+  const change = Math.abs(speed - sample.speed)
+  sample.speed = speed
+
+  // Measure the actual touchdown. Landing a little outside the flight
+  // school's soft limits is fine. A bounce or a sideways skid is not.
+  if (!road && f.touchdown === f.time &&
+      (f.bouncing || f.landingRate > 1.5 || f.landingSpeed > 3 || f.landingTilt > .25)) {
+    upset(f, id)
+    return
+  }
+  if (!road && f.grounded) {
+    sample.rough = 0
+    return
+  }
+  // A collision can come and go in a single physics step. Otherwise
+  // measure sustained lateral load, rapid banking and vertical surges.
+  const rough = road
+    ? Math.abs(truck.spin * speed) > 6 || Math.abs(truck.slide) > 2.4 || change > dt * 8
+    : Math.hypot(f.pitchRate, f.rollRate) > 1.05 || change > dt * 5
+  sample.rough = Math.max(0, sample.rough + dt * (rough ? 1 : -.22))
+  if (change > 2 || sample.rough > .55) upset(f, id)
+}
+
+export function checkRide(f: Flight, dt: number) {
+  for (const passenger of f.riders) observe(f, passenger, dt)
+}

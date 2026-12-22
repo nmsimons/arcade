@@ -15,7 +15,7 @@ import {
   type Timing,
 } from './planning'
 import { callPremium, dayQuote, price } from './rates'
-import { dayMissions, forecasts, kinds, type Story, type Selection } from './schema'
+import { dayMissions, forecasts, kinds, serviceFor, travelLabel, type Story, type Selection } from './schema'
 import { RouteMap } from './RouteMap'
 import { brief } from './brief'
 
@@ -140,16 +140,8 @@ function SlotCard({ slot, inDay }: { slot: Slot; inDay?: boolean }) {
       {call?.when === 'either' && <small>Whichever happens first.</small>}
       {inDay && (
         <details>
-          <summary>Request and dialogue</summary>
+          <summary>Mission brief</summary>
           <p className="bw-request">{brief(m)}</p>
-          <div className="bw-links">
-            <LinkTo section="scenes" id={m.before}>
-              Before the job
-            </LinkTo>
-            <LinkTo section="scenes" id={m.after}>
-              After payment
-            </LinkTo>
-          </div>
         </details>
       )}
     </article>
@@ -266,11 +258,13 @@ function MissionPreview({ book, id }: { book: Story; id: string }) {
           <output aria-label="Calculated fare">{money(quote.fare)}</output>
         </div>
       </div>
-      <p className="bw-hint">Compare the two rates here. Each day’s schedule sets which one the pilot earns.</p>
+      {serviceFor(m) === 'local' && (
+        <p className="bw-hint">The local fare covers an SUV trip. Flying it costs extra fuel and service time.</p>
+      )}
       <Block title="What the pilot sees">
         <article className="bw-ticket">
           <header>
-            <span className="bw-cap">{kinds[m.type]}</span>
+            <span className="bw-cap">{[kinds[m.type], travelLabel(m)].filter(Boolean).join(' · ')}</span>
           </header>
           <div className="bw-heading">
             <b>{m.title}</b>

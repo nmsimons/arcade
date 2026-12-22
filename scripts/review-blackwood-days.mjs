@@ -38,6 +38,19 @@ function review(number) {
   let count = 0
   for (const [id, life] of Object.entries(story.days[number - 1].lives ?? {})) {
     for (const [period, slot] of Object.entries(life)) {
+      // A scheduled ride is live at wake-up. Its first location is an
+      // origin, with no activities between the request and pickup.
+      const scheduled = period === 'morning' && day.jobs.some(job => {
+        const task = order(job)
+        return job.offer === 'board' && task.kind === 'passenger' && task.party.includes(id)
+      })
+      if (scheduled) {
+        const passenger = actors.find(({ a }) => a.profile.id === id).a
+        if (passenger.trip?.period !== 'pickup' ||
+            passenger.trip.path.slice(0, -1).some(p => p.wait || p.action))
+          throw Error(passenger.profile.name + ' has another errand before pickup')
+        continue
+      }
       for (const step of slot.steps ?? []) {
         const key = [id, period, step.action].join(' · ')
         missed.set(key, (missed.get(key) ?? 0) + 1)
@@ -131,22 +144,27 @@ function review(number) {
     const [i] = queue.splice(at, 1),
       task = order(day.jobs[i])
     if (!selectJob(f, i)) throw Error('Could not accept ' + day.jobs[i].id)
-    const guest = task.kind === 'passenger' && actors.find((w) => w.a.profile.id === task.client)
-    if (guest) {
+    if (task.kind === 'passenger') {
+      const guests = task.party.map(id => actors.find(w => w.a.profile.id === id))
       const deadline = f.time + 1800
-      while (guest.a.trip.next < guest.a.trip.path.length) {
-        if (f.time >= deadline) throw Error(guest.a.profile.name + ' missed pickup')
-        tick()
+      for (const guest of guests) {
+        while (guest.a.trip.next < guest.a.trip.path.length) {
+          if (f.time >= deadline) throw Error(guest.a.profile.name + ' missed pickup')
+          tick()
+        }
       }
       advance(54)
-      // Only the passenger's ride and the rescue itself are staged.
-      // The same person walks on from the drop or goes into treatment.
-      const person = guest.a,
-        job = day.jobs[i]
+      // Only the ride and the rescue itself are staged. Every traveller
+      // must arrive before the group can be paid and walk on.
+      const job = day.jobs[i]
       const site = jobSites().find((s) => s.name === task.to)
-      const { x, y, z } = person.injury ? entrance : { ...site, x: site.x + 4.15 }
-      Object.assign(guest, { x, y, z })
-      Object.assign(person, { x, y, z, trip: undefined })
+      for (const [slot, guest] of guests.entries()) {
+        const person = guest.a
+        const { x, y, z } = person.injury ? entrance : { ...site, x: site.x + 4.15, y: site.y + [0,-1.6,1.6][slot] }
+        Object.assign(guest, { x, y, z })
+        Object.assign(person, { x, y, z, trip: undefined })
+      }
+      job.transport = 'helicopter'
       job.aboard = true
       if (task.sights) job.visits = task.sights.length
       if (job.rescue) job.rescue.stage = 'treated'

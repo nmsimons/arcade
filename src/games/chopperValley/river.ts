@@ -1,4 +1,4 @@
-import { dinghy } from './boats.ts'
+import { dinghy, painter } from './boats.ts'
 import { dam, penstock, jettyDeck, skiff, fishingPier } from './valley.ts'
 import type { Cell, Mesh } from './geometry.ts'
 import type { Point } from './flight.ts'
@@ -123,26 +123,21 @@ export function jetty(m: Mesh) {
   const boat = m.data.length
   const { x, y } = skiff
   m.transform = ([a, b, h]) => [x + b, y - a, h - 1]
-  dinghy(m)
+  const place = m.transform
+  dinghy(m, skiff.id)
   m.transform = (p) => p
   // Tie each end to the nearest post. Let the rope sag between contacts.
-  for (const s of [-1, 1]) {
-    const bow = s < 0
-    const rail: Point = bow ? [x - 0.67, y - 1.53, -0.25] : [x - 0.84, y + 1.53, -0.4]
-    const post: Point = [jettyDeck.sides[1], jettyDeck.rows[bow ? 0 : 1], 0.44]
-    const slack: Point = [(rail[0] + post[0]) / 2, (rail[1] + post[1]) / 2, -0.075]
-    m.tube(rail, slack, 0.026, 0xd6bd88, 4)
-    m.tube(slack, post, 0.026, 0xd6bd88, 4)
-  }
+  for (const bow of [true, false])
+    painter(m, place, -1, bow, [jettyDeck.sides[1], jettyDeck.rows[bow ? 0 : 1], .44])
   // Lay the ring across the middle thwart, clear of the walking deck.
-  for (let i = 0; i < 16; i++) {
-    const p = (i: number): Point => [
-      x + 0.37 * Math.sin((i * Math.PI) / 8),
-      y + 0.12 + 0.37 * Math.cos((i * Math.PI) / 8),
-      -0.428,
-    ]
-    m.tube(p(i), p(i + 1), 0.099, i % 4 ? 0xff4815 : 0xfff9dd, 5)
+  const ring = (i: number, j: number): Point => {
+    const a = i * Math.PI / 8, b = j * Math.PI / 3
+    const r = .37 + .099 * Math.cos(b)
+    return [x + r * Math.sin(a), y + .12 + r * Math.cos(a), -.439 + .099 * Math.sin(b)]
   }
+  for (let i = 0; i < 16; i++)
+    for (let j = 0; j < 6; j++)
+      m.quad(ring(i, j), ring(i + 1, j), ring(i + 1, j + 1), ring(i, j + 1), i % 4 ? 0xff4815 : 0xfff9dd)
   m.part(boat, skiff)
 }
 

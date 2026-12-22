@@ -1,3 +1,4 @@
+import { woodPaths } from './northWoods.ts'
 import { caseStop } from './dispatchBay.ts'
 import { reservoirWalks } from './reservoir.ts'
 import { lookoutTrail } from './lookout.ts'
@@ -8,7 +9,7 @@ import { walks } from './lake.ts'
 // Desire lines follow a porch, gate or actual destination. A back door often
 // shares a passage with its neighbour. Keep the centre of the plot green.
 export const footpaths = [
-  ...walks, ...homePaths, ...riverWalk, ...campPaths, lookoutTrail, ...reservoirWalks,
+  ...walks, ...homePaths, ...riverWalk, ...campPaths, ...woodPaths, lookoutTrail, ...reservoirWalks,
   [[-690,31],[-689,28.2],[-689,26]],
   // Dispatch, flight cases, water and the airfield lights.
   [[-27,19],[-27,16],[-24,12],[-20,11],[-17,11.6],[-11,11.6],[-9,9]],

@@ -169,7 +169,7 @@ test('walk to the pickup, drive, brake, get out and find it parked', async ({ pa
   expect(Number((await state()).truckSpeed)).toBeLessThan(-1)
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Controls' }).click()
-  await expect(page.getByRole('button', { name: 'Pickup' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'SUV' })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('row', { name: 'Look around — Right stick ↔' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('button', { name: /Tilt preset/ })).toHaveCount(0)

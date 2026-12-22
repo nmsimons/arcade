@@ -18,13 +18,13 @@ Pepper chases the bounce, jumps low fences and paddles out for a floating ball. 
 
 A throw can glance off a window or roll under a truck. If Pepper can’t reach it, she comes back empty-handed. Press **X** at the tray under the cabin porch to take a spare. There are three each morning. Balls you leave behind stay in the valley for the rest of the day. If you find one, you can play with it again.
 
-Board with **Y / △** or keyboard **E**. If you’re holding the ball when you climb in, you drop it beside the door. Pepper scoops it up and jumps in through your door, then scooches over to the spare seat. If you climb in through the pickup’s passenger door, she waits for you to get behind the wheel first.
+Board with **Y / △** or keyboard **E**. If you’re holding the ball when you climb in, you drop it beside the door. Pepper scoops it up and jumps in through your door, then scooches over to the spare seat. If you climb in through the SUV’s front passenger door, she waits for you to get behind the wheel first.
 
 At Riverside base she hops down beside you through the same door. At other stops she keeps her seat. Stand beside a front door and press **D-pad left** or **Z** to whistle her out. She’ll use the door you’re standing at. If the ground is unsafe, try the other side. She follows you again on foot and climbs back in with you when there’s room.
 
-When you offer someone a lift in the pickup, Pepper scooches into the middle and takes the window back after they get out. Whistle from the driver’s side while you have a passenger. The bed stays free for freight.
+Pepper gets the window in your SUV. The first two passengers sit in the back. When a third passenger needs the front seat, Pepper scooches into the middle. Whistle from the driver’s side while the front passenger is aboard. As soon as they’re out, she takes her window back. There’s room for freight behind the back seats.
 
-The helicopter’s rear cabin stays free for a fare. Pepper stays aboard while you rappel and waits for a safe step down after landing. Sleeping or waking from a bad dream brings her home.
+In the utility helicopter, Pepper sits beside you. Three people fit on the bench behind you. Pepper stays aboard while you rappel and waits for a safe step down after landing. Sleeping or waking from a bad dream brings her home.
 
 ## Following a neighbour
 
@@ -38,11 +38,13 @@ The road through the mountain was cut for the dam. The people who stayed made a 
 
 This is a working premise for the cast and layout. It should be possible to discover those relationships simply by being there.
 
-## Talking to people
+## Meeting people
 
-Walk up and press **X / □** or **E** to talk. When another action is available, use **D-pad right** or **T** to talk first. Choose a reply with **D-pad left or right** or the arrow keys and press **X / □** or **E**. You can also click a reply. Leave with **B / ○**, **Q** or **Escape**, or just walk away. **A / ×** or **Space** stays available for jumping.
+Walk up and press **X / □** or **E**. A glowing customer accepts an invitation, including while walking to the pickup. A highlighted rescue has its own help action. Greet anyone else to exchange gestures and wordless sounds. You can walk away whenever you like.
 
-People remember your answers. Offer Doug a lift down after dropping him in Box Canyon, then look at the note on the board two days later. The choice and its consequences survive sleep. A bad dream takes back just that day’s decisions.
+Most people are pleased to see you. Tourists can be a little awkward. Injured people sound anxious. Buzz someone’s home, throw them around on the road or land hard with them aboard and they may give you a curt reply. They soften the next day and are back to normal the morning after that.
+
+The mission brief tells the story. Work you finish and clients you visit afterwards can change a later brief. A bad dream takes back just that day’s events.
 
 Use the [local story editor](/chopper-valley/story) to create a job, follow the people involved on the timeline and try a different outcome without changing the working save. [Writing Blackwood](chopper-valley-story.md) walks through the calls on day 9 and how to plan your own.
 
@@ -58,23 +60,29 @@ Riverside Dispatch uses a two-tone alert for emergencies and late requests. **Em
 
 The first check of the board starts dispatch for the day. On days 5 and 10 a rescue comes in immediately. On days 2 and 12 the call comes after 45 seconds or as soon as the first fare pays. On day 7 Art calls after 95 seconds. On day 8 Val calls after 70 seconds or when Sal arrives, whichever comes first. On day 9 Fran calls as soon as you accept Robin’s booking. Other requests follow completed jobs.
 
-Dispatch pays for the operation and the direct route, including sightseeing stops. Handling, injuries, remote landings and west winds can raise the fare. The forecast covers the route, so you can feel the wind there even when tracking a different job. Taking longer to get there costs fuel without increasing the fare.
+Dispatch quotes the job before you accept. An **SUV or helicopter** fare covers a road trip. Flying it can cost more than the customer pays. A customer who books **Helicopter only** pays for a direct flight. Air-only destinations pay more too. You can still drive someone to their aircraft for a remote trip. Extra passengers, parcel handling, injuries, slow passes and flight weather can raise a quote. Taking longer never increases it.
 
 The alert shows the location and keeps your current route in place. Press **D-pad up** or **J** to read the message. Select **Respond to call** to take the job. If you need to finish a landing or see a passenger off, close the board and return to the call when ready.
 
 ### Following a job
 
-When you're tracking a job, a dashed circle shows where to land. Four short bars mark a flyover. On foot, look for a pulsing outline around the door, then around the person, parcel or piece of furniture you need. The outline fades as a person responds and leaves a parcel when you lift it. A thin rectangle shows where the delivery fits. You can choose how to get there without an arrow pointing back to your pickup or helicopter. To resume guidance after cycling through pads, track the job again on the board.
+When you're tracking a job, a dashed circle shows where to land. Four short bars mark a flyover. On foot, look for a pulsing outline around the door, then around the person, parcel or piece of furniture you need. The outline fades as a person responds and leaves a parcel when you lift it. A thin rectangle shows where the delivery fits. You can choose how to get there without an arrow pointing back to your SUV or helicopter. To resume guidance after cycling through pads, track the job again on the board.
 
-Collect freight from the actual bench, crate or counter. Carry it to the pickup tailgate or the helicopter’s rear slider. Deliveries pay when the parcel is resting at its destination. Driving is often convenient. The far side of the reservoir, the lookout and the canyon favour flight.
+Collect freight from the actual bench, crate or counter. Carry it to the rear doors of the SUV or the helicopter’s rear slider. Deliveries pay when the parcel is resting at its destination. Driving is often convenient. The far side of the reservoir, the lookout and the canyon favour flight.
 
-For a passenger, land within 20 m on level ground. Lower collective and tap **RB / R1** or **I** for idle. Step out with **Y / △** or **E**. Meet the guest and invite them with **X / □** or **E**.
+For a passenger, land within 20 m on level ground. Lower collective and tap **RB / R1** or **I** for idle. Step out with **Y / △** or **E**. Invite the guest with **X / □** or **E** wherever you meet them. If you have to fetch a vehicle first, the invitation stays open.
 
 Beside either rear door, press **X / □** or keyboard **X** to open it. Press again to close it. If you open one side before inviting your guest, they’ll head for that door if they can reach it safely. You can also open the indicated door while they’re walking over. Leave the step clear and they’ll board on their own.
 
+For a group, invite any one of them. Open **one** rear door and leave room for them to file in. The first person slides across the bench. At the other end, the person nearest the door steps down first. The group pays one fare when everyone is out.
+
+You can also take separate bookings on the same trip. Track the next booking, invite the next passenger and drop each at their own stop. Each booking pays on arrival.
+
 If you close the door as someone steps through, it waits until they’re clear. Boarding the cockpit with **Y / △** or **E** secures both doors. At the destination, idle, get out and open the passenger’s side to let them out.
 
-You can also meet a client in the **pickup**. Park within 45 m, leave the right side clear and invite them with **X / □** or **E**. If both vehicles are close, the prompt names the nearer one. Once they’re aboard, get in on the left. Park within about 15 m of the helicopter and get out. Your passenger follows, walks to the rear door and waits for you. If the path is blocked, clear it and invite them again. There’s no countdown.
+For a road trip or a lift to the aircraft, park the **SUV** within 45 m and leave both sides clear. Invite your guests with **X / □** or **E**. They open their own doors. Take the wheel on the left. Park at their stop and get out to see them off. Passengers with another destination keep their seats. You can also use **X** by a passenger door to let them out.
+
+For a transfer, park within about 15 m of the helicopter and get out. Your passengers walk to the slider and wait for you. If the path is blocked, clear it and invite them again. There’s no countdown. A charter starts at the aircraft.
 
 Use **X / □** or **E** alongside the rear cabin to help a passenger or move a parcel. The pilot takes the last few steps to the handle. Use **Y / △** to board yourself, or move forward towards the nose and press **E**.
 
@@ -83,27 +91,31 @@ Use **X / □** or **E** alongside the rear cabin to help a passenger or move a 
 - **Town green** is the one routine town landing. Look for four white corners in the grass north of Main Street, east of Pike Hardware. Landing elsewhere in town costs $85. Landing on the highway or the timber bridge outside town costs $65.
 - **Homes** have a 25 m minimum height by day and 40 m at night, measured from the house’s ground level. Flying low within 18 m for 0.4 seconds draws a $35 complaint, or $70 at night. One low pass across several homes counts once. Four seconds clear separates passes.
 - **Emergencies** include a flameout or carrying a rescue patient in the helicopter. Having an open rescue on the board alone gives no exemption.
-- Fines come straight out of your balance and appear in the accounts. Finish every job without a fine for **$15 extra at bedtime**. The pickup is free to drive. Shut down the helicopter to save fuel and maintenance while you’re away.
+- Fines come straight out of your balance and appear in the accounts. Finish every job without a fine for **$15 extra at bedtime**. The SUV is free to drive. Shut down the helicopter to save fuel and maintenance while you’re away.
 
 Above the dam, approach the two marked clearings over water. [Lake shore](/chopper-valley/blackwood?start=lake-shore) serves the north cottages. [South cove](/chopper-valley/blackwood?start=south-cove) is just west of the south jetty. Follow the path inland to the cabin, cottage and dock.
 
+### North woods
+
+Two grass clearings have white corners and no road access. [**Spruce hollow**](/chopper-valley/blackwood?start=spruce-hollow) is northwest of Logging camp. The short path west from the landing leads to an orange tent. [**Fox ridge**](/chopper-valley/blackwood?start=fox-ridge) lies in the northeast. Walk east to the sign and follow the switchbacks up to the view. A long footpath joins both clearings to Logging camp. The forest search still takes place closer to camp.
+
 ### First twelve days
 
-The schedule repeats after twelve days. There are 16 advance bookings and 13 radio calls, including five rescues. Lou gets lost in a different forest clearing on later rotations.
+The schedule repeats after twelve days. There are 17 advance bookings and 15 radio calls, including six rescues. Lou gets lost in a different forest clearing on later rotations.
 
 | Day | Work |
 | --- | --- |
 | 1 | Take Ken’s yellow relay case from the Dispatch office to the porch at Blackwood Hydro. Bo calls for a ride back to Riverside. |
 | 2 | Fly Doug North from Town green into Box Canyon. Lucia Solis has hurt her arm at Canyon camp. Find her on the fishing pier and bring her to Riverside Hospital. |
-| 3 | Fly Sylvie past the fire tower and the dam in order, then back to town. Hold each view for 1.6 seconds at 18–100 m above the site and at most 21 m/s. Carry the mill’s generator to Logging camp. |
-| 4 | Take Doug from the summit to Canyon camp. Collect the filters at the freight depot and leave them beside the sink in the logging camp mess. Mel calls for a ride back to the depot. |
+| 3 | Fly Sylvie and Robin past the fire tower and the dam in order, then back to town. Hold each view for 1.6 seconds at 18–100 m above the site and at most 21 m/s. Carry the mill’s generator to Logging camp. |
+| 4 | Fly Jo and June over Box Canyon to Granite crown. Bring Doug down to Canyon camp. Collect the filters at the freight depot and leave them beside the sink in the logging camp mess. Mel books a helicopter to get the signed waybill to the waiting tunnel truck. |
 | 5 | Find Lou Marshal in the forest northeast of the logging camp and bring him to Sal at the Riverside pad. Ray calls from camp to bring Lou’s field guide. |
 | 6 | Take Nate up to the lookout and deliver the toolbox from Pike Hardware to South muster. After Nate arrives, Fran asks for a flight over the mill and lookout. |
 | 7 | Pick Nate up at the lookout and take Doug’s green bolt kit to Box Canyon. Art calls from South muster. Joy has hurt her arm in the gate. |
-| 8 | Take Sal to the lake cottages. Val calls for a lift from the west jetty to Town green. |
+| 8 | Take Sal to the lake cottages. Val calls for a lift to Town green. Once Val arrives, take Lou and Doug from Spruce hollow to Fox ridge. |
 | 9 | Bring Sal back and drop Robin Lee at the far end of Box Canyon. Fran asks you to bring Nate’s binoculars from Pike Hardware to the fire tower. |
 | 10 | Climb to Robin above the suspension bridge. Take Robin to Treatment at Riverside Hospital. Doug then calls for a ride from Canyon camp to Town green. |
-| 11 | Drop Evie at the west jetty with a letter to sign for. Fly Lou back to camp from the lake. |
+| 11 | Drop Evie at the west jetty with a letter to sign for. Fly Lou back to camp from the lake. Lucia calls about Doug’s injured ankle. Pick him up on Granite crown and take him to Riverside Hospital. |
 | 12 | Fly Miho from the dam to the gauge above it. Rescue Sylvie at South cove and take her to the hospital. Val calls from Town green to visit her. |
 
 Try the [pickup handoff](/chopper-valley/blackwood?practice=pickup) or [canyon delivery](/chopper-valley/blackwood?practice=canyon) on the local Vite server. These use temporary saves. For the delivery, drive into town, carry the kit from Pike’s counter to the tailgate, then transfer it to the helicopter at Riverside. Land in Box Canyon and walk 24 m south to the foot of the wall.
@@ -121,7 +133,13 @@ A soft delivery earns the fare on the board. If the generator misses its spot, r
 
 ### The last cast
 
-Land at Canyon camp. Walk north past the tents to the fishing pier. Lucia has her right arm in a sling and waves with her left. Approach her on the boards. **D-pad right** or **T** lets you talk first. Press **X / □** or **E** to lead her ashore. Walk back along the pier and take the trail to the landing spot.
+Land at Canyon camp. Walk north past the tents to the fishing pier. Lucia has her right arm in a sling and waves with her left. Approach her on the boards and press **X / □** or **E** to lead her ashore. Walk back along the pier and take the trail to the landing spot.
+
+### Two extra rolls
+
+Meet Jo and June on the east side of Canyon camp. Hold the view over Box Canyon for 1.6 seconds at 18–100 m above the site and at most 21 m/s. Land on the snow beside the summit trail. They’ll stop for breakfast and walk down the switchbacks. If you’ve also accepted **Off the wall**, look west of the landing spot for Doug. You can take him back to camp on the return flight.
+
+In a local development build, [start beside the helicopter at Canyon camp](/chopper-valley/blackwood?practice=breakfast) with a temporary save.
 
 ### Two whistles
 
@@ -139,6 +157,10 @@ Land on the north bank or walk over the suspension bridge. Jump to the centre cr
 
 Robin favours a wrapped right ankle and can’t keep up with a running pilot. Walk at Robin’s pace or stop to let Robin catch up, especially on the bridge. Back at the helicopter, open a rear door and stand clear of the step. A patient you’re already leading can board as soon as they catch up at that door. You can also invite Robin from the path and open the indicated door while Robin walks over.
 
+### The last step
+
+After Lou gets back to Canyon camp, answer Lucia’s call. Look for Doug’s blue jacket east of the trail on Granite crown. Land beside him and walk at his pace or carry him to a rear door. Fly him to Riverside and check him in with Sal in Treatment.
+
 ### A quiet ride
 
 Land at South cove and follow the path southeast to the cabin. Look for Sylvie in a red jacket, one hand at her head. She won’t wave. Press **X / □** or **E** beside her to start the walk back. She takes short, slow steps. If you get more than four metres ahead, wait for her to catch up.
@@ -147,9 +169,9 @@ On the way back, follow the lake to the dam. Flying over its centre takes you th
 
 ### Carrying an injured patient
 
-Stand beside Lucia, Joy, Robin or Sylvie and tap **RT / R2** or **G** to lift them. You can do this when you find them or partway through the walk. Get Robin down on the ropes first. The pilot needs both hands free and walks at a steady pace while carrying someone. Running, jumping and climbing are unavailable.
+Stand beside Lucia, Joy, Robin, Doug or Sylvie and tap **RT / R2** or **G** to lift them. You can do this when you find them or partway through the walk. Get Robin down on the ropes first. The pilot needs both hands free and walks at a steady pace while carrying someone. Running, jumping and climbing are unavailable.
 
-On a long walk, pause beside Robin or Sylvie when the rest warning appears. If they run out of strength, they sit down and the compass points back to them. **X / □** or **E** also lifts a seated patient. To put someone down, face a clear patch of dry, level ground and tap **RT / R2** or **G** again. They’ll wait there for you.
+On a long walk, pause beside Robin, Doug or Sylvie when the rest warning appears. If they run out of strength, they sit down and the compass points back to them. **X / □** or **E** also lifts a seated patient. To put someone down, face a clear patch of dry, level ground and tap **RT / R2** or **G** again. They’ll wait there for you.
 
 At either rear cabin door, press **X / □** or **E** to slide the door open and settle the patient into the seat. Close the door and get in the front. Land on the white H at Riverside, step out and use the same rear door to lift the patient out.
 
@@ -161,9 +183,9 @@ The hospital shares the white H with Riverside Dispatch. From the pad, follow th
 
 If your patient can walk, lead them to an open rear door or invite them aboard on the way there. At Riverside, get out and open their door. Walk together or carry the patient to the covered entrance. Follow the hall to the last door on the left. In Treatment, hand over to Sal with **X / □** or **E** to earn the fare. If you’re carrying the patient, the pilot helps them onto the cot.
 
-After the handoff, Sal checks Lucia’s or Joy’s arm, Robin’s ankle or Sylvie’s vision. You can talk to the patient again from the aisle. Lou’s check takes place outside by the pad.
+After the handoff, Sal checks Lucia’s or Joy’s arm, Robin’s or Doug’s ankle or Sylvie’s vision. Once the examination is over, you can greet the patient from the aisle. Lou’s check takes place outside by the pad.
 
-On a local Vite server, practise at [Canyon camp](/chopper-valley/blackwood?practice=arm), [the forest clearing](/chopper-valley/blackwood?practice=forest), [the north bank](/chopper-valley/blackwood?practice=cliff) or [South cove](/chopper-valley/blackwood?practice=head). These shortcuts use isolated in-memory saves.
+On a local Vite server, practise at [Canyon camp](/chopper-valley/blackwood?practice=arm), [the forest clearing](/chopper-valley/blackwood?practice=forest), [the north bank](/chopper-valley/blackwood?practice=cliff), [Granite crown](/chopper-valley/blackwood?practice=ankle) or [South cove](/chopper-valley/blackwood?practice=head). These shortcuts use isolated in-memory saves.
 
 ### Evening and autosave
 

@@ -6,24 +6,20 @@ import { Readable } from 'node:stream'
 import test from 'node:test'
 import { devStoryMiddleware } from '../scripts/dev-story.ts'
 import { story } from '../src/games/chopperValley/story/book.ts'
-import { opening, requestFor, respond } from '../src/games/chopperValley/story/runtime.ts'
+import { afterMeeting, afterWork, requestFor, restoreMemories } from '../src/games/chopperValley/story/runtime.ts'
 import { validateStory } from '../src/games/chopperValley/story/validate.ts'
 import {
   assignClient,
   library,
   missionTemplate,
-  newChoice,
   shiftDay,
 } from '../src/games/chopperValley/story/library.ts'
-import { readThrough, situation } from '../src/games/chopperValley/story/rehearsal.ts'
-import { rehearseConversation } from '../src/games/chopperValley/story/practice.ts'
-import { dayMissions, eventScene, kinds, migrateStory, places } from '../src/games/chopperValley/story/schema.ts'
+import { dayMissions, kinds, migrateStory, places } from '../src/games/chopperValley/story/schema.ts'
 import { price } from '../src/games/chopperValley/story/rates.ts'
 import { startDay, firstMorning, stepDay } from '../src/games/chopperValley/workingDay.ts'
 import { checkJobs, jobs, jobSites, bookings, order } from '../src/games/chopperValley/jobs.ts'
 import { workingSession } from '../src/games/chopperValley/autosave.ts'
 import { rescueAction, rescueGoal, rescueTask } from '../src/games/chopperValley/rescue.ts'
-import { storyState } from '../src/games/chopperValley/conversation.ts'
 import { neutral } from '../src/games/chopperValley/flight.ts'
 import { people } from '../src/games/chopperValley/residents.ts'
 
@@ -42,173 +38,40 @@ test('the chart, board, calendar, cast and story share a single versioned asset'
   }
 })
 
-test('the reader and the physical rehearsal agree in every encounter, including returns and conditional lines', () => {
-  const encounters = [
-    ...Object.keys(story.scenes).map((key) => [key]),
-    ...story.events.map((e) => [eventScene(story, e), e]),
+test('the editor stores mission briefs, notes and routines without dialogue or assigned reactions', () => {
+  assert.deepEqual(Object.keys(story).sort(), ['cast', 'days', 'missions', 'version'])
+  const scripts = /"(opening|choices|replies|scene|mood|speaker|dialogue|heard)":/
+  assert.doesNotMatch(JSON.stringify(story), scripts)
+  assert.equal(Object.values(story.missions).flatMap(m => m.briefs ?? []).length, 6)
+  for (const [key, job] of Object.entries(story.missions)) {
+    assert.ok(job.request.trim(), key)
+    assert.ok(!('before' in job || 'after' in job))
+  }
+})
+
+test('an earlier story draft keeps its personal plans and alternate briefs without importing lines or choices', () => {
+  const old = structuredClone(story)
+  old.version = 2
+  old.scenes = { doug: { person: 'doug', title: 'The climb', opening: 'Hello', choices: [] } }
+  old.cast.doug.scene = 'doug'
+  old.days[0].lives.doug.morning.scene = 'doug'
+  old.missions.crag.before = 'doug'
+  delete old.missions.return.briefs
+  old.events = [
+    { effect: 'opening', scene: 'doug', line: 'Hello again.' },
+    { effect: 'request', target: 'return', line: 'Bring Doug home.', when: { completed: 'crag', heard: ['doug.first'] } },
   ]
-  for (const [key, cue] of encounters) {
-    const reader = readThrough(story, key, [], cue)
-    const state = situation(story, key, cue)
-    const label = cue?.id || key
-    if (!reader.connected) continue // Unattached scenes can be work in progress.
-    assert.ok(reader.active, label)
-    const morning = { ...firstMorning(), number: state.day }
-    // A time-of-day rehearsal leaves the day's other offers on the
-    // board. Omitting them can start dusk during an afternoon visit.
-    const f = startDay(
-      morning,
-      false,
-      state.period
-        ? undefined
-        : state.jobs.map(({ id }) => ({
-            id,
-            call: story.days[state.day - 1].calls?.find((c) => c.id === id),
-          })),
-    )
-    assert.ok(rehearseConversation(f, key, state), label)
-    const tick = (input = {}) => stepDay(f, { ...neutral(), ...input }, 0)
-    for (let n = 0; n < 40; n++) tick()
-    assert.equal(f.conversation?.line, reader.line, label)
-    assert.deepEqual(f.conversation?.choices, reader.choices, label)
-    if (cue?.effect === 'opening') assert.equal(reader.line, cue.line, label)
-    if (cue?.effect === 'question') assert.equal(reader.choices[0], cue.question, label)
-    if (cue?.effect === 'request') {
-      assert.deepEqual(requestFor(story, storyState(f), cue.target), reader.request, label)
-      assert.equal(reader.request.line, cue.line, label)
-    }
-    const first = reader.choices[0]
-    tick({ action: true })
-    assert.equal(f.conversation?.line, first.answer, label)
-    tick({ talk: 'leave' })
-    tick({ talk: 'open' })
-    const again = readThrough(story, key, [{ say: first.id }, { return: true }], cue)
-    assert.equal(f.conversation?.line, again.line, label)
-    assert.deepEqual(f.conversation?.choices, again.choices, label)
-  }
-})
-
-test('Robin recalls the actual last promise, only for a trip that happened this time round', () => {
-  const meet = story.missions.hiking.before
-  const options = story.scenes[meet].choices.find((c) => c.id === 'personal').replies
-  const first = respond(undefined, 9, 'robin', meet, options[0], options)
-  const second = respond(first, 9, 'robin', meet, options[1], options)
-  assert.ok(first.robin.heard[meet + '.first'])
-  assert.equal(second.robin.heard[meet + '.first'], undefined)
-  const line = (id) => story.events.find((e) => e.id === id).line
-  const morning = (memories, done = 9, day = 10) =>
-    opening(
-      story,
-      {
-        day,
-        jobs: [{ id: 'ledge', phase: 'search' }],
-        memories: { robin: { ...memories.robin, helped: { hiking: done } } },
-      },
-      'robin',
-    ).line
-  const base = story.scenes[story.missions.ledge.before].opening
-  assert.equal(morning(first), line('stick'))
-  assert.equal(morning(second), line('drawing'))
-  assert.equal(morning({}, 9), line('pencil'))
-  assert.equal(morning(second, 0), base)
-  assert.equal(morning(second, 9, 10 + story.days.length), base)
-  assert.equal(morning(second, 9 + story.days.length, 10 + story.days.length), line('pencil'))
-})
-
-test('the joke on the ledge needs Doug’s advice and the joke in Treatment needs Robin’s answer', () => {
-  const day = story.days.findIndex((d) => dayMissions(d).includes('ledge')) + 1
-  const state = { day, jobs: [{ id: 'ledge', phase: 'search' }] }
-  const talk = (person) => opening(story, state, person)
-  const hear = (person, scene, c, replies) => {
-    state.memories = respond(state.memories, day, person, scene, c, replies)
-  }
-  const doug = talk('doug')
-  const advice = doug.choices.find((c) => c.id === 'personal')
-  assert.equal(talk('robin').matched.includes('breakfast-on-the-ledge'), false)
-  hear('doug', doug.key, advice)
-  hear(
-    'doug',
-    doug.key,
-    advice.replies.find((c) => c.id === 'second'),
-    advice.replies,
-  )
-  assert.equal(talk('robin').matched.includes('breakfast-on-the-ledge'), false)
-  hear(
-    'doug',
-    doug.key,
-    advice.replies.find((c) => c.id === 'first'),
-    advice.replies,
-  )
-  const ledge = talk('robin')
-  assert.ok(ledge.matched.includes('breakfast-on-the-ledge'))
-  const topic = ledge.choices[0]
-  hear('robin', ledge.key, topic)
-  assert.ok(!talk('robin').matched.includes('breakfast-on-the-ledge'))
-  const atHospital = () => opening(story, { ...state, jobs: [{ id: 'ledge', phase: 'paid' }] }, 'robin')
-  assert.ok(!atHospital().matched.includes('breakfast-thanks'))
-  for (const answer of topic.replies) {
-    hear('robin', ledge.key, answer, topic.replies)
-    assert.ok(atHospital().matched.includes('breakfast-thanks'))
-  }
-  state.day += story.days.length
-  assert.ok(!talk('robin').matched.includes('breakfast-on-the-ledge'))
-  assert.ok(!atHospital().matched.includes('breakfast-thanks'))
-})
-
-test('Ken reacts to the actual last leg and Lou only hears a whistle that reached the clearing', () => {
-  for (const ride of ['truck', 'helicopter', 'neither']) {
-    const f = startDay(firstMorning(), false, ['relay'])
-    const delivery = f.day.jobs[0]
-    Object.assign(f.kit, { place: 'truck', shelf: 0 })
-    checkJobs(f)
-    assert.equal(delivery.transport, undefined)
-    if (ride !== 'neither') {
-      f.truck.speed = -2
-      checkJobs(f)
-      assert.equal(delivery.transport, 'truck')
-    }
-    f.kit.place = 'aboard'
-    f.grounded = ride !== 'helicopter'
-    checkJobs(f)
-    const porch = jobs.relay.porch
-    Object.assign(f.kit, { place: 'ground', x: porch.x, y: porch.y + porch.d / 2 + 1.15, z: porch.lot.z })
-    checkJobs(f)
-    assert.ok(delivery.paid)
-    const script = opening(story, storyState(f), 'ken')
-    const cue = story.events.find((e) => e.when.mission === 'relay' && e.when.transport === ride)
-    assert.equal(script.line, cue?.line ?? story.scenes[story.missions.relay.after].opening)
-  }
-  const f = startDay({ ...firstMorning(), number: 5 }, false, ['lost'])
-  const r = f.day.jobs.find((j) => j.id === 'lost').rescue
-  const who = f.staff.find((a) => a.profile.id === r.id)
-  const loud = () => opening(story, storyState(f), r.id).matched.includes('lou-heard')
-  assert.equal(loud(), false)
-  r.lastCall = 1
-  f.time = 3
-  checkJobs(f)
-  assert.equal(loud(), false)
-  r.lastCall = 3
-  r.answer = undefined
-  Object.assign(f.pilot, { x: who.x - 26, y: who.y })
-  f.time = 4.2
-  checkJobs(f)
-  assert.equal(r.bearing, 0)
-  assert.equal(loud(), true)
-  r.bearing = undefined
-  assert.equal(loud(), true)
-})
-
-test('a newly earned greeting takes precedence once and a promise belongs to its own shift', () => {
-  const key = story.missions.relay.after
-  const read = (steps) => readThrough(story, key, steps)
-  const steps = [{ say: 'second' }, { return: true }]
-  assert.equal(read(steps).line, story.events.find((e) => e.id === 'next-chair').line)
-  assert.equal(read([...steps, { say: 'first' }, { return: true }]).line, story.scenes[key].choices[0].recall)
-  const note = story.events.find((e) => e.id === 'kit-promised-road')
-  const state = situation(story, note.scene, note)
-  assert.equal(opening(story, state, 'kit').choices[0], note.question)
-  state.day += story.days.length
-  assert.equal(opening(story, state, 'kit').choices.length, 2)
+  const revised = migrateStory(old)
+  assert.deepEqual(validateStory(revised), [])
+  assert.deepEqual(revised.cast, story.cast)
+  assert.deepEqual(revised.days, story.days)
+  assert.deepEqual(revised.missions.return.briefs, [{ after: 'crag', visit: true, request: 'Bring Doug home.' }])
+  assert.equal(revised.missions.crag.before, undefined)
+  assert.equal(revised.scenes, undefined)
+  assert.equal(old.cast.doug.scene, 'doug')
+  assert.equal(migrateStory(revised), revised)
+  assert.deepEqual(restoreMemories({ doug: { heard: { 'after-crag.first': 2, 'doug.second': 1 }, helped: { crag: 2 } } }),
+    { doug: { met: 2, helped: { crag: 2 }, visited: { crag: 2 } } })
 })
 
 test('an old hospital draft and an accepted shift retain their terms at the shared landing', () => {
@@ -274,7 +137,7 @@ test('a changed contract does not strand a saved parcel or rewrite an earned far
   original.request = 'Earlier dispatch copy'
   data = JSON.stringify(old)
   const amended = workingSession(store)
-  assert.equal(requestFor(story, storyState(amended.flight), 'relay').line, story.missions.relay.request)
+  assert.equal(requestFor(story, 1, 'relay', undefined, amended.flight.day.jobs[0].terms), story.missions.relay.request)
   // Simulate an earlier version of the filters booking that used the relay.
   old.state.day.jobs[0].id = 'filters'
   data = JSON.stringify(old)
@@ -283,8 +146,7 @@ test('a changed contract does not strand a saved parcel or rewrite an earned far
     job = f.day.jobs[0]
   assert.ok(resume.resumed)
   assert.equal(order(job).parcel, f.kit.freight)
-  assert.equal(requestFor(story, storyState(f), 'filters').line, original.request)
-  assert.equal(opening(story, storyState(f), original.client).key, original.before)
+  assert.equal(requestFor(story, 1, 'filters', f.memories, job.terms), original.request)
   const { porch } = order(job)
   Object.assign(f.kit, { place: 'ground', x: porch.x, y: porch.y + porch.d / 2 + 1.15, z: porch.lot.z })
   checkJobs(f)
@@ -297,61 +159,45 @@ test('a changed contract does not strand a saved parcel or rewrite an earned far
   assert.equal(order(finish.restart().day.jobs[0]), jobs.relay)
 })
 
-test('Doug’s note follows the promise, and only one extra question is offered at a time', () => {
-  const state = { day: 4, jobs: [{ id: 'return', phase: 'open' }] }
-  assert.equal(requestFor(story, state, 'return').line, story.missions.return.request)
-  const key = story.missions.crag.after
-  state.memories = respond({}, 2, 'doug', key, story.scenes[key].choices[1])
-  assert.equal(requestFor(story, state, 'return').event, undefined)
-  state.memories.doug.helped = { crag: 2 }
-  assert.equal(requestFor(story, state, 'return').event, 'passing-note')
-  assert.equal(requestFor(story, { ...state, day: 4 + story.days.length }, 'return').event, undefined)
-  const b = structuredClone(story)
-  const question = b.events.find((e) => e.id === 'heard-martin')
-  question.when = { day: 4 }
-  const next = {
-    ...question,
-    id: 'other',
-    question: { ...question.question, id: 'other', recall: 'Another memory.' },
-  }
-  b.events.push(next)
-  const ask = () => opening(b, state, 'martin')
-  assert.equal(ask().choices[0], next.question)
-  assert.ok(!ask().matched.includes(question.id))
-  state.memories = respond(state.memories, 4, 'martin', next.scene, next.question)
-  assert.equal(ask().line, next.question.recall)
-  assert.equal(ask().choices[0], question.question)
+test('Doug’s alternate brief needs a visit after completing his job, in this rotation', () => {
+  const base = story.missions.return.request
+  const read = (memories, day = 4) => requestFor(story, day, 'return', memories)
+  const morning = afterMeeting(undefined, 2, 'doug')
+  assert.equal(read(morning), base)
+  const paid = afterWork(morning, 2, 'doug', 'crag')
+  assert.equal(read(paid), base)
+  assert.equal(read(afterMeeting(paid, 2, 'doug', false)), base)
+  const visit = afterMeeting(paid, 2, 'doug')
+  assert.equal(read(visit), story.missions.return.briefs[0].request)
+  assert.equal(read(visit, 4 + story.days.length), base)
+  assert.equal(read(paid), base)
 })
 
-test('new bookings have independent scenes, and moving a day keeps day-specific cues with it', () => {
+test('the summit rescue remembers flying Doug down earlier in the same rotation', () => {
+  const rescue = story.missions['last-step']
+  const helped = afterWork(undefined, 4, 'doug', 'return')
+  assert.equal(requestFor(story, 11, 'last-step'), rescue.request)
+  assert.equal(requestFor(story, 11, 'last-step', helped), rescue.briefs[0].request)
+  assert.equal(requestFor(story, 11 + story.days.length, 'last-step', helped), rescue.request)
+})
+
+test('new bookings need no scenes and moving a day preserves its plan', () => {
   const b = structuredClone(story)
   for (const type of Object.keys(kinds)) {
     const id = missionTemplate(b, type, 'doug', 'A very early start', 'relay')
     const m = b.missions[id]
     assert.equal(m.client, 'doug')
-    assert.equal(b.scenes[m.before].person, 'doug')
-    assert.equal(b.scenes[m.after].person, 'doug')
-    assert.deepEqual(
-      situation(b, m.before).jobs.map((j) => j.id),
-      [id],
-    )
-    assert.ok(!story.scenes[m.before] && !story.scenes[m.after])
-    assert.notEqual(m.before, m.after)
-    m.request = 'Can we leave at dawn?'
-    const c = newChoice()
-    const s = b.scenes[m.before]
-    s.choices.push({ ...c, prompt: 'How early?', answer: 'Before the bakers wake up.', recall: 'Is it dawn yet?' })
+    assert.ok(!('before' in m || 'after' in m || 'mood' in m))
+    m.request = 'Leave at dawn.'
     b.days.push({ title: 'Dawn patrol', jobs: [id], note: '' })
   }
-  b.events.push({ id: 'call', title: 'Call ahead', when: { day: 2 }, scene: 'kit', effect: 'scene' })
   const before = b.days[1]
   shiftDay(b, 1, -1)
   assert.equal(b.days[0], before)
-  assert.equal(b.events.at(-1).when.day, 1)
   assert.deepEqual(validateStory(b, story), [])
 })
 
-test('a second job for the same person never imports the previous brief, injury or promises', () => {
+test('a second job for the same person never inherits a previous brief or injury', () => {
   const b = structuredClone(story)
   for (const m of [b.missions.ledge, b.missions.relay, b.missions.crag, b.missions.gate]) {
     const id = missionTemplate(b, m.type, m.client, 'Another visit', m.parcel ?? 'relay')
@@ -360,11 +206,8 @@ test('a second job for the same person never imports the previous brief, injury 
     assert.equal(fresh.clue, undefined)
     assert.equal(fresh.contacts, undefined)
     if (m.type === 'cliff') assert.equal(fresh.injury, undefined)
-    for (const key of ['before', 'after']) {
-      assert.notEqual(fresh[key], m[key])
-      assert.notEqual(b.scenes[fresh[key]].opening, b.scenes[m[key]].opening)
-    }
-    fresh.request = 'Can I book you again?'
+    assert.equal(fresh.briefs, undefined)
+    fresh.request = 'Repeat the trip.'
   }
   assert.deepEqual(validateStory(b, story), [])
 })
@@ -426,7 +269,7 @@ test('a new rescue uses its own patient, search clue and actual injury all the w
 
 test('short and extended tours can finish only after all of their authored viewpoints', () => {
   for (const sights of [['Fire lookout'], ['Dam works', 'Fire lookout', 'Box Canyon']]) {
-    const terms = { ...story.missions.tour, sights }
+    const terms = { ...story.missions.tour, companions: undefined, sights }
     const f = startDay(firstMorning(), false, [{ id: 'tour', terms }])
     const person = f.staff.find((p) => p.profile.id === terms.client)
     const job = f.day.jobs[0]
@@ -444,7 +287,6 @@ test('short and extended tours can finish only after all of their authored viewp
     for (const [i, s] of sights.entries()) {
       pass(s)
       assert.equal(job.visits, i + 1)
-      assert.equal(storyState(f).jobs[0].phase, i === sights.length - 1 ? 'toured' : 'sight')
       assert.ok(!job.paid)
     }
     Object.assign(
@@ -458,25 +300,22 @@ test('short and extended tours can finish only after all of their authored viewp
   }
 })
 
-test('changing a client keeps the job dialogue without taking the original speaker’s other lines', () => {
+test('changing a client keeps the mission brief and the other characters’ personal notes', () => {
   const b = structuredClone(story)
   const job = b.missions.crag
-  job.before = b.cast.doug.scene
   assignClient(b, 'crag', 'jo')
-  assert.equal(b.scenes[b.cast.doug.scene].person, 'doug')
-  assert.equal(b.scenes[job.before].person, 'jo')
-  assert.equal(b.scenes[job.after].person, 'jo')
-  assert.equal(job.after, story.missions.crag.after)
-  assert.equal(b.scenes[job.after].opening, story.scenes[job.after].opening)
+  assert.equal(job.client, 'jo')
+  assert.equal(job.request, story.missions.crag.request)
+  assert.deepEqual(b.cast, story.cast)
   delete b.missions.relay
   const id = missionTemplate(b, 'freight', 'ken', 'Late relay', 'relay')
   const m = b.missions[id]
   assert.equal(m.to, 'Dam works')
   assert.equal(m.parcel, 'relay')
-  assert.notEqual(m.before, job.before)
+  assert.equal(m.briefs, undefined)
 })
 
-test('the author sees actionable errors before creating impossible shifts or broken branches', () => {
+test('the author sees actionable errors before creating impossible shifts or broken briefs', () => {
   const check = (change, pattern) => {
     const b = structuredClone(story)
     change(b)
@@ -497,25 +336,22 @@ test('the author sees actionable errors before creating impossible shifts or bro
   check((b) => (b.days[0].jobs = ['hiking', 'crag']), /same spot/)
   check((b) => (b.missions.crag.from = 'Lost pad'), /known stops/)
   check((b) => Object.assign(b.missions.crag, { from: 'North bank', side: -1 }), /rock/)
-  check((b) => (b.missions.crag.before = 'martin'), /belong to the client/)
   check((b) => (b.missions.tour.sights = ['Riverside', 'Riverside']), /different sights/)
   check((b) => (b.missions.relay.fare = -10), /fare/)
-  check((b) => (b.events[0].when.phase = 'toured'), /stage/)
-  check((b) => (b.events[0].when.whistle = true), /forest search/)
-  check((b) => (b.events[0].when.dayy = 1), /Unknown condition/)
-  check((b) => (b.events[0].when.transport = 'truck'), /vehicle/)
-  check((b) => (b.events.find((e) => e.effect === 'request').target = 'junk'), /request to change/)
+  check((b) => (b.missions.crag.mood = 'grumpy'), /own experience/)
+  check((b) => (b.missions.crag.briefs = [{ after: 'missing', request: 'Early.' }]), /earlier mission/)
+  check((b) => (b.missions.crag.briefs = [{ after: 'crag', request: 'Early.' }]), /earlier mission/)
+  check((b) => (b.missions.crag.briefs = [{ after: 'relay', request: '' }]), /alternate brief/)
+  check((b) => (b.missions.crag.briefs[0].visit = 'doug'), /visit/)
+  check((b) => b.missions.crag.briefs.push(b.missions.crag.briefs[0]), /same conditions/)
   check((b) => (b.missions.crag.waitingPose = 'stroll'), /pose/)
-  check((b) => (b.events[0].when.heard = ['missing.reply']), /reply this event remembers/)
-  check((b) => (b.scenes.doug.choices[0].id = 'personal'), /same memory/)
-  check((b) => (b.scenes.doug.choices[0].answer = ''), /answer/)
   check((b) => {
     delete b.missions.crag
   }, /saved games/)
   check((b) => {
     delete b.cast.kit
   }, /residents/)
-  for (const invalid of [null, {}, { version: 1 }, 'hello', { ...story, events: [undefined] }])
+  for (const invalid of [null, {}, { version: 1 }, 'hello', { ...story, days: [undefined] }])
     assert.ok(validateStory(invalid).length)
 })
 

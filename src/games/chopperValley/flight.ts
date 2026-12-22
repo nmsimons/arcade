@@ -1,4 +1,5 @@
 import { utilityShip } from './aircraft.ts'
+import { suv } from './motorPool.ts'
 import { overCargo, slingTrim, type Cargo } from './tether.ts'
 import { engine, groundPower, updateFuel } from './engine.ts'
 import { recordDamage, type Damage } from './daybook.ts'
@@ -12,6 +13,7 @@ import { boardingDog } from './dogRide.ts'
 import { pickup, insideTruck } from './pickup.ts'
 import { medicalBag, payload } from './supplies.ts'
 import { rearDoors } from './boarding.ts'
+import type { Passenger } from './passenger.ts'
 import { createWildlife, updateWildlife, cattleHeight } from './wildlife.ts'
 import { pilot, updatePilot, type FootInput } from './pilot.ts'
 import { followLine, stepHoist } from './rappel.ts'
@@ -41,7 +43,6 @@ export type Controls = {
   action?: boolean
   actionHeld?: boolean
   carry?: boolean
-  talk?: import('./conversation.ts').TalkInput
   whistle?: boolean
   callPepper?: boolean
   vehicle?: boolean
@@ -109,7 +110,10 @@ export const initialFlight = (region?: import('./region.ts').Survey, start = 0, 
   pilot: pilot(region?.ground),
   ...roadFleet(!!region?.training),
   rooms: region?.rooms?.(),
-  rider: null as import('./passenger.ts').Passenger | null,
+  riders: [] as Passenger[],
+  // Single-passenger rehearsals still use the lead passenger directly.
+  get rider(): Passenger | null { return this.riders[0] ?? null },
+  set rider(person: Passenger | null) { this.riders = person ? [person] : [] },
   carry: null as import('./carry.ts').Carry | null,
   sliders: rearDoors(),
   staff: region ? [] : createStaff(),
@@ -231,7 +235,7 @@ function impact(f: Flight, x: number, y: number, z: number, surface: Impact['sur
 
 function blockHeight(f: Flight, x: number, y: number, margin: number) {
   let fixed = f.region ? f.region.obstruction(x,y,margin) : obstruction(x, y, margin, f.parking)
-  if (!f.region && insideTruck(f.truck,x,y,margin)) fixed = Math.max(fixed,f.truck.z+1.85)
+  if (!f.region && insideTruck(f.truck,x,y,margin)) fixed = Math.max(fixed,f.truck.z+suv.roof)
   const load = f.cargo ?? f.stagedCargo
   if (load && overCargo(load, x, y, margin)) fixed = Math.max(fixed, load.z + 1.55)
   return f.z > 8 ? fixed : Math.max(fixed, cattleHeight(f.wildlife, x, y, margin))
@@ -325,7 +329,7 @@ function wreck(f: Flight, crash: Crash) {
 function contacts(f: Flight) {
   if (!f.region && f.z > 14 && Math.max(Math.abs(f.x), Math.abs(f.y)) < 122) return
   const rotate = basis(f.yaw, f.pitch, f.roll)
-  const { tail: hub, rotor, skid } = f.aircraft
+  const { tail: hub, rotor } = f.aircraft
   const [tx, ty, tz] = rotate(hub - 0.09, 0, 0.6)
   const tail = f.z + 0.6 + tz
   const tailTop = Math.max(f.ground(f.x + tx, f.y + ty), blockHeight(f, f.x + tx, f.y + ty, 0.25) || -Infinity)
@@ -367,6 +371,14 @@ function contacts(f: Flight) {
   const surface = f.ground(f.x, f.y)
   const obstacle = blockHeight(f, f.x, f.y, 1.25)
   if (obstacle && f.z < obstacle) return deflect(f, f.x, f.y, f.z, obstacle, 'Obstacle strike')
+  const contact = skidContact(f, surface, rotate)
+  if (contact !== undefined) land(f, surface, contact)
+}
+
+// Return the height that supports the mast and both skid runners at
+// this attitude. A clear approach or a strike leaves the ship airborne.
+function skidContact(f: Flight, surface: number, rotate: ReturnType<typeof basis>, settling = false) {
+  const { skid } = f.aircraft
   let high = surface,
     low = surface,
     contact = surface,
@@ -377,8 +389,10 @@ function contacts(f: Flight) {
       const [x, y, z] = rotate(end, side, -1.45)
       const floor = f.ground(f.x + x, f.y + y)
       const block = blockHeight(f, f.x + x, f.y + y, 0.18)
-      if (block && f.z + 1.45 + z < block)
-        return deflect(f, f.x + x, f.y + y, f.z + 1.45 + z, block, 'Obstacle strike')
+      if (block && f.z + 1.45 + z < block) {
+        deflect(f, f.x + x, f.y + y, f.z + 1.45 + z, block, 'Obstacle strike')
+        return
+      }
       if (floor > high) {
         high = floor
         hx = f.x + x
@@ -387,15 +401,21 @@ function contacts(f: Flight) {
       low = Math.min(low, floor)
       contact = Math.max(contact, floor - (1.45 + z))
     }
-  if (f.z > contact + 1e-8 || ((f.wet || f.bouncing) && f.vz > 0 && f.z >= high)) {
+  if (!settling && (f.z > contact + 1e-8 || ((f.wet || f.bouncing) && f.vz > 0 && f.z >= high))) {
     f.grounded = false
     if (f.z > waterLevel(f.x, f.region) + 0.55) f.wet = 0
     return
   }
   const slope = (!f.region && f.x >= mouth || f.terrain(f.x, f.y) > 0) && high - low > 0.38
   const roof = !f.region && surface > 1 && surface < 6 && !f.terrain(f.x, f.y) && !inTown(f.x, f.y)
-  if (slope || roof || high - low > 0.65 || contact - f.z > 0.55)
-    return deflect(f, hx, hy, f.z, contact, 'Edge strike')
+  if (slope || roof || high - low > 0.65 || contact - f.z > 0.55) {
+    deflect(f, hx, hy, f.z, contact, 'Edge strike')
+    return
+  }
+  return contact
+}
+
+function land(f: Flight, surface: number, contact: number) {
   const down = -f.vz
   const speed = Math.hypot(f.vx, f.vy)
   if (surface <= waterLevel(f.x, f.region) + 0.01) {
@@ -420,11 +440,11 @@ function contacts(f: Flight) {
     f.landingTilt = Math.max(f.bouncing ? f.landingTilt : 0, Math.hypot(f.pitch, f.roll))
     f.softLanding = !f.bouncing && gentle
   }
-  f.z = surface
   const tipped = Math.hypot(f.pitch, f.roll) > 0.29
   // With nobody correcting the roll, catching the low skid can pivot
   // the aircraft over it. Use the actual contact angle, even on a roof.
   if (f.unattended && Math.abs(f.roll) > 0.31) {
+    f.z = surface
     impact(f, f.x, f.y, contact, 'dust', Math.hypot(speed, down), 'Skid rollover')
     return
   }
@@ -445,6 +465,11 @@ function contacts(f: Flight) {
     f.vy *= 0.74
     return
   }
+  // Levelling moves the tips. Settle on the highest support in the
+  // final footprint so the uphill skid cannot cancel the next tick of lift.
+  const rest = f.pitch || f.roll ? skidContact(f, surface, basis(f.yaw, 0, 0), true) : contact
+  if (rest === undefined) return
+  f.z = rest
   f.vz = 0
   f.bouncing = false
   f.grounded = true
@@ -638,12 +663,12 @@ export function step(f: Flight, input: Controls, wind = 0, passengers = 0) {
   f.phase += dt * 35 * f.rpm
   // Let the disc tip on the pad. The skids constrain body rotation until
   // there is enough clearance for the lower skid to follow the disc.
-  const authority = 0.3 + 0.7 * clamp(clearance(f), 0, 1)
+  const free = f.grounded ? 0 : clamp(clearance(f), 0, 1)
+  const authority = 0.3 + 0.7 * free
   const norm = Math.max(1, Math.hypot(input.forward, input.right))
   const tilt = (maxTilt * authority) / norm
   f.discPitch += (input.forward * tilt - f.discPitch) * dt * 7
   f.discRoll += (input.right * tilt - f.discRoll) * dt * 7
-  const free = clamp(clearance(f), 0, 1)
   f.pitchRate += ((f.discPitch * free - f.pitch) * 29 - f.pitchRate * 8) * dt
   f.rollRate += ((f.discRoll * free - f.roll) * 36 - f.rollRate * 9) * dt
   f.pitch += f.pitchRate * dt

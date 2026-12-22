@@ -114,7 +114,7 @@ function advance(f: Flight, car: Parked, driver: Driving, dt: number) {
 }
 
 function seat(a: Person, car: Parked, d: Driving) {
-  const { x, y, yaw } = cabPose(-1, cabClock(d), d.phase === 'enter')
+  const { x, y, yaw } = cabPose(-1, cabClock(d), d.phase === 'enter', 0, 0, undefined, undefined, false, 0, false, true)
   a.x = car.x + x * car.c - y * car.s
   a.y = car.y + y * car.c + x * car.s
   a.z = car.z

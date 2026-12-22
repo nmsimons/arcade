@@ -4,6 +4,7 @@ import { basis } from './flight.ts'
 import { flightSeat } from './aircraft.ts'
 import { roadFrame } from './roadFrame.ts'
 import { hingeGrip } from './doors.ts'
+import { suv } from './motorPool.ts'
 import { cross } from './boarding.ts'
 import { ease } from './gait.ts'
 import {
@@ -42,7 +43,7 @@ export type DogRide = {
   angle: number
   call?: { side: number; elapsed: number }
   waiting?: boolean
-  // Independent of the door. Zero at the pickup window, one
+  // Independent of the door. Zero at the SUV window, one
   // between the two people, reversible when an invitation changes.
   bench?: number
   swap?: number
@@ -55,7 +56,7 @@ const windowSeat = 0.396,
   middleSeat = 0.006
 const cockpitPerch = flightSeat.x + 0.047
 export function passengerSideBusy(f: Flight) {
-  return f.rider?.truck && f.rider.mode !== 'walking'
+  return f.riders.some(r => r.truck && r.front && r.mode !== 'walking')
 }
 
 export function benchSpace(r?: DogRide) {
@@ -256,10 +257,10 @@ export function dogDoorPose(f: Flight, pose: BoardingPose) {
   const { side, clock, door } = r
   const road = r.kind === 'truck'
   const p = f.pilot
-  const [u, v] = road ? hingeGrip(0.784, 0.898, -0.26, 0.97, door) : hingeGrip(1.23, 1.022, 0.187, 1.091, door)
+  const [u, v] = road ? hingeGrip(suv.frontHinge, 0.898, suv.frontHandle, 0.97, door) : hingeGrip(1.23, 1.022, 0.187, 1.091, door)
   const { c, s } = frameAt(f, r.kind)
   const [x, y, z] = road
-    ? roadFrame(f.truck).place([u, side * v, 0.899])
+    ? roadFrame(f.truck).place([u, side * v, suv.handleHeight])
     : [f.x + c * u - s * side * v, f.y + s * u + c * side * v, f.z + 1.214]
   const a = Math.cos(p.yaw),
     b = Math.sin(p.yaw)
@@ -434,7 +435,7 @@ export function rideAlong(f: Flight, d: Pepper, dt: number) {
   if (!r) return false
   const road = r.kind === 'truck'
   if (road && r.stage !== 'leaving') {
-    // Make space while the fare is walking to the pickup. Wait for
+    // Make space while the fare is walking to the SUV. Wait for
     // them to be all the way out before reclaiming the window.
     const bench = r.bench ?? 0
     if (passengerSideBusy(f)) r.bench = Math.min(1, bench + dt / 0.74)

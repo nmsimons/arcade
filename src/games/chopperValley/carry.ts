@@ -1,5 +1,5 @@
 import { besideCot, escortInside, inTreatment, treatmentCot } from './admission.ts'
-import { handleMark, readyForPassenger, rearReach, slider } from './boarding.ts'
+import { atStep, handleMark, passengerCapacity, readyForPassenger, rearReach, rearSeat, releaseSeat, riderFor, slider, takeSeat } from './boarding.ts'
 import { notify, type Booking } from './daybook.ts'
 import type { Controls, Flight } from './flight.ts'
 import { footbridge } from './footbridge.ts'
@@ -24,11 +24,12 @@ const first = (a: Person) => a.profile.name.split(' ')[0]
 
 export function canLift(f: Flight, r: Rescue, a: Person) {
   const p = f.pilot
-  const rider = f.rider
+  const rider = riderFor(f, a.profile.id)
   const approaching = rider?.person === a && (rider.mode === 'coming' || rider.mode === 'waiting')
   const reachable = r.stage === 'guide' || r.stage === 'escort' || r.stage === 'pickup' ||
     (r.stage === 'search' && r.call !== 'cliff')
-  if (!a.injury || !reachable || (rider && !approaching) || f.carry || f.sliders.handle || f.conversation ||
+  if (!a.injury || !reachable || (rider && !approaching) ||
+      (!rider && (f.riders.length >= passengerCapacity || f.rider?.truck)) || f.carry || f.sliders.handle || f.conversation ||
       f.rooms?.cut || p.mode !== 'walking' || p.travel.mode !== 'ground' || p.ballast || p.rappel ||
       f.kit.place === 'hands' || f.kit.transfer || f.hose.place !== 'pump' || f.hose.transfer) return false
   const gap = Math.hypot(a.x - p.x, a.y - p.y)
@@ -57,8 +58,9 @@ export function lift(f: Flight, job: Booking, a: Person) {
   const gap = liftingGap + (seated ? .47 * Math.min(1, Math.max(0, -1.72 * Math.cos(angle - a.yaw))) : 0)
   const target = { x: bridge ? footbridge.x : a.x - gap * Math.cos(angle), y: a.y - gap * Math.sin(angle), yaw: angle }
   const { x, y, z, yaw } = a
-  // Taking over on the walk to a seat cancels the invitation.
-  f.rider = null
+  // Taking over one approach must leave the other passenger in place.
+  const approaching = riderFor(f, a.profile.id)
+  if (approaching) releaseSeat(f, approaching)
   a.trip = a.tread = undefined
   a.floor = (u, v) => support(u, v, f.parking)
   stand(a)
@@ -75,7 +77,8 @@ export function lift(f: Flight, job: Booking, a: Person) {
 }
 
 function doorSide(f: Flight) {
-  return readyForPassenger(f) ? rearReach(f, true) : 0
+  const side = readyForPassenger(f) ? rearReach(f, true) : 0
+  return f.carry && (rearSeat(f, side) || atStep(f, side) || f.riders.some(r => r.slide)) ? 0 : side
 }
 
 export function carryHint(f: Flight, r: Rescue, action: string, key: string) {
@@ -120,7 +123,7 @@ function message(f: Flight, text: string) {
 }
 
 function seat(f: Flight, person: Person, side: number) {
-  f.rider = { person, mode: 'riding', assisted: true, side, path: [], clock: 0, ground: 0, wait: 0 }
+  takeSeat(f, { person, mode: 'riding', assisted: true, side, path: [], clock: 0, ground: 0, wait: 0 })
   f.carry = null
 }
 
@@ -163,13 +166,13 @@ export function handleCarry(f: Flight, job: Booking, input: Controls, use: boole
   const side = use && doorSide(f)
   const unloading = !f.carry
   if (unloading) {
-    const ride = f.rider
+    const ride = riderFor(f, r.id)
     // The door is still open just after loading. Let X close it. Only
     // a new opening on this side asks the pilot to lift the patient out.
     if (!side || !ride?.assisted || ride.mode !== 'riding' || ride.side !== side ||
         ride.person.profile.id !== r.id || f.sliders.handle || slider(f, side).open) return false
     f.carry = { person: ride.person }
-    f.rider = null
+    releaseSeat(f, ride)
     f.day!.selected = f.day!.jobs.indexOf(job)
   }
   const carry = f.carry!, a = carry.person

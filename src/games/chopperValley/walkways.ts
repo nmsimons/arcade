@@ -1,3 +1,4 @@
+import { woodPaths } from './northWoods.ts'
 import { caseStop } from './dispatchBay.ts'
 import { localPoint, trail, type Point } from './errands.ts'
 import { track, lanes } from './roadSurvey.ts'
@@ -107,6 +108,8 @@ export function walkingRoutes() {
   // prettier-ignore
   return [
     lane(...north,...south.slice(1)),
+    lane([19,-490.3],[19,-498]),
+    ...woodPaths.map(path => lane(...path)),
     // Mill road, tractor shed and lookout.
     lane(north[0],[18,-473],[9,-481],[8,-490],[10,-491.8],[19,-490.3],[26,-491],[30,-491],[40,-498],[54,-511]),
     lane(north[11],[10,-56.5],[-2,-54.6],[-14,-54.6],[-27,-57],[-34,-62],...trackNorth.slice(1,-1),[-99,-89]),

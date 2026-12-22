@@ -12,8 +12,9 @@ import { worldPoint } from './buildings/axes.ts'
 import { stand } from './footwork.ts'
 import { order, selectJob, waitHere, firstBooking, jobSites, jobs } from './jobs.ts'
 import { preview, story } from './story/book.ts'
+import { restoreMemories } from './story/runtime.ts'
 import { migrateLanding, type Mission } from './story/schema.ts'
-import { rehearseConversation, rehearseVisit } from './story/practice.ts'
+import { rehearseVisit } from './story/practice.ts'
 import { takeSeat } from './chairs.ts'
 import { routine } from './residents.ts'
 import { engine, tankLitres } from './engine.ts'
@@ -77,6 +78,10 @@ function resident(person: Person) {
   }
 }
 
+function savedGuest(r: NonNullable<Flight['rider']>) {
+  return { ...r, person: resident(r.person) }
+}
+
 function snapshot(f: WorkingFlight) {
   const jobs: Booking[] = f.day.jobs.map(job => ({
     ...job, agreed: order(job).fare, terms: job.terms ?? story.missions[job.id],
@@ -96,7 +101,8 @@ function snapshot(f: WorkingFlight) {
     truck: { ...f.truck, tracks: undefined },
     parking: f.parking.moved,
     staff: f.staff.map(resident),
-    rider: f.rider && { ...f.rider, person: resident(f.rider.person) },
+    riders: f.riders.map(savedGuest),
+    rider: undefined as ReturnType<typeof savedGuest> | undefined, // pre-SUV saves
     carry: f.carry && { ...f.carry, person: resident(f.carry.person) },
   }
 }
@@ -192,7 +198,7 @@ function migrateHospital(state: ReturnType<typeof snapshot>, survey: number) {
       p.address = [riverside.surgery.x, riverside.surgery.y]
     if (p.destination === 'Riverside hospital') p.destination = 'Riverside'
   }
-  const { pilot, carry, rider } = state
+  const { pilot, carry } = state
   for (const job of state.day.jobs) {
     if (original && job.terms) migrateLanding(job.terms)
     if (job.rescue?.admission) move(job.rescue.admission)
@@ -200,7 +206,7 @@ function migrateHospital(state: ReturnType<typeof snapshot>, survey: number) {
   }
   const people = [...state.staff]
   if (carry) people.push(carry.person)
-  if (rider) {
+  for (const rider of state.riders ?? (state.rider ? [state.rider] : [])) {
     people.push(rider.person)
     rider.path.forEach(move)
   }
@@ -269,7 +275,7 @@ function rejoin(a: Person, j: Journey) {
 }
 
 function setupOf(m: Mission) {
-  return JSON.stringify([m.type, m.client, m.from, m.to, m.side, m.sights, m.parcel, m.injury, m.weather])
+  return JSON.stringify([m.type, m.client, m.companions, m.helicopter, m.from, m.to, m.side, m.sights, m.parcel, m.injury, m.weather])
 }
 
 function resumeBooking(job: Booking) {
@@ -286,7 +292,7 @@ function resumeBooking(job: Booking) {
 
 function restore(state: ReturnType<typeof snapshot> & { daisy?: Flight['pepper'] }) {
   if ((state.survey ?? 1) < hospitalSetback) migrateHospital(state, state.survey ?? 1)
-  const { survey = 1, level, parking, staff, rider, carry, truck, pilot, daisy, ...body } = state
+  const { survey = 1, level, parking, staff, rider, riders, carry, truck, pilot, daisy, ...body } = state
   if (survey < currentSurvey && movePickup(truck, survey)) {
     Object.assign(truck, { speed: 0, spin: 0, slide: 0, steer: 0, curvature: 0, power: 0 })
     if (pilot.mode === 'driving') Object.assign(pilot, { x: truck.x, y: truck.y, z: truck.z, yaw: Math.PI / 2 })
@@ -345,7 +351,8 @@ function restore(state: ReturnType<typeof snapshot> & { daisy?: Flight['pepper']
     }
     const { id, trip, routeSize, stops, ...pose } = saved
     const a = residents.get(id)!
-    const booking = f.day.jobs.find((j) => !j.offer && order(j).kind === 'passenger' && order(j).client === id)
+    const booking = f.day.jobs.find((j) => !j.offer && order(j).kind === 'passenger' &&
+      order(j).party.includes(id))
     // Before the timeline a guest kept their ordinary walk right up
     // to acceptance. Those indices and waits belong to routine(), not
     // to the new stops. The original walk and actual fares can resume.
@@ -402,8 +409,16 @@ function restore(state: ReturnType<typeof snapshot> & { daisy?: Flight['pepper']
     return a
   }
   f.staff = staff.map(actor)
-  if (rider) f.rider = { ...rider, person: residents.get(rider.person.id)! }
-  if (rider && !f.staff.includes(f.rider!.person)) actor(rider.person)
+  // On foot a passenger shares their resident object with the walking
+  // simulation. Aboard, the seat is the sole owner of that same person.
+  // The old pickup only had a front passenger door. Keep anyone
+  // partway across that step at the same seat on their first load.
+  const seats = riders ?? (rider ? [{ ...rider, front: !!rider.truck }] : [])
+  f.riders = seats.map(saved => {
+    const person = residents.get(saved.person.id)!
+    if (!f.staff.includes(person)) actor(saved.person)
+    return { ...saved, person }
+  })
   if (carry) f.carry = { ...carry, person: actor(carry.person) }
   f.pilot = { ...pilot, parking: f.parking }
   f.rooms = cottageRooms()
@@ -519,19 +534,12 @@ export function practiceSession(name: string | null) {
       const isolated=rehearsal(JSON.stringify({morning}))
       if(rehearseVisit(isolated.flight,preview.resident.id,preview.resident.part))return isolated
     }
-    if (preview?.scene) {
-      const { key, state } = preview.scene
-      morning.memories = state.memories
-      const calls = story.days[morning.number - 1].calls
-      const f = startDay(morning, false, state.period ? undefined : state.jobs.map(({ id }) => ({
-        id, call: calls?.find(c => c.id === id),
-      })))
-      const session = rehearsal(JSON.stringify({ morning, state: snapshot(f) }))
-      if (rehearseConversation(session.flight, key, state)) return session
-    }
     return rehearsal(JSON.stringify({ morning }))
   }
-  const practice = { tether: 'generator', canyon: 'bolts', pickup: 'crag', forest: 'lost', cliff: 'ledge', arm: 'pier', head: 'cove' } as const
+  const practice = {
+    tether: 'generator', canyon: 'bolts', pickup: 'crag', breakfast: 'two-rolls',
+    forest: 'lost', cliff: 'ledge', arm: 'pier', ankle: 'last-step', head: 'cove',
+  } as const
   if (!name || !Object.hasOwn(practice, name)) return
   const id = practice[name as keyof typeof practice]
   const morning = firstMorning()
@@ -539,7 +547,7 @@ export function practiceSession(name: string | null) {
   if (!morning.number) return rehearsal(JSON.stringify({ morning: firstMorning() }))
   const { x, y, z } = jobSites().find((p) => p.name === jobs[id].from)!
   const task = jobs[id]
-  if (task.kind === 'passenger' && task.call) Object.assign(morning.aircraft, { x, y, z })
+  if (task.kind === 'passenger' && (task.call || id === 'two-rolls')) Object.assign(morning.aircraft, { x, y, z })
   // A named rehearsal jumps straight to its own assignment. Other
   // offers and later calls keep their timing and normal acceptance flow.
   const f = startDay(morning)
@@ -601,11 +609,13 @@ export function workingSession(store?: Store) {
     const save = JSON.parse(current) as Save
     if (!validMorning(save.morning)) throw Error('Invalid morning')
     const survey = save.state?.survey ?? save.survey ?? 1
+    if (save.morning.memories) save.morning.memories = restoreMemories(save.morning.memories)
     if (survey < hospitalSetback) moveAircraft(save.morning.aircraft, survey)
     if (survey < currentSurvey) movePickup(save.morning.pickup, survey)
     if (!save.state) return startDay(save.morning, save.dream)
     try {
       save.state.day.morning = save.morning
+      if (save.state.memories) save.state.memories = restoreMemories(save.state.memories)
       const active = restore(save.state)
       save.state.survey = currentSurvey
       base = JSON.stringify(save.state)

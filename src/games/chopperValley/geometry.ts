@@ -1,10 +1,10 @@
 import type { Part } from './foreground.ts'
 import type { Entrance } from './buildings/entrances.ts'
-import { bays } from './motorPool.ts'
 import { hospitalGarden, gardenGate } from './district.ts'
 import { loadingPad } from './dispatchBay.ts'
 import { onAccess } from './riversidePaving.ts'
 import { finch } from './finch.ts'
+import { stabiliser, turbine } from './aircraftFittings.ts'
 import { trainer, utilityShip } from './aircraft.ts'
 import { drawGenerator } from './generatorModel.ts'
 import { searchLamp } from './lights.ts'
@@ -14,6 +14,8 @@ import { buildings, door } from './buildings/inventory.ts'
 import { at } from './buildings/axes.ts'
 import { pump } from './hose.ts'
 import { drawHose } from './hoseModel.ts'
+import type { StaticVehicle } from './region.ts'
+import { takeGlass } from './doors.ts'
 import { distantPaint } from './vehicles.ts'
 import { inFrame, localScale } from './visibility.ts'
 import { cattleModels, drawCattle } from './cattle.ts'
@@ -57,6 +59,7 @@ import { tunnel } from './blackwood.ts'
 import { camp } from './camp.ts'
 import { freightYard } from './freightYard.ts'
 import { barn, bushTree, station, stone, tussock } from './scenery.ts'
+import { roofDrop } from './roofs.ts'
 const tau = 2 * Math.PI
 export type OverhangSide = 'front' | 'rear'
 export class Mesh {
@@ -79,8 +82,8 @@ export class Mesh {
   }
   parts: Part[] = []
   // Record whole objects in vertex units for the foreground pass.
-  part(start: number, key: object = {}, end = this.data.length, mask = 0) {
-    if (end > start) this.parts.push({ first: start / 5, end: end / 5, key, mask })
+  part(start: number, key: object = {}, end = this.data.length, vehicle?: Part['vehicle']) {
+    if (end > start) this.parts.push({ first: start / 5, end: end / 5, key, vehicle })
   }
   object(draw: () => void) {
     const start = this.data.length
@@ -119,11 +122,13 @@ export class Mesh {
         this.entrances.push({ ...e, pivot: this.transform(e.pivot), from: offset + e.from, to: offset + e.to })
       }
     }
+    this.stampVertices(mesh.data)
+  }
+  stampVertices(data: number[] | Float32Array) {
     const [x, y, z] = this.transform([0, 0, 0])
     const [a, b, c] = this.transform([1, 0, 0]),
       [d, e, f] = this.transform([0, 1, 0]),
       [g, h, j] = this.transform([0, 0, 1])
-    const data = mesh.data
     for (let i = 0; i < data.length; i += 5) {
       const l = data[i],
         r = data[i + 1],
@@ -200,6 +205,16 @@ export class Mesh {
       this.vertex([x, y, z + h], color)
     }
   }
+}
+
+// A streamed tile keeps the opaque vehicle in its scenery batch. Save
+// only the panes and their placement for the shared translucent pass.
+export function parkVehicle(tile: Mesh, site: StaticVehicle, model: Mesh) {
+  site.glass = takeGlass(Mesh, model)
+  site.glass.transform = tile.transform
+  const start = tile.data.length
+  tile.stamp(model)
+  tile.part(start, site)
 }
 
 // One growable staging buffer for all moving geometry. The renderer
@@ -471,20 +486,6 @@ export function landscape(marks = bakeSurface()) {
   yards(cell)
   // Main Street roofs share the interior cutaway pass with the cottages.
   township(cell, false)
-  const { parked } = fleetMeshes()
-  for (const [index, { x, y, model, place, paint }] of parked.entries()) {
-    if (parked[index].training) continue
-    const m = cell(x, y)
-    m.transform = place
-    const start = m.data.length
-    m.stamp(model.body)
-    m.part(start, bays[index], m.data.length, 1 << index)
-    // Only tag the static copy. After an impact the same local model
-    // is stamped with its new pose in the live mesh, in both passes.
-    if (paint !== undefined)
-      for (let i = start + 4; i < m.data.length; i += 5) m.data[i] += (index + 1) * 1024
-    m.transform = (p) => p
-  }
   const { x: bx, y: by, length: l, height: h } = bridge
   const deck = cell(bx, by)
   const start = deck.data.length
@@ -604,14 +605,17 @@ function riversideFacade(m: Mesh, { w, d, h, use, lot }: (typeof houses)[number]
     m.quad([u, face, split], [u + span, face, split], [u + span, face, top], [u, face, top], 0x54737a)
     m.box(u - 0.08, v, pane.z - .11, span + 0.16, 0.19, 0.12, 0xe5d4af)
   }
-  for (const s of [-1, 1]) {
-    m.box(x + w / 2, y + s * (d / 2 - 0.15), 0, 0.08, 0.15, h - (mill ? 0.18 : 1.08), 0x745342)
-    m.box(x + s * (w / 2 - 0.15), y + d / 2, 0, 0.15, 0.08, h - (mill ? 0.18 : 1.08), 0x775941)
-  }
+  // One upright wraps each corner. Stop the plinth and header at its
+  // inside edge so neither end face lies in the plane of the gable wall.
+  const post = 0.15, span = w - post
+  const postHeight = h - (mill ? 0.18 : roofDrop)
   for (const side of [-1, 1]) {
-    const back = y + side * (d / 2 + 0.02)
-    m.box(x - w / 2, back - 0.064, 0.08, w, 0.128, 0.41, 0x706852)
-    m.box(x - w / 2, back - 0.12, mill ? h - 0.48 : h - 1.39, w, 0.24, 0.17, 0x655242)
+    const wall = y + side * d / 2
+    for (const end of [-1, 1])
+      m.box(x + end * w / 2 - post / 2, wall - post / 2, 0, post, post, postHeight, 0x775941)
+    const back = wall + side * 0.02
+    m.box(x - span / 2, back - 0.064, 0.08, span, 0.128, 0.41, 0x706852)
+    m.box(x - span / 2, back - 0.12, mill ? h - 0.48 : h - 1.39, span, 0.24, 0.17, 0x655242)
     if (mill && side < 0) {
       for (let a = -w / 2 + .13; a < w / 2; a += 2.1) {
         if (Math.abs(a + 1 - (lot.envelope?.rearX ?? 0)) < 1.82) continue
@@ -621,12 +625,16 @@ function riversideFacade(m: Mesh, { w, d, h, use, lot }: (typeof houses)[number]
     for (const pane of lot.envelope!.windows!) {
       if (pane.y * side <= 0) continue
       const left = x + pane.x - pane.w / 2
+      // Mount the mullion on the outside of the pane. Running it through
+      // the glass gives both pieces the same exposed top and bottom.
       if (pane.z > 3) {
-        m.box(left, back - .13, pane.z, pane.w, .2, pane.h, 0x35515a)
-        m.box(left + 1, back - .17, pane.z, .13, .29, pane.h, 0xb7baae)
+        const start = back - .13, depth = .2
+        m.box(left, start, pane.z, pane.w, depth, pane.h, 0x35515a)
+        m.box(left + 1, side < 0 ? start - .04 : start + depth, pane.z, .13, .04, pane.h, 0xb7baae)
       } else if (side < 0) {
-        m.box(left, back - .069, pane.z, pane.w, .12, pane.h, 0x2c4649)
-        m.box(left + .6, back - .093, pane.z, .079, .13, pane.h, 0xdbca9f)
+        const face = back - .069
+        m.box(left, face, pane.z, pane.w, .12, pane.h, 0x2c4649)
+        m.box(left + .6, face - .024, pane.z, .079, .024, pane.h, 0xdbca9f)
         m.box(left - .12, back - .11, pane.z - .1, 1.54, .19, .12, 0xefddb9)
       }
     }
@@ -766,16 +774,14 @@ export function fuselage(ship = utilityShip) {
     ],
     [orange],
   )
-  m.box(-5.75, -1.13, 0.46, 0.57, 2.26, 0.09, orange)
-  for (const s of [-1, 1]) m.box(-5.74, s * 1.13 - 0.045, 0.36, 0.52, 0.09, 0.32, orange)
+  stabiliser(m, orange)
   for (const s of [-1, 1]) {
     const out = s * 0.99
     // Bent skid runners and raked struts.
     m.tube([-1.83, out, -1.39], [1.85, out, -1.39], 0.061, black)
     m.tube([1.85, out, -1.39], [2.23, out, -1.2], 0.061, black)
     for (const a of [-1.08, 1.08]) m.tube([a * 0.86, s * 0.46, -0.65], [a, out, -1.39], 0.056, black)
-    m.tube([-1.48, s * 0.39, 0.96], [-1.97, s * 0.39, 0.92], 0.155, 0x79766f)
-    m.tube([-1.97, s * 0.39, 0.92], [-1.99, s * 0.39, 0.92], 0.115, black)
+    turbine(m, s)
   }
   // A rolled cowling narrows around the transmission and the air intake.
   panels(
@@ -870,6 +876,11 @@ function fleetMeshes() {
   return (mobile ??= fleetModels(Mesh))
 }
 
+function finishWithoutAircraft(m: LiveMesh, cue?: Float32Array) {
+  m.aircraftStart = m.aircraftShell = m.shadowLength = m.solidLength = m.length
+  if (cue) m.appendWorld(cue)
+}
+
 export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(), pixelRatio = 1, night = false, roomsOnly = false, cue?: Float32Array) {
   const m = stream
   m.length = 0
@@ -883,9 +894,8 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
     f.rooms?.draw(m, f, v, true)
     m.transform = (p) => p
     m.pilotStart = m.bodyStart = m.pilotEnd = m.aircraftStart = m.length
-    drawCabin(m, airframe(f), f, v?.zoom ?? Infinity, true)
-    m.shadowLength = m.solidLength = m.length
-    if (cue) m.appendWorld(cue)
+    drawCabin(m, airframe(f), f, v?.zoom ?? Infinity, 'room')
+    finishWithoutAircraft(m, cue)
     return m.buffer.subarray(0, m.length)
   }
   if (f.pilot.travel.lifeline) drawLifeline(m, f.pilot.travel.lifeline)
@@ -895,17 +905,27 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
   } else if (f.training) {
     activity(m, f, wind, v)
   } else if (v) {
-    if (f.region.parked && m.pixelsPerMetre < 2) {
-      const density = m.pixelsPerMetre
-      for (const { x, y, z, paint } of f.region.parked) {
-        if (!inFrame(v, x, y, z, 7)) continue
+    drawCattle(m, f, v, (livestock ??= cattleModels(Mesh)))
+  }
+  if (v && f.region?.parked) {
+    const density = m.pixelsPerMetre
+    for (const site of f.region.parked) {
+      const { x, y, z, paint, glass } = site
+      if (!inFrame(v, x, y, z, 7)) continue
+      m.pixelsPerMetre = density * localScale(v, x, y, z)
+      const start = m.length
+      if (glass) {
+        m.transform = glass.transform
+        m.stamp(glass)
+      }
+      if (m.pixelsPerMetre < .7) {
         m.transform = ([a, b, c]) => [x + a, y + b, z + c]
-        m.pixelsPerMetre = density * localScale(v, x, y, z)
         distantPaint(m, paint)
       }
-      m.pixelsPerMetre = density
+      m.part(start, site, m.length)
     }
-    drawCattle(m, f, v, (livestock ??= cattleModels(Mesh)))
+    m.pixelsPerMetre = density
+    m.transform = p => p
   }
   if (v) f.rooms?.draw(m, f, v)
   const load = f.cargo ?? f.stagedCargo
@@ -919,28 +939,35 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
   const local = (p: Point) => place(body(...p))
   m.transform = local
   m.material = 5
-  drawCabin(m, airframe(f), f, v?.zoom ?? Infinity)
+  // A landed helicopter can be kilometres behind a walker or driver.
+  // Allow for the whole rotor disc, tail and their long evening shadows.
+  const offscreen = v && f.grounded && !f.crash && (f.pilot.mode === 'walking' || f.pilot.mode === 'driving') &&
+    !inFrame(v, f.x, f.y, f.z + 1.45, 18) && f.riders.every(r => r.truck || r.mode === 'riding')
+  drawCabin(m, airframe(f), f, v?.zoom ?? Infinity, offscreen ? 'offscreen' : 'full')
+  if (offscreen) {
+    finishWithoutAircraft(m, cue)
+    atmosphere(m, f, v, wind)
+    return m.buffer.subarray(0, m.length)
+  }
   const powered = f.engine.stage !== 'off' && (!night || (f.engine.stage !== 'stopping' && f.engine.stage !== 'flameout'))
   const flashing = powered && Math.sin(f.time * 6) > 0.5
   if (searchLamp(f)) {
-    m.material = 5
-    m.tube([1.69,0,-.69], [1.76,0,-.91], .133, 0x49545b, 8)
     m.material = 28
     m.tube([1.76,0,-.91], [1.771,0,-.938], .103, 0xffffdc, 8)
     m.material = 5
   }
+  const { tail, blades: count, rotor, beacon, rearSeats } = f.aircraft
   if (night && powered) {
-    // A small steady red and green pair on the ends of the stabiliser
-    // keeps the aircraft's heading readable as the rotor fades at altitude.
+    // The small trainer has no pair of end fins. It carries the
+    // position lights high on the shoulders, behind the canopy.
     const width = Math.min(.35, Math.max(.113, 1.32 / m.pixelsPerMetre))
+    const x = rearSeats ? -5.64 : -.139, y = rearSeats ? 1.13 : .96, z = rearSeats ? .659 : .571
     m.material = 28
-    for (const side of [-1, 1]) {
-      m.box(-5.64 - width / 2, 1.13 * side - width / 2, .659, width, width, width * .75, side < 0 ? 0xff5935 : 0x65ffc2)
-    }
-    if (flashing) m.box(-6.62 - width * .6, -width * .6, 2.09, width * 1.2, width * 1.2, width, 0xff7050)
+    for (const side of [-1, 1])
+      m.box(x - width / 2, y * side - width / 2, z, width, width, width * .75, side < 0 ? 0xff5935 : 0x65ffc2)
+    if (flashing) m.box(tail - .22 - width * .6, -width * .6, beacon, width * 1.2, width * 1.2, width, 0xff7050)
     m.material = 5
   }
-  const { tail, blades: count, rotor, beacon } = f.aircraft
   if (!night || !flashing) m.box(tail - 0.31, -0.07, beacon, 0.18, 0.14, 0.082, flashing ? 0xfffbf0 : 0x951909)
   // A rotor passing overhead should neither trigger nor inherit a cabin fade.
   if (f.pilot.mode !== 'seated') m.part(m.aircraftShell, f, m.length)

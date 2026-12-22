@@ -245,14 +245,16 @@ test('road drivers sit on the left and use that door, with bus riders boarding o
     models.bus,
     models.ambulance,
     models.timber,
+    models.freight,
     models.car,
     models.sedan,
     ...models.wagons,
     ...models.saloons,
   ]) {
-    const body = model.closed.data
-    const jacket = body.filter((_, i) => i % 5 === 1 && body[i + 2] === 0x356872)
-    assert.ok(jacket.length > 0 && jacket.every((y) => y < 0))
+    // A separate driver mesh leaves the seat when the door opens. Check
+    // the whole person on the left, independent of their jacket colour.
+    const driver = model.driver(model === models.bus ? 48 : 32).data
+    assert.ok(driver.length > 0 && driver.every((value, i) => i % 5 !== 1 || value < 0))
     assert.equal(model.leaves[model.door].face, model === models.bus ? 'right' : 'left')
   }
 })

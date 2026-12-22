@@ -5,10 +5,11 @@ import { acrossHighway, acrossStreet } from './roads.ts'
 import { footways, roadside } from './roadside.ts'
 import { pavement } from './pavement.ts'
 import type { Tile } from '../region.ts'
-import { Mesh, landingPad } from '../geometry.ts'
+import { Mesh, landingPad, parkVehicle } from '../geometry.ts'
 import { at } from '../buildings/structure.ts'
 import { buildings, type Lot } from '../buildings/inventory.ts'
 import { exterior } from '../buildings/facades.ts'
+import { pickupCab } from '../truckCab.ts'
 import { utility, vehicle } from '../vehicles.ts'
 import { pads, lots, crossings, parked, pastures, fields, runway } from './plan.ts'
 import { tileSize, spacing, lattice, elevation, segments } from './survey.ts'
@@ -97,13 +98,19 @@ for (const lot of lots)
   })
 for (const pad of pads)
   if (pad.surface !== 'roof') add(pad.x, pad.y, (m) => landingPad(m, pad))
-for (const { x, y, z, length, paint } of parked)
+let cabInterior: Mesh | undefined
+for (const site of parked) {
+  const { x, y, z, length, paint } = site
   add(x, y, (m) => {
     const body = new Mesh()
     if (length) vehicle(body, length, paint)
-    else utility(body, x)
-    at(m, x, y, z + 0.032, 0, () => m.object(() => m.stamp(body)))
+    else {
+      utility(body, x)
+      body.stamp(cabInterior ??= pickupCab(Mesh).interior)
+    }
+    at(m, x, y, z + .032, 0, () => parkVehicle(m, site, body))
   })
+}
 // Grass airstrip with a paved taxiway clear of the highway to the north.
 for (let y = runway.start; y < runway.start + runway.length; y += 50)
   add(runway.x, y, (m) => {

@@ -4,7 +4,7 @@ import { dam, creekDepth, ground } from './valley.ts'
 import { flues } from './district.ts'
 import { waterLevel } from './lake.ts'
 import type { View } from './view.ts'
-import { drawTracks } from './tyreTracks.ts'
+import { drawTracks, drawTyreSpray } from './tyreTracks.ts'
 
 const identity = (p: Point) => p
 const corners = [
@@ -33,6 +33,7 @@ function puff(m: Mesh, v: View, x: number, y: number, z: number, r: number, colo
 export function debris(m: Mesh, f: Flight) {
   m.material = 0
   m.transform = identity
+  drawTyreSpray(m, f)
   const hit = f.impact
   if (!hit) return
   const t = f.time - hit.time
@@ -129,7 +130,9 @@ export function atmosphere(m: Mesh, f: Flight, v: View, wind: number) {
         mark.z + 0.19 + age * (0.79 + curl * 0.15), 0.45 + age * 1.32, 0xdde3e4,
         0.29 * mark.intensity * (1 - age) ** 1.5)
     } else {
-      puff(m, v, mark.x + wind * age * 0.3, mark.y, mark.z + 0.17 + age * 0.5,
+      const r = age * (2 - age)
+      puff(m, v, mark.x + wind * age * .3 + r * (mark.kick?.x ?? 0), mark.y + r * (mark.kick?.y ?? 0),
+        mark.z + .17 + age * .5 + r * (mark.kick?.z ?? 0),
         0.24 + age * 1.08, 0xe6c896, 0.31 * mark.intensity * (1 - age))
     }
   }

@@ -14,6 +14,10 @@ The pickup and pilot use short edits of field recordings from Freesound. Each cr
 
 The low and high revs were resampled along the original pitch sweep. The higher register and exhaust use overlapping sections of the revs with their levels evened out across frequency bands to sustain a steady throttle. Passing traffic and the pickup's fallback sound use the [synthesised motor](../src/games/chopperValley/motor.ts).
 
+## Wordless greetings
+
+The pilot gives a short greeting, the other person answers and the pilot nods. [Gesture timing](../src/games/chopperValley/greeting.ts) also drives [the two synthetic voices](../src/games/chopperValley/voices.ts). Pitch, rhythm and mouth resonances distinguish people without recorded dialogue or text. A return visit the same day is shorter. The reply follows the person’s current condition and recent experiences. Listen for the pause before a tourist answers and the clipped downward turn after a rough ride.
+
 ## Pilot
 
 The mono recording bank is [pilot.mp3](../src/games/chopperValley/pilot.mp3). Its [cue table](../src/games/chopperValley/foley.ts) gives the start time, spacing between takes in milliseconds and take count. Change both files together when replacing a recording. [The pilot sound code](../src/games/chopperValley/pilotAudio.ts) selects the take, pitch and level when the animation or physics reaches a contact.

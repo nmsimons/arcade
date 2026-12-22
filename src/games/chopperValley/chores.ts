@@ -1,3 +1,4 @@
+import type { Greeting } from './greeting.ts'
 import type { Flight, Point } from './flight.ts'
 import type { BoardingPose } from './crew.ts'
 import { Mesh } from './geometry.ts'
@@ -300,10 +301,14 @@ function taskPose(a:Actor, clock:number): BoardingPose {
   return pose
 }
 
-// Keep the clipboard or mug in the left hand. Look up first, then let
-// the free hand punctuate a reply and settle while the pilot is reading.
-export function workingPose(a:Actor, clock:number, spoken?:number): BoardingPose {
+// The response starts after the pilot's raised hand. Keep props, seated
+// contact and injuries intact even when a meeting interrupts an activity.
+export function workingPose(a:Actor, clock:number, greeting?: Greeting): BoardingPose {
   const pose = taskPose(a,clock)
+  const t = greeting ? clock - greeting.started - greeting.reply : -1
+  const span = greeting ? greeting.end - greeting.reply : 0
+  const nod = greeting ? greeting.nod * ease((t + .07) / .19) * ease((.43 - t) / .31) : 0
+  const lift = greeting ? greeting.lift * ease((t + .08) / .32) * ease((span + .21 - t) / .48) : 0
   const j=a.trip
   const stop=j?.wait && j.path[j.next-1]
   if(j && stop && (stop.chair || j.motion==='camp' || j.motion==='kneel' || j.motion==='paw')){
@@ -313,22 +318,22 @@ export function workingPose(a:Actor, clock:number, spoken?:number): BoardingPose
     const weight=j.gaze===undefined?1:ease(a.attention)
     pose.glance=(pose.glance??0)+weight*Math.max(-.78,Math.min(.78,glance))
     pose.twist=(pose.twist??0)+weight*Math.max(-.24,Math.min(.24,glance*.31))
-    if(a.attention)pose.look=.14
+    if(a.attention)pose.look=.14 - .17*nod
     return pose
   }
   if (!a.attention) return pose
   const focus = ease(a.attention)
-  const t = spoken === undefined ? 2 : clock-spoken
   const phase = clock*1.46 + a.index*2.13
-  const nod = ease(t/.18)*ease((.5-t)/.32)
-  const lift = ease((t-.12)/.32)*ease((1.29-t)/.68)
   const mix = (from = 0, to = 0) => from + (to-from)*focus
-  pose.glance = mix(pose.glance,.047*Math.cos(phase))
+  const mood = greeting?.mood
+  const aside = mood === 'anxious' ? .38 : mood === 'awkward' ? -.31 : mood === 'grumpy' ? .49 : 0
+  const glance = ease((t + .11) / .23) * ease((span + .21 - t) / .32)
+  pose.glance = mix(pose.glance,.047*Math.cos(phase) + aside * glance)
   pose.look = mix(pose.look,.079-.158*nod+.023*Math.sin(phase*1.33))
   if (a.trip?.motion === 'cot') return pose
   pose.duck = mix(pose.duck,.024+.069*nod)
   if (!a.injury) pose.shift = mix(pose.shift,.028*Math.sin(phase*.6)-.018*lift)
-  pose.twist = mix(pose.twist,.04*Math.cos(phase*.6)-.129*lift)
+  pose.twist = mix(pose.twist,.04*Math.cos(phase*.6)-.129*lift + (mood === 'grumpy' ? .19*glance : 0))
   const hand = pose.hand, grip = pose.gripWeight
   pose.elbowDown = mix(pose.elbowDown,.7)
   pose.gripWeight = side => mix(hand ? grip?.(side) ?? 1 : 0, side<0 ? (pose.prop ? 1 : 0) : .13+.87*lift)

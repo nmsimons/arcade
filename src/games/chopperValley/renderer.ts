@@ -141,7 +141,6 @@ uniform bool depth;
 uniform float clock,wind;
 uniform vec3 craft;
 uniform float downwash;
-uniform int displaced;
 out vec3 vapor;
 out vec3 world;
 out vec3 color;
@@ -159,17 +158,12 @@ void main(){
     local.xy=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*local.xy;
   }
   world=local+instance.xyz;
-  if(kind>=1024. && (displaced & (1 << ((int(kind)>>10)-1)))!=0){
-    gl_Position=vec4(2.,2.,2.,1.);
-    return;
-  }
   // High bits carry pose/particle data for the animated materials.
   material=(kind>=19. && kind<=21.)?int(kind):int(kind)&15;
   #ifdef LARGE_REGION
   if(kind>=22. && kind<26.)material=int(kind);
   #endif
-  // Parked models carry their displacement index above the material.
-  int finish=int(kind)&1023;
+  int finish=int(kind);
   if(finish==26 || finish==27 || finish==28 || finish==30 || finish==31)material=finish;
   #ifndef LARGE_REGION
   if(kind==29.){
@@ -615,7 +609,6 @@ export function createRenderer(gl: WebGL2RenderingContext, region?: Region, ligh
       wind: u('wind'),
       craft: u('craft'),
       downwash: u('downwash'),
-      displaced: u('displaced'),
       viewer: u('viewer'),
       depth: u('depth'),
       visibilityProbe: u('visibilityProbe'),
@@ -1176,11 +1169,11 @@ void main(){
       const scan = blockers.begin(f, v, stream, tracked, hidden)
       blockers.clip(cliffs)
       if (scan) {
-        blockers.scan(terrainParts, f.parking.mask)
+        blockers.scan(terrainParts)
         for (const t of visible) {
-          if (t.landing === undefined) blockers.scan(t.parts, f.parking.mask)
+          if (t.landing === undefined) blockers.scan(t.parts)
         }
-        if (crossing && tiles.exterior) blockers.scan(tiles.exterior.parts, f.parking.mask)
+        if (crossing && tiles.exterior) blockers.scan(tiles.exterior.parts)
         for (const part of stream.parts) {
           if (tracked === 'seated' && part.key === f || tracked === 'driving' && part.key === f.truck) continue
           blockers.moving(part, live)
@@ -1245,7 +1238,6 @@ void main(){
         gl.uniform1f(pass.radius, radius)
         gl.uniform3f(pass.craft, f.x, f.y, f.z)
         gl.uniform1f(pass.downwash, f.rpm * f.rpm)
-        gl.uniform1i(pass.displaced, f.parking.mask)
         gl.uniform1f(pass.clock, f.time)
         gl.uniform1f(pass.wind, wind)
         if (!depth) {

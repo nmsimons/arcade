@@ -46,8 +46,9 @@ See [Game resolution and pixels](docs/game-resolution.md) for the suite’s rend
 **Arcade menu**
 
 L.A.B. Experiments is the featured game and initial selection, followed by Hard
-Vacuum, Bumper Ball and Urban Fire. Chopper Valley (`/chopper-valley`) and
-Dish Jam (`/dish-jam`) are available by direct link and stay off the homepage.
+Vacuum, Bumper Ball, Urban Fire and Chopper Valley.
+Chopper Valley (`/chopper-valley`) is playable and marked **Work in progress**.
+Dish Jam (`/dish-jam`) remains available by direct link.
 Static WebP covers in `public/covers/` match the game paths.
 The selector doesn't start a renderer, audio or a save session.
 Piggy Banks Online links to the budgeting app in a separate tab.

@@ -5,6 +5,7 @@ export const HOME_GAMES = [
   { id: 'hardVacuum', path: '/hard-vacuum', label: 'Hard Vacuum', theme: 'vacuum', detail: 'Space salvage & survival' },
   { id: 'kickball', path: '/bumper-ball', label: 'Bumper Ball', theme: 'bumper', detail: 'Bumper car soccer' },
   { id: 'urbanFire', path: '/urban-fire', label: 'Urban Fire', theme: 'urban', detail: 'Armored street combat' },
+  { id: 'chopperValley', path: '/chopper-valley', label: 'Chopper Valley', theme: 'valley', detail: 'Helicopter rescues', status: 'Work in progress' },
 ] as const
 
 // Unlisted games can still use the branded loading screen on a direct visit.

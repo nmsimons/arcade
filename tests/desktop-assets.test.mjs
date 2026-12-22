@@ -12,7 +12,7 @@ test('desktop routing serves installed assets and rejects escaping paths and rem
     mkdirSync(join(root, 'levels')); writeFileSync(join(root, 'levels', 'index.json'), '{}')
     assert.equal(assetPath(root, 'arcade://game/'), join(root, 'index.html'))
     assert.equal(assetPath(root, 'arcade://game/hard-vacuum'), join(root, 'index.html'))
-    for (const path of ['/lab', '/lab/builder', '/lab/levels/built-in/Tower%20%232.json', '/lab/builder/local/Tower.JSON', '/lab/builder/local/Tower.json/playtest']) {
+    for (const path of ['/chopper-valley', '/chopper-valley/blackwood', '/chopper-valley/training', '/lab', '/lab/builder', '/lab/levels/built-in/Tower%20%232.json', '/lab/builder/local/Tower.JSON', '/lab/builder/local/Tower.json/playtest']) {
       assert.equal(assetPath(root, `arcade://game${path}`), join(root, 'index.html'))
     }
     assert.equal(assetPath(root, 'arcade://game/levels/index.json'), join(root, 'levels', 'index.json'))

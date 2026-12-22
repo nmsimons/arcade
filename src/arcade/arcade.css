@@ -111,16 +111,26 @@
   border: 1px solid #949084; box-shadow: 0 1px #949084; border-radius: 5px; color: var(--ink); background: #fffaf1;
 }
 .arcade-help kbd + kbd { margin-left: 10px; }
-.arcade-shelf { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space); }
+.arcade-shelf { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space); }
 .arcade-choice-vacuum { --cover: #221e39; }
 .arcade-choice-bumper { --cover: #0c393e; }
 .arcade-choice-urban { --cover: #352622; }
-.arcade-shelf .game-art { aspect-ratio: 2.28; }
+.arcade-choice-valley { --cover: #0c2322; }
+.arcade-shelf .arcade-art { position: relative; flex: none; width: 100%; aspect-ratio: 2.28; overflow: hidden; }
+.arcade-shelf .game-art { height: 100%; object-position: center 40%; }
+/* Frame the aircraft and river in the shallow cover without moving the label on focus. */
+.arcade-shelf .game-art-valley { scale: 2; transform-origin: 72% 16%; object-position: center 32%; }
+.arcade-status {
+  position: absolute; top: 12px; left: 0; padding: 5px 19px 5px 12px;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
+  background: var(--gold); color: var(--ink);
+  font-size: 12px; font-weight: 850; line-height: 1.2; letter-spacing: .055em; text-transform: uppercase;
+}
 .arcade-shelf .arcade-copy {
   position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: center;
   flex: 1; width: 100%; padding: 14px 5%; background: var(--ink);
 }
-.arcade-shelf .arcade-title { font-size: clamp(20px, 2vw, 27px); letter-spacing: -.025em; font-weight: 850; line-height: 1.15; }
+.arcade-shelf .arcade-title { font-size: clamp(18px, 1.85vw, 24px); letter-spacing: -.025em; font-weight: 850; line-height: 1.15; }
 .arcade-shelf .arcade-detail { font-size: 14px; font-weight: 500; color: #ced3dc; }
 .arcade-shelf .arcade-play {
   grid-area: 1 / 2 / 3; width: 40px; height: 40px; border: 2px solid; border-radius: 50%; padding-left: 3px;
@@ -160,20 +170,25 @@
   .arcade-home .arcade-choice-jumping .arcade-title { max-width: max(188px, 28vh); }
   .arcade-choice-jumping .arcade-detail { font-size: clamp(16px, 1.9vh, 18px); }
   .arcade-subheading { margin: max(20px, 3vh) 0 max(10px, 1.5vh); }
-  .arcade-shelf .game-art { height: clamp(128px, 18vh, 14vw); object-position: center 40%; }
+  .arcade-shelf .arcade-art { height: clamp(128px, 18vh, 14vw); }
   .arcade-shelf .arcade-copy { padding-block: 11px; }
   .arcade-promo { margin-top: max(20px, 3vh); padding-block: 12px; }
   .arcade-promo img { width: max(58px, 9vh); height: max(58px, 9vh); }
+}
+@media (min-width: 1001px) and (max-width: 1180px) {
+  .arcade-shelf .arcade-copy { column-gap: 6px; padding-inline: 4%; }
+  .arcade-shelf .arcade-detail { font-size: 13px; }
+  .arcade-shelf .arcade-play { width: 32px; height: 32px; }
+  .arcade-shelf .arcade-play svg { width: 14px; }
+  .arcade-status { font-size: 11px; }
 }
 @media (max-width: 1000px) {
   .arcade-home { padding-inline: 3.5vw; }
   .arcade-home .arcade-choice-jumping { min-height: min(304px, 35vw); }
   .arcade-choice-jumping .game-art { width: 66%; }
   .arcade-choice-jumping .arcade-copy { padding: 18px 3.5%; gap: 12px; }
-  .arcade-shelf .arcade-copy { gap: 4px; }
-  .arcade-shelf .arcade-detail { font-size: 12px; }
-  .arcade-shelf .arcade-play { width: 32px; height: 32px; }
-  .arcade-shelf .arcade-play svg { width: 14px; }
+  .arcade-shelf { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .arcade-shelf .arcade-title { font-size: 24px; }
   .arcade-footer { justify-content: center; text-align: center; gap: 6px; }
   .arcade-footer nav { justify-content: center; }
   .arcade-version { flex-basis: 100%; }
@@ -213,10 +228,7 @@
   .arcade-keyboard-note { display: block; padding-left: 8px; border-left: 1px solid #18233540; }
   .arcade-bindings { display: none; }
   .arcade-shelf { grid-template-columns: 1fr; gap: 20px; }
-  .arcade-shelf .arcade-title { font-size: 24px; }
   .arcade-shelf .arcade-copy { padding-block: 12px; }
-  .arcade-shelf .arcade-detail { font-size: 14px; }
-  .arcade-shelf .arcade-play { width: 40px; height: 40px; }
   .arcade-promo { flex-direction: column; text-align: center; gap: 8px; margin-top: 28px; padding: 20px 0 16px; }
   .arcade-promo h2 { font-size: 22px; }
   .arcade-promo p { max-width: 40ch; margin: 8px auto 0; text-wrap: balance; }

@@ -13,6 +13,7 @@
 .game-entry.entry-urban { --accent: #ffbb63; --night: #141914; }
 .game-entry.entry-bumper { --accent: #ffd058; --night: #062232; }
 .game-entry.entry-jumping { --accent: #a9ef82; --night: #11171d; }
+.game-entry.entry-valley { --accent: #ffc361; --night: #0c2322; }
 .game-cover {
   position: fixed; inset: 0 0 0 17%; z-index: -1; pointer-events: none;
   mask-image: linear-gradient(90deg, transparent, #0002 24%, #0005 36%, #000e 55%, black 68%);

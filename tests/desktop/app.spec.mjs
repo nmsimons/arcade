@@ -57,6 +57,15 @@ test('installed assets, deep routes, file saves, and fullscreen work without a s
     await expect(page.getByRole('heading', { name: 'Play offline on your computer', exact: true })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Quit arcade', exact: true })).toBeVisible()
     await page.screenshot({ path: info.outputPath('desktop-menu.png') })
+    const valley = page.getByRole('button', { name: 'Chopper Valley', exact: true })
+    await expect(valley).toHaveAccessibleDescription(/Work in progress/i)
+    await valley.click()
+    const training = page.getByRole('link', { name: 'Training', exact: true })
+    await expect(training).toBeVisible(gameStartup)
+    await page.reload()
+    await expect(training).toBeVisible(gameStartup)
+    await page.getByRole('button', { name: 'Back to arcade' }).click()
+    await expect(valley).toBeVisible()
     const catalog = await page.evaluate(async () => {
       const response = await fetch('/levels/jumping/index.json')
       return { status: response.status, value: await response.json() }

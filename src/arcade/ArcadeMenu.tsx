@@ -31,7 +31,7 @@ export function ArcadeMenu({ selectedIndex, onSelection, onPlay }: {
   const [featured, ...games] = HOME_GAMES
   const gameButton = (game: typeof HOME_GAMES[number], index: number) => (
     <button key={game.id} data-menu-id={game.id} data-initial-focus={selectedIndex === index || undefined}
-      aria-label={game.label} aria-describedby={`${game.id}-description`}
+      aria-label={game.label} aria-describedby={`${game.id}-description` + ('status' in game ? ` ${game.id}-status` : '')}
       onFocus={() => onSelection(index)} onClick={() => onPlay(game.path)}
       onPointerMove={event => {
         // Only movement, not entering a tile as the menu scrolls, takes focus.
@@ -41,9 +41,12 @@ export function ArcadeMenu({ selectedIndex, onSelection, onPlay }: {
         event.currentTarget.focus({ preventScroll: true })
       }}
       className={`arcade-choice arcade-choice-${game.theme}`}>
-      <img className={`game-art game-art-${game.theme}`} alt="" aria-hidden="true"
-        src={`${base}covers${game.path}.webp`} fetchPriority={index === 0 ? 'high' : 'auto'}
-        onError={event => { event.currentTarget.hidden = true }} />
+      <span className="arcade-art">
+        <img className={`game-art game-art-${game.theme}`} alt="" aria-hidden="true"
+          src={`${base}covers${game.path}.webp`} fetchPriority={index === 0 ? 'high' : 'auto'}
+          onError={event => { event.currentTarget.hidden = true }} />
+        {'status' in game && <span className="arcade-status" id={`${game.id}-status`}>{game.status}</span>}
+      </span>
       <span className="arcade-copy">
         {game.id === 'jumping' && <span className="arcade-featured"><Star size={17} fill="currentColor" /> Featured game</span>}
         <span className="arcade-title">{game.id === 'jumping' ? <LabLogo decorative /> : game.label}</span>
@@ -73,7 +76,7 @@ export function ArcadeMenu({ selectedIndex, onSelection, onPlay }: {
             </div>
           </div>
         </div>
-        <div className="arcade-shelf">{games.map((game, index) => gameButton(game, index + 1))}</div>
+        <div className="arcade-shelf" data-menu-grid="rows">{games.map((game, index) => gameButton(game, index + 1))}</div>
       </main>
       <PiggyBanks />
       <footer className="arcade-footer">

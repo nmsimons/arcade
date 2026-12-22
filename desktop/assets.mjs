@@ -2,7 +2,7 @@ import { existsSync, realpathSync, statSync } from 'node:fs'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 
 export const APP_URL = 'arcade://game/'
-const routes = /^\/(?:hard-vacuum|final-approach|no-exit|urban-fire|bumper-ball|sling-load|hello-world|lab|games)(?:\/|$)/
+const routes = /^\/(?:hard-vacuum|final-approach|no-exit|urban-fire|bumper-ball|sling-load|hello-world|chopper-valley|lab|games)(?:\/|$)/
 const labLevelRoute = /^\/lab\/(?:levels|builder)\/(?:built-in|local)\/[^/]+\.json\/?$/i
 export function isAppUrl(value) {
   try { const url = new URL(value); return url.protocol === 'arcade:' && url.host === 'game' && !url.username && !url.password }

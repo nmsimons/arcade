@@ -1,8 +1,8 @@
 import { test, expect } from './helpers/test.mjs'
 
-const titles = ['L.A.B. Experiments', 'Hard Vacuum', 'Bumper Ball', 'Urban Fire']
+const titles = ['L.A.B. Experiments', 'Hard Vacuum', 'Bumper Ball', 'Urban Fire', 'Chopper Valley']
 
-for (const width of [320, 390, 768, 1280]) {
+for (const width of [320, 390, 768, 1024, 1280]) {
   test(`homepage presentation and account controls at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 })
     const errors = []
@@ -13,8 +13,12 @@ for (const width of [320, 390, 768, 1280]) {
     expect(await page.evaluate(async () => (await document.fonts.load('850 24px Archivo')).length)).toBeGreaterThan(0)
     expect(await page.locator('.arcade-logo').evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true)
     await expect(page.locator('.arcade-choice')).toHaveCount(titles.length)
-    await expect(page.getByText(/Chopper Valley|Dish Jam/i)).toHaveCount(0)
-    await expect(page.locator('[data-menu-id="dishJam"], a[href*="dish-jam"], a[href*="chopper-valley"]')).toHaveCount(0)
+    const valley = page.getByRole('button', { name: 'Chopper Valley', exact: true })
+    await expect(valley.getByText('Work in progress', { exact: true })).toBeVisible()
+    await expect(valley).toHaveAccessibleDescription(/Helicopter rescues.*Work in progress/i)
+    await expect(page.getByText('Work in progress', { exact: true })).toHaveCount(1)
+    await expect(page.getByText(/Dish Jam/i)).toHaveCount(0)
+    await expect(page.locator('[data-menu-id="dishJam"], a[href*="dish-jam"]')).toHaveCount(0)
     const version = page.locator('.arcade-footer .arcade-version')
     await expect(version).toBeVisible()
     await expect(version).toHaveText(/^v\d+\.\d+\.\d+(-preview)?$/)
@@ -50,6 +54,13 @@ for (const width of [320, 390, 768, 1280]) {
       const card = page.getByRole('button', { name, exact: true })
       await expect(card).toBeFocused()
       await expect(card).toBeInViewport()
+    }
+    if (width === 768) {
+      // In the two-column layout, vertical navigation stays in the same column.
+      await page.keyboard.press('ArrowUp')
+      await expect(page.getByRole('button', { name: 'Bumper Ball', exact: true })).toBeFocused()
+      await page.keyboard.press('ArrowDown')
+      await expect(valley).toBeFocused()
     }
     for (const name of ['Visit piggybanksonline.com', 'Downloads', 'Privacy policy', 'Terms of service']) {
       await page.keyboard.press('Tab')

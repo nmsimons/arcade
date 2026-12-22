@@ -1,7 +1,7 @@
 import { test, expect } from './helpers/test.mjs'
 import { setup, tap } from './helpers/controller.mjs'
 
-const titles = ['L.A.B. Experiments', 'Hard Vacuum', 'Bumper Ball', 'Urban Fire']
+const titles = ['L.A.B. Experiments', 'Hard Vacuum', 'Bumper Ball', 'Urban Fire', 'Chopper Valley']
 const paint = button => button.evaluate(element => {
   const style = getComputedStyle(element)
   return { font: style.fontFamily, fill: style.backgroundColor, outline: style.outlineColor, width: style.outlineWidth }
@@ -77,8 +77,8 @@ test('arcade entries have distinct materials, decorative covers and one clear ke
   expect(featureBox.width).toBeGreaterThan(2 * (await cards[1].boundingBox()).width)
   const fills = await Promise.all(cards.map(async card => (await paint(card)).fill))
   expect(new Set(fills).size).toBe(titles.length)
-  expect(scripts.filter(url => /Game-[^/]+\.js/.test(url))).toEqual([])
-  for (const [key, target] of [['ArrowRight', cards[1]], ['ArrowDown', cards[2]], ['Tab', cards[3]], ['Tab', piggyBanks], ['Tab', downloads], ['Tab', privacy], ['Tab', terms], ['Tab', signIn], ['Tab', cards[0]], ['End', terms], ['Home', signIn], ['Tab', cards[0]]]) {
+  expect(scripts.filter(url => /(?:Game|Dispatch)-[^/]+\.js/.test(url))).toEqual([])
+  for (const [key, target] of [['ArrowRight', cards[1]], ['ArrowDown', cards[2]], ['Tab', cards[3]], ['Tab', cards[4]], ['Tab', piggyBanks], ['Tab', downloads], ['Tab', privacy], ['Tab', terms], ['Tab', signIn], ['Tab', cards[0]], ['End', terms], ['Home', signIn], ['Tab', cards[0]]]) {
     await page.keyboard.press(key)
     await expect(target).toBeFocused()
     await expect(target).toHaveCSS('outline-width', '3px')
@@ -91,6 +91,24 @@ test('arcade entries have distinct materials, decorative covers and one clear ke
   await expect(page.getByRole('button', { name: 'Deploy', exact: true })).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(cards[3]).toBeFocused()
+})
+
+test('the controller opens Chopper Valley at the title and returns to its work-in-progress card', async ({ page }) => {
+  await setup(page, undefined, 'standard', '/')
+  const card = page.getByRole('button', { name: 'Chopper Valley', exact: true })
+  await tap(page, 13)
+  for (let i = 0; i < 3; i++) await tap(page, 15)
+  await expect(card).toBeFocused()
+  const download = page.waitForResponse(/\/assets\/Dispatch-[^/]+\.js$/)
+  await tap(page, 0)
+  await (await download).finished()
+  await page.clock.runFor(700)
+  await expect(page).toHaveURL(/\/chopper-valley$/)
+  await expect(page.getByRole('link', { name: 'Start day 1' })).toBeFocused()
+  await expect(page.getByRole('link', { name: 'Training' })).toBeVisible()
+  await tap(page, 1)
+  await expect(card).toBeFocused()
+  expect(await page.evaluate(() => localStorage.getItem('chopper-valley:blackwood:day:1'))).toBeNull()
 })
 
 test('controller selection, themed pause, connection hints and return focus work across the arcade', async ({ page }) => {
@@ -202,8 +220,15 @@ test('illustrated covers stay still, scale without reloading, and never start au
 test('a failed decorative preview never blocks the selector or game', async ({ page }) => {
   const errors = []; page.on('pageerror', error => errors.push(error.message))
   await page.route('**/covers/urban-fire.webp', route => route.abort('failed'))
+  await page.route('**/covers/chopper-valley.webp', route => route.abort('failed'))
   await page.goto('/')
   await expect(page.locator('.game-art-urban')).toHaveAttribute('hidden', '')
+  await expect(page.locator('.game-art-valley')).toHaveAttribute('hidden', '')
+  const valley = page.getByRole('button', { name: 'Chopper Valley', exact: true })
+  await valley.getByText('Work in progress').click()
+  await expect(page.getByRole('link', { name: 'Training' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(valley).toBeFocused()
   await page.getByRole('button', { name: 'Urban Fire', exact: true }).focus(); await page.keyboard.press('Enter')
   await expect(page.getByRole('button', { name: 'Deploy', exact: true })).toBeFocused()
   await page.keyboard.press('Enter')
@@ -245,6 +270,7 @@ for (const [path, chunk, title, viewport = { width: 1280, height: 800 }] of [
   ['hard-vacuum', 'HardVacuumGame', 'Hard Vacuum'],
   ['bumper-ball', 'KickballGame', 'Bumper Ball'],
   ['urban-fire', 'UrbanFireGame', 'Urban Fire'],
+  ['chopper-valley', 'Dispatch', 'Chopper Valley'],
   ['lab', 'UntitledJumpingGame', 'L.A.B. Experiments'],
   ['lab/levels/built-in/07.json', 'UntitledJumpingGame', 'L.A.B. Experiments', { width: 360, height: 640 }],
   ['lab/levels/built-in/07.json', 'UntitledJumpingGame', 'L.A.B. Experiments', { width: 620, height: 360 }],

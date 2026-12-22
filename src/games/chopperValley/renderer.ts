@@ -636,11 +636,13 @@ void main(){
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
       return { texture, width: 0, height: 0 }
     }
+    // Both views of a doorway can contain faded scenery. Keep the first
+    // view intact while resolving foreground objects in the second.
     const scene = snapshot()
-    let yard: ReturnType<typeof snapshot> | undefined
+    let background: ReturnType<typeof snapshot> | undefined
     return {
-      capture(keepYard = false) {
-        const target = keepYard ? (yard ??= snapshot()) : scene
+      capture(foreground = false) {
+        const target = foreground ? (background ??= snapshot()) : scene
         gl.activeTexture(gl.TEXTURE5)
         gl.bindTexture(gl.TEXTURE_2D, target.texture)
         if (target.width !== gl.drawingBufferWidth || target.height !== gl.drawingBufferHeight) {
@@ -650,10 +652,10 @@ void main(){
         }
         gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, target.width, target.height)
       },
-      mix(amount: number, restoreYard = false) {
+      mix(amount: number) {
         gl.useProgram(program)
         gl.activeTexture(gl.TEXTURE5)
-        gl.bindTexture(gl.TEXTURE_2D, restoreYard ? yard!.texture : scene.texture)
+        gl.bindTexture(gl.TEXTURE_2D, scene.texture)
         gl.uniform1f(opacity, amount)
         gl.disable(gl.DEPTH_TEST)
         gl.drawArrays(gl.TRIANGLES, 0, 3)
@@ -661,7 +663,7 @@ void main(){
       },
       dispose() {
         gl.deleteTexture(scene.texture)
-        if (yard) gl.deleteTexture(yard.texture)
+        if (background) gl.deleteTexture(background.texture)
         gl.deleteProgram(program)
       },
     }
@@ -780,7 +782,7 @@ void main(){
       dy: (bottom - top) / 2,
       dz: (hi - lo) / 2,
       detail,
-      parts: staticParts(m.data, m.parts, undefined, start),
+      parts: staticParts(m, start),
       start,
       end: offset / 5,
     }
@@ -808,7 +810,9 @@ void main(){
     patches.get(key)!.push(t)
   }
   const stride = 6 // root xyz, scale, bank cover, foreground selection
-  const deferred: { buffer: WebGLBuffer; first: number; count: number; opacity: number; tree?: Tree }[] = []
+  type FadedRange = { buffer: WebGLBuffer; first: number; count: number; opacity: number }
+  const deferred: (FadedRange & { tree?: Tree })[] = []
+  const overlays: (FadedRange & { weight: number })[] = []
   const candidates: Tree[] = []
   const groups = species.map(() => ({ length: 0, shadows: 0, close: 0, data: new Float32Array(256 * stride) }))
   function gather(f: Flight, v: View, x: number, y: number, radius: number, closeX: number, closeY: number, ridge: number) {
@@ -973,18 +977,22 @@ void main(){
   // Set aside only the fading objects in the colour pass. Their shadows
   // and every opaque surface, including bystanders, keep normal depth.
   let bound: WebGLBuffer
-  function drawBatch(first: number, count: number, parts: Part[], separate: boolean, hold?: object | true) {
+  function drawBatch(first: number, count: number, parts: Part[], separate: boolean) {
     const end = first + count
-    if (separate || hold) {
+    if (separate) {
       for (const part of parts) {
         if (part.first >= end) break
         if (part.end <= first) continue
-        const opacity = fades.opacity.get(part.key) ?? (hold === true || hold === part.key ? 1 : undefined)
+        const own = fades.opacity.get(part.key)
+        const facade = part.facade && fades.opacity.get(part.facade)
+        const opacity = facade ?? own
         if (opacity === undefined) continue
         if (part.first > first) gl.drawArrays(gl.TRIANGLES, first, part.first - first)
         const from = Math.max(first, part.first)
         first = Math.min(end, part.end)
-        deferred.push({ buffer: bound, first: from, count: first - from, opacity })
+        const range = { buffer: bound, first: from, count: first - from, opacity }
+        if (own !== undefined && own < opacity) overlays.push({ ...range, weight: own / opacity })
+        else deferred.push(range)
       }
     }
     if (first < end) gl.drawArrays(gl.TRIANGLES, first, end - first)
@@ -996,12 +1004,12 @@ void main(){
     gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 20, 12)
     gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 20, 16)
   }
-  function drawForeground(keepYard: boolean) {
+  function drawForeground() {
     // Mix every layer against the same clear view. A passenger remains
     // visible through the glass, but multiple panels never stack opacity.
     // Normal depth writes preserve the obstruction for the next query.
     blend ??= sceneBlend()
-    blend.capture(keepYard)
+    blend.capture(true)
     gl.useProgram(valley.program)
     gl.uniform1i(behindObject, 5)
     for (const { buffer, first, count, opacity, tree } of deferred) {
@@ -1010,6 +1018,28 @@ void main(){
       gl.uniform1f(foregroundFade, 1 - opacity)
       gl.drawArrays(gl.TRIANGLES, first, count)
       if (tree) gl.vertexAttrib4f(3, 0, 0, 0, 0)
+    }
+    // An awning can clear the door faster than the facade clears the
+    // pilot. Show the remaining wall through it instead of punching a
+    // hole straight to the yard. Resolve just its nearest face, then
+    // mix two surfaces with the same total building opacity.
+    if (overlays.length) {
+      gl.colorMask(false, false, false, false)
+      for (const { buffer, first, count } of overlays) {
+        if (bound !== buffer) bind(buffer)
+        gl.drawArrays(gl.TRIANGLES, first, count)
+      }
+      gl.colorMask(true, true, true, true)
+      gl.depthFunc(gl.EQUAL)
+      gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA)
+      for (const { buffer, first, count, opacity, weight } of overlays) {
+        if (bound !== buffer) bind(buffer)
+        gl.uniform1f(foregroundFade, 1 - opacity)
+        gl.blendColor(0, 0, 0, weight)
+        gl.drawArrays(gl.TRIANGLES, first, count)
+      }
+      gl.depthFunc(gl.LEQUAL)
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
     }
     gl.uniform1f(foregroundFade, 0)
     bind(actor)
@@ -1028,21 +1058,22 @@ void main(){
           horizon[2] * (1-dusk) + .225*dusk + .012*evening, 1)
       }
       const mode = v.firstPerson || f.crash ? '' : f.pilot.mode
-      const tracked = mode ? subject(f) : ''
-      visibility(f, tracked)
       const interior = v.firstPerson || !f.rooms?.showing ? 1 : f.rooms.interior
       const crossing = interior < 1
       const enclosed = f.rooms?.showing ? f.rooms.enclosed : 0
       const indoors = enclosed === 1
+      const tracked = mode && !indoors ? subject(f) : ''
+      visibility(f, tracked)
       const threshold = crossing || (enclosed > 0 && !indoors && !f.rooms?.showing?.landing)
       const visible = tiles.visible(v, f.rooms?.showing, f.rooms?.openings)
       const lampsOn = dusk > lightLevel
       const cue = goal && paintGoal(goal, v, f.time)
-      const actors = (onlyRoom: boolean) => helicopter(f, wind, v, stream, gl.drawingBufferWidth / v.w, lampsOn, onlyRoom, cue)
+      const actors = (onlyRoom: boolean, view = v) =>
+        helicopter(f, wind, view, stream, gl.drawingBufferWidth / v.w, lampsOn, onlyRoom, cue)
       let live = actors(indoors)
       // A parked aircraft is part of the roof reveal. Keep the walker,
       // their gear and their shadows on the occupied floor throughout.
-      const rooftop = !crossing && f.grounded && f.rooms?.showing?.onRoof(f.x, f.y, f.z)
+      const onRoof = f.grounded && f.rooms?.showing?.onRoof(f.x, f.y, f.z)
       gl.bindBuffer(gl.ARRAY_BUFFER, actor)
       gl.bufferData(gl.ARRAY_BUFFER, live, gl.STREAM_DRAW)
       const lens = inverseFocal(v)
@@ -1064,9 +1095,9 @@ void main(){
       const closeX = Math.round((px - sunX * pz) / closeStep) * closeStep
       const closeY = Math.round((py - sunY * pz) / closeStep) * closeStep
       const landing = f.rooms?.showing?.landing
-      const fading = !f.rooms?.showing || crossing
       deferred.length = 0
-      const scan = blockers.begin(f, v, stream, fading ? tracked : '', hidden)
+      overlays.length = 0
+      const scan = blockers.begin(f, v, stream, tracked, hidden)
       blockers.clip(cliffs)
       if (scan) {
         blockers.scan(terrainParts, f.parking.mask)
@@ -1079,12 +1110,12 @@ void main(){
           blockers.moving(part, live)
         }
       }
-      if (!fading) fades.reset()
       if (!indoors) gather(f, v, x, y, r, closeX, closeY, backdrop)
       const sweep = blockers.finish()
       if (cliffs.length && blockers.covered.size) clearOverhangs(blockers.covered, blockers.near)
       fades.update(blockers.covered, blockers.near, sweep)
       if (!indoors) uploadGroves()
+      const deferredTrees = deferred.length
       const density = v.zoom * gl.drawingBufferWidth / v.w
       const strength = reduced ? 0 : ease((density - 8) / 6)
       // Keep the target through zoom changes. Reduced quality lasts until
@@ -1107,21 +1138,26 @@ void main(){
       const near = low ? Math.min(flightNear, lens * 0.35) : flightNear
       const scale = v.firstPerson ? 0.075 : lens * near + v.overhead / 1550
       const omitted = fades.opacity.size ? terrainParts.filter(part => fades.opacity.has(part.key)) : []
-      // Only during a doorway crossing, composite a view of the room
-      // over the valley. Keep the walls, people and stairs fully opaque.
-      const passes = landing ? targets.concat(targets) : threshold ? targets.concat(null) : targets
+      // The street needs the roof's shadow right up to the sill. Blend
+      // two complete views there, just as on the stairs. Once the roof
+      // is gone, draining the yard to the backdrop only needs colour.
+      const passes = landing || crossing ? targets.concat(targets) : threshold ? targets.concat(null) : targets
       for (const [index, target] of passes.entries()) {
-        const roomOnly = indoors || (threshold && index === targets.length)
-        if (threshold && roomOnly) {
-          live = actors(true)
+        const firstView = index < targets.length
+        const street = crossing && firstView
+        const rooftop = onRoof && !street
+        const roomOnly = indoors || (threshold && !crossing && !firstView)
+        if (threshold && index === targets.length) {
+          deferred.length = deferredTrees
+          overlays.length = 0
+          live = actors(roomOnly, { ...v, cutaway: true })
           gl.bindBuffer(gl.ARRAY_BUFFER, actor)
           gl.bufferData(gl.ARRAY_BUFFER, live, gl.STREAM_DRAW)
         }
         const opaque = stream.solidLength
-        const upstairs = !!landing && index < targets.length
+        const upstairs = !!landing && firstView
         const depth = target !== null
         const separate = !depth && !roomOnly && fades.opacity.size > 0
-        const street = crossing && !depth && !roomOnly && tiles.exterior
         const close = depth && target === actorMap
         const pass = depth ? shadow : valley
         const lightX = close ? closeX : x, lightY = close ? closeY : y
@@ -1130,9 +1166,7 @@ void main(){
         gl.bindFramebuffer(gl.FRAMEBUFFER, target?.frame ?? null)
         gl.viewport(0, 0, target?.size ?? gl.drawingBufferWidth, target?.size ?? gl.drawingBufferHeight)
         if (roomOnly && !depth) gl.clearColor(...roomBackdrop, 1)
-        // Keep the yard under the room for the first step over the sill.
-        // Only once inside do we dissolve the yard into the room backdrop.
-        gl.clear(gl.DEPTH_BUFFER_BIT | (depth || (crossing && roomOnly) ? 0 : gl.COLOR_BUFFER_BIT))
+        gl.clear(gl.DEPTH_BUFFER_BIT | (depth ? 0 : gl.COLOR_BUFFER_BIT))
         if (roomOnly && !depth) gl.clearColor(...horizon, 1)
         gl.uniform2f(pass.lightCenter, lightX, lightY)
         if (night) {
@@ -1156,7 +1190,7 @@ void main(){
             gl.useProgram(pass.program)
           }
           gl.uniform1i(closeSampler, actorMap ? 4 : 1)
-          if (litRoom) gl.uniform4fv(litRoom, roomLight(crossing && !roomOnly ? undefined : f.rooms?.showing?.lot))
+          if (litRoom) gl.uniform4fv(litRoom, roomLight(street ? undefined : f.rooms?.showing?.lot))
           const beams = roomOnly ? 0 : lightRig.update(f,v)
           gl.uniform1i(lightCount,beams)
           if (beams) {
@@ -1182,7 +1216,7 @@ void main(){
         }
         for (const t of visible) {
           if (roomOnly && t.landing === undefined) continue
-          if (crossing && !depth && !roomOnly && t.landing !== undefined) continue
+          if (street && t.landing !== undefined) continue
           if (t.landing !== undefined && t.landing !== upstairs) continue
           // The horizon can extend kilometres past the shadow footprint.
           if (depth && (t.left - sunX * t.hi > lightX + radius + 1 || t.right - sunX * t.lo < lightX - radius - 1 ||
@@ -1190,10 +1224,10 @@ void main(){
           bind(t.buffer)
           drawBatch(t.first ?? 0, t.count, t.parts, separate)
         }
-        if (street) {
-          const { buffer, first, count, parts } = street
+        if (street && tiles.exterior) {
+          const { buffer, first, count, parts } = tiles.exterior
           bind(buffer)
-          drawBatch(first, count, parts, separate, true)
+          drawBatch(first, count, parts, separate)
         }
         if (!roomOnly) {
           bind(terrain)
@@ -1311,24 +1345,18 @@ void main(){
           // Keep the pilot in the sun pass without drawing the inside of the helmet.
           gl.drawArrays(gl.TRIANGLES, startSolid / 5, (stream.bodyStart - startSolid) / 5)
           gl.drawArrays(gl.TRIANGLES, stream.pilotEnd / 5, (endSolid - stream.pilotEnd) / 5)
-        } else drawBatch(startSolid / 5, (endSolid - startSolid) / 5, stream.parts, separate,
-          street ? f.rooms?.showing?.lot : undefined)
+        } else drawBatch(startSolid / 5, (endSolid - startSolid) / 5, stream.parts, separate)
         if (!depth && !rooftop && live.length > opaque) {
           gl.depthMask(false)
           gl.drawArrays(gl.TRIANGLES, opaque / 5, (live.length - opaque) / 5)
           gl.depthMask(true)
         }
-        if (street || (separate && deferred.length)) drawForeground(!!street)
-        if (!depth && tracked && !roomOnly && !upstairs) testSubject(tracked, f.time, v)
+        if (separate && (deferred.length || overlays.length)) drawForeground()
+        if (!depth && tracked && !roomOnly && firstView) testSubject(tracked, f.time, v)
         if (!depth && (landing || threshold)) {
           blend ??= sceneBlend()
-          if (upstairs || (threshold && !roomOnly)) {
-            blend.capture()
-            // Put the cutaway on the same yard as the street view.
-            // Otherwise everything above the low walls, including the
-            // top of the door, stays opaque until the last frame.
-            if (street) blend.mix(1, true)
-          } else blend.mix(landing ? landing.opacity : 1 - (crossing ? interior : enclosed))
+          if (firstView) blend.capture()
+          else blend.mix(landing ? landing.opacity : 1 - (crossing ? interior : enclosed))
         }
         gl.disable(gl.BLEND)
       }

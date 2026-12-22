@@ -62,6 +62,85 @@ test('walk through the chalet, climb to a bedroom and let the crew enter indepen
   await expect(page.locator('#inside')).toHaveText('Interior')
 })
 
+test('the hospital doorway blends the roof and room shadows without a flash at the sill', async ({ page }) => {
+  await page.route('**/threshold-review', route =>
+    route.fulfill({ contentType: 'text/html', body: '<canvas width="451" height="271"></canvas>' }))
+  await page.goto('/threshold-review')
+  const result = await page.evaluate(async () => {
+    const { createRenderer } = await import('/src/games/chopperValley/renderer.ts')
+    const { initialFlight } = await import('/src/games/chopperValley/flight.ts')
+    const { stand } = await import('/src/games/chopperValley/footwork.ts')
+    const { framing } = await import('/src/games/chopperValley/view.ts')
+    const { survey, grove, tileSize } = await import('/src/games/chopperValley/wattle/survey.ts')
+    const { tile } = await import('/src/games/chopperValley/wattle/scenery.ts')
+    const { rooms } = await import('/src/games/chopperValley/wattle/rooms.ts')
+    const { lots } = await import('/src/games/chopperValley/wattle/plan.ts')
+    const { walkAt } = await import('/src/games/chopperValley/buildings/walking.ts')
+    const { worldPoint, worldVector } = await import('/src/games/chopperValley/buildings/axes.ts')
+    const gl = document.querySelector('canvas').getContext('webgl2', { alpha: false, antialias: true })
+    const region = { ...survey, tileSize, tile, rooms, grove }
+    const renderer = createRenderer(gl, region)
+    const lot = lots.find(l => l.id === 'hospital')
+    const d = walkAt(lot)(0).floor.doors.find(d => d.outside && d.y > 0)
+    const dir = worldVector(lot, 0, 1)
+    const f = initialFlight(region), p = f.pilot
+    function position(distance, dt = 0) {
+      Object.assign(p, worldPoint(lot, d.x, d.y + distance), {
+        mode: 'walking', focus: 1, yaw: Math.atan2(-dir.y, -dir.x), z: lot.z,
+      })
+      stand(p)
+      f.rooms.update(f, dt)
+    }
+    position(.002, .3)
+    const view = framing(f, 0, 902, 542, false, false, Math.atan2(dir.x, dir.y) + Math.PI + .2)
+    function sample() {
+      renderer.draw(f, view)
+      const pixels = new Uint8Array(451 * 271 * 4)
+      gl.readPixels(0, 0, 451, 271, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+      return pixels
+    }
+    // Settle the foreground fade, then freeze the camera and clock.
+    for (const delta of [.05, .1, .35, .1]) {
+      f.time += delta
+      sample()
+      await new Promise(requestAnimationFrame)
+    }
+    const outside = sample()
+    position(-.002)
+    const inside = sample()
+    position(-.275)
+    const weight = f.rooms.interior
+    const mixed = sample()
+    f.rooms.interior = 0
+    const street = sample()
+    f.rooms.interior = 1
+    const room = sample()
+    // Re-enter this same frame after the exterior has been completely
+    // absent. The roof must already be faded on the first frame back.
+    f.rooms.enclosed = 1
+    sample()
+    f.rooms.enclosed = 0
+    f.rooms.interior = weight
+    const exiting = sample()
+    let step = 0, change = 0, error = 0, reversal = 0
+    for (let i = 0; i < mixed.length; i++) {
+      step += Math.abs(outside[i] - inside[i])
+      change += Math.abs(street[i] - room[i])
+      error += Math.abs(mixed[i] - street[i] * (1 - weight) - room[i] * weight)
+      reversal += Math.abs(mixed[i] - exiting[i])
+    }
+    renderer.dispose()
+    return { weight, step: step / mixed.length, change: change / mixed.length,
+      error: error / mixed.length, reversal: reversal / mixed.length, glError: gl.getError() }
+  })
+  expect(result.glError).toBe(0)
+  expect(result.step).toBeLessThan(1)
+  expect(result.weight).toBeCloseTo(.5)
+  expect(result.change).toBeGreaterThan(10)
+  expect(result.error).toBeLessThan(1)
+  expect(result.reversal).toBeLessThan(1)
+})
+
 test('Wattle stairs blend the two lit floors once, including after a resize', async ({ page }) => {
   await page.route('**/stairs-review', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<canvas width="451" height="271"></canvas>' }),

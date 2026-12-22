@@ -1,13 +1,26 @@
 import type { Flight } from './flight.ts'
-import type { LiveMesh } from './geometry.ts'
+import type { LiveMesh, OverhangSide } from './geometry.ts'
 import type { View } from './view.ts'
-import type { Tree } from './region.ts'
+import type { Tile, Tree } from './region.ts'
+import { doorOpeningRate } from './buildings/inventory.ts'
 import { ease } from './gait.ts'
 import { flightNear, inverseFocal, visibleRay } from './visibility.ts'
 
 // Vertex indices, like drawArrays. A model can have parts in different
 // buffers (for example, a parked body and its animated doors).
-export type Part = { key: object; mask: number; first: number; end: number }
+export type Part = { key: object; mask: number; first: number; end: number; facade?: object }
+
+// A door opening or shutting swaps the whole mesh. Keep a stable fade
+// for each side of this address across both meshes and streamed tiles.
+const covers = new WeakMap<object, Record<OverhangSide, object>>()
+export function overhangPart(facade: object, side: OverhangSide, from: number, to: number): Part {
+  let keys = covers.get(facade)
+  if (!keys) {
+    keys = { front: {}, rear: {} }
+    covers.set(facade, keys)
+  }
+  return { key: keys[side], facade, first: from / 5, end: to / 5, mask: 0 }
+}
 
 type Ray = { x: number; y: number; z: number; dx: number; dy: number; dz: number; limit: number }
 
@@ -43,14 +56,22 @@ function hit(r: Ray, data: Float32Array | number[], stride: number, first: numbe
 
 // Keep positions only for the authored objects, never a copy of the
 // terrain or an entire streamed tile. A facade owns all its submeshes.
-export function staticParts(data: number[], parts: Part[] = [], facades?: Map<object, [number, number]>, offset = 0) {
+export function staticParts({ data, parts = [], facades, overhangs }: Tile, offset = 0) {
   const sorted: Part[] = []
-  facades?.forEach(([first, end], key) => sorted.push({ first, end, key, mask: 0 }))
+  facades?.forEach(([first, end], key) => {
+    for (const { from, to, side } of overhangs ?? []) {
+      if (from < first * 5 || to > end * 5) continue
+      if (first < from / 5) sorted.push({ first, end: from / 5, key, mask: 0 })
+      sorted.push(overhangPart(key, side, from, to))
+      first = to / 5
+    }
+    if (first < end) sorted.push({ first, end, key, mask: 0 })
+  })
   sorted.push(...parts)
   sorted.sort((a, b) => a.first - b.first || b.end - a.end)
   const result = []
   let last = 0
-  for (const { first, end, key, mask } of sorted) {
+  for (const { first, end, key, mask, facade } of sorted) {
     if (first < last || end <= first || end * 5 > data.length) continue
     last = end
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity
@@ -65,7 +86,7 @@ export function staticParts(data: number[], parts: Part[] = [], facades?: Map<ob
       z1 = Math.max(z1, z)
     }
     result.push({
-      first: first + offset, end: end + offset, key, mask, xyz,
+      first: first + offset, end: end + offset, key, mask, facade, xyz,
       cliff: data[first * 5 + 4] === 14,
       x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (z0 + z1) / 2,
       radius: Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2,
@@ -93,9 +114,16 @@ export function foreground() {
   const samples = new Map<object, number>()
   const rays: Ray[] = []
   let previous: Flight | undefined, time = 0, speed = 0, hidden = false, tracked = ''
+  let cutaway: object | undefined, returning: object | undefined
   function begin(f: Flight, v: View, stream: LiveMesh, mode: string, obscured: boolean) {
     const last = previous === f && mode === tracked ? rays[0] : undefined
     const dt = f.time - time
+    const driving = mode === 'driving', walking = mode === 'walking'
+    const canopy = walking && f.rooms?.canopy
+    const opening = canopy ? near.get(canopy.part.key) ?? 0 : 0
+    const lot = f.rooms?.showing?.lot
+    returning = previous === f && lot === cutaway && f.rooms?.interior !== 1 ? lot : undefined
+    cutaway = f.rooms?.interior === 1 ? lot : undefined
     previous = f
     tracked = mode
     time = f.time
@@ -117,15 +145,16 @@ export function foreground() {
       return { x, y, z, dx: dx / norm, dy: dy / norm, dz: dz / norm, limit: visibleRay(w, near) * norm / lens }
     }
     const aim = (x: number, y: number, z: number) => rays.push(sightline(x, y, z))
-    const driving = mode === 'driving', walking = mode === 'walking'
     // An awning can hide the opening while the walking pilot is still
     // fully visible. Test only the canopy over the active entrance.
-    const canopy = walking && f.rooms?.canopy
     if (canopy) {
       const { part, target, data, amount } = canopy
       if (hit(sightline(...target), data, 5, part.first, part.end)) {
         covered.add(part.key)
-        near.set(part.key, amount)
+        // Follow a swinging door. When panning over an already open
+        // door, ease in at the same rate from the last visible frame.
+        const phase = last ? opening + Math.max(0, dt) * doorOpeningRate : 1
+        near.set(part.key, Math.min(phase, amount))
       }
     }
     if (!walking) {
@@ -158,12 +187,12 @@ export function foreground() {
         }
       }
     }
-    return hidden || speed > 3
+    return hidden || speed > 3 || !!returning
   }
   // An object can be split across batches. Count each sightline once,
   // even when it crosses several panels or layers of foliage.
   function check(key: object, intersects: (r: Ray) => number) {
-    if (rays.length === 2) {
+    if (rays.length === 2 && key !== returning) {
       const hit = hidden && (intersects(rays[0]) || intersects(rays[1]))
       if (hit) covered.add(key)
       return hit
@@ -191,6 +220,14 @@ export function foreground() {
     const rapid = ease((speed - 3) / 5)
     const walking = tracked === 'walking'
     for (const [key, mask] of samples) {
+      // The last depth sample from a cutaway contains no roof. Bring
+      // the exterior back already faded if it covers head and chest.
+      // Either ray can pass through a gap and hit a moving door.
+      if (key === returning && (mask & 3) === 3) {
+        covered.add(key)
+        near.set(key, 1)
+        continue
+      }
       const hits = count(mask)
       const together = total >= 5 && hits >= 2
       const sweep = !walking && rapid && (mask & 3) === 3 && hits >= 4

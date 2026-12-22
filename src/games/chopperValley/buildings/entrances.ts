@@ -1,4 +1,5 @@
-import { Mesh, type LiveMesh } from '../geometry.ts'
+import { Mesh, type LiveMesh, type OverhangSide } from '../geometry.ts'
+import { overhangPart, type Part } from '../foreground.ts'
 import type { Point } from '../flight.ts'
 import { ease } from '../gait.ts'
 import { at, local } from './axes.ts'
@@ -97,8 +98,8 @@ export function enterable(lot: Lot, floor: Floor, facade: Facade) {
     skip.set(e.from, e.to)
   }
 
-  const mesh = new Mesh(), awning = new Mesh()
-  const front = Math.max(...floor.slabs.map(r => r.y + r.d / 2))
+  const mesh = new Mesh()
+  for (const { from, to } of source.overhangs ?? []) skip.set(from, to)
   const ceiling = Math.min(floor.height - .05, (lot.envelope?.eaves ?? Infinity) - (floor.veranda ? 1.08 : .05))
   const rooms: Box[] = floor.slabs.map((r, i) => ({
     lo: [r.x - r.w / 2 + .006, r.y - r.d / 2 + .006, sill - .01],
@@ -132,13 +133,7 @@ export function enterable(lot: Lot, floor: Floor, facade: Facade) {
         for (const poly of fragments) clip(poly, box, remaining)
         fragments = remaining
       }
-      for (const poly of fragments) {
-        // From above, a projecting awning can cover the pilot without
-        // the building itself being in the way. Fade it independently.
-        const overhead = poly.every(p => p[2] > 1.9 && p[1] >= front - .15) &&
-          poly.some(p => p[1] > front + .31)
-        emit(overhead ? awning : mesh, poly, data[i + 3], data[i + 4])
-      }
+      for (const poly of fragments) emit(mesh, poly, data[i + 3], data[i + 4])
       i += 15
     }
     const room = interiorMesh(floor, false, true, heads)
@@ -159,13 +154,24 @@ export function enterable(lot: Lot, floor: Floor, facade: Facade) {
       mesh.box(start, face, head, d.width, .13, .035, paint)
       mesh.sheet(start, face, sill + .022, d.width, .13, 0x936543)
     }
-    mesh.parts.length = 0
-    mesh.part(0, lot)
-    const start = mesh.data.length
-    mesh.stamp(awning)
-    mesh.part(start)
   })
-  return { mesh, leaves, canopy: mesh.parts[1] }
+  mesh.parts.length = 0
+  mesh.part(0, lot)
+  // Keep the original world vertices, including paint and trim. Gather
+  // each side into a single range for the sightline through that door.
+  const canopies: Partial<Record<OverhangSide, Part>> = {}
+  for (const side of ['front', 'rear'] as const) {
+    const start = mesh.data.length
+    for (const cover of source.overhangs ?? []) {
+      if (cover.side !== side) continue
+      for (let i = cover.from; i < cover.to; i++) mesh.data.push(source.data[i])
+    }
+    if (start === mesh.data.length) continue
+    const part = overhangPart(lot, side, start, mesh.data.length)
+    mesh.parts.push(part)
+    canopies[side] = part
+  }
+  return { mesh, leaves, canopies }
 }
 
 export function drawLeaves(m: LiveMesh, house: ReturnType<typeof enterable>, amounts: Map<number, number>, cut: boolean, floorZ: number) {

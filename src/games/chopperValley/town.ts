@@ -227,11 +227,13 @@ export function streetBuilding(cell: Cell, b: (typeof blocks)[number]) {
         m.tube([u,y,1.94],[u+Math.sign(x-u)*.65,y,2.53],.101,beam,4)
       }
       const span=cover.width-.26
+      const rim = m.data.length
       // Continue the front rim down onto the two posts, with a clear
       // path under the porch straight through the pair of front doors.
       m.box(x-span/2,y-.129,2.47,span,.258,.164,beam)
       for(const v of [y-.129,y+.129]) m.quad([x-span/2,v,2.634],[x+span/2,v,2.634],
         [x+span/2,v,2.738],[x-span/2,v,2.738],beam)
+      m.overhang(rim)
     }
   }
   if (use === 'produce') {

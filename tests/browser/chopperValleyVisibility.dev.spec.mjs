@@ -365,6 +365,81 @@ test('the hospital seen from behind hides its cutaway until the pilot crosses th
   for (const i of [2, 4]) expect(counts[i]).toBeLessThan(counts[3])
 })
 
+test('front and rear awnings fade with their buildings on both sides of the sill', async ({ page }) => {
+  await page.route('**/awning-review', route =>
+    route.fulfill({ contentType: 'text/html', body: '<canvas width="480" height="288"></canvas>' }))
+  await page.goto('/awning-review')
+  const results = await page.evaluate(async () => {
+    const { createRenderer } = await import('/src/games/chopperValley/renderer.ts')
+    const { initialFlight } = await import('/src/games/chopperValley/flight.ts')
+    const { stand } = await import('/src/games/chopperValley/footwork.ts')
+    const { cottageRooms, lots } = await import('/src/games/chopperValley/lakeBuildings.ts')
+    const { walkAt } = await import('/src/games/chopperValley/buildings/walking.ts')
+    const { worldPoint, worldVector } = await import('/src/games/chopperValley/buildings/axes.ts')
+    const { framing } = await import('/src/games/chopperValley/view.ts')
+    const { survey, grove, tileSize } = await import('/src/games/chopperValley/wattle/survey.ts')
+    const { tile } = await import('/src/games/chopperValley/wattle/scenery.ts')
+    const { rooms } = await import('/src/games/chopperValley/wattle/rooms.ts')
+    const { lots: wattle } = await import('/src/games/chopperValley/wattle/plan.ts')
+    const { airport } = await import('/src/games/chopperValley/airport.ts')
+    const { readyRoom } = await import('/src/games/chopperValley/airfield.ts')
+    const gl = document.querySelector('canvas').getContext('webgl2', { alpha: false, antialias: true })
+    const pixels = new Uint8Array(480 * 288 * 4)
+    const cases = []
+    for (const [region, lot, side] of [
+      [undefined, lots.find(l => l.id === 'cottage' && !l.turn), 1],
+      [{ ...survey, tileSize, tile, rooms, grove }, wattle.find(l => l.id === 'bakery'), -1],
+      [airport, readyRoom, 1],
+    ]) {
+      const renderer = createRenderer(gl, region)
+      const f = initialFlight(region), p = f.pilot
+      f.rooms ??= cottageRooms()
+      const d = walkAt(lot)(0).floor.doors.find(d => d.outside && d.y * side > 0)
+      const dir = worldVector(lot, 0, side)
+      const rotation = Math.atan2(dir.x, dir.y) + Math.PI + .2
+      const counts = []
+      function sample(view) {
+        renderer.draw(f, view)
+        gl.readPixels(0, 0, 480, 288, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+        let solid = 0
+        for (let i = 0; i < pixels.length; i += 4) {
+          if (Math.min(pixels[i], pixels[i + 2]) - pixels[i + 1] > 70) solid++
+        }
+        counts.push(solid)
+      }
+      for (const outside of [.1, -.18, .1]) {
+        Object.assign(p, worldPoint(lot, d.x, d.y + side * outside), {
+          mode: 'walking', focus: 1, yaw: Math.atan2(-dir.y, -dir.x), z: lot.z,
+        })
+        stand(p)
+        f.rooms.update(f, .1)
+        // From behind, the roof blocks the pilot but the awning itself
+        // misses both sightlines. Mark it to detect any solid remnant.
+        const { canopies, mesh } = f.rooms.openings.get(lot).entrance
+        const cover = side > 0 ? canopies.front : canopies.rear
+        for (let i = cover.first * 5 + 3; i < cover.end * 5; i += 5) mesh.data[i] = 0xff00ff
+        // A tall roof can completely hide its rear cover. Check the
+        // marker from the street before looking through the building.
+        if (!counts.length) sample(framing(f, 0, 960, 576, false, false, rotation - Math.PI, -.3))
+        const view = framing(f, 0, 960, 576, false, false, rotation)
+        for (const delta of [.05, .1, .35, .1]) {
+          f.time += delta
+          sample(view)
+          await new Promise(requestAnimationFrame)
+        }
+      }
+      cases.push({ id: lot.id, counts, error: gl.getError() })
+      renderer.dispose()
+    }
+    return cases
+  })
+  for (const { id, counts, error } of results) {
+    expect(error, id).toBe(0)
+    expect(counts[0], id).toBeGreaterThan(100)
+    for (const faded of counts.slice(4)) expect(faded, id + ' ' + counts).toBeLessThan(20)
+  }
+})
+
 test('street and follow cameras see the room through open doors on the way in and out', async ({ page }) => {
   test.setTimeout(60000)
   await page.route('**/open-entrance', route =>

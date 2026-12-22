@@ -393,7 +393,9 @@ export function nextZoom(f: Flight, current: number, seconds: number) {
   const rate = target > current ? 2.8 : 1.25
   return current + (target - current) * (1 - Math.exp(-seconds * rate))
 }
-export type View = ReturnType<typeof projection>
+// During a doorway dissolve the same camera sees two sets of doors and
+// occupants. Only the second view exposes the occupied floor.
+export type View = ReturnType<typeof projection> & { cutaway?: boolean }
 
 export function footCamera(rotation: number) {
   return {

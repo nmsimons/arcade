@@ -37,7 +37,7 @@ export function tileStream(gl: WebGL2RenderingContext, region: TileSource) {
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(mesh.data), gl.STATIC_DRAW)
       const count = mesh.data.length / 5
-      const parts = facade ? staticParts(mesh.data, mesh.parts) : []
+      const parts = facade ? staticParts(mesh) : []
       batch = { buffer, first: 0, count, parts, seen: frame }
       rooms.set(mesh, batch)
     }
@@ -101,7 +101,7 @@ export function tileStream(gl: WebGL2RenderingContext, region: TileSource) {
             hi = Math.max(hi, z)
           }
           t = { i: a, j: b, left, right, top, bottom, lo, hi, seen: -1, buffer, count: m.data.length / 5,
-            facades: m.facades, parts: staticParts(m.data, m.parts, m.facades) }
+            facades: m.facades, parts: staticParts(m) }
           cache.set(k, t)
         }
         if (t.seen === frame) return
@@ -136,7 +136,8 @@ export function tileStream(gl: WebGL2RenderingContext, region: TileSource) {
             parts: t.parts.filter(p => p.first >= first && p.end <= start) })
           first = end
           const front = open ? model(open.entrance.mesh, true)
-            : { buffer: t.buffer, first: start, count: end - start, parts: t.parts.filter(p => p.key === lot) }
+            : { buffer: t.buffer, first: start, count: end - start,
+                parts: t.parts.filter(p => p.first >= start && p.end <= end) }
           if (cut && lot === cut.lot) {
             exterior = front
             batches.push({ ...t, ...model(cut.mesh), landing: false })

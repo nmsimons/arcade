@@ -14,6 +14,7 @@ export const bays = {
 } as const
 export type Bay = keyof typeof bays
 export const door = { width: 0.96, height: 2.12 }
+export const doorOpeningRate = 4.5
 
 export function canopyPosts(width: number) {
   const count = Math.max(2, Math.ceil(width / 4) + 1)

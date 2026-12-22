@@ -1,5 +1,5 @@
 import { at } from './axes.ts'
-import { Mesh } from '../geometry.ts'
+import { Mesh, type OverhangSide } from '../geometry.ts'
 import type { Point } from '../flight.ts'
 import { canopyPosts, door, palette, type Building } from './inventory.ts'
 
@@ -171,11 +171,11 @@ export function canopy(
   d: number,
   h: number,
   metal: number,
-  posts: boolean,
-  stripes = false,
+  { posts, striped, entrance = 'front' }: { posts?: boolean; striped?: boolean; entrance?: OverhangSide | null },
 ) {
+  const start = m.data.length
   const low = h - 0.32
-  const n = stripes ? 2 * Math.floor(w / 1.42) + 1 : 1
+  const n = striped ? 2 * Math.floor(w / 1.42) + 1 : 1
   row(w, n, (x, i) => {
     const color = i % 2 ? cream : metal,
       a = x - w / (2 * n),
@@ -184,6 +184,8 @@ export function canopy(
     m.box(a, d - 0.061, low - 0.155, w / n, 0.122, 0.17, color)
   })
   for (const side of [-1, 1]) beam(m, [(side * w) / 2, 0, h], [(side * w) / 2, d, low], 0.07, steel)
+  if (posts) m.box(-w / 2, d - 0.32, low - 0.19, w, 0.16, 0.13, cream)
+  if (entrance) m.overhang(start, entrance)
   if (!posts) return
   for (const x of canopyPosts(w)) {
     m.box(x - 0.08, d - 0.32, 0, 0.16, 0.16, low - 0.07, cream)
@@ -192,7 +194,6 @@ export function canopy(
       if (Math.abs(x + s * 0.58) < w / 2)
         beam(m, [x, d - 0.24, low - 0.72], [x + s * 0.58, d - 0.24, low - 0.1], 0.077, cream)
   }
-  m.box(-w / 2, d - 0.32, low - 0.19, w, 0.16, 0.13, cream)
 }
 export function chimney(m: Mesh, x: number, y: number, h: number, broad = false) {
   const r = broad ? 0.58 : 0.32

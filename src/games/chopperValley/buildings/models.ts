@@ -76,8 +76,11 @@ function homes(m: Mesh, id: BuildingId, b: Building) {
         }
       })
     }
-    if (id === 'chalet') balcony(m, 0, h / 2, 7.5, larch)
-    else if (!lodge) canopy(m, flats ? 3.9 : w - 0.24, id === 'cabin' ? 1.7 : 2.12, 2.74, metal, true)
+    if (id === 'chalet') {
+      const start = m.data.length
+      balcony(m, 0, h / 2, 7.5, larch)
+      m.overhang(start)
+    } else if (!lodge) canopy(m, flats ? 3.9 : w - 0.24, id === 'cabin' ? 1.7 : 2.12, 2.74, metal, { posts: true })
   })
   if (lodge) {
     at(m, 0, d / 2, 0, 0, () => {
@@ -86,14 +89,14 @@ function homes(m: Mesh, id: BuildingId, b: Building) {
       at(m, 0, 3, 0, 0, () => {
         entry(m, 0, pine, true)
         for (const i of [-2, 0, 2]) windowUnit(m, i, 3.24, 1.6, 5.68, larch)
-        canopy(m, 5.7, 2.5, 3.05, metal, true)
+        canopy(m, 5.7, 2.5, 3.05, metal, { posts: true })
       })
     })
   }
   if (id === 'farmhouse') wing(m, w / 2 + 2, -0.85, 5.5, 6.8, 3.25, b)
   if (!flats) chimney(m, -w * 0.29, -d * 0.25, h + rise + 0.27, lodge)
   if (id === 'cabin') {
-    at(m, -w / 2, 0, 0, Math.PI / 2, () => canopy(m, 2.4, 1.1, 1.73, metal, false))
+    at(m, -w / 2, 0, 0, Math.PI / 2, () => canopy(m, 2.4, 1.1, 1.73, metal, { entrance: null }))
     at(m, -w / 2, 0, 0, Math.PI / 2, () => {
       for (let i = 0; i < 4; i++)
         for (let j = 0; j < 6 - i; j++) {
@@ -195,7 +198,7 @@ function storefront(m: Mesh, id: BuildingId, b: Building) {
       at(m, x, 0.96, 0, 0, () => windowUnit(m, 0, 0.51, width, 2.07))
       at(m, s * 1.13, 0.49, 0, (s * Math.PI) / 2, () => windowUnit(m, 0, 0.51, 0.64, 2.07))
     }
-    canopy(m, w + 0.1, 2.36, 3.14, trim, false, id === 'bakery' || id === 'produce')
+    canopy(m, w + 0.1, 2.36, 3.14, trim, { striped: id === 'bakery' || id === 'produce' })
     m.box(-w / 2, 0.01, 3.08, w, 0.3, 0.56, trim)
     for (const z of [3.07, 3.62]) m.box(-w / 2 - 0.045, 0.01, z, w + 0.09, 0.41, 0.074, cream)
     for (let i = 1; i < b.floors; i++) {
@@ -253,7 +256,7 @@ function civic(m: Mesh, id: BuildingId, b: Building) {
       shell(m, span, 3.8, height, b.wall)
       roof(m, span, 3.8, height, 2.1, 'gable', b.wall, metal)
       at(m, 0, 1.9, 0, 0, () => entry(m, 0, school ? red : bark, true))
-      if (school) at(m, 0, 1.9, 0, 0, () => canopy(m, 5.95, 2.7, 2.96, metal, true))
+      if (school) at(m, 0, 1.9, 0, 0, () => canopy(m, 5.95, 2.7, 2.96, metal, { posts: true }))
       if (hall) {
         m.tube([0, 0, 6.96], [0, 0.26, 6.96], 1.14, steel, 20)
         m.tube([0, 0.26, 6.96], [0, 0.28, 6.96], 1.02, cream, 20)
@@ -262,12 +265,14 @@ function civic(m: Mesh, id: BuildingId, b: Building) {
       }
     } else {
       entry(m, 0, teal, true)
-      canopy(m, wide ? 7.6 : 4.9, wide ? 5.3 : 2.3, wide ? 3.74 : 3.01, teal, true)
+      canopy(m, wide ? 7.6 : 4.9, wide ? 5.3 : 2.3, wide ? 3.74 : 3.01, teal, { posts: true })
+      const sign = m.data.length
       const y = wide ? 5.4 : 2.4,
         z = wide ? 3.3 : 2.57
       m.box(-0.65, y - 0.13, z - 0.65, 1.3, 0.16, 1.3, cream)
       m.box(-0.51, y + 0.03, z - 0.153, 1.02, 0.04, 0.306, teal)
       m.box(-0.153, y + 0.03, z - 0.51, 0.306, 0.04, 1.02, teal)
+      m.overhang(sign)
     }
   })
   if (chapel) {
@@ -359,7 +364,7 @@ function industry(m: Mesh, id: BuildingId, b: Building) {
         for (let j = 0; j < 9; j++) m.box(-0.38, 0.17, 0.79 + j * 0.18, 2.71, 0.13, 0.07, zinc)
       } else {
         row(w * 0.66, id === 'mess' ? 4 : 2, (x) => windowUnit(m, w * 0.13 + x, 0.99, 1.98, 1.31))
-        canopy(m, w, 2.67, 2.79, b.metal, true)
+        canopy(m, w, 2.67, 2.79, b.metal, { posts: true })
         if (id === 'wharf') m.box(-1.31, 0.13, 0.9, 5.28, 0.45, 0.11, bark)
       }
     })
@@ -407,7 +412,7 @@ function returns(m: Mesh, id: BuildingId, b: Building) {
         if (service) highLight(m, x, 1.55, h / floors, (i * h) / floors)
         else windowUnit(m, x, 0.94 + (i * h) / floors, 1.55, 1.28)
       })
-    if (store) canopy(m, 3, 1.4, 2.76, iron, false)
+    if (store) canopy(m, 3, 1.4, 2.76, iron, { entrance: 'rear' })
   })
 }
 export function buildingMesh(id: BuildingId, metal = buildings[id].metal) {

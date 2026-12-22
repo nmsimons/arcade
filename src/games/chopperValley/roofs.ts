@@ -66,6 +66,7 @@ export function awning(
   colors: number[],
   mark?: AwningMark,
 ) {
+  const start = m.data.length
   const point = (u: number, v: number): Point => [x + u, back + (front - back) * v, high + (low - high) * v]
   // With a centre mark the stripe sequence mirrors on either side.
   const n = colors.length
@@ -118,6 +119,7 @@ export function awning(
   m.quad(a[3], b[3], b[0], a[0], colors[0])
   m.quad(a[0], a[1], a[2], a[3], colors[0])
   m.quad(b[0], b[1], b[2], b[3], mark ? colors[0] : colors[n - 1])
+  m.overhang(start)
 }
 
 const below = ([x, y, z]: Point): Point => [x, y, z - 0.142]

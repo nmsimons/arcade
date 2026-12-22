@@ -11,7 +11,9 @@ import { survey, tileSize } from '../src/games/chopperValley/wattle/survey.ts'
 import { rooms } from '../src/games/chopperValley/wattle/rooms.ts'
 import { local, worldPoint, worldVector } from '../src/games/chopperValley/buildings/axes.ts'
 import { walkAt } from '../src/games/chopperValley/buildings/walking.ts'
-import { LiveMesh } from '../src/games/chopperValley/geometry.ts'
+import { helicopter, LiveMesh } from '../src/games/chopperValley/geometry.ts'
+import { foreground, staticParts } from '../src/games/chopperValley/foreground.ts'
+import { objectFades } from '../src/games/chopperValley/visibility.ts'
 import { drawLeaves } from '../src/games/chopperValley/buildings/entrances.ts'
 import { indoorLight } from '../src/games/chopperValley/buildings/windowLights.ts'
 import { moonBuildings } from '../src/games/chopperValley/moonlight.ts'
@@ -49,7 +51,12 @@ test('every exterior door shows a clear opening on approach and again after step
         let visible = false
         for (let i = 0; direction * distance() < limit && i < 140; i++) {
           tick(.35 * direction)
-          const amount = f.rooms.openings.get(lot)?.leaves.get(index) ?? 0
+          const site = f.rooms.openings.get(lot)
+          const amount = site?.leaves.get(index) ?? 0
+          if (distance() > 0 && distance() < .15 && amount > .8) {
+            const cover = site.entrance.canopies[side > 0 ? 'front' : 'rear']
+            assert.equal(f.rooms.canopy?.part, cover, label)
+          }
           // Shutters can still be rolling up well above the pilot's head.
           if (distance() > 0 && !f.rooms.showing && amount > .8) visible = true
         }
@@ -63,6 +70,80 @@ test('every exterior door shows a clear opening on approach and again after step
       assert.ok(distance() > .65, label)
     }
   }
+})
+
+test('tilting past an open shop door eases just the awning over that entrance', () => {
+  const lot = lots.find(l => l.id === 'bakery')
+  for (const side of [1, -1]) {
+    const f = initialFlight(wattle), p = f.pilot
+    const d = walkAt(lot)(0).floor.doors.find(d => d.outside && d.y * side > 0)
+    const dir = worldVector(lot, 0, side)
+    Object.assign(p, worldPoint(lot, d.x, d.y + side * .9), { mode: 'walking', focus: 1, z: lot.z })
+    stand(p)
+    p.vx = -dir.x
+    p.vy = -dir.y
+    f.rooms.update(f, .5)
+    const { front, rear } = f.rooms.openings.get(lot).entrance.canopies
+    const key = side > 0 ? front.key : rear.key
+    const stream = { torsoEnd: 1, chest: [p.x, p.y, p.z + 1.1], head: [p.x, p.y, p.z + 1.7] }
+    const blockers = foreground(), fades = objectFades()
+    function frame(tilt) {
+      f.time += 1 / 60
+      const v = framing(f, 0, 960, 576, false, false, Math.atan2(dir.x, dir.y), tilt)
+      blockers.begin(f, v, stream, 'walking', false)
+      fades.begin(f.time, f.time)
+      fades.update(blockers.covered, blockers.near)
+      for (const active of fades.active.keys()) assert.equal(active, key)
+      return fades.opacity.get(key) ?? 1
+    }
+    let prior = frame(-.45)
+    assert.equal(prior, 1)
+    for (let i = 1; i <= 180; i++) {
+      const opacity = frame(-.45 + Math.min(i, 180 - i) / 120)
+      assert.ok(Math.abs(opacity - prior) < .1, [side, i, prior, opacity].join(' '))
+      if (i === 90) assert.ok(opacity < .21)
+      prior = opacity
+    }
+    assert.equal(prior, 1)
+  }
+})
+
+test('the first frame out of a hangar counts the opposite door and the wall together', () => {
+  const lot = schoolLots.find(l => l.id === 'hangar')
+  const f = initialFlight(airport), p = f.pilot
+  const d = walkAt(lot)(0).floor.doors.find(d => d.outside && d.y < 0)
+  const dir = worldVector(lot, 0, -1)
+  function move(outside, dt) {
+    Object.assign(p, worldPoint(lot, d.x, d.y - outside), {
+      mode: 'walking', focus: 1, z: lot.z, yaw: Math.atan2(-dir.y, -dir.x),
+    })
+    stand(p)
+    p.vx = dir.x
+    p.vy = dir.y
+    f.rooms.update(f, dt)
+  }
+  move(.1, .28)
+  // Hold the low camera on the threshold while backing through it.
+  const rotation = Math.atan2(dir.x, dir.y)
+  const through = framing(f, 0, 960, 576, false, false, rotation + Math.PI + Math.PI / 36, -.43)
+  const clear = framing(f, 0, 960, 576, false, false, rotation, -.43)
+  const m = new LiveMesh()
+  const behind = foreground(), street = foreground()
+  move(-.62, .25)
+  assert.equal(f.rooms.interior, 1)
+  behind.begin(f, through, m, '', false)
+  street.begin(f, clear, m, '', false)
+  move(-.47, .05)
+  const exterior = staticParts(f.rooms.openings.get(lot).entrance.mesh)
+  for (const [blockers, view] of [[behind, through], [street, clear]]) {
+    const live = helicopter(f, 0, view, m)
+    assert.ok(blockers.begin(f, view, m, 'walking', false))
+    blockers.scan(exterior, 0)
+    for (const part of m.parts) blockers.moving(part, live)
+    blockers.finish()
+  }
+  assert.equal(behind.near.get(lot), 1)
+  assert.equal(street.covered.has(lot), false)
 })
 
 // Look slightly down from the street. Project onto the door plane
@@ -89,8 +170,37 @@ function throughDoor(lot, door, offset, ...meshes) {
   return material
 }
 
-test('every entrance keeps its original panels and reveals the room when fully open', () => {
+// No gaps or anonymous boxes between the roof, signs and overhangs.
+// Doors can change the batch layout, but each cover keeps its geometry
+// and its own fade across that swap, even on a tile shared by neighbours.
+function checkFacade(lot, house, tile, name, seen) {
+  function parts(mesh, first, end) {
+    const ranges = staticParts(mesh).filter(p => p.first >= first && p.end <= end)
+    for (const part of ranges) {
+      assert.equal(part.first, first, name)
+      assert.equal(part.facade ?? part.key, lot, name)
+      first = part.end
+    }
+    assert.equal(first, end, name)
+    return ranges
+  }
+  const closed = parts(tile, ...tile.facades.get(lot))
+  const open = parts(house.mesh, 0, house.mesh.data.length / 5)
+  const covers = Object.values(house.canopies)
+  assert.equal(open.length, 1 + covers.length, name)
+  assert.equal(new Set(closed.map(p => p.key)).size, open.length, name)
+  for (const cover of covers) {
+    assert.ok(!seen.has(cover.key), name)
+    seen.add(cover.key)
+    assert.ok(open.some(p => p.key === cover.key && p.facade === lot), name)
+    const original = closed.filter(p => p.key === cover.key).flatMap(p => tile.data.slice(p.first * 5, p.end * 5))
+    assert.deepEqual(house.mesh.data.slice(cover.first * 5, cover.end * 5), original, name)
+  }
+}
+
+test('every entrance keeps its facade fades and original panels and reveals the room when fully open', () => {
   const m = new LiveMesh()
+  const seen = new Set()
   for (const [region, sites] of regions) {
     const source = region === wattle ? { tile, tileSize } : region ?? moonBuildings
     for (const lot of sites) {
@@ -108,6 +218,7 @@ test('every entrance keeps its original panels and reveals the room when fully o
       assert.ok(house, name)
       const facade = source.tile(Math.floor(lot.x / source.tileSize), Math.floor(lot.y / source.tileSize))
       const [from, end] = facade.facades.get(lot)
+      checkFacade(lot, house, facade, name, seen)
       for (const [i, d] of floor.doors.entries()) {
         if (!d.outside) continue
         const leaves = house.leaves.filter(leaf => leaf.index === i)

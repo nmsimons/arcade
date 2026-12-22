@@ -2,6 +2,7 @@ import type { Aircraft } from './aircraft.ts'
 import type { LiveMesh, Mesh } from './geometry.ts'
 import type { Flight, Point } from './flight.ts'
 import type { Part } from './foreground.ts'
+import type { View } from './view.ts'
 
 export type Tile = Mesh & { facades?: Map<object, [number, number]> }
 export type Rooms = {
@@ -27,7 +28,13 @@ export type Rooms = {
   update(f: Flight, dt: number): void
   resume?(f: Flight, level: number): void
   surface(x: number, y: number): number | null | undefined
-  draw(m: LiveMesh, f: Flight, view?: import('./view.ts').View, roomsOnly?: boolean): void
+  draw(m: LiveMesh, f: Flight, view?: View, roomsOnly?: boolean): void
+}
+
+// Doors, occupants and roof gear must agree on which side of the
+// doorway dissolve is being drawn, even while the yard is in view.
+export function exposedLot(rooms?: Rooms, view?: View, roomsOnly = false) {
+  if (roomsOnly || view?.cutaway || view?.firstPerson || rooms?.interior === 1) return rooms?.showing?.lot
 }
 
 export type Tree = { x: number; y: number; z: number; h: number; kind: number }

@@ -1,4 +1,5 @@
 import { receiving, signalBox } from './blackwood.ts'
+import { lineFrames, lines } from './access.ts'
 import { landingPad, Mesh, riversideBuilding } from './geometry.ts'
 import { blocks, houses, homes } from './district.ts'
 import { gallery } from './reservoir.ts'
@@ -33,6 +34,7 @@ function facade(m: Mesh, l: Lot) {
     else riversideBuilding(m, house!)
     const pad = pads.find((p) => p.surface === 'roof' && p.x === l.x && p.y === l.y)
     if (pad) landingPad(m, pad)
+    lineFrames(() => m, lines, l)
   } else at(m, l.x, l.y, l.z, l.turn, () => m.stamp(exterior(l.id, l.metal)))
 }
 

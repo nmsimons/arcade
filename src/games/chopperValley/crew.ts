@@ -6,6 +6,7 @@ import type { Cord } from './cord.ts'
 import { gymRopes, hangingLines, swingLine } from './swing.ts'
 import { pads, signalMast, type ContactPlane } from './valley.ts'
 import type { View } from './view.ts'
+import { exposedLot } from './region.ts'
 import { inFrame, localScale } from './visibility.ts'
 import type { Outfit } from './staff.ts'
 import { ladderFrame, rope, type Line } from './access.ts'
@@ -825,30 +826,32 @@ export function climbingLine(m: Mesh, line: Line, swing: number,body?:Cord) {
 const atRest = new WeakMap<(typeof gymRopes)[number] | Point, Float32Array>()
 export function yardLines(m: Mesh, f: Flight, view?: View) {
   if (f.region && !f.training) return
+  const live = m instanceof LiveMesh ? m : undefined
   const t = f.pilot.travel
   const eye = f.pilot.focus ? f.pilot : f
   for (const line of f.training ? gymRopes : hangingLines) {
     if (line === t.line || (eye.x - line.x) ** 2 + (eye.y - line.y) ** 2 > 116 ** 2) continue
+    const lot = 'lot' in line && line.lot
+    if (lot && exposedLot(f.rooms, view) === lot) continue
     const body = t.cords.length ? t.cords.find((r) => r.line === line) : undefined
     const half = line.top * 0.5
     if (view && !inFrame(view, line.x, line.y, half, body ? line.top : half + 1)) continue
     const idle = body ? body.against : line
-    if (idle && m instanceof LiveMesh) {
-      const baked = atRest.get(idle)
-      if (baked) {
-        m.appendWorld(baked)
-        continue
+    const start = live?.length ?? 0
+    const baked = idle && live && atRest.get(idle)
+    if (baked && live) live.appendWorld(baked)
+    else {
+      const mesh = idle && live ? new Mesh() : m
+      mesh.material = 0
+      if ('tail' in line) swingLine(mesh, line, body)
+      else rope(mesh, line, 0, body)
+      if (idle && live) {
+        const batch = Float32Array.from(mesh.data)
+        atRest.set(idle, batch)
+        live.appendWorld(batch)
       }
     }
-    const mesh = !idle || !(m instanceof LiveMesh) ? m : new Mesh()
-    mesh.material = 0
-    if ('tail' in line) swingLine(mesh, line, body)
-    else rope(mesh, line, 0, body)
-    if (idle && mesh !== m && m instanceof LiveMesh) {
-      const batch = Float32Array.from(mesh.data)
-      atRest.set(idle, batch)
-      m.appendWorld(batch)
-    }
+    if (lot && live) live.part(start, lot, live.length)
   }
 }
 
@@ -881,7 +884,7 @@ export function activity(m: Mesh, f: Flight, wind: number, view?: View, roomsOnl
     if (roomsOnly && !j?.inside && (level !== f.rooms?.level || !f.rooms?.contains(x, y, z))) continue
     let doorway = false
     if (j?.inside) {
-      const cut = f.rooms?.showing?.lot === j.inside && (roomsOnly || view?.firstPerson || f.rooms.interior === 1)
+      const cut = exposedLot(f.rooms, view, roomsOnly) === j.inside
       if (!cut && (roomsOnly || !f.rooms?.openings.has(j.inside))) continue
       doorway = !cut
       // A person on the connecting flight is visible from either landing.

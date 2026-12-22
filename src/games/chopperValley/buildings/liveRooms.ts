@@ -4,13 +4,13 @@ import { inFrame } from '../visibility.ts'
 import { ease } from '../gait.ts'
 import { Mesh } from '../geometry.ts'
 import { at } from './structure.ts'
-import { buildings, type Lot } from './inventory.ts'
+import { buildings, doorOpeningRate, type Lot } from './inventory.ts'
 import { interiorMesh, jambInset, maskStairwell, sill } from './rooms.ts'
 import { advanceWalker, walkAt, goTo, inside, landing, roomAt, walker, type Site } from './walking.ts'
 import { stairCount, type Floor, type XY } from './interiors.ts'
 import { activity, traveller } from '../crew.ts'
 import { balance, footwork, pilotPose, stand, steer, stride } from '../footwork.ts'
-import type { Rooms } from '../region.ts'
+import { exposedLot, type Rooms } from '../region.ts'
 
 import { local, localVector, worldVector, worldPoint } from './axes.ts'
 
@@ -255,11 +255,12 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
     get canopy() {
       if (!current || entranceDoor < 0) return
       const { lot, base, entrance, leaves } = current
-      if (!entrance.canopy) return
       const door = base.floor.doors[entranceDoor]
+      const part = entrance.canopies[door.y > 0 ? 'front' : 'rear']
+      if (!part) return
       const { x, y } = worldPoint(lot, door.x, door.y)
       const target: [number, number, number] = [x, y, lot.z + 1.46]
-      return { target, part: entrance.canopy, data: entrance.mesh.data, amount: leaves.get(entranceDoor) ?? 0 }
+      return { target, part, data: entrance.mesh.data, amount: leaves.get(entranceDoor) ?? 0 }
     },
     name: '',
     level: 0,
@@ -508,6 +509,7 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
       const q = current ? local(current.lot, p.x, p.y) : undefined
       state.open = false
       entranceDoor = -1
+      let nearestDoor = 3.8
       openings.clear()
       if (current && q && !state.cut && p.mode === 'walking' && nearDoor(current.base.floor, q, 3.4))
         current.model(0)
@@ -552,12 +554,17 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
           // A save may resume with the patient already in the doorway.
           const inOpening = nearby && f.carry && Math.abs(q.x-d.x) < d.width / 2 &&
             Math.abs(q.y-d.y) < 1.05
-          const amount = Math.max(inOpening ? 1 : 0, Math.min(1, open + dt * (roller ? (active ? 1.74 : -1.1) : (active ? 4.5 : -2.7))))
+          const rate = roller ? (active ? 1.74 : -1.1) : (active ? doorOpeningRate : -2.7)
+          const amount = Math.max(inOpening ? 1 : 0, Math.min(1, open + dt * rate))
           leaves.set(i, amount)
           if (amount) openings.set(lot, site)
-          if (site === current && amount && p.mode === 'walking' && Math.hypot(q.x - d.x, q.y - d.y) < 3.8) {
-            state.open = true
-            if (d.y > 0 && amount >= open) entranceDoor = i
+          if (site === current && amount && p.mode === 'walking') {
+            const distance = Math.hypot(q.x - d.x, q.y - d.y)
+            if (distance < 3.8) state.open = true
+            if (amount >= open && distance < nearestDoor) {
+              nearestDoor = distance
+              entranceDoor = i
+            }
           }
         }
       }
@@ -683,7 +690,7 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
         const above = site === current && visibleLevel > 0
         const prev = m.transform
         m.transform = (p) => p
-        const exposed = state.showing?.lot === lot && (roomsOnly || state.interior === 1 || view?.firstPerson)
+        const exposed = exposedLot(state, view, roomsOnly) === lot
         const start = m.length
         const open = openings.has(lot)
         if (!above && (open || exposed)) drawLeaves(m, site.entrance, leaves, !!exposed, lot.z + sill)

@@ -417,7 +417,9 @@ export function barn(m: Mesh, x: number, y: number, w: number, d: number, h: num
   }
   for (const post of verandaPosts(x, w))
     m.box(post - 0.06, front + porch.post - 0.06, 0, 0.12, 0.12, h - porch.drop, 0x755432)
+  const beam = m.data.length
   m.box(x - edge + 0.12, front + 1.52, h - porch.beam, 2 * edge - 0.24, 0.12, 0.138, 0x66503f)
+  m.overhang(beam)
   if (porchDisplay(use) === 'crates') {
     for (let i = 0; i < 3; i++) {
       const a = x - w / 2 + 0.36 + i * 0.85

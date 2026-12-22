@@ -1,6 +1,7 @@
 import { along,sweep,type Cord } from './cord.ts'
 import { practiceLadder, practiceRope } from './gym.ts'
-import { mainStreet,ridge, type Shop } from './district.ts'
+import { mainStreet, ridge, riverside, type Shop } from './district.ts'
+import type { Lot } from './buildings/inventory.ts'
 import { towerLadder } from './lookout.ts'
 import { cabLadder, deckLadder } from './schoolBuildings.ts'
 import { rung } from './ladder.ts'
@@ -10,15 +11,15 @@ import type { Cell, Mesh } from './geometry.ts'
 // centre of the rope or the existing ladder rungs, top is the roof lip.
 function fireLadder(b:Shop) {
   const x=b.x+(b.use==='hotel'?5.52:4.52), y=b.y-b.d/2-.67
-  return {x,y,dx:0,dy:1,top:ridge(b,x,y+.94),ladder:true}
+  return {x,y,dx:0,dy:1,top:ridge(b,x,y+.94),ladder:true,lot:b.lot}
 }
-export type Line = {x:number;y:number;dx:number;dy:number;top:number;base?:number;ladder:boolean}
+export type Line = {x:number;y:number;dx:number;dy:number;top:number;base?:number;ladder:boolean;lot?:Lot}
 export const lines:Line[] = [
-  { x: -12.16, y: 6, dx: -1, dy: 0, top: 3.6, ladder: false },
-  { x: -15, y: -62.96, dx: 0, dy: -1, top: 6, ladder: false },
+  { x: -12.16, y: 6, dx: -1, dy: 0, top: 3.6, ladder: false, lot: riverside.hangar.lot },
+  { x: -15, y: -62.96, dx: 0, dy: -1, top: 6, ladder: false, lot: riverside.sawmill.lot },
   fireLadder(mainStreet.hardware),
   fireLadder(mainStreet.hotel),
-  { x: -9.1, y: -68.53, dx: -1, dy: 0, top: 6, ladder: true },
+  { x: -9.1, y: -68.53, dx: -1, dy: 0, top: 6, ladder: true, lot: riverside.sawmill.lot },
   towerLadder,
 ]
 export const gymLines: Line[] = [practiceLadder, practiceRope]
@@ -55,8 +56,11 @@ export function accessGear(cell: Cell) {
   lineFrames(cell, lines)
 }
 
-export function lineFrames(cell: Cell, lines: Line[]) {
+// Roof fixtures go into their building's exterior. Standalone frames
+// on the training course and lookout deck stay with the landscape.
+export function lineFrames(cell: Cell, lines: Line[], lot?: Lot) {
   for (const line of lines) {
+    if (line.lot !== lot) continue
     const { x, y, top, dx, dy, ladder } = line
     const m = cell(x, y)
     m.material = 0

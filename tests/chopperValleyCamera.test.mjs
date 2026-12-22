@@ -442,22 +442,52 @@ test('a quick second press preserves camera velocity and settles at the original
   assert.equal(flightView(35, blend).sin, flightView(0).sin)
 })
 
-test('the bridge converges at the 22 degree field of view and retains a level deck', () => {
+test('the level bridge converges through the lens change from walking to driving', () => {
   const f = initialFlight()
-  Object.assign(f.pilot, { mode: 'driving', x: bridge.x, y: bridge.y, z: bridge.height, focus: 1 })
-  f.truck.blend = 1
-  const v = framing(f, 0, 1140, 680, false, false, 0)
-  const width = (dy) => {
-    const a = v.project(bridge.x - 3, bridge.y + dy, bridge.height)
-    const b = v.project(bridge.x + 3, bridge.y + dy, bridge.height)
-    assert.equal(a.y, b.y)
-    return b.x - a.x
+  Object.assign(f.pilot, { x: bridge.x, y: bridge.y, z: bridge.height, focus: 1 })
+  function fieldOfView(wide, blend) {
+    f.pilot.mode = blend === 0 ? 'walking' : blend === 1 ? 'driving' : 'mounting'
+    f.truck.blend = blend
+    const v = framing(f, 0, 1140, 680, wide, false, 0)
+    const width = (dy) => {
+      const a = v.project(bridge.x - 3, bridge.y + dy, bridge.height)
+      const b = v.project(bridge.x + 3, bridge.y + dy, bridge.height)
+      assert.equal(a.y, b.y)
+      return b.x - a.x
+    }
+    const inv = ((1 / width(-5) - 1 / width(5)) * 6 * v.zoom) / (10 * v.cos)
+    assert.ok(Math.abs(inv - inverseFocal(v)) < 1e-9)
+    return (Math.atan((inv * v.h) / (2 * v.zoom)) * 360) / Math.PI
   }
-  const near = width(5),
-    far = width(-5)
-  assert.ok(near > far)
-  const inv = ((1 / far - 1 / near) * 6 * v.zoom) / (10 * v.cos)
-  assert.ok(Math.abs((Math.atan((inv * v.h) / (2 * v.zoom)) * 360) / Math.PI - 22) < 1e-6)
+  for (const wide of [false, true]) {
+    let angle = fieldOfView(wide, 0)
+    assert.ok(Math.abs(angle - 22) < 1e-6)
+    for (let i = 1; i <= 20; i++) {
+      const next = fieldOfView(wide, i / 20)
+      assert.ok(next > angle && next - angle < 2)
+      angle = next
+    }
+    assert.ok(Math.abs(angle - 50) < 1e-6)
+  }
+})
+
+test('the pickup keeps a strong sense of speed past the bridge rails without covering the speedometer', () => {
+  const f = initialFlight()
+  Object.assign(f.pilot, { mode: 'driving', x: 0, y: 0, z: 0, focus: 1, yaw: -Math.PI / 2 })
+  for (const [w, h] of [[1280, 720], [1140, 680], [844, 390]]) {
+    for (const wide of [false, true]) {
+      for (const speed of [50 / 3.6, 65 / 3.6, 100 / 3.6]) {
+        Object.assign(f.truck, { blend: 1, pace: speed, speed, lead: speed })
+        const v = framing(f, 0, w, h, wide, false, 0)
+        // Track a rail post over the last ten metres before it draws level
+        // with the cab. A long lens compresses this part of the approach.
+        const rail = y => v.project(2.5, y, 1).x - w / 2
+        assert.ok((rail(0) - rail(-10)) / rail(0) > (wide ? 0.27 : 0.4))
+        assert.ok(v.project(0, 2.4, 0.28).y < h - 60, 'rear bumper clears the instruments')
+        assert.ok(v.project(0, -25, 0).y < v.project(0, 0, 1.92).y, 'road clears the roof')
+      }
+    }
+  }
 })
 
 test('the walking view holds its pitch under the adjoining clinic roofs and back into the street', () => {

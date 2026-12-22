@@ -68,6 +68,7 @@ export function objectFades() {
 // Vertical field of view. Keep the focus plane at the old pixel scale.
 // In camera space a point at depth d has homogeneous weight 1 + d/f.
 export const verticalFov = 22
+const pickupFov = 50
 export const flightNear = 0.18
 // The GPU clips where cameraZ * depthScale = -w. Express the same
 // plane as a fraction of a segment from the subject towards the eye.
@@ -77,10 +78,14 @@ export function visibleRay(w: number, near: number) {
 // Stream beyond the sky blend so a patch never appears at full contrast.
 export const eyeRange = 420
 const halfAngle = Math.tan((verticalFov * Math.PI) / 360)
-// The pitch spring already eases and preserves velocity on reversal.
-// Scale convergence with that same blend, keeping the focus plane fixed.
-export const inverseFocal = (v: Pick<View, 'zoom' | 'h' | 'overhead'> & { firstPerson?: boolean }) =>
-  v.firstPerson ? 1 : (2 * halfAngle * (1 - v.overhead) * v.zoom) / v.h
+const pickupHalfAngle = Math.tan((pickupFov * Math.PI) / 360)
+// Ease into the closer, wider lens while boarding. Keep the same projection
+// for the ground, markers, foreground sightlines and the WebGL camera.
+export function inverseFocal(v: Pick<View, 'zoom' | 'h' | 'overhead' | 'driving'> & { firstPerson?: boolean }) {
+  if (v.firstPerson) return 1
+  const angle = halfAngle + (pickupHalfAngle - halfAngle) * v.driving
+  return (2 * angle * (1 - v.overhead) * v.zoom) / v.h
+}
 
 // Lead and altitude move the aircraft off the optical axis. Trace from
 // the cabin to the actual eye, not along the centre of the screen. Keep

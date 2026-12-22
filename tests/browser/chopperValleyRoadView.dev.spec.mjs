@@ -3,15 +3,15 @@ import { test, expect } from './helpers/test.mjs'
 // Keep the approaches and the delayed occlusion sequence independent.
 // WebGL readbacks block on the software renderer used by the Linux runner.
 const approaches = [
-  [-689, 57, 4.909],
+  [-689, 57, 4.955],
   [-644, 56, 4.909],
   [625.72, 57.51, 1.374],
   [-93.5, -89.6, 4.32],
+  [-99, -89, 4.32],
   [624, -41, 2.356],
 ]
 const obstructions = [
-  [-99, -89, 4.32, 'tree'],
-  [46.3, 492.7, 0.393, 'shed'],
+  [-99, -89, 4.78, 'tree'],
   [49, 502, 0.393, 'shed'],
 ]
 
@@ -22,6 +22,13 @@ for (const wide of [false, true]) {
   })
   test(`the shed and trees fade to reveal the pickup at ${zoom} zoom`, async ({ page }) => {
     await checkViews(page, obstructions, wide)
+  })
+  test(`the dam pine and outer shed are between the two camera positions at ${zoom} zoom`, async ({ page }) => {
+    // Close sits in front of these obstructions. Only Wide needs to fade them.
+    await checkViews(page, [
+      [-689, 57, 4.88, wide && 'tree'],
+      [46.3, 492.7, 0.393, wide && 'shed'],
+    ], wide)
   })
 }
 

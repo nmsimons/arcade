@@ -234,7 +234,9 @@ export function framing(
   const fitPitch = base + (1.04 - base) * high
   const fit = Math.cos(Math.min(fitPitch, resting))
   const altitudeScale = (h * (h < 510 ? 0.44 : 0.53)) / (0.84 * altitude * fit + 5.5)
-  const roadScale = 1 + driving * (0.066 + Math.max(f.truck.pace, 9 * f.truck.queue) * 0.033)
+  // Stay near the pickup so the verge and bridge rails sweep past the cab.
+  // Keep a little pullback at speed and when looking past queued traffic.
+  const roadScale = 1 + driving * (0.014 * Math.max(f.truck.pace, 9 * f.truck.queue) - 0.12)
   // Pull out as the parachute fills, then ease back to walking scale.
   const canopy = ease(f.pilot.travel.canopyView)
   const push = eye ? 1 + 0.62 * ease(eye.blend * 2) : 1
@@ -243,7 +245,7 @@ export function framing(
     (1 + close * 1.17) * push *
     ((1 + focus * (0.94 - 0.52 * canopy)) / (roadScale + 0.083 * sprint)) *
     (speedScale ** -5 + altitudeScale ** -5) ** -0.2
-  const lens = inverseFocal({ zoom, h, overhead })
+  const lens = inverseFocal({ zoom, h, overhead, driving })
   const room = f.rooms?.focus ?? 0
   // Scenery never steers the camera. The renderer fades foreground
   // surfaces at the chosen angle, even below a bank or an awning.
@@ -262,7 +264,7 @@ export function framing(
   // foreground is resolved in the colour pass at the selected elevation.
   const lead =
     (chase * (1 - overhead) * (1 - shallow) * h * ahead) / (sin * zoom) +
-    driving * clamp(f.truck.lead * 0.736, -4, Math.min(13, (h * 0.19) / (sin * zoom)))
+    driving * clamp(f.truck.lead * 0.14, -1, 2.5)
   // Let the aircraft move against a steady landscape during corrections.
   const subject = f.hoverAnchor ?? f
   // Give the room a little more of the frame, without losing sight of
@@ -294,7 +296,7 @@ export function framing(
     (f.z * 0.47 + baseZ * 0.53 + 1.5) * (1 - focus) +
     (shoulder + 1 - 0.76 * travel.rise - .42 * inset) * focus +
     shallow * (0.53 * (f.z - baseZ) + ((0.055 + 0.05 * chase) * h) / zoom) +
-    ((driving * 0.115 - close * 0.092) * h) / zoom
+    ((driving * 0.125 - close * 0.092) * h) / zoom
   const floor = f.region?.terrainHeight(centerX, centerY) ?? 0
   const depth = Math.max(0, centerZ - Math.min(floor, baseZ))
   // Intersect the top edge of the lens with the valley floor. It sees
@@ -317,6 +319,7 @@ export function framing(
   )
   return projection({
     firstPerson: false,
+    driving,
     shallow,
     skyBlend,
     transition: eye?.blend ?? 0,
@@ -350,6 +353,7 @@ export function eyeView(f: Flight, eye: Eye, w: number, h: number) {
   const height = 1.63 - 0.54 * p.travel.crouch - 0.17 * p.travel.landing
   return projection({
     firstPerson: true,
+    driving: 0,
     shallow: 0,
     skyBlend: 1,
     transition: eye.blend,
@@ -361,7 +365,7 @@ export function eyeView(f: Flight, eye: Eye, w: number, h: number) {
 }
 
 function projection(v: {
-  firstPerson: boolean; shallow: number; skyBlend: number; transition: number; w: number; h: number; zoom: number; overhead: number
+  firstPerson: boolean; driving: number; shallow: number; skyBlend: number; transition: number; w: number; h: number; zoom: number; overhead: number
   clearance: number; centerX: number; centerY: number; centerZ: number
   radius: number; shadowRadius: number; sin: number; cos: number; rotation: number; c: number; s: number
 }) {

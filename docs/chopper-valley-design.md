@@ -62,7 +62,9 @@ At [Lake shore](/chopper-valley/blackwood?start=lake-shore), step out and walk d
 
 In free flight, use **X / □** or **E** beside the red medical bag. Take it to either rear slider, stow it, board and lift off. The hover mark changes with the load. After landing select ground idle, then stand a step aft of the cockpit to unload. Use the same button to set it down on clear ground.
 
-The rust-coloured pickup beside Riverside carries the same bag. Stow it at the tailgate and board at either cab door. Steer with **left stick** or **A / D**, drive and reverse with **RT / LT** or **W / S**, brake with **B** or **Space**. The pickup camera stays at 5° for a long view up the road. Move the right stick sideways to orbit. Vertical stick movement has no effect while driving. Stop before getting out. Return to the tailgate for the bag.
+The rust-coloured pickup beside Riverside carries the same bag. Stow it at the tailgate and board at either cab door. Steer with **left stick** or **A / D**, drive and reverse with **RT / LT** or **W / S**, brake with **B** or **Space**. Stop before getting out. Return to the tailgate for the bag.
+
+The pickup camera looks down at 5°. Move the right stick sideways to orbit. Vertical stick movement has no effect while driving. As the pilot climbs in, ease from a 22° vertical field of view to 50° and bring the camera closer. Keep that lens in Close and Wide. Pull back gently with speed so the lane stays visible over the cab and the verge and bridge rails sweep past the truck.
 
 The pickup keeps full steering lock up to 100 km/h. Use small inputs to hold a line. Hold the throttle and throw the stick hard over to swing the tail out. Steer into the slide to catch it, or hold opposite lock to flick the tail the other way.
 

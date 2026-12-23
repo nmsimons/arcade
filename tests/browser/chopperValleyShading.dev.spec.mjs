@@ -132,6 +132,69 @@ test('a rejected 4K framebuffer leaves both 2K and 1K shadows working', async ({
   expect(result).toEqual({ attempts: 3, passes: [2048, 1024, 2048, 1024], error: 0 })
 })
 
+test('at night the searchlight reveals the field and headlights pick out the bend ahead', async ({ page }) => {
+  await page.route('**/night-light', route =>
+    route.fulfill({ contentType: 'text/html', body: '<canvas width="640" height="384"></canvas>' }),
+  )
+  await page.goto('/night-light')
+  const result = await page.evaluate(async () => {
+    const { createRenderer } = await import('/src/games/chopperValley/renderer.ts')
+    const { initialFlight } = await import('/src/games/chopperValley/flight.ts')
+    const { framing } = await import('/src/games/chopperValley/view.ts')
+    const { firstMorning } = await import('/src/games/chopperValley/workingDay.ts')
+    const { openDay, duskDuration } = await import('/src/games/chopperValley/daybook.ts')
+    const canvas = document.querySelector('canvas')
+    const gl = canvas.getContext('webgl2', { alpha: false, antialias: true })
+    const renderer = createRenderer(gl, undefined, 'cycle')
+    const f = initialFlight()
+    f.day = openDay(firstMorning(), [])
+    const pixels = new Uint8Array(5 * 3 * 4)
+    function sample(points) {
+      const v = framing(f, 0, canvas.width, canvas.height, false, false, 0)
+      renderer.draw(f, v)
+      return points.map(([x, y]) => {
+        const p = v.project(x, y, f.ground(x, y))
+        gl.readPixels(Math.floor(p.x) - 2, canvas.height - Math.floor(p.y) - 2, 5, 3, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+        let sum = 0
+        for (let i = 0; i < pixels.length; i += 4)
+          sum += .23 * pixels[i] + .62 * pixels[i + 1] + .15 * pixels[i + 2]
+        return sum / 15
+      })
+    }
+    // Hover over East Field. The second patch of grass is outside the cone.
+    Object.assign(f, { x: 93, y: 38, z: 24, grounded: false, time: duskDuration })
+    const grass = [[91, 25], [82, 25]]
+    const [day] = sample(grass)
+    f.day.dusk = 0
+    const field = sample(grass)
+    f.searchlight = true
+    const search = sample(grass)
+    // The snow beside the summit trail should still have headroom for detail.
+    Object.assign(f, { x: 990, y: -104, z: 149 })
+    const [snow] = sample([[990.8, -111]])
+    Object.assign(f, { x: 0, y: 0, z: 0, grounded: true, searchlight: false })
+    // Look over the cab at the asphalt 30 and 45 metres up the road.
+    const x = 15.14, y = 275
+    Object.assign(f.truck, { x, y, c: 0, s: -1, pace: 14, lead: 12, blend: 1 })
+    Object.assign(f.pilot, { mode: 'driving', x, y, focus: 1 })
+    const asphalt = [[x, y - 30], [x, y - 45]]
+    const road = sample(asphalt)
+    f.truck.headlights = true
+    const headlights = sample(asphalt)
+    renderer.dispose()
+    return { day, field, search, snow, road, headlights }
+  })
+  const { day, field, search, snow, road, headlights } = result
+  expect(field[0]).toBeGreaterThan(25)
+  expect(field[0]).toBeLessThan(day * .55)
+  expect(search[0]).toBeGreaterThan(field[0] * 2.5)
+  expect(Math.abs(search[1] - field[1])).toBeLessThan(2)
+  expect(snow).toBeGreaterThan(180)
+  expect(snow).toBeLessThan(245)
+  expect(headlights[0]).toBeGreaterThan(road[0] * 2.5)
+  expect(headlights[1]).toBeGreaterThan(road[1] + 15)
+})
+
 test('the sloping dam and spillway stay free of shadow bands at both survey scales', async ({ page }) => {
   await page.route('**/dam-light', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<canvas width="920" height="492"></canvas>' }),

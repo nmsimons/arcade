@@ -1252,7 +1252,7 @@ void main(){
           }
           gl.uniform1i(closeSampler, actorMap ? 4 : 1)
           if (litRoom) gl.uniform4fv(litRoom, roomLight(street ? undefined : f.rooms?.showing?.lot))
-          const beams = roomOnly ? 0 : lightRig.update(f,v)
+          const beams = roomOnly ? 0 : lightRig.update(f, v, dusk)
           gl.uniform1i(lightCount,beams)
           if (beams) {
             gl.uniform4fv(emitters,lightRig.source,0,beams*4)

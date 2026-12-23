@@ -94,7 +94,8 @@ vec3 moonColor(vec3 dir){
   vec2 id=floor(p);
   vec2 spot=vec2(starSeed(id),starSeed(id+31.));
   float d=length(fract(p)-(.16+.68*spot));
-  vec3 c=nightSky;
+  // Keep the pale horizon behind the ridges, with deeper blue above it.
+  vec3 c=mix(nightSky,vec3(.014,.026,.082),smoothstep(0.,.36,dir.z));
   if(d<.028+.036*spot.x && dir.z>0. && starSeed(id+17.)>.64)c+=vec3(.48,.48,.48)*(.24+.76*spot.y);
   return c;
 }
@@ -109,10 +110,11 @@ export const moonShade = `
   float edgeLight=max(0.,dot(n,vec3(-.88,-.28,.28)));
   float sky=.52+.48*up;
   float beam=lit*max(0.,dot(n,normalize(vec3(sunSlope,1.))));
-  vec3 indigo=vec3(.12,.19,.335)*sky;
-  vec3 silver=vec3(.27,.405,.575)*beam;
-  c=vec3(.016,.034,.079)+moonBase*(indigo+silver)+vec3(.021,.045,.083)*edgeLight*lit;
-  if(material==4)c+=vec3(.009,.027,.038)*up;
+  // Let the moon pick out edges without lighting the whole valley floor.
+  vec3 indigo=vec3(.083,.12,.233)*sky;
+  vec3 silver=vec3(.146,.213,.387)*beam;
+  c=vec3(.011,.020,.052)+moonBase*(indigo+silver)+vec3(.021,.045,.083)*edgeLight*lit;
+  if(material==4)c+=vec3(.007,.018,.032)*up;
   if(material==5||material==6||material==26||material==27){
     c=mix(c,color*vec3(.87,.75,.74)*(.63+.37*direct),material==5?.68:.49);
     c+=vec3(.088,.113,.168)*max(0.,edgeLight)*lit;
@@ -127,7 +129,7 @@ export const moonShade = `
     float angle=length(normal-ripple*.39);
     float shine=1.-smoothstep(.04,.38,angle);
     float glint=noise(drift*vec2(.56,2.62)+ripple*.32)+.22*ripple.x;
-    c+=vec3(.002,.026,.045)*(.44+.56*up);
+    c+=vec3(.002,.017,.032)*(.44+.56*up);
     c+=vec3(.064,.104,.131)*lit*shine;
     if(glint>.51-.125*shine && angle<.38)
       c+=vec3(.39,.51,.55)*lit*(.19+.81*shine);
@@ -137,7 +139,7 @@ export const moonShade = `
     float light=texture(lamps,st).r;
     float above=world.x<${poolEdge}.?world.z-${dam.pool + 2}.:world.z;
     float spill=light*clamp(1.-max(0.,above-1.55)*.29,0.,1.);
-    c+=vec3(1.,.53,.175)*spill*(.15+moonBase*.73);
+    c+=vec3(1.,.57,.175)*spill*(.19+moonBase*.87);
   }
   bool insideWall=material==8 && vapor.z==${indoorLight};
   if(insideWall || all(lessThan(abs(world.xy-litRoom.xy),litRoom.zw))){
@@ -146,7 +148,7 @@ export const moonShade = `
   }
   if(material!=5&&material!=6&&material!=7&&material!=26&&material!=27){
     float mist=smoothstep(38.,360.,rangeToEye);
-    c=mix(c,vec3(.128,.224,.359),mist*.58);
+    c=mix(c,vec3(.089,.154,.284),mist*.58);
   }
   if(material==8 && !insideWall && vapor.z>0.){
     int group=int(round(vapor.z*8.));

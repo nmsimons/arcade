@@ -45,14 +45,16 @@ export function movingLights() {
   const source = new Float32Array(maxBeams * 4)
   const direction = new Float32Array(maxBeams * 4)
   let count = 0
-  function road(car: RoadVehicle) {
+  function road(car: RoadVehicle, v: View, reach: number) {
     const [front, width, height] = lights(car).beam
+    if (!inFrame(v, car.x, car.y, car.z, reach + front)) return
     const [x, y, z] = roadFrame(car).place([front, 0, height])
     const q = count++ * 4
     source.set([x, y, z, width], q)
-    direction.set([car.c, car.s, car.slope + ('pitch' in car ? car.pitch * 0.35 : 0), 0], q)
+    const slope = car.slope + ('pitch' in car ? car.pitch * 0.35 : 0)
+    direction.set([car.c, car.s, slope, 1 / reach], q)
   }
-  function update(f: Flight, v: View) {
+  function update(f: Flight, v: View, dusk = 0) {
     count = 0
     if (searchLamp(f)) {
       // A stabilised lamp on the chin. It looks down past the skids
@@ -63,15 +65,18 @@ export function movingLights() {
       direction.set([Math.cos(f.yaw) * Math.sin(pitch), Math.sin(f.yaw) * Math.sin(pitch), -Math.cos(pitch), 0])
       count++
     }
-    if (f.truck.headlights && inFrame(v, f.truck.x, f.truck.y, f.truck.z, 42)) road(f.truck)
+    // Move the bright part beyond the bonnet as daylight fades. Cull
+    // against the full beam even when its vehicle is outside the view.
+    const reach = 40 + 10 * dusk
+    if (f.truck.headlights) road(f.truck, v, reach)
     if (f.day?.dusk != null) for (const car of f.parking.moved) {
       if (count >= maxBeams) break
       const driver = f.staff.find(a => a.trip?.driving?.id === car.id)
-      if (driver?.trip?.driving?.phase === 'road' && inFrame(v, car.x, car.y, car.z, 42)) road(car)
+      if (driver?.trip?.driving?.phase === 'road') road(car, v, reach)
     }
     for (const car of f.traffic) {
       if (count >= maxBeams) break
-      if (travelling(car) && inFrame(v, car.x, car.y, car.z, 39)) road(car)
+      if (travelling(car)) road(car, v, reach)
     }
     return count
   }
@@ -88,6 +93,11 @@ uniform vec4 emitters[${maxBeams}], directions[${maxBeams}];
 // separate the bright centre from the spill at the edge of each beam.
 export const headlights = `
   if(lightCount>0 && material!=6 && material!=7){
+    #ifdef FULL_MOON
+    float night=smoothstep(.08,.61,dusk);
+    #else
+    const float night=0.;
+    #endif
     float roadLight=0.;
     float search=0.;
     for(int i=0;i<lightCount;i++){
@@ -107,26 +117,26 @@ export const headlights = `
         search=(r<.51?.91:r<.82?.56:.24)*bounce*(1.-smoothstep(37.,190.,along));
       }else{
         float along=dot(d.xy,axis.xy);
-        if(along<.02 || along>40.)continue;
+        float depth=along*directions[i].w;
+        if(along<.02 || depth>1.)continue;
         float rise=d.z-along*axis.z;
         if(rise>.56+.047*along || rise< -1.6-.14*along)continue;
         float across=abs(dot(d.xy,vec2(axis.y,-axis.x)))-source.w;
         float spread=.248+.19*along;
-        float r=across*across/(spread*spread)+(along-12.)*(along-12.)/784.;
+        float r=across*across/(spread*spread)+(depth-.3)*(depth-.3)/.49;
         if(r>=1.)continue;
-        float bounce=.65+.35*max(0.,dot(n.xy,-axis.xy));
+        float bounce=mix(.65+.17*night,1.,max(0.,dot(n.xy,-axis.xy)));
         float band=r<.34?.97:r<.66?.64:.27;
         roadLight=max(roadLight,bounce*band);
       }
     }
-    #ifdef FULL_MOON
-    float light=.37+.63*smoothstep(.08,.61,dusk);
-    #else
-    float light=.37;
-    #endif
-    vec3 enamel=paint*vec3(1.02,.9,.711)+vec3(.229,.175,.099);
+    float light=.37+.63*night;
+    vec3 warm=vec3(.128,.087,.042)*night;
+    // Leave room for the warm centre on snow and white road markings.
+    vec3 litPaint=paint-.68*night*max(paint-.65,vec3(0.));
+    vec3 enamel=litPaint*vec3(1.02,.9,.711)+vec3(.229,.175,.099)+warm;
     c=mix(c,max(c,enamel),roadLight*light);
-    vec3 flood=paint*vec3(.962,.902,.759)+vec3(.157,.15,.139);
+    vec3 flood=litPaint*vec3(.962,.902,.759)+vec3(.157,.15,.139)+warm;
     c=mix(c,max(c,flood),search*light);
   }
 `

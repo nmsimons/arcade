@@ -116,6 +116,43 @@ test('attached slack, a swinging load and a free drop survive saves with no prem
   assert.equal(dropped.flight.cargo.grounded, true)
 })
 
+// Fly the whole approach through the controls, including braking and descent.
+function approach(s, x, y, z) {
+  const f = s.flight
+  const limit = (v, max) => Math.max(-max, Math.min(max, v))
+  const ax = limit((x - f.x) * 0.26 - f.vx, 1.1) + 0.21 * f.vx
+  const ay = limit((y - f.y) * 0.26 - f.vy, 1.1) + 0.21 * f.vy
+  const c = Math.cos(f.yaw), sn = Math.sin(f.yaw)
+  fly(s, 1, {
+    forward: limit((c * ax + sn * ay) / 5.6, 0.45),
+    right: limit((c * ay - sn * ax) / 5.6, 0.45),
+    collectiveTarget: 0.637 + limit((z - f.z) * 0.041 - f.vz * 0.084, 0.23),
+  })
+}
+
+test('a loaded flight out of Mill yard needs clearance for the swinging tether over the East field feeder', () => {
+  for (const descend of [true, false]) {
+    const s = practiceSession('tether')
+    const f = s.flight, q = f.cargo
+    rig(s)
+    climb(s)
+    fly(s, 180, { collectiveTarget: 0.64 })
+    // Clear the trees first. Both passes keep the skids above the line.
+    for (let i = 0; i < 1800 && q.line && f.y < 17; i++)
+      approach(s, 110, 25, descend && f.y >= -26 ? 15 : 24.5)
+    assert.equal(f.day.earnings, 0)
+    if (descend) {
+      assert.match(f.day.notice, /Tether struck a power line/)
+      assert.equal(q.line, null)
+      assert.ok(q.grounded && !q.delivered && q.x === q.from.x && q.y === q.from.y)
+      assert.ok(f.z > f.impact.z + 5)
+    } else {
+      assert.ok(q.line && q.y > 12 && !q.grounded)
+      assert.equal(f.impact, null)
+    }
+  }
+})
+
 test('fly a suspended generator to camp, set down and release once from the cockpit', () => {
   const s = practiceSession('tether')
   const f = s.flight
@@ -124,20 +161,9 @@ test('fly a suspended generator to camp, set down and release once from the cock
   climb(s)
   fly(s, 180, { collectiveTarget: 0.64 })
   assert.equal(jobSites()[jobSite(f)].name, 'Logging camp')
-  // A gentle cyclic approach with velocity feedback. The route uses the
-  // flight controls for the entire trip, including braking and descent.
-  const limit = (x, max) => Math.max(-max, Math.min(max, x))
   for (let i = 0; i < 7200 && !q.grounded; i++) {
-    const dx = q.to.x - f.x, dy = q.to.y - f.y
-    const ax = limit(dx * 0.26 - f.vx, 1.1) + 0.21 * f.vx
-    const ay = limit(dy * 0.26 - f.vy, 1.1) + 0.21 * f.vy
-    const c = Math.cos(f.yaw), sn = Math.sin(f.yaw)
-    const z = Math.hypot(dx, dy) < 3 ? 10.2 : 32
-    fly(s, 1, {
-      forward: limit((c * ax + sn * ay) / 5.6, 0.45),
-      right: limit((c * ay - sn * ax) / 5.6, 0.45),
-      collectiveTarget: 0.637 + limit((z - f.z) * 0.041 - f.vz * 0.084, 0.23),
-    })
+    const z = Math.hypot(q.to.x - f.x, q.to.y - f.y) < 3 ? 10.2 : 32
+    approach(s, q.to.x, q.to.y, z)
     assert.ok(q.line)
     assert.ok(Math.hypot(q.x - f.x, q.y - f.y, q.z + eyeHeight - f.z - hookHeight) <= tetherLength + 1e-6)
   }

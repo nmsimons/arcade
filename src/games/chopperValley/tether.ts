@@ -1,3 +1,4 @@
+import { beforeSlingMove, slingContact } from './powerContacts.ts'
 import { cord, feed, integrate, type Cord } from './cord.ts'
 import { notify } from './daybook.ts'
 import type { Flight } from './flight.ts'
@@ -133,7 +134,14 @@ function cargoFloor(f: Flight, q: Cargo) {
 export function stepCargo(f: Flight, dt: number, wind: number) {
   const q = f.cargo
   if (!q || q.delivered) return
-  if (!q.line && q.grounded) return lowerHook(f, q, dt, wind)
+  // Leave the wreck to fall independently of the load. Do not attempt
+  // to rig a new line or complete a delivery during crash recovery.
+  if (f.crash) q.line = null
+  if (!q.line && q.grounded) {
+    if (!f.crash) lowerHook(f, q, dt, wind)
+    return
+  }
+  const before = !f.region && beforeSlingMove(q)
   q.vz -= 9.81 * dt
   if (!q.grounded) {
     q.vx += (wind - q.vx) * 0.16 * dt
@@ -146,20 +154,29 @@ export function stepCargo(f: Flight, dt: number, wind: number) {
   if (q.line) tension(f, q)
   const floor = cargoFloor(f, q)
   q.grounded = q.z <= floor + 0.0001
-  if (q.grounded) {
-    if (floor - q.z > 0.35 || floor <= waterLevel(q.x) + 0.01 || q.vz < -4 || Math.hypot(q.vx, q.vy) > 6)
-      return recover(f, q, 'Load struck the ground or an obstacle')
+  // A pole also occupies the ground survey. Preserve the incoming load
+  // position for the precise strike before falling back to a hard drop.
+  const hard = q.grounded && (floor - q.z > .35 || floor <= waterLevel(q.x) + .01 ||
+    q.vz < -4 || Math.hypot(q.vx, q.vy) > 6)
+  if (q.grounded && !hard) {
     q.z = floor
     q.vx = q.vy = q.vz = 0
-    if (!q.line) return finishDrop(f, q)
   } else if (q.z > q.from.z + 0.3) q.lifted = true
 
-  if (q.line) {
+  if (q.line && !hard) {
     feed(q.line, [f.x, f.y, f.z + hookHeight], tetherLength)
     integrate(q.line, { x: q.x, y: q.y, z: q.z + eyeHeight, length: tetherLength }, dt, (a) => {
       a[2] = Math.max(a[2], floor + 0.04, overCargo(q, a[0], a[1], 0.03) ? q.z + 1.55 : -Infinity)
     }, wind)
   }
+  const hit = before && slingContact(q, before, eyeHeight)
+  if (hit) {
+    const [x, y, z] = hit.point
+    f.impact = { x, y, z, surface: 'metal', strength: 1, time: f.time }
+    return recover(f, q, hit.part + ' struck a ' + hit.kind)
+  }
+  if (hard) return recover(f, q, 'Load struck the ground or an obstacle')
+  if (q.grounded && !q.line && !f.crash) finishDrop(f, q)
 }
 
 export function cargoHint(f: Flight, q: Cargo) {

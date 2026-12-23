@@ -1,3 +1,4 @@
+import { drawWires, gridModels } from './powerModels.ts'
 import { glazedLeaf } from './buildings/glazing.ts'
 import type { Part } from './foreground.ts'
 import type { Entrance } from './buildings/entrances.ts'
@@ -6,7 +7,7 @@ import { loadingPad } from './dispatchBay.ts'
 import { onAccess } from './riversidePaving.ts'
 import { finch } from './finch.ts'
 import { servicePanel, stabiliser, turbine } from './aircraftFittings.ts'
-import { trainer, utilityShip } from './aircraft.ts'
+import { trainer, utilityShip, utilitySkids } from './aircraft.ts'
 import { drawGenerator } from './generatorModel.ts'
 import { hospitalEntrance } from './shopWindows.ts'
 import { lettering } from './lettering.ts'
@@ -512,6 +513,7 @@ export function landscape(marks = bakeSurface()) {
   station(cell)
   freightYard(cell)
   camp(cell)
+  gridModels(cell)
   yards(cell)
   // Main Street roofs share the interior cutaway pass with the cottages.
   township(cell, false)
@@ -827,14 +829,8 @@ export function fuselage(ship = utilityShip) {
     [orange],
   )
   stabiliser(m, orange)
-  for (const s of [-1, 1]) {
-    const out = s * 0.99
-    // Bent skid runners and raked struts.
-    m.tube([-1.83, out, -1.39], [1.85, out, -1.39], 0.061, black)
-    m.tube([1.85, out, -1.39], [2.23, out, -1.2], 0.061, black)
-    for (const a of [-1.08, 1.08]) m.tube([a * 0.86, s * 0.46, -0.65], [a, out, -1.39], 0.056, black)
-    turbine(m, s)
-  }
+  for (const [a, b, r] of utilitySkids) m.tube(a, b, r, black)
+  for (const s of [-1, 1]) turbine(m, s)
   // A rolled cowling narrows around the transmission and the air intake.
   panels(
     m,
@@ -957,7 +953,10 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
   if (f.pilot.travel.lifeline) drawLifeline(m, f.pilot.travel.lifeline)
   if (!f.region) {
     activity(m, f, wind, v)
-    if (v) movement(m, f, v, fleetMeshes(), night)
+    if (v) {
+      movement(m, f, v, fleetMeshes(), night)
+      drawWires(m, v)
+    }
   } else if (f.training) {
     activity(m, f, wind, v)
   } else if (v) {

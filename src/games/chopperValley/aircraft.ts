@@ -35,3 +35,32 @@ export const trainer: Aircraft = {
   filler: -0.35,
   paint: 0xfb5a19,
 }
+
+export type Point = [number, number, number]
+// Local axes forward, right, up. Positive pitch and roll lower the corresponding side.
+export function basis(yaw: number, pitch: number, roll: number) {
+  const c = Math.cos(yaw),
+    s = Math.sin(yaw),
+    p = Math.sin(pitch),
+    q = Math.cos(pitch),
+    r = Math.sin(roll),
+    t = Math.cos(roll)
+  return (x: number, y: number, z: number): Point => {
+    const a = t * z - r * y,
+      b = t * y + r * z,
+      f = q * x + p * a
+    return [c * f - s * b, s * f + c * b, q * a - p * x]
+  }
+}
+
+// The renderer and wire tests use the same skid runners and struts.
+// Keep the space between the two runners open.
+export const utilitySkids: [Point, Point, number][] = []
+for (const s of [-1, 1]) {
+  const out = s * .99
+  utilitySkids.push(
+    [[-1.83, out, -1.39], [1.85, out, -1.39], .061],
+    [[1.85, out, -1.39], [2.23, out, -1.2], .061],
+  )
+  for (const a of [-1.08, 1.08]) utilitySkids.push([[a * .86, s * .46, -.65], [a, out, -1.39], .056])
+}

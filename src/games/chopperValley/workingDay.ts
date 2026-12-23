@@ -244,8 +244,8 @@ export function stepDay(f: WorkingFlight, input: Controls, ambient: number) {
       }
     }
   }
-  if (f.crash) return
   if (f.cargo) stepCargo(f, dt, wind)
+  if (f.crash) return
   checkFlying(f, wasGrounded)
   checkRide(f, dt)
   if (!day.shift && day.dusk !== null) return

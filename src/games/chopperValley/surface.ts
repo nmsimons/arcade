@@ -25,6 +25,7 @@ import { boundary, mapCenter, mapRadius } from './relief.ts'
 import { tents, picnicSites } from './camp.ts'
 import { tracks } from './canyon.ts'
 import { paving } from './fillingStation.ts'
+import { powerFootings, standby, switchyards } from './powerGrid.ts'
 
 // One texel per metre. Red stores sky occlusion, green stores worn ground.
 // Static marks share the collision survey and cost one filtered fetch in flight.
@@ -79,6 +80,9 @@ export function bakeSurface() {
   for (const path of footpaths) trail(1.58, 228, path)
   for (const path of backPaths) trail(1.39, 209, path)
   for (const path of yardTracks) trail(2.46, 223, path)
+  for (const { access } of switchyards) trail(2.84, 229, access)
+  for (const { x, y, path } of standby) if (path) trail(1.33, 195, [[x, y], ...path])
+  for (const { x, y, w, d } of powerFootings) stamp(x, y, w, d, 1.42, 168, 134)
   stamp(paving.x, paving.y, paving.w, paving.d, 1.6, 0, 238)
   trail(3.5, 245, [[389, 121], [390, 128], [395, 131], [405, 131], [409, 129], [411, 126], [411, 121]])
   for (const {x,y,w,d} of picnicSites) stamp(x,y,w,d,1.8,60,179)

@@ -59,6 +59,43 @@ test('L.A.B. reference scrolling, shortcuts and resume respect the active screen
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
+test('L.A.B. keeps the full music slider and value inside the focused row', async ({page}) => {
+  await open(page, '/lab?music=1')
+  await tap(page,9)
+  await page.clock.runFor(300)
+  await tap(page,9)
+  const slider = page.getByRole('slider', {name:'Music volume'})
+  const row = page.locator('.jumping-music-volume')
+  await expect(slider).toBeVisible()
+  for (let i=0; i<8 && !await slider.evaluate(el => el === document.activeElement); i++) await tap(page,13)
+  await expect(slider).toBeFocused()
+  for (const value of ['100%', 'Muted']) {
+    if (value === 'Muted') {
+      await tap(page,13)
+      await expect(page.getByRole('switch', {name:'Mute music'})).toBeFocused()
+      await tap(page,0)
+      await tap(page,12)
+    }
+    await expect(row.locator('output')).toHaveText(value)
+    for (const [width,height] of [[1728,1000],[1280,800],[760,680],[620,360],[520,340],[360,640]]) {
+      await page.setViewportSize({width,height})
+      await page.clock.runFor(64)
+      await expect(slider).toBeFocused()
+      await expect(row).toBeInViewport({ratio:1})
+      const fits = await row.evaluate(el => {
+        const bounds = el.getBoundingClientRect()
+        const inset = parseFloat(getComputedStyle(el).paddingRight)
+        return [...el.children].every(child => {
+          const box = child.getBoundingClientRect()
+          return box.left >= bounds.left + inset - 1 && box.right <= bounds.right - inset + 1
+            && child.scrollWidth <= child.clientWidth + 1
+        })
+      })
+      expect(fits, `${value} at ${width}×${height}`).toBe(true)
+    }
+  }
+})
+
 test('Urban Fire uses visual columns and restores focus after reading controls or returning from The Crossing', async ({page}) => {
   await open(page, '/urban-fire')
   await tap(page,13)

@@ -11,7 +11,7 @@ export type MusicControlsProps = MusicSettings & { onChange: (settings: MusicSet
 export function MusicControls({ volume, muted, onChange, rowClassName, buttonClassName }: MusicControlsProps & { rowClassName: string; buttonClassName?: string }) {
   const percent = Math.round(volume * 100)
   return <>
-    <label className={rowClassName}>
+    <label className={rowClassName} data-menu-control>
       <span>Music volume</span>
       <input type="range" data-menu-range min={0} max={1} step={MUSIC_VOLUME_STEP} value={volume}
         aria-valuetext={muted ? `${percent}%, muted` : `${percent}%`}

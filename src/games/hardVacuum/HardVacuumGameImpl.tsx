@@ -26,7 +26,8 @@ import { flightCameraZoom } from './flightCamera'
 import { stepShipAppearance, stepHullSparks } from './shipRender'
 import { controllerHavenAction, createControllerReader } from './controllerInput'
 import { controllerFlightHelp, controllerButtonLabel, controllerTurnLabel } from './controllerLayouts'
-import { controllerDialog, controlDialog, scrollDialog } from './controllerUi'
+import { ControllerHelp } from './ControllerHelp'
+import { controllerDialog, controlDialog, dialogControllers } from './controllerUi'
 import { ControlHintsContext, controlHint } from './controlHints'
 import { ControlPrompt } from './ControlPrompt'
 import { TrainingHud, TrainingOverlay } from './TrainingUi'
@@ -63,14 +64,16 @@ export function HardVacuumFlight({ onExit, preview, training, active: visible = 
   const [controller] = useState(createControllerReader)
   const CONTROLLER = controller.layout.buttons
   const [controllerConnected, setControllerConnected] = useState(false)
+  const [device, setDevice] = useState<string>()
   const [controllerStatus, setControllerStatus] = useState(CONTROLLER_PROMPT)
   const controllerWasConnectedRef = useRef(false)
   const controllerConnectedRef = useRef(false)
   const focusedRef = useRef(true)
+  const drawnCenter = useRef<Vector2 | undefined>(undefined)
   const canvasSizeRef = useRef({ width: 800, height: 600 })
   // A Studio test never opens a pilot's save, including the backup and
   // recovery paths. The temporary world dies with its iframe.
-  const [saveSession] = useState(()=>preview
+  const [saveSession] = useState(()=>preview || training
     ? createExpeditionSaveSession(()=>({getItem:()=>null,setItem:()=>{}}))
     : createExpeditionSaveSession())
   const [session] = useState(() => {
@@ -148,8 +151,9 @@ export function HardVacuumFlight({ onExit, preview, training, active: visible = 
     if (!target) return
     const bounds = event.currentTarget.getBoundingClientRect(), { width, height } = canvasSizeRef.current
     const zoom = flightCameraZoom(width, height)
-    const x = ship.pos.x + ((event.clientX - bounds.left) * width / bounds.width - width / 2) / zoom
-    const y = ship.pos.y + ((event.clientY - bounds.top) * height / bounds.height - height / 2) / zoom
+    const center = drawnCenter.current ?? ship.pos
+    const x = center.x + ((event.clientX - bounds.left) * width / bounds.width - width / 2) / zoom
+    const y = center.y + ((event.clientY - bounds.top) * height / bounds.height - height / 2) / zoom
     // Keep the original centre hit area as well as the lettering below
     // the ship on the recessed WebGL deck.
     const offset=action.kind==='dock' ? GL_DOCK_LABEL_OFFSET : 0
@@ -211,19 +215,22 @@ export function HardVacuumFlight({ onExit, preview, training, active: visible = 
     let pads: (Gamepad | null)[] = [], available = true
     try { if (navigator.getGamepads) pads = [...navigator.getGamepads()]; else available = false }
     catch { available = false }
-    const dialog = controllerDialog(rootRef.current)
+    const dialog = session.mode === 'playing' && !mapOpenRef.current && !devOpenRef.current && !graphicsFailed
+      ? undefined : controllerDialog(rootRef.current)
     const isMap = dialog?.dataset.controllerMode === 'map'
     const screen = dialog ? `${isMap ? 'map' : 'menu'}:${dialog.dataset.dialogScreen}`
       : mapOpenRef.current ? 'inactive:map'
       : session.mode === 'playing' && !devOpenRef.current ? 'flight' : `inactive:${session.mode}`
     const focused = focusedRef.current && document.hasFocus() && document.visibilityState !== 'hidden'
-    const input = controller.sample(pads, screen, timestamp, focused)
+    const control = dialog && dialogControllers.get(dialog)
+    const input = controller.sample(pads, screen, timestamp, focused, control ? 'spatial' : undefined)
+    if (controller.device !== device) setDevice(controller.device)
     if (input.connected !== controllerConnected) setControllerConnected(input.connected)
     controllerConnectedRef.current=input.connected
     if (input.connected) controllerWasConnectedRef.current = true
     const status = !available ? 'Controller access unavailable. Keyboard controls still work.'
       : input.unsupported ? 'Controller detected without a standard layout. Use keyboard controls.'
-      : input.connected ? 'Controller connected · A selects · B goes back · Menu pauses.'
+      : input.connected ? 'Controller connected'
       : controllerWasConnectedRef.current ? 'Controller disconnected. Reconnect or use keyboard controls.'
       : CONTROLLER_PROMPT
     if (status !== controllerStatus) setControllerStatus(status)
@@ -246,17 +253,21 @@ export function HardVacuumFlight({ onExit, preview, training, active: visible = 
         panSurvey(input.direction.x * 300 * dt, input.direction.y * 300 * dt)
       }
     } else if (dialog) {
-      if (pressed(CONTROLLER.back) || (pressed(CONTROLLER.pause) && screen.startsWith('menu:paused-'))) controlDialog(dialog, 'back')
+      if (pressed(CONTROLLER.pause) && screen.startsWith('menu:paused-')) controlDialog(dialog, 'back')
+      else if (control) control(input, timestamp)
+      else if (pressed(CONTROLLER.back)) controlDialog(dialog, 'back')
       else if (pressed(CONTROLLER.confirm)) controlDialog(dialog, 'confirm')
       else if (input.navigation) controlDialog(dialog, input.navigation)
-      scrollDialog(dialog, input.scroll * 450 * dt)
     } else if (screen === 'flight') {
       if (pressed(CONTROLLER.pause)) dispatch({ type: 'pause' })
       else if (pressed(CONTROLLER.map)) setSurveyOpen(true)
       else if (pressed(CONTROLLER.journal)) { setJournalOpen(true); dispatch({ type: 'pause' }) }
       else {
-        const havenAction=controllerHavenAction(input.pressed,!!interaction(session.expedition,session.refs.shipRef.current),controller.layout)
-        if (havenAction) dispatch({ type: havenAction })
+        if (pressed(CONTROLLER.interact) || pressed(CONTROLLER.teleport)) {
+          const nearby = !!interaction(session.expedition, session.refs.shipRef.current)
+          const action = controllerHavenAction(input.pressed, nearby, controller.layout)
+          if (action) dispatch({ type: action })
+        }
         if (pressed(CONTROLLER.tether)) dispatch({ type: 'tether' })
         if (pressed(CONTROLLER.blaster)) dispatch({ type: 'blaster' })
       }
@@ -382,12 +393,22 @@ export function HardVacuumFlight({ onExit, preview, training, active: visible = 
     const motion = new FlightMotion()
     const refs = session.refs
     const flying = () => session.mode === 'playing' && !mapOpenRef.current && !devOpenRef.current && !session.expedition.campaign.journey?.riding
-    const sample = () => motion.beforeStep(refs.shipRef.current,refs.rocksRef.current,refs.runtimeRef.current.objects)
+    const moving = () => !mapOpenRef.current && !devOpenRef.current && (session.mode === 'playing' || session.mode === 'docking')
+    const sample = () => motion.beforeStep(refs.shipRef.current, refs.rocksRef.current, refs.runtimeRef.current.objects,
+      session.expedition.campaign.haven, refs.botsRef.current.units)
+    const noKeys = new Set<string>()
     const animate = (timestamp: number) => {
       const dt = Math.min(lastTime ? (timestamp - lastTime) / 1000 : 0, 1 / 30); lastTime = timestamp
       pollController(timestamp, dt)
-      const interpolate = motion.active(timestamp,dt,flying())
-      session.advance(timestamp,interpolate ? sample : undefined); flushEvents()
+      // The cover hides the entire demo. Keep one frame for confirmation
+      // dialogs and resize, without animating or publishing a hidden HUD.
+      const title = session.mode === 'menu' && !mapOpenRef.current
+      const interpolate = moving()
+      if (!interpolate) motion.reset()
+      if (!title) {
+        session.advance(timestamp, interpolate ? sample : undefined)
+        flushEvents()
+      }
       const appearance = refs.shipAppearanceRef.current
       if (flying()) {
         stepShipAppearance(appearance, refs.keysRef.current, dt, refs.shipRef.current.angularVelocity, refs.controllerRef.current)
@@ -396,8 +417,8 @@ export function HardVacuumFlight({ onExit, preview, training, active: visible = 
         if (thrustLevel > 0) sounds.startThrust(thrustLevel)
         else sounds.stopThrust()
         refs.debrisRef.current.push(...stepHullSparks(appearance, refs.shipRef.current, session.expedition.shields, dt, session.expedition.impactShieldInstalled))
-      } else { appearance.turn = 0; sounds.stopThrust(); stepShipAppearance(appearance, new Set(), dt); appearance.sparkDelay = 0 }
-      if (mapOpenRef.current || session.mode === 'paused' || session.mode === 'complete') {
+      } else { appearance.turn = 0; sounds.stopThrust(); stepShipAppearance(appearance, noKeys, dt); appearance.sparkDelay = 0 }
+      if (title || devOpenRef.current || mapOpenRef.current || session.mode === 'paused' || session.mode === 'complete') {
         if (frozen && frozen.mode === session.mode && frozen.map === mapOpenRef.current &&
             frozen.overview === mapOverviewRef.current && frozen.zoom === mapZoomRef.current &&
             frozen.focus === mapFocusRef.current && frozen.controller === controllerConnectedRef.current) {
@@ -408,12 +429,17 @@ export function HardVacuumFlight({ onExit, preview, training, active: visible = 
           zoom: mapZoomRef.current, focus: mapFocusRef.current, controller: controllerConnectedRef.current }
       } else invalidate()
       const substep = session.clock.substepSeconds
-      const smooth = interpolate && flying()
+      const smooth = interpolate && moving()
+      const ship = smooth ? motion.ship(refs.shipRef.current, substep) : refs.shipRef.current
+      drawnCenter.current = ship.pos
+      const state = session.expedition
+      const haven = smooth && state.campaign.journey ? motion.havenPosition(state.campaign.haven) : state.campaign.haven
       const frame: Parameters<typeof drawHardVacuumFrame>[0] = {
         ...refs, scene, gameState: session.mode, nowMs: session.timeMs,
-        shipRef: smooth ? {current:motion.ship(refs.shipRef.current,substep)} : refs.shipRef,
+        shipRef: { current: ship },
         motion: smooth ? motion : undefined,
-        expedition: session.expedition, expeditionRuntime: { ...refs.runtimeRef.current,
+        expedition: haven === state.campaign.haven ? state : { ...state, campaign: { ...state.campaign, haven } },
+        expeditionRuntime: { ...refs.runtimeRef.current,
           elapsed: refs.runtimeRef.current.elapsed + substep },
         training: session.training, floorHint: (action,key)=>controlHint(controllerConnectedRef.current,action,key,controller.layout),
         mapOpen: mapOpenRef.current, mapOverview: mapOverviewRef.current, mapZoom: mapZoomRef.current, mapFocus: mapFocusRef.current,
@@ -486,10 +512,11 @@ export function HardVacuumFlight({ onExit, preview, training, active: visible = 
     'touch-none select-none min-w-12 w-12 h-12 sm:min-w-16 sm:w-16 sm:h-16 rounded-full border-2 border-white/45 bg-black/65 text-white text-xl font-bold active:border-[#00ff88] active:bg-[#00ff88]/30'
 
   if (!visible) return null
+  const hints = { connected: controllerConnected, layout: controller.layout, device }
   if (graphicsFailed) {
     const retry=()=>{setExitSaveFailed(false);setGraphicsFailed(false)}
     const exit=training ? leaveGame : exitToGameSelect
-    return <div ref={rootRef} className="hard-vacuum relative w-screen h-screen bg-[#050808] font-mono">
+    return <ControlHintsContext.Provider value={hints}><div ref={rootRef} className="hard-vacuum relative w-screen h-screen bg-[#050808] font-mono">
       <KeyboardDialog label="WebGL unavailable" focusKey="graphics-error" onClose={exit}>
         <div className="menu-surface max-w-lg">
           <p className="text-xs text-[#00ff88] tracking-widest">HARD VACUUM</p>
@@ -504,13 +531,14 @@ export function HardVacuumFlight({ onExit, preview, training, active: visible = 
             <button className="menu-button" onClick={exit}>{training ? 'Leave training' : gameState==='menu' ? 'Back to game selector' : 'Save & exit'}</button>
             {exitSaveFailed && <button className="menu-button" onClick={leaveGame}>Exit without saving</button>}
           </div>
+          <ControllerHelp back="Exit" />
         </div>
       </KeyboardDialog>
-    </div>
+    </div></ControlHintsContext.Provider>
   }
 
   return (
-    <ControlHintsContext.Provider value={{ connected: controllerConnected, layout: controller.layout }}>
+    <ControlHintsContext.Provider value={hints}>
     <div ref={rootRef} data-controller-connected={controllerConnected} className="hard-vacuum relative w-screen h-screen overflow-hidden font-mono"
       onPointerDownCapture={event => { if (event.nativeEvent.isTrusted) sounds.init() }}
       onKeyDownCapture={event => { if (event.nativeEvent.isTrusted) sounds.init() }}>
@@ -590,7 +618,7 @@ export function HardVacuumFlight({ onExit, preview, training, active: visible = 
       )}
 
       <div hidden={mapOpen} inert={mapOpen}>
-      {training ? <TrainingOverlay mode={gameState} training={session.training!} journalOpen={journalOpen} onCloseJournal={()=>setJournalOpen(false)} onResume={resumeFlight} onReset={()=>dispatch({type:'start'})} onExit={leaveGame} returnToExpedition={returnToExpedition} /> : <ExpeditionOverlay
+      {training ? <TrainingOverlay mode={gameState} training={session.training!} journalOpen={journalOpen} onJournal={()=>setJournalOpen(true)} onCloseJournal={()=>setJournalOpen(false)} onResume={resumeFlight} onReset={()=>dispatch({type:'start'})} onExit={leaveGame} returnToExpedition={returnToExpedition} /> : <ExpeditionOverlay
         gameState={gameState} state={expedition} hasSave={hasSave} saveIssue={saveIssue}
         controllerStatus={controllerStatus} controllerLayout={controller.layout}
         loadStatus={saveSession.load.status} loadBlocked={loadBlocked} hasBackup={saveSession.backup.status === 'valid'} onRecover={recoverSave}

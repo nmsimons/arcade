@@ -87,6 +87,7 @@ export class FlightInk extends State {
   private used=0
   private width=0
   private height=0
+  private cleanBits=0
   private ref=1
   private mask=1
   private lastX=0
@@ -131,6 +132,7 @@ export class FlightInk extends State {
       this.gl.useProgram(this.shader)
       this.gl.uniform2f(this.size,width,height)
     }
+    this.cleanBits=0xfc
     this.ref=1;this.mask=1
     this.used=0;this.depth=0
     this.copyFrom(defaults)
@@ -160,12 +162,20 @@ export class FlightInk extends State {
   }
 
   clip(){
-    const gl=this.gl,bit=this.clipBit ? this.clipBit<<1 : 4
-    if(bit>128)throw new Error('Too many nested flight clips')
+    const gl=this.gl
     this.flush()
+    // The frame clear already zeroed six scratch bits. Spend a fresh bit
+    // per clip, recycling only inactive bits when all six have been used.
+    if (!this.cleanBits) {
+      this.cleanBits=0xfc & ~this.mask
+      if (!this.cleanBits) throw new Error('Too many nested flight clips')
+      gl.stencilMask(this.cleanBits)
+      gl.clear(gl.STENCIL_BUFFER_BIT)
+    }
+    const bit=this.cleanBits & -this.cleanBits
+    this.cleanBits &= ~bit
     gl.colorMask(false,false,false,false)
     gl.stencilMask(bit)
-    gl.clear(gl.STENCIL_BUFFER_BIT)
     // A concave polygon uses an even-odd triangle fan. Survey footprints
     // are a union of convex discs, so adjacent visits must keep the bit set.
     const discs=this.path.lines.length>1
@@ -178,7 +188,7 @@ export class FlightInk extends State {
     gl.stencilMask(255)
     gl.stencilOp(gl.KEEP,gl.KEEP,gl.KEEP)
     gl.colorMask(true,true,true,true)
-    this.clipBit=bit
+    this.clipBit|=bit
     this.stencil(this.ref|bit,this.mask|bit)
   }
 
@@ -191,7 +201,7 @@ export class FlightInk extends State {
     if(!this.depth)return
     const old=this.stack[--this.depth]
     if(old.clipBit!==this.clipBit){
-      const keep=old.clipBit ? old.clipBit*2-1 : 3
+      const keep=old.clipBit|3
       this.stencil(this.ref&keep,this.mask&keep)
     }
     this.copyFrom(old)
@@ -321,7 +331,15 @@ export class FlightInk extends State {
   fillRect(x:number,y:number,w:number,h:number){
     this.rectangle.beginPath();this.rectangle.rect(x,y,w,h);this.fill(this.rectangle)
   }
-  private fontSize(){return parseFloat(this.font.split('px')[0].split(' ').pop()!)}
+  private lastFont=''
+  private lastSize=0
+  private fontSize(){
+    if(this.font!==this.lastFont){
+      this.lastFont=this.font
+      this.lastSize=parseFloat(this.font.slice(this.font.lastIndexOf(' ',this.font.indexOf('px'))+1))
+    }
+    return this.lastSize
+  }
   measureText(text:string){return {width:this.fontSize()*.61*text.length}}
   strokeText(text:string,x:number,y:number){
     this.lettering(text,x,y,this.strokeStyle as string,this.lineWidth/2)

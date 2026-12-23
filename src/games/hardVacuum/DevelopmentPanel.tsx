@@ -30,7 +30,7 @@ export function DevelopmentPanel({ current, banked, mapRevealed, onLevel, onCred
         <button className={`${button} mt-3 w-full`} onClick={onCredits}>Add {DEV_CREDITS.toLocaleString()} banked credits</button>
       </div>
       <button className={`${button} mt-6`} data-menu-id="close-development" onClick={onClose} aria-keyshortcuts="` ~ Escape">Close · {hint('back', '~ / Esc')}</button>
-      <ControllerHelp />
+      <ControllerHelp scroll />
     </div>
   </KeyboardDialog>
 }

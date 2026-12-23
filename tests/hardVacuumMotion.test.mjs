@@ -35,30 +35,47 @@ test('the receiving bay spins up only when a borrowed cell seats and stays live 
   assert.equal(motorDrive(restored,freshRuntime(),socket.id).light,1)
 })
 
-for (const hz of [60,120,144]) test(`${hz} Hz presentation keeps the ship, cargo and rolling rocks together at 60 physics steps`, () => {
+for (const hz of [30,50,60,75,90,120,144]) test(`${hz} Hz presentation keeps the ship, cargo and rolling rocks together at 60 physics steps`, () => {
   const motion = new FlightMotion(), clock = new SimulationClock()
   const ship = {pos:{x:0,y:0}, angle:0}, rock = {pos:{x:22,y:0}, rot:[0,0,0]}, cargo = {pos:{x:-44,y:0}}
   let steps = 0
   for (let i=0; i<=hz; i++) {
     const time = i*1000/hz
-    const fast = motion.active(time,i ? 1/hz : 0,true)
     clock.advance(time,true,() => {
-      if (fast) motion.beforeStep(ship,[rock],{cargo})
+      motion.beforeStep(ship,[rock],{cargo})
       ship.pos.x++; rock.pos.x++; cargo.pos.x++; rock.rot[1]+=.01; steps++
     })
-    assert.equal(fast,hz>60 && i>0)
-    const pose = fast ? motion.ship(ship,clock.substepSeconds) : ship
-    near(pose.pos.x,Math.max(0, i*60/hz - Number(fast)))
+    const pose = motion.ship(ship,clock.substepSeconds)
+    near(pose.pos.x,Math.max(0, i*60/hz - 1))
     near(motion.position(rock).x,pose.pos.x+22)
     near(motion.position(cargo).x,pose.pos.x-44)
     near(motion.rotation(rock)[1],pose.pos.x*.01)
     near(ship.pos.x,steps)
   }
   assert.equal(steps,60)
-  assert.equal(motion.active(1010,.01,false),false)
+  motion.reset()
   assert.equal(motion.position(rock),rock.pos)
   clock.reset()
   assert.equal(clock.substepSeconds,0)
+})
+
+test('fractional 60 Hz timestamps and missed frames never double-step or stall a coasting camera', () => {
+  const motion = new FlightMotion(), clock = new SimulationClock()
+  const ship = { pos: { x: 0, y: 0 }, angle: 0 }, haven = { ...ship.pos }, bot = { pos: { x: 32, y: 0 } }
+  for (let i = 0; i < 150; i++) {
+    if (i === 80) continue
+    const time = Math.round(i*10000/60)/10 + (i === 17 ? -4 : 0)
+    clock.advance(time,true,() => {
+      motion.beforeStep(ship,[],{},haven,[bot])
+      ship.pos.x += 2
+      haven.x += 2
+      bot.pos.x += 2
+    })
+    const pose = motion.ship(ship,clock.substepSeconds)
+    near(pose.pos.x,Math.max(0,time*.12 - 2))
+    near(motion.havenPosition(haven).x,pose.pos.x)
+    near(motion.position(bot).x,pose.pos.x+32)
+  }
 })
 
 test('presentation crosses the angle seam by the short arc and snaps to new bodies or warps', () => {

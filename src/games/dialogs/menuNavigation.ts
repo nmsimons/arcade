@@ -1,7 +1,7 @@
 import { controlDialog, scrollDialog, type DialogFrame } from '../hardVacuum/controllerUi'
 import type { ControllerNavigation } from '../hardVacuum/controllerInput'
 import {
-  dialogButtons, focusDialogButton, isDialogControl, restoreDialogSelection, type DialogControl,
+  compareMenuPositions, dialogButtons, focusDialogButton, isDialogControl, restoreDialogSelection, type DialogControl,
 } from '../hardVacuum/dialogNavigation'
 
 type Step = -1 | 1
@@ -97,7 +97,7 @@ function move(root: HTMLElement, direction: ControllerNavigation, bindings: Menu
     if (step * dx < (from.w + to.w) / 2 - 1 || (!across && Math.abs(dy) >= (from.h + to.h) / 2)) return []
     return [{ to, advance: across ? Math.abs(dy) + 1 : 0, offset: Math.abs(dx) }]
   })
-  const next = candidates.sort((a, b) => a.advance - b.advance || a.offset - b.offset)[0]
+  const next = candidates.sort(compareMenuPositions)[0]
   if (next) focusDialogButton(next.to.button)
   else if (vertical || buttons.length === 2) {
     // Preserve wraparound on lists and let either axis operate a two-way prompt.

@@ -6,6 +6,7 @@ import { resolutionKey, renderSize, type Resolution } from './resolution'
 import { directory, inspect, type Entry } from './directory'
 import { guideView, markParcel } from './guide'
 import { camera } from './camera'
+import { padLabel } from '../../hardVacuum/controllerLayouts'
 import { createControllerReader } from '../../hardVacuum/controllerInput'
 import { clamp } from '../navigation'
 import { controllerDialog, controlDialog, dialogControllers } from '../../hardVacuum/controllerUi'
@@ -403,8 +404,7 @@ export function mountCrossing(
     else if (resolution === 'Auto' && !adaptive.reduced && adaptive.observe(now)) resizeTerrain()
     if (dirty && landscape) {
       const { width: w, height: h } = overlay
-      const sony = /054c|dualsense|dualshock|playstation|sony/i.test(device ?? '')
-      const mapKey = pad.connected ? (sony ? 'Share' : 'View') : 'M'
+      const mapKey = device ? padLabel(device, buttons.map) : 'M'
       if (guide) {
         const view = guideView(w, h, guide.selected, terrain)
         landscape.draw(view, s, visuals)
@@ -427,8 +427,8 @@ export function mountCrossing(
         drawMap(c, s, pin, {
           cursor: device ? (cursor ?? pin ?? s.jeep.pos) : undefined,
           action: mapReturn === 'paused' ? 'Back' : 'Resume',
-          button: device ? (sony ? '○' : 'B') : 'M',
-          select: device ? (sony ? '×' : 'A') : undefined,
+          button: device ? padLabel(device, buttons.back) : 'M',
+          select: device ? padLabel(device, buttons.confirm) : undefined,
         })
       else {
         const view = camera(s.jeep.pos, w, h, undefined, terrain)

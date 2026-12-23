@@ -278,7 +278,8 @@ test('the portrait town guide keeps the hospital roof and marker in the same pau
     })
   await expect.poll(redCross).toBe(true)
   await button(page, 'Back').click()
-  await expect(button(page, 'Start operation')).toBeFocused()
+  // The guide returns to its invoking action, so a second press cannot start a mission.
+  await expect(button(page, 'Town guide')).toBeFocused()
 })
 
 test('an unattended convoy can end the operation and retry restores the saved buses', async ({ page }) => {

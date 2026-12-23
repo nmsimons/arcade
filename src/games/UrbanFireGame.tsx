@@ -10,7 +10,7 @@ import { GameCover } from '../arcade/GameCover'
 import { MenuDevice, MenuGuide } from './dialogs/MenuGuide'
 import { padLabel } from './hardVacuum/controllerLayouts'
 import { openPanel } from './dialogs/menuNavigation'
-import { Gamepad2, LogOut, Play, SlidersHorizontal } from 'lucide-react'
+import { Gamepad2, LogOut, Map, Play, SlidersHorizontal } from 'lucide-react'
 import { MISSION_WAVES, missionTime } from './urbanFire/mission'
 
 /** The song Urban Fire plays (docs/music.md), a file in public/music/songs, or null for none yet. It starts on
@@ -22,13 +22,13 @@ type UrbanFireGameProps = { onExit: () => void }
 export function UrbanFireGame({ onExit }: UrbanFireGameProps) {
   const [sounds] = useState(() => new ArmorSoundSystem())
   useEffect(() => sounds.prepare(), [sounds])
-  const [crossing, setCrossing] = useState(
-    () => new URLSearchParams(window.location.search).get('mission') === 'crossing',
+  const [route, setRoute] = useState<'arcade' | 'crossing' | 'return'>(() =>
+    new URLSearchParams(window.location.search).get('mission') === 'crossing' ? 'crossing' : 'arcade',
   )
-  return crossing ? (
-    <CrossingGame sounds={sounds} onBack={() => setCrossing(false)} />
+  return route === 'crossing' ? (
+    <CrossingGame sounds={sounds} onBack={() => setRoute('return')} />
   ) : (
-    <Arcade sounds={sounds} onExit={onExit} onCrossing={() => setCrossing(true)} />
+    <Arcade sounds={sounds} onExit={onExit} returning={route === 'return'} onCrossing={() => setRoute('crossing')} />
   )
 }
 
@@ -36,7 +36,8 @@ function Arcade({
   onExit,
   sounds,
   onCrossing,
-}: UrbanFireGameProps & { sounds: ArmorSoundSystem; onCrossing: () => void }) {
+  returning,
+}: UrbanFireGameProps & { sounds: ArmorSoundSystem; onCrossing: () => void; returning: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const terrainRef = useRef<HTMLCanvasElement>(null)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -112,7 +113,7 @@ function Arcade({
                 <button className="urban-button urban-button-primary" onClick={() => session.current?.retry()}>
                   Retry
                 </button>
-                <button className="urban-button" data-menu-id="crossing" onClick={onCrossing}>
+                <button className="urban-button" data-menu-id="crossing" data-initial-focus={returning || undefined} onClick={onCrossing}>
                   The Crossing
                 </button>
                 <button className="urban-button" onClick={exitToGameSelect}>
@@ -200,14 +201,14 @@ function Arcade({
                       <p className="urban-brief">
                         <strong>Arcade · Survive {MISSION_WAVES} waves.</strong>
                         <br />
-                        The Crossing · Escort the hospital buses to safety.
+                        The Crossing · Escort two hospital buses.
                       </p>
                       <div className="entry-actions" data-menu-grid="rows">
                         <button className="urban-button entry-primary" onClick={startGame}>
                           Deploy
                         </button>
-                        <button className="urban-button" data-menu-id="crossing" onClick={onCrossing}>
-                          The Crossing
+                        <button className="urban-button" data-menu-id="crossing" data-initial-focus={returning || undefined} onClick={onCrossing}>
+                          <Map />The Crossing
                         </button>
                         {controlsButton}
                         {graphics}

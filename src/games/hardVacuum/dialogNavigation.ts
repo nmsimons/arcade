@@ -36,6 +36,12 @@ export function restoreDialogSelection(root: HTMLElement, key = root.dataset.sel
   return selected
 }
 
+// Equal columns can differ by a fraction of a CSS pixel. From a spanning
+// button, let DOM order break that tie at every viewport width.
+type Candidate = { advance: number; offset: number }
+export const compareMenuPositions = (a: Candidate, b: Candidate) =>
+  Math.round(a.advance - b.advance) || Math.round(a.offset - b.offset)
+
 /** Linear menus visit every action. Explicit grids also respect their visual columns. */
 export function moveDialogSelection(root: HTMLElement, direction: ControllerNavigation | 'first' | 'last' | 'next' | 'previous') {
   const all = dialogButtons(root), current = document.activeElement as DialogControl
@@ -68,7 +74,7 @@ export function moveDialogSelection(root: HTMLElement, direction: ControllerNavi
       const to = button.getBoundingClientRect(), dx = to.x + to.width / 2 - from.x - from.width / 2, dy = to.y + to.height / 2 - from.y - from.height / 2
       return { button, advance: sign * (vertical ? dy : dx), offset: Math.abs(vertical ? dx : dy) }
     }).filter(candidate => candidate.advance > 2 && (rows ? vertical || candidate.offset < 2 : candidate.offset < candidate.advance))
-      .sort((a, b) => rows ? a.advance - b.advance || a.offset - b.offset
+      .sort((a, b) => rows ? compareMenuPositions(a, b)
         : a.advance + a.offset * 3 - b.advance - b.offset * 3)
     if (candidates[0]) { focusDialogButton(candidates[0].button); return }
   }

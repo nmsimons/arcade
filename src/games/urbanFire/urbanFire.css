@@ -140,8 +140,13 @@
 .urban-menu .pad-guide { justify-content: center; color: #e5f2e8; }
 .game-entry.entry-urban .entry-actions { max-width: 482px; gap: 12px; }
 .game-entry.entry-urban .entry-actions .entry-primary { grid-column: 1/-1; }
-.game-entry.entry-urban .entry-actions button { text-align: left; justify-content: flex-start; padding-inline: 16px; }
-.game-entry.entry-urban .entry-actions button:focus:not(:disabled) { background: #ffbb63; color: #151d19; }
+.game-entry.entry-urban .entry-content .entry-actions button.urban-button {
+  text-align: left; justify-content: flex-start; padding-inline: 16px; transition: none;
+}
+.game-entry.entry-urban .entry-content .entry-actions .entry-primary.urban-button { text-align: center; }
+.urban-menu .urban-button { transition: none; }
+.game-entry.entry-urban .entry-actions button.urban-button:focus:not(:disabled) { background: #ffe0a2; color: #332414; }
+.game-entry.entry-urban .entry-actions button.entry-primary:focus:not(:disabled) { background: #ffbb63; color: #151d19; }
 .game-entry.entry-urban .entry-actions .entry-primary:not(:focus):not(:disabled) { background: #222d26; color: #ffd198; border-color: #ae925f; }
 .game-entry.entry-urban .urban-help { max-width: 482px; }
 .uf-drive { font-weight: 600; color: #eef4e7; }
@@ -164,7 +169,7 @@
   .urban-menu.uf-report { display: block; padding: 20px; }
   .uf-report .urban-report { margin-bottom: 18px; }
   .uf-report .urban-game-label { margin-top: 0; }
-  .game-entry.entry-urban .entry-actions button { padding-inline: 8px; }
+  .game-entry.entry-urban .entry-content .entry-actions button.urban-button { padding-inline: 8px; font-size: 13px; }
 }
 @media (max-height: 540px) {
   .urban-menu.uf-report { padding: 16px; gap: 12px 20px; }
@@ -178,7 +183,7 @@
   .uf-controls button { margin-top: 8px; }
   .uf-controls .uf-tip { font-size: 12px; line-height: 1.3; }
   .game-entry.entry-urban .entry-actions { gap: 9px; }
-  .game-entry.entry-urban .entry-actions button { min-height: 34px; padding: 6px 10px; font-size: 13px; }
+  .game-entry.entry-urban .entry-content .entry-actions button.urban-button { min-height: 34px; padding: 6px 10px; font-size: 13px; }
   .game-entry.entry-urban .uf-drive { font-size: 12px; }
   .uf-drive + .pad-guide, .uf-note + .pad-guide { margin-top: 8px; }
   .crossing-dialog .urban-help .uf-note { display: none; }

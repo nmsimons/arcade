@@ -1,3 +1,4 @@
+import { visitors as guests, type VisitorId } from './visitors.ts'
 import type { ResidentId } from './residents.ts'
 
 // Half widths, depths and spinal length are in metres. Limbs are relative
@@ -63,7 +64,7 @@ export function tint(color: number, f: number) {
 
 // Keep someone's appearance tied to their name across every journey.
 // Adding somebody to residents.ts requires dressing them here.
-export const cast: Record<ResidentId, Appearance> = {
+export const cast: Record<Exclude<ResidentId, VisitorId>, Appearance> = {
   anita: {
     style: 'medic', hairStyle: 'crop', shape: 'heart', smile: 'beam', hurt: 'worried', lashes: true,
     skin: 0xc47846, hair: 0x37282c, shirt: 0x155e63, pants: 0x24475b, boots: 0x3a3433,
@@ -267,6 +268,11 @@ export const cast: Record<ResidentId, Appearance> = {
     leg: .921, spine: .455, arm: .929, lean: -.018, collar: .061,
     shift: -.021, elbow: .134, tilt: -.034, chin: .012, swing: 1.065,
   },
+}
+
+export const appearances: Record<string, Appearance> = { ...cast }
+for (const [id, { build, hairStyle, skin, hair, jacket }] of Object.entries(guests)) {
+  appearances[id] = { ...cast[build], hairStyle, skin, hair, jacket, silver: ['abe', 'gus', 'vera', 'pat'].includes(id) }
 }
 
 // People passing through town have no persistent resident record. Keep

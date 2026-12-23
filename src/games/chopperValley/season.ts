@@ -2,7 +2,7 @@ import { bonus, costsDue, fuelBill, type Assignment, type Day } from './daybook.
 
 import { seasonLength, workingDaysAfter } from './summerCalendar.ts'
 export { seasonLength }
-export const purchasePrice = 1_800_000
+export const purchasePrice = 1_200_000
 export const workShare = 7_500
 export const tabLimit = 72_000
 export const operatingReserve = 42_000
@@ -102,11 +102,11 @@ export function validSeason(s: Summer, day: number) {
 
 export function chapter(day: number) {
   return day > seasonLength ? 'Owner flights' : day === seasonLength ? 'Last watch' :
-    day <= 30 ? 'Opening up' : day <= 60 ? 'High summer' : 'Coming home'
+    day <= 20 ? 'Opening up' : day <= 40 ? 'High summer' : 'Coming home'
 }
 
 export function calendar(day: number) {
-  return day <= seasonLength ? 'Day ' + day + ' of 90' : 'Day ' + day + ' · Owner'
+  return day <= seasonLength ? 'Day ' + day + ' of ' + seasonLength : 'Day ' + day + ' · Owner'
 }
 
 export function regularWork(day: Day) {

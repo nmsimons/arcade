@@ -1,4 +1,4 @@
-export const seasonLength = 90
+export const seasonLength = 60
 
 // Draw once for each part of a morning. A different order of visits, a
 // crash, or looking at tomorrow's notice cannot advance a random stream.
@@ -38,22 +38,54 @@ export const rounds = {
   'lights': ['smoke-test', 'relay', 'spare-seat'],
   'late': ['shore', 'generator'],
   'last': ['last-watch'],
+  'casting': ['gauge-home', 'first-cast'],
+  'paint': ['boat-out', 'watercolours'],
+  'roof': ['boat-out', 'reflections'],
+  'film': ['boat-home', 'film-case'],
+  'sound': ['watch', 'echoes', 'smoke-test'],
+  'camera': ['relief', 'negatives'],
+  'run': ['footing', 'shears'],
+  'fish': ['switchbacks', 'provisions'],
+  'pools': ['banks', 'filters', 'carbon-copy'],
+  'boots': ['clinic', 'wet-boots', 'field-glasses'],
+  'bus': ['first-bus', 'two-rolls'],
+  'letters': ['old-route', 'generator'],
+  'birds': ['kestrels', 'shears'],
+  'family': ['cousins', 'shears'],
+  'race': ['watch', 'bell-home', 'photo-finish', 'smoke-test'],
+  'caves': ['watch', 'bell-home', 'cave-mouth', 'smoke-test'],
+  'repair': ['paddle-kit', 'gate'],
+  'rocks': ['paddle-home', 'stone-lines'],
+  'wedding': ['wedding-party', 'relay'],
+  'crossing': ['boat-out', 'wedding-boat'],
+  'bags': ['boat-home', 'honeymoon'],
+  'photographer': ['generator', 'long-lens'],
+  'darkroom': ['registered', 'long-lens'],
+  'botany': ['boots', 'fern-book'],
+  'maps': ['park-sisters', 'first-map'],
+  'bridges': ['park-sisters', 'new-map'],
+  'kayak': ['crag', 'quiet-water'],
+  'river': ['paddle-back', 'filters', 'carbon-copy'],
+  'portage': ['paddle-back', 'generator'],
+  'stars': ['star-party', 'bolts'],
+  'telescope': ['star-home', 'last-step'],
+  'whistle': ['old-mill', 'generator'],
+  'sawmill': ['old-mill', 'relay', 'spare-seat'],
+  'concert': ['gig', 'two-rolls'],
+  'music': ['watch', 'last-song', 'smoke-test'],
 }
 export type Round = keyof typeof rounds
-type Slot = number | Round | Round[] | 'rest' | 'parts' | 'gate-night' | 'pier-night' | 'cove-night' | 'gate-day'
+type Slot = number | Round | Round[] | 'rest' | 'parts' | 'gate-night' | 'pier-night' | 'cove-night'
 
-// The booked summer has nine ten-day stretches. Anchors preserve each
+// The booked summer has six ten-day stretches. Anchors preserve each
 // outward/return pair. Between them Kit can substitute compatible routes.
 const calendar: Slot[][] = [
   [1, 2, 3, 4, 5, 6, 7, 8, 9, 'rest'],
-  [11, ['dam', 'rations'], 'dam-home', 'parts', 'launch', 'jetty', 'gate-night', 'watch', 'relief', 'rest'],
-  ['climb', ['rush', 'trail'], 'collect', 10, ['camp', 'print'], 'clinic', 'home', 'mail', 'freight', 'rest'],
-  ['walk', 12, 'dam-home', 'rush', 'parts', 'watch', 'relief', ['rope', 'print'], 'trail', 'rest'],
-  ['picnic', 'pier-night', 'launch', 'jetty', ['mail', 'power'], 'clinic', 'home', ['lights', 'print'], 'rush', 5],
-  ['rest', 'climb', 'camp', 'collect', 'rations', 'parts', 'dam-home', 'gate-day', ['print', 'freight'], 'rest'],
-  ['launch', 'jetty', 'watch', 'relief', 'walk', 'power', 10, ['rations', 'dam'], 'dam-home', 'rest'],
-  ['clinic', 'home', ['freight', 'print'], 'lights', 'trail', 'cove-night', 'parts', 'survey', 'dam-home', 'rest'],
-  ['climb', 'rush', ['print', 'camp'], 'trail', 11, 'lights', 'launch', 'jetty', 'watch', 'last'],
+  [11, ['dam', 'rations'], 'casting', 'parts', ['paint', 'roof'], 'film', 'gate-night', 'sound', 'camera', 'rest'],
+  ['climb', ['run', 'fish'], 'collect', 10, ['pools', 'print'], 'clinic', 'boots', 'bus', 'letters', 'rest'],
+  ['birds', 12, 'dam-home', 'family', 'parts', ['race', 'caves'], 'relief', 'repair', 'rocks', 'rest'],
+  ['wedding', 'pier-night', 'crossing', 'bags', ['photographer', 'darkroom'], 10, 'botany', 'parts', ['maps', 'bridges'], 5],
+  ['rest', 'kayak', ['river', 'portage'], 'cove-night', 'stars', 'telescope', ['whistle', 'sawmill'], 'concert', 'music', 'last'],
 ]
 // The forest search on day 50 moves that break to the following morning.
 export const restDates = calendar.flat().flatMap((slot, i) => slot === 'rest' ? [i + 1] : [])
@@ -82,11 +114,6 @@ export function roster(seed: number, date: number): Exclude<Slot, Round[]> {
   const slot = after < 0 ? calendar[Math.floor((date - 1) / 10)][(date - 1) % 10] :
     ownerSlot(seed, after)
   return Array.isArray(slot) ? slot[draw(seed, date, 10, slot.length)] : slot
-}
-
-export function nextBreak(seed: number, date: number) {
-  for (let i = date + 1; i <= Math.min(date + 12, date > seasonLength ? Infinity : seasonLength); i++)
-    if (roster(seed, i) === 'rest') return i
 }
 
 // The balance guide only budgets credits on rostered working days.

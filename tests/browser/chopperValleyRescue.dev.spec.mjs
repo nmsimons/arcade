@@ -4,7 +4,7 @@ import { advanceFlight, installFlightClock, pauseFlight } from './helpers/choppe
 // Advancing the flight clock still renders the approach to each patient.
 test.describe.configure({ timeout: 60_000 })
 
-const slot = 'chopper-valley:blackwood:day:1'
+const slot = 'chopper-valley:blackwood:day:2'
 async function practise(page, name) {
   await installFlightClock(page)
   await page.addInitScript((slot) => {

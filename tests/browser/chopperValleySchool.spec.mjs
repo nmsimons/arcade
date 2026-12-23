@@ -3,7 +3,7 @@ import { test, expect } from './helpers/test.mjs'
 
 test.describe.configure({ timeout: 60_000 })
 const schoolKey = 'chopper-valley:flight-school:v1'
-const careerKey = 'chopper-valley:blackwood:day:1'
+const careerKey = 'chopper-valley:blackwood:day:2'
 
 async function start(page, site = 'helipad') {
   await page.setViewportSize({ width: 800, height: 500 })

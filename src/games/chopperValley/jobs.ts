@@ -13,7 +13,7 @@ import { brief } from './story/brief.ts'
 import { pads } from './valley.ts'
 import { pitch, trailhead } from './northWoods.ts'
 import { dam } from './lake.ts'
-import { people } from './residents.ts'
+import { profileFor } from './residents.ts'
 import { mainStreet, neighbours, onForecourt, riverside } from './district.ts'
 import { begin, journeyFloor, pause, trail } from './errands.ts'
 import { collection, filterBench } from './consignments.ts'
@@ -120,11 +120,11 @@ export function order(job: Booking): BookingInfo {
   return saved
 }
 export function client(job: Booking) {
-  return people.find((person) => person.id === order(job).client)!
+  return profileFor(order(job).client)
 }
 export function passengerNames(job: Booking, short = false) {
   const name = (who: string) => {
-    const full = people.find(person => person.id === who)!.name
+    const full = profileFor(who).name
     return short ? full.split(' ')[0] : full
   }
   return partyNames(order(job).party.map(name))
@@ -132,7 +132,7 @@ export function passengerNames(job: Booking, short = false) {
 
 export function caller(job: Booking) {
   const id = order(job).contacts?.find(c => c.role === 'caller')?.person
-  if (id) return people.find(p => p.id === id)
+  if (id) return profileFor(id)
 }
 export function incomingMessage(job: Booking) {
   const task = order(job)
@@ -144,7 +144,8 @@ export function introduction(job: Booking) {
   if (!person.visitor) return person.job
   const home = person.home
   if (home.number !== undefined) return 'Guest at ' + mainStreet.hotel.name + ', room ' + (11 + home.number)
-  return (person.id === 'doug' ? 'Climber' : 'Birdwatcher') + ' at ' + home.name + ', Canyon Camp'
+  const role = person.id === 'doug' ? 'Climber' : person.id === 'lou' ? 'Birdwatcher' : person.job
+  return role + ' at ' + home.name + ', Canyon Camp'
 }
 
 export function jobRoute(job: Booking) {
@@ -220,7 +221,7 @@ function meetingPoint(f: WorkingFlight, task: Extract<BookingInfo,{kind:'passeng
     : {...landing,x:landing.x+7.5*task.side,y:landing.y + [0, -1.6, 1.6][companion],yaw:task.side>0?Math.PI:0}
   const motion=task.call ? task.injury?.kind==='head'?'rest':'signal' : task.waitingPose==='watch'?'watch':'read'
   return pause({...trail(spot.x,spot.y,spot.z),destination:task.from},
-    companion ? 'Waiting with ' + people.find(p => p.id === task.client)!.name : task.plan,
+    companion ? 'Waiting with ' + profileFor(task.client).name : task.plan,
     Infinity, spot.yaw, companion ? 'watch' : motion)
 }
 

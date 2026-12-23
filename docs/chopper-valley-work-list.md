@@ -4,7 +4,7 @@ The eight bug fixes are on main. The five smaller suggestions and the playable s
 
 ## Decisions to carry forward
 
-- **A season lasts exactly 90 settled days, win or lose.** Paying off early secures the helicopter and leaves the rest of the season to play. A win opens lower-stakes, ongoing procedural play after day 90. Keep the aircraft and the people the pilot knows. No second purchase debt.
+- **A season lasts exactly 60 settled days, win or lose.** Paying off early secures the helicopter and leaves the rest of the season to play. A win opens lower-stakes, ongoing procedural play after day 60. Keep the aircraft and the people the pilot knows. No second purchase debt.
 - **Earn the helicopter.** Regular work earns a share. The pilot chooses how much extra cash to contribute. Careful flying, ordinary work and occasional side jobs should be enough. Fuel waste, frequent fines and damage should matter. Make the starting debt large enough for the deadline to matter.
 - **The valley has one helicopter.** An essential passenger, supply delivery or return ride can turn into a night job. A customer on an optional outing can walk away. Keep a person who needs a way home on the list even if they paid a tourist premium.
 - **Emergencies take priority.** Only knowingly ignoring or abandoning a rescue resets that morning. Taking a long time to reach, find, carry or treat someone never fails a rescue. Restart the same day with the same opportunities and opening finances.
@@ -15,8 +15,8 @@ The eight bug fixes are on main. The five smaller suggestions and the playable s
 
 | Work | Local implementation | What to check |
 | --- | --- | --- |
-| [Season](chopper-valley-season.md) | 90 dates, eight days off, four parts runs, twelve rescues and the final ride down. Owner weeks begin on day 91. | Exact-cent payoff, early title, shortfall confirmation, save and resume on both sides of the last report. |
-| [Ownership](chopper-valley-ownership.md) · [#133](https://github.com/nmsimons/arcade/issues/133) | $18,000. Earn up to $75 once per day with regular work. Kit previews optional payments, cash after bills and the pace needed. | No share from side work alone. The stamped title retains the original payoff date. |
+| [Season](chopper-valley-season.md) | 60 dates, five days off, three parts runs, twelve rescues and the final ride down. Owner weeks begin on day 61. | Exact-cent payoff, early title, shortfall confirmation, save and resume on both sides of the last report. |
+| [Ownership](chopper-valley-ownership.md) · [#133](https://github.com/nmsimons/arcade/issues/133) | $12,000. Earn up to $75 once per day with regular work. Kit previews optional payments, cash after bills and the pace needed. | No share from side work alone. The stamped title retains the original payoff date. |
 | [Recovery](chopper-valley-ownership.md#a-playable-recovery-from-anywhere) | Separate $720 operating tab, road manifest, retrieval and duty fuel for the only helicopter. | With empty tanks and a full tab the pilot can still rescue, work and return. Unused duty fuel goes back to Dispatch. |
 | [Light, orders and waiting fares](chopper-valley-daylight.md) | 12 active minutes of daylight, two minutes at home after an ordinary finish, 90 seconds of dusk. Optional early sleep. Side work has a separate four-minute budget. | Free exploration costs fuel. Forecast discounts, cancellations and late duties before the pilot commits. Only an outing can cancel. |
 | Holiday charters | 50% premium on qualifying leisure work. | Keep medical work, weather, landing and radio fees outside the premium. |
@@ -42,7 +42,7 @@ These changes are local and separate from the bug-fix release. See the [issue re
 
 ## Balance checks
 
-Run `node scripts/review-blackwood-summer.mjs --fly --seeds=32` for the [summer comparison](chopper-valley-ownership.md#testing-a-90-day-season). Across 32 schedules the steady reference pilot paid off on days 85–89, or 84–87 with occasional mill work. Essential work alone fell short. This uses 60 measured flight routes and models the rest of each shift. The simulation does not establish human completion times.
+Run `node scripts/review-blackwood-summer.mjs --fly --seeds=32` for the [summer comparison](chopper-valley-ownership.md#testing-a-60-day-season). Across 32 schedules the steady reference pilot paid off on days 58–59, or 57–58 with occasional mill work. Essential work alone fell short. This uses 93 measured flight routes and models the rest of each shift. The simulation does not establish human completion times.
 
 - `node scripts/review-blackwood-camera.mjs` flies the six commissions at two paces. It compares accepting on the pad with accepting over the first subject, prices the entire flight and times the orders through the final exposure even after closing.
 - `node scripts/review-blackwood-service.mjs` drives the depot runs and tests the handoff.

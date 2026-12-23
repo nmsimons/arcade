@@ -3,7 +3,7 @@ import type { Morning } from './daybook.ts'
 import { validSeason } from './season.ts'
 import { preview } from './story/preview.ts'
 
-export const saveKey = 'chopper-valley:blackwood:day:1'
+export const saveKey = 'chopper-valley:blackwood:day:2'
 
 export function validMorning(m: Morning) {
   return (

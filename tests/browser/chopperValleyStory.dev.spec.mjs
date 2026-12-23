@@ -2,7 +2,7 @@ import { book } from './helpers/blackwood.mjs'
 import { test, expect } from './helpers/test.mjs'
 
 const editor = '/chopper-valley/story'
-const slot = 'chopper-valley:blackwood:day:1'
+const slot = 'chopper-valley:blackwood:day:2'
 const field = (page, label) => page.getByLabel(label, { exact: true })
 const button = (page, name) => page.getByRole('button', { name, exact: true })
 const paper = (page) => page.locator('.bw-paper')

@@ -3,7 +3,7 @@ import { test, expect } from './helpers/test.mjs'
 import { advanceFlight, installFlightClock, pauseFlight } from './helpers/chopperValley.mjs'
 import { firstMorning } from '../../src/games/chopperValley/workingDay.ts'
 
-const saveKey = 'chopper-valley:blackwood:day:1'
+const saveKey = 'chopper-valley:blackwood:day:2'
 
 test('a late save error stays visible alongside the job until the next autosave succeeds', async ({ page }) => {
   await page.setViewportSize({ width: 568, height: 320 })
@@ -140,7 +140,7 @@ test('a grounded pilot can preview, cancel and book overnight recovery without r
   await page.setViewportSize({ width: 670, height: 390 })
   await installFlightClock(page)
   await page.addInitScript(() => {
-    const key = 'chopper-valley:blackwood:day:1'
+    const key = 'chopper-valley:blackwood:day:2'
     if (!localStorage.getItem(key)) {
       const aircraft = { x: 990, y: -59, z: 5, yaw: -Math.PI / 2, fuel: 0 }
       localStorage.setItem(key, JSON.stringify({ morning: { number: 2, balance: 42000, aircraft } }))
@@ -187,7 +187,7 @@ test('a grounded pilot can preview, cancel and book overnight recovery without r
   await expect(hud).toHaveAttribute('data-cash', '22800')
   expect(
     await page.evaluate(
-      () => JSON.parse(localStorage.getItem('chopper-valley:blackwood:day:1')).morning.aircraft,
+      () => JSON.parse(localStorage.getItem('chopper-valley:blackwood:day:2')).morning.aircraft,
     ),
   ).toEqual({ x: 0, y: 0, z: 0, yaw: -Math.PI / 2, fuel: 0 })
 })

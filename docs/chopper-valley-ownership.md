@@ -1,10 +1,10 @@
 # Earning the helicopter in Blackwood
 
-**Local implementation of [#133](https://github.com/nmsimons/arcade/issues/133).** Fly on the first morning. Start with **$18,000** left to buy out Riverside Dispatch’s share. Earn **$75** toward the purchase on each day with at least one completed regular job. Put in more at bedtime when you choose. Finish [all 90 days](chopper-valley-season.md), even if the machine is already yours.
+**Local implementation of [#133](https://github.com/nmsimons/arcade/issues/133).** Fly on the first morning. Start with **$12,000** left to buy out Riverside Dispatch’s share. Earn **$75** toward the purchase on each day with at least one completed regular job. Put in more at bedtime when you choose. Finish [all 60 days](chopper-valley-season.md), even if the machine is already yours.
 
-Eight days off leave 82 potential credits worth $6,150. The pilot needs another **$11,850**, averaging about **$144.52 per working day**. The evening report shows the changing pace for the remaining roster. A lean day carries no immediate purchase penalty. The balance on the last evening matters.
+Five days off leave 55 potential credits worth $4,125. The pilot needs another **$7,875**, averaging about **$143.18 per working day**. The evening report shows the changing pace for the remaining roster. A lean day carries no immediate purchase penalty. The balance on the last evening matters.
 
-The purchase is separate from operating costs. There is only one aircraft. Dispatch has a recovery route for a pilot with $0, an empty tank and a full tab. A pre-season save keeps its existing jobs and terms until a deliberate new game.
+The purchase is separate from operating costs. There is only one aircraft. Dispatch has a recovery route for a pilot with $0, an empty tank and a full tab.
 
 ## The first evening
 
@@ -17,15 +17,15 @@ Ken's relay and Bo's ride back pay $36 each. Take the SUV both ways and finish c
 | Rent, food and maintenance | −$72.00 |
 | After bills | **$435.00** |
 | Dispatch credit toward the helicopter | $75.00 |
-| Still to earn | $17,925.00 |
+| Still to earn | $11,925.00 |
 
-**Keep cash** is the default. **Suggested** puts $9 toward the helicopter, leaving **$426 tomorrow** and **$17,916 to go**. Kit suggests up to 60% of the day’s surplus after tab repayment, preserving $420 in operating cash. Use the slider for an exact amount. The $75 work share goes straight toward the aircraft. It cannot be spent at the pump.
+**Keep cash** is the default. **Suggested** puts $9 toward the helicopter, leaving **$426 tomorrow** and **$11,916 to go**. Kit suggests up to 60% of the day’s surplus after tab repayment, preserving $420 in operating cash. Use the slider for an exact amount. The $75 work share goes straight toward the aircraft. It cannot be spent at the pump.
 
-Flying the same route can cost more than the two fares bring in. The pilot still earns the share. On day 90 Kit shows the balance and offers **Pay off** whenever affordable, including the last cent. A partial payment that would lose the helicopter requires separate confirmation.
+Flying the same route can cost more than the two fares bring in. The pilot still earns the share. On day 60 Kit shows the balance and offers **Pay off** whenever affordable, including the last cent. A partial payment that would lose the helicopter requires separate confirmation.
 
 ## Reference costs before the season
 
-The next two sections preserve the earlier comparison of financing options against the original 12-day story. For the current schedule and payment rule use [the summer comparison](#testing-a-90-day-season).
+The next two sections preserve the earlier comparison of financing options against the original 12-day story. For the current schedule and payment rule use [the summer comparison](#testing-a-60-day-season).
 
 The original Blackwood game repeats its 12-day schedule. On the reviewed [story](../public/stories/blackwood.json), 17 advance bookings paid **$3,556** and 15 radio jobs, including six rescues, paid **$3,408**. Missing the radio meant missing nearly half the available fares. Bills are $72 a day, $864 a cycle, before engine time, fuel, damage, fines or a tow.
 
@@ -73,18 +73,18 @@ These are budgets. Handoffs are simulated, the loss cases assume the work can st
 
 Prototype one award per day with a completed regular booking, regardless of job count, transport or clean-day bonus. Count ordinary rescues. Exclude practice, replays of the same settlement, emergency cover and subsidised recovery shifts. Cash from side orders can still buy the helicopter outright. No streaks. Kit keeps both accounts. Bo Ward looks after the machine.
 
-## Testing a 90-day season
+## Testing a 60-day season
 
-Run `node scripts/review-blackwood-summer.mjs --fly --seeds=32`. The [summer simulation](../scripts/review-blackwood-summer.mjs) uses the actual calendar, quotes, share, suggested contribution and settlement logic. It measures 60 distinct flight routes with a calm-air reference pilot, includes replacement fuel and adds two minutes of running costs for each sling or rescue. Road jobs, passenger transfers, time on foot and weather are simplified. Each case completes all 90 dates. The comparison uses the 60% rule mechanically even on the last evening, when the game offers the pilot a final choice.
+Run `node scripts/review-blackwood-summer.mjs --fly --seeds=32`. The [summer simulation](../scripts/review-blackwood-summer.mjs) uses the actual calendar, quotes, share, suggested contribution and settlement logic. It measures 93 distinct flight routes with a calm-air reference pilot, includes replacement fuel and adds two minutes of running costs for each sling or rescue. Road jobs, passenger transfers, time on foot and weather are simplified. Each case completes all 60 dates. The comparison uses the 60% rule mechanically even on the last evening, when the game offers the pilot a final choice.
 
 | Work across 32 seeds | Titles using the rule alone | Payoff date or remaining balance | Could finish from savings |
 | --- | ---: | --- | ---: |
-| Regular work, declining optional radio outings | 32 | Days 85–89, median 87 | 32 |
-| Regular work and a $72 rack every sixth date that has duty | 32 | Days 84–87, median 85 | 32 |
-| Same, 10% more fuel and engine time, one road landing and one hard landing every 12 days | 2 | Both paid on day 90. Across all 32 the median outstanding was $283.97 and the largest balance $886.21. | 32 |
-| Essential work only | 0 | $5,247.17–$5,731.11 outstanding | 0 |
+| Regular work, declining optional radio outings | 32 | Days 58–59, median 59 | 32 |
+| Regular work and a $72 rack every sixth date that has duty | 32 | Days 57–58, median 57 | 32 |
+| Same, 10% more fuel and engine time, one road landing and one hard landing every 12 days | 0 | $53.43–$404.47 outstanding, median $262.70 | 32 |
+| Essential work only | 0 | $3,741.88–$3,969.79 outstanding | 0 |
 
-The stressed pilots who fall short can still pay by choosing **Pay off**. The essential-only case ends with $3,567.61–$3,930.26 in cash. The gap is real even after savings. Early payoff stops further work credits. Continue to test where new pilots actually land between these cases, including fuel spent searching or practising.
+The stressed pilots who fall short can still pay by choosing **Pay off**. The essential-only case ends with $2,336.79–$2,526.75 in cash. The gap is real even after savings. Early payoff stops further work credits. Continue to test where new pilots actually land between these cases, including fuel spent searching or practising.
 
 ### Original price comparison
 

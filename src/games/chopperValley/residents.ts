@@ -1,3 +1,4 @@
+import { visitors, type VisitorId } from './visitors.ts'
 import { caseStop } from './dispatchBay.ts'
 import { sawStop } from './lumber.ts'
 import { dock, receiving } from './blackwood.ts'
@@ -168,4 +169,15 @@ export const people = [
    ()=>shift(town.bakery,[2.8,1.4,west,'Serving breakfast','serve',114],[2.85,-3.89,north,'Checking the ovens','work'])),
 ]
 
-export type ResidentId = (typeof people)[number]['id']
+export type ResidentId = (typeof people)[number]['id'] | VisitorId
+type Resident = Profile & { id: ResidentId }
+
+// The story editor and free flight keep the original cast. Working days
+// draw from the wider directory, with one mesh index per person.
+export const directory: Resident[] = [...people]
+for (const id of Object.keys(visitors) as VisitorId[]) {
+  const { lodging, name, job, jacket } = visitors[id]
+  const host = people.find(p => p.id === lodging)!
+  directory.push({ ...host, id, name, job, jacket })
+}
+export const profileFor = (id: string) => directory.find(p => p.id === id)!

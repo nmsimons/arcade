@@ -23,7 +23,7 @@ The fixes below cover the eight reproducible bugs in the recent batch. The [work
 
 ## Recommendations in order of play
 
-The five smaller changes and the 90-day ownership model in #133 are implemented locally. The earlier bug-fix release is separate.
+The five smaller changes and the ownership model from #133 are implemented locally. The earlier bug-fix release is separate.
 
 ### [#135 · Touch devices](https://github.com/nmsimons/arcade/issues/135)
 
@@ -51,7 +51,7 @@ Numbered stops take priority over landmarks. On Sylvie’s tour, Town green carr
 
 ### [#133 · Ownership and a way back](chopper-valley-ownership.md)
 
-**The accounts and the recovery route work together.** A paid regular day earns a share even after an expensive flight. See the [90-day calendar](chopper-valley-season.md), [ownership choices and recovery](chopper-valley-ownership.md) and [daylight, holiday prices and extra work](chopper-valley-daylight.md).
+**The accounts and the recovery route work together.** A paid regular day earns a share even after an expensive flight. See the [60-day calendar](chopper-valley-season.md), [ownership choices and recovery](chopper-valley-ownership.md) and [daylight, holiday prices and extra work](chopper-valley-daylight.md).
 
 ### [#121 · Controller feedback](https://github.com/nmsimons/arcade/issues/121)
 

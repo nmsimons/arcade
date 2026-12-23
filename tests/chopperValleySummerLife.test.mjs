@@ -52,7 +52,7 @@ test('all twelve calls have a different patient. Every away booking with a promi
         if (j.id === 'crag')
           assert.ok(ids(date + 2).includes('return') || ids(date + 4).includes('last-step'), date)
         if (j.id === 'watch') assert.ok(ids(date + 1).some(id => id === 'relief' || id === 'last-watch'))
-        if (j.priority === 'rescue' && date <= 90) {
+        if (j.priority === 'rescue' && date <= 60) {
           assert.ok(!patients.has(j.terms.client))
           patients.add(j.terms.client)
           assert.notEqual(j.terms.contacts[0].person, j.terms.client)
@@ -76,7 +76,7 @@ test('radio briefs remember a recent visit without putting an old hiker in a new
   const robin = { helped: { hiking: 9 }, visited: { hiking: 9 } }
   assert.doesNotMatch(request(24, 'ledge', { robin }), /pencilled/)
   robin.visited.hiking = robin.helped.hiking = 66
-  assert.doesNotMatch(request(67, 'ledge', { robin }), /Robin/)
+  assert.doesNotMatch(request(46, 'ledge', { robin }), /Robin/)
 })
 
 test('on watch relief Fran waits upstairs for Nate, then he climbs up while she heads to the clearing', () => {
@@ -99,7 +99,7 @@ test('on watch relief Fran waits upstairs for Nate, then he climbs up while she 
 })
 
 test('on the last evening the logbook reaches the table. The pair keep talking through dusk', () => {
-  const f = morning(90)
+  const f = morning(60)
   checkBoard(f.day, 2)
   selectJob(f, 0)
   const fran = person(f, 'fran'), nate = person(f, 'nate')

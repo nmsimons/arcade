@@ -1,6 +1,6 @@
 # How long is a day in Blackwood?
 
-**Local rules for the [90-day season](chopper-valley-season.md).** Hike, practise or take the long way home. Choosing paid work on the side can cost a fare and leave a delivery for the night. Only a deliberate decision to ignore or abandon an emergency resets the day for missed work.
+**Local rules for the [60-day season](chopper-valley-season.md).** Hike, practise or take the long way home. Choosing paid work on the side can cost a fare and leave a delivery for the night. Only a deliberate decision to ignore or abandon an emergency resets the day for missed work.
 
 Picture day 1. You deliver the relay by road, bring Bo back and get paid four minutes after waking up. The valley stays bright for at least eight more minutes. You could take a photo job on the way home, drive over to the mill and help Leon, play with Pepper or go home. There is no countdown and no need to wait at the bed.
 
@@ -111,4 +111,4 @@ The board lists the subjects in order so the pilot can combine trips. The [route
 
 ### What to playtest
 
-Try the fourth-minute return, an hour of flying for fun, the last shot just before and after 2 min 30 s, two visits to the mill, a cancelled trip, a night delivery and a rescue during a side order. Check duplicate photographs, reloading a paid stack, switching vehicles, loading another tab, abandoning a contract and returning to the morning. Make sure a customer cannot strand themselves or suppress a rescue. Record actual minutes to earn a fare, including setup. If everyone spends every morning stacking wood to afford ordinary flying, revisit [costs and earnings](chopper-valley-ownership.md#testing-a-90-day-season).
+Try the fourth-minute return, an hour of flying for fun, the last shot just before and after 2 min 30 s, two visits to the mill, a cancelled trip, a night delivery and a rescue during a side order. Check duplicate photographs, reloading a paid stack, switching vehicles, loading another tab, abandoning a contract and returning to the morning. Make sure a customer cannot strand themselves or suppress a rescue. Record actual minutes to earn a fare, including setup. If everyone spends every morning stacking wood to afford ordinary flying, revisit [costs and earnings](chopper-valley-ownership.md#testing-a-60-day-season).

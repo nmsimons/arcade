@@ -2,22 +2,24 @@
 
 [Work list](chopper-valley-work-list.md) · [Earning the helicopter](chopper-valley-ownership.md) · [Daylight and paid side work](chopper-valley-daylight.md)
 
-**One summer lasts exactly 90 settled dates.** Fly the valley’s only helicopter from the first morning. Earn up to $75 toward the $18,000 purchase each day you complete regular work. Choose how much extra to pay each evening. Pay it off by the last evening to win. Early ownership leaves the rest of the season to play. A winner can keep flying on day 91.
+**One summer lasts 60 days.** Fly the valley’s only helicopter from the first morning. Earn up to $75 toward the $12,000 purchase each day you complete regular work. Choose how much extra to pay each evening. Pay it off by the last evening to win. Early ownership leaves the rest of the season to play. A winner can keep flying on day 61.
 
-This describes the local implementation. The [story](../public/stories/blackwood.json) provides the original journeys and character routines. The [summer calendar](../src/games/chopperValley/summerCalendar.ts) and [daily plan](../src/games/chopperValley/summerSchedule.ts) arrange and vary them for new saves. A game saved before seasons keeps its original rules.
+This describes the local implementation. The [story](../public/stories/blackwood.json) provides the original journeys and character routines. The [summer calendar](../src/games/chopperValley/summerCalendar.ts) and [daily plan](../src/games/chopperValley/summerSchedule.ts) arrange and vary them for new saves.
 
 ## A summer worth finishing
 
-Only settlement advances the date. A two-hour rescue uses the same one day as an easy shift. The board shows the date, next break, accounts and jobs. During flight the two tracked routes take priority. A shared stop gets one direction with both letters. The pilot can keep more acceptances on the board and choose which two to follow.
+Only settlement advances the date. A two-hour rescue uses the same one day as an easy shift. The board shows the date, accounts and jobs. During flight the two tracked routes take priority. A shared stop gets one direction with both letters. The pilot can keep more acceptances on the board and choose which two to follow.
 
 | Dates | Focus | Examples |
 | --- | --- | --- |
-| 1–30 · Opening up | Meet the residents and learn the routes. | Ken’s relay and Bo’s ride back. An overnight call at the gate. Doug needs a lift home from the crag. |
-| 31–60 · High summer | Visitors, repeat charters, freight and return trips. | Different viewpoints on tour. Bring supplies for Miho’s longer stay. Evie puts the pilot’s best paid print in the hotel lounge. |
-| 61–89 · Coming home | Relief and return work. | Bring campers home and collect the crew. Get Fran home after the final change of watch. |
-| 90 · Last watch | Close the lookout and settle at the cabin. | Bring Nate down with the fire log and both lunch tins. |
+| 1–20 · Opening up | Meet the regulars and the first guests. | Take Ken’s relay to the dam, help Beck at the canyon and pick up the Holts for their train. |
+| 21–40 · High summer | Carry returning hikers, families and scientists. | Take the Bell cousins to a borrowed cabin, fetch them the next day and deliver a repair kit for Ravi’s paddle. |
+| 41–59 · Coming home | Wedding trips, remote pickups and the last gigs of the summer. | Help Tom above the bridge, bring Omar back from a night under the stars and pick up the Quinns for the show. |
+| 60 · Last watch | Close the lookout and settle at the cabin. | Bring Nate down with the fire log and both lunch tins. |
 
-Days **10, 20, 30, 40, 51, 60, 70 and 80** are free. Work an extra order, practise, explore or sleep in. Bills still apply. There is no automatic work share. On **14, 35, 56 and 77**, Bo needs a starter relay, fuel filter, drive belt or landing light. He brings the vehicles back to base the previous evening without filling the tank. Drive the SUV to Receiving and bring Bo the case for a short repair beside the helicopter.
+Days **10, 20, 30, 40 and 51** are free. Work an extra order, practise, explore or sleep in. Bills still apply. There is no automatic work share. On **14, 35 and 48**, Bo needs a starter relay, fuel filter or drive belt. He brings the vehicles back to base the previous evening without filling the tank. Drive the SUV to Receiving and bring Bo the case for a short repair beside the helicopter.
+
+The [guest list](../src/games/chopperValley/visitors.ts) puts one person in each of rooms 11 and 12 at the Switchback and one at each of the Larch and Otter pitches. 32 visitors share those four places across the summer. A returning visitor keeps their identity. The [guest bookings](../src/games/chopperValley/touristWork.ts) include road trips, flights with one to three slow passes, deliveries and paired journeys. Returning from an overnight trip takes priority over optional excursions.
 
 The opening, rescue dates, linked journeys and final watch are authored. Compatible substitutions, forecasts, camera briefs and customers vary with the seed. The morning checkpoint fixes that day’s choices so a restart can’t improve the weather or change a call. After a win the calendar uses shuffled sets of four different weeks with paired journeys, a weekly break, service and further calls. The [schedule tests](../tests/chopperValleySummerLife.test.mjs) check continuity and staffing. A human playthrough still needs to judge pacing and familiarity.
 
@@ -52,12 +54,12 @@ The [radio rules](../src/games/chopperValley/daybook.ts) use advance bookings, e
 | 17 | Joy at the gate | Night call |
 | 24 | Robin on the ledge | Check in |
 | 32 | Sylvie at South cove | Finish the survey or reach 45 seconds after check-in |
+| 38 | Art at the gate | 95 seconds after check-in |
 | 42 | Jo on the pier | Night call |
+| 46 | Tom on the ledge | Check in |
 | 50 | Willa in the woods | Check in |
-| 58 | Art at the gate | 95 seconds after check-in |
-| 67 | June on the ledge | Check in |
-| 76 | Val at South cove | Night call |
-| 85 | Doug on Granite crown | Bring Lou back |
+| 54 | Val at South cove | Night call |
+| 56 | Doug on Granite crown | Bring Omar back |
 
 A night call interrupts the first attempt to sleep. The radio sounds in the dark, then the cabin returns with the clock still showing night. The patient, draft payment and daytime earnings belong to that date. The share and bills settle only after the rescue. Saving and reloading during the call preserves the alarm and the state of the trip.
 
@@ -69,11 +71,11 @@ Nate Hart and Fran McKay rotate. The first handover retains the lunch-tin story.
 
 The [watch room](../src/games/chopperValley/buildings/village.ts) has a bunk, water and food stores alongside the radio, fire map, kettle and chair. A separate [privy](../src/games/chopperValley/lookout.ts) sits below the tower, off the landing area. Keep the approach, path, ladder, doors and views clear. Food gives supply trips a purpose without adding another meter.
 
-## Evening 90
+## Evening 60
 
 After duties and operating costs, credit the last earned share. Show the balance and the exact **Pay off** choice when affordable. Leave the regular partial-payment suggestion off the final report. **Stay up** keeps the evening open. A loss requires a second decision with the shortfall visible. **Back to report** has focus. Darkness never ends the season automatically.
 
-- **Win.** Record the day the balance reached zero. If that was earlier, show the owned aircraft in the remaining reports. Never take back the title. After day 90, offer **Keep flying** with the same aircraft, relationships, home and logbook. Continue with varied work, expenses, ordinary care for passengers and rescue responsibilities. Retire the purchase deadline. Avoid another automatic loan or a second game-over date.
+- **Win.** Record the day the balance reached zero. If that was earlier, show the owned aircraft in the remaining reports. Never take back the title. After day 60, offer **Keep flying** with the same aircraft, relationships, home and logbook. Continue with varied work, expenses, ordinary care for passengers and rescue responsibilities. Retire the purchase deadline. Avoid another automatic loan or a second game-over date.
 - **Loss.** Show what the pilot earned, what went to running costs and what remained unpaid. Dispatch keeps its aircraft. Keep the season record and offer a fresh season with no carried debt. Keep practice and free flight available. Require a deliberate new start before replacing the save.
 
-The first test is the boundary. Play out early payoff, payment on the last cent, an affordable final balance after saving cash, an actual shortfall, a late delivery on day 90, a rescue restart, a failed write during settlement and resuming on day 91. The calendar must advance exactly once in each successful settlement.
+The first test is the boundary. Play out early payoff, payment on the last cent, an affordable final balance after saving cash, an actual shortfall, a late delivery on day 60, a rescue restart, a failed write during settlement and resuming on day 61. The calendar must advance exactly once in each successful settlement.

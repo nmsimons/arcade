@@ -7,7 +7,7 @@ import { jobSites } from '../../src/games/chopperValley/jobs.ts'
 import { routeFrame } from '../../src/games/chopperValley/routeChart.ts'
 
 const editor = '/chopper-valley/story'
-const slot = 'chopper-valley:blackwood:day:1'
+const slot = 'chopper-valley:blackwood:day:2'
 const field = (page, label) => page.getByLabel(label, { exact: true })
 const button = (page, name) => page.getByRole('button', { name, exact: true })
 const saveDraft = (page) =>

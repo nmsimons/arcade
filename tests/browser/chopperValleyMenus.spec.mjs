@@ -4,7 +4,7 @@ import { advanceFlight, expectFocusRing, installFlightClock, installFlightPad, m
 
 test.describe.configure({ timeout: 60_000 })
 
-const saveKey = 'chopper-valley:blackwood:day:1'
+const saveKey = 'chopper-valley:blackwood:day:2'
 async function savedDay(page) {
   await page.addInitScript(key => {
     if (localStorage.getItem(key)) return

@@ -1,3 +1,4 @@
+import { excursions, transfers } from './touristWork.ts'
 import { story } from './story/book.ts'
 import { isRescue, type Call, type Mission } from './story/schema.ts'
 import { price } from './story/rates.ts'
@@ -101,7 +102,7 @@ function incident(s: Summer, date: number, slot: ReturnType<typeof roster>): Rec
       request: 'Ray found the gap. Pick him up outside the mess at Logging camp and fly to Riverside so he can show Willa where the cattle got through.',
     }),
   }
-  if (date === 58 || (owner && slot === 'gate-night')) return {
+  if (date === 38 || (owner && slot === 'gate-night')) return {
     gate: withRoute('gate', {
       title: 'Loose stock', client: 'art', injury: { kind: 'arm', side: 1 },
       contacts: [{ role: 'caller', person: 'joy' }], clue: 'Right arm in a sling',
@@ -109,7 +110,18 @@ function incident(s: Summer, date: number, slot: ReturnType<typeof roster>): Rec
       request: 'Joy has the stock penned up. Art hurt his right arm bringing the last ewe in. Meet him on the east side of South muster and take him to Sal at Riverside.',
     }),
   }
-  if (date === 67 || (owner && slot === 10)) return {
+  if (date === 46) return {
+    ledge: withRoute('ledge', {
+      title: 'A lens on the ledge', client: 'tom', injury: { kind: 'leg', side: -1 },
+      contacts: [{ role: 'caller', person: 'doug' }], clue: 'Ochre jacket on the first ledge',
+      request: 'Tom slipped trying to get a shot of the bridge. Doug can see his ochre jacket on the first ledge. Climb from North bank, rope down with him and take him to Riverside.',
+    }),
+    'one-star': withRoute('one-star', {
+      title: 'The camera bag', plan: 'Checking the camera bag', arrival: 'Looking for the hotel',
+      request: 'Doug found Tom’s camera bag at the foot of the wall. He’s taking it back to the Switchback for him.',
+    }),
+  }
+  if (owner && slot === 10) return {
     ledge: withRoute('ledge', {
       title: 'The old trail', client: 'june', injury: { kind: 'leg', side: -1 },
       contacts: [{ role: 'caller', person: 'doug' }], clue: 'Teal jacket on the first ledge',
@@ -120,7 +132,7 @@ function incident(s: Summer, date: number, slot: ReturnType<typeof roster>): Rec
       request: 'Doug has marked the old trail on his copy of Martin’s map. Take him from Canyon camp to Town green before Martin sells another one.',
     }),
   }
-  if (date === 76 || (owner && slot === 'cove-night')) return {
+  if (date === 54 || (owner && slot === 'cove-night')) return {
     cove: withRoute('cove', {
       title: 'A light at the cabin', client: 'val', injury: { kind: 'head' },
       contacts: [{ role: 'caller', person: 'sylvie' }], clue: 'By the cabin path',
@@ -140,16 +152,18 @@ export function summerPlan(s: Summer, date: number): Plan {
   const page = typeof slot === 'number' && !change ? slot : 0
   const source = typeof slot === 'number' ? story.days[slot - 1] : undefined
   const ids = source ? [...source.jobs, ...(source.calls ?? []).map(c => c.id)].filter(id => !(slot === 7 && id === 'gate')) :
-    slot === 'parts' ? [date === 14 ? 'two-rolls' : date === 35 ? 'hiking' : date === 56 ? 'tour' : 'registered'] :
-    slot === 'gate-night' ? ['tour', 'gate'] : slot === 'pier-night' ? ['bolts', 'pier'] :
-    slot === 'cove-night' ? ['smoke-test', 'cove'] : slot === 'gate-day' ? ['registered', 'gate'] : rounds[slot as Round]
+    slot === 'parts' ? [date === 14 ? 'two-rolls' : date === 35 ? 'bell-cabin' : date === 48 ? 'plant-press' : 'registered'] :
+    slot === 'gate-night' ? [date === 17 ? 'home-train' : 'tour', 'gate'] :
+    slot === 'pier-night' ? [date === 42 ? 'flowers' : 'bolts', 'pier'] :
+    slot === 'cove-night' ? ['smoke-test', 'cove'] : rounds[slot as Round]
   const alternatives = variations(s, date)
-  const part = slot === 'parts' ? parts[date > seasonLength ? draw(s.seed, date, 96, parts.length) : [14, 35, 56, 77].indexOf(date)] : undefined
+  const part = slot === 'parts' ? parts[date > seasonLength ? draw(s.seed, date, 96, parts.length) : [14, 35, 48].indexOf(date)] : undefined
   const jobs = ids.map((id, i) => {
-    const original = change?.[id] ?? alternatives[id] ?? story.missions[id]
+    const original = change?.[id] ?? excursions[id] ?? transfers[id] ?? alternatives[id] ?? story.missions[id]
     const rescue = isRescue(original.type)
     const overnight = rescue && night
-    const old = calls[id] as Call | undefined
+    const old: Call | undefined = date === 56 && id === 'last-step'
+      ? { id, when: 'completed', after: 'star-home' } : calls[id]
     const call = old && !overnight && (page || ('after' in old && ids.includes(old.after)) || rescue) ? old : undefined
     const terms = { ...original }
     if (date > 10 && !rescue) {
@@ -157,23 +171,24 @@ export function summerPlan(s: Summer, date: number): Plan {
       terms.weather = wind < 5 ? 'calm' : wind < 9 ? 'breeze' : 'windy'
       if (id === 'tour') {
         terms.sights = views[draw(s.seed, date, 11, views.length)]
-        terms.title = date > 60 && date <= 90 ? 'One last look' : 'From the air'
+        terms.title = date > 40 && date <= seasonLength ? 'One last look' : 'From the air'
         terms.request = 'Sylvie and Robin want another flight from Town green. Slow down over ' + terms.sights.join(' and ') + ', then return.'
       }
-      if (id === 'smoke-test' && slot === 'watch') {
+      if (id === 'smoke-test' && ids.includes('watch')) {
         terms.from = 'Fire lookout'
-        terms.title = date === 89 ? 'Before the last watch' : 'On the way home'
+        terms.title = date === seasonLength - 1 ? 'Before the last watch' : 'On the way home'
         terms.plan = 'Handing over the fire log'
         terms.sights = ['Mill yard']
         terms.request = 'Fran has handed the watch to Nate. Collect her below the tower, fly slowly over the mill so she can check the smoke, then take her to Town green.'
       }
-      if (id === 'survey') terms.request = date === 55
-        ? 'Bo has the helicopter tomorrow. Take Miho from Dam works to Lake shore for two nights of readings. Collect her on day 57.'
-        : 'Miho needs a night at the lake to compare two readings. Take her from Dam works to Lake shore and bring her back tomorrow.'
-      if (id === 'crag' && slot === 'climb') {
+      if (id === 'survey')
+        terms.request = 'Miho needs a night at the lake to compare two readings. Take her from Dam works to Lake shore and bring her back tomorrow.'
+      if (id === 'crag' && (slot === 'climb' || slot === 'kayak')) {
         delete terms.briefs
         terms.title = 'The long pitch'
-        terms.request = 'Doug is headed back up the wall. Fly him from Town green to Box Canyon. He’ll need a lift down from Granite crown in a couple of days.'
+        terms.request = date === 52
+          ? 'Doug’s allowing four days for the climb. He’ll radio from the top when he’s ready to come down.'
+          : 'Doug’s brought enough rope for the long pitch. He’ll need a lift down from Granite crown in a couple of days.'
       }
       if (id === 'generator') {
         terms.title = 'A fresh generator'
@@ -181,21 +196,26 @@ export function summerPlan(s: Summer, date: number): Plan {
       }
     }
     const q = price(terms, jobSites(), !!call || overnight)
-    const holiday = holidays.has(id) ? q.leisure : 0
-    const priority: Booking['priority'] = rescue ? 'rescue' : outings.has(id) ? 'outing' : 'duty'
+    const outing = outings.has(id) || !!excursions[id]
+    const holiday = holidays.has(id) || excursions[id] ? q.leisure : 0
+    const priority: Booking['priority'] = rescue ? 'rescue' : outing ? 'outing' : 'duty'
     return {
       id, terms, priority, agreed: q.fare + holiday, ...(holiday && { holiday }), ...(call && { call }),
       ...(overnight && { overnight }), offer: call || overnight ? 'standby' as const : 'board' as const,
     }
   })
-  const title = part ? 'A morning with Bo' : date === 90 ? 'The last watch' :
+  const title = part ? 'A morning with Bo' : date === seasonLength ? 'The last watch' :
     change && !night ? Object.values(change)[0].title : source?.title ?? jobs[0].terms.title
   const note = part ? `I’ll need that ${part} before you can fly. Take the SUV down to the depot. Pick up the yellow case at Receiving.` :
     date === seasonLength ? 'Bring Nate down from the lookout, then head home. I’ll have the books ready.' :
     date === 1 ? 'The valley has one helicopter. Work the summer and it can be yours.' :
-    date === 31 ? 'The hotel is full. Visitors pay extra for a seat with a view.' :
-    date === 61 ? 'The crews are packing up. Make sure everyone gets a ride home.' :
-    slot === 'watch' ? 'Fly Nate up with fresh supplies. Fran will call for a lift down as soon as he takes over.' :
+    date === 12 ? 'The Holts have taken the two rooms upstairs at the Switchback. Cal’s already asked about the fishing.' :
+    date === 21 ? 'Robin’s back at the Switchback. Val’s kept room 12 free.' :
+    date === 31 ? 'Sylvie’s back for a few nights. She and Val have plans to go down to the cove.' :
+    date === 41 ? 'There’s a wedding at Canyon camp. Val’s run out of chairs.' :
+    date === 49 ? 'Hana’s asked us to keep her visit quiet. Don’t tell June.' :
+    date === 58 ? 'Val’s booked the Quinns for tomorrow night. Bring your dancing shoes.' :
+    ids.includes('watch') ? 'Fly Nate up with fresh supplies. Fran will call for a lift down as soon as he takes over.' :
     slot === 'relief' ? 'Fran went up on foot. Nate is ready to trade his binoculars for a hot meal.' :
     s.postcard && (slot === 'print' || s.postcard.day === date - 1)
       ? 'Evie left your best postcard on the low table in the Switchback Hotel lounge.' : ''

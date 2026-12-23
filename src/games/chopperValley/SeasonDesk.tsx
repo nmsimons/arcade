@@ -14,7 +14,7 @@ import { creditRoom, fuelCredit, helpBlock, roadManifest, type HelpAction } from
 import { availableSeconds, canPractise, currentPhoto, inCharge, limited, orderBlock, orderClock, orderPrice, orderQuote, rackNumber, riskWarning, straightStackBonus, type Order } from './extraWork'
 import { chapter, operatingReserve, purchasePrice, seasonLength, statement, tabLimit, type Settlement } from './season'
 import { atControls, millClosed } from './millStation'
-import { nextBreak, roster } from './summerCalendar'
+import { roster } from './summerCalendar'
 import type { BoardAction } from './autosave'
 import type { WorkingFlight } from './workingDay'
 import './seasonDesk.css'
@@ -31,13 +31,12 @@ function Progress({ left }: { left: number }) {
 export function SummerStatus({ day }: { day: Day }) {
   const { morning } = day
   const s = morning.season!
-  const rest = nextBreak(s.seed, morning.number)
   return (
     <div className="summer-stake">
       <div className="valley-label"><Helicopter size={16} /> {chapter(morning.number)}</div>
       <b>{s.owned ? 'Yours since day ' + s.owned : money(s.owing) + ' to go'}</b>
       <Progress left={s.owing} />
-      <span>{s.owing > 0 && 'Due on day 90'}{s.owing > 0 && rest && ' · '}{rest && 'Day ' + rest + ' off'}</span>
+      {s.owing > 0 && <span>Due at the end of summer.</span>}
       {s.receipt && s.receipt.payment > 0 && <span>Last payment {money(s.receipt.payment)}</span>}
     </div>
   )
@@ -394,7 +393,7 @@ export function SeasonEnd({ flight, warning, keep, leave, startOver }: {
               <AircraftTitle day={final.owned} />
               <p>{final.owned === seasonLength ? 'Kit slides the spare key across the counter. “That’s the last one. They’re both yours now.”' :
                 'Kit draws a line under the last entry in the summer log. “Still got room for Pepper tomorrow?”'}</p>
-              <p>Keep flying from day 91 with new jobs and no more helicopter payments.</p>
+              <p>Keep flying from day {seasonLength + 1} with new jobs and no more helicopter payments.</p>
             </> : <>
               <h3><Helicopter />{money(final.owing)} still owing</h3>
               <p>Kit takes back the keys. The helicopter stays with Dispatch.</p>

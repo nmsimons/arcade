@@ -65,7 +65,7 @@ function roadFleet(training: boolean) {
   const truck = pickup()
   return { truck, parking: createParking(training ? undefined : truck, training) }
 }
-export const initialFlight = (region?: import('./region.ts').Survey, start = 0, cold = false) => ({
+export const initialFlight = (region?: import('./region.ts').Survey, start = 0, cold = false, date = 0) => ({
   region,
   aircraft: region?.aircraft ?? utilityShip,
   dreaming: false,
@@ -122,7 +122,7 @@ export const initialFlight = (region?: import('./region.ts').Survey, start = 0, 
   set rider(person: Passenger | null) { this.riders = person ? [person] : [] },
   carry: null as import('./carry.ts').Carry | null,
   sliders: rearDoors(),
-  staff: region ? [] : createStaff(),
+  staff: region ? [] : createStaff(date),
   kit: medicalBag((region?.pads ?? pads)[start]),
   wildlife: createWildlife(region?.pastures),
   stopped: '',

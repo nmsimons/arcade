@@ -26,7 +26,7 @@ import { lastSeen } from './rescue.ts'
 import { form, panels } from './forms.ts'
 import { expressionFor } from './portraits.ts'
 import { clothing } from './clothing.ts'
-import { cast, passerby } from './cast.ts'
+import { appearances, passerby } from './cast.ts'
 import { flightSuit } from './flightSuit.ts'
 import { pilotPose } from './footwork.ts'
 import type { Injury } from './injury.ts'
@@ -35,7 +35,7 @@ import { ankleHeight, bentKnee, ease, patrol, plant, spineFrame } from './gait.t
 
 // Resident indices have their own uniforms. Anonymous travellers and
 // the pilot use a separate range, even when their seat number is zero.
-const visitorOffset = 60
+const visitorOffset = Math.max(60, Object.keys(appearances).length)
 const isPilot = (i: number) => i === pilotId + visitorOffset
 const uniforms = new Map<number, ReturnType<typeof uniform>>()
 
@@ -68,7 +68,7 @@ function uniform(jacket: number, i: number, far: boolean, id?: ResidentId) {
     override material = 26
   }
   if (isPilot(i)) return flightSuit(Clothing)
-  return clothing(Clothing, id, id ? cast[id] : passerby(i), jacket, far)
+  return clothing(Clothing, id, id ? appearances[id] : passerby(i), jacket, far)
 }
 
 // A traveller uses the ordinary walk until the last footprint at the door.
@@ -147,7 +147,7 @@ function figure(m: Mesh, person: number[], i: number, id?: ResidentId, pose?: Bo
   let body = figures.get(i)
   if (!body) {
     body = new Mesh()
-    const fit = id ? cast[id] : passerby(i)
+    const fit = id ? appearances[id] : passerby(i)
     const width = fit.shoulder + fit.sleeve
     const hip = 0.94 * fit.leg
     const cap =

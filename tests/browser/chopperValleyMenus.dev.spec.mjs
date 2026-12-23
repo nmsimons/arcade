@@ -9,7 +9,7 @@ test('a retired map link returns to a usable title without running the simulatio
   })
   // A damaged save or obsolete lesson must not prevent a fresh start.
   await page.addInitScript(() => {
-    localStorage.setItem('chopper-valley:blackwood:day:1', JSON.stringify({
+    localStorage.setItem('chopper-valley:blackwood:day:2', JSON.stringify({
       morning: { number: 3, balance: 1000, aircraft: { x: 0, y: 0, z: 0, yaw: 0, fuel: 241 } },
     }))
     localStorage.setItem('chopper-valley:flight-school:v1', JSON.stringify({ current: 'unknown', completed: [] }))
@@ -74,7 +74,7 @@ test('backquote opens local tools from the title, free flight and pause, returni
 })
 
 test('rehearsing a day offers a restart but cannot replace the real game', async ({ page }) => {
-  const key = 'chopper-valley:blackwood:day:1'
+  const key = 'chopper-valley:blackwood:day:2'
   await page.addInitScript(key => localStorage.setItem(key, 'real shift'), key)
   await page.goto('/chopper-valley/blackwood?practice=day-2')
   await expect(page.locator('canvas[data-day]')).toHaveAttribute('data-day', '2', { timeout: 15000 })

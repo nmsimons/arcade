@@ -2,9 +2,9 @@
 
 Blackwood is a small community in the Cascades. The pilot lives and works here. A good day can be as simple as dropping a case at the lake and bringing a camper home. A good rescue starts when you recognise a voice on the radio.
 
-Open [Blackwood Valley](/chopper-valley/blackwood) to start or resume a working day. The pilot wakes in uniform in a small cabin southwest of Riverside Dispatch. The valley has 25 locals and four named visitors. The [story](../public/stories/blackwood.json) gives each fare to a specific person. A passenger on the helicopter has left their place in town.
+Open [Blackwood Valley](/chopper-valley/blackwood) to start or resume a working day. The pilot wakes in uniform in a small cabin southwest of Riverside Dispatch. The valley has 25 locals. Over the summer, 32 visitors take turns staying at the Switchback Hotel and Canyon camp. A passenger on the helicopter has left their place in town.
 
-New games cover one [90-day summer](chopper-valley-season.md). Earn a share of the helicopter and buy out Dispatch by the last evening. An older save from before the season keeps its original 12-day rotation and finances. Starting a new game replaces it.
+New games cover one [60-day summer](chopper-valley-season.md). Earn a share of the helicopter and buy out Dispatch by the last evening.
 
 In [Free flight](/chopper-valley/blackwood?chart), choose **Day** or **Night** and a starting site to practise without changing your saved day. Night flights have a full moon.
 
@@ -140,7 +140,7 @@ Two grass clearings have white corners and no road access. [**Spruce hollow**](/
 
 ### The summer calendar
 
-There are eight days off. Go exploring, play with Pepper, take an order or turn in right away. On four service mornings Bo has the aircraft grounded. Look for a note the previous evening. Drive the SUV to Freight depot, collect the yellow case inside Receiving, stow it at the tailgate and bring it back to Riverside. Take the case out and use **E** or **X / □** beside Bo. He fits the part and clears the helicopter.
+Days 10, 20, 30, 40 and 51 are yours. Go exploring, play with Pepper, take an order or turn in right away. On three service mornings Bo has the aircraft grounded. Look for a note the previous evening. Drive the SUV to Freight depot, collect the yellow case inside Receiving, stow it at the tailgate and bring it back to Riverside. Take the case out and use **E** or **X / □** beside Bo. He fits the part and clears the helicopter.
 
 These are the opening shifts in a new summer. Later flights vary by save. The original story and local practice scenarios also use the jobs described below.
 
@@ -159,7 +159,7 @@ These are the opening shifts in a new summer. Later flights vary by save. The or
 | 11 | Drop Evie at the west jetty. Fly Lou back to camp. Doug calls about Martin’s injured ankle on Granite crown. |
 | 12 | Fly Miho to the gauge. There may be rations for the lookout or work at the dam. |
 
-Later on you’ll see Joy at the gate, Robin above the suspension bridge and Sylvie at South cove. The [season notes](chopper-valley-season.md#check-the-current-calls) list the full rescue calendar, including night calls. On day 90 bring Nate down with the logbook.
+Later on you’ll see Joy at the gate, Robin above the suspension bridge and Sylvie at South cove. The [season notes](chopper-valley-season.md#check-the-current-calls) list the full rescue calendar, including night calls. On day 60 bring Nate down with the logbook.
 
 Try the [pickup handoff](/chopper-valley/blackwood?practice=pickup) or [canyon delivery](/chopper-valley/blackwood?practice=canyon) on the local Vite server. These use temporary saves. For the delivery, drive into town, carry the kit from Pike’s counter to the tailgate, then transfer it to the helicopter at Riverside. Land in Box Canyon and walk 24 m south to the foot of the wall.
 
@@ -202,7 +202,7 @@ Robin favours a wrapped right ankle and can’t keep up with a running pilot. Wa
 
 ### The survey peg and The last step
 
-After Lou gets back to Canyon camp, listen for a call from Granite crown. On day 11 Doug reports that Martin has turned his ankle. Look east of the trail for a green jacket. On day 85 Lucia needs you to find Doug in a blue jacket in the same area. Land beside the patient and walk at his pace or carry him to a rear door. Fly him to Riverside and check him in with Sal in Treatment.
+After Lou gets back to Canyon camp, listen for a call from Granite crown. On day 11 Doug reports that Martin has turned his ankle. Look east of the trail for a green jacket. On day 56, after Omar gets home from Spruce hollow, Lucia needs you to find Doug in a blue jacket in the same area. Land beside the patient and walk at his pace or carry him to a rear door. Fly him to Riverside and check him in with Sal in Treatment.
 
 ### A quiet ride
 
@@ -252,9 +252,9 @@ The final fare warms the light. In a summer shift you normally have at least 12 
 
 Shut down the turbine, return the hose and press **X / □** or **E** beside the bed for **Kit’s evening report**. Dispatch settles the day’s fares, extra work, fuel, fines and other bills together. **Cash tomorrow** includes any payment you choose to make on the helicopter. If you stay up or a rescue call wakes you, the books stay open.
 
-**Earn your helicopter.** Dispatch starts with an $18,000 stake. Finish at least one regular job to earn up to $75 toward it that day. Keep your cash, choose Kit’s suggested amount or set your own payment. If you get stuck without fuel, open **Dispatch help** on the board for credit, SUV deliveries or help with an essential flight.
+**Earn your helicopter.** Dispatch starts with a $12,000 stake. Finish at least one regular job to earn up to $75 toward it that day. Keep your cash, choose Kit’s suggested amount or set your own payment. If you get stuck without fuel, open **Dispatch help** on the board for credit, SUV deliveries or help with an essential flight.
 
-Paying off early keeps the rest of the summer on the calendar. Day 90 is the last chance to pay. Check **Pay off** before confirming a shortfall. If you own the helicopter, **Keep flying** opens day 91 without a new purchase debt. Otherwise the report stays available until you choose to start a new summer.
+Paying off early keeps the rest of the summer on the calendar. Day 60 is the last chance to pay. Check **Pay off** before confirming a shortfall. If you own the helicopter, **Keep flying** opens day 61 without a new purchase debt. Otherwise the report stays available until you choose to start a new summer.
 
 The first morning starts with $420 and 180 L. The pump charges $1.80 per litre. Nightly costs are $42 rent, $18 food and $12 for routine maintenance plus $6 per engine minute.
 

@@ -117,7 +117,7 @@ test('across 40 summers each booking has its ride, handoff, crew, prerequisite a
         if (job.holiday) assert.equal(serviceFor(job.terms), 'flight')
         assert.ok(job.agreed > 0 && Number.isInteger(job.agreed))
       }
-      if (date > 90) continue
+      if (date > seasonLength) continue
       if (plan.off) {
         counts.off++
         breaks.add(plan.title)
@@ -126,10 +126,10 @@ test('across 40 summers each booking has its ride, handoff, crew, prerequisite a
       if (plan.jobs.some(j => j.priority === 'rescue')) counts.calls++
       if (plan.clock) counts.night++
       if (date === 3) assert.equal(plan.jobs[0].agreed, 47900)
-      if (date === 90) assert.deepEqual(ids, ['last-watch'])
+      if (date === seasonLength) assert.deepEqual(ids, ['last-watch'])
       sequence.push(ids.join(' '))
     }
-    assert.deepEqual(counts, { night: 3, calls: 12, off: 8, parts: 4 })
+    assert.deepEqual(counts, { night: 3, calls: 12, off: 5, parts: 3 })
     assert.equal(breaks.size, counts.off)
     schedules.add(sequence.join('|'))
   }
@@ -185,7 +185,7 @@ test('daylight waits for ordinary work and a two-minute break after returning, e
 })
 
 test('a night call interrupts sleep on the same date, survives reload and pays the share once', () => {
-  for (const date of [17, 42, 76]) {
+  for (const date of [17, 42, 54]) {
     const store = storage(morning(date))
     const session = summerSession(store)
     const before = session.flight
@@ -387,7 +387,7 @@ test('extra work discounts one fare and only a further explicit warning can caus
 })
 
 test('season payment, exact-cent title, failed write, conflict, early payoff and recorded loss', () => {
-  const store = storage(morning(90, { owing: workShare + 101 }))
+  const store = storage(morning(seasonLength, { owing: workShare + 101 }))
   const session = summerSession(store)
   const before = session.flight
   finish(before)
@@ -400,23 +400,23 @@ test('season payment, exact-cent title, failed write, conflict, early payoff and
   assert.ok(!before.day.shift.final)
   store.blocked = false
   const end = session.sleep(false, { payment: 101 })
-  assert.equal(end.day.shift.final.owned, 90)
+  assert.equal(end.day.shift.final.owned, seasonLength)
   assert.equal(end.day.shift.final.receipt.payment, 101)
   assert.equal(balance(end.day), end.day.shift.final.receipt.cash)
   stale.save()
   assert.equal(stale.problem.kind, 'conflict')
   const next = summerSession(store).keepFlying()
-  assert.equal(next.day.morning.number, 91)
+  assert.equal(next.day.morning.number, seasonLength + 1)
   assert.equal(balance(next.day), balance(end.day))
   assert.equal(next.day.morning.season.owing, 0)
-  assert.equal(next.day.morning.season.owned, 90)
-  assert.equal(summerSession(store).keepFlying().day.morning.number, 91)
-  const loss = summerSession(storage(morning(90)))
+  assert.equal(next.day.morning.season.owned, seasonLength)
+  assert.equal(summerSession(store).keepFlying().day.morning.number, seasonLength + 1)
+  const loss = summerSession(storage(morning(seasonLength)))
   finish(loss.flight)
   const last = loss.flight
   assert.equal(loss.sleep(), last)
   assert.ok(loss.sleep(false, { confirmLoss: true }).day.shift.final.owing > 0)
-  assert.equal(loss.keepFlying().day.morning.number, 90)
+  assert.equal(loss.keepFlying().day.morning.number, seasonLength)
   const early = summerSession(storage(morning(21, { owing: 500 })))
   finish(early.flight)
   const paid = early.sleep()
@@ -425,11 +425,11 @@ test('season payment, exact-cent title, failed write, conflict, early payoff and
   assert.equal(statement(paid.day).receipt.share, 0)
 })
 
-test('a full season settles exactly 90 shifts including three interruptions, then continues with no second loan', () => {
+test('a full season settles exactly 60 shifts including three interruptions, then continues with no second loan', () => {
   const store = storage(morning(1))
   let s = summerSession(store)
   let date = 1
-  for (let i = 0; i < 103; i++) {
+  for (let i = 0; i < seasonLength + 13; i++) {
     const f = s.flight
     assert.equal(f.day.morning.number, date)
     finish(f)
@@ -444,9 +444,9 @@ test('a full season settles exactly 90 shifts including three interruptions, the
     if (!night) date++
     s = summerSession(store)
     assert.equal(s.warning, '')
-    if (date > 90) assert.equal(s.flight.day.morning.season.owing, 0)
+    if (date > seasonLength) assert.equal(s.flight.day.morning.season.owing, 0)
   }
-  assert.ok(date > 97)
+  assert.ok(date > seasonLength + 7)
 })
 
 test('Bo grounds the helicopter until a real parts case is delivered and his service is complete', () => {
@@ -567,7 +567,7 @@ test('removing a retired noise charge restores the clean day bonus before settle
 })
 
 test('an already settled summer keeps its original final bill and title', () => {
-  const store = storage(morning(90, { owing: workShare }))
+  const store = storage(morning(seasonLength, { owing: workShare }))
   const s = summerSession(store)
   finish(s.flight)
   s.flight.day.record.total = 7000
@@ -681,7 +681,7 @@ test('two manifests reopen credit with $180 left at the $720 limit, including th
 })
 
 test('an active rescue can draw duty fuel anywhere. Return the unused portion and retain personal fuel', () => {
-  for (const date of [2, 5, 11, 24, 32, 58]) {
+  for (const date of [2, 5, 11, 24, 32, 38, 46, 50, 56]) {
     const f = startDay({ ...morning(date, { tab: 72000 }), balance: 0 })
     f.engine.fuel = 5
     checkBoard(f.day, 3)
@@ -776,7 +776,7 @@ test('night and title transitions stay atomic when the disk is full or a second 
   assert.ok(session.resolveConflict('load'))
   assert.equal(session.flight.day.morning.number, 43)
 
-  const end = storage(morning(90, { owing: 1 }))
+  const end = storage(morning(seasonLength, { owing: 1 }))
   const last = summerSession(end)
   finish(last.flight)
   const owned = last.sleep()
@@ -784,8 +784,8 @@ test('night and title transitions stay atomic when the disk is full or a second 
   end.blocked = true
   assert.equal(last.keepFlying(), owned)
   assert.equal(end.value, committed)
-  assert.equal(owned.day.shift.final.owned, 90)
+  assert.equal(owned.day.shift.final.owned, seasonLength)
   end.blocked = false
-  assert.equal(last.keepFlying().day.morning.number, 91)
-  assert.equal(last.keepFlying().day.morning.number, 91)
+  assert.equal(last.keepFlying().day.morning.number, seasonLength + 1)
+  assert.equal(last.keepFlying().day.morning.number, seasonLength + 1)
 })

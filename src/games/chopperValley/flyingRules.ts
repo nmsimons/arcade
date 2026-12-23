@@ -1,5 +1,6 @@
 import { tents } from './camp.ts'
 import { contactBreak, fines, money, notify, phaseOfDay, type Violation } from './daybook.ts'
+import { occupant } from './visitors.ts'
 import { people } from './residents.ts'
 import { upset } from './sentiment.ts'
 import { onDeck, onStreet } from './roadSurface.ts'
@@ -63,7 +64,7 @@ export function checkFlying(f: WorkingFlight, wasGrounded: boolean) {
 
   const disturbanceHeight = phaseOfDay(day, time) === 'Night' ? 40 : 25
   for (const home of households) {
-    const { id } = home
+    const id = day.shift ? occupant(home.id, day.morning.number) : home.id
     if (z - home.z >= disturbanceHeight || (x - home.x) ** 2 + (y - home.y) ** 2 >= 18 ** 2) {
       if (record.homeTicks?.[id]) delete record.homeTicks[id]
       continue

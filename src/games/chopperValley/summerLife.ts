@@ -4,12 +4,51 @@ import { itinerary } from './story/itinerary.ts'
 import type { Period } from './story/schema.ts'
 import type { Activity } from './story/stations.ts'
 import { roster, seasonLength } from './summerCalendar.ts'
+import { isVisitor, occupant, visitors, type VisitorId } from './visitors.ts'
+
+const guestrooms = {
+  sylvie: { at: 'room11', action: 'Unpacking a bag', motion: 'work' },
+  robin: { at: 'room12', action: 'Reading the valley guide', motion: 'read' },
+  lou: { at: 'larch', action: 'Making camp', motion: 'camp' },
+  doug: { at: 'otter', action: 'Packing for a walk', motion: 'camp' },
+} as const
+
+function guestDay(day: Day, id: VisitorId, period: Period): Activity[] | undefined {
+  const lodging = visitors[id].lodging
+  const home = guestrooms[lodging]
+  const date = day.morning.number
+  const booking = day.jobs.find(j => j.terms?.client === id || j.terms?.companions?.includes(id))
+  if (booking?.id === 'film-case') return [{ at: 'southWall', motion: 'photo', action: 'Checking the light on the wall' }]
+  if (booking?.id === 'paddle-kit') return [{ at: 'eastJetty', motion: 'repair', action: 'Mending a split paddle' }]
+  const hotel = lodging === 'sylvie' || lodging === 'robin'
+  if (period === 'morning') {
+    if (hotel && occupant(lodging, date - 1) !== id)
+      return [{ at: lodging === 'sylvie' ? 'checkIn' : 'pictures', motion: 'look', action: 'Checking in' }, home]
+    return [home]
+  }
+  // A passenger spending the night away must stay where they got out.
+  // Do not attempt a cross-country walk from a remote landing to town.
+  if (booking && !booking.closed && booking.terms?.type !== 'freight' &&
+      booking.terms?.to !== (hotel ? 'Town green' : 'Canyon camp')) return
+  if (period === 'evening') {
+    if (occupant(lodging, date + 1) !== id)
+      return [{ ...home, motion: 'work', action: hotel ? 'Packing for the morning bus' : 'Rolling up the tent' }]
+    return [{ ...home, motion: 'letter', action: 'Writing a postcard' }]
+  }
+  if (lodging === 'lou') return [{ at: 'rapids', motion: 'watch', action: 'Watching the river' }]
+  if (lodging === 'doug') return [{ at: 'picnic', motion: 'eat', action: 'Eating lunch' }]
+  if (id === 'hana') return [{ at: 'diner', motion: 'eat', action: 'Catching up with June' }]
+  return lodging === 'sylvie'
+    ? [{ at: 'pictures', motion: 'look', action: 'Looking at the photographs' }]
+    : [{ at: 'library', motion: 'read', action: 'Choosing a walk' }]
+}
 
 // A passenger's onward plans belong to the journey, even when that
 // journey is drawn for a new date. Keep the authored opening intact.
 export function activitiesFor(day: Day, id: string, period: Period, authoredOnly = false): Activity[] | undefined {
   const { shift, morning } = day
   if (!shift) return itinerary(story, morning.number, id, period, authoredOnly)
+  if (isVisitor(id)) return guestDay(day, id, period)
   const page = shift.page
   const repeat = (n: number) => itinerary(story, n, id, period, authoredOnly)
   if (page) {
@@ -28,8 +67,9 @@ export function activitiesFor(day: Day, id: string, period: Period, authoredOnly
   if (id === 'doug') {
     if (has('crag')) return repeat(2)
     if (has('return')) return repeat(4)
-    if (roster(morning.season!.seed, morning.number - 1) === 'climb') return repeat(3)
-    if (morning.number === 83 || morning.number === 84)
+    const yesterday = roster(morning.season!.seed, morning.number - 1)
+    if (yesterday === 'climb' || yesterday === 'kayak') return repeat(3)
+    if (morning.number === 54 || morning.number === 55)
       return [{ at: 'highCamp', motion: period === 'morning' ? 'coil' : 'camp', action: 'Waiting for the rock to dry' }]
   }
   if (id === 'fran' || id === 'nate') {
@@ -56,6 +96,12 @@ export function activitiesFor(day: Day, id: string, period: Period, authoredOnly
 
 export function beforeHandOff(day: Day, id: string): Activity[] | undefined {
   if (day.shift?.page !== 0) return
+  if (isVisitor(id)) {
+    const lodging = visitors[id].lodging
+    const job = day.jobs.find(j => j.terms?.client === id || j.terms?.companions?.includes(id))
+    const local = lodging === 'sylvie' || lodging === 'robin' ? 'Town green' : 'Canyon camp'
+    if (job?.terms?.from === local && job.priority !== 'rescue') return [guestrooms[lodging]]
+  }
   if (id === 'fran' && day.jobs.some(j => j.id === 'watch'))
     return [{ at: 'watchRadio', motion: 'radio', action: 'Keeping watch until Nate arrives' }]
   if (id === 'nate' && day.jobs.some(j => j.id === 'last-watch' || j.id === 'relief'))

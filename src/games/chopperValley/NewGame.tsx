@@ -3,6 +3,7 @@ import { ChevronLeft, Sunrise } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { replaceSavedDay } from './autosave'
 import type { SavedGame } from './savedDay'
+import { seasonLength } from './summerCalendar'
 import { valleyName } from './placeNames'
 import { DialogPad } from './DialogPad'
 
@@ -35,7 +36,7 @@ export function NewGame({ day, cancel, start }: {
           <h2>Start over?</h2>
         </div>
       </div>
-      <p>This permanently erases your Blackwood progress and starts a new 90-day summer. You’ll keep your flight school logbook and settings.</p>
+      <p>This permanently erases your Blackwood progress and starts a new {seasonLength}-day summer. You’ll keep your flight school logbook and settings.</p>
       {error && <p role="alert">{error}</p>}
       <div className="valley-menu-list">
         {/* Both launch buttons sit low on the screen. A second tap there must be safe. */}

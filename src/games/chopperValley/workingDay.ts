@@ -70,7 +70,7 @@ export function startDay(
     }
     if (plan.off) day.finished = 0
   }
-  const f = Object.assign(initialFlight(undefined, 0, true), { day })
+  const f = Object.assign(initialFlight(undefined, 0, true, season ? morning.number : 0), { day })
   f.memories = morning.memories
   const { fuel, ...position } = morning.aircraft
   Object.assign(f, plan?.part ? homePad : position)

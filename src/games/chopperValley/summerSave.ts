@@ -3,7 +3,7 @@
 import { briefs, subjects, type Exposure } from './aerial.ts'
 import { closing, orderPrice, orderQuote, rackNumber, rackPay } from './extraWork.ts'
 import { consignments, kinds, places } from './story/schema.ts'
-import { people } from './residents.ts'
+import { directory } from './residents.ts'
 import { seasonLength, tabLimit, validSeason, type Summer } from './season.ts'
 import type { Day } from './daybook.ts'
 import { rackX, rackY, sling, support, type Mill } from './lumber.ts'
@@ -31,7 +31,7 @@ export function validSummerPlan(s: Summer) {
     const call = j.call
     return Object.hasOwn(kinds, t.type) && places.includes(t.from) && places.includes(t.to) &&
       (!t.sights || t.sights.every(name => places.includes(name))) &&
-      [t.client, ...t.companions ?? []].every(id => people.some(p => p.id === id)) &&
+      [t.client, ...t.companions ?? []].every(id => directory.some(p => p.id === id)) &&
       (t.type !== 'freight' || (!!t.parcel && Object.hasOwn(consignments, t.parcel))) &&
       (!call || !('after' in call) || plan.jobs.some(p => typeof p !== 'string' && p.id === call.after))
   })

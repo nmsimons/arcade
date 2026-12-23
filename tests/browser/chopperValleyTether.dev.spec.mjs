@@ -3,7 +3,7 @@ import { advanceFlight, installFlightClock, pauseFlight } from './helpers/choppe
 
 test('a controller can rig, lift and release the generator in an isolated practice flight', async ({ page }) => {
   test.setTimeout(60_000)
-  const save = 'chopper-valley:blackwood:day:1'
+  const save = 'chopper-valley:blackwood:day:2'
   await installFlightClock(page)
   await page.addInitScript((save) => {
     localStorage.setItem(save, 'regular shift')

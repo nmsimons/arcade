@@ -6,7 +6,8 @@ import { injuryLabel, paceLimit } from './injury.ts'
 import { examinePatient, examining } from './admission.ts'
 import { moorings } from './lake.ts'
 import { skiff } from './valley.ts'
-import { people, routine } from './residents.ts'
+import { occupant } from './visitors.ts'
+import { directory, people, profileFor, routine } from './residents.ts'
 import { walkAt } from './buildings/walking.ts'
 import { begin, locate, journeyFloor, journeyTread, localPoint, pause, type Journey } from './errands.ts'
 import { climbWatch } from './watchChange.ts'
@@ -43,8 +44,10 @@ function canCross(f: Flight) {
 
 // The same person moves from the room to the street and onto a ride.
 // Only the immutable route is shared between runs.
-export function createStaff() {
-  return people.map((profile,index) => {
+export function createStaff(date = 0) {
+  return people.map(({ id }) => {
+    const profile = profileFor(occupant(id, date))
+    const index = directory.indexOf(profile)
     const trip=begin(routine(profile))
     const {x,y,z,face} = trip.path[0]
     const person = {
@@ -107,6 +110,11 @@ function parkedNear(f:Flight) {
       name=boat
       closest=dist
     }
+  }
+  if (name && (name.id === 'campers' || name.id === 'guest') && f.day?.shift) {
+    const date = f.day.morning.number
+    const names = people.filter(p => p.car === name.id).map(p => profileFor(occupant(p.id, date)).name)
+    return name.name + ' · ' + names.join(' & ')
   }
   const keeper=name && keepers.get(name.id)
   if(name && keeper) return name.name+' · '+keeper

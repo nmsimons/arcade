@@ -108,7 +108,7 @@ test('the controller opens Chopper Valley at the title and returns to its work-i
   await expect(page.getByRole('link', { name: 'Training' })).toBeVisible()
   await tap(page, 1)
   await expect(card).toBeFocused()
-  expect(await page.evaluate(() => localStorage.getItem('chopper-valley:blackwood:day:1'))).toBeNull()
+  expect(await page.evaluate(() => localStorage.getItem('chopper-valley:blackwood:day:2'))).toBeNull()
 })
 
 test('controller selection, themed pause, connection hints and return focus work across the arcade', async ({ page }) => {

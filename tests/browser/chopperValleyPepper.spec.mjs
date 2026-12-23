@@ -8,7 +8,7 @@ import { truckStep } from '../../src/games/chopperValley/pickup.ts'
 async function save(page) {
   return page.evaluate(() => {
     window.dispatchEvent(new PageTransitionEvent('pagehide'))
-    return JSON.parse(localStorage.getItem('chopper-valley:blackwood:day:1')).state
+    return JSON.parse(localStorage.getItem('chopper-valley:blackwood:day:2')).state
   })
 }
 

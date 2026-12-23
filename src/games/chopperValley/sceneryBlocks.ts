@@ -1,8 +1,10 @@
 import { staticParts, type StaticPart } from './foreground.ts'
 import type { landscape } from './geometry.ts'
+import { dam } from './lake.ts'
 import type { View } from './view.ts'
-import { inverseFocal } from './visibility.ts'
+import { inverseFocal, panMargin } from './visibility.ts'
 
+export type WetCell = { left: number; right: number; top: number; bottom: number; z: number }
 type Box = { x: number; y: number; z: number; dx: number; dy: number; dz: number }
 type Range = Box & { start: number; end: number }
 type Block = Box & { detail: number; cells: Range[] }
@@ -16,6 +18,7 @@ export function sceneryBlocks(cells: ReturnType<typeof landscape>) {
   cells.sort((a, b) => a.detail - b.detail || a.x - b.x || a.y - b.y)
   const data = new Float32Array(cells.reduce((n, b) => n + b.m.data.length, 0))
   const blocks: Block[] = []
+  const water: WetCell[] = []
   const parts: StaticPart[] = []
   let offset = 0
   for (let i = 0; i < cells.length;) {
@@ -30,7 +33,21 @@ export function sceneryBlocks(cells: ReturnType<typeof landscape>) {
       const { m } = cells[i++]
       let left = Infinity, top = Infinity, lo = Infinity
       let right = -Infinity, bottom = -Infinity, hi = -Infinity
+      let wet: WetCell | undefined
       for (let j = 0; j < m.data.length; j += 5) {
+        if (m.data[j + 4] === 2 && (m.data[j + 2] === -1 || m.data[j + 2] === dam.pool)) {
+          // One cell can contain the pool and the tailwater below it.
+          const u = m.data[j], v = m.data[j + 1], z = m.data[j + 2]
+          if (!wet || wet.z !== z) {
+            wet = { left: u, right: u, top: v, bottom: v, z }
+            water.push(wet)
+          } else {
+            wet.left = Math.min(wet.left, u)
+            wet.right = Math.max(wet.right, u)
+            wet.top = Math.min(wet.top, v)
+            wet.bottom = Math.max(wet.bottom, v)
+          }
+        }
         left = Math.min(left, m.data[j])
         right = Math.max(right, m.data[j])
         top = Math.min(top, m.data[j + 1])
@@ -62,40 +79,50 @@ export function sceneryBlocks(cells: ReturnType<typeof landscape>) {
       detail, cells: ranges,
     })
   }
-  return { data, blocks, parts }
+  return { data, blocks, parts, water }
 }
+
+// The smallest marks take longer to resolve. Use the local projected
+// size, including perspective, so pulling out never drops a whole band.
+export const detailStart = (band: number) => 3 + band
 
 // Use the same planes for blocks and cells. Each shadow map has its own
 // footprint and can see casters outside the colour pass.
 export function visitScenery(
   blocks: Block[], v: View, bankBase: number | undefined, light: Light | undefined,
-  visit: (cell: Range, foreground: boolean) => void,
+  visit: (cell: Range, foreground: boolean, detail: number) => void,
 ) {
   if (!blocks.length) return
-  const detail = light ? 0 : Math.min(4, Math.max(0, Math.floor(v.zoom - 6)))
   const lens = inverseFocal(v)
+  const slant = light ? Math.hypot(light.sunX, light.sunY) : 0
   const c = Math.abs(v.c), s = Math.abs(v.s)
-  const halfW = (v.w * 0.5) / v.zoom, halfH = (v.h * 0.52) / v.zoom
-  const top = halfH * (0.48 / 0.52)
+  // Include a narrow border for a fast pan and for the contact samples
+  // just inside the frame. The optical centre is 2% above the middle.
+  const halfW = v.w * (.5 + panMargin) / v.zoom
+  const halfH = v.h * (.52 + panMargin) / v.zoom
+  const top = v.h * (.48 + panMargin) / v.zoom
 
-  function visibility(cell: Box) {
+  function visibility(cell: Box, detail: number) {
     if (light && (
       Math.abs(cell.x - light.x - light.sunX * cell.z) > light.radius + cell.dx + Math.abs(light.sunX) * cell.dz + 1 ||
       Math.abs(cell.y - light.y - light.sunY * cell.z) > light.radius + cell.dy + Math.abs(light.sunY) * cell.dz + 1
     )) return
     const dx = cell.x - v.centerX, dy = cell.y - v.centerY, dz = cell.z - v.centerZ
-    const extra = light ? 2 + (v.cos + 0.025) * (cell.z + cell.dz) : 0
+    const extra = light ? 2 + (v.cos + slant) * Math.max(0, cell.z + cell.dz) : 0
     const front = v.s * dx + v.c * dy
     const reach = s * cell.dx + c * cell.dy
     const span = 1 - lens * (front * v.cos + dz * v.sin)
     const halfDepth = reach * v.cos + cell.dz * Math.abs(v.sin)
+    // Bound the most magnified point. The colour pass is fully clear
+    // below this size, even on the nearest corner of a sloping cell.
+    if (detail && (span - lens * halfDepth) * detailStart(detail) >= v.zoom) return
     // Near the lens an uphill cell can fold down into the bottom
     // of the frame even if its original bounds lie entirely above.
     const foreground = !light && bankBase !== undefined && front + reach > 0 && front - reach < 1 / lens &&
       cell.z + cell.dz >= bankBase && Math.abs(v.c * dx - v.s * dy) < halfW + c * cell.dx + s * cell.dy
     if (!foreground && Math.abs(v.c * dx - v.s * dy) >
         halfW * (span + lens * halfDepth) + c * cell.dx + s * cell.dy +
-        (light ? 2 + 0.025 * (cell.z + cell.dz) : 0)) return
+        (light ? 2 + slant * Math.max(0, cell.z + cell.dz) : 0)) return
     // At a shallow angle the far side is wider but also farther up the screen.
     const height = front * v.sin - dz * v.cos
     if (!foreground && height + top * span + reach * Math.abs(v.sin - top * lens * v.cos)
@@ -106,11 +133,11 @@ export function visitScenery(
   }
 
   for (const block of blocks) {
-    if (block.detail > detail) break
-    if (!visibility(block)) continue
+    if (block.detail && light) break
+    if (!visibility(block, block.detail)) continue
     for (const cell of block.cells) {
-      const layer = visibility(cell)
-      if (layer) visit(cell, layer === 'foreground')
+      const layer = visibility(cell, block.detail)
+      if (layer) visit(cell, layer === 'foreground', block.detail)
     }
   }
 }

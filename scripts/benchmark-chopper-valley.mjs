@@ -1,4 +1,4 @@
-// node scripts/benchmark-chopper-valley.mjs
+// node scripts/benchmark-chopper-valley.mjs [--1080p]
 // Same-size flight views and fixed steps for before/after renderer comparisons.
 // Batch timing includes a GPU readback. This is not a monitor FPS measurement.
 import { chromium } from '@playwright/test'
@@ -9,7 +9,8 @@ let browser
 try {
   await server.listen()
   browser = await chromium.launch({ args: ['--enable-gpu'] })
-  const page = await browser.newPage({ viewport: { width: 1140, height: 680 } })
+  const viewport = process.argv.includes('--1080p') ? { width: 1920, height: 1080 } : { width: 1140, height: 680 }
+  const page = await browser.newPage({ viewport })
   await page.route('**/flight-profile', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<canvas></canvas><canvas></canvas>' }),
   )
@@ -41,7 +42,7 @@ try {
       c.style.position = 'fixed'
       c.style.inset = '0'
     }
-    const gl = world.getContext('webgl2', { antialias: true, alpha: false })
+    const gl = world.getContext('webgl2', { antialias: true, alpha: false, stencil: true })
     const hud = overlay.getContext('2d')
     world.style.imageRendering = 'pixelated'
     const resize = flightCanvasSizer(world, hud)
@@ -55,6 +56,14 @@ try {
       gl[draw] = (...args) => {
         calls++
         triangles += (args[0] === gl.TRIANGLE_STRIP ? args[2] - 2 : args[2] / 3) * (args[3] ?? 1)
+        submit(...args)
+      }
+    }
+    for (const draw of ['drawElements', 'drawElementsInstanced']) {
+      const submit = gl[draw].bind(gl)
+      gl[draw] = (...args) => {
+        calls++
+        triangles += (args[1] / 3) * (args[4] ?? 1)
         submit(...args)
       }
     }

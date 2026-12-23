@@ -16,7 +16,7 @@ export type Objective = {
   hint: string
   site: Site
   via?: Site
-  point: Site
+  point: Site & { mapOnly?: boolean }
   directionOnly?: boolean
 }
 export type Objectives = [Objective, Objective]

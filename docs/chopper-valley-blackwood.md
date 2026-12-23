@@ -127,8 +127,8 @@ Use **X / □** or **E** alongside the rear cabin to help a passenger or move a 
 
 - **Town green** is the one routine town landing. Look for four white corners in the grass north of Main Street, east of Pike Hardware. Landing elsewhere in town costs $85. Landing on the highway or the timber bridge outside town costs $65. Bouncing on arrival counts once. After 1.5 seconds continuously airborne, a touchdown counts as a new arrival.
 - Give people room to step clear as you approach. If someone is still under the aircraft, **Person below · Move clear** warns you while the helicopter holds off the ground under power. Move sideways to a clear spot.
-- **Homes** have a 25 m minimum height by day and 40 m at night, measured from the house’s ground level. Flying low within 18 m for 0.4 seconds draws a $35 complaint, or $70 at night. One low pass across several homes counts once. Four seconds clear separates passes.
-- **Emergencies** include a flameout or carrying a rescue patient in the helicopter. Having an open rescue on the board alone gives no exemption.
+- **Low passes** carry no fine and leave the clean-day bonus intact. Residents can still get grumpy if you linger low over their home for 0.4 seconds. They’re more sensitive at night. Rough turns, jolts and bouncy landings can also upset passengers. They’ll greet you coolly the next day and be back to normal the morning after. Their mood doesn’t affect fares.
+- **Emergency landings** are exempt from fines during a flameout or with a rescue patient riding in the helicopter. Having an open rescue on the board alone gives no exemption. Damage still costs money.
 - Fines come straight out of your balance and appear in the accounts. Finish every job without a fine for **$15 extra at bedtime**. The SUV is free to drive. Shut down the helicopter to save fuel and maintenance while you’re away.
 
 Above the dam, approach the two marked clearings over water. [Lake shore](/chopper-valley/blackwood?start=lake-shore) serves the north cottages. [South cove](/chopper-valley/blackwood?start=south-cove) is just west of the south jetty. Follow the path inland to the cabin, cottage and dock.
@@ -237,9 +237,13 @@ Check in with **J** or **D-pad up**, then choose **Extra work**. Four minutes of
 
 Press **Space** or **A / ×** in flight to look through the camera. With auto-hover engaged (**H** or **LB / L1**), use the arrows or left stick to frame the shot. Hold a clear, steady composition until the shutter fires. Tap the camera control again to leave the viewfinder. Open a print on the board to see the photograph. The pair pays $180, or $228 for the longer lake run. You can accept the optional $36 angle from the air. Look for Evie’s favourite in the hotel after settlement.
 
-**Leon’s crane.** Drive or fly to Mill yard. Walk through the south door under the Cole Timber sign and follow the yellow arrows to the controls. Press **E** or **X / □** at the levers. If you booked a rack on the job board, the crane and its clock start immediately. Otherwise choose **Start rack** for paid work or **Crane practice** to try it off the clock. In free flight the controls start practice directly.
+**Leon’s crane.** Drive or fly to Mill yard. Walk through the south door under the Cole Timber sign. The yellow console is on your right, beside the safety stripe. Press **E** or **X / □** at the levers. If you booked a rack on the job board, the crane and its clock start immediately. Otherwise choose **Start rack** for paid work or **Crane practice** to try it off the clock. In free flight the controls start practice directly.
 
-Use **WASD** or the left stick to move. Centre the hook over a bundle, press the action button to lift and ease off as you approach the marked bay. Let the swing settle before stacking. Leon works the latches from the apron. Place three bundles for $72. Score 90 or better for a $12 bonus. Press **Q** or **B / ○** to step away. Your load stays in place and the clock keeps running. Return to the controls to resume.
+Use **WASD** or the left stick to move. Line the two hooks up with the bands on the rollers. Tap **E** or **X / □** to lift. Blue bundles marked **I** go on the blue rack, orange bundles marked **II** on the orange rack. Watch Leon’s hands from the apron. When he holds both arms out, the load is steady and lined up.
+
+Tap again to lower. For a close fit, **hold** the button, move slowly just above the wood, then release. Tap a second time during descent to pull back. You can put a bundle on the timber skids behind the rollers, pick up one you’ve misplaced or straighten the last one before taking the next. The crane keeps the aisle clear. A retry takes time and carries no fine.
+
+Three bundles earn $72. A straight stack earns another $12. Only the final placements count. Press **Q** or **B / ○** to step away. The stock stays where you left it and the paid order clock keeps running. Return to the controls to resume.
 
 ### Evening and autosave
 

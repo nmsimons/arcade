@@ -38,18 +38,14 @@ export type Booking = {
 export const fines = {
   town: { title: 'Town landing', cents: 8500 },
   road: { title: 'Road blocked', cents: 6500 },
-  noise: { title: 'Noise complaint', cents: 3500 },
-  night: { title: 'Night complaint', cents: 7000 },
 }
 export type Violation = keyof typeof fines
 export const cleanDayBonus = 1500
 export const contactBreak = 1.5
 export const flightRecord = () => ({
-  counts: { town: 0, road: 0, noise: 0, night: 0 },
+  counts: { town: 0, road: 0 },
   total: 0,
-  lowTicks: 0,
   homeTicks: undefined as Record<string, number> | undefined,
-  lastComplaint: null as number | null,
   landingContact: undefined as number | undefined,
   advisory: '',
 })

@@ -118,10 +118,16 @@ export function foreground() {
   const near = new Map<object, number>()
   const samples = new Map<object, number>()
   const rays: Ray[] = []
+  const forecast: Ray[] = []
+  const branches = new Set<object>()
+  const passing = new Map<Tree, number>()
+  const lead = .027
+  let lowest = Infinity
   let previous: Flight | undefined, time = 0, speed = 0, hidden = false, tracked = ''
   let cutaway: object | undefined, returning: object | undefined
   function begin(f: Flight, v: View, stream: LiveMesh, mode: string, obscured: boolean) {
     const last = previous === f && mode === tracked ? rays[0] : undefined
+    const lastHead = last && rays[1]
     const dt = f.time - time
     const driving = mode === 'driving', walking = mode === 'walking'
     const canopy = walking && f.rooms?.canopy
@@ -135,11 +141,27 @@ export function foreground() {
     speed = 0
     hidden = obscured
     rays.length = 0
+    forecast.length = 0
+    branches.clear()
+    if (!last || dt < 0) passing.clear()
+    else for (const [t, until] of passing) if (until < time) passing.delete(t)
     covered.clear()
     near.clear()
     samples.clear()
     if (!mode) return
     const lens = inverseFocal(v)
+    // The close lens can sit inside a tall building and see the pilot
+    // through its open door. Keep the facade and its awning together
+    // until the eye leaves the building, even if that ray is clear.
+    const entrance = walking && f.rooms?.cut
+    if (entrance && lens) {
+      const roof = f.rooms?.openings.get(entrance.lot)?.entrance.mesh
+      const eye = {
+        x: v.centerX + v.s * v.cos / lens, y: v.centerY + v.c * v.cos / lens, z: v.centerZ + v.sin / lens,
+        dx: 0, dy: 0, dz: 1, limit: Infinity,
+      }
+      if (roof && hit(eye, roof.data, 5, 0, roof.data.length / 5)) covered.add(entrance.lot)
+    }
     function sightline(x: number, y: number, z: number) {
       const dx = v.s * v.cos + lens * (v.centerX - x)
       const dy = v.c * v.cos + lens * (v.centerY - y)
@@ -192,15 +214,36 @@ export function foreground() {
         }
       }
     }
+    // Sweep a short way along the camera's motion. A slim trunk can
+    // cross the whole subject in two frames, before a depth test returns.
+    if (speed > 3 && lastHead && dt > 0 && dt < .12) {
+      // Aim between the head and chest, ahead by up to one fade.
+      const a = rays[1]
+      for (let i = 1; i <= 6; i++) {
+        const t = i * (lead / dt)
+        const x = a.x + t * (a.x - lastHead.x)
+        const y = a.y + t * (a.y - lastHead.y)
+        const z = a.z + t * (a.z - lastHead.z) - .38 * (a.z - r.z)
+        const dx = a.dx + t * (a.dx - lastHead.dx)
+        const dy = a.dy + t * (a.dy - lastHead.dy)
+        const dz = a.dz + t * (a.dz - lastHead.dz) - .38 * (a.dz - r.dz)
+        const unit = 1 / Math.hypot(dx, dy, dz)
+        forecast.push({ x, y, z, dx: dx * unit, dy: dy * unit, dz: dz * unit, limit: a.limit })
+      }
+    }
+    // During high flight most of the forest is below every sightline.
+    lowest = Infinity
+    for (const ray of rays) lowest = Math.min(lowest, ray.z + (ray.dz < 0 ? ray.dz * ray.limit : 0))
+    for (const ray of forecast) lowest = Math.min(lowest, ray.z + (ray.dz < 0 ? ray.dz * ray.limit : 0))
     return hidden || speed > 3 || !!returning
   }
   // An object can be split across batches. Count each sightline once,
   // even when it crosses several panels or layers of foliage.
-  function check(key: object, intersects: (r: Ray) => number) {
-    if (rays.length === 2 && key !== returning) {
+  function check(key: object, intersects: (r: Ray) => number, tree = false) {
+    if (!tree && rays.length === 2 && key !== returning) {
       const hit = hidden && (intersects(rays[0]) || intersects(rays[1]))
       if (hit) covered.add(key)
-      return hit
+      return hit ? 1 : 0
     }
     let mask = samples.get(key) ?? 0
     for (let i = 0; i < rays.length; i++) {
@@ -238,7 +281,7 @@ export function foreground() {
       const sweep = !walking && rapid && (mask & 3) === 3 && hits >= 4
       if (!together && !sweep && !(hidden && (mask & 3))) continue
       covered.add(key)
-      if (!walking && rapid && (together || sweep)) {
+      if (!walking && rapid && !branches.has(key) && (together || sweep)) {
         const phase = rapid * (.1 + .125 * total)
         near.set(key, Math.max(near.get(key) ?? 0, phase))
       }
@@ -281,7 +324,7 @@ export function foreground() {
     check(part.key, r => hit(r, vertices, 5, part.first, part.end))
   }
   function tree(t: Tree, mesh: Float32Array, v: View, f: Flight) {
-    if (!rays.length || (rays.length === 2 && !hidden)) return
+    if (!rays.length || t.z + 1.06 * t.h < lowest) return
     // The low road view lowers trees with their bank in the image plane.
     // Apply the same offset before testing the local trunk and branches.
     let tx = t.x, ty = t.y, tz = t.z
@@ -294,19 +337,35 @@ export function foreground() {
       ty += drop * v.sin * v.c
       tz -= drop * v.cos
     }
-    if (!crosses(rays[0], tx, ty, tz + t.h / 2, t.h * 0.65 + 1.5)) return
-    // Invert the instance transform so the same six meshes can serve
+    const radius = t.h * .65 + 1.5
+    if (!crosses(rays[0], tx, ty, tz + t.h / 2, radius) &&
+        (!forecast.length || !crosses(forecast[forecast.length - 1], tx, ty, tz + t.h / 2, radius))) return
+    // Invert the instance transform so the same three meshes can serve
     // the whole forest. Gaps between branches stay open.
     const angle = (t.x * 0.2163 + t.y * 0.5791) * 2 * Math.PI
     const c = Math.cos(angle), s = Math.sin(angle), scale = 8 / t.h
-    return check(t, r => {
+    const test = (r: Ray) => {
       const x = r.x - tx, y = r.y - ty
       const local = {
         x: (c * x + s * y) * scale, y: (c * y - s * x) * scale, z: (r.z - tz) * scale,
         dx: c * r.dx + s * r.dy, dy: c * r.dy - s * r.dx, dz: r.dz, limit: r.limit * scale,
       }
       return hit(local, mesh, 5, 0, mesh.length / 5)
-    })
+    }
+    const mask = check(t, test, true)
+    const helmet = tracked === 'walking' && (mask & 2)
+    // Hold until the predicted crossing. A single twig can otherwise
+    // alternate between samples and reverse the fade on successive frames.
+    for (let i = forecast.length - 1; i >= 0; i--) {
+      if (!test(forecast[i])) continue
+      passing.set(t, Math.max(passing.get(t) ?? 0, time + (i + 1) * lead))
+      break
+    }
+    if (helmet || passing.has(t)) covered.add(t)
+    if (mask || covered.has(t)) {
+      branches.add(t)
+      return true
+    }
   }
-  return { begin, scan, moving, tree, clip, finish, covered, near }
+  return { begin, scan, moving, tree, clip, finish, covered, near, branches }
 }

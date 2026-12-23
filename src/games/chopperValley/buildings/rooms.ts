@@ -1,8 +1,11 @@
+import { wallArt } from './wallArt.ts'
+import { pendants, type StoreyLight } from './roomDetails.ts'
+import { displayStock } from '../shopWindows.ts'
 import { Mesh } from '../geometry.ts'
 import { at, beam, cream, glass, steel } from './structure.ts'
-import { buildings, bays, door, palette } from './inventory.ts'
+import { buildings, bays, door, outerWallThickness, palette } from './inventory.ts'
 import { bayCentres, buildingMesh } from './models.ts'
-import { stairCount, type Floor, type Portal, type Room, type Rect } from './interiors.ts'
+import { stairCount, type Floor, type Portal, type Room, type Rect, type Wall } from './interiors.ts'
 import { furnish } from './furniture.ts'
 import { sortingFloor } from './millFixtures.ts'
 
@@ -51,8 +54,36 @@ export function wallRuns(f: Floor, overhang: number) {
     const start = end(-1), length = end(1) - start
     const x = side ? axis - r.w / 2 - overhang : start
     const y = side ? start : axis - r.d / 2 - overhang
-    return { x, y, w: side ? r.w + 2 * overhang : length, d: side ? length : r.d + 2 * overhang, outer }
+    return { x, y, w: side ? r.w + 2 * overhang : length, d: side ? length : r.d + 2 * overhang, side, outer }
   })
+}
+
+// Cut the plaster at every sill and lintel. In the mill, the clerestory
+// crosses several smaller windows so a single left-to-right run won't do.
+function plaster(m: Mesh, r: Wall, h: number, openings: Rect[] = []) {
+  const { x, y, w, d, side } = r
+  const color = r.outer ? 0xe9dfc7 : 0xf8efda
+  const lo = side ? y : x
+  const hi = lo + (side ? d : w)
+  const edges = [.127, h - .06]
+  for (const p of openings) edges.push(p.y, p.y + p.d)
+  edges.sort((a, b) => a - b)
+  for (let i = 1; i < edges.length; i++) {
+    const z = edges[i - 1], height = edges[i] - z
+    if (height < .0001) continue
+    let start = lo
+    function span(end: number) {
+      if (end <= start) return
+      if (side) m.box(x, start, z, w, end - start, height, color)
+      else m.box(start, y, z, end - start, d, height, color)
+    }
+    for (const p of openings) {
+      if (p.y >= edges[i] || p.y + p.d <= z) continue
+      span(Math.min(p.x, hi))
+      start = Math.max(start, p.x + p.w)
+    }
+    span(hi)
+  }
 }
 
 function floorFinish(m: Mesh, r: Rect, kind: Room['finish'], z: number) {
@@ -65,6 +96,8 @@ function floorFinish(m: Mesh, r: Rect, kind: Room['finish'], z: number) {
   const tile = kind === 'tile',
     concrete = kind === 'concrete'
   const paint = tile ? 0xc8d9d1 : concrete ? 0xaba99e : 0xc99260
+  const material = m.material
+  if (!tile && !concrete && material > 8) m.material += 32
   m.sheet(left, back, z, r.w, r.d, paint)
   // The cutaway is viewed through the roof. Group boards by value so
   // furniture, stairs and walkable gaps read first at that distance.
@@ -80,6 +113,7 @@ function floorFinish(m: Mesh, r: Rect, kind: Room['finish'], z: number) {
     for (let x = left + size; x < left + r.w - 0.025; x += size)
       m.sheet(x, back, z + 0.002, 0.024, r.d, paint - 0x111112)
   }
+  m.material = material
 }
 
 function flight(m: Mesh, r: Rect, h: number, down: boolean) {
@@ -135,15 +169,22 @@ export function maskStairwell(m: Mesh, f: Floor) {
   m.material = material
 }
 
-// Local z=0 is the top of the finished floor. Whole-height walls and
-// inspection cutaways share each wall segment, doorway and prop.
-export function interiorMesh(f: Floor, cut = true, showAbove = true, heads?: Map<Portal, number>) {
+type RoomOptions = {
+  showAbove?: boolean
+  heads?: Map<Portal, number>
+  inspection?: StoreyLight
+}
+
+// Local z=0 is the finished floor. The overhead cutaway, the view through
+// the door and an eye inside share each wall segment, opening and prop.
+export function interiorMesh(f: Floor, cut = true, options: RoomOptions = {}) {
+  const { showAbove = true, heads, inspection: inside } = options
   const m = new Mesh(),
     b = { ...buildings[f.id], width: f.slabs[0].w, depth: f.slabs[0].d },
     step = f.stair
-  m.material = 8
+  m.material = inside?.material ?? 8
   m.boxUndersides = !cut
-  const h = cut ? 0.72 : f.height - 0.13
+  const h = cut ? 0.72 : inside ? f.height : f.height - 0.13
   const primary = f.rooms.find(r => r.w === b.width && r.d === b.depth)
   const finish = primary?.finish ?? (b.bay && !f.veranda ? 'concrete' :
     ['hospital', 'ward', 'surgery'].includes(f.id) ? 'tile' : 'wood')
@@ -178,8 +219,38 @@ export function interiorMesh(f: Floor, cut = true, showAbove = true, heads?: Map
       else m.sheet(x - w/2, y + s * (d/2 - .13) - .032, .018, w, .064, palette.chalk)
     }
   }
-  for (const { x, y, w, d, outer } of wallRuns(f, 0))
-    m.box(x, y, 0.127, w, d, h - 0.187, outer ? 0xe9dfc7 : 0xf8efda)
+  const panes = f.windows ?? (f.veranda ? [] : buildingMesh(f.id).windows)
+  const faces = wallRuns(f, 0)
+  const openings = new Map<Wall, Rect[]>()
+  const windows = []
+  for (const pane of panes) {
+    const z = pane.z - f.z - (inside ? sill : 0)
+    const bottom = Math.max(.15, z), top = Math.min(f.height - .2, z + pane.h)
+    if (top - bottom < .18 || (cut && bottom > 3)) continue
+    const front = pane.y >= b.depth / 2 - .01 && Math.abs(pane.turn) < .01
+    if (b.bay && front && pane.y > b.depth / 2 + .15) continue
+    const display = front && b.group === 'Main Street'
+    const y = display ? b.depth / 2 : pane.y
+    if (!f.walls.some((r) => Math.abs(r.x - pane.x) <= r.w / 2 + .02 && Math.abs(r.y - y) <= r.d / 2 + .02))
+      continue
+    windows.push({ pane, y, bottom, top, display })
+    if (!inside) continue
+    inside.emit(pane.x, y, (top + bottom) / 2, pane.w / 2, pane.turn)
+    const side = Math.abs(Math.sin(pane.turn)) > .5
+    const along = side ? y : pane.x
+    const axis = side ? pane.x : y
+    for (const r of faces) {
+      if (!r.outer || r.side !== side) continue
+      const distance = Math.abs(axis - (side ? r.x + r.w / 2 : r.y + r.d / 2))
+      const start = side ? r.y : r.x, end = start + (side ? r.d : r.w)
+      if (distance > .12 || along + pane.w / 2 <= start || along - pane.w / 2 >= end) continue
+      const row = openings.get(r) ?? []
+      row.push({ x: along - pane.w / 2, y: bottom, w: pane.w, d: top - bottom })
+      openings.set(r, row)
+    }
+  }
+  for (const row of openings.values()) row.sort((a, b) => a.x - b.x)
+  for (const r of faces) plaster(m, r, h, openings.get(r))
   for (const { x, y, w, d, outer } of wallRuns(f, trim)) {
     m.box(x, y, 0, w, d, 0.127, 0x99704d)
     m.box(x, y, h - 0.06, w, d, 0.068, outer ? 0xaf9f84 : 0xe5c597)
@@ -197,7 +268,13 @@ export function interiorMesh(f: Floor, cut = true, showAbove = true, heads?: Map
       if (!cut) {
         const header = top + 0.096
         const span = w + 2 * jambWidth
-        if (header < h) m.box(-span / 2, -0.073, header, span, 0.146, h - header, cream)
+        const tint = p.outside ? 0xe9dfc7 : 0xf8efda
+        const thickness = inside && p.outside ? outerWallThickness : .146
+        if (header < h) m.box(-span / 2, -thickness / 2, header, span, thickness, h - header, inside ? tint : cream)
+        if (inside && header < h - .06) {
+          const depth = (p.outside ? outerWallThickness : .135) + 2 * trim
+          m.box(-span / 2, -depth / 2, h - .06, span, depth, .06, p.outside ? 0xaf9f84 : 0xe5c597)
+        }
         m.box(-span / 2, -0.124, top, span, 0.248, 0.096, jamb)
       }
       m.sheet(-w / 2, -0.116, 0.022, w, 0.232, 0x936543)
@@ -251,17 +328,8 @@ export function interiorMesh(f: Floor, cut = true, showAbove = true, heads?: Map
   }
   // Reverse the exterior frames at the inside face of the wall. Project
   // shop displays onto their recessed wall and leave bay glazing in the shutter.
-  const panes = f.windows ?? (f.veranda ? [] : buildingMesh(f.id).windows)
-  for (const pane of panes) {
-    const bottom = Math.max(0.15, pane.z - f.z),
-      top = Math.min(f.height - 0.2, pane.z + pane.h - f.z)
-    if (top - bottom < 0.18 || (cut && bottom > 3)) continue
-    const front = pane.y >= b.depth / 2 - 0.01 && Math.abs(pane.turn) < 0.01
-    if (b.bay && front && pane.y > b.depth / 2 + 0.15) continue
-    const display = front && b.group === 'Main Street'
-    const y = display ? b.depth / 2 : pane.y
-    if (!f.walls.some((r) => Math.abs(r.x - pane.x) <= r.w / 2 + 0.02 && Math.abs(r.y - y) <= r.d / 2 + 0.02))
-      continue
+  for (const { pane, y, bottom, top, display } of windows) {
+    if (display && !f.level && !cut && !f.veranda) displayStock(m, f.id, pane, sill)
     at(m, pane.x, y, 0, pane.turn + Math.PI, () => {
       const w = pane.w
       if (cut) {
@@ -269,12 +337,41 @@ export function interiorMesh(f: Floor, cut = true, showAbove = true, heads?: Map
         m.box(-0.033, -0.095, h + 0.013, 0.066, 0.19, 0.02, steel)
         return
       }
-      m.box(-w / 2 - 0.04, 0.106, bottom - 0.036, w + 0.08, 0.026, top - bottom + 0.072, cream)
-      m.box(-w / 2, 0.133, bottom, w, 0.02, top - bottom, glass)
+      if (inside) {
+        for (const x of [-w / 2 - .044, w / 2 - .022]) m.box(x, -.04, bottom, .066, .19, top - bottom, cream)
+        m.box(-w / 2 - .044, -.04, top - .016, w + .088, .19, .066, cream)
+      } else {
+        m.box(-w / 2 - 0.04, 0.106, bottom - 0.036, w + 0.08, 0.026, top - bottom + 0.072, cream)
+        m.box(-w / 2, 0.133, bottom, w, 0.02, top - bottom, glass)
+      }
       m.box(-0.027, 0.154, bottom, 0.054, 0.026, top - bottom, cream)
       m.box(-w / 2, 0.154, bottom + (top - bottom) * 0.65, w, 0.026, 0.055, cream)
       m.box(-w / 2 - 0.05, 0.11, bottom - 0.08, w + 0.1, 0.112, 0.07, palette.larch)
     })
+  }
+  if (!cut) {
+    wallArt(m, f)
+    pendants(m, f, inside?.emit)
+  }
+  if (inside) {
+    // The next floor already spans the stairwell with a cut-out. Fit a
+    // ceiling below its boards everywhere except the opening for the flight.
+    const ceiling = (x: number, y: number, w: number, d: number) => {
+      if (w > 0 && d > 0) m.sheet(x, y + d, h - .014, w, -d, 0xf6e9d1)
+    }
+    for (const slab of f.slabs) {
+      const left = slab.x - slab.w / 2, back = slab.y - slab.d / 2
+      if (!step || slab !== f.slabs[0] || f.level === f.floors - 1) {
+        ceiling(left, back, slab.w, slab.d)
+        continue
+      }
+      const a = step.x - step.w / 2, b = a + step.w
+      const run = step.d / 2
+      ceiling(left, back, a - left, slab.d)
+      ceiling(b, back, left + slab.w - b, slab.d)
+      ceiling(a, back, step.w, -run - back)
+      ceiling(a, run, step.w, back + slab.d - run)
+    }
   }
   if (step) {
     if (f.level) flight(m, step, f.height, true)
@@ -284,7 +381,7 @@ export function interiorMesh(f: Floor, cut = true, showAbove = true, heads?: Map
   if (f.id === 'sawmill' && f.veranda) sortingFloor(m)
   for (const p of f.props) {
     const start = m.data.length
-    furnish(m, p.item, p.x, p.y, p.turn, p.cloth)
+    furnish(m, p.item, p.x, p.y, p.turn, p.cloth, cut ? undefined : f.height)
     if (cut) m.part(start, p)
   }
   return m

@@ -2,7 +2,7 @@
 // Drive real dispatch and settlement, replacing only handoffs and the
 // pilot's controls. --fly uses the measured calm-air reference routes.
 import assert from 'node:assert/strict'
-import { acceptOffer, checkBoard, settle, updateRadio, money } from '../src/games/chopperValley/daybook.ts'
+import { acceptOffer, checkBoard, fines, settle, updateRadio, money, repairCosts } from '../src/games/chopperValley/daybook.ts'
 import { newSummer, purchasePrice, seasonLength, settleSummer, statement } from '../src/games/chopperValley/season.ts'
 import { summerPlan } from '../src/games/chopperValley/summerSchedule.ts'
 import { firstMorning, startDay, wakeForCall } from '../src/games/chopperValley/workingDay.ts'
@@ -75,8 +75,8 @@ function simulate(seed, rack, stress, essentials) {
     if (stress) {
       day.litres *= 1.1
       day.engineTicks *= 1.1
-      if (number % 12 === 2) day.record.total = 3500
-      if (number % 12 === 7) day.repairs = { total: 2000 }
+      if (number % 12 === 2) day.record.total = fines.road.cents
+      if (number % 12 === 7) day.repairs = { total: repairCosts['Hard landing'] }
     }
     minutes += day.engineTicks / 3600
     litres += day.litres

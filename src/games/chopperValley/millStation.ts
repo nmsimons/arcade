@@ -1,7 +1,7 @@
 import { riverside } from './district.ts'
 import type { Controls, Flight } from './flight.ts'
 import type { Journey } from './errands.ts'
-import { craneDesk, handleCrane, openMill, operator, type Mill } from './lumber.ts'
+import { craneDesk, handleCrane, openMill, operator, parkCrane, type Mill } from './lumber.ts'
 
 const mill = riverside.sawmill
 export const millDoor = { x: mill.x, y: mill.y + mill.d / 2, z: mill.lot.z }
@@ -41,13 +41,14 @@ export function operate(f: Flight, lift: Mill, input: Controls, dt: number) {
     if (press || (lift.elapsed += dt) > 2.4) lift.operating = false
     return
   }
-  handleCrane(lift, input.walk?.x ?? 0, input.walk?.y ?? 0, press, dt)
+  handleCrane(lift, input.walk?.x ?? 0, input.walk?.y ?? 0, press, dt, input.actionHeld)
 }
 
 // Free flight uses the same switch and machinery without creating a
 // season, touching a saved day or paying for a practice rack.
 export function freeCrane(f: Flight, input: Controls, dt: number) {
   if (!f.practiceMill?.operating) {
+    if (f.practiceMill) parkCrane(f.practiceMill, dt)
     if (!(input.action || input.interact) || !atControls(f) || input.chart || f.rider) return false
     if (!f.practiceMill || f.practiceMill.stage === 'done') f.practiceMill = openMill(Math.floor(f.time) % 4)
   }

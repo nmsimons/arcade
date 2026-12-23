@@ -73,6 +73,7 @@ test('Follow holds its bearing through the rim pivot and tracks the released pil
   const { f, p, t } = onRoof(-9.6, -72, 0)
   const camera = footCamera(-Math.PI / 2),
     follow = groundFollow()
+  const standing = framing(f, 0, 1140, 680, false, false, camera.rotation).centerZ - p.z
   let dropped = false
   for (let i = 0; i < 182; i++) {
     const walk = { x: 0, y: 0, orbit: 0, tilt: 0, drop: i === 0 || i === 88 }
@@ -86,13 +87,13 @@ test('Follow holds its bearing through the rim pivot and tracks the released pil
       assert.equal(v.rotation, -Math.PI / 2)
       assert.ok(v.project(p.x, p.y, p.z).y < 590)
     }
-    if (dropped && t.mode === 'ground' && t.landing === 1) assert.ok(v.centerZ > p.z + 1.7)
+    if (dropped && t.mode === 'ground' && t.landing === 1) assert.ok(v.centerZ > p.z + standing + .7)
   }
   assert.ok(
     dropped &&
       t.mode === 'ground' &&
       Math.abs(
-        p.z + 1 - framing(f, 0, 1140, 680, false, false, camera.rotation, camera.tilt, 0, follow).centerZ,
+        p.z + standing - framing(f, 0, 1140, 680, false, false, camera.rotation, camera.tilt, 0, follow).centerZ,
       ) < 0.01,
   )
 })

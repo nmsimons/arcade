@@ -8,11 +8,12 @@ import { local } from '../src/games/chopperValley/buildings/axes.ts'
 import { riverside } from '../src/games/chopperValley/district.ts'
 import { cameraTarget, orderBlock, orderPrice, stepOrder, startOrder, availableSeconds, riskWarning, patience, closing, straightStackBonus } from '../src/games/chopperValley/extraWork.ts'
 import { shiftMark } from '../src/games/chopperValley/shiftGuide.ts'
+import { jobGoal } from '../src/games/chopperValley/jobs.ts'
 import { dt, initialFlight, neutral, step } from '../src/games/chopperValley/flight.ts'
 import { cottageRooms } from '../src/games/chopperValley/lakeBuildings.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
 import { LiveMesh, helicopter } from '../src/games/chopperValley/geometry.ts'
-import { landing, band, openMill, handleCrane, rackY, stackStep, safetyLine, stacks } from '../src/games/chopperValley/lumber.ts'
+import { landing, band, openMill, handleCrane, parkCrane, pickup, seat, skids, sling, rackX, rackY, stackStep, safetyLine, stacks } from '../src/games/chopperValley/lumber.ts'
 import { atControls, controls, inMill, millDoor, operatorSpot } from '../src/games/chopperValley/millStation.ts'
 import { sill } from '../src/games/chopperValley/buildings/rooms.ts'
 import { newSummer, statement } from '../src/games/chopperValley/season.ts'
@@ -183,14 +184,14 @@ function checkAisle(lift) {
   }
   assert.ok(lift.helperY >= safetyLine, 'Leon can work both latches from his protected apron')
 }
-function runCrane(lift, x, y, steps, press = false) {
+function runCrane(lift, x, y, steps, press = false, held = false) {
   for (let i = 0; i < steps; i++) {
-    handleCrane(lift, x, y, press && i === 0, dt)
+    handleCrane(lift, x, y, press && i === 0, dt, held)
     checkAisle(lift)
   }
 }
 
-test('the landing ellipse tightens on top and a moving cable prevents a false green light', () => {
+test('Leon calls for a closer fit on top and waits for the cable to settle', () => {
   const m = openMill(2)
   Object.assign(m, { x: 3.9, y: rackY + .32, stage: 'loaded' })
   assert.ok(landing(m).ready)
@@ -205,6 +206,31 @@ test('the landing ellipse tightens on top and a moving cable prevents a false gr
   assert.ok(landing(m).ready)
   m.dx = .72
   assert.ok(!landing(m).ready)
+  Object.assign(m, { x: rackX + .35, y: rackY, dx: 0, seats: [{ x: rackX - .4, y: rackY }] })
+  assert.ok(!landing(m).ready, 'no all-clear if the lower bundle is offset the other way')
+  m.x = rackX
+  assert.ok(landing(m).ready)
+})
+
+test('the bridge takes up residual swing gradually and brakes when the pilot steps away', () => {
+  const m = openMill(0)
+  Object.assign(m, { stage: 'loaded', x: rackX, y: rackY, swingX: .18, dx: .35 })
+  runCrane(m, 0, 0, 28, true)
+  assert.equal(m.stage, 'strap')
+  const landed = sling(m)
+  assert.ok(Math.abs(m.x - landed.x) > .01)
+  while (m.stage === 'strap') {
+    const x = m.x
+    runCrane(m, 0, 0, 1)
+    assert.deepEqual(sling(m), landed)
+    assert.ok(Math.abs(m.x - x) < .01)
+  }
+  assert.deepEqual(m.seats[0], landed)
+  runCrane(m, -1, 0, 70)
+  assert.ok(m.vx < -3)
+  const x = m.x
+  for (let i = 0; i < 240; i++) parkCrane(m, dt)
+  assert.ok(m.x < x && Math.abs(m.vx) < .001 && Math.abs(m.swingX) < .001)
 })
 
 test('all rack patterns can be driven by hand, with a clear signalling aisle and a rising landing plane', () => {
@@ -214,9 +240,13 @@ test('all rack patterns can be driven by hand, with a clear signalling aisle and
   const v = millView(1024, 670)
   for (let pattern = 0; pattern < 4; pattern++) {
     const lift = openMill(pattern)
-    runCrane(lift, 0, 0, 1, true)
+    runCrane(lift, 0, 0, 14, true)
+    assert.equal(lift.stage, 'hook')
+    assert.ok(lift.z < 2)
+    runCrane(lift, 0, 0, 55)
     assert.equal(lift.stage, 'empty')
-    assert.match(lift.signal, /Left/)
+    assert.match(lift.signal, /Missed the bands/)
+    assert.equal(lift.placed, 0)
     for (let i = 0; i < 3; i++) {
       if (i) runCrane(lift, -1, -lift.pattern[i - 1], 41)
       runCrane(lift, -1, 0, i ? 83 : 52)
@@ -247,6 +277,171 @@ test('all rack patterns can be driven by hand, with a clear signalling aisle and
     }
     assert.equal(lift.stage, 'done')
     assert.ok(lift.precision > 2.3)
+  }
+})
+
+test('lower onto the wrong stack, recover the actual piece and leave the timber below untouched', () => {
+  const m = openMill(0)
+  Object.assign(m, { stage: 'loaded', x: rackX + .2, y: rackY })
+  runCrane(m, 0, 0, 75, true)
+  assert.equal(m.placed, 1)
+  const first = seat(m, 0)
+  assert.equal(first.x, rackX + .2, 'an acceptable placement does not snap to the middle')
+  const earned = m.precision
+  Object.assign(m, { stage: 'loaded', x: rackX - .1, y: rackY - .05 })
+  runCrane(m, 0, 0, 75, true)
+  assert.equal(m.stage, 'empty')
+  assert.equal(m.placed, 1)
+  assert.equal(m.precision, earned)
+  assert.match(m.signal, /Blue/)
+  assert.deepEqual(pickup(m), { x: m.x, y: m.y, z: first.z + stackStep })
+  runCrane(m, 0, 0, 70, true)
+  assert.equal(m.stage, 'loaded')
+  assert.equal(m.rest, undefined)
+  assert.deepEqual(seat(m, 0), first)
+  m.x = rackX
+  m.y = -rackY
+  runCrane(m, 0, 0, 75, true)
+  assert.equal(m.placed, 2)
+  assert.equal(m.precision, earned + 1)
+  assert.deepEqual(seat(m, 0), first)
+})
+
+test('straighten an accepted piece without losing the waiting stock or counting an extra placement', () => {
+  const { s, f, store } = day(2)
+  enter(f)
+  assert.ok(s.board({ crane: 'paid', acceptRisk: true }))
+  const m = f.day.shift.orders.mill
+  const target = { x: rackX, y: rackY * band(m) }
+  Object.assign(m, target, { stage: 'loaded', x: rackX - .38 })
+  runCrane(m, 0, 0, 75, true)
+  assert.equal(m.placed, 1)
+  assert.ok(m.precision < .6)
+  const stock = m.pattern[1]
+  runCrane(m, 0, 0, 75, true)
+  assert.equal(m.stage, 'loaded')
+  assert.equal(m.placed, 0)
+  assert.equal(m.pattern[m.waiting], stock)
+  assert.equal(m.precision, 0)
+  Object.assign(m, { x: -4.4, y: 0 })
+  runCrane(m, 0, 0, 75, true)
+  assert.equal(m.stage, 'loaded', 'the next bundle occupies the rollers')
+  Object.assign(m, skids)
+  runCrane(m, 0, 0, 75, true)
+  assert.deepEqual(m.rest, skids)
+  s.save()
+  const saved = summerSession(store).flight.day.shift.orders.mill
+  assert.deepEqual(saved, m)
+  runCrane(saved, 0, 0, 75, true)
+  Object.assign(saved, target)
+  runCrane(saved, 0, 0, 75, true)
+  assert.equal(saved.placed, 1)
+  assert.equal(saved.precision, 1)
+  assert.equal(saved.waiting, undefined)
+  assert.equal(band(saved), stock)
+  assert.equal(saved.seats.length, 1)
+})
+
+test('the skids, rollers and an uneven rack can hold the same uncredited load for another try', () => {
+  const m = openMill(1)
+  const feed = pickup(m)
+  for (const where of [skids, { x: -5, y: .1 }, { x: rackX - .54, y: -rackY }]) {
+    Object.assign(m, { stage: 'loaded', ...where })
+    runCrane(m, 0, 0, 75, true)
+    assert.equal(m.placed, 0)
+    assert.equal(m.precision, 0)
+    assert.deepEqual(m.rest, where)
+    assert.equal(pickup(m).z, where.x === -5 ? feed.z : .15)
+    const x = m.x
+    m.x = 0
+    runCrane(m, 0, 0, 70, true)
+    assert.equal(m.stage, 'empty')
+    assert.deepEqual(m.rest, where)
+    m.x = x
+    runCrane(m, 0, 0, 75, true)
+    assert.equal(m.stage, 'loaded')
+    assert.equal(m.rest, undefined)
+  }
+  runCrane(m, 0, 0, 50, true, true)
+  assert.equal(m.stage, 'lower')
+  assert.ok(m.z > stackStep + .15 && m.z < 1)
+  runCrane(m, 1, 0, 38, false, true)
+  runCrane(m, 0, 0, 46, false, true)
+  assert.ok(Math.abs(m.x - rackX) < .03)
+  runCrane(m, 0, 0, 75)
+  assert.equal(m.placed, 1)
+  assert.ok(m.precision > .95)
+  assert.deepEqual(pickup(m), feed)
+})
+
+test('an unsafe or recalled descent comes back with the slings locked and no damage or credit', () => {
+  for (const [x, y, recall] of [[0, 0, false], [rackX, 0, false], [rackX, rackY, true]]) {
+    const m = openMill(0)
+    Object.assign(m, { stage: 'loaded', x, y })
+    runCrane(m, 0, 0, 6, true)
+    assert.ok(m.z < 2.75)
+    runCrane(m, 0, 0, 70, recall)
+    assert.equal(m.stage, 'loaded')
+    assert.equal(m.z, 2.75)
+    assert.equal(m.placed, 0)
+    assert.equal(m.rest, undefined)
+    assert.equal(m.precision, 0)
+  }
+})
+
+test('leaving the controls mid-descent brings the timber back up without signing it off', () => {
+  const { f, s } = day(2)
+  enter(f)
+  assert.ok(s.board({ crane: 'paid', acceptRisk: true }))
+  const m = f.day.shift.orders.mill
+  Object.assign(m, { stage: 'loaded', x: rackX, y: band(m) * rackY })
+  for (let i = 0; i < 75; i++) s.tick({ ...neutral(), interact: i === 0, actionHeld: true }, 0)
+  assert.ok(m.z < 1)
+  s.tick({ ...neutral(), walk: { x: 0, y: 0, drop: true } }, 0)
+  for (let i = 0; i < 35; i++) s.tick(neutral(), 0)
+  assert.equal(m.operating, false)
+  assert.equal(m.stage, 'loaded')
+  assert.equal(m.z, 2.75)
+  assert.equal(m.placed, 0)
+})
+
+test('a misplaced bundle survives stepping away and loading a saved shift, including automatic saves', () => {
+  const { s, f, store } = day(2)
+  enter(f)
+  assert.ok(s.board({ crane: 'paid', acceptRisk: true }))
+  const m = f.day.shift.orders.mill
+  Object.assign(m, { stage: 'loaded', x: rackX, y: -band(m) * rackY })
+  const run = (session, n, interact = false) => {
+    for (let i = 0; i < n; i++) session.tick({ ...neutral(), interact: interact && i === 0 }, 0)
+  }
+  run(s, 75, true)
+  assert.deepEqual(m.rest, { x: rackX, y: -band(m) * rackY })
+  assert.deepEqual(JSON.parse(store.data).state.day.shift.orders.mill.rest, m.rest)
+  s.tick({ ...neutral(), walk: { x: 0, y: 0, drop: true } }, 0)
+  const next = summerSession(store)
+  assert.equal(next.flight.day.earnings, 0)
+  const book = next.flight.day.shift.orders
+  assert.ok(!book.mill.operating)
+  assert.deepEqual(pickup(book.mill), pickup(m))
+  run(next, 1, true)
+  run(next, 80, true)
+  assert.equal(book.mill.stage, 'loaded')
+  assert.equal(book.mill.placed, 0)
+  assert.ok(!book.mill.rest)
+  assert.ok(book.ticks > f.day.shift.orders.ticks)
+  assert.equal(next.flight.day.record.total, 0)
+  assert.equal(next.flight.day.earnings, 0)
+})
+
+test('a legacy automatic descent finishes without granting the same placement twice', () => {
+  for (const stage of ['lower', 'strap']) {
+    const m = openMill(1)
+    Object.assign(m, { x: rackX, y: -rackY, stage, z: 1.2, lastPlacement: 88, precision: .88 })
+    runCrane(m, 0, 0, 75)
+    assert.equal(m.stage, 'empty')
+    assert.equal(m.placed, 1)
+    assert.equal(m.precision, .88)
+    assert.deepEqual(seat(m, 0), { x: rackX, y: -rackY, z: .15 })
   }
 })
 
@@ -339,6 +534,8 @@ test('a reservation follows the pilot inside and only the operator side can star
     stand(p)
     assert.ok(!atControls(f))
     assert.equal(shiftMark(f).label, inMill(f) ? 'Crane controls' : 'Mill entrance')
+    if (inMill(f)) assert.equal(jobGoal(f, millDoor), undefined)
+    else assert.equal(jobGoal(f, millDoor).door, riverside.sawmill.lot)
     s.tick(use, 0)
     assert.ok(!book.started && !book.mill.operating)
   }
@@ -426,11 +623,46 @@ test('free flight uses the same operator mat without creating a paid order', () 
   assert.notEqual(leon.trip.period, 'mill')
 })
 
+test('Leon rejoins the widened mill aisle even when the saved walk has the same number of turns', () => {
+  const lot = riverside.sawmill.lot
+  const room = walkAt(lot)(0)
+  for (const walking of [false, true]) {
+    const { f, s, store } = day(2)
+    if (walking) {
+      enter(f)
+      assert.ok(s.board({ crane: 'paid', acceptRisk: true }))
+      for (let i = 0; i < 70; i++) s.tick(neutral(), 0)
+    }
+    s.save()
+    const saved = JSON.parse(store.data)
+    const old = saved.state.staff.find(a => a.id === 'leon')
+    const rollers = { x: lot.x + 2.6, y: lot.y - 3.45 }
+    if (walking) {
+      Object.assign(old.stops[0], rollers)
+      Object.assign(old, { x: lot.x + 1.5, y: lot.y - 1.07 })
+    } else Object.assign(old, rollers)
+    assert.ok(!room.clear(local(lot, old.x, old.y)))
+    store.data = JSON.stringify(saved)
+    const resumed = summerSession(store)
+    const leon = resumed.flight.staff.find(a => a.profile.id === 'leon')
+    assert.ok(!resumed.warning && !resumed.problem)
+    assert.equal(leon.trip.path.length, old.routeSize)
+    assert.ok(room.clear(local(lot, leon.x, leon.y)))
+    if (!walking) {
+      enter(resumed.flight)
+      assert.ok(resumed.board({ crane: 'paid', acceptRisk: true }))
+    }
+    for (let i = 0; i < 400; i++) resumed.tick(neutral(), 0)
+    assert.equal(leon.trip.period, 'mill')
+    assert.equal(leon.y, lot.y + safetyLine)
+  }
+})
+
 test('a previous floor save under the new desk, north rack or rollers has a walkable way out', () => {
   const lot = riverside.sawmill.lot
   const nav = walkAt(lot)(0)
   const destination = local(lot, operatorSpot.x, operatorSpot.y)
-  for (const prop of bayFloor.props.filter(p => ['craneDesk', 'sortingBay', 'rollers'].includes(p.item))) {
+  for (const prop of bayFloor.props.filter(p => ['craneDesk', 'sortingBay', 'skids', 'rollers'].includes(p.item))) {
     const { f, s, store } = day(1)
     enter(f)
     Object.assign(f.pilot, { x: lot.x + prop.x, y: lot.y + prop.y })

@@ -117,7 +117,9 @@ const sizes = {
   logDeck: [5.86, 1.43],
   sawLine: [7.22, 1.58],
   rollers: [5.64, 1.6],
-  sortingBay: [4.08, 1.694],
+  // Reserve the ends of stock even when a lift is left off centre.
+  skids: [4.42, 1.88],
+  sortingBay: [4.5, 2.06],
   craneDesk: [1.6, .79],
   cranePost: [.38, .36],
   logs: [4.18, 1.48],

@@ -164,7 +164,8 @@ test('one parked vehicle changes detail and can leave its original space without
     return live.buffer.slice(parts[0].first * 5, parts[0].end * 5)
   }
   const close = sample(65)
-  assert.ok(sample(4).length < close.length / 2)
+  assert.equal(sample(4).length, close.length)
+  assert.ok(sample(1).length < close.length / 2)
   release(f, truck)
   Object.assign(truck, { x: truck.x + 11, y: truck.y + 6, c: 0, s: 1 })
   const moved = sample(65)
@@ -228,7 +229,7 @@ test('a parked helicopter outside the shot keeps the pilot, their parcel and the
   stand(f.pilot)
   Object.assign(f.kit, { place: 'ground', x: 349, y: 132, z: .01 })
   live.subject = f.kit
-  const view = { ...framing(f, 0, 1100, 760, false), zoom: 80, centerX: 350, centerY: 132, centerZ: 1 }
+  const view = { ...framing(f, 0, 1100, 760, false, false, 0), zoom: 80, centerX: 350, centerY: 132, centerZ: 1 }
   const cue = Float32Array.of(349, 132, 0, 0xdaa037, 0, 349, 133, 0, 0xdaa037, 0, 350, 132, 0, 0xdaa037, 0)
   f.truck.tracks.puffs.push({ start: f.time, x: 351, y: 132, z: 0, smoke: true, intensity: 1 })
   helicopter(f, 0, view, live, 1, false, false, cue)

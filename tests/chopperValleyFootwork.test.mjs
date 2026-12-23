@@ -60,6 +60,43 @@ function outside(x = 1, y = 54, yaw = 0, region) {
   return { f, p, t: p.travel, control, tick, joints }
 }
 
+test('a summit jump leaves boot prints on the snow only while the soles are planted', () => {
+  const { f, p } = outside(993, -106, -Math.PI / 2)
+  const v = framing(f, 0, 1920, 1080, false, false, 0, .24)
+  const m = new LiveMesh()
+  m.pixelsPerMetre = 64
+  function tracks() {
+    m.length = 0
+    m.drawFootprints(f, v)
+    return m.buffer.slice(0, m.length)
+  }
+  const pair = tracks()
+  assert.ok(pair.length > 0)
+  assert.deepEqual(tracks(), pair, 'a second camera pass laid another pair')
+  let jumped = 0, last = pair
+  for (let i = 0; i < 108; i++) {
+    step(f, { ...neutral(), walk: { x: 0, y: -.42, jump: i >= 32 && i <= 46 } })
+    const marks = tracks()
+    if (p.travel.mode === 'air') {
+      jumped++
+      assert.deepEqual(marks, last, 'an airborne boot marked the ground')
+    }
+    assert.deepEqual(marks.slice(0, pair.length), pair, 'the first prints moved')
+    last = marks
+  }
+  assert.ok(jumped > 20 && last.length > pair.length * 2)
+  for (let i = 0; i < last.length; i += 5) {
+    const floor = ground(last[i], last[i + 1])
+    assert.ok(last[i + 2] >= floor && last[i + 2] < floor + .013)
+  }
+  p.mode = 'seated'
+  f.time += 36
+  assert.equal(tracks().length, 0)
+  const yard = outside().f
+  m.drawFootprints(yard, framing(yard, 0, 1920, 1080, false, false, 0))
+  assert.equal(m.length, 0, 'snow on a grass landing')
+})
+
 function legs(p) {
   const pose = outdoorPose(p)
   return [-1, 1].map((side) =>

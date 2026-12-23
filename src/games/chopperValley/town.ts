@@ -1,10 +1,15 @@
+import { glazedLeaf } from './buildings/glazing.ts'
+import { displayWindow, shopApron, shopSign, windowBox } from './shopWindows.ts'
+import { paneGlass, plinth, roofing, siding } from './finishes.ts'
 import { awning, type AwningMark } from './roofs.ts'
 import { appleBin, varieties } from './apples.ts'
 import { at } from './buildings/axes.ts'
 import { rollerDoor } from './buildings/shutter.ts'
 import { lamps } from './townPaving.ts'
 import { deliveries } from './access.ts'
-import { flues,overhang, type Shop } from './district.ts'
+import { porchPlan } from './buildings/fixtures.ts'
+import { buildings } from './buildings/inventory.ts'
+import { flues, neighbours, overhang, type Shop } from './district.ts'
 import type { Point } from './flight.ts'
 import type { Cell, Mesh } from './geometry.ts'
 import { blocks, canopyPlan, produceStand, shopCover, shopFront } from './valley.ts'
@@ -83,7 +88,9 @@ function villageRoof(m:Mesh,b:Shop) {
   const fascia=0xe7cea1
   for(const s of [-1,1]){
     const outer=p(-a,s*w,0), end=p(a,s*w,0), ridge=p(-a,0,b.rise), tip=p(a,0,b.rise)
+    m.material = roofing
     m.quad(outer,end,tip,ridge,b.roof)
+    m.material = 8
     m.quad(p(-a,s*w,-.15),p(a,s*w,-.15),p(a,0,b.rise-.15),p(-a,0,b.rise-.15),0x865837)
     m.quad(outer,end,p(a,s*w,-.15),p(-a,s*w,-.15),fascia)
     for(const t of [-1,1]){
@@ -105,7 +112,9 @@ export function streetBuilding(cell: Cell, b: (typeof blocks)[number]) {
   const service = b.lot.envelope?.shutter
   const paint = (shopPaint[use] ?? (use === 'station' ? 0xaa3825 : 0x356481))
   const wall = b.wall
+  m.material = plinth
   m.box(left-.09,top-.09,0,w+.18,d+.18,.49,0x877869)
+  m.material = 8
   villageRoof(m,b)
   for (const s of [-1, 1]) {
     const side = x + (s * w) / 2,
@@ -115,12 +124,13 @@ export function streetBuilding(cell: Cell, b: (typeof blocks)[number]) {
       ...(use==='hotel'?[[3.17,h-.23,0xe4c38a]]:[]),
       [h - 0.23, h, cream],
     ]) {
+      m.material = cap === h ? 8 : siding
       m.quad([side, top, base], [side, top + d, base], [side, top + d, cap], [side, top, cap], color)
       m.quad([left, back, base], [left + w, back, base], [left + w, back, cap], [left, back, cap], color)
     }
   }
-  // An opening has just two glass colours, a sill and, on the wider
-  // windows, a timber mullion. No decals overlap the panes.
+  // An opening shares a transom and sill with the cutaway. The
+  // stock is drawn inside, leaving only the trim on the street side.
   for (const pane of b.windows) {
     const {x:u,y:v,z,w:span,h:height,turn}=pane
     const display=use!=='hotel' && !turn && z<2
@@ -130,8 +140,19 @@ export function streetBuilding(cell: Cell, b: (typeof blocks)[number]) {
       const depth=shopFront.glass
       const paneFace=(a:number,b:number,lo:number,hi:number,tint:number)=>
         m.quad([a,depth,lo],[b,depth,lo],[b,depth,hi],[a,depth,hi],tint)
+      m.material = paneGlass
       paneFace(l,r,z,split,display ? 0x345264 : glass)
       paneFace(l,r,split,z+height,display ? 0x668b97 : 0x52717a)
+      m.material = 8
+      if (display) displayWindow(m, pane, use)
+      if (!turn && z > 3.6 && z < 4.6 && (use === 'hotel' || use === 'bakery')) windowBox(m, pane)
+      if (!service) {
+        // Return the jambs over the edge of the siding. The brass sash
+        // catches the light without turning the plaster into glass.
+        for (const u of [l - .054, r - .017]) m.box(u, .014, z - .014, .071, .141, height + .047, cream)
+        m.box(l - .083, .012, z + height - .008, span + .166, .162, .076, cream)
+        if (!display) m.box(l, .109, split - .033, span, .05, .061, cream)
+      }
       if (shade) for (const edge of [l-.41,r+.05])
         m.box(edge,.005,z,.36,.09,height,b.roof)
       if(!service && span>1.2) {
@@ -157,8 +178,7 @@ export function streetBuilding(cell: Cell, b: (typeof blocks)[number]) {
   function entry(u:number, v:number, direction:number, width:number, color:number) {
     const face = v + direction*.216
     const from = m.data.length
-    m.box(u-width/2,face-.035,.04,width,.07,2.12,color)
-    m.box(u-width/2+.11,face-.056,1,width-.22,.112,.96,0x365866)
+    glazedLeaf(m, u-width/2, face-.035, .04, width, .07, 2.12, color, .11, 1, .96, 0x365866)
     m.box(u-width*.32-.082,face+direction*.015-.087,.89,.164,.174,.06,amber)
     m.hinge(from, [u + width / 2, face, 0], -direction)
     m.box(u-width/2-.18, v+direction*.27-.29,2.21,width+.36,.58,.115,cream)
@@ -194,9 +214,9 @@ export function streetBuilding(cell: Cell, b: (typeof blocks)[number]) {
       const a = x + ((side - 1) * shopFront.half) / 2
       const from = m.data.length
       const hinge = front + sign * .16
-      const pane = shopFront.door - .16
-      m.box(a, hinge - .04, .075, shopFront.half, .08, 2.675, paint)
-      m.box(a + 0.1, hinge - pane, 0.65, 1.08, 2 * pane, 1.8, 0x3e6574)
+      glazedLeaf(m, a, hinge-.04, .075, shopFront.half, .08, 2.675, paint, .1, .65, 1.8, 0x3e6574)
+      m.box(a+.12, hinge-.059, .198, 1.04, .118, .344, paint-0x15110c)
+      m.box(a+.083, hinge-.083, 2.005, 1.114, .166, .064, paint)
       m.box(
         x + side * shopFront.handle - 0.044,
         hinge + sign * .04 - (shopFront.pull - .2),
@@ -208,6 +228,16 @@ export function streetBuilding(cell: Cell, b: (typeof blocks)[number]) {
       )
       m.hinge(from, [x + side * shopFront.half, hinge, 0], -side * sign)
     }
+    // Feet and lintel on the street side of the door lining. Stay
+    // entirely outside the measured opening between the two hinges.
+    at(m, x, front, 0, b.lot.turn, () => {
+      for (const s of [-1,1]) {
+        const u = s * (shopFront.half + .07)
+        m.box(u - .058, .014, .036, .116, .13, 2.74, paint)
+        m.box(u - .077, .012, .028, .154, .15, .478, cream)
+      }
+      m.box(-1.439, .026, 2.77, 2.878, .199, .109, cream)
+    })
     const cover = canopyPlan(b)
     const colors = use === 'bakery' || use === 'produce' ? [paint, white, paint, white] : [paint]
     awning(
@@ -222,6 +252,7 @@ export function streetBuilding(cell: Cell, b: (typeof blocks)[number]) {
       colors,
       tradeMark(use, paint),
     )
+    shopSign(m, b, front + cover.depth * sign, shopCover.lip, paint)
     if (use==='hotel') {
       const y=cover.postY, beam=0x71462e
       for(const u of cover.posts) {
@@ -254,7 +285,42 @@ export function streetBuilding(cell: Cell, b: (typeof blocks)[number]) {
   }
 }
 
+// A little pair of pilot wings on the mat at home. The boards, mat
+// and step all sit below the sill and stay in the yard as the door opens.
+function cabinSteps(cell: Cell) {
+  const lot = neighbours.pilot.lot
+  const { width, depth } = porchPlan(lot.id)!
+  const m = cell(lot.x, lot.y)
+  const material = m.material
+  at(m, lot.x, lot.y, lot.z, lot.turn, () => {
+    const front = buildings[lot.id].depth / 2
+    m.material = plinth
+    m.box(-width/2, front, .002, width, depth, .032, 0x614131)
+    const boards = [0xab764d, 0xbc8454, 0xa57149, 0xb48157, 0xae794f]
+    for (let i = 0; i < 9; i++) {
+      const y = front + i * depth / 9
+      m.sheet(-width/2, y, .037, width, depth/9 - .013, boards[i % boards.length])
+      for (const s of [-1,1]) m.sheet(s*(width/2-.112), y+.081, .039, .02, .02, 0x47392c)
+    }
+    m.material = plinth + 32
+    const center = front + .81
+    m.sheet(-.696, center-.383, .043, 1.392, .766, 0x203d49)
+    m.sheet(-.664, center-.349, .046, 1.328, .698, 0x365867)
+    for (const s of [-1,1]) {
+      m.sheet(-.64,center+s*.309-.013,.048,1.28,.026,0xfaae56)
+      for (let i = 0; i < 3; i++) {
+        const a = s * .116, end = s * (.499 - i * .085), y = center - .103 + .074*i
+        m.quad([a,y,.051],[end,y,.051],[end-s*.054,y+.056,.051],[a,y+.056,.051],cream)
+      }
+    }
+    m.cone(0,center,.047,.159,.159,.007,cream,8)
+    m.cone(0,center,.054,.114,.114,.003,0xfe7524,8)
+  })
+  m.material = material
+}
+
 export function township(cell: Cell, includeBuildings = true) {
+  cabinSteps(cell)
   const m = cell(341, 121)
   m.material = 3
   // Delivery pallets, stacked timber and returns by the rear doors.
@@ -280,5 +346,8 @@ export function township(cell: Cell, includeBuildings = true) {
     lamp.cone(x,127.3,4.855,.326,.105,.14,0x415953,7)
     lamp.part(start)
   }
-  if (includeBuildings) for (const b of blocks) streetBuilding(cell, b)
+  for (const b of blocks) {
+    if (b.lot.envelope?.shop) shopApron(cell(b.x, b.y), b, canopyPlan(b).depth)
+    if (includeBuildings) streetBuilding(cell, b)
+  }
 }

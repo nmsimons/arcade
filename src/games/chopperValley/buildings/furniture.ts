@@ -1,5 +1,5 @@
 import { machinery } from './machinery.ts'
-import { craneConsole, cranePost, rollerTable, sortingBay } from './millFixtures.ts'
+import { craneConsole, cranePost, rollerTable, sortingBay, timberSkids } from './millFixtures.ts'
 import { appleLayer } from '../apples.ts'
 import { equipment } from './equipment.ts'
 import type { Mesh } from '../geometry.ts'
@@ -14,7 +14,7 @@ const white = 0xfff9e5,
   brass = 0xe9b14d,
   leather = 0xa75032
 
-export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number, cloth?: number) {
+export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number, cloth?: number, ceiling?: number) {
   const { w, d } = footprint(item, 0),
     a = w / 2,
     b = d / 2
@@ -471,7 +471,11 @@ export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number,
           if (item === 'range')
             for (const s of [-1, 1])
               for (const t of [-1, 1]) m.cone(s * 0.172, t * 0.155, h + 0.047, 0.123, 0.123, 0.024, steel, 10)
-          else if (item === 'stove') m.cone(0, -0.14, h + 0.045, 0.084, 0.084, 1.69, steel)
+          else if (item === 'stove') {
+            const base = h + .045
+            m.cone(0, -.14, base, .084, .084, ceiling ? ceiling - base : 1.69, steel)
+            if (ceiling) m.cone(0, -.14, ceiling - .073, .11, .151, .067, iron)
+          }
           else for (const z of [0.48, 0.91]) box(0, b - 0.012, z, 1, 0.026, 0.13, ochre)
         }
         break
@@ -535,6 +539,14 @@ export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number,
           row(w - 0.13, 5, (u, i) => {
             m.cone(u, 0, top, 0.141, 0.112, 0.117, i % 3 ? 0xba6126 : 0x934721, 8, 1.91)
             m.cone(u, 0, top + 0.117, 0.112, 0.072, 0.053, i % 3 ? 0xf3b04d : 0xe49142, 8, 1.91)
+            // Three slashes open into a pale crumb with a toasted lip.
+            for (const y of [-.073, 0, .073]) {
+              const r = y ? .041 : .064
+              m.quad([u-r,y-.023,top+.171],[u+.012,y-.014,top+.174],
+                [u+r,y+.021,top+.171],[u-.012,y+.009,top+.174],0xffdb88)
+              m.quad([u-r,y-.023,top+.171],[u-.012,y+.009,top+.174],
+                [u+r,y+.021,top+.171],[u-.015,y+.02,top+.171],0x9c471e)
+            }
           })
         } else appleLayer(m, 0, 0, top, w, d)
         break
@@ -608,6 +620,7 @@ export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number,
         row(1.35, 19, (u) => box(u, b - 0.164, 0.83, 0.03, 0.132, 0.021, dark))
         break
       case 'rollers': return rollerTable(m)
+      case 'skids': return timberSkids(m)
       case 'sortingBay': return sortingBay(m, Math.sign(y))
       case 'craneDesk': return craneConsole(m)
       case 'cranePost': return cranePost(m)

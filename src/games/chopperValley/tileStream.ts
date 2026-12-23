@@ -76,7 +76,7 @@ export function tileStream(gl: WebGL2RenderingContext, region: TileSource) {
           if (x * x + y * y > v.radius * v.radius) return
           // When looking steeply up or down, even a point behind the
           // eye may project into view. Otherwise skip the rear tiles.
-          if (v.cos > Math.abs(v.sin) * halfHeight && front > 3 * extent + v.shadowRadius) return
+          if (v.cos > Math.abs(v.sin) * halfHeight && front > 2 * extent + v.shadowRadius) return
         }
         const scale = 1 + lens * (Math.max(0, extent-front) * v.cos + (v.centerZ + 32) * v.sin)
         if (!v.firstPerson && Math.abs(side) > halfWidth * scale + size * 1.8) return

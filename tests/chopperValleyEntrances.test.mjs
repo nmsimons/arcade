@@ -116,10 +116,11 @@ test('the first frame out of a hangar counts the opposite door and the wall toge
     f.rooms.update(f, dt)
   }
   move(.1, .28)
-  // Hold the low camera on the threshold while backing through it.
+  // Back through in the wide view. The close eye stays on this side
+  // of the hangar and can't see through the opposite wall.
   const rotation = Math.atan2(dir.x, dir.y)
-  const through = framing(f, 0, 960, 576, false, false, rotation + Math.PI + Math.PI / 36, -.43)
-  const clear = framing(f, 0, 960, 576, false, false, rotation, -.43)
+  const through = framing(f, 0, 960, 576, true, false, rotation + Math.PI + Math.PI / 36, -.43)
+  const clear = framing(f, 0, 960, 576, true, false, rotation, -.43)
   const m = new LiveMesh()
   const behind = foreground(), street = foreground()
   move(-.62, .25)
@@ -280,4 +281,35 @@ test('two residents can use neighbouring entrances without closing or rebuilding
   assert.equal(buffers.size, 1)
   tiles.dispose()
   assert.equal(buffers.size, 0)
+})
+
+test('holding Look keeps the entire building together with independent lights on each floor', () => {
+  for (const [region, sites] of regions) {
+    const f = initialFlight(region)
+    f.rooms ??= cottageRooms()
+    for (const lot of sites) {
+      const floor = walkAt(lot)(0).floor
+      Object.assign(f.pilot, worldPoint(lot, floor.entry.x, floor.entry.y - 1.42),
+        { z: lot.z + .075, mode: 'walking', focus: 1 })
+      stand(f.pilot)
+      f.rooms.resume(f, 0)
+      const cut = f.rooms.showing
+      assert.ok(cut?.lot === lot, lot.id)
+      const full = cut.inspect()
+      assert.ok(full === cut.inspect() && full.mesh !== cut.mesh, lot.id)
+      const { lights } = full
+      let at = 0
+      for (let level = 0; level < floor.floors; level++) {
+        const storey = walkAt(lot)(level).floor
+        const end = lights[at * 4]
+        assert.ok(end > at && end <= lights.length / 4, lot.id)
+        const base = lot.z + .075 + storey.z
+        while (++at < end) {
+          const z = lights[at * 4 + 2]
+          assert.ok(z > base && z < base + storey.height, lot.id + ' ' + level)
+        }
+      }
+      assert.equal(at * 4, lights.length, lot.id)
+    }
+  }
 })

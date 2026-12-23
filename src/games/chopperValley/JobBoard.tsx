@@ -17,7 +17,6 @@ import { callPremium } from './story/rates'
 import { story } from './story/book'
 import { requestFor } from './story/runtime'
 import { bedtimeBlocker, recoveryStatus, type WorkingFlight } from './workingDay'
-import { quietHeight } from './flyingRules'
 import { reserveLitres, tankLitres } from './engine'
 import { AircraftTitle, DispatchScene, DispatchStamp } from './DispatchScene'
 import { JobChart } from './JobChart'
@@ -256,9 +255,8 @@ function FlyingRules() {
         <h3>Flying over Blackwood</h3>
         <p>Land inside the four white corners on Town green, north of Main Street.
           Other town landings cost {money(fines.town.cents)}. Blocking the highway or bridge costs {money(fines.road.cents)}.</p>
-        <p>Stay {quietHeight.day} m above homes by day and {quietHeight.night} m at night.
-          A noise complaint costs {money(fines.noise.cents)} by day or {money(fines.night.cents)} at night.</p>
-        <p>Fines come out of your balance immediately. Flameouts and rescue patients aboard are exempt.</p>
+        <p>Landing fines come out of your balance immediately. They’re waived during a flameout or with a rescue patient aboard.</p>
+        <p>Low passes can upset residents, especially at night. Rough rides can upset passengers. Their mood doesn’t affect your pay.</p>
         <p>Finish all jobs without a fine for {money(cleanDayBonus)} extra at bedtime. The SUV is free to drive.</p>
         <p>Flying a local job pays the same fare. Fuel and service can cost more than you earn.</p>
       </div>

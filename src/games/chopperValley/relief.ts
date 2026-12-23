@@ -159,21 +159,38 @@ const grid = Float32Array.from({ length: stride * rows }, (_, i) => {
   }
   return z
 })
-function sample(grid: Float32Array, stride: number, a: number, b: number) {
+export const cut = { left: mouth, right: 1408, top: -184, bottom: 128, step: 2 }
+export const treeLine = 82
+const cliffRise = 1.5 * Math.SQRT2 * cut.step
+
+// A long cut across the fall line pleats a cliff, exposing a sunlit
+// tooth every two metres. Above the trees, take the shorter diagonal
+// only if BOTH original faces are steeper than the 55° scramble limit.
+// Each contains the same diagonal, so its rise alone is a lower bound.
+export function cliffDiagonal(a: number, b: number, c: number, d: number) {
+  return Math.min(a, b, c, d) > treeLine && Math.abs(a - c) > Math.max(Math.abs(b - d), cliffRise)
+}
+
+function sample(grid: Float32Array, stride: number, a: number, b: number, fine = false) {
   const i = Math.floor(a),
     j = Math.floor(b),
     u = a - i,
     v = b - j
   const n = j * stride + i
+  const nw = grid[n], ne = grid[n + 1], se = grid[n + stride + 1], sw = grid[n + stride]
+  if (fine && cliffDiagonal(nw, ne, se, sw)) {
+    return u + v <= 1
+      ? nw * (1 - u - v) + ne * u + sw * v
+      : se * (u + v - 1) + sw * (1 - u) + ne * (1 - v)
+  }
   return u > v
-    ? grid[n] * (1 - u) + grid[n + 1] * (u - v) + grid[n + stride + 1] * v
-    : grid[n] * (1 - v) + grid[n + stride] * (v - u) + grid[n + stride + 1] * u
+    ? nw * (1 - u) + ne * (u - v) + se * v
+    : nw * (1 - v) + sw * (v - u) + se * u
 }
 
 // Give the narrow walking benches, whitewater and climbing approaches a
 // two-metre mesh. All four edges interpolate the coarser triangles, so
 // there is no seam to catch the light or a descending boot.
-export const cut = { left: mouth, right: 1408, top: -184, bottom: 128, step: 2 }
 const nx = (cut.right - cut.left) / cut.step + 1
 const ny = (cut.bottom - cut.top) / cut.step + 1
 const detail = Float32Array.from({ length: nx * ny }, (_, i) => {
@@ -187,7 +204,7 @@ export function terrainHeight(x: number, y: number) {
   if (Math.max(Math.abs(x), Math.abs(y)) < 110) return 0
   if (y > 640 && y < 648 && Math.abs(x - tunnel.x) < 8) return 0
   if (x >= cut.left && x < cut.right && y >= cut.top && y < cut.bottom)
-    return sample(detail, nx, (x - cut.left) / cut.step, (y - cut.top) / cut.step)
+    return sample(detail, nx, (x - cut.left) / cut.step, (y - cut.top) / cut.step, true)
   const a = (x - left) / spacing, b = (y + extent) / spacing
   if (a < 0 || b < 0 || a >= stride - 1 || b >= rows - 1) return survey(x, y)
   return sample(grid, stride, a, b)

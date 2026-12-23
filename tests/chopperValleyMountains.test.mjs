@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { landscape } from '../src/games/chopperValley/geometry.ts'
-import { extent, terrainHeight } from '../src/games/chopperValley/relief.ts'
+import { cut, extent, terrainHeight, treeLine } from '../src/games/chopperValley/relief.ts'
 import { trees } from '../src/games/chopperValley/valley.ts'
 import { east } from '../src/games/chopperValley/canyon.ts'
 import { dam, upstream, west } from '../src/games/chopperValley/lake.ts'
@@ -21,6 +21,24 @@ test('both halves of each mountain cell match the collision survey inside the fl
     }
   }
   assert.ok(triangles > 10000)
+})
+
+test('Granite Crown follows the contour across the sheer cut and leaves walking benches intact', () => {
+  const h = terrainHeight, s = cut.step
+  let cliffs = 0, benches = 0
+  for (let x = 952; x < 1024; x += s) for (let y = -180; y < -98; y += s) {
+    const a = h(x, y), b = h(x + s, y), c = h(x + s, y + s), d = h(x, y + s)
+    const middle = h(x + s / 2, y + s / 2)
+    if (Math.min(a, b, c, d) > treeLine && Math.abs(a - c) > 10 && Math.abs(b - d) < 3) {
+      assert.equal(middle, (b + d) / 2)
+      cliffs++
+    }
+    if (Math.abs(a - c) <= Math.tan(55 * Math.PI / 180) * Math.SQRT2 * s) {
+      assert.equal(middle, (a + c) / 2)
+      benches++
+    }
+  }
+  assert.ok(cliffs > 10 && benches > 100)
 })
 
 test('mountain conifers stay rooted in the same terrain as their shadows', () => {

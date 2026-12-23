@@ -172,7 +172,7 @@ export function MillOrders({ flight, warning, send, close }: {
       </div>
       {review ? <p>{risk}</p> : block ?
         <p>{block === 'Closed' ? 'Both racks are closed for today.' : block}</p> :
-        <p>Stack three bundles for {kiln ? 'Ruth’s kiln' : 'the Hydro walkway'}. Average 90 or better for a {money(straightStackBonus)} bonus.</p>}
+        <p>Stack three bundles for {kiln ? 'Ruth’s kiln' : 'the Hydro walkway'}. Match the bands to the racks. A straight stack earns a {money(straightStackBonus)} bonus.</p>}
       {!block && <p>Order clock · {orderClock(orders)} left. Stepping away won’t pause it.</p>}
       {warning && <p role="alert">{warning}</p>}
       <div className="valley-menu-list">
@@ -261,7 +261,7 @@ export function ExtraOrders({ flight, send, showPrint, learning, showPractice, r
       <article data-pad-column>
         <h3><Package size={25} />Stack the lumber<b>{money(orderPrice.rack)} each</b></h3>
         <span className="valley-label">Leon · Cole Timber</span>
-        <p>{rack === 1 ? 'Ken needs planks for the Hydro walkway.' : 'Ruth needs the kiln loaded.'} Enter Cole Timber through the south door at Mill yard. Follow the yellow arrows to the controls.</p>
+        <p>{rack === 1 ? 'Ken needs planks for the Hydro walkway.' : 'Ruth needs the kiln loaded.'} Enter Cole Timber through the south door at Mill yard. The yellow console is on your right.</p>
         <div className="summer-racks" aria-label="Racks delivered">
           {['Ruth’s kiln', 'Hydro walkway'].map((name, i) => {
             const sale = racks.find((r, n) => (r.rack ?? n) === i)
@@ -273,8 +273,8 @@ export function ExtraOrders({ flight, send, showPrint, learning, showPractice, r
             </div>
           })}
         </div>
-        <p>Press <b>E</b> or <b>X / □</b> at the desk. Use <b>WASD</b> or the <b>left stick</b> to guide the diamond into the ring. Press again to lift or stack.</p>
-        <small>Leon works the latches. Average 90 or better for a {money(straightStackBonus)} bonus. The clock starts at the controls.</small>
+        <p>Use <b>WASD</b> or the <b>left stick</b>. Tap <b>E</b> or <b>X / □</b> to lift or lower. Hold to make small adjustments. Match the bands to the rack. Lift a misplaced bundle again to correct it.</p>
+        <small>Leon signals from the apron. A straight stack earns a {money(straightStackBonus)} bonus. The clock starts at the controls.</small>
         {active === 'rack' ? <b>{practice ? 'Practice' : call ? 'Paused' : 'In progress'} · Mill yard</b> :
           rack === 2 ? <b>Racks closed for today</b> : take('rack', atControls(flight) ? 'Accept lumber job' : 'Go to the mill')}
       </article>

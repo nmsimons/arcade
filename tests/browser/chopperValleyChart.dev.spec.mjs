@@ -17,6 +17,9 @@ test('the chart stays north up while the small compass still rotates with the ca
       instruments(c, f, view, 0, '', 5, held)
       return (held ? c.getImageData(20, 160, 420, 275) : c.getImageData(15, 510, 134, 132)).data
     }
+    // Warm the cached relief before comparing orientations. With hardware
+    // acceleration the first canvas copy differs even at the same angle.
+    render(true, 0)
     return [true, false].map(held => {
       const a = render(held, 0), b = render(held, 1.2)
       return { drawn: a.some(x => x), rotates: a.some((x, i) => b[i] !== x) }

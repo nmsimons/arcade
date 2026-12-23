@@ -9,7 +9,7 @@ import type { Flight } from './flight'
 import { creek, bank, dam, ground, randomStream, terrainHeight } from './valley.ts'
 import { brink, channel, mouth, riverLevel, sink } from './canyon.ts'
 import { upstream } from './lake.ts'
-import { landing, type Lift } from './lumber.ts'
+import type { Lift } from './lumber.ts'
 import { millFor } from './millStation.ts'
 
 // Follow the listener out of the cabin. Rotor pitch and wash still belong
@@ -285,7 +285,8 @@ export function flightMix(ctx: BaseAudioContext, blades = 4) {
   let pumping = false
   let ratchet = -1
   let crane: { drive: OscillatorNode; gain: AudioParam; wheels: ReturnType<typeof air> } | undefined
-  let lifting: Lift | undefined, aligned = false, switchedOn = false
+  let lifting: Lift | undefined, switchedOn = false
+  let hookZ = 0
   function craneSounds(f: Flight, active: boolean, t: number) {
     const m = millFor(f)
     if (!active || !m?.operating) {
@@ -294,7 +295,6 @@ export function flightMix(ctx: BaseAudioContext, blades = 4) {
         crane.wheels.level.setTargetAtTime(0, t, .042)
       }
       lifting = undefined
-      aligned = false
       return
     }
     if (!crane) {
@@ -305,25 +305,26 @@ export function flightMix(ctx: BaseAudioContext, blades = 4) {
       crane = { drive, gain: level.gain, wheels: air(520, .42) }
     }
     const stage = m.stage
-    const winding = stage === 'hoist' || stage === 'hook' || stage === 'lower' || (stage === 'raise' && m.z < 2.74)
+    const winding = lifting && hookZ !== m.z
+    hookZ = m.z
     const speed = winding ? .85 : Math.min(1, Math.hypot(m.vx, m.vy) / 4.45)
-    const ready = (stage === 'loaded' || stage === 'empty') && landing(m).ready
     crane.drive.frequency.setTargetAtTime(68 + speed * (winding ? 110 : 75), t, .094)
     crane.gain.setTargetAtTime(.034 * speed, t, .056)
     crane.wheels.frequency.setTargetAtTime((winding ? 910 : 360) + speed * 440, t, .074)
     crane.wheels.level.setTargetAtTime(.083 * speed, t, .052)
-    if (lifting && f === previous) {
-      if (ready && !aligned) tap(t, 2110, .095, .082)
-      if (stage !== lifting && stage === 'strap') {
+    if (lifting && f === previous && stage !== lifting) {
+      if (stage === 'strap') {
         knock(t, .19, 115)
         knock(t + .069, .095, 148)
         tap(t, 610, .2, .22)
-      } else if (stage !== lifting && (stage === 'rig' || stage === 'clear' || stage === 'raise')) {
+      } else if (stage === 'miss' || (stage === 'hoist' && lifting === 'lower')) {
+        knock(t, .085, 244)
+        tap(t + .046, 1290, .082, .075)
+      } else if (stage === 'rig' || stage === 'clear' || stage === 'raise') {
         tap(t, 3180, .16, .116)
         tap(t + .092, 1820, .144, .124)
       }
     }
-    aligned = ready
     lifting = stage
   }
   let lastNozzle: Flight['hose']['place'] = 'pump'

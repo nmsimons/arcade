@@ -1,6 +1,6 @@
 import type { Layout } from './interiors.ts'
 import { palette } from './inventory.ts'
-import { craneDesk, rackX, rackY, rollersX, runwayEnds, runwayX } from '../lumber.ts'
+import { craneDesk, rackX, rackY, rollersX, runwayEnds, runwayX, skids } from '../lumber.ts'
 
 // Service doors on the surveyed riverside sheds face east. Keep the
 // cross aisle and the line between personnel doors clear for different
@@ -15,6 +15,7 @@ export function riversideWorks(p: Layout, a: number, d: number) {
       put('logDeck', -4.376, -4.7)
       put('sawLine', 4.478, -4.7)
       put('rollers', rollersX, 0)
+      put('skids', skids.x, skids.y)
       for (const side of [-1, 1]) {
         put('sortingBay', rackX, side * rackY)
         for (const y of runwayEnds) put('cranePost', side * runwayX, y)

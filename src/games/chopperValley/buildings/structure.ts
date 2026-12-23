@@ -1,4 +1,6 @@
+import { paneGlass, plinth, roofing, siding } from '../finishes.ts'
 import { at } from './axes.ts'
+import { glazedLeaf } from './glazing.ts'
 import { Mesh, type OverhangSide } from '../geometry.ts'
 import type { Point } from '../flight.ts'
 import { canopyPosts, door, palette, type Building } from './inventory.ts'
@@ -51,8 +53,12 @@ export function shell(
   const post = 0.15, top = h - (post / 2) * pitch
   const front = kind === 'gable' ? h : h - batten * pitch
   const side = kind === 'long' ? h : h - batten * pitch
+  const material = m.material
+  m.material = siding
   m.box(-w / 2, -d / 2, 0, w, d, h, color)
+  m.material = plinth
   m.box(-w / 2 - 0.055, -d / 2 - 0.055, 0, w + 0.11, d + 0.11, 0.36, stone)
+  m.material = material
   for (const sign of [-1, 1]) {
     at(m, 0, (sign * d) / 2, 0, sign === 1 ? 0 : Math.PI, () => wall(m, w, front, color))
     at(m, (sign * w) / 2, 0, 0, (-sign * Math.PI) / 2, () => wall(m, d, side, color))
@@ -60,7 +66,9 @@ export function shell(
       m.box((sign * w - post) / 2, (t * d - post) / 2, 0.36, post, post, top - 0.36, color - 0x231e17)
     }
   }
+  m.material = roofing
   roof(m, w, d, h, rise, kind, color, metal)
+  m.material = material
 }
 function gable(
   m: Mesh,
@@ -169,9 +177,12 @@ export function windowUnit(m: Mesh, x: number, z: number, w = 1.36, h = 1.35, tr
   const a = x - w / 2
   // One pane, a reflection and a projecting sill. Keep the full surround
   // off the glass, especially on repeating upper-storey windows.
+  const material = m.material
+  m.material = paneGlass
   m.box(a, 0.015, z, w, 0.104, h, glass)
   const line = z + h * 0.68
   m.quad([a, 0.12, line], [a + w, 0.12, line], [a + w, 0.12, z + h], [a, 0.12, z + h], glint)
+  m.material = material
   if (w >= 1.25) m.box(x - 0.037, 0.12, z, 0.074, 0.055, h, trim)
   if (h > 1.68) m.box(a, 0.127, line - 0.04, w, 0.052, 0.08, trim)
   m.box(a - 0.135, 0.022, z - 0.135, w + 0.27, 0.235, 0.103, trim)
@@ -186,9 +197,7 @@ export function entry(m: Mesh, x: number, paint: number, double = false) {
   row(w, n, (u) => {
     const a = x + u - door.width / 2
     const from = m.data.length
-    m.box(a, 0.143, 0, door.width, 0.042, h, paint)
-    // Glazing and fittings show on both faces as the door swings out.
-    m.box(a + 0.12, 0.12, 0.99, door.width - 0.24, 0.088, 0.95, glass)
+    glazedLeaf(m, a, .143, 0, door.width, .042, h, paint, .12, .99, .95, glass)
     // Seat the crossbar in the stiles beyond the edges of the glass.
     m.box(a + 0.1, 0.097, 1.66, door.width - 0.2, 0.134, 0.04, cream)
     m.box(a + 0.109, 0.122, 0.19, door.width - 0.218, 0.084, 0.58, paint - 0x10100b)

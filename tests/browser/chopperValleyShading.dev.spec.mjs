@@ -172,6 +172,11 @@ test('at night the searchlight reveals the field and headlights pick out the ben
     // The snow beside the summit trail should still have headroom for detail.
     Object.assign(f, { x: 990, y: -104, z: 149 })
     const [snow] = sample([[990.8, -111]])
+    f.day.dusk = null
+    f.searchlight = false
+    // Keep texture in the snow at full sun too.
+    const [noon] = sample([[990.8, -111]])
+    f.day.dusk = 0
     Object.assign(f, { x: 0, y: 0, z: 0, grounded: true, searchlight: false })
     // Look over the cab at the asphalt 30 and 45 metres up the road.
     const x = 15.14, y = 275
@@ -182,15 +187,17 @@ test('at night the searchlight reveals the field and headlights pick out the ben
     f.truck.headlights = true
     const headlights = sample(asphalt)
     renderer.dispose()
-    return { day, field, search, snow, road, headlights }
+    return { day, field, search, snow, noon, road, headlights }
   })
-  const { day, field, search, snow, road, headlights } = result
+  const { day, field, search, snow, noon, road, headlights } = result
   expect(field[0]).toBeGreaterThan(25)
   expect(field[0]).toBeLessThan(day * .55)
   expect(search[0]).toBeGreaterThan(field[0] * 2.5)
   expect(Math.abs(search[1] - field[1])).toBeLessThan(2)
   expect(snow).toBeGreaterThan(180)
   expect(snow).toBeLessThan(245)
+  expect(noon).toBeGreaterThan(215)
+  expect(noon).toBeLessThan(250)
   expect(headlights[0]).toBeGreaterThan(road[0] * 2.5)
   expect(headlights[1]).toBeGreaterThan(road[1] + 15)
 })
@@ -284,19 +291,19 @@ test('outdoor shadows stay smooth on pine crowns, jetty posts and rock ledges', 
     }
     // Magnify a crown south of Riverside while retaining a flight-sized shadow grid.
     draw(-48.29737, 196.19619, 5, 1.931, 0.31, 42, 250)
-    const pine = greens(747, 185, 9, 123)
+    const pine = greens(692, 227, 13, 74)
     const sunlit = Math.max(...pine)
-    const lower = greens(680, 339, 34, 26)
+    const lower = greens(667, 336, 30, 17)
     // The post facing the skiff used to acquire a dark band just above the boards.
     draw(2.18, -19.4, 0, 3.502, 0.64, 270, 39)
-    const post = greens(450, 150, 20, 62)
+    const post = greens(450, 145, 20, 54)
     // In a low hover the edge of the summit buttress used to cast a
     // staircase across the steep terrain just right of the climbing holds.
     Object.assign(f, { x: 998, y: -54, z: 54.4, yaw: -Math.PI / 2 + 0.1, grounded: false })
     const cliff = [140, 170, 200].map(radius => {
       draw(993, -78, 34, -0.1, 0.295, 10.25, radius)
-      const wall = greens(550, 162, 13, 11)
-      const ledge = greens(540, 207, 19, 12)
+      const wall = greens(540, 164, 13, 11)
+      const ledge = greens(460, 258, 19, 12)
       return {
         wallRange: Math.max(...wall) - Math.min(...wall),
         ledgeRange: Math.max(...ledge) - Math.min(...ledge),
@@ -335,6 +342,47 @@ test('outdoor shadows stay smooth on pine crowns, jetty posts and rock ledges', 
   }
 })
 
+test('a flat road shoulder casts no contact shadow while the guidepost still does', async ({ page }) => {
+  await page.route('**/road-shoulder', route => route.fulfill({ contentType: 'text/html', body: '<body></body>' }))
+  await page.goto('/road-shoulder')
+  const result = await page.evaluate(async () => {
+    const { createRenderer } = await import('/src/games/chopperValley/renderer.ts')
+    const { initialFlight } = await import('/src/games/chopperValley/flight.ts')
+    const { stand } = await import('/src/games/chopperValley/footwork.ts')
+    const { eyeView } = await import('/src/games/chopperValley/view.ts')
+    const f = initialFlight()
+    Object.assign(f.pilot, { mode: 'walking', x: 11, y: 285, z: f.ground(11, 285), yaw: -Math.PI / 2, focus: 1 })
+    stand(f.pilot)
+    const v = eyeView(f, { rotation: 0, tilt: .3, blend: 1 }, 1280, 800)
+    // The contact pass requires packed depth/stencil. Keep both sunlight
+    // maps and the gravel texture identical in the reference frame.
+    function frame(stencil) {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 640, height: 400 })
+      const gl = canvas.getContext('webgl2', { alpha: false, antialias: true, stencil })
+      const renderer = createRenderer(gl)
+      renderer.draw(f, v)
+      const pixels = new Uint8Array(640 * 400 * 4)
+      gl.readPixels(0, 0, 640, 400, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+      renderer.dispose()
+      return pixels
+    }
+    const direct = frame(false), shaded = frame(true)
+    function darkened(x, y, w, h) {
+      let count = 0
+      for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) {
+        const k = 4 * ((399 - j) * 640 + i)
+        if (direct[k] - shaded[k] > 3) count++
+      }
+      return count
+    }
+    // Follow the shoulder across the farm entrance, then sample the
+    // white-topped post just beyond it on the left.
+    return { shoulder: darkened(235, 184, 117, 145), post: darkened(248, 96, 38, 49) }
+  })
+  expect(result.shoulder).toBeLessThan(10)
+  expect(result.post).toBeGreaterThan(3)
+})
+
 test('the low walking camera keeps the canyon trail in place and the downhill bank intact', async ({ page }) => {
   test.setTimeout(90_000)
   await page.route('**/trail-view', route =>
@@ -362,8 +410,8 @@ test('the low walking camera keeps the canyon trail in place and the downhill ba
     // with its world position, even in the bottom quarter of the frame.
     const dirt = []
     const pixels = new Uint8Array(9 * 9 * 4)
-    for (const x of [1050, 1051, 1052]) {
-      const v = walk(x, 41, -1.57)
+    for (const x of [1042, 1043, 1044]) {
+      const v = walk(x, 37.5, -1.57)
       const point = v.project(1039.5, 35.57, terrainHeight(1039.5, 35.57))
       gl.readPixels(Math.round(point.x) - 4, 509 - Math.round(point.y) - 4, 9, 9, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
       let ochre = 0
@@ -375,7 +423,11 @@ test('the low walking camera keeps the canyon trail in place and the downhill ba
     const row = new Uint8Array(900 * 4)
     gl.readPixels(0, 4, 900, 1, gl.RGBA, gl.UNSIGNED_BYTE, row)
     let sky = 0
-    for (let i = 0; i < row.length; i += 4) if (row[i + 1] > 205 && row[i + 2] > 205) sky++
+    // The wider lens includes the whitewater at lower left. Look for
+    // uncovered horizon pixels, distinct from the warm foam or teal river.
+    for (let i = 0; i < row.length; i += 4) {
+      if (row[i] < 210 && row[i + 1] > 205 && row[i + 2] > 205 && Math.abs(row[i + 1] - row[i + 2]) < 6) sky++
+    }
     // Lock the view while the pilot runs six metres down the trail.
     // The cliff on the right used to warp around the moving pilot.
     const angle = -Math.PI / 2 - Math.atan2(-6, 22)
@@ -407,4 +459,228 @@ test('the low walking camera keeps the canyon trail in place and the downhill ba
   expect(result.sky).toBe(0)
   expect(result.changed).toBeLessThan(100)
   expect(result.blue).toBeGreaterThan(60)
+})
+
+test('the noon shadow marks the pad directly below a hovering helicopter', async ({ page }) => {
+  await page.route('**/hover-shadow', route =>
+    route.fulfill({ contentType: 'text/html', body: '<canvas width="640" height="360"></canvas>' }),
+  )
+  await page.goto('/hover-shadow')
+  const readings = await page.evaluate(async () => {
+    const { createRenderer } = await import('/src/games/chopperValley/renderer.ts')
+    const { initialFlight } = await import('/src/games/chopperValley/flight.ts')
+    const { framing } = await import('/src/games/chopperValley/view.ts')
+    const gl = document.querySelector('canvas').getContext('webgl2', { alpha: false, antialias: true, stencil: true })
+    const renderer = createRenderer(gl)
+    const f = Object.assign(initialFlight(), { grounded: false, z: 11, time: 60 })
+    const v = framing(f, 0, 1280, 720, false, false, 0)
+    const p = v.project(0, 0, .035)
+    function sample(x) {
+      f.x = x
+      renderer.draw(f, v)
+      const pixels = new Uint8Array(12 * 12 * 4)
+      gl.readPixels(Math.round(p.x / 2) - 6, 354 - Math.round(p.y / 2), 12, 12, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+      let total = 0
+      for (let i = 0; i < pixels.length; i += 4) total += pixels[i] + pixels[i + 1] + pixels[i + 2]
+      return total / (12 * 12 * 3)
+    }
+    const shade = sample(0), clear = sample(28)
+    renderer.dispose()
+    return { shade, clear }
+  })
+  expect(readings.shade).toBeLessThan(readings.clear * .82)
+})
+
+test('a baker working inside is visible through the closed shopfront', async ({ page }) => {
+  await page.route('**/shopfront', route =>
+    route.fulfill({ contentType: 'text/html', body: '<canvas width="640" height="360"></canvas>' }),
+  )
+  await page.goto('/shopfront')
+  const result = await page.evaluate(async () => {
+    const { createRenderer } = await import('/src/games/chopperValley/renderer.ts')
+    const { initialFlight } = await import('/src/games/chopperValley/flight.ts')
+    const { stand } = await import('/src/games/chopperValley/footwork.ts')
+    const { eyeView } = await import('/src/games/chopperValley/view.ts')
+    const { mainStreet } = await import('/src/games/chopperValley/district.ts')
+    const { cottageRooms } = await import('/src/games/chopperValley/lakeBuildings.ts')
+    const { worldPoint, worldVector } = await import('/src/games/chopperValley/buildings/axes.ts')
+    const { walkAt } = await import('/src/games/chopperValley/buildings/walking.ts')
+    const gl = document.querySelector('canvas').getContext('webgl2', { alpha: false, antialias: true, stencil: true })
+    const renderer = createRenderer(gl)
+    const f = Object.assign(initialFlight(), { time: 60, rooms: cottageRooms() })
+    const { lot } = mainStreet.bakery
+    const door = walkAt(lot)(0).floor.doors.find(d => d.outside && d.y > 0)
+    const dir = worldVector(lot, 0, 1)
+    const rotation = Math.atan2(dir.x, dir.y) - .17
+    const place = worldPoint(lot, door.x + 2.78, door.y + 1.79)
+    Object.assign(f.pilot, place, { z: lot.z, mode: 'walking', focus: 1, yaw: -Math.PI / 2 - rotation })
+    stand(f.pilot)
+    for (let i = 0; i < 30; i++) f.rooms.update(f, 1 / 60)
+    const v = eyeView(f, { rotation, tilt: .15, blend: 1 }, 1280, 720)
+    function sample() {
+      renderer.draw(f, v)
+      const pixels = new Uint8Array(640 * 360 * 4)
+      gl.readPixels(0, 0, 640, 360, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+      return pixels
+    }
+    sample()
+    const working = sample()
+    f.staff = f.staff.filter(a => a.trip?.inside !== lot)
+    const empty = sample()
+    let changed = 0, outside = 0
+    for (let i = 0; i < empty.length; i += 4) {
+      if (Math.abs(working[i + 1] - empty[i + 1]) < 18) continue
+      const x = (i / 4) % 640, y = Math.floor(i / 2560)
+      if (x > 160 && x < 365 && y > 162 && y < 308) changed++
+      else outside++
+    }
+    renderer.dispose()
+    return { open: f.rooms.openings.has(lot), changed, outside, error: gl.getError() }
+  })
+  expect(result.open).toBe(false)
+  expect(result.changed).toBeGreaterThan(50)
+  expect(result.outside).toBeLessThan(12)
+  expect(result.error).toBe(0)
+})
+
+test('fading the hotel leaves the hardware store and its worker visible across the road', async ({ page }) => {
+  await page.route('**/main-street', route =>
+    route.fulfill({ contentType: 'text/html', body: '<canvas width="960" height="540"></canvas>' }),
+  )
+  await page.goto('/main-street')
+  const result = await page.evaluate(async () => {
+    const { createRenderer } = await import('/src/games/chopperValley/renderer.ts')
+    const { initialFlight } = await import('/src/games/chopperValley/flight.ts')
+    const { stand } = await import('/src/games/chopperValley/footwork.ts')
+    const { framing } = await import('/src/games/chopperValley/view.ts')
+    const { mainStreet } = await import('/src/games/chopperValley/district.ts')
+    const gl = document.querySelector('canvas').getContext('webgl2', { alpha: false, antialias: true, stencil: true })
+    const renderer = createRenderer(gl)
+    const f = initialFlight()
+    Object.assign(f.pilot, { x: 332, y: 124, z: 0, yaw: -Math.PI / 2, mode: 'walking', focus: 1 })
+    stand(f.pilot)
+    const v = framing(f, 0, 1920, 1080, false, false, 0)
+    const staff = f.staff.find(a => a.trip?.inside === mainStreet.hardware.lot)
+    const head = v.project(staff.x, staff.y, staff.z + 1.4)
+    function sample() {
+      renderer.draw(f, v)
+      const pixels = new Uint8Array(40 * 40 * 4)
+      gl.readPixels(head.x / 2 - 20, 540 - head.y / 2 - 20, 40, 40, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+      return pixels
+    }
+    for (let i = 0; i < 7; i++) {
+      f.time = 59.3 + i / 10
+      sample()
+      // Let the depth query from the previous frame reach the renderer.
+      await new Promise(resolve => requestAnimationFrame(resolve))
+    }
+    f.time = 60
+    const working = sample()
+    f.staff = f.staff.filter(a => a !== staff)
+    const empty = sample()
+    let change = 0
+    for (let i = 0; i < empty.length; i += 4) {
+      if (Math.abs(working[i] - empty[i]) + Math.abs(working[i + 1] - empty[i + 1]) > 25) change++
+    }
+    renderer.dispose()
+    return { change, error: gl.getError() }
+  })
+  expect(result.error).toBe(0)
+  expect(result.change).toBeGreaterThan(15)
+})
+
+test('holding Look inside the bakery keeps the street beyond the panes and the ceiling overhead', async ({ page }) => {
+  await page.route('**/inside-shop', route =>
+    route.fulfill({ contentType: 'text/html', body: '<canvas width="640" height="360"></canvas>' }),
+  )
+  await page.goto('/inside-shop')
+  const result = await page.evaluate(async () => {
+    const { createRenderer } = await import('/src/games/chopperValley/renderer.ts')
+    const { initialFlight } = await import('/src/games/chopperValley/flight.ts')
+    const { stand } = await import('/src/games/chopperValley/footwork.ts')
+    const { eyeView } = await import('/src/games/chopperValley/view.ts')
+    const { mainStreet } = await import('/src/games/chopperValley/district.ts')
+    const { cottageRooms } = await import('/src/games/chopperValley/lakeBuildings.ts')
+    const { worldPoint } = await import('/src/games/chopperValley/buildings/axes.ts')
+    const { walkAt } = await import('/src/games/chopperValley/buildings/walking.ts')
+    const gl = document.querySelector('canvas').getContext('webgl2', { alpha: false, antialias: true, stencil: true })
+    const renderer = createRenderer(gl)
+    const f = initialFlight()
+    f.rooms = cottageRooms()
+    const { lot } = mainStreet.bakery
+    const { entry } = walkAt(lot)(0).floor
+    Object.assign(f.pilot, worldPoint(lot, entry.x, entry.y - 2.47), { z: lot.z + .075, mode: 'walking', focus: 1 })
+    stand(f.pilot)
+    f.rooms.resume(f, 0)
+    function sample(tilt) {
+      const v = eyeView(f, { rotation: Math.PI - lot.turn, tilt, blend: 1 }, 1280, 720)
+      renderer.draw(f, v)
+      const pixels = new Uint8Array(640 * 360 * 4)
+      gl.readPixels(0, 0, 640, 360, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+      return pixels
+    }
+    sample(.08)
+    const empty = sample(.08)
+    Object.assign(f.truck, worldPoint(lot, entry.x, entry.y + 2.5), { z: lot.z, c: 1, s: 0 })
+    const parked = sample(.08)
+    const ceiling = sample(-1.4)
+    let street = 0, roof = 0
+    for (let i = 0; i < parked.length; i += 4) {
+      if (Math.abs(parked[i + 1] - empty[i + 1]) > 24) street++
+      if (ceiling[i] > 90 && ceiling[i] > ceiling[i + 2]) roof++
+    }
+    renderer.dispose()
+    return { inside: f.rooms.showing?.lot === lot, street, roof, error: gl.getError() }
+  })
+  expect(result.inside).toBe(true)
+  expect(result.street).toBeGreaterThan(1500)
+  expect(result.roof).toBeGreaterThan(640 * 360 * .75)
+  expect(result.error).toBe(0)
+})
+
+test('the jetty sees the reflected helicopter below its shadow', async ({ page }) => {
+  await page.route('**/jetty', route =>
+    route.fulfill({ contentType: 'text/html', body: '<canvas width="960" height="540"></canvas>' }),
+  )
+  await page.goto('/jetty')
+  const changed = await page.evaluate(async () => {
+    const { createRenderer } = await import('/src/games/chopperValley/renderer.ts')
+    const { initialFlight } = await import('/src/games/chopperValley/flight.ts')
+    const { stand } = await import('/src/games/chopperValley/footwork.ts')
+    const { eyeView } = await import('/src/games/chopperValley/view.ts')
+    const gl = document.querySelector('canvas').getContext('webgl2', { alpha: false, antialias: true, stencil: true })
+    const renderer = createRenderer(gl)
+    const f = initialFlight()
+    Object.assign(f.pilot, { x: 1.28, y: -18.96, z: .18, yaw: -Math.PI / 2, mode: 'walking', focus: 1 })
+    stand(f.pilot)
+    const v = eyeView(f, { rotation: 0, tilt: .174, blend: 1 }, 960, 540)
+    Object.assign(f, { x: 1.28, y: -32, z: .68, yaw: .83, grounded: false, rpm: 0, time: 60 })
+    // Reflect the cowling across the river at -1 m. This patch of
+    // water is between us and the rotor shadow, clear of its blades.
+    const { x, y } = v.project(f.x, f.y, -2 - (f.z + 1.5))
+    function sample(reduced) {
+      renderer.draw(f, v, 0, reduced)
+      const pixels = new Uint8Array(108 * 44 * 4)
+      gl.readPixels(Math.round(x) - 33, 540 - Math.round(y) - 22, 108, 44, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+      return pixels
+    }
+    const below = sample(false)
+    f.x = 180
+    const sky = sample(false)
+    const plain = sample(true)
+    f.x = 1.28
+    const simple = sample(true)
+    const warmer = (a, b) => {
+      let n = 0
+      for (let i = 0; i < a.length; i += 4) {
+        if (a[i] - b[i] > 12 && a[i + 2] - b[i + 2] < -12) n++
+      }
+      return n
+    }
+    renderer.dispose()
+    return [warmer(below, sky), warmer(simple, plain), gl.getError()]
+  })
+  expect(changed[0]).toBeGreaterThan(200)
+  expect(changed[1]).toBe(0)
+  expect(changed[2]).toBe(0)
 })

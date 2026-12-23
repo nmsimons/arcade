@@ -87,7 +87,8 @@ async function checkViews(page, positions, wide) {
           Math.abs(((i / 4) % width) - center.x) < v.zoom &&
           Math.abs(height - Math.floor(i / 4 / width) - center.y) < v.zoom * 1.7 &&
           r > 86 &&
-          r > 1.75 * g &&
+          // The sunlit red siding is less saturated than the cab.
+          r > 2 * g &&
           r > 1.6 * b
         )
           paint++

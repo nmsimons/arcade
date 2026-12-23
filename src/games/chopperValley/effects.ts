@@ -1,4 +1,5 @@
-import type { Mesh } from './geometry.ts'
+import type { LiveMesh, Mesh } from './geometry.ts'
+import { powder } from './snow.ts'
 import { clamp, type Flight, type Point } from './flight.ts'
 import { dam, creekDepth, ground } from './valley.ts'
 import { flues } from './district.ts'
@@ -88,7 +89,7 @@ export function debris(m: Mesh, f: Flight) {
 
 // Draw last with depth testing but no depth writes. The wind moves the
 // mill exhaust, while downwash lifts dust or spray off the local surface.
-export function atmosphere(m: Mesh, f: Flight, v: View, wind: number) {
+export function atmosphere(m: LiveMesh, f: Flight, v: View, wind: number) {
   if (!f.region && Math.abs(f.x - dam.x) < v.radius + 20 && Math.abs(f.y - dam.y) < v.radius + 20) {
     for (let i = 0; i < 28; i++) {
       const k = (f.time * 0.71 + i * 0.618) % 1
@@ -120,6 +121,7 @@ export function atmosphere(m: Mesh, f: Flight, v: View, wind: number) {
       )
     }
   }
+  m.drawFootprints(f, v)
   drawTracks(m, f, v)
   for (const mark of f.truck.tracks.puffs) {
     const age = (f.time - mark.start) / (mark.smoke ? 1.12 : 0.78)
@@ -157,7 +159,8 @@ export function atmosphere(m: Mesh, f: Flight, v: View, wind: number) {
   }
   const floor = (f.region?.ground ?? ground)(f.x, f.y)
   const wash = (1 - clamp((f.z - floor) / 10, 0, 1)) * f.rpm * f.lever
-  if (wash > 0.06 && !f.grounded) {
+  const snow = !f.region && floor > 103
+  if (wash > 0.06 && (snow || !f.grounded)) {
     for (let i = 0; i < 26; i++) {
       const k = (f.time * 0.9 + i * 0.618) % 1,
         a = i * 2.4 + 0.32 * k,
@@ -166,6 +169,15 @@ export function atmosphere(m: Mesh, f: Flight, v: View, wind: number) {
         y = f.y + Math.sin(a) * r - f.vy * k * 0.25
       const z = (f.region?.ground ?? ground)(x, y)
       const level = waterLevel(x, f.region)
+      if (snow) {
+        // A thin white sheet sweeps out just above the surface. Keep the
+        // centre clear for the aircraft shadow all the way to touchdown.
+        const lift = Math.sin(k * Math.PI)
+        const depth = powder(x, y, z) * clamp(1.6 - Math.abs(z - floor), 0, 1)
+        puff(m, v, x + wind * k * .45, y, z + .11 + lift * (.22 + .17 * Math.cos(i)),
+          .23 + k * 1.13, 0xe2f4ff, .84 * depth * wash * lift)
+        continue
+      }
       if (Math.abs(z - floor) > 1.1 || z > Math.max(0, level)) continue
       const spray = f.region || level > 0 ? z <= level + 0.01 : creekDepth(x, y) > 0.9
       puff(

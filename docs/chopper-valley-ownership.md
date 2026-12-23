@@ -81,7 +81,7 @@ Run `node scripts/review-blackwood-summer.mjs --fly --seeds=32`. The [summer sim
 | --- | ---: | --- | ---: |
 | Regular work, declining optional radio outings | 32 | Days 85–89, median 87 | 32 |
 | Regular work and a $72 rack every sixth date that has duty | 32 | Days 84–87, median 85 | 32 |
-| Same, 10% more fuel and time with recurring fines and damage | 5 | Days 89–90 for five pilots. Across all 32 the median outstanding was $156.84 and the largest balance $749.23. | 32 |
+| Same, 10% more fuel and engine time, one road landing and one hard landing every 12 days | 2 | Both paid on day 90. Across all 32 the median outstanding was $283.97 and the largest balance $886.21. | 32 |
 | Essential work only | 0 | $5,247.17–$5,731.11 outstanding | 0 |
 
 The stressed pilots who fall short can still pay by choosing **Pay off**. The essential-only case ends with $3,567.61–$3,930.26 in cash. The gap is real even after savings. Early payoff stops further work credits. Continue to test where new pilots actually land between these cases, including fuel spent searching or practising.
@@ -102,18 +102,18 @@ Include the proposed [holiday prices](chopper-valley-daylight.md#what-tourists-b
 | --- | ---: | ---: | ---: |
 | Regular, steady | Paid day 83 | **Paid day 81** | Paid day 88 |
 | Regular, quick | Paid day 69 | Paid day 68 | Paid day 71 |
-| Essential, steady | Can pay $3,023.99 at close | Can pay $2,483.99 at close | Can pay $3,365.81 at close |
+| Essential, steady | Can pay $3,023.99 at close | Can pay $2,483.99 at close | Can pay $3,380.55 at close |
 | All, steady | Paid day 76 | Paid day 75 | Paid day 80 |
-| All, quick | Paid day 64 | Paid day 63 | Paid day 65 |
-| Regular, slow with repeated incidents | Short $1,558.24 | Short $478.24 | Short $4,374.30 |
+| All, quick | Paid day 64 | Paid day 63 | Paid day 66 |
+| Regular, slow with repeated incidents | Short $1,558.24 | Short $478.24 | Short $4,614.30 |
 
-“Can pay” means there is enough spare cash to finish buying the aircraft while retaining $420. “Short” is the gap after using that spare cash. The extra-cost case adds 10% to fuel and engine service, a $35 noise fine and lost bonus on day 2, and a $20 hard landing on day 7 of each rotation. The slow case already incurs repeated damage and town fines. Those assumptions describe waste and mistakes, never time spent carefully walking a patient home.
+“Can pay” means there is enough spare cash to finish buying the aircraft while retaining $420. “Short” is the gap after using that spare cash. The extra-cost case adds 10% to fuel and engine service, a $65 road landing fine and lost bonus on day 2, and a $20 hard landing on day 7 of each rotation. The slow case already incurs repeated damage and town fines. Those assumptions describe waste and mistakes, never time spent carefully walking a patient home.
 
 **Why $18,000?** The original $3,000 clears from work credits alone in 40 days. $15,000 clears on day 68 on the steady regular schedule with occasional stacking. At $20,000, the same pilot reaches the last report with $17.93 still due. At $22,000 that becomes $2,017.93. $18,000 keeps a margin for learning while rewarding good routes. At today's prices, a steady regular pilot doing no mill work needs an $846.93 final payment. With the holiday premium, the same pilot pays off a week early.
 
 Keep the payment choices meaningful. On the benchmark with occasional stacking the pilot can put all available surplus toward the chopper and finish on day 50, choose half and finish on day 81, keep pace with a cumulative $200 per day including shares and finish on day 90, or save cash for the final $11,250. An early payer gives up some future work credits in return for certainty. Show this tradeoff on the report. Never charge more than the remaining balance. Settle operating debt first. Keep fuel provision in the preview and charge fuel once, at the pump.
 
-**Does the starting day matter?** Starting the same steady regular budget at each of the 12 points in the rotation gave payoff on days 80–82 with occasional mill work, or 86–88 with extra costs. This tests how the last six days fall. It cannot predict how a newly generated summer will play.
+**Does the starting day matter?** Starting the same steady regular budget at each of the 12 points in the rotation gave payoff on days 80–82 with occasional mill work, or 87–88 with extra costs. This tests how the last six days fall. It cannot predict how a newly generated summer will play.
 
 At payoff, Kit hands over the registration and Bo puts the pilot's name on the hangar board. Keep the moment in the logbook and mark the helicopter as owned on future reports. Running costs remain. Flight handling, payload, qualifications and rescue access stay the same. Keep the rest of the season's stories and the [last evening](chopper-valley-season.md#evening-90).
 

@@ -33,13 +33,13 @@ test('every household reacts to a sustained low pass over its own home, includin
     assert.equal(sentiment(f, a), 'grumpy', id)
     a.injury = { kind: 'arm', side: 1 }
     assert.equal(sentiment(f, a), 'anxious', id)
-    assert.ok(f.day.record.counts.noise <= 1)
+    assert.equal(f.day.record.total, 0)
     const bystander = person(f, x > -500 ? 'ken' : 'bo')
     assert.equal(sentiment(f, bystander), 'happy')
   }
 })
 
-test('an emergency and a brief pass do not become a complaint when another household was already upset', () => {
+test('an emergency and a brief pass leave the next household undisturbed', () => {
   const f = morning()
   const fly = (id, n) => {
     const { x, y, z } = person(f, id).profile.home.lot
@@ -54,7 +54,21 @@ test('an emergency and a brief pass do not become a complaint when another house
   fly('joy', 3)
   assert.equal(sentiment(f, person(f, 'ken')), 'grumpy')
   assert.equal(sentiment(f, person(f, 'joy')), 'happy')
-  assert.equal(f.day.record.counts.noise, 1)
+  assert.equal(f.day.record.total, 0)
+})
+
+test('a night pass can still upset a resident at a height that is quiet by day, without a fine', () => {
+  const f = morning()
+  const ken = person(f, 'ken')
+  const { x, y, z } = ken.profile.home.lot
+  Object.assign(f, { x, y, z: z + 32, grounded: false, time: 100 })
+  for (let i = 0; i < 60; i++) checkFlying(f, false)
+  assert.equal(sentiment(f, ken), 'happy')
+  f.day.dusk = 0
+  for (let i = 0; i < 60; i++) checkFlying(f, false)
+  assert.equal(sentiment(f, ken), 'grumpy')
+  assert.equal(f.day.record.total, 0)
+  assert.equal(f.day.record.advisory, '')
 })
 
 test('a rough arrival affects everyone in the aircraft, never someone left at base', () => {

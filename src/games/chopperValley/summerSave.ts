@@ -6,7 +6,7 @@ import { consignments, kinds, places } from './story/schema.ts'
 import { people } from './residents.ts'
 import { seasonLength, tabLimit, validSeason, type Summer } from './season.ts'
 import type { Day } from './daybook.ts'
-import type { Mill } from './lumber.ts'
+import { rackX, rackY, sling, support, type Mill } from './lumber.ts'
 
 const count = (n: number, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(n) && n >= 0 && n <= max
 
@@ -38,12 +38,20 @@ export function validSummerPlan(s: Summer) {
 }
 
 function validMill(m: Mill) {
-  return ['empty', 'hook', 'rig', 'clear', 'hoist', 'loaded', 'lower', 'strap', 'raise', 'done'].includes(m.stage) &&
+  const point = (p: { x: number; y: number }) => p && Number.isFinite(p.x) && Number.isFinite(p.y)
+  return ['empty', 'hook', 'miss', 'rig', 'clear', 'hoist', 'loaded', 'lower', 'strap', 'raise', 'done'].includes(m.stage) &&
     count(m.placed, 3) && (m.placed < 3 || m.stage === 'raise' || m.stage === 'done') &&
     (m.lastPlacement === undefined || count(m.lastPlacement, 100)) &&
     Array.isArray(m.pattern) && m.pattern.length === 3 && m.pattern.every(b => b === 1 || b === -1) &&
     [m.x, m.y, m.z, m.vx, m.vy, m.swingX, m.swingY, m.dx, m.dy, m.elapsed, m.stride, m.tying,
-      m.precision, m.helperX, m.helperY, m.helperYaw, m.until].every(Number.isFinite)
+      m.precision, m.helperX, m.helperY, m.helperYaw, m.until].every(Number.isFinite) &&
+    (m.seats === undefined || (Array.isArray(m.seats) && m.seats.length === m.placed &&
+      m.seats.every((p, i) => point(p) && Math.abs(p.x - rackX) <= .48 && Math.abs(p.y - m.pattern[i] * rackY) <= .36))) &&
+    (m.waiting === undefined || (!!m.seats && count(m.waiting, 2) && m.waiting > 0 &&
+      (m.waiting === m.placed + 1 || (m.stage === 'raise' && !m.rest && m.waiting === m.placed)))) &&
+    (m.rest === undefined || (m.placed < 3 && ['empty', 'hook', 'miss', 'raise'].includes(m.stage) &&
+      point(m.rest) && !!support(m, m.rest))) &&
+    (m.stage !== 'strap' || !m.seats || !!support(m, sling(m)))
 }
 
 export function validShift(day: Day) {

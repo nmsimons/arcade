@@ -441,7 +441,7 @@ export function drawGear(
     | 'turn'
     | 'lift'
   > & { grade?: number; gear?: number; signal?: number; slipTravel?: number; axleWarp?: number },
-  zoom = Infinity,
+  pixelsPerMetre = Infinity,
   time = 0,
 ) {
   const body = m.transform
@@ -463,7 +463,9 @@ export function drawGear(
     const suspension = car.axleWarp === undefined ? 0 : (x * y < 0 ? car.axleWarp : -car.axleWarp) - .015
     // Small contact patches tie the tyre to the deck even under a
     // pitched body. They share the existing soft particle material.
-    if (zoom * r >= 8) {
+    const radius = pixelsPerMetre * r
+    const contactShade = .54 * Math.min(1, (radius - 3) / 4)
+    if (contactShade > 0) {
       for (const [u, v] of contact) {
         const a = x + u * 0.45,
           b = y + v * 0.25
@@ -472,7 +474,7 @@ export function drawGear(
           car.y + s * a + c * b,
           car.z + car.lift + a * slope + b * (car.grade ?? 0) + suspension + 0.012,
           0x241d1a,
-          13.54 + (u + 1) * 8 + (v + 1) * 16,
+          13 + contactShade + (u + 1) * 8 + (v + 1) * 16,
         )
       }
     }
@@ -490,7 +492,7 @@ export function drawGear(
       const dy = y + b * forward + a * t
       return road.place([dx, dy, r + suspension + h * u - l * v])
     }
-    m.stamp(zoom * r < 8 ? wheel.distant : wheel.mesh)
+    m.stamp(radius < 2 ? wheel.distant : wheel.mesh)
   }
   m.transform = body
 }

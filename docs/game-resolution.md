@@ -36,6 +36,12 @@ use a single 2048 × 2048 landscape map for the rest of the flight. A restart
 restores the highest supported quality. Keep the light anchored to the active
 shadow grid when the resolution changes.
 
+The [landscape shadow atlas](../src/games/chopperValley/shadowAtlas.ts) uses
+one quadrant each for radii of 16, 48, 144 and 432 metres. Keep these scales
+fixed through zooms and climbs. Snap each centre to its own texel grid and
+blend the overlapping edges. Check the skid shadow in a low hover and the
+forest in a shallow banking turn at both map sizes.
+
 ## Implement a world canvas
 
 1. Measure the visible viewport in CSS pixels. Pass its dimensions, the current

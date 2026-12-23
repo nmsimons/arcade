@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { paneGlass } from '../src/games/chopperValley/finishes.ts'
 import assert from 'node:assert/strict'
 import { Mesh } from '../src/games/chopperValley/geometry.ts'
 import { lots } from '../src/games/chopperValley/lakeBuildings.ts'
@@ -297,7 +298,7 @@ test('light reaches the kitchen wing and both flats without lighting the shops b
     const [from, to] = m.facades.get(lot)
     let lit = 0
     for (let k = from * 5; k < to * 5; k += 5) {
-      if (!(m.data[k + 4] > 8 && m.data[k + 4] < 9)) continue
+      if (!(m.data[k + 4] > paneGlass && m.data[k + 4] < paneGlass + 1)) continue
       assert.ok(m.data[k + 2] - lot.z > shop.h / 2, shop.name)
       lit++
     }

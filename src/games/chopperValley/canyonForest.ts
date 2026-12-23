@@ -1,6 +1,6 @@
 import { channel, crags, east, landing, mouth, riverLevel, tracks, width } from './canyon.ts'
 import { footbridge } from './footbridge.ts'
-import { boundary, terrainHeight } from './relief.ts'
+import { boundary, terrainHeight, treeLine } from './relief.ts'
 
 type Tree = { x: number; y: number; h: number; z: number; kind: number }
 const edges = tracks.flatMap(path=>path.slice(1).map(([u,v],i)=>{
@@ -37,7 +37,7 @@ export function canyonForest(trees: Tree[], occupied: Set<number>, rand:()=>numb
       const key = Math.floor(x/3)*1024+Math.floor(y/3)
       if(occupied.has(key))continue
       const z = terrainHeight(x,y)
-      if(z>82 || z<riverLevel(x)+1.35 || nearClearing(x,y))continue
+      if(z>treeLine || z<riverLevel(x)+1.35 || nearClearing(x,y))continue
       if(x < 1320 && Math.abs(y-channel(x)) < width(x)+2)continue
       const glade = Math.sin(.106*x+.037*y)+.59*Math.cos(y*.16-x*.047)+.63*Math.sin(.23*(x-y))
       if(z<25 && glade<-.18)continue

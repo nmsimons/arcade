@@ -44,6 +44,11 @@ export function flightCamera() {
 const presetPitch = (steep: boolean) => ((steep ? 45 : 35) * Math.PI) / 180
 // Lowest flight and walking view, also the fixed pickup elevation.
 const lowPitch = Math.PI / 36
+const walkingDrop = (steep: boolean) => (steep ? 9 : 18) * Math.PI / 180
+// Preserve both ends of the orbit when lowering its resting angle.
+// Tilt is stored in the original range so changing lenses retains the pose.
+const tiltScale = (tilt: number, base: number, drop: number) =>
+  1 + drop / (tilt < 0 ? lowPitch - base : .5)
 // Blackwood's terrain is resident. Keep the opposite rim in sight even
 // from the canyon summit. Kestrel Field generates tiles, so grow its horizon
 // with elevation instead of loading distant slopes at street level.
@@ -173,6 +178,7 @@ export function groundFollow() {
   let elapsed = 0
   let groundTarget = 0
   let dropping: ReturnType<typeof dampedValue> | undefined
+  let room: ReturnType<typeof dampedValue>[] | undefined
   let running: ReturnType<typeof dampedValue> | undefined
   let recent = 0
   let bearing = NaN, orbitFloor = 0
@@ -180,7 +186,7 @@ export function groundFollow() {
     if (!surfaceSpring || time < last) {
       surfaceSpring = dampedValue(surface, 9)
       groundTarget = surface
-      dropping = running = undefined
+      dropping = running = room = undefined
       bearing = NaN
       orbitFloor = 0
     }
@@ -194,6 +200,13 @@ export function groundFollow() {
     groundTarget =
       delay > 0.02 ? surface + Math.min(0, groundTarget - surface) * Math.exp(-elapsed / delay) : surface
     return surfaceSpring(groundTarget, elapsed / timeScale)
+  }
+  // Roof reveals run faster than the camera can comfortably pull back
+  // from shoulder height. A reversal at the threshold carries its speed.
+  follow.room = (target: number, axis = 0) => {
+    room ??= []
+    const spring = room[axis] ??= dampedValue(target, axis ? 6 : 5)
+    return spring(target, elapsed)
   }
   // Ride through the braking plant of a reversal. Slow back to the
   // close camera on a real stop or when the pilot starts to climb.
@@ -288,7 +301,16 @@ export function framing(
     (pilot.travel.mode === 'ground' || pilot.travel.mode === 'air' || pilot.travel.mode === 'vault')
   const run = onFoot ? ease((pilot.speed - 3.6) / 6.65) : 0
   const sprint = walking * (1 - overhead) * (followGround ? followGround.run(run, !!pilot.turn) : run)
-  const level = clamp(base + tilt - 0.185 * sprint, 0.36 + (lowPitch - 0.36) * walking, 1.23)
+  // A short lens puts the eye just behind the pilot, with enough floor
+  // left below the boots to judge a landing. Keep the wide overview and
+  // let the room, canopy and vehicle take over on their existing blends.
+  const reveal = f.rooms?.focus ?? 0
+  const room = followGround ? followGround.room(reveal) : reveal
+  const canopy = ease(pilot.travel.canopyView)
+  const stride = wide ? 0 : walking * (1 - room) * (1 - canopy) * (1 - overhead)
+  const drop = walkingDrop(steep) * stride
+  const level = clamp(base - drop + tilt * tiltScale(tilt, base, drop) -
+    (.185 - .11 * stride) * sprint, .36 + (lowPitch - .36) * walking, 1.23)
   const resting = tiltedPitch(pilot.mode === 'seated' ? look?.elevation ?? level : level, look?.tilt ?? 0)
   // A lower angle shows more of the route at the same scale. Keep the
   // aircraft readable and let altitude widen the view independently.
@@ -303,17 +325,15 @@ export function framing(
   // Keep a little pullback at speed and when looking past queued traffic.
   const roadScale = 1 + driving * (0.014 * Math.max(f.truck.pace, 9 * f.truck.queue) - 0.12)
   // Pull out as the parachute fills, then ease back to walking scale.
-  const canopy = ease(f.pilot.travel.canopyView)
   const alarm = f.day?.shift?.alarm
   const atBed = alarm ? 1 - ease((f.time - alarm.time - 2.4) / 3.7) : 0
   const push = eye ? 1 + 0.62 * ease(eye.blend * 2) : 1 + .92 * atBed
   const close = look?.close ?? 0
   const zoom =
     (1 + close * 1.17) * (passenger ? 4.9 ** passenger : 1) * push *
-    ((1 + focus * (0.94 - 0.52 * canopy)) / (roadScale + 0.083 * sprint)) *
+    ((1 + focus * (0.94 - 0.52 * canopy) + .81 * stride) / (roadScale + 0.083 * sprint)) *
     (speedScale ** -5 + altitudeScale ** -5) ** -0.2
-  const lens = inverseFocal({ zoom, h, overhead, driving })
-  const room = f.rooms?.focus ?? 0
+  const lens = inverseFocal({ zoom, h, overhead, driving, onFoot: stride })
   const outsidePitch = resting + overhead * (Math.PI / 2 - resting) + room * Math.min(0.32, 1.26 - resting)
   const requested = outsidePitch * (1 - cab) + lowPitch * cab
   // At steep angles leave room for two seconds of low cruise ahead.
@@ -337,8 +357,13 @@ export function framing(
   const roomX = home ? home.x - f.pilot.x : 0
   const roomY = home ? home.y - f.pilot.y : 0
   const bias = inset * Math.min(.86, .19 * Math.min(w,h) / (zoom * Math.max(1,Math.hypot(roomX,roomY))))
-  const centerX = subject.x + focus * (f.pilot.x - subject.x) - s * lead + roomX * bias
-  const centerY = subject.y + focus * (f.pilot.y - subject.y) - c * lead + roomY * bias
+  // Follow the offsets themselves. When the door falls out of range
+  // its centre goes away, while the camera still has a little travel.
+  const aimX = followGround ? followGround.room(roomX * bias, 1) : roomX * bias
+  const aimY = followGround ? followGround.room(roomY * bias, 2) : roomY * bias
+  const aimZ = followGround ? followGround.room(inset, 3) : inset
+  const centerX = subject.x + focus * (f.pilot.x - subject.x) - s * lead + aimX
+  const centerY = subject.y + focus * (f.pilot.y - subject.y) - c * lead + aimY
   // Let the pilot move within the frame on takeoff. Follow the fall
   // below the launch surface so long drops never leave the screen.
   const { travel, z } = f.pilot
@@ -357,9 +382,9 @@ export function framing(
   // Keep the cab below the lane ahead as the driving view widens.
   const centerZ =
     (f.z * 0.47 + baseZ * 0.53 + 1.5) * (1 - focus) +
-    (shoulder + 1 - 0.76 * travel.rise - .42 * inset) * focus +
+    (shoulder + 1 - 0.76 * travel.rise - .42 * aimZ) * focus +
     shallow * (0.53 * (f.z - baseZ) + ((0.055 + 0.05 * chase) * h) / zoom) +
-    ((driving * 0.125 - close * 0.092) * h) / zoom + 0.36 * passenger
+    ((driving * 0.125 + stride * .112 - close * 0.092) * h) / zoom + 0.36 * passenger
   const outside = pilot.mode === 'walking' && !driving && !f.rooms?.cut && !pilot.bed &&
     !(centerZ < 5 && underPortal(centerX, centerY))
   // A steady flight pitch is part of Follow. Moving the free-look
@@ -394,6 +419,7 @@ export function framing(
   return projection({
     firstPerson: false,
     driving,
+    onFoot: stride,
     shallow,
     skyBlend,
     transition: eye?.blend ?? 0,
@@ -454,28 +480,25 @@ export function aerialView(f: Flight, w: number, h: number, camera?: AerialCamer
   })
 }
 
-// Keep the far spreader and the operator's boots between the two panels.
-// Use the same limits for the camera and the controls on short screens.
+// Look down the cables far enough to judge depth without a reticle.
+// Frame both rail stops, the spotter and the pilot at the desk.
+const millPitch = 1.21
 export function millLayout(w: number, h: number) {
   const scale = Math.min(1.12, Math.max(.72, Math.min(w / 850, h / 580)))
-  const short = h <= 460
-  const row = short ? (h < 340 ? 54 : 59) : Math.max(74, h * .096)
-  const lineHeight = (short ? 29 : 34) * scale
-  const y = h - lineHeight - (short ? 7 : 12)
-  const top = row + 20 * scale + 5, bottom = y - lineHeight - 7
-  const zoom = Math.min(w / 17.55, Math.max(h * .3, bottom - top) / 10.65)
-  const offset = .84 + (h * .48 - (top + bottom) / 2) / (zoom * Math.sin(.96))
-  return { scale, row, lineHeight, y, zoom, offset }
+  const top = h < 460 ? 35 : 53, bottom = h - 46 * scale
+  const zoom = Math.min(w / 17.55, Math.max(h * .3, bottom - top) / 11.95)
+  const offset = .93 + (h * .48 - (top + bottom) / 2) / (zoom * Math.sin(millPitch))
+  return { scale, zoom, offset }
 }
 
 // Rise above the same floor the pilot walked across. Finish square with
-// the rails so that the plumb line and the painted bays share a scale.
+// the rails so that the levers and the trolley share an axis.
 export function millView(w: number, h: number, from?: View, progress = 1): View {
   const { zoom, offset } = millLayout(w, h)
   const t = from && !from.firstPerson ? 1 - ease(progress) : 0
   const blend = (to: number, start = to) => to + (start - to) * t
   const rotation = from ? Math.atan2(from.s, from.c) * t : 0
-  const pitch = blend(.96, from && Math.atan2(from.sin, from.cos))
+  const pitch = blend(millPitch, from && Math.atan2(from.sin, from.cos))
   const mill = riverside.sawmill
   return { ...projection({
     firstPerson: false, driving: 0, shallow: 0, skyBlend: 0, transition: 0,
@@ -487,7 +510,7 @@ export function millView(w: number, h: number, from?: View, progress = 1): View 
 }
 
 function projection(v: {
-  firstPerson: boolean; driving: number; shallow: number; skyBlend: number; transition: number; w: number; h: number; zoom: number; overhead: number
+  firstPerson: boolean; driving: number; onFoot?: number; shallow: number; skyBlend: number; transition: number; w: number; h: number; zoom: number; overhead: number
   clearance: number; centerX: number; centerY: number; centerZ: number
   radius: number; shadowRadius: number; sin: number; cos: number; rotation: number; c: number; s: number
 }) {
@@ -566,6 +589,7 @@ export function orbitPilot(
   dt: number,
   looking = false,
   steep = false,
+  wide = false,
 ) {
   const p = f.pilot
   // Keep the external orbit fixed. The same short push and blink runs
@@ -593,7 +617,12 @@ export function orbitPilot(
   if (driving) camera.lift = 0
   else {
     camera.lift += (input.tilt * 0.94 - camera.lift) * damping
-    camera.tilt = clamp(camera.tilt + camera.lift * dt, lowPitch - presetPitch(steep), 0.5)
+    // Integrate in displayed radians, including when the stick crosses
+    // the resting pitch. A shorter upward arc must not slow the return.
+    const base = presetPitch(steep)
+    const drop = wide || f.rooms?.cut ? 0 : walkingDrop(steep) * p.focus * (1 - ease(p.travel.canopyView))
+    const next = camera.tilt * tiltScale(camera.tilt, base, drop) + camera.lift * dt
+    camera.tilt = clamp(next / tiltScale(next, base, drop), lowPitch - base, .5)
   }
   const spin = camera.orbit * dt
   camera.rotation += spin

@@ -46,7 +46,7 @@ test('the main menu offers a saved day and current lesson without exposing devel
     await expect(dialog.getByRole('table')).toHaveAccessibleName('On foot controls')
     await expect(dialog.getByRole('button', { name: 'On foot', pressed: true })).toBeFocused()
     await expect(dialog.getByRole('row', { name: /Call Pepper out/ })).toBeVisible()
-    await expect(dialog.getByRole('row', { name: /Lift or stack logs/ })).toContainText('X / □')
+    await expect(dialog.getByRole('row', { name: /Lift or lower bundle/ })).toContainText('X / □')
     expect(await dialog.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThan(2)
     await dialog.getByRole('button', { name: 'Helicopter' }).click()
     await expect(dialog.getByRole('row', { name: /aerial camera/ })).toContainText('Space')

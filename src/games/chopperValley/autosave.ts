@@ -10,7 +10,8 @@ import { cargo, caseStop } from './dispatchBay.ts'
 import { checkIn, escortInside } from './admission.ts'
 import { bays, clinicCover, porch } from './valley.ts'
 import { clinicFront, forecourt, gardenGate, hospitalGarden, riverside } from './district.ts'
-import { worldPoint } from './buildings/axes.ts'
+import { local, worldPoint } from './buildings/axes.ts'
+import { walkAt } from './buildings/walking.ts'
 import { apronX, sawStop } from './lumber.ts'
 import { atControls } from './millStation.ts'
 import { stand } from './footwork.ts'
@@ -22,7 +23,7 @@ import { rehearseVisit } from './story/practice.ts'
 import { takeSeat } from './chairs.ts'
 import { routine } from './residents.ts'
 import { engine, tankLitres } from './engine.ts'
-import { activeCall, checkBoard, flightRecord, pending, updateRadio, type Booking, type Morning } from './daybook.ts'
+import { activeCall, checkBoard, fines, flightRecord, pending, updateRadio, type Booking, type Day, type Morning } from './daybook.ts'
 import { closeBooking, followExtra, inCharge, limited, onHold, practise, retireOrder, startAtMill, startOrder, type Order, type Practice } from './extraWork.ts'
 import { seasonLength, settleSummer, type Settlement } from './season.ts'
 import { validShift, validSummerPlan } from './summerSave.ts'
@@ -42,8 +43,9 @@ function stop({lot,...point}:Point){
 }
 function place({address,...point}:ReturnType<typeof stop>):Point{
   const lot=address && lots.find(l=>l.x===address[0] && l.y===address[1])
-  // The former feed-roller stop is inside the new north rack.
-  if (lot === riverside.sawmill.lot && Math.hypot(point.x - (lot.x + 2.6), point.y - (lot.y - 2.56)) < .01)
+  // Both earlier stops put Leon inside the north rack's clearance.
+  if (lot === riverside.sawmill.lot && [-2.56, -3.45].some(y =>
+    Math.hypot(point.x - (lot.x + sawStop.x), point.y - (lot.y + y)) < .01))
     Object.assign(point, worldPoint(lot, sawStop.x, sawStop.y))
   return {...point,lot}
 }
@@ -242,6 +244,17 @@ function migrateHospital(state: ReturnType<typeof snapshot>, survey: number) {
   if (state.grounded) moveAircraft(state, survey)
 }
 
+// A wider rack can move a whole aisle without changing the number of
+// corners. Check the saved footing and the walk to the next turn.
+function blockedAtMill(a: Person, j: Journey) {
+  const lot = riverside.sawmill.lot
+  if (j.path[j.next - 1]?.lot !== lot) return false
+  const room = walkAt(lot)(0)
+  const here = local(lot, a.x, a.y)
+  const next = j.path[j.next]
+  return !room.clear(here) || (!j.wait && next?.lot === lot && !room.direct(here, local(lot, next.x, next.y)))
+}
+
 // Moving a fixture can add or remove corners from a walk. An old index
 // can then point into the street while its owner is still upstairs.
 // A pause belongs to a task. In transit, use the nearest stretch of the
@@ -302,6 +315,25 @@ function resumeBooking(job: Booking) {
   return resumed
 }
 
+function restoreFlightRecord(day: Day) {
+  const record = day.record ??= flightRecord()
+  if (day.shift?.final || !('noise' in record.counts || 'night' in record.counts)) return
+  // Rebuild an open day's bill from its landings. Keep the last contact
+  // across a reload so a bouncing arrival still only incurs one fine.
+  const { town, road } = record.counts
+  day.record = {
+    counts: { town, road },
+    total: town * fines.town.cents + road * fines.road.cents,
+    homeTicks: record.homeTicks,
+    landingContact: record.landingContact,
+    advisory: record.advisory?.endsWith(' m above homes') ? '' : record.advisory ?? '',
+  }
+  if (/^(Noise|Night) complaint · Fine /.test(day.notice)) {
+    day.notice = ''
+    day.until = 0
+  }
+}
+
 function restore(state: ReturnType<typeof snapshot> & { daisy?: Flight['pepper'] }) {
   if ((state.survey ?? 1) < hospitalSetback) migrateHospital(state, state.survey ?? 1)
   const { survey = 1, level, parking, staff, rider, riders, carry, truck, pilot, daisy, ...body } = state
@@ -320,6 +352,7 @@ function restore(state: ReturnType<typeof snapshot> & { daisy?: Flight['pepper']
     body.day.jobs.some((j) => !order(j))
   )
     throw Error('Invalid shift')
+  restoreFlightRecord(body.day)
   body.day = { ...body.day, jobs: body.day.jobs.map(resumeBooking) }
   // A damaged, short-lived receipt should never cost a pilot the shift.
   const { slot, updates } = body.day
@@ -336,7 +369,6 @@ function restore(state: ReturnType<typeof snapshot> & { daisy?: Flight['pepper']
   if (dog) f.dog = Object.assign(dog, body.dog)
   if (pepper) f.pepper = Object.assign(pepper, body.pepper ?? daisy)
   if (f.ball) f.ball.strays ??= []
-  f.day.record ??= flightRecord()
   const line = f.cargo?.line
   if (line) line.at = Float64Array.from(Object.values(line.at))
   const legacy = typeof f.kit.freight === 'boolean'
@@ -403,7 +435,7 @@ function restore(state: ReturnType<typeof snapshot> & { daisy?: Flight['pepper']
       // JSON encodes an unbounded wait at the end of a route as null.
       a.trip.wait = trip.wait ?? Infinity
       a.trip.duration = trip.duration ?? Infinity
-      if (routeSize !== a.trip.path.length || a.trip.next > a.trip.path.length) rejoin(a, a.trip)
+      if (routeSize !== a.trip.path.length || a.trip.next > a.trip.path.length || blockedAtMill(a, a.trip)) rejoin(a, a.trip)
       // A finished route stops ticking. Place a settled occupant at
       // the current fixture even when an older floor plan moved it.
       const stop = a.trip.path.at(-1)
@@ -849,6 +881,7 @@ export function workingSession(store?: Store, opening = firstMorning) {
       const mode = f.pilot.mode
       const part = f.day.shift?.service?.stage
       const stack = f.day.shift?.orders.mill?.placed
+      const resting = f.day.shift?.orders.mill?.rest
       const operating = f.day.shift?.orders.mill?.operating
       const exposures = f.day.shift?.orders.prints.length
       stepDay(f, input, wind)
@@ -862,6 +895,7 @@ export function workingSession(store?: Store, opening = firstMorning) {
         input.releaseCargo ||
         part !== f.day.shift?.service?.stage ||
         stack !== f.day.shift?.orders.mill?.placed ||
+        resting !== f.day.shift?.orders.mill?.rest ||
         operating !== f.day.shift?.orders.mill?.operating ||
         exposures !== f.day.shift?.orders.prints.length ||
         radio !== f.day.transmission ||

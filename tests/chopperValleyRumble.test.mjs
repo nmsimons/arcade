@@ -3,6 +3,7 @@ import test from 'node:test'
 import { drive } from '../src/games/chopperValley/driving.ts'
 import { dt, initialFlight, neutral, step } from '../src/games/chopperValley/flight.ts'
 import { createRumble } from '../src/games/chopperValley/rumble.ts'
+import { openMill } from '../src/games/chopperValley/lumber.ts'
 import { trackTyres } from '../src/games/chopperValley/tyreTracks.ts'
 
 function feedback(f, level = 'Normal') {
@@ -20,6 +21,24 @@ function feedback(f, level = 'Normal') {
   update()
   return { pulses, resets, update, pad, rumble }
 }
+
+test('the crane gives one light latch click and one heavier timber contact, with no aiming buzz', () => {
+  const f = initialFlight(undefined, 0, true)
+  f.pilot.mode = 'walking'
+  const mill = f.practiceMill = openMill(1)
+  mill.operating = true
+  const { pulses, update } = feedback(f)
+  for (const stage of ['empty', 'hook', 'miss', 'empty', 'hook', 'rig', 'rig', 'hoist', 'loaded', 'lower',
+    'hoist', 'loaded', 'lower', 'strap', 'strap', 'raise', 'empty']) {
+    f.time += .16
+    mill.stage = stage
+    update()
+  }
+  assert.equal(pulses.length, 2)
+  assert.ok(pulses[0].weakMagnitude > pulses[0].strongMagnitude)
+  assert.ok(pulses[1].strongMagnitude > pulses[0].strongMagnitude)
+  assert.ok(pulses[1].duration > pulses[0].duration)
+})
 
 test('the turbine catching produces one pulse, with no continuous engine or hover vibration', () => {
   const f = initialFlight(undefined, 0, true)

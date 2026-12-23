@@ -132,10 +132,10 @@ function season(days, {
     const i = (n - 1) % days.length
     const day = days[i]
     const add = (day[premium] ?? 0) + (millEvery && n % millEvery === 0 ? mill : 0)
-    // Stress case adds a longer route and one noise complaint and one
-    // firm strike per rotation. A fine also forfeits any clean-day bonus.
+    // Stress case adds a longer route, a road landing and a hard landing
+    // per rotation. A fine also forfeits any clean-day bonus.
     const losses = stress ? Math.round((day.fuel + day.service) / 10) +
-      (i === 1 ? fines.noise.cents + day.extra : i === 6 ? repairCosts['Hard landing'] : 0) : 0
+      (i === 1 ? fines.road.cents + day.extra : i === 6 ? repairCosts['Hard landing'] : 0) : 0
     const net = day.net + add - losses
     total += net
     cash += net

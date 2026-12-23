@@ -7,6 +7,7 @@ import { buildings, type Lot } from './inventory.ts'
 import type { Floor, Portal } from './interiors.ts'
 import { interiorMesh, jambInset, sill } from './rooms.ts'
 import { drawPanel, partitions } from './privacy.ts'
+import { paneGlass, swingingGlass } from '../finishes.ts'
 import { indoorLight } from './windowLights.ts'
 
 export type Entrance = { from: number; to: number; pivot: Point; turn: number }
@@ -136,13 +137,19 @@ export function enterable(lot: Lot, floor: Floor, facade: Facade) {
       for (const poly of fragments) emit(mesh, poly, data[i + 3], data[i + 4])
       i += 15
     }
-    const room = interiorMesh(floor, false, true, heads)
+    const room = interiorMesh(floor, false, { heads })
     for (const leaf of partitions(floor)) drawPanel(room, leaf, false)
     const v = room.data
     const inside = (k: number): Point => [v[k], v[k + 1], v[k + 2] + sill]
     for (let i = 0; i < v.length; i += 15) {
       const tri = [inside(i), inside(i + 5), inside(i + 10)]
       for (const box of rooms) emit(mesh, clip(tri, box), v[i + 3], 8 + indoorLight)
+    }
+    // Looking in from a low doorstep can expose the back of the roof
+    // above the plaster. Close the ceiling of each occupied slab.
+    mesh.material = 8 + indoorLight
+    for (const {lo,hi} of rooms) {
+      mesh.sheet(lo[0],lo[1],hi[2]-.008,hi[0]-lo[0],hi[1]-lo[1],0xbfb49c)
     }
     // Return the lining over the thickness of the wall to the doorstop.
     mesh.material = 8
@@ -171,10 +178,10 @@ export function enterable(lot: Lot, floor: Floor, facade: Facade) {
     mesh.parts.push(part)
     canopies[side] = part
   }
-  return { mesh, leaves, canopies }
+  return { mesh, leaves, canopies, heads }
 }
 
-export function drawLeaves(m: LiveMesh, house: ReturnType<typeof enterable>, amounts: Map<number, number>, cut: boolean, floorZ: number) {
+export function drawLeaves(m: LiveMesh, house: ReturnType<typeof enterable>, amounts: Map<number, number>, cut: boolean, floorZ: number, inside = false) {
   for (const { data, index, turn, height, x, y, z } of house.leaves) {
     const phase = ease(amounts.get(index) ?? 0)
     const angle = turn * phase * Math.PI / 2
@@ -185,11 +192,16 @@ export function drawLeaves(m: LiveMesh, house: ReturnType<typeof enterable>, amo
     for (let i = 0; i < data.length; i += 15) {
       // The upper face of the panel caps the low cutaway. Glazing and
       // handles above the cut, or rolled behind the lintel, disappear.
-      if (i >= 30 && base + Math.min(data[i + 2], data[i + 7], data[i + 12]) >= cap) continue
+      if (base + height > cap && i >= 30 && base + Math.min(data[i + 2], data[i + 7], data[i + 12]) >= cap) continue
       for (let j = i; j < i + 15; j += 5) {
         const u = data[j], v = data[j + 1]
         const h = Math.min(cap, base + data[j + 2])
-        m.write(x + u * c - v * s, y + u * s + v * c, cut ? Math.max(floorZ, h) : h, data[j + 3], data[j + 4])
+        // Once the pane leaves the wall, the world behind it can be the
+        // pavement, a passer-by or the open room. Blend with that depth.
+        const kind = data[j + 4]
+        const glass = (inside || phase > 0) && Math.floor(kind) === paneGlass
+        m.write(x + u * c - v * s, y + u * s + v * c, cut ? Math.max(floorZ, h) : h,
+          data[j + 3], glass ? swingingGlass : kind)
       }
     }
   }

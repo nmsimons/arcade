@@ -1,6 +1,27 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { alignShadows, radii } from '../src/games/chopperValley/shadowAtlas.ts'
 import { shadowLimit, shadowMaps } from '../src/games/chopperValley/shadowMaps.ts'
+
+test('the four shadow grids stay fixed in the world at both resolutions', () => {
+  const a = new Float32Array(12), b = new Float32Array(12)
+  for (const size of [2048, 4096]) {
+    for (const [x, y] of [[0, 0], [-122.411, 635.123], [935.74, -34.514]]) {
+      alignShadows(a, x, y, size)
+      alignShadows(b, x + .036, y - .023, size)
+      assert.equal(radii.length, 4)
+      for (let i = 0; i < 4; i++) {
+        const texel = 4 * radii[i] / size
+        assert.equal(a[3 * i + 2], radii[i])
+        for (const [axis, value] of [x, y].entries()) {
+          const k = 3 * i + axis
+          assert.ok(Math.abs(a[k] - value) <= texel / 2)
+          assert.ok(Number.isInteger((b[k] - a[k]) / texel))
+        }
+      }
+    }
+  }
+})
 
 function device(limit = 8192, refuse = () => false) {
   const allocations = [], promotions = [], live = new Set()

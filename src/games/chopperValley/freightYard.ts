@@ -1,3 +1,4 @@
+import { plinth } from './finishes.ts'
 import { lettering } from './lettering.ts'
 import { dock, dockRamps, loadingDecks, heads, office, pallets, truckStand, signalY, tunnel, tunnelLight, warehouse } from './blackwood.ts'
 import type { Cell, Mesh } from './geometry.ts'
@@ -19,12 +20,13 @@ function portal(m: Mesh) {
   m.sheet(x - 21, 640, -0.14, 42, 31, 0x283135)
   // Close the underside of both banks as the arch leaves a wide view.
   const plane = y - 1.2
-  for (const side of [-1, 1]) {
-    for (let offset = 8; offset < 24; offset += 2) {
-      const a = x + side * offset, b = a + side * 2
+  // Meet every diagonal of the 8 m rock mesh. A straight chord here
+  // can poke through the hillside as a black triangle beside the arch.
+  for (const left of [x-24, x-16, x+8, x+16]) {
+    const split = left + (plane - 640)
+    for (const [a,b] of [[left,split],[split,left+8]])
       m.quad([a, plane, -0.14], [b, plane, -0.14],
         [b, plane, terrainHeight(b, plane)], [a, plane, terrainHeight(a, plane)], 0x293438)
-    }
   }
   // Close the cut between the graded approach and the two rock banks.
   m.material = 8
@@ -36,7 +38,9 @@ function portal(m: Mesh) {
   // Cast concrete wings, coping and the barrel vault share a spring line.
   for (const s of [-1, 1]) {
     const edge = x + (s < 0 ? -8 : 3)
+    m.material = plinth
     m.box(edge, y, 0, 5, end - y, roof - 0.04, 0x888e85)
+    m.material = 8
     m.box(x + s * 6.9 - 0.52, y - 0.42, 0, 1.04, 0.55, 8.7, 0xa8aea2)
     for (let i = 0; i < 5; i++) {
       const a = x + s * 3.23,
@@ -53,7 +57,9 @@ function portal(m: Mesh) {
     }
     m.box(x + s * 2.97 - 0.04, y + 0.03, 0, 0.08, end - y, 3.62, 0x414747)
     m.box(x + s * 2.86 - 0.09, y + 0.06, 0, 0.18, end - y, 0.29, 0x898781)
+    m.box(x + s * 2.9 - .045, y+.06, .69, .09, end-y, .124, 0xb9a77a)
     for (let i = 1; i < end - y; i += 4) {
+      m.box(x + s * 2.87 - .085, y + i - .08, 3.29, .17, 1.66, .245, 0x393b38)
       m.material = 28
       m.box(x + s * 2.82 - 0.055, y + i, 3.35, 0.11, 1.5, 0.12, 0xffcb66)
       m.material = 8
@@ -81,6 +87,13 @@ function portal(m: Mesh) {
   m.box(x - 8.2, y - 0.5, 8.68, 16.4, 1.05, 0.32, 0xc6c6b8)
   m.box(x - 5.3, y - 0.19, 7.29, 10.6, 0.2, 1.21, fir)
   lettering(m, 'BLACKWOOD TUNNEL', x, y - 0.21, 7.48, 0.156)
+  for (const side of [-1, 1]) {
+    const u = x + side * 2.63
+    m.box(u-.58, y-.47, 8.55, 1.16, .36, .14, steel)
+    m.material = 28
+    m.box(u-.45, y-.421, 8.483, .9, .17, .077, 0xffdb91)
+    m.material = 8
+  }
   // Back the cut in the mountain even at a high viewing angle.
   m.quad([x - 8, end, 0], [x + 8, end, 0], [x + 8, end, 10.5], [x - 8, end, 10.5], 0x070f17)
   // Local section through the tunnel, only for a camera inside the rock.

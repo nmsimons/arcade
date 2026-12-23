@@ -1,3 +1,4 @@
+import { roofing, siding } from './finishes.ts'
 import { highwayHalfWidth, highwayShoulder, sealEnd, streetLevel } from './townPaving.ts'
 import { appleBin, varieties } from './apples.ts'
 import { bridgeRoad, cabinLane, highway, highwaySections, trunk, hospitalDrive, landingDrive } from './roadSurvey.ts'
@@ -77,9 +78,9 @@ export function tussock(m: Mesh, x: number, y: number, r: number, rand: () => nu
   m.material = 10
 }
 
-// Local units are metres for an 8 m specimen. Keep forks, crown centres
-// and drooping branch tips aligned when the forest changes resolution.
-export function bushTree(m: Mesh, kind: number, distant: boolean) {
+// A single eight-metre master for every distance and both shadow maps.
+// Changing which way we look must never change the outline of a crown.
+export function bushTree(m: Mesh, kind: number, reflected = false) {
   m.material = 68
   const trunk = 0x67503a
   const fan = (ring: Point[], tip: Point, paint: number) => {
@@ -89,41 +90,80 @@ export function bushTree(m: Mesh, kind: number, distant: boolean) {
       m.vertex(tip, paint)
     }
   }
-  // Anchor the trunk on sloping ground. Only the near mesh needs the
-  // splayed foot and the small grass fans that grow against its roots.
-  if (!distant) {
-    for (let i = 0; i < (kind === 2 ? 4 : 2); i++) {
-      const a = 2.4 * i + kind,
-        c = Math.cos(a),
-        s = Math.sin(a)
-      const r = 0.45 + 0.25 * Math.sin(3.7 * i + kind)
-      const foot: Point = [c * r, s * r, -0.06],
-        knee: Point = [0.1 * c, 0.1 * s, 0.81]
-      for (const d of [-1, 1]) {
-        m.vertex(foot, trunk)
-        m.vertex([0.14 * c - d * 0.16 * s, 0.14 * s + d * 0.16 * c, -0.11], trunk)
-        m.vertex(knee, trunk)
-      }
-      if (i % 2) continue
-      for (let j = -1; j <= 1; j++) {
-        const x = 0.58 * c - 0.14 * s * j,
-          y = 0.58 * s + 0.14 * c * j
-        const shade = j === 0 ? 0x8e964c : 0x6d803f
-        m.vertex([x + 0.11 * s, y - 0.11 * c, -0.03], shade)
-        m.vertex([x - 0.11 * s, y + 0.11 * c, -0.03], shade)
-        m.vertex(
-          [x + 0.25 * c - 0.23 * j * s, y + 0.25 * s + 0.23 * j * c, 0.44 + 0.12 * Math.cos(j * 3 + i)],
-          shade,
-        )
-      }
+  // End caps would be buried in the soil or the crown. Taper each
+  // fork into its branch, keeping the wood visible through the gaps.
+  function branch(a: Point, b: Point, r: number, top: number, sides: number) {
+    const at = (p: Point, width: number, k: number): Point =>
+      [p[0] + width * Math.cos(tau * k / sides), p[1] + width * Math.sin(tau * k / sides), p[2]]
+    for (let k = 0; k < sides; k++) {
+      const next = (k + 1) % sides
+      m.quad(at(a,r,k), at(a,r,next), at(b,top,next), at(b,top,k), trunk)
+    }
+  }
+  // At the resolution of the ripples a whole crown may only span
+  // two pixels. Keep its outline, height and lean without drawing all
+  // the scallops, forks and roots a second time.
+  if (reflected) {
+    branch([0,0,-.8], [0,0,4.3], .27, .12, 3)
+    m.material = 100
+    const ring = (r: number, z: number, x = 0): Point[] => Array.from({ length: 5 }, (_, i) => {
+      const a = i * tau / 5 + kind
+      return [x + Math.cos(a) * r, Math.sin(a) * r, z]
+    })
+    if (kind === 2) {
+      const boughs = ring(3.3, 4.86, .17)
+      fan(boughs, [0,0,2.88], 0x426437)
+      fan(boughs, [-.13,0,7.82], 0x6c8b45)
+    } else {
+      const tall = kind === 1
+      fan(ring(tall ? 1.93 : 2.24, tall ? 1.99 : 1.47), [0,0,6.76], tall ? 0x365f48 : 0x426445)
+      const x = tall ? -.22 : .23
+      fan(ring(1.32, 4.65, x), [1.4*x,0,8], tall ? 0x528455 : 0x638a4a)
+    }
+    return
+  }
+  // The broadleaf crowns have a closed shell. Only these thin fins
+  // need a second winding when we skip the hidden faces of those trees.
+  function fin(a: Point, b: Point, c: Point, color: number) {
+    m.vertex(a, color)
+    m.vertex(b, color)
+    m.vertex(c, color)
+    if (kind === 2) {
+      m.vertex(c, color)
+      m.vertex(b, color)
+      m.vertex(a, color)
+    }
+  }
+  // Flared roots hold the trunk against sloping ground.
+  for (let i = 0; i < (kind === 2 ? 4 : 2); i++) {
+    const a = 2.4 * i + kind,
+      c = Math.cos(a),
+      s = Math.sin(a)
+    const r = 0.45 + 0.25 * Math.sin(3.7 * i + kind)
+    const foot: Point = [c * r, s * r, -0.06],
+      knee: Point = [0.1 * c, 0.1 * s, 0.81]
+    for (const d of [-1, 1]) {
+      fin(foot, [0.14 * c - d * 0.16 * s, 0.14 * s + d * 0.16 * c, -0.11], knee, trunk)
+    }
+    if (i % 2) continue
+    for (let j = -1; j <= 1; j++) {
+      const x = 0.58 * c - 0.14 * s * j,
+        y = 0.58 * s + 0.14 * c * j
+      const shade = j === 0 ? 0x8e964c : 0x6d803f
+      fin(
+        [x + 0.11 * s, y - 0.11 * c, -0.03],
+        [x - 0.11 * s, y + 0.11 * c, -0.03],
+        [x + 0.25 * c - 0.23 * j * s, y + 0.25 * s + 0.23 * j * c, 0.44 + 0.12 * Math.cos(j * 3 + i)],
+        shade,
+      )
     }
   }
   if (kind === 2) {
     // A spreading fork carries several overlapping masses. Stagger the
     // shoulders so each side of the tree has a different silhouette.
-    m.cone(0, 0, -0.57, 0.286, 0.155, distant ? 5.57 : 3.25, trunk, 5)
-    if (!distant) m.tube([0, 0, 2.48], [0.39, -0.23, 5.88], 0.139, trunk, 4)
-    const colors = [0x435935, 0x5a743d, 0x718841, 0x8e9f50]
+    branch([0,0,-.57], [.08,-.05,2.68], .305,.181,5)
+    branch([.08,-.05,2.6], [.39,-.23,6.07], .18,.085,4)
+    const colors = [0x426437, 0x527642, 0x6c8b45, 0x87a34d]
     for (let i = 0; i < 7; i++) {
       const angle = 2.4 * i
       const r = [1.48, 1.38, 1.59, 1.42, 1.53, 1.34, 1.46][i]
@@ -132,43 +172,40 @@ export function bushTree(m: Mesh, kind: number, distant: boolean) {
         y = Math.sin(angle) * dist,
         z = 4.18 + i * 0.387
       m.material = 68
-      if (!distant && i < 5) m.tube([0, 0, 2.05 + 0.12 * i], [x, y, z], 0.135, trunk, 3)
+      if (i < 5) branch([.06, -.04, 1.94 + .18 * i], [x, y, z], .18, .062, 3)
       m.material = 100
-      const n = distant ? 4 : 6
+      const n = 4
       const ring = (width: number, h: number, phase: number): Point[] =>
         Array.from({ length: n }, (_, j) => {
           const a = angle + (tau * j) / n + phase
           const w = width * r * (1 + 0.12 * Math.sin(j * 5 + i))
           return [x + w * Math.cos(a), y + 0.9 * w * Math.sin(a), z + h * r * 0.88 + 0.21 * Math.cos(a * 2)]
         })
-      const edge = ring(1, 0, 0)
+      const edge = ring(1.06, -.1, 0)
+      const top = ring(.68, .553, -.69)
       const band = Math.floor(i / 3)
-      if (!distant) {
-        fan(edge, [x * 0.84, y * 0.84, z - 0.76 * r], colors[band])
-        const shoulder = ring(0.72, 0.62, 0.21)
-        for (let j = 0; j < n; j++) {
-          const k = (j + 1) % n
-          m.quad(edge[j], edge[k], shoulder[k], shoulder[j], colors[band + 1])
-        }
-        fan(shoulder, [x * 0.93, y * 0.93, z + 0.91 * r], colors[Math.min(3, band + 2)])
-      } else fan(edge, [x * 0.93, y * 0.93, z + 0.91 * r], colors[band + 1])
+      fan(edge.slice().reverse(), [x * .84, y * .84, z - .76 * r], colors[band])
+      for (let j = 0; j < n; j++) {
+        const next = (j + 1) % n
+        m.quad(edge[j], edge[next], top[next], top[j], colors[band + 1])
+      }
+      fan(top, [x * .93, y * .93, z + .735 * r], colors[band + 1])
     }
     return
   }
   const tall = kind === 1
-  m.cone(0, 0, -0.8, 0.258, 0.098, 5.52, trunk, 4)
-  if (!distant) m.tube([0, 0, 4.62], [0, 0, 5.82], 0.083, trunk, 4)
+  branch([0,0,-.8], [0,0,5.42], .263,.061,5)
   m.material = 100
   const shades = tall
-    ? [0x304e39, 0x365941, 0x436949, 0x547957, 0x668655]
-    : [0x384e39, 0x435d3c, 0x536d43, 0x658046, 0x7a8d51]
+    ? [0x2e523e, 0x365f48, 0x3f704e, 0x528455, 0x699556]
+    : [0x39573e, 0x426445, 0x507749, 0x638a4a, 0x80a150]
   // Branches sweep up toward the leader, with gaps between the low
   // boughs. The uppermost spray tapers into a single sunlit shoot.
   for (let j = 0; j < 5; j++) {
     const z = (tall ? 1.99 : 1.47) + j * (tall ? 0.98 : 1.04)
     const width = (tall ? 1.77 : 2.08) * (1 - j * 0.139)
     const x = (tall ? -0.078 : 0.067) * j
-    const lobes = distant ? 3 : j % 2 ? 4 : 5
+    const lobes = j % 2 ? 4 : 5
     const skirt: Point[] = []
     for (let k = 0; k < lobes; k++) {
       const a = (tau * k) / lobes + 1.83 * j + kind
@@ -359,6 +396,8 @@ export function barn(m: Mesh, x: number, y: number, w: number, d: number, h: num
           ? 0xa89a71
           : 0xb85535,
     tin = 0xa6aaa3
+  const material = m.material
+  m.material = siding
   m.box(
     x - w / 2,
     y - d / 2,
@@ -375,7 +414,9 @@ export function barn(m: Mesh, x: number, y: number, w: number, d: number, h: num
       m.vertex([gable, y + d / 2, eave], 0xe0c8a2)
       m.vertex([gable, y, h - 0.07], 0xe0c8a2)
     }
+  m.material = roofing
   pitchedRoof(m, x, y, w, d, h, hip, red, use)
+  m.material = material
   if (use === 'bakery') {
     const u = x - w * 0.3
     m.box(u, y - 0.36, h - 0.4, 0.62, 0.7, 2.1, 0x874635)

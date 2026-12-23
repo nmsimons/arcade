@@ -3,7 +3,10 @@ import test from 'node:test'
 import { initialFlight } from '../src/games/chopperValley/flight.ts'
 import { landscape } from '../src/games/chopperValley/geometry.ts'
 import { sceneryBlocks, visitScenery } from '../src/games/chopperValley/sceneryBlocks.ts'
-import { framing } from '../src/games/chopperValley/view.ts'
+import { dam, poolEdge } from '../src/games/chopperValley/lake.ts'
+import { stand } from '../src/games/chopperValley/footwork.ts'
+import { waterPlane } from '../src/games/chopperValley/waterMirror.ts'
+import { eyeView, framing } from '../src/games/chopperValley/view.ts'
 
 function drawn(blocks, view, bank, light) {
   const result = []
@@ -71,4 +74,33 @@ test('Blackwood skips whole blocks without losing or reordering cells in either 
     }
   }
   assert.ok(sawBank && sawCloseShadow)
+})
+
+test('a low look across water reflects the right level and eases out at the dam', () => {
+  const { water } = sceneryBlocks(landscape())
+  const f = initialFlight()
+  const across = (x, y, z, rotation, tilt = 0) => {
+    Object.assign(f.pilot, { mode: 'walking', x, y, z, yaw: -Math.PI / 2 - rotation, focus: 1 })
+    stand(f.pilot)
+    const view = eyeView(f, { rotation, tilt, blend: 1 }, 960, 540)
+    const plane = waterPlane(water, view, x, y, z)
+    if (plane) {
+      assert.equal(plane.reflected.sin, -view.sin)
+      assert.equal(plane.reflected.centerZ, 2 * plane.height - view.centerZ)
+    }
+    return plane
+  }
+  assert.equal(across(1.28, -18.96, .18, 0, .1).height, -1)
+  assert.equal(across(-1127, -243, 23.72, Math.PI).height, dam.pool)
+  assert.equal(across(0, 0, 0, Math.PI), undefined, 'facing away from the river')
+  assert.equal(across(20, 156, 0, 0), undefined, 'in town')
+  assert.equal(across(1.28, -18.96, .18, 0, .62), undefined, 'looking down')
+  assert.equal(across(0, 0, 40, 0), undefined, 'at altitude')
+  const upper = across(poolEdge - 3, dam.y, dam.pool, Math.PI / 2)
+  const lower = across(poolEdge + 3, dam.y, -1, -Math.PI / 2)
+  assert.equal(upper.height, dam.pool)
+  assert.equal(lower.height, -1)
+  assert.equal(upper.strength, lower.strength)
+  assert.ok(upper.strength > 0 && upper.strength < .5)
+  assert.equal(across(poolEdge, dam.y, dam.pool, Math.PI / 2), undefined)
 })

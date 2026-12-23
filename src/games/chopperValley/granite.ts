@@ -68,7 +68,8 @@ export function granite(rand: () => number) {
     const cap = rings[3]
     for(let i=0;i<sides.length;++i) {
       const j=(i+1)%sides.length
-      const color = top>130 ? 0xf2f7f5 : ridge ? 0xa09b94 : 0xa99f8f
+      // Leave the same headroom for sunlight as on the adjoining snowfield.
+      const color = snowy ? 0xd7e5fa : ridge ? 0xa09b94 : 0xa99f8f
       faces.push([cap[i],cap[j],crown,color - Math.round(7*rand())*0x010101])
       if(!i)continue
       for(let k=1;k<rings.length;++k) {

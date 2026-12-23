@@ -215,6 +215,10 @@ function flock(
     }
   }
 }
+
+// Change the shell only once a car is about three art pixels wide.
+const vehicleDetail = 1.6
+
 export function movement(m: LiveMesh, f: Flight, v: View, models: ReturnType<typeof fleetModels>) {
   const density = m.pixelsPerMetre
   const d = f.truck
@@ -226,7 +230,7 @@ export function movement(m: LiveMesh, f: Flight, v: View, models: ReturnType<typ
     m.transform = roadFrame(d).place
     m.pixelsPerMetre = density * localScale(v, d.x, d.y, d.z)
     distantPaint(m, utilityPaint('player'))
-    drawGear(m, truck.gear, d, v.zoom)
+    drawGear(m, truck.gear, d, m.pixelsPerMetre)
     const gate = cargoOpening(f)
     const driving = f.pilot.mode === 'driving'
     const guests = f.riders.some(r => r.truck && (r.mode === 'riding' || r.mode === 'boarding' || r.mode === 'leaving'))
@@ -259,7 +263,7 @@ export function movement(m: LiveMesh, f: Flight, v: View, models: ReturnType<typ
         m.stamp(truck.glazing.body)
         drawDoors(m, truck.glazing, doors)
       } else m.stamp(truck.closed)
-    } else if (v.zoom < 16) m.stamp(truck.distant)
+    } else if (m.pixelsPerMetre < vehicleDetail) m.stamp(truck.distant)
     else {
       m.stamp(truck.interior)
       m.stamp(truck.closed)
@@ -284,7 +288,7 @@ export function movement(m: LiveMesh, f: Flight, v: View, models: ReturnType<typ
       const visit = d.phase === 'road' ? undefined : { time, entering, open: cabDoor(time, -1, entering) }
       drawGear(m, cab.gear, {
         ...car, ...d, lift: 0, frontLeft: d.distance + .8 * d.turn, frontRight: d.distance - .8 * d.turn,
-      }, v.zoom)
+      }, m.pixelsPerMetre)
       m.stamp(cab.interior)
       drawDriver(m, cab, { ...car, steer: d.steer, side: -1, reverseLook: 0, stance: null }, visit, driver)
       m.stamp(cab.body)
@@ -293,7 +297,7 @@ export function movement(m: LiveMesh, f: Flight, v: View, models: ReturnType<typ
       drawDoors(m, cab.glazing, visit?.open ?? 0, 1)
       if (f.day?.dusk != null && d.phase === 'road') lenses(m, car, d.braking)
     } else {
-      const vertices = m.pixelsPerMetre >= 12 ? full : small
+      const vertices = m.pixelsPerMetre >= vehicleDetail ? full : small
       if (!car) m.appendWorld(vertices)
       else {
         // Rebase the same baked batch after an impact. Convert out of
@@ -324,10 +328,10 @@ export function movement(m: LiveMesh, f: Flight, v: View, models: ReturnType<typ
           : models[kind]
     const start = m.length
     distantPaint(m, model.color)
-    drawGear(m, model.gear, car, v.zoom * scale, f.time)
+    drawGear(m, model.gear, car, m.pixelsPerMetre, f.time)
     const person = visit(car.waiting - trafficWait)
     const index = model.door
-    const far = m.pixelsPerMetre < 12 && !person?.open
+    const far = m.pixelsPerMetre < vehicleDetail && !person?.open
     const bus = kind === 'bus'
     if (!far && (bus || !person?.progress)) m.stamp(model.driver((bus ? 48 : 32) + i))
     const transferring = person?.open && person.progress && !person.gait

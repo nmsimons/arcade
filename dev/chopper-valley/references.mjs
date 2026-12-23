@@ -1,3 +1,4 @@
+import { bladeFinish } from '../../src/games/chopperValley/finishes.ts'
 // Use the same vertex streams as a fresh game, including tyres, helmets,
 // lights and the tip of the tail. No display scaling per reference.
 import { Mesh, helicopter } from '../../src/games/chopperValley/geometry.ts'
@@ -33,7 +34,8 @@ export function references() {
     const a = helicopter(f)
     // Exclude bystanders and moving scenery from the aircraft stream.
     for (let i = 0; i < a.length; i += 5)
-      if (a[i + 4] === 5 || a[i + 4] === 6) m.write(a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4])
+      if (a[i + 4] === 5 || a[i + 4] === 6 || Math.trunc(a[i + 4]) === bladeFinish)
+        m.write(a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4])
   })
   add('Cow', (m) => {
     const herd = f.wildlife.herds[0]

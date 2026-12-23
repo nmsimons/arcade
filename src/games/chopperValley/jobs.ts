@@ -701,6 +701,7 @@ export function waypoint(f: WorkingFlight, booking?: Booking): Waypoint | undefi
 export function jobGoal(f: WorkingFlight, stop: Spot, via?: Spot): Goal | undefined {
   const { pilot, day, cargo } = f
   const mark = shiftMark(f)
+  if (mark?.mapOnly) return
   if (mark) return via ? { site: via, radius: 18, floor: 12, flyover: true } :
     { site: mark, radius: mark.radius ?? 0, subject: mark.subject, door: mark.door, flyover: mark.flyover }
   const job = day.jobs[day.selected]

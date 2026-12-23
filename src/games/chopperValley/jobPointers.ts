@@ -112,6 +112,7 @@ export function jobPointers(c: CanvasRenderingContext2D, f: Flight, v: View, rou
   for (const leg of routes) {
     if (shared && !leg.focused) continue
     const { point: p, directionOnly, color } = leg
+    if (p.mapOnly) continue
     if (f.rooms?.cut && !f.rooms.contains(p.x, p.y, p.z)) continue
     const dx = p.x - observer.x, dy = p.y - observer.y
     const pos = v.project(p.x, p.y, p.z + (seated ? 1 : 2))

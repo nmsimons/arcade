@@ -5,6 +5,7 @@ import { ease } from '../gait.ts'
 import { Mesh } from '../geometry.ts'
 import { at } from './structure.ts'
 import { buildings, doorOpeningRate, outerWallThickness, walkerRadius, type Lot } from './inventory.ts'
+import { storeyLight } from './roomDetails.ts'
 import { interiorMesh, jambInset, maskStairwell, sill } from './rooms.ts'
 import { walkAt, inside, landing, roomAt } from './walking.ts'
 import { stairCount, type Floor, type XY } from './interiors.ts'
@@ -47,7 +48,7 @@ function prepare(lot: Lot, facade: Facade) {
     if (!mesh) {
       mesh = new Mesh()
       const floor = site(level).floor
-      const room = interiorMesh(floor, true, !hideUpper)
+      const room = interiorMesh(floor, true, { showAbove: !hideUpper })
       maskStairwell(room, floor)
       at(mesh, lot.x, lot.y, lot.z + sill + floor.z, lot.turn, () => mesh!.stamp(room))
       // The room is the entire batch. Preserve its furniture ranges
@@ -57,11 +58,31 @@ function prepare(lot: Lot, facade: Facade) {
     }
     return mesh
   }
+  // Hold Look inside and the camera is below the wall caps. Keep all
+  // the floors together so the staircase leads to a real upper landing.
+  let full: { mesh: Mesh; lights: Float32Array } | undefined
+  function inspect() {
+    if (full) return full
+    const house = new Mesh(), lights: number[] = []
+    const shell = (entrance ??= enterable(lot, base.floor, facade))
+    for (let i = 0; i < base.floor.floors; i++) {
+      const floor = site(i).floor
+      const baseZ = lot.z + sill + floor.z
+      const inspection = storeyLight(lights, lot, baseZ)
+      const room = interiorMesh(floor, false, { inspection, showAbove: false, heads: shell.heads })
+      at(house, lot.x, lot.y, baseZ, lot.turn, () => house.stamp(room))
+    }
+    for (const cover of Object.values(shell.canopies))
+      for (let k = cover.first * 5; k < cover.end * 5; k++) house.data.push(shell.mesh.data[k])
+    full = { mesh: house, lights: new Float32Array(lights) }
+    return full
+  }
   function cutaway(mesh: Mesh): NonNullable<Rooms['cut']> {
     const b = lot.envelope ?? buildings[lot.id]
     return {
       lot,
       mesh,
+      inspect,
       onRoof(x, y, z) {
         const point = local(lot,x,y)
         return (
@@ -592,7 +613,8 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
         const exposed = exposedLot(state, view, roomsOnly) === lot
         const start = m.length
         const open = openings.has(lot)
-        if (!above && (open || exposed)) drawLeaves(m, site.entrance, leaves, !!exposed, lot.z + sill)
+        const inside = exposed && view?.firstPerson
+        if (inside || (!above && (open || exposed))) drawLeaves(m, site.entrance, leaves, !!exposed && !inside, lot.z + sill, inside)
         if (lot.id === 'sawmill' && lot.envelope?.veranda && (open || exposed))
           at(m, lot.x, lot.y, lot.z + sill, lot.turn, () =>
             drawCrane(m, millFor(f), f.day?.shift?.orders.active === 'rack'))
@@ -607,11 +629,13 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
             if (!panels.length) return
             m.material = 8
             at(m, lot.x, lot.y, lot.z + sill + site.site(level).floor.z, lot.turn, () => {
-              for (const panel of panels) drawPanel(m, panel)
+              for (const panel of panels) drawPanel(m, panel, !inside)
             })
           }
-          drawStorey(visibleLevel)
-          if (state.cut?.landing) {
+          if (inside) {
+            for (let i = 0; i < site.base.floor.floors; i++) drawStorey(i)
+          } else drawStorey(visibleLevel)
+          if (!inside && state.cut?.landing) {
             m.storeyStart = start
             m.storeyEnd = m.length
             drawStorey(visibleLevel + 1)

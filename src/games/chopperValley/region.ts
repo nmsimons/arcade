@@ -9,6 +9,7 @@ export type Rooms = {
   cut?: {
     lot: { x: number; y: number }
     mesh: Mesh
+    inspect?(): { mesh: Mesh; lights: Float32Array }
     landing?: { mesh: Mesh; opacity: number }
     onRoof(x: number, y: number, z: number): boolean
   }

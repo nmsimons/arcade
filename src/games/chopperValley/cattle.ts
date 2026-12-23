@@ -238,7 +238,9 @@ export function drawCattle(m: Mesh, f: Flight, v: View, models: Models) {
   for (const { cows, pen } of f.wildlife.herds) {
     for (const b of cows) {
       const density = m.pixelsPerMetre * localScale(v, b.x, b.y, .8)
-      const far = density < 4
+      // At this size the entire body is three or four pixels long.
+      // Stagger neighbours so a whole herd never changes in one frame.
+      const far = density < 1.91 + .24 * Math.sin(b.seed)
       // Keep the back longer than it is broad, even in a subpixel overhead view.
       const width = Math.max(1, 1.62 / density)
       const length = Math.max(1, 0.96 / density)

@@ -4,7 +4,7 @@ import { saveKey, summerSession } from '../src/games/chopperValley/autosave.ts'
 import { firstMorning, startDay, stepDay, bedtimeBlocker, tomorrow, atDesk } from '../src/games/chopperValley/workingDay.ts'
 import { summerPlan } from '../src/games/chopperValley/summerSchedule.ts'
 import { newSummer, statement, purchasePrice, workShare, seasonLength } from '../src/games/chopperValley/season.ts'
-import { activeCall, acceptOffer, bonus, checkBoard, fuelBill, phaseOfDay, settle, updateRadio, wakeTime } from '../src/games/chopperValley/daybook.ts'
+import { activeCall, acceptOffer, bonus, checkBoard, fines, fuelBill, phaseOfDay, settle, updateRadio, wakeTime } from '../src/games/chopperValley/daybook.ts'
 import { order, selectJob } from '../src/games/chopperValley/jobs.ts'
 import { dt, neutral } from '../src/games/chopperValley/flight.ts'
 import { handToBo, mechanic } from '../src/games/chopperValley/maintenance.ts'
@@ -478,10 +478,32 @@ test('cash-limited fuel stops at the cent and an explicit advance does not reope
   assert.equal(statement(f.day).receipt.borrowed, 4000)
 })
 
+test('a retired noise charge restores the clean day bonus before settlement without changing earlier receipts', () => {
+  const store = storage(morning(1))
+  const s = summerSession(store)
+  finish(s.flight)
+  const expected = statement(s.flight.day).receipt
+  s.save()
+  const saved = JSON.parse(store.value)
+  Object.assign(saved.state.day.record.counts, { noise: 1, night: 0 })
+  saved.state.day.record.total = 3500
+  saved.state.day.notice = 'Noise complaint · Fine −$35'
+  store.value = JSON.stringify(saved)
+  const resumed = summerSession(store)
+  assert.ok(resumed.resumed)
+  assert.equal(resumed.flight.day.notice, '')
+  assert.equal(bonus(resumed.flight.day), 1500)
+  assert.deepEqual(statement(resumed.flight.day).receipt, expected)
+  const next = resumed.sleep().day.morning
+  assert.equal(next.balance, expected.cash)
+  assert.deepEqual(summerSession(store).flight.day.morning.season.receipt, expected)
+})
+
 test('each fuel authorisation covers only its own fill, even with a prior traffic fine', () => {
   const f = startDay({ ...morning(1, { tab: 60000 }), balance: 0 })
   const { day, engine } = f
-  day.record.total = 3500
+  day.record.counts.road = 1
+  day.record.total = fines.road.cents
   engine.fuel = 0
   Object.assign(f.pilot, filler(f), { z: 0 })
   f.hose.place = 'connected'
@@ -496,7 +518,7 @@ test('each fuel authorisation covers only its own fill, even with a prior traffi
     assert.equal(engine.refuelling, false)
     const report = statement(day)
     assert.equal(report.receipt.borrowed, past + cents)
-    assert.equal(report.receipt.invoices, 10700)
+    assert.equal(report.receipt.invoices, 7200 + fines.road.cents)
   }
   assert.equal(helpAction(f, { help: 'fuel', cents: 1 }), false)
   assert.equal(statement(day, { advance: true }).receipt.tab, 72000)
@@ -612,6 +634,10 @@ test('damaged live data falls back to the same opening, while an unreadable morn
     state => { state.day.shift.orders.camera.brief = 200 },
     state => { state.day.shift.orders.prints = [{}] },
     state => { state.day.shift.orders.mill.pattern = [1] },
+    state => { state.day.shift.orders.mill.rest = { x: 0, y: 0 } },
+    state => { state.day.shift.orders.mill.seats = [{ x: 3.9, y: 2.15 }] },
+    state => { state.day.shift.orders.mill.waiting = 3 },
+    state => { Object.assign(state.day.shift.orders.mill, { stage: 'strap', seats: [], x: 100 }) },
     state => { state.day.shift.orders.receipts = [{ order: 'rack', cents: 7200 }] },
     state => { state.day.shift.orders = null },
     state => { state.day.jobs[0].agreed = 2 },

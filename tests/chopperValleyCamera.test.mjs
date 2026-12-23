@@ -77,6 +77,17 @@ test('a ridge must actually cross the cabin sightline, even with the eye under a
   assert.equal(ridgeView(view, f, (x, y) => Math.max(bank(x, y), peak(x, y))).cover, 1)
 })
 
+test('the shallow flight ray visits a crest on the opposite cliff diagonal', () => {
+  const f = Object.assign(initialFlight(), { x: .5, y: 0, z: 8, grounded: false })
+  const look = { rotation: 0, tilt: 0, elevation: Math.PI / 36 }
+  const view = framing(f, 0, 1280, 720, false, false, 0, 0, 0, undefined, look)
+  // At y=15.5 the new diagonal just hides the cabin. The row at 16
+  // and the old diagonal at 16.5 would both see over the crest.
+  const edge = (x, y) => Math.max(0, 11.5 - 9 * Math.abs(x + y - 16))
+  assert.equal(ridgeView(view, f, edge).cover, 1)
+  assert.equal(ridgeView(view, f, (x, y) => edge(x, y) - 3).cover, 0)
+})
+
 test('sustained cover eases in and out in 300 ms at different frame rates', () => {
   for (const fps of [20, 60, 120]) {
     const fade = occlusionFade()
@@ -463,7 +474,7 @@ test('the level bridge converges through the lens change from walking to driving
   }
   for (const wide of [false, true]) {
     let angle = fieldOfView(wide, 0)
-    assert.ok(Math.abs(angle - 22) < 1e-6)
+    assert.ok(Math.abs(angle - (wide ? 22 : 41)) < 1e-6)
     for (let i = 1; i <= 20; i++) {
       const next = fieldOfView(wide, i / 20)
       assert.ok(next > angle && next - angle < 2)
@@ -506,9 +517,15 @@ test('the walking view holds its pitch under the adjoining clinic roofs and back
     f.time += dt
     const v = framing(f, 0, 1140, 680, false, false, angle, 0, 0, follow)
     assert.equal(v.rotation, angle)
-    assert.equal(v.sin, Math.sin(35 * Math.PI / 180))
-    // The ray actually hits the canopy. The colour pass must handle it.
-    if (i === 109) assert.ok(1.73 + ((front - 4.6 - p.y) / v.c) * v.sin / v.cos > 3.52)
+    assert.ok(Math.abs(v.sin - Math.sin(17 * Math.PI / 180)) < 1e-9)
+    const wide = framing(f, 0, 1140, 680, true, false, angle)
+    assert.equal(wide.sin, Math.sin(35 * Math.PI / 180))
+    // The low eye sees under the canopy. The wide one still crosses it.
+    if (i === 109) {
+      const ray = a => 1.73 + ((front - 4.6 - p.y) / a.c) *
+        (a.sin + (a.centerZ - 1.73) * inverseFocal(a)) / a.cos
+      assert.ok(ray(v) < 3.52 && ray(wide) > 3.52)
+    }
   }
 })
 
@@ -585,8 +602,12 @@ test('the sprint opens the path ahead, rides through a reversal and settles back
     assert.ok(Math.abs(next.sin - view.sin) < 0.012)
     view = next
   }
-  assert.ok(close.project(-16 + 20, p.y, 0).y < 0)
-  assert.ok(view.project(p.x + 25, p.y, 0).y > 0)
+  // Keep the route ahead in view even at rest. Sprinting shows a
+  // longer stretch of it above the pilot without moving the boots.
+  const road = close.project(-16 + 25, p.y, 0).y
+  assert.ok(road > 0)
+  assert.ok(view.project(p.x + 25, p.y, 0).y > road + .06 * view.h)
+  assert.ok(Math.abs(view.project(p.x, p.y, 0).y - close.project(-16, p.y, 0).y) < 4)
   assert.ok(view.zoom > close.zoom * 0.9)
   for (let i = 0; i < 68; i++) {
     const reverse = run(-1)
@@ -692,7 +713,9 @@ test('walking fades only banks that enter the sightline to the boots', () => {
   assert.equal(walkingCover(v, p, (x, y) => bank(x + 3, y)), 0)
   assert.equal(walkingCover(v, p, (x, y) => bank(x, -y)), 0)
   assert.equal(walkingCover(v, p, (x, y) => bank(x, y - 40)), 0)
-  const amount = walkingCover(v, p, (x, y) => bank(x, y) - 1.1)
+  // A slightly lower bank just grazes the ray to the closer eye.
+  const amount = walkingCover(v, p, (x, y) => bank(x, y) - .3)
+  assert.equal(walkingCover(v, p, (x, y) => bank(x, y) - .6), 0)
   assert.ok(amount > 0 && amount < 1)
 })
 

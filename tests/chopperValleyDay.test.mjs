@@ -8,6 +8,7 @@ import { fuelHint, reserveLitres } from '../src/games/chopperValley/engine.ts'
 import { practiceSession, workingSession, saveKey } from '../src/games/chopperValley/autosave.ts'
 import {
   balance,
+  bonus,
   costsDue,
   fuelBill,
   maintenance,
@@ -1336,29 +1337,61 @@ test('the highway is clear for emergencies and a rescue booking alone gives no e
   }
 })
 
-test('a low pass warns, charges once across a reload and costs more over the raised lake cottages at night', () => {
+test('low passes over town and the raised lake cottages keep the balance and clean day bonus, even at night', () => {
   const store = storage()
   let s = ready(store)
   approach(s, 403, 100, 18)
-  tick(s, 15)
-  assert.match(s.flight.day.record.advisory, /25 m/)
+  tick(s, 35)
+  assert.doesNotMatch(s.flight.day.record.advisory, /above homes/)
   assert.equal(s.flight.day.record.total, 0)
-  tick(s, 20)
-  assert.equal(s.flight.day.record.total, 3500)
+  s.save()
   s = workingSession(store)
   assert.ok(s.resumed)
   tick(s, 240)
-  assert.equal(s.flight.day.record.total, 3500)
+  assert.equal(balance(s.flight.day), 42000)
   approach(s, -1136, -282, 56)
   tick(s, 260)
-  assert.equal(s.flight.day.record.total, 3500)
   const day = s.flight.day
   day.finished = day.dusk = s.flight.time - 27
   tick(s, 60)
-  assert.equal(day.record.counts.night, 1)
-  assert.equal(day.record.total, 10500)
-  assert.equal(balance(day), 31500)
+  assert.equal(phaseOfDay(day, s.flight.time), 'Night')
+  assert.equal(day.record.advisory, '')
+  assert.doesNotMatch(day.notice, /complaint|Fine/)
+  assert.equal(day.record.total, 0)
+  assert.equal(balance(day), 42000)
+  assert.equal(bonus(day), 1500)
   assert.equal(s.flight.crash, null)
+})
+
+test('resuming old low passes removes only the noise charges, even across another save', () => {
+  for (const landing of [false, true]) {
+    const store = storage()
+    const s = ready(store)
+    s.save()
+    const saved = JSON.parse(store.getItem(saveKey))
+    const day = saved.state.day
+    const cost = landing ? 2 * 8500 + 6500 : 0
+    Object.assign(day.record, {
+      counts: { town: landing ? 2 : 0, road: landing ? 1 : 0, noise: 2, night: 1 },
+      total: cost + 14000, lowTicks: 24, lastComplaint: 1, homeTicks: { ken: 15 },
+      landingContact: 2, advisory: 'Night · Keep 40 m above homes',
+    })
+    day.notice = landing ? 'Road blocked · Fine −$65' : 'Night complaint · Fine −$70'
+    day.until = 6
+    store.setItem(saveKey, JSON.stringify(saved))
+    for (let i = 0; i < 2; i++) {
+      const restored = workingSession(store)
+      assert.ok(restored.resumed && !restored.warning)
+      const current = restored.flight.day
+      assert.equal(balance(current), 42000 - cost)
+      assert.deepEqual(current.record.counts, { town: landing ? 2 : 0, road: landing ? 1 : 0 })
+      assert.equal(current.record.advisory, '')
+      assert.equal(current.notice, landing ? day.notice : '')
+      assert.equal(current.record.landingContact, 2)
+      assert.equal(current.record.homeTicks.ken, 15)
+      restored.save()
+    }
+  }
 })
 
 test('previous saves open with a clean flight record and keep the day in progress', () => {

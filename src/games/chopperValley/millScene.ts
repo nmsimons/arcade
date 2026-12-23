@@ -3,7 +3,7 @@ import { cream, hazard, iron, mint, paint, rail, shade, steel, stripes, yellow }
 import type { BoardingPose } from './crew.ts'
 import { ease, patrol } from './gait.ts'
 import { Mesh } from './geometry.ts'
-import { band, craneDesk, feederX, landing, latchTime, leverTip, openMill, rackX, rackY, rigged, runwayX, stacks, stackStep, type Mill } from './lumber.ts'
+import { band, craneDesk, feederX, feederZ, landing, latchTime, leverTip, openMill, pickup, rigged, runwayX, seat, stackStep, type Mill } from './lumber.ts'
 
 const sides = [-1, 1]
 
@@ -24,12 +24,16 @@ function parcel(side: number) {
   for (const s of sides) {
     const x = s * 1.12
     m.box(x - .084, -.52, 0, .168, 1.04, .07, 0x9f643b)
-    m.box(x - .074, -.55, .048, .148, 1.1, .5, paint(side))
-    m.sheet(x - .014, -.55, stackStep, .028, 1.1, stripes(side))
+    m.box(x - .107, -.55, .048, .214, 1.1, .5, paint(side))
+    m.sheet(x - .025, -.55, stackStep, .05, 1.1, stripes(side))
     m.box(x - .072, -.564, .255, .144, .042, .125, steel)
   }
-  m.sheet(-.406, -.19, .536, .812, .38, paint(side))
-  for (let i = 0; i < (side < 0 ? 1 : 2); i++) m.sheet((side < 0 ? -.04 : -.132) + i * .18, -.13, .545, .084, .26, cream)
+  // Keep the mill stamp clear of the spreader bar even under load.
+  m.sheet(-.39, .078, .536, .78, .426, paint(side))
+  for (let i = 0; i < (side < 0 ? 1 : 2); i++) {
+    const x = (side < 0 ? -.05 : -.16) + i * .22
+    m.sheet(x, .142, .545, .10, .30, cream)
+  }
   return m
 }
 
@@ -38,7 +42,7 @@ function hoist(m: Mesh, lift: Mill) {
   const u = x + swingX, v = y + swingY
   const travel = ease(Math.min(1, lift.tying / latchTime))
   const lock = lift.stage === 'rig' ? travel : lift.stage === 'strap' ? 1 - travel : Number(rigged(lift))
-  const lit = lock === 1 || (landing(lift).ready && (lift.stage === 'empty' || lift.stage === 'loaded'))
+  const lit = lock === 1
   // A travelling bridge and a second carriage along its flange.
   m.box(-runwayX, y - .091, 4.59, 2 * runwayX, .182, .18, shade)
   m.box(-runwayX, y - .15, 4.76, 2 * runwayX, .3, .071, yellow)
@@ -60,6 +64,16 @@ function hoist(m: Mesh, lift: Mill) {
   }
   m.box(x - .483, y - .358, 4.96, .966, .716, .148, yellow)
   hazard(m, x - .414, y - .085, 5.117, 2)
+  // The witness stripe turns with the rope drum as the cable pays out.
+  const drum = (2.75 - z) / .162
+  m.tube([x - .92, y, 4.98], [x - .47, y, 4.98], .162, steel)
+  const vDrum = y + .162 * Math.sin(drum), zDrum = 4.98 + .162 * Math.cos(drum)
+  m.tube([x - .86, vDrum, zDrum], [x - .53, vDrum, zDrum], .026, cream, 5)
+  for (const a of [-.94, -.54]) {
+    m.box(x + a, y - .23, 4.83, .067, .46, .324, shade)
+    m.sheet(x + a, y - .18, 5.158, .067, .36, yellow)
+  }
+  for (let i = 0; i < 4; i++) m.sheet(x - .33 + .174 * i, y - .28, 5.12, .091, .111, iron)
   m.cone(x, y + .275, 5.11, .118, .096, .137, lit ? mint : 0xff6028)
   m.box(u - 1.13, v - .069, z + .105, 2.26, .138, .115, yellow)
   m.box(u - .17, v - .124, z + .24, .34, .248, .384, iron)
@@ -81,6 +95,12 @@ export function sawyer(lift: Mill, time: number): BoardingPose {
     }
   }
   const wave = .5 + .5 * Math.sin(time * 5.6)
+  if (lift.signal && lift.until - lift.elapsed > 1.5) {
+    return {
+      duck: 0, reach: .1, elbowDown: .56,
+      hand: side => [.41 + .06 * side, -side * (.12 + .08 * wave), 1.63 + .09 * wave],
+    }
+  }
   if (lift.stage === 'hoist' || lift.stage === 'done') {
     return {
       duck: 0, reach: .12, look: -.23, elbowDown: .26,
@@ -88,7 +108,7 @@ export function sawyer(lift: Mill, time: number): BoardingPose {
         : [.27, (.43 + .18 * wave) * side, 1.81 + .196 * wave],
     }
   }
-  if (lift.stage === 'loaded' || lift.stage === 'empty') {
+  if (lift.stage === 'loaded' || lift.stage === 'empty' || lift.stage === 'lower' || lift.stage === 'hook') {
     const mark = landing(lift)
     // Point in the direction the hook must travel. Leon turns with the
     // crane, so convert the cue into his current shoulder frame.
@@ -117,13 +137,18 @@ export function drawCrane(m: Mesh, lift: Mill = idle, reserved = false) {
   function pack(x: number, y: number, z: number, side: number) {
     at(m, x, y, z, 0, () => m.stamp(packets![side < 0 ? 0 : 1]))
   }
-  for (const side of sides) for (let j = 0; j < stacks(lift, side); j++)
-    pack(rackX, side * rackY, .15 + j * stackStep, side)
+  for (let i = 0; i < lift.placed; i++) {
+    const { x, y, z } = seat(lift, i)
+    pack(x, y, z, lift.pattern[i])
+  }
   if (rigged(lift)) pack(lift.x + lift.swingX, lift.y + lift.swingY, lift.z - stackStep, band(lift))
   else if (lift.placed < lift.pattern.length) {
-    const feed = lift.stage === 'raise' ? ease(Math.min(1, lift.elapsed / .29)) : 1
-    pack(feederX - 2 * (1 - feed), 0, .36, band(lift))
+    const { x, y, z } = pickup(lift)
+    const feed = !lift.rest && !lift.waiting && lift.stage === 'raise' ? ease(Math.min(1, lift.elapsed / .29)) : 1
+    pack(x - 2 * (1 - feed), y, z, band(lift))
   }
+  if (lift.waiting !== undefined && lift.waiting > lift.placed)
+    pack(feederX, 0, feederZ, lift.pattern[lift.waiting])
   const material = m.material
   m.material = 8
   hoist(m, lift)

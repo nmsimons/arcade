@@ -1,7 +1,7 @@
 import { activeCall, dayClear, dispatchCalls, focusJob, missionUpdate, money, notify, pending, quote, resumeJob, type Booking, type Day } from './daybook.ts'
 import { draw } from './summerCalendar.ts'
 import { aimLens, briefs, cameraReady, expose, subjects, type Camera, type Exposure, type Subject } from './aerial.ts'
-import { openMill, rackScore, type Mill } from './lumber.ts'
+import { openMill, parkCrane, rackScore, type Mill } from './lumber.ts'
 import { atControls, operate } from './millStation.ts'
 import { client, order } from './jobs.ts'
 import type { WorkingFlight } from './workingDay.ts'
@@ -284,6 +284,7 @@ export function stepOrder(f: WorkingFlight, input: Controls, dt: number) {
   const day = f.day
   const book = day.shift!.orders
   const mill = book.mill
+  if (mill && !mill.operating) parkCrane(mill, dt)
   if (book.alert && f.time >= book.alert.until) delete book.alert
   if (book.camera.shutter !== undefined && f.time - book.camera.shutter > .65) {
     book.camera.open = false

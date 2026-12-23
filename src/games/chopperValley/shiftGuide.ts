@@ -14,6 +14,7 @@ type Guide = Spot & Pick<Goal, 'subject' | 'door'> & {
   pad: string
   label: string
   flyover?: boolean
+  mapOnly?: boolean
   vehicle?: boolean
   height?: number
   radius?: number
@@ -45,7 +46,7 @@ export function shiftMark(f: WorkingFlight, extra = false): Guide | undefined {
   }
   if (orders.active && (extra || !inCharge(f))) {
     if (orders.active === 'rack') return inMill(f)
-      ? { ...controls, label: 'Crane controls', pad: 'Mill yard' }
+      ? { ...controls, label: 'Crane controls', pad: 'Mill yard', mapOnly: true }
       : { ...millDoor, label: 'Mill entrance', pad: 'Mill yard', door: riverside.sawmill.lot }
     const photo = currentPhoto(orders)!
     if (!extra && pilot.mode !== 'seated') return { x: f.x, y: f.y, z: f.z, pad: photo.site, label: 'Heli' }
@@ -75,7 +76,7 @@ export function shiftHint(f: WorkingFlight, pad: boolean, extra = false) {
   if (orders.active) {
     if (orders.active === 'rack') {
       const hint = atControls(f) ? action + (orders.started ? '  Resume crane' : '  Operate crane') :
-        inMill(f) ? orders.started ? 'Follow yellow arrows to resume' : 'Follow the yellow arrows to the crane controls' :
+        inMill(f) ? 'Crane controls · Yellow console' :
           'Mill yard · Cole Timber south door'
       return hint + (orders.started && !orders.practice ? ' · ' + orderClock(orders) : '')
     }

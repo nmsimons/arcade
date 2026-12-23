@@ -1,6 +1,6 @@
 // node scripts/review-chopper-valley.mjs
-// Exercise the actual app on the browser clock. Count world colour passes,
-// since a 120 Hz screen polls the controller twice per simulation step.
+// Exercise the actual app on the browser clock. Count frames that draw
+// the world. A 120 Hz screen polls the pad twice per simulation step.
 import { chromium } from '@playwright/test'
 import { createServer } from 'vite'
 
@@ -25,8 +25,17 @@ try {
         const clear = WebGL2RenderingContext.prototype.clear
         window.draws = []
         WebGL2RenderingContext.prototype.clear = function (mask) {
-          if (mask & this.COLOR_BUFFER_BIT)
-            window.draws.push([performance.now(), this.drawingBufferWidth, this.drawingBufferHeight])
+          if (mask & this.COLOR_BUFFER_BIT) {
+            // Doorways and stairs blend two complete views in one frame.
+            // The document timestamp is shared by all passes in that frame.
+            const frame = document.timeline.currentTime
+            const last = window.draws.at(-1)
+            if (last && frame !== null && last.frame === frame) last.passes++
+            else window.draws.push({
+              frame, passes: 1, time: performance.now(),
+              width: this.drawingBufferWidth, height: this.drawingBufferHeight,
+            })
+          }
           return clear.call(this, mask)
         }
       })
@@ -42,17 +51,18 @@ try {
           await wait(ms)
           const draws = window.draws.slice()
           if (draws.length < 2) throw Error('No rendered frames during ' + scene)
-          const sizes = [...new Set(draws.map(([, w, h]) => w + '×' + h))]
+          const sizes = [...new Set(draws.map(({ width, height }) => width + '×' + height))]
           const intervals = draws
             .slice(1)
-            .map(([t], i) => t - draws[i][0])
+            .map(({ time }, i) => time - draws[i].time)
             .sort((a, b) => a - b)
-          const rate = (1000 * intervals.length) / (draws.at(-1)[0] - draws[0][0])
+          const rate = (1000 * intervals.length) / (draws.at(-1).time - draws[0].time)
           const missed = intervals.reduce((n, t) => n + Math.max(0, Math.round(t * 0.06) - 1), 0)
           results.push({
             scene,
             sizes: sizes.join(' → '),
-            draws: draws.length,
+            frames: draws.length,
+            passes: draws.reduce((sum, d) => sum + d.passes, 0),
             perSecond: +rate.toFixed(1),
             medianMs: +intervals[Math.floor(intervals.length * 0.5)].toFixed(1),
             p99Ms: +intervals[Math.floor(intervals.length * 0.99)].toFixed(1),

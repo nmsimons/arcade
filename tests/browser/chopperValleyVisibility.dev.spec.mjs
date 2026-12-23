@@ -105,13 +105,14 @@ test('walking fades only the objects blocking the pilot, including overlapping w
     const gl = document.querySelector('canvas').getContext('webgl2', { alpha: false, antialias: true })
     // Isolate size and depth using the same opaque mesh in every lane.
     // Compare a sliver at the very top of the helmet with a useful
-    // view of the head over a wall 20 cm lower.
+    // view of the head over a wall 20 cm lower. The eye now sits
+    // 10.4 m from the walker. Keep the screen 58% along the ray.
     const lanes = [
-      [-40, 20, 15, 24],
+      [-40, 20, 6, 24],
       [-16, 20, 2.3, 24],
-      [8, 0.8, 15, 24],
-      [32, 20, 15, 9.23],
-      [56, 20, 15, 9.03],
+      [8, 0.8, 6, 24],
+      [32, 20, 6, 3.42],
+      [56, 20, 6, 3.22],
     ]
     const region = {
       ...airfield,
@@ -151,7 +152,7 @@ test('walking fades only the objects blocking the pilot, including overlapping w
         }
         renderer.draw(f, view)
         const a = new Uint8Array(180 * 80 * 4)
-        gl.readPixels(195, 130, 180, 80, gl.RGBA, gl.UNSIGNED_BYTE, a)
+        gl.readPixels(195, 86, 180, 80, gl.RGBA, gl.UNSIGNED_BYTE, a)
         return a
       }
       for (const time of [0, 0.18, 0.4, 3.2]) frames.push(await sample(v, time))
@@ -171,7 +172,7 @@ test('walking fades only the objects blocking the pilot, including overlapping w
           // Exclude helmet movement from the central sample.
           if (dx < 14 && Math.floor(i / 720) < 60 && delta > 12) pilot++
           if (dx > 14 && dx < 30) nearby += delta
-          if (dx > 75) sides += delta
+          if (dx > 69) sides += delta
         }
         return { pilot, nearby, sides }
       }))
@@ -248,7 +249,7 @@ test('a hidden walker fades the cabin and passenger together, leaving blades and
         return total
       })
     }
-    const rider = contrast(await pair(true, false, 0), 85, 140, 75, 125)
+    const rider = contrast(await pair(true, false, 0), 50, 124, 33, 83)
     // Count opaque pixels over the changing background. Their actual
     // colour must stay fixed even when the contrast behind them changes.
     const worker = await pair(false, true, 0)
@@ -288,7 +289,7 @@ test('a visible head under rotor wash and a clear upper cabin keep the foregroun
         Object.assign(f.pilot, { x, y, yaw, mode: 'walking', focus: 1 })
         stand(f.pilot)
       } else Object.assign(f, { x, y, yaw })
-      const v = framing(f, 0, 960, 548, false, false, angle, 0, 0, undefined,
+      const v = framing(f, 0, 960, 548, false, false, angle, walking ? .2 : 0, 0, undefined,
         walking ? undefined : { rotation: 0, tilt: 0, elevation: Math.PI / 10 })
       const pixels = new Uint8Array(160 * 100 * 4)
       const before = new Uint8Array(pixels.length)

@@ -1,4 +1,31 @@
+import { paneGlass } from '../finishes.ts'
 import type { Envelope, Pane } from './inventory.ts'
+
+// Vite's Node-side story validator reads the window layout. Keep it
+// independent of the WebGL renderer and its browser-only dependencies.
+type Corner = [number, number, number]
+type LeafMesh = {
+  material: number
+  box(x: number, y: number, z: number, w: number, d: number, h: number, paint: number): void
+  quad(a: Corner, b: Corner, c: Corner, d: Corner, paint: number): void
+}
+
+// One sheet of glass between solid rails and stiles. It has to be a
+// real opening when a leaf swings out over the pavement.
+export function glazedLeaf(
+  m: LeafMesh, x: number, y: number, z: number, w: number, d: number, h: number, paint: number,
+  inset: number, bottom: number, height: number, glass: number,
+) {
+  const top = bottom + height
+  m.box(x,y,z,w,d,bottom-z,paint)
+  m.box(x,y,top,w,d,z+h-top,paint)
+  for (const side of [x,x+w-inset]) m.box(side,y,bottom,inset,d,height,paint)
+  const material = m.material
+  const l = x+inset, r = x+w-inset, mid = y+d/2
+  m.material = paneGlass
+  m.quad([l,mid,bottom],[r,mid,bottom],[r,mid,top],[l,mid,top],glass)
+  m.material = material
+}
 
 export const porchDoor = (use: string) =>
   ['cottage', 'bunkhouse', 'surgery', 'bakery', 'store', 'mess', 'ferryman', 'wharf'].includes(use)

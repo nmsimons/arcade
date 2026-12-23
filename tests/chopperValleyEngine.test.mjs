@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { bladeFinish } from '../src/games/chopperValley/finishes.ts'
 import { initialFlight, neutral, step } from '../src/games/chopperValley/flight.ts'
 import { idleCollectiveRaised, powerHint } from '../src/games/chopperValley/engine.ts'
 import { helicopter, LiveMesh } from '../src/games/chopperValley/geometry.ts'
@@ -142,13 +143,13 @@ test('four solid parked blades droop at the tips and straighten by idle', () => 
       const c = Math.cos(angle), s = Math.sin(angle)
       const chord = [], tips = []
       for (let i = mesh.aircraftStart; i < mesh.solidLength; i += 5) {
-        if (Math.floor(a[i + 4]) !== 6 || a[i + 2] < 2.8) continue
+        if (Math.floor(a[i + 4]) !== bladeFinish || a[i + 2] < 2.8) continue
         const radius = c * a[i] + s * a[i + 1]
         if (radius > 3 && radius < 4) chord.push(c * a[i + 1] - s * a[i])
         if (radius > 5.4) {
           tips.push(a[i + 2])
           assert.equal(a[i + 3], 0xfff0c9)
-          if (!rpm) assert.ok(a[i + 4] > 6.55)
+          if (!rpm) assert.ok(a[i + 4] > bladeFinish + .55)
         }
       }
       assert.ok(chord.length && tips.length)

@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { bladeFinish } from '../src/games/chopperValley/finishes.ts'
 import assert from 'node:assert/strict'
 import { cockpitPose } from '../src/games/chopperValley/cabin.ts'
 import { flightSeat, trainer, utilityShip } from '../src/games/chopperValley/aircraft.ts'
@@ -222,7 +223,7 @@ test('all four rotor blades retain thickness through the painted tips', () => {
       const heights = []
       for (let i = stream.shadowLength; i < stream.solidLength; i += 5) {
         // Ignore the translucent sweep and sample the actual blade.
-        if (a[i + 4] !== 6 || a[i + 3] !== paint || a[i + 2] < 3) continue
+        if (a[i + 4] !== bladeFinish || a[i + 3] !== paint || a[i + 2] < 3) continue
         if (x * a[i] + y * a[i + 1] > 4.9) heights.push(a[i + 2])
       }
       const thickness = Math.max(...heights) - Math.min(...heights)

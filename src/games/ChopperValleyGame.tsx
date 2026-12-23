@@ -611,6 +611,7 @@ export default function ChopperValleyGame({
       if (e.code === 'KeyE') {
         sound()
         interact = true
+        if (millFor(f)?.operating) keys.add(e.code)
       }
       if (e.code === 'KeyX' && f.pilot.mode === 'walking') {
         sound()
@@ -730,7 +731,7 @@ export default function ChopperValleyGame({
     }
     function graphics() {
       try {
-        const gl = canvas.getContext('webgl2', { antialias: true, alpha: false })
+        const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, stencil: true })
         if (!gl || gl.isContextLost()) throw Error('WebGL 2 is needed to fly.')
         renderer = createRenderer(gl, region, working ? 'cycle' : fullMoon)
         if (session?.flight.day.shift?.final && mode === 'Flying') {
@@ -840,7 +841,7 @@ export default function ChopperValleyGame({
             faceJump = false
             keys.delete('Space')
           }
-          const holding = !readingChart && (keys.has('KeyX') || !!(pad && armed && actionHeld))
+          const holding = !readingChart && (keys.has('KeyX') || (milling && keys.has('KeyE')) || !!(pad && armed && actionHeld))
           const controls = { ...input, camera: keys.delete('cameraPress'), chart: chartHeld(pad), releaseCargo: keys.delete('releaseCargo'), walk, interact, action, actionHeld: holding, callPepper, carry, whistle, vehicle, toggleHover, toggleLight: keys.delete('lightPress'), inspecting, power }
           if (session) {
             if ((interact || action) && !milling && millDesk(f) === 'orders') {
@@ -900,7 +901,7 @@ export default function ChopperValleyGame({
               armed = false
             }
           }
-          if (walk && !milling) orbitPilot(orbit, f, walk, options.current.follow && !f.conversation, dt, looking, options.current.steep)
+          if (walk && !milling) orbitPilot(orbit, f, walk, options.current.follow && !f.conversation, dt, looking, options.current.steep, wide)
           if (f.pilot.mode !== 'seated') {
             overhead = false
             if (look.view.tilt || look.view.close) look.step(undefined, dt, { leaving: true })
@@ -996,7 +997,7 @@ export default function ChopperValleyGame({
       } else renderer.draw(f, view, wind, resolution.reduced, goal)
       let prompt: HudMessage | undefined
       if (mill) {
-        if (craneBlend === 1) millInstruments(c, view, f, mill, !!active)
+        if (craneBlend === 1) millInstruments(c, view, f, mill, padHints)
         else c.clearRect(0, 0, w, h)
       } else if (camera) {
         const latest = latestPrint(camera)

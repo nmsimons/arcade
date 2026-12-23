@@ -21,6 +21,30 @@ async function resume(page, setup) {
   return { hud, amount }
 }
 
+test('a low night pass leaves cash alone and the board explains the two landing fines', async ({ page }, info) => {
+  const { hud, amount } = await resume(page, f => {
+    Object.assign(f, { time: 105, x: -1136, y: -282, z: 56, lever: .54, grounded: false, rpm: 1 })
+    Object.assign(f.pilot, { mode: 'seated', focus: 0 })
+    Object.assign(f.engine, { stage: 'running', turbine: 1 })
+    f.day.dusk = 1
+  })
+  await page.keyboard.press('p')
+  await advanceFlight(page, 1500)
+  await expect(hud).toHaveAttribute('data-flight', 'flying')
+  await expect(hud).toHaveAttribute('data-cash', '42000')
+  await expect(page.locator('.valley-task')).not.toContainText(/above homes|complaint|Fine/)
+  await page.keyboard.press('j')
+  await advanceFlight(page, 120)
+  await expect(amount('Balance now')).toHaveText('$420.00')
+  await page.getByRole('button', { name: 'Flying rules' }).click()
+  const rules = page.locator('.valley-flight-rules')
+  await expect(rules).toContainText('Other town landings cost $85')
+  await expect(rules).toContainText('highway or bridge costs $65')
+  await expect(rules).toContainText('Low passes can upset residents')
+  await expect(rules).not.toContainText(/above homes|complaint|25 m|40 m/)
+  if (process.env.CHOPPER_VALLEY_REVIEW) await page.screenshot({ path: info.outputPath('rules.png') })
+})
+
 test('a hard highway landing shows the fine and itemises the repair once under maintenance', async ({ page }, info) => {
   // Resume just before touchdown. The flight model and the accounts run
   // in the browser, including the bounce and the settled landing.

@@ -1,4 +1,5 @@
 import type { Flight } from './flight.ts'
+import { millFor } from './millStation.ts'
 
 export const rumbleLevels = ['Off', 'Low', 'Normal'] as const
 export type RumbleLevel = typeof rumbleLevels[number]
@@ -22,7 +23,9 @@ async function play(device: Motor, duration: number, strongMagnitude: number, we
 
 function sample(f: Flight) {
   const d = f.truck
+  const crane = millFor(f)
   return {
+    crane: crane?.operating ? crane.stage : undefined,
     flight: f, stage: f.engine.stage, touchdown: f.touchdown, bouncing: f.bouncing,
     driving: f.pilot.mode === 'driving' && !d.shotgun && d.ready,
     impact: d.bumpTime, slope: d.slope, grade: d.grade, warp: d.axleWarp,
@@ -87,6 +90,8 @@ export function createRumble() {
       }
       if (last.stage === 'starting' && f.engine.stage === 'ignition') return pulse(105, .13, .18)
     }
+    if (last.crane === 'hook' && previous.crane === 'rig') return pulse(42, .035, .21)
+    if (last.crane === 'lower' && previous.crane === 'strap') return pulse(78, .24, .095)
     if (!previous.driving || !last.driving) {
       if (rolling) silence()
       return

@@ -1,3 +1,4 @@
+import { glazedLeaf } from './buildings/glazing.ts'
 import type { Part } from './foreground.ts'
 import type { Entrance } from './buildings/entrances.ts'
 import { hospitalGarden, gardenGate } from './district.ts'
@@ -7,6 +8,7 @@ import { finch } from './finch.ts'
 import { servicePanel, stabiliser, turbine } from './aircraftFittings.ts'
 import { trainer, utilityShip } from './aircraft.ts'
 import { drawGenerator } from './generatorModel.ts'
+import { hospitalEntrance } from './shopWindows.ts'
 import { lettering } from './lettering.ts'
 import { searchLamp } from './lights.ts'
 import { drawLifeline } from './abseil.ts'
@@ -26,8 +28,10 @@ import { aircraftCabin, drawCabin } from './cabin.ts'
 import { fleetModels, movement } from './life.ts'
 import { township } from './town.ts'
 import { yards } from './yards.ts'
+import { bladeFinish, paneGlass } from './finishes.ts'
 import { jetty, spillway, anglingDeck } from './river.ts'
 import { debris, atmosphere } from './effects.ts'
+import { bootTrail } from './snow.ts'
 import type { View } from './view.ts'
 import { activity } from './crew.ts'
 import { basis, rotorRadius } from './flight.ts'
@@ -52,7 +56,7 @@ import {
 } from './valley.ts'
 
 import { bakeSurface, surfaceIndex } from './surface.ts'
-import { columns, contours, cut, reachColumns, reachContours, terrainHeight } from './relief.ts'
+import { cliffDiagonal, columns, contours, cut, reachColumns, reachContours, terrainHeight, treeLine } from './relief.ts'
 import { flowPaint, mouth, riverLevel, sink } from './canyon.ts'
 import { dam } from './lake.ts'
 import { lakeShore } from './lakeShore.ts'
@@ -250,6 +254,7 @@ export class LiveMesh extends Mesh {
   head: Point = [0, 0, 0]
   pilotEnd = 0
   readonly soles = new Float32Array(12)
+  readonly drawFootprints = bootTrail(this)
   // Copy a stationary world-space batch without rebuilding vertices or
   // applying a model transform. The caller owns visibility and order.
   appendWorld(vertices: Float32Array) {
@@ -306,10 +311,24 @@ export function landscape(marks = bakeSurface()) {
           b = Math.min(row.length - 1, i + 1)
         const u = Math.max(0, j - 1),
           v = Math.min(grid.length - 1, j + 1)
-        const dx = (row[b] - row[a]) / (columns[b] - columns[a])
-        const dy = (grid[v][i] - grid[u][i]) / (contours[v] - contours[u])
-        const slope = Math.sqrt(1 + dx * dx + dy * dy)
+        let dx = (row[b] - row[a]) / (columns[b] - columns[a])
+        let dy = (grid[v][i] - grid[u][i]) / (contours[v] - contours[u])
+        // The narrow grid can trace a diagonal wall as a row of teeth.
+        // Estimate its exposure across four squares, preserving the
+        // local grade on the walking benches.
+        if (fine && z > 25 && i >= 2 && i + 2 < row.length && j >= 2 && j + 2 < grid.length) {
+          const n = grid[j - 2], s = grid[j + 2]
+          const wideX = (n[i+2] - n[i-2] + s[i+2] - s[i-2] + 2 * (row[i+2] - row[i-2])) / (16 * cut.step)
+          const wideY = (s[i+2] - n[i+2] + s[i-2] - n[i-2] + 2 * (s[i] - n[i])) / (16 * cut.step)
+          const blend = Math.max(0, Math.min(.91, (dx * dx + dy * dy - .12) * 1.66, (z - 25) * .05))
+          dx += (wideX - dx) * blend
+          dy += (wideY - dy) * blend
+        }
         const basin = (row[a] + row[b] + grid[u][i] + grid[v][i]) * 0.25 - z
+        // The two faces of a knife edge can average to a level field.
+        // Keep snow off the sharp fold, even when its mean slope is zero.
+        const fold = fine ? basin * Math.min(1, Math.max(0, (z - treeLine) / 12)) : 0
+        const slope = Math.sqrt(1 + dx * dx + dy * dy + fold * fold)
         const ravine =
           (row[Math.max(0, i - 3)] +
             row[Math.min(i + 3, row.length - 1)] +
@@ -364,6 +383,15 @@ export function landscape(marks = bakeSurface()) {
         m.material = height ? 11 : 1
         const nw = slopes[j - 1][i - 1], ne = slopes[j - 1][i]
         const se = slopes[j][i], sw = slopes[j][i - 1]
+        if (fine && cliffDiagonal(a, b, c, d)) {
+          m.write(x,y,a,nw,m.material)
+          m.write(u,y,b,ne,m.material)
+          m.write(x,v,d,sw,m.material)
+          m.write(x,v,d,sw,m.material)
+          m.write(u,y,b,ne,m.material)
+          m.write(u,v,c,se,m.material)
+          continue
+        }
         // The foreground lens bends a steep ridge at its vertices. Split
         // the bordering course at every fine vertex, keeping the original
         // diagonal and its collision plane on both sides of the join.
@@ -599,6 +627,7 @@ function riversideFacade(m: Mesh, { w, d, h, use, lot }: (typeof houses)[number]
       lettering(m, 'COLE TIMBER', 0, -.19, .14, .105, 0xfff2c6)
     })
   } else barn(m, x, y, w, d, h, use)
+  if (use === 'surgery') hospitalEntrance(m, d / 2)
   // Centre each window in a bay, clear of the veranda posts. The
   // shorter sky pane and sill carry the shape without a dark border.
   for (const pane of lot.envelope!.windows!) {
@@ -609,9 +638,18 @@ function riversideFacade(m: Mesh, { w, d, h, use, lot }: (typeof houses)[number]
     const face = v + porch.glass
     const top = pane.z + pane.h
     const split = pane.z + pane.h * .67
+    m.material = paneGlass
     m.quad([u, face, pane.z], [u + span, face, pane.z], [u + span, face, split], [u, face, split], 0x31515a)
     m.quad([u, face, split], [u + span, face, split], [u + span, face, top], [u, face, top], 0x54737a)
+    m.material = 8
     m.box(u - 0.08, v, pane.z - .11, span + 0.16, 0.19, 0.12, 0xe5d4af)
+    if (use === 'surgery') {
+      const trim = 0x417870
+      m.box(u - .065, v, top, span + .13, .125, .083, trim)
+      for (const jamb of [u, u + span / 2, u + span])
+        m.box(jamb - .035, v + .02, pane.z, .07, .091, pane.h, trim)
+      m.box(u, v + .054, split - .026, span, .073, .052, trim)
+    }
   }
   // One upright wraps each corner. Stop the plinth and header at its
   // inside edge so neither end face lies in the plane of the gable wall.
@@ -637,11 +675,15 @@ function riversideFacade(m: Mesh, { w, d, h, use, lot }: (typeof houses)[number]
       // the glass gives both pieces the same exposed top and bottom.
       if (pane.z > 3) {
         const start = back - .13, depth = .2
+        m.material = paneGlass
         m.box(left, start, pane.z, pane.w, depth, pane.h, 0x35515a)
+        m.material = 8
         m.box(left + 1, side < 0 ? start - .04 : start + depth, pane.z, .13, .04, pane.h, 0xb7baae)
       } else if (side < 0) {
         const face = back - .069
+        m.material = paneGlass
         m.box(left, face, pane.z, pane.w, .12, pane.h, 0x2c4649)
+        m.material = 8
         m.box(left + .6, face - .024, pane.z, .079, .024, pane.h, 0xdbca9f)
         m.box(left - .12, back - .11, pane.z - .1, 1.54, .19, .12, 0xefddb9)
       }
@@ -658,15 +700,17 @@ function riversideFacade(m: Mesh, { w, d, h, use, lot }: (typeof houses)[number]
     for (let i=0;i<n;i++) {
       const u=center-width/2+i*door.width
       const from = m.data.length
-      m.box(u,front+side*.142-.039,.043,door.width,.078,2.11,buildings[lot.id].trim)
-      m.box(u+.11,front+side*.142-.065,1.08,door.width-.22,.13,.85,0x3e6271)
+      glazedLeaf(m, u, front+side*.142-.039, .043, door.width, .078, 2.11,
+        buildings[lot.id].trim, .11, 1.08, .85, 0x3e6271)
       m.box(u+(i?.09:door.width-.19),front+side*.165-.089,.88,.10,.178,.06,0xefba57)
       m.hinge(from, [u + (i ? door.width : 0), front + side * .142, 0], i ? -side : side)
     }
   }
   if (porchDoor(use)) {
     m.box(x + w / 2, y - 0.61, 0.89, 0.1, 1.22, 1.35, 0xf1ddac)
+    m.material = paneGlass
     m.box(x + w / 2 + 0.1, y - 0.44, 1.11, 0.06, 0.88, 0.91, 0x395866)
+    m.material = 8
     m.box(
       x + w / 2,
       y - doorCap.width / 2,
@@ -817,7 +861,7 @@ function rotorBlade(blur: number) {
   const tip = rotorRadius - 0.36
   const slow = 1 - blur
   const flex = Math.max(0, 1 - blur * 1.5)
-  m.material = 6 + 0.56 * slow
+  m.material = bladeFinish + 0.56 * slow
   shell(
     m,
     [
@@ -850,7 +894,7 @@ function rotorBlade(blur: number) {
   function strip(inner: number, outer: number, color: number) {
     function edge(r: number, i: number, offset: number) {
       const [angle, opacity] = sweep[i]
-      const paint = color === black && angle <= -0.2 ? 0xbcc6cb : color
+      const paint = color === black && angle <= -0.2 ? 0x596369 : color
       // Material 7 carries interpolated opacity in its fractional part.
       trail.write(r * Math.cos(angle), r * Math.sin(angle) + offset, 0, paint, 7 + opacity * blur)
     }
@@ -1016,7 +1060,7 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
     const u = Math.cos(angle + f.phase * 2.1),
       v = Math.sin(angle + f.phase * 2.1)
     m.transform = ([x, y, z]) => local([tail + x * u - y * v, 0.24 + z + y * 0.28, 0.62 + x * v + y * u])
-    m.material = 6 + 0.56 * (1 - blur)
+    m.material = bladeFinish + 0.56 * (1 - blur)
     // Give the blade an edge in the rear view. Butt the tip up against
     // the dark section so the two colours never compete for depth.
     if (count === 2) {
@@ -1044,8 +1088,8 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
 
 // A few shared silhouettes serve the whole forest. Positions, heights and
 // contact tests come from the same tree list.
-export function treeMesh(kind: number, distant: boolean) {
+export function treeMesh(kind: number, reflected = false) {
   const m = new Mesh()
-  bushTree(m, kind, distant)
+  bushTree(m, kind, reflected)
   return m
 }

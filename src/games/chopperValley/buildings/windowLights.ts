@@ -1,3 +1,4 @@
+import { paneGlass } from '../finishes.ts'
 import type { Lot } from './inventory.ts'
 
 // Fractional facade materials 1–5 are glowing window panes. Group 6
@@ -23,7 +24,6 @@ export const lighted = new Set([
 ])
 export const buildingUse = (lot: Lot) => lot.envelope?.use ?? lot.id
 
-const panes = new Set([0x27434d, 0x345264, 0x31515a, 0x2c4649, 0x274453])
 const transoms = new Set([0x52717a, 0x668b97, 0x54737a, 0x587682])
 
 // Classify the glass before any door moves. Lighting belongs to the
@@ -33,8 +33,8 @@ export function lightWindows(d: number[], lot: Lot, first = 0, end = d.length / 
   const flat = use === 'bakery' || use === 'hardware'
   if (!lighted.has(use) && !flat) return
   for (let k = first * 5; k < end * 5; k += 15) {
+    if (Math.trunc(d[k + 4]) !== paneGlass) continue
     const top = transoms.has(d[k + 3])
-    if (!top && !panes.has(d[k + 3])) continue
     const x = (Math.min(d[k], d[k + 5], d[k + 10]) + Math.max(d[k], d[k + 5], d[k + 10])) / 2
     const y = (Math.min(d[k + 1], d[k + 6], d[k + 11]) + Math.max(d[k + 1], d[k + 6], d[k + 11])) / 2
     const upper = d[k + 2] - lot.z > 3.1
@@ -55,6 +55,6 @@ export function lightWindows(d: number[], lot: Lot, first = 0, end = d.length / 
     // Keep the daytime paint. The fractional part of the facade
     // material carries a lighting group for the dusk transition.
     const group = use === 'surgery' || use === 'station' ? (top ? 5 : 4) : top ? 3 : upper ? 2 : 1
-    for (let t = k; t < k + 15; t += 5) d[t + 4] = 8 + group / 8
+    for (let t = k; t < k + 15; t += 5) d[t + 4] = paneGlass + group / 8
   }
 }

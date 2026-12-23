@@ -55,7 +55,8 @@ export function Controls({
       if (!training) rows.push(
         ['Use mill controls', 'E', action],
         ['Move mill crane', 'WASD or arrows', 'Left stick'],
-        ['Lift or stack logs', 'E', action],
+        ['Lift or lower bundle', 'E', action],
+        ['Fine adjustments', 'Hold E + move', 'Hold ' + action + ' + stick'],
         ['Leave crane', 'Q', 'B / ○'],
       )
       break

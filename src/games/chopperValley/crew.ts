@@ -24,6 +24,7 @@ import type { Point, Flight } from './flight.ts'
 import { LiveMesh, Mesh, padInset, padPaint } from './geometry.ts'
 import { lastSeen } from './rescue.ts'
 import { form, panels } from './forms.ts'
+import { counterApron, portrait } from './portraits.ts'
 import { flightSuit } from './flightSuit.ts'
 import { pilotPose } from './footwork.ts'
 import type { Injury } from './injury.ts'
@@ -59,7 +60,7 @@ function dressing(kind: 'leg' | 'arm') {
 }
 
 // Limb meshes run from 0 to 1. Only the local frames change on a step.
-function uniform(jacket: number, i: number, far: boolean, outfit: Outfit, bandaged: boolean) {
+function uniform(jacket: number, i: number, far: boolean, outfit: Outfit, bandaged: boolean, hurt: boolean) {
   class Clothing extends Mesh {
     override material = 26
   }
@@ -144,6 +145,7 @@ function uniform(jacket: number, i: number, far: boolean, outfit: Outfit, bandag
     [skin, skin, skin, hair],
     far ? 4 : 6,
   )
+  if (!far) portrait(head, skin, hair, outfit, bandaged, hurt)
   if (bandaged) {
     // Replace the hat so the wrap sits above the eyes and under the hair.
     form(head, [
@@ -199,7 +201,7 @@ function uniform(jacket: number, i: number, far: boolean, outfit: Outfit, bandag
     [sole, 0x563c2d, 0x49382d],
     far ? 4 : 6,
   )
-  function segment(r: number, mid: number, end: number, color: number, trim = color) {
+  function segment(r: number, mid: number, end: number, color: number, trim = color, cuff = false) {
     const mesh = new Clothing()
     if (far)
       form(
@@ -218,10 +220,10 @@ function uniform(jacket: number, i: number, far: boolean, outfit: Outfit, bandag
           [0, 0, -0.09, r * 0.72, r * 0.72],
           [0, 0, 0.094, r, r],
           [0, 0, 0.78, mid, mid],
-          [0, 0, 1.08, end, end],
+          [0, 0, cuff ? 1.042 : 1.08, end, end],
         ],
         [color, color, trim],
-        4,
+        cuff ? 6 : 4,
       )
     return mesh
   }
@@ -245,7 +247,7 @@ function uniform(jacket: number, i: number, far: boolean, outfit: Outfit, bandag
     thigh: segment(0.112, 0.093, 0.083, trousers),
     shin: segment(0.087, 0.077, 0.066, trousers, sole),
     sleeve: segment(0.096, 0.078, 0.072, jacket, crew || medic ? tape : jacket),
-    cuff: segment(0.076, 0.058, 0.054, ranch || medic ? skin : jacket, ranch || medic ? skin : navy),
+    cuff: segment(0.076, 0.064, 0.063, ranch || medic ? skin : jacket, ranch || medic ? skin : navy, true),
   }
 }
 
@@ -354,6 +356,7 @@ function worker(
   outfit: Outfit = 'crew',
   frame?: Mesh['transform'],
   injury = pose?.injury,
+  apron?: ReturnType<typeof counterApron>,
 ) {
   const [x, y, z, yaw, jacket] = person
   const eye = f.pilot.focus ? f.pilot : f
@@ -361,10 +364,10 @@ function worker(
   if (m.pixelsPerMetre < 5 && i !== pilotId + 60) return figure(m, person, i, outfit, pose)
   const far = eye.z - z > 22 || rangeSq > 32 ** 2
   const headInjury = injury?.kind === 'head'
-  const id = i * 4 + Number(far) + 2 * Number(headInjury)
+  const id = i * 8 + Number(far) + 2 * Number(headInjury) + 4 * Number(!!injury)
   let kit = uniforms.get(id)
   if (!kit) {
-    kit = uniform(jacket, i, far, outfit, headInjury)
+    kit = uniform(jacket, i, far, outfit, headInjury, !!injury)
     uniforms.set(id, kit)
   }
   const time = f.time + 1.37 * i
@@ -454,6 +457,7 @@ function worker(
   if (action && 'turnWaist' in kit) {
     m.stamp(kit.turnWaist(hipTurn - twist, action.hipRoll - tilt, action.hipPitch - action.pitch, lift))
   } else m.stamp(kit.vest)
+  if (apron) m.stamp(apron.bib)
   // The gaze leads a change of direction. Keep the head quieter than the
   // shoulders as the torso turns back against the pelvis.
   const focus = pose?.focus ?? (pose?.look === undefined ? 0 : 1)
@@ -490,6 +494,7 @@ function worker(
   }
   m.transform = ([a, b, h]) => headPoint(a, b, h)
   m.stamp(kit.head)
+  if (apron?.hat && !headInjury) m.stamp(apron.hat)
   // These two meshes are the part we need to see to steer. Track their
   // actual pose while swimming, hanging, ducking or stepping into a cab.
   if (i === pilotId + 60 && m instanceof LiveMesh) {
@@ -889,7 +894,10 @@ function pack() {
   return m
 }
 
-export function activity(m: Mesh, f: Flight, wind: number, view?: View, roomsOnly = false, level = f.rooms?.level) {
+export function activity(
+  m: Mesh, f: Flight, wind: number, view?: View, roomsOnly = false, level = f.rooms?.level,
+  throughGlass?: ReadonlySet<object>,
+) {
   const density = m.pixelsPerMetre
   const rest = f.day?.jobs.find(j => j.rescue?.resting !== undefined)?.rescue
   for (const person of f.staff) {
@@ -899,14 +907,19 @@ export function activity(m: Mesh, f: Flight, wind: number, view?: View, roomsOnl
     if (j?.driving) continue // drawn at the cab's solved contacts in movement()
     if (roomsOnly && !j?.inside && (level !== f.rooms?.level || !f.rooms?.contains(x, y, z))) continue
     let doorway = false
-    if (j?.inside) {
+    if (throughGlass) {
+      // Use the live work pose on every storey. The furnished floors
+      // supply their own depth, including the ceiling above each worker.
+      if (!j?.inside || !throughGlass.has(j.inside)) continue
+    } else if (j?.inside) {
       const cut = exposedLot(f.rooms, view, roomsOnly) === j.inside
       if (!cut && (roomsOnly || !f.rooms?.openings.has(j.inside))) continue
       doorway = !cut
       // A person on the connecting flight is visible from either landing.
       // Everyone else, including their shadow, stays on their own floor.
       const visible = cut ? level : 0
-      if (visible !== j.level && (j.stairs === undefined || (j.stairs !== visible && j.stairs + 1 !== visible))) continue
+      const onFlight = j.stairs !== undefined && (j.stairs === visible || j.stairs + 1 === visible)
+      if (!(cut && view?.firstPerson) && visible !== j.level && !onFlight) continue
     }
     if (view) m.pixelsPerMetre = density * localScale(view, x, y, z)
     const start = m instanceof LiveMesh ? m.length : 0
@@ -923,6 +936,7 @@ export function activity(m: Mesh, f: Flight, wind: number, view?: View, roomsOnl
       person.outfit,
       undefined,
       person.injury,
+      j?.inside && !j.level && !person.injury ? counterApron(person.profile.id, j.inside.id) : undefined,
     )
     if (m instanceof LiveMesh) m.markSubject(person, start)
     // A wall between the camera and the pilot fades with its contents.
@@ -931,6 +945,7 @@ export function activity(m: Mesh, f: Flight, wind: number, view?: View, roomsOnl
   m.pixelsPerMetre = density
   m.material = 0
   m.transform = (p) => p
+  if (throughGlass) return
   const d = f.pepper
   if (d && (!d.ride || d.ride.stage === 'approach') &&
       (!roomsOnly || f.rooms?.contains(d.x, d.y, d.z, level)) &&

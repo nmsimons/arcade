@@ -115,7 +115,8 @@ vec3 moonColor(vec3 dir){
   float d=length(fract(p)-(.16+.68*spot));
   // Keep the pale horizon behind the ridges, with deeper blue above it.
   vec3 c=mix(nightSky,vec3(.014,.026,.082),smoothstep(0.,.36,dir.z));
-  if(d<.028+.036*spot.x && dir.z>0. && starSeed(id+17.)>.64)c+=vec3(.48,.48,.48)*(.24+.76*spot.y);
+  if(d<.028+.036*spot.x && dir.z>0. && starSeed(id+17.)>.64)
+    c+=vec3(.48)*(.24+.76*spot.y)*smoothstep(.48,.86,dusk);
   return c;
 }
 `
@@ -134,10 +135,9 @@ export const moonShade = `
   vec3 silver=vec3(.146,.213,.387)*beam;
   c=vec3(.011,.020,.052)+moonBase*(indigo+silver)+vec3(.021,.045,.083)*edgeLight*lit;
   if(material==4)c+=vec3(.007,.018,.032)*up;
-  if(material==5||material==6||material==26||material==27){
+  if(!rotor && (material==5||material==6||material==26||material==27)){
     c=mix(c,color*vec3(.87,.75,.74)*(.63+.37*direct),material==5?.68:.49);
     c+=vec3(.088,.113,.168)*max(0.,edgeLight)*lit;
-    if(material==5 && color.b>color.r)c+=vec3(.072,.140,.19)*up;
   }
   if(material==2){
     // Only a steep enough sightline picks up the moon. Break the

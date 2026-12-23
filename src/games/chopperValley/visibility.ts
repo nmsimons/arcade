@@ -38,13 +38,13 @@ export function objectFades() {
     time = last
     opacity.clear()
   }
-  function sample(key: object, hidden: boolean, minimum = 0, speed = 0) {
+  function sample(key: object, hidden: boolean, minimum = 0, speed = 0, branch = false) {
     let fade = active.get(key)
     if (!fade) {
       if (!hidden) return
       // During a fast pan on foot, ease in sooner but still start at
       // full opacity. A single covered frame must never flash a vehicle.
-      fade = occlusionFade(.06 - .05 * speed, .24 - .14 * speed)
+      fade = branch ? occlusionFade(.007, .162) : occlusionFade(.06 - .05 * speed, .24 - .14 * speed)
       fade(start, true)
       active.set(key, fade)
     }
@@ -54,8 +54,8 @@ export function objectFades() {
       active.delete(key)
     }
   }
-  function update(hits: Set<object>, near: Map<object, number>, speed = 0) {
-    for (const key of hits) sample(key, true, near.get(key), speed)
+  function update(hits: Set<object>, near: Map<object, number>, speed = 0, branches?: ReadonlySet<object>) {
+    for (const key of hits) sample(key, true, near.get(key), speed, branches?.has(key))
     for (const key of active.keys()) if (!hits.has(key)) sample(key, false)
   }
   function reset() {
@@ -68,6 +68,7 @@ export function objectFades() {
 // Vertical field of view. Keep the focus plane at the old pixel scale.
 // In camera space a point at depth d has homogeneous weight 1 + d/f.
 export const verticalFov = 22
+const walkingFov = 41
 const pickupFov = 50
 export const flightNear = 0.18
 // The GPU clips where cameraZ * depthScale = -w. Express the same
@@ -78,12 +79,13 @@ export function visibleRay(w: number, near: number) {
 // Stream beyond the sky blend so a patch never appears at full contrast.
 export const eyeRange = 420
 const halfAngle = Math.tan((verticalFov * Math.PI) / 360)
+const walkingHalfAngle = Math.tan((walkingFov * Math.PI) / 360)
 const pickupHalfAngle = Math.tan((pickupFov * Math.PI) / 360)
 // Ease into the closer, wider lens while boarding. Keep the same projection
 // for the ground, markers, foreground sightlines and the WebGL camera.
-export function inverseFocal(v: Pick<View, 'zoom' | 'h' | 'overhead' | 'driving'> & { firstPerson?: boolean }) {
+export function inverseFocal(v: Pick<View, 'zoom' | 'h' | 'overhead' | 'driving'> & { firstPerson?: boolean; onFoot?: number }) {
   if (v.firstPerson) return 1
-  const angle = halfAngle + (pickupHalfAngle - halfAngle) * v.driving
+  const angle = halfAngle + (walkingHalfAngle - halfAngle) * (v.onFoot ?? 0) + (pickupHalfAngle - halfAngle) * v.driving
   return (2 * angle * (1 - v.overhead) * v.zoom) / v.h
 }
 
@@ -134,7 +136,7 @@ export function ridgeView(
   // by the terrain shader. It cannot justify fading the opposite wall.
   const stop = range * visibleRay(w, flightNear)
   // The survey is linear between grid edges. Visit every row, column
-  // and NW–SE diagonal on the 2 m canyon grid (which also subdivides
+  // and both possible diagonals on the 2 m cliff grid (also dividing
   // the 8 m valley grid). Fixed intervals can skip a narrow peak or
   // merge two crossings, especially at wide zoom.
   function edges(origin: number, delta: number) {
@@ -142,7 +144,7 @@ export function ridgeView(
     const at = origin * Math.sign(delta) / 2
     return { stride, next: delta ? (Math.floor(at + stop / stride) - at) * stride : -Infinity }
   }
-  const grid = [edges(x, dx), edges(y, dy), edges(x - y, dx - dy)]
+  const grid = [edges(x, dx), edges(y, dy), edges(x - y, dx - dy), edges(x + y, dx + dy)]
   let approach = 0, previous = -Infinity, last = stop, behind = 0, exit = 0
   for (let d = stop; d >= 7;) {
     const line = z + 1.5 + dz * d / range
@@ -185,14 +187,18 @@ export function localScale(v: View, x: number, y: number, z: number) {
 
 // Test the same expanding frustum as the colour pass. The margin covers
 // both the silhouette and the extra depth of its most distant vertex.
-export function inFrame(v: View, x: number, y: number, z: number, margin: number) {
+// Keep one fast survey pan in reserve for the landscape. This is a
+// fraction of the frame so it works at every art pixel scale.
+export const panMargin = .025
+
+export function inFrame(v: View, x: number, y: number, z: number, margin: number, edge = 0) {
   const dx = x - v.centerX,
     dy = y - v.centerY,
     dz = z - v.centerZ
   const front = dx * v.s + dy * v.c
   const span = (1 + (margin - front * v.cos - dz * v.sin) * inverseFocal(v)) / v.zoom
   return (
-    Math.abs(dx * v.c - dy * v.s) <= v.w * 0.5 * span + margin &&
-    Math.abs(front * v.sin - dz * v.cos) <= v.h * 0.52 * span + margin
+    Math.abs(dx * v.c - dy * v.s) <= v.w * (0.5 + edge) * span + margin &&
+    Math.abs(front * v.sin - dz * v.cos) <= v.h * (0.52 + edge) * span + margin
   )
 }

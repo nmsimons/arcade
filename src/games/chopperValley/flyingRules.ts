@@ -1,25 +1,18 @@
 import { tents } from './camp.ts'
 import { contactBreak, fines, money, notify, phaseOfDay, type Violation } from './daybook.ts'
-import { homes, mainStreet, riverside } from './district.ts'
-import { cottages } from './lake.ts'
 import { people } from './residents.ts'
 import { upset } from './sentiment.ts'
 import { onDeck, onStreet } from './roadSurface.ts'
 import { inTown, townGreen } from './valley.ts'
 import type { WorkingFlight } from './workingDay.ts'
 
-const complaintTicks = 24
-const residences = [
-  ...homes, ...cottages, riverside.ferryman.lot, riverside.cottage.lot, riverside.bunkhouse.lot,
-  mainStreet.hotel.lot,
-]
-// A fine covers a whole neighbourhood. Reactions depend on the time
-// over each actual address, including flats above shops and camp pitches.
+// Residents remember sustained low passes over their own address,
+// including flats above shops and camp pitches. Only landings incur fines.
+const disturbanceTicks = 24
 const households = people.flatMap(({ id, home }) => {
   const place = home.lot ?? tents.find(t => t === home)
   return place ? [{ id, x: place.x, y: place.y, z: home.lot?.z ?? 0 }] : []
 })
-export const quietHeight = { day: 25, night: 40 }
 
 function emergency(f: WorkingFlight) {
   if (f.engine.stage === 'flameout') return true
@@ -59,7 +52,6 @@ export function checkFlying(f: WorkingFlight, wasGrounded: boolean) {
   const landing = landingRule(x, y)
   const exempt = emergency(f)
   if (f.grounded || exempt) {
-    record.lowTicks = 0
     record.homeTicks = undefined
     if (f.grounded && landing && record.landingContact === undefined) {
       record.landingContact = time
@@ -69,45 +61,20 @@ export function checkFlying(f: WorkingFlight, wasGrounded: boolean) {
     return
   }
 
-  // Neighbouring houses share one pass. Use the home's surveyed elevation
-  // so a roof or a dip in the terrain cannot change the limit mid-pass.
-  const night = phaseOfDay(day, time) === 'Night'
-  const limit = night ? quietHeight.night : quietHeight.day
-  let low = false
-  let near = false
-  for (const home of residences) {
-    const height = z - home.z
-    if (height >= limit + 8) continue
-    const d2 = (x - home.x) ** 2 + (y - home.y) ** 2
-    if (d2 < 36 ** 2) near = true
-    if (d2 < 18 ** 2 && height < limit) low = true
-  }
+  const disturbanceHeight = phaseOfDay(day, time) === 'Night' ? 40 : 25
   for (const home of households) {
     const { id } = home
-    if (z - home.z >= limit || (x - home.x) ** 2 + (y - home.y) ** 2 >= 18 ** 2) {
+    if (z - home.z >= disturbanceHeight || (x - home.x) ** 2 + (y - home.y) ** 2 >= 18 ** 2) {
       if (record.homeTicks?.[id]) delete record.homeTicks[id]
       continue
     }
     const ticks = record.homeTicks ??= {}
     ticks[id] = (ticks[id] ?? 0) + 1
-    if (ticks[id] === complaintTicks) upset(f, id)
+    if (ticks[id] === disturbanceTicks) upset(f, id)
   }
 
-  if (low) {
-    if (record.lastComplaint !== null) record.lastComplaint = time
-    else if (++record.lowTicks >= complaintTicks) {
-      charge(f, night ? 'night' : 'noise')
-      record.lastComplaint = time
-    }
-  } else {
-    record.lowTicks = 0
-    if (record.lastComplaint !== null && time - record.lastComplaint >= 4) record.lastComplaint = null
-  }
-
-  if (low || (near && !landing && !onGreen(x, y)))
-    record.advisory = (night ? 'Night · ' : '') + 'Keep ' + limit + ' m above homes'
-  else if (landing === 'town' && z < 42)
-    record.advisory = 'Town green only · White corners north of Main Street'
+  if (landing === 'town' && z < 42)
+    record.advisory = 'Land on Town green · White corners north of Main Street'
   else if (landing === 'road' && z < 12)
     record.advisory = 'Keep the road clear · Land off the carriageway'
 }

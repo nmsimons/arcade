@@ -10,6 +10,25 @@ float aggregate(float scatter, float grit, vec4 flecks){
   return .053*scatter+.037*grit+.192*flecks.g+.08*flecks.a
     +.108*smoothstep(.35,.44,grit)-.085*smoothstep(.33,.43,-grit);
 }
+// Loose aggregate collects at the broken edge. The middle of each
+// wheel track is burnished. Broad patches are laid on the same surface.
+vec3 sealedRoad(vec3 base,float edge,float track,vec4 flecks,float closeUp){
+  if(closeUp<=0.)return base;
+  vec2 p=world.xy;
+  float grain=noise(p*9.3),grit=noise(p*3.15);
+  float mottle=noise(p*.57)+.43*noise(p*.14);
+  float repair=noise(p*.125)+.22*mottle+.057*grit;
+  float resurfaced=smoothstep(.272,.297,repair);
+  float join=1.-smoothstep(.008,.026,abs(repair-.276));
+  float dust=smoothstep(-.54,.038,edge+.22*mottle+.14*grit);
+  float stones=.10*flecks.g+.155*flecks.b+.028*grain+.017*grit;
+  vec3 tar=vec3(.257,.296,.319)+.023*mottle+.019*flecks.a;
+  tar+=stones*(.63-.28*track+.55*dust);
+  tar-=.025*resurfaced+.025*join;
+  tar+=vec3(.019,.029,.033)*track;
+  tar+=vec3(.135,.109,.068)*dust*(.98+.62*grit);
+  return mix(base,tar,closeUp);
+}
 vec3 dirtRoad(vec3 base, float side, float edge, float wear, bool wide, vec4 flecks){
   vec2 p=world.xy;
   float closeUp=1.-smoothstep(14.,46.,length(world-viewer));
@@ -60,16 +79,28 @@ if(land){
     float aspect=color.b-.5;
     float fold=noise(uv*.053+z*.01);
     float level=z+dot(uv,vec2(.09,-.037))+fold*2.6;
-    float bed=smoothstep(.44,.54,fract(level/14.));
+    // Broken courses of rock follow the folds. Long regular stripes
+    // running through an entire mountain read like steps from the air.
+    float strata=level*.067+.46*noise(uv*.011+vec2(z*.024,-z*.013));
+    float bed=smoothstep(.26,.4,fract(strata))*(1.-smoothstep(.67,.86,fract(strata)));
+    float relief=1.-smoothstep(73.,375.,length(world-viewer));
     float channel=cleft+.18*fold;
     #ifdef LARGE_REGION
     float stone=smoothstep(.11,.26,grade+.26*smoothstep(195.,320.,z)+zone*.065);
     #else
     float stone=smoothstep(.095,.225,grade+smoothstep(12.,74.,z)*.17+z*.0011+zone*.065);
     #endif
-    float wall=smoothstep(.18,.35,grade-.28*channel);
+    // Break the strata along short, angled fractures instead of
+    // stretching the grass texture down nearly vertical cliffs.
+    vec2 strike=vec2(uv.x*.94-uv.y*.69,z-.115*uv.y-.194*uv.x);
+    float fracture=noise(strike*vec2(.21,.34)+fold*.7);
+    float joint=fract(.25*strike.y+.39*zone+.14*fracture+.014*strike.x);
+    float shelf=smoothstep(.046,.077,.24*fracture+.18*fold+.13*zone-abs(joint-.5)*.34);
+    float wall=smoothstep(.16,.376,grade-.25*channel+.065*fracture);
     vec3 rock=mix(vec3(.594,.585,.598),vec3(.344,.367,.417),wall);
-    rock+=.034*bed+.044*fold+.047*zone;
+    rock+=.014+(.005+.017*relief)*(bed-.38)+.051*fold+.047*zone;
+    rock+=vec3(.06,.053,.044)*wall*(shelf-.075);
+    rock=mix(rock,rock*vec3(1.07,.98,.931),smoothstep(.04,.33,aspect-channel));
     rock*=1.+.57*aspect-.43*channel;
     rock*=mix(vec3(1.),vec3(.75,.85,1.),smoothstep(-.1,.38,channel-aspect));
     c=mix(c,rock,stone*smoothstep(.0,2.,z));
@@ -80,20 +111,37 @@ if(land){
     #else
     vec2 rimPoint=vec2(max(uv.x-${east-boundary}.,${west + boundary}.-uv.x),uv.y);
     float rim=max(max(rimPoint.x,abs(uv.y)),length(vec2(max(0.,rimPoint.x),uv.y))*.82);
-    float snow=smoothstep(.45,.51,drift)*smoothstep(35.,65.,z)*(1.-smoothstep(775.,866.,rim));
-    if(uv.x>=${mouth}. && abs(uv.y+12.)<216.)
-      snow*=smoothstep(55.,111.,z)*(1.-smoothstep(.26,.49,grade));
+    float cap=smoothstep(63.,163.,z);
+    float tongue=cap*.86+.105+.286*channel-.525*grade-.12*aspect+.27*zone+.26*fold+.19*fracture;
+    float snow=smoothstep(.438,.471,max(tongue,drift-.27*(1.-cap)))*smoothstep(35.,65.,z)*(1.-smoothstep(775.,866.,rim));
+    if(uv.x>=${mouth}. && abs(uv.y+12.)<216.){
+      float ledge=smoothstep(87.,122.,z)*(1.-smoothstep(.12,.25,grade-.14*fracture-.12*tufts));
+      float cornice=smoothstep(143.,144.,z+10.*zone+8.*fold+7.*fracture+4.*channel-9.*grade);
+      snow=mix(snow,max(cornice,ledge),1.-smoothstep(150.,216.,abs(uv.y+12.)));
+    }
     #endif
-    c=mix(c,vec3(1.04,1.085,1.13)+.085*aspect-.1*max(0.,cleft),snow);
+    // Keep room for sunlit ridges and a cool, wind-carved lee.
+    if(snow>0.){
+      vec2 scud=field*vec2(.49,1.93)+tufts*.67;
+      float rime=noise(scud);
+      float crest=smoothstep(.07,.14,rime*.58+tufts*.48+.15*zone);
+      float frost=-smoothstep(.20,.27,-rime*.6-.41*tufts);
+      float sparkle=relief*(.046*crest+.039*frost+.055*flecks.r+.111*flecks.g);
+      vec3 powder=vec3(.835,.89,.969)+.05*aspect-.08*max(0.,cleft);
+      powder-=vec3(.145,.082,.024)*grade;
+      powder+=vec3(.13,.095,.064)*(.61*zone+.38*tufts)+sparkle;
+      c=mix(c,powder,snow);
+    }
     #ifndef LARGE_REGION
     if(uv.x>=${mouth}. && abs(uv.y+12.)<216.){
       float low=z+fold*1.8+zone;
       float rockCut=smoothstep(.13,.22,grade+.11*zone);
       float seam=fract((low+.24*uv.x+.33*uv.y+channel*6.)/23.);
       float face=grade-.24*channel+.23*fold;
-      vec3 granite=mix(vec3(.58,.528,.463),vec3(.462,.462,.482),smoothstep(.22,.47,face));
+      vec3 granite=mix(vec3(.572,.534,.491),vec3(.423,.434,.487),smoothstep(.22,.47,face));
       granite+=vec3(.071,.048,.031)*step(.62,seam)*step(.06,fold+.17*zone);
-      granite*=1.+.42*aspect-.24*channel+.08*step(.58,face)-.05*step(.54,channel+fold);
+      granite*=1.+.46*aspect-.17*channel+.061*smoothstep(.36,.71,face)-.04*smoothstep(.4,.57,channel+fold);
+      granite+=vec3(.057,.049,.04)*(shelf-.075)+.035*fracture;
       float beach=step(low,-2.2)*step(uv.x,1345.)*step(712.,uv.x);
       vec3 shore=mix(vec3(.733,.659,.51),vec3(.566,.539,.433),step(.08,grade));
       c=mix(c,shore+.092*flecks.g,beach);
@@ -124,6 +172,12 @@ if(land){
     vec3 apron=vec3(.684,.547,.383)+.084*(noise(uv*.72)+.47*noise(uv*.27));
     dirt=mix(dirt,apron+aggregate(scatter,grit,flecks),nearDirt*.87);
   }
+  // The snow trail exposes colder gravel, with a broken icy shoulder.
+  if(material==11 && world.z>80.){
+    float ice=smoothstep(80.,124.,world.z);
+    dirt=mix(dirt,dirt*vec3(.79,.81,.92),ice);
+    wear*=1.-ice*(.09+.64*(1.-smoothstep(.413,.506,cut+.29*flecks.r+.079*tufts)));
+  }
   c=mix(c,dirt,wear);
   if(material==21)c=mix(c,vec3(.284,.313,.329)+flecks.b*.1,smoothstep(.36,.53,color.r+tufts*.12));
   if(material==20){
@@ -146,11 +200,14 @@ if(land){
       c=mix(c,gravel,1.-smoothstep(2.86,3.22,shoulder));
       c=mix(roadbed,dirtRoad(c,side,side-2.93,color.g,true,flecks),approach);
       if(color.b<.75){
-        float seal=1.-smoothstep(${highwayHalfWidth}-.08,${highwayHalfWidth}+.13,side+tufts*.09+flecks.g*.055);
+        float lip=side-${highwayHalfWidth}+tufts*.09+flecks.g*.055;
+        if(nearDirt>0.)lip+=nearDirt*(.13*noise(uv*2.9)+.064*noise(uv*7.));
+        float seal=1.-smoothstep(-.08+.048*nearDirt,.13-.081*nearDirt,lip);
         float edgeDistance=${sealEnd.toFixed(1)}-world.x;
         float broken=edgeDistance+tufts*1.6+flecks.a*.82+noise(uv*2.)*.86;
         seal*=smoothstep(-3.1,2.1,broken);
         vec3 bitumen=vec3(.29,.329,.342)+.016*zone+.093*flecks.b-.019*track;
+        bitumen=sealedRoad(bitumen,lip,track,flecks,nearDirt);
         if(world.y>=${tunnel.mouth}.){
           if(side>2.94)discard;
           seal=1.;
@@ -176,11 +233,17 @@ if(material==3){
     float dry=step(.15,straw)-step(straw,-.16);
     c+=vec3(.034,.026,.012)*dry+.068*cut+.126*flecks.a+.162*flecks.r;
   }else if(color.r<.8)c+=flecks.b*.102;
+  else if(world.z<.14 && color.b<.52){
+    float near=1.-smoothstep(11.,36.,length(world-viewer));
+    float worn=noise(uv*6.7)+.51*noise(uv*1.43);
+    c*=1.-near*(.106+.34*smoothstep(.23,.47,worn)+.12*flecks.b);
+  }
 }
 if(material==9 && color.r<.8){
   // Expansion joints in the landing pad stay below the painted circle.
   vec2 seam=abs(fract(uv*.32+.5)-.5);
   c*=1.-.115*(1.-smoothstep(.004,.012,min(seam.x,seam.y)));
-  c+=.083*flecks.b;
+  float near=1.-smoothstep(14.,38.,length(world-viewer));
+  c+=.083*flecks.b+near*(.032*noise(uv*.69)+.052*noise(uv*8.4)+.06*flecks.g);
 }
 `

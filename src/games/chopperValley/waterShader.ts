@@ -36,7 +36,8 @@ if(material==2){
   // The same filtered brush as grass. Stretch along the current and
   // bring up only a few glints at the crest of each passing wave.
   vec4 mark=texture(brushes,(drift+vec2(0.,bend*.45))/vec2(34.,13.))-vec4(128./255.);
-  c+=.09*mark.a+.25*mark.r+.37*max(mark.r,0.)*smoothstep(-.18,.25,swell);
+  float strokes=.285+.715*smoothstep(7.,24.,distance(world,viewer));
+  c+=strokes*(.09*mark.a+.25*mark.r+.37*max(mark.r,0.)*smoothstep(-.18,.25,swell));
   c+=.155*smoothstep(.95,1.01,shore+.09*swell)*smoothstep(-.25,.1,swell);
   #ifndef LARGE_REGION
   vec2 below=uv-vec2(${(dam.x + 9).toFixed(2)},${dam.y.toFixed(2)});

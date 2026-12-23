@@ -15,6 +15,7 @@ async function savedDay(page) {
 }
 
 test('the main menu offers a saved day and current lesson without exposing development tools', async ({ page }) => {
+  test.setTimeout(90_000)
   await savedDay(page)
   await page.goto('/chopper-valley')
   const day = page.getByRole('link', { name: /Continue day 2/ })
@@ -58,7 +59,7 @@ test('the main menu offers a saved day and current lesson without exposing devel
   }
   await day.click()
   const hud = page.locator('canvas[data-day]')
-  await expect(hud).toHaveAttribute('data-day', '2', { timeout: 15000 })
+  await expect(hud).toHaveAttribute('data-day', '2', { timeout: 30_000 })
   await page.keyboard.press('Backquote')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.keyboard.press('Escape')
@@ -86,7 +87,7 @@ test('the main menu offers a saved day and current lesson without exposing devel
   await pause.getByRole('button', { name: 'Main menu' }).click()
   await expect(day).toBeFocused()
   await training.click()
-  await expect(page.locator('[data-lesson]')).toHaveAttribute('data-lesson', 'taxi', { timeout: 15000 })
+  await expect(page.locator('[data-lesson]')).toHaveAttribute('data-lesson', 'taxi', { timeout: 30_000 })
   await page.keyboard.press('p')
   await pause.getByRole('button', { name: 'Settings' }).click()
   await expect(page.getByRole('button', { name: 'Sound Off' })).toHaveAttribute('aria-pressed', 'false')

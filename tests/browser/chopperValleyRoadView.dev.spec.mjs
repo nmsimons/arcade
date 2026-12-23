@@ -33,7 +33,7 @@ for (const wide of [false, true]) {
 }
 
 async function checkViews(page, positions, wide) {
-  test.setTimeout(240_000)
+  test.setTimeout(6 * 60_000)
   await page.route('**/road-view', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<canvas width="570" height="340"></canvas>' }),
   )

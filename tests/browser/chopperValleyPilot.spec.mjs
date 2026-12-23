@@ -1,8 +1,8 @@
-import { advanceFlight, installFlightClock, pauseFlight, startTurbine } from './helpers/chopperValley.mjs'
+import { advanceFlight, installFlightClock, pauseFlight, presentFlight, simulateFlight, startTurbine } from './helpers/chopperValley.mjs'
 import { test, expect } from './helpers/test.mjs'
 
 // Include shader compilation and the software WebGL draws at each checkpoint.
-test.describe.configure({ timeout: 60_000 })
+test.describe.configure({ timeout: 120_000 })
 
 async function cockpit(page, route = '/chopper-valley/riverside') {
   await page.setViewportSize({ width: 800, height: 500 })
@@ -527,8 +527,12 @@ test('cut fuel deliberately, flare onto the pad and refuel after the rotor stops
 
 for (const route of ['/chopper-valley/riverside', '/chopper-valley/blackwood?night=full']) {
   test('carry the hose to the filler, top up and return the nozzle at ' + route, async ({ page }, info) => {
-    const { advance, state, button } = await cockpit(page, route)
+    const { state, button } = await cockpit(page, route)
+    // Each steering correction uses the current camera and HUD. Present
+    // the pump, moving hose, fuel connection and stowed nozzle in full.
+    const advance = ms => simulateFlight(page, ms)
     const capture = async (name) => {
+      await presentFlight(page)
       if (process.env.CHOPPER_VALLEY_REVIEW) await page.screenshot({ path: info.outputPath(name + '.png') })
     }
     async function walkTo(x, y, pace) {
@@ -684,7 +688,6 @@ test('vault both rails, catch the climbing wall, traverse, leap back and pull ov
 })
 
 test('catch the exposed hover line, swing both ways, push and jump off', async ({ page }, info) => {
-  test.setTimeout(90000)
   const { advance, state, button } = await cockpit(page)
   const stick = (x, y) =>
     page.evaluate(

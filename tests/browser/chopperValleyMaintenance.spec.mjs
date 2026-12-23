@@ -14,7 +14,7 @@ async function resume(page, setup) {
   }, [saveKey, data])
   await page.goto('/chopper-valley/blackwood')
   const hud = page.locator('canvas[data-day]')
-  await expect(hud).toHaveAttribute('data-day', '1', { timeout: 15000 })
+  await expect(hud).toHaveAttribute('data-day', '1', { timeout: 30_000 })
   await pauseFlight(page)
   const ledger = page.locator('.valley-ledger')
   const amount = (label) => ledger.getByText(label, { exact: true }).locator('+ dd')
@@ -89,6 +89,8 @@ test('a hard highway landing shows the fine and itemises the repair once under m
 })
 
 test('sleep pays for separate incidents once and opens a fresh maintenance bill', async ({ page }, info) => {
+  // The reload creates a second WebGL context and recompiles the shaders.
+  test.setTimeout(90_000)
   const { hud, amount } = await resume(page, f => {
     f.time = 100
     f.day.engineTicks = 3600
@@ -111,7 +113,7 @@ test('sleep pays for separate incidents once and opens a fresh maintenance bill'
   await expect(hud).toHaveAttribute('data-cash', '23700')
   await page.clock.resume()
   await page.reload()
-  await expect(hud).toHaveAttribute('data-day', '2', { timeout: 15000 })
+  await expect(hud).toHaveAttribute('data-day', '2', { timeout: 30_000 })
   await page.keyboard.press('j')
   await expect(amount('Opening balance')).toHaveText('$237.00')
   await expect(amount('Maintenance')).toHaveText('−$12.00')

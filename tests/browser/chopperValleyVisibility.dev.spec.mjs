@@ -1,7 +1,7 @@
 import { test, expect } from './helpers/test.mjs'
 
 // Each depth query and pixel read waits for a complete frame on software WebGL.
-test.describe.configure({ timeout: 90_000 })
+test.describe.configure({ timeout: 5 * 60_000 })
 
 test('the Upper Dam shore stays fixed through the first wet step and a low swim', async ({ page }) => {
   await page.route('**/dam-shore', route =>

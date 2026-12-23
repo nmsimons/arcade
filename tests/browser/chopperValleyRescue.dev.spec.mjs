@@ -1,12 +1,12 @@
 import { test, expect } from './helpers/test.mjs'
-import { advanceFlight, installFlightClock, pauseFlight } from './helpers/chopperValley.mjs'
+import { advanceFlight, installFlightClock, pauseFlight, presentFlight, simulateFlight } from './helpers/chopperValley.mjs'
 
-// Advancing the flight clock still renders the approach to each patient.
-test.describe.configure({ timeout: 60_000 })
+// Leave headroom for compiling shaders and drawing the valley from the ledge.
+test.describe.configure({ timeout: 120_000 })
 
 const slot = 'chopper-valley:blackwood:day:1'
 async function practise(page, name) {
-  await installFlightClock(page)
+  await installFlightClock(page, { deferFirstDraw: true })
   await page.addInitScript((slot) => {
     window.pad = {
       index: 0,
@@ -21,10 +21,9 @@ async function practise(page, name) {
   }, slot)
   await page.goto('/chopper-valley/blackwood?practice=' + name)
   const hud = page.locator('canvas[data-day]')
-  await expect(hud).toHaveAttribute('data-pilot', 'walking', { timeout: 15000 })
+  await expect(hud).toHaveAttribute('data-pilot', 'walking', { timeout: 30_000 })
   await pauseFlight(page)
-  const advance = (ms) => advanceFlight(page, ms)
-  await advance(370)
+  await advanceFlight(page, 370)
   const stick = async (x, y, ms, button = -1) => {
     await page.evaluate(
       ([x, y, button]) => {
@@ -36,7 +35,10 @@ async function practise(page, name) {
       },
       [x, y, button],
     )
-    await advance(ms)
+    // Route corrections need only the live pilot and HUD. Present
+    // each action and the arrival at the patient.
+    if (button < 0) await simulateFlight(page, ms)
+    else await advanceFlight(page, ms)
   }
   return { stick, hud, read: () => hud.evaluate((canvas) => ({ ...canvas.dataset })) }
 }
@@ -73,6 +75,7 @@ for (const [name, day, title, person, injury, path] of [
         await stick(0,0,520)
       }
     }
+    await presentFlight(page)
     const tip = page.locator('.chopper-valley-tip')
     const lead = 'Lead ' + person.split(' ')[0] + ' back'
     await expect(page.locator('.valley-task')).toContainText(name === 'arm' ? 'Right arm injury' : 'Head injury')
@@ -200,7 +203,6 @@ test('X opens and closes the rear door while Robin is still on the ledge', async
 test('at Robin’s ledge A jumps, X rigs the rescue and the stick brakes both lines', async ({
   page,
 }) => {
-  test.setTimeout(90_000)
   const { stick, hud, read } = await practise(page, 'cliff')
   await expect(hud).toHaveAttribute('data-day', '10')
   await stick(0, -0.78, 1140)
@@ -218,6 +220,7 @@ test('at Robin’s ledge A jumps, X rigs the rescue and the stick brakes both li
     await stick(0, -0.98, 360)
   }
   await stick(0, 0, 1240)
+  await presentFlight(page)
   await expect(hud).toHaveAttribute('data-motion', 'ground')
   expect(Number((await read()).pilotZ)).toBeCloseTo(17, 1)
   await expect(page.locator('.chopper-valley-tip')).toContainText('X / □  Rig ropes')
@@ -231,6 +234,7 @@ test('at Robin’s ledge A jumps, X rigs the rescue and the stick brakes both li
   await expect(hud).toHaveAttribute('data-motion', 'abseil')
   await stick(0, 0.8, 1400)
   await stick(0, 0, 410)
+  await presentFlight(page)
   const height = Number((await read()).pilotZ)
   expect(height).toBeGreaterThan(6)
   expect(height).toBeLessThan(13)
@@ -239,6 +243,7 @@ test('at Robin’s ledge A jumps, X rigs the rescue and the stick brakes both li
   expect(Number((await read()).pilotZ)).toBeCloseTo(height, 1)
   await stick(0, 1, 3400)
   await stick(0, 0, 260)
+  await presentFlight(page)
   await expect(hud).toHaveAttribute('data-motion', 'ground')
   expect(Number((await read()).pilotZ)).toBeCloseTo(5, 1)
   expect(await page.evaluate((k) => localStorage.getItem(k), slot)).toBe('the regular save')

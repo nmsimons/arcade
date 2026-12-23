@@ -1,5 +1,7 @@
 import { test, expect } from './helpers/test.mjs'
 
+test.describe.configure({ timeout: 90_000 })
+
 test('the east peaks occlude the forest at wide cruise zoom', async ({ page }) => {
   await page.route('**/wide-ridge', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<canvas width="570" height="340"></canvas>' }),
@@ -67,7 +69,7 @@ test('the east peaks occlude the forest at wide cruise zoom', async ({ page }) =
 test('steep Blackwood slopes cover the view through oblique turns at low clearance', async ({ page }) => {
   // All 684 pixel reads are intentional. On software GL each forces a
   // complete draw, so give this sweep its own budget on the browser workers.
-  test.setTimeout(720_000)
+  test.setTimeout(24 * 60_000)
   await page.route('**/blackwood-ridge', (route) =>
     route.fulfill({
       contentType: 'text/html',

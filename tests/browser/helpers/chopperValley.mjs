@@ -40,9 +40,11 @@ export async function expectFocusRing(control) {
 
 // Pause at a known instant. WebGL startup on a software renderer can take
 // longer than the interval between sampling Date.now and scheduling a pause.
-export async function installFlightClock(page) {
+export async function installFlightClock(page, { deferFirstDraw = false } = {}) {
   await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') })
-  await page.addInitScript(() => { window.flightRendering = { paused: false } })
+  // For routes that open onto a full valley, let the HUD signal readiness
+  // before the software GPU draws. The first advanceFlight presents the view.
+  await page.addInitScript(paused => { window.flightRendering = { paused } }, deferFirstDraw)
 }
 
 export async function installFlightPad(page, id = 'pilot') {

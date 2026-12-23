@@ -3,7 +3,7 @@ import { test, expect } from './helpers/test.mjs'
 test('people, grazing cattle, birds and traffic leave visible pixels throughout a pullback', async ({
   page,
 }) => {
-  test.setTimeout(420_000)
+  test.setTimeout(12 * 60_000)
   await page.route('**/distance-review', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<canvas width="36" height="340"></canvas>' }),
   )

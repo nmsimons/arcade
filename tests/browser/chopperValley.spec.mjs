@@ -229,6 +229,8 @@ test('Chopper Valley flies, pauses, gates the sticks after reconnect and resets'
 })
 
 test('small timestamp jitter keeps every flight frame evenly spaced at 60, 120 and 240 Hz', async ({ page }) => {
+  // Keep every frame at all three refresh rates, even on a software GPU.
+  test.setTimeout(120_000)
   await page.setViewportSize({ width: 640, height: 360 })
   await installFlightClock(page)
   await page.addInitScript(() => {

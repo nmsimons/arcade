@@ -1,7 +1,7 @@
 import { test, expect } from './helpers/test.mjs'
 
 // The hosted renderer synchronously draws each sampled view on the CPU.
-test.describe.configure({ timeout: 60_000 })
+test.describe.configure({ timeout: 3 * 60_000 })
 
 test('the rear slider stays evenly lit under its rail as the rotor turns', async ({ page }) => {
   await page.route('**/slider-light', (route) =>
@@ -433,7 +433,6 @@ test('a flat road shoulder casts no contact shadow while the guidepost still doe
 })
 
 test('the low walking camera keeps the canyon trail in place and the downhill bank intact', async ({ page }) => {
-  test.setTimeout(90_000)
   await page.route('**/trail-view', route =>
     route.fulfill({ contentType: 'text/html', body: '<canvas width="900" height="510"></canvas>' }),
   )

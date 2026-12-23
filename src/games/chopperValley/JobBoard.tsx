@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useLayoutEffect, useRef, useState } from 'react'
 import {
   ArrowRight, Binoculars, BookOpen, Cable, Check, ChevronLeft, CircleCheck, Clock3,
   Cross, Fuel, Helicopter, Moon, Navigation, NotebookText, Package, Radio, RotateCcw,
@@ -322,6 +322,15 @@ export function JobBoard({
   const [requested, setRequested] = useState(!!day.shift?.draft?.recover)
   const [rules, setRules] = useState(false)
   const [page, setPage] = useState('Jobs')
+  const tabRow = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    // A click or Enter can leave a different tab as the last focus on this
+    // page. Keep the active tab selected without disturbing a saved card.
+    const row = tabRow.current
+    if (row?.contains(document.activeElement)) {
+      row.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({ preventScroll: true })
+    }
+  }, [page])
   const [print, showPrint] = useState<Exposure>()
   const [learning, showPractice] = useState(false)
   const [review, setReview] = useState<Order | 'release'>()
@@ -399,26 +408,17 @@ export function JobBoard({
   const phase = phaseOfDay(day, time)
   const Light = { Morning: Sunrise, Afternoon: Sun, Dusk: Sunset, Night: Moon }[phase]
   const title = rules ? 'Flying rules' : bedtime ? day.shift ? 'Kit’s evening report' : 'Daily report' :
-    review === 'release' ? 'Release order?' : review ? 'Take the order?' : page !== 'Jobs' ? page :
+    review === 'release' ? 'Release order?' : review ? 'Take the order?' :
     incoming.length && jobs.length === 1 ? 'Dispatch radio' : 'Job board'
+  const showTabs = day.shift && !bedtime && !rules && !review
+  const practice = showTabs && page === 'Extra work' && learning
+  const focusKey = practice ? 'Practice' : showTabs ? page : title
   const back = () => {
     if (review) return setReview(undefined)
     if (rules) return setRules(false)
-    if (page === 'Extra work' && learning) return showPractice(false)
-    if (page !== 'Jobs') return setPage('Jobs')
+    if (practice) return showPractice(false)
     close()
   }
-  const showTabs = day.shift && !bedtime && !rules && !review
-  const practice = !review && page === 'Extra work' && learning
-  const panel = !review && (rules || page !== 'Jobs')
-  const returnTo = practice ? 'Paid work' : 'Job board'
-  const tabs = showTabs && <div className="summer-tabs" data-pad-tabs>
-    {['Jobs', 'Extra work', 'Dispatch help'].map(name => <button key={name} data-slot="button"
-      data-menu-id={page + '-' + name}
-      aria-pressed={page === name}
-      data-initial-focus={name === page && page !== 'Jobs' && !practice || undefined}
-      onClick={() => setPage(name)}>{name}</button>)}
-  </div>
   const pad: MenuBindings = {}
   if (showTabs) pad.bumpers = ['Tabs', cycleTab]
   if (report?.maximum && !blocked) {
@@ -444,10 +444,22 @@ export function JobBoard({
       pad.y = ['Prints', openPanel('.summer-strip button')]
     }
   }
+  const listings = (
+    <div className="valley-orders" data-count={jobs.length}>
+      {morning.number <= seasonLength && morning.season?.owned === morning.number - 1 &&
+        <AircraftTitle day={morning.number - 1} />}
+      {day.shift && <DispatchNote day={day} />}
+      <Orders flight={flight} jobs={jobs} track={track} />
+      {day.shift && <Choices flight={flight} decline={setDecline} />}
+      {day.shift && <OrderLog day={day} />}
+      {recovery && <p>Arrange helicopter recovery at bedtime in your cabin.</p>}
+    </div>
+  )
+  const accounts = <Accounts flight={flight} recover={recover} offer={offer} report={bedtime && !blocked} />
   return (
     <KeyboardDialog className="valley-book" globalMenu confirmation={!!review} label={rules || review ? title : desk}
-      focusKey={practice ? 'Practice' : title} onClose={back}>
-      <section>
+      focusKey={focusKey} onClose={back}>
+      <section className={showTabs ? 'summer-board' : undefined}>
         <div className="valley-book-head">
           <DispatchScene evening={bedtime || phase === 'Dusk' || phase === 'Night'} night={phase === 'Night'} />
           <div className="valley-heading">
@@ -459,24 +471,29 @@ export function JobBoard({
           </div>
           <button data-slot="button" data-menu-secondary onClick={review ? back : close} aria-label="Close"><X size={20} /></button>
         </div>
-        <div key={practice ? 'Practice' : title} className="valley-book-scroll" data-controller-scroll>
-          {page !== 'Jobs' && tabs && <div className="summer-panel-tabs">{tabs}</div>}
-          {rules ? <FlyingRules /> : review ? <OrderReview day={day} choice={review} /> :
-            page === 'Extra work' ? <ExtraOrders flight={flight} send={send} showPrint={showPrint}
-              learning={learning} showPractice={showPractice} review={setReview} /> :
-            page === 'Dispatch help' ? <DispatchHelp flight={flight} send={send} /> : (
-            <div className="valley-book-grid">
-              <div className="valley-orders" data-count={jobs.length}>
-                {desk === 'Job board' ? <>
-                  {tabs}
-                  {morning.number <= seasonLength && morning.season?.owned === morning.number - 1 &&
-                    <AircraftTitle day={morning.number - 1} />}
-                  {day.shift && <DispatchNote day={day} />}
-                  <Orders flight={flight} jobs={jobs} track={track} />
-                  {day.shift && <Choices flight={flight} decline={setDecline} />}
-                  {day.shift && <OrderLog day={day} />}
-                </> : (
-                  <>
+        {showTabs ? (
+          <div className="valley-book-grid">
+            <div className="summer-pages">
+              <div ref={tabRow} className="summer-tabs" role="group" aria-label="Job board pages" data-pad-tabs>
+                {['Jobs', 'Extra work', 'Dispatch help'].map(name => <button key={name} data-slot="button"
+                  aria-pressed={page === name}
+                  data-initial-focus={name === page && page !== 'Jobs' && !practice || undefined}
+                  onClick={() => setPage(name)}>{name}</button>)}
+              </div>
+              <div key={focusKey} className="valley-book-scroll" role="region" aria-label={focusKey} data-controller-scroll>
+                {page === 'Extra work' ? <ExtraOrders flight={flight} send={send} showPrint={showPrint}
+                  learning={learning} showPractice={showPractice} review={setReview} /> :
+                  page === 'Dispatch help' ? <DispatchHelp flight={flight} send={send} /> : listings}
+              </div>
+            </div>
+            <div className="valley-book-scroll" data-controller-scroll>{accounts}</div>
+          </div>
+        ) : (
+          <div key={title} className="valley-book-scroll" data-controller-scroll>
+            {rules ? <FlyingRules /> : review ? <OrderReview day={day} choice={review} /> : (
+              <div className="valley-book-grid">
+                {desk === 'Job board' ? listings : (
+                  <div className="valley-orders">
                     {bedtime && <DailyResult day={day} recover={recover} />}
                     {day.shift && !blocked && <EveningPayment day={day} choice={draft} change={setChoice} />}
                     <WorkLog jobs={jobs} />
@@ -497,16 +514,15 @@ export function JobBoard({
                         ? 'Sleeping gives up the remaining fares. You’ll still pay tonight’s bills.'
                         : 'All jobs complete. Sleep until morning to settle tonight’s bills.')}
                     </p>
-                  </>
+                  </div>
                 )}
-                {desk === 'Job board' && recovery && <p>Arrange helicopter recovery at bedtime in your cabin.</p>}
+                {accounts}
               </div>
-              <Accounts flight={flight} recover={recover} offer={offer} report={bedtime && !blocked} />
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        )}
         {warning && <p role="alert">{warning}</p>}
-        {!(connected && panel) && <div className={'valley-book-buttons' + (day.shift ? ' summer-footer' : '')}>
+        {!(connected && rules) && <div className={'valley-book-buttons' + (day.shift ? ' summer-footer' : '')}>
           {review ? (
             <>
               <button data-slot="cancel" data-initial-focus onClick={back}><ChevronLeft size={17} /> Go back</button>
@@ -515,9 +531,9 @@ export function JobBoard({
                 {review === 'release' ? 'Release order' : 'Take the order'}
               </button>
             </>
-          ) : panel ? (
+          ) : rules ? (
             <button data-slot="button" data-initial-focus onClick={back}><ChevronLeft size={17} />
-              Back to {returnTo.toLowerCase()}</button>
+              Back to job board</button>
           ) : desk === 'Job board' ? (
             <>
               <button data-slot="button" data-menu-id="rules" onClick={() => setRules(true)}><BookOpen size={17} /> Flying rules</button>
@@ -543,8 +559,8 @@ export function JobBoard({
             </>
           )}
         </div>}
-        <DialogPad {...pad} scroll={!review} back={panel ? returnTo : bedtime ? 'Stay up' : 'Back'}
-          backButton={panel ? back : undefined} />
+        <DialogPad {...pad} scroll={!review} back={rules ? 'Job board' : practice ? 'Paid work' : bedtime ? 'Stay up' : 'Back'}
+          backButton={rules ? back : undefined} />
       </section>
     </KeyboardDialog>
   )

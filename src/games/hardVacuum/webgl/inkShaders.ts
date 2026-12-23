@@ -83,14 +83,16 @@ void main(){
     float mid=style.z;
     color=d<mid ? mix(a,b,clamp(d/mid,0.,1.)) : mix(b,c,smoothstep(mid,1.,d));
   }else if(style.x==-3.){
-    float coverage=texture(glyphs,uv,-.45).a;
+    // Filter over the full pixel footprint. A sharper mip bias plus a
+    // contrast threshold made thin stems flicker during fractional pans.
+    float coverage=texture(glyphs,uv).a;
     // Survey labels have a narrow dark keyline over busy room contours.
     if(style.w>0.){
       vec2 dx=dFdx(uv)*style.w,dy=dFdy(uv)*style.w;
       coverage=max(coverage,max(texture(glyphs,uv+dx).a,texture(glyphs,uv-dx).a));
       coverage=max(coverage,max(texture(glyphs,uv+dy).a,texture(glyphs,uv-dy).a));
     }
-    color.a*=smoothstep(.035,.82,coverage);
+    color.a*=min(1.,coverage*1.17);
   }
   result=vec4(color.rgb*color.a,color.a);
 }`

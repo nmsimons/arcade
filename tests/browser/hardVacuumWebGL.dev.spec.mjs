@@ -366,3 +366,39 @@ test('a moving battery stays identical in one draw and a sliding doorway reuses 
   expect(result.warm).toBe(1)
   expect(result.allocations).toBe(0)
 })
+
+test('nested and recycled stencil bits keep their parent and never retain old clips', async ({page}) => {
+  await page.goto('/')
+  test.skip(!await page.evaluate(()=>!!document.createElement('canvas').getContext('webgl2',{stencil:true})), 'WebGL2 unavailable')
+  const result = await page.evaluate(async () => {
+    const {FlightScene} = await import('/src/games/hardVacuum/webgl/scene.ts')
+    const canvas = document.createElement('canvas'), scene = new FlightScene(canvas)
+    const gl = canvas.getContext('webgl2'), ctx = scene.pen
+    let clears = 0
+    const clear = gl.clear.bind(gl)
+    gl.clear = bits => { clears++; clear(bits) }
+    scene.beginSurvey(120,40)
+    ctx.save()
+    ctx.beginPath();ctx.rect(0,0,120,20);ctx.clip()
+    for(let i=0;i<12;i++) {
+      ctx.save()
+      ctx.beginPath();ctx.rect(i*10,0,6,40);ctx.clip()
+      ctx.fillStyle = i%2 ? '#ff0000' : '#00ff00'
+      ctx.fillRect(0,0,120,40)
+      ctx.restore()
+    }
+    ctx.restore()
+    scene.finish()
+    const pixels = new Uint8Array(120*40*4)
+    gl.readPixels(0,0,120,40,gl.RGBA,gl.UNSIGNED_BYTE,pixels)
+    const color = (x,y) => Array.from(pixels.slice(4*(y*120+x),4*(y*120+x)+2))
+    const strips = Array.from({length:12},(_,i)=>[color(i*10+3,30),color(i*10+3,10),color(i*10+8,30)])
+    scene.dispose()
+    return {clears,strips}
+  })
+  expect(result.clears).toBe(3)
+  for(const [i,[top,bottom,gap]] of result.strips.entries()) {
+    expect(top).toEqual(i%2 ? [255,0] : [0,255])
+    expect(Math.max(...bottom,...gap)).toBeLessThan(15)
+  }
+})

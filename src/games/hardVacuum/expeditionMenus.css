@@ -150,3 +150,155 @@
   .hard-vacuum .hv-thumbs div { gap: 4px; }
   .hard-vacuum .hv-thumbs button { min-width: 44px; width: 44px; }
 }
+
+/* Keep navigation in the same order at every width. */
+.hard-vacuum .entry-vacuum .entry-actions, .hv-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin-top: 20px;
+}
+.hard-vacuum .game-entry.entry-vacuum .entry-content .entry-actions button:enabled {
+  min-height: 43px;
+  padding-block: 9px;
+  border-radius: 4px;
+}
+.hard-vacuum .entry-vacuum .entry-actions button:not(:focus) {
+  border-color: #a5d6cf55;
+  background: #0d202bf2;
+  color: #dfefef;
+}
+.hv-connection { margin-top: 14px; font: 500 13px/1.4 var(--hv-type); color: #b4ceca; }
+.hard-vacuum .menu-overlay button:focus:enabled {
+  outline: 2px solid #93ebd1;
+  outline-offset: 2px;
+  background-color: #1e4541;
+  border-color: #559b88;
+}
+.hard-vacuum .hv-paused { max-width: 740px; }
+.hv-pause-body { display: grid; grid-template-columns: minmax(0,1fr) 224px; align-items: center; gap: 34px; }
+.hv-pause-body .hv-actions { margin-top: 0; }
+.hv-actions .menu-button { padding: 10px 14px; text-align: left; }
+.hv-pause-body .hv-blueprint { width: 30%; }
+.hv-pause-body .hv-summary { grid-template-columns: repeat(2,1fr); gap: 14px; }
+.hv-pause-body .hv-summary dd { margin-top: 2px; font-variant-numeric: tabular-nums; }
+.hard-vacuum .menu-controls { background: #081819f7; font-family: var(--hv-type); color: #bed9d2; font-size: 14px; }
+.hard-vacuum .menu-controls h3 { color: var(--hv-light); font-weight: 650; font-size: 15px; }
+.hard-vacuum .menu-controls .grid { font-size: 14px; color: #d4e6e1; }
+.hard-vacuum .menu-controls strong { color: #92e6d2; }
+.hard-vacuum .menu-controls p { color: #b3cdc6; }
+.hard-vacuum .menu-surface:is(.menu-outfitter,.hv-recorder) {
+  display: flex;
+  flex-direction: column;
+  max-height: 100%;
+}
+.hv-stock, .hv-recordings > * {
+  min-height: 0;
+  overflow-y: auto;
+  scroll-padding-block: 6px;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.hv-stock { margin: -5px; padding: 5px; }
+.hv-stock > div:first-child { margin-top: 0; }
+.hv-service-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.hv-recordings {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(0,1.35fr);
+  grid-template-rows: minmax(0,1fr);
+  gap: 20px;
+  max-height: 370px;
+  min-height: 0;
+}
+.hv-recordings article { padding: 6px 6px 0 20px; border-left: 1px solid var(--hv-rule); }
+.hard-vacuum .hv-record[aria-pressed=true] { border-left: 4px solid var(--hv-light); color: var(--hv-light); }
+.hv-recorder [data-menu-id=close-recorder] { align-self: flex-start; margin-top: 18px; }
+.hard-vacuum .menu-help.hv-pad {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  padding-top: 15px;
+  margin-top: 18px;
+  gap: 7px 16px;
+  font: 600 13px/1.25 var(--hv-type);
+  letter-spacing: normal;
+  user-select: none;
+}
+.hard-vacuum .entry-vacuum .hv-pad { justify-content: start; max-width: 460px; }
+.hard-vacuum .hv-pad > span {
+  color: #d8e9e3;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.hv-pad kbd {
+  display: inline-grid;
+  place-items: center;
+  padding: 0 5px;
+  height: 21px;
+  border-radius: 4px;
+  color: #e1fff6;
+  border: 1px solid #72928b;
+  background: #193733;
+  text-shadow: none;
+  font: 750 11px/1 var(--hv-type);
+}
+.hv-pad kbd:is([data-button="0"],[data-button="1"],[data-button="2"],[data-button="3"]) {
+  border-radius: 50%; width: 21px; padding: 0; border: 0;
+  font-size: 14px; color: #071d1a;
+}
+.hv-pad [data-button="0"] { background: #92eec0; }
+.hv-pad [data-button="1"] { background: #ff9a88; }
+.hv-pad [data-button="2"] { background: #92ceff; }
+.hv-pad [data-button="3"] { background: #ffd28b; }
+@media (max-width: 680px) {
+  .hv-pause-body { grid-template-columns: 1fr; gap: 18px; }
+  .hv-pause-body .hv-head { margin-bottom: 10px; }
+  .hv-pause-body .hv-summary { padding: 8px 0; gap: 6px; }
+  .hv-pause-body .hv-summary dd { font-size: 17px; }
+  .hv-recordings { grid-template-columns: 1fr; grid-template-rows: minmax(0,2fr) minmax(0,3fr); gap: 12px; max-height: 60svh; }
+  .hv-recordings article { padding: 12px 2px 0; border: 0; border-top: 1px solid var(--hv-rule); }
+}
+@media (max-height: 520px), (max-width: 680px) {
+  .hard-vacuum .menu-overlay { padding: 10px; }
+  .hard-vacuum .menu-surface { padding: 16px; }
+  .hard-vacuum .menu-help.hv-pad { margin-top: 10px; padding-top: 9px; gap: 6px 10px; font-size: 12px; }
+  .hard-vacuum .menu-outfitter nav { margin-bottom: 10px; }
+  .hv-actions, .hard-vacuum .entry-vacuum .entry-actions { gap: 9px; }
+  .hv-service-actions, .hv-recorder [data-menu-id=close-recorder] { margin-top: 10px; }
+  .hard-vacuum .menu-overlay button:not(.hv-upgrade), .hard-vacuum .game-entry.entry-vacuum .entry-content .entry-actions button:enabled {
+    min-height: 36px; padding: 7px 10px; font-size: 13px;
+  }
+}
+@media (max-height: 520px) and (min-width: 530px) {
+  .hard-vacuum .entry-vacuum .entry-content > p:first-child { display: none; }
+  .hard-vacuum .entry-vacuum .entry-content .entry-actions { margin-top: 12px; }
+  .hard-vacuum .entry-vacuum .entry-content { padding-block: 10px; }
+  .hv-pause-body { grid-template-columns: minmax(0,1fr) 192px; gap: 20px; }
+  .hv-pause-body .hv-summary { gap: 8px; }
+  .hv-pause-body .hv-link { margin-top: 8px; }
+  .hv-recordings { grid-template-columns: 2fr 3fr; grid-template-rows: minmax(0,1fr); }
+  .hv-recordings article { padding: 4px 6px 0 14px; border: 0; border-left: 1px solid var(--hv-rule); }
+  .hard-vacuum .menu-outfitter .hv-head { flex-direction: row; }
+  .hv-balance { display: block; width: auto; }
+  .hard-vacuum .menu-outfitter .hv-head h2 { margin-top: 0; }
+}
+@media (max-height: 410px) and (min-width: 530px) {
+  .hard-vacuum .entry-vacuum .entry-content h1 { font-size: 30px; }
+  .hard-vacuum .entry-vacuum .entry-content .entry-actions { gap: 7px; }
+  .hard-vacuum .game-entry.entry-vacuum .entry-content .entry-actions button:enabled {
+    min-height: 31px; padding-block: 5px; font-size: 13px;
+  }
+  .hard-vacuum .entry-vacuum .hv-pad { column-gap: 8px; }
+}
+@media (max-height: 340px) {
+  .hard-vacuum .menu-surface:is(.menu-outfitter,.hv-recorder) { max-height: none; }
+  .hv-stock, .hv-recordings { min-height: 145px; }
+}
+@media (max-width: 460px) {
+  .hard-vacuum .menu-controls .grid { grid-template-columns: 1fr; gap: 8px; }
+  .hard-vacuum .entry-vacuum .entry-content { padding-top: min(46vw,24svh); }
+}

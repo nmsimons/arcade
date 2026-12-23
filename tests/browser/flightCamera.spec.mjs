@@ -120,3 +120,24 @@ for(const viewport of [{width:620,height:700},{width:2560,height:1600}]) test(`f
   await page.mouse.click(x,y);await advanceSimulation(page,1600)
   await expect(page.getByRole('heading',{name:'Haven outfitter'})).toBeVisible()
 })
+
+test('training floor lettering moves every display frame during a slow coast', async ({ page }) => {
+  await page.setViewportSize({width: 961, height: 681})
+  await start(page, true)
+  await page.keyboard.down('w')
+  await page.clock.runFor(240)
+  await page.keyboard.up('w')
+  // The browser clock ticks every 16 ms. Raw 60 Hz poses would repeat
+  // once every 25 frames even though the RAF intervals are perfectly even.
+  const positions = []
+  for (let i=0; i<55; i++) {
+    await page.clock.runFor(16)
+    positions.push(await page.evaluate(() => {
+      const {x, transform} = window.flightFrame.labels.find(label => label.text === '01 / FLIGHT HANDLING')
+      return x*transform.a + transform.e
+    }))
+  }
+  const travel = positions.slice(1).map((x,i) => positions[i]-x)
+  expect(Math.min(...travel)).toBeGreaterThan(.2)
+  for (let i=1; i<travel.length; i++) expect(Math.abs(travel[i]-travel[i-1])).toBeLessThan(.03)
+})

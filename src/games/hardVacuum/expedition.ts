@@ -219,17 +219,31 @@ export function powerCellSpawns(s: Expedition) {
     }
   })
 }
-export const looseObjects = (s: Expedition) => [
-  ...PICKUPS.filter(item => !moduleInstalled(s, item.id)).map(item => ({ ...item, ...CARGO_PHYSICS.module, kind: item.id, available: true })),
-  ...CACHES.filter(item => !s.caches.includes(item.id)).map(item => ({ ...item, ...CARGO_PHYSICS.salvage, kind: 'cache', available: true })),
-  ...SURVIVAL_PODS.filter(item => !s.rescuedPods.includes(item.id)).map(item => ({ ...item, ...CARGO_PHYSICS.pod, kind: 'pod', available: podReleased(s,item.id) })),
-  ...(!s.core && CORE_POSITION.x>=0 ? [{ id: 'core', pos: CORE_POSITION, ...CARGO_PHYSICS.core, kind: 'core', available: coreReleased(s) }] : []),
-]
+// Cargo membership changes with progression. Re-evaluate that each time,
+// but build the immutable module, cache and pod descriptions just once.
+const modules = PICKUPS.map(item => ({ ...item, ...CARGO_PHYSICS.module, kind: item.id, available: true }))
+const caches = CACHES.map(item => ({ ...item, ...CARGO_PHYSICS.salvage, kind: 'cache', available: true }))
+const pods = SURVIVAL_PODS.map(item => {
+  const locked = { ...item, ...CARGO_PHYSICS.pod, kind: 'pod', available: false }
+  return { locked, loose: { ...locked, available: true } }
+})
+const core = { id: 'core', pos: CORE_POSITION, ...CARGO_PHYSICS.core, kind: 'core' }
+type CargoSpec = typeof modules[number] | typeof caches[number] | typeof pods[number]['loose'] | typeof core & { available: boolean }
+export function looseObjects(s: Expedition) {
+  const items: Readonly<CargoSpec>[] = []
+  for (const item of modules) if (!moduleInstalled(s, item.id)) items.push(item)
+  for (const item of caches) if (!s.caches.includes(item.id)) items.push(item)
+  for (const {locked,loose} of pods) {
+    if (!s.rescuedPods.includes(locked.id)) items.push(podReleased(s,locked.id) ? loose : locked)
+  }
+  if (!s.core && CORE_POSITION.x>=0) items.push({ ...core, available: coreReleased(s) })
+  return items
+}
 export const objectBody = (rt: ExpeditionRuntime, id: string, position: Vector2): FloatingBody => {
   const kind = id === 'core' ? 'core' : survivalPod(id) ? 'pod' : CACHES.some(c => c.id === id) ? 'salvage' : 'module'
   const { radius } = CARGO_PHYSICS[kind]
   const body = rt.objects[id] ??= { pos: { ...position }, vel: initialCargoVelocity(position), radius, cargoId: id, capture: 0 }
-  if (![body.pos.x, body.pos.y, body.vel.x, body.vel.y].every(Number.isFinite)) {
+  if (!Number.isFinite(body.pos.x) || !Number.isFinite(body.pos.y) || !Number.isFinite(body.vel.x) || !Number.isFinite(body.vel.y)) {
     body.pos = { ...position }; body.vel = { x: 0, y: 0 }; body.capture = 0
   }
   // cargoBodies runs in several phases of every tick. An existing body
@@ -247,7 +261,7 @@ export function cargoBodies(s: Expedition, rt: ExpeditionRuntime): FloatingBody[
       const saved = s.cargo?.[item.id]
       if (saved && isInsideCavern(saved.pos, body.radius, expeditionMap(s))) { body.pos = { ...saved.pos }; body.vel = { ...saved.vel }; body.tethered = saved.tethered }
     }
-    if (survivalPod(item.id)) {
+    if (item.kind === 'pod') {
       const wasLocked = body.anchored
       body.anchored = !item.available
       if (body.anchored) { body.pos = { ...item.pos }; body.vel = { x:0,y:0 }; body.tethered = false }
@@ -257,18 +271,21 @@ export function cargoBodies(s: Expedition, rt: ExpeditionRuntime): FloatingBody[
   })
 }
 export function snapshotCargo(s: Expedition, rt: ExpeditionRuntime, rocks: Rock[]) {
-  s.cargo = Object.fromEntries([
-    ...cargoBodies(s, rt).map(body => [body.cargoId, { pos: { ...body.pos }, vel: body.retrieving ? {x:0,y:0} : { ...body.vel }, tethered: !!body.tethered }]),
-    ...rocks.filter(rock => rock.sourceId).map(rock => [rock.sourceId!, { pos: { ...rock.pos }, vel: { ...rock.vel }, tethered: !!rock.tethered }]),
-  ])
+  const cargo: NonNullable<Expedition['cargo']> = {}
+  for (const body of cargoBodies(s, rt)) {
+    cargo[body.cargoId] = { pos: { ...body.pos }, vel: body.retrieving ? {x:0,y:0} : { ...body.vel }, tethered: !!body.tethered }
+  }
+  for (const rock of rocks) {
+    if (rock.sourceId) cargo[rock.sourceId] = { pos: { ...rock.pos }, vel: { ...rock.vel }, tethered: !!rock.tethered }
+  }
+  s.cargo = cargo
 }
 export const doorProgress = (s: Expedition, id: string) => s.doors[id] ?? (s.gates.includes(id) ? 1 : 0)
 
 /** Haven takes custody only after its jaws close; cargo stays full size and
  * solid until the receiving shutters seal. Rewards are committed once. */
-export function stepCargoRecovery(s: Expedition,rt: ExpeditionRuntime,dt: number): string[] {
-  const events:string[]=[],pose=havenPose(s),items=looseObjects(s).filter(item=>item.id!=='core')
-  cargoBodies(s,rt)
+export function stepCargoRecovery(s: Expedition,rt: ExpeditionRuntime,dt: number, bodies = cargoBodies(s,rt)): string[] {
+  const events:string[]=[],pose=havenPose(s)
   const cancel=()=>{
     if(rt.recovery) {
       const body=rt.objects[rt.recovery.id]
@@ -278,12 +295,11 @@ export function stepCargoRecovery(s: Expedition,rt: ExpeditionRuntime,dt: number
   }
   if(!havenReady(s) || rt.recovery?.id==='core') { cancel(); return events }
   if(!rt.recovery) {
-    for(const item of items) {
-      const body=rt.objects[item.id]
-      if(!item.available||!body.tethered||!near(body.pos,pose.pos,RECOVERY_RADIUS)||Math.hypot(body.vel.x,body.vel.y)>RECOVERY_SPEED) continue
+    for(const body of bodies) {
+      if(body.cargoId==='core'||body.anchored||!body.tethered||!near(body.pos,pose.pos,RECOVERY_RADIUS)||Math.hypot(body.vel.x,body.vel.y)>RECOVERY_SPEED) continue
       const route=recoveryPath(pose,body,expeditionMap(s))
       if(!route) continue
-      rt.recovery={id:item.id,bay:route.bay,path:route.path,time:0,cargoTime:rt.elapsed,secured:false}
+      rt.recovery={id:body.cargoId,bay:route.bay,path:route.path,time:0,cargoTime:rt.elapsed,secured:false}
       ;(rt.recoveryCues ??= []).push('reach')
       break
     }
@@ -296,7 +312,7 @@ export function stepCargoRecovery(s: Expedition,rt: ExpeditionRuntime,dt: number
   if(before<RECOVERY_GRIP) {
     // Follow a drifting load with the wrists, then validate the actual route
     // again before the grip becomes physical. A fast fly-by is never caught.
-    if(!near(body.pos,pose.pos,170)||!items.some(item=>item.id===recovery.id)) { cancel(); return events }
+    if(!near(body.pos,pose.pos,170)||!bodies.includes(body)) { cancel(); return events }
     recovery.cargoTime=rt.elapsed
     if(recovery.time>=RECOVERY_GRIP) {
       const route=recoveryPath(pose,body,expeditionMap(s),recovery.bay)
@@ -401,20 +417,22 @@ export function stepExpedition(s: Expedition, rt: ExpeditionRuntime, args: {
   if (harpoon.state === 'attached' && !harpoon.rock.anchored) { harpoon.rock.tethered = true; s.campaign.grappleLearned = true }
   const map = expeditionMap(s)
   const active = (body: {pos:Vector2}) => near(body.pos,ship.pos,1500) || near(body.pos,havenPosition(s),450)
-  const cargo = cargoBodies(s,rt).filter(active)
+  const bodies = cargoBodies(s,rt)
+  const cargo = bodies.filter(active)
   for (const body of cargo) {
     body.laserGlow = (body.laserGlow ?? 0) * Math.exp(-5 * dt)
     driftCargo(body,dt)
   }
-  events.push(...stepCargoRecovery(s,rt,dt))
+  events.push(...stepCargoRecovery(s,rt,dt,bodies))
   resolveWorldContacts([...rocks.filter(active),...cargo.filter(b=>!(rt.recovery?.id===b.cargoId&&rt.recovery.secured)),...havenLinkTargets(s,rt),...(args.extraBodies ?? []).filter(active),...(args.aboard ? [] : [ship])],map,contact=>{
     if (contact.body === ship || contact.other === ship) rt.impactSpeed=Math.max(rt.impactSpeed,contact.speed)
     args.onContact?.(contact)
   },args.havenMotion)
+  const usedCells = Object.values(s.power)
   for (const socket of SOCKETS) {
     if (s.power[socket.id]) continue
     const rock = rocks.find(r => r.socketId === socket.id) ?? rocks.find(r =>
-      r.kind === 'blue' && r.sourceId && !Object.values(s.power).includes(r.sourceId) && !r.socketId && betweenReceiverPlates(r, socket.pos))
+      r.kind === 'blue' && r.sourceId && !usedCells.includes(r.sourceId) && !r.socketId && betweenReceiverPlates(r, socket.pos))
     if (!rock) continue
     if (!betweenReceiverPlates(rock,socket.pos)) {
       delete rock.socketId; rt.socketCharge[socket.id]=0
@@ -428,6 +446,7 @@ export function stepExpedition(s: Expedition, rt: ExpeditionRuntime, args: {
     if (rt.socketCharge[socket.id] < 0.2) continue
     rocks.splice(rocks.indexOf(rock), 1)
     if (!powerReceiver(s, socket.id, rock.sourceId!)) continue
+    usedCells.push(rock.sourceId!)
     rt.motorStarts = { ...rt.motorStarts, [socket.id]: rt.elapsed }
     events.push(`${socket.label} online`)
   }

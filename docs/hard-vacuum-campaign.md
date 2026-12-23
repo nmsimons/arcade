@@ -98,13 +98,31 @@ the runtime only. Existing saves with power already restored resume at speed.
 
 The renderer keeps local vector paths and reuses the asteroid meshes' edge
 adjacency and normals. The ship's hull is cached only while the pose holds,
-at the current camera scale. Shields, jets and damage remain live. On fast
-displays the camera, pilot, rocks and drifting cargo interpolate between
-completed 60 Hz ticks. This adds up to one tick of presentation delay during
-free flight. Teleports bypass interpolation and the simulation never consumes
-a rendered pose. Check the diagrams and motion with
-`tests/browser/hardVacuumMachinery.dev.spec.mjs` and
-`tests/hardVacuumMotion.test.mjs`.
+at the current camera scale. Shields, jets and damage remain live. At every
+refresh rate the renderer interpolates the camera, pilot, rocks, cargo,
+bots and moving Haven between completed 60 Hz ticks. This costs one tick
+of presentation delay (16.7 ms). It keeps the floor moving smoothly when
+display frames land just before or after a physics step. Docking and Haven
+transit use the same timing. Teleports skip the blend. Floor clicks use the
+last displayed camera, and the simulation checks eligibility at the ship’s
+actual position. See `tests/hardVacuumMotion.test.mjs` and
+`tests/browser/flightCamera.spec.mjs`.
+
+### Controller menus
+
+Use the D-pad or left stick to move, **A / ×** to select and **B / ○** to
+go back. The right stick scrolls and the triggers scroll by page. If the
+highlighted choice has scrolled out of view, the first press of Select
+brings it back into view. Press again to act.
+
+- On the title screen, **X / □** starts training. **Y / △** toggles
+  Controls here and during an expedition pause.
+- In either pause menu or at the outfitter, **X / □** opens the recorder.
+  Use the bumpers to read the next or previous recording. The right stick
+  scrolls its text.
+- At the outfitter, the bumpers switch between upgrades and service berths.
+- On the survey, the D-pad moves between buttons. The left stick pans at
+  2×, **X / □** changes zoom and **Y / △** switches the overview.
 
 ### WebGL flight
 

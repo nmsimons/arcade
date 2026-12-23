@@ -1,8 +1,7 @@
-import { useContext, useEffectEvent, useLayoutEffect, useRef } from 'react'
+import { useContext } from 'react'
 import { ControlHintsContext } from '../hardVacuum/controlHints'
-import { dialogControllers, type DialogFrame } from '../hardVacuum/controllerUi'
-import { focusDialogButton, isDialogControl } from '../hardVacuum/dialogNavigation'
-import { handleMenu, type MenuBindings } from './menuNavigation'
+import { useDialogPad } from '../dialogs/useDialogPad'
+import type { MenuBindings } from './menuNavigation'
 import './dialogPad.css'
 
 // Keep the shortcuts and their prompts together, scoped to this dialog.
@@ -13,36 +12,7 @@ export function DialogPad({ scroll, back = 'Back', backButton, ...bindings }: Me
   backButton?: () => void
 }) {
   const { connected, device } = useContext(ControlHintsContext)
-  const guide = useRef<HTMLDivElement>(null)
-  const control = useEffectEvent((root: HTMLElement, frame: DialogFrame, delta: number) =>
-    handleMenu(root, frame, bindings, delta))
-  useLayoutEffect(() => {
-    if (!connected) return
-    const root = guide.current?.closest<HTMLElement>('.game-dialog')
-    if (!root) return
-    let last = 0, fraction = 0
-    dialogControllers.set(root, (frame, now) => {
-      // Integrate fractional pixels so a light push works at 120 Hz too.
-      const seconds = last ? Math.min(50, now - last) / 1000 : 0
-      last = now
-      if (!frame.scroll || Math.sign(fraction) !== Math.sign(frame.scroll)) fraction = 0
-      fraction += frame.scroll * seconds * 620
-      const delta = Math.trunc(fraction)
-      fraction -= delta
-      control(root, frame, delta)
-    })
-    const reveal = () => {
-      const current = document.activeElement
-      // A newly opened board already has a highlighted card before its
-      // first controller input. Keep that card visible on rotation too.
-      if (root.dataset.inputMethod !== 'pointer' && isDialogControl(current) && root.contains(current)) focusDialogButton(current)
-    }
-    window.addEventListener('resize', reveal)
-    return () => {
-      window.removeEventListener('resize', reveal)
-      dialogControllers.delete(root)
-    }
-  }, [connected])
+  const guide = useDialogPad(bindings)
   if (!connected) return null
   const sony = /054c|dualsense|dualshock|playstation|sony/i.test(device ?? '')
   const { x, y, bumpers } = bindings

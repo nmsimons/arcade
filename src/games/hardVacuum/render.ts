@@ -151,7 +151,7 @@ export function drawHardVacuumFrame(args: {
     if(beam?.active){
       if(regionalTerrain){
         for(const leaf of havenColliders(havenPose(expedition,miningBaseAngleRef.current)))beam.contour(leaf)
-        for(const bot of args.bots.units)if(bot.health>0)beam.body(bot.pos,bot.radius)
+        for(const bot of args.bots.units)if(bot.health>0)beam.body(args.motion?.position(bot) ?? bot.pos,bot.radius)
         for(const body of Object.values(expeditionRuntime.objects)){
           if(!body.retrieving)beam.body(args.motion?.position(body) ?? body.pos,body.radius)
         }
@@ -191,7 +191,7 @@ export function drawHardVacuumFrame(args: {
     } else ctx.fill(contourPath(obstacle))
   }
 
-  if (args.training) drawTrainingFloor(ctx,args.training,expedition,shipRef.current)
+  if (args.training) drawTrainingFloor(ctx,args.training,expedition,shipRef.current,regionView)
   else if (gameState !== 'menu') {
     if (gameState === 'playing' && havenDockStencilVisible(expedition, expeditionRuntime)) {
       drawDockGuides(ctx, shipRef.current, havenPose(expedition, miningBaseAngleRef.current))
@@ -229,7 +229,7 @@ export function drawHardVacuumFrame(args: {
     ctx.restore()
   }
 
-  if (gameState !== 'menu' && !args.training) drawStationBots(ctx,args.bots,expedition,expeditionRuntime.elapsed,regionView)
+  if (gameState !== 'menu' && !args.training) drawStationBots(ctx,args.bots,expedition,expeditionRuntime.elapsed,regionView,args.motion)
 
   // Submit contact shadows as one batch below the entire field. Interleaving
   // them with solid draws would split the batch and darken adjacent rocks.
@@ -535,7 +535,9 @@ export function drawHardVacuumFrame(args: {
   if (regionalTerrain) drawRegionRock(ctx,regionView,expeditionRuntime.elapsed,outerLockOpen(expedition))
   scene?.trim()
   drawTerrainWalls(ctx, cavernMap.boundary, args.training ? TRAINING_WALLS : gameState === 'menu' ? cavernMap.obstacles : STATION_TERRAIN.islands)
-  if (args.training) drawGateFoundations(ctx,TRAINING_GATE,args.training.door)
+  if (args.training) {
+    if (inRenderView(TRAINING_GATE,TRAINING_GATE.w+32,regionView)) drawGateFoundations(ctx,TRAINING_GATE,args.training.door)
+  }
   else if (gameState !== 'menu') drawExpeditionDoorFoundations(ctx, expedition,regionView)
   ctx.restore() // camera
   scene?.finish()

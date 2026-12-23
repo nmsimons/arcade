@@ -1,5 +1,5 @@
 import type { GameSession } from './gameSession'
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { SHIP_UPGRADES, upgradeOffer } from './upgrades'
 import type { ShipUpgrade } from './upgrades'
 import type { Expedition } from './expedition'
@@ -13,12 +13,14 @@ import { FlightInstruments } from './FlightInstruments'
 import { TetherInfo } from './TetherInfo'
 import type { SaveLoadResult } from './expeditionSave'
 import { GameCover } from '../../arcade/GameCover'
+import { openPanel, type MenuBindings } from '../dialogs/menuNavigation'
+import { focusDialogButton } from './dialogNavigation'
 import { ControllerHelp } from './ControllerHelp'
-import { controllerFlightHelp, controllerButtonLabel, controllerMenuHelp, controllerTurnLabel, DEFAULT_CONTROLLER_LAYOUT } from './controllerLayouts'
+import { controllerFlightHelp, controllerButtonLabel, controllerTurnLabel, DEFAULT_CONTROLLER_LAYOUT } from './controllerLayouts'
 import type { ControllerLayout } from './controllerLayouts'
 import { useControlHints } from './controlHints'
 import { MusicControls, type MusicControlsProps } from '../../music/MusicControls'
-import { AudioLines, BatteryCharging, Clock3, Compass, Disc3, Layers, Map, Orbit, Package, Play, Rocket, Shield, Zap, ZoomIn, ZoomOut } from 'lucide-react'
+import { AudioLines, BatteryCharging, Gamepad2, LogOut, GraduationCap, Clock3, Compass, Disc3, Layers, Map, Orbit, Package, Play, Rocket, Shield, Zap, ZoomIn, ZoomOut } from 'lucide-react'
 import { ShipBlueprint } from './PilotDisplay'
 import { station } from './stationData'
 import './expeditionMenus.css'
@@ -94,11 +96,20 @@ export function ExpeditionOverlay({ gameState, state, hasSave, saveIssue, contro
   music?: MusicControlsProps
 }) {
   const [confirmNew, setConfirmNew] = useState(false)
-  const [showControls, setShowControls] = useState(false)
+  const [controlsFor, setControlsFor] = useState<HardVacuumGameState>()
+  const showControls = controlsFor === gameState
+  // Keyboard resume and starting a new save can bypass the menu buttons.
+  if (controlsFor && !showControls) setControlsFor(undefined)
+  const controls = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    if (showControls) controls.current?.scrollIntoView({ block: 'start', behavior: 'instant' })
+    else if (controls.current && document.activeElement === controls.current) focusDialogButton(controls.current)
+  }, [showControls])
   const [selectedRecord, setSelectedRecord] = useState('')
   const [outfitterPage, setOutfitterPage] = useState<'upgrades' | 'berths'>('upgrades')
   const { connected, hint, text } = useControlHints()
   if (gameState === 'playing' || gameState === 'dying' || gameState === 'docking') return null
+  const backHint = (key: string) => <span className={connected ? 'sr-only' : undefined}> · {hint('back', key)}</span>
   const checkpoint = `Haven / ${currentBerth(state).name}`
   const launchBlocked = departureBlocker(state) ?? (launchBusy ? 'Securing cargo.' : undefined)
   if (exitSaveFailed) return <KeyboardDialog label="Progress not saved" focusKey="save-failed" confirmation onClose={onCancelExit}>
@@ -108,44 +119,74 @@ export function ExpeditionOverlay({ gameState, state, hasSave, saveIssue, contro
       <p role="alert" className="text-sm text-white/65 leading-relaxed mt-4">{saveIssue}</p>
       <p className="text-sm text-white/65 leading-relaxed mt-3">Try saving again, or go back and keep playing. Exiting without saving will lose your latest progress.</p>
       <div className="flex flex-wrap gap-3 mt-6">
-        <button className={button} data-menu-id="cancel-exit" data-initial-focus onClick={onCancelExit}>Go back · {hint('back', 'Esc')}</button>
+        <button className={button} data-menu-id="cancel-exit" data-initial-focus onClick={onCancelExit}>Go back{backHint('Esc')}</button>
         <button className={button} onClick={onExit}>Retry save & exit</button>
         <button className={`${button} menu-danger`} onClick={onExitWithoutSaving}>Exit without saving</button>
       </div>
-      <ControllerHelp layout={controllerLayout} />
+      <ControllerHelp layout={controllerLayout} back="Cancel" />
     </div>
   </KeyboardDialog>
   if (journalOpen && (gameState === 'paused' || gameState === 'docked')) {
     const records = state.campaign.records.map(id => RECORDS.find(r => r.id === id)!).filter(Boolean)
     const selected = records.find(r => r.id === selectedRecord) ?? records[records.length-1]
+    const stepRecord: NonNullable<MenuBindings['bumpers']>[1] = (step, root) => {
+      const index = records.indexOf(selected)
+      const next = (index + step + records.length) % records.length
+      const item = root.querySelectorAll<HTMLButtonElement>('.hv-record')[next]
+      if (item) { focusDialogButton(item); item.click() }
+    }
     return <KeyboardDialog label="Flight recorder" focusKey="recorder" onClose={onCloseJournal}>
-      <div className="menu-surface max-w-3xl">
+      <div className="menu-surface hv-recorder max-w-3xl">
         <div className="hv-head">
           <div><p className="hv-legend"><AudioLines/>{station.name} / Flight recorder</p>
             <h2>Downloaded recordings</h2></div>
           <div className="hv-count">{String(records.length).padStart(2,'0')}</div>
         </div>
         {!records.length && <p className="text-sm text-white/60 mt-3">No recordings downloaded.</p>}
-        <div className="grid sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-5 mt-6">
-          <div className="max-h-44 sm:max-h-80 overflow-y-auto space-y-2 p-1">{records.map(record => <button key={record.id} data-menu-id={record.id} aria-pressed={selected?.id === record.id} onClick={() => setSelectedRecord(record.id)} className="menu-item hv-record w-full"><Disc3/>{record.title}</button>)}</div>
-          {selected && <article data-controller-scroll className="max-h-80 overflow-y-auto border-t sm:border-t-0 sm:border-l border-white/15 pt-4 sm:pt-0 sm:pl-5"><p className="text-[10px] text-[#8aa99b] tracking-wider">{selected.speaker}</p><h3 className="text-xl mt-3">{selected.title}</h3><p className="text-sm text-white/70 leading-relaxed mt-4">{text(selected.text)}</p></article>}
-        </div>
-        <button className={`${button} mt-6`} data-menu-id="close-recorder" data-initial-focus onClick={onCloseJournal} aria-keyshortcuts="Escape">Back · {hint('back', 'Esc')}</button>
-        <ControllerHelp layout={controllerLayout} />
+        {selected && <div className="hv-recordings">
+          <div className="space-y-2 p-1" data-pad-viewport>{records.map(record => <button key={record.id} data-menu-id={record.id} aria-pressed={selected?.id === record.id} onClick={() => setSelectedRecord(record.id)} className="menu-item hv-record w-full"><Disc3/>{record.title}</button>)}</div>
+          <article key={selected.id} data-controller-scroll aria-live="polite"><p className="text-[10px] text-[#8aa99b] tracking-wider">{selected.speaker}</p><h3 className="text-xl mt-3">{selected.title}</h3><p className="text-sm text-white/70 leading-relaxed mt-4">{text(selected.text)}</p></article>
+        </div>}
+        <button className={`${button} mt-6`} data-menu-id="close-recorder" data-initial-focus onClick={onCloseJournal} aria-keyshortcuts="Escape">Back{backHint('Esc')}</button>
+        <ControllerHelp layout={controllerLayout} scroll={!!selected} linear
+          bumpers={records.length > 1 ? ['Recording', stepRecord] : undefined} />
       </div>
     </KeyboardDialog>
   }
   const close = () => {
     if (confirmNew) setConfirmNew(false)
-    else if (showControls && (gameState === 'menu' || gameState === 'paused')) setShowControls(false)
+    else if (showControls && (gameState === 'menu' || gameState === 'paused')) setControlsFor(undefined)
     else if (gameState === 'menu') onExit()
     else if (gameState === 'gameOver') onMenu()
     else onResume()
   }
   const titleScreen = gameState === 'menu' && !confirmNew
+  const paused = gameState === 'paused'
+  const docked = gameState === 'docked'
+  const pad: MenuBindings = {}
+  if (!confirmNew && (titleScreen || paused)) {
+    pad.linear = true
+    pad.y = [showControls ? 'Hide controls' : 'Controls', openPanel('[data-menu-id="controls"]')]
+    if (!showControls) pad.x = paused ? ['Recorder', openPanel('[data-menu-id="recorder"]')] : ['Training', openPanel('[data-menu-id="training"]')]
+  } else if (docked) {
+    // The upgrade list has one column, including the empty state where
+    // the service tabs immediately precede the footer. Berths use a grid.
+    pad.linear = outfitterPage === 'upgrades'
+    pad.x = ['Recorder', openPanel('[data-menu-id="recorder"]')]
+    pad.bumpers = ['Service', (_, root) => {
+      const next = root.querySelector<HTMLButtonElement>('nav button[aria-pressed="false"]')
+      if (next) { focusDialogButton(next); next.click() }
+    }]
+  }
+  const back = confirmNew ? 'Cancel' : showControls ? 'Close' : paused ? 'Resume' : docked ? 'Undock'
+    : gameState === 'gameOver' ? 'Main menu' : gameState === 'complete' ? 'Explore' : 'Back'
+  const controlsButton = <button ref={controls} className={button} data-menu-id="controls" aria-expanded={showControls}
+    aria-controls="flight-controls" onClick={() => setControlsFor(showControls ? undefined : gameState)}>
+    {paused && <Gamepad2/>}Controls
+  </button>
   return <KeyboardDialog className={titleScreen ? 'game-entry entry-vacuum' : 'menu-overlay'} label={confirmNew ? 'Replace saved expedition' : gameState === 'docked' ? 'Checkpoint upgrades' : gameState === 'gameOver' ? state.campaign.havenActivated ? 'Ship recovery' : 'Expedition lost' : gameState === 'complete' ? 'Expedition complete' : gameState === 'paused' ? 'Expedition paused' : 'Hard Vacuum'} focusKey={`${gameState}-${confirmNew}`} onClose={close} confirmation={confirmNew}>
     {titleScreen && <GameCover theme="vacuum" menu />}
-    <div className={titleScreen ? 'entry-content' : `menu-surface max-w-2xl ${gameState === 'docked' ? 'menu-outfitter' : ''}`}>
+    <div className={titleScreen ? 'entry-content' : `menu-surface max-w-2xl ${docked ? 'menu-outfitter' : paused ? 'hv-paused' : ''}`}>
       {titleScreen && <>
         <p className="text-[10px] tracking-[0.35em] text-[#ffcf85] mb-4 uppercase">The Last Shift</p>
         <h1 className="text-4xl sm:text-6xl tracking-tight text-[#d3ecde] uppercase">Hard Vacuum</h1>
@@ -161,15 +202,16 @@ export function ExpeditionOverlay({ gameState, state, hasSave, saveIssue, contro
           <button className={button} data-menu-id="training" onClick={onTraining}>Flight training</button>
           {import.meta.env.DEV && !window.frameElement && <button className={button} data-menu-id="studio" onClick={()=>{window.location.search='?studio'}}>Station Studio</button>}
           {!hasSave && hasBackup && <button className={button} data-initial-focus={loadBlocked || undefined} onClick={onRecover}>Restore backup</button>}
-          <button className={button} data-menu-id="exit-menu" onClick={onExit} aria-keyshortcuts="Escape">Back · {hint('back', 'Esc')}</button>
+          <button className={button} data-menu-id="exit-menu" onClick={onExit} aria-keyshortcuts="Escape">Back{backHint('Esc')}</button>
+          {(hasSave || loadBlocked) && <button className={button} onClick={() => setConfirmNew(true)}>Start a new expedition…</button>}
+          {controlsButton}
         </div>
-        {(hasSave || loadBlocked) && <button className={`${button} mt-4 text-xs`} onClick={() => setConfirmNew(true)}>Start a new expedition…</button>}
       </>}
       {gameState === 'menu' && confirmNew && <>
         <h2 className="text-2xl text-[#ffcf85]">Start a new expedition?</h2>
         <p className="mt-4 text-sm text-white/65">This replaces your saved upgrades, banked credits, and station progress.</p>
         <div className="flex flex-wrap gap-3 mt-6">
-          <button className={button} data-menu-id="cancel-new" data-initial-focus onClick={() => setConfirmNew(false)} aria-keyshortcuts="Escape">Cancel · {hint('back', 'Esc')}</button>
+          <button className={button} data-menu-id="cancel-new" data-initial-focus onClick={() => setConfirmNew(false)} aria-keyshortcuts="Escape">Cancel{backHint('Esc')}</button>
           <button className={`${button} menu-danger`} onClick={() => { setConfirmNew(false); onNew() }}>Start fresh</button>
         </div>
       </>}
@@ -179,6 +221,7 @@ export function ExpeditionOverlay({ gameState, state, hasSave, saveIssue, contro
           <div className="hv-balance"><span>Banked credits</span><strong>{state.banked.toLocaleString()}</strong></div>
         </div>
         <nav aria-label="Haven services" className="flex flex-wrap gap-2 mb-4">{(['upgrades','berths'] as const).map(page => <button key={page} aria-pressed={outfitterPage===page} onClick={() => setOutfitterPage(page)} className={`px-3 py-2 text-xs border ${outfitterPage===page ? 'border-[#8ee5e8] text-[#bce0d3]' : 'border-white/15 text-white/50'}`}>{page==='upgrades' ? 'Ship upgrades' : 'Service berths'}</button>)}</nav>
+        <div key={outfitterPage} data-controller-scroll className="hv-stock">
         {outfitterPage === 'upgrades' && <div className="space-y-2 mt-3">{SHIP_UPGRADES.map(id => {
           const item = upgradeOffer(state, id), staged = item.maxLevel > 1
           const Icon = upgradeIcon[id]
@@ -202,16 +245,28 @@ export function ExpeditionOverlay({ gameState, state, hasSave, saveIssue, contro
           <p id="departure-status" className="text-xs text-[#a5cfb7] leading-relaxed">{launchBlocked ?? 'Departure cleared.'}</p>
           <button className={`${button} mt-3`} data-menu-id="launch-haven" disabled={!!launchBlocked} aria-describedby="departure-status" onClick={onLaunch}>Launch Haven</button>
         </section>}
-        <div className="flex flex-wrap gap-2 mt-5"><button className={button} data-menu-id="undock" data-initial-focus onClick={onResume} aria-keyshortcuts="Escape">Undock · {hint('back', 'Esc')}</button><button className={button} onClick={onJournal} aria-label="Flight recorder" aria-keyshortcuts="G"><AudioLines/>{connected ? 'Log' : <>Lo<span className="underline underline-offset-2">g</span></>}</button></div>
-      </>}
-      {gameState === 'paused' && <>
-        <div className="hv-head">
-          <div><p className="hv-legend"><Compass/>Expedition paused</p><h2>Hard Vacuum</h2></div>
-          <ShipBlueprint/>
         </div>
-        <FlightSummary state={state}/>
-        <p className="hv-link" data-active={state.campaign.havenActivated}>{state.campaign.havenActivated ? <>Recovery link: {checkpoint} · {state.credits} credits at risk · {state.banked} banked</> : 'Recovery link offline'}</p>
-        <div className="flex flex-wrap gap-3 mt-7"><button className={button} data-menu-id="resume" onClick={onResume} aria-keyshortcuts="P Escape"><Play/>Resume · {hint('back', 'P / Esc')}</button><button className={button} onClick={onJournal} aria-label="Flight recorder" aria-keyshortcuts="G"><AudioLines/>{connected ? 'Log' : <>Lo<span className="underline underline-offset-2">g</span></>}</button><button className={button} data-menu-id="training" onClick={onTraining}>Flight training · Help</button><button className={button} onClick={onExit}>Save & exit</button></div>
+        <div className="hv-service-actions"><button className={button} data-menu-id="undock" data-initial-focus onClick={onResume} aria-keyshortcuts="Escape">Undock{backHint('Esc')}</button><button className={button} data-menu-id="recorder" onClick={onJournal} aria-label="Flight recorder" aria-keyshortcuts="G"><AudioLines/>{connected ? 'Flight recorder' : <>Lo<span className="underline underline-offset-2">g</span></>}</button></div>
+      </>}
+      {paused && <>
+        <div className="hv-pause-body">
+          <div>
+            <div className="hv-head">
+              <div><p className="hv-legend"><Compass/>Expedition paused</p><h2>Hard Vacuum</h2></div>
+              <ShipBlueprint/>
+            </div>
+            <FlightSummary state={state}/>
+            <p className="hv-link" data-active={state.campaign.havenActivated}>{state.campaign.havenActivated
+              ? <>Recovery link: {checkpoint}<span className="block mt-1">{state.credits.toLocaleString()} credits at risk · {state.banked.toLocaleString()} banked</span></> : 'Recovery link offline'}</p>
+          </div>
+          <div className="hv-actions">
+            <button className={button} data-menu-id="resume" onClick={onResume} aria-keyshortcuts="P Escape"><Play/>Resume{backHint('P / Esc')}</button>
+            <button className={button} data-menu-id="recorder" onClick={onJournal} aria-label="Flight recorder" aria-keyshortcuts="G"><AudioLines/>Flight recorder</button>
+            <button className={button} data-menu-id="training" onClick={onTraining}><GraduationCap/>Flight training · Help</button>
+            <button className={button} onClick={onExit}><LogOut/>Save &amp; exit</button>
+            {controlsButton}
+          </div>
+        </div>
         {music && <div className="flex flex-wrap items-center gap-3 mt-4"><MusicControls {...music} rowClassName="menu-music-volume" buttonClassName={button} /></div>}
       </>}
       {gameState === 'gameOver' && <>
@@ -219,18 +274,17 @@ export function ExpeditionOverlay({ gameState, state, hasSave, saveIssue, contro
         <h2 className="text-3xl mt-3">{state.campaign.havenActivated ? `Return to ${checkpoint}` : 'Expedition lost'}</h2>
         <p className="mt-5 text-[#ffbd69]">{lostCredits} carried credits lost.</p>
         <p className="mt-3 text-sm text-white/60 leading-relaxed">{state.campaign.havenActivated ? `${state.banked} credits banked. Recovery complete.` : 'Expedition ended.'}</p>
-        <div className="flex flex-wrap gap-3 mt-7"><button className={button} data-initial-focus onClick={onStart}>{state.campaign.havenActivated ? 'Respawn' : 'Start again'}</button><button className={button} data-menu-id="main-menu" onClick={onMenu} aria-keyshortcuts="Escape">Main menu · {hint('back', 'Esc')}</button><button className={button} onClick={onExit}>Exit</button></div>
+        <div className="flex flex-wrap gap-3 mt-7"><button className={button} data-initial-focus onClick={onStart}>{state.campaign.havenActivated ? 'Respawn' : 'Start again'}</button><button className={button} data-menu-id="main-menu" onClick={onMenu} aria-keyshortcuts="Escape">Main menu{backHint('Esc')}</button><button className={button} onClick={onExit}>Exit</button></div>
       </>}
       {gameState === 'complete' && <>
         <p className="text-xs text-[#ffcf85] tracking-[0.3em] uppercase">Expedition complete</p>
         <h2 className="text-4xl text-[#00ff88] mt-4">Everyone is coming home.</h2>
         <div className="flex flex-wrap gap-4 mt-6 text-xs text-[#ffcf85]"><span>{REGIONS.filter(r => r.rooms.some(id => state.visited.includes(id))).length}/6 regions explored</span><span>{state.caches.length}/{CACHES.length} cargo recovered</span><span>{RECORDS.filter(r=>state.campaign.records.includes(r.id)).length}/{RECORDS.length} recordings</span><span>{Math.floor(state.campaign.playedSeconds/60)} minutes in flight</span></div>
         <p className="mt-4 text-xs text-white/45">Optional free exploration returns to the moment before departure. Your rescue is complete.</p>
-        <div className="flex gap-3 mt-7"><button className={button} data-menu-id="explore" onClick={onResume} aria-keyshortcuts="Escape">Keep exploring · {hint('back', 'Esc')}</button><button className={button} onClick={onExit}>Save & exit</button></div>
+        <div className="flex flex-wrap gap-3 mt-7"><button className={button} data-menu-id="explore" onClick={onResume} aria-keyshortcuts="Escape">Keep exploring{backHint('Esc')}</button><button className={button} onClick={onExit}>Save & exit</button></div>
       </>}
       {(gameState === 'menu' || gameState === 'paused') && !confirmNew && <>
-        <button className={`${button} mt-4`} data-menu-id="controls" aria-expanded={showControls} aria-controls="flight-controls" onClick={() => setShowControls(!showControls)}>Controls</button>
-        <p className="mt-4 text-xs text-white/50" aria-live="polite">{controllerStatus}</p>
+        <p className={connected ? "sr-only" : "hv-connection"} aria-live="polite">{controllerStatus}</p>
         {showControls && <section id="flight-controls" className="menu-controls mt-4" aria-label="Flight controls">
         {!connected && <><h3 className="text-xs text-[#c0decd]">Keyboard</h3>
         <div className="grid grid-cols-2 gap-3 mt-4 text-xs text-white/60">
@@ -240,14 +294,14 @@ export function ExpeditionOverlay({ gameState, state, hasSave, saveIssue, contro
         {connected && <><h3 className="text-xs text-[#8ee5e8]">Controller · {controllerLayout.name} · Xbox / PlayStation</h3>
         <div className="grid grid-cols-2 gap-3 mt-3 text-xs text-white/60">
           <span>{controllerTurnLabel(controllerLayout)}</span>
-          {controllerFlightHelp(controllerLayout).map(({action,label}) => <span key={action}>{controllerButtonLabel(controllerLayout.buttons[action])} · {label}</span>)}
+          {controllerFlightHelp(controllerLayout).map(({action,label}) => <span key={action}><strong>{controllerButtonLabel(controllerLayout.buttons[action])}</strong> · {label}</span>)}
         </div>
-        <p className="mt-3 text-xs text-white/50">Menus: {controllerMenuHelp(controllerLayout)}. Map: {controllerMenuHelp(controllerLayout, true)}.</p></>}
+        <p className="mt-3">Use the D-pad or left stick to move. Scroll with the right stick or page with the triggers. On the map, use the D-pad to select and the left stick to pan at 2×.</p></>}
         <p className="mt-2 text-xs text-white/50">Standard-layout controllers supported. Connect by USB or Bluetooth and press a button. If audio is silent, click the game or press a keyboard key once.</p>
         </section>}
       </>}
       {saveIssue && <p role="alert" className="mt-4 text-xs text-[#ffbd69]">{saveIssue}</p>}
-      <ControllerHelp layout={controllerLayout} />
+      <ControllerHelp layout={controllerLayout} {...pad} back={back} scroll={showControls || docked} />
     </div>
   </KeyboardDialog>
 }

@@ -1,3 +1,4 @@
+import { inRenderView, type RenderView } from './renderView'
 import { scenes } from './webgl/bridge.ts'
 import type { TrainingRuntime } from './training'
 import { HOPPER_ARCS, HOPPER_INNER_RADIUS, HOPPER_OUTER_RADIUS, TRAINING_EMITTER, TRAINING_EMITTER_HOUSINGS, TRAINING_GATE, TRAINING_HOPPERS, TRAINING_LOG, TRAINING_POWER_PATH, TRAINING_POWER_TRACES, TRAINING_SIZE, TRAINING_SOCKET } from './training'
@@ -128,11 +129,12 @@ export function drawTrainingWall(ctx: CanvasRenderingContext2D, rt: TrainingRunt
   ctx.restore()
 }
 
-export function drawTrainingFloor(ctx: CanvasRenderingContext2D, rt: TrainingRuntime, state: Expedition, ship: Ship) {
+export function drawTrainingFloor(ctx: CanvasRenderingContext2D, rt: TrainingRuntime, state: Expedition, ship: Ship, view?: RenderView) {
   ctx.save()
   ctx.textBaseline='middle'
-  drawTrainingEmitter(ctx,rt)
+  if (inRenderView(TRAINING_EMITTER.pos,160,view)) drawTrainingEmitter(ctx,rt)
   for (const [i,p] of TRAINING_HOPPERS.entries()) {
+    if (!inRenderView(p,HOPPER_OUTER_RADIUS+5,view)) continue
     ctx.fillStyle='#0b191b';ctx.beginPath();ctx.arc(p.x,p.y,HOPPER_INNER_RADIUS,0,Math.PI*2);ctx.fill()
     ctx.strokeStyle='#67bbdf38';ctx.lineWidth=1;ctx.setLineDash([5,9]);ctx.beginPath();ctx.arc(p.x,p.y,HOPPER_INNER_RADIUS-30,0,Math.PI*2);ctx.stroke();ctx.setLineDash([])
     for(const {angle,start,end} of HOPPER_ARCS) {
@@ -148,10 +150,12 @@ export function drawTrainingFloor(ctx: CanvasRenderingContext2D, rt: TrainingRun
     }
     if(rt.pulses[i]>0) { ctx.fillStyle=`rgba(101,239,178,${rt.pulses[i]*.12})`;ctx.beginPath();ctx.arc(p.x,p.y,HOPPER_INNER_RADIUS-30,0,Math.PI*2);ctx.fill() }
   }
-  drawExpeditionObject(ctx,'socket',TRAINING_SOCKET,{active:rt.powered,time:rt.elapsed})
-  if(rt.powered) drawReceiverCurrent(ctx,TRAINING_SOCKET,rt.elapsed)
-  drawGateObject(ctx,TRAINING_GATE,rt.door)
-  drawTerminals(ctx,state,{elapsed:rt.elapsed,connectedTerminal:rt.connected ? TRAINING_LOG.id : undefined},ship,[rt.terminal])
+  if (inRenderView(TRAINING_SOCKET,130,view)) {
+    drawExpeditionObject(ctx,'socket',TRAINING_SOCKET,{active:rt.powered,time:rt.elapsed})
+    if(rt.powered) drawReceiverCurrent(ctx,TRAINING_SOCKET,rt.elapsed)
+  }
+  if (inRenderView(TRAINING_GATE,TRAINING_GATE.w+32,view)) drawGateObject(ctx,TRAINING_GATE,rt.door)
+  drawTerminals(ctx,state,{elapsed:rt.elapsed,connectedTerminal:rt.connected ? TRAINING_LOG.id : undefined},ship,[rt.terminal],view)
   ctx.restore()
 }
 

@@ -1,3 +1,4 @@
+import type { FlightMotion } from './flightMotion'
 import { drawStationBotModel } from './stationBotModels'
 import { BOT_STATIONS, botGarageDoors, botGarageProgress, botGarageWalls } from './stationBots'
 import type { BotRuntime } from './stationBots'
@@ -9,7 +10,7 @@ import { withHavenColliders } from './havenGeometry'
 import { inRenderView, segmentInRenderView } from './renderView'
 import type { RenderView } from './renderView'
 
-export function drawStationBots(ctx: CanvasRenderingContext2D, runtime: BotRuntime, state: Expedition, time: number, view?:RenderView) {
+export function drawStationBots(ctx: CanvasRenderingContext2D, runtime: BotRuntime, state: Expedition, time: number, view?:RenderView, motion?:FlightMotion) {
   ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.shadowBlur = 0
   for (const spec of BOT_STATIONS) {
     if(!inRenderView(spec.home,120,view))continue
@@ -27,15 +28,16 @@ export function drawStationBots(ctx: CanvasRenderingContext2D, runtime: BotRunti
     ctx.fillText(spec.kind === 'tug' ? 'SORT / RETURN' : 'SECURITY BUS', 0, 42)
     ctx.restore()
   }
-  for (const bot of runtime.units) {
-    if (bot.health <= 0) continue
+  for (const unit of runtime.units) {
+    if (unit.health <= 0) continue
+    const bot = motion ? { ...unit, pos: motion.position(unit) } : unit
     const rig=bot.maintenance,hook=rig?.hook
-    const end=bot.target?.pos ?? hook?.pos
+    const end=bot.target ? motion?.position(bot.target) ?? bot.target.pos : hook?.pos
     const reach=bot.phase==='charge'||bot.phase==='burst' ? 520 : 100
     // Retain a cable crossing the viewport even when both bodies are outside.
     if(!inRenderView(bot.pos,reach,view) && !(end && segmentInRenderView(bot.pos,end,(rig?.cableLength??92)*.3+12,view)))continue
-    if (bot.target || hook) {
-      const end=bot.target?.pos ?? hook!.pos,dx=end.x-bot.pos.x,dy=end.y-bot.pos.y,d=Math.max(1,Math.hypot(dx,dy))
+    if (end) {
+      const dx=end.x-bot.pos.x,dy=end.y-bot.pos.y,d=Math.max(1,Math.hypot(dx,dy))
       const tip={x:end.x-dx/d*(bot.target?.radius ?? 0)*.8,y:end.y-dy/d*(bot.target?.radius ?? 0)*.8}
       const slack=Math.max(0,(rig?.cableLength ?? 92)-d)*.3
       ctx.strokeStyle=d>(rig?.cableLength ?? 92)+8 ? '#f1c386' : '#b89869';ctx.lineWidth=1.4

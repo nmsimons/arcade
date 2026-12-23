@@ -4,24 +4,17 @@ import type { Rock, Ship, V3, Vector2 } from './types'
 type Body = { pos: Vector2 }
 type Sample = { x: number; y: number; tick: number; rot?: V3 }
 
-/** Display interpolation for refresh rates above the physics clock. Sample
- * the last two *completed* poses so the camera never predicts through a wall.
- * 60 Hz and slower displays keep their existing zero-buffer path. */
+/** Always present one physics tick behind. Even at nominal 60 Hz the RAF
+ * timestamps straddle step boundaries. Switching between buffered and raw
+ * poses repeats a frame, then jumps two steps, especially on slow pans. */
 export class FlightMotion {
   private samples = new WeakMap<Body, Sample>()
   private tick = 0
   private angle = 0
-  private lastFastFrame = -Infinity
+  private haven = { pos: { x: 0, y: 0 } }
   private fraction = 1
 
-  active(timestamp: number, frameSeconds: number, flying: boolean) {
-    if (!flying) { this.lastFastFrame = -Infinity; this.tick++; return false }
-    if (frameSeconds > 0 && frameSeconds < SIMULATION_STEP * .85) this.lastFastFrame = timestamp
-    // Keep the buffer across occasional missed frames on a fast display.
-    if (timestamp - this.lastFastFrame < 250) return true
-    this.tick++
-    return false
-  }
+  reset() { this.tick++ }
 
   private capture(body: Body) {
     let sample = this.samples.get(body)
@@ -32,10 +25,15 @@ export class FlightMotion {
     return sample
   }
 
-  beforeStep(ship: Ship, rocks: Rock[], cargo: Record<string, Body>) {
+  beforeStep(ship: Ship, rocks: Rock[], cargo: Record<string, Body>, haven?: Vector2, bots?: readonly Body[]) {
     this.tick++
     this.capture(ship)
     this.angle = ship.angle
+    if (haven) {
+      this.haven.pos = haven
+      this.capture(this.haven)
+    }
+    if (bots) for (const bot of bots) this.capture(bot)
     for (const rock of rocks) {
       const sample = this.capture(rock)
       const rot = sample.rot ??= [0,0,0]
@@ -51,6 +49,10 @@ export class FlightMotion {
     // A teleport, rescue or respawn must never sweep across the station.
     if (dx*dx + dy*dy > 32*32) return body.pos
     return { x: sample.x + dx * this.fraction, y: sample.y + dy * this.fraction }
+  }
+
+  havenPosition(pos: Vector2) {
+    return this.haven.pos === pos ? this.position(this.haven) : pos
   }
 
   rotation(rock: Rock): V3 {

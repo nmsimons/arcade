@@ -1,4 +1,5 @@
 import { cattle, creek, terrainHeight } from './valley.ts'
+import { afterDark } from './daybook.ts'
 import type { Flight } from './flight.ts'
 
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(x, hi))
@@ -309,10 +310,11 @@ function updateFlock(group: Wildlife['flocks'][number], f: Aircraft, dt: number)
   }
 }
 
-export function updateWildlife(f: Aircraft & Pick<Flight, 'wildlife' | 'truck' | 'region'>, dt: number) {
+export function updateWildlife(f: Aircraft & Pick<Flight, 'wildlife' | 'truck' | 'region' | 'day'>, dt: number) {
   if (dt <= 0) return
   for (const herd of f.wildlife.herds)
     updateHerd(herd, f, dt, !f.region && nearPen(f.truck, herd.pen) ? f.truck : undefined)
+  if (f.day && afterDark(f.day, f.time)) return
   for (const group of f.wildlife.flocks) updateFlock(group, f, dt)
 }
 

@@ -13,7 +13,6 @@ import { tunnel } from './blackwood.ts'
 // the same bend without extra terrain passes. The lenses stay bright even
 // when the projected light is too far away to see from the aircraft.
 export const maxBeams = 5
-export const lightLevel = 0.32
 
 export function searchLamp(f: Flight) {
   const stage = f.engine.stage

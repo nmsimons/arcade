@@ -60,9 +60,7 @@ import { atDesk, atHome, boardGoal, wakingAtNight, type WorkingFlight } from './
 import { rescueAction } from './chopperValley/rescue'
 import { freeFlightGuest } from './chopperValley/passenger'
 import { incomingMessage, jobGoal, jobHint, jobSite, jobSites, jobVia, routeWind } from './chopperValley/jobs'
-import { balance, currentNotice, fuelBill, money, offDuty, phaseOfDay, sunlightLost, wakeTime } from './chopperValley/daybook'
-import { lightLevel } from './chopperValley/lights'
-import { ease } from './chopperValley/gait'
+import { afterDark, balance, currentNotice, fuelBill, money, offDuty, phaseOfDay, wakeTime } from './chopperValley/daybook'
 import { JobBoard, type Desk } from './chopperValley/JobBoard'
 import { MillOrders } from './chopperValley/SeasonDesk'
 import { NewGame } from './chopperValley/NewGame'
@@ -224,11 +222,13 @@ export default function ChopperValleyGame({
     const practice = working && import.meta.env.DEV ? practiceSession(new URLSearchParams(location.search).get('practice')) : undefined
     const session = working ? practice ?? summerSession() : undefined
     const school = training && region ? schoolSession(region, start) : undefined
+    const fullMoon = !region && !training && new URLSearchParams(location.search).get('night') === 'full'
     let lastCoach: ReturnType<School['guidance']>
     const createFlight = () => {
       if (school) return school.flight
       if (session) return session.flight
       const flight = initialFlight(region, start, true)
+      if (fullMoon) flight.wildlife.flocks.length = 0
       if (!region) flight.rooms = cottageRooms()
       return flight
     }
@@ -312,8 +312,7 @@ export default function ChopperValleyGame({
       setShowPixels(false)
     }
     const keys = new Set<string>()
-    const fullMoon = !region && !training && new URLSearchParams(location.search).get('night') === 'full'
-    const dark = () => session ? ease(sunlightLost(session.flight.day, f.time)) > lightLevel : fullMoon
+    const dark = () => session ? afterDark(session.flight.day, f.time) : fullMoon
     function switchLamp() {
       if (mode === 'Flying' && (f.pilot.mode === 'seated' || f.pilot.mode === 'driving')) keys.add('lightPress')
     }

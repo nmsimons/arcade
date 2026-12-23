@@ -219,7 +219,7 @@ function flock(
 // Change the shell only once a car is about three art pixels wide.
 const vehicleDetail = 1.6
 
-export function movement(m: LiveMesh, f: Flight, v: View, models: ReturnType<typeof fleetModels>) {
+export function movement(m: LiveMesh, f: Flight, v: View, models: ReturnType<typeof fleetModels>, night = false) {
   const density = m.pixelsPerMetre
   const d = f.truck
   if (inFrame(v, d.x, d.y, d.z, 6)) {
@@ -356,5 +356,5 @@ export function movement(m: LiveMesh, f: Flight, v: View, models: ReturnType<typ
   }
   m.pixelsPerMetre = density
   drawCattle(m, f, v, models.cows)
-  for (const group of f.wildlife.flocks) flock(m, models, v, group)
+  if (!night) for (const group of f.wildlife.flocks) flock(m, models, v, group)
 }

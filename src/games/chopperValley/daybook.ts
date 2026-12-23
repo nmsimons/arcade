@@ -1,4 +1,5 @@
 import type { Call, StoryDay } from './story/schema.ts'
+import { ease } from './gait.ts'
 
 // Money is kept in cents. The opening balance belongs to the morning,
 // while the fuel meter and the receipts belong to this attempt at the day.
@@ -106,6 +107,7 @@ export const serviceBase = 1200
 export const servicePerMinute = 600
 export const recoveryFee = 12000
 export const duskDuration = 26
+export const lightLevel = 0.32
 export const wakeTime = 2.15
 
 export type Assignment = Booking['id'] | Pick<Booking,'id'|'terms'|'offer'|'call'|'agreed'|'priority'|'holiday'|'overnight'>
@@ -273,6 +275,10 @@ export function sunlightLost(day: Day, now: number) {
   if (day.dusk === null) return warm
   const t = Math.min(1, Math.max(0, (now - day.dusk) / (day.shift ? 90 : duskDuration)))
   return warm + (1 - warm) * t
+}
+
+export function afterDark(day: Day, now: number) {
+  return ease(sunlightLost(day, now)) > lightLevel
 }
 
 export function dailyPeriod(day?: Day) {

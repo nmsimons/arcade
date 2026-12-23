@@ -957,7 +957,7 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
   if (f.pilot.travel.lifeline) drawLifeline(m, f.pilot.travel.lifeline)
   if (!f.region) {
     activity(m, f, wind, v)
-    if (v) movement(m, f, v, fleetMeshes())
+    if (v) movement(m, f, v, fleetMeshes(), night)
   } else if (f.training) {
     activity(m, f, wind, v)
   } else if (v) {

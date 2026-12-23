@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { initialFlight } from '../src/games/chopperValley/flight.ts'
+import { dt, initialFlight } from '../src/games/chopperValley/flight.ts'
+import { duskDuration, openDay } from '../src/games/chopperValley/daybook.ts'
+import { firstMorning } from '../src/games/chopperValley/workingDay.ts'
+import { updateWildlife } from '../src/games/chopperValley/wildlife.ts'
 import { fleetModels, movement } from '../src/games/chopperValley/life.ts'
 import { fuselage, helicopter, LiveMesh, Mesh } from '../src/games/chopperValley/geometry.ts'
 import { trainer, utilityShip } from '../src/games/chopperValley/aircraft.ts'
@@ -242,6 +245,41 @@ test('a parked helicopter outside the shot keeps the pilot, their parcel and the
   const wide = { ...view, zoom: 1, c: 1, s: 0, centerX: 175, centerY: 66, overhead: 1 }
   helicopter(f, 0, wide, live)
   assert.ok(live.shadowLength > live.aircraftStart)
+})
+
+test('birds stop circling after dusk while the cattle stay active', () => {
+  const f = initialFlight()
+  f.day = openDay(firstMorning(), [])
+  f.day.dusk = 0
+  f.time = duskDuration
+  const { flocks, herds } = f.wildlife
+  const birds = structuredClone(flocks)
+  const cow = herds[0].cows[0], timer = cow.timer
+  updateWildlife(f, dt)
+  assert.deepEqual(flocks, birds)
+  assert.notEqual(cow.timer, timer)
+  f.day.dusk = null
+  updateWildlife(f, dt)
+  for (const [i, group] of flocks.entries()) assert.ok(group.birds[0].beat > birds[i].birds[0].beat)
+})
+
+test('gulls and hawks leave the sky and shadow pass at night and return in daylight', () => {
+  const f = initialFlight(), live = new LiveMesh()
+  const flocks = f.wildlife.flocks
+  for (const hawk of [false, true]) {
+    const group = flocks.find(g => g.hawk === hawk)
+    const { x, y, z } = group.birds[0]
+    const view = { ...framing(f, 0, 1100, 760, false), centerX: x, centerY: y, centerZ: z }
+    const shadowSize = night => {
+      helicopter(f, 0, view, live, 1, night)
+      return live.shadowLength
+    }
+    f.wildlife.flocks = []
+    const emptyDay = shadowSize(false), emptyNight = shadowSize(true)
+    f.wildlife.flocks = [group]
+    assert.equal(shadowSize(true), emptyNight)
+    assert.ok(shadowSize(false) > emptyDay)
+  }
 })
 
 test('both helicopters glaze all doors after the opposite frame and mount their night lights on the airframe', () => {

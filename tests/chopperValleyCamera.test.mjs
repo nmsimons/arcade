@@ -18,7 +18,9 @@ import { initialFlight, dt, neutral, step } from '../src/games/chopperValley/fli
 import { bridge, creek, pads, terrainHeight } from '../src/games/chopperValley/valley.ts'
 import { riverside } from '../src/games/chopperValley/district.ts'
 import { airfield, hangars, bravo } from '../src/games/chopperValley/airfield.ts'
-import { eyeRange, inverseFocal, localScale, objectFades, occlusionFade, ridgeView, walkingCover } from '../src/games/chopperValley/visibility.ts'
+import {
+  clipsTerrain, eyeRange, groundCover, inverseFocal, localScale, objectFades, occlusionFade, ridgeSection, ridgeView,
+} from '../src/games/chopperValley/visibility.ts'
 
 test('a second tree has its own delay and an unrelated tree never fades', () => {
   const fades = objectFades()
@@ -86,6 +88,36 @@ test('the shallow flight ray visits a crest on the opposite cliff diagonal', () 
   const edge = (x, y) => Math.max(0, 11.5 - 9 * Math.abs(x + y - 16))
   assert.equal(ridgeView(view, f, edge).cover, 1)
   assert.equal(ridgeView(view, f, (x, y) => edge(x, y) - 3).cover, 0)
+})
+
+test('a clipped corner closes the rock without making a clear ridge transparent', () => {
+  const f = initialFlight()
+  const x = 690, y = -415, a = 94 * Math.PI / 120
+  Object.assign(f, {
+    x, y, z: f.ground(x, y) + 45, grounded: false, pitch: .49, phase: .92,
+    yaw: -a - Math.PI / 2, vx: -30 * Math.sin(a), vy: -30 * Math.cos(a),
+  })
+  const look = { rotation: 0, tilt: 0, elevation: 35 * Math.PI / 180 }
+  const v = framing(f, 1.4, 1280, 800, false, false, a, 0, 0, groundFollow(), look)
+  assert.equal(ridgeView(v, f, terrainHeight).behind, 0)
+  assert.ok(clipsTerrain(v, inverseFocal(v), terrainHeight))
+  assert.equal(clipsTerrain(v, inverseFocal(v), () => 0), false)
+})
+
+test('the rock section follows the same planes as the survey between every pair of vertices', () => {
+  for (const [x, y, a] of [[690, -415, .45], [990, -105, Math.PI / 4], [757, -5, 0], [812, -1, Math.PI / 2]]) {
+    const v = { c: Math.cos(a), s: Math.sin(a) }
+    let last
+    ridgeSection(v, x, y, 54, terrainHeight, (u, w, z) => {
+      if (last) {
+        const midpoint = terrainHeight((last.u + u) / 2, (last.w + w) / 2)
+        assert.ok(Math.abs(midpoint - (last.z + z) / 2) < 1e-6)
+      }
+      last = { u, w, z }
+    })
+    assert.ok(Math.abs(last.u - x - 54 * v.c) < 1e-6)
+    assert.ok(Math.abs(last.w - y + 54 * v.s) < 1e-6)
+  }
 })
 
 test('sustained cover eases in and out in 300 ms at different frame rates', () => {
@@ -704,19 +736,29 @@ test('both walking zooms can turn all the way around in the trail hollow without
   }
 })
 
-test('walking fades only banks that enter the sightline to the boots', () => {
+test('banks must cross the pilot or cab, not just the boots or wheels', () => {
   const f = initialFlight(), p = f.pilot
   Object.assign(p, { mode: 'walking', x: 0, y: 0, z: 0, focus: 1 })
   const v = framing(f, 0, 900, 510, false, false, 0, -.6)
-  const bank = (x, y) => Math.max(0, 2 - 2 * Math.abs(y - 5) - Math.abs(x))
-  assert.equal(walkingCover(v, p, bank), 1)
-  assert.equal(walkingCover(v, p, (x, y) => bank(x + 3, y)), 0)
-  assert.equal(walkingCover(v, p, (x, y) => bank(x, -y)), 0)
-  assert.equal(walkingCover(v, p, (x, y) => bank(x, y - 40)), 0)
-  // A slightly lower bank just grazes the ray to the closer eye.
-  const amount = walkingCover(v, p, (x, y) => bank(x, y) - .3)
-  assert.equal(walkingCover(v, p, (x, y) => bank(x, y) - .6), 0)
+  const bank = (x, y) => Math.max(0, 2.25 - 2 * Math.abs(y - 5) - Math.abs(x))
+  assert.equal(groundCover(v, p, bank), 1)
+  assert.equal(groundCover(v, p, (x, y) => bank(x + 3, y)), 0)
+  assert.equal(groundCover(v, p, (x, y) => bank(x, -y)), 0)
+  assert.equal(groundCover(v, p, (x, y) => bank(x, y - 40)), 0)
+  // The same lip reaches the legs but leaves the pickup cab clear.
+  const lip = (x, y) => bank(x, y) - .35
+  const amount = groundCover(v, p, lip)
   assert.ok(amount > 0 && amount < 1)
+  assert.equal(groundCover(v, p, lip, true), 0)
+  assert.equal(groundCover(v, p, (x, y) => bank(x, y) + .3, true), 1)
+  assert.equal(groundCover(v, p, (x, y) => bank(x, y) - .6), 0)
+  assert.equal(groundCover(v, p, lip, false, .7), 0)
+
+  // The landing beach hides the legs in Wide at the lowest angle.
+  // Keep it solid even before the first step sets the water level.
+  Object.assign(p, { x: -1088, y: -238.4, z: terrainHeight(-1088, -238.4) })
+  const wide = framing(f, 0, 900, 510, true, false, Math.PI, -.6)
+  assert.equal(groundCover(wide, p, terrainHeight), 0)
 })
 
 test('Follow traces the same orbit with or without a parked cabin between the pilot and the eye', () => {

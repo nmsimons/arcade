@@ -14,11 +14,14 @@ function portal(m: Mesh) {
   const { x, mouth: y, end, roof } = tunnel
   m.material = 1
   m.sheet(x - 8, 640, 0, 16, y - 640, 0)
-  // A rock section under the cutaway keeps the road visible even
-  // when the chase camera is looking out from inside the mountain.
+  // Back the underside of the cutaway all the way to the eye, even
+  // when looking sideways through the mountain in the wide view.
+  m.material = 1
+  m.sheet(x - 64, 640, -0.14, 128, 80, 0x008080)
   m.material = 0
-  m.sheet(x - 21, 640, -0.14, 42, 31, 0x283135)
+  m.sheet(x - 8, y, -.08, 16, end - y, 0x283135)
   // Close the underside of both banks as the arch leaves a wide view.
+  m.material = 16 // retaining faces behind the cut through the hill
   const plane = y - 1.2
   // Meet every diagonal of the 8 m rock mesh. A straight chord here
   // can poke through the hillside as a black triangle beside the arch.
@@ -28,13 +31,14 @@ function portal(m: Mesh) {
       m.quad([a, plane, -0.14], [b, plane, -0.14],
         [b, plane, terrainHeight(b, plane)], [a, plane, terrainHeight(a, plane)], 0x293438)
   }
-  // Close the cut between the graded approach and the two rock banks.
-  m.material = 8
+  // Meet the concrete wings at the mouth. Extending the cut into
+  // the wall leaves two faces at exactly the same depth.
   for (const edge of [x - 8, x + 8]) {
     m.vertex([edge, 640, 0], 0x777d76)
-    m.vertex([edge, 648, 0], 0x777d76)
-    m.vertex([edge, 648, roof], 0x777d76)
+    m.vertex([edge, y, 0], 0x777d76)
+    m.vertex([edge, y, roof * (y - 640) / 8], 0x777d76)
   }
+  const entrance = m.data.length
   // Cast concrete wings, coping and the barrel vault share a spring line.
   for (const s of [-1, 1]) {
     const edge = x + (s < 0 ? -8 : 3)
@@ -84,7 +88,7 @@ function portal(m: Mesh) {
     )
   }
   m.box(x - 8, y + 0.025, 6.65, 16, 3.975, roof - 6.65, 0x828a80)
-  m.box(x - 8.2, y - 0.5, 8.68, 16.4, 1.05, 0.32, 0xc6c6b8)
+  m.box(x - 8.2, y - 0.5, 8.68, 16.4, 1.05, 0.39, 0xc6c6b8)
   m.box(x - 5.3, y - 0.19, 7.29, 10.6, 0.2, 1.21, fir)
   lettering(m, 'BLACKWOOD TUNNEL', x, y - 0.21, 7.48, 0.156)
   for (const side of [-1, 1]) {
@@ -96,6 +100,8 @@ function portal(m: Mesh) {
   }
   // Back the cut in the mountain even at a high viewing angle.
   m.quad([x - 8, end, 0], [x + 8, end, 0], [x + 8, end, 10.5], [x - 8, end, 10.5], 0x070f17)
+  // One structure in flight. The portal section handles ground views.
+  m.part(entrance, tunnel)
   // Local section through the tunnel, only for a camera inside the rock.
   // Keep its bounds inside the portal cell until the colour pass.
   m.material = 29

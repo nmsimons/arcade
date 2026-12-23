@@ -45,6 +45,34 @@ test('each door panel moves independently and closes back onto its original skin
   assert.deepEqual([...motions].sort(), ['drop', 'hinge', 'lift', 'reverse', 'shutter', 'slide'])
 })
 
+test('opening a door leaves every seat, dashboard and floor triangle intact in the cab', () => {
+  const models = fleetModels(Mesh)
+  function check(id, road, parked) {
+    const fixtures = new Set()
+    for (let i = 0; i < road.closed.data.length; i += 15) {
+      if (road.closed.data[i + 4] === 0) fixtures.add(road.closed.data[i + 3])
+    }
+    assert.ok(fixtures.size >= 2, id)
+    // Ignore door liners and steps added after cutting the original shell.
+    const cabin = ({ data }) => {
+      const triangles = []
+      for (let i = 0; i < data.length; i += 15) {
+        if (data[i + 4] === 0 && fixtures.has(data[i + 3])) triangles.push(...data.slice(i, i + 15))
+      }
+      return triangles
+    }
+    for (const model of parked ? [road, parked] : [road]) {
+      for (const { panel } of model.leaves) assert.equal(cabin(panel).length, 0, id)
+      assert.deepEqual(cabin(model.body), cabin(road.closed), id)
+    }
+  }
+  for (const id of ['market', 'tools', 'guest', 'engine']) {
+    const car = models.parked[bays.findIndex((b) => b.id === id)]
+    check(id, car.mobile, car.model)
+  }
+  for (const id of ['bus', 'ambulance', 'timber', 'freight']) check(id, models[id])
+})
+
 function advance(f, ticks, input = {}, passengers = 0) {
   for (let i = 0; i < ticks; i++) step(f, { ...neutral(), ...input }, 0, passengers)
 }

@@ -9,7 +9,6 @@ test('the east peaks occlude the forest at wide cruise zoom', async ({ page }) =
     const { createRenderer } = await import('/src/games/chopperValley/renderer.ts')
     const { initialFlight, neutral, step } = await import('/src/games/chopperValley/flight.ts')
     const { behind, framing, groundFollow, nextZoom } = await import('/src/games/chopperValley/view.ts')
-    const { inverseFocal, localScale } = await import('/src/games/chopperValley/visibility.ts')
     const { terrainHeight } = await import('/src/games/chopperValley/relief.ts')
     const gl = document.querySelector('canvas').getContext('webgl2', { alpha: false, antialias: true })
     const renderer = createRenderer(gl)
@@ -39,13 +38,6 @@ test('the east peaks occlude the forest at wide cruise zoom', async ({ page }) =
         ]) {
           const z = terrainHeight(x, y)
           const p = v.project(x, y, z)
-          // Sample the terrain vertex where the foreground correction
-          // actually draws it. At cruise the bare projection can hit
-          // visible forest *above* the ridge or even leave the canvas.
-          const approach = 1 - 1 / localScale(v, x, y, z)
-          const t = Math.min(1, Math.max(0, (approach - 0.38) / 0.28))
-          const bottom = v.h * 0.48 + (0.25 * v.zoom) / inverseFocal(v)
-          p.y += t * t * (3 - 2 * t) * Math.max(0, bottom - p.y)
           if (p.x < 13 || p.x > v.w - 13 || p.y < 13 || p.y > v.h - 13)
             throw Error('Ridge sample left the frame')
           gl.readPixels(

@@ -144,6 +144,60 @@ test('Kestrel trees inside the flight boundary are available for contact at the 
   assert.ok(count > 0)
 })
 
+test('a leaf grazing the helmet leaves a clear pilot and the tree alone', () => {
+  const f = initialFlight()
+  Object.assign(f.pilot, { mode: 'walking', x: 0, y: 0, z: 0, focus: 1 })
+  const v = framing(f, 0, 900, 510, false, false, 0, -.6)
+  const pilot = { torsoEnd: 3, chest: [0, 0, 1], head: [0, 0, 1.6] }
+  const tree = { x: 0, y: 0, z: 0, h: 8, kind: 1 }
+  function covered(bottom, hidden = false) {
+    const blockers = foreground()
+    blockers.begin(f, v, pilot, 'walking', hidden)
+    // The head ray hits the triangle at about 1.72 m and the chest
+    // ray at 1.17 m. Lower its edge to screen both at once.
+    const leaf = new Float32Array([-.6, 1, bottom, 0, 0, .6, 1, bottom, 0, 0, 0, 1, 2, 0, 0])
+    blockers.tree(tree, leaf)
+    blockers.finish()
+    return blockers.covered.has(tree)
+  }
+  assert.equal(covered(1.5), false)
+  assert.equal(covered(1.5, true), true)
+  assert.equal(covered(1), true)
+})
+
+test('a wide turn past the dam pine and a pier clears the cab before either crosses it', () => {
+  const crown = trees.find(t => Math.hypot(t.x + 711.851, t.y - 37.337) < .01)
+  assert.ok(crown)
+  const mesh = new Float32Array(treeMesh(crown.kind).data)
+  const pier = {
+    key: {}, x: -705, y: 31, z: 3, radius: 3.7, first: 0, end: 6,
+    xyz: new Float32Array([-705,29,0, -705,33,0, -705,33,6, -705,29,0, -705,33,6, -705,29,6]),
+  }
+  for (const [obstacle, angle] of [[crown, 115 * Math.PI / 72], [pier.key, 1.5 * Math.PI]]) {
+    for (const hz of [30, 60, 120]) {
+      const f = initialFlight(), blockers = foreground(), fades = objectFades()
+      const pose = { x: -690, y: 31, z: 0, yaw: Math.PI / 2 }
+      Object.assign(f.truck, { ...pose, c: 0, s: 1, ready: true, blend: 1, speed: 13, pace: 13, lead: 13 })
+      Object.assign(f.pilot, { ...pose, mode: 'driving', focus: 1 })
+      let opacity = 1
+      for (let i = -hz / 2; i <= hz / 2; i++) {
+        f.time = 42 + i / hz
+        const v = framing(f, 0, 1280, 800, true, false, angle + 2.62 * i / hz, 0)
+        blockers.begin(f, v, {}, 'driving', false)
+        if (obstacle === crown) blockers.tree(crown, mesh)
+        else blockers.scan([pier])
+        fades.begin(f.time, f.time)
+        fades.update(blockers.covered, blockers.near, blockers.finish(), blockers.crossings)
+        const next = fades.opacity.get(obstacle) ?? 1
+        assert.ok(Math.abs(next - opacity) <= 8 / hz, 'continuous visibility through the turn at ' + hz + ' Hz')
+        if (!i) assert.ok(next < .35, 'clear view of the cab')
+        opacity = next
+      }
+      assert.equal(opacity, 1)
+    }
+  }
+})
+
 test('a low orbit eases a passing tree before it covers the aircraft', () => {
   for (const hz of [30, 60, 120]) {
     const f = initialFlight(), blockers = foreground(), fades = objectFades()
@@ -156,9 +210,9 @@ test('a low orbit eases a passing tree before it covers the aircraft', () => {
       const look = { rotation: 0, tilt: 0, elevation: 8 * Math.PI / 180 }
       const v = framing(f, 0, 1920, 1080, false, false, 1.63 * f.time, 0, 0, undefined, look)
       blockers.begin(f, v, {}, 'seated', false)
-      blockers.tree(crown, mesh, v, f)
+      blockers.tree(crown, mesh)
       fades.begin(f.time, f.time)
-      fades.update(blockers.covered, blockers.near, blockers.finish(), blockers.branches)
+      fades.update(blockers.covered, blockers.near, blockers.finish(), blockers.crossings)
       const next = fades.opacity.get(crown) ?? 1
       assert.ok(Math.abs(next - opacity) <= 8 / hz, 'unbroken fade at ' + f.time)
       if (Math.abs(f.time - .2) < .005) assert.ok(next < .34, 'clear view of the cabin')

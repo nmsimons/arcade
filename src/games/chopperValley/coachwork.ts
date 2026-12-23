@@ -60,6 +60,8 @@ export type DriverSeat = {
   wheel: (angle: number, r?: number) => Point
 }
 export type CabGear = { distant: boolean; seat?: DriverSeat }
+// Seats, floor, dash and wheel stay fixed when the shell and glazing are cut into doors.
+export const cabinMaterial = 0
 const rubber = 0x293238, cloth = 0x435558
 
 // The bases of the glass, pillars and roof share the same eight stations.
@@ -160,7 +162,7 @@ function cabinSeats(m: Mesh, kind: CabStyle, base: Deck, top: Deck): DriverSeat 
   const hub = hips + (low ? .406 : .326)
   const dash = Math.max(belt + .027, hub - .091)
   const trim = kind === 'wagon' ? 0x725541 : kind === 'compact' ? 0x6a4640 : cloth
-  m.material = 0
+  m.material = cabinMaterial
   m.box(tail + .131, -width + .086, floor - .041, nose - tail - .26, width * 2 - .172, .041, rubber)
   const inset = .072 + Math.max(0, dash - belt) * (nose - top[1]) / (z - belt)
   m.box(x + .477, -width + .163, dash - .195, nose - inset - x - .477, 2 * width - .326, .195, rubber)

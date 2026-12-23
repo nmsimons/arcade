@@ -3,6 +3,195 @@ import { test, expect } from './helpers/test.mjs'
 // Each depth query and pixel read waits for a complete frame on software WebGL.
 test.describe.configure({ timeout: 90_000 })
 
+test('the Upper Dam shore stays fixed through the first wet step and a low swim', async ({ page }) => {
+  await page.route('**/dam-shore', route =>
+    route.fulfill({ contentType: 'text/html', body: '<canvas width="640" height="400"></canvas>' }),
+  )
+  await page.goto('/dam-shore')
+  const check = await page.evaluate(async () => {
+    const { createRenderer } = await import('/src/games/chopperValley/renderer.ts')
+    const { initialFlight, neutral, step } = await import('/src/games/chopperValley/flight.ts')
+    const { stand } = await import('/src/games/chopperValley/footwork.ts')
+    const { support } = await import('/src/games/chopperValley/traversal.ts')
+    const { framing, groundFollow } = await import('/src/games/chopperValley/view.ts')
+    const gl = document.querySelector('canvas').getContext('webgl2', { alpha: false, antialias: true })
+    const renderer = createRenderer(gl)
+    const f = initialFlight(), p = f.pilot
+    Object.assign(p, { mode: 'walking', x: -1088, y: -242, z: support(-1088, -242), yaw: Math.PI / 2, focus: 1 })
+    stand(p)
+    // From the bottom of the frame, follow the continuous dry sand as
+    // far as its edge. This excludes the swimmer, ripples and reflection.
+    function edge(x) {
+      const column = new Uint8Array(180 * 4)
+      gl.readPixels(x, 0, 1, 180, gl.RGBA, gl.UNSIGNED_BYTE, column)
+      for (let i = 0; i < column.length; i += 4)
+        if (column[i] < column[i + 1] + 12 || column[i + 1] < column[i + 2] + 20) return i / 4
+      throw Error('No waterline in view')
+    }
+    const follow = groundFollow(), low = groundFollow(), crossing = []
+    let fixed, swimming, lastPitch, maxStep = 0
+    for (let i = 0; i <= 88; i++) {
+      step(f, { ...neutral(), walk: { x: 0, y: 1 } })
+      const v = framing(f, 0, 1280, 800, false, false, Math.PI, 0, 0, follow)
+      swimming = framing(f, 0, 1280, 800, false, false, Math.PI, -.6, 0, low)
+      const pitch = Math.asin(swimming.sin)
+      if (lastPitch !== undefined) maxStep = Math.max(maxStep, Math.abs(pitch - lastPitch))
+      lastPitch = pitch
+      if (i === 24) fixed = v
+      if (i === 35 || i === 36) {
+        renderer.draw(f, fixed)
+        crossing.push({ wet: !!p.bed, edge: edge(240) })
+      }
+    }
+    // Tilt back down at the bank. The orange pack should be visible
+    // without cutting a hole in the sand around the pilot.
+    renderer.draw(f, swimming)
+    const pack = new Uint8Array(40 * 40 * 4)
+    gl.readPixels(300, 155, 40, 40, gl.RGBA, gl.UNSIGNED_BYTE, pack)
+    let orange = 0
+    for (let i = 0; i < pack.length; i += 4)
+      if (pack[i] > 160 && pack[i + 1] < 155 && pack[i + 1] > pack[i + 2] + 40) orange++
+    const bend = Math.abs(edge(320) - edge(210))
+
+    // Looking along the dam, a wall and the bank can both pass in
+    // front of the lens. The dry sand must still cover the lake bed.
+    const bank = initialFlight(), wide = groundFollow()
+    bank.time = 42
+    Object.assign(bank.pilot, {
+      mode: 'walking', x: -1088, y: -238.4, z: support(-1088, -238.4), yaw: -Math.PI / 2, focus: 1,
+    })
+    stand(bank.pilot)
+    for (let k = 29; k <= 55; k++) {
+      bank.time += 1 / 60
+      renderer.draw(bank, framing(bank, 0, 1280, 800, true, false, k * Math.PI / 72, -.6, 0, wide))
+    }
+    const sand = new Uint8Array(117 * 45 * 4)
+    gl.readPixels(126, 85, 117, 45, gl.RGBA, gl.UNSIGNED_BYTE, sand)
+    let drySand = 0
+    for (let i = 0; i < sand.length; i += 4)
+      if (sand[i] > sand[i + 2] + 50) drySand++
+    renderer.dispose()
+    return { crossing, orange, bend, drySand, maxStep, mode: p.travel.mode, error: gl.getError() }
+  })
+  const [dry, wet] = check.crossing
+  expect([dry.wet, wet.wet]).toEqual([false, true])
+  expect(dry.edge).toBeGreaterThan(60)
+  expect(Math.abs(dry.edge - wet.edge)).toBeLessThanOrEqual(1)
+  expect(check.mode).toBe('swim')
+  expect(check.orange).toBeGreaterThan(32)
+  expect(check.bend).toBeLessThan(3)
+  expect(check.drySand).toBeGreaterThan(3900)
+  expect(check.maxStep).toBeLessThan(Math.PI / 360)
+  expect(check.error).toBe(0)
+})
+
+test('the dam, tunnel and canyon stay closed through an orbit without hiding the subject', async ({ page }) => {
+  await page.route('**/ridge-orbit', route =>
+    route.fulfill({ contentType: 'text/html', body: '<canvas width="640" height="400"></canvas>' }),
+  )
+  await page.goto('/ridge-orbit')
+  const faults = await page.evaluate(async () => {
+    const { createRenderer } = await import('/src/games/chopperValley/renderer.ts')
+    const { initialFlight } = await import('/src/games/chopperValley/flight.ts')
+    const { stand } = await import('/src/games/chopperValley/footwork.ts')
+    const { support } = await import('/src/games/chopperValley/traversal.ts')
+    const { terrainHeight } = await import('/src/games/chopperValley/relief.ts')
+    const { framing, groundFollow } = await import('/src/games/chopperValley/view.ts')
+    const canvas = document.querySelector('canvas')
+    const gl = canvas.getContext('webgl2', { alpha: false, antialias: true })
+    const renderer = createRenderer(gl)
+    const { width, height } = canvas
+    const pixels = new Uint8Array(width * height * 4)
+    const faults = []
+    function check(v, target, driving, frame, walking = false) {
+      const { x, y, z } = target
+      const p = v.project(x, y, z + (walking ? 1.52 : driving ? 1.15 : 1.6))
+      const radius = v.zoom / 2 * (walking ? .41 : driving ? 1.06 : 1.35)
+      gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+      let sky = 0, paint = 0, grass = 0
+      for (let k = 0; k < pixels.length; k += 4) {
+        const r = pixels[k], g = pixels[k + 1], b = pixels[k + 2]
+        const row = height - 1 - Math.floor(k / 4 / width)
+        // Holes through the ground show the horizon clear colour, even
+        // with the entire lower half looking steeply into the mountain.
+        if (g > r + 5 && g > b + 20) grass++
+        if (row > height / 2 && Math.abs(r - 201) + Math.abs(g - 216) + Math.abs(b - 214) < 3) sky++
+        if (Math.abs((k / 4) % width - p.x / 2) < radius && Math.abs(row - p.y / 2) < radius * 1.4 &&
+          r > 86 && r > g * (driving ? 1.68 : 1.53) && r > b * 1.55) paint++
+      }
+      if (sky > 4 || paint < (walking ? 4 : driving ? 60 : 15)) faults.push({ x, y, frame, sky, paint })
+      return grass
+    }
+    // On foot, clear the lining without pitching over the mountain.
+    // The wide lens can be inside the hillside when looking out.
+    for (const [y, wide, frame, tilt] of [
+      [631, true, 6, 0], [631, true, 18, -.6], [642, false, 0, -.6], [642, false, 33, -.6],
+      [642, true, 0, -.6], [642, true, 0, 1],
+      [649, true, 32, -.6], [649, false, 49, -.6], [649, false, 0, 1], [649, false, 72, .42],
+    ]) {
+      const f = initialFlight(), p = f.pilot
+      Object.assign(p, { mode: 'walking', x: 32, y, z: support(32, y), focus: 1, yaw: -Math.PI / 2 })
+      stand(p)
+      // Swing onto the crest at play speed. The follow camera anticipates
+      // the hill, so a still frame here would miss the overhanging trees.
+      const follow = y === 631 && frame === 18 ? groundFollow() : undefined
+      if (follow) for (let i = 0; i < frame; i++) {
+        f.time += 1 / 60
+        framing(f, 0, 1280, 800, wide, false, i * Math.PI / 72, tilt, 0, follow)
+      }
+      f.time += 1 / 60
+      const v = framing(f, 0, 1280, 800, wide, false, frame * Math.PI / 72, tilt, 0, follow)
+      if (frame === 0 && tilt < 0 && v.sin > .16) faults.push({ y, frame, pitch: Math.asin(v.sin) })
+      renderer.draw(f, v)
+      const grass = check(v, p, false, frame, true)
+      // The trees on the crest should still have solid ground under them.
+      if (y === 631 && frame === 18 && grass < 180_000) faults.push({ y, frame, grass })
+      // From the side the retaining wall must not replace the far hill.
+      // From above, the opening should leave the surrounding grass intact.
+      if (y === 642 && frame === 33 && grass < 50_000) faults.push({ y, frame, grass })
+      if (y === 642 && tilt === 1 && grass < 130_000) faults.push({ y, frame, grass })
+    }
+    // One corner inside the rock, a full bank across the lens and a
+    // sideways look through the tunnel lining all need different treatment.
+    for (const [x, y, pace, frames] of [
+      [-694, 26, 0, [90, 110, 113]],
+      [32, 632, 2, [113, 118, 122, 125]],
+      [32, 642, 3, [35, 36, 62, 82, 110]],
+    ]) {
+      const f = initialFlight(), z = terrainHeight(x, y), yaw = Math.PI / 2
+      Object.assign(f.truck, { x, y, z, c: 0, s: 1, yaw, ready: true, blend: 1, speed: pace, pace, lead: pace })
+      Object.assign(f.pilot, { mode: 'driving', x, y, z, focus: 1, yaw })
+      for (const frame of frames) {
+        f.time = 42 + frame / 60
+        const v = framing(f, 0, 1280, 800, true, false, frame * Math.PI / 72, 0)
+        renderer.draw(f, v)
+        check(v, f.truck, true, frame)
+      }
+    }
+    // Sweep across the pines at play speed, then skim both lower corners
+    // of a ridge with a clear cabin sightline.
+    for (const [x, y, agl, speed, degrees, start, frames] of [
+      [757, -5, 12, 15, 5, -1.24, Array.from({ length: 28 }, (_, i) => 169 + i)],
+      [690, -415, 45, 30, 35, 0, [17, 37, 94]],
+    ]) {
+      const f = initialFlight(), follow = groundFollow()
+      const look = { elevation: degrees * Math.PI / 180, rotation: 0, tilt: 0 }
+      Object.assign(f, { x, y, z: f.ground(x, y) + agl, grounded: false, pitch: .49, phase: .92, rpm: 1 })
+      for (const frame of frames) {
+        const a = start + frame * Math.PI / 120
+        Object.assign(f, { time: 42 + frame / 60, yaw: -a - Math.PI / 2, vx: -speed * Math.sin(a), vy: -speed * Math.cos(a) })
+        const v = framing(f, 1.4, 1280, 800, false, false, a, 0, 0, follow, look)
+        renderer.draw(f, v)
+        if (frame < 169 || frame >= 181) check(v, f, false, frame)
+      }
+    }
+    renderer.dispose()
+    if (gl.getError()) throw Error('WebGL error in ridge orbit')
+    return faults
+  })
+  expect(faults).toEqual([])
+})
+
 test('full cover fades the whole fire engine or hotel while a low truck stays solid', async ({
   page,
 }) => {

@@ -1,4 +1,5 @@
-import type { DriverSeat } from './coachwork.ts'
+import { carDoor, driverTransfer, seated } from './driverPose.ts'
+import { cabinMaterial, type DriverSeat } from './coachwork.ts'
 import type { Visit } from './boarding.ts'
 import { traveller, type BoardingPose } from './crew.ts'
 import { ease } from './gait.ts'
@@ -68,7 +69,9 @@ function cut(body: Mesh, leaf: Leaf) {
     let poly = [point(i), point(i + 5), point(i + 10)]
     const color = data[i + 3]
     body.material = panel.material = data[i + 4]
-    if (planes.some(([axis, edge, sign]) => poly.every((p) => (p[axis] - edge) * sign <= 0))) {
+    // A seat or dash can extend past the inner edge of the sloping window.
+    if (body.material === cabinMaterial ||
+        planes.some(([axis, edge, sign]) => poly.every((p) => (p[axis] - edge) * sign <= 0))) {
       polygon(body, poly, color)
       continue
     }
@@ -153,12 +156,12 @@ export function fitDoors(MeshType: MeshClass, body: Mesh, kind: Kind, length = 0
           break
         case 'compact':
           add(side, -1.074, -.337, .692, 1.496, .889, .59)
-          add(side, -.317, .803, .497, 1.496, .889, .59)
+          add(side, carDoor.start, carDoor.end, .497, 1.496, carDoor.outside, .59)
           break
         case 'car':
         case 'wagon':
           add(side, -1.074, -0.337, 0.692, kind === 'wagon' ? 1.5 : 1.433, 0.889, 0.59)
-          add(side, -0.317, 0.803, 0.497, kind === 'wagon' ? 1.5 : 1.433, 0.889, 0.59)
+          add(side, carDoor.start, carDoor.end, 0.497, kind === 'wagon' ? 1.5 : 1.433, carDoor.outside, 0.59)
           break
         case 'rescue':
           add(side, l - 2.277, l - 0.901, 0.852, 2.25, 1.004, 0.72)
@@ -332,19 +335,6 @@ export function mobileDoors(MeshType: MeshClass, body: Mesh, kind: Kind, length 
 
 const cabView = { x: 0, y: 0, z: 0, time: 0, crash: null, pilot: { x: 0, y: 0, z: 0, focus: 0 } }
 
-function seated(seat: DriverSeat): BoardingPose {
-  return {
-    hips: seat.hips, duck: -.045, reach: 0, look: 0, elbowDown: 1,
-    hand(side) {
-      const [x, y, z] = seat.wheel(side > 0 ? .48 : Math.PI - .48)
-      return [x - seat.x, y - seat.y, z]
-    },
-    foot(side) {
-      return { x: .489, y: .134 * side, yaw: side * .068, pitch: .144, clearance: seat.floor }
-    },
-  }
-}
-
 // Use the same rig, clothing and helmet inside and outside. Only the
 // short transfer to the sill needs a new solve once the cab is built.
 export function seatedDriver(MeshType: MeshClass, seat: DriverSeat, id: number, resident?: Flight['staff'][number]) {
@@ -388,6 +378,11 @@ export function drawVisit(
   const { progress, entering, gait, distance, open } = person
   // The seated mesh stays in place while the driver opens the door.
   if (progress === 0) return
+  if (seat && !gait) {
+    const { x, y, yaw, pose } = driverTransfer(seat, model.leaves[index], progress, entering)
+    traveller(m, cabView, [x, y, floor], yaw, id, pose, resident, m.transform)
+    return
+  }
   const pair = motion === 'reverse'
   const centre = (start + (pair ? model.leaves[index + 1].end : end)) / 2
   // Stand just behind the sweep of a hinged door. Step diagonally into
@@ -428,35 +423,6 @@ export function drawVisit(
         clearance: rise * (1 - travel) + 0.11 * Math.sin(Math.PI * travel),
       }
     }
-  }
-  if (seat && !gait && progress < .62) {
-    // Turn on the cushion first, then slide forward to the step. Keep the
-    // trailing foot inside the cab until the leading boot has swung clear.
-    const riding = seated(seat)
-    const turn = ease(progress / .48), shift = ease(progress / .62)
-    const x = seat.x + (u - seat.x) * shift
-    const y = seat.y + (-v - seat.y) * shift
-    const yaw = (inward ? 1 : -1) * Math.PI * .5 * turn
-    const step = pose.foot!
-    pose.foot = side => {
-      const start = riding.foot!(side), end = step(side)
-      const move = ease((progress - ((side > 0) === inward ? .12 : 0)) / .45)
-      return {
-        x: start.x + (end.x - start.x) * move,
-        y: start.y + (end.y - start.y) * move,
-        clearance: start.clearance + (end.clearance - start.clearance) * move,
-        yaw: start.yaw + (end.yaw - start.yaw) * move,
-        pitch: start.pitch * (1 - move),
-      }
-    }
-    pose.hand = riding.hand
-    pose.gripWeight = () => 1 - ease(progress / .226)
-    pose.hips = seat.hips + (pose.hips! - seat.hips) * shift
-    pose.duck = riding.duck + (pose.duck - riding.duck) * turn
-    pose.look = 0
-    pose.elbowDown = 1 - turn
-    traveller(m, cabView, [x, y, floor], yaw, id, pose, resident, m.transform)
-    return
   }
   atDoor(m, f, id, face, u, v, floor, inward, pose, resident)
 }

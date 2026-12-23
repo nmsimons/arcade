@@ -1,6 +1,6 @@
 import { eyeRange, inverseFocal } from './visibility.ts'
 import { mapCenter, overviewRadius } from './relief.ts'
-import { underPortal } from './blackwood.ts'
+import { tunnel } from './blackwood.ts'
 import { ease } from './gait.ts'
 import { clamp, clearance, cruiseSpeed } from './flight.ts'
 import type { Flight } from './flight.ts'
@@ -71,19 +71,30 @@ const relativeTilt = (base: number, angle: number) =>
 // couple of metres to the fade so a single step can't tip the whole view.
 function clearOrbit(
   height: Flight['terrain'], x: number, y: number, z: number,
-  rotation: number, radius: number, pitch: number, walking: boolean,
+  rotation: number, radius: number, pitch: number, walking: boolean, wade: number, chest: number,
 ) {
   const s = Math.sin(rotation), c = Math.cos(rotation)
   const rise = (d: number) => height(x + s * d, y + c * d) - z
   let reach = radius * Math.cos(pitch)
-  const stride = Math.max(.4, reach / 150)
+  const stride = Math.max(wade ? .18 : .4, reach / 150)
+  const waterSlope = wade ? Math.tan(lowPitch + .14 * wade) : 0
   let slope = Math.tan(pitch)
   for (let d = stride; d < reach; d += stride) {
     const h = rise(d)
     // A free-look eye can swing into a second ridge as it lifts over
     // the first one. Keep that arc clear, leaving cabin cover to the fade.
     if (!walking && h + .8 < Math.sqrt(radius * radius - d * d)) continue
-    const next = (h + .46 + .9 * d / reach) / Math.max(2.5, d)
+    // Leave small rises near the pilot to the sightline test. Restore
+    // clearance towards the eye so a deep hollow still shows the path.
+    const margin = walking ? -.42 + 1.54 * d / reach : .46 + .9 * d / reach
+    const distance = Math.max(2.5, d)
+    let next = (h + margin) / distance
+    // At water level a small lift can clear the shore completely. Ease
+    // it in with immersion and leave a tall wall to the local fade.
+    if (waterSlope > slope) {
+      const sight = (h + chest + (1.12 - chest) * d / reach) / distance
+      next = Math.max(next, Math.min(sight, waterSlope))
+    }
     if (next <= slope) continue
     slope = next
     reach = radius / Math.hypot(1, slope)
@@ -385,13 +396,26 @@ export function framing(
     (shoulder + 1 - 0.76 * travel.rise - .42 * aimZ) * focus +
     shallow * (0.53 * (f.z - baseZ) + ((0.055 + 0.05 * chase) * h) / zoom) +
     ((driving * 0.125 + stride * .112 - close * 0.092) * h) / zoom + 0.36 * passenger
-  const outside = pilot.mode === 'walking' && !driving && !f.rooms?.cut && !pilot.bed &&
-    !(centerZ < 5 && underPortal(centerX, centerY))
+  const outside = pilot.mode === 'walking' && !driving && !f.rooms?.cut
   // A steady flight pitch is part of Follow. Moving the free-look
   // camera around the aircraft is a manual orbit, like looking on foot.
   const freeLook = pilot.mode === 'seated' && look && !close && (look.rotation || look.tilt)
+  // Approaching the tunnel, let the existing section through the
+  // mountain reveal the road instead of climbing over the entire roof.
+  const approach = outside && !f.region && centerZ < 5 && Math.abs(centerX - tunnel.x) < 12 &&
+    centerY > tunnel.mouth - 90 && centerY <= tunnel.end
+  const terrain: Flight['terrain'] = approach
+    ? (x, y) => {
+        const side = Math.abs(x - tunnel.x) - Math.max(0, y - tunnel.mouth)
+        return f.terrain(x, y) * Math.max(ease((tunnel.mouth - 1 - y) / 6), ease((side - 6) / 13))
+      }
+    : pilot.bed ?? f.terrain
+  const wade = outside && pilot.bed ? ease((travel.waterZ + .32 - shoulder) / 1.32) : 0
+  const chest = centerZ - Math.max(shoulder + .53, travel.waterZ + .13)
   const limit = (outside || freeLook) && lens && requested < Math.PI / 2
-    ? (angle: number, from: number) => clearOrbit(f.terrain, centerX, centerY, centerZ, angle, 1 / lens, from, outside)
+    ? (angle: number, from: number) => clearOrbit(
+        terrain, centerX, centerY, centerZ, angle, 1 / lens, from, outside, wade, chest,
+      )
     : undefined
   const elevation = followGround ? followGround.orbit(rotation, requested, limit) : limit?.(rotation, requested) ?? requested
   const sin = Math.sin(elevation),

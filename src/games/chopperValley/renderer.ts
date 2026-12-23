@@ -1,7 +1,7 @@
 import { foreground, subject, type Part } from './foreground.ts'
 import { detailStart, sceneryBlocks, visitScenery } from './sceneryBlocks.ts'
 import { clearOverhangs } from './cliffRoutes.ts'
-import { flightNear, inverseFocal, inFrame, objectFades, panMargin, ridgeView, walkingCover } from './visibility.ts'
+import { clipsTerrain, flightNear, groundCover, inverseFocal, inFrame, objectFades, panMargin, ridgeSection, ridgeView } from './visibility.ts'
 import { ease } from './gait.ts'
 import { meadow, meadowReach } from './meadow.ts'
 import { contactShade } from './contactShade.ts'
@@ -57,23 +57,28 @@ uniform vec3 center;
 uniform float ridgeExit;
 // -1 holds back the near bank, +1 draws that bank alone.
 uniform highp int bankPass;
+bool groundBank(int m,float stone){
+  return m==11 || (roadEye.w==2. && m==0 && stone>0.) ||
+    (swimLevel>-100. && (m==1 || m==20 || m==9));
+}
 // When looking through a ridge, first draw the solid valley (-1),
-// then trees on a receding face (-2), finally the near slope (+1).
+// the exposed rock section (-3), trees on a receding face (-2), then
+// the near slope (+1).
 uniform highp int ridgePass;
 #ifndef LARGE_REGION
-bool insideRock(){
-  return roadEye.z>0. && abs(roadEye.x-${tunnel.x}.)<12. &&
-    roadEye.y>${tunnel.mouth-90}. && viewer.z<5. && azimuth.x>-.98;
-}
+uniform bool insideRock;
 float tunnelSlice(){
   // Stay inside the lining even when the camera orbits beside the cab.
   float outside=max(0.,${tunnel.mouth}.-roadEye.y);
   float side=sign(azimuth.y)*(roadEye.x-${tunnel.x}.);
-  float wall=max(.35,2.5-side)/max(.01,abs(azimuth.y));
-  float end=max(.25, ${tunnel.end}.-roadEye.y-.12)/max(.01,azimuth.x);
+  float wall=max(.32,2.1-side)/max(.01,abs(azimuth.y));
+  float end=max(.25, ${tunnel.end}.-roadEye.y-.12-1.6*abs(azimuth.y))/max(.01,azimuth.x);
   // The canopy, sign and coping project in front of the portal. Keep
   // the slice in front of them until even the wide lens has cleared.
-  return min(min(outside+max(-1.,6.-outside*.58),end),wall*mix(1.,.25,smoothstep(.1,.65,abs(azimuth.y))));
+  // On a steep look down, leave the top of the arch above the head.
+  float roof=2.75*elevation.y/max(.01,elevation.x);
+  float sideLimit=wall*mix(1.,.25,smoothstep(.33,1.,abs(azimuth.y)));
+  return min(min(outside+max(-1.,6.-outside*.58),end),min(sideLimit,roof));
 }
 #endif
 vec2 cameraPlane(vec2 p){
@@ -83,13 +88,17 @@ vec2 cameraPlane(vec2 p){
 // invW is the projected scale at the surface, or at the foot of a tree.
 float ridgeOpacity(vec3 p,float invW,float cover){
   float behind=dot(p.xy,azimuth.yx);
-  float rise=(p.z+flightView.y)*elevation.y-behind*elevation.x*.41;
-  float cut=smoothstep(6.,8.,behind)*smoothstep(-.7,1.3,rise);
+  float rise=(p.z+flightView.y)*elevation.y-behind*elevation.x*.22;
+  float cut=smoothstep(6.,8.,behind)*smoothstep(-4.,1.5,rise);
   // Include the lower lip of a bank at shallow angles, then clear the
   // last layer entirely when it is right against the lens.
   float low=smoothstep(6.,10.,behind)*smoothstep(-3.5,-1.,rise);
   float nearBank=smoothstep(1.4,2.4,invW)*shallow*smoothstep(6.,12.,behind)*smoothstep(.2,3.,rise);
-  float under=ridgeExit>0.?smoothstep(ridgeExit,ridgeExit+3.,behind)*smoothstep(-3.5,-1.,rise):0.;
+  float under=0.;
+  if(ridgeExit>0.){
+    float deep=1.-smoothstep(7.,14.,ridgeExit);
+    under=smoothstep(ridgeExit-7.*deep,ridgeExit+3.-8.*deep,behind)*smoothstep(-3.5-8.*deep,-1.-3.5*deep,rise);
+  }
   return (1.-.75*cover*mix(cut,low,shallow))*(1.-cover*nearBank)*(1.-under);
 }
 `
@@ -209,7 +218,7 @@ void main(){
   if(finish==26 || finish==27 || finish==28 || finish==30 || finish==31)material=finish;
   #ifndef LARGE_REGION
   if(kind==29.){
-    if(depth || !insideRock()){
+    if(depth || !insideRock){
       gl_Position=vec4(2.,2.,2.,1.);
       return;
     }
@@ -262,7 +271,7 @@ void main(){
       color*=mix(vec3(.857,.79,.79),vec3(1.21,1.096,.963),variation);
     }
   }
-  if(bankPass>0 && material!=11){
+  if(bankPass>0 && !groundBank(material,vapor.y)){
     gl_Position=vec4(2.,2.,2.,1.);
     return;
   }
@@ -277,63 +286,25 @@ void main(){
     plane.y+=.57*under*elevation.y/max(.55,elevation.x);
   }
   vec3 cam=vec3(plane.x,plane.y*elevation.x-d.z*elevation.y,-plane.y*elevation.y-d.z*elevation.x);
-  // A swimmer's boots are below the bed. Keep the shore and its paint
-  // together at the waterline, so the bank cannot cover their head.
-  bool shore=material==11 || material==1 || material==20 || material==9;
-  if(!depth && roadEye.w==1. && swimLevel>-100. && shore && lens<1.){
-    float rear=dot(world.xy-viewer.xy,azimuth.yx);
-    float rise=(world.z-swimLevel-.06)*elevation.y-rear*.75*elevation.x;
-    cam.y+=max(0.,rise)*smoothstep(.05,1.45,rear);
-  }
-  // A ground-level view otherwise sees peaks hundreds of
-  // metres behind the driver. Keep the foreground terrain continuous,
-  // bounding its projected rise beyond the rear of the truck. Leave the
-  // world positions, lighting, shadow map and road ahead untouched.
-  if(!depth && roadEye.w!=1. && roadEye.z>0. && (material==11 || tree) &&
-     !(viewer.y>600. && viewer.z<5. && world.y>=640. && abs(world.x-${tunnel.x}.)<40.)){
-    // Use the root for instanced trees so the whole crown moves together.
-    vec3 base=tree?instance.xyz:world;
-    float behind=dot(base.xy-roadEye.xy,azimuth.yx);
-    // Reference the truck bed, not the raised aim point of the wide lens.
-    float limit=roadEye.w==2. ? viewer.z+.5 : center.z+1.5;
-    float rise=(base.z-limit)*elevation.y;
-    float excess=max(0.,rise-behind*.17*elevation.x);
-    cam.y+=excess*smoothstep(0.,7.,behind)*roadEye.z;
-  }
   // Keep each trunk and crown together, even across a cut through its roots.
   treeOpacity=-1.;
   if(!depth && tree){
     vec3 dRoot=instance.xyz-center;
     float rootW=1.-lens*(dot(dRoot.xy,azimuth.yx)*elevation.y+dRoot.z*elevation.x);
-    if(treeCover.y>0.){
+    if(treeCover.y>=1.){
       gl_Position=vec4(2.,2.,2.,1.);
       return;
     }
     if(ridgePass!=0){
       vec3 root=instance.xyz-craft;
       float bank=ridgeOpacity(root,1./max(.001,rootW),flightView.x);
-      treeOpacity=min(1.-treeCover.x,bank);
-      int layer=bank<1. ? 1 : treeOpacity<1. ? -2 : -1;
+      treeOpacity=min(1.-max(treeCover.x,treeCover.y),bank);
+      int layer=bank<1. || treeCover.y>0. ? 1 : treeOpacity<1. ? -2 : -1;
       if(treeOpacity<=0. || layer!=ridgePass){
         gl_Position=vec4(2.,2.,2.,1.);
         return;
       }
     }
-  }
-  // Fill uncovered samples with terrain only. Replaying props here would
-  // put an opaque copy behind the faded one.
-  if(!depth && flightView.x<0. && material!=11 && material!=14 && material!=1 && material!=2 && material!=20){
-    gl_Position=vec4(2.,2.,2.,1.);
-    return;
-  }
-  if(!depth && flightView.x<0. && (material==11 || material==14)){
-    float approach=-lens*cam.z;
-    float edge=.25*max(.31,1.-approach)/lens;
-    float rear=dot(world.xy-craft.xy,azimuth.yx);
-    float back=max(0.,rear-11.);
-    float bottom=smoothstep(7.,14.,rear)*(max(0.,world.z-craft.z+1.)+.014*back*back);
-    cam.y+=mix(smoothstep(.38,.66,approach)*max(0.,edge-cam.y),bottom,shallow);
-    cam.z=max(cam.z,-.69/lens);
   }
   // Preserve parallel sunlight. The camera instead divides by distance
   // from the eye, with the optical centre just above mid-screen.
@@ -352,6 +323,11 @@ uniform sampler2D waterMirror;
 uniform vec4 waterView;
 uniform float transparency;
 uniform float foregroundFade;
+uniform vec4 subjectArea; // centre and inverse radii, in art pixels
+float focusWeight(){
+  vec2 d=(gl_FragCoord.xy-subjectArea.xy)*subjectArea.zw;
+  return 1.-smoothstep(.28,1.,length(d));
+}
 uniform vec2 detailRange;
 uniform float swimLevel;
 uniform vec3 closeLight;
@@ -384,12 +360,20 @@ float noise(vec2 p){return texture(grain,p/128.).r-.5;}
 ${dirtDetail}
 ${surfaceTools}
 ${atlasShader}
+// Facets on the exposed interior stay registered to the world.
+float cutStone(vec3 point){
+  vec3 plane=point*vec3(.12,.11,.074);
+  vec3 p=vec3(plane.x+.44*plane.z,plane.y-.28*plane.x,plane.z-.22*plane.y);
+  vec3 side=fract(p);
+  vec3 stone=floor(p)+.4*step(side,side.yzx);
+  return .36*noise(stone.xy*2.3+stone.z*3.1)+.24*noise(1.7*stone.yz-stone.x);
+}
 void shade(){
   // The screen Y flip makes the upper side of the terrain clockwise.
-  if(material==11 && gl_FrontFacing)discard;
-  if(bankPass!=0 && material==11){
+  if(material==11 && gl_FrontFacing && (bankPass==0 || roadEye.w!=2.))discard;
+  if(bankPass!=0 && groundBank(material,vapor.y)){
     float rear=dot(world.xy-viewer.xy,azimuth.yx);
-    bool bank=rear>0. && world.z>viewer.z+.04;
+    bool bank=rear>0. && (material==0 || world.z>max(viewer.z,swimLevel)+.02);
     if(bank!=(bankPass>0))discard;
   }
   if(visibilityProbe!=0){
@@ -420,27 +404,38 @@ void shade(){
     return;
   }
   #ifndef LARGE_REGION
+  // The retaining face only backs the far hillside. It can project
+  // through the bore if the eye is inside the near hillside.
+  if(material==0 && vapor.x>0. && (bankPass!=0 || insideRock) && dot(world.xy-viewer.xy,azimuth.yx)>0.)discard;
   // Slice through solid rock behind the cab, leaving the road, lining
   // and lamps on the far side intact. Never alter the shadow pass.
-  if(insideRock() && world.y>=${tunnel.mouth-2}.){
+  if(insideRock && world.y>=${tunnel.mouth-2}.){
     if(material==29){
-      if(world.y<${tunnel.mouth}.-1.13)discard;
       // As the viewer reaches the portal, let the whole arch leave
       // the frame even when the chase camera is pulled far back.
-      float outBy=max(0.,${tunnel.mouth-12}.-roadEye.y);
-      float radius=2.91+.047*outBy*outBy;
+      float outBy=max(0.,${tunnel.mouth-8}.-roadEye.y);
+      float radius=2.91+.175*outBy*outBy;
       vec2 section=vec2(world.x-${tunnel.x}.,max(0.,world.z-3.6));
+      float lip=clamp((abs(section.x)-radius-.2)*.7,0.,4.)*smoothstep(0.,.24,abs(azimuth.y));
+      if(world.y<${tunnel.mouth}.-1.13+lip)discard;
       if(world.z>=0. && world.y<=${tunnel.end}. && dot(section,section)<radius*radius)discard;
-      pixel=vec4(color,1.);
+      float light=1.-smoothstep(${tunnel.mouth-1}.,${tunnel.mouth+10}.,roadEye.y);
+      float rim=smoothstep(radius,radius+.4,length(section));
+      vec3 stone=vec3(.14,.17,.203)*(.95+cutStone(world*1.35)+.23*light);
+      vec3 lining=mix(vec3(.26,.273,.27),stone,rim);
+      #ifdef FULL_MOON
+      lining*=1.-.55*dusk;
+      #endif
+      pixel=vec4(lining,1.);
       return;
     }
-    if((material==1 || material==11 || material==8 || material==28 || material==4) &&
+    if(((material==1 && world.z>-.1) || material==11 || material==8 || material==28 || material==4 || material==10) &&
        dot(world.xy-roadEye.xy,azimuth.yx)>tunnelSlice()-.15)discard;
   }
   if(material==29)discard;
   #endif
   float opacity=1.;
-  if(ridgePass!=0){
+  if(ridgePass!=0 && ridgePass!=-3){
     if(material!=2 && material!=14)
       opacity=treeOpacity>=0.?treeOpacity:ridgeOpacity(world-craft,gl_FragCoord.w,flightView.x);
     if(treeOpacity<0. && (opacity<=0. || (opacity<1.)!=(ridgePass>0)))discard;
@@ -498,6 +493,7 @@ void shade(){
   vec2 soil=vec2(0.);
   if(ground)soil=texture(surface,(uv+vec2(${surfaceOrigin}.,${surfaceHeight / 2}.))/vec2(${surfaceWidth}.,${surfaceHeight}.)).rg;
   ${groundShader}
+  if(ridgePass==-3)c*=1.2+cutStone(world);
   if(ground)c*=1.-vec3(.5,.425,.34)*soil.r;
   ${waterShader}
   ${roadShader}
@@ -619,18 +615,83 @@ void shade(){
 void main(){
   shade();
   if(ridgePass>0 || ridgePass==-2){
+    if(ridgePass>0){
+      float focus=focusWeight();
+      pixel.a=1.-min(1.,(1.-pixel.a)*mix(1.,.38+.82*focus,smoothstep(0.,.23,pixel.a)));
+    }
     pixel.rgb=mix(texelFetch(behindObject,ivec2(gl_FragCoord.xy),0).rgb,pixel.rgb,pixel.a);
     pixel.a=1.;
   }else if(foregroundFade>0.){
     float fade=foregroundFade;
     if(bankPass>0){
-      vec2 plane=cameraPlane(world.xy-viewer.xy);
-      fade*=smoothstep(0.,.65,plane.y)*smoothstep(.04,.5,world.z-viewer.z)
-        *(1.-smoothstep(1.35,3.4,abs(plane.x)*gl_FragCoord.w));
+      float rear=dot(world.xy-viewer.xy,azimuth.yx);
+      float h=world.z-max(viewer.z,swimLevel);
+      // Keep the outline of distant banks. When the eye is inside
+      // rock, clear the near face and its loose stones together.
+      // A wide walking view pulls the eye much farther back. Limit
+      // the full fade to the last few metres so trees keep their hill.
+      float nearEye=gl_FragCoord.w*min(1.,20.*lens);
+      float through=roadEye.w==2.?smoothstep(1.29,2.31,gl_FragCoord.w):smoothstep(1.9,3.6,nearEye);
+      if(material==0 || (gl_FrontFacing && roadEye.w==2.))through=1.;
+      fade*=max(through,focusWeight())*smoothstep(0.,.44,rear)*(1.+.09*through);
+      if(material!=0)fade*=smoothstep(.02,.31,h);
+    }else{
+      // Clear the view through the middle of a blocker. Retain its
+      // silhouette outside the subject and avoid stacking its panels.
+      float focus=focusWeight();
+      fade*=1.+.075*focus+.11*smoothstep(1.7,4.,gl_FragCoord.w);
+      // During a fast turn a single bough can fill the lens while
+      // the rest of its tree is only just beginning to fade.
+      if(material==4 && roadEye.w==1.){
+        float close=smoothstep(4.,9.,gl_FragCoord.w)*smoothstep(0.,.06,fade);
+        fade=max(fade,.96*max(close,focus*focus*smoothstep(0.,.29,fade)));
+      }
     }
     pixel.rgb=mix(pixel.rgb,texelFetch(behindObject,ivec2(gl_FragCoord.xy),0).rgb,fade);
   }
 }`
+
+// Intersect the line to the eye with the portal. Viewed from the
+// road, preserve the uncut mountain above and beside the entrance.
+// From inside, only open a section once the lining screens the pilot.
+function portalCover(v: View, x: number, y: number, z: number, lens: number) {
+  const front = tunnel.mouth - .5
+  if (z > 5 || y < front - 90 || y > tunnel.end || Math.abs(x - tunnel.x) > 12) return 0
+  const reach = 1 / Math.max(.001, lens)
+  const dx = v.centerX - x + v.s * v.cos * reach
+  const dy = v.centerY - y + v.c * v.cos * reach
+  const eyeZ = v.centerZ + v.sin * reach
+  const stop = y + dy
+  if (y <= front && (dy <= 0 || stop <= front - 2)) return 0
+  // The eye can be inside the open bore. Allow room at the walls,
+  // vault and far end for the corners of the near plane.
+  const margin = Math.min(2.8, Math.max(1.35, .15 * reach))
+  const lateral = 1 + (Math.abs(x + dx - tunnel.x) - 2.8) / margin
+  const outside = Math.max(Math.min(lateral, 1), ease((eyeZ - 5.42) / 1.14), ease((stop - tunnel.end + 2) / 1.35))
+  if (y > front && stop >= front) return outside
+  const t = (front - y) / dy
+  const side = Math.abs(x - tunnel.x + dx * t)
+  const h = z + 1.4 + t * (eyeZ - z - 1.4)
+  if (y > front) return ease((Math.hypot(side, Math.max(0, h - 3.6)) - 1.15) / 1.58)
+  return outside * ease((stop - front + 2) / 1.7) * ease((12 - side) / 5.1) * ease((11.2 - h) / 3)
+}
+
+// A buried eye needs a complete section through the rock. Above the
+// mountain, restore the hillside outside a small opening over the pilot.
+// Sample across the lens so a narrow crest cannot flip the entire view.
+function portalExterior(v: View, lens: number, height: typeof terrainHeight) {
+  if (!lens) return 1
+  const eye = v.centerZ + v.sin / lens
+  if (eye <= tunnel.roof) return 0
+  const reach = v.cos / lens
+  let clear = 0
+  for (let i = -3; i <= 3; i++) {
+    const dx = reach * (v.s + v.c * i * .055), dy = reach * (v.c - v.s * i * .055)
+    const roof = Math.max(tunnel.roof, height(v.centerX + dx, v.centerY + dy))
+    clear += ease((eye - roof) / Math.max(3, reach * .29))
+  }
+  return clear / 7
+}
 
 export function createRenderer(gl: WebGL2RenderingContext, region?: Region, lighting: boolean | 'cycle' = false) {
   const night = !!lighting && !region
@@ -704,12 +765,17 @@ void main(){
     const { program } = link(`#version 300 es
 precision highp float;
 uniform sampler2D landing;
+uniform vec4 aperture;
 uniform float opacity;
 out vec4 pixel;
 void main(){
-  pixel=vec4(texelFetch(landing,ivec2(gl_FragCoord.xy),0).rgb,opacity);
+  // Blend a narrow view through the roof when looking down from outside.
+  float d=length(gl_FragCoord.xy-aperture.xy)*aperture.z;
+  float fade=1.-aperture.w*smoothstep(1.45,6.8,d);
+  pixel=vec4(texelFetch(landing,ivec2(gl_FragCoord.xy),0).rgb,opacity*fade);
 }`, screenTriangle)
     const opacity = gl.getUniformLocation(program, 'opacity')
+    const aperture = gl.getUniformLocation(program, 'aperture')
     gl.uniform1i(gl.getUniformLocation(program, 'landing'), 5)
     function snapshot() {
       const texture = gl.createTexture()
@@ -734,11 +800,12 @@ void main(){
         }
         gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, target.width, target.height)
       },
-      mix(amount: number) {
+      mix(amount: number, opening?: number[]) {
         gl.useProgram(program)
         gl.activeTexture(gl.TEXTURE5)
         gl.bindTexture(gl.TEXTURE_2D, scene.texture)
         gl.uniform1f(opacity, amount)
+        gl.uniform4fv(aperture, opening ?? [0, 0, 0, 0])
         gl.disable(gl.DEPTH_TEST)
         gl.drawArrays(gl.TRIANGLES, 0, 3)
         gl.enable(gl.DEPTH_TEST)
@@ -761,8 +828,10 @@ void main(){
   const transparency = gl.getUniformLocation(valley.program, 'transparency')
   gl.uniform1i(gl.getUniformLocation(valley.program, 'furnishings'), 9)
   const foregroundFade = gl.getUniformLocation(valley.program, 'foregroundFade')
+  const subjectArea = gl.getUniformLocation(valley.program, 'subjectArea')
   const detailRange = gl.getUniformLocation(valley.program, 'detailRange')
   const ridgePass = gl.getUniformLocation(valley.program, 'ridgePass')
+  const portal = gl.getUniformLocation(valley.program, 'insideRock')
   const bankPass = gl.getUniformLocation(valley.program, 'bankPass')
   const behindObject = gl.getUniformLocation(valley.program, 'behindObject')
   gl.uniform1i(gl.getUniformLocation(valley.program, 'shadowMap'), 1)
@@ -899,6 +968,8 @@ void main(){
     gl.viewport(0, 0, w, h)
     gl.useProgram(valley.program)
   }
+  const section = gl.createBuffer()!
+  let sectionData = new Float32Array(20)
   const terrain = gl.createBuffer(),
     actor = gl.createBuffer()
   const { data, blocks, water, parts: terrainParts } = sceneryBlocks(region ? [] : landscape(marks))
@@ -948,7 +1019,7 @@ void main(){
     length: 0, end: 0, close: 0, shadows: new Int32Array(radii.length),
     data: new Float32Array(256 * stride),
   }))
-  function gather(f: Flight, v: View, x: number, y: number, closeX: number, closeY: number, ridge: number, reflected?: View) {
+  function gather(v: View, x: number, y: number, closeX: number, closeY: number, ridge: number, reflected?: View) {
     const lens = inverseFocal(v)
     candidates.length = 0
     behindRidge = false
@@ -960,6 +1031,9 @@ void main(){
     const active = fades.active.size
     for (const grove of groves(v, reflected)) {
       for (const t of grove) {
+        // A branch just beyond the frame can be across the lens by
+        // the next sample. Start its fade before submitting the tree.
+        const hit = blockers.tree(t, species[t.kind].mesh)
         if (!inFrame(v, t.x, t.y, t.z + t.h * .5, crownMargin(t.h), panMargin) &&
             (!reflected || !inFrame(reflected, t.x, t.y, t.z + t.h * .5, crownMargin(t.h), panMargin))) continue
         const kind = t.kind
@@ -1011,7 +1085,6 @@ void main(){
         g.data[at + 4] = cover
         // Carry a one-based index through the shadow ordering above.
         // Wait until the whole forest is tested before selecting trees.
-        const hit = blockers.tree(t, species[kind].mesh, v, f)
         g.data[at + 5] = hit || (active && fades.active.has(t)) ? candidates.push(t) : 0
         g.length += stride
       }
@@ -1028,17 +1101,23 @@ void main(){
           if (!g.data[k]) continue
           const tree = candidates[g.data[k] - 1]
           const opacity = fades.opacity.get(tree)
-          g.data[k] = opacity === undefined ? 0 : 1
-          if (opacity !== undefined) deferred.push({ buffer, first: 0, count, opacity, tree })
+          // An individual tree replay loses the root's ridge test. Keep
+          // both fades on the same instance when looking through a hill.
+          if (opacity === undefined) g.data[k] = 0
+          else if (ridge) g.data[k] = 1 - opacity
+          else {
+            g.data[k] = 1
+            deferred.push({ buffer, first: 0, count, opacity, tree })
+          }
         }
       }
       if (!ridge) continue
       // Only roots between the helicopter and the camera, or on a
       // hidden face, can fade. Append that short list for both replays.
       for (let k = 0; k < g.length; k += stride) {
-        if (g.data[k + 5] || g.data[k + 4] >= 1) continue
+        if (g.data[k + 4] >= 1) continue
         const rear = (g.data[k] - f.x) * v.s + (g.data[k + 1] - f.y) * v.c
-        if (rear < -1 && !g.data[k + 4]) continue
+        if (rear < -1 && !g.data[k + 4] && !g.data[k + 5]) continue
         if (g.end === g.data.length) {
           const larger = new Float32Array(g.end * 2)
           larger.set(g.data)
@@ -1195,7 +1274,41 @@ void main(){
     gl.disableVertexAttribArray(4)
     gl.vertexAttribDivisor(4, 0)
   }
-  function drawForeground(bank: number, drawBank: () => void, ridge?: () => void) {
+  // An eye buried in a hill can see through the underside of the world.
+  // Seal that opening with a separate interior surface. The surveyed
+  // terrain, props and shadow casters keep their original geometry.
+  function drawSection(v: View, x: number, y: number, z: number, rock: boolean, bore: boolean) {
+    const radius = v.w / v.zoom
+    let n = 0
+    function vertex(u: number, w: number, h: number) {
+      sectionData[n++] = u
+      sectionData[n++] = w
+      sectionData[n++] = h
+      sectionData[n++] = rock ? 0xb57883 : bore ? 0x283135 : 0x008080 // slope, hollow, exposure
+      sectionData[n++] = rock ? 11 : bore ? 0 : 1
+    }
+    if (rock) {
+      // At most four grid crossings per metre plus both endpoints.
+      const capacity = 10 * (Math.ceil(radius * 4) + 6)
+      if (sectionData.length < capacity) sectionData = new Float32Array(capacity)
+      ridgeSection(v, x, y, radius, ridgeHeight, (u, w, top) => {
+        vertex(u, w, -500)
+        vertex(u, w, top)
+      })
+    } else {
+      // Beneath a blind bend the road bed can end inside the near plane.
+      // Back only empty samples there, below the support at the tyres.
+      const r = radius + 1 / inverseFocal(v)
+      vertex(x - r, y - r, z - .12)
+      vertex(x + r, y - r, z - .12)
+      vertex(x - r, y + r, z - .12)
+      vertex(x + r, y + r, z - .12)
+    }
+    bind(section)
+    gl.bufferData(gl.ARRAY_BUFFER, sectionData, gl.STREAM_DRAW, 0, n)
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, n / 5)
+  }
+  function drawForeground(bank: number, drawBank: () => void, treeCount: number, ridge?: () => void) {
     // Mix every layer against the same clear view. A passenger remains
     // visible through the glass, but multiple panels never stack opacity.
     // Normal depth writes preserve the obstruction for the next query.
@@ -1208,22 +1321,36 @@ void main(){
       ridge()
       gl.uniform1i(ridgePass, 0)
     }
+    // A near hillside can cover the bottom of a whole fading tree.
+    // Resolve the tree first so its tip never floats above a clear road.
+    function obstacles(start: number, end: number) {
+      for (let i = start; i < end; i++) {
+        const { buffer, first, count, opacity, tree } = deferred[i]
+        if (bound !== buffer) bind(buffer)
+        if (tree) gl.vertexAttrib4f(3, tree.x, tree.y, tree.z, tree.h / 8)
+        gl.uniform1f(foregroundFade, 1 - opacity)
+        if (tree) {
+          gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, species[tree.kind].elements)
+          gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0)
+          gl.vertexAttrib4f(3, 0, 0, 0, 0)
+        } else gl.drawArrays(gl.TRIANGLES, first, count)
+      }
+    }
+    if (treeCount) {
+      obstacles(0, treeCount)
+      blend.capture(true)
+    }
     if (bank) {
       gl.uniform1i(bankPass, 1)
-      gl.uniform1f(foregroundFade, .8 * bank)
+      gl.uniform1f(foregroundFade, .9 * bank)
       drawBank()
       gl.uniform1i(bankPass, 0)
+      // The sand above the waterline may itself be behind a fading
+      // wall. Composite the wall over the finished bank, never over
+      // the submerged triangles in the earlier depth pass.
+      if (deferred.length > treeCount || overlays.length) blend.capture(true)
     }
-    for (const { buffer, first, count, opacity, tree } of deferred) {
-      if (bound !== buffer) bind(buffer)
-      if (tree) gl.vertexAttrib4f(3, tree.x, tree.y, tree.z, tree.h / 8)
-      gl.uniform1f(foregroundFade, 1 - opacity)
-      if (tree) {
-        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, species[tree.kind].elements)
-        gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0)
-        gl.vertexAttrib4f(3, 0, 0, 0, 0)
-      } else gl.drawArrays(gl.TRIANGLES, first, count)
-    }
+    obstacles(treeCount, deferred.length)
     // An awning can clear the door faster than the facade clears the
     // pilot. Show the remaining wall through it instead of punching a
     // hole straight to the yard. Resolve just its nearest face, then
@@ -1312,11 +1439,19 @@ void main(){
       // Track the subject in light space, independent of the chase camera's
       // look-ahead. Snap both grids so a slow pan cannot move a parked shadow.
       const p = f.pilot
-      const bank = mode === 'walking' && !indoors && !p.bed && p.travel.mode !== 'swim' && !p.travel.hold?.fromWater
-        ? walkingCover(v, p, ridgeHeight) : 0
+      const wet = !!p.bed || p.travel.mode === 'swim' || !!p.travel.hold?.fromWater
+      const waterZ = wet ? p.travel.waterZ : -100
+      const driving = tracked === 'driving'
+      const bank = driving ? groundCover(v, f.truck, ridgeHeight, true)
+        : tracked === 'walking' ? groundCover(v, p, p.bed ?? ridgeHeight, false, p.travel.waterZ) : 0
       const px = f.x + p.focus * (p.x - f.x)
       const py = f.y + p.focus * (p.y - f.y)
       const pz = f.z + p.focus * (p.z - f.z)
+      const arch = !region && !threshold && !cut && (tracked === 'walking' || driving)
+        ? portalCover(v, px, py, pz, lens) : 0
+      const inPortal = !region && pz < 5 && py >= 640 && py <= tunnel.end && Math.abs(px - tunnel.x) < 8
+      const exterior = arch && !driving ? portalExterior(v, lens, ridgeHeight) : 0
+      const blendPortal = arch > 0 && (arch < 1 || exterior > 0)
       const closeX = Math.round((px - sunX * pz) / closeStep) * closeStep
       const closeY = Math.round((py - sunY * pz) / closeStep) * closeStep
       const landing = cut?.landing
@@ -1336,10 +1471,10 @@ void main(){
         }
       }
       const plane = region || indoors || reduced ? undefined : waterPlane(water, v, px, py, pz)
-      if (!indoors) gather(f, v, x, y, closeX, closeY, backdrop, plane?.reflected)
+      if (!indoors) gather(v, x, y, closeX, closeY, backdrop, plane?.reflected)
       const sweep = blockers.finish()
       if (cliffs.length && blockers.covered.size) clearOverhangs(blockers.covered, blockers.near)
-      fades.update(blockers.covered, blockers.near, sweep, blockers.branches)
+      fades.update(blockers.covered, blockers.near, sweep, blockers.crossings)
       if (!indoors) uploadGroves(f, v, backdrop)
       const deferredTrees = deferred.length
       const targets = [...radii.map(() => landscapeMap), ...(strength && actorMap ? [actorMap] : []), null]
@@ -1405,23 +1540,28 @@ void main(){
       // The street needs the roof's shadow right up to the sill. Blend
       // two complete views there, just as on the stairs. Once the roof
       // is gone, draining the yard to the backdrop only needs colour.
-      const passes = landing || crossing ? targets.concat(targets) : threshold ? targets.concat(null) : targets
+      // Mix the uncut entrance back in at the lip and above the roof.
+      // Both views use the same actors and shadows.
+      const passes = landing || crossing ? targets.concat(targets)
+        : threshold || blendPortal ? targets.concat(null) : targets
       for (const [index, target] of passes.entries()) {
         const firstView = index < targets.length
         const street = crossing && firstView
         const rooftop = onRoof && !street
         const roomOnly = indoors || (threshold && !crossing && !firstView)
-        if (threshold && index === targets.length) {
+        if ((threshold || blendPortal) && index === targets.length) {
           deferred.length = deferredTrees
           overlays.length = 0
-          live = actors(roomOnly, { ...v, cutaway: true })
-          gl.bindBuffer(gl.ARRAY_BUFFER, actor)
-          gl.bufferData(gl.ARRAY_BUFFER, live, gl.STREAM_DRAW)
+          if (threshold) {
+            live = actors(roomOnly, { ...v, cutaway: true })
+            gl.bindBuffer(gl.ARRAY_BUFFER, actor)
+            gl.bufferData(gl.ARRAY_BUFFER, live, gl.STREAM_DRAW)
+          }
         }
         const opaque = stream.solidLength
         const upstairs = !!landing && firstView
         const depth = target !== null
-        const cutBank = !depth && !roomOnly ? bank : 0
+        const cutBank = !depth && !roomOnly ? bank * (firstView ? 1 : 1 - exterior * arch) : 0
         const cutRidge = !depth && !roomOnly && backdrop > 0
         const bankBase = cutBank ? pz : f.z - v.clearance
         const separate = !depth && !roomOnly && fades.opacity.size > 0
@@ -1475,13 +1615,24 @@ void main(){
             gl.uniform4fv(directions,lightRig.direction,0,beams*4)
           }
           gl.uniform3f(closeLight, closeX, closeY, actorMap ? strength : 0)
+          gl.uniform1i(portal, arch && firstView ? 1 : 0)
           gl.uniform4f(pass.roadEye, p.x, p.y, f.region || v.firstPerson ? 0 : p.focus,
-            p.mode === 'driving' ? 2 : Number(p.mode === 'walking'))
+            driving ? 2 : Number(p.mode === 'walking'))
           gl.uniform1f(pass.ridgeExit, terrainView?.exit ?? 0)
           gl.uniform4f(pass.flightView, ridge, flying ? 0.01 + v.clearance * 0.55 : 0, v.skyBlend, v.radius - 10)
           if (cutRidge) gl.uniform1i(ridgePass, -1)
           gl.uniform1f(pass.shallow, v.shallow)
-          gl.uniform1f(pass.swimLevel, p.bed || p.travel.mode === 'swim' || p.travel.hold?.fromWater ? p.travel.waterZ : -100)
+          gl.uniform1f(pass.swimLevel, waterZ)
+          if (cutBank || cutRidge || separate) {
+            const aircraft = tracked === 'seated'
+            const target = aircraft ? f : driving ? f.truck : p
+            const z = aircraft ? f.z + 1.55 : driving ? f.truck.z + 1.12 : Math.max(p.z + .93, waterZ + .21)
+            const at = v.project(target.x, target.y, z)
+            const rx = flying ? Math.max(12, v.w / v.zoom * .39) : driving ? 4.7 : Math.max(1.52, v.w / v.zoom * .124)
+            const body = Math.min(1.97, Math.max(.89, 1.84 + p.z - waterZ))
+            const ry = flying ? Math.max(9, v.h / v.zoom * .54) : driving ? 4 : Math.max(v.h / v.zoom * .13, body)
+            gl.uniform4f(subjectArea, at.x * ratio, (v.h - at.y) * gl.drawingBufferHeight / v.h, 1 / (rx * density), 1 / (ry * density))
+          }
           gl.uniform3f(pass.viewer, px, py, pz)
           project(pass)
           gl.uniform1f(transparency, glazing && !roomOnly && windows.bind(false) ? transmission : 0)
@@ -1493,7 +1644,7 @@ void main(){
             gl.drawArrays(gl.TRIANGLES, corners[i], corners[i + 1] - corners[i])
           if (region || replay) for (const t of visible) {
             const front = v.s * ((v.s > 0 ? t.right : t.left) - px) + v.c * ((v.c > 0 ? t.bottom : t.top) - py)
-            if (front < (replay ? 6 : cutBank ? 0 : 7) || t.hi < bankBase - (replay ? 4 : 0)) continue
+            if (front < (replay || cutBank ? 0 : 7) || t.hi < bankBase - (replay ? 12 : 0)) continue
             bind(t.buffer)
             gl.drawArrays(gl.TRIANGLES, t.first ?? 0, t.count)
           }
@@ -1539,7 +1690,7 @@ void main(){
             end = 0
           const light = depth ? { x: lightX, y: lightY, radius, sunX, sunY } : undefined
           let band = 0
-          visitScenery(blocks, v, flying || cutBank ? bankBase - (cutRidge ? 4 : 0) : undefined, light, (cell, foreground, detail) => {
+          visitScenery(blocks, v, flying || cutBank ? bankBase - (cutRidge ? 12 : 0) : undefined, light, (cell, foreground, detail) => {
             if (band !== detail) {
               // All opaque terrain precedes the fine marks in this VBO.
               // Blend them over their actual backing, including without MSAA.
@@ -1569,30 +1720,24 @@ void main(){
             if (cutRidge) gl.uniform1i(ridgePass, -1)
           }
           if (cutBank) {
-            // Keep the real rock as the backdrop just behind the pilot.
-            // Only its depth changes. The same triangles will be blended
-            // at their true depth once the people and props are drawn.
-            gl.uniform1i(bankPass, 1)
-            gl.depthRange(.5 + scale, .5 + 2 * scale)
-            drawBank()
-            gl.depthRange(0, 1)
+            // On foot a steep cliff is also the backdrop to the
+            // pilot. Keep its true projection just behind the body.
+            if (!driving && !inPortal) {
+              gl.uniform1i(bankPass, 1)
+              gl.depthRange(.5 + scale, .5 + 2 * scale)
+              drawBank()
+              gl.depthRange(0, 1)
+            }
             gl.uniform1i(bankPass, 0)
           }
-          if (!depth && backdrop) {
-            // A camera inside a mountain can have no backdrop at all.
-            // Fill only uncovered samples behind the rest of the world.
-            gl.uniform1i(ridgePass, 0)
-            gl.depthRange(0.995, 1)
-            gl.uniform4f(pass.flightView, -1, 0, v.skyBlend, v.radius - 10)
-            if (v.skyBlend) {
-              gl.enable(gl.SCISSOR_TEST)
-              gl.scissor(0, 0, gl.drawingBufferWidth, Math.ceil(gl.drawingBufferHeight * 0.5))
+          if (!depth && lens && !v.firstPerson && (driving || flying || cutBank || arch)) {
+            if (arch || cutBank || cutRidge || clipsTerrain(v, lens, ridgeHeight, near)) {
+              if (flying) gl.uniform1i(ridgePass, -3)
+              else gl.depthRange(.995, 1)
+              drawSection(v, px, py, pz, flying, arch > 0 && py >= tunnel.mouth)
+              if (flying) gl.uniform1i(ridgePass, cutRidge ? -1 : 0)
+              else gl.depthRange(0, 1)
             }
-            drawBank()
-            gl.depthRange(0, 1)
-            gl.disable(gl.SCISSOR_TEST)
-            gl.uniform4f(pass.flightView, ridge, 0.01 + v.clearance * 0.55, v.skyBlend, v.radius - 10)
-            gl.uniform1i(ridgePass, -1)
           }
           drawGroves(close ? 'close' : depth ? level : 'color', v.firstPerson)
           // Blend trees on a receding face into the clear valley *before*
@@ -1672,13 +1817,16 @@ void main(){
         }
         if (cutBank || cutRidge || (separate && (deferred.length || overlays.length))) {
           if (glazing) gl.uniform1f(transparency, windows.bind(true) ? transmission : 0)
-          drawForeground(cutBank, drawBank, cutRidge ? drawRidge : undefined)
+          drawForeground(cutBank, drawBank, driving && cutBank ? deferredTrees : 0, cutRidge ? drawRidge : undefined)
         }
         if (!depth && tracked && !roomOnly && firstView) testSubject(tracked, f.time, v)
-        if (!depth && (landing || threshold)) {
+        if (!depth && (landing || threshold || blendPortal)) {
           blend ??= sceneBlend()
           if (firstView) blend.capture()
-          else blend.mix(landing ? landing.opacity : 1 - (crossing ? interior : enclosed))
+          else if (exterior) {
+            const at = v.project(px, py, pz + 1)
+            blend.mix(arch, [at.x * ratio, (v.h - at.y) * gl.drawingBufferHeight / v.h, 1 / density, exterior])
+          } else blend.mix(blendPortal ? arch : landing ? landing.opacity : 1 - (crossing ? interior : enclosed))
         }
         gl.disable(gl.BLEND)
       }
@@ -1706,6 +1854,7 @@ void main(){
       }
       tiles.dispose()
       blend?.dispose()
+      gl.deleteBuffer(section)
       gl.deleteBuffer(terrain)
       gl.deleteProgram(sky.program)
       gl.deleteProgram(valley.program)

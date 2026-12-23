@@ -36,7 +36,9 @@ export function stone(
   color: number,
   rand: () => number,
 ) {
-  m.material = 0
+  // Retain the ordinary prop finish. The second flag links the loose
+  // stones to the bank when a low chase camera passes inside a hill.
+  m.material = 32
   const start = m.data.length
   const rim: Point[] = [],
     foot: Point[] = []
@@ -58,6 +60,7 @@ export function stone(
     m.vertex([x, y, z + h * 1.12], color)
   }
   if (h > 0.5) m.part(start)
+  m.material = 0
 }
 
 export function tussock(m: Mesh, x: number, y: number, r: number, rand: () => number) {

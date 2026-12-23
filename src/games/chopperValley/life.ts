@@ -3,6 +3,7 @@ import { island } from './fillingStation.ts'
 import { pumpHoses } from './fillingStationModel.ts'
 import { lenses, travelling } from './lights.ts'
 import { signalY, tunnel } from './blackwood.ts'
+import { pilotId } from './pilot.ts'
 import { roadFrame } from './roadFrame.ts'
 import { inFrame, localScale } from './visibility.ts'
 import { cargoOpening } from './supplies.ts'
@@ -228,7 +229,7 @@ function roadBody(m: LiveMesh, f: Flight, model: ReturnType<typeof fleetModels>[
   const index = model.door
   const far = m.pixelsPerMetre < vehicleDetail && !person?.open
   // The coach keeps its own driver while a passenger uses the door.
-  if (!far && (bus || !person?.progress)) m.stamp(model.driver(bus ? id + 16 : id, resident))
+  if (!far && (bus || !person?.progress)) m.stamp(model.driver(bus ? id + f.traffic.length : id, resident))
   if (person?.open && person.progress && !person.gait)
     drawVisit(m, f, model, index, person, id, 0, bus ? undefined : model.gear.seat, resident)
   if (far) m.stamp(model.distant)
@@ -364,7 +365,10 @@ export function movement(m: LiveMesh, f: Flight, v: View, models: ReturnType<typ
     drawGear(m, model.gear, car, m.pixelsPerMetre, f.time)
     const person = visit(car.waiting - trafficWait)
     const bus = kind === 'bus'
-    roadBody(m, f, model, person, 32 + i, bus)
+    // Reserve the pilot's flight suit. A visitor gets the same face at
+    // the wheel, in the doorway and on foot, even on a busy route.
+    const visitor = pilotId + 1 + i
+    roadBody(m, f, model, person, visitor, bus)
     if (travelling(car)) lenses(m, car)
     if (kind === 'ambulance') {
       const flash = Math.sin(f.time * 13) > 0
@@ -372,7 +376,7 @@ export function movement(m: LiveMesh, f: Flight, v: View, models: ReturnType<typ
       m.box(1.252, .276, 2.603, .296, .408, .041, flash ? 0xba3317 : 0xffebd2)
     }
     m.part(start, car, m.length, car)
-    if (person?.gait) drawVisit(m, f, model, model.door, person, 32 + i)
+    if (person?.gait) drawVisit(m, f, model, model.door, person, visitor)
   }
   m.pixelsPerMetre = density
   drawCattle(m, f, v, models.cows)

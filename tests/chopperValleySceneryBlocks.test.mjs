@@ -64,7 +64,7 @@ test('Blackwood skips whole blocks without losing or reordering cells in either 
       ]) {
         tested = 0
         const expected = drawn(individual, v, bank, light)
-        if (light || overhead === 1) assert.ok(!expected.includes(true), 'only a perspective camera folds steep banks')
+        if (light || overhead === 1) assert.ok(!expected.includes(true), 'only a perspective camera needs the near bank replay')
         else sawBank ||= expected.includes(true)
         // At altitude the small shadow footprint can miss the terrain entirely.
         if (light?.radius === 5 && expected.length) sawCloseShadow = true

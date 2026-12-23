@@ -116,8 +116,8 @@ export function visitScenery(
     // Bound the most magnified point. The colour pass is fully clear
     // below this size, even on the nearest corner of a sloping cell.
     if (detail && (span - lens * halfDepth) * detailStart(detail) >= v.zoom) return
-    // Near the lens an uphill cell can fold down into the bottom
-    // of the frame even if its original bounds lie entirely above.
+    // Keep cells crossing the sightline available for both the
+    // opaque pass and the replay of the near slope.
     const foreground = !light && bankBase !== undefined && front + reach > 0 && front - reach < 1 / lens &&
       cell.z + cell.dz >= bankBase && Math.abs(v.c * dx - v.s * dy) < halfW + c * cell.dx + s * cell.dy
     if (!foreground && Math.abs(v.c * dx - v.s * dy) >

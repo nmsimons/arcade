@@ -375,7 +375,7 @@ export function cockpitPose(
 ) {
   const ramp = (start: number, end: number) => ease((t - start) / (end - start))
   const pivot = ramp(0.16, 0.88)
-  const stand = ramp(0.93, 1.62)
+  const stand = rear ? ramp(.665, 1.374) : ramp(0.93, 1.62)
   const clear = ramp(1.22, 2.19)
   const doorX = rear ? -0.95 : -0.63
   const seatX = rear ? -0.95 : flightSeat.x
@@ -457,7 +457,7 @@ export function cockpitPose(
       const boot = local(
         pedal + (step - pedal) * on + (land - step) * down + 0.162 * edge,
         ((rear ? benchPitch : flightSeat.side) + spread * d * side) * (1 - across) +
-          1.166 * across + (0.386 + facing * (sole?.x ?? 0)) * down + 0.366 * edge,
+          1.166 * across + (rear ? .046 * (across - down) : 0) + (0.386 + facing * (sole?.x ?? 0)) * down + 0.366 * edge,
         z + 0.091 * edge,
       )
       const rotation = ((side * Math.PI) / 2) * (entering ? -down : on)
@@ -543,13 +543,16 @@ export function riderPose(r: Passenger) {
   const stance = t > bootTimes.lead.leaveStep ? pilotPose(r.person) : undefined
   const part = cockpitPose(side, t, true, true, r.ground, stance)
   const { x, y, yaw, pose } = part
-  passengerSeat(pose, r.person, side, 1 - ease(t / .68))
+  passengerSeat(pose, r.person, 1 - ease(t / .68))
   const opening = r.mode === 'boarding'
   const ramp = (a: number, b: number) => ease((t - a) / (b - a))
   const outside = ramp(1.69, 2.046) * (1 - ramp(2.56, 2.81))
   const inside = ramp(0.013, 0.218) * (1 - ramp(0.596, 0.856))
   const push = ramp(1.421, 1.794) * (1 - ramp(1.948, 2.191))
-  pose.duck += 0.19 * outside + 0.232 * push
+  // Turn both knees toward the slider while one boot is still on the
+  // step. The lead shin clears the sill before the other leg takes over.
+  pose.kneeBias = side * 1.17 * ramp(.62, .96) * (1 - ramp(1.77, 2.08))
+  pose.duck += 0.19 * outside + 0.232 * push + .106 * ramp(.55, .85) * (1 - ramp(1.04, 1.38))
   pose.shift = (pose.shift ?? 0) + side * (0.068 * push - (opening ? 0 : 0.061) * outside)
   pose.twist = side * (0.28 * inside + (opening ? 0.34 : -0.42) * outside)
   pose.glance = side * (0.48 * inside + (opening ? 0.44 : -0.46) * outside)
@@ -582,7 +585,12 @@ export function riderPose(r: Passenger) {
     if (!opening) return mix(lap,post,ramp(.39,.89))
     const inner = local(-1.24, 0.927 + pop, 1.498)
     const clear = ramp(.554, .988)
-    const grip = mix(mix(lap, inner, ramp(0, 0.216)), post, clear)
+    // Arc around the elbow on the way to the inside pull.
+    const reach = ramp(0, .216)
+    const arc = 4 * reach * (1 - reach)
+    const grip = mix(mix(lap, inner, reach), post, clear)
+    grip[1] += .14 * arc * side
+    grip[2] += .05 * arc
     const sweep = 4 * clear * (1 - clear)
     grip[1] += 0.218 * side * sweep
     grip[2] += 0.158 * sweep
@@ -638,7 +646,7 @@ export function shufflePose(r: Passenger) {
   const along = ease((t - .09) / .82)
   const y = (slide.from + direction * (count + along)) * benchPitch
   const { x, yaw, pose } = cockpitPose(r.side, 0, false, true)
-  passengerSeat(pose, r.person, r.side)
+  passengerSeat(pose, r.person)
   pose.hips! += .058 * push
   pose.duck += .25 * push
   pose.roll = .1 * direction * push
@@ -671,7 +679,7 @@ function seated(
   if (!seat) {
     seat = new cabin.MeshType()
     const { x, y, yaw, pose } = cockpitPose(side || 1, 0, false, rear)
-    if (rear && person) passengerSeat(pose, person, side)
+    if (rear && person) passengerSeat(pose, person)
     if (!rear && id !== pilotId) pose.hand = (d) => [0.351, 0.136 * d, 1.23]
     const origin = { x: 0, y: 0, z: 0, focus: 0 }
     traveller(seat, { ...origin, pilot: origin, time: 0, crash: null }, [x, side ? y : 0, -1.45], yaw, id, pose, person)

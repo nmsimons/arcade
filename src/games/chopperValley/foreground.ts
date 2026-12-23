@@ -4,7 +4,8 @@ import type { View } from './view.ts'
 import type { Tile, Tree } from './region.ts'
 import { doorOpeningRate } from './buildings/inventory.ts'
 import { ease } from './gait.ts'
-import { flightNear, inverseFocal, visibleRay } from './visibility.ts'
+import { tunnel } from './blackwood.ts'
+import { crossingDuration, flightNear, inverseFocal, visibleRay } from './visibility.ts'
 
 // Vertex indices, like drawArrays. A model can have parts in different
 // buffers (for example, a parked body and its animated doors).
@@ -119,9 +120,9 @@ export function foreground() {
   const samples = new Map<object, number>()
   const rays: Ray[] = []
   const forecast: Ray[] = []
-  const branches = new Set<object>()
-  const passing = new Map<Tree, number>()
-  const lead = .027
+  const crossings = new Set<object>()
+  const passing = new Map<object, number>()
+  let lead = 0, sweepDistance = 0
   let lowest = Infinity
   let previous: Flight | undefined, time = 0, speed = 0, hidden = false, tracked = ''
   let cutaway: object | undefined, returning: object | undefined
@@ -142,7 +143,8 @@ export function foreground() {
     hidden = obscured
     rays.length = 0
     forecast.length = 0
-    branches.clear()
+    sweepDistance = 0
+    crossings.clear()
     if (!last || dt < 0) passing.clear()
     else for (const [t, until] of passing) if (until < time) passing.delete(t)
     covered.clear()
@@ -219,16 +221,33 @@ export function foreground() {
     if (speed > 3 && lastHead && dt > 0 && dt < .12) {
       // Aim between the head and chest, ahead by up to one fade.
       const a = rays[1]
-      for (let i = 1; i <= 6; i++) {
+      // In a wide orbit the far end of the ray can travel several
+      // tree widths between probes. Sample at roughly half a metre
+      // to catch a trailing branch just as it crosses the near plane.
+      const turn = Math.atan2(a.dx * lastHead.dy - a.dy * lastHead.dx, a.dx * lastHead.dx + a.dy * lastHead.dy)
+      // Rotate the elevation as well as the bearing. As a walking
+      // orbit comes back down from a ridge it can accelerate past
+      // the very tip of a pine in one frame.
+      const pitch = Math.asin(a.dz)
+      const tilt = pitch - Math.asin(lastHead.dz)
+      const rate = walking ? tilt * (tilt < 0 ? 1.4 : .68) : tilt
+      const level = pitch - .38 * (pitch - Math.asin(r.dz))
+      const radius = Math.max(.0001, Math.hypot(a.dx, a.dy))
+      sweepDistance = (Math.hypot(a.x - lastHead.x, a.y - lastHead.y, a.z - lastHead.z) +
+        Math.min(160, a.limit) * Math.hypot(a.dx - lastHead.dx, a.dy - lastHead.dy, a.dz - lastHead.dz)) * crossingDuration / dt
+      const steps = Math.min(16, Math.max(6, Math.ceil(sweepDistance / .55)))
+      lead = (crossingDuration + Math.min(dt, 1 / 30)) / steps
+      for (let i = 1; i <= steps; i++) {
         const t = i * (lead / dt)
         const x = a.x + t * (a.x - lastHead.x)
         const y = a.y + t * (a.y - lastHead.y)
         const z = a.z + t * (a.z - lastHead.z) - .38 * (a.z - r.z)
-        const dx = a.dx + t * (a.dx - lastHead.dx)
-        const dy = a.dy + t * (a.dy - lastHead.dy)
-        const dz = a.dz + t * (a.dz - lastHead.dz) - .38 * (a.dz - r.dz)
-        const unit = 1 / Math.hypot(dx, dy, dz)
-        forecast.push({ x, y, z, dx: dx * unit, dy: dy * unit, dz: dz * unit, limit: a.limit })
+        const c = Math.cos(t * turn), s = Math.sin(t * turn)
+        const elevation = level + t * rate
+        const scale = Math.cos(elevation) / radius
+        const dx = (a.dx * c + a.dy * s) * scale
+        const dy = (a.dy * c - a.dx * s) * scale
+        forecast.push({ x, y, z, dx, dy, dz: Math.sin(elevation), limit: a.limit })
       }
     }
     // During high flight most of the forest is below every sightline.
@@ -281,7 +300,7 @@ export function foreground() {
       const sweep = !walking && rapid && (mask & 3) === 3 && hits >= 4
       if (!together && !sweep && !(hidden && (mask & 3))) continue
       covered.add(key)
-      if (!walking && rapid && !branches.has(key) && (together || sweep)) {
+      if (!walking && rapid && !crossings.has(key) && (together || sweep)) {
         const phase = rapid * (.1 + .125 * total)
         near.set(key, Math.max(near.get(key) ?? 0, phase))
       }
@@ -289,14 +308,14 @@ export function foreground() {
     return walking && total >= 5 ? rapid : 0
   }
   // An orbit can put the eye through a cliff between depth samples.
-  // Test the last few metres along the actual sightline, continuing a
-  // little past the eye. Start clearing the rock while it is still
-  // behind the lens so its first projected face cannot blank the frame.
+  // Anticipate a moving near plane, but don't fade a cliff several
+  // metres behind a stationary camera.
   function clip(cliffs: StaticPart[]) {
     const sight = rays[0]
     if (!sight || !Number.isFinite(sight.limit)) return
     const distance = sight.limit - 3
-    const r = { ...sight, limit: 6,
+    const ahead = .3 + 2.7 * ease(speed / 8)
+    const r = { ...sight, limit: 3 + ahead,
       x: sight.x + sight.dx * distance,
       y: sight.y + sight.dy * distance,
       z: sight.z + sight.dz * distance }
@@ -305,14 +324,40 @@ export function foreground() {
       const t = hit(r, part.xyz, 3, 0, part.end - part.first)
       if (!t) continue
       covered.add(part.key)
-      near.set(part.key, Math.max(near.get(part.key) ?? 0, Math.min(1, (6 - t) / 2.6)))
+      near.set(part.key, Math.max(near.get(part.key) ?? 0, Math.min(1, (r.limit - t) / ahead)))
+    }
+  }
+  // Hold until the predicted crossing. A single twig can otherwise
+  // alternate between samples and reverse the fade on successive frames.
+  function crossing(key: object, test: (r: Ray) => number) {
+    for (let i = forecast.length - 1; i >= 0; i--) {
+      if (!test(forecast[i])) continue
+      passing.set(key, Math.max(passing.get(key) ?? 0, time + (i + 1) * lead))
+      break
+    }
+    if (passing.has(key)) {
+      covered.add(key)
+      crossings.add(key)
     }
   }
   function scan(parts: StaticPart[]) {
     if (!rays.length) return
+    // Ease a pier or wall before it crosses the subject on a fast
+    // turn. Inside a cutaway keep the precise doorway tests.
+    const forecastPart = !cutaway && sweepDistance > 2
+    const centre = forecast[forecast.length >> 1]
     for (const part of parts) {
-      if (!crosses(rays[0], part.x, part.y, part.z, part.radius + 1.5)) continue
-      check(part.key, r => hit(r, part.xyz, 3, 0, part.end - part.first))
+      if (part.z + part.radius < lowest) continue
+      // Opening the arch already reveals the walker or cab. Fading
+      // the coping again lets the eye see through the solid roof.
+      if (part.key === tunnel && tracked !== 'seated') continue
+      const trace = forecastPart && part.radius > 1
+      const margin = trace ? .65 * sweepDistance : 0
+      if (!crosses(trace ? centre : rays[0], part.x, part.y, part.z, part.radius + 1.5 + margin)) continue
+      const test = (r: Ray) => crosses(r, part.x, part.y, part.z, part.radius)
+        ? hit(r, part.xyz, 3, 0, part.end - part.first) : 0
+      check(part.key, test)
+      if (trace) crossing(part.key, test)
     }
   }
   function moving(part: Part, vertices: Float32Array) {
@@ -323,28 +368,18 @@ export function foreground() {
     if (v && !crosses(rays[0], v.x, v.y, v.z + 1, v.length * .5 + 3)) return
     check(part.key, r => hit(r, vertices, 5, part.first, part.end))
   }
-  function tree(t: Tree, mesh: Float32Array, v: View, f: Flight) {
+  function tree(t: Tree, mesh: Float32Array) {
     if (!rays.length || t.z + 1.06 * t.h < lowest) return
-    // The low road view lowers trees with their bank in the image plane.
-    // Apply the same offset before testing the local trunk and branches.
-    let tx = t.x, ty = t.y, tz = t.z
-    const p = f.pilot
-    if (p.mode === 'driving') {
-      const behind = (tx - p.x) * v.s + (ty - p.y) * v.c
-      const rise = (tz - p.z - 0.5) * v.cos
-      const drop = Math.max(0, rise - behind * 0.17 * v.sin) * ease(behind / 7) * p.focus
-      tx += drop * v.sin * v.s
-      ty += drop * v.sin * v.c
-      tz -= drop * v.cos
-    }
+    const { x: tx, y: ty, z: tz } = t
     const radius = t.h * .65 + 1.5
-    if (!crosses(rays[0], tx, ty, tz + t.h / 2, radius) &&
-        (!forecast.length || !crosses(forecast[forecast.length - 1], tx, ty, tz + t.h / 2, radius))) return
+    const centre = forecast[forecast.length >> 1] ?? rays[0]
+    if (!crosses(centre, tx, ty, tz + t.h / 2, radius + .65 * sweepDistance)) return
     // Invert the instance transform so the same three meshes can serve
     // the whole forest. Gaps between branches stay open.
     const angle = (t.x * 0.2163 + t.y * 0.5791) * 2 * Math.PI
     const c = Math.cos(angle), s = Math.sin(angle), scale = 8 / t.h
     const test = (r: Ray) => {
+      if (!crosses(r, tx, ty, tz + t.h / 2, radius)) return 0
       const x = r.x - tx, y = r.y - ty
       const local = {
         x: (c * x + s * y) * scale, y: (c * y - s * x) * scale, z: (r.z - tz) * scale,
@@ -353,19 +388,15 @@ export function foreground() {
       return hit(local, mesh, 5, 0, mesh.length / 5)
     }
     const mask = check(t, test, true)
-    const helmet = tracked === 'walking' && (mask & 2)
-    // Hold until the predicted crossing. A single twig can otherwise
-    // alternate between samples and reverse the fade on successive frames.
-    for (let i = forecast.length - 1; i >= 0; i--) {
-      if (!test(forecast[i])) continue
-      passing.set(t, Math.max(passing.get(t) ?? 0, time + (i + 1) * lead))
-      break
-    }
-    if (helmet || passing.has(t)) covered.add(t)
+    // One leaf on the helmet is a normal part of walking under a
+    // canopy. Cover both head and chest or wait for the depth test.
+    const screened = tracked === 'walking' && (mask & 3) === 3
+    crossing(t, test)
+    if (screened) covered.add(t)
     if (mask || covered.has(t)) {
-      branches.add(t)
+      crossings.add(t)
       return true
     }
   }
-  return { begin, scan, moving, tree, clip, finish, covered, near, branches }
+  return { begin, scan, moving, tree, clip, finish, covered, near, crossings }
 }

@@ -1,7 +1,7 @@
 import { trail, type Journey, type Point } from './errands.ts'
 import { visit, visitDuration } from './boarding.ts'
 import { carStep, fuelRoute } from './fuelStop.ts'
-import { ease } from './gait.ts'
+import { carDoor, driverPath } from './driverPose.ts'
 import type { CustomerCar } from './fillingStation.ts'
 import { overlap } from './vehicleContact.ts'
 import type { Flight } from './flight.ts'
@@ -212,13 +212,8 @@ export function carVisit(d: Driving) {
 
 function carSeat(d: Driving) {
   const t = carVisit(d)?.progress ?? 0
-  const shift = ease(t/.62), across = ease((t-.42)/.58)
-  const side = d.id === 'market' ? -.3665 : -.3485
-  return {
-    x: .025 + (.243 - .84*across - .025)*shift,
-    y: side + (-.21 - 1.209*t - side)*shift,
-    yaw: (d.phase === 'enter' ? 1 : -1)*Math.PI/2*ease(t/.48),
-  }
+  const y = d.id === 'market' ? -.3665 : -.3485
+  return driverPath({ x: .025, y }, carDoor, t, d.phase === 'enter')
 }
 
 // The driver stays on the roster. During the transfer and journey the

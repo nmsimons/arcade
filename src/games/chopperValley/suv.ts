@@ -89,6 +89,10 @@ function sideDoor(MeshType: Builder, rear: boolean) {
   glass.material = 6
   const start = rear ? suv.rearJamb : suv.frontJamb, end = rear ? suv.rearHinge : suv.frontHinge
   lower(m, start, end, rear ? axles[0] : undefined, true)
+  // The skirt covers the running board when closed. Take it with the door
+  // so a passenger can put a boot flat on the exposed tread.
+  const skirt = rear ? -.72 : start
+  m.box(skirt, .833, .398, end - skirt, .064, sill - .398, paint)
   sideWindow(m, glass, start, end, rear ? 0 : .146)
   const handle = rear ? suv.rearHandle : suv.frontHandle
   m.box(handle - .072, .893, suv.handleHeight - .021, .144, .062, .042, tyre)
@@ -97,7 +101,7 @@ function sideDoor(MeshType: Builder, rear: boolean) {
     m.box(.634, .978, 1.192, .064, .143, .212, tyre)
     m.box(.63, .99, 1.207, .006, .118, .181, 0x91a4a3)
   }
-  const leaf = { start, end, outside: width, inside: .811, bottom: sill, top: rail, motion: 'hinge' as const }
+  const leaf = { start, end, outside: width, inside: .811, bottom: .398, top: rail, motion: 'hinge' as const }
   return { leaf, panel: m, glass }
 }
 
@@ -209,7 +213,7 @@ function shell(m: Mesh, glass: Mesh, far: boolean) {
     // The belly is also the passenger floor. Keep a single walkable
     // face here even when the detailed seat and dashboard set is present.
     m.box(-2.126, -.613, .32, 4.215, 1.226, .13, tyre)
-    for (const y of [-.822, .613]) m.box(-1.035, y, .4, 2.055, .209, .05, steel)
+    for (const y of [-.75, .613]) m.box(-1.035, y, .372, 2.055, .137, .078, steel)
     nose(m, glass)
     for (const s of [-1, 1]) {
       m.transform = ([x, y, z]) => place([x, s * y, z])
@@ -218,8 +222,11 @@ function shell(m: Mesh, glass: Mesh, far: boolean) {
       lower(m, suv.rearHinge, suv.frontJamb)
       lower(m, .784, 2.067, axles[1])
       for (const x of axles) mudguard(m, x)
-      m.box(-.688, .768, .315, 1.672, .207, .057, steel)
-      m.box(-.72, .833, .398, 1.776, .064, sill - .398, paint)
+      // The rear step widens alongside the wheel arch. The two boots
+      // turn inwards here before the passenger slides across the bench.
+      m.box(-.72, .75, .315, suv.frontJamb + .72, .365, .057, steel)
+      m.box(suv.frontJamb, .75, .315, .984 - suv.frontJamb, .225, .057, steel)
+      m.box(suv.frontHinge, .833, .398, 1.056 - suv.frontHinge, .064, sill - .398, paint)
       m.box(-2.148, .604, .488, .08, .213, belt - .488, paint)
       m.quad([-2.148, .817, .486], [-2.068, width, sill], [-2.068, width, shoulder], [-2.148, .817, belt], paint)
       m.quad([2.148, .816, sill], [2.067, width, sill], [2.067, width, shoulder], [2.148, .816, 1.058], paint)

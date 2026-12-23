@@ -392,9 +392,9 @@ export function landscape(marks = bakeSurface()) {
           m.write(u,v,c,se,m.material)
           continue
         }
-        // The foreground lens bends a steep ridge at its vertices. Split
-        // the bordering course at every fine vertex, keeping the original
-        // diagonal and its collision plane on both sides of the join.
+        // Stitch each fine vertex into the coarser neighbour so the
+        // two meshes share an edge even at the near plane. Keep the
+        // original diagonal and collision plane on both sides.
         const along = !fine && x >= cut.left && u <= cut.right
         const across = !fine && y >= cut.top && v <= cut.bottom
         if (along && y === cut.bottom) stitch(m, [x,y,a,nw], [u,y,b,ne], [u,v,c,se])

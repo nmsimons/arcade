@@ -193,6 +193,7 @@ export function plant(
   step?: ReturnType<typeof footstep> & { slope?: number; camber?: number; lift?: number },
   hipRoll?: number,
   hipX = 0,
+  legScale = 1,
 ) {
   const foot =
     step ??
@@ -207,14 +208,14 @@ export function plant(
     side * (hipRoll === undefined ? -sway * 0.14 : 0.099 * hipRoll),
   ]
   const span = (hip[0] - ankle[0]) ** 2 + (hip[1] - ankle[1]) ** 2
-  const reach = ankle[2] - hip[2] + Math.sqrt(Math.max(0, 0.886 ** 2 - span))
+  const reach = ankle[2] - hip[2] + Math.sqrt(Math.max(0, (0.886 * legScale) ** 2 - span))
   // Keep a gap for the folded shin as a high heel passes under the
   // seat. Once the knee opens sideways the pelvis is free to settle.
   const fold = ankle[2] - hip[2] + 0.212 - 1.96 * span
   return { side, foot, ...sole, hip, reach, fold, lift: step?.lift ?? 0, slope: step?.slope ?? 0 }
 }
 
-export function bentKnee(hip: Point, ankle: Point, side: number, fy: number, out = 0): Point {
+export function bentKnee(hip: Point, ankle: Point, side: number, fy: number, out = 0, legScale = 1): Point {
   // Use decimetres for L.A.B.'s solver so its fixed 0.02 reach margin
   // leaves 2 mm of slack in a nearly straight supporting leg.
   // A folded heel can come level with the hip on a downhill
@@ -225,8 +226,8 @@ export function bentKnee(hip: Point, ankle: Point, side: number, fy: number, out
     limbReach(
       [0, 0],
       [(ankle[0] - hip[0]) * 10, (ankle[2] - hip[2]) * 10],
-      4.5,
-      4.4,
+      4.5 * legScale,
+      4.4 * legScale,
       (ankle[1] - hip[1]) * 10,
     ),
     [1, fold * 2.6 * (ankle[0] - hip[0]), (0.075 + out) * side + 0.65 * fy],

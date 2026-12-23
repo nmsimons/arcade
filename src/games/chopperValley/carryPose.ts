@@ -29,16 +29,14 @@ export function restingPose(injury: Injury, elapsed: number): BoardingPose {
   return pose
 }
 
-// Slide the pack forward and tuck the outer elbow inside the glazing.
+// Slide the pack forward. Keep injured passengers centered so a full
+// bench has room for the sling or the hand at the temple.
 // Match the occupied seat to the last frame of the transfer.
-export function passengerSeat(pose: BoardingPose, person: Flight['staff'][number], side: number, amount = 1) {
+export function passengerSeat(pose: BoardingPose, person: Flight['staff'][number], amount = 1) {
   // Hands in lap and elbows close to the ribs, even in the middle seat.
   pose.elbowDown = amount
-  pose.elbowOut = -.45 * amount
+  pose.elbowOut = (person.injury?.kind === 'head' ? -.54 : -.45) * amount
   if (amount === 1) pose.hand = d => [.28, .12 * d, 1.29]
-  if (person.injury) {
-    pose.shift = (pose.shift ?? 0) - side * .075 * amount
-  }
   if (person.outfit === 'hiker') pose.hipX = .057 * amount
   return pose
 }
@@ -214,7 +212,7 @@ export function carryPose(f: Flight, pilot: BoardingPose, seated: (side: number)
     const side = move.side
     const out = ramp(.23, .84) - .083 * ramp(.673, .787) * (1 - ramp(.791, .945))
     const pivot = ramp(.419, .731)
-    const seatPose = passengerSeat(seated(side), person, side)
+    const seatPose = passengerSeat(seated(side), person)
     const pose = transferPose(capturePose(seatPose, .34, .59), holding, t)
     const rise = ramp(.18, .365) * (1 - ramp(.73, .946))
     pose.shift = (seatPose.shift ?? 0) * (1 - ramp(.18, .43))

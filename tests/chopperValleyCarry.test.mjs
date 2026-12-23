@@ -82,6 +82,23 @@ function checkContact({ carried, pilot }) {
   }
 }
 
+test('the pilot can support every build, including packs and slings on either side', () => {
+  const { f, p } = rescue('arm')
+  Object.assign(p, { x: 0, y: 0, yaw: 0, z: 0 })
+  stand(p, true)
+  const injuries = [
+    { kind: 'head' },
+    ...[-1, 1].flatMap(side => [{ kind: 'arm', side }, { kind: 'leg', side }]),
+  ]
+  for (const person of [f.carry.person, ...f.staff]) {
+    f.carry = { person }
+    for (const injury of injuries) {
+      person.injury = injury
+      checkContact(bodies(f))
+    }
+  }
+})
+
 for (const name of ['arm','head','cliff']) {
   test(name + ' carry clears both cabin doors, including the approach and sliding panel', () => {
     for (const side of [-1,1]) {

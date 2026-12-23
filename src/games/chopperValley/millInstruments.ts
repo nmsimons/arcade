@@ -1,13 +1,17 @@
 import { money } from './daybook.ts'
-import { availableSeconds, orderClock, rackPay, straightStackBonus, type OrderBook } from './extraWork.ts'
+import { availableSeconds, orderClock, rackPay, straightStackBonus } from './extraWork.ts'
+import type { Flight } from './flight.ts'
+import { signalling } from './millStation.ts'
 import { band, directions, landing, rackScore, rackX, rackY, stackStep, stacks, type Mill } from './lumber.ts'
-import type { View } from './view.ts'
+import { millLayout, type View } from './view.ts'
+import { riverside } from './district.ts'
+import { sill } from './buildings/rooms.ts'
 
 const white = '#fff9e6', gold = '#ffd16f', mint = '#77ffd1', night = '#092b29', dark = '#071f20ec'
 const tape = (bay: number) => bay < 0 ? '#86e6ff' : '#ffab73'
 const label = (bay: number) => bay < 0 ? 'Bay 1' : 'Bay 2'
 
-export function signal(m: Mill) {
+export function signal(m: Mill, assisted = true) {
   const target = landing(m)
   switch (m.stage) {
     case 'empty':
@@ -22,7 +26,7 @@ export function signal(m: Mill) {
     case 'clear': return 'Latches locked'
     case 'hoist': return 'All clear! Up she goes.'
     case 'lower': return 'Easy does it'
-    case 'strap': return (m.lastPlacement ?? 0) >= 90 ? 'Dead centre. I’ve got it.' : 'Unlatched'
+    case 'strap': return (m.lastPlacement ?? 0) >= 90 ? assisted ? 'Dead centre. I’ve got it.' : 'Dead centre' : 'Unlatched'
     case 'raise': return m.placed === m.pattern.length ? 'Last one’s on!' : 'Send the hooks back'
     case 'done': return 'Strapped and ready'
   }
@@ -30,15 +34,18 @@ export function signal(m: Mill) {
 
 // The hook is several metres above the floor. Project the actual
 // hanging load onto its landing plane, including swing and stack height.
-export function millInstruments(c: CanvasRenderingContext2D, v: View, book: OrderBook, m: Mill, pad: boolean) {
+export function millInstruments(c: CanvasRenderingContext2D, v: View, f: Flight, m: Mill, pad: boolean) {
+  const book = f.day?.shift?.orders
+  const assisted = f.staff.some(a => signalling(a.trip))
   const { w, h, zoom } = v
-  const scale = Math.min(1.12, Math.max(.72, Math.min(w / 850, h / 580)))
-  const short = h <= 460, narrow = w < 580, mid = w / 2
+  const { scale, row, lineHeight, y } = millLayout(w, h)
+  const narrow = w < 580, mid = w / 2
   const mark = landing(m)
   const moving = m.stage === 'empty' || m.stage === 'loaded'
   const done = m.stage === 'done'
   const tint = done || moving && mark.ready ? mint : gold
-  const project = (x: number, y: number, z: number) => v.project(x + v.centerX, y + v.centerY, z)
+  const mill = riverside.sawmill
+  const project = (x: number, y: number, z: number) => v.project(mill.x + x, mill.y + y, mill.lot.z + z + sill)
   const height = m.stage === 'empty' ? mark.z + stackStep : mark.z
   const base = project(m.x + m.swingX, m.y + m.swingY, height)
   const fall = project(m.x + m.swingX, m.y + m.swingY, m.z + .2)
@@ -148,9 +155,9 @@ export function millInstruments(c: CanvasRenderingContext2D, v: View, book: Orde
       }
     }
   }
-  const clock = availableSeconds(book)
-  const countdown = book.practice ? 'Practice' : orderClock(book)
-  const row = short ? 59 : Math.max(83, h * .106)
+  const practice = !book || book.practice
+  const clock = practice ? Infinity : availableSeconds(book)
+  const countdown = practice ? 'Practice' : orderClock(book)
   const length = Math.min(w - 24, 415 * scale)
   plate(mid, row, length, 40 * scale)
   text('COLE TIMBER', mid - length * .32, row, 14, white, length * .28)
@@ -162,20 +169,18 @@ export function millInstruments(c: CanvasRenderingContext2D, v: View, book: Orde
   }
   text(countdown, mid + length * .345, row, 16, clock <= 30 ? gold : white, length * .255)
   const panel = Math.min(w - 16, 567 * scale)
-  const y = h - (short ? 32 : 54) * scale - 9
-  const lineHeight = (short ? 32 : 42) * scale
   plate(mid, y, panel, lineHeight * 2)
   const score = rackScore(m)
-  const price = book.practice ? '' : '  +' + money(rackPay(score))
-  text('LEON', mid - panel * .403, y - lineHeight * .42, 15, gold)
-  text(signal(m) + (done ? price : ''), mid + panel * .062, y - lineHeight * .42, 20, tint, panel * .77)
-  const exit = (pad ? 'B / ○' : 'Q') + '  Step out'
+  const price = practice ? '' : '  +' + money(rackPay(score))
+  text(assisted ? 'LEON' : 'CRANE', mid - panel * .403, y - lineHeight * .42, 15, gold)
+  text(signal(m, assisted) + (done ? price : ''), mid + panel * .062, y - lineHeight * .42, 20, tint, panel * .77)
+  const exit = (pad ? 'B / ○' : 'Q') + '  Leave controls'
   const controls = done ? 'Placement  ' + score + ' / 100' +
-    (!book.practice && score >= 90 ? '   ·   Includes ' + money(straightStackBonus) + ' bonus' : '') :
+    (!practice && score >= 90 ? '   ·   Includes ' + money(straightStackBonus) + ' bonus' : '') :
     (m.stage === 'lower' || m.stage === 'strap' || m.stage === 'raise') && m.lastPlacement !== undefined ? 'That stack  ' + m.lastPlacement + ' / 100' :
     m.stage === 'loaded' && mark.aligned ? 'Alignment  ' + Math.round(mark.precision * 100) + ' / 100' :
     (pad ? 'Left stick' : 'WASD') + '  Move   ·   ' + (pad ? 'X / □' : 'E') + (narrow ? '  Lift / stack' : '  Lift or stack')
-  text(book.alert?.message ?? controls + '    ·    ' + exit, mid, y + lineHeight * .43,
-    book.alert ? 17 : 15, book.alert ? gold : white, panel - 21)
+  text(book?.alert?.message ?? controls + '    ·    ' + exit, mid, y + lineHeight * .43,
+    book?.alert ? 17 : 15, book?.alert ? gold : white, panel - 21)
   c.restore()
 }

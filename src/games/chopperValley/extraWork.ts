@@ -1,7 +1,8 @@
 import { activeCall, dayClear, dispatchCalls, focusJob, missionUpdate, money, notify, pending, quote, resumeJob, type Booking, type Day } from './daybook.ts'
 import { draw } from './summerCalendar.ts'
 import { aimLens, briefs, cameraReady, expose, subjects, type Camera, type Exposure, type Subject } from './aerial.ts'
-import { handleCrane, millDoor, openMill, rackScore, type Mill } from './lumber.ts'
+import { openMill, rackScore, type Mill } from './lumber.ts'
+import { atControls, operate } from './millStation.ts'
 import { client, order } from './jobs.ts'
 import type { WorkingFlight } from './workingDay.ts'
 import type { Controls, Flight } from './flight.ts'
@@ -64,8 +65,6 @@ export const cameraTarget = (book: OrderBook) => book.practice && book.practice 
 export const latestPrint = (book: OrderBook) => book.practice ? book.proof : book.prints.at(-1)
 export const currentPhoto = (book: OrderBook) =>
   book.active === 'photos' || book.active === 'angle' ? subjects[cameraTarget(book)] : undefined
-export const atMill = (f: Flight) => f.pilot.mode === 'walking' && f.pilot.travel.mode === 'ground' &&
-  Math.hypot(f.pilot.x - millDoor.x, f.pilot.y - millDoor.y) < 2.35 && Math.abs(f.pilot.z) < .5
 export const inCharge = (f: Flight) => !!(f.rider || f.carry || f.day?.invitation || f.cargo?.line || f.kit.transfer ||
   (f.kit.freight && !f.kit.delivered && (f.kit.place !== 'ground' || !f.kit.shelf)) ||
   f.day?.jobs.some(j => pending(j) && (j.aboard || j.transport)))
@@ -73,6 +72,15 @@ export const flexible = (day: Day) => day.jobs.find(j => j.priority === 'outing'
   pending(j) && !j.aboard && !j.transport && !j.visits && j.id !== day.invitation?.id)
 export const essential = (day: Day) => day.jobs.find(j => j.priority === 'duty' && pending(j) && j.offer !== 'standby')
 export const serviceDue = (day?: Day) => day?.shift?.service && day.shift.service.stage !== 'ready'
+
+export function millDesk(f: Flight) {
+  if (!atControls(f) || inCharge(f)) return
+  if (!f.day) return f.practiceMill && f.practiceMill.stage !== 'done' ? 'resume' : 'practice'
+  const book = f.day.shift?.orders
+  if (!book || activeCall(f.day) || serviceDue(f.day)) return
+  if (!book.active) return 'orders'
+  if (book.active === 'rack') return book.started ? 'resume' : 'operate'
+}
 
 // Protect anyone in transit when a new emergency interrupts the day.
 // It is always possible to follow the route for a handoff in progress.
@@ -181,6 +189,16 @@ export function practise(f: WorkingFlight, task: Practice) {
   return true
 }
 
+// A choice made at the machinery is both a booking and a turn of the
+// switch. Remote bookings still require the walk to the levers.
+export function startAtMill(f: WorkingFlight, practice: boolean, acceptRisk: boolean) {
+  if (millDesk(f) !== 'orders') return false
+  if (!(practice ? practise(f, 'rack') : startOrder(f, 'rack', acceptRisk))) return false
+  const book = f.day.shift!.orders
+  book.mill!.operating = book.started = true
+  return true
+}
+
 export function retireOrder(day: Day) {
   const book = day.shift?.orders
   if (!book?.active || activeCall(day)) return false
@@ -271,25 +289,15 @@ export function stepOrder(f: WorkingFlight, input: Controls, dt: number) {
     book.camera.open = false
     delete book.camera.shutter
   }
-  if (mill?.stage === 'done' && mill.operating && (input.interact || input.action || input.walk?.drop || (mill.elapsed += dt) > 2.4))
-    mill.operating = false
+  if (mill?.stage === 'done' && mill.operating) operate(f, mill, input, dt)
   if (activeCall(day)) return pauseOrder(book)
   if (!book.active) return
   if (book.started && !book.practice) advance(day, book, f.time)
   if (inCharge(f)) return pauseOrder(book)
   if (book.active === 'rack' && mill) {
-    if (!mill.operating) {
-      if (atMill(f) && (input.action || input.interact)) mill.operating = book.started = true
-      return
-    }
-    if (input.walk?.drop) {
-      mill.operating = false
-      return
-    }
-    if (input.chart) return
-    const walk = input.walk
-    handleCrane(mill, walk?.x ?? 0, walk?.y ?? 0, !!(input.action || input.interact), dt)
-    if (book.mill?.stage === 'done') {
+    operate(f, mill, input, dt)
+    if (mill.operating) book.started = true
+    if (mill.stage === 'done') {
       if (book.practice) {
         delete book.active
         resumeJob(day)

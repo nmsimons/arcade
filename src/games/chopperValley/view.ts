@@ -454,14 +454,35 @@ export function aerialView(f: Flight, w: number, h: number, camera?: AerialCamer
   })
 }
 
-// Sight along the roller bed. The plumb line and the painted bays
-// share a scale, including at the far reaches of the crane.
-export function millView(w: number, h: number): View {
+// Keep the far spreader and the operator's boots between the two panels.
+// Use the same limits for the camera and the controls on short screens.
+export function millLayout(w: number, h: number) {
+  const scale = Math.min(1.12, Math.max(.72, Math.min(w / 850, h / 580)))
+  const short = h <= 460
+  const row = short ? (h < 340 ? 54 : 59) : Math.max(74, h * .096)
+  const lineHeight = (short ? 29 : 34) * scale
+  const y = h - lineHeight - (short ? 7 : 12)
+  const top = row + 20 * scale + 5, bottom = y - lineHeight - 7
+  const zoom = Math.min(w / 17.55, Math.max(h * .3, bottom - top) / 10.65)
+  const offset = .84 + (h * .48 - (top + bottom) / 2) / (zoom * Math.sin(.96))
+  return { scale, row, lineHeight, y, zoom, offset }
+}
+
+// Rise above the same floor the pilot walked across. Finish square with
+// the rails so that the plumb line and the painted bays share a scale.
+export function millView(w: number, h: number, from?: View, progress = 1): View {
+  const { zoom, offset } = millLayout(w, h)
+  const t = from && !from.firstPerson ? 1 - ease(progress) : 0
+  const blend = (to: number, start = to) => to + (start - to) * t
+  const rotation = from ? Math.atan2(from.s, from.c) * t : 0
+  const pitch = blend(.96, from && Math.atan2(from.sin, from.cos))
+  const mill = riverside.sawmill
   return { ...projection({
     firstPerson: false, driving: 0, shallow: 0, skyBlend: 0, transition: 0,
-    w, h, zoom: Math.min(w / 16.9, h / 13.85), overhead: 1,
-    clearance: 0, centerX: riverside.sawmill.x, centerY: riverside.sawmill.y, centerZ: 1.25,
-    radius: 23, shadowRadius: 16, sin: Math.sin(.96), cos: Math.cos(.96), rotation: 0, c: 1, s: 0,
+    w, h, zoom: blend(zoom, from?.zoom), overhead: blend(1, from?.overhead),
+    clearance: 0, centerX: blend(mill.x, from?.centerX), centerY: blend(mill.y + offset, from?.centerY),
+    centerZ: blend(mill.lot.z + 1.25, from?.centerZ), radius: 23, shadowRadius: 16,
+    sin: Math.sin(pitch), cos: Math.cos(pitch), rotation, c: Math.cos(rotation), s: Math.sin(rotation),
   }), mill: true }
 }
 

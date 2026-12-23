@@ -10,6 +10,8 @@ import { walkAt, inside, landing, roomAt } from './walking.ts'
 import { stairCount, type Floor, type XY } from './interiors.ts'
 import { activity } from '../crew.ts'
 import { loungeTable } from '../hotelPrint.ts'
+import { drawCrane } from '../millScene.ts'
+import { millFor } from '../millStation.ts'
 import { stand } from '../footwork.ts'
 import { exposedLot, type Rooms } from '../region.ts'
 
@@ -591,6 +593,9 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
         const start = m.length
         const open = openings.has(lot)
         if (!above && (open || exposed)) drawLeaves(m, site.entrance, leaves, !!exposed, lot.z + sill)
+        if (lot.id === 'sawmill' && lot.envelope?.veranda && (open || exposed))
+          at(m, lot.x, lot.y, lot.z + sill, lot.turn, () =>
+            drawCrane(m, millFor(f), f.day?.shift?.orders.active === 'rack'))
         if (!exposed) m.part(start, lot, m.length)
         if (site === current && exposed) {
           function drawStorey(level: number) {

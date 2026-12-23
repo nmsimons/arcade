@@ -9,9 +9,10 @@ export function keyboardMovement(keys: ReadonlySet<string>) {
 export function createJumpController() {
   const reader = createControllerReader()
   return {
+    get device() { return reader.device },
     reset: () => reader.reset(),
-    sample(pads: readonly (ControllerPad | null)[], screen: string, now: number, focused = true) {
-      const sample = reader.sample(pads, screen === 'playing' ? 'jumping' : `menu:jumping-${screen}`, now, focused)
+    sample(pads: readonly (ControllerPad | null)[], screen: string, now: number, focused = true, dialog?: string) {
+      const sample = reader.sample(pads, screen === 'playing' ? 'jumping' : `menu:jumping-${dialog ?? screen}`, now, focused, dialog ? 'spatial' : undefined)
       const held = (button: number) => sample.held.includes(button)
       const move = Number(held(15)) - Number(held(14)) || sample.direction.x
       return { ...sample, move,

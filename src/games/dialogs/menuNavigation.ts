@@ -9,6 +9,8 @@ type Shortcut = [label: string, run: (root: HTMLElement) => void]
 export interface MenuBindings {
   /** A single stack accepts either axis. Grids still use their visual columns. */
   linear?: boolean
+  /** Reading panes keep focus on Back while either stick scrolls. */
+  reading?: boolean
   bumpers?: [label: string, change: (step: Step, root: HTMLElement) => void]
   x?: Shortcut
   y?: Shortcut
@@ -132,6 +134,9 @@ export function handleMenu(root: HTMLElement, { pressed, navigation }: DialogFra
   if (down(4) !== down(5) && bindings.bumpers) return bindings.bumpers[1](down(4) ? -1 : 1, root)
   if (down(2) && bindings.x) return bindings.x[1](root)
   if (down(3) && bindings.y) return bindings.y[1](root)
+  if (navigation && bindings.reading) {
+    return scrollDialog(root, navigation === 'up' || navigation === 'left' ? -68 : 68)
+  }
   if (navigation) return bindings.linear ? controlDialog(root, navigation) : move(root, navigation, bindings)
   if (down(6) !== down(7)) {
     const pane = root.querySelector<HTMLElement>('[data-controller-scroll]') ?? root

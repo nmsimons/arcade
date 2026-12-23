@@ -4,6 +4,7 @@ import { collapseTime } from './parachute.ts'
 import { fromPump, handleHose, reach } from './hose.ts'
 import { helpHiker } from './rescue.ts'
 import { paceLimit } from './injury.ts'
+import { atControls, millFor, operatorSpot } from './millStation.ts'
 import { traceLine } from './abseil.ts'
 import { outdoorPose } from './traversalPose.ts'
 import { moveRopes } from './swing.ts'
@@ -541,6 +542,11 @@ export function updatePilot(f: Flight, input: Controls, dt: number, passengers: 
   if (p.mode === 'walking') {
     recoverFooting(f)
     if (f.time >= p.messageUntil) p.feedback = ''
+    if (millFor(f)?.operating && atControls(f)) {
+      // Finish the approach on the same feet that walked up to the desk.
+      lineUp(f, operatorSpot, dt)
+      return
+    }
     if (f.truck.cargoHandle && tendCargoDoors(f, dt, false, !!input.walk?.drop, lineUp)) return
     if (f.pepper?.ride && letPepperOut(f, input, dt)) return
     // A cockpit command can interrupt the latch animation. Leave the

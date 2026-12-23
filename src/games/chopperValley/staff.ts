@@ -8,13 +8,16 @@ import { moorings } from './lake.ts'
 import { skiff } from './valley.ts'
 import { people, routine } from './residents.ts'
 import { walkAt } from './buildings/walking.ts'
-import { begin, locate, journeyFloor, journeyTread, type Journey } from './errands.ts'
+import { begin, locate, journeyFloor, journeyTread, localPoint, pause, type Journey } from './errands.ts'
 import { climbWatch } from './watchChange.ts'
 import { climbRock } from './climbingTrip.ts'
 import { dailyPeriod } from './daybook.ts'
 import { sittingTime, takeSeat } from './chairs.ts'
 import { callStanley, updateDog } from './stanley.ts'
-import { awaitingWork, continueDay, expectedAtCounter, finishOnFoot, leaveForPickup, meeting, pendingCall, reportForDuty } from './dailyLife.ts'
+import { awaitingWork, continueDay, expectedAtCounter, finishOnFoot, leaveForPickup, meeting, pendingCall, reportForDuty, takeWalk, walkBetween } from './dailyLife.ts'
+import { riverside } from './district.ts'
+import { apronX, safetyLine } from './lumber.ts'
+import { inMill, millFor } from './millStation.ts'
 import { driveToWork } from './serviceRoad.ts'
 import { goAround, landingLane, passWalker, stepClear, walkingPace } from './footTraffic.ts'
 import { insideTruck } from './pickup.ts'
@@ -366,7 +369,8 @@ function follow(f: Flight, a: Flight['staff'][number], trip: Journey, dt: number
   const after = via ? trip.passing?.[1] ?? dest : path[next+1] ?? dest
   const u = after.x-goalPoint.x, v = after.y-goalPoint.y
   const bend = Math.max(0, 1-(dx*u+dy*v)/(Math.hypot(u,v)||1))
-  const freePace = aside ? 2.45 : Math.min(paceLimit(a.injury), dest.pace ?? (trip.stairs !== undefined ? 1.06 : trip.inside ? 1.3 : 1.5))
+  const freePace = aside ? 2.45 : trip.period === 'mill' ? (trip.inside ? 1.85 : 2.78) :
+    Math.min(paceLimit(a.injury), dest.pace ?? (trip.stairs !== undefined ? 1.06 : trip.inside ? 1.3 : 1.5))
   const pace = resting ? 0 : walkingPace(f,a,dx,dy,freePace)
   const corner = !via && dest.wait ? 0 : pace * Math.max(0.3,1-bend*0.45)
   const target = resting || a.waiting || Math.abs(turn)>1.84 ? 0 : Math.min(pace,Math.sqrt(corner*corner+6*remaining))
@@ -396,6 +400,50 @@ function follow(f: Flight, a: Flight['staff'][number], trip: Journey, dt: number
   stride(a,dt)
 }
 
+// Leon walks to the apron when the order comes in. Keep his actual
+// itinerary, footsteps and collision position in the room throughout.
+function millShift(f: Flight, a: Flight['staff'][number], dt: number) {
+  const trip = a.trip
+  if (!trip || a.injury || trip.recall || trip.period === 'pickup' || trip.driving) return false
+  const crane = millFor(f)
+  const mill = riverside.sawmill
+  const requested = crane?.operating || f.day?.shift?.orders.active === 'rack' || (!f.day && inMill(f))
+  if (!requested) {
+    // The season schedule takes over below. In free flight reconnect
+    // the sawyer to the start of his usual round once the pilot leaves.
+    if (!f.day && trip.period === 'mill' && trip.wait) {
+      const round = routine(a.profile)
+      const path = walkBetween([trip.path[trip.next - 1], round[0]])
+      takeWalk(a, [...path, ...round.slice(1)], 'morning')
+    }
+    return false
+  }
+  if (trip.period !== 'mill') {
+    // A late practice session can run on the console's guidance.
+    // Leave Leon to his evening and never pull him out of a chair.
+    if (f.day?.dusk != null || trip.period === 'evening' || !trip.wait || trip.aside ||
+        trip.path[trip.next - 1]?.chair || trip.climbing !== undefined || trip.stairs !== undefined ||
+        (trip.inside && trip.inside !== mill.lot)) return false
+    const from = { x: a.x, y: a.y, z: a.z, lot: trip.inside, level: trip.level }
+    const spot = localPoint(mill.lot, 0, { x: apronX, y: safetyLine })
+    const path = walkBetween([from, pause(spot, 'Signalling the crane', Infinity, -Math.PI / 2, 'look')])
+    takeWalk(a, path, 'mill')
+  }
+  const work = a.trip!
+  if (work.next < work.path.length || !work.wait) {
+    follow(f, a, work, dt)
+    // If the trolley has already moved, let Leon take his first step
+    // along the apron from the exact point where his walk ended.
+    if (crane && work.next === work.path.length) crane.helperX = a.x - mill.x
+  } else if (crane?.operating) {
+    a.x = mill.x + crane.helperX
+    a.y = mill.y + crane.helperY
+    a.yaw = crane.helperYaw
+    a.vx = a.vy = a.speed = 0
+  } else if (a.speed || a.feet.some(foot => Math.hypot(foot.x - a.x, foot.y - a.y) > .42)) stand(a)
+  return true
+}
+
 export function updateStaff(f: Flight, dt: number) {
   const period = dailyPeriod(f.day)
   if(f.dog)updateDog(f,f.dog,dt,period!=='morning')
@@ -418,6 +466,7 @@ export function updateStaff(f: Flight, dt: number) {
       balance(a,speed,yaw,turn,dt)
       stride(a,dt)
     } else {
+      if (a.profile.id === 'leon' && millShift(f, a, dt)) continue
       if(a.trip?.recall)reportForDuty(a,a.trip.recall)
       else if (f.day && (a.trip?.period && a.trip.period !== period || a.trip?.motion === 'cot')) continueDay(f,a,period)
       if (a.trip?.beforeRide && f.day) leaveForPickup(f.day, a, a.trip)

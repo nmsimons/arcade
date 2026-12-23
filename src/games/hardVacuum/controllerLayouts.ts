@@ -18,6 +18,10 @@ export const CONTROLLER = DEFAULT_CONTROLLER_LAYOUT.buttons
 
 const BUTTON_LABELS = ['A / ×', 'B / ○', 'X / □', 'Y / △', 'LB / L1', 'RB / R1', 'LT / L2', 'RT / R2', 'View / Share', 'Menu / Options', 'LS click / L3', 'RS click / R3']
 export const controllerButtonLabel = (index: number) => BUTTON_LABELS[index] ?? `Button ${index + 1}`
+export function padLabel(device: string | undefined, index: number) {
+  const [standard, sony] = controllerButtonLabel(index).split(' / ')
+  return sony && /054c|dualsense|dualshock|playstation|sony/i.test(device ?? '') ? sony : standard
+}
 export const controllerTurnLabel = (layout: ControllerLayout) => `${layout.axes.turn === 0 ? 'Left stick' : layout.axes.turn === 2 ? 'Right stick' : `Axis ${layout.axes.turn + 1}`} ← / → · Rotate only`
 export function controllerMenuHelp(layout: ControllerLayout, map = false) {
   const label = (action: ControllerAction) => controllerButtonLabel(layout.buttons[action])

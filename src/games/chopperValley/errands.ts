@@ -42,7 +42,7 @@ export type Journey = {
   deferred?:boolean
   recall?:Point
   facing?:number
-  period?: Period | 'pickup' | 'arrival' | 'care'
+  period?: Period | 'pickup' | 'arrival' | 'care' | 'mill'
   // Derived from the current route, including on reload.
   beforeRide?: boolean
   recovery?: { when:Period; motion:Activity['motion'] }

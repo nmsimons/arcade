@@ -1,4 +1,5 @@
 import { machinery } from './machinery.ts'
+import { craneConsole, cranePost, rollerTable, sortingBay } from './millFixtures.ts'
 import { appleLayer } from '../apples.ts'
 import { equipment } from './equipment.ts'
 import type { Mesh } from '../geometry.ts'
@@ -606,6 +607,10 @@ export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number,
         box(0, b - 0.126, 0.77, 1.42, 0.252, 0.058, cream)
         row(1.35, 19, (u) => box(u, b - 0.164, 0.83, 0.03, 0.132, 0.021, dark))
         break
+      case 'rollers': return rollerTable(m)
+      case 'sortingBay': return sortingBay(m, Math.sign(y))
+      case 'craneDesk': return craneConsole(m)
+      case 'cranePost': return cranePost(m)
       case 'monitor':
       case 'console':
         cabinet(0.95, iron)

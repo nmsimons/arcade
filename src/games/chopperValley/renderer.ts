@@ -19,7 +19,6 @@ import { goalPainter, type Goal } from './goals'
 import { missionFocus, outlineBounds, outlineFragment } from './goalOutline'
 import { lakeBuildings } from './lakeBuildings'
 import { roomBackdrop } from './buildings/rooms'
-import { drawSortingFloor } from './millScene'
 import { bedsideLamp, moonBuildings, moonLamps, moonSky, moonShade, roomLight } from './moonlight'
 import { sunlightLost } from './daybook'
 import { movingLights, headlights, lightLevel, lightUniforms } from './lights'
@@ -1078,7 +1077,7 @@ void main(){
   }
   return {
     draw(f: Flight, v: View, wind = 0, reduced = false, goal?: Goal) {
-      const dusk = night && !v.mill ? lighting === 'cycle' && f.day ? ease(sunlightLost(f.day, f.time)) : 1 : 0
+      const dusk = night ? lighting === 'cycle' && f.day ? ease(sunlightLost(f.day, f.time)) : 1 : 0
       if (night) {
         // One moving light for the shadow atlas and the live scenery.
         // Give the low sun a short warm stretch before the moon takes over.
@@ -1097,15 +1096,13 @@ void main(){
       const tracked = mode && !indoors ? subject(f) : ''
       visibility(f, tracked)
       const threshold = crossing || (enclosed > 0 && !indoors && !f.rooms?.showing?.landing)
-      const visible = v.mill ? [] : tiles.visible(v, f.rooms?.showing, f.rooms?.openings)
+      const visible = tiles.visible(v, f.rooms?.showing, f.rooms?.openings)
       const lampsOn = dusk > lightLevel
       const cue = goal && paintGoal(goal, v, f.time)
       const focus = focusOn(f, goal)
       stream.subject = focus?.subject
       const ratio = gl.drawingBufferWidth / v.w
-      const actors = (onlyRoom: boolean, view = v) => view.mill && f.day?.shift?.orders.mill
-        ? drawSortingFloor(stream, f, f.day.shift.orders.mill, view, ratio)
-        : helicopter(f, wind, view, stream, ratio, lampsOn, onlyRoom, cue)
+      const actors = (onlyRoom: boolean, view = v) => helicopter(f, wind, view, stream, ratio, lampsOn, onlyRoom, cue)
       let live = actors(indoors)
       // A parked aircraft is part of the roof reveal. Keep the walker,
       // their gear and their shadows on the occupied floor throughout.

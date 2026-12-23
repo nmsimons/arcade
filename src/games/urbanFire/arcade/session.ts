@@ -2,7 +2,7 @@ import { advanceFinale, createFinale, drawFinale, finaleView, type Finale } from
 import { syncGarageHints } from '../garageHints'
 import { AdaptiveLighting } from '../../jumping/adaptiveLighting'
 import { createControllerReader } from '../../hardVacuum/controllerInput'
-import { controllerDialog, controlDialog, scrollDialog } from '../../hardVacuum/controllerUi'
+import { controllerDialog, controlDialog, dialogControllers } from '../../hardVacuum/controllerUi'
 import type { ArmorSoundSystem } from '../sound'
 import { vehiclePose } from '../appearance'
 import { camera } from '../crossing/camera'
@@ -18,7 +18,7 @@ import { drawArcade } from './display'
 type Mode = 'menu' | 'playing' | 'finale' | 'paused' | 'gameOver' | 'victory' | 'unsupported' | 'lost'
 const fireReleaseMs = 500
 export type Screen = {
-  buttons: ReturnType<typeof createControllerReader>['layout']['buttons']
+  device?: string
   mode: Mode
   score: number
   wave: number
@@ -26,7 +26,6 @@ export type Screen = {
   elapsed: number
   graphics: string
   garageHints: boolean
-  connected: boolean
 }
 export function mountArcade(
   root: HTMLDivElement,
@@ -61,7 +60,7 @@ export function mountArcade(
     last = performance.now(),
     frame = 0,
     tap = false,
-    connected = false,
+    device: string | undefined,
     dirty = true
 
   function updateMenu() {
@@ -69,13 +68,12 @@ export function mountArcade(
     const { wave, points: score, elapsed } = s.progress
     report({
       garageHints: s.garageHints,
-      buttons,
       mode,
       wave,
       score,
       elapsed,
       armor: s.jeep.health,
-      connected,
+      device,
       graphics: resolution + (resolution === 'Auto' && adaptive.reduced ? ' (reduced)' : ''),
     })
   }
@@ -152,8 +150,11 @@ export function mountArcade(
   function down(e: KeyboardEvent) {
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return
     const k = e.key.toLowerCase()
-    if (k === 'p' && mode === 'paused') command('playing')
-    else if (mode !== 'playing') return
+    if (k === 'p' && mode === 'paused') {
+      const dialog = controllerDialog(root)
+      if (dialog?.dataset.dialogScreen === 'driving-controls') controlDialog(dialog, 'back')
+      else command('playing')
+    } else if (mode !== 'playing') return
     else if (k === 'escape') exit()
     else if (k === 'p') command('paused')
     else if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's', ' '].includes(k)) {
@@ -183,9 +184,17 @@ export function mountArcade(
     } catch {
       /* Keyboard remains available. */
     }
-    const pad = controller.sample(pads, mode === 'playing' ? 'flight' : 'menu:urban:' + mode, now, focused)
-    if (connected !== pad.connected) {
-      connected = pad.connected
+    const dialog = mode === 'playing' || mode === 'finale' ? null : controllerDialog(root)
+    const control = dialog && dialogControllers.get(dialog)
+    const pad = controller.sample(
+      pads,
+      mode === 'playing' ? 'flight' : 'menu:urban:' + (dialog?.dataset.dialogScreen ?? mode),
+      now,
+      focused,
+      'spatial',
+    )
+    if (device !== controller.device) {
+      device = controller.device
       updateMenu()
     }
     const pressed = (i: number) => pad.pressed.includes(i)
@@ -249,15 +258,11 @@ export function mountArcade(
           sounds.setTireSqueal(s.visuals.tires.squeal)
         }
       }
-    } else if (focused && connected) {
-      const dialog = controllerDialog(root)
-      if (dialog) {
-        if (mode === 'paused' && (pressed(buttons.pause) || pressed(buttons.back))) command('playing')
-        else if (pressed(buttons.back)) controlDialog(dialog, 'back')
-        else if (canConfirm && pressed(buttons.confirm)) controlDialog(dialog, 'confirm')
-        else if (pad.navigation) controlDialog(dialog, pad.navigation)
-        scrollDialog(dialog, pad.scroll * 450 * delta)
-      }
+    } else if (focused && pad.connected && dialog) {
+      if (pressed(buttons.pause) && (mode === 'paused' || dialog.dataset.dialogScreen === 'driving-controls'))
+        controlDialog(dialog, 'back')
+      // Respect the post-battle fire lockout when handing input to the shared menu.
+      else if (control && (canConfirm || !pressed(buttons.confirm))) control(pad, now)
     }
     if (dpr !== (window.devicePixelRatio || 1)) resize()
     if (mode !== 'playing' || !focused) adaptive.suspend()

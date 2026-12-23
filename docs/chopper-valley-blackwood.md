@@ -237,7 +237,9 @@ Check in with **J** or **D-pad up**, then choose **Extra work**. Four minutes of
 
 Press **Space** or **A / ×** in flight to look through the camera. With auto-hover engaged (**H** or **LB / L1**), use the arrows or left stick to frame the shot. Hold a clear, steady composition until the shutter fires. Tap the camera control again to leave the viewfinder. Open a print on the board to see the photograph. The pair pays $180, or $228 for the longer lake run. You can accept the optional $36 angle from the air. Look for Evie’s favourite in the hotel after settlement.
 
-**Leon’s crane.** Drive or fly to Mill yard. Approach the striped door on foot and press **E** or **X / □** to operate the crane. Use **WASD** or the left stick to move. Centre the hook over a bundle, press the action button to lift and ease off as you approach the marked bay. Let the swing settle before stacking. Leon works the latches from the apron. Place three bundles for $72. Score 90 or better for a $12 bonus. The drive is free of order time. Timing begins when you start the crane.
+**Leon’s crane.** Drive or fly to Mill yard. Walk through the south door under the Cole Timber sign and follow the yellow arrows to the controls. Press **E** or **X / □** at the levers. If you booked a rack on the job board, the crane and its clock start immediately. Otherwise choose **Start rack** for paid work or **Crane practice** to try it off the clock. In free flight the controls start practice directly.
+
+Use **WASD** or the left stick to move. Centre the hook over a bundle, press the action button to lift and ease off as you approach the marked bay. Let the swing settle before stacking. Leon works the latches from the apron. Place three bundles for $72. Score 90 or better for a $12 bonus. Press **Q** or **B / ○** to step away. Your load stays in place and the clock keeps running. Return to the controls to resume.
 
 ### Evening and autosave
 

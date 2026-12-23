@@ -10,6 +10,7 @@ import { creek, bank, dam, ground, randomStream, terrainHeight } from './valley.
 import { brink, channel, mouth, riverLevel, sink } from './canyon.ts'
 import { upstream } from './lake.ts'
 import { landing, type Lift } from './lumber.ts'
+import { millFor } from './millStation.ts'
 
 // Follow the listener out of the cabin. Rotor pitch and wash still belong
 // to the aircraft, even if the pilot walks all the way to the water.
@@ -284,9 +285,9 @@ export function flightMix(ctx: BaseAudioContext, blades = 4) {
   let pumping = false
   let ratchet = -1
   let crane: { drive: OscillatorNode; gain: AudioParam; wheels: ReturnType<typeof air> } | undefined
-  let lifting: Lift | undefined, aligned = false
+  let lifting: Lift | undefined, aligned = false, switchedOn = false
   function craneSounds(f: Flight, active: boolean, t: number) {
-    const m = f.day?.shift?.orders.mill
+    const m = millFor(f)
     if (!active || !m?.operating) {
       if (crane && lifting) {
         crane.gain.setTargetAtTime(0, t, .044)
@@ -333,7 +334,13 @@ export function flightMix(ctx: BaseAudioContext, blades = 4) {
     live = false
   return function update(f: Flight, active: boolean, t = ctx.currentTime) {
     const p = f.pilot
-    if (lifting || f.day?.shift?.orders.mill?.operating) craneSounds(f, active, t)
+    const operating = !!millFor(f)?.operating
+    if (active && f === previous && operating !== switchedOn) {
+      knock(t, .105, operating ? 425 : 275)
+      if (operating) tap(t + .055, 1080, .068, .083)
+    }
+    switchedOn = operating
+    if (lifting || operating) craneSounds(f, active, t)
     const service = f.day?.shift?.service
     const turn = active && service?.stage === 'fitting' && f.kit.delivered ?
       Math.floor((f.time - service.since!) / .86) : -1

@@ -7,6 +7,8 @@ import { atDoor, capturePose } from './poseTransfer.ts'
 import { wake } from './swim.ts'
 import { drawRappel, hanging, ontoLine, skidOffset, takeWeight } from './rappel.ts'
 import { pilotPose } from './footwork.ts'
+import { millFor, operatorSpot } from './millStation.ts'
+import { craneDesk, leverTip, operator } from './lumber.ts'
 import { carryPose, passengerSeat } from './carryPose.ts'
 import type { Passenger } from './passenger.ts'
 import { bagModel, drawBag, handlingBag, tendCargoPose } from './medicalBag.ts'
@@ -728,6 +730,16 @@ export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number, sc
     dogDoorPose(f, pose)
     tendDoor(f,pose)
     tendCargoPose(f, pose)
+    const crane = millFor(f)
+    if (crane?.operating && Math.hypot(p.x - operatorSpot.x, p.y - operatorSpot.y) < .1 &&
+        Math.cos(p.yaw - operatorSpot.yaw) > .97) {
+      pose.duck = .088
+      pose.reach = .19
+      pose.hand = side => {
+        const tip = leverTip(crane, side)
+        return [operator.y - craneDesk.y - tip.y, tip.x, tip.z]
+      }
+    }
     const carrying = handlingBag(f)
     if (p.travel.mode === 'swim' || p.travel.ripples.length) wake(m, p)
     if (carrying) m.pilotStart = m.length

@@ -34,7 +34,8 @@ import { AdaptiveLighting } from './jumping/adaptiveLighting'
 import { firstStepHint, instruments, instrumentScale, type HudMessage } from './chopperValley/hud'
 import { printPhoto, viewfinder } from './chopperValley/viewfinder'
 import { readPostcard } from './chopperValley/hotelPrint'
-import { latestPrint } from './chopperValley/extraWork'
+import { latestPrint, millDesk } from './chopperValley/extraWork'
+import { inMill, millFor } from './chopperValley/millStation'
 import { missionRows, sameRows, trackedJobs, type MissionRow } from './chopperValley/trackedJobs'
 import type { Goal } from './chopperValley/goals'
 import { MissionStrip } from './chopperValley/MissionStrip'
@@ -63,6 +64,7 @@ import { balance, currentNotice, fuelBill, money, offDuty, phaseOfDay, sunlightL
 import { lightLevel } from './chopperValley/lights'
 import { ease } from './chopperValley/gait'
 import { JobBoard, type Desk } from './chopperValley/JobBoard'
+import { MillOrders } from './chopperValley/SeasonDesk'
 import { NewGame } from './chopperValley/NewGame'
 import { DialogPad } from './chopperValley/DialogPad'
 import { cycleFocus, openPanel } from './chopperValley/menuNavigation'
@@ -131,7 +133,7 @@ export default function ChopperValleyGame({
   const [settings, setSettings] = useState(initialSettings)
   const [autoPixelSize, setAutoPixelSize] = useState<number>()
   const [showPixels, setShowPixels] = useState(false)
-  const [book, setBook] = useState<{ desk: Desk; flight: WorkingFlight; warning: string }>()
+  const [book, setBook] = useState<{ desk: Desk; flight: WorkingFlight; warning: string; millOrders?: boolean }>()
   const [log, setLog] = useState<School>()
   const [coach, setCoach] = useState<ReturnType<School['guidance']>>()
   const schoolActions = useRef({ open() {}, close() {}, choose: (() => {}) as (id: string) => void })
@@ -262,6 +264,7 @@ export default function ChopperValleyGame({
     let overhead = false
     let overheadHeld = false
     let overheadBlend = 0
+    let craneBlend = 0
     let look = flightLook(school?.id === 'start' && !footStart)
     let steep = options.current.steep
     let easeOverhead = flightCamera()
@@ -396,6 +399,7 @@ export default function ChopperValleyGame({
         orbit = footCamera(rotation)
         overhead = false
         overheadBlend = 0
+        craneBlend = millFor(f)?.operating ? 1 : 0
         look = flightLook()
         if (options.current.steep) change({ steep: false })
         easeOverhead = flightCamera()
@@ -473,7 +477,7 @@ export default function ChopperValleyGame({
       sound()
       audio?.radio()
     }
-    function openBook(desk: Desk) {
+    function openBook(desk: Desk, millOrders = false) {
       if (!session || f.crash || (mode !== 'Flying' && mode !== 'Paused')) return
       if (session.problem?.kind === 'conflict') return screen('Save conflict')
       if (desk === 'Job board' || (desk === 'Turn in' && session.flight.day.shift)) {
@@ -484,7 +488,7 @@ export default function ChopperValleyGame({
       } else session.save()
       setPauseAction(mode === 'Paused' ? desk : undefined)
       screen('Book')
-      setBook({ desk, flight: session.flight, warning: session.warning })
+      setBook({ desk, flight: session.flight, warning: session.warning, millOrders: millOrders && millDesk(f) === 'orders' })
     }
     deskActions.current = {
       open: openBook,
@@ -623,7 +627,7 @@ export default function ChopperValleyGame({
         e.preventDefault()
         keys.add(e.code)
         if (e.code === 'Space') keys.add('jumpPress')
-        if (e.code === 'KeyQ' && f.pilot.travel.mode === 'rappel') keys.add('dropPress')
+        if (e.code === 'KeyQ' && (f.pilot.travel.mode === 'rappel' || millFor(f)?.operating)) keys.add('dropPress')
       }
       if (e.code === 'KeyR') {
         if (session) openBook('Restart day')
@@ -810,11 +814,13 @@ export default function ChopperValleyGame({
           const outside = f.pilot.mode !== 'seated'
           const looking = !!input.look && f.pilot.mode === 'walking' && f.pilot.travel.mode === 'ground' && !f.kit.transfer && !f.hose.transfer
           const inspecting = looking || !!orbit.eye
-          const milling = !!f.day?.shift?.orders.mill?.operating
+          const milling = !!millFor(f)?.operating
           const walk = outside ? onFoot(keys, milling ? 0 : inspecting ? orbit.rotation : orbit, pad, f.pilot.travel.mode) : undefined
-          if (milling && walk && !pad) {
-            walk.x = Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft'))
-            walk.y = Number(keys.has('KeyS') || keys.has('ArrowDown')) - Number(keys.has('KeyW') || keys.has('ArrowUp'))
+          if (milling && walk) {
+            // Use full key travel and a linear stick, independent of
+            // walking pace, camera bearing and the run modifier.
+            walk.x = walk.across
+            walk.y = -walk.climb
           }
           // Keep chart controls separate from actions in the world.
           const readingChart = f.pilot.mode === 'walking' && chartHeld(pad)
@@ -837,6 +843,10 @@ export default function ChopperValleyGame({
           const holding = !readingChart && (keys.has('KeyX') || !!(pad && armed && actionHeld))
           const controls = { ...input, camera: keys.delete('cameraPress'), chart: chartHeld(pad), releaseCargo: keys.delete('releaseCargo'), walk, interact, action, actionHeld: holding, callPepper, carry, whistle, vehicle, toggleHover, toggleLight: keys.delete('lightPress'), inspecting, power }
           if (session) {
+            if ((interact || action) && !milling && millDesk(f) === 'orders') {
+              openBook('Job board', true)
+              break
+            }
             const desk = (interact || action) && !wakingAtNight(session.flight.day, f.time) && atDesk(f, waking)
             if (desk) {
               openBook(desk === 'bed' ? 'Turn in' : 'Job board')
@@ -902,6 +912,7 @@ export default function ChopperValleyGame({
             steep,
           })
           overheadBlend = easeOverhead(overhead && !input.look, dt)
+          craneBlend = Math.max(0, Math.min(1, craneBlend + (millFor(f)?.operating ? 2.3 : -2.8) * dt))
           rotation = followRotation(rotation, f.yaw, dt)
           speedZoom = nextZoom(f, speedZoom, dt)
           if (showIntro && (!f.grounded || school && f.engine.stage === 'running')) {
@@ -920,8 +931,9 @@ export default function ChopperValleyGame({
       const orders = f.day?.shift?.orders
       const chart = mode === 'Flying' && chartHeld(pad)
       const camera = orders?.camera.open && !chart && !f.crash && f.pilot.mode === 'seated' ? orders : undefined
-      const mill = orders?.mill?.operating && !chart ? orders.mill : undefined
-      const view = mill ? millView(w, h) : camera ? aerialView(f, w, h, camera.camera) : framing(
+      const crane = millFor(f)
+      const mill = crane?.operating && !chart ? crane : undefined
+      const normal = camera ? aerialView(f, w, h, camera.camera) : framing(
         f,
         speedZoom,
         w,
@@ -935,6 +947,7 @@ export default function ChopperValleyGame({
         f.pilot.mode === 'seated' || look.view.tilt || look.view.close ? look.view : undefined,
         orbit.eye,
       )
+      const view = craneBlend && !chart && !camera && inMill(f) ? millView(w, h, normal, craneBlend) : normal
       const blocked = hoverBlocker(f)
       const hoverHint = blocked && f.hoverHintUntil > f.time ? 'Auto-hover · ' + blocked : ''
       const stage = f.engine.stage
@@ -982,8 +995,9 @@ export default function ChopperValleyGame({
         flightRendering.pending = () => renderer?.draw(f, view, wind, resolution.reduced, goal)
       } else renderer.draw(f, view, wind, resolution.reduced, goal)
       let prompt: HudMessage | undefined
-      if (mill && orders) {
-        millInstruments(c, view, orders, mill, !!active)
+      if (mill) {
+        if (craneBlend === 1) millInstruments(c, view, f, mill, !!active)
+        else c.clearRect(0, 0, w, h)
       } else if (camera) {
         const latest = latestPrint(camera)
         if (!flightRendering?.paused && camera.camera.shutter !== undefined && latest && !latest.image) {
@@ -1027,6 +1041,7 @@ export default function ChopperValleyGame({
         displayed = next
         setMessage(next)
       }
+      hud.dataset.crane = crane?.operating ? crane.stage : ''
       if (f.rooms) {
         hud.dataset.room = f.rooms.name
         hud.dataset.storey = String(f.rooms.level)
@@ -1078,7 +1093,6 @@ export default function ChopperValleyGame({
           hud.dataset.prints = String(day.shift.orders.prints.length)
           hud.dataset.lens = camera ? 'open' : ''
           hud.dataset.racks = String(day.shift.orders.racks)
-          hud.dataset.crane = day.shift.orders.mill?.operating ? day.shift.orders.mill.stage : ''
         }
       }
       if (curtain.current && mode !== 'Sleeping') {
@@ -1319,7 +1333,9 @@ export default function ChopperValleyGame({
         <Radio size={22} /> <b>{pageTime}</b> <span>Riverside Dispatch</span></div>}
       {menu === 'Logbook' && log && <Logbook school={log} close={() => schoolActions.current.close()}
         choose={id => schoolActions.current.choose(id)} leave={onMainMenu} fromPause={!!pauseAction} />}
-      {menu === 'Book' && book && <JobBoard {...book} close={() => actions.current.back()} fromPause={!!pauseAction}
+      {menu === 'Book' && book?.millOrders && <MillOrders flight={book.flight} warning={book.warning}
+        close={() => actions.current.back()} send={action => deskActions.current.send(action)} />}
+      {menu === 'Book' && book && !book.millOrders && <JobBoard {...book} close={() => actions.current.back()} fromPause={!!pauseAction}
         startOver={() => actions.current.show('New game')}
         leave={onMainMenu} keep={() => deskActions.current.keep()} send={(action, stay) => deskActions.current.send(action, stay)}
         track={i => deskActions.current.track(i)}

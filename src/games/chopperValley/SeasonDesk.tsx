@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import {
   ArrowRight, Camera, Check, ChevronLeft, Clock3, Fuel, HandCoins, Helicopter, Images, Info,
   Moon, Package, Radio, Route, Sun, Truck, Wrench, ZoomIn,
@@ -12,6 +13,7 @@ import { order, passengerNames } from './jobs'
 import { fuelCredit, helpBlock, roadManifest, type HelpAction } from './dispatchHelp'
 import { availableSeconds, canPractise, currentPhoto, inCharge, limited, orderBlock, orderClock, orderPrice, orderQuote, rackNumber, riskWarning, straightStackBonus, type Order } from './extraWork'
 import { chapter, operatingReserve, purchasePrice, seasonLength, statement, tabLimit, workShare, type Settlement } from './season'
+import { atControls } from './millStation'
 import { nextBreak, roster } from './summerCalendar'
 import type { BoardAction } from './autosave'
 import type { WorkingFlight } from './workingDay'
@@ -150,6 +152,42 @@ export function OrderReview({ day, choice }: { day: Day; choice: Order | 'releas
   </div>
 }
 
+export function MillOrders({ flight, warning, send, close }: {
+  flight: WorkingFlight; warning: string; send: Dispatch; close: () => void
+}) {
+  const [review, setReview] = useState(false)
+  const { day } = flight, { orders } = day.shift!
+  const kiln = rackNumber(orders) === 0
+  const block = orderBlock(flight, 'rack')
+  const risk = riskWarning(day)
+  const back = () => review ? setReview(false) : close()
+  const start = () => risk && !review ? setReview(true) : send({ crane: 'paid', acceptRisk: review })
+  return <KeyboardDialog className="menu-overlay valley-menu" label="Cole Timber" globalMenu
+    focusKey={review ? 'Review lumber order' : 'Crane controls'} confirmation={review} onClose={back}>
+    <section className="menu-surface mill-orders">
+      <div className="valley-menu-heading">
+        <div><div className="valley-menu-context">Cole Timber</div>
+          <h2>{review ? 'Take the order?' : 'Crane controls'}</h2></div>
+        <RackArt kiln={kiln} />
+      </div>
+      {review ? <p>{risk}</p> : block ?
+        <p>{block === 'Closed' ? 'Both racks are closed for today.' : block}</p> :
+        <p>Stack three bundles for {kiln ? 'Ruth’s kiln' : 'the Hydro walkway'}. Average 90 or better for a {money(straightStackBonus)} bonus.</p>}
+      {!block && <p>Order clock · {orderClock(orders)} left. Stepping away won’t pause it.</p>}
+      {warning && <p role="alert">{warning}</p>}
+      <div className="valley-menu-list">
+        {!block && <button data-slot="button" className="valley-play" data-initial-focus={!review || undefined}
+          onClick={start}><Package />Start rack<span>{money(orderPrice.rack)}</span></button>}
+        {!review && canPractise(flight) && <button data-slot="button" data-initial-focus={!!block || undefined}
+          onClick={() => send({ crane: 'practice', acceptRisk: false })}><Clock3 />Crane practice<span>Off the clock</span></button>}
+        <button data-slot="cancel" data-initial-focus={review || undefined} onClick={back}><ChevronLeft />
+          {review ? 'Go back' : 'Step away'}</button>
+      </div>
+      <DialogPad back={review ? 'Back' : 'Step away'} />
+    </section>
+  </KeyboardDialog>
+}
+
 export function ExtraOrders({ flight, send, showPrint, learning, showPractice, review }: {
   flight: WorkingFlight; send: Dispatch; showPrint: (print: Exposure) => void
   learning: boolean; showPractice: (learning: boolean) => void
@@ -223,7 +261,7 @@ export function ExtraOrders({ flight, send, showPrint, learning, showPractice, r
       <article data-pad-column>
         <h3><Package size={25} />Stack the lumber<b>{money(orderPrice.rack)} each</b></h3>
         <span className="valley-label">Leon · Cole Timber</span>
-        <p>{rack === 1 ? 'Ken needs planks for the Hydro walkway.' : 'Ruth needs the kiln loaded.'} Go to Mill yard and walk to the striped roller door on the east wall.</p>
+        <p>{rack === 1 ? 'Ken needs planks for the Hydro walkway.' : 'Ruth needs the kiln loaded.'} Enter Cole Timber through the south door at Mill yard. Follow the yellow arrows to the controls.</p>
         <div className="summer-racks" aria-label="Racks delivered">
           {['Ruth’s kiln', 'Hydro walkway'].map((name, i) => {
             const sale = racks.find((r, n) => (r.rack ?? n) === i)
@@ -235,10 +273,10 @@ export function ExtraOrders({ flight, send, showPrint, learning, showPractice, r
             </div>
           })}
         </div>
-        <p>Move with <b>WASD</b> or the <b>left stick</b>. Guide the diamond into the ring. When Leon spreads his arms, use <b>E</b> or <b>X / □</b> to lift or stack.</p>
+        <p>Press <b>E</b> or <b>X / □</b> at the desk. Use <b>WASD</b> or the <b>left stick</b> to guide the diamond into the ring. Press again to lift or stack.</p>
         <small>Leon works the latches. Average 90 or better for a {money(straightStackBonus)} bonus. The clock starts at the controls.</small>
         {active === 'rack' ? <b>{practice ? 'Practice' : call ? 'Paused' : 'In progress'} · Mill yard</b> :
-          rack === 2 ? <b>Racks closed for today</b> : take('rack', 'Go to the mill')}
+          rack === 2 ? <b>Racks closed for today</b> : take('rack', atControls(flight) ? 'Accept lumber job' : 'Go to the mill')}
       </article>
     </div>}
     {learning && <div className="summer-practice">

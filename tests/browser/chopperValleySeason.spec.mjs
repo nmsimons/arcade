@@ -8,7 +8,8 @@ import { checkBoard, acceptOffer, settle } from '../../src/games/chopperValley/d
 import { newSummer, workShare } from '../../src/games/chopperValley/season.ts'
 import { summerPlan } from '../../src/games/chopperValley/summerSchedule.ts'
 import { subjects, cameraDrop } from '../../src/games/chopperValley/aerial.ts'
-import { millDoor } from '../../src/games/chopperValley/lumber.ts'
+import { millDoor, operatorSpot } from '../../src/games/chopperValley/millStation.ts'
+import { sill } from '../../src/games/chopperValley/buildings/rooms.ts'
 import { stand } from '../../src/games/chopperValley/footwork.ts'
 
 function shift(number, setup, changes = {}) {
@@ -549,6 +550,158 @@ test('accept a paid brief over the lookout, aim straight down and save a print u
   await expect(button('View print · The watch room')).toBeInViewport({ ratio: 1 })
 })
 
+test('walk in from Mill yard, start at the levers and step away without losing the hanging bundle', async ({ page }) => {
+  const data = shift(1, (f, s) => {
+    s.board('open')
+    s.board({ order: 'rack', acceptRisk: true })
+    Object.assign(f.pilot, millDoor, { mode: 'walking', y: millDoor.y + 1.96, yaw: -Math.PI / 2, focus: 1 })
+    f.rooms.resume(f, 0)
+    stand(f.pilot)
+  })
+  const { hud, advance, read } = await load(page, data)
+  async function walk(key, ms) {
+    await page.keyboard.down(key)
+    await simulateFlight(page, ms)
+    await page.keyboard.up(key)
+    await advance(440)
+  }
+  await expect(page.getByText(/Cole Timber south door/)).toBeVisible()
+  await walk('w', 2700)
+  await expect(hud).toHaveAttribute('data-room', 'Saw line')
+  await expect(page.getByText(/yellow arrows/)).toBeVisible()
+  await walk('d', 3010)
+  await expect(page.getByText(/Operate crane/)).toBeVisible()
+  await expect(hud).toHaveAttribute('data-crane', '')
+  expect((await read()).state.day.shift.orders.ticks).toBe(0)
+  await page.keyboard.press('e')
+  await advance(1150)
+  await expect(hud).toHaveAttribute('data-crane', 'empty')
+  await expect(hud).toHaveAttribute('data-pilot-x', operatorSpot.x.toFixed(2))
+  await walk('a', 846)
+  await advance(735)
+  await page.keyboard.press('e')
+  await advance(1260)
+  await expect(hud).toHaveAttribute('data-crane', 'loaded')
+  await page.keyboard.press('q')
+  await advance(490)
+  await expect(hud).toHaveAttribute('data-crane', '')
+  await expect(hud).toHaveAttribute('data-room', 'Saw line')
+  await walk('a', 1200)
+  await expect(page.getByText(/yellow arrows/)).toBeVisible()
+  await walk('d', 1200)
+  await expect(page.getByText(/Resume crane/)).toBeVisible()
+  await page.keyboard.press('e')
+  await advance(570)
+  await expect(hud).toHaveAttribute('data-crane', 'loaded')
+  await expect(hud).toHaveAttribute('data-cash', '42000')
+})
+
+function atCrane(day, booked = false) {
+  return shift(day, (f, s) => {
+    s.board('open')
+    if (booked) s.board({ order: 'rack', acceptRisk: true })
+    Object.assign(f.pilot, operatorSpot, { mode: 'walking', z: millDoor.z + sill, focus: 1 })
+    f.rooms.resume(f, 0)
+    stand(f.pilot)
+  })
+}
+
+test('the mill console offers paid work and practice on site without booking on approach', async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 360 })
+  const { hud, advance, button, read } = await load(page, atCrane(1))
+  await page.keyboard.press('e')
+  await advance(180)
+  const dialog = page.getByRole('dialog', { name: 'Cole Timber' })
+  await expect(dialog).toBeVisible()
+  await expect(button(/Start rack/)).toBeFocused()
+  for (const action of [/Start rack/, /Crane practice/, 'Step away'])
+    await expect(button(action)).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('Escape')
+  await advance(250)
+  await expect(dialog).toBeHidden()
+  expect((await read()).state.day.shift.orders.active).toBeUndefined()
+  await page.keyboard.press('e')
+  await advance(180)
+  await page.keyboard.press('Enter')
+  await advance(780)
+  await expect(hud).toHaveAttribute('data-crane', 'empty')
+  expect((await read()).state.day.shift.orders.active).toBe('rack')
+})
+
+test('a pilot at the levers can decline the risk to a customer and practise with a controller', async ({ page }) => {
+  await installFlightPad(page)
+  await page.setViewportSize({ width: 568, height: 320 })
+  const { hud, advance, button, read } = await load(page, atCrane(3))
+  const press = index => tap(page, index)
+  await press(2)
+  await expect(button(/Start rack/)).toBeFocused()
+  await expect(button('Step away')).toBeInViewport({ ratio: 1 })
+  await press(0)
+  await expect(page.getByRole('alertdialog')).toContainText('Sylvie')
+  await expect(button('Go back')).toBeFocused()
+  await press(1)
+  await press(13)
+  await expect(button(/Crane practice/)).toBeFocused()
+  await press(0)
+  await advance(610)
+  await expect(hud).toHaveAttribute('data-crane', 'empty')
+  // A connected controller must not limit keyboard speed to a walking pace.
+  await page.keyboard.down('a')
+  await simulateFlight(page, 846)
+  await page.keyboard.up('a')
+  await advance(1200)
+  await press(2)
+  await advance(1270)
+  await expect(hud).toHaveAttribute('data-crane', 'loaded')
+  await press(1)
+  await advance(450)
+  const book = (await read()).state.day.shift.orders
+  expect(book.practice).toBe('rack')
+  expect(book.ticks).toBe(0)
+  expect(book.mill.operating).toBe(false)
+})
+
+test('free flight connects the Mill yard helipad to the practice controls on foot', async ({ page }) => {
+  await installFlightClock(page)
+  await installFlightPad(page)
+  await page.goto('/chopper-valley/blackwood?start=mill-yard')
+  const hud = page.locator('canvas[data-pilot]')
+  await expect(hud).toHaveAttribute('data-pilot', 'seated', { timeout: 15000 })
+  await pauseFlight(page)
+  await advanceFlight(page, 1750)
+  await tap(page, 3)
+  await advanceFlight(page, 3400)
+  await expect(hud).toHaveAttribute('data-pilot', 'walking')
+
+  // Aim each stick movement from the actual camera bearing. Let go at
+  // each corner so the follow camera can turn before the next leg.
+  async function walkTo(x, y, run = false) {
+    const { pilotX, pilotY, rotation } = await hud.evaluate(c => ({ ...c.dataset }))
+    const angle = Math.atan2(y - pilotY, x - pilotX) + Number(rotation)
+    const pressure = run ? .8 : .51
+    await page.evaluate(axes => { window.testPad.axes = axes },
+      [pressure * Math.cos(angle), pressure * Math.sin(angle), 0, 0])
+    await simulateFlight(page, Math.round(1000 * Math.hypot(x - pilotX, y - pilotY) / (run ? 6.55 : 1.64)))
+    await page.evaluate(() => window.testPad.axes.fill(0))
+    await advanceFlight(page, 660)
+  }
+  await walkTo(8, -70) // around the tail
+  await walkTo(3, -61.6, true) // past the pallet stacks
+  await walkTo(millDoor.x, millDoor.y + 1.8, true)
+  await walkTo(millDoor.x, operatorSpot.y + .2)
+  await expect(hud).toHaveAttribute('data-room', 'Saw line')
+  await expect(hud).toHaveAttribute('data-crane', '')
+  await walkTo(operatorSpot.x, operatorSpot.y)
+  await expect(page.getByText(/Practise crane/)).toBeVisible()
+  await tap(page, 2)
+  await advanceFlight(page, 680)
+  await expect(hud).toHaveAttribute('data-crane', 'empty')
+  await tap(page, 1)
+  await advanceFlight(page, 500)
+  await expect(page.getByText(/Resume crane/)).toBeVisible()
+  expect(await page.evaluate(key => localStorage.getItem(key), saveKey)).toBeNull()
+})
+
 test('Leon locks on from the apron and the controller can pause with the lumber in the air', async ({ page }) => {
   await page.setViewportSize({ width: 640, height: 360 })
   await page.addInitScript(() => {
@@ -556,14 +709,7 @@ test('Leon locks on from the apron and the controller can pause with the lumber 
       buttons: Array.from({ length: 17 }, () => ({ value: 0, pressed: false })) }
     Object.defineProperty(navigator, 'getGamepads', { value: () => [window.pad] })
   })
-  const data = shift(3, (f, s) => {
-    s.board('open')
-    s.board({ order: 'rack', acceptRisk: true })
-    Object.assign(f.pilot, { mode: 'walking', x: millDoor.x, y: millDoor.y, z: 0, focus: 1 })
-    f.rooms.resume(f, 0)
-    stand(f.pilot)
-  })
-  const { hud, advance } = await load(page, data)
+  const { hud, advance } = await load(page, atCrane(3, true))
   async function stick(x, ms, button = -1) {
     await page.evaluate(([x, button]) => {
       window.pad.axes[0] = x

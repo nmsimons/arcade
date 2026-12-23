@@ -1,10 +1,10 @@
 import { activeCall, balance, offDuty, wakeTime } from './daybook.ts'
-import { atMill, currentPhoto, inCharge, orderClock, serviceDue } from './extraWork.ts'
+import { currentPhoto, inCharge, orderClock, serviceDue } from './extraWork.ts'
 import { mechanic, serviceHint } from './maintenance.ts'
-import { millDoor } from './lumber.ts'
+import { atControls, controls, inMill, millDoor } from './millStation.ts'
 import { roadManifest } from './dispatchHelp.ts'
 import { collection } from './consignments.ts'
-import { neighbours } from './district.ts'
+import { neighbours, riverside } from './district.ts'
 import type { WorkingFlight } from './workingDay.ts'
 import type { Goal } from './goals.ts'
 import { order } from './jobs.ts'
@@ -44,7 +44,9 @@ export function shiftMark(f: WorkingFlight, extra = false): Guide | undefined {
     return { ...stop, label: stop.name, pad: stop.name, radius: 14 }
   }
   if (orders.active && (extra || !inCharge(f))) {
-    if (orders.active === 'rack') return { ...millDoor, label: 'Roller door', pad: 'Mill yard', radius: 1.6 }
+    if (orders.active === 'rack') return inMill(f)
+      ? { ...controls, label: 'Crane controls', pad: 'Mill yard' }
+      : { ...millDoor, label: 'Mill entrance', pad: 'Mill yard', door: riverside.sawmill.lot }
     const photo = currentPhoto(orders)!
     if (!extra && pilot.mode !== 'seated') return { x: f.x, y: f.y, z: f.z, pad: photo.site, label: 'Heli' }
     return { ...photo, label: photo.name, pad: photo.site, flyover: true, radius: 16 }
@@ -71,8 +73,12 @@ export function shiftHint(f: WorkingFlight, pad: boolean, extra = false) {
     return 'Road duty · Park at ' + stop.name + ' · ' + stop.load
   }
   if (orders.active) {
-    if (orders.active === 'rack') return atMill(f) ? action + '  Operate crane' : 'Mill yard · Walk to the striped roller door' +
-      (orders.started && !orders.practice ? ' · ' + orderClock(orders) : '')
+    if (orders.active === 'rack') {
+      const hint = atControls(f) ? action + (orders.started ? '  Resume crane' : '  Operate crane') :
+        inMill(f) ? orders.started ? 'Follow yellow arrows to resume' : 'Follow the yellow arrows to the crane controls' :
+          'Mill yard · Cole Timber south door'
+      return hint + (orders.started && !orders.practice ? ' · ' + orderClock(orders) : '')
+    }
     const target = currentPhoto(orders)!
     return 'Photo · ' + target.name + ' · ' + target.height + ' m above' +
       (f.pilot.mode === 'seated' && !f.grounded ? ' · ' + (pad ? 'A / ×' : 'Space') + ' for camera' : '') +

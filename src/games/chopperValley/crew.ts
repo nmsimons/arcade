@@ -1,4 +1,6 @@
 import { partnerPose } from './rescueRope.ts'
+import { millFor, signalling } from './millStation.ts'
+import { sawyer } from './millScene.ts'
 import { drawDog } from './dogs.ts'
 import { surprise } from './pepperCompany.ts'
 import { restingPose } from './carryPose.ts'
@@ -908,11 +910,13 @@ export function activity(m: Mesh, f: Flight, wind: number, view?: View, roomsOnl
     }
     if (view) m.pixelsPerMetre = density * localScale(view, x, y, z)
     const start = m instanceof LiveMesh ? m.length : 0
+    const lift = signalling(j) && millFor(f)
     worker(
       m,
       f,
       [x, y, z, yaw, jacket],
       index,
+      lift && lift.operating ? sawyer(lift, f.time) :
       rest?.id === person.profile.id && person.injury ? restingPose(person.injury, f.time - rest.resting!) :
       (f.day && partnerPose(m,person)) || surprise(f.pepper, person, workingPose(person, f.time,
         f.conversation?.id === person.profile.id ? f.conversation : undefined)),

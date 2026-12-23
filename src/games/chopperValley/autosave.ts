@@ -11,6 +11,8 @@ import { checkIn, escortInside } from './admission.ts'
 import { bays, clinicCover, porch } from './valley.ts'
 import { clinicFront, forecourt, gardenGate, hospitalGarden, riverside } from './district.ts'
 import { worldPoint } from './buildings/axes.ts'
+import { apronX, sawStop } from './lumber.ts'
+import { atControls } from './millStation.ts'
 import { stand } from './footwork.ts'
 import { order, selectJob, waitHere, firstBooking, jobSites, jobs } from './jobs.ts'
 import { preview, story } from './story/book.ts'
@@ -21,7 +23,7 @@ import { takeSeat } from './chairs.ts'
 import { routine } from './residents.ts'
 import { engine, tankLitres } from './engine.ts'
 import { activeCall, checkBoard, flightRecord, pending, updateRadio, type Booking, type Morning } from './daybook.ts'
-import { closeBooking, followExtra, inCharge, limited, onHold, practise, retireOrder, startOrder, type Order, type Practice } from './extraWork.ts'
+import { closeBooking, followExtra, inCharge, limited, onHold, practise, retireOrder, startAtMill, startOrder, type Order, type Practice } from './extraWork.ts'
 import { seasonLength, settleSummer, type Settlement } from './season.ts'
 import { validShift, validSummerPlan } from './summerSave.ts'
 import { helpAction, type HelpAction } from './dispatchHelp.ts'
@@ -40,6 +42,9 @@ function stop({lot,...point}:Point){
 }
 function place({address,...point}:ReturnType<typeof stop>):Point{
   const lot=address && lots.find(l=>l.x===address[0] && l.y===address[1])
+  // The former feed-roller stop is inside the new north rack.
+  if (lot === riverside.sawmill.lot && Math.hypot(point.x - (lot.x + 2.6), point.y - (lot.y - 2.56)) < .01)
+    Object.assign(point, worldPoint(lot, sawStop.x, sawStop.y))
   return {...point,lot}
 }
 
@@ -439,10 +444,18 @@ function restore(state: ReturnType<typeof snapshot> & { daisy?: Flight['pepper']
   f.rooms = cottageRooms()
   f.rooms.resume?.(f, level)
   recoverFooting(f, true)
+  const lift = f.day.shift?.orders.mill
+  if (lift) {
+    // A saved operator at the old outdoor shutter can walk inside and
+    // resume with the same suspended load, placements and clock.
+    if (lift.operating && !atControls(f)) lift.operating = false
+    if (Math.abs(lift.helperX) <= .58) lift.helperX += apronX
+  }
   return f
 }
 
 export type BoardAction = 'open' | 'report' | 'sunset' | 'release' | 'follow-extra' | number | HelpAction |
+  { crane: 'practice' | 'paid'; acceptRisk: boolean } |
   { order: Order; acceptRisk: boolean } | { practice: Practice } | { decline: number }
 type Tick = { input: Controls; wind: number; repeat?: number } | { board: BoardAction }
 
@@ -464,6 +477,7 @@ function applyBoardAction(f: WorkingFlight, action: BoardAction) {
     day.dusk = time
   } else if (action === 'release') return retireOrder(day)
   else if (action === 'follow-extra') return followExtra(f)
+  else if ('crane' in action) return startAtMill(f, action.crane === 'practice', action.acceptRisk)
   else if ('practice' in action) return practise(f, action.practice)
   else if ('order' in action) return startOrder(f, action.order, action.acceptRisk)
   else if ('decline' in action) {
@@ -835,6 +849,7 @@ export function workingSession(store?: Store, opening = firstMorning) {
       const mode = f.pilot.mode
       const part = f.day.shift?.service?.stage
       const stack = f.day.shift?.orders.mill?.placed
+      const operating = f.day.shift?.orders.mill?.operating
       const exposures = f.day.shift?.orders.prints.length
       stepDay(f, input, wind)
       if (f.crash) {
@@ -847,6 +862,7 @@ export function workingSession(store?: Store, opening = firstMorning) {
         input.releaseCargo ||
         part !== f.day.shift?.service?.stage ||
         stack !== f.day.shift?.orders.mill?.placed ||
+        operating !== f.day.shift?.orders.mill?.operating ||
         exposures !== f.day.shift?.orders.prints.length ||
         radio !== f.day.transmission ||
         memories !== f.memories ||

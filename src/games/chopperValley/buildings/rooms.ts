@@ -4,6 +4,7 @@ import { buildings, bays, door, palette } from './inventory.ts'
 import { bayCentres, buildingMesh } from './models.ts'
 import { stairCount, type Floor, type Portal, type Room, type Rect } from './interiors.ts'
 import { furnish } from './furniture.ts'
+import { sortingFloor } from './millFixtures.ts'
 
 // Wrap the wall end past the 18 mm skirting and cap. Flush inner faces
 // let the plaster sparkle through the timber when the camera moves.
@@ -280,6 +281,7 @@ export function interiorMesh(f: Floor, cut = true, showAbove = true, heads?: Map
     if (f.level === f.floors - 1) landingRail(m, step)
     if (showAbove && f.level < f.floors - 1) flight(m, step, f.height, false)
   }
+  if (f.id === 'sawmill' && f.veranda) sortingFloor(m)
   for (const p of f.props) {
     const start = m.data.length
     furnish(m, p.item, p.x, p.y, p.turn, p.cloth)

@@ -1,4 +1,5 @@
 import { caseStop } from './dispatchBay.ts'
+import { sawStop } from './lumber.ts'
 import { dock, receiving } from './blackwood.ts'
 import type { VehicleId } from './motorPool.ts'
 import { mainStreet as town, riverside as river, neighbours } from './district.ts'
@@ -130,7 +131,7 @@ export const people = [
   person('bo','Bo Ward',river.bunkhouse,'Aircraft mechanic',river.hangar,'crew',0xffc82b,
     ()=>shift(river.hangar,[2,1.55,south,'Overhauling the fuel pump','repair',73],[2.87,-1.61,north,'Checking the spares','list']),'service','dispatchBoat'),
   person('leon','Leon Cole',neighbours.cole,'Sawyer',river.sawmill,'crew',0xda4b1f,
-    ()=>shift(river.sawmill,[2.6,-2.56,north,'Setting the feed rollers','repair',84],[7.17,2.07,east,'Checking the blade sizes','list']),'mill'),
+    ()=>shift(river.sawmill,[sawStop.x,sawStop.y,north,'Setting the feed rollers','repair',84],[7.17,2.07,east,'Checking the blade sizes','list']),'mill'),
   person('ruth','Ruth Cole',neighbours.cole,'Kiln operator',river.kiln,'crew',0xe3ae30,
     ()=>shift(river.kiln,[2.65,3.4,east,'Testing the moisture','work',49],[-2.6,-.63,west,'Grading dry boards','list']),'mill'),
   person('sal','Sal Bell',river.cottage,'Doctor',river.surgery,'medic',0x3db4af,

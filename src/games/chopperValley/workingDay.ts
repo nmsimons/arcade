@@ -18,7 +18,8 @@ import { activeCall, dayClear, focusJob, fuelBill, money, notify, offDuty, openD
 import { eveningBreak, minimumDay, newSummer, settleSummer, summerDusk, type Settlement } from './season.ts'
 import { summerPlan } from './summerSchedule.ts'
 import { roster } from './summerCalendar.ts'
-import { atMill, inCharge, onHold, orderBook, serviceDue, stepOrder } from './extraWork.ts'
+import { inCharge, onHold, orderBook, serviceDue, stepOrder } from './extraWork.ts'
+import { atControls } from './millStation.ts'
 import { handToBo, stageParts, stepService } from './maintenance.ts'
 import { reconcileFuel, stepManifest } from './dispatchHelp.ts'
 import { checkFlying } from './flyingRules.ts'
@@ -219,7 +220,7 @@ export function stepDay(f: WorkingFlight, input: Controls, ambient: number) {
   const night = wakingAtNight(day, f.time)
   const handoff = !!(input.action || input.interact) && !!handToBo(f)
   const operating = book?.mill?.operating ||
-    (book?.active === 'rack' && !activeCall(day) && (input.action || input.interact) && atMill(f))
+    (book?.active === 'rack' && !activeCall(day) && !inCharge(f) && (input.action || input.interact) && atControls(f))
   if (f.time < wakeTime || night || handoff || operating) step(f, { lever: 0, forward: 0, right: 0, pedal: 0 }, wind)
   else {
     if (input.releaseCargo) releaseTether(f)

@@ -1,98 +1,11 @@
-import { floorPlan } from './buildings/interiors.ts'
-import { interiorMesh } from './buildings/rooms.ts'
-import { traveller, type BoardingPose } from './crew.ts'
-import { riverside } from './district.ts'
-import type { Flight } from './flight.ts'
+import { at } from './buildings/axes.ts'
+import { cream, hazard, iron, mint, paint, rail, shade, steel, stripes, yellow } from './buildings/millFixtures.ts'
+import type { BoardingPose } from './crew.ts'
 import { ease, patrol } from './gait.ts'
-import { beginActors, Mesh, type LiveMesh } from './geometry.ts'
-import type { View } from './view.ts'
-import { band, feederX, landing, latchTime, rackX, rackY, rigged, safetyLine, stacks, stackStep, type Mill } from './lumber.ts'
-import { pilotId } from './pilot.ts'
+import { Mesh } from './geometry.ts'
+import { band, craneDesk, feederX, landing, latchTime, leverTip, openMill, rackX, rackY, rigged, runwayX, stacks, stackStep, type Mill } from './lumber.ts'
 
-const steel = 0x34464a, iron = 0x233035, rail = 0x90a5a1, cream = 0xffedc5
-const yellow = 0xffb528, shade = 0xbb6719, teal = 0x146f71, mint = 0x73ffc0
-const paint = (bay: number) => bay < 0 ? 0x328ec1 : 0xe85822
-const stripes = (bay: number) => bay < 0 ? 0x73ddff : 0xff9d56
-const { x: cx, y: cy, lot } = riverside.sawmill
 const sides = [-1, 1]
-
-function hazard(m: Mesh, left: number, y: number, z: number, count: number) {
-  m.sheet(left, y, z, count * .36 + .13, .18, iron)
-  for (let i = 0; i < count; i++) {
-    const x = left + i * .36
-    m.quad([x, y, z + .006], [x + .17, y, z + .006], [x + .33, y + .18, z + .006], [x + .16, y + .18, z + .006], yellow)
-  }
-}
-
-// Roll the short feed table and two sets of bearers onto the gangway
-// of the same room the pilot can walk through when the crane is idle.
-function workingFloor() {
-  const m = interiorMesh(floorPlan('sawmill', 0, lot.envelope))
-  m.material = 8
-  m.sheet(-80, -80, -.21, 160, 160, 0x142727)
-  // Roller table with a chain drive and one open end.
-  m.box(-7.94, -.54, .04, 5.53, 1.08, .18, iron)
-  for (const side of sides) {
-    m.box(-7.97, side * .68 - .07, .015, 5.64, .14, .34, teal)
-    m.sheet(-7.97, side * .68 - .03, .36, 5.64, .06, rail)
-    for (const x of [-7.89, -6.47, -2.42]) m.box(x, side * .74 - .06, 0, .13, .12, .41, yellow)
-  }
-  for (let i = 0; i < 19; i++) {
-    const x = -7.79 + i * .293
-    m.tube([x, -.63, .253], [x, .63, .253], .107, i % 2 ? rail : 0xb6c5bb)
-  }
-  for (const side of sides) {
-    const x = rackX, y = rackY * side
-    m.sheet(x - 2.04, y - .847, .012, 4.08, 1.694, paint(side))
-    m.sheet(x - 1.93, y - .756, .022, 3.86, 1.512, 0x596661)
-    for (const i of sides) {
-      m.box(x + 1.29 * i - .098, y - .74, .025, .196, 1.48, .125, 0x75452b)
-      for (const j of sides) {
-        const u = x + 1.82 * i
-        m.box(u - .072, y + .69 * j - .074, .02, .144, .148, .38, iron)
-        m.sheet(u - .075, y + .69 * j - .075, .404, .15, .15, stripes(side))
-      }
-    }
-    // The white bars also identify the bay without relying on colour.
-    for (let i = 0; i < (side < 0 ? 1 : 2); i++) m.sheet(x - (side < 0 ? .07 : .23) + i * .32, y - .43, .033, .15, .86, cream)
-    for (const i of sides) {
-      const u = x + i * .86
-      for (const j of sides)
-        m.quad([u, y, .032], [u + .35 * i, y + j * .35, .032], [u + .21 * i, y + j * .35, .032], [u - .14 * i, y, .032], cream)
-    }
-  }
-  // Leon controls the latches from the apron below the safety stripe.
-  for (const s of sides) {
-    for (let j = 0; j < 8; j++) m.sheet(1.03 * s - .032, -1.72 + j * .75, .012, .064, .39, 0xf3db92)
-    const x = 7.57 * s
-    for (const y of [-5.3, 5.83]) {
-      m.box(x - .19, y - .18, .015, .38, .36, .21, iron)
-      m.box(x - .104, y - .12, .18, .208, .24, 4.07, steel)
-      for (let i = 0; i < 3; i++) m.box(x - .11, y - .129, .4 + i * .31, .22, .258, .16, yellow)
-      m.box(x - .18, y - .14, 4.16, .36, .28, .34, shade)
-    }
-    m.box(x - .14, -5.59, 4.2, .28, 11.7, .17, steel)
-    m.box(x - .045, -5.59, 4.37, .09, 11.7, .086, rail)
-  }
-  hazard(m, -1, 3.82, .014, 5)
-  m.sheet(-.97, safetyLine - .61, .012, 1.89, 1.37, teal)
-  m.sheet(-.88, safetyLine - .52, .018, 1.71, 1.19, 0x769a88)
-  // Operator's console, switch guard, levers and emergency stop.
-  m.box(4.74, 4.9, 0, 1.46, .68, 1, steel)
-  m.box(4.67, 4.86, 1, 1.6, .79, .12, yellow)
-  m.box(4.81, 4.88, 1.12, 1.27, .7, .03, iron)
-  for (const x of [5.19, 5.74]) {
-    m.tube([x, 5.39, 1.12], [x, 5.33, 1.32], .023, rail)
-    m.cone(x, 5.33, 1.28, .057, .065, .106, steel)
-    m.sheet(x - .15, 4.98, 1.16, .3, .15, 0x82c7a8)
-  }
-  m.cone(6.11, 5.13, 1.14, .11, .12, .12, 0xf24820)
-  hazard(m, 2.13, 3.82, .014, 11)
-  const placed = new Mesh()
-  placed.transform = ([x, y, z]) => [cx + x, cy + y, z]
-  placed.stamp(m)
-  return new Float32Array(placed.data)
-}
 
 // Three courses of sawn boards on two stickers. The dark seams are
 // real gaps, so the boards read from the end as well as from overhead.
@@ -127,11 +40,11 @@ function hoist(m: Mesh, lift: Mill) {
   const lock = lift.stage === 'rig' ? travel : lift.stage === 'strap' ? 1 - travel : Number(rigged(lift))
   const lit = lock === 1 || (landing(lift).ready && (lift.stage === 'empty' || lift.stage === 'loaded'))
   // A travelling bridge and a second carriage along its flange.
-  m.box(-7.57, y - .091, 4.59, 15.14, .182, .18, shade)
-  m.box(-7.57, y - .15, 4.76, 15.14, .3, .071, yellow)
+  m.box(-runwayX, y - .091, 4.59, 2 * runwayX, .182, .18, shade)
+  m.box(-runwayX, y - .15, 4.76, 2 * runwayX, .3, .071, yellow)
   for (const i of sides) {
-    m.box(i * 7.57 - .26, y - .61, 4.45, .52, 1.22, .22, shade)
-    hazard(m, i * 7.57 - .25, y - .11, 4.68, 1)
+    m.box(i * runwayX - .26, y - .61, 4.45, .52, 1.22, .22, shade)
+    hazard(m, i * runwayX - .25, y - .11, 4.68, 1)
     m.box(x + .42 * i - .075, y - .354, 4.31, .15, .708, .67, steel)
     m.tube([x + .215 * i, y, 4.38], [u + .097 * i, v, z + .59], .028, iron, 5)
     m.tube([u, v, z + .61], [u + i * 1.12, v, z + .09], .028, steel, 5)
@@ -153,7 +66,7 @@ function hoist(m: Mesh, lift: Mill) {
   m.cone(u, v, z + .18, .13, .095, .11, lit ? mint : yellow)
 }
 
-function sawyer(lift: Mill, time: number): BoardingPose {
+export function sawyer(lift: Mill, time: number): BoardingPose {
   if (lift.moving) {
     // patrol's running stride is one metre. Advancing by distance keeps
     // the boots planted if the operator stops and resumes mid-lift.
@@ -194,16 +107,15 @@ function sawyer(lift: Mill, time: number): BoardingPose {
   return { duck: 0, reach: 0 }
 }
 
-let floor: Float32Array | undefined
+// The stock and tackle stay in the room when the pilot releases the
+// controls. The floor, its fixtures, actors and shadows use the regular
+// building renderer, including the view through an open door.
+const idle = openMill(0)
 let packets: Mesh[] | undefined
-export function drawSortingFloor(m: LiveMesh, f: Flight, lift: Mill, view: View, pixelRatio: number) {
-  beginActors(m, view, pixelRatio)
-  const initial = m.transform, material = m.material
-  m.appendWorld(floor ??= workingFloor())
+export function drawCrane(m: Mesh, lift: Mill = idle, reserved = false) {
   packets ??= [parcel(-1), parcel(1)]
   function pack(x: number, y: number, z: number, side: number) {
-    m.transform = ([u, v, a]) => [cx + x + u, cy + y + v, z + a]
-    m.stamp(packets![side < 0 ? 0 : 1])
+    at(m, x, y, z, 0, () => m.stamp(packets![side < 0 ? 0 : 1]))
   }
   for (const side of sides) for (let j = 0; j < stacks(lift, side); j++)
     pack(rackX, side * rackY, .15 + j * stackStep, side)
@@ -212,18 +124,17 @@ export function drawSortingFloor(m: LiveMesh, f: Flight, lift: Mill, view: View,
     const feed = lift.stage === 'raise' ? ease(Math.min(1, lift.elapsed / .29)) : 1
     pack(feederX - 2 * (1 - feed), 0, .36, band(lift))
   }
-  m.transform = ([x, y, z]) => [cx + x, cy + y, z]
+  const material = m.material
   m.material = 8
   hoist(m, lift)
-  m.transform = p => p
-  const leon = f.staff.find(a => a.profile.id === 'leon')
-  traveller(m, f, [cx + lift.helperX, cy + lift.helperY, 0], lift.helperYaw, 0, sawyer(lift, f.time), leon)
-  traveller(m, f, [cx + 5.47, cy + 5.84, 0], -Math.PI / 2, pilotId, {
-    duck: .088, reach: .19,
-    hand: side => [.47 - .028 * lift.vy, side * .28 + .031 * lift.vx, 1.31],
+  at(m, craneDesk.x, craneDesk.y, 0, 0, () => {
+    for (const side of sides) {
+      const { x, y, z } = leverTip(lift, side)
+      m.tube([side * .28, .145, 1.16], [x, y, z], .025, rail)
+      m.cone(x, y, z - .05, .057, .065, .106, yellow)
+    }
   })
-  m.transform = initial
+  m.material = 31.98
+  m.sheet(craneDesk.x - .45, craneDesk.y - .345, 1.163, .9, .048, lift.operating ? mint : reserved ? yellow : steel)
   m.material = material
-  m.aircraftStart = m.aircraftShell = m.shadowLength = m.solidLength = m.length
-  return m.buffer.subarray(0, m.length)
 }

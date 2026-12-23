@@ -102,7 +102,17 @@ export function mapFrame(w: number, h: number) {
   return { scale, left: (w - level.width * scale) / 2, top: (h - level.height * scale) / 2 + 10 }
 }
 
-export function drawMap(c: Context, s: Operation, pin: Vector2 | null, close: string) {
+export function drawMap(
+  c: Context,
+  s: Operation,
+  pin: Vector2 | null,
+  controls: {
+    cursor?: Vector2
+    action: string
+    button: string
+    select?: string
+  },
+) {
   const { width: w, height: h } = c.canvas
   const { left, top, scale } = mapFrame(w, h)
   const { target, title, detail } = order(s)
@@ -287,6 +297,25 @@ export function drawMap(c: Context, s: Operation, pin: Vector2 | null, close: st
     c.arc(px(pin.x), py(pin.y), 6, 0, Math.PI * 2)
     c.stroke()
   }
+  if (controls.cursor) {
+    c.save()
+    c.translate(px(controls.cursor.x), py(controls.cursor.y))
+    c.beginPath()
+    for (let i = 0; i < 4; i++) {
+      c.moveTo(9, -5)
+      c.lineTo(9, 5)
+      c.moveTo(9, 0)
+      c.lineTo(16, 0)
+      c.rotate(Math.PI / 2)
+    }
+    c.lineWidth = 4
+    c.strokeStyle = ink
+    c.stroke()
+    c.lineWidth = 2
+    c.strokeStyle = paper
+    c.stroke()
+    c.restore()
+  }
   const narrow = w < 680
   c.textAlign = 'left'
   c.font = 'bold 12px ui-monospace,monospace'
@@ -323,7 +352,12 @@ export function drawMap(c: Context, s: Operation, pin: Vector2 | null, close: st
   c.fillStyle = paper
   c.font = '12px sans-serif'
   c.fillText(
-    close + '  Resume     /     Click to pin' + (narrow ? '' : '     /     A  Armor     W  Weapons     +  Repairs'),
+    (controls.select ? 'LS Move   /   ' + controls.select + ' Pin or clear' : 'Click to pin') +
+      '   /   ' +
+      controls.button +
+      ' ' +
+      controls.action +
+      (narrow ? '' : '     /     A  Armor     W  Weapons     +  Repairs'),
     w / 2,
     h - 9,
     w - 12,

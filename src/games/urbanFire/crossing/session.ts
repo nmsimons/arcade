@@ -7,8 +7,8 @@ import { directory, inspect, type Entry } from './directory'
 import { guideView, markParcel } from './guide'
 import { camera } from './camera'
 import { createControllerReader } from '../../hardVacuum/controllerInput'
-import { controllerButtonLabel } from '../../hardVacuum/controllerLayouts'
-import { controllerDialog, controlDialog, scrollDialog } from '../../hardVacuum/controllerUi'
+import { clamp } from '../navigation'
+import { controllerDialog, controlDialog, dialogControllers } from '../../hardVacuum/controllerUi'
 import type { ArmorSoundSystem } from '../sound'
 import { createVehicleVisuals, stepVehicleVisuals, vehiclePose } from '../appearance'
 import { createRegion, level, type StreetLayout } from './region'
@@ -33,6 +33,8 @@ export type Mode =
   | 'dead'
   | 'complete'
 export type Screen = {
+  device?: string
+  returnTo?: 'guide' | 'map'
   mode: Mode
   guide?: { entries: Entry[]; selected: Entry; previous: Mode }
   objective: ReturnType<typeof order>
@@ -101,6 +103,10 @@ export function mountCrossing(
       temporary = true
     }
   }
+  let device: string | undefined
+  let returnTo: Screen['returnTo']
+  let mapReturn: 'paused' | 'playing' = 'playing'
+  let cursor: Vector2 | undefined
   let guide: Screen['guide']
   function select(entry: Entry) {
     if (!guide) return
@@ -111,6 +117,8 @@ export function mountCrossing(
   function updateMenu() {
     if (!test) syncGarageHints(s)
     report({
+      device,
+      returnTo,
       garageHints: s.garageHints,
       mode,
       guide,
@@ -152,11 +160,16 @@ export function mountCrossing(
       }
       action = 'playing'
     }
+    if (action === 'map' && mode !== 'guide') {
+      mapReturn = mode === 'paused' ? 'paused' : 'playing'
+      cursor = undefined
+    }
     if (action === 'guide') {
       const entries = directory(s)
-      const focus = mode === 'map' ? (pin ?? s.jeep.pos) : mode === 'paused' ? s.jeep.pos : null
+      const focus = mode === 'map' ? (cursor ?? pin ?? s.jeep.pos) : mode === 'paused' ? s.jeep.pos : null
       guide = { entries, selected: focus ? inspect(entries, focus) : entries[0], previous: mode }
     } else guide = undefined
+    returnTo = (mode === 'guide' || mode === 'map') && (action === 'paused' || action === 'briefing') ? mode : undefined
     mode = action
     keys.clear()
     tap = false
@@ -222,8 +235,12 @@ export function mountCrossing(
     }
     if (mode !== 'map') return
     const { left, top, scale } = mapFrame(overlay.width, overlay.height)
-    const x = Math.round((e.offsetX - left) / scale),
-      y = Math.round((e.offsetY - top) / scale)
+    cursor = undefined
+    togglePin({ x: (e.offsetX - left) / scale, y: (e.offsetY - top) / scale }, scale)
+  }
+  function togglePin(point: Vector2, scale: number) {
+    const x = Math.round(point.x),
+      y = Math.round(point.y)
     pin =
       x >= 0 &&
       y >= 0 &&
@@ -257,8 +274,8 @@ export function mountCrossing(
         keys.add(k)
         if (k === ' ') tap = true
       }
-    } else if ((mode === 'map' && ['m', 'escape', 'enter'].includes(k)) || (mode === 'paused' && k === 'p'))
-      command('playing')
+    } else if (mode === 'map' && ['m', 'escape', 'enter'].includes(k)) command(mapReturn)
+    else if (mode === 'paused' && k === 'p') command('playing')
     else return
     e.preventDefault()
   }
@@ -307,7 +324,19 @@ export function mountCrossing(
     } catch {
       /* Keyboard stays available. */
     }
-    const pad = controller.sample(pads, mode === 'playing' ? 'flight' : 'menu:crossing:' + mode, now, focused)
+    const pad = controller.sample(
+      pads,
+      mode === 'playing' ? 'flight' : 'menu:crossing:' + mode,
+      now,
+      focused,
+      'spatial',
+    )
+    if (device !== controller.device) {
+      device = controller.device
+      cursor = undefined
+      dirty = true
+      updateMenu()
+    }
     const pressed = (i: number) => pad.pressed.includes(i)
     if (mode === 'finale' && finale) {
       if (focused) {
@@ -343,15 +372,30 @@ export function mountCrossing(
       }
     } else if (mode === 'map') {
       if (pressed(buttons.mapOverview)) command('guide')
-      else if (pressed(buttons.map) || pressed(buttons.back) || pressed(buttons.pause)) command('playing')
-    } else if (pad.connected) {
+      else if (pressed(buttons.map) || pressed(buttons.back)) command(mapReturn)
+      else if (pressed(buttons.pause)) command('paused')
+      else if (focused && pad.connected) {
+        const dx = Number(pad.held.includes(15)) - Number(pad.held.includes(14)) || pad.direction.x
+        const dy = Number(pad.held.includes(13)) - Number(pad.held.includes(12)) || pad.direction.y
+        const { scale } = mapFrame(overlay.width, overlay.height)
+        const point = cursor ?? pin ?? s.jeep.pos
+        if (dx || dy) {
+          const distance = (Math.min(overlay.width, overlay.height) * delta * 0.52) / scale
+          cursor = {
+            x: clamp(point.x + dx * distance, 0, level.width),
+            y: clamp(point.y + dy * distance, 0, level.height),
+          }
+          dirty = true
+        }
+        if (pressed(buttons.confirm)) togglePin(cursor ?? point, scale)
+      }
+    } else if (focused && pad.connected) {
       const dialog = controllerDialog(root)
       if (dialog) {
         if (mode === 'paused' && pressed(buttons.pause)) command('playing')
-        else if (pressed(buttons.back)) controlDialog(dialog, 'back')
-        else if (pressed(buttons.confirm)) controlDialog(dialog, 'confirm')
-        else if (pad.navigation) controlDialog(dialog, pad.navigation)
-        scrollDialog(dialog, pad.scroll * 450 * delta)
+        else if (mode === 'paused' && pressed(buttons.map)) command('map')
+        else if (mode === 'guide' && pressed(buttons.pause)) controlDialog(dialog, 'back')
+        else dialogControllers.get(dialog)?.(pad, now)
       }
     }
     if (dpr !== (window.devicePixelRatio || 1)) resize()
@@ -359,7 +403,8 @@ export function mountCrossing(
     else if (resolution === 'Auto' && !adaptive.reduced && adaptive.observe(now)) resizeTerrain()
     if (dirty && landscape) {
       const { width: w, height: h } = overlay
-      const mapKey = pad.connected ? controllerButtonLabel(buttons.map) : 'M'
+      const sony = /054c|dualsense|dualshock|playstation|sony/i.test(device ?? '')
+      const mapKey = pad.connected ? (sony ? 'Share' : 'View') : 'M'
       if (guide) {
         const view = guideView(w, h, guide.selected, terrain)
         landscape.draw(view, s, visuals)
@@ -378,7 +423,13 @@ export function mountCrossing(
           visuals,
         )
         drawFinale(c, finale, view, offset)
-      } else if (mode === 'map') drawMap(c, s, pin, mapKey)
+      } else if (mode === 'map')
+        drawMap(c, s, pin, {
+          cursor: device ? (cursor ?? pin ?? s.jeep.pos) : undefined,
+          action: mapReturn === 'paused' ? 'Back' : 'Resume',
+          button: device ? (sony ? '○' : 'B') : 'M',
+          select: device ? (sony ? '×' : 'A') : undefined,
+        })
       else {
         const view = camera(s.jeep.pos, w, h, undefined, terrain)
         landscape.draw(view, s, visuals)

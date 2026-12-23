@@ -21,7 +21,8 @@ import { levelTerrain } from './jumping/level'
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, lazy, Suspense } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { KeyboardDialog } from './hardVacuum/KeyboardDialog'
-import { controlDialog, controllerDialog } from './hardVacuum/controllerUi'
+import { MenuDevice } from './dialogs/MenuGuide'
+import { controlDialog, controllerDialog, dialogControllers } from './hardVacuum/controllerUi'
 import { createJumpController, keyboardMovement } from './jumping/input'
 import { createJumpTouch } from './jumping/touchInput'
 import { cancelGadgetInput } from './jumping/gadgets'
@@ -525,7 +526,8 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
   const endingScene = useRef<BusEnding | null>(null), lastCamera = useRef<EndingCamera>({ x: 0, y: 0, zoom: 1 })
   const pauseReturn = useRef<'playing' | 'ending'>('playing')
   const [endingPhase, setEndingPhase] = useState('')
-  const [connected, setConnected] = useState(false)
+  const [device, setDevice] = useState<string>()
+  const connected = !!device
   const [pauseReason, setPauseReason] = useState('')
   const [metrics, setMetrics] = useState({ state: 'Ready', elapsed: 0, grade: 'A', remaining: 0, warning: false })
 
@@ -1013,11 +1015,12 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
     if (frozen) return null
     let pads: (Gamepad | null)[] = []
     try { pads = [...navigator.getGamepads?.() ?? []] } catch { /* Keyboard stays available. */ }
-    const pad = controller.sample(pads, screenRef.current, now, document.hasFocus() && !document.hidden)
+    const dialog = screenRef.current === 'paused' || screenRef.current === 'complete' || screenRef.current === 'menu' || devOpenRef.current
+      ? controllerDialog(rootRef.current) : undefined
+    const pad = controller.sample(pads, screenRef.current, now, document.hasFocus() && !document.hidden, dialog?.dataset.dialogScreen)
     if (pad.pressed.length || Math.abs(pad.move) > .1) audio.current?.unlock()
-    if (pad.connected !== connected) setConnected(pad.connected)
+    if (controller.device !== device) setDevice(controller.device)
     if (devOpenRef.current) {
-      const dialog = controllerDialog(rootRef.current)
       if (pad.pause || pad.pressed.includes(1)) changeDevOpen(false)
       else if (dialog && pad.pressed.includes(0)) controlDialog(dialog, 'confirm')
       else if (dialog && pad.navigation) controlDialog(dialog, pad.navigation)
@@ -1034,9 +1037,12 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
     }
     if (screenRef.current !== 'playing') {
       if (screenRef.current === 'building') return null
-      const dialog = controllerDialog(rootRef.current)
       if (dialog) {
-        if (pad.pause && screenRef.current === 'paused') { if (startScreen) continueFromStart(); else changeScreen(pauseReturn.current) }
+        const control = dialogControllers.get(dialog)
+        // Menu backs out of a reference or a confirmation one level at a time.
+        if (pad.pause && screenRef.current === 'paused') controlDialog(dialog, 'back')
+        else if (pad.pressed.includes(1) && dialog.dataset.dialogScreen === 'jumping-start-menu') onExit()
+        else if (control) control(pad, now)
         else if (screenRef.current === 'menu' && pad.pressed.includes(3) && devEditing && selected) editFile(selected)
         else if (pad.pressed.includes(1)) controlDialog(dialog, 'back')
         else if (pad.pressed.includes(0)) {
@@ -1294,7 +1300,7 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
     }
   }, [audioState, lightingRenderer, performanceMonitor, adaptiveLighting, touch, webglSetting])
 
-  return <div className={`jumping-game${screen === 'playing' && !devOpen ? ' jumping-playing' : ''}`} ref={rootRef} aria-busy={busy || undefined} onPointerDownCapture={() => audio.current?.unlock()} onKeyDownCapture={() => audio.current?.unlock()}>
+  return <MenuDevice device={device}><div className={`jumping-game${screen === 'playing' && !devOpen ? ' jumping-playing' : ''}`} ref={rootRef} aria-busy={busy || undefined} onPointerDownCapture={() => audio.current?.unlock()} onKeyDownCapture={() => audio.current?.unlock()}>
     <canvas ref={canvasRef} tabIndex={0} role="img" aria-label={challenge ? isHubLevel(trial) ? trial.name : `${trial.name}: reach the exit` : `${LAB_NAME} movement playground`}
       onPointerDown={event => { if (event.pointerType === 'mouse' && event.button === 0 && screenRef.current === 'playing') { touch.gadgetAction('use'); canvasRef.current?.focus() } }} />
     {screen === 'playing' && <>
@@ -1457,5 +1463,5 @@ function JumpingGameSession({ initialCatalog, campaignLoad, retryAssets, stressC
       showPerformance={showPerformance} onPerformanceChange={changePerformance} snapshot={performanceSnapshot}
       performanceMode={performanceMode} onPerformanceModeChange={changePerformanceMode} reducedResolution={lightingReduced}
       artPixelSize={artPixelSize} onArtPixelSizeChange={changeArtPixelSize} />}
-  </div>
+  </div></MenuDevice>
 }

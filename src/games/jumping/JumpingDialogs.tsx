@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import { MusicControls, type MusicControlsProps } from '../../music/MusicControls'
 import { KeyboardDialog } from '../hardVacuum/KeyboardDialog'
+import { MenuGuide } from '../dialogs/MenuGuide'
+import { openPanel, type MenuBindings } from '../dialogs/menuNavigation'
 import { LabLogo } from '../../branding/LabLogo'
 import { formatTime } from './challenge'
 import { GRADE_TARGETS, gradeTimes } from './grading'
@@ -136,6 +138,21 @@ function SystemMenu(props: SystemMenuMode & {
   const focusKey = mode !== 'pause' ? `jumping-${mode}-${view}` : view === 'menu' ? 'jumping-paused' : view === 'controls' ? 'jumping-controls' : 'jumping-pause-progress'
   const heading = view === 'progress' ? 'Progress.' : view === 'controls' ? 'Controls.' : view === 'restart' ? 'Restart?' : mode === 'start' ? 'Online.' : mode === 'ending' ? 'Released.' : 'Paused.'
   const panel = titleScreen ? `jumping-pause-system jumping-start${mode === 'ending' ? ' jumping-ending' : ''}` : 'jumping-pause'
+  const guide: MenuBindings = { linear: true, reading: reference }
+  if (reference) {
+    guide.bumpers = [view === 'progress' ? 'Wing' : 'Section', (step, root) => {
+      const pane = root.querySelector<HTMLElement>('.jumping-dialog-controls')!
+      const top = pane.getBoundingClientRect().top
+      const stops = [0, ...Array.from(pane.querySelectorAll('h3'), h => h.getBoundingClientRect().top - top + pane.scrollTop - 6)]
+      const target = step > 0 ? stops.find(y => y > pane.scrollTop + 2) : stops.reverse().find(y => y < pane.scrollTop - 2)
+      pane.scrollTop = target ?? (step > 0 ? pane.scrollHeight : 0)
+    }]
+  } else if (view === 'menu') {
+    if (progress && (props.mode !== 'start' || !props.fresh)) guide.x = ['Progress', openPanel('[data-menu-id="progress"]')]
+    if (mode !== 'ending') guide.y = ['Controls', openPanel('[data-menu-id="controls"]')]
+  }
+  const backAction = view === 'restart' ? 'Cancel' : view !== 'menu' ? 'Back' : mode === 'start' ? 'Arcade' : mode === 'ending' ? 'Return' : 'Resume'
+  const shortcuts = <MenuGuide {...guide} back={backAction} scroll={reference} />
   const destinations = view === 'menu' && <nav className="jumping-dialog-actions jumping-pause-destinations" aria-label="Other destinations">
     {canEdit && <button onClick={onBuilder}>{builderLabel}</button>}
     <button onClick={onExit}>Back to arcade</button>
@@ -151,6 +168,11 @@ function SystemMenu(props: SystemMenuMode & {
         <div className="jumping-dialog-kicker"><p title={name}>{name}</p><span className="jumping-dialog-light" aria-hidden="true" /></div>
         <h2>{heading}</h2>
         {view === 'menu' && reason && <p className="jumping-pause-reason" role="status">{reason}</p>}
+        {titleScreen && view === 'menu' && mode !== 'ending' && progress && (props.mode !== 'start' || !props.fresh) &&
+          <div className="lab-evaluation">
+            <span>Courses passed</span><strong>{progress.passed} / {progress.required}</strong>
+            <progress aria-label="Courses passed" value={progress.passed} max={progress.required} />
+          </div>}
         {/* The reward sits under the status, beside the menu on a short screen. */}
         {mode === 'ending' && view === 'menu' && progress && <ReleaseCertificate progress={progress} reveal />}
       </header>
@@ -168,18 +190,18 @@ function SystemMenu(props: SystemMenuMode & {
           </nav>
         </> : props.mode === 'ending' ? <nav className="jumping-dialog-actions" aria-label="Ending actions">
           <button data-initial-focus onClick={props.onReturn}>Return to the facility <kbd aria-hidden="true">{connected ? 'Menu' : 'Esc'}</kbd></button>
-          {progress && <button onClick={() => setView('progress')}>Progress</button>}
+          {progress && <button data-menu-id="progress" onClick={() => setView('progress')}>Progress</button>}
         </nav> : props.mode === 'start' ? <nav className="jumping-dialog-actions" aria-label="Start actions">
           <button data-initial-focus onClick={props.onContinue}>{props.fresh ? 'Start' : 'Continue'} <kbd aria-hidden="true">{connected ? 'Menu' : 'Esc'}</kbd></button>
-          {!props.fresh && progress && <button onClick={() => setView('progress')}>Progress</button>}
+          {!props.fresh && progress && <button data-menu-id="progress" onClick={() => setView('progress')}>Progress</button>}
           {!props.fresh && <button onClick={() => setView('restart')}>Restart <RestartIcon /></button>}
-          <button onClick={() => setView('controls')}>Controls</button>
+          <button data-menu-id="controls" onClick={() => setView('controls')}>Controls</button>
         </nav> : <nav className="jumping-dialog-actions" aria-label="Pause actions">
           <button data-initial-focus onClick={props.onResume}>Resume <kbd aria-hidden="true">{connected ? 'Menu' : 'Esc'}</kbd></button>
           <button onClick={props.onRestart}>{props.restartLabel} <RestartIcon /></button>
           {props.leave && <button onClick={props.leave.onLeave}>{props.leave.label}</button>}
-          {progress && <button onClick={() => setView('progress')}>Progress</button>}
-          <button onClick={() => setView('controls')}>Controls</button>
+          {progress && <button data-menu-id="progress" onClick={() => setView('progress')}>Progress</button>}
+          <button data-menu-id="controls" onClick={() => setView('controls')}>Controls</button>
           {props.music && <MusicControls {...props.music} rowClassName="jumping-music-volume" />}
           {props.onDownloadRecording && <button onClick={props.onDownloadRecording} title="Save this run's controls from the entrance, for a regression test">Download recording</button>}
         </nav>}
@@ -188,12 +210,12 @@ function SystemMenu(props: SystemMenuMode & {
         {destinations}
         {mode === 'start' && view === 'menu' && !connected && <p className="jumping-start-input">Best with a controller.</p>}
         {/* Touch players tap; keys and buttons get a reminder of how to move through the menu. */}
-        {!touchReference && <p className="jumping-start-hints" aria-hidden="true">
-          <span><kbd>{connected ? 'D-pad' : '↑ ↓'}</kbd>Choose</span>
-          <span><kbd>{connected ? 'A / ×' : 'Enter'}</kbd>Select</span>
-          {view !== 'menu' && <span><kbd>{connected ? 'B / ○' : 'Esc'}</kbd>Back</span>}
+        {connected ? shortcuts : !touchReference && <p className="jumping-start-hints" aria-hidden="true">
+          <span><kbd>↑ ↓</kbd>Choose</span>
+          <span><kbd>Enter</kbd>Select</span>
+          {view !== 'menu' && <span><kbd>Esc</kbd>Back</span>}
         </p>}
-      </footer> : destinations}
+      </footer> : <>{destinations}{shortcuts}</>}
     </div>
   </KeyboardDialog>
 }
@@ -289,6 +311,7 @@ export function JumpingResultDialog({ level, elapsed, grade, best, testing, save
         </nav>
         {saveError && <p className="jumping-result-storage" role="status">{level.timing === 'untimed' ? 'Your completion is kept' : 'Your time is kept'} for this visit. Browser storage is unavailable.</p>}
       </footer>
+      <MenuGuide linear back={ending ? 'Return' : 'Retry'} />
     </div>
   </KeyboardDialog>
 }
@@ -319,6 +342,7 @@ export function JumpingDoorDialog({ name, door, testing, canEdit, onRetry, onBui
           <button onClick={onExit}>Back to arcade</button>
         </nav>
       </footer>
+      <MenuGuide linear back="Retry" />
     </div>
   </KeyboardDialog>
 }

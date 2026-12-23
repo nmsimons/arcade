@@ -236,6 +236,20 @@
   gap: 9px;
 }
 
+.valley-menu .mill-orders { max-width: 456px; }
+.mill-orders .valley-menu-heading > .summer-illustration {
+  width: 27%;
+  height: auto;
+  border-radius: 5px;
+}
+.mill-orders .valley-play span { color: inherit; }
+@media (max-height: 460px) {
+  .valley-menu .mill-orders p { margin-bottom: 8px; font-size: 13px; }
+}
+@media (max-width: 430px) {
+  .mill-orders .valley-menu-heading > .summer-illustration { display: none; }
+}
+
 .valley-menu #valley-pixels { margin: 14px 0 0; font-size: 13px; }
 
 .valley-rumble {

@@ -7,6 +7,7 @@ import { finch } from './finch.ts'
 import { servicePanel, stabiliser, turbine } from './aircraftFittings.ts'
 import { trainer, utilityShip } from './aircraft.ts'
 import { drawGenerator } from './generatorModel.ts'
+import { lettering } from './lettering.ts'
 import { searchLamp } from './lights.ts'
 import { drawLifeline } from './abseil.ts'
 import { suspension } from './footbridge.ts'
@@ -590,6 +591,13 @@ function riversideFacade(m: Mesh, { w, d, h, use, lot }: (typeof houses)[number]
   if (mill) {
     m.box(x - w / 2, y - d / 2, 0, w, d, h - 0.2, 0xb49978)
     m.box(x - w / 2 - 0.18, y - d / 2 - 0.18, h - 0.22, w + 0.36, d + 0.36, 0.22, 0x777c72)
+    // The personnel entrance sits below the clerestory, beside the
+    // loading shutter. Match the yellow trail on the sorting floor.
+    at(m, 0, d / 2, 2.44, Math.PI, () => {
+      m.box(-2.5, -.165, 0, 5, .18, .86, 0x13504c)
+      m.box(-2.52, -.19, .79, 5.04, .22, .08, 0xffb528)
+      lettering(m, 'COLE TIMBER', 0, -.19, .14, .105, 0xfff2c6)
+    })
   } else barn(m, x, y, w, d, h, use)
   // Centre each window in a bay, clear of the veranda posts. The
   // shorter sky pane and sill carry the shape without a dark border.

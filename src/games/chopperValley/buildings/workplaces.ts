@@ -1,5 +1,6 @@
 import type { Layout } from './interiors.ts'
 import { palette } from './inventory.ts'
+import { craneDesk, rackX, rackY, rollersX, runwayEnds, runwayX } from '../lumber.ts'
 
 // Service doors on the surveyed riverside sheds face east. Keep the
 // cross aisle and the line between personnel doors clear for different
@@ -9,13 +10,20 @@ export function riversideWorks(p: Layout, a: number, d: number) {
   switch (f.id) {
     case 'sawmill':
       area('Saw line', -a, -d, a, d, 'concrete')
-      // Stock crosses the gangway only while the rollers are running.
-      put('logDeck', -4.376, -3.862)
-      put('sawLine', 4.478, -3.862)
+      // Leave a service aisle between the saw and the first rack, and
+      // a continuous pedestrian route between the two personnel doors.
+      put('logDeck', -4.376, -4.7)
+      put('sawLine', 4.478, -4.7)
+      put('rollers', rollersX, 0)
+      for (const side of [-1, 1]) {
+        put('sortingBay', rackX, side * rackY)
+        for (const y of runwayEnds) put('cranePost', side * runwayX, y)
+      }
+      put('craneDesk', craneDesk.x, craneDesk.y)
       put('logs', -4.275, -6.812)
       put('timber', 4.895, -6.906)
       put('parts', a - 0.51, 2.514, 1)
-      put('tool', a - 0.598, 4.067, 1)
+      put('tool', a - 0.598, 4.69, 1)
       put('gearbox', a - 1.256, d - 0.78, 2)
       for (const x of [-5.837, -2.578]) {
         put('timber', x, 3.475)

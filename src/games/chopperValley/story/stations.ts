@@ -1,6 +1,7 @@
 import { pitch, trailhead, overlook, ridge } from '../northWoods.ts'
 import { clinicFront } from '../district.ts'
 import { caseStop } from '../dispatchBay.ts'
+import { sawStop } from '../lumber.ts'
 
 // These are stable addresses for the editor, game and JSON validator.
 // A room address is relative to its building and rotates with the lot.
@@ -41,7 +42,7 @@ export const stations = {
   waitingRoom:inside('surgery','Waiting room visitor',-4.06,2.59,west),
   hours:inside('surgery','Waiting room leaflets',-3.74,2.31,east),
   patient:inside('surgery','Waiting room',-5.3,2.65,west),
-  saw:inside('sawmill','Saw',2.6,-2.56,north),
+  saw:inside('sawmill','Saw',sawStop.x,sawStop.y,north),
   blades:inside('sawmill','Blade rack',7.17,2.07,east),
   kilnMeter:inside('kiln','Moisture meter',2.65,3.4,east),
   kilnStack:inside('kiln','Stack',-2.6,-.63,west),

@@ -1,11 +1,19 @@
-// The roller door is also the control station. The crane runs over the
-// enclosed sorting floor, away from the street, log piles and helipad.
-export const millDoor = { x: -8, y: -72, z: 0 }
+// Metres from the centre of Cole Timber. The floor plan, operator,
+// spotter and trolley all use these same stations.
+export const craneDesk = { x: 5.47, y: 5.255 }
+export const operator = { x: craneDesk.x, y: craneDesk.y + .78 }
+export const sawStop = { x: 2.6, y: -3.45 }
+// Keep the rail ends beyond the bridge buffers and clear of the view
+// across the controls from the landing pad side.
+export const runwayX = 7.67
+export const runwayEnds = [-3.61, 3.66]
+export const rollersX = -5.15
 export const feederX = -4.4
 export const rackX = 3.9
 export const rackY = 2.15
 export const stackStep = .55
 export const safetyLine = 4.68
+export const apronX = 1.69
 export const latchTime = .32
 const hooks = { x: .58, y: .47 }
 const firstTier = { x: .48, y: .36 }
@@ -43,12 +51,22 @@ export function openMill(pattern: number): Mill {
     operating: false, stage: 'empty', elapsed: 0,
     pattern: pattern < 2 ? [a, -a, a] : [a, a, -a], placed: 0,
     x: -.55, y: 0, vx: 0, vy: 0, swingX: 0, swingY: 0, dx: 0, dy: 0,
-    z: 2.75, helperX: 0, helperY: safetyLine, helperYaw: -Math.PI / 2, stride: 0, moving: false,
+    z: 2.75, helperX: apronX, helperY: safetyLine, helperYaw: -Math.PI / 2, stride: 0, moving: false,
     tying: 0, signal: '', until: 0, precision: 0,
   }
 }
 
 export const band = (m: Mill) => m.pattern[Math.min(m.pattern.length - 1, m.placed)]
+// Local to the console top. The pilot grips the same moving knobs that
+// are visible from the aisle as the trolley speeds up and slows down.
+export function leverTip(m: Mill, side: number) {
+  return {
+    x: side * .28 + (m.operating ? .026 * m.vx : 0),
+    y: .235 + (m.operating ? .026 * m.vy : 0),
+    z: 1.33,
+  }
+}
+
 export const stacks = (m: Mill, bay: number) => m.pattern.slice(0, m.placed).filter(b => b === bay).length
 export const swings = (m: Mill) => m.stage === 'loaded' || m.stage === 'lower' || m.stage === 'hoist'
 export const rigged = (m: Mill) => swings(m) || m.stage === 'clear' || m.stage === 'strap'
@@ -93,12 +111,12 @@ function stage(m: Mill, next: Lift) {
 // follow the load and signal without crossing under the moving beam.
 function spotter(m: Mill, dt: number) {
   m.helperY = safetyLine
-  m.helperX = clamp(m.helperX, .58)
-  const step = clamp(clamp(m.x * .16, .58) - m.helperX, 1.65 * dt)
+  m.helperX = apronX + clamp(m.helperX - apronX, .58)
+  const step = clamp(apronX + clamp(m.x * .16, .58) - m.helperX, 1.65 * dt)
   m.helperX += step
   m.stride += Math.abs(step)
   m.moving = Math.abs(step) > .008
-  m.helperYaw = m.stage === 'done' ? Math.atan2(5.84 - m.helperY, 5.47 - m.helperX)
+  m.helperYaw = m.stage === 'done' ? Math.atan2(operator.y - m.helperY, operator.x - m.helperX)
     : Math.atan2(m.y + m.swingY - m.helperY, m.x + m.swingX - m.helperX)
 }
 

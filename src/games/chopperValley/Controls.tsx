@@ -49,12 +49,15 @@ export function Controls({
           ['Lift or set down patient', 'G', 'RT / R2'],
           ['Call Pepper out', 'Z', 'D-pad ←'],
           ['Pet Pepper or play fetch', 'X', action],
-          ['Move mill crane', 'WASD or arrows', 'Left stick'],
-          ['Lift or stack logs', 'E', action],
-          ['Leave crane', 'Q', 'B / ○'],
         )
         tip = 'Call Pepper beside a front door. Pick up the ball outside your cabin. Hold to wind up and release to throw.'
       } else tip = 'Hold jump for more height. Run and jump at a low obstacle to vault it.'
+      if (!training) rows.push(
+        ['Use mill controls', 'E', action],
+        ['Move mill crane', 'WASD or arrows', 'Left stick'],
+        ['Lift or stack logs', 'E', action],
+        ['Leave crane', 'Q', 'B / ○'],
+      )
       break
     case 'Helicopter':
       rows.push(

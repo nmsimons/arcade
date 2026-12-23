@@ -1,0 +1,26 @@
+.pad-guide {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 7px 16px;
+  font: 650 13px/1.2 system-ui, sans-serif; letter-spacing: normal; text-transform: none;
+  user-select: none; container: guide / inline-size;
+}
+.pad-guide > span, .pad-guide b { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.pad-guide b { gap: 2px; }
+.game-dialog .pad-guide.pad-guide kbd {
+  display: inline-grid; place-items: center; padding: 0 4px; margin: 0;
+  min-width: 24px; height: 20px; border: 1px solid currentColor; border-radius: 4px;
+  font: 750 11px/1 system-ui, sans-serif; color: inherit;
+}
+.game-dialog .pad-guide.pad-guide kbd:is([data-key="0"],[data-key="1"],[data-key="2"],[data-key="3"]) {
+  border-radius: 50%; padding: 0; border: 0; min-width: 20px; font-size: 13px; color: #10251e;
+}
+.pad-guide [data-key="0"] { background: #99edbf; }
+.pad-guide [data-key="1"] { background: #ff9f86; }
+.pad-guide [data-key="2"] { background: #93cdff; }
+.pad-guide [data-key="3"] { background: #ffce73; }
+@container guide (max-width: 460px) {
+  .pad-guide > span { font-size: 12px; gap: 4px; }
+  .pad-guide:has(> :nth-child(5)) > span { flex-direction: column; }
+}
+@media (max-height: 480px), (max-width: 540px) {
+  .pad-guide { gap: 6px 11px; }
+}

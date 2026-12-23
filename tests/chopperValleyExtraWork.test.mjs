@@ -3,16 +3,21 @@ import assert from 'node:assert/strict'
 import { cameraDrop, cameraTilt, subjects, briefs, aimLens, composition, expose, exposureTime } from '../src/games/chopperValley/aerial.ts'
 import { summerSession } from '../src/games/chopperValley/autosave.ts'
 import { floorPlan } from '../src/games/chopperValley/buildings/interiors.ts'
+import { walkAt } from '../src/games/chopperValley/buildings/walking.ts'
+import { local } from '../src/games/chopperValley/buildings/axes.ts'
 import { riverside } from '../src/games/chopperValley/district.ts'
 import { cameraTarget, orderBlock, orderPrice, stepOrder, startOrder, availableSeconds, riskWarning, patience, closing, straightStackBonus } from '../src/games/chopperValley/extraWork.ts'
 import { shiftMark } from '../src/games/chopperValley/shiftGuide.ts'
-import { dt, neutral } from '../src/games/chopperValley/flight.ts'
+import { dt, initialFlight, neutral, step } from '../src/games/chopperValley/flight.ts'
+import { cottageRooms } from '../src/games/chopperValley/lakeBuildings.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
-import { LiveMesh } from '../src/games/chopperValley/geometry.ts'
-import { millDoor, landing, band, openMill, handleCrane, rackY, stackStep, safetyLine, stacks } from '../src/games/chopperValley/lumber.ts'
-import { drawSortingFloor } from '../src/games/chopperValley/millScene.ts'
+import { LiveMesh, helicopter } from '../src/games/chopperValley/geometry.ts'
+import { landing, band, openMill, handleCrane, rackY, stackStep, safetyLine, stacks } from '../src/games/chopperValley/lumber.ts'
+import { atControls, controls, inMill, millDoor, operatorSpot } from '../src/games/chopperValley/millStation.ts'
+import { sill } from '../src/games/chopperValley/buildings/rooms.ts'
 import { newSummer, statement } from '../src/games/chopperValley/season.ts'
 import { summerPlan } from '../src/games/chopperValley/summerSchedule.ts'
+import { updateStaff } from '../src/games/chopperValley/staff.ts'
 import { aerialView, millView } from '../src/games/chopperValley/view.ts'
 import { firstMorning } from '../src/games/chopperValley/workingDay.ts'
 
@@ -204,6 +209,7 @@ test('the landing ellipse tightens on top and a moving cable prevents a false gr
 
 test('all rack patterns can be driven by hand, with a clear signalling aisle and a rising landing plane', () => {
   const { f } = day()
+  enter(f)
   const stream = new LiveMesh()
   const v = millView(1024, 670)
   for (let pattern = 0; pattern < 4; pattern++) {
@@ -230,7 +236,9 @@ test('all rack patterns can be driven by hand, with a clear signalling aisle and
       runCrane(lift, 0, 0, 30, true)
       assert.equal(lift.stage, 'strap')
       assert.ok(Math.abs(lift.z - spot.z - stackStep) < .001)
-      const scene = drawSortingFloor(stream, f, lift, v, .5)
+      f.day.shift.orders.mill = lift
+      const scene = helicopter(f, 0, v, stream, .5, false, true)
+      assert.ok(scene.length > 0)
       assert.equal(scene.length % 15, 0)
       assert.ok(scene.every(Number.isFinite))
       runCrane(lift, 0, 0, 45)
@@ -243,7 +251,7 @@ test('all rack patterns can be driven by hand, with a clear signalling aisle and
 })
 
 function enter(f) {
-  Object.assign(f.pilot, { x: millDoor.x + .2, y: millDoor.y, z: 0, mode: 'walking', focus: 1 })
+  Object.assign(f.pilot, operatorSpot, { z: millDoor.z + sill, mode: 'walking', focus: 1 })
   f.rooms.resume(f, 0)
   stand(f.pilot)
 }
@@ -314,6 +322,163 @@ test('a grounded pilot can leave a loaded crane, reload and finish both paid rac
   assert.equal(book().racks, 0)
 })
 
+test('a reservation follows the pilot inside and only the operator side can start the clock', () => {
+  const { f, s } = day(1)
+  assert.ok(s.board({ order: 'rack', acceptRisk: true }))
+  const book = f.day.shift.orders
+  const p = f.pilot
+  const use = { ...neutral(), interact: true }
+  for (const spot of [
+    { x: -8, y: -72, z: 0 }, // former outdoor trigger at the loading shutter
+    { ...millDoor, y: millDoor.y + 1 },
+    { ...operatorSpot, z: riverside.sawmill.h },
+    { ...controls, y: controls.y - .91, z: sill },
+  ]) {
+    Object.assign(p, spot, { mode: 'walking', focus: 1 })
+    f.rooms.resume(f, 0)
+    stand(p)
+    assert.ok(!atControls(f))
+    assert.equal(shiftMark(f).label, inMill(f) ? 'Crane controls' : 'Mill entrance')
+    s.tick(use, 0)
+    assert.ok(!book.started && !book.mill.operating)
+  }
+  enter(f)
+  assert.equal(shiftMark(f).label, 'Crane controls')
+  p.x -= .85
+  stand(p)
+  s.tick(neutral(), 0)
+  assert.ok(!book.started)
+  s.tick(use, 0)
+  assert.ok(book.started && book.mill.operating)
+  assert.ok(Math.abs(p.x - operatorSpot.x) > .7, 'step up to the levers without teleporting')
+  for (let i = 0; i < 90; i++) s.tick(neutral(), 0)
+  assert.ok(Math.hypot(p.x - operatorSpot.x, p.y - operatorSpot.y) < .02)
+  assert.equal(book.ticks, 90)
+})
+
+test('a legacy save at the shutter keeps the load and releases the switch until the pilot walks inside', () => {
+  const { f, s, store } = day(1)
+  assert.ok(s.board({ order: 'rack', acceptRisk: true }))
+  Object.assign(f.pilot, { mode: 'walking', x: -8, y: -72, z: 0, focus: 1 })
+  f.rooms.resume(f, 0)
+  stand(f.pilot)
+  const book = f.day.shift.orders
+  Object.assign(book, { ticks: 71, started: true })
+  Object.assign(book.mill, { operating: true, stage: 'loaded', placed: 1, x: 2.47, helperX: -.4 })
+  s.save()
+  const next = summerSession(store)
+  const restored = next.flight.day.shift.orders
+  assert.equal(restored.mill.operating, false)
+  assert.equal(restored.ticks, 71)
+  assert.equal(restored.mill.placed, 1)
+  assert.equal(restored.mill.x, 2.47)
+  assert.equal(shiftMark(next.flight).label, 'Mill entrance')
+  enter(next.flight)
+  next.tick({ ...neutral(), action: true }, 0)
+  assert.ok(restored.mill.operating)
+  assert.equal(restored.mill.stage, 'loaded')
+})
+
+test('local orders require the switches and send the real sawyer to his mark and back', () => {
+  const { f, s, store } = day(1)
+  const start = { crane: 'paid', acceptRisk: false }
+  assert.equal(s.board(start), false)
+  enter(f)
+  assert.equal(s.board(start), true)
+  assert.equal(s.board(start), false)
+  const resumed = summerSession(store)
+  const flight = resumed.flight
+  assert.ok(flight.day.shift.orders.mill.operating && atControls(flight))
+  const leon = flight.staff.find(a => a.profile.id === 'leon')
+  for (let i = 0; i < 600; i++) resumed.tick(neutral(), 0)
+  assert.equal(leon.trip.period, 'mill')
+  assert.equal(leon.trip.inside, riverside.sawmill.lot)
+  assert.equal(leon.trip.next, leon.trip.path.length)
+  assert.equal(leon.y, riverside.sawmill.y + safetyLine)
+  resumed.tick({ ...neutral(), walk: { x: 0, y: 0, drop: true } }, 0)
+  assert.equal(resumed.board('release'), true)
+  for (let i = 0; i < 60; i++) resumed.tick(neutral(), 0)
+  assert.notEqual(leon.trip.period, 'mill')
+})
+
+test('free flight uses the same operator mat without creating a paid order', () => {
+  const f = initialFlight(undefined, 0, true)
+  f.rooms = cottageRooms()
+  enter(f)
+  step(f, { ...neutral(), interact: true })
+  const lift = f.practiceMill
+  assert.ok(lift.operating)
+  for (let i = 0; i < 60; i++) step(f, { ...neutral(), walk: { x: -1, y: 0 } })
+  assert.ok(lift.x < -3 && atControls(f))
+  step(f, { ...neutral(), walk: { x: 0, y: 0, drop: true } })
+  assert.equal(lift.operating, false)
+  step(f, { ...neutral(), interact: true })
+  assert.ok(lift.operating)
+  assert.equal(f.day, undefined)
+  const leon = f.staff.find(a => a.profile.id === 'leon')
+  for (let i = 0; i < 420; i++) step(f, neutral())
+  assert.equal(leon.trip.period, 'mill')
+  step(f, { ...neutral(), walk: { x: 0, y: 0, drop: true } })
+  Object.assign(f.pilot, millDoor, { y: millDoor.y + 1.5 })
+  f.rooms.resume(f, 0)
+  stand(f.pilot)
+  step(f, neutral())
+  assert.notEqual(leon.trip.period, 'mill')
+})
+
+test('a previous floor save under the new desk, north rack or rollers has a walkable way out', () => {
+  const lot = riverside.sawmill.lot
+  const nav = walkAt(lot)(0)
+  const destination = local(lot, operatorSpot.x, operatorSpot.y)
+  for (const prop of bayFloor.props.filter(p => ['craneDesk', 'sortingBay', 'rollers'].includes(p.item))) {
+    const { f, s, store } = day(1)
+    enter(f)
+    Object.assign(f.pilot, { x: lot.x + prop.x, y: lot.y + prop.y })
+    s.save()
+    const restored = summerSession(store).flight
+    assert.ok(inMill(restored))
+    const q = local(lot, restored.pilot.x, restored.pilot.y)
+    assert.ok(nav.clear(q) && nav.route(q, destination, .15).length, prop.item)
+  }
+})
+
+test('when an emergency interrupts a lift, the operator is free to leave and no more order time passes', () => {
+  const { f, s } = day(2)
+  enter(f)
+  assert.ok(s.board({ crane: 'paid', acceptRisk: true }))
+  const book = f.day.shift.orders
+  Object.assign(book.mill, { stage: 'loaded', placed: 1 })
+  s.tick(neutral(), 0)
+  const before = book.ticks
+  f.time += 46
+  s.tick(neutral(), 0)
+  assert.ok(!book.mill.operating)
+  assert.equal(book.mill.stage, 'loaded')
+  assert.equal(book.mill.placed, 1)
+  s.tick({ ...neutral(), interact: true }, 0)
+  assert.ok(!book.mill.operating)
+  assert.equal(book.ticks, before)
+})
+
+test('night practice leaves Leon at dinner and runs off the clock', () => {
+  const { f, s } = day(1)
+  enter(f)
+  const leon = f.staff.find(a => a.profile.id === 'leon')
+  f.staff = [leon]
+  f.day.dusk = f.time
+  for (let i = 0; i < 60 * 600 && leon.trip.motion !== 'eat'; i++) {
+    f.time += dt
+    updateStaff(f, dt)
+  }
+  assert.equal(leon.trip.motion, 'eat')
+  assert.ok(s.board({ crane: 'practice', acceptRisk: false }))
+  s.tick(neutral(), 0)
+  assert.ok(f.day.shift.orders.mill.operating)
+  assert.equal(f.day.shift.orders.ticks, 0)
+  assert.equal(leon.trip.period, 'evening')
+  assert.equal(leon.trip.motion, 'eat')
+})
+
 test('off the clock, a retake can improve a photo but never sell it twice or compete with a paid order', () => {
   const { s, store, f } = day()
   assert.ok(s.board({ practice: 'tents' }))
@@ -365,11 +530,11 @@ test('tracking a booking does not lose the extra route or pause the clock. Risk 
   const { s, f, store } = day()
   const book = f.day.shift.orders
   assert.ok(s.board({ order: 'rack', acceptRisk: true }))
-  assert.equal(shiftMark(f).label, 'Roller door')
+  assert.equal(shiftMark(f).label, 'Mill entrance')
   assert.ok(s.board(0))
   assert.equal(shiftMark(f), undefined)
   assert.ok(s.board('follow-extra'))
-  assert.equal(shiftMark(f).label, 'Roller door')
+  assert.equal(shiftMark(f).label, 'Mill entrance')
   enter(f)
   s.tick({ ...neutral(), interact: true }, 0)
   book.ticks = (patience - 30) * 60 - 1

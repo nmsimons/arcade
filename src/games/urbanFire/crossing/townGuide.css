@@ -60,3 +60,28 @@
   .sr-guide { width: 100%; top: 48%; height: 52%; }
   .sr-map-guide { top: auto; bottom: 45px; }
 }
+
+/* Keep the directory and pager in place while the entry scrolls. */
+.sr-guide { display: flex; flex-direction: column; padding-bottom: 0; }
+.sr-guide > * { flex: none; }
+.sr-guide .sr-reading { flex: 1; min-height: 7rem; overflow: auto; scrollbar-width: thin; padding: 0 5px 18px; }
+.sr-reading button { scroll-margin: 6px; }
+.sr-guide .pad-guide { background: #17312e; color: #f4f0da; margin-inline: calc(-1 * clamp(14px, 2vw, 26px)); padding: 10px; justify-content: center; column-gap: 12px; }
+.sr-guide .sr-pager button:focus, .sr-guide button:focus-visible { color: #fff8dd; background: #355749; }
+@media (max-height: 580px), (max-width: 619px) {
+  .sr-guide header { padding-block: 6px; font-size: 18px; }
+  .sr-guide nav { padding-block: 7px; gap: 4px; }
+  .sr-guide button { padding: 5px 6px; }
+  .sr-guide .sr-pager { padding-block: 5px; }
+  .sr-guide .sr-pager button { padding: 2px 8px; }
+  .sr-guide article { padding: 10px 0; }
+  .sr-guide .pad-guide { padding: 6px 4px; column-gap: 8px; }
+  .sr-guide .sr-reading { min-height: 6rem; }
+}
+@media (max-height: 580px), (max-width: 619px) {
+  .game-dialog.sr-guide button { min-height: 30px; }
+  .sr-guide nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; padding-inline: 5px; margin-inline: -5px; }
+  .sr-guide nav button { white-space: nowrap; flex: none; }
+  .sr-guide .pad-guide > span { font-size: 11px; }
+  .sr-guide .pad-guide > span:first-child { display: none; }
+}

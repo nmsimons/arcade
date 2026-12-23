@@ -15,6 +15,7 @@ import { atLine, lineEnd } from './rappel.ts'
 import { liftHint, rescueHint } from './rescue.ts'
 import { passengerAction } from './passenger.ts'
 import { neighbour, nearbyPerson } from './staff.ts'
+import { millDesk } from './extraWork.ts'
 import { available } from './conversation.ts'
 import { passengerSideBusy } from './dogRide.ts'
 import { nearTruck } from './pickup.ts'
@@ -224,6 +225,11 @@ export function instruments(
   if (f.pilot.mode !== 'seated' && !overview) {
     const player = f.pilot
     const action = controller ? actionButton.label : 'E'
+    const station = millDesk(f)
+    // A tracked rack already gives the action in the mission panel.
+    const millHint = station && (!f.day || station === 'orders' || f.day.selected >= 0) ?
+      action + '  ' + ({ orders: 'Mill orders', practice: 'Practise crane', resume: 'Resume crane',
+        operate: 'Operate crane' })[station] : ''
     const motion = player.travel.mode
     const jump = controller ? jumpButton.label : 'Space'
     const drop = controller ? 'B' : 'Q'
@@ -292,6 +298,7 @@ export function instruments(
       (rider?.booking && action + '  ' + rider.label + ' · ' + passengerNames(rider.booking, true)) ||
       hoseHint(f, action) ||
       (f.day && hint) ||
+      millHint ||
       (f.autoHover && f.engine.fuelAlertUntil > f.time && 'Low fuel · Return to the chopper') ||
       player.feedback ||
       (f.pepper?.ride?.call && 'Letting Pepper out') ||

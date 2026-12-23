@@ -7,6 +7,7 @@ import { fuelHose, stepHose } from './hose.ts'
 import { createParking, updateParking } from './parking.ts'
 import { ease } from './gait.ts'
 import { createStaff, updateStaff } from './staff.ts'
+import { freeCrane } from './millStation.ts'
 import { landingLane } from './footTraffic.ts'
 import { updatePepper } from './pepper.ts'
 import { stepBall, type Ball } from './ball.ts'
@@ -69,6 +70,7 @@ export const initialFlight = (region?: import('./region.ts').Survey, start = 0, 
   aircraft: region?.aircraft ?? utilityShip,
   dreaming: false,
   day: undefined as import('./daybook.ts').Day | undefined,
+  practiceMill: undefined as import('./lumber.ts').Mill | undefined,
   conversation: undefined as import('./conversation.ts').Conversation | undefined,
   memories: undefined as import('./conversation.ts').Memories | undefined,
   training: !!region?.training,
@@ -612,6 +614,7 @@ export function step(f: Flight, input: Controls, wind = 0, passengers = 0) {
   if (f.stopped) return
   f.time += dt
   if (!f.region) {
+    if (!f.day && !f.crash && freeCrane(f, input, dt)) input = neutral()
     updateTraffic(f, dt)
     if (f.parking.mask) updateParking(f, dt)
     updateStaff(f, dt)

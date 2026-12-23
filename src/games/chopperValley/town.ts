@@ -1,4 +1,5 @@
 import { awning, type AwningMark } from './roofs.ts'
+import { appleBin, varieties } from './apples.ts'
 import { at } from './buildings/axes.ts'
 import { rollerDoor } from './buildings/shutter.ts'
 import { lamps } from './townPaving.ts'
@@ -242,9 +243,7 @@ export function streetBuilding(cell: Cell, b: (typeof blocks)[number]) {
     const stand = produceStand
     for (let i = 0; i < stand.count; i++) {
       const a = stand.left + i * stand.spacing
-      m.box(a, stand.front, 0.07, stand.width, stand.depth, 0.71, 0x945833)
-      for (let j = 0; j < 3; j++)
-        m.cone(a + 0.13 + j * 0.22, stand.front + 0.6, 0.74, 0.114, 0.084, 0.18, i % 2 ? amber : brick, 6)
+      appleBin(m, a + stand.width / 2, stand.front + stand.depth / 2, stand.width, stand.depth, 0.92, varieties[i])
     }
   }
   for(const chimney of flues)if(chimney.building===b) {

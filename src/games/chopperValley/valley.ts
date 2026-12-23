@@ -289,38 +289,107 @@ export const penstock = Array.from({ length: 17 }, (_, i) => {
   const t = i / 16
   return { x: -689 + 31 * t, y: 24 + 18 * t, w: 2, d: 2, h: 6.6 - 3.3 * t }
 })
+// Gate positions follow the farm tracks. Leave the headlands and a clear
+// run from each gate for the tractor. Low crops are soft underfoot.
 export const fields = [
-  [-100, -132, 40, 25],
-  [-57, -132, 48, 25],
-  [47, -131, 60, 28],
-  [56, 62, 27, 32],
-  [86, 62, 32, 32],
-  [-114, 80, 63, 27],
-  [-109, 110, 60, 18],
-  [63, 99, 43, 19],
-  [-282, 83, 74, 45],
-  [-203, 78, 64, 51],
-  [136, 74, 69, 37],
-  [139, 114, 68, 39],
-  [-94, 257, 70, 60],
-  [58, 322, 56, 71],
-  [-81, 408, 59, 64],
-]
+  [-100, -132, 40, 25, 'hay'],
+  [-57, -132, 48, 25, { crop: 'cabbage', gateY: -109 }],
+  [47, -131, 60, 28, 'hay'],
+  [56, 62, 27, 32, 'hay'],
+  [86, 62, 32, 32, { crop: 'pumpkin', gateX: 98 }],
+  [-114, 80, 63, 27, { apple: 'red', gateX: -103, bins: [[-100, 81.2], [-98.65, 81.2], [-106, 91.2]] }],
+  [-109, 110, 60, 18, 'hay'],
+  [63, 99, 43, 19, { crop: 'cabbage', gateY: 111 }],
+  [-282, 83, 74, 45, { apple: 'green', gateX: -261, bins: [[-264.6, 84.1], [-258, 103.4]] }],
+  [-203, 78, 64, 51, 'hay'],
+  [136, 74, 69, 37, { apple: 'gold', gateX: 180, bins: [[183.4, 75.2], [177, 94.8], [183, 109.5]] }],
+  [139, 114, 68, 39, 'hay'],
+  [-94, 257, 70, 60, 'hay'],
+  [58, 322, 56, 71, { crop: 'squash', gateY: 357 }],
+  [-81, 408, 59, 64, 'hay'],
+] as const
 
-const cropRandom = randomStream(9342)
-export const crops = fields.flatMap(([x, y, w, d], i) => {
-  const orchard = i === 5 || i === 8 || i === 10
-  const rows = i % 3 === 1
-  const crop = []
-  for (let b = 1.4; b < d - 1; b += orchard ? 5 : rows ? 1.48 : 3.6) {
-    if (orchard) {
-      for (let a = 2.5; a < w - 1; a += 5) crop.push({ x: x + a, y: y + b, w: 1.35, d: 1.35, h: 3.28, orchard: true })
-    } else if (!rows) {
-      for (let a = 3 + cropRandom() * 6; a < w - 3; a += 13 + cropRandom() * 5)
-        crop.push({ x: x + a, y: y + b, w: 0.75, d: 0.7, h: 1.53, orchard: false })
+export const orchards = fields.flatMap(([x, y, w, d, use]) =>
+  typeof use === 'object' && 'apple' in use ? [{ x, y, w, d, ...use }] : [],
+)
+export const appleBins = orchards.flatMap(({ apple, bins }) =>
+  bins.map(([x, y]) => ({ x, y, w: 0.595, d: 0.47, h: 0.74, deck: true, apple })),
+)
+
+// Rows run down to the headland. Each side of the picking lane is
+// planted separately, leaving room to bring a vehicle through the gate.
+const appleTrees = orchards.flatMap(({ x, y, w, d, gateX, apple }) => {
+  const random = randomStream(1251 + x * 31 + y * 73)
+  const trees = []
+  const count = Math.round((d - 3.8) / 4.6)
+  for (const [start, end] of [[x, gateX - 1.5], [gateX + 1.5, x + w]]) {
+    const rows = Math.round((end - start) / 5.4)
+    for (let i = 0; i < rows; i++) {
+      const u = start + (i + 0.5) * (end - start) / rows
+      const shift = (random() - 0.5) * 0.86
+      for (let j = 0; j < count; j++) {
+        if (random() < 0.046) continue
+        const v = y + 1.9 + (j + 0.5) * (d - 3.8) / count
+        const h = 2.85 + random() * 0.53
+        const radius = h * 0.44
+        trees.push({
+          x: u + (random() - 0.5) * 0.32, y: v + shift + (random() - 0.5) * 0.37,
+          w: radius, d: radius, h, orchard: true as const, apple,
+        })
+      }
     }
   }
+  return trees
+})
+export type AppleTree = (typeof appleTrees)[number]
+
+const cropRandom = randomStream(9342)
+const bales = fields.flatMap(([x, y, w, d, use]) => {
+  const crop = []
+  if (use === 'hay')
+    for (let b = 1.4; b < d - 1; b += 3.6)
+      for (let a = 3 + cropRandom() * 6; a < w - 3; a += 13 + cropRandom() * 5)
+        crop.push({ x: x + a, y: y + b, w: 0.75, d: 0.7, h: 1.53, orchard: false as const })
   return crop
+})
+export const crops = [...bales, ...appleTrees]
+
+// Spacing along a row, distance between rows and the unplanted half-width
+// of the lane. The surface atlas and the foliage share the planting plan.
+const planting = {
+  cabbage: { spacing: 0.99, pitch: 1.22, verge: 1.65 },
+  pumpkin: { spacing: 1.79, pitch: 2.06, verge: 2.25 },
+  squash: { spacing: 2.22, pitch: 2.48, verge: 2.25 },
+}
+export const vegetables = fields.flatMap(([x, y, w, d, use]) => {
+  if (typeof use === 'string' || 'apple' in use) return []
+  const random = randomStream(341 + x * 23 + y * 73)
+  const north = 'gateX' in use
+  const gate = north ? use.gateX - x : use.gateY - y
+  const span = north ? w : d, length = north ? d : w
+  const { crop } = use
+  const cabbage = crop === 'cabbage'
+  const { spacing, pitch, verge } = planting[crop]
+  const plants = []
+  for (const [start, end] of [[1.6, gate - verge], [gate + verge, span - 1.6]]) {
+    const count = Math.round((end - start) / spacing)
+    if (count < 1) continue
+    let row = 0
+    for (let v = 2.4; v < length - 2.4; v += pitch) {
+      // Narrow picking walks between groups, with a few short or missed rows.
+      const first = random() < 0.14 ? Math.floor(count * random() * 0.45) : 0
+      const phase = random() * 2 * Math.PI
+      for (let i = first; i < count; i++) {
+        if (random() < (cabbage ? 0.05 : 0.09)) continue
+        const u = start + (end - start) * (i + 0.36 + random() * 0.28) / count
+        const t = v + pitch * (0.084 * Math.sin(phase + u * 0.44) + 0.14 * (random() - 0.5))
+        const size = 0.83 + 0.12 * Math.sin(u * 0.52 + v * 0.33) + 0.26 * random()
+        plants.push({ x: x + (north ? u : t), y: y + (north ? t : u), crop, size })
+      }
+      if (++row % (cabbage ? 5 : 6) === 0) v += cabbage ? 0.78 : 1.36
+    }
+  }
+  return plants
 })
 // A pair at the trough, loose groups in pasture and a clear path through
 // the gate. The last coordinate sets the grazing direction in radians.
@@ -410,6 +479,7 @@ const obstacles = [
   ...freightSolids,
   ...rigging.map(b=>({...b,training:true})),
   ...crops,
+  ...appleBins,
   { x: -6.6, y: -78.1, w: 1.4, d: 2.32, h: 1.35, deck: true },
   { x: -6.8, y: timberY, w: 1.4, d: 1.3, h: 1.65, deck: true },
   {
@@ -761,8 +831,11 @@ export function deckHeight(
             z,
             vehicleDeck(bay, a*bay.c, lateral*bay.c) + (bay.tray ? 0.01 : 0.007),
           )
-      } else if ('orchard' in b && !b.orchard) {
-        z = Math.max(z, 0.75 + Math.sqrt(Math.max(0.18, 0.76 ** 2 - a * a)))
+      } else if ('orchard' in b) {
+        // The low branches stop a walker, but leave the corners of the
+        // aircraft's clearance box open for cutting between rows.
+        if (!b.orchard) z = Math.max(z, 0.75 + Math.sqrt(Math.max(0.18, 0.76 ** 2 - a * a)))
+        else if (includeBarriers && a * a + lateral * lateral < (b.w + margin) ** 2) z = Math.max(z, b.h)
       } else if ('use' in b && b.use === 'bowser') {
         z = Math.max(z, fuelDeck(x, y, margin))
       } else if (b.seat !== undefined) {

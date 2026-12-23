@@ -64,7 +64,7 @@ A good surface tells you what you can do next. You should be able to pick a land
 | The pilot | One pilot rig from seat to ground, boarding from either side, analogue walk and run, planted feet, camera orbit and follow | Natural movement through turns, stops and changes of scale. Check hand, boot and seat contact on uneven landings |
 | Travel | Drive and park the Riverside SUV, load the cargo compartment, brake for staff and meet traffic on the bridge | Additional vehicles, natural seat contact in the cab and longer routes with people aboard |
 | Environment | A shared terrain survey, broad ground shading, instanced trees, water, shadows and wash | Close surfaces, convincing edges and stable visibility as the camera changes scale |
-| Buildings | Live entry and stairs in Wattle, with crew visiting the hangar and cabins. All 36 models have furnished [walkthroughs](chopper-valley-buildings.md#walk-through-a-building) | Smooth the roof reveal, extend crew trips through town and check meetings in tight corridors. |
+| Buildings | Live entry and stairs in Blackwood, with doors and furnished rooms at Kestrel Field. All 36 models have furnished [walkthroughs](chopper-valley-buildings.md#walk-through-a-building) | Smooth the roof reveal, extend crew trips through town and check meetings in tight corridors. |
 | Helping | The pilot can carry, stow, fly and deliver one medical bag. Passengers board and wildlife reacts | Persistent people you can help, suspended loads, firefighting and deliberate herding |
 
 ![The pilot standing beside a moored boat on the Riverside dock](images/chopper-valley-dock.webp)

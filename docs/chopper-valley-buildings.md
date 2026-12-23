@@ -4,7 +4,7 @@ Follow [less detail, more attention to detail](chopper-valley-feel.md#what-earns
 
 Open **[/dev/chopper-valley/](/dev/chopper-valley/)** on the local Vite server. Choose **Keep scale** to compare buildings at the same number of pixels per metre. Use **Front** to judge doors against people, **Plan** to check the roof and lot, or drag in **3D** to see the back and sides. The arrow keys step through the filtered list. Each model has a link you can share locally, such as `/dev/chopper-valley/#hangar`.
 
-All 36 buildings have furnished interiors. The [Wattle Valley map](chopper-valley-wattle.md) uses 35 of these types. Walk through the pedestrian doors in the live game or inspect individual rooms in the viewer. Blackwood Valley uses its own survey.
+All 36 buildings have furnished interiors. Walk through the pedestrian doors in the live game or inspect individual rooms in the viewer. Blackwood Valley uses its own survey.
 
 ## Walk through a building
 

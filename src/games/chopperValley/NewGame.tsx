@@ -1,7 +1,25 @@
 import { useState } from 'react'
 import { ChevronLeft, Sunrise } from 'lucide-react'
-import { valleyName } from './blackwood'
+import { useNavigate } from 'react-router-dom'
+import { replaceSavedDay } from './autosave'
+import type { SavedGame } from './savedDay'
+import { valleyName } from './placeNames'
 import { DialogPad } from './DialogPad'
+
+// Only the confirmation screen needs to be able to build a fresh working day.
+export default function TitleNewGame({ game, locked, cancel }: {
+  game: SavedGame
+  locked: boolean
+  cancel: () => void
+}) {
+  const navigate = useNavigate()
+  return <NewGame day={game.number} cancel={cancel} start={() => {
+    if (locked) return 'Press a key or a controller button to play.'
+    const error = replaceSavedDay(game)
+    if (!error) navigate('/chopper-valley/blackwood')
+    return error
+  }} />
+}
 
 export function NewGame({ day, cancel, start }: {
   day: number

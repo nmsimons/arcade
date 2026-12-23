@@ -9,7 +9,7 @@ import { KeyboardDialog } from './hardVacuum/KeyboardDialog'
 import { fuelHint, powerHint } from './chopperValley/engine'
 import { actionButton, chartButton, developerKey, hoverButton, jumpButton, powerButton } from './chopperValley/buttons'
 import { hoverBlocker, initialFlight, dt, step } from './chopperValley/flight'
-import { valleyName as blackwood } from './chopperValley/blackwood'
+import { valleyName as blackwood } from './chopperValley/placeNames'
 import { pads as originalSites } from './chopperValley/valley'
 import {
   aerialView,

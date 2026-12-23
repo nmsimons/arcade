@@ -1,4 +1,4 @@
-import { advanceFlight, installFlightClock, pauseFlight, startTurbine } from './helpers/chopperValley.mjs'
+import { advanceFlight, installFlightClock, pauseFlight } from './helpers/chopperValley.mjs'
 import { test, expect } from './helpers/test.mjs'
 
 test.describe.configure({ timeout: 60_000 })
@@ -38,42 +38,6 @@ test('the legacy Riverside chart reaches the lake pad, with a playable shore in 
   await page.keyboard.up('s')
   await expect(hud).toHaveAttribute('data-motion', 'ground')
   expect(Number(await hud.getAttribute('data-pilot-z'))).toBeGreaterThan(23)
-})
-
-test('Wattle Valley dispatch starts at a selected site and preserves the original valley', async ({ page }) => {
-  await page.setViewportSize({ width: 1100, height: 700 })
-  await installFlightClock(page)
-  await page.goto('/chopper-valley/wattle?chart')
-  await expect(page.locator('aside small')).toContainText('CHOPPER VALLEY')
-  await page.getByRole('button', { name: 'Snowgum Lodge' }).click()
-  await expect(page.getByRole('combobox')).toHaveValue('6')
-  await page.getByRole('link', { name: 'Start flight' }).click()
-  const hud = page.locator('canvas[data-flight]')
-  await expect(hud).toHaveAttribute('data-flight', 'landed', { timeout: 15000 })
-  await expect(hud).toHaveAttribute('data-pad', 'District Hospital')
-  await pauseFlight(page)
-  await page.keyboard.down('c')
-  await advanceFlight(page, 80)
-  await expect(hud).toHaveAttribute('data-chart', 'valley')
-  await page.keyboard.up('c')
-  await page.keyboard.press('m')
-  await page.keyboard.press('e')
-  await advanceFlight(page, 3300)
-  await expect(hud).toHaveAttribute('data-pad', 'Sawyers Mill')
-  await expect(hud).toHaveAttribute('data-pilot', 'walking')
-  await expect(hud).toHaveAttribute('data-pilot-z', '128.00')
-  await page.keyboard.press('p')
-  await page.getByRole('button', { name: 'Reset to Snowgum Lodge' }).click()
-  await advanceFlight(page, 200)
-  await expect(hud).toHaveAttribute('data-pilot', 'seated')
-  await startTurbine(page)
-  await page.keyboard.down('w')
-  await advanceFlight(page, 2100)
-  await page.keyboard.up('w')
-  await expect(hud).toHaveAttribute('data-flight', 'flying')
-  await page.clock.resume()
-  await page.goto('/chopper-valley/riverside')
-  await expect(hud).toHaveAttribute('data-pad', 'Mill yard', { timeout: 15000 })
 })
 
 test('Blackwood and training start directly, with site selection reserved for free flight', async ({ page }) => {

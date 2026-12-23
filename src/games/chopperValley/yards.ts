@@ -2,9 +2,11 @@ import { watch as towerPlan } from './lookout.ts'
 import { timberY } from './access.ts'
 import { landing } from './landing.ts'
 import { reelOutlet } from './hose.ts'
-import { orchardTree, hayRoll } from './crops.ts'
+import { hayfield, hayRoll, vegetable } from './crops.ts'
+import { orchardTree } from './orchard.ts'
+import { appleBin } from './apples.ts'
 import type { Cell, Mesh } from './geometry.ts'
-import { fixtures, crops, fields, pads, randomStream, logHalfLength, logRadius, timberRows, timberPiles } from './valley.ts'
+import { fixtures, crops, fields, vegetables, appleBins, pads, randomStream, logHalfLength, logRadius, timberRows, timberPiles } from './valley.ts'
 import type { Point } from './flight.ts'
 const iron = 0x405055,
   tin = 0xb9c2b6,
@@ -199,56 +201,21 @@ export function yards(cell: Cell) {
     m.sheet(x - 1.91, y - 0.53, 0.8, 3.82, 1.06, 0x39635e)
     for (let j = -2; j <= 2; j++) m.box(x + j * 0.94, y - 0.64, 0.06, 0.085, 1.28, 0.7, iron)
   }
-  // Orchard rows, freshly cut strips, and grain awaiting collection.
-  fields.forEach(([x, y, w, d], i) => {
-    const m = cell(x + w / 2, y + d / 2)
-    m.material = 3
-    const orchard = i === 5 || i === 8 || i === 10
-    const rows = i % 3 === 1
-    const headland = orchard ? 0x818849 : rows ? 0x947748 : 0xc9a854
-    // Broken ends where the tractor lifted and turned.
-    for (let j = 0; j < d; j++) {
-      const inset = 0.12 + random() * 0.44 + Math.max(0, 2 - Math.min(j, d - 1 - j)) ** 2 * 0.6
-      m.sheet(x + inset, y + j, 0.009, w - 2 * inset, 1, headland)
+  for (const [x, y, w, d, use] of fields)
+    if (use === 'hay') hayfield(cell, x, y, w, d, randomStream(9342 + x * 17 + y))
+  const harvest = randomStream(8231)
+  for (const crop of crops) {
+    if (crop.orchard) orchardTree(cell, crop, harvest)
+    else {
+      const m = cell(crop.x, crop.y)
+      m.object(() => hayRoll(m, crop.x, crop.y))
     }
-    for (let b = 1.4; b < d - 1; b += orchard ? 5 : rows ? 2.12 : 3.6) {
-      const turn = 1.6 + random() * 1.6
-      if (rows && !orchard) {
-        // Break the soft crown of each row at the tractor lane. Keep the
-        // ends inside the headland.
-        const lane = x + 0.46 * w
-        for (const [a, end] of [
-          [x + turn, lane - 1.1],
-          [lane + 1.1, x + w - turn],
-        ]) {
-          const c = y + b + 0.52
-          const n = Math.ceil((end - a) / 4.2)
-          function crown(i: number): Point {
-            const x = a + ((end - a) * i) / n
-            if (!i || i === n) return [x, c, 0.02]
-            return [x, c + 0.11 * Math.sin(x + b), 0.14 + 0.062 * Math.sin(x * 3.8 + b)]
-          }
-          for (let i = 0; i < n; i++) {
-            const p = crown(i),
-              q = crown(i + 1)
-            for (const side of [-1, 1]) {
-              const edge = (v: Point): Point => [
-                v[0],
-                c + side * (0.72 + 0.14 * Math.sin(v[0] * side + b)),
-                0.013,
-              ]
-              m.quad(edge(p), edge(q), q, p, side === 1 ? 0x87933f : 0x98a144)
-            }
-          }
-        }
-        continue
-      }
-      m.sheet(x + turn, y + b, 0.018, w - 2 * turn, orchard ? 0.61 : 1.53, orchard ? 0xa38d4a : 0xd8b967)
-    }
-  })
-  for (const { x, y, orchard } of crops) {
+  }
+  for (const plant of vegetables) vegetable(cell, plant)
+  for (const { x, y, w, d, h, apple } of appleBins) {
     const m = cell(x, y)
-    m.object(() => orchard ? orchardTree(m, x, y, random() > 0.5) : hayRoll(m, x, y))
+    m.material = 0
+    m.object(() => appleBin(m, x, y, 2 * w, 2 * d, h, apple))
   }
   landing(cell)
   for (const { x, y, z, surface } of pads) {

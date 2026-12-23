@@ -101,7 +101,7 @@ test('walking fades only the objects blocking the pilot, including overlapping w
     const { framing } = await import('/src/games/chopperValley/view.ts')
     const { stand } = await import('/src/games/chopperValley/footwork.ts')
     const { Mesh } = await import('/src/games/chopperValley/geometry.ts')
-    const { survey } = await import('/src/games/chopperValley/wattle/survey.ts')
+    const { airfield } = await import('/src/games/chopperValley/airfield.ts')
     const gl = document.querySelector('canvas').getContext('webgl2', { alpha: false, antialias: true })
     // Isolate size and depth using the same opaque mesh in every lane.
     // Compare a sliver at the very top of the helmet with a useful
@@ -114,7 +114,7 @@ test('walking fades only the objects blocking the pilot, including overlapping w
       [56, 20, 15, 9.03],
     ]
     const region = {
-      ...survey,
+      ...airfield,
       terrainHeight: () => 0,
       ground: () => 0,
       grove: () => [],
@@ -370,7 +370,7 @@ test('the hospital seen from behind hides its cutaway until the pilot crosses th
   for (const i of [2, 4]) expect(counts[i]).toBeLessThan(counts[3])
 })
 
-test('front and rear awnings fade with their buildings on both sides of the sill', async ({ page }) => {
+test('awnings on opposite sides of the street fade with their buildings on both sides of the sill', async ({ page }) => {
   await page.route('**/awning-review', route =>
     route.fulfill({ contentType: 'text/html', body: '<canvas width="480" height="288"></canvas>' }))
   await page.goto('/awning-review')
@@ -382,10 +382,6 @@ test('front and rear awnings fade with their buildings on both sides of the sill
     const { walkAt } = await import('/src/games/chopperValley/buildings/walking.ts')
     const { worldPoint, worldVector } = await import('/src/games/chopperValley/buildings/axes.ts')
     const { framing } = await import('/src/games/chopperValley/view.ts')
-    const { survey, grove, tileSize } = await import('/src/games/chopperValley/wattle/survey.ts')
-    const { tile } = await import('/src/games/chopperValley/wattle/scenery.ts')
-    const { rooms } = await import('/src/games/chopperValley/wattle/rooms.ts')
-    const { lots: wattle } = await import('/src/games/chopperValley/wattle/plan.ts')
     const { airport } = await import('/src/games/chopperValley/airport.ts')
     const { readyRoom } = await import('/src/games/chopperValley/airfield.ts')
     const gl = document.querySelector('canvas').getContext('webgl2', { alpha: false, antialias: true })
@@ -393,7 +389,7 @@ test('front and rear awnings fade with their buildings on both sides of the sill
     const cases = []
     for (const [region, lot, side] of [
       [undefined, lots.find(l => l.id === 'cottage' && !l.turn), 1],
-      [{ ...survey, tileSize, tile, rooms, grove }, wattle.find(l => l.id === 'bakery'), -1],
+      [undefined, lots.find(l => l.id === 'hotel'), 1],
       [airport, readyRoom, 1],
     ]) {
       const renderer = createRenderer(gl, region)

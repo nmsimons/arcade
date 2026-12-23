@@ -6,9 +6,6 @@ import { airport } from '../src/games/chopperValley/airport.ts'
 import { schoolLots } from '../src/games/chopperValley/airfield.ts'
 import { rescueBay, towerCab } from '../src/games/chopperValley/schoolBuildings.ts'
 import { lots as riverside, cottageRooms, lakeBuildings } from '../src/games/chopperValley/lakeBuildings.ts'
-import { lots } from '../src/games/chopperValley/wattle/plan.ts'
-import { survey, tileSize } from '../src/games/chopperValley/wattle/survey.ts'
-import { rooms } from '../src/games/chopperValley/wattle/rooms.ts'
 import { local, worldPoint, worldVector } from '../src/games/chopperValley/buildings/axes.ts'
 import { walkAt } from '../src/games/chopperValley/buildings/walking.ts'
 import { helicopter, LiveMesh } from '../src/games/chopperValley/geometry.ts'
@@ -17,14 +14,11 @@ import { objectFades } from '../src/games/chopperValley/visibility.ts'
 import { drawLeaves } from '../src/games/chopperValley/buildings/entrances.ts'
 import { indoorLight } from '../src/games/chopperValley/buildings/windowLights.ts'
 import { moonBuildings } from '../src/games/chopperValley/moonlight.ts'
-import { tile } from '../src/games/chopperValley/wattle/scenery.ts'
 import { framing } from '../src/games/chopperValley/view.ts'
 import { tileStream } from '../src/games/chopperValley/tileStream.ts'
 
-const wattle = { ...survey, rooms }
 const regions = [
   [undefined, riverside],
-  [wattle, lots],
   [airport, [...schoolLots, towerCab, rescueBay]],
 ]
 
@@ -73,18 +67,17 @@ test('every exterior door shows a clear opening on approach and again after step
 })
 
 test('tilting past an open shop door eases just the awning over that entrance', () => {
-  const lot = lots.find(l => l.id === 'bakery')
-  for (const side of [1, -1]) {
-    const f = initialFlight(wattle), p = f.pilot
-    const d = walkAt(lot)(0).floor.doors.find(d => d.outside && d.y * side > 0)
-    const dir = worldVector(lot, 0, side)
-    Object.assign(p, worldPoint(lot, d.x, d.y + side * .9), { mode: 'walking', focus: 1, z: lot.z })
+  for (const lot of riverside.filter(l => l.id === 'bakery' || l.id === 'hotel')) {
+    const f = initialFlight(), p = f.pilot
+    f.rooms = cottageRooms()
+    const d = walkAt(lot)(0).floor.doors.find(d => d.outside && d.y > 0)
+    const dir = worldVector(lot, 0, 1)
+    Object.assign(p, worldPoint(lot, d.x, d.y + .9), { mode: 'walking', focus: 1, z: lot.z })
     stand(p)
     p.vx = -dir.x
     p.vy = -dir.y
     f.rooms.update(f, .5)
-    const { front, rear } = f.rooms.openings.get(lot).entrance.canopies
-    const key = side > 0 ? front.key : rear.key
+    const { key } = f.rooms.openings.get(lot).entrance.canopies.front
     const stream = { torsoEnd: 1, chest: [p.x, p.y, p.z + 1.1], head: [p.x, p.y, p.z + 1.7] }
     const blockers = foreground(), fades = objectFades()
     function frame(tilt) {
@@ -100,7 +93,7 @@ test('tilting past an open shop door eases just the awning over that entrance', 
     assert.equal(prior, 1)
     for (let i = 1; i <= 180; i++) {
       const opacity = frame(-.45 + Math.min(i, 180 - i) / 120)
-      assert.ok(Math.abs(opacity - prior) < .1, [side, i, prior, opacity].join(' '))
+      assert.ok(Math.abs(opacity - prior) < .1, [lot.id, i, prior, opacity].join(' '))
       if (i === 90) assert.ok(opacity < .21)
       prior = opacity
     }
@@ -202,7 +195,7 @@ test('every entrance keeps its facade fades and original panels and reveals the 
   const m = new LiveMesh()
   const seen = new Set()
   for (const [region, sites] of regions) {
-    const source = region === wattle ? { tile, tileSize } : region ?? moonBuildings
+    const source = region ?? moonBuildings
     for (const lot of sites) {
       const f = initialFlight(region)
       f.rooms ??= cottageRooms()

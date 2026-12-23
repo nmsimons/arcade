@@ -30,7 +30,7 @@ Choose **Free flight** to pick a Blackwood starting site on the [chart](/chopper
 
 Open **Controls** from the main menu or pause to look up keyboard and controller actions. During play the guide opens to your current activity. The HUD keeps nearby interactions, flight warnings and the current lesson in view. Press **Esc**, **P** or the controller’s **Menu / Options** button to pause. **Settings** remembers sound, camera distance, pixel size and controller rumble in this browser. Opening the job board, logbook, controls or settings from pause lets you go back without resuming play.
 
-In a development build press **backquote** (<kbd>&#96;</kbd>) from the title, during play or on pause to open the developer panel. It links to the [Wattle study](/chopper-valley/wattle), training sites, night flying, the story editor and the building inventory. In play you can also test fixed and follow cameras, tilt presets and wind. Passenger ballast is available in free flight. Close the panel with the same key or **Esc**. See the [play review](chopper-valley-review.md) for trips on foot, by road and in the air.
+In a development build press **backquote** (<kbd>&#96;</kbd>) from the title, during play or on pause to open the developer panel. It links to training sites, night flying, the story editor and the building inventory. In play you can also test fixed and follow cameras, tilt presets and wind. Passenger ballast is available in free flight. Close the panel with the same key or **Esc**. See the [play review](chopper-valley-review.md) for trips on foot, by road and in the air.
 
 At a fresh start the engine is off. From the pilot’s seat, hold **RB / R1** or **I** until the turbine catches, then release. When the blades reach 52% idle, tap the same button to bring them up to flight speed. Use **RT / R2** or **W** to lift off.
 
@@ -40,7 +40,7 @@ To shut down, land, come to a stop and lower collective fully. Hold **RB / R1** 
 
 **Leaving the controls.** If you step out on the ground at flight RPM, a warning gives you a few seconds to climb back in. Left alone, the collective creeps up, the chopper starts to turn and a gust can lift it off the pad. Catching a skid while banked can roll it over. Wind brings the onset forward. Selecting idle first prevents this in the game.
 
-**Fuel.** The 240 L tank lasts about 15 minutes at full collective or 24 minutes in an empty hover. The engine also burns fuel at idle and during auto-hover. The gauge turns amber at 60 L and red at 24 L. Hold **B / ○** or **F** in flight to check the bearing to Riverside or Wattle Airfield. Release to restore the selected destination.
+**Fuel.** The 240 L tank lasts about 15 minutes at full collective or 24 minutes in an empty hover. The engine also burns fuel at idle and during auto-hover. The gauge turns amber at 60 L and red at 24 L. Hold **B / ○** or **F** in flight to check the bearing to Riverside. Release to restore the selected destination.
 
 **Refuelling.** Land on the home pad, shut down and step out. At the striped tank northwest of the pad, press **X / □** or **E** to take the nozzle. Walk the hose to the small brass filler just behind the left sliding door. Press the same button to connect. The interlock requires a complete rotor stop. The pump clicks off when the tank is full. Press again to disconnect whenever you like, then walk back and return the nozzle before boarding.
 
@@ -56,7 +56,7 @@ Hold **X / □** and tap **Y / △**, or press **M**, to cycle through the landi
 
 Park and lower collective. Press **Y / △** or **E** to step out. Ease the left stick from a walk into a run, use the right stick to look around, then let Follow ease in behind you. Push the right stick forward to lower the walking camera to 5° above horizontal. If a roof or parked vehicle hides you, the whole obstruction fades while the camera holds its angle. From a summit, you can see across Blackwood Valley to the far ridges. Hold **LT / L2** on the ground to stop and look around in first person with the right stick. Release the trigger to return to the outside camera and move again. On keyboard use WASD or arrows and hold Shift to run. Approach either clear cabin door and press the same button to board.
 
-In either valley, press **LB / L1** or **H** in flight to toggle **Auto-hover**. You can also click the button beside Pause. First hold a controlled hover for 0.35 seconds. Keep ground speed at or below 1 m/s, climb or descent within 0.6 m/s and bank and pitch within 10°. Steady the cyclic, collective and pedals until the button lights up. An early press gives a hint and leaves you in control. Once engaged, it holds altitude and heading while making small banking corrections around the hover point. A west wind makes it work a little harder. Press again to resume manual flight. Release the controls, then squeeze RT back to the current collective.
+Press **LB / L1** or **H** in flight to toggle **Auto-hover**. You can also click the button beside Pause. First hold a controlled hover for 0.35 seconds. Keep ground speed at or below 1 m/s, climb or descent within 0.6 m/s and bank and pitch within 10°. Steady the cyclic, collective and pedals until the button lights up. An early press gives a hint and leaves you in control. Once engaged, it holds altitude and heading while making small banking corrections around the hover point. A west wind makes it work a little harder. Press again to resume manual flight. Release the controls, then squeeze RT back to the current collective.
 
 Press **Y / △** or **E** in flight to rappel. You can do this at any height. Without auto-hover the helicopter keeps moving and the collective eases down as you leave the controls. The line goes with the helicopter. If it crashes while you’re outside, you can keep playing as the pilot.
 
@@ -64,7 +64,7 @@ Pull the left stick down or hold **S** to descend. Centre the stick or release t
 
 **The line runs out at 25 m.** You can hang there, climb back up or press **B / ○** or **Q** to let go. The parachute opens automatically for drops over 5 m. Steer with the left stick or WASD. The lines stretch, the canopy fills and the pilot pulls both toggles to slow down just above the ground. You can walk away while the canopy folds behind you. If the line ends above the ground, you can’t reach it to climb back up.
 
-On foot **A / ×** or **Space** jumps, even when you’re standing beside a passenger or parcel. Hold for more height. Use **X / □** or **E** to interact. Run at the low rail by the SUV and jump to vault it. On the original map, land at Mill roof and look for the gold rail tips beside the loading bay. Press **X / □** or **E** to take the ladder, then move up or down. Try stopping between rungs, reversing and stepping back onto the roof. Jump to push off or use **B / ○** or **Q** to drop.
+On foot **A / ×** or **Space** jumps, even when you’re standing beside a passenger or parcel. Hold for more height. Use **X / □** or **E** to interact. Run at the low rail by the SUV and jump to vault it. In Blackwood, land on the sawmill roof and look for the gold rail tips beside the loading bay. Press **X / □** or **E** to take the ladder, then move up or down. Try stopping between rungs, reversing and stepping back onto the roof. Jump to push off or use **B / ○** or **Q** to drop.
 
 At [Lake shore](/chopper-valley/blackwood?start=lake-shore), step out and walk down the gravel beach in front of the helicopter. The boots follow the lake bed and the water slows each stride. At about a metre deep the pilot pushes off into breaststroke. Use the movement stick or WASD to steer, release to tread water, or tap **A / ×** or **Space** for an extra kick. Swim into the end of a dock and keep pressing towards the planks to climb out.
 
@@ -82,7 +82,7 @@ Reserve the orange body, white alpine roof and door-mounted spare for the pilot.
 
 At Riverside, leave room for an SUV passenger to step down. If a fence blocks the next stride, the passenger walks along the SUV to a clear end. At the pilot’s house, walking toward either door gently lines up the last couple of steps. Pepper can step aside and follow through the opening even if you turn back on the porch.
 
-At [Wattle Airfield](/chopper-valley/wattle), go around the nose and cross the apron to the small door beside the hangar shutter. Walk straight in. At [Gorge Bend](/chopper-valley/wattle?start=gorge), cross the clearing south of the pad, enter the cabin and walk out the other side. In a multi-storey building, approach the staircase from the lower landing and walk up. Turn back at any point.
+At [Riverside](/chopper-valley/blackwood?start=riverside), walk west across the apron to Dispatch and enter through the north door. At [Lake shore](/chopper-valley/blackwood?start=lake-shore), try walking through a cottage and out the other side. In a multi-storey building, approach the staircase from the lower landing and walk up. Turn back at any point.
 
 On the [Box Canyon trail](/chopper-valley/blackwood?start=canyon-camp), a natural slope steeper than 55° stops uphill strides and repeated jumps. Check the full slope across both boots, including on a diagonal. Leave a downhill escape. The marked climbing pitches and training walls retain their own holds.
 
@@ -213,7 +213,7 @@ On a prepared site like the pump house, grapple the eye of the basket on site. F
 
 **Recover.** A missed hook costs a pass. A rough landing can bounce. A glancing strike should leave room to recover. During a working day, show the [repair charge](chopper-valley-blackwood.md#evening-and-autosave) when the aircraft takes damage and collect it with maintenance at bedtime. Count a string of bounces or a sustained scrape as one incident. A crash during a working day is a nightmare. Wake in the cabin with the original morning’s jobs, balance, fuel and vehicles. Free flight keeps its site reset.
 
-## A season in the original valley
+## A season in Blackwood
 
 ### The free-flight valley
 

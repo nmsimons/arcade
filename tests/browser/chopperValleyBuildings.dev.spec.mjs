@@ -73,19 +73,16 @@ test('the hospital doorway blends the roof and room shadows without a flash at t
     const { initialFlight } = await import('/src/games/chopperValley/flight.ts')
     const { stand } = await import('/src/games/chopperValley/footwork.ts')
     const { framing } = await import('/src/games/chopperValley/view.ts')
-    const { survey, grove, tileSize } = await import('/src/games/chopperValley/wattle/survey.ts')
-    const { tile } = await import('/src/games/chopperValley/wattle/scenery.ts')
-    const { rooms } = await import('/src/games/chopperValley/wattle/rooms.ts')
-    const { lots } = await import('/src/games/chopperValley/wattle/plan.ts')
+    const { lots, cottageRooms } = await import('/src/games/chopperValley/lakeBuildings.ts')
     const { walkAt } = await import('/src/games/chopperValley/buildings/walking.ts')
     const { worldPoint, worldVector } = await import('/src/games/chopperValley/buildings/axes.ts')
     const gl = document.querySelector('canvas').getContext('webgl2', { alpha: false, antialias: true })
-    const region = { ...survey, tileSize, tile, rooms, grove }
-    const renderer = createRenderer(gl, region)
-    const lot = lots.find(l => l.id === 'hospital')
+    const renderer = createRenderer(gl)
+    const lot = lots.find(l => l.id === 'surgery')
     const d = walkAt(lot)(0).floor.doors.find(d => d.outside && d.y > 0)
     const dir = worldVector(lot, 0, 1)
-    const f = initialFlight(region), p = f.pilot
+    const f = initialFlight(), p = f.pilot
+    f.rooms = cottageRooms()
     function position(distance, dt = 0) {
       Object.assign(p, worldPoint(lot, d.x, d.y + distance), {
         mode: 'walking', focus: 1, yaw: Math.atan2(-dir.y, -dir.x), z: lot.z,
@@ -143,7 +140,7 @@ test('the hospital doorway blends the roof and room shadows without a flash at t
   expect(result.reversal).toBeLessThan(1)
 })
 
-test('Wattle stairs blend the two lit floors once, including after a resize', async ({ page }) => {
+test('Blackwood chalet stairs blend the two lit floors once, including after a resize', async ({ page }) => {
   await page.route('**/stairs-review', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<canvas width="451" height="271"></canvas>' }),
   )
@@ -153,18 +150,15 @@ test('Wattle stairs blend the two lit floors once, including after a resize', as
     const { initialFlight, step, neutral } = await import('/src/games/chopperValley/flight.ts')
     const { stand } = await import('/src/games/chopperValley/footwork.ts')
     const { framing } = await import('/src/games/chopperValley/view.ts')
-    const { survey, grove, tileSize } = await import('/src/games/chopperValley/wattle/survey.ts')
-    const { tile } = await import('/src/games/chopperValley/wattle/scenery.ts')
-    const { rooms } = await import('/src/games/chopperValley/wattle/rooms.ts')
-    const { lots } = await import('/src/games/chopperValley/wattle/plan.ts')
+    const { lots, cottageRooms } = await import('/src/games/chopperValley/lakeBuildings.ts')
     const { floorPlan } = await import('/src/games/chopperValley/buildings/interiors.ts')
     const canvas = document.querySelector('canvas')
     const gl = canvas.getContext('webgl2', { alpha: false, antialias: true })
-    const region = { ...survey, tileSize, tile, rooms, grove }
-    const renderer = createRenderer(gl, region)
+    const renderer = createRenderer(gl)
     const lot = lots.findLast((l) => l.id === 'chalet' && !l.turn)
     const { stair } = floorPlan(lot.id)
-    const f = initialFlight(region)
+    const f = initialFlight()
+    f.rooms = cottageRooms()
     Object.assign(f.pilot, {
       mode: 'walking', focus: 1, yaw: -Math.PI / 2,
       x: lot.x + stair.x, y: lot.y + stair.d / 2 + 0.62, z: lot.z + 0.075,

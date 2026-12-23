@@ -1,4 +1,5 @@
-import { foreground, staticParts, subject, type Part } from './foreground.ts'
+import { foreground, subject, type Part } from './foreground.ts'
+import { sceneryBlocks, visitScenery } from './sceneryBlocks.ts'
 import { clearOverhangs } from './cliffRoutes.ts'
 import { flightNear, inverseFocal, inFrame, localScale, objectFades, ridgeView, walkingCover } from './visibility.ts'
 import { ease } from './gait.ts'
@@ -6,7 +7,7 @@ import { shadowLimit, shadowMaps } from './shadowMaps'
 import { waterShader } from './waterShader'
 import { dirtDetail, groundShader } from './groundShader'
 import { groundPaint, paintSize } from './groundPaint'
-import { roadShader } from './wattle/roadShader'
+import { roadShader } from './roadShader'
 import { tileStream } from './tileStream'
 import { groveStream } from './groveStream'
 import type { Region, Tree } from './region'
@@ -454,7 +455,7 @@ void shade(){
     float range=max(abs(offset.x),abs(offset.y));
     if(range<${closeRadius}.){
       vec2 st=.5+offset/(2.*${closeRadius}.);
-      // Bias in metres so small details survive the deeper Wattle region.
+      // Bias in metres so small details survive the larger shadow depth range.
       float bias=.015+.045*(1.-direct);
       // Four bilinear comparisons soften the last stair steps at eye level.
       float z=.5-(world.z+bias)/(2.*sunDepth);
@@ -812,43 +813,9 @@ void main(){
   }
   const terrain = gl.createBuffer(),
     actor = gl.createBuffer()
-  const cells = region ? [] : landscape(marks).sort((a, b) => a.detail - b.detail || a.x - b.x || a.y - b.y)
-  const data = new Float32Array(cells.reduce((n, b) => n + b.m.data.length, 0))
-  let offset = 0
-  const ranges = cells.map(({ detail, m }) => {
-    let left = Infinity,
-      right = -Infinity,
-      top = Infinity,
-      bottom = -Infinity,
-      lo = Infinity,
-      hi = -Infinity
-    for (let i = 0; i < m.data.length; i += 5) {
-      left = Math.min(left, m.data[i])
-      right = Math.max(right, m.data[i])
-      top = Math.min(top, m.data[i + 1])
-      bottom = Math.max(bottom, m.data[i + 1])
-      lo = Math.min(lo, m.data[i + 2])
-      hi = Math.max(hi, m.data[i + 2])
-    }
-    const start = offset / 5
-    data.set(m.data, offset)
-    offset += m.data.length
-    return {
-      x: (left + right) / 2,
-      y: (top + bottom) / 2,
-      z: (lo + hi) / 2,
-      dx: (right - left) / 2,
-      dy: (bottom - top) / 2,
-      dz: (hi - lo) / 2,
-      detail,
-      parts: staticParts(m, start),
-      start,
-      end: offset / 5,
-    }
-  })
+  const { data, blocks, parts: terrainParts } = sceneryBlocks(region ? [] : landscape(marks))
   const blockers = foreground()
   const fades = objectFades()
-  const terrainParts = ranges.flatMap(r => r.parts)
   const cliffs = terrainParts.filter(part => part.cliff)
   gl.bindBuffer(gl.ARRAY_BUFFER, terrain)
   gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW)
@@ -1192,13 +1159,6 @@ void main(){
       fades.update(blockers.covered, blockers.near, sweep)
       if (!indoors) uploadGroves()
       const deferredTrees = deferred.length
-      // Test the projected cell boxes for all passes. At survey scale,
-      // omit subpixel ground clutter.
-      const detail = Math.min(4, Math.max(0, Math.floor(v.zoom - 6)))
-      const c = Math.abs(v.c),
-        s = Math.abs(v.s)
-      const halfW = (v.w * 0.5) / v.zoom,
-        halfH = (v.h * 0.52) / v.zoom
       const targets = strength && actorMap ? [landscapeMap, actorMap, null] : [landscapeMap, null]
       // Near ground level keep the near plane within a step of the eye.
       const low = mode === 'walking' || mode === 'driving' ? 1 : 0
@@ -1317,37 +1277,8 @@ void main(){
           bind(terrain)
           let start = 0,
             end = 0
-          for (const cell of ranges) {
-            if (cell.detail && (depth || cell.detail > detail)) break
-            const dx = cell.x - v.centerX,
-              dy = cell.y - v.centerY,
-              dz = cell.z - v.centerZ
-            if (
-              depth &&
-              (Math.abs(cell.x - lightX - sunX * cell.z) > radius + cell.dx + Math.abs(sunX) * cell.dz + 1 ||
-                Math.abs(cell.y - lightY - sunY * cell.z) > radius + cell.dy + Math.abs(sunY) * cell.dz + 1)
-            )
-              continue
-            const extra = depth ? 2 + (v.cos + 0.025) * (cell.z + cell.dz) : 0
-            const front = v.s * dx + v.c * dy
-            const reach = s * cell.dx + c * cell.dy
-            const span = 1 - lens * (front * v.cos + dz * v.sin)
-            const halfDepth = reach * v.cos + cell.dz * Math.abs(v.sin)
-            // Near the lens an uphill cell can fold down into the bottom
-            // of the frame even if its original bounds lie entirely above.
-            const foreground = !depth && (flying || cutBank) && front + reach > 0 && front - reach < 1 / lens &&
-              cell.z + cell.dz >= bankBase && Math.abs(v.c * dx - v.s * dy) < halfW + c * cell.dx + s * cell.dy
-            if (!foreground && Math.abs(v.c * dx - v.s * dy) >
-                halfW * (span + lens * halfDepth) + c * cell.dx + s * cell.dy +
-                (depth ? 2 + 0.025 * (cell.z + cell.dz) : 0)) continue
-            // Test the upper and lower planes separately. At a shallow angle the
-            // far side of a tile is wider but also farther up the screen.
-            const height = front * v.sin - dz * v.cos
-            const top = halfH * (0.48 / 0.52)
-            if (!foreground && height + top * span + reach * Math.abs(v.sin - top * lens * v.cos)
-                + cell.dz * Math.abs(v.cos + top * lens * v.sin) + extra < 0) continue
-            if (height - halfH * span - reach * Math.abs(v.sin + halfH * lens * v.cos)
-                - cell.dz * Math.abs(v.cos - halfH * lens * v.sin) > extra) continue
+          const light = depth ? { x: lightX, y: lightY, radius, sunX, sunY } : undefined
+          visitScenery(blocks, v, flying || cutBank ? bankBase : undefined, light, (cell, foreground) => {
             if ((backdrop || cutBank) && foreground) {
               if (corners.at(-1) !== cell.start) corners.push(cell.start, cell.end)
               else corners[corners.length - 1] = cell.end
@@ -1357,7 +1288,7 @@ void main(){
               start = cell.start
             }
             end = cell.end
-          }
+          })
           if (end > start) drawBatch(start, end - start, omitted, separate)
           if (cutBank) {
             // Keep the real rock as the backdrop just behind the pilot.

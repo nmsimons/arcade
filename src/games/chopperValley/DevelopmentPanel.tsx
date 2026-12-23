@@ -38,7 +38,6 @@ export function DevelopmentPanel({ close, flight }: {
       <div className="valley-menu-list">
         <a data-menu-link href="/chopper-valley/blackwood?night=full">Blackwood at night <ArrowUpRight /></a>
         <a data-menu-link href="/chopper-valley/training?chart">Training sites <ArrowUpRight /></a>
-        <a data-menu-link href="/chopper-valley/wattle?chart">Wattle Valley <ArrowUpRight /></a>
         <a data-menu-link href="/chopper-valley/story">Story editor <ArrowUpRight /></a>
         <a data-menu-link href="/dev/chopper-valley/">Building inventory <ArrowUpRight /></a>
       </div>

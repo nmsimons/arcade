@@ -212,8 +212,8 @@ test('stow a bag in the pickup, drive it away and retrieve it at the tailgate', 
   expect((await state()).kit).toBe('hands')
 })
 
-test('walk from the Wattle cockpit into the hangar, then back out onto the apron', async ({ page }, info) => {
-  const { frame, move, state } = await apron(page, info, '/chopper-valley/wattle')
+test('walk from the Riverside cockpit into Dispatch, then back out onto the apron', async ({ page }, info) => {
+  const { frame, move, state } = await apron(page, info)
   const go = async (x, y) => {
     for (let n = 0; n < 5; n++) {
       const s = await state()
@@ -231,15 +231,16 @@ test('walk from the Wattle cockpit into the hangar, then back out onto the apron
     throw Error('Stopped at ' + [s.pilotX, s.pilotY, s.pilotZ, s.room].join(', ') + ' on way to ' + [x, y])
   }
   await go(1.62, -4.6)
-  await go(-12.12, -10.7)
+  await go(-10, -4.6) // Turn south before the fence by the river.
+  await go(-17, 1.65)
   await frame('02-entrance')
-  await move(0, -1, 1120)
+  await move(0, 1, 770)
   await frame('03-inside')
   const inside = await state()
-  expect(inside.room).toBe('Aircraft floor')
+  expect(inside.room).toBe('Dispatch')
   expect(Number(inside.pilotZ)).toBeCloseTo(0.075, 1)
-  await move(0, 1, 1900)
+  await move(0, -1, 1150)
   await frame('04-return')
   expect((await state()).room).toBe('')
-  expect(Number((await state()).pilotY)).toBeGreaterThan(-11)
+  expect(Number((await state()).pilotY)).toBeLessThan(3)
 })

@@ -3,7 +3,7 @@ import test from 'node:test'
 import { initialFlight, neutral, step, dt } from '../src/games/chopperValley/flight.ts'
 import { bagAction, payload, sliderOpen } from '../src/games/chopperValley/supplies.ts'
 import { bagPose } from '../src/games/chopperValley/medicalBag.ts'
-import { survey } from '../src/games/chopperValley/wattle/survey.ts'
+import { pads } from '../src/games/chopperValley/valley.ts'
 import { footCamera, orbitPilot } from '../src/games/chopperValley/view.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
 import { footing } from '../src/games/chopperValley/traversal.ts'
@@ -17,7 +17,7 @@ function standAt(f, x, y, yaw) {
 }
 
 test('the starting kit rests on a reachable surface in each launch area', () => {
-  for (const f of [initialFlight(), ...survey.pads.map((_, i) => initialFlight(survey, i))]) {
+  for (const f of pads.map((_, i) => initialFlight(undefined, i))) {
     const { x, y, z } = f.kit
     assert.equal(footing(f, x, y, z), z, f.region?.name)
     assert.equal(footing(f, x - 0.48, y, z), z)

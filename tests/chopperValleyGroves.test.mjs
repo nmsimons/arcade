@@ -4,10 +4,10 @@ import { initialFlight } from '../src/games/chopperValley/flight.ts'
 import { groveStream } from '../src/games/chopperValley/groveStream.ts'
 import { framing } from '../src/games/chopperValley/view.ts'
 import { inFrame } from '../src/games/chopperValley/visibility.ts'
-import { grove, nearbyTrees, survey } from '../src/games/chopperValley/wattle/survey.ts'
+import { airfield, grove } from '../src/games/chopperValley/airfield.ts'
 
 function horizon(rotation = 0, elevation = Math.PI / 36) {
-  const f = Object.assign(initialFlight(survey), { z: 320, grounded: false })
+  const f = Object.assign(initialFlight(airfield), { z: 320, grounded: false })
   return framing(f, 0, 1440, 900, false, false, 0, 0, 0, undefined, { rotation, tilt: 0, elevation })
 }
 
@@ -62,13 +62,14 @@ test('patch rejection keeps every visible crown at the edges of a free look', ()
   }
 })
 
-test('contact and rendered patches agree after travelling away and returning', () => {
-  for (const [i, j] of [[3, 41], [8, -38], [-44, 42]]) {
-    const x = i * 48 + 24, y = j * 48 + 24
-    const trees = grove(i, j)
-    assert.ok(trees.length > 0)
-    assert.deepEqual(nearbyTrees(x, y), trees)
-    for (let k = 0; k < 24; k++) nearbyTrees(k * 48 + 24, 24)
-    assert.deepEqual(nearbyTrees(x, y), trees)
+test('Kestrel trees inside the flight boundary are available for contact at the trunk', () => {
+  let count = 0
+  for (let i = -5; i <= 5; i++) for (let j = -5; j <= 5; j++) {
+    for (const tree of grove(i, j)) {
+      if (Math.max(Math.abs(tree.x), Math.abs(tree.y)) > airfield.boundary) continue
+      assert.ok(airfield.nearbyTrees(tree.x, tree.y).includes(tree))
+      count++
+    }
   }
+  assert.ok(count > 0)
 })

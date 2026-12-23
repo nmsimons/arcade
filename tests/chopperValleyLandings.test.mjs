@@ -8,8 +8,6 @@ import { dam } from '../src/games/chopperValley/lake.ts'
 import { walkingFloor } from '../src/games/chopperValley/pilotClearance.ts'
 import { generator, overCargo } from '../src/games/chopperValley/tether.ts'
 import { deckHeight, obstruction, skiff } from '../src/games/chopperValley/valley.ts'
-import { parked } from '../src/games/chopperValley/wattle/plan.ts'
-import { survey } from '../src/games/chopperValley/wattle/survey.ts'
 
 function approach(region, x, y, yaw, dropFrom) {
   const f = initialFlight(region), p = f.pilot
@@ -27,10 +25,6 @@ test('one jump onto stacked boards, parked vehicles and a plane leaves a walkabl
   for (const [region, x, y, u, v, jump, stop, top, ground] of [
     [undefined, -6.6, -78.1, 1, 0, 1, 57, 1.35, 0],
     [undefined, -6.8, -64.6, 1, 0, 10, 57, 1.65, 0],
-    [survey, -37, -5, 0, 1, 16, 56, 1.876, 0],
-    [survey, 53, 528, 0, 1, 16, 56, 1.661, 0],
-    [survey, 178, 527, 0, 1, 16, 56, 2.475, 0],
-    [survey, 1580, -1140, 0, 1, 16, 56, 63.876, 62],
     [airfield, planes[0].x + 3.1, -8, 0, 1, 16, 56, 2.23, 0],
     [airfield, -35, -12.2, 1, 0, 16, 56, 1.49, 0],
   ]) {
@@ -48,25 +42,11 @@ test('one jump onto stacked boards, parked vehicles and a plane leaves a walkabl
   }
 })
 
-test('the cab, bonnet and rear deck of every Wattle vehicle agree with their walking barriers', () => {
-  const f = initialFlight(survey)
-  for (const { x, y, z, length } of parked) {
-    for (const along of [-1.6, 0, 1.5]) {
-      const top = walkingFloor(f, x + along, y)
-      assert.ok(top > z + 0.9)
-      assert.equal(survey.walkingBarrier(x + along, y, 0), top)
-    }
-    assert.equal(survey.obstruction(x, y), z + (length === 5.8 ? 2.61 : 1.84))
-  }
-})
-
-test('a vertical landing on a trough, delivery, annex or fuel tank stops above ground and allows a walk off', () => {
+test('a vertical landing on a trough, delivery or fuel tank stops above ground and allows a walk off', () => {
   for (const [region, x, y, height, direction] of [
     [undefined, -27, 107, 0.78, 1],
     [undefined, 338.5, 100.65, 0.95, -1],
-    [survey, -581, -2862, 0.74, 1],
-    [survey, -8.5, -21, 5.17, 1],
-    ...[undefined, survey, airfield].map(r => [r, fuelTank.x, fuelTank.y, 2.11, -1]),
+    ...[undefined, airfield].map(r => [r, fuelTank.x, fuelTank.y, 2.11, -1]),
   ]) {
     const label = [region?.name, x, y].join(' ')
     const { p, tick } = approach(region, x, y, direction * Math.PI / 2, height + 1.8)
@@ -78,7 +58,7 @@ test('a vertical landing on a trough, delivery, annex or fuel tank stops above g
     assert.equal(p.travel.mode, 'ground', label)
     assert.equal(p.z, 0, label)
   }
-  for (const check of [obstruction, survey.obstruction, airfield.obstruction])
+  for (const check of [obstruction, airfield.obstruction])
     assert.equal(check(fuelTank.x, fuelTank.y, 0), fuelTank.h)
 })
 
@@ -88,7 +68,6 @@ test('a drop directly onto a fence, tree or bridge post slides to a clear side w
     [undefined, -111.5, 81.4, 0, -1, 0],
     [undefined, 21.11, 2.968, 1, 0, 0.6],
     [undefined, dam.x - 2.2, dam.y, 1, 0, dam.crest],
-    [survey, -788, -2877, 0, 1, 0],
     [airfield, 15, 3, 0, -1, 0],
   ]) {
     const label = [x, y].join(' ')

@@ -72,45 +72,40 @@ test('the east peaks occlude the forest at wide cruise zoom', async ({ page }) =
   expect(Math.min(...coverage)).toBeGreaterThan(0.8)
 })
 
-test('steep Wattle slopes cover the view through oblique turns at low clearance', async ({ page }) => {
+test('steep Blackwood slopes cover the view through oblique turns at low clearance', async ({ page }) => {
   // All 684 pixel reads are intentional. On software GL each forces a
   // complete draw, so give this sweep its own budget on the browser workers.
   test.setTimeout(720_000)
-  await page.route('**/wattle-ridge', (route) =>
+  await page.route('**/blackwood-ridge', (route) =>
     route.fulfill({
       contentType: 'text/html',
       body: '<canvas width="640" height="360"></canvas>',
     }),
   )
-  await page.goto('/wattle-ridge')
+  await page.goto('/blackwood-ridge')
   const faults = await page.evaluate(async () => {
     const { createRenderer } = await import('/src/games/chopperValley/renderer.ts')
     const { initialFlight } = await import('/src/games/chopperValley/flight.ts')
     const { framing, groundFollow } = await import('/src/games/chopperValley/view.ts')
-    const { survey, tileSize, grove } = await import('/src/games/chopperValley/wattle/survey.ts')
-    const { tile } = await import('/src/games/chopperValley/wattle/scenery.ts')
-    const region = { ...survey, tileSize, grove, tile }
     const canvas = document.querySelector('canvas')
     const { width, height } = canvas
     const gl = canvas.getContext('webgl2', { alpha: false, antialias: true })
-    const renderer = createRenderer(gl, region)
+    const renderer = createRenderer(gl)
     const pixels = new Uint8Array(width * height * 4)
     const issues = []
-    // Cross the rising face behind Ridge Hut, then the wooded diagonal
-    // to the east where the chase camera can pass under tree crowns.
+    // Sweep from the east ridge into Box Canyon. Pass the wooded slope
+    // at play speed in both directions to catch gaps between coarse samples.
     for (const [x, y, start, rate = 8, direction = 1] of [
-      [-2176, 2112, 0],
-      [-1984, 2112, -Math.PI / 4],
-      // A pine can hide the cabin between coarse samples. Sweep past it
-      // at play speed both ways.
-      [-1984, 2112, -Math.PI / 4, 60],
-      [-1984, 2112, -Math.PI / 4, 60, -1],
-      [-1776, 1680, 0],
-      [2220, 1536, 0],
+      [720, 280, 0],
+      [663, 272, -Math.PI / 4],
+      [663, 272, -Math.PI / 4, 60],
+      [663, 272, -Math.PI / 4, 60, -1],
+      [820, 10, 0],
+      [992, -109, 0],
     ]) {
-      const f = initialFlight(region)
+      const f = initialFlight()
       const ground = groundFollow()
-      Object.assign(f, { x, y, z: survey.ground(x, y) + 14, grounded: false, phase: 0.92, pitch: 0.49 })
+      Object.assign(f, { x, y, z: f.ground(x, y) + 14, grounded: false, phase: 0.92, pitch: 0.49 })
       const frames = 4.5 * rate
       for (let i = 0; i < frames; i++) {
         const angle = start + (direction * i * 2 * Math.PI) / frames

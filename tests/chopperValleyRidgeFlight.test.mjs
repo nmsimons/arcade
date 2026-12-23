@@ -7,15 +7,12 @@ import { dam } from '../src/games/chopperValley/lake.ts'
 import { brink, channel, mouth, riverLevel, sink } from '../src/games/chopperValley/canyon.ts'
 import { framing, groundFollow } from '../src/games/chopperValley/view.ts'
 import { inverseFocal, localScale } from '../src/games/chopperValley/visibility.ts'
-import { tile } from '../src/games/chopperValley/wattle/scenery.ts'
-import { spacing, survey, tileSize } from '../src/games/chopperValley/wattle/survey.ts'
 
 test('a gentle landing on uneven ground can lift again from the uphill skid', () => {
   for (const [region, x, y, yaw] of [
     [undefined, 992, -109, -Math.PI / 2], // Granite crown, beside the descent trail
     [undefined, 995.25, -110, -125 * Math.PI / 180],
     [undefined, 989, -114, Math.PI / 2],
-    [survey, 2160, 1420, 0], // The shoulder below Snowgum Lodge
   ]) {
     for (const passengers of [0, 3]) {
       const f = initialFlight(region)
@@ -95,16 +92,16 @@ test('the river falls below the east cliff and both water surfaces meet the dam 
 })
 
 test('a low pass can leave the ridge but cannot fly through the rising face', () => {
-  const x = -2176,
-    y = 2112
-  assert.ok(survey.terrainHeight(x, y + 40) > survey.terrainHeight(x, y) + 30)
+  const x = 720,
+    y = 280
+  assert.ok(terrainHeight(x, y + 40) > terrainHeight(x, y) + 30)
   for (const vy of [-19, 19]) {
-    const f = initialFlight(survey)
+    const f = initialFlight()
     Object.assign(f, {
       x,
       y,
       vy,
-      z: survey.ground(x, y) + 14,
+      z: f.ground(x, y) + 14,
       yaw: (Math.sign(vy) * Math.PI) / 2,
       lever: 0.56,
       cushion: 0,
@@ -122,23 +119,4 @@ test('a low pass can leave the ridge but cannot fly through the rising face', ()
       assert.ok(clearance(f) > 14)
     }
   }
-})
-
-test('neighbouring mountain triangles share the surveyed height and rock blend at every corner', () => {
-  const colors = new Map()
-  const n = tileSize / spacing
-  for (const i of [-14, -13])
-    for (const j of [11, 12]) {
-      const { data } = tile(i, j)
-      for (let k = 0; k < n * n * 6 * 5; k += 5) {
-        const x = data[k],
-          y = data[k + 1]
-        assert.equal(data[k + 2], survey.terrainHeight(x, y))
-        const key = x + ',' + y
-        if (colors.has(key)) assert.equal(data[k + 3], colors.get(key), key)
-        colors.set(key, data[k + 3])
-      }
-    }
-  assert.equal(colors.size, (2 * n + 1) ** 2)
-  assert.ok(new Set(colors.values()).size > 20)
 })

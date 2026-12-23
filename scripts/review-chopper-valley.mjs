@@ -10,7 +10,7 @@ try {
   await server.listen()
   browser = await chromium.launch({ args: ['--enable-gpu'] })
   for (const dpr of [1, 2])
-    for (const wattle of [false, true]) {
+    for (const dispatch of [false, true]) {
       const page = await browser.newPage({ viewport: { width: 1140, height: 680 }, deviceScaleFactor: dpr })
       await page.addInitScript(() => {
         const pad = {
@@ -30,11 +30,9 @@ try {
           return clear.call(this, mask)
         }
       })
-      await page.goto(
-        new URL(wattle ? '/chopper-valley/wattle' : '/chopper-valley/riverside', server.resolvedUrls.local[0]).href,
-      )
+      await page.goto(new URL('/chopper-valley/riverside', server.resolvedUrls.local[0]).href)
       await page.waitForSelector('[data-flight]')
-      const samples = await page.evaluate(async (wattle) => {
+      const samples = await page.evaluate(async (dispatch) => {
         const hud = document.querySelector('[data-flight]')
         const pad = navigator.getGamepads()[0]
         const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -62,14 +60,14 @@ try {
           })
         }
         await wait(700)
-        const vehicle = async () => {
-          pad.buttons[3] = { pressed: true, value: 1 }
-          await wait(130)
-          pad.buttons[3] = { pressed: false, value: 0 }
+        const press = async (button, ms = 130) => {
+          pad.buttons[button] = { pressed: true, value: 1 }
+          await wait(ms)
+          pad.buttons[button] = { pressed: false, value: 0 }
         }
-        await Promise.all([vehicle(), measure('Step out', 3300)])
+        await Promise.all([press(3), measure('Step out', 3300)])
         if (hud.dataset.pilot !== 'walking') throw Error('Exit did not finish')
-        if (wattle) {
+        if (dispatch) {
           const move = async (x, y, ms, name) => {
             const r = Number(hud.dataset.rotation)
             pad.axes = [x * Math.cos(r) - y * Math.sin(r), x * Math.sin(r) + y * Math.cos(r), 0, 0]
@@ -90,25 +88,31 @@ try {
                 Math.max(72, Math.min(2600, (distance / 5.4) * 1000 + 32)),
               )
             }
-            throw Error('Did not reach hangar approach')
+            throw Error('Did not reach Dispatch')
           }
           await go(1.62, -4.6)
-          await go(-12.12, -10.7)
-          await move(0, -1, 1250, 'Hangar threshold')
+          await go(-10, -4.6) // Turn south before the fence by the river.
+          await go(-17, 1.65)
+          await move(0, 1, 770, 'Dispatch threshold')
           if (!hud.dataset.room) throw Error('Did not clear the door')
           pad.axes[2] = 0.66
-          await measure('Furnished hangar', 2350)
+          await measure('Inside Dispatch', 2350)
           pad.axes[2] = 0
           await wait(650)
-          await move(0, 1, 1950, 'Back to daylight')
-          if (hud.dataset.room) throw Error('Did not leave the hangar')
+          await move(0, -1, 1150, 'Back to daylight')
+          if (hud.dataset.room) throw Error('Did not leave Dispatch')
           return results
         }
         pad.axes[2] = 0.85
         await measure('Walkaround camera', 3200)
         pad.axes[2] = 0
-        await Promise.all([vehicle(), measure('Reboard', 3950)])
+        await Promise.all([press(3), measure('Reboard', 3950)])
         if (hud.dataset.pilot !== 'seated') throw Error('Boarding did not finish')
+        // Free flight starts cold. Release the starter before tapping the governor.
+        await Promise.all([press(5, 1500), measure('Cold start', 3200)])
+        if (hud.dataset.engine !== 'idle') throw Error('Turbine did not reach idle')
+        await Promise.all([press(5), measure('Governor', 2000)])
+        if (hud.dataset.engine !== 'running') throw Error('Governor did not reach flight RPM')
         pad.buttons[7].value = 0.74
         await measure('Lift off', 2300)
         if (hud.dataset.flight !== 'flying') throw Error('Takeoff did not finish')
@@ -130,8 +134,8 @@ try {
         if (Math.cos(Number(hud.dataset.rotation) - bearing) < 0.997) throw Error('Camera did not return')
         if (Math.cos(Number(hud.dataset.heading) - heading) < 0.999) throw Error('Free look changed yaw')
         return results
-      }, wattle)
-      console.log(wattle ? 'Wattle' : 'Riverside', '1140 × 680, DPR', dpr)
+      }, dispatch)
+      console.log(dispatch ? 'Dispatch' : 'Riverside', '1140 × 680, DPR', dpr)
       console.table(samples)
       await page.close()
     }

@@ -45,7 +45,7 @@ const presetPitch = (steep: boolean) => ((steep ? 45 : 35) * Math.PI) / 180
 // Lowest flight and walking view, also the fixed pickup elevation.
 const lowPitch = Math.PI / 36
 // Blackwood's terrain is resident. Keep the opposite rim in sight even
-// from the canyon summit. Wattle generates tiles, so grow its horizon
+// from the canyon summit. Kestrel Field generates tiles, so grow its horizon
 // with elevation instead of loading distant slopes at street level.
 function skyRadius(f: Flight) {
   const subject = f.pilot.mode === 'seated' ? f : f.pilot

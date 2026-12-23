@@ -5,23 +5,19 @@ import { stand } from '../src/games/chopperValley/footwork.ts'
 import { pilotRadius } from '../src/games/chopperValley/pilotClearance.ts'
 import { footing, recoverFooting } from '../src/games/chopperValley/traversal.ts'
 import { local, worldPoint, worldVector } from '../src/games/chopperValley/buildings/axes.ts'
+import { walkAt } from '../src/games/chopperValley/buildings/walking.ts'
 import { buildings } from '../src/games/chopperValley/buildings/inventory.ts'
 import { homes } from '../src/games/chopperValley/district.ts'
 import { cottages } from '../src/games/chopperValley/lake.ts'
-import { cottageRooms } from '../src/games/chopperValley/lakeBuildings.ts'
-import { lots } from '../src/games/chopperValley/wattle/plan.ts'
-import { survey } from '../src/games/chopperValley/wattle/survey.ts'
-import { rooms } from '../src/games/chopperValley/wattle/rooms.ts'
+import { cottageRooms, lots } from '../src/games/chopperValley/lakeBuildings.ts'
 import { schoolLots } from '../src/games/chopperValley/airfield.ts'
 import { airport } from '../src/games/chopperValley/airport.ts'
 import { lines, schoolLines } from '../src/games/chopperValley/access.ts'
 import { towerLadder } from '../src/games/chopperValley/lookout.ts'
 import { cabLadder } from '../src/games/chopperValley/schoolBuildings.ts'
 
-const wattle = { ...survey, rooms }
 const regions = [
   [undefined, [...homes, ...cottages]],
-  [wattle, lots],
   [airport, schoolLots],
 ]
 
@@ -135,22 +131,14 @@ test('a jump can clear the woodpile but cannot catch the cabin roof with boots i
   }
 })
 
-test('outside fixtures stay solid beside displays, on porches and across an open hangar threshold', () => {
+test('porch posts and hangar bollards stay solid while shop entrances stay clear', () => {
   // Offsets are measured from the front wall to the visible prop.
   for (const [id, x, depth] of [
     ['cabin', 2.68, 1.60],
     ['cottage', 4.68, 2.02],
-    ['hospital', 3.6, 5.20],
-    ['school', 2.775, 4.50],
-    ['lodge', 2, 3],
-    ['hotel', 3, 0.96],
-    ['bakery', 2, 0.96],
-    ['produce', 2.5, 1.93],
-    ['hardware', -3, 1.78],
-    ['post', 2, 1.78],
     ['hangar', -8.14, 0.64],
   ]) {
-    for (const [region, sites] of [[wattle, lots], [airport, schoolLots]]) {
+    for (const [region, sites] of [[undefined, cottages], [airport, schoolLots]]) {
       for (const lot of sites.filter(l => l.id === id)) {
         const edge = buildings[id].depth / 2 + depth
         const { f, walk } = outside(region, lot, x, edge + 2, 0, -1)
@@ -161,17 +149,10 @@ test('outside fixtures stay solid beside displays, on porches and across an open
       }
     }
   }
-  for (const lot of lots.filter(l => l.id === 'pump')) {
-    const wall = buildings.pump.width / 2
-    const { walk } = outside(wattle, lot, wall + 3, 1, -1, 0)
-    assert.ok(walk(-1, 0, 45).x > wall + 1.49 + pilotRadius)
-    const gap = outside(wattle, lot, wall + 3, 0, -1, 0)
-    assert.ok(gap.walk(-0.3, 0, 65).x < wall + 0.9, 'the path between the two pipes stays open')
-  }
-  for (const id of ['lodge', 'produce', 'hospital']) {
+  for (const id of ['produce', 'bakery', 'hotel']) {
     const lot = lots.find(l => l.id === id)
-    const front = buildings[id].depth / 2 + (id === 'lodge' ? 3 : 0)
-    const { f, walk } = outside(wattle, lot, 0, front + 3, 0, -1)
+    const front = walkAt(lot)(0).floor.entry.y
+    const { f, walk } = outside(undefined, lot, walkAt(lot)(0).floor.entry.x, front + 3, 0, -1)
     assert.ok(walk(0, -0.23, 140).y < front - 1, `${id} entrance stays clear`)
     assert.equal(f.rooms.cut?.lot, lot)
   }

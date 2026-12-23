@@ -28,7 +28,7 @@ export type Rooms = {
   carryRoom?(f: Flight, x: number, y: number, yaw: number): number
   update(f: Flight, dt: number): void
   resume?(f: Flight, level: number): void
-  surface(x: number, y: number, ignoreVisitor?: boolean): number | null | undefined
+  surface(x: number, y: number): number | null | undefined
   draw(m: LiveMesh, f: Flight, view?: View, roomsOnly?: boolean): void
 }
 

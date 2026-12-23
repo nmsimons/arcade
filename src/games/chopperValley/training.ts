@@ -22,6 +22,12 @@ import { nearDoor } from './pilot.ts'
 import { ridge } from './practiceRidge.ts'
 import type { Site, Survey } from './region.ts'
 import { deckHalf, deckLadder, overDeck } from './schoolBuildings.ts'
+import {
+  activities, drills, free, gymDrills, lessons, logbookKey, qualified, readLogbook,
+  type RecordBook, type StorageAccess,
+} from './trainingProgress.ts'
+
+export { activities, drills, free, lessons, qualified }
 
 const south = Math.PI / 2
 export const stations = [
@@ -43,9 +49,7 @@ export const stations = [
     note: 'Walk out to the orange and white trainer or open the logbook to choose a drill. Training is optional and never affects your pay or working day.',
   },
   {
-    id: 'start-line',
-    brief: 'Vault the wagon and climb the rescue tower.',
-    name: 'Start line',
+    ...gymDrills.tower,
     x: practiceCar.x,
     y: 12.25,
     z: 0,
@@ -53,9 +57,7 @@ export const stations = [
     note: 'Run at the wagon, vault the boxes and climb the rescue tower. Can you get to the top in one run?',
   },
   {
-    id: 'wall',
-    brief: 'Take any line of holds to the top.',
-    name: 'Climbing wall',
+    ...gymDrills.wall,
     x: climbingWall.x,
     y: 18.8,
     z: 0,
@@ -63,9 +65,7 @@ export const stations = [
     note: 'Jump onto the holds. Move sideways to change routes or leap for a higher grip. Pull yourself over the top.',
   },
   {
-    id: 'ropes',
-    brief: 'Catch both ropes and land on the far deck.',
-    name: 'Swing course',
+    ...gymDrills.ropes,
     x: swings[0].x,
     y: 24.04,
     z: 3.38,
@@ -73,9 +73,7 @@ export const stations = [
     note: 'Jump from the high deck to catch the first rope. Swing across to the next line and land on the far platform.',
   },
   {
-    id: 'ridge',
-    brief: 'Sprint up the steep side to the crest.',
-    name: 'Scramble ridge',
+    ...gymDrills.ridge,
     x: ridge.x + 0.8,
     y: 45,
     z: 0,
@@ -93,32 +91,6 @@ export function atStation(f: Flight, index: number) {
   stand(p)
 }
 
-export const lessons = [
-  { id: 'start', name: 'Cold start', brief: 'Start the turbine and engage the governor.' },
-  { id: 'hover', name: 'Light on the skids', brief: 'Hold steady over Alpha for two seconds.' },
-  { id: 'taxi', name: 'Hover taxi', brief: 'Follow the yellow line low and slow to Bravo.' },
-  { id: 'turn', name: 'Side step', brief: 'Slide across to Charlie, turn east and land.' },
-  { id: 'circuit', name: 'Around the field', brief: 'Fly a timed lap through four markers.' },
-  { id: 'check', name: 'Check ride', brief: 'Land on the high deck, return and shut down.' },
-] as const
-export const drills = stations.slice(2).map((s) => ({ id: s.id, name: s.name, brief: s.brief! }))
-export const free = {
-  id: 'free',
-  name: 'Free practice',
-  brief: 'Fly or explore the airfield without coaching.',
-}
-export const activities = [...lessons, ...drills, free]
-type RecordBook = {
-  completed: string[]
-  current: string
-  leg: number
-  records: Record<string, number>
-}
-type StorageAccess = Pick<Storage, 'getItem' | 'setItem'>
-const key = 'chopper-valley:flight-school:v1'
-export function qualified(book: RecordBook) {
-  return lessons.every((l) => book.completed.includes(l.id))
-}
 // Flight scoring and the visible rings share one cylinder. In the gym
 // the bearing points to the actual platform, rope or ridge on the chart.
 export type SchoolMark = {
@@ -177,26 +149,10 @@ export function checkpoint(book: RecordBook) {
   if (book.current === 'check' && book.leg === 2) return 'Shutdown'
   return marks[book.current][book.leg].site.name
 }
-export function logbook(storage?: StorageAccess): RecordBook {
-  try {
-    const b = JSON.parse((storage ?? localStorage).getItem(key) ?? 'null')
-    if (Array.isArray(b?.completed) && lessons.some((l) => l.id === b.current)) {
-      const records: Record<string, number> = {}
-      for (const { id } of [lessons[4], ...drills]) {
-        const time = b.records?.[id]
-        if (Number.isFinite(time) && time > 0) records[id] = time
-      }
-      return {
-        completed: activities.filter((l) => l !== free && b.completed.includes(l.id)).map((l) => l.id),
-        current: b.current,
-        leg: Number.isInteger(b.leg) && b.leg >= 0 && b.leg < (marks[b.current]?.length ?? 1) ? b.leg : 0,
-        records,
-      }
-    }
-  } catch {
-    /* The course also works with storage disabled. */
-  }
-  return { completed: [], current: 'start', leg: 0, records: {} }
+export function logbook(storage?: StorageAccess) {
+  const book = readLogbook(storage)
+  if (book.leg >= (marks[book.current]?.length ?? 1)) book.leg = 0
+  return book
 }
 
 export function schoolSession(region: Survey, start: number, storage?: StorageAccess) {
@@ -220,7 +176,7 @@ export function schoolSession(region: Survey, start: number, storage?: StorageAc
     }
     try {
       const target = storage ?? localStorage
-      target.setItem(key, JSON.stringify(book))
+      target.setItem(logbookKey, JSON.stringify(book))
       warning = ''
     } catch {
       warning = 'Progress lasts until you leave this map.'

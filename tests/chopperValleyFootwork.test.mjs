@@ -19,7 +19,6 @@ import { outdoorPose } from '../src/games/chopperValley/traversalPose.ts'
 import { bank, bridge, bridgePiles, creek, ground, nearbyTrees, pads, riverBank, fishingPier } from '../src/games/chopperValley/valley.ts'
 import { ridge } from '../src/games/chopperValley/practiceRidge.ts'
 import { framing } from '../src/games/chopperValley/view.ts'
-import { survey } from '../src/games/chopperValley/wattle/survey.ts'
 
 const [tallCase] = cargo
 const caseFace = tallCase.x + tallCase.w
@@ -77,7 +76,7 @@ function legs(p) {
 }
 
 test('both soles meet the paint at a prepared pad and the terrain in clearings', () => {
-  for (const region of [undefined, survey, airport]) {
+  for (const region of [undefined, airport]) {
     for (const site of region?.pads ?? pads) {
       const { x, y, z, name, surface } = site
       const field = surface === 'grass' || surface === 'gravel'
@@ -815,7 +814,6 @@ test('jogging beside solids and stepping off their tops keep the whole pilot cle
     ['fence', 9.72, 12.34, 112, 10.92, 20.68, 12.08, 1.1],
     ['delivery pallets', tx-1.2, ty+1.36, 57, tx, tx+4, ty+1.1, 0.95],
     ['parked pickup', -15.4, 0.41, 61, -14.2, -9.8, 0.15, 1.1],
-    ['Wattle pickup', -40.4, -3.74, 61, -39.2, -34.8, -4, 1.84, survey],
     ['drivable pickup', 10.6, 9.347, 25, 8.465, 12.735, 9.497, 1.11],
     ['tower', 1.55, 26.07, 25, -0.49, 3.59, 26.22, 5.15, airport],
     ['sawmill', -18, -63.65, 25, -26.5, -9.5, -63.5, 6],

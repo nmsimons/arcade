@@ -1,3 +1,4 @@
+import { saveKey, validMorning, type SavedGame } from './savedDay.ts'
 import type { Controls, Flight } from './flight.ts'
 import { cottageRooms, lots } from './lakeBuildings.ts'
 import { locate, type Journey, type Point } from './errands.ts'
@@ -21,11 +22,11 @@ import { routine } from './residents.ts'
 import { engine, tankLitres } from './engine.ts'
 import { activeCall, checkBoard, flightRecord, pending, updateRadio, type Booking, type Morning } from './daybook.ts'
 import { closeBooking, followExtra, inCharge, limited, onHold, practise, retireOrder, startOrder, type Order, type Practice } from './extraWork.ts'
-import { seasonLength, settleSummer, validSeason, type Settlement } from './season.ts'
+import { seasonLength, settleSummer, type Settlement } from './season.ts'
 import { validShift, validSummerPlan } from './summerSave.ts'
 import { helpAction, type HelpAction } from './dispatchHelp.ts'
 
-export const saveKey = 'chopper-valley:blackwood:day:1'
+export { saveKey }
 type Store = Pick<Storage, 'getItem' | 'setItem'>
 type Person = Flight['staff'][number]
 // Unversioned saves predate Riverside. The third survey added the fence.
@@ -499,20 +500,6 @@ type Save = {
   selected?: number
 }
 
-function validMorning(m: Morning) {
-  return (
-    m &&
-    Number.isSafeInteger(m.number) &&
-    m.number > 0 &&
-    Number.isSafeInteger(m.balance) &&
-    (!m.season || validSeason(m.season, m.number)) &&
-    m.aircraft &&
-    [m.aircraft.x, m.aircraft.y, m.aircraft.z, m.aircraft.yaw, m.aircraft.fuel].every(Number.isFinite) &&
-    m.aircraft.fuel >= 0 &&
-    m.aircraft.fuel <= tankLitres
-  )
-}
-
 export type SaveProblem =
   | { kind: 'storage' | 'invalid'; message: string }
   | { kind: 'conflict'; other: string | null; day?: number; message: string }
@@ -546,22 +533,8 @@ function newGameSave(flight = startDay(summerMorning())) {
   return JSON.stringify({ morning: flight.day.morning, state: snapshot(flight) })
 }
 
-export function savedGame() {
-  if (preview) return
-  try {
-    const store = localStorage
-    const current = store.getItem(saveKey)
-    if (!current) return
-    const save = JSON.parse(current) as Save
-    if (save && validMorning(save.morning)) {
-      return {
-        number: save.morning.number, season: !!save.morning.season, ended: !!save.state?.day?.shift?.final,
-        newGame: () => writeSave(store, current, newGameSave())?.message,
-      }
-    }
-  } catch {
-    /* Storage may be disabled in this browser. */
-  }
+export function replaceSavedDay({ store, current }: SavedGame) {
+  return writeSave(store, current, newGameSave())?.message
 }
 
 function checkpoint(f: WorkingFlight) {

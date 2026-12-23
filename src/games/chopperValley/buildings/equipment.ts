@@ -1,4 +1,5 @@
 import type { Mesh } from '../geometry.ts'
+import { appleLayer } from '../apples.ts'
 import type { Item } from './dimensions.ts'
 import { cream, glass, row, steel } from './structure.ts'
 import { palette } from './inventory.ts'
@@ -215,10 +216,7 @@ export function equipment(item: Item, fixture: Fixture) {
         box(0, s * (b - 0.031), 0.366, w, 0.062, 0.127, cedar)
         box(s * (a - 0.031), 0, 0.366, 0.062, d - 0.124, 0.127, cedar)
       }
-      row(w - 0.14, 5, (x, k) => {
-        for (const v of [-0.207, 0, 0.207])
-          m.cone(x, v, 0.398, 0.092, 0.072, 0.134, cloth ?? (k > 2 ? ochre : sage), 6)
-      })
+      appleLayer(m, 0, 0, 0.398, w, d, cloth === red ? 'red' : cloth === sage ? 'green' : 'gold')
       break
     case 'chillCase':
       cabinet(0.716, teal, 2)

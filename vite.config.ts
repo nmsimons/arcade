@@ -1,4 +1,4 @@
-import { defineConfig, loadEnv } from 'vite'
+import { defineConfig, loadEnv, normalizePath } from 'vite'
 import react from '@vitejs/plugin-react'
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
@@ -24,6 +24,20 @@ export default defineConfig(({ command, mode, isPreview }) => {
         const path = resolve('public/stories/blackwood.json')
         this.addWatchFile(path)
         checkedStory(JSON.parse(readFileSync(path, 'utf8')))
+      },
+    }, {
+      // Give the title the built module URLs without importing or evaluating
+      // the flight simulation. The map and its shared code can be separate chunks.
+      name: 'chopper-valley-preload', apply: 'build',
+      transformIndexHtml(_, { bundle, path }) {
+        if (!bundle || path !== '/index.html') return
+        const maps = normalizePath(resolve('src/games/chopperValley/Dispatch.tsx'))
+        const simulation = normalizePath(resolve('src/games/chopperValley/valley.ts'))
+        return Object.values(bundle).flatMap(chunk =>
+          chunk.type === 'chunk' && (chunk.modules[maps] || chunk.modules[simulation])
+            ? [{ tag: 'meta', attrs: { name: 'chopper-valley-module', content: chunk.fileName } }]
+            : [],
+        )
       },
     }, {
       name: 'validated-level-assets', apply: 'build',

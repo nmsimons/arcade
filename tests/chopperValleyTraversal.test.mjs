@@ -914,22 +914,6 @@ test('a slow swimmer stands smoothly even when crossing the last shallows diagon
   assert.equal(t.mode, 'ground')
 })
 
-test('in Wattle the pilot can swim downriver, reverse, and stay at the surface', async () => {
-  const { survey } = await import('../src/games/chopperValley/wattle/survey.ts')
-  const { river } = await import('../src/games/chopperValley/wattle/plan.ts')
-  const f = initialFlight(survey),
-    p = f.pilot
-  const x = river(580)
-  Object.assign(p, { x, y: 580, z: survey.ground(x, 580), mode: 'walking', focus: 1, yaw: Math.PI / 2 })
-  stand(p)
-  for (let i = 0; i < 210; i++) {
-    step(f, { ...neutral(), walk: { x: 0, y: i < 80 ? 1 : -1 } })
-    assert.equal(p.travel.mode, 'swim')
-    if (i > 25) assert.ok(p.z > -2.32 && p.z < -1.8)
-  }
-  assert.ok(p.y < 580 && p.vy < -1.8)
-})
-
 test('a wall step needs a run-up and a reachable lip, and still allows a kick or drop', () => {
   for (const [x, y, pace, press] of [
     [-32, 42, 1, 32],

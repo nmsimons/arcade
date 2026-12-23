@@ -5,12 +5,8 @@ import { airport } from '../src/games/chopperValley/airport.ts'
 import { schoolLots } from '../src/games/chopperValley/airfield.ts'
 import { towerCab, rescueBay } from '../src/games/chopperValley/schoolBuildings.ts'
 import { lakeBuildings, cottageRooms, lots as blackwood } from '../src/games/chopperValley/lakeBuildings.ts'
-import { lots as wattle } from '../src/games/chopperValley/wattle/plan.ts'
-import { tile } from '../src/games/chopperValley/wattle/scenery.ts'
-import { tileSize, survey } from '../src/games/chopperValley/wattle/survey.ts'
 import { buildingIds, buildings } from '../src/games/chopperValley/buildings/inventory.ts'
 import { buildingMesh } from '../src/games/chopperValley/buildings/models.ts'
-import { rooms } from '../src/games/chopperValley/wattle/rooms.ts'
 import { initialFlight } from '../src/games/chopperValley/flight.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
 import { worldPoint } from '../src/games/chopperValley/buildings/axes.ts'
@@ -78,7 +74,6 @@ function checkPaint(name, data, ground = 0, cutaway = false) {
 
 for (const [name, sites, source] of [
   ['Blackwood', blackwood, lakeBuildings],
-  ['Wattle', wattle, { ...survey, rooms, tile, tileSize }],
   ['Kestrel Field', [...schoolLots, towerCab, rescueBay], airport],
 ]) test(`${name} walls and fittings have one visible finish before, during and after entry`, () => {
   const doors = new LiveMesh()

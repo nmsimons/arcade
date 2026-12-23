@@ -6,7 +6,7 @@ import {
   filler, hoseAction, interlock, pump, reach, fromPump, fuelTank, reelOutlet, stowedLoop, nozzle,
 } from '../src/games/chopperValley/hose.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
-import { survey } from '../src/games/chopperValley/wattle/survey.ts'
+import { airfield } from '../src/games/chopperValley/airfield.ts'
 
 function run(f, frames, controls = {}, wind = 0, passengers = 0) {
   for (let i = 0; i < frames; i++) step(f, { ...neutral(), ...controls }, wind, passengers)
@@ -72,7 +72,7 @@ function useHose(f, frames = 115) {
 }
 
 test('both pumps allow partial fills, click off at capacity and require returning the nozzle', () => {
-  for (const region of [undefined, survey]) {
+  for (const region of [undefined, airfield]) {
     const f = initialFlight(region, 0, true)
     f.engine.fuel = 0
     run(f, 120, { refuel: true, power: true })
@@ -145,7 +145,7 @@ test('the stowed hose runs from the reel guide to the swivel under the nozzle', 
 })
 
 test('the hose pays out to its limit, follows the hand and stays on the apron', () => {
-  const f = initialFlight(survey, 0, true)
+  const f = initialFlight(airfield, 0, true)
   standAt(f, pump)
   f.kit.place = 'hands'
   assert.equal(hoseAction(f), undefined)
@@ -161,7 +161,7 @@ test('the hose pays out to its limit, follows the hand and stays on the apron', 
   assert.ok(line.at(-1)[2] > 0.7 && line[12][2] < 0.2)
   run(f, 80, { walk: { x: -1, y: 0 } })
   assert.ok(fromPump(f.pilot.x, f.pilot.y) < reach - 1)
-  const remote = initialFlight(survey, 4, true)
+  const remote = initialFlight(airfield, 4, true)
   standAt(remote, filler(remote))
   assert.equal(hoseAction(remote), undefined)
   assert.match(interlock(remote), /reach/)

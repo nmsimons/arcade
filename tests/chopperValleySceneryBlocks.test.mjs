@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { initialFlight } from '../src/games/chopperValley/flight.ts'
+import { landscape } from '../src/games/chopperValley/geometry.ts'
+import { sceneryBlocks, visitScenery } from '../src/games/chopperValley/sceneryBlocks.ts'
+import { framing } from '../src/games/chopperValley/view.ts'
+
+function drawn(blocks, view, bank, light) {
+  const result = []
+  visitScenery(blocks, view, bank, light, (cell, foreground) => {
+    result.push(cell.start, cell.end, foreground)
+  })
+  return result
+}
+
+test('Blackwood skips whole blocks without losing or reordering cells in either shadow map or the camera', () => {
+  const cells = landscape()
+  const order = [...cells].sort((a, b) => a.detail - b.detail || a.x - b.x || a.y - b.y)
+  const { blocks, data } = sceneryBlocks(cells)
+  // Give each cell its own exact box for a reference scan with no neighbours.
+  const individual = blocks.flatMap(({ detail, cells }) => cells.map(cell => ({ ...cell, detail, cells: [cell] })))
+  assert.equal(individual.length, cells.length)
+  let offset = 0
+  for (const [i, { detail, m }] of order.entries()) {
+    const cell = individual[i]
+    assert.equal(cell.detail, detail)
+    assert.equal(cell.start * 5, offset)
+    assert.ok(m.data.every((n, j) => data[offset + j] === Math.fround(n)), 'retain vertex order within each cell')
+    offset += m.data.length
+    assert.equal(cell.end * 5, offset)
+  }
+  assert.equal(offset, data.length)
+  let tested = 0
+  const counted = blocks.map(block => ({
+    ...block,
+    get cells() {
+      tested += block.cells.length
+      return block.cells
+    },
+  }))
+  const f = initialFlight()
+  let sawBank = false, sawCloseShadow = false
+  for (const [x, y, z, pitch, zoom, overhead = 0] of [
+    [313, 118, 12, 35, 0], // Main Street
+    [663, 272, 102, 5, 0.85], // Low across the ridge
+    [743, -20, 13, 5, 0.78], // Box Canyon
+    [992, -109, 102, 5, 0.55], // Granite Crown
+    [0, 0, 145, 35, 0], // Survey scale
+    [663, 272, 102, 35, 0.85, 0.5], // Halfway into overhead view
+    [313, 118, 12, 35, 0, 1], // Orthographic, with no foreground correction
+  ]) {
+    Object.assign(f, { x, y, z, grounded: false })
+    for (const angle of [0, 0.61, 1.57, -2.41]) {
+      const look = { rotation: 0, tilt: 0, elevation: pitch * Math.PI / 180 }
+      const v = framing(f, zoom, 1140, 680, false, false, angle, 0, overhead, undefined, look)
+      const bank = overhead === 1 ? undefined : z - v.clearance
+      for (const light of [
+        undefined,
+        { x: v.centerX, y: v.centerY, radius: v.shadowRadius + 17, sunX: 0.022, sunY: -0.009 },
+        { x: x + z, y: y - 0.1 * z, radius: 5, sunX: -1, sunY: 0.1 },
+      ]) {
+        tested = 0
+        const expected = drawn(individual, v, bank, light)
+        if (light || overhead === 1) assert.ok(!expected.includes(true), 'only a perspective camera folds steep banks')
+        else sawBank ||= expected.includes(true)
+        // At altitude the small shadow footprint can miss the terrain entirely.
+        if (light?.radius === 5 && expected.length) sawCloseShadow = true
+        assert.deepEqual(drawn(counted, v, bank, light), expected, [x, y, angle, overhead, light?.radius].join(','))
+        if (x === 313) assert.ok(tested + blocks.length < cells.length / 2, 'skip distant scenery over town')
+      }
+    }
+  }
+  assert.ok(sawBank && sawCloseShadow)
+})

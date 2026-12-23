@@ -3,7 +3,6 @@ import type { Lot } from './buildings/inventory.ts'
 
 // Blackwood's only road through the Cascades. Coordinates are metres south
 // of Riverside. The far approach is simulated behind the mountain.
-export const valleyName = 'Blackwood Valley'
 export const freightPad = { name: 'Freight depot', surface: 'gravel' as const, corners: true, x: 10, y: 591, z: 0 }
 export const tunnel = { x: 32, stop: 614, mouth: 644, end: 664, farStop: 688, roof: 9 }
 export const warehouse = { x: 59, y: 566, w: 6, d: 9.3, h: 6.4, rise:1.12 }

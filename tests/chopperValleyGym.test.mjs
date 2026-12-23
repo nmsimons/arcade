@@ -434,19 +434,18 @@ test('the helicopter winch keeps a short loaded run, a flexible tail and a stati
   }
 })
 
-test('a steep pitched roof has a reachable eave on both sides of the chapel', async () => {
-  const { survey } = await import('../src/games/chopperValley/wattle/survey.ts')
-  const { lots } = await import('../src/games/chopperValley/wattle/plan.ts')
+test('a pitched roof has a reachable eave on both sides of the chalet', async () => {
+  const { lots } = await import('../src/games/chopperValley/lakeBuildings.ts')
   const { buildings } = await import('../src/games/chopperValley/buildings/inventory.ts')
-  const lot = lots.find((b) => b.id === 'chapel')
+  const lot = lots.find((b) => b.id === 'chalet')
   const half = buildings[lot.id].width / 2
   for (const dir of [-1, 1]) {
-    const f = initialFlight(survey),
+    const f = initialFlight(),
       p = f.pilot,
       t = p.travel
     const x = lot.x - dir * (half + 3.02),
       y = lot.y
-    Object.assign(p, { x, y, z: survey.ground(x, y), yaw: dir < 0 ? Math.PI : 0, mode: 'walking', focus: 1 })
+    Object.assign(p, { x, y, z: f.ground(x, y), yaw: dir < 0 ? Math.PI : 0, mode: 'walking', focus: 1 })
     stand(p)
     let climbed = false
     for (let i = 0; i < 510; i++) {
@@ -457,7 +456,7 @@ test('a steep pitched roof has a reachable eave on both sides of the chapel', as
     assert.ok(climbed)
     assert.equal(t.mode, 'ground')
     assert.ok(Math.abs(p.x - lot.x) < half)
-    close(p.z, survey.ground(p.x, p.y), 0.04)
+    close(p.z, f.ground(p.x, p.y), 0.04)
   }
 })
 

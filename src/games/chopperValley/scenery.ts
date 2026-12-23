@@ -1,4 +1,5 @@
 import { highwayHalfWidth, highwayShoulder, sealEnd, streetLevel } from './townPaving.ts'
+import { appleBin, varieties } from './apples.ts'
 import { bridgeRoad, cabinLane, highway, highwaySections, trunk, hospitalDrive, landingDrive } from './roadSurvey.ts'
 import { pitchedRoof, awning, roofDrop } from './roofs.ts'
 import { apronEnd, roadHeight, turnEnd, turnStart } from './riversidePaving.ts'
@@ -436,6 +437,10 @@ export function barn(m: Mesh, x: number, y: number, w: number, d: number, h: num
   if (porchDisplay(use) === 'crates') {
     for (let i = 0; i < 3; i++) {
       const a = x - w / 2 + 0.36 + i * 0.85
+      if (use === 'orchard' || use === 'packing') {
+        appleBin(m, a + 0.4, front + 0.58, 0.8, 0.8, 0.86, varieties[i])
+        continue
+      }
       m.box(a, front + 0.18, 0, 0.8, 0.8, 0.76, 0xa78050)
       for (const z of [0.2, 0.55]) m.box(a - 0.03, front + 0.15, z, 0.86, 0.86, 0.055, 0x694529)
       for (let k = 0; k < 5; k++)

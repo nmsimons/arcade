@@ -21,7 +21,7 @@ const DishJamGame = lazy(() => import('./games/DishJamGame').then(m => ({ defaul
 const FinalApproachGame = lazy(() => import('./games/FinalApproachGame').then(m => ({ default: m.FinalApproachGame })))
 const NoExitGame = lazy(() => import('./games/NoExitGame').then(m => ({ default: m.NoExitGame })))
 const SlingLoadGame = lazy(() => import('./games/SlingLoadGame').then(m => ({ default: m.SlingLoadGame })))
-const ChopperValley = lazy(() => import('./games/chopperValley/Dispatch'))
+const ChopperValley = lazy(() => import('./games/chopperValley/ChopperValley'))
 const UrbanFireGame = lazy(() => import('./games/UrbanFireGame').then(m => ({ default: m.UrbanFireGame })))
 const UntitledJumpingGame = lazy(() => import('./games/UntitledJumpingGame').then(m => ({ default: m.UntitledJumpingGame })))
 const LightingLab = import.meta.env.DEV ? lazy(() => import('./games/jumping/LightingLab')) : null

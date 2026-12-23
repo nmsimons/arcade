@@ -11,13 +11,13 @@ import {
   nextZoom,
   orbitPilot,
 } from '../src/games/chopperValley/view.ts'
+import { tileStream } from '../src/games/chopperValley/tileStream.ts'
 import { createInput, isNeutral } from '../src/games/chopperValley/input.ts'
 import { chassis, oneMph } from '../src/games/chopperValley/driving.ts'
 import { initialFlight, dt, neutral, step } from '../src/games/chopperValley/flight.ts'
 import { bridge, creek, pads, terrainHeight } from '../src/games/chopperValley/valley.ts'
 import { riverside } from '../src/games/chopperValley/district.ts'
-import { crossings, lots } from '../src/games/chopperValley/wattle/plan.ts'
-import { survey } from '../src/games/chopperValley/wattle/survey.ts'
+import { airfield, hangars, bravo } from '../src/games/chopperValley/airfield.ts'
 import { eyeRange, inverseFocal, localScale, objectFades, occlusionFade, ridgeView, walkingCover } from '../src/games/chopperValley/visibility.ts'
 
 test('a second tree has its own delay and an unrelated tree never fades', () => {
@@ -244,15 +244,15 @@ function flightView(speed, overhead = 0, z = 9, yaw = -Math.PI / 2) {
   return framing(f, nextZoom(f, 0, 10), 800, 500, false, false, behind(yaw), 0, overhead)
 }
 
-test('equal skid clearance gives the same instrument reading and framing across both valleys', () => {
-  const roof = lots[0]
+test('equal skid clearance gives the same instrument reading and framing at Blackwood and Kestrel Field', () => {
+  const roof = hangars[0]
   const sites = [
     ...pads,
     { x: -134, y: -108, z: terrainHeight(-134, -108) },
     { x: 0, y: creek(0), z: -1 },
     { ...bridge, z: bridge.height },
-    { ...roof, region: survey, z: survey.ground(roof.x, roof.y) },
-    { ...crossings[0], region: survey, z: 0 },
+    { ...roof, region: airfield, z: airfield.ground(roof.x, roof.y) },
+    { ...bravo, region: airfield, z: 0 },
   ]
   for (const { x, y, z, region, name } of sites) {
     const yaw = (name === 'Freight depot' || name === 'Box Canyon') ? Math.PI / 2 : -Math.PI / 2
@@ -742,7 +742,7 @@ test('the pickup starts at 5 degrees independent of flight preset and keeps the 
 })
 
 test('first person streams beyond the distant sky fade without expanding the shadow map', () => {
-  for (const region of [undefined, survey]) {
+  for (const region of [undefined, airfield]) {
     const f = initialFlight(region)
     Object.assign(f.pilot, { mode: 'walking', focus: 1 })
     const view = eyeView(f, { rotation: 0, tilt: 0, blend: 1 }, 1140, 646)
@@ -780,4 +780,40 @@ test('free look plants a running pilot and reverses the camera move on a quick r
   assert.equal(p.travel.buffer, 0)
   for (let i = 0; i < 20; i++) step(f, { ...neutral(), walk: { x: 1, y: 0 } })
   assert.ok(p.x > 3.4)
+})
+
+test('the low walking orbit stops at the skyline and eye-level pans keep distant tiles in view', () => {
+  const tileSize = 144
+  let loads = 0
+  const stream = tileStream(
+    { createBuffer: () => ({}), bindBuffer() {}, bufferData() {}, deleteBuffer() {} },
+    {
+      tileSize,
+      tile(i, j) {
+        loads++
+        return { data: [i * tileSize, j * tileSize, 0, 0, 0, (i + 1) * tileSize, (j + 1) * tileSize, 0, 0, 0] }
+      },
+    },
+  )
+  const f = initialFlight(airfield)
+  Object.assign(f.pilot, { mode: 'walking', x: 112, y: 140, focus: 1 })
+  const low = framing(f, 0, 1140, 646, false, false, Math.PI, -0.38)
+  stream.visible(low)
+  assert.ok(loads < 32, 'flat ground should not extend the view by several extra rows')
+  for (let i = 0; i < 8; i++) {
+    const rotation = i * Math.PI / 4
+    for (const v of [
+      eyeView(f, { rotation, tilt: 0, blend: 1 }, 1140, 646),
+      framing(f, 0, 1140, 646, false, false, rotation, -0.6),
+    ]) {
+      const tiles = stream.visible(v)
+      const x = Math.floor((f.pilot.x - v.s * (eyeRange - 1)) / tileSize)
+      const y = Math.floor((f.pilot.y - v.c * (eyeRange - 1)) / tileSize)
+      assert.ok(tiles.some((t) => t.i === x && t.j === y))
+      const before = loads
+      stream.visible(v)
+      assert.equal(loads, before)
+    }
+  }
+  stream.dispose()
 })

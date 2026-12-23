@@ -8,6 +8,10 @@ import {
   throughRoads,
   fences,
   crops,
+  orchards,
+  appleBins,
+  fields,
+  vegetables,
   pads,
   penstock,
 } from './valley.ts'
@@ -86,7 +90,21 @@ export function bakeSurface() {
     stamp(x, y, w / 2, d / 2, 1.65, 255, 119)
   }
   for (const { x, y, w, d } of [...fixtures, ...penstock, ...freightSolids.filter(b => b.y < 640)]) stamp(x, y, w, d, 2.75, 211, 136)
-  for (const { x, y, w, d, orchard } of crops) stamp(x, y, w * 0.62, d * 0.62, orchard ? 2.4 : 1.35, 202, 0)
+  for (const { gateX, y, d } of orchards)
+    trail(2.21, 182, [[gateX, y], [gateX, y + d - 2]])
+  for (const { x, y, w, d } of appleBins) stamp(x, y, w, d, 1.53, 203, 146)
+  for (const { x, y, w, d, orchard } of crops) {
+    if (orchard) {
+      stamp(x, y, 0, 0, w * 1.53, 116, 0)
+      stamp(x, y, 0, 0, 1.41, 174, 138)
+    } else stamp(x, y, w * 0.62, d * 0.62, 1.35, 202, 0)
+  }
+  // The headlands are the same wheel-worn dirt as the lane coming in
+  // through the gate. Shade the cultivated soil under each spreading plant.
+  for (const [x, y, w, d, use] of fields)
+    if (typeof use === 'object' && 'crop' in use) stamp(x + w / 2, y + d / 2, w / 2 - 2.4, d / 2 - 2.4, 3.1, 0, 202)
+  for (const { x, y, size, crop } of vegetables)
+    stamp(x, y, 0, 0, (crop === 'cabbage' ? 1.43 : 2.24) * size, 136, 0)
   for (const [x, y] of [
     [-27, 107],
     [-13, 511],

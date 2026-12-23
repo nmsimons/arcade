@@ -1,49 +1,18 @@
 import { lazy, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Helicopter, Navigation } from 'lucide-react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { KeyboardDialog } from '../hardVacuum/KeyboardDialog'
-import { MainMenu } from './MainMenu'
 import { departureChart } from './riversideChart'
-import { valleyName } from './blackwood'
+import { valleyName } from './placeNames'
 import { DialogPad } from './DialogPad'
 import { cycleFocus } from './menuNavigation'
 import { boundary, pads } from './valley'
 import { mapCenter, mapRadius } from './relief'
-import { chart } from './wattle/chart'
-import { survey, grove, tileSize } from './wattle/survey'
-import { rooms } from './wattle/rooms'
-import { tile } from './wattle/scenery'
-import { pads as wattlePads } from './wattle/plan'
 import { airport } from './airport'
 import { checkpoint, lessons, logbook, qualified, stations } from './training'
 import './dispatch.css'
 
 const ChopperValleyGame = lazy(() => import('../ChopperValleyGame'))
-
-const wattleNotes: Record<string, string> = {
-  base: 'The apron opens onto a grass strip between the river and the highway. Follow the river south to town or cross Mill Bridge for the timber yard.',
-  hospital:
-    'Approach the roof over the east end of town. The stair tower and cooling plant are on the north side. The ambulance bay faces Hospital Road.',
-  mill: 'The roof overlooks the log yard on the freight side of the river. Keep clear of the cyclone on the east wall.',
-  works:
-    'The turbine hall and pump house stand between the pond circuit and the road south. Follow the tailrace to the road bridge.',
-  gorge:
-    'A grass bench above the gorge. Pick up the narrow trail behind the cabin and follow the east bank upstream.',
-  south:
-    'The last service road ends at the intake. From here the river winds north through the gorge to the pondage.',
-  lodge:
-    'The mountain road swings across the spur below the guest rooms. Land beside the lodge and follow the road down towards town.',
-  camp: 'A mess, bunkhouse and machinery shed at the end of the forestry road. The walking track climbs east towards Eagle Spur.',
-  spur: 'A small clearing near the high shelter. The nearest vehicle access is back at Timber Camp, several kilometres down the track.',
-  orchard:
-    'Rows of fruit trees on the east bank. The packing shed trucks use Orchard Bridge to reach the highway without going through town.',
-  stock:
-    'The northern station sits between fenced pasture and the through road. Follow the lane west to the stock barn and shearing shed.',
-  dairy:
-    'A working dairy on the western flats. The farm lane meets the highway between Mill Bridge and Orchard Bridge.',
-  pass: 'The western highway climbs through this saddle. The roadside shelter overlooks a clearing north of the road.',
-  hut: 'The last section from the forestry turnaround is on foot. Look for the cabin below the tree line on the southwest ridge.',
-}
 
 const blackwoodNotes: Record<string, string> = {
   Riverside: 'Dispatch and the hospital share this pad. The covered hospital entrance is across the lane to the south. Your blue-roofed cabin is southwest of Dispatch.',
@@ -64,27 +33,20 @@ const blackwoodNotes: Record<string, string> = {
   'Box Canyon': 'Land on the grass below the climbing walls. Follow the cairns east to see the river disappear into the mountain, or hike west to the campground.',
 }
 
-const wattle = { ...survey, rooms, chart, grove, tile, tileSize }
-const valleys = [
-  {
+const valleys = {
+  blackwood: {
     id: 'blackwood', name: valleyName, chart: departureChart,
     center: mapCenter, radius: mapRadius, depth: boundary,
     sites: pads.map(p => ({ ...p, id: p.name.toLowerCase().replaceAll(' ', '-'), note: blackwoodNotes[p.name] })),
     scale: 200, region: undefined,
   },
-  {
+  training: {
     id: 'training', name: 'Flight school', chart: airport.chart,
     center: 0, radius: airport.boundary, depth: airport.boundary,
     sites: stations, scale: 50, region: airport,
   },
-  {
-    id: 'wattle', name: survey.name, chart,
-    center: 0, radius: survey.boundary, depth: survey.boundary,
-    sites: wattlePads.map(p => ({ ...p, note: wattleNotes[p.id] })),
-    scale: 1000, region: wattle,
-  },
-]
-type Valley = (typeof valleys)[number]
+}
+type Valley = (typeof valleys)[keyof typeof valleys]
 
 function Dispatch({ valley, start, back }: { valley: Valley; start: number; back: () => void }) {
   const ref = useRef<HTMLCanvasElement>(null)
@@ -153,9 +115,9 @@ function Dispatch({ valley, start, back }: { valley: Valley; start: number; back
           <canvas ref={ref} width={1440} height={Math.round(1440 * depth / radius)} aria-hidden="true" />
           {sites.map((p, i) => training && i >= 2 && i !== Math.max(2, index) ? null : (
             <button key={p.id} data-slot="pin" data-menu-secondary data-site={p.id}
-              className={'valley-pin' + (p.x - center > radius * 0.55 || p.id === 'mill' ? ' west' : '') +
+              className={'valley-pin' + (p.x - center > radius * 0.55 ? ' west' : '') +
                 (training && ['ready-room','start-line','ropes'].includes(p.id) ? ' west' : '') +
-                (valley.id === 'blackwood' && ['riverside', 'fire-lookout', 'dam-works', 'freight-depot'].includes(p.id) ? ' west' : '') +
+                (blackwood && ['riverside', 'fire-lookout', 'dam-works', 'freight-depot'].includes(p.id) ? ' west' : '') +
                 (p.id === 'town-green' ? ' north' : '')}
               style={{ left: 50 + (50 * (p.x - center)) / radius + '%', top: 50 + (50 * p.y) / depth + '%' }}
               aria-label={p.name === 'Riverside' ? 'Riverside pad' : p.id === 'helipad' ? 'Flight school pad' : p.name} aria-pressed={index === i} onClick={() => select(i)}>
@@ -163,19 +125,17 @@ function Dispatch({ valley, start, back }: { valley: Valley; start: number; back
             </button>
           ))}
           <b><Navigation size={12} fill="currentColor" /> N</b>
-          <em style={{width: 50 * scale / radius + '%'}}>{scale === 1000 ? '1 km' : scale + ' m'}</em>
+          <em style={{width: 50 * scale / radius + '%'}}>{scale} m</em>
         </section>
       </main>
     </KeyboardDialog>
   )
 }
 
-export default function ChopperValley({ onExit }: { onExit: () => void }) {
-  const { valley } = useParams()
+export default function Destination({ valley }: { valley: keyof typeof valleys | 'riverside' }) {
   const [query] = useSearchParams()
   const navigate = useNavigate()
-  const selected = valleys.find(v => v.id === (valley === 'riverside' ? 'blackwood' : valley))
-  if (!selected) return <MainMenu onExit={onExit} />
+  const selected = valleys[valley === 'riverside' ? 'blackwood' : valley]
   const start = Math.max(0, selected.sites.findIndex(p => p.id === query.get('start')))
   const working = valley === 'blackwood' && !query.has('start') && !query.has('night')
   const mainMenu = () => navigate('/chopper-valley', {

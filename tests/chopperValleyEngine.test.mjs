@@ -3,14 +3,14 @@ import test from 'node:test'
 import { initialFlight, neutral, step } from '../src/games/chopperValley/flight.ts'
 import { idleCollectiveRaised, powerHint } from '../src/games/chopperValley/engine.ts'
 import { helicopter, LiveMesh } from '../src/games/chopperValley/geometry.ts'
-import { survey } from '../src/games/chopperValley/wattle/survey.ts'
+import { airfield } from '../src/games/chopperValley/airfield.ts'
 
 const run = (f, frames, power = false, input = {}) => {
   for (let i = 0; i < frames; i++) step(f, { ...neutral(), power, ...input })
 }
 
-test('a cold start needs sustained ignition and a distinct governor tap in either valley', () => {
-  for (const region of [undefined, survey]) {
+test('a cold start needs sustained ignition and a distinct governor tap in Blackwood and flight school', () => {
+  for (const region of [undefined, airfield]) {
     const f = initialFlight(region, 0, true)
     const z = f.z
     const parked = f.phase
@@ -44,7 +44,7 @@ test('a cold start needs sustained ignition and a distinct governor tap in eithe
 })
 
 test('idle collective slows the rotor without liftoff and blocks a governor tap until unloaded', () => {
-  for (const region of [undefined, survey]) {
+  for (const region of [undefined, airfield]) {
     const f = initialFlight(region, 0, true)
     const z = f.z
     run(f, 90, true)

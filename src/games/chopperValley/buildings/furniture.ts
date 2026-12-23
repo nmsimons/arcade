@@ -1,4 +1,5 @@
 import { machinery } from './machinery.ts'
+import { appleLayer } from '../apples.ts'
 import { equipment } from './equipment.ts'
 import type { Mesh } from '../geometry.ts'
 import { footprint, type Item } from './dimensions.ts'
@@ -534,12 +535,7 @@ export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number,
             m.cone(u, 0, top, 0.141, 0.112, 0.117, i % 3 ? 0xba6126 : 0x934721, 8, 1.91)
             m.cone(u, 0, top + 0.117, 0.112, 0.072, 0.053, i % 3 ? 0xf3b04d : 0xe49142, 8, 1.91)
           })
-        } else {
-          row(w - 0.16, 5, (u, i) => {
-            for (const s of [-1, 1])
-              m.cone(u, s * 0.14, top, 0.124, 0.093, 0.18, [red, ochre, sage][Math.floor((i + 1) / 2) % 3], 6)
-          })
-        }
+        } else appleLayer(m, 0, 0, top, w, d)
         break
       }
       case 'shelf':

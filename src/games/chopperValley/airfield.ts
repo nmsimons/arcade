@@ -1,3 +1,4 @@
+import { fieldName } from './placeNames.ts'
 import { trainer } from './aircraft.ts'
 import { bayCentres } from './buildings/dimensions.ts'
 import { exteriorFixtures } from './buildings/fixtures.ts'
@@ -247,7 +248,7 @@ for (const [cx, cy] of [
 export const grove = (i: number, j: number) => trees.get(i * 2048 + j) ?? []
 
 export const airfield: Survey = {
-  name: 'Kestrel Field',
+  name: fieldName,
   training: true,
   aircraft: trainer,
   boundary: fieldLimit,

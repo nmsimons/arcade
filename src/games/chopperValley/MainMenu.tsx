@@ -1,18 +1,20 @@
-import { useEffect, useState, type ComponentProps } from 'react'
+import { lazy, useEffect, useState, type ComponentProps } from 'react'
+import { preloadModule } from 'react-dom'
 import { ArrowLeft, ArrowRight, Gamepad2, GraduationCap, Helicopter, LockKeyhole, Play, Sunrise } from 'lucide-react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { useControlHints } from '../hardVacuum/controlHints'
 import { KeyboardDialog } from '../hardVacuum/KeyboardDialog'
-import { savedGame } from './autosave'
-import { NewGame } from './NewGame'
-import { valleyName } from './blackwood'
+import { savedGame } from './savedDay'
+import { fieldName, valleyName } from './placeNames'
 import { Controls } from './Controls'
 import { DialogPad } from './DialogPad'
 import { cycleFocus, openPanel } from './menuNavigation'
 import { developerKey } from './buttons'
 import { DevelopmentPanel } from './DevelopmentPanel'
-import { lessons, logbook, qualified } from './training'
+import { lessons, readLogbook, qualified } from './trainingProgress'
 import './menus.css'
+
+const TitleNewGame = lazy(() => import('./NewGame'))
 
 // Keep keyboard detection for this visit to the arcade, including a trip
 // back from a flight. A keyboard paired yesterday may no longer be there.
@@ -52,10 +54,22 @@ function PlayLink({ locked, to, ...props }: ComponentProps<typeof Link> & { lock
 export function MainMenu({ onExit }: { onExit: () => void }) {
   const [screen, show] = useState<'Chopper Valley' | 'Controls' | 'Developer panel' | 'New game'>('Chopper Valley')
   const [game] = useState(savedGame)
-  const navigate = useNavigate()
-  const [book] = useState(logbook)
+  const [book] = useState(readLogbook)
   const { state } = useLocation()
   const locked = usePlayLock()
+  useEffect(() => {
+    if (locked || !import.meta.env.PROD) return
+    // Let the title paint first. Preloading downloads the map code without
+    // generating terrain, loading the story or starting a working day.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        for (const module of document.querySelectorAll<HTMLMetaElement>('meta[name="chopper-valley-module"]')) {
+          preloadModule(import.meta.env.BASE_URL + module.content)
+        }
+      })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [locked])
   const Arrow = locked ? LockKeyhole : ArrowRight
   const home = screen === 'Chopper Valley'
   const back = () => show('Chopper Valley')
@@ -95,7 +109,7 @@ export function MainMenu({ onExit }: { onExit: () => void }) {
                 <GraduationCap size={25} />
                 <span><strong id="valley-school">{returning && !passed ? 'Continue training' : 'Training'}</strong>
                   <span id="valley-lesson">{passed ? 'Qualified · Free practice' :
-                    returning ? 'Kestrel Field · ' + lesson.name : 'Kestrel Field'}</span></span>
+                    returning ? fieldName + ' · ' + lesson.name : fieldName}</span></span>
                 <Arrow />
               </PlayLink>
               <div className="valley-shortcuts">
@@ -114,12 +128,7 @@ export function MainMenu({ onExit }: { onExit: () => void }) {
               x={['Controls', openPanel('[data-slot="controls"]')]} back="Arcade" />
           </main>
         ) : screen === 'New game' && game ? (
-          <NewGame day={game.number} cancel={back} start={() => {
-            if (locked) return 'Press a key or a controller button to play.'
-            const error = game.newGame()
-            if (!error) navigate('/chopper-valley/blackwood')
-            return error
-          }} />
+          <TitleNewGame game={game} locked={locked} cancel={back} />
         ) : screen === 'Controls' ? <Controls back={back} /> :
           import.meta.env.DEV && <DevelopmentPanel close={back} />}
       </KeyboardDialog>

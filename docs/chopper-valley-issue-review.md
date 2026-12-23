@@ -17,7 +17,7 @@ The fixes below cover the eight reproducible bugs in the recent batch. The [work
 
 ### Reports left alone
 
-- [#120 · Wattle ridge](https://github.com/nmsimons/arcade/issues/120) predates the rescaled valley. The old position is outside the current boundary. The corresponding ridge at (−1776, 1680), 14 m up, showed 216, 220, 216 and 213 aircraft pixels at 320°, 330°, 340° and 350°. The aircraft stayed visible in those views. All four current ridge locations and the additional forward and reverse sweeps passed at 640 × 360. Reopen the investigation with a current location if it recurs.
+- [#120 · Ridge visibility](https://github.com/nmsimons/arcade/issues/120) concerned a retired map. The [ridge turns](../tests/browser/chopperValleyRidgeFlight.dev.spec.mjs) now check the east ridge and Box Canyon in Blackwood, including forward and reverse sweeps at 640 × 360.
 - [#130 · Retina instruments](https://github.com/nmsimons/arcade/issues/130#issuecomment-7941540817) was closed deliberately. Retain the existing world pixel budget. If readability becomes a problem, compare a sharper instrument layer alone at the same world resolution and measure frame time.
 - [#132 · Persistent controls](https://github.com/nmsimons/arcade/issues/132#issuecomment-7941539922) is already resolved. Preserve the quieter on-foot view when adding first-use help.
 

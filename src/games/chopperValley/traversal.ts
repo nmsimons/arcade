@@ -305,7 +305,7 @@ export function recoverFooting(f: Flight, restoring = false) {
     // Room collision starts in the yard. An old jump can have stopped just
     // inside the jamb's margin. Only recover on the outside of that floor,
     // never through the wall or down from a stair or upper storey.
-    if (f.rooms.level || f.rooms.name || f.rooms.surface(p.x, p.y, true) !== null) return
+    if (f.rooms.level || f.rooms.name || f.rooms.surface(p.x, p.y) !== null) return
     const clear = openSide(f, p.z)
     if (clear && Math.abs(clear.z - p.z) <= .27) {
       Object.assign(p, clear)

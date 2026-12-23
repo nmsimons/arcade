@@ -167,7 +167,16 @@ if(land){
   }
   c+=wash*.046*exp(-abs(dist-4.)*.7)*sin(dist*3.-clock*6.);
 }
-if(material==3 && color.r<.8)c+=flecks.b*.102;
+if(material==3){
+  if(vapor.z>.25){
+    // Cut grass. A few broad patches dry together, with finer strokes
+    // on the baler's bearing. The same filtered paint survives the climb.
+    float straw=noise(uv*vec2(.082,.154))+.6*noise(uv*vec2(.24,.51));
+    float cut=noise(uv*vec2(.25,1.65));
+    float dry=step(.15,straw)-step(straw,-.16);
+    c+=vec3(.034,.026,.012)*dry+.068*cut+.126*flecks.a+.162*flecks.r;
+  }else if(color.r<.8)c+=flecks.b*.102;
+}
 if(material==9 && color.r<.8){
   // Expansion joints in the landing pad stay below the painted circle.
   vec2 seam=abs(fract(uv*.32+.5)-.5);

@@ -7,7 +7,6 @@ import { fleetModels } from '../src/games/chopperValley/life.ts'
 import { trackTyres, drawTracks } from '../src/games/chopperValley/tyreTracks.ts'
 import { utilityPaint } from '../src/games/chopperValley/vehicles.ts'
 import { framing } from '../src/games/chopperValley/view.ts'
-import { parked } from '../src/games/chopperValley/wattle/plan.ts'
 
 test('only the player has an orange pickup, from the open cab to the distant model', () => {
   const models = fleetModels(Mesh)
@@ -15,7 +14,7 @@ test('only the player has an orange pickup, from the open cab to the distant mod
   assert.equal(orange, 0xd44b21)
   for (const body of [models.pickup.body, models.pickup.closed, models.pickup.distant])
     assert.ok(body.data.some((v, i) => i % 5 === 3 && v === orange))
-  for (const car of [...models.parked, ...parked]) assert.notEqual(car.paint, orange)
+  for (const car of models.parked) assert.notEqual(car.paint, orange)
   for (const car of models.parked)
     assert.ok(!car.model.body.data.some((v, i) => i % 5 === 3 && v === orange))
 })

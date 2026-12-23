@@ -104,7 +104,7 @@ export function landingTurn(p: Walker, spin: number) {
 }
 
 // Use the walking surface, excluding steps, roofs and the vertical
-// sides of props. The valley and Wattle have different height surveys.
+// sides of props. Blackwood and flight school have different height surveys.
 function survey(p: Walker) {
   const sample = surfaceAt(p)
   const { x, y, z } = p

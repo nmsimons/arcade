@@ -19,7 +19,7 @@ export function groveStream(load: Region['grove']) {
 
     // Bound inFrame over a whole 48 m square before generating its trees.
     // The half-diagonal is 34 m. Allow another 15 m for the widest crown
-    // test (3 + .66 * 18), from the riverbed to above Wattle's tree line.
+    // test (3 + .66 * 18), from the valley floor to above the tree line.
     const margin = 34 + 15
     const low = -8 - v.centerZ, high = 420 - v.centerZ
     const lens = inverseFocal(v)

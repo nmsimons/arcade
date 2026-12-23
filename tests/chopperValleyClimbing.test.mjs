@@ -8,7 +8,7 @@ import { rung } from '../src/games/chopperValley/ladder.ts'
 import { hanging, rig } from '../src/games/chopperValley/rappel.ts'
 import { footing } from '../src/games/chopperValley/traversal.ts'
 import { outdoorPose } from '../src/games/chopperValley/traversalPose.ts'
-import { survey } from '../src/games/chopperValley/wattle/survey.ts'
+import { airfield } from '../src/games/chopperValley/airfield.ts'
 
 const tick = (f, climb = 0, vehicle = false) =>
   step(f, { ...neutral(), vehicle, walk: { x: 0, y: 0, climb } })
@@ -60,15 +60,15 @@ test('a low or high exit works but an obstructed landing patch keeps the pilot i
     assert.equal(f.pilot.rappel.top, z)
   }
   for (const region of [
-    { ...survey, obstruction: () => 4 },
-    { ...survey, ground: () => -1 },
-    { ...survey, nearbyTrees: () => [{ x: 2.1, y: 0.6, z: 0, h: 4 }] },
+    { ...airfield, obstruction: () => 4 },
+    { ...airfield, ground: () => -1 },
+    { ...airfield, nearbyTrees: () => [{ x: 2.1, y: 0.6, z: 0, h: 4 }] },
   ])
     assert.equal(rig(hover(region)), undefined)
 })
 
-test('a rappel from either skid holds altitude, brakes and returns control in both valleys', () => {
-  for (const f of [hover(), hover(survey), hover(survey, 1), hover(survey, 8)]) {
+test('a rappel from either skid holds altitude, brakes and returns control in Blackwood and flight school', () => {
+  for (const f of [hover(), hover(airfield), hover(airfield, 1), hover(airfield, 2)]) {
     const p = f.pilot,
       top = f.z
     p.side = f.region ? -1 : 1
@@ -409,7 +409,7 @@ test('auto-hover trims a controlled drift, holds through wind and hands back the
 })
 
 test('the rope stops at 25 m, can be climbed back up or released for a steerable descent', () => {
-  for (const region of [undefined, survey]) {
+  for (const region of [undefined, airfield]) {
     const f = hover(region)
     f.z += 38
     const top = f.z, p = f.pilot

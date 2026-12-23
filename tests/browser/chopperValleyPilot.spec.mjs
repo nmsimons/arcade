@@ -352,7 +352,7 @@ test('the 25 m line can end in midair and the pilot can release into a parachute
   expect((await state()).motion).toBe('ground')
 })
 
-for (const route of ['/chopper-valley/riverside', '/chopper-valley/wattle']) {
+for (const route of ['/chopper-valley/riverside', '/chopper-valley/blackwood?night=full']) {
   test('holding LT on foot pans freely and restores the orbit in ' + route, async ({ page }, info) => {
     const { advance, state, button } = await onFoot(page, route)
     const start = await state()
@@ -525,7 +525,7 @@ test('cut fuel deliberately, flare onto the pad and refuel after the rotor stops
   await startTurbine(page)
 })
 
-for (const route of ['/chopper-valley/riverside', '/chopper-valley/wattle']) {
+for (const route of ['/chopper-valley/riverside', '/chopper-valley/blackwood?night=full']) {
   test('carry the hose to the filler, top up and return the nozzle at ' + route, async ({ page }, info) => {
     const { advance, state, button } = await cockpit(page, route)
     const capture = async (name) => {
@@ -545,7 +545,7 @@ for (const route of ['/chopper-valley/riverside', '/chopper-valley/wattle']) {
       }
     }
     async function use() {
-      if (route.endsWith('wattle')) await page.keyboard.press('e')
+      if (route.endsWith('night=full')) await page.keyboard.press('e')
       else await button(2, true)
       await advance(120)
       await button(2, false)

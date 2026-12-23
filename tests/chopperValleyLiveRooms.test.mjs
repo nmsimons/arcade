@@ -3,17 +3,22 @@ import assert from 'node:assert/strict'
 import { initialFlight, step, neutral } from '../src/games/chopperValley/flight.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
 import { bagPose } from '../src/games/chopperValley/medicalBag.ts'
-import { lots } from '../src/games/chopperValley/wattle/plan.ts'
-import { survey } from '../src/games/chopperValley/wattle/survey.ts'
-import { rooms } from '../src/games/chopperValley/wattle/rooms.ts'
+import { ground } from '../src/games/chopperValley/valley.ts'
+import { lots as blackwood, cottageRooms } from '../src/games/chopperValley/lakeBuildings.ts'
 import { buildings } from '../src/games/chopperValley/buildings/inventory.ts'
 import { floorPlan } from '../src/games/chopperValley/buildings/interiors.ts'
 import { footing } from '../src/games/chopperValley/traversal.ts'
 
+// Standard floor plans are shared by the cottages, chalet and farms.
+// Custom envelopes are exercised separately by the entrance tests.
+const lots = blackwood.filter(lot => !lot.envelope)
+const cabin = lots.find(lot => lot.id === 'cabin')
+
 function approach(lot, x, y, level = 0) {
-  const f = initialFlight({ ...survey, rooms }),
+  const f = initialFlight(),
     p = f.pilot,
     s = lot.turn ? -1 : 1
+  f.rooms = cottageRooms()
   Object.assign(p, {
     mode: 'walking',
     focus: 1,
@@ -30,23 +35,23 @@ function approach(lot, x, y, level = 0) {
   return { p, f, tick }
 }
 
-test('the live pilot enters and leaves both ends at every Wattle address with the roof intact for flight', () => {
+test('the live pilot enters and leaves both ends at each standard Blackwood home with the roof intact for flight', () => {
   for (const lot of lots) {
     const floor = floorPlan(lot.id)
     for (const side of [1, -1]) {
       const door = side > 0 ? floor.entry : floor.rear
       const label = [lot.id, lot.x, side].join(' ')
-      const roof = survey.ground(lot.x, lot.y)
+      const roof = ground(lot.x, lot.y)
       const { f, p, tick } = approach(lot, door.x, door.y + 0.37 * side)
       for (let i = 0; i < 110 && !f.rooms.name; i++) tick(-side)
       assert.ok(f.rooms.name, label)
       assert.equal(f.rooms.cut.lot, lot)
       assert.ok(f.rooms.cut.mesh.data.length > 0)
       assert.equal(p.z, lot.z + 0.075)
-      assert.equal(survey.ground(lot.x, lot.y), roof)
+      assert.equal(ground(lot.x, lot.y), roof)
       for (let i = 0; i < 100 && f.rooms.cut; i++) tick(side)
       assert.equal(f.rooms.cut, undefined, label)
-      assert.equal(p.floor, survey.ground)
+      assert.equal(p.floor, undefined, 'clear the indoor floor override on exit')
       assert.equal(p.z, lot.z)
     }
   }
@@ -141,89 +146,25 @@ test('the landing fades with stair travel, holds at rest and reverses on the sam
 })
 
 test('no roof cut on top, no entry through a wall and no walking through furniture', () => {
-  const lot = lots.findLast((l) => l.id === 'cabin')
+  const lot = cabin
   const { f, p, tick } = approach(lot, 0, 5)
   for (let i = 0; i < 95; i++) tick(-0.6)
   assert.ok(f.rooms.name)
   const item = floorPlan('cabin').props[0]
-  assert.equal(footing(f, lot.x + item.x, lot.y + item.y, p.z), undefined)
+  assert.equal(footing(f, lot.x - item.x, lot.y - item.y, p.z), undefined)
   const wall = approach(lot, 1.65, 5)
   for (let i = 0; i < 80; i++) wall.tick(-0.75)
-  assert.ok(wall.p.y > lot.y + 4)
+  assert.ok(wall.p.y < lot.y - 4)
   assert.equal(wall.f.rooms.cut, undefined)
-  const roof = survey.ground(lot.x, lot.y) - lot.z
+  const roof = ground(lot.x, lot.y) - lot.z
   assert.equal(approach(lot, 0, 0, roof).f.rooms.cut, undefined)
 })
 
-test('a crew member walks out at Gorge Bend while the roof stays on for a waiting pilot', () => {
-  const lot = lots.findLast((l) => l.id === 'cabin')
-  const { f, tick } = approach(lot, 1.8, 5.35)
-  let opened = false,
-    closed = false
-  for (let i = 0; i < 740; i++) {
-    tick()
-    assert.equal(f.rooms.cut, undefined)
-    if (f.rooms.open) opened = true
-    if (opened && !f.rooms.open) closed = true
-  }
-  assert.ok(opened && closed)
-})
-
-for (const loaded of [false, true])
-  test(
-    'from the Gorge Bend seat through the cabin and onto the trail ' +
-      (loaded ? 'carrying the kit' : 'at a run'),
-    () => {
-      const site = survey.pads.findIndex((p) => p.name === 'Gorge Bend')
-      const cabin = lots.findLast((l) => l.id === 'cabin')
-      const f = initialFlight({ ...survey, rooms }, site)
-      const p = f.pilot
-      function use() {
-        for (let i = 0; i < 183; i++) step(f, { ...neutral(), interact: i === 0 })
-      }
-      use()
-      let entries = 0,
-        previous = false
-      const walkTo = (x, y, speed) => {
-        for (let i = 0; i < 1100; i++) {
-          const dx = x - p.x,
-            dy = y - p.y,
-            dist = Math.hypot(dx, dy)
-          if (dist < 0.08) return
-          const scale = Math.min(speed, Math.sqrt(22 * dist) / 6.2) / dist
-          step(f, { ...neutral(), walk: { x: dx * scale, y: dy * scale } })
-          if (f.rooms.open && !previous) entries++
-          previous = f.rooms.open
-        }
-        assert.fail('Blocked at ' + [p.x, p.y, p.z])
-      }
-      if (loaded) {
-        walkTo(f.x + 4.56, f.y + 2.21, 0.5)
-        use()
-        assert.equal(f.kit.place, 'hands')
-      }
-      walkTo(cabin.x, cabin.y - 5.8, 1)
-      walkTo(cabin.x, cabin.y - 0.1, 0.31)
-      assert.equal(f.rooms.name, 'Living room')
-      if (loaded) {
-        use()
-        assert.equal(f.kit.place, 'ground')
-        assert.equal(f.kit.z, p.z)
-        use()
-        assert.equal(f.kit.place, 'hands')
-      }
-      walkTo(cabin.x, cabin.y + 6.9, 0.43)
-      assert.equal(f.rooms.cut, undefined)
-      assert.ok(entries >= 2)
-      assert.equal(f.stopped, '')
-    },
-  )
-
 test('reversing at the threshold fades the same roof back in without changing flight clearance', () => {
-  const lot = lots.find((l) => l.id === 'hangar')
+  const lot = lots.find((l) => l.id === 'chalet')
   const door = floorPlan(lot.id).entry
   const { tick, f } = approach(lot, door.x, door.y - 1.23)
-  const roof = survey.ground(lot.x, lot.y)
+  const roof = ground(lot.x, lot.y)
   for (let i = 0; i < 8; i++) tick()
   let focus = f.rooms.focus
   assert.ok(focus > 0 && focus < 1)
@@ -236,7 +177,7 @@ test('reversing at the threshold fades the same roof back in without changing fl
     else assert.equal(f.rooms.showing, undefined)
     if (now < focus) faded = true
     focus = now
-    assert.equal(survey.ground(lot.x, lot.y), roof)
+    assert.equal(ground(lot.x, lot.y), roof)
   }
   assert.ok(faded)
   assert.equal(f.rooms.showing, undefined)
@@ -322,8 +263,8 @@ test('a loaded pivot takes weight on the treads and clears both rails', () => {
   }
 })
 
-test('a cabin attendant yields the shared doorway and stays out of the loaded pilot’s path', () => {
-  const lot = lots.find((l) => l.id === 'cabin'),
+test('a loaded pilot can walk straight through the cabin doorway after waiting outside', () => {
+  const lot = cabin,
     entry = floorPlan(lot.id).entry
   for (const delay of [185, 334, 370, 608]) {
     const { p, f, tick } = approach(lot, entry.x, entry.y + 3.25)
@@ -333,26 +274,26 @@ test('a cabin attendant yields the shared doorway and stays out of the loaded pi
       tick(-1)
       if (i > 12) assert.ok(p.speed > 2.25, `blocked after ${delay} ticks at ${i}`)
     }
-    assert.ok(p.y < lot.y - 0.85)
+    assert.ok(p.y > lot.y + 0.85)
     assert.ok(f.rooms.name)
   }
 })
 
 test('walking across the front of a closed door leaves it shut', () => {
-  const lot = lots.find((l) => l.id === 'cabin')
+  const lot = cabin
   const { f, p, tick } = approach(lot, -1.5, 4.46)
   tick()
   for (let i = 0; i < 78; i++) {
-    step(f, { ...neutral(), walk: { x: 1, y: 0 } })
+    step(f, { ...neutral(), walk: { x: -1, y: 0 } })
     assert.equal(f.rooms.open, false)
     assert.equal(f.rooms.focus, 0)
     assert.equal(f.rooms.cut, undefined)
   }
-  assert.ok(p.x > lot.x + 1)
+  assert.ok(p.x < lot.x - 1)
 })
 
 test('a door reveals the entrance before the roof comes off, with collision ready on the sill', () => {
-  for (const id of ['cabin', 'hangar']) {
+  for (const id of ['cabin', 'chalet']) {
     const lot = lots.find((l) => l.id === id)
     const floor = floorPlan(id)
     for (const door of floor.doors.filter((d) => d.outside)) {
@@ -380,7 +321,7 @@ test('a door reveals the entrance before the roof comes off, with collision read
       assert.ok(f.rooms.openings.has(lot))
       assert.equal(f.rooms.enclosed, 0)
     }
-    const z = survey.ground(lot.x, lot.y) - lot.z
+    const z = ground(lot.x, lot.y) - lot.z
     assert.equal(approach(lot, 0, 0, z).f.rooms.showing, undefined)
   }
 })

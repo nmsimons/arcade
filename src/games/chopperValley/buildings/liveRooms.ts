@@ -6,11 +6,11 @@ import { Mesh } from '../geometry.ts'
 import { at } from './structure.ts'
 import { buildings, doorOpeningRate, outerWallThickness, walkerRadius, type Lot } from './inventory.ts'
 import { interiorMesh, jambInset, maskStairwell, sill } from './rooms.ts'
-import { advanceWalker, walkAt, goTo, inside, landing, roomAt, walker, type Site } from './walking.ts'
+import { walkAt, inside, landing, roomAt } from './walking.ts'
 import { stairCount, type Floor, type XY } from './interiors.ts'
-import { activity, traveller } from '../crew.ts'
-import { balance, footwork, pilotPose, stand, steer, stride } from '../footwork.ts'
+import { activity } from '../crew.ts'
 import { loungeTable } from '../hotelPrint.ts'
+import { stand } from '../footwork.ts'
 import { exposedLot, type Rooms } from '../region.ts'
 
 import { local, localVector, worldVector, worldPoint } from './axes.ts'
@@ -24,7 +24,7 @@ const nearDoor = (floor: Floor, p: XY, range: number) =>
 
 // Keep the building survey intact for aircraft and anyone on the roof.
 // Only a walker coming through a pedestrian entrance changes floors.
-function prepare(lot: Lot, facade: Facade, staffed = false) {
+function prepare(lot: Lot, facade: Facade) {
   const site = walkAt(lot),
     base = site(0)
   const floors = new Map<number, Mesh>()
@@ -70,131 +70,16 @@ function prepare(lot: Lot, facade: Facade, staffed = false) {
       },
     }
   }
-  const visitor = staffed ? attendant(site) : undefined
   let entrance: ReturnType<typeof enterable> | undefined
   return {
-    lot, site, model, cutaway, base, visitor, panels, leaves: new Map<number, number>(),
+    lot, site, model, cutaway, base, panels, leaves: new Map<number, number>(),
     get entrance() {
       return entrance ??= enterable(lot, base.floor, facade)
     },
   }
 }
 
-function attendant(site: Site) {
-  const nav = site(0),
-    floor = nav.floor
-  // Wait on the latch side, clear of both the mat and the open leaf.
-  const rear = { x: floor.rear.x + 1.4, y: floor.rear.y }
-  const entry = { x: floor.entry.x + 1.4, y: floor.entry.y }
-  const w = walker(nav, rear)
-  const a = { ...footwork(), x: w.x, y: w.y, z: 0, yaw: Math.PI / 2, floor: () => 0 }
-  stand(a)
-  let front = true,
-    wait = 0.4,
-    yielding = false,
-    retry = 0
-  let face = 0
-  const walkingSpeed = 1.64
-
-  // Look to either side of the pilot's line. In a doorway the worker
-  // may need to take a step back before there is space to pass.
-  function stepAside(p: XY, x: number, y: number) {
-    const offset = (w.y - p.y) * x - (w.x - p.x) * y
-    const side = offset < 0 ? -1 : 1
-    for (const depth of [0, 0.48, 1.01, 1.62]) {
-      for (const width of [1.21, 0.966]) {
-        for (const d of [side, -side]) {
-          const lateral = d * width - offset
-          const target = { x: w.x + depth * x - lateral * y, y: w.y + depth * y + lateral * x }
-          if (!nav.clear(target)) continue
-          const path = nav.route(w, target, 0.05)
-          if (!path.length || path.some((q) => (q.x - p.x) * x + (q.y - p.y) * y < -0.32)) continue
-          face = Math.atan2(-d * x - 0.32 * y, d * y - 0.32 * x)
-          w.path = path
-          return true
-        }
-      }
-    }
-    return false
-  }
-  function tick(dt: number, p: XY, vx: number, vy: number, nearby: boolean) {
-    const dx = w.x - p.x,
-      dy = w.y - p.y,
-      distance = nearby ? Math.hypot(dx, dy) : Infinity
-    const before = a.speed,
-      yaw = a.yaw
-    retry = Math.max(0, retry - dt)
-    const passing = dx * vx + dy * vy > 0
-    if (
-      !w.path.length &&
-      distance > (yielding ? 2.58 : 2) &&
-      !(yielding && passing && distance < 3.5) &&
-      (wait -= dt) <= 0
-    ) {
-      yielding = false
-      goTo(site, w, front ? entry : rear)
-      wait = 2.6
-    }
-    // Estimate the closest approach over the coming second. Once the
-    // route is clear the worker can finish the original trip.
-    const speed = Math.hypot(vx, vy)
-    const rx = vx - a.vx,
-      ry = vy - a.vy
-    const closest = Math.max(0, Math.min(0.98, (dx * rx + dy * ry) / Math.max(0.001, rx * rx + ry * ry)))
-    if (
-      (!yielding || (!w.path.length && passing && speed > 0.35)) &&
-      !retry &&
-      distance < 4.1 &&
-      closest > 0 &&
-      Math.hypot(dx - rx * closest, dy - ry * closest) < 0.97
-    ) {
-      const x = speed > 0.34 ? vx / speed : dx / distance
-      const y = speed > 0.34 ? vy / speed : dy / distance
-      yielding = stepAside(p, x, y)
-      retry = 0.19
-    }
-    const next = w.path[0]
-    if (next) {
-      const ex = next.x - w.x,
-        ey = next.y - w.y
-      const gap = Math.hypot(ex, ey)
-      const brake = dx * ex + dy * ey < 0 && distance < 1.15 ? Math.max(0, (distance - 0.83) / 0.32) : 1
-      const pace = Math.min(
-        1,
-        (before + dt * 8.2) / walkingSpeed,
-        brake,
-        w.path.length === 1 ? Math.sqrt(10 * gap) / walkingSpeed : 1,
-      )
-      advanceWalker(site, w, dt * pace)
-      if (!w.path.length) {
-        if (yielding) wait = 0.52
-        else front = !front
-      }
-    }
-    a.vx = (w.x - a.x) / dt
-    a.vy = (w.y - a.y) / dt
-    a.speed = Math.hypot(a.vx, a.vy)
-    a.x = w.x
-    a.y = w.y
-    let aim = steer(a, a.speed > 0.02 ? Math.atan2(a.vy, a.vx) : undefined, dt, walkingSpeed)
-    let mark
-    if (yielding && !w.path.length && a.speed < 0.02 && !a.turn) {
-      // Face the gap once. Follow the pilot with the head, keeping the
-      // boots still until there is room to resume the original walk.
-      const delta = face - a.yaw
-      const turn = Math.atan2(Math.sin(delta), Math.cos(delta))
-      a.yaw += Math.sign(turn) * Math.min(Math.abs(turn), dt * 5.85)
-      const look = Math.atan2(-dy, -dx) - a.yaw
-      aim = Math.atan2(Math.sin(look), Math.cos(look)) * 0.66
-      mark = { x: a.x, y: a.y, yaw: face }
-    }
-    balance(a, before, yaw, aim, dt)
-    stride(a, dt, Infinity, 0, undefined, undefined, mark)
-  }
-  return { a, tick }
-}
-
-export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: number) => number, facade: Facade, attendants = false): Rooms {
+export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: number) => number, facade: Facade): Rooms {
   let current: ReturnType<typeof prepare> | undefined
   let flight = -1
   let hideUpper = false
@@ -204,9 +89,6 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
   // Staff routes outlive the nearby building selected for collision.
   // Leaving the doorway or gaining altitude must not reset the walker.
   const staffed = new Map<Lot,ReturnType<typeof prepare>>()
-  if (attendants) for (const lot of lots) {
-    if (lot.id === 'hangar' || lot.id === 'cabin') staffed.set(lot, prepare(lot, facade, true))
-  }
 
   // The body follows the incline. Only the boot targets follow the discrete
   // tread tops, so the camera and the weight of the torso travel smoothly.
@@ -413,7 +295,7 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
     },
     carryRoom(f, x, y, yaw) {
       if (!current || (!state.cut && !state.open)) return 0
-      const { lot, site, visitor } = current
+      const { lot, site } = current
       const q = local(lot, x, y)
       const floor = site(state.level).floor
       // Two overlapping discs cover the elbows at the pilot's sides
@@ -425,7 +307,6 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
         const u = q.x - a.x, v = q.y - a.y
         room = Math.min(room, Math.min(Math.hypot(u,v), Math.hypot(u+dx,v+dy)) - 1.01)
       }
-      if (visitor && !state.level) person(visitor.a)
       for (const a of f.staff) {
         if (Math.abs(x-a.x) > 1.4 || Math.abs(y-a.y) > 1.4 || Math.abs(f.pilot.z-a.z) > 1.65) continue
         person(local(lot, a.x, a.y))
@@ -450,15 +331,13 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
       }
       return room
     },
-    surface(x, y, ignoreVisitor = false) {
+    surface(x, y) {
       if (!current) return
-      const { lot, site, visitor } = current
+      const { lot, site } = current
       const q = local(lot, x, y)
       const nav = site(state.level),
         floor = nav.floor,
         stair = floor.stair
-      if (!ignoreVisitor && visitor && !state.level && (visitor.a.x - q.x) ** 2 + (visitor.a.y - q.y) ** 2 < 0.55 ** 2)
-        return null
       if (!state.cut) return
       // The roof survey overhangs the farmhouse kitchen by 60 cm. Use
       // the walking floor before the pilot's radius reaches that box.
@@ -518,8 +397,7 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
             closest = lot
           }
         }
-        if (closest && (!p.focus || best > 5 ** 2) && !staffed.get(closest)?.visitor)
-          closest = undefined
+        if (!p.focus || best > 5 ** 2) closest = undefined
         if (closest !== current?.lot) {
           current = closest ? (staffed.get(closest) ?? prepare(closest, facade)) : undefined
         }
@@ -537,13 +415,12 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
         current.model(0)
       }
       function updateDoors(site: ReturnType<typeof prepare>) {
-        const { base, visitor, lot, leaves } = site
+        const { base, lot, leaves } = site
         const q = local(lot, p.x, p.y)
         const nearby = p.mode === 'walking' && Math.abs(p.z - lot.z) < 0.32
         const {x:vx,y:vy} = localVector(lot,p.vx,p.vy)
         const dog = f.pepper
         const movement = dog && !dog.ride && Math.abs(dog.z-lot.z)<.32 && localVector(lot,dog.vx,dog.vy)
-        if (visitor && dt > 0) visitor.tick(dt, q, vx, vy, nearby)
         for (const [i, d] of base.floor.doors.entries()) {
           if (!d.outside) continue
           const open = leaves.get(i) ?? 0
@@ -567,7 +444,6 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
           }
           const active =
             (nearby && using(q, vx, vy, f.carry ? 1 : f.kit.place === 'hands' ? 0.58 : 0.32)) ||
-            (visitor && using(visitor.a, visitor.a.vx, visitor.a.vy)) ||
             (movement && using(local(lot,dog.x,dog.y),movement.x,movement.y,.71)) ||
             f.staff.some((a) => {
               if(a.trip?.door !== lot || Math.abs(a.z-lot.z) >= 0.28) return false
@@ -593,8 +469,7 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
       }
       for (const [lot, site] of staffed) {
         updateDoors(site)
-        if (!site.visitor && !f.staff.some((a) => a.trip?.door === lot) &&
-          !openings.has(lot)) staffed.delete(lot)
+        if (!f.staff.some((a) => a.trip?.door === lot) && !openings.has(lot)) staffed.delete(lot)
       }
       if (current && !staffed.has(current.lot)) updateDoors(current)
       if (
@@ -672,7 +547,7 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
       // sets during the stair dissolve, with no work across the valley.
       const occupied = current
       function updatePanels(level: number) {
-        const { lot, visitor } = occupied
+        const { lot } = occupied
         const panels = occupied.panels(level)
         if (!panels.length) return
         const height = lot.z + sill + site(level).floor.z
@@ -685,7 +560,6 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
         }
         include(p, f.kit.place === 'hands', !!f.carry)
         if (f.pepper && !f.pepper.ride) include(f.pepper)
-        if (visitor && !level) here.push(visitor.a)
         for (const a of f.staff) if (a.trip?.inside === lot) include(a)
         for (const leaf of panels) movePanel(leaf, here, dt)
       }
@@ -708,7 +582,7 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
     },
     draw(m, f, view, roomsOnly) {
       function drawSite(site: ReturnType<typeof prepare>) {
-        const { lot, visitor, base, leaves } = site
+        const { lot, leaves } = site
         if (view && !inFrame(view, lot.x, lot.y, lot.z, 25)) return
         const above = site === current && visibleLevel > 0
         const prev = m.transform
@@ -718,16 +592,6 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
         const open = openings.has(lot)
         if (!above && (open || exposed)) drawLeaves(m, site.entrance, leaves, !!exposed, lot.z + sill)
         if (!exposed) m.part(start, lot, m.length)
-        if (visitor && !above) {
-          const { a } = visitor
-          const indoors = inside(base.floor, a)
-          if (roomsOnly ? indoors : exposed || open || !indoors) {
-            const visitorStart = m.length
-            const {x,y} = worldPoint(lot,a.x,a.y)
-            traveller(m, f, [x, y, lot.z + sill], lot.turn + a.yaw, 1, pilotPose(a))
-            if (indoors && !exposed) m.part(visitorStart, lot, m.length)
-          }
-        }
         if (site === current && exposed) {
           function drawStorey(level: number) {
             // The visible floor changes before the pilot steps off the

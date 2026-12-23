@@ -77,7 +77,7 @@ test('arcade entries have distinct materials, decorative covers and one clear ke
   expect(featureBox.width).toBeGreaterThan(2 * (await cards[1].boundingBox()).width)
   const fills = await Promise.all(cards.map(async card => (await paint(card)).fill))
   expect(new Set(fills).size).toBe(titles.length)
-  expect(scripts.filter(url => /(?:Game|Dispatch)-[^/]+\.js/.test(url))).toEqual([])
+  expect(scripts.filter(url => /(?:Game|ChopperValley|Dispatch)-[^/]+\.js/.test(url))).toEqual([])
   for (const [key, target] of [['ArrowRight', cards[1]], ['ArrowDown', cards[2]], ['Tab', cards[3]], ['Tab', cards[4]], ['Tab', piggyBanks], ['Tab', downloads], ['Tab', privacy], ['Tab', terms], ['Tab', signIn], ['Tab', cards[0]], ['End', terms], ['Home', signIn], ['Tab', cards[0]]]) {
     await page.keyboard.press(key)
     await expect(target).toBeFocused()
@@ -99,7 +99,7 @@ test('the controller opens Chopper Valley at the title and returns to its work-i
   await tap(page, 13)
   for (let i = 0; i < 3; i++) await tap(page, 15)
   await expect(card).toBeFocused()
-  const download = page.waitForResponse(/\/assets\/Dispatch-[^/]+\.js$/)
+  const download = page.waitForResponse(/\/assets\/ChopperValley-[^/]+\.js$/)
   await tap(page, 0)
   await (await download).finished()
   await page.clock.runFor(700)
@@ -270,7 +270,8 @@ for (const [path, chunk, title, viewport = { width: 1280, height: 800 }] of [
   ['hard-vacuum', 'HardVacuumGame', 'Hard Vacuum'],
   ['bumper-ball', 'KickballGame', 'Bumper Ball'],
   ['urban-fire', 'UrbanFireGame', 'Urban Fire'],
-  ['chopper-valley', 'Dispatch', 'Chopper Valley'],
+  ['chopper-valley', 'ChopperValley', 'Chopper Valley'],
+  ['chopper-valley/blackwood', 'Dispatch', 'Chopper Valley'],
   ['lab', 'UntitledJumpingGame', 'L.A.B. Experiments'],
   ['lab/levels/built-in/07.json', 'UntitledJumpingGame', 'L.A.B. Experiments', { width: 360, height: 640 }],
   ['lab/levels/built-in/07.json', 'UntitledJumpingGame', 'L.A.B. Experiments', { width: 620, height: 360 }],

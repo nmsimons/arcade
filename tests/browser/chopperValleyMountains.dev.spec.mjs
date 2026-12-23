@@ -109,12 +109,12 @@ test('a low bank beside a clear cabin keeps its tree and ground prop solid even 
     const { initialFlight } = await import('/src/games/chopperValley/flight.ts')
     const { framing } = await import('/src/games/chopperValley/view.ts')
     const { Mesh } = await import('/src/games/chopperValley/geometry.ts')
-    const { survey } = await import('/src/games/chopperValley/wattle/survey.ts')
+    const { airfield } = await import('/src/games/chopperValley/airfield.ts')
     const gl = document.querySelector('canvas').getContext('webgl2', { alpha: false, antialias: true })
     // The bank passes below the line to the cabin. Neither of the
     // silhouettes on it crosses the aircraft, even near the lens.
     const region = {
-      ...survey,
+      ...airfield,
       ground: () => 0,
       terrainHeight: (_, y) => y >= 46 && y <= 51 ? 11 : 0,
       grove: (i, j) => !i && j === 1 ? [{ x: 4, y: 48, z: 11, h: 7.5, kind: 1 }] : [],
@@ -158,40 +158,53 @@ test('a low bank beside a clear cabin keeps its tree and ground prop solid even 
   }
 })
 
-test('looking under the steep bank beside Ridge Hut clears its pines too', async ({ page }) => {
-  await page.route('**/ridge-hut', route =>
+test('looking under a steep bank clears the pines rooted on its hidden side', async ({ page }) => {
+  await page.route('**/steep-bank', route =>
     route.fulfill({ contentType: 'text/html', body: '<canvas width="800" height="450"></canvas>' }),
   )
-  await page.goto('/ridge-hut')
+  await page.goto('/steep-bank')
   const pines = await page.evaluate(async () => {
     const { createRenderer } = await import('/src/games/chopperValley/renderer.ts')
     const { initialFlight } = await import('/src/games/chopperValley/flight.ts')
     const { framing } = await import('/src/games/chopperValley/view.ts')
-    const { survey, tileSize, grove } = await import('/src/games/chopperValley/wattle/survey.ts')
-    const { tile } = await import('/src/games/chopperValley/wattle/scenery.ts')
-    const region = { ...survey, tileSize, grove, tile }
+    const { airfield } = await import('/src/games/chopperValley/airfield.ts')
+    const { Mesh } = await import('/src/games/chopperValley/geometry.ts')
+    // Keep the trees and camera fixed and turn just the bank toward or
+    // away from the eye. Both trunks sit off the helicopter's sightline.
+    const trees = [{ x: -35, y: -2, z: 21, h: 6.5, kind: 1 }, { x: -45, y: -21, z: 5, h: 6.5, kind: 1 }]
+    let steep = false
+    const region = {
+      ...airfield, ground: () => 0,
+      terrainHeight: (x, y) => steep ? 1.5 * y - .8 * x : 0,
+      grove: (i, j) => i === -1 && j === -1 ? trees : [],
+      tileSize: 100, tile: () => new Mesh(),
+    }
     const gl = document.querySelector('canvas').getContext('webgl2', { alpha: false, antialias: true })
     const renderer = createRenderer(gl, region)
-    const x = -2176, y = 2112
     const f = Object.assign(initialFlight(region), {
-      x, y, z: survey.ground(x, y) + 14, grounded: false, yaw: -Math.PI / 2, vy: -30, pitch: 0.49,
+      x: 0, y: 0, z: 14, grounded: false, yaw: -Math.PI / 2, vy: -30, pitch: 0.49,
     })
     const look = { rotation: 0, tilt: 0, elevation: 5 * Math.PI / 180 }
     const v = framing(f, 1.4, 800, 450, false, false, 0, 0, 0, undefined, look)
-    renderer.draw(f, v)
-    // Two unsupported crowns used to hang over the distant blue hillside.
     const pixels = new Uint8Array(11 * 11 * 4)
-    const counts = [[-2210.58, 2109.71], [-2221.26, 2091.21]].map(([x, y]) => {
-      const p = v.project(x, y, survey.terrainHeight(x, y) + 4)
-      gl.readPixels(Math.round(p.x) - 5, 450 - Math.round(p.y) - 5, 11, 11, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
-      let green = 0
-      for (let i = 0; i < pixels.length; i += 4) if (pixels[i + 1] > pixels[i + 2] + 10) green++
-      return green
-    })
+    function sample() {
+      renderer.draw(f, v)
+      return trees.map(({x, y, z}) => {
+        const p = v.project(x, y, z + 4)
+        gl.readPixels(Math.round(p.x) - 5, 450 - Math.round(p.y) - 5, 11, 11, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+        let green = 0
+        for (let i = 0; i < pixels.length; i += 4) if (pixels[i + 1] > pixels[i + 2] + 10) green++
+        return green
+      })
+    }
+    const visible = sample()
+    steep = true
+    const hidden = sample()
     renderer.dispose()
-    return counts
+    return { visible, hidden }
   })
-  expect(pines).toEqual([0, 0])
+  for (const count of pines.visible) expect(count).toBeGreaterThan(0)
+  expect(pines.hidden).toEqual([0, 0])
 })
 
 test('the collision tree beside the Box Canyon landing never flickers as the skids settle', async ({ page }) => {

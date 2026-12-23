@@ -141,9 +141,20 @@ test('the interior of a rotor disc catches a narrow pole and the angled crossarm
   assert.ok(hit(fly(u, w - 3.1 + .41, { y: v }))?.live)
 })
 
+test('touching a pole and a live conductor together cannot deflect the rotor away from a wire strike', () => {
+  const pole = supports.find(p => p.riser)
+  const f = fly(pole.x + 3.5, pole.taps[0][2] - 3.1, { y: pole.y })
+  const before = beforeGridMove(f)
+  const shaft = before.members.filter(m => m.kind === 'pole')
+  assert.equal(aircraftContact(f, { ...before, members: shaft })?.part, 'Rotor strike')
+  step(f, neutral())
+  assert.equal(f.crash?.reason, 'Power line strike')
+})
+
 test('climbing into a brace from underneath pushes the disc back down', () => {
   const tower = supports.find(s => s.kind === 'tower')
-  const [a, b, h] = tower.at(7, 17.55, 2)
+  // Stay inside the drooping conductor on the far side of the brace.
+  const [a, b, h] = tower.at(6, 17.19, 3)
   const f = fly(a, h, { y: b, vz: 2 })
   assert.equal(hit(f), undefined)
   step(f, neutral())

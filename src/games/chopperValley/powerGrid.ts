@@ -237,6 +237,11 @@ for (const { x, y, side } of switchyards) {
   member([axis, y - 1.7, 3.72], [axis, y + 1.7, 3.72], .36, 'transformer')
 }
 
+// Keep the sweep in time order. Within one instant a live wire takes
+// precedence over a glancing hit on the pole or crossarm that carries it.
+for (const local of bins.values())
+  local.sort((a, b) => Number(b.kind === 'power line') - Number(a.kind === 'power line'))
+
 export function inPowerClearing(x: number, y: number, top: number) {
   for (const p of standby) {
     const extra = p.batteryBank ? 2.2 * p.size : 0

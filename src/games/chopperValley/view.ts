@@ -1,4 +1,5 @@
 import { eyeRange, inverseFocal } from './visibility.ts'
+import { binoculars, focusLens, handMotion, type Binoculars } from './binoculars.ts'
 import { mapCenter, overviewRadius } from './relief.ts'
 import { tunnel } from './blackwood.ts'
 import { ease } from './gait.ts'
@@ -465,13 +466,17 @@ export function framing(
   })
 }
 
-type Eye = { rotation: number; tilt: number; spin: number; lift: number; blend: number }
+type Sightline = { rotation: number; tilt: number; blend: number }
+type Eye = Sightline & { spin: number; lift: number; lens: Binoculars }
 
 // A one-metre focus plane gives the eye a wide field of view and keeps
 // nearby surfaces in front of the near clip plane, even looking straight up.
-export function eyeView(f: Flight, eye: Eye, w: number, h: number) {
+export function eyeView(f: Flight, eye: Sightline & { lens?: Binoculars }, w: number, h: number) {
   const p = f.pilot
-  const { rotation, tilt } = eye
+  const lens = eye.lens
+  const sway = lens && handMotion(lens, f.time)
+  const rotation = eye.rotation + (sway?.yaw ?? 0)
+  const tilt = eye.tilt + (sway?.pitch ?? 0)
   const c = Math.cos(rotation), s = Math.sin(rotation)
   const sin = Math.sin(tilt), cos = Math.cos(tilt)
   const height = 1.63 - 0.54 * p.travel.crouch - 0.17 * p.travel.landing
@@ -481,7 +486,8 @@ export function eyeView(f: Flight, eye: Eye, w: number, h: number) {
     shallow: 0,
     skyBlend: 1,
     transition: eye.blend,
-    w, h, zoom: h * (0.78 + 0.15 * ease(2 - 2 * eye.blend)), overhead: 0,
+    w, h, zoom: h * (0.78 + 0.15 * ease(2 - 2 * eye.blend)) * 2 ** (lens?.stops ?? 0), overhead: 0,
+    binoculars: lens,
     clearance: clearance(f),
     centerX: p.x - s * cos, centerY: p.y - c * cos, centerZ: p.z + height - sin,
     radius: skyRadius(f), shadowRadius: 39, sin, cos, rotation, c, s,
@@ -534,6 +540,7 @@ export function millView(w: number, h: number, from?: View, progress = 1): View 
 }
 
 function projection(v: {
+  binoculars?: Binoculars
   firstPerson: boolean; driving: number; onFoot?: number; shallow: number; skyBlend: number; transition: number; w: number; h: number; zoom: number; overhead: number
   clearance: number; centerX: number; centerY: number; centerZ: number
   radius: number; shadowRadius: number; sin: number; cos: number; rotation: number; c: number; s: number
@@ -608,7 +615,7 @@ export function moveBearing(camera: Camera, right: number, down: number) {
 export function orbitPilot(
   camera: ReturnType<typeof footCamera>,
   f: Flight,
-  input: { x: number; y: number; orbit: number; tilt: number },
+  input: { x: number; y: number; orbit: number; tilt: number; zoomPress?: boolean },
   follow: boolean,
   dt: number,
   looking = false,
@@ -619,14 +626,18 @@ export function orbitPilot(
   // Keep the external orbit fixed. The same short push and blink runs
   // backwards on release, including if the trigger reverses mid-blink.
   if (looking || camera.eye) {
-    const eye = (camera.eye ??= { rotation: behind(p.yaw), tilt: 0.08, spin: 0, lift: 0, blend: 0 })
+    const eye = (camera.eye ??= { rotation: behind(p.yaw), tilt: 0.08, spin: 0, lift: 0, blend: 0, lens: binoculars() })
     eye.blend = clamp(eye.blend + (looking ? 1 : -1) * dt / 0.34, 0, 1)
     if (!eye.blend) camera.eye = null
+    focusLens(eye.lens, dt, looking && !!input.zoomPress, looking, !!(input.orbit || input.tilt))
     const response = 1 - Math.exp(-dt / 0.055)
     eye.spin += (-input.orbit * 2.65 - eye.spin) * response
     eye.lift += (input.tilt * 1.96 - eye.lift) * response
-    eye.rotation = arc(eye.rotation + eye.spin * dt)
-    eye.tilt = clamp(eye.tilt + eye.lift * dt, -1.48, 1.48)
+    // The same stick motion should carry a subject the same distance
+    // across the glass, even during a change of magnification.
+    const pan = dt / 2 ** eye.lens.stops
+    eye.rotation = arc(eye.rotation + eye.spin * pan)
+    eye.tilt = clamp(eye.tilt + eye.lift * pan, -1.48, 1.48)
     camera.orbit = camera.lift = camera.followRate = 0
     camera.bearing = NaN
     camera.steering = camera.rotation

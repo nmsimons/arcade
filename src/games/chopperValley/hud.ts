@@ -1,4 +1,5 @@
 import { onFinal, type SchoolMark } from './training.ts'
+import { drawBinoculars } from './binoculars.ts'
 import { canPetPepper } from './pepper.ts'
 import { ballHint } from './ball.ts'
 import { actionButton, chartButton, jumpButton } from './buttons.ts'
@@ -206,6 +207,7 @@ export function instruments(
   const door = controller ? 'Y / △' : 'E'
   const danger = dangerMessage(f, door)
   c.clearRect(0, 0, w, h)
+  if (v.binoculars && !overview) drawBinoculars(c, w, h, v.binoculars)
   if (v.transition > 0 && v.transition < 1) {
     // Close briefly over the lens change, reversing on a short squeeze.
     const closed = Math.min(1, (0.5 - Math.abs(v.transition - 0.5)) / 0.44)
@@ -220,6 +222,12 @@ export function instruments(
     return danger ? { text: danger, tone: 'danger' } : undefined
   }
   if (f.crash && f.pilot.mode === 'seated') return
+  if (v.binoculars && !overview) {
+    if (danger) return { text: danger, tone: 'danger' }
+    if (v.binoculars.showHint && v.binoculars.elapsed < 3)
+      return { text: controller ? 'R3  Binoculars · Release LT / L2 to return' : 'Space  Binoculars · Release B to return' }
+    return
+  }
   if (f.conversation && !overview && !danger) return
   if (routes && !overview && !danger && !v.firstPerson && f.hose.place === 'pump')
     jobPointers(c, f, v, routes, chartSpace?.top ?? 130, chartSpace?.panel)
@@ -294,7 +302,6 @@ export function instruments(
           : ''
     const message =
       danger ||
-      (v.firstPerson && 'Release LT / L2 to return') ||
       (handToBo(f) && action + '  Give Bo the ' + f.day!.shift!.service!.part) ||
       (rider?.booking && action + '  ' + rider.label + ' · ' + passengerNames(rider.booking, true)) ||
       hoseHint(f, action) ||

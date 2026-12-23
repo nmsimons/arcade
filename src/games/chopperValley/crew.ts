@@ -179,6 +179,7 @@ function worker(
   frame?: Mesh['transform'],
   injury = pose?.injury,
   shop?: string,
+  magnification = 1,
 ) {
   const [x, y, z, yaw, jacket] = person
   const eye = f.pilot.focus ? f.pilot : f
@@ -186,7 +187,7 @@ function worker(
   // A driver in a moving frame still needs the vehicle transform and
   // a folded pose. Below 12 pixels per metre even an eye is subpixel.
   if (!frame && m.pixelsPerMetre < 5 && !isPilot(i)) return figure(m, person, i, id, pose)
-  const far = m.pixelsPerMetre < 12 || eye.z - z > 22 || rangeSq > 32 ** 2
+  const far = m.pixelsPerMetre < 12 || eye.z - z > 22 * magnification || rangeSq > (32 * magnification) ** 2
   const headInjury = injury?.kind === 'head'
   const hello = !far && id && f.conversation?.id === id ? f.conversation : undefined
   const reply = hello ? f.time - hello.started - hello.reply : -1
@@ -826,6 +827,7 @@ export function activity(
       undefined,
       person.injury,
       j?.inside && !j.level && !person.injury ? j.inside.id : undefined,
+      2 ** (view?.binoculars?.stops ?? 0),
     )
     if (m instanceof LiveMesh) m.markSubject(person, start)
     // A wall between the camera and the pilot fades with its contents.

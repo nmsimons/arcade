@@ -264,7 +264,7 @@ export default function ChopperValleyGame({
     let orbit = footCamera(rotation)
     if (working && f.time < wakeTime) rotation = orbit.rotation = orbit.steering = 0
     let overhead = false
-    let overheadHeld = false
+    let viewHeld = false
     let overheadBlend = 0
     let craneBlend = 0
     let look = flightLook(school?.id === 'start' && !footStart)
@@ -549,7 +549,7 @@ export default function ChopperValleyGame({
     changeJob.current = switchJob
     function down(e: KeyboardEvent) {
       if (e.repeat || e.altKey || e.ctrlKey || e.metaKey) return
-      if (mode === 'Flying' && /^(Key[WASDEJTX]|Arrow.+|ShiftLeft|ShiftRight|Space)$/.test(e.code)) padHints = false
+      if (mode === 'Flying' && /^(Key[WASDEJTXB]|Arrow.+|ShiftLeft|ShiftRight|Space)$/.test(e.code)) padHints = false
       if (import.meta.env.DEV && developerKey(e)) {
         e.preventDefault()
         if (mode === 'Developer panel') back()
@@ -608,6 +608,12 @@ export default function ChopperValleyGame({
         keys.add('cameraPress')
       }
       if (e.code === 'KeyO') toggleOverhead()
+      if (e.code === 'KeyB' && f.pilot.mode === 'walking') keys.add(e.code)
+      if (e.code === 'Space' && keys.has('KeyB') && f.pilot.mode === 'walking' && f.pilot.travel.mode === 'ground') {
+        e.preventDefault()
+        keys.add('zoomPress')
+        return
+      }
       if (e.code === 'KeyE') {
         sound()
         interact = true
@@ -697,8 +703,11 @@ export default function ChopperValleyGame({
       if (armed && bumper && !hoverHeld) requestHover()
       hoverHeld = bumper
       const viewButton = !!pad.buttons[11]?.pressed
-      if (armed && viewButton && !overheadHeld) toggleOverhead()
-      overheadHeld = viewButton
+      if (armed && viewButton && !viewHeld) {
+        if (f.pilot.mode === 'walking') keys.add('zoomPress')
+        else toggleOverhead()
+      }
+      viewHeld = viewButton
       const door = !!pad.buttons[3]?.pressed
       if (armed && door && !vehicleHeld) {
         if (chartHeld(pad)) cyclePad()
@@ -813,9 +822,10 @@ export default function ChopperValleyGame({
           const power = keys.delete('powerPress') || keys.has('KeyI') || !!pad?.buttons[powerButton.index]?.pressed
           const inTruck = f.pilot.mode === 'driving'
           const outside = f.pilot.mode !== 'seated'
-          const looking = !!input.look && f.pilot.mode === 'walking' && f.pilot.travel.mode === 'ground' && !f.kit.transfer && !f.hose.transfer
-          const inspecting = looking || !!orbit.eye
           const milling = !!millFor(f)?.operating
+          const looking = (!!input.look || keys.has('KeyB')) && f.pilot.mode === 'walking' &&
+            f.pilot.travel.mode === 'ground' && !milling && !f.kit.transfer && !f.hose.transfer
+          const inspecting = looking || !!orbit.eye
           const walk = outside ? onFoot(keys, milling ? 0 : inspecting ? orbit.rotation : orbit, pad, f.pilot.travel.mode) : undefined
           if (milling && walk) {
             // Use full key travel and a linear stick, independent of
@@ -825,11 +835,14 @@ export default function ChopperValleyGame({
           }
           // Keep chart controls separate from actions in the world.
           const readingChart = f.pilot.mode === 'walking' && chartHeld(pad)
-          const action = keys.delete('actionPress') && !readingChart
+          const zoomPress = keys.delete('zoomPress') && looking && !readingChart
+          const action = keys.delete('actionPress') && !readingChart && !inspecting
           const carry = keys.delete('carryPress') && !readingChart && !inspecting
           const callPepper = keys.delete('dogPress') && !readingChart && !inspecting
-          if (readingChart) {
-            interact = false
+          if (readingChart || inspecting) interact = false
+          if (inspecting) {
+            vehicle = whistle = false
+            if (readingChart && walk) walk.orbit = walk.tilt = 0
           }
           if (!audio && pad && (power || vehicle || interact || action || callPepper || whistle || walk?.x || walk?.y || input.lever || input.collectiveTarget)) sound()
           if (walk && inTruck) Object.assign(walk, { across: truckSteer(keys, pad), throttle: truckThrottle(keys, pad) })
@@ -841,7 +854,7 @@ export default function ChopperValleyGame({
             faceJump = false
             keys.delete('Space')
           }
-          const holding = !readingChart && (keys.has('KeyX') || (milling && keys.has('KeyE')) || !!(pad && armed && actionHeld))
+          const holding = !readingChart && !inspecting && (keys.has('KeyX') || (milling && keys.has('KeyE')) || !!(pad && armed && actionHeld))
           const controls = { ...input, camera: keys.delete('cameraPress'), chart: chartHeld(pad), releaseCargo: keys.delete('releaseCargo'), walk, interact, action, actionHeld: holding, callPepper, carry, whistle, vehicle, toggleHover, toggleLight: keys.delete('lightPress'), inspecting, power }
           if (session) {
             if ((interact || action) && !milling && millDesk(f) === 'orders') {
@@ -901,7 +914,8 @@ export default function ChopperValleyGame({
               armed = false
             }
           }
-          if (walk && !milling) orbitPilot(orbit, f, walk, options.current.follow && !f.conversation, dt, looking, options.current.steep, wide)
+          if (walk && !milling) orbitPilot(orbit, f, zoomPress ? { ...walk, zoomPress } : walk,
+            options.current.follow && !f.conversation, dt, looking, options.current.steep, wide)
           if (f.pilot.mode !== 'seated') {
             overhead = false
             if (look.view.tilt || look.view.close) look.step(undefined, dt, { leaving: true })
@@ -988,7 +1002,7 @@ export default function ChopperValleyGame({
       const bearing = session && followJob && !refuel && orders?.active ? shiftMark(session.flight) : undefined
       const routes = session && !f.crash && !mill && !camera && f.time >= wakeTime ? trackedJobs(session.flight, padHints) : undefined
       const focused = routes?.find(r => r.focused)
-      const goal: Goal | undefined = chart || mill || camera || refuel || f.conversation || f.crash || f.stopped || focused?.held ? undefined :
+      const goal: Goal | undefined = chart || mill || view.firstPerson || refuel || f.conversation || f.crash || f.stopped || focused?.held ? undefined :
         session && followJob ? boardGoal(session.flight) ?? jobGoal(session.flight, landingSites[target], via) :
         mark?.onFoot || f.pilot.mode === 'seated' ? mark : freeFlightGuest(f)
       if (goal && session && followJob) goal.slot = focused?.slot ?? session.flight.day.slot
@@ -1010,11 +1024,11 @@ export default function ChopperValleyGame({
           session?.save()
         }
         viewfinder(c, view, f, camera, !!active)
-      } else prompt = instruments(c, f, view, passengers, hint, target, chart, pickup, !!active, region, !!pixelTimer, mark, via,
+      } else prompt = instruments(c, f, view, passengers, hint, target, chart, pickup, view.binoculars ? !keys.has('KeyB') : !!active, region, !!pixelTimer, mark, via,
         chart || routes ? { top: header.current!.getBoundingClientRect().bottom,
           tip: tip.current?.getBoundingClientRect(), panel: missionPanel.current?.getBoundingClientRect() } : undefined,
         bearing ? { ...bearing, name: bearing.label } : undefined, routes, followJob && !refuel)
-      if (!chart && !camera && !mill && !f.crash && !f.stopped && session) readPostcard(c, f, view)
+      if (!chart && !view.firstPerson && !mill && !f.crash && !f.stopped && session) readPostcard(c, f, view)
       if (school) {
         const guide = chart ? undefined : school.guidance(!!active)
         if (guide?.heading !== lastCoach?.heading || guide?.prompt !== lastCoach?.prompt || guide?.progress !== lastCoach?.progress)
@@ -1156,6 +1170,8 @@ export default function ChopperValleyGame({
       hud.dataset.collective = String(f.lever.toFixed(3))
       hud.dataset.heading = String(f.yaw.toFixed(3))
       hud.dataset.camera = view.transition > 0 && view.transition < 1 ? 'transition' : view.firstPerson ? 'first-person' : 'external'
+      const magnification = !chart && view.binoculars ? String(view.binoculars.power) : ''
+      if (hud.dataset.binoculars !== magnification) hud.dataset.binoculars = magnification
       hud.dataset.rotation = view.rotation.toFixed(3)
       hud.dataset.elevation = Math.atan2(view.sin, view.cos).toFixed(3)
     }

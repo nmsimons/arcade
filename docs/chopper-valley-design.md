@@ -54,7 +54,9 @@ Fly with **left stick for cyclic**, **right stick left and right for pedals** an
 
 Hold **X / □** and tap **Y / △**, or press **M**, to cycle through the landing sites and the unmarked setting. Try lifting off, turning over the creek and landing on the mill. Check the touchdown speed and drift. Repeat with a west wind or a full cabin.
 
-Park and lower collective. Press **Y / △** or **E** to step out. Ease the left stick from a walk into a run, use the right stick to look around, then let Follow ease in behind you. Push the right stick forward to lower the walking camera to 5° above horizontal. If a roof or parked vehicle hides you, the whole obstruction fades while the camera holds its angle. From a summit, you can see across Blackwood Valley to the far ridges. Hold **LT / L2** on the ground to stop and look around in first person with the right stick. Release the trigger to return to the outside camera and move again. On keyboard use WASD or arrows and hold Shift to run. Approach either clear cabin door and press the same button to board.
+Park and lower collective. Press **Y / △** or **E** to step out. Ease the left stick from a walk into a run, use the right stick to look around, then let Follow ease in behind you. Push the right stick forward to lower the walking camera to 5° above horizontal. If a roof or parked vehicle hides you, the whole obstruction fades while the camera holds its angle. From a summit, you can see across Blackwood Valley to the far ridges. On keyboard use WASD or arrows and hold Shift to run. Approach either clear cabin door and press the same button to board.
+
+**Scan the valley.** On foot, hold **LT / L2** and pan with the right stick, or hold **B** and use the arrow keys. You stop walking and look out at eye level. Click the right stick (**R3**) or tap **Space** to raise the binoculars. Each tap takes you through 2×, 4×, 8× and back to the unaided view. Let the binoculars settle between sweeps. You can still hear a radio call and check the chart. Release the trigger or **B** to return to your previous camera angle.
 
 Press **LB / L1** or **H** in flight to toggle **Auto-hover**. You can also click the button beside Pause. First hold a controlled hover for 0.35 seconds. Keep ground speed at or below 1 m/s, climb or descent within 0.6 m/s and bank and pitch within 10°. Steady the cyclic, collective and pedals until the button lights up. An early press gives a hint and leaves you in control. Once engaged, it holds altitude and heading while making small banking corrections around the hover point. A west wind makes it work a little harder. Press again to resume manual flight. Release the controls, then squeeze RT back to the current collective.
 
@@ -145,7 +147,9 @@ At the clinic the skids settle beside a waiting stretcher. The crew rolls it ins
 | Enter or exit a vehicle | Y / △ | E |
 | Toggle overhead view | Click right stick (R3) | O |
 | Toggle auto-hover | LB / L1 | H |
-| Free look in flight / first person on foot | Hold LT / L2 and move right stick | — |
+| Free look in flight | Hold LT / L2 and move right stick | — |
+| First person on foot | Hold LT / L2 and move right stick | Hold B and use arrows |
+| Cycle binoculars on foot | Hold LT / L2 and click R3 | Hold B and press Space |
 | Deploy or rejoin pilot line | Y / △ | E |
 | Descend / climb | Left stick down / up | S / W |
 | Let go | B / ○ | Q |

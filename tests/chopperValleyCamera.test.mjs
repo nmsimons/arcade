@@ -847,6 +847,48 @@ test('free look plants a running pilot and reverses the camera move on a quick r
   assert.ok(p.x > 3.4)
 })
 
+test('binoculars change the field of view at the same eye point and settle back on the chosen landmark', () => {
+  const f = initialFlight()
+  Object.assign(f.pilot, { mode: 'walking', x: 3, y: 1, z: 0, yaw: -Math.PI / 2, focus: 1 })
+  const camera = footCamera(.73)
+  const tick = (zoomPress = false, looking = true, orbit = 0) => {
+    f.time += dt
+    orbitPilot(camera, f, { x: 0, y: 0, orbit, tilt: 0, zoomPress }, false, dt, looking)
+  }
+  const view = () => eyeView(f, camera.eye, 800, 500)
+  const settle = () => { for (let i = 0; i < 65; i++) tick() }
+  settle()
+  const normal = view()
+  const point = v => v.project(5, -99, 1.63).x - 400
+  for (const target of [2, 4, 8, 1]) {
+    const before = view().zoom
+    tick(true)
+    assert.equal(camera.eye.lens.power, target)
+    assert.ok(Math.abs(view().zoom / before - 1) < .06, 'a tap should ease into the lens')
+    const shake = view().rotation
+    settle()
+    const v = view()
+    assert.equal(v.zoom, normal.zoom * target)
+    assert.equal(v.rotation, normal.rotation)
+    if (target > 1) assert.notEqual(shake, v.rotation)
+    assert.ok(Math.abs(point(v) - target * point(normal)) < 1e-9)
+    assert.deepEqual([v.centerX, v.centerY, v.centerZ], [normal.centerX, normal.centerY, normal.centerZ])
+    assert.equal(v.shadowRadius, normal.shadowRadius)
+  }
+  // Rapid successive taps must still reach the last setting.
+  tick(true); tick(true); tick(true)
+  settle()
+  for (let i = 0; i < 12; i++) tick(false, true, 1)
+  assert.ok(camera.eye.rotation < -.03 && camera.eye.rotation > -.07)
+  tick(false, false)
+  assert.equal(camera.eye.lens.power, 1)
+  settle()
+  assert.equal(view().zoom, normal.zoom, 're-gripping during a blink starts at 1×')
+  for (let i = 0; i < 24; i++) tick(false, false)
+  assert.equal(camera.eye, null)
+  assert.equal(camera.rotation, .73)
+})
+
 test('the low walking orbit stops at the skyline and eye-level pans keep distant tiles in view', () => {
   const tileSize = 144
   let loads = 0

@@ -109,6 +109,7 @@ export function onFoot(
   const key = (letter: string, arrow: string) => Number(keys.has(letter) || keys.has(arrow))
   const x = key('KeyD', 'ArrowRight') - key('KeyA', 'ArrowLeft')
   const y = key('KeyS', 'ArrowDown') - key('KeyW', 'ArrowUp')
+  const pan = keys.has('KeyB') && mode === 'ground' ? .56 : 0
   const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 1 : walkSpeed / runSpeed
   const stride = speed / Math.max(1, Math.hypot(x, y))
   const a = pad?.axes[0] || 0,
@@ -136,8 +137,8 @@ export function onFoot(
     drop: keys.has('KeyQ') || !!pad?.buttons[1]?.pressed,
     across: Math.max(-1, Math.min(1, x + a * axis)),
     climb: Math.max(-1, Math.min(1, -y - b * axis)),
-    orbit: curve(pad?.axes[2] || 0),
-    tilt: curve(pad?.axes[3] || 0),
+    orbit: clamp(curve(pad?.axes[2] || 0) + pan * x, -1, 1),
+    tilt: clamp(curve(pad?.axes[3] || 0) + pan * y, -1, 1),
   }
 }
 

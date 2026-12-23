@@ -1,4 +1,4 @@
-import { advanceFlight, installFlightClock, pauseFlight, startTurbine } from './helpers/chopperValley.mjs'
+import { advanceFlight, installFlightClock, pauseFlight, simulateFlight, startTurbine } from './helpers/chopperValley.mjs'
 import { test, expect } from './helpers/test.mjs'
 
 // Include shader compilation and the software WebGL draws at each checkpoint.
@@ -350,6 +350,67 @@ test('the 25 m line can end in midair and the pilot can release into a parachute
     }
   } else await advance(11000)
   expect((await state()).motion).toBe('ground')
+})
+
+test('binoculars zoom once per R3 press, clear the markers and put the pilot back on foot', async ({ page }, info) => {
+  const { advance, state, button } = await onFoot(page, '/chopper-valley/blackwood?start=fire-lookout')
+  const start = await state()
+  const hud = page.locator('canvas[data-pilot]')
+  const alpha = () => hud.evaluate(canvas => {
+    const c = canvas.getContext('2d')
+    return [c.getImageData(1, 1, 1, 1).data[3], c.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data[3]]
+  })
+  const review = async name => {
+    if (process.env.CHOPPER_VALLEY_REVIEW) await page.screenshot({ path: info.outputPath(name + '.png') })
+  }
+  await button(6, 1)
+  await advance(420)
+  expect((await state()).binoculars).toBe('1')
+  await expect(page.locator('.chopper-valley-tip')).toContainText('R3')
+  await expect(page.locator('.valley-status')).toBeHidden()
+  await review('unaided')
+  for (const power of ['2', '4', '8', '1']) {
+    await button(11, true)
+    await advance(480)
+    expect((await state()).binoculars).toBe(power)
+    expect(await alpha()).toEqual([power === '1' ? 0 : 255, 0])
+    await expect(page.locator('.chopper-valley-tip')).toBeHidden()
+    await review('lens-' + power)
+    await button(11, false)
+    await simulateFlight(page, 50)
+    if (power === '4') {
+      await button(4, true)
+      await button(11, true)
+      await simulateFlight(page, 100)
+      expect(await state()).toMatchObject({ chart: 'valley', binoculars: '' })
+      await expect(page.locator('.valley-status')).toBeVisible()
+      await button(11, false)
+      await button(4, false)
+      await simulateFlight(page, 100)
+      expect(await state()).toMatchObject({ chart: 'local', binoculars: '4' })
+    }
+  }
+  await button(11, true)
+  await simulateFlight(page, 150)
+  await button(11, false)
+  await button(6, false)
+  await advance(420)
+  expect(await state()).toMatchObject({ binoculars: '', rotation: start.rotation, pilot: 'walking', camera: 'external' })
+  await expect(page.locator('.valley-status')).toBeVisible()
+  await page.keyboard.down('b')
+  await advance(400)
+  await expect(page.locator('.chopper-valley-tip')).toContainText('Space')
+  const bearing = (await state()).rotation
+  await page.keyboard.press('Space')
+  await page.keyboard.down('ArrowRight')
+  await advance(380)
+  await page.keyboard.up('ArrowRight')
+  const keys = await state()
+  expect(keys.rotation).not.toBe(bearing)
+  expect(keys).toMatchObject({ binoculars: '2', pilotX: start.pilotX, pilotY: start.pilotY, motion: 'ground' })
+  await page.keyboard.up('b')
+  await advance(500)
+  expect(await state()).toMatchObject({ binoculars: '', motion: 'ground', rotation: start.rotation })
 })
 
 for (const route of ['/chopper-valley/riverside', '/chopper-valley/blackwood?night=full']) {

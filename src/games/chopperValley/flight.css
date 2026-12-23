@@ -9,6 +9,13 @@
 .chopper-valley .chopper-valley-world {
   image-rendering: pixelated;
 }
+/* Radio calls and safety warnings can still reach the pilot. Opening
+   the chart restores the mission list without lowering the binoculars. */
+.chopper-valley canvas[data-binoculars]:not([data-binoculars='']) ~ header {
+  .valley-status, .school-coach, .valley-first-step { visibility: hidden; }
+  .valley-task:not(:has(.valley-radio)), .valley-task > :not(.valley-radio) { display: none; }
+  .chopper-valley-flight-actions:not(:hover):not(:focus-within) { opacity: 0; }
+}
 .valley-curtain {
   position: absolute;
   inset: 0;

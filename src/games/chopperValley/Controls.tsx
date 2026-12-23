@@ -41,7 +41,8 @@ export function Controls({
         [working ? 'Interact or greet' : 'Use or carry', 'E', action],
         ['Enter vehicle', 'E', door],
         ['Look around', '—', 'Right stick'],
-        ['First person', '—', 'Hold LT / L2'],
+        ['First person', 'Hold B + arrows', 'Hold LT / L2 + right stick'],
+        ['Binoculars · 2×, 4×, 8×, 1×', 'Hold B, tap Space', 'Hold LT / L2, click R3'],
       )
       if (working) {
         rows.push(

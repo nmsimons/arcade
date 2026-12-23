@@ -4,7 +4,7 @@ import { saveKey, summerSession } from '../src/games/chopperValley/autosave.ts'
 import { firstMorning, startDay, stepDay, bedtimeBlocker, tomorrow, atDesk } from '../src/games/chopperValley/workingDay.ts'
 import { summerPlan } from '../src/games/chopperValley/summerSchedule.ts'
 import { newSummer, statement, purchasePrice, workShare, seasonLength } from '../src/games/chopperValley/season.ts'
-import { activeCall, acceptOffer, bonus, checkBoard, fines, fuelBill, phaseOfDay, settle, updateRadio, wakeTime } from '../src/games/chopperValley/daybook.ts'
+import { activeCall, acceptOffer, balance, bonus, checkBoard, fines, fuelBill, phaseOfDay, settle, updateRadio, wakeTime } from '../src/games/chopperValley/daybook.ts'
 import { order, selectJob } from '../src/games/chopperValley/jobs.ts'
 import { dt, neutral } from '../src/games/chopperValley/flight.ts'
 import { handToBo, mechanic } from '../src/games/chopperValley/maintenance.ts'
@@ -50,6 +50,37 @@ function finish(f) {
   }
   assert.equal(bedtimeBlocker(f), '')
 }
+test('a saved summer gets revised briefs without repricing or changing an older trip', () => {
+  const start = morning(2)
+  const [current] = start.season.plan.jobs
+  const store = storage(start)
+  const session = summerSession(store)
+  session.flight.time = 21
+  session.board('open')
+  session.board(0)
+  session.save()
+  const save = JSON.parse(store.value)
+  for (const [job, other] of [save.morning.season.plan.jobs, save.state.day.jobs]) {
+    job.agreed = 12345
+    job.terms.request = 'Old request'
+    job.terms.briefs[0].request = 'Old follow-up'
+    other.terms.from = 'Town green'
+    other.terms.request = 'A different trip'
+  }
+  store.value = JSON.stringify(save)
+  const resumed = summerSession(store)
+  const { day } = resumed.flight
+  assert.equal(day.selected, 0)
+  for (const [job, other] of [day.morning.season.plan.jobs, day.jobs]) {
+    assert.equal(job.agreed, 12345)
+    assert.equal(job.terms.request, current.terms.request)
+    assert.deepEqual(job.terms.briefs, current.terms.briefs)
+    assert.equal(other.terms.request, 'A different trip')
+  }
+  resumed.save()
+  assert.equal(summerSession(store).flight.day.selected, 0)
+})
+
 test('a fresh player opens a summer, an existing pilot keeps the old terms and practice is independent', () => {
   const fresh = summerSession(storage())
   assert.equal(fresh.flight.day.morning.season.owing, purchasePrice)
@@ -164,6 +195,8 @@ test('a night call interrupts sleep on the same date, survives reload and pays t
     assert.notEqual(night, before)
     assert.equal(night.day.morning.number, date)
     assert.equal(night.day.earnings, before.day.earnings)
+    assert.equal(balance(night.day), before.day.morning.balance)
+    assert.equal(night.day.morning.season.owing, purchasePrice)
     assert.equal(night.day.shift.draft.payment, 5000)
     assert.equal(phaseOfDay(night.day, night.time), 'Night')
     const call = activeCall(night.day)
@@ -178,7 +211,11 @@ test('a night call interrupts sleep on the same date, survives reload and pays t
     assert.ok(activeCall(f.day))
     assert.equal(resumed.sleep(), f)
     finish(f)
+    assert.equal(balance(f.day), before.day.morning.balance)
+    const receipt = statement(f.day, { payment: 5000 }).receipt
     const next = resumed.sleep(false, { payment: 5000 })
+    assert.equal(balance(next.day), receipt.cash)
+    assert.deepEqual(next.day.morning.season.receipt, receipt)
     assert.equal(next.day.morning.number, date + 1)
     assert.equal(next.day.morning.season.owing, purchasePrice - workShare - 5000)
     assert.equal(next.day.morning.season.rescued, 1)
@@ -365,10 +402,12 @@ test('season payment, exact-cent title, failed write, conflict, early payoff and
   const end = session.sleep(false, { payment: 101 })
   assert.equal(end.day.shift.final.owned, 90)
   assert.equal(end.day.shift.final.receipt.payment, 101)
+  assert.equal(balance(end.day), end.day.shift.final.receipt.cash)
   stale.save()
   assert.equal(stale.problem.kind, 'conflict')
   const next = summerSession(store).keepFlying()
   assert.equal(next.day.morning.number, 91)
+  assert.equal(balance(next.day), balance(end.day))
   assert.equal(next.day.morning.season.owing, 0)
   assert.equal(next.day.morning.season.owned, 90)
   assert.equal(summerSession(store).keepFlying().day.morning.number, 91)
@@ -450,6 +489,34 @@ test('Bo grounds the helicopter until a real parts case is delivered and his ser
   restored.pilot.mode = 'seated'
   groundPower(restored, true, dt)
   assert.equal(restored.engine.stage, 'starting')
+})
+
+test('today’s work and fines settle once at bedtime and cannot change the pump limit', () => {
+  const f = startDay({ ...morning(1), balance: 20000 })
+  const { day } = f
+  day.record.counts.road = 1
+  day.record.total = fines.road.cents
+  assert.ok(selectJob(f, 0))
+  const job = day.jobs[0]
+  const fare = order(job).fare
+  settle(day, job, fare, 12, order(job).title)
+  assert.equal(day.earnings, fare)
+  assert.equal(balance(day), 20000)
+  assert.doesNotMatch(day.notice, /\$|paid/i)
+  f.engine.fuel = 0
+  Object.assign(f.pilot, filler(f), { z: 0 })
+  f.hose.place = 'connected'
+  for (let i = 0; i < 600; i++) updateFuel(f, dt)
+  assert.equal(fuelBill(day), 20000)
+  assert.equal(balance(day), 20000)
+  const expected = 7200 + 20000 + fines.road.cents
+  const preview = statement(day).receipt
+  assert.equal(preview.spent, expected)
+  assert.equal(preview.earned, fare)
+  assert.equal(preview.invoices, expected - 20000 - fare)
+  assert.equal(balance(day), 20000)
+  assert.deepEqual(tomorrow(f).season.receipt, preview)
+  assert.equal(tomorrow(f).balance, 0)
 })
 
 test('cash-limited fuel stops at the cent and an explicit advance does not reopen on reload', () => {
@@ -539,7 +606,9 @@ test('each fuel authorisation covers only its own fill, even with a prior traffi
   assert.equal(statement(day, { advance: true }).receipt.tab, 72000)
   day.earnings = 20000
   reconcileFuel(f)
-  assert.equal(day.shift.fuelAdvance, 0)
+  assert.equal(day.shift.fuelAdvance, 12000)
+  assert.equal(fuelCredit(f), 0)
+  assert.equal(statement(day).receipt.borrowed, 0)
 })
 
 test('a return flight is covered after a remote drop. The guarantee ends on the pad', () => {
@@ -603,6 +672,7 @@ test('two manifests reopen credit with $180 left at the $720 limit, including th
       for (let i = 0; i < 200; i++) stepManifest(f, dt)
     }
     assert.equal(f.day.earnings, 21600)
+    assert.equal(balance(f.day), m.balance)
     assert.equal(statement(f.day).receipt.share, 0)
     m = tomorrow(f)
   }

@@ -7,8 +7,8 @@ import {
 import { KeyboardDialog } from '../hardVacuum/KeyboardDialog'
 import { useControlHints } from '../hardVacuum/controlHints'
 import {
-  activeCall, balance, boardJobs, bonus, cleanDayBonus, fines, money, fuelBill, maintenance, pending, quote, repairCosts,
-  service, takeHome, phaseOfDay, rent, food, litrePrice, serviceBase, servicePerMinute,
+  activeCall, boardJobs, bonus, fines, money, fuelBill, maintenance, pending, quote, repairCosts,
+  service, standbyMessage, takeHome, phaseOfDay, rent, food, litrePrice, serviceBase, servicePerMinute,
   recoveryFee, type Booking, type Damage, type Day, type Violation,
 } from './daybook'
 import { caller, passengerNames, introduction, jobHint, jobRoute, order } from './jobs'
@@ -80,7 +80,7 @@ function Orders({ flight, jobs, track }: { flight: WorkingFlight; jobs: Booking[
                   {job.priority && !job.closed && job.priority !== 'rescue' && <em>{job.priority === 'outing' ? 'Flexible' : 'Essential'}</em>}
                   {route ? <em className="valley-job-slot" data-route={route.slot}>{route.slot} · {active ? 'In focus' : held ? 'Held' : 'Tracking'}</em>
                     : active ? <em>Tracking</em> : !job.paid && !job.offer && <em>Accepted</em>}
-                  {job.paid && <em><Check size={13} /> Paid</em>}
+                  {job.paid && <em><Check size={13} /> Complete</em>}
                 </span>
                 <b>{request.title}</b>
               </span>
@@ -105,7 +105,7 @@ function Orders({ flight, jobs, track }: { flight: WorkingFlight; jobs: Booking[
             {source && <span className="valley-client">Called in by {source.name}</span>}
             <span className="valley-request">{requestFor(story, flight.day.morning.number, job.id, flight.memories, job.terms)}</span>
             {pending(job) && <span className="valley-order-task">
-              {held ? route?.hint ?? 'Held until the rescue is complete' : locked ? 'Work off the Dispatch tab to take outings' : radio ? <><Radio size={17} /> Respond to call</> :
+              {held ? route?.hint ?? 'Held until the rescue is complete' : locked ? 'Essential jobs only today' : radio ? <><Radio size={17} /> Respond to call</> :
                 job.offer ? <><Check size={16} /> Accept job</> :
                 route && !active ? <><ArrowRight size={16} /> {route.hint}</> :
                 active ? <><Navigation size={16} /> {jobHint(flight, job)}</> : <><ArrowRight size={16} /> Follow this job</>}
@@ -114,12 +114,12 @@ function Orders({ flight, jobs, track }: { flight: WorkingFlight; jobs: Booking[
         )
       })}
       {day.finished === null && jobs.every(j => !pending(j)) && (
-        <p className="valley-advice"><Radio size={19} /> On standby. Keep the radio on for the next call.</p>
+        <p className="valley-advice"><Radio size={19} /> {standbyMessage}</p>
       )}
       {day.finished !== null && !day.shift?.off && (
         <p className="valley-advice">
           <CircleCheck size={19} />
-          {day.shift ? 'Free to explore or turn in.' : day.dusk === null ? 'Head back to Riverside before sunset.' : 'Your evening is free.'} Your cabin is southwest of Dispatch.
+          {!day.shift && day.dusk === null && 'Head back to Riverside before sunset. '}Your cabin is southwest of Dispatch.
         </p>
       )}
     </>
@@ -192,13 +192,13 @@ function Accounts({ flight, recover, offer, report }: { flight: WorkingFlight; r
   return (
     <aside className="valley-ledger" aria-label="Daily accounts">
       {day.shift && !report && <SummerStatus day={day} />}
-      <h3><NotebookText size={19} /> Day {day.morning.number} accounts</h3>
+      <h3><NotebookText size={19} /> {report ? 'Tonight’s accounts' : 'Today so far'}</h3>
       <dl>
         <dt>Opening balance</dt>
         <dd>{money(day.morning.balance, true)}</dd>
         <dt>{day.shift ? 'Fares and orders' : 'Fares earned'}</dt>
         <dd data-credit={day.earnings > 0}>{day.earnings > 0 && '+'}{money(day.earnings, true)}</dd>
-        <dt>Fuel bought · {day.litres.toFixed(1)} L</dt>
+        <dt>Fuel · {day.litres.toFixed(1)} L</dt>
         <dd>{money(-fuelBill(day), true)}</dd>
         {(Object.keys(fines) as Violation[]).map(kind => {
           const count = day.record.counts[kind]
@@ -209,11 +209,6 @@ function Accounts({ flight, recover, offer, report }: { flight: WorkingFlight; r
             </Fragment>
           )
         })}
-        <dt className="valley-subtotal">Balance now</dt>
-        <dd className="valley-subtotal" data-debt={balance(day) < 0}>{money(balance(day), true)}</dd>
-      </dl>
-      <h4 className="valley-label"><Moon size={15} /> Due tonight</h4>
-      <dl>
         <dt>Cabin rent</dt>
         <dd>−{money(rent, true)}</dd>
         <dt>Food</dt>
@@ -240,7 +235,7 @@ function Accounts({ flight, recover, offer, report }: { flight: WorkingFlight; r
         {bonus(day) > 0 && <><dt>Clean day bonus</dt><dd data-credit>+{money(bonus(day), true)}</dd></>}
       </dl>
       <dl className="valley-net" aria-live="polite" data-debt={afterBills < 0}>
-        <dt><Sunrise size={19} /> After bills</dt>
+        <dt><Sunrise size={19} /> {report ? 'After bills' : 'Estimated after bills'}</dt>
         <dd>{money(afterBills, true)}</dd>
       </dl>
       <FlightLog flight={flight} />
@@ -253,22 +248,15 @@ function FlyingRules() {
     <div className="valley-flight-rules">
       <div>
         <h3>Flying over Blackwood</h3>
-        <p>Land inside the four white corners on Town green, north of Main Street.
-          Other town landings cost {money(fines.town.cents)}.</p>
-        <p>Outside town, landing on the highway, timber bridge, Riverside access roads or loading areas,
-          or the depot truck stand costs {money(fines.road.cents)}.</p>
-        <p>Fines are immediate. They’re waived during a flameout or with a rescue patient aboard.
-          Finish all jobs without a fine for {money(cleanDayBonus)} extra at bedtime.</p>
-        <p>Low passes can upset residents, especially at night. Rough rides can upset passengers. Their mood doesn’t affect your pay.</p>
-        <p>The SUV is free to drive. Flying a local job pays the same fare. Fuel and service can cost more than you earn.</p>
+        <p>Don’t land on roads or you’ll be fined. Open fields and designated landing areas are best.</p>
+        <p>In town, stick to the green just north of Main Street. Look for the four white corners.</p>
+        <p>Give the houses a wide berth, especially at night.</p>
       </div>
       <div>
-        <h3>Helicopter maintenance</h3>
-        <p>Service costs {money(serviceBase)} daily plus {money(servicePerMinute)} per engine minute.
-          Repairs are due at bedtime. One scrape or a string of bounces counts once, at the highest rate.</p>
+        <h3>Bo’s repair rates</h3>
         <dl>
           <dt>Hard landing</dt><dd>{money(repairCosts['Hard landing'])}</dd>
-          <dt>Tree, edge or obstacle</dt><dd>{money(repairCosts['Obstacle strike'])}</dd>
+          <dt>Clipped a tree or obstacle</dt><dd>{money(repairCosts['Obstacle strike'])}</dd>
           <dt>Vehicle strike</dt><dd>{money(repairCosts['Vehicle strike'])}</dd>
           <dt>Water contact</dt><dd>{money(repairCosts['Water contact'])}</dd>
           <dt>Tail strike</dt><dd>{money(repairCosts['Tail strike'])}</dd>
@@ -503,17 +491,14 @@ export function JobBoard({
                         <span className="valley-toggle">{recover && <Check size={16} />}</span>
                         <b>Recover helicopter</b>
                         <strong>{money(recoveryFee)}</strong>
-                        <span>Bo Ward can bring it back to Riverside overnight. You’ll still need to refuel.</span>
+                        <span>Bo can bring it back to Riverside overnight.</span>
                       </button>
                     )}
                     {recovery === 'blocked' && <p>Move your SUV off the Riverside pad to arrange recovery.</p>}
-                    <p className="valley-advice" data-alert={!!blocked || unfinished}>
-                      {blocked || unfinished ? <TriangleAlert size={19} /> : <CircleCheck size={19} />}
-                      {blocked || (day.shift ? last ? 'This is the last report of the summer.' :
-                        'Turn in to settle today’s bills and your payment.' : unfinished
-                        ? 'Sleeping gives up the remaining fares. You’ll still pay tonight’s bills.'
-                        : 'All jobs complete. Sleep until morning to settle tonight’s bills.')}
-                    </p>
+                    {(blocked || unfinished) && <p className="valley-advice" data-alert>
+                      <TriangleAlert size={19} />
+                      {blocked || 'Turn in now and you’ll miss the remaining fares.'}
+                    </p>}
                   </div>
                 )}
                 {accounts}

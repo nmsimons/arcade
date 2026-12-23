@@ -114,11 +114,12 @@ export function orderBlock(f: WorkingFlight, kind: Order) {
   const remaining = availableSeconds(book)
   if (day.dusk !== null || !remaining) return 'Orders closed for today.'
   if (remaining < minimumTime[kind]) return 'Needs at least ' + interval(minimumTime[kind]) + ' left on the order clock.'
-  if (day.shift?.recovery || limited(day)) return 'The road manifest replaces extra orders today.'
+  if (day.shift?.recovery) return 'You’ve taken the SUV deliveries today.'
+  if (limited(day)) return 'Essential flights only today.'
   if (day.checkedIn === undefined) return 'Check in with Kit first.'
   if (inCharge(f)) return 'Finish the passenger or cargo handoff first.'
   if (serviceDue(day)) return 'Bring Bo the part before taking extra work.'
-  if (kind === 'angle' && !book.receipts.some(r => r.order === 'photos')) return 'Deliver the first pair first.'
+  if (kind === 'angle' && !book.receipts.some(r => r.order === 'photos')) return 'Deliver the first two photos.'
   return ''
 }
 
@@ -213,7 +214,7 @@ export function retireOrder(day: Day) {
   return true
 }
 
-function pay(day: Day, book: OrderBook, now: number) {
+function finishOrder(day: Day, book: OrderBook, now: number) {
   const order = book.active!
   const accuracy = order === 'rack' ? rackScore(book.mill!) : undefined
   const cents = accuracy !== undefined ? rackPay(accuracy) : orderQuote(book, order)
@@ -222,7 +223,7 @@ function pay(day: Day, book: OrderBook, now: number) {
   day.earnings += cents
   book.receipts.push({ order, cents, ...(order === 'rack' && { rack: rackNumber(book), accuracy }) })
   if (order === 'rack') book.racks++
-  missionUpdate(day, -1, now, note + '  ·  +' + money(cents), true)
+  missionUpdate(day, -1, now, note, true)
   delete book.active
   resumeJob(day)
 }
@@ -308,7 +309,7 @@ export function stepOrder(f: WorkingFlight, input: Controls, dt: number) {
       if (book.practice) {
         delete book.active
         resumeJob(day)
-      } else pay(day, book, f.time)
+      } else finishOrder(day, book, f.time)
     }
     return
   }
@@ -340,7 +341,7 @@ export function stepOrder(f: WorkingFlight, input: Controls, dt: number) {
     return
   }
   book.prints.push(print)
-  if (book.prints.length >= 2) pay(day, book, f.time)
+  if (book.prints.length >= 2) finishOrder(day, book, f.time)
   else missionUpdate(day, -1, f.time, subjects[id].name + ' · 1 of 2 · ' +
     (day.slot ? print.score + ' / 100' : 'Next · ' + subjects[cameraTarget(book)].name))
 }

@@ -61,7 +61,7 @@ import { rescueAction } from './chopperValley/rescue'
 import { startFreeNight } from './chopperValley/dailyLife'
 import { freeFlightGuest } from './chopperValley/passenger'
 import { incomingMessage, jobGoal, jobHint, jobSite, jobSites, jobVia, routeWind } from './chopperValley/jobs'
-import { balance, currentNotice, fuelBill, isNight, money, offDuty, phaseOfDay, wakeTime } from './chopperValley/daybook'
+import { balance, currentNotice, isNight, offDuty, phaseOfDay, standbyMessage, wakeTime } from './chopperValley/daybook'
 import { JobBoard, type Desk } from './chopperValley/JobBoard'
 import { MillOrders } from './chopperValley/SeasonDesk'
 import { NewGame } from './chopperValley/NewGame'
@@ -1059,7 +1059,7 @@ export default function ChopperValleyGame({
           ?? day.jobs.find(job => job.offer === 'radio')
         const alarm = day.shift?.alarm
         const incoming = call && !f.crash && !chart ? (call.overnight && alarm ? alarm.clock + ' · ' : '') + incomingMessage(call) : ''
-        const account = (practice?'Practice · ':'')+'Day ' + day.morning.number + ' · ' + phase + ' · ' + money(balance(day), true)
+        const account = (practice?'Practice · ':'')+'Day ' + day.morning.number + ' · ' + phase
           + (wind >= 0.5 ? ' · W ' + Math.round(wind) + ' m/s' : '')
         const task = (f.time < 7 && !session.problem && session.warning) || (visiting && !f.crash && visitCaption(session.flight,visiting.id)) || (f.crash ? '' :
           day.dream && f.time < 5 ? 'Just a bad dream. It’s morning again.' :
@@ -1067,13 +1067,13 @@ export default function ChopperValleyGame({
           notice ? notice :
           day.record.advisory ? day.record.advisory :
           f.time < wakeTime || (atHome(f) && offDuty(day)) ? '' :
-          f.engine.refuelling ? 'Fuel today · ' + money(fuelBill(day), true) :
+          f.engine.refuelling ? 'Refuelling · ' + Math.floor(f.engine.fuel) + ' L' :
           rows.length ? '' :
           shiftHint(session.flight, padHints) ??
           (offDuty(day) ? 'Off duty · Sleep at your cabin southwest of Dispatch' :
           day.finished != null ? 'Last job done · Head home to Riverside' :
           day.selected < 0 ? call ? '' : day.checkedIn !== undefined && day.jobs.every(j => j.paid || j.offer === 'standby')
-            ? 'On standby · Listen for dispatch' : 'Check the job board · ' + (padHints ? 'D-pad ↑' : 'J') :
+            ? standbyMessage : 'Check the job board · ' + (padHints ? 'D-pad ↑' : 'J') :
           jobHint(session.flight, day.jobs[day.selected])))
         const lesson = mode === 'Flying' && !practice && !chart && !mill && !view.firstPerson && !session.problem &&
           !incoming && !notice && !day.record.advisory && !next?.tone && !pixelTimer

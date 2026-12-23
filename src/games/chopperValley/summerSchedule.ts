@@ -190,8 +190,8 @@ export function summerPlan(s: Summer, date: number): Plan {
   })
   const title = part ? 'A morning with Bo' : date === 90 ? 'The last watch' :
     change && !night ? Object.values(change)[0].title : source?.title ?? jobs[0].terms.title
-  const note = part ? 'Bo needs a ' + part + ' before you fly. Take the SUV to Freight depot and bring the part to Riverside.' :
-    date === 90 ? 'One flight left. Bring Nate down and head back to the cabin. Kit will have your summer report ready.' :
+  const note = part ? `I’ll need that ${part} before you can fly. Take the SUV down to the depot. Pick up the yellow case at Receiving.` :
+    date === seasonLength ? 'Bring Nate down from the lookout, then head home. I’ll have the books ready.' :
     date === 1 ? 'The valley has one helicopter. Work the summer and it can be yours.' :
     date === 31 ? 'The hotel is full. Visitors pay extra for a seat with a view.' :
     date === 61 ? 'The crews are packing up. Make sure everyone gets a ride home.' :

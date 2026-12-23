@@ -14,7 +14,7 @@ import { atRiverside, neighbours, riverside } from './district.ts'
 import { worldPoint } from './buildings/axes.ts'
 import { walkAt } from './buildings/walking.ts'
 import { sill } from './errands.ts'
-import { activeCall, dayClear, focusJob, fuelBill, isNight, money, notify, offDuty, openDay, pending, pins, takeHome, updateRadio, wakeTime, type Assignment, type Day, type Morning } from './daybook.ts'
+import { activeCall, dayClear, focusJob, isNight, offDuty, openDay, pending, pins, takeHome, updateRadio, wakeTime, type Assignment, type Day, type Morning } from './daybook.ts'
 import { eveningBreak, minimumDay, newSummer, settleSummer, summerDusk, type Settlement } from './season.ts'
 import { summerPlan } from './summerSchedule.ts'
 import { roster } from './summerCalendar.ts'
@@ -160,8 +160,8 @@ export function bedtimeBlocker(f: Flight) {
     if (activeCall(f.day)) return 'A rescue is still in progress.'
     if (serviceDue(f.day)) return 'Get the helicopter ready with Bo first.'
     if (!dayClear(f.day)) return 'Work remaining · Check the job board.'
-    if (f.day.shift.orders.active) return 'Finish or release your extra order first.'
-    if (f.day.shift.recovery && f.day.shift.recovery.stops < 4) return 'Finish the road manifest first.'
+    if (f.day.shift.orders.active) return f.day.shift.orders.practice ? 'End practice in Extra work.' : 'Finish or release your order.'
+    if (f.day.shift.recovery && f.day.shift.recovery.stops < 4) return 'Finish the SUV deliveries first.'
   }
   return ''
 }
@@ -217,9 +217,8 @@ export const wakingAtNight = (day: Day, now: number) =>
 
 export function stepDay(f: WorkingFlight, input: Controls, ambient: number) {
   const wind = routeWind(f, ambient)
-  const { engine, day } = f
+  const { day } = f
   const wasGrounded = f.grounded
-  const refuelling = engine.refuelling
   const book = day.shift?.orders
   const night = wakingAtNight(day, f.time)
   const handoff = !!(input.action || input.interact) && !!handToBo(f)
@@ -247,7 +246,6 @@ export function stepDay(f: WorkingFlight, input: Controls, ambient: number) {
   }
   if (f.crash) return
   if (f.cargo) stepCargo(f, dt, wind)
-  if (refuelling && !engine.refuelling) notify(day, f.time, 'Fuel today  ·  ' + money(fuelBill(day)))
   checkFlying(f, wasGrounded)
   checkRide(f, dt)
   if (!day.shift && day.dusk !== null) return

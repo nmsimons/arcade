@@ -57,6 +57,7 @@ test('the only pilot cannot turn in before the first essential delivery', async 
   await advance(120)
   await expect(page.locator('.valley-order').first()).toBeFocused()
   await expect(page.getByRole('dialog')).toContainText('Day 1 of 90')
+  await expect(page.locator('.valley-request').first()).toContainText('Ken needs that spare relay to get the valves working.')
   await expect(page.getByRole('dialog')).toContainText('$18,000')
   await expect(button('Extra work')).toBeVisible()
   await page.keyboard.press('Escape')
@@ -69,6 +70,18 @@ test('the only pilot cannot turn in before the first essential delivery', async 
   await button('Stay up').click()
   await advance(300)
   await expect(hud).toHaveAttribute('data-day', '1')
+})
+
+test('Bo asks for the case at Receiving and gives new directions once it’s collected', async ({ page }) => {
+  const { advance } = await load(page, shift(14, f => {
+    f.day.shift.service.stage = 'return'
+    f.kit.place = 'truck'
+  }))
+  await page.keyboard.press('j')
+  await advance(120)
+  const note = page.locator('.summer-note')
+  await expect(note).toContainText('I’m by the helicopter. Bring the case round when you’re ready.')
+  await expect(note).not.toContainText('Receiving')
 })
 
 function boardLayout(page) {
@@ -85,7 +98,7 @@ test('the job board keeps its tabs, accounts and actions in place across views',
   const accounts = board.getByRole('complementary', { name: 'Daily accounts' })
   await expect(accounts).toBeInViewport({ ratio: 1 })
   const layout = await boardLayout(page)
-  for (const [tab, content] of [['Extra work', 'Accept photo job'], ['Dispatch help', 'Road manifest'], ['Jobs', 'A window seat']]) {
+  for (const [tab, content] of [['Extra work', 'Accept photo job'], ['Dispatch help', 'SUV deliveries'], ['Jobs', 'A window seat']]) {
     await button(tab).click()
     await expect(button(tab)).toBeFocused()
     await expect(button(tab)).toHaveAttribute('aria-pressed', 'true')
@@ -304,7 +317,7 @@ test('an incoming rescue pauses the order without losing the two routes or runni
   expect(state.day.shift.orders).toMatchObject({ active: 'photos', ticks: 0 })
 })
 
-test('a payment stays with its job without replacing guidance for the remaining booking', async ({ page }) => {
+test('a completion notice stays with its job without replacing guidance for the remaining booking', async ({ page }) => {
   const { advance, button } = await load(page, shift(3, (f, s) => {
     s.board('open')
     s.board(0)
@@ -316,7 +329,9 @@ test('a payment stays with its job without replacing guidance for the remaining 
   const receipt = page.locator('.valley-job-update')
   await expect(receipt).toContainText('Power for the camp')
   await expect(receipt.locator('b')).toHaveText('B')
-  await expect(receipt).toContainText('+$319')
+  await expect(receipt).toContainText('Complete')
+  await expect(receipt).not.toContainText('$')
+  await expect(page.locator('canvas[data-day]')).toHaveAttribute('data-cash', '42000')
   await advance(4400)
   await expect(receipt).toHaveCount(0)
   await expect(a).toHaveAttribute('data-focus', 'true')

@@ -8,11 +8,11 @@ import { DialogPad } from './DialogPad'
 import { AircraftTitle, DispatchScene } from './DispatchScene'
 import { BriefArt, RackArt } from './OrderArt'
 import { briefs, subjects, type Exposure, type Subject } from './aerial'
-import { activeCall, balance, litrePrice, money, pending, type Booking, type Day } from './daybook'
+import { activeCall, fuelBudget, litrePrice, money, pending, type Booking, type Day } from './daybook'
 import { order, passengerNames } from './jobs'
-import { fuelCredit, helpBlock, roadManifest, type HelpAction } from './dispatchHelp'
+import { creditRoom, fuelCredit, helpBlock, roadManifest, type HelpAction } from './dispatchHelp'
 import { availableSeconds, canPractise, currentPhoto, inCharge, limited, orderBlock, orderClock, orderPrice, orderQuote, rackNumber, riskWarning, straightStackBonus, type Order } from './extraWork'
-import { chapter, operatingReserve, purchasePrice, seasonLength, statement, tabLimit, workShare, type Settlement } from './season'
+import { chapter, operatingReserve, purchasePrice, seasonLength, statement, tabLimit, type Settlement } from './season'
 import { atControls, millClosed } from './millStation'
 import { nextBreak, roster } from './summerCalendar'
 import type { BoardAction } from './autosave'
@@ -29,18 +29,14 @@ function Progress({ left }: { left: number }) {
 }
 
 export function SummerStatus({ day }: { day: Day }) {
-  const { morning, shift } = day
+  const { morning } = day
   const s = morning.season!
   const rest = nextBreak(s.seed, morning.number)
-  const credit = statement(day).receipt.share
-  const left = s.owing - credit
   return (
     <div className="summer-stake">
       <div className="valley-label"><Helicopter size={16} /> {chapter(morning.number)}</div>
-      <b>{s.owned ? 'Yours since day ' + s.owned : left ? money(left) + ' to go' : 'Title ready tonight'}</b>
-      <Progress left={left} />
-      {s.owing > 0 && <span>{credit ? money(credit) + ' share earned today' :
-        shift?.off ? 'No credit due on a day off' : 'Earn ' + money(workShare) + ' a working day'}. Set your payment at bedtime.</span>}
+      <b>{s.owned ? 'Yours since day ' + s.owned : money(s.owing) + ' to go'}</b>
+      <Progress left={s.owing} />
       <span>{s.owing > 0 && 'Due on day 90'}{s.owing > 0 && rest && ' · '}{rest && 'Day ' + rest + ' off'}</span>
       {s.receipt && s.receipt.payment > 0 && <span>Last payment {money(s.receipt.payment)}</span>}
     </div>
@@ -53,23 +49,26 @@ export function DispatchNote({ day }: { day: Day }) {
   const { orders, service, recovery } = shift
   if (call) return <div className="summer-note" data-alert>
     <Radio size={23} /><div><b>{shift.alarm ? shift.alarm.clock + ' · ' : ''}Rescue · {passengerNames(call)}</b>
-      <p>Make it safe first. Waiting fares and extra work are on hold. Take all the time you need.</p></div>
+      <p>The other jobs can wait.</p></div>
   </div>
   if (service && service.stage !== 'ready') return <div className="summer-note" data-alert>
-    <Wrench size={24} /><div><b>Grounded · {service.part}</b><p>{shift.note} Look for the yellow case at Receiving.</p></div>
+    <Wrench size={24} /><div><b>Bo Ward · Grounded</b>
+      <p>{service.stage === 'collect' ? shift.note : service.stage === 'return'
+        ? 'I’m by the helicopter. Bring the case round when you’re ready.'
+        : 'That’s the right ' + service.part + '. Give me a moment.'}</p></div>
   </div>
   if (orders.active) return <div className="summer-note"><Clock3 size={23} /><div>
     <b>{orders.practice ? 'Practice' : 'On order'} · {orders.active === 'rack' ? 'Cole Timber' : currentPhoto(orders)?.name}</b>
     <p>Open Extra work to follow the route or {orders.practice ? 'end practice' : 'release the order'}.</p></div></div>
   if (recovery && recovery.stops < 4) return <div className="summer-note"><Truck size={23} /><div>
-    <b>Road manifest · {recovery.stops} of 4</b><p>Park at {roadManifest[recovery.stops].name} to deliver the next load.</p></div></div>
+    <b>SUV deliveries · {recovery.stops} of 4</b><p>Park at {roadManifest[recovery.stops].name} to deliver the next load.</p></div></div>
   if (limited(day)) return <div className="summer-note" data-alert><Fuel size={23} /><div>
-    <b>Essential flights only</b><p>Open Dispatch help for fuel and a paid road manifest.</p></div></div>
+    <b>Essential flights only</b><p>Dispatch can arrange fuel or a delivery run.</p></div></div>
   if (!shift.note && !shift.off && !service) return null
   return <div className="summer-note">
     {shift.off ? <Sun size={24} /> : <Radio size={23} />}
-    <div><b>{shift.off && 'Day off · '}{service ? 'Cleared by Bo' : shift.title}</b>
-      <p>{service ? 'Your helicopter is ready.' : shift.note}</p>
+    <div><b>{shift.off && 'Day off · '}{day.morning.number === seasonLength && 'Kit Ward · '}{service ? 'Bo’s finished the repairs. You’re clear to fly.' : shift.title}</b>
+      {!service && shift.note && <p>{shift.note}</p>}
     </div>
   </div>
 }
@@ -89,7 +88,7 @@ export function EveningPayment({ day, choice, change }: { day: Day; choice: Sett
     {roster(s.seed, day.morning.number + 1) === 'parts' &&
       <p className="summer-title">Service tomorrow. Bo will bring both vehicles back to Riverside tonight. Take the SUV to Freight depot in the morning.</p>}
     {!s.owned && <>
-      <dl><dt>Owing this morning</dt><dd>{money(s.owing)}</dd>
+      <dl><dt>Owed this morning</dt><dd>{money(s.owing)}</dd>
         <dt>Share earned</dt><dd data-credit={!!share}>{share ? '−' + money(share) : '—'}</dd></dl>
       <Progress left={owing} />
       {maximum > 0 && <>
@@ -104,7 +103,7 @@ export function EveningPayment({ day, choice, change }: { day: Day; choice: Sett
             <button key={amount} data-slot="button" aria-pressed={payment === amount}
               onClick={() => change({ ...choice, payment: amount })}>{label}</button>)}
         </div>
-        {daysLeft > 0 && suggested > 0 && <p>Kit suggests {money(suggested)} · Up to 60% of today’s surplus, keeping {money(operatingReserve)} for flying.</p>}
+        {daysLeft > 0 && suggested > 0 && <p>Kit suggests {money(suggested)}. That leaves at least {money(operatingReserve)} for tomorrow.</p>}
         {!receipt.cash && !!payment && <p className="summer-risk">This leaves you with no cash for fuel.</p>}
       </>}
       <dl><dt>After payment</dt><dd>{money(owing)} left</dd></dl>
@@ -112,13 +111,13 @@ export function EveningPayment({ day, choice, change }: { day: Day; choice: Sett
         'You need ' + money(due - cash) + ' more to keep the helicopter.' :
         pace ? shiftsLeft === 1 ? 'Aim for ' + money(pace) + ' extra tomorrow.' :
         'Aim for ' + money(pace) + ' extra on each of the ' + shiftsLeft + ' remaining workdays.' :
-        'Your remaining work shares can cover this.'}</p> :
-        <p className="summer-title">Yours tonight. {daysLeft ? 'The season continues through day 90.' : 'The valley stays open.'}</p>}
+        'You can cover the rest with your work shares.'}</p> :
+        <p className="summer-title">The helicopter’s yours when you turn in.</p>}
     </>}
     {(s.tab > 0 || short > 0 || s.invoices > 0) && <>
       {Math.min(short, room) > pumpCredit && <button className="summer-choice" data-slot="button" aria-pressed={!!choice.advance}
         onClick={() => change({ ...choice, advance: !choice.advance })}>
-        {choice.advance && <Check size={16} />} Borrow {money(Math.min(short, room) - pumpCredit)} against bills
+        {choice.advance && <Check size={16} />} Put {money(Math.min(short, room) - pumpCredit)} on the tab
       </button>}
       {repaymentLimit > automatic && <button className="summer-choice" data-slot="button" aria-pressed={!!choice.clearTab}
         onClick={() => change({ ...choice, clearTab: !choice.clearTab })}>
@@ -129,10 +128,10 @@ export function EveningPayment({ day, choice, change }: { day: Day; choice: Sett
         {pumpCredit > 0 && <><dt>Fuel on account</dt><dd>{money(pumpCredit)}</dd></>}
         <dt>Tab repayment</dt><dd>{money(receipt.repaid)}</dd>
         <dt>Tab tomorrow</dt><dd>{money(receipt.tab)} / $720</dd>
-        {receipt.invoices > 0 && <><dt>Carry to road duty</dt><dd>{money(receipt.invoices)}</dd></>}
+        {receipt.invoices > 0 && <><dt>Unpaid bills</dt><dd>{money(receipt.invoices)}</dd></>}
       </dl>
       {(receipt.invoices > 0 || receipt.tab > tabLimit - 10000) &&
-        <p>Essential flights only tomorrow. A road manifest helps pay down the tab.</p>}
+        <p>Essential flights only tomorrow. Dispatch has deliveries for the SUV.</p>}
     </>}
     <div className="summer-cash" aria-live="polite"><span>Cash tomorrow</span><b>{money(receipt.cash, true)}</b></div>
   </div>
@@ -147,7 +146,7 @@ export function OrderReview({ day, choice }: { day: Day; choice: Order | 'releas
   return <div className="summer-confirm">
     <span className="valley-label"><Radio size={18} /> Kit · Riverside Dispatch</span>
     <h3>{name} · {price}</h3>
-    <p>{choice === 'release' ? 'The buyer will find someone else. You keep your earlier earnings. Time spent on this order still counts.' :
+    <p>{choice === 'release' ? 'You won’t be paid for this order. The time you’ve spent still counts.' :
       riskWarning(day)}</p>
   </div>
 }
@@ -171,7 +170,7 @@ export function MillOrders({ flight, warning, send, close }: {
         <RackArt kiln={kiln} />
       </div>
       {review ? <p>{risk}</p> : block ?
-        <p>{block === 'Closed' ? 'Both racks are closed for today.' : block}</p> :
+        <p>{block === 'Closed' ? 'No more lumber orders today.' : block}</p> :
         <p>Stack three bundles for {kiln ? 'Ruth’s kiln' : 'the Hydro walkway'}. Match the bands to the racks. A straight stack earns a {money(straightStackBonus)} bonus.</p>}
       {!block && <p>Order clock · {orderClock(orders)} left. Stepping away won’t pause it.</p>}
       {warning && <p role="alert">{warning}</p>}
@@ -204,7 +203,7 @@ export function ExtraOrders({ flight, send, showPrint, learning, showPractice, r
   const practice = orders.practice
   const rack = rackNumber(orders)
   const racks = orders.receipts.filter(r => r.order === 'rack')
-  const photosPaid = orders.receipts.reduce((sum, r) => sum + (r.order === 'rack' ? 0 : r.cents), 0)
+  const photoTotal = orders.receipts.reduce((sum, r) => sum + (r.order === 'rack' ? 0 : r.cents), 0)
   const time = availableSeconds(orders)
   const photo = prints.length >= 2 ? 'angle' : 'photos'
   const picture = photo === 'photos' ? 'Accept photo job' : 'Take one more angle'
@@ -218,11 +217,9 @@ export function ExtraOrders({ flight, send, showPrint, learning, showPractice, r
     <div className="summer-intro"><Clock3 size={22} />
       <div><b>{call ? 'On hold for ' + passengerNames(call) : learning ?
         (craneClosed ? 'Practice · Pick a subject' : 'Practice · Pick a subject or try the crane') :
-        active && practice ? 'Practice · No time charged' :
-        time && day.dusk === null ? 'Order clock · ' + orderClock(orders) + ' left' : 'New orders closed'}</b>
-        <p>{call ? 'Return after the rescue. Your progress and waiting fares are safe.' :
-          learning || (active && practice) ? 'No pay or time charged. Flying still costs fuel. A better retake replaces your print.' :
-          'Only time on an order counts. Finish any order you’ve started. A rescue stops the clock.'}</p>
+        active && practice ? 'Practice' :
+        time && day.dusk === null ? 'Order clock · ' + orderClock(orders) + ' left' : 'No new orders'}</b>
+        {call && <p>Pick up where you left off after the rescue.</p>}
       </div>
       {favourite?.image && <button data-slot="button" onClick={() => showPrint(favourite)}>Hotel print</button>}
       {canPractise(flight) && <button data-slot="button" data-menu-id="practice"
@@ -235,9 +232,9 @@ export function ExtraOrders({ flight, send, showPrint, learning, showPractice, r
     </div>
     {!learning && <div className="summer-orders">
       <article data-pad-column>
-        <h3><Camera size={25} />{brief.title}<b>{photosPaid ? '+' + money(photosPaid) : money(pair)}</b></h3>
+        <h3><Camera size={25} />{brief.title}<b>{money(photoTotal || pair)}</b></h3>
         <span className="valley-label">Evie · Aerial photography</span>
-        <p>{brief.caption}{pair > orderPrice.photos && !photosPaid &&
+        <p>{brief.caption}{pair > orderPrice.photos && !photoTotal &&
           ' Includes ' + money(pair - orderPrice.photos) + ' for the lake crossing.'}</p>
         <div className="summer-strip">
           {brief.shots.map((id, i) => {
@@ -253,10 +250,7 @@ export function ExtraOrders({ flight, send, showPrint, learning, showPractice, r
           })}
         </div>
         <p>Press <b>Space</b> or <b>A / ×</b> for the camera. In auto-hover, aim with <b>arrows</b> or <b>left stick</b>. Hold steady until the click.</p>
-        <small>{photosPaid ? 'Evie paid ' + money(photosPaid) + ' for ' + prints.length + ' prints.' :
-          active === 'photos' && practice ? 'This shot is off the clock.' :
-          active === 'photos' ? 'Evie pays for the pair when you get the second shot.' :
-          'Accept anywhere, even in flight. The clock runs from acceptance to the second shot.'}</small>
+        {!active && prints.length < 3 && <small>You can take this job in flight.</small>}
         {active === 'photos' || active === 'angle' ? <b>{practice ? 'Practice' : call ? 'Paused' : 'In progress'} · {currentPhoto(orders)?.name}</b> :
           prints.length === 3 ? <b>All prints delivered</b> : take(photo, picture)}
       </article>
@@ -270,7 +264,7 @@ export function ExtraOrders({ flight, send, showPrint, learning, showPractice, r
             return <div key={i} data-done={!!sale}>
               <RackArt kiln={!i} />
               {sale && <span><Check size={14} /></span>}
-              <div><b>{name}</b><small>{sale ? '+' + money(sale.cents) + (sale.accuracy != null ? ' · ' + sale.accuracy + ' / 100' : '') :
+              <div><b>{name}</b><small>{sale ? money(sale.cents) + (sale.accuracy != null ? ' · ' + sale.accuracy + ' / 100' : '') :
                 i < rack ? 'Released' : active === 'rack' && !practice && i === rack ? (mill?.placed ?? 0) + ' of 3 bundles' : 'Three bundles'}</small></div>
             </div>
           })}
@@ -302,9 +296,9 @@ export function DispatchHelp({ flight, send }: { flight: WorkingFlight; send: Di
   const s = day.morning.season!
   const recovery = day.shift!.recovery
   const credit = fuelCredit(flight)
-  const cash = Math.max(0, balance(day))
-  const room = Math.max(0, tabLimit - s.tab - s.invoices - (day.shift?.fuelAdvance ?? 0))
-  const small = Math.max(0, Math.min(credit, 40 * litrePrice - cash))
+  const budget = fuelBudget(day)
+  const room = creditRoom(day)
+  const small = Math.max(0, Math.min(credit, 40 * litrePrice - budget))
   const towIncluded = !!recovery && !recovery.retrieved
   function option(action: HelpAction, text: string) {
     const reason = helpBlock(flight, action.help)
@@ -316,36 +310,33 @@ export function DispatchHelp({ flight, send }: { flight: WorkingFlight; send: Di
       <span>Unpaid bills · {money(s.invoices)}</span></div>
     <div className="summer-orders">
       <article data-pad-column>
-        <h3><Truck />Road manifest</h3>
-        <p>Four SUV stops at $36 each. District cover adds up to $72. Pull up at each stop and wait for the receipt.</p>
+        <h3><Truck />SUV deliveries</h3>
+        <p>Give them a moment to unload at each stop. The run pays $36 a stop, plus up to $72 from the district.</p>
         <ol>{roadManifest.map((p, i) => <li key={p.name}>{(recovery?.stops ?? 0) > i && '✓ '}{p.name} · {p.load}</li>)}</ol>
-        <small>Replaces today’s extra orders. No helicopter share for road duty alone.</small>
+        <small>Choose this run instead of photo and lumber jobs today.</small>
         {recovery ? <>
-          <b>{recovery.stops} of 4 · {money(recovery.total)} paid</b>
+          <b>{recovery.stops} of 4 delivered</b>
           {recovery.stops < 4 && !inCharge(flight) && !activeCall(day) && <button className="summer-choice" data-slot="button"
-            onClick={() => send('follow-extra')}>Follow manifest</button>}
-        </> : option({ help: 'manifest' }, 'Take the manifest')}
+            onClick={() => send('follow-extra')}>Track deliveries</button>}
+        </> : option({ help: 'manifest' }, 'Take deliveries')}
       </article>
       <article data-pad-column>
-        <h3><Fuel />Fuel and advances</h3>
-        <p>{money(cash)} cash · {money(room)} credit available. Up to a quarter of fares goes to repayment after bills.</p>
-        {credit > 0 && !helpBlock(flight, 'fuel') && <>
-          <small>Pay only for fuel pumped. A full advance leaves {money(room - credit)} of credit.
-            {room - credit < 10000 && ' Less than $100 left at bedtime means essential flights only tomorrow.'}</small>
-          {small > 0 && small < credit && option({ help: 'fuel', cents: small }, '40 L · Authorise ' + money(small))}
-        </>}
-        {option({ help: 'fuel', cents: credit }, 'Authorise up to ' + money(credit) + ' · ' + Math.floor((cash + credit) / litrePrice) + ' L')}
+        <h3><Fuel />Fuel at Riverside</h3>
+        <p>{money(budget)} left for fuel · {money(room)} credit available</p>
+        {small > 0 && small < credit && !helpBlock(flight, 'fuel') &&
+          option({ help: 'fuel', cents: small }, '40 L · Authorise ' + money(small))}
+        {option({ help: 'fuel', cents: credit }, 'Authorise up to ' + money(credit) + ' · ' + Math.floor((budget + credit) / litrePrice) + ' L')}
         <h3><Radio />Essential flights</h3>
-        <p>Bo can bring fuel to your aircraft. Return what’s left after the flight. You owe only what you burn.</p>
+        <p>Bo can bring fuel out to you.</p>
         {option({ help: 'supply' }, 'Request duty fuel')}
       </article>
       <article data-pad-column>
         <h3><Wrench />Bo’s recovery service</h3>
-        <p>Bring the aircraft back to Riverside. A road manifest includes one retrieval.</p>
+        <p>Bo can bring you and the helicopter back to Riverside. One pickup is included with the delivery run.</p>
         {option({ help: 'retrieve' }, towIncluded ? 'Return with Bo' : 'Return with Bo · $120')}
       </article>
       <article data-pad-column>
-        <h3><Route />Find the SUV</h3>
+        <h3><Route />SUV recovery</h3>
         <p>Bo can bring the empty SUV back to the parking spot beside the pad.</p>
         {option({ help: 'truck' }, 'Return SUV to Riverside')}
       </article>
@@ -360,7 +351,7 @@ export function OrderLog({ day }: { day: Day }) {
   return <div className="summer-receipts">
     {rows.map((r, i) => <div key={i}><span>{r.order === 'rack' ? 'Cole Timber · Lumber' :
       r.order === 'photos' ? 'Evie · Two prints' : 'Evie · Extra angle'}</span><b>+{money(r.cents)}</b></div>)}
-    {shift.recovery && <div>Road manifest<b>+{money(shift.recovery.total)}</b></div>}
+    {shift.recovery && <div>SUV deliveries<b>+{money(shift.recovery.total)}</b></div>}
     {shift.service && <div>Bo · {shift.service.part}<b>{shift.service.stage === 'ready' ? 'Fitted' : 'Grounded'}</b></div>}
   </div>
 }
@@ -371,8 +362,8 @@ export function EmergencyChoice({ day, back, restart }: { day: Day; back: () => 
   return <KeyboardDialog className="menu-overlay valley-menu" label={action + '?'} globalMenu focusKey={action} confirmation onClose={back}>
     <section className="menu-surface">
       <div className="valley-menu-heading"><h2>{action}?</h2></div>
-      <p>{passengerNames(call)} needs help at {order(call).from}. You can take as long as you need.</p>
-      <p>Giving up the rescue restarts day {day.morning.number}. You lose {money(day.earnings)} in receipts and all progress since waking.</p>
+      <p>{passengerNames(call)} needs help at {order(call).from}.</p>
+      <p>Restarting day {day.morning.number} will undo everything since you woke up.</p>
       <div className="valley-menu-list">
         <button data-slot="cancel" data-initial-focus onClick={back}><ChevronLeft /> Return to rescue</button>
         <button data-slot="restart" onClick={restart}><Radio /> {action} and restart day</button>
@@ -406,7 +397,7 @@ export function SeasonEnd({ flight, warning, keep, leave, startOver }: {
               <p>Keep flying from day 91 with new jobs and no more helicopter payments.</p>
             </> : <>
               <h3><Helicopter />{money(final.owing)} still owing</h3>
-              <p>Kit takes the keys back for Dispatch. You kept the valley moving for a whole summer. A new season starts with a clean slate.</p>
+              <p>Kit takes back the keys. The helicopter stays with Dispatch.</p>
               <Progress left={final.owing} />
             </>}
             <p>{final.worked} {final.worked === 1 ? 'day' : 'days'} on duty · {final.rescued} rescued · {final.prints} {final.prints === 1 ? 'photo' : 'photos'} · {final.racks} {final.racks === 1 ? 'rack' : 'racks'}</p>

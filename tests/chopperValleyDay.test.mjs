@@ -9,7 +9,6 @@ import { practiceSession, workingSession, saveKey } from '../src/games/chopperVa
 import {
   balance,
   bonus,
-  costsDue,
   fuelBill,
   maintenance,
   phaseOfDay,
@@ -164,7 +163,7 @@ function drivingBoHome() {
   tick(s, 2000)
   assert.equal(f.day.dusk, null)
   assert.equal(sunlightLost(f.day, f.time), 0)
-  assert.equal(balance(f.day), 45600)
+  assert.equal(balance(f.day), 42000)
   assert.equal(f.day.jobs[1].offer, 'radio')
   assert.equal(jobSite(f), -1)
   const resumed = workingSession(store)
@@ -459,7 +458,8 @@ test('a stranded save can be recovered at bedtime without a free litre or a seco
   assert.equal(balance(next.flight.day), 15600)
   fuel(next)
   assert.ok(next.flight.engine.fuel > 0)
-  assert.ok(balance(next.flight.day) < 15600)
+  assert.equal(balance(next.flight.day), 15600)
+  assert.ok(fuelBill(next.flight.day) > 0)
   const reset = next.restart()
   assert.equal(reset.engine.fuel, 0)
   assert.equal(reset.x, 0)
@@ -506,16 +506,17 @@ test('only pumped litres are billed, including when resuming a partial fill', ()
   const amount = f.engine.fuel - 180
   assert.ok(amount > 0 && amount < 60)
   assert.equal(fuelBill(f.day), Math.round(amount * 180))
-  assert.equal(balance(f.day), 42000 - fuelBill(f.day))
+  assert.equal(balance(f.day), 42000)
   standAt(f, pump.x, pump.y)
   hose(reloaded, 'return')
   const morning = restAtHome(reloaded)
   assert.equal(morning.engine.fuel, f.engine.fuel)
-  assert.equal(balance(morning.day), balance(f.day) - costsDue(f.day))
+  assert.equal(balance(morning.day), 42000 - 7200 - fuelBill(f.day))
+  assert.equal(balance(workingSession(store).flight.day), balance(morning.day))
   assert.equal(morning.day.litres, 0)
 })
 
-test('a rotor strike rolls back even a paid and refuelled day before the wreck settles', () => {
+test('a rotor strike rolls back even a completed and refuelled day before the wreck settles', () => {
   const store = storage(),
     s = ready(store),
     f = s.flight
@@ -1295,11 +1296,13 @@ test('only a settled landing off Town green incurs a fine, including after a rel
   tick(s)
   assert.equal(s.flight.grounded, true)
   assert.equal(s.flight.day.record.counts.town, 1)
-  assert.equal(balance(s.flight.day), 33500)
+  assert.equal(balance(s.flight.day), 42000)
+  assert.equal(s.flight.day.record.total, 8500)
   s = workingSession(store)
   assert.equal(s.resumed, true)
   tick(s, 420, { collectiveTarget: 0 })
-  assert.equal(balance(s.flight.day), 33500)
+  assert.equal(balance(s.flight.day), 42000)
+  assert.equal(s.flight.day.record.total, 8500)
   assert.equal(s.restart().day.record.total, 0)
 })
 
@@ -1418,7 +1421,8 @@ test('resuming old low passes removes only the noise charges, even across anothe
       const restored = workingSession(store)
       assert.ok(restored.resumed && !restored.warning)
       const current = restored.flight.day
-      assert.equal(balance(current), 42000 - cost)
+      assert.equal(balance(current), 42000)
+      assert.equal(current.record.total, cost)
       assert.deepEqual(current.record.counts, { town: landing ? 2 : 0, road: landing ? 1 : 0 })
       assert.equal(current.record.advisory, '')
       assert.equal(current.notice, landing ? day.notice : '')

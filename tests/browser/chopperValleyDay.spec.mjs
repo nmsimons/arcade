@@ -118,7 +118,7 @@ test('a pre-season save can still wake, read the board, skip work and resume the
   await expect(task).toHaveText('Check the job board · J')
   await page.keyboard.press('e')
   await advanceFlight(page, 150)
-  await expect(page.getByRole('dialog')).toContainText('Sleeping gives up the remaining fares')
+  await expect(page.getByRole('dialog')).toContainText('Turn in now and you’ll miss the remaining fares')
   await page.getByRole('button', { name: 'Sleep until morning' }).click()
   await advanceFlight(page, 3240)
   await expect(hud).toHaveAttribute('data-day', '2')

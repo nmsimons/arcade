@@ -111,7 +111,7 @@ Include the proposed [holiday prices](chopper-valley-daylight.md#what-tourists-b
 
 **Why $18,000?** The original $3,000 clears from work credits alone in 40 days. $15,000 clears on day 68 on the steady regular schedule with occasional stacking. At $20,000, the same pilot reaches the last report with $17.93 still due. At $22,000 that becomes $2,017.93. $18,000 keeps a margin for learning while rewarding good routes. At today's prices, a steady regular pilot doing no mill work needs an $846.93 final payment. With the holiday premium, the same pilot pays off a week early.
 
-Keep the payment choices meaningful. On the benchmark with occasional stacking the pilot can put all available surplus toward the chopper and finish on day 50, choose half and finish on day 81, keep pace with a cumulative $200 per day including shares and finish on day 90, or save cash for the final $11,250. An early payer gives up some future work credits in return for certainty. Show this tradeoff on the report. Never charge more than the remaining balance. Settle operating debt first. Keep fuel provision in the preview and charge fuel once, at the pump.
+Keep the payment choices meaningful. On the benchmark with occasional stacking the pilot can put all available surplus toward the chopper and finish on day 50, choose half and finish on day 81, keep pace with a cumulative $200 per day including shares and finish on day 90, or save cash for the final $11,250. An early payer gives up some future work credits in return for certainty. Show this tradeoff on the report. Never charge more than the remaining balance. Settle operating debt first. Record fuel at the pump and settle it once with the evening bills.
 
 **Does the starting day matter?** Starting the same steady regular budget at each of the 12 points in the rotation gave payoff on days 80–82 with occasional mill work, or 87–88 with extra costs. This tests how the last six days fall. It cannot predict how a newly generated summer will play.
 
@@ -121,9 +121,9 @@ At payoff, Kit hands over the registration and Bo puts the pilot's name on the h
 
 The separate **Dispatch tab** has a $720 limit with no interest. That covers a $432 full tank, a $120 retrieval and $72 fixed bills with $96 left. The [ledger](../src/games/chopperValley/season.ts) keeps invoices, cash and ownership separate.
 
-1. **At the pump.** Stop at the last affordable increment. Authorise a limited advance through **Dispatch help**. Charge only what flows. A reload stops the flow and clears the authorisation.
+1. **At the pump.** Meter fuel against the opening balance. Same-day fares and fines don’t change this limit. **Dispatch help** can authorise additional fuel. A reload stops the flow and clears the unused authorisation.
 2. **During flight.** Record fines, repairs and service for settlement. The pilot retains control and can finish a live transfer.
-3. **At bedtime.** Apply the pump advance only to the remaining shortfall. Choose whether to borrow for the rest, up to the cap. Outstanding invoices come out of the next available funds. A tow requires a separate choice.
+3. **At bedtime.** Settle income and expenses together. Apply the pump advance only to fuel still uncovered by opening cash and earnings. Choose whether to borrow for the rest, up to the cap. Outstanding invoices come out of the next available funds. A tow requires a separate choice.
 4. **Repayment.** Earmark up to 25% of paid fares and side income, capped by the outstanding tab and surplus after costs and invoices. The first SUV day repays at most $15 even though a quarter of fares is $18. An optional extra payment can clear the tab earlier.
 
 ### A playable recovery from anywhere

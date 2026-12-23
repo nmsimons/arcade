@@ -35,7 +35,7 @@ function charge(f: WorkingFlight, kind: Violation) {
   const fine = fines[kind]
   day.record.counts[kind]++
   day.record.total += fine.cents
-  notify(day, time, fine.title + ' · Fine −' + money(fine.cents))
+  notify(day, time, fine.title + ' · ' + money(fine.cents) + ' fine')
 }
 
 export function checkFlying(f: WorkingFlight, wasGrounded: boolean) {
@@ -76,5 +76,5 @@ export function checkFlying(f: WorkingFlight, wasGrounded: boolean) {
   if (landing === 'town' && z < 42)
     record.advisory = 'Land on Town green · White corners north of Main Street'
   else if (landing === 'road' && z < 12)
-    record.advisory = 'Keep the road clear · Land off the carriageway'
+    record.advisory = 'Keep clear of the road'
 }

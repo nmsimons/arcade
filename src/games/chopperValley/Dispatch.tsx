@@ -16,21 +16,21 @@ const ChopperValleyGame = lazy(() => import('../ChopperValleyGame'))
 
 const blackwoodNotes: Record<string, string> = {
   Riverside: 'Dispatch and the hospital share this pad. The covered hospital entrance is across the lane to the south. Your blue-roofed cabin is southwest of Dispatch.',
-  'Mill yard': 'Set down on the gravel beside the log stacks. The haul road runs north to the logging camp.',
+  'Mill yard': 'The haul road runs north from the log stacks to the camp.',
   'East field': 'Open pasture south of the river. Follow the road east to the Main Street shops and the volunteer fire hall.',
   'Fire lookout': 'The track from the tractor workshop climbs to the foot of the tower. Take the ladder up to the watch cabin.',
   Stockyard: 'Head north for Riverside or fly south over the pastures to South Muster.',
-  'Town green': 'The only town landing during a working day. Look for four white marks north of Main Street. Walk west to Pike Hardware.',
+  'Town green': 'Pike Hardware is just west of the green. Main Street’s to the south.',
   'Dam works': 'Fly west over the spillway to reach the lake, or follow the river east towards the mill.',
-  'South cove': 'Approach over the water west of the south jetty. Follow the path from the four white marks to the cabin and cottage.',
+  'South cove': 'Follow the path from the landing to the cabin and cottage.',
   'Lake shore': 'Start by the cottages on the north shore. Follow the path down to the docks or fly east through the pass to the dam.',
-  'Spruce hollow': 'Look for the orange tent in the northwest woods. The short path west from the grass clearing leads to camp.',
-  'Fox ridge': 'Set down in the northeast woods. The trail sign east of the clearing points up the switchbacks to the ridge.',
+  'Spruce hollow': 'There’s an orange tent just down the path west of the clearing.',
+  'Fox ridge': 'The switchbacks start at the sign east of the clearing.',
   'Logging camp': 'Fly south over the timber country to reach the mill and the bridge.',
   'South muster': 'Follow the road south past the freight depot to the one-lane tunnel through the Cascades.',
   'Freight depot': 'Four markers pick out the freight clearing beside the tunnel road. Goods for the valley come in at the loading dock.',
   'Canyon camp': 'Land on the grass west of the camp office. Take the footpath east above the rapids into Box Canyon.',
-  'Box Canyon': 'Land on the grass below the climbing walls. Follow the cairns east to see the river disappear into the mountain, or hike west to the campground.',
+  'Box Canyon': 'Follow the cairns east to see the river disappear into the mountain. The campground’s back west, above the rapids.',
 }
 
 const valleys = {

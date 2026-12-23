@@ -68,7 +68,7 @@ test('radio briefs remember a recent visit without putting an old hiker in a new
     const { terms } = summerPlan(newSummer(7), date).jobs.find(j => j.id === id)
     return requestFor(story, date, id, memories, terms)
   }
-  assert.match(request(2, 'crag', { bo: { helped: { 'spare-seat': 1 } } }), /Bo’s trip/)
+  assert.match(request(2, 'crag', { bo: { helped: { 'spare-seat': 1 } } }), /Bo’s got Doug thinking about a lift home/)
   const doug = { helped: { crag: 21 } }
   assert.doesNotMatch(request(23, 'return', { doug }), /rope you flew/)
   doug.visited = { crag: 21 }

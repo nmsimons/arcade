@@ -3,7 +3,7 @@ import type { Flight } from './flight.ts'
 import { powerButton } from './buttons.ts'
 import { ground, pads } from './valley.ts'
 import { canPump, inReach } from './hose.ts'
-import { balance, fuelBill, litrePrice, pending } from './daybook.ts'
+import { fuelBudget, fuelBill, litrePrice, pending } from './daybook.ts'
 import { limited } from './season.ts'
 
 type Stage = 'off' | 'starting' | 'ignition' | 'idle' | 'spooling' | 'running' | 'cooling' | 'stopping' | 'flameout'
@@ -59,11 +59,11 @@ export function updateFuel(f: Flight, dt: number) {
   if (shift && f.day) {
     if (connected && !e.refuelling) delete shift.fuelLimit
     if (e.refuelling) {
-      before = balance(f.day)
-      const remaining = Math.max(0, before) + (shift.fuelLimit ?? 0)
+      before = fuelBill(f.day)
+      const remaining = fuelBudget(f.day) + (shift.fuelLimit ?? 0)
       // Keep the fractional cent from the pump between stops. An old
       // unpaid fine or fuel invoice must never consume a new authorisation.
-      authorised = remaining ? Math.max(0, (fuelBill(f.day) + remaining) / litrePrice - f.day.litres) : 0
+      authorised = remaining ? Math.max(0, (before + remaining) / litrePrice - f.day.litres) : 0
       if (shift.fuelPaused || authorised < 1e-8 || parkedForBills(f)) e.refuelling = false
     }
   }
@@ -74,7 +74,7 @@ export function updateFuel(f: Flight, dt: number) {
     e.fuel += litres
     if (f.day) f.day.litres += litres
     if (shift && f.day && shift.fuelLimit) {
-      const used = Math.max(0, -balance(f.day)) - Math.max(0, -before)
+      const used = Math.max(0, fuelBill(f.day) - Math.max(before, f.day.morning.balance))
       shift.fuelLimit -= used
       shift.fuelAdvance = (shift.fuelAdvance ?? 0) + used
     }

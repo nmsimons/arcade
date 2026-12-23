@@ -1,5 +1,4 @@
-import { money } from './daybook.ts'
-import { availableSeconds, orderClock, rackPay, straightStackBonus } from './extraWork.ts'
+import { availableSeconds, orderClock } from './extraWork.ts'
 import type { Flight } from './flight.ts'
 import { rackScore, type Mill } from './lumber.ts'
 import { signalling } from './millStation.ts'
@@ -35,9 +34,7 @@ export function millInstruments(c: CanvasRenderingContext2D, v: View, f: Flight,
   const bottom = h - 27 * scale
   if (book?.alert) caption(book.alert.message, bottom, 16, '#ffd16f')
   else if (done) {
-    const price = rackPay(rackScore(m))
-    const extra = paid && rackScore(m) >= 90 ? '   ·   Includes ' + money(straightStackBonus) + ' bonus' : ''
-    caption('Rack ready' + (paid ? '   +' + money(price) + extra : ''), bottom, 16)
+    caption(paid && rackScore(m) >= 90 ? 'Rack ready · Straight stack bonus' : 'Rack ready', bottom, 16)
   } else if (m.signal) {
     const leon = f.staff.some(a => signalling(a.trip))
     c.globalAlpha = Math.min(1, Math.max(0, (m.until - m.elapsed) * 3))

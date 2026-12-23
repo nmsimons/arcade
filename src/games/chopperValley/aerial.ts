@@ -20,12 +20,12 @@ export const subjects = {
 }
 export type Subject = keyof typeof subjects
 export const briefs: { title: string; caption: string; shots: Subject[] }[] = [
-  { title: 'Above Blackwood', caption: 'Put the lookout roof and the curve of the spillway on a pair of postcards.', shots: ['lookout', 'dam', 'timber'] },
-  { title: 'Timber country', caption: 'The mill at work, then the orange tents beyond the trees. Leave room for the masthead.', shots: ['timber', 'tents', 'lookout'] },
+  { title: 'Above Blackwood', caption: 'I’d like the lookout roof on one card and the curve of the spillway on the other.', shots: ['lookout', 'dam', 'timber'] },
+  { title: 'Timber country', caption: 'The mill first, then those orange tents at Spruce hollow. You can’t miss them.', shots: ['timber', 'tents', 'lookout'] },
   { title: 'High water', caption: 'Frame the spillway from high up. Then find the blue roof by the lake.', shots: ['dam', 'cottages', 'cove'] },
-  { title: 'Two shores', caption: 'A double spread for the guest book. Take in both sides of the lake.', shots: ['cove', 'cottages', 'dam'] },
-  { title: 'Made in Riverside', caption: 'Vega’s fruit and Cole’s lumber. A pair of local businesses from above.', shots: ['orchard', 'timber', 'lookout'] },
-  { title: 'Fire country', caption: 'Show the path from the tents to the watch room for the fire crew.', shots: ['tents', 'lookout', 'orchard'] },
+  { title: 'Two shores', caption: 'I’d like a pair for the guest book. How about the cabin on one side and the blue roof on the other?', shots: ['cove', 'cottages', 'dam'] },
+  { title: 'Made in Riverside', caption: 'Vega’s orchard and Cole’s mill, please.', shots: ['orchard', 'timber', 'lookout'] },
+  { title: 'Fire country', caption: 'The fire crew want a picture of the tents and one of the lookout.', shots: ['tents', 'lookout', 'orchard'] },
 ]
 export type Exposure = {
   id: Subject

@@ -44,19 +44,19 @@ test('only damaging touchdowns add to service, including excess drift and tipped
     assert.equal(maintenance(f.day) - service(f.day), cost)
     assert.equal(balance(f.day), 42000)
     assert.equal(f.day.record.total, 0)
-    if (cost) assert.match(currentNotice(f.day, f.time), /Hard landing.*\$20.*tonight/)
+    if (cost) assert.match(currentNotice(f.day, f.time), /Hard landing.*Repairs needed/)
   }
   const f = Object.assign(initialFlight(), { grounded: false, z: 0.005, vz: -4 })
   step(f, neutral())
   assert.ok(f.bouncing && !f.day)
 })
 
-test('a road fine and a repair stay visible together and come due at different times', () => {
+test('a road fine and a repair stay visible together and leave cash alone until bedtime', () => {
   const session = ready()
   const f = approach(session, { x: 31, y: 70 })
   tick(session, 90)
-  assert.equal(currentNotice(f.day, f.time), 'Road blocked · Fine −$65\nHard landing · $20 repair due tonight')
-  assert.equal(balance(f.day), 35500)
+  assert.equal(currentNotice(f.day, f.time), 'Road blocked · $65 fine\nHard landing · Repairs needed')
+  assert.equal(balance(f.day), 42000)
   assert.equal(takeHome(f.day), 35500 - 6000 - service(f.day) - 2000)
   assert.equal(currentNotice(f.day, f.day.repairs.until), f.day.notice)
   assert.equal(currentNotice(f.day, f.day.until), '')

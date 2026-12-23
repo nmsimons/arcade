@@ -4988,7 +4988,7 @@
       "from": "Riverside",
       "to": "Dam works",
       "parcel": "relay",
-      "request": "The dam’s last spare relay is on the bench inside Riverside Dispatch. Kit has packed it in a yellow case. Leave it on the porch at Blackwood Hydro so Ken can get the valves working.",
+      "request": "Ken needs that spare relay to get the valves working. It’s in the yellow case on the bench inside Dispatch. Drop it on the porch at Blackwood Hydro.",
       "contacts": [
         {
           "role": "sender",
@@ -5005,7 +5005,7 @@
       "side": 1,
       "plan": "Reading the climbing guide",
       "arrival": "Picking a line up the face",
-      "request": "Doug has a new rope from Pike Hardware and a route up the south wall. Meet him on Town green and fly him to Box Canyon. He can ride in the SUV as far as the helicopter.",
+      "request": "Doug’s got a new rope and his eye on the south wall. He’ll meet you on the green.",
       "waitingPose": "read",
       "arrivalPose": "watch",
       "contacts": [
@@ -5017,7 +5017,7 @@
       "briefs": [
         {
           "after": "spare-seat",
-          "request": "Bo’s trip home has got Doug thinking about a return fare. For now he’s booked one way from Town green to Box Canyon. Pick him up by Pike Hardware. He can ride in the SUV as far as the helicopter."
+          "request": "Bo’s got Doug thinking about a lift home. Just the one way today, though. He’ll meet you by Pike Hardware."
         }
       ]
     },
@@ -5027,7 +5027,7 @@
       "client": "ray",
       "from": "Mill yard",
       "to": "Logging camp",
-      "request": "The logging camp has been running on lanterns. Hover over the generator at Mill yard, rappel down and attach the tether. Climb back up, fly it to the marked circle at camp and release it from the cockpit.",
+      "request": "They’re still using lanterns up at camp. There’s a generator at the mill if you can sling it up there. Set it down inside the marked circle.",
       "contacts": [
         {
           "role": "sender",
@@ -5055,7 +5055,7 @@
         "Fire lookout",
         "Dam works"
       ],
-      "request": "Sylvie’s dad helped build the dam. She and Robin want a photo for his birthday. Fly them from Town green, make slow passes over the fire lookout and dam, then return.",
+      "request": "Sylvie’s dad helped build the dam. She and Robin want a photo for his birthday. Take it slow over the fire tower and again over the dam.",
       "waitingPose": "read",
       "arrivalPose": "watch",
       "contacts": [
@@ -5072,7 +5072,7 @@
       "from": "Freight depot",
       "to": "Logging camp",
       "parcel": "filters",
-      "request": "The water filters for the logging camp arrived on the morning truck. Collect the carton at the freight depot and set it beside the sink in the camp kitchen.",
+      "request": "The water filters came in on the morning truck. Take the carton up to camp and leave it by the kitchen sink.",
       "contacts": [
         {
           "role": "sender",
@@ -5082,7 +5082,7 @@
       "briefs": [
         {
           "after": "generator",
-          "request": "The new generator boils the kettle. Each cup leaves a little gravel in the bottom. Collect the filter carton at the freight depot and put it beside the sink in the logging camp kitchen."
+          "request": "The kettle’s boiling again, but there’s gravel in the tea. The filters are at the depot. Leave the carton by the kitchen sink at camp."
         }
       ]
     },
@@ -5095,7 +5095,7 @@
       "side": 1,
       "plan": "Looking for grebes",
       "arrival": "Checking the field guide",
-      "request": "Two days of birdwatching at the lake are over. Pick Lou up at Lake shore and fly back to the tents at Canyon camp.",
+      "request": "Lou’s had two days of birdwatching. Time to get him back to the tents.",
       "waitingPose": "watch",
       "arrivalPose": "read",
       "contacts": [
@@ -5112,7 +5112,7 @@
       "from": "Town green",
       "to": "South muster",
       "parcel": "shears",
-      "request": "The shearers are ready and the blades are still in town. Collect Joy’s red toolbox at the Pike Hardware counter. Leave it out front of the shearing shed at South muster.",
+      "request": "The shearers are ready. Their blades are still on the counter at Pike Hardware. Look for Joy’s red toolbox and leave it in front of the shearing shed.",
       "contacts": [
         {
           "role": "sender",
@@ -5127,7 +5127,7 @@
       "from": "Town green",
       "to": "Box Canyon",
       "parcel": "bolts",
-      "request": "Doug needs the green bolt kit for the next pitch. Collect it at Pike Hardware on Town green and leave it at the foot of the south wall, 24 m south of the Box Canyon clearing.",
+      "request": "Doug needs the green bolt kit from Pike Hardware. Leave it at the foot of the south wall, 24 m south of the clearing.",
       "contacts": [
         {
           "role": "sender",
@@ -5144,7 +5144,7 @@
       "side": -1,
       "plan": "Looking for the helicopter",
       "arrival": "Logging the climb",
-      "request": "Doug made the summit. His tent is a long way down. Pick him up on the rock shelf at the start of the Granite crown descent trail and fly him back to Canyon camp.",
+      "request": "Doug’s had enough climbing for one day. He’s on the rock shelf where the descent trail starts.",
       "waitingPose": "watch",
       "arrivalPose": "read",
       "contacts": [
@@ -5157,7 +5157,7 @@
         {
           "after": "crag",
           "visit": true,
-          "request": "The rope you flew in is coiled beside Doug on the summit. He’s ready for that lift down. Meet him on the rock shelf at the top of the Granite crown descent trail and fly him to his tent at Canyon camp."
+          "request": "Doug’s coiled up the rope you flew in. He’s ready for that lift down. Look for him on the rock shelf at the top of the descent trail."
         }
       ]
     },
@@ -5170,7 +5170,7 @@
       "side": 1,
       "plan": "Reading the weather report",
       "arrival": "Checking the wind",
-      "request": "Nate is on fire watch tonight. Meet him with his kit on Town green and fly him to the clearing below the lookout tower.",
+      "request": "Nate’s on fire watch tonight. He’ll meet you on the green. Put him down in the clearing below the tower.",
       "waitingPose": "read",
       "arrivalPose": "watch",
       "contacts": [
@@ -5189,7 +5189,7 @@
       "side": 1,
       "plan": "Listening for a whistle",
       "arrival": "Checking in with Sal",
-      "request": "Ray found Lou’s pack northeast of the logging camp. Search the woods for an orange jacket. Listen for two whistles in reply to your call. Take Lou to Riverside for a check.",
+      "request": "Lou’s missing. Ray found his pack northeast of Logging camp. Look for an orange jacket in the trees. Give a whistle. Lou will whistle twice in reply. Bring Lou to Riverside.",
       "clue": "Orange jacket",
       "contacts": [
         {
@@ -5215,7 +5215,7 @@
       },
       "plan": "Signalling from the first ledge",
       "arrival": "Waiting for an ankle X-ray",
-      "request": "Robin is stranded on the first ledge above the canyon bridge with a twisted right ankle. Climb the north face from North bank, rope down together and take Robin to Riverside.",
+      "request": "Robin’s on the first ledge above the bridge with a twisted right ankle. Climb the north face from North bank and rope down together. Bring Robin to Riverside.",
       "contacts": [
         {
           "role": "caller",
@@ -5225,12 +5225,12 @@
       "briefs": [
         {
           "after": "field-glasses",
-          "request": "Nate watched the canyon exit all night through the binoculars you delivered. Robin never came out. Look on the first ledge above the bridge. Climb the north face and rope down together. Take Robin to Riverside for a twisted right ankle."
+          "request": "Nate’s been watching through those binoculars you brought him. Robin never came out of the canyon. First ledge above the bridge, twisted right ankle. Climb the north face from North bank, rope down together and bring Robin to Riverside."
         },
         {
           "after": "hiking",
           "visit": true,
-          "request": "Robin’s pencilled route back to the hotel ends at the canyon bridge. A twisted right ankle has left Robin on the first ledge above it. Climb the north face, rope down together and take Robin to Riverside."
+          "request": "Robin’s pencilled route ends at the bridge. Robin’s on the first ledge above it with a twisted right ankle. Climb the north face from North bank, rope down together and bring Robin to Riverside."
         }
       ]
     },
@@ -5243,7 +5243,7 @@
       "side": -1,
       "plan": "Reviewing the gauge readings",
       "arrival": "Checking the level of the lake",
-      "request": "Miho has finished at the turbines. The lake is two centimetres off the morning reading. Pick her up at Dam works and take her to the jetty at Lake shore for a second measurement.",
+      "request": "The lake level’s changed by two centimetres since breakfast. Miho wants to check it against the mark on the jetty.",
       "waitingPose": "read",
       "arrivalPose": "watch",
       "contacts": [
@@ -5262,7 +5262,7 @@
       "side": -1,
       "plan": "Reading the visit list",
       "arrival": "Checking the cottage numbers",
-      "request": "Sal has three house calls at the cottages above the dam. Meet the doctor on the west side of the Riverside pad and fly to Lake shore.",
+      "request": "Sal’s got three house calls at the cottages above the dam. The doctor will meet you on the west side of the pad.",
       "waitingPose": "read",
       "arrivalPose": "watch",
       "contacts": [
@@ -5281,7 +5281,7 @@
       "side": -1,
       "plan": "Watching the tree line",
       "arrival": "Filing a report",
-      "request": "Fran has taken the next shift. Pick up Nate in the clearing below the fire lookout and take him back to Town green.",
+      "request": "Fran’s taken over the watch. Nate’s waiting in the clearing below the tower.",
       "waitingPose": "watch",
       "arrivalPose": "read",
       "contacts": [
@@ -5300,7 +5300,7 @@
       "side": 1,
       "plan": "Checking the trail map",
       "arrival": "Finding the suspension bridge",
-      "request": "Robin plans to walk the whole canyon back to the hotel. Pick Robin up on Town green and fly to the Box Canyon clearing by the sink, at the far end of the trail.",
+      "request": "Robin wants to walk the whole canyon back to the hotel. Drop Robin at the far end of the trail, where the river disappears into the mountain.",
       "waitingPose": "read",
       "arrivalPose": "watch",
       "contacts": [
@@ -5319,7 +5319,7 @@
       "side": 1,
       "plan": "Finishing the visit notes",
       "arrival": "Reviewing the next appointments",
-      "request": "The last house call is over and the afternoon clinic is about to open. Bring Sal back to Riverside from Lake shore.",
+      "request": "Sal’s finished the rounds at the cottages. Can you get the doctor back for the afternoon clinic?",
       "waitingPose": "read",
       "arrivalPose": "read",
       "contacts": [
@@ -5342,7 +5342,7 @@
       },
       "plan": "Signalling from the fishing pier",
       "arrival": "Having an arm checked",
-      "request": "Lucia slipped on the fishing pier north of the tents at Canyon camp. Her right arm is in a sling. Look for a wave with the other hand and bring her to Sal in Treatment at Riverside.",
+      "request": "Lucia slipped on the pier north of the tents. Her right arm’s in a sling. Look for her waving with the other hand. Sal’s waiting in Treatment at Riverside.",
       "contacts": [
         {
           "role": "caller",
@@ -5362,7 +5362,7 @@
       },
       "plan": "Resting on the cabin path",
       "arrival": "Having a head injury checked",
-      "request": "Sylvie hit her head at South cove. Look for a red jacket by the cabin southeast of the landing spot. Walk slowly with her and check in with Sal in Treatment at Riverside.",
+      "request": "Sylvie hit her head. Look for a red jacket by the cabin southeast of the clearing. Walk slowly with her. Take her to Sal in Treatment at Riverside.",
       "clue": "Red jacket",
       "contacts": [
         {
@@ -5382,7 +5382,7 @@
       "arrival": "Counting the tools in the roll",
       "waitingPose": "watch",
       "arrivalPose": "read",
-      "request": "Bo fixed the Hydro truck just in time for Ken to take it up to the valves. That leaves Bo without a ride home. Pick him up at Dam works and bring him back to Riverside.",
+      "request": "Bo fixed the Hydro truck. Ken drove off in it. Could you give Bo a lift home?",
       "contacts": [
         {
           "role": "crew",
@@ -5401,7 +5401,7 @@
       "arrival": "Filing the blue copy",
       "waitingPose": "watch",
       "arrivalPose": "read",
-      "request": "The tunnel truck is about to leave without the signed waybill. Mel has booked a helicopter from Logging camp to the freight depot to get the paperwork to the driver in time.",
+      "request": "Mel’s got the signed waybill for the tunnel truck. Can you run Mel down to the depot?",
       "weather": "breeze",
       "contacts": [
         {
@@ -5422,7 +5422,7 @@
       "arrival": "Finding the page Lou folded over",
       "waitingPose": "watch",
       "arrivalPose": "read",
-      "request": "Lou’s field guide turned up in the bottom of the pack. Ray wants to return it in person. Pick him up outside the logging camp mess and take him to Riverside.",
+      "request": "Lou’s field guide was at the bottom of the pack all along. Ray wants to give it back in person. He’ll be outside the mess.",
       "contacts": [
         {
           "role": "receiver",
@@ -5441,7 +5441,7 @@
       "arrival": "Writing up the sighting",
       "waitingPose": "watch",
       "arrivalPose": "read",
-      "request": "Nate spotted a thin column of smoke near the mill. Collect Fran on Town green, make slow passes over Mill yard and the fire lookout in that order, then return to the green.",
+      "request": "Nate can see smoke near the mill. Fran wants a closer look. Take her slowly over the mill, then the lookout, and back to the green.",
       "sights": [
         "Mill yard",
         "Fire lookout"
@@ -5465,7 +5465,7 @@
       "arrival": "Counting occupied rooms",
       "waitingPose": "watch",
       "arrivalPose": "read",
-      "request": "A walking club arrived at the hotel a day early. Val has borrowed sheets from the cottages. Meet Val at the west jetty at Lake shore and fly to Town green opposite the hotel.",
+      "request": "The walking club turned up a day early. Val’s had to borrow sheets from the cottages. He’ll meet you at the west jetty. The hotel’s just across the green.",
       "weather": "breeze",
       "contacts": [
         {
@@ -5485,7 +5485,7 @@
       "arrival": "Marking a correction on the map",
       "waitingPose": "watch",
       "arrivalPose": "read",
-      "request": "Doug has a correction to make to Martin’s climbing map. Meet him beside the tents at Canyon camp and take him to Town green, outside Pike Hardware.",
+      "request": "Doug would like a word with Martin about his climbing map. Pick him up by the tents and drop him off opposite Pike Hardware.",
       "contacts": [
         {
           "role": "receiver",
@@ -5504,7 +5504,7 @@
       "arrival": "Checking cottage numbers",
       "waitingPose": "watch",
       "arrivalPose": "read",
-      "request": "Evie needs a signature at the north shore cottages. Take the postmistress from Riverside to the west jetty at Lake shore. The walk home may involve a dog.",
+      "request": "Evie needs a signature up at the cottages. The west jetty will do nicely.",
       "weather": "breeze",
       "contacts": [
         {
@@ -5524,7 +5524,7 @@
       "arrival": "Checking the visiting hours",
       "waitingPose": "watch",
       "arrivalPose": "read",
-      "request": "Sylvie left a photograph at the hotel before the accident. Take Val from Town green to Riverside so the picture can find its way to Sylvie’s bedside.",
+      "request": "Sylvie left a photo at the hotel. Val’s taking it up to the hospital for her.",
       "contacts": [
         {
           "role": "receiver",
@@ -5549,7 +5549,7 @@
           "role": "receiver"
         }
       ],
-      "request": "Nate is keeping watch for Robin on the canyon trail. His binoculars are still at Pike Hardware. Collect the yellow case at the counter and leave it at the foot of the fire lookout ladder."
+      "request": "Nate’s meant to be keeping an eye out for Robin. His binoculars are still at Pike Hardware. The yellow case is on the counter. Leave it at the foot of the lookout ladder."
     },
     "gate": {
       "type": "medevac",
@@ -5571,7 +5571,7 @@
           "role": "caller"
         }
       ],
-      "request": "Joy caught her left arm in the drafting gate. Art is staying with the stock. Meet Joy on the east side of the landing at South muster and take her to Sal at Riverside hospital."
+      "request": "Joy caught her left arm in the drafting gate. She’s on the east side of the landing. Take her to Sal at Riverside."
     },
     "north-traverse": {
       "type": "ride",
@@ -5587,7 +5587,7 @@
       "arrival": "Looking up the trail",
       "waitingPose": "read",
       "arrivalPose": "watch",
-      "request": "The walking club set off without Lou and Doug. Pick them up at Spruce hollow, by the orange tent in the northwest woods. Fly them east to the Fox ridge trailhead so they can catch the group at the lookout."
+      "request": "The walking club left two behind. Look for Lou and Doug by the orange tent in the northwest woods. They can catch up if you drop them at the Fox ridge trailhead."
     },
     "two-rolls": {
       "type": "tour",
@@ -5606,7 +5606,7 @@
       "sights": [
         "Box Canyon"
       ],
-      "request": "Jo and June have been packing breakfasts for climbers for years. Neither has seen the view. Pick them up on the east side of Canyon camp, make a slow pass over Box Canyon and land beside the trail on Granite crown. They’ve packed two extra rolls for the walk down."
+      "request": "Jo and June have packed breakfasts for half the climbers in the valley. They’ve never seen the view. Pick them up on the east side of camp, take it slow over Box Canyon and land beside the trail. They’ve packed two extra rolls for the walk down."
     },
     "last-step": {
       "type": "medevac",
@@ -5628,11 +5628,11 @@
           "person": "lucia"
         }
       ],
-      "request": "Doug made it up the wall, then turned his right ankle on the first step down. Look for his blue jacket east of the trail on Granite crown. Land on the snow shelf, help him into the helicopter and fly him to Riverside. Sal is waiting in Treatment.",
+      "request": "Doug climbed the whole wall and twisted his right ankle on the first step down. Land on the snow shelf. Look for his blue jacket east of the trail and help him aboard. Sal’s waiting in Treatment at Riverside.",
       "briefs": [
         {
           "after": "return",
-          "request": "Doug needs another lift off Granite crown. This time he tried walking down and turned his right ankle on the first step. Look for his blue jacket east of the trail. Help him aboard and fly him to Sal in Treatment at Riverside."
+          "request": "Doug needs another lift down. This time he’s twisted his right ankle. Land on the snow shelf and look for his blue jacket east of the trail. Help him aboard and fly him to Sal in Treatment at Riverside."
         }
       ]
     }

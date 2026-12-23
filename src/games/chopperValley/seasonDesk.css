@@ -339,7 +339,6 @@
 /* Use the space left after the header, actions and optional controller guide. */
 @container board (max-height: 690px) {
   .summer-board .valley-ledger { gap: 9px; padding-bottom: 12px; }
-  .summer-board .valley-ledger h4 { margin-top: 3px; }
   .summer-board .valley-ledger dl { row-gap: 5px; }
   .summer-board .summer-stake { padding: 12px 14px; }
 }

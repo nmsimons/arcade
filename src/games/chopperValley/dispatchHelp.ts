@@ -1,5 +1,5 @@
 import type { WorkingFlight } from './workingDay.ts'
-import { activeCall, balance, focusJob, fuelBill, litrePrice, missionUpdate, money, notify, pending, recoveryFee, rent, resumeJob, food, serviceBase, takeHome } from './daybook.ts'
+import { activeCall, fuelBudget, focusJob, fuelBill, litrePrice, missionUpdate, money, notify, pending, recoveryFee, rent, resumeJob, food, serviceBase, takeHome } from './daybook.ts'
 import { inCharge, limited } from './extraWork.ts'
 import { tabLimit } from './season.ts'
 import { reserveLitres, tankLitres } from './engine.ts'
@@ -18,13 +18,15 @@ export const roadManifest = [
   { site: 'Riverside', load: 'Return Bo’s tools' },
 ].map(({site, load}) => ({...pads.find(p => p.name === site)!, load}))
 
-export function fuelCredit(f: WorkingFlight) {
-  const day = f.day
+export function creditRoom(day: WorkingFlight['day']) {
   const s = day.morning.season!
-  const credit = Math.max(0, tabLimit - s.tab - s.invoices - (day.shift?.fuelAdvance ?? 0))
-  const litres = tankLitres - f.engine.fuel
+  return Math.max(0, tabLimit - s.tab - s.invoices - (day.shift?.fuelAdvance ?? 0))
+}
+
+export function fuelCredit({ day, engine }: WorkingFlight) {
+  const litres = tankLitres - engine.fuel
   const cost = Math.round((litres + day.litres) * litrePrice) - fuelBill(day)
-  return Math.max(0, Math.min(credit, cost - Math.max(0, balance(day))))
+  return Math.max(0, Math.min(creditRoom(day), cost - fuelBudget(day)))
 }
 
 export function workingForDispatch(f: WorkingFlight) {
@@ -39,21 +41,24 @@ export function helpBlock(f: WorkingFlight, kind: HelpAction['help']) {
   if (kind === 'fuel') {
     if (limited(day)) return 'Clear the outstanding bills and leave $100 of credit free.'
     if (!inReach(f) || engine.stage !== 'off') return 'Park at the pump and shut down first.'
-    if (!fuelCredit(f)) return 'Cash covers the fill or there’s no credit left.'
+    if (engine.fuel >= tankLitres) return 'Tank full.'
+    if (!fuelCredit(f)) return creditRoom(day) ? 'You have enough for a full tank.' : 'No credit left on your tab.'
     return ''
   }
   if (kind === 'manifest') {
-    if (shift.recovery) return 'One manifest per day.'
-    if (shift.orders.receipts.length) return 'You’ve already earned money on extra orders today.'
-    if (activeCall(day) || inCharge(f) || shift.orders.active) return 'Finish the current handoff first.'
+    if (shift.recovery) return 'You’ve already taken today’s deliveries.'
+    if (shift.orders.receipts.length) return 'You’ve already done extra work today.'
+    if (activeCall(day)) return 'Finish the rescue first.'
+    if (shift.orders.active) return shift.orders.practice ? 'End practice first.' : 'Finish or release your order.'
+    if (inCharge(f)) return 'Finish the current handoff first.'
     if (!limited(day) && takeHome(day) > 10000 && engine.fuel > reserveLitres) return 'Reserved for pilots low on cash or fuel.'
     return ''
   }
   if (kind === 'supply') {
     if (!workingForDispatch(f) && !(shift.returnFuel && !atRiverside(f, 'air')))
-      return 'Accept a required flight or a rescue first.'
+      return 'Accept an essential flight or a rescue first.'
     if (engine.fuel >= reserveLitres) return 'You still have reserve fuel.'
-    if (balance(day) >= reserveLitres * litrePrice && inReach(f) && !limited(day)) return 'Use the pump at Riverside.'
+    if (fuelBudget(day) >= reserveLitres * litrePrice && inReach(f) && !limited(day)) return 'Use the pump at Riverside.'
   }
   if (kind === 'truck') {
     if (kit.place === 'truck' || kit.transfer || f.riders.some(r => !!r.truck) || f.pepper?.ride?.kind === 'truck') return 'Unload the SUV first.'
@@ -61,7 +66,8 @@ export function helpBlock(f: WorkingFlight, kind: HelpAction['help']) {
     return ''
   }
   if (engine.stage !== 'off' || !f.grounded || f.rpm > .001 || f.crash) return 'Land and shut down first.'
-  if (hose.place !== 'pump' || hose.transfer || f.cargo?.line) return 'Release the sling or return the hose first.'
+  if (f.cargo?.line) return 'Release the sling first.'
+  if (hose.place !== 'pump' || hose.transfer) return 'Return the hose to the pump first.'
   if (kind === 'supply') return ''
   if (pilot.mode !== 'walking' || pilot.travel.mode !== 'ground' || f.rider || f.carry || kit.transfer || kit.place === 'hands' ||
       f.pepper?.ride || pilot.rappel || pilot.travel.lifeline) return 'Reach firm ground and see everyone off first.'
@@ -85,7 +91,7 @@ export function helpAction(f: WorkingFlight, action: HelpAction) {
     case 'manifest':
       shift.recovery = { stops: 0, total: 0 }
       focusJob(day, -1)
-      notify(day, f.time, 'Road manifest · Take the SUV to Town green')
+      notify(day, f.time, 'Take the SUV to Town green')
       break
     case 'fuel':
       if (!Number.isSafeInteger(action.cents) || action.cents <= 0 || action.cents > fuelCredit(f)) return false
@@ -102,7 +108,7 @@ export function helpAction(f: WorkingFlight, action: HelpAction) {
       shift.supplied = (shift.supplied ?? 0) + litres
       shift.suppliedLeft = (shift.suppliedLeft ?? 0) + litres
       f.engine.fuel += litres
-      notify(day, f.time, 'Dispatch · ' + litres + ' L for this duty. We’ll bill only what you use.')
+      notify(day, f.time, 'Dispatch · ' + litres + ' L delivered.')
       break
     }
     case 'retrieve': {
@@ -129,7 +135,6 @@ export function helpAction(f: WorkingFlight, action: HelpAction) {
 // stays in the tank. The remaining loan is returned once safely home.
 export function reconcileFuel(f: WorkingFlight) {
   const shift = f.day.shift!
-  if (shift.fuelAdvance) shift.fuelAdvance = Math.min(shift.fuelAdvance, Math.max(0, -balance(f.day)))
   // A remote drop can use the last litre. Preserve the homeward leg
   // until the skids reach base, even when the receipt has already printed.
   if (!f.grounded) {
@@ -142,7 +147,7 @@ export function reconcileFuel(f: WorkingFlight) {
   if (!unused || workingForDispatch(f) || f.engine.stage !== 'off') return
   f.engine.fuel = Math.max(0, f.engine.fuel - unused)
   shift.suppliedLeft = 0
-  notify(f.day, f.time, 'Dispatch fuel returned · ' + money(fuelBill(f.day)) + ' used today')
+  notify(f.day, f.time, 'Unused fuel returned to Dispatch')
 }
 
 export function stepManifest(f: WorkingFlight, dt: number) {
@@ -162,7 +167,7 @@ export function stepManifest(f: WorkingFlight, dt: number) {
   const cents = 3600 + (final ? Math.max(0, 7200 - earnedBefore) : 0)
   day.earnings += cents
   run.total += cents
-  missionUpdate(day, -1, time, stop.load + ' · +' + money(cents) + (final ? ' · Manifest complete' : ''), true)
+  missionUpdate(day, -1, time, final ? 'All four deliveries complete' : stop.name + ' · Delivered', true)
   run.stops++
   if (final) resumeJob(day)
 }

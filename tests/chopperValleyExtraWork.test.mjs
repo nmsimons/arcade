@@ -16,6 +16,7 @@ import { LiveMesh, helicopter } from '../src/games/chopperValley/geometry.ts'
 import { landing, band, openMill, handleCrane, parkCrane, pickup, seat, skids, sling, rackX, rackY, stackStep, safetyLine, stacks } from '../src/games/chopperValley/lumber.ts'
 import { atControls, controls, inMill, millDoor, operatorSpot } from '../src/games/chopperValley/millStation.ts'
 import { sill } from '../src/games/chopperValley/buildings/rooms.ts'
+import { balance } from '../src/games/chopperValley/daybook.ts'
 import { newSummer, statement } from '../src/games/chopperValley/season.ts'
 import { summerPlan } from '../src/games/chopperValley/summerSchedule.ts'
 import { updateStaff } from '../src/games/chopperValley/staff.ts'
@@ -140,7 +141,7 @@ test('photo orders are available outside Riverside on foot, in the SUV and after
   }
 })
 
-test('the pair survives a reload, pays only on the second subject and permits one extra angle', () => {
+test('photo work survives reloads and goes on tonight’s bill after the pair and the extra angle', () => {
   const { s, f, store } = day()
   const snap = (s, expected) => {
     const f = s.flight
@@ -170,6 +171,8 @@ test('the pair survives a reload, pays only on the second subject and permits on
   snap(next, 'timber')
   const end = summerSession(store)
   assert.equal(end.flight.day.earnings, orderPrice.photos + orderPrice.angle)
+  assert.equal(balance(end.flight.day), f.day.morning.balance)
+  assert.equal(statement(end.flight.day).receipt.earned, orderPrice.photos + orderPrice.angle)
   assert.equal(end.flight.day.shift.orders.receipts.length, 2)
   assert.equal(statement(end.flight.day).receipt.share, 0)
   assert.ok(!end.board({ order: 'angle', acceptRisk: true }))
@@ -495,6 +498,7 @@ test('a grounded pilot can leave a loaded crane, reload and finish both paid rac
       assert.equal(book().mill.placed, i + 1)
       const paid = Math.min(2, rack + Number(i === 2))
       assert.equal(session.flight.day.earnings, paid ? paid * orderPrice.rack + straightStackBonus : 0)
+      assert.equal(balance(session.flight.day), session.flight.day.morning.balance)
     }
     controls(0, 0, 170)
     session.save()

@@ -505,7 +505,7 @@ export function jobHint(f: WorkingFlight, job: Booking): string {
     if (goal.label === 'Bridge') return 'Carry ' + name + ' across the suspension bridge'
     return 'Carry ' + name + ' to either rear cabin door'
   }
-  if (job.paid) return 'Paid'
+  if (job.paid) return 'Complete'
   const { kit, pilot: p } = f
   const task = order(job)
   if (task.kind === 'sling') return cargoHint(f, f.cargo!)

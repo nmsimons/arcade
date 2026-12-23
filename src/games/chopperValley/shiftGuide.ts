@@ -1,4 +1,4 @@
-import { activeCall, balance, offDuty, wakeTime } from './daybook.ts'
+import { activeCall, fuelBudget, offDuty, wakeTime } from './daybook.ts'
 import { currentPhoto, inCharge, orderClock, serviceDue } from './extraWork.ts'
 import { mechanic, serviceHint } from './maintenance.ts'
 import { atControls, controls, inMill, millClosed, millDoor } from './millStation.ts'
@@ -64,7 +64,7 @@ export function shiftHint(f: WorkingFlight, pad: boolean, extra = false) {
   const action = pad ? 'X / □' : 'E'
   const board = pad ? 'D-pad ↑' : 'J'
   const { orders, recovery } = shift
-  if (f.hose.place === 'connected' && !f.engine.refuelling && balance(day) <= 0)
+  if (f.hose.place === 'connected' && !f.engine.refuelling && !fuelBudget(day))
     return 'Pump stopped · ' + board + ' for Dispatch help'
   if (activeCall(day)) return
   if (serviceDue(day)) return serviceHint(f)
@@ -72,7 +72,7 @@ export function shiftHint(f: WorkingFlight, pad: boolean, extra = false) {
   if (!extra && day.selected >= 0 && day.finished === null && !day.jobs[day.selected]?.paid) return
   if (recovery && recovery.stops < roadManifest.length) {
     const stop = roadManifest[recovery.stops]
-    return 'Road duty · Park at ' + stop.name + ' · ' + stop.load
+    return 'Park at ' + stop.name + ' · ' + stop.load
   }
   if (orders.active) {
     if (orders.active === 'rack') {
@@ -87,9 +87,9 @@ export function shiftHint(f: WorkingFlight, pad: boolean, extra = false) {
       (f.pilot.mode === 'seated' && !f.grounded ? ' · ' + (pad ? 'A / ×' : 'Space') + ' for camera' : '') +
       (orders.practice ? ' · Practice' : ' · Orders ' + orderClock(orders))
   }
-  if (shift.off && day.dusk === null) return 'Day off · ' + board + ' for extra work or turn in whenever you like'
+  if (shift.off && day.dusk === null) return 'Day off · ' + board + ' Extra work'
   if (day.finished !== null && day.dusk === null)
-    return 'All clear · ' + board + ' for extra work or turn in at your cabin'
+    return 'All clear · ' + board + ' Extra work · Turn in at your cabin'
   if (day.dusk !== null && day.finished === null) {
     const due = day.jobs.find(j => j.priority === 'duty' && !j.paid && !j.closed)
     if (due) return 'Night duty · ' + order(due).title + ' · ' + board

@@ -21,7 +21,7 @@ async function resume(page, setup) {
   return { hud, amount }
 }
 
-test('a low night pass leaves cash alone and the board explains the two landing fines', async ({ page }, info) => {
+test('a low night pass leaves cash alone and the board describes where to land', async ({ page }, info) => {
   const { hud, amount } = await resume(page, f => {
     Object.assign(f, { time: 105, x: -1136, y: -282, z: 56, lever: .54, grounded: false, rpm: 1 })
     Object.assign(f.pilot, { mode: 'seated', focus: 0 })
@@ -35,13 +35,13 @@ test('a low night pass leaves cash alone and the board explains the two landing 
   await expect(page.locator('.valley-task')).not.toContainText(/above homes|complaint|Fine/)
   await page.keyboard.press('j')
   await advanceFlight(page, 120)
-  await expect(amount('Balance now')).toHaveText('$420.00')
+  await expect(amount('Opening balance')).toHaveText('$420.00')
   await page.getByRole('button', { name: 'Flying rules' }).click()
   const rules = page.locator('.valley-flight-rules')
-  await expect(rules).toContainText('Other town landings cost $85')
-  await expect(rules).toContainText('depot truck stand costs $65')
-  await expect(rules).toContainText('Low passes can upset residents')
-  await expect(rules).not.toContainText(/above homes|complaint|25 m|40 m/)
+  await expect(rules).toContainText('In town, stick to the green just north of Main Street')
+  await expect(rules).toContainText('Don’t land on roads or you’ll be fined.')
+  await expect(rules).toContainText('Open fields and designated landing areas are best.')
+  await expect(rules).not.toContainText(/SUV|pay|immediate|bedtime|25 m|40 m/)
   for (const [width, height] of [[1280, 720], [670, 390], [360, 720]]) {
     await page.setViewportSize({ width, height })
     await advanceFlight(page, 100)
@@ -62,20 +62,21 @@ test('a hard highway landing shows the fine and itemises the repair once under m
   await page.keyboard.press('p')
   await advanceFlight(page, 1500)
   await expect(hud).toHaveAttribute('data-flight', 'landed')
-  await expect(hud).toHaveAttribute('data-cash', '35500')
+  await expect(hud).toHaveAttribute('data-cash', '42000')
   const task = page.locator('.valley-task')
-  await expect(task).toContainText('Road blocked · Fine −$65')
-  await expect(task).toContainText('Hard landing · $20 repair due tonight')
+  await expect(task).toContainText('Road blocked · $65 fine')
+  await expect(task).toContainText('Hard landing · Repairs needed')
   if (process.env.CHOPPER_VALLEY_REVIEW) await page.screenshot({ path: info.outputPath('impact.png') })
   await page.keyboard.press('j')
   await advanceFlight(page, 120)
   const ticks = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).state.day.engineTicks, saveKey)
   const routine = 1200 + Math.round(ticks / 6)
-  await expect(amount('Balance now')).toHaveText('$355.00')
+  await expect(amount('Opening balance')).toHaveText('$420.00')
+  await expect(amount('Road blocked')).toHaveText('−$65.00')
   await expect(amount('Routine service')).toHaveText('$' + (routine / 100).toFixed(2))
   await expect(amount('Hard landing')).toHaveText('$20.00')
   await expect(amount('Maintenance')).toHaveText('−$' + ((routine + 2000) / 100).toFixed(2))
-  await expect(amount('After bills')).toHaveText('$' + ((35500 - 6000 - routine - 2000) / 100).toFixed(2))
+  await expect(amount('Estimated after bills')).toHaveText('$' + ((35500 - 6000 - routine - 2000) / 100).toFixed(2))
   for (const [width, height] of [[1280, 800], [670, 390], [360, 720]]) {
     await page.setViewportSize({ width, height })
     await advanceFlight(page, 100)
@@ -98,7 +99,7 @@ test('sleep pays for separate incidents once and opens a fresh maintenance bill'
   await advanceFlight(page, 300)
   await page.keyboard.press('e')
   await advanceFlight(page, 150)
-  await expect(amount('Balance now')).toHaveText('$420.00')
+  await expect(amount('Opening balance')).toHaveText('$420.00')
   await expect(amount('Routine service')).toHaveText('$18.00')
   await expect(amount('Hard landing × 2')).toHaveText('$40.00')
   await expect(amount('Rotor strike')).toHaveText('$65.00')

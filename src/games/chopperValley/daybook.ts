@@ -27,6 +27,8 @@ export type Booking = {
   agreed?: number
   // Only retained on a live shift when its route, client or gear changed.
   terms?: import('./story/schema.ts').Mission
+  // Saved names also used by the story triggers. "paid" means the job is
+  // complete and "received" is the fare on tonight’s statement.
   paid: boolean
   received?: number
   aboard: boolean
@@ -112,6 +114,7 @@ export const wakeTime = 2.15
 
 export type Assignment = Booking['id'] | Pick<Booking,'id'|'terms'|'offer'|'call'|'agreed'|'priority'|'holiday'|'overnight'>
 
+export const standbyMessage = 'Kit · I’ll call if anything comes up.'
 export const pending = (job: Booking) => !job.paid && !job.closed
 export function tracking(day: Day, index: number) {
   if (index === -1) return !!day.shift?.orders.active || (day.shift?.recovery?.stops ?? 4) < 4
@@ -256,12 +259,16 @@ export function dispatchCalls(day: Day, now: number) {
 export const fuelBill = (day: Day) => Math.round(day.litres * litrePrice)
 export const service = (day: Day) => serviceBase + Math.round((day.engineTicks * servicePerMinute) / 3600)
 export const maintenance = (day: Day) => service(day) + (day.repairs?.total ?? 0)
-export const costsDue = (day: Day) => rent + food + maintenance(day) + (day.shift?.towing ?? 0)
-export const balance = (day: Day) => day.morning.balance + day.earnings - fuelBill(day) - day.record.total
+// No cash changes hands until the day closes. Fuel drawn against the
+// opening balance still counts towards the pump limit on later visits.
+export const balance = (day: Day) => day.shift?.final?.receipt?.cash ?? day.morning.balance
+export const fuelBudget = (day: Day) => Math.max(0, day.morning.balance - fuelBill(day))
+export const costsDue = (day: Day, recover = false) =>
+  rent + food + maintenance(day) + fuelBill(day) + day.record.total + (day.shift?.towing ?? 0) + (recover ? recoveryFee : 0)
 export const bonus = (day: Day) => day.finished !== null && !day.record.total &&
   (!day.shift || (day.jobs.some(j => j.paid) && day.jobs.every(j => j.paid || j.closed === 'unneeded' || j.overnight))) ? cleanDayBonus : 0
 export const takeHome = (day: Day, recover = false) =>
-  balance(day) + bonus(day) - costsDue(day) - (recover ? recoveryFee : 0)
+  day.morning.balance + day.earnings + bonus(day) - costsDue(day, recover)
 
 export function money(cents: number, exact = false) {
   const amount = (Math.abs(cents) / 100).toFixed(exact || cents % 100 ? 2 : 0)
@@ -340,13 +347,12 @@ export function recordDamage(day: Day, now: number, kind: Damage, sameContact = 
     total -= repairCosts[previous]
   }
   counts[kind] = (counts[kind] ?? 0) + 1
-  const cost = money(repairCosts[kind])
   day.repairs = {
     counts,
     total: total + repairCosts[kind],
     lastKind: kind,
     lastContact: now,
-    notice: kind + ' · ' + (continuing ? 'Tonight’s repair is now ' + cost : cost + ' repair due tonight'),
+    notice: kind + ' · Repairs needed',
     until: now + 5,
   }
 }
@@ -354,7 +360,7 @@ export function recordDamage(day: Day, now: number, kind: Damage, sameContact = 
 export function settle(day: Day, job: Booking, cents: number, now: number, title: string) {
   if (!pending(job) || job.offer) return
   cents = quote(job, cents)
-  missionUpdate(day, day.jobs.indexOf(job), now, title + '  ·  +' + money(cents), true)
+  missionUpdate(day, day.jobs.indexOf(job), now, title + ' · Complete', true)
   job.paid = true
   job.received = cents
   day.earnings += cents

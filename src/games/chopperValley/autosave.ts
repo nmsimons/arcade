@@ -27,6 +27,7 @@ import { engine, tankLitres } from './engine.ts'
 import { activeCall, checkBoard, fines, flightRecord, pending, updateRadio, type Booking, type Day, type Morning } from './daybook.ts'
 import { closeBooking, followExtra, inCharge, limited, onHold, practise, retireOrder, startAtMill, startOrder, type Order, type Practice } from './extraWork.ts'
 import { seasonLength, settleSummer, type Settlement } from './season.ts'
+import { summerPlan } from './summerSchedule.ts'
 import { validShift, validSummerPlan } from './summerSave.ts'
 import { helpAction, type HelpAction } from './dispatchHelp.ts'
 
@@ -306,6 +307,30 @@ function rejoin(a: Person, j: Journey) {
 
 function setupOf(m: Mission) {
   return JSON.stringify([m.type, m.client, m.companions, m.helicopter, m.from, m.to, m.side, m.sights, m.parcel, m.injury, m.weather])
+}
+
+// Summer saves contain both the morning offers and the active bookings.
+// Refresh the words only when the same trip is still on the calendar.
+function refreshBriefs(morning: Morning, day?: Day) {
+  const season = morning.season
+  if (!season?.plan) return
+  const saved = season.plan
+  const current = summerPlan(season, morning.number)
+  if (saved.title === current.title && saved.part === current.part) {
+    saved.note = current.note
+    if (day?.shift) day.shift.note = current.note
+  }
+  for (const [i, job] of saved.jobs.entries()) {
+    if (typeof job === 'string' || !job.terms) continue
+    const match = current.jobs.find(row => typeof row !== 'string' && row.id === job.id)
+    if (!match || typeof match === 'string' || !match.terms || match.terms.title !== job.terms.title ||
+        setupOf(match.terms) !== setupOf(job.terms)) continue
+    job.terms.request = match.terms.request
+    if (match.terms.briefs) job.terms.briefs = match.terms.briefs
+    else delete job.terms.briefs
+    // validShift checked that the saved terms are identical, in this order.
+    if (day) day.jobs[i].terms = job.terms
+  }
 }
 
 function resumeBooking(job: Booking) {
@@ -695,11 +720,15 @@ export function workingSession(store?: Store, opening = firstMorning) {
     if (save.morning.memories) save.morning.memories = restoreMemories(save.morning.memories)
     if (survey < hospitalSetback) moveAircraft(save.morning.aircraft, survey)
     if (survey < currentSurvey) movePickup(save.morning.pickup, survey)
-    if (!save.state) return { flight: startDay(save.morning, save.dream) }
+    if (!save.state) {
+      refreshBriefs(save.morning)
+      return { flight: startDay(save.morning, save.dream) }
+    }
     try {
       save.state.day.morning = save.morning
       if (save.state.memories) save.state.memories = restoreMemories(save.state.memories)
       const active = restore(save.state)
+      refreshBriefs(save.morning, active.day)
       if (active.day.shift) {
         delete active.day.shift.fuelLimit
         if (active.hose.place === 'connected') {
@@ -732,6 +761,7 @@ export function workingSession(store?: Store, opening = firstMorning) {
       // Persist recovered parking even while the resumed game is paused.
       return { flight: active, base: survey < currentSurvey && checkpoint(active) ? '' : checkpointData, inputs }
     } catch {
+      refreshBriefs(save.morning)
       return { flight: startDay(save.morning), notice: 'Restored the morning checkpoint' }
     }
   }

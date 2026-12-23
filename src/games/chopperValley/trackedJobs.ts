@@ -96,7 +96,7 @@ function objective(f: WorkingFlight, index: number, slot: Objective['slot'], pad
     const mark = shiftMark(f, true)
     if (!mark) return
     const book = day.shift!.orders
-    const title = book.active === 'rack' ? 'Stack the lumber' : mark.flyover ? 'Aerial photography' : 'Road manifest'
+    const title = book.active === 'rack' ? 'Stack the lumber' : mark.flyover ? 'Aerial photography' : 'SUV deliveries'
     const site = { ...mark, name: mark.flyover ? mark.label : mark.pad }
     const via = crossLake(f, site)
     const rescue = activeCall(day)

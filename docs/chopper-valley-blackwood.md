@@ -97,7 +97,7 @@ Your first look at the board checks you in. A call can arrive then, after an ear
 
 A rescue pauses extra work and protects waiting customers. If you’re already helping someone, finish the handoff safely. Some nights the radio wakes you back in the cabin. Turn on the light with **L** or **D-pad down**. You have time to find the patient, choose a route and get them home. Confirming **Ignore call and restart day** or **Abandon rescue and restart day** replays that morning, including its opening fuel and cash.
 
-Dispatch quotes the job before you accept. An **SUV or helicopter** fare covers a road trip. Flying it can cost more than the customer pays. A customer who books **Helicopter only** pays for a direct flight. Air-only destinations pay more too. You can still drive someone to their aircraft for a remote trip. Extra passengers, parcel handling, injuries, slow passes and flight weather can raise a quote. Taking longer never increases it.
+Dispatch shows the fare before you accept. **SUV or helicopter** means you can drive the whole way. For a remote destination, you can drive passengers to the helicopter. A **Helicopter only** charter starts at the aircraft.
 
 The alert gives the location. Press **D-pad up** or **J** to read the message. Select **Respond to call** to take the job. If you need to finish a landing or see a passenger off, close the board and return to the call when ready.
 
@@ -105,15 +105,15 @@ The alert gives the location. Press **D-pad up** or **J** to read the message. S
 
 When you're tracking a job, a dashed circle shows where to land. Four short bars mark a flyover. On foot, look for a pulsing outline around the door, then around the person, parcel or piece of furniture you need. The outline fades as a person responds and leaves a parcel when you lift it. A thin rectangle shows where the delivery fits. You can choose how to get there without an arrow pointing back to your SUV or helicopter. To resume guidance after cycling through pads, track the job again on the board.
 
-Collect freight from the actual bench, crate or counter. Carry it to the rear doors of the SUV or the helicopter’s rear slider. Deliveries pay when the parcel is resting at its destination. Driving is often convenient. The far side of the reservoir, the lookout and the canyon favour flight.
+Collect freight from the actual bench, crate or counter. Carry it to the rear doors of the SUV or the helicopter’s rear slider. Leave the parcel at the marked spot. The far side of the reservoir, the lookout and the canyon favour flight.
 
 For a passenger, land within 20 m on level ground. Lower collective and tap **RB / R1** or **I** for idle. Step out with **Y / △** or **E**. Invite the guest with **X / □** or **E** wherever you meet them. If you have to fetch a vehicle first, the invitation stays open.
 
 Beside either rear door, press **X / □** or keyboard **X** to open it. Press again to close it. If you open one side before inviting your guest, they’ll head for that door if they can reach it safely. You can also open the indicated door while they’re walking over. Leave the step clear and they’ll board on their own.
 
-For a group, invite any one of them. Open **one** rear door and leave room for them to file in. The first person slides across the bench. At the other end, the person nearest the door steps down first. The group pays one fare when everyone is out.
+For a group, invite any one of them. Open **one** rear door and leave room for them to file in. The first person slides across the bench. At the other end, the person nearest the door steps down first. Wait for everyone to get out before you leave.
 
-You can also take separate bookings on the same trip. Track the next booking, invite the next passenger and drop each at their own stop. Each booking pays on arrival.
+You can also take separate bookings on the same trip. Track the next booking, invite the next passenger and drop each at their own stop.
 
 If you close the door as someone steps through, it waits until they’re clear. Boarding the cockpit with **Y / △** or **E** secures both doors. At the destination, idle, get out and open the passenger’s side to let them out.
 
@@ -130,7 +130,7 @@ Use **X / □** or **E** alongside the rear cabin to help a passenger or move a 
 - Give people room to step clear as you approach. If someone is still under the aircraft, **Person below · Move clear** warns you while the helicopter holds off the ground under power. Move sideways to a clear spot.
 - **Low passes** carry no fine and leave the clean-day bonus intact. Residents can still get grumpy if you linger low over their home for 0.4 seconds. They’re more sensitive at night. Rough turns, jolts and bouncy landings can also upset passengers. They’ll greet you coolly the next day and be back to normal the morning after. Their mood doesn’t affect fares.
 - **Emergency landings** are exempt from fines during a flameout or with a rescue patient riding in the helicopter. Having an open rescue on the board alone gives no exemption. Damage still costs money.
-- Fines come straight out of your balance and appear in the accounts. Finish every job without a fine for **$15 extra at bedtime**. The SUV is free to drive. Shut down the helicopter to save fuel and maintenance while you’re away.
+- Finish the day’s jobs without a fine for a **$15 bonus**.
 
 Above the dam, approach the two marked clearings over water. [Lake shore](/chopper-valley/blackwood?start=lake-shore) serves the north cottages. [South cove](/chopper-valley/blackwood?start=south-cove) is just west of the south jetty. Follow the path inland to the cabin, cottage and dock.
 
@@ -250,15 +250,15 @@ Three bundles earn $72. A straight stack earns another $12. Only the final place
 
 The final fare warms the light. In a summer shift you normally have at least 12 active minutes of daylight and a two-minute break after getting back to Riverside. Dusk takes 90 seconds. If your work is clear you can turn in early or choose **Watch the sunset** at the cabin. The searchlight and truck headlights use **D-pad down** or **L**.
 
-Shut down the turbine, return the hose and press **X / □** or **E** beside the bed for **Kit’s evening report**. **Net today** includes expenses. **After bills** shows the cash before your optional payment. Preview **Cash tomorrow** before settling. **Stay up** leaves the books open. **Flying rules** lists fines and repairs.
+Shut down the turbine, return the hose and press **X / □** or **E** beside the bed for **Kit’s evening report**. Dispatch settles the day’s fares, extra work, fuel, fines and other bills together. **Cash tomorrow** includes any payment you choose to make on the helicopter. If you stay up or a rescue call wakes you, the books stay open.
 
-**Earn your helicopter.** Dispatch starts with an $18,000 stake. Finish at least one regular job to earn up to $75 toward it that day. Side orders pay cash. Keep your cash, choose Kit’s suggested amount or set your own payment. If you get stuck without fuel, open **Dispatch help** on the board for credit, a road manifest or help with an essential flight.
+**Earn your helicopter.** Dispatch starts with an $18,000 stake. Finish at least one regular job to earn up to $75 toward it that day. Keep your cash, choose Kit’s suggested amount or set your own payment. If you get stuck without fuel, open **Dispatch help** on the board for credit, SUV deliveries or help with an essential flight.
 
 Paying off early keeps the rest of the summer on the calendar. Day 90 is the last chance to pay. Check **Pay off** before confirming a shortfall. If you own the helicopter, **Keep flying** opens day 91 without a new purchase debt. Otherwise the report stays available until you choose to start a new summer.
 
 The first morning starts with $420 and 180 L. The pump charges $1.80 per litre. Nightly costs are $42 rent, $18 food and $12 for routine maintenance plus $6 per engine minute.
 
-If you damage the helicopter, the repair price appears on screen. Open the job board with **D-pad up** or **J** to see the breakdown under **Due tonight → Maintenance**. You pay when you sleep. Repairs leave the clean-day bonus intact.
+Open the job board with **D-pad up** or **J** and look under **Maintenance** for Bo’s repair estimate. Repairs leave the clean-day bonus intact.
 
 | Damage | Repair |
 | --- | ---: |

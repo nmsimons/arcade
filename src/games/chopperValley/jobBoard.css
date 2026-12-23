@@ -534,17 +534,6 @@
 .valley-book [data-credit='true'] { color: var(--green); }
 .valley-book [data-debt='true'] { color: #a83e21; }
 
-.valley-subtotal {
-  border-top: 1px solid #ccc6ad;
-  padding-top: 9px;
-  font-weight: 750;
-}
-
-.valley-ledger h4 {
-  margin-top: 8px;
-  color: #64664e;
-}
-
 .valley-ledger .valley-service {
   color: #656950;
   font-size: 13px;
@@ -679,7 +668,6 @@
   .valley-book-buttons button { min-height: 34px; }
   .valley-book h3 { font-size: 16px; }
   .valley-book dl { row-gap: 3px; }
-  .valley-ledger h4 { margin-top: 2px; }
   .valley-book .valley-net { padding: 9px; }
   .valley-order[aria-pressed='true'] .valley-order-task { padding: 6px 8px; }
   .valley-flight-log b + span { font-size: 12px; }

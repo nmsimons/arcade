@@ -1,4 +1,4 @@
-import { bonus, costsDue, fuelBill, recoveryFee, type Assignment, type Day } from './daybook.ts'
+import { bonus, costsDue, fuelBill, type Assignment, type Day } from './daybook.ts'
 
 import { seasonLength, workingDaysAfter } from './summerCalendar.ts'
 export { seasonLength }
@@ -121,12 +121,15 @@ export function statement(day: Day, choice: Settlement = {}) {
   const number = day.morning.number
   const share = worked ? Math.min(s.owing, workShare) : 0
   const earned = day.earnings + bonus(day)
-  const spent = costsDue(day) + fuelBill(day) + day.record.total + (choice.recover ? recoveryFee : 0)
+  const spent = costsDue(day, choice.recover)
   const net = earned - spent
   const available = day.morning.balance + net - s.invoices
   const short = Math.max(0, -available)
   const room = tabLimit - s.tab
-  const pumpCredit = Math.min(room, short, day.shift?.fuelAdvance ?? 0)
+  // Settle authorised fuel against income first. Don't turn a shortfall
+  // on rent or a fine into an automatic loan.
+  const uncoveredFuel = Math.max(0, fuelBill(day) - day.morning.balance - earned)
+  const pumpCredit = Math.min(room, short, uncoveredFuel, day.shift?.fuelAdvance ?? 0)
   const borrowed = choice.advance ? Math.min(room, short) : pumpCredit
   const invoices = short - borrowed
   const automatic = Math.min(s.tab, Math.floor(day.earnings / 4), Math.max(0, net - s.invoices))

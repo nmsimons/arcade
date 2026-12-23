@@ -63,7 +63,7 @@ test('the controller can read the rules, pick the second offer and return to the
   await press(13)
   await expect(page.getByRole('button', { name: 'Flying rules' })).toBeFocused()
   await press(0)
-  await expect(page.getByRole('heading', { name: 'Helicopter maintenance' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Bo’s repair rates' })).toBeVisible()
   await press(1)
   await expect(page.getByRole('button', { name: 'Flying rules' })).toBeFocused()
   expect((await saved(page)).selected).toBe(-1)
@@ -232,7 +232,7 @@ test('a rescue morning starts at the board and accepts the Box Canyon call expli
   expect((await saved(page)).jobs[0].rescue).toMatchObject({ call: 'cliff', id: 'robin' })
 })
 
-test('the daily report reconciles the paid rescue, clean bonus and repair to the next morning', async ({ page }, info) => {
+test('the daily report reconciles the completed rescue, clean bonus and repair to the next morning', async ({ page }, info) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   let fare
   await open(page, 10, s => {

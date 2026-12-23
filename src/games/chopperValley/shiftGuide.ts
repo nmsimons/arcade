@@ -1,7 +1,7 @@
 import { activeCall, balance, offDuty, wakeTime } from './daybook.ts'
 import { currentPhoto, inCharge, orderClock, serviceDue } from './extraWork.ts'
 import { mechanic, serviceHint } from './maintenance.ts'
-import { atControls, controls, inMill, millDoor } from './millStation.ts'
+import { atControls, controls, inMill, millClosed, millDoor } from './millStation.ts'
 import { roadManifest } from './dispatchHelp.ts'
 import { collection } from './consignments.ts'
 import { neighbours, riverside } from './district.ts'
@@ -45,6 +45,7 @@ export function shiftMark(f: WorkingFlight, extra = false): Guide | undefined {
     return { ...stop, label: stop.name, pad: stop.name, radius: 14 }
   }
   if (orders.active && (extra || !inCharge(f))) {
+    if (orders.active === 'rack' && millClosed(f)) return
     if (orders.active === 'rack') return inMill(f)
       ? { ...controls, label: 'Crane controls', pad: 'Mill yard', mapOnly: true }
       : { ...millDoor, label: 'Mill entrance', pad: 'Mill yard', door: riverside.sawmill.lot }
@@ -75,6 +76,7 @@ export function shiftHint(f: WorkingFlight, pad: boolean, extra = false) {
   }
   if (orders.active) {
     if (orders.active === 'rack') {
+      if (millClosed(f)) return 'Cole Timber closed · ' + board + ' to release the order'
       const hint = atControls(f) ? action + (orders.started ? '  Resume crane' : '  Operate crane') :
         inMill(f) ? 'Crane controls · Yellow console' :
           'Mill yard · Cole Timber south door'

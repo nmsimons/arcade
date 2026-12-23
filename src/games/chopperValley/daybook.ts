@@ -281,6 +281,10 @@ export function afterDark(day: Day, now: number) {
   return ease(sunlightLost(day, now)) > lightLevel
 }
 
+export function isNight(f: import('./flight.ts').Flight) {
+  return f.day ? afterDark(f.day, f.time) : f.fullMoon
+}
+
 export function dailyPeriod(day?: Day) {
   if (day && day.dusk !== null) return 'evening'
   return day?.jobs.some(job => job.paid) ? 'afternoon' : 'morning'

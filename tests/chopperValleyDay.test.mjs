@@ -135,6 +135,18 @@ test('the day opens at home with a posted job, no assignment and two physical bo
   assert.equal(session.sleep(), f)
 })
 
+test('the Dispatch counter closes when the last person leaves at night', () => {
+  const f = ready().flight
+  standAt(f, -19.2, 4.4, 0.075)
+  f.day.dusk = f.time
+  f.time += 100
+  assert.equal(atDesk(f), 'board')
+  f.staff = f.staff.filter(a => a.trip?.inside !== riverside.hangar.lot)
+  assert.equal(atDesk(f), undefined)
+  standAt(f, -28.56, 22.52, 0.075)
+  assert.equal(atDesk(f), 'board')
+})
+
 test('the west road clears the Hydro porch, even at the outer front post', () => {
   const f = ready().flight
   for (const [x, y] of lanes[23])

@@ -11,6 +11,7 @@ import { brink, channel, mouth, riverLevel, sink } from './canyon.ts'
 import { upstream } from './lake.ts'
 import type { Lift } from './lumber.ts'
 import { millFor } from './millStation.ts'
+import { delivery, island } from './fillingStation.ts'
 
 // Follow the listener out of the cabin. Rotor pitch and wash still belong
 // to the aircraft, even if the pilot walks all the way to the water.
@@ -149,11 +150,20 @@ export function flightMix(ctx: BaseAudioContext, blades = 4) {
     const p = f.pilot,
       forward = Math.cos(p.yaw),
       side = Math.sin(p.yaw)
+    type Passing = Pick<Flight['traffic'][number], 'x' | 'y' | 'z' | 'c' | 's' | 'speed' | 'braking' | 'kind' | 'dirt'>
+    let road: Passing[] = f.traffic
+    if (p.focus > .5 && !f.region && f.parking.mask) {
+      for (const car of f.parking.moved) {
+        if (Math.abs(car.x - p.x) > 26 || Math.abs(car.y - p.y) > 26) continue
+        const d = f.staff.find(a => a.trip?.driving?.id === car.id)?.trip?.driving
+        if (d?.phase === 'road') road = [...road, { ...car, kind: 'car', braking: d.braking, dirt: !!car.tray }]
+      }
+    }
     for (const sign of [-1, 1]) {
-      let nearest: Flight['traffic'][number] | undefined
+      let nearest: Passing | undefined
       let distance = 26
       if (p.focus > 0.5 && !f.region)
-        for (const car of f.traffic) {
+        for (const car of road) {
           const dx = car.x - p.x,
             dy = car.y - p.y
           if ((dy * forward - dx * side < 0 ? -1 : 1) !== sign) continue
@@ -263,26 +273,26 @@ export function flightMix(ctx: BaseAudioContext, blades = 4) {
     const hose = air(430, .79, wall, .83)
     const tank = air(260, 1.18, wall, 1.65)
     const bubbles = air(550, .92, wall, 5)
-    return (f: Flight, t: number, on: boolean) => {
-      const seconds = f.hose.flowTime
+    return (t: number, seconds: number, fill: number, gain: number) => {
+      const on = gain > 0
       const pressure = Math.min(1, seconds * seconds)
-      const fill = f.engine.fuel / tankLitres
       const ripple = Math.sin(seconds * 8.4) + .65 * Math.sin(seconds * 14.7 + 1.2) + .4 * Math.sin(seconds * 24.2)
       const surge = Math.max(0, Math.sin(seconds * 27 + ripple) + Math.sin(seconds * 18.7) * .65 + .5 * ripple)
       motor.frequency.setTargetAtTime(on ? 69 + 26 * pressure : 52, t, .097)
-      motor.level.setTargetAtTime(on ? .138 : 0, t, on ? .087 : .052)
+      motor.level.setTargetAtTime(gain * .138, t, on ? .087 : .052)
       hose.frequency.setTargetAtTime(310 + 195 * pressure + ripple * 25, t, .043)
-      hose.level.setTargetAtTime(on ? (.013 + .072 * pressure) * (1 + .042 * ripple) : 0, t, on ? .061 : .026)
+      hose.level.setTargetAtTime(gain * (.013 + .072 * pressure) * (1 + .042 * ripple), t, on ? .061 : .026)
       // As the space above the fuel shrinks, its resonance rises. The
       // liquid settles a little after the valve has snapped shut.
       tank.frequency.setTargetAtTime(171 + fill * 177 + 25 * surge, t, .043)
-      tank.level.setTargetAtTime(on ? pressure * (.062 + .016 * surge) : 0, t, on ? .033 : .096)
+      tank.level.setTargetAtTime(gain * pressure * (.062 + .016 * surge), t, on ? .033 : .096)
       bubbles.frequency.setTargetAtTime(417 + 163 * fill + 159 * surge, t, .019)
-      bubbles.level.setTargetAtTime(on ? pressure * .059 * surge ** 2 : 0, t, .022)
+      bubbles.level.setTargetAtTime(gain * pressure * .059 * surge ** 2, t, .022)
     }
   }
   let pump: ReturnType<typeof pumpMix> | undefined
   let pumping = false
+  let forecourtGain = 0
   let ratchet = -1
   let crane: { drive: OscillatorNode; gain: AudioParam; wheels: ReturnType<typeof air> } | undefined
   let lifting: Lift | undefined, switchedOn = false
@@ -382,10 +392,23 @@ export function flightMix(ctx: BaseAudioContext, blades = 4) {
     called=search?.lastCall
     heard=search?.answer
     const flowing = active && f.engine.refuelling
-    if (flowing || pumping) {
+    // The same muted rush carries a few metres from a neighbour's
+    // tank. Keep it separate from the pilot's hose and fuel accounting.
+    const local = active && !f.region && p.focus > .5 && Math.abs(p.x - island.x) < 17 && Math.abs(p.y - island.y) < 16
+      ? f.staff.find(({ trip }) => trip?.fuel && trip.path[trip.next - 1].nozzle === 'fill')
+      : undefined
+    const sale = local?.trip && !local.trip.aside ? delivery(local.trip) : undefined
+    const gain = local && sale && sale.seconds && sale.fraction < 1
+      ? .58 * Math.max(0, 1 - Math.hypot(local.x - p.x, local.y - p.y, local.z - p.z) / 14) ** 2
+      : 0
+    if (flowing || pumping || gain || forecourtGain) {
       pump ??= pumpMix()
-      pump(f, t, flowing)
+      if (!flowing && gain && sale) pump(t, sale.seconds, sale.fraction, gain)
+      else pump(t, f.hose.flowTime, f.engine.fuel / tankLitres, Number(flowing))
+      if (active && live && f === previous && forecourtGain && sale?.fraction === 1)
+        tap(t, 1450, .153 * forecourtGain, .079)
     }
+    forecourtGain = gain
     if (active && live && f === previous) {
       if (!pumping && flowing) knock(t + .024, .028, 155)
       if (pumping && !flowing) {

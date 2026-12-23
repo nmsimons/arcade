@@ -7,6 +7,7 @@ import { zebra } from './townPaving.ts'
 import { pavementHeight } from './roadSurface.ts'
 import type { Activity,DriveId } from './story/stations.ts'
 import type { Driving } from './serviceRoad.ts'
+import type { CustomerCar } from './fillingStation.ts'
 import type { Period } from './story/schema.ts'
 
 // Rehearse each walk through the actual floor plan once. Everyone using a
@@ -23,7 +24,8 @@ export type Point = XY & {
   crossing?: boolean
   climb?: 'ladder' | number
   via?:DriveId
-  cab?:DriveId
+  cab?:DriveId | CustomerCar
+  nozzle?: 'lift' | 'fill' | 'replace'
   wait?: number
   face?: number
   destination?:string
@@ -48,6 +50,8 @@ export type Journey = {
   recovery?: { when:Period; motion:Activity['motion'] }
   climbing?: number
   driving?:Driving
+  fuel?:CustomerCar
+  rerouted?: boolean
   passing?: XY[]
   aside?: XY
   stalled?: number

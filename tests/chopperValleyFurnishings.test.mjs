@@ -2,8 +2,12 @@ import test from 'node:test'
 import { paneGlass } from '../src/games/chopperValley/finishes.ts'
 import assert from 'node:assert/strict'
 import { Mesh } from '../src/games/chopperValley/geometry.ts'
-import { lots } from '../src/games/chopperValley/lakeBuildings.ts'
-import { roomLight, moonBuildings } from '../src/games/chopperValley/moonlight.ts'
+import { circuitFor, lots } from '../src/games/chopperValley/lakeBuildings.ts'
+import { initialFlight } from '../src/games/chopperValley/flight.ts'
+import { startFreeNight } from '../src/games/chopperValley/dailyLife.ts'
+import { lightCapacity, lightScale } from '../src/games/chopperValley/buildings/windowLights.ts'
+import { surfaceOrigin, surfaceWidth, surfaceHeight } from '../src/games/chopperValley/surface.ts'
+import { roomLight, moonBuildings, moonLamps, occupiedFloors } from '../src/games/chopperValley/moonlight.ts'
 import { people, routine } from '../src/games/chopperValley/residents.ts'
 import { neighbours, mainStreet, riverside } from '../src/games/chopperValley/district.ts'
 import { local, localVector, worldPoint } from '../src/games/chopperValley/buildings/axes.ts'
@@ -291,6 +295,9 @@ test('light reaches the kitchen wing and both flats without lighting the shops b
             assert.ok(Math.abs(point.x - x) < w && Math.abs(point.y - y) < d, lot.id)
           }
   }
+  const f = initialFlight()
+  startFreeNight(f)
+  const on = occupiedFloors(f)
   for (const shop of [mainStreet.bakery, mainStreet.hardware]) {
     const { lot } = shop
     const { tileSize } = moonBuildings
@@ -299,9 +306,46 @@ test('light reaches the kitchen wing and both flats without lighting the shops b
     let lit = 0
     for (let k = from * 5; k < to * 5; k += 5) {
       if (!(m.data[k + 4] > paneGlass && m.data[k + 4] < paneGlass + 1)) continue
+      const circuit = m.data[k + 4] * lightScale % lightCapacity
+      assert.equal(circuit, circuitFor(lot) + Number(m.data[k + 2] - lot.z > shop.h / 2))
+      if (!on[circuit]) continue
       assert.ok(m.data[k + 2] - lot.z > shop.h / 2, shop.name)
       lit++
     }
     assert.ok(lit >= 6, shop.name)
   }
+})
+
+test('night free flight follows evening routines and switches each floor as residents leave or arrive', () => {
+  const f = initialFlight()
+  const mill = circuitFor(riverside.sawmill.lot)
+  const leon = f.staff.find(a => a.profile.id === 'leon')
+  const morning = leon.trip
+  const on = occupiedFloors(f)
+  assert.equal(on[mill], 1)
+  startFreeNight(f)
+  assert.ok(f.staff.every(a => a.trip.period === 'evening'))
+  assert.equal(leon.trip.inside, neighbours.cole.lot)
+  assert.equal(leon.trip.motion, 'eat')
+  occupiedFloors(f, on)
+  for (const shop of [riverside.sawmill, riverside.kiln, riverside.powerhouse, mainStreet.produce, mainStreet.bakery, mainStreet.hardware])
+    assert.equal(on[circuitFor(shop.lot)], 0, shop.name)
+  const nate = f.staff.find(a => a.profile.id === 'nate')
+  assert.equal(on[circuitFor(nate.trip.inside)], 1)
+  assert.equal(on[circuitFor(neighbours.pilot.lot)], 1)
+  // A late shift at the mill changes both facades and interiors on the
+  // next frame. The last worker leaving turns the lights out.
+  const evening = leon.trip
+  leon.trip = morning
+  assert.equal(occupiedFloors(f, on)[mill], 1)
+  leon.trip = evening
+  assert.equal(occupiedFloors(f, on)[mill], 0)
+})
+
+test('Dam works has no stray light pool on the gravel', () => {
+  const lamps = moonLamps()
+  const at = (x, y) => lamps[(surfaceHeight / 2 + y) * surfaceWidth + surfaceOrigin + x]
+  for (let y = 46; y <= 60; y++)
+    for (let x = -696; x <= -680; x++) assert.equal(at(x, y), 0)
+  assert.ok(at(8, 4) > 0, 'Riverside floodlight')
 })

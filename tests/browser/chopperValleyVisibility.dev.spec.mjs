@@ -442,6 +442,65 @@ test('awnings on opposite sides of the street fade with their buildings on both 
   }
 })
 
+test('night lighting follows the last worker through the mill windows, doorway, cutaway and Look', async ({ page }) => {
+  await page.route('**/mill-lighting', route =>
+    route.fulfill({ contentType: 'text/html', body: '<canvas width="400" height="250"></canvas>' }))
+  await page.goto('/mill-lighting')
+  const readings = await page.evaluate(async () => {
+    const { createRenderer } = await import('/src/games/chopperValley/renderer.ts')
+    const { initialFlight } = await import('/src/games/chopperValley/flight.ts')
+    const { startFreeNight } = await import('/src/games/chopperValley/dailyLife.ts')
+    const { cottageRooms } = await import('/src/games/chopperValley/lakeBuildings.ts')
+    const { millDoor, operatorSpot } = await import('/src/games/chopperValley/millStation.ts')
+    const { stand } = await import('/src/games/chopperValley/footwork.ts')
+    const { eyeView, framing } = await import('/src/games/chopperValley/view.ts')
+    const gl = document.querySelector('canvas').getContext('webgl2', { alpha: false })
+    const renderer = createRenderer(gl, undefined, true)
+    const f = initialFlight(), p = f.pilot
+    const leon = f.staff.find(a => a.profile.id === 'leon')
+    const work = leon.trip
+    startFreeNight(f)
+    const home = leon.trip
+    f.rooms = cottageRooms()
+    const pixels = new Uint8Array(400 * 250 * 4)
+    // Change only the scheduled occupant. Reuse the same buffers and
+    // view so a cached building leaving its lights on will fail too.
+    function compare(look) {
+      const view = look ? eyeView(f, { rotation: 0, tilt: .16, blend: 1 }, 400, 250)
+        : framing(f, 0, 400, 250, false, false, 0)
+      return [home, work, home].map(trip => {
+        leon.trip = trip
+        renderer.draw(f, { ...view, radius: 48 }, 0, true)
+        gl.readPixels(0, 0, 400, 250, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+        let warm = 0
+        for (let i = 0; i < pixels.length; i += 4)
+          if (pixels[i] > 68 && pixels[i] > pixels[i + 2] + 25) warm++
+        return warm
+      })
+    }
+    Object.assign(p, millDoor, { mode: 'walking', focus: 1, y: millDoor.y + 11, yaw: -Math.PI / 2 })
+    stand(p)
+    f.rooms.resume(f, 0)
+    const street = compare(false)
+    p.y = millDoor.y + .42
+    stand(p)
+    p.vy = -1.6
+    for (let i = 0; i < 65; i++) f.rooms.update(f, 1 / 60)
+    if (!f.rooms.open) throw Error('Mill door did not open')
+    const doorway = compare(true)
+    Object.assign(p, operatorSpot, { z: millDoor.z + .075 })
+    stand(p)
+    f.rooms.resume(f, 0)
+    const cutaway = compare(false), look = compare(true)
+    renderer.dispose()
+    return { street, doorway, cutaway, look }
+  })
+  for (const [view, [empty, working, closed]] of Object.entries(readings)) {
+    expect(working, view).toBeGreaterThan(empty + 500)
+    expect(closed, view).toBeLessThan(empty + 50)
+  }
+})
+
 test('street and follow cameras see the room through open doors on the way in and out', async ({ page }) => {
   await page.route('**/open-entrance', route =>
     route.fulfill({ contentType: 'text/html', body: '<canvas width="480" height="288"></canvas>' }))
@@ -482,7 +541,7 @@ test('street and follow cameras see the room through open doors on the way in an
         // inset or a second closed panel must not obscure those pixels.
         const data = f.rooms.openings.get(lot)?.entrance.mesh.data
         if (data) for (let i = 3; i < data.length; i += 5) {
-          if (data[i + 1] === 8 + indoorLight) data[i] = 0xff00ff
+          if (data[i + 1] >= 8 + indoorLight && data[i + 1] < 8 + indoorLight + 1 / 8) data[i] = 0xff00ff
         }
         const eye = follow ? framing(f, 0, 480, 288, false, false, rotation)
           : eyeView(f, { rotation, tilt: .16, blend: 1 }, 480, 288)

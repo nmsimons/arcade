@@ -711,10 +711,10 @@ test('a pilot at the levers can decline the risk to a customer and practise with
   expect(book.mill.operating).toBe(false)
 })
 
-test('free flight connects the Mill yard helipad to the practice controls on foot', async ({ page }) => {
+async function walkToMill(page, night = false) {
   await installFlightClock(page)
   await installFlightPad(page)
-  await page.goto('/chopper-valley/blackwood?start=mill-yard')
+  await page.goto('/chopper-valley/blackwood?start=mill-yard' + (night ? '&night=full' : ''))
   const hud = page.locator('canvas[data-pilot]')
   await expect(hud).toHaveAttribute('data-pilot', 'seated', { timeout: 15000 })
   await pauseFlight(page)
@@ -742,6 +742,21 @@ test('free flight connects the Mill yard helipad to the practice controls on foo
   await expect(hud).toHaveAttribute('data-room', 'Saw line')
   await expect(hud).toHaveAttribute('data-crane', '')
   await walkTo(operatorSpot.x, operatorSpot.y)
+  return hud
+}
+
+test('night free flight lets the pilot walk into Cole Timber without opening the mill', async ({ page }) => {
+  const hud = await walkToMill(page, true)
+  await expect(page.getByText(/Closed for the night/)).toBeVisible()
+  await tap(page, 2)
+  await advanceFlight(page, 680)
+  await expect(hud).toHaveAttribute('data-room', 'Saw line')
+  await expect(hud).toHaveAttribute('data-crane', '')
+  await expect(page.getByText(/Practise crane|Resume crane|Mill orders/)).toHaveCount(0)
+})
+
+test('free flight connects the Mill yard helipad to the practice controls on foot', async ({ page }) => {
+  const hud = await walkToMill(page)
   await expect(page.getByText(/Practise crane/)).toBeVisible()
   await tap(page, 2)
   await advanceFlight(page, 680)

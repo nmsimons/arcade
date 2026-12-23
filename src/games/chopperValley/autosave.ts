@@ -3,6 +3,7 @@ import type { Controls, Flight } from './flight.ts'
 import { cottageRooms, lots } from './lakeBuildings.ts'
 import { locate, type Journey, type Point } from './errands.ts'
 import { takeWalk, walkBetween } from './dailyLife.ts'
+import { fuelPath } from './fuelStop.ts'
 import { recoverFooting, support } from './traversal.ts'
 import { recoverPickup } from './pickup.ts'
 import { startDay, stepDay, tomorrow, firstMorning, summerMorning, bedtimeBlocker, wakeForCall, type WorkingFlight } from './workingDay.ts'
@@ -68,12 +69,16 @@ function resident(person: Person) {
     along,
     waiting,
     routeSize: trip?.path.length,
-    stops: trip?.period && trip.period!=='morning' ? trip.path.filter((p,i)=>i===0 || p.action).map(stop) : undefined,
+    stops: trip?.fuel ? [stop(trip.path.at(-1)!)] :
+      trip?.period && (trip.period !== 'morning' || trip.rerouted)
+        ? trip.path.filter((p, i) => i === 0 || p.action).map(stop) : undefined,
     trip: trip && {
       period: trip.period,
       recall: trip.recall && stop(trip.recall),
       climbing: trip.climbing,
       driving: trip.driving,
+      fuel: trip.fuel,
+      rerouted: trip.rerouted,
       recovery: trip.recovery,
       company: trip.company,
       deferred: trip.deferred,
@@ -420,7 +425,9 @@ function restore(state: ReturnType<typeof snapshot> & { daisy?: Flight['pepper']
     )
       return a
     Object.assign(a, pose)
-    if (trip?.period && stops) {
+    if (trip?.fuel && stops) {
+      takeWalk(a, fuelPath(place(stops[0]), trip.fuel), trip.period)
+    } else if (trip?.period && stops) {
       takeWalk(a,walkBetween(stops.map(place)),trip.period)
     } else if (trip && booking?.rescue?.admission) {
       const task = order(booking)

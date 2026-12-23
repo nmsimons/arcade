@@ -11,7 +11,7 @@ import { mirrorFragment, waterLight, waterMirror, waterPlane } from './waterMirr
 import { waterShader } from './waterShader'
 import { dirtDetail, groundShader } from './groundShader'
 import { atmosphere, clouds, daylight, sunlight } from './daylight.ts'
-import { finishes, surfaceTools, reflections } from './finishes.ts'
+import { finishes, paneGlass, surfaceTools, reflections } from './finishes.ts'
 import { groundPaint, paintSize } from './groundPaint'
 import { roadShader } from './roadShader'
 import { tileStream } from './tileStream'
@@ -23,11 +23,12 @@ import { terrainHeight, trees } from './valley'
 import { LiveMesh, helicopter, landscape, treeMesh } from './geometry'
 import { goalPainter, type Goal } from './goals'
 import { missionFocus, outlineBounds, outlineFragment } from './goalOutline'
-import { lakeBuildings } from './lakeBuildings'
+import { circuitFor, lakeBuildings } from './lakeBuildings'
 import { windowView, windowFragment } from './buildings/windowView.ts'
+import { lightCapacity, lightScale, upstairsAt } from './buildings/windowLights.ts'
 import { roomFragment } from './buildings/roomDetails.ts'
 import { roomBackdrop } from './buildings/rooms'
-import { bedsideLamp, moonBuildings, moonLamps, moonSky, moonShade, roomLight } from './moonlight'
+import { bedsideLamp, moonBuildings, moonLamps, moonSky, moonShade, occupiedFloors, roomLight } from './moonlight'
 import { lightLevel, sunlightLost } from './daybook'
 import { movingLights, headlights, lightUniforms } from './lights'
 import type { Flight } from './flight'
@@ -176,6 +177,9 @@ uniform bool depth;
 uniform float clock,wind;
 uniform vec3 craft;
 uniform float downwash;
+#ifdef FULL_MOON
+uniform int switches[${lightCapacity}];
+#endif
 out vec3 vapor;
 // Sample shadows on the covered part of the pixel. Its centre can lie
 // outside a steep triangle and project onto the next wall under MSAA.
@@ -215,6 +219,12 @@ void main(){
   }
   #endif
   vapor=vec3(float((int(kind)>>4)&1)*2.-1.,float((int(kind)>>5)&1)*2.-1.,fract(kind));
+  #ifdef FULL_MOON
+  if((finish==8 || finish==${paneGlass}) && vapor.z>0.){
+    int tag=int(vapor.z*${lightScale}.);
+    vapor.z=switches[tag%${lightCapacity}]==1?float(tag/${lightCapacity})/8.:0.;
+  }
+  #endif
   if(kind==40. || kind==41.)vapor.z=-1.;
   if(material==8 || material==4 || material==6)vapor.x=floor(kind/64.);
   if(tree)vapor.z=position.z;
@@ -349,6 +359,7 @@ uniform sampler2D grain,surface,brushes;
 #ifdef FULL_MOON
 uniform sampler2D lamps;
 uniform vec4 litRoom;
+uniform vec3 roomLights;
 uniform vec4 alarmLamp;
 #endif
 ${lightUniforms}
@@ -652,6 +663,7 @@ export function createRenderer(gl: WebGL2RenderingContext, region?: Region, ligh
       lightCenter: u('lightCenter'),
       sunSlope: u('sunSlope'),
       dusk: u('dusk'),
+      roomLights: u('roomLights'),
       projection: u('projection'),
       lens: u('lens'),
       depthScale: u('depthScale'),
@@ -761,6 +773,9 @@ void main(){
   gl.uniform1i(gl.getUniformLocation(valley.program, 'surface'), 2)
   gl.uniform1i(gl.getUniformLocation(valley.program, 'brushes'), 3)
   const lamps = night ? gl.createTexture() : null
+  const switches = night ? gl.getUniformLocation(valley.program, 'switches[0]') : null
+  const occupied = new Int32Array(lightCapacity)
+  const roomLights = new Float32Array(3)
   const litRoom = night ? gl.getUniformLocation(valley.program, 'litRoom') : null
   const alarmLamp = night ? gl.getUniformLocation(valley.program, 'alarmLamp') : null
   const lightRig = movingLights()
@@ -1251,6 +1266,15 @@ void main(){
       const interior = v.firstPerson || v.mill || !f.rooms?.showing ? 1 : f.rooms.interior
       const crossing = interior < 1
       const room = f.rooms?.showing
+      if (night) {
+        occupiedFloors(f, occupied)
+        if (room) {
+          const circuit = circuitFor(room.lot)
+          roomLights[0] = occupied[circuit]
+          roomLights[1] = occupied[circuit + 1]
+          roomLights[2] = upstairsAt(room.lot)
+        }
+      }
       const inspecting = v.firstPerson ? room?.inspect?.() : undefined
       const cut = inspecting && room ? { ...room, mesh: inspecting.mesh, landing: undefined } : room
       const enclosed = room && !inspecting ? (f.rooms?.enclosed ?? 0) : 0
@@ -1438,7 +1462,11 @@ void main(){
           reflection.apply(roomOnly ? undefined : plane)
           gl.uniform3fv(atlas, grids)
           gl.uniform1i(closeSampler, actorMap ? 4 : 1)
-          if (litRoom) gl.uniform4fv(litRoom, roomLight(street ? undefined : f.rooms?.showing?.lot))
+          if (litRoom) {
+            gl.uniform4fv(litRoom, roomLight(street ? undefined : room?.lot))
+            gl.uniform1iv(switches, occupied)
+            gl.uniform3fv(pass.roomLights, roomLights)
+          }
           if (alarmLamp) gl.uniform4fv(alarmLamp, bedsideLamp(f))
           const beams = roomOnly ? 0 : lightRig.update(f, v, dusk)
           gl.uniform1i(lightCount,beams)
@@ -1491,6 +1519,7 @@ void main(){
             project(rooms)
             gl.uniform4fv(sources, inspecting.lights)
             gl.uniform1f(rooms.dusk, dusk)
+            gl.uniform3fv(rooms.roomLights, roomLights)
             gl.uniform4fv(bedside, bedsideLamp(f))
             gl.drawArrays(gl.TRIANGLES, t.first ?? 0, t.count)
             gl.useProgram(pass.program)

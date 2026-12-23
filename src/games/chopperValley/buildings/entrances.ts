@@ -11,7 +11,8 @@ import { paneGlass, swingingGlass } from '../finishes.ts'
 import { indoorLight } from './windowLights.ts'
 
 export type Entrance = { from: number; to: number; pivot: Point; turn: number }
-export type Facade = (mesh: Mesh, lot: Lot) => void
+// A night facade also supplies the ground-floor lighting for its open doors.
+export type Facade = (mesh: Mesh, lot: Lot) => number | void
 
 // Each panel owns the vertices of its paint, glass, mouldings and handle.
 // Store their offsets from the actual hinge so the first moving frame
@@ -82,7 +83,7 @@ function emit(m: Mesh, poly: Polygon, paint: number, material: number) {
 // at the surveyed thresholds and put the furnished ground floor behind them.
 export function enterable(lot: Lot, floor: Floor, facade: Facade) {
   const source = new Mesh()
-  facade(source, lot)
+  const lighting = facade(source, lot) ?? indoorLight
   const leaves = []
   const heads = new Map<Portal, number>()
   const skip = new Map<number, number>()
@@ -139,15 +140,16 @@ export function enterable(lot: Lot, floor: Floor, facade: Facade) {
     }
     const room = interiorMesh(floor, false, { heads })
     for (const leaf of partitions(floor)) drawPanel(room, leaf, false)
+    const lining = 8 + lighting
     const v = room.data
     const inside = (k: number): Point => [v[k], v[k + 1], v[k + 2] + sill]
     for (let i = 0; i < v.length; i += 15) {
       const tri = [inside(i), inside(i + 5), inside(i + 10)]
-      for (const box of rooms) emit(mesh, clip(tri, box), v[i + 3], 8 + indoorLight)
+      for (const box of rooms) emit(mesh, clip(tri, box), v[i + 3], lining)
     }
     // Looking in from a low doorstep can expose the back of the roof
     // above the plaster. Close the ceiling of each occupied slab.
-    mesh.material = 8 + indoorLight
+    mesh.material = lining
     for (const {lo,hi} of rooms) {
       mesh.sheet(lo[0],lo[1],hi[2]-.008,hi[0]-lo[0],hi[1]-lo[1],0xbfb49c)
     }

@@ -6,6 +6,8 @@ import { appleBin, varieties } from './apples.ts'
 import { at } from './buildings/axes.ts'
 import { rollerDoor } from './buildings/shutter.ts'
 import { lamps } from './townPaving.ts'
+import { island } from './fillingStation.ts'
+import { fillingStation } from './fillingStationModel.ts'
 import { deliveries } from './access.ts'
 import { porchPlan } from './buildings/fixtures.ts'
 import { buildings } from './buildings/inventory.ts'
@@ -321,6 +323,7 @@ function cabinSteps(cell: Cell) {
 
 export function township(cell: Cell, includeBuildings = true) {
   cabinSteps(cell)
+  fillingStation(cell(island.x, island.y))
   const m = cell(341, 121)
   m.material = 3
   // Delivery pallets, stacked timber and returns by the rear doors.

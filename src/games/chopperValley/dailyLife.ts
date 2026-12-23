@@ -8,8 +8,10 @@ import { stand } from './footwork.ts'
 import { story } from './story/book.ts'
 import { beforePickup, onWard } from './story/itinerary.ts'
 import { activitiesFor, beforeHandOff } from './summerLife.ts'
+import { draw } from './summerCalendar.ts'
 import type { Booking } from './daybook.ts'
 import { cabStops } from './serviceRoad.ts'
+import { fuelPath } from './fuelStop.ts'
 import { stanley } from './stanley.ts'
 import { stations } from './destinations.ts'
 import type { Activity } from './story/stations.ts'
@@ -41,7 +43,7 @@ function mark(previous: Point, step: Activity, call?: string) {
 // Replacing an itinerary changes where the feet are headed. Only waking
 // up places the person at the first mark. A later trip starts on the
 // precise patch they were standing on, including after a disembarkation.
-export function takeWalk(a: Person, path: Point[], period: PeriodOfWork, spawn = false) {
+export function takeWalk(a: Person, path: Point[], period: Journey['period'], spawn = false) {
   const j = begin(path)
   j.period = period
   if (period === 'pickup') j.beforeRide = path.some((p, i) => i < path.length - 1 && !!p.action && !p.interrupt)
@@ -115,13 +117,46 @@ export function walkBetween(stops: Point[]) {
 // A moved truck or blocked road can change the rest of an errand.
 // Rejoin on foot from the actual driver's door, keeping the later stops.
 export function finishOnFoot(a: Person, j: Journey) {
-  const stops = j.path.slice(j.next + 1).filter((p) => p.action)
+  const stops = j.fuel ? [j.path.at(-1)!] : j.path.slice(j.next + 1).filter((p) => p.action)
   if (!stops.length) return
   stops[0] = { ...stops[0], via: undefined }
   walk(a, j.period!, stops)
+  // A new walk from a stopped vehicle cannot be recovered by replaying
+  // the original morning itinerary on load.
+  a.trip!.rerouted = true
   a.trip!.passing = j.passing
   a.trip!.wait = 0.6
   stand(a)
+}
+
+// Use the quiet end of a shop shift. Leave authored meetings alone,
+// even if a customer hasn't made it across town yet. Stagger the two
+// visits and let the first driver get back before sending the next.
+export function fuelErrand(f: Flight, a: Person, j: Journey) {
+  const id = a.profile.car
+  if ((id !== 'market' && id !== 'tools') || j.fuel || !j.inside || j.inside !== a.profile.work.lot ||
+      j.next !== j.path.length || j.elapsed < 9 || a.injury || a.attention || a.speed ||
+      (j.period && j.period !== 'morning' && j.period !== 'afternoon') || f.day?.dusk != null) return
+  const morning = f.day?.morning, season = morning?.season
+  const number = morning?.number ?? 1
+  const gasFirst = number === 1 || !season || draw(season.seed, number, 61, 2) === 0
+  const first = gasFirst === (id === 'market')
+  let due = first ? 77 : 204
+  if (season) {
+    // Some days there's only one customer. A reload keeps the same
+    // customer and time, regardless of which errands the pilot took.
+    if (!first && draw(season.seed, number, 64, 2)) return
+    due = first ? 70 + draw(season.seed, number, 62, 118) : 275 + draw(season.seed, number, 63, 292)
+  }
+  if (f.time < due) return
+  const car = f.parking.cars.find(c => c.id === id)
+  if (!car || (f.parking.mask & (1 << car.index)) ||
+      f.staff.some(p => p.trip?.fuel && p.trip.next < p.trip.path.length)) return
+  if (f.day && j.period && activitiesFor(f.day, a.profile.id, j.period, true)) return
+  const work = j.path.at(-1)!
+  if (work.chair || work.meet || work.after || expectedAtCounter(f, a, j)) return
+  takeWalk(a, fuelPath(work, id), j.period)
+  a.trip!.fuel = id
 }
 
 function stopsFor(steps: Activity[], start: Point, call?: string) {
@@ -143,6 +178,17 @@ export function stageWork(f: Flight & { day: Shift }, a: Person, part: Period) {
       }
     walk(a, part, stops, true)
   } else j.period = part
+}
+
+// Free flight has no dated bookings. Use the residents' regular evening
+// stops, including their chairs, without starting a working day.
+export function startFreeNight(f: Flight) {
+  f.fullMoon = true
+  f.wildlife.flocks.length = 0
+  for (const a of f.staff) {
+    const steps = story.cast[a.profile.id]?.routine?.evening
+    if (steps?.length) walk(a, 'evening', stopsFor(steps, a.trip!.path[0]), true)
+  }
 }
 
 export function startPeople(f: Flight & { day: Shift }) {
@@ -389,6 +435,7 @@ export function bedsideActivity(f: Flight, a: Person, part: Period) {
 export function continueDay(f: Flight, a: Person, part: Period) {
   const j = a.trip!,
     day = f.day!
+  if (j.fuel && j.next < j.path.length) return
   if (j.motion === 'cot') {
     if (part !== 'evening' || j.elapsed < 28 || j.recovery?.when === part) return
     const doctor = f.staff.find((b) => b.profile.id === 'sal')?.trip

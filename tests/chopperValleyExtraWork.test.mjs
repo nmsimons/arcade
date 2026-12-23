@@ -6,7 +6,7 @@ import { floorPlan } from '../src/games/chopperValley/buildings/interiors.ts'
 import { walkAt } from '../src/games/chopperValley/buildings/walking.ts'
 import { local } from '../src/games/chopperValley/buildings/axes.ts'
 import { riverside } from '../src/games/chopperValley/district.ts'
-import { cameraTarget, orderBlock, orderPrice, stepOrder, startOrder, availableSeconds, riskWarning, patience, closing, straightStackBonus } from '../src/games/chopperValley/extraWork.ts'
+import { cameraTarget, millDesk, orderBlock, orderPrice, stepOrder, startOrder, availableSeconds, riskWarning, patience, closing, straightStackBonus } from '../src/games/chopperValley/extraWork.ts'
 import { shiftMark } from '../src/games/chopperValley/shiftGuide.ts'
 import { jobGoal } from '../src/games/chopperValley/jobs.ts'
 import { dt, initialFlight, neutral, step } from '../src/games/chopperValley/flight.ts'
@@ -692,7 +692,7 @@ test('when an emergency interrupts a lift, the operator is free to leave and no 
   assert.equal(book.ticks, before)
 })
 
-test('night practice leaves Leon at dinner and runs off the clock', () => {
+test('a night visit leaves Leon at dinner with the crane and both booking routes closed', () => {
   const { f, s } = day(1)
   enter(f)
   const leon = f.staff.find(a => a.profile.id === 'leon')
@@ -703,12 +703,41 @@ test('night practice leaves Leon at dinner and runs off the clock', () => {
     updateStaff(f, dt)
   }
   assert.equal(leon.trip.motion, 'eat')
-  assert.ok(s.board({ crane: 'practice', acceptRisk: false }))
-  s.tick(neutral(), 0)
-  assert.ok(f.day.shift.orders.mill.operating)
+  assert.ok(inMill(f))
+  assert.equal(millDesk(f), undefined)
+  assert.ok(!s.board({ crane: 'practice', acceptRisk: false }))
+  assert.ok(!s.board({ crane: 'paid', acceptRisk: true }))
+  assert.ok(!s.board({ practice: 'rack' }))
+  assert.ok(!s.board({ order: 'rack', acceptRisk: true }))
+  s.tick({ ...neutral(), interact: true }, 0)
+  assert.equal(f.day.shift.orders.mill, undefined)
   assert.equal(f.day.shift.orders.ticks, 0)
+  assert.ok(s.board({ practice: 'tents' }))
   assert.equal(leon.trip.period, 'evening')
   assert.equal(leon.trip.motion, 'eat')
+})
+
+test('the last paid rack can finish before night duty and an old night practice save releases the crane', () => {
+  const { f, s } = day(3)
+  enter(f)
+  assert.ok(s.board({ crane: 'paid', acceptRisk: true }))
+  f.time = 750
+  f.day.shift.late = true
+  s.tick(neutral(), 0)
+  assert.equal(f.day.dusk, null)
+  assert.ok(f.day.shift.orders.mill.operating)
+  assert.ok(s.board('release'))
+  s.tick(neutral(), 0)
+  assert.ok(f.day.dusk !== null)
+
+  const practice = day(1)
+  enter(practice.f)
+  assert.ok(practice.s.board({ crane: 'practice', acceptRisk: false }))
+  practice.f.day.dusk = practice.f.time
+  practice.f.time += 100
+  practice.s.tick(neutral(), 0)
+  assert.equal(practice.f.day.shift.orders.active, undefined)
+  assert.equal(practice.f.day.shift.orders.mill, undefined)
 })
 
 test('off the clock, a retake can improve a photo but never sell it twice or compete with a paid order', () => {

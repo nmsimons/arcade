@@ -9,6 +9,7 @@ export { bays }
 import { practiceDecks, rigging, crossing, span } from './gym.ts'
 import { riverbed } from './riverbed.ts'
 import { fuelTank, fuelDeck, fuelSolids } from './hose.ts'
+import { forecourtSolids, paving, pumpRoof } from './fillingStation.ts'
 import { pavementHeight } from './roadSurface.ts'
 import { bridge, eastReturn, lanes, throughRoads, turnouts, westReturn } from './roadSurvey.ts'
 export { bridge, lanes, throughRoads, turnouts, roadStart, roadEnd, track } from './roadSurvey.ts'
@@ -92,7 +93,7 @@ export const produceStand = {
   spacing: 0.77,
 }
 const rowWidth = produceStand.width + (produceStand.count - 1) * produceStand.spacing
-const awnings = blocks.filter((b) => b.use !== 'station' && b.use !== 'depot').map(canopyPlan)
+const awnings = [...blocks.filter((b) => b.use !== 'station' && b.use !== 'depot').map(canopyPlan), pumpRoof]
 // A glove lands on the glass or the door pull. Braking has to
 // allow room for the shoulders on either side of the same point.
 export function displayDepth(x: number, y: number, width = 0) {
@@ -458,6 +459,7 @@ export function pierAt(x: number, y: number, margin = 0) {
 }
 
 const obstacles = [
+  ...forecourtSolids,
   ...[jettyDeck, fishingPier, ...lakeDocks].flatMap(({ sides, rows, radius, cap }) =>
     sides.flatMap((x) =>
       rows.map((y) => ({ x, y, w: radius, d: radius, h: cap, pillar: true, walkOnly: true })),
@@ -684,7 +686,7 @@ export function passage(x: number, y: number, z: number, yaw: number, training =
   }
   if (inTown(x, y)) {
     const b = coverAt(x, y)
-    if (b) {
+    if (b && b !== pumpRoof) {
       const gap = Math.abs(y - b.front) - displayDepth(x, b.front, 0.18) - 0.099
       if (gap < 1.03) wall = { x: -b.direction * Math.sin(yaw), y: -b.direction * Math.cos(yaw), gap }
     }
@@ -722,6 +724,8 @@ export function obstruction(x: number, y: number, margin = 0, parking?: Parking 
       // The low mooring caps constrain individual limbs. The jetty
       // deck already supplies the aircraft's broad contact surface.
       if ('walkOnly' in b && b.walkOnly) continue
+      // The aircraft sweeps the roof. A car fits underneath it.
+      if (parking === null && 'driveThrough' in b) continue
       if (b.bay && (parking === null || (parking && parking.mask & (1 << b.bay.index)))) continue
       if (Math.abs(x - b.x) < b.w + margin && Math.abs(y - b.y) < b.d + margin) h = Math.max(h, b.h)
     }
@@ -1150,7 +1154,8 @@ function inYard(x:number,y:number) {
   for(const k of kitchens) if(Math.abs(k.x-x)<k.w+2 && Math.abs(k.y-y)<k.d+2) return true
   return false
 }
-export const trees = forest().filter(t=>!inYard(t.x,t.y))
+export const trees = forest().filter(t=>!inYard(t.x,t.y) &&
+  !(t.x > paving.x - paving.w && t.x < 414 && Math.abs(t.y - paving.y) < paving.d + 1.3))
 const groves = new Map<number, typeof trees>()
 const key = (x: number, y: number) => Math.floor(x / 24) * 512 + Math.floor(y / 24)
 for (const tree of trees) {

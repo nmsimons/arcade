@@ -1,3 +1,4 @@
+import { isNight } from './daybook.ts'
 import { riverside } from './district.ts'
 import type { Controls, Flight } from './flight.ts'
 import type { Journey } from './errands.ts'
@@ -9,6 +10,8 @@ export const controls = { x: mill.x + craneDesk.x, y: mill.y + craneDesk.y, z: m
 export const operatorSpot = { x: mill.x + operator.x, y: mill.y + operator.y, yaw: -Math.PI / 2 }
 export const millFor = (f: Flight) => f.day?.shift?.orders.mill ?? f.practiceMill
 export const signalling = (j?: Journey) => j?.period === 'mill' && j.inside === mill.lot && j.next === j.path.length
+
+export const millClosed = isNight
 
 export function inMill(f: Flight) {
   const p = f.pilot
@@ -22,7 +25,7 @@ export function atControls(f: Flight) {
   return p.mode === 'walking' && p.travel.mode === 'ground' && !f.carry && !f.conversation &&
     f.kit.place !== 'hands' && !f.kit.transfer && !f.hose.transfer && f.hose.place !== 'hands' &&
     Math.abs(p.x - operatorSpot.x) <= 1.04 && p.y >= controls.y + .53 &&
-    p.y <= operatorSpot.y + .94 && inMill(f)
+    p.y <= operatorSpot.y + .94 && inMill(f) && !millClosed(f)
 }
 
 export function operate(f: Flight, lift: Mill, input: Controls, dt: number) {

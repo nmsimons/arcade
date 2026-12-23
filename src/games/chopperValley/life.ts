@@ -1,16 +1,18 @@
 import { signalLamps } from './freightYard.ts'
+import { island } from './fillingStation.ts'
+import { pumpHoses } from './fillingStationModel.ts'
 import { lenses, travelling } from './lights.ts'
 import { signalY, tunnel } from './blackwood.ts'
 import { roadFrame } from './roadFrame.ts'
 import { inFrame, localScale } from './visibility.ts'
 import { cargoOpening } from './supplies.ts'
 import { cabDoor, cabVisit } from './pickup.ts'
-import { cabClock } from './serviceRoad.ts'
+import { cabClock, carVisit } from './serviceRoad.ts'
 import { expedition } from './suv.ts'
 import { pickupCab, drawDriver, drawTruckGuest } from './truckCab.ts'
 import { dogOnSeat } from './dogs.ts'
 import { riding } from './dogRide.ts'
-import { trafficWait, visit } from './boarding.ts'
+import { trafficWait, visit, type Visit } from './boarding.ts'
 import { drawDoors, drawVisit, fitDoors, mobileDoors, seatedDriver, takeGlass } from './doors.ts'
 import { form } from './forms.ts'
 import type { LiveMesh, Mesh } from './geometry.ts'
@@ -23,12 +25,12 @@ import { bays } from './motorPool.ts'
 export function fleetModels(MeshType: new () => Mesh) {
   // Keep the uncut road body for cruising and separate the doors
   // once for boarding. A driver uses one seat in both versions.
-  const road = (length: number, color: number, cargo?: 'logs' | 'freight') => {
+  const road = (length: number, color: number, cargo?: 'logs' | 'freight', id?: typeof bays[number]['id']) => {
     const bake = (
       body: Mesh,
       gear: ReturnType<typeof runningGear>,
     ): ReturnType<typeof vehicle> | 'timber' | 'freight' => {
-      if (!cargo) return vehicle(body, length, color, gear)
+      if (!cargo) return vehicle(body, length, color, gear, id)
       timber(body, gear, cargo === 'freight')
       return cargo === 'freight' ? 'freight' : 'timber'
     }
@@ -45,9 +47,9 @@ export function fleetModels(MeshType: new () => Mesh) {
       : access.leaves.findIndex((leaf) => leaf.face === 'left' && leaf.end > 0 && leaf.motion === 'hinge')
     return {
       ...access, door, gear, distant, color,
-      driver(id: number) {
+      driver(id: number, resident?: Flight['staff'][number]) {
         let actor = seats.get(id)
-        if (!actor) seats.set(id, actor = seatedDriver(MeshType, gear.seat!, id))
+        if (!actor) seats.set(id, actor = seatedDriver(MeshType, gear.seat!, id, resident))
         return actor
       },
     }
@@ -88,8 +90,10 @@ export function fleetModels(MeshType: new () => Mesh) {
     // No need to clip every triangle in a closed vehicle or keep two
     // copies of all the moving parts until someone actually uses it.
     let hinged: ReturnType<typeof fitDoors> | undefined
+    let mobile: ReturnType<typeof road> | undefined
     return {
       x, y, c, floor, paint: color, small, full,
+      get mobile() { return mobile ??= road(length, color, undefined, bay.id) },
       get model() {
         if (!hinged) {
           const body = new MeshType()
@@ -219,6 +223,24 @@ function flock(
 // Change the shell only once a car is about three art pixels wide.
 const vehicleDetail = 1.6
 
+function roadBody(m: LiveMesh, f: Flight, model: ReturnType<typeof fleetModels>['car'], person: Visit | undefined,
+    id: number, bus = false, resident?: Flight['staff'][number]) {
+  const index = model.door
+  const far = m.pixelsPerMetre < vehicleDetail && !person?.open
+  // The coach keeps its own driver while a passenger uses the door.
+  if (!far && (bus || !person?.progress)) m.stamp(model.driver(bus ? id + 16 : id, resident))
+  if (person?.open && person.progress && !person.gait)
+    drawVisit(m, f, model, index, person, id, 0, bus ? undefined : model.gear.seat, resident)
+  if (far) m.stamp(model.distant)
+  else if (!person?.open) m.stamp(model.closed)
+  else {
+    m.stamp(model.body)
+    drawDoors(m, model, person.open, index)
+    m.stamp(model.glazing.body)
+    drawDoors(m, model.glazing, person.open, index)
+  }
+}
+
 export function movement(m: LiveMesh, f: Flight, v: View, models: ReturnType<typeof fleetModels>, night = false) {
   const density = m.pixelsPerMetre
   const d = f.truck
@@ -282,7 +304,14 @@ export function movement(m: LiveMesh, f: Flight, v: View, models: ReturnType<typ
     m.pixelsPerMetre = density * localScale(v, car?.x ?? x, car?.y ?? y, car?.z ?? 0)
     if (paint !== undefined) distantPaint(m, paint)
     const driver = car && f.staff.find(a => a.trip?.driving?.id === car.id)
-    if (car && driver) {
+    if (car && driver && !car.tray) {
+      const d = driver.trip!.driving!, model = models.parked[i].mobile
+      drawGear(m, model.gear, {
+        ...car, ...d, lift: 0, frontLeft: d.distance + .76 * d.turn, frontRight: d.distance - .76 * d.turn,
+      }, m.pixelsPerMetre, f.time)
+      roadBody(m, f, model, carVisit(d), driver.index, false, driver)
+      if ((night || f.day?.dusk != null) && d.phase === 'road') lenses(m, car, d.braking)
+    } else if (car && driver) {
       const d = driver.trip!.driving!, cab = models.hydro()
       const time = cabClock(d), entering = d.phase === 'enter'
       const visit = d.phase === 'road' ? undefined : { time, entering, open: cabDoor(time, -1, entering) }
@@ -311,6 +340,10 @@ export function movement(m: LiveMesh, f: Flight, v: View, models: ReturnType<typ
     m.part(start, bays[i], m.length, site)
   }
   if (!f.region && inFrame(v, tunnel.x, signalY, 3, 7)) signalLamps(m, f)
+  if (!f.region && inFrame(v, island.x, island.y, 1, 6)) {
+    m.pixelsPerMetre = density * localScale(v, island.x, island.y, 1)
+    if (m.pixelsPerMetre > 2) pumpHoses(m, f)
+  }
   for (let i = 0; i < f.traffic.length; i++) {
     const car = f.traffic[i]
     const { x, y, z, kind } = car
@@ -330,21 +363,8 @@ export function movement(m: LiveMesh, f: Flight, v: View, models: ReturnType<typ
     distantPaint(m, model.color)
     drawGear(m, model.gear, car, m.pixelsPerMetre, f.time)
     const person = visit(car.waiting - trafficWait)
-    const index = model.door
-    const far = m.pixelsPerMetre < vehicleDetail && !person?.open
     const bus = kind === 'bus'
-    if (!far && (bus || !person?.progress)) m.stamp(model.driver((bus ? 48 : 32) + i))
-    const transferring = person?.open && person.progress && !person.gait
-    if (transferring)
-      drawVisit(m, f, model, index, person, 32 + i, 0, bus ? undefined : model.gear.seat)
-    if (far) m.stamp(model.distant)
-    else if (!person?.open) m.stamp(model.closed)
-    else {
-      m.stamp(model.body)
-      drawDoors(m, model, person.open, index)
-      m.stamp(model.glazing.body)
-      drawDoors(m, model.glazing, person.open, index)
-    }
+    roadBody(m, f, model, person, 32 + i, bus)
     if (travelling(car)) lenses(m, car)
     if (kind === 'ambulance') {
       const flash = Math.sin(f.time * 13) > 0
@@ -352,7 +372,7 @@ export function movement(m: LiveMesh, f: Flight, v: View, models: ReturnType<typ
       m.box(1.252, .276, 2.603, .296, .408, .041, flash ? 0xba3317 : 0xffebd2)
     }
     m.part(start, car, m.length, car)
-    if (person?.gait) drawVisit(m, f, model, index, person, 32 + i)
+    if (person?.gait) drawVisit(m, f, model, model.door, person, 32 + i)
   }
   m.pixelsPerMetre = density
   drawCattle(m, f, v, models.cows)

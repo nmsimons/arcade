@@ -13,7 +13,7 @@ import { order, passengerNames } from './jobs'
 import { fuelCredit, helpBlock, roadManifest, type HelpAction } from './dispatchHelp'
 import { availableSeconds, canPractise, currentPhoto, inCharge, limited, orderBlock, orderClock, orderPrice, orderQuote, rackNumber, riskWarning, straightStackBonus, type Order } from './extraWork'
 import { chapter, operatingReserve, purchasePrice, seasonLength, statement, tabLimit, workShare, type Settlement } from './season'
-import { atControls } from './millStation'
+import { atControls, millClosed } from './millStation'
 import { nextBreak, roster } from './summerCalendar'
 import type { BoardAction } from './autosave'
 import type { WorkingFlight } from './workingDay'
@@ -178,7 +178,7 @@ export function MillOrders({ flight, warning, send, close }: {
       <div className="valley-menu-list">
         {!block && <button data-slot="button" className="valley-play" data-initial-focus={!review || undefined}
           onClick={start}><Package />Start rack<span>{money(orderPrice.rack)}</span></button>}
-        {!review && canPractise(flight) && <button data-slot="button" data-initial-focus={!!block || undefined}
+        {!review && !millClosed(flight) && canPractise(flight) && <button data-slot="button" data-initial-focus={!!block || undefined}
           onClick={() => send({ crane: 'practice', acceptRisk: false })}><Clock3 />Crane practice<span>Off the clock</span></button>}
         <button data-slot="cancel" data-initial-focus={review || undefined} onClick={back}><ChevronLeft />
           {review ? 'Go back' : 'Step away'}</button>
@@ -200,6 +200,7 @@ export function ExtraOrders({ flight, send, showPrint, learning, showPractice, r
   const brief = briefs[camera.brief]
   const pair = orderQuote(orders, 'photos')
   const call = activeCall(day)
+  const craneClosed = millClosed(flight)
   const practice = orders.practice
   const rack = rackNumber(orders)
   const racks = orders.receipts.filter(r => r.order === 'rack')
@@ -215,7 +216,8 @@ export function ExtraOrders({ flight, send, showPrint, learning, showPractice, r
   }
   return <div className="summer-extras">
     <div className="summer-intro"><Clock3 size={22} />
-      <div><b>{call ? 'On hold for ' + passengerNames(call) : learning ? 'Practice · Pick a subject or try the crane' :
+      <div><b>{call ? 'On hold for ' + passengerNames(call) : learning ?
+        (craneClosed ? 'Practice · Pick a subject' : 'Practice · Pick a subject or try the crane') :
         active && practice ? 'Practice · No time charged' :
         time && day.dusk === null ? 'Order clock · ' + orderClock(orders) + ' left' : 'New orders closed'}</b>
         <p>{call ? 'Return after the rescue. Your progress and waiting fares are safe.' :
@@ -281,8 +283,9 @@ export function ExtraOrders({ flight, send, showPrint, learning, showPractice, r
     </div>}
     {learning && <div className="summer-practice">
       <div className="summer-presets" data-menu-grid="rows">
-        <button data-slot="button" data-initial-focus onClick={() => send({ practice: 'rack' })}><RackArt kiln />Crane practice</button>
-        {!limited(day) && (Object.keys(subjects) as Subject[]).map(id => <button key={id} data-slot="button"
+        {!craneClosed && <button data-slot="button" data-initial-focus onClick={() => send({ practice: 'rack' })}><RackArt kiln />Crane practice</button>}
+        {!limited(day) && (Object.keys(subjects) as Subject[]).map((id, i) => <button key={id} data-slot="button"
+          data-initial-focus={craneClosed && !i || undefined}
           onClick={() => send({ practice: id })}><BriefArt subject={id} />{subjects[id].name}</button>)}
       </div>
       {orders.proof?.image && <figure className="summer-print">

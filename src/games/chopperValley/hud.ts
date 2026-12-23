@@ -15,6 +15,7 @@ import { atLine, lineEnd } from './rappel.ts'
 import { liftHint, rescueHint } from './rescue.ts'
 import { passengerAction } from './passenger.ts'
 import { neighbour, nearbyPerson } from './staff.ts'
+import { inMill, millClosed } from './millStation.ts'
 import { millDesk } from './extraWork.ts'
 import { available } from './conversation.ts'
 import { passengerSideBusy } from './dogRide.ts'
@@ -297,6 +298,7 @@ export function instruments(
       (handToBo(f) && action + '  Give Bo the ' + f.day!.shift!.service!.part) ||
       (rider?.booking && action + '  ' + rider.label + ' · ' + passengerNames(rider.booking, true)) ||
       hoseHint(f, action) ||
+      (inMill(f) && millClosed(f) && 'Cole Timber · Closed for the night') ||
       (f.day && hint) ||
       millHint ||
       (f.autoHover && f.engine.fuelAlertUntil > f.time && 'Low fuel · Return to the chopper') ||

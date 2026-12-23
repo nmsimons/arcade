@@ -159,7 +159,7 @@ export function drawCrane(m: Mesh, lift: Mill = idle, reserved = false) {
       m.cone(x, y, z - .05, .057, .065, .106, yellow)
     }
   })
-  m.material = 31.98
+  if (lift.operating || reserved) m.material = 31.98
   m.sheet(craneDesk.x - .45, craneDesk.y - .345, 1.163, .9, .048, lift.operating ? mint : reserved ? yellow : steel)
   m.material = material
 }

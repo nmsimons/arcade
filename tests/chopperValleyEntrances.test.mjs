@@ -5,14 +5,14 @@ import { stand } from '../src/games/chopperValley/footwork.ts'
 import { airport } from '../src/games/chopperValley/airport.ts'
 import { schoolLots } from '../src/games/chopperValley/airfield.ts'
 import { rescueBay, towerCab } from '../src/games/chopperValley/schoolBuildings.ts'
-import { lots as riverside, cottageRooms, lakeBuildings } from '../src/games/chopperValley/lakeBuildings.ts'
+import { circuitFor, lots as riverside, cottageRooms, lakeBuildings } from '../src/games/chopperValley/lakeBuildings.ts'
 import { local, worldPoint, worldVector } from '../src/games/chopperValley/buildings/axes.ts'
 import { walkAt } from '../src/games/chopperValley/buildings/walking.ts'
 import { helicopter, LiveMesh } from '../src/games/chopperValley/geometry.ts'
 import { foreground, staticParts } from '../src/games/chopperValley/foreground.ts'
 import { objectFades } from '../src/games/chopperValley/visibility.ts'
 import { drawLeaves } from '../src/games/chopperValley/buildings/entrances.ts'
-import { indoorLight } from '../src/games/chopperValley/buildings/windowLights.ts'
+import { indoorLight, lightScale } from '../src/games/chopperValley/buildings/windowLights.ts'
 import { moonBuildings } from '../src/games/chopperValley/moonlight.ts'
 import { framing } from '../src/games/chopperValley/view.ts'
 import { tileStream } from '../src/games/chopperValley/tileStream.ts'
@@ -222,7 +222,7 @@ test('every entrance keeps its facade fades and original panels and reveals the 
         drawLeaves(m, house, new Map([[i, 1]]), false, lot.z + .075)
         for (const offset of [-.28, 0, .28]) {
           const hit = throughDoor(lot, d, offset, house.mesh.data, m.buffer.subarray(0, m.length))
-          assert.equal(hit, 8 + indoorLight, name + ' door ' + i + ' across ' + offset)
+          assert.equal(hit, 8 + indoorLight + (region ? 0 : circuitFor(lot) / lightScale), name + ' door ' + i + ' across ' + offset)
         }
         for (const leaf of leaves) {
           const part = facade.entrances.find(e => e.from >= from * 5 && e.to <= end * 5 &&

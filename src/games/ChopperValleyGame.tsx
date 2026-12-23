@@ -58,9 +58,10 @@ import { preview } from './chopperValley/story/book'
 import { visitAngle, visitCaption } from './chopperValley/story/practice'
 import { atDesk, atHome, boardGoal, wakingAtNight, type WorkingFlight } from './chopperValley/workingDay'
 import { rescueAction } from './chopperValley/rescue'
+import { startFreeNight } from './chopperValley/dailyLife'
 import { freeFlightGuest } from './chopperValley/passenger'
 import { incomingMessage, jobGoal, jobHint, jobSite, jobSites, jobVia, routeWind } from './chopperValley/jobs'
-import { afterDark, balance, currentNotice, fuelBill, money, offDuty, phaseOfDay, wakeTime } from './chopperValley/daybook'
+import { balance, currentNotice, fuelBill, isNight, money, offDuty, phaseOfDay, wakeTime } from './chopperValley/daybook'
 import { JobBoard, type Desk } from './chopperValley/JobBoard'
 import { MillOrders } from './chopperValley/SeasonDesk'
 import { NewGame } from './chopperValley/NewGame'
@@ -229,7 +230,7 @@ export default function ChopperValleyGame({
       if (school) return school.flight
       if (session) return session.flight
       const flight = initialFlight(region, start, true)
-      if (fullMoon) flight.wildlife.flocks.length = 0
+      if (fullMoon) startFreeNight(flight)
       if (!region) flight.rooms = cottageRooms()
       return flight
     }
@@ -313,7 +314,6 @@ export default function ChopperValleyGame({
       setShowPixels(false)
     }
     const keys = new Set<string>()
-    const dark = () => session ? afterDark(session.flight.day, f.time) : fullMoon
     function switchLamp() {
       if (mode === 'Flying' && (f.pilot.mode === 'seated' || f.pilot.mode === 'driving')) keys.add('lightPress')
     }
@@ -1122,7 +1122,7 @@ export default function ChopperValleyGame({
       }
       const driving = f.pilot.mode === 'driving'
       const lightOn = driving ? f.truck.headlights : f.searchlight
-      const light = (dark() || lightOn) && (f.pilot.mode === 'seated' || driving) && !f.crash ?
+      const light = (isNight(f) || lightOn) && (f.pilot.mode === 'seated' || driving) && !f.crash ?
         (lightOn ? 'on' : 'off') : 'hidden'
       if (hud.dataset.light !== light) {
         hud.dataset.light = light

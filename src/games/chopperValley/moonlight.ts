@@ -1,18 +1,18 @@
-import { buildings, type Lot } from './buildings/inventory.ts'
+import type { Lot } from './buildings/inventory.ts'
 import { worldPoint } from './buildings/axes.ts'
 import { walkAt } from './buildings/walking.ts'
 import { lamps } from './townPaving.ts'
+import { pumps } from './fillingStation.ts'
 import { dam, poolEdge } from './lake.ts'
-import { lakeBuildings, lots } from './lakeBuildings.ts'
-import { neighbours } from './district.ts'
+import { circuitFor, lakeBuildings, lots } from './lakeBuildings.ts'
+import { neighbours, riverside } from './district.ts'
 import type { Flight } from './flight.ts'
 import { surfaceWidth, surfaceHeight, surfaceOrigin } from './surface.ts'
 
-import { buildingUse, indoorLight, lighted, lightWindows } from './buildings/windowLights.ts'
+import { indoorLight, lightCapacity, lightWindows } from './buildings/windowLights.ts'
 
-// The shop can be dark from the street and still have a work light
-// when someone goes in. The occupied interior includes the whole floor,
-// including the farmhouse kitchen wing. Cache its bounds on first entry.
+// Cache the footprint, including the farmhouse kitchen wing. The height
+// of the first lit floor is independent of the pilot's position.
 type LightBounds = [number, number, number, number]
 const litRooms = new Map<object, LightBounds>()
 const dark: LightBounds = [0, 0, 0, 0]
@@ -61,9 +61,21 @@ export const moonBuildings = {
   ...lakeBuildings,
   tile(i: number, j: number) {
     const tile = lakeBuildings.tile(i, j)
-    for (const [lot, [first, end]] of tile.facades!) lightWindows(tile.data, lot as Lot, first, end)
+    for (const [lot, [first, end]] of tile.facades!) lightWindows(tile.data, lot as Lot, circuitFor(lot as Lot), first, end)
     return tile
   },
+}
+
+// Use the live itinerary, including late shifts, patient handoffs and
+// departures. The pilot can look around without switching on a business.
+export function occupiedFloors(f: Flight, switches = new Int32Array(lightCapacity)) {
+  switches.fill(0)
+  switches[circuitFor(neighbours.pilot.lot)] = 1
+  for (const { trip } of f.staff) {
+    if (!trip?.inside) continue
+    switches[circuitFor(trip.inside) + trip.level] = 1
+  }
+  return switches
 }
 
 // One metre samples. Bake light falling on the ground once at load time.
@@ -81,21 +93,14 @@ export function moonLamps() {
         data[k] = Math.max(data[k], power * (r < 0.24 ? 1 : r < 0.65 ? 0.67 : 0.32))
       }
   }
-  for (const lot of lots) {
-    const use = buildingUse(lot)
-    if (!lighted.has(use) || use === 'watch') continue
-    const depth = lot.envelope?.depth ?? buildings[lot.id].depth
-    const d = depth / 2 + 1.1
-    const x = lot.x - d * Math.sin(lot.turn),
-      y = lot.y + d * Math.cos(lot.turn)
-    const pub = use === 'hotel' || use === 'surgery'
-    pool(x, y, pub ? 7.1 : 4.6, pub ? 4.7 : 3.7, pub ? 179 : 118)
-  }
+  // Only fixed exterior fixtures cast permanent pools. The hospital
+  // entrance has its own pair of lamps, independent of the ward lights.
+  const hospital = riverside.surgery
+  const door = worldPoint(hospital.lot, 0, hospital.d / 2 + 1.1)
+  pool(door.x, door.y, 7.1, 4.7, 179)
   for (const x of lamps) pool(x, 125.72, 5.91, 6.55, 210)
+  for (const p of pumps) pool(p.x, p.y, 5.2, 6.8, 224)
   pool(8.3, 3.8, 7.3, 5.4, 178)
-  pool(-11, 5.2, 5.4, 4.7, 150)
-  pool(-688, 53, 7, 6, 178)
-  pool(48, 566, 6, 8, 148)
   return data
 }
 
@@ -180,8 +185,8 @@ export const moonShade = `
     float spill=light*clamp(1.-max(0.,above-1.55)*.29,0.,1.);
     c+=vec3(1.,.57,.175)*spill*(.19+moonBase*.87);
   }
-  bool insideWall=material==8 && vapor.z==${indoorLight};
-  if(insideWall || all(lessThan(abs(world.xy-litRoom.xy),litRoom.zw))){
+  bool insideWall=material==8 && abs(vapor.z-${indoorLight})<.01;
+  if(insideWall || ((world.z<roomLights.z?roomLights.x:roomLights.y)>0. && all(lessThan(abs(world.xy-litRoom.xy),litRoom.zw)))){
     vec3 lamplight=color*vec3(1.02,.83,.61)*(.57+.22*up+.21*lit);
     c=mix(c,lamplight,.84);
     if(alarmLamp.z>0.){

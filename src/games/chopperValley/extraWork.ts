@@ -2,7 +2,7 @@ import { activeCall, dayClear, dispatchCalls, focusJob, missionUpdate, money, no
 import { draw } from './summerCalendar.ts'
 import { aimLens, briefs, cameraReady, expose, subjects, type Camera, type Exposure, type Subject } from './aerial.ts'
 import { openMill, parkCrane, rackScore, type Mill } from './lumber.ts'
-import { atControls, operate } from './millStation.ts'
+import { atControls, millClosed, operate } from './millStation.ts'
 import { client, order } from './jobs.ts'
 import type { WorkingFlight } from './workingDay.ts'
 import type { Controls, Flight } from './flight.ts'
@@ -179,12 +179,12 @@ function begin(f: WorkingFlight, kind: Order, practice?: Practice) {
 
 export function canPractise(f: WorkingFlight) {
   const { day } = f
-  return day.shift && !day.shift.orders.active && day.checkedIn !== undefined &&
+  return day.shift && !day.shift.orders.active && day.checkedIn !== undefined && (!limited(day) || !millClosed(f)) &&
     !serviceDue(day) && !inCharge(f) && !activeCall(day) && (!day.shift.recovery || day.shift.recovery.stops === 4)
 }
 
 export function practise(f: WorkingFlight, task: Practice) {
-  if (!canPractise(f) || (task !== 'rack' && (!Object.hasOwn(subjects, task) || limited(f.day)))) return false
+  if (!canPractise(f) || (task === 'rack' ? millClosed(f) : !Object.hasOwn(subjects, task) || limited(f.day))) return false
   begin(f, task === 'rack' ? 'rack' : 'photos', task)
   return true
 }
@@ -293,6 +293,12 @@ export function stepOrder(f: WorkingFlight, input: Controls, dt: number) {
   if (mill?.stage === 'done' && mill.operating) operate(f, mill, input, dt)
   if (activeCall(day)) return pauseOrder(book)
   if (!book.active) return
+  if (book.active === 'rack' && millClosed(f)) {
+    // Older saves can have a practice rack booked after sunset.
+    if (book.practice) retireOrder(day)
+    else pauseOrder(book)
+    return
+  }
   if (book.started && !book.practice) advance(day, book, f.time)
   if (inCharge(f)) return pauseOrder(book)
   if (book.active === 'rack' && mill) {

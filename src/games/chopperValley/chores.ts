@@ -9,6 +9,7 @@ import { watchPose } from './watchChange.ts'
 import { rockPose } from './climbingTrip.ts'
 import { seatedPose } from './chairs.ts'
 import { offerPaw } from './stanley.ts'
+import { fuelHandle } from './fillingStation.ts'
 
 type Actor = Flight['staff'][number]
 export type HandProp = 'map'|'clipboard'|'mug'|'sandwich'|'glasses'|'radio'|'ratchet'|'letter'|'coil'|'camera'
@@ -39,6 +40,18 @@ function taskPose(a:Actor, clock:number): BoardingPose {
   const j=a.trip
   if (j?.aside) {
     pose.look = .28
+    return pose
+  }
+  if (j?.fuel && j.path[j.next-1].nozzle) {
+    const tip = fuelHandle(j.fuel,a)
+    const dx=tip.x-a.x, dy=tip.y-a.y, c=Math.cos(a.yaw), s=Math.sin(a.yaw)
+    pose.hand=()=>[dx*c+dy*s,dy*c-dx*s,tip.z-a.z]
+    pose.gripWeight=side=>side>0 ? tip.grip : 0
+    pose.elbowDown=.82
+    pose.duck=.19*tip.grip+.26*tip.connected
+    pose.twist=.11*tip.grip
+    pose.look=-.31*tip.grip+.12*tip.connected*Math.sin(clock*1.63)
+    pose.glance=tip.connected*(.35+.32*Math.cos(clock*1.07))
     return pose
   }
   if (!j?.motion || j.wait<=0) return pose
@@ -315,7 +328,7 @@ export function workingPose(a:Actor, clock:number, greeting?: Greeting): Boardin
   const lift = greeting ? greeting.lift * ease((t + .08) / .32) * ease((span + .21 - t) / .48) : 0
   const j=a.trip
   const stop=j?.wait && j.path[j.next-1]
-  if(j && stop && (stop.chair || j.motion==='camp' || j.motion==='kneel' || j.motion==='paw')){
+  if(j && stop && (stop.chair || stop.nozzle || j.motion==='camp' || j.motion==='kneel' || j.motion==='paw')){
     if(stop.chair)seatedPose(pose,j,stop)
     const angle=j.gaze??((j.facing??a.yaw)-a.yaw)
     const glance=Math.atan2(Math.sin(angle),Math.cos(angle))

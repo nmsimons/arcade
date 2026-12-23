@@ -1,7 +1,7 @@
 // One country road continues between the approach surveys. A shallow bend
 // follows the edge of the green. Everything off the carriageway is gravel.
 const west=280,east=416
-const centre = (x:number) => x<340 || x>east ? 121 : 121 - 2.34*Math.sin(Math.PI*(x-340)/(east-340))**2
+export const centre = (x:number) => x<340 || x>east ? 121 : 121 - 2.34*Math.sin(Math.PI*(x-340)/(east-340))**2
 export const villageRoad = Array.from({length:(east-west)/2+1},(_,i)=>[west+i*2,centre(west+i*2)])
 export const streetLevel = .019
 export const highwayHalfWidth = 2.92

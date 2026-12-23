@@ -71,6 +71,7 @@ flat in highp int material;
 uniform vec4 sources[${sourceLimit}];
 uniform sampler2D grain;
 uniform float dusk;
+uniform vec3 roomLights;
 uniform vec4 alarmLamp;
 out vec4 pixel;
 ${surfaceTools}
@@ -80,7 +81,8 @@ void main(){
   float beam=max(0.,dot(n,vec3(.438,.32,.84)));
   vec3 ambient=mix(vec3(.66,.64,.616),vec3(.54,.439,.341),dusk);
   vec3 c=paint*(ambient+vec3(.329,.265,.141)*beam);
-  if(material==8 && vapor.x>=${firstLining}.){
+  float moon=0.;
+  if(material==8 && vapor.x>${firstLining - .5}){
     int start=int(vapor.x+.5)-${firstLining};
     vec4 floorPlan=sources[start];
     float sky=0., glow=0., spill=0.;
@@ -109,6 +111,7 @@ void main(){
       }
     }
     float direct=clamp(sky,0.,1.17);
+    moon=direct;
     vec3 light=mix(vec3(.485,.481,.5),vec3(.373,.314,.321),dusk);
     light+=mix(vec3(.642,.558,.398),vec3(.064,.095,.185),dusk)*direct;
     light+=mix(vec3(.315,.231,.138),vec3(.876,.648,.375),dusk)*min(glow,1.24);
@@ -123,7 +126,11 @@ void main(){
     }
     c=mix(c,paint*light+vec3(.024,.022,.023),.87);
   }
-  if(material==8 && vapor.x==7.)c=vec3(1.,.927,.739);
+  if(material==8 && abs(vapor.x-7.)<.5)c=vec3(1.,.927,.739);
+  if((world.z<roomLights.z?roomLights.x:roomLights.y)==0.){
+    vec3 dim=paint*(vec3(.14,.21,.34)+vec3(.09,.13,.19)*moon)+vec3(.009,.019,.04);
+    c=mix(c,dim,dusk);
+  }
   if(alarmLamp.z>0.){
     vec3 d=world-vec3(alarmLamp.xy,.87);
     vec3 glow=exp(-.54*dot(d,d))*vec3(1.,.49,.16);

@@ -10,7 +10,7 @@ import { at } from './buildings/structure.ts'
 import { exterior } from './buildings/facades.ts'
 import type { Lot } from './buildings/inventory.ts'
 import { liveRooms } from './buildings/liveRooms.ts'
-import { lightWindows } from './buildings/windowLights.ts'
+import { indoorLight, lightCapacity, lightScale, lightWindows } from './buildings/windowLights.ts'
 import { ground, pads } from './valley.ts'
 import { cottages } from './lake.ts'
 import type { Tile } from './region.ts'
@@ -18,9 +18,15 @@ import type { Tile } from './region.ts'
 const street = new Map(blocks.map((b) => [b.lot, b]))
 const village = new Map(houses.map((b)=>[b.lot,b]))
 export const lots = [...cottages, ...street.keys(), ...village.keys(), ...homes, watchHouse.lot, washHouse, ...gallery,receiving.lot,signalBox.lot]
+// Blackwood has at most two storeys per address.
+const circuits = new Map(lots.map((lot, i) => [lot, i * 2]))
+if (circuits.size * 2 > lightCapacity) throw Error('Not enough building light switches')
+export const circuitFor = (lot: Lot) => circuits.get(lot)!
 export const cottageRooms = () => liveRooms(lots, ground, (m, lot) => {
   facade(m, lot)
-  lightWindows(m.data, lot)
+  const circuit = circuitFor(lot)
+  lightWindows(m.data, lot, circuit)
+  return indoorLight + circuit / lightScale
 })
 
 function facade(m: Mesh, l: Lot) {

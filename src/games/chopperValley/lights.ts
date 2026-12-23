@@ -28,7 +28,8 @@ export function travelling(car: Vehicle) {
 }
 
 type RoadVehicle = Flight['truck'] | Vehicle | Parked
-const lights = (car: RoadVehicle) => lamps['kind' in car ? car.kind : 'id' in car ? 'utility' : 'pickup']
+const lights = (car: RoadVehicle) => lamps['kind' in car ? car.kind : 'id' in car ?
+  car.id === 'market' ? 'sedan' : car.id === 'tools' ? 'car' : 'utility' : 'pickup']
 
 export function lenses(m: LiveMesh, car: RoadVehicle, brake = 'braking' in car && car.braking) {
   const set = lights(car)
@@ -68,7 +69,7 @@ export function movingLights() {
     // against the full beam even when its vehicle is outside the view.
     const reach = 40 + 10 * dusk
     if (f.truck.headlights) road(f.truck, v, reach)
-    if (f.day?.dusk != null) for (const car of f.parking.moved) {
+    if (dusk > 0 || f.day?.dusk != null) for (const car of f.parking.moved) {
       if (count >= maxBeams) break
       const driver = f.staff.find(a => a.trip?.driving?.id === car.id)
       if (driver?.trip?.driving?.phase === 'road') road(car, v, reach)

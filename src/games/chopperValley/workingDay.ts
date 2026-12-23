@@ -14,7 +14,7 @@ import { atRiverside, neighbours, riverside } from './district.ts'
 import { worldPoint } from './buildings/axes.ts'
 import { walkAt } from './buildings/walking.ts'
 import { sill } from './errands.ts'
-import { activeCall, dayClear, focusJob, fuelBill, money, notify, offDuty, openDay, pending, pins, takeHome, updateRadio, wakeTime, type Assignment, type Day, type Morning } from './daybook.ts'
+import { activeCall, dayClear, focusJob, fuelBill, isNight, money, notify, offDuty, openDay, pending, pins, takeHome, updateRadio, wakeTime, type Assignment, type Day, type Morning } from './daybook.ts'
 import { eveningBreak, minimumDay, newSummer, settleSummer, summerDusk, type Settlement } from './season.ts'
 import { summerPlan } from './summerSchedule.ts'
 import { roster } from './summerCalendar.ts'
@@ -97,6 +97,10 @@ export function startDay(
   return f
 }
 
+// The radio still reaches the pilot anywhere. The physical counter at
+// Dispatch closes when the last person leaves for the night.
+const dispatchOpen = (f: Flight) => !isNight(f) || f.staff.some(a => a.trip?.inside === dispatch)
+
 export function atDesk(f: Flight, waking = false): 'board' | 'bed' | undefined {
   const p = f.pilot
   if (
@@ -121,7 +125,7 @@ export function atDesk(f: Flight, waking = false): 'board' | 'bed' | undefined {
     if (near(bed, 1.83) && ((!waking && near(bed, 1.47)) || !canPetPepper(f))) return 'bed'
     if (near(charts, 1.95)) return 'board'
   }
-  if (lot === dispatch && near(board, 2.66)) {
+  if (lot === dispatch && near(board, 2.66) && dispatchOpen(f)) {
     // Kit works beside the board. Use the closer target, except that a
     // highlighted invitation always takes priority over either of them.
     if (passengerAction(f)?.booking) return
@@ -143,7 +147,7 @@ export function boardGoal(f: WorkingFlight) {
   // pointing back to an empty board while waiting for or answering a call.
   if (f.day.checkedIn !== undefined && !f.day.jobs.some(job => job.offer === 'board')) return
   const lot = f.rooms?.cut?.lot
-  const desk = lot === cabin ? charts : lot === dispatch ? board : undefined
+  const desk = lot === cabin ? charts : lot === dispatch && dispatchOpen(f) ? board : undefined
   if (desk) return { site: desk, radius: 0, subject: desk.prop }
 }
 
@@ -262,7 +266,9 @@ export function stepDay(f: WorkingFlight, input: Controls, ambient: number) {
     stepService(f, handoff)
     stepOrder(f, input, dt)
     if (activeCall(day) || day.dusk !== null) return
-    if (day.shift.late && f.time >= minimumDay + wakeTime) day.dusk = f.time
+    // Let Leon finish the last paid rack before he closes up for night duty.
+    const finishingRack = book?.active === 'rack' && !book.practice
+    if (day.shift.late && !finishingRack && f.time >= minimumDay + wakeTime) day.dusk = f.time
     if (day.dusk !== null || inCharge(f) || serviceDue(day)) return
   }
   if (day.finished != null) {

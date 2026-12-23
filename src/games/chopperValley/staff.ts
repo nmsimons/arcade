@@ -14,11 +14,12 @@ import { climbRock } from './climbingTrip.ts'
 import { dailyPeriod } from './daybook.ts'
 import { sittingTime, takeSeat } from './chairs.ts'
 import { callStanley, updateDog } from './stanley.ts'
-import { awaitingWork, continueDay, expectedAtCounter, finishOnFoot, leaveForPickup, meeting, pendingCall, reportForDuty, takeWalk, walkBetween } from './dailyLife.ts'
+import { awaitingWork, continueDay, expectedAtCounter, finishOnFoot, fuelErrand, leaveForPickup, meeting, pendingCall, reportForDuty, takeWalk, walkBetween } from './dailyLife.ts'
 import { riverside } from './district.ts'
 import { apronX, safetyLine } from './lumber.ts'
-import { inMill, millFor } from './millStation.ts'
-import { driveToWork } from './serviceRoad.ts'
+import { inMill, millClosed, millFor } from './millStation.ts'
+import { driveLeg } from './serviceRoad.ts'
+import { stillAtPump } from './fuelStop.ts'
 import { goAround, landingLane, passWalker, stepClear, walkingPace } from './footTraffic.ts'
 import { insideTruck } from './pickup.ts'
 
@@ -27,7 +28,7 @@ export type { Outfit } from './residents.ts'
 // Check both directions at the kerb. A driver already inside braking
 // distance goes through before the pedestrian claims the crossing.
 function canCross(f: Flight) {
-  for (const car of f.traffic) {
+  for (const car of [...f.traffic,...f.parking.moved]) {
     if (Math.abs(car.y - zebra.y) > 4.5) continue
     const dx = zebra.x - car.x,
       end = car.length / 2 + zebra.halfWidth + 0.55
@@ -295,16 +296,19 @@ function follow(f: Flight, a: Flight['staff'][number], trip: Journey, dt: number
   trip.elapsed += dt
   const from = path[next-1]
   const dest = path[next] ?? from
-  const cab=from.cab && dest.cab===from.cab
+  const atPump = from.nozzle || dest.nozzle
+  if (atPump && trip.fuel && !trip.driving && !stillAtPump(f,trip.fuel)) return finishOnFoot(a,trip)
+  const cab=next < path.length && from.cab && dest.cab===from.cab
   if (trip.climbing !== undefined || cab) {
-    const angle=-Math.PI/2-a.yaw,turn=Math.atan2(Math.sin(angle),Math.cos(angle))
+    const facing = cab ? from.face ?? -Math.PI/2 : -Math.PI/2
+    const angle=facing-a.yaw,turn=Math.atan2(Math.sin(angle),Math.cos(angle))
     a.vx=a.vy=a.speed=0
     if(!trip.driving && Math.abs(turn)>.03){
       a.yaw+=Math.max(-dt*5.6,Math.min(dt*5.6,turn))
       stride(a,dt)
       return
     }
-    const result=cab?driveToWork(f,a,trip,dt):from.climb==='ladder'?climbWatch(a,trip,dt):climbRock(f,a,trip,dt)
+    const result=cab?driveLeg(f,a,trip,dt):from.climb==='ladder'?climbWatch(a,trip,dt):climbRock(f,a,trip,dt)
     if(result==='walk')return finishOnFoot(a,trip)
     if(result){
       trip.next++
@@ -356,8 +360,8 @@ function follow(f: Flight, a: Flight['staff'][number], trip: Journey, dt: number
   else a.waiting = Math.max(0, a.waiting - dt)
   if (!aside && !kerb && a.waiting && !resting) {
     trip.stalled=(trip.stalled??0)+dt
-    if(dest.cab && remaining<2.85 && trip.elapsed>6)return finishOnFoot(a,trip)
-    if (trip.stalled > (trip.inside && f.carry ? .16 : .38)) {
+    if(dest.cab && !atPump && remaining<2.85 && trip.elapsed>6)return finishOnFoot(a,trip)
+    if (!atPump && trip.stalled > (trip.inside && f.carry ? .16 : .38)) {
       if(trip.inside)makeRoom(f,a,trip)
       else goAround(f,a,trip)
       trip.stalled=0
@@ -381,7 +385,7 @@ function follow(f: Flight, a: Flight['staff'][number], trip: Journey, dt: number
   a.yaw += Math.min(dt*5.6,Math.max(-dt*5.6,turn))
   a.vx = dx*a.speed
   a.vy = dy*a.speed
-  if (!via && !a.waiting && !resting && walk<remaining && trip.elapsed%.14<dt)
+  if (!via && !atPump && !a.waiting && !resting && walk<remaining && trip.elapsed%.14<dt)
     passWalker(f,a,trip,dx,dy,remaining-walk)
   if (via && !aside && walk>=remaining) trip.passing?.shift()
   else if (!aside && !resting && walk >= remaining) {
@@ -407,7 +411,7 @@ function millShift(f: Flight, a: Flight['staff'][number], dt: number) {
   if (!trip || a.injury || trip.recall || trip.period === 'pickup' || trip.driving) return false
   const crane = millFor(f)
   const mill = riverside.sawmill
-  const requested = crane?.operating || f.day?.shift?.orders.active === 'rack' || (!f.day && inMill(f))
+  const requested = !millClosed(f) && (crane?.operating || f.day?.shift?.orders.active === 'rack' || (!f.day && inMill(f)))
   if (!requested) {
     // The season schedule takes over below. In free flight reconnect
     // the sawyer to the start of his usual round once the pilot leaves.
@@ -419,8 +423,6 @@ function millShift(f: Flight, a: Flight['staff'][number], dt: number) {
     return false
   }
   if (trip.period !== 'mill') {
-    // A late practice session can run on the console's guidance.
-    // Leave Leon to his evening and never pull him out of a chair.
     if (f.day?.dusk != null || trip.period === 'evening' || !trip.wait || trip.aside ||
         trip.path[trip.next - 1]?.chair || trip.climbing !== undefined || trip.stairs !== undefined ||
         (trip.inside && trip.inside !== mill.lot)) return false
@@ -446,6 +448,7 @@ function millShift(f: Flight, a: Flight['staff'][number], dt: number) {
 
 export function updateStaff(f: Flight, dt: number) {
   const period = dailyPeriod(f.day)
+  const checkFuel = !f.region && Math.floor(f.time) !== Math.floor(f.time - dt)
   if(f.dog)updateDog(f,f.dog,dt,period!=='morning')
   for (const a of f.staff) {
     if (f.conversation?.id === a.profile.id) {
@@ -456,7 +459,7 @@ export function updateStaff(f: Flight, dt: number) {
       const speed = a.speed, yaw = a.yaw
       const aim = Math.atan2(f.pilot.y-a.y,f.pilot.x-a.x) - yaw
       const turn = Math.atan2(Math.sin(aim), Math.cos(aim))
-      if(a.trip?.wait && (a.trip.path[a.trip.next-1].chair || a.trip.motion==='camp' || a.trip.motion==='kneel' || a.trip.motion==='paw')){
+      if(a.trip?.wait && (a.trip.path[a.trip.next-1].chair || a.trip.path[a.trip.next-1].nozzle || a.trip.motion==='camp' || a.trip.motion==='kneel' || a.trip.motion==='paw')){
         if(a.trip.motion==='paw')callStanley(f,a.trip,a.trip.path[a.trip.next-1])
         a.trip.gaze=turn
         continue
@@ -470,6 +473,7 @@ export function updateStaff(f: Flight, dt: number) {
       if(a.trip?.recall)reportForDuty(a,a.trip.recall)
       else if (f.day && (a.trip?.period && a.trip.period !== period || a.trip?.motion === 'cot')) continueDay(f,a,period)
       if (a.trip?.beforeRide && f.day) leaveForPickup(f.day, a, a.trip)
+      if (checkFuel && a.trip) fuelErrand(f, a, a.trip)
       if (a.trip) follow(f,a,a.trip,dt)
       if (a.attention) a.attention = Math.max(0, a.attention - dt * 1.45)
       else if(a.trip?.gaze!==undefined)a.trip.gaze=undefined

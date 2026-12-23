@@ -347,9 +347,9 @@ function seated(seat: DriverSeat): BoardingPose {
 
 // Use the same rig, clothing and helmet inside and outside. Only the
 // short transfer to the sill needs a new solve once the cab is built.
-export function seatedDriver(MeshType: MeshClass, seat: DriverSeat, id: number) {
+export function seatedDriver(MeshType: MeshClass, seat: DriverSeat, id: number, resident?: Flight['staff'][number]) {
   const actor = new MeshType()
-  traveller(actor, cabView, [seat.x, seat.y, 0], 0, id, seated(seat))
+  traveller(actor, cabView, [seat.x, seat.y, 0], 0, id, seated(seat), resident)
   return actor
 }
 
@@ -366,10 +366,11 @@ function atDoor(
   z: number,
   inward: boolean,
   pose: BoardingPose,
+  resident?: Flight['staff'][number],
 ) {
   const point = m.transform(frame(face, [u, v, z]))
   const ahead = m.transform(frame(face, [u, v + (inward ? -1 : 1), z]))
-  traveller(m, f, point, Math.atan2(ahead[1] - point[1], ahead[0] - point[0]), id, pose)
+  traveller(m, f, point, Math.atan2(ahead[1] - point[1], ahead[0] - point[0]), id, pose, resident)
 }
 
 export function drawVisit(
@@ -381,6 +382,7 @@ export function drawVisit(
   id: number,
   floor = 0,
   seat?: DriverSeat,
+  resident?: Flight['staff'][number],
 ) {
   const { face, motion, start, end, bottom, top, inside, outside } = model.leaves[index]
   const { progress, entering, gait, distance, open } = person
@@ -453,10 +455,10 @@ export function drawVisit(
     pose.duck = riding.duck + (pose.duck - riding.duck) * turn
     pose.look = 0
     pose.elbowDown = 1 - turn
-    traveller(m, cabView, [x, y, floor], yaw, id, pose, undefined, m.transform)
+    traveller(m, cabView, [x, y, floor], yaw, id, pose, resident, m.transform)
     return
   }
-  atDoor(m, f, id, face, u, v, floor, inward, pose)
+  atDoor(m, f, id, face, u, v, floor, inward, pose, resident)
 }
 
 // Walk past the hinge in cab space before rounding the rear corner.

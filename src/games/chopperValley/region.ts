@@ -7,7 +7,7 @@ import type { View } from './view.ts'
 export type Tile = Mesh & { facades?: Map<object, [number, number]> }
 export type Rooms = {
   cut?: {
-    lot: { x: number; y: number }
+    lot: import('./buildings/inventory.ts').Lot
     mesh: Mesh
     inspect?(): { mesh: Mesh; lights: Float32Array }
     landing?: { mesh: Mesh; opacity: number }

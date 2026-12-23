@@ -3,6 +3,7 @@ import { roadWheel, chrome, type WheelStyle } from './roadWheel.ts'
 import { haulBody } from './haulage.ts'
 import { clinicCanopy, rescueBody } from './appliances.ts'
 import { bedSides, truckLoad, wagonLoad } from './vehicleLoads.ts'
+import { fuelCap } from './fillingStation.ts'
 import type { Tray, VehicleId } from './motorPool.ts'
 import { roadFrame } from './roadFrame.ts'
 import type { Mesh } from './geometry.ts'
@@ -350,6 +351,11 @@ export function vehicle(m: Mesh, length: number, paint: number, gear?: Gear, id?
       : [wagon ? -1.657 : -1.024, .497, .697, wagon ? 1.52 : 1.453, .112]
     const style = compact ? 'compact' : wagon ? 'wagon' : 'saloon'
     chassis(m, l, .888, .949, paint, [-1.286, 1.228], .344, style, base, gear)
+    if ((compact || id === 'tools') && !gear?.distant) {
+      const {x,y,z} = fuelCap
+      m.tube([x,y+.041,z],[x,y+.012,z],.079,steel,10)
+      m.tube([x,y+.012,z],[x,y,z],.057,rubber,10)
+    }
     cab(m, style, base, roof, paint, wagon || id === 'guest' ? ivory : paint,
       wagon ? [-1.074, -.327] : [-.327], gear)
     if (gear?.distant) {

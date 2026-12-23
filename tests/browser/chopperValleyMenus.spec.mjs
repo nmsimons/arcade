@@ -1,6 +1,6 @@
 import { test, expect } from './helpers/test.mjs'
 import { hold, tap } from './helpers/controller.mjs'
-import { advanceFlight, installFlightClock, installFlightPad, menuStick, pauseFlight, simulateFlight } from './helpers/chopperValley.mjs'
+import { advanceFlight, expectFocusRing, installFlightClock, installFlightPad, menuStick, pauseFlight, simulateFlight } from './helpers/chopperValley.mjs'
 
 test.describe.configure({ timeout: 60_000 })
 
@@ -212,6 +212,35 @@ test('bumper shortcuts and the scroll stick work on a compact title and guide', 
   await expect(page.getByRole('link', { name: 'Free flight' })).toBeFocused()
 })
 
+test('all three starting-site segments keep a complete focus ring and native selection keeps focus', async ({ page }) => {
+  await page.goto('/chopper-valley/blackwood?chart&start=mill-yard')
+  const start = page.getByRole('link', { name: 'Start flight' })
+  const site = page.getByRole('combobox', { name: 'Starting site' })
+  await expect(start).toBeFocused()
+  for (const [width, height] of [[1280, 800], [568, 320], [320, 568]]) {
+    await page.setViewportSize({ width, height })
+    await page.keyboard.press('Shift+Tab')
+    await expectFocusRing(page.getByRole('button', { name: 'Next starting site' }))
+    await page.keyboard.press('Shift+Tab')
+    await expectFocusRing(site)
+    await page.keyboard.press('Shift+Tab')
+    await expectFocusRing(page.getByRole('button', { name: 'Previous starting site' }))
+    await page.keyboard.press('Shift+Tab')
+    await expectFocusRing(page.getByRole('button', { name: 'Night' }))
+    await page.keyboard.press('Shift+Tab')
+    await expectFocusRing(page.getByRole('button', { name: 'Day' }))
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Tab')
+    await site.selectOption({ label: 'East field' })
+    await expect(site).toBeFocused()
+    await expect(start).toHaveAttribute('href', /start=east-field$/)
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Tab')
+    await expect(start).toBeFocused()
+  }
+})
+
 test('change starting sites with the bumpers or stick while A stays on Start flight', async ({ page }) => {
   await controller(page)
   await page.goto('/chopper-valley/blackwood?chart')
@@ -219,7 +248,12 @@ test('change starting sites with the bumpers or stick while A stays on Start fli
   await expect(start).toBeFocused()
   await pauseFlight(page)
   await page.clock.runFor(80)
+  await tap(page, 2)
+  await expect(page.getByRole('button', { name: 'Night' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(start).toBeFocused()
   await tap(page, 5)
+  await expect(start).toHaveAttribute('href', /start=mill-yard&night=full$/)
+  await tap(page, 2)
   await expect(start).toHaveAttribute('href', /start=mill-yard$/)
   await menuStick(page, 1, 0)
   await expect(start).toHaveAttribute('href', /start=east-field$/)
@@ -245,7 +279,7 @@ test('logbook bumpers switch between lessons and drills without starting either'
   const lessons = page.locator('.school-list section').first().locator('.school-row')
   const drills = page.locator('.school-list section').last().locator('.school-row')
   await tap(page, 5)
-  await expect(lessons.first()).toBeFocused()
+  await expectFocusRing(lessons.first())
   await tap(page, 5)
   await expect(drills.first()).toBeFocused()
   await tap(page, 13)

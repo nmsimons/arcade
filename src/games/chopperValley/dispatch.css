@@ -16,6 +16,11 @@
   margin: auto;
   width: min(100%, 1230px);
 }
+/* Keep the chart shadow behind the controls and their focus rings. */
+.valley-dispatch aside {
+  z-index: 1;
+  container: departure / inline-size;
+}
 .valley-dispatch button,
 .valley-dispatch select {
   font: inherit;
@@ -29,7 +34,7 @@
   outline: 3px solid #91f4ce;
   outline-offset: 4px;
 }
-.valley-dispatch[data-input-method='pointer'] button:focus:not(:focus-visible) {
+.valley-dispatch[data-input-method='pointer'] :is(button, a, select):focus:not(:focus-visible) {
   outline: none;
 }
 .valley-dispatch header,
@@ -70,6 +75,38 @@
   color: #b7d0c7;
   margin: -12px 0 26px;
 }
+.valley-departure {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.valley-time {
+  display: flex;
+  padding: 3px;
+  gap: 4px;
+  border-radius: 9px;
+  background: #081c1b;
+  border: 1px solid #46665d;
+}
+.valley-time button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 12px;
+  border-radius: 5px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #c5d9d0;
+}
+.valley-time button:hover { background: #35584e; }
+.valley-time button[aria-pressed='true'] { background: #ffca72; color: #152b26; }
+.valley-dispatch .valley-time button:focus { outline-offset: 1px; z-index: 1; }
+@container departure (max-width: 374px) {
+  .valley-time button { padding: 8px; font-size: 13px; }
+  .valley-time svg { display: none; }
+}
 .valley-site {
   display: grid;
   grid-template-columns: 46px 1fr 46px;
@@ -77,6 +114,12 @@
   border: 1px solid #53746a;
   border-radius: 7px;
   background: #1d3b36;
+}
+/* Keep the ring above adjacent segments and clear of the native select arrow. */
+.valley-dispatch .valley-site > :focus {
+  outline-offset: -2px;
+  border-radius: 6px;
+  z-index: 1;
 }
 .valley-site button {
   display: grid;
@@ -118,6 +161,8 @@
   width: min(100%, 91vh);
   aspect-ratio: 1;
   position: relative;
+  /* Anchor compact map captions here, independently of the pin hit areas. */
+  contain: layout;
   justify-self: center;
   border: 2px solid #6c8774;
   border-radius: 10px;
@@ -134,7 +179,8 @@
 }
 .valley-dispatch .valley-pin {
   position: absolute;
-  transform: translate(-50%, -50%);
+  /* Keep the markers in one stacking context, above overlapping hit areas. */
+  margin: -11px;
   width: 22px;
   height: 22px;
   display: grid;
@@ -143,6 +189,7 @@
 }
 .valley-pin::before {
   content: '';
+  z-index: 1;
   width: 12px;
   height: 12px;
   border-radius: 50%;
@@ -154,6 +201,7 @@
 .valley-dispatch section b,
 .valley-dispatch section em {
   position: absolute;
+  width: max-content;
   font: bold clamp(10px, 1.8cqw, 14px) system-ui;
   white-space: nowrap;
   color: #fffde6;
@@ -161,43 +209,61 @@
   padding: 2px 5px;
   border-radius: 3px;
 }
-.valley-pin span {
-  left: 21px;
-}
-.valley-pin.west span {
-  right: 21px;
-  left: auto;
-}
-.valley-pin.north span {
-  right: auto;
-  top: 18px;
-  left: 0;
-}
-[data-valley='blackwood'] [data-site='riverside'] span {
-  bottom: 5px;
-}
-[data-valley='blackwood'] [data-site='stockyard'] span {
-  left: auto;
-  right: 2px;
-  top: 21px;
-}
-[data-valley='blackwood'] [data-site='town-green'] span {
-  top: 22px;
-  left: -19px;
-}
-[data-valley='blackwood'] [data-site='canyon-camp'] span {
-  right: 2px;
-  bottom: 32px;
-}
-.valley-pin:is(:hover, :focus, [aria-pressed='true']) {
-  z-index: 2;
-}
-.valley-pin:hover {
-  z-index: 3;
+@container (width > 540px) {
+  .valley-pin span {
+    left: 21px;
+  }
+  .valley-pin.west span {
+    right: 21px;
+    left: auto;
+  }
+  [data-valley='blackwood'] [data-site='riverside'] span {
+    bottom: 5px;
+  }
+  [data-valley='blackwood'] [data-site='stockyard'] span {
+    left: auto;
+    right: 2px;
+    top: 21px;
+  }
+  .valley-pin.north span {
+    top: 22px;
+    left: -19px;
+  }
+  [data-valley='blackwood'] [data-site='canyon-camp'] span {
+    left: 0;
+    bottom: 24px;
+  }
+  [data-valley='blackwood'] [data-site='logging-camp'] span {
+    top: 15px;
+  }
+  [data-valley='blackwood'] [data-site='mill-yard'] span {
+    bottom: 13px;
+  }
+  [data-valley='training'] [data-site='start-line'] span {
+    top: 12px;
+  }
+  [data-valley='blackwood'] [data-site='east-field'] span {
+    bottom: 7px;
+  }
+  [data-valley='blackwood'] [data-site='box-canyon'] span {
+    top: 22px;
+    right: 3px;
+  }
 }
 .valley-pin:is(:hover, :focus, [aria-pressed='true'])::before {
+  z-index: 2;
   background: #ffb64c;
-  box-shadow: 0 0 0 5px #ffb64c66, 0 0 0 1px #553d22;
+  box-shadow: 0 0 0 3px #ffb64c66, 0 0 0 1px #553d22;
+}
+.valley-dispatch .valley-pin:focus {
+  outline: none;
+}
+.valley-dispatch:not([data-input-method='pointer']) .valley-pin:focus::before,
+.valley-dispatch .valley-pin:focus-visible::before {
+  z-index: 3;
+  outline: 2px solid #91f4ce;
+  outline-offset: 1px;
+  box-shadow: 0 0 0 4px #102725;
 }
 .valley-pin:is(:hover, :focus, [aria-pressed='true']) span {
   color: #102725;
@@ -220,10 +286,26 @@
   border-bottom: 3px solid ivory;
   padding-inline: 0;
 }
-@container (max-width: 500px) {
-  .valley-pin:not(:hover, :focus, [aria-pressed='true']) span {
+@container (max-width: 540px) {
+  .valley-pin::before {
+    width: clamp(6px, 2.3cqw, 12px);
+    height: clamp(6px, 2.3cqw, 12px);
+    border-width: 1px;
+  }
+  .valley-pin:not(:hover, :focus-visible, [aria-pressed='true']) span,
+  section:has(.valley-pin:focus-visible) .valley-pin:not(:focus-visible) span,
+  section:not(:has(.valley-pin:focus-visible)):has(.valley-pin:hover) .valley-pin:not(:hover) span {
     display: none;
   }
+  /* One caption in the clear corner. Names beside the dots would cover nearby sites. */
+  .valley-pin span {
+    position: fixed;
+    right: 6px;
+    bottom: 6px;
+    pointer-events: none;
+  }
+  .valley-dispatch section em { bottom: 5px; left: 5px; }
+  .valley-dispatch section b { top: 5px; right: 5px; }
 }
 @media (max-height: 680px), (max-width: 960px) {
   .valley-dispatch {
@@ -279,4 +361,10 @@
     grid-template-columns: 1fr;
     max-width: 490px;
   }
+}
+
+@media (min-width: 550px) and (max-height: 345px) {
+  .valley-dispatch { padding-block: 5px; }
+  .valley-dispatch p { line-height: 1.25; min-height: 3.75em; }
+  .valley-fly { padding-block: 8px; }
 }

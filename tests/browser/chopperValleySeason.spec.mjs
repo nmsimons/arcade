@@ -1,5 +1,5 @@
 import { test, expect } from './helpers/test.mjs'
-import { advanceFlight, installFlightClock, installFlightPad, menuStick, pauseFlight, simulateFlight } from './helpers/chopperValley.mjs'
+import { advanceFlight, expectFocusRing, installFlightClock, installFlightPad, menuStick, pauseFlight, simulateFlight } from './helpers/chopperValley.mjs'
 import { hold, tap } from './helpers/controller.mjs'
 import { advanceSimulation } from './helpers/simulation.mjs'
 import { saveKey, summerSession } from '../../src/games/chopperValley/autosave.ts'
@@ -126,7 +126,7 @@ test('bumpers browse the board and sticks follow the cards without accepting any
   await page.clock.runFor(80)
   const layout = await boardLayout(page)
   await press(12)
-  await expect(button('Jobs')).toBeFocused()
+  await expectFocusRing(button('Jobs'))
   await press(13)
   await expect(jobs.first()).toBeFocused()
   await press(3)

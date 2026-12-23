@@ -1,6 +1,43 @@
 import { expect } from '@playwright/test'
 import { advanceSimulation } from './simulation.mjs'
 
+// A focused control can still have its outline painted over by a sibling.
+// Sample the middle of each edge in the composited frame, away from rounded corners.
+export async function expectFocusRing(control) {
+  await expect(control).toBeFocused()
+  const { x, y, width, height } = await control.boundingBox()
+  // Round both edges independently, as the browser does for fractional grids.
+  const clip = {
+    x: Math.round(x) - 8, y: Math.round(y) - 8,
+    width: Math.round(x + width) - Math.round(x) + 16, height: Math.round(y + height) - Math.round(y) + 16,
+  }
+  const png = await control.page().screenshot({ clip, scale: 'css' })
+  const edges = await control.evaluate(async (element, data) => {
+    const style = getComputedStyle(element)
+    const thickness = parseFloat(style.outlineWidth)
+    const inset = 8 - parseFloat(style.outlineOffset) - thickness / 2
+    const image = new Image()
+    image.src = 'data:image/png;base64,' + data
+    await image.decode()
+    const canvas = document.createElement('canvas')
+    const w = canvas.width = image.width, h = canvas.height = image.height
+    const ctx = canvas.getContext('2d')
+    ctx.drawImage(image, 0, 0)
+    const rgb = style.outlineColor.match(/\d+/g).map(Number)
+    const painted = (x, y) => {
+      const pixel = ctx.getImageData(Math.floor(x), Math.floor(y), 1, 1).data
+      return thickness > 0 && rgb.every((v, i) => Math.abs(pixel[i] - v) < 5)
+    }
+    // Allow a pixel of rasterization variance at the edge.
+    const offsets = [inset - 1, inset, inset + 1]
+    return {
+      left: offsets.some(i => painted(i, h / 2)), right: offsets.some(i => painted(w - i, h / 2)),
+      top: offsets.some(i => painted(w / 2, i)), bottom: offsets.some(i => painted(w / 2, h - i)),
+    }
+  }, png.toString('base64'))
+  expect(edges).toEqual({ left: true, right: true, top: true, bottom: true })
+}
+
 // Pause at a known instant. WebGL startup on a software renderer can take
 // longer than the interval between sampling Date.now and scheduling a pause.
 export async function installFlightClock(page) {

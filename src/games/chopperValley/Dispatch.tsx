@@ -1,5 +1,5 @@
 import { lazy, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Helicopter, Navigation } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Helicopter, Moon, Navigation, Sun } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { KeyboardDialog } from '../hardVacuum/KeyboardDialog'
 import { departureChart } from './riversideChart'
@@ -48,9 +48,16 @@ const valleys = {
 }
 type Valley = (typeof valleys)[keyof typeof valleys]
 
-function Dispatch({ valley, start, back }: { valley: Valley; start: number; back: () => void }) {
+function siteQuery(id: string, night: boolean) {
+  return 'start=' + id + (night ? '&night=full' : '')
+}
+
+function Dispatch({ valley, start, initialNight, back }: {
+  valley: Valley; start: number; initialNight: boolean; back: () => void
+}) {
   const ref = useRef<HTMLCanvasElement>(null)
   const [index, setIndex] = useState(start)
+  const [night, setNight] = useState(initialNight)
   const { sites, center, radius, depth, scale } = valley
   const select = (i: number) => setIndex((i + sites.length) % sites.length)
   const site = sites[index]
@@ -65,7 +72,7 @@ function Dispatch({ valley, start, back }: { valley: Valley; start: number; back
       ? 'Continue ' + lesson.name + (next ? ' · ' + next : '') + '. ' + lesson.brief
       : site.note
   const blackwood = valley.id === 'blackwood'
-  const path = '/chopper-valley/' + valley.id + (index || blackwood ? '?start=' + site.id : '')
+  const path = '/chopper-valley/' + valley.id + (index || blackwood ? '?' + siteQuery(site.id, night) : '')
   useEffect(() => {
     if (!valley.chart) return
     const c = ref.current!.getContext('2d')!
@@ -82,15 +89,24 @@ function Dispatch({ valley, start, back }: { valley: Valley; start: number; back
             <small><Helicopter size={24} /> CHOPPER VALLEY</small>
             <button data-slot="back" onClick={back}><ArrowLeft size={16} /> Main menu</button>
           </header>
-          <h1>{training ? 'Training' : 'Free flight'}</h1>
-          <h2>{valley.name}</h2>
+          <div className="valley-departure">
+            <div>
+              <h1>{training ? 'Training' : 'Free flight'}</h1>
+              <h2>{valley.name}</h2>
+            </div>
+            {blackwood && <div className="valley-time" role="group" aria-label="Time of day">
+              <button data-slot="day" aria-pressed={!night} onClick={() => setNight(false)}><Sun size={16} /> Day</button>
+              <button data-slot="night" aria-pressed={night} onClick={() => setNight(true)}><Moon size={16} /> Night</button>
+            </div>}
+          </div>
           <label htmlFor="departure-site">Starting site</label>
           <div className="valley-site">
             <button data-slot="previous" aria-label="Previous starting site" onClick={() => select(index - 1)}>
               <ChevronLeft />
             </button>
-            <select id="departure-site" value={index} onChange={e => select(Number(e.target.value))}
-              onKeyDown={e => { if (e.key !== 'Tab') e.stopPropagation() }}>
+            <select id="departure-site" data-menu-select data-menu-secondary data-menu-id="site"
+              value={index} onChange={e => select(Number(e.target.value))}
+              onKeyDown={e => { if (e.key !== 'Tab' && e.key !== 'Escape') e.stopPropagation() }}>
               {sites.map((p, i) => <option key={p.id} value={i}>{p.name}</option>)}
             </select>
             <button data-slot="next" aria-label="Next starting site" onClick={() => select(index + 1)}>
@@ -102,7 +118,10 @@ function Dispatch({ valley, start, back }: { valley: Valley; start: number; back
             {training ? index || qualified(book) ? 'Start practice' : returning ? 'Continue training' : 'Start training' : 'Start flight'}
             <ArrowRight size={18} />
           </Link>
-          <DialogPad bumpers={['Site', (step, root) => {
+          <DialogPad x={blackwood ? ['Time', root => {
+            setNight(value => !value)
+            cycleFocus(root, '.valley-fly')
+          }] : undefined} bumpers={['Site', (step, root) => {
             select(index + step)
             cycleFocus(root, '.valley-fly')
           }]} horizontal={(step, current) => {
@@ -111,7 +130,7 @@ function Dispatch({ valley, start, back }: { valley: Valley; start: number; back
             return true
           }} />
         </aside>
-        <section aria-label={valley.name + ' starting sites'} style={{ aspectRatio: radius / depth }} data-valley={valley.id}>
+        <section data-menu-control aria-label={valley.name + ' starting sites'} style={{ aspectRatio: radius / depth }} data-valley={valley.id}>
           <canvas ref={ref} width={1440} height={Math.round(1440 * depth / radius)} aria-hidden="true" />
           {sites.map((p, i) => training && i >= 2 && i !== Math.max(2, index) ? null : (
             <button key={p.id} data-slot="pin" data-menu-secondary data-site={p.id}
@@ -137,12 +156,13 @@ export default function Destination({ valley }: { valley: keyof typeof valleys |
   const navigate = useNavigate()
   const selected = valleys[valley === 'riverside' ? 'blackwood' : valley]
   const start = Math.max(0, selected.sites.findIndex(p => p.id === query.get('start')))
+  const night = selected.id === 'blackwood' && query.get('night') === 'full'
   const working = valley === 'blackwood' && !query.has('start') && !query.has('night')
   const mainMenu = () => navigate('/chopper-valley', {
     replace: true, state: { from: selected.id === 'training' ? 'training' : working ? undefined : 'flight' },
   })
-  if (query.has('chart')) return <Dispatch valley={selected} start={start} back={mainMenu} />
-  return <ChopperValleyGame key={selected.id + start + working} working={working} onMainMenu={mainMenu}
-    region={selected.region} start={start}
-    onChangeSite={() => navigate('?chart&start=' + selected.sites[start].id, { replace: true })} />
+  if (query.has('chart')) return <Dispatch valley={selected} start={start} initialNight={night} back={mainMenu} />
+  return <ChopperValleyGame key={selected.id + start + working + night} working={working} onMainMenu={mainMenu}
+    region={selected.region} start={start} fullMoon={night}
+    onChangeSite={() => navigate('?chart&' + siteQuery(selected.sites[start].id, night), { replace: true })} />
 }

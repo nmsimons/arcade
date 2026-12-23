@@ -330,6 +330,13 @@
 .chopper-valley-tip b {
   color: #ffcb71;
 }
+.chopper-valley header button:focus-visible {
+  outline: 2px solid #91f4ce;
+  outline-offset: 1px;
+}
+.chopper-valley header .valley-objective button:focus-visible {
+  outline-offset: -2px;
+}
 .chopper-valley header button:is(:hover, :focus-visible):enabled {
   background: #23544e;
 }

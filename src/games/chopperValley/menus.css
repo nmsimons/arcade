@@ -160,6 +160,7 @@
 
 .valley-title :is(button, a):focus,
 .valley-menu :is(button, a):focus {
+  z-index: 1;
   outline: 3px solid #a5f6d5;
   outline-offset: 3px;
 }
@@ -169,6 +170,7 @@
 }
 
 .valley-menu {
+  isolation: isolate;
   background: #03171691;
   font: 600 16px/1.35 system-ui, sans-serif;
   color: #fff7df;
@@ -491,6 +493,7 @@
   .valley-menu-list { gap: 5px; }
   .valley-menu-list :is(button, a) { min-height: 32px; padding-block: 4px; }
   .valley-menu-heading[data-scene] { padding-block: 6px; min-height: 60px; }
+  .valley-menu-list :is(button, a):focus { outline-offset: 1px; }
 }
 
 @media (max-width: 540px) {

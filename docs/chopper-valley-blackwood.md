@@ -6,7 +6,7 @@ Open [Blackwood Valley](/chopper-valley/blackwood) to start or resume a working 
 
 New games cover one [90-day summer](chopper-valley-season.md). Earn a share of the helicopter and buy out Dispatch by the last evening. An older save from before the season keeps its original 12-day rotation and finances. Starting a new game replaces it.
 
-Use [free flight](/chopper-valley/blackwood?start=riverside) or [full moon](/chopper-valley/blackwood?night=full) to practise without changing the saved day.
+In [Free flight](/chopper-valley/blackwood?chart), choose **Day** or **Night** and a starting site to practise without changing your saved day. Night flights have a full moon.
 
 ## Getting oriented
 
@@ -32,7 +32,7 @@ Move the highlight with the **left stick** or **D-pad**. Press **A / ×** to sel
 | Extra work | Change tab | Switch practice and paid work | Highlight an order or view prints |
 | Aerial photographs | Previous or next print | | |
 | Evening report | Adjust payment by $25 | Go to payment | Highlight the bedtime choice |
-| Free flight map | Change starting site | | |
+| Free flight map | Change starting site | Switch between day and night | |
 | Pilot logbook | Switch lessons and gym drills | Find your current lesson | |
 
 Use the prompts at the bottom of a dialog to see which shortcuts are available. On the payment slider, left and right change the amount by $1. **Y / △** lets you review the bedtime choice before you select it. Only going to sleep settles the payment.

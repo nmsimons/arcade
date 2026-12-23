@@ -31,9 +31,12 @@
   background: #1d3d39;
   text-align: left;
 }
-.school-dialog button:hover, .school-dialog button:focus-visible {
+.game-dialog.school-dialog button:hover {
   border-color: #a1ebce;
+}
+.game-dialog.school-dialog button:focus {
   outline: 2px solid #a1ebce;
+  outline-offset: 1px;
 }
 .school-heading, .school-status, .school-dialog footer, .school-row {
   display: flex;

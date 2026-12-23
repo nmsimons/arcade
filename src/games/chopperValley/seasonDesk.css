@@ -93,6 +93,10 @@
   font-size: 14px;
   font-weight: 700;
 }
+.valley-book .summer-tabs button:focus {
+  outline-offset: 1px;
+  z-index: 1;
+}
 .valley-book .summer-tabs button:hover { background: #e0dbca; }
 .valley-book .summer-tabs button[aria-pressed='true'] {
   color: #194738;
@@ -299,6 +303,7 @@
   .valley-book .summer-intro p { font-size: 13px; }
   .valley-book .summer-orders h3 { font-size: 17px; }
   .valley-book .summer-footer { flex-wrap: wrap; gap: 4px; }
+  .valley-book .summer-footer button:focus { outline-offset: 2px; }
   .valley-book .summer-footer button { min-height: 34px; padding-inline: 7px; }
 }
 @media (max-width: 380px) {

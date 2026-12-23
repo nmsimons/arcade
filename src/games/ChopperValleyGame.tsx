@@ -90,10 +90,12 @@ export default function ChopperValleyGame({
   onMainMenu,
   region,
   start,
+  fullMoon,
   working = false,
   onChangeSite,
 }: {
   start: number
+  fullMoon: boolean
   working?: boolean
   onChangeSite: () => void
   onMainMenu: () => void
@@ -222,7 +224,6 @@ export default function ChopperValleyGame({
     const practice = working && import.meta.env.DEV ? practiceSession(new URLSearchParams(location.search).get('practice')) : undefined
     const session = working ? practice ?? summerSession() : undefined
     const school = training && region ? schoolSession(region, start) : undefined
-    const fullMoon = !region && !training && new URLSearchParams(location.search).get('night') === 'full'
     let lastCoach: ReturnType<School['guidance']>
     const createFlight = () => {
       if (school) return school.flight
@@ -1201,7 +1202,7 @@ export default function ChopperValleyGame({
       canvas.removeEventListener('webglcontextlost', lost)
       canvas.removeEventListener('webglcontextrestored', graphics)
     }
-  }, [region, landingSites, start, change, training, footStart, working])
+  }, [region, landingSites, start, change, training, footStart, working, fullMoon])
   const paused = menu === 'Paused',
     error = menu === 'Graphics unavailable'
   const conflict = saveProblem?.kind === 'conflict' ? saveProblem : undefined

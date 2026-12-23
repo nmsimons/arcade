@@ -66,7 +66,8 @@
   outline-offset: 0;
 }
 .valley-menu .valley-pad:not(.valley-controls *),
-.valley-dispatch .valley-pad, .valley-title .valley-pad { column-gap: 12px; }
+.valley-title .valley-pad { column-gap: 12px; }
+.valley-dispatch .valley-pad { column-gap: clamp(5px, 5cqw - 8px, 12px); }
 .valley-title .valley-pad {
   background: #0b2624d9;
   border: 0;
@@ -120,7 +121,7 @@
 }
 @container pad (max-width: 338px) {
   .valley-pad:has(> :nth-child(4)) .valley-pad-move { display: none; }
-  .valley-pad:has(> :nth-child(5)) > :is(span, .valley-pad-back) {
+  .valley-pad:has(> :nth-child(5)):not(.valley-dispatch *) > :is(span, .valley-pad-back) {
     flex-direction: column;
     gap: 3px;
   }
@@ -147,7 +148,7 @@
   .valley-title:has(.valley-pad) footer { margin-top: 4px; }
   .valley-title:has(.valley-pad) h1 { margin-bottom: 11px; }
   .valley-dispatch:has(.valley-pad) h2 { margin-bottom: 7px; }
-  .valley-dispatch .valley-pad { padding-top: 5px; margin-top: 7px; }
+  .valley-dispatch .valley-pad { padding-top: 5px; margin-top: 9px; }
 }
 @media (max-height: 390px) and (min-width: 550px) {
   .valley-menu:has(.valley-pad) .valley-menu-heading[data-scene] { min-height: 38px; padding-block: 3px; }

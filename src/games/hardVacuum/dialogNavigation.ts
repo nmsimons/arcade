@@ -1,8 +1,8 @@
 import type { ControllerNavigation } from './controllerInput'
 
-export type DialogControl = HTMLButtonElement | HTMLAnchorElement | HTMLInputElement
-// Links opt in so adding policy navigation does not change other dialogs' order.
-export const DIALOG_CONTROL_SELECTOR = 'button, a[data-menu-link][href], input[type="range"][data-menu-range]'
+export type DialogControl = HTMLButtonElement | HTMLAnchorElement | HTMLInputElement | HTMLSelectElement
+// Non-button controls opt in so other dialogs keep their navigation order.
+export const DIALOG_CONTROL_SELECTOR = 'button, a[data-menu-link][href], input[type="range"][data-menu-range], select[data-menu-select]'
 export const isDialogControl = (element: Element | null): element is DialogControl =>
   element instanceof HTMLElement && element.matches(DIALOG_CONTROL_SELECTOR)
 

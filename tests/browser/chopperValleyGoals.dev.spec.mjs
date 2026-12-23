@@ -47,6 +47,7 @@ for (const school of [true, false]) {
 }
 
 test('job outlines trace the actual furniture, parcel and passenger at both pixel scales', async ({ page }) => {
+  test.setTimeout(90_000)
   await page.route('**/goal-review', route => route.fulfill({ contentType: 'text/html', body: '<canvas></canvas>' }))
   await page.goto('/goal-review')
   const shapes = await page.evaluate(async () => {

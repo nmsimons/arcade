@@ -510,7 +510,8 @@ What to run, and what to leave out:
   runs, running the tier as well adds 19 minutes and checks nothing new.
 - **On Windows ARM, leave the plain set to CI.** Playwright ships only x64 Windows builds of Chromium and WebKit,
   so there they run under emulation: 88 minutes for the plain set, with a dozen failures that are the machine's.
-  CI runs the same set on every pull request in four shards. Push the branch first, and run
+  CI runs the same set on every pull request. Two shards cover the long Chopper Valley software WebGL
+  sweeps and four cover the remaining tests. Push the branch first, and run
   locally what CI cannot: the `JUMPING_WEBGL=1` set, which needs Edge and a GPU.
 - **The `*-edge-canvas` projects are a baseline, not routine coverage.** They are over half of the GPU set's test
   time and exist to tell a failure of the browser from a failure of the renderer. Run the two 3D projects, then

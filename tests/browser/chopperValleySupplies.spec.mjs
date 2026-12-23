@@ -8,7 +8,7 @@ import {
 import { test, expect } from './helpers/test.mjs'
 
 async function apron(page, info, path = '/chopper-valley/riverside') {
-  test.setTimeout(60000)
+  test.setTimeout(120_000)
   await page.setViewportSize({ width: 1140, height: 680 })
   await installFlightClock(page)
   await page.addInitScript(() => {

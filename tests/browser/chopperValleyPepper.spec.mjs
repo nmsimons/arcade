@@ -5,6 +5,9 @@ import { stand } from '../../src/games/chopperValley/footwork.ts'
 import { doorway } from '../../src/games/chopperValley/pilot.ts'
 import { truckStep } from '../../src/games/chopperValley/pickup.ts'
 
+// Exterior views from the cabin can include the entire forest on software GL.
+test.describe.configure({ timeout: 90_000 })
+
 async function save(page) {
   return page.evaluate(() => {
     window.dispatchEvent(new PageTransitionEvent('pagehide'))
@@ -14,7 +17,7 @@ async function save(page) {
 
 test('the pilot can greet Pepper in the cabin using X and resume the same moment', async ({ page }, info) => {
   await page.setViewportSize({ width: 1100, height: 680 })
-  await installFlightClock(page)
+  await installFlightClock(page, { deferFirstDraw: true })
   await page.goto('/chopper-valley/blackwood')
   const hud = page.locator('canvas[data-day]')
   await expect(hud).toHaveAttribute('data-day', '1', { timeout: 15000 })
@@ -58,18 +61,18 @@ test('from the cabin, pick up the ball, toss to Pepper, take it back and aim a f
   page,
 }, info) => {
   await page.setViewportSize({ width: 1080, height: 648 })
-  await installFlightClock(page)
+  await installFlightClock(page, { deferFirstDraw: true })
   await page.goto('/chopper-valley/blackwood')
   await expect(page.locator('canvas[data-day]')).toHaveAttribute('data-day', '1', { timeout: 15000 })
   await pauseFlight(page)
   await advanceFlight(page, 2800)
   // Walk through the cabin door and stop on the path beside the ball.
   await page.keyboard.down('w')
-  await advanceFlight(page, 510)
+  await simulateFlight(page, 510)
   await page.keyboard.down('a')
-  await advanceFlight(page, 780)
+  await simulateFlight(page, 780)
   await page.keyboard.up('a')
-  await advanceFlight(page, 4760)
+  await simulateFlight(page, 4760)
   await page.keyboard.up('w')
   await advanceFlight(page, 460)
   const tip = page.locator('.chopper-valley-tip')
@@ -96,7 +99,7 @@ test('from the cabin, pick up the ball, toss to Pepper, take it back and aim a f
   // Switch to a standard pad. X aims and releases without opening
   // the chart. A normal keyboard walk can still steer the wind-up.
   await page.evaluate(installPad)
-  await advanceFlight(page, 250)
+  await simulateFlight(page, 250)
   await page.evaluate(() => {
     window.pad.buttons[2] = { pressed: true, value: 1 }
   })
@@ -142,7 +145,7 @@ test('right-hand Y boards as a passenger and the triggers cannot drive Pepper’
   f.rooms.resume(f, 0)
   session.save()
   await page.setViewportSize({ width: 1100, height: 680 })
-  await installFlightClock(page)
+  await installFlightClock(page, { deferFirstDraw: true })
   await page.addInitScript(installPad)
   await page.addInitScript(([key, data]) => localStorage.setItem(key, data), [saveKey, saved])
   await page.goto('/chopper-valley/blackwood')
@@ -204,7 +207,7 @@ for (const truck of [false, true]) {
       f.rooms.resume(f, 0)
       session.save()
       await page.setViewportSize({ width: truck ? 980 : 1100, height: 640 })
-      await installFlightClock(page)
+      await installFlightClock(page, { deferFirstDraw: true })
       if (truck) await page.addInitScript(installPad)
       await page.addInitScript(
         ([key, data]) => {
@@ -221,7 +224,7 @@ for (const truck of [false, true]) {
             },
             [button, pressed],
           )
-          await advanceFlight(page, 100)
+          await simulateFlight(page, 100)
         }
       }
       await page.goto('/chopper-valley/blackwood')

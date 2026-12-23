@@ -41,6 +41,7 @@ test('the legacy Riverside chart reaches the lake pad, with a playable shore in 
 })
 
 test('Blackwood and training start directly, with site selection reserved for free flight', async ({ page }) => {
+  test.setTimeout(90_000)
   await page.setViewportSize({ width: 800, height: 500 })
   await page.goto('/chopper-valley')
   const blackwood = page.getByRole('link', { name: /Start day 1/ })
@@ -56,7 +57,7 @@ test('Blackwood and training start directly, with site selection reserved for fr
   await expect(school).toBeFocused()
   await page.keyboard.press('Enter')
   const hud = page.locator('canvas[data-flight]')
-  await expect(hud).toHaveAttribute('data-lesson', 'start', { timeout: 15000 })
+  await expect(hud).toHaveAttribute('data-lesson', 'start', { timeout: 30_000 })
   await expect(page.locator('header')).toContainText('Finch')
   await page.keyboard.press('p')
   await page.getByRole('button', { name: 'Retry training' }).click()
@@ -73,7 +74,7 @@ test('Blackwood and training start directly, with site selection reserved for fr
   await page.getByRole('button', { name: 'Next starting site' }).click()
   await expect(site.locator('option:checked')).toHaveText('Mill yard')
   await fly.click()
-  await expect(hud).toHaveAttribute('data-flight', 'landed', { timeout: 15000 })
+  await expect(hud).toHaveAttribute('data-flight', 'landed', { timeout: 30_000 })
   await expect(hud).not.toHaveAttribute('data-day')
   await page.keyboard.press('p')
   await page.getByRole('button', { name: 'Reset to Mill yard' }).click()

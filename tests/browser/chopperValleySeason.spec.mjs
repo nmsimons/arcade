@@ -499,6 +499,7 @@ test('a lost season keeps the result until a new summer is confirmed', async ({ 
 })
 
 test('accept a paid brief over the lookout, aim straight down and save a print using only the pad', async ({ page }) => {
+  test.setTimeout(90_000)
   await page.setViewportSize({ width: 640, height: 360 })
   await installFlightPad(page)
   const press = button => tap(page, button)
@@ -584,6 +585,7 @@ test('accept a paid brief over the lookout, aim straight down and save a print u
 })
 
 test('walk in from Mill yard, start at the levers and step away without losing the hanging bundle', async ({ page }) => {
+  test.setTimeout(90_000)
   const data = shift(1, (f, s) => {
     s.board('open')
     s.board({ order: 'rack', acceptRisk: true })
@@ -789,6 +791,7 @@ test('night free flight lets the pilot walk into Cole Timber without opening the
 })
 
 test('free flight connects the Mill yard helipad to the practice controls on foot', async ({ page }) => {
+  test.setTimeout(90_000)
   const hud = await walkToMill(page)
   await expect(page.getByText(/Practise crane/)).toBeVisible()
   await tap(page, 2)

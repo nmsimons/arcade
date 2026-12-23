@@ -65,6 +65,7 @@ test('walk through the chalet, climb to a bedroom and let the crew enter indepen
 })
 
 test('the hospital doorway blends the roof and room shadows without a flash at the sill', async ({ page }) => {
+  test.setTimeout(120_000)
   await page.route('**/threshold-review', route =>
     route.fulfill({ contentType: 'text/html', body: '<canvas width="451" height="271"></canvas>' }))
   await page.goto('/threshold-review')

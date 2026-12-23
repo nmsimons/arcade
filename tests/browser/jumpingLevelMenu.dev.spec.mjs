@@ -136,7 +136,7 @@ test('pause and controls reflow at double text size with every action reachable'
     el.style.setProperty('--jumping-type-normal', '32px')
     el.style.setProperty('--jumping-type-small', '24px')
   })
-  for (const size of [{ width: 1280, height: 800 }, { width: 320, height: 740 }]) {
+  for (const size of [{ width: 1280, height: 800 }, { width: 320, height: 740 }, { width: 844, height: 390 }]) {
     await page.setViewportSize(size)
     const bounds = await panel.boundingBox()
     await page.keyboard.press('Home')
@@ -148,6 +148,12 @@ test('pause and controls reflow at double text size with every action reachable'
     }
     await page.getByRole('button', { name: 'Controls', exact: true }).click()
     await expect(page.getByRole('button', { name: 'Back', exact: true })).toBeInViewport({ ratio: 1 })
+    const instructions = panel.getByRole('region', { name: 'How to play' })
+    expect(await instructions.evaluate(el => el.clientHeight / parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(2)
+    const hints = panel.getByRole('group', { name: 'Controller shortcuts' })
+    await expect(hints).toBeInViewport({ ratio: 1 })
+    // Both bands use the same dark background and light text.
+    await expect(hints).toHaveCSS('color', await panel.locator('header').evaluate(el => getComputedStyle(el).color))
     expect(await panel.boundingBox()).toEqual(bounds)
     const clipped = await panel.evaluate(el => [el, ...el.querySelectorAll('h2, p, button, dl, dt, dd')]
       .filter(node => node.clientWidth && node.scrollWidth > node.clientWidth + 1).map(node => node.textContent))

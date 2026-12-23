@@ -40,7 +40,9 @@
 }
 .jumping-dialog-light { flex: none; width: 15px; height: 15px; margin-top: 2px; border-radius: 50%; background: var(--jumping-color-sage); }
 .jumping-dialog-light.is-lit { background: var(--jumping-color-paper); }
-.jumping-pause h2 { margin: 13px 0 0; font-size: var(--jumping-type-large); font-weight: 800; letter-spacing: -.055em; line-height: 1; }
+/* Fit the display title to its band so enlarged instructions still have room. */
+.jumping-pause .jumping-dialog-heading { container-type: inline-size; }
+.jumping-pause h2 { margin: 13px 0 0; font-size: min(var(--jumping-type-large), 23cqi, 15dvh); font-weight: 800; letter-spacing: -.055em; line-height: 1; }
 .jumping-pause-reason { margin: 14px 0 0; font-size: var(--jumping-type-small); line-height: 1.5; color: var(--jumping-muted); }
 .jumping-pause:has(.jumping-pause-reason) { height: 660px; }
 /* In the facility, the pause screen is the robot's own system display: the
@@ -156,10 +158,18 @@
   .jumping-dialog-panel { max-height: calc(100dvh - 24px); overflow-y: auto; }
   .jumping-dialog-panel .jumping-dialog-heading { padding-block: 20px; }
   .jumping-dialog-body { flex: none; overflow: visible; }
+  .jumping-pause.jumping-controls-open .jumping-dialog-heading {
+    display: flex; flex-flow: row-reverse wrap; align-items: center; justify-content: space-between;
+    gap: 4px 16px; padding-block: 12px;
+  }
+  .jumping-pause.jumping-controls-open h2 { margin: 0; }
+  .jumping-pause.jumping-controls-open .jumping-dialog-kicker p { min-height: 0; }
+  .jumping-pause.jumping-controls-open .jumping-dialog-body { padding-block: 10px; }
 }
 /* Instructions start at the first control even when Back receives focus.
    Keep heading and action visible; scroll the instruction area to read further. */
 .jumping-controls-open .jumping-dialog-body { flex: 1; min-height: 0; overflow: hidden; scrollbar-gutter: auto; }
+.jumping-pause.jumping-controls-open .jumping-dialog-body { min-height: max(8rem, 4.5em); }
 .jumping-controls-open .jumping-dialog-controls { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 .jumping-controls-open .jumping-controls-actions { flex: none; margin-top: 12px; }
 /* The start screen is a title screen. The robot's system display fills the
@@ -256,7 +266,7 @@
 }
 .jumping-start-footer .pad-guide { flex: 1 1 380px; justify-content: flex-end; }
 .jumping-dialog-panel:not(.jumping-start) > .pad-guide {
-  flex: none; justify-content: center; padding: 12px 8px; background: var(--jumping-header);
+  flex: none; justify-content: center; padding: 12px 8px; background: var(--jumping-header); color: var(--jumping-color-paper);
 }
 .jumping-dialog-panel.jumping-start .jumping-pause-menu button:not(:focus) { border-bottom: 1px solid #a9ef8226; }
 .jumping-start .jumping-dialog-actions button:focus { box-shadow: 0 0 24px #a9ef8214; }

@@ -132,6 +132,55 @@ test('a rejected 4K framebuffer leaves both 2K and 1K shadows working', async ({
   expect(result).toEqual({ attempts: 3, passes: [2048, 1024, 2048, 1024], error: 0 })
 })
 
+test('night stars stay bright single pixels at the same bearings from 1× to 4×', async ({ page }) => {
+  await page.route('**/night-sky', route =>
+    route.fulfill({ contentType: 'text/html', body: '<canvas></canvas>' }),
+  )
+  await page.goto('/night-sky')
+  const result = await page.evaluate(async () => {
+    const { createRenderer } = await import('/src/games/chopperValley/renderer.ts')
+    const { initialFlight } = await import('/src/games/chopperValley/flight.ts')
+    const { eyeView } = await import('/src/games/chopperValley/view.ts')
+    const canvas = document.querySelector('canvas')
+    const gl = canvas.getContext('webgl2', { alpha: false, antialias: true })
+    const renderer = createRenderer(gl, undefined, true)
+    const f = initialFlight()
+    Object.assign(f.pilot, { x: 8, y: 13, z: f.ground(8, 13), mode: 'walking', focus: 1 })
+    const v = eyeView(f, { rotation: .28, tilt: -1.47, blend: 1 }, 1280, 800)
+    function sample(step) {
+      canvas.width = v.w / step
+      canvas.height = v.h / step
+      renderer.draw(f, v)
+      // The central half of this view looks straight up, clear of clouds.
+      const w = canvas.width / 2, h = canvas.height / 2
+      const sky = new Uint8Array(w * h * 4)
+      gl.readPixels(w / 2, h / 2, w, h, gl.RGBA, gl.UNSIGNED_BYTE, sky)
+      const stars = new Set()
+      let count = 0, bright = 0, adjacent = 0
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4 + 1
+        if (sky[i] < 64) continue
+        count++
+        if (sky[i] > 220) bright++
+        if ((x && sky[i - 4] >= 64) || (y && sky[i - w * 4] >= 64)) adjacent++
+        // Compare both buffers on the coarser grid.
+        stars.add(Math.floor(x * step / 4) + ',' + Math.floor(y * step / 4))
+      }
+      return { stars, count, bright, adjacent }
+    }
+    const fine = sample(1), coarse = sample(4)
+    renderer.dispose()
+    const matched = [...fine.stars].filter(id => coarse.stars.has(id)).length
+    return {
+      bright: Math.min(fine.bright, coarse.bright), adjacent: fine.adjacent + coarse.adjacent,
+      matched, total: Math.max(fine.count, coarse.count),
+    }
+  })
+  expect(result.bright).toBeGreaterThan(20)
+  expect(result.adjacent).toBe(0)
+  expect(result.matched).toBeGreaterThan(result.total * .98)
+})
+
 test('at night the searchlight reveals the field and headlights pick out the bend ahead', async ({ page }) => {
   await page.route('**/night-light', route =>
     route.fulfill({ contentType: 'text/html', body: '<canvas width="640" height="384"></canvas>' }),

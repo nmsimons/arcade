@@ -64,6 +64,7 @@ export function waterMirror(
       gl.bindFramebuffer(gl.FRAMEBUFFER, null)
       gl.viewport(0, 0, w, h)
       gl.clear(gl.DEPTH_BUFFER_BIT)
+      return { width, height }
     },
     landscape(plane: Plane) {
       gl.uniform1f(surfaceZ, plane.height)

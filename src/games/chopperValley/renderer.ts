@@ -96,15 +96,24 @@ float ridgeOpacity(vec3 p,float invW,float cover){
 // Every downward ray has the same sky colour. Clear to that colour and
 // only run the sky shader when the top of the frame reaches the horizon.
 const horizon = [0.79, 0.846, 0.84] as const
+// The sky ray and the projection of a star use opposite directions of
+// this orthonormal transform. The water pass has its own smaller viewport.
+const skyView = `
+uniform vec2 elevation,azimuth;
+uniform vec4 projection; // clip scale, viewport size in art pixels
+const vec2 skyOrigin=vec2(0.,.04);
+mat3 skyBasis(){
+  return mat3(vec3(azimuth.x,-azimuth.y,0.),
+              vec3(azimuth.yx*elevation.x,-elevation.y),
+              vec3(-azimuth.yx*elevation.y,-elevation.x));
+}
+`
 const skyVertex = `#version 300 es
-uniform vec2 projection,elevation,azimuth;
+${skyView}
 out vec3 ray;
 void main(){
   vec2 corner=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);
-  vec2 p=(corner-vec2(0.,.04))/projection;
-  float front=p.y*elevation.x-elevation.y;
-  ray=vec3(vec2(azimuth.x*p.x+azimuth.y*front,azimuth.x*front-azimuth.y*p.x),
-           -elevation.x-p.y*elevation.y);
+  ray=skyBasis()*vec3((corner-skyOrigin)/projection.xy,1.);
   gl_Position=vec4(corner,1.,1.);
 }`
 const skyColor = `
@@ -138,6 +147,8 @@ vec3 skyColor(vec3 dir){
 `
 const skyFragment = `#version 300 es
 precision highp float;
+#define SKY_PASS
+${skyView}
 in vec3 ray;
 uniform float clock;
 out vec4 pixel;
@@ -1322,19 +1333,20 @@ void main(){
         gl.uniform1f(pass.depthScale, scale)
         gl.uniform2f(pass.projection, (2 * v.zoom) / v.w, ((view === v ? -2 : 2) * v.zoom) / v.h)
       }
-      function drawSky(view: View) {
+      function drawSky(view: View, width = gl.drawingBufferWidth, height = gl.drawingBufferHeight) {
         gl.useProgram(sky.program)
         gl.uniform1f(sky.clock, f.time)
         if (night) gl.uniform1f(sky.dusk, dusk)
         gl.uniform2f(sky.elevation, view.sin, view.cos)
         gl.uniform2f(sky.azimuth, view.c, view.s)
-        gl.uniform2f(sky.projection, (2 * v.zoom) / (v.w * lens), ((view === v ? -2 : 2) * v.zoom) / (v.h * lens))
+        const scale = 2 * v.zoom / lens
+        gl.uniform4f(sky.projection, scale / v.w, (view === v ? -scale : scale) / v.h, width, height)
         gl.drawArrays(gl.TRIANGLES, 0, 3)
       }
       if (plane) {
-        reflection.begin()
+        const { width, height } = reflection.begin()
         bind(terrain)
-        drawSky(plane.reflected)
+        drawSky(plane.reflected, width, height)
         gl.useProgram(mirror.program)
         project(mirror, plane.reflected)
         gl.uniform3f(mirror.viewer, px, py, pz)

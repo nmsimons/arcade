@@ -99,24 +99,44 @@ export function moonLamps() {
   return data
 }
 
-// A high full moon stays above the view. Sparse stars stay fixed to
-// angular cells in the sky as the player banks or yaws.
+// Distant scenery uses the same sky gradient for haze. Only the open
+// sky and its reflection should contain stars.
 export const moonSky = `
 const vec3 nightSky=vec3(.072,.125,.225);
+#ifdef SKY_PASS
 float starSeed(vec2 p){
   vec3 q=fract(p.xyx*vec3(.1031,.103,.0973));
   q+=dot(q,q.yzx+33.33);
   return fract((q.x+q.y)*q.z);
 }
+float starlight(vec3 dir){
+  if(dir.z<=0.)return 0.;
+  // An equal-area disk keeps the pattern continuous even looking straight up.
+  const float radius=38.;
+  vec2 id=floor(dir.xy*inversesqrt(1.+dir.z)*radius);
+  float light=starSeed(id+17.);
+  if(light<.5)return 0.;
+  vec2 point=(id+.29+.42*vec2(starSeed(id),starSeed(id+31.)))/radius;
+  float z=1.-dot(point,point);
+  if(z<=0.)return 0.;
+  vec3 star=vec3(point*sqrt(1.+z),z);
+  // Every fragment in the cell projects the same centre. Only the pixel
+  // containing it lights up, even during a slow pan.
+  vec3 camera=star*skyBasis();
+  vec2 clip=skyOrigin+projection.xy*camera.xy/camera.z;
+  vec2 starPixel=floor((clip+1.)*.5*projection.zw);
+  if(any(notEqual(starPixel,floor(gl_FragCoord.xy))))return 0.;
+  // Fade the faintest stars when a few pixels span a whole cell.
+  float coarse=smoothstep(.25,.55,2.*radius/(projection.x*projection.z));
+  return mix(.54+.46*smoothstep(.5,1.,light),smoothstep(.76,.94,light),coarse);
+}
+#endif
 vec3 moonColor(vec3 dir){
-  vec2 p=mat2(.92,.39,-.39,.92)*vec2(atan(dir.y,dir.x)*44.,dir.z*44.);
-  vec2 id=floor(p);
-  vec2 spot=vec2(starSeed(id),starSeed(id+31.));
-  float d=length(fract(p)-(.16+.68*spot));
   // Keep the pale horizon behind the ridges, with deeper blue above it.
   vec3 c=mix(nightSky,vec3(.014,.026,.082),smoothstep(0.,.36,dir.z));
-  if(d<.028+.036*spot.x && dir.z>0. && starSeed(id+17.)>.64)
-    c+=vec3(.48)*(.24+.76*spot.y)*smoothstep(.48,.86,dusk);
+  #ifdef SKY_PASS
+  if(dusk>.48)c=mix(c,vec3(.93,.96,1.),starlight(dir)*smoothstep(.48,.86,dusk));
+  #endif
   return c;
 }
 `

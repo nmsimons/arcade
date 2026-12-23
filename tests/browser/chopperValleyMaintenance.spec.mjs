@@ -39,10 +39,15 @@ test('a low night pass leaves cash alone and the board explains the two landing 
   await page.getByRole('button', { name: 'Flying rules' }).click()
   const rules = page.locator('.valley-flight-rules')
   await expect(rules).toContainText('Other town landings cost $85')
-  await expect(rules).toContainText('highway or bridge costs $65')
+  await expect(rules).toContainText('depot truck stand costs $65')
   await expect(rules).toContainText('Low passes can upset residents')
   await expect(rules).not.toContainText(/above homes|complaint|25 m|40 m/)
-  if (process.env.CHOPPER_VALLEY_REVIEW) await page.screenshot({ path: info.outputPath('rules.png') })
+  for (const [width, height] of [[1280, 720], [670, 390], [360, 720]]) {
+    await page.setViewportSize({ width, height })
+    await advanceFlight(page, 100)
+    expect(await rules.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThan(2)
+    if (process.env.CHOPPER_VALLEY_REVIEW) await page.screenshot({ path: info.outputPath('rules-' + width + '.png') })
+  }
 })
 
 test('a hard highway landing shows the fine and itemises the repair once under maintenance', async ({ page }, info) => {

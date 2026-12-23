@@ -478,7 +478,7 @@ test('cash-limited fuel stops at the cent and an explicit advance does not reope
   assert.equal(statement(f.day).receipt.borrowed, 4000)
 })
 
-test('a retired noise charge restores the clean day bonus before settlement without changing earlier receipts', () => {
+test('removing a retired noise charge restores the clean day bonus before settlement', () => {
   const store = storage(morning(1))
   const s = summerSession(store)
   finish(s.flight)
@@ -497,6 +497,21 @@ test('a retired noise charge restores the clean day bonus before settlement with
   const next = resumed.sleep().day.morning
   assert.equal(next.balance, expected.cash)
   assert.deepEqual(summerSession(store).flight.day.morning.season.receipt, expected)
+})
+
+test('an already settled summer keeps its original final bill and title', () => {
+  const store = storage(morning(90, { owing: workShare }))
+  const s = summerSession(store)
+  finish(s.flight)
+  s.flight.day.record.total = 7000
+  const receipt = s.sleep().day.shift.final.receipt
+  const saved = JSON.parse(store.value)
+  Object.assign(saved.state.day.record.counts, { noise: 0, night: 1 })
+  store.value = JSON.stringify(saved)
+  const resumed = summerSession(store)
+  assert.equal(resumed.flight.day.record.total, 7000)
+  assert.deepEqual(resumed.flight.day.shift.final.receipt, receipt)
+  assert.equal(resumed.keepFlying().day.morning.balance, receipt.cash)
 })
 
 test('each fuel authorisation covers only its own fill, even with a prior traffic fine', () => {

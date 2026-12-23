@@ -254,11 +254,13 @@ function FlyingRules() {
       <div>
         <h3>Flying over Blackwood</h3>
         <p>Land inside the four white corners on Town green, north of Main Street.
-          Other town landings cost {money(fines.town.cents)}. Blocking the highway or bridge costs {money(fines.road.cents)}.</p>
-        <p>Landing fines come out of your balance immediately. They’re waived during a flameout or with a rescue patient aboard.</p>
+          Other town landings cost {money(fines.town.cents)}.</p>
+        <p>Outside town, landing on the highway, timber bridge, Riverside access roads or loading areas,
+          or the depot truck stand costs {money(fines.road.cents)}.</p>
+        <p>Fines are immediate. They’re waived during a flameout or with a rescue patient aboard.
+          Finish all jobs without a fine for {money(cleanDayBonus)} extra at bedtime.</p>
         <p>Low passes can upset residents, especially at night. Rough rides can upset passengers. Their mood doesn’t affect your pay.</p>
-        <p>Finish all jobs without a fine for {money(cleanDayBonus)} extra at bedtime. The SUV is free to drive.</p>
-        <p>Flying a local job pays the same fare. Fuel and service can cost more than you earn.</p>
+        <p>The SUV is free to drive. Flying a local job pays the same fare. Fuel and service can cost more than you earn.</p>
       </div>
       <div>
         <h3>Helicopter maintenance</h3>

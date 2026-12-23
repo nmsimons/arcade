@@ -320,7 +320,7 @@ function restoreFlightRecord(day: Day) {
   if (day.shift?.final || !('noise' in record.counts || 'night' in record.counts)) return
   // Rebuild an open day's bill from its landings. Keep the last contact
   // across a reload so a bouncing arrival still only incurs one fine.
-  const { town, road } = record.counts
+  const { town = 0, road = 0 } = record.counts
   day.record = {
     counts: { town, road },
     total: town * fines.town.cents + road * fines.road.cents,
@@ -872,7 +872,7 @@ export function workingSession(store?: Store, opening = firstMorning) {
       if (problem?.kind === 'conflict' || f.day.shift?.final) return
       const dusk = f.day.dusk
       const radio = f.day.transmission
-      const fines = f.day.record.total
+      const priorFines = f.day.record.total
       const repairs = f.day.repairs?.total
       const earnings = f.day.earnings
       const memories = f.memories
@@ -901,7 +901,7 @@ export function workingSession(store?: Store, opening = firstMorning) {
         radio !== f.day.transmission ||
         memories !== f.memories ||
         f.day.earnings !== earnings ||
-        f.day.record.total !== fines ||
+        f.day.record.total !== priorFines ||
         f.day.repairs?.total !== repairs ||
         dusk !== f.day.dusk ||
         (pump && !f.engine.refuelling) ||

@@ -25,9 +25,11 @@ import { bagAction } from '../src/games/chopperValley/supplies.ts'
 import { filler, hoseAction, pump } from '../src/games/chopperValley/hose.ts'
 import { contact, free, overlap } from '../src/games/chopperValley/vehicleContact.ts'
 import { canExit, insideTruck, truckStep } from '../src/games/chopperValley/pickup.ts'
-import { cargo, caseStop } from '../src/games/chopperValley/dispatchBay.ts'
+import { cargo, caseStop, loadingPad } from '../src/games/chopperValley/dispatchBay.ts'
+import { freightPad, truckStand } from '../src/games/chopperValley/blackwood.ts'
+import { checkFlying } from '../src/games/chopperValley/flyingRules.ts'
 import { hospitalGarden, riverside } from '../src/games/chopperValley/district.ts'
-import { lanes } from '../src/games/chopperValley/valley.ts'
+import { bridge, lanes } from '../src/games/chopperValley/valley.ts'
 import { movingLights } from '../src/games/chopperValley/lights.ts'
 import { framing } from '../src/games/chopperValley/view.ts'
 
@@ -1316,6 +1318,27 @@ test('wobbling on the skids is one arrival across a reload, and a later flight c
     tick(s)
     assert.equal(s.flight.day.record.counts[kind], 2)
     assert.equal(s.flight.day.record.total, 2 * cost)
+  }
+})
+
+test('low approaches stay free and only a touchdown on vehicle paving incurs the road fine', () => {
+  const f = ready().flight
+  const loading = { x: loadingPad.right - .5, y: loadingPad.top + .5 }
+  const locations = [
+    [bridge, 6500], [{ x: 10, y: 9 }, 6500], [loading, 6500], [truckStand, 6500],
+    [{ x: 0, y: 0 }, 0], [freightPad, 0],
+  ]
+  for (const [site, cost] of locations) {
+    const before = f.day.record.total
+    Object.assign(f, { x: site.x, y: site.y, z: 8, grounded: false })
+    for (let i = 0; i < 100; i++) {
+      f.time += dt
+      checkFlying(f, false)
+    }
+    assert.equal(f.day.record.total, before)
+    f.grounded = true
+    checkFlying(f, false)
+    assert.equal(f.day.record.total - before, cost)
   }
 })
 

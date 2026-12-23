@@ -125,7 +125,8 @@ Use **X / □** or **E** alongside the rear cabin to help a passenger or move a 
 
 ### Flying over Blackwood
 
-- **Town green** is the one routine town landing. Look for four white corners in the grass north of Main Street, east of Pike Hardware. Landing elsewhere in town costs $85. Landing on the highway or the timber bridge outside town costs $65. Bouncing on arrival counts once. After 1.5 seconds continuously airborne, a touchdown counts as a new arrival.
+- **Town green** is the one routine town landing. Look for four white corners in the grass north of Main Street, east of Pike Hardware. Landing elsewhere in town costs $85.
+- **Outside town**, a $65 fine applies to landings on the highway, timber bridge, paved vehicle areas at Riverside and the truck stand at the freight depot. Use the Riverside H or the marked gravel pad at the depot. Bouncing on arrival counts once. After 1.5 seconds continuously airborne, a touchdown counts as a new arrival.
 - Give people room to step clear as you approach. If someone is still under the aircraft, **Person below · Move clear** warns you while the helicopter holds off the ground under power. Move sideways to a clear spot.
 - **Low passes** carry no fine and leave the clean-day bonus intact. Residents can still get grumpy if you linger low over their home for 0.4 seconds. They’re more sensitive at night. Rough turns, jolts and bouncy landings can also upset passengers. They’ll greet you coolly the next day and be back to normal the morning after. Their mood doesn’t affect fares.
 - **Emergency landings** are exempt from fines during a flameout or with a rescue patient riding in the helicopter. Having an open rescue on the board alone gives no exemption. Damage still costs money.

@@ -4,7 +4,7 @@ import type { Goal } from './goals.ts'
 import { carriedToHospital } from './carry.ts'
 import { rescueStart, rescueGoal, rescueTask, updateRescue } from './rescue.ts'
 import type { WorkingFlight } from './workingDay.ts'
-import { acceptOffer, assignments, notify, settle, type Booking } from './daybook.ts'
+import { acceptOffer, assignments, focusJob, missionUpdate, offDuty, pending, settle, type Booking } from './daybook.ts'
 import { rememberJob } from './conversation.ts'
 import { story } from './story/book.ts'
 import { dayMissions, isRescue, offRoad, party, partyNames, serviceFor, travelLabel, winds, type Mission, type RescueType } from './story/schema.ts'
@@ -25,6 +25,7 @@ import { stand } from './footwork.ts'
 import { injuryLabel, type Injury } from './injury.ts'
 import { dt, type Flight } from './flight.ts'
 import { approaching, meetPilot, startPeople, takeWalk } from './dailyLife.ts'
+import { shiftMark } from './shiftGuide.ts'
 
 type Building = (typeof riverside)[keyof typeof riverside]
 type Person = Flight['staff'][number]
@@ -271,7 +272,7 @@ export function setUpJobs(f: WorkingFlight) {
   if (load) {
     f.stagedCargo = generator(millPickup(f, site(load.from)), site(load.to))
   }
-  if (f.day.jobs.length) startPeople(f)
+  if (f.day.jobs.length || f.day.shift) startPeople(f)
   let parcel: Parcel | null = null
   let counter: string | undefined
   for (const job of f.day.jobs) {
@@ -297,7 +298,7 @@ export function setUpJobs(f: WorkingFlight) {
 // suspended load, or a patient already in the helicopter.
 export function selectJob(f: WorkingFlight, index: number) {
   const job = f.day.jobs[index]
-  if (!job || job.paid || job.offer === 'standby') return false
+  if (!job || !pending(job) || job.offer === 'standby') return false
   if (acceptOffer(f.day, job, f.time)) {
     const task = order(job)
     if (task.kind === 'freight' && !f.kit.freight) {
@@ -306,7 +307,7 @@ export function selectJob(f: WorkingFlight, index: number) {
     }
     prepare(f, job)
   }
-  f.day.selected = index
+  focusJob(f.day, index)
   return true
 }
 
@@ -401,8 +402,9 @@ export function checkJobs(f: WorkingFlight) {
           job.visits++
           job.dwell = 0
           const another = task.sights?.[job.visits]
-          notify(
+          missionUpdate(
             day,
+            day.jobs.indexOf(job),
             f.time,
             another ? next + ' in sight · Next stop, ' + another : 'Tour complete · Land at ' + task.to,
           )
@@ -416,7 +418,7 @@ export function checkJobs(f: WorkingFlight) {
       if (r && guest.injury && r.stage !== 'treated') {
         if (r.stage === 'pickup') {
           r.stage = 'escort'
-          notify(day, f.time, 'Walk ' + guest.profile.name.split(' ')[0] + ' to the hospital entrance')
+          missionUpdate(day, day.jobs.indexOf(job), f.time, 'Walk ' + guest.profile.name.split(' ')[0] + ' to the hospital entrance')
         }
         continue
       }
@@ -436,7 +438,7 @@ export function checkJobs(f: WorkingFlight) {
   }
 }
 
-function destination(f: WorkingFlight, job: Booking) {
+export function destination(f: WorkingFlight, job: Booking) {
   const task = order(job)
   if (task.kind === 'sling') return f.cargo && (f.cargo.line || distance(f.cargo, f.cargo.to) < 11) ? task.to : task.from
   if (task.kind === 'freight') {
@@ -448,7 +450,9 @@ function destination(f: WorkingFlight, job: Booking) {
 }
 
 export function jobSite(f: WorkingFlight) {
-  if (f.day.finished != null || f.day.dusk !== null) return 0
+  const mark = shiftMark(f)
+  if (mark) return jobSites().findIndex(p => p.name === mark.pad)
+  if (f.day.finished != null || offDuty(f.day)) return 0
   const job = f.day.jobs[f.day.selected]
   return job && !job.offer ? jobSites().indexOf(site(destination(f, job))) : -1
 }
@@ -456,10 +460,21 @@ export function jobSite(f: WorkingFlight) {
 // The direct bearing between Riverside and South cove cuts across a high
 // ridge. Guide the pilot through the river gap without requiring a flyover.
 const damCrossing = { x: dam.x, y: dam.y, z: dam.crest, name: 'Over the dam' }
+export function rescueCrossing(job: Booking) {
+  return job.rescue && order(job).from === 'South cove' ? damCrossing : undefined
+}
+export function crossLake(f: WorkingFlight, goal: { x: number }) {
+  if (f.pilot.mode === 'seated' && ((goal.x < dam.x - 30 && f.x > dam.x + 30) ||
+      (goal.x > dam.x + 30 && f.x < dam.x - 30))) return damCrossing
+}
 export function jobVia(f: WorkingFlight, job = f.day.jobs[f.day.selected]) {
+  if (f.day.shift && f.pilot.mode === 'seated') {
+    const goal = job && !job.offer && pending(job) ? site(destination(f, job)) : shiftMark(f) ?? jobSites()[jobSite(f)]
+    if (goal && crossLake(f, goal)) return damCrossing
+  }
   if (!job || job.offer) return
   const r = job.rescue
-  if (!r || order(job).from !== 'South cove' || job.paid || f.day.dusk !== null || f.pilot.mode !== 'seated') return
+  if (!r || !rescueCrossing(job) || job.paid || offDuty(f.day) || f.pilot.mode !== 'seated') return
   if (r.stage === 'search' && f.x > dam.x + 30) return damCrossing
   const rider = riderFor(f, r.id)
   if (rider && !rider.truck && rider.mode === 'riding' && f.x < dam.x - 30)
@@ -618,11 +633,13 @@ export function jobHint(f: WorkingFlight, job: Booking): string {
 
 type Waypoint = Spot & Pick<Goal, 'subject' | 'drop' | 'door'> & { label: string; bearing?: boolean; height?: number; vehicle?: boolean }
 
-export function waypoint(f: WorkingFlight): Waypoint | undefined {
+export function waypoint(f: WorkingFlight, booking?: Booking): Waypoint | undefined {
   const { day, kit, pilot, truck } = f
-  if (day.dusk !== null) return { ...neighbours.pilot.lot, label: 'Home' }
+  const mark = !booking && shiftMark(f)
+  if (mark) return mark
+  if (offDuty(day)) return { ...neighbours.pilot.lot, label: 'Home' }
   if (day.finished != null) return { ...site('Riverside'), label: 'Base' }
-  const job = day.jobs[day.selected]
+  const job = booking ?? day.jobs[day.selected]
   if (!job || job.offer) return
   if (f.carry && job.rescue) return rescueGoal(f, job.rescue, f.carry.person)
   const task = order(job)
@@ -683,8 +700,11 @@ export function waypoint(f: WorkingFlight): Waypoint | undefined {
 // as the bearing on foot. A whistle is only a direction, never a fix.
 export function jobGoal(f: WorkingFlight, stop: Spot, via?: Spot): Goal | undefined {
   const { pilot, day, cargo } = f
+  const mark = shiftMark(f)
+  if (mark) return via ? { site: via, radius: 18, floor: 12, flyover: true } :
+    { site: mark, radius: mark.radius ?? 0, subject: mark.subject, door: mark.door, flyover: mark.flyover }
   const job = day.jobs[day.selected]
-  if (!job || job.offer || f.conversation || day.dusk !== null || (job.paid && day.finished == null)) return
+  if (!job || job.offer || f.conversation || offDuty(day) || (job.paid && day.finished == null)) return
   if (pilot.mode === 'seated') {
     if (via) return { site: via, radius: 18, floor: 12, flyover: true }
     if (!job.paid) {

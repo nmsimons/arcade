@@ -4,6 +4,8 @@ import { underPortal } from './blackwood.ts'
 import { ease } from './gait.ts'
 import { clamp, clearance, cruiseSpeed } from './flight.ts'
 import type { Flight } from './flight.ts'
+import { cameraDrop, cameraFocal, cameraTilt, type Camera as AerialCamera } from './aerial.ts'
+import { riverside } from './district.ts'
 
 export const fixedRotation = Math.PI / 4
 export const behind = (yaw: number) => -Math.PI / 2 - yaw
@@ -302,7 +304,9 @@ export function framing(
   const roadScale = 1 + driving * (0.014 * Math.max(f.truck.pace, 9 * f.truck.queue) - 0.12)
   // Pull out as the parachute fills, then ease back to walking scale.
   const canopy = ease(f.pilot.travel.canopyView)
-  const push = eye ? 1 + 0.62 * ease(eye.blend * 2) : 1
+  const alarm = f.day?.shift?.alarm
+  const atBed = alarm ? 1 - ease((f.time - alarm.time - 2.4) / 3.7) : 0
+  const push = eye ? 1 + 0.62 * ease(eye.blend * 2) : 1 + .92 * atBed
   const close = look?.close ?? 0
   const zoom =
     (1 + close * 1.17) * (passenger ? 4.9 ** passenger : 1) * push *
@@ -329,7 +333,7 @@ export function framing(
   // Give the room a little more of the frame, without losing sight of
   // the walker near the walls of a large hangar or in a narrow viewport.
   const home = f.rooms?.cut?.lot
-  const inset = (f.rooms?.framing ?? 0) * (1 - driving)
+  const inset = (f.rooms?.framing ?? 0) * (1 - driving) * (1 - .76 * atBed)
   const roomX = home ? home.x - f.pilot.x : 0
   const roomY = home ? home.y - f.pilot.y : 0
   const bias = inset * Math.min(.86, .19 * Math.min(w,h) / (zoom * Math.max(1,Math.hypot(roomX,roomY))))
@@ -434,6 +438,33 @@ export function eyeView(f: Flight, eye: Eye, w: number, h: number) {
   })
 }
 
+// Gimballed belly camera. Yaw follows the fuselage. The shutter and
+// the printed image share this optical axis and film gate.
+export function aerialView(f: Flight, w: number, h: number, camera?: AerialCamera): View {
+  const rotation = behind(f.yaw + (camera?.pan ?? 0))
+  const c = Math.cos(rotation), s = Math.sin(rotation)
+  const tilt = camera?.tilt ?? cameraTilt
+  const sin = Math.sin(tilt), cos = Math.cos(tilt)
+  return projection({
+    firstPerson: true, driving: 0, shallow: 0, skyBlend: 1, transition: 1,
+    w, h, zoom: cameraFocal * Math.min(h, w * .84), overhead: 0,
+    clearance: clearance(f), centerX: f.x - s * cos, centerY: f.y - c * cos, centerZ: f.z - cameraDrop - sin,
+    radius: Math.min(skyRadius(f), 180 + Math.max(0, f.z) * Math.max(2, w / h)),
+    shadowRadius: Math.max(48, f.z * 1.3), sin, cos, rotation, c, s,
+  })
+}
+
+// Sight along the roller bed. The plumb line and the painted bays
+// share a scale, including at the far reaches of the crane.
+export function millView(w: number, h: number): View {
+  return { ...projection({
+    firstPerson: false, driving: 0, shallow: 0, skyBlend: 0, transition: 0,
+    w, h, zoom: Math.min(w / 16.9, h / 13.85), overhead: 1,
+    clearance: 0, centerX: riverside.sawmill.x, centerY: riverside.sawmill.y, centerZ: 1.25,
+    radius: 23, shadowRadius: 16, sin: Math.sin(.96), cos: Math.cos(.96), rotation: 0, c: 1, s: 0,
+  }), mill: true }
+}
+
 function projection(v: {
   firstPerson: boolean; driving: number; shallow: number; skyBlend: number; transition: number; w: number; h: number; zoom: number; overhead: number
   clearance: number; centerX: number; centerY: number; centerZ: number
@@ -469,7 +500,7 @@ export function nextZoom(f: Flight, current: number, seconds: number) {
 }
 // During a doorway dissolve the same camera sees two sets of doors and
 // occupants. Only the second view exposes the occupied floor.
-export type View = ReturnType<typeof projection> & { cutaway?: boolean }
+export type View = ReturnType<typeof projection> & { cutaway?: boolean; mill?: boolean }
 
 export function footCamera(rotation: number) {
   return {

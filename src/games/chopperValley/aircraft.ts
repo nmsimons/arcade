@@ -1,3 +1,5 @@
+export const tankLitres = 240
+
 // Dimensions are in the aircraft frame. Both types share the same front
 // bulkhead, controls, door, step height and full-size pilot rig.
 // Heights are measured from the skid contact plane.

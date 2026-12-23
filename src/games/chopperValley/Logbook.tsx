@@ -1,5 +1,7 @@
 import { Check, ChevronRight, Medal, Helicopter } from 'lucide-react'
 import { KeyboardDialog } from '../hardVacuum/KeyboardDialog'
+import { DialogPad } from './DialogPad'
+import { cycleFocus } from './menuNavigation'
 import { checkpoint, drills, free, lessons, qualified, type School } from './training'
 import './school.css'
 
@@ -106,12 +108,12 @@ export function Logbook({
           </div>
         </div>
         {warning && <p role="status">{warning}</p>}
-        <div className="school-list" data-menu-grid>
-          <section>
+        <div className="school-list" data-menu-grid data-controller-scroll>
+          <section data-pad-column>
             <h3>Flying lessons</h3>
             {lessons.map(row)}
           </section>
-          <section>
+          <section data-pad-column>
             <h3>Gym drills</h3>
             {drills.map(row)}
             <footer>
@@ -122,6 +124,11 @@ export function Logbook({
             </footer>
           </section>
         </div>
+        <DialogPad scroll bumpers={['Section', (step, root) => {
+          const here = document.activeElement?.closest('[data-pad-column]')
+          const group = here?.nextElementSibling ?? here?.previousElementSibling
+          cycleFocus(group instanceof HTMLElement ? group : root, '.school-row:first-of-type', step)
+        }]} x={school.id === free.id ? undefined : ['Current lesson', root => cycleFocus(root, '[aria-current="step"]')]} />
       </article>
     </KeyboardDialog>
   )

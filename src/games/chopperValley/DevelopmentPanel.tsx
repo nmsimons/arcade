@@ -1,4 +1,5 @@
 import { ArrowLeft, ArrowUpRight } from 'lucide-react'
+import { DialogPad } from './DialogPad'
 
 type Overrides = { wind: number; passengers: number; follow: boolean; steep: boolean }
 
@@ -41,6 +42,7 @@ export function DevelopmentPanel({ close, flight }: {
         <a data-menu-link href="/chopper-valley/story">Story editor <ArrowUpRight /></a>
         <a data-menu-link href="/dev/chopper-valley/">Building inventory <ArrowUpRight /></a>
       </div>
+      <DialogPad scroll />
     </section>
   )
 }

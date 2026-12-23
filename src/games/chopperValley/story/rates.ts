@@ -42,6 +42,8 @@ export function price(m: Mission, sites: Stop[], radio = false) {
   if (extraSeats) add('Extra passenger' + (extraSeats > 1 ? 's' : '') + ' × ' + extraSeats, extraSeats * (road ? 7 : 29))
   if (m.parcel) add(consignments[m.parcel][2], (road ? roadHandling : handling)[m.parcel])
   if (m.sights) add('Slow passes × ' + m.sights.length, m.sights.length * 10)
+  const leisure = !road && (m.type === 'ride' || m.type === 'tour')
+    ? Math.round(lines.reduce((sum, line) => sum + line.cents, 0) / 200) * 100 : 0
   if (m.injury) add('Assistance · ' + m.injury.kind + ' injury', assistance[m.injury.kind])
   // A return to the same clearing earns one landing premium. A view
   // from the air is already included in a tour's slow passes.
@@ -54,7 +56,7 @@ export function price(m: Mission, sites: Stop[], radio = false) {
   const regular = lines.reduce((sum, l) => sum + l.cents, 0)
   const extra = radio ? Math.round((regular * callPremium) / 10000) : 0
   add('Short notice · +' + callPremium + '%', extra)
-  return { metres, lines, regular, fare: regular + extra * 100 }
+  return { metres, lines, regular, fare: regular + extra * 100, leisure }
 }
 
 export function dayQuote(book: Story, day: StoryDay, sites: Stop[]) {

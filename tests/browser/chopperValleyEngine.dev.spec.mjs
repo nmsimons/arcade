@@ -1,5 +1,58 @@
 import { test, expect } from './helpers/test.mjs'
 
+test('the hose winds up with fuel delivery, without a sustained note or a tail after shutoff', async ({ page }) => {
+  await page.route('**/hose-sound', route => route.fulfill({ contentType: 'text/html', body: '<body></body>' }))
+  await page.goto('/hose-sound')
+  const mix = await page.evaluate(async () => {
+    const rate = 48000
+    const { flightMix } = await import('/src/games/chopperValley/audio.ts')
+    const { initialFlight, neutral, step } = await import('/src/games/chopperValley/flight.ts')
+    const { tankLitres } = await import('/src/games/chopperValley/aircraft.ts')
+    const { filler } = await import('/src/games/chopperValley/hose.ts')
+    const f = initialFlight(undefined, 0, true)
+    f.engine.fuel = tankLitres - 108
+    Object.assign(f.pilot, filler(f), { mode: 'walking', z: 0, focus: 1 })
+    const ctx = new OfflineAudioContext(2, rate * 7, rate)
+    const update = flightMix(ctx)
+    let started = 0, stopped = 0
+    for (let i = 0; i < 7 * 60; i++) {
+      const t = i / 60
+      if (i === 28) f.hose.place = 'connected'
+      step(f, neutral())
+      update(f, true, t)
+      if (f.engine.refuelling) {
+        if (!started) started = t
+        stopped = t
+      }
+    }
+    const sound = await ctx.startRendering()
+    const data = sound.getChannelData(0)
+    function level(start, length) {
+      const n = Math.round(rate * length)
+      let real = 0, imag = 0, peak = 0, total = 0
+      for (let i = 0; i < n; i++) {
+        const p = 2 * Math.PI * i * 131 / rate
+        const v = data[i + Math.round(start * rate)]
+        peak = Math.max(peak, Math.abs(v))
+        total += v * v
+        real += v * Math.cos(p)
+        imag += v * Math.sin(p)
+      }
+      return { rms: Math.sqrt(total / n), note: 2 * Math.hypot(real, imag) / n, peak }
+    }
+    return { started, stopped, full: f.engine.fuel === tankLitres,
+      attack: level(.6, .45), flow: level(1.8, 3), release: level(stopped, .3), idle: level(6.4, .5) }
+  })
+  expect(mix.full).toBe(true)
+  expect(mix.stopped - mix.started).toBeGreaterThan(4)
+  expect(mix.flow.rms).toBeGreaterThan(1.5 * mix.attack.rms)
+  expect(mix.flow.rms).toBeGreaterThan(.005)
+  expect(mix.flow.rms).toBeLessThan(.016)
+  expect(mix.flow.note).toBeLessThan(.001)
+  expect(mix.release.peak).toBeLessThan(.1)
+  expect(mix.idle.peak).toBeLessThan(.001)
+})
+
 test('pulling pitch at idle slows the blade beats under a low RPM horn', async ({ page }) => {
   await page.route('**/idle-sound', route => route.fulfill({ contentType: 'text/html', body: '<body></body>' }))
   await page.goto('/idle-sound')

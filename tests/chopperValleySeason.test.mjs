@@ -1,0 +1,680 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { saveKey, summerSession } from '../src/games/chopperValley/autosave.ts'
+import { firstMorning, startDay, stepDay, bedtimeBlocker, tomorrow, atDesk } from '../src/games/chopperValley/workingDay.ts'
+import { summerPlan } from '../src/games/chopperValley/summerSchedule.ts'
+import { newSummer, statement, purchasePrice, workShare, seasonLength } from '../src/games/chopperValley/season.ts'
+import { activeCall, acceptOffer, bonus, checkBoard, fuelBill, phaseOfDay, settle, updateRadio, wakeTime } from '../src/games/chopperValley/daybook.ts'
+import { order, selectJob } from '../src/games/chopperValley/jobs.ts'
+import { dt, neutral } from '../src/games/chopperValley/flight.ts'
+import { handToBo, mechanic } from '../src/games/chopperValley/maintenance.ts'
+import { groundPower, updateFuel } from '../src/games/chopperValley/engine.ts'
+import { filler } from '../src/games/chopperValley/hose.ts'
+import { fuelCredit, helpAction, roadManifest, stepManifest, reconcileFuel } from '../src/games/chopperValley/dispatchHelp.ts'
+import { serviceFor, party } from '../src/games/chopperValley/story/schema.ts'
+import { closeBooking, startOrder, stepOrder } from '../src/games/chopperValley/extraWork.ts'
+import { missionRows, trackedJobs } from '../src/games/chopperValley/trackedJobs.ts'
+import { sharedPoint } from '../src/games/chopperValley/jobPointers.ts'
+
+function morning(number, changes = {}, seed = 7) {
+  const season = { ...newSummer(seed), ...changes }
+  season.plan = summerPlan(season, number)
+  return { ...firstMorning(), number, season }
+}
+function storage(initial) {
+  return {
+    value: initial && JSON.stringify({ morning: initial }),
+    getItem(k) { assert.equal(k, saveKey); return this.value ?? null },
+    setItem(k, data) {
+      assert.equal(k, saveKey)
+      if (this.blocked) throw Error('quota')
+      this.value = data
+    },
+  }
+}
+function atBed(f) {
+  f.time = Math.max(f.time, 3)
+  assert.equal(atDesk(f), 'bed')
+}
+function finish(f) {
+  atBed(f)
+  const day = f.day
+  checkBoard(day, f.time)
+  updateRadio(day, f.time + 500)
+  if (day.shift.service) day.shift.service.stage = 'ready'
+  for (const job of day.jobs) {
+    if (job.overnight && job.offer === 'standby') continue
+    if (job.paid || job.closed) continue
+    if (job.offer) assert.ok(acceptOffer(day, job, f.time), job.id)
+    settle(day, job, job.agreed, f.time, job.id)
+  }
+  assert.equal(bedtimeBlocker(f), '')
+}
+test('a fresh player opens a summer, an existing pilot keeps the old terms and practice is independent', () => {
+  const fresh = summerSession(storage())
+  assert.equal(fresh.flight.day.morning.season.owing, purchasePrice)
+  const old = { ...firstMorning(), number: 63, balance: -3400 }
+  const legacy = summerSession(storage(old))
+  assert.deepEqual(legacy.flight.day.morning, old)
+  assert.equal(legacy.flight.day.shift, undefined)
+  assert.equal(legacy.newGame(), undefined)
+  assert.equal(legacy.flight.day.morning.number, 1)
+  assert.equal(legacy.flight.day.morning.season.owing, purchasePrice)
+})
+
+test('across 40 summers each booking has its ride, handoff, crew, prerequisite and fair quote', () => {
+  const schedules = new Set()
+  for (let seed = 0; seed < 40; seed++) {
+    const s = newSummer(seed)
+    const counts = { night: 0, calls: 0, off: 0, parts: 0 }
+    const breaks = new Set()
+    const sequence = []
+    for (let date = 1; date <= 164; date++) {
+      const plan = summerPlan(s, date)
+      const ids = plan.jobs.map(j => j.id)
+      assert.equal(new Set(ids).size, ids.length)
+      const passengers = plan.jobs.filter(j => j.terms.side).flatMap(j => party(j.terms))
+      assert.equal(new Set(passengers).size, passengers.length, date + ' · ' + ids)
+      assert.equal(plan.jobs.length === 0, !!plan.off)
+      assert.ok(plan.jobs.filter(j => j.terms.parcel).length + Number(!!plan.part) <= 1)
+      for (const job of plan.jobs) {
+        if (job.call?.after) assert.ok(ids.includes(job.call.after))
+        if (job.priority === 'rescue') {
+          assert.equal(serviceFor(job.terms), 'rescue')
+          assert.ok(!passengers.includes('sal') && !plan.part)
+        }
+        if (job.holiday) assert.equal(serviceFor(job.terms), 'flight')
+        assert.ok(job.agreed > 0 && Number.isInteger(job.agreed))
+      }
+      if (date > 90) continue
+      if (plan.off) {
+        counts.off++
+        breaks.add(plan.title)
+      }
+      if (plan.part) counts.parts++
+      if (plan.jobs.some(j => j.priority === 'rescue')) counts.calls++
+      if (plan.clock) counts.night++
+      if (date === 3) assert.equal(plan.jobs[0].agreed, 47900)
+      if (date === 90) assert.deepEqual(ids, ['last-watch'])
+      sequence.push(ids.join(' '))
+    }
+    assert.deepEqual(counts, { night: 3, calls: 12, off: 8, parts: 4 })
+    assert.equal(breaks.size, counts.off)
+    schedules.add(sequence.join('|'))
+  }
+  assert.ok(schedules.size >= 35)
+})
+
+test('a clear morning can be slept through, watched into night or used for exploration, with no free share', () => {
+  const store = storage(morning(10))
+  const session = summerSession(store)
+  const f = session.flight
+  atBed(f)
+  stepDay(f, neutral(), 0)
+  assert.equal(f.day.jobs.length, 0)
+  assert.equal(statement(f.day).receipt.share, 0)
+  assert.equal(bonus(f.day), 0)
+  assert.equal(bedtimeBlocker(f), '')
+  session.save()
+  assert.equal(summerSession(store).flight.day.shift.off, true)
+  f.time = wakeTime + 719
+  stepDay(f, neutral(), 0)
+  assert.equal(f.day.dusk, null)
+  f.time += 1
+  stepDay(f, neutral(), 0)
+  assert.equal(phaseOfDay(f.day, f.time), 'Dusk')
+  assert.equal(phaseOfDay(f.day, f.time + 89), 'Dusk')
+  assert.equal(phaseOfDay(f.day, f.time + 90), 'Night')
+  for (const advance of [false, true]) {
+    const other = summerSession(storage(morning(10)))
+    atBed(other.flight)
+    if (advance) assert.ok(other.board('sunset'))
+    const tomorrow = other.sleep()
+    assert.equal(tomorrow.day.morning.number, 11)
+    assert.equal(tomorrow.day.morning.season.owing, purchasePrice)
+  }
+})
+
+test('daylight waits for ordinary work and a two-minute break after returning, even on a long day', () => {
+  const f = startDay(morning(1))
+  f.time = 3600
+  stepDay(f, neutral(), 0)
+  assert.equal(f.day.dusk, null)
+  finish(f)
+  stepDay(f, neutral(), 0)
+  const home = f.day.shift.homeAt
+  assert.ok(home > 3600)
+  f.time = home + 119
+  stepDay(f, neutral(), 0)
+  assert.equal(f.day.dusk, null)
+  f.time = home + 120
+  stepDay(f, neutral(), 0)
+  assert.ok(f.day.dusk)
+  assert.equal(statement(f.day).receipt.share, workShare)
+})
+
+test('a night call interrupts sleep on the same date, survives reload and pays the share once', () => {
+  for (const date of [17, 42, 76]) {
+    const store = storage(morning(date))
+    const session = summerSession(store)
+    const before = session.flight
+    finish(before)
+    assert.ok(!activeCall(before.day))
+    const night = session.sleep(false, { payment: 5000 })
+    assert.notEqual(night, before)
+    assert.equal(night.day.morning.number, date)
+    assert.equal(night.day.earnings, before.day.earnings)
+    assert.equal(night.day.shift.draft.payment, 5000)
+    assert.equal(phaseOfDay(night.day, night.time), 'Night')
+    const call = activeCall(night.day)
+    assert.ok(call && call.offer === 'radio')
+    assert.equal(session.sleep(), night)
+    const resumed = summerSession(store)
+    const f = resumed.flight
+    assert.ok(resumed.board(f.day.jobs.findIndex(j => j.id === call.id)))
+    assert.ok(activeCall(f.day).rescue)
+    f.time += 60 * 60 * 8
+    resumed.tick(neutral(), 0)
+    assert.ok(activeCall(f.day))
+    assert.equal(resumed.sleep(), f)
+    finish(f)
+    const next = resumed.sleep(false, { payment: 5000 })
+    assert.equal(next.day.morning.number, date + 1)
+    assert.equal(next.day.morning.season.owing, purchasePrice - workShare - 5000)
+    assert.equal(next.day.morning.season.rescued, 1)
+  }
+})
+
+test('two jobs can include an order, and completing or releasing it restores the earlier route', () => {
+  const store = storage(morning(3))
+  const s = summerSession(store)
+  s.board('open')
+  s.board(0)
+  assert.ok(s.board({ order: 'rack', acceptRisk: true }))
+  assert.deepEqual(trackedJobs(s.flight).map(l => l.site.name), ['Town green', 'Mill yard'])
+  const back = summerSession(store)
+  assert.equal(trackedJobs(back.flight)[1].focused, true)
+  assert.ok(back.board(0))
+  assert.equal(trackedJobs(back.flight)[0].focused, true)
+  assert.ok(back.board('follow-extra'))
+  assert.ok(back.board('release'))
+  assert.equal(back.flight.day.selected, 0)
+  assert.equal(trackedJobs(back.flight), undefined)
+})
+
+test('a third booking keeps the last two routes visible without losing an earlier acceptance', () => {
+  const s = summerSession(storage(morning(4)))
+  s.board('open')
+  const f = s.flight
+  for (const i of [0, 2, 1]) assert.ok(s.board(i))
+  assert.deepEqual(trackedJobs(f).map(l => l.index), [1, 2])
+  assert.ok(!f.day.jobs[0].offer)
+  settle(f.day, f.day.jobs[1], 100, 10, 'Finished')
+  assert.equal(f.day.selected, 2)
+  assert.deepEqual(trackedJobs(f).map(l => l.index), [0, 2])
+})
+
+test('a job keeps its letter when another fills a free slot, focus changes or the save reopens', () => {
+  const store = storage(morning(4))
+  const s = summerSession(store)
+  s.flight.time = 21
+  s.board('open')
+  for (const i of [2, 1, 0]) assert.ok(s.board(i))
+  const visible = f => trackedJobs(f).map(l => [l.slot, l.index])
+  assert.deepEqual(visible(s.flight), [['A', 1], ['B', 0]])
+  assert.ok(s.board(1))
+  const back = summerSession(store)
+  const f = back.flight
+  assert.deepEqual(visible(f), [['A', 1], ['B', 0]])
+  assert.equal(f.day.selected, 1)
+  settle(f.day, f.day.jobs[0], 100, f.time, 'First delivery')
+  assert.deepEqual(visible(f), [['A', 1], ['B', 2]])
+  settle(f.day, f.day.jobs[1], 300, f.time, 'Second delivery')
+  assert.deepEqual(f.day.updates.map(n => [n.slot, n.paid]), [['B', true], ['A', true]])
+  assert.equal(f.day.selected, 2)
+  assert.equal(missionRows(f, trackedJobs(f), false)[0].slot, 'B')
+})
+
+test('finishing the last scheduled booking leaves the side job visible across a reload', () => {
+  const store = storage(morning(3))
+  const s = summerSession(store)
+  const f = s.flight
+  f.time = 21
+  s.board('open')
+  s.board(0)
+  settle(f.day, f.day.jobs[0], 100, f.time, 'First delivery')
+  assert.ok(s.board(1))
+  assert.ok(s.board({ order: 'rack', acceptRisk: true }))
+  assert.ok(s.board(1))
+  settle(f.day, f.day.jobs[1], 300, f.time, 'Power for the camp')
+  assert.equal(f.day.finished, f.time)
+  s.save()
+  const resumed = summerSession(store).flight
+  assert.equal(resumed.day.selected, -1)
+  assert.deepEqual(missionRows(resumed, trackedJobs(resumed), false).map(j => [j.slot, j.title]), [['B', 'Stack the lumber']])
+  assert.equal(resumed.day.updates[0].slot, 'A')
+  const damaged = JSON.parse(store.value)
+  damaged.state.day.updates = [null]
+  store.value = JSON.stringify(damaged)
+  const restored = summerSession(store).flight
+  assert.equal(restored.day.updates, undefined)
+  assert.equal(restored.day.earnings, 400)
+  assert.equal(restored.day.shift.orders.active, 'rack')
+})
+
+test('two jobs at Town green share an airborne bearing and split at street level', () => {
+  const s = summerSession(storage(morning(6)))
+  s.board('open')
+  s.board(0)
+  s.board(1)
+  const f = s.flight
+  assert.ok(!sharedPoint(trackedJobs(f)))
+  f.pilot.mode = 'seated'
+  const pair = trackedJobs(f)
+  assert.ok(sharedPoint(pair))
+  assert.deepEqual(pair.map(l => l.point.name), ['Town green', 'Town green'])
+  const [a, b] = missionRows(f, pair, false)
+  assert.equal(a.range, b.range)
+  assert.notEqual(a.hint, b.hint)
+})
+
+test('a rescue interruption holds orders and restart repeats the same morning including fuel and finances', () => {
+  const store = storage(morning(2))
+  const s = summerSession(store)
+  const { day } = s.flight
+  atBed(s.flight)
+  s.board('open')
+  assert.ok(s.board({ order: 'photos', acceptRisk: true }))
+  s.tick(neutral(), 0)
+  const before = day.shift.orders.ticks
+  s.flight.time += 45
+  s.tick(neutral(), 0)
+  assert.equal(activeCall(day).id, 'pier')
+  assert.equal(day.shift.orders.ticks, before)
+  assert.equal(s.board('release'), false)
+  assert.equal(s.sleep(), s.flight)
+  const f = s.restart()
+  assert.equal(f.day.morning, day.morning)
+  assert.equal(f.day.shift.orders.ticks, 0)
+  assert.equal(f.day.earnings, 0)
+  assert.equal(f.engine.fuel, 180)
+  assert.deepEqual(f.day.jobs.map(j => j.agreed), day.jobs.map(j => j.agreed))
+})
+
+test('an outing can be declined before departure, never its essential return or accepted follow-up', () => {
+  for (const accepted of [false, true]) {
+    const f = startDay(morning(9))
+    const [clinic, walk, parcel] = f.day.jobs
+    assert.ok(!closeBooking(f.day, clinic, 4, 'declined'))
+    if (accepted) assert.ok(selectJob(f, 1))
+    assert.ok(closeBooking(f.day, walk, 4, 'declined'))
+    assert.equal(parcel.closed, accepted ? undefined : 'unneeded')
+    assert.equal(parcel.offer, accepted ? 'radio' : 'standby')
+  }
+  const f = startDay(morning(11))
+  assert.ok(!closeBooking(f.day, f.day.jobs[1], 2, 'declined'))
+  const day = startDay(morning(3)).day
+  day.jobs[0].aboard = true
+  assert.ok(!closeBooking(day, day.jobs[0], 1, 'cancelled'))
+})
+
+test('extra work discounts one fare and only a further explicit warning can cause a cancellation or night duty', () => {
+  for (const second of [false, true]) {
+    const f = startDay(morning(3))
+    const { day } = f
+    checkBoard(day, 3)
+    assert.equal(startOrder(f, 'photos'), false)
+    assert.ok(startOrder(f, 'photos', true))
+    const book = day.shift.orders
+    book.ticks = 150 * 60 - 1
+    stepOrder(f, neutral(), dt)
+    assert.equal(day.jobs[0].discount, 4800)
+    if (second) {
+      delete book.active
+      assert.ok(!startOrder(f, 'rack'))
+      assert.ok(startOrder(f, 'rack', true))
+      book.started = true
+    }
+    book.ticks = 240 * 60 - 1
+    stepOrder(f, neutral(), dt)
+    assert.equal(day.jobs[0].closed, second ? 'cancelled' : undefined)
+    assert.equal(!!day.shift.late, second)
+    assert.equal(day.jobs[1].closed, undefined)
+    if (!second) {
+      const job = day.jobs[0]
+      acceptOffer(day, job, 500)
+      settle(day, job, job.agreed, 500, 'flight')
+      assert.equal(job.received, 43100)
+    }
+  }
+})
+
+test('season payment, exact-cent title, failed write, conflict, early payoff and recorded loss', () => {
+  const store = storage(morning(90, { owing: workShare + 101 }))
+  const session = summerSession(store)
+  const before = session.flight
+  finish(before)
+  const stale = summerSession(store)
+  const old = store.value
+  store.blocked = true
+  assert.equal(session.sleep(false, { payment: 101 }), before)
+  assert.equal(session.problem.kind, 'storage')
+  assert.equal(store.value, old)
+  assert.ok(!before.day.shift.final)
+  store.blocked = false
+  const end = session.sleep(false, { payment: 101 })
+  assert.equal(end.day.shift.final.owned, 90)
+  assert.equal(end.day.shift.final.receipt.payment, 101)
+  stale.save()
+  assert.equal(stale.problem.kind, 'conflict')
+  const next = summerSession(store).keepFlying()
+  assert.equal(next.day.morning.number, 91)
+  assert.equal(next.day.morning.season.owing, 0)
+  assert.equal(next.day.morning.season.owned, 90)
+  assert.equal(summerSession(store).keepFlying().day.morning.number, 91)
+  const loss = summerSession(storage(morning(90)))
+  finish(loss.flight)
+  const last = loss.flight
+  assert.equal(loss.sleep(), last)
+  assert.ok(loss.sleep(false, { confirmLoss: true }).day.shift.final.owing > 0)
+  assert.equal(loss.keepFlying().day.morning.number, 90)
+  const early = summerSession(storage(morning(21, { owing: 500 })))
+  finish(early.flight)
+  const paid = early.sleep()
+  assert.equal(paid.day.morning.number, 22)
+  assert.equal(paid.day.morning.season.owned, 21)
+  assert.equal(statement(paid.day).receipt.share, 0)
+})
+
+test('a full season settles exactly 90 shifts including three interruptions, then continues with no second loan', () => {
+  const store = storage(morning(1))
+  let s = summerSession(store)
+  let date = 1
+  for (let i = 0; i < 103; i++) {
+    const f = s.flight
+    assert.equal(f.day.morning.number, date)
+    finish(f)
+    const night = f.day.jobs.some(j => j.overnight && j.offer === 'standby')
+    const { maximum } = statement(f.day)
+    const next = s.sleep(false, { payment: maximum })
+    assert.notEqual(f, next)
+    if (date === seasonLength) {
+      assert.ok(next.day.shift.final.owned < date)
+      s.keepFlying()
+    }
+    if (!night) date++
+    s = summerSession(store)
+    assert.equal(s.warning, '')
+    if (date > 90) assert.equal(s.flight.day.morning.season.owing, 0)
+  }
+  assert.ok(date > 97)
+})
+
+test('Bo grounds the helicopter until a real parts case is delivered and his service is complete', () => {
+  const store = storage(morning(14))
+  const s = summerSession(store)
+  const f = s.flight
+  atBed(f)
+  assert.ok(f.day.shift.service)
+  s.board('open')
+  s.board(0)
+  const [parts, booking] = trackedJobs(f)
+  assert.equal(parts.slot, 'A')
+  assert.equal(parts.site.name, 'Freight depot')
+  assert.equal(booking.slot, 'B')
+  assert.ok(booking.held)
+  assert.match(booking.hint, /After service/)
+  assert.equal(f.kit.freight, 'relay')
+  assert.ok(f.kit.shelf > .5 && f.kit.y > 560)
+  f.pilot.mode = 'seated'
+  groundPower(f, true, dt)
+  assert.equal(f.engine.stage, 'off')
+  groundPower(f, false, dt)
+  const bo = mechanic(f)
+  Object.assign(f.pilot, { mode: 'walking', x: bo.x + 1, y: bo.y, z: 0 })
+  Object.assign(f.kit, { place: 'hands', shelf: 0 })
+  assert.ok(handToBo(f))
+  s.tick({ ...neutral(), action: true }, 0)
+  assert.equal(f.day.shift.service.stage, 'fitting')
+  const resumed = summerSession(store)
+  const restored = resumed.flight
+  assert.equal(restored.day.shift.service.stage, 'fitting')
+  for (let i = 0; i < 110; i++) resumed.tick(neutral(), 0)
+  assert.equal(mechanic(restored).trip.motion, 'repair')
+  for (let i = 0; i < 280; i++) resumed.tick(neutral(), 0)
+  assert.equal(restored.day.shift.service.stage, 'ready')
+  assert.equal(restored.kit.delivered, true)
+  const [next] = missionRows(restored, trackedJobs(restored), false)
+  assert.equal(next.slot, 'B')
+  assert.ok(next.focused && !next.held)
+  restored.pilot.mode = 'seated'
+  groundPower(restored, true, dt)
+  assert.equal(restored.engine.stage, 'starting')
+})
+
+test('cash-limited fuel stops at the cent and an explicit advance does not reopen on reload', () => {
+  const store = storage({ ...morning(1), balance: 245 })
+  const s = summerSession(store)
+  const f = s.flight
+  Object.assign(f.pilot, filler(f), { z: 0 })
+  f.hose.place = 'connected'
+  for (let i = 0; i < 300; i++) updateFuel(f, dt)
+  assert.equal(fuelBill(f.day), 245)
+  assert.equal(f.engine.refuelling, false)
+  assert.equal(helpAction(f, { help: 'fuel', cents: 500000 }), false)
+  assert.ok(s.board({ help: 'fuel', cents: 4000 }))
+  for (let i = 0; i < 35; i++) updateFuel(f, dt)
+  assert.ok(f.engine.refuelling)
+  assert.ok(fuelBill(f.day) > 245 && fuelBill(f.day) < 4245)
+  s.save()
+  const loaded = summerSession(store).flight
+  const fuel = loaded.engine.fuel
+  updateFuel(loaded, dt)
+  assert.equal(loaded.engine.fuel, fuel)
+  assert.equal(loaded.engine.refuelling, false)
+  assert.equal(loaded.day.shift.fuelLimit, undefined)
+  for (let i = 0; i < 300; i++) updateFuel(f, dt)
+  assert.equal(fuelBill(f.day), 4245)
+  assert.equal(statement(f.day).receipt.borrowed, 4000)
+})
+
+test('each fuel authorisation covers only its own fill, even with a prior traffic fine', () => {
+  const f = startDay({ ...morning(1, { tab: 60000 }), balance: 0 })
+  const { day, engine } = f
+  day.record.total = 3500
+  engine.fuel = 0
+  Object.assign(f.pilot, filler(f), { z: 0 })
+  f.hose.place = 'connected'
+  assert.equal(fuelCredit(f), 12000)
+  for (const cents of [1, 5086, 6821, 92]) {
+    const past = fuelBill(day)
+    assert.ok(helpAction(f, { help: 'fuel', cents }))
+    for (let i = 0; i < 240; i++) updateFuel(f, dt)
+    assert.equal(fuelBill(day), past + cents)
+    assert.equal(day.shift.fuelAdvance, past + cents)
+    assert.equal(fuelCredit(f), 12000 - past - cents)
+    assert.equal(engine.refuelling, false)
+    const report = statement(day)
+    assert.equal(report.receipt.borrowed, past + cents)
+    assert.equal(report.receipt.invoices, 10700)
+  }
+  assert.equal(helpAction(f, { help: 'fuel', cents: 1 }), false)
+  assert.equal(statement(day, { advance: true }).receipt.tab, 72000)
+  day.earnings = 20000
+  reconcileFuel(f)
+  assert.equal(day.shift.fuelAdvance, 0)
+})
+
+test('a return flight is covered after a remote drop. The guarantee ends on the pad', () => {
+  const f = startDay({ ...morning(3, { tab: 72000 }), balance: 0 })
+  f.pilot.mode = 'seated'
+  groundPower(f, true, dt)
+  assert.equal(f.engine.stage, 'off')
+  groundPower(f, false, dt)
+  assert.ok(selectJob(f, 1))
+  groundPower(f, true, dt)
+  assert.equal(f.engine.stage, 'starting')
+  f.x = 600
+  f.grounded = false
+  reconcileFuel(f)
+  f.engine.stage = 'off'
+  f.engine.fuel = 0
+  f.grounded = true
+  const job = f.day.jobs[1]
+  settle(f.day, job, order(job).fare, 12, job.id)
+  reconcileFuel(f)
+  assert.ok(helpAction(f, { help: 'supply' }))
+  assert.equal(f.engine.fuel, 100)
+  f.x = 0
+  reconcileFuel(f)
+  assert.equal(f.engine.fuel, 0)
+  assert.ok(!helpAction(f, { help: 'supply' }))
+})
+
+test('choosing repayment, paid orders or the recovery manifest never grants the same money twice', () => {
+  const f = startDay({ ...morning(10, { tab: 20000 }), balance: 32000 })
+  const { day } = f
+  day.shift.orders.receipts.push({ order: 'rack', cents: 7200 })
+  day.earnings = 7200
+  f.engine.fuel = 1
+  assert.ok(!helpAction(f, { help: 'manifest' }))
+  assert.equal(statement(day).receipt.repaid, 0)
+  const next = statement(day, { clearTab: true, payment: 50000 })
+  assert.equal(next.receipt.repaid, 20000)
+  assert.equal(next.receipt.payment, 12000)
+  assert.equal(next.receipt.cash, 0)
+})
+
+test('two manifests reopen credit with $180 left at the $720 limit, including the return with Bo', () => {
+  let m = { ...morning(10, { tab: 72000 }), balance: 0 }
+  m.aircraft = { ...m.aircraft, x: 600, y: 70, fuel: 0 }
+  for (const date of [10, 20]) {
+    m.number = date
+    m.season.plan = summerPlan(m.season, date)
+    const f = startDay(m)
+    assert.ok(helpAction(f, { help: 'manifest' }))
+    assert.ok(!helpAction(f, { help: 'manifest' }))
+    if (date === 10) {
+      Object.assign(f.truck, { x: 0, y: 0 })
+      assert.ok(helpAction(f, { help: 'retrieve' }))
+      assert.equal(f.x, 0)
+      assert.equal(f.engine.fuel, 0)
+    }
+    f.pilot.mode = 'driving'
+    for (const stop of roadManifest) {
+      Object.assign(f.truck, { x: stop.x, y: stop.y, speed: 0 })
+      for (let i = 0; i < 200; i++) stepManifest(f, dt)
+    }
+    assert.equal(f.day.earnings, 21600)
+    assert.equal(statement(f.day).receipt.share, 0)
+    m = tomorrow(f)
+  }
+  assert.equal(m.season.tab, 61200)
+  assert.equal(m.balance, 18000)
+})
+
+test('an active rescue can draw duty fuel anywhere. Return the unused portion and retain personal fuel', () => {
+  for (const date of [2, 5, 11, 24, 32, 58]) {
+    const f = startDay({ ...morning(date, { tab: 72000 }), balance: 0 })
+    f.engine.fuel = 5
+    checkBoard(f.day, 3)
+    updateRadio(f.day, 500)
+    for (const j of f.day.jobs.filter(j => j.priority !== 'rescue')) {
+      if (j.offer === 'standby') continue
+      acceptOffer(f.day, j, 500)
+      settle(f.day, j, j.agreed, 501, j.id)
+    }
+    const j = activeCall(f.day)
+    assert.ok(j)
+    assert.ok(!helpAction(f, { help: 'supply' }))
+    assert.ok(selectJob(f, f.day.jobs.indexOf(j)))
+    assert.ok(helpAction(f, { help: 'supply' }))
+    assert.equal(f.engine.fuel, 105)
+    assert.ok(!helpAction(f, { help: 'supply' }))
+    f.engine.stage = 'running'
+    for (let i = 0; i < 100; i++) updateFuel(f, dt)
+    f.engine.stage = 'off'
+    assert.equal(fuelBill(f.day), Math.round((105 - f.engine.fuel) * 180))
+    settle(f.day, j, order(j).fare, 1234, j.id)
+    reconcileFuel(f)
+    assert.ok(Math.abs(f.engine.fuel - 5) < 1e-6)
+  }
+})
+
+test('damaged live data falls back to the same opening, while an unreadable morning is left alone', () => {
+  const seed = storage(morning(3))
+  const s = summerSession(seed)
+  atBed(s.flight)
+  s.board('open')
+  s.board({ order: 'rack', acceptRisk: true })
+  const initial = JSON.parse(seed.value)
+  const damage = [
+    state => { state.day.shift.orders.camera.brief = 200 },
+    state => { state.day.shift.orders.prints = [{}] },
+    state => { state.day.shift.orders.mill.pattern = [1] },
+    state => { state.day.shift.orders.receipts = [{ order: 'rack', cents: 7200 }] },
+    state => { state.day.shift.orders = null },
+    state => { state.day.jobs[0].agreed = 2 },
+    state => { state.day.earnings += 50000 },
+    state => { state.day.shift.recovery = { stops: 8, total: 0 } },
+  ]
+  for (const change of damage) {
+    const broken = storage()
+    const data = structuredClone(initial)
+    change(data.state)
+    broken.value = JSON.stringify(data)
+    const result = summerSession(broken)
+    assert.equal(result.warning, 'Restored the morning checkpoint')
+    assert.equal(result.flight.day.morning.number, 3)
+    assert.deepEqual(result.flight.day.morning, initial.morning)
+    assert.equal(result.flight.day.shift.orders.active, undefined)
+    assert.equal(result.flight.day.earnings, 0)
+  }
+  initial.morning.season.plan.jobs[0].terms.client = 'nobody'
+  const original = seed.value = JSON.stringify(initial)
+  const unreadable = summerSession(seed)
+  assert.equal(unreadable.problem.kind, 'invalid')
+  unreadable.save()
+  assert.equal(seed.value, original)
+})
+
+test('night and title transitions stay atomic when the disk is full or a second tab has settled', () => {
+  const store = storage(morning(42))
+  const session = summerSession(store)
+  const evening = session.flight
+  finish(evening)
+  session.save()
+  const previous = store.value
+  store.blocked = true
+  assert.equal(session.sleep(), evening)
+  assert.equal(session.problem.kind, 'storage')
+  assert.equal(store.value, previous)
+  assert.equal(activeCall(evening.day), undefined)
+  store.blocked = false
+  const trouble = session.sleep(false, { payment: 9012 })
+  const night = summerSession(store)
+  assert.equal(night.flight.day.shift.draft.payment, 9012)
+  assert.equal(activeCall(night.flight.day).id, 'pier')
+  finish(night.flight)
+  assert.equal(night.sleep().day.morning.number, 43)
+  const good = store.value
+  assert.equal(session.flight, trouble)
+  session.save()
+  assert.equal(session.problem.kind, 'conflict')
+  assert.equal(store.value, good)
+  assert.ok(session.resolveConflict('load'))
+  assert.equal(session.flight.day.morning.number, 43)
+
+  const end = storage(morning(90, { owing: 1 }))
+  const last = summerSession(end)
+  finish(last.flight)
+  const owned = last.sleep()
+  const committed = end.value
+  end.blocked = true
+  assert.equal(last.keepFlying(), owned)
+  assert.equal(end.value, committed)
+  assert.equal(owned.day.shift.final.owned, 90)
+  end.blocked = false
+  assert.equal(last.keepFlying().day.morning.number, 91)
+  assert.equal(last.keepFlying().day.morning.number, 91)
+})

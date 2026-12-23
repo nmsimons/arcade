@@ -3,7 +3,9 @@ import { controllerButtonLabel, DEFAULT_CONTROLLER_LAYOUT } from './controllerLa
 import type { ControllerAction, ControllerLayout } from './controllerLayouts'
 
 export type HintAction = ControllerAction | 'turnLeft' | 'turnRight'
-export const ControlHintsContext = createContext({ connected: false, layout: DEFAULT_CONTROLLER_LAYOUT })
+export const ControlHintsContext = createContext<{ connected: boolean; layout: ControllerLayout; device?: string }>(
+  { connected: false, layout: DEFAULT_CONTROLLER_LAYOUT },
+)
 
 export function controlHint(connected: boolean, action: HintAction, keyboard: string, layout: ControllerLayout = DEFAULT_CONTROLLER_LAYOUT) {
   if (!connected) return keyboard

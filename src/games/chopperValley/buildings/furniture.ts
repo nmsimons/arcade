@@ -98,6 +98,39 @@ export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number,
         for (let i = 0; i < 3; i++) box(0.56, -0.24 + i * 0.064, 0.895, 0.111, 0.017, 0.006, steel)
         break
       }
+      case 'campBed': {
+        // A low canvas stretcher folds against the wall between watches.
+        // Crossed legs and a rolled wool blanket stay below the glazing.
+        for (const s of [-1, 1]) {
+          for (const k of [-1, 1])
+            m.tube([k * .357, s * .71, .038], [-k * .357, s * .71, .4], .026, zinc, 5)
+          box(s * (a - .026), 0, .37, .044, d, .066, steel)
+          box(s * .352, -.718, 0, .079, .12, .045, dark)
+          box(s * .352, .718, 0, .079, .12, .045, dark)
+        }
+        box(0, 0, .355, w - .075, d - .05, .093, sage)
+        box(0, .17, .434, w - .09, 1.448, .052, 0x397575)
+        box(0, -.682, .45, w - .169, .359, .096, linen)
+        m.tube([-.374, .738, .556], [.374, .738, .556], .108, ochre, 9)
+        for (const s of [-1, 1]) m.tube([s * .24, .738, .556], [s * .279, .738, .556], .11, bark, 9)
+        break
+      }
+      case 'provisions': {
+        slab(0, .429, 0x576750)
+        slab(.429, .052, 0xa6ae7a)
+        for (const s of [-1, 1]) box(s * .209, b - .017, .361, .063, .033, .099, steel)
+        // Capped water can with a tap and two enamel lunch tins.
+        m.cone(-.172, -.02, .481, .155, .155, .324, 0x5da0bc, 10)
+        m.cone(-.172, -.02, .805, .163, .14, .064, cream, 10)
+        m.cone(-.172, -.02, .869, .048, .048, .046, blue, 7)
+        box(-.172, .156, .53, .045, .073, .033, white)
+        for (let i = 0; i < 2; i++) {
+          box(.168, -.025, .481 + i * .114, .295, .34, .096, i ? 0xcc5531 : ochre)
+          box(.168, -.025, .577 + i * .114, .304, .35, .018, cream)
+          box(.168, .146, .545 + i * .114, .058, .028, .04, iron)
+        }
+        break
+      }
       case 'bed':
       case 'double':
       case 'cot':

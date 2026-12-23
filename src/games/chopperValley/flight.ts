@@ -43,6 +43,8 @@ export type Controls = {
   interact?: boolean
   action?: boolean
   actionHeld?: boolean
+  camera?: boolean
+  chart?: boolean
   carry?: boolean
   whistle?: boolean
   callPepper?: boolean

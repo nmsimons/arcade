@@ -7,7 +7,7 @@ import { GameLoading } from './arcade/GameLoading'
 import { GameLoadBoundary, GameViewport } from './GameRoute'
 import { createControllerReader } from './games/hardVacuum/controllerInput'
 import { topDialog } from './games/hardVacuum/dialogNavigation'
-import { controlDialog, scrollDialog } from './games/hardVacuum/controllerUi'
+import { controlDialog, dialogControllers, scrollDialog } from './games/hardVacuum/controllerUi'
 import { createKeyboardGate } from './games/hardVacuum/keyboardGate'
 import { ControlHintsContext } from './games/hardVacuum/controlHints'
 import { ArcadeMenu } from './arcade/ArcadeMenu'
@@ -39,7 +39,7 @@ export default function App({ accountControls }: { accountControls?: ReactNode }
   const [selectedIndex, setSelectedIndex] = useState(0)
   const [controller] = useState(createControllerReader)
   const [keyboard] = useState(createKeyboardGate)
-  const [controllerConnected, setControllerConnected] = useState(false)
+  const [controllerDevice, setControllerDevice] = useState<string>()
 
   const pollMenuController = useEffectEvent((now: number, dialogs: HTMLCollectionOf<Element>) => {
     // Each game handles its own menus. The live collection lets us skip the
@@ -54,8 +54,11 @@ export default function App({ accountControls }: { accountControls?: ReactNode }
     if (!dialog?.dataset.globalMenu) { controller.reset(); return }
     let pads: (Gamepad | null)[] = []
     try { pads = [...navigator.getGamepads?.() ?? []] } catch { /* Keyboard remains available. */ }
-    const input = controller.sample(pads, `menu:${dialog.dataset.dialogScreen}`, now, document.hasFocus() && document.visibilityState !== 'hidden')
-    if (input.connected !== controllerConnected) setControllerConnected(input.connected)
+    const control = dialogControllers.get(dialog)
+    const focused = document.hasFocus() && document.visibilityState !== 'hidden'
+    const input = controller.sample(pads, `menu:${dialog.dataset.dialogScreen}`, now, focused, control ? 'spatial' : undefined)
+    if (controller.device !== controllerDevice) setControllerDevice(controller.device)
+    if (control) return control(input, now)
     if (input.pressed.includes(controller.layout.buttons.back)) controlDialog(dialog, 'back')
     else if (input.pressed.includes(controller.layout.buttons.confirm)) controlDialog(dialog, 'confirm')
     else if (input.navigation) controlDialog(dialog, input.navigation)
@@ -90,7 +93,7 @@ export default function App({ accountControls }: { accountControls?: ReactNode }
   const onExit = () => navigate('/', { replace: true })
 
   return (
-    <ControlHintsContext.Provider value={{ connected: controllerConnected, layout: controller.layout }}>
+    <ControlHintsContext.Provider value={{ connected: !!controllerDevice, device: controllerDevice, layout: controller.layout }}>
     {accountControls}
     <GameLoadBoundary key={`${profile}:${accountGameRevision}:${pathname === LAB_PATH || pathname.startsWith(`${LAB_PATH}/`) ? LAB_PATH : pathname}`} onExit={onExit}>
     <Suspense fallback={<GameLoading onExit={onExit} />}>

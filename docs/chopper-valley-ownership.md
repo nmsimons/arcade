@@ -1,10 +1,10 @@
 # Earning the helicopter in Blackwood
 
-**Proposed balance for [#133](https://github.com/nmsimons/arcade/issues/133).** Fly on the first morning. Start with **$18,000** left to buy out Riverside Dispatch's share. Earn **$75** toward the purchase on each day with at least one completed regular job. Put in more at bedtime when you choose. Finish [all 90 days](chopper-valley-season.md), even if the machine is already yours.
+**Local implementation of [#133](https://github.com/nmsimons/arcade/issues/133).** Fly on the first morning. Start with **$18,000** left to buy out Riverside Dispatch’s share. Earn **$75** toward the purchase on each day with at least one completed regular job. Put in more at bedtime when you choose. Finish [all 90 days](chopper-valley-season.md), even if the machine is already yours.
 
-Ninety work credits cover $6,750. The pilot needs another **$11,250**, averaging **$125 per day**. Some days will be lean. A good tourist flight makes up for several. Missing that average on Tuesday has no immediate consequence. At the end of day 90 the remaining balance matters.
+Eight days off leave 82 potential credits worth $6,150. The pilot needs another **$11,850**, averaging about **$144.52 per working day**. The evening report shows the changing pace for the remaining roster. A lean day carries no immediate purchase penalty. The balance on the last evening matters.
 
-The purchase is separate from paying to run the helicopter. There is only one in the valley. A pilot with $0, an empty tank and a full operating tab must still be able to make a rescue and finish essential jobs. Prove that before enforcing a credit limit. This proposal leaves the [current game](chopper-valley-blackwood.md) and saves unchanged.
+The purchase is separate from operating costs. There is only one aircraft. Dispatch has a recovery route for a pilot with $0, an empty tank and a full tab. A pre-season save keeps its existing jobs and terms until a deliberate new game.
 
 ## The first evening
 
@@ -19,13 +19,15 @@ Ken's relay and Bo's ride back pay $36 each. Take the SUV both ways and finish c
 | Dispatch credit toward the helicopter | $75.00 |
 | Still to earn | $17,925.00 |
 
-Choose **Keep $435** (default), **Pay half today's profit · $7.50**, **Pay $15** or a custom amount. Selecting half previews **$427.50 tomorrow · $17,917.50 to go**. The $75 goes straight toward ownership. It cannot be spent at the pump. Show an optional line with the average cash needed per remaining day after allowing for future work credits. Nothing is deducted without a choice.
+**Keep cash** is the default. **Suggested** puts $9 toward the helicopter, leaving **$426 tomorrow** and **$17,916 to go**. Kit suggests up to 60% of the day’s surplus after tab repayment, preserving $420 in operating cash. Use the slider for an exact amount. The $75 work share goes straight toward the aircraft. It cannot be spent at the pump.
 
-Fly the same route and it can cost more than the two fares bring in. Still earn the $75. Let a learner see the trade before starting the engine. On a local job the briefing can say “SUV or helicopter · $36” and show estimated flying costs on request. Save detailed arithmetic for Kit. A pilot should be able to spend money on the pleasure of flying.
+Flying the same route can cost more than the two fares bring in. The pilot still earns the share. On day 90 Kit shows the balance and offers **Pay off** whenever affordable, including the last cent. A partial payment that would lose the helicopter requires separate confirmation.
 
-## What the game pays today
+## Reference costs before the season
 
-Blackwood repeats its 12-day schedule. On the reviewed [story](../public/stories/blackwood.json), 17 advance bookings pay **$3,556** and 15 radio jobs, including six rescues, pay **$3,408**. Missing the radio means missing nearly half the available fares. Bills are $72 a day, $864 a cycle, before engine time, fuel, damage, fines or a tow. Sleeping through six days takes $420 to −$12.
+The next two sections preserve the earlier comparison of financing options against the original 12-day story. For the current schedule and payment rule use [the summer comparison](#testing-a-90-day-season).
+
+The original Blackwood game repeats its 12-day schedule. On the reviewed [story](../public/stories/blackwood.json), 17 advance bookings paid **$3,556** and 15 radio jobs, including six rescues, paid **$3,408**. Missing the radio meant missing nearly half the available fares. Bills are $72 a day, $864 a cycle, before engine time, fuel, damage, fines or a tow.
 
 Only days **1, 4 and 6** post a local job up front ($36, $43, $34). Bo's $36 ride follows the relay. Three more local jobs are behind rescues on days 5, 10 and 12. Taking only ordinary local work that unlocks without a rescue pays $149 plus one $15 bonus, a **$700 loss** across a cycle. Even unlocking all seven local jobs would yield only $233 in local fares. A particular rescue might be reachable by road. Nobody's ability to recover should depend on one.
 
@@ -69,11 +71,26 @@ These are budgets. Handoffs are simulated, the loss cases assume the work can st
 | A fixed number of shifts or a mission checklist | Accessible at any skill level | Earnings have little purpose. Required missions can force a route or a rescue. |
 | **Earn a share through work and make optional payments** | A good road day counts, efficient flying accelerates ownership and a tough day never erases earned shares | Requires two clearly named amounts. Show the operating tab only when relevant. |
 
-Prototype one award per day with a completed regular booking, regardless of job count, transport or clean-day bonus. Count ordinary rescues. Exclude practice, replays of the same settlement, emergency cover and subsidised recovery shifts. Cash from side orders can still buy the helicopter outright. No streaks. Dispatch's $3,000 is the remaining stake. Kit keeps both accounts. Bo Ward looks after the machine.
+Prototype one award per day with a completed regular booking, regardless of job count, transport or clean-day bonus. Count ordinary rescues. Exclude practice, replays of the same settlement, emergency cover and subsidised recovery shifts. Cash from side orders can still buy the helicopter outright. No streaks. Kit keeps both accounts. Bo Ward looks after the machine.
 
 ## Testing a 90-day season
 
-The [budget script](../scripts/review-blackwood-budget.mjs) uses seven rotations of the existing jobs plus days 1–6. This is a way of testing a price before authoring a summer. Use the numbers as a comparison and rerun with real seasons. The [duty list](chopper-valley-season.md#check-the-current-calls) has three playable workloads per rotation.
+Run `node scripts/review-blackwood-summer.mjs --fly --seeds=32`. The [summer simulation](../scripts/review-blackwood-summer.mjs) uses the actual calendar, quotes, share, suggested contribution and settlement logic. It measures 60 distinct flight routes with a calm-air reference pilot, includes replacement fuel and adds two minutes of running costs for each sling or rescue. Road jobs, passenger transfers, time on foot and weather are simplified. Each case completes all 90 dates. The comparison uses the 60% rule mechanically even on the last evening, when the game offers the pilot a final choice.
+
+| Work across 32 seeds | Titles using the rule alone | Payoff date or remaining balance | Could finish from savings |
+| --- | ---: | --- | ---: |
+| Regular work, declining optional radio outings | 32 | Days 85–89, median 87 | 32 |
+| Regular work and a $72 rack every sixth date that has duty | 32 | Days 84–87, median 85 | 32 |
+| Same, 10% more fuel and time with recurring fines and damage | 5 | Days 89–90 for five pilots. Across all 32 the median outstanding was $156.84 and the largest balance $749.23. | 32 |
+| Essential work only | 0 | $5,247.17–$5,731.11 outstanding | 0 |
+
+The stressed pilots who fall short can still pay by choosing **Pay off**. The essential-only case ends with $3,567.61–$3,930.26 in cash. The gap is real even after savings. Early payoff stops further work credits. Continue to test where new pilots actually land between these cases, including fuel spent searching or practising.
+
+### Original price comparison
+
+The following design experiment used a repeating schedule, a different payment rule and no days off. It explains the choice of $18,000. Use the table above to tune the playable summer.
+
+The [original budget script](../scripts/review-blackwood-budget.mjs) used seven rotations plus days 1–6 to test a price before authoring the summer. It compared three workloads per rotation.
 
 - **Essential** covers 23 jobs, including all six emergencies. Robin's optional hike never starts, so there is no binoculars call.
 - **Regular** covers 28 jobs. Take all 17 advance bookings, rescues and essential follow-ups. Leave four discretionary radio trips. The current fares and bonus give $6,592 against $2,903.13 of flying costs and $864 of fixed bills at steady pace.
@@ -102,23 +119,21 @@ At payoff, Kit hands over the registration and Bo puts the pilot's name on the h
 
 ## Borrowing, with a way to say no
 
-Use a separate **Dispatch tab** with a $720 limit. No interest or penalty fees. Each quote shows cash, the exact advance or maximum authorised, remaining room and the consequence of using the last dollar. At $360 the one-job slow run on today's fares hits the ceiling on day 8. At $720 it hits on day 14, and at $1,800 on day 26. Raising the ceiling delays a loss without teaching a way out. $720 covers a $432 full tank, a $120 retrieval and $72 fixed bills with $96 left. That is a starting stress test, never a promise about the next flight.
+The separate **Dispatch tab** has a $720 limit with no interest. That covers a $432 full tank, a $120 retrieval and $72 fixed bills with $96 left. The [ledger](../src/games/chopperValley/season.ts) keeps invoices, cash and ownership separate.
 
-1. **Before takeoff.** Show a small forecast in the board and at the pump if tonight's bills or returning to reserve look tight. Offer a route by road, a recovery shift or practice. Make training easy to find. Try this before discounted early fuel, which hides the real cost and can create a sudden price jump.
-2. **At the pump.** Stop flow when the next increment exceeds cash. Offer **Stop** or **Borrow up to $X for Y L**. Meter only what flows. Stop on release, a full tank or the authorised limit. Round cumulative pump cost in cents. A reload cannot restart the flow or extend the authorisation. Warn before a fill that would ground the aircraft. Offer a smaller fill.
-3. **During flight.** Charge fines from cash as far as it goes. Itemise any unpaid amount on the report alongside repairs. Never interrupt control, stop an engine or make a loan decision in the air. Let the pilot finish a live transfer safely.
-4. **At bedtime.** Show fares, bonus, actual fuel purchases, fines already paid, bills due, repayment and tomorrow's cash in that order. Offer **Stay up**, **Borrow $X** for only the shortfall if it fits, or **Work it off**. Confirm a tow separately. Declining an advance creates no loan. Hold an unpaid invoice for road duty and park the aircraft. At the cap, skip the impossible loan option.
-5. **Repayment.** Earmark 25% of paid fares. Settle once at bedtime, capped by the tab and positive surplus after costs. On the first SUV day the cap is $15, even though a quarter of fares is $18. Permit early repayment from spare cash. Show the full amount of each fare and the actual repayment. Avoid borrowing back money just collected.
+1. **At the pump.** Stop at the last affordable increment. Authorise a limited advance through **Dispatch help**. Charge only what flows. A reload stops the flow and clears the authorisation.
+2. **During flight.** Record fines, repairs and service for settlement. The pilot retains control and can finish a live transfer.
+3. **At bedtime.** Apply the pump advance only to the remaining shortfall. Choose whether to borrow for the rest, up to the cap. Outstanding invoices come out of the next available funds. A tow requires a separate choice.
+4. **Repayment.** Earmark up to 25% of paid fares and side income, capped by the outstanding tab and surplus after costs and invoices. The first SUV day repays at most $15 even though a quarter of fares is $18. An optional extra payment can clear the tab earlier.
 
 ### A playable recovery from anywhere
 
-At the limit, suspend discretionary starts and fuel purchases once safely parked. The pilot still has essential work. A road shift can restore purchasing power but cannot substitute for getting a patient off the mountain.
+[Dispatch help](../src/games/chopperValley/dispatchHelp.ts) is available from the board. At the limit, keep essential work accessible and restrict outings.
 
-- **Always reachable.** Radio Dispatch from any location. Bo brings tools and fuel by road where possible. Offer a supported retrieval back to the pad with a safe route for the pilot, people and equipment if the aircraft is inaccessible. A roadless site needs a recovery scene or time skip using the same aircraft. Never duplicate it. Grant access to the SUV and clear the pad even if the truck is stuck. A patient in care stays with the pilot. Never strand someone or silently finish the rescue.
-- **Support essential flying.** Dispatch guarantees the fuel and service needed for an active rescue or mandatory leg and the safe return. Allow a fuel stop and another attempt. Track supplied litres separately, reconcile actual use against the job's proceeds, remove unused loan fuel on return and record any uncovered duty costs on the service account. Protect privately purchased fuel. A waiting call alone supplies nothing. Pause discretionary paid work until the obligation is met. Keep existing emergency fine exemptions. No other pilot takes over.
-- **A paid road shift.** Offer a reserved manifest once on a recovery day. Take groceries, parts and mail between Riverside, town, Hydro and the depot. Preserve emergency interruptions and resume at the next unpaid stop. Four $36 stops and $72 district cover guarantee $216 before fixed bills. Replace optional side work for this day. Use a top-up to the guarantee if regular work has already generated net proceeds. Never duplicate proceeds, the clean-day bonus or the ownership credit. Regular duties count for the daily share, the subsidy alone does not.
-- **Show the way back.** In the floor case $216 leaves $144 after bills. Earmark $54 for the tab and keep $90. Reopen discretionary flight after current invoices are settled and at least $100 of credit is free. Two shifts leave **$180 cash and a $612 tab** from a $720 tab with no other arrears. That buys 100 L, 40 L above reserve. Show the next job's fuel forecast before departure.
-- **Get home without compounding the debt.** Include a run for Bo and his equipment in the manifest in lieu of the $120 tow, preserving fuel already aboard. Paying for a tow instead takes four shifts from zero to afford both tow and 100 L. Where unavoidable costs exceeded the cap, settle those invoices ahead of tab repayment and forecast the extra shifts. Never require a future shift for today's essential flight. On day 90, show the actual remaining choices before any settlement.
+- **Recovery.** Shut down and return the hose or release a suspended load. Bo can bring the same helicopter and the pilot back to Riverside. See passengers off first, put down any carried load and move a loaded SUV clear of the pad. Empty SUV recovery is also available. A manifest covers one retrieval. Otherwise it costs $120.
+- **Essential flying.** Accept the required flight or rescue first. If fuel drops below reserve and a normal refill is unavailable, land and shut down. Dispatch can supply up to 100 L for duty and the safe return. Charge for what the pilot uses. Unused duty fuel goes back to Dispatch at base. Protect privately purchased fuel.
+- **Road duty.** A single reserved manifest replaces paid extra work. Park at Town green, Freight depot, Dam works and Riverside in order. Four $36 stops and up to $72 district support bring the floor to $216 before fixed bills, with a smaller supplement when other work contributes. The manifest alone earns no share. A rescue freezes the route.
+- **The way back.** In the floor case $216 leaves $144 after bills. Earmark $54 for the tab and keep $90. Reopen discretionary work when invoices clear and at least $100 of credit is free. Two such shifts from a $720 tab leave **$180 cash and a $612 tab**, enough for 100 L.
 
 Discounts at the pump alone do little for a stranded pilot. Unrestricted free fuel with an unanswered call invites abuse. A credit limit without an exception for service work can make a day impossible. A replacement aircraft or a second rescue crew would break the premise. Play the recovery route first.
 
@@ -129,4 +144,4 @@ Discounts at the pump alone do little for a stranded pilot. Unrestricted free fu
 - **Test the exit first.** Start each of the 12 mornings at the cap, with no fuel, the aircraft beyond hose reach and the truck blocking the pad. Also test a remote pilot, a patient, an interrupted shift, a refused advance, an exact last cent, a partial fill, a full tank and a negative legacy save. Require recovery within two completed shifts with Bo's run and no extra arrears, including across day 12. Test an owned aircraft and a final instalment during a save failure.
 - **Tune against players.** Measure actual engine time, refill stops, lowest cash, calls missed, first loan, forced duty, time back in the air and payoff day across complete seasons. Test multiple job orders, weather, side jobs taken late and new pilots. Aim for ordinary flying and occasional side work to be enough, with a margin for some damage. Never require repeated mill work to stay afloat. Distinguish missing the payment by choice from lacking any way to pay.
 
-Prototype the report and ledger first. Play the zero-cash rescue route next. Enable borrowing, credit restrictions and season endings together only after testing recovery, migration and the final settlement.
+The [simulation tests](../tests/chopperValleySeason.test.mjs) cover the recovery arithmetic, saves and boundary cases. The [browser tests](../tests/browser/chopperValleySeason.spec.mjs) exercise the report, ownership and loss through the controls. Human pacing and recovery playtests remain useful.

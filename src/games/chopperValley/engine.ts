@@ -1,11 +1,14 @@
+import { tankLitres } from './aircraft.ts'
 import type { Flight } from './flight.ts'
 import { powerButton } from './buttons.ts'
 import { ground, pads } from './valley.ts'
 import { canPump, inReach } from './hose.ts'
+import { balance, fuelBill, litrePrice, pending } from './daybook.ts'
+import { limited } from './season.ts'
 
 type Stage = 'off' | 'starting' | 'ignition' | 'idle' | 'spooling' | 'running' | 'cooling' | 'stopping' | 'flameout'
 
-export const tankLitres = 240
+export { tankLitres }
 export const reserveLitres = tankLitres * 0.25
 export const criticalLitres = tankLitres * 0.1
 const cutoffSeconds = 2
@@ -38,18 +41,47 @@ function cutFuel(f: Flight) {
   f.hoverHintUntil = f.steadyTime = 0
 }
 
+// Never cut power in flight or prevent someone leaving an outlying site.
+// At home, a pilot working off bills can still fly any accepted duty.
+const parkedForBills = (f: Flight) => f.day && limited(f.day) && inReach(f) &&
+  !f.rider && !f.carry && !f.day.jobs.some(j => !j.offer && pending(j) && (j.priority !== 'outing' || j.aboard || j.transport))
+
 // Accelerated game time. A full tank lasts 15 minutes at full collective
 // and about 25 minutes in an empty hover. The starter alone burns nothing.
 export function updateFuel(f: Flight, dt: number) {
   const e = f.engine
+  const shift = f.day?.shift
+  if (shift && f.hose.place !== 'connected') delete shift.fuelPaused
+  const connected = e.refuelling
   e.refuelling = e.fuel < tankLitres && canPump(f)
+  let authorised = Infinity
+  let before = 0
+  if (shift && f.day) {
+    if (connected && !e.refuelling) delete shift.fuelLimit
+    if (e.refuelling) {
+      before = balance(f.day)
+      const remaining = Math.max(0, before) + (shift.fuelLimit ?? 0)
+      // Keep the fractional cent from the pump between stops. An old
+      // unpaid fine or fuel invoice must never consume a new authorisation.
+      authorised = remaining ? Math.max(0, (fuelBill(f.day) + remaining) / litrePrice - f.day.litres) : 0
+      if (shift.fuelPaused || authorised < 1e-8 || parkedForBills(f)) e.refuelling = false
+    }
+  }
   f.hose.flowTime = e.refuelling ? f.hose.flowTime + dt : 0
   if (e.refuelling) {
     // Let the pump wind up before reaching its full delivery rate.
-    const litres = Math.min(tankLitres - e.fuel, 24 * dt * Math.min(1, f.hose.flowTime ** 2))
+    const litres = Math.min(authorised, tankLitres - e.fuel, 24 * dt * Math.min(1, f.hose.flowTime ** 2))
     e.fuel += litres
     if (f.day) f.day.litres += litres
-    if (e.fuel === tankLitres) e.refuelling = false
+    if (shift && f.day && shift.fuelLimit) {
+      const used = Math.max(0, -balance(f.day)) - Math.max(0, -before)
+      shift.fuelLimit -= used
+      shift.fuelAdvance = (shift.fuelAdvance ?? 0) + used
+    }
+    if (e.fuel === tankLitres || litres >= authorised || shift?.fuelLimit === 0) {
+      e.refuelling = false
+      if (shift) delete shift.fuelLimit
+    }
     e.fuelAlertUntil = 0
     return
   }
@@ -58,6 +90,11 @@ export function updateFuel(f: Flight, dt: number) {
   const previous = e.fuel
   if (f.day && previous > 0) f.day.engineTicks++
   e.fuel = Math.max(0, e.fuel - flow * dt / 60)
+  if (f.day && shift?.suppliedLeft) {
+    const used = Math.min(shift.suppliedLeft, previous - e.fuel)
+    shift.suppliedLeft -= used
+    f.day.litres += used
+  }
   if ((previous > reserveLitres && e.fuel <= reserveLitres) ||
       (previous > criticalLitres && e.fuel <= criticalLitres)) e.fuelAlertUntil = f.time + 5
   if (!e.fuel) cutFuel(f)
@@ -117,6 +154,17 @@ export function groundPower(f: Flight, button: boolean, dt: number) {
     e.stage = 'cooling'
     f.pilot.feedback = ''
   } else if (e.stage === 'off' && press && e.fuel && f.hose.place === 'pump' && !f.hose.transfer) {
+    const service = f.day?.shift?.service
+    if (service && service.stage !== 'ready') {
+      f.pilot.feedback = 'Grounded · Bo needs the ' + service.part
+      f.pilot.clock = 2.6
+      return false
+    }
+    if (parkedForBills(f)) {
+      f.pilot.feedback = 'Dispatch · Accept an essential job or call for help'
+      f.pilot.clock = 2.6
+      return false
+    }
     e.stage = 'starting'
   } else if (e.stage === 'starting' && !held) {
     e.stage = 'off'

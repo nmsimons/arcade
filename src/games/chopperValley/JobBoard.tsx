@@ -5,8 +5,9 @@ import {
   Sun, Sunrise, Sunset, TriangleAlert, UserRound, Wind, Wrench, X,
 } from 'lucide-react'
 import { KeyboardDialog } from '../hardVacuum/KeyboardDialog'
+import { useControlHints } from '../hardVacuum/controlHints'
 import {
-  balance, boardJobs, bonus, cleanDayBonus, fines, money, fuelBill, maintenance, repairCosts,
+  activeCall, balance, boardJobs, bonus, cleanDayBonus, fines, money, fuelBill, maintenance, pending, quote, repairCosts,
   service, takeHome, phaseOfDay, rent, food, litrePrice, serviceBase, servicePerMinute,
   recoveryFee, type Booking, type Damage, type Day, type Violation,
 } from './daybook'
@@ -18,9 +19,18 @@ import { requestFor } from './story/runtime'
 import { bedtimeBlocker, recoveryStatus, type WorkingFlight } from './workingDay'
 import { quietHeight } from './flyingRules'
 import { reserveLitres, tankLitres } from './engine'
-import { DispatchScene, DispatchStamp } from './DispatchScene'
+import { AircraftTitle, DispatchScene, DispatchStamp } from './DispatchScene'
 import { JobChart } from './JobChart'
 import './jobBoard.css'
+import { Choices, DispatchHelp, DispatchNote, EmergencyChoice, EveningPayment, ExtraOrders, OrderLog, OrderReview, SeasonEnd, SummerStatus } from './SeasonDesk'
+import { calendar, seasonLength, statement, type Settlement } from './season'
+import { canPractise, limited, onHold, orderBlock, type Order } from './extraWork'
+import { DialogPad } from './DialogPad'
+import { cycleFocus, cycleTab, openPanel, type MenuBindings } from './menuNavigation'
+import { remainingJob, trackedJobs } from './trackedJobs'
+import { Postcards } from './Postcards'
+import type { Exposure } from './aerial'
+import type { BoardAction } from './autosave'
 
 export type Desk = 'Job board' | 'Turn in' | 'Restart day'
 
@@ -35,13 +45,18 @@ function jobType(job: Booking) {
 
 function Orders({ flight, jobs, track }: { flight: WorkingFlight; jobs: Booking[]; track: (index: number) => void }) {
   const { day } = flight
-  const initial = jobs.find(job => job.offer === 'radio') ?? day.jobs[day.selected] ?? jobs.find(job => !job.paid)
+  const initial = activeCall(day) ?? jobs.find(job => job.offer === 'radio') ?? day.jobs[day.selected] ?? jobs.find(pending)
+  const routes = trackedJobs(flight)
+  const single = !routes && remainingJob(flight, false)
   return (
     <>
       {jobs.map(job => {
         const request = order(job)
         const { name, Icon } = jobType(job)
-        const active = job === day.jobs[day.selected] && !job.paid
+        const route = single && single.job === job ? single : routes?.find(r => r.job === job)
+        const held = route?.held || onHold(flight, job)
+        const active = !held && job === day.jobs[day.selected] && pending(job)
+        const locked = limited(day) && job.priority === 'outing' && !!job.offer
         const radio = job.offer === 'radio'
         const source = caller(job)
         return (
@@ -49,26 +64,33 @@ function Orders({ flight, jobs, track }: { flight: WorkingFlight; jobs: Booking[
             data-slot="button"
             key={job.id}
             className="valley-order"
+            data-menu-id={'job-' + job.id}
             data-initial-focus={job === initial || undefined}
             data-offer={job.offer}
+            data-closed={!!job.closed}
             aria-pressed={active}
-            disabled={job.paid}
+            disabled={!pending(job) || locked || held}
             onClick={() => track(day.jobs.indexOf(job))}
           >
             <span className="valley-order-title">
               <span className="valley-kind" data-kind={name}>{radio ? <Radio size={23} /> : <Icon size={22} />}</span>
               <span>
                 <span className="valley-label">{radio ? (name === 'Rescue' ? 'Emergency' : 'Late request') : name}
-                  {job.call && !job.paid && <em>+{callPremium}% included</em>}
-                  {active && <em>Tracking</em>}
-                  {!active && !job.paid && !job.offer && <em>Accepted</em>}
+                  {(job.call || job.overnight) && pending(job) && <em>+{callPremium}% included</em>}
+                  {job.closed && <em>{job.closed === 'declined' ? 'Declined' : 'Cancelled'}</em>}
+                  {job.priority && !job.closed && job.priority !== 'rescue' && <em>{job.priority === 'outing' ? 'Flexible' : 'Essential'}</em>}
+                  {route ? <em className="valley-job-slot" data-route={route.slot}>{route.slot} · {active ? 'In focus' : held ? 'Held' : 'Tracking'}</em>
+                    : active ? <em>Tracking</em> : !job.paid && !job.offer && <em>Accepted</em>}
                   {job.paid && <em><Check size={13} /> Paid</em>}
                 </span>
                 <b>{request.title}</b>
               </span>
-              <strong>{money(job.received ?? request.fare)}</strong>
+              <strong>{money(job.received ?? quote(job, request.fare))}</strong>
             </span>
-            {jobs.length === 1 && !job.paid && <JobChart job={job} />}
+            {jobs.length === 1 && pending(job) && <JobChart job={job} />}
+            {!!job.holiday && !job.closed && <span className="valley-client">
+              Holiday charter · {money(job.holiday)} premium included{job.discount && ' · ' + money(job.discount) + ' waiting discount'}
+            </span>}
             <span className="valley-order-route">
               {jobRoute(job).map((name, i) => (
                 <span key={i}>{i > 0 && <ArrowRight size={16} />}{name}</span>
@@ -83,21 +105,22 @@ function Orders({ flight, jobs, track }: { flight: WorkingFlight; jobs: Booking[
             </span>
             {source && <span className="valley-client">Called in by {source.name}</span>}
             <span className="valley-request">{requestFor(story, flight.day.morning.number, job.id, flight.memories, job.terms)}</span>
-            {!job.paid && <span className="valley-order-task">
-              {radio ? <><Radio size={17} /> Respond to call</> :
+            {pending(job) && <span className="valley-order-task">
+              {held ? route?.hint ?? 'Held until the rescue is complete' : locked ? 'Work off the Dispatch tab to take outings' : radio ? <><Radio size={17} /> Respond to call</> :
                 job.offer ? <><Check size={16} /> Accept job</> :
+                route && !active ? <><ArrowRight size={16} /> {route.hint}</> :
                 active ? <><Navigation size={16} /> {jobHint(flight, job)}</> : <><ArrowRight size={16} /> Follow this job</>}
             </span>}
           </button>
         )
       })}
-      {day.finished === null && jobs.every(j => j.paid) && (
+      {day.finished === null && jobs.every(j => !pending(j)) && (
         <p className="valley-advice"><Radio size={19} /> On standby. Keep the radio on for the next call.</p>
       )}
-      {day.finished !== null && (
+      {day.finished !== null && !day.shift?.off && (
         <p className="valley-advice">
           <CircleCheck size={19} />
-          {day.dusk === null ? 'Head back to Riverside before sunset.' : 'Your evening is free.'} Your cabin is southwest of Dispatch.
+          {day.shift ? 'Free to explore or turn in.' : day.dusk === null ? 'Head back to Riverside before sunset.' : 'Your evening is free.'} Your cabin is southwest of Dispatch.
         </p>
       )}
     </>
@@ -155,7 +178,7 @@ function WorkLog({ jobs }: { jobs: Booking[] }) {
             </span>
             {job.paid
               ? <strong><CircleCheck size={15} /> +{money(job.received ?? request.fare)}</strong>
-              : <em>{job.offer === 'radio' ? 'Unanswered' : job.offer ? 'Not taken' : 'Unfinished'}</em>}
+              : <em>{job.closed ?? (job.offer === 'radio' ? 'Unanswered' : job.offer ? 'Not taken' : 'Unfinished')}</em>}
           </div>
         )
       })}
@@ -163,17 +186,18 @@ function WorkLog({ jobs }: { jobs: Booking[] }) {
   )
 }
 
-function Accounts({ flight, recover, offer }: { flight: WorkingFlight; recover: boolean; offer: boolean }) {
+function Accounts({ flight, recover, offer, report }: { flight: WorkingFlight; recover: boolean; offer: boolean; report: boolean }) {
   const { day } = flight
   const { repairs } = day
   const afterBills = takeHome(day, recover)
   return (
     <aside className="valley-ledger" aria-label="Daily accounts">
+      {day.shift && !report && <SummerStatus day={day} />}
       <h3><NotebookText size={19} /> Day {day.morning.number} accounts</h3>
       <dl>
         <dt>Opening balance</dt>
         <dd>{money(day.morning.balance, true)}</dd>
-        <dt>Fares earned</dt>
+        <dt>{day.shift ? 'Fares and orders' : 'Fares earned'}</dt>
         <dd data-credit={day.earnings > 0}>{day.earnings > 0 && '+'}{money(day.earnings, true)}</dd>
         <dt>Fuel bought · {day.litres.toFixed(1)} L</dt>
         <dd>{money(-fuelBill(day), true)}</dd>
@@ -213,6 +237,7 @@ function Accounts({ flight, recover, offer }: { flight: WorkingFlight; recover: 
           </>
         )}
         {offer && <><dt>Recovery</dt><dd>{recover ? '−' + money(recoveryFee, true) : '—'}</dd></>}
+        {!!day.shift?.towing && <><dt>Bo’s recovery</dt><dd>{money(-day.shift.towing)}</dd></>}
         {bonus(day) > 0 && <><dt>Clean day bonus</dt><dd data-credit>+{money(bonus(day), true)}</dd></>}
       </dl>
       <dl className="valley-net" aria-live="polite" data-debt={afterBills < 0}>
@@ -262,31 +287,76 @@ export function JobBoard({
   track,
   confirm,
   warning,
+  send,
+  keep,
+  startOver,
+  leave,
 }: {
   flight: WorkingFlight
   desk: Desk
   close: () => void
   fromPause: boolean
   track: (index: number) => void
-  confirm: (recover: boolean) => void
+  confirm: (recover: boolean, choice?: Settlement, restart?: boolean) => void
+  send: (action: BoardAction, stay?: boolean) => void
+  keep: () => void
+  startOver: () => void
+  leave: () => void
   warning: string
 }) {
   const { day, time } = flight
+  const { connected } = useControlHints()
   const { morning } = day
   const jobs = boardJobs(day)
   const incoming = jobs.filter(job => job.offer === 'radio')
   const bedtime = desk === 'Turn in'
   const completed = jobs.filter(job => job.paid).length
   const unfinished = day.finished === null
-  const available = jobs.filter(job => job.offer === 'board').length
+  const available = jobs.filter(job => job.offer === 'board' && pending(job)).length
   const status = incoming.length > 1 ? incoming.length + ' incoming calls' :
     incoming.length ? jobType(incoming[0]).name === 'Rescue' ? 'Incoming rescue call' : 'Last-minute request' :
-    !jobs.length ? 'On standby' :
+    day.shift?.off ? 'Day off' : !jobs.length ? 'On standby' :
     available === jobs.length ? available === 1 ? '1 job available' : available + ' jobs available' :
     completed + ' of ' + jobs.length + ' complete'
   const blocked = bedtime && bedtimeBlocker(flight)
-  const [requested, setRequested] = useState(false)
+  const [requested, setRequested] = useState(!!day.shift?.draft?.recover)
   const [rules, setRules] = useState(false)
+  const [page, setPage] = useState('Jobs')
+  const [print, showPrint] = useState<Exposure>()
+  const [learning, showPractice] = useState(false)
+  const [review, setReview] = useState<Order | 'release'>()
+  const [choice, setChoice] = useState<Settlement>(day.shift?.draft ?? {})
+  const [end, setEnd] = useState(false)
+  const [refuse, setRefuse] = useState(false)
+  const [decline, setDecline] = useState<Booking>()
+  const call = activeCall(day)
+  if (day.shift?.final) return <SeasonEnd flight={flight} warning={warning} keep={keep} leave={leave} startOver={startOver} />
+  if (print) return <KeyboardDialog className="valley-book valley-prints" globalMenu label="Aerial photographs"
+    focusKey="prints" onClose={() => showPrint(undefined)}>
+    <Postcards day={day} initial={print} close={() => showPrint(undefined)} />
+  </KeyboardDialog>
+  if (call && (desk !== 'Job board' || refuse)) return <EmergencyChoice day={day}
+    back={() => track(day.jobs.indexOf(call))} restart={() => confirm(false, {}, true)} />
+  if (decline) {
+    const keepBooking = () => setDecline(undefined)
+    const request = order(decline)
+    return <KeyboardDialog className="menu-overlay valley-menu" globalMenu confirmation
+      label="Decline trip?" focusKey="decline" onClose={keepBooking}>
+      <section className="menu-surface">
+        <div className="valley-menu-heading"><h2>Decline trip?</h2></div>
+        <p>Give up “{request.title}” and its {money(quote(decline, request.fare))} fare?
+          You won’t be able to take this trip again today.</p>
+        <div className="valley-menu-list">
+          <button data-slot="cancel" data-initial-focus onClick={keepBooking}><ChevronLeft /> Keep booking</button>
+          <button data-slot="restart" onClick={() => {
+            keepBooking()
+            send({ decline: day.jobs.indexOf(decline) }, true)
+          }}>Decline trip</button>
+        </div>
+        <DialogPad back="Keep" />
+      </section>
+    </KeyboardDialog>
+  }
   if (desk === 'Restart day') {
     return (
       <KeyboardDialog className="menu-overlay valley-menu" label="Restart day?" focusKey={desk}
@@ -300,6 +370,7 @@ export function JobBoard({
             <button data-slot="cancel" data-initial-focus onClick={close}><ChevronLeft /> Cancel</button>
             <button data-slot="restart" onClick={() => confirm(false)}><RotateCcw /> Restart day</button>
           </div>
+          <DialogPad back="Cancel" />
         </section>
       </KeyboardDialog>
     )
@@ -307,34 +378,109 @@ export function JobBoard({
   const recovery = !blocked && recoveryStatus(flight)
   const offer = bedtime && recovery === 'available'
   const recover = offer && requested
+  const draft = { ...choice, recover }
+  const report = day.shift && bedtime ? statement(day, draft) : undefined
+  const receipt = report?.receipt
+  const last = !!receipt && morning.number === seasonLength
+  const losing = last && !!receipt?.owing
+  if (end && losing) return <KeyboardDialog className="menu-overlay valley-menu" globalMenu confirmation
+    label="End season without ownership?" focusKey="loss" onClose={() => setEnd(false)}>
+    <section className="menu-surface">
+      <div className="valley-menu-heading"><h2>End season without ownership?</h2></div>
+      <p>You still owe {money(receipt.owing)}. Return to the report to change your payment or stay up to earn more.</p>
+      {warning && <p role="alert">{warning}</p>}
+      <div className="valley-menu-list">
+        <button data-slot="cancel" data-initial-focus onClick={() => setEnd(false)}><ChevronLeft /> Back to report</button>
+        <button data-slot="restart" onClick={() => confirm(recover, { ...draft, confirmLoss: true })}>End season without ownership</button>
+      </div>
+      <DialogPad back="Report" />
+    </section>
+  </KeyboardDialog>
   const phase = phaseOfDay(day, time)
   const Light = { Morning: Sunrise, Afternoon: Sun, Dusk: Sunset, Night: Moon }[phase]
-  const title = rules ? 'Flying rules' : bedtime ? 'Daily report' :
+  const title = rules ? 'Flying rules' : bedtime ? day.shift ? 'Kit’s evening report' : 'Daily report' :
+    review === 'release' ? 'Release order?' : review ? 'Take the order?' : page !== 'Jobs' ? page :
     incoming.length && jobs.length === 1 ? 'Dispatch radio' : 'Job board'
-  const back = () => setRules(false)
+  const back = () => {
+    if (review) return setReview(undefined)
+    if (rules) return setRules(false)
+    if (page === 'Extra work' && learning) return showPractice(false)
+    if (page !== 'Jobs') return setPage('Jobs')
+    close()
+  }
+  const showTabs = day.shift && !bedtime && !rules && !review
+  const practice = !review && page === 'Extra work' && learning
+  const panel = !review && (rules || page !== 'Jobs')
+  const returnTo = practice ? 'Paid work' : 'Job board'
+  const tabs = showTabs && <div className="summer-tabs" data-pad-tabs>
+    {['Jobs', 'Extra work', 'Dispatch help'].map(name => <button key={name} data-slot="button"
+      data-menu-id={page + '-' + name}
+      aria-pressed={page === name}
+      data-initial-focus={name === page && page !== 'Jobs' && !practice || undefined}
+      onClick={() => setPage(name)}>{name}</button>)}
+  </div>
+  const pad: MenuBindings = {}
+  if (showTabs) pad.bumpers = ['Tabs', cycleTab]
+  if (report?.maximum && !blocked) {
+    const amount = (root: HTMLElement) => cycleFocus(root, '#extra-payment')
+    const adjust = (cents: number) => setChoice({ ...choice,
+      payment: Math.min(report.maximum, Math.max(0, report.receipt.payment + cents)) })
+    pad.bumpers = ['±$25', (step, root) => { amount(root); adjust(step * 2500) }]
+    pad.horizontal = (step, current) => {
+      if (current.id !== 'extra-payment') return false
+      adjust(step * 100)
+      return true
+    }
+    pad.x = ['Payment', amount]
+    pad.y = ['Bedtime', root => cycleFocus(root, '[data-bedtime]')]
+  } else if (!bedtime && !rules && !review && page === 'Jobs') {
+    pad.x = ['Rules', () => setRules(true)]
+    if (jobs.filter(pending).length > 1 && !call) pad.y = ['Next job', root => cycleFocus(root, '.valley-order')]
+  } else if (showTabs && page === 'Extra work') {
+    if (canPractise(flight)) pad.x = [learning ? 'Paid work' : 'Practice', () => showPractice(!learning)]
+    if (!learning && (['photos', 'angle', 'rack'] as const).some(kind => !orderBlock(flight, kind))) {
+      pad.y = ['Orders', root => cycleFocus(root, '.summer-orders .summer-choice')]
+    } else if (!learning && day.shift?.orders.prints.some(shot => shot.image)) {
+      pad.y = ['Prints', openPanel('.summer-strip button')]
+    }
+  }
   return (
-    <KeyboardDialog className="valley-book" globalMenu label={rules ? title : desk}
-      focusKey={rules ? title : desk} onClose={rules ? back : close}>
+    <KeyboardDialog className="valley-book" globalMenu confirmation={!!review} label={rules || review ? title : desk}
+      focusKey={practice ? 'Practice' : title} onClose={back}>
       <section>
         <div className="valley-book-head">
-          <DispatchScene evening={bedtime || phase === 'Dusk' || phase === 'Night'} />
+          <DispatchScene evening={bedtime || phase === 'Dusk' || phase === 'Night'} night={phase === 'Night'} />
           <div className="valley-heading">
             <span className="valley-label"><Helicopter size={19} /> Riverside Dispatch</span>
             <h2>{title}</h2>
-            <div><Light size={16} /> Day {morning.number} · {phase}
+            <div><Light size={16} /> {day.shift ? calendar(morning.number) : 'Day ' + morning.number} · {phase}
               {!rules && <span>{status}</span>}
             </div>
           </div>
-          <button data-slot="button" onClick={close} aria-label="Close"><X size={20} /></button>
+          <button data-slot="button" data-menu-secondary onClick={review ? back : close} aria-label="Close"><X size={20} /></button>
         </div>
-        <div key={title} className="valley-book-scroll" data-controller-scroll>
-          {rules ? <FlyingRules /> : (
+        <div key={practice ? 'Practice' : title} className="valley-book-scroll" data-controller-scroll>
+          {page !== 'Jobs' && tabs && <div className="summer-panel-tabs">{tabs}</div>}
+          {rules ? <FlyingRules /> : review ? <OrderReview day={day} choice={review} /> :
+            page === 'Extra work' ? <ExtraOrders flight={flight} send={send} showPrint={showPrint}
+              learning={learning} showPractice={showPractice} review={setReview} /> :
+            page === 'Dispatch help' ? <DispatchHelp flight={flight} send={send} /> : (
             <div className="valley-book-grid">
               <div className="valley-orders" data-count={jobs.length}>
-                {desk === 'Job board' ? <Orders flight={flight} jobs={jobs} track={track} /> : (
+                {desk === 'Job board' ? <>
+                  {tabs}
+                  {morning.number <= seasonLength && morning.season?.owned === morning.number - 1 &&
+                    <AircraftTitle day={morning.number - 1} />}
+                  {day.shift && <DispatchNote day={day} />}
+                  <Orders flight={flight} jobs={jobs} track={track} />
+                  {day.shift && <Choices flight={flight} decline={setDecline} />}
+                  {day.shift && <OrderLog day={day} />}
+                </> : (
                   <>
                     {bedtime && <DailyResult day={day} recover={recover} />}
+                    {day.shift && !blocked && <EveningPayment day={day} choice={draft} change={setChoice} />}
                     <WorkLog jobs={jobs} />
+                    {day.shift && <OrderLog day={day} />}
                     {offer && (
                       <button data-slot="button" className="valley-recovery" aria-pressed={recover} onClick={() => setRequested(!recover)}>
                         <span className="valley-toggle">{recover && <Check size={16} />}</span>
@@ -346,7 +492,8 @@ export function JobBoard({
                     {recovery === 'blocked' && <p>Move your SUV off the Riverside pad to arrange recovery.</p>}
                     <p className="valley-advice" data-alert={!!blocked || unfinished}>
                       {blocked || unfinished ? <TriangleAlert size={19} /> : <CircleCheck size={19} />}
-                      {blocked || (unfinished
+                      {blocked || (day.shift ? last ? 'This is the last report of the summer.' :
+                        'Turn in to settle today’s bills and your payment.' : unfinished
                         ? 'Sleeping gives up the remaining fares. You’ll still pay tonight’s bills.'
                         : 'All jobs complete. Sleep until morning to settle tonight’s bills.')}
                     </p>
@@ -354,35 +501,50 @@ export function JobBoard({
                 )}
                 {desk === 'Job board' && recovery && <p>Arrange helicopter recovery at bedtime in your cabin.</p>}
               </div>
-              <Accounts flight={flight} recover={recover} offer={offer} />
+              <Accounts flight={flight} recover={recover} offer={offer} report={bedtime && !blocked} />
             </div>
           )}
         </div>
         {warning && <p role="alert">{warning}</p>}
-        <div className="valley-book-buttons">
-          {rules ? (
-            <button data-slot="button" data-initial-focus onClick={back}><ChevronLeft size={17} /> Back to job board</button>
+        {!(connected && panel) && <div className={'valley-book-buttons' + (day.shift ? ' summer-footer' : '')}>
+          {review ? (
+            <>
+              <button data-slot="cancel" data-initial-focus onClick={back}><ChevronLeft size={17} /> Go back</button>
+              <button className={review === 'release' ? 'summer-risk' : 'valley-accept'} data-slot="button"
+                onClick={() => send(review === 'release' ? 'release' : { order: review, acceptRisk: true })}>
+                {review === 'release' ? 'Release order' : 'Take the order'}
+              </button>
+            </>
+          ) : panel ? (
+            <button data-slot="button" data-initial-focus onClick={back}><ChevronLeft size={17} />
+              Back to {returnTo.toLowerCase()}</button>
           ) : desk === 'Job board' ? (
             <>
-              <button data-slot="button" onClick={() => setRules(true)}><BookOpen size={17} /> Flying rules</button>
+              <button data-slot="button" data-menu-id="rules" onClick={() => setRules(true)}><BookOpen size={17} /> Flying rules</button>
+              {call && <button data-slot="button" onClick={() => setRefuse(true)}>
+                {call.offer ? 'Ignore call…' : 'Abandon rescue…'}</button>}
               <button data-slot="button" className="valley-accept" onClick={close} data-initial-focus={!unfinished || undefined}>
                 {fromPause ? 'Back to pause' : 'Back to the valley'} <ArrowRight size={18} />
               </button>
             </>
           ) : (
             <>
-              <button data-slot="button" data-initial-focus={unfinished || !!blocked || undefined} onClick={close}>
+              <button data-slot="button" data-initial-focus={unfinished || !!blocked || losing || undefined} onClick={close}>
                 <ChevronLeft size={17} /> Stay up
               </button>
+              {day.shift && !blocked && day.dusk === null && <button data-slot="button" onClick={() => send('sunset')}>
+                <Sunset size={17} /> Watch the sunset</button>}
               {!blocked && (
-                <button data-slot="button" className="valley-accept"
-                  data-initial-focus={!unfinished || undefined} onClick={() => confirm(recover)}>
-                  <Moon size={17} /> Sleep until morning
+                <button data-slot="button" data-bedtime className={losing ? 'summer-risk' : 'valley-accept'}
+                  data-initial-focus={!unfinished && !losing || undefined} onClick={() => losing ? setEnd(true) : confirm(recover, draft)}>
+                  <Moon size={17} /> {last ? losing ? 'End season…' : 'Finish summer' : 'Sleep until morning'}
                 </button>
               )}
             </>
           )}
-        </div>
+        </div>}
+        <DialogPad {...pad} scroll={!review} back={panel ? returnTo : bedtime ? 'Stay up' : 'Back'}
+          backButton={panel ? back : undefined} />
       </section>
     </KeyboardDialog>
   )

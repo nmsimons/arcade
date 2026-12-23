@@ -140,14 +140,24 @@ export function dispatch(p: Layout) {
   put('bench', -2.38, 2.41, 2)
 }
 
-export function outpost(p: Layout, use: 'hoist' | 'watch' | 'signal', a: number, d: number) {
+export function outpost(p: Layout, use: 'hoist' | 'watch' | 'washroom' | 'signal', a: number, d: number) {
   const { area, put } = p
   if (use === 'watch') {
     area('Fire lookout', -a, -d, a, d)
-    put('radio', -a + 0.554, -0.792, 3)
-    put('fireMap', a - 0.489, -0.719, 1)
-    put('kettle', a - 0.527, 0.96, 1)
-    put('chair', -a + 0.649, 0.856, 2)
+    put('radio', -a + 0.554, -1.00, 3)
+    put('fireMap', a - 0.489, -0.92, 1)
+    put('kettle', a - 0.527, 1.294, 1)
+    put('provisions', a - 0.527, 0.426, 1)
+    put('campBed', -a + 0.61, 0.74)
+    put('chair', -0.862, 1.265, 2)
+  } else if (use === 'washroom') {
+    // Keep the basin accessible without crossing the private cubicle.
+    p.line(true, -.61, -d, d, [[.61, 1.01]])
+    area('Lookout privy', -a, -d, -.61, d, 'concrete')
+    area('Trail washroom', -.61, -d, a, d, 'concrete')
+    put('toilet', -1.258, -d + .65)
+    put('basin', a - .49, -.858, 1)
+    put('locker', a - .52, .666, 1)
   } else if (use === 'hoist') {
     area('Spillway controls', -a, -d, a, d, 'concrete')
     put('console', -a + 0.656, 0, 3)

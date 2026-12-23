@@ -9,7 +9,7 @@ import { footbridge } from '../src/games/chopperValley/footbridge.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
 import { dam, lakeDocks } from '../src/games/chopperValley/lake.ts'
 import { cottageRooms, lots } from '../src/games/chopperValley/lakeBuildings.ts'
-import { lookoutTrail, towerLadder, watchHouse } from '../src/games/chopperValley/lookout.ts'
+import { lookoutTrail, towerLadder, watchHouse, washPaths, washHouse } from '../src/games/chopperValley/lookout.ts'
 import { foxTrail, northWoods, trailhead, woodPaths } from '../src/games/chopperValley/northWoods.ts'
 import { gallery, northShore, southShore, valveTrail } from '../src/games/chopperValley/reservoir.ts'
 import { bakeSurface, surfaceIndex, surfaceWidth } from '../src/games/chopperValley/surface.ts'
@@ -147,6 +147,20 @@ test('a walker can climb from the tractor shed to the lookout and get in and out
  climb(-1)
  assert.equal(p.z,towerLadder.base)
  hike(f,lookoutTrail.slice().reverse())
+})
+
+test('the watch room has sleeping space and supplies, and the privy is reachable from the ladder',()=>{
+ const furniture=walkAt(watchHouse.lot)(0).floor.props
+ for(const item of ['campBed','radio','fireMap','provisions','chair','kettle'])
+   assert.ok(furniture.some(p=>p.item===item))
+ const f=outside(towerLadder.x,towerLadder.y+.42,towerLadder.base)
+ const {x,y}=washHouse
+ hike(f,[...washPaths[0],[x,y+.61],[x-1.21,y+.61]])
+ assert.equal(f.rooms.name,'Lookout privy')
+ assert.equal(f.rooms.cut.lot,washHouse)
+ hike(f,[[x,y+.61],[x,y-1],...washPaths[1].slice().reverse(),...washPaths[0].slice(0,-1).reverse()])
+ assert.equal(f.pilot.z,towerLadder.base)
+ assert.equal(f.rooms.cut,undefined)
 })
 
 test('both reservoir walks lead from the works to the cottages across dry ground or the hoist gallery',()=>{

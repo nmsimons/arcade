@@ -386,6 +386,19 @@ export function strideRoom(f: Flight, dx: number, dy: number, stopping = 0) {
   return Infinity
 }
 
+// For the first-day cue, use the same approach and low rail limit as
+// vaulting. A wall, a slope or an occupied landing is no invitation to jump.
+export function walkingAhead(f: Flight) {
+  const p = f.pilot, dx = Math.cos(p.yaw), dy = Math.sin(p.yaw)
+  const d = strideRoom(f, dx, dy, Math.max(1.55, p.speed * .36))
+  if (!Number.isFinite(d)) return 'open'
+  const x = p.x + dx * (d + .06), y = p.y + dy * (d + .06)
+  const floor = surface(f, x, y)
+  if (floor === undefined) return
+  const rise = Math.max(floor, barrier(f, x, y, .06)) - p.z
+  if (rise > .32 && rise <= 1.23) return 'low'
+}
+
 // Put the leading palm against a solid face to check a running
 // stop. A fence, a corner and an empty space below a roof cannot
 // support a glove. This never takes control away from a new push.

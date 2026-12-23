@@ -22,6 +22,45 @@ export function DispatchStamp({ day }: { day: number }) {
   )
 }
 
+// Kit keeps the spare on a red leather tag at the desk. The transfer
+// carries the original payoff date, even if the season ends weeks later.
+export function AircraftTitle({ day }: { day: number }) {
+  return <div className="valley-title-slip">
+    <svg className="valley-spare" viewBox="-24 -12 130 124" aria-hidden="true">
+      <g transform="rotate(31 27 42)">
+        <path d="M15 14Q27 1 39 14L49 28V91Q49 103 27 108Q5 103 5 91V28Z" fill="#783119" />
+        <path d="M15 11Q27 -1 39 11L49 25V88Q49 100 27 105Q5 100 5 88V25Z" fill="#bf4422" />
+        <path d="M18 14Q27 5 36 14L44 27V87Q44 96 27 100Q10 96 10 87V27Z" fill="none" stroke="#fbb572" strokeWidth="1.8" strokeDasharray="3 2" />
+        <circle cx="27" cy="21" r="7" fill="#ffcf76" />
+        <circle cx="27" cy="21" r="4.5" fill="#552d1a" />
+        <path d="M13 65L26 48L31 55L34 52L42 65ZM19 61L27 54L29 57L33 61L26 50Z" fillRule="evenodd" fill="#ffe8b0" />
+        <path d="M14 68H40L24 70L29 72L16 74L24 71Z" fill="#ffe8b0" />
+      </g>
+      <g transform="rotate(-34 61 44)">
+        <path d="M39 26L43 16H78L83 26V50L72 59H69V94L59 104L53 99V93L58 89L52 83L58 77L52 72V59H48L39 50Z" fill="#945e27" />
+        <path d="M39 23L43 13H78L83 23V47L72 56H69V91L59 101L53 96V90L58 86L52 80L58 74L52 69V56H48L39 47Z" fill="#edaf43" />
+        <path d="M43 13H78L51 56H48L39 47V23Z" fill="#ffd571" />
+        <path d="M66 56V92L59 99L56 96L61 91V56Z" fill="#ffe395" />
+        <path d="M70 56L52 56M61 59V90" fill="none" stroke="#b57228" strokeWidth="2" />
+        <path d="M50 27V21H72V27Z" fill="#85592c" stroke="#ffedb4" strokeWidth="1.2" />
+        <path d="M53 31V47M60 31V47M67 31V47" stroke="#c18a34" strokeWidth="3" />
+      </g>
+      <path d="M39 25a17.5 17.5 0 1 1 12 5" fill="none" stroke="#6b6551" strokeWidth="5" strokeLinecap="round" />
+      <path d="M39 24a17.5 17.5 0 1 1 12 5" fill="none" stroke="#fff9de" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+    <div>
+      <span className="valley-label">Aircraft title</span>
+      <strong>Paid in full on day {day}</strong>
+      <span className="valley-autograph">Riverside Dispatch
+        <svg viewBox="0 0 58 28" aria-label="Kit" role="img">
+          <path d="M2 14Q16 -3 17 3L7 26Q16 12 31 2Q21 9 13 16Q21 25 25 22L31 12Q23 33 42 13L47 4Q34 27 44 21L55 15M34 12L53 10M34 6L35 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </span>
+    </div>
+    <DispatchStamp day={day} />
+  </div>
+}
+
 function Utility() {
   return (
     <g transform="translate(721 71) rotate(-5)" strokeLinejoin="round" strokeLinecap="round">
@@ -55,28 +94,37 @@ function Utility() {
   )
 }
 
-export function DispatchScene({ evening }: { evening: boolean }) {
+export function DispatchScene({ evening, night = false }: { evening: boolean; night?: boolean }) {
   return (
     <svg className="valley-panorama" viewBox="0 0 1000 150" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
       <defs>
         <path id="valley-fir" d="M0 0l-7 22 4-1-9 18 6-2-10 18 8-2-12 20L0 70l19 3L7 52l8 3-10-19 7 3-9-18 4 1z" />
       </defs>
-      <path fill={evening ? '#515575' : '#98cebe'} d="M0 0h1000v150H0z" />
-      <path fill={evening ? '#e69072' : '#f6d994'} d="M358 61l114-8 107 7 127-8 176 5 118-14v107H358z" />
-      <circle cx="557" cy="65" r="53" fill="#ffefae" opacity=".17" />
-      <circle cx="557" cy="65" r="37" fill={evening ? '#ffd081' : '#fff8ce'} />
-      <g fill="#fff3c7" opacity={evening ? .28 : .63}>
+      <path fill={night ? '#182c4e' : evening ? '#515575' : '#98cebe'} d="M0 0h1000v150H0z" />
+      <path fill={night ? '#45638d' : evening ? '#e69072' : '#f6d994'} d="M358 61l114-8 107 7 127-8 176 5 118-14v107H358z" />
+      {night ? (
+        <g fill="#d9edff">
+          <circle cx="549" cy="44" r="36" opacity=".08" />
+          <circle cx="549" cy="44" r="24" opacity=".1" />
+          <path d="M556 24a21 21 0 1 0 12 27 19 19 0 0 1-12-27" />
+          <path d="M404 24h3v3h-3zM451 39h2v2h-2zM493 18h3v3h-3zM579 13h2v2h-2zM599 38h3v3h-3zM640 17h2v2h-2zM728 14h3v3h-3zM823 32h2v2h-2zM856 21h2v2h-2z" />
+        </g>
+      ) : <>
+        <circle cx="557" cy="65" r="53" fill="#ffefae" opacity=".17" />
+        <circle cx="557" cy="65" r="37" fill={evening ? '#ffd081' : '#fff8ce'} />
+      </>}
+      <g fill="#fff3c7" opacity={night ? .09 : evening ? .28 : .63}>
         <path d="M401 41l75-4 23 3 35 3H390zm86 11 100-3 35 3zm248-33 94-5 30 5zm31 6 118-3 54 4z" />
       </g>
-      <path fill={evening ? '#a07478' : '#85afa0'} d="M270 18l108 25 51 36 53-19 15 3 23-10 49 33 28-14 29 9 54-17 38 4 106-25 137-18 39 47v78H270z" />
-      <path fill={evening ? '#675677' : '#527f80'} d="M544 98l72-56 10 6 28-20 88 51 33-18 19 6 47-28 14 4 44-33 91 50 10 63H502z" />
-      <path fill={evening ? '#bd7773' : '#81a295'} d="M544 98l72-56-13 27 51-41-13 31 19 13-28-7-16 18zm237-22 60-37-10 26 68-55-21 37 9 21-31-11z" />
-      <path fill={evening ? '#ffd495' : '#fff0ce'} d="M585 66l31-24 10 6 28-20 34 20-22-6-12-9-7 13-8-1-24 15 3-9-6-1zm236-15 20-12 14 4 44-33 45 25-28-5-17-13-8 15-6-3-20 16 8-1-32 13 2-12z" />
-      <path fill={evening ? '#434962' : '#326466'} d="M0 55l344-46 53 14 77 42 32 5 45 24 57 9 112-8 63-14 46 2 78-26 93-17v110H0z" />
-      <path fill={evening ? '#d9906e' : '#80b4a7'} d="M425 111l117-12 95 5 106-6 69 15-25 37H411z" />
-      <path fill={evening ? '#ffd280' : '#ffe8a4'} d="M561 105l124 3-132 4 106 7-46 4-39-5-83-5 110-5zM446 137l155-9 53 4-75 2-92 16h-66z" />
-      <path fill={evening ? '#2b3b50' : '#21504f'} d="M0 32l336 6 102 37 37 13 94 12-98 10 112 16-74 24H0zm592 118 113-21-84-13 127-10 161-32 91-29v105z" />
-      <g fill={evening ? '#233846' : '#1a4646'}>
+      <path fill={night ? '#405784' : evening ? '#a07478' : '#85afa0'} d="M270 18l108 25 51 36 53-19 15 3 23-10 49 33 28-14 29 9 54-17 38 4 106-25 137-18 39 47v78H270z" />
+      <path fill={night ? '#2d4169' : evening ? '#675677' : '#527f80'} d="M544 98l72-56 10 6 28-20 88 51 33-18 19 6 47-28 14 4 44-33 91 50 10 63H502z" />
+      <path fill={night ? '#5573a2' : evening ? '#bd7773' : '#81a295'} d="M544 98l72-56-13 27 51-41-13 31 19 13-28-7-16 18zm237-22 60-37-10 26 68-55-21 37 9 21-31-11z" />
+      <path fill={night ? '#a4bade' : evening ? '#ffd495' : '#fff0ce'} d="M585 66l31-24 10 6 28-20 34 20-22-6-12-9-7 13-8-1-24 15 3-9-6-1zm236-15 20-12 14 4 44-33 45 25-28-5-17-13-8 15-6-3-20 16 8-1-32 13 2-12z" />
+      <path fill={night ? '#202f4c' : evening ? '#434962' : '#326466'} d="M0 55l344-46 53 14 77 42 32 5 45 24 57 9 112-8 63-14 46 2 78-26 93-17v110H0z" />
+      <path fill={night ? '#254668' : evening ? '#d9906e' : '#80b4a7'} d="M425 111l117-12 95 5 106-6 69 15-25 37H411z" />
+      <path fill={night ? '#90bee8' : evening ? '#ffd280' : '#ffe8a4'} d="M561 105l124 3-132 4 106 7-46 4-39-5-83-5 110-5zM446 137l155-9 53 4-75 2-92 16h-66z" />
+      <path fill={night ? '#14273b' : evening ? '#2b3b50' : '#21504f'} d="M0 32l336 6 102 37 37 13 94 12-98 10 112 16-74 24H0zm592 118 113-21-84-13 127-10 161-32 91-29v105z" />
+      <g fill={night ? '#0d2337' : evening ? '#233846' : '#1a4646'}>
         {Array.from({ length: 36 }, (_, i) => (
           <use key={i} href="#valley-fir" transform={`translate(${752 + i * 7.5} ${91 - i * 1.31 - (i * 13) % 18}) scale(${.24 + (i * 7) % 9 * .022})`} />
         ))}
@@ -89,7 +137,14 @@ export function DispatchScene({ evening }: { evening: boolean }) {
           <use key={x} href="#valley-fir" transform={`translate(${x} ${y}) scale(${s})`} />
         )}
       </g>
-      <g className="valley-panorama-aircraft"><Utility /></g>
+      <g className="valley-panorama-aircraft">
+        {night && <path d="M665 84l13 4-50 63h-92z" fill="#efffc9" opacity=".23" />}
+        <Utility />
+        {night && <g fill="#ffefb4">
+          <circle cx="672" cy="90" r="4" /><circle cx="672" cy="90" r="9" opacity=".18" />
+          <circle cx="845" cy="35" r="3.4" fill="#ff573a" />
+        </g>}
+      </g>
     </svg>
   )
 }

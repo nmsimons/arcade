@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { flightSeat } from '../src/games/chopperValley/aircraft.ts'
-import { workingSession } from '../src/games/chopperValley/autosave.ts'
+import { practiceSession, workingSession } from '../src/games/chopperValley/autosave.ts'
 import { frontDoor } from '../src/games/chopperValley/boarding.ts'
 import { local, worldPoint } from '../src/games/chopperValley/buildings/axes.ts'
 import { landing, walkAt } from '../src/games/chopperValley/buildings/walking.ts'
@@ -154,6 +154,74 @@ test('Pepper stretches on the rug, rises without sinking through it and keeps a 
   m.pixelsPerMetre = 6
   assert.ok(Math.abs(height() - alert) < 0.075)
   assert.ok(m.length > 0 && m.length < close * 0.25)
+})
+
+function company(offset, stage = 'guide') {
+  const session = practiceSession('arm')
+  const f = session.flight
+  const r = f.day.jobs.find(j => j.rescue).rescue
+  const guest = f.staff.find(a => a.profile.id === r.id)
+  const d = f.pepper
+  r.stage = stage
+  Object.assign(f.pilot, { mode: 'walking', x: 4, y: 10, z: 0, yaw: 0, focus: 1 })
+  Object.assign(guest, { trip: undefined, x: 2.52, y: 10, z: 0, yaw: 0 })
+  Object.assign(d, { x: 1.32, y: 10 + offset, z: 0, yaw: 0, sit: 0, nap: 0, awake: true, ride: undefined, trail: [] })
+  stand(f.pilot, true)
+  stand(guest, true)
+  f.rooms.resume(f, 0)
+  return { f, d, guest, session }
+}
+
+test('Pepper passes an escort on both sides, turns at the fence and never walks through their legs', () => {
+  for (const offset of [0, .3, -.3, .8, -1]) {
+    const { d, guest, session } = company(offset)
+    let min = Infinity, max = -Infinity
+    for (let i = 0; i < 660; i++) {
+      const before = { x: d.x, y: d.y }
+      const walk = i < 150 ? { x: .55, y: 0 } : i > 386 && i < 500 ? { x: -.5, y: .1 } : { x: 0, y: 0 }
+      session.tick({ ...neutral(), walk }, 0)
+      assert.ok(gap(guest, d) > .6, 'escort overlap on step ' + i)
+      assert.ok(gap(before, d) < .24, 'a detour must be run on foot')
+      if (gap(guest, d) < 2) {
+        min = Math.min(min, d.y - guest.y)
+        max = Math.max(max, d.y - guest.y)
+      }
+    }
+    assert.ok(Math.max(-min, max) > .85)
+  }
+})
+
+test('Pepper springs up to a stopped guest, touches with her paws and drops back without moving the guest', () => {
+  for (const stage of ['guide', 'escort']) {
+    const { f, d, guest, session } = company(.46, stage)
+    const m = new LiveMesh()
+    let contact = false, landed = false, stamp
+    for (let i = 0; i < 330; i++) {
+      session.tick(neutral(), 0)
+      assert.ok(gap(guest, d) > .6)
+      if (d.lastHello) stamp ??= d.lastHello
+      assert.equal(d.lastHello, stamp)
+      if (d.hello?.up === 1 && !contact) {
+        m.length = 0
+        drawDog(m, f, d, true)
+        let bottom = Infinity, closest = Infinity
+        for (let k = 0; k < m.length; k += 5) {
+          const z = m.buffer[k + 2]
+          bottom = Math.min(bottom, z)
+          if (z > .54 && z < .84) closest = Math.min(closest, Math.hypot(m.buffer[k] - guest.x, m.buffer[k + 1] - guest.y))
+        }
+        assert.ok(bottom > .06)
+        assert.ok(closest > .055 && closest < .22, 'front paws reach the guest’s thigh')
+        assert.ok(guest.speed < .65)
+        assert.equal(guest.injury.kind, 'arm')
+        contact = true
+      }
+      if (contact && d.hello?.phase === 'away' && gap(guest, d) > 1) landed = true
+    }
+    assert.ok(contact && landed)
+    assert.equal(f.day.jobs.find(j => j.rescue).rescue.stage, stage)
+    assert.equal(f.riders.length, 0)
+  }
 })
 
 test('loaded paws stay planted when Pepper brakes and turns to follow the pilot', () => {

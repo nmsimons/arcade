@@ -34,6 +34,7 @@ export function available(f: Flight, person: ReturnType<typeof nearbyPerson>) {
   // a patient or before they have finished sitting down in Treatment.
   if (
     crossing ||
+    (profile.id === 'bo' && f.day?.shift?.service?.stage === 'fitting') ||
     trip?.stairs !== undefined ||
     trip?.climbing !== undefined ||
     examining(trip?.motion) ||

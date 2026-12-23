@@ -6,7 +6,8 @@ import { begin, locate, journeyFloor, journeyTread, pause, type Journey, type Po
 import type { Flight } from './flight.ts'
 import { stand } from './footwork.ts'
 import { story } from './story/book.ts'
-import { beforePickup, itinerary, onWard } from './story/itinerary.ts'
+import { beforePickup, onWard } from './story/itinerary.ts'
+import { activitiesFor, beforeHandOff } from './summerLife.ts'
 import type { Booking } from './daybook.ts'
 import { cabStops } from './serviceRoad.ts'
 import { stanley } from './stanley.ts'
@@ -17,6 +18,7 @@ import { passenger, type Period } from './story/schema.ts'
 type Person = Flight['staff'][number]
 type PeriodOfWork = NonNullable<Journey['period']>
 type Shift = NonNullable<Flight['day']>
+const schedule = (day: Shift) => day.shift?.page ?? day.morning.number
 
 function mark(previous: Point, step: Activity, call?: string) {
   const seated = chairFor(step, previous)
@@ -131,7 +133,7 @@ function stopsFor(steps: Activity[], start: Point, call?: string) {
 // reserved for staging, just as it is at wake-up in a normal game.
 export function stageWork(f: Flight & { day: Shift }, a: Person, part: Period) {
   const j = a.trip!
-  const steps = itinerary(story, f.day.morning.number, a.profile.id, part)
+  const steps = activitiesFor(f.day, a.profile.id, part)
   if (steps) {
     const stops = stopsFor(steps, j.path[j.next - 1])
     const load = f.stagedCargo ?? f.cargo
@@ -153,7 +155,7 @@ export function startPeople(f: Flight & { day: Shift }) {
 // unrelated payment can never send them home while the pilot is en route.
 export function meetPilot(day: Shift, a: Person, job: Booking, meeting: Point, rescue: boolean) {
   const radio = !!job.call || job.offer === 'standby' || job.offer === 'radio'
-  const steps = beforePickup(story, day.morning.number, a.profile.id, rescue, radio)
+  const steps = beforeHandOff(day, a.profile.id) ?? beforePickup(story, schedule(day), a.profile.id, rescue, radio)
   if (rescue && !radio) a.injury = (job.terms ?? story.missions[job.id]).injury
   const stops = stopsFor(steps, meeting, job.id)
   if (!rescue && !radio) {
@@ -262,6 +264,11 @@ export function expectedAtCounter(f: Flight, a: Person, j: Journey) {
     for (let i = route.next - 1; i < route.path.length; i++) {
       const p = route.path[i]
       if (p.meet !== a.profile.id || !atTable(a, j, p)) continue
+      // Two people already together can have another appointment here
+      // at dusk. Let them both step into it instead of each holding the
+      // other on the final second of the previous activity.
+      const next = j.path[j.next]
+      if (i === route.next && next?.meet === other.profile.id && atTable(other, route, next)) continue
       if (i >= route.next || (route.wait && !route.company)) return true
     }
   }
@@ -290,7 +297,7 @@ function coming(f: Flight, host: Person, j: Journey, id: string) {
 export function awaitingWork(day: Shift, j: Journey, stop: Point) {
   const { mission, when } = stop.after!
   const job = day.jobs.find((b) => b.id === mission)
-  if (job && (job.offer === 'standby' || (when !== 'offered' && job.offer) || (when === 'paid' && !job.paid))) {
+  if (job && !job.closed && (job.offer === 'standby' || (when !== 'offered' && job.offer) || (when === 'paid' && !job.paid))) {
     if (!j.deferred) {
       const title = (job.terms ?? story.missions[mission]).title
       j.deferred = true
@@ -374,7 +381,7 @@ export function reportForDuty(a: Person, point: Point) {
 export function bedsideActivity(f: Flight, a: Person, part: Period) {
   const j = a.trip
   if (!f.day || j?.motion !== 'cot') return
-  const activity = onWard(story, f.day.morning.number, a.profile.id, part)
+  const activity = onWard(story, schedule(f.day), a.profile.id, part)
   j.action = activity.action
   j.recovery = { when: part, motion: activity.motion }
 }
@@ -389,9 +396,17 @@ export function continueDay(f: Flight, a: Person, part: Period) {
     bedsideActivity(f, a, part)
     return
   }
-  if (!j.period || j.period === part || j.period === 'pickup' || !j.wait || a.speed > 0.01) return
-  const id = a.profile.id,
-    n = day.morning.number
+  if (!j.period || j.period === part || !j.wait || a.speed > 0.01) return
+  const id = a.profile.id
+  if (j.period === 'pickup') {
+    if (!day.shift || j.next < j.path.length || !day.jobs.some(b => b.closed &&
+        (b.terms?.client === id || b.terms?.companions?.includes(id)))) return
+    j.action = 'Making other plans'
+    j.motion = 'look'
+    j.period = 'arrival'
+    j.elapsed = 0
+    return
+  }
   if (j.period === 'morning' || j.period === 'afternoon') {
     const current = j.path[j.next - 1]
     // The pilot sets the pace of the day. Finish a personal errand
@@ -401,7 +416,7 @@ export function continueDay(f: Flight, a: Person, part: Period) {
       j.wait = Math.min(j.wait, current.chair ? sittingTime : 0.67)
     }
     if (j.company === 'waiting' || j.deferred) return
-    if (itinerary(story, n, id, j.period, true) && (j.next < j.path.length || j.elapsed < 8)) return
+    if (activitiesFor(day, id, j.period, true) && (j.next < j.path.length || j.elapsed < 8)) return
     if (expectedAtCounter(f, a, j) || j.path.slice(j.next).some((p) => p.via)) return
   }
   if (j.period === 'care') {
@@ -416,9 +431,9 @@ export function continueDay(f: Flight, a: Person, part: Period) {
   if (j.period === 'arrival' && j.elapsed < 7) return
   // A passenger delivered to base can land at the very instant dusk
   // starts. Let them finish their errand before heading home.
-  if (part === 'evening' && j.period !== 'afternoon' && itinerary(story, n, id, 'afternoon', true))
+  if (part === 'evening' && j.period !== 'afternoon' && activitiesFor(day, id, 'afternoon', true))
     part = 'afternoon'
-  const steps = itinerary(story, n, id, part)
+  const steps = activitiesFor(day, id, part)
   if (steps) walk(a, part, stopsFor(steps, j.path[j.next - 1]))
   else j.period = part
 }

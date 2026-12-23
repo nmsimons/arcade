@@ -103,6 +103,7 @@ export const stations = {
   hose:inside('station','Hose rack',3.75,-.08,east),
   fireRadio:inside('station','Radio',2.4,-3.72,north),
   green:outside('Town green · Picnic table',389,92.27,north),
+  greenPath:outside('Town green · Path by the table',387.67,92.66,east),
   riverside:outside('Town green · River bend',380,7,north),
   // The lookout and upper dam
   fireMap:inside('watchHouse','Fire map',1.08,-.66,east),

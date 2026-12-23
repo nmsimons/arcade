@@ -2,6 +2,12 @@
 
 The pickup and pilot use short edits of field recordings from Freesound. Each creator released their recording under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The game plays local files, with no requests to Freesound.
 
+## Pump, radio and shutter
+
+These sounds are [generated in the game](../src/games/chopperValley/audio.ts). The fuel pump combines filtered noise for the motor, hose, tank and bubbles. Pressure builds during the first second. The tank resonance rises as the tank fills. The valve clicks shut while the last splash settles. Listen once with a nearly empty tank and once near full, and check that pausing or muting never plays the shutoff.
+
+The radio plays a rising two-note cue. For an overnight call it starts in the dark before the cabin comes into view. Listen for two short mechanical clicks when the camera takes a picture. Opening the gallery should stay quiet.
+
 ## Pickup V8
 
 [v8.mp3](../src/games/chopperValley/v8.mp3) contains four mono loops. The [pickup engine](../src/games/chopperValley/v8.ts) blends them according to revs and throttle. Each loop has 100 ms of its own tail before the start and 100 ms of its head after the end to accommodate decoder padding. Keep the loop points in sync with the edits.

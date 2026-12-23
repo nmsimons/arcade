@@ -6,6 +6,7 @@ export type ParkedAircraft = { x: number; y: number; z: number; yaw: number; fue
 export type Morning = {
   number: number
   balance: number
+  season?: import('./season.ts').Summer
   memories?: import('./conversation.ts').Memories
   aircraft: ParkedAircraft
   pickup?: { x: number; y: number; z: number; c: number; s: number; slope: number; grade: number }
@@ -17,6 +18,11 @@ export type Booking = {
   // bookings and must keep their passengers, freight and progress.
   offer?: 'board' | 'standby' | 'radio'
   call?: Call
+  priority?: 'outing' | 'duty' | 'rescue'
+  holiday?: number
+  overnight?: boolean
+  closed?: 'declined' | 'cancelled' | 'unneeded'
+  discount?: number
   agreed?: number
   // Only retained on a live shift when its route, client or gear changed.
   terms?: import('./story/schema.ts').Mission
@@ -62,6 +68,8 @@ export type Damage = keyof typeof repairCosts
 
 export type Day = {
   record: ReturnType<typeof flightRecord>
+  shift?: import('./season.ts').Shift
+  firstSteps?: { walked: number; outdoors: number; ran: boolean; jumped: boolean }
   repairs?: {
     counts: Partial<Record<Damage, number>>
     total: number
@@ -73,6 +81,13 @@ export type Day = {
   morning: Morning
   jobs: Booking[]
   selected: number
+  // Keep the previous live booking when focusing a third. As with
+  // selected, -1 points to an active extra order or road manifest.
+  alternate?: number
+  // Once two bookings are pinned, the surviving booking keeps its
+  // letter when the other is replaced, delivered or interrupted.
+  slot?: 'A' | 'B'
+  updates?: MissionUpdate[]
   // A passenger can accept before the pilot has parked within walking range.
   invitation?: { id: string; retry: number }
   radioAt?: number
@@ -97,7 +112,57 @@ export const recoveryFee = 12000
 export const duskDuration = 26
 export const wakeTime = 2.15
 
-export type Assignment = Booking['id'] | Pick<Booking,'id'|'terms'|'offer'|'call'|'agreed'>
+export type Assignment = Booking['id'] | Pick<Booking,'id'|'terms'|'offer'|'call'|'agreed'|'priority'|'holiday'|'overnight'>
+
+export const pending = (job: Booking) => !job.paid && !job.closed
+export function tracking(day: Day, index: number) {
+  if (index === -1) return !!day.shift?.orders.active || (day.shift?.recovery?.stops ?? 4) < 4
+  const job = day.jobs[index]
+  return !!job && !job.offer && pending(job)
+}
+
+export function otherBooking(day: Day) {
+  const { selected, alternate } = day
+  if (alternate !== undefined && alternate !== selected && tracking(day, alternate)) return alternate
+  // Also supports days saved before a second slot was recorded.
+  const next = day.jobs.findIndex((job, i) => i !== selected && !job.offer && pending(job))
+  if (next >= 0) return next
+  if (selected !== -1 && tracking(day, -1)) return -1
+}
+
+export function pins(day: Day) {
+  const { selected } = day
+  if (!tracking(day, selected)) return
+  const other = otherBooking(day)
+  if (other === undefined) return
+  const first = day.slot ? day.slot === 'A' : other === -1 || (selected !== -1 && selected < other)
+  return first ? [selected, other] : [other, selected]
+}
+
+export function focusJob(day: Day, index: number) {
+  if (day.selected === index) return
+  if (tracking(day, day.selected)) day.alternate = day.selected
+  const prior = day.slot
+  day.selected = index
+  if (day.alternate === index) delete day.alternate
+  if (!tracking(day, index)) delete day.slot
+  else if (prior) day.slot = prior === 'A' ? 'B' : 'A'
+  else {
+    const pair = pins(day)
+    if (pair) day.slot = pair[0] === index ? 'A' : 'B'
+  }
+}
+
+export function resumeJob(day: Day) {
+  if (!tracking(day, day.selected)) focusJob(day, otherBooking(day) ?? -1)
+  if (!tracking(day, day.selected)) delete day.slot
+}
+
+export const activeCall = (day: Day) =>
+  day.shift && day.jobs.find(j => j.priority === 'rescue' && pending(j) && j.offer !== 'standby')
+export const dayClear = (day: Day) => day.jobs.every(j => !pending(j) || (j.overnight && j.offer === 'standby'))
+export const offDuty = (day: Day) => day.dusk !== null && (!day.shift || day.finished != null)
+export const quote = (job: Booking, full: number) => full - (job.discount ?? 0)
 
 export function assignments({ jobs, calls = [] }: StoryDay): Assignment[] {
   return [
@@ -110,7 +175,7 @@ export function assignments({ jobs, calls = [] }: StoryDay): Assignment[] {
 // call ahead of the morning jobs, without reordering the saved roster.
 export function boardJobs(day: Day) {
   const priority = (job: Booking) => job.offer === 'radio' ? (job.id === day.transmission ? 2 : 1) : 0
-  return day.jobs.filter(job => job.offer !== 'standby').sort((a, b) => priority(b) - priority(a))
+  return day.jobs.filter(job => job.offer !== 'standby' && job.closed !== 'unneeded').sort((a, b) => priority(b) - priority(a))
 }
 
 export function openDay(morning: Morning, bookings: Assignment[], dream = false): Day {
@@ -119,11 +184,15 @@ export function openDay(morning: Morning, bookings: Assignment[], dream = false)
     ...(typeof item !== 'string' && item.terms && { terms: item.terms }),
     ...(typeof item !== 'string' && item.offer && { offer: item.offer }),
     ...(typeof item !== 'string' && item.call && { call: item.call }),
+    ...(typeof item !== 'string' && item.priority && { priority: item.priority }),
+    ...(typeof item !== 'string' && item.holiday && { holiday: item.holiday }),
+    ...(typeof item !== 'string' && item.overnight && { overnight: true }),
     ...(typeof item !== 'string' && item.agreed !== undefined && { agreed: item.agreed }),
     paid: false, aboard: false, visits: 0, dwell: 0,
   }))
   return {
     record: flightRecord(),
+    ...(morning.number === 1 && { firstSteps: { walked: 0, outdoors: 0, ran: false, jumped: false } }),
     morning,
     jobs,
     selected: jobs.findIndex(job => !job.offer),
@@ -147,7 +216,7 @@ export function checkBoard(day: Day, now: number) {
 }
 
 export function acceptOffer(day: Day, job: Booking, now: number) {
-  if (!job.offer || job.paid || job.offer === 'standby') return false
+  if (!job.offer || !pending(job) || job.offer === 'standby') return false
   delete job.offer
   dispatchCalls(day, now)
   return true
@@ -160,7 +229,7 @@ export function updateRadio(day: Day, now: number) {
 export function dispatchCalls(day: Day, now: number) {
   let next = Infinity
   for (const job of day.jobs) {
-    if (job.offer !== 'standby') continue
+    if (job.offer !== 'standby' || job.overnight || job.closed) continue
     const call = job.call
     let at = Infinity
     if (!call) {
@@ -189,14 +258,16 @@ export function dispatchCalls(day: Day, now: number) {
 export const fuelBill = (day: Day) => Math.round(day.litres * litrePrice)
 export const service = (day: Day) => serviceBase + Math.round((day.engineTicks * servicePerMinute) / 3600)
 export const maintenance = (day: Day) => service(day) + (day.repairs?.total ?? 0)
-export const costsDue = (day: Day) => rent + food + maintenance(day)
+export const costsDue = (day: Day) => rent + food + maintenance(day) + (day.shift?.towing ?? 0)
 export const balance = (day: Day) => day.morning.balance + day.earnings - fuelBill(day) - day.record.total
-export const bonus = (day: Day) => day.finished !== null && !day.record.total ? cleanDayBonus : 0
+export const bonus = (day: Day) => day.finished !== null && !day.record.total &&
+  (!day.shift || (day.jobs.some(j => j.paid) && day.jobs.every(j => j.paid || j.closed === 'unneeded' || j.overnight))) ? cleanDayBonus : 0
 export const takeHome = (day: Day, recover = false) =>
   balance(day) + bonus(day) - costsDue(day) - (recover ? recoveryFee : 0)
 
 export function money(cents: number, exact = false) {
-  return (cents < 0 ? '−$' : '$') + (Math.abs(cents) / 100).toFixed(exact || cents % 100 ? 2 : 0)
+  const amount = (Math.abs(cents) / 100).toFixed(exact || cents % 100 ? 2 : 0)
+  return (cents < 0 ? '−$' : '$') + (amount.length > 3 ? amount.replace(/\B(?=(\d{3})+(?!\d))/g, ',') : amount)
 }
 
 export function sunlightLost(day: Day, now: number) {
@@ -204,7 +275,7 @@ export function sunlightLost(day: Day, now: number) {
   // the landing are distinct events, even if the job ends at Riverside.
   const warm = day.finished == null ? 0 : 0.24 * Math.min(1, Math.max(0, (now - day.finished) / 14))
   if (day.dusk === null) return warm
-  const t = Math.min(1, Math.max(0, (now - day.dusk) / duskDuration))
+  const t = Math.min(1, Math.max(0, (now - day.dusk) / (day.shift ? 90 : duskDuration)))
   return warm + (1 - warm) * t
 }
 
@@ -221,6 +292,19 @@ export function phaseOfDay(day: Day, now: number) {
 export function notify(day: Day, now: number, message: string) {
   day.notice = message
   day.until = now + 5
+}
+
+export type MissionUpdate = { slot: 'A' | 'B'; message: string; until: number; paid: boolean }
+
+// Capture the letter before settlement chooses the next route. Two
+// parties can finish on the same landing. Preserve both receipts and
+// leave the general safety / repair notices alone.
+export function missionUpdate(day: Day, index: number, now: number, message: string, paid = false) {
+  const pair = pins(day)
+  const slot = pair?.[0] === index ? 'A' : pair?.[1] === index ? 'B' : day.selected === index ? day.slot : undefined
+  if (!slot) return notify(day, now, message)
+  const recent = day.updates?.filter(note => note.until > now && (note.paid || note.slot !== slot)) ?? []
+  day.updates = [...recent.slice(-1), { slot, message, until: now + 4, paid }]
 }
 
 // A landing can also trigger a fine or complete a booking. Keep both
@@ -262,12 +346,20 @@ export function recordDamage(day: Day, now: number, kind: Damage, sameContact = 
 }
 
 export function settle(day: Day, job: Booking, cents: number, now: number, title: string) {
-  if (job.paid || job.offer) return
+  if (!pending(job) || job.offer) return
+  cents = quote(job, cents)
+  missionUpdate(day, day.jobs.indexOf(job), now, title + '  ·  +' + money(cents), true)
   job.paid = true
   job.received = cents
   day.earnings += cents
   dispatchCalls(day, now)
-  if (day.jobs.every(j => j.paid)) day.finished = now
-  else if (day.jobs[day.selected] === job) day.selected = day.jobs.findIndex(j => !j.offer && !j.paid)
-  notify(day, now, title + '  ·  +' + money(cents))
+  if (dayClear(day)) {
+    day.finished = now
+    // A paid order or a manifest can outlast the scheduled work.
+    if (!tracking(day, -1)) {
+      delete day.slot
+      return
+    }
+  }
+  if (day.jobs[day.selected] === job) resumeJob(day)
 }

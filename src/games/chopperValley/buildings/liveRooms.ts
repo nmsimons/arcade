@@ -10,6 +10,7 @@ import { advanceWalker, walkAt, goTo, inside, landing, roomAt, walker, type Site
 import { stairCount, type Floor, type XY } from './interiors.ts'
 import { activity, traveller } from '../crew.ts'
 import { balance, footwork, pilotPose, stand, steer, stride } from '../footwork.ts'
+import { loungeTable } from '../hotelPrint.ts'
 import { exposedLot, type Rooms } from '../region.ts'
 
 import { local, localVector, worldVector, worldPoint } from './axes.ts'
@@ -732,6 +733,7 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
             // The visible floor changes before the pilot steps off the
             // last stair. Draw its occupants with the matching geometry.
             if (roomsOnly && !f.region) activity(m, f, 0, view, true, level)
+            if (lot.id === 'hotel' && !level && !f.region) loungeTable(m, f)
             const panels = site.panels(level)
             if (!panels.length) return
             m.material = 8

@@ -1,6 +1,7 @@
 import { book } from './helpers/blackwood.mjs'
 import { test, expect } from './helpers/test.mjs'
 import { advanceFlight, installFlightClock, pauseFlight } from './helpers/chopperValley.mjs'
+import { firstMorning } from '../../src/games/chopperValley/workingDay.ts'
 
 const saveKey = 'chopper-valley:blackwood:day:1'
 
@@ -78,9 +79,12 @@ test('another tab pauses the day and only an explicit choice can replace its sav
   expect(await other.evaluate(key => JSON.parse(localStorage.getItem(key)).state.time, saveKey)).toBeGreaterThan(8)
 })
 
-test('wake, read the board, sleep, and resume the same morning from the browser save', async ({ page }) => {
+test('a pre-season save can still wake, read the board, skip work and resume the next morning', async ({ page }) => {
   await page.setViewportSize({ width: 940, height: 578 })
   await installFlightClock(page)
+  await page.addInitScript(([key, morning]) => {
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ morning }))
+  }, [saveKey, firstMorning()])
   await page.goto('/chopper-valley/blackwood')
   const hud = page.locator('canvas[data-day]')
   await expect(hud).toHaveAttribute('data-day', '1', { timeout: 15000 })

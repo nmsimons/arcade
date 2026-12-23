@@ -1,0 +1,320 @@
+.valley-book :is(.summer-stake, .summer-payment, .summer-confirm, .summer-orders article, .summer-finish > div) {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.valley-book :is(.summer-note, .summer-intro, .summer-choice, .summer-decline, .summer-presets, .summer-progress,
+  .summer-receipts div, .summer-cash, .summer-payment label, .summer-racks > div) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.valley-book :is(.summer-payment, .summer-orders, .summer-confirm, .summer-finish, .summer-note) h3 {
+  font: 750 19px/1.2 'Archivo', system-ui, sans-serif;
+  letter-spacing: -.035em;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+}
+.valley-book :is(.summer-orders, .summer-stake, .summer-note, .summer-payment, .summer-intro, .summer-finish, .summer-confirm) p {
+  margin: 0;
+}
+.valley-book .summer-stake {
+  gap: 5px;
+  font-size: 14px;
+  color: #f8efd5;
+  background: #154b44;
+  padding: 15px 18px;
+  border-radius: 8px;
+}
+.summer-stake .valley-label { color: #addec1; }
+.summer-stake b { font-size: 22px; line-height: 1.2; letter-spacing: -.035em; }
+.valley-book .summer-progress { font-size: 13px; font-weight: 750; }
+.summer-progress progress {
+  width: 0;
+  flex: 1;
+  height: 7px;
+  border: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  appearance: none;
+  background: #cad2bc;
+}
+.summer-progress progress::-webkit-progress-bar { background: #cad2bc; }
+.summer-stake progress::-webkit-progress-bar { background: #477267; }
+.summer-progress progress::-webkit-progress-value { background: #dd842d; }
+.summer-stake progress::-webkit-progress-value { background: #ffc266; }
+.summer-progress progress::-moz-progress-bar { background: #e38e32; }
+.valley-book .summer-note {
+  align-items: flex-start;
+  padding: 12px 14px;
+  background: #e1eddb;
+  border-radius: 7px;
+  line-height: 1.36;
+  color: #154737;
+}
+.valley-book .summer-note[data-alert] { background: #fae8bf; color: #773613; }
+.valley-book .summer-note svg, .valley-book .summer-orders svg { flex-shrink: 0; }
+.summer-note b { display: block; margin-bottom: 2px; font-size: 16px; }
+.valley-book .summer-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  padding: 4px;
+  border: 1px solid var(--seam);
+  background: #eee9d9;
+  border-radius: 8px;
+}
+.valley-book .summer-tabs button {
+  min-height: 35px;
+  padding: 4px;
+  border-radius: 5px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.valley-book .summer-tabs button:hover { background: #e0dbca; }
+.valley-book .summer-tabs button[aria-pressed='true'] {
+  color: #194738;
+  background: #fffdf5;
+  box-shadow: 0 1px 4px #001c1826;
+}
+.valley-book .summer-extras, .valley-book .summer-help { padding: 0 var(--pad) var(--pad); }
+.valley-book .summer-panel-tabs { padding: var(--gap) var(--pad) 0; }
+.valley-book .summer-intro {
+  padding: 16px 0;
+  gap: 14px;
+  line-height: 1.4;
+}
+.summer-intro > div { flex: 1; }
+.summer-intro svg { color: var(--green); flex-shrink: 0; }
+.summer-intro p { color: var(--muted); font-size: 14px; }
+.valley-book .summer-practice .summer-presets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.valley-book .summer-practice .summer-illustration { aspect-ratio: 1.5; background: #32574e; margin-bottom: 6px; }
+@media (max-width: 620px) {
+  .valley-book .summer-practice .summer-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.valley-book .summer-confirm { padding: 26px var(--pad); }
+.valley-book:has(.summer-confirm) > section { max-width: 760px; }
+.valley-book:has(.summer-confirm) .valley-book-head { max-height: 108px; }
+.valley-book:has(.summer-confirm) .valley-heading h2 { font-size: clamp(22px, 5.2vw, 31px); }
+@media (max-height: 450px) {
+  .valley-book .summer-confirm { gap: 6px; padding-block: 10px; font-size: 14px; }
+}
+.valley-book .summer-orders {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: calc(.8 * var(--gap));
+}
+.summer-orders article, .valley-book .summer-payment {
+  background: #fffdf6;
+  border: 1px solid var(--seam);
+  border-radius: 10px;
+  padding: 18px;
+}
+.summer-orders h3 b { margin-left: auto; color: var(--green); white-space: nowrap; }
+.summer-reason, .summer-orders small, .summer-payment p {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.35;
+}
+.summer-orders small { display: block; }
+.summer-orders .summer-reason {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #f2eedc;
+  color: #3f5246;
+}
+.summer-confirm .valley-label { display: flex; align-items: center; gap: 6px; color: var(--green); }
+.summer-orders li { margin-left: 18px; }
+.summer-orders article > :last-child { margin-top: auto; }
+.summer-orders .valley-label { color: var(--green); }
+.summer-strip, .summer-racks { display: grid; gap: 6px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.summer-strip > div, .summer-racks > div {
+  position: relative;
+  border-radius: 6px;
+  padding: 5px;
+  text-align: center;
+  background: #f2eedc;
+  font-size: 12px;
+}
+.summer-illustration, .summer-strip img {
+  display: block;
+  width: 100%;
+  border-radius: 4px;
+}
+.summer-strip :is(img, .summer-illustration) { aspect-ratio: 1.5; margin-bottom: 4px; }
+.summer-strip span, .summer-racks > div > span {
+  display: grid;
+  position: absolute;
+  inset: 9px auto auto 9px;
+  width: 21px;
+  height: 21px;
+  place-items: center;
+  color: #fff7dc;
+  font-size: 13px;
+  font-weight: 750;
+  background: #143b37;
+  border-radius: 50%;
+}
+.summer-strip [data-done='true'], .summer-racks [data-done='true'] { background: #dbe9d3; }
+.summer-strip small, .summer-racks small { font-size: 12px; }
+.summer-strip small, .summer-strip b { display: block; }
+.summer-racks { grid-template-columns: 1fr 1fr; }
+.valley-book .summer-racks > div { flex-direction: column; justify-content: center; gap: 4px; }
+.valley-book .summer-extras article { gap: 9px; }
+.valley-book .summer-choice, .valley-book .summer-presets button, .valley-book .summer-intro button,
+.valley-book .summer-decline button {
+  border: 1px solid #b8beab;
+  border-radius: 6px;
+  background: #fffdf4;
+  color: #185443;
+  padding: 8px 11px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.35;
+  justify-content: center;
+}
+.valley-book .summer-presets, .valley-book .summer-decline { flex-wrap: wrap; gap: 6px; }
+.valley-book .summer-presets button:hover, .valley-book .summer-decline button:hover { background: #e5f1df; }
+.valley-book .summer-orders .summer-choice, .valley-book .summer-presets button[aria-pressed='true'],
+.valley-book .summer-payment .summer-choice[aria-pressed='true'] {
+  color: #fffdf4;
+  background: var(--green);
+  border-color: var(--green);
+}
+.valley-book .summer-orders .summer-choice:hover { background: #0a4737; }
+.valley-book .summer-payment label, .valley-book .summer-receipts div, .valley-book .summer-cash {
+  justify-content: space-between;
+  font-weight: 650;
+}
+.summer-payment input { width: 100%; margin: 0; accent-color: var(--green); }
+.summer-amount { display: grid; gap: 8px; scroll-margin: 12px; }
+.summer-amount:focus-within { outline: 2px solid #d66a16; outline-offset: 5px; border-radius: 2px; }
+.summer-amount input:focus { outline: none; }
+.valley-book[data-input-method="controller"] .summer-amount:focus-within label::after {
+  content: '← $1 →';
+  font-size: 13px;
+  color: #935119;
+}
+.summer-amount label b { margin-left: auto; }
+.summer-payment dt { color: var(--muted); }
+.summer-payment dd { font-variant-numeric: tabular-nums; }
+.valley-book .summer-cash { font-size: 18px; padding-top: 12px; border-top: 1px solid var(--seam); }
+.summer-cash b, .summer-payment .summer-title { color: var(--green); }
+.valley-book .summer-receipts { display: grid; gap: 8px; }
+.valley-book .summer-receipts div { color: var(--green); font-size: 14px; }
+.valley-book .summer-finish {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 28px;
+  padding: var(--pad);
+  align-items: center;
+}
+.summer-finish dl { background: #f0ebda; padding: 18px; border-radius: 8px; }
+.valley-book > .summer-end { width: min(100%, 840px); }
+.summer-end .valley-heading { max-width: 90%; }
+.valley-book .summer-end h2 { font-size: clamp(23px, 4.5vw, 39px); }
+.valley-book .summer-end .valley-book-scroll { padding-bottom: 8px; }
+.valley-book .valley-title-slip {
+  display: grid;
+  grid-template-columns: minmax(50px, 24%) 1fr minmax(50px, 19%);
+  align-items: center;
+  gap: 9px;
+  padding: 13px;
+  border: 1px solid #c9bc90;
+  outline: 1px solid #bdac7880;
+  outline-offset: -5px;
+  border-radius: 4px;
+  background: repeating-linear-gradient(110deg, #b5994610 0 1px, transparent 1px 5px), #faedc7;
+  color: #103f37;
+  box-shadow: 0 3px 5px #533d1715;
+}
+.valley-title-slip .valley-label { font-size: 10px; color: #6a583a; }
+.valley-title-slip strong { display: block; font: 780 18px/1.15 'Archivo', system-ui, sans-serif; margin-block: 4px; letter-spacing: -.03em; }
+.valley-title-slip .valley-autograph {
+  display: flex;
+  align-items: end;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 680;
+  border-top: 1px solid #ceb985;
+  padding-top: 3px;
+  line-height: 1.2;
+}
+.valley-autograph svg { width: 46px; margin-left: auto; }
+.valley-title-slip .valley-spare { width: 100%; max-width: 112px; justify-self: center; filter: drop-shadow(1px 3px 1px #653f1c42); }
+.valley-title-slip .valley-stamp { width: 100%; max-width: 86px; justify-self: center; transform: rotate(-11deg); }
+@media (prefers-reduced-motion: no-preference) {
+  .valley-title-slip .valley-stamp { animation: valley-ink .3s .25s backwards ease-in; }
+  @keyframes valley-ink {
+    from { opacity: 0; transform: scale(1.4) rotate(-17deg); }
+    82% { opacity: .94; transform: scale(.95) rotate(-11deg); }
+  }
+}
+@media (max-width: 480px) {
+  .valley-book .valley-title-slip { grid-template-columns: 19% 1fr 18%; padding: 12px 9px; gap: 6px; }
+  .valley-title-slip strong { font-size: 16px; }
+  .valley-title-slip .valley-autograph { font-size: 10px; }
+  .valley-autograph svg { width: 32px; }
+}
+.valley-book-buttons .summer-risk { background: #9f3e20; color: #fffdf5; }
+.summer-payment p.summer-risk { color: #96371e; font-weight: 700; }
+.valley-book-buttons .summer-risk:hover { background: #78311b; }
+.valley-book .valley-order[data-closed='true'] { opacity: .68; }
+.valley-book .valley-order[data-closed='true'] strong { text-decoration: line-through; }
+@media (max-width: 670px) {
+  .valley-book .summer-finish, .valley-book .summer-orders { grid-template-columns: minmax(0, 1fr); }
+  .valley-book .summer-tabs button { font-size: 13px; }
+  .valley-book .summer-orders article, .valley-book .summer-payment { padding: 12px; gap: 10px; }
+  .valley-book .summer-intro { flex-wrap: wrap; gap: 8px; }
+  .summer-intro > div { min-width: 170px; }
+  .valley-book .summer-intro svg { width: 17px; }
+  .valley-book .summer-intro p { font-size: 13px; }
+  .valley-book .summer-orders h3 { font-size: 17px; }
+  .valley-book .summer-footer { flex-wrap: wrap; gap: 4px; }
+  .valley-book .summer-footer button { min-height: 34px; padding-inline: 7px; }
+}
+@media (max-width: 380px) {
+  .valley-book .summer-tabs { grid-template-columns: .72fr 1fr 1.26fr; }
+  .valley-book .summer-tabs button { font-size: 12px; }
+}
+
+.valley-book .summer-print {
+  align-self: center;
+  width: min(230px, 88%);
+  background: #fffefa;
+  padding: 9px;
+  box-shadow: 0 2px 10px #43311728;
+  transform: rotate(-2deg);
+}
+.summer-print img { width: 100%; aspect-ratio: 1.5; }
+.summer-print figcaption { display: flex; gap: 8px; justify-content: center; font-weight: 650; font-size: 13px; }
+
+.valley-book-scroll { scroll-padding-block: 9px; }
+@media (min-width: 671px) and (max-height: 850px) {
+  .valley-book .summer-extras, .valley-book .summer-help { padding-bottom: 12px; }
+  .valley-book .summer-intro { padding-block: 10px; }
+  .valley-book .summer-extras article { gap: 7px; padding-block: 13px; }
+  .valley-book .summer-panel-tabs { padding-top: 10px; }
+}
+@media (min-width: 671px) and (max-height: 750px) {
+  .valley-book:has(.summer-panel-tabs) .valley-book-head { max-height: 88px; }
+  .valley-book:has(.summer-panel-tabs) .valley-heading h2 { font-size: 31px; }
+}
+@media (max-height: 440px) {
+  .valley-book .valley-book-head { height: 58px; }
+  .valley-book .valley-heading { gap: 2px; }
+  .valley-book .valley-heading h2 { font-size: 22px; }
+  .valley-book .summer-intro { padding-block: 8px; }
+  .valley-book .summer-tabs button { min-height: 28px; }
+  .valley-book .summer-panel-tabs { padding-top: 8px; }
+}

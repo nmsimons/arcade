@@ -17,8 +17,11 @@ function route(names) {
   // Cross the divide by the spillway. Leave the canyon through camp
   // before turning south. The ridges on the direct lines are too high.
   const lake = name => name === 'Lake shore' || name === 'South cove'
-  if (lake(names[0]) !== lake(names.at(-1)) && !names.includes('Dam works'))
-    stops.splice(1, 0, 'Dam works')
+  for (let i = names.length - 1; i > 0; i--) {
+    const a = names[i - 1], b = names[i]
+    if (lake(a) !== lake(b) && a !== 'Dam works' && b !== 'Dam works')
+      stops.splice(i, 0, 'Dam works')
+  }
   if (names[0] === 'Box Canyon' && names.at(-1) === 'South muster')
     stops.splice(1, 0, 'Canyon camp')
   return stops.map(name => sites.find(s => s.name === name))
@@ -26,12 +29,12 @@ function route(names) {
 
 // Fly with normal controls. Climb clear, aim along the route, brake to
 // a hover at the next mark, then either turn or settle onto the skids.
-function leg(f, target, via, steady) {
+export function referenceLeg(f, target, via, steady, photoHeight) {
   const heading = bearing(f, target)
   let peak = 0
   for (let i = 0; i <= 250; i++)
     peak = max(peak, ground(f.x + (target.x - f.x) * i / 250, f.y + (target.y - f.y) * i / 250))
-  const height = min(149, max(42, peak + 27, via ? target.z + 44 : 0))
+  const height = min(149, max(42, peak + 27, photoHeight ?? (via ? target.z + 44 : 0)))
   const pace = steady ? 2 : 1
   let phase = 'climb', delay = via ? 10 : steady ? 30 : 0
   for (let i = 0; i < 280 / dt; i++) {
@@ -54,7 +57,7 @@ function leg(f, target, via, steady) {
     const forward = phase === 'cruise' && !steady ? 1 : steer((targetU - u) * .265 + .068 * targetU)
     const right = steer((targetV - v) * .29 + .07 * targetV)
     const approach = target.z + clamp(.38 * distance, via ? min(40, height - target.z) : 6, height - target.z)
-    const aim = phase === 'brake' || phase === 'wait' ? approach : height
+    const aim = phase === 'brake' || phase === 'wait' ? photoHeight ?? approach : height
     let climb = clamp((aim - f.z) * .75, -5 / pace, 5 / pace)
     if (phase === 'land') climb = -clamp((f.z - target.z) * .73, .63, 3 / pace)
     // Compensate for disc tilt and the gain in lift at speed. At full
@@ -95,7 +98,7 @@ export function referenceFlight(names, steady) {
   hold(110)
   assert.equal(f.engine.stage, 'running', key)
   for (const [i, target] of path.entries()) {
-    leg(f, target, i < path.length - 1, steady)
+    referenceLeg(f, target, i < path.length - 1, steady)
     if (i < path.length - 1) passes.push(Math.round((f.time - start) / dt))
   }
   hold(80, { collectiveTarget: 0 })

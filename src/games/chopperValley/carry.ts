@@ -1,6 +1,6 @@
 import { besideCot, escortInside, inTreatment, treatmentCot } from './admission.ts'
 import { atStep, handleMark, passengerCapacity, readyForPassenger, rearReach, rearSeat, releaseSeat, riderFor, slider, takeSeat } from './boarding.ts'
-import { notify, type Booking } from './daybook.ts'
+import { focusJob, notify, type Booking } from './daybook.ts'
 import type { Controls, Flight } from './flight.ts'
 import { footbridge } from './footbridge.ts'
 import { stand } from './footwork.ts'
@@ -71,7 +71,7 @@ export function lift(f: Flight, job: Booking, a: Person) {
   }
   if (r.stage !== 'escort') r.stage = 'guide'
   r.trail.length = 0
-  f.day!.selected = f.day!.jobs.indexOf(job)
+  focusJob(f.day!, f.day!.jobs.indexOf(job))
   f.day!.until = f.time
   p.feedback = ''
 }
@@ -173,7 +173,7 @@ export function handleCarry(f: Flight, job: Booking, input: Controls, use: boole
         ride.person.profile.id !== r.id || f.sliders.handle || slider(f, side).open) return false
     f.carry = { person: ride.person }
     releaseSeat(f, ride)
-    f.day!.selected = f.day!.jobs.indexOf(job)
+    focusJob(f.day!, f.day!.jobs.indexOf(job))
   }
   const carry = f.carry!, a = carry.person
   p.travel.held = !!input.walk?.jump

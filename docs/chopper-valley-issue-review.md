@@ -1,6 +1,6 @@
 # Chopper Valley issue review
 
-The fixes below cover the eight reproducible bugs in the recent batch. The design recommendations are for discussion. They leave the current controls, economy and saves in place.
+The fixes below cover the eight reproducible bugs in the recent batch. The [work list](chopper-valley-work-list.md) records the five smaller changes, the playable summer and the open playtest questions.
 
 ## Fixes and evidence
 
@@ -23,34 +23,38 @@ The fixes below cover the eight reproducible bugs in the recent batch. The desig
 
 ## Recommendations in order of play
 
+The five smaller changes and the 90-day ownership model in #133 are implemented locally. The earlier bug-fix release is separate.
+
 ### [#135 · Touch devices](https://github.com/nmsimons/arcade/issues/135)
 
-**Warn before launch and keep Start available.** The phone layout fits, but an unaided touch player reaches a keyboard start prompt. A hard block would also catch tablets with keyboards and prevent connecting a controller later. On a touch-first device without a known controller or recent keyboard input, show “Playing requires a keyboard or controller. You can connect one at any time.” Treat detection as a hint. Dismiss on input and keep focus stable during connection changes.
+**The touch-only menu waits for a keyboard or controller.** A dismissible warning would still let a player enter a game they cannot control. The menu says “Press a key or a controller button to play.” That first press unlocks Start or Continue, New game, Training and Free flight. Controls and Back stay available throughout.
 
-Full touch play needs separate layouts for flight, driving, walking and climbing. Decide that separately after a two-thumb prototype can start, hover, land and make a handoff. Check portrait, short landscape, a hybrid laptop, a paired pad and a pad connected after launch.
+The browser can report touch and pointer capabilities more reliably than the presence of a keyboard. A primary mouse or trackpad keeps hybrid laptops playable. A standard controller unlocks play while connected. A keyboard event counts for the current visit. [Menu tests](../tests/browser/chopperValleyMenus.spec.mjs) cover narrow screens, device changes and accidental activation. Full touch play would need its own controls for flight, driving, walking and climbing.
 
 ### [#131 · First minute](https://github.com/nmsimons/arcade/issues/131)
 
-**Teach one action where it helps.** Controls already lists the bindings, but day 1 leads with the job board and leaves movement unexplained. Keep the job-board goal. On waking show “Move · WASD or arrows” or “Move · Left stick” until about two metres of intentional walking. Standing still should never time it out. Show run on the first open stretch and jump at a useful low obstacle. Suppress a hint if the player already demonstrated the action. Change prompts with the last active device and never cover an interaction.
+**Teach one action where it helps.** The movement hint stays alongside the job-board goal until the pilot walks a few steps. Run appears on an open stretch outside and Jump at a low obstacle. The hints follow the last input device. The working-day save remembers demonstrated actions. Training stays in the main menu so the first boarding goes straight to the normal cockpit controls.
 
-Keep Training skippable. Offer it once at the first cockpit visit for an unqualified pilot, with a clear return to the saved day. Requiring a lesson before the first job would block a perfectly good road trip. Check a fresh keyboard and pad start from cabin to accepted job, a returning player and a player who chooses the SUV.
+[First-day tests](../tests/browser/chopperValleyFirstSteps.spec.mjs) cover waiting in the cabin, accepting a job before moving, switching input devices, running outside and reloading after a vault.
 
 ### [#134 · Finding places](https://github.com/nmsimons/arcade/issues/134)
 
-**Name the route first on the expanded chart.** A selected site can have a readout, but dots alone do little to connect a job to the surrounding valley. A permanent label on every dot would crowd the town. Use the same site names and collection points as the board. Mark pickup and drop with distinct symbols, merge a round trip at its shared stop and emphasise the next leg. Preserve both names in a keyed legend if they cannot fit beside their markers.
+**Hold C or the controller map button for a north-up valley chart.** The wider chart follows the job board's orientation and gives the east–west valley room. The small compass still rotates with the camera.
 
-Next place Riverside, Town green, Dam works, Lake shore and the Freight depot by the tunnel. Add smaller sites only in free space. Keep text upright, use stable positions, and leave the small flight display clear. Check the board, free flight and the held chart on foot and in a vehicle, with a dense town route, a multi-stop tour and a narrow screen.
+Numbered stops take priority over landmarks. On Sylvie’s tour, Town green carries both 1 and 4. Mint highlights the next stop. An alternate landing site selected with M appears in amber alongside the itinerary. The South cove rescue route crosses at the dam gap. Short screens omit the address list and can move labels to the top and bottom edges. [Chart tests](../tests/browser/chopperValleyChart.dev.spec.mjs) check orientation and stop names throughout the authored routes at seven sizes.
 
 ### [#136 · Accidental restart](https://github.com/nmsimons/arcade/issues/136)
 
-**Use the existing confirmation pattern for a live free flight.** The R key beside E currently resets a healthy flight immediately. A one-second hold with visible progress is faster for frequent resets but requires a new cue and cancellation on focus loss. Remapping alone loses muscle memory. Pause and focus **Cancel**, require a fresh press to confirm, and resume the same flight on Escape. Keep instant R after a crash, the working-day confirmation and the training retry flow. Test key repeat and controller focus.
+**Free flight resets from Pause.** Pressing or holding R beside E during a live flight leaves the pilot in place. Reset shows the starting site's name in Pause. A hold would need a timing cue and a confirmation would interrupt play. R still retries a crash, brings up the working-day confirmation and preserves the [Training](../tests/browser/chopperValleySchool.spec.mjs) retry flow.
+
+[Flight and cockpit checks](../tests/browser/chopperValley.spec.mjs) cover accidental key presses and crash recovery. They and the [adaptive resolution checks](../tests/browser/chopperValleyPixels.spec.mjs) use Pause for deliberate live resets.
 
 ### [#133 · Ownership and a way back](chopper-valley-ownership.md)
 
-**Prototype the accounts and the recovery route together.** A day of work should move the player closer to owning the aircraft, even after an expensive flight. The [work list](chopper-valley-work-list.md) tracks the [90-day season](chopper-valley-season.md), [ownership choices and recovery](chopper-valley-ownership.md) and [daylight, tourist fares and side work](chopper-valley-daylight.md).
+**The accounts and the recovery route work together.** A paid regular day earns a share even after an expensive flight. See the [90-day calendar](chopper-valley-season.md), [ownership choices and recovery](chopper-valley-ownership.md) and [daylight, holiday prices and extra work](chopper-valley-daylight.md).
 
 ### [#121 · Controller feedback](https://github.com/nmsimons/arcade/issues/121)
 
-**Start with grip loss and touchdown, with an off switch.** Scale a light effect from the same rear slip that drives tyre squeal. Fade as grip returns. Give a soft touchdown a barely perceptible tap and a hard one a stronger short pulse. Treat bounces as one landing. A constant engine or hover vibration would mask both cues.
+**All six effects are in the local game.** The turbine pulses when it catches. Touchdown scales with landing speed and ignores a second contact on a bounce. The SUV uses rear slip for skids, short kicks for bumps, irregular light pulses for gravel and a stronger jolt for a collision. An impact takes priority. Steady hovering and cruising stay quiet. [Rumble tests](../tests/chopperValleyRumble.test.mjs) check the requested effects, interruptions and unsupported devices.
 
-Try a brief turbine catch, bump and collision pulses next. Add a faint irregular gravel texture only if a physical road test makes dirt easier to read. Fade with speed and wheel contact and cut it on asphalt. Cap combined intensity, prioritise impacts and stop feedback on pause, blur, disconnect or exit. Unsupported controllers and keyboards must work silently. Compare on hardware with feedback disabled, low and normal, including long cruises, hovering, skids across the road edge and soft and hard landings.
+**Physical feedback is still unverified.** Settings defaults to Low and remembers Off, Low or Normal. Test sends a single strong pulse at either enabled level. Chrome reported completion for the 440 ms test, but the wired Xbox controller stayed silent. A separate 500 ms native Mac test on both grips also produced no perceptible feedback. Check Bluetooth next and compare the three levels on hardware that responds to Test.

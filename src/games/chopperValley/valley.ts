@@ -2,7 +2,7 @@ import { northWoods } from './northWoods.ts'
 import { blocks, houses, homes, shopFront, flues, ridge, overhang, riverside, hospitalGarden, gardenGate } from './district.ts'
 import { freightPad, freightSolids, freightHeight, tunnel, underPortal } from './blackwood.ts'
 import { footpaths, backPaths, yardTracks } from './paths.ts'
-import { watch,towerHeight } from './lookout.ts'
+import { watch, towerHeight, washroom } from './lookout.ts'
 import { gallery } from './reservoir.ts'
 import { bays, suv, vehicleDeck } from './motorPool.ts'
 export { bays }
@@ -861,6 +861,11 @@ export function ground(x: number, y: number, fromZ = Infinity) {
     }
   }
   if(Math.abs(x-watch.x)<=watch.edge && Math.abs(y-watch.y)<=watch.edge) return towerHeight(x,y,fromZ)
+  if (Math.abs(x - washroom.x) <= washroom.w + .49 && Math.abs(y - washroom.y) <= washroom.d + .49) {
+    const over = fromZ > washroom.z + 2 ? .49 : 0
+    if (Math.abs(x - washroom.x) <= washroom.w + over && Math.abs(y - washroom.y) <= washroom.d + over)
+      return washroom.z + washroom.eaves + washroom.rise * Math.max(0, 1 - Math.abs(x - washroom.x) / washroom.w)
+  }
   if (x <= dam.x + 7 && Math.abs(y - dam.y) <= 35) {
     if(Math.abs(x-dam.x) <=2.9 && Math.abs(Math.abs(y-dam.y)-15)<=2) return dam.crest+4.06
     return Math.max(terrainHeight(x, y), dam.crest - Math.max(0, x - dam.x - 2) * 4.9)

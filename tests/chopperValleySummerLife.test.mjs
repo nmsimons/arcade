@@ -1,0 +1,158 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { firstMorning, startDay, stepDay } from '../src/games/chopperValley/workingDay.ts'
+import { newSummer, settleSummer } from '../src/games/chopperValley/season.ts'
+import { summerPlan } from '../src/games/chopperValley/summerSchedule.ts'
+import { checkJobs, selectJob, waitHere, jobSites } from '../src/games/chopperValley/jobs.ts'
+import { checkBoard, updateRadio } from '../src/games/chopperValley/daybook.ts'
+import { updateStaff } from '../src/games/chopperValley/staff.ts'
+import { updateParking } from '../src/games/chopperValley/parking.ts'
+import { neutral } from '../src/games/chopperValley/flight.ts'
+import { story } from '../src/games/chopperValley/story/book.ts'
+import { requestFor } from '../src/games/chopperValley/story/runtime.ts'
+import { onHold, orderBlock, orderPrice } from '../src/games/chopperValley/extraWork.ts'
+import { passengerAction } from '../src/games/chopperValley/passenger.ts'
+
+function morning(number, seed = 7) {
+  const season = newSummer(seed)
+  season.plan = summerPlan(season, number)
+  return startDay({ ...firstMorning(), number, season })
+}
+const person = (f, id) => f.staff.find(a => a.profile.id === id)
+function walk(f, seconds) {
+  for (let i = 0; i < seconds * 60; i++) {
+    f.time += 1 / 60
+    if (f.parking.mask) updateParking(f, 1 / 60)
+    updateStaff(f, 1 / 60)
+  }
+}
+function land(f, j) {
+  const site = jobSites().find(s => s.name === j.terms.to)
+  waitHere(person(f, j.terms.client), { ...site, x: site.x + 1.8 }, 0, '')
+  j.aboard = true
+  j.transport = 'helicopter'
+  checkJobs(f)
+  assert.ok(j.paid)
+}
+
+test('all twelve calls have a different patient. Every away booking with a promised return has one', () => {
+  for (let seed = 0; seed < 32; seed++) {
+    const s = newSummer(seed)
+    const patients = new Set()
+    const ids = n => summerPlan(s, n).jobs.map(j => j.id)
+    for (let date = 1; date <= 200; date++) {
+      for (const j of summerPlan(s, date).jobs) {
+        if (j.id === 'survey') {
+          const two = j.terms.request.includes('two nights')
+          if (two) assert.ok(summerPlan(s, date + 1).part)
+          assert.ok(ids(date + (two ? 2 : 1)).includes('gauge-home'), date)
+        }
+        if (j.id === 'rounds') assert.ok(ids(date + 1).includes('clinic'), date)
+        if (j.id === 'boat-out') assert.ok(ids(date + 1).includes('boat-home'), date)
+        if (j.id === 'crag')
+          assert.ok(ids(date + 2).includes('return') || ids(date + 4).includes('last-step'), date)
+        if (j.id === 'watch') assert.ok(ids(date + 1).some(id => id === 'relief' || id === 'last-watch'))
+        if (j.priority === 'rescue' && date <= 90) {
+          assert.ok(!patients.has(j.terms.client))
+          patients.add(j.terms.client)
+          assert.notEqual(j.terms.contacts[0].person, j.terms.client)
+        }
+      }
+    }
+    assert.equal(patients.size, 12)
+  }
+})
+
+test('radio briefs remember a recent visit without putting an old hiker in a new accident', () => {
+  function request(date, id, memories) {
+    const { terms } = summerPlan(newSummer(7), date).jobs.find(j => j.id === id)
+    return requestFor(story, date, id, memories, terms)
+  }
+  assert.match(request(2, 'crag', { bo: { helped: { 'spare-seat': 1 } } }), /Bo’s trip/)
+  const doug = { helped: { crag: 21 } }
+  assert.doesNotMatch(request(23, 'return', { doug }), /rope you flew/)
+  doug.visited = { crag: 21 }
+  assert.match(request(23, 'return', { doug }), /rope you flew/)
+  const robin = { helped: { hiking: 9 }, visited: { hiking: 9 } }
+  assert.doesNotMatch(request(24, 'ledge', { robin }), /pencilled/)
+  robin.visited.hiking = robin.helped.hiking = 66
+  assert.doesNotMatch(request(67, 'ledge', { robin }), /Robin/)
+})
+
+test('on watch relief Fran waits upstairs for Nate, then he climbs up while she heads to the clearing', () => {
+  const f = morning(18)
+  checkBoard(f.day, 2)
+  selectJob(f, 0)
+  const fran = person(f, 'fran'), nate = person(f, 'nate')
+  walk(f, 40)
+  assert.equal(fran.trip.motion, 'radio')
+  assert.ok(fran.z > 50)
+  land(f, f.day.jobs[0])
+  assert.ok(selectJob(f, f.day.jobs.findIndex(j => j.id === 'smoke-test')))
+  walk(f, 41)
+  assert.equal(fran.z, 42)
+  assert.equal(fran.trip.next, fran.trip.path.length)
+  assert.ok(nate.z > 50)
+  assert.equal(nate.trip.motion, 'watch')
+  const rest = morning(20)
+  assert.ok(person(rest, 'fran').z > 50 && person(rest, 'nate').z < 1)
+})
+
+test('on the last evening the logbook reaches the table. The pair keep talking through dusk', () => {
+  const f = morning(90)
+  checkBoard(f.day, 2)
+  selectJob(f, 0)
+  const fran = person(f, 'fran'), nate = person(f, 'nate')
+  walk(f, 30)
+  assert.equal(nate.z, 42)
+  assert.equal(fran.trip.company, 'waiting')
+  land(f, f.day.jobs[0])
+  for (const period of ['afternoon', 'evening']) {
+    if (period === 'evening') f.day.dusk = f.time
+    walk(f, 45)
+    const gap = Math.hypot(fran.x - nate.x, fran.y - nate.y)
+    assert.ok(gap > 1 && gap < 2)
+    for (const a of [fran, nate]) {
+      assert.equal(a.trip.period, period)
+      assert.equal(a.trip.company, 'present')
+      assert.equal(a.trip.path.length, a.trip.next)
+    }
+  }
+})
+
+test('a rescue holds new invitations while letting the pilot finish an existing invitation', () => {
+  const f = morning(2)
+  f.time = 3
+  checkBoard(f.day, f.time)
+  assert.ok(selectJob(f, 0))
+  const j = f.day.jobs[0]
+  const p = person(f, j.terms.client)
+  Object.assign(f.pilot, { x: p.x + 1, y: p.y, z: p.z })
+  f.rooms.resume(f, 0)
+  assert.equal(passengerAction(f)?.booking, j)
+  f.day.invitation = { id: j.id, retry: 360 }
+  assert.match(orderBlock(f, 'rack'), /handoff/)
+  updateRadio(f.day, 90)
+  assert.equal(onHold(f, j), false)
+  stepDay(f, neutral(), 0)
+  assert.equal(f.day.selected, 0)
+  delete f.day.invitation
+  assert.equal(onHold(f, j), true)
+  assert.ok(!passengerAction(f)?.booking)
+  stepDay(f, neutral(), 0)
+  assert.equal(f.day.selected, -1)
+})
+
+test('the hotel gets only paid shots and keeps the best of them', () => {
+  const { day } = morning(3)
+  const orders = day.shift.orders
+  const image = 'data:image/jpeg;base64,/9j/CA=='
+  orders.prints = [{ id: 'lookout', image, at: 10, score: 90 }]
+  assert.equal(settleSummer(day, {}).postcard, undefined)
+  assert.equal(settleSummer(day, {}).prints, 0)
+  orders.prints.push({ id: 'dam', image, at: 50, score: 94 })
+  orders.receipts.push({ order: 'photos', cents: orderPrice.photos })
+  const s = settleSummer(day, {})
+  assert.deepEqual(s.postcard, { ...orders.prints[1], day: 3 })
+  assert.equal(s.prints, 2)
+})

@@ -312,7 +312,7 @@ export function floorPlan(id: BuildingId, level = 0, envelope?: Envelope, househ
     for (const x of [4.54, 5.77]) for (const y of [-1.67, -0.44, 3.24]) put('crate', x, y)
   } else if (use === 'ready' || use === 'rescue' || use === 'tower' || schoolHangar) {
     schoolRoom(layout, use, a, d)
-  } else if (envelope?.use === 'watch' || envelope?.use === 'hoist' || envelope?.use === 'signal') {
+  } else if (envelope?.use === 'watch' || envelope?.use === 'washroom' || envelope?.use === 'hoist' || envelope?.use === 'signal') {
     outpost(layout, envelope.use, a, d)
   } else if (id === 'cabin') {
     cabin(layout, envelope?.use === 'pilot')

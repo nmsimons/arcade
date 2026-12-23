@@ -1,6 +1,7 @@
 import { greetingSounds } from './voices.ts'
 import { pilotSounds } from './pilotAudio.ts'
 import { idleCollectiveRaised } from './engine.ts'
+import { tankLitres } from './aircraft.ts'
 import { motors } from './motor.ts'
 import { tyreSounds } from './tyreAudio.ts'
 import { pickupEngine } from './v8.ts'
@@ -8,6 +9,7 @@ import type { Flight } from './flight'
 import { creek, bank, dam, ground, randomStream, terrainHeight } from './valley.ts'
 import { brink, channel, mouth, riverLevel, sink } from './canyon.ts'
 import { upstream } from './lake.ts'
+import { landing, type Lift } from './lumber.ts'
 
 // Follow the listener out of the cabin. Rotor pitch and wash still belong
 // to the aircraft, even if the pilot walks all the way to the water.
@@ -110,7 +112,7 @@ export function flightMix(ctx: BaseAudioContext, blades = 4) {
     const samples = grit.getChannelData(i)
     for (let k = 0; k < samples.length; k++) samples[k] = rand() * 2 - 1
   }
-  function air(frequency: number, rate: number, output?: AudioNode) {
+  function air(frequency: number, rate: number, output?: AudioNode, q = .52) {
     const source = ctx.createBufferSource(),
       band = ctx.createBiquadFilter(),
       gain = channel(output)
@@ -118,7 +120,7 @@ export function flightMix(ctx: BaseAudioContext, blades = 4) {
     source.loop = true
     source.playbackRate.value = rate
     band.type = 'bandpass'
-    band.Q.value = 0.52
+    band.Q.value = q
     band.frequency.value = frequency
     source.connect(band).connect(gain)
     source.start()
@@ -248,11 +250,81 @@ export function flightMix(ctx: BaseAudioContext, blades = 4) {
   let callingPepper = false
   const pilot = pilotSounds(ctx, master)
   const greet = greetingSounds(ctx, master)
-  const pump = ctx.createOscillator(), motorLevel = channel()
-  pump.type = 'triangle'
-  pump.connect(motorLevel)
-  pump.start()
+  // The motor is across the apron at the reel. Most of what reaches
+  // the pilot is the soft rush at the nozzle, inside the tank.
+  function pumpMix() {
+    const wall = ctx.createBiquadFilter()
+    wall.type = 'lowpass'
+    wall.frequency.value = 1710
+    wall.Q.value = -4
+    wall.connect(master)
+    const motor = air(83, .47, wall, 2.1)
+    const hose = air(430, .79, wall, .83)
+    const tank = air(260, 1.18, wall, 1.65)
+    const bubbles = air(550, .92, wall, 5)
+    return (f: Flight, t: number, on: boolean) => {
+      const seconds = f.hose.flowTime
+      const pressure = Math.min(1, seconds * seconds)
+      const fill = f.engine.fuel / tankLitres
+      const ripple = Math.sin(seconds * 8.4) + .65 * Math.sin(seconds * 14.7 + 1.2) + .4 * Math.sin(seconds * 24.2)
+      const surge = Math.max(0, Math.sin(seconds * 27 + ripple) + Math.sin(seconds * 18.7) * .65 + .5 * ripple)
+      motor.frequency.setTargetAtTime(on ? 69 + 26 * pressure : 52, t, .097)
+      motor.level.setTargetAtTime(on ? .138 : 0, t, on ? .087 : .052)
+      hose.frequency.setTargetAtTime(310 + 195 * pressure + ripple * 25, t, .043)
+      hose.level.setTargetAtTime(on ? (.013 + .072 * pressure) * (1 + .042 * ripple) : 0, t, on ? .061 : .026)
+      // As the space above the fuel shrinks, its resonance rises. The
+      // liquid settles a little after the valve has snapped shut.
+      tank.frequency.setTargetAtTime(171 + fill * 177 + 25 * surge, t, .043)
+      tank.level.setTargetAtTime(on ? pressure * (.062 + .016 * surge) : 0, t, on ? .033 : .096)
+      bubbles.frequency.setTargetAtTime(417 + 163 * fill + 159 * surge, t, .019)
+      bubbles.level.setTargetAtTime(on ? pressure * .059 * surge ** 2 : 0, t, .022)
+    }
+  }
+  let pump: ReturnType<typeof pumpMix> | undefined
   let pumping = false
+  let ratchet = -1
+  let crane: { drive: OscillatorNode; gain: AudioParam; wheels: ReturnType<typeof air> } | undefined
+  let lifting: Lift | undefined, aligned = false
+  function craneSounds(f: Flight, active: boolean, t: number) {
+    const m = f.day?.shift?.orders.mill
+    if (!active || !m?.operating) {
+      if (crane && lifting) {
+        crane.gain.setTargetAtTime(0, t, .044)
+        crane.wheels.level.setTargetAtTime(0, t, .042)
+      }
+      lifting = undefined
+      aligned = false
+      return
+    }
+    if (!crane) {
+      const drive = ctx.createOscillator(), level = channel()
+      drive.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(6), new Float32Array([0, .86, .2, .05, .018, .05])))
+      drive.connect(level)
+      drive.start()
+      crane = { drive, gain: level.gain, wheels: air(520, .42) }
+    }
+    const stage = m.stage
+    const winding = stage === 'hoist' || stage === 'hook' || stage === 'lower' || (stage === 'raise' && m.z < 2.74)
+    const speed = winding ? .85 : Math.min(1, Math.hypot(m.vx, m.vy) / 4.45)
+    const ready = (stage === 'loaded' || stage === 'empty') && landing(m).ready
+    crane.drive.frequency.setTargetAtTime(68 + speed * (winding ? 110 : 75), t, .094)
+    crane.gain.setTargetAtTime(.034 * speed, t, .056)
+    crane.wheels.frequency.setTargetAtTime((winding ? 910 : 360) + speed * 440, t, .074)
+    crane.wheels.level.setTargetAtTime(.083 * speed, t, .052)
+    if (lifting && f === previous) {
+      if (ready && !aligned) tap(t, 2110, .095, .082)
+      if (stage !== lifting && stage === 'strap') {
+        knock(t, .19, 115)
+        knock(t + .069, .095, 148)
+        tap(t, 610, .2, .22)
+      } else if (stage !== lifting && (stage === 'rig' || stage === 'clear' || stage === 'raise')) {
+        tap(t, 3180, .16, .116)
+        tap(t + .092, 1820, .144, .124)
+      }
+    }
+    aligned = ready
+    lifting = stage
+  }
   let lastNozzle: Flight['hose']['place'] = 'pump'
   let previous: Flight | undefined
   let lastStage: Flight['engine']['stage'] | undefined
@@ -261,6 +333,16 @@ export function flightMix(ctx: BaseAudioContext, blades = 4) {
     live = false
   return function update(f: Flight, active: boolean, t = ctx.currentTime) {
     const p = f.pilot
+    if (lifting || f.day?.shift?.orders.mill?.operating) craneSounds(f, active, t)
+    const service = f.day?.shift?.service
+    const turn = active && service?.stage === 'fitting' && f.kit.delivered ?
+      Math.floor((f.time - service.since!) / .86) : -1
+    if (turn >= 0 && turn !== ratchet && f === previous) {
+      const gain = .084 * Math.max(0, 1 - Math.hypot(p.x - f.x, p.y - f.y) / 17)
+      knock(t, gain, 455)
+      for (let i = 0; i < 4; i++) tap(t + .07 + .034 * i, 2100 + 210 * i, gain, .04)
+    }
+    ratchet = turn
     const warning = active && idleCollectiveRaised(f)
     if (warning !== sounding) {
       hornLevel.gain.setTargetAtTime(warning ? 0.025 : 0, t, 0.012)
@@ -291,17 +373,19 @@ export function flightMix(ctx: BaseAudioContext, blades = 4) {
     }
     called=search?.lastCall
     heard=search?.answer
-    const flowing = f.engine.refuelling
+    const flowing = active && f.engine.refuelling
     if (flowing || pumping) {
-      pump.frequency.setTargetAtTime(flowing ? 131 + Math.sin(t * 23) * 3 : 54, t, 0.085)
-      motorLevel.gain.setTargetAtTime(flowing ? 0.048 : 0, t, 0.044)
+      pump ??= pumpMix()
+      pump(f, t, flowing)
     }
     if (active && live && f === previous) {
+      if (!pumping && flowing) knock(t + .024, .028, 155)
       if (pumping && !flowing) {
-        tap(t, 2140, 0.27, 0.09)
-        knock(t + 0.035, 0.059, 270)
+        tap(t, 1680, .161, .064)
+        knock(t + .012, .052, 265)
+        tap(t + .073, 741, .091, .139)
       }
-      if (lastNozzle !== f.hose.place) tap(t, 1160, 0.19, 0.16)
+      if (lastNozzle !== f.hose.place) tap(t, 1040, .138, .116)
       if (f.engine.stage !== lastStage) {
         if (f.engine.stage === 'starting') tap(t, 1160, 0.17, 0.18)
         if (f.engine.stage === 'ignition') {
@@ -484,5 +568,19 @@ export function rotorSound(ctx = new AudioContext(), blades = 4) {
     tone.start(t)
     tone.stop(t + 0.43)
   }
-  return { update: flightMix(ctx, blades), signal, radio, resume: () => void ctx.resume(), dispose: () => void ctx.close() }
+  function shutter() {
+    const now = ctx.currentTime
+    for (const [delay, duration, pitch] of [[0, .042, 1370], [.084, .071, 790]]) {
+      const n = Math.floor(duration * ctx.sampleRate)
+      const sample = ctx.createBuffer(1, n, ctx.sampleRate)
+      const data = sample.getChannelData(0)
+      for (let i = 0; i < n; i++)
+        data[i] = (.18 * Math.sin(i * pitch * 2 * Math.PI / ctx.sampleRate) + (Math.random() - .5) * .28) * Math.exp(-6 * i / n)
+      const sound = ctx.createBufferSource()
+      sound.buffer = sample
+      sound.connect(ctx.destination)
+      sound.start(now + delay)
+    }
+  }
+  return { update: flightMix(ctx, blades), signal, radio, shutter, resume: () => void ctx.resume(), dispose: () => void ctx.close() }
 }

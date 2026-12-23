@@ -4,6 +4,8 @@ import { walkAt } from './buildings/walking.ts'
 import { lamps } from './townPaving.ts'
 import { dam, poolEdge } from './lake.ts'
 import { lakeBuildings, lots } from './lakeBuildings.ts'
+import { neighbours } from './district.ts'
+import type { Flight } from './flight.ts'
 import { surfaceWidth, surfaceHeight, surfaceOrigin } from './surface.ts'
 
 import { buildingUse, indoorLight, lighted, lightWindows } from './buildings/windowLights.ts'
@@ -14,6 +16,23 @@ import { buildingUse, indoorLight, lighted, lightWindows } from './buildings/win
 type LightBounds = [number, number, number, number]
 const litRooms = new Map<object, LightBounds>()
 const dark: LightBounds = [0, 0, 0, 0]
+let lamp: { x: number; y: number } | undefined
+
+// The bedside lamp comes on as Kit pages the radio. Leave the rest of
+// the cabin in moonlight long enough to read the time and look around.
+export function bedsideLamp(f: Flight): LightBounds {
+  const alarm = f.day?.shift?.alarm
+  const lot = neighbours.pilot.lot
+  if (!alarm || f.rooms?.showing?.lot !== lot) return dark
+  const time = f.time - alarm.time
+  if (time > 32) return dark
+  if (!lamp) {
+    const stand = walkAt(lot)(0).floor.props.find(p => p.item === 'nightstand')!
+    lamp = worldPoint(lot, stand.x, stand.y)
+  }
+  const pulse = Math.max(0, Math.cos(6.2 * time)) ** 6
+  return [lamp.x, lamp.y, Math.min(1, (32 - time) / 7), time < 6 ? pulse : 0]
+}
 export function roomLight(key?: object): LightBounds {
   if (!key) return dark
   const cached = litRooms.get(key)
@@ -145,6 +164,15 @@ export const moonShade = `
   if(insideWall || all(lessThan(abs(world.xy-litRoom.xy),litRoom.zw))){
     vec3 lamplight=color*vec3(1.02,.83,.61)*(.57+.22*up+.21*lit);
     c=mix(c,lamplight,.84);
+    if(alarmLamp.z>0.){
+      vec3 delta=world-vec3(alarmLamp.xy,.87);
+      float glow=exp(-.54*dot(delta,delta));
+      float sill=abs(fract((delta.x+.38*delta.y)*.79)-.5);
+      float moon=.17*(1.-smoothstep(.29,.34,sill))*(1.-smoothstep(.2,3.,abs(delta.y+3.3)));
+      vec3 dim=color*vec3(.31,.46,.72)*(.82+.18*lit+moon)+vec3(.012,.029,.061);
+      dim+=glow*vec3(1.,.49,.16)*(color*.94+.21+.15*alarmLamp.w);
+      c=mix(c,dim,alarmLamp.z);
+    }
   }
   if(material!=5&&material!=6&&material!=7&&material!=26&&material!=27){
     float mist=smoothstep(38.,360.,rangeToEye);

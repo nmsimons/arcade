@@ -11,6 +11,8 @@ export function bayCentres(b: Building) {
 // for the whole piece, including chair backs, open shelving and pipework.
 const sizes = {
   bed: [1.16, 2.12],
+  campBed: [.84, 1.94],
+  provisions: [.73, .58],
   double: [1.72, 2.12],
   bunk: [1.12, 2.12],
   cot: [1, 2.17],

@@ -7,21 +7,22 @@ import { ease } from './gait.ts'
 // When a person responds, finish on their moving silhouette, even if the
 // next direction (e.g. the rear door) is already available.
 export function missionFocus() {
-  let subject: Goal['subject'], last = 0, world: Flight | undefined
+  let subject: Goal['subject'], slot: Goal['slot'], last = 0, world: Flight | undefined
   return (f: Flight, goal: Goal | undefined) => {
     if (world !== f || f.time < last) subject = undefined
     world = f
     if (goal?.subject && !f.conversation) {
       subject = goal.subject
+      slot = goal.slot
       last = f.time
-      return { subject, opacity: 1 }
+      return { subject, slot, opacity: 1 }
     }
     const id = subject?.profile?.id
     if (subject && id && f.time - last < 0.18 &&
         (f.conversation?.id === id || (f.day?.invitation && f.day.invitation.id === f.day.jobs[f.day.selected]?.id) ||
           f.riders.some(r => r.person === subject) || f.carry?.person === subject ||
           f.day?.jobs.some(j => j.rescue?.id === id && j.rescue.stage !== 'search'))) {
-      return { subject, opacity: 1 - ease((f.time - last) / 0.18) }
+      return { subject, slot, opacity: 1 - ease((f.time - last) / 0.18) }
     }
     subject = undefined
   }
@@ -65,6 +66,7 @@ uniform highp sampler2D silhouette;
 uniform ivec4 bounds;
 uniform int stroke;
 uniform float clock, opacity;
+uniform vec3 tint;
 out vec4 pixel;
 float sampleDepth(ivec2 p) {
   return texelFetch(silhouette,clamp(p,ivec2(0),bounds.zw-1),0).r;
@@ -82,5 +84,5 @@ void main(){
   if(d>=1.) discard;
   gl_FragDepth=d;
   float pulse=.5+.5*cos(clock*3.141593);
-  pixel=vec4(vec3(.24,1.,.9)*(.82+.27*pulse),opacity*(.76+.24*pulse));
+  pixel=vec4(tint*(.82+.27*pulse),opacity*(.76+.24*pulse));
 }`

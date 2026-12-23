@@ -16,6 +16,24 @@ export const watchHouse = {
   } as Lot,
 }
 
+// The washroom sits on the level shoulder east of the tower. Both
+// doors face the path, well outside the rotor disc and the ladder gate.
+export const washroom = {
+  x: -155.5, y: -124, z: watch.base, w: 1.94, d: 1.6, eaves: 2.6, rise: .83,
+}
+export const washHouse: Lot = {
+  id: 'cabin', x: washroom.x, y: washroom.y, z: washroom.z, turn: 0,
+  envelope: {
+    use: 'washroom', width: washroom.w * 2, depth: washroom.d * 2, eaves: washroom.eaves,
+    windows: [-1, 1].map(s => ({ x: s * washroom.w, y: -.13, z: 1.82, turn: -s * Math.PI / 2, w: .98, h: .46 })),
+  },
+}
+
+export const washPaths = [
+  [[-165, -116.2], [-161.4, -117], [-157, -118.6], [washroom.x, -121.3], [washroom.x, -122.4]],
+  [[washroom.x, -121.3], [-153, -121.5], [-152.5, -123.9], [-153, -126.35], [washroom.x, -126.7], [washroom.x, -125.6]],
+]
+
 // The deck extends beyond the braced legs. A climber can get under
 // that lip at the foot, then walk all the way around the watch room.
 export function towerHeight(x:number,y:number,fromZ:number) {

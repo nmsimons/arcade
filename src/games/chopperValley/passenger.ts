@@ -1,7 +1,8 @@
 import { rememberMeeting } from './conversation.ts'
 import { openWalk, outdoorBends } from './commute.ts'
 import { trail } from './errands.ts'
-import type { Booking } from './daybook.ts'
+import { focusJob, offDuty, otherBooking, type Booking } from './daybook.ts'
+import { onHold } from './extraWork.ts'
 import type { Flight } from './flight.ts'
 import { nearbyPerson, type createStaff } from './staff.ts'
 import { atSlider, atStep, cross, passengerCapacity, rearPosition as position, handleMark, rearReach, pickupVehicle, readyForPassenger, rearSeat, releaseSeat, riderFor, slider, takeSeat } from './boarding.ts'
@@ -41,13 +42,19 @@ const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 
 export { handleMark }
 
-// The highlighted customer owns the interaction. Their travel schedule,
-// walking speed and distance from the advertised pad are immaterial.
+// When both parties are close, prefer the focused job. Walking up to
+// the other party is enough when they're the only one in reach.
 function rideOffer(f: Flight) {
   const day = f.day
-  if (!day || f.region || f.pilot.ballast || day.dusk !== null) return
-  const job = day.jobs[day.selected]
-  if (!job || job.offer || job.rescue || job.paid || day.invitation?.id === job.id) return
+  if (!day || f.region || f.pilot.ballast || offDuty(day) || day.invitation) return
+  const main = invitation(f, day.jobs[day.selected])
+  if (main) return main
+  const second = otherBooking(day)
+  if (second !== undefined) return invitation(f, day.jobs[second])
+}
+
+function invitation(f: Flight, job?: Booking) {
+  if (!job || job.offer || job.rescue || job.paid || onHold(f, job)) return
   const task = order(job)
   if (task.kind !== 'passenger') return
   const waiting = task.party.filter(id => !riderFor(f, id))
@@ -80,7 +87,11 @@ export function passengerAction(f: Flight): PassengerAction | undefined {
   if (offer) return offer
   if (f.rooms?.cut) return
   const p = f.pilot
-  const side = rearReach(f, false)
+  // Leave the starboard slider shut while Bo has the service panel
+  // open behind it. The other side and the cockpit remain accessible.
+  const service = f.day?.shift?.service
+  const doorSide = rearReach(f, false)
+  const side = service && service.stage !== 'ready' && doorSide > 0 ? 0 : doorSide
   const guest = atDoor(f, side)
   const outside = guest && (guest.mode === 'coming' || guest.mode === 'waiting')
   // Rescues have their own approach and assistance rules. Preserve the
@@ -456,6 +467,7 @@ export function handlePassenger(f: Flight, cockpit = false) {
   const action = passengerAction(f)
   if (!action) return false
   if (action.booking && f.day) {
+    focusJob(f.day, f.day.jobs.indexOf(action.booking))
     const task = order(action.booking)
     for (const id of task.party) rememberMeeting(f, id)
     f.day.invitation = { id: action.booking.id, retry: f.time }

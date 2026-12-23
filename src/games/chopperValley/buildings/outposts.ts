@@ -3,7 +3,7 @@ import { lettering } from '../lettering.ts'
 import { rollerDoor } from './shutter.ts'
 import type { Mesh } from '../geometry.ts'
 import type { Lot } from './inventory.ts'
-import { watch, watchHouse } from '../lookout.ts'
+import { watch, watchHouse, washroom, washHouse } from '../lookout.ts'
 import { outpostPanes } from './glazing.ts'
 import { at, cream, entry, roof, windowUnit } from './structure.ts'
 
@@ -43,6 +43,31 @@ export function hoistHouse(m: Mesh,l: Lot) {
     for (const side of [-1, 1])
       at(m,0,side*2,0,side < 0 ? Math.PI : 0,()=>entry(m,0,0x435967))
     windows(m,l)
+  })
+}
+
+export function trailWashroom(m: Mesh) {
+  const { x, y, z, w, d, eaves, rise } = washroom
+  const wood = 0x9c603c
+  m.material = 8
+  at(m, x, y, z, 0, () => {
+    m.box(-w, -d, -.06, w * 2, d * 2, eaves + .06, wood)
+    for (const side of [-1, 1]) {
+      at(m, 0, side * d, 0, side < 0 ? Math.PI : 0, () => {
+        entry(m, 0, 0x447172)
+        for (const s of [-1, 1]) {
+          m.box(s * (w - .1) - .06, .003, 0, .12, .018, eaves, cream)
+          for (let i = 0; i < 4; i++) m.box(s * (.81 + i * .25), .01, 0, .033, .028, eaves, 0x81452b)
+        }
+      })
+    }
+    for (const pane of washHouse.envelope!.windows!)
+      at(m, pane.x, pane.y, 0, pane.turn, () => windowUnit(m, 0, pane.z, pane.w, pane.h))
+    roof(m, w * 2, d * 2, eaves, rise, 'gable', wood, 0x386859)
+    m.box(1.15, -1.04, eaves, .16, .16, .97, 0x475657)
+    m.box(1.1, -1.09, eaves + .94, .26, .26, .09, 0x2b423e)
+    m.box(.76, d + .024, 1.33, .87, .09, .51, 0x28554b)
+    at(m, 1.2, d + .125, 1.416, Math.PI, () => lettering(m, 'WC', 0, 0, 0, .067, 0xfff5da))
   })
 }
 

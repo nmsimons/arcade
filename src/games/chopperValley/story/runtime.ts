@@ -64,9 +64,11 @@ export function restoreMemories(saved?: Memories): Memories | undefined {
 // A brief can depend on work done earlier in this rotation. An optional
 // visit means the pilot went back to the client after payment that day.
 export function requestFor(book: Story, day: number, id: string, memories?: Memories, terms?: Mission) {
-  if (terms) return brief(terms)
-  const mission = book.missions[id]
-  const start = day - dayOf(book, day)
+  const mission = terms ?? book.missions[id]
+  // On the summer calendar these are short follow-ups, independent of
+  // the old story rotation. An accident cannot pick up a fortnight-old
+  // trail or imply that yesterday's delivery was made weeks ago.
+  const start = terms ? day - (id === 'ledge' ? 2 : 6) : day - dayOf(book, day)
   const match = mission.briefs?.slice().reverse().find(b => {
     const client = book.missions[b.after]?.client
     const m = memories?.[client]

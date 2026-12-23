@@ -1,0 +1,88 @@
+import { activeCall, balance, offDuty, wakeTime } from './daybook.ts'
+import { atMill, currentPhoto, inCharge, orderClock, serviceDue } from './extraWork.ts'
+import { mechanic, serviceHint } from './maintenance.ts'
+import { millDoor } from './lumber.ts'
+import { roadManifest } from './dispatchHelp.ts'
+import { collection } from './consignments.ts'
+import { neighbours } from './district.ts'
+import type { WorkingFlight } from './workingDay.ts'
+import type { Goal } from './goals.ts'
+import { order } from './jobs.ts'
+
+type Spot = Goal['site']
+type Guide = Spot & Pick<Goal, 'subject' | 'door'> & {
+  pad: string
+  label: string
+  flyover?: boolean
+  vehicle?: boolean
+  height?: number
+  radius?: number
+}
+
+export function shiftMark(f: WorkingFlight, extra = false): Guide | undefined {
+  const { day, kit, truck, pilot } = f
+  const shift = day.shift
+  if (!shift || (!extra && activeCall(day))) return
+  const { orders, recovery } = shift
+  if (serviceDue(day)) {
+    if (kit.place === 'ground' && !kit.delivered) {
+      const receive = collection('relay', 'Freight depot')
+      if (kit.shelf && !f.rooms?.contains(kit.x, kit.y, kit.z))
+        return { ...receive.entrance, pad: 'Freight depot', label: 'Receiving' }
+      return { x: kit.x, y: kit.y, z: kit.z, subject: kit, pad: 'Freight depot', label: 'Parts' }
+    }
+    if (kit.place === 'truck' && pilot.mode !== 'driving' ||
+        kit.place === 'hands' && Math.hypot(pilot.x, pilot.y) > 48)
+      return { x: truck.x - 2.9 * truck.c, y: truck.y - 2.9 * truck.s, z: truck.z, pad: 'Riverside', label: 'SUV' }
+    const bo = mechanic(f)!
+    const busy = shift.service?.stage === 'fitting'
+    return { x: bo.x, y: bo.y, z: bo.z, subject: busy ? undefined : bo, pad: 'Riverside', label: 'Bo' }
+  }
+  if (!extra && day.selected >= 0 && day.finished === null && !day.jobs[day.selected]?.paid) return
+  if (recovery && recovery.stops < roadManifest.length) {
+    const stop = roadManifest[recovery.stops]
+    return { ...stop, label: stop.name, pad: stop.name, radius: 14 }
+  }
+  if (orders.active && (extra || !inCharge(f))) {
+    if (orders.active === 'rack') return { ...millDoor, label: 'Roller door', pad: 'Mill yard', radius: 1.6 }
+    const photo = currentPhoto(orders)!
+    if (!extra && pilot.mode !== 'seated') return { x: f.x, y: f.y, z: f.z, pad: photo.site, label: 'Heli' }
+    return { ...photo, label: photo.name, pad: photo.site, flyover: true, radius: 16 }
+  }
+  if (day.finished != null && !shift.off && !offDuty(day))
+    return { ...neighbours.pilot.lot, label: 'Home', pad: 'Riverside' }
+}
+
+export function shiftHint(f: WorkingFlight, pad: boolean, extra = false) {
+  const { day } = f
+  const shift = day.shift
+  if (!shift || f.time < wakeTime) return
+  const action = pad ? 'X / □' : 'E'
+  const board = pad ? 'D-pad ↑' : 'J'
+  const { orders, recovery } = shift
+  if (f.hose.place === 'connected' && !f.engine.refuelling && balance(day) <= 0)
+    return 'Pump stopped · ' + board + ' for Dispatch help'
+  if (activeCall(day)) return
+  if (serviceDue(day)) return serviceHint(f)
+  if (orders.mill?.operating || orders.camera.open) return ''
+  if (!extra && day.selected >= 0 && day.finished === null && !day.jobs[day.selected]?.paid) return
+  if (recovery && recovery.stops < roadManifest.length) {
+    const stop = roadManifest[recovery.stops]
+    return 'Road duty · Park at ' + stop.name + ' · ' + stop.load
+  }
+  if (orders.active) {
+    if (orders.active === 'rack') return atMill(f) ? action + '  Operate crane' : 'Mill yard · Walk to the striped roller door' +
+      (orders.started && !orders.practice ? ' · ' + orderClock(orders) : '')
+    const target = currentPhoto(orders)!
+    return 'Photo · ' + target.name + ' · ' + target.height + ' m above' +
+      (f.pilot.mode === 'seated' && !f.grounded ? ' · ' + (pad ? 'A / ×' : 'Space') + ' for camera' : '') +
+      (orders.practice ? ' · Practice' : ' · Orders ' + orderClock(orders))
+  }
+  if (shift.off && day.dusk === null) return 'Day off · ' + board + ' for extra work or turn in whenever you like'
+  if (day.finished !== null && day.dusk === null)
+    return 'All clear · ' + board + ' for extra work or turn in at your cabin'
+  if (day.dusk !== null && day.finished === null) {
+    const due = day.jobs.find(j => j.priority === 'duty' && !j.paid && !j.closed)
+    if (due) return 'Night duty · ' + order(due).title + ' · ' + board
+  }
+}

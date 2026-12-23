@@ -4,7 +4,7 @@ import { locate, type Journey, type Point } from './errands.ts'
 import { takeWalk, walkBetween } from './dailyLife.ts'
 import { recoverFooting, support } from './traversal.ts'
 import { recoverPickup } from './pickup.ts'
-import { startDay, stepDay, tomorrow, firstMorning, bedtimeBlocker, type WorkingFlight } from './workingDay.ts'
+import { startDay, stepDay, tomorrow, firstMorning, summerMorning, bedtimeBlocker, wakeForCall, type WorkingFlight } from './workingDay.ts'
 import { cargo, caseStop } from './dispatchBay.ts'
 import { checkIn, escortInside } from './admission.ts'
 import { bays, clinicCover, porch } from './valley.ts'
@@ -19,7 +19,11 @@ import { rehearseVisit } from './story/practice.ts'
 import { takeSeat } from './chairs.ts'
 import { routine } from './residents.ts'
 import { engine, tankLitres } from './engine.ts'
-import { checkBoard, flightRecord, type Booking, type Morning } from './daybook.ts'
+import { activeCall, checkBoard, flightRecord, pending, updateRadio, type Booking, type Morning } from './daybook.ts'
+import { closeBooking, followExtra, inCharge, limited, onHold, practise, retireOrder, startOrder, type Order, type Practice } from './extraWork.ts'
+import { seasonLength, settleSummer, validSeason, type Settlement } from './season.ts'
+import { validShift, validSummerPlan } from './summerSave.ts'
+import { helpAction, type HelpAction } from './dispatchHelp.ts'
 
 export const saveKey = 'chopper-valley:blackwood:day:1'
 type Store = Pick<Storage, 'getItem' | 'setItem'>
@@ -286,7 +290,7 @@ function resumeBooking(job: Booking) {
   if (job.agreed === undefined && legacy !== undefined) job.agreed = legacy
   // Leave copy edits live. Swapping the parcel, patient or route out from
   // under a saved pose, however, can make the shift impossible to finish.
-  if (!job.terms || setupOf(job.terms) !== setupOf(story.missions[job.id])) return job
+  if (job.priority || !job.terms || !story.missions[job.id] || setupOf(job.terms) !== setupOf(story.missions[job.id])) return job
   const resumed = { ...job }
   delete resumed.terms
   return resumed
@@ -305,11 +309,18 @@ function restore(state: ReturnType<typeof snapshot> & { daisy?: Flight['pepper']
     body.engine.fuel < 0 ||
     body.engine.fuel > tankLitres ||
     body.crash ||
-    !body.day.jobs.length ||
+    (!body.day.jobs.length && !body.day.shift?.off) ||
+    !validShift(body.day) ||
     body.day.jobs.some((j) => !order(j))
   )
     throw Error('Invalid shift')
-  body.day = { ...body.day, jobs:body.day.jobs.map(resumeBooking) }
+  body.day = { ...body.day, jobs: body.day.jobs.map(resumeBooking) }
+  // A damaged, short-lived receipt should never cost a pilot the shift.
+  const { slot, updates } = body.day
+  if (slot !== 'A' && slot !== 'B') delete body.day.slot
+  if (!Array.isArray(updates) || updates.length > 2 || updates.some(note =>
+    !note || (note.slot !== 'A' && note.slot !== 'B') || !Number.isFinite(note.until) ||
+    typeof note.message !== 'string' || typeof note.paid !== 'boolean')) delete body.day.updates
   const f = startDay(body.day.morning, false, body.day.jobs)
   const initialKit = f.kit
   // Keep new animation and path fields at their morning defaults
@@ -430,12 +441,34 @@ function restore(state: ReturnType<typeof snapshot> & { daisy?: Flight['pepper']
   return f
 }
 
-type BoardAction = 'open' | number
+export type BoardAction = 'open' | 'report' | 'sunset' | 'release' | 'follow-extra' | number | HelpAction |
+  { order: Order; acceptRisk: boolean } | { practice: Practice } | { decline: number }
 type Tick = { input: Controls; wind: number; repeat?: number } | { board: BoardAction }
 
 function applyBoardAction(f: WorkingFlight, action: BoardAction) {
-  if (action === 'open') checkBoard(f.day, f.time)
-  else return selectJob(f, action)
+  const { day, time } = f
+  if (day.shift?.final) return false
+  if (action === 'open') checkBoard(day, time)
+  else if (typeof action === 'number') {
+    const job = day.jobs[action]
+    if (!job || onHold(f, job) || (job.priority === 'outing' && limited(day) && job.offer)) return false
+    return selectJob(f, action)
+  } else if (!day.shift) return false
+  else if (action === 'report') {
+    checkBoard(day, time)
+    if (day.radioAt !== undefined && !day.jobs.some(j => pending(j) && j.offer !== 'standby'))
+      updateRadio(day, Math.max(time, day.radioAt))
+  } else if (action === 'sunset') {
+    if (day.dusk !== null || bedtimeBlocker(f)) return false
+    day.dusk = time
+  } else if (action === 'release') return retireOrder(day)
+  else if (action === 'follow-extra') return followExtra(f)
+  else if ('practice' in action) return practise(f, action.practice)
+  else if ('order' in action) return startOrder(f, action.order, action.acceptRisk)
+  else if ('decline' in action) {
+    const job = day.jobs[action.decline]
+    return !!job && !activeCall(day) && !inCharge(f) && closeBooking(day, job, time, 'declined')
+  } else return helpAction(f, action)
   return true
 }
 
@@ -472,6 +505,7 @@ function validMorning(m: Morning) {
     Number.isSafeInteger(m.number) &&
     m.number > 0 &&
     Number.isSafeInteger(m.balance) &&
+    (!m.season || validSeason(m.season, m.number)) &&
     m.aircraft &&
     [m.aircraft.x, m.aircraft.y, m.aircraft.z, m.aircraft.yaw, m.aircraft.fuel].every(Number.isFinite) &&
     m.aircraft.fuel >= 0 &&
@@ -508,7 +542,7 @@ function writeSave(store: Store, expected: string | null, data: string): SavePro
   }
 }
 
-function newGameSave(flight = startDay()) {
+function newGameSave(flight = startDay(summerMorning())) {
   return JSON.stringify({ morning: flight.day.morning, state: snapshot(flight) })
 }
 
@@ -520,7 +554,10 @@ export function savedGame() {
     if (!current) return
     const save = JSON.parse(current) as Save
     if (save && validMorning(save.morning)) {
-      return { number: save.morning.number, newGame: () => writeSave(store, current, newGameSave())?.message }
+      return {
+        number: save.morning.number, season: !!save.morning.season, ended: !!save.state?.day?.shift?.final,
+        newGame: () => writeSave(store, current, newGameSave())?.message,
+      }
     }
   } catch {
     /* Storage may be disabled in this browser. */
@@ -611,7 +648,7 @@ function rehearsal(value: string) {
 // A single atomic write contains both the current shift and its morning.
 // Once a crash begins the only resumable state is the original morning,
 // even if the tab closes while the aircraft is still coming to rest.
-export function workingSession(store?: Store) {
+export function workingSession(store?: Store, opening = firstMorning) {
   let current: string | null = null
   let problem: SaveProblem | undefined
   let notice = ''
@@ -627,7 +664,7 @@ export function workingSession(store?: Store) {
   let resumed = false
   function load(data: string) {
     const save = JSON.parse(data) as Save
-    if (!validMorning(save.morning)) throw Error('Invalid morning')
+    if (!validMorning(save.morning) || (save.morning.season && !validSummerPlan(save.morning.season))) throw Error('Invalid morning')
     const survey = save.state?.survey ?? save.survey ?? 1
     if (save.morning.memories) save.morning.memories = restoreMemories(save.morning.memories)
     if (survey < hospitalSetback) moveAircraft(save.morning.aircraft, survey)
@@ -637,6 +674,13 @@ export function workingSession(store?: Store) {
       save.state.day.morning = save.morning
       if (save.state.memories) save.state.memories = restoreMemories(save.state.memories)
       const active = restore(save.state)
+      if (active.day.shift) {
+        delete active.day.shift.fuelLimit
+        if (active.hose.place === 'connected') {
+          active.day.shift.fuelPaused = true
+          active.engine.refuelling = false
+        }
+      }
       save.state.survey = currentSurvey
       const checkpointData = JSON.stringify(save.state)
       const inputs: Tick[] = []
@@ -679,10 +723,10 @@ export function workingSession(store?: Store) {
     return loaded.flight
   }
   try {
-    f = current ? resume(current) : startDay()
+    f = current ? resume(current) : startDay(opening())
   } catch {
     problem = { kind: 'invalid', message: 'Saved day unreadable. Autosave is off.' }
-    f = startDay()
+    f = startDay(opening())
   }
   let attemptedAt = f.time
   function write(data: string, expected = current) {
@@ -734,6 +778,15 @@ export function workingSession(store?: Store) {
     if (problem?.kind !== 'invalid') write(data)
   }
   if (!base && !problem) save()
+  function commit(next: WorkingFlight) {
+    if (problem?.kind === 'invalid' || problem?.kind === 'conflict' || !write(newGameSave(next))) return f
+    f = next
+    recent.length = 0
+    base = ''
+    attemptedAt = f.time
+    notice = ''
+    return f
+  }
   function wake(morning: Morning, dream: boolean) {
     f = startDay(morning, dream)
     recent.length = 0
@@ -797,7 +850,7 @@ export function workingSession(store?: Store) {
       return true
     },
     tick(input: Controls, wind: number) {
-      if (problem?.kind === 'conflict') return
+      if (problem?.kind === 'conflict' || f.day.shift?.final) return
       const dusk = f.day.dusk
       const radio = f.day.transmission
       const fines = f.day.record.total
@@ -807,6 +860,9 @@ export function workingSession(store?: Store) {
       const pump = f.engine.refuelling
       const crash = f.crash
       const mode = f.pilot.mode
+      const part = f.day.shift?.service?.stage
+      const stack = f.day.shift?.orders.mill?.placed
+      const exposures = f.day.shift?.orders.prints.length
       stepDay(f, input, wind)
       if (f.crash) {
         if (!crash) save()
@@ -816,6 +872,9 @@ export function workingSession(store?: Store) {
       if (
         input.toggleLight ||
         input.releaseCargo ||
+        part !== f.day.shift?.service?.stage ||
+        stack !== f.day.shift?.orders.mill?.placed ||
+        exposures !== f.day.shift?.orders.prints.length ||
         radio !== f.day.transmission ||
         memories !== f.memories ||
         f.day.earnings !== earnings ||
@@ -828,17 +887,36 @@ export function workingSession(store?: Store) {
       )
         save()
     },
-    sleep(recover = false) {
-      if (problem?.kind === 'conflict' || bedtimeBlocker(f)) return f
-      return wake(tomorrow(f, recover), false)
+    sleep(recover = false, options: Settlement = {}) {
+      if (problem?.kind === 'conflict' || bedtimeBlocker(f) || f.day.shift?.final) return f
+      if (!f.day.shift) return wake(tomorrow(f, recover), false)
+      const choice = { ...options, recover }
+      if (f.day.jobs.some(j => j.overnight && j.offer === 'standby')) {
+        const night = restore(JSON.parse(JSON.stringify(snapshot(f))))
+        if (wakeForCall(night, choice)) return commit(night)
+      }
+      if (f.day.morning.number === seasonLength) {
+        const result = settleSummer(f.day, choice)
+        if (result.owing && !choice.confirmLoss) return f
+        const closing = restore(JSON.parse(JSON.stringify(snapshot(f))))
+        closing.day.shift!.final = result
+        closing.day.shift!.draft = choice
+        return commit(closing)
+      }
+      return commit(startDay(tomorrow(f, recover, choice)))
+    },
+    keepFlying() {
+      const result = f.day.shift?.final
+      if (!result?.owned || result.owing || f.day.morning.number !== seasonLength) return f
+      return commit(startDay(tomorrow(f, f.day.shift?.draft?.recover)))
     },
     restart() {
-      if (problem?.kind === 'conflict') return f
+      if (problem?.kind === 'conflict' || f.day.shift?.final) return f
       return wake(f.day.morning, !!f.crash)
     },
     newGame() {
       if (problem?.kind === 'conflict') return problem.message
-      const fresh = startDay()
+      const fresh = startDay(opening())
       const prior = problem
       if (!write(newGameSave(fresh))) {
         const message = problem?.message
@@ -852,4 +930,10 @@ export function workingSession(store?: Store) {
       notice = ''
     },
   }
+}
+
+// Story rehearsals keep the original calendar. A real pilot starts a
+// summer. Loading an existing unversioned day preserves its contract.
+export function summerSession(store?: Store) {
+  return workingSession(store, summerMorning)
 }

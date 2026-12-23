@@ -5,6 +5,8 @@ import { KeyboardDialog } from '../hardVacuum/KeyboardDialog'
 import { MainMenu } from './MainMenu'
 import { departureChart } from './riversideChart'
 import { valleyName } from './blackwood'
+import { DialogPad } from './DialogPad'
+import { cycleFocus } from './menuNavigation'
 import { boundary, pads } from './valley'
 import { mapCenter, mapRadius } from './relief'
 import { chart } from './wattle/chart'
@@ -138,6 +140,14 @@ function Dispatch({ valley, start, back }: { valley: Valley; start: number; back
             {training ? index || qualified(book) ? 'Start practice' : returning ? 'Continue training' : 'Start training' : 'Start flight'}
             <ArrowRight size={18} />
           </Link>
+          <DialogPad bumpers={['Site', (step, root) => {
+            select(index + step)
+            cycleFocus(root, '.valley-fly')
+          }]} horizontal={(step, current) => {
+            if (!current.matches('.valley-fly')) return false
+            select(index + step)
+            return true
+          }} />
         </aside>
         <section aria-label={valley.name + ' starting sites'} style={{ aspectRatio: radius / depth }} data-valley={valley.id}>
           <canvas ref={ref} width={1440} height={Math.round(1440 * depth / radius)} aria-hidden="true" />

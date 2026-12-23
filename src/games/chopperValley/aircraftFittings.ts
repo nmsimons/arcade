@@ -2,8 +2,26 @@ import type { Mesh } from './geometry.ts'
 import type { Point } from './flight.ts'
 import { shell } from './forms.ts'
 import { trainer } from './aircraft.ts'
+import { ease } from './gait.ts'
 
 const steel = 0x57646c, aluminium = 0xaab0ac
+
+// The short flap folds out from beneath the rear slide rail. Bo's right
+// hand is free to reach the two bolts beneath it.
+export function servicePanel(m: Mesh, age: number) {
+  const turn = 1.32 * ease(age / .62) * ease((4.6 - age) / .55)
+  m.material = 5
+  m.box(-1.982, .73, -.486, .376, .263, .438, 0x273942)
+  m.box(-1.937, .988, -.447, .276, .021, .29, steel)
+  for (const x of [-1.895, -1.709])
+    m.tube([x, 1.002, -.336], [x, 1.047, -.336], .032, aluminium, 6)
+  const prev = m.transform
+  const c = Math.cos(turn), s = Math.sin(turn)
+  m.transform = ([x, y, z]) => prev([x, 1.026 + y * c - z * s, -.05 + z * c + y * s])
+  m.box(-1.982, 0, -.435, .376, .024, .44, 0xff6d22)
+  m.box(-1.911, .023, -.39, .237, .026, .039, steel)
+  m.transform = prev
+}
 
 // Sweep and taper the end plates. The nav lights sit on the upper edge.
 export function stabiliser(m: Mesh, orange: number) {

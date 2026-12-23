@@ -6,6 +6,8 @@ import { atGenerator, inDropZone, slingTrim } from './tether.ts'
 import { canLower } from './abseil.ts'
 import { readyToTravel } from './boarding.ts'
 import { jobSites, passengerNames, waypoint } from './jobs.ts'
+import { pinColors, type Objectives } from './trackedJobs.ts'
+import { compassJobs, jobPointers } from './jobPointers.ts'
 import { deliverySurface } from './consignments.ts'
 import type { WorkingFlight } from './workingDay.ts'
 import { atHolds, tower } from './gym.ts'
@@ -18,7 +20,8 @@ import { passengerSideBusy } from './dogRide.ts'
 import { nearTruck } from './pickup.ts'
 import { chassis, oneMph } from './driving.ts'
 import { atCargoDoors, bagAction, payload, parcels } from './supplies.ts'
-import { nearLine } from './traversal.ts'
+import { handToBo } from './maintenance.ts'
+import { nearLine, walkingAhead } from './traversal.ts'
 import { pepperDoor, nearDoor } from './pilot.ts'
 import { basis, bounceRate, clamp, hardLandingRate, hoverLever, softLandingLimits } from './flight'
 import { criticalLitres, idleCollectiveRaised, reserveLitres, tankLitres } from './engine'
@@ -29,7 +32,21 @@ import type { Site } from './region.ts'
 import { pads, townGreen } from './valley'
 import { onGreen } from './flyingRules'
 import { riversideChart } from './riversideChart'
-import { mapCenter, overviewRadius } from './relief'
+import { drawHeldChart } from './heldChart.ts'
+import { wakeTime } from './daybook.ts'
+
+export function firstStepHint(f: WorkingFlight, controller: boolean) {
+  const p = f.pilot, steps = f.day.firstSteps
+  if (!steps || f.time < wakeTime || f.day.dusk !== null || f.crash || f.conversation || f.carry ||
+      p.mode !== 'walking' || p.travel.mode !== 'ground' || p.injury || p.bed || p.feedback ||
+      f.kit.transfer || f.hose.transfer || f.hose.place === 'hands' || f.pepper?.pet) return
+  if (steps.walked < 1.8) return { action: 'Move', keys: controller ? 'Left stick' : 'WASD or arrows' }
+  const teachRun = !steps.ran && steps.outdoors > 1 && steps.outdoors < 13
+  if (f.rooms?.cut || (!teachRun && steps.jumped)) return
+  const ahead = walkingAhead(f)
+  if (ahead === 'low' && !steps.jumped) return { action: 'Jump', keys: controller ? jumpButton.label : 'Space' }
+  if (ahead === 'open' && teachRun) return { action: 'Run', keys: controller ? 'Full left stick' : 'Hold Shift' }
+}
 
 function hoseHint(f: Flight, key: string) {
   const h = f.hose
@@ -146,7 +163,7 @@ function verticalInstrument(
   c.restore()
 }
 
-function dangerMessage(f: Flight, door: string) {
+export function dangerMessage(f: Flight, door: string) {
   const p = f.pilot
   if (f.crash || p.mode === 'seated') return ''
   if (f.unattended) {
@@ -176,9 +193,13 @@ export function instruments(
   pixelNotice = false,
   lesson?: SchoolMark,
   via?: Site,
+  chartSpace?: { top: number; tip?: DOMRect; panel?: DOMRect },
+  bearing?: Site,
+  routes?: Objectives,
+  follow = true,
 ): HudMessage | undefined {
   const sites = region?.pads ?? (f.day ? jobSites() : pads)
-  const goalColor = lesson || f.day ? '#79f9db' : '#ffbb51'
+  const goalColor = follow && f.day?.slot ? pinColors[f.day.slot] : lesson || f.day ? '#79f9db' : '#ffbb51'
   const { w, h, project } = v
   const door = controller ? 'Y / △' : 'E'
   const danger = dangerMessage(f, door)
@@ -198,6 +219,8 @@ export function instruments(
   }
   if (f.crash && f.pilot.mode === 'seated') return
   if (f.conversation && !overview && !danger) return
+  if (routes && !overview && !danger && !v.firstPerson && f.hose.place === 'pump')
+    jobPointers(c, f, v, routes, chartSpace?.top ?? 130, chartSpace?.panel)
   if (f.pilot.mode !== 'seated' && !overview) {
     const player = f.pilot
     const action = controller ? actionButton.label : 'E'
@@ -265,6 +288,7 @@ export function instruments(
     const message =
       danger ||
       (v.firstPerson && 'Release LT / L2 to return') ||
+      (handToBo(f) && action + '  Give Bo the ' + f.day!.shift!.service!.part) ||
       (rider?.booking && action + '  ' + rider.label + ' · ' + passengerNames(rider.booking, true)) ||
       hoseHint(f, action) ||
       (f.day && hint) ||
@@ -367,8 +391,8 @@ export function instruments(
         (w / 2 - span - 13) / Math.abs(dx),
         (dy > 0 ? h - (moving ? 84 : 60) - foot.y : foot.y - (point ? 112 : 68)) / Math.abs(dy),
       )
-      const direction = line || (f.day ? f.day.selected >= 0 && point?.label && !('vehicle' in point && point.vehicle) : point)
-      if (direction && scale > 0 && scale < 1 && !near && !f.rooms?.cut && motion !== 'rappel' && !player.travel.parachute) {
+      const direction = line || (f.day ? (f.day.selected >= 0 || f.day.shift) && point?.label && !('vehicle' in point && point.vehicle) : point)
+      if (!routes && direction && scale > 0 && scale < 1 && !near && !f.rooms?.cut && motion !== 'rappel' && !player.travel.parachute) {
         const x = foot.x + dx * scale, y = foot.y + dy * scale
         c.translate(x, f.training ? Math.max(y, belowCoach(w, h, x)) : y)
         c.fillStyle = '#0c201fee'
@@ -561,26 +585,30 @@ export function instruments(
   }
   c.restore()
   // The compass guides the next leg. The open chart shows the whole route.
-  const target = lesson?.site ?? (!overview && via ? via : sites[destination])
+  const target = lesson?.site ?? (!overview && via ? via : bearing ?? sites[destination])
   const landed = f.grounded && f.touchdown > 0
   const portrait = w < 540
   const bottom = h - 90 * size
-  const mapTop = portrait ? 64 : h < 520 ? 48 : 70
+  // In portrait a high hover puts the rotor close to the top of the
+  // screen. Use the clear ground below it for the chart.
+  const below = portrait && !onGround && h >= 570 && centre.y < h * .37
+  const mapTop = Math.max((chartSpace?.top ?? 0) + 8, below ? centre.y + 54 : portrait ? 64 : h < 520 ? 48 : 70)
+  // Keep a small landscape chart clear of the pilot as the window narrows.
+  const chartWidth = portrait ? w - 24 : Math.min(540, w / 2 - 48, Math.max(270, w * .4))
+  const chartLeft = portrait ? (w - chartWidth) / 2 : Math.round(w / 75)
+  const tip = chartSpace?.tip
   const notice = danger || hint || pixelNotice
-  const mapBottom = portrait
-    ? Math.min(h * 0.38, bottom - 65, project(observer.x, observer.y, observer.z + 1.45).y - 34)
-    : bottom - (overview && notice ? 60 : 8)
-  const radius = overview
-    ? Math.max(36, Math.min(205, (mapBottom - mapTop) * 0.5, w * (portrait ? 0.39 : 0.21)))
-    : 65
+  const mapBottom = below ? Math.min(bottom - (routes ? 192 : 90), mapTop + chartWidth * .705) : portrait
+    ? Math.min(h * 0.4, bottom - 65, project(observer.x, observer.y, observer.z + 1.45).y - 34)
+    : tip && tip.width && tip.left < chartLeft + chartWidth + 3 ? Math.min(bottom, tip.top - 6) : bottom
   const compact = w < 985 || h < 510
   if (!f.grounded && !f.stopped && !onGround) {
     let top = portrait ? 92 : h < 530 ? 52 : 64
-    if (overview && portrait) top = Math.max(top, mapBottom + 8)
-    else if (overview && compact) top = h < 520 ? 101 : 138
+    if (overview && portrait && !below) top = Math.max(top, mapBottom + 8)
+    else if (overview && compact && !below) top = h < 520 ? 101 : 138
     verticalInstrument(c, v, centre, top, climb, rate, rateColor, f.aircraft.rotor, onApproach)
   }
-  if ((!lesson || overview) && target && !notice && !f.stopped && (!landed || overview || !compact)) {
+  if ((!routes || !follow) && (!lesson || overview) && target && !notice && !f.stopped && (!landed || overview || !compact)) {
     const dx = target.x - observer.x,
       dy = target.y - observer.y,
       dist = Math.hypot(dx, dy)
@@ -610,15 +638,17 @@ export function instruments(
       }
     }
   }
-  if (overview || (w >= 870 && h >= 490)) {
-    const cx = overview ? (region ? 0 : mapCenter) : observer.x,
-      cy = overview ? 0 : observer.y
-    const zoom =
-      radius /
-      (overview ? (region ? region.boundary * 1.45 : overviewRadius) : 116 + speed * 5 + Math.max(0, gap) * 0.72)
-    const squish = overview ? 1 : v.sin
+  if (overview) {
+    drawHeldChart(c, f, {
+      x: chartLeft, y: mapTop, w: chartWidth, h: Math.max(100, mapBottom - mapTop),
+      sites, target: routes && follow ? undefined : target, region, via, gate: lesson?.gate, routes,
+    })
+  } else if (w >= 870 && h >= 490) {
+    const cx = observer.x, cy = observer.y, radius = 65
+    const zoom = radius / (116 + speed * 5 + Math.max(0, gap) * 0.72)
+    const squish = v.sin
     c.save()
-    c.translate(overview && portrait ? w / 2 : radius + 17, overview ? (mapTop + mapBottom) / 2 : h - 85)
+    c.translate(radius + 17, h - 85)
     c.beginPath()
     c.arc(0, 0, radius, 0, Math.PI * 2)
     c.strokeStyle = '#fceabd90'
@@ -663,46 +693,38 @@ export function instruments(
         (there && Math.hypot(p.x - there.x, p.y - there.y) < 14)
       )
         continue
-      if (overview || zoom < 0.28 || pad.surface === 'grass' || pad.surface === 'gravel') {
+      if (zoom < 0.28 || pad.surface === 'grass' || pad.surface === 'gravel') {
         c.beginPath()
         c.arc(p.x, p.y, 2.25, 0, Math.PI * 2)
         c.fillStyle = white
         c.fill()
       } else text('H', p.x, p.y + 4, 11)
     }
-    if (there) {
+    if (routes) compassJobs(c, routes, place, radius)
+    if (there && (!routes || !follow)) {
       const dx = there.x - here.x,
         dy = there.y - here.y
       const distance = Math.hypot(dx, dy)
-      // At valley scale the central pads are a few pixels apart. Keep the
-      // bearing true but separate the selected badge from the aircraft.
-      const length = clamp(distance, 22, overview ? 2 * radius : radius - 12)
+      // Keep the bearing true but separate the selected badge from the aircraft.
+      const length = clamp(distance, 22, radius - 12)
       const x = here.x + (dx * length) / (distance || 1),
         y = here.y + (dy * length) / (distance || 1)
       if (distance > 1) {
         c.beginPath()
         c.moveTo(here.x, here.y)
-        const turn = overview && via ? place(via.x, via.y) : undefined
-        if (turn) c.lineTo(turn.x, turn.y)
         c.lineTo(x, y)
         c.setLineDash([3, 4])
         c.lineWidth = 1.25
         c.strokeStyle = goalColor
         c.stroke()
         c.setLineDash([])
-        if (turn) {
-          c.fillStyle = goalColor
-          c.beginPath()
-          c.arc(turn.x, turn.y, 3, 0, 2 * Math.PI)
-          c.fill()
-        }
         c.beginPath()
         c.arc(x, y, 9, 0, 2 * Math.PI)
         c.fillStyle = '#102321'
         c.fill()
         c.stroke()
         if (lesson?.gate) text(String(lesson.gate), x, y + 4, 11, goalColor)
-        else if (target === via || target?.surface === 'grass' || target?.surface === 'gravel' || lesson && !sites.includes(lesson.site)) {
+        else if (target === via || target === bearing || target?.surface === 'grass' || target?.surface === 'gravel' || lesson && !sites.includes(lesson.site)) {
           c.beginPath()
           c.arc(x, y, 3, 0, Math.PI * 2)
           c.fillStyle = goalColor
@@ -710,20 +732,11 @@ export function instruments(
         } else text('H', x, y + 4, 11, goalColor)
       }
     }
-    if (f.training && (overview || zoom > 0.37)) {
+    if (f.training && zoom > 0.37) {
       const yard = place(tower.x, tower.y)
-      const dx = yard.x - here.x,
-        dy = yard.y - here.y
-      const length = Math.hypot(dx, dy)
-      if (Math.hypot(yard.x, yard.y) < radius - 12 && (overview || length > 6)) {
-        const x = yard.x + (overview ? 38 : 0),
-          y = yard.y + (overview ? 23 : dy > 0 ? 8 : -8)
-        if (overview) {
-          c.beginPath()
-          c.moveTo(yard.x, yard.y)
-          c.lineTo(x, y)
-          stroke(mint, 1.3)
-        }
+      const dx = yard.x - here.x, dy = yard.y - here.y
+      if (Math.hypot(yard.x, yard.y) < radius - 12 && Math.hypot(dx, dy) > 6) {
+        const x = yard.x, y = yard.y + (dy > 0 ? 8 : -8)
         c.fillStyle = '#102321'
         c.fillRect(x - 15, y - 7, 30, 14)
         text('GYM', x, y + 3.5, 10, mint)

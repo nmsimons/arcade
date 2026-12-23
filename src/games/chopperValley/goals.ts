@@ -20,12 +20,17 @@ export type Goal = {
   drop?: { parcel: Parcel | 'generator'; yaw: number }
   door?: Lot
   flyover?: boolean
+  slot?: 'A' | 'B'
 }
 
-const ink = 0x093f4a, teal = 0x00b8b0, mint = 0x51ffe0, white = 0xeffff0
+// Emissive world colours stay a little stronger than the HUD ink.
+const cool = { ink: 0x093f4a, edge: 0x00b8b0, glow: 0x51ffe0, paint: 0x22edcb }
+const warm = { ink: 0x572607, edge: 0xe77320, glow: 0xffb46b, paint: 0xff973f }
+const white = 0xeffff0
 const paint = 30, luminous = 31
 
-function ring({ site, radius: r, floor = 0, terrain }: Goal) {
+function ring({ site, radius: r, floor = 0, terrain }: Goal, palette: typeof cool) {
+  const { ink, edge: shade, glow } = palette
   const m = new Mesh()
   // Just above the apron lettering. At unsurfaced mountain fixes, drape
   // the stencil over the same survey that supports the skids.
@@ -65,7 +70,7 @@ function ring({ site, radius: r, floor = 0, terrain }: Goal) {
       const axis = i * span
       stroke(axis, -1, 0.13, 0, 0.49, ink, 0.94)
       stroke(axis, -0.86, 0, 0.134, 0.35, white, 0.97)
-      stroke(axis, -0.86, -0.225, 0.134, 0.30, 0x22edcb, 0.98)
+      stroke(axis, -0.86, -0.225, 0.134, 0.30, palette.paint, 0.98)
     }
   } else {
     // A continuous rim stays legible edge-on. The lip is on the scoring
@@ -89,14 +94,14 @@ function ring({ site, radius: r, floor = 0, terrain }: Goal) {
         b = c
       }
     }
-    strip(0, 0, mint, 0, 0.48, -2.2, -0.42)
-    strip(0, 0, teal, 0.64, 0.99, -0.42, -0.16)
+    strip(0, 0, glow, 0, 0.48, -2.2, -0.42)
+    strip(0, 0, shade, 0.64, 0.99, -0.42, -0.16)
     strip(0, -0.08, white, 0.96, 0.96, -0.16, 0)
-    strip(-1.7, -1, mint, 0, 0.32)
+    strip(-1.7, -1, glow, 0, 0.32)
     strip(-1, -0.86, ink, 0.86)
-    strip(-0.86, -0.28, mint, 0.94)
+    strip(-0.86, -0.28, glow, 0.94)
     strip(-0.28, -0.08, white, 0.98)
-    strip(0, 0.68, mint, 0.32, 0)
+    strip(0, 0.68, glow, 0.32, 0)
   }
   return new Float32Array(m.data)
 }
@@ -116,29 +121,29 @@ function footprint(parcel: NonNullable<Goal['drop']>['parcel']) {
 
 // A hollow, constant-width stroke. All four corners share a mitre so
 // they stay the same brightness as the sides throughout the pulse.
-function frame(at: (u: number, v: number) => Point, x: number, y: number, line: number) {
+function frame(at: (u: number, v: number) => Point, x: number, y: number, line: number, glow: number) {
   const m = new Mesh()
   const dx = x + line, dy = y + line
   m.material = luminous + 0.97
   for (const s of [-1, 1]) {
-    m.quad(at(-x, s*y), at(x, s*y), at(dx, s*dy), at(-dx, s*dy), mint)
-    m.quad(at(s*x, -y), at(s*x, y), at(s*dx, dy), at(s*dx, -dy), mint)
+    m.quad(at(-x, s*y), at(x, s*y), at(dx, s*dy), at(-dx, s*dy), glow)
+    m.quad(at(s*x, -y), at(s*x, y), at(s*dx, dy), at(s*dx, -dy), glow)
   }
   return new Float32Array(m.data)
 }
 
-function dropFrame(site: Goal['site'], height: number, { parcel, yaw }: NonNullable<Goal['drop']>) {
+function dropFrame(site: Goal['site'], height: number, { parcel, yaw }: NonNullable<Goal['drop']>, glow: number) {
   const [x, y] = footprint(parcel)
   const c = Math.cos(yaw), s = Math.sin(yaw)
   const at = (u: number, v: number): Point =>
     [site.x + c*u - s*v, site.y + s*u + c*v, site.z + height + (height ? 0.009 : 0.044)]
   const gap = parcel === 'generator' ? 0.32 : 0.062
-  return frame(at, x + gap, y + gap, gap * 0.59)
+  return frame(at, x + gap, y + gap, gap * 0.59, glow)
 }
 
 // Use the pedestrian opening, even on a rotated facade with a roller
 // shutter. The light stays on the jamb when the door swings open.
-function entranceFrame(lot: Lot) {
+function entranceFrame(lot: Lot, glow: number) {
   const { floor } = walkAt(lot)(0)
   const portal = floor.doors.find(d => d.outside && d.y > 0 && d.x === floor.entry.x)
   if (!portal) return
@@ -149,26 +154,26 @@ function entranceFrame(lot: Lot) {
     const { x, y } = worldPoint(lot, portal.x + u, face)
     return [x, y, lot.z + height * 0.5 + 0.06 + v]
   }
-  return frame(at, portal.width / 2 - 0.025, height / 2 - 0.055, 0.055)
+  return frame(at, portal.width / 2 - 0.025, height / 2 - 0.055, 0.055, glow)
 }
 
 // A flyover has no landing surface. Four short gates at the required
 // height leave a clear view of the landmark and the approach.
-function gates({ site, radius, floor = 0 }: Goal) {
+function gates({ site, radius, floor = 0 }: Goal, glow: number) {
   const m = new Mesh()
   const z = site.z + floor, w = Math.min(2.4, radius * 0.085)
   m.material = luminous + 0.96
   for (let i = 0; i < 4; i++) {
     const c = Math.cos(i * Math.PI / 2), s = Math.sin(i * Math.PI / 2)
     m.transform = ([x,y,h]) => [site.x + c*x - s*y, site.y + s*x + c*y, z + h]
-    m.box(radius - w, -radius * 0.21, -w, w, radius * 0.42, w, mint)
+    m.box(radius - w, -radius * 0.21, -w, w, radius * 0.42, w, glow)
   }
   return new Float32Array(m.data)
 }
 
 // Only a route point gets a chevron. Keep its tip over the destination
 // as the view turns and limit its size at first-person distances.
-function pointer({ x, y, z }: Goal['site'], v: View, time: number) {
+function pointer({ x, y, z }: Goal['site'], v: View, time: number, { glow, ink }: typeof cool) {
   const m = new Mesh()
   const size = Math.min(1, (v.h * 0.09) / (v.zoom * localScale(v, x, y, z)))
   const base = z + 0.24 + size * 0.06 * Math.cos(time * Math.PI)
@@ -177,7 +182,7 @@ function pointer({ x, y, z }: Goal['site'], v: View, time: number) {
       [x + s * u * size * v.c, y - s * u * size * v.s, base + size * h]
     m.material = luminous + 0.98
     m.quad(at(0, 0), at(0.37, 0.29), at(0.37, 0.55), at(0, 0.27), ink)
-    m.quad(at(0, 0.06), at(0.32, 0.32), at(0.32, 0.45), at(0, 0.2), mint)
+    m.quad(at(0, 0.06), at(0.32, 0.32), at(0.32, 0.45), at(0, 0.2), glow)
   }
   return new Float32Array(m.data)
 }
@@ -191,11 +196,13 @@ export function goalPainter() {
     const { site, radius, floor, terrain, door, drop, flyover } = goal
     const { x, y, z } = site
     if (!inFrame(v, x, y, z + (floor ?? 0), door ? 22 : radius * 1.2 + (drop ? 2 : 1))) return
-    if (!radius && !door && !drop) return pointer({ x, y, z: z + (floor ?? 0) }, v, time)
-    if (!last || radius !== last.radius || floor !== last.floor || terrain !== last.terrain ||
+    const palette = goal.slot === 'B' ? warm : cool
+    if (!radius && !door && !drop) return pointer({ x, y, z: z + (floor ?? 0) }, v, time, palette)
+    if (!last || goal.slot !== last.slot || radius !== last.radius || floor !== last.floor || terrain !== last.terrain ||
         door !== last.door || flyover !== last.flyover || drop?.parcel !== last.drop?.parcel || drop?.yaw !== last.drop?.yaw ||
         x !== last.site.x || y !== last.site.y || z !== last.site.z) {
-      vertices = door ? entranceFrame(door) : drop ? dropFrame(site, floor ?? 0, drop) : flyover ? gates(goal) : ring(goal)
+      vertices = door ? entranceFrame(door, palette.glow) : drop ? dropFrame(site, floor ?? 0, drop, palette.glow) :
+        flyover ? gates(goal, palette.glow) : ring(goal, palette)
       last = { ...goal, site: { x, y, z } }
     }
     return vertices

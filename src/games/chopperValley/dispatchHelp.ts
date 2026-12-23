@@ -1,0 +1,168 @@
+import type { WorkingFlight } from './workingDay.ts'
+import { activeCall, balance, focusJob, fuelBill, litrePrice, missionUpdate, money, notify, pending, recoveryFee, rent, resumeJob, food, serviceBase, takeHome } from './daybook.ts'
+import { inCharge, limited } from './extraWork.ts'
+import { tabLimit } from './season.ts'
+import { reserveLitres, tankLitres } from './engine.ts'
+import { insideTruck, pickup, recoverPickup } from './pickup.ts'
+import { pads } from './valley.ts'
+import { atRiverside } from './district.ts'
+import { stand } from './footwork.ts'
+import { inReach } from './hose.ts'
+import { order } from './jobs.ts'
+
+export type HelpAction = { help: 'manifest' | 'retrieve' | 'supply' | 'truck' } | { help: 'fuel'; cents: number }
+export const roadManifest = [
+  { site: 'Town green', load: 'Post bags for Main Street' },
+  { site: 'Freight depot', load: 'Empty produce crates' },
+  { site: 'Dam works', load: 'Pump seals for Ken' },
+  { site: 'Riverside', load: 'Return Bo’s tools' },
+].map(({site, load}) => ({...pads.find(p => p.name === site)!, load}))
+
+export function fuelCredit(f: WorkingFlight) {
+  const day = f.day
+  const s = day.morning.season!
+  const credit = Math.max(0, tabLimit - s.tab - s.invoices - (day.shift?.fuelAdvance ?? 0))
+  const litres = tankLitres - f.engine.fuel
+  const cost = Math.round((litres + day.litres) * litrePrice) - fuelBill(day)
+  return Math.max(0, Math.min(credit, cost - Math.max(0, balance(day))))
+}
+
+export function workingForDispatch(f: WorkingFlight) {
+  const { day } = f
+  return day.jobs.find(j => pending(j) && !j.offer && (j.priority === 'rescue' || j.priority === 'duty' || j.aboard || j.transport) &&
+    (j.priority === 'rescue' || order(j).flight || j.transport === 'helicopter' || j.aboard))
+}
+
+export function helpBlock(f: WorkingFlight, kind: HelpAction['help']) {
+  const { day, engine, pilot, kit, hose, truck } = f
+  const shift = day.shift!
+  if (kind === 'fuel') {
+    if (limited(day)) return 'Clear the outstanding bills and leave $100 of credit free.'
+    if (!inReach(f) || engine.stage !== 'off') return 'Park at the pump and shut down first.'
+    if (!fuelCredit(f)) return 'Cash covers the fill or there’s no credit left.'
+    return ''
+  }
+  if (kind === 'manifest') {
+    if (shift.recovery) return 'One manifest per day.'
+    if (shift.orders.receipts.length) return 'You’ve already earned money on extra orders today.'
+    if (activeCall(day) || inCharge(f) || shift.orders.active) return 'Finish the current handoff first.'
+    if (!limited(day) && takeHome(day) > 10000 && engine.fuel > reserveLitres) return 'Reserved for pilots low on cash or fuel.'
+    return ''
+  }
+  if (kind === 'supply') {
+    if (!workingForDispatch(f) && !(shift.returnFuel && !atRiverside(f, 'air')))
+      return 'Accept a required flight or a rescue first.'
+    if (engine.fuel >= reserveLitres) return 'You still have reserve fuel.'
+    if (balance(day) >= reserveLitres * litrePrice && inReach(f) && !limited(day)) return 'Use the pump at Riverside.'
+  }
+  if (kind === 'truck') {
+    if (kit.place === 'truck' || kit.transfer || f.riders.some(r => !!r.truck) || f.pepper?.ride?.kind === 'truck') return 'Unload the SUV first.'
+    if (pilot.mode !== 'walking' || pilot.travel.mode !== 'ground' || truck.speed) return 'Step out of the SUV first.'
+    return ''
+  }
+  if (engine.stage !== 'off' || !f.grounded || f.rpm > .001 || f.crash) return 'Land and shut down first.'
+  if (hose.place !== 'pump' || hose.transfer || f.cargo?.line) return 'Release the sling or return the hose first.'
+  if (kind === 'supply') return ''
+  if (pilot.mode !== 'walking' || pilot.travel.mode !== 'ground' || f.rider || f.carry || kit.transfer || kit.place === 'hands' ||
+      f.pepper?.ride || pilot.rappel || pilot.travel.lifeline) return 'Reach firm ground and see everyone off first.'
+  if (insideTruck(truck, 0, 0, 7) && kit.place === 'truck') return 'Move the loaded SUV clear of the pad first.'
+  if (inReach(f) && atRiverside(pilot, 'road')) return 'Already at Riverside.'
+  return ''
+}
+
+function recoverTruck(f: WorkingFlight) {
+  const d = pickup()
+  if (Math.hypot(d.x - f.x, d.y - f.y) < 8 || insideTruck(d, f.pilot.x, f.pilot.y, .6)) d.x += 6
+  Object.assign(f.truck, d)
+  recoverPickup(f)
+}
+
+export function helpAction(f: WorkingFlight, action: HelpAction) {
+  const { day } = f
+  const shift = day.shift
+  if (!shift || !day.morning.season || helpBlock(f, action.help)) return false
+  switch (action.help) {
+    case 'manifest':
+      shift.recovery = { stops: 0, total: 0 }
+      focusJob(day, -1)
+      notify(day, f.time, 'Road manifest · Take the SUV to Town green')
+      break
+    case 'fuel':
+      if (!Number.isSafeInteger(action.cents) || action.cents <= 0 || action.cents > fuelCredit(f)) return false
+      shift.fuelLimit = action.cents
+      delete shift.fuelPaused
+      notify(day, f.time, 'Fuel authorised up to ' + money(action.cents) + ' on account')
+      break
+    case 'truck':
+      recoverTruck(f)
+      notify(day, f.time, 'Bo · The SUV is back beside the Riverside pad.')
+      break
+    case 'supply': {
+      const litres = Math.min(100, tankLitres - f.engine.fuel)
+      shift.supplied = (shift.supplied ?? 0) + litres
+      shift.suppliedLeft = (shift.suppliedLeft ?? 0) + litres
+      f.engine.fuel += litres
+      notify(day, f.time, 'Dispatch · ' + litres + ' L for this duty. We’ll bill only what you use.')
+      break
+    }
+    case 'retrieve': {
+      if (insideTruck(f.truck, 0, 0, 7)) {
+        if (f.kit.place === 'truck') return false
+        recoverTruck(f)
+      }
+      Object.assign(f, { x: 0, y: 0, z: 0, yaw: -Math.PI / 2, vx: 0, vy: 0, vz: 0, roll: 0, pitch: 0, wet: 0 })
+      if (!atRiverside(f.pilot, 'road') || Math.hypot(f.pilot.x, f.pilot.y) < 7) {
+        Object.assign(f.pilot, { x: -8, y: 3, z: 0, yaw: 0 })
+        stand(f.pilot)
+        f.rooms?.resume?.(f, 0)
+      }
+      if (shift.recovery && !shift.recovery.retrieved) shift.recovery.retrieved = true
+      else shift.towing = (shift.towing ?? 0) + recoveryFee
+      notify(day, f.time, 'Bo · You’re back. Your helicopter is on the pad.')
+      break
+    }
+  }
+  return true
+}
+
+// Dispatch bills the used fraction of its cans. Privately bought fuel
+// stays in the tank. The remaining loan is returned once safely home.
+export function reconcileFuel(f: WorkingFlight) {
+  const shift = f.day.shift!
+  if (shift.fuelAdvance) shift.fuelAdvance = Math.min(shift.fuelAdvance, Math.max(0, -balance(f.day)))
+  // A remote drop can use the last litre. Preserve the homeward leg
+  // until the skids reach base, even when the receipt has already printed.
+  if (!f.grounded) {
+    if (!shift.returnFuel && workingForDispatch(f)) shift.returnFuel = true
+    return
+  }
+  if (!atRiverside(f, 'air')) return
+  delete shift.returnFuel
+  const unused = shift.suppliedLeft
+  if (!unused || workingForDispatch(f) || f.engine.stage !== 'off') return
+  f.engine.fuel = Math.max(0, f.engine.fuel - unused)
+  shift.suppliedLeft = 0
+  notify(f.day, f.time, 'Dispatch fuel returned · ' + money(fuelBill(f.day)) + ' used today')
+}
+
+export function stepManifest(f: WorkingFlight, dt: number) {
+  const { day, pilot, truck, time } = f
+  const run = day.shift?.recovery
+  if (!run || run.stops >= roadManifest.length || activeCall(day)) return
+  const stop = roadManifest[run.stops]
+  if (pilot.mode !== 'driving' || Math.abs(truck.speed) > .4 || Math.hypot(truck.x - stop.x, truck.y - stop.y) > 14) {
+    run.wait = 0
+    return
+  }
+  run.wait = (run.wait ?? 0) + dt
+  if (run.wait < 1.2) return
+  run.wait = 0
+  const final = run.stops + 1 === roadManifest.length
+  const earnedBefore = Math.max(0, takeHome(day) - day.morning.balance + rent + food + serviceBase - run.total)
+  const cents = 3600 + (final ? Math.max(0, 7200 - earnedBefore) : 0)
+  day.earnings += cents
+  run.total += cents
+  missionUpdate(day, -1, time, stop.load + ' · +' + money(cents) + (final ? ' · Manifest complete' : ''), true)
+  run.stops++
+  if (final) resumeJob(day)
+}

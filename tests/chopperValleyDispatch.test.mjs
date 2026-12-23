@@ -6,6 +6,7 @@ import { neutral } from '../src/games/chopperValley/flight.ts'
 import { booked, checkJobs, jobGoal, jobSite, jobVia, order, selectJob, waypoint } from '../src/games/chopperValley/jobs.ts'
 import { bagAction } from '../src/games/chopperValley/supplies.ts'
 import { boardGoal, firstMorning, startDay } from '../src/games/chopperValley/workingDay.ts'
+import { trackedJobs } from '../src/games/chopperValley/trackedJobs.ts'
 
 function shift(number) {
   let data = JSON.stringify({ morning: { ...firstMorning(), number } })
@@ -109,6 +110,28 @@ test('switching between accepted fares keeps the passenger, route progress and o
   finish(f, 1)
   assert.equal(f.day.selected, 0)
   assert.equal(f.day.jobs[0].visits, 1)
+})
+
+test('two live routes keep their letters, cargo, and distinct objectives across focus changes and reload', () => {
+  const { session, load } = shift(3)
+  session.board('open')
+  session.board(0)
+  assert.equal(trackedJobs(session.flight), undefined)
+  session.board(1)
+  const project = f => trackedJobs(f).map(({ slot, focused, site }) => [slot, focused, site.name])
+  assert.deepEqual(project(session.flight), [['A', false, 'Town green'], ['B', true, 'Mill yard']])
+  const next = load()
+  assert.deepEqual(project(next.flight), project(session.flight))
+  next.board(0)
+  const f = next.flight
+  assert.deepEqual(project(f), [['A', true, 'Town green'], ['B', false, 'Mill yard']])
+  assert.match(trackedJobs(f)[0].hint, /Sylvie/)
+  assert.match(trackedJobs(f)[1].hint, /generator/)
+  Object.assign(f.cargo, { x: f.cargo.to.x, y: f.cargo.to.y })
+  assert.deepEqual(project(f), [['A', true, 'Town green'], ['B', false, 'Logging camp']])
+  finish(f, 0)
+  assert.equal(f.day.selected, 1)
+  assert.equal(trackedJobs(f), undefined)
 })
 
 test('a timed dispatch call persists, leaves the current job alone and starts only on response', () => {

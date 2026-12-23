@@ -1,0 +1,203 @@
+import { story } from './story/book.ts'
+import { isRescue, type Call, type Mission } from './story/schema.ts'
+import { price } from './story/rates.ts'
+import { jobSites } from './jobs.ts'
+import { seasonLength, type Plan, type Summer } from './season.ts'
+import type { Booking } from './daybook.ts'
+import { draw, restDates, roster, rounds, type Round } from './summerCalendar.ts'
+
+const outings = new Set(['crag', 'tour', 'two-rolls', 'field-notes', 'north-traverse', 'hiking', 'one-star', 'visiting', 'postcards', 'picnic'])
+const holidays = new Set(['crag', 'tour', 'return', 'two-rolls', 'north-traverse', 'hiking', 'shore', 'postcards', 'picnic', 'boat-home'])
+const daysOff = [
+  ['A slow morning', 'Kit has the radio. Take Pepper down to the river, try a few photos or sleep in.'],
+  ['Gone fishing', 'The crew are fishing at the lake. Leave the engine cold if you like.'],
+  ['Sunday papers', 'Evie left a paper at the cabin. No passengers, no freight and no one on call.'],
+  ['The long way home', 'No roster today. There’s a road to the timber country and a tennis ball by the door.'],
+  ['Picnic weather', 'A clear board for once. The valley is yours until you turn in.'],
+  ['Between shifts', 'Even the lookout crew have relief. Take a walk or a flight just for yourself.'],
+  ['Still water', 'Bo says the lake looks like a sheet of glass. You have the whole day free.'],
+  ['A last lazy morning', 'The last break of the summer. One more game of fetch before the crews pack up.'],
+]
+const parts = ['starter relay', 'fuel filter', 'drive belt', 'landing light']
+const views = [
+  ['Fire lookout', 'Dam works'], ['Box Canyon', 'North bank'], ['Lake shore', 'South cove'],
+  ['Logging camp', 'Fox ridge'], ['Canyon camp', 'Fire lookout'], ['Spruce hollow', 'Lake shore'],
+]
+
+const withRoute = (source: string, changes: Partial<Mission>): Mission => {
+  const { type, side, client, from, to, plan, arrival, title } = story.missions[source]
+  return { type, side, client, from, to, plan, arrival, title, request: '', ...changes }
+}
+
+function variations(s: Summer, date: number): Record<string, Mission> {
+  const sights = views[draw(s.seed, date, 9, views.length)]
+  return {
+    'postcards': withRoute('tour', {
+      title: s.prints >= 2 ? 'The postcard route' : 'A table by the window',
+      client: 'jo', companions: ['june'], sights,
+      request: (s.prints >= 2 ? 'Jo saw one of your shots in Evie’s window. ' : '') +
+        'Take Jo and June from Town green over ' + sights.join(' and ') + '. Come back to the green.',
+    }),
+    'picnic': withRoute('tour', {
+      title: 'The picnic basket', client: 'val', companions: ['lou'], sights: ['Spruce hollow', 'Fox ridge'],
+      request: 'A birthday surprise for Lou. Take them both from Town green over the orange tents and Fox ridge, then home for cake.',
+    }),
+    'boat-out': withRoute('registered', {
+      title: 'Before the hatch', client: 'lou', from: 'Canyon camp', to: 'Lake shore',
+      plan: 'Tying a fly', arrival: 'Watching for trout',
+      request: 'Lou has two days with a borrowed boat. Pick him up at Canyon camp, fly to Lake shore and collect him tomorrow.',
+    }),
+    'boat-home': withRoute('shore', {
+      title: 'One that got away',
+      request: 'Lou has returned the boat. Bring him home from Lake shore to Canyon camp. Ask about the big one.',
+    }),
+    'gauge-home': withRoute('survey', {
+      title: 'In the blue book', from: 'Lake shore', to: 'Dam works',
+      plan: 'Checking the marks on the jetty', arrival: 'Entering the lake level',
+      request: 'The measuring staff at Lake shore has a fresh mark. Take Miho and the blue book back to Dam works.',
+    }),
+    provisions: {
+      ...story.missions['field-glasses'], title: 'Lunch for two', from: 'Riverside',
+      contacts: [{ person: 'kit', role: 'sender' }, { person: 'nate', role: 'receiver' }],
+      request: 'The red tin is Nate’s. The yellow one is Fran’s. Pick up the sandwiches and water in the yellow case at Dispatch and leave it at the foot of the lookout ladder.',
+    },
+    'last-watch': withRoute('relief', {
+      title: 'The last watch', plan: 'Closing the fire log', arrival: 'Handing over the last page',
+      request: 'Nate has signed the last page. Bring him, the logbook and both lunch tins from Fire lookout to Town green. Fran is waiting.',
+    }),
+  }
+}
+
+const calls = Object.fromEntries(story.days.flatMap(d => (d.calls ?? []).map(c => [c.id, c])))
+
+// Two calls at the same terrain needn't mean the same accident. Keep
+// the responders, any following fare and the clues on the same sheet.
+function incident(s: Summer, date: number, slot: ReturnType<typeof roster>): Record<string, Mission> | undefined {
+  const owner = date > seasonLength && draw(s.seed, date, 315, 2)
+  if (date === 11) return {
+    'last-step': withRoute('last-step', {
+      title: 'The survey peg', client: 'martin', injury: { kind: 'leg', side: -1 },
+      plan: 'Waving from the survey peg', arrival: 'Having a left ankle checked',
+      contacts: [{ role: 'caller', person: 'doug' }], clue: 'Green jacket east of the trail',
+      request: 'Doug heard a shout from Granite crown. Martin turned his left ankle checking the summit trail for his map. Look east of the trail for a green jacket and take him to Sal at Riverside.',
+    }),
+  }
+  if (date === 42 || (owner && slot === 'pier-night')) return {
+    pier: withRoute('pier', {
+      title: 'The last boat', client: 'jo', injury: { kind: 'arm', side: -1 },
+      contacts: [{ role: 'caller', person: 'lucia' }], clue: 'A wave from the far end',
+      request: 'Lucia here. Jo brought supper down to the pier at Canyon camp and went over on a wet board. Her left arm is in a sling. Follow the pier north from the tents. Sal is waiting at Riverside.',
+    }),
+  }
+  if (date === 50 || (owner && slot === 5)) return {
+    lost: withRoute('lost', {
+      title: 'A broken fence', client: 'willa', clue: 'Orange jacket',
+      contacts: [{ role: 'caller', person: 'ray' }, { role: 'witness', person: 'art' }],
+      request: 'Willa followed some stray cattle into the timber. Ray found her pack northeast of Logging camp. Look for orange and listen for two whistles. Fly her to Riverside for a check.',
+    }),
+    'field-notes': withRoute('field-notes', {
+      title: 'The fence line', plan: 'Marking the break on the map', arrival: 'Showing Willa the short way round',
+      contacts: [{ role: 'receiver', person: 'willa' }],
+      request: 'Ray found the gap. Pick him up outside the mess at Logging camp and fly to Riverside so he can show Willa where the cattle got through.',
+    }),
+  }
+  if (date === 58 || (owner && slot === 'gate-night')) return {
+    gate: withRoute('gate', {
+      title: 'Loose stock', client: 'art', injury: { kind: 'arm', side: 1 },
+      contacts: [{ role: 'caller', person: 'joy' }], clue: 'Right arm in a sling',
+      arrival: 'Having his arm checked',
+      request: 'Joy has the stock penned up. Art hurt his right arm bringing the last ewe in. Meet him on the east side of South muster and take him to Sal at Riverside.',
+    }),
+  }
+  if (date === 67 || (owner && slot === 10)) return {
+    ledge: withRoute('ledge', {
+      title: 'The old trail', client: 'june', injury: { kind: 'leg', side: -1 },
+      contacts: [{ role: 'caller', person: 'doug' }], clue: 'Teal jacket on the first ledge',
+      request: 'June took the old trail above the bridge and hurt her left leg. Doug can see her on the first ledge. Climb the north face from North bank, rope down together and take her to Riverside.',
+    }),
+    'one-star': withRoute('one-star', {
+      title: 'A new edition', arrival: 'Crossing out the old trail',
+      request: 'Doug has marked the old trail on his copy of Martin’s map. Take him from Canyon camp to Town green before Martin sells another one.',
+    }),
+  }
+  if (date === 76 || (owner && slot === 'cove-night')) return {
+    cove: withRoute('cove', {
+      title: 'A light at the cabin', client: 'val', injury: { kind: 'head' },
+      contacts: [{ role: 'caller', person: 'sylvie' }], clue: 'By the cabin path',
+      request: 'Sylvie calling from South cove. Val slipped on the steps and hit his head. Look by the cabin southeast of the clearing. Walk slowly or carry him, then fly him to Sal at Riverside.',
+    }),
+  }
+}
+
+export function summerPlan(s: Summer, date: number): Plan {
+  const slot = roster(s.seed, date)
+  if (slot === 'rest') {
+    const [title, note] = daysOff[date <= seasonLength ? restDates.indexOf(date) : draw(s.seed, date, 3, daysOff.length - 1)]
+    return { page: 0, off: true, title, note, jobs: [] }
+  }
+  const night = typeof slot === 'string' && slot.endsWith('-night')
+  const change = incident(s, date, slot)
+  const page = typeof slot === 'number' && !change ? slot : 0
+  const source = typeof slot === 'number' ? story.days[slot - 1] : undefined
+  const ids = source ? [...source.jobs, ...(source.calls ?? []).map(c => c.id)].filter(id => !(slot === 7 && id === 'gate')) :
+    slot === 'parts' ? [date === 14 ? 'two-rolls' : date === 35 ? 'hiking' : date === 56 ? 'tour' : 'registered'] :
+    slot === 'gate-night' ? ['tour', 'gate'] : slot === 'pier-night' ? ['bolts', 'pier'] :
+    slot === 'cove-night' ? ['smoke-test', 'cove'] : slot === 'gate-day' ? ['registered', 'gate'] : rounds[slot as Round]
+  const alternatives = variations(s, date)
+  const part = slot === 'parts' ? parts[date > seasonLength ? draw(s.seed, date, 96, parts.length) : [14, 35, 56, 77].indexOf(date)] : undefined
+  const jobs = ids.map((id, i) => {
+    const original = change?.[id] ?? alternatives[id] ?? story.missions[id]
+    const rescue = isRescue(original.type)
+    const overnight = rescue && night
+    const old = calls[id] as Call | undefined
+    const call = old && !overnight && (page || ('after' in old && ids.includes(old.after)) || rescue) ? old : undefined
+    const terms = { ...original }
+    if (date > 10 && !rescue) {
+      const wind = draw(s.seed, date, 40 + i, 10)
+      terms.weather = wind < 5 ? 'calm' : wind < 9 ? 'breeze' : 'windy'
+      if (id === 'tour') {
+        terms.sights = views[draw(s.seed, date, 11, views.length)]
+        terms.title = date > 60 && date <= 90 ? 'One last look' : 'From the air'
+        terms.request = 'Sylvie and Robin want another flight from Town green. Slow down over ' + terms.sights.join(' and ') + ', then return.'
+      }
+      if (id === 'smoke-test' && slot === 'watch') {
+        terms.from = 'Fire lookout'
+        terms.title = date === 89 ? 'Before the last watch' : 'On the way home'
+        terms.plan = 'Handing over the fire log'
+        terms.sights = ['Mill yard']
+        terms.request = 'Fran has handed the watch to Nate. Collect her below the tower, fly slowly over the mill so she can check the smoke, then take her to Town green.'
+      }
+      if (id === 'survey') terms.request = date === 55
+        ? 'Bo has the helicopter tomorrow. Take Miho from Dam works to Lake shore for two nights of readings. Collect her on day 57.'
+        : 'Miho needs a night at the lake to compare two readings. Take her from Dam works to Lake shore and bring her back tomorrow.'
+      if (id === 'crag' && slot === 'climb') {
+        delete terms.briefs
+        terms.title = 'The long pitch'
+        terms.request = 'Doug is headed back up the wall. Fly him from Town green to Box Canyon. He’ll need a lift down from Granite crown in a couple of days.'
+      }
+      if (id === 'generator') {
+        terms.title = 'A fresh generator'
+        terms.request = 'The mill has a spare generator ready for the camp. Hook it at Mill yard and set it down inside the marked circle at Logging camp.'
+      }
+    }
+    const q = price(terms, jobSites(), !!call || overnight)
+    const holiday = holidays.has(id) ? q.leisure : 0
+    const priority: Booking['priority'] = rescue ? 'rescue' : outings.has(id) ? 'outing' : 'duty'
+    return {
+      id, terms, priority, agreed: q.fare + holiday, ...(holiday && { holiday }), ...(call && { call }),
+      ...(overnight && { overnight }), offer: call || overnight ? 'standby' as const : 'board' as const,
+    }
+  })
+  const title = part ? 'A morning with Bo' : date === 90 ? 'The last watch' :
+    change && !night ? Object.values(change)[0].title : source?.title ?? jobs[0].terms.title
+  const note = part ? 'Bo needs a ' + part + ' before you fly. Take the SUV to Freight depot and bring the part to Riverside.' :
+    date === 90 ? 'One flight left. Bring Nate down and head back to the cabin. Kit will have your summer report ready.' :
+    date === 1 ? 'The valley has one helicopter. Work the summer and it can be yours.' :
+    date === 31 ? 'The hotel is full. Visitors pay extra for a seat with a view.' :
+    date === 61 ? 'The crews are packing up. Make sure everyone gets a ride home.' :
+    slot === 'watch' ? 'Fly Nate up with fresh supplies. Fran will call for a lift down as soon as he takes over.' :
+    slot === 'relief' ? 'Fran went up on foot. Nate is ready to trade his binoculars for a hot meal.' :
+    s.postcard && (slot === 'print' || s.postcard.day === date - 1)
+      ? 'Evie left your best postcard on the low table in the Switchback Hotel lounge.' : ''
+  return { page, title, note, jobs, ...(part && { part }), ...(night && { clock: ['01:42', '02:16', '03:08'][draw(s.seed, date, 70, 3)] }) }
+}

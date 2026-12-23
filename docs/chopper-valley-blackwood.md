@@ -4,9 +4,42 @@ Blackwood is a small community in the Cascades. The pilot lives and works here. 
 
 Open [Blackwood Valley](/chopper-valley/blackwood) to start or resume a working day. The pilot wakes in uniform in a small cabin southwest of Riverside Dispatch. The valley has 25 locals and four named visitors. The [story](../public/stories/blackwood.json) gives each fare to a specific person. A passenger on the helicopter has left their place in town.
 
+New games cover one [90-day summer](chopper-valley-season.md). Earn a share of the helicopter and buy out Dispatch by the last evening. An older save from before the season keeps its original 12-day rotation and finances. Starting a new game replaces it.
+
 Use [free flight](/chopper-valley/blackwood?start=riverside) or [full moon](/chopper-valley/blackwood?night=full) to practise without changing the saved day.
 
+## Getting oriented
+
+On a phone or tablet, press a key or controller button to unlock play. The first press wakes the menu. On day 1, look for a movement hint in the cabin, a running hint outside and a jump hint near a low obstacle. For guided practice, choose **Training** from the main menu.
+
+Hold **C** to see the valley with north at the top. On a controller, hold **LB / L1** on foot or **X / □** in a vehicle. The yellow arrow shows your heading. Follow the numbered stops in order. Mint marks the next stop. A badge like **1+4** means you’ll return to the same spot. Press **M** or tap **Y / △** with the chart open to point at another landing site while keeping your route.
+
+In free flight, open **Pause** and choose **Reset to** followed by your starting site to start over. You can also press **R** after a crash.
+
+Under **Pause → Settings**, choose **Low**, **Normal** or **Off** for controller rumble. **Test** sends one strong pulse with rumble enabled. If the pulse is silent on a Mac over USB, try connecting the controller over Bluetooth.
+
+### Controller menus
+
+Move the highlight with the **left stick** or **D-pad**. Press **A / ×** to select and **B / ○** to step back. The **right stick** scrolls. **LT / L2** and **RT / R2** move up and down a page. If you scroll past the highlighted button, the first press of **A / ×** brings it back into view.
+
+| Where | LB / L1 and RB / R1 | X / □ | Y / △ |
+| --- | --- | --- | --- |
+| Title | Highlight a play mode | Controls | |
+| Pause | Highlight a panel, skipping restart and new game | Controls | Job board, logbook or settings |
+| Controls | Change topic | | |
+| Settings | Change the highlighted setting | | |
+| Job board | Change tab | Flying rules | Highlight the next job |
+| Extra work | Change tab | Switch practice and paid work | Highlight an order or view prints |
+| Aerial photographs | Previous or next print | | |
+| Evening report | Adjust payment by $25 | Go to payment | Highlight the bedtime choice |
+| Free flight map | Change starting site | | |
+| Pilot logbook | Switch lessons and gym drills | Find your current lesson | |
+
+Use the prompts at the bottom of a dialog to see which shortcuts are available. On the payment slider, left and right change the amount by $1. **Y / △** lets you review the bedtime choice before you select it. Only going to sleep settles the payment.
+
 ## Pepper
+
+When you’re escorting a guest, Pepper circles their legs, sometimes bounds up for a greeting, then runs off again. She gives a person room to get into a vehicle. A greeting never changes the fare or ends the escort.
 
 Look beside the stove when you wake up. Pepper is the pilot’s blue merle Australian shepherd. Stand near her with your hands free and press **X / □** or keyboard **X** to kneel down and scratch her head. Walk away whenever you like. A nearby person, parcel or door gets first use of the action button.
 
@@ -52,17 +85,21 @@ Use the [local story editor](/chopper-valley/story) to create a job, follow the 
 
 Your first goal each morning is to **check the job board**. Press **D-pad up** or **J** anywhere, or use **X / □** or **E** at the cabin charts or the board at Dispatch. Read the offers, compare routes and fares, then select **Accept job**. You can close the board without taking one.
 
-You can accept more than one job and switch between them. Deliveries, passengers and sling loads wait until you accept. Completing a fare returns guidance to another job you already took. If only new offers remain, check the board again.
+**Follow two jobs at once.** Accept a second job on the board. A in mint and B in amber mark their next steps. The filled badge and solid route are in focus. Press **T**, tap **D-pad right** or click the other row to switch. Hold **C** to compare the two routes. The letters stay put as you switch. A shared arrow carries both letters until your paths split. A receipt appears beside the letter that earned it.
+
+An extra order can take a slot too. Following a third job keeps the previous focus in view. Other accepted jobs stay on the board. Finishing one restores another route. If only new offers remain, check the board again.
 
 ### Dispatch radio
 
-Riverside Dispatch uses a two-tone alert for emergencies and late requests. **Emergency** means someone needs a rescue. A **Late request** is extra work, such as a ride back for someone you met on a delivery. The displayed fare already includes 20% for short notice.
+Riverside Dispatch uses a two-tone alert for emergencies and late requests. **Emergency** means someone needs a rescue. A **Late request** may be a ride back for someone you met on a delivery. The displayed fare already includes 20% for short notice.
 
-The first check of the board starts dispatch for the day. On days 5 and 10 a rescue comes in immediately. On days 2 and 12 the call comes after 45 seconds or as soon as the first fare pays. On day 7 Art calls after 95 seconds. On day 8 Val calls after 70 seconds or when Sal arrives, whichever comes first. On day 9 Fran calls as soon as you accept Robin’s booking. Other requests follow completed jobs.
+Your first look at the board checks you in. A call can arrive then, after an earlier acceptance or delivery, or while you travel. **Essential** supplies and return rides stay on the board even at night. You can decline a **Flexible** outing before setting off. A holiday charter includes a premium on the leisure portion of the trip.
+
+A rescue pauses extra work and protects waiting customers. If you’re already helping someone, finish the handoff safely. Some nights the radio wakes you back in the cabin. Turn on the light with **L** or **D-pad down**. You have time to find the patient, choose a route and get them home. Confirming **Ignore call and restart day** or **Abandon rescue and restart day** replays that morning, including its opening fuel and cash.
 
 Dispatch quotes the job before you accept. An **SUV or helicopter** fare covers a road trip. Flying it can cost more than the customer pays. A customer who books **Helicopter only** pays for a direct flight. Air-only destinations pay more too. You can still drive someone to their aircraft for a remote trip. Extra passengers, parcel handling, injuries, slow passes and flight weather can raise a quote. Taking longer never increases it.
 
-The alert shows the location and keeps your current route in place. Press **D-pad up** or **J** to read the message. Select **Respond to call** to take the job. If you need to finish a landing or see a passenger off, close the board and return to the call when ready.
+The alert gives the location. Press **D-pad up** or **J** to read the message. Select **Respond to call** to take the job. If you need to finish a landing or see a passenger off, close the board and return to the call when ready.
 
 ### Following a job
 
@@ -100,9 +137,11 @@ Above the dam, approach the two marked clearings over water. [Lake shore](/chopp
 
 Two grass clearings have white corners and no road access. [**Spruce hollow**](/chopper-valley/blackwood?start=spruce-hollow) is northwest of Logging camp. The short path west from the landing leads to an orange tent. [**Fox ridge**](/chopper-valley/blackwood?start=fox-ridge) lies in the northeast. Walk east to the sign and follow the switchbacks up to the view. A long footpath joins both clearings to Logging camp. The forest search still takes place closer to camp.
 
-### First twelve days
+### The summer calendar
 
-The schedule repeats after twelve days. There are 17 advance bookings and 15 radio calls, including six rescues. Lou gets lost in a different forest clearing on later rotations.
+There are eight days off. Go exploring, play with Pepper, take an order or turn in right away. On four service mornings Bo has the aircraft grounded. Look for a note the previous evening. Drive the SUV to Freight depot, collect the yellow case inside Receiving, stow it at the tailgate and bring it back to Riverside. Take the case out and use **E** or **X / □** beside Bo. He fits the part and clears the helicopter.
+
+These are the opening shifts in a new summer. Later flights vary by save. The original story and local practice scenarios also use the jobs described below.
 
 | Day | Work |
 | --- | --- |
@@ -112,12 +151,14 @@ The schedule repeats after twelve days. There are 17 advance bookings and 15 rad
 | 4 | Fly Jo and June over Box Canyon to Granite crown. Bring Doug down to Canyon camp. Collect the filters at the freight depot and leave them beside the sink in the logging camp mess. Mel books a helicopter to get the signed waybill to the waiting tunnel truck. |
 | 5 | Find Lou Marshal in the forest northeast of the logging camp and bring him to Sal at the Riverside pad. Ray calls from camp to bring Lou’s field guide. |
 | 6 | Take Nate up to the lookout and deliver the toolbox from Pike Hardware to South muster. After Nate arrives, Fran asks for a flight over the mill and lookout. |
-| 7 | Pick Nate up at the lookout and take Doug’s green bolt kit to Box Canyon. Art calls from South muster. Joy has hurt her arm in the gate. |
+| 7 | Pick Nate up at the lookout and take Doug’s green bolt kit to Box Canyon. |
 | 8 | Take Sal to the lake cottages. Val calls for a lift to Town green. Once Val arrives, take Lou and Doug from Spruce hollow to Fox ridge. |
 | 9 | Bring Sal back and drop Robin Lee at the far end of Box Canyon. Fran asks you to bring Nate’s binoculars from Pike Hardware to the fire tower. |
-| 10 | Climb to Robin above the suspension bridge. Take Robin to Treatment at Riverside Hospital. Doug then calls for a ride from Canyon camp to Town green. |
-| 11 | Drop Evie at the west jetty with a letter to sign for. Fly Lou back to camp from the lake. Lucia calls about Doug’s injured ankle. Pick him up on Granite crown and take him to Riverside Hospital. |
-| 12 | Fly Miho from the dam to the gauge above it. Rescue Sylvie at South cove and take her to the hospital. Val calls from Town green to visit her. |
+| 10 | Day off. The radio is quiet. |
+| 11 | Drop Evie at the west jetty. Fly Lou back to camp. Doug calls about Martin’s injured ankle on Granite crown. |
+| 12 | Fly Miho to the gauge. There may be rations for the lookout or work at the dam. |
+
+Later on you’ll see Joy at the gate, Robin above the suspension bridge and Sylvie at South cove. The [season notes](chopper-valley-season.md#check-the-current-calls) list the full rescue calendar, including night calls. On day 90 bring Nate down with the logbook.
 
 Try the [pickup handoff](/chopper-valley/blackwood?practice=pickup) or [canyon delivery](/chopper-valley/blackwood?practice=canyon) on the local Vite server. These use temporary saves. For the delivery, drive into town, carry the kit from Pike’s counter to the tailgate, then transfer it to the helicopter at Riverside. Land in Box Canyon and walk 24 m south to the foot of the wall.
 
@@ -158,9 +199,9 @@ Land on the north bank or walk over the suspension bridge. Jump to the centre cr
 
 Robin favours a wrapped right ankle and can’t keep up with a running pilot. Walk at Robin’s pace or stop to let Robin catch up, especially on the bridge. Back at the helicopter, open a rear door and stand clear of the step. A patient you’re already leading can board as soon as they catch up at that door. You can also invite Robin from the path and open the indicated door while Robin walks over.
 
-### The last step
+### The survey peg and The last step
 
-After Lou gets back to Canyon camp, answer Lucia’s call. Look for Doug’s blue jacket east of the trail on Granite crown. Land beside him and walk at his pace or carry him to a rear door. Fly him to Riverside and check him in with Sal in Treatment.
+After Lou gets back to Canyon camp, listen for a call from Granite crown. On day 11 Doug reports that Martin has turned his ankle. Look east of the trail for a green jacket. On day 85 Lucia needs you to find Doug in a blue jacket in the same area. Land beside the patient and walk at his pace or carry him to a rear door. Fly him to Riverside and check him in with Sal in Treatment.
 
 ### A quiet ride
 
@@ -188,11 +229,25 @@ After the handoff, Sal checks Lucia’s or Joy’s arm, Robin’s or Doug’s an
 
 On a local Vite server, practise at [Canyon camp](/chopper-valley/blackwood?practice=arm), [the forest clearing](/chopper-valley/blackwood?practice=forest), [the north bank](/chopper-valley/blackwood?practice=cliff), [Granite crown](/chopper-valley/blackwood?practice=ankle) or [South cove](/chopper-valley/blackwood?practice=head). These shortcuts use isolated in-memory saves.
 
+### Extra work
+
+Check in with **J** or **D-pad up**, then choose **Extra work**. Four minutes of paid work are available per day. New commissions close as the remaining time runs down. An order already under way can still be finished. After 2½ minutes a waiting customer can ask for a discount. Read Kit’s warning before starting another order. A flexible outing can cancel at closing and an essential delivery can run into the night. Practice has no pay or time charge. All flying uses fuel.
+
+**Evie’s postcards.** Open **Extra work** from anywhere, even in flight. On a controller, press **D-pad up**, **RB / R1**, then **Y / △** to highlight the order. Check the subjects, locations and heights in order. If your route already takes you near the first subject, wait until you’re close to choose **Accept photo job**. Only the time from acceptance to the second shot counts against the order clock. Finish any passenger or cargo handoff first.
+
+Press **Space** or **A / ×** in flight to look through the camera. With auto-hover engaged (**H** or **LB / L1**), use the arrows or left stick to frame the shot. Hold a clear, steady composition until the shutter fires. Tap the camera control again to leave the viewfinder. Open a print on the board to see the photograph. The pair pays $180, or $228 for the longer lake run. You can accept the optional $36 angle from the air. Look for Evie’s favourite in the hotel after settlement.
+
+**Leon’s crane.** Drive or fly to Mill yard. Approach the striped door on foot and press **E** or **X / □** to operate the crane. Use **WASD** or the left stick to move. Centre the hook over a bundle, press the action button to lift and ease off as you approach the marked bay. Let the swing settle before stacking. Leon works the latches from the apron. Place three bundles for $72. Score 90 or better for a $12 bonus. The drive is free of order time. Timing begins when you start the crane.
+
 ### Evening and autosave
 
-The final fare warms the light. Return to Riverside on foot, by road or on the skids to start dusk. The helicopter searchlight and truck headlights use **D-pad down** or **L**. Shut the turbine down, put the hose back and walk home. Press **X / □** or **E** beside the bed to review the **Daily report**. Turning in early forfeits outstanding fares.
+The final fare warms the light. In a summer shift you normally have at least 12 active minutes of daylight and a two-minute break after getting back to Riverside. Dusk takes 90 seconds. If your work is clear you can turn in early or choose **Watch the sunset** at the cabin. The searchlight and truck headlights use **D-pad down** or **L**.
 
-**Net today** shows how much you gained or lost after expenses. **After bills** shows what you’ll have tomorrow morning. You can choose **Stay up** without settling the account. The job board’s **Flying rules** lists fines and repair prices.
+Shut down the turbine, return the hose and press **X / □** or **E** beside the bed for **Kit’s evening report**. **Net today** includes expenses. **After bills** shows the cash before your optional payment. Preview **Cash tomorrow** before settling. **Stay up** leaves the books open. **Flying rules** lists fines and repairs.
+
+**Earn your helicopter.** Dispatch starts with an $18,000 stake. Finish at least one regular job to earn up to $75 toward it that day. Side orders pay cash. Keep your cash, choose Kit’s suggested amount or set your own payment. If you get stuck without fuel, open **Dispatch help** on the board for credit, a road manifest or help with an essential flight.
+
+Paying off early keeps the rest of the summer on the calendar. Day 90 is the last chance to pay. Check **Pay off** before confirming a shortfall. If you own the helicopter, **Keep flying** opens day 91 without a new purchase debt. Otherwise the report stays available until you choose to start a new summer.
 
 The first morning starts with $420 and 180 L. The pump charges $1.80 per litre. Nightly costs are $42 rent, $18 food and $12 for routine maintenance plus $6 per engine minute.
 
@@ -208,7 +263,7 @@ If you damage the helicopter, the repair price appears on screen. Open the job b
 
 A firm touchdown that settles without a bounce costs nothing extra. Repeated bounces or a continuous scrape count once, at the highest repair price. After 1.5 seconds clear of contact, another strike starts a new repair. A crash wakes the pilot back at the start of that morning, undoing the day’s income, expenses and work.
 
-Both vehicles stay where you park them. If the helicopter is beyond hose reach with 60 L or less, Bo Ward can recover it to the Riverside pad overnight for $120. Leave the pad clear and select **Recover helicopter** at bedtime to add the charge. The tank stays exactly as you left it. You still work the pump yourself.
+Both vehicles stay where you park them, except when Bo brings them to the workshop for a service morning. If the helicopter is beyond hose reach with 60 L or less, Bo Ward can recover it to the Riverside pad overnight for $120. Leave the pad clear and select **Recover helicopter** at bedtime to add the charge. The tank stays exactly as you left it. You still work the pump yourself.
 
 The game [autosaves in this browser](../src/games/chopperValley/autosave.ts). An active rope or climb is reconstructed from inputs since the last stable position. An airborne reload pauses for the pilot to take over. The morning checkpoint is also available through **Restart day**.
 
@@ -218,7 +273,7 @@ To start Blackwood over, choose **New game** from the main menu or pause menu, t
 
 ## Ideas for later
 
-The [Chopper Valley work list](chopper-valley-work-list.md) tracks the proposed 90-day season, earning the helicopter, extra jobs, the fire lookout and the latest issue review.
+The [Chopper Valley work list](chopper-valley-work-list.md) records the implemented season and the open playtest questions.
 
 ### Other reasons to go back
 

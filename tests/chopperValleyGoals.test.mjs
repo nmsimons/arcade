@@ -234,13 +234,34 @@ test('delivery frames follow each parcel, sit just above the surface and keep th
   }
 })
 
+test('a shared pad or flyover changes colour on a focus switch without moving its edges', () => {
+  const paint = goalPainter()
+  const f = practiceSession('pickup').flight
+  const view = framing(f, 0, 960, 600, false, false, 0)
+  const { x, y, z } = f.pilot
+  for (const flyover of [false, true]) {
+    const goal = { site: { x, y, z }, radius: 6, flyover }
+    const a = paint({ ...goal, slot: 'A' }, view, 0)
+    const b = paint({ ...goal, slot: 'B' }, view, 0)
+    assert.ok(a.length && b.length === a.length)
+    assert.equal(paint({ ...goal, slot: 'B' }, view, 1), b)
+    let changes = 0
+    for (let i = 0; i < a.length; i++) {
+      if (a[i] === b[i]) continue
+      assert.equal(i % 5, 3)
+      changes++
+    }
+    assert.ok(changes > 0)
+  }
+})
+
 test('a passenger outline eases away on the first keyboard or controller interaction', () => {
   for (const action of [{action: true}, {interact: true}]) {
     const f = practiceSession('pickup').flight
     const focus = missionFocus()
     const person = tracked(f).subject
     assert.equal(person.profile.id, 'doug')
-    assert.equal(focus(f, tracked(f)).opacity, 1)
+    assert.equal(focus(f, { ...tracked(f), slot: 'B' }).opacity, 1)
     stepDay(f, { ...neutral(), ...action }, 0)
     assert.equal(f.rider?.person, person)
     assert.equal(f.conversation, undefined)
@@ -250,6 +271,7 @@ test('a passenger outline eases away on the first keyboard or controller interac
     for (let i = 0; i < 5; i++) stepDay(f, neutral(), 0)
     const middle = focus(f, tracked(f))
     assert.equal(middle.subject, person)
+    assert.equal(middle.slot, 'B')
     assert.ok(middle.opacity > 0 && middle.opacity < first.opacity)
     for (let i = 0; i < 7; i++) stepDay(f, neutral(), 0)
     assert.equal(focus(f, tracked(f)), undefined)

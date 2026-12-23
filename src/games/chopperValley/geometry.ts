@@ -4,7 +4,7 @@ import { hospitalGarden, gardenGate } from './district.ts'
 import { loadingPad } from './dispatchBay.ts'
 import { onAccess } from './riversidePaving.ts'
 import { finch } from './finch.ts'
-import { stabiliser, turbine } from './aircraftFittings.ts'
+import { servicePanel, stabiliser, turbine } from './aircraftFittings.ts'
 import { trainer, utilityShip } from './aircraft.ts'
 import { drawGenerator } from './generatorModel.ts'
 import { searchLamp } from './lights.ts'
@@ -881,8 +881,7 @@ function finishWithoutAircraft(m: LiveMesh, cue?: Float32Array) {
   if (cue) m.appendWorld(cue)
 }
 
-export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(), pixelRatio = 1, night = false, roomsOnly = false, cue?: Float32Array) {
-  const m = stream
+export function beginActors(m: LiveMesh, v: View | undefined, pixelRatio: number) {
   m.length = 0
   m.parts.length = 0
   m.storeyStart = m.storeyEnd = m.upperStoreyEnd = 0
@@ -890,6 +889,11 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
   m.subjectStart = m.subjectEnd = 0
   m.pilotStart = m.bodyStart = m.torsoEnd = m.pilotEnd = 0
   m.pixelsPerMetre = v ? v.zoom * pixelRatio : Infinity
+}
+
+export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(), pixelRatio = 1, night = false, roomsOnly = false, cue?: Float32Array) {
+  const m = stream
+  beginActors(m, v, pixelRatio)
   if (roomsOnly) {
     f.rooms?.draw(m, f, v, true)
     m.transform = (p) => p
@@ -950,6 +954,8 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
     return m.buffer.subarray(0, m.length)
   }
   const powered = f.engine.stage !== 'off' && (!night || (f.engine.stage !== 'stopping' && f.engine.stage !== 'flameout'))
+  const service = f.day?.shift?.service
+  if (service?.stage === 'fitting' && f.kit.delivered) servicePanel(m, f.time - service.since!)
   const flashing = powered && Math.sin(f.time * 6) > 0.5
   if (searchLamp(f)) {
     m.material = 28

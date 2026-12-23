@@ -7,14 +7,20 @@ import { reserveLitres } from './engine.ts'
 import { inReach } from './hose.ts'
 import { insideTruck, recoverPickup } from './pickup.ts'
 import { cottageRooms } from './lakeBuildings.ts'
-import { stand } from './footwork.ts'
+import { runSpeed, stand } from './footwork.ts'
 import { canPetPepper, pepper } from './pepper.ts'
 import { tennisBall } from './ball.ts'
 import { atRiverside, neighbours, riverside } from './district.ts'
 import { worldPoint } from './buildings/axes.ts'
 import { walkAt } from './buildings/walking.ts'
 import { sill } from './errands.ts'
-import { fuelBill, money, notify, openDay, takeHome, updateRadio, wakeTime, type Assignment, type Day, type Morning } from './daybook.ts'
+import { activeCall, dayClear, focusJob, fuelBill, money, notify, offDuty, openDay, pending, pins, takeHome, updateRadio, wakeTime, type Assignment, type Day, type Morning } from './daybook.ts'
+import { eveningBreak, minimumDay, newSummer, settleSummer, summerDusk, type Settlement } from './season.ts'
+import { summerPlan } from './summerSchedule.ts'
+import { roster } from './summerCalendar.ts'
+import { atMill, inCharge, onHold, orderBook, serviceDue, stepOrder } from './extraWork.ts'
+import { handToBo, stageParts, stepService } from './maintenance.ts'
+import { reconcileFuel, stepManifest } from './dispatchHelp.ts'
 import { checkFlying } from './flyingRules.ts'
 import { checkRide } from './sentiment.ts'
 import { overnight } from './story/runtime.ts'
@@ -41,18 +47,34 @@ export const firstMorning = (): Morning => ({
   aircraft: { ...homePad, fuel: 180 },
 })
 
+export function summerMorning(seed?: number): Morning {
+  const season = newSummer(seed)
+  season.plan = summerPlan(season, 1)
+  return { ...firstMorning(), season }
+}
+
 export function startDay(
   morning = firstMorning(),
   dream = false,
-  slate: Assignment[] = offers(morning.number),
+  slate?: Assignment[],
 ): WorkingFlight {
-  const day = openDay(morning, slate, dream)
+  const season = morning.season
+  const plan = season && (season.plan ?? summerPlan(season, morning.number))
+  const day = openDay(morning, slate ?? plan?.jobs ?? offers(morning.number), dream)
+  if (plan && season) {
+    day.shift = {
+      page: plan.page, title: plan.title, note: plan.note, off: plan.off,
+      ...(plan.part && { service: { part: plan.part, stage: 'collect' as const } }),
+      orders: orderBook(season.seed, morning.number),
+    }
+    if (plan.off) day.finished = 0
+  }
   const f = Object.assign(initialFlight(undefined, 0, true), { day })
   f.memories = morning.memories
   const { fuel, ...position } = morning.aircraft
-  Object.assign(f, position)
+  Object.assign(f, plan?.part ? homePad : position)
   f.engine.fuel = fuel
-  if (morning.pickup) Object.assign(f.truck, morning.pickup)
+  if (morning.pickup && !plan?.part) Object.assign(f.truck, morning.pickup)
   const p = f.pilot
   Object.assign(p, {
     mode: 'walking',
@@ -67,6 +89,7 @@ export function startDay(
   f.pepper=pepper()
   f.ball=tennisBall()
   setUpJobs(f)
+  stageParts(f)
   if (morning.pickup) recoverPickup(f)
   f.rooms.resume?.(f, 0)
   stand(p)
@@ -108,12 +131,13 @@ export function atDesk(f: Flight, waking = false): 'board' | 'bed' | undefined {
 
 export function boardGoal(f: WorkingFlight) {
   if (f.pilot.mode !== 'walking' || f.time < wakeTime || f.conversation) return
-  if (f.day.dusk !== null) {
+  if (offDuty(f.day)) {
     if (atHome(f)) return { site: bed, radius: 0, subject: bed.prop }
     if (!f.rooms?.showing) return { site: cabin, radius: 0, door: cabin }
     return
   }
   if (f.day.selected >= 0) return
+  if (f.day.shift && (f.day.shift.orders.active || f.day.shift.recovery || serviceDue(f.day))) return
   // Once checked in, the radio reaches the pilot anywhere. Don't keep
   // pointing back to an empty board while waiting for or answering a call.
   if (f.day.checkedIn !== undefined && !f.day.jobs.some(job => job.offer === 'board')) return
@@ -127,10 +151,19 @@ export function bedtimeBlocker(f: Flight) {
   if (f.rider) return 'See your passenger off first.'
   if (!f.grounded || f.engine.stage !== 'off') return 'Park and shut down the helicopter first.'
   if (f.hose.place !== 'pump') return 'Return the fuel hose to the pump first.'
+  if (f.day?.shift) {
+    if (activeCall(f.day)) return 'A rescue is still in progress.'
+    if (serviceDue(f.day)) return 'Get the helicopter ready with Bo first.'
+    if (!dayClear(f.day)) return 'Work remaining · Check the job board.'
+    if (f.day.shift.orders.active) return 'Finish or release your extra order first.'
+    if (f.day.shift.recovery && f.day.shift.recovery.stops < 4) return 'Finish the road manifest first.'
+  }
   return ''
 }
 
 export function recoveryStatus(f: WorkingFlight) {
+  const { number, season } = f.day.morning
+  if (season && roster(season.seed, number + 1) === 'parts') return
   if (!f.grounded || f.crash || f.engine.stage !== 'off' || f.engine.fuel > reserveLitres || inReach(f)) return
   if (f.rider || f.hose.place !== 'pump') return
   return insideTruck(f.truck, homePad.x, homePad.y, rotorRadius) ? 'blocked' : 'available'
@@ -138,37 +171,99 @@ export function recoveryStatus(f: WorkingFlight) {
 
 // Closing the books is the only operation that advances the date. The
 // next opening balance already includes tonight's bills. Never top up.
-export function tomorrow(f: WorkingFlight, requestRecovery = false): Morning {
+export function tomorrow(f: WorkingFlight, requestRecovery = false, choice: Settlement = {}): Morning {
   const { x, y, z, c, s, slope, grade } = f.truck
   const recover = requestRecovery && recoveryStatus(f) === 'available'
-  const pad = recover ? homePad : { x: f.x, y: f.y, z: f.z, yaw: f.yaw }
+  const result = f.day.morning.season && (f.day.shift?.final ?? settleSummer(f.day, { ...choice, recover }))
+  const number = f.day.morning.number + 1
+  const season = result && { ...result, plan: summerPlan(result, number) }
+  // Bo brings both vehicles to the workshop overnight for a booked
+  // service. The helicopter comes back with exactly the fuel left in it.
+  const pad = recover || season?.plan.part ? homePad : { x: f.x, y: f.y, z: f.z, yaw: f.yaw }
   return {
-    number: f.day.morning.number + 1,
-    balance: takeHome(f.day, recover),
+    number,
+    balance: result?.receipt?.cash ?? takeHome(f.day, recover),
+    ...(season && { season }),
     ...(f.memories && { memories: overnight(f.memories, f.day.morning.number) }),
-    aircraft: { ...pad, fuel: f.engine.fuel },
-    pickup: { x, y, z, c, s, slope, grade },
+    aircraft: { ...pad, fuel: Math.max(0, f.engine.fuel - (f.day.shift?.suppliedLeft ?? 0)) },
+    ...(!season?.plan.part && { pickup: { x, y, z, c, s, slope, grade } }),
   }
 }
+
+export function wakeForCall(f: WorkingFlight, choice: Settlement) {
+  const { day, time } = f
+  const job = day.jobs.find(j => j.overnight && j.offer === 'standby' && pending(j))
+  if (!job || !day.shift) return false
+  job.offer = 'radio'
+  day.transmission = job.id
+  day.finished = null
+  day.selected = -1
+  day.dusk = time - summerDusk - 1
+  day.shift.alarm = { time, clock: day.morning.season!.plan?.clock ?? '02:16' }
+  day.shift.draft = choice
+  day.notice = ''
+  day.dream = false
+  f.truck.headlights = true
+  return true
+}
+
+export const wakingAtNight = (day: Day, now: number) =>
+  !!day.shift?.alarm && now - day.shift.alarm.time < 3.8
 
 export function stepDay(f: WorkingFlight, input: Controls, ambient: number) {
   const wind = routeWind(f, ambient)
   const { engine, day } = f
   const wasGrounded = f.grounded
   const refuelling = engine.refuelling
-  if (f.time < wakeTime) step(f, { lever: 0, forward: 0, right: 0, pedal: 0 }, wind)
+  const book = day.shift?.orders
+  const night = wakingAtNight(day, f.time)
+  const handoff = !!(input.action || input.interact) && !!handToBo(f)
+  const operating = book?.mill?.operating ||
+    (book?.active === 'rack' && !activeCall(day) && (input.action || input.interact) && atMill(f))
+  if (f.time < wakeTime || night || handoff || operating) step(f, { lever: 0, forward: 0, right: 0, pedal: 0 }, wind)
   else {
     if (input.releaseCargo) releaseTether(f)
+    const { pilot: p } = f
+    const { x, y } = p
+    const learning = p.mode === 'walking' && p.travel.mode === 'ground' ? day.firstSteps : undefined
     step(f, input, wind)
+    // Record demonstrated actions in the day so restoring a save or replaying
+    // its inputs doesn't repeat a lesson. Pushing against a wall doesn't count.
+    const walk = input.walk
+    if (learning && walk && p.mode === 'walking' && !input.inspecting) {
+      if (walk.jump && (p.travel.mode === 'air' || p.travel.mode === 'vault')) learning.jumped = true
+      const distance = Math.min(dt * runSpeed, Math.hypot(p.x - x, p.y - y))
+      if (distance && (walk.x || walk.y) && p.travel.mode === 'ground') {
+        learning.walked += distance
+        if (!f.rooms?.cut) learning.outdoors += distance
+        if (Math.hypot(walk.x, walk.y) > .65) learning.ran = true
+      }
+    }
   }
   if (f.crash) return
   if (f.cargo) stepCargo(f, dt, wind)
   if (refuelling && !engine.refuelling) notify(day, f.time, 'Fuel today  ·  ' + money(fuelBill(day)))
   checkFlying(f, wasGrounded)
   checkRide(f, dt)
-  if (day.dusk !== null) return
+  if (!day.shift && day.dusk !== null) return
   updateRadio(day, f.time)
   if (day.finished == null) checkJobs(f)
+  if (day.shift) {
+    const selected = day.jobs[day.selected]
+    if (selected && onHold(f, selected)) {
+      const rescue = day.jobs.findIndex(j => j.rescue && pending(j))
+      // A pair can show both routes as held while the radio is ringing.
+      // A lone instruction would still ask for a pickup we just suspended.
+      if (rescue >= 0 || !pins(day)) focusJob(day, rescue)
+    }
+    reconcileFuel(f)
+    stepManifest(f, dt)
+    stepService(f, handoff)
+    stepOrder(f, input, dt)
+    if (activeCall(day) || day.dusk !== null) return
+    if (day.shift.late && f.time >= minimumDay + wakeTime) day.dusk = f.time
+    if (day.dusk !== null || inCharge(f) || serviceDue(day)) return
+  }
   if (day.finished != null) {
     // Deliveries can also come back by road. A parked aircraft at home
     // doesn't count while the pilot is still away in the pickup.
@@ -178,6 +273,9 @@ export function stepDay(f: WorkingFlight, input: Controls, ambient: number) {
         ? f.grounded && atRiverside(f, 'air')
         : (p.mode === 'driving' || (p.mode === 'walking' && p.travel.mode === 'ground')) &&
           atRiverside(p, 'road')
-    if (arrived) day.dusk = f.time
+    if (arrived && day.shift) {
+      day.shift.homeAt ??= f.time
+      if (!day.shift.orders.active && f.time >= Math.max(minimumDay + wakeTime, day.shift.homeAt + eveningBreak)) day.dusk = f.time
+    } else if (arrived) day.dusk = f.time
   }
 }

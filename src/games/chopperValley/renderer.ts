@@ -18,7 +18,8 @@ import { goalPainter, type Goal } from './goals'
 import { missionFocus, outlineBounds, outlineFragment } from './goalOutline'
 import { lakeBuildings } from './lakeBuildings'
 import { roomBackdrop } from './buildings/rooms'
-import { moonBuildings, moonLamps, moonSky, moonShade, roomLight } from './moonlight'
+import { drawSortingFloor } from './millScene'
+import { bedsideLamp, moonBuildings, moonLamps, moonSky, moonShade, roomLight } from './moonlight'
 import { sunlightLost } from './daybook'
 import { movingLights, headlights, lightLevel, lightUniforms } from './lights'
 import type { Flight } from './flight'
@@ -278,6 +279,7 @@ uniform sampler2D grain,surface,brushes;
 #ifdef FULL_MOON
 uniform sampler2D lamps;
 uniform vec4 litRoom;
+uniform vec4 alarmLamp;
 #endif
 ${lightUniforms}
 uniform vec2 lightCenter,elevation;
@@ -688,6 +690,7 @@ void main(){
   gl.uniform1i(gl.getUniformLocation(valley.program, 'brushes'), 3)
   const lamps = night ? gl.createTexture() : null
   const litRoom = night ? gl.getUniformLocation(valley.program, 'litRoom') : null
+  const alarmLamp = night ? gl.getUniformLocation(valley.program, 'alarmLamp') : null
   const lightRig = movingLights()
   const lightCount = gl.getUniformLocation(valley.program, 'lightCount')
   const emitters = gl.getUniformLocation(valley.program, 'emitters[0]')
@@ -768,10 +771,10 @@ void main(){
     const pass = link(outlineFragment, screenTriangle)
     const u = (name: string) => gl.getUniformLocation(pass.program, name)
     gl.uniform1i(u('silhouette'), 7)
-    return { ...pass, bounds: u('bounds'), opacity: u('opacity'), stroke: u('stroke') }
+    return { ...pass, bounds: u('bounds'), opacity: u('opacity'), stroke: u('stroke'), tint: u('tint') }
   }
   let outline: ReturnType<typeof outlineProgram> | undefined
-  function drawOutline(data: ArrayLike<number>, start: number, end: number, v: View, time: number, opacity: number) {
+  function drawOutline(data: ArrayLike<number>, start: number, end: number, v: View, time: number, focus: NonNullable<ReturnType<typeof focusOn>>) {
     const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight
     const box = outlineBounds(data, start, end, v, w, h)
     if (!box || mask === null) return
@@ -798,7 +801,9 @@ void main(){
     gl.uniform4i(edge.bounds, left, bottom, width, height)
     gl.uniform1i(edge.stroke, h < 310 ? 1 : 2)
     gl.uniform1f(edge.clock, time)
-    gl.uniform1f(edge.opacity, opacity)
+    gl.uniform1f(edge.opacity, focus.opacity)
+    if (focus.slot === 'B') gl.uniform3f(edge.tint, 1, .7, .42)
+    else gl.uniform3f(edge.tint, .24, 1, .9)
     gl.depthMask(false)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
     gl.depthMask(true)
@@ -1106,7 +1111,7 @@ void main(){
   }
   return {
     draw(f: Flight, v: View, wind = 0, reduced = false, goal?: Goal) {
-      const dusk = night ? lighting === 'cycle' && f.day ? ease(sunlightLost(f.day, f.time)) : 1 : 0
+      const dusk = night && !v.mill ? lighting === 'cycle' && f.day ? ease(sunlightLost(f.day, f.time)) : 1 : 0
       if (night) {
         // One moving light for the shadow atlas and the live scenery.
         // Give the low sun a short warm stretch before the moon takes over.
@@ -1117,21 +1122,23 @@ void main(){
           horizon[1] * (1-dusk) + .125*dusk + .062*evening,
           horizon[2] * (1-dusk) + .225*dusk + .012*evening, 1)
       }
-      const mode = v.firstPerson || f.crash ? '' : f.pilot.mode
-      const interior = v.firstPerson || !f.rooms?.showing ? 1 : f.rooms.interior
+      const mode = v.firstPerson || v.mill || f.crash ? '' : f.pilot.mode
+      const interior = v.firstPerson || v.mill || !f.rooms?.showing ? 1 : f.rooms.interior
       const crossing = interior < 1
       const enclosed = f.rooms?.showing ? f.rooms.enclosed : 0
-      const indoors = enclosed === 1
+      const indoors = v.mill || enclosed === 1
       const tracked = mode && !indoors ? subject(f) : ''
       visibility(f, tracked)
       const threshold = crossing || (enclosed > 0 && !indoors && !f.rooms?.showing?.landing)
-      const visible = tiles.visible(v, f.rooms?.showing, f.rooms?.openings)
+      const visible = v.mill ? [] : tiles.visible(v, f.rooms?.showing, f.rooms?.openings)
       const lampsOn = dusk > lightLevel
       const cue = goal && paintGoal(goal, v, f.time)
       const focus = focusOn(f, goal)
       stream.subject = focus?.subject
-      const actors = (onlyRoom: boolean, view = v) =>
-        helicopter(f, wind, view, stream, gl.drawingBufferWidth / v.w, lampsOn, onlyRoom, cue)
+      const ratio = gl.drawingBufferWidth / v.w
+      const actors = (onlyRoom: boolean, view = v) => view.mill && f.day?.shift?.orders.mill
+        ? drawSortingFloor(stream, f, f.day.shift.orders.mill, view, ratio)
+        : helicopter(f, wind, view, stream, ratio, lampsOn, onlyRoom, cue)
       let live = actors(indoors)
       // A parked aircraft is part of the roof reveal. Keep the walker,
       // their gear and their shadows on the occupied floor throughout.
@@ -1252,6 +1259,7 @@ void main(){
           }
           gl.uniform1i(closeSampler, actorMap ? 4 : 1)
           if (litRoom) gl.uniform4fv(litRoom, roomLight(street ? undefined : f.rooms?.showing?.lot))
+          if (alarmLamp) gl.uniform4fv(alarmLamp, bedsideLamp(f))
           const beams = roomOnly ? 0 : lightRig.update(f, v, dusk)
           gl.uniform1i(lightCount,beams)
           if (beams) {
@@ -1432,14 +1440,14 @@ void main(){
         if (!depth && focus) {
           const { subjectStart: a, subjectEnd: b } = stream
           if (b > a && (b <= skipStart || (a >= startSolid && b <= endSolid))) {
-            drawOutline(live, a, b, v, f.time, focus.opacity)
+            drawOutline(live, a, b, v, f.time, focus)
           } else if (roomBuffer) {
             const cut = f.rooms?.showing
             const mesh = upstairs ? cut?.landing?.mesh : cut?.mesh
             const prop = mesh?.parts.find(part => part.key === focus.subject)
             if (mesh && prop) {
               bind(roomBuffer)
-              drawOutline(mesh.data, prop.first * 5, prop.end * 5, v, f.time, focus.opacity)
+              drawOutline(mesh.data, prop.first * 5, prop.end * 5, v, f.time, focus)
               bind(actor)
             }
           }

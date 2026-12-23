@@ -240,7 +240,13 @@
   font-style: normal;
 }
 
-.valley-order[aria-pressed='true'] em::before {
+.valley-job-slot {
+  background: #c3f5e7;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+.valley-job-slot[data-route='B'] { background: #ffddbe; color: #823d11; }
+.valley-order[aria-pressed='true'] em:not(.valley-job-slot)::before {
   content: '';
   width: 7px;
   height: 7px;
@@ -688,7 +694,7 @@
     inset: 0;
     z-index: 1;
     background: #0c302e;
-    clip-path: polygon(0 0, 195px 0, 236px 33%, 277px 71%, 360px 100%, 0 100%);
+    clip-path: polygon(0 0, 195px 0, 236px 33%, 322px 71%, 366px 100%, 0 100%);
   }
   .valley-panorama { right: -38px; }
   .valley-heading, .valley-book-head > button { z-index: 1; }
@@ -735,4 +741,23 @@
   .valley-book-buttons { padding-inline: 10px; }
   .valley-book-buttons button { font-size: 13px; gap: 5px; padding-inline: 7px; }
   .valley-book-buttons .valley-accept { padding-inline: 11px; }
+}
+
+/* Keep the long evening title and radio status on the shaded hillside. */
+@media (min-width: 575px) and (max-width: 810px) {
+  .valley-heading h2 { font-size: 4vw; }
+}
+@media (min-width: 441px) and (max-width: 574px) {
+  .valley-heading h2 { font-size: 4.7vw; }
+}
+@media (max-width: 440px) {
+  .valley-book-head::after {
+    clip-path: polygon(0 0, calc(100% - 132px) 0, calc(100% - 105px) 70%, 95% 100%, 0 100%);
+  }
+  .valley-panorama-aircraft { transform: translate(20px, 12px) scale(.68); }
+  .valley-heading { width: calc(100% - 104px); gap: 5px; }
+  .valley-heading .valley-label { display: none; }
+  .valley-heading h2 { font-size: 22px; text-wrap: balance; }
+  .valley-heading > div { display: grid; grid-template-columns: 16px auto; gap: 2px 5px; }
+  .valley-heading > div span { grid-column: 2; padding: 0; border: none; }
 }

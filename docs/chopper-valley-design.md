@@ -22,13 +22,13 @@ Spot a coat halfway down a bluff. From the air, pick a patch of grass big enough
 
 ## Start playing
 
-Open [Chopper Valley](/chopper-valley) to choose a working day, a free flight or the [flight school at Kestrel Field](/chopper-valley/training). A [working day](/chopper-valley/blackwood) starts in the pilot’s cabin or resumes the autosave. Start each morning by checking the board with **D-pad up** or **J**. The pilot chooses which jobs to accept. Emergencies and late requests on the dispatch radio leave the current route intact until the pilot responds. The [Blackwood guide](chopper-valley-blackwood.md) covers fares, deliveries, six rescues, the accounts and sleep.
+Open [Chopper Valley](/chopper-valley) to choose a working day, a free flight or the [flight school at Kestrel Field](/chopper-valley/training). A new [working game](/chopper-valley/blackwood) spans a [90-day summer](chopper-valley-season.md). Wake in the pilot’s cabin or resume the autosave. Check the board with **D-pad up** or **J**. Track two jobs together and switch focus with **D-pad right** or **T**. The [Blackwood guide](chopper-valley-blackwood.md) covers charters, rescues, night calls, extra orders and buying the helicopter. Paid detours can affect waiting customers. Ordinary work and exploration remain unhurried.
 
 The [Blackwood story](../public/stories/blackwood.json) supplies the missions, briefs, radio calls and daily routines. [Write and rehearse a shift](chopper-valley-story.md) in the local editor. Put the reason for a trip in its brief. Let the pilot discover the rest through a familiar face, a new destination or the way someone reacts to yesterday’s landing. Give the pilot a reason to combine trips or change plans. Flying a local errand can cost more than the fare. Charters, remote landings, extra passengers and short notice all pay more.
 
-Choose **Free flight** to pick a Blackwood starting site on the [chart](/chopper-valley/blackwood?chart). Select **Start flight** to fly from [Riverside](/chopper-valley/blackwood?start=riverside) or another site. Reset returns you there. **Change starting site** reopens the chart with that site selected. Free flight leaves your working day and school logbook alone.
+Choose **Free flight** to pick a Blackwood starting site on the [chart](/chopper-valley/blackwood?chart). Select **Start flight** to fly from [Riverside](/chopper-valley/blackwood?start=riverside) or another site. **Reset** in Pause returns you there. **R** retries after a crash. **Change starting site** reopens the chart with that site selected. Free flight leaves your working day and school logbook alone.
 
-Open **Controls** from the main menu or pause to look up keyboard and controller actions. During play the guide opens to your current activity. The HUD keeps nearby interactions, flight warnings and the current lesson in view. Press **Esc**, **P** or the controller’s **Menu / Options** button to pause. **Settings** remembers sound, camera distance and pixel size in this browser. Opening the job board, logbook, controls or settings from pause lets you go back without resuming play.
+Open **Controls** from the main menu or pause to look up keyboard and controller actions. During play the guide opens to your current activity. The HUD keeps nearby interactions, flight warnings and the current lesson in view. Press **Esc**, **P** or the controller’s **Menu / Options** button to pause. **Settings** remembers sound, camera distance, pixel size and controller rumble in this browser. Opening the job board, logbook, controls or settings from pause lets you go back without resuming play.
 
 In a development build press **backquote** (<kbd>&#96;</kbd>) from the title, during play or on pause to open the developer panel. It links to the [Wattle study](/chopper-valley/wattle), training sites, night flying, the story editor and the building inventory. In play you can also test fixed and follow cameras, tilt presets and wind. Passenger ballast is available in free flight. Close the panel with the same key or **Esc**. See the [play review](chopper-valley-review.md) for trips on foot, by road and in the air.
 
@@ -90,7 +90,7 @@ On the [Box Canyon trail](/chopper-valley/blackwood?start=canyon-camp), a natura
 
 *River pickup, an [art study](images/bac-concept-prompts.md#chopper-valley) with instruments hidden. The shadow falls downstream. The ripples show where the aircraft actually hovers.*
 
-The following sections mix flight tuning targets with proposals for later playtests. The cargo hook, rescue basket and calls are future work.
+The following sections mix flight tuning targets with proposals for later playtests. Blackwood already has [a cargo tether](chopper-valley-blackwood.md#power-for-the-camp), [radio calls](chopper-valley-blackwood.md#dispatch-radio) and [patient carries](chopper-valley-blackwood.md#carrying-an-injured-patient). The powered hook, rescue basket and Kit’s rooftop call below are proposals.
 
 ## Flight school at Kestrel Field
 
@@ -223,7 +223,7 @@ Blackwood Valley spans 3,088 m east to west and 1,488 m north to south. Full lif
 
 **The valley keeps working.** Each resident has a home and somewhere to be. Parked vehicles and moored boats belong to people. Blackwood has no anonymous traffic loops. The convoy simulation remains available to exercise clearance, braking and the tunnel signals in tests. Birds rise ahead of a low pass and cattle lift their heads. Rotor wash should read in grass, treetops, spray and dust.
 
-For the valley chart, hold **LB / L1** on foot or **X / □** in a vehicle. On keyboard hold **C** anywhere. Tap **Y / △** with the chart open, or **M** at any time, to cycle pads and the unmarked free-flight setting. Both maps rotate with the view.
+For the valley chart, hold **LB / L1** on foot or **X / □** in a vehicle. On keyboard hold **C** anywhere. Tap **Y / △** with the chart open, or **M** at any time, to cycle pads and the unmarked free-flight setting. The chart keeps north at the top and numbers the stops on the current job. The small compass rotates with the view.
 
 **Give every object a job.** At Riverside the fuel tank needs a pump, a hose, a protected apron and a route to the aircraft. The dock needs a boat, a mooring, a way ashore. Test new places in the same way. During a flyover you should be able to tell who works here, what arrives and what leaves.
 

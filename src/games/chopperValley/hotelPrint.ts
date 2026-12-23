@@ -1,0 +1,101 @@
+import { subjects } from './aerial.ts'
+import { mainStreet } from './district.ts'
+import { Mesh, type LiveMesh } from './geometry.ts'
+import { at, worldPoint } from './buildings/axes.ts'
+import { walkAt } from './buildings/walking.ts'
+import { sill } from './buildings/rooms.ts'
+import type { Flight } from './flight.ts'
+import type { View } from './view.ts'
+
+// The same print goes on the album in the lounge and into the pilot's
+// hands at reading distance. Bake its tiny world mesh just once per photo.
+function album() {
+  const lot = mainStreet.hotel.lot
+  const table = walkAt(lot)(0).floor.props.find(p => p.item === 'lowTable')!
+  return { ...worldPoint(lot, table.x - .14, table.y - .025), z: lot.z + sill + .491 }
+}
+
+function mount(photo: HTMLImageElement) {
+  const page = document.createElement('canvas')
+  const cols = page.width = 30, rows = page.height = 20
+  const c = page.getContext('2d')
+  if (!c) return
+  c.drawImage(photo, 0, 0, cols, rows)
+  const pixels = c.getImageData(0, 0, cols, rows).data
+  const m = new Mesh()
+  const book = album()
+  m.material = 8
+  at(m, book.x, book.y, book.z, -.12, () => {
+    m.box(-.207, -.148, 0, .414, .296, .007, 0xffedc4)
+    const w = .38 / cols
+    for (let i = 0; i < cols * rows; i++) {
+      const j = i * 4
+      const tint = (pixels[j] << 16) | (pixels[j + 1] << 8) | pixels[j + 2]
+      m.sheet(-.19 + (i % cols) * w, -.133 + Math.floor(i / cols) * w, .009, w, w, tint)
+    }
+  })
+  return new Float32Array(m.data)
+}
+
+type Copy = { uri: string; image: HTMLImageElement; mesh?: Float32Array }
+let copy: Copy | undefined
+function display(f: Flight) {
+  const uri = f.day?.morning.season?.postcard?.image
+  if (!uri || typeof Image === 'undefined') return
+  if (copy?.uri !== uri) {
+    const paper: Copy = { uri, image: new Image() }
+    paper.image.onload = () => { paper.mesh = mount(paper.image) }
+    paper.image.src = uri
+    copy = paper
+  }
+  return copy
+}
+
+export function loungeTable(m: LiveMesh, f: Flight) {
+  const paper = display(f)
+  if (paper?.mesh) m.appendWorld(paper.mesh)
+}
+
+export function readPostcard(c: CanvasRenderingContext2D, f: Flight, v: View) {
+  const card = f.day?.morning.season?.postcard
+  if (!card || f.rooms?.cut?.lot !== mainStreet.hotel.lot || f.rooms.level || f.rooms.name !== 'Lounge' ||
+      f.conversation || f.pilot.mode !== 'walking' || f.pilot.travel.mode !== 'ground') return
+  const print = display(f)
+  if (!print?.mesh) return
+  const book = album()
+  const r = Math.hypot(f.pilot.x - book.x, f.pilot.y - book.y)
+  if (r >= 2.15) return
+  const amount = Math.min(1, (2.15 - r) / .55)
+  const portrait = v.h > v.w * 1.08
+  const s = portrait ? Math.min(.82, v.w / 386, (v.h * .37 - 87) / 268) :
+    Math.min(1, v.w / 814, (v.h - 134) / 274)
+  if (s < .34) return
+  const left = v.project(f.pilot.x, f.pilot.y, f.pilot.z).x < v.w * .55
+  const x = portrait ? v.w / 2 - 156 * s : left ? v.w - 330 * s - 12 : 20
+  const y = portrait ? 87 : v.h < 430 ? 86 : 126
+  c.save()
+  c.globalAlpha = amount
+  c.translate(x, y + (1 - amount) * 12)
+  c.scale(s, s)
+  c.rotate(-.029)
+  c.shadowBlur = 17
+  c.shadowOffsetY = 5
+  c.shadowColor = '#061d20aa'
+  c.fillStyle = '#ffefd1'
+  c.fillRect(0, 0, 314, 268)
+  c.shadowColor = 'transparent'
+  c.drawImage(print.image, 13, 13, 288, 192)
+  c.fillStyle = '#163b38'
+  c.textAlign = 'left'
+  c.font = 'bold 18px "Archivo", sans-serif'
+  c.fillText(subjects[card.id].name, 15, 230, 163)
+  c.textAlign = 'right'
+  c.font = 'bold 14px "Archivo", sans-serif'
+  c.fillStyle = '#ac4f2e'
+  c.fillText('DAY ' + card.day + '  ·  ' + card.score + '/100', 299, 229)
+  c.textAlign = 'left'
+  c.fillStyle = '#355d55'
+  c.font = 'italic 16px Georgia, serif'
+  c.fillText('I kept one for the lounge.   — Evie', 15, 253, 284)
+  c.restore()
+}

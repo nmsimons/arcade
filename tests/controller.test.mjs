@@ -207,6 +207,26 @@ test('menu navigation repeats at a bounded cadence, while confirmation and cance
   assert.deepEqual(reader.sample([p],'menu:Replace saved expedition',800).pressed,[])
 })
 
+test('spatial menus hold one direction through stick wobble and still respond to deliberate turns', () => {
+  const p = pad(), reader = createControllerReader()
+  const move = (x, y, time) => {
+    p.axes = [x, y, 0, 0]
+    return reader.sample([p], 'menu:board', time, true, 'spatial').navigation
+  }
+  assert.equal(move(0, 0, 0), null)
+  assert.equal(move(.68, .69, 16), 'down')
+  for (let i = 2; i < 22; i++) assert.equal(move(.68, i % 2 ? .69 : .67, i * 16), null)
+  assert.equal(move(.68, .67, 368), 'down')
+  assert.equal(move(.91, .57, 384), 'right')
+  assert.equal(move(.56, 0, 400), null)
+  assert.equal(move(.62, 0, 416), null)
+  button(p, 12, 1)
+  assert.equal(move(1, 0, 432), 'up')
+  button(p, 12, 0)
+  assert.equal(move(0, 0, 448), null)
+  assert.equal(move(-.8, 0, 464), 'left')
+})
+
 test('menu navigation preserves direction, and map panning is separate from D-pad selection',()=>{
   const p=pad(),reader=createControllerReader();reader.sample([p],'menu:pause',0)
   button(p,15,1);assert.equal(reader.sample([p],'menu:pause',16).navigation,'right')

@@ -1,5 +1,6 @@
 import { partnerPose } from './rescueRope.ts'
 import { drawDog } from './dogs.ts'
+import { surprise } from './pepperCompany.ts'
 import { restingPose } from './carryPose.ts'
 import { drawProp, workingPose, type HandProp } from './chores.ts'
 import { drawBallHand, drawBallTray, looseBall } from './ballPose.ts'
@@ -913,8 +914,8 @@ export function activity(m: Mesh, f: Flight, wind: number, view?: View, roomsOnl
       [x, y, z, yaw, jacket],
       index,
       rest?.id === person.profile.id && person.injury ? restingPose(person.injury, f.time - rest.resting!) :
-      (f.day && partnerPose(m,person)) || workingPose(person, f.time,
-        f.conversation?.id === person.profile.id ? f.conversation : undefined),
+      (f.day && partnerPose(m,person)) || surprise(f.pepper, person, workingPose(person, f.time,
+        f.conversation?.id === person.profile.id ? f.conversation : undefined)),
       person.outfit,
       undefined,
       person.injury,

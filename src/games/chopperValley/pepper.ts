@@ -31,6 +31,7 @@ import { rideAlong, type DogRide } from './dogRide.ts'
 import { walkingHeight } from './valley.ts'
 import { waterLevel } from './lake.ts'
 import { chaseBall, passesPilot, waterContact } from './fetch.ts'
+import { playAlong, skirtPeople, type Hello } from './pepperCompany.ts'
 
 const footprintRadius = 0.068
 const spot = ({ x, y, z }: Track): Track => ({ x, y, z })
@@ -57,6 +58,8 @@ export function pepper() {
     vy: 0,
     spin: 0,
     sidestep: undefined as Track | undefined,
+    hello: undefined as Hello | undefined,
+    lastHello: undefined as number | undefined,
     retry: 0,
     jump: undefined as { from: Track; to: Track; time: number; duration: number } | undefined,
     ride: undefined as DogRide | undefined,
@@ -325,6 +328,8 @@ function follow(f: Flight, d: Pepper, dt: number) {
   const chasing = chaseBall(f, d, dt)
   const ball = f.ball
   const mouth = ball?.place === 'mouth'
+  if (!chasing && !mouth && playAlong(f, d, dt, clearStep)) return
+  d.hello = undefined
   const incoming = (p.x - d.x) * p.vx + (p.y - d.y) * p.vy < -0.02
   if (
     !chasing &&
@@ -519,7 +524,10 @@ export function updatePepper(f: Flight, dt: number) {
     yaw = d.yaw
   if (d.jump) {
     if (!f.ball?.chase) remember(f, d, dt)
-  } else if (!rideAlong(f, d, dt)) follow(f, d, dt)
+  } else if (!rideAlong(f, d, dt)) {
+    follow(f, d, dt)
+    skirtPeople(f, d, dt, clearStep)
+  } else d.hello = undefined
   const bound = d.jump
   if (bound) {
     const { from, to, duration } = bound
@@ -554,7 +562,7 @@ export function updatePepper(f: Flight, dt: number) {
       if (Math.abs(z - d.z) < 0.5) d.z = z
     }
   }
-  if (d.ride && d.ride.stage !== 'approach') d.footfalls = undefined
+  if ((d.ride && d.ride.stage !== 'approach') || d.hello?.phase === 'bound') d.footfalls = undefined
   else pawContacts(d, x, y, yaw, dt)
 }
 
@@ -568,6 +576,7 @@ export function canPetPepper(f: Flight) {
     f.ball?.place === 'mouth' ||
     f.ball?.place === 'hand' ||
     f.time < wakeTime ||
+    d.hello?.phase === 'bound' ||
     d.pet ||
     d.shake ||
     d.jump ||

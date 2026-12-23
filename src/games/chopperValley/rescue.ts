@@ -3,7 +3,7 @@ import { rememberMeeting } from './conversation.ts'
 import { actionButton } from './buttons.ts'
 import { canLift, carryHint, carryKey, handleCarry, lift, type LineUp } from './carry.ts'
 import type { Booking } from './daybook.ts'
-import { notify } from './daybook.ts'
+import { focusJob, notify } from './daybook.ts'
 import type { RescueType } from './story/schema.ts'
 import { story } from './story/book.ts'
 import { atSlider, passengerCapacity, pickupVehicle, rearReach, riderFor, slider } from './boarding.ts'
@@ -283,7 +283,7 @@ export function helpHiker(f: Flight, input: Controls, dt: number, use: boolean, 
   if (!use && !input.whistle) return false
   const action = rescueAction(f)
   if (!action || (!use && action !== 'Whistle')) return false
-  f.day!.selected = f.day!.jobs.indexOf(job)
+  focusJob(f.day!, f.day!.jobs.indexOf(job))
   if (r.stage === 'ward') {
     r.stage = 'treated'
     return true

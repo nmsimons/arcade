@@ -18,6 +18,19 @@ export function triggerPressure(value = 0) {
   return Number.isFinite(value) ? Math.max(0, Math.min(1, (value - TRIGGER_DEAD_ZONE) / (1 - TRIGGER_DEAD_ZONE))) : 0
 }
 
+function menuAxis(x: number, y: number, previous: ControllerNavigation | null) {
+  if (previous) {
+    // A thumb held near 45° can wander across the diagonal every frame.
+    // Retain its direction through small changes in angle or pressure so
+    // the hold timer, rather than stick noise, determines the next step.
+    const along = previous === 'up' ? -y : previous === 'down' ? y : previous === 'left' ? -x : x
+    const across = previous === 'up' || previous === 'down' ? x : y
+    if (along > .38 && Math.abs(across) < along + .14) return previous
+  }
+  const vertical = Math.abs(y) >= Math.abs(x), axis = vertical ? y : x
+  return Math.abs(axis) > .5 ? vertical ? axis < 0 ? 'up' : 'down' : axis < 0 ? 'left' : 'right' : null
+}
+
 /** A shared Haven button performs exactly one action. A nearby interaction
  * wins even while unavailable, so a blocked call never teleports the pilot. */
 export function controllerHavenAction(pressed: readonly number[], hasInteraction: boolean, layout: ControllerLayout = DEFAULT_CONTROLLER_LAYOUT): 'interact' | 'teleport' | undefined {
@@ -44,8 +57,9 @@ export function createControllerReader(layout: ControllerLayout = DEFAULT_CONTRO
   let menuDirection: ControllerNavigation | null = null, repeatAt = 0
   return {
     layout,
+    get device() { return active },
     reset() { context = undefined },
-    sample(pads: readonly (ControllerPad | null)[], screen: string, now: number, focused = true) {
+    sample(pads: readonly (ControllerPad | null)[], screen: string, now: number, focused = true, menu?: 'spatial') {
       let pad: ControllerPad | undefined, next: string | undefined, unsupported = false
       for (const candidate of pads) {
         if (!candidate?.connected) continue
@@ -101,10 +115,10 @@ export function createControllerReader(layout: ControllerLayout = DEFAULT_CONTRO
       }
       let navigation: ControllerNavigation | null = null
       if (screen.startsWith('menu:') || isMap) {
-        const navX = Number(held(15)) - Number(held(14)) || (isMap ? 0 : direction.x)
-        const navY = Number(held(13)) - Number(held(12)) || (isMap ? 0 : direction.y)
-        const vertical = Math.abs(navY) >= Math.abs(navX), axis = vertical ? navY : navX
-        const desired = Math.abs(axis) > .5 ? vertical ? axis < 0 ? 'up' : 'down' : axis < 0 ? 'left' : 'right' : null
+        const dx = Number(held(15)) - Number(held(14)), dy = Number(held(13)) - Number(held(12))
+        const spatial = menu === 'spatial'
+        const desired = isMap || (spatial && (dx || dy)) ? menuAxis(dx, dy, null)
+          : menuAxis(dx || direction.x, dy || direction.y, spatial ? menuDirection : null)
         if (desired && (desired !== menuDirection || now >= repeatAt)) {
           navigation = desired; repeatAt = now + (desired !== menuDirection ? 350 : 120)
         }

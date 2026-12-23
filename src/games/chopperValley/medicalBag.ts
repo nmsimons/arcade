@@ -317,6 +317,7 @@ export function bagPose(f: Flight, pose?: BoardingPose) {
 }
 
 export function drawBag(m: LiveMesh, model: Mesh, f: Flight, pose?: BoardingPose) {
+  if (f.day?.shift?.service?.stage === 'ready' && f.kit.delivered) return
   const start = m.length
   const place = m.transform
   const { x, y, z, yaw } = bagPose(f, pose)

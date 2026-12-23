@@ -1,4 +1,4 @@
-import { advanceFlight, installFlightClock, pauseFlight, startTurbine } from './helpers/chopperValley.mjs'
+import { advanceFlight, installFlightClock, pauseFlight, resetFreeFlight, startTurbine } from './helpers/chopperValley.mjs'
 import { advanceSimulation } from './helpers/simulation.mjs'
 import { test, expect } from './helpers/test.mjs'
 
@@ -180,6 +180,13 @@ test('Chopper Valley flies, pauses, gates the sticks after reconnect and resets'
   await advance(300)
   expect(Number((await state()).collective)).toBeGreaterThan(Number(frozen.collective))
   await page.keyboard.press('r')
+  await page.keyboard.down('r')
+  await advance(100)
+  await page.keyboard.up('r')
+  expect((await state()).engine).toBe('running')
+  expect(Number((await state()).clearance)).toBeGreaterThan(0)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await resetFreeFlight(page)
   await advance(100)
   expect((await state()).clearance).toBe('0.00')
   expect(Number((await state()).elevation)).toBeCloseTo(35 * Math.PI / 180, 3)
@@ -207,10 +214,11 @@ test('Chopper Valley flies, pauses, gates the sticks after reconnect and resets'
   await advance(2500)
   expect((await state()).flight).toBe('stopped')
   await expect(page.getByText('Hard landing', { exact: true })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Controller shortcuts' })).toBeInViewport({ ratio: 1 })
   const panel = await page.locator('.chopper-valley-wreck .menu-surface').boundingBox()
   expect(panel.y).toBeGreaterThan(310)
   await expect(page.getByRole('button', { name: 'Reset to Riverside' })).toBeFocused()
-  await page.keyboard.press('Enter')
+  await page.keyboard.press('r')
   await advance(150)
   expect((await state()).flight).toBe('landed')
   await page.keyboard.press('p')
@@ -282,7 +290,7 @@ test('a batched cockpit exit matches all flight readings and the rendered frame'
   await expect(hud).toHaveAttribute('data-pilot', 'seated', { timeout: 15000 })
   await pauseFlight(page)
   const exit = async (advance) => {
-    await page.keyboard.press('r')
+    await resetFreeFlight(page)
     await page.keyboard.press('e')
     await page.evaluate(() => { window.worldFrames = 0 })
     await advance(page, 800)

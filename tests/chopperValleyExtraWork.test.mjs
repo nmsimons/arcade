@@ -1,0 +1,409 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { cameraDrop, cameraTilt, subjects, briefs, aimLens, composition, expose, exposureTime } from '../src/games/chopperValley/aerial.ts'
+import { summerSession } from '../src/games/chopperValley/autosave.ts'
+import { floorPlan } from '../src/games/chopperValley/buildings/interiors.ts'
+import { riverside } from '../src/games/chopperValley/district.ts'
+import { cameraTarget, orderBlock, orderPrice, stepOrder, startOrder, availableSeconds, riskWarning, patience, closing, straightStackBonus } from '../src/games/chopperValley/extraWork.ts'
+import { shiftMark } from '../src/games/chopperValley/shiftGuide.ts'
+import { dt, neutral } from '../src/games/chopperValley/flight.ts'
+import { stand } from '../src/games/chopperValley/footwork.ts'
+import { LiveMesh } from '../src/games/chopperValley/geometry.ts'
+import { millDoor, landing, band, openMill, handleCrane, rackY, stackStep, safetyLine, stacks } from '../src/games/chopperValley/lumber.ts'
+import { drawSortingFloor } from '../src/games/chopperValley/millScene.ts'
+import { newSummer, statement } from '../src/games/chopperValley/season.ts'
+import { summerPlan } from '../src/games/chopperValley/summerSchedule.ts'
+import { aerialView, millView } from '../src/games/chopperValley/view.ts'
+import { firstMorning } from '../src/games/chopperValley/workingDay.ts'
+
+function day(number = 3) {
+  const season = newSummer(7)
+  season.plan = summerPlan(season, number)
+  const store = {
+    data: JSON.stringify({ morning: { ...firstMorning(), number, season } }),
+    getItem() { return this.data },
+    setItem(key, value) { this.data = value },
+  }
+  const s = summerSession(store)
+  s.flight.time = 20
+  s.board('open')
+  return { s, store, f: s.flight }
+}
+
+function centre(f, id, yaw = -Math.PI / 2, ahead = subjects[id].height / Math.tan(cameraTilt)) {
+  const { x, y, z, height } = subjects[id]
+  Object.assign(f, { x: x - Math.cos(yaw) * ahead, y: y - Math.sin(yaw) * ahead, z: z + cameraDrop + height, yaw,
+    grounded: false, autoHover: true, hoverAnchor: null, rpm: 1, lever: .54 })
+  Object.assign(f.engine, { stage: 'running', turbine: 1 })
+  Object.assign(f.pilot, { mode: 'seated', focus: 0, x: f.x, y: f.y, z: f.z })
+  f.rooms.resume(f, 0)
+}
+
+test('the lens, the print and the viewfinder agree through a turn at every assigned subject', () => {
+  const { f } = day()
+  const camera = f.day.shift.orders.camera
+  camera.open = true
+  const ids = new Set(briefs.flatMap(b => b.shots))
+  assert.equal(ids.size, Object.keys(subjects).length)
+  for (const brief of briefs) assert.equal(new Set(brief.shots).size, 3)
+  for (const id of ids) for (const yaw of [-Math.PI / 2, .17, 2.38]) {
+    centre(f, id, yaw)
+    assert.equal(composition(f, id).advice, '', id)
+    assert.ok(composition(f, id).score >= 99)
+    const t = subjects[id]
+    for (const [w, h] of [[1170, 730], [390, 720], [640, 360]]) {
+      const a = { pan: .24, tilt: cameraTilt - .07 }
+      const p = aerialView(f, w, h, a).project(t.x, t.y, t.z)
+      const frame = composition(f, id, a)
+      const size = Math.min(h, w * .84)
+      assert.ok(Math.abs(p.x - w * .5 - frame.u * size) < .001, id)
+      assert.ok(Math.abs(p.y - h * .48 - frame.v * size) < .001, id)
+    }
+  }
+})
+
+test('a broken line of sight, fast pass, moving mount, chart or unsafe clearance cannot fire the shutter', () => {
+  const { f } = day()
+  const book = f.day.shift.orders
+  assert.ok(startOrder(f, 'photos', true))
+  const lens = book.camera
+  const id = cameraTarget(book)
+  centre(f, id)
+  lens.open = true
+  f.vx = 16
+  assert.match(composition(f, id).advice, /Steady/)
+  for (let i = 0; i < 150; i++) assert.equal(expose(f, lens, id, dt), undefined)
+  f.vx = 0
+  const realGround = f.ground
+  f.ground = () => f.z + 2
+  assert.match(composition(f, id).advice, /blocked/)
+  stepOrder(f, neutral(), dt)
+  assert.equal(lens.open, false)
+  f.ground = realGround
+  centre(f, id, 1.3, 0)
+  lens.open = true
+  assert.match(composition(f, id, lens).advice, /Tilt down/)
+  for (let i = 0; i < 34; i++) {
+    aimLens(f, lens, { ...neutral(), forward: -1 }, dt)
+    assert.equal(expose(f, lens, id, dt), undefined)
+  }
+  assert.equal(lens.steady, 0)
+  for (let i = 0; i < 40; i++) stepOrder(f, neutral(), dt)
+  assert.ok(lens.steady > 0)
+  stepOrder(f, { ...neutral(), chart: true }, dt)
+  assert.equal(lens.open, false)
+  assert.equal(lens.steady, 0)
+  assert.equal(book.prints.length, 0)
+})
+
+test('flying to the first subject before accepting saves order time, including after a reload', () => {
+  const { s, f, store } = day()
+  assert.ok(s.board(0))
+  centre(f, 'lookout')
+  const book = f.day.shift.orders
+  for (let i = 0; i < 120; i++) s.tick(neutral(), 0)
+  assert.ok(!s.board({ order: 'photos', acceptRisk: false }))
+  assert.equal(book.ticks, 0)
+  assert.equal(f.day.selected, 0)
+  assert.ok(s.board({ order: 'photos', acceptRisk: true }))
+  assert.equal(f.day.slot, 'B')
+  assert.equal(book.ticks, 0)
+  s.tick(neutral(), 0)
+  assert.equal(book.ticks, 1)
+  s.save()
+  const resumed = summerSession(store)
+  const next = resumed.flight
+  assert.equal(next.grounded, false)
+  assert.equal(next.day.shift.orders.active, 'photos')
+  assert.equal(next.day.shift.orders.ticks, 1)
+  assert.equal(next.day.slot, 'B')
+  assert.ok(resumed.board(0))
+  assert.equal(next.day.slot, 'A')
+  resumed.tick(neutral(), 0)
+  assert.equal(next.day.shift.orders.ticks, 2)
+})
+
+test('photo orders are available outside Riverside on foot, in the SUV and after landing', () => {
+  for (const mode of ['walking', 'driving', 'seated']) {
+    const { s, f } = day()
+    Object.assign(f.pilot, { mode, x: millDoor.x, y: millDoor.y })
+    Object.assign(mode === 'seated' ? f : f.truck, { x: millDoor.x, y: millDoor.y })
+    assert.ok(s.board({ order: 'photos', acceptRisk: true }), mode)
+    assert.equal(f.pilot.mode, mode)
+    assert.equal(f.day.shift.orders.started, true)
+  }
+})
+
+test('the pair survives a reload, pays only on the second subject and permits one extra angle', () => {
+  const { s, f, store } = day()
+  const snap = (s, expected) => {
+    const f = s.flight
+    const book = f.day.shift.orders
+    assert.equal(cameraTarget(book), expected)
+    centre(f, expected)
+    s.tick({ ...neutral(), camera: true }, 0)
+    for (let i = 1; i < Math.round(exposureTime / dt); i++) s.tick(neutral(), 0)
+    assert.equal(book.prints.at(-1)?.id, expected)
+    assert.ok(book.prints.at(-1).score > 96)
+    for (let i = 0; i < 50; i++) s.tick(neutral(), 0)
+    assert.equal(book.camera.open, false)
+    s.save()
+  }
+  assert.ok(s.board({ order: 'photos', acceptRisk: true }))
+  snap(s, 'lookout')
+  assert.equal(f.day.earnings, 0)
+  const next = summerSession(store)
+  for (let i = 0; i < 200; i++) next.tick({ ...neutral(), camera: i === 0 }, 0)
+  const book = next.flight.day.shift.orders
+  assert.equal(book.prints.length, 1, 'the watch room is not also the dam')
+  next.tick({ ...neutral(), camera: true }, 0)
+  snap(next, 'dam')
+  assert.equal(next.flight.day.earnings, orderPrice.photos)
+  assert.ok(!next.board({ order: 'photos', acceptRisk: true }))
+  assert.ok(next.board({ order: 'angle', acceptRisk: true }))
+  snap(next, 'timber')
+  const end = summerSession(store)
+  assert.equal(end.flight.day.earnings, orderPrice.photos + orderPrice.angle)
+  assert.equal(end.flight.day.shift.orders.receipts.length, 2)
+  assert.equal(statement(end.flight.day).receipt.share, 0)
+  assert.ok(!end.board({ order: 'angle', acceptRisk: true }))
+})
+
+const bayFloor = floorPlan('sawmill', 0, riverside.sawmill.lot.envelope)
+function checkAisle(lift) {
+  for (const item of bayFloor.props) {
+    const dx = Math.max(0, Math.abs(item.x - lift.helperX) - item.w / 2)
+    const dy = Math.max(0, Math.abs(item.y - lift.helperY) - item.d / 2)
+    assert.ok(Math.hypot(dx, dy) > .25, 'Leon should clear ' + item.item)
+  }
+  assert.ok(lift.helperY >= safetyLine, 'Leon can work both latches from his protected apron')
+}
+function runCrane(lift, x, y, steps, press = false) {
+  for (let i = 0; i < steps; i++) {
+    handleCrane(lift, x, y, press && i === 0, dt)
+    checkAisle(lift)
+  }
+}
+
+test('the landing ellipse tightens on top and a moving cable prevents a false green light', () => {
+  const m = openMill(2)
+  Object.assign(m, { x: 3.9, y: rackY + .32, stage: 'loaded' })
+  assert.ok(landing(m).ready)
+  m.placed = 1
+  assert.ok(!landing(m).aligned)
+  const { x, y } = landing(m).tolerance
+  m.x = 3.9 + .8 * x
+  m.y = rackY - .8 * y
+  assert.ok(!landing(m).aligned)
+  m.x = 3.9 + .6 * x
+  m.y = rackY - .6 * y
+  assert.ok(landing(m).ready)
+  m.dx = .72
+  assert.ok(!landing(m).ready)
+})
+
+test('all rack patterns can be driven by hand, with a clear signalling aisle and a rising landing plane', () => {
+  const { f } = day()
+  const stream = new LiveMesh()
+  const v = millView(1024, 670)
+  for (let pattern = 0; pattern < 4; pattern++) {
+    const lift = openMill(pattern)
+    runCrane(lift, 0, 0, 1, true)
+    assert.equal(lift.stage, 'empty')
+    assert.match(lift.signal, /Left/)
+    for (let i = 0; i < 3; i++) {
+      if (i) runCrane(lift, -1, -lift.pattern[i - 1], 41)
+      runCrane(lift, -1, 0, i ? 83 : 52)
+      runCrane(lift, 0, 0, 70)
+      assert.ok(landing(lift).ready)
+      runCrane(lift, 0, 0, 70, true)
+      assert.equal(lift.stage, 'loaded')
+      const target = band(lift)
+      runCrane(lift, 1, target, 49)
+      runCrane(lift, 1, 0, 98)
+      assert.ok(!landing(lift).ready, 'still swinging')
+      runCrane(lift, 0, 0, 78)
+      const spot = landing(lift)
+      assert.equal(spot.y, target * rackY)
+      assert.equal(spot.z, .15 + stacks(lift, target) * stackStep)
+      assert.ok(spot.ready)
+      runCrane(lift, 0, 0, 30, true)
+      assert.equal(lift.stage, 'strap')
+      assert.ok(Math.abs(lift.z - spot.z - stackStep) < .001)
+      const scene = drawSortingFloor(stream, f, lift, v, .5)
+      assert.equal(scene.length % 15, 0)
+      assert.ok(scene.every(Number.isFinite))
+      runCrane(lift, 0, 0, 45)
+      assert.equal(lift.stage, i === 2 ? 'done' : 'empty')
+      assert.equal(lift.placed, i + 1)
+    }
+    assert.equal(lift.stage, 'done')
+    assert.ok(lift.precision > 2.3)
+  }
+})
+
+function enter(f) {
+  Object.assign(f.pilot, { x: millDoor.x + .2, y: millDoor.y, z: 0, mode: 'walking', focus: 1 })
+  f.rooms.resume(f, 0)
+  stand(f.pilot)
+}
+
+test('a grounded pilot can leave a loaded crane, reload and finish both paid racks exactly once', () => {
+  const { s, store } = day(10)
+  s.flight.engine.fuel = 0
+  enter(s.flight)
+  let session = s
+  function controls(x, y, n, interact = false, drop = false) {
+    for (let i = 0; i < n; i++) session.tick({ ...neutral(), walk: { x, y, drop }, interact: interact && i === 0 }, 0)
+  }
+  const order = { order: 'rack', acceptRisk: true }
+  const book = () => session.flight.day.shift.orders
+  let firstPattern
+  for (let rack = 0; rack < 3; rack++) {
+    const practice = rack === 2
+    assert.ok(session.board(practice ? { practice: 'rack' } : order))
+    if (!rack) firstPattern = book().mill.pattern
+    else if (!practice) assert.notDeepEqual(book().mill.pattern, firstPattern)
+    const budget = availableSeconds(book())
+    controls(0, 0, 75)
+    assert.equal(availableSeconds(book()), budget)
+    controls(0, 0, 5, true)
+    for (let i = 0; i < 3; i++) {
+      const { pattern } = book().mill
+      if (i) controls(-1, -pattern[i - 1], 41)
+      controls(-1, 0, i ? 83 : 52)
+      controls(0, 0, 70)
+      controls(0, 0, 70, true)
+      assert.equal(book().mill.stage, 'loaded')
+      if (!rack && !i) {
+        controls(0, 0, 1, false, true)
+        assert.ok(!book().mill.operating)
+        const previous = JSON.stringify(book())
+        session.save()
+        session = summerSession(store)
+        assert.equal(JSON.stringify(book()), previous)
+        controls(0, 0, 1, true)
+        assert.ok(book().mill.operating)
+      }
+      controls(1, pattern[i], 49)
+      controls(1, 0, rack ? 96 : 98)
+      controls(0, 0, 80)
+      controls(0, 0, 75, true)
+      assert.equal(book().mill.placed, i + 1)
+      const paid = Math.min(2, rack + Number(i === 2))
+      assert.equal(session.flight.day.earnings, paid ? paid * orderPrice.rack + straightStackBonus : 0)
+    }
+    controls(0, 0, 170)
+    session.save()
+    session = summerSession(store)
+    assert.ok(!book().mill.operating)
+    assert.equal(book().racks, Math.min(2, rack + 1))
+    if (practice) assert.equal(availableSeconds(book()), budget)
+    else {
+      assert.equal(book().receipts[rack].rack, rack)
+      assert.ok(book().receipts[rack].accuracy > 70)
+      assert.equal(book().receipts[rack].accuracy >= 90, rack === 0)
+    }
+  }
+  assert.ok(!session.board(order))
+  assert.equal(session.flight.engine.fuel, 0)
+  assert.equal(statement(session.flight.day).receipt.share, 0)
+  assert.equal(book().receipts.length, 2)
+  session.restart()
+  assert.equal(session.flight.day.earnings, 0)
+  assert.equal(book().racks, 0)
+})
+
+test('off the clock, a retake can improve a photo but never sell it twice or compete with a paid order', () => {
+  const { s, store, f } = day()
+  assert.ok(s.board({ practice: 'tents' }))
+  assert.ok(s.board('release'))
+  assert.deepEqual(f.day.shift.orders.retired, [])
+  assert.ok(s.board({ order: 'photos', acceptRisk: true }))
+  assert.ok(!s.board({ practice: 'rack' }))
+  for (const id of ['lookout', 'dam']) {
+    centre(f, id, -.2, subjects[id].height * .45)
+    for (let i = 0; i < 146; i++) s.tick({ ...neutral(), camera: i === 0 }, 0)
+  }
+  const book = f.day.shift.orders
+  const first = book.prints[0].score
+  assert.equal(book.prints.length, 2)
+  book.ticks = closing * 60
+  assert.ok(!s.board({ order: 'angle', acceptRisk: true }))
+  for (const [id, distance] of [['lookout', undefined], ['lookout', 22], ['tents', undefined]]) {
+    assert.ok(s.board({ practice: id }))
+    centre(f, id, -.2, distance)
+    for (let i = 0; i < 146; i++) s.tick({ ...neutral(), camera: i === 0 }, 0)
+    assert.equal(book.proof.id, id)
+    assert.ok(book.prints[0].score > first)
+    assert.equal(book.prints.length, 2)
+    assert.ok(!book.active)
+  }
+  s.save()
+  const again = summerSession(store).flight.day
+  assert.equal(again.earnings, orderPrice.photos)
+  assert.equal(again.shift.orders.proof.id, 'tents')
+  assert.equal(again.shift.orders.receipts.length, 1)
+  assert.equal(again.shift.orders.ticks, closing * 60)
+})
+
+test('quotes show the actual time left for each order and for the customer who is already waiting', () => {
+  const { f } = day()
+  const book = f.day.shift.orders
+  assert.match(riskWarning(f.day), /Sylvie.*\$48.*2m 30s/)
+  book.ticks = (patience - 9) * 60 + 7
+  assert.match(riskWarning(f.day), /Sylvie.*\$48.*another 9s/)
+  book.ticks = (closing - 71) * 60
+  assert.match(orderBlock(f, 'photos'), /1m 30s/)
+  assert.equal(orderBlock(f, 'rack'), '')
+  assert.match(riskWarning(f.day), /1m 11s.*Sylvie.*cancel.*night/)
+  book.ticks = (closing - 59) * 60
+  assert.match(orderBlock(f, 'rack'), /at least 1m /)
+})
+
+test('tracking a booking does not lose the extra route or pause the clock. Risk has a warning in the tools', () => {
+  const { s, f, store } = day()
+  const book = f.day.shift.orders
+  assert.ok(s.board({ order: 'rack', acceptRisk: true }))
+  assert.equal(shiftMark(f).label, 'Roller door')
+  assert.ok(s.board(0))
+  assert.equal(shiftMark(f), undefined)
+  assert.ok(s.board('follow-extra'))
+  assert.equal(shiftMark(f).label, 'Roller door')
+  enter(f)
+  s.tick({ ...neutral(), interact: true }, 0)
+  book.ticks = (patience - 30) * 60 - 1
+  s.tick(neutral(), 0)
+  assert.match(book.alert.message, /Sylvie.*30s/)
+  book.ticks = patience * 60 - 1
+  s.tick(neutral(), 0)
+  assert.match(book.alert.message, /Sylvie.*\$48/)
+  assert.ok(s.board('release'))
+  assert.ok(!s.board({ order: 'rack', acceptRisk: false }))
+  assert.ok(s.board({ order: 'rack', acceptRisk: true }))
+  s.tick({ ...neutral(), interact: true }, 0)
+  book.ticks = (closing - 30) * 60 - 1
+  s.tick(neutral(), 0)
+  assert.match(book.alert.message, /may cancel in 30s/)
+  s.save()
+  const resumed = summerSession(store)
+  const orders = resumed.flight.day.shift.orders
+  orders.ticks = closing * 60 - 1
+  resumed.tick(neutral(), 0)
+  assert.match(orders.alert.message, /Sylvie cancelled.*Night duty/)
+  assert.ok(resumed.flight.day.shift.late)
+  assert.equal(resumed.flight.day.jobs[0].closed, 'cancelled')
+})
+
+test('an emergency suspends the camera and prevents starting an unrelated trip or practice', () => {
+  const { s, f } = day(2)
+  assert.ok(s.board({ practice: 'lookout' }))
+  f.time += 46
+  s.tick(neutral(), 0)
+  assert.ok(!s.board(0))
+  assert.ok(!s.board('follow-extra'))
+  assert.ok(!s.board('release'))
+  assert.equal(f.day.shift.orders.active, 'photos')
+  assert.ok(s.board(1))
+  assert.equal(f.day.jobs[1].rescue.stage, 'search')
+})

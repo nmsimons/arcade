@@ -3,8 +3,8 @@ import { lineFrames, lines } from './access.ts'
 import { landingPad, Mesh, riversideBuilding } from './geometry.ts'
 import { blocks, houses, homes } from './district.ts'
 import { gallery } from './reservoir.ts'
-import { watchCabin, hoistHouse, freightBuilding } from './buildings/outposts.ts'
-import { watchHouse } from './lookout.ts'
+import { watchCabin, hoistHouse, freightBuilding, trailWashroom } from './buildings/outposts.ts'
+import { watchHouse, washHouse } from './lookout.ts'
 import { streetBuilding } from './town.ts'
 import { at } from './buildings/structure.ts'
 import { exterior } from './buildings/facades.ts'
@@ -17,7 +17,7 @@ import type { Tile } from './region.ts'
 
 const street = new Map(blocks.map((b) => [b.lot, b]))
 const village = new Map(houses.map((b)=>[b.lot,b]))
-export const lots = [...cottages, ...street.keys(), ...village.keys(), ...homes, watchHouse.lot,...gallery,receiving.lot,signalBox.lot]
+export const lots = [...cottages, ...street.keys(), ...village.keys(), ...homes, watchHouse.lot, washHouse, ...gallery,receiving.lot,signalBox.lot]
 export const cottageRooms = () => liveRooms(lots, ground, (m, lot) => {
   facade(m, lot)
   lightWindows(m.data, lot)
@@ -27,6 +27,7 @@ function facade(m: Mesh, l: Lot) {
   const building = street.get(l)
   const house = village.get(l)
   if (l === receiving.lot || l === signalBox.lot) freightBuilding(m, l)
+  else if (l === washHouse) trailWashroom(m)
   else if (building || house || l === watchHouse.lot || gallery.includes(l)) {
     if (l === watchHouse.lot) watchCabin(m)
     else if (gallery.includes(l)) hoistHouse(m, l)

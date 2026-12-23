@@ -238,6 +238,19 @@
 
 .valley-menu #valley-pixels { margin: 14px 0 0; font-size: 13px; }
 
+.valley-rumble {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 9px;
+}
+.valley-rumble button:disabled { opacity: .55; cursor: default; }
+.valley-menu .valley-rumble-result { margin: 9px 0 0; font-size: 13px; color: #91f4ce; }
+@media (max-width: 380px) {
+  .valley-menu .valley-rumble button { gap: 5px; font-size: 14px; padding-inline: 8px; }
+  .valley-rumble svg { display: none; }
+  .valley-menu .valley-rumble-result { min-height: 2lh; }
+}
+
 .valley-menu-list + .valley-menu-list {
   margin-top: 18px;
   padding-top: 18px;
@@ -435,6 +448,13 @@
 @media (max-width: 650px) {
   .valley-title footer button { gap: 5px; padding-inline: 6px; }
 }
+@media (max-width: 375px) {
+  .valley-title nav > a { padding-inline: 10px; gap: 8px; }
+  .valley-title nav span span { font-size: 13px; }
+}
+@media (max-width: 410px) {
+  .valley-topics button { flex: 1 1 auto; white-space: nowrap; padding-inline: 1px; }
+}
 
 @media (max-width: 650px) and (orientation: landscape) {
   .valley-title { padding-inline: 4vw; }
@@ -472,4 +492,32 @@
   .valley-bindings :is(th, td) { padding-inline: 3px; }
   .valley-bindings svg { display: none; }
   .chopper-valley-wreck .menu-surface { grid-template-columns: auto; gap: 0; }
+}
+
+.valley-title #valley-device {
+  margin: 0 0 17px;
+  color: #ffdc9e;
+  text-shadow: 0 1px 3px #172519;
+  font: 650 14px/1.35 system-ui, sans-serif;
+}
+.valley-title nav a[aria-disabled],
+.valley-title footer button:disabled {
+  cursor: default;
+  color: #bacac3;
+  background: #14302eef;
+  border-color: #52665e;
+}
+.valley-title nav a[aria-disabled] span span { color: #a8bcb5; }
+.valley-title nav a[aria-disabled] svg { color: #a3bab0; }
+.valley-title nav a[aria-disabled] svg:last-child { width: 18px; height: 18px; }
+.valley-title:has(#valley-device) h1 { margin-bottom: 17px; }
+@media (max-height: 430px) {
+  .valley-title:has(#valley-device) { padding-block: 9px; }
+  .valley-title:has(#valley-device) h1 { margin-bottom: 10px; }
+  .valley-title #valley-device { font-size: 13px; margin-bottom: 12px; }
+  .valley-title nav span span { font-size: 13px; }
+}
+@media (max-height: 345px) {
+  .valley-title:has(#valley-device) h1 { font-size: 30px; margin-bottom: 7px; }
+  .valley-title #valley-device { font-size: 12px; margin-bottom: 9px; }
 }

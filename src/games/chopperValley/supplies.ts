@@ -117,15 +117,17 @@ export function bagAction(f: Flight): Action | undefined {
   if (bag.place === 'truck') return
   // As with passengers, never lock the pilot into a door animation
   // during the brief window to regain control at flight RPM.
+  if (bag.place === 'hands' && f.day?.shift?.service) return 'put'
   if (f.grounded && !f.bouncing && !f.unattended && rearReach(f, bag.place === 'aboard'))
     return bag.place === 'hands' ? 'load' : 'unload'
   if (bag.place === 'hands') return 'put'
 }
 
-export function startTransfer(f: Flight, action: Action) {
+export function startTransfer(f: Flight, action: Action, facing = f.pilot.yaw) {
   const p = f.pilot,
     bag = f.kit
-  let { x, y, yaw } = p
+  let { x, y } = p
+  let yaw = facing
   let side = 1
   const bench=action==='put' && deliverySurface(f)
   if (action === 'pick') {

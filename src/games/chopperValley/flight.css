@@ -33,6 +33,11 @@
   max-width: min(340px, 42vw);
   color: #ffe6ae;
 }
+.valley-first-step {
+  margin-top: -5px;
+  font-size: 13px;
+}
+.valley-first-step strong { margin-right: 5px; color: #91f4ce; }
 .valley-save-warning {
   grid-column: 1 / -1;
   color: #fff2cd;
@@ -60,6 +65,114 @@
   display: grid;
   max-width: min(402px, 42vw);
   gap: 5px;
+}
+.chopper-valley .valley-task[data-pair] {
+  display: grid;
+  padding: 3px;
+  gap: 1px;
+  width: min(377px, 50vw - 48px);
+  max-width: none;
+  line-height: 1.32;
+  box-sizing: border-box;
+  background: #091d1ef2;
+  box-shadow: 0 2px 9px #06131530;
+  border-radius: 7px;
+}
+.valley-objective {
+  position: relative;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 30px;
+  gap: 9px;
+  align-items: center;
+  padding: 7px 9px;
+  border-radius: 4px;
+  color: #d5e2da;
+  transition: background-color .16s;
+}
+.valley-objective[data-focus='true'] { color: #fff7df; background: #295049ab; }
+.valley-objective[data-slot='B'][data-focus='true'] { background: #514233b0; }
+.valley-objective[data-held='true'] { color: #bdc7c2; }
+.valley-objective > svg { justify-self: center; }
+.valley-leg { display: grid; gap: 2px; min-width: 0; }
+.valley-leg-heading {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.valley-leg-heading strong { text-overflow: ellipsis; overflow: hidden; font-weight: 800; }
+.valley-leg-heading > span { margin-left: auto; font-size: 11px; }
+.valley-objective b,
+.valley-job-update b {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  line-height: 1;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+}
+.chopper-valley header .valley-objective button:enabled {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: flex-end;
+  white-space: nowrap;
+  border: 0;
+  background: transparent;
+  padding: 0 10px;
+  font-size: 11px;
+  color: #cfebdf;
+  box-shadow: none;
+}
+.valley-objective:has(button:is(:hover, :focus-visible)) { background: #32554e; }
+.valley-objective button span {
+  display: grid;
+  place-items: center;
+  min-width: 26px;
+  padding: 3px 5px;
+  box-sizing: border-box;
+  border: 1px solid #c4e1d788;
+  border-radius: 5px;
+}
+.chopper-valley header .valley-objective[data-pad] { grid-template-columns: 22px minmax(0, 1fr) 58px; }
+.valley-job-update {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 9px;
+  color: #fff3d6;
+}
+.valley-job-update b, .valley-job-update svg { flex: none; }
+.valley-job-update svg { margin-left: auto; color: #83f3d2; }
+.valley-task[data-pair] :is(.valley-job-note, .valley-radio) { padding: 5px 9px; }
+.valley-radio { padding: 2px 0; }
+.valley-task[data-pair] .valley-radio { background: #733414; border-radius: 4px; }
+@media (prefers-reduced-motion: no-preference) {
+  .valley-job-update, .valley-objective { animation: valley-new-leg .24s ease-out; }
+  @keyframes valley-new-leg { from { opacity: .64; transform: translateY(2px); } }
+}
+@media (max-height: 540px), (max-width: 850px) {
+  .valley-objective, .valley-job-update { padding: 5px; gap: 6px; }
+  .valley-leg-heading { font-size: 11px; }
+  .valley-leg { gap: 0; }
+  .chopper-valley header .valley-objective button:enabled { padding: 0 7px; }
+}
+@media (max-height: 460px) {
+  .valley-leg-heading { display: none; }
+}
+@media (max-width: 539px) {
+  .chopper-valley .valley-task[data-pair] { width: 100%; }
+}
+@media (max-width: 539px) and (min-height: 570px) {
+  .chopper-valley:has(canvas[data-pilot='seated']) .valley-task[data-pair] {
+    position: fixed;
+    width: auto;
+    bottom: calc(var(--instrument-height) + 79px);
+    left: 8px;
+    right: 8px;
+  }
 }
 .chopper-valley[data-working] .valley-status {
   color: #ffd078;
@@ -241,3 +354,36 @@
     font-size: 12px;
   }
 }
+
+.chopper-valley[data-paging] :is(header, .chopper-valley-tip) {
+  visibility: hidden;
+}
+.valley-night-page {
+  position: absolute;
+  top: 10%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  padding: 10px 16px;
+  border-radius: 6px;
+  background: #061216d6;
+  gap: 13px;
+  color: #ffb679;
+  font-size: 15px;
+  font-weight: 650;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: valley-radio-in .28s ease-out;
+}
+.valley-night-page svg { animation: valley-radio-light .49s ease-in-out 2; }
+@keyframes valley-radio-light { 50% { color: white; filter: drop-shadow(0 0 6px #ffad59); } }
+@media (prefers-reduced-motion: reduce) {
+  .valley-night-page svg { animation: none; }
+}
+.valley-night-page b {
+  font-size: clamp(23px, 4.8vh, 40px);
+  font-variant-numeric: tabular-nums;
+  color: #fff5dc;
+}
+@keyframes valley-radio-in { from { opacity: 0; } to { opacity: 1; } }

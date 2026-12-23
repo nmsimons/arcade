@@ -8,8 +8,30 @@ export async function installFlightClock(page) {
   await page.addInitScript(() => { window.flightRendering = { paused: false } })
 }
 
+export async function installFlightPad(page, id = 'pilot') {
+  await page.addInitScript(id => {
+    window.testPad = {
+      index: 0, id, connected: true, mapping: 'standard', axes: [0, 0, 0, 0],
+      buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })),
+    }
+    Object.defineProperty(navigator, 'getGamepads', { value: () => [window.testPad] })
+  }, id)
+}
+
+export async function menuStick(page, x, y, scroll = 0, ms = 64) {
+  await page.evaluate(axes => { window.testPad.axes = axes }, [x, y, 0, scroll])
+  await page.clock.runFor(ms)
+  await page.evaluate(() => window.testPad.axes.fill(0))
+  await page.clock.runFor(48)
+}
+
 export async function pauseFlight(page) {
   await page.clock.pauseAt(new Date('2026-01-01T01:00:00Z'))
+}
+
+export async function resetFreeFlight(page) {
+  await page.keyboard.press('p')
+  await page.getByRole('button', { name: /^Reset to / }).click()
 }
 
 // Long controller sequences can span several inputs between checkpoints.

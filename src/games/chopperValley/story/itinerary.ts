@@ -6,7 +6,7 @@ import type { Activity } from './stations.ts'
 // working day. A booking takes over as soon as the person asks for a ride.
 export function itinerary(book: Story, n: number, id: string, part: Period, meeting = false) {
   const page = book.days[dayOf(book, n) - 1]
-  return page.lives?.[id]?.[part]?.steps ?? (meeting ? undefined : book.cast[id]?.routine?.[part])
+  return page?.lives?.[id]?.[part]?.steps ?? (meeting ? undefined : book.cast[id]?.routine?.[part])
 }
 
 export const bedside = {

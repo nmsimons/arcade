@@ -1,5 +1,5 @@
 import { test, expect } from './helpers/test.mjs'
-import { advanceFlight, installFlightClock, pauseFlight } from './helpers/chopperValley.mjs'
+import { advanceFlight, installFlightClock, pauseFlight, resetFreeFlight } from './helpers/chopperValley.mjs'
 
 test.describe.configure({ timeout: 60_000 })
 
@@ -143,7 +143,7 @@ test.describe('Retina flight', () => {
     await pauseFlight(page)
     // Keep the full sequence of slow timestamps. Read the real WebGL
     // passes immediately before and after the resolution change.
-    await page.keyboard.press('r')
+    await resetFreeFlight(page)
     await advanceFlight(page, 1100)
     await expect(world).toHaveAttribute('width', '1280')
     expect(await shadowPasses()).toEqual([4096, 2048])
@@ -161,7 +161,7 @@ test.describe('Retina flight', () => {
     await page.clock.runFor(100)
     await expect(world).toHaveAttribute('width', '1024')
     expect(await shadowPasses()).toEqual([2048])
-    await page.keyboard.press('r')
+    await resetFreeFlight(page)
     await page.clock.runFor(50)
     await expect(world).toHaveAttribute('width', '1280')
     expect(await shadowPasses()).toEqual([4096, 2048])

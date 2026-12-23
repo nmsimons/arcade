@@ -209,7 +209,13 @@ function clear(f: Flight, a: Flight['staff'][number], x: number, y: number) {
       if (next > here + 1e-6) return false
     }
   }
-  if (!trip?.aside && f.z - z < 2.3 && landingLane(f, x, y)) return false
+  if (!trip?.aside && f.z - z < 2.3 && landingLane(f, x, y)) {
+    // Let someone already alongside a parked aircraft step out of
+    // the outer buffer. Never lead them through the skid clearance.
+    if (!f.grounded || landingLane(f, x, y, true) || !landingLane(f, a.x, a.y)) return false
+    const across = (u: number, v: number) => Math.abs((v - f.y) * Math.cos(f.yaw) - (u - f.x) * Math.sin(f.yaw))
+    if (across(x, y) < across(a.x, a.y)) return false
+  }
   return true
 }
 

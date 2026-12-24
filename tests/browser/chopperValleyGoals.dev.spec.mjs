@@ -1,3 +1,4 @@
+import { writeFile } from 'node:fs/promises'
 import { test, expect } from './helpers/test.mjs'
 import { installFlightClock, pauseFlight, simulateFlight } from './helpers/chopperValley.mjs'
 
@@ -116,4 +117,92 @@ test('job outlines trace the actual furniture, parcel and passenger at both pixe
     expect(shape.fraction, message).toBeLessThan(0.55)
     expect(Math.max(shape.width, shape.height) * shape.scale, message).toBeLessThan(250)
   }
+})
+
+test('Day 1 lights the exit, available vehicles and the Hydro porch on approach', async ({ page }, info) => {
+  test.setTimeout(90_000)
+  await page.route('**/relay-review', route => route.fulfill({ contentType: 'text/html', body: '<canvas></canvas>' }))
+  await page.goto('/relay-review')
+  const frames = await page.evaluate(async review => {
+    const { createRenderer } = await import('/src/games/chopperValley/renderer.ts')
+    const { startDay } = await import('/src/games/chopperValley/workingDay.ts')
+    const { selectJob, jobGoal, jobSite, jobSites } = await import('/src/games/chopperValley/jobs.ts')
+    const { cottageRooms } = await import('/src/games/chopperValley/lakeBuildings.ts')
+    const { stand } = await import('/src/games/chopperValley/footwork.ts')
+    const { instruments } = await import('/src/games/chopperValley/hud.ts')
+    const { framing } = await import('/src/games/chopperValley/view.ts')
+    const canvas = document.querySelector('canvas')
+    const w = canvas.width = 640, h = canvas.height = 384
+    const gl = canvas.getContext('webgl2', { alpha: false, antialias: true })
+    const renderer = createRenderer(gl, undefined, 'cycle')
+    const f = startDay()
+    f.time = 6
+    selectJob(f, 0)
+    function pose(x, y, z, yaw) {
+      Object.assign(f.pilot, { x, y, z, yaw })
+      stand(f.pilot)
+      f.rooms = cottageRooms()
+      f.rooms.resume(f, 0)
+    }
+    const results = []
+    function sample(name, rotation) {
+      const view = framing(f, 0, 1280, 768, false, false, rotation)
+      const goal = jobGoal(f, jobSites()[jobSite(f)])
+      function draw(mark) {
+        renderer.draw(f, view, 0, false, mark)
+        const pixels = new Uint8Array(w * h * 4)
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+        return pixels
+      }
+      const base = draw(), lit = draw(goal)
+      const counts = [0, 0]
+      for (let i = 0; i < lit.length; i += 4) {
+        if (lit[i + 1] - base[i + 1] + lit[i + 2] - base[i + 2] > 60) counts[Number(i / 4 % w >= w / 2)]++
+      }
+      results.push({ name, counts, error: gl.getError(), image: review && canvas.toDataURL() })
+    }
+    sample('cabin', 0)
+    pose(f.kit.x, f.kit.y - .65, .075, Math.PI / 2)
+    f.kit.place = 'hands'
+    sample('dispatch', 0)
+    pose(5, 16, 0, -Math.PI / 2)
+    sample('both', 0)
+    f.kit.place = 'truck'
+    sample('truck', 0)
+    f.kit.place = 'aboard'
+    sample('helicopter', 0)
+    f.kit.place = 'truck'
+    f.pilot.mode = 'driving'
+    Object.assign(f.truck, { ready: true, blend: 1, yaw: Math.PI, c: -1, s: 0 })
+    const hud = document.createElement('canvas').getContext('2d')
+    hud.canvas.width = 1280
+    hud.canvas.height = 768
+    const labels = []
+    const drawText = hud.fillText.bind(hud)
+    hud.fillText = (label, x, y, width) => {
+      labels.push({ label, fits: hud.measureText(label).width <= width })
+      drawText(label, x, y, width)
+    }
+    instruments(hud, f, framing(f, 0, 1280, 768, false, false, 0), 0, '', jobSite(f))
+    Object.assign(f.truck, { x: -653.5, y: 59.8 })
+    Object.assign(f.pilot, { x: f.truck.x, y: f.truck.y, z: 0 })
+    sample('porch', Math.PI / 2)
+    renderer.dispose()
+    return { results, labels }
+  }, !!process.env.CHOPPER_VALLEY_REVIEW)
+  expect(frames.labels).toContainEqual({ label: expect.stringMatching(/^Blackwood Hydro · \d+ m$/), fits: true })
+  const counts = {}
+  for (const { name, image, error, counts: light } of frames.results) {
+    if (image) await writeFile(info.outputPath(name + '.png'), Buffer.from(image.split(',')[1], 'base64'))
+    expect(error).toBe(0)
+    counts[name] = light
+  }
+  for (const name of ['cabin', 'dispatch']) expect(counts[name][0] + counts[name][1], name).toBeGreaterThan(15)
+  expect(counts.both[0]).toBeGreaterThan(100)
+  expect(counts.both[1]).toBeGreaterThan(100)
+  expect(counts.truck[0]).toBe(0)
+  expect(counts.truck[1]).toBeGreaterThan(100)
+  expect(counts.helicopter[0]).toBeGreaterThan(100)
+  expect(counts.helicopter[1]).toBe(0)
+  expect(counts.porch[0] + counts.porch[1]).toBeGreaterThan(4)
 })

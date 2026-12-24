@@ -405,7 +405,10 @@ export function instruments(
         point ? project(point.x,point.y,point.z+.67) : project(f.x, f.y, f.z + 1.45)
       const dx = home.x - foot.x,
         dy = home.y - foot.y
-      const span = point ? 62 : 40
+      const at = point ?? f
+      const range = Math.round(Math.hypot(at.x - player.x, at.y - player.y))
+      const label = point?.bearing ? point.label : (point ? point.label + ' · ' : '') + range + ' m'
+      const span = point ? Math.min(w * .4, Math.max(62, Math.ceil(c.measureText(label).width / 2) + 17)) : 40
       const scale = Math.min(
         (w / 2 - span - 13) / Math.abs(dx),
         (dy > 0 ? h - (moving ? 84 : 60) - foot.y : foot.y - (point ? 112 : 68)) / Math.abs(dy),
@@ -419,9 +422,7 @@ export function instruments(
         c.roundRect(-span, -14, span*2, 28, 6)
         c.fill()
         c.fillStyle = point ? goalColor : '#ffcb71'
-        const at = point ?? f
-        const range = Math.round(Math.hypot(at.x - player.x, at.y - player.y))
-        c.fillText(point?.bearing ? point.label : (point ? point.label + ' · ' : '') + range + ' m', 8, 5, span*2-26)
+        c.fillText(label, 8, 5, span*2-26)
         c.translate(14-span, 0)
         c.rotate(Math.atan2(dy, dx))
         c.beginPath()

@@ -194,8 +194,9 @@ export function enterable(lot: Lot, floor: Floor, facade: Facade) {
 
 export function drawLeaves(m: LiveMesh, house: ReturnType<typeof enterable>, amounts: Map<number, number>, cut: boolean, floorZ: number, inside = false) {
   for (const { data, index, turn, height, x, y, z } of house.leaves) {
-    const phase = ease(amounts.get(index) ?? 0)
-    const angle = turn * phase * Math.PI / 2
+    const opening = amounts.get(index) ?? 0
+    const phase = ease(Math.abs(opening))
+    const angle = turn * Math.sign(opening) * phase * Math.PI / 2
     const c = Math.cos(angle), s = Math.sin(angle)
     const base = turn ? z : z + height * phase
     const cap = cut ? floorZ + .72 : z + height

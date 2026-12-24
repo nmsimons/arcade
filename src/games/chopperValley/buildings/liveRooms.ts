@@ -187,7 +187,7 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
       if (!part) return
       const { x, y } = worldPoint(lot, door.x, door.y)
       const target: [number, number, number] = [x, y, lot.z + 1.46]
-      return { target, part, data: entrance.mesh.data, amount: leaves.get(entranceDoor) ?? 0 }
+      return { target, part, data: entrance.mesh.data, amount: Math.abs(leaves.get(entranceDoor) ?? 0) }
     },
     name: '',
     level: 0,
@@ -300,8 +300,7 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
           // Walk sideways to centre the load without turning it into
           // the wall. Hold the line until both elbows are through.
           const distance = depth * Math.sign(forward)
-          // The exterior leaves swing out over the porch, well before
-          // we switch from the street to the interior floor.
+          // Line up on the porch before switching to the indoor floor.
           const porch = door.outside && depth * door.y < 0
           if (distance < (porch ? -2.3 : -.65) || distance > (porch ? 3.3 : 2) ||
             Math.abs(offset) > door.width / 2 + .25) continue
@@ -360,15 +359,16 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
       }
       for (const blocks of [floor.walls, floor.props])
         for (const b of blocks) obstacle(b.x, b.y, b.w / 2, b.d / 2)
-      // Once the pair is between the open leaves, a sideways input
-      // must respect the outside ends of the doors as well as the wall.
+      // Keep the patient's shoulders between the open leaves on
+      // whichever side of the threshold the doors swung toward.
       if (!state.level) for (const [i, door] of floor.doors.entries()) {
-        if (!door.outside || !current.leaves.get(i) || door.width <= 1.5 || door.width > 3) continue
+        const opening = current.leaves.get(i)
+        if (!door.outside || !opening || door.width <= 1.5 || door.width > 3) continue
         if (door.y > 0 && door.x === floor.shutter?.x) continue
         const half = door.width / 2
         const length = (half + .31) / 2
         for (const side of [-1,1])
-          obstacle(door.x + side * half, door.y + Math.sign(door.y) * length, .06, length)
+          obstacle(door.x + side * half, door.y + Math.sign(door.y * opening) * length, .06, length)
       }
       return room
     },
@@ -459,44 +459,59 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
         const { base, lot, leaves } = site
         const q = local(lot, p.x, p.y)
         const nearby = p.mode === 'walking' && Math.abs(p.z - lot.z) < 0.32
-        const {x:vx,y:vy} = localVector(lot,p.vx,p.vy)
+        const { x: vx, y: vy } = localVector(lot, p.vx, p.vy)
+        const reach = f.carry ? 1 : f.kit.place === 'hands' ? .58 : .32
         const dog = f.pepper
         const movement = dog && !dog.ride && Math.abs(dog.z-lot.z)<.32 && localVector(lot,dog.vx,dog.vy)
+        const dogPosition = movement && local(lot, dog.x, dog.y)
         for (const [i, d] of base.floor.doors.entries()) {
           if (!d.outside) continue
-          const open = leaves.get(i) ?? 0
+          const opening = leaves.get(i) ?? 0
+          const open = Math.abs(opening)
           const roller = base.floor.shutter && d.x === base.floor.shutter.x && d.y>0
+          const depth = (a: XY) => (a.y - d.y) * Math.sign(d.y)
+          const leafWidth = roller ? 0 : d.width / (d.width > 1.5 ? 2 : 1)
+          const sweep = (a: XY) => !roller && depth(a) * opening > 0 ? leafWidth + .18 * Math.sign(opening) : 0
           const using = (a: XY, vx: number, vy: number, reach = 0.32) => {
             if (Math.abs(a.x - d.x) > d.width / 2 + 0.165) return false
-            const distance = (a.y - d.y) * Math.sign(d.y)
-            // A door swings out. Keep it clear of an approaching bag
-            // and hold it for a second person coming through behind.
-            const arc = roller ? .56 : distance > 0 ? 1.22 : 0
-            const hold = reach >= 1 ? 1.13 : .26
-            if (open && distance > -Math.max(.52, reach) && distance < arc + hold) return true
+            const distance = Math.abs(depth(a))
+            // Keep the view through the doorway clear for a full step
+            // after crossing, even when the pilot backs out again.
+            const clearance = a === q ? (f.carry ? 1.55 : 1.03) : .52
+            if (open && distance < Math.max(clearance, Math.max(.52, reach) + sweep(a))) return true
             if (Math.abs(vy) < 0.62 * Math.abs(vx)) return false
-            if (Math.abs(distance) < 0.22) return true
+            if (distance < 0.22) return true
             if ((a.y - d.y) * vy >= 0) return false
-            return (
-              Math.abs(distance) <
-              (roller ? Math.max(2.85,0.45*Math.abs(vy)) :
-                Math.max(arc + reach + 0.22 * Math.abs(vy), 0.88, open * 1.32 * Math.abs(vy)))
-            )
+            // Allow time to open before the walker or their load reaches
+            // the sill. A slow approach can still stop at the porch mark.
+            return distance < (roller ? Math.max(2.85, .45 * Math.abs(vy)) :
+              Math.max(reach + Math.abs(vy) / doorOpeningRate, 1.35))
           }
-          const active =
-            (nearby && using(q, vx, vy, f.carry ? 1 : f.kit.place === 'hands' ? 0.58 : 0.32)) ||
-            (movement && using(local(lot,dog.x,dog.y),movement.x,movement.y,.71)) ||
-            f.staff.some((a) => {
-              if(a.trip?.door !== lot || Math.abs(a.z-lot.z) >= 0.28) return false
-              const motion=localVector(lot,a.vx,a.vy)
-              return using(local(lot,a.x,a.y),motion.x,motion.y)
-            })
-          // A save may resume with the patient already in the doorway.
-          const inOpening = nearby && f.carry && Math.abs(q.x-d.x) < d.width / 2 &&
-            Math.abs(q.y-d.y) < 1.05
-          const rate = roller ? (active ? 1.74 : -1.1) : (active ? doorOpeningRate : -2.7)
+          let user = nearby && using(q, vx, vy, reach) ? q : undefined
+          // Pepper can follow across the sill, but approaching the
+          // same porch as the pilot mustn't open a delivery door.
+          if (!user && movement && dogPosition && (open || depth(dogPosition) * depth(q) <= 0) &&
+              using(dogPosition, movement.x, movement.y, .71)) user = dogPosition
+          if (!user) for (const a of f.staff) {
+            if (a.trip?.door !== lot || Math.abs(a.z-lot.z) >= .28) continue
+            const motion = localVector(lot, a.vx, a.vy)
+            const pos = local(lot, a.x, a.y)
+            if (using(pos, motion.x, motion.y)) {
+              user = pos
+              break
+            }
+          }
+          // If a resident opens the door while the pilot is waiting on
+          // the opposite side, keep the swing clear of the pilot.
+          const protectPilot = nearby && Math.abs(q.x - d.x) < d.width / 2 + .25 && Math.abs(depth(q)) < leafWidth + .6
+          const inOpening = nearby && Math.abs(q.x - d.x) < d.width / 2 && Math.abs(depth(q)) < (f.carry ? 1.05 : .4)
+          const rate = roller ? (user ? 1.74 : -1.1) : (user ? doorOpeningRate : -2.7)
           const amount = Math.max(inOpening ? 1 : 0, Math.min(1, open + dt * rate))
-          leaves.set(i, amount)
+          // Positive swings out, negative swings in. Keep the same
+          // direction through the crossing and until fully shut.
+          const from = protectPilot ? q : user
+          const direction = Math.sign(opening) || (!roller && from && depth(from) > 0 ? -1 : 1)
+          leaves.set(i, amount ? amount * direction : 0)
           if (amount) openings.set(lot, site)
           if (site === current && amount && p.mode === 'walking') {
             const distance = Math.hypot(q.x - d.x, q.y - d.y)

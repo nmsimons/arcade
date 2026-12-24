@@ -369,7 +369,7 @@ test('camera follows the short arc, trails sustained turns and settles without o
   }
 })
 
-test('low cruise shows two seconds ahead and gaining speed never tightens the altitude framing', () => {
+test('low cruise keeps the route ahead visible without pulling back past a 30 m hover', () => {
   for (const [w, h] of [
     [1140, 680],
     [844, 390],
@@ -381,12 +381,12 @@ test('low cruise shows two seconds ahead and gaining speed never tightens the al
     }
     const low = view(4, 18)
     assert.ok(low.project(0, -36, 0).y > 0)
-    assert.ok(low.zoom < view(4, 12).zoom * 0.85)
+    assert.ok(low.zoom <= view(4, 12).zoom)
     for (const speed of [35, 39])
       for (const steep of [false, true]) {
         const fast = view(2, speed, steep)
-        assert.ok(fast.project(0, -speed * 2, 0).y > 0)
-        assert.ok(fast.zoom < low.zoom * 0.56)
+        assert.ok(fast.project(0, -speed * (steep ? 1.4 : 2), 0).y > 0)
+        assert.ok(fast.zoom >= view(30, 0, steep).zoom)
       }
     assert.ok(view(80, 0).zoom < view(4, 0).zoom)
     for (const z of [2, 10, 25, 45, 80, 155]) {
@@ -411,19 +411,24 @@ test('speed pullback is direction independent, opens promptly and eases back int
   assert.ok(nextZoom(hover(), braking, 4) < 0.005)
 })
 
-test('aircraft and ground marker stay framed through yaw, zoom and resize', () => {
+test('aircraft and approach marker stay framed through yaw, zoom and resize', () => {
   for (const [w, h] of [
     [1280, 800],
     [844, 390],
     [380, 800],
   ])
-    for (const z of [0, 18, 65, 164])
+    for (const z of [0, 18, 30, 65, 164])
       for (const steep of [false, true]) {
         const f = { ...hover(), z }
         const a = framing(f, 0, w, h, false, steep)
         const b = framing({ ...f, yaw: 1 }, 0, w, h, false, steep)
         assert.deepEqual(a.project(4, 3, 0), b.project(4, 3, 0))
-        assert.ok(a.project(0, 0, z + 3).y > 0 && a.project(0, 0, 0).y < h * 0.8)
+        assert.ok(a.project(0, 0, z + 3).y > 0)
+        if (z <= 30) assert.ok(a.project(0, 0, 0).y < h * .8)
+        else {
+          const overhead = framing(f, 0, w, h, false, steep, undefined, 0, 1)
+          assert.deepEqual(overhead.project(0, 0, 0), overhead.project(0, 0, z))
+        }
         assert.ok(framing(f, 1, w, h, true, steep).zoom <= a.zoom)
       }
 })

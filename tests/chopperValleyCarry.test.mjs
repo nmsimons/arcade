@@ -294,12 +294,12 @@ test('carry through the hospital entrance and turn into Treatment off centre, th
       const pair = bodies(f)
       checkContact(pair)
       const v = pair.vertices
-      // The double doors swing out over the porch, beyond the two
-      // fixed jambs. Both people have to pass between the open leaves.
+      // The hospital doors swing into the lobby on arrival. Both
+      // people have to pass between the open leaves.
       for (let j = 0; j < v.length; j += 5) {
         const q = local(lot, v[j], v[j+1])
-        if (q.y > 5 && q.y < 6.27 && Math.abs(q.x) > .9)
-          assert.fail(name + ' clipped an open door on the porch')
+        if (q.y > 4.14 && q.y < 5.14 && Math.abs(q.x) > .9)
+          assert.fail(name + ' clipped an open door in the lobby')
       }
       for (const b of walls) {
         const { x, y } = worldPoint(lot, b.x, b.y)

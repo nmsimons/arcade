@@ -125,6 +125,9 @@ test('the tracked parcel leads to the front door, then the bench, then the deliv
   const f = startDay()
   assert.equal(tracked(f), undefined)
   selectJob(f, 0)
+  const cabin = tracked(f)
+  assert.equal(cabin.door, f.rooms.showing.lot)
+  assert.ok(cabin.site.y < f.pilot.y, 'leave toward Dispatch')
   f.rooms = cottageRooms()
   const spot = collection('relay')
   assert.equal(tracked(f).site.x, spot.entrance.x)
@@ -139,14 +142,30 @@ test('the tracked parcel leads to the front door, then the bench, then the deliv
   assert.equal(tracked(f), undefined)
   f.kit.transfer = null
   f.kit.place = 'hands'
+  const exit = tracked(f)
+  assert.equal(exit.door, spot.entrance.door)
+  assert.ok(exit.exit.y > 0)
+  const paint = goalPainter()
+  const view = framing(f, 0, 960, 600, false, false, 0)
+  const frame = paint(exit, view, 0)
+  assert.ok(frame.length)
+  for (let i = 0; i < frame.length; i += 5) {
+    assert.ok(frame[i + 1] <= exit.site.y + .23)
+    assert.ok(frame[i + 2] < .9)
+  }
   f.rooms = cottageRooms()
   for (const [at, label] of [[f, 'Heli'], [f.truck, 'SUV']]) {
     Object.assign(f.pilot, { x: at.x, y: at.y, z: 0 })
     assert.equal(waypoint(f).label, label)
     assert.ok(waypoint(f).vehicle)
-    assert.equal(tracked(f), undefined)
+    assert.equal(tracked(f).vehicles, 'both')
+    assert.equal(paint(tracked(f), view, 0), undefined)
   }
+  f.kit.place = 'aboard'
+  assert.equal(tracked(f).vehicles, 'helicopter')
   f.kit.place = 'truck'
+  assert.equal(tracked(f).vehicles, 'truck')
+  Object.assign(f.truck, { x: -658, y: 60 })
   assert.equal(tracked(f).subject, f.kit)
   assert.ok(!waypoint(f).vehicle)
   f.kit.place = 'hands'
@@ -187,6 +206,8 @@ test('only the pedestrian entrance glows, including on the rotated freight depot
     const f = startDay({ ...firstMorning(), number: firstBooking(id) })
     selectJob(f, f.day.jobs.findIndex(j => j.id === id))
     f.rooms = cottageRooms()
+    const pickup = collection(id)
+    Object.assign(f.pilot, { x: pickup.entrance.x, y: pickup.entrance.y, z: pickup.entrance.z })
     const goal = tracked(f)
     const lot = goal.door
     const floor = walkAt(lot)(0).floor
@@ -201,6 +222,29 @@ test('only the pedestrian entrance glows, including on the rotated freight depot
       assert.ok(Math.abs(p.x - main.x) < main.width / 2 + 0.04)
       assert.ok(p.y > main.y && p.y < main.y + 0.3)
     }
+  }
+})
+
+test('SUV deliveries name the building and keep the same porch rectangle after unloading', () => {
+  for (const id of ['relay', 'shears', 'filters']) {
+    const f = startDay({ ...firstMorning(), number: firstBooking(id) })
+    selectJob(f, f.day.jobs.findIndex(j => j.id === id))
+    f.rooms = cottageRooms()
+    const { porch, bench, parcel } = order(f.day.jobs[f.day.selected])
+    f.kit.place = 'truck'
+    Object.assign(f.pilot, { x: f.truck.x, y: f.truck.y, z: f.truck.z })
+    assert.equal(tracked(f).vehicles, 'truck')
+    assert.equal(waypoint(f).label, porch.name)
+    f.pilot.mode = 'driving'
+    const address = tracked(f)
+    assert.equal(address.site.label, porch.name)
+    assert.equal(address.door, bench ? porch.lot : undefined)
+    if (!bench) assert.equal(address.drop.parcel, parcel)
+    Object.assign(f.truck, { x: porch.x, y: porch.y + porch.d / 2 + 9 })
+    Object.assign(f.pilot, { x: f.truck.x, y: f.truck.y, mode: 'walking' })
+    assert.equal(tracked(f).subject, f.kit)
+    f.kit.place = 'hands'
+    assert.deepEqual(tracked(f), address)
   }
 })
 
@@ -298,5 +342,35 @@ test('a passenger outline eases away on the first keyboard or controller interac
     assert.ok(middle.opacity > 0 && middle.opacity < first.opacity)
     for (let i = 0; i < 7; i++) stepDay(f, neutral(), 0)
     assert.equal(focus(f, tracked(f)), undefined)
+  }
+})
+
+test('the Hydro porch accepts the relay at the mark and a step closer as the door swings inward', () => {
+  for (const offset of [.55, .25]) for (const input of [{ action: true }, { interact: true }]) {
+    const f = startDay()
+    f.time = 6
+    selectJob(f, 0)
+    f.kit.place = 'hands'
+    f.kit.shelf = 0
+    f.rooms = cottageRooms()
+    Object.assign(f.pilot, { x: -658, y: 59, z: 0, yaw: -Math.PI / 2 })
+    f.rooms.resume(f, 0)
+    const target = tracked(f).site
+    let opened = false
+    const tick = controls => {
+      stepDay(f, { ...neutral(), ...controls }, 0)
+      if (f.rooms.open) {
+        opened = true
+        const site = f.rooms.openings.get(order(f.day.jobs[0]).porch.lot)
+        assert.ok([...site.leaves.values()].some(amount => amount < 0))
+      }
+    }
+    for (let i = 0; i < 100 && f.pilot.y > target.y + offset; i++) tick({ walk: { x: 0, y: -.3 } })
+    for (let i = 0; i < 20; i++) tick()
+    tick(input)
+    for (let i = 0; i < 100; i++) tick()
+    assert.equal(opened, offset === .25)
+    assert.ok(f.kit.delivered)
+    assert.ok(Math.hypot(f.kit.x - target.x, f.kit.y - target.y) < (opened ? .4 : .18))
   }
 })

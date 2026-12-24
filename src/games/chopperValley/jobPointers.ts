@@ -31,15 +31,20 @@ export function compassJobs(c: CanvasRenderingContext2D, routes: Objectives, pla
     const distance = Math.hypot(x, y)
     const angle = distance < 1 ? -Math.PI / 2 : Math.atan2(y, x)
     const reach = clamp(distance, 21, radius - 12)
-    return { leg, x: Math.cos(angle) * reach, y: Math.sin(angle) * reach, angle }
+    return { leg, x: Math.cos(angle) * reach, y: Math.sin(angle) * reach, angle, reach }
   })
   const [a, b] = pins
-  if (Math.hypot(a.x - b.x, a.y - b.y) < 22) {
-    // Offset along the bearing so two jobs over the dam still point west.
+  // Compare bearings on the smaller ring so the letters don't cross
+  // through each other when one destination comes into compass range.
+  const gap = 2 * Math.min(a.reach, b.reach) * Math.abs(Math.sin((a.angle - b.angle) / 2))
+  if (gap < 32) {
+    // Ease into separate rings as the bearings converge. Keep each
+    // letter on its own ring even if the pilot switches focus.
+    const blend = clamp((32 - gap) / 12, 0, 1)
     for (const pin of pins) {
-      const reach = pin.leg.focused ? radius - 12 : radius - 35
-      pin.x = Math.cos(pin.angle) * reach
-      pin.y = Math.sin(pin.angle) * reach
+      const reach = pin === a ? radius - 12 : radius - 35
+      pin.x += (Math.cos(pin.angle) * reach - pin.x) * blend
+      pin.y += (Math.sin(pin.angle) * reach - pin.y) * blend
     }
   }
   for (const { leg, x, y } of pins) {
@@ -61,13 +66,15 @@ type Block = { left: number; top: number; right: number; bottom: number }
 // Move the badge, never the world point. Prefer the nearest clear
 // position beside a person or instrument and leave the arrow at its
 // actual bearing. The second badge also avoids the first one.
-function clearPosition(x: number, y: number, half: number, w: number, top: number, bottom: number, blocks: Block[]) {
+function clearPosition(x: number, y: number, half: number, w: number, top: number, bottom: number, blocks: Block[], prior?: Point) {
   const room = (u: number, v: number) => u >= half + 8 && u <= w - half - 8 && v >= top && v <= bottom &&
     !blocks.some(b => u + half + 5 > b.left && u - half - 5 < b.right && v + 18 > b.top && v - 18 < b.bottom)
   if (room(x, y)) return { x, y }
   let best = Infinity, place = { x, y }
   function tryAt(u: number, v: number) {
-    const cost = (u - x) ** 2 + (v - y) ** 2
+    // Prefer the same side of an obstruction when two choices are
+    // nearly tied, particularly when both jobs lie straight ahead.
+    const cost = (u - x) ** 2 + (v - y) ** 2 + (prior ? .35 * ((u - prior.x) ** 2 + (v - prior.y) ** 2) : 0)
     if (cost >= best || !room(u, v)) return
     best = cost
     place = { x: u, y: v }
@@ -87,6 +94,12 @@ export function sharedPoint([a, b]: Objectives) {
   return !a.directionOnly && !b.directionOnly && Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) < .25
 }
 
+// Presentation only. Follow the letter, whose offset changes when
+// the range pill collapses into a pin. Never filter the arrow bearing
+// or the world end of the leader.
+type Pin = Point & { time: number; index: number; close: boolean; half: number }
+const flightPins = new WeakMap<Flight, Partial<Record<Objective['slot'], Pin>>>()
+
 // A shared pad or river crossing gets one bearing with two letters.
 // The instant the next actions diverge they each get their own leader.
 export function jobPointers(c: CanvasRenderingContext2D, f: Flight, v: View, routes: Objectives, header: number, panel?: Block) {
@@ -97,6 +110,9 @@ export function jobPointers(c: CanvasRenderingContext2D, f: Flight, v: View, rou
   const compact = w < 660 || h < 450
   const shared = sharedPoint(routes)
   const span = (compact ? 43 : 49) + (shared ? 11 : 0)
+  let pins = flightPins.get(f)
+  if (!seated) flightPins.delete(f)
+  else if (!pins) flightPins.set(f, pins = {})
   const top = panel ? (compact ? 56 : 80) : Math.min(header + 22, h * .43)
   const bottom = h - (seated ? w < 540 && h >= 570 ? 260 : compact ? 117 : 154 : f.pilot.mode === 'driving' ? 90 : 69)
   if (w < 200 || bottom - top < 44) return
@@ -116,22 +132,44 @@ export function jobPointers(c: CanvasRenderingContext2D, f: Flight, v: View, rou
     if (f.rooms?.cut && !f.rooms.contains(p.x, p.y, p.z)) continue
     const dx = p.x - observer.x, dy = p.y - observer.y
     const pos = v.project(p.x, p.y, p.z + (seated ? 1 : 2))
-    const close = !directionOnly && pos.x > 24 && pos.x < w - 24 && pos.y > top + 21 && pos.y < bottom + 21
+    const last = seated && pins?.[leg.slot]
+    const prior = last && last.index === leg.index && f.time >= last.time && f.time - last.time < .3 ? last : undefined
+    const margin = prior?.close === false ? 12 : 0
+    // Leave room to expand the range to the right of the letter.
+    const right = seated ? 2 * span - 6 : 24
+    const close = !directionOnly && pos.x > 24 + margin && pos.x < w - right - margin &&
+      pos.y > top + 21 + margin && pos.y < bottom + 21 - margin
     const vector = v.groundVector(dx, dy)
     const angle = Math.atan2(vector.y, vector.x)
     let x = pos.x, y = pos.y - 21
     const half = close ? shared ? 25 : 14 : span
     if (!close) {
-      const ux = Math.cos(angle), uy = Math.sin(angle)
       const ox = w / 2, oy = clamp(h * .48, top + 1, bottom - 1)
-      const length = Math.min((ox - half - 15) / Math.abs(ux), (uy > 0 ? bottom - oy : oy - top) / Math.abs(uy))
+      // Clip the projected landing site to the display. A ground
+      // bearing alone can be on the opposite edge during a flyover.
+      const projected = seated && !directionOnly
+      const ux = projected ? x - ox : Math.cos(angle), uy = projected ? y - oy : Math.sin(angle)
+      const length = Math.min((ox - half - 15) / Math.abs(ux), (uy > 0 ? bottom - oy : oy - top) / Math.abs(uy), projected ? 1 : Infinity)
       x = ox + length * ux
-      y = oy + length * uy
+      // Floating point roundoff at the upper edge mustn't make the
+      // collision check treat alternate frames as out of bounds.
+      y = clamp(oy + length * uy, top, bottom)
     }
-    const place = clearPosition(x, y, half, w, top, bottom, blocks)
+    const place = clearPosition(x, y, half, w, top, bottom, blocks, prior)
     x = place.x
     y = place.y
     blocks.push({ left: x - half, right: x + half, top: y - 14, bottom: y + 14 })
+    if (seated && pins) {
+      if (prior) {
+        const dt = f.time - prior.time
+        const from = prior.x + half - prior.half
+        const distance = Math.hypot(x - from, y - prior.y)
+        const blend = Math.min(1 - Math.exp(-18 * dt), 1.5 * h * dt / Math.max(1, distance))
+        x = clamp(from + (x - from) * blend, half + 8, w - half - 8)
+        y = clamp(prior.y + (y - prior.y) * blend, top, bottom)
+      }
+      pins[leg.slot] = { x, y, half, time: f.time, index: leg.index, close }
+    }
     c.globalAlpha = leg.held ? .77 : 1
     if (close) {
       c.beginPath()

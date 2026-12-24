@@ -47,6 +47,7 @@ import { latestPrint, millDesk } from './chopperValley/extraWork'
 import { inMill, millFor } from './chopperValley/millStation'
 import { missionRows, sameRows, trackedJobs, type MissionRow } from './chopperValley/trackedJobs'
 import { landmarkHint } from './chopperValley/landmarks'
+import { exitGoal } from './chopperValley/buildings/exitGoal'
 import type { Goal } from './chopperValley/goals'
 import { MissionStrip } from './chopperValley/MissionStrip'
 import type { MissionUpdate } from './chopperValley/daybook'
@@ -1064,7 +1065,9 @@ export default function ChopperValleyGame({
         !chart && !lens && !camera && !mill && !f.crash && !f.stopped ? landmarkHint(session.flight, padHints) : undefined
       const goal: Goal | undefined = chart || lens || mill || view.firstPerson || refuel || f.conversation || f.crash || f.stopped || focused?.held || landmark ? undefined :
         session && followJob ? boardGoal(session.flight) ?? jobGoal(session.flight, landingSites[target], via) :
-        mark?.onFoot || f.pilot.mode === 'seated' ? mark : freeFlightGuest(f)
+        school && f.pilot.mode === 'walking' && (mark || f.rooms?.name === 'Ready room' || f.dreaming)
+          ? exitGoal(f, mark?.onFoot ? mark.site : f) ?? (mark?.onFoot ? mark : { site: f, radius: 0, vehicles: 'helicopter' })
+          : mark?.onFoot || f.pilot.mode === 'seated' ? mark : freeFlightGuest(f)
       if (goal && session && followJob) goal.slot = focused?.slot ?? session.flight.day.slot
       // Expose Sylvie’s window once, then draw the pilot's normal view
       // before presenting this frame. No change of controls or HUD.

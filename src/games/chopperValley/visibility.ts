@@ -71,6 +71,7 @@ export function objectFades() {
 // Vertical field of view. Keep the focus plane at the old pixel scale.
 // In camera space a point at depth d has homogeneous weight 1 + d/f.
 export const verticalFov = 22
+const cruiseFov = 45
 const walkingFov = 41
 const pickupFov = 50
 export const flightNear = 0.18
@@ -82,13 +83,15 @@ export function visibleRay(w: number, near: number) {
 // Stream beyond the sky blend so a patch never appears at full contrast.
 export const eyeRange = 420
 const halfAngle = Math.tan((verticalFov * Math.PI) / 360)
+const cruiseHalfAngle = Math.tan((cruiseFov * Math.PI) / 360)
 const walkingHalfAngle = Math.tan((walkingFov * Math.PI) / 360)
 const pickupHalfAngle = Math.tan((pickupFov * Math.PI) / 360)
 // Ease into the closer, wider lens while boarding. Keep the same projection
 // for the ground, markers, foreground sightlines and the WebGL camera.
-export function inverseFocal(v: Pick<View, 'zoom' | 'h' | 'overhead' | 'driving'> & { firstPerson?: boolean; onFoot?: number }) {
+export function inverseFocal(v: Pick<View, 'zoom' | 'h' | 'overhead' | 'driving' | 'onFoot' | 'cruise'> & { firstPerson?: boolean }) {
   if (v.firstPerson) return 1
-  const angle = halfAngle + (walkingHalfAngle - halfAngle) * (v.onFoot ?? 0) + (pickupHalfAngle - halfAngle) * v.driving
+  const angle = halfAngle + (cruiseHalfAngle - halfAngle) * (v.cruise ?? 0) +
+    (walkingHalfAngle - halfAngle) * (v.onFoot ?? 0) + (pickupHalfAngle - halfAngle) * v.driving
   return (2 * angle * (1 - v.overhead) * v.zoom) / v.h
 }
 

@@ -32,7 +32,8 @@ test('every exterior door shows a clear opening on approach and again after step
       f.rooms ??= cottageRooms()
       const side = Math.sign(d.y)
       const dir = worldVector(lot, 0, side)
-      const start = d.y > 0 && d.x === floor.shutter?.x ? 3.1 : 1.27
+      const roller = d.y > 0 && d.x === floor.shutter?.x
+      const start = roller ? 3.1 : 1.27
       Object.assign(p, worldPoint(lot, d.x, d.y + side * start), {
         mode: 'walking', focus: 1, z: lot.z, yaw: Math.atan2(-dir.y, -dir.x),
       })
@@ -46,7 +47,9 @@ test('every exterior door shows a clear opening on approach and again after step
         for (let i = 0; direction * distance() < limit && i < 140; i++) {
           tick(.35 * direction)
           const site = f.rooms.openings.get(lot)
-          const amount = site?.leaves.get(index) ?? 0
+          const opening = site?.leaves.get(index) ?? 0
+          const amount = Math.abs(opening)
+          if (amount) assert.equal(Math.sign(opening), roller ? 1 : -1, label + ' holds its direction across the sill')
           if (distance() > 0 && distance() < .15 && amount > .8) {
             const cover = site.entrance.canopies[side > 0 ? 'front' : 'rear']
             assert.equal(f.rooms.canopy?.part, cover, label)
@@ -63,6 +66,64 @@ test('every exterior door shows a clear opening on approach and again after step
       assert.equal(f.rooms.showing, undefined, label)
       assert.ok(distance() > .65, label)
     }
+  }
+})
+
+test('front and rear leaves swing away from the pilot and reset after closing', () => {
+  const mesh = new LiveMesh()
+  for (const lot of riverside.filter(l => l.id === 'bakery' || l.id === 'powerhouse')) {
+    const { floor } = walkAt(lot)(0)
+    for (const [index, d] of floor.doors.entries()) {
+      if (!d.outside || (d.y > 0 && d.x === floor.shutter?.x)) continue
+      const f = initialFlight()
+      f.rooms = cottageRooms()
+      const place = offset => {
+        Object.assign(f.pilot, worldPoint(lot, d.x, d.y + offset), { mode: 'walking', focus: 1, z: lot.z + .075 })
+        stand(f.pilot)
+        f.rooms.update(f, 0)
+      }
+      for (const side of [Math.sign(d.y), -Math.sign(d.y)]) {
+        place(side * .55)
+        const approach = worldVector(lot, 0, -side)
+        f.pilot.vx = approach.x
+        f.pilot.vy = approach.y
+        for (const dt of [.11, .15]) {
+          f.rooms.update(f, dt)
+          const site = f.rooms.openings.get(lot)
+          for (const leaf of site.entrance.leaves.filter(l => l.index === index)) {
+            mesh.length = 0
+            drawLeaves(mesh, { leaves: [leaf] }, site.leaves, false, lot.z + .075)
+            const hinge = local(lot, leaf.x, leaf.y)
+            let reach = 0
+            for (let i = 0; i < mesh.length; i += 5) {
+              const q = local(lot, mesh.buffer[i], mesh.buffer[i+1])
+              const away = (hinge.y - q.y) * side
+              assert.ok(away > -.16, 'only the hardware can project past the hinge')
+              reach = Math.max(reach, away)
+            }
+            assert.ok(reach > .55)
+          }
+        }
+        place(-side * 2)
+        f.rooms.update(f, 2.5)
+        assert.ok(!f.rooms.openings.has(lot))
+      }
+    }
+  }
+})
+
+test('a resident coming out keeps the swing clear of a pilot waiting outside', () => {
+  const lot = riverside.find(l => l.id === 'powerhouse')
+  const { doors } = walkAt(lot)(0).floor
+  const index = doors.findIndex(d => d.outside && d.y > 0 && d.x === 0)
+  const d = doors[index]
+  for (const waiting of [false, true]) {
+    const f = initialFlight()
+    f.rooms = cottageRooms()
+    Object.assign(f.pilot, worldPoint(lot, d.x, d.y + (waiting ? .55 : 3)), { mode: 'walking', focus: 1, z: lot.z })
+    f.staff = [{ ...worldPoint(lot, d.x, d.y - .65), z: lot.z + .075, vx: 0, vy: 1, trip: { door: lot } }]
+    f.rooms.update(f, .3)
+    assert.equal(f.rooms.openings.get(lot).leaves.get(index), waiting ? -1 : 1)
   }
 })
 
@@ -311,5 +372,26 @@ test('holding Look keeps the entire building together with independent lights on
       }
       assert.equal(at * 4, lights.length, lot.id)
     }
+  }
+})
+
+test('a building door opens automatically before the pilot reaches the sill, even with a parcel', () => {
+  const lot = riverside.find(l => l.envelope?.use === 'pilot')
+  const d = walkAt(lot)(0).floor.doors.find(d => d.outside && d.y > 0)
+  for (const loaded of [true, false]) {
+    const f = initialFlight(), p = f.pilot
+    f.rooms = cottageRooms()
+    Object.assign(p, worldPoint(lot, d.x, d.y + 3), { mode: 'walking', focus: 1, z: lot.z, yaw: Math.PI / 2 })
+    stand(p)
+    if (loaded) f.kit.place = 'hands'
+    const walk = worldVector(lot, 0, -1)
+    for (let i = 0; i < 180 && local(lot, p.x, p.y).y > d.y; i++) step(f, { ...neutral(), walk })
+    assert.ok(local(lot, p.x, p.y).y <= d.y)
+    assert.ok(f.rooms.open)
+    for (let i = 0; i < 65; i++) step(f, { ...neutral(), walk })
+    assert.equal(f.rooms.showing?.lot, lot)
+    if (loaded) assert.equal(f.kit.place, 'hands')
+    for (let i = 0; i < 120; i++) step(f, neutral())
+    assert.equal(f.rooms.open, false)
   }
 })

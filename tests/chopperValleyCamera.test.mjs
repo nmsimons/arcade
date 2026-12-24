@@ -191,9 +191,9 @@ test('the shallow flight ray visits a crest on the opposite cliff diagonal', () 
 
 test('a clipped corner closes the rock without making a clear ridge transparent', () => {
   const f = initialFlight()
-  const x = 690, y = -415, a = 94 * Math.PI / 120
+  const x = 690, y = -415, a = 3 * Math.PI / 4
   Object.assign(f, {
-    x, y, z: f.ground(x, y) + 45, grounded: false, pitch: .49, phase: .92,
+    x, y, z: f.ground(x, y) + 20, grounded: false, pitch: .49, phase: .92,
     yaw: -a - Math.PI / 2, vx: -30 * Math.sin(a), vy: -30 * Math.cos(a),
   })
   const look = { rotation: 0, tilt: 0, elevation: 35 * Math.PI / 180 }
@@ -270,7 +270,7 @@ test('ordinary flight holds the chosen elevation through yaw, cruise, climbing a
     assert.equal(hold(0.09, 120), partial)
     f.vy = 0
     f.z = 142
-    assert.ok(frame().zoom < base.zoom)
+    assert.ok(frame().zoom <= base.zoom)
     assert.equal(hold(0, 240), partial)
     for (let i = 0; i < 25; i++) camera.step({ orbit: 1, tilt: 1 }, dt)
     assert.ok(frame().sin > partial)
@@ -523,6 +523,59 @@ test('Follow keeps 35 degrees from hover to cruise and leaves more room ahead of
   }
 })
 
+test('flight perspective widens with horizontal speed alone and settles back on approach', () => {
+  const fov = v => 360 / Math.PI * Math.atan(v.h * inverseFocal(v) / (2 * v.zoom))
+  const speeds = [0, 5, 12, 20, 28, 35, 39]
+  const angles = speeds.map(speed => fov(flightView(speed)))
+  assert.ok(Math.abs(angles[0] - 22) < 1e-8)
+  assert.equal(angles[1], angles[0])
+  for (let i = 2; i <= 5; i++) assert.ok(angles[i] > angles[i - 1])
+  assert.ok(Math.abs(angles[5] - 45) < 1e-8)
+  assert.ok(Math.abs(angles[6] - angles[5]) < 1e-8)
+  for (const z of [2, 30, 140]) for (const [i, speed] of speeds.entries()) {
+    const f = Object.assign(initialFlight(), { grounded: false, z, vx: -speed, vz: 7 })
+    const v = framing(f, nextZoom(f, 0, 10), 1280, 800, true, false, 0)
+    assert.ok(Math.abs(fov(v) - angles[i]) < 1e-8)
+    assert.ok(Math.abs(fov(flightView(-speed, 0, z)) - angles[i]) < 1e-8)
+    assert.equal(inverseFocal(flightView(speed, 1, z)), 0)
+  }
+  const f = Object.assign(initialFlight(), { grounded: false, z: 9 })
+  let zoom = 0, previous = angles[0]
+  for (const speed of [35, 0]) {
+    f.vy = -speed
+    for (let i = 0; i < 4 / dt; i++) {
+      zoom = nextZoom(f, zoom, dt)
+      const angle = fov(framing(f, zoom, 800, 500, false, false, 0))
+      assert.ok(Math.abs(angle - previous) < .045 * (angles[5] - angles[0]))
+      previous = angle
+    }
+    assert.ok(Math.abs(previous - (speed ? 45 : 22)) < .001)
+  }
+})
+
+test('altitude and speed together stop zooming out at the scale of a stationary 30 m hover', () => {
+  for (const wide of [false, true]) for (const follow of [0, undefined]) {
+    const f = Object.assign(initialFlight(), { grounded: false })
+    const frame = (z, speed = 0) => {
+      f.z = z
+      f.vy = -speed
+      return framing(f, nextZoom(f, 0, 10), 1280, 800, wide, false, follow)
+    }
+    const hover = frame(30)
+    assert.ok(Math.abs(hover.zoom - (wide ? 15.27 : 16.16)) < .01)
+    assert.ok(frame(12).zoom > hover.zoom)
+    assert.ok(frame(29.99).zoom / hover.zoom - 1 < .00001)
+    for (const speed of [0, 18, 35, 39]) {
+      assert.ok(frame(12, speed).zoom >= hover.zoom)
+      const high = frame(40, speed), ceiling = frame(164, speed)
+      assert.equal(high.zoom, hover.zoom)
+      assert.equal(ceiling.zoom, hover.zoom)
+      assert.equal(ceiling.clearance, 164)
+      assert.ok(Math.abs(high.project(0, 0, 42).y - ceiling.project(0, 0, 166).y) < 1e-8)
+    }
+  }
+})
+
 test('overhead eases both ways, reaches true vertical and centres the landing point', () => {
   const camera = flightCamera()
   let value = 0
@@ -535,7 +588,7 @@ test('overhead eases both ways, reaches true vertical and centres the landing po
     }
     assert.equal(value, Number(target))
   }
-  for (const z of [1, 35, 150])
+  for (const z of [1, 35, 65, 150])
     for (const speed of [0, 18, 35]) {
       const down = flightView(speed, 1, z)
       assert.ok(Math.abs(down.cos) < 1e-10)
@@ -545,9 +598,15 @@ test('overhead eases both ways, reaches true vertical and centres the landing po
       assert.equal(localScale(down, 4, -3, z), 1)
       assert.equal(down.centerX, 0)
       assert.equal(down.centerY, 0)
+      let previous = Infinity
       for (let i = 0; i <= 20; i++) {
         const v = flightView(speed, i / 20, z)
-        assert.ok(v.project(0, 0, z + 3).y > 0 && v.project(0, 0, 0).y < 500)
+        assert.ok(v.project(0, 0, z + 3).y > 0)
+        const ground = v.project(0, 0, 0).y
+        // Above the zoom limit the pad can start below the viewport.
+        if (z <= 35 || i >= 16) assert.ok(ground < 500)
+        if (z >= 65) assert.ok(ground <= previous)
+        previous = ground
       }
     }
 })

@@ -263,6 +263,21 @@ function indoors(from: Point, to: Point): Point[] {
 export function commute(from: Point, to: Point): Point[] {
   if (separation(from, to) < 0.001) return [to]
   if (from.lot && from.lot === to.lot) return indoors(from, to)
+  // The loading bay is behind Dispatch. Keep the front aisle and
+  // the narrow turn onto the parcel bench free on both legs.
+  const worker = from.lot ? from : to
+  const yard = from.lot ? to : from
+  const cases = stations.cases
+  if (worker.lot === stations.manifest.lot && worker.level === 0 && yard.x === cases.x && yard.y === cases.y) {
+    const lot = worker.lot!
+    const path = roomWalk(lot, 0, local(lot, worker.x, worker.y), walkAt(lot)(0).floor.rear)
+    const bends = outdoorBends(path.at(-1)!, yard)
+    if (bends) {
+      path[0] = worker
+      path.push(...bends, yard)
+      return from.lot ? path : path.reverse()
+    }
+  }
   const a = entrance(from),
     b = entrance(to)
   const bends = outdoorBends(a[0], b[0])

@@ -72,7 +72,7 @@ Separate **what someone pays** from **what happens if they wait**. An expensive 
 | --- | --- | --- |
 | Flexible | A customer can ask for a discount or cancel a planned outing after clear notice. Nobody aboard or away from a safe place can be dropped. | Allow a decline or a missed fare. Close unused offers cleanly, without paying them. |
 | Essential | A radio reminder sets up a late trip. Supplies, a crew change, the clinic and people counting on a ride home remain available and paid. | Keep the destination staffed, doors usable and guidance active through the night. Offer the route home after delivery. Sleep waits for completion. |
-| Emergency | Call out who needs help. Suspend paid detours and hold other bookings. Give the pilot control of making the current situation safe. | Complete the rescue or explicitly choose to give up and restart the morning. There is no arrival or treatment deadline. |
+| Emergency | Pause paid detours when the call comes in. You can still invite a booked passenger before answering. Once you accept the rescue, finish any pickup already underway. Other waiting bookings go on hold. | Complete the rescue or explicitly choose to give up and restart the morning. There is no arrival or treatment deadline. |
 
 ### What counts as ignoring a rescue
 

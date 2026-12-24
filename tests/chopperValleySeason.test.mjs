@@ -14,7 +14,8 @@ import { fuelCredit, helpAction, roadManifest, stepManifest, reconcileFuel } fro
 import { serviceFor, party } from '../src/games/chopperValley/story/schema.ts'
 import { closeBooking, startOrder, stepOrder } from '../src/games/chopperValley/extraWork.ts'
 import { missionRows, trackedJobs } from '../src/games/chopperValley/trackedJobs.ts'
-import { sharedPoint } from '../src/games/chopperValley/jobPointers.ts'
+import { jobPointers, sharedPoint } from '../src/games/chopperValley/jobPointers.ts'
+import { behind, framing, nextZoom } from '../src/games/chopperValley/view.ts'
 
 function morning(number, changes = {}, seed = 7) {
   const season = { ...newSummer(seed), ...changes }
@@ -297,6 +298,56 @@ test('finishing the last scheduled booking leaves the side job visible across a 
   assert.equal(restored.day.updates, undefined)
   assert.equal(restored.day.earnings, 400)
   assert.equal(restored.day.shift.orders.active, 'rack')
+})
+
+test('Day 2 flight markers stay steady on similar bearings and track both pads through a flyover', () => {
+  const s = summerSession(storage(morning(2)))
+  const f = s.flight
+  s.board('open')
+  s.board(0)
+  f.time += 60
+  updateRadio(f.day, f.time)
+  s.board(1)
+  Object.assign(f, { x: 0, y: 0, z: 60, grounded: false, vx: 30, yaw: .13 })
+  Object.assign(f.pilot, { mode: 'seated', focus: 0 })
+  f.rooms.resume(f, 0)
+  const routes = trackedJobs(f)
+  assert.deepEqual(routes.map(r => r.point.name), ['Town green', 'Canyon camp'])
+  const panel = { left: 18, right: 395, top: 60, bottom: 185 }
+  let marks, last = []
+  const canvas = new Proxy({
+    arc(x, y, radius) { marks.push({ x, y, radius }) },
+  }, { get: (target, key) => target[key] ?? (() => {}) })
+  const seen = new Set()
+  function frame(maxStep) {
+    f.time += 1 / 60
+    marks = []
+    const v = framing(f, nextZoom(f, 0, 5), 1280, 800, false, false, behind(f.yaw))
+    jobPointers(canvas, f, v, routes, 115, panel)
+    assert.equal(marks.length, 2)
+    marks.forEach(({ x, y, radius }, i) => {
+      if (radius === 11) seen.add(routes[i].slot)
+      if (!last[i]) return
+      const step = Math.hypot(x - last[i].x, y - last[i].y)
+      assert.ok(step < maxStep, routes[i].slot + ' jumped ' + step + 'px at ' + f.x + 'm')
+    })
+    last = marks
+  }
+  for (let i = 0; i < 180; i++) {
+    f.yaw = .13 + Math.sin(i * .12) * .012
+    frame(4)
+  }
+  f.yaw = .13
+  for (let i = 0; i < 1500; i++) {
+    f.x = i * .5
+    f.y = f.x * .13
+    frame(22)
+  }
+  assert.deepEqual([...seen], ['A', 'B'])
+  for (let i = 0; i < 600; i++) {
+    f.yaw += Math.PI / 300
+    frame(22)
+  }
 })
 
 test('two jobs at Town green share an airborne bearing and split at street level', () => {

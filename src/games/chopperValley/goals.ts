@@ -1,5 +1,6 @@
 import type { Point } from './flight.ts'
 import { Mesh } from './geometry.ts'
+import type { Portal } from './buildings/interiors.ts'
 import { worldPoint } from './buildings/axes.ts'
 import { door, type Lot } from './buildings/inventory.ts'
 import { walkAt } from './buildings/walking.ts'
@@ -19,6 +20,8 @@ export type Goal = {
   subject?: { x: number; y: number; profile?: { id: string } }
   drop?: { parcel: Parcel | 'generator'; yaw: number }
   door?: Lot
+  exit?: Portal
+  vehicles?: 'helicopter' | 'truck' | 'both'
   flyover?: boolean
   slot?: 'A' | 'B'
 }
@@ -132,21 +135,42 @@ function frame(at: (u: number, v: number) => Point, x: number, y: number, line: 
   return new Float32Array(m.data)
 }
 
-function dropFrame(site: Goal['site'], height: number, { parcel, yaw }: NonNullable<Goal['drop']>, glow: number) {
+function dropFrame(site: Goal['site'], height: number, { parcel, yaw }: NonNullable<Goal['drop']>, glow: number, driving: boolean) {
   const [x, y] = footprint(parcel)
   const c = Math.cos(yaw), s = Math.sin(yaw)
   const at = (u: number, v: number): Point =>
     [site.x + c*u - s*v, site.y + s*u + c*v, site.z + height + (height ? 0.009 : 0.044)]
   const gap = parcel === 'generator' ? 0.32 : 0.062
-  return frame(at, x + gap, y + gap, gap * 0.59, glow)
+  // The low driving camera sees the porch almost edge-on. Thicken
+  // the stroke outward, keeping the parcel-sized opening unchanged.
+  return frame(at, x + gap, y + gap, driving ? .135 : gap * .59, glow)
 }
 
 // Use the pedestrian opening, even on a rotated facade with a roller
 // shutter. The light stays on the jamb when the door swings open.
-function entranceFrame(lot: Lot, glow: number) {
+function entranceFrame(lot: Lot, glow: number, exit?: Portal) {
   const { floor } = walkAt(lot)(0)
-  const portal = floor.doors.find(d => d.outside && d.y > 0 && d.x === floor.entry.x)
+  const portal = exit ?? floor.doors.find(d => d.outside && d.y > 0 && d.x === floor.entry.x)
   if (!portal) return
+  if (exit) {
+    // A vertical outline can disappear behind the near wall in the
+    // cutaway. Wrap the low door cap and point out across the sill.
+    const m = new Mesh()
+    const at = (u: number, depth: number, h: number): Point => {
+      const p = worldPoint(lot, exit.x + u, exit.y - Math.sign(exit.y) * depth)
+      return [p.x, p.y, lot.z + h]
+    }
+    m.material = luminous + .97
+    const w = exit.width / 2
+    m.quad(at(-w, -.22, .83), at(w, -.22, .83), at(w, .17, .83), at(-w, .17, .83), glow)
+    for (const side of [-1, 1]) {
+      const a = side * w, b = side * (w - .075)
+      m.quad(at(a, .17, .08), at(b, .17, .08), at(b, .17, .83), at(a, .17, .83), glow)
+      const tip = (x: number, y: number): Point => at(x * side, y, .101)
+      m.quad(tip(0, .56), tip(.36, .89), tip(.36, 1.08), tip(0, .75), glow)
+    }
+    return new Float32Array(m.data)
+  }
   const shop = lot.envelope?.shop
   const height = shop ? 2.75 : door.height
   const face = portal.y + (shop ? 0.25 : 0.215)
@@ -195,18 +219,21 @@ export function goalPainter() {
   // Rings are stationary. Reuse their triangles across frames and let
   // the simulation clock drive the light, including during a pause.
   let last: Goal | undefined, vertices: Float32Array | undefined
+  let wasDriving = false
   return (goal: Goal, v: View, time: number) => {
-    if (goal.subject) return
+    if (goal.subject || goal.vehicles) return
     const { site, radius, floor, terrain, door, drop, flyover } = goal
     const { x, y, z } = site
     if (!inFrame(v, x, y, z + (floor ?? 0), door ? 22 : radius * 1.2 + (drop ? 2 : 1))) return
     const palette = goal.slot === 'B' ? warm : cool
     if (!radius && !door && !drop) return pointer({ x, y, z: z + (floor ?? 0) }, v, time, palette)
-    if (!last || goal.slot !== last.slot || radius !== last.radius || floor !== last.floor || terrain !== last.terrain ||
-        door !== last.door || flyover !== last.flyover || drop?.parcel !== last.drop?.parcel || drop?.yaw !== last.drop?.yaw ||
+    const driving = v.driving > .5
+    if (!last || driving !== wasDriving || goal.slot !== last.slot || radius !== last.radius || floor !== last.floor || terrain !== last.terrain ||
+        goal.exit !== last.exit || door !== last.door || flyover !== last.flyover || drop?.parcel !== last.drop?.parcel || drop?.yaw !== last.drop?.yaw ||
         x !== last.site.x || y !== last.site.y || z !== last.site.z) {
-      vertices = door ? entranceFrame(door, palette.glow) : drop ? dropFrame(site, floor ?? 0, drop, palette.glow) :
+      vertices = door ? entranceFrame(door, palette.glow, goal.exit) : drop ? dropFrame(site, floor ?? 0, drop, palette.glow, driving) :
         flyover ? gates(goal, palette.glow) : ring(goal, palette)
+      wasDriving = driving
       last = { ...goal, site: { x, y, z } }
     }
     return vertices

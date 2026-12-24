@@ -10,7 +10,7 @@ import type { Goal } from './goals.ts'
 import { order } from './jobs.ts'
 
 type Spot = Goal['site']
-type Guide = Spot & Pick<Goal, 'subject' | 'door'> & {
+type Guide = Spot & Pick<Goal, 'subject' | 'door' | 'vehicles'> & {
   pad: string
   label: string
   flyover?: boolean
@@ -29,12 +29,12 @@ export function shiftMark(f: WorkingFlight, extra = false): Guide | undefined {
     if (kit.place === 'ground' && !kit.delivered) {
       const receive = collection('relay', 'Freight depot')
       if (kit.shelf && !f.rooms?.contains(kit.x, kit.y, kit.z))
-        return { ...receive.entrance, pad: 'Freight depot', label: 'Receiving' }
+        return { ...receive.entrance, vehicles: Math.hypot(pilot.x - kit.x, pilot.y - kit.y) > 65 ? 'truck' : undefined, pad: 'Freight depot', label: 'Receiving' }
       return { x: kit.x, y: kit.y, z: kit.z, subject: kit, pad: 'Freight depot', label: 'Parts' }
     }
     if (kit.place === 'truck' && pilot.mode !== 'driving' ||
         kit.place === 'hands' && Math.hypot(pilot.x, pilot.y) > 48)
-      return { x: truck.x - 2.9 * truck.c, y: truck.y - 2.9 * truck.s, z: truck.z, pad: 'Riverside', label: 'SUV' }
+      return { x: truck.x - 2.9 * truck.c, y: truck.y - 2.9 * truck.s, z: truck.z, pad: 'Riverside', label: 'SUV', vehicles: 'truck' }
     const bo = mechanic(f)!
     const busy = shift.service?.stage === 'fitting'
     return { x: bo.x, y: bo.y, z: bo.z, subject: busy ? undefined : bo, pad: 'Riverside', label: 'Bo' }
@@ -42,7 +42,7 @@ export function shiftMark(f: WorkingFlight, extra = false): Guide | undefined {
   if (!extra && day.selected >= 0 && day.finished === null && !day.jobs[day.selected]?.paid) return
   if (recovery && recovery.stops < roadManifest.length) {
     const stop = roadManifest[recovery.stops]
-    return { ...stop, label: stop.name, pad: stop.name, radius: 14 }
+    return { ...stop, vehicles: 'truck', label: stop.name, pad: stop.name, radius: 14 }
   }
   if (orders.active && (extra || !inCharge(f))) {
     if (orders.active === 'rack' && millClosed(f)) return
@@ -50,7 +50,7 @@ export function shiftMark(f: WorkingFlight, extra = false): Guide | undefined {
       ? { ...controls, label: 'Crane controls', pad: 'Mill yard', mapOnly: true }
       : { ...millDoor, label: 'Mill entrance', pad: 'Mill yard', door: riverside.sawmill.lot }
     const photo = currentPhoto(orders)!
-    if (!extra && pilot.mode !== 'seated') return { x: f.x, y: f.y, z: f.z, pad: photo.site, label: 'Heli' }
+    if (!extra && pilot.mode !== 'seated') return { x: f.x, y: f.y, z: f.z, pad: photo.site, label: 'Heli', vehicles: 'helicopter' }
     return { ...photo, label: photo.name, pad: photo.site, flyover: true, radius: 16 }
   }
   if (day.finished != null && !shift.off && !offDuty(day))

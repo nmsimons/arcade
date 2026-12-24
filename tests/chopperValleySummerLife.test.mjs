@@ -11,7 +11,8 @@ import { neutral } from '../src/games/chopperValley/flight.ts'
 import { story } from '../src/games/chopperValley/story/book.ts'
 import { requestFor } from '../src/games/chopperValley/story/runtime.ts'
 import { onHold, orderBlock, orderPrice } from '../src/games/chopperValley/extraWork.ts'
-import { passengerAction } from '../src/games/chopperValley/passenger.ts'
+import { handleMark, passengerAction } from '../src/games/chopperValley/passenger.ts'
+import { stand } from '../src/games/chopperValley/footwork.ts'
 
 function morning(number, seed = 7) {
   const season = newSummer(seed)
@@ -120,7 +121,7 @@ test('on the last evening the logbook reaches the table. The pair keep talking t
   }
 })
 
-test('a rescue holds new invitations while letting the pilot finish an existing invitation', () => {
+test('the radio leaves a booked pickup available until the pilot accepts the rescue', () => {
   const f = morning(2)
   f.time = 3
   checkBoard(f.day, f.time)
@@ -132,15 +133,69 @@ test('a rescue holds new invitations while letting the pilot finish an existing 
   assert.equal(passengerAction(f)?.booking, j)
   f.day.invitation = { id: j.id, retry: 360 }
   assert.match(orderBlock(f, 'rack'), /handoff/)
+  delete f.day.invitation
   updateRadio(f.day, 90)
-  assert.equal(onHold(f, j), false)
   stepDay(f, neutral(), 0)
   assert.equal(f.day.selected, 0)
+  assert.equal(passengerAction(f)?.booking, j)
+  f.day.invitation = { id: j.id, retry: 360 }
+  assert.match(orderBlock(f, 'rack'), /rescue/)
+  assert.ok(selectJob(f, 1))
+  assert.equal(onHold(f, j), false)
   delete f.day.invitation
   assert.equal(onHold(f, j), true)
   assert.ok(!passengerAction(f)?.booking)
   stepDay(f, neutral(), 0)
-  assert.equal(f.day.selected, -1)
+  assert.equal(f.day.selected, 1)
+})
+
+test('Day 2 lets Doug board at Town green as Lucia calls and ride with her from Canyon camp', () => {
+  const f = morning(2)
+  f.time = 6
+  checkBoard(f.day, f.time)
+  selectJob(f, 0)
+  const [fare, rescue] = f.day.jobs
+  const tick = (n, action = false) => {
+    for (let i = 0; i < n; i++) stepDay(f, { ...neutral(), action: action && !i }, 0)
+  }
+  const place = ({ x, y, z = 0, yaw = 0 }) => {
+    Object.assign(f.pilot, { x, y, z, yaw, mode: 'walking', focus: 1, vx: 0, vy: 0 })
+    f.rooms.resume(f, 0)
+    stand(f.pilot)
+  }
+  for (const job of [fare, rescue]) {
+    const { x, y, z } = jobSites().find(s => s.name === job.terms.from)
+    Object.assign(f, { x, y, z, grounded: true, yaw: -Math.PI / 2 })
+    const a = person(f, job.terms.client)
+    // Stage arrival at the pad after the walk from town or the pier.
+    waitHere(a, { x: x + 7, y, z }, Math.PI, 'Waiting')
+    if (job === rescue) job.rescue.stage = 'pickup'
+    place({ x: x + 8, y, z })
+    if (job === fare) {
+      f.time += 46
+      tick(2)
+      assert.equal(rescue.offer, 'radio')
+      assert.equal(passengerAction(f)?.booking, fare)
+    }
+    assert.equal(passengerAction(f)?.person, a)
+    tick(1, true)
+    if (job === fare) assert.ok(selectJob(f, 1))
+    assert.equal(onHold(f, fare), false)
+    place({ x: x + 6, y: y - 3, z })
+    tick(600)
+    const guest = f.riders.find(r => r.person === a)
+    assert.equal(guest?.mode, 'waiting')
+    const door = handleMark(f, guest.side)
+    place(door)
+    tick(290, true)
+    assert.equal(guest.mode, 'riding')
+    tick(90, true)
+    Object.assign(f.pilot, { mode: 'seated', focus: 0 })
+    Object.assign(f, { grounded: false, z: 40 })
+    checkJobs(f)
+  }
+  assert.deepEqual(f.riders.map(r => r.person.profile.id), ['doug', 'lucia'])
+  assert.ok(fare.aboard && rescue.aboard)
 })
 
 test('the hotel gets only paid shots and keeps the best of them', () => {

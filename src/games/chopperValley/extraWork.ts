@@ -90,6 +90,9 @@ export function onHold(f: Flight, job: Booking) {
   if (job.offer) return true
   if (job.aboard || job.transport || f.day?.invitation?.id === job.id) return false
   const task = order(job)
+  // The radio can ring while the pilot is landing at a booked pickup.
+  // An invitation made before answering can finish during the rescue.
+  if (rescue.offer === 'radio' && task.kind === 'passenger') return false
   if (task.kind === 'sling') return !f.cargo?.line
   if (task.kind === 'freight')
     return !f.kit.transfer && f.kit.place === 'ground' && !!f.kit.shelf

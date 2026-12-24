@@ -92,9 +92,9 @@ test('the high horizon survives repeat scans, a turn and a return to the same vi
       for (let j = -reach; j <= reach; j++) patch(i, j)
     return loads - before
   }
-  // At 5° the sky caps streaming. Keep this stress case at the former
-  // minimum where the top ray still intersects the distant valley floor.
-  const pitch = 0.295
+  // At 5° the sky caps streaming. With the 30 m zoom limit, this angle
+  // still intersects the distant valley floor and spans over 2,200 patches.
+  const pitch = 0.28
   const v = horizon(0, pitch)
   const first = scan(v)
   assert.ok(first > 2200 && first < 25921, 'exercise a view larger than the old cache and reject offscreen patches')

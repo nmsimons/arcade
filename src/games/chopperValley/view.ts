@@ -268,6 +268,14 @@ export function groundFollow() {
   return follow
 }
 
+// Follow a 30 m hover once the aircraft climbs above the approach.
+const hoverHeight = 30
+function zoomAtSpeed(speed: number) {
+  return (speed - 1.8) / 16 + Math.max(0, speed - 17.8) * 0.02
+}
+const approachZoom = zoomAtSpeed(6)
+const cruiseZoom = zoomAtSpeed(cruiseSpeed)
+
 export function framing(
   f: Flight,
   speedZoom: number,
@@ -302,7 +310,12 @@ export function framing(
   const gap = clearance(f)
   const surface = f.z - gap
   const baseZ = followGround ? followGround(surface, f.time, speed) : surface
-  const altitude = Math.max(0, f.z - baseZ) * (1 - focus)
+  // Ease the camera's aim through the last few metres. The instruments
+  // and terrain projection still use the actual height.
+  const height = Math.max(0, f.z - baseZ)
+  const excess = clamp(height - (hoverHeight - 2), 0, 4)
+  const framedHeight = Math.min(height, hoverHeight + 2) - excess * excess / 8
+  const altitude = framedHeight * (1 - focus)
   const cab = f.pilot.mode === 'driving' ? 1 : f.truck.blend
   // Keep the walking lens for a parked close-up. Only widen it for the road.
   const driving = f.truck.shotgun ? 0 : cab
@@ -326,15 +339,17 @@ export function framing(
   const level = clamp(base - drop + tilt * tiltScale(tilt, base, drop) -
     (.185 - .11 * stride) * sprint, .36 + (lowPitch - .36) * walking, 1.23)
   const resting = tiltedPitch(pilot.mode === 'seated' ? look?.elevation ?? level : level, look?.tilt ?? 0)
-  // A lower angle shows more of the route at the same scale. Keep the
-  // aircraft readable and let altitude widen the view independently.
+  // Cap the combined pullback. Even fast, low flight can otherwise
+  // zoom farther out than a stationary hover at the limit.
   const pullback = 1 + (follow === undefined ? 1.44 : 0.27 + 0.13 * transit + 0.14 * speedZoom) * speedZoom
-  const speedScale = Math.min(w / (wide ? 64 : 36), h / (wide ? 38 : 22)) / pullback
-  // Limit zoom on steep views so the ground marker stays in frame at altitude.
-  const high = ease((altitude - 38) / 102)
-  const fitPitch = base + (1.04 - base) * high
-  const fit = Math.cos(Math.min(fitPitch, resting))
-  const altitudeScale = (h * (h < 510 ? 0.44 : 0.53)) / (0.84 * altitude * fit + 5.5)
+  const restingScale = Math.min(w / (wide ? 64 : 36), h / (wide ? 38 : 22))
+  const fit = Math.cos(Math.min(base, resting))
+  const frameHeight = h * (h < 510 ? 0.44 : 0.53)
+  const scaleAt = (metres: number, distance: number) =>
+    ((restingScale / distance) ** -5 + (frameHeight / (0.84 * metres * fit + 5.5)) ** -5) ** -0.2
+  const minimum = scaleAt(hoverHeight, 1)
+  const scale = scaleAt(Math.min(height, hoverHeight) * (1 - focus), pullback)
+  const flightScale = minimum + (scale - minimum) * ease((scale / minimum - 1) / .05)
   // Stay near the pickup so the verge and bridge rails sweep past the cab.
   // Keep a little pullback at speed and when looking past queued traffic.
   const roadScale = 1 + driving * (0.014 * Math.max(f.truck.pace, 9 * f.truck.queue) - 0.12)
@@ -348,14 +363,18 @@ export function framing(
     (1 + work * (wide ? .36 : .85)) *
     (1 + close * 1.17) * (passenger ? 4.9 ** passenger : 1) * push *
     ((1 + focus * (0.94 - 0.52 * canopy) + .81 * stride) / (roadScale + 0.083 * sprint)) *
-    (speedScale ** -5 + altitudeScale ** -5) ** -0.2
-  const lens = inverseFocal({ zoom, h, overhead, driving, onFoot: stride })
+    (flightScale * (1 - focus) + scale * focus)
+  // Widen perspective with filtered ground speed from 6 m/s to cruise.
+  // Neither the height above the ground nor the direction of travel
+  // changes the lens, even once the camera has stopped pulling back.
+  const cruise = (1 - focus) * ease((speedZoom - approachZoom) / (cruiseZoom - approachZoom))
+  const lens = inverseFocal({ zoom, h, overhead, driving, onFoot: stride, cruise })
   const outsidePitch = resting + overhead * (Math.PI / 2 - resting) + room * Math.min(0.32, 1.26 - resting)
   const requested = outsidePitch * (1 - cab) + lowPitch * cab
-  // At steep angles leave room for two seconds of low cruise ahead.
-  // The same extra lead offsets the aircraft rising in frame over deep gullies.
+  // The wider lens already reveals more ground ahead at speed.
+  // Keep the tail above the flight instruments.
   const steepView = ease((resting - presetPitch(false)) / (presetPitch(true) - presetPitch(false)))
-  const ahead = 0.14 + 0.04 * Math.max(steepView, high)
+  const ahead = 0.14 + 0.04 * steepView + .02 * ease(speedZoom - 1.3)
   // Near the horizon, lead measured along the ground can pull the eye
   // almost into the tail. Limit that travel and aim above the cabin instead.
   const shallow = (1 - focus) * ease((25 - (requested * 180) / Math.PI) / 15)
@@ -397,9 +416,9 @@ export function framing(
     )
   // Keep the cab below the lane ahead as the driving view widens.
   const centerZ =
-    (f.z * 0.47 + baseZ * 0.53 + 1.5 + work * .53 * altitude) * (1 - focus) +
+    (f.z - framedHeight * .53 + 1.5 + work * .53 * altitude) * (1 - focus) +
     (shoulder + 1 - 0.76 * travel.rise - .42 * aimZ) * focus +
-    shallow * (0.53 * (f.z - baseZ) + ((0.055 + 0.05 * chase) * h) / zoom) +
+    shallow * (0.53 * framedHeight + ((0.055 + 0.05 * chase) * h) / zoom) +
     ((driving * 0.125 + stride * .112 - close * 0.092) * h) / zoom + 0.36 * passenger
   const outside = pilot.mode === 'walking' && !driving && !f.rooms?.cut
   // A steady flight pitch is part of Follow. Moving the free-look
@@ -449,6 +468,7 @@ export function framing(
     firstPerson: false,
     driving,
     onFoot: stride,
+    cruise,
     shallow,
     skyBlend,
     transition: eye?.blend ?? 0,
@@ -578,7 +598,7 @@ export function millView(w: number, h: number, from?: View, progress = 1): View 
 
 function projection(v: {
   binoculars?: Binoculars
-  firstPerson: boolean; driving: number; onFoot?: number; shallow: number; skyBlend: number; transition: number; w: number; h: number; zoom: number; overhead: number
+  firstPerson: boolean; driving: number; onFoot?: number; cruise?: number; shallow: number; skyBlend: number; transition: number; w: number; h: number; zoom: number; overhead: number
   clearance: number; centerX: number; centerY: number; centerZ: number
   radius: number; shadowRadius: number; sin: number; cos: number; rotation: number; c: number; s: number
 }) {
@@ -605,7 +625,7 @@ export function nextZoom(f: Flight, current: number, seconds: number) {
   const speed = Math.hypot(f.vx, f.vy)
   // Allow another 4 m/s of ground speed with a tailwind.
   const travel = clamp(speed, 1.8, cruiseSpeed + 4)
-  const target = (travel - 1.8) / 16 + Math.max(0, travel - 17.8) * 0.02
+  const target = zoomAtSpeed(travel)
   // Open promptly on acceleration. Let the view settle more slowly on approach.
   const rate = target > current ? 2.8 : 1.25
   return current + (target - current) * (1 - Math.exp(-seconds * rate))

@@ -935,7 +935,7 @@ void main(){
     return { ...pass, bounds: u('bounds'), opacity: u('opacity'), stroke: u('stroke'), tint: u('tint') }
   }
   let outline: ReturnType<typeof outlineProgram> | undefined
-  function drawOutline(data: ArrayLike<number>, start: number, end: number, v: View, time: number, focus: NonNullable<ReturnType<typeof focusOn>>) {
+  function drawOutline(data: ArrayLike<number>, start: number, end: number, v: View, time: number, focus: { slot?: Goal['slot']; opacity: number }) {
     const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight
     const box = outlineBounds(data, start, end, v, w, h)
     if (!box || mask === null) return
@@ -1802,6 +1802,15 @@ void main(){
           gl.depthMask(false)
           gl.drawArrays(gl.TRIANGLES, opaque / 5, (live.length - opaque) / 5)
           gl.depthMask(true)
+        }
+        if (!depth && goal?.vehicles && !roomOnly && !rooftop && !focus) {
+          // Reuse the player vehicle ranges. Keep the pilot and the
+          // rotating blades outside the helicopter silhouette.
+          const glow = { slot: goal.slot, opacity: 1 }
+          if (goal.vehicles !== 'truck' && stream.rotorStart > stream.aircraftStart)
+            drawOutline(live, stream.aircraftStart, stream.rotorStart, v, f.time, glow)
+          if (goal.vehicles !== 'helicopter' && stream.truckEnd > stream.truckStart)
+            drawOutline(live, stream.truckStart, stream.truckEnd, v, f.time, glow)
         }
         if (!depth && focus) {
           const { subjectStart: a, subjectEnd: b } = stream

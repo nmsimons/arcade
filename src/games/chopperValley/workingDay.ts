@@ -11,6 +11,7 @@ import { runSpeed, stand } from './footwork.ts'
 import { canPetPepper, pepper } from './pepper.ts'
 import { tennisBall } from './ball.ts'
 import { atRiverside, neighbours, riverside } from './district.ts'
+import { exitGoal } from './buildings/exitGoal.ts'
 import { worldPoint } from './buildings/axes.ts'
 import { walkAt } from './buildings/walking.ts'
 import { sill } from './errands.ts'
@@ -151,8 +152,7 @@ export function boardGoal(f: WorkingFlight) {
   if (f.pilot.mode !== 'walking' || f.time < wakeTime || f.conversation) return
   if (offDuty(f.day)) {
     if (atHome(f)) return { site: bed, radius: 0, subject: bed.prop }
-    if (!f.rooms?.showing) return { site: cabin, radius: 0, door: cabin }
-    return
+    return exitGoal(f, cabin) ?? { site: cabin, radius: 0, door: cabin }
   }
   if (f.day.selected >= 0) return
   if (f.day.shift && (f.day.shift.orders.active || f.day.shift.recovery || serviceDue(f.day))) return
@@ -162,6 +162,7 @@ export function boardGoal(f: WorkingFlight) {
   const lot = f.rooms?.cut?.lot
   const desk = lot === cabin ? charts : lot === dispatch && dispatchOpen(f) ? board : undefined
   if (desk) return { site: desk, radius: 0, subject: desk.prop }
+  if (dispatchOpen(f)) return exitGoal(f, dispatch)
 }
 
 export function bedtimeBlocker(f: Flight) {

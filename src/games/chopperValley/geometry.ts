@@ -250,6 +250,7 @@ export class LiveMesh extends Mesh {
   shadowLength = 0
   aircraftStart = 0
   aircraftShell = 0
+  rotorStart = 0
   // Contiguous lower and upper storey actors, only during a stair crossing.
   storeyStart = 0
   storeyEnd = 0
@@ -932,7 +933,7 @@ export function beginActors(m: LiveMesh, v: View | undefined, pixelRatio: number
   m.length = 0
   m.parts.length = 0
   m.storeyStart = m.storeyEnd = m.upperStoreyEnd = 0
-  m.truckStart = m.truckEnd = 0
+  m.rotorStart = m.truckStart = m.truckEnd = 0
   m.subjectStart = m.subjectEnd = 0
   m.pilotStart = m.bodyStart = m.torsoEnd = m.pilotEnd = 0
   m.pixelsPerMetre = v ? v.zoom * pixelRatio : Infinity
@@ -1035,7 +1036,7 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
   if (f.pilot.mode !== 'seated') m.part(m.aircraftShell, f, m.length)
   // A depth map freezes spinning blades into solid bars across the
   // cabin. Only the fixed mast and hub cast a shadow at flight RPM.
-  m.shadowLength = m.length
+  m.rotorStart = m.shadowLength = m.length
   const hub = local([0, 0, 1.65])
   const disc = basis(f.yaw, f.discPitch, f.discRoll)
   const speed = Math.min(1, Math.max(0, (f.rpm - 0.1) / 0.78))

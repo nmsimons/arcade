@@ -106,6 +106,9 @@ test('coming home off centre, the pilot and Pepper clear either door and reach t
     assert.ok((p.y - sill.y) * inward > 1.6)
     assert.ok((dog.y - sill.y) * inward > .71)
     assert.ok(gap(p, dog) > .78)
+    // Pepper is still sitting within the inward swing of the leaf.
+    assert.equal(rooms.open, true)
+    game.run(2, approach(sill.x, sill.y + 3.5 * inward, .38))
     assert.equal(rooms.open, false)
     // Back out with Pepper behind us, then return at an angle.
     game.run(2, approach(sill.x + offset, sill.y - 1.6 * inward, .46))

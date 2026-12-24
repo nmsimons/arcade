@@ -179,27 +179,26 @@ test('Main Street uses the same doors, rooms and stair landings for visitors and
 })
 
 test('Kit carries a stride around Dispatch and takes a gentle line to the flight cases', () => {
-  for (const f of [initialFlight(), startDay(firstMorning())]) {
-    const kit = f.staff.find(a => a.profile.id === 'kit')
-    let closest = Infinity, drift = 0, lead = 0
-    for (let i = 0; i < 60 * 60; i++) {
-      const { x, y, yaw } = kit
-      f.time += 1 / 60
-      updateStaff(f, 1 / 60)
-      if (kit.trip.wait && !kit.trip.inside) break
-      if (kit.trip.inside || kit.x > -19 || kit.y < 5) continue
-      // Walk west along the front, then north up the side of the hangar.
-      closest = Math.min(closest, Math.hypot(kit.x - caseStop.x, kit.y - 11.6))
-      if (kit.y > 11.58) lead = Math.max(lead, -Math.sin(kit.yaw))
-      if (kit.y < 8) drift = Math.max(drift, Math.abs(kit.x - caseStop.x))
-      assert.ok(Math.abs(kit.yaw - yaw) < 2 / 60, 'gradual turn')
-      assert.ok(Math.hypot(kit.x - x, kit.y - y) > .95 * kit.speed / 60, 'no hitch at a waypoint')
-    }
-    assert.ok(closest > .45 && closest < 1.2)
-    assert.ok(lead > .05, 'looks into the turn before leaving the front path')
-    assert.ok(drift > .12 && drift < .5)
-    assert.ok(kit.trip.wait && Math.hypot(kit.x - caseStop.x, kit.y - caseStop.y) < .001)
+  const f = initialFlight()
+  const kit = f.staff.find(a => a.profile.id === 'kit')
+  let closest = Infinity, drift = 0, lead = 0
+  for (let i = 0; i < 60 * 60; i++) {
+    const { x, y, yaw } = kit
+    f.time += 1 / 60
+    updateStaff(f, 1 / 60)
+    if (kit.trip.wait && !kit.trip.inside) break
+    if (kit.trip.inside || kit.x > -19 || kit.y < 5) continue
+    // Walk west along the front, then north up the side of the hangar.
+    closest = Math.min(closest, Math.hypot(kit.x - caseStop.x, kit.y - 11.6))
+    if (kit.y > 11.58) lead = Math.max(lead, -Math.sin(kit.yaw))
+    if (kit.y < 8) drift = Math.max(drift, Math.abs(kit.x - caseStop.x))
+    assert.ok(Math.abs(kit.yaw - yaw) < 2 / 60, 'gradual turn')
+    assert.ok(Math.hypot(kit.x - x, kit.y - y) > .95 * kit.speed / 60, 'no hitch at a waypoint')
   }
+  assert.ok(closest > .45 && closest < 1.2)
+  assert.ok(lead > .05, 'looks into the turn before leaving the front path')
+  assert.ok(drift > .12 && drift < .5)
+  assert.ok(kit.trip.wait && Math.hypot(kit.x - caseStop.x, kit.y - caseStop.y) < .001)
 })
 
 test('Sylvie keeps her room key, takes the stairs, crosses twice and buys bread from June', () => {
@@ -276,4 +275,22 @@ test('stand in a hotel doorway, meet a guest, step away and let her finish the t
   assert.ok(a.y < 129)
   f.pilot.mode='seated'
   assert.equal(neighbour(f),undefined)
+})
+
+test('on Day 1 Kit visits the loading bay and returns without crossing the yellow case aisle', () => {
+  const f = startDay(firstMorning())
+  const kit = f.staff.find(a => a.profile.id === 'kit')
+  const start = { x: kit.x, y: kit.y }
+  let visited = false
+  for (let i = 0; i < 75 * 60; i++) {
+    const { x, y } = kit
+    f.time += 1 / 60
+    updateStaff(f, 1 / 60)
+    assert.ok(Math.hypot(kit.x - x, kit.y - y) < .03)
+    assert.ok(kit.y < f.kit.y - 1.5)
+    if (kit.trip.wait && Math.hypot(kit.x - caseStop.x, kit.y - caseStop.y) < .01) visited = true
+    if (visited && kit.trip.next === kit.trip.path.length) break
+  }
+  assert.ok(visited)
+  assert.ok(Math.hypot(kit.x - start.x, kit.y - start.y) < .01)
 })

@@ -1,4 +1,5 @@
-import { utilityShip } from './aircraft.ts'
+import { aircraftContact, beforeGridMove } from './powerContacts.ts'
+import { basis, utilityShip } from './aircraft.ts'
 import { suv } from './motorPool.ts'
 import { overCargo, slingTrim, type Cargo } from './tether.ts'
 import { engine, groundPower, updateFuel } from './engine.ts'
@@ -137,22 +138,7 @@ export const initialFlight = (region?: import('./region.ts').Survey, start = 0, 
   bouncing: false,
 })
 export type Flight = ReturnType<typeof initialFlight>
-export type Point = [number, number, number]
-// Local axes forward, right, up. Positive pitch and roll lower the corresponding side.
-export function basis(yaw: number, pitch: number, roll: number) {
-  const c = Math.cos(yaw),
-    s = Math.sin(yaw),
-    p = Math.sin(pitch),
-    q = Math.cos(pitch),
-    r = Math.sin(roll),
-    t = Math.cos(roll)
-  return (x: number, y: number, z: number): Point => {
-    const a = t * z - r * y,
-      b = t * y + r * z,
-      f = q * x + p * a
-    return [c * f - s * b, s * f + c * b, q * a - p * x]
-  }
-}
+export { basis, type Point } from './aircraft.ts'
 export const clearance = (f: Flight) => f.z - f.ground(f.x, f.y)
 const samples = Array.from({ length: 8 }, (_, i) => [
   3.8 * Math.cos((i * Math.PI) / 4),
@@ -250,7 +236,7 @@ function blockHeight(f: Flight, x: number, y: number, margin: number) {
 
 type Strike = Exclude<Damage, 'Hard landing' | 'Water contact'>
 
-function deflect(f: Flight, x: number, y: number, z: number, top: number, reason: Strike, foliage = false) {
+function deflect(f: Flight, x: number, y: number, z: number, top: number, reason: Strike, foliage = false, overhead = false) {
   let dx = f.x - x,
     dy = f.y - y
   let distance = Math.hypot(dx, dy)
@@ -278,26 +264,32 @@ function deflect(f: Flight, x: number, y: number, z: number, top: number, reason
   const incoming = Math.max(0, -leaving)
   const down = Math.max(0, -f.vz)
   const above = top - z < 0.14 + down * dt && down > incoming * 0.5
-  const speed = above ? down : incoming
+  // A crossarm or diagonal brace has an underside. Resolve an upward
+  // strike back down before the next step can carry the disc through it.
+  const below = overhead && f.vz > incoming * .5
+  const speed = below ? f.vz : above ? down : incoming
   // An unpowered ship can still glance off a lip and settle on safe
   // ground. If it keeps striking the slope, stop supplying fresh lift
   // through the separation impulse. A clear interval resets the clock.
   const unpowered = f.engine.stage === 'flameout'
   const since = unpowered && f.impact && f.time - f.impact.time < contactBreak
     ? f.impact.unpoweredSince ?? f.time : f.time
-  const fatal = speed > (above ? 7.2 : foliage ? 15 : 12) || f.time - since >= contactBreak
+  const fatal = speed > (above || below ? 7.2 : foliage ? 15 : 12) || f.time - since >= contactBreak
   impact(f, x, y, z, foliage ? 'leaves' : 'metal', speed, fatal ? reason : '')
   if (unpowered && f.impact) f.impact.unpoweredSince = since
   if (f.day && !fatal) recordDamage(f.day, f.time, reason)
   // Small separations also resolve a stationary tip or skid caught when
   // rolling in place. Never teleport up onto a roof from below its eave.
-  const shove = Math.max(0, (above ? 0.5 : 0.85 + 0.24 * incoming) - leaving)
+  const shove = Math.max(0, (above || below ? 0.5 : 0.85 + 0.24 * incoming) - leaving)
   f.vx += nx * shove
   f.vy += ny * shove
   f.x += nx * 0.035
   f.y += ny * 0.035
   if (above) f.z += Math.min(0.25, top - z)
-  f.vz = Math.max(f.vz, above ? 0.7 + 0.25 * down : 0.32)
+  if (below) {
+    f.z -= f.vz * dt
+    f.vz = -.7 - .25 * speed
+  } else f.vz = Math.max(f.vz, above ? 0.7 + 0.25 * down : 0.32)
   f.grounded = false
 }
 
@@ -507,12 +499,17 @@ function land(f: Flight, surface: number, contact: number) {
   f.yawRate = f.pitchRate = f.rollRate = f.pitch = f.roll = 0
 }
 
-function advanceAircraft(f: Flight) {
+function advanceAircraft(f: Flight, before: ReturnType<typeof beforeGridMove>) {
   contain(f)
   f.x += f.vx * dt
   f.y += f.vy * dt
   f.z += f.vz * dt
-  contacts(f)
+  const hit = before && aircraftContact(f, before)
+  if (hit?.live) {
+    impact(f, ...hit.point, 'metal', 10, 'Power line strike')
+  } else if (hit) {
+    deflect(f, ...hit.point, hit.point[2] + .1, hit.part, false, hit.overhead)
+  } else contacts(f)
   if (f.grounded || f.bouncing || f.wet || f.crash) f.autoHover = false
   if (!f.autoHover || f.vz || f.yawRate) f.hoverAnchor = null
   if (f.pilot.rappel) followLine(f)
@@ -540,7 +537,7 @@ export function hoverBlocker(f: Flight) {
 }
 
 // Trim the last small drift before capturing the hover point.
-function autoHover(f: Flight, passengers: number, wind: number) {
+function autoHover(f: Flight, passengers: number, wind: number, before: ReturnType<typeof beforeGridMove>) {
   const speed = Math.hypot(f.vx, f.vy)
   const c = Math.cos(f.yaw),
     s = Math.sin(f.yaw)
@@ -577,7 +574,7 @@ function autoHover(f: Flight, passengers: number, wind: number) {
   f.lever = (hoverLever(payload(f, passengers)) + slingTrim(f)) / (1 + 0.062 * f.cushion)
   f.rpm += (1 - f.rpm) * dt * 2.4
   f.phase += dt * 35 * f.rpm
-  advanceAircraft(f)
+  advanceAircraft(f, before)
 }
 
 // Only arm on the ground at flight RPM. Once a skid lifts, keep the
@@ -664,8 +661,9 @@ export function step(f: Flight, input: Controls, wind = 0, passengers = 0) {
   if (f.engine.stage === 'idle')
     f.lever = !outside && f.pilot.mode === 'seated' ? nextCollective(f.lever, input) : 0
   if (groundPower(f, !outside && !!input.power, dt)) return
+  const before = beforeGridMove(f)
   if (f.autoHover) {
-    autoHover(f, passengers, wind)
+    autoHover(f, passengers, wind, before)
     if (f.pilot.rappel) stepHoist(f, dt, wind)
     return
   }
@@ -784,7 +782,7 @@ export function step(f: Flight, input: Controls, wind = 0, passengers = 0) {
   const verticalDrag = 0.58 + 0.065 * Math.abs(f.vz) + 0.8 * forward * Math.min(1, airspeed / 12) * damping
   const verticalAcceleration = az - 9.81 - f.vz * verticalDrag
   f.vz += verticalAcceleration * dt
-  advanceAircraft(f)
+  advanceAircraft(f, before)
   // Passing briefly through zero climb at the top of an arc isn't a hover.
   f.steadyTime = !hoverCorrection(f) && Math.abs(verticalAcceleration) <= 1.5
     ? Math.min(settleTime, f.steadyTime + dt)

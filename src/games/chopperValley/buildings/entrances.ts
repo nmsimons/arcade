@@ -1,4 +1,4 @@
-import { Mesh, type LiveMesh, type OverhangSide } from '../geometry.ts'
+import { Mesh, type LiveMesh, type OverhangGroup } from '../geometry.ts'
 import { overhangPart, type Part } from '../foreground.ts'
 import type { Point } from '../flight.ts'
 import { ease } from '../gait.ts'
@@ -167,18 +167,18 @@ export function enterable(lot: Lot, floor: Floor, facade: Facade) {
   mesh.parts.length = 0
   mesh.part(0, lot)
   // Keep the original world vertices, including paint and trim. Gather
-  // each side into a single range for the sightline through that door.
-  const canopies: Partial<Record<OverhangSide, Part>> = {}
-  for (const side of ['front', 'rear'] as const) {
+  // each awning or post into one range, matching the closed building.
+  const canopies: Partial<Record<OverhangGroup, Part>> = {}
+  const covers = source.overhangs ?? []
+  for (const group of new Set(covers.map(cover => cover.group))) {
     const start = mesh.data.length
-    for (const cover of source.overhangs ?? []) {
-      if (cover.side !== side) continue
+    for (const cover of covers) {
+      if (cover.group !== group) continue
       for (let i = cover.from; i < cover.to; i++) mesh.data.push(source.data[i])
     }
-    if (start === mesh.data.length) continue
-    const part = overhangPart(lot, side, start, mesh.data.length)
+    const part = overhangPart(lot, group, start, mesh.data.length)
     mesh.parts.push(part)
-    canopies[side] = part
+    canopies[group] = part
   }
   return { mesh, leaves, canopies, heads }
 }

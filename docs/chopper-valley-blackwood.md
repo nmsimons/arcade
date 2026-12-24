@@ -14,6 +14,8 @@ On a phone or tablet, press a key or controller button to unlock play. The first
 
 Hold **C** to see the valley with north at the top. On a controller, hold **LB / L1** on foot or **X / □** in a vehicle. The yellow arrow shows your heading. Follow the numbered stops in order. Mint marks the next stop. A badge like **1+4** means you’ll return to the same spot. Press **M** or tap **Y / △** with the chart open to point at another landing site while keeping your route.
 
+Watch for **power lines**. On the chart, follow the orange line with square marks south from the turbine hall. The steel towers skirt the west side of the hills, then turn east along the valley floor to Blackwood Tunnel. Orange balls mark the top wire between towers and at the road crossings near Riverside. The smaller wooden poles follow the road into town. Climb before turning out of East field. Even clipping a wire with the tail rotor will bring the helicopter down.
+
 In free flight, open **Pause** and choose **Reset to** followed by your starting site to start over. You can also press **R** after a crash.
 
 Under **Pause → Settings**, choose **Low**, **Normal** or **Off** for controller rumble. **Test** sends one strong pulse with rumble enabled. If the pulse is silent on a Mac over USB, try connecting the controller over Bluetooth.
@@ -132,7 +134,7 @@ Use **X / □** or **E** alongside the rear cabin to help a passenger or move a 
 - **Emergency landings** are exempt from fines during a flameout or with a rescue patient riding in the helicopter. Having an open rescue on the board alone gives no exemption. Damage still costs money.
 - Finish the day’s jobs without a fine for a **$15 bonus**.
 
-Above the dam, approach the two marked clearings over water. [Lake shore](/chopper-valley/blackwood?start=lake-shore) serves the north cottages. [South cove](/chopper-valley/blackwood?start=south-cove) is just west of the south jetty. Follow the path inland to the cabin, cottage and dock.
+Above the dam, approach the two marked clearings over water. [Lake shore](/chopper-valley/blackwood?start=lake-shore) serves the north cottages. [South cove](/chopper-valley/blackwood?start=south-cove) is just west of the south jetty. Follow the path inland to the cabin, cottage and dock. Each shore has its own orange generator and bank of solar panels.
 
 ### North woods
 
@@ -165,14 +167,14 @@ Try the [pickup handoff](/chopper-valley/blackwood?practice=pickup) or [canyon d
 
 ### Power for the camp
 
-Select the generator job on day 3. In a local development build, [practise above Mill yard](/chopper-valley/blackwood?practice=tether) with an isolated save. Resume the flight to begin.
+Select the generator job on day 3. The solar panels at Logging camp can keep the radio running while the camp generator is out. Ray needs the yellow spare for the saw. In a local development build, [practise above Mill yard](/chopper-valley/blackwood?practice=tether) with an isolated save. Resume the flight to begin.
 
 1. Settle 5–10 m above the yellow generator, within 4 m of its centre. Engage auto-hover with **LB / L1** or **H**.
 2. Press **Y / △** or **E** to deploy the pilot line and the belly hook. Pull down or hold **S** to rappel. Stand beside the generator and press **X / □** or **E** to attach the tether.
 3. Return to the pilot line, clip in with **Y / △** or **E** and push up or hold **W** to climb back aboard. Disengage auto-hover and raise collective slowly. The 10 m tether takes the weight at about 12 m above level ground.
 4. Fly north to Logging camp. Keep the load above the trees and brake early to let the swing settle. The hollow ring shows where the generator is over the ground. Lower it onto the pulsing rectangle and press **A / ×** or **Q** in the cockpit to release.
 
-A soft delivery earns the fare on the board. If the generator misses its spot, rappel down and rig it again. A hard impact or a drop away from both sites returns the generator to the mill.
+A soft delivery earns the fare on the board. If the generator misses its spot, rappel down and rig it again. A hard impact or a drop away from both sites returns the generator to the mill. The same goes for catching the generator, bridle or tether on a power line or tower. Leave enough room for the whole load to swing clear.
 
 ### The last cast
 

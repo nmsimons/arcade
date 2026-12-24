@@ -1,3 +1,4 @@
+import { drawWireMarkers, drawWires, gridModels, wireMarker } from './powerModels.ts'
 import { glazedLeaf } from './buildings/glazing.ts'
 import type { Part } from './foreground.ts'
 import type { Entrance } from './buildings/entrances.ts'
@@ -6,7 +7,7 @@ import { loadingPad } from './dispatchBay.ts'
 import { onAccess } from './riversidePaving.ts'
 import { finch } from './finch.ts'
 import { servicePanel, stabiliser, turbine } from './aircraftFittings.ts'
-import { trainer, utilityShip } from './aircraft.ts'
+import { trainer, utilityShip, utilitySkids } from './aircraft.ts'
 import { drawGenerator } from './generatorModel.ts'
 import { hospitalEntrance } from './shopWindows.ts'
 import { lettering } from './lettering.ts'
@@ -67,16 +68,19 @@ import { barn, bushTree, station, stone, tussock } from './scenery.ts'
 import { roofDrop } from './roofs.ts'
 const tau = 2 * Math.PI
 export type OverhangSide = 'front' | 'rear'
+// Give each support its own sightline. A post in front of the pilot
+// can hide them even when the porch roof and the rest of the house don't.
+export type OverhangGroup = OverhangSide | `post-${number}`
 export class Mesh {
   data: number[] = []
   entrances?: Entrance[]
-  overhangs?: { from: number; to: number; side: OverhangSide }[]
+  overhangs?: { from: number; to: number; group: OverhangGroup }[]
   // Record complete overhead assemblies, including their underside,
   // hardware and painted markings. Offsets use the same units as hinges.
-  overhang(from: number, side: OverhangSide = 'front') {
+  overhang(from: number, group: OverhangGroup = 'front') {
     if (from === this.data.length) return
     this.overhangs ??= []
-    this.overhangs.push({ from, to: this.data.length, side })
+    this.overhangs.push({ from, to: this.data.length, group })
   }
   // A zero turn marks a roll-up door. Store offsets into the original
   // mesh so paint, hardware, panes and night lighting move together.
@@ -115,8 +119,8 @@ export class Mesh {
     if (mesh.overhangs) {
       const offset = this.data.length
       this.overhangs ??= []
-      for (const { from, to, side } of mesh.overhangs)
-        this.overhangs.push({ from: offset + from, to: offset + to, side })
+      for (const { from, to, group } of mesh.overhangs)
+        this.overhangs.push({ from: offset + from, to: offset + to, group })
     }
     // Keep the hinges attached to the correct leaves when a house is
     // instanced on a rotated lot.
@@ -512,6 +516,7 @@ export function landscape(marks = bakeSurface()) {
   station(cell)
   freightYard(cell)
   camp(cell)
+  gridModels(cell)
   yards(cell)
   // Main Street roofs share the interior cutaway pass with the cottages.
   township(cell, false)
@@ -827,14 +832,8 @@ export function fuselage(ship = utilityShip) {
     [orange],
   )
   stabiliser(m, orange)
-  for (const s of [-1, 1]) {
-    const out = s * 0.99
-    // Bent skid runners and raked struts.
-    m.tube([-1.83, out, -1.39], [1.85, out, -1.39], 0.061, black)
-    m.tube([1.85, out, -1.39], [2.23, out, -1.2], 0.061, black)
-    for (const a of [-1.08, 1.08]) m.tube([a * 0.86, s * 0.46, -0.65], [a, out, -1.39], 0.056, black)
-    turbine(m, s)
-  }
+  for (const [a, b, r] of utilitySkids) m.tube(a, b, r, black)
+  for (const s of [-1, 1]) turbine(m, s)
   // A rolled cowling narrows around the transmission and the air intake.
   panels(
     m,
@@ -924,6 +923,7 @@ export function airframe(f: Flight) {
 // scene construction, after all model modules have finished loading.
 let livestock: ReturnType<typeof cattleModels> | undefined
 let mobile: ReturnType<typeof fleetModels> | undefined
+let marker: Mesh | undefined
 function fleetMeshes() {
   return (mobile ??= fleetModels(Mesh))
 }
@@ -957,7 +957,10 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
   if (f.pilot.travel.lifeline) drawLifeline(m, f.pilot.travel.lifeline)
   if (!f.region) {
     activity(m, f, wind, v)
-    if (v) movement(m, f, v, fleetMeshes(), night)
+    if (v) {
+      movement(m, f, v, fleetMeshes(), night)
+      drawWireMarkers(m, v, marker ??= wireMarker(new Mesh()))
+    }
   } else if (f.training) {
     activity(m, f, wind, v)
   } else if (v) {
@@ -1002,6 +1005,7 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
   drawCabin(m, airframe(f), f, v?.zoom ?? Infinity, offscreen ? 'offscreen' : 'full')
   if (offscreen) {
     finishWithoutAircraft(m, cue)
+    if (!f.region) drawWires(m, v, night)
     atmosphere(m, f, v, wind)
     return m.buffer.subarray(0, m.length)
   }
@@ -1073,6 +1077,7 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
   }
   m.solidLength = m.length
   if (f.crash || f.rpm < 0.08) m.shadowLength = m.length
+  if (v && !f.region) drawWires(m, v, night)
   // Depth-test goals against the scene, without casting a shadow or
   // writing depth into the rotor, particle or visibility passes.
   if (cue) m.appendWorld(cue)

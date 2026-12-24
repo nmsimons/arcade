@@ -455,6 +455,9 @@ void shade(){
     if(opacity<=0.)discard;
   }
   if(material==28){
+    // Only the conductors have partial coverage. Keep lights and orange
+    // marker balls solid, even when the wires are well beyond the pilot.
+    if(vapor.z>0.)opacity*=mix(vapor.z,.10,smoothstep(20.,138.,distance(world,viewer)));
     pixel=vec4(color,opacity);
     return;
   }

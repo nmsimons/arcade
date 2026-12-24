@@ -1,3 +1,4 @@
+import { inPowerClearing, powerFootings } from './powerGrid.ts'
 import { northWoods } from './northWoods.ts'
 import { blocks, houses, homes, shopFront, flues, ridge, overhang, riverside, hospitalGarden, gardenGate } from './district.ts'
 import { freightPad, freightSolids, freightHeight, tunnel, underPortal } from './blackwood.ts'
@@ -473,6 +474,7 @@ const obstacles = [
   ...lines.flatMap(ladderSolids),
   ...schoolLines.flatMap(ladderSolids).map(b => ({ ...b, training: true })),
   ...campSolids,
+  ...powerFootings,
   ...picnicSites,
   ...practiceDecks.map(b=>({...b,training:true})),
   ...pitches.map(p => ({
@@ -1154,7 +1156,7 @@ function inYard(x:number,y:number) {
   for(const k of kitchens) if(Math.abs(k.x-x)<k.w+2 && Math.abs(k.y-y)<k.d+2) return true
   return false
 }
-export const trees = forest().filter(t=>!inYard(t.x,t.y) &&
+export const trees = forest().filter(t=>!inYard(t.x,t.y) && !inPowerClearing(t.x, t.y, t.z + t.h) &&
   !(t.x > paving.x - paving.w && t.x < 414 && Math.abs(t.y - paving.y) < paving.d + 1.3))
 const groves = new Map<number, typeof trees>()
 const key = (x: number, y: number) => Math.floor(x / 24) * 512 + Math.floor(y / 24)

@@ -615,7 +615,7 @@ test('catching a single skid rocks the helicopter level and preserves the first 
   assert.ok(f.grounded && !f.crash && !f.softLanding && f.landingTilt > 0.38)
 })
 
-test('the reusable actor stream separates soft particles and resets after a crash', async () => {
+test('the reusable actor stream blends wires before smoke and resets after a crash', async () => {
   const { LiveMesh, helicopter } = await import('../src/games/chopperValley/geometry.ts')
   const stream = new LiveMesh()
   const f = run({ ...hover(), z: 0.02, vz: -8, lever: 0 }, 26)
@@ -625,7 +625,15 @@ test('the reusable actor stream separates soft particles and resets after a cras
   const wreck = draw(f)
   assert.ok(f.crash && wreck.length > stream.solidLength && wreck.every(Number.isFinite))
   assert.equal(stream.solidLength % 15, 0)
-  for (let i = stream.solidLength + 4; i < wreck.length; i += 5) assert.equal(wreck[i] & 15, 13)
+  // The wire ribbons share the transparent pass with the crash smoke.
+  // Keep the wires out of both the depth buffer and the shadow maps.
+  const wire = kind => kind > 28 && kind < 29
+  for (let i = 4; i < stream.solidLength; i += 5) assert.ok(!wire(wreck[i]))
+  let smoke = stream.solidLength
+  while (wire(wreck[smoke + 4])) smoke += 5
+  assert.ok(smoke > stream.solidLength && smoke < wreck.length)
+  assert.equal(smoke % 15, 0)
+  for (let i = smoke + 4; i < wreck.length; i += 5) assert.equal(wreck[i] & 15, 13)
   assert.deepEqual(draw(initialFlight()), normal)
 })
 

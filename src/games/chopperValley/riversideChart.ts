@@ -1,3 +1,4 @@
+import { spans, supports } from './powerGrid.ts'
 import { creek, boundary, trees, houses, lanes, dam, blocks, fields, terrainHeight } from './valley.ts'
 import { warehouse, office, tunnel } from './blackwood.ts'
 import { bridgeRoad, highway, hospitalDrive, landingDrive } from './roadSurvey.ts'
@@ -23,7 +24,14 @@ function survey() {
     lake = new Path2D(),
     shores = new Path2D(),
     town = new Path2D(),
-    farms = new Path2D()
+    farms = new Path2D(),
+    towers = new Path2D(),
+    poles = new Path2D()
+  for (const { start, end, high } of spans) {
+    const line = high ? towers : poles
+    line.moveTo(start.x, start.y)
+    line.lineTo(end.x, end.y)
+  }
   const relief = document.createElement('canvas')
   const size = 2 * overviewRadius / 8
   relief.width = relief.height = size
@@ -100,7 +108,7 @@ function survey() {
   for (const b of [warehouse, office]) town.rect(b.x - b.w, b.y - b.d, 2 * b.w, 2 * b.d)
   town.rect(tunnel.x - 8, tunnel.mouth, 16, tunnel.end - tunnel.mouth)
   for (const [x, y, w, d] of fields) farms.rect(x, y, w, d)
-  return { roads, paved, river, town, farms, relief, lake, shores }
+  return { roads, paved, river, town, farms, relief, lake, shores, towers, poles }
 }
 let chart: ReturnType<typeof survey> | undefined
 
@@ -139,6 +147,21 @@ export function riversideChart(c: CanvasRenderingContext2D, zoom: number, daylig
   c.strokeStyle = daylight ? '#ffe099' : '#b09976'
   c.lineWidth = Math.max(2, 0.88 / zoom)
   c.stroke(chart.shores)
+  // Mark the transmission line at every scale. Only ink the feeder when
+  // the chart can separate its pole line from the edge of the road.
+  c.strokeStyle = c.fillStyle = daylight ? '#903f23' : '#ed8d59'
+  c.lineWidth = 1.25 / zoom
+  c.stroke(chart.towers)
+  if (zoom > .38) {
+    c.lineWidth = .9 / zoom
+    c.stroke(chart.poles)
+  }
+  for (const p of supports) {
+    const pole = p.kind === 'pole'
+    if (pole && zoom <= .38) continue
+    const r = (pole ? 1.04 : 1.84) / zoom
+    c.fillRect(p.x - r, p.y - r, 2 * r, 2 * r)
+  }
   c.fillStyle = daylight ? '#af6736' : '#e8c694'
   const half = Math.max(1.2, 1.1/zoom)
   c.fillRect(footbridge.x - half, footbridge.y - footbridge.half, 2*half, 2*footbridge.half)

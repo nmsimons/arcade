@@ -230,12 +230,14 @@ export function canopy(
   if (posts) m.box(-w / 2, rowY - 0.08, low - 0.19, w, 0.16, 0.13, cream)
   if (entrance) m.overhang(start, entrance)
   if (!posts) return
-  for (const x of canopyPosts(w)) {
+  for (const [i, x] of canopyPosts(w).entries()) {
+    const post = m.data.length
     m.box(x - 0.08, rowY - 0.08, 0, 0.16, 0.16, low - 0.07, cream)
     m.box(x - base, rowY - base, 0, 2 * base, 2 * base, 0.47, stone)
     for (const s of [-1, 1])
       if (Math.abs(x + s * 0.58) < w / 2)
         beam(m, [x, rowY, low - 0.72], [x + s * 0.58, rowY, low - 0.1], 0.077, cream)
+    m.overhang(post, `post-${i}`)
   }
 }
 export function chimney(m: Mesh, x: number, y: number, h: number, broad = false) {

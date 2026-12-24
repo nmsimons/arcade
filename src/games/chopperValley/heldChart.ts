@@ -47,7 +47,7 @@ export function chartRoute(f: Flight) {
 // Start with room around the central cluster and the two sides of the
 // tunnel. Try progressively wider offsets before omitting a minor name.
 const offsets: Record<string, [number, number]> = {
-  Riverside: [44, -53], 'Town green': [28, 50], 'Dam works': [-22, 58], 'Lake shore': [-9, -32],
+  Riverside: [44, -53], 'Town green': [28, 50], 'Dam works': [-45, 58], 'Lake shore': [-9, -32],
   'Freight depot': [-65, 30], Tunnel: [39, 23], 'Fire lookout': [-57, -41], 'Logging camp': [0, -29],
 }
 

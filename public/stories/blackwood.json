@@ -5027,7 +5027,7 @@
       "client": "ray",
       "from": "Mill yard",
       "to": "Logging camp",
-      "request": "They’re still using lanterns up at camp. There’s a generator at the mill if you can sling it up there. Set it down inside the marked circle.",
+      "request": "The camp generator’s packed up. Solar keeps the radio on, but the saw’s down. Sling the spare from the mill into the marked circle at camp.",
       "contacts": [
         {
           "role": "sender",

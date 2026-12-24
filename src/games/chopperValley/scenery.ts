@@ -442,6 +442,7 @@ export function barn(m: Mesh, x: number, y: number, w: number, d: number, h: num
     striped ? 0.236 : 0.128,
     colors,
   )
+  let postIndex = 0
   if (use === 'surgery') {
     const { width, depth, thickness, post } = clinicCover
     const lip = h - porch.drop,
@@ -461,11 +462,17 @@ export function barn(m: Mesh, x: number, y: number, w: number, d: number, h: num
         [1],
       ],
     })
-    for (const sign of [-1, 1])
+    for (const sign of [-1, 1]) {
+      const start = m.data.length
       m.box(x + sign * post, back + depth - 0.3, 0, 0.16, 0.16, lip - 0.12, 0xe0d7b6)
+      m.overhang(start, `post-${postIndex++}`)
+    }
   }
-  for (const post of verandaPosts(x, w, use))
+  for (const post of verandaPosts(x, w, use)) {
+    const start = m.data.length
     m.box(post - 0.06, front + porch.post - 0.06, 0, 0.12, 0.12, h - porch.drop, 0x755432)
+    m.overhang(start, `post-${postIndex++}`)
+  }
   const beam = m.data.length
   if (use === 'surgery') {
     // Brace the two ends back to the wall above vehicle headroom.

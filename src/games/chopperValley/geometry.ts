@@ -1,4 +1,4 @@
-import { drawWireMarkers, drawWires, gridModels } from './powerModels.ts'
+import { drawWireMarkers, drawWires, gridModels, wireMarker } from './powerModels.ts'
 import { glazedLeaf } from './buildings/glazing.ts'
 import type { Part } from './foreground.ts'
 import type { Entrance } from './buildings/entrances.ts'
@@ -920,6 +920,7 @@ export function airframe(f: Flight) {
 // scene construction, after all model modules have finished loading.
 let livestock: ReturnType<typeof cattleModels> | undefined
 let mobile: ReturnType<typeof fleetModels> | undefined
+let marker: Mesh | undefined
 function fleetMeshes() {
   return (mobile ??= fleetModels(Mesh))
 }
@@ -955,7 +956,7 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
     activity(m, f, wind, v)
     if (v) {
       movement(m, f, v, fleetMeshes(), night)
-      drawWireMarkers(m, v)
+      drawWireMarkers(m, v, marker ??= wireMarker(new Mesh()))
     }
   } else if (f.training) {
     activity(m, f, wind, v)

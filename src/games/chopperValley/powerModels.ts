@@ -186,20 +186,21 @@ export function gridModels(cell: Cell) {
 // centreline for the near and far ends and let depth hide it behind trees.
 function cable(m: LiveMesh, v: View, points: Point[], radius: number, color: number) {
   let lastA: Point | undefined, lastB: Point | undefined
+  // Reuse neighbouring projections for the screen-space tangent.
+  let before = v.project(...points[0]), here = before
   for (let i = 0; i < points.length; i++) {
     const [x, y, z] = points[i]
-    const a = v.project(...points[Math.max(0, i - 1)])
-    const b = v.project(...points[Math.min(points.length - 1, i + 1)])
-    const dx = b.x - a.x, dy = b.y - a.y
-    const k = 1 / (Math.hypot(dx, dy) || 1)
+    const after = i + 1 < points.length ? v.project(...points[i + 1]) : here
+    const dx = after.x - before.x, dy = after.y - before.y
+    before = here
+    here = after
     const pixel = 1 / (m.pixelsPerMetre * localScale(v, x, y, z))
     const width = Math.max(radius, Math.min(.2, pixel * .45))
-    const edge = (u: number): Point => [
-      x + (dy * v.c - dx * v.sin * v.s) * k * u,
-      y - (dy * v.s + dx * v.sin * v.c) * k * u,
-      z + dx * v.cos * k * u,
-    ]
-    const left = edge(-width), right = edge(width)
+    const k = width / (Math.hypot(dx, dy) || 1)
+    const u = (dy * v.c - dx * v.sin * v.s) * k
+    const w = (dy * v.s + dx * v.sin * v.c) * k
+    const h = dx * v.cos * k
+    const left: Point = [x - u, y + w, z - h], right: Point = [x + u, y - w, z + h]
     if (lastA && lastB) m.quad(lastA, left, right, lastB, color)
     lastA = left
     lastB = right
@@ -224,21 +225,31 @@ export function drawWires(m: LiveMesh, v: View, night: boolean) {
   m.material = 0
 }
 
-export function drawWireMarkers(m: LiveMesh, v: View) {
-  m.transform = p => p
+// Only the apparent radius changes with the lens. Bake the five bands
+// once, then place the same model along each marked span.
+export function wireMarker(m: Mesh) {
+  m.material = 8
+  m.cone(0, 0, -1, .32, .85, .5, 0xe54510, 8)
+  m.cone(0, 0, -.5, .85, 1, .4, 0xff580f, 8)
+  m.material = 28
+  m.cone(0, 0, -.1, 1, 1, .2, 0xffedbd, 8)
+  m.cone(0, 0, .1, 1, .85, .4, 0xff6011, 8)
+  m.cone(0, 0, .5, .85, .32, .5, 0xff8416, 8)
+  return m
+}
+
+export function drawWireMarkers(m: LiveMesh, v: View, marker: Mesh) {
   for (const span of spans) {
     if (!span.balls.length || !spanInFrame(v, span)) continue
     const { balls, ballRadius } = span
     for (const [x, y, z] of balls) {
+      // Leave room for a marker outside the picture to cast its shadow.
+      if (!inFrame(v, x, y, z, 2 + 1.6 * z)) continue
       const r = Math.max(ballRadius, Math.min(.92, 2.5 / (m.pixelsPerMetre * localScale(v, x, y, z))))
-      m.material = 8
-      m.cone(x, y, z - r, r * .32, r * .85, r * .5, 0xe54510, 8)
-      m.cone(x, y, z - r * .5, r * .85, r, r * .4, 0xff580f, 8)
-      m.material = 28
-      m.cone(x, y, z - r * .1, r, r, r * .2, 0xffedbd, 8)
-      m.cone(x, y, z + r * .1, r, r * .85, r * .4, 0xff6011, 8)
-      m.cone(x, y, z + r * .5, r * .85, r * .32, r * .5, 0xff8416, 8)
+      m.transform = ([a, b, c]) => [x + a * r, y + b * r, z + c * r]
+      m.stamp(marker)
     }
   }
+  m.transform = p => p
   m.material = 0
 }

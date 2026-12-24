@@ -15,9 +15,11 @@ test('the east peaks occlude the forest at wide cruise zoom', async ({ page }) =
     const gl = document.querySelector('canvas').getContext('webgl2', { alpha: false, antialias: true })
     const renderer = createRenderer(gl)
     const f = Object.assign(initialFlight(), {
-      x: 663,
-      y: 272,
-      z: 102,
+      // Approach from the east. With the 30 m pullback limit the
+      // summit is already behind the camera on the old westbound pass.
+      x: 840,
+      y: 282,
+      z: 145,
       yaw: -Math.PI,
       grounded: false,
       vx: -35,
@@ -32,16 +34,16 @@ test('the east peaks occlude the forest at wide cruise zoom', async ({ page }) =
       const v = framing(f, zoom, 1140, 680, true, false, behind(f.yaw), 0, 0, ground)
       if (i % 6 === 0) {
         renderer.draw(f, v)
-        // Track two surveyed patches of blue-grey rock. The old depth
-        // override let green trees show through them with no blank pixels.
+        // Trees project behind both patches of blue-grey rock throughout
+        // the pass. A depth error can expose them without any blank pixels.
         for (const [x, y] of [
-          [776, 320],
-          [776, 304],
+          [810, 320],
+          [808, 306],
         ]) {
           const z = terrainHeight(x, y)
           const p = v.project(x, y, z)
           if (p.x < 13 || p.x > v.w - 13 || p.y < 13 || p.y > v.h - 13)
-            throw Error('Ridge sample left the frame')
+            throw Error(`Ridge sample (${x}, ${y}) left the frame at step ${i}: (${p.x}, ${p.y})`)
           gl.readPixels(
             Math.round(p.x / 2) - 6,
             340 - Math.round(p.y / 2) - 6,

@@ -8,7 +8,8 @@ import type { Floor } from './interiors.ts'
 type Source = (x: number, y: number, z: number, half?: number, turn?: number) => void
 const diffuser = 8 + 7 * 64
 const firstLining = 8
-export const sourceLimit = 48
+// The high-deck rescue hall has 67 panes, two lamps and one storey header.
+export const sourceLimit = 72
 
 // One header per storey. Its index travels with the finish, so the ceiling
 // and the floor upstairs can be millimetres apart without sharing light.

@@ -50,7 +50,8 @@ export function riversidePanes(use: string, width: number, depth: number, rear: 
       y: depth / 2,
       z,
       w: span,
-      h: raised ? Math.min(0.866, height - 1.48 - z) : 1.34,
+      h: Math.min(raised ? .866 : 1.34, height - 1.48 - z),
+      transom: use === 'surgery',
       turn: 0,
     })
   }
@@ -74,8 +75,18 @@ export function riversidePanes(use: string, width: number, depth: number, rear: 
       turn: Math.PI,
     })
   }
-  if (porchDoor(use)) panes.push({ x: width / 2, y: 0, z: 1.11, w: 0.88, h: 0.91, turn: -Math.PI / 2 })
+  if (porchDoor(use)) {
+    // A partition meets the middle of the hood in these two houses.
+    // Give each room its own pane clear of the wall end.
+    const pair = use === 'cottage' || use === 'bunkhouse'
+    for (const y of pair ? [-.37, .37] : [0])
+      panes.push({ x: width / 2, y, z: 1.11, w: pair ? .4 : .88, h: .91, turn: -Math.PI / 2 })
+  }
   if (use === 'sawmill') {
+    // The four high windows alongside the loading gantry belong to the
+    // mill wall, so they cut away with the hall and light the sorting floor.
+    for (let i = 0; i < 4; i++)
+      panes.push({ x: width / 2, y: -depth / 2 + 1.38 + i * 1.28, z: 3.44, w: 1.1, h: 1.22, turn: -Math.PI / 2 })
     for (const side of [-1, 1])
       for (let u = -7; u < 8; u += 3)
         panes.push({
@@ -114,6 +125,9 @@ export function outpostPanes({ width, depth, use }: Envelope) {
         flank(i, 1.8, 1.82, 1.32)
         if (s > 0 && Math.abs(i) >= 4 && i !== 6) end(i, 1.8, 1.82, 1.32)
         if (s < 0 && i) end(i, 1.8, 1.82, 1.32, true)
+        // The upper band continues across the shutter and both entrances.
+        flank(i, 5.2, 1.82, 1.32)
+        end(i, 5.2, 1.82, 1.32, s < 0)
       }
     } else if (use === 'freight') {
       for (const y of [-3.61, 0, 3.61]) {
@@ -127,5 +141,7 @@ export function outpostPanes({ width, depth, use }: Envelope) {
     }
   }
   if (use === 'freight') for (const x of [4.4, 7.11]) end(x, 1.23, 2.19, 1.3)
+  // The airfield's full-height posts already divide the long window bands.
+  if (use === 'tower' || use === 'rescue') for (const pane of panes) pane.mullion = false
   return panes
 }

@@ -3,11 +3,13 @@ import { pendants, type StoreyLight } from './roomDetails.ts'
 import { displayStock } from '../shopWindows.ts'
 import { Mesh } from '../geometry.ts'
 import { at, beam, cream, glass, steel } from './structure.ts'
-import { buildings, bays, door, outerWallThickness, palette } from './inventory.ts'
+import { buildings, bays, door, outerWallThickness, palette, type Pane } from './inventory.ts'
 import { bayCentres, buildingMesh } from './models.ts'
 import { stairCount, type Floor, type Portal, type Room, type Rect, type Wall } from './interiors.ts'
 import { furnish } from './furniture.ts'
 import { sortingFloor } from './millFixtures.ts'
+import { shutterPanel, sideLights } from './shutter.ts'
+import { glassDepth, wallSpans, windowBars } from './windows.ts'
 
 // Wrap the wall end past the 18 mm skirting and cap. Flush inner faces
 // let the plaster sparkle through the timber when the camera moves.
@@ -58,32 +60,15 @@ export function wallRuns(f: Floor, overhang: number) {
   })
 }
 
-// Cut the plaster at every sill and lintel. In the mill, the clerestory
-// crosses several smaller windows so a single left-to-right run won't do.
 function plaster(m: Mesh, r: Wall, h: number, openings: Rect[] = []) {
   const { x, y, w, d, side } = r
   const color = r.outer ? 0xe9dfc7 : 0xf8efda
   const lo = side ? y : x
   const hi = lo + (side ? d : w)
-  const edges = [.127, h - .06]
-  for (const p of openings) edges.push(p.y, p.y + p.d)
-  edges.sort((a, b) => a - b)
-  for (let i = 1; i < edges.length; i++) {
-    const z = edges[i - 1], height = edges[i] - z
-    if (height < .0001) continue
-    let start = lo
-    function span(end: number) {
-      if (end <= start) return
-      if (side) m.box(x, start, z, w, end - start, height, color)
-      else m.box(start, y, z, end - start, d, height, color)
-    }
-    for (const p of openings) {
-      if (p.y >= edges[i] || p.y + p.d <= z) continue
-      span(Math.min(p.x, hi))
-      start = Math.max(start, p.x + p.w)
-    }
-    span(hi)
-  }
+  wallSpans(lo, hi, .127, h - .06, openings, (start, end, z, height) => {
+    if (side) m.box(x, start, z, w, end - start, height, color)
+    else m.box(start, y, z, end - start, d, height, color)
+  })
 }
 
 function floorFinish(m: Mesh, r: Rect, kind: Room['finish'], z: number) {
@@ -169,9 +154,13 @@ export function maskStairwell(m: Mesh, f: Floor) {
   m.material = material
 }
 
+// Height above the lot and signed distance from the surveyed wall to
+// the closed panel in local coordinates.
+export type DoorHead = { height: number; offset: number }
+
 type RoomOptions = {
   showAbove?: boolean
-  heads?: Map<Portal, number>
+  heads?: Map<Portal, DoorHead>
   inspection?: StoreyLight
 }
 
@@ -222,21 +211,31 @@ export function interiorMesh(f: Floor, cut = true, options: RoomOptions = {}) {
   const panes = f.windows ?? (f.veranda ? [] : buildingMesh(f.id).windows)
   const faces = wallRuns(f, 0)
   const openings = new Map<Wall, Rect[]>()
-  const windows = []
+  const windows: { pane: Pane; y: number; bottom: number; top: number; display: boolean }[] = []
+  const fitted = inside || heads
+  function doorTop(p: Portal) {
+    const head = heads?.get(p)
+    return head ? head.height - sill : door.height
+  }
   for (const pane of panes) {
-    const z = pane.z - f.z - (inside ? sill : 0)
+    const z = pane.z - f.z - (fitted ? sill : 0)
     const bottom = Math.max(.15, z), top = Math.min(f.height - .2, z + pane.h)
     if (top - bottom < .18 || (cut && bottom > 3)) continue
     const front = pane.y >= b.depth / 2 - .01 && Math.abs(pane.turn) < .01
     if (b.bay && front && pane.y > b.depth / 2 + .15) continue
     const display = front && b.group === 'Main Street'
     const y = display ? b.depth / 2 : pane.y
-    if (!f.walls.some((r) => Math.abs(r.x - pane.x) <= r.w / 2 + .02 && Math.abs(r.y - y) <= r.d / 2 + .02))
-      continue
-    windows.push({ pane, y, bottom, top, display })
-    if (!inside) continue
-    inside.emit(pane.x, y, (top + bottom) / 2, pane.w / 2, pane.turn)
+    // A high window can be centred over a doorway, between two wall runs.
     const side = Math.abs(Math.sin(pane.turn)) > .5
+    const onWall = f.walls.some(r => r.side === side &&
+      Math.abs(r.x - pane.x) <= r.w / 2 + (side ? 0 : pane.w / 2) + .02 &&
+      Math.abs(r.y - y) <= r.d / 2 + (side ? pane.w / 2 : 0) + .02)
+    const aboveDoor = !onWall && !side && f.doors.some(d => d.outside && !d.side &&
+      Math.abs(d.y - y) < .01 && Math.abs(d.x - pane.x) < d.width / 2 && bottom > doorTop(d))
+    if (!onWall && !aboveDoor) continue
+    windows.push({ pane, y, bottom, top, display })
+    if (!fitted) continue
+    inside?.emit(pane.x, y, (top + bottom) / 2, pane.w / 2, pane.turn)
     const along = side ? y : pane.x
     const axis = side ? pane.x : y
     for (const r of faces) {
@@ -249,8 +248,12 @@ export function interiorMesh(f: Floor, cut = true, options: RoomOptions = {}) {
       openings.set(r, row)
     }
   }
-  for (const row of openings.values()) row.sort((a, b) => a.x - b.x)
-  for (const r of faces) plaster(m, r, h, openings.get(r))
+  for (const r of faces) {
+    const cuts = openings.get(r) ?? []
+    if (inside && f.sideShutter && r.outer && r.side && r.x > 0)
+      for (const light of sideLights) cuts.push({ ...light, y: light.y - sill })
+    plaster(m, r, h, cuts)
+  }
   for (const { x, y, w, d, outer } of wallRuns(f, trim)) {
     m.box(x, y, 0, w, d, 0.127, 0x99704d)
     m.box(x, y, h - 0.06, w, d, 0.068, outer ? 0xaf9f84 : 0xe5c597)
@@ -260,24 +263,33 @@ export function interiorMesh(f: Floor, cut = true, options: RoomOptions = {}) {
       const w = p.width,
         jamb = p.outside ? b.trim : palette.bark
       const lining = jambWidth + jambInset
-      // Inside an intact building the header must follow its actual
-      // opening, including shopfronts and full-height loading bays.
-      const top = heads?.has(p) ? heads.get(p)! - sill : door.height
+      // In first person the outer casing is hidden. Return the lining
+      // all the way to the closed leaf, even on a deep loading bay.
+      const top = doorTop(p)
+      const stop = inside ? heads?.get(p)?.offset ?? 0 : 0
+      const start = Math.min(-.13, stop), end = Math.max(.13, stop)
       for (const x of [-w / 2 - jambWidth, w / 2 - jambInset])
-        m.box(x, -0.13, 0, lining, 0.26, cut ? h + 0.016 : top, jamb)
+        m.box(x, start, 0, lining, end - start, cut ? h + 0.016 : top, jamb)
       if (!cut) {
         const header = top + 0.096
         const span = w + 2 * jambWidth
         const tint = p.outside ? 0xe9dfc7 : 0xf8efda
         const thickness = inside && p.outside ? outerWallThickness : .146
-        if (header < h) m.box(-span / 2, -thickness / 2, header, span, thickness, h - header, inside ? tint : cream)
+        if (header < h) {
+          // A clerestory can cross the strip of wall above an entrance.
+          const cuts = fitted && p.outside ? windows
+            .filter(({ y, pane }) => Math.abs(y - p.y) < .01 && Math.abs(Math.sin(pane.turn)) < .01)
+            .map(({ pane, bottom, top }) => ({ x: pane.x - p.x - pane.w / 2, y: bottom, w: pane.w, d: top - bottom })) : []
+          wallSpans(-span / 2, span / 2, header, h, cuts, (a, b, z, height) =>
+            m.box(a, -thickness / 2, z, b - a, thickness, height, inside ? tint : cream))
+        }
         if (inside && header < h - .06) {
           const depth = (p.outside ? outerWallThickness : .135) + 2 * trim
           m.box(-span / 2, -depth / 2, h - .06, span, depth, .06, p.outside ? 0xaf9f84 : 0xe5c597)
         }
-        m.box(-span / 2, -0.124, top, span, 0.248, 0.096, jamb)
+        m.box(-span / 2, start + .006, top, span, end - start - .012, .096, jamb)
       }
-      m.sheet(-w / 2, -0.116, 0.022, w, 0.232, 0x936543)
+      m.sheet(-w / 2, start + .014, .022, w, end - start - .028, 0x936543)
       if (p.outside && (!f.shutter || p.x !== f.shutter.x)) {
         const side = p.y < 0 ? -1 : 1
         m.sheet(-w / 2, side * 0.57 - 0.33, 0.023, w, 0.66, 0x35665c)
@@ -321,9 +333,10 @@ export function interiorMesh(f: Floor, cut = true, options: RoomOptions = {}) {
   // rail as its street face. It is separate from the two foot entrances.
   if (f.sideShutter) {
     const x = b.width / 2
-    m.box(x - .16, -1.5, 0, .066, 3, Math.min(h + .012, 2.8), 0x526c69)
+    if (cut) m.box(x - .16, -1.5, 0, .066, 3, h + .012, 0x526c69)
+    else at(m, x - .13, 0, 0, Math.PI / 2, () =>
+      shutterPanel(m, 0, 0, -sill, 3, 2.8, 0x526c69, sideLights, sill, inside ? null : m.material))
     m.box(x - .188, -1.49, .05, .047, 2.98, .16, 0x8b9487)
-    if (!cut) for (const y of [-1.31, .09]) m.box(x - .173, y, 1.58, .024, 1.22, .49, glass)
     m.sheet(x - .384, -1.5, .021, .251, 3, 0x958d7c)
   }
   // Reverse the exterior frames at the inside face of the wall. Project
@@ -332,20 +345,27 @@ export function interiorMesh(f: Floor, cut = true, options: RoomOptions = {}) {
     if (display && !f.level && !cut && !f.veranda) displayStock(m, f.id, pane, sill)
     at(m, pane.x, y, 0, pane.turn + Math.PI, () => {
       const w = pane.w
+      const bars = windowBars(pane)
       if (cut) {
         m.box(-w / 2, -0.094, h + 0.012, w, 0.188, 0.016, 0x9bcbd2)
-        m.box(-0.033, -0.095, h + 0.013, 0.066, 0.19, 0.02, steel)
+        if (bars.mullion) m.box(-0.033, -0.095, h + 0.013, 0.066, 0.19, 0.02, steel)
         return
       }
       if (inside) {
         for (const x of [-w / 2 - .044, w / 2 - .022]) m.box(x, -.04, bottom, .066, .19, top - bottom, cream)
         m.box(-w / 2 - .044, -.04, top - .016, w + .088, .19, .066, cream)
       } else {
-        m.box(-w / 2 - 0.04, 0.106, bottom - 0.036, w + 0.08, 0.026, top - bottom + 0.072, cream)
+        // A full exterior already has a casing. Extra width here would
+        // poke through the next pane where glass wraps around a corner.
+        const edge = heads ? 0 : .04
+        m.box(-w / 2 - edge, .106, bottom - .036, w + 2 * edge, .026, top - bottom + .072, cream)
         m.box(-w / 2, 0.133, bottom, w, 0.02, top - bottom, glass)
       }
-      m.box(-0.027, 0.154, bottom, 0.054, 0.026, top - bottom, cream)
-      m.box(-w / 2, 0.154, bottom + (top - bottom) * 0.65, w, 0.026, 0.055, cream)
+      const depth = inside ? -glassDepth - .026 : .154
+      const cross = pane.z - f.z - (fitted ? sill : 0) + bars.split
+      if (bars.mullion) m.box(-.022, depth, bottom, .044, .026, top - bottom, cream)
+      if (bars.transom && cross > bottom && cross < top)
+        m.box(-w / 2, depth, cross - .022, w, .026, .044, cream)
       m.box(-w / 2 - 0.05, 0.11, bottom - 0.08, w + 0.1, 0.112, 0.07, palette.larch)
     })
   }

@@ -177,7 +177,6 @@ export function yards(cell: Cell) {
     for (let i = 0; i < 6; i++) mill.sheet(-8.85 + 0.92 * i, y - 0.08, 0.034, 0.51, 0.16, 0xffc752)
   }
   mill.box(-9.55, -74.65, 3.91, 0.83, 5.3, 0.22, 0xba4b30)
-  for (let i = 0; i < 4; i++) mill.box(-9.51, -79.7 + i * 1.28, 3.44, 0.11, 1.16, 1.22, 0x476064)
   const boards = mill.data.length
   for (let i = 0; i < 8; i++)
     mill.box(-7.94, -80.4, 0.05 + i * 0.16, 2.68, 4.55, 0.14, i % 2 ? 0xca955b : 0xb9834d)

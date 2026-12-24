@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { houses } from '../src/games/chopperValley/district.ts'
+import { houses, mainStreet, riverside } from '../src/games/chopperValley/district.ts'
+import { paneGlass } from '../src/games/chopperValley/finishes.ts'
 import { airport } from '../src/games/chopperValley/airport.ts'
 import { schoolLots } from '../src/games/chopperValley/airfield.ts'
 import { towerCab, rescueBay } from '../src/games/chopperValley/schoolBuildings.ts'
@@ -72,6 +73,90 @@ function checkPaint(name, data, ground = 0, cutaway = false) {
   }
 }
 
+// Read the submitted triangles in the local plane of a window or shutter.
+function faceProbe(data, x, y, z, turn) {
+  const c = Math.round(Math.cos(turn)), s = Math.round(Math.sin(turn))
+  const point = i => {
+    const dx = data[i] - x, dy = data[i + 1] - y
+    return [c * dx + s * dy, data[i + 2] - z, c * dy - s * dx]
+  }
+  const faces = []
+  for (let i = 0; i < data.length; i += 15) {
+    const a = point(i)
+    if (Math.abs(a[2]) > .15) continue
+    const b = point(i + 5), third = point(i + 10)
+    if (Math.abs(a[2] - b[2]) < .0001 && Math.abs(a[2] - third[2]) < .0001)
+      faces.push({ a, b, c: third, kind: Math.trunc(data[i + 4]), offset: a[2] })
+  }
+  return (u, v) => faces.filter(f => depth(f, u, v, -1e-6) !== undefined).sort((a, b) => b.offset - a.offset)
+}
+
+function checkShutter(name, hits, centres) {
+  for (const x of centres) {
+    const [glass] = hits(x, 1.8)
+    const [panel] = hits(x, 2.3)
+    assert.equal(glass?.kind, paneGlass, name + ' missing shutter glass')
+    assert.ok(panel.offset > glass.offset + .01, name + ' glass outside shutter')
+  }
+}
+
+// Look back out from the full-height room. The player sees the same
+// openings and dividers here as in the exterior and the door transition.
+function checkInteriorWindows(site, floor) {
+  const { lot } = site
+  if (lot !== rescueBay && lot !== mainStreet.bakery.lot && lot !== riverside.sawmill.lot) return
+  const { mesh, lights } = site.cutaway(site.model(0)).inspect()
+  const probe = ({ x, y, z, turn }) => {
+    const p = worldPoint(lot, x, y)
+    return faceProbe(mesh.data, p.x, p.y, lot.z + z, lot.turn + turn)
+  }
+  if (lot === rescueBay) {
+    const high = floor.windows.find(p => p.turn === 0 && p.x === floor.shutter.x && p.z > floor.shutter.height)
+    assert.ok(high, 'window above the rescue shutter')
+    assert.equal(probe(high)(.3, .4).length, 0, 'door header blocks the high window')
+    const jamb = probe({ x: high.x - floor.shutter.width / 2, y: high.y, z: 0, turn: Math.PI / 2 })
+    assert.ok(jamb(.19, 1.4).length, 'daylight between the lining and the rescue shutter')
+    // Skip the storey header. Window sources have signed half widths, lamps have zero.
+    const widths = lights.filter((_, i) => i >= 4 && i % 4 === 3)
+    assert.equal(widths.filter(w => w !== 0).length, floor.windows.length)
+    assert.equal(widths.filter(w => w === 0).length, 2, 'leave room for both pendant lights')
+  } else if (lot === mainStreet.bakery.lot) {
+    const display = floor.windows.find(p => p.turn === 0 && p.x > 0 && p.z < 1)
+    const hits = probe(display)
+    assert.equal(hits(0, display.h * .52).length, 0, 'clear bakery display')
+    assert.ok(hits(.3, display.h * .68).length, 'bakery transom')
+  } else if (lot === riverside.sawmill.lot) {
+    const hits = probe({ x: floor.slabs[0].w / 2, y: 0, z: 0, turn: -Math.PI / 2 })
+    for (const x of [-.7, .7]) assert.equal(hits(x, 1.8).length, 0, 'loading door glass')
+    assert.ok(hits(0, 1.8).length, 'divider in the loading door')
+  }
+}
+
+// A glass sheet behind an uncut wall is as much a defect as a pane floating in front.
+function checkWindows(name, data, lot, panes) {
+  for (const p of panes) {
+    const { x, y } = worldPoint(lot, p.x, p.y)
+    const label = `${name} window at ${x},${y},${p.z}`
+    const hits = faceProbe(data, x, y, lot.z + p.z, lot.turn + p.turn)
+    // Probe above and below signwriting, clear of the centre bars.
+    for (const u of [-.38, .38]) for (const v of [.24, .85]) {
+      const [front] = hits(u * p.w, v * p.h)
+      assert.equal(front?.kind, paneGlass, `${label} blocked at ${u},${v}`)
+      assert.ok(front.offset < -.01, `${label} glass stands ${front.offset} m from the wall`)
+    }
+    // Step just inside the lip so float32 rounding of a moving door
+    // cannot put the probe outside the last triangle of glass.
+    const edge = p.w / 2 - .003
+    for (const [u, v] of [[-edge, p.h / 4], [edge, p.h / 4], [p.w / 4, .003], [p.w / 4, p.h - .003]]) {
+      const edges = hits(u, v)
+      const glass = edges.find(f => f.kind === paneGlass)
+      const trim = edges.filter(f => f.kind === 8)
+      assert.ok(glass && trim.some(f => f.offset <= glass.offset) && trim.some(f => f.offset >= 0),
+        `${label} has an unframed edge at ${u},${v}`)
+    }
+  }
+}
+
 for (const [name, sites, source] of [
   ['Blackwood', blackwood, lakeBuildings],
   ['Kestrel Field', [...schoolLots, towerCab, rescueBay], airport],
@@ -81,7 +166,8 @@ for (const [name, sites, source] of [
     const mesh = source.tile(Math.floor(lot.x / source.tileSize), Math.floor(lot.y / source.tileSize))
     const [start, end] = mesh.facades.get(lot)
     const label = `${lot.id} at ${lot.x},${lot.y}`
-    checkPaint(label, mesh.data.slice(start * 5, end * 5), lot.z)
+    const wall = mesh.data.slice(start * 5, end * 5)
+    checkPaint(label, wall, lot.z)
 
     // Approaching a door swaps the static facade for a cut opening with
     // its own jambs and moving panels. Check both sides of that swap.
@@ -89,6 +175,14 @@ for (const [name, sites, source] of [
     f.rooms ??= cottageRooms()
     const plan = walkAt(lot)
     const { floor } = plan(0)
+    const panes = floor.windows ?? buildingMesh(lot.id).windows
+    if (lot === riverside.sawmill.lot)
+      assert.equal(panes.filter(p => p.turn === -Math.PI / 2 && p.z > 3).length, 4, 'mill yard windows')
+    checkWindows(label, wall, lot, panes)
+    if (floor.sideShutter) {
+      const { x, y } = worldPoint(lot, floor.slabs[0].w / 2, 0)
+      checkShutter(label, faceProbe(wall, x, y, lot.z, lot.turn - Math.PI / 2), [-.7, .7])
+    }
     const door = floor.doors.find(d => d.outside)
     Object.assign(f.pilot, worldPoint(lot, door.x, door.y + Math.sign(door.y) * .1),
       { mode: 'walking', focus: 1, z: lot.z })
@@ -96,12 +190,20 @@ for (const [name, sites, source] of [
     f.rooms.update(f, .1)
     const site = f.rooms.openings.get(lot)
     assert.ok(site, label)
+    checkInteriorWindows(site, floor)
     const house = site.entrance
+    // Stock aircraft doors already record their individual panes above.
+    if (floor.shutter && floor.windows) {
+      const leaf = house.leaves.find(l => !l.turn)
+      const dx = floor.shutter.width * .3
+      checkShutter(label, faceProbe(leaf.data, 0, 0, 0, lot.turn), [-dx, 0, dx])
+    }
     for (const amount of [0, .5, 1]) {
       doors.length = 0
       const opening = new Map(house.leaves.map(leaf => [leaf.index, amount]))
       drawLeaves(doors, house, opening, false, lot.z + sill)
       const data = house.mesh.data.concat(Array.from(doors.buffer.subarray(0, doors.length)))
+      if (!amount) checkWindows(`${label} at entry`, data, lot, panes)
       checkPaint(`${label} door ${amount}`, data, lot.z)
     }
     for (let i = 0; i < floor.floors; i++) {
@@ -113,6 +215,13 @@ for (const [name, sites, source] of [
 
 test('catalogue roofs, doors and trim have no exposed overlapping paint', () => {
   for (const id of buildingIds) checkPaint(id, buildingMesh(id).data)
+})
+
+test('catalogue windows are recessed into open walls and framed on every side', () => {
+  for (const id of buildingIds) {
+    const model = buildingMesh(id)
+    checkWindows(id, model.data, { x: 0, y: 0, z: 0, turn: 0 }, model.windows)
+  }
 })
 
 // Look down the outside edges of both the wall and its 15 cm corner post.

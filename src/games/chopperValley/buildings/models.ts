@@ -1,11 +1,13 @@
 import type { Mesh } from '../geometry.ts'
 import { bayCentres } from './dimensions.ts'
+import { windowedBox } from './windows.ts'
 import { bollard, lodgeLobby, pipe, porchPlan, shopStock, shopWindows, woodpile } from './fixtures.ts'
 export { bayCentres }
-import { bays, buildings, palette, type BuildingId, type Building } from './inventory.ts'
+import { bays, buildings, palette, type BuildingId, type Building, type Pane } from './inventory.ts'
 import {
   at,
   Exterior,
+  localWindows,
   beam,
   canopy,
   chimney,
@@ -19,6 +21,7 @@ import {
   windowUnit,
 } from './structure.ts'
 const { bark, larch, iron, pine, red, teal, brick, ochre, zinc } = palette
+const turbineBays = 9
 
 function balcony(m: Mesh, x: number, z: number, w: number, paint: number) {
   m.box(x - w / 2, 0, z - 0.17, w, 1.46, 0.17, paint)
@@ -39,13 +42,13 @@ function highLight(m: Mesh, x: number, w: number, height: number, floor = 0) {
 
 function wing(m: Mesh, x: number, y: number, w: number, d: number, h: number, b: Building) {
   at(m, x, y, 0, 0, () => {
-    shell(m, w, d, h, 1.75, 'gable', b.wall, b.metal)
     at(m, 0, d / 2, 0, 0, () => {
       entry(m, -1, b.trim)
       if (b.bay) highLight(m, 1, 1.25, h)
       else windowUnit(m, 1, 0.94, 1.25, 1.16)
     })
     at(m, w / 2, 0, 0, -Math.PI / 2, () => windowUnit(m, 0, 1, 1.6, 1.12))
+    shell(m, w, d, h, 1.75, 'gable', b.wall, b.metal)
   })
 }
 function homes(m: Mesh, id: BuildingId, b: Building) {
@@ -65,13 +68,15 @@ function homes(m: Mesh, id: BuildingId, b: Building) {
       const n = lodge ? 8 : flats ? 6 : bunk ? 6 : w > 10 ? 4 : 2
       row(w, n, (x) => {
         if ((lodge && Math.abs(x) < 4) || (bunk && Math.abs(Math.abs(x) - 4) < 1)) return
+        // Leave a full jamb beside the double doors and the stair window.
+        if (flats && Math.abs(x) < 2) x = Math.sign(x) * 1.85
         if (i > 0 && (flats || lodge)) {
           windowUnit(m, x, z + 0.23, 1.66, 2.04)
           balcony(m, x, z, 2.4, trim)
         } else {
           windowUnit(m, x, z + 0.91, 1.22, 1.29)
           if (w <= 10 && id !== 'chalet')
-            for (const s of [-1, 1]) m.box(x + s * 0.89 - 0.16, 0.02, z + 0.85, 0.32, 0.1, 1.41, trim)
+            for (const s of [-1, 1]) m.box(x + s * 0.89 - 0.16, 0, z + 0.85, 0.32, 0.12, 1.41, trim)
         }
       })
     }
@@ -84,11 +89,11 @@ function homes(m: Mesh, id: BuildingId, b: Building) {
   if (lodge) {
     at(m, 0, d / 2, 0, 0, () => {
       const { width, depth, height, rise } = lodgeLobby
-      shell(m, width, 2 * depth, height, rise, 'gable', bark, metal)
       at(m, 0, depth, 0, 0, () => {
         entry(m, 0, pine, true)
         for (const i of [-2, 0, 2]) windowUnit(m, i, 3.24, 1.6, 5.68, larch)
       })
+      shell(m, width, 2 * depth, height, rise, 'gable', bark, metal)
     })
   }
   if (id === 'farmhouse') wing(m, w / 2 + 2, -0.85, 5.5, 6.8, 3.25, b)
@@ -116,8 +121,8 @@ function service(m: Mesh, id: BuildingId, b: Building) {
     for (const x of bayCentres(b)) {
       m.box(x - w / 2 - 0.16, 0.015, 0, w + 0.32, 0.145, h + 0.2, steel)
       const from = m.data.length
-      m.box(x - w / 2, jamb, 0, w, thickness, h, paint)
       if (barn) {
+        m.box(x - w / 2, jamb, 0, w, thickness, h, paint)
         for (const s of [-1, 1]) {
           const a = x + (s * w) / 2
           for (const k of [0, 1])
@@ -127,13 +132,21 @@ function service(m: Mesh, id: BuildingId, b: Building) {
         m.box(x - 0.043, 0.24, 0, 0.086, 0.07, h, bark)
         m.box(x - w * 0.69, 0.22, h + 0.09, w * 1.38, 0.12, 0.1, steel)
       } else {
-        for (let j = 0.45; j < h; j += 0.45) m.box(x - w / 2, face, j, w, 0.022, 0.035, iron)
-        if (id !== 'kiln')
-          at(m, x, face, 0, 0, () =>
-            row(w - 0.32, Math.ceil(w / 1.4), (u) =>
-              windowUnit(m, u, h * 0.52, (w - 0.32) / Math.ceil(w / 1.4) - 0.25, 0.58, steel),
-            ),
-          )
+        // The moving hangar door needs its top cap first, ahead of the glass.
+        const panes: Pane[] = []
+        const count = Math.ceil(w / 1.4)
+        if (id !== 'kiln') row(w - .32, count, u => {
+          panes.push({ x: x + u, y: face, turn: 0, z: h * .52, w: (w - .32) / count - .25, h: .58 })
+        })
+        const back = panes.map(p => ({ ...p, y: jamb, turn: Math.PI }))
+        windowedBox(m, [...panes, ...back], x - w / 2, jamb, 0, w, thickness, h, paint)
+        at(m, 0, face, 0, 0, () => {
+          for (const p of panes) windowUnit(m, p.x, p.z, p.w, p.h, steel)
+        })
+        for (let j = .45; j < h; j += .45) {
+          if (id !== 'kiln' && j > h * .52 - .09 && j < h * .52 + .63) continue
+          m.box(x - w / 2, face, j, w, .022, .035, iron)
+        }
         if (id === 'hangar') m.hinge(from, [x, jamb + thickness / 2, 0], 0)
         for (const s of [-1, 1]) {
           const a = x + s * (w / 2 + bollard.inset)
@@ -193,9 +206,9 @@ function storefront(m: Mesh, id: BuildingId, b: Building) {
     const { span: width, centre, depth, height } = shopWindows(w)
     for (const s of [-1, 1]) {
       const x = s * centre
-      m.box(x - width / 2 - 0.12, 0, 0, width + 0.24, depth, height, b.wall)
       at(m, x, depth, 0, 0, () => windowUnit(m, 0, 0.51, width, 2.07))
       at(m, s * 1.13, 0.49, 0, (s * Math.PI) / 2, () => windowUnit(m, 0, 0.51, 0.64, 2.07))
+      windowedBox(m, localWindows(m), x - width / 2 - .12, 0, 0, width + .24, depth, height, b.wall)
     }
     canopy(m, w + 0.1, 2.36, 3.14, trim, { striped: id === 'bakery' || id === 'produce' })
     m.box(-w / 2, 0.01, 3.08, w, 0.3, 0.56, trim)
@@ -326,15 +339,16 @@ function industry(m: Mesh, id: BuildingId, b: Building) {
   if (id === 'powerhouse') {
     for (const side of [-1, 1]) {
       at(m, (side * w) / 2, 0, 0, (-side * Math.PI) / 2, () => {
-        for (let i = 0; i <= 9; i++) m.box(-d / 2 + (i * d) / 9 - 0.19, 0, 0, 0.38, 0.44, h - 0.4, brick)
+        for (let i = 0; i <= turbineBays; i++)
+          m.box(-d / 2 + (i * d) / turbineBays - 0.19, 0, 0, 0.38, 0.44, h - 0.4, brick)
       })
     }
     at(m, 0, d / 2, 0, 0, () => row(w - 1, 5, (x) => windowUnit(m, x, 6.2, 2.18, 2.3)))
   }
   if (id === 'station') {
     at(m, w / 2, -d / 2 + 2, 0, 0, () => {
-      shell(m, 3.7, 4.2, 12.6, 1.88, 'hip', brick, iron)
       at(m, 0, 2.1, 0, 0, () => windowUnit(m, 0, 10.2, 2.15, 1.5, steel))
+      shell(m, 3.7, 4.2, 12.6, 1.88, 'hip', brick, iron)
     })
   }
   if (['packing', 'shearing', 'hangar'].includes(id)) wing(m, w / 2 + 2.5, 2, 5.6, 8, 3.42, b)
@@ -387,7 +401,8 @@ function returns(m: Mesh, id: BuildingId, b: Building) {
       if (s === 1 && ['farmhouse', 'packing', 'hangar', 'shearing', 'station'].includes(id)) return
       if (id === 'kiln' || id === 'pump') return
       const high = id === 'powerhouse' || id === 'hall' || id === 'chapel'
-      const n = Math.floor(d / (b.bay ? 3.78 : 3.05))
+      // The powerhouse lights occupy the bays between the brick piers.
+      const n = id === 'powerhouse' ? turbineBays : Math.floor(d / (b.bay ? 3.78 : 3.05))
       for (let i = 0; i < floors; i++)
         row(d, n, (x) => {
           if (id === 'cabin' && s === -1) return
@@ -406,6 +421,7 @@ function returns(m: Mesh, id: BuildingId, b: Building) {
     for (let i = 0; i < floors; i++)
       row(w, Math.floor(w / 3.4), (x) => {
         if ((!i && Math.abs(x) < 1.65) || id === 'kiln') return
+        if (id === 'station') x = Math.max(x, -w / 2 + 3) // clear the hose tower
         const utilities = ['ward', 'hospital', 'hotel', 'lodge'].includes(id) && x < 0
         const service = b.bay || (store && !i) || utilities ||
           ['school', 'surgery', 'hall', 'bunkhouse', 'wharf'].includes(id)
@@ -419,13 +435,14 @@ export function buildingMesh(id: BuildingId, metal = buildings[id].metal) {
   const b = { ...buildings[id], metal },
     m = new Exterior()
   m.material = 8
-  shell(m, b.width, b.depth, b.eaves, b.rise, b.roof, b.wall, b.metal)
   returns(m, id, b)
   if (b.bay) service(m, id, b)
   else if (b.group === 'Homes & lodging') homes(m, id, b)
   else if (b.group === 'Main Street') storefront(m, id, b)
   else if (b.group === 'Community') civic(m, id, b)
   industry(m, id, b)
+  // The fittings record the openings before the siding and battens go on.
+  shell(m, b.width, b.depth, b.eaves, b.rise, b.roof, b.wall, b.metal)
   const porch = porchPlan(id)
   if (porch) {
     const paint = b.group === 'Community' && id !== 'school' ? teal : metal

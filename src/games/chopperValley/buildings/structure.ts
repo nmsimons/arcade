@@ -1,9 +1,10 @@
-import { paneGlass, plinth, roofing, siding } from '../finishes.ts'
+import { plinth, roofing, siding } from '../finishes.ts'
 import { at } from './axes.ts'
 import { glazedLeaf } from './glazing.ts'
 import { Mesh, type OverhangSide } from '../geometry.ts'
 import type { Point } from '../flight.ts'
-import { canopyPosts, door, palette, type Building } from './inventory.ts'
+import { canopyPosts, door, palette, type Building, type Pane } from './inventory.ts'
+import { insetWindow, wallFace, windowedBox } from './windows.ts'
 import { canopyTrim } from './fixtures.ts'
 
 export const cream = 0xf8ebca,
@@ -26,15 +27,10 @@ const batten = 0.012
 function wall(m: Mesh, w: number, top: number, color: number) {
   if (w < 10 || ![cedar, larch, bark, palette.rust].includes(color)) return
   const bays = Math.round(w / 3.5)
+  const panes = localWindows(m)
   for (let i = 1; i < bays; i++) {
     const x = w * (i / bays - 0.5)
-    m.quad(
-      [x - 0.06, batten, 0.37],
-      [x + 0.06, batten, 0.37],
-      [x + 0.06, batten, top],
-      [x - 0.06, batten, top],
-      color - 0x130e0a,
-    )
+    wallFace(m, panes, x, 0, 0, .37, .12, top - .37, color - 0x130e0a, batten)
   }
 }
 export function shell(
@@ -55,7 +51,7 @@ export function shell(
   const side = kind === 'long' ? h : h - batten * pitch
   const material = m.material
   m.material = siding
-  m.box(-w / 2, -d / 2, 0, w, d, h, color)
+  windowedBox(m, localWindows(m), -w / 2, -d / 2, 0, w, d, h, color)
   m.material = plinth
   m.box(-w / 2 - 0.055, -d / 2 - 0.055, 0, w + 0.11, d + 0.11, 0.36, stone)
   m.material = material
@@ -92,14 +88,22 @@ function gable(
   // The underside meets the walls. The outer sheet sits just inside
   // the 2 cm lip of the fascia, clear of the wall and gable edges.
   const sheet = 0.016
+  const panes = localWindows(m)
   for (const side of [-1, 1]) {
     if (!hip) {
-      for (const p of [
-        [-a, b * side, h],
-        [a, b * side, h],
-        [0, b * side, top],
-      ] as Point[])
-        m.vertex(p, color)
+      // The stock barn's loft window continues above the eaves. Keep
+      // the triangle above it and cut the flat section below the head.
+      const high = panes.filter(p => Math.abs(p.y - side * b) < .001 &&
+        side * Math.cos(p.turn) > .99 && p.z < top && p.z + p.h > h)
+      const head = Math.max(h, ...high.map(p => p.z + p.h))
+      const half = head > h ? a * (top - head) / rise : a
+      const point = (x: number, z: number): Point => [x, b * side, z]
+      if (head > h) {
+        wallFace(m, high, 0, side * b, side > 0 ? 0 : Math.PI, h, 2 * half, head - h, color)
+        for (const s of [-1, 1])
+          for (const p of [point(s * a, h), point(s * half, h), point(s * half, head)]) m.vertex(p, color)
+      }
+      for (const p of [point(-half, head), point(half, head), point(0, top)]) m.vertex(p, color)
       // Verge boards carry the roof well past the end wall.
       for (const t of [-1, 1]) {
         beam(m, [0, side * end, top], [t * r, side * end, low], 0.105, cream)
@@ -111,10 +115,10 @@ function gable(
           color - 0x221c17,
         )
       }
-      if (rise > 1.25) {
-        m.box(-0.36, side * (b + 0.045) - 0.035, h + 0.23, 0.72, 0.07, 0.52, steel)
+      if (top - head > 1.25) {
+        m.box(-0.36, side * (b + 0.045) - 0.035, head + 0.23, 0.72, 0.07, 0.52, steel)
         for (let i = 0; i < 4; i++)
-          m.box(-0.34, side * (b + 0.093) - 0.024, h + 0.28 + 0.116 * i, 0.68, 0.048, 0.048, palette.zinc)
+          m.box(-0.34, side * (b + 0.093) - 0.024, head + 0.28 + 0.116 * i, 0.68, 0.048, 0.048, palette.zinc)
       }
     } else {
       const peak: Point = [0, ridge * side, top]
@@ -166,7 +170,22 @@ export function roof(
 // Record the position after any wing or facade transforms so both views
 // use the same window locations, including the offsets on projecting bays.
 export class Exterior extends Mesh {
-  windows: { x: number; y: number; z: number; turn: number; w: number; h: number }[] = []
+  windows: Pane[] = []
+}
+
+// Project the survey back onto the current wall, including rotated
+// battens, projecting shop bays and the kitchen wing.
+export function localWindows(m: Mesh) {
+  if (!(m instanceof Exterior)) return []
+  const [x, y, z] = m.transform([0, 0, 0])
+  const [u, v] = m.transform([1, 0, 0])
+  const c = Math.round(u - x), s = Math.round(v - y)
+  if (!x && !y && !z && c === 1 && !s) return m.windows
+  const turn = Math.atan2(s, c)
+  return m.windows.map(p => ({
+    ...p, x: (p.x - x) * c + (p.y - y) * s, y: (p.y - y) * c - (p.x - x) * s,
+    z: p.z - z, turn: p.turn - turn,
+  }))
 }
 export function windowUnit(m: Mesh, x: number, z: number, w = 1.36, h = 1.35, trim = cream) {
   if (m instanceof Exterior) {
@@ -174,18 +193,7 @@ export function windowUnit(m: Mesh, x: number, z: number, w = 1.36, h = 1.35, tr
     const [right, down] = m.transform([x + 1, 0, z])
     m.windows.push({ x: u, y: v, z: height, w, h, turn: Math.atan2(down - v, right - u) })
   }
-  const a = x - w / 2
-  // One pane, a reflection and a projecting sill. Keep the full surround
-  // off the glass, especially on repeating upper-storey windows.
-  const material = m.material
-  m.material = paneGlass
-  m.box(a, 0.015, z, w, 0.104, h, glass)
-  const line = z + h * 0.68
-  m.quad([a, 0.12, line], [a + w, 0.12, line], [a + w, 0.12, z + h], [a, 0.12, z + h], glint)
-  m.material = material
-  if (w >= 1.25) m.box(x - 0.037, 0.12, z, 0.074, 0.055, h, trim)
-  if (h > 1.68) m.box(a, 0.127, line - 0.04, w, 0.052, 0.08, trim)
-  m.box(a - 0.135, 0.022, z - 0.135, w + 0.27, 0.235, 0.103, trim)
+  at(m, x, 0, 0, 0, () => insetWindow(m, { z, w, h }, { trim, glass, glint }))
 }
 export function entry(m: Mesh, x: number, paint: number, double = false) {
   const n = double ? 2 : 1,

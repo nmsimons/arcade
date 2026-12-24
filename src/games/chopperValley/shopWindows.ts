@@ -1,4 +1,5 @@
 import { at } from './buildings/axes.ts'
+import { glassDepth } from './buildings/windows.ts'
 import { plinth, signboard } from './finishes.ts'
 import { lettering } from './lettering.ts'
 import type { Pane } from './buildings/inventory.ts'
@@ -62,10 +63,10 @@ export function shopSign(m: Mesh, shop: Shop, front: number, lip: number, paint:
 }
 
 export function displayWindow(m: Mesh, pane: Pane, use: string) {
-  const { z, w, h } = pane
-  if (use === 'produce' && pane.x > 0)
-    at(m, 0, .107, z+.864, Math.PI, () => lettering(m,'MARKET',0,0,0,.088,linen))
-  m.box(-w / 2, .088, z+h*.69-.04, w, .086, .072, linen)
+  if (use !== 'produce' || pane.x <= 0) return
+  const start = m.data.length
+  at(m, 0, glassDepth + .004, pane.z + .864, Math.PI, () => lettering(m, 'MARKET', 0, 0, 0, .088, linen))
+  m.recess(start)
 }
 
 // The same stock is visible through the glass and from inside the shop.
@@ -76,7 +77,8 @@ export function displayStock(m: Mesh, use: string, pane: Pane, sill: number) {
   const { x, y, z, w } = pane
   const height = z - sill + .25
   const frame = Math.min(w - .19, 2.25)
-  at(m, x, y-.24, height, 0, () => {
+  // Leave a finger's width between the brass leading edge and the pane.
+  at(m, x, y + glassDepth - .215, height, 0, () => {
     // A narrow hardwood shelf on two brass wall brackets.
     m.box(-frame/2, -.143, -.073, frame, .31, .073, 0x9e5e35)
     m.box(-frame/2, .163, -.073, frame, .032, .045, honey)

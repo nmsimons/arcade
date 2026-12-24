@@ -93,8 +93,8 @@ Main walls give frontage × depth. Overall dimensions include projections such a
 | Valley school | `school` | 1 | 28 × 10 | 29.19 × 15.29 × 6.69 |
 | Bush clinic | `surgery` | 1 | 16 × 11 | 17.11 × 17.10 × 6.58 |
 | Ambulance station | `ambulance` | 1 | 9 × 12 | 10.25 × 13.23 × 6.69 |
-| District hospital | `hospital` | 4 | 30 × 26 | 30.51 × 31.86 × 19.32 |
-| Ward wing | `ward` | 3 | 26 × 15 | 26.51 × 17.86 × 11.79 |
+| District hospital | `hospital` | 4 | 30 × 26 | 30.30 × 31.86 × 19.32 |
+| Ward wing | `ward` | 3 | 26 × 15 | 26.30 × 17.86 × 11.79 |
 | Volunteer fire station | `station` | 1 | 16 × 16 | 19.00 × 17.36 × 14.55 |
 | Coach depot | `depot` | 1 | 19 × 18 | 20.19 × 19.26 × 8.20 |
 
@@ -103,7 +103,7 @@ Main walls give frontage × depth. Overall dimensions include projections such a
 | Building | Model | Floors | Main walls | Overall width × depth × height |
 | --- | --- | --- | --- | --- |
 | Riverside hangar | `hangar` | 1 | 20 × 21 | 26.55 × 22.23 × 8.85 |
-| Sawmill | `sawmill` | 1 | 22 × 26 | 26.59 × 27.03 × 10.29 |
+| Sawmill | `sawmill` | 1 | 22 × 26 | 26.48 × 27.03 × 10.29 |
 | Timber kiln | `kiln` | 1 | 10 × 18 | 11.25 × 19.23 × 7.49 |
 | Pump house | `pump` | 1 | 6 × 8 | 8.09 × 9.25 × 5.35 |
 | Turbine hall | `powerhouse` | 1 | 16 × 28 | 17.25 × 29.23 × 12.90 |
@@ -114,6 +114,7 @@ Main walls give frontage × depth. Overall dimensions include projections such a
 
 - Bake each type once with `buildingMesh(id)` and use `Mesh.stamp` to place copies. The origin is ground level at the centre of the main walls. The entrance faces local +Y. Keep the scale fixed and rotate the entire model to face its street, yard or apron.
 - Use [`floorPlan(id, level)`](../src/games/chopperValley/buildings/interiors.ts) for the zero-based floor layout. [`interiorMesh`](../src/games/chopperValley/buildings/rooms.ts) draws one floor relative to its own slab. Apply the floor’s `z` offset when placing it in the world.
+- Measure each window at the outside wall. Use the same measurements to [cut the cladding and fit the recessed frame](../src/games/chopperValley/buildings/windows.ts) and to leave the opening in the plaster.
 - Give only the pane the [`paneGlass` finish](../src/games/chopperValley/finishes.ts). Keep paint, frames and signs opaque. Use [`glazedLeaf`](../src/games/chopperValley/buildings/glazing.ts) for a door with glass so the view stays clear as it swings.
 - Check the same window from the street, through the open door and from inside at eye level. The [street view](../src/games/chopperValley/buildings/windowView.ts) uses the lot’s actual rooms and occupants. Keep the opening, display and furnishings aligned as the view through the glass fades between 9 and 26 metres.
 - Mark each exterior door with [`Mesh.hinge`](../src/games/chopperValley/geometry.ts). Include the leaf, glass and hardware in one range and keep the frame separate. Use a turn of zero for a roll-up door. The [entrance renderer](../src/games/chopperValley/buildings/entrances.ts) moves those same parts and shows the furnished ground floor through the opening. The roof fades as the pilot crosses the sill. Check the view on the way out too, particularly under awnings and at rear doors.

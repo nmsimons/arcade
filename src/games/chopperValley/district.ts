@@ -20,7 +20,7 @@ function streetWindows(use: BuildingId, w: number, d: number, h: number) {
     }
     if (inn) {
       // Lounge and dining room look out onto the green. Upstairs the
-      // rooms have paired windows, with a high light over each bath.
+      // two east suites share a wall, with a wardrobe beside it.
       end(side*3.33,false,1,2.54,1.48)
       for (const back of [false,true]) end(side*3.33,back,4.12,2.18,1.54)
       for (const y of [-1,1]) {
@@ -30,7 +30,8 @@ function streetWindows(use: BuildingId, w: number, d: number, h: number) {
           flank(y*d*.32, aboveBooks ? 2.02 : 1, 1.8, aboveBooks ? .84 : 1.48)
         }
       }
-      flank(0,4.89,.95,.73)
+      // One high light per suite on the east and one over the west stairs.
+      for (const y of side > 0 ? [-2.46, 2.46] : [0]) flank(y, 4.89, .95, .73)
     } else {
       const n = use==='hardware' ? 2 : 1
       const bay = (w/2 - shopFront.half - .57)/n
@@ -47,6 +48,11 @@ function streetWindows(use: BuildingId, w: number, d: number, h: number) {
     }
     const stock = use === 'hardware' || (use === 'produce' && side > 0)
     end(side*w*.27,true,stock ? 2.044 : 1.47,1.45,stock ? .812 : 1.02)
+  }
+  for (const p of panes) {
+    p.transom = true
+    // Keep the ground-floor shop displays free of a centre bar.
+    p.mullion = p.w > 1.2 && (inn || p.turn !== 0 || p.z >= 2)
   }
   return panes
 }

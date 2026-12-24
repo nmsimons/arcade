@@ -1,6 +1,7 @@
 import { glazedLeaf } from './buildings/glazing.ts'
 import { displayWindow, shopApron, shopSign, windowBox } from './shopWindows.ts'
-import { paneGlass, plinth, roofing, siding } from './finishes.ts'
+import { insetWindow, wallFace } from './buildings/windows.ts'
+import { plinth, roofing, siding } from './finishes.ts'
 import { awning, type AwningMark } from './roofs.ts'
 import { appleBin, varieties } from './apples.ts'
 import { at } from './buildings/axes.ts'
@@ -118,51 +119,35 @@ export function streetBuilding(cell: Cell, b: (typeof blocks)[number]) {
   m.box(left-.09,top-.09,0,w+.18,d+.18,.49,0x877869)
   m.material = 8
   villageRoof(m,b)
-  for (const s of [-1, 1]) {
-    const side = x + (s * w) / 2,
-      back = y + (s * d) / 2
+  at(m, x, y, 0, b.lot.turn, () => {
     for (const [base, cap, color] of [
       [0.49, use==='hotel'?3.17:h - 0.23, wall],
       ...(use==='hotel'?[[3.17,h-.23,0xe4c38a]]:[]),
       [h - 0.23, h, cream],
     ]) {
       m.material = cap === h ? 8 : siding
-      m.quad([side, top, base], [side, top + d, base], [side, top + d, cap], [side, top, cap], color)
-      m.quad([left, back, base], [left + w, back, base], [left + w, back, cap], [left, back, cap], color)
+      for (const s of [-1, 1]) {
+        wallFace(m, b.windows, s * w / 2, 0, -s * Math.PI / 2, base, d, cap - base, color)
+        wallFace(m, b.windows, 0, s * d / 2, s > 0 ? 0 : Math.PI, base, w, cap - base, color)
+      }
     }
-  }
-  // An opening shares a transom and sill with the cutaway. The
-  // stock is drawn inside, leaving only the trim on the street side.
-  for (const pane of b.windows) {
-    const {x:u,y:v,z,w:span,h:height,turn}=pane
-    const display=use!=='hotel' && !turn && z<2
-    const shade = use==='hotel' && z>4 && span>2
-    at(m,x+sign*u,y+sign*v,0,b.lot.turn+turn,()=>{
-      const l=-span/2, r=span/2, split=z+height*.69
-      const depth=shopFront.glass
-      const paneFace=(a:number,b:number,lo:number,hi:number,tint:number)=>
-        m.quad([a,depth,lo],[b,depth,lo],[b,depth,hi],[a,depth,hi],tint)
-      m.material = paneGlass
-      paneFace(l,r,z,split,display ? 0x345264 : glass)
-      paneFace(l,r,split,z+height,display ? 0x668b97 : 0x52717a)
-      m.material = 8
-      if (display) displayWindow(m, pane, use)
-      if (!turn && z > 3.6 && z < 4.6 && (use === 'hotel' || use === 'bakery')) windowBox(m, pane)
-      if (!service) {
-        // Return the jambs over the edge of the siding. The brass sash
-        // catches the light without turning the plaster into glass.
-        for (const u of [l - .054, r - .017]) m.box(u, .014, z - .014, .071, .141, height + .047, cream)
-        m.box(l - .083, .012, z + height - .008, span + .166, .162, .076, cream)
-        if (!display) m.box(l, .109, split - .033, span, .05, .061, cream)
-      }
-      if (shade) for (const edge of [l-.41,r+.05])
-        m.box(edge,.005,z,.36,.09,height,b.roof)
-      if(!service && span>1.2) {
-        if(!display) m.box(-.04,.072,z,.08,.081,height,cream)
-        m.box(l-.105,.014,z-.124,span+.21,.186,.124,cream)
-      }
-    })
-  }
+    for (const pane of b.windows) {
+      const { x, y, z, w, turn } = pane
+      const display = use !== 'hotel' && !turn && z < 2
+      at(m, x, y, 0, turn, () => {
+        insetWindow(m, pane, {
+          trim: service ? steel : cream, sill: cream,
+          glass: display ? 0x345264 : glass, glint: display ? 0x668b97 : 0x52717a,
+        })
+        if (display) displayWindow(m, pane, use)
+        if (!turn && z > 3.6 && z < 4.6 && (use === 'hotel' || use === 'bakery')) windowBox(m, pane)
+        if (use === 'hotel' && z > 4 && w > 2) {
+          for (const edge of [-w / 2 - .41, w / 2 + .05])
+            m.box(edge, 0, z, .36, .09, pane.h, b.roof)
+        }
+      })
+    }
+  })
   for(const s of [-1,1]){
     // A beam just below each eave ties the gable to the walls.
     const back=y+s*d/2
@@ -192,7 +177,7 @@ export function streetBuilding(cell: Cell, b: (typeof blocks)[number]) {
     const bay = service.width
     // Seat the shutter behind the jambs. The panel still clears the
     // stone base, and a wall step keeps the pilot outside the glazing.
-    rollerDoor(m,service,apron,front+sign*.13,.05,sign)
+    rollerDoor(m,service,apron,front+sign*.13,.05)
     entry(door,front,sign,service.doorWidth,service.panel)
     for (const t of [-1,1]) {
       m.box(apron + t*(bay/2+.112)-.105,front-.26,0,.21,.36,service.height+.19,cream)

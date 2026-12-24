@@ -26,8 +26,10 @@ import {
 } from './airfield.ts'
 import { at } from './buildings/axes.ts'
 import { exterior } from './buildings/facades.ts'
+import { outpostPanes } from './buildings/glazing.ts'
+import { insetWindow, windowedBox } from './buildings/windows.ts'
 import { liveRooms } from './buildings/liveRooms.ts'
-import type { Lot } from './buildings/inventory.ts'
+import type { Lot, Pane } from './buildings/inventory.ts'
 import { entry } from './buildings/structure.ts'
 import { rollerDoor } from './buildings/shutter.ts'
 import type { Point } from './flight.ts'
@@ -264,18 +266,24 @@ function accessLadder(m: Mesh, ladder: typeof deckLadder) {
   ladderFrame(m, ladder)
 }
 
+function towerWalls(m: Mesh, panes: Pane[], half: number, height: number, paint: number, trim: number) {
+  windowedBox(m, panes, -half, -half, 0, 2 * half, 2 * half, height, paint)
+  for (const p of panes) at(m, p.x, p.y, 0, p.turn, () =>
+    insetWindow(m, p, { trim, glass: 0x274e65, glint: 0x587682 }))
+}
+
 add(control.x, control.y, (m) => {
   const { x, y, deck, edge } = control
   m.material = 8
-  m.box(x - 2.5, y - 2.5, 0, 5, 5, 10, cream)
+  const panes: Pane[] = []
+  for (const z of [3.31, 6.31]) for (const s of [-1, 1]) {
+    panes.push({ x: 0, y: s * control.shaft, z, turn: s > 0 ? 0 : Math.PI, w: 2.84, h: 1.22 })
+    panes.push({ x: s * control.shaft, y: 0, z, turn: -s * Math.PI / 2, w: 2.84, h: 1.22 })
+  }
+  at(m, x, y, 0, 0, () => towerWalls(m, panes, control.shaft, 10, cream, iron))
   for (let i = 0; i < 3; i++) m.box(x - 2.53, y - 2.53, i * 3 + 2, 5.06, 5.06, 1, red)
   m.box(x - 1.55, y + 2.5, 0.85, 3.1, 0.12, 0.88, teal)
   at(m, x, y + 2.63, 1, Math.PI, () => lettering(m, 'TOWER', 0, 0, 0, 0.114))
-  for (const h of [3.31, 6.31])
-    for (const s of [-1, 1]) {
-      m.box(x - 1.42, y + 2.51 * s - 0.03, h, 2.84, 0.06, 1.22, 0x274e65)
-      m.box(x + 2.51 * s - 0.03, y - 1.42, h, 0.06, 2.84, 1.22, 0x274e65)
-    }
   m.box(x - edge, y - edge, 10, edge * 2, edge * 2, deck - 10, iron)
   for (let i = 0; i < 4; i++) {
     at(m, x, y, deck, (i * Math.PI) / 2, () => {
@@ -294,7 +302,8 @@ add(control.x, control.y, (m) => {
 building(towerCab, (m) => {
   const { x, y, deck } = control
   m.material = 8
-  m.box(x - 3, y - 3, 10.47, 6, 6, 2.63, 0x235075)
+  at(m, x, y, deck, 0, () =>
+    towerWalls(m, outpostPanes(towerCab.envelope!)!, control.half, 2.63, 0x235075, cream))
   for (const s of [-1, 1])
     for (let i = -3; i <= 3; i += 1.5) {
       m.box(x + 3 * s - 0.07, y + i - 0.07, 10.47, 0.14, 0.14, 2.63, cream)
@@ -314,8 +323,8 @@ add(rooftop.x, rooftop.y, (m) => {
 building(rescueBay, (m) => {
   const { x, y, z } = rooftop, a = deckHalf, wall = loadingBay.x
   m.material = 8
-  m.box(x - a, y - a, 0, 2 * a, 2 * a, z - 1, 0xede2cb)
-  for (const h of [1.8, 5.2]) m.box(x - a - 0.02, y - a - 0.02, h, 2 * a + 0.04, 2 * a + 0.04, 1.32, 0x284c65)
+  at(m, x, y, 0, rescueBay.turn, () =>
+    towerWalls(m, outpostPanes(rescueBay.envelope!)!, a, z - 1, 0xede2cb, teal))
   for (const s of [-1, 1])
     for (let i = -9; i <= 9; i += 2) {
       m.box(x + s * a - 0.09, y + i - 0.09, 0, 0.18, 0.18, z - 1, teal)
@@ -325,7 +334,7 @@ building(rescueBay, (m) => {
   // The eastern service track ends at the freight shutter below the pad.
   m.box(wall + 0.08, y - 2.55, 0, 0.08, 5.1, 3.78, iron)
   at(m, wall, y, 0, rescueBay.turn, () => {
-    rollerDoor(m, rescueShutter, 0, 0.21, 0.03, 1)
+    rollerDoor(m, rescueShutter, 0, 0.21, 0.03)
     entry(m, rescueShutter.doorX, teal)
   })
   at(m, x - a, y, 0, -rescueBay.turn, () => entry(m, 0, teal))

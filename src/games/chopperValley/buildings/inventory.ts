@@ -558,7 +558,11 @@ export const buildings = {
   ),
 } as const
 export type BuildingId = keyof typeof buildings
-export type Pane = { x: number; y: number; z: number; turn: number; w: number; h: number }
+export type Pane = {
+  x: number; y: number; z: number; turn: number; w: number; h: number
+  mullion?: boolean
+  transom?: boolean
+}
 export type ServiceBay = { x: number; width: number; height: number; doorX: number; doorWidth: number; panel: number }
 export type Envelope = Pick<Building, 'width' | 'depth' | 'eaves'> & {
   windows?: Pane[]

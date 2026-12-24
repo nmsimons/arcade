@@ -358,7 +358,8 @@ export function workingBays(p: Layout, a: number, d: number, centres: number[]) 
       put('tool', -a + 0.561, 6.656, 3)
       put('firstAid', -a + 0.567, 8.028, 3)
       put('gearbox', 4.607, d - 0.739, 2)
-      put('parts', a - 0.579, 9.527, 1)
+      // Centre the tall spares rack on the brick pier between two lights.
+      put('parts', a - 0.579, 7.778, 1)
       break
     case 'kiln':
       bay('Timber stacks')

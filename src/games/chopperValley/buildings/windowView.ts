@@ -11,6 +11,8 @@ import { buildings, type Lot } from './inventory.ts'
 import { exterior } from './facades.ts'
 import { drawPanel, partitions } from './privacy.ts'
 import { interiorMesh, sill } from './rooms.ts'
+import { sideLights } from './shutter.ts'
+import { windowBars } from './windows.ts'
 import { walkAt } from './walking.ts'
 
 // Furnish the same floors used by the walk-in cutaway. The street supplies
@@ -24,7 +26,7 @@ export function windowRooms(lot: Lot) {
   for (let i = 0; i < base.floors; i++) {
     const floor = site(i).floor
     const room = interiorMesh({
-      ...floor, windows: [],
+      ...floor, windows: [], sideShutter: false,
       doors: floor.doors.filter(d => !d.outside),
       walls: floor.walls.filter(w => !w.outer),
     }, false)
@@ -51,6 +53,13 @@ export function windowRooms(lot: Lot) {
         lining(door.width*.74, .94, 2.04, 0x8ea7a4, .03)
       })
     }
+    // Like the other walls, the fixed loading door only faces into the
+    // room. Drawing both sides would block the view through its own glass.
+    if (floor.sideShutter) at(room, floor.slabs[0].w / 2, 0, 0, -Math.PI / 2, () => {
+      lining(3, 0, 2.8 - sill, 0x526c69, .024)
+      for (const p of sideLights)
+        at(room, p.x + p.w / 2, 0, 0, 0, () => lining(p.w, p.y - sill, p.y + p.d - sill, 0x8ea7a4, .03))
+    })
     for (const pane of windows) {
       const lo = Math.max(.14, pane.z - floor.z - sill)
       const hi = Math.min(h-.12, pane.z + pane.h - floor.z - sill)
@@ -60,8 +69,10 @@ export function windowRooms(lot: Lot) {
         room.material = 8 + 128
         lining(pane.w, lo, hi, 0xe3f5ec, .046)
         room.material = 8 + 64
-        lining(.058, lo, hi, 0xffefce, .063)
-        lining(pane.w, hi-(hi-lo)*.32, hi-(hi-lo)*.32+.052, 0xffefce, .063)
+        const bars = windowBars(pane), cross = pane.z - floor.z - sill + bars.split
+        if (bars.mullion) lining(.044, lo, hi, 0xffefce, .063)
+        if (bars.transom && cross > lo && cross < hi)
+          lining(pane.w, cross - .022, cross + .022, 0xffefce, .063)
       })
     }
     if (!i && lot.envelope?.shop) {
@@ -113,8 +124,14 @@ function openings(lot: Lot) {
   list = panes.map(p => ({
     ...worldPoint(lot,p.x,p.y), z: lot.z+p.z+p.h/2, r: Math.hypot(p.w,p.h)/2+.24,
   }))
-  for (const d of site.doors) if (d.outside && d.width<3)
-    list.push({ ...worldPoint(lot,d.x,d.y), z: lot.z+1.45, r: d.width+.73 })
+  for (const d of site.doors) {
+    if (!d.outside) continue
+    const roller = d.y > 0 && d.x === site.shutter?.x
+    if (roller || d.width < 3)
+      list.push({ ...worldPoint(lot, d.x, d.y), z: lot.z + (roller ? 1.9 : 1.45), r: (roller ? d.width / 2 : d.width) + .73 })
+  }
+  if (site.sideShutter)
+    list.push({ ...worldPoint(lot, site.slabs[0].w / 2, 0), z: lot.z + 1.8, r: 1.6 })
   apertures.set(lot, list)
   return list
 }

@@ -1,4 +1,6 @@
 import { roofing, siding } from './finishes.ts'
+import { windowedBox } from './buildings/windows.ts'
+import type { Pane } from './buildings/inventory.ts'
 import { highwayHalfWidth, highwayShoulder, sealEnd, streetLevel } from './townPaving.ts'
 import { appleBin, varieties } from './apples.ts'
 import { bridgeRoad, cabinLane, highway, highwaySections, trunk, hospitalDrive, landingDrive } from './roadSurvey.ts'
@@ -385,7 +387,7 @@ export function station(cell: Cell) {
   for (const [x, y, n, dx, dy] of fences) line(x, y, n, dx, dy)
 }
 
-export function barn(m: Mesh, x: number, y: number, w: number, d: number, h: number, use: string) {
+export function barn(m: Mesh, x: number, y: number, w: number, d: number, h: number, use: string, windows: Pane[]) {
   const hip = hipWidth(use, w)
   // Terminate walls inside the roof thickness even on the deepest sheds,
   // where the slope at the wall is almost down to the fascia.
@@ -401,7 +403,8 @@ export function barn(m: Mesh, x: number, y: number, w: number, d: number, h: num
     tin = 0xa6aaa3
   const material = m.material
   m.material = siding
-  m.box(
+  windowedBox(
+    m, windows,
     x - w / 2,
     y - d / 2,
     0,

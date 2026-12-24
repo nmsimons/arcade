@@ -5,7 +5,7 @@ import { ease } from '../gait.ts'
 import { at, local } from './axes.ts'
 import { buildings, type Lot } from './inventory.ts'
 import type { Floor, Portal } from './interiors.ts'
-import { interiorMesh, jambInset, sill } from './rooms.ts'
+import { interiorMesh, jambInset, sill, type DoorHead } from './rooms.ts'
 import { drawPanel, partitions } from './privacy.ts'
 import { paneGlass, swingingGlass } from '../finishes.ts'
 import { indoorLight } from './windowLights.ts'
@@ -85,7 +85,7 @@ export function enterable(lot: Lot, floor: Floor, facade: Facade) {
   const source = new Mesh()
   const lighting = facade(source, lot) ?? indoorLight
   const leaves = []
-  const heads = new Map<Portal, number>()
+  const heads = new Map<Portal, DoorHead>()
   const skip = new Map<number, number>()
   for (const e of source.entrances ?? []) {
     const p = local(lot, e.pivot[0], e.pivot[1])
@@ -96,7 +96,8 @@ export function enterable(lot: Lot, floor: Floor, facade: Facade) {
     if (i < 0) continue
     const leaf = panel(source, e, i)
     leaves.push(leaf)
-    heads.set(floor.doors[i], leaf.z + leaf.height - lot.z)
+    const door = floor.doors[i]
+    heads.set(door, { height: leaf.z + leaf.height - lot.z, offset: p.y - door.y })
     skip.set(e.from, e.to)
   }
 
@@ -114,11 +115,12 @@ export function enterable(lot: Lot, floor: Floor, facade: Facade) {
     if (i) start[floor.slabs[i].x > 0 ? 0 : 1] -= .03
     return { lo: start, hi }
   })
-  for (const [d, head] of heads) {
+  for (const [d, { height: head }] of heads) {
     cuts.push({ lo: [d.x - d.width / 2, d.y - .3, sill], hi: [d.x + d.width / 2, d.y + .3, head] })
   }
   at(mesh, lot.x, lot.y, lot.z, lot.turn, () => {
     const data = source.data
+    const windows = new Map(source.recesses?.map(({ from, to }) => [from, to]))
     function point(k: number): Point {
       const p = local(lot, data[k], data[k + 1])
       return [p.x, p.y, data[k + 2] - lot.z]
@@ -127,6 +129,13 @@ export function enterable(lot: Lot, floor: Floor, facade: Facade) {
       const end = skip.get(i)
       if (end) {
         i = end
+        continue
+      }
+      // The glass and returns are already fitted to the opening. Cutting
+      // them back to the room boundary would remove the recessed pane.
+      const windowEnd = windows.get(i)
+      if (windowEnd) {
+        for (; i < windowEnd; i++) mesh.data.push(data[i])
         continue
       }
       let fragments = [[point(i), point(i + 5), point(i + 10)]]
@@ -155,7 +164,7 @@ export function enterable(lot: Lot, floor: Floor, facade: Facade) {
     }
     // Return the lining over the thickness of the wall to the doorstop.
     mesh.material = 8
-    for (const [d, head] of heads) {
+    for (const [d, { height: head }] of heads) {
       const start = d.x - d.width / 2, face = d.y > 0 ? d.y - .02 : d.y - .11
       const paint = buildings[lot.id].trim
       for (const x of [start, start + d.width - jambInset])

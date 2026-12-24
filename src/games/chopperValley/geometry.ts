@@ -29,7 +29,9 @@ import { aircraftCabin, drawCabin } from './cabin.ts'
 import { fleetModels, movement } from './life.ts'
 import { township } from './town.ts'
 import { yards } from './yards.ts'
-import { bladeFinish, paneGlass } from './finishes.ts'
+import { bladeFinish } from './finishes.ts'
+import { insetWindow, windowedBox } from './buildings/windows.ts'
+import { shutterPanel, sideLights } from './buildings/shutter.ts'
 import { jetty, spillway, anglingDeck } from './river.ts'
 import { debris, atmosphere } from './effects.ts'
 import { bootTrail } from './snow.ts'
@@ -42,7 +44,6 @@ import {
   bank,
   bridge,
   bridgePiles,
-  porch,
   porchDoor,
   doorCap,
   creek,
@@ -75,6 +76,13 @@ export class Mesh {
   data: number[] = []
   entrances?: Entrance[]
   overhangs?: { from: number; to: number; group: OverhangGroup }[]
+  recesses?: { from: number; to: number }[]
+  // Recessed glazing belongs to the outside even where it sits inside
+  // the room footprint. Keep it intact when the entrance opens.
+  recess(from: number) {
+    this.recesses ??= []
+    this.recesses.push({ from, to: this.data.length })
+  }
   // Record complete overhead assemblies, including their underside,
   // hardware and painted markings. Offsets use the same units as hinges.
   overhang(from: number, group: OverhangGroup = 'front') {
@@ -116,6 +124,12 @@ export class Mesh {
   // Stamp a baked local mesh using three transformed unit vectors. Avoid
   // re-lofting the cabin or allocating a point for every vertex each tick.
   stamp(mesh: Mesh) {
+    if (mesh.recesses) {
+      const offset = this.data.length
+      this.recesses ??= []
+      for (const { from, to } of mesh.recesses)
+        this.recesses.push({ from: offset + from, to: offset + to })
+    }
     if (mesh.overhangs) {
       const offset = this.data.length
       this.overhangs ??= []
@@ -621,8 +635,9 @@ function riversideFacade(m: Mesh, { w, d, h, use, lot }: (typeof houses)[number]
   const x = 0, y = 0
   m.material = 8
   const mill = use === 'sawmill'
+  const windows = lot.envelope!.windows!
   if (mill) {
-    m.box(x - w / 2, y - d / 2, 0, w, d, h - 0.2, 0xb49978)
+    windowedBox(m, windows, x - w / 2, y - d / 2, 0, w, d, h - 0.2, 0xb49978)
     m.box(x - w / 2 - 0.18, y - d / 2 - 0.18, h - 0.22, w + 0.36, d + 0.36, 0.22, 0x777c72)
     // The personnel entrance sits below the clerestory, beside the
     // loading shutter. Match the yellow trail on the sorting floor.
@@ -631,30 +646,18 @@ function riversideFacade(m: Mesh, { w, d, h, use, lot }: (typeof houses)[number]
       m.box(-2.52, -.19, .79, 5.04, .22, .08, 0xffb528)
       lettering(m, 'COLE TIMBER', 0, -.19, .14, .105, 0xfff2c6)
     })
-  } else barn(m, x, y, w, d, h, use)
+  } else barn(m, x, y, w, d, h, use, windows)
   if (use === 'surgery') hospitalEntrance(m, d / 2)
-  // Centre each window in a bay, clear of the veranda posts. The
-  // shorter sky pane and sill carry the shape without a dark border.
-  for (const pane of lot.envelope!.windows!) {
-    if (pane.y <= 0 || pane.z > 3) continue
-    const span = pane.w
-    const u = x + pane.x - span / 2
-    const v = y + d / 2
-    const face = v + porch.glass
-    const top = pane.z + pane.h
-    const split = pane.z + pane.h * .67
-    m.material = paneGlass
-    m.quad([u, face, pane.z], [u + span, face, pane.z], [u + span, face, split], [u, face, split], 0x31515a)
-    m.quad([u, face, split], [u + span, face, split], [u + span, face, top], [u, face, top], 0x54737a)
-    m.material = 8
-    m.box(u - 0.08, v, pane.z - .11, span + 0.16, 0.19, 0.12, 0xe5d4af)
-    if (use === 'surgery') {
-      const trim = 0x417870
-      m.box(u - .065, v, top, span + .13, .125, .083, trim)
-      for (const jamb of [u, u + span / 2, u + span])
-        m.box(jamb - .035, v + .02, pane.z, .07, .091, pane.h, trim)
-      m.box(u, v + .054, split - .026, span, .073, .052, trim)
-    }
+  for (const pane of windows) {
+    const front = pane.turn === 0, high = pane.z > 3
+    const hospital = front && use === 'surgery'
+    at(m, pane.x, pane.y, 0, pane.turn, () => {
+      insetWindow(m, pane, {
+        trim: hospital ? 0x417870 : high ? 0xb7baae : 0xe5d4af,
+        glass: high ? 0x35515a : front ? 0x31515a : 0x2c4649,
+        glint: front && !high ? 0x54737a : undefined,
+      })
+    })
   }
   // One upright wraps each corner. Stop the plinth and header at its
   // inside edge so neither end face lies in the plane of the gable wall.
@@ -668,29 +671,18 @@ function riversideFacade(m: Mesh, { w, d, h, use, lot }: (typeof houses)[number]
     m.box(x - span / 2, back - 0.064, 0.08, span, 0.128, 0.41, 0x706852)
     m.box(x - span / 2, back - 0.12, mill ? h - 0.48 : h - 1.39, span, 0.24, 0.17, 0x655242)
     if (mill && side < 0) {
-      for (let a = -w / 2 + .13; a < w / 2; a += 2.1) {
+      // A rail carries the high lights. Their spacing differs from the
+      // ground floor so the posts cannot run through both rows.
+      const lights = windows.filter(p => p.turn === Math.PI && p.z > 3)
+      const rail = lights[0].z - .24
+      m.box(-span / 2, back - .1, rail, span, .2, .16, 0x775941)
+      for (let a = -w / 2 + 2.23; a < w / 2 - post; a += 2.1) {
         if (Math.abs(a + 1 - (lot.envelope?.rearX ?? 0)) < 1.82) continue
-        m.box(x + a, back - .09, .14, .1, .18, h - .51, 0x9d8264)
+        m.box(x + a, back - .09, .14, .1, .18, rail - .14, 0x9d8264)
       }
-    }
-    for (const pane of lot.envelope!.windows!) {
-      if (pane.y * side <= 0) continue
-      const left = x + pane.x - pane.w / 2
-      // Mount the mullion on the outside of the pane. Running it through
-      // the glass gives both pieces the same exposed top and bottom.
-      if (pane.z > 3) {
-        const start = back - .13, depth = .2
-        m.material = paneGlass
-        m.box(left, start, pane.z, pane.w, depth, pane.h, 0x35515a)
-        m.material = 8
-        m.box(left + 1, side < 0 ? start - .04 : start + depth, pane.z, .13, .04, pane.h, 0xb7baae)
-      } else if (side < 0) {
-        const face = back - .069
-        m.material = paneGlass
-        m.box(left, face, pane.z, pane.w, .12, pane.h, 0x2c4649)
-        m.material = 8
-        m.box(left + .6, face - .024, pane.z, .079, .024, pane.h, 0xdbca9f)
-        m.box(left - .12, back - .11, pane.z - .1, 1.54, .19, .12, 0xefddb9)
+      for (let i = 1; i < lights.length; i++) {
+        const centre = (lights[i - 1].x + lights[i].x) / 2
+        m.box(centre - .05, back - .09, rail + .16, .1, .18, h - .64 - rail, 0x9d8264)
       }
     }
   }
@@ -712,10 +704,11 @@ function riversideFacade(m: Mesh, { w, d, h, use, lot }: (typeof houses)[number]
     }
   }
   if (porchDoor(use)) {
-    m.box(x + w / 2, y - 0.61, 0.89, 0.1, 1.22, 1.35, 0xf1ddac)
-    m.material = paneGlass
-    m.box(x + w / 2 + 0.1, y - 0.44, 1.11, 0.06, 0.88, 0.91, 0x395866)
-    m.material = 8
+    // Two short timber knees carry the hood over the little side window.
+    for (const side of [-1, 1]) {
+      const u = x + w / 2, v = y + side * (doorCap.width / 2 - .19)
+      m.tube([u, v, doorCap.height - .47], [u + doorCap.depth - .07, v, doorCap.height - .15], .055, 0x775941, 4)
+    }
     m.box(
       x + w / 2,
       y - doorCap.width / 2,
@@ -728,8 +721,7 @@ function riversideFacade(m: Mesh, { w, d, h, use, lot }: (typeof houses)[number]
     return
   }
   m.box(x + w / 2, y - 1.6, 2.89, 0.31, 3.2, 0.13, 0x785b42)
-  m.box(x + w / 2, y - 1.5, 0, 0.05, 3, 2.8, 0x526c69)
-  for (const a of [-1.31, 0.09]) m.box(x + w / 2, y + a, 1.58, 0.079, 1.22, 0.49, 0x324b56)
+  at(m, x + w / 2 + .035, y, 0, -Math.PI / 2, () => shutterPanel(m, 0, 0, 0, 3, 2.8, 0x526c69, sideLights))
   m.box(x + w / 2, y - 1.49, 0.05, 0.093, 2.98, 0.16, 0x8b9487)
 }
 

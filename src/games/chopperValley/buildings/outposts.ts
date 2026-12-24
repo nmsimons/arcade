@@ -5,10 +5,15 @@ import type { Mesh } from '../geometry.ts'
 import type { Lot } from './inventory.ts'
 import { watch, watchHouse, washroom, washHouse } from '../lookout.ts'
 import { outpostPanes } from './glazing.ts'
+import { windowedBox } from './windows.ts'
 import { at, cream, entry, roof, windowUnit } from './structure.ts'
 
-function windows(m: Mesh, lot: Lot) {
-  for (const pane of outpostPanes(lot.envelope!) ?? [])
+function walls(m: Mesh, lot: Lot, paint: number, base = 0) {
+  const envelope = lot.envelope!
+  const { width, depth, eaves } = envelope
+  const panes = envelope.windows ?? outpostPanes(envelope) ?? []
+  windowedBox(m, panes, -width / 2, -depth / 2, base, width, depth, eaves - base, paint)
+  for (const pane of panes)
     at(m, pane.x, pane.y, 0, pane.turn, () => windowUnit(m, 0, pane.z, pane.w, pane.h))
 }
 
@@ -20,7 +25,7 @@ export function watchCabin(m: Mesh) {
   const cedar=0xa35032, metal=0xb64b2d
   m.material=8
   at(m,x,y,deck,0,()=>{
-    m.box(-half,-depth,0,width,2*depth,eaves,cedar)
+    walls(m, watchHouse.lot, cedar)
     for(let i=0;i<4;i++){
       const angle=i*Math.PI/2
       const side=i%2 ? 2*depth : width
@@ -29,7 +34,6 @@ export function watchCabin(m: Mesh) {
         m.box(-side/2-.055,.005,eaves-.2,side+.11,.132,.114,cream)
       })
     }
-    windows(m, watchHouse.lot)
     roof(m,width,2*depth,eaves,rise,'gable',cedar,metal)
   })
 }
@@ -38,11 +42,10 @@ export function hoistHouse(m: Mesh,l: Lot) {
   m.material=8
   at(m,l.x,l.y,l.z,0,()=>{
     const concrete=0xb5ab94
-    m.box(-2.9,-2,-.06,5.8,4,3.84,concrete)
+    walls(m, l, concrete, -.06)
     m.box(-3.4,-2.42,3.76,6.8,4.84,.30,0xaf492d)
     for (const side of [-1, 1])
       at(m,0,side*2,0,side < 0 ? Math.PI : 0,()=>entry(m,0,0x435967))
-    windows(m,l)
   })
 }
 
@@ -51,7 +54,7 @@ export function trailWashroom(m: Mesh) {
   const wood = 0x9c603c
   m.material = 8
   at(m, x, y, z, 0, () => {
-    m.box(-w, -d, -.06, w * 2, d * 2, eaves + .06, wood)
+    walls(m, washHouse, wood, -.06)
     for (const side of [-1, 1]) {
       at(m, 0, side * d, 0, side < 0 ? Math.PI : 0, () => {
         entry(m, 0, 0x447172)
@@ -61,8 +64,6 @@ export function trailWashroom(m: Mesh) {
         }
       })
     }
-    for (const pane of washHouse.envelope!.windows!)
-      at(m, pane.x, pane.y, 0, pane.turn, () => windowUnit(m, 0, pane.z, pane.w, pane.h))
     roof(m, w * 2, d * 2, eaves, rise, 'gable', wood, 0x386859)
     m.box(1.15, -1.04, eaves, .16, .16, .97, 0x475657)
     m.box(1.1, -1.09, eaves + .94, .26, .26, .09, 0x2b423e)
@@ -82,17 +83,16 @@ export function freightBuilding(m:Mesh,lot:Lot) {
   const fir=0x28574e
   m.material=8
   at(m,x,y,lot.z,lot.turn,()=>{
-    m.box(-d,-w,0,2*d,2*w,h,paint)
+    walls(m, lot, paint)
     roof(m,2*d,2*w,h,rise,'long',paint,fir)
     at(m,0,w,0,0,()=>{
       entry(m,bay?.doorX??0,bay?.panel??fir)
       if(bay){
         m.box(bay.x-bay.width/2-.13,.015,0,bay.width+.26,.105,bay.height+.13,cream)
-        rollerDoor(m,bay,bay.x,.16,.025,1)
+        rollerDoor(m,bay,bay.x,.16,.025)
       }
     })
     at(m,0,-w,0,Math.PI,()=>entry(m,0,fir))
-    windows(m, lot)
   })
   if(isDepot){
     m.box(x-4.28,y-d-.164,4.11,8.56,.142,1.14,fir)

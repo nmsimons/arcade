@@ -3,7 +3,7 @@ import type { BoardingPose } from './crew.ts'
 import { basis } from './flight.ts'
 import { flightSeat } from './aircraft.ts'
 import { roadFrame } from './roadFrame.ts'
-import { hingeGrip } from './doors.ts'
+import { handleGrip, hingeGrip } from './doors.ts'
 import { suv } from './motorPool.ts'
 import { ease } from './gait.ts'
 import {
@@ -256,7 +256,7 @@ export function dogDoorPose(f: Flight, pose: BoardingPose) {
   const { side, clock, door } = r
   const road = r.kind === 'truck'
   const p = f.pilot
-  const [u, v] = road ? hingeGrip(suv.frontHinge, 0.898, suv.frontHandle, 0.97, door) : hingeGrip(1.23, 1.022, 0.187, 1.091, door)
+  const [u, v] = road ? hingeGrip(suv.frontHinge, 0.898, suv.frontHandle, suv.outsidePull, door) : hingeGrip(1.23, 1.022, 0.187, 1.091, door)
   const { c, s } = frameAt(f, r.kind)
   const [x, y, z] = road
     ? roadFrame(f.truck).place([u, side * v, suv.handleHeight])
@@ -269,6 +269,7 @@ export function dogDoorPose(f: Flight, pose: BoardingPose) {
   const weight = reach + latch
   const watch = ease((clock + 0.68) / 0.38) * (1 - ease((clock - clear - 0.34) / 0.27))
   pose.gripWeight = (hand) => (hand === side ? weight : 0)
+  pose.grip = hand => hand === side ? handleGrip(side, p.yaw - Math.atan2(s, c), door, weight, true) : undefined
   pose.hand = () => [(x - p.x) * a + (y - p.y) * b, (y - p.y) * a - (x - p.x) * b, z - p.z]
   pose.duck += (road ? 0.42 : 0.23) * weight
   pose.shift = side * (0.144 * weight - 0.074 * door)

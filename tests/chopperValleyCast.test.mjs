@@ -5,10 +5,10 @@ import { door } from '../src/games/chopperValley/buildings/inventory.ts'
 import { jambInset } from '../src/games/chopperValley/buildings/rooms.ts'
 import { cockpitPose, riderPose } from '../src/games/chopperValley/cabin.ts'
 import { passengerSeat } from '../src/games/chopperValley/carryPose.ts'
-import { cast } from '../src/games/chopperValley/cast.ts'
+import { appearances, cast } from '../src/games/chopperValley/cast.ts'
 import { workingPose } from '../src/games/chopperValley/chores.ts'
 import { traveller } from '../src/games/chopperValley/crew.ts'
-import { drawVisit, seatedDriver } from '../src/games/chopperValley/doors.ts'
+import { drawVisit, hingeGrip, seatedDriver } from '../src/games/chopperValley/doors.ts'
 import { initialFlight } from '../src/games/chopperValley/flight.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
 import { patrol } from '../src/games/chopperValley/gait.ts'
@@ -16,9 +16,11 @@ import { Mesh } from '../src/games/chopperValley/geometry.ts'
 import { greeting } from '../src/games/chopperValley/greeting.ts'
 import { fleetModels } from '../src/games/chopperValley/life.ts'
 import { suv } from '../src/games/chopperValley/motorPool.ts'
-import { crossingTime } from '../src/games/chopperValley/pilot.ts'
+import { cabDoor } from '../src/games/chopperValley/pickup.ts'
+import { crossingTime, pilotId } from '../src/games/chopperValley/pilot.ts'
 import { expressionFor } from '../src/games/chopperValley/portraits.ts'
-import { people } from '../src/games/chopperValley/residents.ts'
+import { directory, people } from '../src/games/chopperValley/residents.ts'
+import { steeringWheel } from '../src/games/chopperValley/roadFrame.ts'
 import { cabPose } from '../src/games/chopperValley/truckCab.ts'
 import { bays } from '../src/games/chopperValley/valley.ts'
 
@@ -45,10 +47,15 @@ function scene() {
 class Actor extends Mesh {
   pieces = []
   joints = []
+  starts = []
   stamp(part) {
+    this.starts.push(this.data.length)
     this.pieces.push(part)
     this.joints.push(this.transform([0, 0, 0]))
     super.stamp(part)
+  }
+  vertices(i) {
+    return this.data.slice(this.starts[i], this.starts[i] + this.pieces[i].data.length)
   }
 }
 
@@ -93,6 +100,148 @@ test('all residents keep their own proportions and walk through a standard door 
   }
   assert.ok(Math.max(...heights) - Math.min(...heights) > 0.15)
   assert.ok(Math.max(...widths) - Math.min(...widths) > 0.15)
+})
+
+const fullCast = directory.map((profile, index) => ({ profile, index, jacket: profile.jacket }))
+
+test('sleeves slope down from the shoulder and still meet the shirt on an overhead reach', () => {
+  const f = scene()
+  for (const person of [...fullCast, undefined]) {
+    for (const far of [false, true]) {
+      for (const raised of [false, true]) {
+        const actor = new Actor()
+        actor.pixelsPerMetre = far ? 9 : 80
+        const pose = { duck: 0, reach: 0 }
+        if (raised) Object.assign(pose, { shrug: 0.1, hand: s => [0.14, 0.22 * s, 2.16] })
+        traveller(actor, f, [0, 0, 0], 0, pilotId, pose, person)
+        // Each arm ends with a sleeve, forearm and (except at distance) hand.
+        const sleeve = actor.pieces.at(far ? -2 : -3)
+        const label = (person?.profile.id ?? 'pilot') + (far ? ' distant' : ' close')
+        for (const i of [actor.pieces.indexOf(sleeve), actor.pieces.lastIndexOf(sleeve)]) {
+          const [, y, z] = actor.joints[i]
+          const data = actor.vertices(i)
+          if (raised) {
+            assert.ok(bounds({ data }).ground < z - pose.shrug + 0.01, label + ' detached sleeve')
+          } else {
+            let outer = -Infinity
+            for (let j = 0; j < data.length; j += 5) {
+              if (Math.sign(y) * (data[j + 1] - y) > 0.05) outer = Math.max(outer, data[j + 2])
+            }
+            assert.ok(Number.isFinite(outer) && outer < z, label + ' raised sleeve cap')
+          }
+        }
+      }
+    }
+  }
+})
+
+test('a resting arm blends into the first step without a jump in the elbow', () => {
+  const f = scene()
+  for (const person of fullCast) {
+    const fit = appearances[person.profile.id]
+    if (!fit.rest) continue
+    const joint = fit.shift > 0 ? -2 : -8
+    let previous
+    for (let frame = 0; frame <= 40; frame++) {
+      f.time = frame / 60
+      const gait = patrol(f.time, 12, person.index)
+      const { joints } = render(f, person, { pose: { gait, duck: 0, reach: 0 } })
+      const elbow = joints.at(joint)
+      if (!frame) {
+        const hand = joints.at(joint + 1)
+        assert.ok(hand[2] > 0.93, person.profile.id + ' misses the waist')
+      } else {
+        const step = Math.hypot(...elbow.map((v, i) => v - previous[i]))
+        assert.ok(step < 0.045, person.profile.id + ' elbow jumped at frame ' + frame)
+      }
+      previous = elbow
+    }
+  }
+})
+
+test('the gloves curl around the steering wheel and turn with the moving door handles', () => {
+  const f = scene()
+  class Driver extends Actor {
+    thumbs = []
+    stamp(part) {
+      this.thumbs.push(this.transform([1, 0, 0]))
+      super.stamp(part)
+    }
+  }
+  function check({ x, y, yaw, pose }, side, point) {
+    const actor = new Driver()
+    traveller(actor, f, [x, y, 0], yaw, pilotId, pose)
+    const i = side > 0 ? -1 : -7
+    const centre = actor.joints.at(i)
+    const thumb = actor.thumbs.at(i).map((v, j) => v - centre[j])
+    const a = point(0), b = point(0.001)
+    const tangent = b.map((v, j) => v - a[j])
+    const dot = tangent.reduce((s, v, j) => s + v * thumb[j], 0)
+    assert.ok(Math.hypot(...centre.map((v, j) => v - a[j])) < 0.001, 'glove left the grip')
+    assert.ok(Math.abs(dot) / Math.hypot(...tangent) > 0.999, 'knuckles turned across the grip')
+    // Local X runs along the bar. The fingers must reach around both
+    // sides while leaving room for the 17 mm radius of the wheel rim.
+    const hand = actor.pieces.at(i).data
+    let inside = Infinity, outside = -Infinity
+    for (let j = 0; j < hand.length; j += 5) {
+      const y = hand[j + 1], z = hand[j + 2]
+      assert.ok(Math.hypot(y, z) > 0.017, 'grip goes through the glove')
+      if (z < 0) {
+        inside = Math.min(inside, y)
+        outside = Math.max(outside, y)
+      }
+    }
+    assert.ok(inside < -0.03 && outside > 0.03, 'fingers left the grip')
+  }
+  for (const side of [-1, 1]) {
+    for (const steer of [-1, -0.5, 0, 0.5, 1]) {
+      const angle = (side > 0 ? 0.27 : Math.PI - 0.27) - steer
+      check(cabPose(-1, 0, false, steer), side, t => steeringWheel(angle + t))
+    }
+    for (const time of [side < 0 ? 0.22 : 0.54, 2.59]) {
+      check(cabPose(side, time, true), side, t => {
+        const pull = time < 1 ? suv.insidePull : suv.outsidePull
+        const [x, y] = hingeGrip(suv.frontHinge, 0.898, suv.frontHandle + t, pull, cabDoor(time, side))
+        return [x, y * side, suv.handleHeight]
+      })
+    }
+  }
+})
+
+test('the cup rim and first bite meet the mouth of both short and tall residents', () => {
+  const f = scene()
+  for (const id of ['nina', 'ken']) {
+    const person = f.staff.find(p => p.profile.id === id)
+    for (const motion of ['pour', 'eat']) {
+      for (const seat of [{}, { x: 0, y: 0, face: 0, chair: { x: 0, y: 0.1 } }]) {
+        person.trip = { motion, path: [seat], next: 1, elapsed: 4, wait: 4 }
+        f.time = 0
+        while (f.time < 18 && workingPose(person, f.time).toMouth !== 1) f.time += 0.1
+        assert.ok(f.time < 18)
+        const actor = render(f, person)
+        const face = actor.pieces[1].data, world = actor.vertices(1)
+        const lips = []
+        for (let i = 0; i < face.length; i += 5) {
+          if (face[i + 3] === 0x28191d && face[i + 2] < 0.13 && Math.abs(face[i + 1]) < 0.01)
+            lips.push(world.slice(i, i + 3))
+        }
+        // At yaw zero the near rim and the front edge of the filling
+        // share a minimum X. Take the middle of that edge for the bite.
+        const color = motion === 'pour' ? 0xf6ddb7 : 0x93af49
+        const food = []
+        for (let i = 0; i < actor.data.length; i += 5) {
+          if (actor.data[i + 3] === color) food.push(actor.data.slice(i, i + 3))
+        }
+        const front = Math.min(...food.map(([x]) => x))
+        const edge = food.filter(([x]) => x === front)
+        const middle = edge[0].map((_, i) => {
+          const values = edge.map(p => p[i])
+          return (Math.min(...values) + Math.max(...values)) / 2
+        })
+        assert.ok(lips.some(p => Math.hypot(...p.map((v, i) => v - middle[i])) < 0.024), id + ' missed the ' + motion)
+      }
+    }
+  }
 })
 
 test('only the speaker reacts to a greeting and a dressing takes priority over the reply', () => {
@@ -173,6 +322,50 @@ test('three adjoining chopper seats and the SUV fit even the broadest shoulders,
     }
 })
 
+// The window leans in above the pressed shoulder of the door.
+function atDoorFrame(y, z) {
+  if (z < 0.491) return false
+  const skin =
+    z < 1.052
+      ? 0.898
+      : z < 1.106
+        ? 0.898 - (0.058 * (z - 1.052)) / 0.054
+        : 0.84 - 0.052 * Math.min(1, (z - 1.106) / 0.689)
+  return y > skin - 0.035 && y <= skin + 0.005
+}
+
+test('front passengers push the moving door and clear the jamb without throwing the elbow up', () => {
+  const f = scene()
+  const passengers = f.staff.filter(p => ['nina', 'hugh', 'bo', 'kit'].includes(p.profile.id))
+  for (const person of [...passengers, undefined]) {
+    for (const room of [0, 1]) {
+      let previous
+      for (let frame = 16; frame <= 86; frame++) {
+        const t = frame / 60
+        const { x, y, yaw, pose } = cabPose(1, t, false, 0, 0, undefined, undefined, true, room)
+        const actor = new Actor()
+        traveller(actor, f, [x, y, 0], yaw, pilotId, pose, person)
+        const label = (person?.profile.id ?? 'pilot') + ' at frame ' + frame
+        const elbow = actor.joints.at(-2)
+        if (previous) {
+          const step = Math.hypot(...elbow.map((v, i) => v - previous[i]))
+          assert.ok(step < 0.09, label + ' elbow jumped')
+        }
+        previous = elbow
+        if (t >= 0.49 && t <= 0.67) {
+          const pull = hingeGrip(suv.frontHinge, 0.898, suv.frontHandle, suv.insidePull, cabDoor(t, 1, false))
+          const [u, v, z] = actor.joints.at(-1)
+          assert.ok(Math.hypot(u - pull[0], v - pull[1], z - suv.handleHeight) < 0.005, label + ' lost the pull')
+        }
+        const { data } = actor
+        for (let i = 0; i < data.length; i += 5) {
+          if (atDoorFrame(data[i + 1], data[i + 2])) assert.ok(data[i] >= suv.frontJamb, label + ' hit the post')
+        }
+      }
+    }
+  }
+})
+
 test('passengers clear the SUV seat, step and opening in both directions even with a head injury', () => {
   const f = scene()
   // Sample the foot transfer, the seated pivot and the reach back to the latch.
@@ -204,15 +397,7 @@ test('passengers clear the SUV seat, step and opening in both directions even wi
               if (y < 0.975 && z < 0.45) {
                 assert.ok(z >= (y < 0.75 ? 0.45 : 0.372) - 0.001, label + ' goes through the tread or footwell')
               }
-              // The window leans in above the pressed shoulder of the door.
-              if (z < 0.491) continue
-              const skin =
-                z < 1.052
-                  ? 0.898
-                  : z < 1.106
-                    ? 0.898 - (0.058 * (z - 1.052)) / 0.054
-                    : 0.84 - 0.052 * Math.min(1, (z - 1.106) / 0.689)
-              if (y > skin - 0.035 && y <= skin + 0.005)
+              if (atDoorFrame(y, z))
                 assert.ok(x >= jamb && x <= hinge && z < 1.795, label + ' hits the door frame')
             }
           }

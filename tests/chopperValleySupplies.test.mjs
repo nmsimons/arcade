@@ -131,7 +131,7 @@ test('the bag stays in a glove until supported and the other boot waits for a fo
       const final =
         action === 'load' ? 'aboard' : action === 'pack' ? 'truck' : action === 'put' ? 'ground' : 'hands'
       step(f, use)
-      let last,
+      let last, previousThumbs,
         supported = 0,
         held = 0
       for (let i = 0; i < 200 && k.transfer; i++) {
@@ -148,9 +148,23 @@ test('the bag stays in a glove until supported and the other boot waits for a fo
             `both boots off at ${action} ${i}`,
           )
         }
-        const joints = []
-        mesh.stamp = () => joints.push(mesh.transform([0, 0, 0]))
+        const joints = [], thumbs = []
+        mesh.stamp = () => {
+          const joint = mesh.transform([0, 0, 0])
+          joints.push(joint)
+          // Local X points towards the thumb. The glove should turn
+          // smoothly as it switches between the case and the latch.
+          if (cargo && (joints.length === 8 || joints.length === 14))
+            thumbs.push(mesh.transform([1, 0, 0]).map((v, i) => v - joint[i]))
+        }
         traveller(mesh, f, [p.x, p.y, p.z], p.yaw, pilotId, pose)
+        if (previousThumbs) {
+          for (const [hand, axis] of thumbs.entries()) {
+            const dot = axis.reduce((n, v, j) => n + v * previousThumbs[hand][j], 0)
+            assert.ok(dot > 0.5, `glove turned over 60 degrees in one frame at ${action} ${i}`)
+          }
+        }
+        previousThumbs = thumbs
         const handle = ([x, y, z]) => {
           const a = x - bag.x,
             b = y - bag.y,

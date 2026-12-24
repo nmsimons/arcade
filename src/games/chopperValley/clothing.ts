@@ -1,6 +1,7 @@
 import type { Mesh } from './geometry.ts'
 import type { Point } from './flight.ts'
 import { form, type Section } from './forms.ts'
+import { hands } from './hands.ts'
 import type { ResidentId } from './residents.ts'
 import { tint, type Appearance } from './cast.ts'
 import { kerchief } from './headwear.ts'
@@ -32,8 +33,8 @@ export function clothing(
   const trail = style === 'trail' || style === 'climber',
     medical = style === 'doctor' || style === 'medic'
   const vest = new Clothing(),
-    boot = new Clothing(),
-    hand = new Clothing()
+    boot = new Clothing()
+  const hand = hands(Clothing, skin, 0.54 + 5 * r)
   const belt = crew ? navy : heavy ? 0x51382c : 0x815033
   const seam = tint(jacket, 0.78),
     light = tint(jacket, 1.15)
@@ -289,29 +290,6 @@ export function clothing(
     [0x292524, boots, boots, tint(boots, 0.81)],
     far ? 4 : 7,
   )
-  if (!far) {
-    form(
-      hand,
-      [
-        [0, 0, -0.078, 0.037, 0.031],
-        [0, 0, -0.018, 0.061, 0.048],
-        [0, 0, 0.021, 0.046, 0.036],
-        [0, 0, 0.072, 0.038, 0.03],
-      ],
-      [skin],
-      6,
-    )
-    form(
-      hand,
-      [
-        [0.06, 0, -0.026, 0.009, 0.015],
-        [0.05, 0, 0.003, 0.024, 0.024],
-        [0.025, 0, 0.037, 0.015, 0.018],
-      ],
-      [skin],
-      5,
-    )
-  }
   const signal = new Clothing()
   if (!far) {
     form(
@@ -351,26 +329,18 @@ export function clothing(
       6,
     )
   }
-  function limb(rows: [number, number][], scheme: number[]) {
+  function limb(rows: [number, number][], scheme: number[], distant?: [number, number][]) {
     const mesh = new Clothing()
     if (far) {
       const r = rows[1][1]
-      form(
-        mesh,
-        [
-          [0, 0, -0.06, r, r],
-          [0, 0, 1.04, r * 0.82, r * 0.82],
-        ],
-        scheme,
-        4,
-      )
-    } else
-      form(
-        mesh,
-        rows.map(([t, r]) => [0, 0, t, r, r]),
-        scheme,
-        7,
-      )
+      rows = distant ?? [[-0.06, r], [1.04, r * 0.82]]
+    }
+    form(
+      mesh,
+      rows.map(([t, r]) => [0, 0, t, r, r]),
+      scheme,
+      far ? 4 : 7,
+    )
     return mesh
   }
   const limbColor =
@@ -384,15 +354,19 @@ export function clothing(
   const ankle = linen ? 0.069 : heavyBoot ? 0.082 : 0.071
   const knee = thighR * 0.8
   const folded = denim || style === 'trade' || linen || style === 'cook' || style === 'baker' || style === 'range'
+  // Set the sleeve into the sloping shoulder. The arm angles out, so a
+  // full-width ring at the joint would rise back above the shirt.
   const sleeve = limb(
     [
-      [-0.155, r * 0.36],
-      [-0.066, r * 0.88],
-      [0.115, r],
-      [0.62, r * 0.904],
-      [0.695, r * 0.929],
-      [0.818, r * 0.91],
-      [1.068, r * 0.76],
+      [0.017, r * 0.23],
+      [0.11, r * 0.74],
+      [0.29, r * 0.89],
+      [0.62, r * 0.85],
+      [0.695, r * 0.89],
+      [0.818, r * 0.87],
+      [0.991, r * 0.74],
+      [1.12, r * 0.56],
+      [1.184, r * 0.265],
     ],
     [
       limbColor,
@@ -401,17 +375,25 @@ export function clothing(
       folded ? tint(limbColor, 0.76) : limbColor,
       folded ? tint(limbColor, 1.22) : crew || medical ? trim : limbColor,
       folded ? skin : limbColor,
+      folded ? skin : limbColor,
+      folded ? skin : limbColor,
+    ],
+    [
+      [0.016, r * 0.37],
+      [0.29, r * 0.89],
+      [1.04, r * 0.76],
     ],
   )
   const cuff = limb(
     [
-      [-0.072, r * 0.73],
-      [0.214, r * 0.779],
-      [0.79, r * 0.648],
-      [0.836, folded ? r * 0.58 : 0.066],
-      [1.048, folded ? r * 0.515 : 0.063],
+      [-0.111, r * 0.39],
+      [0.041, r * 0.69],
+      [0.252, r * 0.756],
+      [0.786, r * (folded ? 0.52 : 0.642)],
+      [0.841, r * (folded ? 0.49 : 0.7)],
+      [1.034, r * (folded ? 0.41 : 0.61)],
     ],
-    folded ? [skin] : [limbColor, limbColor, navy, navy],
+    folded ? [skin] : [limbColor, limbColor, limbColor, navy, navy],
   )
   const thigh = limb(
     [

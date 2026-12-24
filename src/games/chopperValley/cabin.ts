@@ -15,7 +15,7 @@ import { bagModel, drawBag, handlingBag, tendCargoPose } from './medicalBag.ts'
 import { sliderOpen } from './supplies.ts'
 import { benchPitch, bootTimes, frontDoor, rearOpening, rearSeat, slider } from './boarding.ts'
 import { climbingLine, traveller, type BoardingPose } from './crew.ts'
-import { drawDoors, hingeGrip, slideOffset, slideTravel, takeGlass, type Leaf } from './doors.ts'
+import { drawDoors, handleGrip, hingeGrip, slideOffset, slideTravel, takeGlass, type Leaf } from './doors.ts'
 import type { Flight, Point } from './flight.ts'
 import { ease } from './gait.ts'
 import type { LiveMesh, Mesh } from './geometry.ts'
@@ -477,6 +477,26 @@ export function cockpitPose(
       if (entering) return 1 - ramp(1.391, 1.785)
       return 1 - (d === side ? ramp(1.354, 1.774) : ramp(0.46, 0.94))
     },
+    grip(d) {
+      if (rear) return
+      const outer = side === d
+      const release = outer ? 0.112 : entering ? 0.69 : 0.19
+      if (t < release) {
+        const control = d < 0 ? collective : cyclic
+        const reach = control.x - control.pivotX
+        return { axis: [reach * c, -reach * s, control.z - control.pivotZ], amount: 1 - ramp(0, release) }
+      }
+      // Grip the upright only after the glove has cleared the controls.
+      const brace = outer
+        ? entering ? ramp(1.386, 1.665) * (1 - ramp(1.97, 2.14)) : ramp(0.48, 0.64) * (1 - ramp(1.334, 1.69))
+        : entering ? ramp(1.294, 1.412) * (1 - ramp(1.435, 1.607)) : 0
+      if (brace) return { axis: [0, 0, 1], amount: brace }
+      if (!outer) return
+      const outside = entering && t > 2.38
+      const amount = outside ? ramp(2.38, 2.516) * (1 - ramp(2.62, 2.79)) :
+        ramp(0.115, 0.211) * (1 - ramp(0.27, 0.41))
+      if (amount) return handleGrip(side, yaw, frontDoor(t), amount, outside)
+    },
     hand(d) {
       const outer = side === d
       if (rear) {
@@ -578,6 +598,11 @@ export function riderPose(r: Passenger) {
       1 - ramp(0.368, 1.006) + ramp(1.29, 1.754) * (1 - (opening ? ramp(1.99, 2.362) : ramp(2.333, 2.637)))
     )
   }
+  pose.grip = d => {
+    if (d !== side) return
+    if (opening && t < .84) return handleGrip(side, yaw, 0, ramp(.07, .216) * (1 - ramp(.554, .812)))
+    return { axis: [0, 0, 1], amount: ramp(.83, 1.02) * (1 - ramp(1.743, 2.06)) }
+  }
   pose.hand = (d) => {
     const lap: Point = [.28, .12 * d, 1.29]
     if (d !== side) return t < 1.19 ? lap : local(-1.56, 1.122, 1.492)
@@ -620,6 +645,7 @@ export function tendDoor(f: Flight, pose: BoardingPose) {
   const v = side * (1.078 + slideOffset(slide))
   const a = f.x - p.x, b = f.y - p.y
   pose.gripWeight = hand => hand === -side ? weight : 0
+  pose.grip = hand => hand === -side ? handleGrip(side, -angle, 0, weight) : undefined
   pose.hand = () => [
     u*c - v*s + a*Math.cos(p.yaw) + b*Math.sin(p.yaw),
     v*c + u*s + b*Math.cos(p.yaw) - a*Math.sin(p.yaw), f.z - p.z + 1.212,
@@ -680,7 +706,10 @@ function seated(
     seat = new cabin.MeshType()
     const { x, y, yaw, pose } = cockpitPose(side || 1, 0, false, rear)
     if (rear && person) passengerSeat(pose, person)
-    if (!rear && id !== pilotId) pose.hand = (d) => [0.351, 0.136 * d, 1.23]
+    if (!rear && id !== pilotId) {
+      pose.grip = undefined
+      pose.hand = (d) => [0.351, 0.136 * d, 1.23]
+    }
     const origin = { x: 0, y: 0, z: 0, focus: 0 }
     traveller(seat, { ...origin, pilot: origin, time: 0, crash: null }, [x, side ? y : 0, -1.45], yaw, id, pose, person)
     cabin.seats.set(key, seat)
@@ -743,6 +772,7 @@ export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number, sc
         Math.cos(p.yaw - operatorSpot.yaw) > .97) {
       pose.duck = .088
       pose.reach = .19
+      pose.grip = () => ({ axis: [0, 0, 1], amount: .76 })
       pose.hand = side => {
         const tip = leverTip(crane, side)
         return [operator.y - craneDesk.y - tip.y, tip.x, tip.z]

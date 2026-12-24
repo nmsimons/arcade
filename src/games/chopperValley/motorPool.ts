@@ -4,7 +4,8 @@ import { forecourt } from './district.ts'
 // The pilot's long roof and short bonnet are also traversal surfaces.
 export const suv = {
   roof: 2.03, back: -2.09, front: .685, halfWidth: .788, bonnet: 1.162,
-  frontJamb: -.205, frontHinge: .784, frontHandle: -.097, handleHeight: 1.012,
+  frontJamb: -.205, frontHinge: .784, frontHandle: -.097,
+  handleHeight: 1.012, insidePull: .778, outsidePull: .97,
   rearJamb: -1.17, rearHinge: -.246, rearHandle: -1.055,
   tailHinge: .604, tailHandle: -.125, loadHeight: .934,
 }

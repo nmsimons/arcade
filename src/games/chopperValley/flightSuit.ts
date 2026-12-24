@@ -1,4 +1,5 @@
 import { form, panels } from './forms.ts'
+import { hands } from './hands.ts'
 import type { Mesh } from './geometry.ts'
 
 const blue = 0x1887a0,
@@ -15,8 +16,8 @@ const orange = 0xf76012,
 export function flightSuit(MeshType: new () => Mesh) {
   const head = new MeshType(),
     vest = new MeshType(),
-    boot = new MeshType(),
-    hand = new MeshType()
+    boot = new MeshType()
+  const hand = hands(MeshType, 0x8c5838, 1.16, true)
   const sleeve = new MeshType(),
     cuff = new MeshType(),
     thigh = new MeshType(),
@@ -133,36 +134,28 @@ export function flightSuit(MeshType: new () => Mesh) {
   form(
     sleeve,
     [
-      [0, 0, -0.21, 0.057, 0.055],
-      [0, 0, 0.073, 0.111, 0.111],
-      [0, 0, 0.43, 0.099, 0.092],
+      [0, 0, -0.035, 0.029, 0.026],
+      [0, 0, 0.125, 0.091, 0.083],
+      [0, 0, 0.43, 0.094, 0.088],
       [0, 0, 0.581, 0.092, 0.088],
-      [0, 0, 1.119, 0.078, 0.076],
+      [0, 0, 0.986, 0.078, 0.076],
+      [0, 0, 1.14, 0.059, 0.058],
+      [0, 0, 1.211, 0.03, 0.03],
     ],
     [blue, blue, ivory, blue],
-    6,
+    8,
   )
   form(
     cuff,
     [
-      [0, 0, -0.142, 0.072, 0.071],
-      [-0.009, 0, 0.32, 0.084, 0.088],
-      [0, 0, 0.808, 0.063, 0.066],
-      [0, 0, 1.058, 0.054, 0.059],
+      [0, 0, -0.127, 0.041, 0.042],
+      [0, 0, 0.026, 0.073, 0.073],
+      [-0.006, 0, 0.31, 0.079, 0.08],
+      [0, 0, 0.811, 0.059, 0.061],
+      [0, 0, 1.028, 0.049, 0.05],
     ],
-    [blue, blue, web],
-    6,
-  )
-  form(
-    hand,
-    [
-      [0, 0, -0.089, 0.046, 0.038],
-      [0.006, 0, -0.025, 0.075, 0.058],
-      [0, 0, 0.043, 0.07, 0.053],
-      [0, 0, 0.078, 0.045, 0.041],
-    ],
-    [0x79462d, 0x8c5838, web],
-    6,
+    [blue, blue, blue, web],
+    8,
   )
   form(
     thigh,

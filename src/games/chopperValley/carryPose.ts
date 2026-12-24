@@ -157,6 +157,8 @@ export function carryPose(f: Flight, pilot: BoardingPose, seated: (side: number)
   pilot.elbowPole = side => side < 0 ? [-.4, -1.45, -.46] : [-1, .28 + .52 * release, -1]
   pilot.kneeOut = (floor ? .56 : .23) * bend
   pilot.gripWeight = () => grip
+  // A broad palm against the back and the other turned up under the knees.
+  pilot.grip = side => ({ axis: side < 0 ? [0, 0, 1] : [0, 1, 0], amount: grip, support: true })
   pilot.hand = side => {
     const back = side < 0
     const held: Point = back

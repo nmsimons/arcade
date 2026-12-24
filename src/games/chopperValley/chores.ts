@@ -1,6 +1,7 @@
 import type { Greeting } from './greeting.ts'
 import type { Flight, Point } from './flight.ts'
 import type { BoardingPose } from './crew.ts'
+import { nozzleGrip, type Grip } from './hands.ts'
 import { Mesh } from './geometry.ts'
 import { pilotPose } from './footwork.ts'
 import { ease } from './gait.ts'
@@ -47,6 +48,7 @@ function taskPose(a:Actor, clock:number): BoardingPose {
     const dx=tip.x-a.x, dy=tip.y-a.y, c=Math.cos(a.yaw), s=Math.sin(a.yaw)
     pose.hand=()=>[dx*c+dy*s,dy*c-dx*s,tip.z-a.z]
     pose.gripWeight=side=>side>0 ? tip.grip : 0
+    pose.grip=side=>side>0 ? nozzleGrip(tip.yaw-a.yaw,tip.grip) : undefined
     pose.elbowDown=.82
     pose.duck=.19*tip.grip+.26*tip.connected
     pose.twist=.11*tip.grip
@@ -100,6 +102,7 @@ function taskPose(a:Actor, clock:number): BoardingPose {
           pose.prop=pastime==='eat'?'sandwich':pastime==='list'?'clipboard':'letter'
           pose.propSide=free
           const sip = pastime==='eat' ? ease(1.8*Math.sin(phase*.51)-.57) : 0
+          pose.toMouth = sip * sit
           pose.hand = side => side===free ?
             [cotEdge+.382-.18*sip,(.128-.04*sip)*free,1.16+.047*weight+.265*sip] :
             pastime==='list' ? [cotEdge+.31+.027*check,(.07+.048*Math.sin(phase*4.7))*side,1.22+.047*weight] : end.hand(side)
@@ -292,9 +295,10 @@ function taskPose(a:Actor, clock:number): BoardingPose {
       const sip=ease(1.8*Math.sin(phase*.51)-.57)
       pose.look=((bite?-.085:.15)*sip-.12)*strength
       pose.prop=bite?'sandwich':'mug'
+      pose.toMouth=sip*strength
       pose.gripWeight=side=>side<0||j.path[j.next-1].chair?strength:0
       pose.hand=side=>side>0?[.448,.179+.06*check,1.16]:
-        [.33-.093*sip,-.194+.109*sip,1.19+.291*sip+.019*weight]
+        [.33,-.194,1.19+.019*weight]
       break
     }
     case 'watch': {
@@ -348,6 +352,7 @@ export function workingPose(a:Actor, clock:number, greeting?: Greeting): Boardin
   pose.glance = mix(pose.glance,.047*Math.cos(phase) + aside * glance)
   pose.look = mix(pose.look,.079-.158*nod+.023*Math.sin(phase*1.33))
   if (a.trip?.motion === 'cot') return pose
+  if (pose.toMouth) pose.toMouth *= 1 - focus
   pose.duck = mix(pose.duck,.024+.069*nod)
   if (!a.injury) pose.shift = mix(pose.shift,.028*Math.sin(phase*.6)-.018*lift)
   pose.twist = mix(pose.twist,.04*Math.cos(phase*.6)-.129*lift + (mood === 'grumpy' ? .19*glance : 0))
@@ -363,12 +368,33 @@ export function workingPose(a:Actor, clock:number, greeting?: Greeting): Boardin
   return pose
 }
 
+// Match the near rim or first bite to the moving mouth in any stance.
+// Rotate the cup about its lip so the handle tips with the wrist.
+const mug = { offset: 0.107, radius: 0.065, rim: 0.072 }
+export function liftToMouth(hand: Point, mouth: Point, side: number, lift: number, drink: boolean) {
+  const tip = drink ? 0.42 * ease((lift - 0.58) / 0.42) : 0
+  const x = drink ? mug.radius * Math.cos(tip) + mug.rim * Math.sin(tip) : 0.06
+  const y = (drink ? mug.offset : 0.074) * side
+  const z = drink ? mug.radius * Math.sin(tip) - mug.rim * Math.cos(tip) : -0.016
+  hand[0] += (mouth[0] + x - hand[0]) * lift
+  hand[1] += (mouth[1] + y - hand[1]) * lift
+  hand[2] += (mouth[2] + z - hand[2]) * lift
+  return tip
+}
+
+// Close just the fingers carrying the prop, leaving the other hand free.
+export function propGrip(prop: HandProp, amount: number, tilt: number): Grip | undefined {
+  if (prop === 'ratchet') return { axis: [1, 0, 0], amount }
+  if (prop === 'radio' || prop === 'mug') return { axis: [-Math.sin(tilt), 0, Math.cos(tilt)], amount }
+}
+
 // Attach props to the solved glove so even the last centimetre of reach
 // follows the arm through a turn or a change of stance.
 const props = new Map<HandProp,Mesh>()
-export function drawProp(m:Mesh,prop:HandProp,at:Point,place:(x:number,y:number,z:number)=>Point,side=-1) {
-  const shift = side<0 ? 0 : prop==='mug'||prop==='sandwich' ? .146 : .218
-  m.transform=([x,y,z])=>place(x+at[0],y+at[1]-shift,z+at[2])
+export function drawProp(m:Mesh,prop:HandProp,at:Point,place:(x:number,y:number,z:number)=>Point,side=-1,tilt=0) {
+  const shift = side<0 ? 0 : prop==='sandwich' ? .146 : .218
+  const c = Math.cos(tilt), s = Math.sin(tilt)
+  m.transform=([x,y,z])=>place(at[0]+x*c-z*s,at[1]+(prop==='mug' ? -side*y : y-shift),at[2]+z*c+x*s)
   if(!props.has(prop))props.set(prop,buildProp(prop))
   m.stamp(props.get(prop)!)
 }
@@ -415,16 +441,18 @@ function buildProp(prop:HandProp) {
       m.box(-.033,.067,.046,.108,.11,.04,0x233946)
       break
     case 'mug':
-      m.cone(0,.073,-.048,.058,.065,.128,0xf6ddb7,8)
-      m.cone(0,.073,.08,.046,.045,.006,0x6a432f,8)
+      m.cone(0,mug.offset,-.056,.058,mug.radius,mug.rim+.056,0xf6ddb7,8)
+      m.cone(0,mug.offset,mug.rim,.046,.045,.006,0x6a432f,8)
+      m.tube([0,0,-.043],[0,0,.055],.013,0xf6ddb7,6)
+      for (const z of [-.043,.055]) m.tube([0,0,z],[0,.055,z],.013,0xf6ddb7,6)
       break
     case 'sandwich':
-      m.box(-.052,.012,-.024,.138,.135,.037,0xe9a85a)
-      m.box(-.059,.009,.012,.148,.142,.029,0x93af49)
-      m.box(-.052,.012,.041,.138,.135,.043,0xffda91)
+      m.box(-.052,.012,-.024,.138,.135,.028,0xe9a85a)
+      m.box(-.059,.009,.004,.148,.142,.022,0x93af49)
+      m.box(-.052,.012,.026,.138,.135,.028,0xffda91)
       break
     case 'ratchet':
-      m.box(-.089,-.018,.012,.241,.037,.032,0x99b4bc)
+      m.box(-.089,-.018,-.016,.241,.037,.032,0x99b4bc)
       m.box(.119,-.032,-.08,.065,.066,.123,0x66848b)
       break
   }

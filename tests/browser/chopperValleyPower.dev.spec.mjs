@@ -90,11 +90,13 @@ test('the three wires stay visible on approach and recede in the distance by day
           for (const wire of span.wires) {
             const samples = []
             for (let i = 1; i <= 40; i++) {
-              // The close tower view fills the frame with the middle of
-              // the span. In the other two views both supports fit.
-              const fraction = span.high && !distant ? .25 + .5 * i / 41 : i / 41
+              // The last tower on the flats is past the left edge in Wide.
+              // Keep the same 40 samples across each visible section.
+              const fraction = distant ? .8 * i / 41 : span.high ? .25 + .5 * i / 41 : i / 41
               const t = (wire.length - 1) * fraction, k = Math.floor(t)
               const p = v.project(...wire[k].map((a, j) => a + (wire[k + 1][j] - a) * (t - k)))
+              if (p.x < step || p.x >= 960 - step || p.y < step || p.y >= 600 - step)
+                throw Error(`${site} wire sample ${i} left the frame`)
               let contrast = 0
               for (let u = -1; u <= 1; u++) for (let l = -1; l <= 1; l++) {
                 const n = 4 * ((h - 1 - Math.floor(p.y / step) + l) * w + Math.floor(p.x / step) + u)

@@ -221,7 +221,9 @@ export function drawWires(m: LiveMesh, v: View, night: boolean) {
   m.transform = p => p
   for (const span of spans) {
     if (!spanInFrame(v, span)) continue
-    m.material = span.high ? 28.52 : 28.39
+    // Dark tower lines need more contrast against the sunlit treetops.
+    // Keep the lighter night wires and street lines at their usual opacity.
+    m.material = span.high ? (night ? 28.52 : 28.62) : 28.39
     for (const w of span.wires) cable(m, v, w, span.wireRadius, night ? 0x687e8c : 0x0e171c)
   }
   m.material = 0

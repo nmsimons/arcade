@@ -31,7 +31,7 @@ const unit = (n: number) => Math.max(0, Math.min(n, 1))
 // boards while the trailing boot is still running through long grass.
 export function soleSound(f: Flight, { x, y, z }: Pick<Pilot, 'x' | 'y' | 'z'> = f.pilot): Foley {
   if (f.rooms?.name) return 'boards'
-  if (z < waterLevel(x, f.region) - 0.015) return 'scoop'
+  if (z < waterLevel(x, y, f.region) - 0.015) return 'scoop'
   for (const pad of f.region?.pads ?? pads)
     if (Math.abs(z - pad.z) < 0.21 && (x - pad.x) ** 2 + (y - pad.y) ** 2 < 6.7 ** 2)
       return pad.surface === 'grass' || pad.surface === 'gravel' ? pad.surface : 'tread'
@@ -103,7 +103,7 @@ function equipment(play: Play) {
     const bag = f.kit.transfer
     const ball=f.ball, thrower=ball?.play
     const swing=thrower?.kind==='throw' && thrower.go!==undefined?thrower.time-thrower.go:0
-    const wet=!!ball && ball.place==='flying' && ball.z<=waterLevel(ball.x)+.032
+    const wet=!!ball && ball.place==='flying' && ball.z<=waterLevel(ball.x, ball.y)+.032
     if (continued) {
       // A soft plant under the turn and one jacket swish. The free
       // stride already supplies all the sound while carrying the ball.

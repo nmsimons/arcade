@@ -1,6 +1,6 @@
 import { channel, crags, east, landing, mouth, riverLevel, tracks, width } from './canyon.ts'
 import { footbridge } from './footbridge.ts'
-import { boundary, terrainHeight, treeLine } from './relief.ts'
+import { boundary, forestHeight, terrainHeight, treeLine } from './relief.ts'
 
 type Tree = { x: number; y: number; h: number; z: number; kind: number }
 const edges = tracks.flatMap(path=>path.slice(1).map(([u,v],i)=>{
@@ -36,18 +36,21 @@ export function canyonForest(trees: Tree[], occupied: Set<number>, rand:()=>numb
       if(x<mouth || x>east+54 || Math.abs(y)>boundary+54 || (x>1299 && Math.abs(y+22)<43))continue
       const key = Math.floor(x/3)*1024+Math.floor(y/3)
       if(occupied.has(key))continue
-      const z = terrainHeight(x,y)
+      const z = forestHeight(x,y)
       if(z>treeLine || z<riverLevel(x)+1.35 || nearClearing(x,y))continue
       if(x < 1320 && Math.abs(y-channel(x)) < width(x)+2)continue
       const glade = Math.sin(.106*x+.037*y)+.59*Math.cos(y*.16-x*.047)+.63*Math.sin(.23*(x-y))
       if(z<25 && glade<-.18)continue
-      const dx = terrainHeight(x+2,y)-terrainHeight(x-2,y)
-      const dy = terrainHeight(x,y+2)-terrainHeight(x,y-2)
+      const dx = forestHeight(x+2,y)-forestHeight(x-2,y)
+      const dy = forestHeight(x,y+2)-forestHeight(x,y-2)
       if(dx*dx+dy*dy>6 || rock(x,y,z)>z || besideTrack(x,y,3.85))continue
       const h = (5.4+8.6*rand())*(1-.0058*Math.max(0,z))
       const kind = z < 5 && h<8.6 && x>810 ? 2 : h>8 ? 1 : 0
       occupied.add(key)
-      trees.push({x,y,z,h,kind})
+      const ground = terrainHeight(x,y)
+      if (ground > treeLine || Math.hypot(terrainHeight(x+2,y)-terrainHeight(x-2,y),
+        terrainHeight(x,y+2)-terrainHeight(x,y-2)) > 2.45) continue
+      trees.push({x,y,z:ground,h,kind})
     }
   }
 }

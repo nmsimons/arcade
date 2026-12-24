@@ -23,6 +23,7 @@ import { hospitalDrive } from './roadSurvey.ts'
 import { buildings } from './buildings/inventory.ts'
 import { boundary, mapCenter, mapRadius } from './relief.ts'
 import { tents, picnicSites } from './camp.ts'
+import { springWalk } from './lostTimber.ts'
 import { tracks } from './canyon.ts'
 import { paving } from './fillingStation.ts'
 import { powerFootings, standby, switchyards } from './powerGrid.ts'
@@ -86,6 +87,9 @@ export function bakeSurface() {
   stamp(paving.x, paving.y, paving.w, paving.d, 1.6, 0, 238)
   trail(3.5, 245, [[389, 121], [390, 128], [395, 131], [405, 131], [409, 129], [411, 126], [411, 121]])
   for (const {x,y,w,d} of picnicSites) stamp(x,y,w,d,1.8,60,179)
+  trail(1.52, 222, springWalk)
+  trail(1.55, 191, [[1376, 595], [1379, 606], [1376, 619]])
+  trail(1.45, 196, [[1260, 692], [1256, 701]])
   for (const path of tracks) trail(1.38, 209, path)
   for (const {x,y,w,d} of tents) stamp(x,y,w,d,2.44,194,162)
   for (const { id, x, y } of [...cottages,...homes]) {

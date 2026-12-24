@@ -162,7 +162,7 @@ export function stepCargo(f: Flight, dt: number, wind: number) {
   q.grounded = q.z <= floor + 0.0001
   // A pole also occupies the ground survey. Preserve the incoming load
   // position for the precise strike before falling back to a hard drop.
-  const hard = q.grounded && (floor - q.z > .35 || floor <= waterLevel(q.x) + .01 ||
+  const hard = q.grounded && (floor - q.z > .35 || floor <= waterLevel(q.x, q.y) + .01 ||
     q.vz < -4 || Math.hypot(q.vx, q.vy) > 6)
   if (q.grounded && !hard) {
     q.z = floor

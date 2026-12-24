@@ -1,3 +1,4 @@
+import { springBasin, springLevel } from './lostTimber.ts'
 import { homes } from './district.ts'
 import type { Survey } from './region.ts'
 import { buildings, palette, type Lot } from './buildings/inventory.ts'
@@ -11,7 +12,11 @@ export const dam = { x: -740, y: creek(-740), crest: 27.42, pool: 23 }
 export const west = -1544
 export const poolEdge = dam.x - 2
 export const upstream = (x: number) => x < poolEdge
-export const waterLevel = (x: number, region?: Survey) => region ? -1 : upstream(x) ? dam.pool : riverLevel(x)
+export function waterLevel(x: number, y = 0, region?: Survey) {
+  if (region) return -1
+  if (springBasin(x, y)) return springLevel
+  return upstream(x) ? dam.pool : riverLevel(x)
+}
 export const lakePad = { name: 'Lake shore', corners: true, surface: 'grass' as const, x: -1088, y: -248, z: 24 }
 
 export const southPad = { name: 'South cove', corners: true, surface: 'grass' as const, x: -1280, y: 224, z: 24 }

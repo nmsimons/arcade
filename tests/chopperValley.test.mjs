@@ -545,8 +545,8 @@ test('full climb clears 150 m loaded or empty and leaves a controlled descent', 
 
 test('sustained outbound cruise loses only outward speed and can fly back from every edge', () => {
   for (const [x, y, yaw] of [
-    // The lower pass clears the mountains beyond the blind canyon.
-    [550, 423, 0],
+    // The open eastbound route north of Box Canyon still reaches the edge.
+    [850, -305, 0],
     [-620, -30, Math.PI],
     [0, -580, -Math.PI / 2],
     [0, 580, Math.PI / 2],
@@ -562,6 +562,16 @@ test('sustained outbound cruise loses only outward speed and can fly back from e
   }
   const drift = run({ ...hover(), z: 140, x: east - 0.1, y: 0, vx: 13, vy: 6 }, 4)
   assert.ok(drift.vx < 0.11 && drift.vy > 5.5 && !drift.stopped)
+})
+
+test('the former southeast shortcut meets rising granite before the edge and leaves room to turn back', () => {
+  const f = run({ ...hover(), x: 550, y: 423, z: 150, yaw: 0, lever: 1 },
+    2500, { forward: 1, collectiveTarget: 1 })
+  assert.ok(!f.crash && !f.impact && f.x > 900 && f.x < 1120 && Math.abs(f.vx) < .1)
+  assert.ok(terrainHeight(f.x + 10, f.y) > f.z)
+  const x = f.x
+  run(f, 170, { forward: -1, collectiveTarget: .62 })
+  assert.ok(f.x < x - 6 && !f.crash && !f.impact)
 })
 
 test('lanes stay clear of buildings and run on graded ground, landing elevations match the survey', () => {

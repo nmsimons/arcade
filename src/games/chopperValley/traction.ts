@@ -1,5 +1,5 @@
 import { underPortal } from './blackwood.ts'
-import { mouth } from './canyon.ts'
+import { east, mouth } from './canyon.ts'
 import { chassis } from './driving.ts'
 import { ease } from './gait.ts'
 import { upstream, waterLevel } from './lake.ts'
@@ -16,10 +16,13 @@ function survey(x: number, y: number) {
   if (underPortal(x, y)) return 0
   if (Math.abs(x - bridge.x) <= bridge.width / 2 && Math.abs(y - bridge.y) <= bridge.length / 2 + 4)
     return streetGround(x, y)
+  // The canyon's rockfalls rise above the coarse terrain triangles.
+  // Brake for the same faces the tyres will actually meet.
+  if (x >= mouth) return streetGround(x, y)
   const deck = pierAt(x, y)
   if (deck) return deck.height
   const z = terrainHeight(x, y)
-  return x >= mouth || upstream(x) || Math.abs(y + 26) > 35 ? z : z - creekDepth(x, y)
+  return upstream(x) || Math.abs(y + 26) > 35 ? z : z - creekDepth(x, y)
 }
 
 // Follow the bank below the surface on the same bed used for wading.
@@ -29,7 +32,7 @@ export function axles(x: number, y: number, c: number, s: number, ahead = false)
   function at(along: number, across: number) {
     const u = x + along * c - across * s
     const v = y + along * s + across * c
-    const water = waterLevel(u)
+    const water = waterLevel(u, v)
     let z = ahead ? survey(u, v) : streetGround(u, v, .32)
     // Average over the gravel under a tyre, as on the dry half of the bank.
     if (z <= water) z = Math.min(water, streamBed(u, v, false))
@@ -62,7 +65,7 @@ function clearance(d: Truck, direction: number, reach: number) {
     const c = d.c * cos - d.s * sin, s = d.s * cos + d.c * sin
     const x = d.x + .5 * t * (d.c + c) + rear * (c - d.c)
     const y = d.y + .5 * t * (d.s + s) + rear * (s - d.s)
-    return x < west + 3 || Math.max(x, Math.abs(y)) > boundary - 3 ||
+    return x < west + 3 || x > east - 3 || Math.abs(y) > boundary - 3 ||
       axles(x, y, c, s, true).blocked
   }
   let lo = 0

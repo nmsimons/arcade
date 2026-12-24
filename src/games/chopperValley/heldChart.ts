@@ -1,3 +1,4 @@
+import { station } from './lostTimber.ts'
 import { tunnel } from './blackwood.ts'
 import type { Booking } from './daybook.ts'
 import type { Flight } from './flight.ts'
@@ -19,7 +20,7 @@ type Chart = Box & { sites: Site[]; region?: Region; target?: Site; via?: Site; 
 
 const ink = '#0b1a19', cream = '#fff2ce', mint = '#83f3d2', gold = '#ffc256'
 const landmarks = ['Riverside', 'Town green', 'Dam works', 'Lake shore', 'Freight depot', 'Tunnel']
-const secondary = ['Fire lookout', 'Logging camp', 'Box Canyon']
+const secondary = ['Fire lookout', 'Logging camp', 'Box Canyon', station.name]
 
 function detail(job: Booking, name: string, index: number, current: boolean) {
   const task = order(job)
@@ -147,7 +148,7 @@ export function drawHeldChart(c: CanvasRenderingContext2D, f: Flight, chart: Cha
   const next = route && stops[route.index]
   const selected = target && target !== next
   const places: Place[] = [...sites]
-  if (!region) places.push({ name: 'Tunnel', x: tunnel.x, y: tunnel.mouth })
+  if (!region) places.push({ name: 'Tunnel', x: tunnel.x, y: tunnel.mouth }, station)
   if (f.training) places.push({ ...tower, name: 'GYM' })
   const highlights = [...(routes?.map(o => o.site) ?? stops), ...(target ? [target] : [])]
   const important = new Set(highlights.map(p => p.name))

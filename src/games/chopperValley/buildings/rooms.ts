@@ -1,3 +1,4 @@
+import { timberInterior, ageFittings } from './timber.ts'
 import { wallArt } from './wallArt.ts'
 import { pendants, type StoreyLight } from './roomDetails.ts'
 import { displayStock } from '../shopWindows.ts'
@@ -174,6 +175,7 @@ export function interiorMesh(f: Floor, cut = true, options: RoomOptions = {}) {
   m.material = inside?.material ?? 8
   m.boxUndersides = !cut
   const h = cut ? 0.72 : inside ? f.height : f.height - 0.13
+  const abandoned = f.use === 'railway' || f.use === 'baths'
   const primary = f.rooms.find(r => r.w === b.width && r.d === b.depth)
   const finish = primary?.finish ?? (b.bay && !f.veranda ? 'concrete' :
     ['hospital', 'ward', 'surgery'].includes(f.id) ? 'tile' : 'wood')
@@ -195,7 +197,8 @@ export function interiorMesh(f: Floor, cut = true, options: RoomOptions = {}) {
           finish,
           0,
         )
-    } else floorFinish(m, r, finish, 0)
+    } else if (abandoned) timberInterior(m, f.use === 'railway', r.w, r.d, cut)
+    else floorFinish(m, r, finish, 0)
   }
   for (const r of f.rooms) {
     if (r.finish !== finish) floorFinish(m, { ...r, w: r.w - 0.13, d: r.d - 0.13 }, r.finish, 0.005)
@@ -208,6 +211,7 @@ export function interiorMesh(f: Floor, cut = true, options: RoomOptions = {}) {
       else m.sheet(x - w/2, y + s * (d/2 - .13) - .032, .018, w, .064, palette.chalk)
     }
   }
+  const fittings = m.data.length
   const panes = f.windows ?? (f.veranda ? [] : buildingMesh(f.id).windows)
   const faces = wallRuns(f, 0)
   const openings = new Map<Wall, Rect[]>()
@@ -290,7 +294,7 @@ export function interiorMesh(f: Floor, cut = true, options: RoomOptions = {}) {
         m.box(-span / 2, start + .006, top, span, end - start - .012, .096, jamb)
       }
       m.sheet(-w / 2, start + .014, .022, w, end - start - .028, 0x936543)
-      if (p.outside && (!f.shutter || p.x !== f.shutter.x)) {
+      if (!abandoned && p.outside && (!f.shutter || p.x !== f.shutter.x)) {
         const side = p.y < 0 ? -1 : 1
         m.sheet(-w / 2, side * 0.57 - 0.33, 0.023, w, 0.66, 0x35665c)
         m.sheet(-w * 0.38, side * 0.57 - 0.05, 0.024, w * 0.76, 0.1, 0x74a38a)
@@ -371,7 +375,7 @@ export function interiorMesh(f: Floor, cut = true, options: RoomOptions = {}) {
   }
   if (!cut) {
     wallArt(m, f)
-    pendants(m, f, inside?.emit)
+    if (!abandoned) pendants(m, f, inside?.emit)
   }
   if (inside) {
     // The next floor already spans the stairwell with a cut-out. Fit a
@@ -400,9 +404,11 @@ export function interiorMesh(f: Floor, cut = true, options: RoomOptions = {}) {
   }
   if (f.id === 'sawmill' && f.veranda) sortingFloor(m)
   for (const p of f.props) {
+    if (abandoned && p.item === 'pegs') continue // stripped rail in timberInterior
     const start = m.data.length
     furnish(m, p.item, p.x, p.y, p.turn, p.cloth, cut ? undefined : f.height)
     if (cut) m.part(start, p)
   }
+  if (abandoned) ageFittings(m, fittings)
   return m
 }

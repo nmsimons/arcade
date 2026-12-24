@@ -314,7 +314,7 @@ function wreck(f: Flight, crash: Crash) {
   f.vz -= 10 * dt
   f.z += f.vz * dt
   const floor = f.ground(f.x, f.y)
-  const water = floor <= waterLevel(f.x, f.region) + 0.01
+  const water = floor <= waterLevel(f.x, f.y, f.region) + 0.01
   if (f.z <= floor) {
     if (!crash.settled) {
       crash.settled = f.time
@@ -428,7 +428,7 @@ function skidContact(f: Flight, surface: number, rotate: ReturnType<typeof basis
     }
   if (!settling && (f.z > contact + 1e-8 || ((f.wet || f.bouncing) && f.vz > 0 && f.z >= high))) {
     f.grounded = false
-    if (f.z > waterLevel(f.x, f.region) + 0.55) f.wet = 0
+    if (f.z > waterLevel(f.x, f.y, f.region) + 0.55) f.wet = 0
     return
   }
   const slope = (!f.region && f.x >= mouth || f.terrain(f.x, f.y) > 0) && high - low > 0.38
@@ -443,7 +443,7 @@ function skidContact(f: Flight, surface: number, rotate: ReturnType<typeof basis
 function land(f: Flight, surface: number, contact: number) {
   const down = -f.vz
   const speed = Math.hypot(f.vx, f.vy)
-  if (surface <= waterLevel(f.x, f.region) + 0.01) {
+  if (surface <= waterLevel(f.x, f.y, f.region) + 0.01) {
     const firstContact = !f.wet
     if (firstContact) f.wet = f.time
     const loss = down > 6 || f.time - f.wet > 1.65

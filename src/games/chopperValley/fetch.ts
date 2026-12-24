@@ -14,7 +14,7 @@ const boats = [skiff, ...moorings]
 // Follow the bottom while wading. Float with the shoulders just above
 // the water as soon as her paws can no longer reach the bed.
 function waterFooting(x: number, y: number) {
-  return Math.max(waterLevel(x) - 0.278, streamBed(x, y))
+  return Math.max(waterLevel(x, y) - 0.278, streamBed(x, y))
 }
 
 // Only a thrown ball leads her into the water. Work backwards from
@@ -26,7 +26,7 @@ function fromShore(f: Flight, d: Pepper, b: Ball, target: Track) {
   const reach = pier ? 26 + Math.abs(pier.end - pier.shore) : 26
   // If the pilot is close to the water, turn back to dry footing
   // before reaching his boots, even on a broad shallow beach.
-  const bank = pier ? 0.8 : Math.min(0.965, Math.max(0.15, f.pilot.z - waterLevel(f.pilot.x) - 0.15))
+  const bank = pier ? 0.8 : Math.min(0.965, Math.max(0.15, f.pilot.z - waterLevel(f.pilot.x, f.pilot.y) - 0.15))
   for (const offset of [0, 0.23, -0.23, 0.48, -0.48, 0.89, -0.89, 1.34, -1.34]) {
     const c = Math.cos(heading + offset),
       s = Math.sin(heading + offset)
@@ -42,7 +42,7 @@ function fromShore(f: Flight, d: Pepper, b: Ball, target: Track) {
       const { x, y, z } = shore
       if (Math.abs(z - prev) > 0.28 || underBridge(x, y, 0.25) || pierAt(x, y, 0.34)) break
       if (boats.some((boat) => Math.abs(boat.x - x) < boat.w + 0.24 && Math.abs(boat.y - y) < boat.d + 0.24)) break
-      if (z > waterLevel(x) + bank) {
+      if (z > waterLevel(x, y) + bank) {
         if (Math.abs(walkingHeight(x, y, z, f.parking) - z) > 0.22) break
         if (distance(f.pilot, shore) < 0.94 || passesPilot(f, shore, mouth)) break
         const path = fetchPath(f, d, shore)
@@ -61,7 +61,7 @@ export function waterContact(f: Flight, d: Pepper) {
     d.paddle = 0
     return false
   }
-  const level = waterLevel(d.x)
+  const level = waterLevel(d.x, d.y)
   d.z = waterFooting(d.x, d.y)
   const u = 0.19 * Math.cos(d.yaw),
     v = 0.19 * Math.sin(d.yaw)
@@ -102,13 +102,13 @@ function fetchPath(f: Flight, a: Track, b: Track) {
 function intercept(f: Flight, d: Pepper, b: Ball): Track[] | undefined {
   const target = b.place === 'ground' ? b : b.chase!.target
   const { x, y } = target
-  if (target.z <= waterLevel(x) + 0.06) return fromShore(f, d, b, target)
+  if (target.z <= waterLevel(x, y) + 0.06) return fromShore(f, d, b, target)
   const heading = Math.atan2(y - d.y, x - d.x)
   for (const around of [0, 0.73, -0.73, 1.45, -1.45, Math.PI]) {
     const u = x - 0.413 * Math.cos(heading + around),
       v = y - 0.413 * Math.sin(heading + around)
     const z = walkingHeight(u, v, d.z, f.parking, 0.16)
-    if (z <= waterLevel(u) + 0.02 || Math.abs(z - d.z) > 1.5 || Math.abs(target.z - z - ballRadius) > 0.119)
+    if (z <= waterLevel(u, v) + 0.02 || Math.abs(z - d.z) > 1.5 || Math.abs(target.z - z - ballRadius) > 0.119)
       continue
     const aim = { x: u, y: v, z }
     if (distance(aim, f.pilot) < 0.608) continue

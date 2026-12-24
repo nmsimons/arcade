@@ -9,6 +9,7 @@ import { footbridge } from '../src/games/chopperValley/footbridge.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
 import { dam, lakeDocks } from '../src/games/chopperValley/lake.ts'
 import { cottageRooms, lots } from '../src/games/chopperValley/lakeBuildings.ts'
+import { timberLots } from '../src/games/chopperValley/lostTimber.ts'
 import { lookoutTrail, towerLadder, watchHouse, washPaths, washHouse } from '../src/games/chopperValley/lookout.ts'
 import { foxTrail, northWoods, trailhead, woodPaths } from '../src/games/chopperValley/northWoods.ts'
 import { gallery, northShore, southShore, valveTrail } from '../src/games/chopperValley/reservoir.ts'
@@ -58,10 +59,11 @@ function network(){
  }
 }
 
-test('every entrance, vehicle, workplace and jetty has a route to the tunnel road',()=>{
+test('road-served entrances, vehicles, workplaces and jetties have a route to the tunnel road',()=>{
  const check=network()
  for(const lot of lots){
-   if(lot===watchHouse.lot)continue
+   // The fire tower and Lost Timber have separate approaches on foot.
+   if(lot===watchHouse.lot || timberLots.includes(lot))continue
    const {entry,rear}=walkAt(lot)(0).floor
    for(const door of [entry,rear]){
      const p=worldPoint(lot,door.x,door.y)

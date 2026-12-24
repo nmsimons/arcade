@@ -1,3 +1,5 @@
+import { timberRange } from './timberRange.ts'
+import { springGrade, timberGrade } from './lostTimber.ts'
 import { lookoutTrail } from './lookout.ts'
 import { reservoirWalks } from './reservoir.ts'
 import { tunnel } from './blackwood.ts'
@@ -200,7 +202,34 @@ const detail = Float32Array.from({ length: nx * ny }, (_, i) => {
     return sample(grid, stride, (x - left) / spacing, (y + extent) / spacing)
   return survey(x, y)
 })
+// Keep the forest seed sequence tied to the original hills, then seat
+// surviving trees on the excavated terrain just like boots and skids.
+const timberLeft = 440, timberTop = 136
+const timberRight = left + spacing * (stride - 1)
+const timberStride = (timberRight - timberLeft) / spacing + 1
+const graded = Float32Array.from({ length: timberStride * ((extent - timberTop) / spacing + 1) }, (_, i) => {
+  const x = timberLeft + (i % timberStride) * spacing, y = timberTop + Math.floor(i / timberStride) * spacing
+  const edge = Math.min(x - timberLeft, y - timberTop, timberRight - x, extent - y)
+  return timberGrade(x, y, timberRange(x, y, forestHeight(x, y), edge))
+})
+function timberHeight(x: number, y: number) {
+  return sample(graded, timberStride, (x - timberLeft) / spacing, (y - timberTop) / spacing)
+}
+export const springs = { left: 1200, right: 1320, top: 600, bottom: 728, step: 1 }
+export const springColumns = Array.from({ length: springs.right - springs.left + 1 }, (_, i) => springs.left + i)
+export const springContours = Array.from({ length: springs.bottom - springs.top + 1 }, (_, i) => springs.top + i)
+const springGrid = Float32Array.from({ length: springColumns.length * springContours.length }, (_, i) => {
+  const x = springColumns[i % springColumns.length], y = springContours[Math.floor(i / springColumns.length)]
+  return springGrade(x, y, timberHeight(x, y))
+})
 export function terrainHeight(x: number, y: number) {
+  if (x >= springs.left && x < springs.right && y >= springs.top && y < springs.bottom)
+    return sample(springGrid, springColumns.length, x - springs.left, y - springs.top)
+  if (x >= timberLeft && x < timberRight && y >= timberTop && y < extent) return timberHeight(x, y)
+  return forestHeight(x, y)
+}
+
+export function forestHeight(x: number, y: number) {
   if (Math.max(Math.abs(x), Math.abs(y)) < 110) return 0
   if (y > 640 && y < 648 && Math.abs(x - tunnel.x) < 8) return 0
   if (x >= cut.left && x < cut.right && y >= cut.top && y < cut.bottom)

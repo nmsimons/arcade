@@ -927,7 +927,7 @@ export function activity(
   }
   if (roomsOnly) return
   const b=f.ball
-  if (b && b.ripples.length && m instanceof LiveMesh) drawRipples(m,b.ripples,waterLevel(b.ripples[0].x))
+  if (b && b.ripples.length && m instanceof LiveMesh) drawRipples(m,b.ripples,waterLevel(b.ripples[0].x, b.ripples[0].y))
   if (b && (b.place==='ground'||b.place==='flying') && (!view || inFrame(view,b.x,b.y,b.z,.17))) looseBall(m,b)
   if (b) {
     if (!view || inFrame(view,ballTray.x,ballTray.y,ballTray.z,.35)) drawBallTray(m,b)

@@ -34,7 +34,7 @@ function displaceWater(d: Flight['truck'], time: number, pace: number, spin: num
   for (const x of [front, -rear]) for (const side of [-1, 1]) {
     const u = d.x + x * d.c - side * halfTrack * d.s
     const v = d.y + x * d.s + side * halfTrack * d.c
-    const z = waterLevel(u)
+    const z = waterLevel(u, v)
     if (streetGround(u, v) > z || streamBed(u, v, false) >= z) continue
     const seed = 17 * time + 3 * x + side
     const strength = Math.min(1, .14 + .94 * rush + .41 * spin) * (.91 + .09 * Math.sin(seed))

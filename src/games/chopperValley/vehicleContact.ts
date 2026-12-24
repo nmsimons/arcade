@@ -1,5 +1,5 @@
 import { overCargo } from './tether.ts'
-import { boundary, west, bridge, ground, nearbyTrees, obstruction } from './valley.ts'
+import { boundary, east, west, bridge, ground, nearbyTrees, obstruction } from './valley.ts'
 import { underPortal } from './blackwood.ts'
 import { upstream, dam } from './lake.ts'
 import { cattleHeight } from './wildlife.ts'
@@ -19,7 +19,7 @@ export function vehicleBlocker(f: Flight | null, x: number, y: number, z: number
   const floor = underPortal(x, y) ? 0 : ground(x, y)
   // Bumpers reach the break of the bank before the leading axle.
   const bank = onBank !== undefined && (onBank || floor < 0 || (upstream(x) && floor <= dam.pool + 1))
-  if (x < west + 1 || Math.max(x, Math.abs(y)) > boundary - 1 || Math.abs(floor - z) > (bank ? .91 : .36) ||
+  if (x < west + 1 || x > east - 1 || Math.abs(y) > boundary - 1 || Math.abs(floor - z) > (bank ? .91 : .36) ||
       (!bank && (floor < 0 || (upstream(x) && floor <= dam.pool))))
     return 'terrain'
   const load = f?.cargo ?? f?.stagedCargo

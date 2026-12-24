@@ -9,13 +9,14 @@ if(material==2){
   vec2 flow=uv.yx;
   float edge=min(1.,color.r*(2.2/1.2));
   #else
-  bool lake=world.z>0.;
-  bool canyon=uv.x>=${mouth}.;
+  bool spring=world.z>${dam.pool}.1;
+  bool lake=world.z>0. && !spring;
+  bool canyon=world.z<0. && uv.x>=${mouth}.;
   // When a bank fades, the hidden part of its water triangle must
   // still stop at the surveyed shore. Allow for the 8-bit depth sample.
-  if(flightView.y>0. && ((lake && color.r>12.1/32.) || (canyon && color.r>.674)))discard;
+  if((spring && color.r>.669) || (flightView.y>0. && ((lake && color.r>12.1/32.) || (canyon && color.r>.674))))discard;
   vec2 flow=canyon?vec2(uv.x-world.z,72.*color.g):uv;
-  float edge=lake?min(1.,color.r*(32./12.)):canyon?color.r*1.5:abs(color.r*2.-1.);
+  float edge=spring?1.5*color.r:lake?min(1.,color.r*(32./12.)):canyon?color.r*1.5:abs(color.r*2.-1.);
   #endif
   float bend=noise(flow*vec2(.067,.17));
   vec2 drift=flow-vec2(clock*.73,0.);
@@ -26,6 +27,16 @@ if(material==2){
   c+=.024*step(.19,bend+.29*swell);
   c=mix(c,vec3(.431,.614,.512),step(.93,shore));
   #ifndef LARGE_REGION
+  if(spring){
+    // Pale sinter at the edge gives way to jade, then to the dark vents.
+    float depth=clamp(2.-3.*color.r,0.,2.);
+    float d=depth+.046*swell+.039*bend;
+    c=mix(vec3(.63,.81,.61),vec3(.204,.747,.668),smoothstep(-.05,.34,d));
+    c=mix(c,vec3(.015,.448,.476),smoothstep(.22,1.47,d));
+    vec2 mineral=uv*vec2(2.17,2.43);
+    float caustic=abs(noise(mineral+clock*.28)+noise(mineral.yx*.74-clock*.23));
+    c+=vec3(.144,.16,.125)*(1.-smoothstep(.0,.061,caustic))*(1.-smoothstep(.25,1.5,d));
+  }
   if(lake){
     float shoal=.52*step(.55,shore)+.48*step(.79,shore);
     c=mix(vec3(.092,.291,.362),vec3(.208,.551,.512),shoal);

@@ -32,7 +32,7 @@ export function ballFloor(f: Flight, x: number, y: number, z: number) {
   const below = awning && z < awning + ballRadius
   let top = walkingHeight(x, y, below ? z - 0.74 : z, f.parking, 0, ballRadius)
   if (below && z + ballRadius > awning - 0.11) top = Math.max(top, awning)
-  return Math.max(top, waterLevel(x))
+  return Math.max(top, waterLevel(x, y))
 }
 
 // Reflect only the component into the struck surface. A glancing
@@ -118,7 +118,7 @@ export function advanceBall(f: Flight, b: BallBody, dt: number, ripples?: Ripple
     }
     if (z - ballRadius <= ground && b.vz < 0) {
       z = ground + ballRadius
-      const wet = ground <= waterLevel(b.x)
+      const wet = ground <= waterLevel(b.x, b.y)
       if (wet) {
         z = ground + 0.023
         if (b.vz < -0.85)

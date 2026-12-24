@@ -124,7 +124,7 @@ function foothold(
   for (const step of steps) {
     const at = toWorld(step.x, step.y)
     const ground = footing(f, at.x, at.y, at.z)
-    if (ground === undefined || ground <= waterLevel(at.x) + 0.02 || (delayed && distance(f.pilot, at) < 1.03))
+    if (ground === undefined || ground <= waterLevel(at.x, at.y) + 0.02 || (delayed && distance(f.pilot, at) < 1.03))
       continue
     at.z = ground
     const local = contact(f, truck, at)

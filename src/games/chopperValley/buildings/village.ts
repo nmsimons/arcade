@@ -140,7 +140,7 @@ export function dispatch(p: Layout) {
   put('bench', -2.38, 2.41, 2)
 }
 
-export function outpost(p: Layout, use: 'hoist' | 'watch' | 'washroom' | 'signal', a: number, d: number) {
+export function outpost(p: Layout, use: 'hoist' | 'watch' | 'washroom' | 'signal' | 'railway' | 'baths', a: number, d: number) {
   const { area, put } = p
   if (use === 'watch') {
     area('Fire lookout', -a, -d, a, d)
@@ -150,6 +150,23 @@ export function outpost(p: Layout, use: 'hoist' | 'watch' | 'washroom' | 'signal
     put('provisions', a - 0.527, 0.426, 1)
     put('campBed', -a + 0.61, 0.74)
     put('chair', -0.862, 1.265, 2)
+  } else if (use === 'railway') {
+    area('Lost Timber · Waiting room', -a, -d, 1.45, d)
+    area('Ticket office', 1.45, -d, a, d)
+    put('bench', -a + .48, .39, 3)
+    put('luggage', -1.89, d - .51, 2)
+    put('stove', -a + .64, -d + .68)
+    put('firewood', -a + 1.51, -d + .53)
+    put('ledger', 1.45, 1.15, 1)
+    put('stool', 2.33, 1.15)
+    put('shelf', a - .52, -1.29, 1)
+    put('crate', 1.67, -d + .81)
+  } else if (use === 'baths') {
+    area('Old changing room', -a, -d, a, d)
+    put('bench', -a + .5, .41, 3)
+    put('basin', -a + .55, -1.27, 3)
+    put('locker', a - .57, -1.16, 1)
+    put('pegs', a - .47, .74, 1)
   } else if (use === 'washroom') {
     // Keep the basin accessible without crossing the private cubicle.
     p.line(true, -.61, -d, d, [[.61, 1.01]])

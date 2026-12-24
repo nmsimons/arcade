@@ -22,15 +22,16 @@ import { cargo, deliveries, timberY, lines, schoolLines, ladderSolids } from './
 
 import { boundary, bank, creek, terrainHeight as surveyHeight, lookout } from './relief.ts'
 import { ridgeHeight } from './practiceRidge.ts'
-import { east, landing, mouth, riverLevel, sink } from './canyon.ts'
+import { east, landing, mouth, sink } from './canyon.ts'
 import { campSolids,flyHeight,picnicSites } from './camp.ts'
+import { timberSolids, timberFloor, timberClearing, oldGrowth } from './lostTimber.ts'
 import { bridgeSurface } from './footbridge.ts'
 import { relicHeight } from './oldCrossings.ts'
 import { sawdustHeight } from './sawdust.ts'
 import { besideTrack, canyonForest } from './canyonForest.ts'
 import { granite } from './granite.ts'
 import { pitches } from './cliffRoutes.ts'
-import { cottages, dam, lakeDocks, lakePad, lakePads, southPad, moorings, cottagePorch, upstream, walks, west } from './lake.ts'
+import { cottages, dam, lakeDocks, lakePad, lakePads, southPad, moorings, cottagePorch, upstream, waterLevel, walks, west } from './lake.ts'
 import { exteriorFixtures } from './buildings/fixtures.ts'
 import { roofHeight } from './buildings/roofHeight.ts'
 import { buildings } from './buildings/inventory.ts'
@@ -463,6 +464,7 @@ export function pierAt(x: number, y: number, margin = 0) {
 }
 
 const obstacles = [
+  ...timberSolids,
   ...forecourtSolids,
   ...[jettyDeck, fishingPier, ...lakeDocks].flatMap(({ sides, rows, radius, cap }) =>
     sides.flatMap((x) =>
@@ -904,12 +906,12 @@ export function walkingHeight(x: number, y: number, fromZ: number, parking?: Par
 }
 
 export function creekDepth(x: number, y: number) {
-  if (x >= mouth) return x < sink ? Math.min(1, Math.max(0, riverLevel(x) - terrainHeight(x, y))) : 0
+  if (x >= mouth) return x < sink ? Math.min(1, Math.max(0, waterLevel(x, y) - terrainHeight(x, y))) : 0
   if (upstream(x)) return Math.min(1, Math.max(0, dam.pool - terrainHeight(x, y)))
   return Math.min(1, Math.max(0, bank(x) + 2 - Math.abs(y - creek(x))) * 0.5)
 }
 export function onBank(x: number, y: number) {
-  if (x >= mouth) return x < sink && Math.abs(terrainHeight(x, y) - riverLevel(x)) < 1.1
+  if (x >= mouth) return x < sink && Math.abs(terrainHeight(x, y) - waterLevel(x, y)) < 1.1
   if (upstream(x)) return Math.abs(terrainHeight(x, y) - dam.pool) < 0.9
   return Math.abs(y + 26) < 35 && Math.abs(Math.abs(y - creek(x)) - bank(x)) < 4.8
 }
@@ -918,7 +920,7 @@ function beach(x: number, y: number, z: number) {
 }
 
 export function naturalGround(x: number, y: number) {
-  if (x >= mouth) return Math.max(riverLevel(x), terrainHeight(x, y))
+  if (x >= mouth) return Math.max(waterLevel(x, y), terrainHeight(x, y))
   if (upstream(x)) return Math.max(dam.pool, terrainHeight(x, y))
   return beach(x, y, terrainHeight(x, y) - creekDepth(x, y) || 0)
 }
@@ -942,7 +944,10 @@ export function ground(x: number, y: number, fromZ = Infinity, washedOut = false
     const relic = relicHeight(x, y)
     if (relic !== undefined) return relic
   }
-  if (x >= mouth) return bridgeSurface(x, y, fromZ, canyonRock.height(x, y, naturalGround(x, y)), washedOut)
+  if (x >= mouth) {
+    const soil = canyonRock.height(x, y, naturalGround(x, y))
+    return y > 600 ? timberFloor(x, y, fromZ, soil) : bridgeSurface(x, y, fromZ, soil, washedOut)
+  }
   if (y>550 && y<625 && x>=39 && x<=68) {
     const height=freightHeight(x,y,fromZ)
     if(height!==undefined) return height
@@ -1181,8 +1186,9 @@ function inYard(x:number,y:number) {
   for(const k of kitchens) if(Math.abs(k.x-x)<k.w+2 && Math.abs(k.y-y)<k.d+2) return true
   return false
 }
-export const trees = forest().filter(t=>!inYard(t.x,t.y) && !inPowerClearing(t.x, t.y, t.z + t.h) &&
+export const trees = forest().filter(t=>!timberClearing(t.x, t.y) && !inYard(t.x,t.y) && !inPowerClearing(t.x, t.y, t.z + t.h) &&
   !(t.x > paving.x - paving.w && t.x < 414 && Math.abs(t.y - paving.y) < paving.d + 1.3))
+for (const [x, y, h] of oldGrowth) trees.push({ x, y, h, z: terrainHeight(x, y), kind: 1 })
 const groves = new Map<number, typeof trees>()
 const key = (x: number, y: number) => Math.floor(x / 24) * 512 + Math.floor(y / 24)
 for (const tree of trees) {

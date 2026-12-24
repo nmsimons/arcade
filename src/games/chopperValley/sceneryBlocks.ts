@@ -1,6 +1,7 @@
 import { staticParts, type StaticPart } from './foreground.ts'
 import type { landscape } from './geometry.ts'
 import { dam } from './lake.ts'
+import { springLevel } from './lostTimber.ts'
 import type { View } from './view.ts'
 import { inverseFocal, panMargin } from './visibility.ts'
 
@@ -35,7 +36,7 @@ export function sceneryBlocks(cells: ReturnType<typeof landscape>) {
       let right = -Infinity, bottom = -Infinity, hi = -Infinity
       let wet: WetCell | undefined
       for (let j = 0; j < m.data.length; j += 5) {
-        if (m.data[j + 4] === 2 && (m.data[j + 2] === -1 || m.data[j + 2] === dam.pool)) {
+        if (m.data[j + 4] === 2 && (m.data[j + 2] === -1 || m.data[j + 2] === dam.pool || m.data[j + 2] === springLevel)) {
           // One cell can contain the pool and the tailwater below it.
           const u = m.data[j], v = m.data[j + 1], z = m.data[j + 2]
           if (!wet || wet.z !== z) {

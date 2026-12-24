@@ -1,3 +1,5 @@
+import { springLevel } from './lostTimber.ts'
+import { lostTimber } from './lostTimberModels.ts'
 import { drawWireMarkers, drawWires, gridModels, wireMarker } from './powerModels.ts'
 import { glazedLeaf } from './buildings/glazing.ts'
 import type { Part } from './foreground.ts'
@@ -59,7 +61,7 @@ import {
 } from './valley.ts'
 
 import { bakeSurface, surfaceIndex } from './surface.ts'
-import { cliffDiagonal, columns, contours, cut, reachColumns, reachContours, terrainHeight, treeLine } from './relief.ts'
+import { cliffDiagonal, columns, contours, cut, reachColumns, reachContours, springs, springColumns, springContours, terrainHeight, treeLine } from './relief.ts'
 import { flowPaint, mouth, riverLevel, sink } from './canyon.ts'
 import { dam } from './lake.ts'
 import { lakeShore } from './lakeShore.ts'
@@ -318,7 +320,8 @@ export function landscape(marks = bakeSurface()) {
   }
   const bed = riverBank()
   const random = randomStream(bed.seed)
-  function land(columns: number[], contours: number[], fine: boolean) {
+  function land(columns: number[], contours: number[], patch?: typeof cut) {
+    const fine = patch === cut
     // The creek has its own fine banks. Lay the folded ridges over the
     // two grass strips only where the ground rises above them.
     const grid = contours.map((y) => Float32Array.from(columns, (x) => terrainHeight(x, y)))
@@ -373,10 +376,21 @@ export function landscape(marks = bakeSurface()) {
           d = grid[j][i - 1]
         const height = Math.max(a, b, c, d)
         if (y === 640 && x >= tunnel.x - 8 && u <= tunnel.x + 8) continue
-        if (!fine && x >= cut.left && x < cut.right && y >= cut.top && y < cut.bottom) continue
+        // The two high-resolution surveys occupy separate bands of rows.
+        const inset = v < springs.top ? cut : springs
+        if (!patch && x >= inset.left && x < inset.right && y >= inset.top && y < inset.bottom) continue
         if (y >= -64 && y < 32 && x >= dam.x && x < mouth && !height) continue
         const m = cell((x + u) / 2, (y + v) / 2)
-        if (fine && x < sink && (Math.min(a, d) < riverLevel(x) || Math.min(b, c) < riverLevel(u))) {
+        if (patch === springs && Math.min(a, b, c, d) < springLevel) {
+          // Actual underwater terrain supplies interpolated depth, as at the dam.
+          const tint = (z: number) => Math.round(Math.max(0, Math.min(1, (z - springLevel + 2) / 3)) * 255) << 16
+          m.write(x, y, springLevel, tint(a), 2)
+          m.write(u, y, springLevel, tint(b), 2)
+          m.write(u, v, springLevel, tint(c), 2)
+          m.write(u, v, springLevel, tint(c), 2)
+          m.write(x, v, springLevel, tint(d), 2)
+          m.write(x, y, springLevel, tint(a), 2)
+        } else if (fine && x < sink && (Math.min(a, d) < riverLevel(x) || Math.min(b, c) < riverLevel(u))) {
           m.material = 2
           const near = riverLevel(x), far = riverLevel(u)
           const nw = flowPaint(x, y, near - a), ne = flowPaint(u, y, far - b)
@@ -415,17 +429,17 @@ export function landscape(marks = bakeSurface()) {
         // Stitch each fine vertex into the coarser neighbour so the
         // two meshes share an edge even at the near plane. Keep the
         // original diagonal and collision plane on both sides.
-        const along = !fine && x >= cut.left && u <= cut.right
-        const across = !fine && y >= cut.top && v <= cut.bottom
-        if (along && y === cut.bottom) stitch(m, [x,y,a,nw], [u,y,b,ne], [u,v,c,se])
-        else if (across && u === cut.left) stitch(m, [u,y,b,ne], [u,v,c,se], [x,y,a,nw])
+        const along = !patch && x >= inset.left && u <= inset.right
+        const across = !patch && y >= inset.top && v <= inset.bottom
+        if (along && y === inset.bottom) stitch(m, inset.step, [x,y,a,nw], [u,y,b,ne], [u,v,c,se])
+        else if (across && u === inset.left) stitch(m, inset.step, [u,y,b,ne], [u,v,c,se], [x,y,a,nw])
         else {
           m.write(x,y,a,nw,m.material)
           m.write(u,y,b,ne,m.material)
           m.write(u,v,c,se,m.material)
         }
-        if (along && v === cut.top) stitch(m, [u,v,c,se], [x,v,d,sw], [x,y,a,nw])
-        else if (across && x === cut.right) stitch(m, [x,v,d,sw], [x,y,a,nw], [u,v,c,se])
+        if (along && v === inset.top) stitch(m, inset.step, [u,v,c,se], [x,v,d,sw], [x,y,a,nw])
+        else if (across && x === inset.right) stitch(m, inset.step, [x,v,d,sw], [x,y,a,nw], [u,v,c,se])
         else {
           m.write(u,v,c,se,m.material)
           m.write(x,v,d,sw,m.material)
@@ -434,8 +448,8 @@ export function landscape(marks = bakeSurface()) {
       }
     }
   }
-  function stitch(m: Mesh, a: number[], b: number[], corner: number[]) {
-    const n = (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1])) / cut.step
+  function stitch(m: Mesh, step: number, a: number[], b: number[], corner: number[]) {
+    const n = (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1])) / step
     let last = a
     for (let i = 1; i <= n; i++) {
       const t = i / n
@@ -446,8 +460,9 @@ export function landscape(marks = bakeSurface()) {
       last = next
     }
   }
-  land(columns, contours, false)
-  land(reachColumns, reachContours, true)
+  land(columns, contours)
+  land(reachColumns, reachContours, cut)
+  land(springColumns, springContours, springs)
   for (let x = dam.x; x < mouth; x++) {
     const shore = (x: number, s: number, r: number, z: number): Point => [x, creek(x) + s * (bank(x) + r), z]
     const water = cell(x, creek(x))
@@ -533,6 +548,7 @@ export function landscape(marks = bakeSurface()) {
   station(cell)
   freightYard(cell)
   camp(cell)
+  lostTimber(cell)
   gridModels(cell)
   yards(cell)
   // Main Street roofs share the interior cutaway pass with the cottages.

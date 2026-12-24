@@ -22,6 +22,7 @@ export type Layout = {
   rug(x: number, y: number, w: number, d: number, color: number): void
 }
 export type Floor = {
+  use?: Envelope['use']
   household?: Household
   rugs: (Rect & { color: number })[]
   id: BuildingId
@@ -142,6 +143,7 @@ export function floorPlan(id: BuildingId, level = 0, envelope?: Envelope, househ
             : 0
   const f: Floor = {
     id,
+    use,
     household,
     rugs: [],
     veranda: envelope?.veranda,
@@ -312,8 +314,8 @@ export function floorPlan(id: BuildingId, level = 0, envelope?: Envelope, househ
     for (const x of [4.54, 5.77]) for (const y of [-1.67, -0.44, 3.24]) put('crate', x, y)
   } else if (use === 'ready' || use === 'rescue' || use === 'tower' || schoolHangar) {
     schoolRoom(layout, use, a, d)
-  } else if (envelope?.use === 'watch' || envelope?.use === 'washroom' || envelope?.use === 'hoist' || envelope?.use === 'signal') {
-    outpost(layout, envelope.use, a, d)
+  } else if (use === 'watch' || use === 'washroom' || use === 'hoist' || use === 'signal' || use === 'railway' || use === 'baths') {
+    outpost(layout, use, a, d)
   } else if (id === 'cabin') {
     cabin(layout, envelope?.use === 'pilot')
   } else if (['bakery', 'produce', 'hardware', 'post'].includes(id)) {

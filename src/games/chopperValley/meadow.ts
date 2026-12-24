@@ -35,7 +35,7 @@ export function plantPlot(marks: Uint8Array, i: number, j: number) {
       if (marks[soil+1] > 83 || marks[soil] > 216 || verge(px, py) < .58 ||
           insideField(px, py, .08) || alongPath(px, py)) continue
       const z = terrainHeight(px, py)
-      if (z > 38 || z < waterLevel(px) + .28 || z !== ground(px, py)) continue
+      if (z > 38 || z < waterLevel(px, py) + .28 || z !== ground(px, py)) continue
       if (z && (Math.abs(z - terrainHeight(px+.4, py)) > .107 ||
                 Math.abs(z - terrainHeight(px, py+.4)) > .107)) continue
       if (pads.some(p => (p.x-px)**2 + (p.y-py)**2 < 8**2)) continue

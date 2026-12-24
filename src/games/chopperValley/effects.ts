@@ -2,6 +2,7 @@ import type { LiveMesh, Mesh } from './geometry.ts'
 import { powder } from './snow.ts'
 import { clamp, type Flight, type Point } from './flight.ts'
 import { dam, creekDepth, ground } from './valley.ts'
+import { pools, springLevel } from './lostTimber.ts'
 import { flues } from './district.ts'
 import { waterLevel } from './lake.ts'
 import type { View } from './view.ts'
@@ -91,6 +92,17 @@ export function debris(m: Mesh, f: Flight) {
 // Draw last with depth testing but no depth writes. The wind moves the
 // mill exhaust, while downwash lifts dust or spray off the local surface.
 export function atmosphere(m: LiveMesh, f: Flight, v: View, wind: number) {
+  if (!f.region && Math.abs(v.centerX - pools[0].x) < v.radius + 40 && Math.abs(v.centerY - pools[0].y) < v.radius + 40) {
+    for (const { x, y, r } of pools) {
+      for (let i = 0; i < 32; i++) {
+        const t = (f.time * .078 + i * .618 + r) % 1
+        const curl = i * 3.7 + f.time * .48
+        const drift = t * (wind * 2 + 2.2 * Math.sin(curl + t * 6))
+        puff(m, v, x + r * .55 * Math.cos(i) + drift, y + r * .43 * Math.sin(i) + t * Math.cos(curl),
+          springLevel + .31 + t * t * r * 5.8, .68 + t * 5.1, 0xf0fffb, .54 * (1 - t))
+      }
+    }
+  }
   if (!f.region && Math.abs(f.x - dam.x) < v.radius + 20 && Math.abs(f.y - dam.y) < v.radius + 20) {
     for (let i = 0; i < 28; i++) {
       const k = (f.time * 0.71 + i * 0.618) % 1
@@ -182,7 +194,7 @@ export function atmosphere(m: LiveMesh, f: Flight, v: View, wind: number) {
       const x = f.x + Math.cos(a) * r - f.vx * k * 0.25,
         y = f.y + Math.sin(a) * r - f.vy * k * 0.25
       const z = (f.region?.ground ?? ground)(x, y)
-      const level = waterLevel(x, f.region)
+      const level = waterLevel(x, y, f.region)
       if (snow) {
         // A thin white sheet sweeps out just above the surface. Keep the
         // centre clear for the aircraft shadow all the way to touchdown.
@@ -225,7 +237,7 @@ export function atmosphere(m: LiveMesh, f: Flight, v: View, wind: number) {
       )
     }
   }
-  if (!f.crash || floor < waterLevel(f.x, f.region) + 0.1) return
+  if (!f.crash || floor < waterLevel(f.x, f.y, f.region) + 0.1) return
   const t = f.time - f.crash.start
   for (let i = 0; i < 15; i++) {
     const k = (t * 0.45 + i / 15) % 1

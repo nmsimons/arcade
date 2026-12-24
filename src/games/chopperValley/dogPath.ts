@@ -78,7 +78,7 @@ function fence(f: Flight, a: Track, b: Track, run: number) {
     const z = a.z + ((b.z - a.z) * u) / len
     if (
       occupied(f, x, y, z) ||
-      z < waterLevel(x) + 0.02 ||
+      z < waterLevel(x, y) + 0.02 ||
       nearbyTrees(x, y).some((t) => (x - t.x) ** 2 + (y - t.y) ** 2 < 0.58 ** 2)
     )
       return

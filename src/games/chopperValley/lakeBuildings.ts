@@ -1,3 +1,5 @@
+import { timberLots } from './lostTimber.ts'
+import { timberHouse } from './buildings/timber.ts'
 import { receiving, signalBox } from './blackwood.ts'
 import { lineFrames, lines } from './access.ts'
 import { landingPad, Mesh, riversideBuilding } from './geometry.ts'
@@ -17,7 +19,7 @@ import type { Tile } from './region.ts'
 
 const street = new Map(blocks.map((b) => [b.lot, b]))
 const village = new Map(houses.map((b)=>[b.lot,b]))
-export const lots = [...cottages, ...street.keys(), ...village.keys(), ...homes, watchHouse.lot, washHouse, ...gallery,receiving.lot,signalBox.lot]
+export const lots = [...cottages, ...street.keys(), ...village.keys(), ...homes, watchHouse.lot, washHouse, ...gallery, receiving.lot, signalBox.lot, ...timberLots]
 // Blackwood has at most two storeys per address.
 const circuits = new Map(lots.map((lot, i) => [lot, i * 2]))
 if (circuits.size * 2 > lightCapacity) throw Error('Not enough building light switches')
@@ -33,6 +35,7 @@ function facade(m: Mesh, l: Lot) {
   const building = street.get(l)
   const house = village.get(l)
   if (l === receiving.lot || l === signalBox.lot) freightBuilding(m, l)
+  else if (timberLots.includes(l)) timberHouse(m, l)
   else if (l === washHouse) trailWashroom(m)
   else if (building || house || l === watchHouse.lot || gallery.includes(l)) {
     if (l === watchHouse.lot) watchCabin(m)

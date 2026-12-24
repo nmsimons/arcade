@@ -1,4 +1,5 @@
 import { ease } from './gait.ts'
+import { springLevel } from './lostTimber.ts'
 import { dam, poolEdge } from './lake.ts'
 import { inFrame, inverseFocal } from './visibility.ts'
 import { visitScenery, type sceneryBlocks, type WetCell } from './sceneryBlocks.ts'
@@ -6,12 +7,12 @@ import type { View } from './view.ts'
 
 const reach = 72
 
-// The river and the lake sit at different levels. Only the one beneath
+// The river, lake and springs have different levels. Only the one beneath
 // the camera can reflect. Cull against the actual wet cells, including
 // the upper lake arms, instead of guessing distance to the centreline.
 export function waterPlane(cells: WetCell[], v: View, x: number, y: number, z: number) {
   if (v.overhead > .55 || v.sin >= .5 || v.zoom <= 9) return
-  const height = x < poolEdge ? dam.pool : -1
+  const height = x < poolEdge ? dam.pool : z > springLevel - 13 ? springLevel : -1
   // Fall away at the lip of the dam. Don't snap to a reflection 24 m
   // higher as the aircraft crosses from one stretch of water to the next.
   const strength = ease((.5 - v.sin) / .23) * ease((.55 - v.overhead) / .55) *

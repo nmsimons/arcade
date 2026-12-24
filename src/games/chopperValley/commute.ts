@@ -59,7 +59,7 @@ export function openWalk(a: Point, b: Point, parking?: Flight['parking'], avoidR
     if (
       (avoidRoad && onVillageRoad(x, y)) ||
       Math.abs(h - z) > 0.31 ||
-      h <= waterLevel(x) + 0.02 ||
+      h <= waterLevel(x, y) + 0.02 ||
       deckHeight(x, y, 0.32, true, parking) > Math.max(0, h + 0.29) ||
       nearbyTrees(x, y).some((t) => (x - t.x) ** 2 + (y - t.y) ** 2 < 0.62 ** 2)
     )

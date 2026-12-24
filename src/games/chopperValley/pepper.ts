@@ -89,7 +89,7 @@ function remember(f: Flight, d: Pepper, dt: number) {
     }
   }
   if (p.travel.mode !== 'ground') return
-  if (p.z < waterLevel(p.x) - 0.1) {
+  if (p.z < waterLevel(p.x, p.y) - 0.1) {
     // The pilot can wade well past the point where Pepper has footing.
     d.lost = true
     return

@@ -201,6 +201,24 @@ export function granite(rand: () => number) {
     [1006,-33,2.1],[1003,-36,2.2],[1009,-32.2,1.7]])
     slab(x,y,-11,-6.81+r*.61,r*1.19,r,slate[2])
 
+  // Rockfall at the narrows leaves a footpath between the river and the
+  // cliff. These are the same solid facets seen by tyres and boots.
+  slab(748, -5.80, 8, 18.1, 3.6, 1.92, slate[1])
+  slab(748, -2.09, 13, 19.3, 3.2, 1.98, slate[3])
+
+  // Broken outcrops on the cut banks at Lost Timber.
+  for (const [x, y, r] of [
+    [1257, 609, 2.9], [1265, 610, 1.2], [1255, 622, 1.9], [1354, 604, 3.4], [1359, 608, 1.85],
+    [1389, 609, 1.5], [1392, 625, 2.4], [1361, 627, 1.7], [1364, 625, .94],
+    [1243, 671, 2.36], [1242, 674, 1.12], [1254, 671, .94], [1251, 670.8, 1.92],
+    [1271, 683, 2.47], [1272, 679, 1.1], [1271, 692, 1.45], [1242, 692, 2.2],
+    [1244, 699, 1.56], [1242, 700, 2.32], [1245, 701, .84],
+    [1250, 713.7, 1.55], [1252, 713.6, .79], [1266, 712, 1.78], [1268, 710, 1.16],
+  ]) {
+    const z = terrainHeight(x, y)
+    slab(x, y, z - 3 * r, z + r * .72, r * 1.2, r, quartz[rocks.length % quartz.length])
+  }
+
   function draw(cell: Cell) {
     for (const b of rocks) {
       const m = cell(b.x,b.y)

@@ -4,6 +4,7 @@ import { basis, clearance, hoverLever, initialFlight, neutral, step } from '../s
 import { landscape } from '../src/games/chopperValley/geometry.ts'
 import { extent, terrainHeight } from '../src/games/chopperValley/relief.ts'
 import { dam } from '../src/games/chopperValley/lake.ts'
+import { pools, springBasin, springLevel } from '../src/games/chopperValley/lostTimber.ts'
 import { brink, channel, mouth, riverLevel, sink } from '../src/games/chopperValley/canyon.ts'
 import { framing, groundFollow } from '../src/games/chopperValley/view.ts'
 import { inverseFocal, localScale } from '../src/games/chopperValley/visibility.ts'
@@ -66,8 +67,9 @@ test('turning between the canyon walls never pumps the lens or the cabin scale',
   }
 })
 
-test('the river falls below the east cliff and both water surfaces meet the dam in the west', () => {
+test('the river falls below the east cliff, the dam meets the lake and each spring has its own water surface', () => {
   const crest = new Set()
+  const springs = new Set()
   let end = -Infinity, lake = false
   for (const { m } of landscape()) {
     const { data } = m
@@ -78,13 +80,18 @@ test('the river falls below the east cliff and both water surfaces meet the dam 
       if (x === dam.x) crest.add(z)
       if (x < dam.x) assert.equal(z, dam.pool)
       if (x === -extent) lake = true
-      if (x >= mouth) {
+      const y = data[k + 1]
+      if (springBasin(x, y)) {
+        assert.equal(z, springLevel)
+        for (const pool of pools) if (pool.x === x && pool.y === y) springs.add(pool)
+      } else if (x >= mouth) {
         assert.ok(Math.abs(z - riverLevel(x)) < 1e-5)
         end = Math.max(end,x)
       }
     }
   }
   assert.ok(lake)
+  assert.equal(springs.size, pools.length)
   assert.ok(end > brink && end <= sink)
   assert.equal(riverLevel(brink) - riverLevel(end), 22)
   for (let y = -42; y <= 0; y += 2) assert.ok(terrainHeight(end, y) > riverLevel(end))

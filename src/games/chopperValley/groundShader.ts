@@ -114,6 +114,16 @@ if(land){
     float cap=smoothstep(63.,163.,z);
     float tongue=cap*.86+.105+.286*channel-.525*grade-.12*aspect+.27*zone+.26*fold+.19*fracture;
     float snow=smoothstep(.438,.471,max(tongue,drift-.27*(1.-cap)))*smoothstep(35.,65.,z)*(1.-smoothstep(775.,866.,rim));
+    // Wind scours the steep sides of the southeast passes. Snow holds
+    // in the two saddles and in gullies below the granitic shoulders.
+    if(uv.x>465. && uv.y>176. && z>76.){
+      float divide=smoothstep(900.,1000.,uv.x)*smoothstep(176.,267.,uv.y);
+      float spur=smoothstep(465.,570.,uv.x)*smoothstep(548.,652.,uv.y);
+      float exposure=max(divide,spur)*smoothstep(76.,108.,z);
+      float face=grade-.159*fold-.134*fracture+.067*tufts-.143*channel;
+      float crown=smoothstep(174.,231.,z+17.*fold+14.*zone+7.*fracture);
+      snow*=1.-exposure*smoothstep(.205,.267,face-.49*crown);
+    }
     if(uv.x>=${mouth}. && abs(uv.y+12.)<216.){
       float ledge=smoothstep(87.,122.,z)*(1.-smoothstep(.12,.25,grade-.14*fracture-.12*tufts));
       float cornice=smoothstep(143.,144.,z+10.*zone+8.*fold+7.*fracture+4.*channel-9.*grade);

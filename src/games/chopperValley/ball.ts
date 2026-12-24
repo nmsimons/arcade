@@ -305,7 +305,7 @@ export function playBall(
       const x = p.x + 0.58 * Math.cos(p.yaw),
         y = p.y + 0.58 * Math.sin(p.yaw)
       const z = walkingHeight(x, y, p.z, f.parking)
-      if (Math.abs(z - p.z) > 0.22 || z <= waterLevel(x) || !openToDog(f, p, { x, y, z })) return false
+      if (Math.abs(z - p.z) > 0.22 || z <= waterLevel(x, y) || !openToDog(f, p, { x, y, z })) return false
       a.put = { x, y, z: z + ballRadius }
     }
     if (kind === 'pick') {

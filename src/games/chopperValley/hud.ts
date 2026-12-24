@@ -1,3 +1,4 @@
+import { wreck } from './lostTimber.ts'
 import { onFinal, type SchoolMark } from './training.ts'
 import { drawBinoculars } from './binoculars.ts'
 import { canPetPepper } from './pepper.ts'
@@ -312,6 +313,9 @@ export function instruments(
       millHint ||
       (f.autoHover && f.engine.fuelAlertUntil > f.time && 'Low fuel · Return to the chopper') ||
       player.feedback ||
+      (!f.region && player.mode === 'walking' && motion === 'ground' &&
+        Math.hypot(player.x - wreck.x, player.y - wreck.y) < 6 &&
+        'Logbook · 1938 · “Both engines iced up. Walking out along the rails.”') ||
       (f.pepper?.ride?.call && 'Letting Pepper out') ||
       (player.rappel && player.mode === 'approaching' && 'Clipping in') ||
       (atGenerator(f) && action + '  Attach tether') ||

@@ -36,8 +36,17 @@ export function outdoorPose(p: Flight['pilot']): BoardingPose {
     }
     return pose
   }
-  // Preserve contact with a rim or ladder through the release.
   const { release, transfer, time } = p.travel
+  // The first frames of a jump still carry the running lean. Brace
+  // against a tall face before the helmet or chest enters its trim,
+  // even while the feet are transferring from the last running step.
+  const plane = space.wall
+  if (plane?.top !== undefined && !release && (p.travel.mode === 'air' || p.travel.mode === 'wall')) {
+    const brace = ease((.55 - plane.gap) / .33) * ease((plane.top - 1.3) / .36) * Math.max(0, plane.x)
+    if (pose.action) pose.action.lean -= brace * Math.max(0, pose.action.lean)
+    if (brace) pose.hipX = Math.min(pose.hipX ?? 0, -.14 * brace)
+  }
+  // Preserve contact with a rim or ladder through the release.
   if (
     space.wall?.top !== undefined &&
     transfer && time < transfer.start + transfer.duration &&

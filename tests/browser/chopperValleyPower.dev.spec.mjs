@@ -1,5 +1,51 @@
 import { test, expect } from './helpers/test.mjs'
 
+test('a running jump keeps the transformer solid in the close and wide cameras', async ({ page }) => {
+  await page.route('**/transformer', route =>
+    route.fulfill({ contentType: 'text/html', body: '<canvas width="600" height="400"></canvas>' }))
+  await page.goto('/transformer')
+  const changes = await page.evaluate(async () => {
+    const { createRenderer } = await import('/src/games/chopperValley/renderer.ts')
+    const { initialFlight, neutral, step } = await import('/src/games/chopperValley/flight.ts')
+    const { stand } = await import('/src/games/chopperValley/footwork.ts')
+    const { support } = await import('/src/games/chopperValley/traversal.ts')
+    const { framing, groundFollow } = await import('/src/games/chopperValley/view.ts')
+    const { switchyards } = await import('/src/games/chopperValley/powerGrid.ts')
+    const gl = document.querySelector('canvas').getContext('webgl2', { alpha: false, antialias: true, stencil: true })
+    const renderer = createRenderer(gl)
+    const yard = switchyards[0], x = yard.x - 1.2 + .82
+    const result = []
+    function face() {
+      const pixels = new Uint8Array(100 * 100 * 4)
+      gl.readPixels(275, 145, 100, 100, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+      return pixels
+    }
+    for (const [wide, run, jump, end, tilt] of [[false, 2.4, 17, 23, -.6], [true, 2.25, 8, 27, 0]]) {
+      const f = initialFlight(), p = f.pilot, follow = groundFollow()
+      const y = yard.y - 2.1 - run
+      Object.assign(p, { mode: 'walking', x, y, z: support(x, y, f.parking), yaw: Math.PI / 2, focus: 1, parking: f.parking })
+      stand(p)
+      let v
+      for (let i = 0; i <= end; i++) {
+        step(f, { ...neutral(), walk: { x: 0, y: 1, jump: i === jump } })
+        if (i < jump - 6) continue
+        v = framing(f, 0, 1200, 800, wide, false, Math.PI - .25, tilt, 0, follow)
+        renderer.draw(f, v)
+      }
+      // Redraw this exact pose with no motion history. A false fade
+      // exposes the fence through thousands of pixels on the tank.
+      const moving = face()
+      renderer.draw({ ...f }, v)
+      const still = face()
+      if (gl.getError() || !still.some((c, i) => i % 4 !== 3 && c)) throw Error('Invalid transformer render')
+      result.push(moving.filter((c, i) => Math.abs(c - still[i]) > 12).length)
+    }
+    renderer.dispose()
+    return result
+  })
+  for (const changed of changes) expect(changed).toBeLessThan(100)
+})
+
 test('the three wires stay visible on approach and recede in the distance by day and night', async ({ page }) => {
   test.setTimeout(90_000)
   await page.route('**/power-survey', route =>

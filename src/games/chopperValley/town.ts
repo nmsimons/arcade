@@ -190,7 +190,9 @@ export function streetBuilding(cell: Cell, b: (typeof blocks)[number]) {
   if (service) {
     const apron = x + sign*service.x, door = x + sign*service.doorX
     const bay = service.width
-    rollerDoor(m,service,apron,front+sign*.22,.05,sign)
+    // Seat the shutter behind the jambs. The panel still clears the
+    // stone base, and a wall step keeps the pilot outside the glazing.
+    rollerDoor(m,service,apron,front+sign*.13,.05,sign)
     entry(door,front,sign,service.doorWidth,service.panel)
     for (const t of [-1,1]) {
       m.box(apron + t*(bay/2+.112)-.105,front-.26,0,.21,.36,service.height+.19,cream)

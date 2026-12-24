@@ -122,7 +122,7 @@ export function foreground() {
   const forecast: Ray[] = []
   const crossings = new Set<object>()
   const passing = new Map<object, number>()
-  let lead = 0, sweepDistance = 0
+  let lead = 0, sweepDistance = 0, partSweep = 0
   let lowest = Infinity
   let previous: Flight | undefined, time = 0, speed = 0, hidden = false, tracked = ''
   let cutaway: object | undefined, returning: object | undefined
@@ -143,7 +143,7 @@ export function foreground() {
     hidden = obscured
     rays.length = 0
     forecast.length = 0
-    sweepDistance = 0
+    sweepDistance = partSweep = 0
     crossings.clear()
     if (!last || dt < 0) passing.clear()
     else for (const [t, until] of passing) if (until < time) passing.delete(t)
@@ -233,8 +233,13 @@ export function foreground() {
       const rate = walking ? tilt * (tilt < 0 ? 1.4 : .68) : tilt
       const level = pitch - .38 * (pitch - Math.asin(r.dz))
       const radius = Math.max(.0001, Math.hypot(a.dx, a.dy))
+      const reach = Math.min(160, a.limit)
       sweepDistance = (Math.hypot(a.x - lastHead.x, a.y - lastHead.y, a.z - lastHead.z) +
-        Math.min(160, a.limit) * Math.hypot(a.dx - lastHead.dx, a.dy - lastHead.dy, a.dz - lastHead.dz)) * crossingDuration / dt
+        reach * Math.hypot(a.dx - lastHead.dx, a.dy - lastHead.dy, a.dz - lastHead.dz)) * crossingDuration / dt
+      // A jump can sweep the projected head through a wall or an eave.
+      // On foot, anticipate solid scenery only as the camera swings
+      // around the pilot. Trees still need the full motion of a sprint.
+      partSweep = walking ? reach * radius * Math.abs(turn) * crossingDuration / dt : sweepDistance
       const steps = Math.min(16, Math.max(6, Math.ceil(sweepDistance / .55)))
       lead = (crossingDuration + Math.min(dt, 1 / 30)) / steps
       for (let i = 1; i <= steps; i++) {
@@ -329,9 +334,17 @@ export function foreground() {
   }
   // Hold until the predicted crossing. A single twig can otherwise
   // alternate between samples and reverse the fade on successive frames.
-  function crossing(key: object, test: (r: Ray) => number) {
+  function crossing(key: object, test: (r: Ray) => number, checkPilot = false) {
     for (let i = forecast.length - 1; i >= 0; i--) {
-      if (!test(forecast[i])) continue
+      const ray = forecast[i]
+      if (!test(ray)) continue
+      // During a turn mid-jump, confirm the predicted angle also
+      // screens the actual pilot before starting a whole-object fade.
+      if (checkPilot) {
+        const [chest, head] = rays
+        if (!test({ ...ray, x: chest.x, y: chest.y, z: chest.z }) ||
+            !test({ ...ray, x: head.x, y: head.y, z: head.z })) continue
+      }
       passing.set(key, Math.max(passing.get(key) ?? 0, time + (i + 1) * lead))
       break
     }
@@ -342,9 +355,8 @@ export function foreground() {
   }
   function scan(parts: StaticPart[]) {
     if (!rays.length) return
-    // Ease a pier or wall before it crosses the subject on a fast
-    // turn. Inside a cutaway keep the precise doorway tests.
-    const forecastPart = !cutaway && sweepDistance > 2
+    // Inside a cutaway keep the precise doorway tests.
+    const forecastPart = !cutaway && partSweep > 2
     const centre = forecast[forecast.length >> 1]
     for (const part of parts) {
       if (part.z + part.radius < lowest) continue
@@ -357,7 +369,7 @@ export function foreground() {
       const test = (r: Ray) => crosses(r, part.x, part.y, part.z, part.radius)
         ? hit(r, part.xyz, 3, 0, part.end - part.first) : 0
       check(part.key, test)
-      if (trace) crossing(part.key, test)
+      if (trace) crossing(part.key, test, tracked === 'walking')
     }
   }
   function moving(part: Part, vertices: Float32Array) {

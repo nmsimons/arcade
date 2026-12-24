@@ -16,11 +16,79 @@ import { createInput, isNeutral } from '../src/games/chopperValley/input.ts'
 import { chassis, oneMph } from '../src/games/chopperValley/driving.ts'
 import { initialFlight, dt, neutral, step } from '../src/games/chopperValley/flight.ts'
 import { bridge, creek, pads, terrainHeight } from '../src/games/chopperValley/valley.ts'
-import { riverside } from '../src/games/chopperValley/district.ts'
-import { airfield, hangars, bravo } from '../src/games/chopperValley/airfield.ts'
+import { mainStreet, riverside } from '../src/games/chopperValley/district.ts'
+import { airfield, hangars, bravo, readyRoom } from '../src/games/chopperValley/airfield.ts'
+import { airport } from '../src/games/chopperValley/airport.ts'
+import { lakeBuildings } from '../src/games/chopperValley/lakeBuildings.ts'
+import { stand } from '../src/games/chopperValley/footwork.ts'
+import { support } from '../src/games/chopperValley/traversal.ts'
+import { helicopter, LiveMesh, Mesh } from '../src/games/chopperValley/geometry.ts'
+import { foreground, staticParts } from '../src/games/chopperValley/foreground.ts'
 import {
   clipsTerrain, eyeRange, groundCover, inverseFocal, localScale, objectFades, occlusionFade, ridgeSection, ridgeView,
 } from '../src/games/chopperValley/visibility.ts'
+
+test('a fast walking orbit anticipates a post but cannot see through the wall behind the pilot', () => {
+  const f = initialFlight(), blockers = foreground(), m = new Mesh()
+  Object.assign(f.pilot, { x: 0, y: 0, z: 0, mode: 'walking', focus: 1 })
+  m.box(-.6, 4, 0, 1.2, .4, 7, 0)
+  m.box(-3, -4, 0, 6, 3.5, 6, 0)
+  const parts = staticParts(m)
+  for (let i = 0; i < 2; i++) {
+    f.time = 1 + i / 60
+    const y = f.pilot.y = -.16 * i
+    const v = framing(f, 0, 1280, 800, true, false, .45 - 2.62 * i / 60)
+    const pilot = { torsoEnd: 3, chest: [0, y, 1.14], head: [0, y, 1.62] }
+    blockers.begin(f, v, pilot, 'walking', false)
+    blockers.scan(parts)
+    blockers.finish()
+  }
+  assert.ok(blockers.crossings.has(parts[0].key))
+  assert.ok(!blockers.covered.has(parts[1].key))
+})
+
+test('jumping into a wall keeps it opaque while a canopy over the pilot can still fade', () => {
+  for (const [lot, wait, yaw, region] of [
+    [riverside.store.lot, 8, Math.PI / 2],
+    [riverside.bunkhouse.lot, 16, Math.PI / 2],
+    [mainStreet.bakery.lot, 16, -Math.PI / 2],
+    [mainStreet.depot.lot, 10, Math.PI / 2],
+    [mainStreet.station.lot, 10, Math.PI / 2],
+    [hangars[0], 8, Math.PI / 2, airport],
+    [readyRoom, 8, Math.PI, airport],
+  ]) {
+    const source = region ?? lakeBuildings
+    const tile = source.tile(Math.floor(lot.x / source.tileSize), Math.floor(lot.y / source.tileSize))
+    const parts = staticParts(tile).filter(t => t.key === lot || t.facade === lot)
+    assert.ok(parts.length)
+    const f = initialFlight(region), p = f.pilot
+    const shutter = lot === mainStreet.depot.lot || lot === mainStreet.station.lot
+    const dx = Math.cos(yaw), dy = Math.sin(yaw)
+    const run = lot.envelope.depth / 2 + (shutter ? 1.1 : 2.25)
+    const x = lot.x - dx * run + dy * 1.34, y = lot.y - dy * run - dx * .59
+    const z = region ? region.ground(x, y) : support(x, y, f.parking)
+    Object.assign(p, { mode: 'walking', x, y, z, yaw, focus: 1, parking: f.parking })
+    stand(p)
+    const blockers = foreground(), stream = new LiveMesh(), follow = groundFollow()
+    let covered = false, braced = false
+    for (let i = 0; i < wait + 27; i++) {
+      step(f, { ...neutral(), walk: { x: dx, y: dy, jump: shutter ? i >= wait : i === wait } })
+      const v = framing(f, 0, 1200, 800, true, false, Math.atan2(-dx, -dy) - .35, 0, 0, follow)
+      helicopter(f, 0, v, stream, .5)
+      if (blockers.begin(f, v, stream, 'walking', false)) blockers.scan(parts)
+      blockers.finish()
+      assert.ok(!blockers.covered.has(lot), lot.id + ' wall')
+      if (blockers.covered.size) covered = true
+      assert.ok((lot.x - p.x) * dx + (lot.y - p.y) * dy >= lot.envelope.depth / 2, lot.id)
+      if (shutter && p.travel.mode === 'wall') {
+        braced = true
+        assert.ok(stream.head[1] < lot.y - lot.envelope.depth / 2 - .25, lot.id + ' helmet')
+      }
+    }
+    if (shutter) assert.ok(braced, lot.id)
+    assert.equal(covered, lot === readyRoom, lot.id)
+  }
+})
 
 test('a second tree has its own delay and an unrelated tree never fades', () => {
   const fades = objectFades()

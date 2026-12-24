@@ -1,3 +1,4 @@
+import { mailTrain, steamPools, trestle } from './lostTimber.ts'
 import { watch } from './lookout.ts'
 import { cottages, dam } from './lake.ts'
 import { pitch } from './northWoods.ts'
@@ -17,6 +18,9 @@ export const subjects = {
   cottages: { site: 'Lake shore', name: 'Blue roof', x: ito.x, y: ito.y, z: ito.z + 4, height: 54 },
   cove: { site: 'South cove', name: 'Cabin by the lake', x: north.x, y: north.y, z: north.z + 4, height: 55 },
   orchard: { site: 'Riverside', name: 'Vega Orchard', x: riverside.orchard.x, y: riverside.orchard.y, z: 5, height: 64 },
+  train: { ...mailTrain, site: mailTrain.name, name: 'The old engine', height: 26 },
+  trestle: { ...trestle, site: trestle.name, name: 'Timber trestle', height: 52 },
+  springs: { ...steamPools, site: steamPools.name, name: 'Hot springs', height: 35 },
 }
 export type Subject = keyof typeof subjects
 export const briefs: { title: string; caption: string; shots: Subject[] }[] = [
@@ -26,7 +30,12 @@ export const briefs: { title: string; caption: string; shots: Subject[] }[] = [
   { title: 'Two shores', caption: 'I’d like a pair for the guest book. How about the cabin on one side and the blue roof on the other?', shots: ['cove', 'cottages', 'dam'] },
   { title: 'Made in Riverside', caption: 'Vega’s orchard and Cole’s mill, please.', shots: ['orchard', 'timber', 'lookout'] },
   { title: 'Fire country', caption: 'The fire crew want a picture of the tents and one of the lookout.', shots: ['tents', 'lookout', 'orchard'] },
+  { title: 'Forgotten Blackwood', caption: 'I’d like the old engine at Lost Timber, then the trestle to its west. Accept near the snow pass to save time for the springs.', shots: ['train', 'trestle', 'springs'] },
 ]
+export const timberBrief = briefs.findIndex(b => b.shots[0] === 'train')
+export function practiceSubjects(date: number) {
+  return (Object.keys(subjects) as Subject[]).filter(id => date >= 29 || !briefs[timberBrief].shots.includes(id))
+}
 export type Exposure = {
   id: Subject
   at: number

@@ -1,7 +1,7 @@
 import { local, worldPoint } from './buildings/axes.ts'
 import { zebra, usingZebra } from './townPaving.ts'
 import type { Flight } from './flight.ts'
-import { footwork, stand, balance, stride } from './footwork.ts'
+import { footwork, stand, balance, stride, jogSpeed, runSpeed } from './footwork.ts'
 import { injuryLabel, paceLimit } from './injury.ts'
 import { examinePatient, examining } from './admission.ts'
 import { moorings } from './lake.ts'
@@ -402,8 +402,13 @@ function follow(f: Flight, a: Flight['staff'][number], trip: Journey, dt: number
   const u = after.x-goalPoint.x, v = after.y-goalPoint.y
   const length = Math.hypot(u,v)
   const bend = Math.max(0, 1-(dx*u+dy*v)/(length||1))
+  // Keep up on a shared trail, with enough speed in reserve to catch
+  // up after a hairpin. Keep the ordinary slowdown for the final steps.
+  const outdoors = dest.pace === 'pilot' ?
+    Math.min(runSpeed, Math.max(f.pilot.speed + .65, Math.hypot(f.pilot.x - a.x, f.pilot.y - a.y) > 8 ? jogSpeed : 2.8)) :
+    dest.pace ?? 1.5
   const freePace = aside ? 2.45 : trip.period === 'mill' ? (trip.inside ? 1.85 : 2.78) :
-    Math.min(paceLimit(a.injury), trip.stairs !== undefined ? 1.06 : trip.inside ? 1.3 : dest.wait ? 1.5 : dest.pace ?? 1.5)
+    Math.min(paceLimit(a.injury), trip.stairs !== undefined ? 1.06 : trip.inside ? 1.3 : dest.wait ? 1.5 : outdoors)
   // Ease off with the body's lean, not at each sample of the curve.
   const slowdown = via ? 0 : Math.min(.18, .6 * Math.abs(a.corner))
   const pace = resting ? 0 : walkingPace(f,a,dx,dy,freePace * (1 - slowdown))

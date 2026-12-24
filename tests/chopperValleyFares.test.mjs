@@ -13,7 +13,7 @@ import { passengerAction } from '../src/games/chopperValley/passenger.ts'
 import { story } from '../src/games/chopperValley/story/book.ts'
 import { reconfigure } from '../src/games/chopperValley/story/library.ts'
 import { callPremium, price } from '../src/games/chopperValley/story/rates.ts'
-import { handoffs, offRoad, places, serviceFor } from '../src/games/chopperValley/story/schema.ts'
+import { handoffs, offRoad, landings, serviceFor } from '../src/games/chopperValley/story/schema.ts'
 import { validateStory } from '../src/games/chopperValley/story/validate.ts'
 import { ground } from '../src/games/chopperValley/valley.ts'
 import { firstMorning, startDay, stepDay } from '../src/games/chopperValley/workingDay.ts'
@@ -25,7 +25,7 @@ const rate = (m, call = false) => price(m, sites, call).fare
 const actor = (f, id) => f.staff.find(a => a.profile.id === id)
 
 test('every road pair stays local unless the passenger requires a flight, in both directions', () => {
-  for (const from of places) for (const to of places) {
+  for (const from of landings) for (const to of landings) {
     if (from === to) continue
     const ride = { ...standard, from, to }
     const air = { ...ride, helicopter: true }

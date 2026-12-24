@@ -18,7 +18,7 @@ export const vehicles = { truck: 'SUV', helicopter: 'Helicopter' }
 export const pad = (n: number) => String(n).padStart(2, '0')
 export const dayIDs = (b: Story, job: string) =>
   b.days.flatMap((day, i) => (dayMissions(day).includes(job) ? [i + 1] : []))
-export const route = (m: Mission) => [m.from, ...(m.sights ?? []), m.to].join(' → ')
+export const route = (m: Mission) => [m.from, ...(m.stopover ? [m.stopover] : []), ...(m.sights ?? []), m.to].join(' → ')
 export type Entry = Selection & { title: string; sub: string; search: string }
 export function library(book: Story): Record<Section, Entry[]> {
   const entry = (section: Section, id: string, title: string, sub: string, more: unknown): Entry => ({

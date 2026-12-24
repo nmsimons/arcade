@@ -9,7 +9,9 @@ import { stand } from './footwork.ts'
 import { cottageRooms } from './lakeBuildings.ts'
 import { searching, sections, station } from './lineSurvey.ts'
 import { deck, footbridge } from './footbridge.ts'
-import { subjects } from './aerial.ts'
+import { cameraDrop, cameraTilt, subjects } from './aerial.ts'
+import { stationMeadow } from './lostTimber.ts'
+import { mechanic, stepService } from './maintenance.ts'
 import { updateStaff } from './staff.ts'
 import { updateWildlife } from './wildlife.ts'
 import { ground } from './valley.ts'
@@ -79,6 +81,8 @@ const rehearsals = {
   'two-banks': [23, 'two-rolls'], 'one-last-photo': [46, 'ledge'],
   'warm-rolls': [23, 'two-rolls'], kestrels: [31, 'kestrels'], sisters: [49, 'park-sisters'],
   bridge: [53, ''], 'broken-bridge': [47, ''], 'last-watch': [60, 'last-watch'], 'breakfast-bag': [59, ''],
+  'mail-train': [29, 'old-route', 7], postcards: [40, '', 7], 'pressed-fern': [47, 'fern-book', 7],
+  'plant-press': [48, 'plant-press', 7], 'mill-whistle': [57, 'old-mill', 7],
 } as const
 
 export function approach(name: string) {
@@ -92,6 +96,7 @@ export function approach(name: string) {
   if (name === 'empty-hook') season.keepsakes = { power: true }
   if (name === 'two-banks' || name === 'warm-rolls') season.keepsakes = { breakfasts: 2 }
   if (name === 'one-last-photo') season.keepsakes = { timber: true }
+  if (name === 'plant-press') season.keepsakes = { fernView: true }
   if (name === 'last-watch') season.owing = workShare
   season.plan = summerPlan(season, date)
   const f = startDay(morning)
@@ -103,6 +108,12 @@ export function approach(name: string) {
     f.time += 5
   }
   if (name === 'breakfast-bag') return f
+  if (name === 'postcards') {
+    // Start over the engine with the order clock untouched.
+    const { x, y, z, height } = subjects.train
+    fly(f, x, y + height / Math.tan(cameraTilt), z + height + cameraDrop, -Math.PI / 2, true)
+    return f
+  }
   if (name === 'bridge' || name === 'broken-bridge') {
     const y = footbridge.y - 9
     Object.assign(f.pilot, { x: footbridge.x, y, z: deck(y), yaw: Math.PI / 2 })
@@ -112,7 +123,25 @@ export function approach(name: string) {
   }
   if (id && !selectJob(f, f.day.jobs.findIndex(j => j.id === id))) throw Error('Missing rehearsal for ' + name)
   const job = f.day.jobs[f.day.selected]
-  if (name === 'warm-rolls' || name === 'kestrels' || name === 'sisters') {
+  if (name === 'mail-train') {
+    board(f, job)
+    fly(f, 550, 313, 100, .43, true)
+  } else if (name === 'pressed-fern' || name === 'plant-press') {
+    if (name === 'pressed-fern') board(f, job)
+    else {
+      // Bo has finished the repair. Both clearings are still in reach.
+      const { x, y, z } = mechanic(f)!
+      Object.assign(f.kit, { x, y, z, delivered: true, shelf: undefined })
+      Object.assign(f.day.shift!.service!, { stage: 'fitting', since: f.time })
+      f.time += 5
+      stepService(f, false)
+    }
+    // Look down the switchbacks, just outside the sightseeing circle.
+    fly(f, subjects.springs.x + 22, subjects.springs.y - 38, 85, 2.1, true)
+  } else if (name === 'mill-whistle') {
+    board(f, job)
+    fly(f, stationMeadow.x, stationMeadow.y, stationMeadow.z + 28, .36, true)
+  } else if (name === 'warm-rolls' || name === 'kestrels' || name === 'sisters') {
     onFoot(f, job, name)
   } else if (name === 'one-last-photo') {
     fly(f, 922, 14, 72, -.35, true)

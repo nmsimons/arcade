@@ -1,4 +1,5 @@
 import { consignments, kinds, party, remoteLandings, serviceFor, winds, type Mission, type Story, type StoryDay } from './schema.ts'
+import { crossesPass, flightPath } from '../timberRoute.ts'
 
 // All rates are in whole dollars. Round each component once, then convert
 // to cents for the same ledger used by dispatch and the evening report.
@@ -26,8 +27,9 @@ export function routeMetres(path: Pick<Stop, 'x' | 'y'>[]) {
 }
 
 export function price(m: Mission, sites: Stop[], radio = false) {
-  const path = [m.from, ...(m.sights ?? []), m.to].map((name) => sites.find((p) => p.name === name)!)
-  const metres = routeMetres(path)
+  const stops = [m.from, ...(m.stopover ? [m.stopover] : []), ...(m.sights ?? []), m.to]
+    .map(name => sites.find(p => p.name === name)!)
+  const metres = routeMetres(flightPath(stops))
   const lines: { label: string; cents: number }[] = []
   function add(label: string, dollars: number) {
     if (dollars) lines.push({ label, cents: dollars * 100 })
@@ -52,10 +54,13 @@ export function price(m: Mission, sites: Stop[], radio = false) {
   if (m.injury) add('Assistance · ' + m.injury.kind + ' injury', assistance[m.injury.kind])
   // A return to the same clearing earns one landing premium. A view
   // from the air is already included in a tour's slow passes.
-  for (const stop of new Set([m.from, m.to])) {
+  for (const stop of new Set([m.from, m.to, ...(m.stopover ? [m.stopover] : [])])) {
     if (Object.hasOwn(remoteLandings, stop))
       add('Remote landing · ' + stop, remoteLandings[stop as keyof typeof remoteLandings])
   }
+  // A one-way booking leaves an empty flight across the mountains.
+  // A round trip already includes both crossings in the distance.
+  if (crossesPass(stops[0], stops.at(-1)!)) add('Empty flight · Snow pass', 60)
   const wind = winds[m.weather ?? 'calm']
   if (wind && !road) add('West wind · ' + wind + ' m/s', wind * 5)
   const regular = lines.reduce((sum, l) => sum + l.cents, 0)

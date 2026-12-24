@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { flightPath } from '../timberRoute'
 import { jobSites } from '../jobs'
 import { observeChart } from '../routeChart'
 import { routeMetres } from './rates'
@@ -8,19 +9,20 @@ import { route } from './library'
 const sites = Object.fromEntries(jobSites().map((p) => [p.name, p]))
 
 // Use the real survey so a new trip can be judged against the roads,
-// the lake and the cliffs. The line is the straight-line distance.
+// the lake and the cliffs. The line follows the flight bearings.
 export function RouteMap({ mission }: { mission: Mission }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const course = route(mission)
   const stops = course.split(' → ').map((name) => sites[name])
-  const distance = routeMetres(stops)
+  const distance = routeMetres(flightPath(stops))
   useEffect(() => {
     const path = course.split(' → ').map((name) => sites[name])
-    return observeChart(ref.current!, path, 'editor', (c, { x, y, zoom }) => {
+    const line = flightPath(path)
+    return observeChart(ref.current!, line, 'editor', (c, { x, y, zoom }) => {
       c.translate(x, y)
       c.scale(zoom, zoom)
       c.beginPath()
-      for (const p of path) c.lineTo(p.x, p.y)
+      for (const p of line) c.lineTo(p.x, p.y)
       c.setLineDash([6 / zoom, 4 / zoom])
       c.lineWidth = 2.5 / zoom
       c.strokeStyle = '#fff7df'

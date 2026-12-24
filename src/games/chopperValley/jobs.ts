@@ -32,6 +32,9 @@ import { highLine, lineBend, lineSite, markerIndex, outstanding, searching, stat
 import { lineHint, surveyHint, workLine } from './lineWork.ts'
 import { takeBirthdayPhoto, viewFloor, windowHint } from './passengerView.ts'
 import { fieldFor, fieldHint } from './fieldSurvey.ts'
+import { byStation, readLedger, springPickup, stationStop, visitingOffice } from './timberTrips.ts'
+import { bathhouseDoor, mailTrain, springMeadow, stationMeadow, steamPools, trestle } from './lostTimber.ts'
+import { flightPath, passBearing, passHint, timberBends } from './timberRoute.ts'
 
 type Building = (typeof riverside)[keyof typeof riverside]
 type Person = Flight['staff'][number]
@@ -96,7 +99,8 @@ function bookingInfo(m: Mission, radio = false, agreed?: number): BookingInfo {
   return {
     ...info, kind: 'passenger', side: m.side!, plan: m.plan!, arrival: m.arrival!,
     waitingPose: m.waitingPose, arrivalPose: m.arrivalPose, ...(m.eitherBank && { eitherBank: true }),
-    ...(call && { call, clue: m.clue }), ...(m.injury && { injury: m.injury }), ...(m.sights && { sights: m.sights }),
+    ...(call && { call, clue: m.clue }), ...(m.injury && { injury: m.injury }),
+    ...(m.sights && { sights: m.stopover ? [m.stopover, ...m.sights] : m.sights }),
   }
 }
 
@@ -168,7 +172,7 @@ export function jobRoute(job: Booking) {
 // A navigation fix only. Leave the top of the big climb bare granite.
 const summitFix = { name: 'Granite crown', x: descent[0][0] + 2, y: descent[0][1] - 1, z: crown - 0.143 }
 let fixes: typeof pads
-export const jobSites = () => (fixes ??= [...pads, summitFix, northBank])
+export const jobSites = () => (fixes ??= [...pads, summitFix, northBank, stationMeadow, springMeadow, mailTrain, trestle, steamPools])
 export const jobs: Record<JobId, BookingInfo> =
   Object.fromEntries(Object.entries(story.missions).map(([id, mission]) => [id, bookingInfo(mission)]))
 const site = (name: string) => jobSites().find((p) => p.name === name)!
@@ -190,7 +194,7 @@ export function routeWind(f: WorkingFlight, ambient: number) {
     if (speed <= wind) continue
     let path = corridors.get(job)
     if (!path) {
-      path = routeSites(job)
+      path = flightPath(routeSites(job))
       corridors.set(job, path)
     }
     for (let i = 1; i < path.length; i++) {
@@ -237,6 +241,7 @@ function meetingPoint(f: WorkingFlight, task: Extract<BookingInfo,{kind:'passeng
   const landing=site(task.from)
   const spot=task.call && task.call!=='medevac'
     ? rescueStart(task.call,f.day.morning.number)
+    : task.from === springMeadow.name && task.client === 'ines' ? bathhouseDoor
     : {...landing,x:landing.x+7.5*task.side,y:landing.y + [0, -1.6, 1.6][companion],yaw:task.side>0?Math.PI:0}
   const motion=task.call ? task.injury?.kind==='head'?'rest':'signal' : task.waitingPose==='watch'?'watch':'read'
   return pause({...trail(spot.x,spot.y,spot.z),destination:task.from},
@@ -352,11 +357,15 @@ export function booked(f: Flight, id: string) {
   )
 }
 
-const seconds = 1.6, sightRadius = 85
+const seconds = 1.6
+// A pass along the railway should follow the track. Its two views are
+// only 56 m apart, closer than one ordinary sightseeing circle.
+const sightRadius = (name: string) =>
+  name === mailTrain.name || name === trestle.name ? 26 : name === steamPools.name ? 33 : 85
 function observe(f: WorkingFlight, job: Booking, name: string) {
   const stop = site(name)
   const range = distance(f, stop)
-  if (range > sightRadius) return 'approach'
+  if (range > sightRadius(name)) return 'approach'
   const height = f.z - stop.z
   if (height > 100) return 'lower'
   if (height < viewFloor(job, name)) return 'higher'
@@ -385,7 +394,7 @@ export function atPassengerStop(f: Flight, person: Person, position: Spot = pers
     const task = order(job)
     return !job.paid && job.aboard && !outstanding(job) && task.kind === 'passenger' &&
       task.party.includes(person.profile.id) &&
-      !task.sights?.[job.visits] && atDropoff(position, task)
+      (stationStop(job) ? byStation(position) : !task.sights?.[job.visits] && atDropoff(position, task))
   })
 }
 
@@ -439,6 +448,14 @@ export function checkJobs(f: WorkingFlight) {
         workLine(f, job, !!flying, dt)
         continue
       }
+      if (stationStop(job)) {
+        if (job.aboard && !rider && readLedger(f, guest)) {
+          job.visits++
+          missionUpdate(day, day.jobs.indexOf(job), f.time,
+            'Vera · Here it is! June the third. I’ll meet you outside for the flight over the mill.')
+        }
+        continue
+      }
       const next = task.sights?.[job.visits]
       const fernTrip = job.id === 'fern-book' && day.shift
       const lookingOut = fernTrip && (rider?.outlook ?? 0) >= .68
@@ -448,7 +465,7 @@ export function checkJobs(f: WorkingFlight) {
         if (job.dwell >= seconds) {
           const photo = job.terms?.pass === 'birthday' && next === 'Dam works'
           if (photo && day.shift) day.shift.birthday = takeBirthdayPhoto(f)
-          if (lookingOut) fernTrip.tents = true
+          if (lookingOut) fernTrip.fernView = true
           job.visits++
           job.dwell = 0
           const another = task.sights?.[job.visits]
@@ -459,8 +476,10 @@ export function checkJobs(f: WorkingFlight) {
             photo ? 'Sylvie · Got it! Dad’s going to love this. Back to Town green.' :
               job.id === 'stone-lines' && another ? 'Ada · There’s the start of it. Show me the wall at Box Canyon.' :
               task.eitherBank ? 'June · Land here in Box Canyon or take us over to North bank. I can walk the basket across.' :
-              fernTrip ? (lookingOut ? 'Ines · Oh, there’s the bend! I can see the whole path to Fox ridge.' :
-                'Ines · You saw the tents? All I can see is the back of your seat.') :
+              job.id === 'old-route' && next === mailTrain.name ? 'Abe · That’s our engine, Ivy! Follow the rails west over the trestle.' :
+              job.id === 'old-route' && next === trestle.name ? 'Abe · We used to hold our breath all the way across. Back to Town green, please.' :
+              fernTrip && next === steamPools.name ? (lookingOut ? 'Ines · There’s the pool from my book! Set me down by the station.' :
+                'Ines · Was that the steam? All I could see was the back of your seat.') :
               another ? next + ' in sight · Next stop, ' + another : 'Tour complete · Land at ' + task.to,
           )
         }
@@ -468,11 +487,11 @@ export function checkJobs(f: WorkingFlight) {
       }
       // The normal pass can finish while Ines is still bracing. Lingering
       // or coming around for a second look gives her time to relax.
-      if (lookingOut && !fernTrip.tents && flying && job.visits) {
-        const look = observe(f, job, 'Spruce hollow')
+      if (lookingOut && !fernTrip.fernView && flying && job.visits && task.sights?.[0]) {
+        const look = observe(f, job, task.sights[0])
         if (look === 'start' || look === 'watch') {
-          fernTrip.tents = true
-          missionUpdate(day, day.jobs.indexOf(job), f.time, 'Ines · There! Orange tents. And the path, just like the drawing.')
+          fernTrip.fernView = true
+          missionUpdate(day, day.jobs.indexOf(job), f.time, 'Ines · There! I can see the whole path, just like the drawing.')
         }
       }
       // The fee is earned only after a trip and both boots have left the vehicle. A flyover or a pilot arriving alone fails.
@@ -524,7 +543,11 @@ export function destination(f: WorkingFlight, job: Booking) {
     if (f.kit.place === 'ground' && f.kit.shelf) return task.from
     return task.to
   }
-  if (!task.party.some(id => riderFor(f, id))) return job.aboard ? landingFor(f, task) : task.from
+  if (!task.party.some(id => riderFor(f, id))) {
+    if (job.terms?.stopover && job.aboard && task.sights?.[job.visits]) return job.terms.stopover
+    if (springPickup(job) && f.day.invitation?.id === job.id && byStation(f)) return stationMeadow.name
+    return job.aboard ? landingFor(f, task) : task.from
+  }
   return task.sights?.[job.visits] ?? landingFor(f, task)
 }
 
@@ -542,15 +565,19 @@ const damCrossing = { x: dam.x, y: dam.y, z: dam.crest, name: 'Over the dam' }
 export function rescueCrossing(job: Booking) {
   return job.rescue && order(job).from === 'South cove' ? damCrossing : undefined
 }
-export function crossLake(f: WorkingFlight, goal: { x: number }) {
-  if (f.pilot.mode === 'seated' && ((goal.x < dam.x - 30 && f.x > dam.x + 30) ||
-      (goal.x > dam.x + 30 && f.x < dam.x - 30))) return damCrossing
+export function routeBend(f: WorkingFlight, goal: { x: number; y: number }) {
+  if (f.pilot.mode !== 'seated') return
+  const bend = timberBends(f, goal)[0]
+  if (bend) return bend
+  if ((goal.x < dam.x - 30 && f.x > dam.x + 30) ||
+      (goal.x > dam.x + 30 && f.x < dam.x - 30)) return damCrossing
 }
 export function jobVia(f: WorkingFlight, job = f.day.jobs[f.day.selected]) {
   if (f.day.shift && f.pilot.mode === 'seated') {
     const active = job && !job.offer && pending(job)
     const goal = active ? lineSite(f, job) ?? site(destination(f, job)) : shiftMark(f) ?? jobSites()[jobSite(f)]
-    if (goal && crossLake(f, goal)) return damCrossing
+    const via = goal && routeBend(f, goal)
+    if (via) return via
     if (active && job.terms?.line && !searching(job) && f.z < 85) return lineBend(f, goal)
   }
   if (!job || job.offer) return
@@ -645,12 +672,20 @@ export function jobHint(f: WorkingFlight, job: Booking, pad = false): string {
   const first = rider && rider.mode !== 'riding' ? rider.person.profile.name.split(' ')[0] : passengerNames(job, true)
   const guest = taskFor(f, task.client)
   const via = jobVia(f, job)
+  if (via && passBearing(via)) return passHint(via, f.z)
   if (via === westBend) return f.z < 32 ? 'Climb above the wires · Follow the line to West bend' :
     'Round West bend for ' + (lineSite(f, job)?.name ?? task.to)
   if (via) return job.rescue?.stage === 'search'
     ? 'Fly over the dam to South cove · ' + first + (task.injury ? ' · ' + injuryLabel(task.injury) : '')
     : 'Fly ' + first + ' over the dam to ' + task.to
   if (!rider) {
+    if (guest && stationStop(job) && visitingOffice(guest))
+      return guest.trip?.inside ? 'Vera is checking the ledger in the ticket office' : 'Follow Vera to the ticket office'
+    if (guest && springPickup(job) && byStation(f)) {
+      if (f.day.invitation?.id === job.id) return 'Meet Ines back at the helicopter by the station'
+      if (distance(p, guest) < 16) return 'Invite Ines to walk back up to the station'
+      return park ? 'Select ground idle before stepping out' : 'Follow the rails west and take the switchbacks down to the bathhouse'
+    }
     if (f.day.invitation?.id === job.id && guest) {
       if (task.party.length + f.riders.length > passengerCapacity) return 'Make room for ' + first
       if (guest.trip?.inside) return 'Leave the way out clear for ' + first
@@ -660,6 +695,9 @@ export function jobHint(f: WorkingFlight, job: Booking, pad = false): string {
       return 'Leave a clear path to the ' + (vehicle === 'truck' ? 'passenger' : 'rear') + ' door for ' + first
     }
     if (park && distance(f, site(task.from)) < 24) return 'Select ground idle before stepping out'
+    if (guest && visitingOffice(guest)) return 'Invite Vera back aboard for the flight over Mill yard'
+    if (springPickup(job)) return guest && distance(p, guest) < 22 && p.mode === 'walking'
+      ? 'Invite Ines aboard outside the bathhouse' : 'Meet Ines at the bathhouse · Land by the springs or walk down from the station'
     if (job.rescue && guest) {
       const help = rescueTask(f, job.rescue, guest, task.clue, task)
       if (help) return help
@@ -699,6 +737,11 @@ export function jobHint(f: WorkingFlight, job: Booking, pad = false): string {
     if (site) return lineHint(f, site, job.dwell)
   }
   const sight = task.sights?.[job.visits]
+  if (sight && stationStop(job)) {
+    if (!job.aboard || !byStation(f)) return 'Land in the clearing north of Lost Timber station'
+    if (park) return 'Select ground idle before letting Vera off'
+    return p.mode === 'seated' ? 'Step out to let Vera visit the ticket office' : 'Open the ' + door + ' for Vera'
+  }
   if (sight) {
     if (f.grounded) return 'Take ' + first + ' up for a view of ' + sight
     const field = fieldFor(job)
@@ -786,14 +829,17 @@ export function waypoint(f: WorkingFlight, booking?: Booking): Waypoint | undefi
     if (rider.truck && task.call && task.injury && distance(truck, entrance) < 50)
       return { ...entrance, door: riverside.surgery.lot, label: 'Hospital' }
     if (rider.truck && !task.flight) return { ...site(task.to), label: task.to }
-    if (!rider.truck && (rider.mode !== 'riding' || inRange(f, site(task.to), 17)))
+    if (!rider.truck && (rider.mode !== 'riding' ||
+        (stationStop(job) ? byStation(f) : !task.sights?.[job.visits] && inRange(f, site(task.to), 17))))
       return { ...handleMark(f, rider.side), z: f.z, vehicle: true, label: 'Door' }
   } else {
     const guest = taskFor(f, task.client)
     if (guest && job.rescue && job.rescue.stage !== 'pickup') return rescueGoal(f, job.rescue, guest)
+    if (guest && springPickup(job) && byStation(f) && day.invitation?.id === job.id)
+      return { x: f.x, y: f.y, z: f.z, vehicle: true, label: 'Heli' }
     if (guest && day.invitation?.id === job.id)
       return { x: guest.x, y: guest.y, z: guest.z, label: client(job).name.split(' ')[0] }
-    if (guest && (job.aboard || distance(guest, pilot) < 47 || pilot.mode === 'driving')) {
+    if (guest && (job.aboard || (springPickup(job) && byStation(f)) || distance(guest, pilot) < 47 || pilot.mode === 'driving')) {
       return { x: guest.x, y: guest.y, z: guest.z, subject: guest, label: client(job).name.split(' ')[0] }
     }
   }
@@ -823,7 +869,8 @@ function nextVehicles(f: WorkingFlight, job: Booking, point: Waypoint): Goal['ve
   const rider = nextDoor(f, task)
   if (rider) {
     if (rider.getOut || rider.mode !== 'riding') return
-    if (job.aboard && !task.sights?.[job.visits] && atDropoff(rider.truck ? truck : f, task)) return
+    if (job.aboard && (stationStop(job) ? byStation(f) :
+        !task.sights?.[job.visits] && atDropoff(rider.truck ? truck : f, task))) return
     return rider.truck ? 'truck' : 'helicopter'
   }
   if (job.rescue) {
@@ -854,6 +901,7 @@ export function jobGoal(f: WorkingFlight, stop: Spot, via?: Spot): Goal | undefi
     }
     if (f.rooms?.showing && !f.rooms.contains(mark.x, mark.y, mark.z)) return exitGoal(f, mark)
   }
+  if (via && passBearing(via)) return { site: via, radius: 16, floor: 0, flyover: true }
   if (mark) return via ? { site: via, radius: 18, floor: 12, flyover: true } :
     { site: mark, radius: mark.radius ?? 0, subject: mark.subject, door: mark.door, flyover: mark.flyover }
   const job = day.jobs[day.selected]
@@ -870,8 +918,8 @@ export function jobGoal(f: WorkingFlight, stop: Spot, via?: Spot): Goal | undefi
           ? { site: cargo.to, radius: 0, drop: { parcel: 'generator', yaw: 0 } }
           : { site: cargo, radius: 0, subject: cargo }
       }
-      if (task.kind === 'passenger' && riderFor(f, task.client) && task.sights?.[job.visits])
-        return { site: stop, radius: sightRadius, floor: viewFloor(job, task.sights[job.visits]), flyover: true }
+      if (task.kind === 'passenger' && riderFor(f, task.client) && !stationStop(job) && task.sights?.[job.visits])
+        return { site: stop, radius: sightRadius(task.sights[job.visits]), floor: viewFloor(job, task.sights[job.visits]), flyover: true }
     }
     return { site: stop, radius: 6, terrain: stop === summitFix || stop === northBank ? f.ground : undefined }
   }

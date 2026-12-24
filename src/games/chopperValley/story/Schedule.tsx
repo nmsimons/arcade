@@ -27,6 +27,7 @@ import {
   treating,
   isRescue,
   kinds,
+  landings,
   meetsAtLanding,
   offRoad,
   passenger,
@@ -214,8 +215,9 @@ export function PersonDetails({ selected, book, edit, create }: Tools) {
   )
 }
 
-const stops = Object.fromEntries(places.map((k) => [k, k]))
-const medicalStops = Object.fromEntries(places.filter((k) => k !== fixedRoutes.medevac.to).map((k) => [k, k]))
+const sights = Object.fromEntries(places.map((k) => [k, k]))
+const stops = Object.fromEntries(landings.map((k) => [k, k]))
+const medicalStops = Object.fromEntries(landings.filter((k) => k !== fixedRoutes.medevac.to).map((k) => [k, k]))
 const poses = { read: 'Reading', watch: 'Looking around' }
 const parcels = Object.fromEntries(Object.entries(consignments).map(([k, v]) => [k, v[2]]))
 
@@ -401,7 +403,7 @@ export function MissionDetails({ book, selected, edit }: Tools) {
               <div key={i} className="bw-jump">
                 <Pick
                   label={'Sight ' + (i + 1)}
-                  options={stops}
+                  options={sights}
                   value={p}
                   set={(v) => change({ sights: m.sights!.map((s, n) => (i === n ? v : s)) })}
                 />

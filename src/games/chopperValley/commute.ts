@@ -124,6 +124,7 @@ function between(start: Node, end: Node) {
     }
   }
   const path: Point[] = []
+  if (start !== end && !previous.has(end)) return
   for (let node: Node | undefined = end; node; node = previous.get(node)) path.push(node.point)
   return path.reverse()
 }
@@ -161,6 +162,7 @@ export function outdoorBends(a: Point, b: Point) {
     end = join(b)
   if (!start || !end) return
   const path = between(start.node, end.node)
+  if (!path) return
   if (start.turn) path.unshift(start.turn)
   if (end.turn) path.push(end.turn)
   return simplify([a, ...path, b])

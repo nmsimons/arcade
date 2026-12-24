@@ -3,6 +3,7 @@ import { local } from './buildings/axes.ts'
 import { walkAt } from './buildings/walking.ts'
 import { chairFor, sittingTime, takeSeat } from './chairs.ts'
 import { begin, locate, journeyFloor, journeyTread, pause, trail, type Journey, type Point } from './errands.ts'
+import { bathhouseDoor, stationMeadow } from './lostTimber.ts'
 import { deck, footbridge } from './footbridge.ts'
 import type { Flight } from './flight.ts'
 import { stand } from './footwork.ts'
@@ -268,7 +269,8 @@ export function leaveForPickup(day: Shift, a: Person, j: Journey) {
   })
   if (job?.offer === 'standby') return
   const destination = j.path.at(-1)!
-  if (!job || j.next === j.path.length || job.paid) {
+  // Errands during a stopover are part of the booking, even on reload.
+  if (!job || j.next === j.path.length || job.paid || job.aboard) {
     j.beforeRide = false
     return
   }
@@ -516,6 +518,13 @@ export function continueDay(f: Flight, a: Person, part: Period) {
   }
   if (j.period === 'arrival') {
     if (j.elapsed < 7) return
+    if (id === 'ines' && day.jobs.some(b => b.paid && b.id === 'fern-book' && b.terms?.to === stationMeadow.name)) {
+      const { x, y, z } = bathhouseDoor
+      const stop = pause(trail(x, y, z), 'Studying a fern by the bathhouse', Infinity, -1.1, 'kneel')
+      stop.pace = 2.45
+      walk(a, 'afternoon', [stop])
+      return
+    }
     if (id === 'jo' || id === 'june') {
       const bank = day.jobs.find(job => job.paid && job.breakfastBank)?.breakfastBank
       if (bank) {

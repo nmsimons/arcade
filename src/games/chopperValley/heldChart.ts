@@ -1,4 +1,6 @@
-import { station } from './lostTimber.ts'
+import { flightPath, passBearing, timberBends } from './timberRoute.ts'
+import { springPickup } from './timberTrips.ts'
+import { springMeadow, station, stationMeadow } from './lostTimber.ts'
 import { tunnel } from './blackwood.ts'
 import type { Booking } from './daybook.ts'
 import type { Flight } from './flight.ts'
@@ -34,6 +36,11 @@ function detail(job: Booking, name: string, index: number, current: boolean) {
     if (name === task.from) return index || job.aboard ? 'Return' : 'Pick up Ken'
     return searching(job) ? 'Check three positions' : job.terms.line === 'patrol' ? 'Inspect' : 'Hold position'
   }
+  if (index === 1 && job.terms?.stopover) return job.visits && current ? 'Pick up Vera' : 'Visit ticket office'
+  if (springPickup(job)) {
+    if (name === stationMeadow.name) return 'Hike to bathhouse'
+    if (name === springMeadow.name) return 'Meet Ines here'
+  }
   if (index && task.eitherBank && job.visits) return current ? 'Drop off' : 'Other landing'
   if (index && index <= (task.sights?.length ?? 0)) return 'Slow pass'
   return index ? 'Drop off' : 'Pick up'
@@ -54,6 +61,12 @@ export function chartRoute(f: Flight) {
   }
   const stops = jobRoute(job).map(name => sites.find(site => site.name === name)!)
   const next = sites[jobSite(f as WorkingFlight)]
+  // A hike from the upper clearing is an alternative to landing in
+  // the basin. Neither the chart nor the fare requires a second flight.
+  if (springPickup(job) && (next === stationMeadow || next === springMeadow)) {
+    const other = next === stationMeadow ? springMeadow : stationMeadow
+    return { stops: [next, other, stops[1]], index: 0, job, alternate: 1 }
+  }
   // Show the wider landing before the pilot commits to a bank. The
   // approach ring decides which bank leads the key, even after a reload.
   if (job.rescue?.call === 'cliff' && job.rescue.stage === 'search' && !f.parking.washedOut &&
@@ -148,7 +161,10 @@ export function drawHeldChart(c: CanvasRenderingContext2D, f: Flight, chart: Cha
   const next = route && stops[route.index]
   const selected = target && target !== next
   const places: Place[] = [...sites]
-  if (!region) places.push({ name: 'Tunnel', x: tunnel.x, y: tunnel.mouth }, station)
+  if (!region) {
+    places.push({ name: 'Tunnel', x: tunnel.x, y: tunnel.mouth })
+    if (!sites.some(site => site.name === station.name)) places.push(station)
+  }
   if (f.training) places.push({ ...tower, name: 'GYM' })
   const highlights = [...(routes?.map(o => o.site) ?? stops), ...(target ? [target] : [])]
   const important = new Set(highlights.map(p => p.name))
@@ -224,16 +240,27 @@ export function drawHeldChart(c: CanvasRenderingContext2D, f: Flight, chart: Cha
       dot(point(end), 2.6, '#ffc47a')
     }
   }
+  function course(from: Point, bends: Point[], to: Point, color: string, solid = false) {
+    let p = point(from)
+    for (const bend of bends) {
+      leg(p, point(bend), color, solid)
+      p = point(bend)
+    }
+    leg(p, point(to), color, solid)
+  }
+  function bearing(to: Point, turn: Site | undefined, color: string, solid = false) {
+    const bends = turn && !passBearing(turn) ? [turn] : timberBends(observer, to)
+    course(observer, bends, to, color, solid)
+    if (turn) dot(point(turn), 3, color)
+  }
   for (let i = 1; !routes && i < stops.length; i++) {
     // An optional landing isn't another leg to fly.
     if (i === alternate) continue
     const prev = i - 1 === alternate ? i - 2 : i - 1
-    const a = point(stops[prev]), b = point(stops[i])
     const color = i === route!.index || (prev === 0 && route!.index === 0) ? routeColor : cream
-    if (route?.crossing) {
-      const turn = point(route.crossing)
-      leg(a, turn, color); leg(turn, b, color); dot(turn, 3, color)
-    } else leg(a, b, color)
+    const turns = route?.crossing ? [route.crossing] : flightPath([stops[prev], stops[i]]).slice(1, -1)
+    course(stops[prev], turns, stops[i], color)
+    if (route?.crossing) dot(point(route.crossing), 3, color)
   }
   if (routes) {
     // Shared legs (often the river gap) keep the focused colour on top.
@@ -241,14 +268,12 @@ export function drawHeldChart(c: CanvasRenderingContext2D, f: Flight, chart: Cha
     for (const mission of a.focused ? [b, a] : routes) {
       const { via, site, color, focused, held } = mission
       const solid = focused && !held
-      if (via) { leg(here, point(via), color, solid); dot(point(via), 3, color) }
-      leg(via ? point(via) : here, point(site), color, solid)
+      bearing(site, via, color, solid)
     }
   }
   if (target && !routes?.some(o => o.site.name === target.name)) {
     const color = selected && !gate && !f.training ? gold : routeColor
-    if (via) { leg(here, point(via), color); dot(point(via), 3, color) }
-    leg(via ? point(via) : here, point(target), color)
+    bearing(target, via, color)
   }
   const covered: Box[] = [{ x: width - 30, y: 0, w: 30, h: 34 }]
   if (!compactKey) covered.push({ x: 3, y: height - 32, w: scale + 16, h: 32 })

@@ -1,6 +1,6 @@
 import { activeCall, offDuty, pins, tracking, type Booking } from './daybook.ts'
 import { inCharge, onHold, orderClock, serviceDue } from './extraWork.ts'
-import { crossLake, destination, jobHint, jobSites, jobVia, order, waypoint } from './jobs.ts'
+import { routeBend, destination, jobHint, jobSites, jobVia, order, waypoint } from './jobs.ts'
 import type { Site } from './region.ts'
 import { shiftHint, shiftMark } from './shiftGuide.ts'
 import type { WorkingFlight } from './workingDay.ts'
@@ -99,7 +99,7 @@ function objective(f: WorkingFlight, index: number, slot: Objective['slot'], pad
     const book = day.shift!.orders
     const title = book.active === 'rack' ? 'Stack the lumber' : mark.flyover ? 'Aerial photography' : 'SUV deliveries'
     const site = { ...mark, name: mark.flyover ? mark.label : mark.pad }
-    const via = crossLake(f, site)
+    const via = routeBend(f, site)
     const rescue = activeCall(day)
     const held = !!rescue || inCharge(f)
     const clock = book.active && book.started && !book.practice ? ' · ' + orderClock(book) : ''

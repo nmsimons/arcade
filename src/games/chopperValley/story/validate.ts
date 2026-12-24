@@ -6,6 +6,7 @@ import {
   handoffs,
   isRescue,
   kinds,
+  landings,
   meetsAtLanding,
   migrateStory,
   passenger,
@@ -44,7 +45,7 @@ function dayConflict(jobs: Mission[]) {
 
 function checkRoute(m: Mission) {
   if (!has(kinds, m.type)) return 'Choose a mission type.'
-  if (!places.includes(m.from) || !places.includes(m.to)) return 'Choose two known stops.'
+  if (!landings.includes(m.from) || !landings.includes(m.to)) return 'Choose two known stops.'
   if (m.type === 'freight') {
     if (!m.parcel || !has(consignments, m.parcel)) return 'Choose a parcel.'
     if (!Object.hasOwn(collectionPoints, m.from) || !Object.hasOwn(handoffs, m.to))

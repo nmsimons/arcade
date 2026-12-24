@@ -22,7 +22,7 @@ export type Keepsakes = {
   bridge?: boolean
   lookout?: boolean
   wedding?: boolean
-  tents?: boolean
+  fernView?: boolean
   shears?: boolean
   reported?: number
   marker?: boolean
@@ -54,7 +54,7 @@ export function collectKeepsakes(day: Day): Keepsakes {
     if (j.id === 'flowers') keepsakes.wedding = true
     if (j.id === 'shears') keepsakes.shears = true
     if (j.id === 'long-lens' && day.morning.number === 45) keepsakes.timber = true
-    if (j.id === 'fern-book' && day.shift?.tents) keepsakes.tents = true
+    if (j.id === 'fern-book' && day.shift?.fernView) keepsakes.fernView = true
     if (j.terms?.lift === 'return') keepsakes.motor = true
     else if (j.id === 'generator') keepsakes.power = true
     if (j.terms?.lift === 'deck') keepsakes.bridge = true
@@ -79,7 +79,7 @@ export function summerLetters(final: Summer) {
   const letters: { from: string; text: string }[] = []
   if (m.birthday?.image) letters.push({ from: 'Sylvie', text: 'Dad put our picture up in the shed. He points out the bit he poured to everyone who comes in.' })
   if (m.bridge) letters.push({ from: 'Nell', text: 'Took a cup of tea across your new boards this morning. Didn’t spill a drop.' })
-  if (m.tents) letters.push({ from: 'Ines', text: 'Pressed the fern between pages 14 and 15. I drew the view from my window in the margin.' })
+  if (m.fernView) letters.push({ from: 'Ines', text: 'Pressed the fern between pages 14 and 15. I drew the view from my window in the margin.' })
   if (m.roll) letters.push({ from: 'June', text: 'Jo still gets three rolls out every morning. Come by before the butter melts.' })
   if (m.survey) letters.push({ from: 'Owen', text: 'I went over our pencil line in ink. Kept the other map, mind you.' })
   if (m.marker) letters.push({ from: 'Ken', text: 'That broken orange shell makes a fine dish for the little nuts and washers.' })
@@ -146,11 +146,8 @@ export function summerStory(s: Summer, date: number, id: string, t: Mission) {
     t.arrival = 'Showing Robin the birthday picture'
   }
   if (id === 'negatives') t.pass = 'ridge'
-  if (id === 'fern-book') {
-    t.request = 'Ines has never flown. She’s memorised the directions in her fern book. “Past the orange tents, up the first bend.” Give her an easy pass over Spruce hollow on the way to Fox ridge.'
-  }
-  if (id === 'plant-press' && past?.tents) {
-    t.request = 'Ines found the fern just where she saw the path from the air. She’s at the bottom of the switchbacks with her notebook. She’s asked for the window seat again.'
+  if (id === 'plant-press' && past?.fernView) {
+    t.request = 'Ines found the fern beside the pool she spotted from the air. She’s outside the bathhouse and wants the window seat again. Land by the springs or walk down from the station and invite her to climb back with you.'
     t.arrival = 'Drawing the valley from memory'
   }
   if (date === 18 && id === 'smoke-test') {
@@ -230,7 +227,7 @@ export function summerStory(s: Summer, date: number, id: string, t: Mission) {
     t.request = 'Ken checked your orange ball. Still there. The scan also showed a hot clamp. He’s isolated the circuit. Pick him up at Dam works. Hold his platform in the ring for six seconds, then fly him back.'
   }
   if (date === 57 && id === 'old-mill' && past?.motor) {
-    t.request = 'Vera used to sound the mill whistle at six. She got that old generator you slung back running again. Take her over Logging camp and follow the haul road down to the mill.'
+    t.request = 'Vera got the old generator you slung back running again. Land at Lost Timber so she can check the ticket office ledger for her first shift at Cole Timber. Pick her up again and fly slowly over Mill yard on the way home.'
   }
   if (date === 60 && id === 'last-watch' && past?.lookout) {
     t.request = 'Nate has signed the last page and washed out both lunch tins. He even remembers which one is his. Bring him down to Fran on Town green.'

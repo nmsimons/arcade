@@ -37,7 +37,7 @@ export type Point = XY & {
   action?: string
   motion?: Motion
   terrain?: boolean
-  pace?: number
+  pace?: number | 'pilot'
 }
 export type Journey = {
   gaze?:number

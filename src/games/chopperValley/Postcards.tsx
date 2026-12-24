@@ -12,6 +12,9 @@ const captions: Record<Subject, string> = {
   tents: 'Every summer someone asks how far you can see those tents from the air. Now I can show them.',
   cottages: 'Miho calls it lake blue. Whatever was in that tin, we could use some on the hotel shutters.',
   cove: 'People ask me where to go for a quiet morning. I’ll have to be careful who I show this one to.',
+  train: 'Abe recognised the engine straight away. He even knew which window the mail bags went through.',
+  trestle: 'Look at the shadow of those beams. I counted them twice and got a different number each time.',
+  springs: 'I can almost smell the pine needles in the steam. Save me a place on the next flight.',
   orchard: 'I used to get lost between those rows. You make it look so easy to find the way out.',
 }
 

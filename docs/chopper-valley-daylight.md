@@ -64,7 +64,7 @@ The trolley brakes while the load is still swinging. Placement is measured where
 
 Three bundles earn $72. An average placement score of at least 90 earns another $12. A second rack has a different arrangement. A pilot with no fuel can reach the mill by road. In free flight, the controls start an unpaid practice rack.
 
-**In the air.** Evie commissions a pair of postcards for $180, plus $48 on the two briefs that cross the lake. Each of the six itineraries lists locations, heights and an optional third angle for $36. Read the brief from anywhere. Accept it when you’re ready, even over the first subject. Aim the stabilised camera in auto-hover and hold a clear, steady frame for 1.35 seconds. The [camera](../src/games/chopperValley/aerial.ts) scores composition, movement and height. A clean frame from the world layer becomes a real print. An improved practice retake can replace a print. Only commissioned work is eligible for the hotel display.
+**In the air.** Evie commissions a pair of postcards for $180. She adds $48 for a lake crossing or $96 for the mountain pass to Lost Timber. Each of the seven itineraries lists locations, heights and an optional third angle for $36. Read the brief from anywhere. Accept it when you’re ready, even over the first subject. Aim the stabilised camera in auto-hover and hold a clear, steady frame for 1.35 seconds. The [camera](../src/games/chopperValley/aerial.ts) scores composition, movement and height. A clean frame from the world layer becomes a real print. An improved practice retake can replace a print. Only commissioned work is eligible for the hotel display.
 
 ### The order clock
 
@@ -96,7 +96,9 @@ On day 3 Sylvie and Robin’s $479 outing is flexible. A generator still needs t
 
 Unless indicated, the pilot accepts before engine start at Riverside. The quick third shot adds $32.65 in direct margin. With Sylvie still waiting the discount turns that into a $15.35 loss. Starting the engine before accepting leaves about three seconds to spare. Accepting over the lookout saves 52 seconds, enough to keep her full fare even at the steadier pace.
 
-The board lists the subjects in order so the pilot can combine trips. The [route check](../scripts/review-blackwood-camera.mjs) repeats all six routes with the pilot accepting over the first subject. It checks identical photograph scores and round-trip costs. On the steady three-shot **Two shores** route, taking the order on arrival reduces paid time from 4 min 26 s to 1 min 52 s. The lake premium and the daily limit stay the same. A pilot can finish an accepted order after closing.
+The board lists the subjects in order so the pilot can combine trips. The [route check](../scripts/review-blackwood-camera.mjs) repeats all seven routes with the pilot accepting over the first subject. It checks identical photograph scores and round-trip costs. On the steady three-shot **Two shores** route, taking the order on arrival reduces paid time from 4 min 26 s to 1 min 52 s. The lake premium and the daily limit stay the same. A pilot can finish an accepted order after closing.
+
+On day 40, **Forgotten Blackwood** pays $276 for the old engine and trestle at Lost Timber. At a steady pace the pair takes 3 min 26 s from Riverside, leaving 34 seconds on the four-minute clock. You need 30 seconds left to accept the extra $36 print of the hot springs. Accepting the job over the engine brings the order time down to 32 seconds for the pair or 1 min 04 s for all three.
 
 ### Other ways to cap earnings
 

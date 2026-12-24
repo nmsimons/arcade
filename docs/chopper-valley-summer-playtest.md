@@ -44,15 +44,20 @@ The following `?practice=` starts require the local development build. They are 
 | 19 | `ridge` | Give Beck enough distance to fit the summit. A slow offset pass should work. |
 | 23 | `two-banks` | Let Jo and June see Box Canyon. Check the chart, land on either bank and let both out together. Compare the walks. |
 | 23 | `warm-rolls` | Begin on foot on the bridge. Let June pass and follow her to Ray. |
+| 29 | `mail-train` | Climb into the pass with Abe and Ivy. Show them the engine, then the trestle to the west. |
 | 31 | `kestrels` | Join Ed and Lou on Fox ridge. Hold **B**, look just above the horizon with **↑** and tap **Space** to watch the pair. |
 | 33 | `first-to-notice` | Fly the line solo. Settle in hover near a span. Inspect with **Space** or **A / ×**. A wrong position leaves you free to keep looking. |
+| 40 | `postcards` | Hover over the engine. Open **J → Extra work** and take Evie’s order. Frame the train, the trestle and the optional springs print. |
 | 42, 54 | `dark-pier`, `dark-bank` | Switch on the searchlight with **L**. Check the two flashes, radio reply and the remaining rescue. |
 | 46 | `one-last-photo` | Scout the two clearings. Try the tight landing and the longer carry. Look at the middle of the bridge on foot. |
+| 47 | `pressed-fern` | Give Ines a view of the pools. Land at the station and follow her down to the bathhouse. |
 | 47, 53 | `broken-bridge`, `bridge` | Compare the same crossing before and after a successful delivery. Test the surface at walking speed. Watch for a walker. |
+| 48 | `plant-press` | Bo has finished the repair. Land in either clearing, meet Ines at the bathhouse and invite her to come back with you. |
 | 49 | `first-map`, `new-map` | Mark both matching piers with the free sight in either order. Try marking the same one twice. Compare the pencil marks. |
 | 49 | `sisters` | Catch Hana and June talking across the counter at the town bakery. |
 | 52 | `washout` | Get the timber off the mill apron, carry the load to North bank and release over the circle. |
 | 54 | `wrong-smoke` | Open the sight and report the source of the smoke. The stack is still running. |
+| 57 | `mill-whistle` | Land at the station and let Vera check the ledger. Pick her up and fly over Mill yard. |
 | 59 | `breakfast-bag` | Walk to the kitchen chart in the pilot’s cabin. |
 | 60 | `last-watch` | Take Nate down, settle the final $75, choose a future flight and continue to day 61. |
 
@@ -64,7 +69,7 @@ Run the following from the repository root for longer trips with the simulation 
 
 | Command | What it exercises |
 | --- | --- |
-| `node scripts/review-blackwood-views.mjs` | Thirteen flights from pickup through payment, including both windows, both breakfast landings, both maps and both mill fires. The pilot starts with the party seated and moves to the rear handle after shutdown. |
+| `node scripts/review-blackwood-views.mjs` | Sixteen flights from pickup through payment, including the Lost Timber trips, both windows, both breakfast landings, both maps and both mill fires. The pilot starts with the party seated and moves to the rear handle after shutdown. |
 | `node scripts/review-blackwood-views.mjs --summer` | Follow two summers through the first owner shift. People walk to pickups, board, fly and leave the helicopter. Reload on board, after each job and overnight. The second pilot works through available jobs in reverse order. This stages repositioning, pilot walks, fuel, service and specialist jobs, so use the separate budget comparison for costs. |
 | `node scripts/review-blackwood-views.mjs --detours` | Decline all but two outings. Test five crashes after safe stops, including reloading during the crash. Meet Jo and June for the first time on day 58. Check each daily share, keep the cash and return the helicopter. This uses the same staging as `--summer`. |
 | `node scripts/review-blackwood-night.mjs` | Each night call twice from the cabin. Try the light and escort, then the carry route. |

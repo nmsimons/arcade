@@ -7,7 +7,8 @@ import { collection } from './consignments.ts'
 import { neighbours, riverside } from './district.ts'
 import type { WorkingFlight } from './workingDay.ts'
 import type { Goal } from './goals.ts'
-import { order } from './jobs.ts'
+import { passBearing, passHint, timberBends } from './timberRoute.ts'
+import { jobVia, order } from './jobs.ts'
 
 type Spot = Goal['site']
 type Guide = Spot & Pick<Goal, 'subject' | 'door' | 'vehicles'> & {
@@ -83,9 +84,15 @@ export function shiftHint(f: WorkingFlight, pad: boolean, extra = false) {
       return hint + (orders.started && !orders.practice ? ' · ' + orderClock(orders) : '')
     }
     const target = currentPhoto(orders)!
+    const via = f.pilot.mode === 'seated' && timberBends(f, target)[0]
+    if (via) return passHint(via, f.z) + (orders.practice ? '' : ' · ' + orderClock(orders))
     return 'Photo · ' + target.name + ' · ' + target.height + ' m above' +
       (f.pilot.mode === 'seated' && !f.grounded ? ' · ' + (pad ? 'A / ×' : 'Space') + ' for camera' : '') +
       (orders.practice ? ' · Practice' : ' · Orders ' + orderClock(orders))
+  }
+  if (day.finished !== null && f.pilot.mode === 'seated') {
+    const via = jobVia(f)
+    if (via && passBearing(via)) return passHint(via, f.z)
   }
   if (shift.off && day.dusk === null) return 'Day off · ' + board + ' Extra work'
   if (day.finished !== null && day.dusk === null)

@@ -25,11 +25,20 @@ The [guest list](../src/games/chopperValley/visitors.ts) puts one person in each
 
 The opening, rescue dates, linked journeys and final watch are authored. Compatible substitutions, forecasts, camera briefs and customers vary with the seed. The morning checkpoint fixes that day’s choices so a restart can’t improve the weather or change a call. After a win the calendar uses shuffled sets of four different weeks with paired journeys, a weekly break, service and further calls. The [schedule tests](../tests/chopperValleySummerLife.test.mjs) check continuity and staffing. A human playthrough still needs to judge pacing and familiarity.
 
+### Across the pass to Lost Timber
+
+Climb to the flight ceiling before the first ridge out of Riverside. Follow the snow through the two saddles. The chart and flying directions show the bends in both directions. You can choose your own line through the pass. Each one-way booking includes $60 for the empty flight across the mountains. On a round trip, both crossings are already in the distance quote.
+
+- **Day 29 · The last mail train.** Take Abe and Ivy from Town green. Slow down over the old engine, then follow the rails west for a second view over the trestle. Bring them home to town.
+- **Day 40 · Forgotten Blackwood.** On the day off, check **Extra work** for Evie’s [postcard job](chopper-valley-daylight.md#planning-a-photo-route). It can also come up again after summer.
+- **Days 47–48 · The pressed fern and A leaf between the pages.** Show Ines the pools on her first flight. Land by the station and let her out. She walks across the trestle and down the switchbacks. Next morning, after Bo’s repair, land by the springs or use the station clearing and walk down. Meet her outside the bathhouse. Invite her once and she’ll climb back with you if you left the helicopter at the station.
+- **Day 57 · The whistle at six.** Land by the station and let Vera out to check the ledger in the ticket office. Invite her back aboard when she’s finished. Give her a slow pass over Mill yard before heading back to town.
+
 ### What the valley remembers
 
 The [returning passengers](../src/games/chopperValley/summerStories.ts) remember completed work. The next morning’s plan incorporates their requests before setting the price. A new build leaves an accepted itinerary and its agreed price alone. A pilot who passed up a trip still gets enough information to do later work.
 
-- **The view from the back seat.** On day 3, put the spillway on Sylvie’s side. She takes her own photo. Look under **Extra work** and later on the low table in the Switchback lounge. Evie’s paid photography is separate. For Beck, fly past the side of the summit. On a smooth trip with Ines, look back at the window when the tents come into view.
+- **The view from the back seat.** On day 3, put the spillway on Sylvie’s side. She takes her own photo. Look under **Extra work** and later on the low table in the Switchback lounge. Evie’s paid photography is separate. For Beck, fly past the side of the summit. On a smooth trip with Ines, look back at the window when the pools come into view.
 - **Breakfast.** Jo and June can book on days 4, 14, 23, 28 and 58. A repeat visit depends on how many outings they actually took. Land south and June carries the basket over the bridge to Ray. Land north and the rolls arrive hot. They remember your choice on the next flight. On the last morning together, look for something left on your kitchen table.
 - **Other plans.** Pass up an outing and look around the pickup. Doug checks the ropes at Pike Hardware before walking in. Jo and June eat at camp. Anita goes down the jetty to wait for the launch. The later calls to pick up Doug and Zed account for how they got there.
 - **After landing.** Follow a passenger once in a while. Mina and Robin run the trails. Lou and Ed walk up Fox ridge for the kestrels. You can watch the pair yourself on days 22–36. Hold **B** or **LT / L2** on foot, look just above the trees and tap **Space** or **R3**. If you fly Hana into town, drop by June’s bakery. After Willa’s rescue, look for Ray’s map at the hospital.

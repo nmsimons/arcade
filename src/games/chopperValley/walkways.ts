@@ -8,6 +8,7 @@ import { lookoutTrail, towerLadder, watch } from './lookout.ts'
 import { gallery, northShore, southShore, valveTrail } from './reservoir.ts'
 import { descent, summit } from './summit.ts'
 import { trail as canyonTrail } from './canyon.ts'
+import { rail, springWalk } from './lostTimber.ts'
 import { walkAt } from './buildings/walking.ts'
 import { setback } from './ladder.ts'
 
@@ -178,5 +179,11 @@ export function walkingRoutes() {
     lane(...descent.slice(0,-1)),
     lane([990,-65,5],...granite,descent[0]),
     lane([1049,41,6],[1055,47,6],[1050,56,6],[1053,67,6],[1064,74,6],[1064,81,6]),
+    // The station and the baths share a footpath, isolated from the
+    // valley roads. Stay on the platform side of the stranded engine.
+    lane([1376,592],[1379,606],[1376,616,72],[1375,618.5],[1372,618.5],[1369,618],
+      [1357,618],[1354,616,72],[1304,616,72],...springWalk.map(([x,y]) => [x,y,rail.z]),
+      [1260,688],[1260,693],[1256,704]),
+    lane([1260,688],[1250,688]),
   ]
 }

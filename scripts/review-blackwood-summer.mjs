@@ -10,6 +10,7 @@ import { jobSites, order } from '../src/games/chopperValley/jobs.ts'
 import { serviceFor } from '../src/games/chopperValley/story/schema.ts'
 import { routeMetres } from '../src/games/chopperValley/story/rates.ts'
 import { closeBooking, orderPrice } from '../src/games/chopperValley/extraWork.ts'
+import { flightPath } from '../src/games/chopperValley/timberRoute.ts'
 import { referenceFlight } from './blackwood-reference-flight.mjs'
 import { lineRoute } from './blackwood-reference-line.mjs'
 
@@ -23,7 +24,7 @@ const routes = new Map()
 function fly(names) {
   const key = names.join(' → ')
   if (routes.has(key)) return routes.get(key)
-  const seconds = 62 + routeMetres(names.map(site)) / 16.5 + 10 * (names.length - 2)
+  const seconds = 62 + routeMetres(flightPath(names.map(site))) / 16.5 + 10 * (names.length - 2)
   if (process.argv.includes('--routes') && !json) console.log(key)
   const result = measured ? referenceFlight(names, true) : { ticks: Math.round(seconds * 60), litres: seconds * 11.06 / 60 }
   routes.set(key, result)
@@ -72,7 +73,10 @@ function simulate(seed, rack, stress, essentials, payments = 'suggested') {
           day.engineTicks += result.ticks
           day.litres += result.litres
           stops += j.terms.line === 'marker' && !j.visits ? 2 : 1
-        } else travel(t.to, t.sights)
+        } else {
+          if (j.terms.stopover) travel(j.terms.stopover)
+          travel(t.to, j.terms.sights)
+        }
         if (t.call || t.kind === 'sling') {
           day.litres += 20.04
           day.engineTicks += 7200

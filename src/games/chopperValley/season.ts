@@ -76,7 +76,7 @@ export type Shift = {
   alarm?: { time: number; clock: string }
   birthday?: import('./passengerView.ts').WindowPrint
   beach?: Keepsakes['beach']
-  tents?: true
+  fernView?: true
   reported?: number
   orders: import('./extraWork.ts').OrderBook
   recovery?: { stops: number; total: number; retrieved?: boolean; wait?: number }

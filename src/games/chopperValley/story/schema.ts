@@ -42,6 +42,8 @@ export type Mission = {
   line?: 'patrol' | 'marker' | 'connection'
   // Special summer work travels with the saved offer and its quote.
   pass?: 'birthday' | 'ridge' | 'crossing' | 'channel' | 'smoke'
+  // A passenger who gets off for a visit before the sightseeing leg.
+  stopover?: 'Lost Timber'
   lift?: 'return' | 'deck'
   // A ride offered at a handoff only while the pilot is still there.
   hitch?: true
@@ -142,7 +144,7 @@ export type Section = 'days' | 'cast' | 'missions'
 export type Selection = { section: Section; id: string; timeline?: string; period?: Period }
 export type Problem = Selection & { message: string }
 
-export const places = [
+export const landings = [
   'Riverside',
   'Mill yard',
   'East field',
@@ -161,7 +163,10 @@ export const places = [
   'North bank',
   'Spruce hollow',
   'Fox ridge',
+  'Lost Timber',
+  'Hot springs',
 ]
+export const places = [...landings, 'Mail train', 'Trestle', 'Steaming pools']
 // Road access, quotes and dispatch instructions use the same survey.
 // Dam works is on the road below the spillway. Both shores are above it.
 export const remoteLandings = {
@@ -173,6 +178,8 @@ export const remoteLandings = {
   'North bank': 75,
   'Spruce hollow': 70,
   'Fox ridge': 70,
+  'Lost Timber': 90,
+  'Hot springs': 90,
 }
 export const offRoad = new Set(Object.keys(remoteLandings))
 

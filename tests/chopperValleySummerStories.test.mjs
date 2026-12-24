@@ -415,7 +415,7 @@ test('the party on day 3 uses Sylvie’s seat, saves the shutter position, and k
   assert.equal(print.yaw, undefined)
 })
 
-test('Ines can look out a little later while the tents are still in view, with no change to her fare', () => {
+test('Ines can look out a little later while the pools are still in view, with no change to her fare', () => {
   let fare
   for (const approach of ['smooth', 'braced', 'linger', 'leave']) {
     const calm = approach === 'smooth'
@@ -426,7 +426,7 @@ test('Ines can look out a little later while the tents are still in view, with n
     leaveErrand(f, person)
     const rider = { person, mode: 'riding', path: [], seat: 1, side: 1, clock: 0, ground: 0, wait: 0 }
     f.riders.push(rider)
-    hover(f, { ...site('Spruce hollow'), z: site('Spruce hollow').z + 45 })
+    hover(f, { ...site('Steaming pools'), z: site('Steaming pools').z + 45 })
     f.roll = calm ? 0 : .44
     for (let i = 0; i < 480; i++) checkRide(f, dt)
     assert.equal(rider.outlook, calm ? 1 : -1)
@@ -438,7 +438,7 @@ test('Ines can look out a little later while the tents are still in view, with n
     assert.equal(again.flight.rider.outlook, rider.outlook)
     const g = again.flight
     if (approach === 'linger' || approach === 'leave') {
-      const p = site(approach === 'leave' ? 'Fox ridge' : 'Spruce hollow')
+      const p = site(approach === 'leave' ? 'Lost Timber' : 'Steaming pools')
       hover(g, { ...p, z: p.z + 45 })
       for (let i = 0; i < 780; i++) again.tick(neutral(), 0)
       assert.equal(g.rider.outlook, 1)

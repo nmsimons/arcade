@@ -9,16 +9,16 @@ import { newSummer } from '../src/games/chopperValley/season.ts'
 import { checkBoard, fuelBill, money, service, serviceBase } from '../src/games/chopperValley/daybook.ts'
 import { closing, patience, startOrder } from '../src/games/chopperValley/extraWork.ts'
 import { selectJob } from '../src/games/chopperValley/jobs.ts'
-import { briefs, cameraDrop, subjects } from '../src/games/chopperValley/aerial.ts'
+import { briefs, cameraDrop, subjects, timberBrief } from '../src/games/chopperValley/aerial.ts'
 
 function flight(index, steady, count, acceptAt) {
-  const number = index === 0 ? 3 : 10
+  const number = index === timberBrief ? 40 : index === 0 ? 3 : 10
   const f = startDay({ ...firstMorning(), number, season: newSummer(7) })
   f.time = 4
   const { day } = f
   const book = day.shift.orders
   const waiting = number === 3 ? day.jobs[0] : undefined
-  if (waiting) assert.equal(book.camera.brief, index)
+  if (waiting || index === timberBrief) assert.equal(book.camera.brief, index)
   else book.camera.brief = index
   const { shots, title } = briefs[index]
   checkBoard(day, f.time)

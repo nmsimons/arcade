@@ -23,6 +23,11 @@ const directions: Record<string, string> = {
   'Spruce hollow': 'Orange tent in the northwest woods. Clearing just east.',
   'Fox ridge': 'The foot of the switchbacks northeast of town.',
   'Granite crown': 'The high rock just north of the canyon footbridge.',
+  'Lost Timber': 'Land in the meadow north of the old station.',
+  'Mail train': 'Through the snow pass. Look for the engine by the station.',
+  Trestle: 'Follow the rails west over the ravine.',
+  'Hot springs': 'Find the bathhouse beside the steaming pools below the trestle.',
+  'Steaming pools': 'Look for steam below the west end of the trestle.',
   'North bank': 'The clearing across the footbridge from Box Canyon.',
 }
 

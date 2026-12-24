@@ -8,7 +8,7 @@ import { KeyboardDialog } from '../hardVacuum/KeyboardDialog'
 import { DialogPad } from './DialogPad'
 import { AircraftTitle, DispatchScene } from './DispatchScene'
 import { BriefArt, RackArt } from './OrderArt'
-import { briefs, subjects, type Exposure, type Subject } from './aerial'
+import { briefs, practiceSubjects, subjects, timberBrief, type Exposure } from './aerial'
 import { activeCall, fuelBudget, litrePrice, money, pending, regularWork, workPay, workShare, type Booking, type Day } from './daybook'
 import { order, passengerNames } from './jobs'
 import { creditRoom, fuelCredit, helpBlock, roadManifest, type HelpAction } from './dispatchHelp'
@@ -79,10 +79,13 @@ export function DispatchNote({ day }: { day: Day }) {
   if (limited(day)) return <div className="summer-note" data-alert><Fuel size={23} /><div>
     <b>Essential flights only</b><p>Dispatch can arrange fuel or a delivery run.</p></div></div>
   if (!shift.note && !shift.off && !service) return null
+  const note = shift.off && orders.camera.brief === timberBrief && !orders.prints.length && !orders.retired.includes('photos')
+    ? 'No roster today. Evie left a postcard job under Extra work. Take the snow pass to Lost Timber if you fancy a flight.'
+    : shift.note
   return <div className="summer-note">
     {shift.off ? <Sun size={24} /> : <Radio size={23} />}
     <div><b>{shift.off && 'Day off · '}{day.morning.number === seasonLength && 'Kit Ward · '}{service ? 'Bo’s finished the repairs. You’re clear to fly.' : shift.title}</b>
-      {!service && shift.note && <p>{shift.note}</p>}
+      {!service && note && <p>{note}</p>}
     </div>
   </div>
 }
@@ -265,7 +268,7 @@ export function ExtraOrders({ flight, send, showPrint, learning, showPractice, r
         <h3><Camera size={25} />{brief.title}<b>{money(photoTotal || pair)}</b></h3>
         <span className="valley-label">Evie · Aerial photography</span>
         <p>{brief.caption}{pair > orderPrice.photos && !photoTotal &&
-          ' Includes ' + money(pair - orderPrice.photos) + ' for the lake crossing.'}</p>
+          ' Includes ' + money(pair - orderPrice.photos) + (camera.brief === timberBrief ? ' for the mountain crossing.' : ' for the lake crossing.')}</p>
         <div className="summer-strip">
           {brief.shots.map((id, i) => {
             const shot = prints[i]
@@ -308,7 +311,7 @@ export function ExtraOrders({ flight, send, showPrint, learning, showPractice, r
     {learning && <div className="summer-practice">
       <div className="summer-presets" data-menu-grid="rows">
         {!craneClosed && <button data-slot="button" data-initial-focus onClick={() => send({ practice: 'rack' })}><RackArt kiln />Crane practice</button>}
-        {!limited(day) && (Object.keys(subjects) as Subject[]).map((id, i) => <button key={id} data-slot="button"
+        {!limited(day) && practiceSubjects(day.morning.number).map((id, i) => <button key={id} data-slot="button"
           data-initial-focus={craneClosed && !i || undefined}
           onClick={() => send({ practice: id })}><BriefArt subject={id} />{subjects[id].name}</button>)}
       </div>

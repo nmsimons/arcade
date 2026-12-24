@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { Booking } from './daybook'
+import { flightPath } from './timberRoute'
 import { routeSites } from './jobs'
 import { observeChart } from './routeChart'
 import { routeMetres } from './story/rates'
@@ -11,13 +12,14 @@ export function JobChart({ job }: { job: Booking }) {
   useLayoutEffect(() => {
     const canvas = ref.current!
     const sites = routeSites(job)
-    const length = routeMetres(sites)
-    return observeChart(canvas,sites,'board',(c,{x,y,w,h,zoom})=>{
+    const path = flightPath(sites)
+    const length = routeMetres(path)
+    return observeChart(canvas,path,'board',(c,{x,y,w,h,zoom})=>{
       c.fillStyle = '#ffffed25'
       for (let i = x % 36; i < w; i += 36) c.fillRect(i, 0, 1, h)
       for (let i = y % 36; i < h; i += 36) c.fillRect(0, i, w, 1)
       c.beginPath()
-      for (const site of sites) c.lineTo(x + site.x * zoom, y + site.y * zoom)
+      for (const site of path) c.lineTo(x + site.x * zoom, y + site.y * zoom)
       c.lineWidth = 4
       c.strokeStyle = '#102e2b9c'
       c.stroke()

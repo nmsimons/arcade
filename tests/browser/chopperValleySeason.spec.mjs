@@ -294,6 +294,21 @@ test('a day off can be spent at home and settles without a work share', async ({
   expect(receipt.cash).toBe(34800)
 })
 
+test('Evie leaves the Lost Timber postcard run on the day off and starts with the engine', async ({ page }) => {
+  const { hud, advance, button } = await load(page, shift(40))
+  await page.keyboard.press('j')
+  await advance(120)
+  await expect(page.getByRole('dialog')).toContainText('Evie left a postcard job under Extra work')
+  await button('Extra work').click()
+  const brief = page.getByRole('article').filter({ hasText: 'Forgotten Blackwood' })
+  await expect(brief).toContainText('$276')
+  await expect(brief).toContainText(/The old engine.*Timber trestle.*Hot springs.*Optional · \+\$36/)
+  await button('Accept photo job').click()
+  await advance(250)
+  await expect(hud).toHaveAttribute('data-pad', 'Mail train')
+  await expect(page.getByRole('status')).toContainText('Photo · The old engine · 26 m above')
+})
+
 test('Kit quotes the time left and the fare at risk before adding a photo order to a flight', async ({ page }) => {
   await page.setViewportSize({ width: 568, height: 320 })
   const { button, advance } = await load(page, shift(3, (f, s) => {

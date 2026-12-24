@@ -2,7 +2,7 @@
 // a shift here, before live gameplay can dereference an incomplete save.
 import { briefs, subjects, type Exposure } from './aerial.ts'
 import { closing, orderPrice, orderQuote, rackNumber, rackPay } from './extraWork.ts'
-import { consignments, kinds, places } from './story/schema.ts'
+import { consignments, kinds, landings, places } from './story/schema.ts'
 import { directory } from './residents.ts'
 import { seasonLength, tabLimit, validSeason, type Summer } from './season.ts'
 import type { Day } from './daybook.ts'
@@ -42,6 +42,8 @@ export function validSummerPlan(s: Summer) {
   if (memories) {
     if (typeof memories !== 'object' || Array.isArray(memories)) delete s.keepsakes
     else {
+      // Earlier flights with Ines recorded the view under its old subject.
+      if ('tents' in memories && memories.tents === true) memories.fernView = true
       if (memories.birthday && (!print(memories.birthday) || memories.birthday.id !== 'dam' || !memories.birthday.image)) delete memories.birthday
       if (!count(memories.breakfasts ?? 0)) delete memories.breakfasts
       if (memories.breakfastBank !== 'north' && memories.breakfastBank !== 'south') delete memories.breakfastBank
@@ -49,7 +51,7 @@ export function validSummerPlan(s: Summer) {
       if (memories.reported !== markerIndex(s.seed)) delete memories.reported
       if (memories.walkIn !== 2 && memories.walkIn !== 21 && memories.walkIn !== 52) delete memories.walkIn
       if (memories.roadLift !== true) delete memories.roadLift
-      for (const key of ['power', 'motor', 'timber', 'glasses', 'mapCorrection', 'marker', 'bridge', 'wedding', 'lookout', 'roll', 'tents', 'shears'] as const)
+      for (const key of ['power', 'motor', 'timber', 'glasses', 'mapCorrection', 'marker', 'bridge', 'wedding', 'lookout', 'roll', 'fernView', 'shears'] as const)
         if (memories[key] !== true) delete memories[key]
       if (memories.survey !== 'crossing' && memories.survey !== 'channel') delete memories.survey
     }
@@ -62,7 +64,9 @@ export function validSummerPlan(s: Summer) {
     if (!j || typeof j === 'string' || !j.terms || !j.agreed || !count(j.agreed)) return false
     const t = j.terms
     const call = j.call
-    return Object.hasOwn(kinds, t.type) && places.includes(t.from) && places.includes(t.to) &&
+    return Object.hasOwn(kinds, t.type) && landings.includes(t.from) && landings.includes(t.to) &&
+      (!t.stopover || (t.stopover === 'Lost Timber' && t.type === 'tour' && t.client === 'vera' &&
+        j.id === 'old-mill' && t.sights?.length === 1 && t.sights[0] === 'Mill yard')) &&
       (!t.line || (['patrol', 'marker', 'connection'].includes(t.line) && t.type === 'ride' && t.helicopter &&
         t.from === 'Dam works' && t.to === t.from && t.client === 'ken')) &&
       (!t.lift || (t.type === 'sling' && ['deck', 'return'].includes(t.lift))) &&
@@ -96,6 +100,7 @@ function validMill(m: Mill) {
 export function validShift(day: Day) {
   const { shift, morning } = day
   if (!shift || !morning.season) return !shift && !morning.season
+  if ('tents' in shift && shift.tents === true) shift.fernView = true
   if (shift.landmarks !== true) delete shift.landmarks
   if (!count(shift.savedJobs ?? -1, day.jobs.length)) delete shift.savedJobs
   const { orders: b, recovery, service, alarm, final } = shift

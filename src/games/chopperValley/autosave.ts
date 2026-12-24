@@ -310,7 +310,7 @@ function rejoin(a: Person, j: Journey) {
 }
 
 function setupOf(m: Mission) {
-  return JSON.stringify([m.type, m.client, m.companions, m.helicopter, m.from, m.to, m.side, m.sights, m.parcel, m.injury, m.weather, m.line, m.pass, m.lift, m.hitch, m.eitherBank])
+  return JSON.stringify([m.type, m.client, m.companions, m.helicopter, m.from, m.to, m.side, m.sights, m.parcel, m.injury, m.weather, m.line, m.pass, m.lift, m.hitch, m.eitherBank, m.stopover])
 }
 
 // Summer saves contain both the morning offers and the active bookings.
@@ -1030,7 +1030,7 @@ export function workingSession(store?: Store, opening = firstMorning, approachSa
       const operating = f.day.shift?.orders.mill?.operating
       const exposures = f.day.shift?.orders.prints.length
       const reported = f.day.shift?.reported
-      const tents = f.day.shift?.tents
+      const fernView = f.day.shift?.fernView
       const assignment = f.day.jobs[f.day.selected]
       const visits = assignment?.visits
       const firstPier = assignment?.firstPier
@@ -1044,10 +1044,10 @@ export function workingSession(store?: Store, opening = firstMorning, approachSa
         input.toggleLight ||
         (f.day.shift?.savedJobs !== undefined && newStop(f)) ||
         input.releaseCargo ||
-        ((assignment?.terms?.line || assignment?.terms?.pass) && assignment.visits !== visits) ||
+        ((assignment?.terms?.line || assignment?.terms?.pass || assignment?.terms?.stopover) && assignment.visits !== visits) ||
         firstPier !== assignment?.firstPier ||
         reported !== f.day.shift?.reported ||
-        tents !== f.day.shift?.tents ||
+        fernView !== f.day.shift?.fernView ||
         part !== f.day.shift?.service?.stage ||
         stack !== f.day.shift?.orders.mill?.placed ||
         resting !== f.day.shift?.orders.mill?.rest ||

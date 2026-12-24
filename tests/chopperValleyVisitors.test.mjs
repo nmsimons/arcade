@@ -4,6 +4,7 @@ import { summerSession } from '../src/games/chopperValley/autosave.ts'
 import { appearances } from '../src/games/chopperValley/cast.ts'
 import { checkBoard } from '../src/games/chopperValley/daybook.ts'
 import { order, passengerNames, selectJob, jobSites } from '../src/games/chopperValley/jobs.ts'
+import { bathhouseDoor } from '../src/games/chopperValley/lostTimber.ts'
 import { directory, people, profileFor } from '../src/games/chopperValley/residents.ts'
 import { newSummer, seasonLength } from '../src/games/chopperValley/season.ts'
 import { updateStaff } from '../src/games/chopperValley/staff.ts'
@@ -107,6 +108,11 @@ test('every new passenger reaches the correct side of the pickup with their part
           updateStaff(f, 1 / 60)
         }
         for (const [i, guest] of group.entries()) {
+          if (row.id === 'plant-press') {
+            assert.ok(Math.hypot(guest.x - bathhouseDoor.x, guest.y - bathhouseDoor.y, guest.z - bathhouseDoor.z) < .1,
+              'Ines at the bathhouse')
+            continue
+          }
           assert.ok(Math.hypot(guest.x - pad.x - 7.5 * task.side, guest.y - pad.y + i * 1.6, guest.z - pad.z) < .1,
             date + ' · ' + guest.profile.name + ' at ' + task.from)
         }
@@ -123,7 +129,8 @@ test('the cousins, the wedding guests, the botanist and the stargazer have rides
     const back = morning(day + 1).season.plan.jobs.find(j => j.id === home)
     assert.equal(out.priority, 'duty')
     assert.equal(back.priority, 'duty')
-    assert.equal(out.terms.to, back.terms.from)
+    if (day === 47) assert.deepEqual([out.terms.to, back.terms.from], ['Lost Timber', 'Hot springs'])
+    else assert.equal(out.terms.to, back.terms.from)
     assert.deepEqual(new Set(order(out).party), new Set(order(back).party))
   }
 })

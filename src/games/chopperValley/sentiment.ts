@@ -44,7 +44,7 @@ function observe(f: Flight, rider: Rider, dt: number) {
   // Ines is uneasy on her first climb. A sharp bank can make her brace
   // without being a serious enough incident to upset her for the day.
   if (id === 'ines' && f.day?.shift && !rider.person.injury && !rider.truck && !rider.slide) {
-    const known = !!f.day.morning.season?.keepsakes?.tents
+    const known = !!f.day.morning.season?.keepsakes?.fernView
     const now = rider.outlook ?? 0
     const hard = Math.abs(f.roll) > .38 || Math.abs(f.rollRate) > .91 || Math.abs(f.vz) > 6
     const smooth = Math.abs(f.roll) < .17 && Math.abs(f.vz) < 3 && Math.abs(f.pitchRate) < .48

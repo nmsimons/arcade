@@ -1,6 +1,6 @@
 import { activeCall, dayClear, dispatchCalls, focusJob, missionUpdate, money, notify, pending, quote, resumeJob, type Booking, type Day } from './daybook.ts'
-import { draw } from './summerCalendar.ts'
-import { aimLens, briefs, cameraReady, expose, subjects, type Camera, type Exposure, type Subject } from './aerial.ts'
+import { draw, seasonLength } from './summerCalendar.ts'
+import { aimLens, briefs, cameraReady, expose, practiceSubjects, subjects, timberBrief, type Camera, type Exposure, type Subject } from './aerial.ts'
 import { openMill, parkCrane, rackScore, type Mill } from './lumber.ts'
 import { atControls, millClosed, operate } from './millStation.ts'
 import { client, order } from './jobs.ts'
@@ -36,9 +36,13 @@ export type OrderBook = {
 }
 
 export function orderBook(seed: number, date: number): OrderBook {
+  // Keep the early rotation intact. Evie's first trip across the pass
+  // comes on a day off, then joins the rotation for owner flights.
+  const brief = date === 1 || date === 3 ? 0 : date === 40 ? timberBrief :
+    draw(seed, date, 22, date <= seasonLength ? timberBrief : briefs.length)
   return {
     ticks: 0, racks: 0, prints: [], receipts: [], retired: [],
-    camera: { brief: date === 1 || date === 3 ? 0 : draw(seed, date, 22, briefs.length), open: false, steady: 0, quality: 0 },
+    camera: { brief, open: false, steady: 0, quality: 0 },
   }
 }
 
@@ -52,12 +56,13 @@ export function orderClock(book: OrderBook) {
   const t = availableSeconds(book)
   return t ? Math.floor(t / 60) + 'm ' + String(t % 60).padStart(2, '0') + 's' : 'Closed'
 }
-// The longer run over the dam costs about 25 extra litres on the
-// steady route. Evie includes one travel allowance in the pair.
+// Evie includes one travel allowance for the longer round trips.
+// The third print is always optional.
 export function orderQuote(book: OrderBook, kind: Order) {
-  const lake = kind === 'photos' && briefs[book.camera.brief].shots.slice(0, 2)
-    .some(id => id === 'cottages' || id === 'cove')
-  return orderPrice[kind] + (lake ? 4800 : 0)
+  if (kind !== 'photos') return orderPrice[kind]
+  const brief = book.camera.brief
+  const lake = briefs[brief].shots.slice(0, 2).some(id => id === 'cottages' || id === 'cove')
+  return orderPrice.photos + (brief === timberBrief ? 9600 : lake ? 4800 : 0)
 }
 export const rackNumber = (book: OrderBook) => book.racks + book.retired.filter(k => k === 'rack').length
 export const cameraTarget = (book: OrderBook) => book.practice && book.practice !== 'rack' ?
@@ -188,7 +193,7 @@ export function canPractise(f: WorkingFlight) {
 }
 
 export function practise(f: WorkingFlight, task: Practice) {
-  if (!canPractise(f) || (task === 'rack' ? millClosed(f) : !Object.hasOwn(subjects, task) || limited(f.day))) return false
+  if (!canPractise(f) || (task === 'rack' ? millClosed(f) : !practiceSubjects(f.day.morning.number).includes(task) || limited(f.day))) return false
   begin(f, task === 'rack' ? 'rack' : 'photos', task)
   return true
 }
@@ -222,6 +227,8 @@ function finishOrder(day: Day, book: OrderBook, now: number) {
   const accuracy = order === 'rack' ? rackScore(book.mill!) : undefined
   const cents = accuracy !== undefined ? rackPay(accuracy) : orderQuote(book, order)
   const note = order === 'rack' ? cents > orderPrice.rack ? 'Straight stack bonus · Leon' : 'Strapped and ready · Leon' :
+    order === 'photos' && book.camera.brief === timberBrief && availableSeconds(book) >= minimumTime.angle ?
+      'Evie · Lovely pair! I’ve put $36 under Extra work for a picture of the springs.' :
     order === 'photos' ? 'Postcards delivered · Evie' : 'Extra print · Evie'
   day.earnings += cents
   book.receipts.push({ order, cents, ...(order === 'rack' && { rack: rackNumber(book), accuracy }) })

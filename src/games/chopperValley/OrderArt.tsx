@@ -52,6 +52,39 @@ function Foreground({ name }: { name: Subject }) {
       <path fill="#915332" d="M13 62h27v12H13zm45 5h44v8H58z" />
       <path stroke="#ffd692" strokeWidth="2" d="M13 63h27m-27 4h27m-27 4h27m18-3h44m-44 4h44" />
     </>
+    case 'train': return <>
+      <path fill="#225348" d={pine} transform="translate(87 13) scale(1.8)" />
+      <path fill="#2e382e" d="M0 65h120v6H0zM99 40h21v18H99z" />
+      <path fill="#ab542e" d="M68 30h27v27H68zM33 31h9v13h-9zM28 42h39v15H28z" />
+      <path fill="#583d32" d="M28 28h19l-4 9H32zM65 25h34v6H65zM21 54h78v5H15z" />
+      <path fill="#273b39" d="M73 34h7v11h-7zm10 0h8v11h-8zM22 42h9v12h-9zM49 37h9v5h-9z" />
+      <path fill="#df8550" d="M31 43h36v4H31zm34-18h34v2H65z" />
+      {[34, 51, 68, 85].map(cx => <circle key={cx} cx={cx} cy="59" r="6.6" fill="#253433" stroke="#bb885a" strokeWidth="1.6" />)}
+      <path stroke="#edb368" strokeWidth="2" d="M33 60h36" />
+      <circle fill="#fed481" cx="23" cy="44" r="3" />
+      <path fill="#657942" d="M14 71l11-12-1 9 9-5-3 8 8-2-5 7zm67 2 8-9 2 4 4-9 1 10 9-5-3 10z" />
+    </>
+    case 'trestle': return <>
+      <path fill="#204b42" d="M0 35l18-3 32 31 16 6 35-39 19 3v47H0z" />
+      <path fill="#39786e" d="M61 63l10 5-13 4 32 8H54l-12-8 22-4z" />
+      {[26, 50, 74].map(x => <g key={x} transform={'translate(' + x + ' 35)'}>
+        <path fill="none" stroke="#653f2e" strokeWidth="4" d="M1 0-3 47M19 0l4 47M-3 19h26M-4 39h28" />
+        <path fill="none" stroke="#c4844c" strokeWidth="2.3" d="m0 0 21 19L-3 39M20 0 0 19l23 20" />
+      </g>)}
+      <path fill="#643d30" d="M0 29h120v7H0z" />
+      <path stroke="#ffcf7f" strokeWidth="2.6" d="M0 30h120" />
+      <path fill="#50734a" d="M0 37h23l13 21 12 22H0zm120-3H97L83 61 70 80h50z" />
+    </>
+    case 'springs': return <>
+      <path fill="#214f42" d={pine} transform="translate(95 10) scale(1.55)" />
+      <path fill="#42634d" d="M12 57 31 46l41-3 35 10 13 27H18z" />
+      {[[82, 51, 17], [41, 61, 24], [84, 69, 14]].map(([x, y, r]) => <g key={x}>
+        <ellipse cx={x} cy={y} rx={r} ry={r * .39} fill="#4ad0c3" stroke="#d9c99e" strokeWidth="3" />
+        <ellipse cx={x} cy={y} rx={r * .65} ry={r * .25} fill="#168b90" />
+      </g>)}
+      <path fill="none" stroke="#fafbd9" strokeWidth="3.6" strokeLinecap="round" opacity=".86"
+        d="M34 57c10-11-11-12 0-23m11 18c12-12-12-16 0-30m10 34c8-9-9-10 0-20m21 11c9-10-9-9 0-20m10 21c7-7-7-11 1-16" />
+    </>
     case 'tents': return <>
       <g fill="#1b5044"><path d={pine} transform="translate(33 15) scale(1.6)" /><path d={pine} transform="translate(90 25) scale(1.2)" /></g>
       <path fill="#2a5444" d="M14 67h70l12-13 15 3-5 5-68 11z" />

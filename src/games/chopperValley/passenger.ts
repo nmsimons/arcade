@@ -9,6 +9,7 @@ import { atSlider, atStep, cross, passengerCapacity, rearPosition as position, h
 import { bagAction } from './supplies.ts'
 import { pepperOffering } from './ball.ts'
 import { booked, atPassengerStop, order } from './jobs.ts'
+import { springPickup, stationStop, visitingOffice, walkToAircraft } from './timberTrips.ts'
 import { searching } from './lineSurvey.ts'
 import { balance, stand, stepToMark, stride, steer } from './footwork.ts'
 import { paceLimit } from './injury.ts'
@@ -63,7 +64,7 @@ function invitation(f: Flight, job?: Booking) {
   const waiting = task.party.filter(id => !riderFor(f, id))
   if (!waiting.length) return
   const person = waiting.map(id => nearbyPerson(f, id)).find(a => a && distance(a, f.pilot) <= 2.62)
-  if (!person) return
+  if (!person || (stationStop(job) && visitingOffice(person))) return
   const invite = waiting.length === 3 ? 'Invite all three' : waiting.length === 2 ? 'Invite both' : 'Invite'
   const label = invite + (pickupVehicle(f, person, task) === 'truck' ? ' into SUV' : ' aboard')
   return { person, booking: job, label }
@@ -154,6 +155,9 @@ function clear(f: Flight, a: Person, from: Point, to: Point, level = a.z) {
     if (insideTruck(f.truck, x, y, 0.336)) return false
     const z = footing(f, x, y, level, a)
     if (z === undefined || Math.abs(z - level) > 0.24) return false
+    // Judge the rise of each step. Measuring from the start of a long
+    // bend can reject the very same slope halfway round the turn.
+    level = z
   }
   return true
 }
@@ -455,6 +459,7 @@ function collectGuest(f: Flight) {
     say(f, truck ? 'Leave the passenger doors clear' : 'Meet at the rear door')
     return
   }
+  if (springPickup(job) && walkToAircraft(f, guests[0])) return
   for (const a of guests) if (a.trip && !a.trip.door) leaveErrand(f, a)
 }
 

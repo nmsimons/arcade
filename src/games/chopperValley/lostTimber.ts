@@ -36,7 +36,15 @@ export const springWalk = [
   [1279, 661], [1278, 665], [1274, 668], [1267, 669], [1260, 669], [1260, 671],
 ]
 export const clearings = [{ x: station.x, y: 592 }, { x: 1256, y: 704 }]
+// Only the two meadows are landing sites. The sightseeing fixes sit on
+// the locomotive and the middle span, away from both landing centres.
+export const stationMeadow = { ...clearings[0], name: station.name, z: 71.85 }
+export const springMeadow = { ...clearings[1], name: 'Hot springs', z: 24 }
+export const mailTrain = { name: 'Mail train', x: 1364, y: rail.y, z: rail.z + 2.6 }
+export const trestle = { name: 'Trestle', x: 1308, y: rail.y, z: rail.z }
+export const bathhouseDoor = { x: bathhouse.x + 4, y: bathhouse.y, z: 24.16, yaw: 0 }
 export const springLevel = 23.625
+export const steamPools = { name: 'Steaming pools', x: 1258, y: 681, z: springLevel }
 export const pools = [
   { x: 1251, y: 678, r: 6.6, aspect: .78, depth: 1.78 },
   { x: 1266, y: 676, r: 4.65, aspect: .85, depth: 1.26 },

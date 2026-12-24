@@ -21,7 +21,7 @@ const site = name => jobSites().find(s => s.name === name)
 const trips = [
   [3, 'tour', 7, -1], [3, 'tour', 7, 1], [19, 'negatives'],
   [23, 'two-rolls', 7, 1, 'Box Canyon'], [23, 'two-rolls', 7, 1, 'North bank'],
-  [39, 'stone-lines'], [45, 'long-lens'], [47, 'fern-book'], [49, 'new-map'], [49, 'first-map', 3],
+  [29, 'old-route'], [39, 'stone-lines'], [45, 'long-lens'], [47, 'fern-book'], [48, 'plant-press'], [57, 'old-mill'], [49, 'new-map'], [49, 'first-map', 3],
   [54, 'smoke-test', 3], [54, 'smoke-test', 7], [60, 'last-watch'],
 ]
 
@@ -37,6 +37,14 @@ function fly([date, id, seed = 7, side = 1, drop]) {
   const f = startDay(morning)
   f.time = 4
   checkBoard(f.day, f.time)
+  if (f.day.shift.service) {
+    // Workshop days always spawn the helicopter at base. Start this
+    // loaded leg at the guest's clearing, after the service and pickup.
+    f.day.shift.service.stage = 'ready'
+    Object.assign(f, { x, y, z, yaw: 0 })
+  }
+  assert.equal(f.x, x)
+  assert.equal(f.y, y)
   assert.ok(selectJob(f, f.day.jobs.findIndex(j => j.id === id)))
   const job = f.day.jobs[f.day.selected]
   const group = order(job).party
@@ -50,7 +58,7 @@ function fly([date, id, seed = 7, side = 1, drop]) {
   Object.assign(f.pilot, { mode: 'seated', focus: 0, x, y, z })
   f.rooms.resume(f, 0)
   carryPassengers(f, job, drop)
-  const door = handleMark(f, 1)
+  const door = handleMark(f, f.rider.side)
   Object.assign(f.pilot, { mode: 'walking', x: door.x, y: door.y, z: f.z, yaw: door.yaw, focus: 1 })
   f.rooms.update(f, dt)
   stand(f.pilot)
@@ -90,11 +98,53 @@ function carryPassengers(f, job, drop) {
     from = target.name
     referenceLeg(f, target, via, true, height)
   }
-  hold(88, { power: true })
-  hold(99)
-  hold(6, { power: true })
-  hold(110)
-  assert.equal(f.engine.stage, 'running')
+  function start() {
+    hold(88, { power: true })
+    hold(99)
+    hold(6, { power: true })
+    hold(110)
+    assert.equal(f.engine.stage, 'running')
+  }
+  function land(name) {
+    leg(site(name), false)
+    assert.ok(f.softLanding)
+    hold(80, { collectiveTarget: 0 })
+    hold(420, { power: true })
+    hold(8)
+    assert.equal(f.engine.stage, 'off')
+  }
+  function place(p, dx = 0, dy = 0) {
+    Object.assign(f.pilot, { mode: 'walking', x: p.x + dx, y: p.y + dy, z: p.z ?? f.z, yaw: p.yaw, focus: 1 })
+    stand(f.pilot)
+    f.rooms.resume(f, 0)
+  }
+  start()
+  if (task.stopover) {
+    const vera = f.rider.person
+    land(task.stopover)
+    assert.equal(job.visits, 0)
+    place(handleMark(f, f.rider.side))
+    assert.match(passengerAction(f)?.label ?? '', /let out/)
+    tick({ interact: true })
+    hold(170)
+    place(f, 4, 4)
+    for (let i = 0; i < 90 / dt && (!job.visits || vera.trip.next < vera.trip.path.length); i++) tick()
+    assert.ok(job.visits === 1 && !job.paid && !f.riders.length, jobHint(f, job))
+    place(vera, 1, .2)
+    assert.equal(passengerAction(f)?.booking, job)
+    tick({ interact: true })
+    place(f, 4, 4)
+    for (let i = 0; i < 30 / dt && f.rider?.mode !== 'riding'; i++) tick()
+    assert.equal(f.rider?.mode, 'riding')
+    hold(120)
+    place(handleMark(f, f.rider.side))
+    assert.match(passengerAction(f)?.label ?? '', /Close/)
+    tick({ interact: true })
+    hold(120)
+    Object.assign(f.pilot, { mode: 'seated', x: f.x, y: f.y, z: f.z, yaw: f.yaw, focus: 0 })
+    f.rooms.resume(f, 0)
+    start()
+  }
   for (const [i, sight] of (task.sights ?? []).entries()) {
     const p = site(sight)
     if (task.pass === 'ridge') leg({ ...p, x: p.x - 48 }, true, 147)
@@ -123,15 +173,10 @@ function carryPassengers(f, job, drop) {
       // Some approaches clear a ridge very close to the sight.
       if (job.visits === i) go({ ...p, z: Math.min(147, p.z + 60), yaw: f.yaw }, 'hold')
     }
-    assert.ok(job.visits >= i + 1, sight + ' · ' + jobHint(f, job))
+    assert.ok(job.visits >= i + 1 + Number(!!task.stopover), sight + ' · ' + jobHint(f, job))
   }
-  if (id === 'fern-book') assert.ok(f.day.shift.tents)
-  leg(site(drop ?? task.to), false)
-  assert.ok(f.softLanding)
-  hold(80, { collectiveTarget: 0 })
-  hold(420, { power: true })
-  hold(8)
-  assert.equal(f.engine.stage, 'off')
+  if (id === 'fern-book') assert.ok(f.day.shift.fernView)
+  land(drop ?? task.to)
 }
 
 // Keep one in-memory save from the first morning into owner work. Stage
@@ -232,11 +277,12 @@ function summer(seed, { reverse = false, detours = false } = {}) {
     resume()
     const loaded = f.day.jobs[index]
     carryPassengers(f, loaded)
-    door(side, true)
+    const exit = f.rider.side
+    door(exit, true)
     wait(1100)
     assert.ok(loaded.paid, jobHint(f, loaded))
     assert.equal(f.riders.length, 0)
-    door(side, false)
+    door(exit, false)
     wait(130)
     rides++
   }

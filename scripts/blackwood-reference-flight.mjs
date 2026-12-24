@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { clamp, dt, hoverBlocker, hoverLever, neutral } from '../src/games/chopperValley/flight.ts'
 import { jobSites, routeWind } from '../src/games/chopperValley/jobs.ts'
 import { payload } from '../src/games/chopperValley/supplies.ts'
+import { timberBends } from '../src/games/chopperValley/timberRoute.ts'
 import { ground } from '../src/games/chopperValley/valley.ts'
 import { firstMorning, startDay, stepDay } from '../src/games/chopperValley/workingDay.ts'
 
@@ -30,9 +31,40 @@ function route(names) {
   return stops.map(name => sites.find(s => s.name === name))
 }
 
+// Follow the moving bearing through the pass at full collective. Turn
+// on the fly, with a little more speed on the long valley approach.
+function crossPass(f, target, steady) {
+  let bend = timberBends(f, target)[0]
+  if (!bend) return
+  const { tick } = precisionPilot(f, target.name)
+  const x = f.x, y = f.y
+  let climbing = true
+  for (let i = 0; i < 240 / dt; i++) {
+    const c = cos(f.yaw), s = sin(f.yaw)
+    const angle = bearing(f, bend ?? target) - f.yaw
+    const pedal = steer(1.6 * atan2(sin(angle), cos(angle)) - .18 * f.yawRate)
+    if (f.z >= 148) climbing = false
+    if (climbing || !bend) {
+      const u = (bend ? (x - f.x) * .36 : 0) - f.vx
+      const v = (bend ? (y - f.y) * .36 : 0) - f.vy
+      if (!bend && hypot(u, v) < 1) return
+      const ax = .75 * u - .26 * routeWind(f, 0)
+      tick({ forward: clamp((ax * c + .75 * v * s) * .155, -.68, .68),
+        right: clamp((.75 * v * c - ax * s) * .155, -.68, .68), pedal, collectiveTarget: 1 })
+    } else {
+      const drift = f.vy * c - f.vx * s
+      const forward = f.x < 930 ? steady ? .63 : .96 : steady ? .48 : .57
+      tick({ forward, right: clamp(pedal - .1 * drift, -.8, .8), pedal, collectiveTarget: 1 })
+      bend = timberBends(f, target)[0]
+    }
+  }
+  assert.fail('Could not cross the pass to ' + target.name)
+}
+
 // Fly with normal controls. Climb clear, aim along the route, brake to
 // a hover at the next mark, then either turn or settle onto the skids.
 export function referenceLeg(f, target, via, steady, photoHeight) {
+  crossPass(f, target, steady)
   const heading = bearing(f, target)
   let peak = 0
   for (let i = 0; i <= 250; i++)
@@ -49,7 +81,10 @@ export function referenceLeg(f, target, via, steady, photoHeight) {
     if (phase === 'climb' && f.z >= height - 2 && abs(error) < .04) phase = 'cruise'
     if (phase === 'cruise' && along < max(65, 1.3 * u + u * u / 17)) phase = 'brake'
     if (phase === 'brake' && distance < 1.8 && hypot(u, v) < 1) phase = 'wait'
-    if (phase === 'wait' && (delay -= dt) < 0) {
+    // After crossing the pass the aircraft can be on station before
+    // the lens is low enough. Finish the descent before auto-hover.
+    const framed = photoHeight === undefined || (abs(f.z - photoHeight) < .8 && abs(f.vz) < .3)
+    if (phase === 'wait' && (delay -= dt) < 0 && framed) {
       if (via) return
       phase = 'land'
     }

@@ -79,18 +79,18 @@ Prototype one award per day with a completed regular booking, regardless of job 
 
 ## Testing a 60-day season
 
-Run `node scripts/review-blackwood-summer.mjs --fly --seeds=32`. The [summer simulation](../scripts/review-blackwood-summer.mjs) uses the actual calendar, quotes, share, suggested contribution and settlement logic. It measures 102 distinct routes with a calm-air pilot plus [Ken’s high-line flights](../scripts/blackwood-reference-line.mjs). It includes replacement fuel and adds two minutes of running costs for each sling or rescue. Local work goes by road. Add `--check-flight` to fly the opening day, or `--json` for daily receipts and the early and late payoff comparisons.
+Run `node scripts/review-blackwood-summer.mjs --fly --seeds=32`. The [summer simulation](../scripts/review-blackwood-summer.mjs) uses the actual calendar, quotes, share, suggested contribution and settlement logic. It measures 107 distinct routes with a calm-air pilot plus [Ken’s high-line flights](../scripts/blackwood-reference-line.mjs). It includes replacement fuel and adds two minutes of running costs for each sling or rescue. Local work goes by road. Add `--check-flight` to fly the opening day, or `--json` for daily receipts and the early and late payoff comparisons.
 
 The pilot takes bookings in listed order and declines optional radio outings. Road work, the time spent searching, photography, passenger transfers, time on foot and weather are simplified. The pilot budgets fuel consumed over the day without simulating trips to the pump. The comparison uses the 60% rule mechanically even on the last evening, when the game offers the pilot a final choice.
 
 | Work across 32 seeds | Titles using the rule alone | Payoff date or remaining balance | Could finish from savings |
 | --- | ---: | --- | ---: |
-| Regular work | 32 | Days 56–57, median 56.5 | 32 |
-| Regular work and a $72 rack every sixth date that has duty | 32 | Days 54–56, median 55 | 32 |
+| Regular work | 32 | Days 56–57, median 57 | 32 |
+| Regular work and a $72 rack every sixth date that has duty | 32 | Days 55–56, median 55 | 32 |
 | Same, 10% more fuel and engine time, one road landing and one hard landing every 12 days | 32 | Days 59–60, median 59 | 32 |
-| Essential work only | 0 | $3,254.71–$3,530.30 outstanding | 0 |
+| Essential work only | 0 | $3,264.13–$3,539.72 outstanding | 0 |
 
-With only essentials, pilots finish $343.18–$840.49 short even after using all savings. Regular work leaves $6,604.11–$7,334.68 once the aircraft is paid for. Spending everything above the $420 reserve buys the machine on days 36–38. Saving up until day 60 gives the same final cash for the same work. The script checks each daily share plus cash payment and reconciles the title balance and cash ledger to the cent.
+With only essentials, pilots finish $358.87–$856.18 short even after using all savings. Regular work leaves $6,623.86–$7,354.42 once the aircraft is paid for. Spending everything above the $420 reserve buys the machine on days 37–39. Saving up until day 60 gives the same final cash for the same work. The script checks each daily share plus cash payment and reconciles the title balance and cash ledger to the cent.
 
 In summer 7 the full roster on days 36 and 52 uses about 211 L and 199 L respectively. Check fuel before taking a long final job. The longest stretch of work already done before one last assignment was 14 minutes of engine time on day 36. Try **Dispatch help → Enable safe stops** when comparing how much a crash costs a new pilot. See the [playtest guide](chopper-valley-summer-playtest.md).
 

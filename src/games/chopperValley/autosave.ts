@@ -1,5 +1,5 @@
 import { saveKey, validMorning, type SavedGame } from './savedDay.ts'
-import { hoverLever, type Controls, type Flight } from './flight.ts'
+import type { Controls, Flight } from './flight.ts'
 import { cottageRooms, lots } from './lakeBuildings.ts'
 import { locate, type Journey, type Point } from './errands.ts'
 import { takeWalk, walkBetween } from './dailyLife.ts'
@@ -16,7 +16,7 @@ import { walkAt } from './buildings/walking.ts'
 import { apronX, sawStop } from './lumber.ts'
 import { atControls } from './millStation.ts'
 import { stand } from './footwork.ts'
-import { leaveErrand } from './passenger.ts'
+import { approach } from './approaches.ts'
 import { order, selectJob, waitHere, firstBooking, jobSites, jobs } from './jobs.ts'
 import { preview, story } from './story/book.ts'
 import { restoreMemories } from './story/runtime.ts'
@@ -25,12 +25,14 @@ import { rehearseVisit } from './story/practice.ts'
 import { takeSeat } from './chairs.ts'
 import { routine } from './residents.ts'
 import { engine, tankLitres } from './engine.ts'
-import { activeCall, checkBoard, fines, flightRecord, pending, updateRadio, type Booking, type Day, type Morning } from './daybook.ts'
+import { activeCall, checkBoard, fines, flightRecord, notify, pending, updateRadio, type Booking, type Day, type Morning } from './daybook.ts'
+import { repeatDirections } from './landmarks.ts'
 import { closeBooking, followExtra, inCharge, limited, onHold, practise, retireOrder, startAtMill, startOrder, type Order, type Practice } from './extraWork.ts'
 import { seasonLength, settleSummer, type Settlement } from './season.ts'
 import { summerPlan } from './summerSchedule.ts'
 import { validShift, validSummerPlan } from './summerSave.ts'
-import { highLine, searching, sections, station } from './lineSurvey.ts'
+import { canReport, highLine, searching } from './lineSurvey.ts'
+import { validFieldLens } from './fieldSurvey.ts'
 import { helpAction, type HelpAction } from './dispatchHelp.ts'
 
 export { saveKey }
@@ -308,7 +310,7 @@ function rejoin(a: Person, j: Journey) {
 }
 
 function setupOf(m: Mission) {
-  return JSON.stringify([m.type, m.client, m.companions, m.helicopter, m.from, m.to, m.side, m.sights, m.parcel, m.injury, m.weather, m.line])
+  return JSON.stringify([m.type, m.client, m.companions, m.helicopter, m.from, m.to, m.side, m.sights, m.parcel, m.injury, m.weather, m.line, m.pass, m.lift, m.hitch, m.eitherBank])
 }
 
 // Summer saves contain both the morning offers and the active bookings.
@@ -318,7 +320,13 @@ function refreshBriefs(morning: Morning, day?: Day) {
   if (!season?.plan) return
   const saved = season.plan
   const current = summerPlan(season, morning.number)
-  if (saved.title === current.title && saved.part === current.part) {
+  // A new shift note can refer to a job added after this day was saved.
+  // Keep the original instructions when the roster has changed.
+  if (saved.title === current.title && saved.part === current.part && saved.jobs.length === current.jobs.length &&
+      saved.jobs.every((job, i) => {
+        const row = current.jobs[i]
+        return typeof job !== 'string' && typeof row !== 'string' && job.id === row.id
+      })) {
     saved.note = current.note
     if (day?.shift) day.shift.note = current.note
   }
@@ -386,9 +394,10 @@ function restore(state: ReturnType<typeof snapshot> & { daisy?: Flight['pepper']
     throw Error('Invalid shift')
   restoreFlightRecord(body.day)
   const lens = body.lineLens
-  if (lens && (!searching(body.day.jobs[body.day.selected]) || !body.autoHover ||
-      !Number.isInteger(lens.span) || !highLine[lens.span] || !Number.isInteger(lens.slot) ||
-      !highLine[lens.span].balls[lens.slot] || !Number.isFinite(lens.repeat))) body.lineLens = undefined
+  const focus = body.day.jobs[body.day.selected]
+  if (lens && (!body.autoHover || (lens.field ? !validFieldLens(lens, focus) :
+      (!searching(focus) && !canReport(body.day)) || !Number.isInteger(lens.span) || !highLine[lens.span] ||
+      !Number.isInteger(lens.slot) || !highLine[lens.span].balls[lens.slot] || !Number.isFinite(lens.repeat)))) body.lineLens = undefined
   body.day = { ...body.day, jobs: body.day.jobs.map(resumeBooking) }
   // A damaged, short-lived receipt should never cost a pilot the shift.
   const { slot, updates } = body.day
@@ -464,7 +473,7 @@ function restore(state: ReturnType<typeof snapshot> & { daisy?: Flight['pepper']
       const task = order(booking)
       escortInside(a, booking.rescue.admission, booking.paid && task.kind === 'passenger' ? task.arrival : undefined)
     } else if (trip && booking) {
-      waitHere(a, pose, pose.yaw, trip.action, trip.motion === 'watch')
+      waitHere(a, pose, pose.yaw, trip.action, trip.motion)
       if (booking.paid && !booking.rescue) a.trip!.period = 'arrival'
     }
     if (trip && a.trip) {
@@ -474,6 +483,9 @@ function restore(state: ReturnType<typeof snapshot> & { daisy?: Flight['pepper']
       a.trip.wait = trip.wait ?? Infinity
       a.trip.duration = trip.duration ?? Infinity
       if (routeSize !== a.trip.path.length || a.trip.next > a.trip.path.length || blockedAtMill(a, a.trip)) rejoin(a, a.trip)
+      // An older save may only have a single pickup mark for a walk
+      // that was in progress. A final mark has no stride to resume.
+      if (a.trip.next === a.trip.path.length) a.trip.wait = a.trip.duration = Infinity
       // A finished route stops ticking. Place a settled occupant at
       // the current fixture even when an older floor plan moved it.
       const stop = a.trip.path.at(-1)
@@ -524,7 +536,7 @@ function restore(state: ReturnType<typeof snapshot> & { daisy?: Flight['pepper']
   return f
 }
 
-export type BoardAction = 'open' | 'report' | 'sunset' | 'release' | 'follow-extra' | number | HelpAction |
+export type BoardAction = 'open' | 'report' | 'sunset' | 'release' | 'follow-extra' | 'landmarks' | 'directions' | 'safe-stops' | number | HelpAction |
   { crane: 'practice' | 'paid'; acceptRisk: boolean } |
   { order: Order; acceptRisk: boolean } | { practice: Practice } | { decline: number }
 type Tick = { input: Controls; wind: number; repeat?: number } | { board: BoardAction }
@@ -538,7 +550,17 @@ function applyBoardAction(f: WorkingFlight, action: BoardAction) {
     if (!job || onHold(f, job) || (job.priority === 'outing' && limited(day) && job.offer)) return false
     return selectJob(f, action)
   } else if (!day.shift) return false
-  else if (action === 'report') {
+  else if (action === 'safe-stops') {
+    if (day.shift.savedJobs === undefined) day.shift.savedJobs = 0
+    else delete day.shift.savedJobs
+  } else if (action === 'landmarks') {
+    if (day.shift.landmarks) delete day.shift.landmarks
+    else day.shift.landmarks = true
+  } else if (action === 'directions') {
+    const cue = repeatDirections(f)
+    if (!cue) return false
+    notify(day, time, cue)
+  } else if (action === 'report') {
     checkBoard(day, time)
     if (day.radioAt !== undefined && !day.jobs.some(j => pending(j) && j.offer !== 'standby'))
       updateRadio(day, Math.max(time, day.radioAt))
@@ -579,6 +601,10 @@ type Save = {
   morning: Morning
   survey?: number
   state?: ReturnType<typeof snapshot>
+  // A literal true references state itself. Otherwise keep one frozen
+  // snapshot alongside the live save, never a chain of previous saves.
+  stop?: true | ReturnType<typeof snapshot>
+  recovered?: true
   dream?: boolean
   tail?: Tick[]
   selected?: number
@@ -613,8 +639,19 @@ function writeSave(store: Store, expected: string | null, data: string): SavePro
   }
 }
 
+// The slot already holds the full morning, which load() reattaches before
+// restoring either state. Keep the date and seed for checking a safe stop,
+// without embedding the same two JPEGs in every copy of the day.
+function slotState(state: ReturnType<typeof snapshot>) {
+  const { day } = state
+  const { season } = day.morning
+  if (!season?.postcard && !season?.keepsakes) return state
+  const morning = { ...day.morning, season: { ...season, postcard: undefined, keepsakes: undefined } }
+  return { ...state, day: { ...day, morning } }
+}
+
 function newGameSave(flight = startDay(summerMorning())) {
-  return JSON.stringify({ morning: flight.day.morning, state: snapshot(flight) })
+  return JSON.stringify({ morning: flight.day.morning, state: slotState(snapshot(flight)) })
 }
 
 export function replaceSavedDay({ store, current }: SavedGame) {
@@ -635,6 +672,43 @@ function checkpoint(f: WorkingFlight) {
   )
 }
 
+function newStop(f: WorkingFlight) {
+  const shift = f.day.shift
+  if (shift?.savedJobs === undefined || shift.final || !f.grounded || f.engine.stage !== 'off' || f.rpm > .04 ||
+      f.riders.length || f.carry || f.kit.transfer || f.kit.place === 'hands' || f.cargo?.line ||
+      f.hose.place !== 'pump' || f.hose.transfer || f.sliders.handle || f.day.invitation ||
+      f.pilot.rappel || (f.pilot.mode !== 'seated' && (f.pilot.mode !== 'walking' || f.pilot.travel.mode !== 'ground')) ||
+      shift.orders.camera.open || shift.orders.mill?.operating || activeCall(f.day)) return 0
+  let paid = 0
+  for (const job of f.day.jobs) if (job.paid) paid++
+  return paid > shift.savedJobs && checkpoint(f) ? paid : 0
+}
+
+function sameShift(stop: ReturnType<typeof snapshot>, active: WorkingFlight) {
+  const d = stop.day, current = active.day
+  return stop.survey === currentSurvey && stop.time <= active.time && !stop.crash && !d?.shift?.final &&
+    d?.morning?.number === current.morning.number && d.morning.season?.seed === current.morning.season?.seed &&
+    !!d.shift?.savedJobs && d.shift.savedJobs === current.shift?.savedJobs &&
+    Array.isArray(d.jobs) && d.jobs.length === current.jobs.length &&
+    d.jobs.every((j, i) => j?.id === current.jobs[i].id && (!j.paid || current.jobs[i].paid)) &&
+    d.jobs.filter(j => j.paid).length === d.shift.savedJobs
+}
+
+// A rollback changes work, never a pilot's navigation or crash settings.
+// Leave the opening accounts and itinerary exactly as they were.
+function restartMorning({ day: { morning, shift } }: WorkingFlight) {
+  const s = morning.season
+  if (!s || !shift) return morning
+  const safeStops = shift.savedJobs !== undefined
+  if (safeStops === !!s.safeStops && s.landmarks === shift.landmarks) return morning
+  const season = { ...s }
+  if (safeStops) season.safeStops = true
+  else delete season.safeStops
+  if (shift.landmarks) season.landmarks = true
+  else delete season.landmarks
+  return { ...morning, season }
+}
+
 // Local playtesting starts at the selected job. Use a fresh in-memory
 // slot so neither a reload nor a crash can alter the player's real day.
 export function practiceSession(name: string | null) {
@@ -651,42 +725,8 @@ export function practiceSession(name: string | null) {
     }
     return rehearsal(JSON.stringify({ morning }))
   }
-  const lineDate = name === 'line-patrol' ? 13 : name === 'missing-marker' ? 34 : name === 'hot-connection' ? 55 : 0
-  if (lineDate) {
-    const morning = summerMorning()
-    morning.number = lineDate
-    morning.season!.plan = summerPlan(morning.season!, lineDate)
-    const f = startDay(morning)
-    f.time = 3
-    checkBoard(f.day, f.time)
-    selectJob(f, f.day.jobs.findIndex(j => j.id === name))
-    const job = f.day.jobs[f.day.selected]
-    // Practise the flying part immediately. On the search Ken stays at
-    // the works, exactly as he does on the ordinary summer booking.
-    const site = station(f.day, job) ?? sections[0]
-    if (!searching(job)) {
-      const [person] = f.staff.splice(f.staff.findIndex(p => p.profile.id === job.terms!.client), 1)
-      // Skip the walk to the helicopter but retire the pickup routine
-      // just as an ordinary invitation does before it hands over the guest.
-      leaveErrand(f, person)
-      f.riders.push({ person, mode: 'riding', side: 1, path: [], clock: 0, wait: 0, ground: 0 })
-      job.aboard = true
-      job.transport = 'helicopter'
-    }
-    const yaw = site.yaw
-    const offset = searching(job) ? 19 : 8
-    const approach = name === 'line-patrol' ? 18 : 0
-    const x = site.x + offset * Math.sin(yaw) - approach * Math.cos(yaw)
-    const y = site.y - offset * Math.cos(yaw) - approach * Math.sin(yaw)
-    const z = searching(job) ? 43 : name === 'hot-connection' ? site.z + 12 : 34
-    Object.assign(f, { x, y, z, yaw, grounded: false, rpm: 1, lever: hoverLever(f.riders.length), cushion: 0, steadyTime: 1,
-      autoHover: searching(job), hoverAnchor: searching(job) ? { x, y } : null })
-    f.engine = { ...engine(false), fuel: morning.aircraft.fuel }
-    Object.assign(f.pilot, { mode: 'seated', x, y, z, yaw, focus: 0 })
-    stand(f.pilot)
-    f.rooms = cottageRooms()
-    return rehearsal(JSON.stringify({ morning, state: snapshot(f) }))
-  }
+  const ready = name && approach(name)
+  if (ready) return rehearsal(newGameSave(ready))
   const practice = {
     tether: 'generator', canyon: 'bolts', pickup: 'crag', breakfast: 'two-rolls',
     forest: 'lost', cliff: 'ledge', arm: 'pier', ankle: 'last-step', head: 'cove',
@@ -735,13 +775,13 @@ function rehearsal(value: string) {
     setItem: (_, data) => {
       value = data
     },
-  })
+  }, firstMorning, value)
 }
 
-// A single atomic write contains both the current shift and its morning.
-// Once a crash begins the only resumable state is the original morning,
+// A single atomic write contains the current shift and its morning. An
+// opt-in safe stop belongs to this same shift. Never resume a wreck,
 // even if the tab closes while the aircraft is still coming to rest.
-export function workingSession(store?: Store, opening = firstMorning) {
+export function workingSession(store?: Store, opening = firstMorning, approachSave?: string) {
   let current: string | null = null
   let problem: SaveProblem | undefined
   let notice = ''
@@ -754,6 +794,7 @@ export function workingSession(store?: Store, opening = firstMorning) {
   let f: WorkingFlight
   const recent: Tick[] = []
   let base = ''
+  let stop = ''
   let resumed = false
   function load(data: string) {
     const save = JSON.parse(data) as Save
@@ -771,7 +812,14 @@ export function workingSession(store?: Store, opening = firstMorning) {
       if (save.state.memories) save.state.memories = restoreMemories(save.state.memories)
       const active = restore(save.state)
       refreshBriefs(save.morning, active.day)
+      const protectedState = save.stop === true ? save.state : save.stop
+      const hasStop = protectedState && sameShift(protectedState, active)
       if (active.day.shift) {
+        if (active.day.shift.savedJobs && !hasStop) active.day.shift.savedJobs = 0
+        if (hasStop && save.recovered) {
+          active.day.shift.landmarks = save.morning.season?.landmarks
+          notify(active.day, active.time, 'Back at your last safe stop · Completed work kept')
+        }
         delete active.day.shift.fuelLimit
         if (active.hose.place === 'connected') {
           active.day.shift.fuelPaused = true
@@ -779,7 +827,8 @@ export function workingSession(store?: Store, opening = firstMorning) {
         }
       }
       save.state.survey = currentSurvey
-      const checkpointData = JSON.stringify(save.state)
+      const checkpointData = JSON.stringify(slotState(save.state))
+      const previous = hasStop ? save.stop === true ? checkpointData : JSON.stringify(slotState(protectedState)) : ''
       const inputs: Tick[] = []
       for (const tick of save.tail ?? []) {
         if ('board' in tick) {
@@ -801,7 +850,7 @@ export function workingSession(store?: Store, opening = firstMorning) {
         if (selected && !selected.offer && !selected.paid) active.day.selected = save.selected
       }
       // Persist recovered parking even while the resumed game is paused.
-      return { flight: active, base: survey < currentSurvey && checkpoint(active) ? '' : checkpointData, inputs }
+      return { flight: active, base: survey < currentSurvey && checkpoint(active) ? '' : checkpointData, inputs, stop: previous }
     } catch {
       refreshBriefs(save.morning)
       return { flight: startDay(save.morning), notice: 'Restored the morning checkpoint' }
@@ -816,6 +865,7 @@ export function workingSession(store?: Store, opening = firstMorning) {
     notice = loaded.notice ?? ''
     resumed = loaded.base !== undefined
     base = loaded.base ?? ''
+    stop = loaded.stop ?? ''
     recent.length = 0
     for (const input of loaded.inputs ?? []) recent.push(input)
     return loaded.flight
@@ -839,16 +889,21 @@ export function workingSession(store?: Store, opening = firstMorning) {
     return true
   }
   function saveData() {
-    const morning = f.day.morning
+    const morning = f.crash ? restartMorning(f) : f.day.morning
+    if (f.day.shift?.savedJobs === undefined) stop = ''
+    if (f.crash && stop) return '{"morning":' + JSON.stringify(morning) + ',"state":' + stop + ',"stop":true,"recovered":true}'
     if (f.crash) return JSON.stringify({ morning, dream: true, survey: currentSurvey })
     // A climber or swinging pilot has live references to specific
     // holds and lines. Replay only the steps since the last firm
     // footing, instead of trying to persist the geometry itself.
     if (checkpoint(f)) {
-      base = JSON.stringify(snapshot(f))
+      const paid = newStop(f)
+      if (paid) f.day.shift!.savedJobs = paid
+      base = JSON.stringify(slotState(snapshot(f)))
+      if (paid) stop = base
       recent.length = 0
     }
-    if (!base) base = JSON.stringify(snapshot(startDay(morning)))
+    if (!base) base = JSON.stringify(slotState(snapshot(startDay(morning))))
     if (recent.length > 1) {
       const runs = packInputs(recent)
       recent.length = 0
@@ -859,6 +914,7 @@ export function workingSession(store?: Store, opening = firstMorning) {
         JSON.stringify(morning) +
         ',"state":' +
         base +
+        (stop ? ',"stop":' + (stop === base ? 'true' : stop) : '') +
         ',"tail":' +
         JSON.stringify(recent) +
         ',"selected":' +
@@ -877,8 +933,17 @@ export function workingSession(store?: Store, opening = firstMorning) {
   }
   if (!base && !problem) save()
   function commit(next: WorkingFlight) {
-    if (problem?.kind === 'invalid' || problem?.kind === 'conflict' || !write(newGameSave(next))) return f
+    // On a night call return to the ringing radio. The rescue is still
+    // compulsory and abandoning it still costs the entire day.
+    const shift = next.day.shift
+    if (shift?.alarm && !shift.final && shift.savedJobs !== undefined)
+      shift.savedJobs = next.day.jobs.filter(j => j.paid).length
+    const alarm = shift?.alarm && !shift.final && shift.savedJobs
+    const point = alarm ? JSON.stringify(slotState(snapshot(next))) : ''
+    const data = point ? '{"morning":' + JSON.stringify(next.day.morning) + ',"state":' + point + ',"stop":true}' : newGameSave(next)
+    if (problem?.kind === 'invalid' || problem?.kind === 'conflict' || !write(data)) return f
     f = next
+    stop = point
     recent.length = 0
     base = ''
     attemptedAt = f.time
@@ -886,6 +951,7 @@ export function workingSession(store?: Store, opening = firstMorning) {
     return f
   }
   function wake(morning: Morning, dream: boolean) {
+    stop = ''
     f = startDay(morning, dream)
     recent.length = 0
     save()
@@ -963,8 +1029,11 @@ export function workingSession(store?: Store, opening = firstMorning) {
       const resting = f.day.shift?.orders.mill?.rest
       const operating = f.day.shift?.orders.mill?.operating
       const exposures = f.day.shift?.orders.prints.length
+      const reported = f.day.shift?.reported
+      const tents = f.day.shift?.tents
       const assignment = f.day.jobs[f.day.selected]
       const visits = assignment?.visits
+      const firstPier = assignment?.firstPier
       stepDay(f, input, wind)
       if (f.crash) {
         if (!crash) save()
@@ -973,8 +1042,12 @@ export function workingSession(store?: Store, opening = firstMorning) {
       recent.push({ input, wind })
       if (
         input.toggleLight ||
+        (f.day.shift?.savedJobs !== undefined && newStop(f)) ||
         input.releaseCargo ||
-        (assignment?.terms?.line && assignment.visits !== visits) ||
+        ((assignment?.terms?.line || assignment?.terms?.pass) && assignment.visits !== visits) ||
+        firstPier !== assignment?.firstPier ||
+        reported !== f.day.shift?.reported ||
+        tents !== f.day.shift?.tents ||
         part !== f.day.shift?.service?.stage ||
         stack !== f.day.shift?.orders.mill?.placed ||
         resting !== f.day.shift?.orders.mill?.rest ||
@@ -1016,8 +1089,19 @@ export function workingSession(store?: Store, opening = firstMorning) {
       return commit(startDay(tomorrow(f, f.day.shift?.draft?.recover)))
     },
     restart() {
+      if (approachSave) return commit(load(approachSave).flight)
       if (problem?.kind === 'conflict' || f.day.shift?.final) return f
-      return wake(f.day.morning, !!f.crash)
+      if (f.crash && stop) {
+        const recovered = load(saveData())
+        if (recovered.stop) {
+          f = recovered.flight
+          stop = recovered.stop
+          recent.length = 0
+          save()
+          return f
+        }
+      }
+      return wake(restartMorning(f), !!f.crash)
     },
     newGame() {
       if (problem?.kind === 'conflict') return problem.message
@@ -1029,6 +1113,7 @@ export function workingSession(store?: Store, opening = firstMorning) {
         return message
       }
       f = fresh
+      stop = ''
       base = ''
       recent.length = 0
       attemptedAt = f.time

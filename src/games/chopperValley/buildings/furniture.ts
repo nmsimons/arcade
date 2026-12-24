@@ -1,6 +1,7 @@
 import { machinery } from './machinery.ts'
 import { craneConsole, cranePost, rollerTable, sortingBay, timberSkids } from './millFixtures.ts'
 import { appleLayer } from '../apples.ts'
+import { bunkRail, rung } from '../ladder.ts'
 import { equipment } from './equipment.ts'
 import type { Mesh } from '../geometry.ts'
 import { footprint, type Item } from './dimensions.ts'
@@ -168,11 +169,12 @@ export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number,
             }
         }
         if (item === 'bunk') {
+          const { inset, offset, half, height } = bunkRail
           for (const s of [-1, 1]) {
             box(s * (a - 0.035), -0.31, 1.98, 0.068, 1.37, 0.11, larch)
-            box(a - 0.047, 0.66 + s * 0.26, 0, 0.083, 0.064, 2.08, bark)
+            box(a - inset, offset + s * half, 0, .05, .064, height, bark)
           }
-          for (let i = 1; i < 6; i++) box(a - 0.055, 0.66, i * 0.27, 0.075, 0.52, 0.044, larch)
+          for (let i = 1; i <= 3; i++) box(a - inset, offset, i * rung, .04, 2 * half, .055, larch)
         }
         break
       }
@@ -232,7 +234,7 @@ export function furnish(m: Mesh, item: Item, x: number, y: number, turn: number,
         slab(0.38, 0.055, larch)
         box(-0.19, -0.04, 0.435, 0.29, 0.24, 0.053, cloth ?? blue)
         box(-0.198, -0.044, 0.446, 0.29, 0.226, 0.029, white)
-        m.cone(0.29, 0.047, 0.435, 0.063, 0.07, 0.106, cream, 8)
+        m.cone(0.354, 0.161, 0.435, 0.063, 0.07, 0.106, cream, 8)
         break
       case 'firewood':
         slab(0, 0.08, bark)

@@ -3,7 +3,7 @@ import { drawBinoculars } from './binoculars.ts'
 import { canPetPepper } from './pepper.ts'
 import { ballHint } from './ball.ts'
 import { actionButton, chartButton, jumpButton } from './buttons.ts'
-import { atGenerator, inDropZone, slingTrim } from './tether.ts'
+import { atGenerator, cargoName, inDropZone, slingTrim } from './tether.ts'
 import { canLower } from './abseil.ts'
 import { readyToTravel } from './boarding.ts'
 import { jobSites, passengerNames, waypoint } from './jobs.ts'
@@ -245,7 +245,7 @@ export function instruments(
     const jump = controller ? jumpButton.label : 'Space'
     const drop = controller ? 'B' : 'Q'
     const near = motion === 'ground' && nearDoor(f)
-    const line = region && !f.training ? undefined : nearLine(player)
+    const line = region && !f.training ? undefined : nearLine(player, f.rooms)
     const kit = bagAction(f)
     const task = f.kit.transfer
     const label = {
@@ -338,6 +338,7 @@ export function instruments(
       neighbour(f, person ?? null) ||
       (!near && !greet && player.speed < .45 && canPetPepper(f) &&
         (controller ? action : 'X') + '  Pet Pepper') ||
+      (motion === 'ground' && line?.bunk && action + '  Grab ladder') ||
       (f.rooms?.cut && f.rooms.name) ||
       (player.mode !== 'walking'
         ? player.mode === 'exiting'
@@ -638,8 +639,9 @@ export function instruments(
       // Keep the compact destination clear of the height tape throughout
       // the climb. The full chart needs the left side while held open.
       const x = portrait ? w / 2 : compact && !overview && !f.training ? 115 : w - 115
-      const y = portrait ? bottom - 39 : !compact ? h - 54 : short ? 71 : 98
-      if (w > 540 || overview) {
+      const header = !overview && !f.training ? chartSpace?.top ?? 0 : 0
+      const y = portrait ? bottom - 39 : !compact ? h - 54 : Math.max(short ? 71 : 98, header + (short ? 30 : 40))
+      if (overview || (w > 540 && (!compact || y + 32 < bottom))) {
         panel(x - 98, y - (short ? 22 : 32), 196, short ? 44 : 64)
         text(target.name, x + 18, y - (short ? 3 : 6), 13)
         const cycle = controller ? chartButton(onGround && f.pilot.mode !== 'driving').short + ' + Y' : 'M'
@@ -776,7 +778,7 @@ export function instruments(
   if (cargo?.line && !onGround && !danger && !hint) {
     const height = Math.max(0, cargo.z - f.ground(cargo.x, cargo.y))
     const status = cargo.grounded ? 'On ground' : height.toFixed(1) + ' m clear'
-    return { text: 'Generator · ' + status + '    ' + (controller ? 'A / ×' : 'Q') + '  Release tether' }
+    return { text: cargoName(cargo) + ' · ' + status + '    ' + (controller ? 'A / ×' : 'Q') + '  Release tether' }
   }
   if (danger || hint) return {
     text: danger || hint,

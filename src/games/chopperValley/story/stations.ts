@@ -16,6 +16,8 @@ const outside = (name: string, x: number, y: number, yaw: number, height = 0) =>
 // prettier-ignore
 export const stations = {
   sprucePitch:outside('Spruce hollow · Orange tent',pitch.x,pitch.y+2.6,north),
+  spruceView:outside('Spruce hollow · Clearing',pitch.x-.15,pitch.y+3.1,1.02),
+  sprucePath:outside('Spruce hollow · Path by the tent',pitch.x+2,pitch.y+2.8,1.26),
   trailSign:outside('Fox ridge · Trail sign',trailhead.x,trailhead.y+1.5,north),
   foxView:outside('Fox ridge · Overlook',overlook[0],overlook[1],south),
   ridgeTop:outside('Fox ridge · Top of trail',ridge[0],ridge[1],west),
@@ -120,6 +122,7 @@ export const stations = {
   jettyRail:outside('Lake shore · West jetty rail',-1126.46,-246,east,24),
   jettyRoot:outside('Lake shore · Gauge',-1127,-260,east,24),
   eastJetty:outside('Lake shore · East jetty',-1061,-245,south,24),
+  launch:outside('South cove · Landing stage',-1253,219.2,east,23.72),
   stanley:outside('West Cottage · Front step',-1133.88,-274.56,east,26),
   lakeKitchen:inside('westHouse','Kitchen',3.46,-2.39,north),
   lakeTable:inside('westHouse','Table',1.6,-.85,east),
@@ -134,6 +137,7 @@ export const stations = {
   otter:outside('Canyon camp · Otter tent',642.77,21.6,east),
   larch:outside('Canyon camp · Larch tent',633.4,24,north),
   picnic:outside('Canyon camp · Picnic table',638.6,25.23,south),
+  finish:outside('Canyon camp · Path by the table',636.4,25.13,east),
   pier:outside('Canyon camp · Fishing pier',627.98,-4.07,north,.22),
   pierBank:outside('Canyon camp · Pier approach',626.22,3.25,north),
   rapids:outside('Canyon trail · Rapids',656.48,18.9,north),

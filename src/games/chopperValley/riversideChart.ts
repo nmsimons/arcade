@@ -126,7 +126,7 @@ export function departureChart(c: CanvasRenderingContext2D, zoom: number) {
   riversideChart(c, zoom, true)
 }
 
-export function riversideChart(c: CanvasRenderingContext2D, zoom: number, daylight = false) {
+export function riversideChart(c: CanvasRenderingContext2D, zoom: number, daylight = false, washedOut = false) {
   chart ??= survey()
   if (!daylight) c.drawImage(chart.relief, mapCenter - overviewRadius, -overviewRadius, 2 * overviewRadius, 2 * overviewRadius)
   c.fillStyle = daylight ? '#b7b16e' : '#51543a'
@@ -164,7 +164,11 @@ export function riversideChart(c: CanvasRenderingContext2D, zoom: number, daylig
   }
   c.fillStyle = daylight ? '#af6736' : '#e8c694'
   const half = Math.max(1.2, 1.1/zoom)
-  c.fillRect(footbridge.x - half, footbridge.y - footbridge.half, 2*half, 2*footbridge.half)
+  if (washedOut) {
+    const gap = Math.min(footbridge.half * .55, Math.max(2, 2.5 / zoom))
+    c.fillStyle = '#ff8260'
+    for (const s of [-1, 1]) c.fillRect(footbridge.x - half, footbridge.y + s * gap, 2*half, s * (footbridge.half - gap))
+  } else c.fillRect(footbridge.x - half, footbridge.y - footbridge.half, 2*half, 2*footbridge.half)
   c.fillStyle = daylight ? '#f8f6d8' : '#bbceb6'
   for (const { x, y, normal } of crags) {
     c.beginPath()

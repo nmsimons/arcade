@@ -1,5 +1,6 @@
 import { trafficWait, visit } from './boarding.ts'
-import { basis, type Flight } from './flight.ts'
+import type { Flight } from './flight.ts'
+import { searchBeam, searchLamp } from './searchlight.ts'
 import { lamps, litLens } from './roadLamps.ts'
 import { roadFrame } from './roadFrame.ts'
 import type { Vehicle } from './traffic.ts'
@@ -14,10 +15,7 @@ import { tunnel } from './blackwood.ts'
 // when the projected light is too far away to see from the aircraft.
 export const maxBeams = 5
 
-export function searchLamp(f: Flight) {
-  const stage = f.engine.stage
-  return f.searchlight && !f.crash && (stage === 'idle' || stage === 'running')
-}
+export { searchLamp }
 
 export function travelling(car: Vehicle) {
   return (
@@ -57,12 +55,9 @@ export function movingLights() {
   function update(f: Flight, v: View, dusk = 0) {
     count = 0
     if (searchLamp(f)) {
-      // A stabilised lamp on the chin. It looks down past the skids
-      // at a hover, reaching forward a little more on approach.
-      const pitch = 0.44 + Math.min(0.32, Math.hypot(f.vx, f.vy) * 0.014)
-      const [dx, dy, dz] = basis(f.yaw, f.pitch, f.roll)(1.76, 0, -0.91)
-      source.set([f.x + dx, f.y + dy, f.z + 1.45 + dz, 0])
-      direction.set([Math.cos(f.yaw) * Math.sin(pitch), Math.sin(f.yaw) * Math.sin(pitch), -Math.cos(pitch), 0])
+      const b = searchBeam(f)
+      source.set([b.x, b.y, b.z, 0])
+      direction.set([b.dx, b.dy, b.dz, 0])
       count++
     }
     // Move the bright part beyond the bonnet as daylight fades. Cull

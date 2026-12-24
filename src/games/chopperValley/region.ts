@@ -8,6 +8,7 @@ export type Tile = Mesh & { facades?: Map<object, [number, number]> }
 export type Rooms = {
   cut?: {
     lot: import('./buildings/inventory.ts').Lot
+    ladders?: import('./access.ts').Line[]
     mesh: Mesh
     inspect?(): { mesh: Mesh; lights: Float32Array }
     landing?: { mesh: Mesh; opacity: number }

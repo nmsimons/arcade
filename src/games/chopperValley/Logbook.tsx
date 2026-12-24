@@ -1,4 +1,6 @@
 import { Check, ChevronRight, Medal, Helicopter } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { exercises } from './exercises'
 import { KeyboardDialog } from '../hardVacuum/KeyboardDialog'
 import { DialogPad } from './DialogPad'
 import { cycleFocus } from './menuNavigation'
@@ -36,12 +38,14 @@ export function Logbook({
   close,
   choose,
   leave,
+  practise,
   fromPause,
 }: {
   school: School
   close: () => void
   choose: (id: string) => void
   leave: () => void
+  practise: () => void
   fromPause: boolean
 }) {
   const { book, awarded, warning } = school
@@ -117,6 +121,7 @@ export function Logbook({
             <h3>Gym drills</h3>
             {drills.map(row)}
             <footer>
+              <button onClick={practise}>Blackwood practice</button>
               <button onClick={() => choose(free.id)}>
                 <Helicopter size={15} /> Free practice
               </button>
@@ -132,4 +137,41 @@ export function Logbook({
       </article>
     </KeyboardDialog>
   )
+}
+
+export function Approaches({ current, close }: { current?: string; close: () => void }) {
+  const navigate = useNavigate()
+  return <KeyboardDialog className="school-dialog" label="Blackwood practice" globalMenu focusKey="approaches" onClose={close}>
+    <article>
+      <div className="school-heading">
+        <div><b>KESTREL FIELD · FLIGHT SCHOOL</b><h2>Blackwood practice</h2></div>
+        <button className="school-resume" onClick={close}>Back</button>
+      </div>
+      <div className="school-status">
+        <Helicopter size={34} />
+        <div>
+          <strong>Start on approach · Your summer stays saved</strong>
+          <p>Practice pays no fares. Press R or choose Retry approach from pause to fly it again.</p>
+        </div>
+      </div>
+      <div className="school-list" data-menu-grid data-controller-scroll>
+        {['Passenger & sling work', 'High line'].map((title, column) => <section key={title} data-pad-column>
+          <h3>{title}</h3>
+          {exercises.slice(column * 3, column * 3 + 3).map(({ id, title, brief }, index) =>
+            <button key={id} className="school-row" data-initial-focus={current === id || (!current && !column && !index) || undefined}
+              aria-current={current === id ? 'step' : undefined}
+              onClick={() => current === id ? close() : navigate('/chopper-valley/blackwood?drill=' + id, { replace: true })}>
+              <span>{column * 3 + index + 1}</span>
+              <div><strong>{title}</strong><small>{brief}</small></div>
+              <ChevronRight size={17} />
+            </button>)}
+        </section>)}
+      </div>
+      <DialogPad scroll bumpers={['Section', (step, root) => {
+        const here = document.activeElement?.closest('[data-pad-column]')
+        const group = here?.nextElementSibling ?? here?.previousElementSibling
+        cycleFocus(group instanceof HTMLElement ? group : root, '.school-row:first-of-type', step)
+      }]} />
+    </article>
+  </KeyboardDialog>
 }

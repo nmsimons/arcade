@@ -1,11 +1,12 @@
 import { excursions, transfers } from './touristWork.ts'
+import { summerStory } from './summerStories.ts'
 import { story } from './story/book.ts'
 import { isRescue, type Call, type Mission } from './story/schema.ts'
 import { price } from './story/rates.ts'
 import { jobSites } from './jobs.ts'
 import { seasonLength, type Plan, type Summer } from './season.ts'
 import type { Booking } from './daybook.ts'
-import { draw, restDates, roster, rounds, type Round } from './summerCalendar.ts'
+import { draw, restDates, roster, rounds, type OwnerJob, type Round } from './summerCalendar.ts'
 
 const outings = new Set(['crag', 'tour', 'two-rolls', 'field-notes', 'north-traverse', 'hiking', 'one-star', 'visiting', 'postcards', 'picnic'])
 const holidays = new Set(['crag', 'tour', 'return', 'two-rolls', 'north-traverse', 'hiking', 'shore', 'postcards', 'picnic', 'boat-home'])
@@ -51,6 +52,10 @@ const withRoute = (source: string, changes: Partial<Mission>): Mission => {
 function variations(s: Summer, date: number): Record<string, Mission> {
   const sights = views[draw(s.seed, date, 9, views.length)]
   return {
+    'washout': {
+      type: 'sling', title: 'The washout', client: 'ray', from: 'Mill yard', to: 'North bank', lift: 'deck',
+      request: 'Four metres of the footbridge went downriver. Ray has two strapped bundles of new decking at Mill yard. Sling them as one load to the marked clearing on North bank. The crew can fit them overnight.',
+    },
     'postcards': withRoute('tour', {
       title: s.prints >= 2 ? 'The postcard route' : 'A table by the window',
       client: 'jo', companions: ['june'], sights,
@@ -88,6 +93,27 @@ function variations(s: Summer, date: number): Record<string, Mission> {
 }
 
 const calls = Object.fromEntries(story.days.flatMap(d => (d.calls ?? []).map(c => [c.id, c])))
+
+// A rider waiting at the far end of another booking. These requests
+// never appear on the morning board or hold up an empty trip home.
+function spareSeat(s: Summer, date: number): { after: string; terms: Mission } | undefined {
+  if (date === 31 && s.keepsakes?.shears) return {
+    after: 'shears',
+    terms: {
+      type: 'ride', hitch: true, title: 'If you’re going my way', client: 'art', side: -1,
+      from: 'South muster', to: 'Town green', plan: 'Closing the yards', arrival: 'Walking over to Pike Hardware',
+      request: 'Art here. Those blades you brought last time need sharpening. If you’ve got a seat, can I ride into town? I can catch the wool truck otherwise.',
+    },
+  }
+  if (date === 35) return {
+    after: 'bell-cabin',
+    terms: {
+      type: 'ride', hitch: true, title: 'One seat going spare', client: 'anita', side: -1,
+      from: 'South cove', to: 'Riverside', plan: 'Leaving the cabin to the cousins', arrival: 'Heading in for the late shift',
+      request: 'It’s Anita. Thanks for bringing my cousins up. Room for one on the way back to Riverside? I’ve got the late shift. If you’re busy, I’ll take the launch.',
+    },
+  }
+}
 
 // Two calls at the same terrain needn't mean the same accident. Keep
 // the responders, any following fare and the clues on the same sheet.
@@ -173,23 +199,31 @@ export function summerPlan(s: Summer, date: number): Plan {
     slot === 'parts' ? [date === 14 ? 'two-rolls' : date === 35 ? 'bell-cabin' : date === 48 ? 'plant-press' : 'registered'] :
     slot === 'gate-night' ? [date === 17 ? 'home-train' : 'tour', 'gate'] :
     slot === 'pier-night' ? [date === 42 ? 'flowers' : 'bolts', 'pier'] :
-    slot === 'cove-night' ? ['smoke-test', 'cove'] : rounds[slot as Round]
+    slot === 'cove-night' ? ['smoke-test', 'cove'] : [...rounds[slot as Round]]
+  if (date === 52) ids.push('washout')
+  const charter = s.owned && s.charter?.date === date ? s.charter.id : undefined
+  if (charter) ids.push(charter)
+  const seat = spareSeat(s, date)
+  if (seat) ids.push('ride-home')
   const alternatives = variations(s, date)
   // Winds from other routes overlap the high line. Schedule platform
   // work on still days so even a neighbouring fare leaves the air calm.
   const calmDay = ids.some(id => id === 'missing-marker' || id === 'hot-connection')
   const part = slot === 'parts' ? parts[date > seasonLength ? draw(s.seed, date, 96, parts.length) : [14, 35, 48].indexOf(date)] : undefined
   const jobs = ids.map((id, i) => {
-    const original = change?.[id] ?? lineDuties[id] ?? excursions[id] ?? transfers[id] ?? alternatives[id] ?? story.missions[id]
+    const original = id === 'ride-home' ? seat!.terms : id === 'return-motor' ? story.missions.generator :
+      change?.[id] ?? lineDuties[id] ?? excursions[id] ?? transfers[id] ?? alternatives[id] ?? story.missions[id]
     const rescue = isRescue(original.type)
     const overnight = rescue && night
-    const old: Call | undefined = date === 56 && id === 'last-step'
+    const old: Call | undefined = id === 'ride-home' ? { id, when: 'completed', after: seat!.after } : date === 56 && id === 'last-step'
       ? { id, when: 'completed', after: 'star-home' } : calls[id]
     const call = old && !overnight && (page || ('after' in old && ids.includes(old.after)) || rescue) ? old : undefined
     const terms = { ...original }
+    if (overnight && (id === 'pier' || id === 'cove')) terms.request += ' Sweep your light over the ' +
+      (id === 'pier' ? 'end of the pier' : 'cabin path') + ' and watch for two flashes.'
     if (date > 10 && !rescue) {
       const wind = draw(s.seed, date, 40 + i, 10)
-      terms.weather = calmDay || terms.line === 'patrol' || wind < 5 ? 'calm' : wind < 9 ? 'breeze' : 'windy'
+      terms.weather = calmDay || terms.hitch || terms.line === 'patrol' || wind < 5 ? 'calm' : wind < 9 ? 'breeze' : 'windy'
       if (id === 'tour') {
         terms.sights = views[draw(s.seed, date, 11, views.length)]
         terms.title = date > 40 && date <= seasonLength ? 'One last look' : 'From the air'
@@ -216,8 +250,9 @@ export function summerPlan(s: Summer, date: number): Plan {
         terms.request = 'The mill has a spare generator ready for the camp. Hook it at Mill yard and set it down inside the marked circle at Logging camp.'
       }
     }
+    summerStory(s, date, id, terms)
     const q = price(terms, jobSites(), !!call || overnight)
-    const outing = outings.has(id) || !!excursions[id]
+    const outing = terms.hitch || charter === id || outings.has(id) || !!excursions[id]
     const holiday = holidays.has(id) || excursions[id] ? q.leisure : 0
     const priority: Booking['priority'] = rescue ? 'rescue' : outing ? 'outing' : 'duty'
     return {
@@ -230,19 +265,32 @@ export function summerPlan(s: Summer, date: number): Plan {
     change && !night ? Object.values(change)[0].title : source?.title ?? jobs[0].terms.title)
   const note = part ? `I’ll need that ${part} before you can fly. Take the SUV down to the depot. Pick up the yellow case at Receiving.` :
     date === seasonLength ? 'Bring Nate down from the lookout, then head home. I’ll have the books ready.' :
-    date === 1 ? 'The valley has one helicopter. Work the summer and it can be yours.' :
+    date === 1 ? 'The valley has one helicopter. Work the summer and it can be yours. Bo pays an extra $100 for a check flight if you fly him home from the dam.' :
     date === 12 ? 'The Holts have taken the two rooms upstairs at the Switchback. Cal’s already asked about the fishing.' :
-    duty?.line === 'patrol' ? 'Ken has line duty today. You can pick him up where you drop Miho off.' :
-    duty?.line === 'marker' ? 'Ken found an orange shell on the riverbank. Check the high line between the works and the tunnel.' :
-    duty?.line === 'connection' ? 'Hydro needs a steady hand on the high line. Ken has the work platform ready.' :
+    !charter && duty?.line === 'patrol' ? 'Ken has line duty today. You can pick him up where you drop Miho off.' :
+    !charter && duty?.line === 'marker' ? (s.keepsakes?.reported !== undefined ?
+      'Ken checked your report. The circuit is isolated and he’s ready at the works.' :
+      'Ken found an orange shell on the riverbank. Check the high line between the works and the tunnel.') :
+    !charter && duty?.line === 'connection' ? 'Hydro needs a steady hand on the high line. Ken has the work platform ready.' :
     date === 21 ? 'Robin’s back at the Switchback. Val’s kept room 12 free.' :
-    date === 31 ? 'Sylvie’s back for a few nights. She and Val have plans to go down to the cove.' :
+    date === 31 ? (s.keepsakes?.birthday ? 'Sylvie’s back. She left something for you on the low table in the Switchback lounge.' :
+      'Sylvie’s back for a few nights. She and Val have plans to go down to the cove.') :
+    date === 33 ? 'Ken · Rough night up on the west line. If you see anything on your way back, give me a call.' :
+    date === 47 ? 'Tom’s last photo shows the split plank. The river took out the middle of the footbridge overnight. Use the clearings on either bank.' :
+    date === 52 ? 'The bridge crew are on North bank. Ray’s timber is ready for the lift.' :
+    date === 53 && s.keepsakes?.bridge ? 'Nell was first across the new boards this morning. She took her fishing rod.' :
     date === 41 ? 'There’s a wedding at Canyon camp. Val’s run out of chairs.' :
     date === 49 ? 'Hana’s asked us to keep her visit quiet. Don’t tell June.' :
     date === 58 ? 'Val’s booked the Quinns for tomorrow night. Bring your dancing shoes.' :
+    date === 59 && s.keepsakes?.roll ? 'June · Mind the butter. I left yours on the chart in your kitchen.' :
+    charter ? 'Kit · I saved you the ' + (duty ? 'Hydro flight with Ken' : 'sling job with Ray') + '. It’s yours if you still want it.' :
     ids.includes('watch') ? 'Fly Nate up with fresh supplies. Fran will call for a lift down as soon as he takes over.' :
     slot === 'relief' ? 'Fran went up on foot. Nate is ready to trade his binoculars for a hot meal.' :
     s.postcard && (slot === 'print' || s.postcard.day === date - 1)
       ? 'Evie left your best postcard on the low table in the Switchback Hotel lounge.' : ''
   return { page, title, note, jobs, ...(part && { part }), ...(night && { clock: ['01:42', '02:16', '03:08'][draw(s.seed, date, 70, 3)] }) }
+}
+
+export function charterName(id: OwnerJob) {
+  return id === 'generator' ? 'Ray · Lift to camp' : id === 'return-motor' ? 'Ray · Lift to mill' : 'Ken · ' + lineDuties[id].title
 }

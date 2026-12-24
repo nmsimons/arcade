@@ -33,6 +33,7 @@ export type Point = XY & {
   interrupt?:string
   meet?:string
   after?:Activity['after']
+  basket?: boolean
   action?: string
   motion?: Motion
   terrain?: boolean
@@ -47,6 +48,7 @@ export type Journey = {
   period?: Period | 'pickup' | 'arrival' | 'care' | 'mill'
   // Derived from the current route, including on reload.
   beforeRide?: boolean
+  circuit?: boolean
   recovery?: { when:Period; motion:Activity['motion'] }
   climbing?: number
   driving?:Driving

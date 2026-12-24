@@ -1,14 +1,21 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { lines } from '../src/games/chopperValley/access.ts'
+import { worldPoint } from '../src/games/chopperValley/buildings/axes.ts'
+import { sill } from '../src/games/chopperValley/buildings/rooms.ts'
+import { walkAt } from '../src/games/chopperValley/buildings/walking.ts'
+import { riverside } from '../src/games/chopperValley/district.ts'
 import { hoverBlocker, hoverLever, initialFlight, neutral, step } from '../src/games/chopperValley/flight.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
 import { plant } from '../src/games/chopperValley/gait.ts'
+import { onFoot } from '../src/games/chopperValley/input.ts'
+import { cottageRooms } from '../src/games/chopperValley/lakeBuildings.ts'
 import { rung } from '../src/games/chopperValley/ladder.ts'
 import { hanging, rig } from '../src/games/chopperValley/rappel.ts'
 import { footing } from '../src/games/chopperValley/traversal.ts'
 import { outdoorPose } from '../src/games/chopperValley/traversalPose.ts'
 import { airfield } from '../src/games/chopperValley/airfield.ts'
+import { fixtures } from '../src/games/chopperValley/valley.ts'
 
 const tick = (f, climb = 0, vehicle = false) =>
   step(f, { ...neutral(), vehicle, walk: { x: 0, y: 0, climb } })
@@ -29,6 +36,57 @@ test('Y only operates a vehicle, even beside a bag or a rope', () => {
     tick(f, 0, true)
     assert.equal(p.travel.mode, 'ground')
     assert.equal(f.kit.transfer, null)
+  }
+})
+
+test('each silo, bin and water tower has a ladder with a walkable landing', () => {
+  const towers = fixtures.filter(b => ['grain', 'bin', 'water'].includes(b.use))
+  assert.equal(towers.length, 7)
+  for (const { line, use } of towers) {
+    assert.ok(lines.includes(line) && line.ladder)
+    const f = initialFlight(), p = f.pilot
+    Object.assign(p, {
+      mode: 'walking', focus: 1, yaw: Math.atan2(line.dy, line.dx),
+      x: line.x - line.dx * .6, y: line.y - line.dy * .6, z: 0,
+    })
+    stand(p)
+    step(f, { ...neutral(), interact: true })
+    for (let i = 0; i < 500 && p.travel.mode !== 'ground'; i++) tick(f, 1)
+    assert.equal(p.travel.mode, 'ground')
+    assert.ok(Math.abs(p.z - line.top) < .1)
+    // Step onto the cap, or sideways along the shelf in front of the tank.
+    const start = { x: p.x, y: p.y }
+    const walk = use === 'water' ? { x: .28, y: 0 } : { x: .28 * line.dx, y: .28 * line.dy }
+    for (let i = 0; i < 35; i++) step(f, { ...neutral(), walk })
+    assert.equal(p.travel.mode, 'ground')
+    assert.ok(p.z >= line.top - .1 && Math.hypot(p.x - start.x, p.y - start.y) > .6, use)
+  }
+})
+
+test('climb the Crew Quarters bunk, hold at the last rung and return to the room floor', () => {
+  const lot = riverside.bunkhouse.lot
+  const b = walkAt(lot)(0).floor.props.find(p => p.item === 'bunk')
+  for (const key of ['KeyS', 'KeyQ']) {
+    const f = initialFlight(), p = f.pilot
+    f.rooms = cottageRooms()
+    Object.assign(p, worldPoint(lot, b.x + b.w / 2 + .55, b.y + .66), {
+      z: lot.z + sill, mode: 'walking', focus: 1, yaw: Math.PI,
+    })
+    stand(p)
+    f.rooms.resume(f, 0)
+    const cut = f.rooms.cut
+    assert.equal(cut.lot, lot)
+    step(f, { ...neutral(), interact: true })
+    const press = key => step(f, { ...neutral(), walk: onFoot(new Set([key]), 0) })
+    for (let i = 0; i < 100; i++) press('KeyW')
+    assert.equal(p.travel.mode, 'ladder')
+    assert.equal(p.z, lot.z + sill + 3 * rung)
+    assert.equal(f.rooms.cut, cut)
+    for (let i = 0; i < 90 && p.travel.mode === 'ladder'; i++)
+      press(key === 'KeyQ' && i > 0 ? '' : key)
+    assert.equal(p.travel.mode, 'ground')
+    assert.equal(p.z, lot.z + sill)
+    assert.equal(f.rooms.cut, cut)
   }
 })
 

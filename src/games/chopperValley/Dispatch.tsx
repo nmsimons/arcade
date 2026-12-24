@@ -1,6 +1,7 @@
 import { lazy, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Helicopter, Moon, Navigation, Sun } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { exercise } from './exercises'
 import { KeyboardDialog } from '../hardVacuum/KeyboardDialog'
 import { departureChart } from './riversideChart'
 import { valleyName } from './placeNames'
@@ -158,11 +159,12 @@ export default function Destination({ valley }: { valley: keyof typeof valleys |
   const start = Math.max(0, selected.sites.findIndex(p => p.id === query.get('start')))
   const night = selected.id === 'blackwood' && query.get('night') === 'full'
   const working = valley === 'blackwood' && !query.has('start') && !query.has('night')
+  const drill = working ? exercise(query.get('drill'))?.id : undefined
   const mainMenu = () => navigate('/chopper-valley', {
     replace: true, state: { from: selected.id === 'training' ? 'training' : working ? undefined : 'flight' },
   })
   if (query.has('chart')) return <Dispatch valley={selected} start={start} initialNight={night} back={mainMenu} />
-  return <ChopperValleyGame key={selected.id + start + working + night} working={working} onMainMenu={mainMenu}
+  return <ChopperValleyGame key={selected.id + start + working + night + drill} drill={drill} working={working} onMainMenu={mainMenu}
     region={selected.region} start={start} fullMoon={night}
     onChangeSite={() => navigate('?chart&' + siteQuery(selected.sites[start].id, night), { replace: true })} />
 }

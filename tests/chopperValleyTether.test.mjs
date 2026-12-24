@@ -1,11 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { practiceSession, workingSession } from '../src/games/chopperValley/autosave.ts'
+import { practiceSession, summerSession, workingSession } from '../src/games/chopperValley/autosave.ts'
 import { engine } from '../src/games/chopperValley/engine.ts'
-import { firstMorning } from '../src/games/chopperValley/workingDay.ts'
+import { firstMorning, summerMorning } from '../src/games/chopperValley/workingDay.ts'
+import { summerPlan } from '../src/games/chopperValley/summerSchedule.ts'
+import { settleSummer } from '../src/games/chopperValley/season.ts'
 import { bookings, firstBooking, jobs, jobSites, jobSite } from '../src/games/chopperValley/jobs.ts'
 import { neutral } from '../src/games/chopperValley/flight.ts'
-import { atGenerator, eyeHeight, hookHeight, slingTrim, tetherLength } from '../src/games/chopperValley/tether.ts'
+import { atGenerator, cargoHint, eyeHeight, hookHeight, slingTrim, tetherLength } from '../src/games/chopperValley/tether.ts'
 
 function fly(session, frames, controls = {}) {
   const input = { ...neutral(), ...controls }
@@ -151,6 +153,50 @@ test('a loaded flight out of Mill yard needs clearance for the swinging tether o
       assert.equal(f.impact, null)
     }
   }
+})
+
+for (const [date, kind, from, to, fact] of [
+  [29, 'return', 'Logging camp', 'Mill yard', 'motor'],
+  [52, 'deck', 'Mill yard', 'North bank', 'bridge'],
+]) test('rig, reload and fly the ' + kind + ' load all the way to ' + to, () => {
+  const morning = summerMorning(1)
+  morning.number = date
+  morning.season.plan = summerPlan(morning.season, date)
+  let value = JSON.stringify({ morning })
+  const store = { getItem: () => value, setItem: (_, data) => { value = data } }
+  const s = summerSession(store)
+  s.board('open')
+  const index = s.flight.day.jobs.findIndex(j => j.terms.lift === kind)
+  assert.ok(s.board(index))
+  const f = s.flight
+  assert.equal(f.cargo.from.name, from)
+  assert.equal(f.cargo.to.name, to)
+  assert.ok(cargoHint(f, f.cargo).includes(from))
+  Object.assign(f, { ...f.cargo.from, time: 3, z: 9, rpm: 1, lever: .54, cushion: 0, engine: engine(false), grounded: false, steadyTime: 1 })
+  Object.assign(f.pilot, { mode: 'seated', x: f.x, y: f.y, z: f.z, focus: 0 })
+  f.rooms.update(f, 1 / 60)
+  s.save()
+  rig(s)
+  s.save()
+  const next = summerSession(store)
+  assert.equal(next.warning, '')
+  const ship = next.flight, q = ship.cargo
+  assert.equal(q.lift, kind)
+  climb(next)
+  fly(next, 180, { collectiveTarget: .64 })
+  assert.ok(cargoHint(ship, q).includes(to))
+  assert.equal(settleSummer(ship.day, {}).keepsakes[fact], undefined)
+  for (let i = 0; i < 16000 && !q.grounded; i++) {
+    const near = Math.hypot(q.to.x - ship.x, q.to.y - ship.y) < 3
+    approach(next, q.to.x, q.to.y, near ? q.to.z + 10.2 : date === 52 ? 109 : 45)
+    assert.ok(q.line, ship.day.notice)
+  }
+  assert.ok(q.grounded)
+  assert.equal(ship.day.earnings, 0)
+  fly(next, 1, { releaseCargo: true })
+  assert.ok(q.delivered)
+  assert.equal(ship.day.earnings, ship.day.jobs[index].agreed)
+  assert.equal(settleSummer(ship.day, {}).keepsakes[fact], true)
 })
 
 test('fly a suspended generator to camp, set down and release once from the cockpit', () => {

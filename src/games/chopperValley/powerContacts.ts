@@ -186,7 +186,7 @@ export function slingContact(q: Cargo, from: NonNullable<ReturnType<typeof befor
     for (const m of members) {
       const a = delta(m.a, p), b = delta(m.b, p)
       const k = box(a, b, m.radius, [-1.2, -.82, 0], [1.2, .82, 1.55])
-      if (k !== undefined) return { point: lerp(m.a, m.b, k), part: 'Generator', kind: m.kind }
+      if (k !== undefined) return { point: lerp(m.a, m.b, k), part: q.lift === 'deck' ? 'Decking' : 'Generator', kind: m.kind }
       const ring = box(a, b, m.radius, [-.14, -.14, eyeHeight - .09], [.14, .14, eyeHeight + .09])
       if (ring !== undefined) return { point: lerp(m.a, m.b, ring), part: 'Bridle', kind: m.kind }
       for (const x of [-1.08, 1.08]) for (const y of [-.7, .7]) {

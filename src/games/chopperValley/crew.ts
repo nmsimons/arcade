@@ -4,6 +4,7 @@ import { sawyer } from './millScene.ts'
 import { drawDog } from './dogs.ts'
 import { surprise } from './pepperCompany.ts'
 import { restingPose } from './carryPose.ts'
+import { flash } from './searchlight.ts'
 import { drawProp, propGrip, liftToMouth, workingPose, type HandProp } from './chores.ts'
 import { drawBallHand, drawBallTray, looseBall } from './ballPose.ts'
 import { ballTray } from './ball.ts'
@@ -77,6 +78,7 @@ function uniform(jacket: number, i: number, far: boolean, id?: ResidentId) {
 // There the soles move independently between the pavement and the tread.
 export type BoardingPose = {
   injury?: Injury
+  torch?: { side: number; time: number }
   prop?: HandProp | 'ball'
   ballFingers?: number
   propSide?: number
@@ -111,6 +113,7 @@ export type BoardingPose = {
 }
 
 type CrewView = Pick<Flight, 'x' | 'y' | 'z' | 'time' | 'crash'> & {
+  day?: Flight['day']
   region?: Flight['region']
   conversation?: Flight['conversation']
   pilot: Pick<Flight['pilot'], 'x' | 'y' | 'z' | 'focus'>
@@ -190,7 +193,7 @@ function worker(
   const rangeSq = (eye.x - x) ** 2 + (eye.y - y) ** 2
   // A driver in a moving frame still needs the vehicle transform and
   // a folded pose. Below 12 pixels per metre even an eye is subpixel.
-  if (!frame && m.pixelsPerMetre < 5 && !isPilot(i)) return figure(m, person, i, id, pose)
+  if (!frame && m.pixelsPerMetre < 5 && !isPilot(i) && !pose?.torch) return figure(m, person, i, id, pose)
   const far = m.pixelsPerMetre < 12 || eye.z - z > 22 * magnification || rangeSq > (32 * magnification) ** 2
   const headInjury = injury?.kind === 'head'
   const hello = !far && id && f.conversation?.id === id ? f.conversation : undefined
@@ -323,6 +326,13 @@ function worker(
   } else m.stamp(kit.vest)
   const apron = 'apron' in kit && kit.apron?.shop === shop ? kit.apron : undefined
   if (apron) m.stamp(apron.bib)
+  if (!far && (id === 'lena' || id === 'gus') && f.day?.morning.season?.keepsakes?.wedding &&
+      (f.day.morning.number === 43 || f.day.morning.number === 44)) {
+    // Match the little bunch on each lapel to the turning chest.
+    m.tube([.13, -.09, .29], [.139, -.122, .385], .013, 0x518043, 5)
+    m.tube([.129, -.117, .38], [.168, -.117, .38], .047, 0xfff6e7, 7)
+    m.tube([.168, -.117, .38], [.18, -.117, .38], .023, 0xf3a432, 6)
+  }
   if ('pack' in kit && kit.pack) {
     // A soft daypack flattens against the backrest of a road vehicle.
     // Keep the straps and the load on the same moving shoulder frame.
@@ -711,6 +721,18 @@ function worker(
       ]
       bone(kit.sleeve, root, bent, pose.shrug)
       bone(kit.cuff, bent, cuff)
+      if (pose.torch?.side === side) {
+        m.transform = ([a, b, h]) => place(hand[0] + a, hand[1] + b, hand[2] + h)
+        m.tube([0, 0, -.093], [0, 0, .125], .037, 0xd88434, 7)
+        m.tube([0, 0, .09], [0, 0, .153], .053, 0x292d38, 7)
+        if (flash(pose.torch.time)) {
+          // The lens stays legible at flight scale, just like the skid lights.
+          const r = Math.min(.72, Math.max(.052, 2 / m.pixelsPerMetre))
+          m.material = 28
+          m.box(-r, -r, .155, 2*r, 2*r, r, 0xffffdc)
+          m.material = 0
+        }
+      }
       if (sling) {
         m.stamp(dressing('arm'))
         m.transform = ([a, b, h]) => place(a, b, h)
@@ -760,6 +782,7 @@ function worker(
 // in the static scenery, so an unoccupied one costs no live vertices.
 const ladderFrames = new Map<Line, Mesh>()
 export function climbingLine(m: Mesh, line: Line, swing: number,body?:Cord) {
+  if (line.bunk) return // Built into the exposed room's furniture.
   const place = m.transform
   const material = m.material
   m.transform = (v) => v
@@ -829,12 +852,23 @@ function pack() {
   return m
 }
 
+function answering(side: number, time: number): BoardingPose {
+  const lift = ease(time / .38) * ease((1.77 - time) / .4)
+  return {
+    torch: { side, time }, reach: 0, duck: 0,
+    gripWeight: s => s === side ? 1 : 0,
+    hand: () => [.26, side * (.3 + .1 * lift), .91 + .78 * lift],
+  }
+}
+
 export function activity(
   m: Mesh, f: Flight, wind: number, view?: View, roomsOnly = false, level = f.rooms?.level,
   throughGlass?: ReadonlySet<object>,
 ) {
   const density = m.pixelsPerMetre
   const rest = f.day?.jobs.find(j => j.rescue?.resting !== undefined)?.rescue
+  const reply = f.day?.shift?.alarm && f.day.jobs.find(j => j.rescue?.stage === 'search' &&
+    j.rescue.torch !== undefined && f.time - j.rescue.torch < 1.77)?.rescue
   for (const person of f.staff) {
     const { x, y, z, yaw, jacket, index } = person
     if (view && !inFrame(view, x, y, z + 0.9, 3)) continue
@@ -865,6 +899,7 @@ export function activity(
       [x, y, z, yaw, jacket],
       index,
       lift && lift.operating ? sawyer(lift, f.time) :
+      reply?.id === person.profile.id ? answering(person.injury?.kind === 'arm' ? -person.injury.side : 1, f.time - reply.torch!) :
       rest?.id === person.profile.id && person.injury ? restingPose(person.injury, f.time - rest.resting!) :
       (f.day && partnerPose(m,person)) || surprise(f.pepper, person, workingPose(person, f.time,
         f.conversation?.id === person.profile.id ? f.conversation : undefined)),

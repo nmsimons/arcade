@@ -1,4 +1,4 @@
-// node scripts/benchmark-chopper-valley.mjs [--1080p]
+// node scripts/benchmark-chopper-valley.mjs [--1080p] [--summer]
 // Same-size flight views and fixed steps for before/after renderer comparisons.
 // Batch timing includes a GPU readback. This is not a monitor FPS measurement.
 import { chromium } from '@playwright/test'
@@ -15,7 +15,7 @@ try {
     route.fulfill({ contentType: 'text/html', body: '<canvas></canvas><canvas></canvas>' }),
   )
   await page.goto(new URL('/flight-profile', server.resolvedUrls.local[0]).href)
-  const { gpu, backing, results } = await page.evaluate(async () => {
+  const { gpu, backing, results } = await page.evaluate(async summer => {
     const [
       { createRenderer },
       { flightCanvasSizer },
@@ -76,7 +76,7 @@ try {
     const { updateStaff } = await import('/src/games/chopperValley/staff.ts')
     const { stand } = await import('/src/games/chopperValley/footwork.ts')
     const cruise = nextZoom({ vx: 0, vy: -cruiseSpeed }, 0, 8)
-    for (const [view, x, y, z, rotation, zoom, foot, pitch] of [
+    const views = [
       ['Riverside', 0, 0, 0, 0, 0],
       ['Mill approach', -18, -61, 10, 0.6, 0],
       ['Main Street', 313, 118, 12, 0.32, 0],
@@ -106,8 +106,63 @@ try {
       ['River at 5°', 886, -5, 21, 0.12 - Math.PI / 2, 0, null, 5],
       ['Summit at 5°', 984, 5, 54, 1.49 - Math.PI / 2, 0, null, 5],
       ['Canyon turn at 5°', 743, -20, 13, 0, .78, null, 5],
-    ]) {
-      const f = { ...initialFlight(), x, y, z, yaw: -Math.PI / 2 - rotation, grounded: z === 0 || !!foot }
+    ]
+    // Same camera on each build, including before a new mission existed.
+    // Simulate the walk to a meeting outside the timed batches.
+    const shifts = [
+      ['Turbines', -690, 52, 62, 1.12, 1, null, 3],
+      ['June on the bridge', 1064, 56, 6, Math.PI, 0, [993.48, -26, 2.17], 23, 82, 'two-rolls'],
+      ['Timber camp', 18, -485, 22, .2, 1, null, 29],
+      ['Fox ridge', 510, -533, 0, 2.35, 0, [598.25, -594.43, 21.29], 31, 141, 'kestrels'],
+      ['South approach', 1032, 45, 45, 0, .48, null, 46],
+      ['Missing boards', 990, -59, 5, 0, 0, [994, -19, 2.27], 47],
+      ['North piers', 957, -6, 55, .8, 1, null, 49],
+      ['South piers', -1280, 183, 100, -1, 1, null, 49],
+      ['Mill yard', -7, -76, 21, 1.1, .86, null, 52],
+      ['New decking', 1064, 56, 6, 0, 0, [993.49, -20, 2.23], 53, 25],
+      ['Smoke', 6, -76, 60, .24, 1, null, 54],
+      ['Homeward flight', 105, -53, 68, 1.46, cruise, null, 60],
+    ]
+    async function summerFlight(date, elapsed = 0, trip) {
+      const { startDay, summerMorning } = await import('/src/games/chopperValley/workingDay.ts')
+      const { summerPlan } = await import('/src/games/chopperValley/summerSchedule.ts')
+      const { order, selectJob, checkJobs, jobSites, waitHere } = await import('/src/games/chopperValley/jobs.ts')
+      const m = summerMorning(7)
+      m.number = date
+      m.season.keepsakes = { breakfasts: 2, bridge: date > 52, power: date > 3 }
+      m.season.plan = summerPlan(m.season, date)
+      const f = startDay(m)
+      f.time = 3
+      if (trip) {
+        const index = f.day.jobs.findIndex(j => j.id === trip)
+        if (!selectJob(f, index)) throw Error('No fare for ' + trip)
+        const j = f.day.jobs[index], t = order(j)
+        const pad = jobSites().find(p => p.name === (t.eitherBank ? 'Box Canyon' : t.to))
+        j.aboard = true
+        j.transport = 'helicopter'
+        j.visits = t.sights?.length ?? 0
+        for (const [i, id] of t.party.entries()) {
+          const a = f.staff.find(p => p.profile.id === id)
+          waitHere(a, { x: pad.x + (t.eitherBank ? -4 : 4), y: pad.y - i * 1.6, z: pad.z }, 0, t.arrival)
+        }
+        checkJobs(f)
+        if (!j.paid) throw Error('Missing handoff at ' + trip)
+      }
+      for (let i = 0; i < elapsed * 60; i++) {
+        f.time += 1 / 60
+        updateWildlife(f, 1 / 60)
+        updateStaff(f, 1 / 60)
+      }
+      return f
+    }
+    for (const [view, x, y, z, rotation, zoom, foot, level, elapsed, trip] of summer ? shifts : views) {
+      const pitch = summer ? undefined : level
+      const f = summer ? await summerFlight(level, elapsed, trip) : initialFlight()
+      Object.assign(f, { x, y, z, yaw: -Math.PI / 2 - rotation, grounded: z === 0 || !!foot })
+      if (summer && !foot) {
+        f.rpm = 1
+        Object.assign(f.pilot, { x, y, z, mode: 'seated', focus: 0 })
+      }
       f.rooms = cottageRooms()
       // Follow frames the route using both airframe heading and ground velocity.
       const speed = zoom === cruise ? cruiseSpeed : zoom * 17.8
@@ -173,7 +228,7 @@ try {
       backing: `${world.width}×${world.height} world, ${overlay.width}×${overlay.height} HUD`,
       results,
     }
-  })
+  }, process.argv.includes('--summer'))
   console.log(gpu, backing)
   console.table(results)
 } finally {

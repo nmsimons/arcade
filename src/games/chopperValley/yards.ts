@@ -1,13 +1,18 @@
 import { watch as towerPlan } from './lookout.ts'
+import { tankDeck } from './yardTowers.ts'
 import { timberY } from './access.ts'
 import { landing } from './landing.ts'
 import { reelOutlet } from './hose.ts'
 import { hayfield, hayRoll, vegetable } from './crops.ts'
 import { orchardTree } from './orchard.ts'
 import { appleBin } from './apples.ts'
-import type { Cell, Mesh } from './geometry.ts'
-import { fixtures, crops, fields, vegetables, appleBins, pads, randomStream, logHalfLength, logRadius, timberRows, timberPiles } from './valley.ts'
-import type { Point } from './flight.ts'
+import type { Cell, Mesh, LiveMesh } from './geometry.ts'
+import { fixtures, crops, fields, vegetables, appleBins, pads, randomStream, logHalfLength, logRadius, timberRows, timberPiles, campStack, millStack } from './valley.ts'
+import type { Flight, Point } from './flight.ts'
+import { timberMark } from './footbridge.ts'
+import { sawdust } from './sawdust.ts'
+import { inFrame } from './visibility.ts'
+import type { View } from './view.ts'
 const iron = 0x405055,
   tin = 0xb9c2b6,
   cream = 0xf5e8c4,
@@ -85,17 +90,66 @@ function tower(m: Mesh, x: number, y: number, z: number, watch: boolean) {
     }
     m.box(x-rail,y-rail-.06,deck+.91,rail*2,.12,.114,wood)
   } else {
-    for (let j = 0; j < 25; j++) m.box(x - 0.38, y + 2.15, z + 0.34 * j, 0.76, 0.11, 0.083, tin)
-    for (const s of [-1, 1]) m.box(x + s * 0.38, y + 2.13, z, 0.08, 0.11, 9.32, iron)
-    m.box(x - 3.15, y - 3.15, z + 8.2, 6.3, 6.3, 0.28, wood)
+    const { half, front, top } = tankDeck
+    m.box(x - half, y - half, top - .28, 2 * half, 2 * half, .28, wood)
+    for (const s of [-1, 1])
+      m.tube([x + s * 2.04, y + 2.04, top - 2], [x + s * 1.45, y + front - .1, top - .18], .105, wood, 6)
     m.cone(x, y, 8.48, 2.76, 2.76, 3.61, 0x698888, 18)
     for (let j = 0; j < 6; j++) m.cone(x, y, 8.5 + j * 0.69, 2.8, 2.8, 0.085, iron, 18)
     m.cone(x, y, 12.09, 2.94, 0.41, 0.87, tin, 18)
   }
 }
 
+// Draw the same sawn ends on every visit, including the small variation
+// in length. Independent of how much stock has accumulated this morning.
+function logs(m: Mesh, pile: typeof campStack, row: number, paint = false) {
+  const { count, z } = timberRows[row]
+  const random = randomStream(9342 + 31 * pile.x + row)
+  for (let i = 0; i < count; i++) {
+    const y = pile.y + (2 * i + 1 - count) * logRadius
+    const a = pile.x + random() * .44 - .24
+    const left = a - logHalfLength, right = a + logHalfLength
+    if (paint) {
+      for (const d of [-1, 1]) {
+        const x = a + d * (logHalfLength - .72)
+        m.tube([x - .23, y, z], [x + .23, y, z], logRadius + .018, timberMark, 7)
+        const end = a + d * logHalfLength
+        m.tube([end, y, z], [end + d * .014, y, z], .17, timberMark, 7)
+      }
+    } else {
+      m.tube([left + .04, y, z], [right - .04, y, z], logRadius, i % 3 ? wood : 0x664329, 7)
+      for (const t of [left, right - .04]) m.tube([t, y, z], [t + .04, y, z], .28, 0xe9b978, 7)
+    }
+  }
+}
+
+const courses = new Map<string, Float32Array>()
+export function summerTimber(m: LiveMesh, f: Flight, v: View | undefined, Model: typeof Mesh) {
+  const morning = f.day?.morning
+  const batch = morning?.season && morning.number >= 39 && morning.number <= 52
+  for (const pile of [campStack, millStack]) {
+    const camp = pile === campStack
+    const marked = batch && (camp || morning.number >= 45)
+    if (!camp && !marked) continue
+    if (v && !inFrame(v, pile.x, pile.y, 1.6, 7)) continue
+    const rows = camp ? f.parking.campRows : 4
+    const key = pile.x + '/' + rows + '/' + !!marked
+    let data = courses.get(key)
+    if (!data) {
+      const model = new Model()
+      model.material = 8
+      if (camp) for (let i = 2; i < rows; i++) logs(model, pile, i)
+      if (marked) logs(model, pile, rows - 1, true)
+      courses.set(key, data = new Float32Array(model.data))
+    }
+    const start = m.length
+    m.appendWorld(data)
+    m.part(start, pile, m.length)
+  }
+}
+
 export function yards(cell: Cell) {
-  const random = randomStream(9342)
+  sawdust(cell)
   for (const fixture of fixtures) {
     const { x, y, w, h, use } = fixture
     const m = cell(x, y)
@@ -122,14 +176,7 @@ export function yards(cell: Cell) {
         tower(m, x, y, use === 'water' ? 0 : towerPlan.base, use === 'lookout')
         break
       case 'timber':
-        for (const { count, z } of timberRows)
-          for (let i = 0; i < count; i++) {
-            const b = y + (2 * i + 1 - count) * logRadius,
-              a = x + random() * 0.44 - 0.24,
-              left = a - logHalfLength, right = a + logHalfLength
-            m.tube([left + 0.04, b, z], [right - 0.04, b, z], logRadius, i % 3 ? wood : 0x664329, 7)
-            for (const t of [left, right - 0.04]) m.tube([t, b, z], [t + 0.04, b, z], 0.28, 0xe9b978, 7)
-          }
+        for (let i = 0; i < (fixture === campStack ? 2 : timberRows.length); i++) logs(m, fixture, i)
         break
       case 'cyclone':
         m.cone(x, y, 0, w * 0.65, w * 0.65, 7, 0x997158, 14)
@@ -153,9 +200,13 @@ export function yards(cell: Cell) {
           0x687974,
           16,
         )
-        for (let i = 0; i < h - 1; i += 0.49) m.box(x - 0.27, y + w, 0.1 + i, 0.54, 0.09, 0.077, 0x687574)
-        for (const s of [-1, 1]) m.box(x + s * 0.27, y + w, 0, 0.076, 0.103, h - 0.81, iron)
         break
+    }
+    if ('landing' in fixture) {
+      const deck = fixture.landing
+      const thickness = use === 'water' ? .28 : .14
+      m.box(deck.x - deck.w, deck.y - deck.d, deck.h - thickness, 2 * deck.w, 2 * deck.d,
+        thickness, use === 'water' ? wood : iron)
     }
     m.part(start, fixture)
   }

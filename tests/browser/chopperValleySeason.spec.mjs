@@ -3,7 +3,7 @@ import { advanceFlight, expectFocusRing, installFlightClock, installFlightPad, m
 import { hold, tap } from './helpers/controller.mjs'
 import { advanceSimulation } from './helpers/simulation.mjs'
 import { saveKey, summerSession } from '../../src/games/chopperValley/autosave.ts'
-import { firstMorning } from '../../src/games/chopperValley/workingDay.ts'
+import { firstMorning, wakeForCall } from '../../src/games/chopperValley/workingDay.ts'
 import { checkBoard, acceptOffer, settle } from '../../src/games/chopperValley/daybook.ts'
 import { newSummer, workShare } from '../../src/games/chopperValley/season.ts'
 import { summerPlan } from '../../src/games/chopperValley/summerSchedule.ts'
@@ -13,6 +13,9 @@ import { sill } from '../../src/games/chopperValley/buildings/rooms.ts'
 import { stand } from '../../src/games/chopperValley/footwork.ts'
 import { highLine, sections } from '../../src/games/chopperValley/lineSurvey.ts'
 import { spanView } from '../../src/games/chopperValley/view.ts'
+import { hoverLever } from '../../src/games/chopperValley/flight.ts'
+import { jobSites, order } from '../../src/games/chopperValley/jobs.ts'
+import { smokeSource, surveyAreas } from '../../src/games/chopperValley/fieldSurvey.ts'
 
 function shift(number, setup, changes = {}) {
   const season = { ...newSummer(7), ...changes }
@@ -229,6 +232,8 @@ test('backing out of a decline returns to that booking and never accepts the fir
   await expect(decline).toBeFocused()
   await press(0)
   await expect(page.getByRole('alertdialog')).toContainText('$479')
+  await expect(page.getByRole('alertdialog')).toContainText('$15 clean day bonus')
+  await expect(page.getByRole('alertdialog')).not.toContainText('$75 share')
   await expect(button('Keep booking')).toBeFocused()
   await press(13)
   await expect(button('Decline trip')).toBeFocused()
@@ -248,6 +253,23 @@ test('backing out of a decline returns to that booking and never accepts the fir
   expect(day.jobs[0].closed).toBe('declined')
   expect(day.jobs[1].offer).toBe('board')
   expect(day.selected).toBe(-1)
+})
+
+test('the last optional booking explains the lost share before a pilot gives it up', async ({ page }, info) => {
+  await page.setViewportSize({ width: 667, height: 375 })
+  const { button, read } = await load(page, shift(14, f => {
+    f.day.shift.service.stage = 'ready'
+  }))
+  await page.keyboard.press('j')
+  await button(/Decline “Two extra rolls”/).click()
+  const choice = page.getByRole('alertdialog')
+  await expect(choice).toContainText('today’s $75 share and the $15 clean day bonus')
+  await expect(button('Keep booking')).toBeFocused()
+  await expect(button('Decline trip')).toBeInViewport({ ratio: 1 })
+  await page.screenshot({ path: info.outputPath('last-booking.png') })
+  await button('Decline trip').click()
+  await expect(page.locator('.summer-stake')).toContainText('No share today')
+  expect((await read()).state.day.jobs[0].closed).toBe('declined')
 })
 
 test('a day off can be spent at home and settles without a work share', async ({ page }) => {
@@ -443,11 +465,33 @@ test('a night page is audible in the dark, wakes the same evening and requires e
   await expect(hud).toHaveAttribute('data-cash', '42000')
 })
 
+test('the board and receipt agree on the last $25 and what comes back in cash', async ({ page }) => {
+  const { advance, button, read } = await load(page, shift(57, evening, { owing: 2500 }))
+  await page.keyboard.press('j')
+  await advance(120)
+  await expect(page.locator('.summer-stake')).toContainText('$25 off the helicopter and $50 in cash')
+  await page.keyboard.press('Escape')
+  await advance(250)
+  await page.keyboard.press('e')
+  await advance(120)
+  await expect(page.getByText('Dispatch share in cash').locator('+ dd')).toHaveText('+$50.00')
+  await button('Sleep until morning').click()
+  await advance(3500)
+  const { morning } = await read()
+  expect(morning.season).toMatchObject({ owned: 57, owing: 0, receipt: { share: 2500, workPay: 5000 } })
+  await page.keyboard.press('j')
+  await advance(120)
+  await expect(page.locator('.summer-stake')).toContainText('today’s $75 in cash')
+})
+
 test('the morning after an early payoff has a signed title and a normal shift', async ({ page }) => {
   const { hud, advance, button, read } = await load(page, shift(57, evening, { owing: workShare + 1300 }))
   await page.keyboard.press('e')
   await advance(120)
   await button('Pay off').click()
+  await expect(button('Keep it clear')).toHaveAttribute('aria-pressed', 'true')
+  await button('Ray · Lift to mill').click()
+  await expect(button('Ray · Lift to mill')).toHaveAttribute('aria-pressed', 'true')
   await button('Sleep until morning').click()
   await advance(3500)
   await expect(hud).toHaveAttribute('data-day', '58')
@@ -455,11 +499,15 @@ test('the morning after an early payoff has a signed title and a normal shift', 
   await advance(120)
   await expect(page.locator('.valley-title-slip')).toContainText('Paid in full on day 57')
   await expect(page.locator('.valley-order').first()).toBeEnabled()
-  expect((await read()).morning.season).toMatchObject({ owing: 0, owned: 57 })
+  const { morning } = await read()
+  expect(morning.season).toMatchObject({ owing: 0, owned: 57, charter: { id: 'return-motor', date: 58, booked: 57 } })
+  expect(morning.season.plan.jobs.at(-1)).toMatchObject({ id: 'return-motor', priority: 'outing' })
 })
 
-test('a one-cent shortfall can be corrected at the final report and ownership continues into day 61', async ({ page }) => {
-  const { hud, advance, button, read } = await load(page, shift(60, evening, { owing: workShare + 1 }))
+test('a one-cent shortfall can be corrected at the final report and ownership continues into day 61', async ({ page }, info) => {
+  const { hud, advance, button, read } = await load(page, shift(60, evening, {
+    owing: workShare + 1, keepsakes: { roll: true, bridge: true },
+  }))
   await page.keyboard.press('e')
   await advance(120)
   await expect(page.getByText(/Kit suggests/)).toHaveCount(0)
@@ -468,15 +516,20 @@ test('a one-cent shortfall can be corrected at the final report and ownership co
   await expect(button('Back to report')).toBeFocused()
   await button('Back to report').click()
   await button('Pay off').click()
+  await page.locator('.summer-charter button').first().click()
   await button('Finish summer').click()
   await advance(1300)
   await expect(button('Keep flying')).toBeFocused()
   await expect(page.getByRole('dialog')).toContainText('The helicopter is yours')
   await expect(page.locator('.valley-title-slip')).toContainText('Paid in full on day 60')
+  const letters = page.getByRole('complementary', { name: 'Notes left at Dispatch' })
+  await expect(letters).toContainText('Nell')
+  await expect(letters).toContainText('June')
+  await page.screenshot({ path: info.outputPath('letters.png') })
   await button('Keep flying').click()
   await advance(3200)
   await expect(hud).toHaveAttribute('data-day', '61')
-  expect((await read()).morning.season).toMatchObject({ owing: 0, owned: 60 })
+  expect((await read()).morning.season).toMatchObject({ owing: 0, owned: 60, charter: { id: 'hot-connection', booked: 60 } })
 })
 
 test('a lost season keeps the result until a new summer is confirmed', async ({ page }) => {
@@ -843,6 +896,251 @@ test('Leon locks on from the apron and the controller can pause with the lumber 
   await advance(160)
   await expect(hud).toHaveAttribute('data-crane', 'loaded')
 })
+
+async function reopen(page, hud, day) {
+  await page.clock.resume()
+  await page.reload()
+  await expect(hud).toHaveAttribute('data-day', String(day), { timeout: 15000 })
+  await page.clock.pauseAt(new Date('2026-01-01T02:00:00Z'))
+  await advanceFlight(page, 2700)
+}
+
+test('safe stops are opt-in, persistent and reversible from Dispatch help', async ({ page }, info) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 640, height: 360 })
+  const { hud, advance, button, read } = await load(page, shift(2))
+  for (const enable of [true, false]) {
+    await page.keyboard.press('j')
+    await advance(110)
+    await button('Dispatch help').click()
+    const on = button('Enable safe stops'), off = button('Turn off safe stops')
+    await (enable ? on : off).click()
+    await advance(100)
+    await expect(enable ? off : on).toBeInViewport()
+    expect((await read()).state.day.shift.savedJobs).toBe(enable ? 0 : undefined)
+    if (enable) {
+      await page.screenshot({ path: info.outputPath('safe-stops.png') })
+      await reopen(page, hud, 2)
+    }
+  }
+})
+
+test('Kit gives landmarks, the held chart restores the route, and a call gets the bearing back', async ({ page }, info) => {
+  test.setTimeout(60_000)
+  await page.setViewportSize({ width: 800, height: 500 })
+  const data = shift(2, (f, s) => {
+    s.board('open')
+    s.board(0)
+    const x = 0, y = 0
+    Object.assign(f, { x, y, z: 57, autoHover: true, hoverAnchor: { x, y }, grounded: false, rpm: 1, lever: hoverLever(0) })
+    Object.assign(f.engine, { stage: 'running', turbine: 1 })
+    Object.assign(f.pilot, { mode: 'seated', focus: 0, x, y, z: f.z })
+    f.rooms.resume(f, 0)
+  }, { worked: 1 })
+  const { button, advance, read } = await load(page, data)
+  await page.keyboard.press('p')
+  await advance(3100)
+  await page.keyboard.press('j')
+  await advance(100)
+  await button('Fly by landmarks').click()
+  await expect(button('Restore full route')).toBeVisible()
+  await page.screenshot({ path: info.outputPath('directions.png') })
+  await page.keyboard.press('Escape')
+  await advance(180)
+  const task = page.locator('.valley-task')
+  await expect(task).toContainText('Hold C for chart')
+  await page.screenshot({ path: info.outputPath('landmarks.png') })
+  await page.keyboard.down('c')
+  await advance(300)
+  await expect(page.getByText(/Hold C for chart/)).toHaveCount(0)
+  await page.keyboard.up('c')
+  await advance(200)
+  await expect(task).toContainText('Pike Hardware')
+  await page.keyboard.press('j')
+  await advance(80)
+  await button('Say again, Kit').click()
+  await advance(180)
+  await expect(task).toContainText(/m east.*Main Street/)
+  expect((await read()).state.day.shift.landmarks).toBe(true)
+  await page.keyboard.press('j')
+  await advance(100)
+  await button('Restore full route').click()
+  expect((await read()).state.day.shift.landmarks).toBeUndefined()
+})
+
+function overSight(number, pass, index, yaw = 0, changes = {}) {
+  return shift(number, (f, s) => {
+    s.board('open')
+    // One run of each survey shares the shutter with a held order for Evie.
+    if (pass === 'crossing' || (pass === 'smoke' && changes.seed === 3)) {
+      expect(s.board({ order: 'photos', acceptRisk: true })).toBe(true)
+    }
+    s.board(f.day.jobs.findIndex(j => j.terms.pass === pass))
+    const job = f.day.jobs[f.day.selected]
+    job.aboard = true
+    job.visits = index
+    for (const [i, id] of order(job).party.entries()) {
+      const [person] = f.staff.splice(f.staff.findIndex(p => p.profile.id === id), 1)
+      f.riders.push({ person, mode: 'riding', path: [], side: -1, seat: i ? -1 : 1, clock: 0, ground: 0, wait: 0 })
+    }
+    const { x, y, z } = jobSites().find(p => p.name === job.terms.sights[index])
+    Object.assign(f, { x, y, yaw, z: z + 63, autoHover: true, hoverAnchor: { x, y }, grounded: false, rpm: 1, lever: hoverLever(f.riders.length) })
+    Object.assign(f.engine, { stage: 'running', turbine: 1 })
+    Object.assign(f.pilot, { mode: 'seated', focus: 0, x, y, z: f.z })
+    f.rooms.resume(f, 0)
+  }, changes)
+}
+
+for (const [date, name] of [[42, 'Jo'], [54, 'Val']]) {
+  test(name + ' answers a night searchlight pass with two flashes', async ({ page }, info) => {
+    test.setTimeout(90_000)
+    const setup = shift(date, (f, s) => {
+      evening(f)
+      wakeForCall(f, {})
+      f.time += 5
+      const index = f.day.jobs.findIndex(j => j.overnight)
+      s.board(index)
+      const r = f.day.jobs[index].rescue
+      const p = f.staff.find(a => a.profile.id === r.id)
+      const yaw = date === 42 ? -Math.PI / 2 : 0
+      const x = p.x - 23 * Math.cos(yaw), y = p.y - 23 * Math.sin(yaw), z = p.z + 45
+      Object.assign(f, { x, y, yaw, z, autoHover: true, hoverAnchor: { x, y }, grounded: false, rpm: 1, lever: hoverLever(0) })
+      Object.assign(f.engine, { stage: 'running', turbine: 1 })
+      Object.assign(f.pilot, { mode: 'seated', focus: 0, x, y, z })
+      f.rooms.resume(f, 0)
+    })
+    const { hud, advance } = await load(page, setup)
+    await page.keyboard.press('p')
+    await advance(110)
+    await expect(page.locator('.valley-task')).toContainText('searchlight')
+    await page.keyboard.press('l')
+    await advance(550)
+    await expect(hud).toHaveAttribute('data-light', 'on')
+    await expect(page.locator('.valley-task')).not.toContainText('Two flashes')
+    await page.screenshot({ path: info.outputPath(name + '.png') })
+    await advance(290)
+    await page.screenshot({ path: info.outputPath(name + '-between.png') })
+    await advance(340)
+    await expect(page.locator('.valley-task')).toContainText('Two flashes')
+    await expect(hud).toHaveAttribute('data-flight', 'flying')
+    await page.screenshot({ path: info.outputPath(name + '-second.png') })
+  })
+}
+
+async function watchNotes(page) {
+  await page.addInitScript(() => {
+    const draw = CanvasRenderingContext2D.prototype.fillText
+    CanvasRenderingContext2D.prototype.fillText = function (...args) {
+      if (['For Dad', 'FOR THE PILOT'].includes(args[0])) window.printCaption = args[0]
+      return draw.apply(this, args)
+    }
+  })
+}
+
+function atTable(f, room, x, y, yaw) {
+  Object.assign(f.pilot, { mode: 'walking', x, y, z: sill, yaw, focus: 1 })
+  stand(f.pilot)
+  f.rooms.resume(f, 0)
+  expect(f.rooms.name).toBe(room)
+}
+
+test('the extra rolls come with a handwritten note at the pilot’s kitchen table', async ({ page }, info) => {
+  await watchNotes(page)
+  await page.setViewportSize({ width: 800, height: 500 })
+  const data = shift(59, f => atTable(f, 'Kitchen', -27.764, 21.54, -2.5), { keepsakes: { breakfasts: 5, roll: true } })
+  const { advance } = await load(page, data)
+  await advance(650)
+  expect(await page.evaluate(() => window.printCaption)).toBe('FOR THE PILOT')
+  await page.screenshot({ path: info.outputPath('rolls.png') })
+})
+
+test('Sylvie takes a real print from the occupied side window and the pilot stays at the controls', async ({ page }, info) => {
+  test.setTimeout(90_000)
+  const works = jobSites().find(p => p.name === 'Dam works')
+  const yaw = Math.atan2(subjects.dam.y - works.y, subjects.dam.x - works.x) - Math.PI / 2
+  const { hud, advance, read, button } = await load(page, overSight(3, 'birthday', 1, yaw))
+  await page.keyboard.press('p')
+  await advance(2100)
+  await page.clock.runFor(40)
+  await expect(hud).toHaveAttribute('data-lens', '')
+  await expect(hud).toHaveAttribute('data-pad', 'Town green')
+  const shot = (await read()).state.day.shift.birthday
+  expect(shot.image).toMatch(/^data:image\/jpeg;base64,/)
+  expect(shot.image.length).toBeGreaterThan(3500)
+  await page.keyboard.press('j')
+  await advance(130)
+  await button('Extra work').click()
+  await button('Sylvie’s photo').click()
+  await expect(page.getByRole('dialog', { name: 'Aerial photographs' })).toContainText('Sylvie’s window seat')
+  await expect(page.locator('.valley-postcard img')).toHaveAttribute('src', shot.image)
+  await page.screenshot({ path: info.outputPath('birthday.png') })
+
+  await watchNotes(page)
+  const later = shift(31, f => atTable(f, 'Lounge', 319.634, 135.368, -.63), { keepsakes: { birthday: shot } })
+  await page.addInitScript(([key, data]) => localStorage.setItem(key, data), [saveKey, later])
+  await reopen(page, hud, 31)
+  await page.clock.runFor(60)
+  expect(await page.evaluate(() => window.printCaption)).toBe('For Dad')
+  await page.screenshot({ path: info.outputPath('lounge.png') })
+})
+
+for (const [pass, seed] of [['channel', 3], ['crossing', 7], ['smoke', 7], ['smoke', 3]]) {
+  test('the free sight finds the ' + pass + ' with keyboard controls and no automatic sight credit · ' + seed, async ({ page }, info) => {
+    test.setTimeout(90_000)
+    const smoke = pass === 'smoke', date = smoke ? 54 : 49, index = smoke ? 0 : 1
+    await page.setViewportSize(smoke ? { width: 800, height: 480 } : { width: 1080, height: 680 })
+    const { hud, advance, read } = await load(page, overSight(date, pass, index, 0, { seed }))
+    await page.keyboard.press('p')
+    await advance(2400)
+    await page.keyboard.press('Space')
+    await advance(170)
+    await expect(hud).toHaveAttribute('data-lens', pass)
+    await page.screenshot({ path: info.outputPath(pass + (smoke ? seed : '') + '.png') })
+    if (pass === 'crossing' || (smoke && seed === 3)) {
+      const orders = (await read()).state.day.shift.orders
+      expect(orders.active).toBe('photos')
+      expect(orders.prints).toHaveLength(0)
+      expect(orders.camera.open).toBe(false)
+    }
+    await page.keyboard.press('Space')
+    await advance(180)
+    await expect(hud).toHaveAttribute('data-lens', pass)
+    const { x, y, pierX, pierY } = surveyAreas[pass]
+    async function aim(key, metres) {
+      await page.keyboard.down(key)
+      await simulateFlight(page, Math.round(Math.abs(metres) * 1000 / 26))
+      await page.keyboard.up(key)
+    }
+    if (smoke) {
+      await page.keyboard.press('b')
+      await advance(100)
+      await expect(hud).toHaveAttribute('data-lens', '')
+      await page.keyboard.press('Space')
+      await advance(150)
+      const source = smokeSource((await read()).state.day)
+      await aim(source.x < x ? 'ArrowLeft' : 'ArrowRight', source.x - x)
+      await aim('ArrowUp', source.y - y)
+      await page.keyboard.press('Space')
+      await advance(140)
+      await expect(hud).toHaveAttribute('data-lens', '')
+      await expect(hud).toHaveAttribute('data-pad', 'Fire lookout')
+      return
+    }
+    await aim(pierX < x ? 'ArrowLeft' : 'ArrowRight', pierX - x)
+    await aim('ArrowDown', pierY - y + 8)
+    await page.keyboard.press('Space')
+    await advance(60)
+    await expect(hud).toHaveAttribute('data-lens', pass)
+    const state = (await read()).state.day
+    expect(state.jobs[state.selected].firstPier).toBe(1)
+    await aim('ArrowUp', 16)
+    await page.keyboard.press('Space')
+    await advance(60)
+    await expect(hud).toHaveAttribute('data-lens', '')
+    const marked = (await read()).state.day
+    expect(marked.jobs[marked.selected].visits).toBe(2)
+  })
+}
 
 test('the real span has a visible gap and only an explicit report reveals the pickup', async ({ page }) => {
   const w = 960, h = 600

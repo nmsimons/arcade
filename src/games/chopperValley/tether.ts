@@ -2,11 +2,12 @@ import { beforeSlingMove, slingContact } from './powerContacts.ts'
 import { cord, feed, integrate, type Cord } from './cord.ts'
 import { notify } from './daybook.ts'
 import type { Flight } from './flight.ts'
+import type { Mission } from './story/schema.ts'
 import { waterLevel } from './lake.ts'
 import { insideTruck } from './pickup.ts'
 import { nearbyTrees, obstruction } from './valley.ts'
 
-type Spot = { x: number; y: number; z: number }
+type Spot = { x: number; y: number; z: number; name?: string }
 export const eyeHeight = 2.25
 export const hookHeight = 0.55
 export const tetherLength = 10
@@ -16,8 +17,9 @@ export const rigFloor = 5
 const loadRatio = 0.18 // generator mass relative to the empty aircraft
 const range = (a: Pick<Spot, 'x' | 'y'>, b: Spot) => Math.hypot(a.x - b.x, a.y - b.y)
 
-export function generator(from: Spot, to: Spot) {
+export function generator(from: Spot, to: Spot, lift?: Mission['lift']) {
   return {
+    ...(lift && { lift }),
     from, to, x: from.x, y: from.y, z: from.z,
     vx: 0, vy: 0, vz: 0,
     line: null as Cord | null,
@@ -25,6 +27,9 @@ export function generator(from: Spot, to: Spot) {
   }
 }
 export type Cargo = ReturnType<typeof generator>
+export const cargoName = (q: Cargo) => q.lift === 'deck' ? 'Decking' : 'Generator'
+const cargoDescription = (q: Cargo) => q.lift === 'deck' ? 'blue-banded timber' :
+  q.lift === 'return' ? 'red-tagged generator' : 'yellow generator'
 
 export function overCargo(q: Cargo, x: number, y: number, margin: number) {
   return Math.abs(x - q.x) < 1.2 + margin && Math.abs(y - q.y) < 0.8 + margin
@@ -38,8 +43,9 @@ export function atGenerator(f: Flight) {
 }
 
 function riggingBlocker(f: Flight, q: Cargo) {
-  if (range(f.hoverAnchor ?? f, q) > rigRadius || f.z - q.z < rigFloor || f.z - q.z > 10.5) return 'Hover 5–10 m over the generator'
-  if (!f.autoHover || !f.hoverAnchor) return 'Engage auto-hover over the generator'
+  if (range(f.hoverAnchor ?? f, q) > rigRadius || f.z - q.z < rigFloor || f.z - q.z > 10.5)
+    return 'Hover 5–10 m over the ' + cargoName(q).toLowerCase()
+  if (!f.autoHover || !f.hoverAnchor) return 'Engage auto-hover over the ' + cargoName(q).toLowerCase()
   return ''
 }
 
@@ -80,8 +86,8 @@ export function releaseTether(f: Flight) {
 }
 
 function recover(f: Flight, q: Cargo, reason: string) {
-  Object.assign(q, generator(q.from, q.to))
-  if (f.day) notify(f.day, f.time, reason + ' · Generator returned to Mill yard')
+  Object.assign(q, generator(q.from, q.to, q.lift))
+  if (f.day) notify(f.day, f.time, reason + ' · ' + cargoName(q) + ' returned to ' + (q.from.name ?? 'Mill yard'))
 }
 
 export function inDropZone(q: Cargo) {
@@ -181,20 +187,21 @@ export function stepCargo(f: Flight, dt: number, wind: number) {
 
 export function cargoHint(f: Flight, q: Cargo) {
   const p = f.pilot
+  const load = cargoName(q).toLowerCase(), to = q.to.name ?? 'Logging camp'
   if (!q.line) {
     if (!q.grounded) return 'Tether released · Watch the landing'
-    if (range(f, q) > 20) return 'Fly to the yellow generator at ' + (range(q, q.to) < 11 ? 'Logging camp' : 'Mill yard')
+    if (range(f, q) > 20) return 'Fly to the ' + cargoDescription(q) + ' at ' + (range(q, q.to) < 11 ? to : q.from.name ?? 'Mill yard')
     const reason = riggingBlocker(f, q)
     if (reason) return p.rappel ? 'Climb back up · ' + reason : reason
-    if (!p.rappel) return 'Rappel down beside the generator'
+    if (!p.rappel) return 'Rappel down beside the ' + load
     if (p.mode === 'entering' || p.mode === 'approaching') return 'Returning to the cabin'
     if (p.travel.mode === 'rappel') return 'Descend to the ground to rig the load'
-    return atGenerator(f) ? 'Clip the belly tether to the generator' : 'Walk up to the yellow generator'
+    return atGenerator(f) ? 'Clip the belly tether to the ' + load : 'Walk up to the ' + cargoDescription(q)
   }
   if (p.mode !== 'seated') return 'Tether attached · Climb the pilot line back to the cabin'
-  if (q.grounded && q.lifted && inDropZone(q)) return 'Generator in place · Release the tether'
+  if (q.grounded && q.lifted && inDropZone(q)) return cargoName(q) + ' in place · Release the tether'
   if (q.grounded && f.autoHover) return 'Disengage auto-hover and raise collective slowly'
-  if (q.grounded) return 'Take up slack · Lift the generator clear'
-  if (range(q, q.to) > 35) return 'Carry the generator to Logging camp · Brake early'
-  return inDropZone(q) ? 'Lower the generator until it touches down' : 'Centre the generator in the marked circle'
+  if (q.grounded) return 'Take up slack · Lift the ' + load + ' clear'
+  if (range(q, q.to) > 35) return 'Carry the ' + load + ' to ' + to + ' · Brake early'
+  return inDropZone(q) ? 'Lower the ' + load + ' until it touches down' : 'Centre the ' + load + ' in the marked circle'
 }

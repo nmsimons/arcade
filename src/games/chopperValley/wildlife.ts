@@ -14,11 +14,14 @@ const pens = [
   { west: -15.55, east: 23.15, north: 461.45, south: 515.75, trough: -13, water: 511 },
 ]
 
+// The northern pair ranges up to the switchbacks in midsummer. There
+// are two birds to find even on an unbooked afternoon at Fox ridge.
+const ridgePair = { x: 577, y: -568, z: 28, hawk: true }
+const northern = { x: 377, y: -284, z: terrainHeight(377, -284) + 42, hawk: true }
 const roosts = [
   ...[-614, -370, -155, -12, 109, 330, 580].map((x) => ({ x, y: creek(x), z: 4.2, hawk: false })),
   ...[
     [-326, -332],
-    [377, -284],
     [-412, 278],
     [424, 422],
     [-163, -118],
@@ -28,7 +31,7 @@ const roosts = [
 
 export type Pasture = (typeof pens)[number] & { stock: { x: number; y: number; heading: number }[] }
 
-export function createWildlife(pastures?: Pasture[]) {
+export function createWildlife(pastures?: Pasture[], date = 0) {
   const herds = (pastures ?? pens).map((pen, index) => ({
     pen,
     cows: (pastures?.[index].stock ?? cattle)
@@ -51,14 +54,15 @@ export function createWildlife(pastures?: Pasture[]) {
         seed: i * 2.4 + y,
       })),
   }))
-  const flocks = (pastures ? [] : roosts).map(({ x, y, z, hawk }) => ({
+  const group = ({ x, y, z, hawk }: typeof northern, kestrels = false) => ({
     x,
     y,
     z,
     hawk,
+    kestrels,
     birds: Array.from({ length: hawk ? 2 : 6 }, (_, i) => {
-      const phase = i * 0.16 + x
-      const radius = (hawk ? 38 : 14) + 2 * Math.sin(i * 5)
+      const phase = i * (kestrels ? 1.28 : .16) + x
+      const radius = (kestrels ? 21 : hawk ? 38 : 14) + 2 * Math.sin(i * 5)
       const c = Math.cos(phase),
         s = Math.sin(phase)
       return {
@@ -83,7 +87,9 @@ export function createWildlife(pastures?: Pasture[]) {
         awayY: 0,
       }
     }),
-  }))
+  })
+  const flocks = pastures ? [] : roosts.map(roost => group(roost))
+  if (!pastures) flocks.push(date >= 22 && date <= 36 ? group(ridgePair, true) : group(northern))
   return { herds, flocks }
 }
 
@@ -254,7 +260,7 @@ function updateHerd({ cows, pen }: Herd, f: Aircraft, dt: number, truck?: Truck)
 
 function updateFlock(group: Wildlife['flocks'][number], f: Aircraft, dt: number) {
   const { hawk, birds, x, y, z } = group
-  const rate = hawk ? 0.126 : 0.42
+  const rate = group.kestrels ? .28 : hawk ? .126 : .42
   for (let i = 0; i < birds.length; i++) {
     const b = birds[i]
     const dx = b.x - f.x,
@@ -281,8 +287,10 @@ function updateFlock(group: Wildlife['flocks'][number], f: Aircraft, dt: number)
     } else b.alarm = Math.max(0, b.alarm - dt)
     const effort = b.alarm > 0 ? 1 : 0
     b.effort += limit(effort - b.effort, dt * (effort ? 6 : 1.1))
-    b.beat += dt * ((hawk ? 6.8 : 14.5) + b.effort * 7)
-    b.phase += dt * rate
+    b.beat += dt * ((group.kestrels ? 16 : hawk ? 6.8 : 14.5) + b.effort * 7)
+    // Hang briefly into the wind, then sweep back along the slope.
+    const hover = group.kestrels ? Math.max(0, Math.cos(b.phase + i * 2)) ** 6 : 0
+    b.phase += dt * rate * (1 - .78 * hover)
     const c = Math.cos(b.phase),
       s = Math.sin(b.phase)
     const u = x + b.radius * c,
@@ -310,12 +318,21 @@ function updateFlock(group: Wildlife['flocks'][number], f: Aircraft, dt: number)
   }
 }
 
-export function updateWildlife(f: Aircraft & Pick<Flight, 'wildlife' | 'truck' | 'region' | 'day'>, dt: number) {
+export function updateWildlife(f: Aircraft & Pick<Flight, 'wildlife' | 'truck' | 'region' | 'day' | 'staff'>, dt: number) {
   if (dt <= 0) return
   for (const herd of f.wildlife.herds)
     updateHerd(herd, f, dt, !f.region && nearPen(f.truck, herd.pen) ? f.truck : undefined)
   if (f.day && afterDark(f.day, f.time)) return
-  for (const group of f.wildlife.flocks) updateFlock(group, f, dt)
+  for (const group of f.wildlife.flocks) {
+    updateFlock(group, f, dt)
+    if (!group.kestrels || Math.floor(6 * f.time) === Math.floor(6 * (f.time - dt))) continue
+    for (const a of f.staff) {
+      if ((a.profile.id !== 'ed' && a.profile.id !== 'lou') || a.trip?.motion !== 'watch' ||
+          !a.trip.wait || Math.hypot(a.x - group.x, a.y - group.y) > 42) continue
+      const b = group.birds[a.profile.id === 'ed' ? 0 : 1]
+      a.trip.facing = Math.atan2(b.y - a.y, b.x - a.x)
+    }
+  }
 }
 
 export function cattleHeight(wildlife: Wildlife, x: number, y: number, margin: number) {

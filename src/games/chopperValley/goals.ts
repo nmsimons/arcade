@@ -157,16 +157,20 @@ function entranceFrame(lot: Lot, glow: number) {
   return frame(at, portal.width / 2 - 0.025, height / 2 - 0.055, 0.055, glow)
 }
 
-// A flyover has no landing surface. Four short gates at the required
-// height leave a clear view of the landmark and the approach.
+// Leave the middle of each gate open. On a head-on approach the full
+// width of the old bar could sit across the aircraft and the landmark.
 function gates({ site, radius, floor = 0 }: Goal, glow: number) {
   const m = new Mesh()
-  const z = site.z + floor, w = Math.min(2.4, radius * 0.085)
+  const z = site.z + floor, w = Math.min(.65, radius * .035)
+  const span = radius * .16, dash = radius * .075
   m.material = luminous + 0.96
   for (let i = 0; i < 4; i++) {
     const c = Math.cos(i * Math.PI / 2), s = Math.sin(i * Math.PI / 2)
     m.transform = ([x,y,h]) => [site.x + c*x - s*y, site.y + s*x + c*y, z + h]
-    m.box(radius - w, -radius * 0.21, -w, w, radius * 0.42, w, glow)
+    for (const side of [-1, 1]) {
+      m.box(radius - w, side < 0 ? -span : span - dash, -w, w, dash, w, glow)
+      m.box(radius - w, side < 0 ? -span : span - w, 0, w, w, 3 * w, glow)
+    }
   }
   return new Float32Array(m.data)
 }

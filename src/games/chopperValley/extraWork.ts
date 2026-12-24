@@ -231,13 +231,13 @@ function finishOrder(day: Day, book: OrderBook, now: number) {
 export function closeBooking(day: Day, job: Booking, now: number, reason: 'declined' | 'cancelled') {
   if (job.priority !== 'outing' || !pending(job) || job.aboard || job.visits || job.transport ||
       job.offer === 'standby' || job.id === day.invitation?.id) return false
-  job.closed = reason
+  job.closed = job.terms?.hitch ? 'unneeded' : reason
   job.offer = 'board'
   delete job.discount
   for (const next of day.jobs) {
     const call = next.call
     if (next.offer === 'standby' && call && 'after' in call && call.after === job.id && !('seconds' in call)) {
-      if (call.when === 'accepted') next.closed = 'unneeded'
+      if (call.when === 'accepted' || next.terms?.hitch) next.closed = 'unneeded'
       else next.offer = 'radio'
     }
   }

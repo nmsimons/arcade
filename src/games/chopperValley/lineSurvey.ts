@@ -1,4 +1,4 @@
-import type { Booking, Day } from './daybook.ts'
+import { activeCall, type Booking, type Day } from './daybook.ts'
 import type { Flight, Point } from './flight.ts'
 import { basis, utilityShip } from './aircraft.ts'
 import { benchPitch } from './boarding.ts'
@@ -58,7 +58,8 @@ const replacements = highLine.flatMap(({ balls, start, end }, i) => balls.map(fi
   })
 }))
 const pick = ({ morning }: Day, salt: number, count: number) => draw(morning.season!.seed, morning.number, salt, count)
-const replacement = (day: Day) => replacements[pick(day, 301, replacements.length)]
+export const markerIndex = (seed: number, date = 34) => draw(seed, date, 301, replacements.length)
+const replacement = ({ morning }: Day) => replacements[markerIndex(morning.season!.seed, morning.number)]
 export const connection = (day: Day) => clamps[pick(day, 302, clamps.length)]
 
 // The platform belongs to Ken's booking, even while reading another job.
@@ -83,10 +84,11 @@ export const deckEdge = (phase: number) => 1 + 1.72 * ease(phase / .4)
 export const workerSide = (phase: number) => benchPitch + (stance.y - benchPitch) * ease((phase - .21) / .79)
 export const workerX = (phase: number) => -.95 + (stance.x + .95) * ease((phase - .5) / .37)
 
-// A missing sphere is absent from both the picture and collision bins
-// for this flight only. The two adjacent wire segments still meet here.
+// The storm took a ball down before Ken found its shell. On both days,
+// rendering, collision and the actual repair share one surveyed fitting.
 export function missingBall(day?: Day) {
   if (!day?.morning.season) return
+  if (day.morning.number === 33) return replacements[markerIndex(day.morning.season.seed)].fitting
   const job = day.jobs.find(j => j.terms?.line === 'marker')
   if (job && !job.paid && job.visits < 2) return replacement(day).fitting
 }
@@ -105,6 +107,14 @@ export function nearestSpan(f: Flight) {
   return { index: nearest, site: sections[nearest], range }
 }
 export const searching = (job?: Booking) => job?.terms?.line === 'marker' && !job.visits && !job.paid && !job.closed && !job.offer
+export function canReport(day?: Day) {
+  return day?.morning.number === 33 && !!day.shift && day.shift.reported === undefined &&
+    !day.shift.orders.active && !activeCall(day)
+}
+export function earlySurvey(f: Flight) {
+  return canReport(f.day) && !f.cargo?.line && !f.riders.some(r => !r.truck) &&
+    !f.grounded && f.pilot.mode === 'seated' && nearestSpan(f).range <= 85
+}
 export function outstanding(job: Booking) {
   switch (job.terms?.line) {
     case 'patrol': return job.visits < inspections.length

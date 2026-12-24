@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { summerLetters } from './summerStories'
 import {
   ArrowRight, Camera, Check, ChevronLeft, Clock3, Fuel, HandCoins, Helicopter, Images, Info,
   Moon, Package, Radio, Route, Sun, Truck, Wrench, ZoomIn,
@@ -8,13 +9,14 @@ import { DialogPad } from './DialogPad'
 import { AircraftTitle, DispatchScene } from './DispatchScene'
 import { BriefArt, RackArt } from './OrderArt'
 import { briefs, subjects, type Exposure, type Subject } from './aerial'
-import { activeCall, fuelBudget, litrePrice, money, pending, type Booking, type Day } from './daybook'
+import { activeCall, fuelBudget, litrePrice, money, pending, regularWork, workPay, workShare, type Booking, type Day } from './daybook'
 import { order, passengerNames } from './jobs'
 import { creditRoom, fuelCredit, helpBlock, roadManifest, type HelpAction } from './dispatchHelp'
 import { availableSeconds, canPractise, currentPhoto, inCharge, limited, orderBlock, orderClock, orderPrice, orderQuote, rackNumber, riskWarning, straightStackBonus, type Order } from './extraWork'
 import { chapter, operatingReserve, purchasePrice, seasonLength, statement, tabLimit, type Settlement } from './season'
 import { atControls, millClosed } from './millStation'
-import { roster } from './summerCalendar'
+import { charterWindow, roster } from './summerCalendar'
+import { charterName } from './summerSchedule'
 import type { BoardAction } from './autosave'
 import type { WorkingFlight } from './workingDay'
 import './seasonDesk.css'
@@ -28,6 +30,18 @@ function Progress({ left }: { left: number }) {
   </div>
 }
 
+function shareStatus(day: Day) {
+  const total = money(workShare)
+  if (!regularWork(day)) {
+    if (!day.jobs.some(pending)) return 'No completed booking. No share today.'
+    return day.morning.season?.owned ? 'Finish a booking to earn today’s ' + total + ' in cash.' :
+      'Finish a booking to earn today’s ' + total + '. Keep the cash after payoff.'
+  }
+  const cash = workPay(day)
+  if (cash === workShare) return 'Earned today · ' + total + ' in cash'
+  return 'Earned today · ' + money(workShare - cash) + ' off the helicopter' + (cash ? ' and ' + money(cash) + ' in cash' : '')
+}
+
 export function SummerStatus({ day }: { day: Day }) {
   const { morning } = day
   const s = morning.season!
@@ -37,6 +51,7 @@ export function SummerStatus({ day }: { day: Day }) {
       <b>{s.owned ? 'Yours since day ' + s.owned : money(s.owing) + ' to go'}</b>
       <Progress left={s.owing} />
       {s.owing > 0 && <span>Due at the end of summer.</span>}
+      {!day.shift?.off && <span>{shareStatus(day)}</span>}
       {s.receipt && s.receipt.payment > 0 && <span>Last payment {money(s.receipt.payment)}</span>}
     </div>
   )
@@ -77,6 +92,8 @@ export function EveningPayment({ day, choice, change }: { day: Day; choice: Sett
     pumpCredit, automatic, repaymentLimit } = statement(day, choice)
   const s = day.morning.season!
   const { owing, payment, share } = receipt
+  const booked = s.charter && s.charter.date > day.morning.number ? s.charter : undefined
+  const window = !owing && !booked && charterWindow(s.seed, day.morning.number, s.owned ?? day.morning.number)
   const options = new Map<number, string>([[0, 'Keep cash']])
   if (daysLeft && suggested > 0) options.set(suggested, 'Suggested')
   if (maximum > 5000) options.set(5000, '$50')
@@ -90,6 +107,8 @@ export function EveningPayment({ day, choice, change }: { day: Day; choice: Sett
       <dl><dt>Owed this morning</dt><dd>{money(s.owing)}</dd>
         <dt>Share earned</dt><dd data-credit={!!share}>{share ? '−' + money(share) : '—'}</dd></dl>
       <Progress left={owing} />
+      {due > 0 && cash >= due + operatingReserve && payment < due &&
+        <p className="summer-title">Pay off today and keep {money(cash - due)}. Future work shares go to you in cash.</p>}
       {maximum > 0 && <>
         <div className="summer-amount" data-menu-control>
           <label htmlFor="extra-payment">Extra payment <b>{money(payment, true)}</b></label>
@@ -132,6 +151,16 @@ export function EveningPayment({ day, choice, change }: { day: Day; choice: Sett
       {(receipt.invoices > 0 || receipt.tab > tabLimit - 10000) &&
         <p>Essential flights only tomorrow. Dispatch has deliveries for the SUV.</p>}
     </>}
+    {booked && <p className="summer-title">Held for day {booked.date} · {charterName(booked.id)}</p>}
+    {window && <div className="summer-charter">
+      <h3>Day {window.date} · Your choice</h3>
+      <p>Kit can hold one extra job for you. Your usual calls stay on the board.</p>
+      <div className="summer-presets" data-menu-grid="rows">
+        {[window.hydro, window.lift, undefined].map(id =>
+          <button key={id ?? 'clear'} data-slot="button" aria-pressed={choice.charter === id}
+            onClick={() => change({ ...choice, charter: id })}>{id ? charterName(id) : 'Keep it clear'}</button>)}
+      </div>
+    </div>}
     <div className="summer-cash" aria-live="polite"><span>Cash tomorrow</span><b>{money(receipt.cash, true)}</b></div>
   </div>
 }
@@ -194,6 +223,7 @@ export function ExtraOrders({ flight, send, showPrint, learning, showPractice, r
   const { day } = flight
   const { orders } = day.shift!
   const favourite = day.morning.season?.postcard
+  const birthday = day.shift?.birthday ?? (day.morning.number >= 31 ? day.morning.season?.keepsakes?.birthday : undefined)
   const { camera, mill, prints, active } = orders
   const brief = briefs[camera.brief]
   const pair = orderQuote(orders, 'photos')
@@ -221,6 +251,7 @@ export function ExtraOrders({ flight, send, showPrint, learning, showPractice, r
         {call && <p>Pick up where you left off after the rescue.</p>}
       </div>
       {favourite?.image && <button data-slot="button" onClick={() => showPrint(favourite)}>Hotel print</button>}
+      {birthday?.image && <button data-slot="button" onClick={() => showPrint(birthday)}>Sylvie’s photo</button>}
       {canPractise(flight) && <button data-slot="button" data-menu-id="practice"
         onClick={() => showPractice(!learning)}>{learning ? 'Paid work' : 'Practice'}</button>}
       {active && !call && <>
@@ -290,8 +321,9 @@ export function ExtraOrders({ flight, send, showPrint, learning, showPractice, r
   </div>
 }
 
-export function DispatchHelp({ flight, send }: { flight: WorkingFlight; send: Dispatch }) {
+export function DispatchHelp({ flight, send, rehearsal }: { flight: WorkingFlight; send: Dispatch; rehearsal?: boolean }) {
   const { day } = flight
+  const saved = day.shift!.savedJobs
   const s = day.morning.season!
   const recovery = day.shift!.recovery
   const credit = fuelCredit(flight)
@@ -339,6 +371,18 @@ export function DispatchHelp({ flight, send }: { flight: WorkingFlight; send: Di
         <p>Bo can bring the empty SUV back to the parking spot beside the pad.</p>
         {option({ help: 'truck' }, 'Return SUV to Riverside')}
       </article>
+      {!rehearsal && <article data-pad-column>
+        <h3><Helicopter />Crash recovery</h3>
+        <p>{saved === undefined ? 'A crash restarts the morning.' : saved ?
+          saved + (saved === 1 ? ' job kept' : ' jobs kept') + ' at your last safe stop.' : 'Waiting for your first safe stop.'}</p>
+        <p>With safe stops on, finish a job, let everyone out and shut down. A crash takes you back there. A night rescue restarts at the call.</p>
+        <small>Choosing to restart the day or abandon a rescue still undoes the whole day.</small>
+        <div className="summer-presets">
+          <button data-slot="button" aria-pressed={saved !== undefined} onClick={() => send('safe-stops', true)}>
+            {saved === undefined ? 'Enable safe stops' : 'Turn off safe stops'}
+          </button>
+        </div>
+      </article>}
     </div>
   </div>
 }
@@ -377,6 +421,8 @@ export function SeasonEnd({ flight, warning, keep, leave, startOver }: {
 }) {
   const final = flight.day.shift!.final!
   const won = !!final.owned
+  const letters = summerLetters(final)
+  const birthday = final.keepsakes?.birthday?.image
   return <KeyboardDialog className="valley-book" globalMenu label="Summer report" focusKey="summer" onClose={leave}>
     <section className="summer-end">
       <div className="valley-book-head">
@@ -405,12 +451,21 @@ export function SeasonEnd({ flight, warning, keep, leave, startOver }: {
               <figcaption><Images size={16} /> {subjects[final.postcard.id].name} · Day {final.postcard.day}</figcaption>
             </figure>}
           </div>
-          <dl>
-            <dt>Income</dt><dd>{money(final.income)}</dd>
-            <dt>Running costs</dt><dd>{money(final.costs)}</dd>
-            <dt>Ownership earned</dt><dd>{money(purchasePrice - final.owing)}</dd>
-            <dt>Cash remaining</dt><dd>{money(final.receipt!.cash)}</dd>
-          </dl>
+          <div>
+            <dl>
+              <dt>Income</dt><dd>{money(final.income)}</dd>
+              <dt>Running costs</dt><dd>{money(final.costs)}</dd>
+              <dt>Ownership earned</dt><dd>{money(purchasePrice - final.owing)}</dd>
+              <dt>Cash remaining</dt><dd>{money(final.receipt!.cash)}</dd>
+            </dl>
+            {birthday && <figure className="summer-print">
+              <img src={birthday} alt="The spillway from Sylvie’s window" />
+              <figcaption><Images size={16} /> For Dad · Day 3</figcaption>
+            </figure>}
+            {letters.length > 0 && <aside aria-label="Notes left at Dispatch" className="summer-letters">
+              {letters.map(({ from, text }) => <p key={from}>{text} <b>— {from}</b></p>)}
+            </aside>}
+          </div>
         </div>
         {warning && <p role="alert">{warning}</p>}
       </div>

@@ -41,6 +41,17 @@ const motion = new WeakMap<Rider, { speed: number; rough: number }>()
 function observe(f: Flight, rider: Rider, dt: number) {
   if (rider.mode !== 'riding') return
   const id = rider.person.profile.id
+  // Ines is uneasy on her first climb. A sharp bank can make her brace
+  // without being a serious enough incident to upset her for the day.
+  if (id === 'ines' && f.day?.shift && !rider.person.injury && !rider.truck && !rider.slide) {
+    const known = !!f.day.morning.season?.keepsakes?.tents
+    const now = rider.outlook ?? 0
+    const hard = Math.abs(f.roll) > .38 || Math.abs(f.rollRate) > .91 || Math.abs(f.vz) > 6
+    const smooth = Math.abs(f.roll) < .17 && Math.abs(f.vz) < 3 && Math.abs(f.pitchRate) < .48
+    const aim = f.grounded ? 0 : hard ? -1 : smooth ? 1 : Math.min(0, now)
+    const move = dt * (f.grounded ? 1.6 : hard ? 4 : known ? .35 : .16)
+    rider.outlook = now + Math.max(-move, Math.min(move, aim - now))
+  }
   if (f.memories?.[id]?.upset === f.day?.morning.number) return
   const truck = f.truck
   const road = !!rider.truck

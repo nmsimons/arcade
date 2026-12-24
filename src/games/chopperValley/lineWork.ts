@@ -1,9 +1,11 @@
-import { missionUpdate, type Booking } from './daybook.ts'
+import { missionUpdate, notify, type Booking } from './daybook.ts'
 import type { Controls, Flight } from './flight.ts'
-import { highLine, inspections, missingBall, nearestSpan, outstanding, platformJob, platformPoint, searching, station, type Station } from './lineSurvey.ts'
+import { earlySurvey, highLine, inspections, missingBall, nearestSpan, outstanding, platformJob, platformPoint, searching, station, type Station } from './lineSurvey.ts'
 import type { WorkingFlight } from './workingDay.ts'
+import { fieldControls, surveying, type FieldLens } from './fieldSurvey.ts'
 
-export type LineLens = { span: number; slot: number; held: number; repeat: number; rejected?: number }
+export type SpanLens = { field?: undefined; span: number; slot: number; held: number; repeat: number; rejected?: number }
+export type LineLens = SpanLens | FieldLens
 
 // The pilot can only see the nearest span, never cycle through a list
 // from the pad. Check the actual ball only on a deliberate radio call.
@@ -25,10 +27,13 @@ export function surveyHint(f: Flight, pad: boolean) {
 }
 export function surveyControls(f: WorkingFlight, input: Controls) {
   const { day } = f, job = day.jobs[day.selected]
-  if (!searching(job) || f.pilot.mode !== 'seated' || f.grounded || f.crash || input.chart || input.toggleHover) {
+  const early = earlySurvey(f)
+  const field = surveying(f)
+  if ((!searching(job) && !early && !field) || f.pilot.mode !== 'seated' || f.grounded || f.crash || input.chart || input.toggleHover) {
     f.lineLens = undefined
     return input
   }
+  if (field) return fieldControls(f, input, field)
   const press = input.camera
   if (!press && !f.lineLens) return input
   // The shutter belongs to a photography order when that order has focus.
@@ -37,11 +42,14 @@ export function surveyControls(f: WorkingFlight, input: Controls) {
   const block = surveyBlock(f, range)
   if (block || input.closeLens) {
     f.lineLens = undefined
-    if (block && press) missionUpdate(day, day.selected, f.time, block)
+    if (block && press) {
+      if (early) notify(day, f.time, block)
+      else missionUpdate(day, day.selected, f.time, block)
+    }
     return flight
   }
   const lens = f.lineLens
-  if (!lens) {
+  if (!lens || lens.field) {
     f.lineLens = { span: index, slot: 1, held: 0, repeat: 0 }
     return flight
   }
@@ -55,9 +63,14 @@ export function surveyControls(f: WorkingFlight, input: Controls) {
   lens.held = move
   if (press) {
     if (highLine[lens.span].balls[lens.slot] === missingBall(day)) {
-      job.visits = 1
       f.lineLens = undefined
-      missionUpdate(day, day.selected, f.time, 'Ken · I’ve got your fix. Pick me up at Dam works.')
+      if (early && day.shift) {
+        day.shift.reported = lens.span * 3 + lens.slot
+        notify(day, f.time, 'Ken · Span ' + (lens.span + 1) + '. I’ll have the spare ready tomorrow.')
+      } else {
+        job.visits = 1
+        missionUpdate(day, day.selected, f.time, 'Ken · I’ve got your fix. Pick me up at Dam works.')
+      }
     } else lens.rejected = f.time
   }
   return flight

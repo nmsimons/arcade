@@ -176,7 +176,7 @@ function flock(
   for (const bird of birds) {
     const { x: u, y: v, z: height, yaw, bank, pitch, beat, phase } = bird
     const density = m.pixelsPerMetre * localScale(view, u, v, height)
-    const scale = Math.max(hawk ? 1.43 : 0.92, 1.94 / density)
+    const scale = Math.max(group.kestrels ? .62 : hawk ? 1.43 : .92, 1.94 / density)
     if (!inFrame(view, u, v, height, 2 + scale)) continue
     const a = Math.cos(yaw),
       b = Math.sin(yaw)
@@ -206,7 +206,7 @@ function flock(
       rise = 0.421 * Math.sin(arm)
     const reach = 0.463 * Math.cos(hand),
       drop = 0.463 * Math.sin(hand)
-    const color = hawk ? 0x774728 : 0xfff9ea
+    const color = group.kestrels ? 0xb15a28 : hawk ? 0x774728 : 0xfff9ea
     const tips = hawk ? 0x372923 : 0x48535b
     for (const side of [-1, 1]) {
       const p = (x: number, t: number): Point => [x, side * (elbow + reach * t), rise + drop * t + x * 0.14]

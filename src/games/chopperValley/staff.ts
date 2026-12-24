@@ -348,7 +348,7 @@ function follow(f: Flight, a: Flight['staff'][number], trip: Journey, dt: number
   // A stationary worker never probes the next stride. Interrupt the
   // activity on approach, without advancing the errand or its wait.
   const low = !f.grounded && !f.crash && f.z - a.z < 6 && f.z - a.z > -.5
-  if (low && !a.injury && !trip.inside && !from.chair && trip.motion !== 'cot' &&
+  if (low && !trip.circuit && !a.injury && !trip.inside && !from.chair && trip.motion !== 'cot' &&
       trip.motion !== 'camp' && trip.motion !== 'kneel' && trip.motion !== 'paw' &&
       landingLane(f, a.x, a.y) && (!trip.aside || landingLane(f, trip.aside.x, trip.aside.y))) {
     trip.aside = stepClear(f, a)
@@ -403,7 +403,7 @@ function follow(f: Flight, a: Flight['staff'][number], trip: Journey, dt: number
   const length = Math.hypot(u,v)
   const bend = Math.max(0, 1-(dx*u+dy*v)/(length||1))
   const freePace = aside ? 2.45 : trip.period === 'mill' ? (trip.inside ? 1.85 : 2.78) :
-    Math.min(paceLimit(a.injury), dest.pace ?? (trip.stairs !== undefined ? 1.06 : trip.inside ? 1.3 : 1.5))
+    Math.min(paceLimit(a.injury), trip.stairs !== undefined ? 1.06 : trip.inside ? 1.3 : dest.wait ? 1.5 : dest.pace ?? 1.5)
   // Ease off with the body's lean, not at each sample of the curve.
   const slowdown = via ? 0 : Math.min(.18, .6 * Math.abs(a.corner))
   const pace = resting ? 0 : walkingPace(f,a,dx,dy,freePace * (1 - slowdown))
@@ -420,7 +420,7 @@ function follow(f: Flight, a: Flight['staff'][number], trip: Journey, dt: number
   if (!via && !atPump && !a.waiting && !resting && walk<remaining && trip.elapsed%.14<dt)
     passWalker(f,a,trip,dx,dy,remaining-walk)
   if (via && !aside && walk>=remaining) trip.passing?.shift()
-  else if (!aside && !resting && walk >= remaining) {
+  else if (!aside && !resting && next < path.length && walk >= remaining) {
     // Spend the rest of this step on the next chord. Always stop at
     // a task, kerb or change of walking surface for its own checks.
     const left = a.speed * dt - walk
@@ -435,6 +435,7 @@ function follow(f: Flight, a: Flight['staff'][number], trip: Journey, dt: number
       }
     }
     trip.next++
+    if (trip.circuit && trip.next === path.length && f.day?.dusk == null) trip.next = 1
     trip.elapsed=0
     trip.wait=trip.duration=trip.next === path.length ? Infinity : dest.wait ?? 0
     trip.action=dest.action ?? ''

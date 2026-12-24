@@ -33,7 +33,7 @@ Picture day 1. You deliver the relay by road, bring Bo back and get paid four mi
 | 24 min | 24 min | 26 min | 27 min 30 s |
 | Still working, no paid overrun | Held | Held | Held |
 
-The steady full [flight budget](chopper-valley-ownership.md) ranges from zero engine minutes on day 1 to about 15 on day 9, before walking and handoffs. Try 8, 12 and 16 minutes with new pilots. Look for a choice of activity after a short day and no pressure to rush ordinary flying.
+In [sample summer 7](chopper-valley-ownership.md#testing-a-60-day-season) a steady pilot can do day 1 by road or take Bo’s check flight. Day 9 uses about 15 engine minutes and day 36 uses 19, before walking and handoffs. Try 8, 12 and 16 minutes with new pilots. Look for a choice of activity after a short day and no pressure to rush ordinary flying.
 
 ## What tourists buy
 

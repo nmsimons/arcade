@@ -17,6 +17,7 @@ import { fishingPier, nearbyTrees } from './valley.ts'
 import { cottages } from './lake.ts'
 import { balance, stand, steer, stride } from './footwork.ts'
 import { injuryLabel, paceLimit } from './injury.ts'
+import { inBeam } from './searchlight.ts'
 import { beginDescent, guideDescent } from './rescueRope.ts'
 import { nearTruck } from './pickup.ts'
 import { bagAction } from './supplies.ts'
@@ -36,6 +37,8 @@ export type Rescue = {
   answer?: number
   bearing?: number
   answered?: true
+  torch?: number
+  inLight?: true
   rigging?: number
   side?: number
 }
@@ -133,11 +136,18 @@ export function liftHint(f: Flight, controller: boolean) {
   if (a && canLift(f, r, a)) return carryKey(controller) + '  Carry ' + a.profile.name.split(' ')[0]
 }
 
+// Committing to the wider clearing hands the landing ring over to that
+// side. Keep North bank as the default when approaching from the valley.
+export function southApproach(f: Flight, r?: Rescue) {
+  return r?.call === 'cliff' && r.stage === 'search' && f.pilot.mode === 'seated' &&
+    !f.parking.washedOut && distance(f, landing) < 48 ? landing.name : undefined
+}
+
 // Pilots can also leave the helicopter in the larger Box Canyon clearing.
 // Point to the near portal first so the walk back never aims into the rapids.
 function crossing(f: Flight, r: Rescue) {
   const p = f.pilot
-  if (r.call !== 'cliff' || p.mode !== 'walking' || distance(p, footbridge) > 130) return
+  if (r.call !== 'cliff' || f.parking.washedOut || p.mode !== 'walking' || distance(p, footbridge) > 130) return
   if (r.stage === 'search' && p.y > northEnd.y + 2) return p.y > southEnd.y + 2 ? southEnd : northEnd
   if (r.stage === 'guide' && distance(f, landing) < 24 && p.y < southEnd.y - 2)
     return p.y < northEnd.y - 2 ? northEnd : southEnd
@@ -189,6 +199,14 @@ export function rescueTask(f: Flight, r: Rescue, a: Person, clue?: string, picku
   if (r.stage === 'search') {
     const detail = clue ? clue + ' · ' : ''
     const condition = a.injury ? ' · ' + injuryLabel(a.injury) : ''
+    if (f.day?.shift?.alarm && p.mode === 'seated' && !f.grounded &&
+        (r.call === 'pier' || r.call === 'cove') && distance(f, a) < 150) {
+      const place = r.call === 'pier' ? 'end of the pier' : 'cabin path'
+      if (r.torch !== undefined && f.time - r.torch >= 1.05 && f.time - r.torch < 6)
+        return 'Kit · Two flashes. ' + first + ' at the ' + place + '.'
+      if (r.torch === undefined || f.time - r.torch < 1.05)
+        return first + ' · Sweep the ' + place + ' with your searchlight. I’ll flash twice.'
+    }
     if (r.call === 'medevac') {
       if (pickup && (p.mode !== 'walking' || distance(p, a) > 30))
         return pickup.from + ' · ' + first + ' on the ' + (pickup.side > 0 ? 'east' : 'west') + ' side' + condition
@@ -213,8 +231,13 @@ export function rescueTask(f: Flight, r: Rescue, a: Person, clue?: string, picku
       return 'Look for ' + first + '’s pack at the tree line and whistle for a reply'
     }
     if (crossing(f, r)) return 'Follow the path over the suspension bridge to the north face'
-    if (p.mode === 'seated' && f.grounded && distance(f, landing) < 24)
-      return 'Walk over the suspension bridge or fly across to the north face'
+    if (southApproach(f, r))
+      return f.grounded ? 'Walk over the suspension bridge or fly across to the north face' :
+        'Box Canyon · Room to land here. You’ll cross the bridge twice.'
+    if (p.mode === 'seated' && r.id === 'tom' && distance(f, shelf) < 310 && !f.parking.washedOut)
+      return 'North bank for a short carry · Box Canyon for a wide landing'
+    if (p.mode === 'seated' && r.id === 'robin' && clue && f.day?.morning.season?.keepsakes?.glasses)
+      return clue + ' · Land on North bank below the rock face'
     if (p.mode !== 'walking' || distance(p, shelf) > 45)
       return 'Land below the north face, across the river from Box Canyon'
     if (p.z < shelf.z - 0.25) return (detail || 'Follow the path · ') + 'Climb the centre crack to ' + first + ', 12 m up'
@@ -428,6 +451,14 @@ export function updateRescue(f: Flight, job: Booking, person: Person, dt: number
       r.stage = 'pickup'
       r.effort = 0
     } else if (ride.mode === 'walking') rememberSteps(f, r, person)
+  } else if (r.stage === 'search' && job.overnight && f.day?.shift?.alarm && (r.call === 'pier' || r.call === 'cove')) {
+    // Finish both flashes even on a moving pass. Holding the beam still
+    // must not turn a person's reply into a repeating beacon.
+    if (!inBeam(f, person)) delete r.inLight
+    else if (!r.inLight) {
+      r.inLight = true
+      if (r.torch === undefined || f.time - r.torch > 5) r.torch = f.time
+    }
   } else if (r.stage === 'search' && r.call === 'woods') callBack(f, r, person)
   else if (r.stage === 'guide' || r.stage === 'escort') {
     if (r.resting !== undefined) return

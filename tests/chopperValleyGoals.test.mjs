@@ -234,6 +234,29 @@ test('delivery frames follow each parcel, sit just above the surface and keep th
   }
 })
 
+test('tour gates mark the altitude without drawing a bar across the aircraft on approach', () => {
+  const f = practiceSession('ridge').flight
+  const goal = tracked(f)
+  const { site, radius, floor } = goal
+  const view = framing(f, 0, 1024, 660, false, false, 0)
+  const gates = goalPainter()(goal, view, 0)
+  assert.ok(gates?.length)
+  const sides = new Set()
+  for (let i = 0; i < gates.length; i += 15) {
+    const dx = gates[i] - site.x, dy = gates[i + 1] - site.y
+    const horizontal = Math.abs(dx) > Math.abs(dy)
+    const along = horizontal ? dx : dy
+    const sign = Math.sign(horizontal ? dy : dx)
+    sides.add([horizontal, Math.sign(along), sign].join())
+    for (const j of [i, i + 5, i + 10]) {
+      assert.ok(Math.abs(Math.abs(horizontal ? gates[j] - site.x : gates[j + 1] - site.y) - radius) < 1)
+      assert.ok(sign * (horizontal ? gates[j + 1] - site.y : gates[j] - site.x) > 6)
+      assert.ok(Math.abs(gates[j + 2] - site.z - floor) < 2)
+    }
+  }
+  assert.equal(sides.size, 8)
+})
+
 test('a shared pad or flyover changes colour on a focus switch without moving its edges', () => {
   const paint = goalPainter()
   const f = practiceSession('pickup').flight

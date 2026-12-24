@@ -27,6 +27,8 @@ import { checkRide } from './sentiment.ts'
 import { overnight } from './story/runtime.ts'
 import { offers, setUpJobs, checkJobs, routeWind } from './jobs.ts'
 import { stepPlatform, surveyControls } from './lineWork.ts'
+import { crossingState } from './footbridge.ts'
+import { ground } from './valley.ts'
 
 export type WorkingFlight = Flight & { day: Day }
 
@@ -66,12 +68,22 @@ export function startDay(
   if (plan && season) {
     day.shift = {
       page: plan.page, title: plan.title, note: plan.note, off: plan.off,
+      ...(season.landmarks && { landmarks: true as const }),
+      ...(season.safeStops && { savedJobs: 0 }),
       ...(plan.part && { service: { part: plan.part, stage: 'collect' as const } }),
       orders: orderBook(season.seed, morning.number),
     }
     if (plan.off) day.finished = 0
   }
   const f = Object.assign(initialFlight(undefined, 0, true, season ? morning.number : 0), { day })
+  if (crossingState(morning) === 'open') {
+    f.parking.washedOut = true
+    f.ground = (x, y, fromZ = Infinity) => ground(x, y, fromZ, true)
+  }
+  if (season) {
+    const restart = season.keepsakes?.power ? 4 : 10
+    f.parking.campRows = morning.number < restart ? 2 : morning.number < restart + 4 ? 3 : 4
+  }
   f.memories = morning.memories
   const { fuel, ...position } = morning.aircraft
   Object.assign(f, plan?.part ? homePad : position)

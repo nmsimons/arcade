@@ -1,0 +1,74 @@
+# Flying a summer in Blackwood
+
+[Playing Blackwood](chopper-valley-blackwood.md) · [Season](chopper-valley-season.md) · [Cash and ownership](chopper-valley-ownership.md)
+
+## One save, sixty mornings
+
+Start a new season in a separate browser profile if you already have a Blackwood save you want to keep. Continue from the same profile. Record the first three mornings without coaching. Let the pilot decide whether to take the SUV or the helicopter. At the cabin, ask what they expect in cash tomorrow and what they still owe.
+
+At the end of each sitting, keep a single line. For example, “Day 14 · 32 min · Drove for the relay, flew Jo and June · Found the bridge · 6 min repeated after a crash · Want to see what happens to the motor.” Include the decision to skip a trip, stop for the day or abandon the season. Time on the ground counts.
+
+| Stretch | Watch for |
+| --- | --- |
+| 1–3 | When does the player choose to fly? Do they understand Bo’s offer? Do they turn to show someone a view? |
+| 4–13 | Ask for directions home after a familiar journey. See whether the pilot spots a previous delivery or a familiar face. |
+| 14–29 | Does a repeat pickup lead to a different plan? How often does a trip end in an empty return leg? |
+| 30–40 | How much work is at stake on the last job of a long day? Compare ordinary crash recovery with safe stops. Check the fuel gauge before committing to another trip. |
+| 41–50 | Does the player scout a landing from above, listen to a clue or recognise something from an earlier trip? Which search feels fair? |
+| 51–59 | Ask the pilot to predict when the machine will be theirs. Note when they first want to fly an owner booking. Try to find a physical change on the ground. |
+| 60–61 | Let the pilot fly all the way home. Compare the final notes with what they remember. Is there a reason to come back the next morning? |
+
+Leave normal guidance on at first. After a working day, **J → Jobs → Fly by landmarks** offers a second way to navigate. The same board restores full directions. For crash recovery, **J → Dispatch help → Enable safe stops** keeps work through the last paid job followed by a safe shutdown. Try a crash, a reload, a night call and a deliberate restart separately.
+
+## Short flights without touching the season
+
+Open the pilot logbook at Kestrel Field with **J**, then choose **Blackwood practice**. These six exercises use an in-memory save. Choose **Retry approach** or press **R** to try again, or **Change exercise** in the pause menu. The practice marker location stays the same on a retry. It is chosen independently when starting a new exercise.
+
+For direct access, append the query in the table to `/chopper-valley/blackwood`.
+
+| Query | What to try |
+| --- | --- |
+| `?drill=window-seat` | Turn the wrong way first. Can you put the spillway on the right side for Sylvie without handing over the controls? Look in Extra work for the result. |
+| `?drill=tether` | Rappel, hook the load, climb back, settle the swing and set it down inside the circle. |
+| `?drill=empty-hook` | Reverse the trip. Decide how to clear the canopy before hauling the old generator away. |
+| `?drill=line-patrol` | Hold beside a pylon and learn the pattern on an intact span. |
+| `?drill=missing-marker` | Inspect, back out, then find and report the gap yourself. Bring Ken back to replace the ball. |
+| `?drill=hot-connection` | Fly Ken into the ring by hand. Engage steady hover when lined up. Watch him come inside after finishing. |
+
+## Development starts with story details
+
+The following `?practice=` starts require the local development build. They are independent snapshots. Completing one does not advance any other start.
+
+| Day | Value | Check |
+| --- | --- | --- |
+| 19 | `ridge` | Give Beck enough distance to fit the summit. A slow offset pass should work. |
+| 23 | `two-banks` | Let Jo and June see Box Canyon. Check the chart, land on either bank and let both out together. Compare the walks. |
+| 23 | `warm-rolls` | Begin on foot on the bridge. Let June pass and follow her to Ray. |
+| 31 | `kestrels` | Join Ed and Lou on Fox ridge. Hold **B**, look just above the horizon with **↑** and tap **Space** to watch the pair. |
+| 33 | `first-to-notice` | Fly the line solo. Settle in hover near a span. Inspect with **Space** or **A / ×**. A wrong position leaves you free to keep looking. |
+| 42, 54 | `dark-pier`, `dark-bank` | Switch on the searchlight with **L**. Check the two flashes, radio reply and the remaining rescue. |
+| 46 | `one-last-photo` | Scout the two clearings. Try the tight landing and the longer carry. Look at the middle of the bridge on foot. |
+| 47, 53 | `broken-bridge`, `bridge` | Compare the same crossing before and after a successful delivery. Test the surface at walking speed. Watch for a walker. |
+| 49 | `first-map`, `new-map` | Mark both matching piers with the free sight in either order. Try marking the same one twice. Compare the pencil marks. |
+| 49 | `sisters` | Catch Hana and June talking across the counter at the town bakery. |
+| 52 | `washout` | Get the timber off the mill apron, carry the load to North bank and release over the circle. |
+| 54 | `wrong-smoke` | Open the sight and report the source of the smoke. The stack is still running. |
+| 59 | `breakfast-bag` | Walk to the kitchen chart in the pilot’s cabin. |
+| 60 | `last-watch` | Take Nate down, settle the final $75, choose a future flight and continue to day 61. |
+
+For the two surveys on days 49 and 54, keep the correct job selected. Engage **H** or **LB / L1** 32–100 m above the site. **Space** or **A / ×** opens the sight and reports a mark. Move with arrows or the left stick. Use keyboard **B** or **D-pad left** to leave. For Ken’s spans, use left and right to inspect the three positions. Toggle the searchlight on night calls with **D-pad down** or **L**.
+
+## Repeatable checks
+
+Run the following from the repository root for longer trips with the simulation controls.
+
+| Command | What it exercises |
+| --- | --- |
+| `node scripts/review-blackwood-views.mjs` | Thirteen flights from pickup through payment, including both windows, both breakfast landings, both maps and both mill fires. The pilot starts with the party seated and moves to the rear handle after shutdown. |
+| `node scripts/review-blackwood-views.mjs --summer` | Follow two summers through the first owner shift. People walk to pickups, board, fly and leave the helicopter. Reload on board, after each job and overnight. The second pilot works through available jobs in reverse order. This stages repositioning, pilot walks, fuel, service and specialist jobs, so use the separate budget comparison for costs. |
+| `node scripts/review-blackwood-views.mjs --detours` | Decline all but two outings. Test five crashes after safe stops, including reloading during the crash. Meet Jo and June for the first time on day 58. Check each daily share, keep the cash and return the helicopter. This uses the same staging as `--summer`. |
+| `node scripts/review-blackwood-night.mjs` | Each night call twice from the cabin. Try the light and escort, then the carry route. |
+| `node scripts/review-blackwood-service.mjs` | Parts runs on days 14, 35 and 48 and an owner service on day 84. |
+| `node scripts/benchmark-chopper-valley.mjs --1080p --summer` | Twelve fixed summer views, including walkers, the old piers, timber and the double plume. Omit `--summer` for the 29 standard views. Use the same GPU and window size for both builds. The timed batches include GPU readback and exclude setup. Measure perceived frame pacing separately during play. |
+
+Run `node --test tests/chopperValley*.test.mjs` for the simulation and save checks. Run `npm run build` followed by `npm run test:browser -- chopperValley --workers=2` to exercise the production and development routes. The [budget comparison](chopper-valley-ownership.md#testing-a-60-day-season) covers 32 summers with six strategies. Keep real play times and controller feedback alongside these checks.

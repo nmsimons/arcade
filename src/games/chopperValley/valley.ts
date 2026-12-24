@@ -1,9 +1,10 @@
 import { inPowerClearing, powerFootings } from './powerGrid.ts'
-import { northWoods } from './northWoods.ts'
+import { northWoods, ridge as foxRidge } from './northWoods.ts'
 import { blocks, houses, homes, shopFront, flues, ridge, overhang, riverside, hospitalGarden, gardenGate } from './district.ts'
 import { freightPad, freightSolids, freightHeight, tunnel, underPortal } from './blackwood.ts'
 import { footpaths, backPaths, yardTracks } from './paths.ts'
 import { watch, towerHeight, washroom } from './lookout.ts'
+import { tankDeck, yardTowers } from './yardTowers.ts'
 import { gallery } from './reservoir.ts'
 import { bays, suv, vehicleDeck } from './motorPool.ts'
 export { bays }
@@ -24,6 +25,8 @@ import { ridgeHeight } from './practiceRidge.ts'
 import { east, landing, mouth, riverLevel, sink } from './canyon.ts'
 import { campSolids,flyHeight,picnicSites } from './camp.ts'
 import { bridgeSurface } from './footbridge.ts'
+import { relicHeight } from './oldCrossings.ts'
+import { sawdustHeight } from './sawdust.ts'
 import { besideTrack, canyonForest } from './canyonForest.ts'
 import { granite } from './granite.ts'
 import { pitches } from './cliffRoutes.ts'
@@ -250,33 +253,33 @@ export const timberRows = Array.from({ length: 4 }, (_, row) => {
 
 // Half extents for towers, machinery and stacked stock.
 export const signalMast = { use: 'windsock', x: 11, y: -6, w: 0.15, d: 0.15, h: 5.6 }
-export const fixtures = [
+export const fixtures: (typeof signalMast | (typeof yardTowers)[number])[] = [
   signalMast,
   { use: 'bowser', ...fuelTank },
-  { use: 'grain', x: 39, y: 92, w: 2.65, d: 2.65, h: 11.2 },
-  { use: 'grain', x: 60, y: 105, w: 2.6, d: 2.6, h: 10.5 },
+  ...yardTowers,
   { use: 'cyclone', x: -42, y: -75, w: 2.3, d: 2.3, h: 13 },
   { use: 'timber', x: -18, y: -92, w: 5, d: 3.5, h: 2.8 },
   { use: 'timber', x: -32, y: -90, w: 5, d: 3.5, h: 2.8 },
   { use: 'lookout', x:watch.x, y:watch.y, w:watch.half, d:watch.depth, h:watch.deck+watch.eaves+watch.rise },
-  { use: 'water', x: 98, y: 38, w: 3.4, d: 3.4, h: 13 },
-  { use: 'bin', x: 65, y: -96, w: 2, d: 2, h: 9 },
-  { use: 'bin', x: -78, y: -112, w: 2, d: 2, h: 9 },
   { use: 'timber', x: 9, y: -514, w: 5, d: 3.5, h: 2.8 },
   { use: 'timber', x: 22, y: -515, w: 5, d: 3.5, h: 2.8 },
-  { use: 'grain', x: 59, y: 513, w: 2.6, d: 2.6, h: 11 },
-  { use: 'water', x: -649, y: 47, w: 3.4, d: 3.4, h: 13 },
   { use: 'floodlight', x: 13, y: 2.4, w: 0.4, d: 0.4, h: 4 },
 ]
 export const timberPiles = fixtures.filter(b => b.use === 'timber')
+export const campStack = timberPiles.find(b => b.x === 22)!
+export const millStack = timberPiles.find(b => b.x === -18)!
+const stock = timberRows.map((_, i) => timberRows.slice(0, i + 1))
+function logStock(b: object, parking?: Parking | null) {
+  return b === campStack && parking?.campRows ? stock[parking.campRows - 1] : timberRows
+}
 
 // A pilot saved on the dirt under the logs needs room for both boots.
 // Keep their position where possible, moving in to the last full log
 // if they were underneath one of the narrow outer rows.
-export function timberFooting(x: number, y: number) {
-  const top = timberRows[timberRows.length - 1]
+export function timberFooting(x: number, y: number, parking?: Parking) {
   for (const b of timberPiles) {
     if (Math.abs(x - b.x) > logHalfLength || Math.abs(y - b.y) > timberRows[0].d) continue
+    const top = logStock(b, parking).at(-1)!
     const w = logHalfLength - logRadius, d = top.d - logRadius
     return {
       x: Math.max(b.x - w, Math.min(b.x + w, x)),
@@ -512,6 +515,7 @@ const obstacles = [
   ...deliveries.map(([x, y]) => ({ x: x + 2, y: y + 0.55, w: 2, d: 0.55, h: 0.95, deck: true })),
   ...flues,
   ...fixtures,
+  ...yardTowers.map(tower => tower.landing),
   ...houses
     .filter((b) => b.use !== 'sawmill')
     .flatMap(({ x, y, w, d, h, use, direction }) => {
@@ -601,9 +605,12 @@ export function nearbySolids(x: number, y: number, visit: SolidVisitor, parking:
       if (!!b.training !== parking.training) continue
       if ('canopy' in b || ('pillar' in b && b.pillar)) continue
       if ('use' in b && b.use === 'timber') {
-        for (const row of timberRows) visit(b.x, b.y, logHalfLength, row.d, row.h)
+        for (const row of logStock(b, parking)) visit(b.x, b.y, logHalfLength, row.d, row.h)
       } else if ('use' in b && b.use === 'bowser') {
         fuelSolids(y, visit)
+      } else if ('use' in b && b.use === 'water') {
+        visit(b.x, b.y, tankDeck.half, tankDeck.half, tankDeck.top)
+        visit(b.x, b.y, 2.8, 2.8, b.h)
       } else if (b.bay) {
         if (parking.mask & (1 << b.bay.index)) continue
         const base = b.bay.tray ? 0.01 : 0.007
@@ -729,7 +736,10 @@ export function obstruction(x: number, y: number, margin = 0, parking?: Parking 
       // The aircraft sweeps the roof. A car fits underneath it.
       if (parking === null && 'driveThrough' in b) continue
       if (b.bay && (parking === null || (parking && parking.mask & (1 << b.bay.index)))) continue
-      if (Math.abs(x - b.x) < b.w + margin && Math.abs(y - b.y) < b.d + margin) h = Math.max(h, b.h)
+      if (Math.abs(x - b.x) < b.w + margin && Math.abs(y - b.y) < b.d + margin) {
+        const top = b === campStack && parking && parking.campRows < 4 ? logStock(b, parking).at(-1)!.h : b.h
+        h = Math.max(h, top)
+      }
     }
   if (parking?.mask)
     for (const car of parking.moved) {
@@ -827,7 +837,7 @@ export function deckHeight(
       }
       if ('use' in b && b.use === 'timber') {
         if (Math.abs(a) <= logHalfLength + margin)
-          for (const row of timberRows)
+          for (const row of logStock(b, parking))
             if (Math.abs(lateral) <= row.d + margin) z = Math.max(z, row.h)
       } else if (b.bay) {
         const bay = b.bay
@@ -849,6 +859,10 @@ export function deckHeight(
         z = z ? Math.max(z, b.seat) : b.seat
       } else if ('use' in b && (b.use === 'grain' || b.use === 'bin' || b.use === 'cyclone' || b.use === 'water')) {
         const r = Math.hypot(a, lateral)
+        if (b.use === 'water' && r > 2.8 + margin) {
+          if (Math.max(Math.abs(a), Math.abs(lateral)) <= tankDeck.half + margin) z = Math.max(z, tankDeck.top)
+          continue
+        }
         const drop = b.use === 'water' ? 0.87 * (r - 0.41) / 2.53 : (r - 0.29) / (b.w - 0.17)
         z = Math.max(z, b.h - Math.max(0, Math.min(1, drop)))
       } else if ('use' in b && b.use === 'lookout') {
@@ -882,7 +896,7 @@ export function walkingHeight(x: number, y: number, fromZ: number, parking?: Par
   }
   // Furniture and stock can sit under a veranda or a roof overhang.
   // Coming from above, the higher surface still catches the pilot.
-  const floor = ground(x, y, fromZ) || pavementHeight(x, y, stride)
+  const floor = ground(x, y, fromZ, parking?.washedOut) || pavementHeight(x, y, stride)
   const base = beach(x, y, deck ? Math.max(deck, floor) : floor)
   if (fromZ < shopCover.lip - 0.28 || !inTown(x, y)) return base
   const top = coverHeight(x, y)
@@ -919,8 +933,16 @@ export function streamBed(x: number, y: number, stones = true) {
   return stones ? beach(x, y, z) : z
 }
 
-export function ground(x: number, y: number, fromZ = Infinity) {
-  if (x >= mouth) return bridgeSurface(x, y, fromZ, canyonRock.height(x, y, naturalGround(x, y)))
+export function ground(x: number, y: number, fromZ = Infinity, washedOut = false) {
+  if (y < -93 && y > -106 && x < -5 && x > -49) {
+    const wood = sawdustHeight(x, y)
+    if (wood) return wood
+  }
+  if (x > 925 || x < -1245) {
+    const relic = relicHeight(x, y)
+    if (relic !== undefined) return relic
+  }
+  if (x >= mouth) return bridgeSurface(x, y, fromZ, canyonRock.height(x, y, naturalGround(x, y)), washedOut)
   if (y>550 && y<625 && x>=39 && x<=68) {
     const height=freightHeight(x,y,fromZ)
     if(height!==undefined) return height
@@ -1147,6 +1169,9 @@ for (const path of [...footpaths,...backPaths,...yardTracks]) {
 export const alongPath = (x:number,y:number)=>trackClearance.has(pathKey(x,y))
 function inYard(x:number,y:number) {
   if(alongPath(x,y)) return true
+  // Leave a small viewing area at the end of the switchbacks. The
+  // three pines behind the crest otherwise fill the walking camera.
+  if ((x-foxRidge[0])**2+(y-foxRidge[1])**2 < 36) return true
   if(x>379 && x<396 && picnicSites.some(t=>(x-t.x)**2+(y-t.y)**2<2.65**2)) return true
   if (!inYards(x,y)) return false
   for (const l of homes) {

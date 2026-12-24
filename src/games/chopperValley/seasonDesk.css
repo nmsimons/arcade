@@ -112,6 +112,8 @@
 .summer-intro > div { flex: 1; }
 .summer-intro svg { color: var(--green); flex-shrink: 0; }
 .summer-intro p { color: var(--muted); font-size: 14px; }
+.valley-book .summer-navigation { border-top: 1px solid #173e382e; align-items: flex-start; }
+.summer-navigation .summer-presets { margin-top: 8px; }
 .valley-book .summer-practice .summer-presets {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -239,9 +241,18 @@
   grid-template-columns: 1.35fr 1fr;
   gap: 28px;
   padding: var(--pad);
-  align-items: center;
+  align-items: start;
 }
 .summer-finish dl { background: #f0ebda; padding: 18px; border-radius: 8px; }
+.summer-letters {
+  display: grid;
+  gap: 12px;
+  color: #17463d;
+  font: italic 16px/1.36 Georgia, serif;
+}
+.summer-letters p { border-left: 2px solid #dd842d; padding-left: 12px; }
+.summer-letters b { white-space: nowrap; }
+.summer-finish .summer-print { margin: 6px 0; box-sizing: border-box; }
 .valley-book > .summer-end { width: min(100%, 840px); }
 .summer-end .valley-heading { max-width: 90%; }
 .valley-book .summer-end h2 { font-size: clamp(23px, 4.5vw, 39px); }

@@ -20,18 +20,20 @@ const captions: Record<Subject, string> = {
 export function Postcards({ day, initial, close }: { day: Day; initial: Exposure; close: () => void }) {
   const { proof, prints } = day.shift!.orders
   const favourite = day.morning.season?.postcard
+  const birthday = day.shift?.birthday ?? (day.morning.number >= 31 ? day.morning.season?.keepsakes?.birthday : undefined)
   // Saving a retake breaks its object identity with the contact sheet.
   // Match the exposure itself so opening a later proof keeps its place.
   const same = (a: Exposure, b: Exposure) => a.id === b.id && a.at === b.at && a.image === b.image
   const cards = prints.filter(p => p.image)
   if (proof?.image && !cards.some(shot => same(shot, proof))) cards.push(proof)
   if (favourite?.image) cards.push(favourite)
-  const [index, select] = useState(() => initial === favourite ? cards.length - 1 :
+  if (birthday?.image) cards.push(birthday)
+  const [index, select] = useState(() => cards.includes(initial) ? cards.indexOf(initial) :
     Math.max(0, cards.findIndex(card => same(card, initial))))
   const shot = cards[index] ?? initial
   const subject = subjects[shot.id]
-  const date = shot === favourite ? favourite.day : day.morning.number
-  const caption = shot === favourite ? 'Hotel lounge' : proof && same(shot, proof) ? 'Practice print' :
+  const date = shot === birthday ? 3 : shot === favourite ? favourite.day : day.morning.number
+  const caption = shot === birthday ? 'Sylvie’s window seat' : shot === favourite ? 'Hotel lounge' : proof && same(shot, proof) ? 'Practice print' :
     prints.length < 2 ? 'First proof' : 'Evie’s postcards'
   const turn = (step: number) => select((index + step + cards.length) % cards.length)
   return (
@@ -55,8 +57,10 @@ export function Postcards({ day, initial, close }: { day: Day; initial: Exposure
                 <text fill="currentColor" x="152" y="62" fontSize="9">AIR MAIL</text>
               </svg>
             </div>
-            <p>{captions[shot.id]}<br />— Evie</p>
-            <strong>{subject.site} · {shot.score} / 100</strong>
+            {shot === birthday ?
+              <p>{day.morning.number >= 31 ? 'Dad spotted the bit he poured. He’s framed it above his chair.' :
+                'Dad helped build this place. Wait till he sees it from up here.'}<br />— Sylvie</p> :
+              <><p>{captions[shot.id]}<br />— Evie</p><strong>{subject.site} · {shot.score} / 100</strong></>}
           </figcaption>
         </figure>
       </div>

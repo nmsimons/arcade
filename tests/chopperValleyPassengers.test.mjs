@@ -95,6 +95,34 @@ function shift(road, jobs = [ride(party[0], party.slice(1))]) {
   return { f, invite, tick, restore, open }
 }
 
+for (const count of [2, 3]) test(count + ' guests reaching the slider out of order can board without crossing through each other', () => {
+  const group = count === 2 ? ['jo', 'june'] : party
+  const { f, tick, invite, open, restore } = shift(false, [ride(group[0], group.slice(1))])
+  invite()
+  // A guest who took the shorter turn is at the elbow. The original
+  // first guest cannot reach the step until that person goes through.
+  const queue = [...f.riders].sort((a, b) => b.queue - a.queue)
+  const side = queue[0].side
+  for (const [i, r] of queue.entries()) {
+    const step = r.path.at(-1)
+    r.path = [step]
+    Object.assign(r.person, { x: step.x + side * (.99 + .81 * i), y: step.y, yaw: side > 0 ? Math.PI : 0, speed: 0 })
+    stand(r.person)
+  }
+  tick(200)
+  assert.equal(queue[0].mode, 'waiting')
+  assert.equal(queue[0].seat, -side)
+  assert.ok(queue.every((r, i) => !i || Math.abs(queue[i - 1].person.x - r.person.x) > .52))
+  const loaded = restore()
+  open(side)
+  tick(120)
+  walk(loaded, { x: green.x + 4, y: green.y + 4 })
+  tick(1000)
+  assert.ok(readyToTravel(loaded))
+  assert.equal(riderFor(loaded, id(queue[0])).seat, -side)
+  assert.deepEqual(loaded.riders.map(r => r.seat).sort(), count === 2 ? [-1, 1] : [-1, 0, 1])
+})
+
 for (const side of [-1,1]) test('a party of three shares slider ' + side + ', a flight, one receipt and Pepper’s company', () => {
   const session = shift(false)
   let f = session.f

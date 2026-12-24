@@ -6,6 +6,7 @@ import { outdoorPose } from './traversalPose.ts'
 import { lower, traverse, traversal, footing } from './traversal.ts'
 import { footwork, stand, stepToMark } from './footwork.ts'
 import { summit } from './summit.ts'
+import { footbridge } from './footbridge.ts'
 import { notify } from './daybook.ts'
 
 type Person = Flight['staff'][number]
@@ -95,7 +96,10 @@ export function guideDescent(f: Flight, r: Rescue, a: Person, input: Controls, d
     partners.delete(a)
     stand(a)
     r.stage = 'guide'
-    notify(f.day!, f.time, 'Both down · Lead ' + a.profile.name.split(' ')[0] + ' to the helicopter')
+    notify(f.day!, f.time, r.id === 'tom' && Math.hypot(f.x - summit.x, f.y - summit.y) < 168 ?
+      (f.y > footbridge.y ? 'Tom · Take it slow over the bridge. See the yellow crosses? That board’s split.' :
+        'Tom · Glad you squeezed in here. I can make it to the door.') :
+      'Both down · Lead ' + a.profile.name.split(' ')[0] + ' to the helicopter')
   }
   return true
 }

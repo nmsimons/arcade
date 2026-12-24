@@ -30,7 +30,7 @@ import { wakeTime } from './daybook.ts'
 import { rideAlong, type DogRide } from './dogRide.ts'
 import { walkingHeight } from './valley.ts'
 import { waterLevel } from './lake.ts'
-import { chaseBall, passesPilot, waterContact } from './fetch.ts'
+import { chaseBall, passesPilot, visitShore, waterContact } from './fetch.ts'
 import { playAlong, skirtPeople, type Hello } from './pepperCompany.ts'
 
 const footprintRadius = 0.068
@@ -54,6 +54,8 @@ export function pepper() {
     soaked: false,
     shake: 0,
     lost: false,
+    visitUntil: undefined as number | undefined,
+    tryShore: undefined as number | undefined,
     vx: 0,
     vy: 0,
     spin: 0,
@@ -283,7 +285,7 @@ function nextFootprint(f: Flight, d: Pepper) {
     length += distance(trail[i], next)
     i++
   }
-  if (i && !(f.ball?.chase && passesPilot(f, d, trail[i])) && openToDog(f, d, trail[i])) trail.splice(0, i)
+  if (i && !((f.ball?.chase || d.visitUntil) && passesPilot(f, d, trail[i])) && openToDog(f, d, trail[i])) trail.splice(0, i)
   return trail[0]
 }
 
@@ -325,7 +327,8 @@ function follow(f: Flight, d: Pepper, dt: number) {
     }
     d.awake = true
   }
-  const chasing = chaseBall(f, d, dt)
+  const leading = visitShore(f, d)
+  const chasing = leading || chaseBall(f, d, dt)
   const ball = f.ball
   const mouth = ball?.place === 'mouth'
   if (!chasing && !mouth && playAlong(f, d, dt, clearStep)) return
@@ -442,10 +445,10 @@ function follow(f: Flight, d: Pepper, dt: number) {
   }
   if (chasing) {
     const b = f.ball!
-    const face = Math.atan2(b.y - d.y, b.x - d.x)
+    const face = leading ? facing : Math.atan2(b.y - d.y, b.x - d.x)
     const mark = nextFootprint(f, d)
     if (mark) {
-      let pace = Math.min(10.7, approach, bend, Math.max(launch, arrival(length)))
+      let pace = Math.min(leading ? 5.7 : 10.7, approach, bend, Math.max(launch, arrival(length)))
       const last = trail.length === 1
       if (b.chase?.shore) {
         if (last) pace = Math.min(pace, 2.88 - 0.78 * d.paddle)
@@ -471,6 +474,10 @@ function follow(f: Flight, d: Pepper, dt: number) {
     } else {
       settle(f, d, dt)
       turnDog(d, delta(face, d.yaw), 6.7, dt)
+      if (leading) {
+        d.sit = Math.min(1, d.sit + 2.7 * dt)
+        attention(d, dt, delta(face, d.yaw), 1.32)
+      }
     }
     return
   }

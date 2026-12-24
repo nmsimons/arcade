@@ -120,3 +120,25 @@ export function roster(seed: number, date: number): Exclude<Slot, Round[]> {
 export function workingDaysAfter(day: number) {
   return Math.max(0, seasonLength - day - restDates.filter(date => date > day).length)
 }
+
+// Both crews must be free. Keep rest, service, rescue and the final
+// morning intact. A busy day can move the offer down the sheet.
+const openings = new Set<Round>([
+  'birds', 'rocks', 'crossing', 'bags', 'darkroom', 'botany', 'maps', 'bridges', 'concert', 'music',
+  'watch', 'mail', 'trail', 'launch', 'clinic', 'home', 'rush', 'climb', 'collect', 'rations', 'survey', 'walk',
+])
+export type OwnerJob = 'line-patrol' | 'hot-connection' | 'missing-marker' | 'generator' | 'return-motor'
+export type Charter = { booked: number; date: number; id: OwnerJob }
+export function charterWindow(seed: number, evening: number, owned: number) {
+  const week = evening >= seasonLength ? evening - seasonLength : evening - owned
+  if (week < 0 || week % 7) return
+  for (let date = evening + 1; date <= evening + 14; date++) {
+    const slot = roster(seed, date)
+    if (typeof slot === 'number' || !openings.has(slot as Round)) continue
+    const n = week / 7
+    const hydro: OwnerJob = date <= seasonLength ? (n % 2 ? 'missing-marker' : 'line-patrol') :
+      (['hot-connection', 'missing-marker', 'line-patrol'] as const)[n % 3]
+    const lift: OwnerJob = n % 2 ? 'generator' : 'return-motor'
+    return { date, hydro, lift }
+  }
+}

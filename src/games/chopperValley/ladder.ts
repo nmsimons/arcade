@@ -5,10 +5,11 @@ import { lineStep, type Climber } from './lineEntry.ts'
 import { ease } from './gait.ts'
 
 export const rung = 0.42
+export const bunkRail = { inset: .025, offset: .66, half: .26, top: 1.835, height: 2.08 }
 export const setback = 0.395
 export const stepOver = 0.764
 export const edgeProgress = (seconds: number) => Math.max(0, Math.min(1, seconds / stepOver))
-export const ladderEnd = (line: Line) => (Math.ceil(line.top / rung) - 2) * rung
+export const ladderEnd = ({ top, base = 0 }: Line) => base + (Math.ceil((top - base) / rung) - 2) * rung
 // Leave the reaching arm at the side through a back-to-front turn.
 export function ladderTurn(line: Line, facing: number, start: { x: number; y: number }) {
   const reach = Math.hypot(start.x - line.x + setback * line.dx, start.y - line.y + setback * line.dy)
@@ -42,12 +43,13 @@ export function ladderPose(p: LadderClimber, line: Line, incoming?: BoardingPose
   const descending = !over && t.start.z >= line.top - 0.22
   const u = over ? edgeProgress(t.time) : descending ? 1 - edgeProgress(t.time - t.span) : 0
   const z = u ? ladderEnd(line) : p.z
-  const phase = z / rung
+  const base = line.base ?? 0
+  const phase = (z - base) / rung
   const turn = descending || over ? 0 : t.span
   const approach = descending || over ? 1 : ease(t.time / (t.fromAir ? 0.15 : 0.26 + turn))
   const high = Math.round(phase) % 2 ? -1 : 1
   const weight = Math.cos(Math.PI * phase)
-  const mount = ease((z + 0.257) / 0.324)
+  const mount = ease((z - base + 0.257) / 0.324)
   // When stopping, complete the free reach onto the supporting rung.
   // Remember that rung through the first push away from rest.
   const rest = ease((t.climbRest - 0.24) / 0.76) * mount * (1 - ease(u / 0.15))
@@ -69,26 +71,26 @@ export function ladderPose(p: LadderClimber, line: Line, incoming?: BoardingPose
     const index = phase + lead + (side < 0 ? 3 : 2)
     const beat = index % 2
     const reach = ease((beat - 1.14) / 0.72)
-    const held = t.restZ / rung + lead
+    const held = (t.restZ - base) / rung + lead
     const rail = Math.floor(held)
     const trail = boot && split && (rail + (side < 0 ? 1 : 0)) % 2
-    const at = (trail ? rail - 1 : rail) * rung
+    const at = base + (trail ? rail - 1 : rail) * rung
     const from = z + (lead - beat) * rung
     const to = from + 2 * rung
     const upright = (anchor: number) => (anchor + 4 * rung > line.top - 0.06 ? 1 : 0)
     return {
       z: mix(mix(from, to, reach), at, rest),
-      rail: boot ? 0 : mix(mix(upright(from), upright(to), reach), upright(at), rest),
+      rail: boot ? 0 : line.bunk ? 1 : mix(mix(upright(from), upright(to), reach), upright(at), rest),
       lift: Math.sin(Math.PI * reach) * (1 - rest),
     }
   }
   const through = ease(u / 0.315)
   const breathe = rest * Math.sin(t.time * 3.49)
-  const held = t.restZ / rung + footLead
+  const held = (t.restZ - base) / rung + footLead
   // Early in the step, settle on the lower rung. Forcing both feet
   // onto the high one makes the hips lurch when the climb resumes.
   const split = held - Math.floor(held) < 0.44
-  const foot = (Math.floor(held) + (split ? 0 : 1)) * rung + 0.055 - p.z
+  const foot = base + (Math.floor(held) + (split ? 0 : 1)) * rung + 0.055 - p.z
   const rise = 0.927 - 0.041 * Math.cos(2 * Math.PI * (phase - 0.22))
   const pause = Math.min(1.035, foot + 0.885 + 0.008 * breathe)
   const mountHeight = 0.974 - loaded * (0.066 + 0.022 * weight * weight)
@@ -98,7 +100,7 @@ export function ladderPose(p: LadderClimber, line: Line, incoming?: BoardingPose
   const settle = ease((u - 0.768) / 0.232)
   const swing = high * mix(-0.543, 0.414, overStep) * through * (1 - settle)
   function gripWeight(side: number) {
-    const letGo = side > 0 ? ease((z + 0.185) / 0.55) : ease((z + 0.071) / 0.56)
+    const letGo = side > 0 ? ease((z - base + 0.185) / 0.55) : ease((z - base + 0.071) / 0.56)
     const grip =
       over || descending ? 1 : ease((t.time - turn - (side < 0 ? 0.043 : 0)) / (t.fromAir ? 0.1 : 0.214))
     return grip * (1 - ease((u - (side === high ? 0.153 : 0.228)) / 0.242)) * (descending && !u ? letGo : 1)
@@ -144,10 +146,10 @@ export function ladderPose(p: LadderClimber, line: Line, incoming?: BoardingPose
     },
     hand(side) {
       const hand = contact(side, false)
-      const height = Math.min(hand.z + 4 * rung + 0.035, line.top + 0.779)
+      const height = Math.min(hand.z + 4 * rung + 0.035, line.bunk ? base + bunkRail.height - .07 : line.top + 0.779)
       const brace = hand.rail
       const x = -body - 0.085 * hand.lift
-      const y = side * mix(0.19, 0.353, brace) - sideways
+      const y = side * mix(0.19, line.bunk ? bunkRail.half : 0.353, brace) - sideways
       return [c * x - d * y, c * y + d * x, mix(height, line.top + 0.79, ease(u / 0.55)) - p.z]
     },
     foot(side) {
@@ -155,7 +157,9 @@ export function ladderPose(p: LadderClimber, line: Line, incoming?: BoardingPose
       // The low foot goes forward first. Stand on the last rung until
       // the leading boot is down, then step between the rails.
       const lead = side === high
-      const lift = lead ? ease(u / 0.29) : ease((u - 0.475) / 0.18)
+      // Raise the trailing toe before it crosses even a high lip
+      // almost two rungs above the last foothold.
+      const lift = lead ? ease(u / 0.29) : ease((u - 0.46) / 0.18)
       const across = lead ? ease((u - 0.161) / 0.31) : ease((u - 0.492) / 0.31)
       const step = lead ? ease((u - 0.806) / 0.194) : across
       const land = Math.min(stride, 0.422)
@@ -165,7 +169,7 @@ export function ladderPose(p: LadderClimber, line: Line, incoming?: BoardingPose
       const start = incoming?.foot?.(side)
       const first = side < 0
       const ground = !t.fromAir || descending || over
-      const on = ground && !first ? ease((z - 0.068) / 0.229) : approach
+      const on = ground && !first ? ease((z - base - 0.068) / 0.229) : approach
       if (ground && approach < 1)
         return lineStep(
           p,
@@ -186,7 +190,7 @@ export function ladderPose(p: LadderClimber, line: Line, incoming?: BoardingPose
         ),
         y: mix(start?.y ?? side * 0.148, side * 0.142, on),
         clearance:
-          ground && !first && z < 0.3
+          ground && !first && z - base < 0.3
             ? boot.z + rung + 0.055 * on - p.z
             : mix(
                 start?.clearance ?? -p.z,

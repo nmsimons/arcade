@@ -696,10 +696,12 @@ function seated(
   rear: boolean,
   id: number,
   person?: Flight['staff'][number],
+  outlook = 0,
 ) {
   const injury = person?.injury
   const occupant = (person ? person.index + 100 : id + 1) * 3 + side
-  const key = injury && injury.kind !== 'head'
+  const frame = Math.round(outlook * 5)
+  const key = frame ? `${occupant}/window/${frame}` : injury && injury.kind !== 'head'
     ? `${occupant}/${injury.kind}/${injury.side}`
     : `${occupant}/${injury?.kind ?? ''}`
   let seat = cabin.seats.get(key)
@@ -707,6 +709,18 @@ function seated(
     seat = new cabin.MeshType()
     const { x, y, yaw, pose } = cockpitPose(side || 1, 0, false, rear)
     if (rear && person) passengerSeat(pose, person)
+    if (frame) {
+      // Cache the small set of seated poses, just like the neutral one.
+      const brace = Math.max(0, -frame / 5), lean = Math.max(0, frame / 5)
+      pose.glance = side * .84 * lean
+      pose.twist = side * .18 * lean
+      pose.shift = side * .044 * lean
+      pose.look = -.07 - .26 * lean - .24 * brace
+      pose.duck += .19 * brace
+      pose.shrug = .045 * brace
+      pose.hand = d => [.28 - .16 * brace, d * (.12 + .11 * brace), 1.29 - .19 * brace]
+      pose.grip = () => ({ axis: [1, 0, 0], amount: brace })
+    }
     if (!rear && id !== pilotId) {
       pose.grip = undefined
       pose.hand = (d) => [0.351, 0.136 * d, 1.23]
@@ -811,19 +825,23 @@ export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number, sc
     // At flight scale keep seat backs or jacket silhouettes behind
     // the real glazing. The pilot stays on the same side through the handoff.
     m.stamp(cabin.distant)
-    function seat(x: number, side: number, jacket: number, head: number) {
+    function seat(x: number, side: number, jacket: number, head: number, outlook = 0) {
       const y = side * (x < 0 ? benchPitch : flightSeat.side)
       const a = jacket ? x : x - 0.18
       const lift = x > 0 ? flightSeat.cushion - 1.035 : 0
       m.box(a - 0.18, y - 0.225, -0.46 + lift, 0.32, 0.45, 0.65, jacket || 0x223342)
-      m.box(a - 0.128, y - 0.145, 0.19 + lift, 0.292, 0.29, jacket ? 0.29 : 0.17, jacket ? head : 0x34434b)
+      const lean = Math.max(0, outlook), brace = Math.max(0, -outlook)
+      m.box(a - .128 + brace * .08, y - .145 + lean * side * .12, .19 + lift - brace * .08,
+        .292, .29, jacket ? .29 : .17, jacket ? head : 0x34434b)
     }
     seat(flightSeat.x, p.side, 0x208eaf, 0xffedc5)
     seat(flightSeat.x, -p.side, 0, 0)
     if(dog)dogOnSeat(m,f,dog)
     if (f.aircraft.rearSeats) {
-      for (let station = -1; station <= 1; station++)
-        seat(-.95, station, rearSeat(f, station)?.person.jacket ?? 0, 0xfff5d8)
+      for (let station = -1; station <= 1; station++) {
+        const guest = rearSeat(f, station)
+        seat(-.95, station, guest?.person.jacket ?? 0, 0xfff5d8, guest?.outlook)
+      }
     }
     m.stamp(cabin.shut)
     m.stamp(cabin.glass)
@@ -841,7 +859,7 @@ export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number, sc
     else if (r.slide) {
       const { x, y, yaw, pose } = shufflePose(r)
       traveller(m, f, place([x, y, -1.45]), f.yaw + yaw, 0, pose, r.person)
-    } else seated(m, cabin, r.seat ?? r.side, true, 0, r.person)
+    } else seated(m, cabin, r.seat ?? r.side, true, 0, r.person, r.outlook)
   }
   // Only seated occupants belong to the aircraft during a fade.
   if (!inside) m.part(start, f, m.length)

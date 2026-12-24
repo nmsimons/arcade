@@ -13,7 +13,8 @@ import { hospitalEntrance } from './shopWindows.ts'
 import { lettering } from './lettering.ts'
 import { searchLamp } from './lights.ts'
 import { drawLifeline } from './abseil.ts'
-import { suspension } from './footbridge.ts'
+import { centreDeck, crossingState, footbridge, suspension } from './footbridge.ts'
+import { oldCrossings } from './oldCrossings.ts'
 import { buildings, door } from './buildings/inventory.ts'
 import { at } from './buildings/axes.ts'
 import { pump } from './hose.ts'
@@ -28,7 +29,7 @@ import { accessGear } from './access.ts'
 import { aircraftCabin, drawCabin } from './cabin.ts'
 import { fleetModels, movement } from './life.ts'
 import { township } from './town.ts'
-import { yards } from './yards.ts'
+import { summerTimber, yards } from './yards.ts'
 import { bladeFinish } from './finishes.ts'
 import { insetWindow, windowedBox } from './buildings/windows.ts'
 import { shutterPanel, sideLights } from './buildings/shutter.ts'
@@ -524,6 +525,7 @@ export function landscape(marks = bakeSurface()) {
   lakeShore(cell)
   canyonRock.draw(cell)
   suspension(cell)
+  oldCrossings(cell)
   anglingDeck(cell)
   jetty(cell(1, -17))
   accessGear(cell)
@@ -916,6 +918,7 @@ export function airframe(f: Flight) {
 let livestock: ReturnType<typeof cattleModels> | undefined
 let mobile: ReturnType<typeof fleetModels> | undefined
 let marker: Mesh | undefined
+const decks: Partial<Record<ReturnType<typeof crossingState>, Float32Array>> = {}
 function fleetMeshes() {
   return (mobile ??= fleetModels(Mesh))
 }
@@ -949,6 +952,11 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
   if (f.pilot.travel.lifeline) drawLifeline(m, f.pilot.travel.lifeline)
   if (!f.region) {
     activity(m, f, wind, v)
+    summerTimber(m, f, v, Mesh)
+    if (!v || inFrame(v, footbridge.x, footbridge.y, 2.5, 5)) {
+      const state = crossingState(f.day?.morning)
+      m.appendWorld(decks[state] ??= centreDeck(new Mesh(), state))
+    }
     if (v) {
       movement(m, f, v, fleetMeshes(), night)
       drawWireMarkers(m, v, marker ??= wireMarker(new Mesh()), f.day)

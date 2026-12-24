@@ -1,8 +1,8 @@
 // Called by review-blackwood-budget.mjs --fly. Measure the same reference
 // load in calm air for each itinerary. No player settings or saves.
 import assert from 'node:assert/strict'
-import { clamp, dt, hoverLever, neutral } from '../src/games/chopperValley/flight.ts'
-import { jobSites } from '../src/games/chopperValley/jobs.ts'
+import { clamp, dt, hoverBlocker, hoverLever, neutral } from '../src/games/chopperValley/flight.ts'
+import { jobSites, routeWind } from '../src/games/chopperValley/jobs.ts'
 import { payload } from '../src/games/chopperValley/supplies.ts'
 import { ground } from '../src/games/chopperValley/valley.ts'
 import { firstMorning, startDay, stepDay } from '../src/games/chopperValley/workingDay.ts'
@@ -12,15 +12,18 @@ const sites = jobSites()
 const steer = x => clamp(x, -1, 1)
 const bearing = (a, b) => atan2(b.y - a.y, b.x - a.x)
 
+// Cross the divide by the spillway. Leave the canyon through camp
+// before turning south. The ridges on the direct lines are too high.
+const lake = name => name === 'Lake shore' || name === 'South cove'
+export function crossDivide(a, b) {
+  return lake(a) !== lake(b) && a !== 'Dam works' && b !== 'Dam works'
+}
+
 function route(names) {
   const stops = [...names]
-  // Cross the divide by the spillway. Leave the canyon through camp
-  // before turning south. The ridges on the direct lines are too high.
-  const lake = name => name === 'Lake shore' || name === 'South cove'
   for (let i = names.length - 1; i > 0; i--) {
     const a = names[i - 1], b = names[i]
-    if (lake(a) !== lake(b) && a !== 'Dam works' && b !== 'Dam works')
-      stops.splice(i, 0, 'Dam works')
+    if (crossDivide(a, b)) stops.splice(i, 0, 'Dam works')
   }
   if (names[0] === 'Box Canyon' && names.at(-1) === 'South muster')
     stops.splice(1, 0, 'Canyon camp')
@@ -75,6 +78,51 @@ export function referenceLeg(f, target, via, steady, photoHeight) {
     }
   }
   assert.fail('Could not finish ' + phase + ' approaching ' + target.name)
+}
+
+// Short corrections at the work site. Face the specified heading and
+// physically settle the aircraft before engaging stationary hover.
+export function precisionPilot(f, id) {
+  function tick(input) {
+    stepDay(f, { ...neutral(), ...input }, 0)
+    assert.ok(!f.crash, id + ' · ' + f.crash?.reason)
+  }
+  function go({ x, y, z, yaw = 0 }, mode) {
+    if (f.autoHover) tick({ toggleHover: true })
+    const land = mode === 'land'
+    const speed = land ? 2.8 : 3.2
+    for (let i = 0; i < 24000; i++) {
+      const dx = x - f.x, dy = y - f.y, d = Math.hypot(dx, dy)
+      const c = Math.cos(f.yaw), s = Math.sin(f.yaw)
+      const pace = Math.min(.63, 8 / (d || 1))
+      const u = f.vx - routeWind(f, 0), v = f.vy, wind = Math.hypot(u, v)
+      const drag = .09 + .009 * wind + .26 / (1 + (wind / 5) ** 2)
+      const ax = (dx * pace - f.vx) * 1.25 + u * drag
+      const ay = (dy * pace - f.vy) * 1.25 + v * drag
+      const angle = yaw - f.yaw
+      const rate = land && f.z < 3 ? .55 : speed
+      const vz = clamp((z - f.z) * .87, -rate, rate)
+      const lift = 1 + .062 * f.cushion + .07 * wind ** 2 / (100 + wind ** 2)
+      const demand = 1 + (.6 + .065 * Math.abs(f.vz)) * f.vz / 9.81 + (vz - f.vz) * .18
+      const power = hoverLever(payload(f, 0)) * demand / (lift * Math.cos(f.discRoll) * Math.cos(f.discPitch))
+      tick({
+        forward: clamp((c * ax + s * ay) / 4.9, -.68, .68),
+        right: clamp((c * ay - s * ax) / 4.9, -.68, .68),
+        pedal: clamp(1.75 * Math.atan2(Math.sin(angle), Math.cos(angle)) - .55 * f.yawRate, -1, 1),
+        collectiveTarget: clamp(power, .15, .84),
+      })
+      if (land ? !f.grounded : Math.abs(f.z - z) >= .7 || Math.hypot(f.x - x, f.y - y) >= (mode === 'hold' ? .6 : 1.5)) continue
+      if (mode === 'hold') {
+        if (hoverBlocker(f) || Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle))) > .1) continue
+        tick({ toggleHover: true })
+        for (let n = 0; n < 130; n++) tick()
+        assert.ok(f.autoHover)
+      }
+      return
+    }
+    assert.fail(id + ' could not reach ' + [x, y, z])
+  }
+  return { tick, go }
 }
 
 const flights = new Map()

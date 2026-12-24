@@ -1,0 +1,78 @@
+import { neighbours } from './district.ts'
+import { at, worldPoint } from './buildings/axes.ts'
+import { walkAt } from './buildings/walking.ts'
+import { sill } from './buildings/rooms.ts'
+import type { LiveMesh, Mesh } from './geometry.ts'
+import type { Flight } from './flight.ts'
+import type { Day } from './daybook.ts'
+import { lettering } from './lettering.ts'
+import type { View } from './view.ts'
+
+export function breakfastWaiting(day?: Day) {
+  if (!day?.morning.season) return false
+  return day.morning.number === 58 ? day.jobs.some(j => j.id === 'two-rolls' && j.paid) :
+    day.morning.number <= 60 && !!day.morning.season.keepsakes?.roll
+}
+
+function table() {
+  const lot = neighbours.pilot.lot
+  const p = walkAt(lot)(0).floor.props.find(p => p.item === 'charts')!
+  // The parcel sits on the folded chart, clear of the enamel mug.
+  return { ...worldPoint(lot, p.x, p.y - .19), z: lot.z + sill + .8 }
+}
+
+let parcel: Float32Array | undefined
+function paperBag(m: Mesh) {
+  const { x, y, z } = table()
+  m.material = 8
+  at(m, x, y, z, .2, () => {
+    const paper = 0xe0a55e, fold = 0xb36a39
+    m.box(-.163, -.108, 0, .326, .216, .262, paper)
+    m.box(-.166, -.112, .005, .332, .224, .033, fold)
+    m.box(-.168, -.114, .235, .336, .228, .043, 0xffc478)
+    m.box(-.15, -.096, .278, .3, .192, .006, 0x60381f)
+    m.cone(0, 0, .284, .088, .095, .055, 0xba5921, 9, .89)
+    m.cone(0, 0, .339, .095, .067, .052, 0xf4a344, 9, .89)
+    for (const d of [-1, 0, 1]) m.tube([-.037, d*.031-.012, .389], [.037, d*.031+.012, .389], .009, 0xffdc8b, 5)
+    m.box(-.116, -.114, .082, .232, .008, .098, 0xffedba)
+    lettering(m, 'PILOT', 0, -.124, .105, .0105, 0x62351d)
+    m.sheet(-.13, .13, .004, .26, .16, 0xffecc4)
+    for (let i = 0; i < 3; i++) m.sheet(-.099, .16 + .034*i, .009, i === 2 ? .11 : .192, .009, 0x814428)
+  })
+  return new Float32Array(m.data)
+}
+
+export function kitchenTable(m: LiveMesh, f: Flight, Model: typeof Mesh) {
+  if (breakfastWaiting(f.day)) m.appendWorld(parcel ??= paperBag(new Model()))
+}
+
+export function readBag(c: CanvasRenderingContext2D, f: Flight, v: View) {
+  if (f.rooms?.cut?.lot !== neighbours.pilot.lot || !breakfastWaiting(f.day) ||
+      f.conversation || f.pilot.mode !== 'walking' || f.pilot.travel.mode !== 'ground') return
+  const p = table()
+  const distance = Math.hypot(f.pilot.x - p.x, f.pilot.y - p.y)
+  if (distance > 2.3) return
+  const s = Math.min(1, (v.w - 32) / 268, (v.h - 130) / 185)
+  if (s < .48) return
+  const left = v.project(p.x, p.y, p.z).x > .51 * v.w
+  const fade = Math.min(1, (2.3 - distance) / .55)
+  c.save()
+  c.globalAlpha = fade
+  c.translate(left ? 18 : v.w - 274*s, Math.min(v.h * .31, 143) + (1 - fade) * 10)
+  c.scale(s, s)
+  c.rotate(left ? -.038 : .038)
+  c.fillStyle = '#27180755'
+  c.fillRect(3, 5, 252, 132)
+  c.fillStyle = '#ffedc5'
+  c.fillRect(0, 0, 252, 132)
+  c.fillStyle = '#ac4b28'
+  c.textAlign = 'left'
+  c.font = '800 13px system-ui, sans-serif'
+  c.fillText('FOR THE PILOT', 18, 27)
+  c.fillStyle = '#493727'
+  c.font = 'italic 18px Georgia, serif'
+  c.fillText('We saved you the end one.', 18, 56, 216)
+  c.fillText('It has the most butter.', 18, 79, 216)
+  c.fillText('Jo & June', 145, 112)
+  c.restore()
+}

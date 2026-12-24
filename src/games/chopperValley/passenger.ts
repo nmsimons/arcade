@@ -31,6 +31,8 @@ export type Passenger = {
   group?: string[]
   front?: boolean
   seat?: number
+  // Negative is braced against the seat, positive is turned to the glass.
+  outlook?: number
   slide?: { from: number; to: number; time: number; duration: number }
   // A place in line lasts until the passenger ahead clears the sill.
   queue?: number
@@ -654,6 +656,27 @@ function spaceAtTruck(f: Flight, r: Passenger) {
   return gap - 1.03
 }
 
+// Paths are ranked before anyone starts walking. A tighter turn or a
+// pause for the pilot can reverse the order at the step. Let the person
+// physically blocking the queue take the earlier seat and slide across.
+function yieldPlace(f: Flight, r: Passenger, x: number, y: number) {
+  if (r.mode !== 'coming' || r.truck || r.queue === undefined) return
+  const step = r.path[r.path.length - 1]
+  for (const other of f.riders) {
+    if (other.mode !== 'coming' || other.truck || other.side !== r.side ||
+        other.queue === undefined || other.queue <= r.queue) continue
+    const a = other.person
+    if (Math.hypot(a.x - x, a.y - y) > .54 || distance(a, step) + .2 >= distance(r.person, step)) continue
+    const { seat, queue } = r
+    r.seat = other.seat
+    r.queue = other.queue
+    other.seat = seat
+    other.queue = queue
+    r.wait = 0
+    return
+  }
+}
+
 function advance(f: Flight, r: Passenger, dt: number) {
   if (r.slide) {
     r.slide.time += dt
@@ -723,8 +746,10 @@ function advance(f: Flight, r: Passenger, dt: number) {
   const limit = room < dist ? Math.min(target, Math.sqrt(11.4 * Math.max(0, room - 0.12))) : target
   const pace = Math.min(dist / dt, speed + dt * 6, Math.max(speed - dt * 8, limit))
   const ahead = Math.min(0.31, dist)
-  const blocked = yielding || footing(f, a.x + dx * ahead, a.y + dy * ahead, a.z, a) === undefined
+  const x = a.x + dx * ahead, y = a.y + dy * ahead
+  const blocked = yielding || footing(f, x, y, a.z, a) === undefined
   r.wait = blocked && !yielding ? r.wait + dt : 0
+  if (r.wait > .2 && f.riders.length > 1) yieldPlace(f, r, x, y)
   // A guest with a booking keeps their place in the queue. If the way
   // out is blocked after a ride, let them wait on the safe step instead.
   if (r.wait > 5 && (!f.day || r.mode === 'walking')) {

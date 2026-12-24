@@ -145,7 +145,7 @@ export function rehearseVisit(f:WorkingFlight,id:string,part:Period){
           info.party.forEach((who, index) => {
             const rider = f.staff.find(a => a.profile.id === who)!
             const spot = { ...stop, x: stop.x + 4.1, y: stop.y + [0, -1.6, 1.6][index] }
-            waitHere(rider, spot, Math.PI, info.arrival, info.arrivalPose !== 'read')
+            waitHere(rider, spot, Math.PI, info.arrival, info.arrivalPose ?? 'watch')
           })
         }
       }

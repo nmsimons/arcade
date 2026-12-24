@@ -6,13 +6,20 @@ import { consignments, kinds, places } from './story/schema.ts'
 import { directory } from './residents.ts'
 import { seasonLength, tabLimit, validSeason, type Summer } from './season.ts'
 import type { Day } from './daybook.ts'
-import { inspections } from './lineSurvey.ts'
+import { inspections, markerIndex } from './lineSurvey.ts'
+import { charterWindow } from './summerCalendar.ts'
+import type { Beach } from './summerStories.ts'
 import { rackX, rackY, sling, support, type Mill } from './lumber.ts'
 
 const count = (n: number, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(n) && n >= 0 && n <= max
 
+function beach(b: Beach) {
+  return [b.x, b.y, b.z].every(Number.isFinite) && Math.abs(b.x) < 2000 && Math.abs(b.y) < 2000 &&
+    b.z > -3 && b.z < 150 && count(b.fetches, 3) && b.fetches > 0
+}
+
 function print(p: Exposure) {
-  if (!Object.hasOwn(subjects, p.id) || !count(p.score, 100) || !Number.isFinite(p.at)) return false
+  if (!p || !Object.hasOwn(subjects, p.id) || !count(p.score, 100) || !Number.isFinite(p.at)) return false
   // A lost thumbnail needn't cost someone a paid day. Only our little
   // local camera JPEGs may become the source of an image on the board.
   if (p.image != null && (typeof p.image !== 'string' || p.image.length > 150000 ||
@@ -21,7 +28,32 @@ function print(p: Exposure) {
 }
 
 export function validSummerPlan(s: Summer) {
+  if (s.landmarks !== true) delete s.landmarks
+  if (s.safeStops !== true) delete s.safeStops
+  if (s.charter) {
+    const { id, date, booked } = s.charter
+    // A corrupt preference must never create a second crew assignment.
+    const slot = s.owned && count(booked) && booked >= s.owned && booked + 14 < Number.MAX_SAFE_INTEGER &&
+      charterWindow(s.seed, booked, s.owned)
+    if (!slot || slot.date !== date || (id !== slot.hydro && id !== slot.lift)) delete s.charter
+  }
   if (s.postcard && !print(s.postcard)) delete s.postcard
+  const memories = s.keepsakes
+  if (memories) {
+    if (typeof memories !== 'object' || Array.isArray(memories)) delete s.keepsakes
+    else {
+      if (memories.birthday && (!print(memories.birthday) || memories.birthday.id !== 'dam' || !memories.birthday.image)) delete memories.birthday
+      if (!count(memories.breakfasts ?? 0)) delete memories.breakfasts
+      if (memories.breakfastBank !== 'north' && memories.breakfastBank !== 'south') delete memories.breakfastBank
+      if (memories.beach && !beach(memories.beach)) delete memories.beach
+      if (memories.reported !== markerIndex(s.seed)) delete memories.reported
+      if (memories.walkIn !== 2 && memories.walkIn !== 21 && memories.walkIn !== 52) delete memories.walkIn
+      if (memories.roadLift !== true) delete memories.roadLift
+      for (const key of ['power', 'motor', 'timber', 'glasses', 'mapCorrection', 'marker', 'bridge', 'wedding', 'lookout', 'roll', 'tents', 'shears'] as const)
+        if (memories[key] !== true) delete memories[key]
+      if (memories.survey !== 'crossing' && memories.survey !== 'channel') delete memories.survey
+    }
+  }
   const plan = s.plan
   if (!plan) return true
   if (!count(plan.page) || typeof plan.title !== 'string' || typeof plan.note !== 'string' ||
@@ -33,6 +65,10 @@ export function validSummerPlan(s: Summer) {
     return Object.hasOwn(kinds, t.type) && places.includes(t.from) && places.includes(t.to) &&
       (!t.line || (['patrol', 'marker', 'connection'].includes(t.line) && t.type === 'ride' && t.helicopter &&
         t.from === 'Dam works' && t.to === t.from && t.client === 'ken')) &&
+      (!t.lift || (t.type === 'sling' && ['deck', 'return'].includes(t.lift))) &&
+      (!t.hitch || (t.type === 'ride' && call?.when === 'completed' && j.priority === 'outing')) &&
+      (!t.eitherBank || (j.id === 'two-rolls' && t.to === 'North bank' && t.type === 'tour')) &&
+      (!t.pass || (t.type === 'tour' && ['birthday', 'ridge', 'channel', 'crossing', 'smoke'].includes(t.pass))) &&
       (!t.sights || t.sights.every(name => places.includes(name))) &&
       [t.client, ...t.companions ?? []].every(id => directory.some(p => p.id === id)) &&
       (t.type !== 'freight' || (!!t.parcel && Object.hasOwn(consignments, t.parcel))) &&
@@ -60,7 +96,14 @@ function validMill(m: Mill) {
 export function validShift(day: Day) {
   const { shift, morning } = day
   if (!shift || !morning.season) return !shift && !morning.season
+  if (shift.landmarks !== true) delete shift.landmarks
+  if (!count(shift.savedJobs ?? -1, day.jobs.length)) delete shift.savedJobs
   const { orders: b, recovery, service, alarm, final } = shift
+  const shot = shift.birthday
+  if (shift.beach && !beach(shift.beach)) delete shift.beach
+  if (shot && (!print(shot) || shot.id !== 'dam' || ![shot.x, shot.y, shot.z, shot.tilt, shot.yaw].every(Number.isFinite) ||
+    Math.abs(shot.x) > 2000 || Math.abs(shot.y) > 2000 || shot.z < 0 || shot.z > 200)) delete shift.birthday
+  if (shift.reported !== undefined && (morning.number !== 33 || shift.reported !== markerIndex(morning.season.seed))) delete shift.reported
   if (!b || !b.camera || !count(b.ticks, closing * 60) || !count(b.camera.brief, briefs.length - 1) ||
       !Array.isArray(b.prints) || b.prints.length > 3 || !Array.isArray(b.receipts) || !Array.isArray(b.retired) ||
       !Number.isFinite(b.camera.steady) || !Number.isFinite(b.camera.quality) ||
@@ -85,6 +128,8 @@ export function validShift(day: Day) {
   if (plan && (plan.page !== shift.page || plan.jobs.length !== day.jobs.length || !!plan.part !== !!service ||
       plan.jobs.some((row, i) => {
         const j = day.jobs[i]
+        if (j.firstPier !== -1 && j.firstPier !== 1) delete j.firstPier
+        if (!j.paid || !j.terms?.eitherBank || (j.breakfastBank !== 'north' && j.breakfastBank !== 'south')) delete j.breakfastBank
         const line = j.terms?.line
         if (line && (!count(j.visits, line === 'patrol' ? inspections.length : line === 'marker' ? 2 : 1) ||
             !Number.isFinite(j.dwell) || j.dwell < 0 || j.dwell > 6)) return true
@@ -96,7 +141,7 @@ export function validShift(day: Day) {
       (service.stage === 'fitting' && !Number.isFinite(service.since)))) return false
   if (alarm && (!Number.isFinite(alarm.time) || typeof alarm.clock !== 'string')) return false
   if (final && (morning.number !== seasonLength || !validSeason(final, seasonLength + Number(!!final.owned)) ||
-      final.receipt?.day !== seasonLength || (final.postcard && !print(final.postcard)))) return false
+      final.receipt?.day !== seasonLength || !validSummerPlan(final))) return false
   const earned = day.jobs.reduce((sum, j) => sum + (j.paid ? j.received ?? 0 : 0), 0)
     + b.receipts.reduce((sum, r) => sum + r.cents, 0) + (recovery?.total ?? 0)
   return count(earned) && earned === day.earnings

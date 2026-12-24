@@ -4,7 +4,7 @@ Blackwood is a small community in the Cascades. The pilot lives and works here. 
 
 Open [Blackwood Valley](/chopper-valley/blackwood) to start or resume a working day. The pilot wakes in uniform in a small cabin southwest of Riverside Dispatch. The valley has 25 locals. Over the summer, 32 visitors take turns staying at the Switchback Hotel and Canyon camp. A passenger on the helicopter has left their place in town.
 
-New games cover one [60-day summer](chopper-valley-season.md). Earn a share of the helicopter and buy out Dispatch by the last evening.
+New games cover one [60-day summer](chopper-valley-season.md). Earn a share of the helicopter and buy out Dispatch by the last evening. To try a tricky approach without changing your save, open **Blackwood practice** from the pilot logbook at [Kestrel Field](/chopper-valley/training).
 
 In [Free flight](/chopper-valley/blackwood?chart), choose **Day** or **Night** and a starting site to practise without changing your saved day. Night flights have a full moon.
 
@@ -91,6 +91,8 @@ Your first goal each morning is to **check the job board**. Press **D-pad up** o
 
 An extra order can take a slot too. Following a third job keeps the previous focus in view. Other accepted jobs stay on the board. Finishing one restores another route. If only new offers remain, check the board again.
 
+After your first paid day, **Fly by landmarks** on the Jobs tab lets you follow Kit’s directions on routine flights. Hold **C** or **X / □** to bring the route back on the chart. **Say again, Kit** gives a distance and bearing. **Restore full route** brings back your usual guidance.
+
 ### Dispatch radio
 
 Riverside Dispatch uses a two-tone alert for emergencies and late requests. **Emergency** means someone needs a rescue. A **Late request** may be a ride back for someone you met on a delivery. The displayed fare already includes 20% for short notice.
@@ -148,9 +150,9 @@ These are the opening shifts in a new summer. Later flights vary by save. The or
 
 | Day | Work |
 | --- | --- |
-| 1 | Take Ken’s yellow relay case from the Dispatch office to the porch at Blackwood Hydro. Bo calls for a ride back to Riverside. |
+| 1 | Take Ken’s yellow relay case from the Dispatch office to the porch at Blackwood Hydro. Bo calls for a ride home. Fly him back for a $100 check-flight fee on top of his fare, or save fuel and use the SUV. |
 | 2 | Fly Doug North from Town green into Box Canyon. Lucia Solis has hurt her arm at Canyon camp. Find her on the fishing pier and bring her to Riverside Hospital. |
-| 3 | Fly Sylvie and Robin past the fire tower and the dam in order, then back to town. Hold each view for 1.6 seconds at 18–100 m above the site and at most 21 m/s. Carry the mill’s generator to Logging camp. |
+| 3 | Fly Sylvie and Robin past the fire tower, then show Sylvie the spillway from her own window. Turn the side she calls out toward the dam. Hold 40–100 m above Dam works at 16 m/s or less. She takes the photo. Return to town. Carry the mill’s generator to Logging camp. |
 | 4 | Fly Jo and June over Box Canyon to Granite crown. Bring Doug down to Canyon camp. Collect the filters at the freight depot and leave them beside the sink in the logging camp mess. Mel books a helicopter to get the signed waybill to the waiting tunnel truck. |
 | 5 | Find Lou Marshal in the forest northeast of the logging camp and bring him to Sal at the Riverside pad. Ray calls from camp to bring Lou’s field guide. |
 | 6 | Take Nate up to the lookout and deliver the toolbox from Pike Hardware to South muster. After Nate arrives, Fran asks for a flight over the mill and lookout. |
@@ -176,6 +178,8 @@ Select the generator job on day 3. The solar panels at Logging camp can keep the
 
 A soft delivery earns the fare on the board. If the generator misses its spot, rappel down and rig it again. A hard impact or a drop away from both sites returns the generator to the mill. The same goes for catching the generator, bridle or tether on a power line or tower. Leave enough room for the whole load to swing clear.
 
+Ray may have a generator to take the other way later. Look for the red tag by the trees. Give the load time to clear the canopy before turning toward the mill. For the bridge crew’s lift, look for blue bands on the timber. The same hook, rappel and release controls work for both.
+
 ### The last cast
 
 Land at Canyon camp. Walk north past the tents to the fishing pier. Lucia has her right arm in a sling and waves with her left. Approach her on the boards and press **X / □** or **E** to lead her ashore. Walk back along the pier and take the trail to the landing spot.
@@ -183,6 +187,8 @@ Land at Canyon camp. Walk north past the tents to the fishing pier. Lucia has he
 ### Two extra rolls
 
 Meet Jo and June on the east side of Canyon camp. Hold the view over Box Canyon for 1.6 seconds at 18–100 m above the site and at most 21 m/s. Land on the snow beside the summit trail. They’ll stop for breakfast and walk down the switchbacks. If you’ve also accepted **Off the wall**, look west of the landing spot for Doug. You can take him back to camp on the return flight.
+
+They’ll remember this trip. If they bring breakfast for the trail crew, you can land in either clearing after the flyover. Both need to get out on the same bank.
 
 In a local development build, [start beside the helicopter at Canyon camp](/chopper-valley/blackwood?practice=breakfast) with a temporary save.
 
@@ -254,9 +260,9 @@ The final fare warms the light. In a summer shift you normally have at least 12 
 
 Shut down the turbine, return the hose and press **X / □** or **E** beside the bed for **Kit’s evening report**. Dispatch settles the day’s fares, extra work, fuel, fines and other bills together. **Cash tomorrow** includes any payment you choose to make on the helicopter. If you stay up or a rescue call wakes you, the books stay open.
 
-**Earn your helicopter.** Dispatch starts with a $12,000 stake. Finish at least one regular job to earn up to $75 toward it that day. Keep your cash, choose Kit’s suggested amount or set your own payment. If you get stuck without fuel, open **Dispatch help** on the board for credit, SUV deliveries or help with an essential flight.
+**Earn your helicopter.** Dispatch starts with a $12,000 stake. Finish at least one regular job to earn $75 that day. It pays down your balance first. Keep any remainder in cash. After payoff the full $75 is yours on each working day. You can keep your cash, choose Kit’s suggested amount or set your own payment. If you get stuck without fuel, open **Dispatch help** on the board for credit, SUV deliveries or help with an essential flight.
 
-Paying off early keeps the rest of the summer on the calendar. Day 60 is the last chance to pay. Check **Pay off** before confirming a shortfall. If you own the helicopter, **Keep flying** opens day 61 without a new purchase debt. Otherwise the report stays available until you choose to start a new summer.
+Paying off early keeps the rest of the summer on the calendar. As an owner, you can ask Kit to hold a flight with Ray or Ken on the next available date. Day 60 is the last chance to pay. Check **Pay off** before confirming a shortfall. If you own the helicopter, **Keep flying** opens day 61 without a new purchase debt. Otherwise the report stays available until you choose to start a new summer.
 
 The first morning starts with $420 and 180 L. The pump charges $1.80 per litre. Nightly costs are $42 rent, $18 food and $12 for routine maintenance plus $6 per engine minute.
 
@@ -270,7 +276,9 @@ Open the job board with **D-pad up** or **J** and look under **Maintenance** for
 | Tail strike | $45 |
 | Main rotor strike | $65 |
 
-A firm touchdown that settles without a bounce costs nothing extra. Repeated bounces or a continuous scrape count once, at the highest repair price. After 1.5 seconds clear of contact, another strike starts a new repair. A crash wakes the pilot back at the start of that morning, undoing the day’s income, expenses and work.
+A firm touchdown that settles without a bounce costs nothing extra. Repeated bounces or a continuous scrape count once, at the highest repair price. After 1.5 seconds clear of contact, another strike starts a new repair.
+
+By default a crash wakes you at the start of the morning and undoes that day’s work. To protect completed jobs, choose **Dispatch help → Enable safe stops**. Finish a regular job, let everyone out, finish any transfers and shut down completely with the hose back at the pump. The board shows how many jobs are protected. A crash returns you to the latest safe stop. A night rescue starts again at the radio call. Choosing to restart the day or abandon a rescue still takes you back to the morning.
 
 Both vehicles stay where you park them, except when Bo brings them to the workshop for a service morning. If the helicopter is beyond hose reach with 60 L or less, Bo Ward can recover it to the Riverside pad overnight for $120. Leave the pad clear and select **Recover helicopter** at bedtime to add the charge. The tank stays exactly as you left it. You still work the pump yourself.
 

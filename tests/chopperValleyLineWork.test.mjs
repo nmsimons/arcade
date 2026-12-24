@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { practiceSession, summerSession } from '../src/games/chopperValley/autosave.ts'
 import { summerMorning, startDay, stepDay } from '../src/games/chopperValley/workingDay.ts'
 import { summerPlan } from '../src/games/chopperValley/summerSchedule.ts'
-import { newSummer } from '../src/games/chopperValley/season.ts'
+import { newSummer, settleSummer } from '../src/games/chopperValley/season.ts'
 import { hoverBlocker, hoverLever, neutral, dt } from '../src/games/chopperValley/flight.ts'
 import { engine } from '../src/games/chopperValley/engine.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
@@ -179,6 +179,45 @@ test('all 24 possible gaps share exactly the same unsolved chart, bearings, fee 
       assert.ok(points[1].x - points[0].x > w * .17 && points[2].x - points[1].x > w * .17)
     }
   }
+})
+
+test('a voluntary report on the way home saves the survey flight without replacing a single ball', () => {
+  const store = {
+    value: JSON.stringify({ morning: morning(33, 2) }),
+    getItem() { return this.value },
+    setItem(k, v) { this.value = v },
+  }
+  const s = summerSession(store), f = s.flight
+  f.time = 3
+  const gap = highLine[0].balls[0]
+  assert.equal(missingBall(f.day), gap)
+  assert.equal(missingBall(startDay(morning(32, 2)).day), undefined)
+  hover(f, { ...sections[0], z: 43 })
+  tick(s, 1, { camera: true })
+  tick(s, 1, { camera: true })
+  assert.ok(f.lineLens.rejected)
+  assert.equal(f.day.shift.reported, undefined)
+  assert.equal(settleSummer(f.day, {}).keepsakes.reported, undefined)
+  tick(s, 1, { right: -1 })
+  s.save()
+  const focused = summerSession(store)
+  assert.deepEqual(focused.flight.lineLens, f.lineLens)
+  tick(focused, 1, { camera: true })
+  const { day } = summerSession(store).flight
+  assert.equal(day.shift.reported, 0)
+  assert.equal(missingBall(day), gap)
+  assert.ok(day.jobs.every(job => !job.visits))
+  const m = morning(34, 2)
+  m.season = settleSummer(day, {})
+  m.season.plan = summerPlan(m.season, 34)
+  const next = startDay(m), job = jobOf(next)
+  assert.equal(job.visits, 1)
+  assert.equal(missingBall(next.day), gap)
+  assert.match(job.terms.request, /span 1/)
+  selectJob(next, next.day.jobs.indexOf(job))
+  assert.ok(booked(next, 'ken'))
+  assert.equal(station(next.day, job).fitting, gap)
+  assert.equal(settleSummer(next.day, {}).keepsakes.reported, undefined)
 })
 
 test('a pilot must report the exact empty position, collect Ken and replace it on a second flight', () => {

@@ -13,7 +13,7 @@ import { offerPaw } from './stanley.ts'
 import { fuelHandle } from './fillingStation.ts'
 
 type Actor = Flight['staff'][number]
-export type HandProp = 'map'|'clipboard'|'mug'|'sandwich'|'glasses'|'radio'|'ratchet'|'letter'|'coil'|'camera'
+export type HandProp = 'map'|'clipboard'|'mug'|'sandwich'|'glasses'|'radio'|'ratchet'|'letter'|'coil'|'camera'|'basket'
 
 // The examiner's hand and the seated patient's gaze share one rhythm.
 const eyeTest = (t: number) => Math.sin(1.62*t)
@@ -39,6 +39,16 @@ function taskPose(a:Actor, clock:number): BoardingPose {
   }
   const pose:BoardingPose=pilotPose(a)
   const j=a.trip
+  if (j?.path.at(-1)?.basket) {
+    const offer = j.period !== 'arrival' && j.next === j.path.length ?
+      ease(j.elapsed / .7) * ease((5 - j.elapsed) / 1.5) : 0
+    const swing = Math.min(1, a.speed / 1.5) * Math.sin(clock * 5)
+    pose.prop = 'basket'
+    pose.hand = () => [.17 + .053 * swing + .28 * offer, -.39 + .18 * offer, .94 + .21 * offer]
+    pose.gripWeight = side => side < 0 ? 1 : 0
+    pose.elbowDown = .82
+    return pose
+  }
   if (j?.aside) {
     pose.look = .28
     return pose
@@ -210,7 +220,7 @@ function taskPose(a:Actor, clock:number): BoardingPose {
     case 'photo': {
       // Check the back of the camera, frame the shot, settle the
       // elbows and press the shutter once before lowering it again.
-      const frame=(phase*.135)%1, up=ease((frame-.12)/.12)*ease((.76-frame)/.11)
+      const frame=(phase*.135)%1, up=j.period==='arrival'?0:ease((frame-.12)/.12)*ease((.76-frame)/.11)
       const press = ease((frame-.51)/.035)*ease((.58-frame)/.035)
       pose.prop='camera'
       pose.duck=(.14-.108*up)*strength
@@ -384,7 +394,7 @@ export function liftToMouth(hand: Point, mouth: Point, side: number, lift: numbe
 
 // Close just the fingers carrying the prop, leaving the other hand free.
 export function propGrip(prop: HandProp, amount: number, tilt: number): Grip | undefined {
-  if (prop === 'ratchet') return { axis: [1, 0, 0], amount }
+  if (prop === 'ratchet' || prop === 'basket') return { axis: [1, 0, 0], amount }
   if (prop === 'radio' || prop === 'mug') return { axis: [-Math.sin(tilt), 0, Math.cos(tilt)], amount }
 }
 
@@ -401,6 +411,20 @@ export function drawProp(m:Mesh,prop:HandProp,at:Point,place:(x:number,y:number,
 function buildProp(prop:HandProp) {
   const m=new Mesh()
   switch(prop){
+    case 'basket': {
+      const wicker = 0xb16832
+      m.box(-.19, -.114, -.32, .38, .228, .134, wicker)
+      for (const z of [-.298, -.248, -.199]) m.box(-.197, -.121, z, .394, .242, .018, 0xefad5d)
+      m.box(-.17, -.124, -.186, .34, .248, .017, 0xfff2cc)
+      for (const x of [-.15, -.03, .09]) m.box(x, -.125, -.184, .039, .25, .018, 0xc3442c)
+      for (const x of [-.11, .11]) for (const y of [-.058, .058]) {
+        m.tube([x, y, -.164], [x, y, -.114], .052, 0xe59636, 7)
+        m.box(x - .027, y - .007, -.115, .054, .014, .008, 0xffdf98)
+      }
+      m.tube([-.10, 0, 0], [.10, 0, 0], .019, wicker, 6)
+      for (const s of [-1, 1]) m.tube([s * .10, 0, 0], [s * .18, 0, -.194], .016, wicker, 6)
+      break
+    }
     case 'camera':
       m.box(-.047,.005,-.046,.104,.202,.131,0x283c48)
       m.tube([.049,.105,.017],[.132,.105,.017],.061,0x192d39,8)

@@ -1,9 +1,9 @@
-import { bonus, costsDue, fuelBill, type Assignment, type Day } from './daybook.ts'
+import { costsDue, earnedToday, fuelBill, regularWork, workPay, workShare, type Assignment, type Day } from './daybook.ts'
 
-import { seasonLength, workingDaysAfter } from './summerCalendar.ts'
-export { seasonLength }
+import { charterWindow, seasonLength, workingDaysAfter, type Charter, type OwnerJob } from './summerCalendar.ts'
+import { collectKeepsakes, type Keepsakes } from './summerStories.ts'
+export { seasonLength, regularWork, workShare }
 export const purchasePrice = 1_200_000
-export const workShare = 7_500
 export const tabLimit = 72_000
 export const operatingReserve = 42_000
 export const limited = (day: Day) => !!day.morning.season &&
@@ -25,6 +25,7 @@ export type Plan = {
 export type Receipt = {
   day: number
   share: number
+  workPay?: number
   payment: number
   earned: number
   spent: number
@@ -43,6 +44,9 @@ export type Summer = {
   seed: number
   owing: number
   owned?: number
+  charter?: Charter
+  landmarks?: true
+  safeStops?: true
   tab: number
   invoices: number
   worked: number
@@ -51,12 +55,17 @@ export type Summer = {
   rescued: number
   prints: number
   postcard?: import('./aerial.ts').Exposure & { day: number }
+  keepsakes?: Keepsakes
   racks: number
   receipt?: Receipt
   plan?: Plan
 }
 
 export type Shift = {
+  landmarks?: true
+  // Undefined is the original morning restart. Zero opts in for the
+  // next safe stop. Higher counts belong to the last protected handoff.
+  savedJobs?: number
   page: number
   title: string
   note: string
@@ -65,6 +74,10 @@ export type Shift = {
   homeAt?: number
   late?: boolean
   alarm?: { time: number; clock: string }
+  birthday?: import('./passengerView.ts').WindowPrint
+  beach?: Keepsakes['beach']
+  tents?: true
+  reported?: number
   orders: import('./extraWork.ts').OrderBook
   recovery?: { stops: number; total: number; retrieved?: boolean; wait?: number }
   towing?: number
@@ -80,6 +93,7 @@ export type Shift = {
 
 export type Settlement = {
   payment?: number
+  charter?: OwnerJob
   clearTab?: boolean
   advance?: boolean
   recover?: boolean
@@ -109,18 +123,15 @@ export function calendar(day: number) {
   return day <= seasonLength ? 'Day ' + day + ' of ' + seasonLength : 'Day ' + day + ' · Owner'
 }
 
-export function regularWork(day: Day) {
-  return day.jobs.some(j => j.paid)
-}
-
 // All decisions use integer cents. Neither a fresh tab nor an unpaid
 // invoice can be converted into a payment on the aircraft.
 export function statement(day: Day, choice: Settlement = {}) {
   const s = day.morning.season!
   const worked = regularWork(day)
   const number = day.morning.number
-  const share = worked ? Math.min(s.owing, workShare) : 0
-  const earned = day.earnings + bonus(day)
+  const cashShare = workPay(day)
+  const share = worked ? workShare - cashShare : 0
+  const earned = earnedToday(day)
   const spent = costsDue(day, choice.recover)
   const net = earned - spent
   const available = day.morning.balance + net - s.invoices
@@ -146,7 +157,8 @@ export function statement(day: Day, choice: Settlement = {}) {
   const pace = shiftsLeft ? Math.max(0, Math.ceil(owing / shiftsLeft) - workShare) : owing
   const suggested = Math.min(maximum, Math.max(0, cash - operatingReserve), Math.max(0, Math.floor((net - repaid) * 3 / 5)))
   const receipt: Receipt = {
-    day: number, share, payment, earned, spent, borrowed, repaid, cash: cash - payment, tab, invoices, owing,
+    day: number, share, ...(cashShare && { workPay: cashShare }), payment, earned, spent, borrowed, repaid,
+    cash: cash - payment, tab, invoices, owing,
   }
   return { receipt, worked, short, room, pumpCredit, automatic, repaymentLimit, cash, maximum, suggested, net, daysLeft, shiftsLeft, pace, due }
 }
@@ -156,6 +168,14 @@ export function settleSummer(day: Day, choice: Settlement): Summer {
   const { receipt, worked } = statement(day, choice)
   const { owing, tab, invoices, earned, spent } = receipt
   const orders = day.shift!.orders
+  const date = day.morning.number
+  const owned = s.owned ?? date
+  let charter = s.charter && s.charter.date > date ? s.charter : undefined
+  if (!owing && !charter && choice.charter) {
+    const window = charterWindow(s.seed, date, owned)
+    if (window && (choice.charter === window.hydro || choice.charter === window.lift))
+      charter = { booked: date, date: window.date, id: choice.charter }
+  }
   let postcard = s.postcard
   // Evie puts the commissioned pair in the window. A single proof on
   // an unfinished roll stays with the pilot.
@@ -164,7 +184,11 @@ export function settleSummer(day: Day, choice: Settlement): Summer {
     if (print.image && (!postcard || print.score > postcard.score)) postcard = { ...print, day: day.morning.number }
   return {
     version: 1, seed: s.seed, receipt, owing, tab, invoices,
-    ...(owing === 0 && { owned: s.owned ?? day.morning.number }),
+    keepsakes: collectKeepsakes(day),
+    ...(day.shift?.landmarks && { landmarks: true }),
+    ...(day.shift?.savedJobs !== undefined && { safeStops: true }),
+    ...(owing === 0 && { owned }),
+    ...(charter && { charter }),
     worked: s.worked + Number(worked),
     income: s.income + earned,
     costs: s.costs + spent,

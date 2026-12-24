@@ -9,6 +9,8 @@ import { worldPoint } from '../src/games/chopperValley/buildings/axes.ts'
 import { paceLimit } from '../src/games/chopperValley/injury.ts'
 import { settle } from '../src/games/chopperValley/daybook.ts'
 import { firstMorning } from '../src/games/chopperValley/workingDay.ts'
+import { newSummer } from '../src/games/chopperValley/season.ts'
+import { summerPlan } from '../src/games/chopperValley/summerSchedule.ts'
 import { neutral, dt } from '../src/games/chopperValley/flight.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
 import { handleMark, passengerAction } from '../src/games/chopperValley/passenger.ts'
@@ -16,6 +18,7 @@ import { rearOpening } from '../src/games/chopperValley/boarding.ts'
 import { atPassengerStop, checkJobs, jobHint, jobSite, jobSites, jobVia, order, waypoint } from '../src/games/chopperValley/jobs.ts'
 import { footbridge } from '../src/games/chopperValley/footbridge.ts'
 import { landing } from '../src/games/chopperValley/canyon.ts'
+import { chartRoute } from '../src/games/chopperValley/heldChart.ts'
 import { lastSeen, liftHint, northBank, rescueAction, rescueHint, rescueStart, shelf } from '../src/games/chopperValley/rescue.ts'
 import { fishingPier, nearbyTrees, walkingHeight } from '../src/games/chopperValley/valley.ts'
 import { surface, trunkClearance } from '../src/games/chopperValley/traversal.ts'
@@ -31,9 +34,13 @@ const toHospital = side => [[3 * side, 1], [3 * side, 6], [3.5, 10], clinic(0, 6
 const camp = jobSites().find((s) => s.name === 'Logging camp')
 const near = (p, q) => Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z)
 
-function route(day, start, prerequisite) {
+function route(day, start, prerequisite, keepsakes) {
   const morning = firstMorning()
   morning.number = day
+  if (keepsakes) {
+    morning.season = { ...newSummer(7), keepsakes }
+    morning.season.plan = summerPlan(morning.season, day)
+  }
   Object.assign(morning.aircraft, start)
   let value = JSON.stringify({ morning })
   const store = {
@@ -659,6 +666,62 @@ for (const pace of [0.2, 0.54])
       assert.ok(near(pilot(), guest()) < 1.8, 'Lou should reach the next clearing')
     }
   })
+
+test('Nate spots Robin through the binoculars that actually reached the lookout', () => {
+  for (const glasses of [true, false]) {
+    const { state, job } = route(24, padAtHome, undefined, { glasses })
+    state().pilot.mode = 'seated'
+    assert.equal(jobHint(state(), job()).includes('Nate'), glasses)
+    assert.equal(order(job()).request.includes('binoculars'), glasses)
+    assert.match(jobHint(state(), job()), /North bank|north face/)
+  }
+})
+
+for (const clearing of [landing, northBank]) {
+  test('a split plank and a choice of carries for Tom via ' + clearing.name, () => {
+    const { state, job, pilot, guest, place, walk, tick, use, reload } = route(46, clearing, undefined, { timber: true })
+    const f = state()
+    assert.equal(guest().profile.id, 'tom')
+    assert.match(order(job()).request, /one last timber photo/)
+    Object.assign(pilot(), { mode: 'seated', x: f.x, y: f.y, z: f.z })
+    f.grounded = false
+    assert.equal(jobSites()[jobSite(f)].name, clearing.name)
+    const chart = chartRoute(f)
+    assert.equal(chart.index, 0)
+    assert.equal(chart.stops[chart.index].name, clearing.name)
+    assert.equal(chart.stops[chart.alternate].name, clearing === landing ? 'North bank' : 'Box Canyon')
+    assert.equal(chart.stops.at(-1).name, 'Riverside')
+    assert.match(jobHint(f, job()), clearing === landing ? /twice/ : /short carry/)
+    f.grounded = true
+    place(shelf.x - 1.2, shelf.y, shelf.z)
+    use()
+    tick(245)
+    tick(540, { climb: -1 })
+    assert.equal(job().rescue.stage, 'guide')
+    assert.match(f.day.notice, clearing === landing ? /yellow crosses/ : /squeezed in/)
+    const tom = guest()
+    place(tom.x + 1, tom.y, tom.z, Math.PI)
+    tick(1, {}, { carry: true })
+    tick(205)
+    assert.equal(f.carry?.person, tom)
+    const mark = handleMark(f, clearing === landing ? -1 : 1)
+    if (clearing === landing) {
+      const { x, y, half } = footbridge
+      walk([[990, -58], [994, -50], [x, y - half], [x, y]], .6)
+      reload()
+      walk([[x, y + half], [997, 4], [1013, 12], [1028, 29], [1049, 41], [1060, 51]], .6)
+    } else {
+      walk([[992.87, -65], [993, -62], [993, -59]], .36)
+      reload()
+    }
+    walk([[mark.x, mark.y]], .33)
+    tick(1, {}, { action: true })
+    tick(285)
+    assert.equal(state().rider?.person.profile.id, 'tom')
+    assert.equal(state().rider?.assisted, true)
+    assert.equal(state().day.earnings, 0)
+  })
+}
 
 test('the larger canyon clearing offers a route to the ledge and back across the bridge', () => {
   const { state, job, pilot, guest, place, walk, tick, use, reload } = route(10, landing)

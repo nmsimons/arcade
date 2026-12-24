@@ -4,6 +4,7 @@ import { practiceLadder, practiceRope } from './gym.ts'
 import { mainStreet, ridge, riverside, type Shop } from './district.ts'
 import type { Lot } from './buildings/inventory.ts'
 import { towerLadder } from './lookout.ts'
+import { yardTowers } from './yardTowers.ts'
 import { cabLadder, deckLadder } from './schoolBuildings.ts'
 import { rung } from './ladder.ts'
 import type { Cell, Mesh } from './geometry.ts'
@@ -14,7 +15,11 @@ function fireLadder(b:Shop) {
   const x=b.x+(b.use==='hotel'?5.52:4.52), y=b.y-b.d/2-.67
   return {x,y,dx:0,dy:1,top:ridge(b,x,y+.94),ladder:true,lot:b.lot}
 }
-export type Line = {x:number;y:number;dx:number;dy:number;top:number;base?:number;ladder:boolean;lot?:Lot}
+export type Line = {
+  x: number; y: number; dx: number; dy: number
+  top: number; base?: number; ladder: boolean; lot?: Lot
+  bunk?: boolean; bracket?: number
+}
 export const lines:Line[] = [
   { x: -12.16, y: 6, dx: -1, dy: 0, top: 3.6, ladder: false, lot: riverside.hangar.lot },
   { x: -15, y: -62.96, dx: 0, dy: -1, top: 6, ladder: false, lot: riverside.sawmill.lot },
@@ -22,6 +27,7 @@ export const lines:Line[] = [
   fireLadder(mainStreet.hotel),
   { x: -9.1, y: -68.53, dx: -1, dy: 0, top: 6, ladder: true, lot: riverside.sawmill.lot },
   towerLadder,
+  ...yardTowers.map(tower => tower.line),
 ]
 export const gymLines: Line[] = [practiceLadder, practiceRope]
 export const schoolLines: Line[] = [...gymLines, deckLadder, cabLadder]
@@ -104,7 +110,7 @@ export function lineFrames(cell: Cell, lines: Line[], lot?: Lot) {
   }
 }
 
-export function ladderFrame(m: Mesh, { x, y, dx, dy, top, base=0 }: Line) {
+export function ladderFrame(m: Mesh, { x, y, dx, dy, top, base=0, bracket=.37 }: Line) {
   // Draw in the same local frame used by the gloves and toes. Leave
   // the gap between the two handrails clear above the last rung.
   const place = m.transform
@@ -116,7 +122,7 @@ export function ladderFrame(m: Mesh, { x, y, dx, dy, top, base=0 }: Line) {
     const edge = railOffset * side - railWidth / 2
     m.box(-railDepth, edge, base, railWidth, railWidth, top-base + handrail, 0x394b50)
     m.box(-railDepth, edge, top + handrail, railWidth, railWidth, cap, 0xffb531)
-    for (const h of [base + rung, top - 0.32]) m.box(0.04, edge, h, 0.37, railWidth, 0.084, 0x394b50)
+    for (const h of [base + rung, top - 0.32]) m.box(0.04, edge, h, bracket, railWidth, 0.084, 0x394b50)
   }
   m.transform = place
 }

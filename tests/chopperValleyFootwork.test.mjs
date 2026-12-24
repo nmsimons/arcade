@@ -516,7 +516,9 @@ test('a drop while backing off any roof clears the edge, the line and the lip in
     stand(p,true)
     let last = joints(),
       released = false
-    for (let i = 0; i < 135; i++) {
+    // Allow for the longer free fall from the high silo roofs.
+    const frames = 60 + Math.ceil(60 * Math.sqrt(2 * (top - base) / 9.81))
+    for (let i = 0; i < frames; i++) {
       const press = i > 20 && i < 80
       tick({ climb: i <= 20 ? -1 : 1, drop: i === 20, x: press ? dx : 0, y: press ? dy : 0 }, i === 0)
       if (!i) assert.equal(t.mode, ladder ? 'ladder' : 'rope')

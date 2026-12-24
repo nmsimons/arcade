@@ -9,13 +9,14 @@ import type { View } from './view.ts'
 
 // The same print goes on the album in the lounge and into the pilot's
 // hands at reading distance. Bake its tiny world mesh just once per photo.
-function album() {
+function album(birthday = false) {
   const lot = mainStreet.hotel.lot
   const table = walkAt(lot)(0).floor.props.find(p => p.item === 'lowTable')!
-  return { ...worldPoint(lot, table.x - .14, table.y - .025), z: lot.z + sill + .491 }
+  return { ...worldPoint(lot, table.x + (birthday ? .24 : -.24), table.y - (birthday ? .087 : .025)),
+    z: lot.z + sill + (birthday ? .438 : .491) }
 }
 
-function mount(photo: HTMLImageElement) {
+function mount(photo: HTMLImageElement, birthday: boolean) {
   const page = document.createElement('canvas')
   const cols = page.width = 30, rows = page.height = 20
   const c = page.getContext('2d')
@@ -23,9 +24,9 @@ function mount(photo: HTMLImageElement) {
   c.drawImage(photo, 0, 0, cols, rows)
   const pixels = c.getImageData(0, 0, cols, rows).data
   const m = new Mesh()
-  const book = album()
+  const book = album(birthday)
   m.material = 8
-  at(m, book.x, book.y, book.z, -.12, () => {
+  at(m, book.x, book.y, book.z, birthday ? .09 : -.12, () => {
     m.box(-.207, -.148, 0, .414, .296, .007, 0xffedc4)
     const w = .38 / cols
     for (let i = 0; i < cols * rows; i++) {
@@ -38,32 +39,39 @@ function mount(photo: HTMLImageElement) {
 }
 
 type Copy = { uri: string; image: HTMLImageElement; mesh?: Float32Array }
-let copy: Copy | undefined
-function display(f: Flight) {
-  const uri = f.day?.morning.season?.postcard?.image
+const copies: (Copy | undefined)[] = []
+function display(f: Flight, birthday: boolean) {
+  const morning = f.day?.morning
+  const uri = (birthday ? morning && morning.number >= 31 ? morning.season?.keepsakes?.birthday : undefined :
+    morning?.season?.postcard)?.image
   if (!uri || typeof Image === 'undefined') return
+  const index = Number(birthday)
+  const copy = copies[index]
   if (copy?.uri !== uri) {
     const paper: Copy = { uri, image: new Image() }
-    paper.image.onload = () => { paper.mesh = mount(paper.image) }
+    paper.image.onload = () => { paper.mesh = mount(paper.image, birthday) }
     paper.image.src = uri
-    copy = paper
+    copies[index] = paper
+    return paper
   }
   return copy
 }
 
 export function loungeTable(m: LiveMesh, f: Flight) {
-  const paper = display(f)
+  const paper = display(f, false), birthday = display(f, true)
   if (paper?.mesh) m.appendWorld(paper.mesh)
+  if (birthday?.mesh) m.appendWorld(birthday.mesh)
 }
 
 export function readPostcard(c: CanvasRenderingContext2D, f: Flight, v: View) {
-  const card = f.day?.morning.season?.postcard
-  if (!card || f.rooms?.cut?.lot !== mainStreet.hotel.lot || f.rooms.level || f.rooms.name !== 'Lounge' ||
+  if (!f.day?.morning.season || f.rooms?.cut?.lot !== mainStreet.hotel.lot || f.rooms.level || f.rooms.name !== 'Lounge' ||
       f.conversation || f.pilot.mode !== 'walking' || f.pilot.travel.mode !== 'ground') return
-  const print = display(f)
+  const card = f.day.morning.season.postcard
+  const distance = (book: ReturnType<typeof album>) => Math.hypot(f.pilot.x - book.x, f.pilot.y - book.y)
+  const birthday = !!display(f, true)?.mesh && (!card?.image || distance(album(true)) <= distance(album()))
+  const print = display(f, birthday)
   if (!print?.mesh) return
-  const book = album()
-  const r = Math.hypot(f.pilot.x - book.x, f.pilot.y - book.y)
+  const r = distance(album(birthday))
   if (r >= 2.15) return
   const amount = Math.min(1, (2.15 - r) / .55)
   const portrait = v.h > v.w * 1.08
@@ -88,14 +96,14 @@ export function readPostcard(c: CanvasRenderingContext2D, f: Flight, v: View) {
   c.fillStyle = '#163b38'
   c.textAlign = 'left'
   c.font = 'bold 18px "Archivo", sans-serif'
-  c.fillText(subjects[card.id].name, 15, 230, 163)
+  c.fillText(birthday ? 'For Dad' : subjects[card!.id].name, 15, 230, 163)
   c.textAlign = 'right'
   c.font = 'bold 14px "Archivo", sans-serif'
   c.fillStyle = '#ac4f2e'
-  c.fillText('DAY ' + card.day + '  ·  ' + card.score + '/100', 299, 229)
+  c.fillText(birthday ? 'DAY 3  ·  SYLVIE' : 'DAY ' + card!.day + '  ·  ' + card!.score + '/100', 299, 229)
   c.textAlign = 'left'
   c.fillStyle = '#355d55'
   c.font = 'italic 16px Georgia, serif'
-  c.fillText('I kept one for the lounge.   — Evie', 15, 253, 284)
+  c.fillText(birthday ? 'I poured that bit on the left.  — Dad' : 'I kept one for the lounge.   — Evie', 15, 253, 284)
   c.restore()
 }

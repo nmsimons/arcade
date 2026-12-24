@@ -21,7 +21,8 @@ import { pilotId } from '../src/games/chopperValley/pilot.ts'
 import { pilotContacts } from '../src/games/chopperValley/pilotAudio.ts'
 import { outdoorPose } from '../src/games/chopperValley/traversalPose.ts'
 import { pierAt, streamBed, walkingHeight } from '../src/games/chopperValley/valley.ts'
-import { startDay, stepDay } from '../src/games/chopperValley/workingDay.ts'
+import { startDay, stepDay, summerMorning, tomorrow } from '../src/games/chopperValley/workingDay.ts'
+import { summerPlan } from '../src/games/chopperValley/summerSchedule.ts'
 
 const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
 const delta = (a, b) => a.map((v, i) => v - b[i])
@@ -446,6 +447,39 @@ test('the long throw crosses the rail, Pepper paddles out and back, then keeps t
   for (let i = 0; i < 85; i++) tick(f, press(i, 80))
   assert.equal(f.ball.place, 'hand')
   assert.equal(f.ball.play, undefined)
+})
+
+test('after three swims Pepper recognises the same beach with a ball, then comes back normally', () => {
+  let m = summerMorning(7)
+  m.number = 10
+  m.season.plan = summerPlan(m.season, m.number)
+  for (let day = 1; day <= 3; day++) {
+    const f = outside(startDay(m), -1127, -245, Math.PI / 2)
+    for (let i = 0; i < 3400 && !f.day.shift.beach; i++) tick(f, press(i, 50))
+    assert.equal(f.ball.place, 'mouth')
+    assert.equal(f.day.shift.beach.fetches, day)
+    assert.equal(f.day.morning.season.keepsakes?.beach?.fetches ?? 0, day - 1)
+    m = tomorrow(f)
+    assert.equal(m.season.keepsakes.beach.fetches, day)
+    const approach = outside(startDay(m), -1122, -270, Math.PI / 2)
+    const d = approach.pepper
+    for (let i = 0; i < 55; i++) tick(approach)
+    assert.equal(d.visitUntil, undefined)
+    approach.ball.place = 'mouth'
+    for (let i = 0; i < 195; i++) tick(approach)
+    if (day < 3) {
+      assert.equal(d.visitUntil, undefined)
+      assert.ok(gap(d, approach.pilot) < 1.6)
+    } else {
+      assert.ok(gap(d, m.season.keepsakes.beach) < .1)
+      assert.equal(d.sit, 1)
+      assert.ok(Math.cos(d.yaw - Math.atan2(approach.pilot.y - d.y, approach.pilot.x - d.x)) > .95)
+      for (let i = 0; i < 400; i++) tick(approach)
+      assert.ok(gap(d, approach.pilot) < 1.6)
+      assert.equal(d.visitUntil, 0)
+      assert.equal(approach.ball.place, 'mouth')
+    }
+  }
 })
 
 test('a throw off the lake jetty sends Pepper via the shore in both directions, clear of the piles', () => {

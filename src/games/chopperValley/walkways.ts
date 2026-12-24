@@ -141,6 +141,7 @@ export function walkingRoutes() {
     ...walks.map(path=>lane(...path.map(([x,y])=>[x,y===-275?-272:y===245?243:y,25]))),
     lane([-1127,-264,25],[-1127,-260,24],[-1127,-243,24]),
     lane([-1061,-257,24],[-1061,-245,24]),
+    lane([-1253,232,24],[-1253,219.2,23.72]),
     // Farms. Use the gate at the end of each cattle run.
     lane(south[3],[34,43],[40,47],[47,47.5]),
     lane(south[5],[36,98],[47,97],[48,93.36]),

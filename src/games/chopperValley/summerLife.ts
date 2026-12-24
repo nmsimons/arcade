@@ -1,10 +1,33 @@
 import type { Day } from './daybook.ts'
 import { story } from './story/book.ts'
 import { itinerary } from './story/itinerary.ts'
-import type { Period } from './story/schema.ts'
+import type { Mission, Period } from './story/schema.ts'
 import type { Activity } from './story/stations.ts'
 import { roster, seasonLength } from './summerCalendar.ts'
 import { isVisitor, occupant, visitors, type VisitorId } from './visitors.ts'
+
+// Most summer visitors have no editor pose. Give them the thing they
+// actually came for when they step clear of the aircraft.
+const arrivals: Partial<Record<string, Activity['motion']>> = {
+  watercolours: 'talk', reflections: 'list', echoes: 'read', negatives: 'photo',
+  footing: 'read', switchbacks: 'list', banks: 'list', 'old-route': 'letter', kestrels: 'watch',
+  cousins: 'signal', 'cave-mouth': 'look', 'stone-lines': 'read', 'long-lens': 'photo',
+  'first-map': 'read', 'new-map': 'read', 'old-mill': 'talk', 'last-song': 'list',
+  'fern-book': 'read', 'first-cast': 'look', 'wet-boots': 'work', 'first-bus': 'letter',
+  'bell-home': 'work', 'paddle-home': 'work', boots: 'kneel', 'plant-press': 'list',
+  'paddle-back': 'work', 'star-party': 'work', gig: 'letter',
+  'gauge-home': 'list', 'last-watch': 'list', 'ride-home': 'look',
+}
+
+export function afterFlight(date: number, job: string, t: Mission, id: string): Activity['motion'] {
+  if (t.eitherBank) return 'talk'
+  if (t.pass === 'birthday') return id === t.client ? 'photo' : 'talk'
+  if (job === 'two-rolls' && date === 58) return 'talk'
+  if (job === 'two-rolls' && t.sights?.[0] === 'North bank') return 'read'
+  if (job === 'one-star' && date === 46) return 'look'
+  const motion = arrivals[job] ?? t.arrivalPose ?? 'look'
+  return id !== t.client && (motion === 'letter' || motion === 'read' || motion === 'list') ? 'talk' : motion
+}
 
 const guestrooms = {
   sylvie: { at: 'room11', action: 'Unpacking a bag', motion: 'work' },
@@ -37,10 +60,98 @@ function guestDay(day: Day, id: VisitorId, period: Period): Activity[] | undefin
   }
   if (lodging === 'lou') return [{ at: 'rapids', motion: 'watch', action: 'Watching the river' }]
   if (lodging === 'doug') return [{ at: 'picnic', motion: 'eat', action: 'Eating lunch' }]
-  if (id === 'hana') return [{ at: 'diner', motion: 'eat', action: 'Catching up with June' }]
+  if (id === 'hana') return [{ at: 'pastry', motion: 'talk', meet: 'june', action: 'Catching up with June' }]
   return lodging === 'sylvie'
     ? [{ at: 'pictures', motion: 'look', action: 'Looking at the photographs' }]
     : [{ at: 'library', motion: 'read', action: 'Choosing a walk' }]
+}
+
+// An unflown outing leaves the party at the pickup. Most visitors
+// can go back to their rooms. A few would spend the day walking to
+// the far side of the map to keep an appointment they can't make.
+function otherPlans(day: Day, id: string): Activity | undefined {
+  const job = day.jobs.find(j => j.closed && (j.terms?.client === id || j.terms?.companions?.includes(id)))
+  switch (job?.id) {
+    case 'ride-home':
+      return id === 'anita' ? { at: 'launch', motion: 'look', action: 'Waiting for the launch' } :
+        { at: 'flock', motion: 'look', action: 'Waiting for the wool truck' }
+    case 'crag':
+      return { at: 'ropes', motion: 'look', action: 'Looking for a lighter rope for the walk in' }
+    case 'two-rolls':
+      return id === 'jo' ? { at: 'picnic', motion: 'eat', action: 'Sharing breakfast at camp', meet: 'june' } :
+        { at: 'finish', motion: 'eat', action: 'Eating the spare roll', meet: 'jo' }
+    case 'north-traverse':
+    case 'kestrels':
+      if (id === 'lou') return { at: 'spruceView', motion: 'watch', action: 'Birdwatching from camp' }
+      return id === 'ed' ? { at: 'sprucePath', motion: 'watch', action: 'Watching the treetops with Lou' } :
+        { at: 'sprucePath', motion: 'read', action: 'Tracing the walking club route' }
+    case 'hiking':
+      return { at: 'riverside', motion: 'look', action: 'Taking the short walk to the river' }
+    case 'field-notes':
+      return { at: 'messGuest', motion: 'list', action: 'Writing a note for the logging truck' }
+    case 'one-star':
+      if (job.terms?.from === 'North bank') return { at: 'bridgeHead', motion: 'read', action: 'Checking the map against the wall' }
+      if (day.morning.number === 46) return { at: 'signIn', motion: 'work', action: 'Leaving the camera bag at the camp office' }
+      break
+    case 'quiet-water':
+      return { at: 'greenPath', motion: 'look', action: 'Waiting for the paddlers to pick him up' }
+    case 'visiting':
+      return { at: 'inn', motion: 'letter', action: 'Putting the photograph in an envelope' }
+    case 'picnic':
+    case 'postcards':
+      return { at: id === job.terms?.client ? 'green' : 'greenPath', motion: 'eat', action: 'Having a picnic on the green' }
+  }
+}
+
+// The flight can finish in either order or at dusk. Use the actual
+// passenger and destination to decide where they spend the afternoon.
+// Some guests would otherwise leave their companion on a distant hill
+// to head straight back to their usual hotel, campsite or place of work.
+function visit(day: Day, id: string): Activity[] | undefined {
+  const job = day.jobs.find(j => j.paid && (j.terms?.client === id || j.terms?.companions?.includes(id)))
+  if (!job) return
+  switch (job.id) {
+    case 'gauge-home':
+      return [{ at: 'turbine', motion: 'list', action: 'Copying the lake level into the log' }]
+    case 'ride-home':
+      if (id === 'art') return [
+        { at: 'customer', motion: 'talk', action: 'Asking Martin to sharpen the blades', meet: 'martin', seconds: 25 },
+        { at: 'hardware', motion: 'look', action: 'Looking for a spare comb' },
+      ]
+      break
+    case 'one-star':
+      if (day.morning.number === 46) return [
+        { at: 'checkIn', motion: 'talk', action: 'Leaving Tom’s camera bag with Val', meet: 'val', seconds: 24 },
+        { at: 'pictures', motion: 'look', action: 'Looking for Tom’s pictures' },
+      ]
+      break
+    case 'lost':
+      if (id === 'willa') return [{ at: 'patient', motion: 'talk', action: 'Working out where the cattle got through', meet: 'ray' }]
+      break
+    case 'field-notes':
+      if (job.terms?.contacts?.some(c => c.person === 'willa'))
+        return [{ at: 'waitingRoom', motion: 'read', action: 'Showing Willa the gap on the map', meet: 'willa' }]
+      break
+    case 'kestrels':
+      return [id === 'lou' ? { at: 'foxView', motion: 'watch', action: 'Following a kestrel along the ridge' } :
+        { at: 'ridgeTop', motion: 'watch', action: 'Looking where Lou pointed' }]
+    case 'switchbacks':
+      return [id === 'robin' ? { at: 'ridgeTop', motion: 'look', action: 'Looking back down the switchbacks' } :
+        { at: 'foxView', motion: 'list', action: 'Recording the time to the top' }]
+    case 'footing':
+      return [id === 'robin' ? { at: 'green', motion: 'rest', action: 'Cooling down by the green' } :
+        { at: 'greenPath', motion: 'list', action: 'Writing down their time', meet: 'robin' }]
+    case 'photo-finish':
+      return [id === 'sam' ? { at: 'picnic', motion: 'talk', action: 'Asking Bea for a rematch', meet: 'bea' } :
+        { at: 'finish', motion: 'list', action: 'Writing down both times', meet: 'sam' }]
+  }
+}
+
+export function runningPace(day: Day, id: string) {
+  if (!day.shift) return
+  const job = day.jobs.find(j => j.paid && (j.terms?.client === id || j.terms?.companions?.includes(id)))
+  if (job?.id === 'footing' || job?.id === 'switchbacks') return 3.4
+  if (job?.id === 'photo-finish') return id === 'sam' ? 3.85 : 3.92
 }
 
 // A passenger's onward plans belong to the journey, even when that
@@ -48,15 +159,39 @@ function guestDay(day: Day, id: VisitorId, period: Period): Activity[] | undefin
 export function activitiesFor(day: Day, id: string, period: Period, authoredOnly = false): Activity[] | undefined {
   const { shift, morning } = day
   if (!shift) return itinerary(story, morning.number, id, period, authoredOnly)
+  const local = otherPlans(day, id)
+  if (local) return period === 'evening' ? undefined : [local]
+  if (period !== 'morning') {
+    const stops = visit(day, id)
+    if (stops) return period === 'afternoon' ? stops : undefined
+  }
   if (isVisitor(id)) return guestDay(day, id, period)
   const page = shift.page
   const repeat = (n: number) => itinerary(story, n, id, period, authoredOnly)
+  if (id === 'ray' || id === 'jo' || id === 'june') {
+    const breakfast = day.jobs.find(j => j.id === 'two-rolls')
+    if (breakfast?.terms?.eitherBank && id === 'ray' && !day.jobs.some(j => j.terms?.client === id)) {
+      if (period === 'morning') return [
+        { at: 'bridgeHead', motion: 'repair', action: 'Checking the hand lines', after: { mission: 'two-rolls', when: 'paid' } },
+      ]
+      if (breakfast.paid && period === 'afternoon')
+        return [{ at: 'bridgeHead', motion: 'eat', meet: 'june', action: 'Trying the first roll' }]
+      return
+    }
+    if (breakfast?.paid && id !== 'ray') {
+      if (breakfast.breakfastBank) return // Follow the basket to the crew.
+      if (breakfast.terms?.to === 'Granite crown') return repeat(4)
+    }
+  }
   if (page) {
     // Joy's gate call has moved to another date.
     if (page === 7 && ['sal', 'joy', 'art', 'anita'].includes(id)) return repeat(0)
     return repeat(page)
   }
   const has = (mission: string) => day.jobs.some(j => j.id === mission && !j.closed)
+  if (id === 'june' && has('park-sisters') && period === 'afternoon')
+    return [{ at: 'bread', motion: 'talk', meet: 'hana', action: 'Saving the last bun for Hana' }]
+  if (id === 'robin' && has('hiking')) return repeat(9)
   if (id === 'sal' && has('rounds')) return repeat(8)
   if (id === 'sal' && has('clinic')) return repeat(9)
   if (id === 'miho' && has('survey')) return repeat(12)
@@ -96,6 +231,9 @@ export function activitiesFor(day: Day, id: string, period: Period, authoredOnly
 
 export function beforeHandOff(day: Day, id: string): Activity[] | undefined {
   if (day.shift?.page !== 0) return
+  if (day.jobs.some(j => j.terms?.hitch && j.terms.client === id))
+    return id === 'art' ? [{ at: 'flock', motion: 'watch', action: 'Counting the last mob through the gate' }] :
+      [{ at: 'here', motion: 'look', action: 'Watching for the helicopter' }]
   if (isVisitor(id)) {
     const lodging = visitors[id].lodging
     const job = day.jobs.find(j => j.terms?.client === id || j.terms?.companions?.includes(id))

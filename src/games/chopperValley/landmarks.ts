@@ -1,0 +1,56 @@
+import { activeCall, pending } from './daybook.ts'
+import { serviceDue } from './extraWork.ts'
+import { destination, jobSites, order } from './jobs.ts'
+import type { WorkingFlight } from './workingDay.ts'
+
+// Describe the *place*, from any approach. The bearing is only given on
+// request so a familiar run needn't turn into chasing a compass needle.
+const directions: Record<string, string> = {
+  Riverside: 'The pad between Dispatch and the hospital.',
+  'Mill yard': 'Log stacks on the north bank. Look for the crane.',
+  'East field': 'The first pasture east of Dispatch, south of the river.',
+  'Fire lookout': 'The tall tower on the hill west of the mill.',
+  Stockyard: 'Follow the road south from Dispatch to the pens.',
+  'Town green': 'East of Pike Hardware, just north of Main Street.',
+  'Dam works': 'Find the spillway. You want the works on the low side.',
+  'Logging camp': 'Take the haul road north from the mill to the log piles.',
+  'South muster': 'On the tunnel road, one field north of the freight depot.',
+  'Canyon camp': 'Upstream of the rapids, just west of the camp office.',
+  'Lake shore': 'Look for the row of cottages on the north shore.',
+  'Freight depot': 'Four markers by the loading dock on the tunnel road.',
+  'Box Canyon': 'Follow the rapids east to the footbridge.',
+  'South cove': 'The cabin on the far southwest shore of the lake.',
+  'Spruce hollow': 'Orange tent in the northwest woods. Clearing just east.',
+  'Fox ridge': 'The foot of the switchbacks northeast of town.',
+  'Granite crown': 'The high rock just north of the canyon footbridge.',
+  'North bank': 'The clearing across the footbridge from Box Canyon.',
+}
+
+export function directionsFor(f: WorkingFlight) {
+  const { day } = f
+  const job = day.jobs[day.selected]
+  if (!job || job.offer || !pending(job) || job.rescue || job.terms?.line || job.terms?.pass || job.terms?.eitherBank ||
+      day.shift?.orders.active || activeCall(day) || serviceDue(day) || order(job).kind === 'sling') return
+  const name = destination(f, job)
+  const site = jobSites().find(s => s.name === name)
+  if (!site || !directions[name]) return
+  return { site, clue: directions[name] }
+}
+
+export function repeatDirections(f: WorkingFlight) {
+  const leg = directionsFor(f)
+  if (!leg) return
+  const { x, y } = f.pilot.mode === 'seated' ? f : f.pilot
+  const dx = leg.site.x - x, dy = leg.site.y - y
+  const range = Math.round(Math.hypot(dx, dy) / 10) * 10
+  const compass = ['east', 'southeast', 'south', 'southwest', 'west', 'northwest', 'north', 'northeast']
+  const bearing = compass[(Math.round(Math.atan2(dy, dx) * 4 / Math.PI) + 8) % 8]
+  return 'Kit · ' + (range < 40 ? 'You’re right there.' : range + ' m ' + bearing + '.') + ' ' + leg.clue
+}
+
+export function landmarkHint(f: WorkingFlight, pad: boolean) {
+  if (!f.day.shift?.landmarks || f.grounded || f.pilot.mode !== 'seated') return
+  const leg = directionsFor(f)
+  if (!leg || Math.hypot(f.x - leg.site.x, f.y - leg.site.y) < 115) return
+  return 'Kit · ' + leg.clue + ' · Hold ' + (pad ? 'X / □' : 'C') + ' for chart'
+}

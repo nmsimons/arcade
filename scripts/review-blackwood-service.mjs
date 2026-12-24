@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { tick, wait, use, hike } from './blackwood-reference-walk.mjs'
 import { clamp } from '../src/games/chopperValley/flight.ts'
 import { firstMorning, startDay } from '../src/games/chopperValley/workingDay.ts'
-import { newSummer } from '../src/games/chopperValley/season.ts'
+import { newSummer, seasonLength } from '../src/games/chopperValley/season.ts'
 import { summerPlan } from '../src/games/chopperValley/summerSchedule.ts'
 import { bagAction } from '../src/games/chopperValley/supplies.ts'
 import { truckStep } from '../src/games/chopperValley/pickup.ts'
@@ -42,6 +42,7 @@ function drive(f, route) {
 
 function service(number) {
   const season = newSummer(7)
+  if (number > seasonLength) Object.assign(season, { owing: 0, owned: seasonLength })
   season.plan = summerPlan(season, number)
   const f = startDay({ ...firstMorning(), number, season })
   const { truck: d, kit, day } = f
@@ -81,4 +82,5 @@ function service(number) {
   return { day: number, part: part.part, seconds: Math.round(f.time), fuel: f.engine.fuel }
 }
 
-console.table([14, 35, 56, 77].map(service))
+// Three parts runs during the summer and the first in seed 7's owner weeks.
+console.table([14, 35, 48, 84].map(service))

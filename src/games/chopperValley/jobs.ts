@@ -1,10 +1,10 @@
-import { cargoHint, generator } from './tether.ts'
+import { cargoHint, cargoName, generator } from './tether.ts'
 import { admit, cot, entrance, inTreatment, onDuty, treatmentCot } from './admission.ts'
 import type { Goal } from './goals.ts'
 import { carriedToHospital } from './carry.ts'
-import { rescueStart, rescueGoal, rescueTask, updateRescue } from './rescue.ts'
+import { rescueStart, rescueGoal, rescueTask, southApproach, updateRescue } from './rescue.ts'
 import type { WorkingFlight } from './workingDay.ts'
-import { acceptOffer, assignments, focusJob, missionUpdate, offDuty, pending, settle, type Booking } from './daybook.ts'
+import { acceptOffer, assignments, dayClear, focusJob, missionUpdate, offDuty, pending, settle, type Booking } from './daybook.ts'
 import { rememberJob } from './conversation.ts'
 import { story } from './story/book.ts'
 import { dayMissions, isRescue, offRoad, party, partyNames, serviceFor, travelLabel, winds, type Mission, type RescueType } from './story/schema.ts'
@@ -15,7 +15,8 @@ import { pitch, trailhead } from './northWoods.ts'
 import { dam } from './lake.ts'
 import { profileFor } from './residents.ts'
 import { mainStreet, neighbours, onForecourt, riverside } from './district.ts'
-import { begin, journeyFloor, pause, trail } from './errands.ts'
+import { begin, journeyFloor, pause, trail, type Motion } from './errands.ts'
+import { afterFlight } from './summerLife.ts'
 import { collection, filterBench } from './consignments.ts'
 import { towerLadder } from './lookout.ts'
 import { liftedAt, parcels, stowedAt, transferDuration, type Parcel } from './supplies.ts'
@@ -26,8 +27,10 @@ import { injuryLabel, type Injury } from './injury.ts'
 import { dt, type Flight } from './flight.ts'
 import { approaching, meetPilot, startPeople, takeWalk } from './dailyLife.ts'
 import { shiftMark } from './shiftGuide.ts'
-import { highLine, lineBend, lineSite, outstanding, searching, station, westBend } from './lineSurvey.ts'
+import { highLine, lineBend, lineSite, markerIndex, outstanding, searching, station, westBend } from './lineSurvey.ts'
 import { lineHint, surveyHint, workLine } from './lineWork.ts'
+import { takeBirthdayPhoto, viewFloor, windowHint } from './passengerView.ts'
+import { fieldFor, fieldHint } from './fieldSurvey.ts'
 
 type Building = (typeof riverside)[keyof typeof riverside]
 type Person = Flight['staff'][number]
@@ -53,7 +56,7 @@ type BookingInfo = {
   | Freight
   | { kind: 'sling' }
   | { kind: 'passenger'; side: number; plan: string; arrival: string; sights?: string[]; call?: RescueType; injury?: Injury;
-      waitingPose?: Mission['waitingPose']; arrivalPose?: Mission['arrivalPose']; clue?: string }
+      waitingPose?: Mission['waitingPose']; arrivalPose?: Mission['arrivalPose']; clue?: string; eitherBank?: true }
 )
 
 // Physical handoffs beyond the road. Keep them clear of the pad so
@@ -91,7 +94,7 @@ function bookingInfo(m: Mission, radio = false, agreed?: number): BookingInfo {
   const call = isRescue(m.type) ? m.type : undefined
   return {
     ...info, kind: 'passenger', side: m.side!, plan: m.plan!, arrival: m.arrival!,
-    waitingPose: m.waitingPose, arrivalPose: m.arrivalPose,
+    waitingPose: m.waitingPose, arrivalPose: m.arrivalPose, ...(m.eitherBank && { eitherBank: true }),
     ...(call && { call, clue: m.clue }), ...(m.injury && { injury: m.injury }), ...(m.sights && { sights: m.sights }),
   }
 }
@@ -138,6 +141,7 @@ export function caller(job: Booking) {
 }
 export function incomingMessage(job: Booking) {
   const task = order(job)
+  if (job.terms?.hitch) return client(job).name.split(' ')[0] + ' · Any room to ' + task.to + '? No worries if you’re heading on.'
   if (task.kind === 'passenger' && task.call) return 'Rescue call for ' + client(job).name + ' · ' + task.from
   return 'Late request at ' + task.from + ' · ' + (caller(job) ?? client(job)).name
 }
@@ -154,7 +158,7 @@ export function introduction(job: Booking) {
 export function jobRoute(job: Booking) {
   const work = order(job)
   if (job.terms?.line) {
-    if (searching(job) || (job.offer && job.terms.line === 'marker')) return ['High line', work.from, 'Repair', work.to]
+    if (job.terms.line === 'marker' && !job.visits) return ['High line', work.from, 'Repair', work.to]
     return [work.from, job.terms.line === 'patrol' ? 'Seven pylons' : 'High line', work.to]
   }
   return [work.from, ...(work.kind === 'passenger' ? work.sights ?? [] : []), work.to]
@@ -208,8 +212,8 @@ const inRange = (pos: Spot, goal: Spot, range: number) =>
 
 // Replace the day's ordinary errand in place. No second copy of a guest
 // remains in the hotel or tent while the real person is in the aircraft.
-export function waitHere(a: Person, spot: Spot, yaw: number, action: string, watching = false) {
-  const point = pause(trail(spot.x, spot.y, spot.z), action, Infinity, yaw, watching ? 'watch' : 'read')
+export function waitHere(a: Person, spot: Spot, yaw: number, action: string, motion: Motion = 'read') {
+  const point = pause(trail(spot.x, spot.y, spot.z), action, Infinity, yaw, motion)
   const trip = begin([point])
   Object.assign(a, {
     x: point.x,
@@ -265,27 +269,35 @@ function prepare(f: WorkingFlight, job: Booking, opening = false) {
   }
 }
 
-function millPickup(f: WorkingFlight, mill: ReturnType<typeof site>) {
-  // Leave the generator, the mechanic and the hook approach clear of
+function slingPickup(f: WorkingFlight, origin: ReturnType<typeof site>) {
+  // Leave the load, the mechanic and the hook approach clear of
   // both vehicles, even when the aircraft's long tail points into the yard.
   const c = Math.cos(f.yaw), s = Math.sin(f.yaw)
-  for (const [dx, dy] of [[0, 0], [8, 0], [0, -8], [0, 8], [8, -8], [8, 8]]) {
-    const x = mill.x + dx, y = mill.y + dy
+  const positions = origin.name === 'Logging camp' ? [[12, -2], [0, 0], [6, 8], [-6, -8]] :
+    [[0, 0], [8, 0], [0, -8], [0, 8], [8, -8], [8, 8]]
+  for (const [dx, dy] of positions) {
+    const x = origin.x + dx, y = origin.y + dy
     const u = x - f.x, v = y - f.y
     const along = u * c + v * s
     if (along > -10 && along < 5.8 && Math.abs(u * s - v * c) < 4.5) continue
     if (Math.hypot(x - f.truck.x, y - f.truck.y) < 5) continue
-    return { ...mill, x, y }
+    return { ...origin, x, y }
   }
-  return mill
+  return origin
 }
 
 export function setUpJobs(f: WorkingFlight) {
+  const { number, season } = f.day.morning
+  if (number === 34 && season && season.keepsakes?.reported === markerIndex(season.seed)) {
+    const marker = f.day.jobs.find(j => j.terms?.line === 'marker')
+    if (marker && !marker.visits) marker.visits = 1
+  }
   // The crew can work on the generator before the pilot checks the
   // board. Only an accepted booking enables the sling and hook.
-  const load = f.day.jobs.map(order).find(job => job.kind === 'sling')
+  const load = f.day.jobs.find(job => order(job).kind === 'sling')
   if (load) {
-    f.stagedCargo = generator(millPickup(f, site(load.from)), site(load.to))
+    const { from, to } = order(load)
+    f.stagedCargo = generator(slingPickup(f, site(from)), site(to), load.terms?.lift)
   }
   if (f.day.jobs.length || f.day.shift) startPeople(f)
   let parcel: Parcel | null = null
@@ -339,14 +351,17 @@ export function booked(f: Flight, id: string) {
   )
 }
 
-const seconds = 1.6, sightRadius = 85, sightFloor = 18
+const seconds = 1.6, sightRadius = 85
 function observe(f: WorkingFlight, job: Booking, name: string) {
   const stop = site(name)
-  if (distance(f, stop) > sightRadius) return 'approach'
+  const range = distance(f, stop)
+  if (range > sightRadius) return 'approach'
   const height = f.z - stop.z
   if (height > 100) return 'lower'
-  if (height < sightFloor) return 'higher'
+  if (height < viewFloor(job, name)) return 'higher'
   if (Math.hypot(f.vx, f.vy) > 21) return 'slower'
+  const correction = windowHint(f, job, name, range)
+  if (correction) return correction
   return job.dwell > 0 ? 'watch' : 'start'
 }
 
@@ -356,8 +371,11 @@ function taskFor(f: WorkingFlight, id: string) {
 
 // The east end of the hospital forecourt is beyond the shared pad's
 // drop-off radius. Someone getting out there is already at the door.
+function landingFor(p: Spot, task: Extract<BookingInfo, { kind: 'passenger' }>) {
+  return task.eitherBank && distance(p, site('Box Canyon')) < 48 ? 'Box Canyon' : task.to
+}
 function atDropoff(p: Spot, task: Extract<BookingInfo, { kind: 'passenger' }>, radius = 19) {
-  return inRange(p, site(task.to), radius) ||
+  return inRange(p, site(landingFor(p, task)), radius) ||
     (!!task.call && !!task.injury && onForecourt(p.x, p.y) && Math.abs(p.z - entrance.z) < .42)
 }
 
@@ -373,6 +391,13 @@ export function atPassengerStop(f: Flight, person: Person, position: Spot = pers
 export function checkJobs(f: WorkingFlight) {
   const { day, kit } = f
   for (const job of day.jobs) {
+    if (job.offer === 'radio' && job.terms?.hitch && distance(f.pilot, site(job.terms.from)) > 95) {
+      job.closed = 'unneeded'
+      job.offer = 'board'
+      if (day.transmission === job.id) delete day.transmission
+      if (dayClear(day)) day.finished = f.time
+      continue
+    }
     if (job.paid || job.offer) continue
     const task = order(job)
     if (task.kind === 'sling') {
@@ -414,10 +439,15 @@ export function checkJobs(f: WorkingFlight) {
         continue
       }
       const next = task.sights?.[job.visits]
+      const fernTrip = job.id === 'fern-book' && day.shift
+      const lookingOut = fernTrip && (rider?.outlook ?? 0) >= .68
       if (next) {
-        const look = flying && observe(f, job, next)
+        const look = flying && !fieldFor(job) && observe(f, job, next)
         job.dwell = look === 'start' || look === 'watch' ? job.dwell + dt : 0
         if (job.dwell >= seconds) {
+          const photo = job.terms?.pass === 'birthday' && next === 'Dam works'
+          if (photo && day.shift) day.shift.birthday = takeBirthdayPhoto(f)
+          if (lookingOut) fernTrip.tents = true
           job.visits++
           job.dwell = 0
           const another = task.sights?.[job.visits]
@@ -425,10 +455,24 @@ export function checkJobs(f: WorkingFlight) {
             day,
             day.jobs.indexOf(job),
             f.time,
-            another ? next + ' in sight · Next stop, ' + another : 'Tour complete · Land at ' + task.to,
+            photo ? 'Sylvie · Got it! Dad’s going to love this. Back to Town green.' :
+              job.id === 'stone-lines' && another ? 'Ada · There’s the start of it. Show me the wall at Box Canyon.' :
+              task.eitherBank ? 'June · Land here in Box Canyon or take us over to North bank. I can walk the basket across.' :
+              fernTrip ? (lookingOut ? 'Ines · Oh, there’s the bend! I can see the whole path to Fox ridge.' :
+                'Ines · You saw the tents? All I can see is the back of your seat.') :
+              another ? next + ' in sight · Next stop, ' + another : 'Tour complete · Land at ' + task.to,
           )
         }
         continue
+      }
+      // The normal pass can finish while Ines is still bracing. Lingering
+      // or coming around for a second look gives her time to relax.
+      if (lookingOut && !fernTrip.tents && flying && job.visits) {
+        const look = observe(f, job, 'Spruce hollow')
+        if (look === 'start' || look === 'watch') {
+          fernTrip.tents = true
+          missionUpdate(day, day.jobs.indexOf(job), f.time, 'Ines · There! Orange tents. And the path, just like the drawing.')
+        }
       }
       // The fee is earned only after a trip and both boots have left the vehicle. A flyover or a pilot arriving alone fails.
       if (!job.aboard || task.party.some(id => riderFor(f, id))) continue
@@ -445,10 +489,23 @@ export function checkJobs(f: WorkingFlight) {
       else {
         const arrived = task.party.map(id => taskFor(f, id)).filter((p): p is Person => !!p && atDropoff(p, task))
         if (arrived.length !== task.party.length) continue
+        if (task.eitherBank) {
+          const bank = landingFor(guest, task)
+          if (arrived.some(a => landingFor(a, task) !== bank)) continue
+          job.breakfastBank = bank === 'Box Canyon' ? 'south' : 'north'
+        }
         for (const person of arrived) {
-          waitHere(person, person, person.yaw, task.arrival, task.arrivalPose !== 'read')
-          person.trip!.period = 'arrival'
-          person.trip!.elapsed = 0
+          const motion = day.shift && job.terms ? afterFlight(day.morning.number, job.id, job.terms, person.profile.id) :
+            task.arrivalPose ?? 'watch'
+          waitHere(person, person, person.yaw, task.arrival, motion)
+          const trip = person.trip!
+          trip.period = 'arrival'
+          trip.elapsed = 0
+          if (task.eitherBank && person.profile.id === 'june') trip.path[0].basket = true
+          if (motion === 'talk' || job.terms?.pass === 'birthday') {
+            const other = arrived.find(a => a !== person)
+            if (other) trip.facing = Math.atan2(other.y - person.y, other.x - person.x)
+          }
         }
       }
     }
@@ -458,14 +515,16 @@ export function checkJobs(f: WorkingFlight) {
 }
 
 export function destination(f: WorkingFlight, job: Booking) {
+  const alternate = southApproach(f, job.rescue)
+  if (alternate) return alternate
   const task = order(job)
   if (task.kind === 'sling') return f.cargo && (f.cargo.line || distance(f.cargo, f.cargo.to) < 11) ? task.to : task.from
   if (task.kind === 'freight') {
     if (f.kit.place === 'ground' && f.kit.shelf) return task.from
     return task.to
   }
-  if (!task.party.some(id => riderFor(f, id))) return job.aboard ? task.to : task.from
-  return task.sights?.[job.visits] ?? task.to
+  if (!task.party.some(id => riderFor(f, id))) return job.aboard ? landingFor(f, task) : task.from
+  return task.sights?.[job.visits] ?? landingFor(f, task)
 }
 
 export function jobSite(f: WorkingFlight) {
@@ -641,20 +700,31 @@ export function jobHint(f: WorkingFlight, job: Booking, pad = false): string {
   const sight = task.sights?.[job.visits]
   if (sight) {
     if (f.grounded) return 'Take ' + first + ' up for a view of ' + sight
-    switch (observe(f, job, sight)) {
+    const field = fieldFor(job)
+    if (field) return f.day.selected === f.day.jobs.indexOf(job) ? fieldHint(f, field, pad) : 'Track this flight to inspect ' + sight
+    const state = observe(f, job, sight)
+    const floor = viewFloor(job, sight)
+    switch (state) {
       case 'approach':
-        return 'Slow pass over ' + sight + ' · 18–100 m above the site'
+        if (sight === 'Granite crown') return 'Slow pass over Granite crown · At least ' + floor + ' m above the summit'
+        return 'Slow pass over ' + sight + ' · ' + floor + '–100 m above the site'
       case 'higher':
-        return 'Climb to at least 18 m above ' + sight
+        return 'Climb to at least ' + floor + ' m above ' + sight
       case 'lower':
         return 'Descend below 100 m above ' + sight
       case 'slower':
         return 'Slow to 21 m/s for a good view'
-      default:
+      case 'start':
+      case 'watch':
+        if (job.terms?.pass === 'birthday' && sight === 'Dam works') return 'Sylvie · That’s it, hold this line…'
+        if (job.terms?.pass === 'ridge') return 'Beck · Keep it steady…'
         return 'Keep ' + sight + ' in view · ' + Math.floor((100 * job.dwell) / seconds) + '%'
+      default:
+        return state
     }
   }
-  if (!job.aboard || !inRange(f, site(task.to), 14)) return 'Fly ' + first + ' to ' + task.to
+  if (!job.aboard || !inRange(f, site(landingFor(f, task)), 14))
+    return task.eitherBank ? 'Land at North bank or in Box Canyon' : 'Fly ' + first + ' to ' + task.to
   if (park) return 'Select ground idle before letting ' + first + ' off'
   if (rider.assisted) return p.mode === 'seated' ? 'Step out to help ' + first : 'Lift ' + first + ' out at the ' + door
   return p.mode === 'seated' ? 'Step out to let ' + first + ' off' : 'Open the ' + door + ' for ' + first
@@ -705,7 +775,7 @@ export function waypoint(f: WorkingFlight, booking?: Booking): Waypoint | undefi
     if (kit.place === 'truck') return { ...tailgate, subject: kit, label: parcels[task.parcel].label, vehicle: false }
   } else if (task.kind === 'sling') {
     const q = f.cargo!
-    if (!q.line && distance(pilot, q) < 35) return { x: q.x, y: q.y, z: q.z, subject: q, label: 'Generator' }
+    if (!q.line && distance(pilot, q) < 35) return { x: q.x, y: q.y, z: q.z, subject: q, label: cargoName(q) }
   } else if (rider) {
     if (rider.truck && pilot.mode !== 'driving')
       return { x: truck.x + 1.5 * truck.s, y: truck.y - 1.5 * truck.c, z: truck.z, vehicle: true, label: 'Driver' }
@@ -749,7 +819,7 @@ export function jobGoal(f: WorkingFlight, stop: Spot, via?: Spot): Goal | undefi
           : { site: cargo, radius: 0, subject: cargo }
       }
       if (task.kind === 'passenger' && riderFor(f, task.client) && task.sights?.[job.visits])
-        return { site: stop, radius: sightRadius, floor: sightFloor, flyover: true }
+        return { site: stop, radius: sightRadius, floor: viewFloor(job, task.sights[job.visits]), flyover: true }
     }
     return { site: stop, radius: 6, terrain: stop === summitFix || stop === northBank ? f.ground : undefined }
   }

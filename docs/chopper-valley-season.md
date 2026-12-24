@@ -1,8 +1,8 @@
 # A season in Blackwood
 
-[Work list](chopper-valley-work-list.md) · [Earning the helicopter](chopper-valley-ownership.md) · [Daylight and paid side work](chopper-valley-daylight.md)
+[Work list](chopper-valley-work-list.md) · [Earning the helicopter](chopper-valley-ownership.md) · [Daylight and paid side work](chopper-valley-daylight.md) · [Playtest guide](chopper-valley-summer-playtest.md)
 
-**One summer lasts 60 days.** Fly the valley’s only helicopter from the first morning. Earn up to $75 toward the $12,000 purchase each day you complete regular work. Choose how much extra to pay each evening. Pay it off by the last evening to win. Early ownership leaves the rest of the season to play. A winner can keep flying on day 61.
+**One summer lasts 60 days.** Fly the valley’s only helicopter from the first morning. Dispatch pays $75 each day you complete regular work. It goes toward the $12,000 purchase first. Keep any remainder in cash, including the full $75 once the machine is yours. Choose how much extra to pay each evening. Pay it off by the last evening to win. Early ownership leaves the rest of the season to play. A winner can keep flying on day 61 under the same pay arrangement.
 
 This describes the local implementation. The [story](../public/stories/blackwood.json) provides the original journeys and character routines. The [summer calendar](../src/games/chopperValley/summerCalendar.ts) and [daily plan](../src/games/chopperValley/summerSchedule.ts) arrange and vary them for new saves.
 
@@ -19,9 +19,31 @@ Only settlement advances the date. A two-hour rescue uses the same one day as an
 
 Days **10, 20, 30, 40 and 51** are free. Work an extra order, practise, explore or sleep in. Bills still apply. There is no automatic work share. On **14, 35 and 48**, Bo needs a starter relay, fuel filter or drive belt. He brings the vehicles back to base the previous evening without filling the tank. Drive the SUV to Receiving and bring Bo the case for a short repair beside the helicopter.
 
+Before you decline a flexible booking, the board shows any share or clean day bonus you would give up along with the fare. On day 14 the breakfast flight is the only regular booking. Turning down a spare-seat request from Art or Anita leaves both the share and bonus intact. Check the split between payment and cash on the board once you’ve finished a booking.
+
 The [guest list](../src/games/chopperValley/visitors.ts) puts one person in each of rooms 11 and 12 at the Switchback and one at each of the Larch and Otter pitches. 32 visitors share those four places across the summer. A returning visitor keeps their identity. The [guest bookings](../src/games/chopperValley/touristWork.ts) include road trips, flights with one to three slow passes, deliveries and paired journeys. Returning from an overnight trip takes priority over optional excursions.
 
 The opening, rescue dates, linked journeys and final watch are authored. Compatible substitutions, forecasts, camera briefs and customers vary with the seed. The morning checkpoint fixes that day’s choices so a restart can’t improve the weather or change a call. After a win the calendar uses shuffled sets of four different weeks with paired journeys, a weekly break, service and further calls. The [schedule tests](../tests/chopperValleySummerLife.test.mjs) check continuity and staffing. A human playthrough still needs to judge pacing and familiarity.
+
+### What the valley remembers
+
+The [returning passengers](../src/games/chopperValley/summerStories.ts) remember completed work. The next morning’s plan incorporates their requests before setting the price. A new build leaves an accepted itinerary and its agreed price alone. A pilot who passed up a trip still gets enough information to do later work.
+
+- **The view from the back seat.** On day 3, put the spillway on Sylvie’s side. She takes her own photo. Look under **Extra work** and later on the low table in the Switchback lounge. Evie’s paid photography is separate. For Beck, fly past the side of the summit. On a smooth trip with Ines, look back at the window when the tents come into view.
+- **Breakfast.** Jo and June can book on days 4, 14, 23, 28 and 58. A repeat visit depends on how many outings they actually took. Land south and June carries the basket over the bridge to Ray. Land north and the rolls arrive hot. They remember your choice on the next flight. On the last morning together, look for something left on your kitchen table.
+- **Other plans.** Pass up an outing and look around the pickup. Doug checks the ropes at Pike Hardware before walking in. Jo and June eat at camp. Anita goes down the jetty to wait for the launch. The later calls to pick up Doug and Zed account for how they got there.
+- **After landing.** Follow a passenger once in a while. Mina and Robin run the trails. Lou and Ed walk up Fox ridge for the kestrels. You can watch the pair yourself on days 22–36. Hold **B** or **LT / L2** on foot, look just above the trees and tap **Space** or **R3**. If you fly Hana into town, drop by June’s bakery. After Willa’s rescue, look for Ray’s map at the hospital.
+- **A spare seat.** Art or Anita may ask for a ride after an earlier job together. The offer is easy to pass up. Leaving the pickup behind or declining the favour preserves the clean-day bonus.
+- **Martin’s map.** After Robin’s rescue, Doug is still at the bridge. Give him a lift from North bank to the hardware store and Owen will bring up Doug’s correction when you meet him later in the summer.
+- **Granite crown.** Lift starts to fall off at 150 m. Both Beck and Ada can get their view 7 m above the 138 m summit. Beck wants a slow pass off to one side to fit the peak into his frame. Ada wants to trace a seam from the summit to the canyon.
+- **Water and timber.** Watch the camp after Ray gets his spare. Bring back the old generator on day 29. Follow the blue-painted wood with Tom, choose a bank for his rescue and look at the boards underfoot. After the washout, the gap changes the actual crossing. A sling delivery on day 52 gets walkers back on the bridge the following morning. Otherwise a road crew catches up later.
+- **Looking closely.** On day 49, find two matching stone piers for Owen. His pencil mark changes a later trip with Zed. On day 54, use what Fran showed you at the mill to tell steam from smoke. For both jobs, settle in auto-hover 32–100 m above the site. Open the sight with **Space** or **A / ×**, aim with the arrows or left stick, then press again to report. You can leave and come back. The first correct pier survives a reload.
+- **Night calls.** Sweep the pier for Jo or the bank for Val with the searchlight. A pair of torch flashes and the radio confirm contact. The rescue itself still needs a pickup and handoff.
+- **A quiet stretch of shore.** Play fetch in the water at the same spot a few times. Bring Pepper back with the ball on a later day and give her time to lead.
+
+After a working day, open **Jobs → Fly by landmarks** to listen to directions on ordinary legs. Hold **C** or **X / □** for the chart, ask **Say again, Kit**, or restore the full route. Close approaches, emergencies, special work and safety warnings retain their cues.
+
+By default a crash restarts the morning. **Dispatch help → Enable safe stops** protects completed jobs after a safe shutdown. Let everyone out, finish transfers, disconnect the hose and stop the rotor. The board shows how many jobs are protected. A night call restarts at the ringing radio with daytime work intact. Explicitly restarting or abandoning a rescue still resets the whole day.
 
 ### Ken’s high-line jobs
 
@@ -30,6 +52,7 @@ The transmission line has seven pylons and eight spans, numbered from Dam works 
 | Day | Job | What the pilot does |
 | --- | --- | --- |
 | 13 | Line Patrol | Pick up Ken. Hold alongside each pylon in order for two seconds. Notice how the orange warning balls are spaced. |
+| 33 | First to notice | On an empty leg you can already spot and report a missing ball. A correct early report lets you go straight to Ken tomorrow. |
 | 34 | Missing Marker | Fly solo. Each span should carry three orange balls. Find the gap, report its exact position and collect Ken at the works. Hold steady for four seconds while he fits the spare. |
 | 55 | Hot Connection | A thermal survey has identified a faulty clamp and Hydro has isolated the circuit. Take Ken to the pylon. Centre Ken in the ring and hold for six seconds while he changes the clamp. |
 
@@ -39,7 +62,7 @@ Hydro schedules both repairs for calm days. Fly the approach by hand. Ken calls 
 
 With Ken aboard for a repair, the platform extends at 3.5 m/s or slower. He stays outside through turns and corrections. He comes back in as soon as the repair is complete, you reach 5 m/s or you land. Leave room for the platform as well as the rotor, skids and sling.
 
-With the local development server running, append `?practice=line-patrol`, `?practice=missing-marker` or `?practice=hot-connection` to `/chopper-valley/blackwood` to start in the air. Practice uses an in-memory save.
+At Kestrel Field, open the pilot logbook and choose **Blackwood practice**. Each exercise starts on approach. **Retry approach** or **R** immediately restores that starting point. The practice gap is independent of the live season. See the [playtest guide](chopper-valley-summer-playtest.md) for links.
 
 ## The only helicopter
 
@@ -90,6 +113,10 @@ Nate Hart and Fran McKay rotate. The first handover retains the lunch-tin story.
 The [watch room](../src/games/chopperValley/buildings/village.ts) has a bunk, water and food stores alongside the radio, fire map, kettle and chair. A separate [privy](../src/games/chopperValley/lookout.ts) sits below the tower, off the landing area. Keep the approach, path, ladder, doors and views clear. Food gives supply trips a purpose without adding another meter.
 
 ## Evening 60
+
+When you earn the title, Kit offers a choice between Ray’s sling work and a Hydro job on the next compatible date. You can leave it open. The choice returns at weekly intervals, with a fresh set of owner weeks starting at the end of day 60. The offer preserves rest days, crew availability, service, calls and Nate’s last watch.
+
+The closing report can hold two notes from people you helped, Sylvie’s photograph and a paid print. Which ones turn up depends on the flights you finished. You fly the last leg home yourself.
 
 After duties and operating costs, credit the last earned share. Show the balance and the exact **Pay off** choice when affordable. Leave the regular partial-payment suggestion off the final report. **Stay up** keeps the evening open. A loss requires a second decision with the shortfall visible. **Back to report** has focus. Darkness never ends the season automatically.
 

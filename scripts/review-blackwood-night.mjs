@@ -2,7 +2,7 @@
 // Settle the daytime work, then go from the cabin to the patient, hospital
 // and back to bed using real ground and flight controls with a fresh save.
 import assert from 'node:assert/strict'
-import { referenceLeg } from './blackwood-reference-flight.mjs'
+import { precisionPilot, referenceLeg } from './blackwood-reference-flight.mjs'
 import { tick, wait, use, hike } from './blackwood-reference-walk.mjs'
 import { summerSession } from '../src/games/chopperValley/autosave.ts'
 import { firstMorning, atDesk, bedtimeBlocker } from '../src/games/chopperValley/workingDay.ts'
@@ -47,7 +47,7 @@ function alarm(number) {
   return session
 }
 
-function fly(f, target, via) {
+function fly(f, target, via, search) {
   use(f, 375)
   assert.equal(f.pilot.mode, 'seated')
   const hold = n => { for (let i = 0; i < n; i++) tick(f, {}, false, { power: true }) }
@@ -57,6 +57,21 @@ function fly(f, target, via) {
   wait(f, 110)
   assert.equal(f.engine.stage, 'running')
   if (via) referenceLeg(f, via, true, false)
+  if (search) {
+    const { job, patient } = search
+    const yaw = job.rescue.call === 'pier' ? -Math.PI / 2 : 0
+    const approach = Math.atan2(target.y - f.y, target.x - f.x)
+    const p = { x: patient.x - 23 * Math.cos(yaw), y: patient.y - 23 * Math.sin(yaw), z: patient.z + 45, yaw }
+    const pilot = precisionPilot(f, job.id)
+    referenceLeg(f, p, true, false, p.z)
+    pilot.go(p, 'hold')
+    pilot.tick({ toggleLight: true })
+    wait(f, 100)
+    assert.ok(job.rescue.torch && f.time - job.rescue.torch > 1.33)
+    pilot.tick({ toggleLight: true })
+    // Return to the original approach to keep the rear door clear.
+    pilot.go({ x: target.x - 54 * Math.cos(approach), y: target.y - 54 * Math.sin(approach), z: p.z, yaw: approach })
+  }
   referenceLeg(f, target, false, false)
   for (let i = 0; i < 80; i++) tick(f, {}, false, { collectiveTarget: 0 })
   hold(420)
@@ -74,14 +89,16 @@ function rescue(number, carry) {
   const job = activeCall(day)
   const patient = () => f.staff.find(p => p.profile.id === job.rescue.id) ?? f.rider?.person ?? f.carry?.person
   const pad = site(order(job).from)
-  const muster = number === 17, cove = number === 76
+  const muster = job.rescue.call === 'medevac', cove = job.rescue.call === 'cove'
   const via = cove && site('Dam works')
   const waitFor = (check, limit) => {
     for (let i = 0; i < limit && !check(); i++) tick(f)
     assert.ok(check(), 'Day ' + number + ' · ' + job.rescue.stage)
   }
   hike(f, [[-27, 23], [-27, 17], [-17, 14], [-9, 9], [-3, 6], [-2, 1]], .9)
-  fly(f, pad, via)
+  // Fly the assisted route without a torch reply as well. Darkness
+  // should never force someone to depend on a visual signal.
+  fly(f, pad, via, !muster && !carry && { job, patient: patient() })
   const path = muster ? [[pad.x + 6.32, pad.y]] : cove ? walks.at(-1).slice(1) : [...campPaths[2], [628, -5.21]]
   hike(f, path, .9)
   assert.match(rescueAction(f), /Lead/)
@@ -120,7 +137,7 @@ function rescue(number, carry) {
   // The return from the lake lands pointing east. Walk around the nose.
   if (cove) hike(f, [[3.8, -2.9], [5.2, 1.6]], .33)
   const x = Math.sign(pilot.x) * 3
-  if (!carry || muster) hike(f, [[x, 1]], .32)
+  if (!cove && (!carry || muster)) hike(f, [[x, 1]], .32)
   hike(f, [[x, 6], [3.5, 10], clinic(0, 6.57)], carry ? .4 : .32)
   if (!carry) waitFor(() => job.rescue.stage === 'ward', 2400)
   hike(f, [clinic(0, 4), clinic(0, -2.77), clinic(-3.21, -3.06)], carry ? .4 : .29)
@@ -144,4 +161,4 @@ function rescue(number, carry) {
   return { night: number, patient: job.rescue.id, carry, seconds: Math.round(f.time), litres: Math.round(180 - f.engine.fuel) }
 }
 
-console.table([17, 42, 76].flatMap(n => [rescue(n, false), rescue(n, true)]))
+console.table([17, 42, 54].flatMap(n => [rescue(n, false), rescue(n, true)]))

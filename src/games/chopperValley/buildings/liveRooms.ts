@@ -11,9 +11,11 @@ import { walkAt, inside, landing, roomAt } from './walking.ts'
 import { stairCount, type Floor, type XY } from './interiors.ts'
 import { activity } from '../crew.ts'
 import { loungeTable } from '../hotelPrint.ts'
+import { kitchenTable } from '../bakery.ts'
 import { drawCrane } from '../millScene.ts'
 import { millFor } from '../millStation.ts'
 import { stand } from '../footwork.ts'
+import { bunkRail } from '../ladder.ts'
 import { exposedLot, type Rooms } from '../region.ts'
 
 import { local, localVector, worldVector, worldPoint } from './axes.ts'
@@ -79,10 +81,24 @@ function prepare(lot: Lot, facade: Facade) {
     full = { mesh: house, lights: new Float32Array(lights) }
     return full
   }
-  function cutaway(mesh: Mesh): NonNullable<Rooms['cut']> {
+  function cutaway(mesh: Mesh, level: number): NonNullable<Rooms['cut']> {
     const b = lot.envelope ?? buildings[lot.id]
+    const floor = site(level).floor
+    const base = lot.z + sill + floor.z
+    const ladders = floor.props.filter(p => p.item === 'bunk').map(p => {
+      const turn = p.turn * Math.PI / 2
+      const side = (p.turn % 2 ? p.d : p.w) / 2 - bunkRail.inset
+      const c = Math.cos(turn), s = Math.sin(turn)
+      const face = worldVector(lot, -c, -s)
+      const edge = worldPoint(lot, p.x + c * side - s * bunkRail.offset, p.y + s * side + c * bunkRail.offset)
+      return {
+        ...edge, dx: face.x, dy: face.y,
+        base, top: base + bunkRail.top, ladder: true, bunk: true, lot,
+      }
+    })
     return {
       lot,
+      ladders,
       mesh,
       inspect,
       onRoof(x, y, z) {
@@ -239,7 +255,7 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
           }
           current = staffed.get(lot) ?? prepare(lot, facade)
           state.level = level
-          state.cut = current.cutaway(current.model(level))
+          state.cut = current.cutaway(current.model(level), level)
           break
         }
       }
@@ -501,7 +517,7 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
         !current ||
         !q ||
         p.mode !== 'walking' ||
-        p.travel.mode !== 'ground' ||
+        (p.travel.mode !== 'ground' && !p.travel.line?.bunk) ||
         (!state.level &&
           flight < 0 &&
           !inside(current.base.floor, q) &&
@@ -563,7 +579,7 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
         hideUpper = q.y < 0
       }
       const mesh = model(visibleLevel, hideUpper)
-      if (state.cut?.mesh !== mesh) state.cut = current.cutaway(mesh)
+      if (state.cut?.mesh !== mesh) state.cut = current.cutaway(mesh, visibleLevel)
       if (opacity > 0 && opacity < 1) {
         state.cut.landing ??= { mesh: model(flight + 1, true), opacity }
         state.cut.landing.opacity = opacity
@@ -627,6 +643,7 @@ export function liveRooms(lots: Lot[], ground: (x: number, y: number, fromZ?: nu
             // last stair. Draw its occupants with the matching geometry.
             if (roomsOnly && !f.region) activity(m, f, 0, view, true, level)
             if (lot.id === 'hotel' && !level && !f.region) loungeTable(m, f)
+            if (lot.envelope?.use === 'pilot' && !level && !f.region) kitchenTable(m, f, Mesh)
             const panels = site.panels(level)
             if (!panels.length) return
             m.material = 8

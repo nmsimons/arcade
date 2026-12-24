@@ -1,6 +1,8 @@
 import { hoverBlocker, type Flight } from './flight.ts'
 import { highLine, lineCrew, stance } from './lineSurvey.ts'
-import { alignment, type LineLens } from './lineWork.ts'
+import { alignment, type SpanLens } from './lineWork.ts'
+import { surveyAreas, type FieldLens } from './fieldSurvey.ts'
+import { oldRoutes, pierOffset } from './oldCrossings.ts'
 import type { View } from './view.ts'
 
 const dark = '#0b2324', cream = '#fff5dd', mint = '#83f3d2', gold = '#ffbf62'
@@ -24,7 +26,7 @@ function label(c: Paint, text: string, x: number, y: number, size: number, color
 
 // All three positions are identical on the instrument. The only orange
 // in the search area comes from the actual marker geometry in WebGL.
-export function spanScope(c: Paint, v: View, f: Flight, lens: LineLens, pad: boolean) {
+export function spanScope(c: Paint, v: View, f: Flight, lens: SpanLens, pad: boolean) {
   const { w, h } = v, mid = w / 2
   const { span, slot } = lens
   const compact = h < 480 || w < 560
@@ -57,6 +59,54 @@ export function spanScope(c: Paint, v: View, f: Flight, lens: LineLens, pad: boo
   label(c, wrong ? 'Ken · That one’s still there. Check again.' : 'Three orange balls per span · Report only a gap',
     mid, bottom + 18, compact ? 14 : 16, wrong ? gold : cream, width - 24)
   label(c, pad ? 'Left stick  Select     A / ×  Report     D-pad ←  Back' : '←  →  Select        Space  Report        B  Back',
+    mid, bottom + 42, 13, mint, width - 22)
+  c.restore()
+}
+
+export function fieldScope(c: Paint, v: View, f: Flight, lens: FieldLens, pad: boolean) {
+  const { w, h } = v, mid = w / 2
+  const area = surveyAreas[lens.field]
+  const compact = h < 480 || w < 560
+  const width = Math.min(w - 24, 516)
+  const top = compact ? 43 : 74, bottom = h - (compact ? 70 : 100)
+  c.clearRect(0, 0, w, h)
+  c.save()
+  panel(c, mid - width / 2, top, width, 32)
+  const smoke = lens.field === 'smoke'
+  const first = f.day?.jobs[f.day.selected]?.firstPier
+  label(c, area.title.toUpperCase() + (smoke ? '   ·   FIRE WATCH' : '   ·   OWEN’S MAP'), mid, top + 16, 14, mint, width - 22)
+  if (first && lens.field !== 'smoke') {
+    const { pierX, pierY, z } = oldRoutes[lens.field]
+    const p = v.project(pierX, pierY + first * pierOffset, z + 1.32)
+    label(c, '✕', p.x, p.y, 19, dark, 40)
+    label(c, '✕', p.x, p.y, 15, gold, 40)
+  }
+  const { x, y } = v.project(area.x + lens.x, area.y + lens.y, area.z + (smoke ? 0 : 1.32))
+  const r = Math.min(32, Math.max(12, v.zoom * 3.3))
+  c.beginPath()
+  c.arc(x, y, r, 0, Math.PI * 2)
+  for (const d of [-1, 1]) {
+    c.moveTo(x + d * (r + 5), y)
+    c.lineTo(x + d * (r - 4), y)
+    c.moveTo(x, y + d * (r + 5))
+    c.lineTo(x, y + d * (r - 4))
+  }
+  c.strokeStyle = dark
+  c.lineWidth = 4
+  c.stroke()
+  c.strokeStyle = mint
+  c.lineWidth = 2
+  c.stroke()
+  c.fillStyle = cream
+  c.fillRect(x - 1.5, y - 1.5, 3, 3)
+  const wrong = lens.rejected !== undefined && f.time - lens.rejected < 2.3
+  const prompt = smoke
+    ? wrong ? 'Fran · Follow the darker plume down to the ground' : 'Fran · Where’s the dark smoke coming from?'
+    : wrong ? lens.same ? 'Owen · Mark the other one too' : 'Owen · Look for two matching blocks of pale stone'
+    : first ? 'Owen · That’s one pier. Find its twin.' : 'Owen · Mark each of the two stone piers'
+  panel(c, mid - width / 2, bottom, width, 60)
+  label(c, prompt, mid, bottom + 18, compact ? 14 : 16, wrong ? gold : cream, width - 24)
+  label(c, pad ? 'Left stick  Aim      A / ×  Mark      D-pad ←  Back' : 'Arrow keys  Aim        Space  Mark        B  Back',
     mid, bottom + 42, 13, mint, width - 22)
   c.restore()
 }

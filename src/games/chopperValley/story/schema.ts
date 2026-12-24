@@ -40,6 +40,13 @@ export type Mission = {
   helicopter?: true
   // Seasonal utility charters share the normal invitation and return flight.
   line?: 'patrol' | 'marker' | 'connection'
+  // Special summer work travels with the saved offer and its quote.
+  pass?: 'birthday' | 'ridge' | 'crossing' | 'channel' | 'smoke'
+  lift?: 'return' | 'deck'
+  // A ride offered at a handoff only while the pilot is still there.
+  hitch?: true
+  // Breakfast for the footbridge crew can arrive on either side.
+  eitherBank?: true
   from: string
   to: string
   weather?: keyof typeof winds

@@ -333,7 +333,7 @@ export function recoverFooting(f: Flight, restoring = false) {
     Math.abs(coverHeight(p.x, p.y) - p.z) <= 0.27 && walkingFloor(f, p.x, p.y, p.z) > p.z + 0.27
   if ((!embedded && !occupied && !underEave) || f.rooms?.surface(p.x, p.y) !== undefined) return
   const z = walkingFloor(f, p.x, p.y, p.z)
-  const logs = !f.region && p.z === 0 && timberFooting(p.x, p.y)
+  const logs = !f.region && p.z === 0 && timberFooting(p.x, p.y, f.parking)
   const target = logs || (embedded && z + 0.28 >= top && !staffAt(f, p.x, p.y, z, 0.53)
     ? { x: p.x, y: p.y, z }
     : openSide(f, p.z))
@@ -483,15 +483,18 @@ function linePoint(p: Approach, l: Line) {
   return intercept(r, p.x, p.y, Math.min(l.top - 0.24, p.z + 1.52))
 }
 
-export function nearLine(p: Approach) {
-  return (p.parking?.training ? schoolLines : lines).find((l) => {
+export function nearLine(p: Approach, rooms?: Flight['rooms']) {
+  const available = p.parking?.training ? schoolLines : lines
+  function reachable(l: Line) {
     if (p.z < (l.base??0) - 1.8 || p.z >= l.top + 0.2 || Math.abs(l.x - p.x) > l.top + 1 || Math.abs(l.y - p.y) > l.top + 1) return false
     // Below the landing, reaching through a ladder would pull the pilot
     // through the rungs. From the deck, back over the lip as usual.
     if (l.ladder && p.z < l.top - 0.22 && (p.x - l.x) * l.dx + (p.y - l.y) * l.dy > 0) return false
     const hit = linePoint(p, l)
     return hit && (hit.x - p.x) ** 2 + (hit.y - p.y) ** 2 < (p.z > l.top - 0.3 ? 1.35 : 0.86) ** 2
-  })
+  }
+  // A cutaway can stay open at an exterior ladder (e.g. the lookout).
+  return rooms?.cut?.ladders?.find(reachable) ?? available.find(reachable)
 }
 
 function moveTo(p: Pilot, mode: Motion) {
@@ -1435,7 +1438,7 @@ function climb(f: Flight, m: FootInput, dt: number, use = false) {
   // with a side-on camera. Letting go restores normal vertical controls.
   const into = m.x * l.dx + m.y * l.dy
   if (into < 0.3) t.ascending = false
-  const up = t.ascending ? into : (m.climb ?? into)
+  let up = t.ascending ? into : (m.climb ?? into)
   const across = t.ascending ? 0 : (m.across ?? m.y * l.dx - m.x * l.dy)
   const descending = t.start.z >= l.top - 0.22
   // A release while stepping backwards off a roof needs to carry
@@ -1443,7 +1446,10 @@ function climb(f: Flight, m: FootInput, dt: number, use = false) {
   if (t.buffer) t.dismount = 'jump'
   if (m.drop) t.dismount = 'drop'
   const clear = !descending || (p.x - l.x) * l.dx + (p.y - l.y) * l.dy < -0.12
-  if (t.dismount && t.time > 0.14 && clear) {
+  // In the bunk room there is no jump clearance. Back down the
+  // rungs to the room floor on release, keeping the roof cut away.
+  if (l.bunk && t.dismount) up = -1
+  else if (t.dismount && t.time > 0.14 && clear) {
     const drop = t.dismount === 'drop'
     launch(p, drop ? 0.48 : 2.9, drop)
     if (ride) {
@@ -1478,10 +1484,11 @@ function climb(f: Flight, m: FootInput, dt: number, use = false) {
   // Climbing pays in line. Swing height cannot turn into free rope on the next tick.
   if (ride) p.z -= ride.rise
   const foot = l.base ?? 0
+  if (l.bunk && p.z >= limit && up > 0) up = 0
   const height = clamp(t.start.z, foot+0.04, limit)
   const pull = t.fromAir ? ease((t.time / entry - 0.5) * 2) : t.time < entry ? 0 : 1
   const pace = l.ladder
-    ? 1.71 * (1 - 0.14 * Math.cos((2 * Math.PI * p.z) / rung))
+    ? 1.71 * (1 - 0.14 * Math.cos((2 * Math.PI * (p.z - foot)) / rung))
     : up > 0
       ? haulSpeed
       : lowerSpeed
@@ -1539,10 +1546,10 @@ function climb(f: Flight, m: FootInput, dt: number, use = false) {
   t.grip = { x: p.x + l.dx * back, y: p.y + l.dy * back, z: p.z + 1.81 }
   if (t.time < entry) return
   if (base <= foot+0.001 && p.z < foot+0.055 && up < -0.08) {
-    land(p, (f.ground)(p.x, p.y))
+    land(p, l.bunk ? foot : f.ground(p.x, p.y))
     return
   }
-  if (base >= limit - 0.001 && up > 0.08) {
+  if (!l.bunk && base >= limit - 0.001 && up > 0.08) {
     // Step beside the rope bracket. Transfer both hands to the roof lip.
     const { x, y } = lineLanding(l)
     const z = walkingFloor(f, x, y, l.top, 0.42)
@@ -1695,7 +1702,7 @@ export function traverse(f: Flight, m: FootInput, use: boolean, dt: number, runS
   if (t.mode === 'air' && t.coyote && fresh) launch(p)
   t.landing = Math.max(0, t.landing - dt / (0.256 - 0.052 * p.blend))
   t.crouch += ((m.drop && t.mode === 'ground' ? 1 : 0) - t.crouch) * (1 - Math.exp(-dt / 0.084))
-  const line = f.region && !f.training ? undefined : nearLine(p)
+  const line = f.region && !f.training ? undefined : nearLine(p, f.rooms)
   if (t.mode === 'rope' || t.mode === 'ladder') {
     climb(f, m, dt, use)
     return true

@@ -34,6 +34,8 @@ export type Booking = {
   aboard: boolean
   transport?: import('./story/schema.ts').Transport
   visits: number
+  firstPier?: -1 | 1
+  breakfastBank?: 'north' | 'south'
   dwell: number
   rescue?: import('./rescue.ts').Rescue
 }
@@ -44,6 +46,8 @@ export const fines = {
 }
 export type Violation = keyof typeof fines
 export const cleanDayBonus = 1500
+export const workShare = 7_500
+export const firstFlightFee = 10_000
 export const contactBreak = 1.5
 export const flightRecord = () => ({
   counts: { town: 0, road: 0 },
@@ -265,10 +269,30 @@ export const balance = (day: Day) => day.shift?.final?.receipt?.cash ?? day.morn
 export const fuelBudget = (day: Day) => Math.max(0, day.morning.balance - fuelBill(day))
 export const costsDue = (day: Day, recover = false) =>
   rent + food + maintenance(day) + fuelBill(day) + day.record.total + (day.shift?.towing ?? 0) + (recover ? recoveryFee : 0)
+const countsForBonus = (j: Booking) => j.paid || j.closed === 'unneeded' || j.overnight
 export const bonus = (day: Day) => day.finished !== null && !day.record.total &&
-  (!day.shift || (day.jobs.some(j => j.paid) && day.jobs.every(j => j.paid || j.closed === 'unneeded' || j.overnight))) ? cleanDayBonus : 0
+  (!day.shift || (day.jobs.some(j => j.paid) && day.jobs.every(countsForBonus))) ? cleanDayBonus : 0
+
+// Show only the money that passing on this booking would rule out.
+// A spare seat is a favour. Declining it leaves the clean day intact.
+export function declineCost(day: Day, job: Booking) {
+  const last = day.jobs.every(j => j === job || j.closed)
+  const clean = !job.terms?.hitch && !day.record.total && day.jobs.every(j => pending(j) || countsForBonus(j))
+  return { share: last ? workShare : 0, bonus: clean ? cleanDayBonus : 0 }
+}
+
+export const regularWork = (day: Day) => day.jobs.some(j => j.paid)
+// Dispatch pays once per worked day. Only the portion that cannot go
+// toward the aircraft is cash, including on the last partial payment.
+export function workPay(day: Day) {
+  const s = day.morning.season
+  return s && regularWork(day) ? Math.max(0, workShare - s.owing) : 0
+}
+export const checkFlight = (day: Day) => day.morning.season && day.morning.number === 1 &&
+  day.jobs.some(j => j.id === 'spare-seat' && j.paid && j.transport === 'helicopter') ? firstFlightFee : 0
+export const earnedToday = (day: Day) => day.earnings + bonus(day) + workPay(day) + checkFlight(day)
 export const takeHome = (day: Day, recover = false) =>
-  day.morning.balance + day.earnings + bonus(day) - costsDue(day, recover)
+  day.morning.balance + earnedToday(day) - costsDue(day, recover)
 
 export function money(cents: number, exact = false) {
   const amount = (Math.abs(cents) / 100).toFixed(exact || cents % 100 ? 2 : 0)

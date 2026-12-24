@@ -1,0 +1,238 @@
+import type { Exposure } from './aerial.ts'
+import type { Day } from './daybook.ts'
+import type { Mission } from './story/schema.ts'
+import type { Summer } from './season.ts'
+
+// Carry the facts forward, never the dialogue. The opening record of a
+// shift stays immutable even when a pilot restarts halfway through a job.
+export type Beach = { x: number; y: number; z: number; fetches: number }
+export type Keepsakes = {
+  beach?: Beach
+  breakfasts?: number
+  breakfastBank?: 'north' | 'south'
+  roll?: boolean
+  walkIn?: number
+  roadLift?: boolean
+  birthday?: Exposure
+  glasses?: boolean
+  mapCorrection?: boolean
+  power?: boolean
+  motor?: boolean
+  timber?: boolean
+  bridge?: boolean
+  lookout?: boolean
+  wedding?: boolean
+  tents?: boolean
+  shears?: boolean
+  reported?: number
+  marker?: boolean
+  survey?: 'channel' | 'crossing'
+}
+
+export function collectKeepsakes(day: Day): Keepsakes {
+  const keepsakes = { ...day.morning.season?.keepsakes }
+  const date = day.morning.number
+  // Only a missed outward flight changes the pickup story. Clear the
+  // arrangement after the return so a later climb starts afresh.
+  if (date === 4 || date === 23 || date === 56) delete keepsakes.walkIn
+  if (date === 53) delete keepsakes.roadLift
+  if (day.shift?.beach) keepsakes.beach = day.shift.beach
+  for (const j of day.jobs) {
+    if (j.closed === 'declined' || j.closed === 'cancelled') {
+      if (j.id === 'crag' && (date === 2 || date === 21 || date === 52)) keepsakes.walkIn = date
+      if (j.id === 'quiet-water' && date === 52) keepsakes.roadLift = true
+    }
+    if (!j.paid) continue
+    if (j.id === 'two-rolls') {
+      keepsakes.breakfasts = (keepsakes.breakfasts ?? 0) + 1
+      if (j.breakfastBank) keepsakes.breakfastBank = j.breakfastBank
+      if (day.morning.number === 58) keepsakes.roll = true
+    }
+    if (j.id === 'field-glasses') keepsakes.glasses = true
+    if (j.id === 'one-star' && day.morning.number === 24) keepsakes.mapCorrection = true
+    if (j.id === 'provisions') keepsakes.lookout = true
+    if (j.id === 'flowers') keepsakes.wedding = true
+    if (j.id === 'shears') keepsakes.shears = true
+    if (j.id === 'long-lens' && day.morning.number === 45) keepsakes.timber = true
+    if (j.id === 'fern-book' && day.shift?.tents) keepsakes.tents = true
+    if (j.terms?.lift === 'return') keepsakes.motor = true
+    else if (j.id === 'generator') keepsakes.power = true
+    if (j.terms?.lift === 'deck') keepsakes.bridge = true
+    if (j.terms?.line === 'marker') keepsakes.marker = true
+    if (j.terms?.pass === 'birthday' && day.shift?.birthday?.image) {
+      const { id, score, at, image } = day.shift.birthday
+      keepsakes.birthday = { id, score, at, image }
+    }
+    if (j.terms?.pass === 'crossing' || j.terms?.pass === 'channel') keepsakes.survey = j.terms.pass
+  }
+  if (day.morning.number === 33 && day.shift?.reported !== undefined) keepsakes.reported = day.shift.reported
+  else delete keepsakes.reported
+  return keepsakes
+}
+
+// Kit tucks a couple of notes into the closing account. They can turn
+// up even if the helicopter goes back to Dispatch. Keep these separate
+// from the statements and don't assume an outing was flown on schedule.
+export function summerLetters(final: Summer) {
+  const m = final.keepsakes
+  if (!m) return []
+  const letters: { from: string; text: string }[] = []
+  if (m.birthday?.image) letters.push({ from: 'Sylvie', text: 'Dad put our picture up in the shed. He points out the bit he poured to everyone who comes in.' })
+  if (m.bridge) letters.push({ from: 'Nell', text: 'Took a cup of tea across your new boards this morning. Didn’t spill a drop.' })
+  if (m.tents) letters.push({ from: 'Ines', text: 'Pressed the fern between pages 14 and 15. I drew the view from my window in the margin.' })
+  if (m.roll) letters.push({ from: 'June', text: 'Jo still gets three rolls out every morning. Come by before the butter melts.' })
+  if (m.survey) letters.push({ from: 'Owen', text: 'I went over our pencil line in ink. Kept the other map, mind you.' })
+  if (m.marker) letters.push({ from: 'Ken', text: 'That broken orange shell makes a fine dish for the little nuts and washers.' })
+  if (m.motor) letters.push({ from: 'Ray', text: 'Got the old motor running. You could hear Vera laugh all the way up the haul road.' })
+  if (m.wedding) letters.push({ from: 'Lena', text: 'There’s a flower from my buttonhole drying in a book at the Switchback. Val says it’s her best bookmark.' })
+  if (m.lookout) letters.push({ from: 'Fran', text: 'Nate washed both lunch tins. Took him all summer to work out which was his.' })
+  if (letters.length <= 2) return letters
+  // Save a place beside the photograph for the person who took it.
+  const first = m.birthday ? 0 : final.seed % letters.length
+  return [letters[first], letters[(first + 1 + Math.floor(final.seed / letters.length) % (letters.length - 1)) % letters.length]]
+}
+
+function breakfast(t: Mission, count: number, date: number) {
+  if (!count) return
+  if (date === 58) {
+    t.title = 'One for the pilot'
+    t.request = 'Jo and June want one last look at the canyon before the show. They’ve packed a third roll this time. There’s a name on the bag.'
+    t.arrival = 'Leaving breakfast for the pilot'
+    t.plan = 'Writing a name on a paper bag'
+    return
+  }
+  if (count === 1) {
+    t.title = 'The bridge from above'
+    t.sights = ['North bank']
+    t.request = 'June walked down by the river last time. She wants to show Jo the footbridge from the air. Take them over North bank on the way up.'
+    t.arrival = 'Tracing the walk back with a finger'
+  } else if (count % 2 === 0) {
+    t.title = 'Down for breakfast'
+    t.to = 'North bank'
+    t.eitherBank = true
+    t.request = 'Jo has breakfast for the trail crew on North bank. Show her and June Box Canyon. Land in the big clearing there if June can take the basket across the bridge, or set them down on North bank. Same fare.'
+    t.arrival = 'Taking breakfast to the trail crew'
+  } else {
+    t.title = 'The long way up'
+    t.sights = ['North bank', 'Box Canyon']
+    t.request = 'Jo says she knows the way up now. Follow the river past the bridge, then give June a look at the south wall on the way to Granite crown.'
+    t.arrival = 'Checking the trail back to camp'
+  }
+}
+
+// These are summer-only variations. Keep authored levels and saved
+// itineraries intact. Apply route changes before quoting the fare.
+export function summerStory(s: Summer, date: number, id: string, t: Mission) {
+  const past = s.keepsakes
+  if (id === 'return' && past?.walkIn === date - 2) {
+    t.request = 'Doug bought a lighter rope for the walk in, then packed a second lunch. Pick him up beside the descent trail on Granite crown and take him to Canyon camp.'
+  }
+  if (date === 56 && id === 'last-step' && past?.walkIn === 52) {
+    t.request = 'Doug walked in, climbed the whole wall and turned his right ankle on the first step down. Land on the snow shelf. Look for his blue jacket east of the trail and fly him to Sal at Riverside.'
+  }
+  if (id === 'two-rolls') {
+    breakfast(t, past?.breakfasts ?? 0, date)
+    if (t.sights?.length === 2 && past?.breakfastBank)
+      t.request = (past.breakfastBank === 'south' ? 'June made it across the bridge with the basket. The butter didn’t. ' :
+        'Jo says the crew got their rolls hot when you landed on North bank. ') +
+        'Show them both sides of the river on the way up to Granite crown.'
+  }
+  if (date === 43 && id === 'wedding-boat' && past?.wedding) {
+    t.request = 'The buttonholes you brought made it through the night. Lena and Gus are wearing them to the reception. Fly them from Canyon camp over Lake shore, then down to South cove.'
+  }
+  if (date === 3 && id === 'tour') {
+    t.pass = 'birthday'
+    t.request = 'Sylvie’s dad helped build the dam. Fly her and Robin over the fire tower, then give Sylvie a view of the spillway through her side window. She’ll take the birthday photo.'
+    t.arrival = 'Showing Robin the birthday picture'
+  }
+  if (id === 'negatives') t.pass = 'ridge'
+  if (id === 'fern-book') {
+    t.request = 'Ines has never flown. She’s memorised the directions in her fern book. “Past the orange tents, up the first bend.” Give her an easy pass over Spruce hollow on the way to Fox ridge.'
+  }
+  if (id === 'plant-press' && past?.tents) {
+    t.request = 'Ines found the fern just where she saw the path from the air. She’s at the bottom of the switchbacks with her notebook. She’s asked for the window seat again.'
+    t.arrival = 'Drawing the valley from memory'
+  }
+  if (date === 18 && id === 'smoke-test') {
+    t.request = 'Pick up Fran at the lookout. She wants to show you the pale steam from the tall stack at Cole Timber. One slow pass over Mill yard, then home to Town green.'
+  }
+  if (date === 54 && id === 'smoke-test') {
+    t.pass = 'smoke'
+    t.title = 'The wrong smoke'
+    t.request = 'Fran knows the pale steam from the mill stack. There’s a second plume today. Take her over Mill yard, hover and mark where the darker smoke starts. Check the lookout on your way home.'
+  }
+  if (date === 24 && id === 'one-star') {
+    // He called from the north end of the bridge. The walk to the
+    // old pickup at Canyon camp took longer than the flight back.
+    t.from = 'North bank'
+    t.request = 'Doug’s still at the bridge. Martin marked that climb with one star. Doug’s circled it in red. Take him from North bank to Town green for a word with Martin.'
+  }
+  if (id === 'first-map') {
+    t.pass = 'channel'
+    t.request = (past?.mapCorrection ? 'Martin found a much older map looking up Doug’s correction. ' : 'Owen’s map predates the dam. ') +
+      'Follow the old river from the spillway. Hover at South cove and pick out the two stone piers of the old crossing. Fly over Lake shore on your way back to town.'
+  }
+  if (id === 'new-map') {
+    t.pass = 'crossing'
+    t.request = (past?.mapCorrection ? 'Owen has Doug’s red circle on one map and a whole extra bridge on the other. ' : 'Owen has two maps of the canyon. ') +
+      'Follow the river from Box Canyon. Hover at North bank and find the two stone piers of the old crossing. Check South muster on the way back to town.'
+  }
+  if (date === 24 && id === 'ledge' && past?.glasses) {
+    t.request = 'Nate picked out Robin through the binoculars you brought up. First ledge above the bridge, twisted ankle. Climb from North bank, rope down together and fly Robin to Riverside.'
+    t.clue = 'Nate · First ledge above the bridge'
+  }
+  if (date === 27 && id === 'field-glasses') {
+    t.title = 'A clearer view'
+    t.request = 'Nate’s binoculars came back from Pike Hardware with two new lenses. Take the yellow case to the foot of the lookout ladder.'
+  }
+  if ((date === 29 && id === 'generator') || id === 'return-motor') {
+    t.lift = 'return'
+    t.title = 'The empty hook'
+    t.from = 'Logging camp'
+    t.to = 'Mill yard'
+    t.request = (date === 29 && past?.power ? 'The spare you brought is humming along. ' : '') +
+      'Ray’s drained the old generator. Look for the red tag at the east edge of Logging camp. Sling it back to the marked circle at Mill yard.'
+  }
+  if (date === 34 && id === 'missing-marker' && past?.reported !== undefined) {
+    t.request = 'You found the gap on span ' + (1 + Math.floor(past.reported / 3)) +
+      '. Ken has the spare ready at Dam works. Collect him, line his platform up with the gap, then bring him home.'
+  }
+  if (date === 45 && id === 'long-lens') {
+    t.request = (past?.power ? 'Ray’s been cutting since you brought the spare. ' : '') +
+      'Tom’s following one batch of timber. Start at the lookout, then give him a slow pass over the blue-marked logs at camp and the matching stack at the mill.'
+  }
+  if (date === 46 && id === 'ledge') {
+    t.request = (past?.timber ? 'Tom went back for one last timber photo and slipped. ' : 'Tom slipped photographing the bridge. ') +
+      'Doug reports an ochre jacket on the first ledge. North bank is tight. Box Canyon has room but it’s a long walk over the bridge. Rope down with Tom and fly him to Riverside.'
+  }
+  if (date === 47 && id === 'boots') {
+    t.request = 'Pat’s gone the long way round since the bridge went out. One boot’s lost its sole. Pick him up below the switchbacks at Fox ridge and take him to Canyon camp.'
+  }
+  if (date === 52 && id === 'quiet-water' && past?.survey === 'crossing')
+    t.request = 'Zed has seen Owen’s pencil mark. Give him a look at the current near the old crossing on North bank before you drop him at camp.'
+  if (date === 52 && id === 'quiet-water' && past?.survey === 'channel') {
+    t.title = 'The drowned road'
+    t.sights = ['South cove']
+    t.to = 'Lake shore'
+    t.request = 'Zed wants to paddle the drowned road. Show him the piers you found with Owen at South cove, then drop him by the boats at Lake shore.'
+    t.arrival = 'Looking for the kayaks at the pier'
+  }
+  if (date === 53 && id === 'paddle-back' && past?.survey === 'channel') {
+    t.from = 'South cove'
+    t.request = 'Zed found both stone piers. He’s left the kayak by the cabin at South cove. Take him back to Town green to dry out.'
+  }
+  if (date === 53 && id === 'paddle-back' && past?.roadLift) {
+    t.request = past.survey === 'channel'
+      ? 'Zed caught a lift with the paddlers. He paddled right between the old piers. Pick him up by the cabin at South cove and take him back to Town green.'
+      : 'Zed rode in with the kayaks. He’s paddled all the way to Dam works. Look for wet footprints by the valve house. Take him back to Town green.'
+  }
+  if (date === 55 && id === 'hot-connection' && past?.marker) {
+    t.request = 'Ken checked your orange ball. Still there. The scan also showed a hot clamp. He’s isolated the circuit. Pick him up at Dam works. Hold his platform in the ring for six seconds, then fly him back.'
+  }
+  if (date === 57 && id === 'old-mill' && past?.motor) {
+    t.request = 'Vera used to sound the mill whistle at six. She got that old generator you slung back running again. Take her over Logging camp and follow the haul road down to the mill.'
+  }
+  if (date === 60 && id === 'last-watch' && past?.lookout) {
+    t.request = 'Nate has signed the last page and washed out both lunch tins. He even remembers which one is his. Bring him down to Fran on Town green.'
+  }
+}

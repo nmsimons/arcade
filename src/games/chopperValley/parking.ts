@@ -18,7 +18,7 @@ export function createParking(truck?: ReturnType<typeof import('./pickup.ts').pi
     pitchRate: 0,
     rollRate: 0,
   }))
-  return { cars, moved: [] as typeof cars, mask: 0, truck, training }
+  return { cars, moved: [] as typeof cars, mask: 0, truck, training, washedOut: false, campRows: 4 }
 }
 export type Parking = ReturnType<typeof createParking>
 export type Parked = Parking['cars'][number]

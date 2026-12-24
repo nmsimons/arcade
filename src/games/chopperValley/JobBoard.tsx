@@ -7,9 +7,9 @@ import {
 import { KeyboardDialog } from '../hardVacuum/KeyboardDialog'
 import { useControlHints } from '../hardVacuum/controlHints'
 import {
-  activeCall, boardJobs, bonus, fines, money, fuelBill, maintenance, pending, quote, repairCosts,
+  activeCall, boardJobs, bonus, declineCost, fines, money, fuelBill, maintenance, pending, quote, repairCosts,
   service, standbyMessage, takeHome, phaseOfDay, rent, food, litrePrice, serviceBase, servicePerMinute,
-  recoveryFee, type Booking, type Damage, type Day, type Violation,
+  checkFlight, earnedToday, recoveryFee, workPay, type Booking, type Damage, type Day, type Violation,
 } from './daybook'
 import { caller, passengerNames, introduction, jobHint, jobRoute, order } from './jobs'
 import { forecasts } from './story/schema'
@@ -27,6 +27,7 @@ import { canPractise, limited, onHold, orderBlock, type Order } from './extraWor
 import { DialogPad } from './DialogPad'
 import { cycleFocus, cycleTab, openPanel, type MenuBindings } from './menuNavigation'
 import { remainingJob, trackedJobs } from './trackedJobs'
+import { directionsFor } from './landmarks'
 import { Postcards } from './Postcards'
 import type { Exposure } from './aerial'
 import type { BoardAction } from './autosave'
@@ -147,7 +148,7 @@ function FlightLog({ flight }: { flight: WorkingFlight }) {
 }
 
 function DailyResult({ day, recover }: { day: Day; recover: boolean }) {
-  const income = day.earnings + bonus(day)
+  const income = earnedToday(day)
   const net = takeHome(day, recover) - day.morning.balance
   return (
     <div className="valley-outcome">
@@ -199,6 +200,8 @@ function Accounts({ flight, recover, offer, report }: { flight: WorkingFlight; r
         <dd>{money(day.morning.balance, true)}</dd>
         <dt>{day.shift ? 'Fares and orders' : 'Fares earned'}</dt>
         <dd data-credit={day.earnings > 0}>{day.earnings > 0 && '+'}{money(day.earnings, true)}</dd>
+        {checkFlight(day) > 0 && <><dt>Bo’s check flight</dt><dd data-credit>+{money(checkFlight(day), true)}</dd></>}
+        {workPay(day) > 0 && <><dt>Dispatch share in cash</dt><dd data-credit>+{money(workPay(day), true)}</dd></>}
         <dt>Fuel · {day.litres.toFixed(1)} L</dt>
         <dd>{money(-fuelBill(day), true)}</dd>
         {(Object.keys(fines) as Violation[]).map(kind => {
@@ -270,6 +273,7 @@ function FlyingRules() {
 
 export function JobBoard({
   flight,
+  rehearsal,
   desk,
   close,
   fromPause,
@@ -283,6 +287,7 @@ export function JobBoard({
 }: {
   flight: WorkingFlight
   desk: Desk
+  rehearsal?: boolean
   close: () => void
   fromPause: boolean
   track: (index: number) => void
@@ -338,12 +343,16 @@ export function JobBoard({
   if (decline) {
     const keepBooking = () => setDecline(undefined)
     const request = order(decline)
+    const cost = declineCost(day, decline)
+    const lost = [cost.share && 'today’s ' + money(cost.share) + ' share',
+      cost.bonus && 'the ' + money(cost.bonus) + ' clean day bonus'].filter(Boolean)
     return <KeyboardDialog className="menu-overlay valley-menu" globalMenu confirmation
       label="Decline trip?" focusKey="decline" onClose={keepBooking}>
       <section className="menu-surface">
         <div className="valley-menu-heading"><h2>Decline trip?</h2></div>
         <p>Give up “{request.title}” and its {money(quote(decline, request.fare))} fare?
-          You won’t be able to take this trip again today.</p>
+          {lost.length > 0 && <> You’ll also miss {lost.join(' and ')}.</>}
+          {' '}You won’t be able to take this trip again today.</p>
         <div className="valley-menu-list">
           <button data-slot="cancel" data-initial-focus onClick={keepBooking}><ChevronLeft /> Keep booking</button>
           <button data-slot="restart" onClick={() => {
@@ -441,6 +450,20 @@ export function JobBoard({
       <Orders flight={flight} jobs={jobs} track={track} />
       {day.shift && <Choices flight={flight} decline={setDecline} />}
       {day.shift && <OrderLog day={day} />}
+      {day.shift && (day.shift.landmarks || !!morning.season?.worked) && !call &&
+        <div className="summer-intro summer-navigation">
+          <Navigation size={20} />
+          <div>
+            <b>Kit’s directions</b>
+            <p>On routine flights with one job, follow landmarks between stops. The route returns on approach and on the chart.</p>
+            <div className="summer-presets">
+              <button data-slot="button" aria-pressed={!!day.shift.landmarks} onClick={() => send('landmarks', true)}>
+                {day.shift.landmarks ? 'Restore full route' : 'Fly by landmarks'}
+              </button>
+              {directionsFor(flight) && <button data-slot="button" onClick={() => send('directions')}>Say again, Kit</button>}
+            </div>
+          </div>
+        </div>}
       {recovery && <p>Arrange helicopter recovery at bedtime in your cabin.</p>}
     </div>
   )
@@ -472,7 +495,7 @@ export function JobBoard({
               <div key={focusKey} className="valley-book-scroll" role="region" aria-label={focusKey} data-controller-scroll>
                 {page === 'Extra work' ? <ExtraOrders flight={flight} send={send} showPrint={showPrint}
                   learning={learning} showPractice={showPractice} review={setReview} /> :
-                  page === 'Dispatch help' ? <DispatchHelp flight={flight} send={send} /> : listings}
+                  page === 'Dispatch help' ? <DispatchHelp flight={flight} send={send} rehearsal={rehearsal} /> : listings}
               </div>
             </div>
             <div className="valley-book-scroll" data-controller-scroll>{accounts}</div>

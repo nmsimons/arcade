@@ -6,6 +6,7 @@ import { jobRoute, jobSite, jobSites, order, rescueCrossing } from './jobs.ts'
 import type { Region, Site } from './region.ts'
 import { boundary, mapCenter, mapRadius } from './relief.ts'
 import { riversideChart } from './riversideChart.ts'
+import { pencilledRoute } from './oldCrossings.ts'
 import { collectionPoints, handoffs } from './story/schema.ts'
 import type { WorkingFlight } from './workingDay.ts'
 import { pinColors, trackedJobs, type Objectives } from './trackedJobs.ts'
@@ -20,9 +21,9 @@ const ink = '#0b1a19', cream = '#fff2ce', mint = '#83f3d2', gold = '#ffc256'
 const landmarks = ['Riverside', 'Town green', 'Dam works', 'Lake shore', 'Freight depot', 'Tunnel']
 const secondary = ['Fire lookout', 'Logging camp', 'Box Canyon']
 
-function detail(job: Booking, name: string, index: number) {
+function detail(job: Booking, name: string, index: number, current: boolean) {
   const task = order(job)
-  if (task.kind === 'sling') return index ? 'Release over the circle' : 'Hook the generator'
+  if (task.kind === 'sling') return index ? 'Release over the circle' : job.terms?.lift === 'deck' ? 'Hook the decking' : 'Hook the generator'
   if (task.kind === 'freight') {
     const addresses: Record<string, string> = index ? handoffs : collectionPoints
     return addresses[name]?.split(' · ')[1] ?? (index ? 'Deliver' : 'Collect')
@@ -32,6 +33,7 @@ function detail(job: Booking, name: string, index: number) {
     if (name === task.from) return index || job.aboard ? 'Return' : 'Pick up Ken'
     return searching(job) ? 'Check three positions' : job.terms.line === 'patrol' ? 'Inspect' : 'Hold position'
   }
+  if (index && task.eitherBank && job.visits) return current ? 'Drop off' : 'Other landing'
   if (index && index <= (task.sights?.length ?? 0)) return 'Slow pass'
   return index ? 'Drop off' : 'Pick up'
 }
@@ -51,8 +53,17 @@ export function chartRoute(f: Flight) {
   }
   const stops = jobRoute(job).map(name => sites.find(site => site.name === name)!)
   const next = sites[jobSite(f as WorkingFlight)]
+  // Show the wider landing before the pilot commits to a bank. The
+  // approach ring decides which bank leads the key, even after a reload.
+  if (job.rescue?.call === 'cliff' && job.rescue.stage === 'search' && !f.parking.washedOut &&
+      f.pilot.mode === 'seated' && (next?.name === 'North bank' || next?.name === 'Box Canyon')) {
+    const other = next.name === 'Box Canyon' ? 'North bank' : 'Box Canyon'
+    stops.splice(0, 1, next, sites.find(p => p.name === other)!)
+    return { stops, index: 0, job, alternate: 1 }
+  }
   const index = stops.indexOf(next, job.aboard ? 1 : 0)
-  return { stops, index, job, crossing: rescueCrossing(job) }
+  const alternate = job.terms?.eitherBank && job.visits && index > 0 ? (index === 1 ? 2 : 1) : undefined
+  return { stops, index, job, crossing: rescueCrossing(job), alternate }
 }
 
 // Start with room around the central cluster and the two sides of the
@@ -115,6 +126,8 @@ export function drawHeldChart(c: CanvasRenderingContext2D, f: Flight, chart: Cha
   const routes = chart.routes ?? (f.day && trackedJobs(f as WorkingFlight))
   const routeColor = f.day?.slot ? pinColors[f.day.slot] : mint
   const stops = route?.stops ?? []
+  const alternate = route?.alternate
+  const badgeFor = (i: number) => i === alternate ? 'or' : String(alternate !== undefined && i > alternate ? i : i + 1)
   const small = width < 340 || chart.h < 168
   const rows = (routes ?? stops).length * 23 + 14
   const showKey = (route || routes) && !small && chart.h >= width * .57 + rows
@@ -185,7 +198,7 @@ export function drawHeldChart(c: CanvasRenderingContext2D, f: Flight, chart: Cha
   c.translate(cx, cy)
   c.scale(zoom, zoom)
   if (region) region.chart(c, zoom)
-  else riversideChart(c, zoom)
+  else riversideChart(c, zoom, false, f.parking.washedOut)
   c.restore()
   const metres = zoom * 500 > width * .27 ? 100 : zoom * 500 < 28 ? 1000 : 500
   const scale = metres * zoom
@@ -211,8 +224,11 @@ export function drawHeldChart(c: CanvasRenderingContext2D, f: Flight, chart: Cha
     }
   }
   for (let i = 1; !routes && i < stops.length; i++) {
-    const a = point(stops[i - 1]), b = point(stops[i])
-    const color = i === Math.max(1, route!.index) ? routeColor : cream
+    // An optional landing isn't another leg to fly.
+    if (i === alternate) continue
+    const prev = i - 1 === alternate ? i - 2 : i - 1
+    const a = point(stops[prev]), b = point(stops[i])
+    const color = i === route!.index || (prev === 0 && route!.index === 0) ? routeColor : cream
     if (route?.crossing) {
       const turn = point(route.crossing)
       leg(a, turn, color); leg(turn, b, color); dot(turn, 3, color)
@@ -240,6 +256,23 @@ export function drawHeldChart(c: CanvasRenderingContext2D, f: Flight, chart: Cha
   // either symbol so a pilot arriving at Riverside can identify it.
   const taken = [...covered, { x: here.x - 10, y: here.y - 10, w: 20, h: 20 }]
   if (showHome) taken.push({ x: home.x - 8, y: home.y - 8, w: 16, h: 16 })
+  const routeMark = !region && pencilledRoute(f.day)
+  if (routeMark) {
+    const { x, y } = point({ x: routeMark.pierX, y: routeMark.pierY })
+    const mark = { x, y, name: 'Old road' }
+    for (const side of [-1, 1]) {
+      const a = { x: x - 5, y: y - side * 5 }, b = { x: x + 5, y: y + side * 5 }
+      line(a, b, ink, 4)
+      line(a, b, '#f7c689', 2)
+    }
+    taken.push({ x: x - 7, y: y - 7, w: 14, h: 14 })
+    const box = !small && labelBox(mark, 55, 15, width, height, taken, false)
+    if (box) {
+      font(11)
+      text('Old road', box.x + box.w / 2, box.y + box.h / 2, '#f7c689', true)
+      taken.push(box)
+    }
+  }
   const points = new Map<string, Place>()
   const landmarkPins: Box[] = []
   for (const site of [...highlights, ...places]) {
@@ -258,7 +291,7 @@ export function drawHeldChart(c: CanvasRenderingContext2D, f: Flight, chart: Cha
     if (!important.has(name) && isCovered(p)) continue
     const markers = routes?.filter(o => o.site.name === name)
     const marker = markers?.find(o => o.focused) ?? markers?.[0]
-    const visits = markers ? markers.map(o => o.slot) : stops.flatMap((stop, i) => stop.name === name ? [i + 1] : [])
+    const visits = markers ? markers.map(o => o.slot) : stops.flatMap((stop, i) => stop.name === name ? [badgeFor(i)] : [])
     const bearing = target?.name === name
     const number = bearing && gate ? String(gate) : visits.join('+')
     const active = !!visits.length || bearing
@@ -332,16 +365,22 @@ export function drawHeldChart(c: CanvasRenderingContext2D, f: Flight, chart: Cha
       c.textAlign = 'center'
     })
     else if (route) stops.forEach((site, i) => {
-      const y = height + 18 + 23 * i, current = i === route.index
+      const current = i === route.index
+      // If June chooses the far bank, keep “or” after the chosen stop.
+      const row = alternate !== undefined && alternate < route.index ?
+        (current ? alternate : i === alternate ? route.index : i) : i
+      const y = height + 18 + 23 * row
       const color = current ? routeColor : cream
       dot({ x: 20, y }, 10, color)
       font(12, 750)
-      text(String(i + 1), 20, y, ink)
+      text(badgeFor(i), 20, y, ink)
       c.textAlign = 'left'
       text(site.name, 36, y, color)
       c.textAlign = 'right'
       font(12)
-      text((current ? 'Next · ' : '') + detail(route.job, site.name, i), width - 12, y, '#b5cac1')
+      const label = alternate !== undefined && route.job.rescue && i < 2 ?
+        site.name === 'Box Canyon' ? 'Wide landing' : 'Short carry' : detail(route.job, site.name, i, current)
+      text((current ? 'Next · ' : '') + label, width - 12, y, '#b5cac1')
       c.textAlign = 'center'
     })
   }

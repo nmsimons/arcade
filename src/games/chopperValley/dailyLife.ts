@@ -2,12 +2,13 @@ import { commute, roundTurns, stationPoint } from './commute.ts'
 import { local } from './buildings/axes.ts'
 import { walkAt } from './buildings/walking.ts'
 import { chairFor, sittingTime, takeSeat } from './chairs.ts'
-import { begin, locate, journeyFloor, journeyTread, pause, type Journey, type Point } from './errands.ts'
+import { begin, locate, journeyFloor, journeyTread, pause, trail, type Journey, type Point } from './errands.ts'
+import { deck, footbridge } from './footbridge.ts'
 import type { Flight } from './flight.ts'
 import { stand } from './footwork.ts'
 import { story } from './story/book.ts'
 import { beforePickup, onWard } from './story/itinerary.ts'
-import { activitiesFor, beforeHandOff } from './summerLife.ts'
+import { activitiesFor, beforeHandOff, runningPace } from './summerLife.ts'
 import { draw } from './summerCalendar.ts'
 import type { Booking } from './daybook.ts'
 import { cabStops } from './serviceRoad.ts'
@@ -82,6 +83,9 @@ function walk(a: Person, part: PeriodOfWork, stops: Point[], spawn = false) {
     )
   }
   takeWalk(a, walkBetween(stops), part, spawn)
+  // After a declined pickup or a change of plans, today's walk starts
+  // where the person actually is. The wake-up itinerary can't recreate it.
+  if (!spawn && part === 'morning') a.trip!.rerouted = true
   if (!spawn && j.wait) a.trip!.elapsed = j.elapsed
 }
 
@@ -111,7 +115,16 @@ export function walkBetween(stops: Point[]) {
     path[i - 1] = { ...p, x: p.x - offset }
     path[i] = { ...q, x: q.x - offset }
   }
-  return roundTurns(path)
+  const route = roundTurns(path)
+  // Keep the pace on the saved destination. Reapply it to the curved
+  // outdoor route after loading, slowing down at kerbs and doorways.
+  const finish = route.at(-1)!
+  if (finish.pace) for (let i = 1; i < route.length - 1; i++) {
+    const p = route[i]
+    if (!p.lot && !p.crossing && !p.climb && Math.hypot(finish.x - p.x, finish.y - p.y) > 5)
+      route[i] = { ...p, pace: finish.pace }
+  }
+  return route
 }
 
 // A moved truck or blocked road can change the rest of an errand.
@@ -121,9 +134,6 @@ export function finishOnFoot(a: Person, j: Journey) {
   if (!stops.length) return
   stops[0] = { ...stops[0], via: undefined }
   walk(a, j.period!, stops)
-  // A new walk from a stopped vehicle cannot be recovered by replaying
-  // the original morning itinerary on load.
-  a.trip!.rerouted = true
   a.trip!.passing = j.passing
   a.trip!.wait = 0.6
   stand(a)
@@ -164,15 +174,42 @@ function stopsFor(steps: Activity[], start: Point, call?: string) {
   return steps.map((step) => (p = mark(p, step, call)))
 }
 
+// Nell fishes both banks. Pat walks the same stretch after the fishing
+// party leaves. Use a point per metre so the soles follow the sag even
+// on the way up, where a low starting height means under the boards.
+function riversideWalk(a: Person, day: Shift) {
+  const { number, season } = day.morning
+  const id = a.profile.id
+  if (!season?.keepsakes?.bridge || number < 53 || number > 60 || (id !== 'nell' && id !== 'pat') ||
+      day.jobs.some(j => j.terms?.client === id || j.terms?.companions?.includes(id))) return
+  const { x, y, half, h } = footbridge
+  const path: Point[] = []
+  const sign = number % 2 ? 1 : -1
+  for (const direction of [sign, -sign]) {
+    const bank = trail(x + .28, y - direction * (half + 3), h)
+    path.push(pause(bank, id === 'nell' ? 'Watching the trout rise' : 'Following the river trail',
+      direction === sign ? 12 : 33, direction * .92, 'look'))
+    for (let n = -half; n <= half; n++) {
+      const b = y + n * direction
+      path.push(trail(x + .28, b, deck(b)))
+    }
+  }
+  path.push(path[0])
+  takeWalk(a, path, 'morning', true)
+  a.trip!.circuit = true
+  return true
+}
+
 // Rehearsals can open at a later period. Placement at a mark is
 // reserved for staging, just as it is at wake-up in a normal game.
 export function stageWork(f: Flight & { day: Shift }, a: Person, part: Period) {
+  if (part === 'morning' && riversideWalk(a, f.day)) return
   const j = a.trip!
   const steps = activitiesFor(f.day, a.profile.id, part)
   if (steps) {
     const stops = stopsFor(steps, j.path[j.next - 1])
     const load = f.stagedCargo ?? f.cargo
-    if (load && part === 'morning')
+    if (load && load.lift !== 'return' && part === 'morning')
       for (const [i, step] of steps.entries()) {
         if (step.at === 'generator') Object.assign(stops[i], { x: load.x - 1.8, y: load.y, z: load.z })
       }
@@ -390,7 +427,7 @@ export function heading(j: Journey) {
   }
   for (let i = j.next; i < j.path.length; i++) {
     const destination = j.path[i].destination
-    if (destination) return 'Walking to ' + destination.split(' · ')[0]
+    if (destination) return (j.path[i].pace ? 'Running to ' : 'Walking to ') + destination.split(' · ')[0]
   }
 }
 
@@ -435,7 +472,7 @@ export function bedsideActivity(f: Flight, a: Person, part: Period) {
 export function continueDay(f: Flight, a: Person, part: Period) {
   const j = a.trip!,
     day = f.day!
-  if (j.fuel && j.next < j.path.length) return
+  if (j.circuit || (j.fuel && j.next < j.path.length)) return
   if (j.motion === 'cot') {
     if (part !== 'evening' || j.elapsed < 28 || j.recovery?.when === part) return
     const doctor = f.staff.find((b) => b.profile.id === 'sal')?.trip
@@ -460,7 +497,9 @@ export function continueDay(f: Flight, a: Person, part: Period) {
     // even when two payments arrive within seconds of one another.
     if (current.meet && j.company === 'waiting' && !coming(f, a, j, current.meet)) {
       j.company = 'left'
-      j.wait = Math.min(j.wait, current.chair ? sittingTime : 0.67)
+      // A final appointment has no next stride. Keep its unbounded
+      // wait until the next period actually supplies a destination.
+      if (j.next < j.path.length) j.wait = Math.min(j.wait, current.chair ? sittingTime : 0.67)
     }
     if (j.company === 'waiting' || j.deferred) return
     if (activitiesFor(day, id, j.period, true) && (j.next < j.path.length || j.elapsed < 8)) return
@@ -475,12 +514,33 @@ export function continueDay(f: Flight, a: Person, part: Period) {
       if (r.stage !== 'treated' || patient?.motion !== 'cot' || patient.elapsed < 26) return
     }
   }
-  if (j.period === 'arrival' && j.elapsed < 7) return
+  if (j.period === 'arrival') {
+    if (j.elapsed < 7) return
+    if (id === 'jo' || id === 'june') {
+      const bank = day.jobs.find(job => job.paid && job.breakfastBank)?.breakfastBank
+      if (bank) {
+        // Take the same trail a pilot can walk. June crosses from Box
+        // Canyon with the basket. Jo waits where the path meets the bridge.
+        const head = stationPoint('bridgeHead')
+        const start = id === 'jo' && bank === 'south' ? stationPoint('bivouac') :
+          trail(head.x + (id === 'june' ? 1.52 : 3.3), head.y, head.z)
+        const stop = id === 'june' ? pause(start, 'Handing out warm rolls', Infinity, Math.PI, 'talk') :
+          pause(start, 'Watching the river from the trail', Infinity, bank === 'south' ? -2.1 : 1.8, 'look')
+        if (id === 'june') stop.basket = true
+        walk(a, 'afternoon', [stop])
+        return
+      }
+    }
+  }
   // A passenger delivered to base can land at the very instant dusk
   // starts. Let them finish their errand before heading home.
   if (part === 'evening' && j.period !== 'afternoon' && activitiesFor(day, id, 'afternoon', true))
     part = 'afternoon'
   const steps = activitiesFor(day, id, part)
-  if (steps) walk(a, part, stopsFor(steps, j.path[j.next - 1]))
+  if (steps) {
+    const stops = stopsFor(steps, j.path[j.next - 1])
+    if (j.period === 'arrival') stops.at(-1)!.pace = runningPace(day, id)
+    walk(a, part, stops)
+  }
   else j.period = part
 }

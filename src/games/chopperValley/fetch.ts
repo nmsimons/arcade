@@ -7,6 +7,7 @@ import { pierAt, skiff, streamBed, underBridge, walkingHeight } from './valley.t
 import { moorings, waterLevel } from './lake.ts'
 import { bridge } from './roadSurvey.ts'
 import { ease } from './gait.ts'
+import { activeCall } from './daybook.ts'
 
 const boats = [skiff, ...moorings]
 
@@ -130,7 +131,7 @@ export function passesPilot(f: Flight, d: Track, q: Track) {
 }
 // Replan to the original aim. The last step may be a landing with
 // a jump attached to it, which only belongs to the previous route.
-function roundPilot(f: Flight, d: Pepper, target: Track, route: Track[]) {
+function roundPilot(f: Flight, d: Pepper, target: Track, route: Track[]): Track[] {
   const p = f.pilot
   const gap = distance(d, p),
     len = distance(d, target)
@@ -150,6 +151,46 @@ function roundPilot(f: Flight, d: Pepper, target: Track, route: Track[]) {
       if (path && !passesPilot(f, turn, path[0])) return [turn, ...path]
     }
   return route
+}
+
+// The familiar place is where she actually came out of the water. A
+// missed throw, the boarding toss and a swim without the ball don't count.
+function rememberShore(f: Flight, { x, y, z }: Track) {
+  const day = f.day
+  if (!day?.shift) return
+  const last = day.shift.beach ?? day.morning.season?.keepsakes?.beach
+  const fetches = last && distance(last, { x, y, z }) < 16 ? Math.min(3, last.fetches + 1) : 1
+  day.shift.beach = { x, y, z, fetches }
+}
+
+// Once on a later visit, run ahead with the ball and wait for a throw.
+// Use the ordinary fetch path and give up the instant the pilot needs
+// her back. No detour to the water on a rescue or an empty-handed walk.
+export function visitShore(f: Flight, d: Pepper) {
+  const day = f.day, p = f.pilot
+  const bank = day?.morning.season?.keepsakes?.beach
+  if (!day || bank?.fetches !== 3 || d.visitUntil === 0) return false
+  const range = distance(p, bank)
+  const available = f.ball?.place === 'mouth' && !f.ball.play && !f.ball.chase &&
+    !f.carry && !d.ride && !d.pet && !p.rappel && p.mode === 'walking' && p.travel.mode === 'ground' &&
+    !f.rooms?.cut && range < 14 && !activeCall(day)
+  if (d.visitUntil !== undefined) {
+    if (available && f.time < d.visitUntil && range > 1.1) return true
+    d.visitUntil = 0
+    d.trail.length = 0
+    return false
+  }
+  if (!available || f.time < (d.tryShore ?? 0) || range < 3 || range > 10 || distance(d, p) > 3 ||
+      (bank.x - p.x)*Math.cos(p.yaw) + (bank.y - p.y)*Math.sin(p.yaw) < range * .55) return false
+  d.tryShore = f.time + .75
+  const path = fetchPath(f, d, bank)
+  if (!path?.length || path.some(mark => mark.arc)) return false
+  const clear = roundPilot(f, d, bank, path)
+  if (clear.some(mark => mark.arc) || passesPilot(f, d, clear[0])) return false
+  d.visitUntil = f.time + 6
+  d.lost = false
+  d.trail.splice(0, d.trail.length, ...clear)
+  return true
 }
 
 // A low porch or a bend round a building can hide the return path
@@ -219,6 +260,7 @@ export function chaseBall(f: Flight, d: Pepper, dt: number) {
       attention(d, dt, 0, 1, 0.62)
       return true
     }
+    if (b.place === 'mouth' && !chase.boarding) rememberShore(f, chase.shore)
     b.chase = undefined
     bringBack(f, d, chase)
     if (d.soaked && !d.ride) {

@@ -14,7 +14,7 @@ On a phone or tablet, press a key or controller button to unlock play. The first
 
 Hold **C** to see the valley with north at the top. On a controller, hold **LB / L1** on foot or **X / □** in a vehicle. The yellow arrow shows your heading. Follow the numbered stops in order. Mint marks the next stop. A badge like **1+4** means you’ll return to the same spot. Press **M** or tap **Y / △** with the chart open to point at another landing site while keeping your route.
 
-Watch for **power lines**. The orange line with square marks on the chart follows the steel towers from the turbine hall to Blackwood Tunnel. Orange balls mark the top wire between towers and at the road crossings near Riverside. The smaller wooden poles follow the road into town. Climb before turning out of East field. Even clipping a wire with the tail rotor will bring the helicopter down.
+Watch for **power lines**. On the chart, follow the orange line with square marks south from the turbine hall. The steel towers skirt the west side of the hills, then turn east along the valley floor to Blackwood Tunnel. Orange balls mark the top wire between towers and at the road crossings near Riverside. The smaller wooden poles follow the road into town. Climb before turning out of East field. Even clipping a wire with the tail rotor will bring the helicopter down.
 
 In free flight, open **Pause** and choose **Reset to** followed by your starting site to start over. You can also press **R** after a crash.
 

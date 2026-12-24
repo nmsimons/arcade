@@ -147,7 +147,7 @@ export function riversideChart(c: CanvasRenderingContext2D, zoom: number, daylig
   c.strokeStyle = daylight ? '#ffe099' : '#b09976'
   c.lineWidth = Math.max(2, 0.88 / zoom)
   c.stroke(chart.shores)
-  // Mark the ridge crossing at every scale. Only ink the feeder when
+  // Mark the transmission line at every scale. Only ink the feeder when
   // the chart can separate its pole line from the edge of the road.
   c.strokeStyle = c.fillStyle = daylight ? '#903f23' : '#ed8d59'
   c.lineWidth = 1.25 / zoom

@@ -955,7 +955,7 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
     activity(m, f, wind, v)
     if (v) {
       movement(m, f, v, fleetMeshes(), night)
-      drawWires(m, v)
+      drawWires(m, v, night)
     }
   } else if (f.training) {
     activity(m, f, wind, v)

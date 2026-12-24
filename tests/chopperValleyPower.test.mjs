@@ -29,7 +29,7 @@ test('Blackwood has two connected three-phase circuits, with no overhead run acr
   assert.ok(main.some(s => s.start.kind === 'tower'))
   assert.ok(feeder.at(-1).end.x > 400)
   assert.ok(Math.hypot(feeder[0].start.x - switchyards[1].x, feeder[0].start.y - switchyards[1].y) <= 12)
-  for (const circuit of [main, feeder]) for (const [i, { start, end, wires, balls }] of circuit.entries()) {
+  for (const circuit of [main, feeder]) for (const [i, { start, end, wires, balls, high }] of circuit.entries()) {
     if (i) assert.equal(start, circuit[i - 1].end)
     assert.equal(wires.length, 3)
     for (const p of balls) assert.ok(wires[1].includes(p))
@@ -42,13 +42,20 @@ test('Blackwood has two connected three-phase circuits, with no overhead run acr
         const q = wire[k + 1] ?? p
         for (let t = 0; t < 1; t += .125) {
           const [u, v, h] = p.map((n, axis) => n + (q[axis] - n) * t)
-          assert.ok(u > dam.x + 75 && h - ground(u, v) > 8)
+          const elevation = ground(u, v)
+          assert.ok(u > dam.x + 75 && h - elevation > 8)
+          if (high) {
+            assert.ok(elevation < 6, 'the transmission line stays on the valley floor')
+            assert.ok(u < -530 || v > 450, 'west of the first spur')
+            assert.ok(u < -340 || v > 580, 'around the south foot of the second spur')
+          }
           for (const pad of pads) assert.ok(Math.hypot(pad.x - u, pad.y - v) > 12, pad.name)
         }
       }
     }
   }
   for (const p of supports) {
+    if (p.kind === 'tower') assert.ok(p.z < 1, 'no summit foundations')
     assert.ok(!alongPath(p.x, p.y))
     assert.ok(!trees.some(t => Math.hypot(t.x - p.x, t.y - p.y) < 1.5))
     if (p.kind === 'pole') {
@@ -128,7 +135,7 @@ test('rotor plane, cabin, skids, boom and tail rotor all catch a wire at the vis
   assert.equal(f.stopped, 'Power line strike')
 })
 
-test('the interior of a rotor disc catches a narrow pole and the angled crossarms of a ridge tower', () => {
+test('the interior of a rotor disc catches a narrow pole and the angled crossarms of a transmission tower', () => {
   const p = freight.start
   const f = fly(p.x - 4.7, 2, { y: p.y + .63, vx: 14 })
   assert.equal(hit(f)?.part, 'Rotor strike')

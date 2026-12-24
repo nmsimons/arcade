@@ -58,9 +58,11 @@ powerFootings.push(...fences)
 
 type Station = [x: number, y: number, fittings?: { transformer?: boolean; crossing?: boolean }]
 const [hydro, pass] = switchyards
+// Take the level ground west of both spurs. Turn southeast across the
+// flats, then run along the south foot of the hills to the tunnel.
 const exportRoute: Station[] = [
-  [hydro.x + 4, hydro.y], [-560, 138], [-472, 211], [-386, 282], [-303, 352],
-  [-225, 414], [-151, 483], [-69, 555], [pass.x - 4, pass.y],
+  [hydro.x + 4, hydro.y], [-590, 148], [-590, 280], [-590, 412],
+  [-505, 540], [-372, 617], [-265, 615], [-140, 613], [pass.x - 4, pass.y],
 ]
 // Serve the farm from the east verge, then dogleg past the grain silo.
 // Take the outside of the East field bend to keep the approach open.
@@ -201,14 +203,14 @@ function support(route: Station[], i: number, high: boolean): Support {
 }
 
 function circuit(route: Station[], high: boolean) {
-  const wireRadius = high ? .058 : .04, ballRadius = high ? .52 : .39
+  const wireRadius = high ? .026 : .016, ballRadius = high ? .52 : .39
   let start: Support | undefined
   for (let i = 0; i < route.length; i++) {
     const end = support(route, i, high)
     supports.push(end)
     if (start) {
       const distance = Math.hypot(end.x - start.x, end.y - start.y)
-      const sag = distance * (high ? .041 : .031), n = high ? 16 : 8
+      const sag = distance * .031, n = high ? 16 : 8
       const wires = start.taps.map((a, j) => {
         const b = end.taps[j]
         const points = Array.from({ length: n + 1 }, (_, k): Point => {

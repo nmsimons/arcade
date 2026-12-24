@@ -181,11 +181,11 @@ export function gridModels(cell: Cell) {
   for (const site of standby) generator(cell(site.x, site.y), site)
 }
 
-// A depth-tested ribbon with a dark core and a thin silver edge. Size
-// the two edges at each vertex in art pixels, so even the far side of a
-// crossing reads against trees. Both passes use the surveyed centreline.
-function cable(m: LiveMesh, v: View, points: Point[], radius: number) {
-  let lastA: Point | undefined, lastB: Point | undefined, lastC: Point | undefined
+// Keep the conductor to one art pixel in flight. A separate highlight
+// would break into a dotted line at this scale. Use the same surveyed
+// centreline for the near and far ends and let depth hide it behind trees.
+function cable(m: LiveMesh, v: View, points: Point[], radius: number, color: number) {
+  let lastA: Point | undefined, lastB: Point | undefined
   for (let i = 0; i < points.length; i++) {
     const [x, y, z] = points[i]
     const a = v.project(...points[Math.max(0, i - 1)])
@@ -193,31 +193,26 @@ function cable(m: LiveMesh, v: View, points: Point[], radius: number) {
     const dx = b.x - a.x, dy = b.y - a.y
     const k = 1 / (Math.hypot(dx, dy) || 1)
     const pixel = 1 / (m.pixelsPerMetre * localScale(v, x, y, z))
-    const width = Math.max(radius, Math.min(.42, pixel * .88))
+    const width = Math.max(radius, Math.min(.2, pixel * .45))
     const edge = (u: number): Point => [
       x + (dy * v.c - dx * v.sin * v.s) * k * u,
       y - (dy * v.s + dx * v.sin * v.c) * k * u,
       z + dx * v.cos * k * u,
     ]
-    const dark = edge(-width), seam = edge(width * .35), shine = edge(width)
-    if (lastA && lastB && lastC) {
-      m.material = 8
-      m.quad(lastA, dark, seam, lastB, 0x152128)
-      m.material = 28
-      m.quad(lastB, seam, shine, lastC, 0xb1c0b7)
-    }
-    lastA = dark
-    lastB = seam
-    lastC = shine
+    const left = edge(-width), right = edge(width)
+    if (lastA && lastB) m.quad(lastA, left, right, lastB, color)
+    lastA = left
+    lastB = right
   }
 }
 
-export function drawWires(m: LiveMesh, v: View) {
+export function drawWires(m: LiveMesh, v: View, night: boolean) {
   m.transform = p => p
   for (const { start, end, wires, balls, high, ballRadius, wireRadius } of spans) {
     const reach = Math.hypot(end.x - start.x, end.y - start.y, end.z - start.z) / 2
     if (!inFrame(v, (start.x + end.x) / 2, (start.y + end.y) / 2, (start.z + end.z) / 2 + (high ? 19 : 11), reach + 12)) continue
-    for (const w of wires) cable(m, v, w, wireRadius)
+    m.material = 28
+    for (const w of wires) cable(m, v, w, wireRadius, night ? 0x687e8c : 0x0e171c)
     for (const [x, y, z] of balls) {
       const r = Math.max(ballRadius, Math.min(.92, 2.5 / (m.pixelsPerMetre * localScale(v, x, y, z))))
       m.material = 8

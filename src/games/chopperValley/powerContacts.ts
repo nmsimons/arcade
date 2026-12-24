@@ -7,6 +7,9 @@ const delta = (a: Point, b: Point): Point => [a[0] - b[0], a[1] - b[1], a[2] - b
 const dot = (a: Point, b: Point) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 const lerp = (a: Point, b: Point, t: number): Point => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)]
+// Keep each sample closer than the combined thickness of the thinnest
+// town wire and either a blade or the sling, even on a fast crossing.
+const sweepStep = .075
 
 // Clip the member, not just its endpoints. All intervals are fractions
 // along the same world segment, even after changing to the aircraft frame.
@@ -70,7 +73,7 @@ export function aircraftContact(f: Flight, from: NonNullable<ReturnType<typeof b
   const turn = Math.abs(f.yaw - from.yaw) + Math.abs(f.pitch - from.pitch) + Math.abs(f.roll - from.roll) +
     Math.abs(f.discPitch - from.discPitch) + Math.abs(f.discRoll - from.discRoll)
   const travel = Math.hypot(f.x - from.x, f.y - from.y, f.z - from.z) + 8 * turn
-  const steps = Math.max(1, Math.ceil(travel / .1))
+  const steps = Math.max(1, Math.ceil(travel / sweepStep))
   for (let i = 0; i <= steps; i++) {
     const t = i / steps
     const origin: Point = [mix(from.x, f.x, t), mix(from.y, f.y, t), mix(from.z, f.z, t) + 1.45]
@@ -167,7 +170,7 @@ export function slingContact(q: Cargo, from: NonNullable<ReturnType<typeof befor
   }
   const members = from.members.filter(m => box(m.a, m.b, m.radius + .04, lo, hi) !== undefined)
   if (!members.length) return
-  const steps = Math.max(1, Math.ceil(travel / .1))
+  const steps = Math.max(1, Math.ceil(travel / sweepStep))
   for (let i = 0; i <= steps; i++) {
     const t = i / steps, p = lerp(from.origin, end, t)
     const eye: Point = [p[0], p[1], p[2] + eyeHeight]

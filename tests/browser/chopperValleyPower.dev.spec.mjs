@@ -17,7 +17,7 @@ test('the three wires stay visible against the forest and town in daylight and m
     for (const night of [false, true]) {
       const renderer = createRenderer(gl, undefined, night)
       for (const [site, x, y, z, yaw, follow, zoom, start] of [
-        ['Ridge', -259, 345, 86, 2.75, 2.23, .98, -303],
+        ['Western flats', -420, 530, 86, 2.75, 2.57, .98, -505],
         ['Main Street', 318, 130, 13, -Math.PI / 2, 0, 0, 306],
       ]) {
         const index = spans.findIndex(s => s.start.x === start)

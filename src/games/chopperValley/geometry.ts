@@ -959,7 +959,7 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
     activity(m, f, wind, v)
     if (v) {
       movement(m, f, v, fleetMeshes(), night)
-      drawWireMarkers(m, v, marker ??= wireMarker(new Mesh()))
+      drawWireMarkers(m, v, marker ??= wireMarker(new Mesh()), f.day)
     }
   } else if (f.training) {
     activity(m, f, wind, v)
@@ -1000,7 +1000,7 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
   m.material = 5
   // A landed helicopter can be kilometres behind a walker or driver.
   // Allow for the whole rotor disc, tail and their long evening shadows.
-  const offscreen = v && f.grounded && !f.crash && (f.pilot.mode === 'walking' || f.pilot.mode === 'driving') &&
+  const offscreen = v?.survey || v && f.grounded && !f.crash && (f.pilot.mode === 'walking' || f.pilot.mode === 'driving') &&
     !inFrame(v, f.x, f.y, f.z + 1.45, 18) && f.riders.every(r => r.truck || r.mode === 'riding')
   drawCabin(m, airframe(f), f, v?.zoom ?? Infinity, offscreen ? 'offscreen' : 'full')
   if (offscreen) {

@@ -20,6 +20,24 @@ const daysOff = [
   ['A last lazy morning', 'The last break of the summer. One more game of fetch before the crews pack up.'],
 ]
 const parts = ['starter relay', 'fuel filter', 'drive belt', 'landing light']
+const hydro = {
+  type: 'ride', client: 'ken', from: 'Dam works', to: 'Dam works', helicopter: true, side: 1,
+  waitingPose: 'watch', arrivalPose: 'read',
+} as const
+const lineDuties: Record<string, Mission> = {
+  'line-patrol': {
+    ...hydro, line: 'patrol', title: 'Line Patrol', plan: 'Checking the tower register', arrival: 'Filing the patrol sheet',
+    request: 'Take Ken from Dam works along the high line toward the tunnel. Hold alongside each of the seven pylons while he inspects the fittings. Look for three orange balls on each span. Bring him back to the works.',
+  },
+  'missing-marker': {
+    ...hydro, line: 'marker', title: 'Missing Marker', plan: 'Packing a spare marker ball', arrival: 'Logging the new marker',
+    request: 'One orange ball came down in the storm. Fly solo and count three per span. Use auto-hover above the wires to inspect and report the gap. Pick up Ken at Dam works. Hold steady for four seconds while he fits the spare, then bring him home.',
+  },
+  'hot-connection': {
+    ...hydro, line: 'connection', title: 'Hot Connection', plan: 'Checking the platform harness', arrival: 'Signing off the new clamp',
+    request: 'A thermal scan found a hot clamp. Ken has the circuit isolated. Collect him at Dam works. Centre Ken’s platform in the ring beside the pylon and hold steady for six seconds while he changes the clamp. Fly him back to the works.',
+  },
+}
 const views = [
   ['Fire lookout', 'Dam works'], ['Box Canyon', 'North bank'], ['Lake shore', 'South cove'],
   ['Logging camp', 'Fox ridge'], ['Canyon camp', 'Fire lookout'], ['Spruce hollow', 'Lake shore'],
@@ -157,9 +175,12 @@ export function summerPlan(s: Summer, date: number): Plan {
     slot === 'pier-night' ? [date === 42 ? 'flowers' : 'bolts', 'pier'] :
     slot === 'cove-night' ? ['smoke-test', 'cove'] : rounds[slot as Round]
   const alternatives = variations(s, date)
+  // Winds from other routes overlap the high line. Schedule platform
+  // work on still days so even a neighbouring fare leaves the air calm.
+  const calmDay = ids.some(id => id === 'missing-marker' || id === 'hot-connection')
   const part = slot === 'parts' ? parts[date > seasonLength ? draw(s.seed, date, 96, parts.length) : [14, 35, 48].indexOf(date)] : undefined
   const jobs = ids.map((id, i) => {
-    const original = change?.[id] ?? excursions[id] ?? transfers[id] ?? alternatives[id] ?? story.missions[id]
+    const original = change?.[id] ?? lineDuties[id] ?? excursions[id] ?? transfers[id] ?? alternatives[id] ?? story.missions[id]
     const rescue = isRescue(original.type)
     const overnight = rescue && night
     const old: Call | undefined = date === 56 && id === 'last-step'
@@ -168,7 +189,7 @@ export function summerPlan(s: Summer, date: number): Plan {
     const terms = { ...original }
     if (date > 10 && !rescue) {
       const wind = draw(s.seed, date, 40 + i, 10)
-      terms.weather = wind < 5 ? 'calm' : wind < 9 ? 'breeze' : 'windy'
+      terms.weather = calmDay || terms.line === 'patrol' || wind < 5 ? 'calm' : wind < 9 ? 'breeze' : 'windy'
       if (id === 'tour') {
         terms.sights = views[draw(s.seed, date, 11, views.length)]
         terms.title = date > 40 && date <= seasonLength ? 'One last look' : 'From the air'
@@ -204,12 +225,16 @@ export function summerPlan(s: Summer, date: number): Plan {
       ...(overnight && { overnight }), offer: call || overnight ? 'standby' as const : 'board' as const,
     }
   })
-  const title = part ? 'A morning with Bo' : date === seasonLength ? 'The last watch' :
-    change && !night ? Object.values(change)[0].title : source?.title ?? jobs[0].terms.title
+  const duty = jobs.find(j => j.terms.line)?.terms
+  const title = duty?.title ?? (part ? 'A morning with Bo' : date === seasonLength ? 'The last watch' :
+    change && !night ? Object.values(change)[0].title : source?.title ?? jobs[0].terms.title)
   const note = part ? `I’ll need that ${part} before you can fly. Take the SUV down to the depot. Pick up the yellow case at Receiving.` :
     date === seasonLength ? 'Bring Nate down from the lookout, then head home. I’ll have the books ready.' :
     date === 1 ? 'The valley has one helicopter. Work the summer and it can be yours.' :
     date === 12 ? 'The Holts have taken the two rooms upstairs at the Switchback. Cal’s already asked about the fishing.' :
+    duty?.line === 'patrol' ? 'Ken has line duty today. You can pick him up where you drop Miho off.' :
+    duty?.line === 'marker' ? 'Ken found an orange shell on the riverbank. Check the high line between the works and the tunnel.' :
+    duty?.line === 'connection' ? 'Hydro needs a steady hand on the high line. Ken has the work platform ready.' :
     date === 21 ? 'Robin’s back at the Switchback. Val’s kept room 12 free.' :
     date === 31 ? 'Sylvie’s back for a few nights. She and Val have plans to go down to the cove.' :
     date === 41 ? 'There’s a wedding at Canyon camp. Val’s run out of chairs.' :

@@ -80,6 +80,9 @@ export function Controls({
         ['Release tether', 'Q', jump],
         ['Open or stow aerial camera', 'Space', jump],
         ['Aim lens in auto-hover', 'Arrow keys', 'Left stick'],
+        ['Inspect span / report gap', 'Space', jump],
+        ['Choose marker position', '← / →', 'Left stick ↔'],
+        ['Close span view', 'B', 'D-pad ←'],
       )
       tip = 'The white tick marks hover power. Level off before engaging auto-hover. Holding the engine button for two seconds in flight cuts fuel.'
       if (working) tip += ' For photo orders, hold a steady frame until the shutter clicks.'

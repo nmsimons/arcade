@@ -96,12 +96,14 @@ function verticalInstrument(
   color: string,
   rotorRadius: number,
   onApproach: boolean,
+  left: boolean,
 ) {
   const { w, h, zoom } = v
   const size = clamp(Math.min(w / 430, h / 400), 0.88, 1)
   const width = 94 * size
   const half = 32 * size
-  const x = Math.round(clamp(centre.x + Math.max(50, zoom * rotorRadius + 16), 8, w - width - 9))
+  const gap = Math.max(50, zoom * rotorRadius + 16)
+  const x = Math.round(clamp(centre.x + (left ? -gap - width : gap), 8, w - width - 9))
   const y = Math.round(clamp(centre.y, top + half, h - 100 - half))
   c.save()
   c.translate(x, y)
@@ -622,7 +624,7 @@ export function instruments(
     let top = portrait ? 92 : h < 530 ? 52 : 64
     if (overview && portrait && !below) top = Math.max(top, mapBottom + 8)
     else if (overview && compact && !below) top = h < 520 ? 101 : 138
-    verticalInstrument(c, v, centre, top, climb, rate, rateColor, f.aircraft.rotor, onApproach)
+    verticalInstrument(c, v, centre, top, climb, rate, rateColor, f.aircraft.rotor, onApproach, !!f.linePlatform)
   }
   if ((!routes || !follow) && (!lesson || overview) && target && !notice && !f.stopped && (!landed || overview || !compact)) {
     const dx = target.x - observer.x,

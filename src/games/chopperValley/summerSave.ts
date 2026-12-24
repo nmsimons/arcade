@@ -6,6 +6,7 @@ import { consignments, kinds, places } from './story/schema.ts'
 import { directory } from './residents.ts'
 import { seasonLength, tabLimit, validSeason, type Summer } from './season.ts'
 import type { Day } from './daybook.ts'
+import { inspections } from './lineSurvey.ts'
 import { rackX, rackY, sling, support, type Mill } from './lumber.ts'
 
 const count = (n: number, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(n) && n >= 0 && n <= max
@@ -30,6 +31,8 @@ export function validSummerPlan(s: Summer) {
     const t = j.terms
     const call = j.call
     return Object.hasOwn(kinds, t.type) && places.includes(t.from) && places.includes(t.to) &&
+      (!t.line || (['patrol', 'marker', 'connection'].includes(t.line) && t.type === 'ride' && t.helicopter &&
+        t.from === 'Dam works' && t.to === t.from && t.client === 'ken')) &&
       (!t.sights || t.sights.every(name => places.includes(name))) &&
       [t.client, ...t.companions ?? []].every(id => directory.some(p => p.id === id)) &&
       (t.type !== 'freight' || (!!t.parcel && Object.hasOwn(consignments, t.parcel))) &&
@@ -82,6 +85,9 @@ export function validShift(day: Day) {
   if (plan && (plan.page !== shift.page || plan.jobs.length !== day.jobs.length || !!plan.part !== !!service ||
       plan.jobs.some((row, i) => {
         const j = day.jobs[i]
+        const line = j.terms?.line
+        if (line && (!count(j.visits, line === 'patrol' ? inspections.length : line === 'marker' ? 2 : 1) ||
+            !Number.isFinite(j.dwell) || j.dwell < 0 || j.dwell > 6)) return true
         return typeof row === 'string' || row.id !== j.id || row.agreed !== j.agreed || row.priority !== j.priority ||
           JSON.stringify(row.terms) !== JSON.stringify(j.terms)
       }))) return false

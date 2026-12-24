@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { Booking } from './daybook'
-import { jobRoute, jobSites } from './jobs'
+import { routeSites } from './jobs'
 import { observeChart } from './routeChart'
 import { routeMetres } from './story/rates'
 
@@ -10,7 +10,7 @@ export function JobChart({ job }: { job: Booking }) {
   const ref = useRef<HTMLCanvasElement>(null)
   useLayoutEffect(() => {
     const canvas = ref.current!
-    const sites = jobRoute(job).map(name => jobSites().find(site => site.name === name)!)
+    const sites = routeSites(job)
     const length = routeMetres(sites)
     return observeChart(canvas,sites,'board',(c,{x,y,w,h,zoom})=>{
       c.fillStyle = '#ffffed25'

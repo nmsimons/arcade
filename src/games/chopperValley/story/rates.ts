@@ -42,7 +42,12 @@ export function price(m: Mission, sites: Stop[], radio = false) {
   if (extraSeats) add('Extra passenger' + (extraSeats > 1 ? 's' : '') + ' × ' + extraSeats, extraSeats * (road ? 7 : 29))
   if (m.parcel) add(consignments[m.parcel][2], (road ? roadHandling : handling)[m.parcel])
   if (m.sights) add('Slow passes × ' + m.sights.length, m.sights.length * 10)
-  const leisure = !road && (m.type === 'ride' || m.type === 'tour')
+  // A fixed circuit fee covers time on station. The missing marker's
+  // location must never be inferable from the price or a distance quote.
+  if (m.line === 'patrol') add('Pylon inspections', 175)
+  if (m.line === 'marker') add('Search and replacement', 335)
+  if (m.line === 'connection') add('Platform work', 275)
+  const leisure = !road && !m.line && (m.type === 'ride' || m.type === 'tour')
     ? Math.round(lines.reduce((sum, line) => sum + line.cents, 0) / 200) * 100 : 0
   if (m.injury) add('Assistance · ' + m.injury.kind + ' injury', assistance[m.injury.kind])
   // A return to the same clearing earns one landing premium. A view

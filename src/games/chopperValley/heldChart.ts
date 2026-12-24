@@ -9,6 +9,7 @@ import { riversideChart } from './riversideChart.ts'
 import { collectionPoints, handoffs } from './story/schema.ts'
 import type { WorkingFlight } from './workingDay.ts'
 import { pinColors, trackedJobs, type Objectives } from './trackedJobs.ts'
+import { highLine, lineBend, lineSite, searching } from './lineSurvey.ts'
 
 type Point = { x: number; y: number }
 type Place = Point & { name: string }
@@ -27,6 +28,10 @@ function detail(job: Booking, name: string, index: number) {
     return addresses[name]?.split(' · ')[1] ?? (index ? 'Deliver' : 'Collect')
   }
   if (task.call) return index ? 'Medical centre' : 'Search area'
+  if (job.terms?.line) {
+    if (name === task.from) return index || job.aboard ? 'Return' : 'Pick up Ken'
+    return searching(job) ? 'Check three positions' : job.terms.line === 'patrol' ? 'Inspect' : 'Hold position'
+  }
   if (index && index <= (task.sights?.length ?? 0)) return 'Slow pass'
   return index ? 'Drop off' : 'Pick up'
 }
@@ -38,6 +43,12 @@ export function chartRoute(f: Flight) {
   const job = day?.jobs[day.selected]
   if (!day || (day.dusk !== null && !day.shift) || day.finished != null || !job || job.offer || job.paid) return
   const sites = jobSites()
+  if (job.terms?.line) {
+    const base = sites.find(s => s.name === job.terms!.from)!
+    const work = lineSite(f, job)
+    const stops = work ? [work, base] : [base]
+    return { stops, index: 0, job, crossing: work && !searching(job) ? lineBend(work, base) : undefined }
+  }
   const stops = jobRoute(job).map(name => sites.find(site => site.name === name)!)
   const next = sites[jobSite(f as WorkingFlight)]
   const index = stops.indexOf(next, job.aboard ? 1 : 0)
@@ -192,6 +203,13 @@ export function drawHeldChart(c: CanvasRenderingContext2D, f: Flight, chart: Cha
     for (const x of [11, 11 + scale / 2, 11 + scale]) line({ x, y: height - 11 }, { x, y: height - 15 }, cream)
   }
 
+  if (route?.job.terms?.line || routes?.some(r => r.job?.terms?.line)) {
+    for (const { start, end } of highLine) {
+      line(point(start), point(end), ink, 4)
+      line(point(start), point(end), '#ffc47a', 2)
+      dot(point(end), 2.6, '#ffc47a')
+    }
+  }
   for (let i = 1; !routes && i < stops.length; i++) {
     const a = point(stops[i - 1]), b = point(stops[i])
     const color = i === Math.max(1, route!.index) ? routeColor : cream

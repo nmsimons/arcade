@@ -1,5 +1,6 @@
 import { greetPose } from './greeting.ts'
 import { drawParachute } from './parachute.ts'
+import { platform } from './linePlatform.ts'
 import { drawHose } from './hoseModel.ts'
 import { aircraftFittings } from './aircraftFittings.ts'
 import { flightSeat, utilityShip } from './aircraft.ts'
@@ -806,7 +807,7 @@ export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number, sc
   // The pilot, a carried patient, the hose and the bag all have their
   // own positions. Only the parked airframe and its seats can be skipped.
   if (scene === 'offscreen') return
-  if (inside && zoom < 19 && f.riders.every(r => r.truck || (r.mode === 'riding' && !r.slide)) && (!dog || dog.stage==='riding')) {
+  if (inside && !f.linePlatform && zoom < 19 && f.riders.every(r => r.truck || (r.mode === 'riding' && !r.slide)) && (!dog || dog.stage==='riding')) {
     // At flight scale keep seat backs or jacket silhouettes behind
     // the real glazing. The pilot stays on the same side through the handoff.
     m.stamp(cabin.distant)
@@ -836,7 +837,8 @@ export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number, sc
   if (dog?.stage === 'riding') dogOnSeat(m, f, dog)
   for (const r of f.riders) {
     if (r.truck || r.mode !== 'riding') continue
-    if (r.slide) {
+    if (f.linePlatform && r.person.profile.id === 'ken') platform(m, f, r)
+    else if (r.slide) {
       const { x, y, yaw, pose } = shufflePose(r)
       traveller(m, f, place([x, y, -1.45]), f.yaw + yaw, 0, pose, r.person)
     } else seated(m, cabin, r.seat ?? r.side, true, 0, r.person)
@@ -873,7 +875,7 @@ export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number, sc
     m.pilotEnd = m.length
   }
   m.aircraftShell = m.length
-  const right = Math.max(rearOpening(f, 1), f.kit.transfer?.side === 1 ? cargo : 0)
+  const right = Math.max(rearOpening(f, 1), f.kit.transfer?.side === 1 ? cargo : 0, ease(f.linePlatform * 4))
   const left = Math.max(rearOpening(f, -1), f.kit.transfer?.side === -1 ? cargo : 0)
   const dogDoor=f.pepper?.ride?.kind==='aircraft'?f.pepper.ride:undefined
   const front = (side: number) => Math.max(side === p.side ? open : 0, dogDoor?.side === side ? dogDoor.door : 0)

@@ -4,6 +4,7 @@ import { crossLake, destination, jobHint, jobSites, jobVia, order, waypoint } fr
 import type { Site } from './region.ts'
 import { shiftHint, shiftMark } from './shiftGuide.ts'
 import type { WorkingFlight } from './workingDay.ts'
+import { lineSite } from './lineSurvey.ts'
 
 export type Objective = {
   slot: 'A' | 'B'
@@ -106,7 +107,7 @@ function objective(f: WorkingFlight, index: number, slot: Objective['slot'], pad
       shiftHint(f, pad, true) || mark.label
     return { slot, color, index, focused, held, title, site, via, point: via ?? site, hint }
   }
-  const site = jobSites().find(p => p.name === destination(f, job))!
+  const site = lineSite(f, job) ?? jobSites().find(p => p.name === destination(f, job))!
   const via = jobVia(f, job)
   const mark = f.pilot.mode !== 'seated' && waypoint(f, job)
   // Use the actual door, passenger or parcel when close. On a remote
@@ -115,6 +116,6 @@ function objective(f: WorkingFlight, index: number, slot: Objective['slot'], pad
     Math.hypot(f.pilot.x - site.x, f.pilot.y - site.y) < 45)
   const point = mark && precise ? { ...mark, name: mark.label } : via ?? site
   const held = onHold(f, job)
-  const hint = held ? 'Held for rescue · ' + site.name : jobHint(f, job)
+  const hint = held ? 'Held for rescue · ' + site.name : jobHint(f, job, pad)
   return { slot, color, index, focused, held, title: order(job).title, job, hint, site, via, point, directionOnly: !!mark && mark.bearing }
 }

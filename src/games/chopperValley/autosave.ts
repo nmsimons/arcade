@@ -1,5 +1,5 @@
 import { saveKey, validMorning, type SavedGame } from './savedDay.ts'
-import type { Controls, Flight } from './flight.ts'
+import { hoverLever, type Controls, type Flight } from './flight.ts'
 import { cottageRooms, lots } from './lakeBuildings.ts'
 import { locate, type Journey, type Point } from './errands.ts'
 import { takeWalk, walkBetween } from './dailyLife.ts'
@@ -16,6 +16,7 @@ import { walkAt } from './buildings/walking.ts'
 import { apronX, sawStop } from './lumber.ts'
 import { atControls } from './millStation.ts'
 import { stand } from './footwork.ts'
+import { leaveErrand } from './passenger.ts'
 import { order, selectJob, waitHere, firstBooking, jobSites, jobs } from './jobs.ts'
 import { preview, story } from './story/book.ts'
 import { restoreMemories } from './story/runtime.ts'
@@ -29,6 +30,7 @@ import { closeBooking, followExtra, inCharge, limited, onHold, practise, retireO
 import { seasonLength, settleSummer, type Settlement } from './season.ts'
 import { summerPlan } from './summerSchedule.ts'
 import { validShift, validSummerPlan } from './summerSave.ts'
+import { highLine, searching, sections, station } from './lineSurvey.ts'
 import { helpAction, type HelpAction } from './dispatchHelp.ts'
 
 export { saveKey }
@@ -306,7 +308,7 @@ function rejoin(a: Person, j: Journey) {
 }
 
 function setupOf(m: Mission) {
-  return JSON.stringify([m.type, m.client, m.companions, m.helicopter, m.from, m.to, m.side, m.sights, m.parcel, m.injury, m.weather])
+  return JSON.stringify([m.type, m.client, m.companions, m.helicopter, m.from, m.to, m.side, m.sights, m.parcel, m.injury, m.weather, m.line])
 }
 
 // Summer saves contain both the morning offers and the active bookings.
@@ -383,6 +385,10 @@ function restore(state: ReturnType<typeof snapshot> & { daisy?: Flight['pepper']
   )
     throw Error('Invalid shift')
   restoreFlightRecord(body.day)
+  const lens = body.lineLens
+  if (lens && (!searching(body.day.jobs[body.day.selected]) || !body.autoHover ||
+      !Number.isInteger(lens.span) || !highLine[lens.span] || !Number.isInteger(lens.slot) ||
+      !highLine[lens.span].balls[lens.slot] || !Number.isFinite(lens.repeat))) body.lineLens = undefined
   body.day = { ...body.day, jobs: body.day.jobs.map(resumeBooking) }
   // A damaged, short-lived receipt should never cost a pilot the shift.
   const { slot, updates } = body.day
@@ -644,6 +650,42 @@ export function practiceSession(name: string | null) {
       if(rehearseVisit(isolated.flight,preview.resident.id,preview.resident.part))return isolated
     }
     return rehearsal(JSON.stringify({ morning }))
+  }
+  const lineDate = name === 'line-patrol' ? 13 : name === 'missing-marker' ? 34 : name === 'hot-connection' ? 55 : 0
+  if (lineDate) {
+    const morning = summerMorning()
+    morning.number = lineDate
+    morning.season!.plan = summerPlan(morning.season!, lineDate)
+    const f = startDay(morning)
+    f.time = 3
+    checkBoard(f.day, f.time)
+    selectJob(f, f.day.jobs.findIndex(j => j.id === name))
+    const job = f.day.jobs[f.day.selected]
+    // Practise the flying part immediately. On the search Ken stays at
+    // the works, exactly as he does on the ordinary summer booking.
+    const site = station(f.day, job) ?? sections[0]
+    if (!searching(job)) {
+      const [person] = f.staff.splice(f.staff.findIndex(p => p.profile.id === job.terms!.client), 1)
+      // Skip the walk to the helicopter but retire the pickup routine
+      // just as an ordinary invitation does before it hands over the guest.
+      leaveErrand(f, person)
+      f.riders.push({ person, mode: 'riding', side: 1, path: [], clock: 0, wait: 0, ground: 0 })
+      job.aboard = true
+      job.transport = 'helicopter'
+    }
+    const yaw = site.yaw
+    const offset = searching(job) ? 19 : 8
+    const approach = name === 'line-patrol' ? 18 : 0
+    const x = site.x + offset * Math.sin(yaw) - approach * Math.cos(yaw)
+    const y = site.y - offset * Math.cos(yaw) - approach * Math.sin(yaw)
+    const z = searching(job) ? 43 : name === 'hot-connection' ? site.z + 12 : 34
+    Object.assign(f, { x, y, z, yaw, grounded: false, rpm: 1, lever: hoverLever(f.riders.length), cushion: 0, steadyTime: 1,
+      autoHover: searching(job), hoverAnchor: searching(job) ? { x, y } : null })
+    f.engine = { ...engine(false), fuel: morning.aircraft.fuel }
+    Object.assign(f.pilot, { mode: 'seated', x, y, z, yaw, focus: 0 })
+    stand(f.pilot)
+    f.rooms = cottageRooms()
+    return rehearsal(JSON.stringify({ morning, state: snapshot(f) }))
   }
   const practice = {
     tether: 'generator', canyon: 'bolts', pickup: 'crag', breakfast: 'two-rolls',
@@ -921,6 +963,8 @@ export function workingSession(store?: Store, opening = firstMorning) {
       const resting = f.day.shift?.orders.mill?.rest
       const operating = f.day.shift?.orders.mill?.operating
       const exposures = f.day.shift?.orders.prints.length
+      const assignment = f.day.jobs[f.day.selected]
+      const visits = assignment?.visits
       stepDay(f, input, wind)
       if (f.crash) {
         if (!crash) save()
@@ -930,6 +974,7 @@ export function workingSession(store?: Store, opening = firstMorning) {
       if (
         input.toggleLight ||
         input.releaseCargo ||
+        (assignment?.terms?.line && assignment.visits !== visits) ||
         part !== f.day.shift?.service?.stage ||
         stack !== f.day.shift?.orders.mill?.placed ||
         resting !== f.day.shift?.orders.mill?.rest ||

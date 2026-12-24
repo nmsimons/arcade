@@ -9,6 +9,7 @@ import { atSlider, atStep, cross, passengerCapacity, rearPosition as position, h
 import { bagAction } from './supplies.ts'
 import { pepperOffering } from './ball.ts'
 import { booked, atPassengerStop, order } from './jobs.ts'
+import { searching } from './lineSurvey.ts'
 import { balance, stand, stepToMark, stride, steer } from './footwork.ts'
 import { paceLimit } from './injury.ts'
 import { canExit, insideTruck, truckStep } from './pickup.ts'
@@ -54,7 +55,7 @@ function rideOffer(f: Flight) {
 }
 
 function invitation(f: Flight, job?: Booking) {
-  if (!job || job.offer || job.rescue || job.paid || onHold(f, job)) return
+  if (!job || job.offer || job.rescue || job.paid || searching(job) || onHold(f, job)) return
   const task = order(job)
   if (task.kind !== 'passenger') return
   const waiting = task.party.filter(id => !riderFor(f, id))
@@ -296,7 +297,7 @@ function say(f: Flight, message: string) {
   f.pilot.messageUntil = f.time + 1.45
 }
 
-function leaveErrand(f: Flight, a: Person) {
+export function leaveErrand(f: Flight, a: Person) {
   a.trip = undefined
   a.tread = undefined
   a.crossing = false

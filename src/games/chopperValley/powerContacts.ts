@@ -1,6 +1,7 @@
 import { basis, utilitySkids, type Point } from './aircraft.ts'
 import type { Flight } from './flight.ts'
 import { nearGrid, type Member } from './powerGrid.ts'
+import { deckEdge, missingBall, workerSide, workerX } from './lineSurvey.ts'
 import type { Cargo } from './tether.ts'
 
 const delta = (a: Point, b: Point): Point => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
@@ -58,7 +59,8 @@ function nearby({ a, b, radius }: Member, x: number, y: number, z: number, w: nu
 export function beforeGridMove(f: Flight) {
   const local = !f.region && nearGrid(f.x, f.y)
   if (!local) return
-  const members = local.filter(m => nearby(m, f.x, f.y, f.z, 9, 5, 9))
+  const gap = missingBall(f.day)
+  const members = local.filter(m => !(m.a === m.b && m.a === gap) && nearby(m, f.x, f.y, f.z, 9, 5, 9))
   if (!members.length) return
   const { x, y, z, yaw, pitch, roll, discPitch, discRoll } = f
   return { members, x, y, z, yaw, pitch, roll, discPitch, discRoll }
@@ -91,6 +93,12 @@ export function aircraftContact(f: Flight, from: NonNullable<ReturnType<typeof b
       const blade = disc(delta(u, mast), delta(v, mast), normal, rotor, r)
       if (blade !== undefined) return { point: lerp(a, b, blade), part: 'Rotor strike', live, overhead }
       const p = local(u), q = local(v)
+      if (f.linePlatform) {
+        const edge = deckEdge(f.linePlatform), side = workerSide(f.linePlatform), x = workerX(f.linePlatform)
+        const platform = box(p, q, r, [-1.34, .98, -1.43], [-.05, edge, -1.25]) ??
+          box(p, q, r, [x - .36, side - .2, -1.25], [x + .35, side + .33, .65])
+        if (platform !== undefined) return { point: lerp(a, b, platform), part: 'Obstacle strike', live, overhead }
+      }
       if (Math.min(p[1], q[1]) > 1.2 + r || Math.max(p[1], q[1]) < -1.2 - r ||
         Math.min(p[2], q[2]) > 2.2 + r || Math.max(p[2], q[2]) < -1.45 - r) continue
       const hub: Point = [tail, .24, .62]
@@ -127,10 +135,11 @@ function snag(m: Member, a: Point, b: Point, radius: number) {
   if (dot(gap, gap) <= (m.radius + radius) ** 2) return t
 }
 
-export function beforeSlingMove(q: Cargo) {
+export function beforeSlingMove(q: Cargo, day?: Flight['day']) {
   const local = nearGrid(q.x, q.y)
   if (!local) return
-  const members = local.filter(m => nearby(m, q.x, q.y, q.z, 12, 10, 14))
+  const gap = missingBall(day)
+  const members = local.filter(m => !(m.a === m.b && m.a === gap) && nearby(m, q.x, q.y, q.z, 12, 10, 14))
   if (!members.length) return
   const origin: Point = [q.x, q.y, q.z]
   // feed() and integrate() overwrite both the live and Verlet histories.

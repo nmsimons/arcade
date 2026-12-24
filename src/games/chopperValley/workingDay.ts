@@ -18,7 +18,7 @@ import { activeCall, dayClear, focusJob, isNight, offDuty, openDay, pending, pin
 import { eveningBreak, minimumDay, newSummer, settleSummer, summerDusk, type Settlement } from './season.ts'
 import { summerPlan } from './summerSchedule.ts'
 import { roster } from './summerCalendar.ts'
-import { inCharge, onHold, orderBook, serviceDue, stepOrder } from './extraWork.ts'
+import { inCharge, onHold, orderBook, pauseOrder, serviceDue, stepOrder } from './extraWork.ts'
 import { atControls } from './millStation.ts'
 import { handToBo, stageParts, stepService } from './maintenance.ts'
 import { reconcileFuel, stepManifest } from './dispatchHelp.ts'
@@ -26,6 +26,7 @@ import { checkFlying } from './flyingRules.ts'
 import { checkRide } from './sentiment.ts'
 import { overnight } from './story/runtime.ts'
 import { offers, setUpJobs, checkJobs, routeWind } from './jobs.ts'
+import { stepPlatform, surveyControls } from './lineWork.ts'
 
 export type WorkingFlight = Flight & { day: Day }
 
@@ -226,6 +227,8 @@ export function stepDay(f: WorkingFlight, input: Controls, ambient: number) {
     (book?.active === 'rack' && !activeCall(day) && !inCharge(f) && (input.action || input.interact) && atControls(f))
   if (f.time < wakeTime || night || handoff || operating) step(f, { lever: 0, forward: 0, right: 0, pedal: 0 }, wind)
   else {
+    if (f.lineLens || input.camera) input = surveyControls(f, input)
+    if (f.lineLens && book?.camera.open) pauseOrder(book)
     if (input.releaseCargo) releaseTether(f)
     const { pilot: p } = f
     const { x, y } = p
@@ -251,6 +254,7 @@ export function stepDay(f: WorkingFlight, input: Controls, ambient: number) {
   if (!day.shift && day.dusk !== null) return
   updateRadio(day, f.time)
   if (day.finished == null) checkJobs(f)
+  if (f.linePlatform || f.riders.length) stepPlatform(f, dt)
   if (day.shift) {
     const selected = day.jobs[day.selected]
     if (selected && onHold(f, selected)) {

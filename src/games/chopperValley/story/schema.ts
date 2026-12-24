@@ -38,6 +38,8 @@ export type Mission = {
   companions?: string[]
   // A client can book a flight even when both landings have road access.
   helicopter?: true
+  // Seasonal utility charters share the normal invitation and return flight.
+  line?: 'patrol' | 'marker' | 'connection'
   from: string
   to: string
   weather?: keyof typeof winds

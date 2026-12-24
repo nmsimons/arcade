@@ -13,6 +13,7 @@ import { valleyName as blackwood } from './chopperValley/placeNames'
 import { pads as originalSites } from './chopperValley/valley'
 import {
   aerialView,
+  spanView,
   millView,
   flightCamera,
   flightLook,
@@ -33,6 +34,8 @@ import { FLIGHT_PIXEL_SIZES, flightCanvasSizer, storedPixelSize, storePixelSize 
 import { AdaptiveLighting } from './jumping/adaptiveLighting'
 import { firstStepHint, instruments, instrumentScale, type HudMessage } from './chopperValley/hud'
 import { printPhoto, viewfinder } from './chopperValley/viewfinder'
+import { lineGauge, spanScope } from './chopperValley/lineInstruments'
+import { lineSite, searching } from './chopperValley/lineSurvey'
 import { readPostcard } from './chopperValley/hotelPrint'
 import { latestPrint, millDesk } from './chopperValley/extraWork'
 import { inMill, millFor } from './chopperValley/millStation'
@@ -603,9 +606,18 @@ export default function ChopperValleyGame({
         padHints = false
         switchJob()
       }
-      if (e.code === 'Space' && f.pilot.mode === 'seated' && f.day?.shift?.orders.active) {
+      if (e.code === 'Space' && f.pilot.mode === 'seated' && f.day &&
+          (f.day.shift?.orders.active || searching(f.day.jobs[f.day.selected]))) {
         e.preventDefault()
         keys.add('cameraPress')
+      }
+      if (e.code === 'KeyB' && f.lineLens) keys.add('closeLens')
+      if (f.lineLens && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) {
+        // A single tap moves the finder, even if released between ticks.
+        // Keep it out of the smoothed cyclic when the lens closes.
+        e.preventDefault()
+        keys.add(e.code === 'ArrowLeft' ? 'pickLeft' : 'pickRight')
+        return
       }
       if (e.code === 'KeyO') toggleOverhead()
       if (e.code === 'KeyB' && f.pilot.mode === 'walking') keys.add(e.code)
@@ -694,6 +706,7 @@ export default function ChopperValleyGame({
       if (armed && light && !lightHeld) switchLamp()
       lightHeld = light
       const left = !!pad.buttons[14]?.pressed
+      if (armed && left && !leftHeld && f.lineLens) keys.add('closeLens')
       if (armed && left && !leftHeld && session && f.pilot.mode === 'walking') keys.add('dogPress')
       leftHeld = left
       const right = !!pad.buttons[15]?.pressed
@@ -729,7 +742,8 @@ export default function ChopperValleyGame({
       if (!jump || f.pilot.mode !== 'walking') faceJump = false
       if (armed && jump && !jumpHeld) {
         if (f.pilot.mode === 'seated' && f.cargo?.line) keys.add('releaseCargo')
-        else if (f.pilot.mode === 'seated' && f.day?.shift?.orders.active) keys.add('cameraPress')
+        else if (f.pilot.mode === 'seated' && f.day &&
+          (f.day.shift?.orders.active || searching(f.day.jobs[f.day.selected]))) keys.add('cameraPress')
         if (f.pilot.mode === 'walking') {
           faceJump = true
           keys.add('jumpPress')
@@ -855,7 +869,12 @@ export default function ChopperValleyGame({
             keys.delete('Space')
           }
           const holding = !readingChart && !inspecting && (keys.has('KeyX') || (milling && keys.has('KeyE')) || !!(pad && armed && actionHeld))
-          const controls = { ...input, camera: keys.delete('cameraPress'), chart: chartHeld(pad), releaseCargo: keys.delete('releaseCargo'), walk, interact, action, actionHeld: holding, callPepper, carry, whistle, vehicle, toggleHover, toggleLight: keys.delete('lightPress'), inspecting, power }
+          const pick = Number(keys.delete('pickRight')) - Number(keys.delete('pickLeft'))
+          if (pick && f.lineLens) input.right = pick
+          const controls = { ...input, camera: keys.delete('cameraPress'), closeLens: keys.delete('closeLens'),
+            chart: chartHeld(pad), releaseCargo: keys.delete('releaseCargo'),
+            walk, interact, action, actionHeld: holding, callPepper, carry, whistle, vehicle, toggleHover,
+            toggleLight: keys.delete('lightPress'), inspecting, power }
           if (session) {
             if ((interact || action) && !milling && millDesk(f) === 'orders') {
               openBook('Job board', true)
@@ -946,9 +965,10 @@ export default function ChopperValleyGame({
       const orders = f.day?.shift?.orders
       const chart = mode === 'Flying' && chartHeld(pad)
       const camera = orders?.camera.open && !chart && !f.crash && f.pilot.mode === 'seated' ? orders : undefined
+      const lens = !chart && !f.crash && f.autoHover && f.lineLens
       const crane = millFor(f)
       const mill = crane?.operating && !chart ? crane : undefined
-      const normal = camera ? aerialView(f, w, h, camera.camera) : framing(
+      const normal = lens ? spanView(w, h, lens.span) : camera ? aerialView(f, w, h, camera.camera) : framing(
         f,
         speedZoom,
         w,
@@ -977,6 +997,8 @@ export default function ChopperValleyGame({
       if (waking && (!atHome(f) || desk === 'board')) waking = false
       const deskHint = desk && !(desk === 'bed' && waking) ?
         (active ? actionButton.label : 'E') + (desk === 'bed' ? '  Turn in' : '  Job board') : ''
+      const duty = f.day?.jobs[f.day.selected]
+      const lineHover = duty?.terms?.line && !duty.offer && !duty.paid && !duty.closed
       const hint =
         mode !== 'Flying'
           ? ''
@@ -985,8 +1007,8 @@ export default function ChopperValleyGame({
             : active && !armed
               ? 'Release controls to fly'
               : engineHint || (f.autoHover && f.pilot.mode === 'seated' && !refuel && !f.cargo?.line
-                ? !f.hoverAnchor
-                  ? 'Auto-hover · Settling'
+                ? !f.hoverAnchor ? 'Auto-hover · Settling'
+                  : lineHover ? (padHints ? 'LB / L1' : 'H') + '  Release auto-hover'
                   : (active ? 'Y / △' : 'E') + '  Rappel · 25 m line'
                 : waiting)
       const pickup = !f.autoHover && waiting && pad ? collectivePosition(pad.buttons[7]?.value ?? 0) : undefined
@@ -1000,9 +1022,10 @@ export default function ChopperValleyGame({
       const mark = !refuel && target < 0 ? lesson : undefined
       const via = session && followJob && !refuel ? jobVia(session.flight) : undefined
       const bearing = session && followJob && !refuel && orders?.active ? shiftMark(session.flight) : undefined
-      const routes = session && !f.crash && !mill && !camera && f.time >= wakeTime ? trackedJobs(session.flight, padHints) : undefined
+      const line = session && followJob && !refuel && f.day ? lineSite(f, f.day.jobs[f.day.selected]) : undefined
+      const routes = session && !f.crash && !mill && !camera && !lens && f.time >= wakeTime ? trackedJobs(session.flight, padHints) : undefined
       const focused = routes?.find(r => r.focused)
-      const goal: Goal | undefined = chart || mill || view.firstPerson || refuel || f.conversation || f.crash || f.stopped || focused?.held ? undefined :
+      const goal: Goal | undefined = chart || lens || mill || view.firstPerson || refuel || f.conversation || f.crash || f.stopped || focused?.held ? undefined :
         session && followJob ? boardGoal(session.flight) ?? jobGoal(session.flight, landingSites[target], via) :
         mark?.onFoot || f.pilot.mode === 'seated' ? mark : freeFlightGuest(f)
       if (goal && session && followJob) goal.slot = focused?.slot ?? session.flight.day.slot
@@ -1013,6 +1036,8 @@ export default function ChopperValleyGame({
       if (mill) {
         if (craneBlend === 1) millInstruments(c, view, f, mill, padHints)
         else c.clearRect(0, 0, w, h)
+      } else if (lens) {
+        spanScope(c, view, f, lens, padHints)
       } else if (camera) {
         const latest = latestPrint(camera)
         if (!flightRendering?.paused && camera.camera.shutter !== undefined && latest && !latest.image) {
@@ -1027,7 +1052,8 @@ export default function ChopperValleyGame({
       } else prompt = instruments(c, f, view, passengers, hint, target, chart, pickup, view.binoculars ? !keys.has('KeyB') : !!active, region, !!pixelTimer, mark, via,
         chart || routes ? { top: header.current!.getBoundingClientRect().bottom,
           tip: tip.current?.getBoundingClientRect(), panel: missionPanel.current?.getBoundingClientRect() } : undefined,
-        bearing ? { ...bearing, name: bearing.label } : undefined, routes, followJob && !refuel)
+        bearing ? { ...bearing, name: bearing.label } : line, routes, followJob && !refuel)
+      if (line && !chart && !lens && !camera && !mill) lineGauge(c, view, f, padHints)
       if (!chart && !view.firstPerson && !mill && !f.crash && !f.stopped && session) readPostcard(c, f, view)
       if (school) {
         const guide = chart ? undefined : school.guidance(!!active)
@@ -1065,7 +1091,7 @@ export default function ChopperValleyGame({
         const { day } = session.flight
         hud.dataset.carry = f.carry?.move?.kind ?? (f.carry ? 'carrying' : 'none')
         const phase = phaseOfDay(day, f.time)
-        const showJobs = !f.crash && !mill && !camera && f.time >= wakeTime
+        const showJobs = !f.crash && !mill && !camera && !lens && f.time >= wakeTime
         const rows = showJobs ? missionRows(session.flight, routes, padHints) : []
         const updates = showJobs && day.updates ? day.updates.filter(n => n.until > f.time) : []
         const notice = currentNotice(day, f.time)
@@ -1077,7 +1103,7 @@ export default function ChopperValleyGame({
           + (wind >= 0.5 ? ' · W ' + Math.round(wind) + ' m/s' : '')
         const task = (f.time < 7 && !session.problem && session.warning) || (visiting && !f.crash && visitCaption(session.flight,visiting.id)) || (f.crash ? '' :
           day.dream && f.time < 5 ? 'Just a bad dream. It’s morning again.' :
-          camera || orders?.mill?.operating ? '' :
+          camera || lens || orders?.mill?.operating ? '' :
           notice ? notice :
           day.record.advisory ? day.record.advisory :
           f.time < wakeTime || (atHome(f) && offDuty(day)) ? '' :
@@ -1088,7 +1114,7 @@ export default function ChopperValleyGame({
           day.finished != null ? 'Last job done · Head home to Riverside' :
           day.selected < 0 ? call ? '' : day.checkedIn !== undefined && day.jobs.every(j => j.paid || j.offer === 'standby')
             ? standbyMessage : 'Check the job board · ' + (padHints ? 'D-pad ↑' : 'J') :
-          jobHint(session.flight, day.jobs[day.selected])))
+          jobHint(session.flight, day.jobs[day.selected], padHints)))
         const lesson = mode === 'Flying' && !practice && !chart && !mill && !view.firstPerson && !session.problem &&
           !incoming && !notice && !day.record.advisory && !next?.tone && !pixelTimer
           ? firstStepHint(session.flight, padHints) : undefined
@@ -1106,7 +1132,7 @@ export default function ChopperValleyGame({
           hud.dataset.summer = day.shift.off ? 'off' : day.shift.service?.stage ?? 'work'
           hud.dataset.order = day.shift.orders.active ?? ''
           hud.dataset.prints = String(day.shift.orders.prints.length)
-          hud.dataset.lens = camera ? 'open' : ''
+          hud.dataset.lens = lens ? 'span' : camera ? 'open' : ''
           hud.dataset.racks = String(day.shift.orders.racks)
         }
       }
@@ -1165,7 +1191,7 @@ export default function ChopperValleyGame({
       hud.dataset.flight = f.stopped ? 'stopped' : f.crash ? 'crashing' : f.grounded ? 'landed' : 'flying'
       const chartMode = chart ? 'valley' : 'local'
       if (hud.dataset.chart !== chartMode) hud.dataset.chart = chartMode
-      hud.dataset.pad = mark?.site.name ?? landingSites[target]?.name ?? ''
+      hud.dataset.pad = mark?.site.name ?? line?.name ?? landingSites[target]?.name ?? ''
       hud.dataset.clearance = view.clearance.toFixed(2)
       hud.dataset.collective = String(f.lever.toFixed(3))
       hud.dataset.heading = String(f.yaw.toFixed(3))

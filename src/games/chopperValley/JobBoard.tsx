@@ -35,6 +35,7 @@ export type Desk = 'Job board' | 'Turn in' | 'Restart day'
 
 function jobType(job: Booking) {
   const work = order(job)
+  if (job.terms?.line) return { name: 'Line work', Icon: Cable }
   if (work.kind === 'freight') return { name: 'Freight', Icon: Package }
   if (work.kind === 'sling') return { name: 'Sling load', Icon: Cable }
   if (work.call) return { name: 'Rescue', Icon: Cross }

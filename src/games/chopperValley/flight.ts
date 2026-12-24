@@ -46,6 +46,7 @@ export type Controls = {
   action?: boolean
   actionHeld?: boolean
   camera?: boolean
+  closeLens?: boolean
   chart?: boolean
   carry?: boolean
   whistle?: boolean
@@ -108,6 +109,9 @@ export const initialFlight = (region?: import('./region.ts').Survey, start = 0, 
   grounded: true,
   unattended: 0,
   autoHover: false,
+  lineLens: undefined as import('./lineWork.ts').LineLens | undefined,
+  linePlatform: 0,
+  linePlatformOut: false,
   searchlight: false,
   steadyTime: 0,
   hoverHintUntil: 0,

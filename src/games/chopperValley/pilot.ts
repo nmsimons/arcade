@@ -625,6 +625,11 @@ export function updatePilot(f: Flight, input: Controls, dt: number, passengers: 
       p.clock = 2
       return
     }
+    if (f.linePlatform) {
+      p.feedback = 'Wait for the work platform to retract'
+      p.clock = 2
+      return
+    }
     let line = parked ? undefined : rig(f)
     if (!line && f.autoHover && f.cargo) {
       // The generator can occupy one skid's landing patch.

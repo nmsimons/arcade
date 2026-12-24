@@ -11,6 +11,8 @@ import { subjects, cameraDrop } from '../../src/games/chopperValley/aerial.ts'
 import { millDoor, operatorSpot } from '../../src/games/chopperValley/millStation.ts'
 import { sill } from '../../src/games/chopperValley/buildings/rooms.ts'
 import { stand } from '../../src/games/chopperValley/footwork.ts'
+import { highLine, sections } from '../../src/games/chopperValley/lineSurvey.ts'
+import { spanView } from '../../src/games/chopperValley/view.ts'
 
 function shift(number, setup, changes = {}) {
   const season = { ...newSummer(7), ...changes }
@@ -840,4 +842,59 @@ test('Leon locks on from the apron and the controller can pause with the lumber 
   await stick(0, 165, 2)
   await advance(160)
   await expect(hud).toHaveAttribute('data-crane', 'loaded')
+})
+
+test('the real span has a visible gap and only an explicit report reveals the pickup', async ({ page }) => {
+  const w = 960, h = 600
+  await page.setViewportSize({ width: w, height: h })
+  const data = shift(34, (f, s) => {
+    s.board('open')
+    s.board(f.day.jobs.findIndex(j => j.id === 'missing-marker'))
+    const { x, y, yaw } = sections[0]
+    Object.assign(f, { x, y, yaw, z: 43, autoHover: true, grounded: false, rpm: 1, lever: .54 })
+    Object.assign(f.engine, { stage: 'running', turbine: 1 })
+    Object.assign(f.pilot, { mode: 'seated', focus: 0, x, y, z: f.z })
+    f.rooms.resume(f, 0)
+  }, { seed: 2 })
+  const { hud, advance, read } = await load(page, data)
+  await page.keyboard.press('p')
+  await advance(300)
+  await expect(hud).toHaveAttribute('data-pad', 'Span 1')
+  await page.keyboard.press('Space')
+  await simulateFlight(page, 250)
+  await expect(hud).toHaveAttribute('data-lens', 'span')
+  // Read the world buffer by itself. Labels, reticle and chart must
+  // never substitute for the two physical markers on the catenary.
+  const view = spanView(w, h, 0)
+  const positions = highLine[0].balls.map(p => view.project(...p))
+  const orange = await page.evaluate(positions => {
+    window.flightRendering.pending()
+    const canvas = document.querySelector('.chopper-valley-world')
+    const gl = canvas.getContext('webgl2')
+    return positions.map(({ x, y }) => {
+      const rgb = new Uint8Array(9 * 9 * 4)
+      gl.readPixels(Math.round(x * canvas.width / canvas.clientWidth) - 4,
+        Math.round((1 - y / canvas.clientHeight) * canvas.height) - 4, 9, 9, gl.RGBA, gl.UNSIGNED_BYTE, rgb)
+      let count = 0
+      for (let i = 0; i < rgb.length; i += 4)
+        if (rgb[i] > 172 && rgb[i] - rgb[i + 1] > 63 && rgb[i] - rgb[i + 2] > 110) count++
+      return count
+    })
+  }, positions)
+  expect(orange[0]).toBe(0)
+  expect(orange[1]).toBeGreaterThan(3)
+  expect(orange[2]).toBeGreaterThan(3)
+  await page.keyboard.press('Space')
+  await advance(150)
+  await expect(hud).toHaveAttribute('data-lens', 'span')
+  await page.keyboard.press('ArrowLeft')
+  await advance(50)
+  await page.keyboard.press('Space')
+  await advance(150)
+  await expect(hud).toHaveAttribute('data-lens', '')
+  await expect(hud).toHaveAttribute('data-pad', 'Dam works')
+  await expect(page.locator('.valley-task')).toContainText('Pick me up at Dam works')
+  await expect(page.locator('.chopper-valley-tip')).toContainText('Release auto-hover')
+  const report = (await read()).state.day.jobs.find(j => j.id === 'missing-marker')
+  expect(report).toMatchObject({ visits: 1, paid: false, aboard: false })
 })

@@ -1,4 +1,6 @@
 import type { Point } from './flight.ts'
+import type { Day } from './daybook.ts'
+import { connection, missingBall } from './lineSurvey.ts'
 import type { Cell, LiveMesh, Mesh } from './geometry.ts'
 import { fences, piers, spans, standby, supports, switchyards, type Span, type Support } from './powerGrid.ts'
 import { lettering } from './lettering.ts'
@@ -238,14 +240,38 @@ export function wireMarker(m: Mesh) {
   return m
 }
 
-export function drawWireMarkers(m: LiveMesh, v: View, marker: Mesh) {
+// The tool works on the outer insulator's suspension clamp. Swap the
+// heat-stained parts for a clean galvanised saddle when Ken signs off.
+function serviceClamp(m: LiveMesh, v: View, day: Day) {
+  const job = day.jobs.find(j => j.terms?.line === 'connection')
+  if (!job) return
+  const { fitting: [x, y, z], yaw } = connection(day)
+  if (!inFrame(v, x, y, z, 1) || m.pixelsPerMetre * localScale(v, x, y, z) < 6) return
+  const c = Math.cos(yaw), s = Math.sin(yaw)
+  m.transform = ([u, a, h]) => [x + c * u - s * a, y + s * u + c * a, z + h]
+  m.material = 8
+  m.tube([-.47, 0, 0], [.47, 0, 0], .16, job.visits ? 0xd6e4de : 0x643525, 6)
+  for (const u of [-.28, .28]) {
+    m.box(u - .06, -.19, -.21, .12, .38, .35, job.visits ? zinc : 0xba622e)
+    m.tube([u, -.23, -.08], [u, .23, -.08], .063, iron, 5)
+  }
+}
+
+export function drawWireMarkers(m: LiveMesh, v: View, marker: Mesh, day?: Day) {
+  const gap = missingBall(day)
+  if (day?.morning.season) serviceClamp(m, v, day)
   for (const span of spans) {
     if (!span.balls.length || !spanInFrame(v, span)) continue
     const { balls, ballRadius } = span
-    for (const [x, y, z] of balls) {
+    for (const ball of balls) {
+      if (ball === gap) continue
+      const [x, y, z] = ball
       // Leave room for a marker outside the picture to cast its shadow.
       if (!inFrame(v, x, y, z, 2 + 1.6 * z)) continue
-      const r = Math.max(ballRadius, Math.min(.92, 2.5 / (m.pixelsPerMetre * localScale(v, x, y, z))))
+      // In the inspection optics even the longest span must show all
+      // its remaining balls clearly on a small screen.
+      const visible = 2.5 / (m.pixelsPerMetre * localScale(v, x, y, z))
+      const r = Math.max(ballRadius, v.survey ? visible : Math.min(.92, visible))
       m.transform = ([a, b, c]) => [x + a * r, y + b * r, z + c * r]
       m.stamp(marker)
     }

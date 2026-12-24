@@ -7,6 +7,7 @@ import { clamp, clearance, cruiseSpeed } from './flight.ts'
 import type { Flight } from './flight.ts'
 import { cameraDrop, cameraFocal, cameraTilt, type Camera as AerialCamera } from './aerial.ts'
 import { riverside } from './district.ts'
+import { highLine, platformView, sections } from './lineSurvey.ts'
 
 export const fixedRotation = Math.PI / 4
 export const behind = (yaw: number) => -Math.PI / 2 - yaw
@@ -341,7 +342,9 @@ export function framing(
   const atBed = alarm ? 1 - ease((f.time - alarm.time - 2.4) / 3.7) : 0
   const push = eye ? 1 + 0.62 * ease(eye.blend * 2) : 1 + .92 * atBed
   const close = look?.close ?? 0
+  const work = platformView(f) * (1 - focus) * (1 - overhead) * (1 - close)
   const zoom =
+    (1 + work * (wide ? .36 : .85)) *
     (1 + close * 1.17) * (passenger ? 4.9 ** passenger : 1) * push *
     ((1 + focus * (0.94 - 0.52 * canopy) + .81 * stride) / (roadScale + 0.083 * sprint)) *
     (speedScale ** -5 + altitudeScale ** -5) ** -0.2
@@ -374,8 +377,8 @@ export function framing(
   const aimX = followGround ? followGround.room(roomX * bias, 1) : roomX * bias
   const aimY = followGround ? followGround.room(roomY * bias, 2) : roomY * bias
   const aimZ = followGround ? followGround.room(inset, 3) : inset
-  const centerX = subject.x + focus * (f.pilot.x - subject.x) - s * lead + aimX
-  const centerY = subject.y + focus * (f.pilot.y - subject.y) - c * lead + aimY
+  const centerX = subject.x + focus * (f.pilot.x - subject.x) - s * lead + aimX - 2.8 * work * Math.sin(f.yaw)
+  const centerY = subject.y + focus * (f.pilot.y - subject.y) - c * lead + aimY + 2.8 * work * Math.cos(f.yaw)
   // Let the pilot move within the frame on takeoff. Follow the fall
   // below the launch surface so long drops never leave the screen.
   const { travel, z } = f.pilot
@@ -393,7 +396,7 @@ export function framing(
     )
   // Keep the cab below the lane ahead as the driving view widens.
   const centerZ =
-    (f.z * 0.47 + baseZ * 0.53 + 1.5) * (1 - focus) +
+    (f.z * 0.47 + baseZ * 0.53 + 1.5 + work * .53 * altitude) * (1 - focus) +
     (shoulder + 1 - 0.76 * travel.rise - .42 * aimZ) * focus +
     shallow * (0.53 * (f.z - baseZ) + ((0.055 + 0.05 * chase) * h) / zoom) +
     ((driving * 0.125 + stride * .112 - close * 0.092) * h) / zoom + 0.36 * passenger
@@ -494,6 +497,24 @@ export function eyeView(f: Flight, eye: Sightline & { lens?: Binoculars }, w: nu
   })
 }
 
+// A broadside survey of one real span. The works are always on the
+// left and the tunnel on the right, even on the return leg. Keep the
+// three quarter points equally spaced, including on the sloping ends.
+export function spanView(w: number, h: number, index: number): View {
+  const { start, end } = highLine[index]
+  const { x, y, z, yaw } = sections[index]
+  const length = Math.hypot(end.x - start.x, end.y - start.y)
+  const zoom = Math.min(w / (length * 1.19), h / 56)
+  const radius = Math.hypot(w / 2, h * .72) / zoom + 45
+  const pitch = .84
+  return { ...projection({
+    firstPerson: false, driving: 0, shallow: 0, skyBlend: 0, transition: 0,
+    w, h, zoom, overhead: 1, clearance: z, centerX: x, centerY: y, centerZ: z,
+    radius, shadowRadius: radius, sin: Math.sin(pitch), cos: Math.cos(pitch),
+    rotation: -yaw, c: Math.cos(yaw), s: -Math.sin(yaw),
+  }), survey: true }
+}
+
 // Gimballed belly camera. Yaw follows the fuselage. The shutter and
 // the printed image share this optical axis and film gate.
 export function aerialView(f: Flight, w: number, h: number, camera?: AerialCamera): View {
@@ -575,7 +596,7 @@ export function nextZoom(f: Flight, current: number, seconds: number) {
 }
 // During a doorway dissolve the same camera sees two sets of doors and
 // occupants. Only the second view exposes the occupied floor.
-export type View = ReturnType<typeof projection> & { cutaway?: boolean; mill?: boolean }
+export type View = ReturnType<typeof projection> & { cutaway?: boolean; mill?: boolean; survey?: boolean }
 
 export function footCamera(rotation: number) {
   return {

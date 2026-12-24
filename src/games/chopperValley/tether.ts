@@ -141,7 +141,7 @@ export function stepCargo(f: Flight, dt: number, wind: number) {
     if (!f.crash) lowerHook(f, q, dt, wind)
     return
   }
-  const before = !f.region && beforeSlingMove(q)
+  const before = !f.region && beforeSlingMove(q, f.day)
   q.vz -= 9.81 * dt
   if (!q.grounded) {
     q.vx += (wind - q.vx) * 0.16 * dt

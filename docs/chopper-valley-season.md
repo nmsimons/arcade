@@ -23,6 +23,24 @@ The [guest list](../src/games/chopperValley/visitors.ts) puts one person in each
 
 The opening, rescue dates, linked journeys and final watch are authored. Compatible substitutions, forecasts, camera briefs and customers vary with the seed. The morning checkpoint fixes that day’s choices so a restart can’t improve the weather or change a call. After a win the calendar uses shuffled sets of four different weeks with paired journeys, a weekly break, service and further calls. The [schedule tests](../tests/chopperValleySummerLife.test.mjs) check continuity and staffing. A human playthrough still needs to judge pacing and familiarity.
 
+### Ken’s high-line jobs
+
+The transmission line has seven pylons and eight spans, numbered from Dam works toward the tunnel. Take these jobs from the board. The regular trips on those days still run. Ken uses the right rear door at Dam works. Bring him home and let him out to collect the fare.
+
+| Day | Job | What the pilot does |
+| --- | --- | --- |
+| 13 | Line Patrol | Pick up Ken. Hold alongside each pylon in order for two seconds. Notice how the orange warning balls are spaced. |
+| 34 | Missing Marker | Fly solo. Each span should carry three orange balls. Find the gap, report its exact position and collect Ken at the works. Hold steady for four seconds while he fits the spare. |
+| 55 | Hot Connection | A thermal survey has identified a faulty clamp and Hydro has isolated the circuit. Take Ken to the pylon. Centre Ken in the ring and hold for six seconds while he changes the clamp. |
+
+For the search, settle in auto-hover at 32–85 m near a span. Press **Space** or **A / ×** to look along its three positions. Dam works is always to the left in this view. Move the brackets with **← / →** or the left stick. Press **Space** or **A / ×** again to report a gap. **B** on the keyboard or **D-pad left** closes the view without reporting. Fly to the next span to inspect it. The gap varies by summer and survives a reload. Until the pilot reports it, the chart and instruments know only the nearest span.
+
+Hydro schedules both repairs for calm days. Fly the approach by hand. Ken calls directions relative to the nose. Centre Ken’s boots in the ring, line up the heading and match the height. The gauge shows Ken as a white dot on the right of the helicopter triangle. Hold steady yourself or engage the usual stationary auto-hover with **H** or **LB / L1**. Release it to reposition. Drifting out of position interrupts the hold.
+
+With Ken aboard for a repair, the platform extends at 3.5 m/s or slower. He stays outside through turns and corrections. He comes back in as soon as the repair is complete, you reach 5 m/s or you land. Leave room for the platform as well as the rotor, skids and sling.
+
+With the local development server running, append `?practice=line-patrol`, `?practice=missing-marker` or `?practice=hot-connection` to `/chopper-valley/blackwood` to start in the air. Practice uses an in-memory save.
+
 ## The only helicopter
 
 Separate **what someone pays** from **what happens if they wait**. An expensive outing can fall through. The same person's return from a remote site can be essential.

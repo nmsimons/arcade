@@ -1,4 +1,5 @@
 import { visitors, type VisitorId } from './visitors.ts'
+import { roundTurns } from './commute.ts'
 import { caseStop } from './dispatchBay.ts'
 import { sawStop } from './lumber.ts'
 import { dock, receiving } from './blackwood.ts'
@@ -103,7 +104,7 @@ function dayWalk() {
 
 const routes = new Map<Profile,Point[]>()
 export function routine(person: Profile) {
-  if (!routes.has(person)) routes.set(person,person.morning())
+  if (!routes.has(person)) routes.set(person,roundTurns(person.morning()))
   return routes.get(person)!
 }
 

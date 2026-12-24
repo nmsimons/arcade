@@ -292,6 +292,25 @@ function makeRoom(f: Flight, a: Flight['staff'][number], trip: Journey) {
   }
 }
 
+// Look one stride down the walk. The feet still follow the checked
+// segments, including very short ones around the inside of a bend.
+function leadTurn(trip: Journey, x: number, y: number, remaining: number, speed: number) {
+  let ahead = Math.min(.8, speed * .5) - remaining
+  if (ahead <= 0 || !remaining) return 0
+  let u = x, v = y
+  for (let i = trip.next; ahead > 0 && i + 1 < trip.path.length; i++) {
+    const p = trip.path[i], q = trip.path[i + 1]
+    if (p.wait || p.action || p.cab || p.climb || p.stairs !== undefined) break
+    const dx = q.x - p.x, dy = q.y - p.y, length = Math.hypot(dx, dy)
+    if (!length) break
+    const t = Math.min(1, ahead / length)
+    u += t * dx
+    v += t * dy
+    ahead -= length
+  }
+  return Math.max(-.65, Math.min(.65, Math.atan2(x*v - y*u, x*u + y*v)))
+}
+
 function follow(f: Flight, a: Flight['staff'][number], trip: Journey, dt: number) {
   const emergency = trip.path[trip.next - 1].interrupt
   if (emergency && f.day && !pendingCall(f.day, a, emergency)) {
@@ -375,28 +394,46 @@ function follow(f: Flight, a: Flight['staff'][number], trip: Journey, dt: number
       trip.stalled=0
     }
   } else trip.stalled=0
+  const lead = resting || via || a.waiting ? 0 : leadTurn(trip,x,y,remaining,speed)
   const goal = resting && aside ? Math.atan2(f.y - a.y, f.x - a.x) :
-    resting && facing !== undefined ? facing : Math.atan2(y,x)
+    resting && facing !== undefined ? facing : Math.atan2(y,x) + lead
   const turn = Math.atan2(Math.sin(goal-yaw), Math.cos(goal-yaw))
   const after = via ? trip.passing?.[1] ?? dest : path[next+1] ?? dest
   const u = after.x-goalPoint.x, v = after.y-goalPoint.y
-  const bend = Math.max(0, 1-(dx*u+dy*v)/(Math.hypot(u,v)||1))
+  const length = Math.hypot(u,v)
+  const bend = Math.max(0, 1-(dx*u+dy*v)/(length||1))
   const freePace = aside ? 2.45 : trip.period === 'mill' ? (trip.inside ? 1.85 : 2.78) :
     Math.min(paceLimit(a.injury), dest.pace ?? (trip.stairs !== undefined ? 1.06 : trip.inside ? 1.3 : 1.5))
-  const pace = resting ? 0 : walkingPace(f,a,dx,dy,freePace)
+  // Ease off with the body's lean, not at each sample of the curve.
+  const slowdown = via ? 0 : Math.min(.18, .6 * Math.abs(a.corner))
+  const pace = resting ? 0 : walkingPace(f,a,dx,dy,freePace * (1 - slowdown))
   const corner = !via && dest.wait ? 0 : pace * Math.max(0.3,1-bend*0.45)
   const target = resting || a.waiting || Math.abs(turn)>1.84 ? 0 : Math.min(pace,Math.sqrt(corner*corner+6*remaining))
   a.speed = Math.max(speed-dt*7,Math.min(speed+dt*4.2,target))
   const walk = resting ? 0 : Math.min(a.speed * dt,remaining)
   a.x += walk*dx
   a.y += walk*dy
-  a.yaw += Math.min(dt*5.6,Math.max(-dt*5.6,turn))
+  const steer = resting || via ? turn : turn * (1 - Math.exp(-dt * 10))
+  a.yaw += Math.min(dt*5.6,Math.max(-dt*5.6,steer))
   a.vx = dx*a.speed
   a.vy = dy*a.speed
   if (!via && !atPump && !a.waiting && !resting && walk<remaining && trip.elapsed%.14<dt)
     passWalker(f,a,trip,dx,dy,remaining-walk)
   if (via && !aside && walk>=remaining) trip.passing?.shift()
   else if (!aside && !resting && walk >= remaining) {
+    // Spend the rest of this step on the next chord. Always stop at
+    // a task, kerb or change of walking surface for its own checks.
+    const left = a.speed * dt - walk
+    const onward = path[next+1]
+    if (onward && left > 0 && left < length && bend < .5 && !a.waiting && !dest.wait && !dest.action &&
+        !dest.crossing && !dest.cab && !dest.climb && dest.stairs === undefined &&
+        dest.lot === onward.lot && dest.level === onward.level) {
+      const x = dest.x + u * left / length, y = dest.y + v * left / length
+      if (clear(f,a,x,y)) {
+        a.x = x
+        a.y = y
+      }
+    }
     trip.next++
     trip.elapsed=0
     trip.wait=trip.duration=trip.next === path.length ? Infinity : dest.wait ?? 0

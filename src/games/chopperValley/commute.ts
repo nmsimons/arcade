@@ -2,7 +2,7 @@ import { local } from './buildings/axes.ts'
 import { landing, walkAt } from './buildings/walking.ts'
 import { localPoint, roomWalk, trail, visit, type Point } from './errands.ts'
 import type { Flight } from './flight.ts'
-import { onVillageRoad } from './townPaving.ts'
+import { onVillageRoad, zebra } from './townPaving.ts'
 import { waterLevel } from './lake.ts'
 import { deckHeight, nearbyTrees, walkingHeight } from './valley.ts'
 import { walkingRoutes } from './walkways.ts'
@@ -166,35 +166,61 @@ export function outdoorBends(a: Point, b: Point) {
   return simplify([a, ...path, b])
 }
 
-// Round ordinary walking corners before the journey starts. Each bend
-// stays on the same floor, leaves the adjoining straights tangent and
-// falls back to the surveyed turn where there isn't enough elbow room.
-export function roundTurns(path: Point[]) {
-  if (path.length < 3) return path
-  const result = [path[0]]
-  for (let i = 1; i < path.length - 1; i++) {
-    const a = path[i - 1], b = path[i], c = path[i + 1]
-    const bend = turn(a, b, c)
-    if (bend) result.push(...bend)
-    else result.push(b)
+// A long, open walk can wander half a step. Vary the line by location
+// and direction so the return walk and a restored save are repeatable.
+function openStretch(a: Point, b: Point) {
+  if (a.lot || b.lot || a.cab || b.cab || a.climb || b.climb || (a.crossing && b.crossing)) return
+  const dx = b.x - a.x, dy = b.y - a.y, length = Math.hypot(dx, dy)
+  if (length < 5 || Math.abs(a.z - b.z) > .55) return
+  const bias = Math.sin(a.x * .73 + a.y * 1.21 + b.x * .38 + b.y * .51)
+  const width = Math.min(.48, length * .048) * (.7 + .3 * Math.abs(bias))
+  const points: Point[] = []
+  for (let i = 1; i < 6; i++) {
+    const t = i / 6
+    const side = (bias < 0 ? -width : width) * Math.sin(Math.PI * t) ** 2 / length
+    const p = trail(a.x + t * dx - side * dy, a.y + t * dy + side * dx, a.z)
+    if (!acrossYard(points.at(-1) ?? a, p)) return
+    points.push(p)
   }
-  result.push(path[path.length - 1])
+  if (acrossYard(points.at(-1)!, b)) return points
+}
+
+// Plan once, keeping the surveyed line wherever a curve would clip
+// furniture, cross a road or leave the walking surface.
+export function roundTurns(path: Point[]) {
+  if (path.length < 2) return path
+  const result = [path[0]]
+  for (let i = 1; i < path.length; i++) {
+    const bend = i + 1 < path.length ? turn(path[i - 1], path[i], path[i + 1]) : undefined
+    const stretch = openStretch(result.at(-1)!, bend?.[0] ?? path[i])
+    if (stretch) result.push(...stretch)
+    if (bend) result.push(...bend)
+    else result.push(path[i])
+  }
   return result
 }
 
 function turn(a: Point, b: Point, c: Point) {
   if (b.action || b.wait || b.chair || [a, b, c].some(p =>
-    p.stairs !== undefined || p.cab || p.climb || p.crossing || p.lot !== b.lot || p.level !== b.level
+    p.stairs !== undefined || p.cab || p.climb || (b.lot && p.lot && (p.lot !== b.lot || p.level !== b.level))
   )) return
+  const doorway = b.lot && (!a.lot || !c.lot)
+  if (doorway && b.level) return
+  // Finish turning before the kerb. Only the straight between the
+  // two approaches can claim the crossing or yield to a car.
+  if (b.crossing && !!a.crossing === !!c.crossing) return
+  const limit = b.crossing ? Math.abs(b.y - zebra.y) - zebra.approach - .15 : b.lot ? .95 : 2.35
   const dx = a.x - b.x, dy = a.y - b.y, ex = c.x - b.x, ey = c.y - b.y
   const entry = Math.hypot(dx, dy), exit = Math.hypot(ex, ey)
-  const radius = Math.min(entry * .43, exit * .43, b.lot ? .72 : 1.75)
+  const radius = Math.min(entry * .45, exit * .45, limit)
   if (radius < .22 || (dx * ex + dy * ey) / (entry * exit) < -.94) return
   const lot = b.lot, floor = lot && walkAt(lot)(b.level ?? 0)
-  for (const reach of [radius, radius * .42]) {
+  for (const reach of [radius, radius * .65, radius * .32, radius * .16]) {
+    if (reach < .08) break
     const bend: Point[] = []
-    for (let i = 0; i <= 4; i++) {
-      const t = i / 4
+    const steps = reach > .8 ? 8 : 4
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps
       const u = (1 - t) ** 2 * reach / entry, v = t * t * reach / exit
       const x = b.x + dx * u + ex * v, y = b.y + dy * u + ey * v
       const p = lot ? localPoint(lot, b.level ?? 0, local(lot, x, y)) : trail(x, y, b.z)
@@ -202,10 +228,12 @@ function turn(a: Point, b: Point, c: Point) {
       if (lot && floor) {
         const here = local(lot, x, y)
         if (!floor.clear(here) || (prev && !floor.direct(local(lot, prev.x, prev.y), here))) break
+        if (doorway && prev && !acrossYard(prev, p)) break
       } else if (prev && !acrossYard(prev, p)) break
+      if (b.crossing && i === (a.crossing ? 0 : steps)) p.crossing = true
       bend.push(p)
     }
-    if (bend.length === 5) return bend
+    if (bend.length === steps + 1) return bend
   }
 }
 

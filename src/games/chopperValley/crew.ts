@@ -4,7 +4,7 @@ import { sawyer } from './millScene.ts'
 import { drawDog } from './dogs.ts'
 import { surprise } from './pepperCompany.ts'
 import { restingPose } from './carryPose.ts'
-import { drawProp, workingPose, type HandProp } from './chores.ts'
+import { drawProp, propGrip, liftToMouth, workingPose, type HandProp } from './chores.ts'
 import { drawBallHand, drawBallTray, looseBall } from './ballPose.ts'
 import { ballTray } from './ball.ts'
 import { drawRipples } from './swim.ts'
@@ -26,6 +26,7 @@ import { lastSeen } from './rescue.ts'
 import { form, panels } from './forms.ts'
 import { expressionFor } from './portraits.ts'
 import { clothing } from './clothing.ts'
+import { hold, type Grip } from './hands.ts'
 import { appearances, passerby } from './cast.ts'
 import { flightSuit } from './flightSuit.ts'
 import { pilotPose } from './footwork.ts'
@@ -38,6 +39,7 @@ import { ankleHeight, bentKnee, ease, patrol, plant, spineFrame } from './gait.t
 const visitorOffset = Math.max(60, Object.keys(appearances).length)
 const isPilot = (i: number) => i === pilotId + visitorOffset
 const uniforms = new Map<number, ReturnType<typeof uniform>>()
+let raisedSleeve: Mesh
 
 // Dressings follow the solved bone, independently of the cached outfit.
 // The contrasting edge stays visible against light sleeves and dark boots.
@@ -78,6 +80,7 @@ export type BoardingPose = {
   prop?: HandProp | 'ball'
   ballFingers?: number
   propSide?: number
+  toMouth?: number
   gait?: ReturnType<typeof patrol> | ReturnType<typeof pilotPose>['gait']
   foot?: (side: number) => NonNullable<Parameters<typeof plant>[4]>
   action?: ReturnType<typeof pilotPose>['action']
@@ -92,6 +95,7 @@ export type BoardingPose = {
   kneeBias?: number
   look?: number
   gripWeight?: (side: number) => number
+  grip?: (side: number) => Grip | undefined
   wall?: ContactPlane
   post?: ContactPlane
   hips?: number
@@ -212,7 +216,10 @@ function worker(
   const opposite = walk * Math.cos(cycle - 0.22)
   const rest = gait ? 0 : 0.036 * Math.sin(1.09 * time) + 0.015 * Math.sin(time * 0.72)
   const fit = 'fit' in kit ? kit.fit : undefined
-  const resting = !injury && pose?.hips === undefined && !pose?.hand && gait ? 1 - ease(walk) : 0
+  const leftGrip = pose?.hand ? (pose.gripWeight?.(-1) ?? 1) : 0
+  const rightGrip = pose?.hand ? (pose.gripWeight?.(1) ?? 1) : 0
+  const busy = Math.max(leftGrip, rightGrip)
+  const resting = !injury && pose?.hips === undefined && gait ? (1 - ease(walk)) * (1 - ease(busy)) : 0
   const sway = (pose?.shift ?? gait?.shift ?? rest) + (fit?.shift ?? 0) * resting
   const hipTurn = gait?.pelvis ?? 0
   const action = pose?.action
@@ -366,7 +373,7 @@ function worker(
     m.chest = place((hipX + chestX) / 2, (sway + chestY) / 2, (hips + shoulder) / 2)
     m.head = m.transform([0, 0, 0.16])
   }
-  function bone(mesh: Mesh, root: Point, end: Point) {
+  function bone(mesh: Mesh, root: Point, end: Point, shrug = 0) {
     const a = end[0] - root[0],
       b = end[1] - root[1],
       h = end[2] - root[2]
@@ -380,7 +387,25 @@ function worker(
         root[1] + (flat / length) * r + t * b,
         root[2] + v * l - ((b * u) / length) * r + t * h,
       )
-    m.stamp(mesh)
+    if (shrug) {
+      // A shrug lifts the joint out of the shirt. Pull the seam back
+      // down in sleeve coordinates, fading the correction to the elbow.
+      raisedSleeve ??= new Mesh()
+      const src = mesh.data,
+        dst = raisedSleeve.data
+      const across = (b * u) / length
+      const along = h / (length * length)
+      dst.length = src.length
+      for (let i = 0; i < src.length; i += 5) {
+        const drop = shrug * Math.max(0, 1 - src[i + 2])
+        dst[i] = src[i] - v * drop
+        dst[i + 1] = src[i + 1] + across * drop
+        dst[i + 2] = src[i + 2] - along * drop
+        dst[i + 3] = src[i + 3]
+        dst[i + 4] = src[i + 4]
+      }
+      m.stamp(raisedSleeve)
+    } else m.stamp(mesh)
   }
   for (const leg of [left, right]) {
     const { side, fx, fy, ankle, hip, across, up, lift, slope } = leg
@@ -447,8 +472,13 @@ function worker(
       shoulder + (pose?.shrug ?? 0) + side * span * lateralAxis[2] + (0.011 + 0.014 * pace) * swing,
     ]
     const relaxed = 'turnWaist' in kit && action ? (1 - walk) * (1 - listen) * (1 - ease(duck / 0.55)) : 0
+    const idle = fit ? resting * (1 - ease(duck / 0.3)) * (1 - listen) * (1 - ease(pose?.reach ?? 0)) : 0
+    const loaded = fit && side * fit.shift > 0
+    const waist = loaded && fit.rest ? idle : 0
+    const hipRest = fit?.rest === 'hip'
     const arm =
       -0.47 * (fit?.elbow ?? 0) * resting +
+      idle * (loaded ? -0.047 : 0.063) +
       (action?.raise ?? 0) +
       0.59 * listen -
       0.14 * relaxed +
@@ -461,6 +491,7 @@ function worker(
       (pose?.reach ?? 0) * (side > 0 ? 1.18 : 0.45)
     const elbowBend =
       (fit?.elbow ?? 0) * resting +
+      idle * (loaded ? 0.025 : -0.051) +
       (action?.fold ?? 0) +
       0.36 +
       0.365 * relaxed +
@@ -475,6 +506,7 @@ function worker(
     const spread =
       (action?.spread ?? 0) +
       0.19 +
+      idle * (loaded ? -0.016 : -0.04) +
       0.056 * relaxed +
       0.05 * pace +
       0.1 * Math.max(0, -swing) +
@@ -505,7 +537,8 @@ function worker(
     // keeps one hand by the temple and the other free to signal.
     const sling = injury?.kind === 'arm' && injury.side === side
     const temple = headInjury && side < 0
-    const weight = sling || temple ? 1 : pose?.hand ? (pose.gripWeight?.(side) ?? 1) : 0
+    const contact = sling || temple ? 1 : side > 0 ? rightGrip : leftGrip
+    const weight = contact + (1 - contact) * waist
     let wall = pose?.wall
     const post = pose?.post
     if (
@@ -519,11 +552,17 @@ function worker(
       (wall.x * wrist[0] + wall.y * wrist[1] + 0.075 > wall.gap ||
         wall.x * elbow[0] + wall.y * elbow[1] + 0.055 > wall.gap)
     if (pose && (weight > 0 || guard)) {
+      const holding = side === (pose.propSide ?? -1) && !sling && !temple
       const goal: Point = sling
         ? chestPoint(fit ? 0.113 + fit.depth : 0.242, -0.094 * side, -0.147)
         : temple
           ? headPoint(0.066, -0.178, 0.134, true)
           : (pose.hand?.(side) ?? [0, 0, 0])
+      let tip = 0
+      if (holding && pose.toMouth && fit) {
+        const mouth = headPoint(0.157, 0, fit.beard || fit.stache ? 0.093 : 0.101, true)
+        tip = liftToMouth(goal, mouth, side, pose.toMouth, pose.prop === 'mug')
+      }
       const greeting =
         wave && fit && hello && side > 0 && !pose.prop && pose.hips === undefined && pose.hand
           ? ease(reply / 0.25) * ease((hello.end - hello.reply - reply) / 0.28)
@@ -545,6 +584,17 @@ function worker(
         -0.48 - 0.52 * pull + 0.526 * recovery,
         (0.86 - 0.51 * pull + 0.14 * recovery + 1.13 * flare) * side,
       ]
+      // Rest loose fingers against the outside of the hip or hook the
+      // thumb near the belt. Let a real grip take over from that point.
+      if (waist && fit) {
+        const rest = hipRest ? chestPoint(0.048, side * (fit.hip + 0.017), 0.064 - torso)
+          : chestPoint(0.13, side * fit.hip * 0.54, 0.091 - torso)
+        const blend = (weight - contact) / weight
+        for (let i = 0; i < 3; i++) goal[i] += (rest[i] - goal[i]) * blend
+        pole[0] += ((hipRest ? -0.91 : -0.6) - pole[0]) * blend
+        pole[1] += (-0.75 - pole[1]) * blend
+        pole[2] += (side * (hipRest ? 0.42 : 0.6) - pole[2]) * blend
+      }
       // Keep the elbow down relative to the torso, even when the
       // patient is leaning back across the pilot’s arms.
       const hint = !sling && !temple && pose.elbowPole?.(side)
@@ -613,11 +663,14 @@ function worker(
         goal[1] -= across * wall.x
         goal[2] += 0.5 * (1 - fold) * into
       }
+      // Match the two swinging segments as the hand lets go. Switching
+      // straight to the common reach length pops a tall or short elbow.
+      const scale = 1 + (reachScale - 1) * (1 - ease(weight))
       const reach = limbReach(
         [0, 0],
         [(goal[0] - root[0]) * 10, (goal[2] - root[2]) * 10],
-        3.12,
-        3.44 - 0.09 * weight,
+        3.12 * scale,
+        2.82 * scale + 0.62 - 0.09 * weight,
         (goal[1] - root[1]) * 10,
       )
       // Carry the bend plane from a forward reach to a low, outside
@@ -641,10 +694,14 @@ function worker(
       const arm = limbOnBend(reach, pole)
       const bent: Point = [root[0] + arm.joint[0] / 10, root[1] + arm.jointDepth! / 10, root[2] + arm.joint[1] / 10]
       const hand: Point = [root[0] + arm.end[0] / 10, root[1] + arm.endDepth! / 10, root[2] + arm.end[1] / 10]
-      if (!far && side === (pose.propSide ?? -1) && !sling && !temple) {
+      let grip = far || sling || temple ? undefined : pose.grip?.(side)
+      if (!far && holding) {
         if (pose.prop === 'ball') drawBallHand(m, hand, bent, place, true, weight)
         else if (pose.ballFingers) drawBallHand(m, hand, bent, place, false, weight, pose.ballFingers)
-        else if (pose.prop && weight > 0.43) drawProp(m, pose.prop, hand, place, side)
+        else if (pose.prop) {
+          if (contact > 0.43) drawProp(m, pose.prop, hand, place, side, tip)
+          grip = propGrip(pose.prop, ease(contact / 0.8), tip)
+        }
       }
       const wristGap = 0.16 + 0.105 * flare * weight
       const cuff: Point = [
@@ -652,7 +709,7 @@ function worker(
         hand[1] + (bent[1] - hand[1]) * wristGap,
         hand[2] + (bent[2] - hand[2]) * wristGap,
       ]
-      bone(kit.sleeve, root, bent)
+      bone(kit.sleeve, root, bent, pose.shrug)
       bone(kit.cuff, bent, cuff)
       if (sling) {
         m.stamp(dressing('arm'))
@@ -664,6 +721,7 @@ function worker(
           m.tube(arc, cuff, 0.027, gauze, 6)
         } else m.tube(start, cuff, 0.027, gauze, 5)
       }
+      if (far) continue
       if (greeting && 'signal' in kit && hello) {
         const swing = (0.21 + (hello.id === 'kit' ? 0.29 : 0.18) * Math.sin(reply * 15.3 - 0.46)) * greeting
         const a = Math.cos(swing),
@@ -681,28 +739,15 @@ function worker(
       }
       // The wrist folds over a horizontal lip. The palm stays flat
       // as the elbow comes around it during a pull-up.
-      const palm = (pose.palm ?? 0) * weight
-      const free = 3 * (1 - palm)
-      bone(kit.hand, hand, [
-        hand[0] + (hand[0] - bent[0]) * free + palm,
-        hand[1] + (hand[1] - bent[1]) * free,
-        hand[2] + (hand[2] - bent[2]) * free,
-      ])
+      hold(m, kit.hand, place, hand, bent, side, (pose.palm ?? 0) * weight, grip)
       continue
     }
-    bone(kit.sleeve, root, elbow)
+    bone(kit.sleeve, root, elbow, pose?.shrug)
     bone(kit.cuff, elbow, wrist)
     if (!far) {
       const glove = forearm + 0.13 * follow
       const hand = extend(wrist, 0.062, glove, lower)
-      const angle = glove - 0.09
-      const fingers = Math.sin(angle),
-        palm = Math.cos(angle)
-      m.transform = ([a, b, h]) => {
-        const front = a * palm - h * fingers
-        return place(hand[0] + front * cx - b * sy, hand[1] + front * sy + b * cx, hand[2] + h * palm + a * fingers)
-      }
-      m.stamp(kit.hand)
+      hold(m, kit.hand, place, hand, elbow, side, 0)
       // A tennis ball rides the ordinary swinging glove. Carrying it
       // never asks the arm solver for a different pose.
       if (side < 0 && pose?.prop === 'ball') drawBallHand(m, hand, elbow, place, true)

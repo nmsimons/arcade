@@ -7,7 +7,8 @@ import { ease } from './gait.ts'
 import type { Mesh } from './geometry.ts'
 import { atDoor } from './poseTransfer.ts'
 import { crossingTime, pilotId } from './pilot.ts'
-import { hingeGrip } from './doors.ts'
+import { handleGrip, hingeGrip } from './doors.ts'
+import { wheelGrip } from './hands.ts'
 import { cabDoor, rearFoot, truckFoot, truckStep, type cabVisit } from './pickup.ts'
 import { suv } from './motorPool.ts'
 import { streetGround } from './valley.ts'
@@ -42,13 +43,15 @@ export function cabPose(
   // the front post before going back around the latch-side pillar.
   const boarding = entering && guest
   const frontEntry = boarding && !rear
+  const frontExit = guest && !rear && side > 0 && !entering
   const turnIn = entering && (guest || service) ? between(1.1, 1.592, 1.81, 2.34) : 0
   // Sit back over the planted heel before drawing the other foot in.
   // A forward hip here forces the folded knee down through the floor.
   const sitBack = frontEntry ? between(.46, .88, 1, 1.32) : 0
   const tuck = frontEntry ? between(.53, .916, 1.09, 1.35) : 0
-  const slideAlong = rear
-    ? entering ? 0 : -.072 * between(.57, .81, 1.167, 1.49)
+  // Slide forward on the front cushion until the sleeve is past the jamb.
+  const slideAlong = frontExit ? .123 * between(.252, .58, .614, .944)
+    : rear ? entering ? 0 : -.072 * between(.57, .81, 1.167, 1.49)
     : guest ? .054 * between(.12, .37, .51, .72) : 0
   const x =
     slideAlong - .144 * sitBack +
@@ -81,6 +84,7 @@ export function cabPose(
   const away = side * (entering ? -1 : 1) * arc
   const passenger = rear || side > 0
   const release = passenger ? 0.481 : 0.195
+  const letGo = frontExit ? .674 : release + .074
   const mix = (a: Point, b: Point, u: number): Point => [
     a[0] + u * (b[0] - a[0]),
     a[1] + u * (b[1] - a[1]),
@@ -91,8 +95,8 @@ export function cabPose(
       hinge,
       0.898,
       rear ? suv.rearHandle : service ? -.26 : suv.frontHandle,
-      outside ? 0.97 : 0.778,
-      cabDoor(outside ? t : Math.min(t, release + 0.074), passenger ? 1 : side),
+      outside ? suv.outsidePull : suv.insidePull,
+      cabDoor(outside || frontExit ? t : Math.min(t, letGo), passenger ? 1 : side),
     )
     return local(u, side * v, service ? .899 : suv.handleHeight)
   }
@@ -112,6 +116,7 @@ export function cabPose(
     groundZ * (entering && groundZ > 0 ? ramp(1.494, 2.14) * (0.5 + 0.5 * ramp(2.622, 2.81)) : step) -
     0.103 * lean -
     0.052 * ramp(0.84, 1.34) * (1 - ramp(1.625, 1.955))
+  const rimAngle = (d: number) => (d > 0 ? 0.27 : Math.PI - 0.27) - steer
   const pose: BoardingPose = {
     hips,
     backrest: guest ? 1 - pivot : 0,
@@ -145,6 +150,8 @@ export function cabPose(
       }
       const pull = mix([-1, -.08 * d, -.68], [-.93, 1.6 * d, -.49], ramp(.499, .775))
       pull[2] += .975 * between(.344, .645, .645, .92)
+      // Drop the elbow under the forearm as the hand pushes the door open.
+      if (frontExit) return mix(pull, [-.36, .82 * d, -.92], between(.54, .83, 1.27, 1.715))
       if (!entering) return pull
       // Fold the latch arm below the open window. The short rear
       // door also needs a wider sweep around its trailing edge.
@@ -168,7 +175,8 @@ export function cabPose(
       const board = rear ? (lead ? -.636 : -.477) : service ? (lead ? .065 : .263) : (lead ? -.126 : .157)
       const across = rear ? 1.027 : .928
       const arc = 4 * down * (1 - down)
-      const swing = frontEntry ? (lead ? .016 * arc : .13 * over * (1 - gather)) : 0
+      const swing = frontEntry ? (lead ? .016 * arc : .13 * over * (1 - gather))
+        : frontExit && lead ? .118 * arc * (1 - down) : 0
       const toes = entering ? -down - (rear ? .93 * (over * over - down) : 0) : over
       const facing = entering ? -1 : 1
       const sole = stance?.limbs[d > 0 ? 1 : 0].foot
@@ -216,8 +224,17 @@ export function cabPose(
       if (!entering) return 1 - free + ramp(0.895, 1.371) * (1 - ramp(1.793, 2.195))
       return 1 - free + ramp(0.825, 1.188) * (1 - ramp(1.473, 1.892))
     },
+    grip(d) {
+      const wheelTime = d === side ? release * 0.52 : 0.16
+      if (!guest && t < wheelTime) return wheelGrip(wheel, rimAngle(d), d, 1 - ramp(0, wheelTime))
+      if (d !== side) return
+      const outside = entering && t > 2.39
+      const amount = outside ? between(2.39, 2.568, 2.62, 2.79) :
+        between(release * 0.6, release, letGo, letGo + .126)
+      if (amount) return handleGrip(side, yaw, cabDoor(t, passenger ? 1 : side, entering), amount, outside)
+    },
     hand(d) {
-      const rim = wheel((d > 0 ? 0.27 : Math.PI - 0.27) - steer)
+      const rim = wheel(rimAngle(d))
       const start = guest
         ? local(shift + (rear ? .25 : .21), hip + d * (.14 - .037 * room), rear ? 1.1 : 1.074)
         : local(...rim)
@@ -277,6 +294,8 @@ export function cabPose(
       hand[0] += (passenger ? 0.08 : 0.058) * v
       hand[1] += (guest ? -.107 : passenger ? -0.19 : 0.091) * side * v
       hand[2] -= (passenger ? 0.006 : 0.096) * v
+      // Follow the moving pull, then bring the hand back above the knee.
+      if (frontExit) return mix(hand, [.43, .32 * d, hips + .17], ramp(letGo, 1.08))
       // Let the glove pass inside the elbow as it leaves the jamb.
       // Releasing straight back aligns the forearm with the bend axis.
       const releaseGrip = ramp(release + .07, release + .351)

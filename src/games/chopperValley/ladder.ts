@@ -97,6 +97,12 @@ export function ladderPose(p: LadderClimber, line: Line, incoming?: BoardingPose
   const overStep = ease((u - 0.453) / 0.33)
   const settle = ease((u - 0.768) / 0.232)
   const swing = high * mix(-0.543, 0.414, overStep) * through * (1 - settle)
+  function gripWeight(side: number) {
+    const letGo = side > 0 ? ease((z + 0.185) / 0.55) : ease((z + 0.071) / 0.56)
+    const grip =
+      over || descending ? 1 : ease((t.time - turn - (side < 0 ? 0.043 : 0)) / (t.fromAir ? 0.1 : 0.214))
+    return grip * (1 - ease((u - (side === high ? 0.153 : 0.228)) / 0.242)) * (descending && !u ? letGo : 1)
+  }
   const action = u
     ? {
         swing,
@@ -129,11 +135,12 @@ export function ladderPose(p: LadderClimber, line: Line, incoming?: BoardingPose
     shift: -0.049 * weight * loaded * (1 - through) + 0.023 * breathe + 0.03 * high * through * (1 - settle),
     twist: 0.11 * loaded * (1 - rest) * Math.sin(Math.PI * (phase + 0.2)),
     kneeOut: (0.397 - (split ? 0.011 : 0.162) * rest) * loaded * (1 - 0.95 * through),
-    gripWeight(side) {
-      const letGo = side > 0 ? ease((z + 0.185) / 0.55) : ease((z + 0.071) / 0.56)
-      const grip =
-        over || descending ? 1 : ease((t.time - turn - (side < 0 ? 0.043 : 0)) / (t.fromAir ? 0.1 : 0.214))
-      return grip * (1 - ease((u - (side === high ? 0.153 : 0.228)) / 0.242)) * (descending && !u ? letGo : 1)
+    gripWeight,
+    grip(side) {
+      // Open the fingers between rungs and turn the thumb up on the rail.
+      const { lift, rail } = contact(side, false)
+      const across = side * (1 - rail)
+      return { axis: [d * across, -c * across, rail], amount: gripWeight(side) * (1 - lift) }
     },
     hand(side) {
       const hand = contact(side, false)

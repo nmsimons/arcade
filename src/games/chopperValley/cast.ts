@@ -2,7 +2,7 @@ import { visitors as guests, type VisitorId } from './visitors.ts'
 import type { ResidentId } from './residents.ts'
 
 // Half widths, depths and spinal length are in metres. Limbs are relative
-// to the walking rig. The last five values describe a relaxed stance and gait.
+// to the walking rig. Stance and gait are personal to each resident.
 export type Appearance = {
   shoulder: number
   chest: number
@@ -17,6 +17,7 @@ export type Appearance = {
   collar: number
   shift: number
   elbow: number
+  rest?: 'hip' | 'belt'
   tilt: number
   chin: number
   swing: number
@@ -66,6 +67,7 @@ export function tint(color: number, f: number) {
 // Adding somebody to residents.ts requires dressing them here.
 export const cast: Record<Exclude<ResidentId, VisitorId>, Appearance> = {
   anita: {
+    rest: 'hip',
     style: 'medic', hairStyle: 'crop', shape: 'heart', smile: 'beam', hurt: 'worried', lashes: true,
     skin: 0xc47846, hair: 0x37282c, shirt: 0x155e63, pants: 0x24475b, boots: 0x3a3433,
     shoulder: .188, chest: .195, waist: .157, hip: .191, depth: .137, sleeve: .083,
@@ -73,6 +75,7 @@ export const cast: Record<Exclude<ResidentId, VisitorId>, Appearance> = {
     shift: .016, elbow: .127, tilt: .017, chin: .009, swing: .93,
   },
   hugh: {
+    rest: 'belt',
     style: 'trade', hairStyle: 'quiff', shape: 'square', smile: 'grin', hurt: 'grit', beard: true,
     skin: 0xa85835, hair: 0x402a26, shirt: 0x293843, pants: 0x374443, boots: 0x382d29, jacket: 0xf2a93e,
     shoulder: .242, chest: .245, waist: .235, hip: .215, depth: .178, sleeve: .106,
@@ -94,6 +97,7 @@ export const cast: Record<Exclude<ResidentId, VisitorId>, Appearance> = {
     shift: .018, elbow: .15, tilt: .018, chin: .032, swing: .81,
   },
   fran: {
+    rest: 'belt',
     style: 'fire', hairStyle: 'braid', shape: 'oval', smile: 'steady', hurt: 'grit', lashes: true,
     skin: 0xdc8c58, hair: 0x783c24, shirt: 0x293d4d, pants: 0x273942, boots: 0x43362f,
     shoulder: .223, chest: .223, waist: .182, hip: .202, depth: .155, sleeve: .093,
@@ -129,6 +133,7 @@ export const cast: Record<Exclude<ResidentId, VisitorId>, Appearance> = {
     shift: .025, elbow: .15, tilt: .037, chin: .031, swing: 1.019,
   },
   lucia: {
+    rest: 'hip',
     style: 'scarf', hairStyle: 'bob', shape: 'oval', smile: 'laugh', hurt: 'gasp', lashes: true,
     skin: 0xb56645, hair: 0x271c24, shirt: 0xffe4b7, pants: 0x97603b, boots: 0x50342b, jacket: 0x379eab,
     shoulder: .183, chest: .183, waist: .16, hip: .18, depth: .143, sleeve: .074,
@@ -136,6 +141,7 @@ export const cast: Record<Exclude<ResidentId, VisitorId>, Appearance> = {
     shift: -.039, elbow: .043, tilt: -.037, chin: .01, swing: 1.13,
   },
   kit: {
+    rest: 'hip',
     style: 'dispatch', hairStyle: 'pony', shape: 'round', smile: 'warm', hurt: 'wince', lashes: true,
     skin: 0xd98955, hair: 0x843c25, shirt: 0x255362, pants: 0x254351, boots: 0x603826, jacket: 0xed6029,
     shoulder: .208, chest: .218, waist: .174, hip: .208, depth: .152, sleeve: .088,
@@ -143,6 +149,7 @@ export const cast: Record<Exclude<ResidentId, VisitorId>, Appearance> = {
     shift: .021, elbow: .198, tilt: .031, chin: .023, swing: 1.04,
   },
   bo: {
+    rest: 'hip',
     style: 'safety', hairStyle: 'quiff', shape: 'taper', smile: 'beam', hurt: 'worried', stache: true,
     skin: 0xe8a465, hair: 0x903c1f, shirt: 0x304256, pants: 0x2b464f, boots: 0x5c3c2a,
     shoulder: .217, chest: .219, waist: .176, hip: .185, depth: .146, sleeve: .087,
@@ -157,6 +164,7 @@ export const cast: Record<Exclude<ResidentId, VisitorId>, Appearance> = {
     shift: -.018, elbow: .243, tilt: -.024, chin: .016, swing: 1.032,
   },
   ruth: {
+    rest: 'belt',
     style: 'safety', hairStyle: 'bob', shape: 'taper', smile: 'reserved', hurt: 'worried', roundSpecs: true, lashes: true,
     skin: 0xae693e, hair: 0x382124, shirt: 0x284653, pants: 0x41565b, boots: 0x523527,
     shoulder: .187, chest: .189, waist: .155, hip: .176, depth: .129, sleeve: .077,
@@ -185,6 +193,7 @@ export const cast: Record<Exclude<ResidentId, VisitorId>, Appearance> = {
     shift: .016, elbow: .145, tilt: .029, chin: .009, swing: .86,
   },
   art: {
+    rest: 'belt',
     style: 'range', hairStyle: 'crop', shape: 'square', smile: 'steady', hurt: 'grit', stache: true, silver: true,
     skin: 0xb87047, hair: 0x57403a, shirt: 0xf4c069, pants: 0x384758, boots: 0x573421,
     shoulder: .227, chest: .231, waist: .218, hip: .209, depth: .164, sleeve: .096,
@@ -213,6 +222,7 @@ export const cast: Record<Exclude<ResidentId, VisitorId>, Appearance> = {
     shift: -.015, elbow: .146, tilt: -.019, chin: -.013, swing: .932,
   },
   willa: {
+    rest: 'hip',
     style: 'range', hairStyle: 'braid', shape: 'heart', smile: 'friendly', hurt: 'grit', lashes: true,
     skin: 0xd7854a, hair: 0x79321b, shirt: 0xf6d689, pants: 0x394864, boots: 0x593422,
     shoulder: .204, chest: .212, waist: .169, hip: .205, depth: .148, sleeve: .087,
@@ -227,6 +237,7 @@ export const cast: Record<Exclude<ResidentId, VisitorId>, Appearance> = {
     shift: .027, elbow: .168, tilt: .018, chin: .031, swing: 1.02,
   },
   doug: {
+    rest: 'belt',
     style: 'climber', hairStyle: 'quiff', shape: 'square', smile: 'beam', hurt: 'grit', beard: true,
     skin: 0xe6a46c, hair: 0x572b21, shirt: 0xd46d27, pants: 0x38485d, boots: 0x73382a,
     shoulder: .224, chest: .226, waist: .169, hip: .179, depth: .154, sleeve: .094,
@@ -262,6 +273,7 @@ export const cast: Record<Exclude<ResidentId, VisitorId>, Appearance> = {
     shift: .023, elbow: .18, tilt: .019, chin: .04, swing: .938,
   },
   june: {
+    rest: 'hip',
     style: 'baker', hairStyle: 'bob', shape: 'taper', smile: 'warm', hurt: 'gasp', lashes: true,
     skin: 0xd68a5b, hair: 0x261b25, shirt: 0xf6d3a1, pants: 0x534145, boots: 0x5a372c,
     shoulder: .175, chest: .18, waist: .152, hip: .182, depth: .137, sleeve: .077,
@@ -270,19 +282,29 @@ export const cast: Record<Exclude<ResidentId, VisitorId>, Appearance> = {
   },
 }
 
+// A visitor can share a jacket cut without picking up the same mannerism.
+// Everyone else lets both hands hang loose.
+const guestRest: Partial<Record<VisitorId, Appearance['rest']>> = {
+  iris: 'hip', abe: 'belt', ed: 'hip', ada: 'belt', lena: 'hip', gus: 'belt',
+  zed: 'hip', vera: 'belt', beck: 'hip', pat: 'belt',
+}
 export const appearances: Record<string, Appearance> = { ...cast }
-for (const [id, { build, hairStyle, skin, hair, jacket }] of Object.entries(guests)) {
-  appearances[id] = { ...cast[build], hairStyle, skin, hair, jacket, silver: ['abe', 'gus', 'vera', 'pat'].includes(id) }
+for (const id of Object.keys(guests) as VisitorId[]) {
+  const { build, hairStyle, skin, hair, jacket } = guests[id]
+  appearances[id] = {
+    ...cast[build], hairStyle, skin, hair, jacket,
+    rest: guestRest[id], silver: ['abe', 'gus', 'vera', 'pat'].includes(id),
+  }
 }
 
 // People passing through town have no persistent resident record. Keep
 // their build and silhouette stable from the driver's seat to the pavement.
 const visitors: Appearance[] = [
   { ...cast.martin, style: 'blouse', hairStyle: 'crop', hair: 0x39252b, skin: 0x925337, squareSpecs: false },
-  { ...cast.mel, style: 'cardigan', hairStyle: 'pony', hair: 0x9b5a2d, skin: 0xe8a368, smile: 'friendly' },
+  { ...cast.mel, style: 'cardigan', hairStyle: 'pony', hair: 0x9b5a2d, skin: 0xe8a368, smile: 'friendly', rest: 'hip' },
   { ...cast.robin, style: 'trade', hairStyle: 'quiff', roundSpecs: true, skin: 0xc67640 },
   { ...cast.paz, style: 'blouse', hairStyle: 'bob', hair: 0x39252b, skin: 0xa86d3b, smile: 'reserved' },
-  { ...cast.jo, style: 'cardigan', hairStyle: 'crop', roundSpecs: true, skin: 0xd49465 },
+  { ...cast.jo, style: 'cardigan', hairStyle: 'crop', roundSpecs: true, skin: 0xd49465, rest: 'belt' },
   { ...cast.oscar, style: 'blouse', hairStyle: 'coils', hair: 0x392927, skin: 0x884329, smile: 'steady' },
 ]
 export function passerby(index: number) {

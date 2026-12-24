@@ -2,6 +2,7 @@ import type { BoardingPose } from './crew.ts'
 import type { DriverSeat } from './coachwork.ts'
 import type { Leaf } from './doors.ts'
 import { ease } from './gait.ts'
+import { wheelGrip } from './hands.ts'
 
 export const carDoor = { start: -0.317, end: 0.803, outside: 0.889 }
 type Opening = Pick<Leaf, 'start' | 'end' | 'outside'>
@@ -20,7 +21,8 @@ export function driverPath(seat: Pick<DriverSeat, 'x' | 'y'>, door: Opening, t: 
   return { x, y, yaw }
 }
 
-export function seated(seat: DriverSeat): BoardingPose {
+export function seated(seat: DriverSeat, grip = 1): BoardingPose {
+  const angle = (side: number) => side > 0 ? 0.48 : Math.PI - 0.48
   return {
     hips: seat.hips,
     shift: 0,
@@ -29,8 +31,9 @@ export function seated(seat: DriverSeat): BoardingPose {
     reach: 0,
     look: 0,
     elbowDown: 1,
+    grip: grip ? side => wheelGrip(seat.wheel, angle(side), side, grip) : undefined,
     hand(side) {
-      const [x, y, z] = seat.wheel(side > 0 ? 0.48 : Math.PI - 0.48)
+      const [x, y, z] = seat.wheel(angle(side))
       return [x - seat.x, y - seat.y, z]
     },
     foot(side) {
@@ -45,10 +48,11 @@ export function driverTransfer(seat: DriverSeat, door: Leaf, t: number, entering
   const { x, y, yaw } = driverPath(seat, door, t, entering)
   const c = Math.cos(yaw),
     s = Math.sin(yaw)
-  const pose = seated(seat)
+  const ramp = (a: number, b: number) => ease((t - a) / (b - a))
+  const release = ramp(0.014, 0.24)
+  const pose = seated(seat, 1 - release)
   const boot = pose.foot!,
     wheel = pose.hand!
-  const ramp = (a: number, b: number) => ease((t - a) / (b - a))
   const low = door.top - door.bottom < 1.1
   const edge = low ? door.bottom + 0.15 : seat.hips
   const rise = ramp(0.485, 0.79)
@@ -59,7 +63,6 @@ export function driverTransfer(seat: DriverSeat, door: Leaf, t: number, entering
   pose.look = -0.093 * tuck
   pose.glance = -0.36 * ramp(0, 0.218) * (1 - ramp(0.264, 0.56))
   pose.elbowDown = 1 - ramp(0.28, 0.63)
-  const release = ramp(0.014, 0.24)
   pose.hand = (side) => {
     const [a, b, h] = wheel(side)
     // The near hand braces by the seat while the other lets go of the wheel.

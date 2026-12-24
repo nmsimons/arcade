@@ -3,7 +3,7 @@ import type { LiveMesh, Mesh } from './geometry.ts'
 import type { BoardingPose } from './crew.ts'
 import { roadFrame } from './roadFrame.ts'
 import { suv } from './motorPool.ts'
-import { hingeGrip, slideOffset, slideTravel } from './doors.ts'
+import { handleGrip, hingeGrip, slideOffset, slideTravel } from './doors.ts'
 import { panels } from './forms.ts'
 import { ease } from './gait.ts'
 import { liftedAt, stowedAt, bagAction, sliderOpen, cargoOpening, tailgate, throughDoor, transferDuration, parcels, type Parcel } from './supplies.ts'
@@ -15,6 +15,12 @@ function cargoGrip(f: Flight, open: number, hand: number): Point {
     : hingeGrip(-suv.tailHinge, 2.148, -.297, 2.18, -open)
   const [x, y, z] = roadFrame(f.truck).place([-back, across, hand > 0 ? .748 : 1.029])
   return [(x - p.x) * c + (y - p.y) * s, (y - p.y) * c - (x - p.x) * s, z - p.z]
+}
+
+// The hatch handle runs across the SUV, a quarter turn from a side door.
+function latchGrip(f: Flight, open: number, amount: number) {
+  const angle = Math.atan2(f.truck.s, f.truck.c) + Math.PI / 2
+  return handleGrip(1, f.pilot.yaw - angle, open, amount)
 }
 
 // The right glove works the latch under the spare. The other catches
@@ -34,7 +40,9 @@ export function tendCargoPose(f: Flight, pose: BoardingPose) {
   pose.look = -.39 * weight
   pose.twist = (.076 - .391 * clear) * weight
   pose.elbowDown = .78
-  pose.gripWeight = side => weight * (side > 0 ? 1 - ease((open - .72) / .28) : 1)
+  const latch = weight * (1 - ease((open - .72) / .28))
+  pose.gripWeight = side => side > 0 ? latch : weight
+  pose.grip = side => side > 0 ? latchGrip(f, open, latch) : { axis: [0, 0, 1], amount: weight }
   pose.hand = side => cargoGrip(f, open, side)
 }
 
@@ -198,6 +206,17 @@ function stow(
   }
   pose.gripWeight = (d) =>
     d === puller && time > 1 ? 1 - r(gate ? 1.689 : 1.456, gate ? 1.86 : 1.813) : grip
+  pose.grip = d => {
+    // Release one end before reaching for the latch. The other hand
+    // keeps its grip until the case is resting on the bed or floor.
+    if (d === puller && brace > .5) {
+      const amount = ease(2 * brace - 1)
+      // The near hand opens the outside latch. The opposite hand
+      // closes the slider from its leading edge, thumb the other way.
+      return gate ? latchGrip(f, latch, amount) : handleGrip(side, p.yaw - f.yaw, 0, amount, d === side)
+    }
+    return { axis: [1, 0, 0], amount: (1 - withdraw) * (d === puller ? 1 - ease(2 * brace) : 1) }
+  }
   pose.hand = (d): Point => {
     const dx = x - p.x,
       dy = y - p.y
@@ -300,6 +319,7 @@ export function bagPose(f: Flight, pose?: BoardingPose) {
     pose.twist = (pose.twist ?? 0) + 0.156 * endOn * bend
     if (pose.gait) pose.gait.height -= sink
     pose.gripWeight = () => grip
+    pose.grip = () => ({ axis: [Math.cos(angleTurn), endOn, 0], amount: grip * (1 - aim) })
     pose.hand = (side): Point => {
       const hold = 0.278,
         u = 0.075 * side * endOn

@@ -11,6 +11,8 @@ type Builder = new () => Mesh
 const paint = utilityPaint('player')
 const enamel = 0xfff6df, steel = 0x404c50, tyre = 0x24272b, tint = 0x426374
 const rail = 1.795, width = .898, shoulder = 1.052, belt = 1.106, sill = .491
+// Leave a hand's breadth between the inside pull and the lining.
+const doorDepth = .032, lining = width - doorDepth, trim = .84 - doorDepth
 const { rear, front, halfTrack } = chassis.pickup
 const axles = [-rear, front]
 const radius = .431
@@ -62,25 +64,25 @@ function lower(m: Mesh, from: number, to: number, axle?: number, door = false) {
     const h = rim(a), k = rim(b)
     m.quad([a, width, h], [b, width, k], [b, width, shoulder], [a, width, shoulder], paint)
     if (door) {
-      m.quad([a, .811, h], [b, .811, k], [b, .811, shoulder], [a, .811, shoulder], steel)
-      m.quad([a, width, h], [b, width, k], [b, .811, k], [a, .811, h], paint)
+      m.quad([a, lining, h], [b, lining, k], [b, lining, shoulder], [a, lining, shoulder], steel)
+      m.quad([a, width, h], [b, width, k], [b, lining, k], [a, lining, h], paint)
     }
     a = b
   }
   m.quad([from, width, shoulder], [to, width, shoulder], [to, .84, belt], [from, .84, belt], paint)
   if (door) {
     for (const u of [from, to]) {
-      m.quad([u, .811, rim(u)], [u, width, rim(u)], [u, width, shoulder], [u, .811, shoulder], paint)
-      m.quad([u, .811, shoulder], [u, width, shoulder], [u, .84, belt], [u, .788, belt], paint)
+      m.quad([u, lining, rim(u)], [u, width, rim(u)], [u, width, shoulder], [u, lining, shoulder], paint)
+      m.quad([u, lining, shoulder], [u, width, shoulder], [u, .84, belt], [u, trim, belt], paint)
     }
-    m.quad([from, .811, shoulder], [to, .811, shoulder], [to, .788, belt], [from, .788, belt], steel)
+    m.quad([from, lining, shoulder], [to, lining, shoulder], [to, trim, belt], [from, trim, belt], steel)
   }
 }
 
 function sideWindow(m: Mesh, glass: Mesh, start: number, end: number, rake = 0) {
   windowCut(m, glass, (u, v) => [
     start + u * (end - start - v * rake), .84 - .052 * v, belt + v * (rail - belt),
-  ], paint, .054, .946, .126, .931, .038, .049, .052)
+  ], paint, .054, .946, .126, .931, .038, .049, doorDepth)
 }
 
 function sideDoor(MeshType: Builder, rear: boolean) {
@@ -95,13 +97,21 @@ function sideDoor(MeshType: Builder, rear: boolean) {
   m.box(skirt, .833, .398, end - skirt, .064, sill - .398, paint)
   sideWindow(m, glass, start, end, rear ? 0 : .146)
   const handle = rear ? suv.rearHandle : suv.frontHandle
-  m.box(handle - .072, .893, suv.handleHeight - .021, .144, .062, .042, tyre)
+  // The hands and the moving pulls share the same centres. Keep the
+  // space behind each bar open for curled fingers.
+  const z = suv.handleHeight
+  for (const v of [suv.insidePull, suv.outsidePull]) {
+    const panel = v < width ? lining : width
+    m.tube([handle - .074, v, z], [handle + .074, v, z], .016, tyre, 6)
+    for (const offset of [-.07, .07])
+      m.box(handle + offset - .014, Math.min(v, panel) - .012, z - .018, .028, Math.abs(v - panel) + .024, .036, tyre)
+  }
   if (!rear) {
     m.tube([.754, .855, 1.137], [.673, 1.038, 1.214], .021, steel, 5)
     m.box(.634, .978, 1.192, .064, .143, .212, tyre)
     m.box(.63, .99, 1.207, .006, .118, .181, 0x91a4a3)
   }
-  const leaf = { start, end, outside: width, inside: .811, bottom: .398, top: rail, motion: 'hinge' as const }
+  const leaf = { start, end, outside: width, inside: lining, bottom: .398, top: rail, motion: 'hinge' as const }
   return { leaf, panel: m, glass }
 }
 

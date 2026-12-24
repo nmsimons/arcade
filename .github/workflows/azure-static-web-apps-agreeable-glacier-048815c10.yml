@@ -107,16 +107,15 @@ jobs:
     container:
       image: ${{ needs.validate.outputs.playwright-image }}
       options: --init --ipc=host
-    name: ${{ needs.validate.outputs.fast == 'true' && 'Homepage smoke checks' || format('Browser checks ({0}/6)', matrix.shard) }}
-    # The software WebGL sweeps used to share a shard with the editor.
-    # Keep the 45-minute limit, including time to upload diagnostics.
+    name: ${{ needs.validate.outputs.fast == 'true' && 'Homepage smoke checks' || format('Browser checks ({0}/9)', matrix.shard) }}
+    # Include time to upload diagnostics even on slower hosts.
     timeout-minutes: 45
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(needs.validate.outputs.fast == 'true' && '[1]' || '[1, 2, 3, 4, 5, 6]') }}
+        shard: ${{ fromJSON(needs.validate.outputs.fast == 'true' && '[1]' || '[1, 2, 3, 4, 5, 6, 7, 8, 9]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -134,12 +133,22 @@ jobs:
       - name: Test browser routes, recovery and controls
         if: needs.validate.outputs.fast != 'true'
         run: |
-          sweeps='chopperValley(Distance|RidgeFlight|RoadView|Shading|Visibility)\.dev\.spec\.mjs'
-          if [ "$SHARD" -le 4 ]; then
-            npm run test:browser -- --grep-invert "$sweeps" --shard="$SHARD/4" --reporter=line,json
-          else
-            npm run test:browser -- --grep "$sweeps" --shard="$((SHARD - 4))/2" --reporter=line,json
-          fi
+          # Two simultaneous software WebGL renderers can stall each other's
+          # readbacks. Give each valley worker a runner and group the longest
+          # sweeps by measured cost, since a single test can draw 684 frames.
+          valley='chopperValley.*\.spec\.mjs'
+          flight='chopperValley(Distance|RidgeFlight)\.dev\.spec\.mjs'
+          road='chopperValley(RoadView|Shading)\.dev\.spec\.mjs'
+          visibility='chopperValleyVisibility\.dev\.spec\.mjs'
+          case "$SHARD" in
+            1|2|3|4) set -- --grep-invert "$valley" --shard="$SHARD/4" ;;
+            5|6) set -- --workers=1 --grep "$valley" --grep-invert "$flight|$road|$visibility" --shard="$((SHARD - 4))/2" ;;
+            7) set -- --workers=1 --grep "$flight" ;;
+            8) set -- --workers=1 --grep "$road" ;;
+            9) set -- --workers=1 --grep "$visibility" ;;
+            *) exit 1 ;;
+          esac
+          npm run test:browser -- "$@" --reporter=line,json
         env:
           SHARD: ${{ matrix.shard }}
           PLAYWRIGHT_JSON_OUTPUT_NAME: browser-timings/shard-${{ matrix.shard }}.json

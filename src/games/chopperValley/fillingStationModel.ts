@@ -228,12 +228,14 @@ export function pumpHoses(m: Mesh, f: Flight) {
     }
     sweep(m, { p: line, n: 16, straight: 0 }, 0.029, rubber)
     at(m, tip.x, tip.y, tip.z, tip.yaw, () => {
-      m.tube([0.076, 0, 0.049], [0.208, 0, 0.025], 0.028, silver, 7)
+      m.tube([0.076, 0, 0.074], [0.208, 0, 0.025], 0.028, silver, 7)
       m.tube([0.208, 0, 0.025], [0.324, 0, -0.127], 0.025, silver, 7)
-      m.tube([-0.084, 0, -0.111], [-0.035, 0, 0.021], 0.039, rubber, 6)
-      m.box(-0.08, -0.052, 0.018, 0.21, 0.104, 0.087, gold)
-      m.box(-0.066, -0.026, -0.088, 0.153, 0.052, 0.027, steel)
-      m.box(0.065, -0.026, -0.066, 0.026, 0.052, 0.09, gold)
+      // Keep the trigger inside the fingers and the housing clear of the thumb.
+      m.tube([-0.084, 0, -0.111], [-0.022, 0, -0.067], 0.034, rubber, 6)
+      m.tube([-0.018, 0, -0.075], [0.018, 0, 0.075], 0.023, rubber, 6)
+      m.box(-0.08, -0.052, 0.055, 0.21, 0.104, 0.056, gold)
+      m.box(-0.045, -0.026, -0.088, 0.143, 0.052, 0.021, steel)
+      m.box(0.075, -0.026, -0.07, 0.023, 0.052, 0.13, gold)
     })
     if (m.pixelsPerMetre > 9) {
       m.material = 40

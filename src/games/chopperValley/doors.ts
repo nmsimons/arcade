@@ -3,6 +3,7 @@ import { cabinMaterial, type DriverSeat } from './coachwork.ts'
 import type { Visit } from './boarding.ts'
 import { traveller, type BoardingPose } from './crew.ts'
 import { ease } from './gait.ts'
+import type { Grip } from './hands.ts'
 import type { Mesh } from './geometry.ts'
 import type { Flight, Point } from './flight.ts'
 
@@ -274,6 +275,13 @@ export function fitDoors(MeshType: MeshClass, body: Mesh, kind: Kind, length = 0
 }
 
 export const hingeSweep = 1.38
+// The thumb points along the bar. Reaching from the other side of the
+// door reverses the hand while the hinge and handle turn together.
+export function handleGrip(side: number, yaw: number, open: number, amount: number, outside = false): Grip {
+  const angle = -side * open * hingeSweep - yaw + (outside ? Math.PI : 0)
+  return { axis: [Math.cos(angle), Math.sin(angle), 0], amount }
+}
+
 export function hingeGrip(pivot: number, outer: number, u: number, v: number, open: number) {
   const angle = open * hingeSweep,
     c = Math.cos(angle),

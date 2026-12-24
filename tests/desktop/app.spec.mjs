@@ -42,6 +42,21 @@ const launch = directory => electron.launch({
   env: { ...process.env, ARCADE_USER_DATA: directory, ELECTRON_RUN_AS_NODE: undefined },
 })
 
+async function quitArcade(app, page) {
+  const quit = page.getByRole('button', { name: 'Quit arcade', exact: true })
+  await expect(quit).toBeVisible()
+  const child = app.process()
+  // On Linux the renderer can close before it acknowledges the mouse click.
+  // Only accept that specific race, and still require a clean process exit.
+  await Promise.all([
+    app.waitForEvent('close'),
+    quit.click().catch(error => {
+      if (!error.message.includes('Target page, context or browser has been closed')) throw error
+    }),
+  ])
+  expect(child.exitCode).toBe(0)
+}
+
 test('installed assets, deep routes, file saves, and fullscreen work without a server', async ({}, info) => {
   const directory = mkdtempSync(join(tmpdir(), 'arcade-desktop-'))
   let app
@@ -78,10 +93,18 @@ test('installed assets, deep routes, file saves, and fullscreen work without a s
       window.arcadeDesktop.storage.setItem('arcade.jumping.times.v1', '{"desktop-test":42}')
       localStorage.setItem('arcade.jumping.times.v1', '{"browser-only":1}')
     })
-    await page.getByRole('button', { name: 'Toggle fullscreen', exact: true }).click()
-    await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isFullScreen())).toBe(true)
-    await page.getByRole('button', { name: 'Toggle fullscreen', exact: true }).click()
-    await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isFullScreen())).toBe(false)
+    const window = await app.browserWindow(page)
+    const toggle = page.getByRole('button', { name: 'Toggle fullscreen', exact: true })
+    for (const fullscreen of [true, false]) {
+      await toggle.click()
+      // The native flag can change before the footer moves to its new position.
+      // Wait for the renderer to catch up before targeting the button again.
+      await expect.poll(async () => {
+        const state = await window.evaluate(win => ({ fullscreen: win.isFullScreen(), size: win.getContentSize() }))
+        const viewport = await page.evaluate(() => [innerWidth, innerHeight])
+        return { fullscreen: state.fullscreen, resized: state.size.every((n, i) => n === viewport[i]) }
+      }).toEqual({ fullscreen, resized: true })
+    }
     for (const [route, title] of [['hard-vacuum', 'Hard Vacuum'], ['bumper-ball', 'BUMPER BALL'], ['urban-fire', 'Urban Fire']]) {
       await page.goto(`arcade://game/${route}`)
       await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible(gameStartup)
@@ -107,18 +130,14 @@ test('installed assets, deep routes, file saves, and fullscreen work without a s
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog')).toBeVisible()
     expect(errors).toEqual([])
-    const firstClosed = app.waitForEvent('close')
     await page.getByRole('button', { name: 'Back to arcade', exact: true }).click()
-    await page.getByRole('button', { name: 'Quit arcade', exact: true }).click()
-    await firstClosed
+    await quitArcade(app, page)
     app = undefined
     app = await launch(directory)
     page = await app.firstWindow()
     await expect(page.getByRole('button', { name: 'Quit arcade', exact: true })).toBeVisible()
     expect(await page.evaluate(() => window.arcadeDesktop.storage.getItem('arcade.jumping.times.v1'))).toBe('{"desktop-test":42}')
-    const closed = app.waitForEvent('close')
-    await page.getByRole('button', { name: 'Quit arcade', exact: true }).click()
-    await closed
+    await quitArcade(app, page)
     app = undefined
   } finally {
     if (app) await app.close()

@@ -322,6 +322,13 @@ observers record whether an anchor was ever drawn. Together these took the
 spec from 346 s to 221 s of local test time (4 workers on an M5 Pro); its
 rope, ladder and ledge playtests are 55 to 70% faster.
 
+CI runs the Chopper Valley checks with one Playwright worker per runner.
+Two software WebGL sessions on the same host can stall each other's pixel
+reads. Two jobs split the regular valley tests. Three more group the long
+camera and lighting sweeps by run time. The rest of the arcade uses four
+shards with two workers each. To reproduce a valley check locally, append
+`--workers=1` to its Playwright command.
+
 CI uploads a Playwright JSON report for each browser shard as
 `browser-timings-<shard>`. `node scripts/browser-timings.mjs <folder>` lists the
 slowest files and tests from downloaded reports.
@@ -510,8 +517,7 @@ What to run, and what to leave out:
   runs, running the tier as well adds 19 minutes and checks nothing new.
 - **On Windows ARM, leave the plain set to CI.** Playwright ships only x64 Windows builds of Chromium and WebKit,
   so there they run under emulation: 88 minutes for the plain set, with a dozen failures that are the machine's.
-  CI runs the same set on every pull request. Two shards cover the long Chopper Valley software WebGL
-  sweeps and four cover the remaining tests. Push the branch first, and run
+  CI runs the same set on every pull request. Push the branch first, and run
   locally what CI cannot: the `JUMPING_WEBGL=1` set, which needs Edge and a GPU.
 - **The `*-edge-canvas` projects are a baseline, not routine coverage.** They are over half of the GPU set's test
   time and exist to tell a failure of the browser from a failure of the renderer. Run the two 3D projects, then

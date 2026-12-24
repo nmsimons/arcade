@@ -22,12 +22,25 @@ test('the rear slider stays evenly lit under its rail as the rotor turns', async
     // Sample a strip of ivory just below the rear windows, clear of the
     // handle. Allow a blade to cross it but no persistent grey rectangle.
     const p = v.project(1.014, 1.11, 1.29)
+    const left = Math.round(p.x) - 16, bottom = gl.drawingBufferHeight - Math.round(p.y) - 2
+    // Keep the full camera, pixel grid and both shadow maps. Only the
+    // final colour pass can be clipped to the strip read at each angle.
+    const bind = gl.bindFramebuffer.bind(gl)
+    gl.bindFramebuffer = (target, buffer) => {
+      bind(target, buffer)
+      if (target === gl.READ_FRAMEBUFFER) return
+      if (buffer) gl.disable(gl.SCISSOR_TEST)
+      else {
+        gl.scissor(left, bottom, 32, 4)
+        gl.enable(gl.SCISSOR_TEST)
+      }
+    }
     const pixels = new Uint8Array(32 * 4 * 4)
     const samples = []
     for (let i = 0; i < 12; i++) {
       f.phase = (i * Math.PI) / 24
       renderer.draw(f, v)
-      gl.readPixels(Math.round(p.x) - 16, 680 - Math.round(p.y) - 2, 32, 4, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+      gl.readPixels(left, bottom, 32, 4, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
       let red = 0
       for (let j = 0; j < pixels.length; j += 4) red += pixels[j]
       samples.push(red / 128)

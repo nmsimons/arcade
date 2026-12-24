@@ -1,4 +1,5 @@
 import { greetInPractice } from './helpers/blackwood.mjs'
+import { advanceFlight, installFlightClock, pauseFlight } from './helpers/chopperValley.mjs'
 import { test, expect } from './helpers/test.mjs'
 import { story } from '../../src/games/chopperValley/story/book.ts'
 import { price, dayQuote } from '../../src/games/chopperValley/story/rates.ts'
@@ -509,16 +510,23 @@ test('visit an edited resident in the right room, observe the next stop and talk
     at: 'ropes', motion: 'letter', action: 'Reading the price tag', seconds: 3,
   })
   expect(draft.cast.doug.routine).toEqual(story.cast.doug.routine)
+  // The rehearsal opens in its own tab. Drive the three-second stop by
+  // simulation time even when software rendering falls behind the flight clock.
+  await installFlightClock(context, { deferFirstDraw: true })
   const launch = context.waitForEvent('page')
   await button(page, 'Visit Doug North · Morning').click()
   const game = await launch
   try {
     const task = game.locator('.valley-task')
     await expect(task).toHaveText('Doug North · Reading the price tag', { timeout: 25000 })
+    await pauseFlight(game)
+    await advanceFlight(game, 100)
     await expect(game.locator('canvas[data-day]')).toHaveAttribute('data-room', 'Shop floor')
-    await expect(task).toHaveText('Doug North · Counting out the last of his cash', { timeout: 18000 })
+    await advanceFlight(game, 3100)
+    await expect(task).toHaveText('Doug North · Counting out the last of his cash')
     await capture(game, info, 'visiting-doug')
     await game.keyboard.press('e')
+    await advanceFlight(game, 100)
     await expect(game.locator('canvas[data-day]')).toHaveAttribute('data-greeting', 'doug')
     await expect(game.locator('canvas[data-day]')).toHaveAttribute('data-mood', 'awkward')
     expect(await game.evaluate((k) => localStorage.getItem(k), slot)).toBe('my own game')

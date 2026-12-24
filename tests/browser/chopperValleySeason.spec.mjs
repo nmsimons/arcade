@@ -1,5 +1,5 @@
 import { test, expect } from './helpers/test.mjs'
-import { advanceFlight, expectFocusRing, installFlightClock, installFlightPad, menuStick, pauseFlight, simulateFlight } from './helpers/chopperValley.mjs'
+import { advanceFlight, expectFocusRing, installFlightClock, installFlightPad, menuStick, pauseFlight, presentFlight, simulateFlight } from './helpers/chopperValley.mjs'
 import { hold, tap } from './helpers/controller.mjs'
 import { advanceSimulation } from './helpers/simulation.mjs'
 import { saveKey, summerSession } from '../../src/games/chopperValley/autosave.ts'
@@ -747,19 +747,21 @@ test('a pilot at the levers can decline the risk to a customer and practise with
 })
 
 async function walkToMill(page, night = false) {
-  await installFlightClock(page)
+  test.setTimeout(90_000)
+  await installFlightClock(page, { deferFirstDraw: true })
   await installFlightPad(page)
   await page.goto('/chopper-valley/blackwood?start=mill-yard' + (night ? '&night=full' : ''))
   const hud = page.locator('canvas[data-pilot]')
   await expect(hud).toHaveAttribute('data-pilot', 'seated', { timeout: 15000 })
   await pauseFlight(page)
-  await advanceFlight(page, 1750)
+  await simulateFlight(page, 1750)
   await tap(page, 3)
   await advanceFlight(page, 3400)
   await expect(hud).toHaveAttribute('data-pilot', 'walking')
 
   // Aim each stick movement from the actual camera bearing. Let go at
   // each corner so the follow camera can turn before the next leg.
+  // The HUD tracks every turn. Draw at the door and at the controls.
   async function walkTo(x, y, run = false) {
     const { pilotX, pilotY, rotation } = await hud.evaluate(c => ({ ...c.dataset }))
     const angle = Math.atan2(y - pilotY, x - pilotX) + Number(rotation)
@@ -768,15 +770,17 @@ async function walkToMill(page, night = false) {
       [pressure * Math.cos(angle), pressure * Math.sin(angle), 0, 0])
     await simulateFlight(page, Math.round(1000 * Math.hypot(x - pilotX, y - pilotY) / (run ? 6.55 : 1.64)))
     await page.evaluate(() => window.testPad.axes.fill(0))
-    await advanceFlight(page, 660)
+    await simulateFlight(page, 660)
   }
   await walkTo(8, -70) // around the tail
   await walkTo(3, -61.6, true) // past the pallet stacks
   await walkTo(millDoor.x, millDoor.y + 1.8, true)
   await walkTo(millDoor.x, operatorSpot.y + .2)
+  await presentFlight(page)
   await expect(hud).toHaveAttribute('data-room', 'Saw line')
   await expect(hud).toHaveAttribute('data-crane', '')
   await walkTo(operatorSpot.x, operatorSpot.y)
+  await presentFlight(page)
   return hud
 }
 
@@ -791,7 +795,6 @@ test('night free flight lets the pilot walk into Cole Timber without opening the
 })
 
 test('free flight connects the Mill yard helipad to the practice controls on foot', async ({ page }) => {
-  test.setTimeout(90_000)
   const hud = await walkToMill(page)
   await expect(page.getByText(/Practise crane/)).toBeVisible()
   await tap(page, 2)

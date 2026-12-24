@@ -1,4 +1,4 @@
-import { drawWires, gridModels } from './powerModels.ts'
+import { drawWireMarkers, drawWires, gridModels } from './powerModels.ts'
 import { glazedLeaf } from './buildings/glazing.ts'
 import type { Part } from './foreground.ts'
 import type { Entrance } from './buildings/entrances.ts'
@@ -955,7 +955,7 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
     activity(m, f, wind, v)
     if (v) {
       movement(m, f, v, fleetMeshes(), night)
-      drawWires(m, v, night)
+      drawWireMarkers(m, v)
     }
   } else if (f.training) {
     activity(m, f, wind, v)
@@ -1001,6 +1001,7 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
   drawCabin(m, airframe(f), f, v?.zoom ?? Infinity, offscreen ? 'offscreen' : 'full')
   if (offscreen) {
     finishWithoutAircraft(m, cue)
+    if (!f.region) drawWires(m, v, night)
     atmosphere(m, f, v, wind)
     return m.buffer.subarray(0, m.length)
   }
@@ -1072,6 +1073,7 @@ export function helicopter(f: Flight, wind = 0, v?: View, stream = new LiveMesh(
   }
   m.solidLength = m.length
   if (f.crash || f.rpm < 0.08) m.shadowLength = m.length
+  if (v && !f.region) drawWires(m, v, night)
   // Depth-test goals against the scene, without casting a shadow or
   // writing depth into the rotor, particle or visibility passes.
   if (cue) m.appendWorld(cue)

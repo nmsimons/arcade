@@ -1,6 +1,6 @@
 import type { Point } from './flight.ts'
 import type { Cell, LiveMesh, Mesh } from './geometry.ts'
-import { fences, piers, spans, standby, supports, switchyards, type Support } from './powerGrid.ts'
+import { fences, piers, spans, standby, supports, switchyards, type Span, type Support } from './powerGrid.ts'
 import { lettering } from './lettering.ts'
 import type { View } from './view.ts'
 import { inFrame, localScale } from './visibility.ts'
@@ -206,13 +206,29 @@ function cable(m: LiveMesh, v: View, points: Point[], radius: number, color: num
   }
 }
 
+function spanInFrame(v: View, { start, end, high }: Span) {
+  const reach = Math.hypot(end.x - start.x, end.y - start.y, end.z - start.z) / 2
+  return inFrame(v, (start.x + end.x) / 2, (start.y + end.y) / 2, (start.z + end.z) / 2 + (high ? 19 : 11), reach + 12)
+}
+
+// Blend after the aircraft, sling and scenery have filled the depth buffer.
+// The fractional part sets coverage close to the pilot. A distant span
+// should recede into the landscape without leaving a solid black shadow.
 export function drawWires(m: LiveMesh, v: View, night: boolean) {
   m.transform = p => p
-  for (const { start, end, wires, balls, high, ballRadius, wireRadius } of spans) {
-    const reach = Math.hypot(end.x - start.x, end.y - start.y, end.z - start.z) / 2
-    if (!inFrame(v, (start.x + end.x) / 2, (start.y + end.y) / 2, (start.z + end.z) / 2 + (high ? 19 : 11), reach + 12)) continue
-    m.material = 28
-    for (const w of wires) cable(m, v, w, wireRadius, night ? 0x687e8c : 0x0e171c)
+  for (const span of spans) {
+    if (!spanInFrame(v, span)) continue
+    m.material = span.high ? 28.52 : 28.39
+    for (const w of span.wires) cable(m, v, w, span.wireRadius, night ? 0x687e8c : 0x0e171c)
+  }
+  m.material = 0
+}
+
+export function drawWireMarkers(m: LiveMesh, v: View) {
+  m.transform = p => p
+  for (const span of spans) {
+    if (!span.balls.length || !spanInFrame(v, span)) continue
+    const { balls, ballRadius } = span
     for (const [x, y, z] of balls) {
       const r = Math.max(ballRadius, Math.min(.92, 2.5 / (m.pixelsPerMetre * localScale(v, x, y, z))))
       m.material = 8

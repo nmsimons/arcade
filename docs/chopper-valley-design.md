@@ -241,7 +241,7 @@ For the valley chart, hold **LB / L1** on foot or **X / □** in a vehicle. On k
 
 Keep the flight model independent of drawing detail. Survey contact envelopes once, share tree placements between the renderer and collision tests, and use the same triangles for terrain height and rendering. Compare low hover, Main Street, ridge and high survey views with `node scripts/benchmark-chopper-valley.mjs`. Compare submission counts and warm batch timing on the same hardware. Also fly the route and check for obstructions and visible changes in detail.
 
-Draw and test each suspended conductor along the same sagging path. Preserve the gap below it. Keep the wires close to one art pixel in flight, dark against daylight and silver in moonlight. Check visibility against forest and rooftops as the camera pulls away. A direct wire strike brings the aircraft down. A snag confined to the sling returns the generator to Mill yard. Check both departures from [East field](/chopper-valley/blackwood?start=east-field) and the loaded flight out of Mill yard when changing the survey.
+Draw and test each suspended conductor along the same sagging path. Preserve the gap below it. Keep the wires close to one art pixel in flight, dark by day and silver in moonlight. Blend them into the scenery with distance from the pilot. Give the closely spaced town wires less contrast and keep the orange markers solid. Check both forest and rooftops on approach and from altitude. A direct wire strike brings the aircraft down. A snag confined to the sling returns the generator to Mill yard. Check both departures from [East field](/chopper-valley/blackwood?start=east-field) and the loaded flight out of Mill yard when changing the survey.
 
 ### Proposed jobs
 

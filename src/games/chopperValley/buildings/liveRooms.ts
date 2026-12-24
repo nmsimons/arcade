@@ -72,8 +72,10 @@ function prepare(lot: Lot, facade: Facade) {
       const room = interiorMesh(floor, false, { inspection, showAbove: false, heads: shell.heads })
       at(house, lot.x, lot.y, baseZ, lot.turn, () => house.stamp(room))
     }
-    for (const cover of Object.values(shell.canopies))
+    for (const cover of Object.values(shell.canopies)) {
+      if (!cover) continue
       for (let k = cover.first * 5; k < cover.end * 5; k++) house.data.push(shell.mesh.data[k])
+    }
     full = { mesh: house, lights: new Float32Array(lights) }
     return full
   }

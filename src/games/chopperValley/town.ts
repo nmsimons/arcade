@@ -259,10 +259,12 @@ export function streetBuilding(cell: Cell, b: (typeof blocks)[number]) {
     shopSign(m, b, front + cover.depth * sign, shopCover.lip, paint)
     if (use==='hotel') {
       const y=cover.postY, beam=0x71462e
-      for(const u of cover.posts) {
+      for(const [i, u] of cover.posts.entries()) {
+        const post = m.data.length
         m.box(u-.13,y-.13,0,.26,.26,.56,0xa79579)
         m.box(u-.092,y-.092,.56,.184,.184,1.94,beam)
         m.tube([u,y,1.94],[u+Math.sign(x-u)*.65,y,2.53],.101,beam,4)
+        m.overhang(post, `post-${i}`)
       }
       const span=cover.width-.26
       const rim = m.data.length

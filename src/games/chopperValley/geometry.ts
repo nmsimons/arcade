@@ -68,16 +68,19 @@ import { barn, bushTree, station, stone, tussock } from './scenery.ts'
 import { roofDrop } from './roofs.ts'
 const tau = 2 * Math.PI
 export type OverhangSide = 'front' | 'rear'
+// Give each support its own sightline. A post in front of the pilot
+// can hide them even when the porch roof and the rest of the house don't.
+export type OverhangGroup = OverhangSide | `post-${number}`
 export class Mesh {
   data: number[] = []
   entrances?: Entrance[]
-  overhangs?: { from: number; to: number; side: OverhangSide }[]
+  overhangs?: { from: number; to: number; group: OverhangGroup }[]
   // Record complete overhead assemblies, including their underside,
   // hardware and painted markings. Offsets use the same units as hinges.
-  overhang(from: number, side: OverhangSide = 'front') {
+  overhang(from: number, group: OverhangGroup = 'front') {
     if (from === this.data.length) return
     this.overhangs ??= []
-    this.overhangs.push({ from, to: this.data.length, side })
+    this.overhangs.push({ from, to: this.data.length, group })
   }
   // A zero turn marks a roll-up door. Store offsets into the original
   // mesh so paint, hardware, panes and night lighting move together.
@@ -116,8 +119,8 @@ export class Mesh {
     if (mesh.overhangs) {
       const offset = this.data.length
       this.overhangs ??= []
-      for (const { from, to, side } of mesh.overhangs)
-        this.overhangs.push({ from: offset + from, to: offset + to, side })
+      for (const { from, to, group } of mesh.overhangs)
+        this.overhangs.push({ from: offset + from, to: offset + to, group })
     }
     // Keep the hinges attached to the correct leaves when a house is
     // instanced on a rotated lot.

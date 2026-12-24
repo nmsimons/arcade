@@ -16,10 +16,11 @@ import { createInput, isNeutral } from '../src/games/chopperValley/input.ts'
 import { chassis, oneMph } from '../src/games/chopperValley/driving.ts'
 import { initialFlight, dt, neutral, step } from '../src/games/chopperValley/flight.ts'
 import { bridge, creek, pads, terrainHeight } from '../src/games/chopperValley/valley.ts'
-import { mainStreet, riverside } from '../src/games/chopperValley/district.ts'
+import { mainStreet, neighbours, riverside } from '../src/games/chopperValley/district.ts'
+import { buildings } from '../src/games/chopperValley/buildings/inventory.ts'
 import { airfield, hangars, bravo, readyRoom } from '../src/games/chopperValley/airfield.ts'
 import { airport } from '../src/games/chopperValley/airport.ts'
-import { lakeBuildings } from '../src/games/chopperValley/lakeBuildings.ts'
+import { cottageRooms, lakeBuildings } from '../src/games/chopperValley/lakeBuildings.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
 import { support } from '../src/games/chopperValley/traversal.ts'
 import { helicopter, LiveMesh, Mesh } from '../src/games/chopperValley/geometry.ts'
@@ -88,6 +89,36 @@ test('jumping into a wall keeps it opaque while a canopy over the pilot can stil
     if (shutter) assert.ok(braced, lot.id)
     assert.equal(covered, lot === readyRoom, lot.id)
   }
+})
+
+test('a porch vault fades only the awning and the post in front of the pilot', () => {
+  const lot = neighbours.orchard.lot
+  const size = lakeBuildings.tileSize
+  const tile = lakeBuildings.tile(Math.floor(lot.x / size), Math.floor(lot.y / size))
+  const parts = staticParts(tile).filter(t => t.key === lot || t.facade === lot)
+  const f = initialFlight(), p = f.pilot
+  f.rooms = cottageRooms()
+  Object.assign(p, {
+    mode: 'walking', x: lot.x + 1.34, y: lot.y - buildings[lot.id].depth / 2 - 1.1,
+    z: lot.z, yaw: Math.PI / 2, focus: 1, parking: f.parking,
+  })
+  stand(p)
+  const blockers = foreground(), stream = new LiveMesh(), follow = groundFollow()
+  const seen = new Set()
+  for (let i = 0; i <= 20; i++) {
+    step(f, { ...neutral(), walk: { x: 0, y: 1, jump: i >= 10 } })
+    const v = framing(f, 0, 1200, 800, false, false, Math.PI - .25, 0, 0, follow)
+    helicopter(f, 0, v, stream, .5)
+    if (blockers.begin(f, v, stream, 'walking', false)) blockers.scan(parts)
+    blockers.finish()
+    assert.ok(!blockers.covered.has(lot))
+    for (const key of blockers.covered) seen.add(key)
+  }
+  assert.equal(p.travel.mode, 'vault')
+  const faded = parts.filter(part => seen.has(part.key))
+  assert.equal(faded.length, 2)
+  assert.ok(faded.some(t => t.z > 2))
+  assert.ok(faded.some(t => t.z < 2 && t.x > lot.x && t.x < lot.x + 2))
 })
 
 test('a second tree has its own delay and an unrelated tree never fades', () => {

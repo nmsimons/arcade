@@ -1,5 +1,5 @@
 import type { Flight } from './flight.ts'
-import type { LiveMesh, OverhangSide } from './geometry.ts'
+import type { LiveMesh, OverhangGroup } from './geometry.ts'
 import type { View } from './view.ts'
 import type { Tile, Tree } from './region.ts'
 import { doorOpeningRate } from './buildings/inventory.ts'
@@ -15,15 +15,16 @@ export type Part = {
 }
 
 // A door opening or shutting swaps the whole mesh. Keep a stable fade
-// for each side of this address across both meshes and streamed tiles.
-const covers = new WeakMap<object, Record<OverhangSide, object>>()
-export function overhangPart(facade: object, side: OverhangSide, from: number, to: number): Part {
+// for each awning and post across both meshes and streamed tiles.
+const covers = new WeakMap<object, Partial<Record<OverhangGroup, object>>>()
+export function overhangPart(facade: object, group: OverhangGroup, from: number, to: number): Part {
   let keys = covers.get(facade)
   if (!keys) {
-    keys = { front: {}, rear: {} }
+    keys = {}
     covers.set(facade, keys)
   }
-  return { key: keys[side], facade, first: from / 5, end: to / 5 }
+  const key = keys[group] ??= {}
+  return { key, facade, first: from / 5, end: to / 5 }
 }
 
 type Ray = { x: number; y: number; z: number; dx: number; dy: number; dz: number; limit: number }
@@ -63,10 +64,10 @@ function hit(r: Ray, data: Float32Array | number[], stride: number, first: numbe
 export function staticParts({ data, parts = [], facades, overhangs }: Tile, offset = 0) {
   const sorted: Part[] = []
   facades?.forEach(([first, end], key) => {
-    for (const { from, to, side } of overhangs ?? []) {
+    for (const { from, to, group } of overhangs ?? []) {
       if (from < first * 5 || to > end * 5) continue
       if (first < from / 5) sorted.push({ first, end: from / 5, key })
-      sorted.push(overhangPart(key, side, from, to))
+      sorted.push(overhangPart(key, group, from, to))
       first = to / 5
     }
     if (first < end) sorted.push({ first, end, key })

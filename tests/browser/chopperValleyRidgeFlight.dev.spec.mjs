@@ -161,9 +161,9 @@ test('the 5° chase view keeps the river and both banks intact below the canyon 
       renderer.draw(f, v)
       // Previously the bottom of the river hung above open sky and the
       // foreground road and tree roots floated across the channel.
-      // Follow the bend at both zooms. The channel runs right of the
-      // helicopter here and its left bank crosses the screen centre.
-      for (const east of [904, 911, 918]) {
+      // Sample the bend just inside the bottom edge at each zoom.
+      // Close crops out the first 35 metres visible in Wide.
+      for (const east of wide ? [904, 911, 918] : [939, 946, 953]) {
         const point = v.project(east, channel(east), riverLevel(east))
         const centre = Math.round(point.x / 2)
         const y = 303 - Math.floor(point.y / 2)
@@ -175,7 +175,7 @@ test('the 5° chase view keeps the river and both banks intact below the canyon 
           if (r + g + b === 0 || (g > 205 && b > 205)) gaps++
           if (x >= centre - 20 && x < centre + 20 && g > r + 20 && b > r + 20) water++
         }
-        rows.push({ wide, y, gaps, water })
+        rows.push({ wide, east, y, gaps, water })
       }
     }
     renderer.dispose()

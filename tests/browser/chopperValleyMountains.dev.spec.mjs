@@ -163,8 +163,9 @@ test('a low bank beside a clear cabin keeps its tree and ground prop solid even 
 })
 
 test('looking under a steep bank clears the pines rooted on its hidden side', async ({ page }) => {
+  // Keep the original trees in frame at the closer cruise zoom.
   await page.route('**/steep-bank', route =>
-    route.fulfill({ contentType: 'text/html', body: '<canvas width="800" height="450"></canvas>' }),
+    route.fulfill({ contentType: 'text/html', body: '<canvas width="1200" height="450"></canvas>' }),
   )
   await page.goto('/steep-bank')
   const pines = await page.evaluate(async () => {
@@ -189,13 +190,14 @@ test('looking under a steep bank clears the pines rooted on its hidden side', as
       x: 0, y: 0, z: 14, grounded: false, yaw: -Math.PI / 2, vy: -30, pitch: 0.49,
     })
     const look = { rotation: 0, tilt: 0, elevation: 5 * Math.PI / 180 }
-    const v = framing(f, 1.4, 800, 450, false, false, 0, 0, 0, undefined, look)
+    const v = framing(f, 1.4, gl.canvas.width, gl.canvas.height, false, false, 0, 0, 0, undefined, look)
     const pixels = new Uint8Array(11 * 11 * 4)
     function sample() {
       renderer.draw(f, v)
       return trees.map(({x, y, z}) => {
         const p = v.project(x, y, z + 4)
-        gl.readPixels(Math.round(p.x) - 5, 450 - Math.round(p.y) - 5, 11, 11, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+        if (p.x < 6 || p.x > v.w - 6 || p.y < 6 || p.y > v.h - 6) throw Error('Pine sample outside the view')
+        gl.readPixels(Math.round(p.x) - 5, v.h - Math.round(p.y) - 5, 11, 11, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
         let green = 0
         for (let i = 0; i < pixels.length; i += 4) if (pixels[i + 1] > pixels[i + 2] + 10) green++
         return green

@@ -59,6 +59,12 @@ export function firstStepHint(f: WorkingFlight, controller: boolean) {
     if (seconds < 27) return { action: 'Approach', keys: 'Tilt back to brake · Level out before landing' }
     return
   }
+  // The first thing anyone does in the valley is drive into it.
+  if (f.day.arrival?.stage === 'road' && p.mode === 'driving') {
+    if (f.time < wakeTime) return
+    if (f.truck.y > 560) return { action: 'Drive', keys: controller ? 'RT / R2 · Steer with the left stick' : 'WASD or arrows' }
+    return
+  }
   if (!steps || f.time < wakeTime || f.day.dusk !== null || f.crash || f.conversation || f.carry ||
       p.mode !== 'walking' || p.travel.mode !== 'ground' || p.injury || p.bed || p.feedback ||
       f.kit.transfer || f.hose.transfer || f.hose.place === 'hands' || f.pepper?.pet) return

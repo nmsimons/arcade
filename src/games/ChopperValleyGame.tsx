@@ -71,12 +71,12 @@ import type { Settlement } from './chopperValley/season'
 import { shiftHint, shiftMark } from './chopperValley/shiftGuide'
 import { preview } from './chopperValley/story/book'
 import { visitAngle, visitCaption } from './chopperValley/story/practice'
-import { atDesk, atHome, boardGoal, wakingAtNight, type WorkingFlight } from './chopperValley/workingDay'
+import { atDesk, atHome, bedtimeBlocker, boardGoal, wakingAtNight, type WorkingFlight } from './chopperValley/workingDay'
 import { rescueAction } from './chopperValley/rescue'
 import { startFreeNight } from './chopperValley/dailyLife'
 import { freeFlightGuest } from './chopperValley/passenger'
 import { drivingMark, incomingMessage, jobGoal, jobHint, jobSite, jobSites, jobVia, routeWind } from './chopperValley/jobs'
-import { balance, currentNotice, isNight, offDuty, phaseOfDay, standbyMessage, wakeTime } from './chopperValley/daybook'
+import { balance, currentNotice, isNight, notify, offDuty, phaseOfDay, standbyMessage, wakeTime } from './chopperValley/daybook'
 import { JobBoard, type Desk } from './chopperValley/JobBoard'
 import { MillOrders } from './chopperValley/SeasonDesk'
 import { NewGame } from './chopperValley/NewGame'
@@ -189,6 +189,7 @@ function FlightSession({
   const [menu, setMenu] = useState<Menu>('Flying')
   const [pauseAction, setPauseAction] = useState<Desk | 'Pilot logbook'>()
   const [pauseDay, setPauseDay] = useState<number>()
+  const [firstEvening, setFirstEvening] = useState(false)
   const [saveProblem, setSaveProblem] = useState<SaveProblem>()
   const [reason, setReason] = useState('')
   const [driving, setDriving] = useState(false)
@@ -238,6 +239,7 @@ function FlightSession({
     recoverWalker: () => void
     resolveSave: (choice: 'load' | 'keep') => void
     newGame: () => string | undefined
+    skipEvening: () => void
     toggleHover: () => void
     fly: (reset: boolean) => void
   }>({
@@ -248,6 +250,7 @@ function FlightSession({
     recoverWalker: () => {},
     resolveSave: () => {},
     newGame: () => undefined,
+    skipEvening: () => {},
     toggleHover: () => {},
     fly: () => {},
   })
@@ -342,7 +345,7 @@ function FlightSession({
     const visiting = import.meta.env.DEV && practice && preview?.resident
     if (visiting) rotation = visitAngle(practice.flight, rotation)
     let orbit = footCamera(rotation)
-    if (working && f.time < wakeTime) rotation = orbit.rotation = orbit.steering = 0
+    if (working && f.time < wakeTime && !f.day?.arrival) rotation = orbit.rotation = orbit.steering = 0
     let overhead = false
     let viewHeld = false, resetHeld = false
     let overheadBlend = 0
@@ -492,7 +495,7 @@ function FlightSession({
         setDriving(f.pilot.mode === 'driving')
         const walking = f.pilot.mode !== 'seated'
         setOnFootMode(walking)
-        rotation = working && f.time < wakeTime ? 0 : behind(walking ? f.pilot.yaw : f.yaw)
+        rotation = working && f.time < wakeTime && !f.day?.arrival ? 0 : behind(walking ? f.pilot.yaw : f.yaw)
         orbit = footCamera(rotation)
         overhead = false
         overheadBlend = 0
@@ -536,6 +539,12 @@ function FlightSession({
       if (curtain.current) curtain.current.style.opacity = '1'
       sleepTimer = window.setTimeout(() => fly(true), 540)
     }
+    function endFirstEvening(skip: boolean) {
+      if (!session) return
+      const next = session.firstNight(skip)
+      syncSaving()
+      if (next !== f) wakeUp()
+    }
     function newGame() {
       if (!session || practice || mode !== 'New game') return
       const error = session.newGame()
@@ -559,7 +568,7 @@ function FlightSession({
       session?.save()
       fly(false)
     }
-    actions.current = { pause, fly, retry, recoverWalker, back, show: screen, newGame, resolveSave, toggleHover: requestHover }
+    actions.current = { pause, fly, retry, recoverWalker, back, show: screen, newGame, skipEvening: () => endFirstEvening(true), resolveSave, toggleHover: requestHover }
     function openLog() {
       if (!school || accident(f) || (mode !== 'Flying' && mode !== 'Paused')) return
       setPauseAction(mode === 'Paused' ? 'Pilot logbook' : undefined)
@@ -587,6 +596,15 @@ function FlightSession({
     function openBook(desk: Desk, millOrders = false) {
       if (!session || accident(f) || (mode !== 'Flying' && mode !== 'Paused')) return
       if (session.problem?.kind === 'conflict') return screen('Save conflict')
+      const { day } = session.flight
+      if (day.arrival) {
+        if (desk === 'Turn in') {
+          const why = bedtimeBlocker(session.flight)
+          if (why) return notify(day, f.time, why)
+          endFirstEvening(false)
+        } else if (desk === 'Job board' && mode === 'Flying') notify(day, f.time, 'Kit · Nothing on the board tonight. Jobs start in the morning.')
+        return
+      }
       if (desk === 'Job board' || (desk === 'Turn in' && session.flight.day.shift)) {
         const before = session.flight.day.transmission
         session.board(desk === 'Job board' ? 'open' : 'report')
@@ -1322,10 +1340,10 @@ function FlightSession({
           ?? day.jobs.find(job => job.offer === 'radio')
         const alarm = day.shift?.alarm
         const incoming = call && !incident && !chart ? (call.overnight && alarm ? alarm.clock + ' · ' : '') + incomingMessage(call) : ''
-        const account = (practice?'Practice · ':'')+'Day ' + day.morning.number + ' · ' + phase
+        const account = (practice?'Practice · ':'')+(day.arrival ? 'First evening' : 'Day ' + day.morning.number + ' · ' + phase)
           + (wind >= 0.5 ? ' · W ' + Math.round(wind) + ' m/s' : '')
         const task = (session.age < 7 && !session.problem && session.warning) || (visiting && !incident && visitCaption(session.flight,visiting.id)) || (incident ? '' :
-          day.dream && f.time < 5 ? 'Just a bad dream. It’s morning again.' :
+          day.dream && !day.arrival && f.time < 5 ? 'Just a bad dream. It’s morning again.' :
           camera || lens || orders?.mill?.operating ? '' :
           notice ? notice :
           day.record.advisory ? day.record.advisory :
@@ -1344,7 +1362,10 @@ function FlightSession({
           !incoming && !notice && !day.record.advisory && !next?.tone && !pixelTimer
           ? firstStepHint(session.flight, padHints) : undefined
         if (lesson?.action !== lastStep?.action || lesson?.keys !== lastStep?.keys) setFirstStep(lastStep = lesson)
-        if (account !== lastAccount) setAccount(lastAccount = account)
+        if (account !== lastAccount) {
+          setAccount(lastAccount = account)
+          setFirstEvening(!!day.arrival)
+        }
         if (task !== lastTask) setTask(lastTask = task)
         if (!sameRows(lastRows, rows)) setRows(lastRows = rows)
         if (updates.length !== lastUpdates.length || updates.some((n, i) => n !== lastUpdates[i])) setUpdates(lastUpdates = updates)
@@ -1370,7 +1391,7 @@ function FlightSession({
           setPageTime(label)
         }
         const close = incident ? (f.time - incident.start - 1.24) / .76 :
-          elapsed !== undefined ? 1 - (elapsed - 1.38) / 1.58 : session || f.dreaming ? 1 - f.time / .69 : 0
+          elapsed !== undefined ? 1 - (elapsed - 1.38) / 1.58 : f.day?.arrival ? 1 - (f.time - .5) / 1.5 : session || f.dreaming ? 1 - f.time / .69 : 0
         curtain.current.style.opacity = String(Math.min(1, Math.max(0,close)))
       }
       hud.dataset.kit = f.kit.transfer?.action ?? f.kit.place
@@ -1500,7 +1521,7 @@ function FlightSession({
             {training && <button aria-keyshortcuts="J" onClick={() => schoolActions.current.open()}>
               Logbook
             </button>}
-            {working && <button aria-keyshortcuts="J" onClick={() => deskActions.current.open('Job board')}>
+            {working && !firstEvening && <button aria-keyshortcuts="J" onClick={() => deskActions.current.open('Job board')}>
               {radio ? 'Radio' : 'Jobs'}
             </button>}
             {lamp !== 'hidden' && <button aria-keyshortcuts="L" aria-pressed={lamp === 'on'}
@@ -1705,7 +1726,7 @@ function FlightSession({
                     data-initial-focus={pauseAction === 'Pilot logbook' || undefined}>
                     <BookOpen /> Pilot logbook <ChevronRight />
                   </button>}
-                  {working && !conflict && <button data-slot="book" aria-keyshortcuts="J" onClick={() => deskActions.current.open('Job board')}
+                  {working && !conflict && !firstEvening && <button data-slot="book" aria-keyshortcuts="J" onClick={() => deskActions.current.open('Job board')}
                     data-initial-focus={pauseAction === 'Job board' || undefined}>
                     <ClipboardList /> Job board <ChevronRight />
                   </button>}
@@ -1729,7 +1750,10 @@ function FlightSession({
                     <MapPin /> Change exercise <ChevronRight />
                   </button>
                 </>}
-                {!error && !training && !conflict && !drill && (
+                {paused && firstEvening && !conflict && <button data-slot="skip" onClick={() => actions.current.skipEvening()}>
+                  <Sunrise /> Skip to day 1
+                </button>}
+                {!error && !training && !conflict && !drill && !(paused && firstEvening) && (
                   <button data-slot="restart" className={paused ? undefined : 'valley-play'}
                     data-initial-focus={pauseAction === 'Restart day' || undefined}
                     onClick={() => working ? deskActions.current.open('Restart day') : actions.current.fly(true)}>
@@ -1748,7 +1772,7 @@ function FlightSession({
                 bumpers={['Panels', (step, root) => cycleFocus(root,
                   '[data-slot="book"], [data-slot="controls"], [data-slot="settings"]', step)]}
                 x={['Controls', openPanel('[data-slot="controls"]')]}
-                y={training || (working && !conflict)
+                y={training || (working && !conflict && !firstEvening)
                   ? [training ? 'Logbook' : 'Jobs', openPanel('[data-slot="book"]')]
                   : ['Settings', openPanel('[data-slot="settings"]')]} /> : <DialogPad back="Main menu" />}
             </section>

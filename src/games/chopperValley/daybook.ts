@@ -12,6 +12,10 @@ export type Morning = {
   memories?: import('./conversation.ts').Memories
   aircraft: ParkedAircraft
   pickup?: { x: number; y: number; z: number; c: number; s: number; slope: number; grade: number }
+  // Where the evening before day 1 picks up, and what the pilot already
+  // showed they could do in it.
+  arriving?: 'road' | 'flight'
+  learned?: Day['firstSteps']
 }
 
 export type Booking = {
@@ -77,6 +81,7 @@ export type Damage = keyof typeof repairCosts
 export type Day = {
   record: ReturnType<typeof flightRecord>
   shift?: import('./season.ts').Shift
+  arrival?: import('./arrivalGuide.ts').Arrival
   firstSteps?: { walked: number; outdoors: number; ran: boolean; jumped: boolean; airborne?: number }
   repairs?: {
     counts: Partial<Record<Damage, number>>
@@ -118,6 +123,8 @@ export const serviceBase = 1200
 export const servicePerMinute = 600
 export const recoveryFee = 12000
 export const duskDuration = 26
+// Slow enough to fly home into, down in the last of the light.
+export const firstDusk = 170
 export const lightLevel = 0.32
 export const wakeTime = 2.15
 
@@ -202,7 +209,7 @@ export function openDay(morning: Morning, bookings: Assignment[], dream = false)
   }))
   return {
     record: flightRecord(),
-    ...(morning.number === 1 && { firstSteps: { walked: 0, outdoors: 0, ran: false, jumped: false } }),
+    ...(morning.number === 1 && { firstSteps: { walked: 0, outdoors: 0, ran: false, jumped: false, ...morning.learned } }),
     morning,
     jobs,
     selected: jobs.findIndex(job => !job.offer),
@@ -307,9 +314,9 @@ export function money(cents: number, exact = false) {
 export function sunlightLost(day: Day, now: number) {
   // Hold late afternoon for the entire trip home. The last receipt and
   // the landing are distinct events, even if the job ends at Riverside.
-  const warm = day.finished == null ? 0 : 0.24 * Math.min(1, Math.max(0, (now - day.finished) / 14))
+  const warm = day.arrival ? 0.24 : day.finished == null ? 0 : 0.24 * Math.min(1, Math.max(0, (now - day.finished) / 14))
   if (day.dusk === null) return warm
-  const t = Math.min(1, Math.max(0, (now - day.dusk) / (day.shift ? 90 : duskDuration)))
+  const t = Math.min(1, Math.max(0, (now - day.dusk) / (day.arrival ? firstDusk : day.shift ? 90 : duskDuration)))
   return warm + (1 - warm) * t
 }
 

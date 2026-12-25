@@ -16,6 +16,8 @@ import { paceLimit } from './injury.ts'
 import { canExit, insideTruck, truckStep } from './pickup.ts'
 import { passingTraffic } from './traffic.ts'
 import { footing, support } from './traversal.ts'
+import { beside, firstLook } from './arrivalGuide.ts'
+import type { WorkingFlight } from './workingDay.ts'
 
 type Person = ReturnType<typeof createStaff>[number]
 type Point = { x: number; y: number }
@@ -61,6 +63,7 @@ function invitation(f: Flight, job?: Booking) {
   if (!job || job.offer || job.rescue || job.paid || searching(job) || onHold(f, job)) return
   const task = order(job)
   if (task.kind !== 'passenger') return
+  if (job.id === firstLook && !beside(f as WorkingFlight)) return
   const waiting = task.party.filter(id => !riderFor(f, id))
   if (!waiting.length) return
   const person = waiting.map(id => nearbyPerson(f, id)).find(a => a && distance(a, f.pilot) <= 2.62)

@@ -384,6 +384,13 @@ function place(f: Flight, d: Pepper, r: DogRide) {
   d.yaw = yaw + pose.yaw
 }
 
+// Already settled on the passenger side when the day opens on the road.
+export function rideInTruck(f: Flight, d: Pepper) {
+  d.ride = { kind: 'truck', side: 1, stage: 'riding', path: [], clock: 0, door: 0, ground: 0, angle: 0 }
+  Object.assign(d, { nap: 0, awake: true })
+  place(f, d, d.ride)
+}
+
 export function riding(d: Pepper | undefined, kind: Ride) {
   return d?.ride?.kind === kind && d.ride.stage !== 'approach' ? d.ride : undefined
 }

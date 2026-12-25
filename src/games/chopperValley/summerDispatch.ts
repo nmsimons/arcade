@@ -21,6 +21,7 @@ const handoffs: Record<string, string> = {
 export function acknowledgement(job: Booking) {
   const t = job.terms
   if (!t) return
+  if (job.id === 'first-look') return 'Kit · That’s the valley. Not bad for a first day.'
   if (job.priority === 'rescue') return handoffs[t.client]
   if (t.pass === 'birthday') return 'Sylvie · Thanks for holding her steady. Dad will love that one.'
   if (t.lift === 'deck') return 'Ray · Thanks, pilot. We can have the bridge open by morning.'

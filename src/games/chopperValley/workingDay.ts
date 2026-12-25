@@ -32,6 +32,8 @@ import { offers, setUpJobs, checkJobs, routeWind } from './jobs.ts'
 import { stepPlatform, surveyControls } from './lineWork.ts'
 import { crossingState } from './footbridge.ts'
 import { ground } from './valley.ts'
+import { arrivalPlan } from './arrivalGuide.ts'
+import { arrive, rollingIn, stepArrival } from './arrival.ts'
 
 export type WorkingFlight = Flight & { day: Day }
 
@@ -60,10 +62,33 @@ export function summerMorning(seed?: number): Morning {
   return { ...firstMorning(), season }
 }
 
+// A new summer opens the evening before, on the road in.
+export function arrivalMorning(seed?: number): Morning {
+  const season = newSummer(seed)
+  season.plan = arrivalPlan()
+  return { ...firstMorning(), season, arriving: 'road' }
+}
+
+// Nothing from the first evening reaches the books. Bo fills the tank and
+// has the helicopter back on the pad, and the SUV stays where it was parked.
+export function dayOne(f: WorkingFlight): Morning {
+  const { x, y, z, c, s, slope, grade } = f.truck
+  const season = { ...f.day.morning.season! }
+  season.plan = summerPlan(season, 1)
+  if (f.day.shift?.landmarks) season.landmarks = true
+  const home = atRiverside(f.truck, 'road') && !insideTruck(f.truck, homePad.x, homePad.y, rotorRadius)
+  return {
+    ...firstMorning(), season,
+    ...(f.day.firstSteps && { learned: f.day.firstSteps }),
+    ...(home && { pickup: { x, y, z, c, s, slope, grade } }),
+  }
+}
+
 export function startDay(
   morning = firstMorning(),
   dream = false,
   slate?: Assignment[],
+  resuming = false,
 ): WorkingFlight {
   const season = morning.season
   const plan = season && (season.plan ?? summerPlan(season, morning.number))
@@ -110,6 +135,7 @@ export function startDay(
   if (morning.pickup) recoverPickup(f)
   f.rooms.resume?.(f, 0)
   stand(p)
+  if (morning.arriving && !resuming) arrive(f, morning.arriving)
   return f
 }
 
@@ -135,6 +161,8 @@ export function atDesk(f: Flight, waking = false): 'board' | 'bed' | undefined {
     return
   const near = (point: { x: number; y: number }, distance: number) => Math.hypot(point.x - p.x, point.y - p.y) < distance
   const lot = f.rooms?.cut?.lot
+  const evening = f.day.arrival
+  if (evening) return evening.stage === 'bed' && lot === cabin && near(bed, 1.83) ? 'bed' : undefined
   if (lot === cabin) {
     // The turn-in prompt is hidden when we first wake. Don't let a
     // hidden bed action steal the visible greeting beside the stove.
@@ -151,6 +179,7 @@ export function atDesk(f: Flight, waking = false): 'board' | 'bed' | undefined {
 }
 
 export function boardGoal(f: WorkingFlight) {
+  if (f.day.arrival && f.day.arrival.stage !== 'bed') return
   if (f.pilot.mode !== 'walking' || f.time < wakeTime || f.conversation) return
   // With the work done, home means the front door and then the bed. The
   // middle of the cabin floor isn't somewhere to go.
@@ -242,7 +271,7 @@ export function stepDay(f: WorkingFlight, input: Controls, ambient: number) {
   const handoff = !!(input.action || input.interact) && !!handToBo(f)
   const operating = book?.mill?.operating ||
     (book?.active === 'rack' && !activeCall(day) && !inCharge(f) && (input.action || input.interact) && atControls(f))
-  if (f.time < wakeTime || night || handoff || operating) step(f, { lever: 0, forward: 0, right: 0, pedal: 0 }, wind)
+  if (f.time < wakeTime || night || handoff || operating) step(f, { lever: 0, forward: 0, right: 0, pedal: 0, ...rollingIn(f) }, wind)
   else {
     if (f.lineLens || input.camera) input = surveyControls(f, input)
     if (f.lineLens && book?.camera.open) pauseOrder(book)
@@ -269,7 +298,8 @@ export function stepDay(f: WorkingFlight, input: Controls, ambient: number) {
   if (f.fall) return
   if (f.cargo) stepCargo(f, dt, wind)
   if (f.crash) return
-  checkFlying(f, wasGrounded)
+  if (day.arrival) stepArrival(f)
+  else checkFlying(f, wasGrounded)
   checkRide(f, dt)
   noteDirections(f)
   if (!day.shift && day.dusk !== null) return

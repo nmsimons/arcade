@@ -168,6 +168,7 @@ export function activitiesFor(day: Day, id: string, period: Period, authoredOnly
   if (isVisitor(id)) return guestDay(day, id, period)
   const page = shift.page
   const repeat = (n: number) => itinerary(story, n, id, period, authoredOnly)
+  if (morning.arriving) return repeat(0)
   if (id === 'ray' || id === 'jo' || id === 'june') {
     const breakfast = day.jobs.find(j => j.id === 'two-rolls')
     if (breakfast?.terms?.eitherBank && id === 'ray' && !day.jobs.some(j => j.terms?.client === id)) {

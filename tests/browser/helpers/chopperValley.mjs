@@ -1,5 +1,7 @@
 import { expect } from '@playwright/test'
 import { advanceSimulation } from './simulation.mjs'
+import { saveKey } from '../../../src/games/chopperValley/savedDay.ts'
+import { summerMorning } from '../../../src/games/chopperValley/workingDay.ts'
 
 // A focused control can still have its outline painted over by a sibling.
 // Sample the middle of each edge in the composited frame, away from rounded corners.
@@ -36,6 +38,16 @@ export async function expectFocusRing(control) {
     }
   }, png.toString('base64'))
   expect(edges).toEqual({ left: true, right: true, top: true, bottom: true })
+}
+
+// A new summer opens on the road in, the evening before. Tests of the
+// working day start from the first morning, as if that evening were over.
+export async function startOnDayOne(page, seed = 7) {
+  const morning = summerMorning(seed)
+  delete morning.season.plan // The game writes the plan from the story it serves.
+  await page.addInitScript(([key, data]) => {
+    if (!localStorage.getItem(key)) localStorage.setItem(key, data)
+  }, [saveKey, JSON.stringify({ morning })])
 }
 
 // Pause at a known instant. WebGL startup on a software renderer can take

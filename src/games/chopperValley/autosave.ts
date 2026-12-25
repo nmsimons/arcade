@@ -9,7 +9,7 @@ import { takeWalk, walkBetween } from './dailyLife.ts'
 import { fuelPath } from './fuelStop.ts'
 import { recoverFooting, support } from './traversal.ts'
 import { recoverPickup } from './pickup.ts'
-import { startDay, stepDay, tomorrow, firstMorning, summerMorning, bedtimeBlocker, wakeForCall, type WorkingFlight } from './workingDay.ts'
+import { startDay, stepDay, tomorrow, firstMorning, arrivalMorning, dayOne, bedtimeBlocker, wakeForCall, type WorkingFlight } from './workingDay.ts'
 import { cargo, caseStop } from './dispatchBay.ts'
 import { checkIn, escortInside } from './admission.ts'
 import { bays, clinicCover, porch } from './valley.ts'
@@ -419,7 +419,7 @@ function restore(state: ReturnType<typeof snapshot> & { daisy?: Flight['pepper']
   if (!Array.isArray(updates) || updates.length > 2 || updates.some(note =>
     !note || (note.slot !== 'A' && note.slot !== 'B') || !Number.isFinite(note.until) ||
     typeof note.message !== 'string' || typeof note.paid !== 'boolean')) delete body.day.updates
-  const f = startDay(body.day.morning, false, body.day.jobs)
+  const f = startDay(body.day.morning, false, body.day.jobs, true)
   const initialKit = f.kit
   // Keep new animation and path fields at their morning defaults
   // when resuming an older save, including one from before the dogs.
@@ -581,7 +581,7 @@ type Tick = { input: Controls; wind: number; repeat?: number } | { board: BoardA
 
 function applyBoardAction(f: WorkingFlight, action: BoardAction) {
   const { day, time } = f
-  if (day.shift?.final) return false
+  if (day.shift?.final || day.arrival) return false
   if (action === 'open') checkBoard(day, time)
   else if (typeof action === 'number') {
     const job = day.jobs[action]
@@ -708,7 +708,7 @@ function slotState(state: ReturnType<typeof snapshot>) {
   return { ...state, day: { ...day, morning } }
 }
 
-function newGameSave(flight = startDay(summerMorning())) {
+function newGameSave(flight = startDay(arrivalMorning())) {
   return JSON.stringify({ morning: flight.day.morning, state: slotState(snapshot(flight)) })
 }
 
@@ -1213,6 +1213,7 @@ export function workingSession(store?: Store, opening = firstMorning, approachSa
     },
     sleep(recover = false, options: Settlement = {}) {
       if (problem?.kind === 'conflict' || bedtimeBlocker(f) || f.day.shift?.final) return f
+      if (f.day.arrival) return this.firstNight()
       if (!f.day.shift) return wake(tomorrow(f, recover), false)
       const choice = { ...options, recover }
       if (f.day.jobs.some(j => j.overnight && j.offer === 'standby')) {
@@ -1228,6 +1229,11 @@ export function workingSession(store?: Store, opening = firstMorning, approachSa
         return commit(closing)
       }
       return commit(startDay(tomorrow(f, recover, choice)))
+    },
+    // From the pause menu, or by going to bed on the first evening.
+    firstNight(skip = false) {
+      if (!f.day.arrival || problem?.kind === 'conflict' || (!skip && bedtimeBlocker(f))) return f
+      return commit(startDay(dayOne(f)))
     },
     keepFlying() {
       const result = f.day.shift?.final
@@ -1274,6 +1280,6 @@ export function workingSession(store?: Store, opening = firstMorning, approachSa
 
 // Story rehearsals keep the original calendar. A real pilot starts a
 // summer. Loading an existing unversioned day preserves its contract.
-export function summerSession(store?: Store, from?: Recovery) {
-  return workingSession(store, summerMorning, undefined, from)
+export function summerSession(store?: Store, from?: Recovery, opening = arrivalMorning) {
+  return workingSession(store, opening, undefined, from)
 }

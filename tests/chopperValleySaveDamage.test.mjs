@@ -3,10 +3,11 @@ import assert from 'node:assert/strict'
 import { approach } from '../src/games/chopperValley/approaches.ts'
 import { saveKey, summerSession, workingSession } from '../src/games/chopperValley/autosave.ts'
 import { savedMornings } from '../src/games/chopperValley/savedDay.ts'
+import { summerMorning } from '../src/games/chopperValley/workingDay.ts'
 import { neutral } from '../src/games/chopperValley/flight.ts'
 import { randomFrom } from './helpers/chopperValleySaves.mjs'
 
-const starts = ['day', 'hoist', 'mine-chimney', 'dark-pier', 'last-watch', 'warm-rolls']
+const starts = ['day', 'arrival', 'hoist', 'mine-chimney', 'dark-pier', 'last-watch', 'warm-rolls']
 
 function storage(value = null) {
   const slots = new Map(value ? [[saveKey, value]] : [])
@@ -15,10 +16,11 @@ function storage(value = null) {
 
 function healthySave(name) {
   const store = storage()
-  if (name === 'day') summerSession(store)
+  if (name === 'day') summerSession(store, undefined, summerMorning)
+  else if (name === 'arrival') summerSession(store)
   else workingSession(store, () => approach(name).day.morning)
   const session = summerSession(store)
-  if (name !== 'day') {
+  if (name !== 'day' && name !== 'arrival') {
     const f = approach(name)
     Object.assign(session.flight, f)
     session.flight.riders = f.riders

@@ -15,7 +15,8 @@ export function validMorning(m: Morning) {
     m.aircraft &&
     [m.aircraft.x, m.aircraft.y, m.aircraft.z, m.aircraft.yaw, m.aircraft.fuel].every(Number.isFinite) &&
     m.aircraft.fuel >= 0 &&
-    m.aircraft.fuel <= tankLitres
+    m.aircraft.fuel <= tankLitres &&
+    (!m.arriving || (m.number === 1 && !!m.season && (m.arriving === 'road' || m.arriving === 'flight')))
   )
 }
 
@@ -49,7 +50,7 @@ export function savedGame() {
     const save = JSON.parse(current) as SavedMornings & { state?: { day?: { shift?: { final?: unknown } } } } | null
     const morning = savedMornings(save).find(Boolean)
     if (save && morning) {
-      return { number: morning.number, season: !!morning.season, ended: !!save.state?.day?.shift?.final, current, store }
+      return { number: morning.number, arriving: !!morning.arriving, season: !!morning.season, ended: !!save.state?.day?.shift?.final, current, store }
     }
   } catch {
     /* Storage may be disabled in this browser. */

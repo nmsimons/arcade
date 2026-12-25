@@ -9,6 +9,7 @@ import type { Day } from './daybook.ts'
 import { inspections, markerIndex } from './lineSurvey.ts'
 import { charterWindow } from './summerCalendar.ts'
 import type { Beach } from './summerStories.ts'
+import { firstLook, validArrival } from './arrivalGuide.ts'
 import { rackX, rackY, sling, support, type Mill } from './lumber.ts'
 
 const count = (n: number, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(n) && n >= 0 && n <= max
@@ -65,7 +66,7 @@ export function validSummerPlan(s: Summer) {
   if (!count(plan.page) || typeof plan.title !== 'string' || typeof plan.note !== 'string' ||
       !Array.isArray(plan.jobs) || !plan.jobs.length !== !!plan.off) return false
   return plan.jobs.every(j => {
-    if (!j || typeof j === 'string' || !j.terms || !j.agreed || !count(j.agreed)) return false
+    if (!j || typeof j === 'string' || !j.terms || (!j.agreed && j.id !== firstLook) || !count(j.agreed ?? -1)) return false
     const t = j.terms
     const call = j.call
     return Object.hasOwn(kinds, t.type) && landings.includes(t.from) && landings.includes(t.to) &&
@@ -113,6 +114,7 @@ export function validShift(day: Day) {
   const { shift, morning } = day
   if (!shift || !morning.season) return !shift && !morning.season
   if ('tents' in shift && shift.tents === true) shift.fernView = true
+  if (!validArrival(day)) return false
   if (shift.landmarks !== true) delete shift.landmarks
   const { orders: b, recovery, service, alarm, final } = shift
   const shot = shift.birthday

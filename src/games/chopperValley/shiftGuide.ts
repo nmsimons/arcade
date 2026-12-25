@@ -7,6 +7,7 @@ import { collection } from './consignments.ts'
 import { neighbours, riverside } from './district.ts'
 import type { WorkingFlight } from './workingDay.ts'
 import type { Goal } from './goals.ts'
+import { arrivalHint, arrivalMark } from './arrivalGuide.ts'
 import { passBearing, passHint, timberBends } from './timberRoute.ts'
 import { jobVia, order } from './jobs.ts'
 
@@ -25,6 +26,7 @@ export function shiftMark(f: WorkingFlight, extra = false): Guide | undefined {
   const { day, kit, truck, pilot } = f
   const shift = day.shift
   if (!shift || (!extra && activeCall(day))) return
+  if (day.arrival && day.arrival.stage !== 'bed') return arrivalMark(f)
   const { orders, recovery } = shift
   if (serviceDue(day)) {
     if (kit.place === 'ground' && !kit.delivered) {
@@ -62,6 +64,7 @@ export function shiftHint(f: WorkingFlight, pad: boolean, extra = false) {
   const { day } = f
   const shift = day.shift
   if (!shift || f.time < wakeTime) return
+  if (day.arrival && day.arrival.stage !== 'bed') return arrivalHint(f)
   const action = pad ? 'X / □' : 'E'
   const board = pad ? 'D-pad ↑' : 'J'
   const { orders, recovery } = shift

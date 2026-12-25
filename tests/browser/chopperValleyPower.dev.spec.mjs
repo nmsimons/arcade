@@ -1,8 +1,8 @@
 import { test, expect } from './helpers/test.mjs'
 
 test('a running jump keeps the transformer solid in the close and wide cameras', async ({ page }) => {
-  // Software WebGL renders both complete jump sequences and reads back four frames.
-  test.setTimeout(90_000)
+  // Rendering both jump sequences with software WebGL can take over 100 seconds in CI.
+  test.setTimeout(180_000)
   await page.route('**/transformer', route =>
     route.fulfill({ contentType: 'text/html', body: '<canvas width="600" height="400"></canvas>' }))
   await page.goto('/transformer')

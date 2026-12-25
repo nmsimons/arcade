@@ -431,6 +431,8 @@ test('the helicopter line stays visible against the canyon as the pilot reverses
 })
 
 test('a timber post fades both ways and can reverse before disappearing', async ({ page }) => {
+  // Reading all 38 frames back from software WebGL can take over 35 seconds in CI.
+  test.setTimeout(90_000)
   await page.route('**/mine-fade', route =>
     route.fulfill({ contentType: 'text/html', body: '<canvas width="480" height="288"></canvas>' }))
   await page.goto('/mine-fade')

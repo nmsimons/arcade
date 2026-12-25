@@ -249,6 +249,8 @@ export function stepDay(f: WorkingFlight, input: Controls, ambient: number) {
     step(f, input, wind)
     // Record demonstrated actions in the day so restoring a save or replaying
     // its inputs doesn't repeat a lesson. Pushing against a wall doesn't count.
+    if (day.firstSteps && p.mode === 'seated' && !f.grounded && !f.autoHover && !f.crash)
+      day.firstSteps.airborne = Math.min(30, (day.firstSteps.airborne ?? 0) + dt)
     const walk = input.walk
     if (learning && walk && p.mode === 'walking' && !input.inspecting) {
       if (walk.jump && (p.travel.mode === 'air' || p.travel.mode === 'vault')) learning.jumped = true

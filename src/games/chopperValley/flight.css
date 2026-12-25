@@ -42,7 +42,8 @@
 }
 .valley-first-step {
   margin-top: -5px;
-  font-size: 13px;
+  max-width: min(100%, 46ch);
+  font-size: inherit;
 }
 .valley-first-step strong { margin-right: 5px; color: #91f4ce; }
 .valley-save-warning {
@@ -186,7 +187,7 @@
 }
 .chopper-valley {
   font:
-    600 13px/1.45 system-ui,
+    600 clamp(13px, min(.94vw, 1.5vh), 22px)/1.45 system-ui,
     sans-serif;
   font-variant-numeric: tabular-nums;
   color: #fff7df;

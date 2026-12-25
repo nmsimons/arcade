@@ -240,7 +240,9 @@ test('the shallow flight ray visits a crest on the opposite cliff diagonal', () 
 
 test('a clipped corner closes the rock without making a clear ridge transparent', () => {
   const f = initialFlight()
-  const x = 690, y = -415, a = 3 * Math.PI / 4
+  // At the closer flight distance the near plane clips the same
+  // ridge eight metres farther down each axis.
+  const x = 698, y = -423, a = 3 * Math.PI / 4
   Object.assign(f, {
     x, y, z: f.ground(x, y) + 20, grounded: false, pitch: .49, phase: .92,
     yaw: -a - Math.PI / 2, vx: -30 * Math.sin(a), vy: -30 * Math.cos(a),
@@ -556,7 +558,7 @@ test('braking over higher ground restores precise hover framing', () => {
   assert.equal(follow(0, 0, 0), 0)
 })
 
-test('Follow keeps 35 degrees from hover to cruise and leaves more room ahead of the nose', () => {
+test('the low flight preset leaves more room ahead of the nose with speed', () => {
   for (const yaw of [0, -Math.PI / 2, 2.5]) {
     const views = [0, 8, 14, 20, 35].map((speed) => flightView(speed, 0, 9, yaw))
     for (let i = 1; i < views.length; i++) {
@@ -602,7 +604,7 @@ test('flight perspective widens with horizontal speed alone and settles back on 
   }
 })
 
-test('altitude and speed together stop zooming out at the scale of a stationary 30 m hover', () => {
+test('the regular camera stays within cruise distance, while Wide can pull back farther', () => {
   for (const wide of [false, true]) for (const follow of [0, undefined]) {
     const f = Object.assign(initialFlight(), { grounded: false })
     const frame = (z, speed = 0) => {
@@ -611,7 +613,8 @@ test('altitude and speed together stop zooming out at the scale of a stationary 
       return framing(f, nextZoom(f, 0, 10), 1280, 800, wide, false, follow)
     }
     const hover = frame(30)
-    assert.ok(Math.abs(hover.zoom - (wide ? 15.27 : 16.16)) < .01)
+    assert.ok(Math.abs(hover.zoom - (wide ? 15.27 : .64 * Math.min(1280 / 36, 800 / 22))) < .01)
+    if (!wide) assert.equal(frame(23).zoom, hover.zoom)
     assert.ok(frame(12).zoom > hover.zoom)
     assert.ok(frame(29.99).zoom / hover.zoom - 1 < .00001)
     for (const speed of [0, 18, 35, 39]) {
@@ -637,7 +640,7 @@ test('overhead eases both ways, reaches true vertical and centres the landing po
     }
     assert.equal(value, Number(target))
   }
-  for (const z of [1, 35, 65, 150])
+  for (const z of [1, 8, 14, 35, 65, 150])
     for (const speed of [0, 18, 35]) {
       const down = flightView(speed, 1, z)
       assert.ok(Math.abs(down.cos) < 1e-10)
@@ -653,7 +656,7 @@ test('overhead eases both ways, reaches true vertical and centres the landing po
         assert.ok(v.project(0, 0, z + 3).y > 0)
         const ground = v.project(0, 0, 0).y
         // Above the zoom limit the pad can start below the viewport.
-        if (z <= 35 || i >= 16) assert.ok(ground < 500)
+        if (z <= 14 || i >= 18) assert.ok(ground < 500, [z, speed, i, ground].join(' '))
         if (z >= 65) assert.ok(ground <= previous)
         previous = ground
       }
@@ -1130,4 +1133,86 @@ test('the low walking orbit stops at the skyline and eye-level pans keep distant
     }
   }
   stream.dispose()
+})
+
+test('cruise trim follows the approach, pivots around the cabin and resets smoothly', () => {
+  const f = Object.assign(initialFlight(), { z: 55, grounded: false, vy: -35, yaw: -Math.PI / 2 })
+  const camera = flightLook()
+  const read = () => framing(f, nextZoom(f, 0, 10), 1280, 720, false, false, 0, 0, 0, undefined, camera.view)
+  function advance(ticks, stickTilt = 0) {
+    for (let i = 0; i < ticks; i++) camera.step(undefined, dt, { flight: f, stickTilt })
+    return read()
+  }
+  const degrees = v => Math.asin(v.sin) * 180 / Math.PI
+  const cruise = advance(240)
+  assert.ok(Math.abs(degrees(cruise) - 14) < .01)
+  for (const tilt of [1, -1]) {
+    for (let i = 0; i < 90; i++) {
+      const v = advance(1, tilt)
+      const cabin = v.project(f.x, f.y, f.z + 1.5)
+      assert.ok(Math.abs(cabin.y / v.h - .56) < .001, degrees(v))
+      assert.ok(Math.abs(v.zoom - cruise.zoom) < .001)
+    }
+  }
+  assert.ok(Math.abs(degrees(read()) - 5) < .01)
+  camera.reset()
+  const moving = degrees(advance(1))
+  assert.ok(moving > 5 && moving < 8)
+  assert.equal(advance(100).sin, cruise.sin)
+  const trim = degrees(advance(12, .5)) - 14
+  for (let i = 0; i <= 210; i++) {
+    f.vy = Math.min(0, -35 + i / 5)
+    const v = advance(1)
+    assert.ok(Math.abs(degrees(v) - 14 - trim) < .01)
+    assert.equal(v.zoom, cruise.zoom)
+    assert.equal(inverseFocal(v), inverseFocal(cruise))
+    assert.ok(Math.abs(v.project(f.x, f.y, f.z + 1.5).y / v.h - .56) < .001)
+  }
+  f.z = 5
+  assert.ok(Math.abs(degrees(advance(240)) - 35 - trim) < .01)
+  camera.reset()
+  assert.ok(Math.abs(degrees(advance(240)) - 35) < .01)
+})
+
+test('Shift gives keyboard pilots half cyclic with full tilt still available', () => {
+  const sample = createInput()
+  const keys = new Set(['ShiftLeft', 'ArrowUp', 'Period', 'BracketLeft'])
+  let controls
+  for (let i = 0; i < 30; i++) controls = sample(keys, .7)
+  assert.equal(controls.forward, .5)
+  assert.equal(controls.pedal, 0)
+  assert.ok(controls.look.orbit > 0 && controls.cameraTilt < 0)
+  keys.delete('ShiftLeft')
+  for (let i = 0; i < 30; i++) controls = sample(keys, .7)
+  assert.equal(controls.forward, 1)
+})
+
+test('the exit view stays on the open side of either cockpit door until the pilot moves', () => {
+  for (const side of [-1, 1]) {
+    const f = initialFlight(undefined, 0, true)
+    f.pilot.side = side
+    const camera = footCamera(behind(f.yaw))
+    const still = { x: 0, y: 0, tilt: 0, orbit: 0 }
+    step(f, { ...neutral(), vehicle: true })
+    for (let i = 0; i < 600; i++) {
+      step(f, neutral())
+      orbitPilot(camera, f, still, true, dt)
+    }
+    assert.equal(f.pilot.mode, 'walking')
+    assert.ok(side * Math.sin(camera.rotation - behind(f.yaw)) > .25)
+  }
+})
+
+test('a large foreground object beside a stationary pilot fades without hiding the clear side', () => {
+  const f = initialFlight(), blockers = foreground(), mesh = new Mesh()
+  Object.assign(f.pilot, { mode: 'walking', focus: 1, x: 0, y: 0, z: 0 })
+  mesh.box(.42, 4, 0, 7, 1, 9, 0)
+  mesh.box(-6, 4, 0, .12, .12, 9, 0)
+  const parts = staticParts(mesh)
+  const pilot = { torsoEnd: 3, chest: [0, 0, 1.14], head: [0, 0, 1.62] }
+  const v = framing(f, 0, 1280, 800, false, false, 0)
+  if (blockers.begin(f, v, pilot, 'walking', false)) blockers.scan(parts)
+  blockers.finish()
+  assert.ok(blockers.covered.has(parts[0].key))
+  assert.ok(!blockers.covered.has(parts[1].key))
 })

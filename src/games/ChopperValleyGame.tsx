@@ -287,7 +287,7 @@ export default function ChopperValleyGame({
     let orbit = footCamera(rotation)
     if (working && f.time < wakeTime) rotation = orbit.rotation = orbit.steering = 0
     let overhead = false
-    let viewHeld = false
+    let viewHeld = false, resetHeld = false
     let overheadBlend = 0
     let craneBlend = 0
     let look = flightLook(school?.id === 'start' && !footStart)
@@ -323,10 +323,19 @@ export default function ChopperValleyGame({
       showIntro = true
     let sample = createInput()
     let waiting = ''
+    let releaseHintUntil = 0
     let displayed: HudMessage | undefined
     let lastStep: ReturnType<typeof firstStepHint>
     let lastWindowPrint: object | undefined
     let padHints = false
+    let lastPadInput = 0
+    let inputChosen = false
+    function showPadHints(pad: boolean) {
+      inputChosen = true
+      if (padHints === pad) return
+      padHints = pad
+      setControllerActive(pad)
+    }
     let pixelTimer = 0
     let sleepTimer = 0
     let lastAccount = '', lastTask = '', lastRadio = ''
@@ -585,7 +594,8 @@ export default function ChopperValleyGame({
     changeJob.current = switchJob
     function down(e: KeyboardEvent) {
       if (e.repeat || e.altKey || e.ctrlKey || e.metaKey) return
-      if (mode === 'Flying' && /^(Key[WASDEJTXBQH]|Arrow.+|ShiftLeft|ShiftRight|Space)$/.test(e.code)) padHints = false
+      if (mode === 'Flying' && /^(Key[A-Z]|Arrow.+|ShiftLeft|ShiftRight|Space|Comma|Period|BracketLeft|BracketRight|Backslash)$/.test(e.code))
+        showPadHints(false)
       if (import.meta.env.DEV && developerKey(e)) {
         e.preventDefault()
         if (mode === 'Developer panel') back()
@@ -640,7 +650,6 @@ export default function ChopperValleyGame({
       }
       if (e.code === 'KeyM') cyclePad()
       if (e.code === 'KeyT' && session) {
-        padHints = false
         switchJob()
       }
       if (e.code === 'Space' && f.pilot.mode === 'seated' && f.day &&
@@ -661,6 +670,7 @@ export default function ChopperValleyGame({
         keys.add(e.code === 'ArrowLeft' ? 'pickLeft' : 'pickRight')
         return
       }
+      if (e.code === 'Backslash' && f.pilot.mode === 'seated') look.reset()
       if (e.code === 'KeyO') toggleOverhead()
       if (e.code === 'KeyB' && f.pilot.mode === 'walking') keys.add(e.code)
       if (e.code === 'Space' && keys.has('KeyB') && f.pilot.mode === 'walking' && f.pilot.travel.mode === 'ground') {
@@ -696,7 +706,7 @@ export default function ChopperValleyGame({
         return
       }
       if (
-        ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)
+        ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'Comma', 'Period', 'BracketLeft', 'BracketRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)
       ) {
         e.preventDefault()
         keys.add(e.code)
@@ -728,8 +738,8 @@ export default function ChopperValleyGame({
       if (active !== key) {
         if (active) pause()
         active = key
-        padHints = !!key
-        setControllerActive(!!key)
+        lastPadInput = 0
+        if (!key || !inputChosen) showPadHints(!!key)
         armed = false
         menuHeld = pressed
       }
@@ -740,7 +750,17 @@ export default function ChopperValleyGame({
       menuHeld = pressed
       if (!pad || mode !== 'Flying') return
       if (!armed) armed = isNeutral(pad)
-      if (armed && (Math.hypot(pad.axes[0], pad.axes[1]) > .24 || pad.buttons.some(b => b.pressed))) padHints = true
+      // Plugging in a pad or holding a steady trigger is not a new input.
+      let signal = 0
+      for (let i = 0; i < 4; i++) {
+        const value = pad.axes[i]
+        if (Math.abs(value) > .22) signal |= 1 << (i * 2 + Number(value > 0))
+      }
+      for (let i = 0; i < 17; i++) {
+        if (pad.buttons[i]?.pressed || pad.buttons[i]?.value > .12) signal |= 1 << (8 + i)
+      }
+      if (armed && (signal & ~lastPadInput)) showPadHints(true)
+      lastPadInput = signal
       const jobs = !!pad.buttons[12]?.pressed
       if (armed && jobs && !jobsHeld) {
         if (school) openLog()
@@ -760,6 +780,9 @@ export default function ChopperValleyGame({
       const bumper = !!pad.buttons[hoverButton.index]?.pressed
       if (armed && bumper && !hoverHeld) requestHover()
       hoverHeld = bumper
+      const reset = !!pad.buttons[10]?.pressed
+      if (armed && reset && !resetHeld && f.pilot.mode === 'seated') look.reset()
+      resetHeld = reset
       const viewButton = !!pad.buttons[11]?.pressed
       if (armed && viewButton && !viewHeld) {
         if (f.pilot.mode === 'walking') keys.add('zoomPress')
@@ -853,7 +876,7 @@ export default function ChopperValleyGame({
       if (mode === 'Flying') {
         if (steep !== options.current.steep) {
           steep = options.current.steep
-          look.view.elevation = undefined
+          look.reset()
         }
         // At 120 Hz controller polling is still useful, but avoid submitting
         // identical geometry twice between the 60 Hz flight steps.
@@ -869,7 +892,7 @@ export default function ChopperValleyGame({
         if (!document.hidden) resolution.observe(now)
         while (acc >= dt) {
           acc -= dt
-          const input = sample(keys, f.lever, armed ? pad : undefined)
+          const input = sample(keys, f.lever, armed ? pad : undefined, f.pilot.mode === 'seated')
           waiting = input.waitForRelease
             ? 'Release RT to switch from keys'
             : pad &&
@@ -991,6 +1014,7 @@ export default function ChopperValleyGame({
             look.board(orbit, options.current.follow ? rotation : fixedRotation, options.current.steep)
           } else look.step(input.look, dt, {
             stickTilt: overhead ? 0 : input.cameraTilt,
+            flight: options.current.follow ? f : undefined,
             parked: f.engine.stage === 'off' && !overhead,
             steep,
           })
@@ -1036,22 +1060,27 @@ export default function ChopperValleyGame({
       const blocked = hoverBlocker(f)
       const hoverHint = blocked && f.hoverHintUntil > f.time ? 'Auto-hover · ' + blocked : ''
       const stage = f.engine.stage
-      const fuelMessage = f.pilot.mode === 'seated' && !incident ? fuelHint(f, !!active, refuel) : ''
+      const fuelMessage = f.pilot.mode === 'seated' && !incident ? fuelHint(f, padHints, refuel) : ''
       const engineHint = f.pilot.mode === 'seated' && !incident &&
         !(school && stage === 'running' && school.id !== 'free') &&
         !(showIntro && (stage === 'off' || stage === 'running')) &&
         (!f.touchdown || f.time - f.touchdown > 2.5 || (stage !== 'running' && stage !== 'stopping'))
-          ? powerHint(f, !!active)
+          ? powerHint(f, padHints)
           : ''
       const desk = session && atDesk(f, waking)
       if (waking && (!atHome(f) || desk === 'board')) waking = false
       const deskHint = desk && !(desk === 'bed' && waking) ?
-        (padHints ? actionButton.label : 'E') + (desk === 'bed' ? '  Turn in' : '  Job board') : ''
+        (padHints ? actionButton.label : 'E') + (desk === 'bed' ? '  Go to bed' : '  Job board') : ''
       const duty = f.day?.jobs[f.day.selected]
       const aim = f.pilot.mode === 'seated' ? chimneyTarget(f) : undefined
       const landing = !aim ? '' : aim.gap ? ' · ' + aim.gap + ' m above the ' + aim.site : ' to the ' + aim.site
       const patientAboard = f.riders.some(r => r.assisted && !r.truck && r.mode === 'riding')
-      const releaseHover = patientAboard || ((duty?.terms?.line || duty?.rescue?.call === 'mine') && !aim &&
+      const tryingToFly = keys.has('ArrowUp') || keys.has('ArrowDown') || keys.has('ArrowLeft') ||
+        keys.has('ArrowRight') || keys.has('KeyA') || keys.has('KeyD') ||
+        (pad && Math.hypot(pad.axes[0], pad.axes[1]) > .22)
+      if (!f.autoHover) releaseHintUntil = 0
+      else if (tryingToFly && !lens && !camera) releaseHintUntil = f.time + 1.5
+      const releaseHover = f.time < releaseHintUntil || patientAboard || ((duty?.terms?.line || duty?.rescue?.call === 'mine') && !aim &&
         !duty.offer && !duty.paid && !duty.closed)
       const hint =
         mode !== 'Flying'
@@ -1120,7 +1149,7 @@ export default function ChopperValleyGame({
           if (copy) copy.image = latest.image
           session?.save()
         }
-        viewfinder(c, view, f, camera, !!active)
+        viewfinder(c, view, f, camera, padHints)
       } else prompt = instruments(c, f, view, passengers, hint, landmark ? -1 : target, chart, pickup, view.binoculars ? !keys.has('KeyB') : padHints, region, !!pixelTimer, mark, via,
         chart || routes ? { top: header.current!.getBoundingClientRect().bottom,
           tip: tip.current?.getBoundingClientRect(), panel: missionPanel.current?.getBoundingClientRect() } :
@@ -1133,7 +1162,7 @@ export default function ChopperValleyGame({
         readBag(c, f, view)
       }
       if (school) {
-        const guide = chart ? undefined : school.guidance(!!active)
+        const guide = chart ? undefined : school.guidance(padHints)
         if (guide?.heading !== lastCoach?.heading || guide?.prompt !== lastCoach?.prompt || guide?.progress !== lastCoach?.progress)
           setCoach(lastCoach = guide)
         hud.dataset.lesson = school.id
@@ -1184,7 +1213,7 @@ export default function ChopperValleyGame({
           camera || lens || orders?.mill?.operating ? '' :
           notice ? notice :
           day.record.advisory ? day.record.advisory :
-          f.time < wakeTime || (atHome(f) && offDuty(day)) ? '' :
+          f.time < wakeTime || (atHome(f) && offDuty(day) && f.engine.stage === 'off') ? '' :
           f.engine.refuelling ? 'Refuelling · ' + Math.floor(f.engine.fuel) + ' L' :
           f.autoHover && earlySurvey(f) ? surveyHint(f, padHints) :
           rows.length ? '' :

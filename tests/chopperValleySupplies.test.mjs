@@ -191,3 +191,17 @@ test('the bag stays in a glove until supported and the other boot waits for a fo
       assert.ok(Math.hypot(last.x - end.x, last.y - end.y, last.z - end.z) < 0.03)
     }
 })
+
+test('E boards at either cockpit step with cargo still aboard and X deliberately unloads it', () => {
+  for (const side of [-1, 1]) for (const unload of [false, true]) {
+    const f = initialFlight(undefined, 0, true)
+    standAt(f, 1.72 * side, .63, side > 0 ? Math.PI : 0)
+    f.kit.place = 'aboard'
+    f.kit.freight = 'relay'
+    assert.equal(bagAction(f), 'unload')
+    step(f, { ...rest, interact: !unload, action: unload })
+    for (let i = 0; i < 270; i++) step(f, rest)
+    assert.equal(f.kit.place, unload ? 'hands' : 'aboard')
+    assert.equal(f.pilot.mode, unload ? 'walking' : 'seated')
+  }
+})

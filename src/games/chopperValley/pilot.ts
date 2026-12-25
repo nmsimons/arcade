@@ -102,6 +102,15 @@ export function nearDoor(f: Flight) {
   return 0
 }
 
+// The forward part of the rear handle's reach overlaps the boarding
+// step. E boards here. The separate cargo action remains available.
+export function cockpitStep(f: Flight) {
+  const p = f.pilot
+  const dx = p.x - f.x, dy = p.y - f.y
+  const c = Math.cos(f.yaw), s = Math.sin(f.yaw)
+  return !!nearDoor(f) && dx * c + dy * s > -1.05 && Math.abs(dy * c - dx * s) < 2.55
+}
+
 // Spend the last stride slowing the closing speed. A glancing
 // approach to a person or post should retain the tangential step.
 type Brush = { x: number; y: number; radius: number }
@@ -622,7 +631,8 @@ export function updatePilot(f: Flight, input: Controls, dt: number, passengers: 
     if (use && f.cargo && attachTether(f)) return
     if (use && handlePassenger(f, !!input.interact && !!nearDoor(f))) return
     if (handleHose(f, use, dt, lineUp)) return
-    if (f.hose.place === 'pump' && handleBag(f, use, !!input.walk?.drop, dt)) return
+    const board = input.interact && f.kit.place === 'aboard' && cockpitStep(f)
+    if (f.hose.place === 'pump' && handleBag(f, use && !board, !!input.walk?.drop, dt)) return
     if (f.kit.place === 'hands' || f.hose.place === 'hands') {
       const { x, y } = input.walk ?? { x: 0, y: 0 }
       const scale = Math.max(1, (Math.hypot(x, y) * runSpeed) / 2.65)

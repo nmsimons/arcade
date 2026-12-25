@@ -72,7 +72,7 @@ export type Damage = keyof typeof repairCosts
 export type Day = {
   record: ReturnType<typeof flightRecord>
   shift?: import('./season.ts').Shift
-  firstSteps?: { walked: number; outdoors: number; ran: boolean; jumped: boolean }
+  firstSteps?: { walked: number; outdoors: number; ran: boolean; jumped: boolean; airborne?: number }
   repairs?: {
     counts: Partial<Record<Damage, number>>
     total: number
@@ -376,7 +376,7 @@ export function recordDamage(day: Day, now: number, kind: Damage, sameContact = 
     total: total + repairCosts[kind],
     lastKind: kind,
     lastContact: now,
-    notice: kind + ' · Repairs needed',
+    notice: kind + ' · Repairs needed' + (kind === 'Hard landing' ? ' · ' + money(repairCosts[kind]) : ''),
     until: now + 5,
   }
 }

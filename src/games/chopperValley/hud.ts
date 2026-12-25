@@ -29,8 +29,8 @@ import { chassis, oneMph } from './driving.ts'
 import { atCargoDoors, bagAction, payload, parcels } from './supplies.ts'
 import { handToBo } from './maintenance.ts'
 import { nearLine, walkingAhead } from './traversal.ts'
-import { pepperDoor, nearDoor } from './pilot.ts'
-import { basis, bounceRate, clamp, hardLandingRate, hoverLever, softLandingLimits } from './flight'
+import { cockpitStep, pepperDoor, nearDoor } from './pilot.ts'
+import { basis, bounceRate, clamp, clearance, hardLandingRate, hoverLever, softLandingLimits } from './flight'
 import { criticalLitres, idleCollectiveRaised, reserveLitres, tankLitres } from './engine'
 import { filler, fromPump, hoseAction, inReach, interlock, pump, reach } from './hose.ts'
 import type { Flight } from './flight'
@@ -44,6 +44,21 @@ import { wakeTime } from './daybook.ts'
 
 export function firstStepHint(f: WorkingFlight, controller: boolean) {
   const p = f.pilot, steps = f.day.firstSteps
+  if (steps && p.mode === 'seated' && !f.grounded && !f.crash && !f.autoHover && !f.bouncing &&
+      !f.lineLens && !f.day.shift?.orders.camera.open && f.engine.stage === 'running') {
+    const seconds = steps.airborne ?? 0
+    const speed = Math.hypot(f.vx, f.vy)
+    if (f.vz < -.25 && clearance(f) < 10 && speed < 8)
+      return { action: 'Soft landing', keys: 'Level out · Descent and drift below 1 m/s' }
+    if (speed > 4 && f.vz < -1)
+      return { action: 'Losing height', keys: controller ? 'Ease the stick or squeeze RT / R2' : 'Ease tilt or add power with W' }
+    if (seconds < 4) return { action: 'Collective', keys: controller ? 'Ease RT / R2 to the white hover mark' : 'Release W to hold power · S lowers it' }
+    if (seconds < 10) return { action: 'Tilt to fly', keys: controller ? 'Left stick · Add power as you tilt' : 'Arrows · Shift + arrows for half tilt' }
+    if (seconds < 15) return { action: 'Turn', keys: controller ? 'Right stick left or right' : 'A or D · Add power as you tilt' }
+    if (seconds < 21) return { action: 'Auto-hover', keys: 'Slow and level out · ' + (controller ? 'LB / L1' : 'H') + ' to hold' }
+    if (seconds < 27) return { action: 'Approach', keys: 'Tilt back to brake · Level out before landing' }
+    return
+  }
   if (!steps || f.time < wakeTime || f.day.dusk !== null || f.crash || f.conversation || f.carry ||
       p.mode !== 'walking' || p.travel.mode !== 'ground' || p.injury || p.bed || p.feedback ||
       f.kit.transfer || f.hose.transfer || f.hose.place === 'hands' || f.pepper?.pet) return
@@ -82,7 +97,7 @@ export type HudMessage = {
   softLanding?: boolean
 }
 
-export const instrumentScale = (w: number, h: number) => Math.min(1, w / 565, h / 420)
+export const instrumentScale = (w: number, h: number) => Math.min(2, w / 565, h / 420, Math.max(1, Math.min(w / 1440, h / 900)))
 
 // Expand the first metre per second either side of hover. Fast descents
 // still move the pointer, and the digits remain live beyond the last tick.
@@ -103,12 +118,12 @@ function verticalInstrument(
   left: boolean,
 ) {
   const { w, h, zoom } = v
-  const size = clamp(Math.min(w / 430, h / 400), 0.88, 1)
+  const size = Math.max(.88, instrumentScale(w, h))
   const width = 94 * size
   const half = 32 * size
-  const gap = Math.max(50, zoom * rotorRadius + 16)
+  const gap = Math.max(50 * size, zoom * rotorRadius + 16)
   const x = Math.round(clamp(centre.x + (left ? -gap - width : gap), 8, w - width - 9))
-  const y = Math.round(clamp(centre.y, top + half, h - 100 - half))
+  const y = Math.round(clamp(centre.y, top + half, h - 100 * size - half))
   c.save()
   c.translate(x, y)
   c.scale(size, size)
@@ -293,6 +308,8 @@ export function instruments(
       ? progress[task.action] + cargo
       : kit === 'put' && deliverySurface(f)
         ? action + '  Leave' + cargo + ' beside sink'
+      : kit === 'unload' && cockpitStep(f)
+        ? door + '  Board    ' + (controller ? action : 'X') + '  Unload' + cargo
       : kit
         ? action + '  ' + label[kit] + cargo
         : near && f.kit.place === 'aboard'
@@ -493,7 +510,8 @@ export function instruments(
     white = '#fff7df'
   const climb = Math.abs(f.vz) < 0.05 ? 0 : f.vz
   const rate = (climb > 0 ? '+' : '') + climb.toFixed(1) + ' m/s'
-  const onApproach = onFinal(f, lesson)
+  const onApproach = onFinal(f, lesson) ||
+    (!f.grounded && gap < 12 && climb < 0 && speed < 10 && !f.autoHover)
   const tooFast = onApproach ? climb <= -softLandingLimits.descent : climb < -bounceRate
   const rateColor = climb < -hardLandingRate ? '#ff806a' : tooFast ? amber : mint
   c.lineJoin = 'round'
@@ -830,7 +848,13 @@ export function instruments(
   return {
     text: (pad?.name ?? 'Off field') + '  ·  ' + (f.softLanding ? 'Soft landing' : 'Landed') +
       '  ' + f.landingRate.toFixed(1) + ' m/s',
-    detail: 'Drift ' + f.landingSpeed.toFixed(1) + ' m/s   Tilt ' + Math.round((f.landingTilt * 180) / Math.PI) + '°',
+    detail: !f.softLanding && f.landingRate >= softLandingLimits.descent
+      ? 'Soft landing · Descend below ' + softLandingLimits.descent + ' m/s'
+      : !f.softLanding && f.landingSpeed >= softLandingLimits.speed
+        ? 'Soft landing · Drift below ' + softLandingLimits.speed + ' m/s'
+        : !f.softLanding && f.landingTilt >= softLandingLimits.tilt
+          ? 'Soft landing · Level the skids before touchdown'
+          : 'Drift ' + f.landingSpeed.toFixed(1) + ' m/s   Tilt ' + Math.round((f.landingTilt * 180) / Math.PI) + '°',
     softLanding: f.softLanding,
   }
 }

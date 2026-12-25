@@ -55,7 +55,7 @@ test('a road fine and a repair stay visible together and leave cash alone until 
   const session = ready()
   const f = approach(session, { x: 31, y: 70 })
   tick(session, 90)
-  assert.equal(currentNotice(f.day, f.time), 'Road blocked · $65 fine\nHard landing · Repairs needed')
+  assert.equal(currentNotice(f.day, f.time), 'Road blocked · $65 fine\nHard landing · Repairs needed · $20')
   assert.equal(balance(f.day), 42000)
   assert.equal(takeHome(f.day), 35500 - 6000 - service(f.day) - 2000)
   assert.equal(currentNotice(f.day, f.day.repairs.until), f.day.notice)

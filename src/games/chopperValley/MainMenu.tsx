@@ -110,7 +110,7 @@ export function MainMenu({ onExit }: { onExit: () => void }) {
                 <GraduationCap size={25} />
                 <span><strong id="valley-school">{returning && !passed ? 'Continue training' : 'Training'}</strong>
                   <span id="valley-lesson">{passed ? 'Qualified · Free practice' :
-                    returning ? fieldName + ' · ' + lesson.name : fieldName}</span></span>
+                    returning ? fieldName + ' · ' + lesson.name : 'New pilot? Start here'}</span></span>
                 <Arrow />
               </PlayLink>
               <div className="valley-shortcuts">

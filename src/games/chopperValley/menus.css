@@ -339,6 +339,14 @@
   scrollbar-color: #79a399 transparent;
 }
 
+.valley-controls .valley-more-controls {
+  flex: none;
+  justify-content: center;
+  padding: 5px;
+  color: #91f4ce;
+  font-size: 13px;
+}
+
 .valley-bindings table {
   width: 100%;
   table-layout: fixed;

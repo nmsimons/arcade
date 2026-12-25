@@ -121,6 +121,7 @@ export function foreground() {
   const samples = new Map<object, number>()
   const rays: Ray[] = []
   const forecast: Ray[] = []
+  const frame: Ray[] = []
   const crossings = new Set<object>()
   const passing = new Map<object, number>()
   let lead = 0, sweepDistance = 0, partSweep = 0
@@ -143,6 +144,7 @@ export function foreground() {
     time = f.time
     speed = 0
     hidden = obscured
+    frame.length = 0
     rays.length = 0
     forecast.length = 0
     sweepDistance = partSweep = 0
@@ -176,6 +178,24 @@ export function foreground() {
       return { x, y, z, dx: dx / norm, dy: dy / norm, dz: dz / norm, limit: visibleRay(w, near) * norm / lens }
     }
     const aim = (x: number, y: number, z: number) => rays.push(sightline(x, y, z))
+    // A roof or crown can fill one side without touching the pilot.
+    // Sample the central field from just in front of the focus plane
+    // toward the eye. Exclude scenery beyond the pilot and room cutaways.
+    if (walking && !entrance && !f.mine.inside && lens && f.pilot.focus === 1) {
+      for (const t of [.25, 0, -.25]) for (const u of [-.33, -.11, .11, .33]) {
+        const x = u * v.w / v.zoom, y = t * v.h / v.zoom
+        const r = sightline(v.centerX + v.c * x - v.s * v.sin * y,
+          v.centerY - v.s * x - v.c * v.sin * y, v.centerZ + v.cos * y)
+        // A wall the pilot is facing can project into the lower corners.
+        // Only consider objects on the camera side of the walking path.
+        const start = .22 * r.limit
+        r.x += r.dx * start
+        r.y += r.dy * start
+        r.z += r.dz * start
+        r.limit -= start
+        frame.push(r)
+      }
+    }
     // An awning can hide the opening while the walking pilot is still
     // fully visible. Test only the canopy over the active entrance.
     if (canopy) {
@@ -261,7 +281,7 @@ export function foreground() {
     lowest = Infinity
     for (const ray of rays) lowest = Math.min(lowest, ray.z + (ray.dz < 0 ? ray.dz * ray.limit : 0))
     for (const ray of forecast) lowest = Math.min(lowest, ray.z + (ray.dz < 0 ? ray.dz * ray.limit : 0))
-    return hidden || speed > 3 || !!returning
+    return hidden || speed > 3 || !!returning || frame.length > 0
   }
   // An object can be split across batches. Count each sightline once,
   // even when it crosses several panels or layers of foliage.
@@ -355,6 +375,16 @@ export function foreground() {
       crossings.add(key)
     }
   }
+  function fillsFrame(test: (r: Ray) => number) {
+    let hits = 0
+    for (let i = 0; i < frame.length && hits + frame.length - i >= 4; i++) {
+      // Require some cover in the top row. A low wall across the
+      // entire view should stay solid while the pilot can see over it.
+      if (i === 4 && !hits) return false
+      if (test(frame[i]) && ++hits === 4) return true
+    }
+    return false
+  }
   function scan(parts: StaticPart[]) {
     if (!rays.length) return
     // Inside a cutaway keep the precise doorway tests.
@@ -371,6 +401,7 @@ export function foreground() {
       const test = (r: Ray) => crosses(r, part.x, part.y, part.z, part.radius)
         ? hit(r, part.xyz, 3, 0, part.end - part.first) : 0
       check(part.key, test)
+      if (!part.cliff && part.radius > 1 && fillsFrame(test)) covered.add(part.key)
       if (trace) crossing(part.key, test, tracked === 'walking')
     }
   }
@@ -406,7 +437,7 @@ export function foreground() {
     // canopy. Cover both head and chest or wait for the depth test.
     const screened = tracked === 'walking' && (mask & 3) === 3
     crossing(t, test)
-    if (screened) covered.add(t)
+    if (screened || fillsFrame(test)) covered.add(t)
     if (mask || covered.has(t)) {
       crossings.add(t)
       return true

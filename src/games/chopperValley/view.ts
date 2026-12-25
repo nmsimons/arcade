@@ -65,7 +65,13 @@ function skyRadius(f: Flight) {
     : overviewRadius + Math.abs(subject.x - mapCenter)
 }
 
+const cruisePitch = (base: number, blend = 0) => base - blend * (21 * Math.PI / 180)
 const highPitch = 1.415
+function adjustedPitch(base: number, trim: number) {
+  if (trim <= lowPitch - base) return lowPitch
+  if (trim >= highPitch - base) return highPitch
+  return base + trim
+}
 const tiltRate = 1.1
 const tiltedPitch = (base: number, tilt: number) =>
   base + tilt * (tilt > 0 ? highPitch - base : base - lowPitch)
@@ -117,13 +123,19 @@ function clearOrbit(
   return pitch
 }
 
-// Store the pilot's chosen elevation in radians so speed and altitude
-// can't move it. Free look is a temporary orbit around that view.
+// Manual tilt trims the moving follow angle. A temporary look around
+// the helicopter returns to that same trim when the trigger comes up.
 export function flightLook(closeUp = false) {
   // A first cold start can frame the parked aircraft from the side.
   // Turn behind the tail during spool-up. Free look takes over at once.
   let preflight = closeUp ? 1 : 0
-  const view = { rotation: 0, tilt: 0, elevation: undefined as number | undefined, close: 0 }
+  const easeCruise = dampedValue(0, 4.5)
+  let cruise = 0
+  const view = { rotation: 0, tilt: 0, cruise: 0, trim: 0, close: 0 }
+  let resetting = false
+  function reset() {
+    resetting = true
+  }
   function inspect() {
     view.close = ease(preflight)
     view.rotation = 1.59 * view.close
@@ -133,10 +145,21 @@ export function flightLook(closeUp = false) {
   let spin = 0,
     pitch = 0
   function step(
-    input: { orbit: number; tilt: number } | undefined,
+    input: { orbit: number; tilt: number; panOnly?: boolean } | undefined,
     dt: number,
-    { stickTilt = 0, steep = false, leaving = false, parked = false } = {},
+    { stickTilt = 0, steep = false, leaving = false, parked = false, flight }: {
+      stickTilt?: number; steep?: boolean; leaving?: boolean; parked?: boolean; flight?: Flight
+    } = {},
   ) {
+    // Forward flight brings the view in. Keep that framing through a
+    // turn or a stop at altitude. Descending brings the pad back into
+    // frame, without another zoom change when the pilot brakes.
+    if (flight && !steep && !flight.grounded) {
+      const along = flight.vx * Math.cos(flight.yaw) + flight.vy * Math.sin(flight.yaw)
+      const height = ease((clearance(flight) - 5) / 18)
+      cruise = Math.min(height, Math.max(cruise, ease((along - 12) / 19)))
+    } else cruise = 0
+    view.cruise = easeCruise(cruise, dt)
     if (input || stickTilt) preflight = 0
     if (preflight) {
       if (!parked || preflight < 1) preflight = Math.max(0, preflight - dt / 2.3)
@@ -145,14 +168,23 @@ export function flightLook(closeUp = false) {
     }
     view.close = Math.max(0, view.close - dt / 0.85)
     const damping = 1 - Math.exp(-dt / (input ? 0.066 : 0.052))
-    const orbit = input ? -input.orbit * 2.92 : clamp(-view.rotation * 4.8, -3.9, 3.9)
-    if (!input && stickTilt) {
-      // Start at the current angle, including any unfinished free-look return.
-      const current = tiltedPitch(view.elevation ?? presetPitch(steep), view.tilt)
-      view.elevation = clamp(current + stickTilt * tiltRate * dt, lowPitch, highPitch)
+    const orbit = input ? -input.orbit * 2.78 : clamp(-view.rotation * 4.8, -3.9, 3.9)
+    const base = cruisePitch(presetPitch(steep), view.cruise)
+    if ((!input || input.panOnly) && stickTilt) {
+      // Integrate from the displayed angle so reversing at a limit has
+      // no dead travel, even after a change of speed or height.
+      const current = tiltedPitch(adjustedPitch(base, view.trim), view.tilt)
+      view.trim = clamp(current + stickTilt * tiltRate * dt - base, lowPitch - base, highPitch - base)
       pitch = view.tilt = 0
+      resetting = false
+    } else if (resetting) {
+      view.trim *= Math.exp(-dt * 8)
+      if (Math.abs(view.trim) < .0001) {
+        view.trim = 0
+        resetting = false
+      }
     }
-    const tilt = input ? input.tilt * 1.82 : -view.tilt * (leaving ? 2.34 : 4.8)
+    const tilt = input && !input.panOnly ? input.tilt * 1.82 : -view.tilt * (leaving ? 2.34 : 4.8)
     spin += (orbit - spin) * damping
     pitch += (tilt - pitch) * damping
     view.rotation = arc(view.rotation + spin * dt)
@@ -169,9 +201,10 @@ export function flightLook(closeUp = false) {
     // Only a player-chosen orbit changes the walking controls. Ease the
     // parked view away independently while the pilot climbs out.
     const camera = footCamera(rotation + (preflight ? 0 : view.rotation))
-    if (view.elevation !== undefined) {
-      view.tilt = relativeTilt(presetPitch(steep), tiltedPitch(view.elevation, view.tilt))
-    }
+    const level = presetPitch(steep)
+    const angle = adjustedPitch(cruisePitch(level, view.cruise), view.trim)
+    view.tilt = relativeTilt(level, tiltedPitch(angle, view.tilt))
+    if (!preflight && Math.abs(view.rotation) > .05) camera.hold = 3
     if (!preflight) view.rotation = 0
     spin = pitch = 0
     return camera
@@ -180,11 +213,11 @@ export function flightLook(closeUp = false) {
     view.rotation = arc(camera.rotation - rotation)
     // Ease from the walking view back to the pilot's chosen flight angle.
     const level = presetPitch(steep)
-    view.tilt = relativeTilt(view.elevation ?? level, clamp(level + camera.tilt, 0.36, 1.23))
+    view.tilt = relativeTilt(adjustedPitch(level, view.trim), clamp(level + camera.tilt, 0.36, 1.23))
     spin = camera.followRate + camera.orbit
     pitch = 0
   }
-  return { view, step, leave, board }
+  return { view, step, leave, board, reset }
 }
 
 // Filter only the ground reference. Collective changes still move the
@@ -290,7 +323,7 @@ export function framing(
   tilt = 0,
   overhead = 0,
   followGround?: ReturnType<typeof groundFollow>,
-  look?: { rotation: number; tilt: number; elevation?: number; close?: number },
+  look?: { rotation: number; tilt: number; elevation?: number; close?: number; cruise?: number; trim?: number },
   eye?: Eye | null,
 ) {
   if (eye && eye.blend >= 0.5) return eyeView(f, eye, w, h)
@@ -342,18 +375,28 @@ export function framing(
   const drop = walkingDrop(steep) * stride
   const level = clamp(base - drop + tilt * tiltScale(tilt, base, drop) -
     (.185 - .11 * stride) * sprint, .36 + (lowPitch - .36) * walking, 1.23)
-  const resting = tiltedPitch(pilot.mode === 'seated' ? look?.elevation ?? level : level, look?.tilt ?? 0)
-  // Cap the combined pullback. Even fast, low flight can otherwise
-  // zoom farther out than a stationary hover at the limit.
+  const glide = pilot.mode === 'seated' ? look?.cruise ?? 0 : 0
+  const automatic = cruisePitch(level, glide)
+  const chosen = look?.elevation ?? adjustedPitch(automatic, look?.trim ?? 0)
+  const resting = tiltedPitch(pilot.mode === 'seated' ? chosen : level, look?.tilt ?? 0)
+  // At speed pivot about the cabin. Tilting the camera should not
+  // zoom through the aircraft or drag it to the top of the screen.
+  const speedBlend = ease((speedZoom - approachZoom) / (cruiseZoom - approachZoom))
+  const distance = Math.max(ease(height / 23), speedBlend)
+  const pivot = (wide ? ease(glide / .6) : ease((height - 6) / 17)) * (1 - focus) * (1 - overhead)
   const pullback = 1 + (follow === undefined ? 1.44 : 0.27 + 0.13 * transit + 0.14 * speedZoom) * speedZoom
   const restingScale = Math.min(w / (wide ? 64 : 36), h / (wide ? 38 : 22))
-  const fit = Math.cos(Math.min(base, resting))
+  const fit = Math.cos(Math.min(base, resting + pivot * (automatic - resting)))
   const frameHeight = h * (h < 510 ? 0.44 : 0.53)
   const scaleAt = (metres: number, distance: number) =>
     ((restingScale / distance) ** -5 + (frameHeight / (0.84 * metres * fit + 5.5)) ** -5) ** -0.2
   const minimum = scaleAt(hoverHeight, 1)
   const scale = scaleAt(Math.min(height, hoverHeight) * (1 - focus), pullback)
-  const flightScale = minimum + (scale - minimum) * ease((scale / minimum - 1) / .05)
+  // Never pull farther back than cruise in Close. At treetop height
+  // keep enough room for two seconds of flight ahead of the nose,
+  // then ease closer as the pilot slows. Wide retains the longer view.
+  const flightScale = wide ? minimum + (scale - minimum) * ease((scale / minimum - 1) / .05)
+    : restingScale * (1 - .36 * distance)
   // Stay near the pickup so the verge and bridge rails sweep past the cab.
   // Keep a little pullback at speed and when looking past queued traffic.
   const roadScale = 1 + driving * (0.014 * Math.max(f.truck.pace, 9 * f.truck.queue) - 0.12)
@@ -373,10 +416,9 @@ export function framing(
     (1 + close * 1.17) * (passenger ? 4.9 ** passenger : 1) * push *
     ((1 + focus * 0.94 + .81 * stride) / (roadScale + 0.083 * sprint)) *
     (flightScale * (1 - focus) + scale * focus)
-  // Widen perspective with filtered ground speed from 6 m/s to cruise.
-  // Neither the height above the ground nor the direction of travel
-  // changes the lens, even once the camera has stopped pulling back.
-  const cruise = (1 - focus) * ease((speedZoom - approachZoom) / (cruiseZoom - approachZoom))
+  // Keep the cruise field of view through braking too. A sudden
+  // change of perspective can feel like a zoom even at fixed scale.
+  const cruise = (1 - focus) * Math.max(glide, speedBlend)
   const lens = inverseFocal({ zoom, h, overhead, driving, onFoot: stride, cruise, shaft: insideShaft })
   const outsidePitch = resting + overhead * (Math.PI / 2 - resting) + room * Math.min(0.32, 1.26 - resting)
   const interior = mineExposure(f)
@@ -387,14 +429,15 @@ export function framing(
   // The wider lens already reveals more ground ahead at speed.
   // Keep the tail above the flight instruments.
   const steepView = ease((resting - presetPitch(false)) / (presetPitch(true) - presetPitch(false)))
-  const ahead = 0.14 + 0.04 * steepView + .02 * ease(speedZoom - 1.3)
+  const ahead = 0.14 + 0.055 * steepView + .02 * ease(speedZoom - 1.3)
   // Near the horizon, lead measured along the ground can pull the eye
   // almost into the tail. Limit that travel and aim above the cabin instead.
   const shallow = (1 - focus) * ease((25 - (requested * 180) / Math.PI) / 15)
   // A rotating background must never change the lens or scale. The
   // foreground is resolved in the colour pass at the selected elevation.
+  const offset = .08 * h / zoom
   const lead =
-    (chase * (1 - overhead) * (1 - shallow) * h * ahead) / (Math.sin(requested) * zoom) +
+    pivot * offset * Math.sin(requested) + (1 - pivot) * (chase * (1 - overhead) * (1 - shallow) * h * ahead) / (Math.sin(requested) * zoom) +
     driving * clamp(f.truck.lead * 0.14, -1, 2.5)
   // Let the aircraft move against a steady landscape during corrections.
   const subject = f.hoverAnchor ?? f
@@ -437,9 +480,10 @@ export function framing(
   if (followGround) shoulder = followGround.drop(shoulder, travel.mode === 'air' && travel.freeFall && travel.vz < 0)
   // Keep the cab below the lane ahead as the driving view widens.
   const centerZ =
-    (f.z - framedHeight * .53 + 1.5 + work * .53 * altitude) * (1 - focus) +
+    (f.z + 1.5 + (-framedHeight + work * altitude) * .53 * (1 - pivot)) * (1 - focus) +
+    pivot * offset * Math.cos(requested) +
     (shoulder + 1 - 0.76 * travel.rise - .42 * aimZ) * focus +
-    shallow * (0.53 * framedHeight + ((0.055 + 0.05 * chase) * h) / zoom) +
+    (1 - pivot) * shallow * (0.53 * framedHeight + ((0.055 + 0.05 * chase) * h) / zoom) +
     ((driving * 0.125 + stride * .112 - close * 0.092) * h) / zoom + 0.36 * passenger
   const outside = pilot.mode === 'walking' && !driving && !f.rooms?.cut && !f.mine.inside
   // A steady flight pitch is part of Follow. Moving the free-look
@@ -693,6 +737,7 @@ export function footCamera(rotation: number) {
     orbit: 0,
     lift: 0,
     followRate: 0,
+    steppingOut: false,
   }
 }
 
@@ -777,6 +822,13 @@ export function orbitPilot(
       camera.rotation += camera.followRate * dt
       camera.tilt *= Math.exp(-dt / 0.51)
     }
+  } else if (follow && !camera.hold && p.mode === 'exiting' && f.grounded && !p.rappel) {
+    camera.steppingOut = true
+    // Bring the open door towards the eye before the pilot steps down.
+    const target = behind(f.yaw) + p.side * .38
+    const rate = clamp(arc(target - camera.rotation) * 3, -1.55, 1.55)
+    camera.followRate += (rate - camera.followRate) * damping
+    camera.rotation += camera.followRate * dt
   } else if (follow && !camera.hold && f.carry?.winch) {
     // Orbit to show the pair in profile. Come back around the skid
     // as the rear door opens, leaving a manual orbit entirely in control.
@@ -834,7 +886,10 @@ export function orbitPilot(
     const weight = moving ? clamp((2.96 - Math.abs(angle)) / 0.85, 0, 1) : 1
     const desired = moving ? clamp(angle + excursion, -0.63, 0.63) - excursion : angle
     let rate = clamp(desired * (moving ? 1.08 : 0.67), -0.85, 0.85) * weight
-    if (f.rooms?.cut || f.kit.transfer || !free || p.turn || (!moving && camera.neutral < 0.38)) rate = 0
+    // A pilot facing out from the step would turn the automatic
+    // camera straight back through the cabin if left standing still.
+    if (moving || !f.grounded || Math.hypot(p.x - f.x, p.y - f.y) > 3) camera.steppingOut = false
+    if (f.rooms?.cut || f.kit.transfer || !free || p.turn || (!moving && (camera.steppingOut || camera.neutral < 0.38))) rate = 0
     camera.followRate += (rate - camera.followRate) * (1 - Math.exp(-dt / 0.16))
     camera.rotation += camera.followRate * dt
     camera.tilt *= Math.exp(-dt / 1.45)

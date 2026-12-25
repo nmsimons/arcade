@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { ArrowLeft, Gamepad2, Keyboard } from 'lucide-react'
 import { actionButton, chartButton, hoverButton, jumpButton, powerButton } from './buttons'
 import { DialogPad } from './DialogPad'
@@ -21,6 +21,20 @@ export function Controls({
   back: () => void
 }) {
   const [topic, select] = useState(initial)
+  const bindings = useRef<HTMLDivElement>(null)
+  const [more, setMore] = useState(false)
+  useLayoutEffect(() => {
+    const list = bindings.current!
+    const update = () => setMore(list.scrollTop + list.clientHeight < list.scrollHeight - 2)
+    const observer = new ResizeObserver(update)
+    observer.observe(list)
+    list.addEventListener('scroll', update)
+    update()
+    return () => {
+      observer.disconnect()
+      list.removeEventListener('scroll', update)
+    }
+  }, [topic])
   const topics: Topic[] = ['On foot', 'Helicopter', 'Climbing']
   if (pickup) topics.push('SUV')
   topics.push('Menus')
@@ -40,7 +54,8 @@ export function Controls({
         ['Crouch or drop', 'Q', 'B / ○'],
         [working ? 'Interact or greet' : 'Use or carry', 'E', action],
         ['Enter vehicle', 'E', door],
-        ['Look around', '—', 'Right stick'],
+        ['Unload at cockpit step', 'X', action],
+        ['Look around', ', / . and [ / ]', 'Right stick'],
         ['First person', 'Hold B + arrows', 'Hold LT / L2 + right stick'],
         ['Binoculars · 2×, 4×, 8×, 1×', 'Hold B, tap Space', 'Hold LT / L2, click R3'],
       )
@@ -66,15 +81,16 @@ export function Controls({
         ['Start or shut down', 'Hold I', 'Hold ' + power],
         ['Flight RPM or idle', 'Tap I', 'Tap ' + power],
         ['Raise or lower collective', 'W / S', 'RT / R2'],
-        ['Tilt helicopter', 'Arrow keys', 'Left stick'],
+        ['Tilt helicopter', 'Arrows · Shift for half', 'Left stick'],
         ['Turn', 'A / D', 'Right stick ↔'],
         ['Auto-hover', 'H', hoverButton.label],
         ['Exit or rappel in auto-hover', 'E', door],
         ['Find fuel', 'Hold F', 'Hold B / ○'],
         ['Searchlight', 'L', 'D-pad ↓'],
         ['Overhead view', 'O', 'R3'],
-        ['Camera tilt', '—', 'Right stick ↕'],
-        ['Look around', '—', 'LT / L2 + right stick'],
+        ['Camera tilt', '[ / ]', 'Right stick ↕'],
+        ['Reset camera tilt', '\\', 'L3'],
+        ['Look around', 'Hold , or .', 'LT / L2 + right stick'],
       )
       if (working) rows.push(
         ['Release tether', 'Q', jump],
@@ -115,7 +131,7 @@ export function Controls({
         ['Steer', 'A / D', 'Left stick ↔'],
         ['Brake', 'Space', 'B / ○'],
         ['Headlights', 'L', 'D-pad ↓'],
-        ['Look around', '—', 'Right stick ↔'],
+        ['Look around', 'Hold , or .', 'Right stick ↔'],
         ['Exit when stopped', 'E', door],
       )
       tip = 'To stow the medical bag, carry it to the tailgate.'
@@ -155,7 +171,7 @@ export function Controls({
             aria-pressed={name === topic} onClick={() => select(name)}>{name}</button>
         ))}
       </div>
-      <div key={topic} className="valley-bindings" data-controller-scroll>
+      <div key={topic} ref={bindings} className="valley-bindings" data-controller-scroll>
         <table aria-label={topic === 'Menus' ? 'Menu controls' : topic + ' controls'}>
           <thead><tr>
             <th scope="col">Action</th>
@@ -170,6 +186,10 @@ export function Controls({
         </table>
         {tip && <p>{tip}</p>}
       </div>
+      {more && <button className="valley-more-controls" onClick={() => {
+        const list = bindings.current!
+        list.scrollBy({ top: list.clientHeight * .8, behavior: 'smooth' })
+      }}>More controls ↓</button>}
       <DialogPad scroll bumpers={['Topic', cycleTab]} />
     </section>
   )

@@ -343,7 +343,9 @@ test('follow view keeps body axes aligned even in reverse or sideways flight', (
       assert.ok(Math.abs(right.y) < 1e-9 && right.x > 0)
       const transit = framing(f, 1, 1280, 800, false, false, behind(yaw))
       assert.equal(transit.sin, v.sin)
-      assert.ok(transit.zoom < v.zoom)
+      // At 18 m the approach already has enough room for this speed.
+      // Changing direction should not zoom the camera.
+      assert.equal(transit.zoom, v.zoom)
     }
   }
 })
@@ -369,7 +371,7 @@ test('camera follows the short arc, trails sustained turns and settles without o
   }
 })
 
-test('low cruise keeps the route ahead visible without pulling back past a 30 m hover', () => {
+test('low cruise keeps the route ahead visible without pulling back past cruise distance', () => {
   for (const [w, h] of [
     [1140, 680],
     [844, 390],
@@ -417,14 +419,17 @@ test('aircraft and approach marker stay framed through yaw, zoom and resize', ()
     [844, 390],
     [380, 800],
   ])
-    for (const z of [0, 18, 30, 65, 164])
+    for (const z of [0, 5, 10, 12, 18, 30, 65, 164])
       for (const steep of [false, true]) {
         const f = { ...hover(), z }
         const a = framing(f, 0, w, h, false, steep)
         const b = framing({ ...f, yaw: 1 }, 0, w, h, false, steep)
         assert.deepEqual(a.project(4, 3, 0), b.project(4, 3, 0))
         assert.ok(a.project(0, 0, z + 3).y > 0)
-        if (z <= 30) assert.ok(a.project(0, 0, 0).y < h * .8)
+        // Keep the landing point clear of the instruments on final.
+        // Farther up the close view favours the aircraft. Overhead
+        // must line up the two at every height.
+        if (z <= 12) assert.ok(a.project(0, 0, 0).y < h * .8)
         else {
           const overhead = framing(f, 0, w, h, false, steep, undefined, 0, 1)
           assert.deepEqual(overhead.project(0, 0, 0), overhead.project(0, 0, z))

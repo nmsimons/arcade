@@ -94,9 +94,16 @@ export function shiftHint(f: WorkingFlight, pad: boolean, extra = false) {
     const via = jobVia(f)
     if (via && passBearing(via)) return passHint(via, f.z)
   }
+  if (day.finished !== null || offDuty(day)) {
+    if (f.rider) return 'See your passenger off before bed'
+    if (!f.grounded) return 'Land and shut down before bed'
+    if (f.engine.stage !== 'off') return f.pilot.mode === 'seated'
+      ? 'Lower collective · Hold ' + (pad ? 'RB / R1' : 'I') + ' to shut down'
+      : 'Return to the helicopter and shut down before bed'
+  }
   if (shift.off && day.dusk === null) return 'Day off · ' + board + ' Extra work'
   if (day.finished !== null && day.dusk === null)
-    return 'All clear · ' + board + ' Extra work · Turn in at your cabin'
+    return 'All clear · ' + board + ' Extra work · Sleep at your cabin'
   if (day.dusk !== null && day.finished === null) {
     const due = day.jobs.find(j => j.priority === 'duty' && !j.paid && !j.closed)
     if (due) return 'Night duty · ' + order(due).title + ' · ' + board

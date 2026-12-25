@@ -59,22 +59,26 @@ export function createInput() {
   let waitForRelease = false
   let looking = false
   let waitForCentre = false
-  return function sample(keys: Set<string>, current: number, pad?: Pad) {
+  return function sample(keys: Set<string>, current: number, pad?: Pad, seated = true) {
     const axis = (a: string, b: string) => Number(keys.has(a)) - Number(keys.has(b))
     const lever = axis('KeyW', 'KeyS')
     k.lever = lever ? approach(k.lever * lever < 0 ? 0 : k.lever, lever, 4) : 0
     const yaw = axis('KeyD', 'KeyA')
     k.pedal = approach(k.pedal, yaw, yaw ? 6 : 16)
-    k.forward = approach(k.forward, axis('ArrowUp', 'ArrowDown'), 3.8)
-    k.right = approach(k.right, axis('ArrowRight', 'ArrowLeft'), 3.8)
+    // Match half stick on demand without taking full cyclic away at cruise.
+    const cyclic = keys.has('ShiftLeft') || keys.has('ShiftRight') ? .5 : 1
+    k.forward = approach(k.forward, cyclic * axis('ArrowUp', 'ArrowDown'), 3.8)
+    k.right = approach(k.right, cyclic * axis('ArrowRight', 'ArrowLeft'), 3.8)
     const x = pad?.axes[2] || 0,
       y = pad?.axes[3] || 0
     looking = lookHeld(pad, looking)
     // The camera and the aircraft share a stick. Returning from a
     // pan with the stick still over must not kick the tail around.
     waitForCentre = looking || (waitForCentre && Math.abs(x) > 0.13)
-    const cameraTilt = curve(y)
-    const look = looking ? { orbit: curve(x), tilt: cameraTilt } : undefined
+    const pan = seated ? axis('Period', 'Comma') : 0
+    const cameraTilt = clamp(curve(y) + .65 * axis('BracketRight', 'BracketLeft'), -1, 1)
+    const look = looking ? { orbit: curve(x), tilt: cameraTilt } :
+      pan ? { orbit: pan * .72, tilt: 0, panOnly: true } : undefined
     const input = padControls(pad, waitForCentre)
     for (const name of Object.keys(k) as (keyof typeof k)[]) input[name] = clamp(input[name] + k[name], -1, 1)
     // After a pause or keyboard adjustment, pick up the current lever position
@@ -109,6 +113,8 @@ export function onFoot(
   const key = (letter: string, arrow: string) => Number(keys.has(letter) || keys.has(arrow))
   const x = key('KeyD', 'ArrowRight') - key('KeyA', 'ArrowLeft')
   const y = key('KeyS', 'ArrowDown') - key('KeyW', 'ArrowUp')
+  const orbitKey = Number(keys.has('Period')) - Number(keys.has('Comma'))
+  const tiltKey = Number(keys.has('BracketRight')) - Number(keys.has('BracketLeft'))
   const pan = keys.has('KeyB') && mode === 'ground' ? .56 : 0
   const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 1 : walkSpeed / runSpeed
   const stride = speed / Math.max(1, Math.hypot(x, y))
@@ -138,8 +144,8 @@ export function onFoot(
     across: clamp(x + a * axis, -1, 1),
     climb: clamp(-y - b * axis, -1, 1),
     ropeBearing: mode === 'rappel' ? rotation : undefined,
-    orbit: clamp(curve(pad?.axes[2] || 0) + pan * x, -1, 1),
-    tilt: clamp(curve(pad?.axes[3] || 0) + pan * y, -1, 1),
+    orbit: clamp(curve(pad?.axes[2] || 0) + pan * x + .72 * orbitKey, -1, 1),
+    tilt: clamp(curve(pad?.axes[3] || 0) + pan * y + .65 * tiltKey, -1, 1),
   }
 }
 

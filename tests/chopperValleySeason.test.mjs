@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { saveKey, summerSession } from '../src/games/chopperValley/autosave.ts'
 import { firstMorning, startDay, stepDay, bedtimeBlocker, tomorrow, atDesk } from '../src/games/chopperValley/workingDay.ts'
 import { summerPlan } from '../src/games/chopperValley/summerSchedule.ts'
+import { shiftHint } from '../src/games/chopperValley/shiftGuide.ts'
 import { newSummer, statement, purchasePrice, workShare, seasonLength } from '../src/games/chopperValley/season.ts'
 import { activeCall, acceptOffer, balance, bonus, checkBoard, checkFlight, fines, fuelBill, phaseOfDay, settle, takeHome, updateRadio, wakeTime } from '../src/games/chopperValley/daybook.ts'
 import { order, selectJob } from '../src/games/chopperValley/jobs.ts'
@@ -1180,4 +1181,17 @@ test('opening a newer survey cannot downgrade it on save, restart or sleep', () 
   session.restart()
   session.sleep()
   assert.equal(store.value, original)
+})
+
+test('the evening guide waits for shutdown before sending the pilot to bed', () => {
+  const f = startDay(morning(6))
+  finish(f)
+  f.time = 60
+  f.engine.stage = 'idle'
+  assert.match(shiftHint(f, false), /Return to the helicopter/)
+  f.pilot.mode = 'seated'
+  assert.match(shiftHint(f, false), /Hold I to shut down/)
+  assert.match(shiftHint(f, true), /Hold RB \/ R1/)
+  f.engine.stage = 'off'
+  assert.match(shiftHint(f, false), /Sleep at your cabin/)
 })

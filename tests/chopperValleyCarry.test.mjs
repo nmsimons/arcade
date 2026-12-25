@@ -37,8 +37,8 @@ function rescue(name) {
   return { f, p, job, place, tick }
 }
 
-// Keep the actual boots, cuffs, pack and helmet in traveller stamp order
-// so the support checks can identify the forearms and gloves.
+// Keep the actual boots, cuffs, pack and head in traveller stamp order
+// so the support checks can identify the forearms and hands.
 function bodies(f) {
   const p = f.pilot
   const pilot = outdoorPose(p)
@@ -181,7 +181,7 @@ test('after brushing either skid the pilot reaches forward for Sam and draws him
         const pair = bodies(f)
         checkContact(pair)
         const { carried, pilot } = pair
-        close(carried[0], pilot[0], .065) // jacket to vest
+        close(carried[0], pilot[0], .08) // jacket to shirt, without the padding of a vest
         close(carried[1], pilot[7], .03) // pack to supporting glove
         close(carried[9], pilot[12], .04) // thigh to forearm
       }

@@ -88,6 +88,58 @@ function helmet(m: Mesh, fit: Appearance, id: ResidentId | undefined, far: boole
   }
 }
 
+// A ball cap with a pale front panel. The bill curves down at both sides,
+// so the way someone faces still reads from behind and above.
+function ballCap(m: Mesh, far: boolean) {
+  const orange = 0xf76012, ivory = 0xfff0cc, under = 0xb8430f
+  form(
+    m,
+    [
+      [0.012, 0, 0.214, 0.166, 0.16],
+      [0.012, 0, 0.25, 0.169, 0.163],
+      [0.006, 0, 0.301, 0.157, 0.151],
+      [-0.004, 0, 0.343, 0.112, 0.109],
+      [-0.008, 0, 0.358, 0.05, 0.05],
+    ],
+    (band, face) => (band < 3 && !far && (face < 2 || face >= 10) ? ivory : orange),
+    far ? 6 : 12,
+  )
+  // Short enough to stay clear of someone carried in the pilot's arms.
+  const bill = 0.055
+  const n = far ? 2 : 6
+  const edge = (i: number, out: number, lift: number): Point => {
+    const u = (2 * i) / n - 1
+    const droop = 0.026 * u * u
+    return [
+      0.012 + 0.166 * Math.sqrt(1 - 0.72 * u * u) + out * Math.sqrt(1 - 0.55 * u * u),
+      u * (0.141 - 0.018 * out),
+      0.236 - droop - 0.08 * out + lift,
+    ]
+  }
+  for (let i = 0; i < n; i++) {
+    m.quad(edge(i, -0.02, 0.008), edge(i, bill, 0.008), edge(i + 1, bill, 0.008), edge(i + 1, -0.02, 0.008), orange)
+    m.quad(edge(i, -0.02, -0.006), edge(i + 1, -0.02, -0.006), edge(i + 1, bill, -0.006), edge(i, bill, -0.006), under)
+    m.quad(edge(i, bill, -0.006), edge(i + 1, bill, -0.006), edge(i + 1, bill, 0.008), edge(i, bill, 0.008), orange)
+  }
+  if (!far) m.tube([-0.008, 0, 0.354], [-0.008, 0, 0.368], 0.018, ivory, 6)
+}
+
+// Worn over the cap in the helicopter.
+export function headset(m: Mesh) {
+  const dark = 0x253641, ivory = 0xfff0cc
+  const band = Array.from({ length: 9 }, (_, i): Point => {
+    const t = (i * Math.PI) / 8
+    return [-0.012, 0.176 * Math.cos(t), 0.19 + 0.19 * Math.sin(t)]
+  })
+  for (let i = 1; i < band.length; i++) m.tube(band[i - 1], band[i], 0.013, dark, 5)
+  for (const s of [-1, 1]) {
+    m.tube([0.002, s * 0.128, 0.16], [0.002, s * 0.176, 0.16], 0.064, dark, 8)
+    m.tube([0.002, s * 0.175, 0.16], [0.002, s * 0.187, 0.16], 0.046, ivory, 8)
+  }
+  m.tube([0.01, 0.17, 0.142], [0.153, 0.105, 0.094], 0.009, dark, 5)
+  m.box(0.146, 0.07, 0.081, 0.032, 0.042, 0.028, dark)
+}
+
 function otherHat(m: Mesh, style: Appearance['style'], id: ResidentId | undefined, far: boolean) {
   const n = far ? 6 : 10
   if (style === 'range' || style === 'ranger' || id === 'lou') {
@@ -175,7 +227,7 @@ export function hairAndHat(
   const helmeted =
     style === 'safety' || style === 'logger' || style === 'dispatch' || style === 'fire' || style === 'climber'
   const cap =
-    helmeted || style === 'ranger' || style === 'range' || style === 'baker' || style === 'medic' || style === 'trail'
+    helmeted || style === 'ranger' || style === 'range' || style === 'baker' || style === 'medic' || style === 'trail' || style === 'pilot'
   const crop = hairStyle === 'crop' || hairStyle === 'quiff'
   const glint = tint(hair, 1.32)
   const roll = (x: number, y: number, z: number, w: number, d: number, h: number, c: number) => {
@@ -413,5 +465,6 @@ export function hairAndHat(
       }
   }
   if (helmeted) helmet(m, fit, id, far)
+  else if (style === 'pilot') ballCap(m, far)
   else if (cap) otherHat(m, style, id, far)
 }

@@ -46,6 +46,7 @@ export type Appearance = {
     | 'climber'
     | 'ranger'
     | 'baker'
+    | 'pilot'
   hairStyle: 'crop' | 'quiff' | 'receding' | 'coils' | 'braid' | 'bun' | 'plaits' | 'bob' | 'pony' | 'puff'
   shape: 'heart' | 'square' | 'broad' | 'oval' | 'long' | 'round' | 'taper'
   smile: 'beam' | 'grin' | 'friendly' | 'reserved' | 'steady' | 'stern' | 'laugh' | 'warm'

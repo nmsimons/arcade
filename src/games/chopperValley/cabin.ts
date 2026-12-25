@@ -734,6 +734,7 @@ function seated(
       pose.grip = undefined
       pose.hand = (d) => [0.351, 0.136 * d, 1.23]
     }
+    pose.headset = id === pilotId
     traveller(seat, { ...cabinOrigin, pilot: cabinOrigin, time: 0, crash: null }, [x, side ? y : 0, -1.45], yaw, id, pose, person)
     cabin.seats.set(key, seat)
   }
@@ -897,6 +898,8 @@ export function drawCabin(m: LiveMesh, cabin: Cabin, f: Flight, zoom: number, sc
       p.z - f.z,
       landing,
     )
+    // The headset stays on its hook until the pilot is in the seat.
+    pose.headset = time < bootTimes.lead.leaveSeat
     if (f.pepper?.ride?.kind === 'aircraft') makeRoom(f.pepper.ride, p.clock, pose)
     // A blocked skid can commit the opposite door before the pilot
     // has left the seat. Slide past Pepper as she ducks out of the way.

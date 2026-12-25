@@ -80,6 +80,7 @@ function uniform(jacket: number, i: number, far: boolean, id?: ResidentId) {
 export type BoardingPose = {
   injury?: Injury
   torch?: { side: number; time: number }
+  headset?: boolean
   prop?: HandProp | 'ball'
   ballFingers?: number
   propSide?: number
@@ -380,6 +381,7 @@ function worker(
   }
   m.transform = ([a, b, h]) => headPoint(a, b, h)
   m.stamp('face' in kit ? kit.face(feeling) : kit.head)
+  if (pose?.headset && 'headset' in kit) m.stamp(kit.headset)
   if (lamp) {
     // The barrel slides out over the crown stripe, then pivots down.
     // The lens and the pool on the rock share the same warm-up.

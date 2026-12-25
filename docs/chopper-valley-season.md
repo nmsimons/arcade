@@ -52,7 +52,7 @@ The [returning passengers](../src/games/chopperValley/summerStories.ts) remember
 
 After a working day, open **Jobs → Fly by landmarks** to listen to directions on ordinary legs. Hold **C** or **X / □** for the chart, ask **Say again, Kit**, or restore the full route. Close approaches, emergencies, special work and safety warnings retain their cues.
 
-By default, a crash or an unprotected fall of more than 10 m restarts the morning. **Dispatch help → Enable safe stops** protects completed jobs after a safe shutdown. Let everyone out, finish transfers, disconnect the hose and stop the rotor. The board shows how many jobs are protected. A night call restarts at the ringing radio with daytime work intact. Explicitly restarting or abandoning a rescue still resets the whole day.
+New summers start with **safe stops** enabled. Paid jobs, extra orders and Dispatch deliveries are protected after a safe shutdown. Let everyone out, finish transfers, return the hose and stop the rotor. Check the protected count or change the setting under **Dispatch help**. A crash or unprotected fall of more than 10 m returns you to the last safe stop, or to the morning if there is none. A night call restarts at the ringing radio with daytime work intact. Explicitly restarting or abandoning a rescue still resets the whole day.
 
 ### Ken’s high-line jobs
 

@@ -1157,7 +1157,7 @@ test('releasing the line high in the chimney falls to the gallery and restarts t
   tick(210)
   tick(330, { climb: -1 })
   tick(40)
-  tick(1, { drop: true })
+  tick(36, { drop: true })
   assert.equal(p.travel.mode, 'air')
   assert.ok(p.travel.freeFall && p.z > chimney.floor + 10)
   for (let i = 0; i < 220 && !f.fall; i++) {
@@ -1534,4 +1534,28 @@ test('the shallow stream leaves a wake only at wet boot plants and stays walkabl
   }
   assert.ok(steps.size >= 2 && p.x > 1399)
   assert.equal(p.travel.ripples.length, 0)
+})
+
+test('three minutes of changing stick samples save a bounded, resumable pilot line', () => {
+  const { state, tick, use, reload, saved } = savedPractice('mine-chimney')
+  use()
+  tick(215)
+  tick(120, { climb: -1 })
+  for (let i = 0; i < 10800; i++) {
+    const across = .22 * Math.sin(i / 7)
+    tick(1, { x: across, across, climb: .17 * Math.cos(i / 9), ropeBearing: i / 500 })
+    if (i % 720 === 719) {
+      assert.ok(JSON.stringify(saved()).length < 350000)
+      assert.equal(state().pilot.travel.mode, 'rappel')
+    }
+  }
+  tick(30, { drop: true })
+  const arc = { ...state().pilot.travel.ride }
+  reload()
+  assert.deepEqual(state().pilot.travel.ride, arc)
+  assert.ok(state().pilot.rappel.tail.at instanceof Float64Array)
+  tick(40, { drop: true })
+  assert.equal(state().pilot.travel.mode, 'rappel')
+  tick(480, { climb: 1 })
+  assert.equal(state().pilot.mode, 'seated')
 })

@@ -378,7 +378,7 @@ export function DispatchHelp({ flight, send, rehearsal }: { flight: WorkingFligh
         <h3><Helicopter />Crash recovery</h3>
         <p>{saved === undefined ? 'A crash restarts the morning.' : saved ?
           saved + (saved === 1 ? ' job kept' : ' jobs kept') + ' at your last safe stop.' : 'Waiting for your first safe stop.'}</p>
-        <p>With safe stops on, finish a job, let everyone out and shut down. A crash takes you back there. A night rescue restarts at the call.</p>
+        <p>Finish paid work, including extra orders, let everyone out and shut down. Safe stops bring you back there after a crash or fall. Night rescues restart at the call.</p>
         <small>Choosing to restart the day or abandon a rescue still undoes the whole day.</small>
         <div className="summer-presets">
           <button data-slot="button" aria-pressed={saved !== undefined} onClick={() => send('safe-stops', true)}>

@@ -12,6 +12,7 @@ import { accident, readyToWake } from './chopperValley/fall'
 import { hoverBlocker, initialFlight, dt, step } from './chopperValley/flight'
 import { valleyName as blackwood } from './chopperValley/placeNames'
 import { chimneyTarget, lineLength } from './chopperValley/rappel'
+import { firmGround, returnToFirmGround } from './chopperValley/traversal'
 import { pads as originalSites } from './chopperValley/valley'
 import {
   aerialView,
@@ -145,6 +146,7 @@ export default function ChopperValleyGame({
   const [message, setMessage] = useState<HudMessage>()
   const [firstStep, setFirstStep] = useState<ReturnType<typeof firstStepHint>>()
   const [controllerActive, setControllerActive] = useState(false)
+  const [trapped, setTrapped] = useState(false)
   const [testResult, setTestResult] = useState('')
   const rumbleTest = useRef<(play: boolean) => void>(() => {})
   const [settings, setSettings] = useState(initialSettings)
@@ -176,6 +178,7 @@ export default function ChopperValleyGame({
     back: () => void
     show: (panel: 'Controls' | 'Settings' | 'New game' | 'Paused' | 'Logbook' | 'Exercises') => void
     retry: () => void
+    recoverWalker: () => void
     resolveSave: (choice: 'load' | 'keep') => void
     newGame: () => string | undefined
     toggleHover: () => void
@@ -185,6 +188,7 @@ export default function ChopperValleyGame({
     back: () => {},
     show: () => {},
     retry: () => {},
+    recoverWalker: () => {},
     resolveSave: () => {},
     newGame: () => undefined,
     toggleHover: () => {},
@@ -360,6 +364,7 @@ export default function ChopperValleyGame({
         setClimbing(!['ground', 'air', 'vault', 'swim'].includes(travel.mode))
       }
       if (next === 'Flying') setPauseAction(undefined)
+      if (next === 'Paused') setTrapped(!!firmGround(f))
       if (next === 'Paused' || next === 'Save conflict' || next === 'New game') setPauseDay(practice ? undefined : session?.flight.day.morning.number)
       f.conversation = undefined
       if (session && mode === 'Flying' && next !== 'Flying' && next !== 'Sleeping' && next !== 'Book') session.save()
@@ -370,6 +375,7 @@ export default function ChopperValleyGame({
       keys.clear()
       f.engine.cutoffTime = 0
       f.engine.idlePress = 0
+      if (f.pilot.rappel) delete f.pilot.rappel.release
       if (f.engine.stage === 'starting') f.engine.stage = 'off'
       f.pilot.travel.lift = f.pilot.travel.buffer = 0
       toggleHover = faceJump = vehicle = interact = whistle = false
@@ -477,7 +483,12 @@ export default function ChopperValleyGame({
       practice.restart()
       fly(true)
     }
-    actions.current = { pause, fly, retry, back, show: screen, newGame, resolveSave, toggleHover: requestHover }
+    function recoverWalker() {
+      if (mode !== 'Paused' || session?.problem?.kind === 'conflict' || !returnToFirmGround(f)) return
+      session?.save()
+      fly(false)
+    }
+    actions.current = { pause, fly, retry, recoverWalker, back, show: screen, newGame, resolveSave, toggleHover: requestHover }
     function openLog() {
       if (!school || accident(f) || (mode !== 'Flying' && mode !== 'Paused')) return
       setPauseAction(mode === 'Paused' ? 'Pilot logbook' : undefined)
@@ -574,7 +585,7 @@ export default function ChopperValleyGame({
     changeJob.current = switchJob
     function down(e: KeyboardEvent) {
       if (e.repeat || e.altKey || e.ctrlKey || e.metaKey) return
-      if (mode === 'Flying' && /^(Key[WASDEJTXB]|Arrow.+|ShiftLeft|ShiftRight|Space)$/.test(e.code)) padHints = false
+      if (mode === 'Flying' && /^(Key[WASDEJTXBQH]|Arrow.+|ShiftLeft|ShiftRight|Space)$/.test(e.code)) padHints = false
       if (import.meta.env.DEV && developerKey(e)) {
         e.preventDefault()
         if (mode === 'Developer panel') back()
@@ -1035,7 +1046,7 @@ export default function ChopperValleyGame({
       const desk = session && atDesk(f, waking)
       if (waking && (!atHome(f) || desk === 'board')) waking = false
       const deskHint = desk && !(desk === 'bed' && waking) ?
-        (active ? actionButton.label : 'E') + (desk === 'bed' ? '  Turn in' : '  Job board') : ''
+        (padHints ? actionButton.label : 'E') + (desk === 'bed' ? '  Turn in' : '  Job board') : ''
       const duty = f.day?.jobs[f.day.selected]
       const aim = f.pilot.mode === 'seated' ? chimneyTarget(f) : undefined
       const landing = !aim ? '' : aim.gap ? ' · ' + aim.gap + ' m above the ' + aim.site : ' to the ' + aim.site
@@ -1052,7 +1063,7 @@ export default function ChopperValleyGame({
               : engineHint || (f.autoHover && f.pilot.mode === 'seated' && !refuel && !f.cargo?.line
                 ? !f.hoverAnchor ? 'Auto-hover · Settling'
                   : releaseHover ? (padHints ? 'LB / L1' : 'H') + '  Release auto-hover'
-                  : (active ? 'Y / △' : 'E') + '  Rappel · ' + lineLength + ' m line' + landing
+                  : (padHints ? 'Y / △' : 'E') + '  Rappel · ' + lineLength + ' m line' + landing
                 : waiting)
       const pickup = !f.autoHover && waiting && pad ? collectivePosition(pad.buttons[7]?.value ?? 0) : undefined
       if (session && followJob) destination = jobSite(session.flight)
@@ -1110,7 +1121,7 @@ export default function ChopperValleyGame({
           session?.save()
         }
         viewfinder(c, view, f, camera, !!active)
-      } else prompt = instruments(c, f, view, passengers, hint, landmark ? -1 : target, chart, pickup, view.binoculars ? !keys.has('KeyB') : !!active, region, !!pixelTimer, mark, via,
+      } else prompt = instruments(c, f, view, passengers, hint, landmark ? -1 : target, chart, pickup, view.binoculars ? !keys.has('KeyB') : padHints, region, !!pixelTimer, mark, via,
         chart || routes ? { top: header.current!.getBoundingClientRect().bottom,
           tip: tip.current?.getBoundingClientRect(), panel: missionPanel.current?.getBoundingClientRect() } :
           session && !landmark && !f.grounded && view.w > 540 && (view.w < 985 || view.h < 510)
@@ -1561,6 +1572,9 @@ export default function ChopperValleyGame({
                 </div>
               )}
               <div className="valley-menu-list">
+                {paused && trapped && !conflict && <button data-slot="recover" onClick={() => actions.current.recoverWalker()}>
+                  <MapPin /> Return to firm ground
+                </button>}
                 {paused && drill && <>
                   <button data-slot="retry" aria-keyshortcuts="R" onClick={() => actions.current.retry()}>
                     <RotateCcw /> Retry approach

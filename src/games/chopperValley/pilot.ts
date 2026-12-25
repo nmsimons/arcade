@@ -10,7 +10,7 @@ import { moveRopes } from './swing.ts'
 import { wetSteps } from './swim.ts'
 import { inStream, streamSurface } from './mineWater.ts'
 import { scramble, faceSlope } from './scramble.ts'
-import { attach, atLine, pickupLine, catchHoist, releaseLine, rig, rappel, type Rappel } from './rappel.ts'
+import { attach, atLine, pickupLine, catchHoist, requestRelease, rig, rappel, type Rappel } from './rappel.ts'
 import { tendSlider, handlePassenger, updatePassenger } from './passenger.ts'
 import { greetPepper } from './pepper.ts'
 import { playBall } from './ball.ts'
@@ -610,10 +610,7 @@ export function updatePilot(f: Flight, input: Controls, dt: number, passengers: 
     }
     if (p.travel.mode === 'rappel') {
       const m = input.walk ?? { x: 0, y: 0 }
-      const leap = !!m.jump && !t.held
-      t.held = !!m.jump
-      if (m.drop || leap) releaseLine(f, !m.drop && leap)
-      else rappel(f, m, dt, use)
+      if (!requestRelease(f, m, dt)) rappel(f, m, dt, use)
       return
     }
     if (t.releaseClimb) {
@@ -651,7 +648,10 @@ export function updatePilot(f: Flight, input: Controls, dt: number, passengers: 
     return
   }
   if (updateTruck(f, input, dt, lineUp)) return
-  if (p.mode !== 'walking') p.travel.held = !!input.walk?.jump
+  if (p.mode !== 'walking') {
+    p.travel.held = !!input.walk?.jump
+    p.travel.dropping = !!input.walk?.drop
+  }
   if (door && p.mode === 'seated') {
     if (boardingDog(f, 'aircraft')) {
       p.feedback = 'Pepper’s getting in'
@@ -681,6 +681,8 @@ export function updatePilot(f: Flight, input: Controls, dt: number, passengers: 
     } else if (!parked) {
       p.feedback = f.grounded
         ? 'Land and lower collective to exit'
+        : !f.autoHover ? 'Hold a steady hover and engage auto-hover'
+        : !f.hoverAnchor ? 'Wait for auto-hover to settle'
         : 'Move over a clear landing spot'
       p.clock = 2
     } else {

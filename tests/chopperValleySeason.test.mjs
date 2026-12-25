@@ -529,8 +529,7 @@ test('safe stops protect a paid handoff only after shutdown and never turn a res
   const f = s.flight
   f.time = 31
   s.board('open')
-  assert.equal(f.day.shift.savedJobs, undefined)
-  assert.ok(s.board('safe-stops'))
+  assert.equal(f.day.shift.savedJobs, 0)
   const job = f.day.jobs[0]
   assert.ok(acceptOffer(f.day, job, f.time))
   settle(f.day, job, job.agreed, f.time, job.id)
@@ -1053,4 +1052,132 @@ test('night and title transitions stay atomic when the disk is full or a second 
   end.blocked = false
   assert.equal(last.keepFlying().day.morning.number, seasonLength + 1)
   assert.equal(last.keepFlying().day.morning.number, seasonLength + 1)
+})
+
+test('safe stops include a paid rack after regular work and on a day off, without giving another work credit', () => {
+  for (const date of [6, 10]) {
+    const store = storage(morning(date))
+    const s = summerSession(store)
+    const f = s.flight, day = f.day
+    f.time = 31
+    s.board('open')
+    const job = day.jobs[0]
+    if (job) {
+      assert.ok(acceptOffer(day, job, f.time))
+      settle(day, job, job.agreed, f.time, job.id)
+      s.save()
+    }
+    const before = day.earnings
+    assert.ok(s.board({ order: 'rack', acceptRisk: true }))
+    const mill = day.shift.orders.mill
+    Object.assign(mill, { stage: 'done', placed: 3, precision: 3, operating: false })
+    stepOrder(f, neutral(), dt)
+    assert.equal(day.earnings, before + 8400)
+    s.save()
+    const count = job ? 2 : 1
+    assert.equal(day.shift.savedJobs, count)
+    f.time += 10
+    s.save()
+    const next = summerSession(store)
+    assert.equal(next.flight.day.shift.savedJobs, count)
+    rotorStrike(next)
+    for (const back of [summerSession({ ...store }).flight, next.restart()]) {
+      assert.equal(back.day.earnings, before + 8400)
+      assert.equal(back.day.shift.orders.receipts.length, 1)
+      assert.equal(statement(back.day).receipt.share, job ? workShare : 0)
+      assert.equal(back.day.shift.savedJobs, count)
+    }
+  }
+})
+
+test('a paid Dispatch delivery survives a crash after parking and getting out of the truck', () => {
+  const m = morning(10)
+  m.aircraft.fuel = 0
+  const store = storage(m)
+  const s = summerSession(store)
+  const f = s.flight
+  assert.ok(helpAction(f, { help: 'manifest' }))
+  f.pilot.mode = 'driving'
+  Object.assign(f.truck, { x: roadManifest[0].x, y: roadManifest[0].y, speed: 0 })
+  for (let i = 0; i < 90; i++) stepManifest(f, dt)
+  assert.equal(f.day.earnings, 3600)
+  f.pilot.mode = 'walking'
+  s.save()
+  assert.equal(f.day.shift.savedJobs, 1)
+  rotorStrike(s)
+  const back = summerSession(store).flight
+  assert.equal(back.day.earnings, 3600)
+  assert.equal(back.day.shift.recovery.stops, 1)
+  assert.equal(statement(back.day).receipt.share, 0)
+})
+
+test('a damaged replay keeps the live checkpoint, a broken shift keeps its paid stop and the original bytes survive', () => {
+  const store = storage(morning(6))
+  const s = summerSession(store)
+  finish(s.flight)
+  s.save()
+  const paid = s.flight.day.earnings
+  const atStop = s.flight.time
+  s.flight.time += 21
+  s.save()
+  for (const damage of ['tail', 'shift', 'missing', 'stop', 'both']) {
+    const data = JSON.parse(store.value)
+    const useStop = damage === 'shift' || damage === 'missing'
+    if (damage === 'missing') delete data.state
+    if (damage === 'tail') data.tail = [{ input: neutral(), wind: 0, repeat: 10 }, { repeat: -1 }]
+    if (damage === 'shift' || damage === 'both') data.state.day.earnings++
+    if (damage === 'stop' || damage === 'both') data.stop.day.shift.orders = null
+    const original = JSON.stringify(data)
+    const slots = new Map([[saveKey, original]])
+    const local = { getItem: key => slots.get(key) ?? null, setItem: (key, value) => slots.set(key, value) }
+    const back = summerSession(local)
+    assert.equal(slots.get(saveKey), original)
+    assert.equal(back.flight.day.earnings, damage === 'both' ? 0 : paid)
+    if (damage === 'both') assert.match(back.warning, /morning/)
+    else assert.equal(back.flight.time, useStop ? atStop : atStop + 21)
+    if (useStop) assert.match(back.warning, /safe stop/)
+    if (damage === 'tail') assert.match(back.warning, /checkpoint/)
+    back.save()
+    if (damage !== 'stop') assert.equal(slots.get(saveKey + ':recovery'), original)
+    assert.equal(summerSession(local).flight.day.earnings, back.flight.day.earnings)
+  }
+})
+
+test('a failed recovery backup leaves the original slot untouched and retries on the next save', () => {
+  const store = storage(morning(6))
+  summerSession(store).save()
+  const data = JSON.parse(store.value)
+  data.state.day.earnings++
+  const original = JSON.stringify(data)
+  const slots = new Map([[saveKey, original]])
+  let full = true
+  const back = summerSession({
+    getItem: key => slots.get(key) ?? null,
+    setItem(key, value) {
+      if (full && key === saveKey + ':recovery') throw Error('quota')
+      slots.set(key, value)
+    },
+  })
+  back.save()
+  assert.equal(back.problem.kind, 'storage')
+  assert.equal(slots.get(saveKey), original)
+  full = false
+  back.save()
+  assert.equal(back.problem, undefined)
+  assert.equal(slots.get(saveKey + ':recovery'), original)
+  assert.equal(JSON.parse(slots.get(saveKey)).state.day.earnings, 0)
+})
+
+test('opening a newer survey cannot downgrade it on save, restart or sleep', () => {
+  const store = storage(morning(6))
+  summerSession(store).save()
+  const data = JSON.parse(store.value)
+  data.state.survey += 1
+  const original = store.value = JSON.stringify(data)
+  const session = summerSession(store)
+  assert.match(session.warning, /newer version/)
+  session.save()
+  session.restart()
+  session.sleep()
+  assert.equal(store.value, original)
 })

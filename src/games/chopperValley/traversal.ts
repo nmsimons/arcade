@@ -246,10 +246,9 @@ export function surface(
 // not just the rise along one axis, or a diagonal can scale a cliff.
 // Training slabs and authored ledges have their own climbing routes.
 const scrambleLimit = Math.tan(55 * Math.PI / 180)
-function steepFace(f: Flight, x: number, y: number, z: number) {
+function steepFace(f: Flight, x: number, y: number, z: number, r = .22) {
   const h = f.terrain
   if (f.training || f.mine.inside || f.rooms?.cut || Math.abs(z - h(x, y)) > .04) return false
-  const r = .22
   if (Math.hypot(h(x + r, y) - h(x - r, y), h(x, y + r) - h(x, y - r)) <= 2 * r * scrambleLimit) return false
   // At a top-out the walkable lip can bridge the last few centimetres
   // of a steep triangle. Use the same support as a planted boot.
@@ -261,7 +260,17 @@ export function footing(f: Flight, x: number, y: number, fromZ: number, ignore?:
   const z = surface(f, x, y, ignore, fromZ)
   if (z === undefined || Math.abs(z - fromZ) > 0.27) return
   // Leave a downhill escape for an old save or a landing above the limit.
-  if (z > fromZ + 1e-6 && steepFace(f, x, y, z)) return
+  if (z > fromZ + 1e-6 && steepFace(f, x, y, z)) {
+    // At a crease the back of the boot can still be on the cliff.
+    // Check the receiving triangle in both axes before refusing a
+    // shallow step away. Never ratchet diagonally up a steep face.
+    const p = f.pilot
+    const step = Math.hypot(x - p.x, y - p.y)
+    if (ignore || p.mode !== 'walking' || p.travel.mode !== 'ground' || fromZ !== p.z ||
+        !step || step > .2 || z - fromZ > step * scrambleLimit || steepFace(f, x, y, z, step * .25)) return
+    const aheadX = x + .22 * (x - p.x) / step, aheadY = y + .22 * (y - p.y) / step
+    if (steepFace(f, aheadX, aheadY, f.terrain(aheadX, aheadY))) return
+  }
   if (blocked(f, x, y, z, 0.25)) {
     // A short drop can leave a boot beside the bumper. Allow the pilot
     // to walk clear of that margin, never through the solid itself.
@@ -269,6 +278,60 @@ export function footing(f: Flight, x: number, y: number, fromZ: number, ignore?:
     if (p.mode !== 'walking' || !blocked(f, p.x, p.y, p.z, 0.25) || blocked(f, x, y, z, 0)) return
   }
   return z
+}
+
+// Only probe for a trapped walker when pausing. A narrow crease may
+// allow a few centimetres of movement without a single way out.
+export function firmGround(f: Flight) {
+  const p = f.pilot
+  if (f.region || f.mine.inside || f.rooms?.cut || f.crash || f.fall || p.mode !== 'walking' ||
+      p.travel.mode !== 'ground' || p.travel.lifeline || p.travel.line || p.travel.ascent ||
+      f.hose.place === 'hands' || f.kit.transfer || f.carry?.move || f.carry?.winch ||
+      Math.abs(p.z - f.terrain(p.x, p.y)) > .04) return
+  function wayOut(x: number, y: number, z: number, steps: number) {
+    for (let i = 0; i < 16; i++) {
+      const dx = .125 * Math.cos(i * Math.PI / 8), dy = .125 * Math.sin(i * Math.PI / 8)
+      let h = z
+      for (let j = 1; j <= steps; j++) {
+        const next = footing(f, x + j * dx, y + j * dy, h)
+        if (next === undefined) break
+        if (j === steps) return true
+        h = next
+      }
+    }
+    return false
+  }
+  if (wayOut(p.x, p.y, p.z, 12)) return
+  // Leave buildings, fences and authored climbing puzzles alone.
+  let cliff = false
+  for (let i = 0; i < 16; i++) {
+    const angle = i * Math.PI / 8
+    if (f.terrain(p.x + Math.cos(angle), p.y + Math.sin(angle)) > p.z + scrambleLimit) cliff = true
+  }
+  if (!cliff) return
+  // Prefer a nearby shelf at roughly the same height. In a deep bowl
+  // that may not exist, so also search the surrounding hillside.
+  let best: Position | undefined, score = Infinity
+  for (let distance = .5; distance <= 64 && distance < score; distance += distance < 12 ? .5 : 1) {
+    for (let i = 0; i < 32; i++) {
+      const x = p.x + distance * Math.cos(i * Math.PI / 16), y = p.y + distance * Math.sin(i * Math.PI / 16)
+      const z = f.terrain(x, y)
+      const cost = distance + Math.abs(z - p.z)
+      if (cost >= score || z < waterLevel(x, y) || steepFace(f, x, y, z) ||
+          footing(f, x, y, z) !== z || !wayOut(x, y, z, 24)) continue
+      score = cost
+      best = { x, y, z }
+    }
+  }
+  return best
+}
+
+export function returnToFirmGround(f: Flight) {
+  const target = firmGround(f)
+  if (!target) return false
+  Object.assign(f.pilot, target, { travel: traversal() })
+  stand(f.pilot, true)
+  return true
 }
 
 function barrier(f: Flight, x: number, y: number, margin: number, sweep: true | 'body' = true) {

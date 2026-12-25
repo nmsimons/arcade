@@ -20,6 +20,7 @@ import { climbChimney, footing, surface, traversal } from './traversal.ts'
 
 type Pilot = Flight['pilot']
 export type Rappel = {
+  release?: { jump: boolean; seconds: number }
   // Length already recovered by the motor since the last full payout.
   reeled?: number
   // Ground pickup only. The snap travels back to the brake on release.
@@ -79,7 +80,7 @@ export function chimneyTarget(f: Flight) {
 // The line may end in midair. Only check the landing patch when it
 // actually reaches the surface.
 export function rig(f: Flight): Rappel | undefined {
-  if (f.grounded || f.bouncing || f.crash || f.wet) return
+  if (!f.autoHover || !f.hoverAnchor || f.grounded || f.bouncing || f.crash || f.wet) return
   const side = f.pilot.side
   const line = landingLine(f, side)
   // A person or load can be directly under one skid. Preview and
@@ -122,6 +123,25 @@ function landingLine(f: Flight, side: number) {
   return line
 }
 
+// Keep short hops immediate. Higher up, a press carried through the door
+// or a catch must come back up before it can start a deliberate release.
+export function requestRelease(f: Flight, move: FootInput, dt: number) {
+  const p = f.pilot, line = p.rappel!, t = p.travel
+  const jump = !!move.jump
+  const fresh = jump ? !t.held : !t.dropping
+  t.held = jump
+  t.dropping = !!move.drop
+  if (jump === t.dropping || line.release?.jump !== jump) delete line.release
+  if (jump === t.dropping) return false
+  if (fresh) line.release = { jump, seconds: 0 }
+  if (!line.release) return false
+  line.release.seconds += dt
+  if (p.z - line.floor > 3 && line.release.seconds < .6 - 1e-6) return false
+  delete line.release
+  releaseLine(f, jump)
+  return true
+}
+
 // Carry the aircraft's momentum into the same fall as a released ledge.
 export function releaseLine(f: Flight, leap = false) {
   const p = f.pilot
@@ -135,7 +155,7 @@ export function releaseLine(f: Flight, leap = false) {
   const a = p.travel.ride
   const vz = p.travel.vz + f.vz + (a?.lift ?? 0)
   const source = capturePose(hanging(p), 0.21)
-  r.catch = undefined
+  delete r.catch
   if (!f.autoHover) p.rappel = null
   p.mode = 'walking'
   p.focus = 1
@@ -185,7 +205,7 @@ export function followLine(f: Flight) {
       y += (r.catch.y - r.y) * (1 - gain)
       const spin = r.yaw - r.catch.yaw
       p.yaw = r.catch.yaw + Math.atan2(Math.sin(spin), Math.cos(spin)) * gain
-      if (gain === 1) r.catch = undefined
+      if (gain === 1) delete r.catch
     }
     const base = p.z - (ride?.rise ?? 0)
     const shaft = !f.region && shaftLine(r)
@@ -281,6 +301,7 @@ export function attach(p: Pilot, r: Rappel) {
   t.hauling = 0
   t.swing = t.swingSpeed = 0
   t.mode = 'rappel'
+  delete r.release
   t.vz = t.time = t.buffer = t.rise = t.crouch = 0
   t.landing = t.impact = 0
   t.releaseClimb = null
@@ -365,7 +386,7 @@ export function rappel(f: Flight, m: FootInput, dt: number, use = false) {
     if (climbChimney(f, m, true)) {
       t.transfer = source
       t.ride = null
-      r.catch = undefined
+      delete r.catch
       return
     }
   }
@@ -432,7 +453,7 @@ export function rappel(f: Flight, m: FootInput, dt: number, use = false) {
     t.transfer.support = 'line'
     stand(p, true)
     t.mode = 'ground'
-    r.catch = undefined
+    delete r.catch
     t.ride = null
     t.releaseClimb = 'down'
     t.landing = 1
@@ -713,7 +734,7 @@ export function stepHoist(f: Flight, dt: number, wind: number, p = f.pilot) {
   // Regripping immediately at the belt would teleport a windblown tip.
   const grasp = !crossing && t.mode === 'rappel' && !t.fromAir && t.transfer
     ? ease(t.time / t.transfer.duration) : 1
-  if (grasp === 1) r.gather = undefined
+  if (grasp === 1) delete r.gather
   else if (!wasHeld && r.tail) r.gather = intercept(r.tail, p.x, p.y, p.z + 1.43)
   if (held && !crossing) {
     // Only the winch banks with the aircraft. Transform the pilot's

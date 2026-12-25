@@ -921,11 +921,11 @@ async function reopen(page, hud, day) {
   await advanceFlight(page, 2700)
 }
 
-test('safe stops are opt-in, persistent and reversible from Dispatch help', async ({ page }, info) => {
+test('safe stops start enabled, are persistent and reversible from Dispatch help', async ({ page }, info) => {
   test.setTimeout(90_000)
   await page.setViewportSize({ width: 640, height: 360 })
   const { hud, advance, button, read } = await load(page, shift(2))
-  for (const enable of [true, false]) {
+  for (const enable of [false, true]) {
     await page.keyboard.press('j')
     await advance(110)
     await button('Dispatch help').click()
@@ -934,10 +934,8 @@ test('safe stops are opt-in, persistent and reversible from Dispatch help', asyn
     await advance(100)
     await expect(enable ? off : on).toBeInViewport()
     expect((await read()).state.day.shift.savedJobs).toBe(enable ? 0 : undefined)
-    if (enable) {
-      await page.screenshot({ path: info.outputPath('safe-stops.png') })
-      await reopen(page, hud, 2)
-    }
+    if (!enable) await reopen(page, hud, 2)
+    else await page.screenshot({ path: info.outputPath('safe-stops.png') })
   }
 })
 
@@ -1211,4 +1209,30 @@ test('the real span has a visible gap and only an explicit report reveals the pi
   await expect(page.locator('.chopper-valley-tip')).toContainText('Release auto-hover')
   const report = (await read()).state.day.jobs.find(j => j.id === 'missing-marker')
   expect(report).toMatchObject({ visits: 1, paid: false, aboard: false })
+})
+
+test('Pause frees a trapped pilot without restarting the shift or losing paid work', async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 360 })
+  const data = shift(6, f => {
+    evening(f)
+    const p = f.pilot
+    Object.assign(p, { x: 1312, y: 42, z: f.terrain(1312, 42) })
+    f.rooms.update(f, 1 / 60)
+    stand(p)
+  })
+  const { hud, advance, button, read } = await load(page, data)
+  await page.keyboard.press('Escape')
+  await advance(120)
+  const recover = button('Return to firm ground')
+  await expect(recover).toBeInViewport()
+  await recover.click()
+  await advance(200)
+  const { state } = await read()
+  expect(state.day.earnings).toBe(JSON.parse(data).state.day.earnings)
+  expect(state.day.earnings).toBeGreaterThan(0)
+  expect(state.pilot.x).not.toBe(1312)
+  await expect(hud).toHaveAttribute('data-day', '6')
+  await page.keyboard.press('Escape')
+  await advance(120)
+  await expect(recover).toHaveCount(0)
 })

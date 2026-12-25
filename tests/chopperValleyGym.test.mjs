@@ -869,7 +869,7 @@ test('leaping back onto a moving helicopter line catches the rise and carries th
             y: i < 39 ? s * power : 0,
             climb: i >= 34 && i < 77 ? 1 : 0,
             across: i >= 61 ? 0.83 : 0,
-            jump: i === 4 || (!bypass && i === 94),
+            jump: i === 4 || (!bypass && i >= 94),
             drop: bypass,
           },
         })
@@ -888,6 +888,8 @@ test('leaping back onto a moving helicopter line catches the rise and carries th
         continue
       }
       assert.ok(caught >= 4 && caught < 29)
+      for (let i = 0; i < 33 && p.travel.mode === 'rappel'; i++)
+        step(f, { ...neutral(), walk: { x: 0, y: 0, jump: true, across: .83 } })
       assert.equal(p.travel.mode, 'air')
       assert.ok(Math.hypot(p.vx, p.vy) > 2.4)
       assert.equal(p.travel.released, r)

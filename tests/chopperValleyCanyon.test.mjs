@@ -8,8 +8,10 @@ import { ceilingStart, clamp, clearance, hoverLever, initialFlight, neutral, ste
 import { deck, footbridge } from '../src/games/chopperValley/footbridge.ts'
 import { stand } from '../src/games/chopperValley/footwork.ts'
 import { soleSound } from '../src/games/chopperValley/pilotAudio.ts'
+import { waterLevel, west } from '../src/games/chopperValley/lake.ts'
+import { cut, springs } from '../src/games/chopperValley/relief.ts'
 import { crown, descent, summit } from '../src/games/chopperValley/summit.ts'
-import { recoverFooting, support } from '../src/games/chopperValley/traversal.ts'
+import { firmGround, footing, recoverFooting, returnToFirmGround, support } from '../src/games/chopperValley/traversal.ts'
 import { boundary, ground, pads, streamBed, terrainHeight } from '../src/games/chopperValley/valley.ts'
 import { free } from '../src/games/chopperValley/vehicleContact.ts'
 
@@ -296,6 +298,29 @@ test('a pilot saved on the old shoulder resumes at the same spot with solid foot
   hike(f, [[757.29, -6.5]], .6, true)
 })
 
+test('Lost Timber allows a normal step back up the shallow side of a crease', () => {
+  const f = outside(1376, 688)
+  assert.equal(firmGround(f), undefined)
+  for (let i = 0; i < 120; i++) tick(f, { y: -.5 })
+  assert.ok(f.pilot.y < 682)
+  assert.equal(f.pilot.travel.mode, 'ground')
+})
+
+test('recover a trapped pilot near the Old Workings, but never skip a walkable slope', () => {
+  const f = outside(1312, 42)
+  const p = f.pilot
+  assert.ok(returnToFirmGround(f))
+  assert.equal(p.z, support(p.x, p.y))
+  assert.ok(Math.hypot(p.x - 1312, p.y - 42) < 10)
+  assert.equal(returnToFirmGround(f), false)
+  const y = p.y
+  for (let i = 0; i < 90; i++) tick(f, { y: -.5 })
+  assert.ok(p.y < y - 1)
+  for (const [x, y] of [[750, -5], [802, -22], [903, -92], [1376, 632]]) {
+    assert.equal(firmGround(outside(x, y)), undefined)
+  }
+})
+
 test('unmarked cliffs stop uphill running and repeated jumps but leave a downhill escape', () => {
   for (const [x, y, dx, dy] of [
     [750, -5, 0, 1], [802, -22, 0, 1], [903, -92, 0, 1],
@@ -353,4 +378,36 @@ test('the shorter granite climbs are reachable from their own ledges and top out
     const f = outside(pitch.x, pitch.y - 3 * pitch.normal, pitch.normal * Math.PI / 2)
     ascend(f, pitch, 12, 0.69)
   }
+})
+
+test('steep local minima across Blackwood have a walking exit or reachable recovery ground', () => {
+  const f = initialFlight(), p = f.pilot, h = f.terrain
+  const rays = Array.from({ length: 16 }, (_, i) => [Math.cos(i * Math.PI / 8), Math.sin(i * Math.PI / 8)])
+  const map = { left: west + 8, right: east - 8, top: 8 - boundary, bottom: boundary - 8, step: 8 }
+  let checked = 0
+  for (const { left, right, top, bottom, step } of [map, cut, springs]) {
+    for (let y = top; y <= bottom; y += step) for (let x = left; x <= right; x += step) {
+      const z = h(x, y)
+      if (z <= waterLevel(x, y) || z < 1 || rays.some(([a, b]) => h(x + .1 * a, y + .1 * b) < z - .00001)) continue
+      if (!rays.some(([a, b]) => h(x + a, y + b) > z + Math.tan(55 * Math.PI / 180))) continue
+      Object.assign(p, { mode: 'walking', x, y, z })
+      if (footing(f, x, y, z) === undefined) continue
+      checked++
+      const recovery = firmGround(f)
+      if (recovery) {
+        assert.ok(returnToFirmGround(f))
+        assert.equal(firmGround(f), undefined, 'another trap after recovery from ' + [x, y])
+      }
+      const escape = rays.some(([a, b]) => {
+        let height = p.z
+        for (let i = 1; i <= 12; i++) {
+          height = footing(f, p.x + i * a / 8, p.y + i * b / 8, height)
+          if (height === undefined) return false
+        }
+        return true
+      })
+      assert.ok(escape, 'trapped at ' + [x, y])
+    }
+  }
+  assert.ok(checked > 1000)
 })

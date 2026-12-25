@@ -186,8 +186,12 @@ export function dangerMessage(f: Flight, door: string) {
   return ''
 }
 
-function pilotLineHint(p: Flight['pilot'], action: string) {
+function pilotLineHint(p: Flight['pilot'], action: string, jump: string, drop: string) {
   const line = p.rappel!
+  if (line.release) {
+    const verb = line.release.jump ? jump + ' to jump' : drop + ' to let go'
+    return 'Hold ' + verb + ' · ' + Math.ceil(p.z - line.floor) + ' m drop'
+  }
   if (line.fastening !== undefined && line.fastening < 1) return 'Clipping in'
   const paid = line.top - p.z + (p.travel.ride?.rise ?? 0)
   const hold = chimneyHold(p)
@@ -318,7 +322,7 @@ export function instruments(
     const rope = player.rappel
     const winch =
       player.mode === 'walking' && motion === 'rappel' && rope
-        ? pilotLineHint(player, action)
+        ? pilotLineHint(player, action, jump, drop)
         : !f.carry && atLine(f) && f.kit.place !== 'hands' && !task
           ? door + '  Clip into pilot line'
           : ''

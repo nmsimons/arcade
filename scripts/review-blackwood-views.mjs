@@ -292,7 +292,7 @@ function summer(seed, { reverse = false, detours = false } = {}) {
     if (f.day.shift.service) f.day.shift.service.stage = 'ready'
     f.time = Math.max(f.time, 4)
     session.board('open')
-    if (number === 1) session.board('safe-stops')
+    if (number === 1 && f.day.shift.savedJobs === undefined) session.board('safe-stops')
     wait(64)
     for (;;) {
       const day = f.day

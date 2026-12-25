@@ -18,7 +18,7 @@ At the end of each sitting, keep a single line. For example, “Day 14 · 32 min
 | 51–59 | Ask the pilot to predict when the machine will be theirs. Note when they first want to fly an owner booking. Try to find a physical change on the ground. |
 | 60–61 | Let the pilot fly all the way home. Compare the final notes with what they remember. Is there a reason to come back the next morning? |
 
-Leave normal guidance on at first. After a working day, **J → Jobs → Fly by landmarks** offers a second way to navigate. The same board restores full directions. For crash recovery, **J → Dispatch help → Enable safe stops** keeps work through the last paid job followed by a safe shutdown. Try a crash, a reload, a night call and a deliberate restart separately.
+Leave normal guidance on at first. After a working day, **J → Jobs → Fly by landmarks** offers a second way to navigate. The same board restores full directions. New summers keep paid work through the last safe shutdown. Compare a shift with **J → Dispatch help → Turn off safe stops**. Try a crash, a reload, a night call and a deliberate restart separately.
 
 ## Short flights without touching the season
 

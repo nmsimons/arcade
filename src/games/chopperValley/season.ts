@@ -102,7 +102,7 @@ export type Settlement = {
 
 export function newSummer(seed = Math.floor(Math.random() * 0x100000000)): Summer {
   return {
-    version: 1, seed, owing: purchasePrice, tab: 0, invoices: 0, worked: 0,
+    version: 1, seed, safeStops: true, owing: purchasePrice, tab: 0, invoices: 0, worked: 0,
     income: 0, costs: 0, rescued: 0, prints: 0, racks: 0,
   }
 }

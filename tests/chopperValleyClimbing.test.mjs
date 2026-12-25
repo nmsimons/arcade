@@ -556,7 +556,7 @@ test('a gentle stick lean keeps the brake on and a release carries the tangent i
     const angle = -line.yaw - Math.PI / 2
     const pad = { axes: [0, -.54, 0, 0], buttons: [] }
     for (let k = 0; k < 53; k++) {
-      step(f, { ...neutral(), walk: onFoot(new Set(), angle, pad, 'rappel') })
+      step(f, { ...neutral(), walk: onFoot(new Set(k >= 18 ? ['KeyQ'] : []), angle, pad, 'rappel') })
       assert.ok(Math.abs(p.z - arc.rise - altitude) < .001)
     }
     assert.ok(arc.away < -.6 && arc.speed < -1)
@@ -709,7 +709,7 @@ test('a release from high on the 50 m line carries the pilot into free fall', ()
     assert.equal(p.travel.vz, 0)
     for (let i = 0; i < 70; i++) tick(f, 1)
     assert.ok(p.z > top - 46)
-    step(f, { ...neutral(), toggleHover: true, walk: { x: 0, y: 0, drop: true } })
+    for (let i = 0; i < 36; i++) step(f, { ...neutral(), toggleHover: true, walk: { x: 0, y: 0, drop: true } })
     assert.ok(p.travel.freeFall && f.autoHover)
     for (let i = 0; i < 90; i++) step(f, { ...neutral(), walk: { x: 0.4, y: 0 } })
     assert.ok(p.travel.vz < -9 && !f.fall)
@@ -727,7 +727,13 @@ test('a release or jump off the line uses the actual drop from the peak, with a 
     for (let i = 0; i < 880; i++) tick(f, -1)
     assert.equal(p.travel.mode, 'rappel')
     assert.ok(Math.abs(p.z - p.rappel.floor - height) < .001)
-    step(f, { ...neutral(), walk: { x: 0, y: 0, jump, drop: !jump } })
+    const release = { ...neutral(), walk: { x: 0, y: 0, jump, drop: !jump } }
+    for (let i = 0; i < 24; i++) step(f, release)
+    tick(f)
+    assert.equal(p.travel.mode, 'rappel')
+    for (let i = 0; i < 35; i++) step(f, release)
+    assert.equal(p.travel.mode, 'rappel')
+    step(f, release)
     assert.equal(p.travel.mode, 'air')
     if (jump) assert.ok(p.travel.vz > 0 && p.speed > 2)
     let peak = p.z
@@ -742,14 +748,34 @@ test('a release or jump off the line uses the actual drop from the peak, with a 
   }
 })
 
-test('without auto-hover the falling pilot inherits the moving aircraft’s momentum', () => {
-  const f = initialFlight(), p = f.pilot
-  Object.assign(f, { grounded: false, z: 45, vx: 6, lever: hoverLever(0) })
+test('airborne exit needs a captured hover, with a fresh press after settling', () => {
+  for (const vx of [0, .5, 6, 34]) {
+    const f = Object.assign(initialFlight(), { grounded: false, z: 45, vx, lever: hoverLever(0) })
+    tick(f, 0, true)
+    assert.equal(f.pilot.mode, 'seated')
+    assert.match(f.pilot.feedback, /auto-hover/)
+    assert.ok(!f.pilot.rappel)
+  }
+  const f = Object.assign(initialFlight(), { autoHover: true, grounded: false, z: 45, vx: .6 })
   tick(f, 0, true)
+  assert.equal(f.pilot.mode, 'seated')
+  for (let i = 0; i < 180; i++) tick(f)
+  assert.equal(f.pilot.mode, 'seated')
+  tick(f, 0, true)
+  assert.equal(f.pilot.mode, 'exiting')
+  for (let i = 0; i < 250; i++) step(f, { ...neutral(), walk: { x: 0, y: 0, drop: true } })
+  assert.equal(f.pilot.travel.mode, 'rappel')
+})
+
+test('after losing auto-hover the falling pilot inherits the moving aircraft’s momentum', () => {
+  const f = initialFlight(), p = f.pilot
+  Object.assign(f, { autoHover: true, hoverAnchor: { x: f.x, y: f.y }, grounded: false, z: 45, lever: hoverLever(0) })
+  tick(f, 0, true)
+  Object.assign(f, { autoHover: false, hoverAnchor: null, vx: 6 })
   for (let i = 0; i < 210; i++) tick(f, -1)
   assert.ok(!f.autoHover && f.z < 42 && f.x > 8 && p.z < f.z)
   assert.ok(Math.abs(p.x - f.x) < 2 && p.rappel.top === f.z)
-  step(f, { ...neutral(), walk: { x: 0, y: 0, drop: true } })
+  for (let i = 0; i < 36; i++) step(f, { ...neutral(), walk: { x: 0, y: 0, drop: true } })
   assert.ok(p.travel.freeFall && p.vx > 0 && !p.rappel)
   for (let i = 0; i < 300 && !f.fall; i++) tick(f)
   assert.ok(f.fall)

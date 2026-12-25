@@ -25,8 +25,9 @@ test('fuel follows turbine state and collective, even in auto-hover with the pil
   run(idle, 60)
   const burn = before - idle.engine.fuel
   const held = hover()
+  run(held, 1)
   run(held, 1, { vehicle: true })
-  run(held, 59)
+  run(held, 58)
   const full = initialFlight()
   full.lever = 1
   run(full, 60, { collectiveTarget: 1 })

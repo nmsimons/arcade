@@ -97,12 +97,19 @@ function validMill(m: Mill) {
     (m.stage !== 'strap' || !m.seats || !!support(m, sling(m)))
 }
 
+// Each receipt and each paid Dispatch delivery advances the same safe
+// stop as a passenger or parcel. None qualifies as regular work for title.
+export function paidWork(day: Day) {
+  let paid = (day.shift?.orders.receipts.length ?? 0) + (day.shift?.recovery?.stops ?? 0)
+  for (const job of day.jobs) if (job.paid) paid++
+  return paid
+}
+
 export function validShift(day: Day) {
   const { shift, morning } = day
   if (!shift || !morning.season) return !shift && !morning.season
   if ('tents' in shift && shift.tents === true) shift.fernView = true
   if (shift.landmarks !== true) delete shift.landmarks
-  if (!count(shift.savedJobs ?? -1, day.jobs.length)) delete shift.savedJobs
   const { orders: b, recovery, service, alarm, final } = shift
   const shot = shift.birthday
   if (shift.beach && !beach(shift.beach)) delete shift.beach
@@ -142,6 +149,7 @@ export function validShift(day: Day) {
           JSON.stringify(row.terms) !== JSON.stringify(j.terms)
       }))) return false
   if (recovery && (!count(recovery.stops, 4) || !count(recovery.total, 21600))) return false
+  if (!count(shift.savedJobs ?? -1, paidWork(day))) delete shift.savedJobs
   if (service && (!['collect', 'return', 'fitting', 'ready'].includes(service.stage) ||
       (service.stage === 'fitting' && !Number.isFinite(service.since)))) return false
   if (alarm && (!Number.isFinite(alarm.time) || typeof alarm.clock !== 'string')) return false

@@ -315,11 +315,13 @@ Open the job board with **D-pad up** or **J** and look under **Maintenance** for
 
 A firm touchdown that settles without a bounce costs nothing extra. Repeated bounces or a continuous scrape count once, at the highest repair price. After 1.5 seconds clear of contact, another strike starts a new repair.
 
-By default a crash or an unprotected fall of more than 10 m wakes you at the start of the morning and undoes that day’s work. To protect completed jobs, choose **Dispatch help → Enable safe stops**. Finish a regular job, let everyone out, finish any transfers and shut down completely with the hose back at the pump. The board shows how many jobs are protected. With safe stops enabled, either accident returns you to the latest safe stop. A night rescue starts again at the radio call. Choosing to restart the day or abandon a rescue still takes you back to the morning.
+New summers start with **safe stops** on. After a paid job, extra order or Dispatch delivery, let everyone out, finish any transfers, get out of the SUV and shut down the helicopter completely with the hose back at the pump. A crash or an unprotected fall of more than 10 m takes you back to the latest safe stop. Without one, you wake at the start of the morning. Check the count or switch safe stops off under **Dispatch help**. A night rescue starts again at the radio call. Choosing to restart the day or abandon a rescue still takes you back to the morning.
+
+If steep terrain traps you on foot, open **Pause**. When the pilot has no clear way out, **Return to firm ground** moves you to nearby walkable ground and keeps the day’s work.
 
 Both vehicles stay where you park them, except when Bo brings them to the workshop for a service morning. If the helicopter is beyond hose reach with 60 L or less, Bo Ward can recover it to the Riverside pad overnight for $120. Leave the pad clear and select **Recover helicopter** at bedtime to add the charge. The tank stays exactly as you left it. You still work the pump yourself.
 
-The game [autosaves in this browser](../src/games/chopperValley/autosave.ts). An active rope or climb is reconstructed from inputs since the last stable position. An airborne reload pauses for the pilot to take over. The morning checkpoint is also available through **Restart day**.
+The game [autosaves in this browser](../src/games/chopperValley/autosave.ts). It records your position on the pilot line, a fixed rope or a rappel, and replays inputs to restore other climbs. An airborne reload pauses for you to take over. If part of the save is damaged, the game tries the last intact checkpoint, then a safe stop from the same day, then the morning. It keeps a copy of the damaged save before replacing it.
 
 If the browser cannot save, a warning stays on screen while the game retries at each autosave. Keep the tab open until the warning clears. If another tab changes the save, play pauses. **Load other save** discards unsaved progress here. **Keep this session** replaces the other save. Choose **Stay paused** to check the other tab before deciding.
 

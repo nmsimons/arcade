@@ -1,4 +1,5 @@
 import { belowRidge, mineFloor, mineHeight } from './mine.ts'
+import { lines } from './access.ts'
 import { saveKey, validMorning, type SavedGame } from './savedDay.ts'
 import { accident } from './fall.ts'
 import type { Controls, Flight } from './flight.ts'
@@ -32,7 +33,7 @@ import { repeatDirections } from './landmarks.ts'
 import { closeBooking, followExtra, inCharge, limited, onHold, practise, retireOrder, startAtMill, startOrder, type Order, type Practice } from './extraWork.ts'
 import { seasonLength, settleSummer, type Settlement } from './season.ts'
 import { summerPlan } from './summerSchedule.ts'
-import { validShift, validSummerPlan } from './summerSave.ts'
+import { paidWork, validShift, validSummerPlan } from './summerSave.ts'
 import { canReport, highLine, searching } from './lineSurvey.ts'
 import { validFieldLens } from './fieldSurvey.ts'
 import { helpAction, type HelpAction } from './dispatchHelp.ts'
@@ -391,7 +392,7 @@ function restore(state: ReturnType<typeof snapshot> & { daisy?: Flight['pepper']
     if (pilot.mode === 'driving') Object.assign(pilot, { x: truck.x, y: truck.y, z: truck.z, yaw: Math.PI / 2 })
   }
   if (
-    !Number.isFinite(body.time) ||
+    ![body.time, body.x, body.y, body.z, pilot.x, pilot.y, pilot.z].every(Number.isFinite) ||
     !Number.isFinite(body.engine.fuel) ||
     body.engine.fuel < 0 ||
     body.engine.fuel > tankLitres ||
@@ -424,8 +425,30 @@ function restore(state: ReturnType<typeof snapshot> & { daisy?: Flight['pepper']
   if (dog) f.dog = Object.assign(dog, body.dog)
   if (pepper) f.pepper = Object.assign(pepper, body.pepper ?? daisy)
   if (f.ball) f.ball.strays ??= []
-  const line = f.cargo?.line
-  if (line) line.at = Float64Array.from(Object.values(line.at))
+  const hoist = pilot.rappel ?? f.mine.hoist
+  const t = pilot.travel
+  if (t.mode === 'rappel' && (!pilot.rappel || !t.ride || !f.autoHover) ||
+      t.mode === 'abseil' && !t.descent) throw Error('Invalid rope')
+  // Restore the shared anchors used for collision and rendering. Pausing
+  // on a line no longer requires replaying every analogue stick sample.
+  const fixedLine = (a: { x: number; y: number; top: number }) =>
+    lines.find(l => !l.ladder && l.x === a.x && l.y === a.y && l.top === a.top)
+  if (t.mode === 'rope') {
+    const anchor = t.line && fixedLine(t.line)
+    if (!anchor) throw Error('Unknown rope')
+    t.line = anchor
+  }
+  for (const cord of t.cords) cord.line = fixedLine(cord.line) ?? cord.line
+  if (t.descent && t.lifeline) t.lifeline.rope = t.descent.rope
+  for (const line of [f.cargo?.line, hoist?.tail, hoist?.tether, t.descent?.rope, ...t.cords]) {
+    if (!line) continue
+    line.at = Float64Array.from(Object.values(line.at))
+    if (!Number.isInteger(line.n) || line.n < 1 || line.n >= line.at.length ||
+        line.p.length !== line.at.length || line.old.length !== line.at.length)
+      throw Error('Invalid rope')
+  }
+  // Resuming must never finish a partly held release.
+  if (hoist) delete hoist.release
   const legacy = typeof f.kit.freight === 'boolean'
   // The first playable saves used one yellow case and a boolean. Keep
   // anything the pilot has already moved exactly where they left it.
@@ -621,6 +644,7 @@ type Save = {
   tail?: Tick[]
   selected?: number
 }
+type Loaded = { flight: WorkingFlight; base?: string; inputs?: Tick[]; stop?: string; notice?: string }
 
 export type SaveProblem =
   | { kind: 'storage' | 'invalid'; message: string }
@@ -674,13 +698,15 @@ function checkpoint(f: WorkingFlight) {
   const p = f.pilot
   return (
     !f.day.jobs.some((j) => j.rescue?.stage === 'rig' || j.rescue?.stage === 'descent') &&
-    !p.rappel && !f.mine.hoist && !f.carry?.winch &&
-    !p.travel.lifeline &&
-    !p.travel.line &&
+    !f.carry?.winch &&
+    (!p.travel.lifeline || p.travel.mode === 'abseil') &&
+    (!p.travel.line || p.travel.mode === 'rope') &&
     !p.travel.ascent &&
     (p.mode === 'seated' ||
       p.mode === 'driving' ||
-      (p.mode === 'walking' && (p.travel.mode === 'ground' || p.travel.mode === 'swim')))
+      (p.mode === 'walking' && (p.travel.mode === 'ground' || p.travel.mode === 'swim' ||
+        p.travel.mode === 'rope' || p.travel.mode === 'abseil' ||
+        (p.travel.mode === 'rappel' && !!p.rappel && f.autoHover))))
   )
 }
 
@@ -691,8 +717,7 @@ function newStop(f: WorkingFlight) {
       f.hose.place !== 'pump' || f.hose.transfer || f.sliders.handle || f.day.invitation ||
       f.pilot.rappel || (f.pilot.mode !== 'seated' && (f.pilot.mode !== 'walking' || f.pilot.travel.mode !== 'ground')) ||
       shift.orders.camera.open || shift.orders.mill?.operating || activeCall(f.day)) return 0
-  let paid = 0
-  for (const job of f.day.jobs) if (job.paid) paid++
+  const paid = paidWork(f.day)
   return paid > shift.savedJobs && checkpoint(f) ? paid : 0
 }
 
@@ -703,7 +728,12 @@ function sameShift(stop: ReturnType<typeof snapshot>, active: WorkingFlight) {
     !!d.shift?.savedJobs && d.shift.savedJobs === current.shift?.savedJobs &&
     Array.isArray(d.jobs) && d.jobs.length === current.jobs.length &&
     d.jobs.every((j, i) => j?.id === current.jobs[i].id && (!j.paid || current.jobs[i].paid)) &&
-    d.jobs.filter(j => j.paid).length === d.shift.savedJobs
+    paidWork(d) === d.shift.savedJobs &&
+    (d.shift.recovery?.stops ?? 0) <= (current.shift?.recovery?.stops ?? 0) &&
+    d.shift.orders.receipts.every((r, i) => {
+      const paid = current.shift?.orders.receipts[i]
+      return r.order === paid?.order && r.cents === paid.cents
+    })
 }
 
 // A rollback changes work, never a pilot's navigation or crash settings.
@@ -791,7 +821,7 @@ function rehearsal(value: string) {
 }
 
 // A single atomic write contains the current shift and its morning. An
-// opt-in safe stop belongs to this same shift. Never resume a wreck,
+// optional safe stop belongs to this same shift. Never resume a wreck,
 // even if the tab closes while the aircraft is still coming to rest.
 export function workingSession(store?: Store, opening = firstMorning, approachSave?: string) {
   let current: string | null = null
@@ -808,65 +838,112 @@ export function workingSession(store?: Store, opening = firstMorning, approachSa
   let base = ''
   let stop = ''
   let resumed = false
-  function load(data: string) {
+  let damaged: string | undefined
+  function load(data: string): Loaded {
     const save = JSON.parse(data) as Save
     if (!validMorning(save.morning) || (save.morning.season && !validSummerPlan(save.morning.season))) throw Error('Invalid morning')
-    const survey = save.state?.survey ?? save.survey ?? 1
+    const backup = save.stop === true ? undefined : save.stop
+    const survey = save.state?.survey ?? save.survey ?? backup?.survey ?? 1
+    if (survey > currentSurvey || (save.survey ?? 1) > currentSurvey)
+      throw Error('Newer survey')
     if (save.morning.memories) save.morning.memories = restoreMemories(save.morning.memories)
     if (survey < hospitalSetback) moveAircraft(save.morning.aircraft, survey)
     if (survey < currentSurvey) movePickup(save.morning.pickup, survey)
-    if (!save.state) {
+    if (save.state === undefined && save.stop === undefined && save.tail === undefined) {
       refreshBriefs(save.morning)
       return { flight: startDay(save.morning, save.dream) }
     }
     try {
-      save.state.day.morning = save.morning
-      if (save.state.memories) save.state.memories = restoreMemories(save.state.memories)
-      const active = restore(save.state)
-      refreshBriefs(save.morning, active.day)
-      const protectedState = save.stop === true ? save.state : save.stop
-      const hasStop = protectedState && sameShift(protectedState, active)
-      if (active.day.shift) {
-        if (active.day.shift.savedJobs && !hasStop) active.day.shift.savedJobs = 0
-        if (hasStop && save.recovered) {
-          active.day.shift.landmarks = save.morning.season?.landmarks
-          notify(active.day, active.time, 'Back at your last safe stop · Completed work kept')
-        }
-        delete active.day.shift.fuelLimit
-        if (active.hose.place === 'connected') {
-          active.day.shift.fuelPaused = true
-          active.engine.refuelling = false
-        }
-      }
-      save.state.survey = currentSurvey
-      const checkpointData = JSON.stringify(slotState(save.state))
-      const previous = hasStop ? save.stop === true ? checkpointData : JSON.stringify(slotState(protectedState)) : ''
-      const inputs: Tick[] = []
-      for (const tick of save.tail ?? []) {
-        if ('board' in tick) {
-          applyBoardAction(active, tick.board)
-          inputs.push(tick)
-          continue
-        }
-        const count = tick.repeat ?? 1
-        if (!Number.isSafeInteger(count) || count <= 0 || count > 60 * 60 * 24 * 60)
-          throw Error('Invalid input sequence')
-        const input = tick.input as Controls & { callDaisy?: boolean }
-        if (input.callDaisy) input.callPepper = true
-        for (let i = 0; i < count; i++) stepDay(active, input, tick.wind)
-        inputs.push(tick)
-      }
-      if (accident(active)) return { flight: startDay(save.morning, true) }
-      if (save.selected !== undefined) {
-        const selected = active.day.jobs[save.selected]
-        if (selected && !selected.offer && !selected.paid) active.day.selected = save.selected
-      }
-      // Persist recovered parking even while the resumed game is paused.
-      return { flight: active, base: survey < currentSurvey && checkpoint(active) ? '' : checkpointData, inputs, stop: previous }
+      if (!save.state) throw Error('Missing shift')
+      return readShift(save, save.state, survey)
     } catch {
+      // Replay mutates the flight. Retry from fresh bytes, never a partially
+      // applied sequence of controls or payments.
+      const original = JSON.parse(data) as Save
+      if (save.tail !== undefined && original.state) {
+        try {
+          const base = readShift({ ...original, morning: save.morning, tail: undefined, selected: undefined }, original.state, survey)
+          return { ...base, notice: 'Restored the last checkpoint before the climb' }
+        } catch {
+          // The underlying snapshot is damaged too.
+        }
+      }
+      const point = original.stop
+      if (point && point !== true && point.survey === currentSurvey &&
+          point.day?.morning?.number === save.morning.number &&
+          point.day.morning.season?.seed === save.morning.season?.seed) {
+        try {
+          const safe = readShift({ morning: save.morning, stop: true, recovered: true }, point, currentSurvey)
+          if (safe.stop) return { ...safe, notice: 'Restored the last safe stop' }
+        } catch {
+          // Only the independently validated morning remains.
+        }
+      }
       refreshBriefs(save.morning)
       return { flight: startDay(save.morning), notice: 'Restored the morning checkpoint' }
     }
+  }
+
+  function readShift(save: Save, state: NonNullable<Save['state']>, survey: number) {
+    state.day.morning = save.morning
+    if (state.memories) state.memories = restoreMemories(state.memories)
+    const active = restore(state)
+    const protectedState = save.stop === true ? state : save.stop
+    let hasStop = false
+    if (protectedState) {
+      try {
+        hasStop = sameShift(protectedState, active)
+        if (hasStop && protectedState !== state) {
+          protectedState.day.morning = save.morning
+          hasStop = validShift(protectedState.day)
+          if (hasStop) refreshBriefs(save.morning, protectedState.day)
+        }
+      } catch {
+        // A corrupt backup cannot invalidate a healthy active flight.
+        hasStop = false
+      }
+    }
+    refreshBriefs(save.morning, active.day)
+    if (active.day.shift) {
+      if (active.day.shift.savedJobs && !hasStop) active.day.shift.savedJobs = 0
+      if (hasStop && save.recovered) {
+        active.day.shift.landmarks = save.morning.season?.landmarks
+        notify(active.day, active.time, 'Back at your last safe stop · Completed work kept')
+      }
+      delete active.day.shift.fuelLimit
+      if (active.hose.place === 'connected') {
+        active.day.shift.fuelPaused = true
+        active.engine.refuelling = false
+      }
+    }
+    state.survey = currentSurvey
+    const checkpointData = JSON.stringify(slotState(state))
+    const previous = hasStop && protectedState ? save.stop === true ? checkpointData : JSON.stringify(slotState(protectedState)) : ''
+    const inputs: Tick[] = []
+    for (const tick of save.tail ?? []) {
+      if ('board' in tick) {
+        applyBoardAction(active, tick.board)
+        inputs.push(tick)
+        continue
+      }
+      const count = tick.repeat ?? 1
+      if (!Number.isSafeInteger(count) || count <= 0 || count > 60 * 60 * 24 * 60)
+        throw Error('Invalid input sequence')
+      const input = tick.input as Controls & { callDaisy?: boolean }
+      if (!Number.isFinite(tick.wind) || !input ||
+          ![input.forward, input.right, input.pedal, input.lever].every(Number.isFinite) ||
+          (input.walk && ![input.walk.x, input.walk.y].every(Number.isFinite))) throw Error('Invalid controls')
+      if (input.callDaisy) input.callPepper = true
+      for (let i = 0; i < count; i++) stepDay(active, input, tick.wind)
+      inputs.push(tick)
+    }
+    if (accident(active)) return { flight: startDay(save.morning, true) }
+    if (save.selected !== undefined) {
+      const selected = active.day.jobs[save.selected]
+      if (selected && !selected.offer && !selected.paid) active.day.selected = save.selected
+    }
+    // Persist recovered parking even while the resumed game is paused.
+    return { flight: active, base: survey < currentSurvey && checkpoint(active) ? '' : checkpointData, inputs, stop: previous }
   }
   // Build the replacement first. An unreadable save must leave the running
   // flight, its checkpoint and any mid-climb inputs together.
@@ -875,6 +952,7 @@ export function workingSession(store?: Store, opening = firstMorning, approachSa
     current = data
     problem = undefined
     notice = loaded.notice ?? ''
+    damaged = notice ? data : undefined
     resumed = loaded.base !== undefined
     base = loaded.base ?? ''
     stop = loaded.stop ?? ''
@@ -884,20 +962,27 @@ export function workingSession(store?: Store, opening = firstMorning, approachSa
   }
   try {
     f = current ? resume(current) : startDay(opening())
-  } catch {
-    problem = { kind: 'invalid', message: 'Saved day unreadable. Autosave is off.' }
+  } catch (error) {
+    const message = error instanceof Error && error.message === 'Newer survey'
+      ? 'Saved by a newer version. Autosave is off.' : 'Saved day unreadable. Autosave is off.'
+    problem = { kind: 'invalid', message }
     f = startDay(opening())
   }
   let attemptedAt = f.time
   function write(data: string, expected = current) {
     try {
       store ??= localStorage
+      // Keep the last damaged slot for recovery. Don't replace it just
+      // because the pilot opened the game, or if the backup cannot fit.
+      if (damaged && expected === damaged && store.getItem(saveKey) === expected)
+        store.setItem(saveKey + ':recovery', damaged)
       problem = writeSave(store, expected, data)
     } catch {
       problem = unavailable
     }
     if (problem) return false
     current = data
+    damaged = undefined
     return true
   }
   function saveData() {
@@ -906,9 +991,8 @@ export function workingSession(store?: Store, opening = firstMorning, approachSa
     if (f.day.shift?.savedJobs === undefined) stop = ''
     if (incident && stop) return '{"morning":' + JSON.stringify(morning) + ',"state":' + stop + ',"stop":true,"recovered":true}'
     if (incident) return JSON.stringify({ morning, dream: true, survey: currentSurvey })
-    // A climber or swinging pilot has live references to specific
-    // holds and lines. Replay only the steps since the last firm
-    // footing, instead of trying to persist the geometry itself.
+    // Replay short transitions and climbs with live geometry references
+    // from the last rest, including a rest suspended from a line.
     if (checkpoint(f)) {
       const paid = newStop(f)
       if (paid) f.day.shift!.savedJobs = paid
@@ -944,13 +1028,13 @@ export function workingSession(store?: Store, opening = firstMorning, approachSa
     const data = saveData()
     if (problem?.kind !== 'invalid') write(data)
   }
-  if (!base && !problem) save()
+  if (!base && !problem && !damaged) save()
   function commit(next: WorkingFlight) {
     // On a night call return to the ringing radio. The rescue is still
     // compulsory and abandoning it still costs the entire day.
     const shift = next.day.shift
     if (shift?.alarm && !shift.final && shift.savedJobs !== undefined)
-      shift.savedJobs = next.day.jobs.filter(j => j.paid).length
+      shift.savedJobs = paidWork(next.day)
     const alarm = shift?.alarm && !shift.final && shift.savedJobs
     const point = alarm ? JSON.stringify(slotState(snapshot(next))) : ''
     const data = point ? '{"morning":' + JSON.stringify(next.day.morning) + ',"state":' + point + ',"stop":true}' : newGameSave(next)

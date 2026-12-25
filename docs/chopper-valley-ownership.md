@@ -92,7 +92,7 @@ The pilot takes bookings in listed order and declines optional radio outings. Ro
 
 With only essentials, pilots finish $358.87–$856.18 short even after using all savings. Regular work leaves $6,623.86–$7,354.42 once the aircraft is paid for. Spending everything above the $420 reserve buys the machine on days 37–39. Saving up until day 60 gives the same final cash for the same work. The script checks each daily share plus cash payment and reconciles the title balance and cash ledger to the cent.
 
-In summer 7 the full roster on days 36 and 52 uses about 211 L and 199 L respectively. Check fuel before taking a long final job. The longest stretch of work already done before one last assignment was 14 minutes of engine time on day 36. Try **Dispatch help → Enable safe stops** when comparing how much a crash costs a new pilot. See the [playtest guide](chopper-valley-summer-playtest.md).
+In summer 7 the full roster on days 36 and 52 uses about 211 L and 199 L respectively. Check fuel before taking a long final job. The longest stretch of work already done before one last assignment was 14 minutes of engine time on day 36. Try **Dispatch help → Turn off safe stops** when comparing how much a crash costs a new pilot. See the [playtest guide](chopper-valley-summer-playtest.md).
 
 ### Original price comparison
 

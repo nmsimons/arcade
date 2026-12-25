@@ -177,8 +177,9 @@ test('the pilot exits onto the ground, runs, walks back, boards and flies again'
   advance(f, 180, { collectiveTarget: 1 })
   assert.ok(!f.grounded && f.z > 0)
   use(f)
-  assert.equal(p.mode, 'exiting')
-  assert.ok(p.rappel && !f.autoHover)
+  assert.equal(p.mode, 'seated')
+  assert.ok(!p.rappel && !f.autoHover)
+  assert.match(p.feedback, /auto-hover/)
 })
 
 test('the pilot cannot pass through skids or walk off a roof, and can board from the other side', () => {

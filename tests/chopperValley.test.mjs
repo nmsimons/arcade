@@ -3,7 +3,7 @@ import { tunnel } from '../src/games/chopperValley/blackwood.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { initialFlight, rimWarning, step, neutral, clearance, hoverLever, dt } from '../src/games/chopperValley/flight.ts'
-import { isNeutral, padControls, createInput, collectivePosition } from '../src/games/chopperValley/input.ts'
+import { carriedPresses, freshInput, padControls, createInput, collectivePosition } from '../src/games/chopperValley/input.ts'
 import { behind, followRotation, framing, nextZoom } from '../src/games/chopperValley/view.ts'
 import {
   bridge,
@@ -253,36 +253,50 @@ test('a direct hit shows a tumbling wreck, second impact and rotor spin-down bef
   assert.equal(f.time, end)
 })
 
-test('analogue input, dead zones, keyboard release and reconnect gating', () => {
+test('a button held through a menu or a change of seat is ignored until it comes up, and the sticks never are', () => {
   const pad = {
     axes: [1, -0.1, 0.02, 0.03],
     buttons: Array.from({ length: 10 }, () => ({ pressed: false, value: 0 })),
   }
-  assert.ok(!isNeutral(pad))
-  pad.axes = [0, -1, 0.5, -0.5]
+  pad.buttons[0] = { pressed: true, value: 1 }
+  pad.buttons[7].value = 0.6
+  for (const trigger of [true, false]) {
+    const held = carriedPresses(pad, trigger)
+    const now = freshInput(pad, held)
+    assert.equal(now.axes, pad.axes)
+    assert.equal(now.buttons[0].pressed, false)
+    // In the air the collective picks up from the lever by itself.
+    assert.equal(now.buttons[7].value, trigger ? 0 : 0.6)
+    // Another button works meanwhile.
+    pad.buttons[3] = { pressed: true, value: 1 }
+    assert.ok(freshInput(pad, held).buttons[3].pressed)
+    pad.buttons[3] = { pressed: false, value: 0 }
+    pad.buttons[0] = { pressed: false, value: 0 }
+    freshInput(pad, held)
+    pad.buttons[0] = { pressed: true, value: 1 }
+    assert.ok(freshInput(pad, held).buttons[0].pressed)
+  }
+})
+
+test('analogue input, dead zones and keyboard release', () => {
+  const pad = {
+    axes: [0, -1, 0.5, -0.5],
+    buttons: Array.from({ length: 10 }, () => ({ pressed: false, value: 0 })),
+  }
   pad.buttons[6].value = pad.buttons[7].value = 0.6
   const read = padControls(pad)
   assert.equal(read.lever, 0)
   assert.equal(read.forward, 1)
   assert.equal(read.pedal, 0)
-  assert.ok(!isNeutral(pad))
-  pad.axes.fill(0)
-  assert.ok(!isNeutral(pad))
-  pad.buttons[6].value = 0
-  assert.ok(!isNeutral(pad))
-  pad.buttons[7].value = 0
-  assert.ok(isNeutral(pad))
   const sample = createInput()
   assert.ok(sample(new Set(['KeyW']), 0.32).lever > 0)
   assert.equal(sample(new Set(), 0.32).lever, 0)
 })
 
-test('right stick tilt counts for controller arming but never feeds cyclic or pedals', () => {
+test('right stick tilt never feeds cyclic or pedals', () => {
   const pad = { axes: [0, 0, 0, -1], buttons: [] }
-  assert.ok(!isNeutral(pad))
   assert.ok(Object.values(padControls(pad)).every((axis) => axis === 0))
   pad.axes[3] = 0.1
-  assert.ok(isNeutral(pad))
   pad.axes = [0.5, -0.5, 0, 1]
   const tilt = padControls(pad)
   assert.ok(tilt.right > 0 && tilt.forward === tilt.right)
@@ -293,7 +307,6 @@ test('right stick tilt counts for controller arming but never feeds cyclic or pe
     assert.deepEqual(padControls(pad), { ...tilt, pedal: side })
   }
   pad.axes = [0, 0, 1, 0]
-  assert.ok(!isNeutral(pad))
   const yaw = padControls(pad)
   assert.ok(yaw.forward === 0 && yaw.right === 0)
 })

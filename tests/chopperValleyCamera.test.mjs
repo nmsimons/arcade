@@ -12,7 +12,7 @@ import {
   orbitPilot,
 } from '../src/games/chopperValley/view.ts'
 import { tileStream } from '../src/games/chopperValley/tileStream.ts'
-import { createInput, isNeutral } from '../src/games/chopperValley/input.ts'
+import { createInput } from '../src/games/chopperValley/input.ts'
 import { chassis, oneMph } from '../src/games/chopperValley/driving.ts'
 import { initialFlight, dt, neutral, step } from '../src/games/chopperValley/flight.ts'
 import { bridge, creek, pads, terrainHeight } from '../src/games/chopperValley/valley.ts'
@@ -382,7 +382,6 @@ test('free look borrows yaw and hands it back at centre', () => {
   const sample = createInput()
   const read = () => sample(new Set(), 0.54, pad)
   buttons[6].value = 0.31
-  assert.equal(isNeutral(pad), false)
   pad.axes = [0.4, -0.6, 0.92, -0.65]
   buttons[7].value = 0.5
   const held = read()

@@ -58,7 +58,8 @@ import { millInstruments } from './chopperValley/millInstruments'
 import {
   collectivePosition,
   createInput,
-  isNeutral,
+  carriedPresses,
+  freshInput,
   onFoot,
   truckSteer,
   truckThrottle,
@@ -375,6 +376,8 @@ function FlightSession({
       toggleHover = false
     let active: string | undefined,
       armed = false,
+      sittingDown = false,
+      carried = new Set<number>(),
       menuHeld = false,
       showIntro = true
     let sample = createInput()
@@ -523,7 +526,7 @@ function FlightSession({
       if (mode === 'Flying' && f.pilot.mode === 'seated' && !f.grounded) toggleHover = true
     }
     // A guide, board or logbook opened from pause returns there. A direct
-    // shortcut from the game returns to play, with the input gate rearmed.
+    // shortcut from the game returns to play, with any press that closed it ignored.
     function back() {
       if (fromPause && mode !== 'Paused') screen('Paused')
       else fly(false)
@@ -776,7 +779,7 @@ function FlightSession({
       keys.delete(e.code)
       keys.delete('aim' + e.code)
     }
-    function chartHeld(pad?: Gamepad) {
+    function chartHeld(pad?: Pick<Gamepad, 'buttons'>) {
       const onFoot = f.pilot.mode !== 'seated' && f.pilot.mode !== 'driving'
       return keys.has('KeyC') || !!pad?.buttons[chartButton(onFoot).index]?.pressed
     }
@@ -790,10 +793,10 @@ function FlightSession({
         /* Keyboard only */
       }
       const id = (p: Gamepad) => p.index + ':' + p.id
-      const pad = pads.find((p) => id(p) === active) ?? pads[0]
-      currentPad = pad
-      const key = pad && id(pad)
-      const pressed = !!pad?.buttons[9]?.pressed
+      const connected = pads.find((p) => id(p) === active) ?? pads[0]
+      currentPad = connected
+      const key = connected && id(connected)
+      const pressed = !!connected?.buttons[9]?.pressed
       if (active !== key) {
         if (active) pause()
         active = key
@@ -807,8 +810,16 @@ function FlightSession({
         else pause()
       }
       menuHeld = pressed
-      if (!pad || mode !== 'Flying') return
-      if (!armed) armed = isNeutral(pad)
+      if (!connected || mode !== 'Flying') return
+      const arriving = !armed
+      if (arriving) {
+        // The sticks work straight away. So does the collective, which
+        // picks up from the lever, unless it was a run trigger on foot.
+        carried = carriedPresses(connected, f.pilot.mode === 'walking' || sittingDown)
+        sittingDown = false
+        armed = true
+      }
+      const pad = freshInput(connected, carried)
       // Plugging in a pad or holding a steady trigger is not a new input.
       let signal = 0
       for (let i = 0; i < 4; i++) {
@@ -818,56 +829,56 @@ function FlightSession({
       for (let i = 0; i < 17; i++) {
         if (pad.buttons[i]?.pressed || pad.buttons[i]?.value > .12) signal |= 1 << (8 + i)
       }
-      if (armed && (signal & ~lastPadInput)) showPadHints(true)
+      if (!arriving && (signal & ~lastPadInput)) showPadHints(true)
       lastPadInput = signal
       const jobs = !!pad.buttons[12]?.pressed
-      if (armed && jobs && !jobsHeld) {
+      if (jobs && !jobsHeld) {
         if (school) openLog()
         else if (session) openBook('Job board')
       }
       jobsHeld = jobs
       const light = !!pad.buttons[13]?.pressed
-      if (armed && light && !lightHeld) switchLamp()
+      if (light && !lightHeld) switchLamp()
       lightHeld = light
       const left = !!pad.buttons[14]?.pressed
-      if (armed && left && !leftHeld && f.lineLens) keys.add('closeLens')
-      if (armed && left && !leftHeld && session && f.pilot.mode === 'walking') keys.add('dogPress')
+      if (left && !leftHeld && f.lineLens) keys.add('closeLens')
+      if (left && !leftHeld && session && f.pilot.mode === 'walking') keys.add('dogPress')
       leftHeld = left
       const right = !!pad.buttons[15]?.pressed
-      if (armed && right && !rightHeld) switchJob()
+      if (right && !rightHeld) switchJob()
       rightHeld = right
       const bumper = !!pad.buttons[hoverButton.index]?.pressed
-      if (armed && bumper && !hoverHeld) requestHover()
+      if (bumper && !hoverHeld) requestHover()
       hoverHeld = bumper
       const reset = !!pad.buttons[10]?.pressed
-      if (armed && reset && !resetHeld && f.pilot.mode === 'seated') look.reset()
+      if (reset && !resetHeld && f.pilot.mode === 'seated') look.reset()
       resetHeld = reset
       const viewButton = !!pad.buttons[11]?.pressed
-      if (armed && viewButton && !viewHeld) {
+      if (viewButton && !viewHeld) {
         if (f.pilot.mode === 'walking') keys.add('zoomPress')
         else toggleOverhead()
       }
       viewHeld = viewButton
       const door = !!pad.buttons[3]?.pressed
-      if (armed && door && !vehicleHeld) {
+      if (door && !vehicleHeld) {
         if (chartHeld(pad)) cyclePad()
         else vehicle = true
       }
       vehicleHeld = door
       const trigger = !!pad.buttons[7]?.pressed
-      if (armed && trigger && !triggerHeld && session && f.pilot.mode === 'walking') {
+      if (trigger && !triggerHeld && session && f.pilot.mode === 'walking') {
         if (rescueAction(f) === 'Whistle') whistle = true
         else keys.add('carryPress')
       }
       triggerHeld = trigger
       const action = !!pad.buttons[actionButton.index]?.pressed
-      if (armed && action && !actionHeld && f.pilot.mode === 'walking') keys.add('actionPress')
+      if (action && !actionHeld && f.pilot.mode === 'walking') keys.add('actionPress')
       actionHeld = action
       // Only a press that began on foot can extend a jump. Keep short taps
       // across polls between physics steps, even beside an interaction.
       const jump = !!pad.buttons[jumpButton.index]?.pressed
       if (!jump || f.pilot.mode !== 'walking') faceJump = false
-      if (armed && jump && !jumpHeld) {
+      if (jump && !jumpHeld) {
         if (f.pilot.mode === 'seated' && f.cargo?.line) keys.add('releaseCargo')
         else if (f.pilot.mode === 'seated' && f.day &&
           (f.day.shift?.orders.active || searching(f.day.jobs[f.day.selected]) || earlySurvey(f) || surveying(f))) keys.add('cameraPress')
@@ -877,7 +888,7 @@ function FlightSession({
         }
       }
       jumpHeld = jump
-      return armed ? pad : undefined
+      return pad
     }
     let redraw = false
     function graphics() {
@@ -977,14 +988,8 @@ function FlightSession({
         while (acc >= dt) {
           acc -= dt
           const input = sample(keys, f.lever, armed ? pad : undefined, f.pilot.mode === 'seated')
-          waiting = input.waitForRelease
-            ? 'Release RT to switch from keys'
-            : pad &&
-                input.collectiveTarget === undefined &&
-                pad.buttons[7]?.value > 0.05 &&
-                !input.lever
-              ? 'Squeeze RT to match collective'
-              : ''
+          waiting = pad && !input.waitForRelease && input.collectiveTarget === undefined &&
+            pad.buttons[7]?.value > 0.05 && !input.lever ? 'Squeeze RT to match collective' : ''
           const power = keys.delete('powerPress') || keys.has('KeyI') || !!pad?.buttons[powerButton.index]?.pressed
           const inTruck = f.pilot.mode === 'driving'
           const outside = f.pilot.mode !== 'seated'
@@ -1087,6 +1092,7 @@ function FlightSession({
               // A held run trigger or movement key must never lift the helicopter.
               keys.clear()
               armed = false
+              sittingDown = true
             }
           }
           if (walk && !milling) orbitPilot(orbit, f, zoomPress ? { ...walk, zoomPress } : walk,
@@ -1116,7 +1122,7 @@ function FlightSession({
             break
           }
         }
-        if (mode === 'Flying') rumble.update(f, pad, options.current.rumble)
+        if (mode === 'Flying') rumble.update(f, pad && currentPad, options.current.rumble)
         audio?.update(f, enabled && !f.stopped)
       } else if (!resized && !redraw) return
       redraw = false
@@ -1185,9 +1191,7 @@ function FlightSession({
           ? ''
           : fuelMessage || hoverHint || f.pilot.feedback || rimHint || deskHint
             ? fuelMessage || hoverHint || f.pilot.feedback || rimHint || deskHint
-            : active && !armed
-              ? 'Release controls to fly'
-              : engineHint || (f.autoHover && f.pilot.mode === 'seated' && !refuel && !f.cargo?.line
+            : engineHint || (f.autoHover && f.pilot.mode === 'seated' && !refuel && !f.cargo?.line
                 ? !f.hoverAnchor ? 'Auto-hover · Settling'
                   : releaseHover ? (padHints ? 'LB / L1' : 'H') + '  Release auto-hover'
                   : !rig(f) ? 'Auto-hover · Move over a clear spot to rappel'

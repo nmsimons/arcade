@@ -23,7 +23,7 @@ function walking(f, x, y, yaw) {
   stand(f.pilot)
 }
 
-test('each SUV door leads to its own seat and only the driver can move off after releasing the controls', () => {
+test('each SUV door leads to its own seat and only the driver can move off, at once if the pedal is already down', () => {
   for (const side of [-1, 1]) {
     const f = initialFlight(undefined, 0, true),
       d = f.truck,
@@ -35,12 +35,14 @@ test('each SUV door leads to its own seat and only the driver can move off after
     const x = d.x
     tick(f, 55, hold, true)
     assert.ok(cabVisit(f).open > 0.9)
-    tick(f, 170, hold)
+    for (let i = 0; i < 200 && p.mode !== 'driving'; i++) {
+      assert.equal(d.x, x)
+      tick(f, 1, hold)
+    }
     assert.equal(p.mode, 'driving')
     assert.equal(cabVisit(f), undefined)
     assert.equal(d.x, x)
-    tick(f, 2)
-    tick(f, 55, hold)
+    tick(f, 57, hold)
     assert.equal(d.shotgun, side > 0)
     if (side < 0) {
       assert.ok(d.x > x + 1)

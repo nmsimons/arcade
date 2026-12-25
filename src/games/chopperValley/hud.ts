@@ -337,7 +337,7 @@ export function instruments(
       player.mode === 'driving'
         ? f.truck.shotgun
           ? 'Passenger seat    ' + door + '  Exit SUV'
-          : f.truck.ready ? door + '  Exit SUV' : 'Release controls to drive'
+          : door + '  Exit SUV'
         : player.mode === 'dismounting'
           ? 'Getting out'
           : player.mode === 'toTruck' || player.mode === 'mounting'

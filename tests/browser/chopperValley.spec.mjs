@@ -4,7 +4,7 @@ import { test, expect } from './helpers/test.mjs'
 
 test.describe.configure({ timeout: 60_000 })
 
-test('Chopper Valley flies, pauses, gates the sticks after reconnect and resets', async ({ page }) => {
+test('Chopper Valley flies, pauses, keeps held controls after reconnect and resets', async ({ page }) => {
   test.setTimeout(90000)
   await page.setViewportSize({ width: 800, height: 500 })
   await installFlightClock(page)
@@ -169,8 +169,11 @@ test('Chopper Valley flies, pauses, gates the sticks after reconnect and resets'
   await expect(page.getByRole('button', { name: 'Settings' })).toBeFocused()
   await page.keyboard.press('Escape')
   await advance(300)
+  // The trigger held through the pause keeps its power and the stick moves
+  // the camera straight away. There's nothing to let go of first.
   expect((await state()).collective).toBe(frozen.collective)
-  expect((await state()).elevation).toBe(frozen.elevation)
+  expect(Number((await state()).elevation)).toBeGreaterThan(Number(frozen.elevation))
+  await expect(page.locator('main')).not.toContainText(/Release (controls|RT)/)
   await page.evaluate(() => {
     window.pad.axes.fill(0)
     window.pad.buttons[7].value = 0

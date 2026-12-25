@@ -171,6 +171,61 @@ test('when the driver’s door is blocked the pilot slides across from the passe
   expect(pepper.ride.side).toBe(1)
 })
 
+for (const driving of [true, false]) test(driving
+  ? 'a throttle held while getting in drives straight off, with nothing to release first'
+  : 'a stick held while the job board closes walks straight on, with nothing to release first', async ({ page }) => {
+  let saved = null
+  const session = workingSession({ getItem: () => saved, setItem: (_, value) => (saved = value) })
+  const f = session.flight
+  f.time = 5
+  Object.assign(f.truck, { x: 363, y: 119, z: streetGround(363, 119), c: 1, s: 0 })
+  const mark = truckStep(f.truck, -1)
+  Object.assign(f.pilot, mark, { z: f.truck.z })
+  stand(f.pilot)
+  Object.assign(f.pepper, { x: mark.x - 1.13, y: mark.y - 0.13, z: f.truck.z, nap: 0, awake: true })
+  f.rooms.resume(f, 0)
+  session.save()
+  await page.setViewportSize({ width: 1100, height: 680 })
+  await installFlightClock(page, { deferFirstDraw: true })
+  await page.addInitScript(installPad)
+  await page.addInitScript(([key, data]) => localStorage.setItem(key, data), [saveKey, saved])
+  await page.goto('/chopper-valley/blackwood')
+  await expect(page.locator('canvas[data-day]')).toHaveAttribute('data-day', '1', { timeout: 15000 })
+  await pauseFlight(page)
+  const press = (i, pressed) => page.evaluate(([i, pressed]) => {
+    window.pad.buttons[i] = { pressed, value: Number(pressed) }
+  }, [i, pressed])
+  await advanceFlight(page, 400)
+  if (driving) {
+    // Y, then the throttle, held all the way into the seat.
+    await press(3, true)
+    await simulateFlight(page, 100)
+    await press(3, false)
+    await press(7, true)
+    await advanceFlight(page, 6500)
+    await expect(page.getByText(/Release (controls|RT)/)).toHaveCount(0)
+    const { truck } = await save(page)
+    expect(truck.x - f.truck.x).toBeGreaterThan(2)
+    return
+  }
+  const before = (await save(page)).pilot
+  expect(before.mode).toBe('walking')
+  await press(12, true)
+  await simulateFlight(page, 100)
+  await press(12, false)
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.evaluate(() => { window.pad.axes[0] = -1 })
+  await simulateFlight(page, 100)
+  await press(1, true)
+  await simulateFlight(page, 200)
+  await expect(page.getByRole('dialog')).toBeHidden()
+  // B is still down from closing the board and the stick was never centred.
+  await advanceFlight(page, 1000)
+  await expect(page.getByText(/Release (controls|RT)/)).toHaveCount(0)
+  const after = (await save(page)).pilot
+  expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeGreaterThan(1)
+})
+
 test('right-hand Y boards as a passenger and the triggers cannot drive Pepper’s SUV', async ({ page }, info) => {
   let saved = null
   const session = workingSession({ getItem: () => saved, setItem: (_, value) => (saved = value) })

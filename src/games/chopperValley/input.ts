@@ -44,14 +44,19 @@ export function padControls(pad?: Pad, looking = lookHeld(pad)): Controls {
     pedal: looking ? 0 : curve(pad.axes[2] || 0),
   }
 }
-export function isNeutral(pad: Pad) {
-  return (
-    Object.values(padControls(pad)).every((v) => !v) &&
-    !curve(pad.axes[3] || 0) &&
-    !lookHeld(pad) &&
-    !triggerPressure(pad.buttons[7]?.value) &&
-    !pad.buttons.some((b) => b.pressed)
-  )
+
+// A press belongs to the screen or the seat it began in. Ignore a button
+// still down from there until it comes up. Everything else works at once.
+export function carriedPresses(pad: Pad, trigger = true) {
+  const held = new Set<number>()
+  pad.buttons.forEach((b, i) => { if (down(b) && (trigger || i !== 7)) held.add(i) })
+  return held
+}
+const down = (b?: GamepadButton) => !!b && (b.pressed || b.value > .05)
+const up = { pressed: false, touched: false, value: 0 }
+export function freshInput<T extends Pad>(pad: T, held: Set<number>): Pad {
+  for (const i of held) if (!down(pad.buttons[i])) held.delete(i)
+  return held.size ? { axes: pad.axes, buttons: pad.buttons.map((b, i) => held.has(i) ? up : b) } : pad
 }
 export function createInput() {
   const k = neutral()

@@ -506,11 +506,12 @@ test('power from the seat, spin up, cut fuel and walk away during coast-down', a
   await button(5, false)
   await advance(50)
   expect((await state()).engine).toBe('spooling')
-  // A squeeze during spool-up must still be released before takeoff.
-  await button(7, 1)
+  // A light squeeze held through the spool-up counts as soon as it's over.
+  await button(7, .3)
   await advance(1950)
   expect((await state()).engine).toBe('running')
   expect((await state()).rpm).toBe('1.000')
+  expect(Number((await state()).collective)).toBeGreaterThan(.3)
   expect((await state()).flight).toBe('landed')
   await button(7, 0)
   await advance(110)

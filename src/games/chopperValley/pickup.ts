@@ -584,7 +584,8 @@ export function updateTruck(
     d.driverLook = Math.max(0, Math.min(1, d.driverLook + dt * (waiting ? 2.1 : -1.7)))
     return true
   }
-  if (!d.ready && !steer && !throttle && !w?.jump) d.ready = true
+  // Anyone already on the pedals can pull straight out.
+  d.ready = true
   const guest = roadGuest(f)
   if (guest && d.ready && throttle) {
     p.feedback = 'Wait for ' + guest.person.profile.name.split(' ')[0] +

@@ -151,7 +151,10 @@ vec3 skyColor(vec3 dir){
   if(dusk>0.){
     float evening=4.*dusk*(1.-dusk);
     vec3 west=normalize(vec3(-.86,.22,.143));
-    sun=normalize(mix(sun,west,smoothstep(0.,.61,dusk)));
+    // By the time the day's work is done the sun is already low. It then
+    // sinks behind the ridges as its last shadows fade.
+    float height=mix(1.571,.39,smoothstep(0.,.14,dusk))-.41*clamp((dusk-.14)/.47,0.,1.);
+    sun=normalize(vec3(-.969*cos(height),.248*cos(height),sin(height))+sun*vec3(max(0.,sin(height)),max(0.,sin(height)),0.));
     float glow=max(0.,dot(dir,west));
     vec3 horizon=mix(vec3(.98,.524,.292),vec3(.344,.361,.59),smoothstep(.064,.454,dir.z));
     sky=mix(sky,horizon,evening*(.44+.52*glow));

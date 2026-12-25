@@ -6,6 +6,7 @@ import { initialFlight } from '../src/games/chopperValley/flight.ts'
 import { airframe, Mesh } from '../src/games/chopperValley/geometry.ts'
 import { fleetModels } from '../src/games/chopperValley/life.ts'
 import { liveryBonus, restored } from '../src/games/chopperValley/livery.ts'
+import { drawDoors } from '../src/games/chopperValley/doors.ts'
 import { extras, settleSummer } from '../src/games/chopperValley/season.ts'
 import { validSummerPlan } from '../src/games/chopperValley/summerSave.ts'
 import { startDay, summerMorning } from '../src/games/chopperValley/workingDay.ts'
@@ -73,4 +74,21 @@ test('a save keeps its restorations and drops anything the workshop no longer se
   const saved = { ...season, extras: { scarf: true, helicopter: true, truck: 'yes', roof: true } }
   validSummerPlan(saved)
   assert.deepEqual(saved.extras, { scarf: true, helicopter: true })
+})
+
+test('the tired paint stays put as a door opens, and the helicopter never shows rust', () => {
+  const ship = airframe({ ...initialFlight(), day: summer().day })
+  const doors = new Mesh()
+  drawDoors(doors, ship, 0)
+  drawDoors(doors, ship.glazing, 0)
+  assert.deepEqual(ship.shut.data, doors.data)
+  for (const part of [ship.body, ship.distant, ship.shut]) assert.ok(!has(part, 0x8f4e30))
+  // The SUV swaps between a closed shell and separate doors in the same way.
+  const { tired } = fleetModels(Mesh)
+  const closed = new Mesh()
+  closed.stamp(tired.body)
+  drawDoors(closed, tired, 0)
+  closed.stamp(tired.glazing.body)
+  drawDoors(closed, tired.glazing, 0)
+  assert.deepEqual(tired.closed.data, closed.data)
 })

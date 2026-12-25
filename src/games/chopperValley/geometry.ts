@@ -23,7 +23,7 @@ import { at } from './buildings/axes.ts'
 import { pump } from './hose.ts'
 import { drawHose } from './hoseModel.ts'
 import type { StaticVehicle } from './region.ts'
-import { takeGlass } from './doors.ts'
+import { drawDoors, takeGlass } from './doors.ts'
 import { distantPaint } from './vehicles.ts'
 import { inFrame, localScale } from './visibility.ts'
 import { cattleModels, drawCattle } from './cattle.ts'
@@ -36,7 +36,7 @@ import { township } from './town.ts'
 import { summerTimber, yards } from './yards.ts'
 import { bladeFinish } from './finishes.ts'
 import { restored } from './livery.ts'
-import { tiredShip, weather } from './weathering.ts'
+import { donorDoor, tiredShip, weather } from './weathering.ts'
 import { insetWindow, windowedBox } from './buildings/windows.ts'
 import { shutterPanel, sideLights } from './buildings/shutter.ts'
 import { jetty, spillway, anglingDeck } from './river.ts'
@@ -944,7 +944,14 @@ export function airframe(f: Flight) {
   const ship = fuselage(utilityShip, lake ? 0x187984 : undefined)
   if (!fresh) {
     const worn = tiredShip(utilityShip.paint, cream)
-    for (const part of [ship.body, ship.distant, ship.shut, ...ship.leaves.map(leaf => leaf.panel)]) weather(part, worn)
+    const donor = donorDoor(worn, utilityShip.paint)
+    weather(ship.body, worn)
+    weather(ship.distant, worn)
+    for (const { face, motion, panel } of ship.leaves) weather(panel, face === 'right' && motion === 'hinge' ? donor : worn)
+    // Closed doors are the same painted doors, so nothing changes as one opens.
+    ship.shut = new Mesh()
+    drawDoors(ship.shut, ship, 0)
+    drawDoors(ship.shut, ship.glazing, 0)
   }
   return cabins[key] = ship
 }
